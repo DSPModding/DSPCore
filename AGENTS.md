@@ -27,14 +27,14 @@ DSPCore 是戴森球计划模组的新通用底层标准。它不是个人命名
 
 ## Architecture Rules / 架构规则
 
-- New implementation code uses the `DSPCore` namespace.
-- 新实现代码使用 `DSPCore` 命名空间。
+- New code uses `namespace DSPCore;`. Directory moves preserve existing public namespaces and signatures.
+- 新代码使用 `namespace DSPCore;`。目录调整须保留现有公开命名空间与签名。
 
 - Legacy namespaces are compatibility shims only and must be marked `[Obsolete]`.
 - 旧命名空间只作为兼容 shim，必须标记 `[Obsolete]`。
 
-- Compatibility code belongs to the owning authoring capability under `DSPCore/Authoring/<Capability>/Compat/`; do not create a top-level `Legacy/` or centralized legacy compatibility directory. Old namespaces may be declared from capability `Compat/` files when required by source compatibility.
-- 兼容代码必须放在所属作者能力的 `DSPCore/Authoring/<Capability>/Compat/` 下；禁止创建顶层 `Legacy/` 或集中式旧兼容目录。为了源码兼容需要保留旧命名空间时，也应在对应能力的 `Compat/` 文件中声明。
+- Keep legacy API forwarders in `DSPCore/Compatibility/Shims/` and runtime takeover policies in `DSPCore/Compatibility/Takeover/`. Takeover policies default to disabled and report their state through the error diagnostic text.
+- 旧 API 转发放在 `DSPCore/Compatibility/Shims/`，运行时接管策略放在 `DSPCore/Compatibility/Takeover/`。接管策略默认禁用，由错误诊断文本报告状态。
 
 - First-version compatibility target: existing mods should be able to reference DSPCore without changing source code where the old API surface is covered.
 - 初版兼容目标：已覆盖旧 API 面的已有模组，应能在不改源码的情况下引用 DSPCore。
@@ -56,7 +56,7 @@ Primary verification:
 dotnet build DSPCore.sln
 ```
 
-Targeted logic tests for changes that touch StableIds, BuildBar conflict behavior, Options import/export, save block formats, automatic saves, global save overview, localization lookup, resource root resolution, icon loading/binding, GameEnums item/recipe type declarations, recipe type assembler filtering, picker layout planning, Blueprint tagged parameter blocks, entity components, planet lifecycle systems, star/galaxy lifecycle systems, or model projection:
+Run the logic tests for changes to StableIds, BuildBar conflict behavior, Options import/export, save blocks, automatic or global saves, localization lookup, resource roots, icon loading or binding, item or recipe types, assembler recipe filtering, picker layout, blueprint parameter blocks, entity, planet, star or galaxy lifecycle, model projection, or legacy takeover policies.
 
 ```bash
 tests/run-logic-tests.sh
@@ -122,8 +122,8 @@ The packaging command should produce `artifacts/thunderstore/MengLei-DSPCore-<ve
 - Legacy API migration notes belong in `README.md`, `README-EN.md`, or the owning authoring capability README until a real cross-capability documentation need appears.
 - 旧 API 迁移说明先放在 `README.md`、`README-EN.md` 或所属作者能力 README；只有出现真实跨能力长文档需求时才恢复根 `docs/`。
 
-- Every public capability should have a concrete `.cs` example under `DSPCore/Authoring/<Capability>/Examples/` when a runnable author scenario exists. All example `.cs` files are documentation artifacts and must be excluded from compilation.
-- 每一项公开能力在存在可演示作者场景时，应在 `DSPCore/Authoring/<Capability>/Examples/` 下有具体 `.cs` 示例。所有示例 `.cs` 文件都属于文档产物，必须排除编译。
+- Provide a concrete `.cs` example in the owning authoring capability’s `Examples/` directory when there is a runnable author scenario. Shared build targets exclude these examples from compilation.
+- 有可演示的作者场景时，在所属作者能力的 `Examples/` 目录提供具体 `.cs` 示例。共享构建规则会把示例排除在编译之外。
 
 - Capability-specific examples should use paired scenario files when practical: `Examples/<Scenario>.md` explains when to use the API, key parameters, runtime prerequisites, and common mistakes; `Examples/<Scenario>Example.cs` provides the small demo code. The `.md` explanation does not replace the authoring capability README, and the `.cs` demo remains excluded from compilation.
 - 能力专属示例在可行时应使用成对场景文件：`Examples/<Scenario>.md` 说明适用时机、关键参数、运行时前提和常见误用；`Examples/<Scenario>Example.cs` 提供小型 demo 代码。`.md` 说明不替代作者能力 README，`.cs` demo 仍必须排除编译。
@@ -140,11 +140,11 @@ The packaging command should produce `artifacts/thunderstore/MengLei-DSPCore-<ve
 - When one authoring directory contains multiple author-facing capabilities, its README must introduce them in separate sections instead of compressing them into one generic responsibility statement. Simple single-capability directories may use a shorter structure, but still need author-facing behavior and boundary explanations.
 - 当一个作者目录包含多个作者侧能力时，README 必须按功能分区块分别介绍，不能压缩成一句泛泛职责说明。简单的单能力目录可以使用更短结构，但仍必须说明作者侧行为和边界。
 
-- `DSPCore/Authoring/` owns the author-facing surface: short entries, descriptors, registries, extension methods, public models, compatibility shims, examples, and author documentation. `DSPCore/Systems/` owns integration behavior: BepInEx/Harmony/DSP lifecycle bridges, Unity UI projection, data-phase executors, persistence bridges, resource loading, and other implementation that applies registered intent to the game. Do not put runtime patch classes back under `Authoring/`; do not make `Systems/` expose new author APIs directly.
-- `DSPCore/Authoring/` 负责作者侧表面：短入口、descriptor、registry、扩展方法、公开模型、兼容 shim、示例和作者文档。`DSPCore/Systems/` 负责系统集成行为：BepInEx/Harmony/DSP 生命周期桥接、Unity UI 投射、数据阶段执行器、持久化桥、资源加载，以及把注册意图应用到游戏里的实现。不要把运行时 patch 类放回 `Authoring/`；不要让 `Systems/` 直接暴露新的作者 API。
+- Put author APIs, descriptors, registries, models, and examples under the corresponding `DSPCore/Authoring/` domain. Use `Api/` and `Examples/` within a capability as needed.
+- 作者 API、描述对象、注册表、模型和示例放在 `DSPCore/Authoring/` 的相应领域内。能力目录可按需设置 `Api/` 和 `Examples/`。
 
-- Authoring capability directories may contain `Api/`, `Compat/`, and `Examples/` when those responsibilities exist. `Api/` owns author-facing entry points, descriptors, registries, extension methods, and public models. `Compat/` owns legacy or third-party compatibility adapters for that capability, including files that declare old namespaces or old type names. `Examples/` owns author-facing scenario documentation and demo code.
-- 作者能力目录在实际存在对应职责时，可以包含 `Api/`、`Compat/` 和 `Examples/`。`Api/` 负责作者侧入口、descriptor、registry、扩展方法和公开模型。`Compat/` 负责该能力的旧 API 或第三方兼容适配，包括声明旧命名空间或旧类型名的文件。`Examples/` 负责作者侧场景说明和 demo 代码。
+- Put runtime bridges, projections, and Harmony patches under the matching `DSPCore/Systems/` domain. Keep their types `internal`. `DSPCorePlugin` stays public for its existing BepInEx dependency constants. Use `InternalsVisibleTo` for required access from DSPCore.LogicTests and DSPCore.NebulaAdapter.
+- 运行时桥接、投射和 Harmony 补丁放在 `DSPCore/Systems/` 的对应领域内，相关类型使用 `internal`。`DSPCorePlugin` 继续提供公开的 BepInEx 依赖常量。LogicTests 和 NebulaAdapter 所需的内部访问通过 `InternalsVisibleTo` 提供。
 
 ## Git Rules / Git 规则
 
@@ -171,63 +171,23 @@ The packaging command should produce `artifacts/thunderstore/MengLei-DSPCore-<ve
 ## Directory Map / 目录说明
 
 ```text
-DSPCore.sln
-├── DSPCore/                 # main BepInEx plugin project / 主插件项目
-│   ├── Authoring/           # author-facing capabilities / 作者侧能力
-│   │   ├── Core/            # DspCore entry, feature/module registries, CommonAPI compatibility
-│   │   ├── Achievements/    # achievement policy declarations and examples
-│   │   ├── BuildBar/        # quick bar binding API and BuildBarTool compatibility
-│   │   ├── Icons/           # icon registration descriptors
-│   │   ├── KeyBinds/        # key bind declarations
-│   │   ├── DataPhases/      # Data, DataUpdates, DataFinalFixes entries
-│   │   ├── ProtoAccess/     # phase-aware proto lookup and mutation direction
-│   │   ├── ProtoRegistration/ # low-level proto registry facade and LDBTool compatibility
-│   │   ├── Items/           # item proto registration entry
-│   │   ├── Recipes/         # recipe proto registration entry
-│   │   ├── Techs/           # tech proto registration entry
-│   │   ├── Tutorials/       # tutorial/guide proto registration entry
-│   │   ├── GameEnums/       # vanilla enum extension direction, recipe type guards, custom item type declarations
-│   │   ├── Resources/       # resource and localization declarations
-│   │   ├── Saves/           # save abstraction and DSPModSave compatibility
-│   │   ├── Diagnostics/     # author declaration diagnostics
-│   │   ├── Components/      # entity component descriptors and lifecycle base classes
-│   │   ├── Planets/         # planet factory system descriptors
-│   │   ├── Blueprints/      # tagged building parameter blocks
-│   │   ├── Models/          # model and prefab clone descriptors
-│   │   ├── Options/         # BepInEx config option descriptors
-│   │   ├── Multiplayer/     # optional multiplayer packet declarations
-│   │   ├── Networks/        # factory network query adapters
-│   │   ├── Galaxy/          # star and galaxy lifecycle descriptors
-│   │   ├── Tabs/            # tab slot declarations
-│   │   └── UI/              # common UI descriptors, windows, controls, grid layout, and theme helpers
-│   ├── Systems/             # lifecycle, projection, persistence, and patch bridges / 系统集成
-│   │   ├── Lifecycle/       # BepInEx startup and cross-system patch assembly
-│   │   ├── ProtoPipeline/   # data-phase execution and proto insertion bridge
-│   │   ├── TabProjection/   # tab projection into vanilla UI surfaces
-│   │   ├── PickerSurfaces/  # picker surface adapters and dynamic layout
-│   │   ├── QuickBarProjection/ # build bar projection and player overrides
-│   │   ├── ResourceLoading/ # localization and resource application
-│   │   ├── IconProjection/  # icon loading and application
-│   │   ├── GameEnumProjection/ # current recipe type guards and future enum patching
-│   │   ├── KeyBindProjection/ # key polling and callbacks
-│   │   ├── SaveBridge/      # sidecar saves and legacy handler bridge
-│   │   ├── EntityLifecycle/ # entity component runtime and preloader field access
-│   │   ├── PlanetLifecycle/ # planet factory system runtime
-│   │   ├── BlueprintParameters/ # copy-paste and blueprint tagged parameter runtime
-│   │   ├── ModelProjection/ # model/prefab clone application and cache rebuild
-│   │   ├── Options/         # BepInEx config binding
-│   │   ├── Multiplayer/     # optional multiplayer detection
-│   │   ├── GalaxyLifecycle/ # star and galaxy runtime lifecycle
-│   │   ├── PatchPlatform/   # conditional patch declaration application
-│   │   ├── AchievementPolicy/ # achievement and platform policy patches
-│   │   ├── Diagnostics/     # startup author declaration checks
-│   │   ├── ErrorWindow/     # error logging and fatal-window bridge
-│   │   └── UiRuntime/       # UI window lifecycle patches
-│   ├── Properties/
-│   └── DSPCore.csproj
-├── DSPCore.Preloader/       # BepInEx patchers project / BepInEx patchers 项目
-├── DSPCore.NebulaAdapter/   # optional Nebula transport adapter / 可选 Nebula 传输适配器
-└── DSPCore.Packaging/       # Thunderstore packaging project / Thunderstore 打包项目
+DSPCore/
+├── Authoring/
+│   ├── Foundation/     # Core, Resources, Diagnostics, Errors, Achievements
+│   ├── Content/        # DataPhases, ProtoAccess, ProtoRegistration, Items, Recipes, Techs, Tutorials, GameEnums, Models, Icons
+│   ├── Simulation/     # Components, Planets, Galaxy, Blueprints, Networks, Saves
+│   ├── Interface/      # Tabs, Pickers, BuildBar, KeyBinds, Options, UI
+│   └── Multiplayer/
+├── Systems/
+│   ├── Foundation/     # Lifecycle, PatchPlatform, ResourceLoading, Diagnostics, ErrorWindow, AchievementPolicy
+│   ├── Content/        # ProtoPipeline, GameEnumProjection, ModelProjection, IconProjection
+│   ├── Simulation/     # EntityLifecycle, PlanetLifecycle, GalaxyLifecycle, BlueprintParameters, SaveBridge
+│   ├── Interface/      # TabProjection, PickerSurfaces, QuickBarProjection, KeyBindProjection, Options, UiRuntime
+│   └── Multiplayer/
+├── Compatibility/
+│   ├── Shims/
+│   └── Takeover/
+└── Internal/           # Compiler polyfills / 编译器 polyfill
 ```
 
 ## Current Limitations / 当前限制
@@ -241,11 +201,11 @@ DSPCore.sln
 - UI owns common framework pieces only: descriptors, Unity window lifecycle helpers, reusable controls, declarative grid layout, theme/card helpers, and standard form/list/detail/status scaffolds. Concrete feature pages, business navigation, unlock logic, save state, and mod-specific panels stay in the owning authoring capability, owning system, or mod.
 - UI 只负责通用框架件：描述对象、Unity 窗口生命周期辅助、可复用控件、声明式网格布局、主题/卡片辅助，以及标准表单/列表/详情/状态脚手架。具体功能页面、业务导航、解锁逻辑、存档状态和模组专属面板留在所属作者能力、所属系统或业务模组中。
 
-- BuildBar owns the author-facing build bar placement capability and the player-facing override layer: item id or `ItemProto` -> category/row/index bindings, two or more build bar rows, player-defined or dynamically overridden slots, vanilla build-bar hotkey interactions for reassigning or clearing slots, related UI projection and refresh handling, RebindBuildBar compatibility, and BuildBarTool compatibility shims. `BuildBar.OpenEditor()` remains only as an obsolete source-compatibility entry and must not open a DSPCore-owned editor window. Author default bindings must not silently replace another existing author default; use `BuildBar.BindQuickBarWithResult(...)` or `ItemProto.SetBuildBarWithResult(...)` when callers need `Applied` / `Occupied` / `Replaced` details, and require `BuildBarConflictPolicy.ReplaceExisting` for intentional replacement. New author-facing examples should prefer `ItemProto.SetBuildBar(...)`; use `BuildBar.BindQuickBar(...)` only when the caller only has an item id. Do not move proto creation responsibilities into BuildBar. The old `tab` named parameter remains only as an obsolete source-compatibility name.
-- BuildBar 负责作者侧建造栏位置能力和玩家侧覆盖层：物品 ID 或 `ItemProto` -> category/row/index 绑定、两层或更多层建造栏、玩家自定义或动态覆盖格子、用于重绑/清空槽位的原版建造栏热键交互、相关 UI 投射和刷新处理、RebindBuildBar 兼容，以及 BuildBarTool 兼容 shim。`BuildBar.OpenEditor()` 只作为 obsolete 源码兼容入口保留，不得打开 DSPCore 自有编辑器窗口。作者默认绑定不得静默覆盖另一个已有作者默认绑定；调用方需要 `Applied` / `Occupied` / `Replaced` 详情时使用 `BuildBar.BindQuickBarWithResult(...)` 或 `ItemProto.SetBuildBarWithResult(...)`，确实要覆盖时必须显式使用 `BuildBarConflictPolicy.ReplaceExisting`。新的作者侧示例应首选 `ItemProto.SetBuildBar(...)`；只有调用方手上只有物品 ID 时才使用 `BuildBar.BindQuickBar(...)`。不要把 Proto 创建职责移入 BuildBar。旧 `tab` 命名参数只作为 obsolete 源码兼容名保留。
+- BuildBar owns the author-facing build bar placement capability and the player-facing override layer: item id or `ItemProto` -> category/row/index bindings, two or more build bar rows, player-defined or dynamically overridden slots, vanilla build-bar hotkey interactions for reassigning or clearing slots, related UI projection and refresh handling, and RebindBuildBar configuration import. BuildBarTool forwarders in `Compatibility/Shims/BuildBarTool/` call the BuildBar API. `BuildBar.OpenEditor()` remains only as an obsolete source-compatibility entry and must not open a DSPCore-owned editor window. Author default bindings must not silently replace another existing author default; use `BuildBar.BindQuickBarWithResult(...)` or `ItemProto.SetBuildBarWithResult(...)` when callers need `Applied` / `Occupied` / `Replaced` details, and require `BuildBarConflictPolicy.ReplaceExisting` for intentional replacement. New author-facing examples should prefer `ItemProto.SetBuildBar(...)`; use `BuildBar.BindQuickBar(...)` only when the caller only has an item id. Do not move proto creation responsibilities into BuildBar. The old `tab` named parameter remains only as an obsolete source-compatibility name.
+- BuildBar 负责作者侧建造栏位置能力和玩家侧覆盖层：物品 ID 或 `ItemProto` -> category/row/index 绑定、两层或更多层建造栏、玩家自定义或动态覆盖格子、用于重绑/清空槽位的原版建造栏热键交互、相关 UI 投射和刷新处理、以及 RebindBuildBar 配置导入。`Compatibility/Shims/BuildBarTool/` 中的旧入口转发到 BuildBar API。`BuildBar.OpenEditor()` 只作为 obsolete 源码兼容入口保留，不得打开 DSPCore 自有编辑器窗口。作者默认绑定不得静默覆盖另一个已有作者默认绑定；调用方需要 `Applied` / `Occupied` / `Replaced` 详情时使用 `BuildBar.BindQuickBarWithResult(...)` 或 `ItemProto.SetBuildBarWithResult(...)`，确实要覆盖时必须显式使用 `BuildBarConflictPolicy.ReplaceExisting`。新的作者侧示例应首选 `ItemProto.SetBuildBar(...)`；只有调用方手上只有物品 ID 时才使用 `BuildBar.BindQuickBar(...)`。不要把 Proto 创建职责移入 BuildBar。旧 `tab` 命名参数只作为 obsolete 源码兼容名保留。
 
-- Lifecycle owns only BepInEx startup and cross-system patch assembly. Concrete runtime bridges belong in their corresponding `DSPCore/Systems/` directories.
-- Lifecycle 只负责 BepInEx 启动和跨系统 patch 装配。具体运行时桥接必须放在对应的 `DSPCore/Systems/` 目录。
+- `Systems/Foundation/Lifecycle/` owns BepInEx startup and assembles the built-in runtime patches by default. Individual bridges live in their owning domains.
+- `Systems/Foundation/Lifecycle/` 负责 BepInEx 启动，默认装配内置运行时补丁。具体桥接放在各自领域内。
 
 - Core feature and module declarations should prefer `Features.Register(id, displayName, initialize, priority, dependencies)` and `Modules.Register(id, displayName, initialize, dependencies)` in new examples; descriptor objects remain the advanced construction path.
 - Core 功能块和模块声明的新示例应优先使用 `Features.Register(id, displayName, initialize, priority, dependencies)` 与 `Modules.Register(id, displayName, initialize, dependencies)`；descriptor 对象保留为高级构造路径。
@@ -270,6 +230,9 @@ DSPCore.sln
 
 - Preloader-injected fields are auxiliary interoperability markers. Runtime code must not compile directly against those injected fields because the referenced dumped `Assembly-CSharp.dll` may not contain them; use `InjectedFieldAccess` or reflection helpers instead.
 - Preloader 注入字段是辅助互操作 marker。运行时代码不能直接编译期访问这些注入字段，因为当前引用的 dumped `Assembly-CSharp.dll` 可能没有对应字段；必须使用 `InjectedFieldAccess` 或反射辅助层。
+
+- Keep the `DSPCore.Preloader.dll` name so it sorts after `CommonAPIPreloader.dll`. Preserve the existing field and enum duplicate checks.
+- 保留 `DSPCore.Preloader.dll` 文件名，使其按字母序排在 `CommonAPIPreloader.dll` 之后。保留字段和枚举已有的判重逻辑。
 
 - Preloader-injected enum members are reserved compatibility markers. Runtime code should use numeric constants such as `GameEnums.CustomRecipeTypeValue` and `GameEnums.CustomItemTypeValue` instead of compiling directly against injected enum names.
 - Preloader 注入的枚举成员是预留兼容 marker。运行时代码应使用 `GameEnums.CustomRecipeTypeValue`、`GameEnums.CustomItemTypeValue` 等数值常量，不要直接编译期访问注入枚举名。

@@ -30,6 +30,8 @@ internal static class Program
         Run("Component and planet lifecycle callbacks", ComponentAndPlanetLifecycleCallbacks);
         Run("Galaxy and star lifecycle callbacks", GalaxyAndStarLifecycleCallbacks);
         Run("Model clone projection", ModelCloneProjection);
+        Run("Legacy plugin takeover diagnostics", LegacyPluginTakeoverDiagnostics);
+        Run("Legacy plugin takeover policy validation", LegacyPluginTakeoverPolicyValidation);
 
         if (Failures.Count == 0)
         {
@@ -58,6 +60,55 @@ internal static class Program
         {
             Failures.Add(name + ": " + ex.Message);
         }
+    }
+
+    private static void LegacyPluginTakeoverDiagnostics()
+    {
+        var defaults = TakeoverRegistry.Default.GetDiagnostics(new[] { "dsp.common-api.CommonAPI" });
+        SequenceEqual(new[]
+        {
+            new TakeoverDiagnostic("Gnimaerd.DSP.plugin.BuildBarTool", false, TakeoverStatus.Disabled),
+            new TakeoverDiagnostic("crecheng.DSPModSave", false, TakeoverStatus.Disabled),
+            new TakeoverDiagnostic("dsp.common-api.CommonAPI", true, TakeoverStatus.Disabled),
+            new TakeoverDiagnostic("me.xiaoye97.plugin.Dyson.LDBTool", false, TakeoverStatus.Disabled)
+        }, defaults, "default takeover policies are disabled even when present");
+
+        var registry = new TakeoverRegistry(new[]
+        {
+            new TakeoverPolicy("legacy.zeta", Enabled: true),
+            new TakeoverPolicy("legacy.alpha", Enabled: true)
+        });
+        var diagnostics = registry.GetDiagnostics(new[] { "legacy.zeta", "legacy.Alpha", "unrelated.plugin" });
+        SequenceEqual(new[]
+        {
+            new TakeoverDiagnostic("legacy.alpha", false, TakeoverStatus.PluginMissing),
+            new TakeoverDiagnostic("legacy.zeta", true, TakeoverStatus.Pending)
+        }, diagnostics, "only exact plugin GUIDs are matched and results are sorted");
+
+        var refreshed = registry.GetDiagnostics(new[] { "legacy.alpha" });
+        Equal(TakeoverStatus.Pending, refreshed[0].Status, "a newly detected plugin is pending");
+        Equal(TakeoverStatus.PluginMissing, refreshed[1].Status, "a removed plugin is missing");
+        Equal(TakeoverStatus.Pending, diagnostics[1].Status, "earlier snapshot is unchanged");
+    }
+
+    private static void LegacyPluginTakeoverPolicyValidation()
+    {
+        RejectTakeoverPolicies(new TakeoverPolicy(" "));
+        RejectTakeoverPolicies(new TakeoverPolicy("legacy.alpha"), new TakeoverPolicy("legacy.alpha", Enabled: true));
+    }
+
+    private static void RejectTakeoverPolicies(params TakeoverPolicy[] policies)
+    {
+        try
+        {
+            _ = new TakeoverRegistry(policies);
+        }
+        catch (ArgumentException)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException("Expected invalid takeover policies to be rejected.");
     }
 
     private static void BuildBarConflictsAndOverrides()

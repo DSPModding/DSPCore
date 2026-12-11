@@ -17,9 +17,17 @@ DSPCore is a new common framework standard for Dyson Sphere Program mods.
 
 ## Project Layout
 
-- `DSPCore/`: main BepInEx plugin project, split into `Authoring/` capabilities and `Systems/` integrations.
-- `DSPCore/Authoring/`: capabilities mod authors call directly, such as Core, DataPhases, ProtoAccess, Items, Recipes, Techs, Tutorials, Tabs, BuildBar, Resources, Icons, GameEnums, KeyBinds, Saves, Achievements, Diagnostics, Components, Planets, Blueprints, Models, Options, Multiplayer, Networks, Galaxy, and UI.
-- `DSPCore/Systems/`: runtime handling for author declarations, such as lifecycle, proto pipeline, tab projection, picker surfaces, quick bar projection, resource loading, save bridge, achievement policy, author declaration diagnostics, and error window handling.
+The main plugin groups author APIs under `Authoring/` and game integration under `Systems/`. Both use the same domain directories. Mod authors continue to use `using DSPCore;` for the common APIs.
+
+| Domain | Capabilities |
+| --- | --- |
+| `Foundation/` | Plugin lifecycle, modules, patch declarations, resources, localization, diagnostics, error reporting, and achievements |
+| `Content/` | Data phases, proto lookup and registration, game enums, models, and icons |
+| `Simulation/` | Entity components, planet and galaxy systems, blueprint parameters, factory network queries, and saves |
+| `Interface/` | Tabs, pickers, build bar, key binds, options, and shared UI |
+| `Multiplayer/` | Multiplayer declarations, optional detection, and transport interfaces |
+
+- `DSPCore/Compatibility/` contains legacy API forwarders in `Shims/` and legacy plugin takeover policies in `Takeover/`.
 - `DSPCore.Preloader/`: BepInEx patchers project for pre-load game assembly patches.
 - `DSPCore.NebulaAdapter/`: optional Nebula transport adapter project; it hard-references Nebula API while the main `DSPCore` project stays soft.
 - `DSPCore.Packaging/`: Thunderstore packaging project.
@@ -27,7 +35,7 @@ DSPCore is a new common framework standard for Dyson Sphere Program mods.
 ## First Version Scope
 
 - P0/P1 author-facing capabilities: feature lifecycle, data phases, proto access, item/recipe/tech/tutorial registration, build bar placement, resources, icons, localization, tabs, game enum extensions, key binds, saves, achievement policies, and a common UI framework.
-- Legacy compatibility shims for `xiaoye97.LDBTool`, `crecheng.DSPModSave`, `CommonAPI`, and `BuildBarTool`; compatibility code lives under the owning `Authoring/<Capability>/Compat/` directory instead of a centralized `Legacy/` directory.
+- Legacy API forwarders cover `xiaoye97.LDBTool`, `crecheng.DSPModSave`, `CommonAPI`, and `BuildBarTool`. Takeover defaults to disabled. The diagnostic text reports target presence and policy status. [Error diagnostics](DSPCore/Authoring/Foundation/Errors/README-EN.md)
 - Bilingual XML summaries for public APIs.
 
 The current version includes P0/P1 and first P2/P3 runtime bridges: BepInEx/Harmony startup, preloader field and reserved enum-slot injection, proto insertion, multi-row build bar binding, player overrides, vanilla build-bar hotkey rebinding, RebindBuildBar configuration import, resource/icon loading, tabs for item/recipe/replicator/signal/tag-icon surfaces, picker popups and live filtering, custom recipe type pre-selection filtering, custom item type declarations mapped to the reserved slot, key callbacks, a DSPCore page inside the vanilla option window, DSPCore sidecar saves, cross-save global data storage without a player-facing window, legacy DSPModSave handler bridging, entity component lifecycle, planet/star/galaxy lifecycle, blueprint parameter blocks, model and prefab cloning, option binding, author declaration diagnostics, optional multiplayer soft bridge and Nebula adapter, network query adapters, patch platform, achievement abnormality-check and competitive-upload policy patches, error reports and copyable diagnostic text with game/entity context, fatal-window copy/close buttons, localization entries, and common UI window lifecycle forwarding.
@@ -41,10 +49,10 @@ P0/P1 blocks are the current implementation target.
 - Proto capabilities: DataPhases owns the three phases; ProtoAccess provides second/third phase lookup and mutation of registered data through `ProtoPhaseContext.FindItem(...)` / `FindRecipe(...)` and `data.Access`; Items, Recipes, Techs, and Tutorials own typed proto registration; `ItemProto` / `RecipeProto` can use object-centric short entries to set `GridIndex`, bind icons, and register, while `TechProto` / `TutorialProto` can use object-centric short entries for direct registration; ProtoRegistration remains the low-level aggregate and compatibility entry.
 - Build bar placement: bind an `ItemProto` or item id to a category/row/index slot; row 1 writes to the vanilla build bar, row 2+ uses DSPCore extended buttons, and BuildBarTool compatibility entries remain available. Other authoring capabilities, such as item registration, should prefer `ItemProto.SetBuildBar(...)` after they have the item proto; BuildBar does not own proto creation.
 - Resources, icons, and localization: register resource roots and translation entries through `ModResources`; resource roots can be consumed through `DspCore.Resources` for shared path resolution, file opening, and byte reads; one mod can use `ModResources.Pack(...)` to reuse owner, root path, and assembly; register icons through `Icons.FromResources(...)`, `Icons.FromFile(...)`, `Icons.FromEmbedded(...)`, `Icons.FromAssetBundle(...)`, or `Icons.BindToProto(...)`; when the target kind is clear, prefer typed helpers such as `pack.ItemIcon(...)` and `RecipeIcon(...)`.
-- Tabs: authors can declare custom pages, receive a `TabSlot`, and use that slot to generate item/recipe `GridIndex` values. Picker surfaces are DSPCore system implementation.
+- Tabs: authors can declare custom pages, receive a `TabSlot`, and use that slot to generate item/recipe `GridIndex` values. Mods can also open vanilla pickers through `Pickers.Open(...)`.
 - Game enums: `GameEnums.RegisterRecipeType(...)` declares custom recipe type restrictions, `GameEnums.RegisterItemType(...)` declares custom item type mappings, and `ItemProto.SetCustomItemType()` directly marks an item with DSPCore's reserved custom item type. Runtime code should use `GameEnums.CustomRecipeTypeValue` / `CustomItemTypeValue` instead of compiling directly against Preloader-injected enum members.
 - Saves: `Saves.Auto<TState>(...)` creates parameterless state objects and registers automatic schemas, `Saves.Auto(modGuid, state)` supports existing instances, and delegate-based simple save handlers, raw `BinaryReader`/`BinaryWriter` handlers, and tagged block helpers remain available.
-- Achievement policies: declare policy effects such as Milky Way / leaderboard upload blocking. Error window and error collection belong to DSPCore systems.
+- Achievement policies: declare policy effects such as Milky Way / leaderboard upload blocking.
 - Author declaration diagnostics: `Diagnostics.Warn(...)` / `Error(...)` can add a mod's own declaration issues to unified diagnostics. DSPCore startup also checks proto IDs, GridIndex values, tab icons, option pages, and basic localization language pairs.
 - UI framework: window lifecycle helpers, tabbed windows, base controls, declarative grid layout, theme/card helpers, and standard form, list, detail, and status-footer scaffolds; concrete business pages are not included.
 - Entity components: use `Components.Register<TComponent>(...)` to attach custom components to entities by item id, model index, or `PrefabDesc`, then forward removal, ticks, and saves; use descriptors for complex construction.
@@ -171,7 +179,7 @@ Achievements.BlockCompetitiveUpload("com.example.my-mod");
 bool blockUpload = Achievements.ShouldBlockCompetitiveUpload();
 ```
 
-Not calling the API means that mod does not request competitive-upload blocking. When multiple mods declare policies, any true wins. Local achievements, platform achievements, and platform metadata calls stay available. See `DSPCore/Authoring/Achievements/README-EN.md` for the detailed cases.
+Not calling the API means that mod does not request competitive-upload blocking. When multiple mods declare policies, any true wins. Local achievements, platform achievements, and platform metadata calls stay available. See `DSPCore/Authoring/Foundation/Achievements/README-EN.md` for the detailed cases.
 
 ## Example: Build Bar
 
@@ -284,55 +292,57 @@ The old call is accepted, but it is marked obsolete. New mods should prefer `Ite
 
 - `README.md`
 - Capability examples use paired `Examples/<Scenario>.md` + `Examples/<Scenario>Example.cs` files. `.cs` examples are documentation artifacts and are excluded from compilation.
-- `DSPCore/Authoring/Core/Examples/LifecycleExample.cs`
-- `DSPCore/Authoring/Core/Examples/Lifecycle.md`
-- `DSPCore/Authoring/Core/Examples/ModuleDeclarationExample.cs`
-- `DSPCore/Authoring/Core/Examples/ModuleDeclaration.md`
-- `DSPCore/Authoring/Core/Examples/PatchPlatformExample.cs`
-- `DSPCore/Authoring/Core/Examples/PatchPlatform.md`
-- `DSPCore/Authoring/Achievements/Examples/AchievementPolicyExample.cs`
-- `DSPCore/Authoring/Achievements/Examples/AchievementPolicy.md`
-- `DSPCore/Authoring/Diagnostics/Examples/DeclarationDiagnosticsExample.cs`
-- `DSPCore/Authoring/Diagnostics/Examples/DeclarationDiagnostics.md`
-- `DSPCore/Authoring/BuildBar/Examples/QuickBarBindingExample.cs`
-- `DSPCore/Authoring/BuildBar/Examples/QuickBarBinding.md`
-- `DSPCore/Authoring/Saves/Examples/SaveHandlerExample.cs`
-- `DSPCore/Authoring/Saves/Examples/SaveHandler.md`
-- `DSPCore/Authoring/Saves/Examples/SaveBlocksExample.cs`
-- `DSPCore/Authoring/Saves/Examples/SaveBlocks.md`
-- `DSPCore/Authoring/Icons/Examples/IconSetRegistrationExample.cs`
-- `DSPCore/Authoring/Icons/Examples/IconSetRegistration.md`
-- `DSPCore/Authoring/Resources/Examples/ResourceRegistrationExample.cs`
-- `DSPCore/Authoring/Resources/Examples/ResourceRegistration.md`
-- `DSPCore/Authoring/Items/Examples/ItemAuthoringChainExample.cs`
-- `DSPCore/Authoring/Items/Examples/ItemAuthoringChain.md`
-- `DSPCore/Authoring/Recipes/Examples/RecipeAuthoringChainExample.cs`
-- `DSPCore/Authoring/Recipes/Examples/RecipeAuthoringChain.md`
-- `DSPCore/Authoring/Tabs/Examples/TabRegistrationExample.cs`
-- `DSPCore/Authoring/Tabs/Examples/TabRegistration.md`
-- `DSPCore/Systems/PickerSurfaces/Examples/PickerRequestExample.cs`
-- `DSPCore/Systems/PickerSurfaces/Examples/PickerRequest.md`
-- `DSPCore/Authoring/GameEnums/Examples/RecipeTypeRegistrationExample.cs`
-- `DSPCore/Authoring/GameEnums/Examples/RecipeTypeRegistration.md`
-- `DSPCore/Authoring/DataPhases/Examples/ProtoPhasesExample.cs`
-- `DSPCore/Authoring/DataPhases/Examples/ProtoPhases.md`
-- `DSPCore/Authoring/KeyBinds/Examples/KeyBindRegistrationExample.cs`
-- `DSPCore/Authoring/KeyBinds/Examples/KeyBindRegistration.md`
-- `DSPCore/Authoring/UI/Examples/WindowScaffoldExample.cs`
-- `DSPCore/Authoring/UI/Examples/WindowScaffold.md`
-- `DSPCore/Authoring/Components/Examples/EntityComponentExample.cs`
-- `DSPCore/Authoring/Components/Examples/EntityComponent.md`
-- `DSPCore/Authoring/Planets/Examples/PlanetSystemExample.cs`
-- `DSPCore/Authoring/Planets/Examples/PlanetSystem.md`
-- `DSPCore/Authoring/Blueprints/Examples/BuildingParametersExample.cs`
-- `DSPCore/Authoring/Blueprints/Examples/BuildingParameters.md`
-- `DSPCore/Authoring/Models/Examples/CloneModelExample.cs`
-- `DSPCore/Authoring/Models/Examples/CloneModel.md`
-- `DSPCore/Authoring/Options/Examples/OptionRegistrationExample.cs`
-- `DSPCore/Authoring/Options/Examples/OptionRegistration.md`
+- `DSPCore/Authoring/Foundation/Core/Examples/LifecycleExample.cs`
+- `DSPCore/Authoring/Foundation/Core/Examples/Lifecycle.md`
+- `DSPCore/Authoring/Foundation/Core/Examples/ModuleDeclarationExample.cs`
+- `DSPCore/Authoring/Foundation/Core/Examples/ModuleDeclaration.md`
+- `DSPCore/Authoring/Foundation/Core/Examples/PatchPlatformExample.cs`
+- `DSPCore/Authoring/Foundation/Core/Examples/PatchPlatform.md`
+- `DSPCore/Authoring/Foundation/Achievements/Examples/AchievementPolicyExample.cs`
+- `DSPCore/Authoring/Foundation/Achievements/Examples/AchievementPolicy.md`
+- `DSPCore/Authoring/Foundation/Diagnostics/Examples/DeclarationDiagnosticsExample.cs`
+- `DSPCore/Authoring/Foundation/Diagnostics/Examples/DeclarationDiagnostics.md`
+- `DSPCore/Authoring/Foundation/Errors/Examples/ErrorDiagnosticsExample.cs`
+- `DSPCore/Authoring/Foundation/Errors/Examples/ErrorDiagnostics.md`
+- `DSPCore/Authoring/Interface/BuildBar/Examples/QuickBarBindingExample.cs`
+- `DSPCore/Authoring/Interface/BuildBar/Examples/QuickBarBinding.md`
+- `DSPCore/Authoring/Simulation/Saves/Examples/SaveHandlerExample.cs`
+- `DSPCore/Authoring/Simulation/Saves/Examples/SaveHandler.md`
+- `DSPCore/Authoring/Simulation/Saves/Examples/SaveBlocksExample.cs`
+- `DSPCore/Authoring/Simulation/Saves/Examples/SaveBlocks.md`
+- `DSPCore/Authoring/Content/Icons/Examples/IconSetRegistrationExample.cs`
+- `DSPCore/Authoring/Content/Icons/Examples/IconSetRegistration.md`
+- `DSPCore/Authoring/Foundation/Resources/Examples/ResourceRegistrationExample.cs`
+- `DSPCore/Authoring/Foundation/Resources/Examples/ResourceRegistration.md`
+- `DSPCore/Authoring/Content/Items/Examples/ItemAuthoringChainExample.cs`
+- `DSPCore/Authoring/Content/Items/Examples/ItemAuthoringChain.md`
+- `DSPCore/Authoring/Content/Recipes/Examples/RecipeAuthoringChainExample.cs`
+- `DSPCore/Authoring/Content/Recipes/Examples/RecipeAuthoringChain.md`
+- `DSPCore/Authoring/Interface/Tabs/Examples/TabRegistrationExample.cs`
+- `DSPCore/Authoring/Interface/Tabs/Examples/TabRegistration.md`
+- `DSPCore/Authoring/Interface/Pickers/Examples/PickerRequestExample.cs`
+- `DSPCore/Authoring/Interface/Pickers/Examples/PickerRequest.md`
+- `DSPCore/Authoring/Content/GameEnums/Examples/RecipeTypeRegistrationExample.cs`
+- `DSPCore/Authoring/Content/GameEnums/Examples/RecipeTypeRegistration.md`
+- `DSPCore/Authoring/Content/DataPhases/Examples/ProtoPhasesExample.cs`
+- `DSPCore/Authoring/Content/DataPhases/Examples/ProtoPhases.md`
+- `DSPCore/Authoring/Interface/KeyBinds/Examples/KeyBindRegistrationExample.cs`
+- `DSPCore/Authoring/Interface/KeyBinds/Examples/KeyBindRegistration.md`
+- `DSPCore/Authoring/Interface/UI/Examples/WindowScaffoldExample.cs`
+- `DSPCore/Authoring/Interface/UI/Examples/WindowScaffold.md`
+- `DSPCore/Authoring/Simulation/Components/Examples/EntityComponentExample.cs`
+- `DSPCore/Authoring/Simulation/Components/Examples/EntityComponent.md`
+- `DSPCore/Authoring/Simulation/Planets/Examples/PlanetSystemExample.cs`
+- `DSPCore/Authoring/Simulation/Planets/Examples/PlanetSystem.md`
+- `DSPCore/Authoring/Simulation/Blueprints/Examples/BuildingParametersExample.cs`
+- `DSPCore/Authoring/Simulation/Blueprints/Examples/BuildingParameters.md`
+- `DSPCore/Authoring/Content/Models/Examples/CloneModelExample.cs`
+- `DSPCore/Authoring/Content/Models/Examples/CloneModel.md`
+- `DSPCore/Authoring/Interface/Options/Examples/OptionRegistrationExample.cs`
+- `DSPCore/Authoring/Interface/Options/Examples/OptionRegistration.md`
 - `DSPCore/Authoring/Multiplayer/Examples/SoftPacketExample.cs`
 - `DSPCore/Authoring/Multiplayer/Examples/SoftPacket.md`
-- `DSPCore/Authoring/Networks/Examples/CommonNetworkExample.cs`
-- `DSPCore/Authoring/Networks/Examples/CommonNetwork.md`
-- `DSPCore/Authoring/Galaxy/Examples/GalaxyLifecycleExample.cs`
-- `DSPCore/Authoring/Galaxy/Examples/GalaxyLifecycle.md`
+- `DSPCore/Authoring/Simulation/Networks/Examples/CommonNetworkExample.cs`
+- `DSPCore/Authoring/Simulation/Networks/Examples/CommonNetwork.md`
+- `DSPCore/Authoring/Simulation/Galaxy/Examples/GalaxyLifecycleExample.cs`
+- `DSPCore/Authoring/Simulation/Galaxy/Examples/GalaxyLifecycle.md`

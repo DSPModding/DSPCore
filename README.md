@@ -17,9 +17,17 @@ DSPCore 是戴森球计划模组的新通用底层标准。
 
 ## 项目结构
 
-- `DSPCore/`：主 BepInEx 插件项目，内部拆成 `Authoring/` 作者能力和 `Systems/` 系统集成两片。
-- `DSPCore/Authoring/`：模组作者直接调用的能力，例如 Core、DataPhases、ProtoAccess、Items、Recipes、Techs、Tutorials、Tabs、BuildBar、Resources、Icons、GameEnums、KeyBinds、Saves、Achievements、Diagnostics、Components、Planets、Blueprints、Models、Options、Multiplayer、Networks、Galaxy 和 UI。
-- `DSPCore/Systems/`：DSPCore 对作者声明的运行时处理，例如生命周期、Proto pipeline、分页投射、选择器 surface、快捷栏投射、资源加载、存档桥、成就策略、作者声明诊断和错误窗口。
+主插件的 `Authoring/` 放置模组作者调用的 API，`Systems/` 放置与游戏对接的实现。两者使用相同的领域目录。模组作者继续用 `using DSPCore;` 调用常用 API。
+
+| 领域 | 包含的能力 |
+| --- | --- |
+| `Foundation/` | 插件生命周期、模块、补丁声明、资源、本地化、诊断、错误报告和成就 |
+| `Content/` | 数据阶段、原型查询和注册、游戏枚举、模型和图标 |
+| `Simulation/` | 实体组件、星球和银河系统、蓝图参数、网络查询和存档 |
+| `Interface/` | 分页、选择器、建造栏、按键、选项和通用 UI |
+| `Multiplayer/` | 联机声明、软检测和传输接口 |
+
+- `DSPCore/Compatibility/` 集中放置旧 API 转发（`Shims/`）和旧插件接管策略（`Takeover/`）。
 - `DSPCore.Preloader/`：BepInEx patchers 项目，用于游戏程序集加载前 patch。
 - `DSPCore.NebulaAdapter/`：可选 Nebula 传输适配器项目，硬引用 Nebula API，但主 `DSPCore` 项目仍保持软依赖。
 - `DSPCore.Packaging/`：Thunderstore 打包项目。
@@ -27,7 +35,7 @@ DSPCore 是戴森球计划模组的新通用底层标准。
 ## 初版范围
 
 - 提供 P0/P1 的作者可见能力：功能生命周期、数据阶段、原型访问、物品/配方/科技/指引注册、建造栏位置、资源、图标、本地化、分页、原版游戏枚举扩展、按键、存档、成就策略和通用 UI 框架。
-- 提供 `xiaoye97.LDBTool`、`crecheng.DSPModSave`、`CommonAPI` 和 `BuildBarTool` 的旧 API 兼容层；兼容代码按所属作者能力放入 `Authoring/<Capability>/Compat/`，不再使用集中式 `Legacy/` 目录。
+- 提供 `xiaoye97.LDBTool`、`crecheng.DSPModSave`、`CommonAPI` 和 `BuildBarTool` 的旧 API 转发。旧插件接管默认禁用，可在错误诊断文本中查看目标是否存在以及策略状态。 [错误诊断说明](DSPCore/Authoring/Foundation/Errors/README.md)
 - 公开 API 提供中英文 XML summary。
 
 当前版本已接入 P0/P1 和第一批 P2/P3 运行时桥接：BepInEx/Harmony 启动、Preloader 字段和枚举预留槽注入、Proto 写入、多行建造栏绑定、玩家覆盖、建造栏热键重绑交互、RebindBuildBar 配置导入、资源/图标加载、物品/配方/制造器/信号/标签图标分页、选择器弹窗和实时过滤、自定义配方类型选择前过滤、自定义物品类型声明和预留槽映射、按键回调、原版设置窗口 DSPCore 分页、DSPCore 独立存档、无玩家窗口的跨存档全局数据保存、旧 DSPModSave 处理器桥接、实体组件生命周期、星球/恒星/银河系统生命周期、蓝图参数块、模型和预制体克隆、配置项绑定、作者声明诊断、可选联机软桥与 Nebula adapter、网络查询适配器、补丁平台、成就异常检查和竞争性上传策略补丁、可带游戏/实体上下文的错误报告和可复制诊断文本、错误窗口复制/关闭按钮、本地化条目和通用 UI 窗口生命周期转发。
@@ -41,10 +49,10 @@ P0/P1 是当前实现目标。
 - 原型相关能力：DataPhases 提供三阶段；ProtoAccess 通过 `ProtoPhaseContext.FindItem(...)` / `FindRecipe(...)` 和 `data.Access` 承接第二/第三阶段读取和修改他人注册数据；Items、Recipes、Techs、Tutorials 分别负责对应 proto 注册；`ItemProto` / `RecipeProto` 可用对象短入口设置 `GridIndex`、绑定图标并注册，`TechProto` / `TutorialProto` 可用对象短入口直接注册；ProtoRegistration 保留低层聚合和兼容入口。
 - 建造栏位置：将 `ItemProto` 或物品 ID 绑定到 category/row/index 槽位；第 1 行写入原版建造栏，第 2 行及以后使用 DSPCore 扩展按钮，并保留 BuildBarTool 兼容入口。其他作者能力，例如物品注册，首选在拿到 `ItemProto` 后调用 `ItemProto.SetBuildBar(...)`；BuildBar 不承担 Proto 创建职责。
 - 资源、图标和本地化：通过 `ModResources` 登记资源根和翻译条目；资源根可通过 `DspCore.Resources` 统一解析路径、打开文件和读取 bytes；同一模组可用 `ModResources.Pack(...)` 复用 owner、资源根和 assembly；通过 `Icons.FromResources(...)`、`Icons.FromFile(...)`、`Icons.FromEmbedded(...)`、`Icons.FromAssetBundle(...)` 或 `Icons.BindToProto(...)` 注册图标，目标类型明确时优先使用 `pack.ItemIcon(...)`、`RecipeIcon(...)` 等 typed helper。
-- 分页：作者可以声明自定义页面并取得 `TabSlot`，再用 `TabSlot` 生成物品/配方 `GridIndex`。选择器 surface 属于 DSPCore 系统实现。
+- 分页：作者可以声明自定义页面并取得 `TabSlot`，再用 `TabSlot` 生成物品/配方 `GridIndex`。模组也可以通过 `Pickers.Open(...)` 打开原版选择器。
 - 游戏枚举：`GameEnums.RegisterRecipeType(...)` 声明自定义配方类型限制，`GameEnums.RegisterItemType(...)` 声明自定义物品类型映射，`ItemProto.SetCustomItemType()` 直接标记 DSPCore 预留的自定义物品类型；运行时代码使用 `GameEnums.CustomRecipeTypeValue` / `CustomItemTypeValue` 避免直接编译期依赖 Preloader 注入字段。
 - 存档：`Saves.Auto<TState>(...)` 自动创建无参状态对象并注册 schema，`Saves.Auto(modGuid, state)` 支持已有实例，另有委托式简单存档处理器、原始 `BinaryReader`/`BinaryWriter` 处理器和 tagged block 工具。
-- 成就策略：声明是否影响银河系/排行榜上传等策略。错误窗口和错误收集属于 DSPCore 系统实现。
+- 成就策略：声明是否影响银河系/排行榜上传等策略。
 - 作者声明诊断：`Diagnostics.Warn(...)` / `Error(...)` 可把模组自己的声明问题写入统一诊断；DSPCore 启动期也会检查 Proto ID、GridIndex、Tab 图标、Option 页面和本地化基础语言配对。
 - UI 框架：窗口生命周期、标签页窗口、基础控件、声明式网格布局、主题卡片辅助，以及标准表单、列表、详情区和状态页脚脚手架；不包含具体业务页面。
 - 实体组件：用 `Components.Register<TComponent>(...)` 按 item id、model index 或 `PrefabDesc` 条件给实体挂自定义组件，转发移除、tick 和存档；复杂构造再使用 descriptor。
@@ -171,7 +179,7 @@ Achievements.BlockCompetitiveUpload("com.example.my-mod");
 bool blockUpload = Achievements.ShouldBlockCompetitiveUpload();
 ```
 
-不调用表示该模组不要求阻止竞争性上传；多个模组同时声明时，任意 true 胜出。本地成就、平台成就和平台元数据调用保持可用。详细边界见 `DSPCore/Authoring/Achievements/README.md`。
+不调用表示该模组不要求阻止竞争性上传；多个模组同时声明时，任意 true 胜出。本地成就、平台成就和平台元数据调用保持可用。详细边界见 `DSPCore/Authoring/Foundation/Achievements/README.md`。
 
 ## 示例：建造栏
 
@@ -285,55 +293,57 @@ BuildBarTool.BuildBarTool.SetBuildBar(3, 4, 9554, true);
 
 - `README-EN.md`
 - 能力示例采用 `Examples/<Scenario>.md` + `Examples/<Scenario>Example.cs` 成对文件；`.cs` 示例只作为文档产物，不参与编译。
-- `DSPCore/Authoring/Core/Examples/LifecycleExample.cs`
-- `DSPCore/Authoring/Core/Examples/Lifecycle.md`
-- `DSPCore/Authoring/Core/Examples/ModuleDeclarationExample.cs`
-- `DSPCore/Authoring/Core/Examples/ModuleDeclaration.md`
-- `DSPCore/Authoring/Core/Examples/PatchPlatformExample.cs`
-- `DSPCore/Authoring/Core/Examples/PatchPlatform.md`
-- `DSPCore/Authoring/Achievements/Examples/AchievementPolicyExample.cs`
-- `DSPCore/Authoring/Achievements/Examples/AchievementPolicy.md`
-- `DSPCore/Authoring/Diagnostics/Examples/DeclarationDiagnosticsExample.cs`
-- `DSPCore/Authoring/Diagnostics/Examples/DeclarationDiagnostics.md`
-- `DSPCore/Authoring/BuildBar/Examples/QuickBarBindingExample.cs`
-- `DSPCore/Authoring/BuildBar/Examples/QuickBarBinding.md`
-- `DSPCore/Authoring/Saves/Examples/SaveHandlerExample.cs`
-- `DSPCore/Authoring/Saves/Examples/SaveHandler.md`
-- `DSPCore/Authoring/Saves/Examples/SaveBlocksExample.cs`
-- `DSPCore/Authoring/Saves/Examples/SaveBlocks.md`
-- `DSPCore/Authoring/Icons/Examples/IconSetRegistrationExample.cs`
-- `DSPCore/Authoring/Icons/Examples/IconSetRegistration.md`
-- `DSPCore/Authoring/Resources/Examples/ResourceRegistrationExample.cs`
-- `DSPCore/Authoring/Resources/Examples/ResourceRegistration.md`
-- `DSPCore/Authoring/Items/Examples/ItemAuthoringChainExample.cs`
-- `DSPCore/Authoring/Items/Examples/ItemAuthoringChain.md`
-- `DSPCore/Authoring/Recipes/Examples/RecipeAuthoringChainExample.cs`
-- `DSPCore/Authoring/Recipes/Examples/RecipeAuthoringChain.md`
-- `DSPCore/Authoring/Tabs/Examples/TabRegistrationExample.cs`
-- `DSPCore/Authoring/Tabs/Examples/TabRegistration.md`
-- `DSPCore/Systems/PickerSurfaces/Examples/PickerRequestExample.cs`
-- `DSPCore/Systems/PickerSurfaces/Examples/PickerRequest.md`
-- `DSPCore/Authoring/GameEnums/Examples/RecipeTypeRegistrationExample.cs`
-- `DSPCore/Authoring/GameEnums/Examples/RecipeTypeRegistration.md`
-- `DSPCore/Authoring/DataPhases/Examples/ProtoPhasesExample.cs`
-- `DSPCore/Authoring/DataPhases/Examples/ProtoPhases.md`
-- `DSPCore/Authoring/KeyBinds/Examples/KeyBindRegistrationExample.cs`
-- `DSPCore/Authoring/KeyBinds/Examples/KeyBindRegistration.md`
-- `DSPCore/Authoring/UI/Examples/WindowScaffoldExample.cs`
-- `DSPCore/Authoring/UI/Examples/WindowScaffold.md`
-- `DSPCore/Authoring/Components/Examples/EntityComponentExample.cs`
-- `DSPCore/Authoring/Components/Examples/EntityComponent.md`
-- `DSPCore/Authoring/Planets/Examples/PlanetSystemExample.cs`
-- `DSPCore/Authoring/Planets/Examples/PlanetSystem.md`
-- `DSPCore/Authoring/Blueprints/Examples/BuildingParametersExample.cs`
-- `DSPCore/Authoring/Blueprints/Examples/BuildingParameters.md`
-- `DSPCore/Authoring/Models/Examples/CloneModelExample.cs`
-- `DSPCore/Authoring/Models/Examples/CloneModel.md`
-- `DSPCore/Authoring/Options/Examples/OptionRegistrationExample.cs`
-- `DSPCore/Authoring/Options/Examples/OptionRegistration.md`
+- `DSPCore/Authoring/Foundation/Core/Examples/LifecycleExample.cs`
+- `DSPCore/Authoring/Foundation/Core/Examples/Lifecycle.md`
+- `DSPCore/Authoring/Foundation/Core/Examples/ModuleDeclarationExample.cs`
+- `DSPCore/Authoring/Foundation/Core/Examples/ModuleDeclaration.md`
+- `DSPCore/Authoring/Foundation/Core/Examples/PatchPlatformExample.cs`
+- `DSPCore/Authoring/Foundation/Core/Examples/PatchPlatform.md`
+- `DSPCore/Authoring/Foundation/Achievements/Examples/AchievementPolicyExample.cs`
+- `DSPCore/Authoring/Foundation/Achievements/Examples/AchievementPolicy.md`
+- `DSPCore/Authoring/Foundation/Diagnostics/Examples/DeclarationDiagnosticsExample.cs`
+- `DSPCore/Authoring/Foundation/Diagnostics/Examples/DeclarationDiagnostics.md`
+- `DSPCore/Authoring/Foundation/Errors/Examples/ErrorDiagnosticsExample.cs`
+- `DSPCore/Authoring/Foundation/Errors/Examples/ErrorDiagnostics.md`
+- `DSPCore/Authoring/Interface/BuildBar/Examples/QuickBarBindingExample.cs`
+- `DSPCore/Authoring/Interface/BuildBar/Examples/QuickBarBinding.md`
+- `DSPCore/Authoring/Simulation/Saves/Examples/SaveHandlerExample.cs`
+- `DSPCore/Authoring/Simulation/Saves/Examples/SaveHandler.md`
+- `DSPCore/Authoring/Simulation/Saves/Examples/SaveBlocksExample.cs`
+- `DSPCore/Authoring/Simulation/Saves/Examples/SaveBlocks.md`
+- `DSPCore/Authoring/Content/Icons/Examples/IconSetRegistrationExample.cs`
+- `DSPCore/Authoring/Content/Icons/Examples/IconSetRegistration.md`
+- `DSPCore/Authoring/Foundation/Resources/Examples/ResourceRegistrationExample.cs`
+- `DSPCore/Authoring/Foundation/Resources/Examples/ResourceRegistration.md`
+- `DSPCore/Authoring/Content/Items/Examples/ItemAuthoringChainExample.cs`
+- `DSPCore/Authoring/Content/Items/Examples/ItemAuthoringChain.md`
+- `DSPCore/Authoring/Content/Recipes/Examples/RecipeAuthoringChainExample.cs`
+- `DSPCore/Authoring/Content/Recipes/Examples/RecipeAuthoringChain.md`
+- `DSPCore/Authoring/Interface/Tabs/Examples/TabRegistrationExample.cs`
+- `DSPCore/Authoring/Interface/Tabs/Examples/TabRegistration.md`
+- `DSPCore/Authoring/Interface/Pickers/Examples/PickerRequestExample.cs`
+- `DSPCore/Authoring/Interface/Pickers/Examples/PickerRequest.md`
+- `DSPCore/Authoring/Content/GameEnums/Examples/RecipeTypeRegistrationExample.cs`
+- `DSPCore/Authoring/Content/GameEnums/Examples/RecipeTypeRegistration.md`
+- `DSPCore/Authoring/Content/DataPhases/Examples/ProtoPhasesExample.cs`
+- `DSPCore/Authoring/Content/DataPhases/Examples/ProtoPhases.md`
+- `DSPCore/Authoring/Interface/KeyBinds/Examples/KeyBindRegistrationExample.cs`
+- `DSPCore/Authoring/Interface/KeyBinds/Examples/KeyBindRegistration.md`
+- `DSPCore/Authoring/Interface/UI/Examples/WindowScaffoldExample.cs`
+- `DSPCore/Authoring/Interface/UI/Examples/WindowScaffold.md`
+- `DSPCore/Authoring/Simulation/Components/Examples/EntityComponentExample.cs`
+- `DSPCore/Authoring/Simulation/Components/Examples/EntityComponent.md`
+- `DSPCore/Authoring/Simulation/Planets/Examples/PlanetSystemExample.cs`
+- `DSPCore/Authoring/Simulation/Planets/Examples/PlanetSystem.md`
+- `DSPCore/Authoring/Simulation/Blueprints/Examples/BuildingParametersExample.cs`
+- `DSPCore/Authoring/Simulation/Blueprints/Examples/BuildingParameters.md`
+- `DSPCore/Authoring/Content/Models/Examples/CloneModelExample.cs`
+- `DSPCore/Authoring/Content/Models/Examples/CloneModel.md`
+- `DSPCore/Authoring/Interface/Options/Examples/OptionRegistrationExample.cs`
+- `DSPCore/Authoring/Interface/Options/Examples/OptionRegistration.md`
 - `DSPCore/Authoring/Multiplayer/Examples/SoftPacketExample.cs`
 - `DSPCore/Authoring/Multiplayer/Examples/SoftPacket.md`
-- `DSPCore/Authoring/Networks/Examples/CommonNetworkExample.cs`
-- `DSPCore/Authoring/Networks/Examples/CommonNetwork.md`
-- `DSPCore/Authoring/Galaxy/Examples/GalaxyLifecycleExample.cs`
-- `DSPCore/Authoring/Galaxy/Examples/GalaxyLifecycle.md`
+- `DSPCore/Authoring/Simulation/Networks/Examples/CommonNetworkExample.cs`
+- `DSPCore/Authoring/Simulation/Networks/Examples/CommonNetwork.md`
+- `DSPCore/Authoring/Simulation/Galaxy/Examples/GalaxyLifecycleExample.cs`
+- `DSPCore/Authoring/Simulation/Galaxy/Examples/GalaxyLifecycle.md`

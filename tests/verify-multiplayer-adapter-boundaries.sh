@@ -8,6 +8,8 @@ if grep -R --include='*.csproj' -n 'NebulaAPI' "$repo_root/DSPCore" >/dev/null; 
     exit 1
 fi
 
+grep -qF 'internal static class MultiplayerRuntime' "$repo_root/DSPCore/Systems/Multiplayer/MultiplayerRuntime.cs"
+
 grep -q '<Reference Include="NebulaAPI">' "$repo_root/DSPCore.NebulaAdapter/DSPCore.NebulaAdapter.csproj"
 grep -q '<ProjectReference Include="..\\DSPCore\\DSPCore.csproj" Private="false" />' "$repo_root/DSPCore.NebulaAdapter/DSPCore.NebulaAdapter.csproj"
 

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-version="$(grep -oP '"version_number"\s*:\s*"\K[^"]+' "$repo_root/manifest.json")"
+version="$(sed -nE 's/.*"version_number"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$repo_root/manifest.json")"
 core_zip="$repo_root/artifacts/thunderstore/MengLei-DSPCore-$version.zip"
 adapter_zip="$repo_root/artifacts/thunderstore/MengLei-DSPCore_NebulaAdapter-$version.zip"
 adapter_manifest="$repo_root/artifacts/thunderstore/DSPCore_NebulaAdapter/manifest.json"
