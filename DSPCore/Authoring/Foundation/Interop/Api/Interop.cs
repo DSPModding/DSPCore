@@ -1,0 +1,148 @@
+using System;
+using System.Collections.Generic;
+
+namespace DSPCore;
+
+/// <summary>
+/// 跨模组零引用互操作、服务发现与事件总线的短入口。
+/// Short entry point for zero-reference cross-mod interop, service discovery, and topic events.
+/// </summary>
+public static class Interop
+{
+    /// <summary>
+    /// 发布一个可供其他模组查询的服务实例。
+    /// Publishes a service instance that other mods can query.
+    /// </summary>
+    public static void PublishService<TService>(string ownerModGuid, TService service, string? serviceId = null)
+        where TService : class
+    {
+        DspCore.Interop.PublishService(ownerModGuid, service, serviceId);
+    }
+
+    /// <summary>
+    /// 尝试获取一个已发布的跨模组服务实例。
+    /// Tries to get a published cross-mod service instance.
+    /// </summary>
+    public static bool TryGetService<TService>(out TService service, string? serviceId = null)
+        where TService : class
+    {
+        return DspCore.Interop.TryGetService(out service, serviceId);
+    }
+
+    /// <summary>
+    /// 注册一个带参数和返回值的零引用命名命令。
+    /// Registers a zero-reference named command with an argument and a return value.
+    /// </summary>
+    public static void RegisterCommand<TArg, TResult>(string commandId, string ownerModGuid, Func<TArg, TResult> handler, string? description = null)
+    {
+        DspCore.Interop.RegisterCommand(commandId, ownerModGuid, handler, description);
+    }
+
+    /// <summary>
+    /// 注册一个带参数无返回值的零引用命名命令。
+    /// Registers a zero-reference named command with an argument and no return value.
+    /// </summary>
+    public static void RegisterCommand<TArg>(string commandId, string ownerModGuid, Action<TArg> handler, string? description = null)
+    {
+        DspCore.Interop.RegisterCommand(commandId, ownerModGuid, handler, description);
+    }
+
+    /// <summary>
+    /// 注册一个无参数的零引用命名命令。
+    /// Registers a parameterless zero-reference named command.
+    /// </summary>
+    public static void RegisterCommand(string commandId, string ownerModGuid, Action handler, string? description = null)
+    {
+        DspCore.Interop.RegisterCommand(commandId, ownerModGuid, handler, description);
+    }
+
+    /// <summary>
+    /// 检查指定命名命令是否已注册。
+    /// Checks whether a named command is registered.
+    /// </summary>
+    public static bool HasCommand(string commandId)
+    {
+        return DspCore.Interop.HasCommand(commandId);
+    }
+
+    /// <summary>
+    /// 尝试调用带参数和返回值的跨模组命名命令。
+    /// Tries to invoke a cross-mod named command with an argument and a return value.
+    /// </summary>
+    public static bool TryInvoke<TArg, TResult>(string commandId, TArg arg, out TResult result)
+    {
+        return DspCore.Interop.TryInvoke(commandId, arg, out result);
+    }
+
+    /// <summary>
+    /// 尝试调用带参数无返回值的跨模组命名命令。
+    /// Tries to invoke a cross-mod named command with an argument.
+    /// </summary>
+    public static bool TryInvoke<TArg>(string commandId, TArg arg)
+    {
+        return DspCore.Interop.TryInvoke(commandId, arg);
+    }
+
+    /// <summary>
+    /// 尝试调用无参数的跨模组命名命令。
+    /// Tries to invoke a parameterless cross-mod named command.
+    /// </summary>
+    public static bool TryInvoke(string commandId)
+    {
+        return DspCore.Interop.TryInvoke(commandId);
+    }
+
+    /// <summary>
+    /// 订阅带负载的跨模组事件主题。
+    /// Subscribes to a cross-mod event topic with a typed payload.
+    /// </summary>
+    public static IDisposable Subscribe<TPayload>(string topic, string ownerModGuid, Action<TPayload> handler)
+    {
+        return DspCore.Interop.Subscribe(topic, ownerModGuid, handler);
+    }
+
+    /// <summary>
+    /// 订阅无负载的跨模组事件主题。
+    /// Subscribes to a cross-mod event topic without a payload.
+    /// </summary>
+    public static IDisposable Subscribe(string topic, string ownerModGuid, Action handler)
+    {
+        return DspCore.Interop.Subscribe(topic, ownerModGuid, handler);
+    }
+
+    /// <summary>
+    /// 发布带负载的跨模组事件。
+    /// Publishes a cross-mod event with a payload.
+    /// </summary>
+    public static int Publish<TPayload>(string topic, TPayload payload)
+    {
+        return DspCore.Interop.Publish(topic, payload);
+    }
+
+    /// <summary>
+    /// 发布无负载的跨模组事件。
+    /// Publishes a payloadless cross-mod event.
+    /// </summary>
+    public static int Publish(string topic)
+    {
+        return DspCore.Interop.Publish(topic);
+    }
+
+    /// <summary>
+    /// 获取已发布的跨模组服务元信息快照。
+    /// Gets a snapshot of published cross-mod service metadata.
+    /// </summary>
+    public static IReadOnlyList<InteropServiceInfo> GetServices()
+    {
+        return DspCore.Interop.GetServices();
+    }
+
+    /// <summary>
+    /// 获取已注册的跨模组命令元信息快照。
+    /// Gets a snapshot of registered cross-mod command metadata.
+    /// </summary>
+    public static IReadOnlyList<InteropCommandInfo> GetCommands()
+    {
+        return DspCore.Interop.GetCommands();
+    }
+}

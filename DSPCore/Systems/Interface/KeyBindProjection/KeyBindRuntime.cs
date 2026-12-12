@@ -70,7 +70,11 @@ internal static class KeyBindRuntime
         }
 
         var keys = DSPGame.key.builtinKeys.ToList();
-        var nextId = Math.Max(VanillaKeyLimit, keys.Select(item => item.id).DefaultIfEmpty(VanillaKeyLimit - 1).Max() + 1);
+        var externalMaxId = LegacyCoexistenceRuntime.GetMaxExternalKeyBindId();
+        var maxExistingId = Math.Max(
+            externalMaxId,
+            keys.Select(item => item.id).DefaultIfEmpty(VanillaKeyLimit - 1).Max());
+        var nextId = Math.Max(VanillaKeyLimit, maxExistingId + 1);
         foreach (var descriptor in DspCore.KeyBinds.GetAll().Where(item => item.CanOverride))
         {
             var keyName = BuildKeyName(descriptor);
@@ -394,6 +398,7 @@ internal static class KeyBindRuntime
     }
 }
 
+[HarmonyAfter(LegacyPluginGuids.CommonApi)]
 internal static class KeyBindRuntimePatches
 {
     [HarmonyPrefix]

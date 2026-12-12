@@ -28,6 +28,27 @@ public sealed class ProtoRegistryFacade
     }
 
     /// <summary>
+    /// 注册一个带前后依赖约束的 Data 阶段回调。
+    /// Registers a Data phase callback with before/after mod ordering constraints.
+    /// </summary>
+    /// <param name="ownerModGuid">声明方模组 GUID。Declaring mod GUID.</param>
+    /// <param name="configure">阶段回调。Phase callback.</param>
+    /// <param name="after">必须先于当前回调执行的模组 GUID 列表。Mod GUIDs that should run before this callback.</param>
+    /// <param name="before">必须在当前回调之后执行的模组 GUID 列表。Mod GUIDs that should run after this callback.</param>
+    /// <param name="priority">无依赖约束时的排序优先级，数值越小越早。Tie-breaker priority; lower runs earlier.</param>
+    /// <param name="purpose">注册目的说明。Registration purpose.</param>
+    public void Data(
+        string ownerModGuid,
+        Action<ProtoPhaseContext> configure,
+        IEnumerable<string>? after,
+        IEnumerable<string>? before = null,
+        int priority = 0,
+        string? purpose = null)
+    {
+        RegisterPhaseAction(ownerModGuid, CoreDataPhase.Data, configure, after, before, priority, purpose);
+    }
+
+    /// <summary>
     /// 注册一个 DataUpdates 阶段回调。
     /// Registers a DataUpdates phase callback.
     /// </summary>
@@ -38,6 +59,27 @@ public sealed class ProtoRegistryFacade
     public void DataUpdates(string ownerModGuid, Action<ProtoPhaseContext> configure, int priority = 0, string? purpose = null)
     {
         RegisterPhaseAction(ownerModGuid, CoreDataPhase.DataUpdates, configure, priority, purpose);
+    }
+
+    /// <summary>
+    /// 注册一个带前后依赖约束的 DataUpdates 阶段回调。
+    /// Registers a DataUpdates phase callback with before/after mod ordering constraints.
+    /// </summary>
+    /// <param name="ownerModGuid">声明方模组 GUID。Declaring mod GUID.</param>
+    /// <param name="configure">阶段回调。Phase callback.</param>
+    /// <param name="after">必须先于当前回调执行的模组 GUID 列表。Mod GUIDs that should run before this callback.</param>
+    /// <param name="before">必须在当前回调之后执行的模组 GUID 列表。Mod GUIDs that should run after this callback.</param>
+    /// <param name="priority">无依赖约束时的排序优先级，数值越小越早。Tie-breaker priority; lower runs earlier.</param>
+    /// <param name="purpose">注册目的说明。Registration purpose.</param>
+    public void DataUpdates(
+        string ownerModGuid,
+        Action<ProtoPhaseContext> configure,
+        IEnumerable<string>? after,
+        IEnumerable<string>? before = null,
+        int priority = 0,
+        string? purpose = null)
+    {
+        RegisterPhaseAction(ownerModGuid, CoreDataPhase.DataUpdates, configure, after, before, priority, purpose);
     }
 
     /// <summary>
@@ -54,6 +96,27 @@ public sealed class ProtoRegistryFacade
     }
 
     /// <summary>
+    /// 注册一个带前后依赖约束的 DataFinalFixes 阶段回调。
+    /// Registers a DataFinalFixes phase callback with before/after mod ordering constraints.
+    /// </summary>
+    /// <param name="ownerModGuid">声明方模组 GUID。Declaring mod GUID.</param>
+    /// <param name="configure">阶段回调。Phase callback.</param>
+    /// <param name="after">必须先于当前回调执行的模组 GUID 列表。Mod GUIDs that should run before this callback.</param>
+    /// <param name="before">必须在当前回调之后执行的模组 GUID 列表。Mod GUIDs that should run after this callback.</param>
+    /// <param name="priority">无依赖约束时的排序优先级，数值越小越早。Tie-breaker priority; lower runs earlier.</param>
+    /// <param name="purpose">注册目的说明。Registration purpose.</param>
+    public void DataFinalFixes(
+        string ownerModGuid,
+        Action<ProtoPhaseContext> configure,
+        IEnumerable<string>? after,
+        IEnumerable<string>? before = null,
+        int priority = 0,
+        string? purpose = null)
+    {
+        RegisterPhaseAction(ownerModGuid, CoreDataPhase.DataFinalFixes, configure, after, before, priority, purpose);
+    }
+
+    /// <summary>
     /// 注册一个指定数据阶段的回调。
     /// Registers a callback for a specific data phase.
     /// </summary>
@@ -63,6 +126,29 @@ public sealed class ProtoRegistryFacade
     /// <param name="priority">同阶段执行顺序，数值越小越早。Execution order within the phase; lower runs earlier.</param>
     /// <param name="purpose">注册目的说明。Registration purpose.</param>
     public void RegisterPhaseAction(string ownerModGuid, CoreDataPhase phase, Action<ProtoPhaseContext> configure, int priority = 0, string? purpose = null)
+    {
+        RegisterPhaseAction(ownerModGuid, phase, configure, null, null, priority, purpose);
+    }
+
+    /// <summary>
+    /// 注册一个带前后依赖约束的指定数据阶段回调。
+    /// Registers a callback for a specific data phase with before/after mod ordering constraints.
+    /// </summary>
+    /// <param name="ownerModGuid">声明方模组 GUID。Declaring mod GUID.</param>
+    /// <param name="phase">数据阶段。Data phase.</param>
+    /// <param name="configure">阶段回调。Phase callback.</param>
+    /// <param name="after">必须先于当前回调执行的模组 GUID 列表。Mod GUIDs that should run before this callback.</param>
+    /// <param name="before">必须在当前回调之后执行的模组 GUID 列表。Mod GUIDs that should run after this callback.</param>
+    /// <param name="priority">无依赖约束时的排序优先级，数值越小越早。Tie-breaker priority; lower runs earlier.</param>
+    /// <param name="purpose">注册目的说明。Registration purpose.</param>
+    public void RegisterPhaseAction(
+        string ownerModGuid,
+        CoreDataPhase phase,
+        Action<ProtoPhaseContext> configure,
+        IEnumerable<string>? after,
+        IEnumerable<string>? before,
+        int priority = 0,
+        string? purpose = null)
     {
         if (string.IsNullOrWhiteSpace(ownerModGuid))
         {
@@ -74,7 +160,97 @@ public sealed class ProtoRegistryFacade
             throw new ArgumentNullException(nameof(configure));
         }
 
-        phaseActions.Add(new ProtoPhaseAction(ownerModGuid, phase, configure, priority, purpose, nextPhaseActionOrder++));
+        var normalizedAfter = NormalizeModGuids(after);
+        var normalizedBefore = NormalizeModGuids(before);
+        phaseActions.Add(new ProtoPhaseAction(
+            ownerModGuid.Trim(),
+            phase,
+            configure,
+            priority,
+            purpose,
+            nextPhaseActionOrder++,
+            normalizedAfter,
+            normalizedBefore));
+    }
+
+    /// <summary>
+    /// 尝试把跨模组稳定标识符（modGuid:key）解析为运行时整数 ID。
+    /// Tries to resolve a cross-mod stable identifier (modGuid:key) into a runtime integer ID.
+    /// </summary>
+    /// <param name="kind">原型种类。Proto kind.</param>
+    /// <param name="qualifiedKey">跨模组稳定标识符。Cross-mod stable identifier.</param>
+    /// <param name="runtimeId">解析出的运行时整数 ID。Resolved runtime integer ID.</param>
+    /// <returns>找到时返回 true。Returns true when found.</returns>
+    public bool TryResolveId(ProtoKind kind, string qualifiedKey, out int runtimeId)
+    {
+        if (!ProtoStableId.TryParseQualified(qualifiedKey, out var ownerModGuid, out var stableKey))
+        {
+            runtimeId = 0;
+            return false;
+        }
+
+        return TryResolveId(kind, ownerModGuid, stableKey, out runtimeId);
+    }
+
+    /// <summary>
+    /// 尝试把模组 GUID 和稳定键解析为运行时整数 ID。
+    /// Tries to resolve an owner mod GUID and stable key into a runtime integer ID.
+    /// </summary>
+    /// <param name="kind">原型种类。Proto kind.</param>
+    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
+    /// <param name="stableKey">稳定键。Stable key.</param>
+    /// <param name="runtimeId">解析出的运行时整数 ID。Resolved runtime integer ID.</param>
+    /// <returns>找到时返回 true。Returns true when found.</returns>
+    public bool TryResolveId(ProtoKind kind, string ownerModGuid, string stableKey, out int runtimeId)
+    {
+        if (!string.IsNullOrWhiteSpace(ownerModGuid) && !string.IsNullOrWhiteSpace(stableKey))
+        {
+            var normalizedOwner = ownerModGuid.Trim();
+            var normalizedKey = stableKey.Trim();
+            for (var i = registrations.Count - 1; i >= 0; i--)
+            {
+                var entry = registrations[i];
+                if (entry.StableId == null || entry.Proto is not Proto proto || proto.ID <= 0)
+                {
+                    continue;
+                }
+
+                if (entry.Kind != kind && kind != ProtoKind.Unknown)
+                {
+                    continue;
+                }
+
+                if (string.Equals(entry.OwnerModGuid.Trim(), normalizedOwner, StringComparison.Ordinal) &&
+                    (string.Equals(entry.StableId.Key, normalizedKey, StringComparison.Ordinal) ||
+                     entry.StableId.Aliases.Contains(normalizedKey, StringComparer.Ordinal)))
+                {
+                    runtimeId = proto.ID;
+                    return true;
+                }
+            }
+        }
+
+        return StableProtoIdRuntime.TryResolveId(kind, ownerModGuid, stableKey, out runtimeId);
+    }
+
+    /// <summary>
+    /// 尝试从运行时整数 ID 反查跨模组稳定标识符（modGuid:key）。
+    /// Tries to look up the cross-mod stable identifier (modGuid:key) from a runtime integer ID.
+    /// </summary>
+    /// <param name="kind">原型种类。Proto kind.</param>
+    /// <param name="runtimeId">运行时整数 ID。Runtime integer ID.</param>
+    /// <param name="qualifiedKey">反查到的跨模组稳定标识符。Resolved cross-mod stable identifier.</param>
+    /// <returns>存在映射时返回 true。Returns true when a mapping exists.</returns>
+    public bool TryGetStableKey(ProtoKind kind, int runtimeId, out string qualifiedKey)
+    {
+        if (StableProtoIdRuntime.TryGetStableKey(kind, runtimeId, out var ownerModGuid, out var stableKey))
+        {
+            qualifiedKey = ProtoStableId.Qualify(ownerModGuid, stableKey);
+            return true;
+        }
+
+        qualifiedKey = string.Empty;
+        return false;
     }
 
     /// <summary>
@@ -286,17 +462,156 @@ public sealed class ProtoRegistryFacade
     internal IReadOnlyList<ProtoPhaseAction> GetActionsByPhase(CoreDataPhase phase)
     {
         var actions = phaseActions.FindAll(item => item.Phase == phase);
-        actions.Sort(static (left, right) =>
+        if (actions.Count <= 1)
         {
-            var priorityCompare = left.Priority.CompareTo(right.Priority);
-            return priorityCompare != 0 ? priorityCompare : left.Order.CompareTo(right.Order);
-        });
-        return actions.ToArray();
+            return actions.ToArray();
+        }
+
+        var hasConstraints = actions.Any(item => item.AfterMods.Length > 0 || item.BeforeMods.Length > 0);
+        if (!hasConstraints)
+        {
+            actions.Sort(CompareActions);
+            return actions.ToArray();
+        }
+
+        return TopologicalSortActions(actions, phase);
     }
 
     internal IReadOnlyList<ProtoRegistrationEntry> GetVisibleEntries(CoreDataPhase phase)
     {
         return registrations.FindAll(item => item.Phase <= phase).ToArray();
+    }
+
+    private static IReadOnlyList<ProtoPhaseAction> TopologicalSortActions(List<ProtoPhaseAction> actions, CoreDataPhase phase)
+    {
+        var count = actions.Count;
+        var indegree = new int[count];
+        var edges = new List<int>[count];
+        var byMod = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+        for (var i = 0; i < count; i++)
+        {
+            edges[i] = new List<int>();
+            var owner = actions[i].OwnerModGuid;
+            if (!byMod.TryGetValue(owner, out var indices))
+            {
+                indices = new List<int>();
+                byMod[owner] = indices;
+            }
+
+            indices.Add(i);
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            var action = actions[i];
+            foreach (var afterMod in action.AfterMods)
+            {
+                if (string.Equals(afterMod, action.OwnerModGuid, StringComparison.Ordinal) ||
+                    !byMod.TryGetValue(afterMod, out var producers))
+                {
+                    continue;
+                }
+
+                foreach (var producer in producers)
+                {
+                    if (!edges[producer].Contains(i))
+                    {
+                        edges[producer].Add(i);
+                        indegree[i]++;
+                    }
+                }
+            }
+
+            foreach (var beforeMod in action.BeforeMods)
+            {
+                if (string.Equals(beforeMod, action.OwnerModGuid, StringComparison.Ordinal) ||
+                    !byMod.TryGetValue(beforeMod, out var consumers))
+                {
+                    continue;
+                }
+
+                foreach (var consumer in consumers)
+                {
+                    if (!edges[i].Contains(consumer))
+                    {
+                        edges[i].Add(consumer);
+                        indegree[consumer]++;
+                    }
+                }
+            }
+        }
+
+        var ready = new List<int>();
+        for (var i = 0; i < count; i++)
+        {
+            if (indegree[i] == 0)
+            {
+                ready.Add(i);
+            }
+        }
+
+        var ordered = new List<ProtoPhaseAction>(count);
+        while (ready.Count > 0)
+        {
+            ready.Sort((left, right) => CompareActions(actions[left], actions[right]));
+            var next = ready[0];
+            ready.RemoveAt(0);
+            ordered.Add(actions[next]);
+
+            foreach (var dependent in edges[next])
+            {
+                indegree[dependent]--;
+                if (indegree[dependent] == 0)
+                {
+                    ready.Add(dependent);
+                }
+            }
+        }
+
+        if (ordered.Count < count)
+        {
+            var remaining = new List<ProtoPhaseAction>();
+            var emitted = new HashSet<int>(ordered.Select(item => item.Order));
+            for (var i = 0; i < count; i++)
+            {
+                if (!emitted.Contains(actions[i].Order))
+                {
+                    remaining.Add(actions[i]);
+                }
+            }
+
+            remaining.Sort(CompareActions);
+            var cycleMods = string.Join(", ", remaining.Select(item => item.OwnerModGuid).Distinct(StringComparer.Ordinal));
+            DspCore.Logger?.LogWarning($"Detected circular before/after dependency in {phase} phase actions ({cycleMods}); falling back to priority order for cyclic entries.");
+            DspCore.Diagnostics.Warn(
+                DSPCorePlugin.PluginGuid,
+                "proto.phase.cycle",
+                $"Circular before/after ordering constraint detected in {phase} phase actions.",
+                cycleMods);
+            ordered.AddRange(remaining);
+        }
+
+        return ordered.ToArray();
+    }
+
+    private static int CompareActions(ProtoPhaseAction left, ProtoPhaseAction right)
+    {
+        var priorityCompare = left.Priority.CompareTo(right.Priority);
+        return priorityCompare != 0 ? priorityCompare : left.Order.CompareTo(right.Order);
+    }
+
+    private static string[] NormalizeModGuids(IEnumerable<string>? modGuids)
+    {
+        if (modGuids == null)
+        {
+            return Array.Empty<string>();
+        }
+
+        return modGuids
+            .Where(item => !string.IsNullOrWhiteSpace(item))
+            .Select(item => item.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
     }
 
     internal sealed record ProtoPhaseAction(
@@ -305,5 +620,7 @@ public sealed class ProtoRegistryFacade
         Action<ProtoPhaseContext> Configure,
         int Priority,
         string? Purpose,
-        int Order);
+        int Order,
+        string[] AfterMods,
+        string[] BeforeMods);
 }

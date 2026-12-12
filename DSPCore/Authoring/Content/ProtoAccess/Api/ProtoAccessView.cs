@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -30,14 +31,40 @@ public sealed class ProtoAccessView
     public bool CanMutate => Phase == CoreDataPhase.DataUpdates || Phase == CoreDataPhase.DataFinalFixes;
 
     /// <summary>
-    /// 查找可见物品原型。
-    /// Finds a visible item proto.
+    /// 按整数 ID 查找可见物品原型。
+    /// Finds a visible item proto by integer ID.
     /// </summary>
     /// <param name="itemId">物品 ID。Item ID.</param>
     /// <returns>物品原型；找不到时返回 null。Item proto, or null when missing.</returns>
     public ItemProto? FindItem(int itemId)
     {
         return FindRegistered<ItemProto>(itemId, ProtoKind.Item) ?? LDB.items?.Select(itemId);
+    }
+
+    /// <summary>
+    /// 按跨模组稳定标识符（格式：modGuid:key）查找可见物品原型。
+    /// Finds a visible item proto by its cross-mod stable identifier (format: modGuid:key).
+    /// </summary>
+    /// <param name="qualifiedKey">跨模组稳定标识符。Cross-mod stable identifier.</param>
+    /// <returns>物品原型；找不到时返回 null。Item proto, or null when missing.</returns>
+    public ItemProto? FindItem(string qualifiedKey)
+    {
+        return ProtoStableId.TryParseQualified(qualifiedKey, out var ownerModGuid, out var stableKey)
+            ? FindItem(ownerModGuid, stableKey)
+            : null;
+    }
+
+    /// <summary>
+    /// 按模组 GUID 和稳定键查找可见物品原型。
+    /// Finds a visible item proto by owner mod GUID and stable key.
+    /// </summary>
+    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
+    /// <param name="stableKey">稳定键。Stable key.</param>
+    /// <returns>物品原型；找不到时返回 null。Item proto, or null when missing.</returns>
+    public ItemProto? FindItem(string ownerModGuid, string stableKey)
+    {
+        return FindRegisteredByStableKey<ItemProto>(ProtoKind.Item, ownerModGuid, stableKey)
+            ?? (StableProtoIdRuntime.TryResolveId(ProtoKind.Item, ownerModGuid, stableKey, out var id) ? FindItem(id) : null);
     }
 
     /// <summary>
@@ -54,6 +81,19 @@ public sealed class ProtoAccessView
     }
 
     /// <summary>
+    /// 尝试按跨模组稳定标识符查找可见物品原型。
+    /// Tries to find a visible item proto by cross-mod stable identifier.
+    /// </summary>
+    /// <param name="qualifiedKey">跨模组稳定标识符（modGuid:key）。Cross-mod stable identifier (modGuid:key).</param>
+    /// <param name="proto">返回的物品原型。Returned item proto.</param>
+    /// <returns>是否找到。Whether it was found.</returns>
+    public bool TryGetItem(string qualifiedKey, out ItemProto proto)
+    {
+        proto = FindItem(qualifiedKey)!;
+        return proto != null;
+    }
+
+    /// <summary>
     /// 获取当前可见的全部物品原型。
     /// Gets all currently visible item protos.
     /// </summary>
@@ -64,14 +104,40 @@ public sealed class ProtoAccessView
     }
 
     /// <summary>
-    /// 查找可见配方原型。
-    /// Finds a visible recipe proto.
+    /// 按整数 ID 查找可见配方原型。
+    /// Finds a visible recipe proto by integer ID.
     /// </summary>
     /// <param name="recipeId">配方 ID。Recipe ID.</param>
     /// <returns>配方原型；找不到时返回 null。Recipe proto, or null when missing.</returns>
     public RecipeProto? FindRecipe(int recipeId)
     {
         return FindRegistered<RecipeProto>(recipeId, ProtoKind.Recipe) ?? LDB.recipes?.Select(recipeId);
+    }
+
+    /// <summary>
+    /// 按跨模组稳定标识符（格式：modGuid:key）查找可见配方原型。
+    /// Finds a visible recipe proto by its cross-mod stable identifier (format: modGuid:key).
+    /// </summary>
+    /// <param name="qualifiedKey">跨模组稳定标识符。Cross-mod stable identifier.</param>
+    /// <returns>配方原型；找不到时返回 null。Recipe proto, or null when missing.</returns>
+    public RecipeProto? FindRecipe(string qualifiedKey)
+    {
+        return ProtoStableId.TryParseQualified(qualifiedKey, out var ownerModGuid, out var stableKey)
+            ? FindRecipe(ownerModGuid, stableKey)
+            : null;
+    }
+
+    /// <summary>
+    /// 按模组 GUID 和稳定键查找可见配方原型。
+    /// Finds a visible recipe proto by owner mod GUID and stable key.
+    /// </summary>
+    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
+    /// <param name="stableKey">稳定键。Stable key.</param>
+    /// <returns>配方原型；找不到时返回 null。Recipe proto, or null when missing.</returns>
+    public RecipeProto? FindRecipe(string ownerModGuid, string stableKey)
+    {
+        return FindRegisteredByStableKey<RecipeProto>(ProtoKind.Recipe, ownerModGuid, stableKey)
+            ?? (StableProtoIdRuntime.TryResolveId(ProtoKind.Recipe, ownerModGuid, stableKey, out var id) ? FindRecipe(id) : null);
     }
 
     /// <summary>
@@ -88,6 +154,19 @@ public sealed class ProtoAccessView
     }
 
     /// <summary>
+    /// 尝试按跨模组稳定标识符查找可见配方原型。
+    /// Tries to find a visible recipe proto by cross-mod stable identifier.
+    /// </summary>
+    /// <param name="qualifiedKey">跨模组稳定标识符（modGuid:key）。Cross-mod stable identifier (modGuid:key).</param>
+    /// <param name="proto">返回的配方原型。Returned recipe proto.</param>
+    /// <returns>是否找到。Whether it was found.</returns>
+    public bool TryGetRecipe(string qualifiedKey, out RecipeProto proto)
+    {
+        proto = FindRecipe(qualifiedKey)!;
+        return proto != null;
+    }
+
+    /// <summary>
     /// 获取当前可见的全部配方原型。
     /// Gets all currently visible recipe protos.
     /// </summary>
@@ -98,14 +177,40 @@ public sealed class ProtoAccessView
     }
 
     /// <summary>
-    /// 查找可见科技原型。
-    /// Finds a visible tech proto.
+    /// 按整数 ID 查找可见科技原型。
+    /// Finds a visible tech proto by integer ID.
     /// </summary>
     /// <param name="techId">科技 ID。Tech ID.</param>
     /// <returns>科技原型；找不到时返回 null。Tech proto, or null when missing.</returns>
     public TechProto? FindTech(int techId)
     {
         return FindRegistered<TechProto>(techId, ProtoKind.Tech) ?? LDB.techs?.Select(techId);
+    }
+
+    /// <summary>
+    /// 按跨模组稳定标识符（格式：modGuid:key）查找可见科技原型。
+    /// Finds a visible tech proto by its cross-mod stable identifier (format: modGuid:key).
+    /// </summary>
+    /// <param name="qualifiedKey">跨模组稳定标识符。Cross-mod stable identifier.</param>
+    /// <returns>科技原型；找不到时返回 null。Tech proto, or null when missing.</returns>
+    public TechProto? FindTech(string qualifiedKey)
+    {
+        return ProtoStableId.TryParseQualified(qualifiedKey, out var ownerModGuid, out var stableKey)
+            ? FindTech(ownerModGuid, stableKey)
+            : null;
+    }
+
+    /// <summary>
+    /// 按模组 GUID 和稳定键查找可见科技原型。
+    /// Finds a visible tech proto by owner mod GUID and stable key.
+    /// </summary>
+    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
+    /// <param name="stableKey">稳定键。Stable key.</param>
+    /// <returns>科技原型；找不到时返回 null。Tech proto, or null when missing.</returns>
+    public TechProto? FindTech(string ownerModGuid, string stableKey)
+    {
+        return FindRegisteredByStableKey<TechProto>(ProtoKind.Tech, ownerModGuid, stableKey)
+            ?? (StableProtoIdRuntime.TryResolveId(ProtoKind.Tech, ownerModGuid, stableKey, out var id) ? FindTech(id) : null);
     }
 
     /// <summary>
@@ -122,6 +227,19 @@ public sealed class ProtoAccessView
     }
 
     /// <summary>
+    /// 尝试按跨模组稳定标识符查找可见科技原型。
+    /// Tries to find a visible tech proto by cross-mod stable identifier.
+    /// </summary>
+    /// <param name="qualifiedKey">跨模组稳定标识符（modGuid:key）。Cross-mod stable identifier (modGuid:key).</param>
+    /// <param name="proto">返回的科技原型。Returned tech proto.</param>
+    /// <returns>是否找到。Whether it was found.</returns>
+    public bool TryGetTech(string qualifiedKey, out TechProto proto)
+    {
+        proto = FindTech(qualifiedKey)!;
+        return proto != null;
+    }
+
+    /// <summary>
     /// 获取当前可见的全部科技原型。
     /// Gets all currently visible tech protos.
     /// </summary>
@@ -132,14 +250,40 @@ public sealed class ProtoAccessView
     }
 
     /// <summary>
-    /// 查找可见教程原型。
-    /// Finds a visible tutorial proto.
+    /// 按整数 ID 查找可见教程原型。
+    /// Finds a visible tutorial proto by integer ID.
     /// </summary>
     /// <param name="tutorialId">教程 ID。Tutorial ID.</param>
     /// <returns>教程原型；找不到时返回 null。Tutorial proto, or null when missing.</returns>
     public TutorialProto? FindTutorial(int tutorialId)
     {
         return FindRegistered<TutorialProto>(tutorialId, ProtoKind.Tutorial) ?? LDB.tutorial?.Select(tutorialId);
+    }
+
+    /// <summary>
+    /// 按跨模组稳定标识符（格式：modGuid:key）查找可见教程原型。
+    /// Finds a visible tutorial proto by its cross-mod stable identifier (format: modGuid:key).
+    /// </summary>
+    /// <param name="qualifiedKey">跨模组稳定标识符。Cross-mod stable identifier.</param>
+    /// <returns>教程原型；找不到时返回 null。Tutorial proto, or null when missing.</returns>
+    public TutorialProto? FindTutorial(string qualifiedKey)
+    {
+        return ProtoStableId.TryParseQualified(qualifiedKey, out var ownerModGuid, out var stableKey)
+            ? FindTutorial(ownerModGuid, stableKey)
+            : null;
+    }
+
+    /// <summary>
+    /// 按模组 GUID 和稳定键查找可见教程原型。
+    /// Finds a visible tutorial proto by owner mod GUID and stable key.
+    /// </summary>
+    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
+    /// <param name="stableKey">稳定键。Stable key.</param>
+    /// <returns>教程原型；找不到时返回 null。Tutorial proto, or null when missing.</returns>
+    public TutorialProto? FindTutorial(string ownerModGuid, string stableKey)
+    {
+        return FindRegisteredByStableKey<TutorialProto>(ProtoKind.Tutorial, ownerModGuid, stableKey)
+            ?? (StableProtoIdRuntime.TryResolveId(ProtoKind.Tutorial, ownerModGuid, stableKey, out var id) ? FindTutorial(id) : null);
     }
 
     /// <summary>
@@ -156,6 +300,19 @@ public sealed class ProtoAccessView
     }
 
     /// <summary>
+    /// 尝试按跨模组稳定标识符查找可见教程原型。
+    /// Tries to find a visible tutorial proto by cross-mod stable identifier.
+    /// </summary>
+    /// <param name="qualifiedKey">跨模组稳定标识符（modGuid:key）。Cross-mod stable identifier (modGuid:key).</param>
+    /// <param name="proto">返回的教程原型。Returned tutorial proto.</param>
+    /// <returns>是否找到。Whether it was found.</returns>
+    public bool TryGetTutorial(string qualifiedKey, out TutorialProto proto)
+    {
+        proto = FindTutorial(qualifiedKey)!;
+        return proto != null;
+    }
+
+    /// <summary>
     /// 获取当前可见的全部教程原型。
     /// Gets all currently visible tutorial protos.
     /// </summary>
@@ -165,11 +322,110 @@ public sealed class ProtoAccessView
         return MergeVisible(Registered<TutorialProto>(ProtoKind.Tutorial), LDB.tutorial?.dataArray);
     }
 
+    /// <summary>
+    /// 尝试把跨模组稳定标识符（modGuid:key）解析为运行时整数 ID。
+    /// Tries to resolve a cross-mod stable identifier (modGuid:key) into a runtime integer ID.
+    /// </summary>
+    /// <param name="kind">原型种类。Proto kind.</param>
+    /// <param name="qualifiedKey">跨模组稳定标识符。Cross-mod stable identifier.</param>
+    /// <param name="runtimeId">解析出的运行时整数 ID。Resolved runtime integer ID.</param>
+    /// <returns>找到时返回 true。Returns true when found.</returns>
+    public bool TryResolveId(ProtoKind kind, string qualifiedKey, out int runtimeId)
+    {
+        if (!ProtoStableId.TryParseQualified(qualifiedKey, out var ownerModGuid, out var stableKey))
+        {
+            runtimeId = 0;
+            return false;
+        }
+
+        return TryResolveId(kind, ownerModGuid, stableKey, out runtimeId);
+    }
+
+    /// <summary>
+    /// 尝试把模组 GUID 和稳定键解析为运行时整数 ID。
+    /// Tries to resolve an owner mod GUID and stable key into a runtime integer ID.
+    /// </summary>
+    /// <param name="kind">原型种类。Proto kind.</param>
+    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
+    /// <param name="stableKey">稳定键。Stable key.</param>
+    /// <param name="runtimeId">解析出的运行时整数 ID。Resolved runtime integer ID.</param>
+    /// <returns>找到时返回 true。Returns true when found.</returns>
+    public bool TryResolveId(ProtoKind kind, string ownerModGuid, string stableKey, out int runtimeId)
+    {
+        var visible = FindRegisteredByStableKey<Proto>(kind, ownerModGuid, stableKey);
+        if (visible != null && visible.ID > 0)
+        {
+            runtimeId = visible.ID;
+            return true;
+        }
+
+        return StableProtoIdRuntime.TryResolveId(kind, ownerModGuid, stableKey, out runtimeId);
+    }
+
+    /// <summary>
+    /// 尝试从运行时整数 ID 反查跨模组稳定标识符（modGuid:key）。
+    /// Tries to look up the cross-mod stable identifier (modGuid:key) from a runtime integer ID.
+    /// </summary>
+    /// <param name="kind">原型种类。Proto kind.</param>
+    /// <param name="runtimeId">运行时整数 ID。Runtime integer ID.</param>
+    /// <param name="qualifiedKey">反查到的跨模组稳定标识符。Resolved cross-mod stable identifier.</param>
+    /// <returns>存在映射时返回 true。Returns true when a mapping exists.</returns>
+    public bool TryGetStableKey(ProtoKind kind, int runtimeId, out string qualifiedKey)
+    {
+        if (StableProtoIdRuntime.TryGetStableKey(kind, runtimeId, out var ownerModGuid, out var stableKey))
+        {
+            qualifiedKey = ProtoStableId.Qualify(ownerModGuid, stableKey);
+            return true;
+        }
+
+        qualifiedKey = string.Empty;
+        return false;
+    }
+
     private T? FindRegistered<T>(int id, ProtoKind kind)
         where T : Proto
     {
         return Registered<T>(kind)
             .LastOrDefault(proto => proto.ID == id);
+    }
+
+    private T? FindRegisteredByStableKey<T>(ProtoKind kind, string ownerModGuid, string stableKey)
+        where T : Proto
+    {
+        if (string.IsNullOrWhiteSpace(ownerModGuid) || string.IsNullOrWhiteSpace(stableKey))
+        {
+            return null;
+        }
+
+        var normalizedOwner = ownerModGuid.Trim();
+        var normalizedKey = stableKey.Trim();
+        var visible = registry.GetVisibleEntries(Phase);
+        for (var i = visible.Count - 1; i >= 0; i--)
+        {
+            var entry = visible[i];
+            if (entry.StableId == null || entry.Proto is not T typedProto)
+            {
+                continue;
+            }
+
+            if (entry.Kind != kind && kind != ProtoKind.Unknown)
+            {
+                continue;
+            }
+
+            if (!string.Equals(entry.OwnerModGuid.Trim(), normalizedOwner, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (string.Equals(entry.StableId.Key, normalizedKey, StringComparison.Ordinal) ||
+                entry.StableId.Aliases.Contains(normalizedKey, StringComparer.Ordinal))
+            {
+                return typedProto;
+            }
+        }
+
+        return null;
     }
 
     private IEnumerable<T> Registered<T>(ProtoKind kind)

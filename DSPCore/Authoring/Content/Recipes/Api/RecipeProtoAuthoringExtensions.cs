@@ -136,7 +136,10 @@ public static class RecipeProtoAuthoringExtensions
             throw new ArgumentNullException(nameof(recipe));
         }
 
-        Icons.BindToProto(id, ownerModGuid, assetPath, ProtoKind.Recipe, recipe.ID, fallbackIconId);
+        Icons.Register(new IconDescriptor(id, ownerModGuid, assetPath, fallbackIconId, ProtoKind.Recipe, recipe.ID)
+        {
+            TargetProtoIdResolver = () => recipe.ID
+        });
         return recipe;
     }
 
@@ -162,7 +165,10 @@ public static class RecipeProtoAuthoringExtensions
             throw new ArgumentNullException(nameof(pack));
         }
 
-        pack.BindIconToProto(id, assetPath, ProtoKind.Recipe, recipe.ID, fallbackIconId);
+        Icons.Register(new IconDescriptor(id, pack.OwnerModGuid, pack.ResolvePath(assetPath), fallbackIconId, ProtoKind.Recipe, recipe.ID)
+        {
+            TargetProtoIdResolver = () => recipe.ID
+        });
         return recipe;
     }
 
@@ -188,7 +194,10 @@ public static class RecipeProtoAuthoringExtensions
             throw new ArgumentNullException(nameof(pack));
         }
 
-        pack.BindEmbeddedIconToProto(id, resourceName, ProtoKind.Recipe, recipe.ID, fallbackIconId);
+        Icons.Register(new IconDescriptor(id, pack.OwnerModGuid, IconAssetPaths.Embedded(pack.Assembly, resourceName), fallbackIconId, ProtoKind.Recipe, recipe.ID)
+        {
+            TargetProtoIdResolver = () => recipe.ID
+        });
         return recipe;
     }
 
@@ -215,7 +224,10 @@ public static class RecipeProtoAuthoringExtensions
             throw new ArgumentNullException(nameof(pack));
         }
 
-        pack.BindAssetBundleIconToProto(id, bundlePath, assetName, ProtoKind.Recipe, recipe.ID, fallbackIconId);
+        Icons.Register(new IconDescriptor(id, pack.OwnerModGuid, IconAssetPaths.AssetBundle(pack.ResolvePath(bundlePath), assetName), fallbackIconId, ProtoKind.Recipe, recipe.ID)
+        {
+            TargetProtoIdResolver = () => recipe.ID
+        });
         return recipe;
     }
 }

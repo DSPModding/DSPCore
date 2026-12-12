@@ -21,13 +21,13 @@ DSPCore 是戴森球计划模组的新通用底层标准。
 
 | 领域 | 包含的能力 |
 | --- | --- |
-| `Foundation/` | 插件生命周期、模块、补丁声明、资源、本地化、诊断、错误报告和成就 |
-| `Content/` | 数据阶段、原型查询和注册、游戏枚举、模型和图标 |
+| `Foundation/` | 插件生命周期、模组上下文（`ModContext`）、模块、补丁声明、跨模组互操作与事件总线（`Interop`）、资源、本地化、诊断、错误报告和成就 |
+| `Content/` | 数据阶段、流式原型构建器（`Builders`）、原型查询和注册、游戏枚举、模型和图标 |
 | `Simulation/` | 实体组件、星球和银河系统、蓝图参数、网络查询和存档 |
 | `Interface/` | 分页、选择器、建造栏、按键、选项和通用 UI |
 | `Multiplayer/` | 联机声明、软检测和传输接口 |
 
-- `DSPCore/Compatibility/` 集中放置旧 API 转发（`Shims/`）和旧插件接管策略（`Takeover/`）。
+- `DSPCore/Compatibility/` 集中放置旧 API 转发（`Shims/`）、与 CommonAPI/LDBTool 同场运行的运行时共存协调（`Coexistence/`）和旧插件接管策略（`Takeover/`）。
 - `DSPCore.Preloader/`：BepInEx patchers 项目，用于游戏程序集加载前 patch。
 - `DSPCore.NebulaAdapter/`：可选 Nebula 传输适配器项目，硬引用 Nebula API，但主 `DSPCore` 项目仍保持软依赖。
 - `DSPCore.Packaging/`：Thunderstore 打包项目。
@@ -44,6 +44,11 @@ DSPCore 是戴森球计划模组的新通用底层标准。
 
 P0/P1 是当前实现目标。
 
+- 模组作用域上下文（`ModContext`）：在 `Awake()` 中调用 `var mod = DspCore.Bind(this, assetsSubdir: "assets");` 即可自动复用插件 GUID、资源根、程序集与模组独立 `ConfigFile`，减少重复模板参数。
+- 流式原型构建与字符串稳定 ID（`Builders`）：在阶段回调中使用 `data.CreateItem(...)`、`data.CloneBuilding(...)`、`data.CreateRecipe(...)`、`data.CreateTech(...)` 声明字符串键（跨模组用 `"modGuid:key"`），自动在 `< 12000` 安全区间分配运行时 ID、自动克隆独立模型与预制体、自动解析跨模组符号原料/科技并在最终阶段自动调用原版 `Preload` / `Preload2`。
+- 跨模组零引用互操作与事件总线（`Interop`）：通过 `Interop.RegisterCommand` / `TryInvoke`、`Interop.Subscribe` / `Publish` 与 `Interop.PublishService` / `TryGetService` 让大型模组无需硬引用对方 DLL 即可安全联动；`Features`、`Modules` 与数据阶段回调均支持显式依赖拓扑排序（`after` / `before`）。
+- CommonAPI / LDBTool 运行时共存：允许玩家同时启用 CommonAPI、LDBTool、DSPModSave 和 BuildBarTool；DSPCore 会在运行时协调 Tab 槽位与按钮位置、按键页 Transpiler 顺序与 ID 避让，以及 `VFPreload` 阶段相对顺序。
+- 响应式配置与集合自动存档：`Options.BindBool` / `BindIntRange` 等返回响应式 `OptionEntry<T>`（支持隐式值读取、`Changed` 回调和模组独立 `.cfg` 文件）；`Saves.Auto<TState>` 支持数组、`List<T>`、`HashSet<T>`、`Dictionary<K,V>` 与嵌套 `[CoreSaveField]` 对象。
 - 功能生命周期：声明能力块、依赖、优先级和初始化，并可通过 `Lifecycle` 注册 DSPCore 启动、更新、销毁和常见存档链路回调。
 - 数据阶段：`Data`、`DataUpdates` 和 `DataFinalFixes`。
 - 原型相关能力：DataPhases 提供三阶段；ProtoAccess 通过 `ProtoPhaseContext.FindItem(...)` / `FindRecipe(...)` 和 `data.Access` 承接第二/第三阶段读取和修改他人注册数据；Items、Recipes、Techs、Tutorials 分别负责对应 proto 注册；`ItemProto` / `RecipeProto` 可用对象短入口设置 `GridIndex`、绑定图标并注册，`TechProto` / `TutorialProto` 可用对象短入口直接注册；ProtoRegistration 保留低层聚合和兼容入口。
@@ -138,6 +143,37 @@ tests/verify-multiplayer-adapter-boundaries.sh
 
 `tests/verify-thunderstore-packages.sh` 会检查基础包没有误带 `DSPCore.NebulaAdapter.dll`，并检查可选适配器包和 manifest 依赖。
 `tests/verify-multiplayer-adapter-boundaries.sh` 会检查主 DSPCore 项目不硬引用 NebulaAPI，并检查可选适配器注册 transport 与 packet processor。
+
+## 示例：使用 ModContext 与流式构建器（推荐）
+
+```csharp
+using BepInEx;
+using DSPCore;
+
+var mod = DspCore.Bind(this, assetsSubdir: "assets");
+var settings = mod.OptionsSection("Example", "Example Settings");
+OptionEntry<int> speed = settings.BindIntRange("SpeedMultiplier", 4, "Assembler speed multiplier", 1, 10);
+TabSlot tab = mod.AddTab("quantum", zhTitle: "量子机械", enTitle: "Quantum", iconAssetPath: "tab.png");
+
+mod.Data(data =>
+{
+    data.CreateItem("quantum-chip", zh: "量子芯片", en: "Quantum Chip")
+        .StackSize(200)
+        .Grid(tab, row: 1, index: 1)
+        .Icon("chip.png");
+
+    data.CloneBuilding("quantum-assembler", sourceItemId: 2305, zh: "量子制造台", en: "Quantum Assembler")
+        .Grid(tab, row: 1, index: 2)
+        .BuildBar(category: 3, row: 2, index: 1)
+        .Icon("assembler.png")
+        .ConfigurePrefab(prefab => prefab.assemblerSpeed = 10000 * speed.Value);
+
+    data.CreateRecipe("make-quantum-chip", ERecipeType.Assemble, timeSpend: 120)
+        .Input(1305, 1)
+        .Output("quantum-chip", 1)
+        .Grid(tab, row: 1, index: 1);
+});
+```
 
 ## 示例：原型三阶段注册
 
@@ -345,5 +381,9 @@ BuildBarTool.BuildBarTool.SetBuildBar(3, 4, 9554, true);
 - `DSPCore/Authoring/Multiplayer/Examples/SoftPacket.md`
 - `DSPCore/Authoring/Simulation/Networks/Examples/CommonNetworkExample.cs`
 - `DSPCore/Authoring/Simulation/Networks/Examples/CommonNetwork.md`
+- `DSPCore/Authoring/Foundation/Interop/Examples/CrossModInteropExample.cs`
+- `DSPCore/Authoring/Foundation/Interop/Examples/CrossModInterop.md`
+- `DSPCore/Authoring/Content/Builders/Examples/FluentBuildersExample.cs`
+- `DSPCore/Authoring/Content/Builders/Examples/FluentBuilders.md`
 - `DSPCore/Authoring/Simulation/Galaxy/Examples/GalaxyLifecycleExample.cs`
 - `DSPCore/Authoring/Simulation/Galaxy/Examples/GalaxyLifecycle.md`

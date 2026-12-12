@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace DSPCore;
@@ -10,6 +11,7 @@ public sealed class BuildBarRegistry
 {
     private readonly Dictionary<BuildBarSlot, int> bindings = new();
     private readonly Dictionary<BuildBarSlot, int> playerOverrides = new();
+    private readonly List<DeferredBuildBarBinding> deferredBindings = new();
 
     /// <summary>
     /// 把一个物品 ID 绑定到快捷建造栏槽位。
@@ -86,6 +88,7 @@ public sealed class BuildBarRegistry
         int itemId,
         BuildBarConflictPolicy conflictPolicy = BuildBarConflictPolicy.KeepExisting)
     {
+        MaterializeDeferredBindings();
         if (slot.Category < 1 || slot.Row < 1 || slot.Index < 1 || itemId <= 0)
         {
             return BuildBarBindResult.Invalid(slot, itemId);
@@ -111,6 +114,26 @@ public sealed class BuildBarRegistry
         return new BuildBarBindResult(BuildBarBindStatus.Replaced, slot, itemId, existingItemId, itemId);
     }
 
+    internal bool BindQuickBarDeferred(
+        BuildBarSlot slot,
+        Func<int> itemIdResolver,
+        BuildBarConflictPolicy conflictPolicy = BuildBarConflictPolicy.KeepExisting)
+    {
+        if (slot.Category < 1 || slot.Row < 1 || slot.Index < 1 || itemIdResolver == null)
+        {
+            return false;
+        }
+
+        var immediateId = itemIdResolver();
+        if (immediateId > 0)
+        {
+            return BindQuickBarWithResult(slot, immediateId, conflictPolicy).Applied;
+        }
+
+        deferredBindings.Add(new DeferredBuildBarBinding(slot, itemIdResolver, conflictPolicy));
+        return true;
+    }
+
     /// <summary>
     /// 获取所有建造栏绑定。
     /// Gets all build bar bindings.
@@ -118,6 +141,7 @@ public sealed class BuildBarRegistry
     /// <returns>建造栏绑定快照。Snapshot of build bar bindings.</returns>
     public IReadOnlyDictionary<BuildBarSlot, int> GetAll()
     {
+        MaterializeDeferredBindings();
         return new Dictionary<BuildBarSlot, int>(bindings);
     }
 
@@ -206,6 +230,7 @@ public sealed class BuildBarRegistry
     /// <returns>有效绑定快照。Snapshot of effective bindings.</returns>
     public IReadOnlyDictionary<BuildBarSlot, int> GetEffectiveBindings()
     {
+        MaterializeDeferredBindings();
         var effective = new Dictionary<BuildBarSlot, int>(bindings);
         foreach (var pair in playerOverrides)
         {
@@ -220,5 +245,48 @@ public sealed class BuildBarRegistry
         }
 
         return effective;
+    }
+
+    private void MaterializeDeferredBindings()
+    {
+        if (deferredBindings.Count == 0)
+        {
+            return;
+        }
+
+        for (var i = 0; i < deferredBindings.Count; )
+        {
+            var pending = deferredBindings[i];
+            var resolvedId = pending.ItemIdResolver();
+            if (resolvedId <= 0)
+            {
+                i++;
+                continue;
+            }
+
+            deferredBindings.RemoveAt(i);
+            if (!bindings.TryGetValue(pending.Slot, out var existingItemId))
+            {
+                bindings[pending.Slot] = resolvedId;
+            }
+            else if (existingItemId != resolvedId && pending.ConflictPolicy == BuildBarConflictPolicy.ReplaceExisting)
+            {
+                bindings[pending.Slot] = resolvedId;
+            }
+        }
+    }
+
+    private readonly struct DeferredBuildBarBinding
+    {
+        public DeferredBuildBarBinding(BuildBarSlot slot, Func<int> itemIdResolver, BuildBarConflictPolicy conflictPolicy)
+        {
+            Slot = slot;
+            ItemIdResolver = itemIdResolver;
+            ConflictPolicy = conflictPolicy;
+        }
+
+        public BuildBarSlot Slot { get; }
+        public Func<int> ItemIdResolver { get; }
+        public BuildBarConflictPolicy ConflictPolicy { get; }
     }
 }

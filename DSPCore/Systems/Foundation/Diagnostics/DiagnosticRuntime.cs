@@ -5,8 +5,21 @@ namespace DSPCore;
 
 internal static class DiagnosticRuntime
 {
+    private static bool postLoadChecked;
+
     public static void Initialize()
     {
+        postLoadChecked = false;
+    }
+
+    public static void RunPostLoadChecks()
+    {
+        if (postLoadChecked)
+        {
+            return;
+        }
+
+        postLoadChecked = true;
         var issues = DspCore.Diagnostics.RunBuiltInChecks();
         var reportable = issues
             .Where(item => item.Severity != DiagnosticSeverity.Info)
@@ -35,6 +48,11 @@ internal static class DiagnosticRuntime
                 Environment.StackTrace,
                 new ErrorDiagnosticContext(Note: issue.Subject));
         }
+    }
+
+    internal static void ResetForTests()
+    {
+        postLoadChecked = false;
     }
 
     private static string FormatIssue(DiagnosticIssue issue)

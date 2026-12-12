@@ -1,3 +1,5 @@
+using System;
+
 namespace DSPCore;
 
 /// <summary>
@@ -16,4 +18,16 @@ public sealed record IconDescriptor(
     string AssetPath,
     string? FallbackIconId = null,
     ProtoKind TargetKind = ProtoKind.Unknown,
-    int TargetProtoId = 0);
+    int TargetProtoId = 0)
+{
+    /// <summary>
+    /// 可选延迟解析的目标原型 ID 获取器，用于支持在分配稳定 ID 前链式绑定图标。
+    /// Optional deferred target proto ID resolver so icons can be bound before stable IDs are assigned.
+    /// </summary>
+    public Func<int>? TargetProtoIdResolver { get; init; }
+
+    internal int ResolveTargetProtoId()
+    {
+        return TargetProtoId > 0 ? TargetProtoId : (TargetProtoIdResolver?.Invoke() ?? 0);
+    }
+}

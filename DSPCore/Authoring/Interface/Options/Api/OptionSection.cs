@@ -161,4 +161,68 @@ public sealed class OptionSection
     {
         return Options.FloatRange(SectionName, key, defaultValue, description, minimum, maximum, Page.WithPage(ui), step);
     }
+
+    /// <summary>
+    /// 注册并返回一个响应式字符串配置句柄。
+    /// Registers and returns a reactive string option handle.
+    /// </summary>
+    public OptionEntry<string> BindString(string key, string defaultValue, string description, OptionUi? ui = null)
+    {
+        return Options.BindString(SectionName, key, defaultValue, description, Page.WithPage(ui));
+    }
+
+    /// <summary>
+    /// 注册并返回一个响应式布尔配置句柄。
+    /// Registers and returns a reactive boolean option handle.
+    /// </summary>
+    public OptionEntry<bool> BindBool(string key, bool defaultValue, string description, OptionUi? ui = null)
+    {
+        return Options.BindBool(SectionName, key, defaultValue, description, Page.WithPage(ui));
+    }
+
+    /// <summary>
+    /// 注册并返回一个响应式整数配置句柄。
+    /// Registers and returns a reactive integer option handle.
+    /// </summary>
+    public OptionEntry<int> BindInt(string key, int defaultValue, string description, OptionUi? ui = null)
+    {
+        return Options.BindInt(SectionName, key, defaultValue, description, Page.WithPage(ui));
+    }
+
+    /// <summary>
+    /// 注册并返回一个响应式浮点配置句柄。
+    /// Registers and returns a reactive floating-point option handle.
+    /// </summary>
+    public OptionEntry<float> BindFloat(string key, float defaultValue, string description, OptionUi? ui = null)
+    {
+        return Options.BindFloat(SectionName, key, defaultValue, description, Page.WithPage(ui));
+    }
+
+    /// <summary>
+    /// 注册并返回一个响应式枚举配置句柄。
+    /// Registers and returns a reactive enumeration option handle.
+    /// </summary>
+    public OptionEntry<TEnum> BindEnum<TEnum>(string key, TEnum defaultValue, string description, OptionUi? ui = null)
+        where TEnum : struct, System.Enum
+    {
+        return Options.BindEnum(SectionName, key, defaultValue, description, Page.WithPage(ui));
+    }
+
+    /// <summary>
+    /// 注册并返回一个响应式整数范围配置句柄。
+    /// Registers and returns a reactive integer-range option handle.
+    /// </summary>
+    public OptionEntry<int> BindIntRange(string key, int defaultValue, string description, int minimum, int maximum, OptionUi? ui = null, int step = 1)
+    {
+        return Options.BindIntRange(SectionName, key, defaultValue, description, minimum, maximum, Page.WithPage(ui), step);
+    }
+
+    /// <summary>
+    /// 注册并返回一个响应式浮点范围配置句柄。
+    /// Registers and returns a reactive floating-point-range option handle.
+    /// </summary>
+    public OptionEntry<float> BindFloatRange(string key, float defaultValue, string description, float minimum, float maximum, OptionUi? ui = null, float step = 0f)
+    {
+        return Options.BindFloatRange(SectionName, key, defaultValue, description, minimum, maximum, Page.WithPage(ui), step);
+    }
 }

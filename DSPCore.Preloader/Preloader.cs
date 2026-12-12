@@ -56,7 +56,6 @@ public static class Preloader
         var changed = false;
         changed |= AddField(entityData, "customId", assembly.MainModule.TypeSystem.Int32);
         changed |= AddField(entityData, "customType", assembly.MainModule.TypeSystem.Int32);
-        changed |= AddField(entityData, "customData", DictionaryStringObject(assembly));
         return changed;
     }
 

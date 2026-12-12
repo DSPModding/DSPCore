@@ -32,6 +32,17 @@ internal static class Program
         Run("Model clone projection", ModelCloneProjection);
         Run("Legacy plugin takeover diagnostics", LegacyPluginTakeoverDiagnostics);
         Run("Legacy plugin takeover policy validation", LegacyPluginTakeoverPolicyValidation);
+        Run("Registered proto preload and post-load diagnostics", RegisteredProtoPreloadAndPostLoadDiagnostics);
+        Run("Model clone deep copies arrays and rebuilds modelArray", ModelCloneDeepCopiesArraysAndRebuildsModelArray);
+        Run("Entity and planet pending save preserved on export", EntityAndPlanetPendingStatePreservedOnExport);
+        Run("Recipe type cross-planet resolution via signPool", RecipeTypeCrossPlanetResolutionViaSignPool);
+        Run("Injected field access deterministic direct write", InjectedFieldAccessDeterministicDirectWrite);
+        Run("Cross-mod StableId lookup and save mismatch diagnostics", CrossModStableIdLookupAndSaveSnapshot);
+        Run("Cross-mod Interop services, commands, and events", CrossModInteropServicesCommandsAndEvents);
+        Run("Topological sort for Features, Modules, and DataPhases", TopologicalSortForFeaturesModulesAndPhases);
+        Run("Deferred chaining order for Icons and BuildBar", DeferredChainingForIconsAndBuildBar);
+        Run("Fluent Proto builders with cross-mod string references", FluentBuildersWithCrossModStringReferences);
+        Run("Reactive OptionEntry and AutoSave collections", ReactiveOptionsAndAutoSaveCollections);
 
         if (Failures.Count == 0)
         {
@@ -163,13 +174,19 @@ internal static class Program
             ProtoStableId.Of("item-b", preferredId: 42),
             currentId: 0,
             registeredIds: new[] { 42 });
-        Equal(12000, allocated, "occupied preferred id allocates above 12000");
+        Equal(StableProtoIdRuntime.SafeCustomIdStart, allocated, "occupied preferred id allocates in safe <12000 range");
+        True(allocated < 12000, "item id must remain strictly below vanilla 12000 limit");
+        True(StableProtoIdRuntime.TryResolveId(ProtoKind.Item, "mod.alpha", "item-b", out var resolvedForward), "forward stable id lookup succeeds");
+        Equal(allocated, resolvedForward, "forward stable id lookup matches");
+        True(StableProtoIdRuntime.TryGetStableKey(ProtoKind.Item, allocated, out var revOwner, out var revKey), "reverse stable id lookup succeeds");
+        Equal("mod.alpha", revOwner, "reverse lookup owner matches");
+        Equal("item-b", revKey, "reverse lookup key matches");
 
         ResetStableProtoIds();
         Directory.CreateDirectory(Path.Combine(BepInEx.Paths.ConfigPath, "DSPCore"));
         File.WriteAllText(
             Path.Combine(BepInEx.Paths.ConfigPath, "DSPCore", "StableProtoIds.tsv"),
-            "# kind\townerModGuid\tstableKey\truntimeId\nItem\tmod.alpha\told-key\t13000\n",
+            "# kind\townerModGuid\tstableKey\truntimeId\nItem\tmod.alpha\told-key\t9500\nItem\tmod.alpha\tstale-oob\t13000\n",
             Encoding.UTF8);
         var migrated = StableProtoIdRuntime.ResolveForRegistration(
             ProtoKind.Item,
@@ -177,11 +194,19 @@ internal static class Program
             ProtoStableId.Of("new-key", aliases: "old-key"),
             currentId: 0,
             registeredIds: Array.Empty<int>());
-        Equal(13000, migrated, "alias migrates existing id");
+        Equal(9500, migrated, "alias migrates existing safe id");
         Contains(
             File.ReadAllText(Path.Combine(BepInEx.Paths.ConfigPath, "DSPCore", "StableProtoIds.tsv"), Encoding.UTF8),
-            "Item\tmod.alpha\tnew-key\t13000",
+            "Item\tmod.alpha\tnew-key\t9500",
             "alias writes current key mapping");
+
+        var reallocated = StableProtoIdRuntime.ResolveForRegistration(
+            ProtoKind.Item,
+            "mod.alpha",
+            ProtoStableId.Of("stale-oob"),
+            currentId: 0,
+            registeredIds: new[] { 9500 });
+        True(reallocated >= StableProtoIdRuntime.SafeCustomIdStart && reallocated < 12000, "stale out-of-range id >=12000 is reallocated into safe range");
     }
 
     private static void OptionsImportAndExport()
@@ -925,6 +950,497 @@ internal static class Program
         True(ReferenceEquals(clone.prefabDesc, PlanetFactory.PrefabDescByModelIndex![200]), "prefab desc array contains cloned prefab");
     }
 
+    private static void RegisteredProtoPreloadAndPostLoadDiagnostics()
+    {
+        var item = new ItemProto { Name = "CustomItem", prefabDesc = PrefabDesc.none };
+        var recipe = new RecipeProto { Name = "CustomRecipe", Type = ERecipeType.Assemble };
+        var tech = new TechProto { Name = "CustomTech" };
+        var tutorial = new TutorialProto { Name = "CustomTutorial" };
+        var signal = new SignalProto { Name = "CustomSignal" };
+
+        DspCore.ProtoRegistration.Data("mod.preload", data =>
+        {
+            data.RegisterItem(item, ProtoStableId.Of("custom-item"));
+            data.RegisterRecipe(recipe, ProtoStableId.Of("custom-recipe"));
+            data.RegisterTech(tech, ProtoStableId.Of("custom-tech"));
+            data.RegisterTutorial(tutorial, ProtoStableId.Of("custom-tutorial"));
+            data.Register(typeof(SignalProto), signal, ProtoKind.Signal);
+        });
+        signal.ID = 9001;
+
+        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
+        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
+        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataFinalFixes);
+        ProtoRegistrationRuntime.RebuildDerivedCaches();
+
+        Equal(1, item.PreloadCalls, "registered item Preload invoked");
+        Equal(0, item.PreloadIndex, "registered item Preload receives array index");
+        Equal(1, recipe.PreloadCalls, "registered recipe Preload invoked");
+        Equal(1, tech.PreloadCalls, "registered tech Preload invoked");
+        Equal(1, tech.Preload2Calls, "registered tech Preload2 invoked");
+        Equal(1, tutorial.PreloadCalls, "registered tutorial Preload invoked");
+        Equal(1, signal.PreloadCalls, "registered signal Preload invoked");
+
+        DspCore.Tabs.AddTab(new CoreTabDescriptor("missing-icon-tab", "mod.preload", "Missing Icon Tab", "unregistered-icon", 0));
+        DiagnosticRuntime.RunPostLoadChecks();
+        True(DspCore.Diagnostics.GetIssues().Any(issue => issue.Code == "tab.icon.unknown"), "post-load diagnostics detects tab missing icon after mod registration");
+    }
+
+    private static void ModelCloneDeepCopiesArraysAndRebuildsModelArray()
+    {
+        var source = new ModelProto
+        {
+            ID = 100,
+            Name = "source-model",
+            prefabDesc = new PrefabDesc
+            {
+                modelIndex = 100,
+                portIds = new[] { 1, 2, 3 }
+            }
+        };
+        LDB.models.dataArray = new[] { source };
+        Models.Register(new ModelDescriptor(
+            ownerModGuid: "mod.logic",
+            sourceModelIndex: 100,
+            modelIndex: 205,
+            configurePrefab: prefab =>
+            {
+                prefab.portIds![0] = 99;
+            }));
+
+        ModelRuntime.Apply();
+        Equal(1, source.prefabDesc.portIds[0], "source prefab array must not be mutated by cloned prefab configuration");
+        var clone = LDB.models.Select(205)!;
+        Equal(99, clone.prefabDesc!.portIds![0], "cloned prefab array contains updated value");
+        True(LDB.models.modelArray.Length > 205 && ReferenceEquals(clone, LDB.models.modelArray[205]), "LDB.models.modelArray rebuilt with cloned model");
+    }
+
+    private static void EntityAndPlanetPendingStatePreservedOnExport()
+    {
+        EntityLifecycleRuntime.Initialize();
+        PlanetLifecycleRuntime.Initialize();
+        var entityHandler = (ICoreSaveHandler)Activator.CreateInstance(typeof(EntityLifecycleRuntime).GetNestedType("SaveHandler", BindingFlags.NonPublic)!)!;
+        var planetHandler = (ICoreSaveHandler)Activator.CreateInstance(typeof(PlanetLifecycleRuntime).GetNestedType("SaveHandler", BindingFlags.NonPublic)!)!;
+
+        byte[] initialEntitySave;
+        using (var ms = new MemoryStream())
+        {
+            using (var writer = new BinaryWriter(ms, Encoding.UTF8, true))
+            {
+                writer.Write(1);
+                writer.Write(1);
+                writer.Write(701);
+                writer.Write(12);
+                writer.Write("mod.unloaded.comp");
+                writer.Write(4);
+                writer.Write(new byte[] { 1, 2, 3, 4 });
+            }
+
+            initialEntitySave = ms.ToArray();
+        }
+
+        using (var ms = new MemoryStream(initialEntitySave))
+        using (var reader = new BinaryReader(ms, Encoding.UTF8))
+        {
+            entityHandler.Import(reader);
+        }
+
+        byte[] reexportedEntitySave;
+        using (var ms = new MemoryStream())
+        {
+            using (var writer = new BinaryWriter(ms, Encoding.UTF8, true))
+            {
+                entityHandler.Export(writer);
+            }
+
+            reexportedEntitySave = ms.ToArray();
+        }
+
+        SequenceEqual(initialEntitySave, reexportedEntitySave, "unloaded planet pending entity component bytes survive re-export");
+
+        byte[] initialPlanetSave;
+        using (var ms = new MemoryStream())
+        {
+            using (var writer = new BinaryWriter(ms, Encoding.UTF8, true))
+            {
+                writer.Write(1);
+                writer.Write(1);
+                writer.Write(702);
+                writer.Write("mod.unloaded.sys");
+                writer.Write(3);
+                writer.Write(new byte[] { 7, 8, 9 });
+            }
+
+            initialPlanetSave = ms.ToArray();
+        }
+
+        using (var ms = new MemoryStream(initialPlanetSave))
+        using (var reader = new BinaryReader(ms, Encoding.UTF8))
+        {
+            planetHandler.Import(reader);
+        }
+
+        byte[] reexportedPlanetSave;
+        using (var ms = new MemoryStream())
+        {
+            using (var writer = new BinaryWriter(ms, Encoding.UTF8, true))
+            {
+                planetHandler.Export(writer);
+            }
+
+            reexportedPlanetSave = ms.ToArray();
+        }
+
+        SequenceEqual(initialPlanetSave, reexportedPlanetSave, "unloaded planet pending planet system bytes survive re-export");
+    }
+
+    private static void RecipeTypeCrossPlanetResolutionViaSignPool()
+    {
+        var recipe = new RecipeProto { ID = 505, Name = "QuantumForgeRecipe", Type = ERecipeType.Assemble };
+        LDB.recipes.dataArray = new[] { recipe };
+        GameEnums.RegisterRecipeType("mod.quantum-forge", "mod.logic", "Quantum Forge", new[] { 505 }, new[] { 2305 });
+        RecipeTypeRuntime.Apply();
+
+        var localFactory = CreateFactory(planetId: 101, entityId: 5, protoId: 2303, modelIndex: 10);
+        localFactory.entitySignPool = new SignData[8];
+        var remoteFactory = CreateFactory(planetId: 202, entityId: 5, protoId: 2305, modelIndex: 11);
+        remoteFactory.entitySignPool = new SignData[8];
+
+        GameMain.localPlanet = localFactory.planet;
+        GameMain.data = new GameData
+        {
+            factories = new[] { localFactory, remoteFactory },
+            factoryCount = 2
+        };
+
+        False(RecipeTypeRuntime.CanAssemblerUseRecipe(5, 505, localFactory.entitySignPool), "local planet assembler 2303 rejected");
+        True(RecipeTypeRuntime.CanAssemblerUseRecipe(5, 505, remoteFactory.entitySignPool), "remote planet assembler 2305 allowed via signPool despite different localPlanet");
+    }
+
+    private static void InjectedFieldAccessDeterministicDirectWrite()
+    {
+        var factory = CreateFactory(planetId: 101, entityId: 2, protoId: 2303, modelIndex: 10);
+        InjectedFieldAccess.SetEntityMarker(factory, 2, "mod.logic.marker");
+        Equal(InjectedFieldAccess.ComputeStableMarkerId("mod.logic.marker"), factory.entityPool[2].customId, "customId uses deterministic FNV-1a marker");
+        Equal(1, factory.entityPool[2].customType, "customType set directly without boxing");
+    }
+
+    private static void CrossModStableIdLookupAndSaveSnapshot()
+    {
+        ItemProto? resolvedFromModB = null;
+        var resolvedIdInModB = 0;
+
+        DspCore.ProtoRegistration.Data("mod.alpha", data =>
+        {
+            var item = new ItemProto { Name = "QuantumCore", prefabDesc = PrefabDesc.none };
+            data.RegisterItem(item, ProtoStableId.Of("quantum-core"));
+        });
+
+        DspCore.ProtoRegistration.DataUpdates("mod.beta", data =>
+        {
+            resolvedFromModB = data.FindItem("mod.alpha:quantum-core");
+            data.TryResolveItemId("mod.alpha:quantum-core", out resolvedIdInModB);
+        });
+
+        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
+        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
+
+        True(resolvedFromModB != null, "Mod B finds Mod A item via qualified string key");
+        True(resolvedIdInModB >= StableProtoIdRuntime.SafeCustomIdStart && resolvedIdInModB < 12000, "resolved cross-mod ID is in safe range");
+        Equal(resolvedFromModB!.ID, resolvedIdInModB, "TryResolveItemId matches FindItem ID");
+        True(DspCore.ProtoRegistration.TryGetStableKey(ProtoKind.Item, resolvedIdInModB, out var reverseQualified), "reverse qualified lookup succeeds");
+        Equal("mod.alpha:quantum-core", reverseQualified, "reverse qualified string key matches");
+
+        StableProtoIdRuntime.Initialize();
+        var saveHandler = DspCore.Saves.GetAll().Single(item => item.ModGuid == "DSPCore.StableProtoIds").Handler;
+        byte[] mismatchSave;
+        using (var ms = new MemoryStream())
+        {
+            using (var writer = new BinaryWriter(ms, Encoding.UTF8, true))
+            {
+                writer.Write(1);
+                writer.Write(1);
+                writer.Write((int)ProtoKind.Item);
+                writer.Write("mod.alpha");
+                writer.Write("quantum-core");
+                writer.Write(resolvedIdInModB + 5);
+            }
+
+            mismatchSave = ms.ToArray();
+        }
+
+        using (var ms = new MemoryStream(mismatchSave))
+        using (var reader = new BinaryReader(ms, Encoding.UTF8))
+        {
+            saveHandler.Import(reader);
+        }
+
+        True(DspCore.Diagnostics.GetIssues().Any(issue => issue.Code == "proto.stableId.saveMismatch"), "save mismatch records diagnostic warning");
+    }
+
+    private static void CrossModInteropServicesCommandsAndEvents()
+    {
+        var serviceInstance = new List<string> { "megastructure-v1" };
+        Interop.PublishService("mod.mega", serviceInstance);
+        True(Interop.TryGetService<List<string>>(out var fetchedService), "published service can be retrieved");
+        True(ReferenceEquals(serviceInstance, fetchedService), "fetched service matches published instance");
+
+        Interop.RegisterCommand<(int a, int b), int>("mod.math:add", "mod.math", pair => pair.a + pair.b, "Adds two integers");
+        True(Interop.HasCommand("mod.math:add"), "registered command is discoverable");
+        True(Interop.TryInvoke<(int, int), int>("mod.math:add", (19, 23), out var sum), "command invocation succeeds");
+        Equal(42, sum, "command return value matches");
+
+        var received = new List<string>();
+        var brokenCalled = false;
+        using var sub1 = Interop.Subscribe<string>("mod.gb:planet-liberated", "mod.listener.bad", _ =>
+        {
+            brokenCalled = true;
+            throw new InvalidOperationException("listener boom");
+        });
+        using var sub2 = Interop.Subscribe<string>("mod.gb:planet-liberated", "mod.listener.good", msg => received.Add(msg));
+
+        var delivered = Interop.Publish("mod.gb:planet-liberated", "planet-101");
+        True(brokenCalled, "broken subscriber ran");
+        Equal(1, delivered, "healthy subscriber still received event despite broken subscriber");
+        SequenceEqual(new[] { "planet-101" }, received, "event payload delivered intact");
+
+        sub2.Dispose();
+        Equal(0, Interop.Publish("mod.gb:planet-liberated", "planet-102"), "disposed subscriber stops receiving events");
+    }
+
+    private static void TopologicalSortForFeaturesModulesAndPhases()
+    {
+        var featureOrder = new List<string>();
+        DspCore.Features.Register(new FeatureDescriptor("feat.c", "C", 0, () => featureOrder.Add("C"), new[] { "feat.b" }));
+        DspCore.Features.Register(new FeatureDescriptor("feat.b", "B", 10, () => featureOrder.Add("B"), new[] { "feat.a" }));
+        DspCore.Features.Register(new FeatureDescriptor("feat.a", "A", 20, () => featureOrder.Add("A")));
+        SequenceEqual(new[] { "feat.a", "feat.b", "feat.c" }, DspCore.Features.GetAll().Select(f => f.Id), "features sorted by dependency topology over priority");
+
+        var phaseOrder = new List<string>();
+        DspCore.ProtoRegistration.DataUpdates("mod.consumer", _ => phaseOrder.Add("consumer"), after: new[] { "mod.provider" }, priority: -100);
+        DspCore.ProtoRegistration.DataUpdates("mod.provider", _ => phaseOrder.Add("provider"), priority: 100);
+        DspCore.ProtoRegistration.DataUpdates("mod.first", _ => phaseOrder.Add("first"), after: null, before: new[] { "mod.provider" }, priority: 500);
+
+        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
+        SequenceEqual(new[] { "first", "provider", "consumer" }, phaseOrder, "phase actions obey before/after mod constraints regardless of numeric priority");
+    }
+
+    private static void DeferredChainingForIconsAndBuildBar()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "dspcore-deferred-icon-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        var pngPath = Path.Combine(tempDir, "deferred.png");
+        File.WriteAllBytes(pngPath, new byte[] { 1, 2, 3, 4 });
+        try
+        {
+            var item = new ItemProto { Name = "DeferredItem", prefabDesc = PrefabDesc.none };
+            // Intentionally bind icon & build bar BEFORE registering with ProtoStableId (while item.ID == 0)
+            item.BindIcon("deferred-icon", "mod.defer", pngPath);
+            True(item.SetBuildBar(category: 3, row: 2, index: 6), "deferred SetBuildBar accepted while item.ID is 0");
+            item.RegisterItem("mod.defer", ProtoStableId.Of("deferred-item"));
+
+            True(item.ID >= StableProtoIdRuntime.SafeCustomIdStart && item.ID < 12000, "item received safe ID on register");
+            Equal(item.ID, DspCore.BuildBar.GetEffectiveBindings()[new BuildBarSlot(3, 2, 6)], "deferred build bar materialized to final item ID");
+
+            ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
+            IconRuntime.ApplyIcons();
+            True(item.IconSprite != null, "deferred icon binding resolved final item ID and applied sprite");
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, true);
+            }
+        }
+    }
+
+    private static void FluentBuildersWithCrossModStringReferences()
+    {
+        var sourceModel = new ModelProto
+        {
+            ID = 65,
+            Name = "AssemblerMk3",
+            prefabDesc = new PrefabDesc { modelIndex = 65, customValue = 10, portIds = new[] { 1, 2 } }
+        };
+        var sourceBuilding = new ItemProto
+        {
+            ID = 2305,
+            Name = "AssemblerMk3",
+            ModelIndex = 65,
+            StackSize = 50,
+            Type = EItemType.Production,
+            prefabDesc = sourceModel.prefabDesc
+        };
+        LDB.models.dataArray = new[] { sourceModel };
+        LDB.items.dataArray = new[] { sourceBuilding };
+
+        ItemProtoBuilder? quantumAssembler = null;
+        ItemProtoBuilder? quantumChip = null;
+        RecipeProtoBuilder? makeChip = null;
+        TechProtoBuilder? quantumTech = null;
+
+        // Mod B declares a recipe referencing Mod A's item BEFORE Mod A registers it!
+        DspCore.ProtoRegistration.Data("mod.beta", data =>
+        {
+            makeChip = data.CreateRecipe("make-quantum-chip", ERecipeType.Assemble, timeSpend: 120, zh: "量子芯片配方", en: "Quantum Chip Recipe")
+                .Input("mod.alpha:quantum-core", 2)
+                .Output("quantum-chip", 1)
+                .UnlockByTech("quantum-tech");
+
+            quantumChip = data.CreateItem("quantum-chip", zh: "量子芯片", en: "Quantum Chip")
+                .StackSize(200)
+                .Grid(tab: 3, row: 1, index: 2);
+
+            quantumTech = data.CreateTech("quantum-tech", zh: "量子科技", en: "Quantum Tech", hashNeeded: 7200)
+                .Matrix("mod.alpha:quantum-core", 10)
+                .UnlockRecipe("make-quantum-chip")
+                .Position(12f, -4f);
+        });
+
+        // Mod A registers the core item and clones a building + its model & prefab
+        DspCore.ProtoRegistration.Data("mod.alpha", data =>
+        {
+            data.CreateItem("quantum-core", zh: "量子核心", en: "Quantum Core");
+            quantumAssembler = data.CloneBuilding("quantum-assembler", sourceItemId: 2305, zh: "量子制造台", en: "Quantum Assembler")
+                .BuildBar(3, 2, 1)
+                .ConfigurePrefab(prefab =>
+                {
+                    prefab.customValue = 40000;
+                    prefab.portIds![0] = 77;
+                });
+        });
+
+        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
+        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
+        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataFinalFixes);
+        ProtoRegistrationRuntime.RebuildDerivedCaches();
+
+        True(DspCore.ProtoRegistration.TryResolveId(ProtoKind.Item, "mod.alpha:quantum-core", out var coreId), "Mod A quantum-core resolved");
+        SequenceEqual(new[] { coreId }, makeChip!.Proto.Items, "forward cross-mod string input resolved on recipe");
+        SequenceEqual(new[] { quantumChip!.Id }, makeChip.Proto.Results, "local string output resolved on recipe");
+        SequenceEqual(new[] { coreId }, quantumTech!.Proto.Items, "cross-mod string matrix resolved on tech");
+        SequenceEqual(new[] { makeChip.Id }, quantumTech.Proto.UnlockRecipes, "string unlock recipe resolved on tech (deduplicated)");
+
+        True(quantumAssembler!.Proto.ModelIndex >= 600, "CloneBuilding auto-allocated free ModelIndex");
+        var clonedModel = LDB.models.Select(quantumAssembler.Proto.ModelIndex);
+        True(clonedModel != null, "CloneBuilding created cloned ModelProto");
+        Equal(40000, clonedModel!.prefabDesc!.customValue, "CloneBuilding ConfigurePrefab applied");
+        Equal(1, sourceModel.prefabDesc.portIds![0], "source vanilla PrefabDesc array untouched");
+        Equal(quantumAssembler.Id, DspCore.BuildBar.GetEffectiveBindings()[new BuildBarSlot(3, 2, 1)], "CloneBuilding BuildBar wired");
+        True(DspCore.Resources.TryTranslate(quantumAssembler.Proto.Name, out var zhName, "zhCN") && zhName == "量子制造台", "CloneBuilding registered Chinese localization");
+        True(DspCore.Resources.TryTranslate(quantumAssembler.Proto.Name, out var enName, "enUS") && enName == "Quantum Assembler", "CloneBuilding registered English localization");
+    }
+
+    private static void ReactiveOptionsAndAutoSaveCollections()
+    {
+        OptionRuntime.BindForTests();
+        var enabled = Options.BindBool("Mod.Reactive", "Enabled", true, "Reactive toggle");
+        var speed = Options.BindIntRange("Mod.Reactive", "Speed", 3, "Speed slider", minimum: 1, maximum: 10);
+
+        bool observedBool = enabled;
+        int observedSpeed = speed;
+        var changeEvents = 0;
+        enabled.Changed += val =>
+        {
+            observedBool = val;
+            changeEvents++;
+        };
+        speed.Changed += val =>
+        {
+            observedSpeed = val;
+            changeEvents++;
+        };
+
+        True(enabled, "implicit bool conversion reads default");
+        Equal(3, (int)speed, "implicit int conversion reads default");
+
+        OptionRuntime.SetString("Mod.Reactive", "Enabled", "False");
+        OptionRuntime.SetString("Mod.Reactive", "Speed", "99");
+        False(enabled, "live bool reflects runtime update");
+        False(observedBool, "Changed event fired with false");
+        Equal(10, observedSpeed, "IntRange clamps incoming value and fires Changed");
+        Equal(2, changeEvents, "both Changed listeners fired once");
+
+        enabled.Reset();
+        True(enabled, "Reset restores default");
+        Equal(3, changeEvents, "Reset triggers Changed");
+
+        var state = new CollectionSaveState
+        {
+            Ids = new[] { 10, 20, 30 },
+            Names = new List<string> { "alpha", "beta" },
+            Flags = new HashSet<int> { 7, 9 },
+            Scores = new Dictionary<string, int> { ["sol"] = 100, ["vega"] = 250 },
+            Nested = new NestedSaveInfo { Label = "tier-3", Power = 42.5f }
+        };
+        var handler = new AutoSaveHandler<CollectionSaveState>("mod.collections", state, version: 2, migrate: null, intoOtherSave: null);
+
+        state.Ids = new[] { 99, 100 };
+        state.Names.Add("gamma");
+        state.Flags.Add(11);
+        state.Scores["sirius"] = 500;
+        state.Nested = new NestedSaveInfo { Label = "tier-9", Power = 99.5f };
+
+        byte[] bytes;
+        using (var ms = new MemoryStream())
+        {
+            using (var writer = new BinaryWriter(ms, Encoding.UTF8, true))
+            {
+                handler.Export(writer);
+            }
+
+            bytes = ms.ToArray();
+        }
+
+        // Verify IntoOtherSave deep-clones defaults so previous mutations did not leak
+        handler.IntoOtherSave();
+        SequenceEqual(new[] { 10, 20, 30 }, state.Ids, "array restored to clean default");
+        SequenceEqual(new[] { "alpha", "beta" }, state.Names, "list restored to clean default copy");
+        Equal(2, state.Scores.Count, "dictionary restored to clean default copy");
+        Equal("tier-3", state.Nested!.Label, "nested object restored to clean default copy");
+
+        using (var ms = new MemoryStream(bytes))
+        using (var reader = new BinaryReader(ms, Encoding.UTF8))
+        {
+            handler.Import(reader);
+        }
+
+        SequenceEqual(new[] { 99, 100 }, state.Ids, "array round-tripped");
+        SequenceEqual(new[] { "alpha", "beta", "gamma" }, state.Names, "list round-tripped");
+        True(state.Flags.SetEquals(new[] { 7, 9, 11 }), "hashset round-tripped");
+        Equal(500, state.Scores["sirius"], "dictionary round-tripped");
+        Equal("tier-9", state.Nested!.Label, "nested object label round-tripped");
+        Equal(99.5f, state.Nested.Power, "nested object float round-tripped");
+    }
+
+    private sealed class CollectionSaveState
+    {
+        [CoreSaveField("ids")]
+        public int[] Ids { get; set; } = Array.Empty<int>();
+
+        [CoreSaveField("names")]
+        public List<string> Names { get; set; } = new();
+
+        [CoreSaveField("flags")]
+        public HashSet<int> Flags { get; set; } = new();
+
+        [CoreSaveField("scores")]
+        public Dictionary<string, int> Scores { get; set; } = new();
+
+        [CoreSaveField("nested")]
+        public NestedSaveInfo? Nested { get; set; }
+    }
+
+    private sealed class NestedSaveInfo
+    {
+        [CoreSaveField("label")]
+        public string Label { get; set; } = string.Empty;
+
+        [CoreSaveField("power")]
+        public float Power { get; set; }
+    }
+
     private static void Equal<T>(T expected, T actual, string message)
     {
         if (!EqualityComparer<T>.Default.Equals(expected, actual))
@@ -967,11 +1483,7 @@ internal static class Program
 
     private static void ResetStableProtoIds()
     {
-        var type = typeof(StableProtoIdRuntime);
-        var mappings = (System.Collections.IDictionary)type.GetField("Mappings", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
-        mappings.Clear();
-        type.GetField("loaded", BindingFlags.Static | BindingFlags.NonPublic)!.SetValue(null, false);
-        type.GetField("dirty", BindingFlags.Static | BindingFlags.NonPublic)!.SetValue(null, false);
+        StableProtoIdRuntime.ResetForTests();
     }
 
     private static void ResetModelRuntime()

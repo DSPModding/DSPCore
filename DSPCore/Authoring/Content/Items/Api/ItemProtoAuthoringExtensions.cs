@@ -227,7 +227,10 @@ public static class ItemProtoAuthoringExtensions
             throw new ArgumentNullException(nameof(item));
         }
 
-        Icons.BindToProto(id, ownerModGuid, assetPath, ProtoKind.Item, item.ID, fallbackIconId);
+        Icons.Register(new IconDescriptor(id, ownerModGuid, assetPath, fallbackIconId, ProtoKind.Item, item.ID)
+        {
+            TargetProtoIdResolver = () => item.ID
+        });
         return item;
     }
 
@@ -253,7 +256,10 @@ public static class ItemProtoAuthoringExtensions
             throw new ArgumentNullException(nameof(pack));
         }
 
-        pack.BindIconToProto(id, assetPath, ProtoKind.Item, item.ID, fallbackIconId);
+        Icons.Register(new IconDescriptor(id, pack.OwnerModGuid, pack.ResolvePath(assetPath), fallbackIconId, ProtoKind.Item, item.ID)
+        {
+            TargetProtoIdResolver = () => item.ID
+        });
         return item;
     }
 
@@ -279,7 +285,10 @@ public static class ItemProtoAuthoringExtensions
             throw new ArgumentNullException(nameof(pack));
         }
 
-        pack.BindEmbeddedIconToProto(id, resourceName, ProtoKind.Item, item.ID, fallbackIconId);
+        Icons.Register(new IconDescriptor(id, pack.OwnerModGuid, IconAssetPaths.Embedded(pack.Assembly, resourceName), fallbackIconId, ProtoKind.Item, item.ID)
+        {
+            TargetProtoIdResolver = () => item.ID
+        });
         return item;
     }
 
@@ -306,7 +315,10 @@ public static class ItemProtoAuthoringExtensions
             throw new ArgumentNullException(nameof(pack));
         }
 
-        pack.BindAssetBundleIconToProto(id, bundlePath, assetName, ProtoKind.Item, item.ID, fallbackIconId);
+        Icons.Register(new IconDescriptor(id, pack.OwnerModGuid, IconAssetPaths.AssetBundle(pack.ResolvePath(bundlePath), assetName), fallbackIconId, ProtoKind.Item, item.ID)
+        {
+            TargetProtoIdResolver = () => item.ID
+        });
         return item;
     }
 }

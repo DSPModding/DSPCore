@@ -17,7 +17,14 @@ public static class ItemProtoQuickBarExtensions
     /// <returns>绑定写入当前作者默认绑定时返回 true。Returns true when the binding becomes the current author default.</returns>
     public static bool SetBuildBar(this ItemProto item, int category, int row, int index)
     {
-        return item != null && BuildBar.BindQuickBar(category, row, index, item.ID);
+        if (item == null)
+        {
+            return false;
+        }
+
+        return item.ID > 0
+            ? BuildBar.BindQuickBar(category, row, index, item.ID)
+            : DspCore.BuildBar.BindQuickBarDeferred(new BuildBarSlot(category, row, index), () => item.ID);
     }
 
     /// <summary>

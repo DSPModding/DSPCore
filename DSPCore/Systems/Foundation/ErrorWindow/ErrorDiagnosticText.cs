@@ -42,10 +42,15 @@ internal static class ErrorDiagnosticText
 
     private static void AppendLegacyTakeover(StringBuilder builder)
     {
-        builder.AppendLine("== Legacy Plugin Takeover ==");
+        builder.AppendLine("== Legacy Plugin Takeover & Coexistence ==");
         foreach (var diagnostic in TakeoverRegistry.Default.GetDiagnostics(Chainloader.PluginInfos.Keys))
         {
             builder.AppendLine($"- {diagnostic.PluginGuid} | present: {diagnostic.IsPresent} | status: {diagnostic.Status}");
+        }
+
+        foreach (var line in LegacyCoexistenceRuntime.DescribeCoexistenceState())
+        {
+            builder.AppendLine("- " + line);
         }
 
         builder.AppendLine();
@@ -282,6 +287,26 @@ internal static class ErrorDiagnosticText
                 builder.Append(patch.Id);
                 builder.Append(" | ");
                 builder.AppendLine(patch.Description);
+            }
+        }
+
+        builder.AppendLine("Interop:");
+        var commands = DspCore.Interop.GetCommands();
+        var services = DspCore.Interop.GetServices();
+        if (commands.Count == 0 && services.Count == 0)
+        {
+            builder.AppendLine("- none");
+        }
+        else
+        {
+            foreach (var service in services)
+            {
+                builder.AppendLine($"- service: {service.ServiceId} | {service.OwnerModGuid}");
+            }
+
+            foreach (var command in commands)
+            {
+                builder.AppendLine($"- command: {command.CommandId} | {command.OwnerModGuid}");
             }
         }
 

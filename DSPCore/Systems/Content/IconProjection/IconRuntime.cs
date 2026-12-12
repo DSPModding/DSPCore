@@ -16,7 +16,8 @@ internal static class IconRuntime
     {
         foreach (var icon in DspCore.Icons.GetAll())
         {
-            if (icon.TargetProtoId <= 0 || icon.TargetKind == ProtoKind.Unknown)
+            var targetProtoId = icon.ResolveTargetProtoId();
+            if (targetProtoId <= 0 || icon.TargetKind == ProtoKind.Unknown)
             {
                 continue;
             }
@@ -28,10 +29,10 @@ internal static class IconRuntime
                 continue;
             }
 
-            var proto = ResolveTargetProto(icon.TargetKind, icon.TargetProtoId);
+            var proto = ResolveTargetProto(icon.TargetKind, targetProtoId);
             if (proto == null)
             {
-                DspCore.Logger?.LogWarning($"Icon {icon.Id} target {icon.TargetKind}:{icon.TargetProtoId} does not exist.");
+                DspCore.Logger?.LogWarning($"Icon {icon.Id} target {icon.TargetKind}:{targetProtoId} does not exist.");
                 continue;
             }
 

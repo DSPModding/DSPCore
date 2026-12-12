@@ -18,29 +18,37 @@ internal static class ProtoRegistrationRuntime
             return;
         }
 
-        ExecutePhaseActions(phase);
-
-        var registrations = DspCore.ProtoRegistration.GetByPhase(phase);
-        if (registrations.Count == 0)
+        StableProtoIdRuntime.BeginBatch();
+        try
         {
-            return;
+            ExecutePhaseActions(phase);
+
+            var registrations = DspCore.ProtoRegistration.GetByPhase(phase);
+            if (registrations.Count == 0)
+            {
+                return;
+            }
+
+            var grouped = registrations
+                .Where(item => item.Proto is Proto)
+                .GroupBy(item => GetConcreteProtoType(item.ProtoType, item.Proto.GetType()));
+
+            foreach (var group in grouped)
+            {
+                try
+                {
+                    AddProtoGroup(group.Key, group.Select(item => (Proto)item.Proto).ToList(), phase);
+                }
+                catch (Exception ex)
+                {
+                    DspCore.Errors.ReportException("DSPCore.ProtoRegistrationRuntime", ex);
+                    DspCore.Logger?.LogError($"Failed to apply {phase} proto group {group.Key.FullName}: {ex}");
+                }
+            }
         }
-
-        var grouped = registrations
-            .Where(item => item.Proto is Proto)
-            .GroupBy(item => GetConcreteProtoType(item.ProtoType, item.Proto.GetType()));
-
-        foreach (var group in grouped)
+        finally
         {
-            try
-            {
-                AddProtoGroup(group.Key, group.Select(item => (Proto)item.Proto).ToList(), phase);
-            }
-            catch (Exception ex)
-            {
-                DspCore.Errors.ReportException("DSPCore.ProtoRegistrationRuntime", ex);
-                DspCore.Logger?.LogError($"Failed to apply {phase} proto group {group.Key.FullName}: {ex}");
-            }
+            StableProtoIdRuntime.EndBatch();
         }
     }
 
@@ -63,8 +71,18 @@ internal static class ProtoRegistrationRuntime
 
     public static void RebuildDerivedCaches()
     {
+        ProtoBuilderResolutionRuntime.ResolvePendingReferences();
+        StableProtoIdRuntime.FlushIfDirty();
+        RunCacheStep("Model descriptors", ModelRuntime.Apply);
         RunCacheStep("LDB data indices", RebuildAllDataIndices);
+        RunCacheStep("Max model index", ModelProto.InitMaxModelIndex);
+        RunCacheStep("Model indices", ModelProto.InitModelIndices);
+        RunCacheStep("Model orders", ModelProto.InitModelOrders);
+        RunCacheStep("PrefabDesc array", ModelRuntime.RebuildPrefabDescArray);
+        RunCacheStep("Registered proto preload", PreloadRegisteredProtos);
         RunCacheStep("Item fuel needs", ItemProto.InitFuelNeeds);
+        RunOptionalStaticStep("Item catalyst needs", typeof(ItemProto), "InitCatalystNeeds");
+        RunOptionalStaticStep("Item catalyst ability", typeof(ItemProto), "InitCatalystAbilityById");
         RunCacheStep("Item turret needs", ItemProto.InitTurretNeeds);
         RunCacheStep("Item fluids", ItemProto.InitFluids);
         RunCacheStep("Item turrets", ItemProto.InitTurrets);
@@ -76,19 +94,247 @@ internal static class ProtoRegistrationRuntime
         RunItemPrefabCacheStep("Fighter indices", ItemProto.InitFighterIndices);
         RunItemPrefabCacheStep("Power facility indices", ItemProto.InitPowerFacilityIndices);
         RunItemPrefabCacheStep("Production mask", ItemProto.InitProductionMask);
-        RunCacheStep("Model descriptors", ModelRuntime.Apply);
-        RunCacheStep("Max model index", ModelProto.InitMaxModelIndex);
-        RunCacheStep("Model indices", ModelProto.InitModelIndices);
-        RunCacheStep("Model orders", ModelProto.InitModelOrders);
-        RunCacheStep("PrefabDesc array", ModelRuntime.RebuildPrefabDescArray);
         RunCacheStep("Recipe items", RecipeProto.InitRecipeItems);
         RunCacheStep("Fractionator needs", RecipeProto.InitFractionatorNeeds);
         RunCacheStep("Custom item types", ItemTypeRuntime.Apply);
         RunCacheStep("Custom recipe types", RecipeTypeRuntime.Apply);
         RunCacheStep("Recipe execute data", RebuildRecipeExecuteData);
         RunCacheStep("Signal key-id pairs", SignalProtoSet.InitSignalKeyIdPairs);
+        RunCacheStep("Registered proto post-preload", PostPreloadRegisteredProtos);
         RunCacheStep("Icon bindings", IconRuntime.ApplyIcons);
         RunCacheStep("Game icon set", RebuildGameIconSet);
+    }
+
+    private static void PreloadRegisteredProtos()
+    {
+        var entries = DspCore.ProtoRegistration.GetAll();
+        if (entries.Count == 0)
+        {
+            return;
+        }
+
+        var seen = new HashSet<Proto>();
+        var items = new List<ItemProto>();
+        var recipes = new List<RecipeProto>();
+        var techs = new List<TechProto>();
+        var models = new List<ModelProto>();
+
+        foreach (var entry in entries)
+        {
+            if (entry.Proto is not Proto proto || !seen.Add(proto))
+            {
+                continue;
+            }
+
+            switch (proto)
+            {
+                case ModelProto model:
+                    models.Add(model);
+                    break;
+                case ItemProto item:
+                    items.Add(item);
+                    break;
+                case RecipeProto recipe:
+                    recipes.Add(recipe);
+                    break;
+                case TechProto tech:
+                    techs.Add(tech);
+                    break;
+            }
+        }
+
+        foreach (var model in models)
+        {
+            if (model.prefabDesc == null)
+            {
+                SafePreload(model, "Preload");
+            }
+        }
+
+        var itemArray = LDB.items?.dataArray;
+        foreach (var item in items)
+        {
+            NormalizeItemForPreload(item);
+            var index = FindArrayIndex(itemArray, item);
+            SafePreloadWithIndex(item, index);
+        }
+
+        var recipeArray = LDB.recipes?.dataArray;
+        foreach (var recipe in recipes)
+        {
+            NormalizeRecipeForPreload(recipe);
+            var index = FindArrayIndex(recipeArray, recipe);
+            SafePreloadWithIndex(recipe, index);
+        }
+
+        foreach (var tech in techs)
+        {
+            NormalizeTechForPreload(tech);
+            SafePreload(tech, "Preload");
+        }
+    }
+
+    private static void PostPreloadRegisteredProtos()
+    {
+        var entries = DspCore.ProtoRegistration.GetAll();
+        if (entries.Count == 0)
+        {
+            return;
+        }
+
+        var seen = new HashSet<Proto>();
+        foreach (var entry in entries)
+        {
+            if (entry.Proto is not Proto proto || !seen.Add(proto))
+            {
+                continue;
+            }
+
+            switch (proto)
+            {
+                case TechProto tech:
+                    SafePreload(tech, "Preload2");
+                    break;
+                case SignalProto signal:
+                    NormalizeBasicStrings(signal, "IconPath", "IconTag");
+                    SafePreload(signal, "Preload");
+                    break;
+                case TutorialProto tutorial:
+                    SafePreload(tutorial, "Preload");
+                    break;
+            }
+        }
+    }
+
+    private static int FindArrayIndex<T>(T[]? array, T proto)
+        where T : Proto
+    {
+        if (array == null)
+        {
+            return 0;
+        }
+
+        for (var i = 0; i < array.Length; i++)
+        {
+            if (ReferenceEquals(array[i], proto) || (array[i] != null && array[i].ID == proto.ID))
+            {
+                return i;
+            }
+        }
+
+        return 0;
+    }
+
+    private static void SafePreload(Proto proto, string methodName)
+    {
+        var method = AccessTools.Method(proto.GetType(), methodName, Type.EmptyTypes);
+        if (method == null)
+        {
+            return;
+        }
+
+        try
+        {
+            method.Invoke(proto, null);
+        }
+        catch (Exception ex)
+        {
+            var inner = ex is TargetInvocationException tie && tie.InnerException != null ? tie.InnerException : ex;
+            DspCore.Errors.ReportException(
+                "DSPCore.ProtoRegistrationRuntime",
+                inner,
+                new ErrorDiagnosticContext(ProtoId: proto.ID, Note: $"{proto.GetType().Name}.{methodName} failed"));
+            DspCore.Logger?.LogWarning($"Failed to run {proto.GetType().Name}.{methodName} for proto {proto.ID} ({proto.Name}): {inner.Message}");
+        }
+    }
+
+    private static void SafePreloadWithIndex(Proto proto, int index)
+    {
+        var method = AccessTools.Method(proto.GetType(), "Preload", new[] { typeof(int) });
+        if (method == null)
+        {
+            return;
+        }
+
+        try
+        {
+            method.Invoke(proto, new object[] { index });
+        }
+        catch (Exception ex)
+        {
+            var inner = ex is TargetInvocationException tie && tie.InnerException != null ? tie.InnerException : ex;
+            DspCore.Errors.ReportException(
+                "DSPCore.ProtoRegistrationRuntime",
+                inner,
+                new ErrorDiagnosticContext(ProtoId: proto.ID, Note: $"{proto.GetType().Name}.Preload({index}) failed"));
+            DspCore.Logger?.LogWarning($"Failed to run {proto.GetType().Name}.Preload({index}) for proto {proto.ID} ({proto.Name}): {inner.Message}");
+        }
+    }
+
+    private static void NormalizeItemForPreload(ItemProto item)
+    {
+        item.Name ??= string.Empty;
+        NormalizeBasicStrings(item, "Description", "MiningFrom", "ProduceFrom", "IconPath", "IconTag");
+    }
+
+    private static void NormalizeRecipeForPreload(RecipeProto recipe)
+    {
+        recipe.Name ??= string.Empty;
+        recipe.Items ??= Array.Empty<int>();
+        recipe.ItemCounts ??= Array.Empty<int>();
+        recipe.Results ??= Array.Empty<int>();
+        recipe.ResultCounts ??= Array.Empty<int>();
+        NormalizeBasicStrings(recipe, "Description", "IconPath", "IconTag");
+    }
+
+    private static void NormalizeTechForPreload(TechProto tech)
+    {
+        tech.Name ??= string.Empty;
+        NormalizeBasicStrings(tech, "Desc", "Conclusion", "IconPath", "IconTag");
+        NormalizeArrayField<int>(tech, "Items");
+        NormalizeArrayField<int>(tech, "ItemPoints");
+        NormalizeArrayField<int>(tech, "PreTechs");
+        NormalizeArrayField<int>(tech, "PreTechsImplicit");
+        NormalizeArrayField<int>(tech, "UnlockRecipes");
+        NormalizeArrayField<int>(tech, "UnlockFunctions");
+        NormalizeArrayField<double>(tech, "UnlockValues");
+        NormalizeArrayField<int>(tech, "AddItems");
+        NormalizeArrayField<int>(tech, "AddItemCounts");
+        NormalizeArrayField<int>(tech, "PropertyOverrideItems");
+        NormalizeArrayField<int>(tech, "PropertyItemCounts");
+    }
+
+    private static void NormalizeBasicStrings(object target, params string[] fieldNames)
+    {
+        var type = target.GetType();
+        foreach (var fieldName in fieldNames)
+        {
+            var field = AccessTools.Field(type, fieldName);
+            if (field != null && field.FieldType == typeof(string) && field.GetValue(target) == null)
+            {
+                field.SetValue(target, string.Empty);
+            }
+        }
+    }
+
+    private static void NormalizeArrayField<TElement>(object target, string fieldName)
+    {
+        var field = AccessTools.Field(target.GetType(), fieldName);
+        if (field != null && field.FieldType == typeof(TElement[]) && field.GetValue(target) == null)
+        {
+            field.SetValue(target, Array.Empty<TElement>());
+        }
+    }
+
+    private static void RunOptionalStaticStep(string name, Type type, string methodName)
+    {
+        var method = AccessTools.Method(type, methodName, Type.EmptyTypes);
+        if (method == null || !method.IsStatic)
+        {
+            return;
+        }
+
+        RunCacheStep(name, () => method.Invoke(null, null));
     }
 
     private static void RunCacheStep(string name, Action action)
@@ -99,11 +345,12 @@ internal static class ProtoRegistrationRuntime
         }
         catch (Exception ex)
         {
+            var inner = ex is TargetInvocationException tie && tie.InnerException != null ? tie.InnerException : ex;
             DspCore.Errors.ReportException(
                 "DSPCore.ProtoRegistrationRuntime",
-                ex,
+                inner,
                 new ErrorDiagnosticContext(Note: $"Proto cache rebuild step failed: {name}"));
-            DspCore.Logger?.LogWarning($"Failed to rebuild DSP proto cache step {name}; continuing with remaining steps: {ex}");
+            DspCore.Logger?.LogWarning($"Failed to rebuild DSP proto cache step {name}; continuing with remaining steps: {inner}");
         }
     }
 
@@ -390,9 +637,15 @@ internal static class ProtoRegistrationRuntime
                     recipe.productive));
         }
     }
+
+    internal static void ResetForTests()
+    {
+        AppliedPhases.Clear();
+    }
 }
 
 [HarmonyPatch(typeof(VFPreload), "InvokeOnLoadWorkEnded")]
+[HarmonyAfter(LegacyPluginGuids.LdbTool, LegacyPluginGuids.CommonApi)]
 internal static class ProtoRegistrationRuntimePatches
 {
     private static void Prefix()
@@ -406,5 +659,6 @@ internal static class ProtoRegistrationRuntimePatches
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataFinalFixes);
         ProtoRegistrationRuntime.RebuildDerivedCaches();
         BuildBarRuntime.Apply();
+        DiagnosticRuntime.RunPostLoadChecks();
     }
 }

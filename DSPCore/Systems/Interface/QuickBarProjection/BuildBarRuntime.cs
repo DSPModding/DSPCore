@@ -540,6 +540,7 @@ internal static class BuildBarRuntime
 }
 
 [HarmonyPatch(typeof(UIBuildMenu), nameof(UIBuildMenu.StaticLoad))]
+[HarmonyAfter(LegacyPluginGuids.LdbTool, LegacyPluginGuids.BuildBarTool)]
 internal static class BuildBarRuntimePatches
 {
     private static void Postfix()

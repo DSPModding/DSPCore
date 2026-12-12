@@ -639,6 +639,142 @@ public static class Options
     }
 
     /// <summary>
+    /// 为指定配置分区绑定模组独立的 BepInEx ConfigFile，使该分区配置写入模组自身的 .cfg 文件。
+    /// Binds a dedicated BepInEx ConfigFile to a section so its options persist in the mod's own .cfg file.
+    /// </summary>
+    /// <param name="section">配置分区。Config section.</param>
+    /// <param name="config">模组的 BepInEx ConfigFile。The mod's BepInEx ConfigFile.</param>
+    public static void UseConfigFile(string section, BepInEx.Configuration.ConfigFile config)
+    {
+        OptionRuntime.RegisterSectionConfig(section, config);
+    }
+
+    /// <summary>
+    /// 注册并返回一个响应式字符串配置句柄。
+    /// Registers and returns a reactive string option handle.
+    /// </summary>
+    public static OptionEntry<string> BindString(string section, string key, string defaultValue, string description, OptionUi? ui = null)
+    {
+        String(section, key, defaultValue, description, ui);
+        return new OptionEntry<string>(section, key, defaultValue, raw => raw ?? defaultValue, value => value ?? string.Empty);
+    }
+
+    /// <summary>
+    /// 注册并返回一个响应式布尔配置句柄。
+    /// Registers and returns a reactive boolean option handle.
+    /// </summary>
+    public static OptionEntry<bool> BindBool(string section, string key, bool defaultValue, string description, OptionUi? ui = null)
+    {
+        Bool(section, key, defaultValue, description, ui);
+        return new OptionEntry<bool>(
+            section,
+            key,
+            defaultValue,
+            raw => bool.TryParse(raw, out var parsed) ? parsed : defaultValue,
+            value => value.ToString());
+    }
+
+    /// <summary>
+    /// 注册并返回一个响应式整数配置句柄。
+    /// Registers and returns a reactive integer option handle.
+    /// </summary>
+    public static OptionEntry<int> BindInt(string section, string key, int defaultValue, string description, OptionUi? ui = null)
+    {
+        Int(section, key, defaultValue, description, ui);
+        return new OptionEntry<int>(
+            section,
+            key,
+            defaultValue,
+            raw => int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) ? parsed : defaultValue,
+            value => value.ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    /// 注册并返回一个响应式浮点配置句柄。
+    /// Registers and returns a reactive floating-point option handle.
+    /// </summary>
+    public static OptionEntry<float> BindFloat(string section, string key, float defaultValue, string description, OptionUi? ui = null)
+    {
+        Float(section, key, defaultValue, description, ui);
+        return new OptionEntry<float>(
+            section,
+            key,
+            defaultValue,
+            raw => float.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) ? parsed : defaultValue,
+            value => value.ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    /// 注册并返回一个响应式枚举配置句柄。
+    /// Registers and returns a reactive enumeration option handle.
+    /// </summary>
+    public static OptionEntry<TEnum> BindEnum<TEnum>(string section, string key, TEnum defaultValue, string description, OptionUi? ui = null)
+        where TEnum : struct, System.Enum
+    {
+        Enum(section, key, defaultValue, description, ui);
+        return new OptionEntry<TEnum>(
+            section,
+            key,
+            defaultValue,
+            raw => System.Enum.TryParse<TEnum>(raw, true, out var parsed) ? parsed : defaultValue,
+            value => value.ToString());
+    }
+
+    /// <summary>
+    /// 注册并返回一个响应式整数范围配置句柄。
+    /// Registers and returns a reactive integer-range option handle.
+    /// </summary>
+    public static OptionEntry<int> BindIntRange(
+        string section,
+        string key,
+        int defaultValue,
+        string description,
+        int minimum,
+        int maximum,
+        OptionUi? ui = null,
+        int step = 1)
+    {
+        IntRange(section, key, defaultValue, description, minimum, maximum, ui, step);
+        return new OptionEntry<int>(
+            section,
+            key,
+            defaultValue,
+            raw =>
+            {
+                var parsed = int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : defaultValue;
+                return Math.Min(maximum, Math.Max(minimum, parsed));
+            },
+            value => Math.Min(maximum, Math.Max(minimum, value)).ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    /// 注册并返回一个响应式浮点范围配置句柄。
+    /// Registers and returns a reactive floating-point-range option handle.
+    /// </summary>
+    public static OptionEntry<float> BindFloatRange(
+        string section,
+        string key,
+        float defaultValue,
+        string description,
+        float minimum,
+        float maximum,
+        OptionUi? ui = null,
+        float step = 0f)
+    {
+        FloatRange(section, key, defaultValue, description, minimum, maximum, ui, step);
+        return new OptionEntry<float>(
+            section,
+            key,
+            defaultValue,
+            raw =>
+            {
+                var parsed = float.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : defaultValue;
+                return Math.Min(maximum, Math.Max(minimum, parsed));
+            },
+            value => Math.Min(maximum, Math.Max(minimum, value)).ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
     /// 获取枚举配置值。
     /// Gets an enumeration option value.
     /// </summary>

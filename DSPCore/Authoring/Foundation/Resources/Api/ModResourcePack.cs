@@ -62,6 +62,18 @@ public sealed class ModResourcePack
     }
 
     /// <summary>
+    /// 一次性注册中英文双语本地化文本。
+    /// Registers both Simplified Chinese and English localization entries in one call.
+    /// </summary>
+    /// <param name="key">本地化键。Localization key.</param>
+    /// <param name="zhCN">中文翻译。Simplified Chinese text.</param>
+    /// <param name="enUS">英文翻译。English text.</param>
+    public void BilingualText(string key, string zhCN, string enUS)
+    {
+        ModResources.BilingualText(key, zhCN, enUS, OwnerModGuid);
+    }
+
+    /// <summary>
     /// 立即查询已注册的本地化文本。
     /// Immediately queries a registered localization text.
     /// </summary>

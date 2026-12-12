@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 
 namespace HarmonyLib;
 
@@ -28,15 +29,67 @@ public sealed class HarmonyPrefixAttribute : Attribute
 {
 }
 
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class HarmonyFinalizerAttribute : Attribute
+{
+}
+
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
+public sealed class HarmonyBeforeAttribute : Attribute
+{
+    public HarmonyBeforeAttribute(params string[] before)
+    {
+    }
+}
+
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
+public sealed class HarmonyAfterAttribute : Attribute
+{
+    public HarmonyAfterAttribute(params string[] after)
+    {
+    }
+}
+
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
+public sealed class HarmonyPriorityAttribute : Attribute
+{
+    public HarmonyPriorityAttribute(int priority)
+    {
+    }
+}
+
 public static class AccessTools
 {
-    public static System.Reflection.FieldInfo? Field(Type type, string name)
+    private const BindingFlags AllFlags = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+
+    public static FieldInfo? Field(Type type, string name)
     {
-        return type.GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+        return type.GetField(name, AllFlags);
     }
 
-    public static System.Reflection.PropertyInfo? Property(Type type, string name)
+    public static PropertyInfo? Property(Type type, string name)
     {
-        return type.GetProperty(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+        return type.GetProperty(name, AllFlags);
+    }
+
+    public static MethodInfo? Method(Type type, string name, Type[]? parameters = null)
+    {
+        return parameters == null
+            ? type.GetMethod(name, AllFlags)
+            : type.GetMethod(name, AllFlags, null, parameters, null);
+    }
+
+    public static Type? TypeByName(string name)
+    {
+        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            var found = assembly.GetType(name, throwOnError: false);
+            if (found != null)
+            {
+                return found;
+            }
+        }
+
+        return null;
     }
 }

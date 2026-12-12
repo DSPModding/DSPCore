@@ -63,4 +63,62 @@ public sealed class ProtoStableId
     {
         return new ProtoStableId(key, preferredId, aliases);
     }
+
+    /// <summary>
+    /// 组合模组 GUID 与稳定键，生成跨模组标准标识符（格式：modGuid:key）。
+    /// Combines a mod GUID and a stable key into a canonical cross-mod identifier (format: modGuid:key).
+    /// </summary>
+    /// <param name="ownerModGuid">模组 GUID。Owner mod GUID.</param>
+    /// <param name="stableKey">模组内稳定键。Stable key inside the mod.</param>
+    /// <returns>规范化的跨模组稳定标识符。Canonical cross-mod stable identifier.</returns>
+    public static string Qualify(string ownerModGuid, string stableKey)
+    {
+        if (string.IsNullOrWhiteSpace(ownerModGuid))
+        {
+            throw new ArgumentException("Owner mod GUID cannot be empty.", nameof(ownerModGuid));
+        }
+
+        if (string.IsNullOrWhiteSpace(stableKey))
+        {
+            throw new ArgumentException("Stable proto key cannot be empty.", nameof(stableKey));
+        }
+
+        return ownerModGuid.Trim() + ":" + stableKey.Trim();
+    }
+
+    /// <summary>
+    /// 解析跨模组标准标识符（格式：modGuid:key）。
+    /// Parses a canonical cross-mod identifier (format: modGuid:key).
+    /// </summary>
+    /// <param name="qualifiedKey">跨模组标识符。Cross-mod identifier.</param>
+    /// <param name="ownerModGuid">解析出的模组 GUID。Parsed owner mod GUID.</param>
+    /// <param name="stableKey">解析出的稳定键。Parsed stable key.</param>
+    /// <returns>格式有效时返回 true。Returns true when the format is valid.</returns>
+    public static bool TryParseQualified(string? qualifiedKey, out string ownerModGuid, out string stableKey)
+    {
+        ownerModGuid = string.Empty;
+        stableKey = string.Empty;
+        if (string.IsNullOrWhiteSpace(qualifiedKey))
+        {
+            return false;
+        }
+
+        var trimmed = qualifiedKey!.Trim();
+        var separator = trimmed.IndexOf(':');
+        if (separator <= 0 || separator >= trimmed.Length - 1)
+        {
+            return false;
+        }
+
+        var left = trimmed.Substring(0, separator).Trim();
+        var right = trimmed.Substring(separator + 1).Trim();
+        if (left.Length == 0 || right.Length == 0)
+        {
+            return false;
+        }
+
+        ownerModGuid = left;
+        stableKey = right;
+        return true;
+    }
 }

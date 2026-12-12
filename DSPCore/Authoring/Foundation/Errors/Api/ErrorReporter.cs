@@ -9,6 +9,8 @@ namespace DSPCore;
 /// </summary>
 public sealed class ErrorReporter
 {
+    private const int MaxRetainedReports = 2000;
+    private readonly object syncRoot = new();
     private readonly List<ErrorReport> reports = new();
 
     /// <summary>
@@ -18,7 +20,15 @@ public sealed class ErrorReporter
     /// <param name="report">错误报告。Error report.</param>
     public void Report(ErrorReport report)
     {
-        reports.Add(report);
+        lock (syncRoot)
+        {
+            if (reports.Count >= MaxRetainedReports)
+            {
+                reports.RemoveRange(0, reports.Count - MaxRetainedReports + 1);
+            }
+
+            reports.Add(report);
+        }
     }
 
     /// <summary>
@@ -70,7 +80,10 @@ public sealed class ErrorReporter
     /// <returns>错误报告快照。Snapshot of error reports.</returns>
     public IReadOnlyList<ErrorReport> GetReports()
     {
-        return reports.ToArray();
+        lock (syncRoot)
+        {
+            return reports.ToArray();
+        }
     }
 
     /// <summary>

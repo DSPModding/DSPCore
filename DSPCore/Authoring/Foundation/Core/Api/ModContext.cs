@@ -1,0 +1,457 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using BepInEx;
+using BepInEx.Configuration;
+
+namespace DSPCore;
+
+/// <summary>
+/// 绑定单个模组的作用域上下文，自动复用模组 GUID、资源根、程序集与配置文件，大幅减少重复模板参数。
+/// Scoped authoring context bound to a single mod, automatically reusing its GUID, asset root, assembly, and ConfigFile to eliminate boilerplate.
+/// </summary>
+public sealed class ModContext
+{
+    internal ModContext(string modGuid, string rootPath, Assembly assembly, ConfigFile? configFile)
+    {
+        if (string.IsNullOrWhiteSpace(modGuid))
+        {
+            throw new ArgumentException("Mod GUID cannot be empty.", nameof(modGuid));
+        }
+
+        Guid = modGuid.Trim();
+        RootPath = ResourcePaths.Normalize(rootPath);
+        Assembly = assembly ?? throw new ArgumentNullException(nameof(assembly));
+        Config = configFile;
+        Resources = ModResources.Pack(Guid, RootPath, Assembly);
+
+        if (!string.IsNullOrWhiteSpace(RootPath))
+        {
+            Resources.Root(Guid + ".root", Guid);
+        }
+    }
+
+    /// <summary>
+    /// 所属模组 GUID。
+    /// Owning mod GUID.
+    /// </summary>
+    public string Guid { get; }
+
+    /// <summary>
+    /// 模组资源根路径。
+    /// Mod asset root path.
+    /// </summary>
+    public string RootPath { get; }
+
+    /// <summary>
+    /// 模组程序集。
+    /// Mod assembly.
+    /// </summary>
+    public Assembly Assembly { get; }
+
+    /// <summary>
+    /// 模组自身的 BepInEx 配置文件（若已绑定）。
+    /// The mod's own BepInEx ConfigFile, when bound.
+    /// </summary>
+    public ConfigFile? Config { get; }
+
+    /// <summary>
+    /// 模组资源包短入口。
+    /// Mod resource pack short entry.
+    /// </summary>
+    public ModResourcePack Resources { get; }
+
+    /// <summary>
+    /// 一次性注册中英文双语本地化文本。
+    /// Registers both Simplified Chinese and English localization entries in one call.
+    /// </summary>
+    public void Text(string key, string zhCN, string enUS)
+    {
+        Resources.BilingualText(key, zhCN, enUS);
+    }
+
+    /// <summary>
+    /// 注册单语言本地化文本。
+    /// Registers a single-language localization entry.
+    /// </summary>
+    public void Text(string key, string language, string value, bool singleLanguage)
+    {
+        _ = singleLanguage;
+        Resources.Text(key, language, value);
+    }
+
+    /// <summary>
+    /// 注册一个自定义分页并返回 TabSlot；可同时完成双语标题与图标文件注册。
+    /// Registers a custom tab and returns its TabSlot, optionally registering bilingual title and icon file in one call.
+    /// </summary>
+    public TabSlot AddTab(string id, string zhTitle, string enTitle, string iconAssetPath, int order = 0)
+    {
+        var titleKey = Guid + ".tab." + id + ".title";
+        Text(titleKey, zhTitle, enTitle);
+
+        var iconId = iconAssetPath;
+        if (!string.IsNullOrWhiteSpace(iconAssetPath) && !DspCore.Icons.TryGet(iconAssetPath, out _))
+        {
+            iconId = Guid + ".icon.tab." + id;
+            Resources.IconFromFile(iconId, iconAssetPath);
+        }
+
+        return Tabs.AddTab(id, Guid, titleKey, iconId, order);
+    }
+
+    /// <summary>
+    /// 使用已有本地化键和图标 ID 注册自定义分页。
+    /// Registers a custom tab using an existing title key and icon ID.
+    /// </summary>
+    public TabSlot AddTab(string id, string title, string iconId, int order = 0)
+    {
+        return Tabs.AddTab(id, Guid, title, iconId, order);
+    }
+
+    /// <summary>
+    /// 注册 Data 阶段回调。
+    /// Registers a Data phase callback.
+    /// </summary>
+    public void Data(
+        Action<ProtoPhaseContext> configure,
+        IEnumerable<string>? after = null,
+        IEnumerable<string>? before = null,
+        int priority = 0,
+        string? purpose = null)
+    {
+        ProtoRegistration.Data(Guid, configure, after, before, priority, purpose);
+    }
+
+    /// <summary>
+    /// 注册 DataUpdates 阶段回调。
+    /// Registers a DataUpdates phase callback.
+    /// </summary>
+    public void DataUpdates(
+        Action<ProtoPhaseContext> configure,
+        IEnumerable<string>? after = null,
+        IEnumerable<string>? before = null,
+        int priority = 0,
+        string? purpose = null)
+    {
+        ProtoRegistration.DataUpdates(Guid, configure, after, before, priority, purpose);
+    }
+
+    /// <summary>
+    /// 注册 DataFinalFixes 阶段回调。
+    /// Registers a DataFinalFixes phase callback.
+    /// </summary>
+    public void DataFinalFixes(
+        Action<ProtoPhaseContext> configure,
+        IEnumerable<string>? after = null,
+        IEnumerable<string>? before = null,
+        int priority = 0,
+        string? purpose = null)
+    {
+        ProtoRegistration.DataFinalFixes(Guid, configure, after, before, priority, purpose);
+    }
+
+    /// <summary>
+    /// 注册一个设置页上下文；若已绑定模组 ConfigFile，并同时将该页默认分区绑定到模组独立的 .cfg 文件。
+    /// Registers an option page context and binds its default section to the mod's own .cfg file when ConfigFile is available.
+    /// </summary>
+    public OptionPage OptionsPage(string title, int order = 0, string? pageId = null)
+    {
+        var resolvedPageId = string.IsNullOrWhiteSpace(pageId) ? Guid + ".settings" : pageId!.Trim();
+        return Options.Page(resolvedPageId, Guid, title, order);
+    }
+
+    /// <summary>
+    /// 注册一个设置页并返回直接可用的配置分区上下文；自动将该分区绑定到模组独立的 .cfg 文件。
+    /// Registers an option page and returns a ready-to-use section bound to the mod's own .cfg file.
+    /// </summary>
+    public OptionSection OptionsSection(string section, string pageTitle, int pageOrder = 0, string? pageId = null)
+    {
+        if (Config != null)
+        {
+            Options.UseConfigFile(section, Config);
+        }
+
+        return OptionsPage(pageTitle, pageOrder, pageId).Section(section);
+    }
+
+    /// <summary>
+    /// 注册快捷键。
+    /// Registers a key binding.
+    /// </summary>
+    public void KeyBind(
+        string id,
+        string displayName,
+        string defaultKey,
+        Action callback,
+        CoreKeyAction action = CoreKeyAction.Press,
+        int conflictGroup = 0,
+        bool canOverride = true,
+        string? displayPageId = null)
+    {
+        KeyBinds.Register(id, Guid, displayName, defaultKey, callback, action, conflictGroup, canOverride, displayPageId);
+    }
+
+    /// <summary>
+    /// 注册自动存档状态对象。
+    /// Registers an automatic-schema save state object.
+    /// </summary>
+    public TState SaveAuto<TState>(
+        int version = 1,
+        Action<int, TState>? migrate = null,
+        Action<TState>? intoOtherSave = null,
+        CoreLoadOrder loadOrder = CoreLoadOrder.Postload)
+        where TState : class, new()
+    {
+        return Saves.Auto(Guid, version, migrate, intoOtherSave, loadOrder);
+    }
+
+    /// <summary>
+    /// 注册跨存档全局自动存档状态对象。
+    /// Registers a cross-save global automatic-schema state object.
+    /// </summary>
+    public TState GlobalSaveAuto<TState>(
+        int version = 1,
+        Action<int, TState>? migrate = null,
+        Action<TState>? initialize = null)
+        where TState : class, new()
+    {
+        return Saves.GlobalAuto(Guid, version, migrate, initialize);
+    }
+
+    /// <summary>
+    /// 注册委托式存档处理器。
+    /// Registers a delegate-based save handler.
+    /// </summary>
+    public void Save(
+        Action<BinaryWriter> export,
+        Action<BinaryReader> import,
+        Action intoOtherSave,
+        CoreLoadOrder loadOrder = CoreLoadOrder.Postload)
+    {
+        Saves.Register(Guid, export, import, intoOtherSave, loadOrder);
+    }
+
+    /// <summary>
+    /// 注册自定义实体组件。
+    /// Registers a custom entity component.
+    /// </summary>
+    public void Component<TComponent>(
+        string componentId,
+        int? itemId = null,
+        int? modelIndex = null,
+        Func<PrefabDesc, bool>? predicate = null)
+        where TComponent : CoreFactoryComponent, new()
+    {
+        Components.Register<TComponent>(componentId, Guid, itemId, modelIndex, predicate);
+    }
+
+    /// <summary>
+    /// 按物品稳定字符串键注册自定义实体组件（无需硬编码整数 ID）。
+    /// Registers a custom entity component matched by an item's stable string key without hardcoded integer IDs.
+    /// </summary>
+    public void ComponentForItem<TComponent>(string componentId, string itemKeyOrQualifiedKey)
+        where TComponent : CoreFactoryComponent, new()
+    {
+        ProtoBuilderResolutionRuntime.Defer(() =>
+        {
+            if (ProtoBuilderResolutionRuntime.TryResolveSymbolicId(ProtoKind.Item, Guid, itemKeyOrQualifiedKey, out var itemId))
+            {
+                Components.Register<TComponent>(componentId, Guid, itemId: itemId);
+            }
+            else
+            {
+                DspCore.Logger?.LogWarning($"Component {componentId} could not resolve target item '{itemKeyOrQualifiedKey}'.");
+            }
+        });
+    }
+
+    /// <summary>
+    /// 注册自定义星球系统。
+    /// Registers a custom planet system.
+    /// </summary>
+    public void PlanetSystem<TSystem>(string systemId)
+        where TSystem : CorePlanetSystem, new()
+    {
+        PlanetSystems.Register<TSystem>(systemId, Guid);
+    }
+
+    /// <summary>
+    /// 注册自定义恒星系统。
+    /// Registers a custom star system.
+    /// </summary>
+    public void StarSystem<TSystem>(string systemId)
+        where TSystem : CoreStarSystem, new()
+    {
+        GalaxySystems.RegisterStar<TSystem>(systemId, Guid);
+    }
+
+    /// <summary>
+    /// 注册自定义银河系统。
+    /// Registers a custom galaxy system.
+    /// </summary>
+    public void GalaxySystem<TSystem>(string systemId)
+        where TSystem : CoreGalaxySystem, new()
+    {
+        GalaxySystems.RegisterGalaxy<TSystem>(systemId, Guid);
+    }
+
+    /// <summary>
+    /// 注册整数负载蓝图参数块。
+    /// Registers an integer-payload blueprint parameter block.
+    /// </summary>
+    public void Blueprint(
+        string blockId,
+        Func<PlanetFactory, int, int[]?> copy,
+        Action<PlanetFactory, int, int[]> paste,
+        Func<PlanetFactory, int, int[], bool>? canPaste = null,
+        Action<PlanetFactory, int, int[]>? applyPrebuild = null)
+    {
+        Blueprints.Register(blockId, Guid, copy, paste, canPaste, applyPrebuild);
+    }
+
+    /// <summary>
+    /// 注册条件补丁。
+    /// Registers a conditional patch.
+    /// </summary>
+    public void Patch(
+        string id,
+        Action apply,
+        string description,
+        Func<bool>? isEnabled = null,
+        Func<string>? getDisabledReason = null)
+    {
+        Patches.Register(id, Guid, apply, description, isEnabled, getDisabledReason);
+    }
+
+    /// <summary>
+    /// 注册依赖其他插件的条件补丁。
+    /// Registers a conditional patch gated on another plugin.
+    /// </summary>
+    public void PatchForPlugin(
+        string id,
+        string requiredPluginGuid,
+        Action apply,
+        string description,
+        string? minimumPluginVersion = null,
+        Func<bool>? isEnabled = null,
+        Func<string>? getDisabledReason = null)
+    {
+        Patches.RegisterForPlugin(id, Guid, requiredPluginGuid, apply, description, minimumPluginVersion, isEnabled, getDisabledReason);
+    }
+
+    /// <summary>
+    /// 声明该模组应阻断银河系/排行榜竞争性上传（保持本地和平台成就可用）。
+    /// Declares that this mod should block competitive Milky Way / leaderboard uploads while keeping local and platform achievements available.
+    /// </summary>
+    public void BlockCompetitiveUpload(bool block = true)
+    {
+        Achievements.BlockCompetitiveUpload(Guid, block);
+    }
+
+    /// <summary>
+    /// 发布跨模组服务实例。
+    /// Publishes a cross-mod service instance.
+    /// </summary>
+    public void PublishService<TService>(TService service, string? serviceId = null)
+        where TService : class
+    {
+        Interop.PublishService(Guid, service, serviceId);
+    }
+
+    /// <summary>
+    /// 注册带参数和返回值的跨模组命名命令。
+    /// Registers a cross-mod named command with argument and return value.
+    /// </summary>
+    public void RegisterCommand<TArg, TResult>(string commandId, Func<TArg, TResult> handler, string? description = null)
+    {
+        Interop.RegisterCommand(commandId, Guid, handler, description);
+    }
+
+    /// <summary>
+    /// 注册带参数无返回值的跨模组命名命令。
+    /// Registers a cross-mod named command with an argument.
+    /// </summary>
+    public void RegisterCommand<TArg>(string commandId, Action<TArg> handler, string? description = null)
+    {
+        Interop.RegisterCommand(commandId, Guid, handler, description);
+    }
+
+    /// <summary>
+    /// 注册无参数跨模组命名命令。
+    /// Registers a parameterless cross-mod named command.
+    /// </summary>
+    public void RegisterCommand(string commandId, Action handler, string? description = null)
+    {
+        Interop.RegisterCommand(commandId, Guid, handler, description);
+    }
+
+    /// <summary>
+    /// 订阅带负载的跨模组事件主题。
+    /// Subscribes to a cross-mod event topic with payload.
+    /// </summary>
+    public IDisposable Subscribe<TPayload>(string topic, Action<TPayload> handler)
+    {
+        return Interop.Subscribe(topic, Guid, handler);
+    }
+
+    /// <summary>
+    /// 订阅无负载的跨模组事件主题。
+    /// Subscribes to a payloadless cross-mod event topic.
+    /// </summary>
+    public IDisposable Subscribe(string topic, Action handler)
+    {
+        return Interop.Subscribe(topic, Guid, handler);
+    }
+
+    /// <summary>
+    /// 注册联机数据包。
+    /// Registers a multiplayer packet handler.
+    /// </summary>
+    public void RegisterPacket(string packetId, Action<byte[]> handler)
+    {
+        Multiplayer.RegisterPacket(packetId, Guid, handler);
+    }
+
+    /// <summary>
+    /// 注册联机主机转发包。
+    /// Registers a multiplayer host relay handler.
+    /// </summary>
+    public void RegisterHostRelay(string packetId, Action<byte[]> handleOnHost)
+    {
+        Multiplayer.RegisterHostRelay(packetId, Guid, handleOnHost);
+    }
+
+    /// <summary>
+    /// 注册联机星球数据同步请求。
+    /// Registers a multiplayer planet data sync request.
+    /// </summary>
+    public void RegisterPlanetData(string requestId, Func<int, byte[]> exportPlanetData, Action<int, byte[]> importPlanetData)
+    {
+        Multiplayer.RegisterPlanetData(requestId, Guid, exportPlanetData, importPlanetData);
+    }
+
+    internal static ModContext FromPlugin(BaseUnityPlugin plugin, string? assetsSubdir)
+    {
+        if (plugin == null)
+        {
+            throw new ArgumentNullException(nameof(plugin));
+        }
+
+        var guid = plugin.Info?.Metadata?.GUID;
+        if (string.IsNullOrWhiteSpace(guid))
+        {
+            throw new ArgumentException("Plugin metadata GUID is required.", nameof(plugin));
+        }
+
+        var pluginDirectory = !string.IsNullOrWhiteSpace(plugin.Info?.Location)
+            ? Path.GetDirectoryName(plugin.Info!.Location) ?? string.Empty
+            : string.Empty;
+        var rootPath = string.IsNullOrWhiteSpace(assetsSubdir)
+            ? pluginDirectory
+            : string.IsNullOrWhiteSpace(pluginDirectory)
+                ? assetsSubdir!
+                : Path.Combine(pluginDirectory, assetsSubdir!);
+        return new ModContext(guid!, rootPath, plugin.GetType().Assembly, plugin.Config);
+    }
+}

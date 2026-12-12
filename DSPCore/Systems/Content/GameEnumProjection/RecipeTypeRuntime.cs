@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
@@ -6,12 +7,15 @@ namespace DSPCore;
 
 internal static class RecipeTypeRuntime
 {
-    private static readonly Dictionary<int, RecipeTypeDescriptor> RecipeToType = new();
+    private static readonly Dictionary<int, List<RecipeTypeDescriptor>> RecipeToTypes = new();
     private static int currentAssemblerEntityId;
+    private static PlanetFactory? currentAssemblerFactory;
+    [ThreadStatic]
+    private static PlanetFactory? scopedFactory;
 
     public static void Apply()
     {
-        RecipeToType.Clear();
+        RecipeToTypes.Clear();
         foreach (var descriptor in DspCore.GameEnums.GetAll())
         {
             DspCore.GameEnums.GetOrAssignRuntimeId(descriptor.Id);
@@ -30,46 +34,77 @@ internal static class RecipeTypeRuntime
                 }
 
                 recipe.Type = ERecipeType.Custom;
-                RecipeToType[recipeId] = descriptor;
+                if (!RecipeToTypes.TryGetValue(recipeId, out var descriptors))
+                {
+                    descriptors = new List<RecipeTypeDescriptor>();
+                    RecipeToTypes[recipeId] = descriptors;
+                }
+
+                descriptors.Add(descriptor);
             }
         }
     }
 
-    public static bool CanAssemblerUseRecipe(int assemblerEntityId, int recipeId)
+    public static bool CanAssemblerUseRecipe(int assemblerEntityId, int recipeId, PlanetFactory? factory = null)
     {
-        if (!RecipeToType.TryGetValue(recipeId, out var descriptor))
+        if (!RecipeToTypes.TryGetValue(recipeId, out var descriptors) || descriptors.Count == 0)
         {
             return true;
         }
 
-        if (descriptor.AssemblerItemIds == null || descriptor.AssemblerItemIds.Count == 0)
+        var resolvedFactory = factory ?? scopedFactory ?? GameMain.localPlanet?.factory;
+        if (resolvedFactory?.entityPool == null || assemblerEntityId <= 0 || assemblerEntityId >= resolvedFactory.entityPool.Length)
         {
             return true;
         }
 
-        var factory = GameMain.localPlanet?.factory;
-        if (factory == null || assemblerEntityId <= 0)
+        var protoId = resolvedFactory.entityPool[assemblerEntityId].protoId;
+        var hasRestriction = false;
+        for (var i = 0; i < descriptors.Count; i++)
         {
-            return true;
+            var descriptor = descriptors[i];
+            if (descriptor.AssemblerItemIds == null || descriptor.AssemblerItemIds.Count == 0)
+            {
+                return true;
+            }
+
+            hasRestriction = true;
+            if (descriptor.AssemblerItemIds.Contains(protoId))
+            {
+                return true;
+            }
         }
 
-        var protoId = factory.entityPool[assemblerEntityId].protoId;
-        return descriptor.AssemblerItemIds.Contains(protoId);
+        return !hasRestriction;
+    }
+
+    public static bool CanAssemblerUseRecipe(int assemblerEntityId, int recipeId, SignData[]? signPool)
+    {
+        var factory = scopedFactory ?? ResolveFactoryBySignPool(signPool) ?? GameMain.localPlanet?.factory;
+        return CanAssemblerUseRecipe(assemblerEntityId, recipeId, factory);
     }
 
     public static bool TryGetRecipeType(int recipeId, out RecipeTypeDescriptor descriptor)
     {
-        return RecipeToType.TryGetValue(recipeId, out descriptor!);
+        if (RecipeToTypes.TryGetValue(recipeId, out var descriptors) && descriptors.Count > 0)
+        {
+            descriptor = descriptors[descriptors.Count - 1];
+            return true;
+        }
+
+        descriptor = null!;
+        return false;
     }
 
     public static bool CanCurrentAssemblerUseRecipe(int recipeId)
     {
-        return currentAssemblerEntityId <= 0 || CanAssemblerUseRecipe(currentAssemblerEntityId, recipeId);
+        return currentAssemblerEntityId <= 0 || CanAssemblerUseRecipe(currentAssemblerEntityId, recipeId, currentAssemblerFactory);
     }
 
     public static void SetCurrentAssembler(UIAssemblerWindow window)
     {
         currentAssemblerEntityId = 0;
+        currentAssemblerFactory = null;
         if (window == null || window.assemblerId == 0 || window.factory == null || window.factorySystem == null)
         {
             return;
@@ -82,11 +117,56 @@ internal static class RecipeTypeRuntime
         }
 
         currentAssemblerEntityId = assembler.entityId;
+        currentAssemblerFactory = window.factory;
     }
 
     public static void ClearCurrentAssembler()
     {
         currentAssemblerEntityId = 0;
+        currentAssemblerFactory = null;
+    }
+
+    public static PlanetFactory? PushScopedFactory(PlanetFactory? factory)
+    {
+        var previous = scopedFactory;
+        scopedFactory = factory;
+        return previous;
+    }
+
+    public static void PopScopedFactory(PlanetFactory? previous)
+    {
+        scopedFactory = previous;
+    }
+
+    private static PlanetFactory? ResolveFactoryBySignPool(SignData[]? signPool)
+    {
+        if (signPool == null)
+        {
+            return null;
+        }
+
+        var localFactory = GameMain.localPlanet?.factory;
+        if (localFactory != null && ReferenceEquals(localFactory.entitySignPool, signPool))
+        {
+            return localFactory;
+        }
+
+        var data = GameMain.data;
+        if (data?.factories == null)
+        {
+            return null;
+        }
+
+        for (var i = 0; i < data.factoryCount; i++)
+        {
+            var factory = data.factories[i];
+            if (factory != null && ReferenceEquals(factory.entitySignPool, signPool))
+            {
+                return factory;
+            }
+        }
+
+        return null;
     }
 }
 
@@ -94,14 +174,42 @@ internal static class RecipeTypeRuntimePatches
 {
     [HarmonyPrefix]
     [HarmonyPatch(typeof(AssemblerComponent), nameof(AssemblerComponent.SetRecipe))]
-    private static bool SetRecipe(ref AssemblerComponent __instance, int recpId)
+    private static bool SetRecipe(ref AssemblerComponent __instance, int recpId, SignData[] signPool)
     {
         if (recpId <= 0)
         {
             return true;
         }
 
-        return RecipeTypeRuntime.CanAssemblerUseRecipe(__instance.entityId, recpId);
+        return RecipeTypeRuntime.CanAssemblerUseRecipe(__instance.entityId, recpId, signPool);
+    }
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.PasteToFactoryObject))]
+    private static void BeforePasteToFactoryObject(PlanetFactory factory, out PlanetFactory? __state)
+    {
+        __state = RecipeTypeRuntime.PushScopedFactory(factory);
+    }
+
+    [HarmonyFinalizer]
+    [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.PasteToFactoryObject))]
+    private static void AfterPasteToFactoryObject(PlanetFactory? __state)
+    {
+        RecipeTypeRuntime.PopScopedFactory(__state);
+    }
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.ApplyPrebuildParametersToEntity))]
+    private static void BeforeApplyPrebuildParametersToEntity(PlanetFactory factory, out PlanetFactory? __state)
+    {
+        __state = RecipeTypeRuntime.PushScopedFactory(factory);
+    }
+
+    [HarmonyFinalizer]
+    [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.ApplyPrebuildParametersToEntity))]
+    private static void AfterApplyPrebuildParametersToEntity(PlanetFactory? __state)
+    {
+        RecipeTypeRuntime.PopScopedFactory(__state);
     }
 
     [HarmonyPrefix]
@@ -111,10 +219,18 @@ internal static class RecipeTypeRuntimePatches
         RecipeTypeRuntime.SetCurrentAssembler(__instance);
     }
 
-    [HarmonyPostfix]
+    [HarmonyPrefix]
     [HarmonyPatch(typeof(UIAssemblerWindow), "OnRecipePickerReturn")]
-    private static void AfterAssemblerRecipePicker()
+    private static void BeforeAssemblerRecipePickerReturn(UIAssemblerWindow __instance, out PlanetFactory? __state)
     {
+        __state = RecipeTypeRuntime.PushScopedFactory(__instance?.factory);
+    }
+
+    [HarmonyFinalizer]
+    [HarmonyPatch(typeof(UIAssemblerWindow), "OnRecipePickerReturn")]
+    private static void AfterAssemblerRecipePicker(PlanetFactory? __state)
+    {
+        RecipeTypeRuntime.PopScopedFactory(__state);
         RecipeTypeRuntime.ClearCurrentAssembler();
     }
 }

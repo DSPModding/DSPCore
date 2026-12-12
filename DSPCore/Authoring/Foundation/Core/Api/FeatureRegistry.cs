@@ -26,9 +26,9 @@ public sealed class FeatureRegistry
         }
 
         features[descriptor.Id] = descriptor;
-        if (DspCore.IsInitialized && initialized.Add(descriptor.Id))
+        if (DspCore.IsInitialized && !initialized.Contains(descriptor.Id))
         {
-            InvokeInitialize(descriptor);
+            InitializeWithDependencies(descriptor, new HashSet<string>(StringComparer.Ordinal));
         }
     }
 
@@ -56,16 +56,111 @@ public sealed class FeatureRegistry
     }
 
     /// <summary>
-    /// 获取所有功能块，按优先级和 ID 排序。
-    /// Gets all feature blocks ordered by priority and id.
+    /// 获取所有功能块，按依赖拓扑顺序、优先级和 ID 排序。
+    /// Gets all feature blocks ordered by dependency topology, priority, and id.
     /// </summary>
     /// <returns>功能块描述快照。Snapshot of feature block descriptors.</returns>
     public IReadOnlyList<FeatureDescriptor> GetAll()
     {
-        return features.Values
-            .OrderBy(item => item.Priority)
-            .ThenBy(item => item.Id, StringComparer.Ordinal)
-            .ToArray();
+        var items = features.Values.ToList();
+        if (items.Count <= 1)
+        {
+            return items.ToArray();
+        }
+
+        var indegree = new Dictionary<string, int>(StringComparer.Ordinal);
+        var dependents = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var item in items)
+        {
+            indegree[item.Id] = 0;
+            dependents[item.Id] = new List<string>();
+        }
+
+        foreach (var item in items)
+        {
+            if (item.Dependencies == null)
+            {
+                continue;
+            }
+
+            foreach (var depId in item.Dependencies.Distinct(StringComparer.Ordinal))
+            {
+                if (string.IsNullOrWhiteSpace(depId) || string.Equals(depId, item.Id, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (!features.ContainsKey(depId))
+                {
+                    continue;
+                }
+
+                dependents[depId].Add(item.Id);
+                indegree[item.Id]++;
+            }
+        }
+
+        var ready = items.Where(item => indegree[item.Id] == 0).ToList();
+        var ordered = new List<FeatureDescriptor>(items.Count);
+        while (ready.Count > 0)
+        {
+            ready.Sort(CompareDescriptors);
+            var next = ready[0];
+            ready.RemoveAt(0);
+            ordered.Add(next);
+
+            foreach (var dep in dependents[next.Id])
+            {
+                indegree[dep]--;
+                if (indegree[dep] == 0)
+                {
+                    ready.Add(features[dep]);
+                }
+            }
+        }
+
+        if (ordered.Count < items.Count)
+        {
+            var emitted = new HashSet<string>(ordered.Select(item => item.Id), StringComparer.Ordinal);
+            var remaining = items.Where(item => !emitted.Contains(item.Id)).ToList();
+            remaining.Sort(CompareDescriptors);
+            var cycleIds = string.Join(", ", remaining.Select(item => item.Id));
+            DspCore.Logger?.LogWarning($"Detected circular feature dependency ({cycleIds}); falling back to priority order for cyclic entries.");
+            DspCore.Diagnostics.Warn(DSPCorePlugin.PluginGuid, "core.feature.cycle", "Circular feature dependency detected.", cycleIds);
+            ordered.AddRange(remaining);
+        }
+
+        return ordered.ToArray();
+    }
+
+    private void InitializeWithDependencies(FeatureDescriptor descriptor, HashSet<string> visiting)
+    {
+        if (initialized.Contains(descriptor.Id) || !visiting.Add(descriptor.Id))
+        {
+            return;
+        }
+
+        if (descriptor.Dependencies != null)
+        {
+            foreach (var depId in descriptor.Dependencies)
+            {
+                if (features.TryGetValue(depId, out var depDescriptor) && !initialized.Contains(depId))
+                {
+                    InitializeWithDependencies(depDescriptor, visiting);
+                }
+            }
+        }
+
+        if (initialized.Add(descriptor.Id))
+        {
+            InvokeInitialize(descriptor);
+        }
+    }
+
+    private static int CompareDescriptors(FeatureDescriptor left, FeatureDescriptor right)
+    {
+        var priorityCompare = left.Priority.CompareTo(right.Priority);
+        return priorityCompare != 0 ? priorityCompare : string.CompareOrdinal(left.Id, right.Id);
     }
 
     private static void InvokeInitialize(FeatureDescriptor descriptor)

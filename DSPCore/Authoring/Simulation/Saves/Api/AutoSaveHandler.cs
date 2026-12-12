@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -37,7 +38,10 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
         this.migrate = migrate;
         this.intoOtherSave = intoOtherSave;
         members = DiscoverMembers(typeof(TState));
-        defaults = members.ToDictionary(member => member.Tag, member => member.GetValue(state), StringComparer.Ordinal);
+        defaults = members.ToDictionary(
+            member => member.Tag,
+            member => CloneValue(member.ValueType, member.GetValue(state)),
+            StringComparer.Ordinal);
     }
 
     public void Export(BinaryWriter writer)
@@ -75,7 +79,7 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
     {
         foreach (var member in members)
         {
-            member.SetValue(state, defaults[member.Tag]);
+            member.SetValue(state, CloneValue(member.ValueType, defaults[member.Tag]));
         }
     }
 
@@ -140,21 +144,179 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
         return bindings.OrderBy(member => member.Order).ThenBy(member => member.Tag, StringComparer.Ordinal).ToList();
     }
 
-    private static void EnsureSupportedType(Type type, string memberName)
+    private static void EnsureSupportedType(Type type, string memberName, HashSet<Type>? visiting = null)
+    {
+        if (IsScalarType(type))
+        {
+            return;
+        }
+
+        if (type.IsArray && type.GetArrayRank() == 1)
+        {
+            EnsureSupportedType(type.GetElementType()!, memberName, visiting);
+            return;
+        }
+
+        if (TryGetGenericCollectionElement(type, typeof(List<>), out var listElement))
+        {
+            EnsureSupportedType(listElement, memberName, visiting);
+            return;
+        }
+
+        if (TryGetGenericCollectionElement(type, typeof(HashSet<>), out var setElement))
+        {
+            EnsureSupportedType(setElement, memberName, visiting);
+            return;
+        }
+
+        if (TryGetDictionaryTypes(type, out var keyType, out var valueType))
+        {
+            EnsureSupportedType(keyType, memberName, visiting);
+            EnsureSupportedType(valueType, memberName, visiting);
+            return;
+        }
+
+        if (IsNestedSaveObject(type))
+        {
+            visiting ??= new HashSet<Type>();
+            if (!visiting.Add(type))
+            {
+                return;
+            }
+
+            foreach (var nested in DiscoverMembers(type))
+            {
+                EnsureSupportedType(nested.ValueType, $"{type.Name}.{nested.Tag}", visiting);
+            }
+
+            return;
+        }
+
+        throw new InvalidOperationException($"Auto save member {memberName} has unsupported type {type.FullName}.");
+    }
+
+    private static bool IsScalarType(Type type)
     {
         var valueType = Nullable.GetUnderlyingType(type) ?? type;
-        if (valueType == typeof(bool) ||
+        return valueType == typeof(bool) ||
+            valueType == typeof(byte) ||
+            valueType == typeof(short) ||
             valueType == typeof(int) ||
             valueType == typeof(long) ||
             valueType == typeof(float) ||
             valueType == typeof(double) ||
             valueType == typeof(string) ||
-            valueType.IsEnum)
+            valueType.IsEnum;
+    }
+
+    private static bool TryGetGenericCollectionElement(Type type, Type genericDefinition, out Type elementType)
+    {
+        if (type.IsGenericType && type.GetGenericTypeDefinition() == genericDefinition)
         {
-            return;
+            elementType = type.GetGenericArguments()[0];
+            return true;
         }
 
-        throw new InvalidOperationException($"Auto save member {memberName} has unsupported type {type.FullName}.");
+        elementType = null!;
+        return false;
+    }
+
+    private static bool TryGetDictionaryTypes(Type type, out Type keyType, out Type valueType)
+    {
+        if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Dictionary<,>))
+        {
+            var args = type.GetGenericArguments();
+            keyType = args[0];
+            valueType = args[1];
+            return true;
+        }
+
+        keyType = null!;
+        valueType = null!;
+        return false;
+    }
+
+    private static bool IsNestedSaveObject(Type type)
+    {
+        if (type.IsAbstract || type.IsInterface || type == typeof(object))
+        {
+            return false;
+        }
+
+        if (!type.IsValueType && type.GetConstructor(MemberFlags, null, Type.EmptyTypes, null) == null)
+        {
+            return false;
+        }
+
+        return type.GetFields(MemberFlags).Any(field => field.GetCustomAttribute<CoreSaveFieldAttribute>() != null) ||
+               type.GetProperties(MemberFlags).Any(prop => prop.GetCustomAttribute<CoreSaveFieldAttribute>() != null);
+    }
+
+    private static object? CloneValue(Type type, object? value)
+    {
+        if (value == null || IsScalarType(type))
+        {
+            return value;
+        }
+
+        if (type.IsArray && value is Array sourceArray)
+        {
+            var elementType = type.GetElementType()!;
+            var cloned = Array.CreateInstance(elementType, sourceArray.Length);
+            for (var i = 0; i < sourceArray.Length; i++)
+            {
+                cloned.SetValue(CloneValue(elementType, sourceArray.GetValue(i)), i);
+            }
+
+            return cloned;
+        }
+
+        if (TryGetGenericCollectionElement(type, typeof(List<>), out var listElement) && value is IList sourceList)
+        {
+            var cloned = (IList)Activator.CreateInstance(type)!;
+            for (var i = 0; i < sourceList.Count; i++)
+            {
+                cloned.Add(CloneValue(listElement, sourceList[i]));
+            }
+
+            return cloned;
+        }
+
+        if (TryGetGenericCollectionElement(type, typeof(HashSet<>), out var setElement) && value is IEnumerable sourceSet)
+        {
+            var cloned = Activator.CreateInstance(type)!;
+            var addMethod = type.GetMethod("Add", new[] { setElement })!;
+            foreach (var item in sourceSet)
+            {
+                addMethod.Invoke(cloned, new[] { CloneValue(setElement, item) });
+            }
+
+            return cloned;
+        }
+
+        if (TryGetDictionaryTypes(type, out var keyType, out var valueType) && value is IDictionary sourceDict)
+        {
+            var cloned = (IDictionary)Activator.CreateInstance(type)!;
+            foreach (DictionaryEntry entry in sourceDict)
+            {
+                cloned.Add(CloneValue(keyType, entry.Key)!, CloneValue(valueType, entry.Value));
+            }
+
+            return cloned;
+        }
+
+        if (IsNestedSaveObject(type))
+        {
+            var cloned = Activator.CreateInstance(type, nonPublic: true)!;
+            foreach (var member in DiscoverMembers(type))
+            {
+                member.SetValue(cloned, CloneValue(member.ValueType, member.GetValue(value)));
+            }
+
+            return cloned;
+        }
+
+        return value;
     }
 
     private static void WriteValue(BinaryWriter writer, Type type, object? value)
@@ -173,35 +335,151 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
         if (valueType == typeof(bool))
         {
             writer.Write((bool)value!);
+            return;
         }
-        else if (valueType == typeof(int))
+
+        if (valueType == typeof(byte))
+        {
+            writer.Write((byte)value!);
+            return;
+        }
+
+        if (valueType == typeof(short))
+        {
+            writer.Write((short)value!);
+            return;
+        }
+
+        if (valueType == typeof(int))
         {
             writer.Write((int)value!);
+            return;
         }
-        else if (valueType == typeof(long))
+
+        if (valueType == typeof(long))
         {
             writer.Write((long)value!);
+            return;
         }
-        else if (valueType == typeof(float))
+
+        if (valueType == typeof(float))
         {
             writer.Write((float)value!);
+            return;
         }
-        else if (valueType == typeof(double))
+
+        if (valueType == typeof(double))
         {
             writer.Write((double)value!);
+            return;
         }
-        else if (valueType == typeof(string))
+
+        if (valueType == typeof(string))
         {
             writer.Write((string?)value ?? string.Empty);
+            return;
         }
-        else if (valueType.IsEnum)
+
+        if (valueType.IsEnum)
         {
             writer.Write(Convert.ToInt64(value, CultureInfo.InvariantCulture));
+            return;
         }
-        else
+
+        if (valueType.IsArray && valueType.GetArrayRank() == 1)
         {
-            throw new InvalidOperationException($"Unsupported auto save value type {type.FullName}.");
+            if (value is not Array array)
+            {
+                writer.Write(-1);
+                return;
+            }
+
+            var elementType = valueType.GetElementType()!;
+            writer.Write(array.Length);
+            for (var i = 0; i < array.Length; i++)
+            {
+                WriteValue(writer, elementType, array.GetValue(i));
+            }
+
+            return;
         }
+
+        if (TryGetGenericCollectionElement(valueType, typeof(List<>), out var listElement))
+        {
+            if (value is not IList list)
+            {
+                writer.Write(-1);
+                return;
+            }
+
+            writer.Write(list.Count);
+            for (var i = 0; i < list.Count; i++)
+            {
+                WriteValue(writer, listElement, list[i]);
+            }
+
+            return;
+        }
+
+        if (TryGetGenericCollectionElement(valueType, typeof(HashSet<>), out var setElement))
+        {
+            if (value is not IEnumerable enumerable)
+            {
+                writer.Write(-1);
+                return;
+            }
+
+            var items = new List<object?>();
+            foreach (var item in enumerable)
+            {
+                items.Add(item);
+            }
+
+            writer.Write(items.Count);
+            for (var i = 0; i < items.Count; i++)
+            {
+                WriteValue(writer, setElement, items[i]);
+            }
+
+            return;
+        }
+
+        if (TryGetDictionaryTypes(valueType, out var dictKeyType, out var dictValueType))
+        {
+            if (value is not IDictionary dictionary)
+            {
+                writer.Write(-1);
+                return;
+            }
+
+            writer.Write(dictionary.Count);
+            foreach (DictionaryEntry entry in dictionary)
+            {
+                WriteValue(writer, dictKeyType, entry.Key);
+                WriteValue(writer, dictValueType, entry.Value);
+            }
+
+            return;
+        }
+
+        if (IsNestedSaveObject(valueType))
+        {
+            writer.Write(value != null);
+            if (value == null)
+            {
+                return;
+            }
+
+            var nestedMembers = DiscoverMembers(valueType);
+            SaveBlockFormat.WriteBlocks(writer, nestedMembers.Select(member =>
+                new SaveBlock(
+                    member.Tag,
+                    blockWriter => WriteValue(blockWriter, member.ValueType, member.GetValue(value)),
+                    _ => { })));
+            return;
+        }
+
+        throw new InvalidOperationException($"Unsupported auto save value type {type.FullName}.");
     }
 
     private static object? ReadValue(BinaryReader reader, Type type)
@@ -216,6 +494,16 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
         if (valueType == typeof(bool))
         {
             return reader.ReadBoolean();
+        }
+
+        if (valueType == typeof(byte))
+        {
+            return reader.ReadByte();
+        }
+
+        if (valueType == typeof(short))
+        {
+            return reader.ReadInt16();
         }
 
         if (valueType == typeof(int))
@@ -248,20 +536,109 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
             return Enum.ToObject(valueType, reader.ReadInt64());
         }
 
+        if (valueType.IsArray && valueType.GetArrayRank() == 1)
+        {
+            var length = reader.ReadInt32();
+            if (length < 0)
+            {
+                return null;
+            }
+
+            var elementType = valueType.GetElementType()!;
+            var array = Array.CreateInstance(elementType, length);
+            for (var i = 0; i < length; i++)
+            {
+                array.SetValue(ReadValue(reader, elementType), i);
+            }
+
+            return array;
+        }
+
+        if (TryGetGenericCollectionElement(valueType, typeof(List<>), out var listElement))
+        {
+            var count = reader.ReadInt32();
+            if (count < 0)
+            {
+                return null;
+            }
+
+            var list = (IList)Activator.CreateInstance(valueType)!;
+            for (var i = 0; i < count; i++)
+            {
+                list.Add(ReadValue(reader, listElement));
+            }
+
+            return list;
+        }
+
+        if (TryGetGenericCollectionElement(valueType, typeof(HashSet<>), out var setElement))
+        {
+            var count = reader.ReadInt32();
+            if (count < 0)
+            {
+                return null;
+            }
+
+            var set = Activator.CreateInstance(valueType)!;
+            var addMethod = valueType.GetMethod("Add", new[] { setElement })!;
+            for (var i = 0; i < count; i++)
+            {
+                addMethod.Invoke(set, new[] { ReadValue(reader, setElement) });
+            }
+
+            return set;
+        }
+
+        if (TryGetDictionaryTypes(valueType, out var dictKeyType, out var dictValueType))
+        {
+            var count = reader.ReadInt32();
+            if (count < 0)
+            {
+                return null;
+            }
+
+            var dictionary = (IDictionary)Activator.CreateInstance(valueType)!;
+            for (var i = 0; i < count; i++)
+            {
+                var key = ReadValue(reader, dictKeyType)!;
+                var val = ReadValue(reader, dictValueType);
+                dictionary[key] = val;
+            }
+
+            return dictionary;
+        }
+
+        if (IsNestedSaveObject(valueType))
+        {
+            if (!reader.ReadBoolean())
+            {
+                return null;
+            }
+
+            var instance = Activator.CreateInstance(valueType, nonPublic: true)!;
+            var nestedMembers = DiscoverMembers(valueType);
+            SaveBlockFormat.ReadBlocks(reader, nestedMembers.Select(member =>
+                new SaveBlock(
+                    member.Tag,
+                    _ => { },
+                    blockReader => member.SetValue(instance, ReadValue(blockReader, member.ValueType)))));
+            return instance;
+        }
+
         throw new InvalidOperationException($"Unsupported auto save value type {type.FullName}.");
     }
 
     private sealed class MemberBinding
     {
-        private readonly Func<TState, object?> getValue;
-        private readonly Action<TState, object?> setValue;
+        private readonly Func<object, object?> getValue;
+        private readonly Action<object, object?> setValue;
 
         private MemberBinding(
             string tag,
             int order,
             Type valueType,
-            Func<TState, object?> getValue,
-            Action<TState, object?> setValue)
+            Func<object, object?> getValue,
+            Action<object, object?> setValue)
         {
             Tag = tag;
             Order = order;
@@ -283,8 +660,8 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
                 attribute.Tag,
                 attribute.Order,
                 field.FieldType,
-                state => field.GetValue(state),
-                (state, value) => field.SetValue(state, value));
+                target => field.GetValue(target),
+                (target, value) => field.SetValue(target, value));
         }
 
         public static MemberBinding ForProperty(CoreSaveFieldAttribute attribute, PropertyInfo property)
@@ -294,18 +671,18 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
                 attribute.Tag,
                 attribute.Order,
                 property.PropertyType,
-                state => property.GetValue(state, null),
-                (state, value) => property.SetValue(state, value, null));
+                target => property.GetValue(target, null),
+                (target, value) => property.SetValue(target, value, null));
         }
 
-        public object? GetValue(TState state)
+        public object? GetValue(object target)
         {
-            return getValue(state);
+            return getValue(target);
         }
 
-        public void SetValue(TState state, object? value)
+        public void SetValue(object target, object? value)
         {
-            setValue(state, value);
+            setValue(target, value);
         }
     }
 }

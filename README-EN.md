@@ -21,13 +21,13 @@ The main plugin groups author APIs under `Authoring/` and game integration under
 
 | Domain | Capabilities |
 | --- | --- |
-| `Foundation/` | Plugin lifecycle, modules, patch declarations, resources, localization, diagnostics, error reporting, and achievements |
-| `Content/` | Data phases, proto lookup and registration, game enums, models, and icons |
+| `Foundation/` | Plugin lifecycle, scoped `ModContext`, modules, patch declarations, cross-mod `Interop` & event bus, resources, localization, diagnostics, error reporting, and achievements |
+| `Content/` | Data phases, fluent proto `Builders`, proto lookup and registration, game enums, models, and icons |
 | `Simulation/` | Entity components, planet and galaxy systems, blueprint parameters, factory network queries, and saves |
 | `Interface/` | Tabs, pickers, build bar, key binds, options, and shared UI |
 | `Multiplayer/` | Multiplayer declarations, optional detection, and transport interfaces |
 
-- `DSPCore/Compatibility/` contains legacy API forwarders in `Shims/` and legacy plugin takeover policies in `Takeover/`.
+- `DSPCore/Compatibility/` contains legacy API forwarders in `Shims/`, runtime coexistence coordination with CommonAPI/LDBTool in `Coexistence/`, and legacy plugin takeover policies in `Takeover/`.
 - `DSPCore.Preloader/`: BepInEx patchers project for pre-load game assembly patches.
 - `DSPCore.NebulaAdapter/`: optional Nebula transport adapter project; it hard-references Nebula API while the main `DSPCore` project stays soft.
 - `DSPCore.Packaging/`: Thunderstore packaging project.
@@ -44,6 +44,11 @@ The current version includes P0/P1 and first P2/P3 runtime bridges: BepInEx/Harm
 
 P0/P1 blocks are the current implementation target.
 
+- Scoped `ModContext`: call `var mod = DspCore.Bind(this, assetsSubdir: "assets");` in `Awake()` to reuse plugin GUID, asset root, assembly, and dedicated `ConfigFile` without repeating boilerplate parameters.
+- Fluent proto builders & string stable IDs (`Builders`): use `data.CreateItem(...)`, `data.CloneBuilding(...)`, `data.CreateRecipe(...)`, and `data.CreateTech(...)` with string keys (`"modGuid:key"` across mods) to auto-allocate safe `< 12000` runtime IDs, clone buildings together with independent models/prefabs, resolve cross-mod symbolic inputs/unlocks, and automatically run vanilla `Preload`/`Preload2`.
+- Zero-DLL-reference cross-mod interop (`Interop`): use `Interop.RegisterCommand` / `TryInvoke`, `Interop.Subscribe` / `Publish`, and `Interop.PublishService` / `TryGetService` for large-mod integration without hard assembly references; `Features`, `Modules`, and proto data phases support topological dependency ordering (`after` / `before`).
+- CommonAPI / LDBTool runtime coexistence: players can run CommonAPI, LDBTool, DSPModSave, and BuildBarTool alongside DSPCore; runtime coordination avoids `TabSlot`/button overlap, orders `KeyBind` transpilers after CommonAPI, and orders `VFPreload` phases deterministically after LDBTool/CommonAPI.
+- Reactive options & collection auto-saves: `Options.BindBool` / `BindIntRange` return reactive `OptionEntry<T>` handles with implicit value reads, `Changed` events, and per-mod `ConfigFile` support; `Saves.Auto<TState>` supports arrays, `List<T>`, `HashSet<T>`, `Dictionary<K,V>`, and nested `[CoreSaveField]` objects.
 - Feature lifecycle: declare capability blocks, dependencies, priority, and initialization, and use `Lifecycle` to register DSPCore started, update, destroyed, and common save-chain callbacks.
 - Data phases: `Data`, `DataUpdates`, and `DataFinalFixes`.
 - Proto capabilities: DataPhases owns the three phases; ProtoAccess provides second/third phase lookup and mutation of registered data through `ProtoPhaseContext.FindItem(...)` / `FindRecipe(...)` and `data.Access`; Items, Recipes, Techs, and Tutorials own typed proto registration; `ItemProto` / `RecipeProto` can use object-centric short entries to set `GridIndex`, bind icons, and register, while `TechProto` / `TutorialProto` can use object-centric short entries for direct registration; ProtoRegistration remains the low-level aggregate and compatibility entry.
@@ -138,6 +143,37 @@ The base package includes `manifest.json`, README files, LICENSE, a default `ico
 
 `tests/verify-thunderstore-packages.sh` checks that the base package does not accidentally include `DSPCore.NebulaAdapter.dll`, and that the optional adapter package and manifest dependencies are present.
 `tests/verify-multiplayer-adapter-boundaries.sh` checks that the main DSPCore project does not hard-reference NebulaAPI, and that the optional adapter registers its transport and packet processor.
+
+## Example: ModContext and Fluent Builders (Recommended)
+
+```csharp
+using BepInEx;
+using DSPCore;
+
+var mod = DspCore.Bind(this, assetsSubdir: "assets");
+var settings = mod.OptionsSection("Example", "Example Settings");
+OptionEntry<int> speed = settings.BindIntRange("SpeedMultiplier", 4, "Assembler speed multiplier", 1, 10);
+TabSlot tab = mod.AddTab("quantum", zhTitle: "量子机械", enTitle: "Quantum", iconAssetPath: "tab.png");
+
+mod.Data(data =>
+{
+    data.CreateItem("quantum-chip", zh: "量子芯片", en: "Quantum Chip")
+        .StackSize(200)
+        .Grid(tab, row: 1, index: 1)
+        .Icon("chip.png");
+
+    data.CloneBuilding("quantum-assembler", sourceItemId: 2305, zh: "量子制造台", en: "Quantum Assembler")
+        .Grid(tab, row: 1, index: 2)
+        .BuildBar(category: 3, row: 2, index: 1)
+        .Icon("assembler.png")
+        .ConfigurePrefab(prefab => prefab.assemblerSpeed = 10000 * speed.Value);
+
+    data.CreateRecipe("make-quantum-chip", ERecipeType.Assemble, timeSpend: 120)
+        .Input(1305, 1)
+        .Output("quantum-chip", 1)
+        .Grid(tab, row: 1, index: 1);
+});
+```
 
 ## Example: Proto Phase Registration
 
@@ -344,5 +380,9 @@ The old call is accepted, but it is marked obsolete. New mods should prefer `Ite
 - `DSPCore/Authoring/Multiplayer/Examples/SoftPacket.md`
 - `DSPCore/Authoring/Simulation/Networks/Examples/CommonNetworkExample.cs`
 - `DSPCore/Authoring/Simulation/Networks/Examples/CommonNetwork.md`
+- `DSPCore/Authoring/Foundation/Interop/Examples/CrossModInteropExample.cs`
+- `DSPCore/Authoring/Foundation/Interop/Examples/CrossModInterop.md`
+- `DSPCore/Authoring/Content/Builders/Examples/FluentBuildersExample.cs`
+- `DSPCore/Authoring/Content/Builders/Examples/FluentBuilders.md`
 - `DSPCore/Authoring/Simulation/Galaxy/Examples/GalaxyLifecycleExample.cs`
 - `DSPCore/Authoring/Simulation/Galaxy/Examples/GalaxyLifecycle.md`

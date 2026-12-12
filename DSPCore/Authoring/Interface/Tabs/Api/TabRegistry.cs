@@ -27,8 +27,10 @@ public sealed class TabRegistry
             return existing.Slot;
         }
 
+        nextCustomSlot = LegacyCoexistenceRuntime.GetNextAvailableTabSlot(nextCustomSlot);
         var slot = new TabSlot(nextCustomSlot++);
         tabs[descriptor.Id] = new TabRegistration(descriptor, slot);
+        LegacyCoexistenceRuntime.ReserveTabSlotInCommonApi(descriptor.Id, slot.Value);
         return slot;
     }
 

@@ -41,6 +41,7 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
         PlanetLifecycleRuntime.Initialize();
         GalaxyLifecycleRuntime.Initialize();
         GlobalSaveRuntime.Initialize();
+        StableProtoIdRuntime.Initialize();
         LocalizationRuntime.Initialize();
         LegacySaveRegistration.RegisterLoadedPlugins();
         harmony = new Harmony(PluginGuid);

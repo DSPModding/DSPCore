@@ -11,12 +11,15 @@
 
   <ItemGroup>
     <Compile Include="..\..\DSPCore\Compatibility\LegacyPluginGuids.cs" Link="Linked\LegacyPluginGuids.cs" />
+    <Compile Include="..\..\DSPCore\Compatibility\Coexistence\LegacyCoexistenceRuntime.cs" Link="Linked\LegacyCoexistenceRuntime.cs" />
     <Compile Include="..\..\DSPCore\Compatibility\Takeover\TakeoverRegistry.cs" Link="Linked\TakeoverRegistry.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\BuildBar\Api\BuildBarBindResult.cs" Link="Linked\BuildBarBindResult.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\BuildBar\Api\BuildBarBindStatus.cs" Link="Linked\BuildBarBindStatus.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\BuildBar\Api\BuildBarConflictPolicy.cs" Link="Linked\BuildBarConflictPolicy.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\BuildBar\Api\BuildBarRegistry.cs" Link="Linked\BuildBarRegistry.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\BuildBar\Api\BuildBarSlot.cs" Link="Linked\BuildBarSlot.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\BuildBar\Api\BuildBar.cs" Link="Linked\BuildBar.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\BuildBar\Api\ItemProtoQuickBarExtensions.cs" Link="Linked\ItemProtoQuickBarExtensions.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Blueprints\Api\Blueprints.cs" Link="Linked\Blueprints.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Blueprints\Api\BuildingParameterBlock.cs" Link="Linked\BuildingParameterBlock.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Blueprints\Api\BuildingParameterDescriptor.cs" Link="Linked\BuildingParameterDescriptor.cs" />
@@ -33,6 +36,7 @@
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Galaxy\Api\StarSystemDescriptor.cs" Link="Linked\StarSystemDescriptor.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Galaxy\Api\StarSystemRegistry.cs" Link="Linked\StarSystemRegistry.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\Options\Api\OptionDescriptor.cs" Link="Linked\OptionDescriptor.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\Options\Api\OptionEntry.cs" Link="Linked\OptionEntry.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\Options\Api\OptionImportReport.cs" Link="Linked\OptionImportReport.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\Options\Api\OptionPage.cs" Link="Linked\OptionPage.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\Options\Api\OptionPageDescriptor.cs" Link="Linked\OptionPageDescriptor.cs" />
@@ -47,6 +51,14 @@
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Planets\Api\PlanetSystemDescriptor.cs" Link="Linked\PlanetSystemDescriptor.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Planets\Api\PlanetSystemRegistry.cs" Link="Linked\PlanetSystemRegistry.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Planets\Api\PlanetSystems.cs" Link="Linked\PlanetSystems.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Content\Builders\Api\ItemProtoBuilder.cs" Link="Linked\ItemProtoBuilder.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Content\Builders\Api\RecipeProtoBuilder.cs" Link="Linked\RecipeProtoBuilder.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Content\Builders\Api\TechProtoBuilder.cs" Link="Linked\TechProtoBuilder.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Content\Items\Api\GridIndexes.cs" Link="Linked\GridIndexes.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Content\Items\Api\Items.cs" Link="Linked\Items.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Content\Items\Api\ItemProtoAuthoringExtensions.cs" Link="Linked\ItemProtoAuthoringExtensions.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\ModResources.cs" Link="Linked\ModResources.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\ModResourcePack.cs" Link="Linked\ModResourcePack.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\DataPhases\Api\CoreDataPhase.cs" Link="Linked\CoreDataPhase.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\GameEnums\Api\GameEnumRegistry.cs" Link="Linked\GameEnumRegistry.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\GameEnums\Api\GameEnums.cs" Link="Linked\GameEnums.cs" />
@@ -68,7 +80,19 @@
     <Compile Include="..\..\DSPCore\Authoring\Content\ProtoRegistration\Api\ProtoStableId.cs" Link="Linked\ProtoStableId.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\DataPhases\Api\ProtoPhaseContext.cs" Link="Linked\ProtoPhaseContext.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\ProtoAccess\Api\ProtoAccessView.cs" Link="Linked\ProtoAccessView.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\FeatureDescriptor.cs" Link="Linked\FeatureDescriptor.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\FeatureRegistry.cs" Link="Linked\FeatureRegistry.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\ModuleDescriptor.cs" Link="Linked\ModuleDescriptor.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\ModuleRegistry.cs" Link="Linked\ModuleRegistry.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Interop\Api\Interop.cs" Link="Linked\Interop.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Interop\Api\InteropRegistry.cs" Link="Linked\InteropRegistry.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Diagnostics\Api\DiagnosticIssue.cs" Link="Linked\DiagnosticIssue.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Diagnostics\Api\DiagnosticRegistry.cs" Link="Linked\DiagnosticRegistry.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Diagnostics\Api\DiagnosticSeverity.cs" Link="Linked\DiagnosticSeverity.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Errors\Api\ErrorDiagnosticContext.cs" Link="Linked\ErrorDiagnosticContext.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\Tabs\Api\CoreTabDescriptor.cs" Link="Linked\CoreTabDescriptor.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\Tabs\Api\TabRegistry.cs" Link="Linked\TabRegistry.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\Tabs\Api\TabSlot.cs" Link="Linked\TabSlot.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\LocalizationEntry.cs" Link="Linked\LocalizationEntry.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\LocalizationLanguages.cs" Link="Linked\LocalizationLanguages.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\ResourceDescriptor.cs" Link="Linked\ResourceDescriptor.cs" />
@@ -93,6 +117,8 @@
     <Compile Include="..\..\DSPCore\Systems\Simulation\SaveBridge\GlobalSaveRuntime.cs" Link="Linked\GlobalSaveRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\GameEnumProjection\ItemTypeRuntime.cs" Link="Linked\ItemTypeRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\GameEnumProjection\RecipeTypeRuntime.cs" Link="Linked\RecipeTypeRuntime.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Foundation\Diagnostics\DiagnosticRuntime.cs" Link="Linked\DiagnosticRuntime.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Content\ProtoPipeline\ProtoBuilderResolutionRuntime.cs" Link="Linked\ProtoBuilderResolutionRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\ProtoPipeline\ProtoRegistrationRuntime.cs" Link="Linked\ProtoRegistrationRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\ProtoPipeline\StableProtoIdRuntime.cs" Link="Linked\StableProtoIdRuntime.cs" />
   </ItemGroup>

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.Serialization;
+using HarmonyLib;
 
 namespace DSPCore;
 
@@ -18,11 +19,12 @@ internal static class ModelRuntime
         }
 
         applied = true;
+        var changed = false;
         foreach (var descriptor in DspCore.Models.GetAll())
         {
             try
             {
-                ApplyDescriptor(descriptor);
+                changed |= ApplyDescriptor(descriptor);
             }
             catch (Exception ex)
             {
@@ -30,15 +32,20 @@ internal static class ModelRuntime
                 DspCore.Logger?.LogError($"Failed to apply DSPCore model {descriptor.ModelIndex}: {ex}");
             }
         }
+
+        if (changed)
+        {
+            RebuildModelArray();
+        }
     }
 
-    private static void ApplyDescriptor(ModelDescriptor descriptor)
+    private static bool ApplyDescriptor(ModelDescriptor descriptor)
     {
         var source = LDB.models.Select(descriptor.SourceModelIndex);
         if (source == null)
         {
             DspCore.Logger?.LogWarning($"DSPCore model source {descriptor.SourceModelIndex} was not found.");
-            return;
+            return false;
         }
 
         var clone = CloneModel(source);
@@ -70,6 +77,49 @@ internal static class ModelRuntime
 
         LDB.models.dataArray = list.ToArray();
         DspCore.Logger?.LogInfo($"Applied DSPCore model clone {descriptor.SourceModelIndex} -> {descriptor.ModelIndex}.");
+        return true;
+    }
+
+    private static void RebuildModelArray()
+    {
+        var models = LDB.models;
+        if (models == null)
+        {
+            return;
+        }
+
+        var onAfterDeserialize = AccessTools.Method(models.GetType(), "OnAfterDeserialize", Type.EmptyTypes);
+        if (onAfterDeserialize != null)
+        {
+            onAfterDeserialize.Invoke(models, null);
+            return;
+        }
+
+        var modelArrayField = AccessTools.Field(models.GetType(), "modelArray");
+        if (modelArrayField == null || models.dataArray == null)
+        {
+            return;
+        }
+
+        var maxId = 0;
+        foreach (var model in models.dataArray)
+        {
+            if (model != null && model.ID > maxId)
+            {
+                maxId = model.ID;
+            }
+        }
+
+        var modelArray = new ModelProto[maxId + 1];
+        foreach (var model in models.dataArray)
+        {
+            if (model != null && model.ID >= 0 && model.ID < modelArray.Length)
+            {
+                modelArray[model.ID] = model;
+            }
+        }
+
+        modelArrayField.SetValue(models, modelArray);
     }
 
     private static ModelProto CloneModel(ModelProto source)
@@ -97,13 +147,41 @@ internal static class ModelRuntime
     {
         foreach (var field in source.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public))
         {
-            field.SetValue(target, field.GetValue(source));
+            var value = field.GetValue(source);
+            if (value is Array array)
+            {
+                value = CloneArray(array);
+            }
+
+            field.SetValue(target, value);
         }
+    }
+
+    private static Array CloneArray(Array source)
+    {
+        var cloned = (Array)source.Clone();
+        if (cloned.Rank == 1 && cloned.GetType().GetElementType()?.IsArray == true)
+        {
+            for (var i = 0; i < cloned.Length; i++)
+            {
+                if (cloned.GetValue(i) is Array nested)
+                {
+                    cloned.SetValue(CloneArray(nested), i);
+                }
+            }
+        }
+
+        return cloned;
     }
 
     public static void RebuildPrefabDescArray()
     {
         PlanetFactory.PrefabDescByModelIndex = null;
         PlanetFactory.InitPrefabDescArray();
+    }
+
+    internal static void ResetForTests()
+    {
+        applied = false;
     }
 }

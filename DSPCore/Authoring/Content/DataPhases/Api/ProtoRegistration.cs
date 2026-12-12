@@ -19,6 +19,21 @@ public static class ProtoRegistration
     }
 
     /// <summary>
+    /// 注册一个带前后依赖约束的 Data 阶段回调。
+    /// Registers a Data phase callback with before/after mod ordering constraints.
+    /// </summary>
+    public static void Data(
+        string ownerModGuid,
+        Action<ProtoPhaseContext> configure,
+        IEnumerable<string>? after,
+        IEnumerable<string>? before = null,
+        int priority = 0,
+        string? purpose = null)
+    {
+        DspCore.ProtoRegistration.Data(ownerModGuid, configure, after, before, priority, purpose);
+    }
+
+    /// <summary>
     /// 注册一个 DataUpdates 阶段回调。
     /// Registers a DataUpdates phase callback.
     /// </summary>
@@ -28,12 +43,87 @@ public static class ProtoRegistration
     }
 
     /// <summary>
+    /// 注册一个带前后依赖约束的 DataUpdates 阶段回调。
+    /// Registers a DataUpdates phase callback with before/after mod ordering constraints.
+    /// </summary>
+    public static void DataUpdates(
+        string ownerModGuid,
+        Action<ProtoPhaseContext> configure,
+        IEnumerable<string>? after,
+        IEnumerable<string>? before = null,
+        int priority = 0,
+        string? purpose = null)
+    {
+        DspCore.ProtoRegistration.DataUpdates(ownerModGuid, configure, after, before, priority, purpose);
+    }
+
+    /// <summary>
     /// 注册一个 DataFinalFixes 阶段回调。
     /// Registers a DataFinalFixes phase callback.
     /// </summary>
     public static void DataFinalFixes(string ownerModGuid, Action<ProtoPhaseContext> configure, int priority = 0, string? purpose = null)
     {
         DspCore.ProtoRegistration.DataFinalFixes(ownerModGuid, configure, priority, purpose);
+    }
+
+    /// <summary>
+    /// 注册一个带前后依赖约束的 DataFinalFixes 阶段回调。
+    /// Registers a DataFinalFixes phase callback with before/after mod ordering constraints.
+    /// </summary>
+    public static void DataFinalFixes(
+        string ownerModGuid,
+        Action<ProtoPhaseContext> configure,
+        IEnumerable<string>? after,
+        IEnumerable<string>? before = null,
+        int priority = 0,
+        string? purpose = null)
+    {
+        DspCore.ProtoRegistration.DataFinalFixes(ownerModGuid, configure, after, before, priority, purpose);
+    }
+
+    /// <summary>
+    /// 尝试把跨模组稳定标识符（modGuid:key）解析为运行时整数 ID。
+    /// Tries to resolve a cross-mod stable identifier (modGuid:key) into a runtime integer ID.
+    /// </summary>
+    public static bool TryResolveId(ProtoKind kind, string qualifiedKey, out int runtimeId)
+    {
+        return DspCore.ProtoRegistration.TryResolveId(kind, qualifiedKey, out runtimeId);
+    }
+
+    /// <summary>
+    /// 尝试把跨模组稳定标识符解析为物品运行时整数 ID。
+    /// Tries to resolve a cross-mod stable identifier into a runtime item ID.
+    /// </summary>
+    public static bool TryResolveItemId(string qualifiedKey, out int itemId)
+    {
+        return DspCore.ProtoRegistration.TryResolveId(ProtoKind.Item, qualifiedKey, out itemId);
+    }
+
+    /// <summary>
+    /// 尝试把跨模组稳定标识符解析为配方运行时整数 ID。
+    /// Tries to resolve a cross-mod stable identifier into a runtime recipe ID.
+    /// </summary>
+    public static bool TryResolveRecipeId(string qualifiedKey, out int recipeId)
+    {
+        return DspCore.ProtoRegistration.TryResolveId(ProtoKind.Recipe, qualifiedKey, out recipeId);
+    }
+
+    /// <summary>
+    /// 尝试把跨模组稳定标识符解析为科技运行时整数 ID。
+    /// Tries to resolve a cross-mod stable identifier into a runtime tech ID.
+    /// </summary>
+    public static bool TryResolveTechId(string qualifiedKey, out int techId)
+    {
+        return DspCore.ProtoRegistration.TryResolveId(ProtoKind.Tech, qualifiedKey, out techId);
+    }
+
+    /// <summary>
+    /// 尝试从运行时整数 ID 反查跨模组稳定标识符（modGuid:key）。
+    /// Tries to look up the cross-mod stable identifier (modGuid:key) from a runtime integer ID.
+    /// </summary>
+    public static bool TryGetStableKey(ProtoKind kind, int runtimeId, out string qualifiedKey)
+    {
+        return DspCore.ProtoRegistration.TryGetStableKey(kind, runtimeId, out qualifiedKey);
     }
 
     /// <summary>

@@ -13,6 +13,9 @@ public sealed class OptionRegistry
     private readonly Dictionary<string, OptionDescriptor> descriptors = new(StringComparer.Ordinal);
     private readonly Dictionary<string, OptionPageDescriptor> pages = new(StringComparer.Ordinal);
     private readonly Dictionary<string, OptionVersionDescriptor> versions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> fallbackValues = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<Action<string>>> changeListeners = new(StringComparer.Ordinal);
+    private readonly object listenerSync = new();
 
     /// <summary>
     /// 注册或替换一个配置项。
@@ -59,12 +62,59 @@ public sealed class OptionRegistry
             return value;
         }
 
-        if (!descriptors.TryGetValue(KeyOf(section, key), out var descriptor))
+        var optionKey = KeyOf(section, key);
+        if (fallbackValues.TryGetValue(optionKey, out var fallback))
+        {
+            return fallback;
+        }
+
+        if (!descriptors.TryGetValue(optionKey, out var descriptor))
         {
             return string.Empty;
         }
 
         return descriptor.DefaultValue;
+    }
+
+    internal void SetFallbackValue(string section, string key, string value)
+    {
+        var optionKey = KeyOf(section, key);
+        fallbackValues[optionKey] = value;
+        NotifyChanged(section, key, value);
+    }
+
+    internal void SubscribeChanged(string section, string key, Action<string> listener)
+    {
+        var optionKey = KeyOf(section, key);
+        lock (listenerSync)
+        {
+            if (!changeListeners.TryGetValue(optionKey, out var listeners))
+            {
+                listeners = new List<Action<string>>();
+                changeListeners[optionKey] = listeners;
+            }
+
+            listeners.Add(listener);
+        }
+    }
+
+    internal void NotifyChanged(string section, string key, string newValue)
+    {
+        Action<string>[] snapshot;
+        lock (listenerSync)
+        {
+            if (!changeListeners.TryGetValue(KeyOf(section, key), out var listeners) || listeners.Count == 0)
+            {
+                return;
+            }
+
+            snapshot = listeners.ToArray();
+        }
+
+        for (var i = 0; i < snapshot.Length; i++)
+        {
+            snapshot[i](newValue);
+        }
     }
 
     /// <summary>

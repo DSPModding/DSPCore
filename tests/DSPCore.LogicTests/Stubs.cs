@@ -17,7 +17,9 @@ public class Proto
 
 public enum EItemType
 {
-    Unknown = 0
+    Unknown = 0,
+    Material = 2,
+    Production = 4
 }
 
 public enum ERecipeType
@@ -36,12 +38,33 @@ public sealed class ItemProto : Proto
     public static bool ThrowOnNullPrefabDescInCacheSteps;
 
     public EItemType Type { get; set; }
+    public int StackSize;
+    public int ModelIndex;
+    public int GridIndex;
+    public int UnlockKey;
+    public int PreTechOverride;
+    public bool Productive;
+    public int[] DescFields = Array.Empty<int>();
+    public int[] Upgrades = Array.Empty<int>();
+    public string Description = string.Empty;
+    public string MiningFrom = string.Empty;
+    public string ProduceFrom = string.Empty;
+    public string IconPath = string.Empty;
+    public string IconTag = string.Empty;
     public PrefabDesc? prefabDesc;
     public int consumptionMask;
     public int productionMask;
+    public int PreloadIndex = -1;
+    public int PreloadCalls;
     private UnityEngine.Sprite? _iconSprite;
 
     public UnityEngine.Sprite? IconSprite => _iconSprite;
+
+    public void Preload(int index)
+    {
+        PreloadIndex = index;
+        PreloadCalls++;
+    }
 
     public static void InitFuelNeeds() { }
 
@@ -133,6 +156,13 @@ public sealed class RecipeProto : Proto
     public static int InitFractionatorNeedsCalls;
 
     public ERecipeType Type { get; set; }
+    public bool Handcraft;
+    public bool Explicit;
+    public bool NonProductive;
+    public int GridIndex;
+    public string Description = string.Empty;
+    public string IconPath = string.Empty;
+    public string IconTag = string.Empty;
     private UnityEngine.Sprite? _iconSprite;
     public int[] Items = Array.Empty<int>();
     public int[] ItemCounts = Array.Empty<int>();
@@ -140,8 +170,16 @@ public sealed class RecipeProto : Proto
     public int[] ResultCounts = Array.Empty<int>();
     public int TimeSpend;
     public bool productive;
+    public int PreloadIndex = -1;
+    public int PreloadCalls;
 
     public UnityEngine.Sprite? IconSprite => _iconSprite;
+
+    public void Preload(int index)
+    {
+        PreloadIndex = index;
+        PreloadCalls++;
+    }
 
     public static void InitRecipeItems()
     {
@@ -162,6 +200,12 @@ public sealed class ModelProto : Proto
 
     public int customValue;
     public PrefabDesc? prefabDesc;
+    public int PreloadCalls;
+
+    public void Preload()
+    {
+        PreloadCalls++;
+    }
 
     public static void InitMaxModelIndex()
     {
@@ -181,23 +225,68 @@ public sealed class ModelProto : Proto
 
 public sealed class TechProto : Proto
 {
+    public bool Published;
+    public bool IsLabTech;
+    public bool IsHiddenTech;
+    public long HashNeeded;
+    public UnityEngine.Vector2 Position;
+    public string Desc = string.Empty;
+    public string Conclusion = string.Empty;
+    public string IconPath = string.Empty;
+    public string IconTag = string.Empty;
+    public int[] PreTechs = Array.Empty<int>();
+    public int[] PreTechsImplicit = Array.Empty<int>();
+    public int[] PreItem = Array.Empty<int>();
+    public int[] Items = Array.Empty<int>();
+    public int[] ItemPoints = Array.Empty<int>();
+    public int[] UnlockRecipes = Array.Empty<int>();
+    public int[] UnlockFunctions = Array.Empty<int>();
+    public double[] UnlockValues = Array.Empty<double>();
+    public int[] AddItems = Array.Empty<int>();
+    public int[] AddItemCounts = Array.Empty<int>();
+    public int[] PropertyOverrideItems = Array.Empty<int>();
+    public int[] PropertyItemCounts = Array.Empty<int>();
+    public int PreloadCalls;
+    public int Preload2Calls;
     private UnityEngine.Sprite? _iconSprite;
 
     public UnityEngine.Sprite? IconSprite => _iconSprite;
+
+    public void Preload()
+    {
+        PreloadCalls++;
+    }
+
+    public void Preload2()
+    {
+        Preload2Calls++;
+    }
 }
 
 public sealed class TutorialProto : Proto
 {
+    public int PreloadCalls;
     private UnityEngine.Sprite? _iconSprite;
 
     public UnityEngine.Sprite? IconSprite => _iconSprite;
+
+    public void Preload()
+    {
+        PreloadCalls++;
+    }
 }
 
 public sealed class SignalProto : Proto
 {
+    public int PreloadCalls;
     private UnityEngine.Sprite? _iconSprite;
 
     public UnityEngine.Sprite? IconSprite => _iconSprite;
+
+    public void Preload()
+    {
+        PreloadCalls++;
+    }
 }
 #pragma warning restore CS0649
 
@@ -252,6 +341,12 @@ public sealed class PrefabDesc
 
     public int modelIndex;
     public int customValue;
+    public int[]? portIds;
+}
+
+public struct SignData
+{
+    public uint signType;
 }
 
 public struct EntityData
@@ -287,6 +382,7 @@ public sealed class PlanetFactory
     public PlanetData? planet;
 
     public EntityData[] entityPool = Array.Empty<EntityData>();
+    public SignData[] entitySignPool = Array.Empty<SignData>();
 
     public static void InitPrefabDescArray()
     {
@@ -353,7 +449,7 @@ public struct BuildingParameters
     }
 }
 
-public sealed class ProtoSet<T>
+public class ProtoSet<T>
     where T : Proto
 {
     public T[] dataArray = Array.Empty<T>();
@@ -372,13 +468,39 @@ public sealed class ProtoSet<T>
     }
 }
 
+public sealed class ModelProtoSet : ProtoSet<ModelProto>
+{
+    public ModelProto[] modelArray = Array.Empty<ModelProto>();
+
+    public void OnAfterDeserialize()
+    {
+        var maxId = 0;
+        foreach (var model in dataArray)
+        {
+            if (model != null && model.ID > maxId)
+            {
+                maxId = model.ID;
+            }
+        }
+
+        modelArray = new ModelProto[maxId + 1];
+        foreach (var model in dataArray)
+        {
+            if (model != null && model.ID >= 0 && model.ID < modelArray.Length)
+            {
+                modelArray[model.ID] = model;
+            }
+        }
+    }
+}
+
 public static class LDB
 {
     public static ProtoSet<ItemProto> items { get; } = new();
 
     public static ProtoSet<RecipeProto> recipes { get; } = new();
 
-    public static ProtoSet<ModelProto> models { get; } = new();
+    public static ModelProtoSet models { get; } = new();
 
     public static ProtoSet<TechProto> techs { get; } = new();
 
@@ -437,6 +559,18 @@ public static class DspCore
 
     public static SaveRegistry GlobalSaves { get; } = new();
 
+    public static TabRegistry Tabs { get; } = new();
+
+    public static DiagnosticRegistry Diagnostics { get; } = new();
+
+    public static InteropRegistry Interop { get; } = new();
+
+    public static FeatureRegistry Features { get; } = new();
+
+    public static ModuleRegistry Modules { get; } = new();
+
+    public static bool IsInitialized { get; set; }
+
     public static ErrorReporter Errors { get; } = new();
 
     internal static TestLogger? Logger { get; } = new();
@@ -457,9 +591,17 @@ public static class DspCore
         Reset(GalaxySystems, new GalaxySystemRegistry());
         Reset(Saves, new SaveRegistry());
         Reset(GlobalSaves, new SaveRegistry());
+        Reset(Tabs, new TabRegistry());
+        Reset(Diagnostics, new DiagnosticRegistry());
+        Reset(Interop, new InteropRegistry());
+        Reset(Features, new FeatureRegistry());
+        Reset(Modules, new ModuleRegistry());
+        IsInitialized = false;
+        BepInEx.Bootstrap.Chainloader.PluginInfos.Clear();
         LDB.items.dataArray = Array.Empty<ItemProto>();
         LDB.recipes.dataArray = Array.Empty<RecipeProto>();
         LDB.models.dataArray = Array.Empty<ModelProto>();
+        LDB.models.modelArray = Array.Empty<ModelProto>();
         LDB.techs.dataArray = Array.Empty<TechProto>();
         LDB.tutorial.dataArray = Array.Empty<TutorialProto>();
         LDB.signals.dataArray = Array.Empty<SignalProto>();
@@ -482,6 +624,14 @@ public static class DspCore
         Localization.CurrentLanguage = null;
         Localization.CurrentLanguageLCID = 0;
         OptionRuntime.ResetForTests();
+        StableProtoIdRuntime.ResetForTests();
+        ProtoBuilderResolutionRuntime.ResetForTests();
+        ProtoRegistrationRuntime.ResetForTests();
+        ModelRuntime.ResetForTests();
+        EntityLifecycleRuntime.ResetForTests();
+        PlanetLifecycleRuntime.ResetForTests();
+        GalaxyLifecycleRuntime.ResetForTests();
+        DiagnosticRuntime.ResetForTests();
         Errors.Clear();
         BepInEx.Paths.ConfigPath = Path.Combine(Path.GetTempPath(), "dspcore-logic-tests", Guid.NewGuid().ToString("N"));
     }
@@ -596,9 +746,14 @@ public struct AssemblerComponent
     public int id;
     public int entityId;
 
-    public void SetRecipe(int recpId)
+    public void SetRecipe(int recpId, SignData[] signPool)
     {
     }
+}
+
+public static class DSPCorePlugin
+{
+    public const string PluginGuid = "com.menglei.dsp.core";
 }
 
 public sealed class UIAssemblerWindow
@@ -621,6 +776,11 @@ public sealed class ErrorReporter
     private readonly List<Exception> reports = new();
 
     public IReadOnlyList<Exception> Reports => reports;
+
+    public void Report(string ownerModGuid, string errorType, string message, string stackTrace, ErrorDiagnosticContext? context = null)
+    {
+        reports.Add(new InvalidOperationException(errorType + ": " + message));
+    }
 
     public void ReportException(string ownerModGuid, Exception exception)
     {
@@ -674,6 +834,10 @@ internal static class OptionRuntime
         return Values.TryGetValue(OptionRegistry.KeyOf(section, key), out value!);
     }
 
+    public static void RegisterSectionConfig(string section, BepInEx.Configuration.ConfigFile config)
+    {
+    }
+
     public static bool SetString(string section, string key, string value)
     {
         var optionKey = OptionRegistry.KeyOf(section, key);
@@ -683,6 +847,7 @@ internal static class OptionRuntime
         }
 
         Values[optionKey] = value;
+        DspCore.Options.NotifyChanged(section, key, value);
         return true;
     }
 

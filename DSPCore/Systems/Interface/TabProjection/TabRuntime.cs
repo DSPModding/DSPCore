@@ -67,7 +67,7 @@ internal static class TabRuntime
         }
 
         var bindings = new List<TabButtonBinding>();
-        var displayIndex = 3;
+        var displayIndex = 3 + LegacyCoexistenceRuntime.GetExternalCustomTabCount();
         foreach (var registration in DspCore.Tabs.GetRegistrations())
         {
             var tab = registration.Descriptor;
@@ -138,6 +138,7 @@ internal static class TabRuntime
 internal static class TabRuntimePatches
 {
     [HarmonyPostfix]
+    [HarmonyAfter(LegacyPluginGuids.CommonApi)]
     [HarmonyPatch(typeof(UIItemPicker), "_OnCreate")]
     private static void ItemPickerCreate(UIItemPicker __instance)
     {
@@ -152,6 +153,7 @@ internal static class TabRuntimePatches
     }
 
     [HarmonyPostfix]
+    [HarmonyAfter(LegacyPluginGuids.CommonApi)]
     [HarmonyPatch(typeof(UIRecipePicker), "_OnCreate")]
     private static void RecipePickerCreate(UIRecipePicker __instance)
     {
@@ -166,6 +168,7 @@ internal static class TabRuntimePatches
     }
 
     [HarmonyPostfix]
+    [HarmonyAfter(LegacyPluginGuids.CommonApi)]
     [HarmonyPatch(typeof(UIReplicatorWindow), "_OnCreate")]
     private static void ReplicatorCreate(UIReplicatorWindow __instance)
     {
@@ -180,6 +183,7 @@ internal static class TabRuntimePatches
     }
 
     [HarmonyPostfix]
+    [HarmonyAfter(LegacyPluginGuids.CommonApi)]
     [HarmonyPatch(typeof(UISignalPicker), "_OnCreate")]
     private static void SignalPickerCreate(UISignalPicker __instance)
     {
@@ -194,6 +198,7 @@ internal static class TabRuntimePatches
     }
 
     [HarmonyPostfix]
+    [HarmonyAfter(LegacyPluginGuids.CommonApi)]
     [HarmonyPatch(typeof(UISignalTagPicker), "_OnCreate")]
     private static void SignalTagPickerCreate(UISignalTagPicker __instance)
     {
