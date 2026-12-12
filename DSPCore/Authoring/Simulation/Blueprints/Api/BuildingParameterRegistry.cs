@@ -9,7 +9,11 @@ namespace DSPCore;
 /// </summary>
 public sealed class BuildingParameterRegistry
 {
+    private readonly object syncRoot = new();
     private readonly Dictionary<string, BuildingParameterDescriptor> descriptors = new(StringComparer.Ordinal);
+    private volatile BuildingParameterDescriptor[] snapshot = Array.Empty<BuildingParameterDescriptor>();
+
+    internal bool IsEmpty => snapshot.Length == 0;
 
     /// <summary>
     /// 注册或替换参数块适配器。
@@ -23,7 +27,13 @@ public sealed class BuildingParameterRegistry
             throw new ArgumentException("Building parameter block id cannot be empty.", nameof(descriptor));
         }
 
-        descriptors[descriptor.BlockId] = descriptor;
+        lock (syncRoot)
+        {
+            descriptors[descriptor.BlockId] = descriptor;
+            var next = new BuildingParameterDescriptor[descriptors.Count];
+            descriptors.Values.CopyTo(next, 0);
+            snapshot = next;
+        }
     }
 
     /// <summary>
@@ -35,9 +45,12 @@ public sealed class BuildingParameterRegistry
     /// <returns>找到时返回 true。Returns true when found.</returns>
     public bool TryGet(string blockId, out BuildingParameterDescriptor descriptor)
     {
-        var found = descriptors.TryGetValue(blockId, out var value);
-        descriptor = value!;
-        return found;
+        lock (syncRoot)
+        {
+            var found = descriptors.TryGetValue(blockId, out var value);
+            descriptor = value!;
+            return found;
+        }
     }
 
     /// <summary>
@@ -47,6 +60,11 @@ public sealed class BuildingParameterRegistry
     /// <returns>参数块描述集合。Parameter block descriptor collection.</returns>
     public IReadOnlyCollection<BuildingParameterDescriptor> GetAll()
     {
-        return descriptors.Values;
+        return snapshot;
+    }
+
+    internal BuildingParameterDescriptor[] GetSnapshot()
+    {
+        return snapshot;
     }
 }

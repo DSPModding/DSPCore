@@ -12,6 +12,9 @@ public sealed class ProtoRegistryFacade
 {
     private readonly List<ProtoRegistrationEntry> registrations = new();
     private readonly List<ProtoPhaseAction> phaseActions = new();
+    private readonly Dictionary<ProtoKind, HashSet<int>> registeredIdsByKind = new();
+    private readonly Dictionary<(ProtoKind Kind, string OwnerModGuid, string Key), int> registeredStableIdIndex = new();
+    private readonly Dictionary<(string OwnerModGuid, string Key), int> registeredStableIdAnyKindIndex = new();
     private int nextPhaseActionOrder;
 
     /// <summary>
@@ -207,26 +210,18 @@ public sealed class ProtoRegistryFacade
         {
             var normalizedOwner = ownerModGuid.Trim();
             var normalizedKey = stableKey.Trim();
-            for (var i = registrations.Count - 1; i >= 0; i--)
+            if (kind != ProtoKind.Unknown)
             {
-                var entry = registrations[i];
-                if (entry.StableId == null || entry.Proto is not Proto proto || proto.ID <= 0)
+                if (registeredStableIdIndex.TryGetValue((kind, normalizedOwner, normalizedKey), out var indexedId) && indexedId > 0)
                 {
-                    continue;
-                }
-
-                if (entry.Kind != kind && kind != ProtoKind.Unknown)
-                {
-                    continue;
-                }
-
-                if (string.Equals(entry.OwnerModGuid.Trim(), normalizedOwner, StringComparison.Ordinal) &&
-                    (string.Equals(entry.StableId.Key, normalizedKey, StringComparison.Ordinal) ||
-                     entry.StableId.Aliases.Contains(normalizedKey, StringComparer.Ordinal)))
-                {
-                    runtimeId = proto.ID;
+                    runtimeId = indexedId;
                     return true;
                 }
+            }
+            else if (registeredStableIdAnyKindIndex.TryGetValue((normalizedOwner, normalizedKey), out var anyKindId) && anyKindId > 0)
+            {
+                runtimeId = anyKindId;
+                return true;
             }
         }
 
@@ -288,20 +283,50 @@ public sealed class ProtoRegistryFacade
         string? purpose,
         ProtoStableId? stableId)
     {
-        if (stableId != null && proto is Proto typedProto)
+        if (!registeredIdsByKind.TryGetValue(kind, out var kindIds))
         {
-            typedProto.ID = StableProtoIdRuntime.ResolveForRegistration(
-                kind,
-                ownerModGuid,
-                stableId,
-                typedProto.ID,
-                registrations
-                    .Where(item => item.Kind == kind && item.Proto is Proto)
-                    .Select(item => ((Proto)item.Proto).ID)
-                    .ToArray());
+            kindIds = new HashSet<int>();
+            registeredIdsByKind[kind] = kindIds;
+        }
+
+        if (proto is Proto typedProto)
+        {
+            if (stableId != null)
+            {
+                typedProto.ID = StableProtoIdRuntime.ResolveForRegistration(
+                    kind,
+                    ownerModGuid,
+                    stableId,
+                    typedProto.ID,
+                    kindIds);
+                IndexRegisteredStableId(kind, ownerModGuid, stableId, typedProto.ID);
+            }
+
+            if (typedProto.ID > 0)
+            {
+                kindIds.Add(typedProto.ID);
+            }
         }
 
         registrations.Add(new ProtoRegistrationEntry(protoType, proto, ownerModGuid, phase, kind, purpose, stableId));
+    }
+
+    private void IndexRegisteredStableId(ProtoKind kind, string ownerModGuid, ProtoStableId stableId, int runtimeId)
+    {
+        if (runtimeId <= 0)
+        {
+            return;
+        }
+
+        var normalizedOwner = ownerModGuid.Trim();
+        var primaryKey = stableId.Key;
+        registeredStableIdIndex[(kind, normalizedOwner, primaryKey)] = runtimeId;
+        registeredStableIdAnyKindIndex[(normalizedOwner, primaryKey)] = runtimeId;
+        foreach (var alias in stableId.Aliases)
+        {
+            registeredStableIdIndex[(kind, normalizedOwner, alias)] = runtimeId;
+            registeredStableIdAnyKindIndex[(normalizedOwner, alias)] = runtimeId;
+        }
     }
 
     /// <summary>

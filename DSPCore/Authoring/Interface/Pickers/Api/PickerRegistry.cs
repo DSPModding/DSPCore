@@ -30,8 +30,15 @@ public sealed class PickerRegistry
         return requests.ToArray();
     }
 
+    internal bool HasPending => requests.Count > 0;
+
     internal IReadOnlyList<PickerRequest> ConsumeAll()
     {
+        if (requests.Count == 0)
+        {
+            return System.Array.Empty<PickerRequest>();
+        }
+
         var snapshot = requests.ToArray();
         requests.Clear();
         return snapshot;

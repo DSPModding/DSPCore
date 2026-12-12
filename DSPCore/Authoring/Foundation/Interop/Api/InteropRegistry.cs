@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -28,10 +29,10 @@ public sealed record InteropCommandInfo(string CommandId, string OwnerModGuid, s
 /// </summary>
 public sealed class InteropRegistry
 {
-    private readonly object syncRoot = new();
-    private readonly Dictionary<string, ServiceEntry> services = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, CommandEntry> commands = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, List<SubscriptionEntry>> subscriptions = new(StringComparer.Ordinal);
+    private readonly object subscriptionWriteLock = new();
+    private readonly ConcurrentDictionary<string, ServiceEntry> services = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, CommandEntry> commands = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, SubscriptionEntry[]> subscriptions = new(StringComparer.Ordinal);
 
     /// <summary>
     /// 发布一个可供其他模组查询的服务实例。
@@ -55,10 +56,7 @@ public sealed class InteropRegistry
         }
 
         var id = ResolveServiceId(typeof(TService), serviceId);
-        lock (syncRoot)
-        {
-            services[id] = new ServiceEntry(id, ownerModGuid.Trim(), typeof(TService), service);
-        }
+        services[id] = new ServiceEntry(id, ownerModGuid.Trim(), typeof(TService), service);
     }
 
     /// <summary>
@@ -73,13 +71,10 @@ public sealed class InteropRegistry
         where TService : class
     {
         var id = ResolveServiceId(typeof(TService), serviceId);
-        lock (syncRoot)
+        if (services.TryGetValue(id, out var entry) && entry.Instance is TService typed)
         {
-            if (services.TryGetValue(id, out var entry) && entry.Instance is TService typed)
-            {
-                service = typed;
-                return true;
-            }
+            service = typed;
+            return true;
         }
 
         service = null!;
@@ -99,16 +94,14 @@ public sealed class InteropRegistry
     public void RegisterCommand<TArg, TResult>(string commandId, string ownerModGuid, Func<TArg, TResult> handler, string? description = null)
     {
         ValidateCommandRegistration(commandId, ownerModGuid, handler);
-        lock (syncRoot)
-        {
-            commands[commandId.Trim()] = new CommandEntry(
-                commandId.Trim(),
-                ownerModGuid.Trim(),
-                description,
-                handler,
-                typeof(TArg),
-                typeof(TResult));
-        }
+        var normalizedId = commandId.Trim();
+        commands[normalizedId] = new CommandEntry(
+            normalizedId,
+            ownerModGuid.Trim(),
+            description,
+            handler,
+            typeof(TArg),
+            typeof(TResult));
     }
 
     /// <summary>
@@ -123,16 +116,14 @@ public sealed class InteropRegistry
     public void RegisterCommand<TArg>(string commandId, string ownerModGuid, Action<TArg> handler, string? description = null)
     {
         ValidateCommandRegistration(commandId, ownerModGuid, handler);
-        lock (syncRoot)
-        {
-            commands[commandId.Trim()] = new CommandEntry(
-                commandId.Trim(),
-                ownerModGuid.Trim(),
-                description,
-                handler,
-                typeof(TArg),
-                typeof(void));
-        }
+        var normalizedId = commandId.Trim();
+        commands[normalizedId] = new CommandEntry(
+            normalizedId,
+            ownerModGuid.Trim(),
+            description,
+            handler,
+            typeof(TArg),
+            typeof(void));
     }
 
     /// <summary>
@@ -146,16 +137,14 @@ public sealed class InteropRegistry
     public void RegisterCommand(string commandId, string ownerModGuid, Action handler, string? description = null)
     {
         ValidateCommandRegistration(commandId, ownerModGuid, handler);
-        lock (syncRoot)
-        {
-            commands[commandId.Trim()] = new CommandEntry(
-                commandId.Trim(),
-                ownerModGuid.Trim(),
-                description,
-                handler,
-                typeof(void),
-                typeof(void));
-        }
+        var normalizedId = commandId.Trim();
+        commands[normalizedId] = new CommandEntry(
+            normalizedId,
+            ownerModGuid.Trim(),
+            description,
+            handler,
+            typeof(void),
+            typeof(void));
     }
 
     /// <summary>
@@ -171,10 +160,7 @@ public sealed class InteropRegistry
             return false;
         }
 
-        lock (syncRoot)
-        {
-            return commands.ContainsKey(commandId.Trim());
-        }
+        return commands.ContainsKey(commandId.Trim());
     }
 
     /// <summary>
@@ -335,17 +321,7 @@ public sealed class InteropRegistry
 
         var normalizedTopic = topic.Trim();
         var entry = new SubscriptionEntry(normalizedTopic, ownerModGuid.Trim(), typeof(TPayload), handler);
-        lock (syncRoot)
-        {
-            if (!subscriptions.TryGetValue(normalizedTopic, out var list))
-            {
-                list = new List<SubscriptionEntry>();
-                subscriptions[normalizedTopic] = list;
-            }
-
-            list.Add(entry);
-        }
-
+        AddSubscription(normalizedTopic, entry);
         return new UnsubscribeHandle(this, entry);
     }
 
@@ -376,17 +352,7 @@ public sealed class InteropRegistry
 
         var normalizedTopic = topic.Trim();
         var entry = new SubscriptionEntry(normalizedTopic, ownerModGuid.Trim(), typeof(void), handler);
-        lock (syncRoot)
-        {
-            if (!subscriptions.TryGetValue(normalizedTopic, out var list))
-            {
-                list = new List<SubscriptionEntry>();
-                subscriptions[normalizedTopic] = list;
-            }
-
-            list.Add(entry);
-        }
-
+        AddSubscription(normalizedTopic, entry);
         return new UnsubscribeHandle(this, entry);
     }
 
@@ -400,20 +366,9 @@ public sealed class InteropRegistry
     /// <returns>成功送达的订阅者数量。Number of subscribers invoked.</returns>
     public int Publish<TPayload>(string topic, TPayload payload)
     {
-        if (string.IsNullOrWhiteSpace(topic))
+        if (string.IsNullOrWhiteSpace(topic) || !subscriptions.TryGetValue(topic.Trim(), out var snapshot) || snapshot.Length == 0)
         {
             return 0;
-        }
-
-        SubscriptionEntry[] snapshot;
-        lock (syncRoot)
-        {
-            if (!subscriptions.TryGetValue(topic.Trim(), out var list) || list.Count == 0)
-            {
-                return 0;
-            }
-
-            snapshot = list.ToArray();
         }
 
         var delivered = 0;
@@ -458,20 +413,9 @@ public sealed class InteropRegistry
     /// <returns>成功送达的订阅者数量。Number of subscribers invoked.</returns>
     public int Publish(string topic)
     {
-        if (string.IsNullOrWhiteSpace(topic))
+        if (string.IsNullOrWhiteSpace(topic) || !subscriptions.TryGetValue(topic.Trim(), out var snapshot) || snapshot.Length == 0)
         {
             return 0;
-        }
-
-        SubscriptionEntry[] snapshot;
-        lock (syncRoot)
-        {
-            if (!subscriptions.TryGetValue(topic.Trim(), out var list) || list.Count == 0)
-            {
-                return 0;
-            }
-
-            snapshot = list.ToArray();
         }
 
         var delivered = 0;
@@ -504,13 +448,10 @@ public sealed class InteropRegistry
     /// </summary>
     public IReadOnlyList<InteropServiceInfo> GetServices()
     {
-        lock (syncRoot)
-        {
-            return services.Values
-                .OrderBy(item => item.ServiceId, StringComparer.Ordinal)
-                .Select(item => new InteropServiceInfo(item.ServiceId, item.OwnerModGuid, item.ServiceType))
-                .ToArray();
-        }
+        return services.Values
+            .OrderBy(item => item.ServiceId, StringComparer.Ordinal)
+            .Select(item => new InteropServiceInfo(item.ServiceId, item.OwnerModGuid, item.ServiceType))
+            .ToArray();
     }
 
     /// <summary>
@@ -519,13 +460,10 @@ public sealed class InteropRegistry
     /// </summary>
     public IReadOnlyList<InteropCommandInfo> GetCommands()
     {
-        lock (syncRoot)
-        {
-            return commands.Values
-                .OrderBy(item => item.CommandId, StringComparer.Ordinal)
-                .Select(item => new InteropCommandInfo(item.CommandId, item.OwnerModGuid, item.Description))
-                .ToArray();
-        }
+        return commands.Values
+            .OrderBy(item => item.CommandId, StringComparer.Ordinal)
+            .Select(item => new InteropCommandInfo(item.CommandId, item.OwnerModGuid, item.Description))
+            .ToArray();
     }
 
     /// <summary>
@@ -534,10 +472,7 @@ public sealed class InteropRegistry
     /// </summary>
     public IReadOnlyList<string> GetTopics()
     {
-        lock (syncRoot)
-        {
-            return subscriptions.Keys.OrderBy(item => item, StringComparer.Ordinal).ToArray();
-        }
+        return subscriptions.Keys.OrderBy(item => item, StringComparer.Ordinal).ToArray();
     }
 
     private bool TryGetCommand(string commandId, out CommandEntry entry)
@@ -548,24 +483,60 @@ public sealed class InteropRegistry
             return false;
         }
 
-        lock (syncRoot)
+        return commands.TryGetValue(commandId.Trim(), out entry!);
+    }
+
+    private void AddSubscription(string topic, SubscriptionEntry entry)
+    {
+        lock (subscriptionWriteLock)
         {
-            return commands.TryGetValue(commandId.Trim(), out entry!);
+            if (subscriptions.TryGetValue(topic, out var current))
+            {
+                var next = new SubscriptionEntry[current.Length + 1];
+                Array.Copy(current, next, current.Length);
+                next[current.Length] = entry;
+                subscriptions[topic] = next;
+            }
+            else
+            {
+                subscriptions[topic] = new[] { entry };
+            }
         }
     }
 
     private void Unsubscribe(SubscriptionEntry entry)
     {
-        lock (syncRoot)
+        lock (subscriptionWriteLock)
         {
-            if (subscriptions.TryGetValue(entry.Topic, out var list))
+            if (!subscriptions.TryGetValue(entry.Topic, out var current))
             {
-                list.Remove(entry);
-                if (list.Count == 0)
-                {
-                    subscriptions.Remove(entry.Topic);
-                }
+                return;
             }
+
+            var index = Array.IndexOf(current, entry);
+            if (index < 0)
+            {
+                return;
+            }
+
+            if (current.Length == 1)
+            {
+                subscriptions.TryRemove(entry.Topic, out _);
+                return;
+            }
+
+            var next = new SubscriptionEntry[current.Length - 1];
+            if (index > 0)
+            {
+                Array.Copy(current, 0, next, 0, index);
+            }
+
+            if (index < current.Length - 1)
+            {
+                Array.Copy(current, index + 1, next, index, current.Length - index - 1);
+            }
+
+            subscriptions[entry.Topic] = next;
         }
     }
 

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
 using HarmonyLib;
 
 namespace DSPCore;
@@ -16,6 +17,14 @@ internal static class PlanetLifecycleRuntime
     private static readonly ConcurrentDictionary<int, List<PendingSystemState>> PendingByPlanet = new();
     private static readonly ConcurrentDictionary<Type, PlanetHookFlags> HookFlagsCache = new();
     private static readonly object PendingSyncRoot = new();
+    private static readonly object IndexSyncRoot = new();
+    private static volatile PlanetSystemBucket?[] bucketsByIndex = Array.Empty<PlanetSystemBucket?>();
+    private static int activeDrawCount;
+    private static int activePowerCount;
+    private static int activePreCount;
+    private static int activeUpdateCount;
+    private static int activePostCount;
+    private static int totalSystemCount;
 
     public static void Initialize()
     {
@@ -26,25 +35,28 @@ internal static class PlanetLifecycleRuntime
         where T : CorePlanetSystem
     {
         system = null!;
-        if (factory?.planet == null || !BucketsByPlanet.TryGetValue(factory.planet.id, out var bucket))
+        if (Volatile.Read(ref totalSystemCount) == 0)
         {
             return false;
         }
 
-        return bucket.TryGet(systemId, out system);
+        var bucket = TryGetBucketFast(factory);
+        return bucket != null && bucket.TryGet(systemId, out system);
     }
 
     public static void EnsureFactory(PlanetFactory factory)
     {
-        if (factory?.planet == null)
+        if (factory?.planet == null || DspCore.PlanetSystems.IsEmpty)
         {
             return;
         }
 
+        var descriptors = DspCore.PlanetSystems.GetSnapshot();
         var planetId = factory.planet.id;
-        var bucket = BucketsByPlanet.GetOrAdd(planetId, static _ => new PlanetSystemBucket());
-        foreach (var descriptor in DspCore.PlanetSystems.GetAll())
+        var bucket = GetOrCreateBucket(factory, planetId);
+        for (var i = 0; i < descriptors.Length; i++)
         {
+            var descriptor = descriptors[i];
             if (bucket.Contains(descriptor.SystemId))
             {
                 continue;
@@ -56,7 +68,9 @@ internal static class PlanetLifecycleRuntime
                 continue;
             }
 
-            bucket.Add(descriptor.SystemId, system, GetHookFlags(system.GetType()));
+            var flags = GetHookFlags(system.GetType());
+            var replaced = bucket.Add(descriptor.SystemId, system, flags);
+            UpdateHookCounters(replaced, flags);
             ImportOrInitialize(planetId, descriptor.SystemId, system);
             try
             {
@@ -71,7 +85,13 @@ internal static class PlanetLifecycleRuntime
 
     public static void DrawUpdate(PlanetFactory factory)
     {
-        if (factory?.planet == null || !BucketsByPlanet.TryGetValue(factory.planet.id, out var bucket))
+        if (Volatile.Read(ref activeDrawCount) == 0)
+        {
+            return;
+        }
+
+        var bucket = TryGetBucketFast(factory);
+        if (bucket == null)
         {
             return;
         }
@@ -93,7 +113,13 @@ internal static class PlanetLifecycleRuntime
 
     public static void PowerUpdate(PlanetFactory factory, long time, bool isActive)
     {
-        if (factory?.planet == null || !BucketsByPlanet.TryGetValue(factory.planet.id, out var bucket))
+        if (Volatile.Read(ref activePowerCount) == 0)
+        {
+            return;
+        }
+
+        var bucket = TryGetBucketFast(factory);
+        if (bucket == null)
         {
             return;
         }
@@ -115,7 +141,13 @@ internal static class PlanetLifecycleRuntime
 
     public static void PreUpdate(PlanetFactory factory, long time, bool isActive)
     {
-        if (factory?.planet == null || !BucketsByPlanet.TryGetValue(factory.planet.id, out var bucket))
+        if (Volatile.Read(ref activePreCount) == 0)
+        {
+            return;
+        }
+
+        var bucket = TryGetBucketFast(factory);
+        if (bucket == null)
         {
             return;
         }
@@ -137,7 +169,13 @@ internal static class PlanetLifecycleRuntime
 
     public static void Update(PlanetFactory factory, long time, bool isActive)
     {
-        if (factory?.planet == null || !BucketsByPlanet.TryGetValue(factory.planet.id, out var bucket))
+        if (Volatile.Read(ref activeUpdateCount) == 0)
+        {
+            return;
+        }
+
+        var bucket = TryGetBucketFast(factory);
+        if (bucket == null)
         {
             return;
         }
@@ -159,7 +197,13 @@ internal static class PlanetLifecycleRuntime
 
     public static void PostUpdate(PlanetFactory factory, long time)
     {
-        if (factory?.planet == null || !BucketsByPlanet.TryGetValue(factory.planet.id, out var bucket))
+        if (Volatile.Read(ref activePostCount) == 0)
+        {
+            return;
+        }
+
+        var bucket = TryGetBucketFast(factory);
+        if (bucket == null)
         {
             return;
         }
@@ -177,6 +221,113 @@ internal static class PlanetLifecycleRuntime
                 ReportSystemFailure(system.SystemId, ex);
             }
         }
+    }
+
+    private static PlanetSystemBucket? TryGetBucketFast(PlanetFactory? factory)
+    {
+        var planet = factory?.planet;
+        if (planet == null)
+        {
+            return null;
+        }
+
+        var planetId = planet.id;
+        var index = factory!.index;
+        var fast = bucketsByIndex;
+        if ((uint)index < (uint)fast.Length)
+        {
+            var candidate = fast[index];
+            if (candidate != null && candidate.PlanetId == planetId)
+            {
+                return candidate;
+            }
+        }
+
+        if (BucketsByPlanet.TryGetValue(planetId, out var bucket))
+        {
+            CacheBucketByIndex(index, bucket);
+            return bucket;
+        }
+
+        return null;
+    }
+
+    private static PlanetSystemBucket GetOrCreateBucket(PlanetFactory factory, int planetId)
+    {
+        var bucket = BucketsByPlanet.GetOrAdd(planetId, static id => new PlanetSystemBucket(id));
+        CacheBucketByIndex(factory.index, bucket);
+        return bucket;
+    }
+
+    private static void CacheBucketByIndex(int factoryIndex, PlanetSystemBucket bucket)
+    {
+        if (factoryIndex < 0)
+        {
+            return;
+        }
+
+        var fast = bucketsByIndex;
+        if ((uint)factoryIndex < (uint)fast.Length && ReferenceEquals(fast[factoryIndex], bucket))
+        {
+            return;
+        }
+
+        lock (IndexSyncRoot)
+        {
+            var current = bucketsByIndex;
+            if (factoryIndex >= current.Length)
+            {
+                var nextSize = Math.Max(factoryIndex + 1, Math.Max(16, current.Length * 2));
+                var next = new PlanetSystemBucket?[nextSize];
+                Array.Copy(current, next, current.Length);
+                current = next;
+                bucketsByIndex = current;
+            }
+
+            current[factoryIndex] = bucket;
+        }
+    }
+
+    private static void UpdateHookCounters(CorePlanetSystem? replaced, PlanetHookFlags addedFlags)
+    {
+        if (replaced != null)
+        {
+            var old = GetHookFlags(replaced.GetType());
+            Interlocked.Decrement(ref totalSystemCount);
+            if (old.HasDraw) Interlocked.Decrement(ref activeDrawCount);
+            if (old.HasPower) Interlocked.Decrement(ref activePowerCount);
+            if (old.HasPre) Interlocked.Decrement(ref activePreCount);
+            if (old.HasUpdate) Interlocked.Decrement(ref activeUpdateCount);
+            if (old.HasPost) Interlocked.Decrement(ref activePostCount);
+        }
+
+        Interlocked.Increment(ref totalSystemCount);
+        if (addedFlags.HasDraw) Interlocked.Increment(ref activeDrawCount);
+        if (addedFlags.HasPower) Interlocked.Increment(ref activePowerCount);
+        if (addedFlags.HasPre) Interlocked.Increment(ref activePreCount);
+        if (addedFlags.HasUpdate) Interlocked.Increment(ref activeUpdateCount);
+        if (addedFlags.HasPost) Interlocked.Increment(ref activePostCount);
+    }
+
+    private static void ClearAllState()
+    {
+        BucketsByPlanet.Clear();
+        lock (IndexSyncRoot)
+        {
+            bucketsByIndex = Array.Empty<PlanetSystemBucket?>();
+        }
+
+        lock (PendingSyncRoot)
+        {
+            PendingByPlanet.Clear();
+        }
+
+        Volatile.Write(ref totalSystemCount, 0);
+        Volatile.Write(ref activeDrawCount, 0);
+        Volatile.Write(ref activePowerCount, 0);
+        Volatile.Write(ref activePreCount, 0);
+        Volatile.Write(ref activeUpdateCount, 0);
+        Volatile.Write(ref activePostCount, 0);
     }
 
     private static CorePlanetSystem? CreateSystem(PlanetSystemDescriptor descriptor, PlanetFactory factory)
@@ -306,11 +457,7 @@ internal static class PlanetLifecycleRuntime
 
         public void Import(BinaryReader reader)
         {
-            BucketsByPlanet.Clear();
-            lock (PendingSyncRoot)
-            {
-                PendingByPlanet.Clear();
-            }
+            ClearAllState();
 
             var version = reader.ReadInt32();
             if (version > SaveVersion)
@@ -342,11 +489,7 @@ internal static class PlanetLifecycleRuntime
 
         public void IntoOtherSave()
         {
-            BucketsByPlanet.Clear();
-            lock (PendingSyncRoot)
-            {
-                PendingByPlanet.Clear();
-            }
+            ClearAllState();
         }
     }
 
@@ -370,11 +513,7 @@ internal static class PlanetLifecycleRuntime
 
     internal static void ResetForTests()
     {
-        BucketsByPlanet.Clear();
-        lock (PendingSyncRoot)
-        {
-            PendingByPlanet.Clear();
-        }
+        ClearAllState();
     }
 
     private readonly struct PlanetHookFlags
@@ -410,6 +549,13 @@ internal static class PlanetLifecycleRuntime
         private volatile CorePlanetSystem[] updateSnapshot = Array.Empty<CorePlanetSystem>();
         private volatile CorePlanetSystem[] postSnapshot = Array.Empty<CorePlanetSystem>();
 
+        public PlanetSystemBucket(int planetId)
+        {
+            PlanetId = planetId;
+        }
+
+        public int PlanetId { get; }
+
         public bool Contains(string systemId)
         {
             lock (syncRoot)
@@ -434,7 +580,7 @@ internal static class PlanetLifecycleRuntime
             return false;
         }
 
-        public void Add(string systemId, CorePlanetSystem system, PlanetHookFlags flags)
+        public CorePlanetSystem? Add(string systemId, CorePlanetSystem system, PlanetHookFlags flags)
         {
             lock (syncRoot)
             {
@@ -445,6 +591,11 @@ internal static class PlanetLifecycleRuntime
                     preList.Remove(previous);
                     updateList.Remove(previous);
                     postList.Remove(previous);
+                    if (!flags.HasDraw) drawSnapshot = drawList.Count == 0 ? Array.Empty<CorePlanetSystem>() : drawList.ToArray();
+                    if (!flags.HasPower) powerSnapshot = powerList.Count == 0 ? Array.Empty<CorePlanetSystem>() : powerList.ToArray();
+                    if (!flags.HasPre) preSnapshot = preList.Count == 0 ? Array.Empty<CorePlanetSystem>() : preList.ToArray();
+                    if (!flags.HasUpdate) updateSnapshot = updateList.Count == 0 ? Array.Empty<CorePlanetSystem>() : updateList.ToArray();
+                    if (!flags.HasPost) postSnapshot = postList.Count == 0 ? Array.Empty<CorePlanetSystem>() : postList.ToArray();
                 }
 
                 bySystem[systemId] = system;
@@ -477,6 +628,8 @@ internal static class PlanetLifecycleRuntime
                     postList.Add(system);
                     postSnapshot = postList.ToArray();
                 }
+
+                return previous;
             }
         }
 

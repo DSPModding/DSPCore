@@ -11,6 +11,7 @@ namespace DSPCore;
 public sealed class AchievementPolicyRegistry
 {
     private readonly Dictionary<string, bool> declarations = new(StringComparer.Ordinal);
+    private volatile bool blockCompetitiveUpload;
 
     /// <summary>
     /// 声明一个模组是否要求阻止竞争性上传。
@@ -25,6 +26,17 @@ public sealed class AchievementPolicyRegistry
         }
 
         declarations[declaration.ModGuid] = declaration.DisableAchievements;
+        var blocked = false;
+        foreach (var value in declarations.Values)
+        {
+            if (value)
+            {
+                blocked = true;
+                break;
+            }
+        }
+
+        blockCompetitiveUpload = blocked;
     }
 
     /// <summary>
@@ -56,7 +68,7 @@ public sealed class AchievementPolicyRegistry
     /// <returns>任意模组声明阻止上传时返回 true。Returns true when any mod declares upload blocking.</returns>
     public bool ShouldBlockCompetitiveUpload()
     {
-        return declarations.Values.Any(disableAchievements => disableAchievements);
+        return blockCompetitiveUpload;
     }
 
     /// <summary>

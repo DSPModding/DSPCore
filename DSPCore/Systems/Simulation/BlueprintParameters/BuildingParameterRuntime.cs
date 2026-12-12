@@ -13,14 +13,22 @@ internal static class BuildingParameterRuntime
 
     public static void AddCopiedBlocks(ref BuildingParameters parameters, int objectId, PlanetFactory factory)
     {
-        var blocks = new List<BuildingParameterBlock>();
-        foreach (var descriptor in DspCore.Blueprints.GetAll())
+        var descriptors = DspCore.Blueprints.GetSnapshot();
+        if (descriptors.Length == 0)
         {
+            return;
+        }
+
+        List<BuildingParameterBlock>? blocks = null;
+        for (var i = 0; i < descriptors.Length; i++)
+        {
+            var descriptor = descriptors[i];
             try
             {
                 var block = descriptor.Copy(factory, objectId);
                 if (block != null)
                 {
+                    blocks ??= new List<BuildingParameterBlock>(2);
                     blocks.Add(block);
                 }
             }
@@ -30,7 +38,7 @@ internal static class BuildingParameterRuntime
             }
         }
 
-        if (blocks.Count > 0)
+        if (blocks != null && blocks.Count > 0)
         {
             parameters.parameters = AppendBlocks(parameters.parameters, blocks);
         }
@@ -123,7 +131,7 @@ internal static class BuildingParameterRuntime
         }
     }
 
-    private static int[] AppendBlocks(int[]? source, IReadOnlyCollection<BuildingParameterBlock> blocks)
+    private static int[] AppendBlocks(int[]? source, IReadOnlyList<BuildingParameterBlock> blocks)
     {
         var baseData = StripBlocks(source);
         var payload = EncodePayload(blocks);
@@ -211,21 +219,41 @@ internal static class BuildingParameterRuntime
         return stripped;
     }
 
-    private static int[] EncodePayload(IReadOnlyCollection<BuildingParameterBlock> blocks)
+    private static int[] EncodePayload(IReadOnlyList<BuildingParameterBlock> blocks)
     {
-        var values = new List<int> { MagicStart, FormatVersion, blocks.Count };
-        foreach (var block in blocks)
+        var totalLength = 3;
+        for (var i = 0; i < blocks.Count; i++)
         {
-            values.Add(block.BlockId.Length);
-            values.AddRange(block.BlockId.Select(ch => (int)ch));
-            values.Add(block.Data?.Length ?? 0);
-            if (block.Data != null)
+            var block = blocks[i];
+            totalLength += 1 + block.BlockId.Length + 1 + (block.Data?.Length ?? 0);
+        }
+
+        var values = new int[totalLength];
+        var cursor = 0;
+        values[cursor++] = MagicStart;
+        values[cursor++] = FormatVersion;
+        values[cursor++] = blocks.Count;
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            var block = blocks[i];
+            var blockId = block.BlockId;
+            values[cursor++] = blockId.Length;
+            for (var c = 0; c < blockId.Length; c++)
             {
-                values.AddRange(block.Data);
+                values[cursor++] = blockId[c];
+            }
+
+            var data = block.Data;
+            var dataLength = data?.Length ?? 0;
+            values[cursor++] = dataLength;
+            if (data != null && dataLength > 0)
+            {
+                Array.Copy(data, 0, values, cursor, dataLength);
+                cursor += dataLength;
             }
         }
 
-        return values.ToArray();
+        return values;
     }
 }
 

@@ -3,7 +3,8 @@ using BepInEx;
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
+using System.Reflection;
+using System.Reflection.Emit;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
@@ -16,35 +17,38 @@ internal static class BuildBarRuntime
     private const int RebindBuildBarMaxIndex = 10;
     private const string RebindBuildBarSection = "BuildBarBinds";
     private const string RebindBuildBarConfigRelativePath = "RebindBuildBar/CustomBarBind.cfg";
-    private static readonly System.Reflection.FieldInfo? ProtosField = AccessTools.Field(typeof(UIBuildMenu), "protos");
-    private static readonly System.Reflection.FieldInfo? StaticLoadedField = AccessTools.Field(typeof(UIBuildMenu), "staticLoaded");
-    private static readonly System.Reflection.FieldInfo? CurrentCategoryField = AccessTools.Field(typeof(UIBuildMenu), "currentCategory");
-    private static readonly System.Reflection.MethodInfo? OnChildButtonClickMethod = AccessTools.Method(typeof(UIBuildMenu), "OnChildButtonClick");
-    private static readonly System.Reflection.FieldInfo? ButtonPointerEnterField = AccessTools.Field(typeof(UIButton), "isPointerEnter");
+    private static readonly FieldInfo? ProtosField = AccessTools.Field(typeof(UIBuildMenu), "protos");
+    private static readonly FieldInfo? StaticLoadedField = AccessTools.Field(typeof(UIBuildMenu), "staticLoaded");
+    private static readonly FieldInfo? CurrentCategoryField = AccessTools.Field(typeof(UIBuildMenu), "currentCategory");
+    private static readonly MethodInfo? OnChildButtonClickMethod = AccessTools.Method(typeof(UIBuildMenu), "OnChildButtonClick");
+    private static readonly FieldInfo? ButtonPointerEnterField = AccessTools.Field(typeof(UIButton), "isPointerEnter");
+    private static readonly Func<UIBuildMenu, int> CurrentCategoryGetter = BuildIntFieldGetter<UIBuildMenu>(CurrentCategoryField);
+    private static readonly Func<UIButton, bool> ButtonPointerEnterGetter = BuildBoolFieldGetter<UIButton>(ButtonPointerEnterField);
     private static readonly Dictionary<RowButtonKey, UIButton> ExtendedButtons = new();
-    private static readonly Dictionary<RowButtonKey, Image> ExtendedIcons = new();
-    private static readonly Dictionary<RowButtonKey, Text> ExtendedCounts = new();
+    private static readonly List<ExtendedButtonEntry> ExtendedEntries = new();
     private static UIBuildMenu? currentMenu;
+    private static UIBuildMenu? ensuredMenu;
+    private static int ensuredMaxRow = 1;
 
     public static void Initialize()
     {
         DspCore.Saves.Register("DSPCore.BuildBar", new BuildBarSaveHandler(), CoreLoadOrder.Postload);
-        KeyBinds.Register(
+        KeyBinds.Register(new KeyBindDescriptor(
             "ReassignBuildBar",
             DSPCorePlugin.PluginGuid,
             "DSPCore Build Bar Reassign",
             "LeftControl",
-            static () => { },
             CoreKeyAction.Hold,
-            canOverride: true);
-        KeyBinds.Register(
+            CanOverride: true,
+            Callback: null));
+        KeyBinds.Register(new KeyBindDescriptor(
             "ClearBuildBar",
             DSPCorePlugin.PluginGuid,
             "DSPCore Build Bar Clear",
             "LeftAlt",
-            static () => { },
             CoreKeyAction.Hold,
-            canOverride: true);
+            CanOverride: true,
+            Callback: null));
     }
 
     public static void OpenOverrideWindow()
@@ -151,10 +155,23 @@ internal static class BuildBarRuntime
     public static void EnsureExtendedRows(UIBuildMenu menu)
     {
         currentMenu = menu;
-        var maxRow = DspCore.BuildBar.GetEffectiveBindings().Keys.Select(item => item.Row).DefaultIfEmpty(1).Max();
+        var maxRow = DspCore.BuildBar.GetMaxRow();
         if (maxRow <= 1)
         {
             return;
+        }
+
+        if (ReferenceEquals(ensuredMenu, menu) && ensuredMaxRow >= maxRow)
+        {
+            return;
+        }
+
+        if (!ReferenceEquals(ensuredMenu, menu))
+        {
+            ExtendedButtons.Clear();
+            ExtendedEntries.Clear();
+            ensuredMenu = menu;
+            ensuredMaxRow = 1;
         }
 
         var childGroup = GameObject.Find("UI Root/Overlay Canvas/In Game/Function Panel/Build Menu/child-group");
@@ -195,19 +212,15 @@ internal static class BuildBarRuntime
                 button.onClick.AddListener((UnityAction)(() => OnExtendedButtonClick(capturedRow, capturedIndex)));
 
                 ExtendedButtons[key] = uiButton;
-                if (buttonObject.transform.Find("icon")?.GetComponent<Image>() is { } icon)
-                {
-                    ExtendedIcons[key] = icon;
-                }
-
-                if (buttonObject.transform.Find("count")?.GetComponent<Text>() is { } countText)
-                {
-                    ExtendedCounts[key] = countText;
-                }
+                var icon = buttonObject.transform.Find("icon")?.GetComponent<Image>();
+                var countText = buttonObject.transform.Find("count")?.GetComponent<Text>();
+                ExtendedEntries.Add(new ExtendedButtonEntry(key, uiButton, icon, countText));
 
                 buttonObject.SetActive(false);
             }
         }
+
+        ensuredMaxRow = maxRow;
     }
 
     public static void RefreshExtendedRows(UIBuildMenu menu)
@@ -215,68 +228,105 @@ internal static class BuildBarRuntime
         currentMenu = menu;
         EnsureExtendedRows(menu);
 
-        if (ExtendedButtons.Count == 0)
+        var entryCount = ExtendedEntries.Count;
+        if (entryCount == 0)
         {
             return;
         }
 
         var category = GetCurrentCategory(menu);
-        var bindings = DspCore.BuildBar.GetEffectiveBindings();
+        var bindings = DspCore.BuildBar.GetEffectiveBindingsReadOnly();
         var forceShowAllButtons = IsReassignHeld();
-        foreach (var pair in ExtendedButtons)
-        {
-            var key = pair.Key;
-            var uiButton = pair.Value;
-            var slot = new BuildBarSlot(category, key.Row, key.Index);
-            var visible = bindings.TryGetValue(slot, out var itemId);
-            var item = visible ? LDB.items.Select(itemId) : null;
-            visible = (visible && item != null) || forceShowAllButtons;
+        var sandboxInstant = IsSandboxInstantItem();
+        var history = GameMain.history;
 
-            uiButton.gameObject.SetActive(visible);
+        for (var i = 0; i < entryCount; i++)
+        {
+            var entry = ExtendedEntries[i];
+            var key = entry.Key;
+            var uiButton = entry.Button;
+            var slot = new BuildBarSlot(category, key.Row, key.Index);
+            var hasBinding = bindings.TryGetValue(slot, out var itemId);
+            var item = hasBinding ? LDB.items.Select(itemId) : null;
+            var visible = (hasBinding && item != null) || forceShowAllButtons;
+
+            if (!entry.HasRenderedState || entry.LastVisible != visible)
+            {
+                uiButton.gameObject.SetActive(visible);
+                entry.LastVisible = visible;
+            }
+
             if (!visible || uiButton.button == null)
             {
+                entry.HasRenderedState = true;
                 continue;
             }
 
             if (item == null)
             {
-                uiButton.button.interactable = true;
-                uiButton.tips.itemId = 0;
-                if (ExtendedIcons.TryGetValue(key, out var emptyIcon))
+                if (!entry.HasRenderedState || entry.LastItemId != 0 || !entry.LastInteractable)
                 {
-                    emptyIcon.sprite = null;
+                    uiButton.button.interactable = true;
+                    uiButton.tips.itemId = 0;
+                    if (entry.Icon != null)
+                    {
+                        entry.Icon.sprite = null;
+                    }
+
+                    if (entry.CountText != null)
+                    {
+                        entry.CountText.text = string.Empty;
+                    }
+
+                    entry.LastItemId = 0;
+                    entry.LastInteractable = true;
+                    entry.LastCount = 0;
                 }
 
-                if (ExtendedCounts.TryGetValue(key, out var emptyText))
-                {
-                    emptyText.text = string.Empty;
-                }
-
+                entry.HasRenderedState = true;
                 continue;
             }
 
-            var unlocked = GameMain.history != null && GameMain.history.ItemUnlocked(item.ID);
-            uiButton.button.interactable = unlocked || IsSandboxInstantItem();
-            uiButton.tips.itemId = item.ID;
-            uiButton.tips.itemInc = 0;
-            uiButton.tips.itemCount = 0;
-            uiButton.tips.corner = 8;
-            uiButton.tips.delay = 0.2f;
-            uiButton.tips.type = UIButton.ItemTipType.Other;
-
-            if (ExtendedIcons.TryGetValue(key, out var icon))
+            var unlocked = history != null && history.ItemUnlocked(item.ID);
+            var interactable = unlocked || sandboxInstant;
+            if (!entry.HasRenderedState || entry.LastInteractable != interactable)
             {
-                icon.sprite = item.iconSprite;
+                uiButton.button.interactable = interactable;
+                entry.LastInteractable = interactable;
             }
 
-            if (ExtendedCounts.TryGetValue(key, out var countText))
+            if (!entry.HasRenderedState || entry.LastItemId != item.ID)
+            {
+                uiButton.tips.itemId = item.ID;
+                uiButton.tips.itemInc = 0;
+                uiButton.tips.itemCount = 0;
+                uiButton.tips.corner = 8;
+                uiButton.tips.delay = 0.2f;
+                uiButton.tips.type = UIButton.ItemTipType.Other;
+
+                if (entry.Icon != null)
+                {
+                    entry.Icon.sprite = item.iconSprite;
+                }
+
+                entry.LastItemId = item.ID;
+                entry.LastCount = int.MinValue;
+            }
+
+            if (entry.CountText != null)
             {
                 var count = GetItemCount(item.ID);
-                countText.text = count > 0 ? count.ToString() : string.Empty;
+                if (!entry.HasRenderedState || entry.LastCount != count)
+                {
+                    entry.CountText.text = count > 0 ? count.ToString() : string.Empty;
+                    entry.LastCount = count;
+                }
             }
+
+            entry.HasRenderedState = true;
         }
 
-        HandleClearHover(menu);
+        HandleClearHover(category);
     }
 
     private static void OnExtendedButtonClick(int row, int index)
@@ -328,22 +378,22 @@ internal static class BuildBarRuntime
         }
     }
 
-    private static void HandleClearHover(UIBuildMenu menu)
+    private static void HandleClearHover(int category)
     {
         if (!IsClearHeld())
         {
             return;
         }
 
-        var category = GetCurrentCategory(menu);
-        foreach (var pair in ExtendedButtons)
+        for (var i = 0; i < ExtendedEntries.Count; i++)
         {
-            if (!IsPointerEnter(pair.Value))
+            var entry = ExtendedEntries[i];
+            if (!IsPointerEnter(entry.Button))
             {
                 continue;
             }
 
-            ClearSlot(new BuildBarSlot(category, pair.Key.Row, pair.Key.Index));
+            ClearSlot(new BuildBarSlot(category, entry.Key.Row, entry.Key.Index));
             VFAudio.Create("ui-click-0", null, Vector3.zero, true);
             break;
         }
@@ -361,12 +411,87 @@ internal static class BuildBarRuntime
 
     private static bool IsPointerEnter(UIButton button)
     {
-        return ButtonPointerEnterField?.GetValue(button) is true;
+        return button != null && ButtonPointerEnterGetter(button);
     }
 
     private static int GetCurrentCategory(UIBuildMenu menu)
     {
-        return CurrentCategoryField?.GetValue(menu) is int category ? category : 0;
+        return menu != null ? CurrentCategoryGetter(menu) : 0;
+    }
+
+    private static Func<TInstance, int> BuildIntFieldGetter<TInstance>(FieldInfo? field)
+    {
+        if (field == null)
+        {
+            return static _ => 0;
+        }
+
+        try
+        {
+            var method = new DynamicMethod(
+                "DSPCore_Get_" + typeof(TInstance).Name + "_" + field.Name,
+                typeof(int),
+                new[] { typeof(TInstance) },
+                typeof(BuildBarRuntime).Module,
+                skipVisibility: true);
+            var il = method.GetILGenerator();
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ldfld, field);
+            il.Emit(OpCodes.Ret);
+            return (Func<TInstance, int>)method.CreateDelegate(typeof(Func<TInstance, int>));
+        }
+        catch
+        {
+            return instance => field.GetValue(instance) is int value ? value : 0;
+        }
+    }
+
+    private static Func<TInstance, bool> BuildBoolFieldGetter<TInstance>(FieldInfo? field)
+    {
+        if (field == null)
+        {
+            return static _ => false;
+        }
+
+        try
+        {
+            var method = new DynamicMethod(
+                "DSPCore_Get_" + typeof(TInstance).Name + "_" + field.Name,
+                typeof(bool),
+                new[] { typeof(TInstance) },
+                typeof(BuildBarRuntime).Module,
+                skipVisibility: true);
+            var il = method.GetILGenerator();
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ldfld, field);
+            il.Emit(OpCodes.Ret);
+            return (Func<TInstance, bool>)method.CreateDelegate(typeof(Func<TInstance, bool>));
+        }
+        catch
+        {
+            return instance => field.GetValue(instance) is true;
+        }
+    }
+
+    private sealed class ExtendedButtonEntry
+    {
+        public ExtendedButtonEntry(RowButtonKey key, UIButton button, Image? icon, Text? countText)
+        {
+            Key = key;
+            Button = button;
+            Icon = icon;
+            CountText = countText;
+        }
+
+        public RowButtonKey Key { get; }
+        public UIButton Button { get; }
+        public Image? Icon { get; }
+        public Text? CountText { get; }
+        public bool HasRenderedState { get; set; }
+        public bool LastVisible { get; set; }
+        public int LastItemId { get; set; }
+        public bool LastInteractable { get; set; }
+        public int LastCount { get; set; }
     }
 
     private static bool IsInVanillaBounds(ItemProto[,] protos, int category, int index)

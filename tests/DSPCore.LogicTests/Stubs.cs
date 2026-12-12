@@ -354,8 +354,6 @@ public struct EntityData
     public int id;
     public int protoId;
     public int modelIndex;
-    public int customId;
-    public int customType;
 }
 
 public sealed class PlanetData
@@ -379,6 +377,7 @@ public sealed class PlanetFactory
     public static PrefabDesc[]? PrefabDescByModelIndex;
     public static int InitPrefabDescArrayCalls;
 
+    public int index { get; set; } = -1;
     public PlanetData? planet;
 
     public EntityData[] entityPool = Array.Empty<EntityData>();
@@ -729,6 +728,7 @@ public sealed class FactorySystem
 
 public sealed class FactoryModel
 {
+    public int index { get; set; } = -1;
     public PlanetData? planet;
 }
 

@@ -36,7 +36,8 @@ internal static class Program
         Run("Model clone deep copies arrays and rebuilds modelArray", ModelCloneDeepCopiesArraysAndRebuildsModelArray);
         Run("Entity and planet pending save preserved on export", EntityAndPlanetPendingStatePreservedOnExport);
         Run("Recipe type cross-planet resolution via signPool", RecipeTypeCrossPlanetResolutionViaSignPool);
-        Run("Injected field access deterministic direct write", InjectedFieldAccessDeterministicDirectWrite);
+        Run("Sparse entity lookup without EntityData bloat", SparseEntityLookupWithoutEntityDataBloat);
+        Run("Hot-path caches and batch proto scaling", HotPathCachesAndBatchProtoScaling);
         Run("Cross-mod StableId lookup and save mismatch diagnostics", CrossModStableIdLookupAndSaveSnapshot);
         Run("Cross-mod Interop services, commands, and events", CrossModInteropServicesCommandsAndEvents);
         Run("Topological sort for Features, Modules, and DataPhases", TopologicalSortForFeaturesModulesAndPhases);
@@ -1117,12 +1118,89 @@ internal static class Program
         True(RecipeTypeRuntime.CanAssemblerUseRecipe(5, 505, remoteFactory.entitySignPool), "remote planet assembler 2305 allowed via signPool despite different localPlanet");
     }
 
-    private static void InjectedFieldAccessDeterministicDirectWrite()
+    private static void SparseEntityLookupWithoutEntityDataBloat()
     {
-        var factory = CreateFactory(planetId: 101, entityId: 2, protoId: 2303, modelIndex: 10);
-        InjectedFieldAccess.SetEntityMarker(factory, 2, "mod.logic.marker");
-        Equal(InjectedFieldAccess.ComputeStableMarkerId("mod.logic.marker"), factory.entityPool[2].customId, "customId uses deterministic FNV-1a marker");
-        Equal(1, factory.entityPool[2].customType, "customType set directly without boxing");
+        True(typeof(EntityData).GetField("customId") == null, "EntityData does not require injected customId field");
+        True(typeof(EntityData).GetField("customType") == null, "EntityData does not require injected customType field");
+        True(typeof(EntityData).GetField("customData") == null, "EntityData stays pure value type without managed references");
+
+        DspCore.Components.Register(new ComponentDescriptor(
+            "mod.sparse.primary",
+            "mod.sparse",
+            (_, _, _, _) => new PrimaryTestEntityComponent(),
+            itemId: 2303));
+        DspCore.Components.Register(new ComponentDescriptor(
+            "mod.sparse.secondary",
+            "mod.sparse",
+            (_, _, _, _) => new SecondaryTestEntityComponent(),
+            modelIndex: 10));
+
+        var factoryA = CreateFactory(planetId: 101, entityId: 5, protoId: 2303, modelIndex: 10);
+        factoryA.index = 0;
+        var factoryB = CreateFactory(planetId: 202, entityId: 5, protoId: 2303, modelIndex: 11);
+        factoryB.index = 1;
+        var beltFactory = CreateFactory(planetId: 303, entityId: 5, protoId: 2001, modelIndex: 35);
+        beltFactory.index = 2;
+
+        EntityLifecycleRuntime.AttachComponents(factoryA, 5, new PrefabDesc { modelIndex = 10 }, 0);
+        EntityLifecycleRuntime.AttachComponents(factoryB, 5, new PrefabDesc { modelIndex = 11 }, 0);
+        EntityLifecycleRuntime.AttachComponents(beltFactory, 5, new PrefabDesc { modelIndex = 35 }, 0);
+
+        True(EntityLifecycleRuntime.TryGet<PrimaryTestEntityComponent>(factoryA, 5, out var primaryA), "multi-component slot resolves first component");
+        True(EntityLifecycleRuntime.TryGet<SecondaryTestEntityComponent>(factoryA, 5, out var secondaryA), "multi-component slot resolves second component");
+        True(EntityLifecycleRuntime.TryGet<PrimaryTestEntityComponent>(factoryB, 5, out var primaryB), "single-component slot resolves on planet B");
+        False(EntityLifecycleRuntime.TryGet<SecondaryTestEntityComponent>(factoryB, 5, out _), "planet B does not match modelIndex 10");
+        False(EntityLifecycleRuntime.TryGet<PrimaryTestEntityComponent>(beltFactory, 5, out _), "non-matching vanilla belt creates no component");
+        True(primaryA != null && secondaryA != null && primaryB != null && !ReferenceEquals(primaryA, primaryB), "per-planet buckets remain isolated");
+
+        EntityLifecycleRuntime.RemoveComponents(factoryA, 5);
+        False(EntityLifecycleRuntime.TryGet<PrimaryTestEntityComponent>(factoryA, 5, out _), "removed entity slot clears first component");
+        False(EntityLifecycleRuntime.TryGet<SecondaryTestEntityComponent>(factoryA, 5, out _), "removed entity slot clears second component");
+        True(EntityLifecycleRuntime.TryGet<PrimaryTestEntityComponent>(factoryB, 5, out _), "removing planet A entity preserves planet B component");
+    }
+
+    private static void HotPathCachesAndBatchProtoScaling()
+    {
+        Equal(1, DspCore.BuildBar.GetMaxRow(), "BuildBar starts at max row 1");
+        DspCore.BuildBar.BindQuickBar(2, 3, 1, 2303);
+        Equal(3, DspCore.BuildBar.GetMaxRow(), "BuildBar cache updates max row on bind");
+        var effective1 = DspCore.BuildBar.GetEffectiveBindingsReadOnly();
+        var effective2 = DspCore.BuildBar.GetEffectiveBindingsReadOnly();
+        True(ReferenceEquals(effective1, effective2), "BuildBar cached read-only effective bindings avoids per-frame allocations");
+        DspCore.BuildBar.SetPlayerOverride(2, 3, 1, 0);
+        Equal(1, DspCore.BuildBar.GetMaxRow(), "BuildBar cache invalidates max row after clearing row-3 slot");
+
+        var keyBinds = new KeyBindRegistry();
+        var initialKeyVersion = keyBinds.Version;
+        keyBinds.Register(new KeyBindDescriptor("perf.key", "mod.perf", "Perf Key", "F8", Callback: static () => { }));
+        True(keyBinds.Version > initialKeyVersion, "KeyBind registry increments version on register");
+        True(ReferenceEquals(keyBinds.GetSnapshot(), keyBinds.GetSnapshot()), "KeyBind snapshot reuses cached array");
+
+        StableProtoIdRuntime.BeginBatch();
+        try
+        {
+            for (var i = 0; i < 300; i++)
+            {
+                var item = new ItemProto { Name = "BatchItem" + i, prefabDesc = PrefabDesc.none };
+                DspCore.ProtoRegistration.RegisterItem(item, "mod.batch", ProtoStableId.Of("item-" + i));
+            }
+        }
+        finally
+        {
+            StableProtoIdRuntime.EndBatch();
+        }
+
+        True(DspCore.ProtoRegistration.TryResolveId(ProtoKind.Item, "mod.batch:item-0", out var firstId), "first batch item resolves in O(1)");
+        True(DspCore.ProtoRegistration.TryResolveId(ProtoKind.Item, "mod.batch:item-299", out var lastId), "last batch item resolves in O(1)");
+        True(firstId >= StableProtoIdRuntime.SafeCustomIdStart && lastId < 12000 && lastId > firstId, "300 batch items allocate unique safe IDs");
+    }
+
+    private sealed class PrimaryTestEntityComponent : CoreFactoryComponent
+    {
+    }
+
+    private sealed class SecondaryTestEntityComponent : CoreFactoryComponent
+    {
     }
 
     private static void CrossModStableIdLookupAndSaveSnapshot()

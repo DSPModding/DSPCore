@@ -12,6 +12,18 @@ public sealed class BuildBarRegistry
     private readonly Dictionary<BuildBarSlot, int> bindings = new();
     private readonly Dictionary<BuildBarSlot, int> playerOverrides = new();
     private readonly List<DeferredBuildBarBinding> deferredBindings = new();
+    private Dictionary<BuildBarSlot, int>? cachedEffectiveBindings;
+    private int cachedMaxRow = 1;
+    private int version;
+
+    internal int Version
+    {
+        get
+        {
+            MaterializeDeferredBindings();
+            return version;
+        }
+    }
 
     /// <summary>
     /// 把一个物品 ID 绑定到快捷建造栏槽位。
@@ -97,6 +109,7 @@ public sealed class BuildBarRegistry
         if (!bindings.TryGetValue(slot, out var existingItemId))
         {
             bindings[slot] = itemId;
+            InvalidateCache();
             return new BuildBarBindResult(BuildBarBindStatus.Applied, slot, itemId, 0, itemId);
         }
 
@@ -111,6 +124,7 @@ public sealed class BuildBarRegistry
         }
 
         bindings[slot] = itemId;
+        InvalidateCache();
         return new BuildBarBindResult(BuildBarBindStatus.Replaced, slot, itemId, existingItemId, itemId);
     }
 
@@ -160,6 +174,7 @@ public sealed class BuildBarRegistry
         }
 
         playerOverrides[slot] = itemId;
+        InvalidateCache();
         return true;
     }
 
@@ -201,7 +216,13 @@ public sealed class BuildBarRegistry
     /// <returns>存在并移除时返回 true。Returns true when an override was removed.</returns>
     public bool ClearPlayerOverride(BuildBarSlot slot)
     {
-        return playerOverrides.Remove(slot);
+        if (!playerOverrides.Remove(slot))
+        {
+            return false;
+        }
+
+        InvalidateCache();
+        return true;
     }
 
     /// <summary>
@@ -210,7 +231,13 @@ public sealed class BuildBarRegistry
     /// </summary>
     public void ClearPlayerOverrides()
     {
+        if (playerOverrides.Count == 0)
+        {
+            return;
+        }
+
         playerOverrides.Clear();
+        InvalidateCache();
     }
 
     /// <summary>
@@ -230,7 +257,28 @@ public sealed class BuildBarRegistry
     /// <returns>有效绑定快照。Snapshot of effective bindings.</returns>
     public IReadOnlyDictionary<BuildBarSlot, int> GetEffectiveBindings()
     {
+        return new Dictionary<BuildBarSlot, int>(GetEffectiveBindingsCached());
+    }
+
+    internal IReadOnlyDictionary<BuildBarSlot, int> GetEffectiveBindingsReadOnly()
+    {
+        return GetEffectiveBindingsCached();
+    }
+
+    internal int GetMaxRow()
+    {
+        GetEffectiveBindingsCached();
+        return cachedMaxRow;
+    }
+
+    private Dictionary<BuildBarSlot, int> GetEffectiveBindingsCached()
+    {
         MaterializeDeferredBindings();
+        if (cachedEffectiveBindings != null)
+        {
+            return cachedEffectiveBindings;
+        }
+
         var effective = new Dictionary<BuildBarSlot, int>(bindings);
         foreach (var pair in playerOverrides)
         {
@@ -244,7 +292,24 @@ public sealed class BuildBarRegistry
             }
         }
 
+        var maxRow = 1;
+        foreach (var slot in effective.Keys)
+        {
+            if (slot.Row > maxRow)
+            {
+                maxRow = slot.Row;
+            }
+        }
+
+        cachedEffectiveBindings = effective;
+        cachedMaxRow = maxRow;
         return effective;
+    }
+
+    private void InvalidateCache()
+    {
+        cachedEffectiveBindings = null;
+        version++;
     }
 
     private void MaterializeDeferredBindings()
@@ -254,6 +319,7 @@ public sealed class BuildBarRegistry
             return;
         }
 
+        var changed = false;
         for (var i = 0; i < deferredBindings.Count; )
         {
             var pending = deferredBindings[i];
@@ -268,11 +334,18 @@ public sealed class BuildBarRegistry
             if (!bindings.TryGetValue(pending.Slot, out var existingItemId))
             {
                 bindings[pending.Slot] = resolvedId;
+                changed = true;
             }
             else if (existingItemId != resolvedId && pending.ConflictPolicy == BuildBarConflictPolicy.ReplaceExisting)
             {
                 bindings[pending.Slot] = resolvedId;
+                changed = true;
             }
+        }
+
+        if (changed)
+        {
+            InvalidateCache();
         }
     }
 

@@ -49,6 +49,10 @@ internal static class PickerRuntime
     private static readonly FieldInfo? SignalTagPickerIconMatField = AccessTools.Field(typeof(UISignalTagPicker), "iconMat");
     private static readonly FieldInfo? SignalTagPickerMouseInBoxField = AccessTools.Field(typeof(UISignalTagPicker), "mouseInBox");
     private static readonly FieldInfo? SignalTagPickerHoveredIndexField = AccessTools.Field(typeof(UISignalTagPicker), "hoveredIndex");
+    private static readonly PickerMouseAccessors ItemPickerMouse = new(typeof(UIItemPicker), ItemPickerMouseInBoxField, ItemPickerHoveredIndexField, ItemPickerProtoArrayField);
+    private static readonly PickerMouseAccessors RecipePickerMouse = new(typeof(UIRecipePicker), RecipePickerMouseInBoxField, RecipePickerHoveredIndexField, RecipePickerProtoArrayField);
+    private static readonly PickerMouseAccessors SignalPickerMouse = new(typeof(UISignalPicker), SignalPickerMouseInBoxField, SignalPickerHoveredIndexField, SignalPickerSignalArrayField);
+    private static readonly PickerMouseAccessors SignalTagPickerMouse = new(typeof(UISignalTagPicker), SignalTagPickerMouseInBoxField, SignalTagPickerHoveredIndexField, SignalTagPickerSignalArrayField);
     private static readonly MethodInfo GetRuntimeColumnCountMethod = AccessTools.Method(typeof(PickerRuntime), nameof(GetRuntimeColumnCount));
     private static readonly MethodInfo GetRuntimeRowCountMethod = AccessTools.Method(typeof(PickerRuntime), nameof(GetRuntimeRowCount));
     private static readonly Dictionary<object, PickerGridMetrics> BaselineMetrics = new();
@@ -60,9 +64,15 @@ internal static class PickerRuntime
 
     public static void Update()
     {
-        foreach (var request in DspCore.Pickers.ConsumeAll())
+        if (!DspCore.Pickers.HasPending)
         {
-            Open(request);
+            return;
+        }
+
+        var pending = DspCore.Pickers.ConsumeAll();
+        for (var i = 0; i < pending.Count; i++)
+        {
+            Open(pending[i]);
         }
     }
 
@@ -461,9 +471,7 @@ internal static class PickerRuntime
             picker,
             picker.iconImage,
             picker.selImage,
-            ItemPickerMouseInBoxField,
-            ItemPickerHoveredIndexField,
-            ItemPickerProtoArrayField,
+            ItemPickerMouse,
             DefaultItemPickerColumns,
             DefaultItemPickerRows,
             LargePickerGridSize,
@@ -476,9 +484,7 @@ internal static class PickerRuntime
             picker,
             picker.iconImage,
             picker.selImage,
-            RecipePickerMouseInBoxField,
-            RecipePickerHoveredIndexField,
-            RecipePickerProtoArrayField,
+            RecipePickerMouse,
             DefaultRecipePickerColumns,
             DefaultRecipePickerRows,
             LargePickerGridSize,
@@ -491,9 +497,7 @@ internal static class PickerRuntime
             picker,
             picker.iconImage,
             picker.selImage,
-            SignalPickerMouseInBoxField,
-            SignalPickerHoveredIndexField,
-            SignalPickerSignalArrayField,
+            SignalPickerMouse,
             DefaultSignalPickerColumns,
             DefaultSignalPickerRows,
             LargePickerGridSize,
@@ -506,9 +510,7 @@ internal static class PickerRuntime
             picker,
             picker.iconImage,
             picker.selImage,
-            SignalTagPickerMouseInBoxField,
-            SignalTagPickerHoveredIndexField,
-            SignalTagPickerSignalArrayField,
+            SignalTagPickerMouse,
             DefaultSignalPickerColumns,
             DefaultSignalPickerRows,
             TagPickerGridSize,
@@ -865,9 +867,7 @@ internal static class PickerRuntime
         object picker,
         RawImage iconImage,
         Image selImage,
-        FieldInfo? mouseInBoxField,
-        FieldInfo? hoveredIndexField,
-        FieldInfo? valueArrayField,
+        PickerMouseAccessors accessors,
         int fallbackColumns,
         int fallbackRows,
         float gridSize,
@@ -875,7 +875,7 @@ internal static class PickerRuntime
     {
         var hoveredIndex = -1;
         var metrics = GetRuntimeMetrics(picker, iconImage, fallbackColumns, fallbackRows, gridSize);
-        if (mouseInBoxField?.GetValue(picker) is true &&
+        if (accessors.GetMouseInBox(picker) &&
             UIRoot.ScreenPointIntoRect(Input.mousePosition, iconImage.rectTransform, out var rectPoint))
         {
             var column = Mathf.FloorToInt(rectPoint.x / gridSize);
@@ -886,26 +886,116 @@ internal static class PickerRuntime
             }
         }
 
-        if (!SlotHasValue(valueArrayField?.GetValue(picker), hoveredIndex))
+        if (hoveredIndex >= 0 && !SlotHasValue(accessors.GetValueArray(picker), hoveredIndex))
         {
             hoveredIndex = -1;
         }
 
-        hoveredIndexField?.SetValue(picker, hoveredIndex);
+        accessors.SetHoveredIndex(picker, hoveredIndex);
         if (hoveredIndex >= 0)
         {
             var column = hoveredIndex % metrics.Columns;
             var row = hoveredIndex / metrics.Columns;
             selImage.rectTransform.anchoredPosition = new Vector2(column * gridSize + selectionXOffset, -row * gridSize + 1f);
-            selImage.gameObject.SetActive(true);
+            if (!selImage.gameObject.activeSelf)
+            {
+                selImage.gameObject.SetActive(true);
+            }
         }
         else
         {
             selImage.rectTransform.anchoredPosition = new Vector2(-1f, 1f);
-            selImage.gameObject.SetActive(false);
+            if (selImage.gameObject.activeSelf)
+            {
+                selImage.gameObject.SetActive(false);
+            }
         }
 
         return false;
+    }
+
+    private sealed class PickerMouseAccessors
+    {
+        public PickerMouseAccessors(Type ownerType, FieldInfo? mouseInBoxField, FieldInfo? hoveredIndexField, FieldInfo? valueArrayField)
+        {
+            GetMouseInBox = BuildBoolGetter(ownerType, mouseInBoxField);
+            SetHoveredIndex = BuildIntSetter(ownerType, hoveredIndexField);
+            GetValueArray = BuildObjectGetter(ownerType, valueArrayField);
+        }
+
+        public Func<object, bool> GetMouseInBox { get; }
+        public Action<object, int> SetHoveredIndex { get; }
+        public Func<object, object?> GetValueArray { get; }
+
+        private static Func<object, bool> BuildBoolGetter(Type ownerType, FieldInfo? field)
+        {
+            if (field == null)
+            {
+                return static _ => false;
+            }
+
+            try
+            {
+                var method = new DynamicMethod("DSPCore_GetBool_" + ownerType.Name + "_" + field.Name, typeof(bool), new[] { typeof(object) }, typeof(PickerRuntime).Module, skipVisibility: true);
+                var il = method.GetILGenerator();
+                il.Emit(OpCodes.Ldarg_0);
+                il.Emit(OpCodes.Castclass, ownerType);
+                il.Emit(OpCodes.Ldfld, field);
+                il.Emit(OpCodes.Ret);
+                return (Func<object, bool>)method.CreateDelegate(typeof(Func<object, bool>));
+            }
+            catch
+            {
+                return instance => field.GetValue(instance) is true;
+            }
+        }
+
+        private static Action<object, int> BuildIntSetter(Type ownerType, FieldInfo? field)
+        {
+            if (field == null)
+            {
+                return static (_, _) => { };
+            }
+
+            try
+            {
+                var method = new DynamicMethod("DSPCore_SetInt_" + ownerType.Name + "_" + field.Name, typeof(void), new[] { typeof(object), typeof(int) }, typeof(PickerRuntime).Module, skipVisibility: true);
+                var il = method.GetILGenerator();
+                il.Emit(OpCodes.Ldarg_0);
+                il.Emit(OpCodes.Castclass, ownerType);
+                il.Emit(OpCodes.Ldarg_1);
+                il.Emit(OpCodes.Stfld, field);
+                il.Emit(OpCodes.Ret);
+                return (Action<object, int>)method.CreateDelegate(typeof(Action<object, int>));
+            }
+            catch
+            {
+                return (instance, value) => field.SetValue(instance, value);
+            }
+        }
+
+        private static Func<object, object?> BuildObjectGetter(Type ownerType, FieldInfo? field)
+        {
+            if (field == null)
+            {
+                return static _ => null;
+            }
+
+            try
+            {
+                var method = new DynamicMethod("DSPCore_GetObj_" + ownerType.Name + "_" + field.Name, typeof(object), new[] { typeof(object) }, typeof(PickerRuntime).Module, skipVisibility: true);
+                var il = method.GetILGenerator();
+                il.Emit(OpCodes.Ldarg_0);
+                il.Emit(OpCodes.Castclass, ownerType);
+                il.Emit(OpCodes.Ldfld, field);
+                il.Emit(OpCodes.Ret);
+                return (Func<object, object?>)method.CreateDelegate(typeof(Func<object, object?>));
+            }
+            catch
+            {
+                return instance => field.GetValue(instance);
+            }
+        }
     }
 
     private static bool SlotHasValue(object? valueArray, int slot)

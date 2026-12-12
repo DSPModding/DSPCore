@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
+using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 
@@ -11,6 +11,8 @@ internal static class IconRuntime
 {
     private static readonly Dictionary<string, Sprite> SpriteCache = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, AssetBundle> AssetBundleCache = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, Assembly?> AssemblyCache = new(StringComparer.Ordinal);
+    private static readonly Dictionary<Type, FieldInfo?> IconSpriteFields = new();
 
     public static void ApplyIcons()
     {
@@ -95,8 +97,24 @@ internal static class IconRuntime
 
     private static Sprite? LoadEmbeddedSprite(string assemblyName, string resourceName)
     {
-        var assembly = AppDomain.CurrentDomain.GetAssemblies()
-            .FirstOrDefault(item => string.Equals(item.GetName().Name, assemblyName, StringComparison.Ordinal));
+        if (!AssemblyCache.TryGetValue(assemblyName, out var assembly))
+        {
+            var loaded = AppDomain.CurrentDomain.GetAssemblies();
+            for (var i = 0; i < loaded.Length; i++)
+            {
+                if (string.Equals(loaded[i].GetName().Name, assemblyName, StringComparison.Ordinal))
+                {
+                    assembly = loaded[i];
+                    break;
+                }
+            }
+
+            if (assembly != null)
+            {
+                AssemblyCache[assemblyName] = assembly;
+            }
+        }
+
         if (assembly == null)
         {
             DspCore.Logger?.LogWarning($"Embedded icon assembly {assemblyName} is not loaded.");
@@ -183,10 +201,13 @@ internal static class IconRuntime
 
     private static void SetIconSprite(Proto proto, Sprite sprite)
     {
-        var field = AccessTools.Field(proto.GetType(), "_iconSprite");
-        if (field != null)
+        var type = proto.GetType();
+        if (!IconSpriteFields.TryGetValue(type, out var field))
         {
-            field.SetValue(proto, sprite);
+            field = AccessTools.Field(type, "_iconSprite");
+            IconSpriteFields[type] = field;
         }
+
+        field?.SetValue(proto, sprite);
     }
 }

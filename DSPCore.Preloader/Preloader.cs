@@ -1,7 +1,10 @@
 namespace DSPCore.Preloader;
 
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using BepInEx;
 using BepInEx.Logging;
 using Mono.Cecil;
 
@@ -11,6 +14,7 @@ using Mono.Cecil;
 /// </summary>
 public static class Preloader
 {
+    private const string CommonApiPreloaderFileName = "CommonAPIPreloader.dll";
     private static ManualLogSource? logger;
 
     /// <summary>
@@ -35,28 +39,50 @@ public static class Preloader
     /// <param name="assembly">目标程序集。Target assembly.</param>
     public static void Patch(AssemblyDefinition assembly)
     {
+        var deferCommonApiOwned = HasActiveCommonApiPreloader();
         var changed = false;
-        changed |= AddEntityDataFields(assembly);
-        changed |= AddPrefabDescFields(assembly);
-        changed |= AddEnumLiteral(assembly, "ERecipeType", "Custom", 20);
+
+        if (!deferCommonApiOwned)
+        {
+            changed |= AddPrefabDescFields(assembly);
+            changed |= AddEnumLiteral(assembly, "ERecipeType", "Custom", 20);
+        }
+        else
+        {
+            logger?.LogInfo(
+                "CommonAPIPreloader detected; deferring PrefabDesc.customData and ERecipeType.Custom to CommonAPIPreloader to prevent duplicate field injection.");
+        }
+
         changed |= AddEnumLiteral(assembly, "EItemType", "Custom", 100);
         logger?.LogInfo(changed
             ? $"DSPCore preloader patched {assembly.Name.Name}."
             : $"DSPCore preloader found no missing fields in {assembly.Name.Name}.");
     }
 
-    private static bool AddEntityDataFields(AssemblyDefinition assembly)
+    private static bool HasActiveCommonApiPreloader()
     {
-        var entityData = FindType(assembly, "EntityData");
-        if (entityData == null)
+        try
         {
-            return false;
+            var patcherRoot = Paths.PatcherPluginPath;
+            if (string.IsNullOrEmpty(patcherRoot) || !Directory.Exists(patcherRoot))
+            {
+                return false;
+            }
+
+            foreach (var file in Directory.EnumerateFiles(patcherRoot, CommonApiPreloaderFileName, SearchOption.AllDirectories))
+            {
+                if (string.Equals(Path.GetFileName(file), CommonApiPreloaderFileName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            logger?.LogWarning($"DSPCore preloader failed to probe CommonAPIPreloader presence: {ex.Message}");
         }
 
-        var changed = false;
-        changed |= AddField(entityData, "customId", assembly.MainModule.TypeSystem.Int32);
-        changed |= AddField(entityData, "customType", assembly.MainModule.TypeSystem.Int32);
-        return changed;
+        return false;
     }
 
     private static bool AddPrefabDescFields(AssemblyDefinition assembly)

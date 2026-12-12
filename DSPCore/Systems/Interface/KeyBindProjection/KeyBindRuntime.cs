@@ -17,22 +17,39 @@ internal static class KeyBindRuntime
     private const string SaveFileName = "keybinds.dat";
     private static readonly System.Reflection.FieldInfo? KeyEntriesField = AccessTools.Field(typeof(UIOptionWindow), "keyEntries");
     private static readonly Dictionary<string, BuiltinKey> RegisteredKeys = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, CachedKeyEntry> EntriesById = new(StringComparer.Ordinal);
     private static readonly HashSet<string> InvalidKeyWarnings = new(StringComparer.Ordinal);
+    private static CachedKeyEntry[] callbackEntries = Array.Empty<CachedKeyEntry>();
+    private static int syncedVanillaVersion = -1;
+    private static int cachedEntriesVersion = -1;
     private static bool vanillaKeysExpanded;
+    private static bool runtimeArraysReady;
     private static bool customKeysLoaded;
 
     public static void Update()
     {
-        EnsureRegisteredToVanilla();
-        EnsureRuntimeArrays();
-        foreach (var descriptor in DspCore.KeyBinds.GetAll())
+        var currentVersion = DspCore.KeyBinds.Version;
+        if (!vanillaKeysExpanded || syncedVanillaVersion != currentVersion || !runtimeArraysReady || !customKeysLoaded)
         {
-            if (descriptor.Callback == null || !TryGetCombineKey(descriptor, out var key))
+            EnsureRegisteredToVanilla();
+            EnsureRuntimeArrays();
+        }
+
+        if (cachedEntriesVersion != currentVersion)
+        {
+            RebuildCachedEntries(currentVersion);
+        }
+
+        var entries = callbackEntries;
+        for (var i = 0; i < entries.Length; i++)
+        {
+            ref readonly var entry = ref entries[i];
+            if (!TryResolveCachedKey(in entry, out var key))
             {
                 continue;
             }
 
-            var triggered = descriptor.Action switch
+            var triggered = entry.Action switch
             {
                 CoreKeyAction.Press => key.GetKeyDown(),
                 CoreKeyAction.Hold => key.GetKey(),
@@ -47,19 +64,20 @@ internal static class KeyBindRuntime
 
             try
             {
-                descriptor.Callback();
+                entry.Callback!();
             }
             catch (Exception ex)
             {
-                DspCore.Errors.ReportException(descriptor.OwnerModGuid, ex);
-                DspCore.Logger?.LogError($"Key binding {descriptor.Id} from {descriptor.OwnerModGuid} failed: {ex}");
+                DspCore.Errors.ReportException(entry.OwnerModGuid, ex);
+                DspCore.Logger?.LogError($"Key binding {entry.Id} from {entry.OwnerModGuid} failed: {ex}");
             }
         }
     }
 
     public static void EnsureRegisteredToVanilla()
     {
-        if (vanillaKeysExpanded && RegisteredKeys.Count == DspCore.KeyBinds.GetAll().Count(item => item.CanOverride))
+        var currentVersion = DspCore.KeyBinds.Version;
+        if (vanillaKeysExpanded && syncedVanillaVersion == currentVersion)
         {
             return;
         }
@@ -69,14 +87,21 @@ internal static class KeyBindRuntime
             return;
         }
 
+        var descriptors = DspCore.KeyBinds.GetSnapshot();
         var keys = DSPGame.key.builtinKeys.ToList();
         var externalMaxId = LegacyCoexistenceRuntime.GetMaxExternalKeyBindId();
         var maxExistingId = Math.Max(
             externalMaxId,
             keys.Select(item => item.id).DefaultIfEmpty(VanillaKeyLimit - 1).Max());
         var nextId = Math.Max(VanillaKeyLimit, maxExistingId + 1);
-        foreach (var descriptor in DspCore.KeyBinds.GetAll().Where(item => item.CanOverride))
+        for (var i = 0; i < descriptors.Length; i++)
         {
+            var descriptor = descriptors[i];
+            if (!descriptor.CanOverride)
+            {
+                continue;
+            }
+
             var keyName = BuildKeyName(descriptor);
             var descriptorKey = DescriptorKey(descriptor);
             if (RegisteredKeys.ContainsKey(descriptorKey))
@@ -114,15 +139,32 @@ internal static class KeyBindRuntime
 
         DSPGame.key.builtinKeys = keys.ToArray();
         vanillaKeysExpanded = true;
-        EnsureRuntimeArrays();
+        syncedVanillaVersion = currentVersion;
+        RebuildCachedEntries(currentVersion);
+        EnsureRuntimeArraysCore();
     }
 
     public static void EnsureRuntimeArrays()
     {
         EnsureRegisteredToVanilla();
+        EnsureRuntimeArraysCore();
+    }
+
+    private static void EnsureRuntimeArraysCore()
+    {
+        if (runtimeArraysReady &&
+            customKeysLoaded &&
+            VFInput.override_keys != null && VFInput.override_keys.Length >= OverrideKeyCapacity &&
+            DSPGame.globalOption.overrideKeys != null && DSPGame.globalOption.overrideKeys.Length >= OverrideKeyCapacity &&
+            DSPGame.globalOption.overrideKeysChanged != null && DSPGame.globalOption.overrideKeysChanged.Length >= OverrideKeyCapacity)
+        {
+            return;
+        }
+
         Resize(ref VFInput.override_keys);
         Resize(ref DSPGame.globalOption.overrideKeys);
         Resize(ref DSPGame.globalOption.overrideKeysChanged);
+        runtimeArraysReady = true;
 
         LoadCustomKeysOnce();
     }
@@ -193,34 +235,121 @@ internal static class KeyBindRuntime
 
     internal static bool IsHeld(string id, KeyCode fallback)
     {
-        foreach (var descriptor in DspCore.KeyBinds.GetAll())
+        var currentVersion = DspCore.KeyBinds.Version;
+        if (cachedEntriesVersion != currentVersion)
         {
-            if (descriptor.Id.Equals(id, StringComparison.Ordinal) && TryGetCombineKey(descriptor, out var key))
-            {
-                return key.GetKey();
-            }
+            RebuildCachedEntries(currentVersion);
+        }
+
+        if (EntriesById.TryGetValue(id, out var entry) && TryResolveCachedKey(in entry, out var key))
+        {
+            return key.GetKey();
         }
 
         return Input.GetKey(fallback);
     }
 
-    private static bool TryGetCombineKey(KeyBindDescriptor descriptor, out CombineKey key)
+    private static void RebuildCachedEntries(int version)
     {
-        if (descriptor.CanOverride && RegisteredKeys.TryGetValue(DescriptorKey(descriptor), out var builtInKey))
+        EntriesById.Clear();
+        var descriptors = DspCore.KeyBinds.GetSnapshot();
+        var callbacks = new List<CachedKeyEntry>();
+
+        for (var i = 0; i < descriptors.Length; i++)
+        {
+            var descriptor = descriptors[i];
+            var builtinId = -1;
+            var hasDefault = false;
+            CombineKey defaultKey = default;
+            if (descriptor.CanOverride && RegisteredKeys.TryGetValue(DescriptorKey(descriptor), out var builtInKey))
+            {
+                builtinId = builtInKey.id;
+                defaultKey = builtInKey.key;
+                hasDefault = true;
+            }
+            else if (TryParseCombineKey(descriptor.DefaultKey, descriptor.Action, out var parsed))
+            {
+                defaultKey = parsed;
+                hasDefault = true;
+            }
+
+            var entry = new CachedKeyEntry(
+                descriptor.Id,
+                descriptor.OwnerModGuid,
+                descriptor.Action,
+                descriptor.Callback,
+                builtinId,
+                defaultKey,
+                hasDefault);
+
+            if (!EntriesById.ContainsKey(descriptor.Id))
+            {
+                EntriesById[descriptor.Id] = entry;
+            }
+
+            if (descriptor.Callback != null && hasDefault)
+            {
+                callbacks.Add(entry);
+            }
+        }
+
+        callbackEntries = callbacks.Count == 0 ? Array.Empty<CachedKeyEntry>() : callbacks.ToArray();
+        cachedEntriesVersion = version;
+    }
+
+    private static bool TryResolveCachedKey(in CachedKeyEntry entry, out CombineKey key)
+    {
+        if (entry.BuiltinKeyId >= 0)
         {
             var overrides = VFInput.override_keys ?? DSPGame.globalOption.overrideKeys;
-            if (overrides != null && builtInKey.id >= 0 && builtInKey.id < overrides.Length && !overrides[builtInKey.id].IsNull())
+            if (overrides != null && entry.BuiltinKeyId < overrides.Length && !overrides[entry.BuiltinKeyId].IsNull())
             {
-                key = overrides[builtInKey.id];
-                key.modifierExact = builtInKey.key.modifierExact;
+                key = overrides[entry.BuiltinKeyId];
+                key.modifierExact = entry.DefaultKey.modifierExact;
                 return true;
             }
 
-            key = builtInKey.key;
+            key = entry.DefaultKey;
             return true;
         }
 
-        return TryParseCombineKey(descriptor.DefaultKey, descriptor.Action, out key);
+        if (entry.HasDefaultKey)
+        {
+            key = entry.DefaultKey;
+            return true;
+        }
+
+        key = default;
+        return false;
+    }
+
+    private readonly struct CachedKeyEntry
+    {
+        public CachedKeyEntry(
+            string id,
+            string ownerModGuid,
+            CoreKeyAction action,
+            Action? callback,
+            int builtinKeyId,
+            CombineKey defaultKey,
+            bool hasDefaultKey)
+        {
+            Id = id;
+            OwnerModGuid = ownerModGuid;
+            Action = action;
+            Callback = callback;
+            BuiltinKeyId = builtinKeyId;
+            DefaultKey = defaultKey;
+            HasDefaultKey = hasDefaultKey;
+        }
+
+        public string Id { get; }
+        public string OwnerModGuid { get; }
+        public CoreKeyAction Action { get; }
+        public Action? Callback { get; }
+        public int BuiltinKeyId { get; }
+        public CombineKey DefaultKey { get; }
+        public bool HasDefaultKey { get; }
     }
 
     private static void ResizeKeyScrollContent(UIOptionWindow window, int keyEntryCount)

@@ -20,6 +20,9 @@
     <Compile Include="..\..\DSPCore\Authoring\Interface\BuildBar\Api\BuildBarSlot.cs" Link="Linked\BuildBarSlot.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\BuildBar\Api\BuildBar.cs" Link="Linked\BuildBar.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\BuildBar\Api\ItemProtoQuickBarExtensions.cs" Link="Linked\ItemProtoQuickBarExtensions.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\KeyBinds\Api\CoreKeyAction.cs" Link="Linked\CoreKeyAction.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\KeyBinds\Api\KeyBindDescriptor.cs" Link="Linked\KeyBindDescriptor.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\KeyBinds\Api\KeyBindRegistry.cs" Link="Linked\KeyBindRegistry.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Blueprints\Api\Blueprints.cs" Link="Linked\Blueprints.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Blueprints\Api\BuildingParameterBlock.cs" Link="Linked\BuildingParameterBlock.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Blueprints\Api\BuildingParameterDescriptor.cs" Link="Linked\BuildingParameterDescriptor.cs" />

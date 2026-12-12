@@ -17,6 +17,7 @@ public static class Lifecycle
     private static readonly List<Action<string>> BeforeLoadHandlers = new();
     private static readonly List<Action> AfterLoadHandlers = new();
     private static readonly List<Action<string>> SaveDeletedHandlers = new();
+    private static volatile Action[] updateSnapshot = Array.Empty<Action>();
     private static bool started;
 
     /// <summary>
@@ -53,6 +54,7 @@ public static class Lifecycle
         }
 
         UpdateHandlers.Add(handler);
+        updateSnapshot = UpdateHandlers.ToArray();
     }
 
     /// <summary>
@@ -154,13 +156,18 @@ public static class Lifecycle
 
     internal static void RaiseUpdate()
     {
-        InvokeAll(UpdateHandlers);
+        var handlers = updateSnapshot;
+        for (var i = 0; i < handlers.Length; i++)
+        {
+            InvokeSafely(handlers[i]);
+        }
     }
 
     internal static void RaiseDestroyed()
     {
         InvokeAll(DestroyedHandlers);
         UpdateHandlers.Clear();
+        updateSnapshot = Array.Empty<Action>();
         DestroyedHandlers.Clear();
         NewGameHandlers.Clear();
         BeforeSaveHandlers.Clear();
@@ -197,17 +204,29 @@ public static class Lifecycle
 
     private static void InvokeAll(List<Action> handlers)
     {
-        foreach (var handler in handlers.ToArray())
+        if (handlers.Count == 0)
         {
-            InvokeSafely(handler);
+            return;
+        }
+
+        var snapshot = handlers.ToArray();
+        for (var i = 0; i < snapshot.Length; i++)
+        {
+            InvokeSafely(snapshot[i]);
         }
     }
 
     private static void InvokeAll<T>(List<Action<T>> handlers, T value)
     {
-        foreach (var handler in handlers.ToArray())
+        if (handlers.Count == 0)
         {
-            InvokeSafely(handler, value);
+            return;
+        }
+
+        var snapshot = handlers.ToArray();
+        for (var i = 0; i < snapshot.Length; i++)
+        {
+            InvokeSafely(snapshot[i], value);
         }
     }
 

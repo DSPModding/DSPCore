@@ -55,19 +55,23 @@ internal static class SaveRuntime
                 writer.Write(0L);
             }
 
+            using var buffer = new MemoryStream(4096);
             foreach (var registration in registrations)
             {
                 var begin = stream.Position;
                 try
                 {
-                    using var buffer = new MemoryStream();
+                    buffer.SetLength(0);
+                    buffer.Position = 0;
                     using (var blockWriter = new BinaryWriter(buffer, Utf8, true))
                     {
                         registration.Handler.Export(blockWriter);
                     }
 
-                    var data = buffer.ToArray();
-                    stream.Write(data, 0, data.Length);
+                    if (buffer.Length > 0)
+                    {
+                        stream.Write(buffer.GetBuffer(), 0, (int)buffer.Length);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -233,8 +237,8 @@ internal static class SaveRuntime
             {
                 currentLoadStream.Position = entry.Begin;
                 var data = new byte[entry.End - entry.Begin];
-                currentLoadStream.Read(data, 0, data.Length);
-                using var stream = new MemoryStream(data);
+                ReadExact(currentLoadStream, data, 0, data.Length);
+                using var stream = new MemoryStream(data, false);
                 using var reader = new BinaryReader(stream, Utf8);
                 registration.Handler.Import(reader);
             }
@@ -256,6 +260,23 @@ internal static class SaveRuntime
         {
             DspCore.Errors.ReportException(registration.ModGuid, ex);
             DspCore.Logger?.LogError($"{registration.ModGuid} IntoOtherSave failed: {ex}");
+        }
+    }
+
+    private static void ReadExact(Stream stream, byte[] buffer, int offset, int count)
+    {
+        var remaining = count;
+        var cursor = offset;
+        while (remaining > 0)
+        {
+            var read = stream.Read(buffer, cursor, remaining);
+            if (read <= 0)
+            {
+                throw new EndOfStreamException($"Unexpected end of DSPCore sidecar save stream ({count - remaining}/{count} bytes read).");
+            }
+
+            cursor += read;
+            remaining -= read;
         }
     }
 

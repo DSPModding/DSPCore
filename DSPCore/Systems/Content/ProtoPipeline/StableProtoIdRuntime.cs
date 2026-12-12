@@ -17,6 +17,8 @@ internal static class StableProtoIdRuntime
     private static readonly object SyncRoot = new();
     private static readonly Dictionary<string, int> Mappings = new(StringComparer.Ordinal);
     private static readonly Dictionary<(ProtoKind Kind, int RuntimeId), (string OwnerModGuid, string StableKey)> ReverseMappings = new();
+    private static Dictionary<ProtoKind, HashSet<int>>? batchLdbIdsByKind;
+    private static Dictionary<ProtoKind, int>? batchNextCandidateByKind;
     private static bool loaded;
     private static bool dirty;
     private static int batchDepth;
@@ -30,6 +32,12 @@ internal static class StableProtoIdRuntime
     {
         lock (SyncRoot)
         {
+            if (batchDepth == 0)
+            {
+                batchLdbIdsByKind = new Dictionary<ProtoKind, HashSet<int>>();
+                batchNextCandidateByKind = new Dictionary<ProtoKind, int>();
+            }
+
             batchDepth++;
         }
     }
@@ -43,9 +51,14 @@ internal static class StableProtoIdRuntime
                 batchDepth--;
             }
 
-            if (batchDepth == 0 && dirty)
+            if (batchDepth == 0)
             {
-                SaveUnlocked();
+                batchLdbIdsByKind = null;
+                batchNextCandidateByKind = null;
+                if (dirty)
+                {
+                    SaveUnlocked();
+                }
             }
         }
     }
@@ -165,11 +178,22 @@ internal static class StableProtoIdRuntime
         lock (SyncRoot)
         {
             EnsureLoadedUnlocked();
-            var used = new HashSet<int>(registeredIds.Where(id => id > 0));
-            AddLoadedLdbIds(kind, used);
+            var ldbUsed = GetOrBuildLdbUsedUnlocked(kind);
+            var registeredUsed = registeredIds as HashSet<int>;
+            if (registeredUsed == null)
+            {
+                registeredUsed = new HashSet<int>();
+                foreach (var id in registeredIds)
+                {
+                    if (id > 0)
+                    {
+                        registeredUsed.Add(id);
+                    }
+                }
+            }
 
             var key = MakeKey(kind, ownerModGuid, stableId.Key);
-            if (Mappings.TryGetValue(key, out var mapped) && IsValidRuntimeId(kind, mapped) && !used.Contains(mapped))
+            if (Mappings.TryGetValue(key, out var mapped) && IsValidRuntimeId(kind, mapped) && !IsUsed(mapped, ldbUsed, registeredUsed))
             {
                 IndexReverseUnlocked(kind, ownerModGuid, stableId.Key, mapped);
                 return mapped;
@@ -184,7 +208,7 @@ internal static class StableProtoIdRuntime
             foreach (var alias in stableId.Aliases)
             {
                 var aliasKey = MakeKey(kind, ownerModGuid, alias);
-                if (Mappings.TryGetValue(aliasKey, out mapped) && IsValidRuntimeId(kind, mapped) && !used.Contains(mapped))
+                if (Mappings.TryGetValue(aliasKey, out mapped) && IsValidRuntimeId(kind, mapped) && !IsUsed(mapped, ldbUsed, registeredUsed))
                 {
                     SetMappingUnlocked(kind, ownerModGuid, stableId.Key, mapped);
                     if (batchDepth == 0)
@@ -197,9 +221,9 @@ internal static class StableProtoIdRuntime
             }
 
             var preferred = stableId.PreferredId > 0 ? stableId.PreferredId : currentId;
-            var resolved = IsValidRuntimeId(kind, preferred) && !used.Contains(preferred)
+            var resolved = IsValidRuntimeId(kind, preferred) && !IsUsed(preferred, ldbUsed, registeredUsed)
                 ? preferred
-                : Allocate(kind, used);
+                : Allocate(kind, ldbUsed, registeredUsed);
 
             if (preferred > 0 && !IsValidRuntimeId(kind, preferred))
             {
@@ -278,37 +302,90 @@ internal static class StableProtoIdRuntime
         return id > 0 && id <= GetMaxSafeId(kind);
     }
 
-    private static int Allocate(ProtoKind kind, HashSet<int> used)
+    private static bool IsUsed(int candidate, HashSet<int> primary, HashSet<int>? secondary)
     {
-        var maxSafeId = GetMaxSafeId(kind);
-        var highestInCustomRange = SafeCustomIdStart - 1;
-        foreach (var existing in used)
+        return primary.Contains(candidate) || (secondary != null && secondary.Contains(candidate));
+    }
+
+    private static HashSet<int> GetOrBuildLdbUsedUnlocked(ProtoKind kind)
+    {
+        if (batchLdbIdsByKind != null && batchLdbIdsByKind.TryGetValue(kind, out var cached))
         {
-            if (existing >= SafeCustomIdStart && existing <= maxSafeId && existing > highestInCustomRange)
-            {
-                highestInCustomRange = existing;
-            }
+            return cached;
         }
 
-        for (var candidate = highestInCustomRange + 1; candidate <= maxSafeId; candidate++)
+        var used = new HashSet<int>();
+        AddLoadedLdbIds(kind, used);
+        if (batchLdbIdsByKind != null)
         {
-            if (!used.Contains(candidate))
+            batchLdbIdsByKind[kind] = used;
+        }
+
+        return used;
+    }
+
+    private static int Allocate(ProtoKind kind, HashSet<int> primaryUsed, HashSet<int>? secondaryUsed = null)
+    {
+        var maxSafeId = GetMaxSafeId(kind);
+        int startCandidate;
+        if (batchNextCandidateByKind != null && batchNextCandidateByKind.TryGetValue(kind, out var cachedCandidate))
+        {
+            startCandidate = cachedCandidate;
+        }
+        else
+        {
+            var highestInCustomRange = SafeCustomIdStart - 1;
+            foreach (var existing in primaryUsed)
             {
+                if (existing >= SafeCustomIdStart && existing <= maxSafeId && existing > highestInCustomRange)
+                {
+                    highestInCustomRange = existing;
+                }
+            }
+
+            if (secondaryUsed != null)
+            {
+                foreach (var existing in secondaryUsed)
+                {
+                    if (existing >= SafeCustomIdStart && existing <= maxSafeId && existing > highestInCustomRange)
+                    {
+                        highestInCustomRange = existing;
+                    }
+                }
+            }
+
+            startCandidate = highestInCustomRange + 1;
+        }
+
+        for (var candidate = startCandidate; candidate <= maxSafeId; candidate++)
+        {
+            if (!IsUsed(candidate, primaryUsed, secondaryUsed))
+            {
+                if (batchNextCandidateByKind != null)
+                {
+                    batchNextCandidateByKind[kind] = candidate + 1;
+                }
+
                 return candidate;
             }
         }
 
-        for (var candidate = SafeCustomIdStart; candidate <= highestInCustomRange; candidate++)
+        for (var candidate = SafeCustomIdStart; candidate < startCandidate && candidate <= maxSafeId; candidate++)
         {
-            if (!used.Contains(candidate))
+            if (!IsUsed(candidate, primaryUsed, secondaryUsed))
             {
+                if (batchNextCandidateByKind != null)
+                {
+                    batchNextCandidateByKind[kind] = candidate + 1;
+                }
+
                 return candidate;
             }
         }
 
         for (var candidate = SafeCustomIdStart - 1; candidate >= MinFallbackId; candidate--)
         {
-            if (!used.Contains(candidate))
+            if (!IsUsed(candidate, primaryUsed, secondaryUsed))
             {
                 return candidate;
             }
@@ -451,6 +528,8 @@ internal static class StableProtoIdRuntime
         {
             Mappings.Clear();
             ReverseMappings.Clear();
+            batchLdbIdsByKind = null;
+            batchNextCandidateByKind = null;
             loaded = false;
             dirty = false;
             batchDepth = 0;

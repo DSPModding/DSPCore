@@ -51,10 +51,8 @@ internal static class LocalizationRuntime
         AddKeys();
         var language = Localization.Languages[index];
         var languageId = language.lcId;
-        var entries = GetEffectiveLocalizations(languageId)
-            .Where(item => LocalizationLanguages.ResolveId(item.Language) == languageId)
-            .ToArray();
-        if (entries.Length == 0)
+        var entries = GetEffectiveLocalizations(languageId);
+        if (entries.Count == 0)
         {
             return;
         }
@@ -153,7 +151,7 @@ internal static class LocalizationRuntime
         return DspCore.Resources.GetLocalizations().Concat(DspCore.Resources.GetLocalizationOverrides());
     }
 
-    private static IEnumerable<LocalizationEntry> GetEffectiveLocalizations(int languageId)
+    private static IReadOnlyCollection<LocalizationEntry> GetEffectiveLocalizations(int languageId)
     {
         var result = new Dictionary<string, LocalizationEntry>(StringComparer.Ordinal);
         foreach (var entry in DspCore.Resources.GetLocalizations().Where(item => LocalizationLanguages.ResolveId(item.Language) == languageId))
