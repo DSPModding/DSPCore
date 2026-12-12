@@ -33,8 +33,8 @@ DSPCore 是戴森球计划模组的新通用底层标准。它不是个人命名
 - Legacy namespaces are compatibility shims only and must be marked `[Obsolete]`.
 - 旧命名空间只作为兼容 shim，必须标记 `[Obsolete]`。
 
-- Keep legacy API forwarders in `DSPCore/Compatibility/Shims/` and runtime takeover policies in `DSPCore/Compatibility/Takeover/`. Takeover policies default to disabled and report their state through the error diagnostic text.
-- 旧 API 转发放在 `DSPCore/Compatibility/Shims/`，运行时接管策略放在 `DSPCore/Compatibility/Takeover/`。接管策略默认禁用，由错误诊断文本报告状态。
+- Keep legacy API forwarders in `DSPCore/Compatibility/Shims/`, runtime coexistence coordination with CommonAPI/LDBTool/DSPModSave/BuildBarTool in `DSPCore/Compatibility/Coexistence/`, and runtime takeover policies in `DSPCore/Compatibility/Takeover/`. Takeover policies default to disabled and report their state through the error diagnostic text.
+- 旧 API 转发放在 `DSPCore/Compatibility/Shims/`，与 CommonAPI/LDBTool/DSPModSave/BuildBarTool 的运行时共存协调放在 `DSPCore/Compatibility/Coexistence/`，运行时接管策略放在 `DSPCore/Compatibility/Takeover/`。接管策略默认禁用，由错误诊断文本报告状态。
 
 - First-version compatibility target: existing mods should be able to reference DSPCore without changing source code where the old API surface is covered.
 - 初版兼容目标：已覆盖旧 API 面的已有模组，应能在不改源码的情况下引用 DSPCore。
@@ -48,6 +48,20 @@ DSPCore 是戴森球计划模组的新通用底层标准。它不是个人命名
 - Author-facing API names must be checked against the source mod ecosystem before promotion in examples or README. When the caller already has a domain object, prefer a concise object extension method over a registry-style static call.
 - 面向作者的 API 命名在写入示例或 README 前必须对照来源模组生态复查。调用方已经持有领域对象时，优先提供简洁的对象扩展方法，而不是要求作者绕到 registry 风格静态调用。
 
+## Runtime & Performance Rules / 运行时与性能规则
+
+- Never inject fields into `EntityData` in `DSPCore.Preloader`. Vanilla `EntityData` is 100% pure value types and `PlanetFactory.entityPool[]` can scale past 1M entities; adding fields bloats every belt/building, and adding any reference field forces GC scans over the entire pool. Per-entity component storage belongs in lazily allocated per-planet sparse arrays (`EntityLifecycleRuntime`).
+- 禁止在 `DSPCore.Preloader` 中向 `EntityData` 注入字段。原版 `EntityData` 全部为纯值类型且 `PlanetFactory.entityPool[]` 后期可达百万级实体；加字段会放大全星区内存，加任何引用字段还会迫使 GC 扫描整块数组。实体组件存储必须放在按星球按需分配的稀疏表中（`EntityLifecycleRuntime`）。
+
+- Keep auto-allocated Item, Recipe, Tech, and Tutorial IDs strictly `< 12000` (`SafeCustomIdStart = 9000`, `MaxVanillaProtoId = 11999`; Signals `<= 59999`) because 50+ vanilla DSP methods hardcode `12000`. Cross-mod symbolic references use `"modGuid:key"`.
+- 自动分配的物品、配方、科技和指引 ID 必须严格保持 `< 12000`（`SafeCustomIdStart = 9000`、`MaxVanillaProtoId = 11999`；信号 `<= 59999`），因为 50+ 处原版 DSP 方法硬编码了 `12000`。跨模组符号引用统一使用 `"modGuid:key"`。
+
+- Keep per-frame hooks (`DSPCorePlugin.Update`, `UIBuildMenu._OnUpdate`, `UI*Picker.TestMouseIndex`) and 60Hz × N-planet hooks (`PowerSystem.GameTick`, `FactorySystem.GameTick`, `FactorySystem.GameTickLabOutputToNext`, `SpaceSector.GameTick`) zero-allocation on the steady path: avoid per-frame LINQ, `GameObject.Find`, string concatenation, `Dictionary` copies, or uncached reflection boxing. Prefer versioned snapshots, dirty checks, active-hook counters, `factory.index` fast tables, and `DynamicMethod` field accessors.
+- 每帧钩子（`DSPCorePlugin.Update`、`UIBuildMenu._OnUpdate`、`UI*Picker.TestMouseIndex`）与 60Hz × N 星球钩子（`PowerSystem.GameTick`、`FactorySystem.GameTick`、`FactorySystem.GameTickLabOutputToNext`、`SpaceSector.GameTick`）稳态路径必须保持零分配：禁止在每帧热路径做 LINQ、`GameObject.Find`、字符串拼接、`Dictionary` 拷贝或无缓存反射装箱；优先使用带版本号的快照、脏比对、活跃钩子计数、`factory.index` 直达表和 `DynamicMethod` 字段访问器。
+
+- Keep batch proto registration (`BeginBatch`/`EndBatch`) and cross-mod `TryResolveId` at `O(N)` / `O(1)` using indexed sets rather than per-item `LDB` rescans; keep `InteropRegistry.Publish` and `TryInvoke` lock-free and zero-allocation using `ConcurrentDictionary` and copy-on-write subscriber arrays.
+- 批量原型注册（`BeginBatch`/`EndBatch`）与跨模组 `TryResolveId` 必须通过索引集合保持 `O(N)` / `O(1)`，避免逐条重扫 `LDB`；`InteropRegistry.Publish` 与 `TryInvoke` 必须通过 `ConcurrentDictionary` 与写时复制订阅数组保持无锁、零分配。
+
 ## Build Commands / 构建命令
 
 Primary verification:
@@ -56,10 +70,12 @@ Primary verification:
 dotnet build DSPCore.sln
 ```
 
-Run the logic tests for changes to StableIds, BuildBar conflict behavior, Options import/export, save blocks, automatic or global saves, localization lookup, resource roots, icon loading or binding, item or recipe types, assembler recipe filtering, picker layout, blueprint parameter blocks, entity, planet, star or galaxy lifecycle, model projection, or legacy takeover policies.
+Run the logic tests (30 suites) for changes to StableIds, fluent Builders, Interop, topological ordering, ModContext, BuildBar conflicts/caching, KeyBind caching, Options import/export or reactive entries, save blocks, automatic/collection or global saves, localization lookup, resource roots, icon loading or binding, item or recipe types, cross-planet assembler recipe filtering, picker layout, blueprint parameter blocks, entity/planet/star/galaxy lifecycle or sparse lookup, model deep-clone projection, or legacy takeover policies:
 
 ```bash
 tests/run-logic-tests.sh
+# Windows PowerShell direct alternative:
+dotnet run --project tests/DSPCore.LogicTests/DSPCore.LogicTests.csproj
 ```
 
 Runtime wiring guard for changes that touch startup assembly, Harmony patch targets, vanilla option/key-bind entries, GlobalSaves save bridge behavior, BuildBar hotkey binding, BuildBar extended rows, picker dynamic layout, error window buttons, entity/planet/galaxy lifecycle, blueprint parameters, model projection, or save bridge:
@@ -148,6 +164,9 @@ The packaging command should produce `artifacts/thunderstore/MengLei-DSPCore-<ve
 
 ## Git Rules / Git 规则
 
+- Work directly on the `main` branch; keep `main` as the single long-lived branch and do not create extra refactor branches unless explicitly requested.
+- 直接在 `main` 分支上开发，只保留 `main` 一个分支，除非用户明确要求，否则不要新建额外分支。
+
 - Use simplified Chinese conventional-style commit messages.
 - 提交信息使用简体中文 conventional 风格。
 
@@ -173,8 +192,8 @@ The packaging command should produce `artifacts/thunderstore/MengLei-DSPCore-<ve
 ```text
 DSPCore/
 ├── Authoring/
-│   ├── Foundation/     # Core, Resources, Diagnostics, Errors, Achievements
-│   ├── Content/        # DataPhases, ProtoAccess, ProtoRegistration, Items, Recipes, Techs, Tutorials, GameEnums, Models, Icons
+│   ├── Foundation/     # Core, Interop, Resources, Diagnostics, Errors, Achievements
+│   ├── Content/        # Builders, DataPhases, ProtoAccess, ProtoRegistration, Items, Recipes, Techs, Tutorials, GameEnums, Models, Icons
 │   ├── Simulation/     # Components, Planets, Galaxy, Blueprints, Networks, Saves
 │   ├── Interface/      # Tabs, Pickers, BuildBar, KeyBinds, Options, UI
 │   └── Multiplayer/
@@ -186,6 +205,7 @@ DSPCore/
 │   └── Multiplayer/
 ├── Compatibility/
 │   ├── Shims/
+│   ├── Coexistence/
 │   └── Takeover/
 └── Internal/           # Compiler polyfills / 编译器 polyfill
 ```
@@ -207,8 +227,8 @@ DSPCore/
 - `Systems/Foundation/Lifecycle/` owns BepInEx startup and assembles the built-in runtime patches by default. Individual bridges live in their owning domains.
 - `Systems/Foundation/Lifecycle/` 负责 BepInEx 启动，默认装配内置运行时补丁。具体桥接放在各自领域内。
 
-- Core feature and module declarations should prefer `Features.Register(id, displayName, initialize, priority, dependencies)` and `Modules.Register(id, displayName, initialize, dependencies)` in new examples; descriptor objects remain the advanced construction path.
-- Core 功能块和模块声明的新示例应优先使用 `Features.Register(id, displayName, initialize, priority, dependencies)` 与 `Modules.Register(id, displayName, initialize, dependencies)`；descriptor 对象保留为高级构造路径。
+- Core and authoring entry points: new multi-capability mod examples should prefer `DspCore.Bind(this, assetsSubdir)` (`ModContext`), fluent proto builders (`data.CreateItem` / `CloneBuilding` / `CreateRecipe` / `CreateTech`), reactive `OptionEntry<T>` (`BindBool` / `BindIntRange` / etc.), and `Interop` (`RegisterCommand` / `TryInvoke` / `Subscribe` / `Publish` / `PublishService`) for zero-DLL-reference cross-mod integration. Core feature and module declarations should prefer `Features.Register(id, displayName, initialize, priority, dependencies)` and `Modules.Register(id, displayName, initialize, dependencies)` (both support topological dependency ordering with cycle diagnostics); descriptor objects remain the advanced construction path.
+- Core 与作者入口：多能力新模组示例应优先使用 `DspCore.Bind(this, assetsSubdir)`（`ModContext`）、流式原型构建器（`data.CreateItem` / `CloneBuilding` / `CreateRecipe` / `CreateTech`）、响应式 `OptionEntry<T>`（`BindBool` / `BindIntRange` 等），以及面向零 DLL 引用跨模组联动的 `Interop`（`RegisterCommand` / `TryInvoke` / `Subscribe` / `Publish` / `PublishService`）。Core 功能块和模块声明应优先使用 `Features.Register(id, displayName, initialize, priority, dependencies)` 与 `Modules.Register(id, displayName, initialize, dependencies)`（均支持带环检测的拓扑排序）；descriptor 对象保留为高级构造路径。
 
 - ProtoRegistration owns the author-facing data lifecycle. New examples should prefer `ProtoRegistration.Data(...)`, `ProtoRegistration.DataUpdates(...)`, and `ProtoRegistration.DataFinalFixes(...)` callbacks with `ProtoPhaseContext`; inside a phase callback, prefer typed `data.RegisterItem(ItemProto)`, `RegisterRecipe(RecipeProto)`, `RegisterTech(TechProto)`, and `RegisterTutorial(TutorialProto)` overloads because they return the original object for chaining; object-centric extension entries such as `ItemProto.RegisterItem(...)` remain useful outside phase callbacks when the caller already has the domain object; direct `RegisterItem(..., phase)` remains available as a lower-level and compatibility entry.
 - ProtoRegistration 负责作者侧数据生命周期。新示例应优先使用 `ProtoRegistration.Data(...)`、`ProtoRegistration.DataUpdates(...)` 和 `ProtoRegistration.DataFinalFixes(...)` 回调；阶段回调内部优先使用类型化 `data.RegisterItem(ItemProto)`、`RegisterRecipe(RecipeProto)`、`RegisterTech(TechProto)` 和 `RegisterTutorial(TutorialProto)` 重载，因为它们会返回原对象便于链式继续配置；回调外调用方已有领域对象时，`ItemProto.RegisterItem(...)` 等对象扩展入口仍然适用；直接 `RegisterItem(..., phase)` 继续作为低层和兼容入口保留。
@@ -225,8 +245,8 @@ DSPCore/
 - Achievement policy must keep local and platform achievements available. DSPCore blocks vanilla abnormality checks, and `Achievements.BlockCompetitiveUpload(...)` only blocks Milky Way / Steam leaderboard uploads. The old `disableAchievements` parameter remains as a compatibility name for competitive-upload blocking; new examples should prefer `BlockCompetitiveUpload` and `ShouldBlockCompetitiveUpload`.
 - 成就策略必须保持本地成就和平台成就可用。DSPCore 屏蔽原版异常检查；`Achievements.BlockCompetitiveUpload(...)` 只阻断 Milky Way / Steam 排行榜上传。旧 `disableAchievements` 参数仅作为竞争性上传阻断的兼容名称保留；新示例应优先使用 `BlockCompetitiveUpload` 和 `ShouldBlockCompetitiveUpload`。
 
-- Diagnostics owns author declaration quality checks. Startup runs built-in checks for registered proto IDs, item/recipe GridIndex reuse, custom tab references, tab icons, option pages, and basic localization language pairs. New mod-specific checks should use `Diagnostics.Warn(...)`, `Error(...)`, or `Info(...)` so reports appear in logs and `Errors.BuildDiagnosticText(...)`; do not use Diagnostics to disable runtime behavior.
-- Diagnostics 负责作者声明质量检查。启动期会检查已注册 Proto ID、物品/配方 GridIndex 复用、自定义分页引用、分页图标、配置页和本地化基础语言配对。新的模组专属检查应使用 `Diagnostics.Warn(...)`、`Error(...)` 或 `Info(...)`，让报告进入日志和 `Errors.BuildDiagnosticText(...)`；不要用 Diagnostics 禁用运行时行为。
+- Diagnostics owns author declaration quality checks. Post-`VFPreload` checks (`DiagnosticRuntime.RunPostLoadChecks()`) run after all mods finish registering protos/tabs/options and inspect registered proto IDs, item/recipe GridIndex reuse, custom tab references, tab icons, option pages, and basic localization language pairs. New mod-specific checks should use `Diagnostics.Warn(...)`, `Error(...)`, or `Info(...)` so reports appear in logs and `Errors.BuildDiagnosticText(...)`; do not use Diagnostics to disable runtime behavior.
+- Diagnostics 负责作者声明质量检查。内置检查在 `VFPreload` 后置阶段（`DiagnosticRuntime.RunPostLoadChecks()`）运行，等全部下游模组完成注册后再统一检查已注册 Proto ID、物品/配方 GridIndex 复用、自定义分页引用、分页图标、配置页和本地化基础语言配对。新的模组专属检查应使用 `Diagnostics.Warn(...)`、`Error(...)` 或 `Info(...)`，让报告进入日志和 `Errors.BuildDiagnosticText(...)`；不要用 Diagnostics 禁用运行时行为。
 
 - Preloader-injected fields are auxiliary interoperability markers. Runtime code must not compile directly against those injected fields because the referenced dumped `Assembly-CSharp.dll` may not contain them; use `InjectedFieldAccess` or reflection helpers instead.
 - Preloader 注入字段是辅助互操作 marker。运行时代码不能直接编译期访问这些注入字段，因为当前引用的 dumped `Assembly-CSharp.dll` 可能没有对应字段；必须使用 `InjectedFieldAccess` 或反射辅助层。
