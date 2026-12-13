@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
-using DSPCore;
 
 namespace DSPCore.LogicTests;
 
@@ -14,6 +13,16 @@ internal static partial class Program
 
     private static int Main()
     {
+        Run("Inventory Display Lifecycle", InventoryDisplayLifecycle);
+        Run("Fixed Proto Declarations", FixedProtoDeclarations);
+        Run("Cargo Color Projection", CargoColorProjection);
+        Run("Localization Tables", LocalizationTables);
+        Run("Session Subscriptions", SessionSubscriptions);
+        Run("Multiplayer Context Dispatch", MultiplayerContextDispatch);
+        Run("Nebula Routing", NebulaRouting);
+        Run("Legacy Native Precedence", LegacyNativePrecedence);
+        Run("Legacy Inspection And Limits", LegacyInspectionAndLimits);
+        Run("Legacy Malformed Files", LegacyMalformedFiles);
         Run("BuildBar conflicts and overrides", BuildBarConflictsAndOverrides);
         Run("Stable proto ID mapping", StableProtoIdMapping);
         Run("Options import and export", OptionsImportAndExport);
