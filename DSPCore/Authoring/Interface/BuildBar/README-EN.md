@@ -2,6 +2,10 @@
 
 Inventory mods can call `InventoryDisplay.Register(ownerModGuid, count, owns)`. Extended rows show the total count and allow owned items, as does the item picker. Queries must be read-only. Consumption stays with the mod. The same owner may update callbacks. A second owner gets `false`.
 
+Each provider returns a complete total. DSPCore accepts one provider at a time to avoid double counting the backpack. Registration survives save changes. Call `InventoryDisplay.Unregister(ownerModGuid)` on unload with the same GUID. It returns `true` on removal.
+
+If `owns` throws, the item is treated as unowned. If `count` throws, the build bar uses the vanilla backpack count. Each callback logs at most one warning per registration. Queries continue so transient failures can recover.
+
 The BuildBar block lets a mod place an existing item on a quick build bar slot. It does not create items; it maps an existing `ItemProto` or item id to a `category`, `row`, and `index` slot, then projects those bindings to the game build menu.
 
 ## What This Block Gives You

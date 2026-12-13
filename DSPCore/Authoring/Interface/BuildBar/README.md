@@ -2,6 +2,10 @@
 
 库存模组可调用 `InventoryDisplay.Register(ownerModGuid, count, owns)`。扩展行显示总数，持有的物品也可在扩展行和物品选择器中使用。回调只查询库存，实际取物仍由模组处理。同一作者可更新回调，其他作者重复注册返回 `false`。
 
+每个提供方都返回完整库存总数。为避免重复计算背包，DSPCore 同时只接受一个提供方。切档时保留注册，模组卸载时用同一 GUID 调用 `InventoryDisplay.Unregister(ownerModGuid)`。成功释放返回 `true`。
+
+`owns` 抛异常时按未持有处理，`count` 抛异常时回退到原版背包数量。每次注册后两个回调各自最多警告一次，后续查询继续调用，库存就绪后可自行恢复。
+
 BuildBar 模块让模组把已有物品放到快捷建造栏指定位置。它不负责创建物品，而是把你已经创建或拿到的 `ItemProto` / item id 映射到 `category`、`row`、`index` 槽位，并在游戏 UI 加载时把这些绑定投射到建造栏。
 
 ## 这个模块带来什么便利
