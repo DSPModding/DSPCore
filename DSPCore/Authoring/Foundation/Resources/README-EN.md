@@ -1,5 +1,7 @@
 # Resources
 
+`LocalizationTable.Register(key, translations, ownerModGuid)` takes a translation dictionary. `RegisterAll(table, ownerModGuid)` accepts a table indexed by key. Use language codes such as `zhCN` or `enUS`, or numeric LCID strings. Blank values and unknown language codes are skipped.
+
 The Resources block records shared resource declarations and applies localization entries to DSP `Localization` data. It is for resource metadata and multilingual text that other authoring capabilities or systems consume, not for feature-specific runtime behavior.
 
 ## What This Block Gives You

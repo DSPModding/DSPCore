@@ -1,5 +1,7 @@
 # BuildBar
 
+Inventory mods can call `InventoryDisplay.Register(ownerModGuid, count, owns)`. Extended rows show the total count and allow owned items, as does the item picker. Queries must be read-only. Consumption stays with the mod. The same owner may update callbacks. A second owner gets `false`.
+
 The BuildBar block lets a mod place an existing item on a quick build bar slot. It does not create items; it maps an existing `ItemProto` or item id to a `category`, `row`, and `index` slot, then projects those bindings to the game build menu.
 
 ## What This Block Gives You

@@ -1,5 +1,7 @@
 # 按键
 
+先登记多语词条，再将词条键传给 `displayName`。按键页会复用该键的所有语言。找不到词条时，中文和英文均显示传入的文字。
+
 KeyBinds 模块让模组声明默认快捷键、触发时机和回调，由 DSPCore 在运行时轮询并调用你的逻辑。普通快捷键用 `KeyBinds.Register(id, ownerModGuid, displayName, defaultKey, callback, ...)`；需要传递完整描述对象时再使用 `KeyBindDescriptor`。
 
 ## 这个模块带来什么便利

@@ -133,8 +133,17 @@ internal static class KeyBindRuntime
                 descriptor.ConflictGroup);
             keys.Add(builtInKey);
             RegisteredKeys[descriptorKey] = builtInKey;
-            DspCore.Resources.RegisterLocalization(new LocalizationEntry("KEY" + keyName, "zhCN", descriptor.DisplayName, descriptor.OwnerModGuid));
-            DspCore.Resources.RegisterLocalization(new LocalizationEntry("KEY" + keyName, "enUS", descriptor.DisplayName, descriptor.OwnerModGuid));
+            var targetKey = "KEY" + keyName;
+            var labels = DspCore.Resources.GetLocalizations().Where(entry => entry.Key == descriptor.DisplayName).ToArray();
+            if (labels.Length == 0)
+            {
+                DspCore.Resources.RegisterLocalization(new LocalizationEntry(targetKey, "zhCN", descriptor.DisplayName, descriptor.OwnerModGuid));
+                DspCore.Resources.RegisterLocalization(new LocalizationEntry(targetKey, "enUS", descriptor.DisplayName, descriptor.OwnerModGuid));
+            }
+            else if (targetKey != descriptor.DisplayName)
+            {
+                foreach (var label in labels) DspCore.Resources.RegisterLocalization(label with { Key = targetKey });
+            }
         }
 
         DSPGame.key.builtinKeys = keys.ToArray();

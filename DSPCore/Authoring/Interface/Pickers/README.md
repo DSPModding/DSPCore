@@ -1,5 +1,7 @@
 # 选择器请求
 
+需要立即定位窗口时，在主线程用 `Pickers.OpenItem(position, onReturn, showLocked)` 或 `Pickers.OpenRecipe(position, onReturn, filter, ownerModGuid)`。配方过滤在解锁判断之后执行，原始回调可用于识别自己的窗口。窗口已打开时新请求收到空结果。
+
 Pickers 模块让模组从自己的 UI 或流程中请求打开原版物品、配方或信号选择器，并通过回调拿到玩家选择结果。
 
 它不负责物品/配方的注册位置模型。作者注册物品或配方时仍应使用 `GridIndex`；需要新页面时先通过 Tabs 取得 `TabSlot`。

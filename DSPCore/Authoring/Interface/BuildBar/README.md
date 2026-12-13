@@ -1,5 +1,7 @@
 # 建造栏
 
+库存模组可调用 `InventoryDisplay.Register(ownerModGuid, count, owns)`。扩展行显示总数，持有的物品也可在扩展行和物品选择器中使用。回调只查询库存，实际取物仍由模组处理。同一作者可更新回调，其他作者重复注册返回 `false`。
+
 BuildBar 模块让模组把已有物品放到快捷建造栏指定位置。它不负责创建物品，而是把你已经创建或拿到的 `ItemProto` / item id 映射到 `category`、`row`、`index` 槽位，并在游戏 UI 加载时把这些绑定投射到建造栏。
 
 ## 这个模块带来什么便利

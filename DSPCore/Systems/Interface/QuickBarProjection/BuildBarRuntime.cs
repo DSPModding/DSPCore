@@ -288,7 +288,7 @@ internal static class BuildBarRuntime
             }
 
             var unlocked = history != null && history.ItemUnlocked(item.ID);
-            var interactable = unlocked || sandboxInstant;
+            var interactable = unlocked || sandboxInstant || InventoryDisplay.HasItem(item.ID);
             if (!entry.HasRenderedState || entry.LastInteractable != interactable)
             {
                 uiButton.button.interactable = interactable;
@@ -518,7 +518,7 @@ internal static class BuildBarRuntime
     {
         try
         {
-            return GameMain.mainPlayer?.package?.GetItemCount(itemId) ?? 0;
+            return InventoryDisplay.Count(itemId) ?? GameMain.mainPlayer?.package?.GetItemCount(itemId) ?? 0;
         }
         catch
         {

@@ -1,5 +1,7 @@
 # KeyBinds
 
+Register translations before passing the key as `displayName`. The control page uses all registered languages. Plain text remains the fallback for Chinese and English.
+
 The KeyBinds block lets a mod declare a default key binding, trigger timing, and callback. DSPCore polls the binding at runtime and invokes your logic. Ordinary bindings use `KeyBinds.Register(id, ownerModGuid, displayName, defaultKey, callback, ...)`; use `KeyBindDescriptor` when code needs to pass full descriptor objects around.
 
 ## What This Block Gives You

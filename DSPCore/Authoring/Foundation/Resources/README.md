@@ -1,5 +1,7 @@
 # 资源与本地化
 
+`LocalizationTable.Register(key, translations, ownerModGuid)` 接受一个词条的多语字典。`RegisterAll(table, ownerModGuid)` 接受以词条键索引的整张表。语言用 `zhCN`、`enUS` 等代码或数字 LCID 字符串。空文本和未知语言代码会跳过。
+
 Resources 模块记录模组共享资源声明，并把本地化条目写入 DSP 的 `Localization` 数据。它适合放“其他功能块会引用的资源信息”和“多语言文本”，不是具体功能逻辑的运行时。
 
 ## 这个模块带来什么便利

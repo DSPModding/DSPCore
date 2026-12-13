@@ -1,5 +1,7 @@
 # Picker Requests
 
+For immediate positioning on the main thread use `Pickers.OpenItem(position, onReturn, showLocked)` or `Pickers.OpenRecipe(position, onReturn, filter, ownerModGuid)`. Recipe filtering follows unlock checks and preserves callback identity. An already open window causes a null result.
+
 The Pickers block lets a mod request a vanilla item, recipe, or signal picker from its own UI or flow, then receive the player's selection through a callback.
 
 It does not own the item or recipe registration-position model. Authors still set `GridIndex` when registering items or recipes; when they need a new page, they get a `TabSlot` from Tabs first.

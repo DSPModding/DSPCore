@@ -62,6 +62,13 @@ internal static class PickerRuntime
     private static PickerRequest? activeRecipeRequest;
     private static PickerRequest? activeSignalRequest;
 
+    internal static void OpenRecipe(Vector2 position, Action<RecipeProto> onReturn, PickerRequest request)
+    {
+        var picker = UIRoot.instance?.uiGame?.recipePicker;
+        if (picker != null && picker.inited && !picker.active) activeRecipeRequest = request;
+        UIRecipePicker.Popup(position, onReturn);
+    }
+
     public static void Update()
     {
         if (!DspCore.Pickers.HasPending)
@@ -377,7 +384,7 @@ internal static class PickerRuntime
             return true;
         }
 
-        return GameMain.history != null && GameMain.history.ItemUnlocked(item.ID);
+        return GameMain.history != null && (GameMain.history.ItemUnlocked(item.ID) || InventoryDisplay.HasItem(item.ID));
     }
 
     private static bool ShouldShowRecipe(RecipeProto? recipe, int currentPage, ERecipeType filter)
