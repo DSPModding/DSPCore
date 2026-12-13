@@ -15,6 +15,8 @@ internal static class LocalizationRuntime
     private static readonly System.Reflection.FieldInfo? NamesIndexerField = AccessTools.Field(typeof(Localization), "namesIndexer");
     private static readonly System.Reflection.FieldInfo? StringsField = AccessTools.Field(typeof(Localization), "strings");
     private static readonly System.Reflection.FieldInfo? FloatsField = AccessTools.Field(typeof(Localization), "floats");
+    private static readonly System.Reflection.FieldInfo? CurrentStringsField = AccessTools.Field(typeof(Localization), "currentStrings");
+    private static readonly System.Reflection.FieldInfo? CurrentFloatsField = AccessTools.Field(typeof(Localization), "currentFloats");
     private static bool localeOverridesLoaded;
 
     public static void Initialize()
@@ -30,51 +32,40 @@ internal static class LocalizationRuntime
             return;
         }
 
-        foreach (var key in GetAllLocalizationEntries().Select(item => item.Key).Distinct(StringComparer.Ordinal))
+        foreach (var entry in GetAllLocalizationEntries())
         {
-            if (!namesIndexer.ContainsKey(key))
-            {
-                namesIndexer.Add(key, namesIndexer.Count);
-            }
+            if (!namesIndexer.ContainsKey(entry.Key)) namesIndexer.Add(entry.Key, namesIndexer.Count);
         }
     }
 
     public static void ApplyLanguage(int index)
     {
-        var stringsArray = GetStringsArray();
-        var namesIndexer = GetNamesIndexer();
-        if (Localization.Languages == null || stringsArray == null || namesIndexer == null || index < 0 || index >= Localization.Languages.Length)
-        {
-            return;
-        }
+        var strings = GetStringsArray();
+        var names = GetNamesIndexer();
+        var languages = Localization.Languages;
+        if (languages == null || strings == null || names == null || (uint)index >= (uint)languages.Length
+            || index >= strings.Length || strings[index] == null) return;
 
+        // All loaded languages share namesIndexer. A late key must be safe even in the active language.
         AddKeys();
-        var language = Localization.Languages[index];
-        var languageId = language.lcId;
-        var entries = GetEffectiveLocalizations(languageId);
-        if (entries.Count == 0)
+        var floats = GetFloatsArray();
+        var entries = GetAllLocalizationEntries().ToArray();
+        for (var i = 0; i < strings.Length && i < languages.Length; i++)
         {
-            return;
-        }
-
-        var strings = stringsArray[index];
-        if (strings == null)
-        {
-            return;
-        }
-
-        EnsureLanguageArraySize(index, namesIndexer.Count);
-        stringsArray = GetStringsArray();
-        strings = stringsArray![index];
-
-        foreach (var entry in entries)
-        {
-            if (!namesIndexer.TryGetValue(entry.Key, out var keyIndex))
+            if (strings[i] == null || i != index && strings[i].Length >= names.Count) continue;
+            ResizeLanguage(strings, i, names.Count, CurrentStringsField);
+            if (floats != null && i < floats.Length && floats[i] != null)
             {
-                continue;
+                ResizeLanguage(floats, i, names.Count, CurrentFloatsField);
             }
 
-            strings[keyIndex] = entry.Value;
+            // Match vanilla's key fallback. Player overrides follow author entries.
+            foreach (var entry in entries)
+            {
+                var slot = names[entry.Key];
+                if (LocalizationLanguages.ResolveId(entry.Language) == languages[i].lcId) strings[i][slot] = entry.Value;
+                else strings[i][slot] ??= entry.Key;
+            }
         }
     }
 
@@ -151,44 +142,17 @@ internal static class LocalizationRuntime
         return DspCore.Resources.GetLocalizations().Concat(DspCore.Resources.GetLocalizationOverrides());
     }
 
-    private static IReadOnlyCollection<LocalizationEntry> GetEffectiveLocalizations(int languageId)
-    {
-        var result = new Dictionary<string, LocalizationEntry>(StringComparer.Ordinal);
-        foreach (var entry in DspCore.Resources.GetLocalizations().Where(item => LocalizationLanguages.ResolveId(item.Language) == languageId))
-        {
-            result[entry.Key] = entry;
-        }
-
-        foreach (var entry in DspCore.Resources.GetLocalizationOverrides().Where(item => LocalizationLanguages.ResolveId(item.Language) == languageId))
-        {
-            result[entry.Key] = entry;
-        }
-
-        return result.Values;
-    }
-
     private static string GetLocaleDirectory()
     {
         return Path.Combine(Paths.ConfigPath, LocaleDirectory);
     }
 
-    private static void EnsureLanguageArraySize(int index, int size)
+    private static void ResizeLanguage<T>(T[][] arrays, int index, int size, System.Reflection.FieldInfo? current)
     {
-        var stringsArray = GetStringsArray();
-        if (stringsArray != null && stringsArray[index].Length < size)
-        {
-            var strings = stringsArray[index];
-            Array.Resize(ref strings, size);
-            stringsArray[index] = strings;
-        }
-
-        var floatsArray = GetFloatsArray();
-        if (floatsArray != null && floatsArray[index] != null && floatsArray[index].Length < size)
-        {
-            var floats = floatsArray[index];
-            Array.Resize(ref floats, size);
-            floatsArray[index] = floats;
-        }
+        var previous = arrays[index];
+        if (previous.Length >= size) return;
+        Array.Resize(ref arrays[index], size);
+        if (ReferenceEquals(current?.GetValue(null), previous)) current!.SetValue(null, arrays[index]);
     }
 
     private static Dictionary<string, int>? GetNamesIndexer()

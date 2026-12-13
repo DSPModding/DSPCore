@@ -221,7 +221,7 @@ internal static class StableProtoIdRuntime
             }
 
             var preferred = stableId.PreferredId > 0 ? stableId.PreferredId : currentId;
-            var resolved = IsValidRuntimeId(kind, preferred) && !IsUsed(preferred, ldbUsed, registeredUsed)
+            var resolved = IsAvailable(kind, preferred, ldbUsed, registeredUsed)
                 ? preferred
                 : Allocate(kind, ldbUsed, registeredUsed);
 
@@ -285,7 +285,7 @@ internal static class StableProtoIdRuntime
         }
 
         var preferred = entry.StableId.PreferredId > 0 ? entry.StableId.PreferredId : proto.ID;
-        var resolved = IsValidRuntimeId(kind, preferred) && !used.Contains(preferred)
+        var resolved = IsAvailable(kind, preferred, used, null)
             ? preferred
             : Allocate(kind, used);
         SetMappingUnlocked(kind, entry.OwnerModGuid, entry.StableId.Key, resolved);
@@ -300,6 +300,12 @@ internal static class StableProtoIdRuntime
     internal static bool IsValidRuntimeId(ProtoKind kind, int id)
     {
         return id > 0 && id <= GetMaxSafeId(kind);
+    }
+
+    // Reserve persisted identities even when their owners register later in the batch.
+    private static bool IsAvailable(ProtoKind kind, int id, HashSet<int> primary, HashSet<int>? secondary)
+    {
+        return IsValidRuntimeId(kind, id) && !ReverseMappings.ContainsKey((kind, id)) && !IsUsed(id, primary, secondary);
     }
 
     private static bool IsUsed(int candidate, HashSet<int> primary, HashSet<int>? secondary)
@@ -359,7 +365,7 @@ internal static class StableProtoIdRuntime
 
         for (var candidate = startCandidate; candidate <= maxSafeId; candidate++)
         {
-            if (!IsUsed(candidate, primaryUsed, secondaryUsed))
+            if (IsAvailable(kind, candidate, primaryUsed, secondaryUsed))
             {
                 if (batchNextCandidateByKind != null)
                 {
@@ -372,7 +378,7 @@ internal static class StableProtoIdRuntime
 
         for (var candidate = SafeCustomIdStart; candidate < startCandidate && candidate <= maxSafeId; candidate++)
         {
-            if (!IsUsed(candidate, primaryUsed, secondaryUsed))
+            if (IsAvailable(kind, candidate, primaryUsed, secondaryUsed))
             {
                 if (batchNextCandidateByKind != null)
                 {
@@ -385,7 +391,7 @@ internal static class StableProtoIdRuntime
 
         for (var candidate = SafeCustomIdStart - 1; candidate >= MinFallbackId; candidate--)
         {
-            if (!IsUsed(candidate, primaryUsed, secondaryUsed))
+            if (IsAvailable(kind, candidate, primaryUsed, secondaryUsed))
             {
                 return candidate;
             }
@@ -438,6 +444,13 @@ internal static class StableProtoIdRuntime
     private static void SetMappingUnlocked(ProtoKind kind, string ownerModGuid, string stableKey, int runtimeId)
     {
         var key = MakeKey(kind, ownerModGuid, stableKey);
+        if (Mappings.TryGetValue(key, out var oldId) && oldId != runtimeId
+            && ReverseMappings.TryGetValue((kind, oldId), out var old)
+            && old.OwnerModGuid == ownerModGuid.Trim() && old.StableKey == stableKey.Trim())
+        {
+            ReverseMappings.Remove((kind, oldId));
+        }
+
         Mappings[key] = runtimeId;
         IndexReverseUnlocked(kind, ownerModGuid, stableKey, runtimeId);
         dirty = true;
@@ -498,7 +511,7 @@ internal static class StableProtoIdRuntime
 
             var key = parts[0] + "\t" + parts[1] + "\t" + parts[2];
             Mappings[key] = id;
-            if (Enum.TryParse<ProtoKind>(parts[0], out var kind) && id > 0)
+            if (Enum.TryParse<ProtoKind>(parts[0], out var kind) && IsValidRuntimeId(kind, id))
             {
                 ReverseMappings[(kind, id)] = (parts[1], parts[2]);
             }

@@ -116,6 +116,7 @@ Language suffixes support `zhCN`, `enUS`, `frFR`, `deDE`, `esES`, `jaJA`, `koKO`
 - At startup, DSPCore reads `DSPCore/Locales/locale-*.tsv` and registers player overrides into DSPCore's own localization index.
 - Localization keys are added to DSP `Localization.namesIndexer`.
 - When a language is applied, DSPCore selects entries matching the current language LCID and writes values into `Localization.strings`; if a player file and an author entry both define the same key, the player file wins.
+- When adding keys to loaded languages, DSPCore updates the active language's array references. Missing translations show the key, and existing translations and player overrides are preserved.
 - `Translate(...)` / `TryTranslate(...)` read DSPCore's own live localization index, so newly registered entries are visible immediately and player file overrides are returned first.
 - If the language arrays are too short, DSPCore expands the corresponding strings / floats arrays.
 

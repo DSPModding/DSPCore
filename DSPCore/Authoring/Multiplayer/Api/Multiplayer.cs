@@ -256,7 +256,7 @@ public static class Multiplayer
     /// <param name="requestId">请求 ID。Request ID.</param>
     /// <param name="planetId">星球 ID。Planet ID.</param>
     /// <param name="payload">导出的负载。Exported payload.</param>
-    /// <returns>找到声明时返回 true。Returns true when a declaration was found.</returns>
+    /// <returns>找到声明并成功导出时返回 true。Returns true when the declaration exists and export succeeds.</returns>
     public static bool TryExportPlanetData(string requestId, int planetId, out byte[] payload)
     {
         return MultiplayerRuntime.TryExportPlanetData(requestId, planetId, out payload);

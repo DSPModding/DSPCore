@@ -47,20 +47,10 @@ internal static class GlobalSaveRuntime
         var path = GetPath();
         try
         {
-            var writtenBlocks = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            using var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
-            using var writer = new BinaryWriter(stream, Utf8, true);
-            writer.Write('D');
-            writer.Write('S');
-            writer.Write('P');
-            writer.Write('G');
-            writer.Write(SaveFileVersion);
-            writer.Write(registrations.Length);
-
+            // Keep file-only blocks and the last good value when a handler fails to export.
+            var writtenBlocks = new Dictionary<string, byte[]>(Blocks, StringComparer.Ordinal);
             foreach (var registration in registrations)
             {
-                writer.Write(registration.ModGuid);
                 try
                 {
                     using var buffer = new MemoryStream();
@@ -69,19 +59,32 @@ internal static class GlobalSaveRuntime
                         registration.Handler.Export(blockWriter);
                     }
 
-                    var data = buffer.ToArray();
-                    writer.Write(data.Length);
-                    writer.Write(data);
-                    writtenBlocks[registration.ModGuid] = data;
+                    writtenBlocks[registration.ModGuid] = buffer.ToArray();
                 }
                 catch (Exception ex)
                 {
                     DspCore.Errors.ReportException(registration.ModGuid, ex);
                     DspCore.Logger?.LogError($"{registration.ModGuid} global save export failed: {ex}");
-                    writer.Write(0);
-                    writtenBlocks[registration.ModGuid] = Array.Empty<byte>();
                 }
             }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            SaveRuntime.WriteAtomically(path, stream =>
+            {
+                using var writer = new BinaryWriter(stream, Utf8, true);
+                writer.Write('D');
+                writer.Write('S');
+                writer.Write('P');
+                writer.Write('G');
+                writer.Write(SaveFileVersion);
+                writer.Write(writtenBlocks.Count);
+                foreach (var block in writtenBlocks.OrderBy(item => item.Key, StringComparer.Ordinal))
+                {
+                    writer.Write(block.Key);
+                    writer.Write(block.Value.Length);
+                    writer.Write(block.Value);
+                }
+            });
 
             Blocks.Clear();
             foreach (var block in writtenBlocks)
@@ -162,8 +165,7 @@ internal static class GlobalSaveRuntime
             for (var i = 0; i < count; i++)
             {
                 var modGuid = reader.ReadString();
-                var length = reader.ReadInt32();
-                Blocks[modGuid] = reader.ReadBytes(Math.Max(0, length));
+                Blocks[modGuid] = SaveBlockFormat.ReadPayload(reader);
             }
         }
         catch (Exception ex)

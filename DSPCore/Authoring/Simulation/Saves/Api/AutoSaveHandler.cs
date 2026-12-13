@@ -38,6 +38,12 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
         this.migrate = migrate;
         this.intoOtherSave = intoOtherSave;
         members = DiscoverMembers(typeof(TState));
+        var visiting = new HashSet<Type> { typeof(TState) };
+        foreach (var member in members)
+        {
+            EnsureSupportedType(member.ValueType, member.Tag, visiting);
+        }
+
         defaults = members.ToDictionary(
             member => member.Tag,
             member => CloneValue(member.ValueType, member.GetValue(state)),
@@ -144,7 +150,7 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
         return bindings.OrderBy(member => member.Order).ThenBy(member => member.Tag, StringComparer.Ordinal).ToList();
     }
 
-    private static void EnsureSupportedType(Type type, string memberName, HashSet<Type>? visiting = null)
+    private static void EnsureSupportedType(Type type, string memberName, HashSet<Type> visiting)
     {
         if (IsScalarType(type))
         {
@@ -178,10 +184,9 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
 
         if (IsNestedSaveObject(type))
         {
-            visiting ??= new HashSet<Type>();
             if (!visiting.Add(type))
             {
-                return;
+                throw new InvalidOperationException($"Recursive auto save member {memberName} references {type.FullName}.");
             }
 
             foreach (var nested in DiscoverMembers(type))
@@ -189,6 +194,7 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
                 EnsureSupportedType(nested.ValueType, $"{type.Name}.{nested.Tag}", visiting);
             }
 
+            visiting.Remove(type);
             return;
         }
 
@@ -544,6 +550,12 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
                 return null;
             }
 
+            // Every supported element consumes at least one byte in its enclosing tagged block.
+            if (length > reader.BaseStream.Length - reader.BaseStream.Position)
+            {
+                throw new InvalidDataException($"Invalid auto save array length {length}.");
+            }
+
             var elementType = valueType.GetElementType()!;
             var array = Array.CreateInstance(elementType, length);
             for (var i = 0; i < length; i++)
@@ -655,7 +667,6 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
 
         public static MemberBinding ForField(CoreSaveFieldAttribute attribute, FieldInfo field)
         {
-            EnsureSupportedType(field.FieldType, field.Name);
             return new MemberBinding(
                 attribute.Tag,
                 attribute.Order,
@@ -666,7 +677,6 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
 
         public static MemberBinding ForProperty(CoreSaveFieldAttribute attribute, PropertyInfo property)
         {
-            EnsureSupportedType(property.PropertyType, property.Name);
             return new MemberBinding(
                 attribute.Tag,
                 attribute.Order,

@@ -24,6 +24,8 @@ GalaxySystems.RegisterGalaxy<ExampleGalaxySystem>(
 - Planet factory logic belongs in the Planets module.
 - System IDs must stay stable.
 
+Each galaxy and star system instance initializes once in a new game. Leaving the game clears the session's system references and pending data.
+
 ## Examples
 
 - `Examples/GalaxyLifecycle.md`

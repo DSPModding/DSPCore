@@ -29,6 +29,8 @@ Blueprints.Register(
 - `BlockId` 必须长期稳定。
 - DSPCore 只管理参数块的搬运和分发，不理解具体业务语义。
 
+原版蓝图用有符号 16 位整数保存每栋建筑的参数数量。原版参数与全部扩展块合计超过 `32767` 个整数时，DSPCore 会保留原版参数，跳过该建筑的全部扩展块并记录警告。
+
 ## 示例
 
 - `Examples/BuildingParameters.md`

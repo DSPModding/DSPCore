@@ -278,7 +278,7 @@ public sealed class ResourceRegistry
     /// <returns>资源描述快照。Snapshot of resource descriptors.</returns>
     public IReadOnlyCollection<ResourceDescriptor> GetResources()
     {
-        return resources.Values;
+        return resources.Values.ToArray();
     }
 
     /// <summary>

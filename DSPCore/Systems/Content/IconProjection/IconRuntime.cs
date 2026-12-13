@@ -9,7 +9,7 @@ namespace DSPCore;
 
 internal static class IconRuntime
 {
-    private static readonly Dictionary<string, Sprite> SpriteCache = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, (IconDescriptor Descriptor, Sprite Sprite)> SpriteCache = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, AssetBundle> AssetBundleCache = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, Assembly?> AssemblyCache = new(StringComparer.Ordinal);
     private static readonly Dictionary<Type, FieldInfo?> IconSpriteFields = new();
@@ -44,23 +44,34 @@ internal static class IconRuntime
 
     public static Sprite? ResolveSprite(IconDescriptor icon)
     {
-        if (SpriteCache.TryGetValue(icon.Id, out var cached))
+        HashSet<string>? visited = null;
+        while (true)
         {
-            return cached;
-        }
+            // A mount can be replaced without changing the descriptor or the fallback chain.
+            if (VirtualIcons.TryGet(icon.VirtualPath ?? icon.AssetPath, out var mounted)) return mounted;
+            if (SpriteCache.TryGetValue(icon.Id, out var cached) && ReferenceEquals(cached.Descriptor, icon) && cached.Sprite != null)
+            {
+                return cached.Sprite;
+            }
 
-        var sprite = LoadSprite(icon);
-        if (sprite == null && icon.FallbackIconId != null && DspCore.Icons.TryGet(icon.FallbackIconId, out var fallback))
-        {
-            sprite = ResolveSprite(fallback);
-        }
+            var sprite = LoadSprite(icon);
+            if (sprite != null)
+            {
+                SpriteCache[icon.Id] = (icon, sprite);
+                return sprite;
+            }
 
-        if (sprite != null)
-        {
-            SpriteCache[icon.Id] = sprite;
-        }
+            if (icon.FallbackIconId == null || !DspCore.Icons.TryGet(icon.FallbackIconId, out var fallback)) return null;
+            visited ??= new HashSet<string>(StringComparer.Ordinal);
+            visited.Add(icon.Id);
+            if (visited.Contains(fallback.Id))
+            {
+                DspCore.Logger?.LogWarning($"Icon fallback cycle at {fallback.Id} from {fallback.OwnerModGuid}.");
+                return null;
+            }
 
-        return sprite;
+            icon = fallback;
+        }
     }
 
     private static Sprite? LoadSprite(IconDescriptor icon)
@@ -69,11 +80,6 @@ internal static class IconRuntime
         if (string.IsNullOrWhiteSpace(assetPath))
         {
             return null;
-        }
-
-        if (VirtualIcons.TryGet(icon.VirtualPath ?? assetPath, out var mounted))
-        {
-            return mounted;
         }
 
         if (IconAssetPaths.TryParseAssemblyFile(assetPath, out var dllPath, out var manifestName))

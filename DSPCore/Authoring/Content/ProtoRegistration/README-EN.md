@@ -53,14 +53,14 @@ ProtoRegistration.Register(typeof(ItemProto), itemProto, "com.example.my-mod", C
 
 ## Capability: Use Stable Proto Identity
 
-New content should prefer stable identity registration. `key` is stable inside your mod. `preferredId` is only a preferred candidate and may be any positive int ID. If that int ID is already used by vanilla data or another mod, DSPCore allocates another available ID at or above `12000`. The final mapping is written to `DSPCore/StableProtoIds.tsv` under the BepInEx config directory and reused on later launches.
+Use a stable `key` within your mod for new content. DSPCore reuses valid mappings in `DSPCore/StableProtoIds.tsv` under the BepInEx config directory and reserves IDs for mods that register later. If `preferredId` is out of range or taken, items, recipes, techs and tutorials use free IDs in `9000..11999`, then `100..8999` if necessary. Signal IDs are capped at `59999`.
 
 ```csharp
 ProtoRegistration.Data("com.example.my-mod", data =>
 {
     data.RegisterItem(
             itemProto,
-            ProtoStableId.Of("example-machine", preferredId: 12001),
+            ProtoStableId.Of("example-machine", preferredId: 9501),
             "Declare stable machine item")
         .SetBuildBar(category: 3, row: 1, index: 5);
 });
@@ -69,7 +69,7 @@ ProtoRegistration.Data("com.example.my-mod", data =>
 If a stable key was renamed in a newer version, pass the old key as an alias:
 
 ```csharp
-ProtoStableId.Of("example-machine-v2", preferredId: 12001, "example-machine");
+ProtoStableId.Of("example-machine-v2", preferredId: 9501, "example-machine");
 ```
 
 Direct entries also support stable identity:
@@ -78,7 +78,7 @@ Direct entries also support stable identity:
 ProtoRegistration.RegisterRecipe(
     recipeProto,
     "com.example.my-mod",
-    ProtoStableId.Of("example-machine-recipe", preferredId: 12002));
+    ProtoStableId.Of("example-machine-recipe", preferredId: 9502));
 ```
 
 Registrations without a stable identity still use the supplied `Proto.ID`. If they duplicate existing LDB data or another registration in the `Data` phase, DSPCore treats that as a registration error instead of silently replacing existing content. Cross-mod mutation or explicit replacement belongs in `DataUpdates` / `DataFinalFixes`.

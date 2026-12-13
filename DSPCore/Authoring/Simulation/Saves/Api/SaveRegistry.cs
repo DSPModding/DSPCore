@@ -46,6 +46,6 @@ public sealed class SaveRegistry
     /// <returns>注册快照。Snapshot of registrations.</returns>
     public IReadOnlyCollection<SaveRegistration> GetAll()
     {
-        return handlers.Values;
+        return new List<SaveRegistration>(handlers.Values);
     }
 }

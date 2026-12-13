@@ -63,6 +63,8 @@ if (Multiplayer.TryExportPlanetData("com.example.planet-state", planetId, out by
 
 Adapters can also use `TryGetPacket(...)`, `TryGetHostRelay(...)`, and `TryGetPlanetDataRequest(...)` to query one declaration by stable id, or `TryGetClientSaveInitializer(...)` to query a client missing-save initializer by owner GUID.
 
+`TryExportPlanetData(...)` returns `false` if export throws. Adapters should skip the reply in that case. A successful export may have an empty payload. Client missing-save initialization uses a snapshot, so handlers registered during a callback take effect on the next invocation.
+
 ## Boundaries
 
 - The main `DSPCore` project does not reference Nebula directly. Real Nebula packet send/receive behavior is implemented by `DSPCore.NebulaAdapter`.

@@ -63,6 +63,8 @@ if (Multiplayer.TryExportPlanetData("com.example.planet-state", planetId, out by
 
 适配器也可以用 `TryGetPacket(...)`、`TryGetHostRelay(...)`、`TryGetPlanetDataRequest(...)` 按稳定 ID 查询单个声明，或用 `TryGetClientSaveInitializer(...)` 按 owner GUID 查询客户端缺失存档初始化声明。
 
+`TryExportPlanetData(...)` 在导出异常时返回 `false`，适配器应跳过回复。成功导出允许空负载。客户端缺档初始化按本次调用开始时的快照执行，回调中新注册的处理器下次生效。
+
 ## 边界
 
 - `DSPCore` 主项目不直接引用 Nebula；真实 Nebula packet 发送和接收由 `DSPCore.NebulaAdapter` 完成。

@@ -24,6 +24,8 @@ GalaxySystems.RegisterGalaxy<ExampleGalaxySystem>(
 - 星球工厂级逻辑应使用 Planets 模块。
 - system ID 必须长期稳定。
 
+新游戏中，每个银河和恒星系统实例只初始化一次。退出当前游戏时，DSPCore 会清除该局的系统引用和待恢复数据。
+
 ## 示例
 
 - `Examples/GalaxyLifecycle.md`

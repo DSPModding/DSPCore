@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace DSPCore;
 
@@ -10,6 +11,7 @@ namespace DSPCore;
 public class GameEnumRegistry
 {
     private readonly Dictionary<string, RecipeTypeDescriptor> recipeTypes = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<int>> builderRecipeIds = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ItemTypeDescriptor> itemTypes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> recipeTypeRuntimeIds = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> itemTypeRuntimeIds = new(StringComparer.Ordinal);
@@ -26,7 +28,24 @@ public class GameEnumRegistry
             throw new ArgumentNullException(nameof(descriptor));
         }
 
+        builderRecipeIds.Remove(descriptor.Id);
         recipeTypes[descriptor.Id] = descriptor;
+    }
+
+    internal void BindRecipe(string id, string owner, string displayName, int recipeId, int[] assemblerItemIds)
+    {
+        // Builders contribute individual recipes. A direct Register still replaces the whole declaration.
+        recipeTypes.TryGetValue(id, out var previous);
+        if (!builderRecipeIds.TryGetValue(id, out var ids) || previous?.OwnerModGuid != owner)
+        {
+            ids = previous?.OwnerModGuid == owner && previous.RecipeIds != null
+                ? new HashSet<int>(previous.RecipeIds)
+                : new HashSet<int>();
+            builderRecipeIds[id] = ids;
+        }
+
+        ids.Add(recipeId);
+        recipeTypes[id] = new RecipeTypeDescriptor(id, owner, displayName, ids, assemblerItemIds);
     }
 
     /// <summary>
@@ -61,7 +80,9 @@ public class GameEnumRegistry
     /// <returns>配方类型描述快照。Snapshot of recipe type descriptors.</returns>
     public IReadOnlyCollection<RecipeTypeDescriptor> GetRecipeTypes()
     {
-        return recipeTypes.Values;
+        return recipeTypes.Values.Select(type => builderRecipeIds.TryGetValue(type.Id, out var ids)
+            ? type with { RecipeIds = ids.ToArray() }
+            : type).ToArray();
     }
 
     /// <summary>
@@ -71,7 +92,7 @@ public class GameEnumRegistry
     /// <returns>物品类型描述快照。Snapshot of item type descriptors.</returns>
     public IReadOnlyCollection<ItemTypeDescriptor> GetItemTypes()
     {
-        return itemTypes.Values;
+        return itemTypes.Values.ToArray();
     }
 
     /// <summary>

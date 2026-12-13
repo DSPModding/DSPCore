@@ -33,7 +33,7 @@ internal static class RecipeTypeRuntime
                     continue;
                 }
 
-                recipe.Type = ERecipeType.Custom;
+                recipe.Type = (ERecipeType)GameEnums.CustomRecipeTypeValue;
                 if (!RecipeToTypes.TryGetValue(recipeId, out var descriptors))
                 {
                     descriptors = new List<RecipeTypeDescriptor>();

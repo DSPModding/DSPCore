@@ -34,7 +34,8 @@ With `ModContext` (`var mod = DspCore.Bind(this);`), call `mod.RegisterCommand(.
 
 - **Naming convention**: Prefer `"{modGuid}:{action}"` for command IDs and topics to avoid collisions across mods.
 - **Repeated registration**: Re-registering the same `commandId` or `serviceId` replaces the prior entry; subscribing to a topic appends listeners in order.
-- **Thread safety and diagnostics**: Registry operations are lock-protected and exposed in `Errors.BuildDiagnosticText(...)` under the `Interop` section.
+- `Publish` uses a snapshot of the current subscriptions. Each handle removes only its own registration, even for duplicate callbacks. Disposing a handle repeatedly is safe.
+- `TryInvoke<TArg, TResult>` returns `false` without invoking a command that returns `void`. The `Interop` section of `Errors.BuildDiagnosticText(...)` lists registered services and commands.
 - **Out of scope**: Interop is in-process only (use `Multiplayer` for network transport) and does not structurally map unrelated private types; use primitives, `ValueTuple`, or dictionaries for zero-reference payloads.
 
 ## Examples

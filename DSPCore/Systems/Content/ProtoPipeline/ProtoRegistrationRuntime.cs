@@ -151,19 +151,19 @@ internal static class ProtoRegistrationRuntime
             }
         }
 
-        var itemArray = LDB.items?.dataArray;
+        var itemIndices = IndexById(LDB.items?.dataArray);
         foreach (var item in items)
         {
             NormalizeItemForPreload(item);
-            var index = FindArrayIndex(itemArray, item);
+            itemIndices.TryGetValue(item.ID, out var index);
             SafePreloadWithIndex(item, index);
         }
 
-        var recipeArray = LDB.recipes?.dataArray;
+        var recipeIndices = IndexById(LDB.recipes?.dataArray);
         foreach (var recipe in recipes)
         {
             NormalizeRecipeForPreload(recipe);
-            var index = FindArrayIndex(recipeArray, recipe);
+            recipeIndices.TryGetValue(recipe.ID, out var index);
             SafePreloadWithIndex(recipe, index);
         }
 
@@ -206,23 +206,17 @@ internal static class ProtoRegistrationRuntime
         }
     }
 
-    private static int FindArrayIndex<T>(T[]? array, T proto)
-        where T : Proto
+    internal static Dictionary<int, int> IndexById<T>(IReadOnlyList<T>? protos) where T : Proto
     {
-        if (array == null)
+        var indices = new Dictionary<int, int>(protos?.Count ?? 0);
+        if (protos == null) return indices;
+        for (var i = 0; i < protos.Count; i++)
         {
-            return 0;
+            var proto = protos[i];
+            if (proto != null && !indices.ContainsKey(proto.ID)) indices.Add(proto.ID, i);
         }
 
-        for (var i = 0; i < array.Length; i++)
-        {
-            if (ReferenceEquals(array[i], proto) || (array[i] != null && array[i].ID == proto.ID))
-            {
-                return i;
-            }
-        }
-
-        return 0;
+        return indices;
     }
 
     private static void SafePreload(Proto proto, string methodName)
@@ -484,8 +478,9 @@ internal static class ProtoRegistrationRuntime
         var phaseEntries = DspCore.ProtoRegistration.GetByPhase(phase)
             .Where(item => item.Proto is T)
             .ToArray();
-        StableProtoIdRuntime.Resolve(phaseEntries, list.Where(item => item != null).Select(item => item!.ID).ToArray());
-        EnsureNoImplicitDuplicateIds(list, phaseEntries, phase, typeof(T));
+        var indices = IndexById(list);
+        StableProtoIdRuntime.Resolve(phaseEntries, indices.Keys);
+        EnsureNoImplicitDuplicateIds(indices, phaseEntries, phase, typeof(T));
 
         foreach (var proto in protos)
         {
@@ -495,14 +490,14 @@ internal static class ProtoRegistrationRuntime
                 continue;
             }
 
-            var index = list.FindIndex(item => item != null && item.ID == typedProto.ID);
-            if (index >= 0)
+            if (indices.TryGetValue(typedProto.ID, out var index))
             {
                 list[index] = typedProto;
             }
             else
             {
                 index = list.Count;
+                indices.Add(typedProto.ID, index);
                 list.Add(typedProto);
             }
 
@@ -522,12 +517,11 @@ internal static class ProtoRegistrationRuntime
         RebuildDataIndices(protoSet);
     }
 
-    private static void EnsureNoImplicitDuplicateIds<T>(
-        IReadOnlyList<T> existing,
+    private static void EnsureNoImplicitDuplicateIds(
+        Dictionary<int, int> existing,
         IReadOnlyList<ProtoRegistrationEntry> entries,
         CoreDataPhase phase,
         Type protoType)
-        where T : Proto
     {
         var seen = new Dictionary<int, ProtoRegistrationEntry>();
         foreach (var entry in entries)
@@ -544,22 +538,7 @@ internal static class ProtoRegistrationRuntime
             }
 
             seen[proto.ID] = entry;
-        }
-
-        if (phase != CoreDataPhase.Data)
-        {
-            return;
-        }
-
-        var stableIds = new HashSet<int>(entries.Where(item => item.StableId != null && item.Proto is Proto proto).Select(item => ((Proto)item.Proto).ID));
-        foreach (var entry in entries)
-        {
-            if (entry.StableId != null || entry.Proto is not Proto proto || stableIds.Contains(proto.ID))
-            {
-                continue;
-            }
-
-            if (existing.Any(item => item != null && item.ID == proto.ID))
+            if (phase == CoreDataPhase.Data && entry.StableId == null && existing.ContainsKey(proto.ID))
             {
                 throw new InvalidOperationException(
                     $"Registered {protoType.Name} ID {proto.ID} from {entry.OwnerModGuid} conflicts with existing LDB data. Use ProtoStableId or choose a different int ID.");

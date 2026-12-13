@@ -20,7 +20,7 @@ GameEnums.RegisterRecipeType(
     id: "example-smelting",
     ownerModGuid: "com.example.my-mod",
     displayName: "ExampleSmelting",
-    recipeIds: new[] { 9554001, 9554002 },
+    recipeIds: new[] { 9501, 9502 },
     assemblerItemIds: new[] { 2303 });
 ```
 
@@ -35,7 +35,7 @@ GameEnums.RegisterItemType(
     id: "example-items",
     ownerModGuid: "com.example.my-mod",
     displayName: "Example Items",
-    itemIds: new[] { 9554001, 9554002 });
+    itemIds: new[] { 9501, 9502 });
 ```
 
 `ItemIds` 指属于该类型的已有物品。派生缓存重建时，DSPCore 会把这些物品的 `ItemProto.Type` 设置为 `(EItemType)GameEnums.CustomItemTypeValue`，并保留 item id 到 descriptor 的查询映射。这个 stable id / runtime id 是 DSPCore 自己的作者层类型，不是 CLR enum literal 名称。
@@ -51,7 +51,7 @@ bool isCustom = itemProto.IsCustomItemType();
 
 ## 调用后 DSPCore 会怎么处理
 
-- 注册阶段按 `Id` 保存 descriptor；同一个 `Id` 后一次声明会覆盖前一次。
+- 直接注册同一 `Id` 会替换整份声明。同一模组用配方构建器的 `.RecipeType(...)` 为多条配方指定同一类型时，DSPCore 会合并配方 ID 并去重。类型名称和可用机器以最后一次设置为准。机器限制不同的配方请分配不同的类型 ID。
 - 派生缓存重建时，DSPCore 会给每个配方类型和物品类型分配运行时 ID，并查找 `RecipeIds` / `ItemIds` 指向的原型。
 - 找到的配方会被设置为 `ERecipeType.Custom`，并建立 recipe id 到 descriptor 的映射。
 - 找到的物品会被设置为 `EItemType.Custom` 预留值，并建立 item id 到 descriptor 的映射。

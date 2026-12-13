@@ -29,6 +29,8 @@ The short entry wraps the `int[]` returned by `copy` into a `BuildingParameterBl
 - `BlockId` must stay stable.
 - DSPCore moves and dispatches parameter blocks, but it does not understand mod-specific business semantics.
 
+Vanilla blueprints store each building's parameter count as a signed 16-bit integer. If vanilla parameters and extension blocks together exceed `32767` integers, DSPCore keeps the vanilla parameters, skips all extension blocks for that building and logs a warning.
+
 ## Examples
 
 - `Examples/BuildingParameters.md`

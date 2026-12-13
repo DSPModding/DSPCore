@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace DSPCore;
 
@@ -61,7 +62,7 @@ public sealed class MultiplayerRegistry
     /// <returns>packet 描述集合。Packet descriptor collection.</returns>
     public IReadOnlyCollection<MultiplayerPacketDescriptor> GetAll()
     {
-        return packets.Values;
+        return packets.Values.ToArray();
     }
 
     /// <summary>
@@ -83,7 +84,7 @@ public sealed class MultiplayerRegistry
     /// <returns>转发描述集合。Relay descriptor collection.</returns>
     public IReadOnlyCollection<MultiplayerRelayDescriptor> GetRelays()
     {
-        return relays.Values;
+        return relays.Values.ToArray();
     }
 
     /// <summary>
@@ -105,7 +106,7 @@ public sealed class MultiplayerRegistry
     /// <returns>星球数据描述集合。Planet data descriptor collection.</returns>
     public IReadOnlyCollection<MultiplayerPlanetDataDescriptor> GetPlanetDataRequests()
     {
-        return planetData.Values;
+        return planetData.Values.ToArray();
     }
 
     /// <summary>
@@ -127,7 +128,7 @@ public sealed class MultiplayerRegistry
     /// <returns>客户端存档描述集合。Client save descriptor collection.</returns>
     public IReadOnlyCollection<MultiplayerClientSaveDescriptor> GetClientSaveInitializers()
     {
-        return clientSaves.Values;
+        return clientSaves.Values.ToArray();
     }
 
     /// <summary>

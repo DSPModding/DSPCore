@@ -267,7 +267,7 @@ DSPCore.sln
 ├── DSPCore.NebulaAdapter/ # 可选 Nebula 传输适配器（唯一硬引用 NebulaAPI 的项目）
 ├── DSPCore.Packaging/     # Thunderstore 打包工具
 └── tests/
-    ├── DSPCore.LogicTests/ # 离线单元测试（33 项，无需启动游戏）
+    ├── DSPCore.LogicTests/ # 离线单元测试（无需启动游戏）
     └── DSPCore.SmokeMod/   # 手动游戏内实机与 Nebula 双端验收插件（不进正式包）
 ```
 
@@ -291,7 +291,7 @@ DSPCore.sln
 # 构建完整解决方案（期望 0 Warning, 0 Error）
 dotnet build DSPCore.sln
 
-# 运行 33 项离线逻辑测试（Windows PowerShell 可直接执行下一行）
+# 运行离线逻辑测试（Windows PowerShell 可直接执行下一行）
 tests/run-logic-tests.sh
 # dotnet run --project tests/DSPCore.LogicTests/DSPCore.LogicTests.csproj
 

@@ -8,7 +8,7 @@ using DSPCore;
 
 namespace DSPCore.LogicTests;
 
-internal static class Program
+internal static partial class Program
 {
     private static readonly List<string> Failures = new();
 
@@ -47,6 +47,17 @@ internal static class Program
         Run("Deferred chaining order for Icons and BuildBar", DeferredChainingForIconsAndBuildBar);
         Run("Fluent Proto builders with cross-mod string references", FluentBuildersWithCrossModStringReferences);
         Run("Reactive OptionEntry and AutoSave collections", ReactiveOptionsAndAutoSaveCollections);
+        Run("Sidecar load failure, range isolation, and deletion", SidecarLoadFailures);
+        Run("Save rotation and atomic file replacement", SaveFileRecovery);
+        Run("Global save retention across missing and failing handlers", GlobalSaveRetention);
+        Run("Auto save recursive schemas and invalid block lengths", SaveSchemaValidation);
+        Run("Pending components and game teardown", SessionCleanup);
+        Run("Stable ID reservation, reverse lookup, and batch insertion", StableIdReservation);
+        Run("Icon cycles, replacement, and registry snapshots", IconFallbackCycles);
+        Run("Loaded language arrays and late localization keys", LateLocalizationKeys);
+        Run("Model chain and shared builder recipe type", SharedContentDeclarations);
+        Run("Multiplayer export failures and adapter snapshots", MultiplayerExports);
+        Run("Incomplete Cargo tables and recovery", IncompleteCargoTables);
 
         if (Failures.Count == 0)
         {
@@ -65,6 +76,8 @@ internal static class Program
 
     private static void Run(string name, Action test)
     {
+        var directory = Path.Combine(AppContext.BaseDirectory, "logic-" + Guid.NewGuid().ToString("N"));
+        BepInEx.Paths.ConfigPath = directory;
         try
         {
             DspCore.ResetForTests();
@@ -74,6 +87,11 @@ internal static class Program
         catch (Exception ex)
         {
             Failures.Add(name + ": " + ex.Message);
+        }
+        finally
+        {
+            SaveRuntime.CloseLoadStream();
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
         }
     }
 
@@ -716,6 +734,38 @@ internal static class Program
         SequenceEqual(new[] { 88, 42, 7, 9 }, prebuildPayloads[0], "prebuild payload");
 
         True(BuildingParameterRuntime.CanPaste(new BuildingParameters { parameters = Array.Empty<int>() }, 77, factory), "empty params do not call descriptors and remain pasteable");
+
+        var large = new BuildingParameters { parameters = new int[110] };
+        BuildingParameterRuntime.AddCopiedBlocks(ref large, 42, factory);
+        var tagged = large.parameters;
+        BuildingParameterRuntimePatches.BeforeToParamsArray(ref large, out var saved);
+        Equal(110, large.parameters.Length, "fixed-size vanilla copy excludes tagged data");
+        var target = new int[512];
+        var targetCount = 110;
+        BuildingParameterRuntimePatches.ToParamsArray(ref large, ref target, ref targetCount, saved);
+        SequenceEqual(tagged, target, "append after actual count, excluding buffer slack");
+        Equal(tagged.Length, targetCount, "export counts tagged parameters");
+        True(ReferenceEquals(tagged, large.parameters), "export restores the original array");
+        BuildingParameterRuntimePatches.BeforeToParamsArray(ref large, out saved);
+        BuildingParameterRuntimePatches.RestoreAfterFailure(ref large, saved, new IOException());
+        True(ReferenceEquals(tagged, large.parameters), "failed export restores the original array");
+        BuildingParameterRuntimePatches.BeforeFromParamsArray(ref target, out var previous);
+        Equal(110, target.Length, "vanilla import sees only its own parameters");
+        var parsed = new BuildingParameters { parameters = target };
+        BuildingParameterRuntimePatches.FromParamsArray(ref parsed, previous);
+        SequenceEqual(tagged, parsed.parameters, "import restores tagged blocks once");
+
+        var maxBaseLength = short.MaxValue - (tagged.Length - 110);
+        var exact = new BuildingParameters { parameters = new int[maxBaseLength] };
+        BuildingParameterRuntime.AddCopiedBlocks(ref exact, 42, factory);
+        Equal((int)short.MaxValue, exact.parameters.Length, "maximum signed parameter count fits");
+        var over = new BuildingParameters { parameters = new int[maxBaseLength + 1] };
+        BuildingParameterRuntime.AddCopiedBlocks(ref over, 42, factory);
+        Equal(maxBaseLength + 1, over.parameters.Length, "overflow keeps only vanilla parameters");
+        var corrupt = (int[])tagged.Clone();
+        corrupt[112] = int.MaxValue;
+        BuildingParameterRuntime.ApplyPrebuild(88, corrupt, factory);
+        Equal(1, prebuildPayloads.Count, "malformed block count rejected before allocation");
     }
 
     private static void ComponentAndPlanetLifecycleCallbacks()
@@ -883,6 +933,13 @@ internal static class Program
         Contains(string.Join(",", createdStarSystems[1].Events), "import:202", "second star system imports saved state");
         False(string.Join(",", createdGalaxySystems[0].Events).Contains("into-other-save", StringComparison.Ordinal), "imported galaxy system does not use into other save");
         False(string.Join(",", createdStarSystems[0].Events).Contains("into-other-save", StringComparison.Ordinal), "imported star system does not use into other save");
+
+        var game = new GameData { galaxy = new GalaxyData { stars = new[] { new StarData { id = 1 } } } };
+        GameMain.data = game;
+        GalaxyLifecycleRuntimePatches.SetForNewGame(game);
+        SaveRuntimePatches.GameDataNewGame(true);
+        Equal(2, createdGalaxySystems.Count, "new game initializes the new galaxy only once");
+        Equal(3, createdStarSystems.Count, "new game initializes each new star only once");
     }
 
     private static void ModelCloneProjection()
@@ -1287,6 +1344,20 @@ internal static class Program
 
         sub2.Dispose();
         Equal(0, Interop.Publish("mod.gb:planet-liberated", "planet-102"), "disposed subscriber stops receiving events");
+
+        received.Clear();
+        Action listener = () => received.Add("A");
+        using var first = Interop.Subscribe("order", "mod", listener);
+        using var middle = Interop.Subscribe("order", "mod", () => received.Add("B"));
+        var last = Interop.Subscribe("order", "mod", listener);
+        System.Threading.Tasks.Parallel.Invoke(last.Dispose, last.Dispose);
+        Interop.Publish("order");
+        SequenceEqual(new[] { "A", "B" }, received, "each handle removes only its own registration once");
+
+        var invoked = false;
+        Interop.RegisterCommand<int>("void", "mod", _ => { invoked = true; });
+        False(Interop.TryInvoke<int, string>("void", 1, out _), "void command has no result");
+        False(invoked, "mismatched call has no side effects");
     }
 
     private static void TopologicalSortForFeaturesModulesAndPhases()

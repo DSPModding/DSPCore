@@ -53,14 +53,14 @@ ProtoRegistration.Register(typeof(ItemProto), itemProto, "com.example.my-mod", C
 
 ## 功能：使用稳定 Proto 身份
 
-新内容推荐使用稳定身份注册。`key` 是模组内稳定键；`preferredId` 只是优先候选，可以是任意正 int ID。如果该 int ID 已被原版或其他模组占用，DSPCore 会自动分配 `12000` 以上的可用 ID。最终映射会写入 BepInEx config 下的 `DSPCore/StableProtoIds.tsv`，后续启动继续复用同一个运行时 ID。
+新内容推荐使用稳定身份注册。`key` 是模组内的稳定键。DSPCore 会复用 BepInEx 配置目录下 `DSPCore/StableProtoIds.tsv` 中的有效映射，为后注册的模组保留 ID。`preferredId` 越界或被占用时，物品、配方、科技和指引先从 `9000..11999` 分配，耗尽后再找 `100..8999` 的空位。信号 ID 上限为 `59999`。
 
 ```csharp
 ProtoRegistration.Data("com.example.my-mod", data =>
 {
     data.RegisterItem(
             itemProto,
-            ProtoStableId.Of("example-machine", preferredId: 12001),
+            ProtoStableId.Of("example-machine", preferredId: 9501),
             "Declare stable machine item")
         .SetBuildBar(category: 3, row: 1, index: 5);
 });
@@ -69,7 +69,7 @@ ProtoRegistration.Data("com.example.my-mod", data =>
 如果旧版本的稳定 key 已经改名，把旧 key 放进 alias：
 
 ```csharp
-ProtoStableId.Of("example-machine-v2", preferredId: 12001, "example-machine");
+ProtoStableId.Of("example-machine-v2", preferredId: 9501, "example-machine");
 ```
 
 直接入口也支持稳定身份：
@@ -78,7 +78,7 @@ ProtoStableId.Of("example-machine-v2", preferredId: 12001, "example-machine");
 ProtoRegistration.RegisterRecipe(
     recipeProto,
     "com.example.my-mod",
-    ProtoStableId.Of("example-machine-recipe", preferredId: 12002));
+    ProtoStableId.Of("example-machine-recipe", preferredId: 9502));
 ```
 
 没有稳定身份的注册仍按传入的 `Proto.ID` 工作；如果在 `Data` 阶段与已有 LDB ID 或同阶段注册重复，DSPCore 会把它当成注册错误，而不是静默覆盖已有内容。跨模组修改或显式替换应放在 `DataUpdates` / `DataFinalFixes`。

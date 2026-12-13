@@ -10,6 +10,7 @@ namespace DSPCore;
 public sealed class GalaxySystemRegistry
 {
     private readonly Dictionary<string, GalaxySystemDescriptor> descriptors = new(StringComparer.Ordinal);
+    private volatile IReadOnlyCollection<GalaxySystemDescriptor> snapshot = Array.Empty<GalaxySystemDescriptor>();
 
     /// <summary>
     /// 注册或替换银河系统描述。
@@ -18,7 +19,13 @@ public sealed class GalaxySystemRegistry
     /// <param name="descriptor">系统描述。System descriptor.</param>
     public void Register(GalaxySystemDescriptor descriptor)
     {
-        descriptors[descriptor.SystemId] = descriptor;
+        lock (descriptors)
+        {
+            descriptors[descriptor.SystemId] = descriptor;
+            var next = new GalaxySystemDescriptor[descriptors.Count];
+            descriptors.Values.CopyTo(next, 0);
+            snapshot = Array.AsReadOnly(next);
+        }
     }
 
     /// <summary>
@@ -28,6 +35,6 @@ public sealed class GalaxySystemRegistry
     /// <returns>系统描述集合。System descriptor collection.</returns>
     public IReadOnlyCollection<GalaxySystemDescriptor> GetAll()
     {
-        return descriptors.Values;
+        return snapshot;
     }
 }

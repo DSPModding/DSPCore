@@ -131,6 +131,11 @@
     <Compile Include="..\..\DSPCore\Systems\Content\ModelProjection\ModelRuntime.cs" Link="Linked\ModelRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\PlanetLifecycle\PlanetLifecycleRuntime.cs" Link="Linked\PlanetLifecycleRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\SaveBridge\GlobalSaveRuntime.cs" Link="Linked\GlobalSaveRuntime.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Simulation\SaveBridge\SaveRuntime.cs" Link="Linked\SaveRuntime.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\Lifecycle.cs" Link="Linked\Lifecycle.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Foundation\ResourceLoading\LocalizationRuntime.cs" Link="Linked\LocalizationRuntime.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Multiplayer\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Systems\Multiplayer\MultiplayerRuntime.cs" Link="Linked\MultiplayerRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\GameEnumProjection\ItemTypeRuntime.cs" Link="Linked\ItemTypeRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\GameEnumProjection\RecipeTypeRuntime.cs" Link="Linked\RecipeTypeRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Foundation\Diagnostics\DiagnosticRuntime.cs" Link="Linked\DiagnosticRuntime.cs" />

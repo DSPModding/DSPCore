@@ -19,12 +19,18 @@ internal static class ModelRuntime
         }
 
         applied = true;
+        var descriptors = DspCore.Models.GetAll();
+        if (descriptors.Count == 0) return;
+
+        // Vanilla Select uses dataIndices, which is rebuilt only after the batch.
+        var list = (LDB.models.dataArray ?? Array.Empty<ModelProto>()).ToList();
+        var indices = ProtoRegistrationRuntime.IndexById(list);
         var changed = false;
-        foreach (var descriptor in DspCore.Models.GetAll())
+        foreach (var descriptor in descriptors)
         {
             try
             {
-                changed |= ApplyDescriptor(descriptor);
+                changed |= ApplyDescriptor(descriptor, list, indices);
             }
             catch (Exception ex)
             {
@@ -35,19 +41,20 @@ internal static class ModelRuntime
 
         if (changed)
         {
+            LDB.models.dataArray = list.ToArray();
             RebuildModelArray();
         }
     }
 
-    private static bool ApplyDescriptor(ModelDescriptor descriptor)
+    private static bool ApplyDescriptor(ModelDescriptor descriptor, List<ModelProto> list, Dictionary<int, int> indices)
     {
-        var source = LDB.models.Select(descriptor.SourceModelIndex);
-        if (source == null)
+        if (!indices.TryGetValue(descriptor.SourceModelIndex, out var sourceIndex))
         {
             DspCore.Logger?.LogWarning($"DSPCore model source {descriptor.SourceModelIndex} was not found.");
             return false;
         }
 
+        var source = list[sourceIndex];
         var clone = CloneModel(source);
         clone.ID = descriptor.ModelIndex;
         clone.name = clone.Name;
@@ -64,18 +71,16 @@ internal static class ModelRuntime
             descriptor.ConfigurePrefab?.Invoke(clone.prefabDesc);
         }
 
-        var list = (LDB.models.dataArray ?? Array.Empty<ModelProto>()).ToList();
-        var index = list.FindIndex(item => item != null && item.ID == descriptor.ModelIndex);
-        if (index >= 0)
+        if (indices.TryGetValue(descriptor.ModelIndex, out var index))
         {
             list[index] = clone;
         }
         else
         {
+            indices.Add(descriptor.ModelIndex, list.Count);
             list.Add(clone);
         }
 
-        LDB.models.dataArray = list.ToArray();
         DspCore.Logger?.LogInfo($"Applied DSPCore model clone {descriptor.SourceModelIndex} -> {descriptor.ModelIndex}.");
         return true;
     }

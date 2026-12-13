@@ -88,8 +88,8 @@ Icons.BindToProto(
 - 本地 PNG 和 AssetBundle 路径会通过 `DspCore.Resources` 解析：先尝试原路径，找不到时再按图标 owner 已登记的资源根查找。
 - `FromEmbedded` 使用内部 `embedded://` 路径约定，运行时会在当前 AppDomain 已加载 assembly 中读取 manifest resource stream。
 - `FromAssetBundle` 使用内部 `assetbundle://` 路径约定，运行时会缓存 AssetBundle，并按资源名加载 `Sprite`，找不到时尝试 `Texture2D`。
-- 如果主图标加载失败且设置了 `FallbackIconId`，DSPCore 会递归解析 fallback 图标。
-- 成功解析的 sprite 会按 `Id` 缓存。
+- 主图标加载失败时，DSPCore 会沿 `FallbackIconId` 查找可用图标。遇到循环引用时停止查找并记录警告。
+- 替换图标声明或重新挂载虚拟路径后，下次解析会使用新来源。已绑定的 `Sprite` 需重新绑定才会更新。
 - Proto 派生缓存重建时，DSPCore 会处理带目标 Proto 的图标并写入目标 `_iconSprite`。
 
 ## 这个模块不负责什么

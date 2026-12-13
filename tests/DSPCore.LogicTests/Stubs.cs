@@ -26,7 +26,6 @@ public enum ERecipeType
 {
     None = 0,
     Assemble = 1,
-    Custom = GameEnums.CustomRecipeTypeValue
 }
 
 #pragma warning disable CS0649
@@ -511,6 +510,14 @@ public static class LDB
 
 public static class Localization
 {
+    public static Language[] Languages = Array.Empty<Language>();
+    public static Dictionary<string, int> namesIndexer = new();
+    public static string[][] strings = Array.Empty<string[]>();
+    public static float[][] floats = Array.Empty<float[]>();
+    public static string[]? currentStrings;
+    public static float[]? currentFloats;
+    public static bool LoadLanguage(int index) => index >= 0 && index < Languages.Length;
+
     public const int LCID_ENUS = 1033;
     public const int LCID_ZHCN = 2052;
     public const int LCID_FRFR = 1036;
@@ -557,6 +564,8 @@ public static class DspCore
 
     public static SaveRegistry Saves { get; } = new();
 
+    public static MultiplayerRegistry Multiplayer { get; } = new();
+
     public static SaveRegistry GlobalSaves { get; } = new();
 
     public static TabRegistry Tabs { get; } = new();
@@ -595,6 +604,7 @@ public static class DspCore
         Reset(GlobalSaves, new SaveRegistry());
         Reset(Tabs, new TabRegistry());
         Reset(Diagnostics, new DiagnosticRegistry());
+        Reset(Multiplayer, new MultiplayerRegistry());
         Reset(Stacks, new StackRegistry());
         Reset(Proliferators, new ProliferatorRegistry());
         StackRuntime.ResetForTests();
@@ -629,6 +639,12 @@ public static class DspCore
         GameMain.data = null;
         GameMain.localPlanet = null;
         GameMain.iconSet = null;
+        Localization.namesIndexer.Clear();
+        Localization.Languages = Array.Empty<Localization.Language>();
+        Localization.strings = Array.Empty<string[]>();
+        Localization.floats = Array.Empty<float[]>();
+        Localization.currentStrings = null;
+        Localization.currentFloats = null;
         Localization.CurrentLanguage = null;
         Localization.CurrentLanguageLCID = 0;
         OptionRuntime.ResetForTests();
@@ -636,22 +652,23 @@ public static class DspCore
         ProtoBuilderResolutionRuntime.ResetForTests();
         ProtoRegistrationRuntime.ResetForTests();
         ModelRuntime.ResetForTests();
-        EntityLifecycleRuntime.ResetForTests();
-        PlanetLifecycleRuntime.ResetForTests();
-        GalaxyLifecycleRuntime.ResetForTests();
+        EntityLifecycleRuntime.ClearAllState();
+        PlanetLifecycleRuntime.ClearAllState();
+        GalaxyLifecycleRuntime.ClearAllState();
+        SaveRuntime.CloseLoadStream();
+        Lifecycle.RaiseDestroyed();
         DiagnosticRuntime.ResetForTests();
         Errors.Clear();
-        BepInEx.Paths.ConfigPath = Path.Combine(Path.GetTempPath(), "dspcore-logic-tests", Guid.NewGuid().ToString("N"));
     }
 
     private static void Reset<T>(T target, T source)
         where T : class
     {
-        var fields = typeof(T).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-        foreach (var field in fields)
+        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance |
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
+        for (var type = typeof(T); type != null; type = type.BaseType)
         {
-            var value = field.GetValue(source);
-            field.SetValue(target, value);
+            foreach (var field in type.GetFields(flags)) field.SetValue(target, field.GetValue(source));
         }
     }
 }
@@ -671,8 +688,37 @@ public sealed class TestLogger
     }
 }
 
+public static class GameConfig
+{
+    public static string gameSaveFolder => BepInEx.Paths.ConfigPath;
+}
+
+public static class GameSave
+{
+    public const string AutoSaveTmp = "_autosave_tmp";
+    public const string AutoSave0 = "_autosave_0";
+    public const string AutoSave1 = "_autosave_1";
+    public const string AutoSave2 = "_autosave_2";
+    public const string AutoSave3 = "_autosave_3";
+    public static bool SaveCurrentGame(string saveName) => true;
+    public static bool LoadCurrentGame(string saveName) => true;
+    public static bool AutoSave() => true;
+}
+
+public static class CommonUtils
+{
+    public static string ValidFileName(string name) => name;
+}
+
+public sealed class UIGameSaveEntry
+{
+    public string saveName = string.Empty;
+}
+
 public sealed class GameData
 {
+    public bool NewGame() => true;
+    public void Destroy() { }
     public PlanetFactory[]? factories;
     public int factoryCount;
     public Player? mainPlayer;

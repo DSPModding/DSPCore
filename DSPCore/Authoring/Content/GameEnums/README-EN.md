@@ -20,7 +20,7 @@ GameEnums.RegisterRecipeType(
     id: "example-smelting",
     ownerModGuid: "com.example.my-mod",
     displayName: "ExampleSmelting",
-    recipeIds: new[] { 9554001, 9554002 },
+    recipeIds: new[] { 9501, 9502 },
     assemblerItemIds: new[] { 2303 });
 ```
 
@@ -35,7 +35,7 @@ GameEnums.RegisterItemType(
     id: "example-items",
     ownerModGuid: "com.example.my-mod",
     displayName: "Example Items",
-    itemIds: new[] { 9554001, 9554002 });
+    itemIds: new[] { 9501, 9502 });
 ```
 
 `ItemIds` points to existing items in this type. During derived-cache rebuild, DSPCore sets those items' `ItemProto.Type` to `(EItemType)GameEnums.CustomItemTypeValue` and keeps an item id -> descriptor lookup. This stable id / runtime id is a DSPCore author-layer type, not a CLR enum literal name.
@@ -51,7 +51,7 @@ The direct marker only sets `ItemProto.Type`; it does not register an item id ->
 
 ## What DSPCore Does After The Call
 
-- Registration stores descriptors by `Id`; if the same `Id` is registered more than once, the later declaration replaces the earlier one.
+- Direct registration replaces the entire descriptor for the same `Id`. When one mod uses the recipe builder's `.RecipeType(...)` for several recipes of the same type, DSPCore collects their distinct recipe IDs. The last display name and machine list apply to the whole type. Use separate type IDs for different machine restrictions.
 - During derived-cache rebuild, DSPCore assigns runtime ids for recipe types and item types, then looks up protos listed in `RecipeIds` / `ItemIds`.
 - Found recipes are marked `ERecipeType.Custom`, and DSPCore maps recipe id to descriptor.
 - Found items are marked with the reserved `EItemType.Custom` value, and DSPCore maps item id to descriptor.

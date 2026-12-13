@@ -7,7 +7,7 @@ The Components module lets mods attach custom logic to concrete entities inside 
 - Mods do not need to patch `PlanetFactory.CreateEntityLogicComponents` and `RemoveEntityWithComponents` individually.
 - One entity can host multiple DSPCore components identified by stable IDs, and component state is stored in the `.dspcore` sidecar.
 - If a planet factory is not loaded during save import, DSPCore keeps pending data and restores it after `GameData.GetOrCreateFactory`.
-- Preloader-injected `EntityData.customId/customType/customData` fields are auxiliary markers only; the sidecar remains the state source of truth.
+- DSPCore allocates sparse tables per planet on demand and preserves the vanilla `EntityData` layout. Restore rechecks component predicates. Removing an entity clears pending data so a reused ID starts clean.
 
 ## Capability: Short Component Registration
 

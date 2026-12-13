@@ -1,0 +1,219 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using DSPCore;
+
+namespace DSPCore.LogicTests;
+
+internal static partial class Program
+{
+    private static void SessionCleanup()
+    {
+        var factory = CreateFactory(31, 2, 101, 501);
+        var desc = new PrefabDesc { modelIndex = 501 };
+        LDB.models.dataArray = new[] { new ModelProto { ID = 501, prefabDesc = desc } };
+        GameMain.data = new GameData { factories = new[] { factory }, factoryCount = 1, galaxy = new GalaxyData() };
+        EntityLifecycleRuntime.Initialize();
+        PlanetLifecycleRuntime.Initialize();
+        GalaxyLifecycleRuntime.Initialize();
+        PlanetSystems.Register<ReleasableSystem>("planet", "owner");
+        GalaxySystems.RegisterGalaxy<TestGalaxySystem>("galaxy", "owner");
+        SaveRuntime.OnPreLoad("no-sidecar");
+        SaveRuntime.OnPostLoad();
+        True(PlanetSystems.TryGet<ReleasableSystem>(factory, "planet", out var system), "missing sidecar initializes loaded planets");
+        True(ExportGalaxyLifecycleSave().Length > 12, "galaxy system created");
+
+        var entities = DspCore.Saves.GetAll().Single(item => item.ModGuid == "DSPCore.EntityLifecycle").Handler;
+        using var bytes = new MemoryStream();
+        using (var writer = new BinaryWriter(bytes, Encoding.UTF8, true))
+        {
+            writer.Write(1);
+            writer.Write(1);
+            writer.Write(31);
+            writer.Write(2);
+            writer.Write("saved");
+            writer.Write(sizeof(int));
+            writer.Write(74);
+        }
+        Components.Register<CounterComponent>("saved", "owner", itemId: 102);
+        bytes.Position = 0;
+        using (var reader = new BinaryReader(bytes, Encoding.UTF8, true)) entities.Import(reader);
+        False(Components.TryGet<CounterComponent>(factory, 2, out _), "wrong item never receives pending state");
+        factory.entityPool[2].protoId = 102;
+        EntityLifecycleRuntime.AttachComponents(factory, 2, desc, 0);
+        True(Components.TryGet<CounterComponent>(factory, 2, out var component), "matching attachment resolves pending state");
+        Equal(74, component.Value, "component data restored");
+
+        factory.entityPool[2].protoId = 101;
+        bytes.Position = 0;
+        using (var reader = new BinaryReader(bytes)) entities.Import(reader);
+        EntityLifecycleRuntime.RemoveComponents(factory, 2);
+        factory.entityPool[2].protoId = 102;
+        Components.Register<TestComponent>("throws", "other", itemId: 102, predicate: _ => throw new InvalidOperationException("predicate"));
+        Components.Register<SecondaryTestEntityComponent>("next", "owner", itemId: 102);
+        EntityLifecycleRuntime.AttachComponents(factory, 2, desc, 0);
+        True(Components.TryGet<CounterComponent>(factory, 2, out component), "recycled id can attach");
+        Equal(0, component.Value, "recycled id has no stale data");
+        True(Components.TryGet<SecondaryTestEntityComponent>(factory, 2, out _), "throwing predicate isolated");
+        Equal(1, DspCore.Errors.Reports.Count, "predicate reported once");
+
+        SaveRuntimePatches.GameDataDestroy(new GameData());
+        True(Components.TryGet<CounterComponent>(factory, 2, out _), "unrelated game teardown ignored");
+        SaveRuntimePatches.GameDataDestroy(GameMain.data);
+        SaveRuntimePatches.GameDataDestroy(GameMain.data);
+        False(Components.TryGet<CounterComponent>(factory, 2, out _), "entity table released");
+        False(PlanetSystems.TryGet<ReleasableSystem>(factory, "planet", out _), "planet table released");
+        Equal(1, system.FreeCount, "planet system released exactly once");
+        Equal(12, ExportGalaxyLifecycleSave().Length, "galaxy and star records cleared");
+    }
+
+    private sealed class ReleasableSystem : CorePlanetSystem
+    {
+        public int FreeCount;
+        public override void Free() => FreeCount++;
+    }
+
+    private sealed class CounterComponent : CoreFactoryComponent
+    {
+        public int Value;
+        public override void Import(BinaryReader reader) => Value = reader.ReadInt32();
+    }
+
+    private static void StableIdReservation()
+    {
+        var root = Directory.CreateDirectory(Path.Combine(BepInEx.Paths.ConfigPath, "DSPCore"));
+        File.WriteAllText(Path.Combine(root.FullName, "StableProtoIds.tsv"),
+            "Item\tlate\tore\t9000\nItem\tmoved\tplate\t9005\nItem\tinvalid\told\t12000\n");
+        LDB.items.dataArray = new[] { new ItemProto { ID = 9005 } };
+        var newcomer = new ItemProto();
+        var ore = new ItemProto();
+        var plate = new ItemProto();
+        DspCore.ProtoRegistration.Data("early", data => data.RegisterItem(newcomer, ProtoStableId.Of("new", preferredId: 9000)));
+        DspCore.ProtoRegistration.Data("late", data => data.RegisterItem(ore, ProtoStableId.Of("ore")));
+        DspCore.ProtoRegistration.Data("moved", data => data.RegisterItem(plate, ProtoStableId.Of("plate")));
+        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
+        Equal(9000, ore.ID, "earlier mod cannot claim a later mod's persisted identity");
+        True(newcomer.ID != 9000 && plate.ID != 9005, "conflicting preferences are reallocated");
+        Equal(4, LDB.items.dataArray.Select(p => p.ID).Distinct().Count(), "distinct batch IDs");
+        True(LDB.items.dataArray.All(p => p.ID > 0 && p.ID < 12000), "IDs below vanilla table limit");
+        False(DspCore.ProtoRegistration.TryGetStableKey(ProtoKind.Item, 9005, out _), "no stale reverse alias");
+        False(DspCore.ProtoRegistration.TryGetStableKey(ProtoKind.Item, 12000, out _), "invalid persisted ID is not indexed");
+        True(DspCore.ProtoRegistration.TryGetStableKey(ProtoKind.Item, plate.ID, out var qualified), "new ID resolves");
+        Equal("moved:plate", qualified, "new owner/key");
+        ProtoRegistrationRuntime.RebuildDerivedCaches();
+        Equal(Array.IndexOf(LDB.items.dataArray, plate), plate.PreloadIndex, "preload uses the applied index");
+    }
+
+    private static void IconFallbackCycles()
+    {
+        var a = new IconDescriptor("a", "owner", "", "b");
+        var b = new IconDescriptor("b", "owner", "", "a");
+        Icons.Register(a);
+        var snapshot = Icons.GetAll();
+        Icons.Register(b);
+        Equal(1, snapshot.Count, "icon snapshot does not change");
+        True(IconRuntime.ResolveSprite(a) == null, "two-icon cycle stops");
+        Icons.Register(a with { FallbackIconId = "a" });
+        True(IconRuntime.ResolveSprite(Icons.GetAll().Single(icon => icon.Id == "a")) == null, "self fallback stops");
+        var path = IconAssetPaths.Embedded(typeof(Program).Assembly, "DSPCore.LogicTests.Fixtures.embedded-icon.bytes");
+        Icons.Register(new IconDescriptor("a", "owner", path));
+        True(IconRuntime.ResolveSprite(b) != null, "replacement repairs fallback chain");
+        Icons.Register(new IconDescriptor("a", "other", ""));
+        True(IconRuntime.ResolveSprite(b) == null, "replacement cannot reuse previous owner's sprite");
+    }
+
+    private static void LateLocalizationKeys()
+    {
+        var roots = DspCore.Resources.GetResources();
+        DspCore.Resources.RegisterResource(new ResourceDescriptor("root", "owner", "assets", "assets"));
+        Equal(0, roots.Count, "resource snapshot is immutable across registration");
+        Localization.Languages = new[] { new Localization.Language { lcId = 2052 }, new Localization.Language { lcId = 1033 } };
+        Localization.namesIndexer.Add("vanilla", 0);
+        Localization.strings = new[] { new[] { "原版" }, new[] { "Vanilla" } };
+        Localization.floats = new[] { new[] { 3f }, new[] { 2f } };
+        Localization.currentStrings = Localization.strings[0];
+        Localization.currentFloats = Localization.floats[0];
+        DspCore.Resources.RegisterLocalization(new LocalizationEntry("new", "enUS", "New", "owner"));
+        DspCore.Resources.RegisterLocalizationOverride(new LocalizationEntry("new", "enUS", "Player", "owner"));
+        LocalizationRuntime.ApplyLanguage(0);
+        Equal("new", Localization.currentStrings[1], "missing translation falls back to key even without other entries");
+        Equal(2, Localization.currentFloats.Length, "active numeric lookup follows resize");
+        DspCore.Resources.RegisterLocalization(new LocalizationEntry("later", "zhCN", "后加", "owner"));
+        LocalizationRuntime.ApplyLanguage(1);
+        Equal("Player", Localization.strings[1][1], "override wins");
+        Equal("later", Localization.strings[1][2], "missing translation in mixed language");
+        Equal("后加", Localization.currentStrings[2], "active language kept in sync when loading another language");
+        Equal("原版", Localization.currentStrings[0], "vanilla text preserved");
+        Equal(3f, Localization.currentFloats[0], "vanilla number preserved");
+    }
+
+    private static void SharedContentDeclarations()
+    {
+        LDB.models.dataArray = new[] { new ModelProto { ID = 1, prefabDesc = new PrefabDesc { modelIndex = 1 } } };
+        Models.CloneModel(1, 2, "owner", configurePrefab: prefab => prefab.customValue = 25);
+        Models.CloneModel(2, 3, "owner");
+        ModelRuntime.Apply();
+        Equal(25, LDB.models.modelArray[3].prefabDesc!.customValue, "second clone sees earlier clone configuration");
+        Equal(3, LDB.models.modelArray[3].prefabDesc!.modelIndex, "chained prefab has its own ID");
+        var first = new RecipeProto { ID = 31 };
+        var second = new RecipeProto { ID = 32 };
+        LDB.recipes.dataArray = new[] { first, second };
+        new RecipeProtoBuilder("owner", "first", first).RecipeType("forge", "Forge", 2305);
+        new RecipeProtoBuilder("owner", "second", second).RecipeType("forge", "Forge", 2305).RecipeType("forge", "Forge", 2305);
+        ProtoBuilderResolutionRuntime.ResolvePendingReferences();
+        var types = GameEnums.GetRecipeTypes();
+        Equal(2, types.Single().RecipeIds!.Count, "builders accumulate unique recipe IDs");
+        RecipeTypeRuntime.Apply();
+        var factory = CreateFactory(1, 1, 2303, 5);
+        foreach (var recipe in LDB.recipes.dataArray)
+        {
+            Equal(GameEnums.CustomRecipeTypeValue, (int)recipe.Type, "recipe uses numeric preloader slot");
+            False(RecipeTypeRuntime.CanAssemblerUseRecipe(1, recipe.ID, factory), "machine restriction applies to both recipes");
+        }
+        GameEnums.RegisterRecipeType("forge", "owner", "Replacement", new[] { 32 }, new[] { 2303 });
+        Equal(1, GameEnums.GetRecipeTypes().Single().RecipeIds!.Count, "direct declaration replaces whole type");
+        Equal(2, types.Single().RecipeIds!.Count, "previous declaration snapshot preserved");
+    }
+
+    private static void MultiplayerExports()
+    {
+        var snapshot = Multiplayer.GetAdapterSnapshot();
+        Multiplayer.RegisterPlanetData("fail", "owner", _ => throw new InvalidOperationException("export"), (_, _) => { });
+        Multiplayer.RegisterPlanetData("empty", "owner", _ => Array.Empty<byte>(), (_, _) => { });
+        Multiplayer.RegisterPlanetData("valid", "owner", id => BitConverter.GetBytes(id), (_, _) => { });
+        Equal(0, snapshot.PlanetDataRequests.Count, "old adapter snapshot stable");
+        False(Multiplayer.TryExportPlanetData("missing", 41, out _), "missing declaration");
+        False(Multiplayer.TryExportPlanetData("fail", 41, out var failed), "export failure suppresses response");
+        Equal(0, failed.Length, "failure clears payload");
+        Equal(1, DspCore.Errors.Reports.Count, "failure reported");
+        True(Multiplayer.TryExportPlanetData("empty", 41, out var empty) && empty.Length == 0, "empty successful payload is valid");
+        True(Multiplayer.TryExportPlanetData("valid", 41, out var data), "valid export");
+        Equal(41, BitConverter.ToInt32(data), "planet ID reaches callback");
+        var calls = 0;
+        Multiplayer.RegisterClientIntoOtherSave("a", () => Multiplayer.RegisterClientIntoOtherSave("b", () => calls++));
+        Multiplayer.ApplyClientIntoOtherSaveInitializers();
+        Equal(0, calls, "new callbacks wait until next dispatch");
+        Multiplayer.ApplyClientIntoOtherSaveInitializers();
+        Equal(1, calls, "snapshot dispatch is reentrant");
+    }
+
+    private static void IncompleteCargoTables()
+    {
+        OptionRuntime.BindForTests();
+        Cargo.incTableMilli = Array.Empty<double>();
+        ProliferatorRuntime.Initialize();
+        Proliferators.Register("bonus", "owner", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.AddBonus, .1, 1);
+        Proliferators.Refresh();
+        Equal(125, Cargo.incTable[1], "incomplete baseline does not change any table");
+        Cargo.Reset();
+        var ratio = Cargo.powerTableRatio;
+        Cargo.powerTableRatio = Array.Empty<double>();
+        Proliferators.Refresh();
+        Equal(125, Cargo.incTable[1], "missing output prevents partial update");
+        Cargo.powerTableRatio = ratio;
+        Proliferators.Refresh();
+        Equal(225, Cargo.incTable[1], "refresh recovers from missing arrays");
+        Equal(49, Cargo.incFastDivisionNumerator[1], "numerator stays synchronized");
+    }
+}

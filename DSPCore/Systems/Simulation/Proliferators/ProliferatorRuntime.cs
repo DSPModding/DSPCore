@@ -27,7 +27,9 @@ internal static class ProliferatorRuntime
     {
         var useLiveTables = ReferenceEquals(registry, DspCore.Proliferators);
         if (!registry.HasModifiers) return;
-        var values = registry.Evaluate(baseline ??= CaptureBaseline(), out var activeIssues);
+        baseline ??= CaptureBaseline();
+        if (baseline == null) return;
+        var values = registry.Evaluate(baseline, out var activeIssues);
         if (!useLiveTables) return;
 
         var incTarget = Cargo.incTable;
@@ -80,14 +82,24 @@ internal static class ProliferatorRuntime
         DspCore.Diagnostics.SetProliferatorIssues(activeIssues);
     }
 
-    private static double[,] CaptureBaseline()
+    private static double[,]? CaptureBaseline()
     {
+        const int length = ProliferatorRegistry.LevelCount;
+        var product = Cargo.incTableMilli;
+        var speed = Cargo.accTableMilli;
+        var power = Cargo.powerTable;
+        if (product is not { Length: >= length } || speed is not { Length: >= length } || power is not { Length: >= length })
+        {
+            DspCore.Logger?.LogWarning("Cargo baseline is incomplete. DSPCore will retry on the next proliferator refresh.");
+            return null;
+        }
+
         var values = new double[ProliferatorRegistry.MetricCount, ProliferatorRegistry.LevelCount];
         for (var i = 0; i < ProliferatorRegistry.LevelCount; i++)
         {
-            values[(int)ProliferatorMetric.ExtraProduct, i] = Cargo.incTableMilli[i];
-            values[(int)ProliferatorMetric.SpeedUp, i] = Cargo.accTableMilli[i];
-            values[(int)ProliferatorMetric.PowerUsage, i] = Cargo.powerTable[i] / 1000.0;
+            values[(int)ProliferatorMetric.ExtraProduct, i] = product[i];
+            values[(int)ProliferatorMetric.SpeedUp, i] = speed[i];
+            values[(int)ProliferatorMetric.PowerUsage, i] = power[i] / 1000.0;
         }
 
         return values;

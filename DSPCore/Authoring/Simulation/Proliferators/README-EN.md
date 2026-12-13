@@ -10,6 +10,8 @@ In the plugin's `Awake`, use `mod.ProliferatorModifier(...)` for one level or `m
 
 DSPCore refreshes after proto loading and save loading. It evaluates `isEnabled` during refresh. Call `Proliferators.Refresh()` on the main thread when a technology changes the predicate. Every refresh starts from the startup curve. Level 0 represents unsprayed items, so a declaration at that level changes vanilla logic that reads the level 0 entry.
 
+If any of the seven `Cargo` tables is missing or has fewer than 11 levels, DSPCore skips the write. Call `Proliferators.Refresh()` to retry once the tables are complete.
+
 ## Aggregation and Precision
 
 Players can select the policy in the DSPCore tab of the vanilla settings window. The choice takes effect immediately.

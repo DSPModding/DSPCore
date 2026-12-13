@@ -52,6 +52,7 @@ internal static class GalaxyLifecycleRuntime
 
         lock (SyncRoot)
         {
+            if (ensuredGalaxy != null && !ReferenceEquals(ensuredGalaxy, galaxy)) ClearAllUnlocked();
             var changed = false;
             foreach (var descriptor in galaxyDescriptors)
             {
@@ -324,7 +325,7 @@ internal static class GalaxyLifecycleRuntime
         ensuredStarCount = -1;
     }
 
-    internal static void ResetForTests()
+    internal static void ClearAllState()
     {
         lock (SyncRoot)
         {
@@ -423,15 +424,11 @@ internal static class GalaxyLifecycleRuntime
 
         public void IntoOtherSave()
         {
-            lock (SyncRoot)
-            {
-                ClearAllUnlocked();
-            }
-
-            if (GameMain.data?.galaxy != null)
-            {
-                EnsureGalaxy(GameMain.data.galaxy);
-            }
+            // GameData.NewGame calls SetForNewGame before the save bridge notifies handlers.
+            var galaxy = GameMain.data?.galaxy;
+            if (galaxy != null && ReferenceEquals(galaxy, ensuredGalaxy)) return;
+            ClearAllState();
+            if (galaxy != null) EnsureGalaxy(galaxy);
         }
 
         private static byte[] CaptureBytes(Action<BinaryWriter> export)
@@ -455,7 +452,7 @@ internal static class GalaxyLifecycleRuntime
 
         private static PendingSystemState ReadSystem(BinaryReader reader)
         {
-            return new PendingSystemState(reader.ReadInt32(), reader.ReadString(), reader.ReadBytes(reader.ReadInt32()));
+            return new PendingSystemState(reader.ReadInt32(), reader.ReadString(), SaveBlockFormat.ReadPayload(reader));
         }
     }
 
@@ -466,7 +463,7 @@ internal static class GalaxyLifecycleRuntimePatches
 {
     [HarmonyPostfix]
     [HarmonyPatch(typeof(GameData), nameof(GameData.SetForNewGame))]
-    private static void SetForNewGame(GameData __instance)
+    internal static void SetForNewGame(GameData __instance)
     {
         if (__instance.galaxy == null)
         {

@@ -34,7 +34,8 @@
 
 - **推荐命名规范**：`commandId` 与 `topic` 建议使用 `"{modGuid}:{action}"` 格式，避免不同模组重名。
 - **重复注册行为**：同一个 `commandId` 或 `serviceId` 重复注册时会覆盖旧条目；同一 `topic` 支持多个独立订阅者按注册顺序接收。
-- **线程安全与诊断**：内部注册表使用锁保护，所有已注册的服务和命令会自动出现在 `Errors.BuildDiagnosticText(...)` 的 `Interop` 段中。
+- `Publish` 按发布时的订阅快照分发。重复订阅同一回调时，每个句柄只取消自己的那一次订阅，重复释放同一句柄安全。
+- `TryInvoke<TArg, TResult>` 遇到无返回值的命令会直接返回 `false`，跳过命令执行。服务和命令可在 `Errors.BuildDiagnosticText(...)` 的 `Interop` 段查看。
 - **不支持边界**：不自动跨网络同步（联机同步请使用 `Multiplayer`），也不负责把不兼容的私有自定义类自动做结构映射；零引用场景请使用基础类型、`ValueTuple` 或 `IDictionary<string, object>` 作为负载。
 
 ## 示例

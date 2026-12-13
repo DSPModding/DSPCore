@@ -14,7 +14,7 @@ internal static class EntityLifecycleRuntime
     private const int SaveVersion = 1;
     private const string SaveKey = "DSPCore.EntityLifecycle";
     private static readonly ConcurrentDictionary<int, PlanetEntityBucket> BucketsByPlanet = new();
-    private static readonly ConcurrentDictionary<int, List<PendingComponentState>> PendingByPlanet = new();
+    private static readonly Dictionary<int, Dictionary<int, List<PendingComponentState>>> PendingByPlanet = new();
     private static readonly ConcurrentDictionary<Type, ComponentHookFlags> HookFlagsCache = new();
     private static readonly object PendingSyncRoot = new();
     private static readonly object IndexSyncRoot = new();
@@ -56,22 +56,12 @@ internal static class EntityLifecycleRuntime
     public static void AttachComponents(PlanetFactory factory, int entityId, PrefabDesc desc, int prebuildId)
     {
         var registry = DspCore.Components;
-        if (registry.IsEmpty && !hasPending)
+        if (registry.IsEmpty)
         {
             return;
         }
 
         if (factory?.planet == null || entityId <= 0 || desc == null || entityId >= factory.entityPool.Length || factory.entityPool[entityId].id != entityId)
-        {
-            return;
-        }
-
-        if (hasPending)
-        {
-            ApplyPending(factory);
-        }
-
-        if (registry.IsEmpty)
         {
             return;
         }
@@ -115,7 +105,7 @@ internal static class EntityLifecycleRuntime
         for (var i = 0; i < candidates.Length; i++)
         {
             var descriptor = candidates[i];
-            if (!descriptor.Matches(factory, entityId, desc))
+            if (!Matches(descriptor, factory, entityId, desc))
             {
                 continue;
             }
@@ -142,6 +132,15 @@ internal static class EntityLifecycleRuntime
 
     public static void RemoveComponents(PlanetFactory factory, int entityId)
     {
+        // An entity slot can be reused even while its component's mod is absent.
+        if (hasPending && factory?.planet != null && entityId > 0)
+        {
+            lock (PendingSyncRoot)
+            {
+                RemovePendingEntity(factory.planet.id, entityId);
+            }
+        }
+
         if (Volatile.Read(ref totalComponentCount) == 0 || entityId <= 0)
         {
             return;
@@ -366,7 +365,7 @@ internal static class EntityLifecycleRuntime
         }
     }
 
-    private static void ClearAllState()
+    internal static void ClearAllState()
     {
         BucketsByPlanet.Clear();
         lock (IndexSyncRoot)
@@ -402,23 +401,40 @@ internal static class EntityLifecycleRuntime
         }
     }
 
+    private static bool Matches(ComponentDescriptor descriptor, PlanetFactory factory, int entityId, PrefabDesc desc)
+    {
+        try
+        {
+            return descriptor.Matches(factory, entityId, desc);
+        }
+        catch (Exception ex)
+        {
+            ReportComponentFailure(descriptor.OwnerModGuid, ex);
+            return false;
+        }
+    }
+
+    private static void RemovePendingEntity(int planetId, int entityId)
+    {
+        if (!PendingByPlanet.TryGetValue(planetId, out var entities) || !entities.Remove(entityId)) return;
+        if (entities.Count != 0) return;
+        PendingByPlanet.Remove(planetId);
+        hasPending = PendingByPlanet.Count != 0;
+    }
+
     private static void ImportOrInitialize(int planetId, int entityId, string componentId, CoreFactoryComponent component)
     {
         PendingComponentState? state = null;
         lock (PendingSyncRoot)
         {
-            if (PendingByPlanet.TryGetValue(planetId, out var pending))
+            if (PendingByPlanet.TryGetValue(planetId, out var entities) && entities.TryGetValue(entityId, out var pending))
             {
-                var index = pending.FindIndex(item => item.EntityId == entityId && item.ComponentId == componentId);
+                var index = pending.FindIndex(item => item.ComponentId == componentId);
                 if (index >= 0)
                 {
                     state = pending[index];
                     pending.RemoveAt(index);
-                    if (pending.Count == 0)
-                    {
-                        PendingByPlanet.TryRemove(planetId, out _);
-                        hasPending = !PendingByPlanet.IsEmpty;
-                    }
+                    if (pending.Count == 0) RemovePendingEntity(planetId, entityId);
                 }
             }
         }
@@ -465,7 +481,7 @@ internal static class EntityLifecycleRuntime
                 return;
             }
 
-            snapshot = pending.ToArray();
+            snapshot = pending.Values.SelectMany(states => states).ToArray();
         }
 
         var bucket = GetOrCreateBucket(factory, planetId);
@@ -485,7 +501,8 @@ internal static class EntityLifecycleRuntime
 
             var model = LDB.models.Select(factory.entityPool[entityId].modelIndex);
             var desc = model?.prefabDesc;
-            if (desc == null || !DspCore.Components.TryGet(state.ComponentId, out var descriptor))
+            if (desc == null || !DspCore.Components.TryGet(state.ComponentId, out var descriptor)
+                || !Matches(descriptor, factory, entityId, desc))
             {
                 continue;
             }
@@ -557,9 +574,9 @@ internal static class EntityLifecycleRuntime
 
             lock (PendingSyncRoot)
             {
-                foreach (var pendingList in PendingByPlanet.Values)
+                foreach (var entities in PendingByPlanet.Values)
                 {
-                    foreach (var pending in pendingList)
+                    foreach (var pending in entities.Values.SelectMany(states => states))
                     {
                         records.Add((pending.PlanetId, pending.EntityId, pending.ComponentId, pending.Data));
                     }
@@ -593,17 +610,21 @@ internal static class EntityLifecycleRuntime
             {
                 for (var i = 0; i < count; i++)
                 {
-                    var state = new PendingComponentState(reader.ReadInt32(), reader.ReadInt32(), reader.ReadString(), reader.ReadBytes(reader.ReadInt32()));
-                    if (!PendingByPlanet.TryGetValue(state.PlanetId, out var pending))
+                    var state = new PendingComponentState(reader.ReadInt32(), reader.ReadInt32(), reader.ReadString(), SaveBlockFormat.ReadPayload(reader));
+                    if (!PendingByPlanet.TryGetValue(state.PlanetId, out var entities))
                     {
-                        pending = new List<PendingComponentState>();
-                        PendingByPlanet[state.PlanetId] = pending;
+                        PendingByPlanet[state.PlanetId] = entities = new Dictionary<int, List<PendingComponentState>>();
+                    }
+
+                    if (!entities.TryGetValue(state.EntityId, out var pending))
+                    {
+                        entities[state.EntityId] = pending = new List<PendingComponentState>(1);
                     }
 
                     pending.Add(state);
                 }
 
-                hasPending = !PendingByPlanet.IsEmpty;
+                hasPending = PendingByPlanet.Count != 0;
             }
 
             foreach (var factory in LoadedFactories())
@@ -634,11 +655,6 @@ internal static class EntityLifecycleRuntime
                 yield return factory;
             }
         }
-    }
-
-    internal static void ResetForTests()
-    {
-        ClearAllState();
     }
 
     private readonly struct ComponentHookFlags

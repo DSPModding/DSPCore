@@ -116,6 +116,7 @@ ExampleDescription	第一行\n第二行
 - 启动时会读取 `DSPCore/Locales/locale-*.tsv`，把玩家覆盖层登记到 DSPCore 自己的本地化索引。
 - 本地化 key 会加入 DSP `Localization.namesIndexer`。
 - 切换或应用语言时，DSPCore 会按当前语言 LCID 取出匹配条目，并写入 `Localization.strings`；如果玩家文件和作者注册了同一个 key，玩家文件优先。
+- 为已加载的语言补入新键时，DSPCore 会同步更新当前语言的数组引用。缺少译文时显示键名，已有译文和玩家覆盖值会保留。
 - `Translate(...)` / `TryTranslate(...)` 查询的是 DSPCore 自己的实时本地化索引，注册后立即可见，且同样优先返回玩家文件覆盖值。
 - 如果语言字符串数组长度不足，DSPCore 会扩容对应 strings / floats 数组。
 

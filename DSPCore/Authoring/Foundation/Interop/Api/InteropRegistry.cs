@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 
 namespace DSPCore;
 
@@ -176,7 +177,7 @@ public sealed class InteropRegistry
     public bool TryInvoke<TArg, TResult>(string commandId, TArg arg, out TResult result)
     {
         result = default!;
-        if (!TryGetCommand(commandId, out var entry))
+        if (!TryGetCommand(commandId, out var entry) || entry.ReturnType == typeof(void))
         {
             return false;
         }
@@ -513,7 +514,8 @@ public sealed class InteropRegistry
                 return;
             }
 
-            var index = Array.IndexOf(current, entry);
+            // Identical delegates may be registered on either side of another listener.
+            var index = Array.FindIndex(current, candidate => ReferenceEquals(candidate, entry));
             if (index < 0)
             {
                 return;
@@ -584,12 +586,10 @@ public sealed class InteropRegistry
 
         public void Dispose()
         {
-            if (registry != null && entry != null)
-            {
-                registry.Unsubscribe(entry);
-                registry = null;
-                entry = null;
-            }
+            var owner = Interlocked.Exchange(ref registry, null);
+            if (owner == null) return;
+            owner.Unsubscribe(entry!);
+            entry = null;
         }
     }
 }

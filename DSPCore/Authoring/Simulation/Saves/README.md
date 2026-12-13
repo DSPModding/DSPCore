@@ -31,7 +31,7 @@ private static readonly ExampleState State = Saves.Auto<ExampleState>("com.examp
 
 如果状态对象需要构造参数、依赖注入或注册前先填充默认值，使用实例重载：`Saves.Auto("com.example.my-mod", state)`。
 
-当前自动 schema 只支持 `bool`、`int`、`long`、`float`、`double`、`string` 和 enum。复杂集合、字典、嵌套对象和 Unity 类型仍使用委托、完整 handler 或 tagged block。
+自动存档支持 `bool`、`byte`、`short`、`int`、`long`、`float`、`double`、`string`、枚举，以及由受支持类型组成的一维数组、`List`、`HashSet`、`Dictionary` 和带字段标记的嵌套对象。注册时会拒绝循环引用的类型定义。
 
 ## 功能：保存跨存档全局数据
 
@@ -93,6 +93,9 @@ Saves.Register("com.example.my-mod", handler, CoreLoadOrder.Postload);
 - 自动存档会同步轮换 `_autosave_0`、`_autosave_1`、`_autosave_2`、`_autosave_3` 的 `.dspcore` 文件。
 - 删除原版存档时，DSPCore 会删除对应 `.dspcore` 文件。
 
+- 每个 `.dspcore` 文件先写入同目录的临时文件，写完后再替换目标。全局存档会保留暂未注册或本次导出失败的模组上次保存的数据。
+- 普通存档中导出失败的模组按缺块处理。读取时，文件头损坏或数据区间无效会触发相应处理器的 `IntoOtherSave()`。
+
 ## 功能：使用 tagged block 保存可演进字段
 
 如果你的存档字段未来可能增加、删除或改为可选，优先在 `Export` / `Import` 内使用：
@@ -114,7 +117,7 @@ SaveBlockFormat.ReadBlocks(reader, blocks, onBlockError);
 
 - 不替你设计二进制格式版本；复杂数据仍应自己写版本号或使用 tagged block。
 - 不保证旧 DSPModSave 的所有边缘行为完全复刻；兼容目标是把已覆盖处理器桥接进 DSPCore 生命周期。
-- 不在 `Import` 失败时自动恢复业务状态；异常会记录，状态恢复策略仍由模组处理器负责。
+- 如果 `Import` 抛出异常，DSPCore 会记录错误并调用 `IntoOtherSave()`。请在该回调中清除已写入的部分状态。
 - 不会把 `.dspcore` 内容写入原版 `.dsv` 文件；它是独立旁路文件。
 - `Saves.Global...` 不等于 Config：它不暴露可编辑 UI，玩家不应直接修改全局二进制文件。
 

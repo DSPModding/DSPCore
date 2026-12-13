@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using HarmonyLib;
 
 namespace DSPCore;
@@ -61,7 +60,8 @@ internal static class BuildingParameterRuntime
             return;
         }
 
-        rawParameters = AppendBlocks(rawParameters, blocks);
+        var length = Math.Min(Math.Max(0, paramCount), rawParameters?.Length ?? 0);
+        rawParameters = AppendBlocks(rawParameters, blocks, length);
         paramCount = rawParameters.Length;
     }
 
@@ -131,31 +131,32 @@ internal static class BuildingParameterRuntime
         }
     }
 
-    private static int[] AppendBlocks(int[]? source, IReadOnlyList<BuildingParameterBlock> blocks)
+    internal static int[]? DetachBlocks(ref int[] source)
     {
-        var baseData = StripBlocks(source);
-        var payload = EncodePayload(blocks);
-        var result = new int[baseData.Length + payload.Length + 2];
-        Array.Copy(baseData, result, baseData.Length);
-        Array.Copy(payload, 0, result, baseData.Length, payload.Length);
-        result[result.Length - 2] = payload.Length;
-        result[result.Length - 1] = MagicEnd;
-        return result;
+        if (source == null) return null;
+        var start = PayloadStart(source, source.Length);
+        if (start == source.Length) return null;
+        var original = source;
+        source = new int[start];
+        Array.Copy(original, source, start);
+        return original;
+    }
+
+    private static int PayloadStart(int[] source, int length)
+    {
+        if (length < 5 || source[length - 1] != MagicEnd) return length;
+        var size = source[length - 2];
+        if (size < 3 || size > length - 2) return length;
+        var start = length - 2 - size;
+        return source[start] == MagicStart ? start : length;
     }
 
     private static IReadOnlyList<BuildingParameterBlock> ReadBlocks(int[]? source)
     {
-        if (source == null || source.Length < 5 || source[source.Length - 1] != MagicEnd)
-        {
-            return Array.Empty<BuildingParameterBlock>();
-        }
-
-        var payloadLength = source[source.Length - 2];
-        var start = source.Length - 2 - payloadLength;
-        if (payloadLength <= 0 || start < 0 || source[start] != MagicStart)
-        {
-            return Array.Empty<BuildingParameterBlock>();
-        }
+        if (source == null) return Array.Empty<BuildingParameterBlock>();
+        var start = PayloadStart(source, source.Length);
+        if (start == source.Length) return Array.Empty<BuildingParameterBlock>();
+        var end = source.Length - 2;
 
         var index = start + 1;
         var version = source[index++];
@@ -165,14 +166,13 @@ internal static class BuildingParameterRuntime
         }
 
         var count = source[index++];
+        if (count < 0 || count > (end - index) / 2) return Array.Empty<BuildingParameterBlock>();
         var blocks = new List<BuildingParameterBlock>(count);
-        for (var i = 0; i < count && index < source.Length - 2; i++)
+        for (var i = 0; i < count; i++)
         {
+            if (end - index < 2) return Array.Empty<BuildingParameterBlock>();
             var idLength = source[index++];
-            if (idLength < 0 || index + idLength > source.Length - 2)
-            {
-                break;
-            }
+            if (idLength < 0 || idLength > end - index - 1) return Array.Empty<BuildingParameterBlock>();
 
             var chars = new char[idLength];
             for (var c = 0; c < idLength; c++)
@@ -181,10 +181,7 @@ internal static class BuildingParameterRuntime
             }
 
             var dataLength = source[index++];
-            if (dataLength < 0 || index + dataLength > source.Length - 2)
-            {
-                break;
-            }
+            if (dataLength < 0 || dataLength > end - index) return Array.Empty<BuildingParameterBlock>();
 
             var data = new int[dataLength];
             Array.Copy(source, index, data, 0, dataLength);
@@ -192,44 +189,33 @@ internal static class BuildingParameterRuntime
             blocks.Add(new BuildingParameterBlock(new string(chars), data));
         }
 
-        return blocks;
+        return index == end ? blocks : Array.Empty<BuildingParameterBlock>();
     }
 
-    private static int[] StripBlocks(int[]? source)
+    private static int[] AppendBlocks(int[]? source, IReadOnlyList<BuildingParameterBlock> blocks, int? validLength = null)
     {
-        if (source == null)
-        {
-            return Array.Empty<int>();
-        }
-
-        if (source.Length < 5 || source[source.Length - 1] != MagicEnd)
-        {
-            return source.ToArray();
-        }
-
-        var payloadLength = source[source.Length - 2];
-        var start = source.Length - 2 - payloadLength;
-        if (payloadLength <= 0 || start < 0 || source[start] != MagicStart)
-        {
-            return source.ToArray();
-        }
-
-        var stripped = new int[start];
-        Array.Copy(source, stripped, stripped.Length);
-        return stripped;
-    }
-
-    private static int[] EncodePayload(IReadOnlyList<BuildingParameterBlock> blocks)
-    {
-        var totalLength = 3;
+        source ??= Array.Empty<int>();
+        var baseLength = PayloadStart(source, validLength ?? source.Length);
+        // BlueprintBuilding.Export writes the total array length as a signed Int16.
+        long totalLength = baseLength + 5L;
         for (var i = 0; i < blocks.Count; i++)
         {
             var block = blocks[i];
-            totalLength += 1 + block.BlockId.Length + 1 + (block.Data?.Length ?? 0);
+            totalLength += 2L + block.BlockId.Length + (block.Data?.Length ?? 0);
         }
 
-        var values = new int[totalLength];
-        var cursor = 0;
+        if (totalLength > short.MaxValue)
+        {
+            DspCore.Logger?.LogWarning($"Blueprint needs {totalLength} parameters (limit {short.MaxValue}). Skipping DSPCore blocks.");
+            if (baseLength == source.Length) return source;
+            var vanilla = new int[baseLength];
+            Array.Copy(source, vanilla, baseLength);
+            return vanilla;
+        }
+
+        var values = new int[(int)totalLength];
+        Array.Copy(source, values, baseLength);
+        var cursor = baseLength;
         values[cursor++] = MagicStart;
         values[cursor++] = FormatVersion;
         values[cursor++] = blocks.Count;
@@ -253,6 +239,8 @@ internal static class BuildingParameterRuntime
             }
         }
 
+        values[cursor] = cursor - baseLength;
+        values[cursor + 1] = MagicEnd;
         return values;
     }
 }
@@ -269,18 +257,42 @@ internal static class BuildingParameterRuntimePatches
         }
     }
 
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.FromParamsArray))]
+    internal static void BeforeFromParamsArray(ref int[] _parameters, out int[]? __state)
+    {
+        __state = BuildingParameterRuntime.DetachBlocks(ref _parameters);
+    }
+
     [HarmonyPostfix]
     [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.FromParamsArray))]
-    private static void FromParamsArray(ref BuildingParameters __instance, int[] _parameters)
+    internal static void FromParamsArray(ref BuildingParameters __instance, int[]? __state)
     {
-        BuildingParameterRuntime.PreserveBlocksFromParamsArray(ref __instance, _parameters);
+        if (__state != null) BuildingParameterRuntime.PreserveBlocksFromParamsArray(ref __instance, __state);
+    }
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.ToParamsArray))]
+    internal static void BeforeToParamsArray(ref BuildingParameters __instance, out int[]? __state)
+    {
+        // Vanilla copies parameters.Length entries into fixed-size buffers for some building types.
+        __state = BuildingParameterRuntime.DetachBlocks(ref __instance.parameters);
     }
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.ToParamsArray))]
-    private static void ToParamsArray(BuildingParameters __instance, ref int[] _parameters, ref int _paramCount)
+    internal static void ToParamsArray(ref BuildingParameters __instance, ref int[] _parameters, ref int _paramCount, int[]? __state)
     {
+        if (__state == null) return;
+        __instance.parameters = __state;
         BuildingParameterRuntime.AppendBlocksToParamsArray(__instance, ref _parameters, ref _paramCount);
+    }
+
+    [HarmonyFinalizer]
+    [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.ToParamsArray))]
+    internal static void RestoreAfterFailure(ref BuildingParameters __instance, int[]? __state, Exception? __exception)
+    {
+        if (__exception != null && __state != null) __instance.parameters = __state;
     }
 
     [HarmonyPostfix]

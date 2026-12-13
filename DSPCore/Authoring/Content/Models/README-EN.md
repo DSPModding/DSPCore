@@ -34,7 +34,7 @@ Models.CloneModel(
 
 ## Boundaries
 
-- The current implementation shallow-copies public fields. Mesh, material, and prefab references still point to the source model unless the author replaces them.
+- A model can use a clone created earlier in the same batch as its source. DSPCore copies public array fields. Mesh, material and prefab assets remain shared with the source.
 - Authors must choose a `modelIndex` that does not conflict with other mods.
 - This module does not create items or recipes; it is usually used together with Items/Recipes.
 

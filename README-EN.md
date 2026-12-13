@@ -267,7 +267,7 @@ DSPCore.sln
 ├── DSPCore.NebulaAdapter/ # Optional Nebula transport adapter (the only project hard-referencing NebulaAPI)
 ├── DSPCore.Packaging/     # Thunderstore packaging helper
 └── tests/
-    ├── DSPCore.LogicTests/ # Offline unit tests (33 suites, no game launch needed)
+    ├── DSPCore.LogicTests/ # Offline unit tests (no game launch needed)
     └── DSPCore.SmokeMod/   # Manual in-game & Nebula two-client verification plugin (excluded from release zips)
 ```
 
@@ -291,7 +291,7 @@ Copy `DefaultPath.props.example` to `DefaultPath.props` (Git-ignored) and set yo
 # Build the full solution (expected: 0 Warning(s), 0 Error(s))
 dotnet build DSPCore.sln
 
-# Run the 33 offline logic tests (on Windows PowerShell you can run dotnet run directly)
+# Run the offline logic tests (on Windows PowerShell you can run dotnet run directly)
 tests/run-logic-tests.sh
 # dotnet run --project tests/DSPCore.LogicTests/DSPCore.LogicTests.csproj
 

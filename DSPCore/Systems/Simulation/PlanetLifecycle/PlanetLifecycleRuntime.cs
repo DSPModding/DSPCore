@@ -309,8 +309,9 @@ internal static class PlanetLifecycleRuntime
         if (addedFlags.HasPost) Interlocked.Increment(ref activePostCount);
     }
 
-    private static void ClearAllState()
+    internal static void ClearAllState()
     {
+        var previous = BucketsByPlanet.Values;
         BucketsByPlanet.Clear();
         lock (IndexSyncRoot)
         {
@@ -328,6 +329,22 @@ internal static class PlanetLifecycleRuntime
         Volatile.Write(ref activePreCount, 0);
         Volatile.Write(ref activeUpdateCount, 0);
         Volatile.Write(ref activePostCount, 0);
+
+        // Detach the old fast tables before invoking mod code, outside the bucket locks.
+        foreach (var bucket in previous)
+        {
+            foreach (var system in bucket.GetAllForExport())
+            {
+                try
+                {
+                    system.Free();
+                }
+                catch (Exception ex)
+                {
+                    ReportSystemFailure(system.SystemId, ex);
+                }
+            }
+        }
     }
 
     private static CorePlanetSystem? CreateSystem(PlanetSystemDescriptor descriptor, PlanetFactory factory)
@@ -470,7 +487,7 @@ internal static class PlanetLifecycleRuntime
             {
                 for (var i = 0; i < count; i++)
                 {
-                    var state = new PendingSystemState(reader.ReadInt32(), reader.ReadString(), reader.ReadBytes(reader.ReadInt32()));
+                    var state = new PendingSystemState(reader.ReadInt32(), reader.ReadString(), SaveBlockFormat.ReadPayload(reader));
                     if (!PendingByPlanet.TryGetValue(state.PlanetId, out var pending))
                     {
                         pending = new List<PendingSystemState>();
@@ -490,6 +507,10 @@ internal static class PlanetLifecycleRuntime
         public void IntoOtherSave()
         {
             ClearAllState();
+            foreach (var factory in LoadedFactories())
+            {
+                EnsureFactory(factory);
+            }
         }
     }
 
@@ -509,11 +530,6 @@ internal static class PlanetLifecycleRuntime
                 yield return factory;
             }
         }
-    }
-
-    internal static void ResetForTests()
-    {
-        ClearAllState();
     }
 
     private readonly struct PlanetHookFlags

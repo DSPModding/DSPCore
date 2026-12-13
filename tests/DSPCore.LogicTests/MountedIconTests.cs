@@ -85,6 +85,13 @@ internal static class MountedIconTests
             Equal(true, ReferenceEquals(sprite, item.IconSprite));
             Equal(true, recipe.Proto.IconSprite != null && tech.Proto.IconSprite != null && LDB.items.dataArray[1].IconSprite != null);
 
+            var descriptor = new IconDescriptor("mounted", owner, virtualPath);
+            Equal(true, ReferenceEquals(sprite, IconRuntime.ResolveSprite(descriptor)));
+            pack.MountResourceAssembly(assembly, resourcePrefix, assemblyPrefix);
+            Equal(true, VirtualIcons.TryGet(virtualPath, out var replacement));
+            Equal(false, ReferenceEquals(sprite, replacement));
+            Equal(true, ReferenceEquals(replacement, IconRuntime.ResolveSprite(descriptor)));
+
             VirtualIconRuntimePatches.TryResolveVirtualIcon("Icons/Vanilla", typeof(Sprite), out _);
             var before = GC.GetAllocatedBytesForCurrentThread();
             for (var i = 0; i < 100; i++) VirtualIconRuntimePatches.TryResolveVirtualIcon("Icons/Vanilla", typeof(Sprite), out _);

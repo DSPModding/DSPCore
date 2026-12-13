@@ -14,7 +14,8 @@ internal static class SaveRuntime
     private const string SaveExt = ".dspcore";
     private static readonly Encoding Utf8 = new UTF8Encoding();
     private static FileStream? currentLoadStream;
-    private static Dictionary<string, SaveEntry> saveEntries = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, SaveEntry> SaveEntries = new(StringComparer.Ordinal);
+    private static long headerEnd;
 
     public static void OnNewGame()
     {
@@ -39,115 +40,127 @@ internal static class SaveRuntime
         var path = GetSavePath(saveName);
         try
         {
-            using var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
-            using var writer = new BinaryWriter(stream, Utf8, true);
-            writer.Write('D');
-            writer.Write('S');
-            writer.Write('P');
-            writer.Write('C');
-            writer.Write(SaveFileVersion);
-            writer.Write(registrations.Length);
-
-            var headerPositions = new Dictionary<string, long>(StringComparer.Ordinal);
-            foreach (var registration in registrations)
-            {
-                writer.Write(registration.ModGuid);
-                headerPositions[registration.ModGuid] = stream.Position;
-                writer.Write(0L);
-                writer.Write(0L);
-            }
-
-            using var buffer = new MemoryStream(4096);
-            foreach (var registration in registrations)
-            {
-                var begin = stream.Position;
-                try
-                {
-                    buffer.SetLength(0);
-                    buffer.Position = 0;
-                    using (var blockWriter = new BinaryWriter(buffer, Utf8, true))
-                    {
-                        registration.Handler.Export(blockWriter);
-                    }
-
-                    if (buffer.Length > 0)
-                    {
-                        stream.Write(buffer.GetBuffer(), 0, (int)buffer.Length);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    DspCore.Errors.ReportException(registration.ModGuid, ex);
-                    DspCore.Logger?.LogError($"{registration.ModGuid} save export failed: {ex}");
-                }
-
-                var end = stream.Position;
-                stream.Position = headerPositions[registration.ModGuid];
-                writer.Write(begin);
-                writer.Write(end);
-                stream.Position = stream.Length;
-            }
+            WriteAtomically(path, stream => WriteSidecar(stream, registrations));
         }
         catch (Exception ex)
         {
-            DspCore.Errors.ReportException("DSPCore.SaveRuntime", ex);
-            DspCore.Logger?.LogError($"DSPCore sidecar save failed for {saveName}: {ex}");
+            ReportFileError($"save {saveName}", ex);
         }
+    }
+
+    internal static void WriteAtomically(string path, Action<FileStream> write)
+    {
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                write(stream);
+                stream.Flush(true);
+            }
+
+            if (File.Exists(path)) File.Replace(temporary, path, null);
+            else File.Move(temporary, path);
+        }
+        finally
+        {
+            if (File.Exists(temporary)) File.Delete(temporary);
+        }
+    }
+
+    private static void WriteSidecar(FileStream stream, SaveRegistration[] registrations)
+    {
+        using var writer = new BinaryWriter(stream, Utf8, true);
+        writer.Write('D');
+        writer.Write('S');
+        writer.Write('P');
+        writer.Write('C');
+        writer.Write(SaveFileVersion);
+        writer.Write(registrations.Length);
+
+        var headerPositions = new long[registrations.Length];
+        for (var i = 0; i < registrations.Length; i++)
+        {
+            writer.Write(registrations[i].ModGuid);
+            headerPositions[i] = stream.Position;
+            writer.Write(0L);
+            writer.Write(0L);
+        }
+
+        using var buffer = new MemoryStream(4096);
+        for (var i = 0; i < registrations.Length; i++)
+        {
+            var registration = registrations[i];
+            try
+            {
+                buffer.SetLength(0);
+                buffer.Position = 0;
+                using var blockWriter = new BinaryWriter(buffer, Utf8, true);
+                registration.Handler.Export(blockWriter);
+            }
+            catch (Exception ex)
+            {
+                DspCore.Errors.ReportException(registration.ModGuid, ex);
+                DspCore.Logger?.LogError($"{registration.ModGuid} save export failed: {ex}");
+                // Zero offsets mean missing. Successful empty exports still have a valid offset.
+                continue;
+            }
+
+            var begin = stream.Position;
+            stream.Write(buffer.GetBuffer(), 0, (int)buffer.Length);
+            var end = stream.Position;
+            stream.Position = headerPositions[i];
+            writer.Write(begin);
+            writer.Write(end);
+            stream.Position = end;
+        }
+    }
+
+    private static void ReportFileError(string operation, Exception ex)
+    {
+        DspCore.Errors.ReportException("DSPCore.SaveRuntime", ex);
+        DspCore.Logger?.LogError($"DSPCore sidecar {operation} failed: {ex}");
     }
 
     public static void OnAutoSave()
     {
-        RotateAutoSave("_autosave_2", "_autosave_3");
-        RotateAutoSave("_autosave_1", "_autosave_2");
-        RotateAutoSave("_autosave_0", "_autosave_1");
-        RotateAutoSave(GameSave.AutoSaveTmp, "_autosave_0");
+        try
+        {
+            RotateAutoSave(GameSave.AutoSave2, GameSave.AutoSave3);
+            RotateAutoSave(GameSave.AutoSave1, GameSave.AutoSave2);
+            RotateAutoSave(GameSave.AutoSave0, GameSave.AutoSave1);
+            RotateAutoSave(GameSave.AutoSaveTmp, GameSave.AutoSave0);
+        }
+        catch (Exception ex)
+        {
+            ReportFileError("autosave rotation", ex);
+        }
     }
 
     public static void OnPreLoad(string saveName)
     {
         Lifecycle.RaiseBeforeLoad(saveName);
         CloseLoadStream();
-        saveEntries.Clear();
-
-        var path = GetSavePath(saveName);
-        if (!File.Exists(path))
-        {
-            foreach (var registration in OrderedRegistrations().Where(item => item.LoadOrder == CoreLoadOrder.Preload))
-            {
-                SafeIntoOtherSave(registration);
-            }
-
-            return;
-        }
-
         try
         {
-            currentLoadStream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            LoadHeader(currentLoadStream);
-            CallImports(CoreLoadOrder.Preload);
+            var path = GetSavePath(saveName);
+            if (File.Exists(path))
+            {
+                currentLoadStream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                LoadHeader(currentLoadStream);
+            }
         }
         catch (Exception ex)
         {
-            DspCore.Errors.ReportException("DSPCore.SaveRuntime", ex);
-            DspCore.Logger?.LogError($"DSPCore sidecar preload failed for {saveName}: {ex}");
             CloseLoadStream();
+            ReportFileError($"preload {saveName}", ex);
         }
+
+        CallImports(CoreLoadOrder.Preload);
     }
 
     public static void OnPostLoad()
     {
-        if (currentLoadStream == null)
-        {
-            foreach (var registration in OrderedRegistrations().Where(item => item.LoadOrder == CoreLoadOrder.Postload))
-            {
-                SafeIntoOtherSave(registration);
-            }
-
-            Lifecycle.RaiseAfterLoad();
-            RefreshSimulationModifiers();
-            return;
-        }
-
         try
         {
             CallImports(CoreLoadOrder.Postload);
@@ -173,13 +186,15 @@ internal static class SaveRuntime
 
     public static void OnDeleteSave(string saveName)
     {
-        var path = GetSavePath(saveName);
-        if (File.Exists(path))
+        try
         {
-            File.Delete(path);
+            File.Delete(GetSavePath(saveName));
+            Lifecycle.RaiseSaveDeleted(saveName);
         }
-
-        Lifecycle.RaiseSaveDeleted(saveName);
+        catch (Exception ex)
+        {
+            ReportFileError($"delete {saveName}", ex);
+        }
     }
 
     private static IEnumerable<SaveRegistration> OrderedRegistrations()
@@ -196,17 +211,8 @@ internal static class SaveRuntime
     {
         var from = GetSavePath(fromName);
         var to = GetSavePath(toName);
-        if (!File.Exists(from))
-        {
-            return;
-        }
-
-        if (File.Exists(to))
-        {
-            File.Delete(to);
-        }
-
-        File.Move(from, to);
+        File.Delete(to);
+        if (File.Exists(from)) File.Move(from, to);
     }
 
     private static void LoadHeader(FileStream stream)
@@ -224,20 +230,27 @@ internal static class SaveRuntime
         }
 
         var count = reader.ReadInt32();
+        if (count < 0 || count > (stream.Length - stream.Position) / 17)
+        {
+            throw new InvalidDataException("Invalid sidecar directory size.");
+        }
+
         for (var i = 0; i < count; i++)
         {
             var modGuid = reader.ReadString();
             var begin = reader.ReadInt64();
             var end = reader.ReadInt64();
-            saveEntries[modGuid] = new SaveEntry(begin, end);
+            if (begin != 0 || end != 0) SaveEntries.Add(modGuid, new SaveEntry(begin, end));
         }
+
+        headerEnd = stream.Position;
     }
 
     private static void CallImports(CoreLoadOrder loadOrder)
     {
         foreach (var registration in OrderedRegistrations().Where(item => item.LoadOrder == loadOrder))
         {
-            if (currentLoadStream == null || !saveEntries.TryGetValue(registration.ModGuid, out var entry))
+            if (currentLoadStream == null || !SaveEntries.TryGetValue(registration.ModGuid, out var entry))
             {
                 SafeIntoOtherSave(registration);
                 continue;
@@ -245,6 +258,12 @@ internal static class SaveRuntime
 
             try
             {
+                if (entry.Begin < headerEnd || entry.End < entry.Begin || entry.End > currentLoadStream.Length
+                    || entry.End - entry.Begin > int.MaxValue)
+                {
+                    throw new InvalidDataException($"Invalid sidecar range {entry.Begin}..{entry.End} for {registration.ModGuid}.");
+                }
+
                 currentLoadStream.Position = entry.Begin;
                 var data = new byte[entry.End - entry.Begin];
                 ReadExact(currentLoadStream, data, 0, data.Length);
@@ -256,6 +275,7 @@ internal static class SaveRuntime
             {
                 DspCore.Errors.ReportException(registration.ModGuid, ex);
                 DspCore.Logger?.LogError($"{registration.ModGuid} save import failed: {ex}");
+                SafeIntoOtherSave(registration);
             }
         }
     }
@@ -290,11 +310,13 @@ internal static class SaveRuntime
         }
     }
 
-    private static void CloseLoadStream()
+    internal static void CloseLoadStream()
     {
-        currentLoadStream?.Dispose();
+        var stream = currentLoadStream;
         currentLoadStream = null;
-        saveEntries.Clear();
+        SaveEntries.Clear();
+        headerEnd = 0;
+        stream?.Dispose();
     }
 
     private readonly struct SaveEntry
@@ -315,9 +337,21 @@ internal static class SaveRuntimePatches
 {
     [HarmonyPostfix]
     [HarmonyPatch(typeof(GameData), nameof(GameData.NewGame))]
-    private static void GameDataNewGame()
+    internal static void GameDataNewGame(bool __result)
     {
-        SaveRuntime.OnNewGame();
+        if (__result) SaveRuntime.OnNewGame();
+    }
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(GameData), nameof(GameData.Destroy))]
+    internal static void GameDataDestroy(GameData __instance)
+    {
+        if (!ReferenceEquals(__instance, GameMain.data)) return;
+        SaveRuntime.CloseLoadStream();
+        EntityLifecycleRuntime.ClearAllState();
+        PlanetLifecycleRuntime.ClearAllState();
+        GalaxyLifecycleRuntime.ClearAllState();
+        RecipeTypeRuntime.ClearCurrentAssembler();
     }
 
     [HarmonyPostfix]
@@ -357,11 +391,27 @@ internal static class SaveRuntimePatches
         }
     }
 
+    [HarmonyFinalizer]
+    [HarmonyPatch(typeof(GameSave), nameof(GameSave.LoadCurrentGame))]
+    internal static void FinalizeLoadCurrentGame()
+    {
+        // Postload only runs on success. A false result or an exception must release the same handle.
+        SaveRuntime.CloseLoadStream();
+    }
+
     [HarmonyPrefix]
     [HarmonyPatch(typeof(UIGameSaveEntry), "DeleteSaveFile")]
-    private static void PreDeleteSaveFile(UIGameSaveEntry __instance)
+    internal static void PreDeleteSaveFile(UIGameSaveEntry __instance, out string __state)
     {
-        SaveRuntime.OnDeleteSave(__instance.saveName);
+        // The original refreshes the list and may reuse this entry before the postfix runs.
+        __state = __instance.saveName;
+    }
+
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(UIGameSaveEntry), "DeleteSaveFile")]
+    internal static void PostDeleteSaveFile(string __state)
+    {
+        SaveRuntime.OnDeleteSave(__state);
     }
 }
 

@@ -47,16 +47,19 @@ public static class SaveBlockFormat
     {
         var handlers = blocks.ToDictionary(item => item.Tag, item => item.Read, StringComparer.Ordinal);
         int count = reader.ReadInt32();
+        if (count < 0) throw new InvalidDataException("Negative save block count.");
         for (int i = 0; i < count; i++)
         {
             string tag = reader.ReadString();
-            int length = reader.ReadInt32();
-            byte[] data = reader.ReadBytes(length);
-
-            if (!handlers.TryGetValue(tag, out var read))
+            var length = ReadLength(reader);
+            if (!handlers.TryGetValue(tag, out var read) && reader.BaseStream.CanSeek)
             {
+                reader.BaseStream.Seek(length, SeekOrigin.Current);
                 continue;
             }
+
+            var data = ReadExact(reader, length);
+            if (read == null) continue;
 
             try
             {
@@ -69,5 +72,26 @@ public static class SaveBlockFormat
                 onBlockError?.Invoke(tag, ex);
             }
         }
+    }
+
+    internal static byte[] ReadPayload(BinaryReader reader) => ReadExact(reader, ReadLength(reader));
+
+    private static int ReadLength(BinaryReader reader)
+    {
+        var length = reader.ReadInt32();
+        var stream = reader.BaseStream;
+        if (length < 0 || stream.CanSeek && length > stream.Length - stream.Position)
+        {
+            throw new InvalidDataException($"Invalid save block length {length}.");
+        }
+
+        return length;
+    }
+
+    private static byte[] ReadExact(BinaryReader reader, int length)
+    {
+        var data = reader.ReadBytes(length);
+        if (data.Length != length) throw new EndOfStreamException("Truncated save block.");
+        return data;
     }
 }

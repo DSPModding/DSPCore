@@ -88,8 +88,8 @@ Icons.BindToProto(
 - Local PNG and AssetBundle paths resolve through `DspCore.Resources`: runtime tries the original path first, then checks resource roots registered by the icon owner.
 - `FromEmbedded` uses an internal `embedded://` path convention. Runtime reads the manifest resource stream from an assembly already loaded into the current AppDomain.
 - `FromAssetBundle` uses an internal `assetbundle://` path convention. Runtime caches the AssetBundle, loads a `Sprite` by asset name, and falls back to `Texture2D`.
-- If the primary icon fails and `FallbackIconId` is set, DSPCore recursively resolves the fallback icon.
-- Successfully resolved sprites are cached by `Id`.
+- If the primary icon fails to load, DSPCore follows `FallbackIconId` until it finds an icon or detects a cycle. A cycle stops the search and logs a warning.
+- Replacing a descriptor or remounting a virtual path takes effect on the next lookup. Bind the icon again to update an existing `Sprite` reference.
 - During proto derived-cache rebuild, DSPCore applies icons that declare target protos and writes the target `_iconSprite`.
 
 ## What This Block Does Not Own

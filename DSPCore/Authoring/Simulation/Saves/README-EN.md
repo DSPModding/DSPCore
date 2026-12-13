@@ -31,7 +31,7 @@ private static readonly ExampleState State = Saves.Auto<ExampleState>("com.examp
 
 If the state object needs constructor arguments, dependency injection, or prepared defaults before registration, use the instance overload: `Saves.Auto("com.example.my-mod", state)`.
 
-The current automatic schema supports only `bool`, `int`, `long`, `float`, `double`, `string`, and enums. Complex collections, dictionaries, nested objects, and Unity types should still use delegates, a full handler, or tagged blocks.
+Automatic saves support `bool`, `byte`, `short`, `int`, `long`, `float`, `double`, `string`, enums, and one-dimensional arrays, `List`, `HashSet`, `Dictionary` and annotated nested objects built from supported types. Registration rejects recursive type definitions.
 
 ## Capability: Save Cross-Save Global Data
 
@@ -93,6 +93,9 @@ If the same `modGuid` registers more than once, the later registration replaces 
 - Autosaves rotate matching `.dspcore` files for `_autosave_0`, `_autosave_1`, `_autosave_2`, and `_autosave_3`.
 - Deleting a vanilla save deletes the matching `.dspcore` file.
 
+- DSPCore writes each `.dspcore` file to a temporary file in the same directory before replacing the target. Global saves retain previous blocks for absent mods and handlers whose export failed.
+- A failed export in an ordinary save leaves the block missing. A corrupt header or invalid data range triggers `IntoOtherSave()` for the affected handlers on load.
+
 ## Capability: Use Tagged Blocks For Evolving Fields
 
 If your save fields may be added, removed, or made optional later, prefer these inside `Export` / `Import`:
@@ -114,7 +117,7 @@ New code should use `DSPCore.ICoreSaveHandler` and `Saves.Register(...)` directl
 
 - It does not design your binary format version for you; complex data should still write a version or use tagged blocks.
 - It does not guarantee every legacy DSPModSave edge behavior is reproduced; the compatibility target is to bridge covered handlers into the DSPCore lifecycle.
-- It does not automatically restore business state after an `Import` failure; exceptions are reported, but recovery remains the handler's responsibility.
+- If `Import` throws, DSPCore logs the error and calls `IntoOtherSave()`. Use this callback to clear partially imported state.
 - It does not write `.dspcore` content into the vanilla `.dsv` file; it uses an independent sidecar file.
 - `Saves.Global...` is not Config: it does not expose editable UI, and players should not hand-edit the global binary file.
 

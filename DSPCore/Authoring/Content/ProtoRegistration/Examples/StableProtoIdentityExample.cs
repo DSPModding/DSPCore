@@ -21,7 +21,7 @@ public static class StableProtoIdentityExample
         {
             data.RegisterItem(
                     itemProto.SetGridIndex(tab, row: 1, index: 5),
-                    ProtoStableId.Of("example-machine", 12001, "example-machine-old"),
+                    ProtoStableId.Of("example-machine", 9501, "example-machine-old"),
                     purpose: "Declare stable example machine")
                 .SetBuildBar(category: 3, row: 1, index: 5);
         });
@@ -30,7 +30,7 @@ public static class StableProtoIdentityExample
         {
             data.RegisterRecipe(
                 recipeProto.SetGridIndex(tab, row: 1, index: 6),
-                ProtoStableId.Of("example-machine-recipe", preferredId: 12002),
+                ProtoStableId.Of("example-machine-recipe", preferredId: 9502),
                 purpose: "Declare stable example machine recipe");
         });
     }

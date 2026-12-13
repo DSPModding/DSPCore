@@ -118,7 +118,7 @@ internal static class MultiplayerRuntime
         {
             DspCore.Errors.ReportException(descriptor.OwnerModGuid, ex);
             DspCore.Logger?.LogError($"{descriptor.OwnerModGuid} multiplayer planet data {requestId} export failed: {ex}");
-            return true;
+            return false;
         }
     }
 

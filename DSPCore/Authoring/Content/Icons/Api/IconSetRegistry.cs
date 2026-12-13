@@ -40,6 +40,6 @@ public sealed class IconSetRegistry
     /// <returns>图标描述快照。Snapshot of icon descriptors.</returns>
     public IReadOnlyCollection<IconDescriptor> GetAll()
     {
-        return icons.Values;
+        return new List<IconDescriptor>(icons.Values);
     }
 }

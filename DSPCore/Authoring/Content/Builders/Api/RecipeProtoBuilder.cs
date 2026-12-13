@@ -221,7 +221,7 @@ public sealed class RecipeProtoBuilder
         {
             if (Proto.ID > 0)
             {
-                GameEnums.RegisterRecipeType(recipeTypeId, ownerModGuid, displayName, new[] { Proto.ID }, assemblerItemIds);
+                DspCore.GameEnums.BindRecipe(recipeTypeId, ownerModGuid, displayName, Proto.ID, assemblerItemIds);
             }
         });
         return this;
