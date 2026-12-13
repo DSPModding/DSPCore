@@ -1,9 +1,10 @@
+using System.Collections.Generic;
 using BepInEx.Logging;
 using NebulaAPI;
 
 namespace DSPCore.NebulaAdapter;
 
-internal sealed class NebulaMultiplayerTransport : IMultiplayerTransport
+internal sealed class NebulaMultiplayerTransport : IMultiplayerSessionTransport
 {
     private readonly ManualLogSource logger;
 
@@ -12,9 +13,72 @@ internal sealed class NebulaMultiplayerTransport : IMultiplayerTransport
         this.logger = logger;
     }
 
+    public MultiplayerSessionState Session
+    {
+        get
+        {
+            if (!NebulaModAPI.IsMultiplayerActive)
+            {
+                return MultiplayerSessionState.Inactive;
+            }
+
+            var local = NebulaModAPI.MultiplayerSession?.LocalPlayer;
+            return new MultiplayerSessionState(
+                true,
+                local?.IsHost == true,
+                local?.IsClient == true,
+                local?.Id ?? 0,
+                CollectPlayerIds());
+        }
+    }
+
+    public bool IsHandlingRemoteRequest
+    {
+        get
+        {
+            var factories = NebulaModAPI.MultiplayerSession?.Factories;
+            var local = NebulaModAPI.MultiplayerSession?.LocalPlayer;
+            return factories != null
+                   && factories.IsIncomingRequest.Value
+                   && local != null
+                   && factories.PacketAuthor != local.Id;
+        }
+    }
+
+    public ushort RemoteRequestAuthor =>
+        IsHandlingRemoteRequest ? (ushort)NebulaModAPI.MultiplayerSession.Factories.PacketAuthor : (ushort)0;
+
     public bool SendPacket(string packetId, byte[] payload, MultiplayerSendTarget target, int targetId)
     {
         return Send(new DSPCoreEnvelopePacket(DSPCoreEnvelopeKind.Packet, packetId, payload), target, targetId);
+    }
+
+    public bool SendPacketToPlayer(string packetId, byte[] payload, ushort playerId)
+    {
+        var network = Network();
+        if (network == null)
+        {
+            logger.LogWarning($"Cannot send DSPCore multiplayer packet {packetId}: Nebula multiplayer is not active.");
+            return false;
+        }
+
+        var packet = new DSPCoreEnvelopePacket(DSPCoreEnvelopeKind.Packet, packetId, payload);
+        network.SendToMatching(packet, player => player.Id == playerId);
+        return true;
+    }
+
+    public bool SendPacketToOthers(string packetId, byte[] payload, ushort excludedPlayerId)
+    {
+        var network = Network();
+        if (network == null)
+        {
+            logger.LogWarning($"Cannot send DSPCore multiplayer packet {packetId}: Nebula multiplayer is not active.");
+            return false;
+        }
+
+        var packet = new DSPCoreEnvelopePacket(DSPCoreEnvelopeKind.Packet, packetId, payload);
+        network.SendToMatching(packet, player => player.Id != excludedPlayerId);
+        return true;
     }
 
     public bool SendHostRelay(string packetId, byte[] payload)
@@ -47,19 +111,34 @@ internal sealed class NebulaMultiplayerTransport : IMultiplayerTransport
             0);
     }
 
-    public bool SendPlanetDataResponse(string requestId, int planetId, byte[] payload)
+    private static NebulaAPI.GameState.INetworkProvider? Network() =>
+        NebulaModAPI.IsMultiplayerActive ? NebulaModAPI.MultiplayerSession?.Network : null;
+
+    private static IReadOnlyList<ushort> CollectPlayerIds()
     {
-        return Send(
-            new DSPCoreEnvelopePacket(DSPCoreEnvelopeKind.PlanetDataResponse, requestId, payload, planetId),
-            MultiplayerSendTarget.All,
-            0);
+        var players = NebulaPlayerRoster.Players;
+        if (players == null)
+        {
+            return System.Array.Empty<ushort>();
+        }
+
+        var ids = new List<ushort>();
+        foreach (var pair in players.Connected)
+        {
+            var id = pair.Value?.Id ?? 0;
+            if (id != 0)
+            {
+                ids.Add(id);
+            }
+        }
+
+        return ids;
     }
 
     private bool Send(DSPCoreEnvelopePacket packet, MultiplayerSendTarget target, int targetId)
     {
-        var session = NebulaModAPI.MultiplayerSession;
-        var network = session?.Network;
-        if (network == null || !NebulaModAPI.IsMultiplayerActive)
+        var network = Network();
+        if (network == null)
         {
             logger.LogWarning($"Cannot send DSPCore multiplayer packet {packet.Id}: Nebula multiplayer is not active.");
             return false;

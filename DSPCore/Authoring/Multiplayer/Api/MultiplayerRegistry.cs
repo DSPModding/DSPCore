@@ -56,6 +56,43 @@ public sealed class MultiplayerRegistry
     }
 
     /// <summary>
+    /// 把带发送方信息的 packet 派发给作者处理器。
+    /// Dispatches a packet with sender information to the author handler.
+    /// </summary>
+    /// <param name="packetId">packet ID。Packet ID.</param>
+    /// <param name="payload">packet 负载。Packet payload.</param>
+    /// <param name="context">发送方上下文。Sender context.</param>
+    /// <returns>找到声明时返回 true。Returns true when a declaration was found.</returns>
+    public bool DispatchPacket(string packetId, byte[] payload, MultiplayerPacketContext context)
+    {
+        if (!packets.TryGetValue(packetId, out var descriptor))
+        {
+            return false;
+        }
+
+        context ??= MultiplayerPacketContext.Local;
+        try
+        {
+            if (descriptor.ContextHandler != null)
+            {
+                descriptor.ContextHandler(payload, context);
+            }
+            else
+            {
+                descriptor.Handler(payload);
+            }
+
+            return true;
+        }
+        catch (Exception ex)
+        {
+            DspCore.Errors.ReportException(descriptor.OwnerModGuid, ex);
+            DspCore.Logger?.LogError($"{descriptor.OwnerModGuid} multiplayer packet {packetId} handler failed: {ex}");
+            return true;
+        }
+    }
+
+    /// <summary>
     /// 获取所有 packet 描述快照。
     /// Gets a snapshot of all packet descriptors.
     /// </summary>
@@ -75,6 +112,43 @@ public sealed class MultiplayerRegistry
     public bool TryGetPacket(string packetId, out MultiplayerPacketDescriptor descriptor)
     {
         return packets.TryGetValue(packetId, out descriptor!);
+    }
+
+    /// <summary>
+    /// 把带发送方信息的主机转发 packet 派发给作者处理器。
+    /// Dispatches a host relay packet with sender information to the author handler.
+    /// </summary>
+    /// <param name="packetId">packet ID。Packet ID.</param>
+    /// <param name="payload">packet 负载。Packet payload.</param>
+    /// <param name="context">发送方上下文。Sender context.</param>
+    /// <returns>找到声明时返回 true。Returns true when a declaration was found.</returns>
+    public bool DispatchHostRelay(string packetId, byte[] payload, MultiplayerPacketContext context)
+    {
+        if (!relays.TryGetValue(packetId, out var descriptor))
+        {
+            return false;
+        }
+
+        context ??= MultiplayerPacketContext.Local;
+        try
+        {
+            if (descriptor.ContextHandler != null)
+            {
+                descriptor.ContextHandler(payload, context);
+            }
+            else
+            {
+                descriptor.HandleOnHost(payload);
+            }
+
+            return true;
+        }
+        catch (Exception ex)
+        {
+            DspCore.Errors.ReportException(descriptor.OwnerModGuid, ex);
+            DspCore.Logger?.LogError($"{descriptor.OwnerModGuid} multiplayer host relay {packetId} handler failed: {ex}");
+            return true;
+        }
     }
 
     /// <summary>

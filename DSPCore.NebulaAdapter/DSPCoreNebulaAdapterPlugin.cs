@@ -38,15 +38,51 @@ public sealed class DSPCoreNebulaAdapterPlugin : BaseUnityPlugin
         NebulaModAPI.RegisterPackets(typeof(DSPCoreNebulaAdapterPlugin).Assembly);
         transport = new NebulaMultiplayerTransport(Logger);
         Multiplayer.RegisterTransport(transport);
+        NebulaModAPI.OnMultiplayerGameStarted += OnMultiplayerGameStarted;
+        NebulaModAPI.OnMultiplayerGameEnded += OnMultiplayerGameEnded;
+        NebulaModAPI.OnPlayerJoinedGame += OnPlayerJoinedGame;
+        NebulaModAPI.OnPlayerLeftGame += OnPlayerLeftGame;
         Logger.LogInfo("DSPCore Nebula adapter is initialized.");
     }
 
     private void OnDestroy()
     {
+        NebulaModAPI.OnMultiplayerGameStarted -= OnMultiplayerGameStarted;
+        NebulaModAPI.OnMultiplayerGameEnded -= OnMultiplayerGameEnded;
+        NebulaModAPI.OnPlayerJoinedGame -= OnPlayerJoinedGame;
+        NebulaModAPI.OnPlayerLeftGame -= OnPlayerLeftGame;
         if (transport != null)
         {
             Multiplayer.UnregisterTransport(transport);
             transport = null;
         }
+    }
+
+    private void OnMultiplayerGameStarted()
+    {
+        Multiplayer.NotifySessionChanged(transport?.Session ?? MultiplayerSessionState.Inactive);
+    }
+
+    private void OnMultiplayerGameEnded()
+    {
+        Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
+    }
+
+    private void OnPlayerLeftGame(NebulaAPI.GameState.IPlayerData data)
+    {
+        if (data == null || data.PlayerId == 0) return;
+        Multiplayer.NotifySessionChanged(transport?.Session ?? MultiplayerSessionState.Inactive);
+        Multiplayer.NotifyPlayerLeft(data.PlayerId);
+    }
+
+    private void OnPlayerJoinedGame(NebulaAPI.GameState.IPlayerData data)
+    {
+        if (data == null || data.PlayerId == 0)
+        {
+            return;
+        }
+
+        Multiplayer.NotifySessionChanged(transport?.Session ?? MultiplayerSessionState.Inactive);
+        Multiplayer.NotifyPlayerJoined(data.PlayerId);
     }
 }

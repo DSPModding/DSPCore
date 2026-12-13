@@ -18,7 +18,7 @@ grep -q 'Multiplayer.RegisterTransport' "$repo_root/DSPCore.NebulaAdapter/DSPCor
 grep -q 'Multiplayer.UnregisterTransport' "$repo_root/DSPCore.NebulaAdapter/DSPCoreNebulaAdapterPlugin.cs"
 grep -q 'BasePacketProcessor<DSPCoreEnvelopePacket>' "$repo_root/DSPCore.NebulaAdapter/DSPCoreEnvelopePacketProcessor.cs"
 
-grep -q 'Multiplayer.DispatchPacket(packet.Id, packet.Payload)' "$repo_root/DSPCore.NebulaAdapter/DSPCoreEnvelopePacketProcessor.cs"
-grep -q 'Multiplayer.DispatchHostRelay(packet.Id, packet.Payload)' "$repo_root/DSPCore.NebulaAdapter/DSPCoreEnvelopePacketProcessor.cs"
+grep -q 'Multiplayer.DispatchPacket(packet.Id, packet.Payload, context)' "$repo_root/DSPCore.NebulaAdapter/DSPCoreEnvelopePacketProcessor.cs"
+grep -q 'Multiplayer.DispatchHostRelay(packet.Id, packet.Payload, context)' "$repo_root/DSPCore.NebulaAdapter/DSPCoreEnvelopePacketProcessor.cs"
 grep -q 'Multiplayer.TryExportPlanetData(packet.Id, packet.PlanetId, out var payload)' "$repo_root/DSPCore.NebulaAdapter/DSPCoreEnvelopePacketProcessor.cs"
 grep -q 'Multiplayer.ImportPlanetData(packet.Id, packet.PlanetId, packet.Payload)' "$repo_root/DSPCore.NebulaAdapter/DSPCoreEnvelopePacketProcessor.cs"

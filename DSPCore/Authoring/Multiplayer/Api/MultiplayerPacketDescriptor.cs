@@ -9,4 +9,9 @@ namespace DSPCore;
 /// <param name="PacketId">packet 稳定 ID。Stable packet ID.</param>
 /// <param name="OwnerModGuid">所属模组 GUID。Owner mod GUID.</param>
 /// <param name="Handler">本地处理回调。Local handler callback.</param>
-public sealed record MultiplayerPacketDescriptor(string PacketId, string OwnerModGuid, Action<byte[]> Handler);
+/// <param name="ContextHandler">需要发送方信息的处理回调，非空时优先。Sender-aware handler callback; takes precedence when non-null.</param>
+public sealed record MultiplayerPacketDescriptor(
+    string PacketId,
+    string OwnerModGuid,
+    Action<byte[]> Handler,
+    Action<byte[], MultiplayerPacketContext>? ContextHandler = null);

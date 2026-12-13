@@ -32,6 +32,13 @@ public static class Multiplayer
         RegisterPacket(new MultiplayerPacketDescriptor(packetId, ownerModGuid, handler));
     }
 
+    /// <summary>登记需要发送方信息的收包回调。Registers a packet callback that receives sender context.</summary>
+    public static void RegisterPacket(string packetId, string ownerModGuid, Action<byte[], MultiplayerPacketContext> handler)
+    {
+        if (handler == null) throw new ArgumentNullException(nameof(handler));
+        RegisterPacket(new MultiplayerPacketDescriptor(packetId, ownerModGuid, data => handler(data, MultiplayerPacketContext.Local), handler));
+    }
+
     /// <summary>
     /// 注册一个软 packet 描述。
     /// Registers a soft packet descriptor.
@@ -170,6 +177,149 @@ public static class Multiplayer
     }
 
     /// <summary>
+    /// 当前联机会话状态；无会话时为单机状态。
+    /// Current multiplayer session state; single-player state when no session exists.
+    /// </summary>
+    public static MultiplayerSessionState Session => MultiplayerSessionRegistry.Session;
+
+    /// <summary>
+    /// 当前是否处于联机会话中。
+    /// Indicates whether a multiplayer session is active.
+    /// </summary>
+    public static bool IsMultiplayerActive => Session.IsActive;
+
+    /// <summary>
+    /// 本端是否为主机。
+    /// Indicates whether the local side is the host.
+    /// </summary>
+    public static bool IsHost => Session.IsActive && Session.IsHost;
+
+    /// <summary>
+    /// 本端是否为客户端。
+    /// Indicates whether the local side is a client.
+    /// </summary>
+    public static bool IsClient => Session.IsActive && Session.IsClient;
+
+    /// <summary>
+    /// 本端玩家 ID；单机时为 0。
+    /// Local player id; zero in single player.
+    /// </summary>
+    public static ushort LocalPlayerId => Session.LocalPlayerId;
+
+    /// <summary>
+    /// 当前是否正在处理其他玩家发出的请求。
+    /// Indicates whether a request issued by another player is currently being handled.
+    /// </summary>
+    public static bool IsHandlingRemoteRequest => MultiplayerSessionRegistry.IsHandlingRemoteRequest;
+
+    /// <summary>
+    /// 正在处理的远端请求作者玩家 ID；没有远端请求时为 0。
+    /// Author player id of the remote request being handled; zero when none.
+    /// </summary>
+    public static ushort RemoteRequestAuthor => MultiplayerSessionRegistry.RemoteRequestAuthor;
+
+    /// <summary>
+    /// 发送给指定玩家。
+    /// Sends to a specific player.
+    /// </summary>
+    /// <param name="playerId">目标玩家 ID。Target player id.</param>
+    /// <param name="packetId">packet 稳定 ID。Stable packet id.</param>
+    /// <param name="payload">负载。Payload.</param>
+    /// <returns>存在会话 transport 且已发送时返回 true。Returns true when a session transport accepted the send.</returns>
+    public static bool SendPacketToPlayer(ushort playerId, string packetId, byte[] payload)
+    {
+        return MultiplayerSessionRegistry.SessionTransport
+            ?.SendPacketToPlayer(packetId, payload ?? System.Array.Empty<byte>(), playerId) == true;
+    }
+
+    /// <summary>
+    /// 广播给除指定玩家外的所有玩家。
+    /// Broadcasts to all players except the excluded one.
+    /// </summary>
+    /// <param name="excludedPlayerId">被排除的玩家 ID。Excluded player id.</param>
+    /// <param name="packetId">packet 稳定 ID。Stable packet id.</param>
+    /// <param name="payload">负载。Payload.</param>
+    /// <returns>存在会话 transport 且已发送时返回 true。Returns true when a session transport accepted the send.</returns>
+    public static bool SendPacketToOthers(ushort excludedPlayerId, string packetId, byte[] payload)
+    {
+        return MultiplayerSessionRegistry.SessionTransport
+            ?.SendPacketToOthers(packetId, payload ?? System.Array.Empty<byte>(), excludedPlayerId) == true;
+    }
+
+    /// <summary>
+    /// 订阅联机会话状态变化。
+    /// Subscribes to multiplayer session state changes.
+    /// </summary>
+    /// <param name="handler">状态变化回调。State change callback.</param>
+    public static void OnSessionChanged(Action<MultiplayerSessionState> handler)
+    {
+        MultiplayerSessionRegistry.OnSessionChanged(handler);
+    }
+
+    /// <summary>
+    /// 订阅玩家加入事件。
+    /// Subscribes to player join events.
+    /// </summary>
+    /// <param name="handler">加入回调，参数为玩家 ID。Join callback with the player id.</param>
+    public static void OnPlayerJoined(Action<ushort> handler)
+    {
+        MultiplayerSessionRegistry.OnPlayerJoined(handler);
+    }
+
+    /// <summary>
+    /// 订阅玩家离开事件。
+    /// Subscribes to player leave events.
+    /// </summary>
+    /// <param name="handler">离开回调，参数为玩家 ID。Leave callback with the player id.</param>
+    public static void OnPlayerLeft(Action<ushort> handler)
+    {
+        MultiplayerSessionRegistry.OnPlayerLeft(handler);
+    }
+
+    /// <summary>
+    /// 由联机适配器上报新的会话状态。
+    /// Reports a new session state from a multiplayer adapter.
+    /// </summary>
+    /// <param name="state">会话状态。Session state.</param>
+    public static void NotifySessionChanged(MultiplayerSessionState state)
+    {
+        MultiplayerSessionRegistry.NotifySessionChanged(state);
+    }
+
+    /// <summary>
+    /// 由联机适配器上报玩家加入。
+    /// Reports a player join from a multiplayer adapter.
+    /// </summary>
+    /// <param name="playerId">玩家 ID。Player id.</param>
+    public static void NotifyPlayerJoined(ushort playerId)
+    {
+        MultiplayerSessionRegistry.NotifyPlayerJoined(playerId);
+    }
+
+    /// <summary>
+    /// 由联机适配器上报玩家离开。
+    /// Reports a player leave from a multiplayer adapter.
+    /// </summary>
+    /// <param name="playerId">玩家 ID。Player id.</param>
+    public static void NotifyPlayerLeft(ushort playerId)
+    {
+        MultiplayerSessionRegistry.NotifyPlayerLeft(playerId);
+    }
+
+    /// <summary>
+    /// 由联机适配器派发带发送方信息的 packet。
+    /// Dispatches a received packet with sender information from a multiplayer adapter.
+    /// </summary>
+    /// <param name="packetId">packet ID。Packet ID.</param>
+    /// <param name="payload">packet 负载。Packet payload.</param>
+    /// <param name="context">发送方上下文。Sender context.</param>
+    /// <returns>找到声明时返回 true。Returns true when a declaration was found.</returns>
+    public static bool DispatchPacket(string packetId, byte[] payload, MultiplayerPacketContext context)
+    {
+        return DspCore.Multiplayer.DispatchPacket(packetId, payload, context);
+    }
+
+    /// <summary>
     /// 由可选联机适配器注册真实 transport。
     /// Registers the real transport from an optional multiplayer adapter.
     /// </summary>
@@ -177,6 +327,9 @@ public static class Multiplayer
     public static void RegisterTransport(IMultiplayerTransport transport)
     {
         MultiplayerRuntime.RegisterTransport(transport);
+        var sessionTransport = transport as IMultiplayerSessionTransport;
+        MultiplayerSessionRegistry.SessionTransport = sessionTransport;
+        MultiplayerSessionRegistry.NotifySessionChanged(sessionTransport?.Session ?? MultiplayerSessionState.Inactive);
     }
 
     /// <summary>
@@ -187,6 +340,11 @@ public static class Multiplayer
     public static void UnregisterTransport(IMultiplayerTransport transport)
     {
         MultiplayerRuntime.UnregisterTransport(transport);
+        if (ReferenceEquals(MultiplayerSessionRegistry.SessionTransport, transport))
+        {
+            MultiplayerSessionRegistry.SessionTransport = null;
+            MultiplayerSessionRegistry.NotifySessionChanged(MultiplayerSessionState.Inactive);
+        }
     }
 
     /// <summary>
@@ -247,6 +405,19 @@ public static class Multiplayer
     public static bool DispatchHostRelay(string packetId, byte[] payload)
     {
         return MultiplayerRuntime.DispatchHostRelay(packetId, payload);
+    }
+
+    /// <summary>
+    /// 由联机适配器把带发送方信息的主机转发 packet 派发给主机处理器。
+    /// Dispatches a host-handled packet with sender information to the host handler.
+    /// </summary>
+    /// <param name="packetId">packet ID。Packet ID.</param>
+    /// <param name="payload">packet 负载。Packet payload.</param>
+    /// <param name="context">发送方上下文。Sender context.</param>
+    /// <returns>找到声明时返回 true。Returns true when a declaration was found.</returns>
+    public static bool DispatchHostRelay(string packetId, byte[] payload, MultiplayerPacketContext context)
+    {
+        return DspCore.Multiplayer.DispatchHostRelay(packetId, payload, context);
     }
 
     /// <summary>

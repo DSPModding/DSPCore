@@ -1,5 +1,7 @@
 # Optional Multiplayer Bridge
 
+Adapters implementing `IMultiplayerSessionTransport` supply `Multiplayer.Session`, `SendPacketToPlayer` and `SendPacketToOthers`. Use `OnSessionChanged`, `OnPlayerJoined` and `OnPlayerLeft` for session and host roster changes. The two-argument `RegisterPacket` callback receives payload and `MultiplayerPacketContext`. Unknown sender IDs are zero. Check the client role and `SenderIsHost` before applying host snapshots.
+
 The Multiplayer module provides soft multiplayer declarations and send abstractions without making the DSPCore main project depend on Nebula. Runtime detects Nebula through the loaded BepInEx plugin list and lets mods register packets, host relay boundaries, planet data requests, and client missing-save initialization boundaries. Real Nebula transport is provided by the standalone `DSPCore.NebulaAdapter` project.
 
 ## What This Module Provides

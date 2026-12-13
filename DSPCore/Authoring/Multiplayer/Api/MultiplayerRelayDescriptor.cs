@@ -9,4 +9,9 @@ namespace DSPCore;
 /// <param name="PacketId">packet 稳定 ID。Stable packet ID.</param>
 /// <param name="OwnerModGuid">所属模组 GUID。Owner mod GUID.</param>
 /// <param name="HandleOnHost">主机处理回调。Host handler callback.</param>
-public sealed record MultiplayerRelayDescriptor(string PacketId, string OwnerModGuid, Action<byte[]> HandleOnHost);
+/// <param name="ContextHandler">需要发送方信息的主机处理回调，非空时优先。Sender-aware host handler; takes precedence when non-null.</param>
+public sealed record MultiplayerRelayDescriptor(
+    string PacketId,
+    string OwnerModGuid,
+    Action<byte[]> HandleOnHost,
+    Action<byte[], MultiplayerPacketContext>? ContextHandler = null);

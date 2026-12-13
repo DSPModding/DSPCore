@@ -61,45 +61,11 @@ internal static class MultiplayerRuntime
         }
     }
 
-    public static bool DispatchPacket(string packetId, byte[] payload)
-    {
-        if (!DspCore.Multiplayer.TryGetPacket(packetId, out var descriptor))
-        {
-            return false;
-        }
+    public static bool DispatchPacket(string packetId, byte[] payload) =>
+        DspCore.Multiplayer.DispatchPacket(packetId, payload, MultiplayerPacketContext.Local);
 
-        try
-        {
-            descriptor.Handler(payload);
-            return true;
-        }
-        catch (System.Exception ex)
-        {
-            DspCore.Errors.ReportException(descriptor.OwnerModGuid, ex);
-            DspCore.Logger?.LogError($"{descriptor.OwnerModGuid} multiplayer packet {packetId} handler failed: {ex}");
-            return true;
-        }
-    }
-
-    public static bool DispatchHostRelay(string packetId, byte[] payload)
-    {
-        if (!DspCore.Multiplayer.TryGetRelay(packetId, out var descriptor))
-        {
-            return false;
-        }
-
-        try
-        {
-            descriptor.HandleOnHost(payload);
-            return true;
-        }
-        catch (System.Exception ex)
-        {
-            DspCore.Errors.ReportException(descriptor.OwnerModGuid, ex);
-            DspCore.Logger?.LogError($"{descriptor.OwnerModGuid} multiplayer host relay {packetId} handler failed: {ex}");
-            return true;
-        }
-    }
+    public static bool DispatchHostRelay(string packetId, byte[] payload) =>
+        DspCore.Multiplayer.DispatchHostRelay(packetId, payload, MultiplayerPacketContext.Local);
 
     public static bool TryExportPlanetData(string requestId, int planetId, out byte[] payload)
     {

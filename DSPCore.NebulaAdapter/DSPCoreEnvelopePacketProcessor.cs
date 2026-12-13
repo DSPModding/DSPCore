@@ -14,20 +14,25 @@ public sealed class DSPCoreEnvelopePacketProcessor : BasePacketProcessor<DSPCore
     private static readonly ManualLogSource Log = Logger.CreateLogSource("DSPCore.NebulaAdapter.Packet");
 
     /// <summary>
-    /// 将收到的信封 packet 派发回 DSPCore。
-    /// Dispatches the received envelope packet back into DSPCore.
+    /// 将收到的信封 packet 派发回 DSPCore，并带上发送方信息。
+    /// Dispatches the received envelope packet back into DSPCore with sender information.
     /// </summary>
     public override void ProcessPacket(DSPCoreEnvelopePacket packet, INebulaConnection conn)
     {
+        var senderId = NebulaPlayerRoster.GetPlayerId(conn);
+        // 客户端只会收到主机发来的包；主机收到的一律视为客户端请求。
+        var context = new MultiplayerPacketContext(senderId, Multiplayer.IsClient);
+
         switch (packet.Kind)
         {
             case DSPCoreEnvelopeKind.Packet:
-                Multiplayer.DispatchPacket(packet.Id, packet.Payload);
+                Multiplayer.DispatchPacket(packet.Id, packet.Payload, context);
                 break;
             case DSPCoreEnvelopeKind.HostRelay:
+                // 主机接收客户端请求；主机自身提交的请求已由 transport 本地派发。
                 if (IsHost)
                 {
-                    Multiplayer.DispatchHostRelay(packet.Id, packet.Payload);
+                    Multiplayer.DispatchHostRelay(packet.Id, packet.Payload, context);
                 }
 
                 break;
