@@ -1,5 +1,7 @@
 # Data Phases
 
+For existing saves, call `data.AddItem`, `AddRecipe` and `AddTech` in `Data` with original IDs from 1 to 11999 and localization keys. The two colors set the cargo face and side. Leave the recipe icon empty to inherit the first product icon. Batch insertion reports ID collisions.
+
 DataPhases owns the author-facing three-phase lifecycle: `Data`, `DataUpdates`, and `DataFinalFixes`.
 
 - `Data`: initial declarations, usually for a mod's own item, recipe, tech, tutorial, and other protos.

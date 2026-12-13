@@ -49,6 +49,8 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
         harmony = new Harmony(PluginGuid);
         harmony.PatchAll(typeof(ProtoRegistrationRuntimePatches));
         harmony.PatchAll(typeof(VirtualIconRuntimePatches));
+        harmony.PatchAll(typeof(CargoIconColors));
+        harmony.PatchAll(typeof(ModelCapacityPatches));
         StackRuntimePatches.Install(harmony);
         harmony.PatchAll(typeof(BuildBarRuntimePatches));
         harmony.PatchAll(typeof(SaveRuntimePatches));

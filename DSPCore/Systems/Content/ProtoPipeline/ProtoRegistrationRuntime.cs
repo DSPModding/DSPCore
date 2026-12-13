@@ -78,8 +78,8 @@ internal static class ProtoRegistrationRuntime
         RunCacheStep("Max model index", ModelProto.InitMaxModelIndex);
         RunCacheStep("Model indices", ModelProto.InitModelIndices);
         RunCacheStep("Model orders", ModelProto.InitModelOrders);
-        RunCacheStep("PrefabDesc array", ModelRuntime.RebuildPrefabDescArray);
         RunCacheStep("Registered proto preload", PreloadRegisteredProtos);
+        RunCacheStep("PrefabDesc array", ModelRuntime.RebuildPrefabDescArray);
         RunCacheStep("Item fuel needs", ItemProto.InitFuelNeeds);
         RunOptionalStaticStep("Item catalyst needs", typeof(ItemProto), "InitCatalystNeeds");
         RunOptionalStaticStep("Item catalyst ability", typeof(ItemProto), "InitCatalystAbilityById");
@@ -515,6 +515,7 @@ internal static class ProtoRegistrationRuntime
 
         protoSet.dataArray = list.ToArray();
         RebuildDataIndices(protoSet);
+        if (protoSet is ModelProtoSet models) models.OnAfterDeserialize();
     }
 
     private static void EnsureNoImplicitDuplicateIds(
@@ -564,8 +565,8 @@ internal static class ProtoRegistrationRuntime
                 continue;
             }
 
-            proto.name = proto.Name;
-            proto.sid = proto.SID;
+            proto.name ??= proto.Name;
+            proto.sid ??= proto.SID;
             indices[proto.ID] = i;
         }
 

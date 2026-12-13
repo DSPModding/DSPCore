@@ -1,5 +1,7 @@
 # 数据阶段
 
+已有存档绑定数字 ID 时，在 `Data` 回调内用 `data.AddItem`、`AddRecipe`、`AddTech` 传入原编号与翻译键。编号范围为 1 到 11999。`AddItem` 的两种颜色用于传送带货物的正面和侧面。配方图标留空时由原版预加载解析首个产物。编号冲突会在批量合并时报告。
+
 DataPhases 负责作者侧三阶段生命周期：`Data`、`DataUpdates`、`DataFinalFixes`。
 
 - `Data`：初始声明，通常注册自己的物品、配方、科技、指引等 proto。

@@ -1,5 +1,7 @@
 # Models And Prefabs
 
+Use `data.AddBuildingModel(item, id, prefabPath, descFields)` to bind a distinct model to a building using a prefab path. Model IDs range from 1 to 2047. DSPCore rebuilds the model index and populates the factory prefab cache after preload.
+
 The Models module lets mods declare a new `ModelProto` cloned from an existing model and configure both `ModelProto` and `PrefabDesc` before final proto cache rebuilds.
 
 ## What This Module Provides
