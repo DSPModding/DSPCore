@@ -192,13 +192,13 @@ public static class Multiplayer
     /// 本端是否为主机。
     /// Indicates whether the local side is the host.
     /// </summary>
-    public static bool IsHost => Session.IsActive && Session.IsHost;
+    public static bool IsHost => Session is { IsActive: true, IsHost: true };
 
     /// <summary>
     /// 本端是否为客户端。
     /// Indicates whether the local side is a client.
     /// </summary>
-    public static bool IsClient => Session.IsActive && Session.IsClient;
+    public static bool IsClient => Session is { IsActive: true, IsClient: true };
 
     /// <summary>
     /// 本端玩家 ID；单机时为 0。
@@ -219,8 +219,8 @@ public static class Multiplayer
     public static ushort RemoteRequestAuthor => MultiplayerSessionRegistry.RemoteRequestAuthor;
 
     /// <summary>
-    /// 发送给指定玩家。
-    /// Sends to a specific player.
+    /// 发送给指定玩家，Nebula 仅限主机调用。
+    /// Sends to a specific player. Only the host can use this with Nebula.
     /// </summary>
     /// <param name="playerId">目标玩家 ID。Target player id.</param>
     /// <param name="packetId">packet 稳定 ID。Stable packet id.</param>
@@ -233,8 +233,8 @@ public static class Multiplayer
     }
 
     /// <summary>
-    /// 广播给除指定玩家外的所有玩家。
-    /// Broadcasts to all players except the excluded one.
+    /// 广播给除指定玩家外的所有玩家，Nebula 仅限主机调用。
+    /// Broadcasts to all players except the excluded one. Only the host can use this with Nebula.
     /// </summary>
     /// <param name="excludedPlayerId">被排除的玩家 ID。Excluded player id.</param>
     /// <param name="packetId">packet 稳定 ID。Stable packet id.</param>
@@ -256,6 +256,9 @@ public static class Multiplayer
         MultiplayerSessionRegistry.OnSessionChanged(handler);
     }
 
+    /// <summary>移除一次会话变化订阅，找到回调时返回 true。Removes one SessionChanged subscription and returns true if found.</summary>
+    public static bool OffSessionChanged(Action<MultiplayerSessionState> handler) => MultiplayerSessionRegistry.OffSessionChanged(handler);
+
     /// <summary>
     /// 订阅玩家加入事件。
     /// Subscribes to player join events.
@@ -266,6 +269,9 @@ public static class Multiplayer
         MultiplayerSessionRegistry.OnPlayerJoined(handler);
     }
 
+    /// <summary>移除一次玩家加入订阅，找到回调时返回 true。Removes one PlayerJoined subscription and returns true if found.</summary>
+    public static bool OffPlayerJoined(Action<ushort> handler) => MultiplayerSessionRegistry.OffPlayerJoined(handler);
+
     /// <summary>
     /// 订阅玩家离开事件。
     /// Subscribes to player leave events.
@@ -275,6 +281,9 @@ public static class Multiplayer
     {
         MultiplayerSessionRegistry.OnPlayerLeft(handler);
     }
+
+    /// <summary>移除一次玩家离开订阅，找到回调时返回 true。Removes one PlayerLeft subscription and returns true if found.</summary>
+    public static bool OffPlayerLeft(Action<ushort> handler) => MultiplayerSessionRegistry.OffPlayerLeft(handler);
 
     /// <summary>
     /// 由联机适配器上报新的会话状态。
@@ -328,7 +337,6 @@ public static class Multiplayer
     {
         MultiplayerRuntime.RegisterTransport(transport);
         var sessionTransport = transport as IMultiplayerSessionTransport;
-        MultiplayerSessionRegistry.SessionTransport = sessionTransport;
         MultiplayerSessionRegistry.NotifySessionChanged(sessionTransport?.Session ?? MultiplayerSessionState.Inactive);
     }
 
@@ -339,10 +347,8 @@ public static class Multiplayer
     /// <param name="transport">联机 transport。Multiplayer transport.</param>
     public static void UnregisterTransport(IMultiplayerTransport transport)
     {
-        MultiplayerRuntime.UnregisterTransport(transport);
-        if (ReferenceEquals(MultiplayerSessionRegistry.SessionTransport, transport))
+        if (MultiplayerRuntime.UnregisterTransport(transport))
         {
-            MultiplayerSessionRegistry.SessionTransport = null;
             MultiplayerSessionRegistry.NotifySessionChanged(MultiplayerSessionState.Inactive);
         }
     }

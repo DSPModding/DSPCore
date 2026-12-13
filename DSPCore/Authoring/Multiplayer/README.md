@@ -2,6 +2,10 @@
 
 实现 `IMultiplayerSessionTransport` 的适配器提供 `Multiplayer.Session`、`SendPacketToPlayer` 和 `SendPacketToOthers`。通过 `OnSessionChanged`、`OnPlayerJoined`、`OnPlayerLeft` 监听会话与主机侧成员变化。`RegisterPacket` 的双参数回调接收负载与 `MultiplayerPacketContext`。无连接身份时玩家编号为 0。处理主机快照前检查客户端角色与 `SenderIsHost`。
 
+Nebula 仅允许活动主机调用 `SendPacketToPlayer` 和 `SendPacketToOthers`。客户端调用时记录警告并返回 `false`。主机本地调用 `SendHostRelay` 时直接派发，回调收到本机玩家 ID，`SenderIsHost` 和 `IsLocalEcho` 均为 `true`。找不到处理器时本地派发返回 `false`。
+
+卸载时用原委托调用 `OffSessionChanged`、`OffPlayerJoined` 或 `OffPlayerLeft`。每次移除一个匹配订阅，成功返回 `true`。通知开始时已取得的回调快照仍执行完毕。跨线程读取角色和玩家编号时，先保存一份 `Multiplayer.Session` 快照。
+
 Multiplayer 模块提供软联机声明和发送抽象，不让 DSPCore 主项目硬依赖 Nebula。运行时会通过 BepInEx 已加载插件列表检测 Nebula，并允许模组注册 packet、本地主机转发、星球数据请求和客户端缺失存档初始化边界。真实 Nebula 传输由独立 `DSPCore.NebulaAdapter` 项目接入。
 
 ## 这个模块带来什么便利

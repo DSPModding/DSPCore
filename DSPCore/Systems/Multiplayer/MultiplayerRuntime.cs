@@ -5,7 +5,10 @@ namespace DSPCore;
 
 internal static class MultiplayerRuntime
 {
-    private static IMultiplayerTransport? transport;
+    // 普通发送和定向发送共用同一引用，替换适配器时避免分别保存两份状态。
+    private static volatile IMultiplayerTransport? transport;
+
+    internal static IMultiplayerSessionTransport? SessionTransport => transport as IMultiplayerSessionTransport;
 
     public static bool IsNebulaAvailable { get; private set; }
 
@@ -22,13 +25,14 @@ internal static class MultiplayerRuntime
         DspCore.Logger?.LogInfo($"DSPCore multiplayer transport registered: {newTransport.GetType().FullName}");
     }
 
-    public static void UnregisterTransport(IMultiplayerTransport oldTransport)
+    public static bool UnregisterTransport(IMultiplayerTransport oldTransport)
     {
-        if (ReferenceEquals(transport, oldTransport))
+        if (ReferenceEquals(System.Threading.Interlocked.CompareExchange(ref transport, null, oldTransport), oldTransport))
         {
-            transport = null;
             DspCore.Logger?.LogInfo($"DSPCore multiplayer transport unregistered: {oldTransport.GetType().FullName}");
+            return true;
         }
+        return false;
     }
 
     public static bool SendPacket(string packetId, byte[] payload, MultiplayerSendTarget target, int targetId)

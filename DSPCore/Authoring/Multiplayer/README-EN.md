@@ -2,6 +2,10 @@
 
 Adapters implementing `IMultiplayerSessionTransport` supply `Multiplayer.Session`, `SendPacketToPlayer` and `SendPacketToOthers`. Use `OnSessionChanged`, `OnPlayerJoined` and `OnPlayerLeft` for session and host roster changes. The two-argument `RegisterPacket` callback receives payload and `MultiplayerPacketContext`. Unknown sender IDs are zero. Check the client role and `SenderIsHost` before applying host snapshots.
 
+Only an active Nebula host can call `SendPacketToPlayer` and `SendPacketToOthers`. Client calls log a warning and return `false`. A local host call to `SendHostRelay` dispatches with the local player ID and both `SenderIsHost` and `IsLocalEcho` set to `true`. Local dispatch returns `false` if there is no handler.
+
+On unload, pass the original delegate to `OffSessionChanged`, `OffPlayerJoined` or `OffPlayerLeft`. Each call removes one matching subscription and returns `true` on success. An in-progress notification finishes its existing snapshot. Read `Multiplayer.Session` once when checking role and player ID across threads.
+
 The Multiplayer module provides soft multiplayer declarations and send abstractions without making the DSPCore main project depend on Nebula. Runtime detects Nebula through the loaded BepInEx plugin list and lets mods register packets, host relay boundaries, planet data requests, and client missing-save initialization boundaries. Real Nebula transport is provided by the standalone `DSPCore.NebulaAdapter` project.
 
 ## What This Module Provides

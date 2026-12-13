@@ -13,9 +13,9 @@ internal static class MultiplayerSessionRegistry
     private static readonly List<Action<ushort>> PlayerJoinedHandlers = new();
     private static readonly List<Action<ushort>> PlayerLeftHandlers = new();
 
-    public static IMultiplayerSessionTransport? SessionTransport { get; set; }
-
-    public static MultiplayerSessionState Session { get; set; } = MultiplayerSessionState.Inactive;
+    private static volatile MultiplayerSessionState session = MultiplayerSessionState.Inactive;
+    public static MultiplayerSessionState Session => session;
+    public static IMultiplayerSessionTransport? SessionTransport => MultiplayerRuntime.SessionTransport;
 
     public static bool IsHandlingRemoteRequest => SessionTransport?.IsHandlingRemoteRequest == true;
 
@@ -29,12 +29,22 @@ internal static class MultiplayerSessionRegistry
         }
     }
 
+    public static bool OffSessionChanged(Action<MultiplayerSessionState> handler)
+    {
+        lock (SessionChangedHandlers) return SessionChangedHandlers.Remove(handler);
+    }
+
     public static void OnPlayerJoined(Action<ushort> handler)
     {
         if (handler != null)
         {
             lock (PlayerJoinedHandlers) PlayerJoinedHandlers.Add(handler);
         }
+    }
+
+    public static bool OffPlayerJoined(Action<ushort> handler)
+    {
+        lock (PlayerJoinedHandlers) return PlayerJoinedHandlers.Remove(handler);
     }
 
     public static void OnPlayerLeft(Action<ushort> handler)
@@ -45,10 +55,16 @@ internal static class MultiplayerSessionRegistry
         }
     }
 
+    public static bool OffPlayerLeft(Action<ushort> handler)
+    {
+        lock (PlayerLeftHandlers) return PlayerLeftHandlers.Remove(handler);
+    }
+
     public static void NotifySessionChanged(MultiplayerSessionState state)
     {
-        Session = state ?? MultiplayerSessionState.Inactive;
-        Invoke(SessionChangedHandlers, Session, "session");
+        state ??= MultiplayerSessionState.Inactive;
+        session = state;
+        Invoke(SessionChangedHandlers, state, "session");
     }
 
     public static void NotifyPlayerJoined(ushort playerId)
