@@ -58,6 +58,14 @@ The pack typed helpers are short forms of this advanced entry. `pack.ItemIcon(..
 
 `AssetPath` can be a Unity `Resources` sprite path, a local PNG file path, an embedded PNG in a loaded assembly through `FromEmbedded`, or a `Sprite` / `Texture2D` inside an AssetBundle through `FromAssetBundle`. Keep `Id` stable so Tabs, ProtoRegistration, or your own module code can reference it.
 
+## Virtual Paths and Standalone Resource DLLs
+
+Mount a resource DLL, an AssetBundle, or a local PNG directory under a virtual `Resources` path such as `Assets/example/icons/machine`. Set a proto's `IconPath` to that path or pass it to `.Icon(...)` on an item, recipe, or tech builder. [Mounting and path rules](../../Foundation/Resources/README-EN.md#virtual-icon-paths)
+
+Use `Icons.FromAssemblyFile(...)` to share a single icon from a standalone DLL, or `Icons.BindAssemblyFileToProto(...)` to bind it to a proto. Each of the three builders also has `.IconFromAssetBundle(bundlePath, assetName)` and `.IconFromEmbedded(assembly, resourceName)` for individual assets.
+
+PNG images become mipmapped `ARGB32` textures with bilinear filtering and Clamp wrapping. Vanilla atlas copies through `Graphics.CopyTexture` also require the source dimensions to match the target atlas cell. AssetBundle textures use their imported dimensions and formats.
+
 ## Capability: Apply Icons To Target Proto Objects
 
 If a descriptor specifies `TargetKind` and `TargetProtoId`, DSPCore tries to write the resolved sprite to that target Proto:
@@ -75,7 +83,7 @@ Icons.BindToProto(
 ## What DSPCore Does After The Call
 
 - Registration only stores the icon descriptor; if the same `Id` is registered more than once, the later registration replaces the earlier one.
-- `ModResourcePack` only fills owner and relative paths; the final registration is still a normal `IconDescriptor`.
+- Single-icon entries on `ModResourcePack` supply the owner and relative paths and register a regular `IconDescriptor`.
 - Icon resolution recognizes internal `embedded://` and `assetbundle://` paths. Normal paths first try `Resources.Load<Sprite>`, then read a PNG file path.
 - Local PNG and AssetBundle paths resolve through `DspCore.Resources`: runtime tries the original path first, then checks resource roots registered by the icon owner.
 - `FromEmbedded` uses an internal `embedded://` path convention. Runtime reads the manifest resource stream from an assembly already loaded into the current AppDomain.
@@ -91,10 +99,10 @@ Icons.BindToProto(
 - It does not make external PNG paths stable across machines unless a resource root is registered. Published mods should use deterministic paths or register a root through `ModResources.Root(...)` / `ModResources.Pack(...)`.
 - Typed bindings for embedded resources and AssetBundles are not expanded separately yet. Use `BindEmbeddedIconToProto(...)` or `BindAssetBundleIconToProto(...)` for complex sources.
 - AssetBundle unloading is not owned here; mods that need finer lifecycle control should manage separate bundles themselves.
-- It does not actively load resource DLLs. If you use a resource DLL, your mod or loader must load that assembly into the current AppDomain first.
 - It does not handle icon art quality, dimensions, or transparent edges for you.
 
 ## Examples
 
 - `Examples/IconSetRegistration.md`
 - `Examples/IconSetRegistrationExample.cs`
+- [Mount a DLL, bundle, or directory](Examples/VirtualIconMounts.md)

@@ -37,6 +37,7 @@ Its core goal is to be **simpler, safer, and lighter than CommonAPI**—providin
 - **Native Options & Controls Integration**: Mod settings appear in a dedicated **DSPCore** tab inside the vanilla Options window (checkboxes, text, numbers, dropdown enums, sliders, reset); rebindable mod hotkeys appear directly in the vanilla Controls page.
 - **Multi-Row Build Bar & Hotkey Rebinding**: Supports row 2+ build bar slots. Hold the reassign key (default `LeftControl`) and click any slot to bind an item via the item picker; hold the clear key (default `LeftAlt`) while hovering a slot to clear it (both keys are rebindable in Controls). When no DSPCore BuildBar save exists yet, row-1 slots are imported once from `RebindBuildBar`'s `CustomBarBind.cfg`.
 - **Achievements Preserved**: Vanilla abnormality checks are blocked so local and platform achievements stay available. Milky Way and leaderboard uploads are blocked only when an installed mod explicitly requests competitive-upload blocking.
+- Choose how installed mods' stack and proliferator bonuses combine in the vanilla Options window's DSPCore tab. The choice applies immediately.
 - **Player Localization Overrides**: Override any translation key via `BepInEx/config/DSPCore/Locales/locale-<language>.tsv` (`key<Tab>text` per line).
 - **Fatal Error Diagnostics**: Adds **Copy** and **Close** buttons to the vanilla fatal error window to copy a complete report (game state, recent exceptions, candidate mod matches, DSPCore declarations, and Harmony patch map).
 - **Legacy Mod Compatibility**: Runs safely alongside `CommonAPI`, `LDBTool`, `DSPModSave`, and `BuildBarTool`.
@@ -185,7 +186,7 @@ All author-facing APIs live in `namespace DSPCore;`. Every capability directory 
 | --- | --- | --- | --- |
 | Core & Lifecycle | `DspCore.Bind(this)`, `Features`, `Modules`, `Lifecycle`, `Patches` | Scoped `ModContext`, topological feature/module init, lifecycle/save hooks, conditional patch platform | [Core](DSPCore/Authoring/Foundation/Core/README-EN.md) |
 | Cross-Mod Interop | `Interop.RegisterCommand` / `TryInvoke` / `Subscribe` / `Publish` / `PublishService` | Zero-DLL-reference service registry, named RPC commands, and lock-free isolated event bus | [Interop](DSPCore/Authoring/Foundation/Interop/README-EN.md) |
-| Resources & Localization | `ModResources.Pack(...)`, `mod.Text(...)`, `ModResources.Translate(...)` | Resource-root path/file access, live bilingual localization index, and player TSV overrides | [Resources](DSPCore/Authoring/Foundation/Resources/README-EN.md) |
+| Resources & Localization | `ModResources.Pack(...)`, `mod.Text(...)`, `ModResources.Translate(...)` | Resource roots, virtual icon mounts, bilingual localization, and player TSV overrides | [Resources](DSPCore/Authoring/Foundation/Resources/README-EN.md) |
 | Diagnostics | `Diagnostics.Warn(...)` / `Error(...)` | Post-`VFPreload` author declaration checks (IDs, GridIndex, tab icons, options, language pairs) | [Diagnostics](DSPCore/Authoring/Foundation/Diagnostics/README-EN.md) |
 | Errors & Reports | `Errors.ReportException(...)`, `Errors.BuildDiagnosticText(...)` | Fatal error Copy/Close buttons, planet/entity context reports, and Harmony patch map | [Errors](DSPCore/Authoring/Foundation/Errors/README-EN.md) |
 | Achievements | `Achievements.BlockCompetitiveUpload(...)` | Keeps local/platform achievements working while aggregating competitive-upload blocking | [Achievements](DSPCore/Authoring/Foundation/Achievements/README-EN.md) |
@@ -201,7 +202,7 @@ All author-facing APIs live in `namespace DSPCore;`. Every capability directory 
 | Items / Recipes / Techs / Tutorials | `ItemProto` / `RecipeProto` / `TechProto` / `TutorialProto` extensions | Object-centric chaining helpers for `GridIndex`, icons, and direct registration | [Items](DSPCore/Authoring/Content/Items/README-EN.md) · [Recipes](DSPCore/Authoring/Content/Recipes/README-EN.md) · [Techs](DSPCore/Authoring/Content/Techs/README-EN.md) · [Tutorials](DSPCore/Authoring/Content/Tutorials/README-EN.md) |
 | Game Enums | `GameEnums.RegisterRecipeType` / `RegisterItemType`, `SetCustomItemType` | Cross-planet-safe custom recipe type filtering and reserved custom item type slot | [GameEnums](DSPCore/Authoring/Content/GameEnums/README-EN.md) |
 | Models & Prefabs | `ModelProto.CloneAsModel(...)`, `Models.CloneModel(...)` | Deep-cloned `ModelProto`/`PrefabDesc` array fields with `modelArray` and `PrefabDescByModelIndex` rebuild | [Models](DSPCore/Authoring/Content/Models/README-EN.md) |
-| Icons | `Icons.FromResources` / `FromFile` / `FromEmbedded` / `FromAssetBundle`, `pack.ItemIcon` | Loads sprites from Resources, PNG files, embedded resources, or AssetBundles with fallbacks | [Icons](DSPCore/Authoring/Content/Icons/README-EN.md) |
+| Icons | `mod.MountResourceAssembly`, `MountAssetBundle`, `MountIconDirectory`, `Icons.FromAssemblyFile` | Virtual paths for resource DLLs, AssetBundles, and PNG directories, plus direct icon binding from builders | [Icons](DSPCore/Authoring/Content/Icons/README-EN.md) |
 
 ### Simulation
 
@@ -211,6 +212,8 @@ All author-facing APIs live in `namespace DSPCore;`. Every capability directory 
 | Planet Systems | `PlanetSystems.Register<T>`, `mod.PlanetSystem<T>` | Per-`PlanetFactory` draw/power/factory ticks and deferred state restoration | [Planets](DSPCore/Authoring/Simulation/Planets/README-EN.md) |
 | Star & Galaxy Systems | `GalaxySystems.RegisterStar<T>` / `RegisterGalaxy<T>` | Star-level and galaxy-level simulation lifecycles and persistence | [Galaxy](DSPCore/Authoring/Simulation/Galaxy/README-EN.md) |
 | Blueprint Parameters | `Blueprints.Register(...)`, `mod.Blueprint(...)` | Appended tagged parameter blocks preserved across copy, blueprints, paste, and prebuild apply | [Blueprints](DSPCore/Authoring/Simulation/Blueprints/README-EN.md) |
+| Stack Modifiers | `Stacks.Register(...)`, `mod.StackModifier(...)` | Separate slot capacity for player inventory, storage boxes, and delivery package | [Stacks](DSPCore/Authoring/Simulation/Stacks/README-EN.md) |
+| Proliferator Modifiers | `Proliferators.Register(...)`, `RegisterRange(...)` | Extra product, speed, and power modifiers by spray level | [Proliferators](DSPCore/Authoring/Simulation/Proliferators/README-EN.md) |
 | Factory Networks | `Networks.Register(...)`, `TryGetCommonNetwork` | Shared adapter platform for querying logistics, power, or custom factory networks | [Networks](DSPCore/Authoring/Simulation/Networks/README-EN.md) |
 | Saves & Global Saves | `Saves.Auto<T>`, `Saves.GlobalAuto<T>`, `Saves.Register`, `SaveBlockFormat` | `.dspcore` sidecars, collection/nested auto-serialization, and cross-save `GlobalSaves.dspcore` | [Saves](DSPCore/Authoring/Simulation/Saves/README-EN.md) |
 
@@ -256,13 +259,15 @@ DSPCore.sln
 ├── DSPCore/
 │   ├── Authoring/         # Public author APIs, descriptors, registries, and Examples/ (5 domains)
 │   ├── Systems/           # Internal runtime bridges, projections, and Harmony patches
+│   │   ├── Content/IconProjection/            # Icon loading, proto bindings, and virtual prefixes
+│   │   └── Simulation/{Stacks,Proliferators}/ # Slot capacities and Cargo tables
 │   ├── Compatibility/     # Shims/ (legacy forwarders), Coexistence/ (runtime coordination), Takeover/ (policies)
 │   └── Internal/          # net472 compiler polyfills
 ├── DSPCore.Preloader/     # BepInEx patcher: injects only PrefabDesc.customData, ERecipeType.Custom, EItemType.Custom
 ├── DSPCore.NebulaAdapter/ # Optional Nebula transport adapter (the only project hard-referencing NebulaAPI)
 ├── DSPCore.Packaging/     # Thunderstore packaging helper
 └── tests/
-    ├── DSPCore.LogicTests/ # Offline unit tests (30 suites, no game launch needed)
+    ├── DSPCore.LogicTests/ # Offline unit tests (33 suites, no game launch needed)
     └── DSPCore.SmokeMod/   # Manual in-game & Nebula two-client verification plugin (excluded from release zips)
 ```
 
@@ -286,7 +291,7 @@ Copy `DefaultPath.props.example` to `DefaultPath.props` (Git-ignored) and set yo
 # Build the full solution (expected: 0 Warning(s), 0 Error(s))
 dotnet build DSPCore.sln
 
-# Run the 30 offline logic tests (on Windows PowerShell you can run dotnet run directly)
+# Run the 33 offline logic tests (on Windows PowerShell you can run dotnet run directly)
 tests/run-logic-tests.sh
 # dotnet run --project tests/DSPCore.LogicTests/DSPCore.LogicTests.csproj
 

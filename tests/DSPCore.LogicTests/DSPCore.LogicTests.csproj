@@ -10,6 +10,13 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="Fixtures\**\*.cs" />
+    <ProjectReference Include="Fixtures\DSPCore.IconFixture.csproj" ReferenceOutputAssembly="false" OutputItemType="IconFixture" />
+    <Compile Include="..\..\DSPCore\Authoring\Simulation\Stacks\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Authoring\Simulation\Proliferators\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Systems\Simulation\Stacks\StackRuntime.cs" Link="Linked\StackRuntime.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Simulation\Proliferators\ProliferatorRuntime.cs" Link="Linked\ProliferatorRuntime.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Diagnostics\Api\Diagnostics.cs" Link="Linked\Diagnostics.cs" />
     <Compile Include="..\..\DSPCore\Compatibility\LegacyPluginGuids.cs" Link="Linked\LegacyPluginGuids.cs" />
     <Compile Include="..\..\DSPCore\Compatibility\Coexistence\LegacyCoexistenceRuntime.cs" Link="Linked\LegacyCoexistenceRuntime.cs" />
     <Compile Include="..\..\DSPCore\Compatibility\Takeover\TakeoverRegistry.cs" Link="Linked\TakeoverRegistry.cs" />
@@ -73,6 +80,8 @@
     <Compile Include="..\..\DSPCore\Authoring\Content\Icons\Api\IconDescriptor.cs" Link="Linked\IconDescriptor.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Icons\Api\IconSetRegistry.cs" Link="Linked\IconSetRegistry.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Icons\Api\Icons.cs" Link="Linked\Icons.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Content\Icons\Api\VirtualIcons.cs" Link="Linked\VirtualIcons.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Content\Icons\Api\VirtualIconMount.cs" Link="Linked\VirtualIconMount.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Models\Api\ModelDescriptor.cs" Link="Linked\ModelDescriptor.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Models\Api\ModelProtoAuthoringExtensions.cs" Link="Linked\ModelProtoAuthoringExtensions.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Models\Api\ModelRegistry.cs" Link="Linked\ModelRegistry.cs" />
@@ -115,6 +124,10 @@
     <Compile Include="..\..\DSPCore\Systems\Simulation\EntityLifecycle\InjectedFieldAccess.cs" Link="Linked\InjectedFieldAccess.cs" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\GalaxyLifecycle\GalaxyLifecycleRuntime.cs" Link="Linked\GalaxyLifecycleRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\IconProjection\IconRuntime.cs" Link="Linked\IconRuntime.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Content\IconProjection\VirtualIconRuntime.cs" Link="Linked\VirtualIconRuntime.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Content\IconProjection\VirtualIconLoader.cs" Link="Linked\VirtualIconLoader.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Content\IconProjection\VirtualIconSourcePath.cs" Link="Linked\VirtualIconSourcePath.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Content\IconProjection\VirtualIconRuntimePatches.cs" Link="Linked\VirtualIconRuntimePatches.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\ModelProjection\ModelRuntime.cs" Link="Linked\ModelRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\PlanetLifecycle\PlanetLifecycleRuntime.cs" Link="Linked\PlanetLifecycleRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\SaveBridge\GlobalSaveRuntime.cs" Link="Linked\GlobalSaveRuntime.cs" />
@@ -129,4 +142,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Fixtures\embedded-icon.bytes" />
   </ItemGroup>
+  <Target Name="CopyIconFixture" AfterTargets="Build">
+    <Copy SourceFiles="@(IconFixture)" DestinationFolder="$(OutDir)Fixtures" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

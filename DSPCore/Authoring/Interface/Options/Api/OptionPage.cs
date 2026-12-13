@@ -199,7 +199,8 @@ public sealed class OptionPage
         return new OptionUi(PageId, metadata.DisplayName)
         {
             Order = metadata.Order,
-            CanReset = metadata.CanReset
+            CanReset = metadata.CanReset,
+            ApplyImmediately = metadata.ApplyImmediately
         };
     }
 }

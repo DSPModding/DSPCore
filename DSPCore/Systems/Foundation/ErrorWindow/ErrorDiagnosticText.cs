@@ -35,9 +35,18 @@ internal static class ErrorDiagnosticText
         AppendCandidatePlugins(builder, focalText, reports);
         AppendReports(builder, reports);
         AppendDeclarations(builder);
+        AppendSimulationModifiers(builder);
         AppendLegacyTakeover(builder);
         AppendHarmonyPatchMap(builder, maxPatchedMethods);
         return builder.ToString();
+    }
+
+    private static void AppendSimulationModifiers(StringBuilder builder)
+    {
+        builder.AppendLine("== Stack and Proliferator Modifiers ==");
+        foreach (var line in DspCore.Stacks.Describe()) builder.AppendLine("- " + line);
+        foreach (var line in DspCore.Proliferators.Describe()) builder.AppendLine("- " + line);
+        builder.AppendLine();
     }
 
     private static void AppendLegacyTakeover(StringBuilder builder)

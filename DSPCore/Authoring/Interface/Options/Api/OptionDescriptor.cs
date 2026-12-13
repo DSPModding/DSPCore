@@ -40,6 +40,8 @@ public sealed record OptionDescriptor(
     /// </summary>
     public bool CanReset { get; init; }
 
+    internal bool ApplyImmediately { get; init; }
+
     /// <summary>
     /// 可选渲染页面 ID；为空时使用 PageId。
     /// Optional render page ID; PageId is used when this is empty.

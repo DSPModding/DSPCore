@@ -24,6 +24,25 @@ public static class ModResources
         return new ModResourcePack(ownerModGuid, rootPath, assembly ?? Assembly.GetCallingAssembly());
     }
 
+    /// <summary>加载独立资源 DLL，将匹配的 PNG 挂载到虚拟前缀。 Loads a standalone resource DLL and mounts matching PNGs under a virtual prefix.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static VirtualIconMount MountResourceAssembly(string ownerModGuid, string dllPathOrFileName, string resourcePrefix, string virtualPathPrefix) =>
+        Pack(ownerModGuid, assembly: Assembly.GetCallingAssembly()).MountResourceAssembly(dllPathOrFileName, resourcePrefix, virtualPathPrefix);
+
+    /// <summary>将已加载程序集的匹配 PNG 挂载到虚拟前缀。 Mounts matching PNGs from a loaded assembly under a virtual prefix.</summary>
+    public static VirtualIconMount MountResourceAssembly(string ownerModGuid, Assembly assembly, string resourcePrefix, string virtualPathPrefix) =>
+        Pack(ownerModGuid, assembly: assembly).MountResourceAssembly(assembly, resourcePrefix, virtualPathPrefix);
+
+    /// <summary>将 AB 包中的精灵和纹理挂载到虚拟前缀。 Mounts sprites and textures from an AssetBundle under a virtual prefix.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static VirtualIconMount MountAssetBundle(string ownerModGuid, string bundlePath, string virtualPathPrefix, string? assetNamePrefix = null) =>
+        Pack(ownerModGuid, assembly: Assembly.GetCallingAssembly()).MountAssetBundle(bundlePath, virtualPathPrefix, assetNamePrefix);
+
+    /// <summary>将本地目录的 PNG 挂载到虚拟前缀。 Mounts PNGs from a local directory under a virtual prefix.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static VirtualIconMount MountIconDirectory(string ownerModGuid, string directoryPath, string virtualPathPrefix) =>
+        Pack(ownerModGuid, assembly: Assembly.GetCallingAssembly()).MountIconDirectory(directoryPath, virtualPathPrefix);
+
     /// <summary>
     /// 注册一个模组资源根。
     /// Registers a mod resource root.

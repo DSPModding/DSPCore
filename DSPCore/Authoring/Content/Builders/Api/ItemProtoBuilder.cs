@@ -137,13 +137,7 @@ public sealed class ItemProtoBuilder
     /// </summary>
     public ItemProtoBuilder Icon(string assetPath, string? fallbackIconId = null)
     {
-        var iconId = ownerModGuid + ".icon.item." + stableKey;
-        var resolvedPath = DspCore.Resources.ResolvePath(ownerModGuid, assetPath);
-        Icons.Register(new IconDescriptor(iconId, ownerModGuid, resolvedPath, fallbackIconId, ProtoKind.Item, Proto.ID)
-        {
-            TargetProtoIdResolver = () => Proto.ID
-        });
-        return this;
+        return BindIcon(ownerModGuid, DspCore.Resources.ResolvePath(ownerModGuid, assetPath), fallbackIconId, assetPath);
     }
 
     /// <summary>
@@ -157,10 +151,24 @@ public sealed class ItemProtoBuilder
             throw new ArgumentNullException(nameof(pack));
         }
 
-        var iconId = ownerModGuid + ".icon.item." + stableKey;
-        Icons.Register(new IconDescriptor(iconId, pack.OwnerModGuid, pack.ResolvePath(assetPath), fallbackIconId, ProtoKind.Item, Proto.ID)
+        return BindIcon(pack.OwnerModGuid, pack.ResolvePath(assetPath), fallbackIconId, assetPath);
+    }
+
+    /// <summary>将 AB 包中的图标绑定到物品。 Binds an AssetBundle icon to the item.</summary>
+    public ItemProtoBuilder IconFromAssetBundle(string bundlePath, string assetName, string? fallbackIconId = null) =>
+        BindIcon(ownerModGuid, IconAssetPaths.AssetBundle(bundlePath, assetName), fallbackIconId);
+
+    /// <summary>将程序集中的嵌入 PNG 绑定到物品。 Binds an embedded PNG from an assembly to the item.</summary>
+    public ItemProtoBuilder IconFromEmbedded(Assembly assembly, string resourceName, string? fallbackIconId = null) =>
+        BindIcon(ownerModGuid, IconAssetPaths.Embedded(assembly, resourceName), fallbackIconId);
+
+    private ItemProtoBuilder BindIcon(string owner, string path, string? fallbackIconId, string? virtualPath = null)
+    {
+        if (virtualPath != null && VirtualIcons.TryGet(virtualPath, out _)) Proto.IconPath = virtualPath;
+        Icons.Register(new IconDescriptor(ownerModGuid + ".icon.item." + stableKey, owner, path, fallbackIconId, ProtoKind.Item, Proto.ID)
         {
-            TargetProtoIdResolver = () => Proto.ID
+            TargetProtoIdResolver = () => Proto.ID,
+            VirtualPath = virtualPath
         });
         return this;
     }

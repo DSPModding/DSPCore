@@ -56,6 +56,14 @@ Icons.FromAssetBundle(
 
 `AssetPath` 可以是 Unity `Resources` sprite 路径、本地 PNG 文件路径，也可以通过 `FromEmbedded` 指向已加载程序集里的嵌入 PNG，或通过 `FromAssetBundle` 指向 AssetBundle 内的 `Sprite` / `Texture2D`。`Id` 应保持稳定，供 Tabs、ProtoRegistration 或你的模块代码引用。
 
+## 虚拟路径与独立资源 DLL
+
+资源 DLL、AssetBundle 和本地 PNG 目录都能挂载成虚拟 `Resources` 路径，例如 `Assets/example/icons/machine`。挂载后可以直接设置原型的 `IconPath`，也可以把同样的路径传给物品、配方或科技构建器的 `.Icon(...)`。[挂载方法与路径规则](../../Foundation/Resources/README.md#虚拟图标路径)
+
+只用 DLL 里的一张图时，可以用 `Icons.FromAssemblyFile(...)` 注册共享图标，或用 `Icons.BindAssemblyFileToProto(...)` 直接绑定目标。对单个 AssetBundle 或已加载程序集的图标，三个构建器都提供 `.IconFromAssetBundle(bundlePath, assetName)` 和 `.IconFromEmbedded(assembly, resourceName)`。
+
+PNG 会转换成带 mipmap 的 `ARGB32` 纹理，使用双线性过滤和 Clamp 边界。原版图标图集走 `Graphics.CopyTexture` 时还会检查尺寸，源图标须匹配目标图集的格子尺寸。AB 包使用导入时的纹理格式和尺寸。
+
 ## 功能：把图标应用到目标 Proto
 
 如果 descriptor 指定了 `TargetKind` 和 `TargetProtoId`，DSPCore 会尝试把解析出的 sprite 写到目标 Proto：
@@ -75,7 +83,7 @@ Icons.BindToProto(
 ## 调用后 DSPCore 会怎么处理
 
 - 注册阶段只保存图标 descriptor；同一个 `Id` 后一次注册会覆盖前一次。
-- `ModResourcePack` 只负责补齐 owner 和相对路径，最终仍会注册普通 `IconDescriptor`。
+- `ModResourcePack` 的单图标入口会补齐 owner 和相对路径，并注册普通 `IconDescriptor`。
 - 图标解析会识别 `embedded://` 和 `assetbundle://` 内部路径；普通路径优先从 Unity `Resources.Load<Sprite>` 加载，失败后再按文件路径读取 PNG。
 - 本地 PNG 和 AssetBundle 路径会通过 `DspCore.Resources` 解析：先尝试原路径，找不到时再按图标 owner 已登记的资源根查找。
 - `FromEmbedded` 使用内部 `embedded://` 路径约定，运行时会在当前 AppDomain 已加载 assembly 中读取 manifest resource stream。
@@ -91,10 +99,10 @@ Icons.BindToProto(
 - 不保证未登记资源根的外部 PNG 路径跨机器稳定；发布模组时应使用确定的资源路径或先通过 `ModResources.Root(...)` / `ModResources.Pack(...)` 登记资源根。
 - 嵌入资源和 AssetBundle 的 typed 绑定暂未单独展开；复杂来源继续使用 `BindEmbeddedIconToProto(...)` 或 `BindAssetBundleIconToProto(...)`。
 - 不负责卸载 AssetBundle；如果需要更细的生命周期控制，模组应自己管理独立 bundle。
-- 不会主动加载资源 DLL；如果使用资源 DLL，必须先由你的模组或加载器把该 assembly 加载进当前 AppDomain。
 - 不替你处理图标尺寸、美术风格或透明边缘。
 
 ## 示例
 
 - `Examples/IconSetRegistration.md`
 - `Examples/IconSetRegistrationExample.cs`
+- [挂载 DLL、AB 包和目录](Examples/VirtualIconMounts.md)

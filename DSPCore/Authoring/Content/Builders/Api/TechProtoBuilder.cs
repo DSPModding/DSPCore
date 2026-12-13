@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using UnityEngine;
 
 namespace DSPCore;
@@ -193,11 +194,24 @@ public sealed class TechProtoBuilder
     /// </summary>
     public TechProtoBuilder Icon(string assetPath, string? fallbackIconId = null)
     {
-        var iconId = ownerModGuid + ".icon.tech." + stableKey;
-        var resolvedPath = DspCore.Resources.ResolvePath(ownerModGuid, assetPath);
-        Icons.Register(new IconDescriptor(iconId, ownerModGuid, resolvedPath, fallbackIconId, ProtoKind.Tech, Proto.ID)
+        return BindIcon(DspCore.Resources.ResolvePath(ownerModGuid, assetPath), fallbackIconId, assetPath);
+    }
+
+    /// <summary>将 AB 包中的图标绑定到科技。 Binds an AssetBundle icon to the tech.</summary>
+    public TechProtoBuilder IconFromAssetBundle(string bundlePath, string assetName, string? fallbackIconId = null) =>
+        BindIcon(IconAssetPaths.AssetBundle(bundlePath, assetName), fallbackIconId);
+
+    /// <summary>将程序集中的嵌入 PNG 绑定到科技。 Binds an embedded PNG from an assembly to the tech.</summary>
+    public TechProtoBuilder IconFromEmbedded(Assembly assembly, string resourceName, string? fallbackIconId = null) =>
+        BindIcon(IconAssetPaths.Embedded(assembly, resourceName), fallbackIconId);
+
+    private TechProtoBuilder BindIcon(string path, string? fallbackIconId, string? virtualPath = null)
+    {
+        if (virtualPath != null && VirtualIcons.TryGet(virtualPath, out _)) Proto.IconPath = virtualPath;
+        Icons.Register(new IconDescriptor(ownerModGuid + ".icon.tech." + stableKey, ownerModGuid, path, fallbackIconId, ProtoKind.Tech, Proto.ID)
         {
-            TargetProtoIdResolver = () => Proto.ID
+            TargetProtoIdResolver = () => Proto.ID,
+            VirtualPath = virtualPath
         });
         return this;
     }

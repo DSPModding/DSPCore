@@ -79,6 +79,12 @@ internal static class OptionPageRuntime
 
     internal static void SetPendingValue(OptionDescriptor option, string value)
     {
+        if (option.ApplyImmediately)
+        {
+            OptionRuntime.SetString(option.Section, option.Key, value);
+            return;
+        }
+
         PendingValues[OptionRegistry.KeyOf(option.Section, option.Key)] = value;
     }
 
@@ -311,6 +317,7 @@ internal static class OptionPageRuntime
         public override void Build(RectTransform parent, float y, float width)
         {
             var displayName = Option.DisplayName ?? Option.Key;
+            if (Option.ApplyImmediately) displayName = ModResources.Translate(displayName, fallback: displayName);
             UiPageLayout.AddCenteredText(parent, displayName, UiPageLayout.BodyFontSize, UiStyle.White, TextAnchor.MiddleLeft, 0f, y, LabelWidth, RowHeight, "dspcore-option-label", wrap: true);
             BuildControl(parent, y + RowHeight * 0.5f, width);
             if (Option.CanReset)

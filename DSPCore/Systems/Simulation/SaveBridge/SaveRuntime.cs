@@ -23,6 +23,8 @@ internal static class SaveRuntime
         {
             SafeIntoOtherSave(registration);
         }
+
+        RefreshSimulationModifiers();
     }
 
     public static void OnSave(string saveName)
@@ -142,6 +144,7 @@ internal static class SaveRuntime
             }
 
             Lifecycle.RaiseAfterLoad();
+            RefreshSimulationModifiers();
             return;
         }
 
@@ -158,7 +161,14 @@ internal static class SaveRuntime
         {
             CloseLoadStream();
             Lifecycle.RaiseAfterLoad();
+            RefreshSimulationModifiers();
         }
+    }
+
+    private static void RefreshSimulationModifiers()
+    {
+        Stacks.Refresh();
+        Proliferators.Refresh();
     }
 
     public static void OnDeleteSave(string saveName)

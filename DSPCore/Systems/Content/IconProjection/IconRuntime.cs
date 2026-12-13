@@ -71,6 +71,25 @@ internal static class IconRuntime
             return null;
         }
 
+        if (VirtualIcons.TryGet(icon.VirtualPath ?? assetPath, out var mounted))
+        {
+            return mounted;
+        }
+
+        if (IconAssetPaths.TryParseAssemblyFile(assetPath, out var dllPath, out var manifestName))
+        {
+            try
+            {
+                var resolved = VirtualIconSourcePath.Resolve(dllPath, icon.OwnerModGuid);
+                return LoadEmbeddedSprite(LoadResourceAssembly(resolved), manifestName);
+            }
+            catch (Exception ex) when (ex is IOException || ex is BadImageFormatException)
+            {
+                DspCore.Logger?.LogWarning(ex.Message);
+                return null;
+            }
+        }
+
         if (IconAssetPaths.TryParseEmbedded(assetPath, out var assemblyName, out var resourceName))
         {
             return LoadEmbeddedSprite(assemblyName, resourceName);
@@ -121,10 +140,25 @@ internal static class IconRuntime
             return null;
         }
 
+        return LoadEmbeddedSprite(assembly, resourceName);
+    }
+
+    internal static Assembly LoadResourceAssembly(string path)
+    {
+        if (!AssemblyCache.TryGetValue(path, out var assembly) || assembly == null)
+        {
+            AssemblyCache[path] = assembly = Assembly.LoadFrom(path);
+        }
+
+        return assembly;
+    }
+
+    internal static Sprite? LoadEmbeddedSprite(Assembly assembly, string resourceName)
+    {
         using var stream = assembly.GetManifestResourceStream(resourceName);
         if (stream == null)
         {
-            DspCore.Logger?.LogWarning($"Embedded icon resource {resourceName} was not found in {assemblyName}.");
+            DspCore.Logger?.LogWarning($"Embedded icon resource {resourceName} was not found in {assembly.GetName().Name}.");
             return null;
         }
 
@@ -135,27 +169,20 @@ internal static class IconRuntime
 
     private static Sprite? LoadAssetBundleSprite(string ownerModGuid, string bundlePath, string assetName)
     {
-        if (!DspCore.Resources.TryResolveExistingFile(ownerModGuid, bundlePath, out bundlePath))
+        if (DspCore.Resources.TryResolveExistingFile(ownerModGuid, bundlePath, out var existingPath))
+        {
+            bundlePath = existingPath;
+        }
+        else
         {
             bundlePath = DspCore.Resources.ResolvePath(ownerModGuid, bundlePath);
         }
 
-        if (!AssetBundleCache.TryGetValue(bundlePath, out var bundle) || bundle == null)
+        var bundle = LoadBundleFromFile(bundlePath);
+        if (bundle == null)
         {
-            if (!File.Exists(bundlePath))
-            {
-                DspCore.Logger?.LogWarning($"AssetBundle icon bundle {bundlePath} does not exist.");
-                return null;
-            }
-
-            bundle = AssetBundle.LoadFromFile(bundlePath);
-            if (bundle == null)
-            {
-                DspCore.Logger?.LogWarning($"AssetBundle icon bundle {bundlePath} could not be loaded.");
-                return null;
-            }
-
-            AssetBundleCache[bundlePath] = bundle;
+            DspCore.Logger?.LogWarning($"AssetBundle icon bundle {bundlePath} could not be loaded.");
+            return null;
         }
 
         var sprite = bundle.LoadAsset<Sprite>(assetName);
@@ -167,23 +194,56 @@ internal static class IconRuntime
         var texture = bundle.LoadAsset<Texture2D>(assetName);
         if (texture != null)
         {
-            return Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), new Vector2(0.5f, 0.5f), 100f);
+            return CreateSprite(texture);
         }
 
         DspCore.Logger?.LogWarning($"AssetBundle icon asset {assetName} was not found in {bundlePath}.");
         return null;
     }
 
-    private static Sprite? LoadPngSprite(byte[] data)
+    internal static AssetBundle? LoadBundleFromFile(string path)
     {
-        var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-        if (!ImageConversion.LoadImage(texture, data))
+        path = Path.GetFullPath(path);
+        if (!AssetBundleCache.TryGetValue(path, out var bundle) || bundle == null)
         {
-            UnityEngine.Object.Destroy(texture);
-            return null;
+            if (!File.Exists(path)) return null;
+            bundle = AssetBundle.LoadFromFile(path);
+            if (bundle != null) AssetBundleCache[path] = bundle;
         }
 
-        return Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), new Vector2(0.5f, 0.5f), 100f);
+        return bundle;
+    }
+
+    internal static Sprite CreateSprite(Texture2D texture) =>
+        Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), new Vector2(0.5f, 0.5f), 100f);
+
+    internal static Sprite? LoadPngSprite(byte[] data)
+    {
+        var decoded = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+        try
+        {
+            if (!ImageConversion.LoadImage(decoded, data)) return null;
+            var texture = new Texture2D(decoded.width, decoded.height, TextureFormat.ARGB32, true)
+            {
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            try
+            {
+                texture.SetPixels32(decoded.GetPixels32());
+                texture.Apply(true, false);
+                return CreateSprite(texture);
+            }
+            catch
+            {
+                UnityEngine.Object.Destroy(texture);
+                throw;
+            }
+        }
+        finally
+        {
+            UnityEngine.Object.Destroy(decoded);
+        }
     }
 
     private static Proto? ResolveTargetProto(ProtoKind kind, int protoId)

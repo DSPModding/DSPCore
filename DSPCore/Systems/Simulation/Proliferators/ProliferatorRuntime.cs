@@ -1,0 +1,99 @@
+using System;
+
+namespace DSPCore;
+
+internal static class ProliferatorRuntime
+{
+    private static double[,]? baseline;
+
+    internal static void Initialize()
+    {
+        // Snapshot Cargo before downstream mods register or publish changes.
+        baseline ??= CaptureBaseline();
+        const string title = "dspcore.simulation.proliferator-policy";
+        ModResources.BilingualText(title, "增产修饰器聚合策略", "Proliferator modifier aggregation", DSPCorePlugin.PluginGuid);
+        var entry = Options.Page("dspcore.settings", DSPCorePlugin.PluginGuid, "DSPCore", -1000)
+            .Section("Simulation").BindEnum("ProliferatorAggregationPolicy", ProliferatorAggregationPolicy.Additive, title,
+                new OptionUi(DisplayName: title) { ApplyImmediately = true });
+        DspCore.Proliferators.Policy = entry.Value;
+        entry.Changed += value =>
+        {
+            DspCore.Proliferators.Policy = value;
+            Proliferators.Refresh();
+        };
+    }
+
+    internal static void Refresh(ProliferatorRegistry registry)
+    {
+        var useLiveTables = ReferenceEquals(registry, DspCore.Proliferators);
+        if (!registry.HasModifiers) return;
+        var values = registry.Evaluate(baseline ??= CaptureBaseline(), out var activeIssues);
+        if (!useLiveTables) return;
+
+        var incTarget = Cargo.incTable;
+        var incMilliTarget = Cargo.incTableMilli;
+        var numeratorTarget = Cargo.incFastDivisionNumerator;
+        var accTarget = Cargo.accTable;
+        var accMilliTarget = Cargo.accTableMilli;
+        var powerTarget = Cargo.powerTable;
+        var powerRatioTarget = Cargo.powerTableRatio;
+        const int length = ProliferatorRegistry.LevelCount;
+        if (incTarget is not { Length: >= length } || incMilliTarget is not { Length: >= length }
+            || numeratorTarget is not { Length: >= length } || accTarget is not { Length: >= length }
+            || accMilliTarget is not { Length: >= length } || powerTarget is not { Length: >= length }
+            || powerRatioTarget is not { Length: >= length })
+        {
+            DspCore.Logger?.LogWarning("Cargo arrays must each contain all 11 proliferator levels before modifiers can be applied.");
+            return;
+        }
+
+        var inc = new int[length];
+        var incMilli = new double[length];
+        var numerator = new int[length];
+        var acc = new int[length];
+        var accMilli = new double[length];
+        var power = new int[length];
+        var powerRatio = new double[length];
+        const int denominator = Cargo.incFastDivisionDenominator;
+        for (var i = 0; i < length; i++)
+        {
+            // Fuel consumption divides by the integer numerator with a literal denominator of 40.
+            // Quantize all three product representations to the same multiple of 1/40.
+            var steps = Round(values[(int)ProliferatorMetric.ExtraProduct, i] * denominator);
+            numerator[i] = denominator + steps;
+            inc[i] = steps * (1000 / denominator);
+            incMilli[i] = inc[i] / 1000.0;
+            acc[i] = Round(values[(int)ProliferatorMetric.SpeedUp, i] * 1000);
+            accMilli[i] = acc[i] / 1000.0;
+            power[i] = Round(values[(int)ProliferatorMetric.PowerUsage, i] * 1000);
+            powerRatio[i] = 1 + power[i] / 1000.0;
+        }
+
+        // Commit at the lifecycle boundary, after every table has been calculated.
+        Array.Copy(inc, incTarget, length);
+        Array.Copy(incMilli, incMilliTarget, length);
+        Array.Copy(numerator, numeratorTarget, length);
+        Array.Copy(acc, accTarget, length);
+        Array.Copy(accMilli, accMilliTarget, length);
+        Array.Copy(power, powerTarget, length);
+        Array.Copy(powerRatio, powerRatioTarget, length);
+        DspCore.Diagnostics.SetProliferatorIssues(activeIssues);
+    }
+
+    private static double[,] CaptureBaseline()
+    {
+        var values = new double[ProliferatorRegistry.MetricCount, ProliferatorRegistry.LevelCount];
+        for (var i = 0; i < ProliferatorRegistry.LevelCount; i++)
+        {
+            values[(int)ProliferatorMetric.ExtraProduct, i] = Cargo.incTableMilli[i];
+            values[(int)ProliferatorMetric.SpeedUp, i] = Cargo.accTableMilli[i];
+            values[(int)ProliferatorMetric.PowerUsage, i] = Cargo.powerTable[i] / 1000.0;
+        }
+
+        return values;
+    }
+
+    private static int Round(double value) => (int)Math.Round(value, MidpointRounding.AwayFromZero);
+
+    internal static void ResetForTests() => baseline = null;
+}

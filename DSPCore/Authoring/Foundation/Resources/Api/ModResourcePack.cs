@@ -144,6 +144,40 @@ public sealed class ModResourcePack
         Icons.FromAssetBundle(id, OwnerModGuid, ResolvePath(bundlePath), assetName, fallbackIconId);
     }
 
+    /// <summary>加载独立资源 DLL 并把匹配的 PNG 挂载到虚拟前缀。 Loads a standalone resource DLL and mounts the matching PNGs under a virtual prefix.</summary>
+    public VirtualIconMount MountResourceAssembly(string dllPathOrFileName, string resourcePrefix, string virtualPathPrefix)
+    {
+        if (resourcePrefix == null) throw new ArgumentNullException(nameof(resourcePrefix));
+        var path = VirtualIconSourcePath.Resolve(dllPathOrFileName, OwnerModGuid, defaultAssembly, RootPath);
+        return VirtualIconRegistry.Add(virtualPathPrefix, OwnerModGuid, path, resourcePrefix,
+            () => VirtualIconLoader.LoadAssembly(IconRuntime.LoadResourceAssembly(path), resourcePrefix, virtualPathPrefix));
+    }
+
+    /// <summary>将已加载程序集中的匹配 PNG 挂载到虚拟前缀。 Mounts matching PNGs from a loaded assembly under a virtual prefix.</summary>
+    public VirtualIconMount MountResourceAssembly(Assembly assembly, string resourcePrefix, string virtualPathPrefix)
+    {
+        if (assembly == null) throw new ArgumentNullException(nameof(assembly));
+        if (resourcePrefix == null) throw new ArgumentNullException(nameof(resourcePrefix));
+        return VirtualIconRegistry.Add(virtualPathPrefix, OwnerModGuid, assembly.FullName ?? assembly.GetName().Name ?? string.Empty, resourcePrefix,
+            () => VirtualIconLoader.LoadAssembly(assembly, resourcePrefix, virtualPathPrefix));
+    }
+
+    /// <summary>将 AB 包中匹配的精灵和纹理挂载到虚拟前缀。 Mounts matching AssetBundle sprites and textures under a virtual prefix.</summary>
+    public VirtualIconMount MountAssetBundle(string bundlePath, string virtualPathPrefix, string? assetNamePrefix = null)
+    {
+        var path = VirtualIconSourcePath.Resolve(bundlePath, OwnerModGuid, defaultAssembly, RootPath);
+        return VirtualIconRegistry.Add(virtualPathPrefix, OwnerModGuid, path, assetNamePrefix ?? string.Empty,
+            () => VirtualIconLoader.LoadBundle(path, assetNamePrefix, virtualPathPrefix));
+    }
+
+    /// <summary>将本地目录及子目录中的 PNG 挂载到虚拟前缀。 Mounts PNGs from a local directory and its subdirectories under a virtual prefix.</summary>
+    public VirtualIconMount MountIconDirectory(string directoryPath, string virtualPathPrefix)
+    {
+        var path = VirtualIconSourcePath.Resolve(directoryPath, OwnerModGuid, defaultAssembly, RootPath, directory: true);
+        return VirtualIconRegistry.Add(virtualPathPrefix, OwnerModGuid, path, string.Empty,
+            () => VirtualIconLoader.LoadDirectory(path, virtualPathPrefix));
+    }
+
     /// <summary>
     /// 注册这个资源包下的图标并绑定到目标 Proto。
     /// Registers an icon under this pack and binds it to a target proto.

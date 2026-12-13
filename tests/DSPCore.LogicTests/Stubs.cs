@@ -379,6 +379,7 @@ public sealed class PlanetFactory
 
     public int index { get; set; } = -1;
     public PlanetData? planet;
+    public FactoryStorage? factoryStorage;
 
     public EntityData[] entityPool = Array.Empty<EntityData>();
     public SignData[] entitySignPool = Array.Empty<SignData>();
@@ -561,6 +562,8 @@ public static class DspCore
     public static TabRegistry Tabs { get; } = new();
 
     public static DiagnosticRegistry Diagnostics { get; } = new();
+    public static StackRegistry Stacks { get; } = new();
+    public static ProliferatorRegistry Proliferators { get; } = new();
 
     public static InteropRegistry Interop { get; } = new();
 
@@ -592,6 +595,12 @@ public static class DspCore
         Reset(GlobalSaves, new SaveRegistry());
         Reset(Tabs, new TabRegistry());
         Reset(Diagnostics, new DiagnosticRegistry());
+        Reset(Stacks, new StackRegistry());
+        Reset(Proliferators, new ProliferatorRegistry());
+        StackRuntime.ResetForTests();
+        ProliferatorRuntime.ResetForTests();
+        StorageComponent.itemStackCount = null!;
+        Cargo.Reset();
         Reset(Interop, new InteropRegistry());
         Reset(Features, new FeatureRegistry());
         Reset(Modules, new ModuleRegistry());
@@ -666,6 +675,7 @@ public sealed class GameData
 {
     public PlanetFactory[]? factories;
     public int factoryCount;
+    public Player? mainPlayer;
     public GalaxyData? galaxy;
 
     public PlanetFactory GetOrCreateFactory()
@@ -730,6 +740,7 @@ public sealed class FactoryModel
 {
     public int index { get; set; } = -1;
     public PlanetData? planet;
+    public FactoryStorage? factoryStorage;
 }
 
 public sealed class SpaceSector

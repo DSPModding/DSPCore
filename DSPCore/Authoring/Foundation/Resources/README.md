@@ -29,6 +29,29 @@ pack.ItemIcon("example-machine-icon", "icons/example-machine.png", itemId: 9554)
 
 `ModResourcePack` 会复用同一个 owner、资源根和默认 assembly。它适合一个模组围绕同一组资源注册多条本地化、图标或 Proto 图标绑定。`ItemIcon` / `RecipeIcon` 等 typed helper 会把相对路径拼到 `RootPath` 下，并把目标类型固定到方法名对应的 `ProtoKind`。
 
+## 虚拟图标路径
+
+在插件 `Awake` 中通过 `ModResourcePack` 或 `ModContext` 挂载图标。下面的三个来源共用 Unity `Resources.Load` 的路径格式，每个来源使用一个独立前缀。
+
+```csharp
+var mod = DspCore.Bind(this, "assets");
+mod.MountResourceAssembly("Example.Icons.dll", "Example.Icons.", "Assets/example/dll/");
+mod.MountAssetBundle("example-icons", "Assets/example/bundle/", "assets/icons/");
+mod.MountIconDirectory("icons", "Assets/example/png/");
+```
+
+| 来源 | 虚拟路径示例 |
+| --- | --- |
+| 资源 DLL | `Example.Icons.machine.png` 挂载为 `Assets/example/dll/machine`。也可以直接传已加载的 `Assembly`。 |
+| AssetBundle | `assets/icons/machine.png` 挂载为 `Assets/example/bundle/machine`。可用 `assetNamePrefix` 去掉共享目录前缀，包内须包含 `Sprite` 或 `Texture2D`。 |
+| 本地目录 | `icons/sub/machine.png` 挂载为 `Assets/example/png/sub/machine`，保留子目录。 |
+
+相对路径优先从资源包或模组登记的资源根解析，也可从插件 DLL 所在的目录查找。把纯资源 DLL 放在插件旁边或资源根内，DSPCore 会按路径加载它。独立 DLL 中的单个图标可以通过 `Icons.FromAssemblyFile(...)` 访问。
+
+虚拟前缀用正斜杠，须以 `/` 结尾。完整路径按大小写精确匹配，嵌套前缀同时匹配时使用更具体的图标。同一模组可以替换自己的挂载，其他模组重复占用同一前缀会报错。找不到来源、匹配不到图标或 PNG 解码失败时，挂载会抛出异常，已有挂载仍可使用。
+
+请在原型预加载前完成挂载。图片缓存和原型共用游戏进程的生命周期，`Resources.Load` 会按请求类型返回同一个缓存 Sprite 或它的纹理。其他类型与找不到的路径交给原版加载。[图标注册与构建器用法](../../Content/Icons/README.md)
+
 ## 功能：登记资源描述
 
 如果只需要登记一个独立资源根，仍可使用低层短入口：

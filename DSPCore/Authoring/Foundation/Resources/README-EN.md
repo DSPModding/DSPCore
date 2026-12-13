@@ -29,6 +29,29 @@ pack.ItemIcon("example-machine-icon", "icons/example-machine.png", itemId: 9554)
 
 `ModResourcePack` reuses the same owner, resource root, and default assembly. It fits a mod that registers multiple localization entries, icons, or proto icon bindings around the same resources. `ItemIcon` / `RecipeIcon` typed helpers resolve relative paths under `RootPath` and fix the target kind to the `ProtoKind` named by the method.
 
+## Virtual Icon Paths
+
+Mount icons through `ModResourcePack` or `ModContext` in your plugin's `Awake`. Each source has its own prefix and uses the same path format as Unity `Resources.Load`.
+
+```csharp
+var mod = DspCore.Bind(this, "assets");
+mod.MountResourceAssembly("Example.Icons.dll", "Example.Icons.", "Assets/example/dll/");
+mod.MountAssetBundle("example-icons", "Assets/example/bundle/", "assets/icons/");
+mod.MountIconDirectory("icons", "Assets/example/png/");
+```
+
+| Source | Example virtual path |
+| --- | --- |
+| Resource DLL | `Example.Icons.machine.png` becomes `Assets/example/dll/machine`. You can also pass a loaded `Assembly`. |
+| AssetBundle | `assets/icons/machine.png` becomes `Assets/example/bundle/machine`. Set `assetNamePrefix` to strip a shared folder from the asset names. The bundle must contain `Sprite` or `Texture2D` assets. |
+| Local directory | `icons/sub/machine.png` becomes `Assets/example/png/sub/machine`, preserving subdirectories. |
+
+Relative paths resolve from the pack root, registered resource roots, or the plugin assembly's directory. Ship a resource-only DLL next to the plugin or under its resource root and DSPCore loads it by path. Use `Icons.FromAssemblyFile(...)` for a single resource in a standalone DLL.
+
+Virtual prefixes use forward slashes and end in `/`. Full paths are case-sensitive. If nested prefixes both supply the same path, the more specific mount supplies the icon. A mod can replace its own mount. Two owners claiming the same prefix get a conflict error. Missing sources, empty matches, and PNG decode failures raise an exception and leave earlier mounts usable.
+
+Mount before proto preloading. Images are cached for the game process. `Resources.Load` returns the cached sprite or its texture according to the requested type. Other types and missing paths continue through vanilla loading. [Icon registration and builders](../../Content/Icons/README-EN.md)
+
 ## Capability: Register Resource Descriptors
 
 If you only need one independent resource root, the lower-level short entry remains available:

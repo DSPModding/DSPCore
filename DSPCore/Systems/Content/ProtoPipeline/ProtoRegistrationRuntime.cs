@@ -659,6 +659,8 @@ internal static class ProtoRegistrationRuntimePatches
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataFinalFixes);
         ProtoRegistrationRuntime.RebuildDerivedCaches();
         BuildBarRuntime.Apply();
+        Stacks.Refresh();
+        Proliferators.Refresh();
         DiagnosticRuntime.RunPostLoadChecks();
     }
 }

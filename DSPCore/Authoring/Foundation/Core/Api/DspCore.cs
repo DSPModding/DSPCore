@@ -90,6 +90,12 @@ public static class DspCore
     /// </summary>
     public static IconSetRegistry Icons { get; } = new();
 
+    /// <summary>全局堆叠修饰器注册表。 Holds the global stack modifier registry.</summary>
+    public static StackRegistry Stacks { get; } = new();
+
+    /// <summary>全局增产修饰器注册表。 Holds the global proliferator modifier registry.</summary>
+    public static ProliferatorRegistry Proliferators { get; } = new();
+
     /// <summary>
     /// 全局分页注册表。
     /// Global tab registry.
@@ -271,6 +277,8 @@ public static class DspCore
         RegisterFeature("core.multiplayer", "Optional multiplayer bridge / 可选联机桥", 97);
         RegisterFeature("core.networks", "Factory network queries / 工厂网络查询", 98);
         RegisterFeature("core.galaxy-systems", "Star and galaxy lifecycle / 恒星和银河生命周期", 99);
+        RegisterFeature("core.stacks", "Stack capacity modifiers / 堆叠修饰器", 99);
+        RegisterFeature("core.proliferators", "Proliferator modifiers / 增产修饰器", 99);
         RegisterFeature("core.interop", "Cross-mod interop and event bus / 跨模组互操作与事件总线", 99);
         RegisterFeature("core.compat", "Feature compatibility shims / 功能块兼容", 100);
     }

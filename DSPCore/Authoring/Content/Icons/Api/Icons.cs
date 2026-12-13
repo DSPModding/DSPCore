@@ -73,6 +73,19 @@ public static class Icons
         Register(new IconDescriptor(id, ownerModGuid, IconAssetPaths.AssetBundle(bundlePath, assetName), fallbackIconId));
     }
 
+    /// <summary>注册独立资源 DLL 中的单个 PNG 图标。 Registers a single PNG icon from a standalone resource DLL.</summary>
+    public static void FromAssemblyFile(string id, string ownerModGuid, string dllPathOrFileName, string resourceName, string? fallbackIconId = null)
+    {
+        Register(new IconDescriptor(id, ownerModGuid, IconAssetPaths.AssemblyFile(dllPathOrFileName, resourceName), fallbackIconId));
+    }
+
+    /// <summary>将独立资源 DLL 中的单个 PNG 图标绑定到原型。 Binds a single PNG icon from a standalone resource DLL to a proto.</summary>
+    public static void BindAssemblyFileToProto(string id, string ownerModGuid, string dllPathOrFileName, string resourceName,
+        ProtoKind targetKind, int targetProtoId, string? fallbackIconId = null)
+    {
+        Register(new IconDescriptor(id, ownerModGuid, IconAssetPaths.AssemblyFile(dllPathOrFileName, resourceName), fallbackIconId, targetKind, targetProtoId));
+    }
+
     /// <summary>
     /// 注册一个图标并绑定到目标 Proto。
     /// Registers an icon and binds it to a target proto.

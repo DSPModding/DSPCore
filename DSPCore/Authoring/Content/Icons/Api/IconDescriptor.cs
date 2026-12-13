@@ -26,6 +26,8 @@ public sealed record IconDescriptor(
     /// </summary>
     public Func<int>? TargetProtoIdResolver { get; init; }
 
+    internal string? VirtualPath { get; init; }
+
     internal int ResolveTargetProtoId()
     {
         return TargetProtoId > 0 ? TargetProtoId : (TargetProtoIdResolver?.Invoke() ?? 0);

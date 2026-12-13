@@ -62,6 +62,12 @@ DSPCore 是戴森球计划模组的新通用底层标准。它不是个人命名
 - Keep batch proto registration (`BeginBatch`/`EndBatch`) and cross-mod `TryResolveId` at `O(N)` / `O(1)` using indexed sets rather than per-item `LDB` rescans; keep `InteropRegistry.Publish` and `TryInvoke` lock-free and zero-allocation using `ConcurrentDictionary` and copy-on-write subscriber arrays.
 - 批量原型注册（`BeginBatch`/`EndBatch`）与跨模组 `TryResolveId` 必须通过索引集合保持 `O(N)` / `O(1)`，避免逐条重扫 `LDB`；`InteropRegistry.Publish` 与 `TryInvoke` 必须通过 `ConcurrentDictionary` 与写时复制订阅数组保持无锁、零分配。
 
+- Verify stack-routing and Cargo-table changes against the installed `Assembly-CSharp.dll` IL. Keep stack routing on per-scope array lookups and preserve counts and spray points when capacity drops. Refresh all seven Cargo numeric arrays at lifecycle or settings boundaries and keep simulation ticks free of new work.
+- 修改堆叠路由或增产表时，用已安装的 `Assembly-CSharp.dll` 核对 IL。堆叠按容器查数组，降容量时保留数量和增产点数。七张 Cargo 数值表在生命周期或设置变化时同步刷新，模拟 Tick 保持原有查表路径。
+
+- Index virtual icon prefixes without allocations in `Resources.Load(string, Type)` and normalize decoded PNGs to mipmapped ARGB32 before exposing them to proto icon atlases. See [Resources](DSPCore/Authoring/Foundation/Resources/README-EN.md#virtual-icon-paths).
+- `Resources.Load(string, Type)` 查询虚拟图标前缀时保持零分配。PNG 解码后先统一为带 mipmap 的 ARGB32，再交给原型图标图集。见[资源文档](DSPCore/Authoring/Foundation/Resources/README.md#虚拟图标路径)。
+
 ## Build Commands / 构建命令
 
 Primary verification:
@@ -70,7 +76,7 @@ Primary verification:
 dotnet build DSPCore.sln
 ```
 
-Run the logic tests (30 suites) for changes to StableIds, fluent Builders, Interop, topological ordering, ModContext, BuildBar conflicts/caching, KeyBind caching, Options import/export or reactive entries, save blocks, automatic/collection or global saves, localization lookup, resource roots, icon loading or binding, item or recipe types, cross-planet assembler recipe filtering, picker layout, blueprint parameter blocks, entity/planet/star/galaxy lifecycle or sparse lookup, model deep-clone projection, or legacy takeover policies:
+Run the logic tests (33 suites) for changes to StableIds, fluent Builders, Interop, topological ordering, ModContext, BuildBar conflicts/caching, KeyBind caching, Options import/export or reactive entries, save blocks, automatic/collection or global saves, localization lookup, resource roots, icon loading or binding, virtual icon mounts, stack capacities, Cargo table modifiers, item or recipe types, cross-planet assembler recipe filtering, picker layout, blueprint parameter blocks, entity/planet/star/galaxy lifecycle or sparse lookup, model deep-clone projection, or legacy takeover policies:
 
 ```bash
 tests/run-logic-tests.sh
@@ -78,7 +84,7 @@ tests/run-logic-tests.sh
 dotnet run --project tests/DSPCore.LogicTests/DSPCore.LogicTests.csproj
 ```
 
-Runtime wiring guard for changes that touch startup assembly, Harmony patch targets, vanilla option/key-bind entries, GlobalSaves save bridge behavior, BuildBar hotkey binding, BuildBar extended rows, picker dynamic layout, error window buttons, entity/planet/galaxy lifecycle, blueprint parameters, model projection, or save bridge:
+Runtime wiring guard for changes that touch startup assembly, Harmony patch targets, vanilla option/key-bind entries, GlobalSaves save bridge behavior, BuildBar hotkey binding, BuildBar extended rows, picker dynamic layout, error window buttons, entity/planet/galaxy lifecycle, blueprint parameters, model projection, virtual icon loading, simulation modifier startup, or save bridge:
 
 ```bash
 tests/verify-runtime-wiring.sh
@@ -194,13 +200,13 @@ DSPCore/
 ├── Authoring/
 │   ├── Foundation/     # Core, Interop, Resources, Diagnostics, Errors, Achievements
 │   ├── Content/        # Builders, DataPhases, ProtoAccess, ProtoRegistration, Items, Recipes, Techs, Tutorials, GameEnums, Models, Icons
-│   ├── Simulation/     # Components, Planets, Galaxy, Blueprints, Networks, Saves
+│   ├── Simulation/     # Components, Planets, Galaxy, Blueprints, Networks, Saves, Stacks, Proliferators
 │   ├── Interface/      # Tabs, Pickers, BuildBar, KeyBinds, Options, UI
 │   └── Multiplayer/
 ├── Systems/
 │   ├── Foundation/     # Lifecycle, PatchPlatform, ResourceLoading, Diagnostics, ErrorWindow, AchievementPolicy
 │   ├── Content/        # ProtoPipeline, GameEnumProjection, ModelProjection, IconProjection
-│   ├── Simulation/     # EntityLifecycle, PlanetLifecycle, GalaxyLifecycle, BlueprintParameters, SaveBridge
+│   ├── Simulation/     # EntityLifecycle, PlanetLifecycle, GalaxyLifecycle, BlueprintParameters, SaveBridge, Stacks, Proliferators
 │   ├── Interface/      # TabProjection, PickerSurfaces, QuickBarProjection, KeyBindProjection, Options, UiRuntime
 │   └── Multiplayer/
 ├── Compatibility/

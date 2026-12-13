@@ -62,6 +62,37 @@ public sealed class ModContext
     /// </summary>
     public ModResourcePack Resources { get; }
 
+    /// <summary>加载模组的独立资源 DLL 并挂载匹配的 PNG。 Loads a standalone resource DLL for this mod and mounts matching PNGs.</summary>
+    public VirtualIconMount MountResourceAssembly(string dllPathOrFileName, string resourcePrefix, string virtualPathPrefix) =>
+        Resources.MountResourceAssembly(dllPathOrFileName, resourcePrefix, virtualPathPrefix);
+
+    /// <summary>将程序集中的匹配 PNG 挂载到虚拟前缀。 Mounts matching PNGs from an assembly under a virtual prefix.</summary>
+    public VirtualIconMount MountResourceAssembly(Assembly assembly, string resourcePrefix, string virtualPathPrefix) =>
+        Resources.MountResourceAssembly(assembly, resourcePrefix, virtualPathPrefix);
+
+    /// <summary>为模组挂载 AB 包中的精灵和纹理。 Mounts AssetBundle sprites and textures for this mod.</summary>
+    public VirtualIconMount MountAssetBundle(string bundlePath, string virtualPathPrefix, string? assetNamePrefix = null) =>
+        Resources.MountAssetBundle(bundlePath, virtualPathPrefix, assetNamePrefix);
+
+    /// <summary>为模组挂载本地目录中的 PNG。 Mounts PNGs from a local directory for this mod.</summary>
+    public VirtualIconMount MountIconDirectory(string directoryPath, string virtualPathPrefix) =>
+        Resources.MountIconDirectory(directoryPath, virtualPathPrefix);
+
+    /// <summary>注册属于当前模组的堆叠修饰器。 Registers a stack modifier owned by this mod.</summary>
+    public void StackModifier(string id, StackScope scope, StackModifierKind kind, double value, int? itemId = null,
+        EItemType? itemType = null, Func<ItemProto, bool>? predicate = null, Func<bool>? isEnabled = null) =>
+        Stacks.Register(id, Guid, scope, kind, value, itemId, itemType, predicate, isEnabled);
+
+    /// <summary>为单个点数注册属于当前模组的增产修饰器。 Registers a proliferator modifier owned by this mod for one level.</summary>
+    public void ProliferatorModifier(string id, ProliferatorMetric metric, ProliferatorModifierKind kind, double value,
+        int level, int priority = 0, Func<bool>? isEnabled = null) =>
+        Proliferators.Register(id, Guid, metric, kind, value, level, priority, isEnabled);
+
+    /// <summary>为一段点数注册属于当前模组的增产修饰器。 Registers a proliferator modifier owned by this mod for an inclusive level range.</summary>
+    public void ProliferatorModifierRange(string id, ProliferatorMetric metric, ProliferatorModifierKind kind, double value,
+        int minLevel, int maxLevel, int priority = 0, Func<bool>? isEnabled = null) =>
+        Proliferators.RegisterRange(id, Guid, metric, kind, value, minLevel, maxLevel, priority, isEnabled);
+
     /// <summary>
     /// 一次性注册中英文双语本地化文本。
     /// Registers both Simplified Chinese and English localization entries in one call.

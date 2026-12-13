@@ -37,6 +37,7 @@
 - **原版设置页直接集成**：所有基于 DSPCore 注册的模组配置会统一出现在原版设置窗口的 **DSPCore** 分页中，支持开关、文本、数值、下拉枚举、滑块与重置；可重绑快捷键直接出现在原版**控制（按键）**页。
 - **多行建造栏与热键重绑**：支持第 2 行及更多行建造栏。按住重绑键（默认 `LeftControl`）点击槽位可打开物品选择器自定义绑定；按住清空键（默认 `LeftAlt`）悬停槽位可清空（两个按键均可在原版按键页修改）。首次进入且无 DSPCore 建造栏存档时，会自动导入 `RebindBuildBar` 的 `CustomBarBind.cfg` 第 1 行配置。
 - **保留本地与平台成就**：默认屏蔽原版异常检测，确保本地/平台成就可用；仅当有模组声明阻断竞争性上传时，屏蔽银河系 / 排行榜上传。
+- **堆叠与增产设置**可以在原版设置的 DSPCore 分页选择模组修饰器的聚合方式，切换后立即生效。
 - **玩家自定义翻译覆盖**：可在 `BepInEx/config/DSPCore/Locales/locale-<language>.tsv`（每行 `key<Tab>文本`）覆盖任意模组词条。
 - **报错窗口一键复制诊断**：原版致命错误窗口新增 **Copy** / **Close** 按钮，一键复制包含游戏状态、最近异常、候选模组命中、DSPCore 声明与 Harmony 补丁映射的诊断报告。
 - **与旧库同开**：可与 `CommonAPI`、`LDBTool`、`DSPModSave`、`BuildBarTool` 同时启用，无需为了旧模组依赖卸载它们。
@@ -185,7 +186,7 @@ mod.Blueprint(
 | --- | --- | --- | --- |
 | 核心生命周期与上下文 | `DspCore.Bind(this)`、`Features`、`Modules`、`Lifecycle`、`Patches` | 模组上下文、功能/模块拓扑初始化、启动/更新/存读档回调、条件补丁平台 | [Core](DSPCore/Authoring/Foundation/Core/README.md) |
 | 跨模组互操作 | `Interop.RegisterCommand` / `TryInvoke` / `Subscribe` / `Publish` / `PublishService` | 零 DLL 引用跨模组服务、RPC 与无锁隔离事件总线 | [Interop](DSPCore/Authoring/Foundation/Interop/README.md) |
-| 资源与本地化 | `ModResources.Pack(...)`、`mod.Text(...)`、`ModResources.Translate(...)` | 资源根解析/读取、实时双语本地化索引与玩家 TSV 翻译覆盖 | [Resources](DSPCore/Authoring/Foundation/Resources/README.md) |
+| 资源与本地化 | `ModResources.Pack(...)`、`mod.Text(...)`、`ModResources.Translate(...)` | 资源根解析、虚拟图标挂载、双语本地化与玩家 TSV 翻译覆盖 | [Resources](DSPCore/Authoring/Foundation/Resources/README.md) |
 | 声明诊断 | `Diagnostics.Warn(...)` / `Error(...)` | `VFPreload` 后自动检查 Proto ID、GridIndex、分页图标、配置页与语言配对 | [Diagnostics](DSPCore/Authoring/Foundation/Diagnostics/README.md) |
 | 错误与诊断报告 | `Errors.ReportException(...)`、`Errors.BuildDiagnosticText(...)` | 致命报错窗口复制/关闭按钮、带星球/实体上下文的错误报告与 Harmony 补丁图 | [Errors](DSPCore/Authoring/Foundation/Errors/README.md) |
 | 成就策略 | `Achievements.BlockCompetitiveUpload(...)` | 默认保留本地/平台成就并屏蔽异常检测，按需聚合阻断银河系/排行榜上传 | [Achievements](DSPCore/Authoring/Foundation/Achievements/README.md) |
@@ -201,7 +202,7 @@ mod.Blueprint(
 | 物品 / 配方 / 科技 / 指引 | `ItemProto` / `RecipeProto` / `TechProto` / `TutorialProto` 扩展方法 | 对象链式短入口设置 `GridIndex`、图标绑定与直接注册 | [Items](DSPCore/Authoring/Content/Items/README.md) · [Recipes](DSPCore/Authoring/Content/Recipes/README.md) · [Techs](DSPCore/Authoring/Content/Techs/README.md) · [Tutorials](DSPCore/Authoring/Content/Tutorials/README.md) |
 | 游戏枚举扩展 | `GameEnums.RegisterRecipeType` / `RegisterItemType`、`SetCustomItemType` | 自定义配方类型过滤（跨星球安全）与预留自定义物品类型槽位 | [GameEnums](DSPCore/Authoring/Content/GameEnums/README.md) |
 | 模型与预制体 | `ModelProto.CloneAsModel(...)`、`Models.CloneModel(...)` | 深拷贝数组字段的 `ModelProto`/`PrefabDesc` 克隆并自动重建 `modelArray` 与 `PrefabDescByModelIndex` | [Models](DSPCore/Authoring/Content/Models/README.md) |
-| 图标加载与绑定 | `Icons.FromResources` / `FromFile` / `FromEmbedded` / `FromAssetBundle`、`pack.ItemIcon` | 支持 Resources、本地 PNG、嵌入资源、AssetBundle 与 fallback | [Icons](DSPCore/Authoring/Content/Icons/README.md) |
+| 图标加载与绑定 | `mod.MountResourceAssembly`、`MountAssetBundle`、`MountIconDirectory`、`Icons.FromAssemblyFile` | 资源 DLL、AB 包和 PNG 目录共用虚拟路径，构建器可直接绑定图标 | [Icons](DSPCore/Authoring/Content/Icons/README.md) |
 
 ### Simulation（模拟与存档）
 
@@ -211,6 +212,8 @@ mod.Blueprint(
 | 星球系统 | `PlanetSystems.Register<T>`、`mod.PlanetSystem<T>` | 按 `PlanetFactory` 管理的绘制/电力/工厂 Tick 与延迟恢复 | [Planets](DSPCore/Authoring/Simulation/Planets/README.md) |
 | 恒星与银河系统 | `GalaxySystems.RegisterStar<T>` / `RegisterGalaxy<T>` | 恒星与银河级模拟生命周期与持久化 | [Galaxy](DSPCore/Authoring/Simulation/Galaxy/README.md) |
 | 蓝图参数块 | `Blueprints.Register(...)`、`mod.Blueprint(...)` | 追加式 tagged block，在复制/蓝图/粘贴/预建筑落地全链路保真 | [Blueprints](DSPCore/Authoring/Simulation/Blueprints/README.md) |
+| 堆叠修饰器 | `Stacks.Register(...)`、`mod.StackModifier(...)` | 分别调整背包、储物箱和物流配送栏的单格容量 | [Stacks](DSPCore/Authoring/Simulation/Stacks/README.md) |
+| 增产修饰器 | `Proliferators.Register(...)`、`RegisterRange(...)` | 按喷涂点数调整额外产出、加速和耗电 | [Proliferators](DSPCore/Authoring/Simulation/Proliferators/README.md) |
 | 工厂网络查询 | `Networks.Register(...)`、`TryGetCommonNetwork` | 跨模组物流/电力/自定义网络查询适配平台 | [Networks](DSPCore/Authoring/Simulation/Networks/README.md) |
 | 存档与全局存档 | `Saves.Auto<T>`、`Saves.GlobalAuto<T>`、`Saves.Register`、`SaveBlockFormat` | `.dspcore` 独立存档、集合/嵌套对象自动序列化与跨存档 `GlobalSaves.dspcore` | [Saves](DSPCore/Authoring/Simulation/Saves/README.md) |
 
@@ -256,13 +259,15 @@ DSPCore.sln
 ├── DSPCore/
 │   ├── Authoring/         # 作者侧公开 API、描述对象、注册表与 Examples/（按 5 大领域划分）
 │   ├── Systems/           # 游戏运行时桥接、投射与 Harmony 补丁（全部 internal）
+│   │   ├── Content/IconProjection/            # 图标加载、原型绑定和虚拟前缀
+│   │   └── Simulation/{Stacks,Proliferators}/ # 堆叠容量和增产数据表
 │   ├── Compatibility/     # Shims/（旧 API 转发）、Coexistence/（运行时共存）、Takeover/（接管策略）
 │   └── Internal/          # net472 编译器 polyfill
 ├── DSPCore.Preloader/     # BepInEx patchers：仅注入 PrefabDesc.customData、ERecipeType.Custom、EItemType.Custom
 ├── DSPCore.NebulaAdapter/ # 可选 Nebula 传输适配器（唯一硬引用 NebulaAPI 的项目）
 ├── DSPCore.Packaging/     # Thunderstore 打包工具
 └── tests/
-    ├── DSPCore.LogicTests/ # 离线单元测试（30 项，无需启动游戏）
+    ├── DSPCore.LogicTests/ # 离线单元测试（33 项，无需启动游戏）
     └── DSPCore.SmokeMod/   # 手动游戏内实机与 Nebula 双端验收插件（不进正式包）
 ```
 
@@ -286,7 +291,7 @@ DSPCore.sln
 # 构建完整解决方案（期望 0 Warning, 0 Error）
 dotnet build DSPCore.sln
 
-# 运行 30 项离线逻辑测试（Windows PowerShell 可直接执行下一行）
+# 运行 33 项离线逻辑测试（Windows PowerShell 可直接执行下一行）
 tests/run-logic-tests.sh
 # dotnet run --project tests/DSPCore.LogicTests/DSPCore.LogicTests.csproj
 

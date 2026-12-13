@@ -186,17 +186,13 @@ public static class Options
         where TEnum : struct, System.Enum
     {
         var metadata = ui ?? OptionUi.Empty;
-        Register(
-            section,
-            key,
-            defaultValue.ToString(),
-            description,
-            metadata.PageId,
-            OptionValueKind.Enum,
-            metadata.DisplayName,
-            System.Enum.GetNames(typeof(TEnum)),
-            order: metadata.Order,
-            canReset: metadata.CanReset);
+        DspCore.Options.Register(new OptionDescriptor(section, key, defaultValue.ToString(), description, metadata.PageId,
+            OptionValueKind.Enum, metadata.DisplayName, System.Enum.GetNames(typeof(TEnum)))
+        {
+            Order = metadata.Order,
+            CanReset = metadata.CanReset,
+            ApplyImmediately = metadata.ApplyImmediately
+        });
         return GetEnum(section, key, defaultValue);
     }
 

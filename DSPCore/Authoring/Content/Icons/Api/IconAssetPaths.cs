@@ -5,6 +5,7 @@ namespace DSPCore;
 
 internal static class IconAssetPaths
 {
+    private const string AssemblyFilePrefix = "assemblyfile://";
     private const string EmbeddedPrefix = "embedded://";
     private const string AssetBundlePrefix = "assetbundle://";
     private const string AssetBundleSeparator = "|";
@@ -42,6 +43,24 @@ internal static class IconAssetPaths
 
         assemblyName = body.Substring(0, separator);
         resourceName = body.Substring(separator + 1);
+        return true;
+    }
+
+    internal static string AssemblyFile(string dllPath, string resourceName)
+    {
+        if (string.IsNullOrWhiteSpace(dllPath)) throw new ArgumentException("Resource DLL path is required.", nameof(dllPath));
+        if (string.IsNullOrWhiteSpace(resourceName)) throw new ArgumentException("Manifest resource name is required.", nameof(resourceName));
+        return AssemblyFilePrefix + dllPath + "|" + resourceName;
+    }
+
+    internal static bool TryParseAssemblyFile(string assetPath, out string dllPath, out string resourceName)
+    {
+        dllPath = resourceName = string.Empty;
+        if (!assetPath.StartsWith(AssemblyFilePrefix, StringComparison.Ordinal)) return false;
+        var separator = assetPath.LastIndexOf('|');
+        if (separator <= AssemblyFilePrefix.Length || separator == assetPath.Length - 1) return false;
+        dllPath = assetPath.Substring(AssemblyFilePrefix.Length, separator - AssemblyFilePrefix.Length);
+        resourceName = assetPath.Substring(separator + 1);
         return true;
     }
 

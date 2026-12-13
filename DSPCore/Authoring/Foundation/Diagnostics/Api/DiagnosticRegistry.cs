@@ -12,6 +12,7 @@ public sealed class DiagnosticRegistry
 {
     private readonly List<DiagnosticIssue> manualIssues = new();
     private IReadOnlyList<DiagnosticIssue> builtInIssues = Array.Empty<DiagnosticIssue>();
+    private IReadOnlyList<DiagnosticIssue> proliferatorIssues = Array.Empty<DiagnosticIssue>();
     private List<DiagnosticIssue>? currentBuiltInIssues;
 
     /// <summary>
@@ -102,7 +103,12 @@ public sealed class DiagnosticRegistry
     /// <returns>诊断项快照。Diagnostic issue snapshot.</returns>
     public IReadOnlyList<DiagnosticIssue> GetIssues()
     {
-        return manualIssues.Concat(builtInIssues).ToArray();
+        return manualIssues.Concat(builtInIssues).Concat(proliferatorIssues).ToArray();
+    }
+
+    internal void SetProliferatorIssues(IReadOnlyList<DiagnosticIssue> issues)
+    {
+        proliferatorIssues = issues;
     }
 
     private void CheckProtoIds()

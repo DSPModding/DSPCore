@@ -34,6 +34,8 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
     {
         DspCore.InitializeRuntime(Logger);
         OptionRuntime.Initialize(Config);
+        StackRuntime.Initialize();
+        ProliferatorRuntime.Initialize();
         MultiplayerRuntime.Initialize();
         ErrorRuntime.Initialize();
         BuildBarRuntime.Initialize();
@@ -46,6 +48,8 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
         LegacySaveRegistration.RegisterLoadedPlugins();
         harmony = new Harmony(PluginGuid);
         harmony.PatchAll(typeof(ProtoRegistrationRuntimePatches));
+        harmony.PatchAll(typeof(VirtualIconRuntimePatches));
+        StackRuntimePatches.Install(harmony);
         harmony.PatchAll(typeof(BuildBarRuntimePatches));
         harmony.PatchAll(typeof(SaveRuntimePatches));
         harmony.PatchAll(typeof(AchievementRuntimePatches));

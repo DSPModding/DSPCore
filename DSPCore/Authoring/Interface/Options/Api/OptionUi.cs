@@ -25,4 +25,6 @@ public sealed record OptionUi(string? PageId = null, string? DisplayName = null)
     /// Whether the DSPCore page inside the vanilla option window shows a reset button.
     /// </summary>
     public bool CanReset { get; init; }
+
+    internal bool ApplyImmediately { get; init; }
 }

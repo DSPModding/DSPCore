@@ -22,6 +22,9 @@ internal static class Program
         Run("Localization fallback and overrides", LocalizationFallbackAndOverrides);
         Run("Resource roots resolve and read files", ResourceRootsResolveAndReadFiles);
         Run("Icon runtime loading and binding", IconRuntimeLoadingAndBinding);
+        Run("Virtual icon mounts and normalized PNGs", MountedIconTests.Run);
+        Run("Stack scopes, aggregation, and overfilled grids", StackTests.Run);
+        Run("Proliferator aggregation and Cargo table synchronization", ProliferatorTests.Run);
         Run("Game enum type declarations", GameEnumTypeDeclarations);
         Run("Proto cache rebuild continues after failed step", ProtoCacheRebuildContinuesAfterFailedStep);
         Run("Proto cache rebuild filters items without prefab desc", ProtoCacheRebuildFiltersItemsWithoutPrefabDesc);
