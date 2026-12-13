@@ -8,6 +8,14 @@ namespace DSPCore;
 /// </summary>
 public static class ItemProtoAuthoringExtensions
 {
+    /// <summary>设置传送带货物正面和侧面颜色，图集创建时按最终编号应用。Sets cargo face and side colors using the final item ID at atlas creation.</summary>
+    public static ItemProto SetCargoColors(this ItemProto item, UnityEngine.Color face, UnityEngine.Color side)
+    {
+        if (item == null) throw new ArgumentNullException(nameof(item));
+        CargoIconColors.Register(item, face, side);
+        return item;
+    }
+
     /// <summary>
     /// 设置物品图标标签。
     /// Sets the item's icon tag.

@@ -21,8 +21,7 @@ public static class FixedProtoExtensions
             ID = id, Name = name, Description = description, Type = type, IconPath = iconPath,
             StackSize = stackSize, GridIndex = gridIndex, DescFields = new[] { 1 }
         });
-        CargoIconColors.Register(item, face, side);
-        return item;
+        return item.SetCargoColors(face, side);
     }
 
     /// <summary>为建筑物品登记独立模型并绑定预制体。Registers a separate model and binds a prefab to a building item.</summary>
@@ -32,7 +31,7 @@ public static class FixedProtoExtensions
         if (id <= 0 || id >= ModelProto.MAX_ARRAY_SIZE) throw new ArgumentOutOfRangeException(nameof(id));
         var model = new ModelProto { ID = id, Name = id.ToString(), PrefabPath = prefabPath };
         data.Register(typeof(ModelProto), model, ProtoKind.Model);
-        item.Type = EItemType.Production;
+        if (item.Type == EItemType.Unknown) item.Type = EItemType.Production;
         item.ModelIndex = id;
         item.ModelCount = 1;
         item.BuildIndex = buildIndex;

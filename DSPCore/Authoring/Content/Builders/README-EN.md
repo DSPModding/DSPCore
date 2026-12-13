@@ -2,6 +2,8 @@
 
 `Builders` adds a Factorio-inspired, **string-ID-first** fluent authoring layer on `ProtoPhaseContext` so mods can create items, clone buildings (together with independent `ModelProto` and `PrefabDesc`), define recipes, and wire techs with minimal boilerplate.
 
+`data.CreateItem("chip").CargoColors(face, side).StackSize(100)` configures cargo colors for a stable-ID item. `CargoColors` returns the same builder and shares the setting with `ItemProto.SetCargoColors`.
+
 ## What It Solves
 
 - **Ends hardcoded integer ID collisions**: Declare items, recipes, and techs with string keys (`"key"` locally, `"modGuid:key"` across mods). DSPCore automatically assigns safe runtime IDs strictly below DSP's `12000` vanilla array cap and records active mappings inside `.dspcore` saves.

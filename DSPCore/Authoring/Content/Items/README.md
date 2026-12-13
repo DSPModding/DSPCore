@@ -2,6 +2,8 @@
 
 Items 是物品原型注册入口。它只表达“注册 ItemProto”这一个作者能力；三阶段执行时机由 DataPhases 提供，底层写入和缓存重建由 `Systems/Content/ProtoPipeline/` 处理。
 
+用 `item.SetCargoColors(face, side)` 设置传送带货物的正面和侧面颜色。方法返回原物品，可在分配编号前调用。创建图集时按最终编号写入，同一物品多次设置以最后一次为准。
+
 ## 这个模块带来什么便利
 
 - 已经拿到 `ItemProto` 时，可以直接在对象上设置 `GridIndex`、绑定图标并注册，避免反复跳到 registry 风格入口。

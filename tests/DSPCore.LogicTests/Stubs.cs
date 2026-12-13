@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 
 namespace DSPCore;
 
@@ -19,7 +18,9 @@ public enum EItemType
 {
     Unknown = 0,
     Material = 2,
-    Production = 4
+    Logistics = 5,
+    Production = 6,
+    Defense = 9
 }
 
 public enum ERecipeType
@@ -39,6 +40,8 @@ public sealed class ItemProto : Proto
     public EItemType Type { get; set; }
     public int StackSize;
     public int ModelIndex;
+    public int ModelCount, BuildIndex, BuildMode;
+    public bool IsEntity, CanBuild;
     public int GridIndex;
     public int UnlockKey;
     public int PreTechOverride;
@@ -193,6 +196,8 @@ public sealed class RecipeProto : Proto
 
 public sealed class ModelProto : Proto
 {
+    public const int MAX_ARRAY_SIZE = 2048;
+    public string PrefabPath = string.Empty;
     public static int InitMaxModelIndexCalls;
     public static int InitModelIndicesCalls;
     public static int InitModelOrdersCalls;
@@ -245,6 +250,7 @@ public sealed class TechProto : Proto
     public int[] AddItemCounts = Array.Empty<int>();
     public int[] PropertyOverrideItems = Array.Empty<int>();
     public int[] PropertyItemCounts = Array.Empty<int>();
+    public int[] PropertyOverrideItemArray = [];
     public int PreloadCalls;
     public int Preload2Calls;
     private UnityEngine.Sprite? _iconSprite;
@@ -675,12 +681,14 @@ public static class DspCore
 
 public sealed class TestLogger
 {
+    public int WarningCount;
     public void LogError(string message)
     {
     }
 
     public void LogWarning(string message)
     {
+        WarningCount++;
     }
 
     public void LogInfo(string message)
@@ -739,6 +747,25 @@ public static class GameMain
     public static GameData? data;
     public static PlanetData? localPlanet;
     public static GameIconSet? iconSet;
+}
+
+public static class LabComponent
+{
+    public static readonly int[] matrixIds = [6001, 6002];
+}
+
+public sealed class IconSet
+{
+    public uint[] itemIconIndex = new uint[12000];
+    public float[] itemDescArr = new float[160];
+    public readonly TestBuffer itemIconDescBuffer = new();
+    public void Create() { }
+
+    public sealed class TestBuffer
+    {
+        public float[]? Uploaded;
+        public void SetData(float[] data) => Uploaded = (float[])data.Clone();
+    }
 }
 
 public sealed class GameIconSet

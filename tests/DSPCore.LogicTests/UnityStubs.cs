@@ -107,6 +107,14 @@ public readonly struct Vector2
     public float Y { get; }
 }
 
+public readonly record struct Color(float R, float G, float B, float A = 1f)
+{
+    public float this[int index] => index switch
+    {
+        0 => R, 1 => G, 2 => B, 3 => A, _ => throw new System.IndexOutOfRangeException()
+    };
+}
+
 public readonly struct Color32
 {
     public Color32(byte r, byte g, byte b, byte a)

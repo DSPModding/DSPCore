@@ -2,6 +2,8 @@
 
 已有预制体路径时，调用 `data.AddBuildingModel(item, id, prefabPath, descFields)` 绑定物品与独立模型。编号范围为 1 到 2047。DSPCore 重建模型索引，预加载后再生成星球工厂的预制体缓存。
 
+`AddBuildingModel` 保留物品已有的分类，包括物流和防御。只有 `EItemType.Unknown` 会补成 `EItemType.Production`。
+
 Models 模块让模组声明从已有 `ModelProto` 克隆出新模型，并在最终 Proto 缓存重建前修改 `ModelProto` 和 `PrefabDesc`。
 
 ## 这个模块带来什么便利

@@ -2,6 +2,8 @@
 
 Items is the item proto registration entry point. It only represents the author-facing capability of registering `ItemProto`; phase timing is owned by DataPhases, and LDB insertion/cache rebuilds are handled by `Systems/Content/ProtoPipeline/`.
 
+Use `item.SetCargoColors(face, side)` to set cargo face and side colors. The method returns the same item and works before ID allocation. Atlas creation uses the final ID and the last colors assigned to the item.
+
 ## What This Block Gives You
 
 - When you already have an `ItemProto`, configure `GridIndex`, bind an icon, and register it directly on the object instead of jumping through registry-style calls.

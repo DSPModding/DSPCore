@@ -10,9 +10,10 @@ internal static class CargoIconColors
 
     internal static void Register(ItemProto item, Color face, Color side) => Colors[item] = (face, side);
 
-    private static void Postfix(IconSet __instance)
+    private static void Postfix(IconSet __instance) => Apply(__instance);
+
+    internal static void Apply(IconSet atlas)
     {
-        var atlas = __instance;
         if (Colors.Count == 0 || atlas.itemDescArr == null || atlas.itemIconIndex == null) return;
         var values = atlas.itemDescArr;
         foreach (var entry in Colors)

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Reflection;
 
 namespace DSPCore;
@@ -48,6 +47,13 @@ public sealed class ItemProtoBuilder
     /// Assigned runtime integer ID of the item.
     /// </summary>
     public int Id => Proto.ID;
+
+    /// <summary>设置传送带货物正面和侧面颜色。Sets the cargo face and side colors.</summary>
+    public ItemProtoBuilder CargoColors(UnityEngine.Color face, UnityEngine.Color side)
+    {
+        Proto.SetCargoColors(face, side);
+        return this;
+    }
 
     /// <summary>
     /// 设置物品堆叠上限。
