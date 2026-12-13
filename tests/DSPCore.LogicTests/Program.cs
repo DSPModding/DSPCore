@@ -13,6 +13,8 @@ internal static partial class Program
 
     private static int Main()
     {
+        Run("Key capacity preserves branch targets", KeyCapacityTargets);
+        Run("Translations before vanilla validation", LanguageValidation);
         Run("Inventory Display Lifecycle", InventoryDisplayLifecycle);
         Run("Fixed Proto Declarations", FixedProtoDeclarations);
         Run("Cargo Color Projection", CargoColorProjection);

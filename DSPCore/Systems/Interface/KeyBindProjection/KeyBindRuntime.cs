@@ -565,42 +565,42 @@ internal static class KeyBindRuntimePatches
     [HarmonyPatch(typeof(GameOption), nameof(GameOption.InitKeys))]
     private static IEnumerable<CodeInstruction> PatchInitKeys(IEnumerable<CodeInstruction> instructions)
     {
-        return ReplaceFirstI4(instructions, 256, 512);
+        return KeyBindCapacity.ReplaceFirstI4(instructions, 256, 512);
     }
 
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(GameOption), nameof(GameOption.SetDefaultKeys))]
     private static IEnumerable<CodeInstruction> PatchSetDefaultKeys(IEnumerable<CodeInstruction> instructions)
     {
-        return ReplaceFirstI4(instructions, 256, 512);
+        return KeyBindCapacity.ReplaceFirstI4(instructions, 256, 512);
     }
 
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(GameOption), nameof(GameOption.FreeKeys))]
     private static IEnumerable<CodeInstruction> PatchFreeKeys(IEnumerable<CodeInstruction> instructions)
     {
-        return ReplaceFirstI4(instructions, 256, 512);
+        return KeyBindCapacity.ReplaceFirstI4(instructions, 256, 512);
     }
 
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(GameOption), nameof(GameOption.Apply))]
     private static IEnumerable<CodeInstruction> PatchApply(IEnumerable<CodeInstruction> instructions)
     {
-        return ReplaceFirstI4(instructions, 256, 512);
+        return KeyBindCapacity.ReplaceFirstI4(instructions, 256, 512);
     }
 
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(GameOption), nameof(GameOption.ImportXML))]
     private static IEnumerable<CodeInstruction> PatchImportXml(IEnumerable<CodeInstruction> instructions)
     {
-        return ReplaceFirstI4(instructions, 256, 512);
+        return KeyBindCapacity.ReplaceFirstI4(instructions, 256, 512);
     }
 
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(UIOptionWindow), "_OnOpen")]
     private static IEnumerable<CodeInstruction> PatchOptionWindowOpen(IEnumerable<CodeInstruction> instructions)
     {
-        return ReplaceFirstI4(instructions, 256, 512);
+        return KeyBindCapacity.ReplaceFirstI4(instructions, 256, 512);
     }
 
     [HarmonyTranspiler]
@@ -623,28 +623,5 @@ internal static class KeyBindRuntimePatches
         }
 
         return matcher.InstructionEnumeration();
-    }
-
-    private static IEnumerable<CodeInstruction> ReplaceFirstI4(IEnumerable<CodeInstruction> instructions, int oldValue, int newValue)
-    {
-        var replaced = false;
-        foreach (var instruction in instructions)
-        {
-            if (!replaced && instruction.opcode == OpCodes.Ldc_I4 && instruction.operand is int value && value == oldValue)
-            {
-                yield return new CodeInstruction(OpCodes.Ldc_I4, newValue);
-                replaced = true;
-                continue;
-            }
-
-            if (!replaced && instruction.opcode == OpCodes.Ldc_I4_S && instruction.operand is sbyte shortValue && shortValue == oldValue)
-            {
-                yield return new CodeInstruction(OpCodes.Ldc_I4, newValue);
-                replaced = true;
-                continue;
-            }
-
-            yield return instruction;
-        }
     }
 }

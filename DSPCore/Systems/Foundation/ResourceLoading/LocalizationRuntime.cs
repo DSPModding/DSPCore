@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection.Emit;
 using System.Text;
 using BepInEx;
 using HarmonyLib;
@@ -59,13 +60,25 @@ internal static class LocalizationRuntime
                 ResizeLanguage(floats, i, names.Count, CurrentFloatsField);
             }
 
-            // Match vanilla's key fallback. Player overrides follow author entries.
-            foreach (var entry in entries)
-            {
-                var slot = names[entry.Key];
-                if (LocalizationLanguages.ResolveId(entry.Language) == languages[i].lcId) strings[i][slot] = entry.Value;
-                else strings[i][slot] ??= entry.Key;
-            }
+            FillSlots(strings[i], names, languages[i].lcId, entries);
+        }
+    }
+
+    internal static void SeedLanguage(string[] table, int index)
+    {
+        var names = GetNamesIndexer();
+        if (names != null && (uint)index < (uint)Localization.Languages.Length)
+            FillSlots(table, names, Localization.Languages[index].lcId, GetAllLocalizationEntries());
+    }
+
+    private static void FillSlots(string[] table, Dictionary<string, int> names, int language,
+        IEnumerable<LocalizationEntry> entries)
+    {
+        foreach (var entry in entries)
+        {
+            if (!names.TryGetValue(entry.Key, out var slot) || (uint)slot >= (uint)table.Length) continue;
+            if (LocalizationLanguages.ResolveId(entry.Language) == language) table[slot] = entry.Value;
+            else table[slot] ??= entry.Key;
         }
     }
 
@@ -178,6 +191,23 @@ internal static class LocalizationRuntimePatches
     private static void LoadSettings()
     {
         LocalizationRuntime.AddKeys();
+    }
+
+    // 原版在返回前统计空槽。先填入已登记译文，后置补丁再处理晚注册和玩家覆盖。
+    [HarmonyTranspiler]
+    [HarmonyPatch(typeof(Localization), nameof(Localization.LoadLanguage))]
+    internal static IEnumerable<CodeInstruction> SeedTranslations(IEnumerable<CodeInstruction> instructions)
+    {
+        bool seeded = false;
+        foreach (var instruction in instructions)
+        {
+            yield return instruction;
+            if (seeded || instruction.opcode != OpCodes.Newarr || !Equals(instruction.operand, typeof(string))) continue;
+            seeded = true;
+            yield return new CodeInstruction(OpCodes.Dup);
+            yield return new CodeInstruction(OpCodes.Ldarg_0);
+            yield return new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(LocalizationRuntime), nameof(LocalizationRuntime.SeedLanguage)));
+        }
     }
 
     [HarmonyPostfix]

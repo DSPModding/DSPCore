@@ -10,6 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\DSPCore\Systems\Interface\KeyBindProjection\KeyBindCapacity.cs" Link="Linked\KeyBindCapacity.cs" />
     <Compile Remove="Fixtures\**\*.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\BuildBar\Api\InventoryDisplay.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Content\DataPhases\Api\FixedProtoExtensions.cs" Link="Linked\%(Filename)%(Extension)" />

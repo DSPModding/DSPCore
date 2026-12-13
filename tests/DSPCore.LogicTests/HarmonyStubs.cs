@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using System.Reflection.Emit;
 
 namespace HarmonyLib;
 
@@ -92,4 +93,14 @@ public static class AccessTools
 
         return null;
     }
+}
+
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class HarmonyTranspilerAttribute : Attribute { }
+
+public sealed class CodeInstruction(OpCode code, object? value = null)
+{
+    public OpCode opcode = code;
+    public object? operand = value;
+    public bool LoadsConstant(int number) => opcode == OpCodes.Ldc_I4 && Equals(operand, number);
 }

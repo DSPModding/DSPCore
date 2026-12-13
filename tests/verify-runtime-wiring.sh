@@ -203,3 +203,10 @@ require 'Proliferators.Refresh();' "$proto" "Proto preload must refresh the Carg
 require 'RefreshSimulationModifiers();' "$save" "Save and new-game transitions must refresh modifier state."
 require 'Stacks.Refresh();' "$save" "Save loads must refresh stack capacities."
 require 'Proliferators.Refresh();' "$save" "Save loads must refresh Cargo tables."
+
+require 'if (parent.Find(TabObjectName) != null)' "$options_page" 'Look for existing tabs under the button parent.'
+require 'private static void OnOpen(UIOptionWindow __instance)' "$options_page" 'Build controls when the options window opens.'
+if grep -qF 'private static void OnCreate(UIOptionWindow' "$repo_root/$options_page"; then
+    echo 'Option controls require the initialized UIRoot templates.' >&2
+    exit 1
+fi

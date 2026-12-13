@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Reflection.Emit;
+using HarmonyLib;
 using System.Text;
 using DSPCore;
 
@@ -121,6 +123,37 @@ internal static partial class Program
         True(IconRuntime.ResolveSprite(b) != null, "replacement repairs fallback chain");
         Icons.Register(new IconDescriptor("a", "other", ""));
         True(IconRuntime.ResolveSprite(b) == null, "replacement cannot reuse previous owner's sprite");
+    }
+
+    private static void KeyCapacityTargets()
+    {
+        var target = new CodeInstruction(OpCodes.Ldc_I4, 256);
+        var other = new CodeInstruction(OpCodes.Ldc_I4, 256);
+        var result = KeyBindCapacity.ReplaceFirstI4([target, other], 256, 512).ToArray();
+        True(ReferenceEquals(target, result[0]), "branch labels and exception blocks remain on their instruction");
+        Equal(512, (int)target.operand!, "first capacity expanded");
+        Equal(256, (int)other.operand!, "unrelated constant unchanged");
+    }
+
+    private static void LanguageValidation()
+    {
+        Localization.Languages = [new() { lcId = 2052 }, new() { lcId = 1033 }];
+        Localization.namesIndexer.Add("base", 0);
+        DspCore.Resources.RegisterLocalization(new LocalizationEntry("tower", "enUS", "Tower", "owner"));
+        LocalizationRuntime.AddKeys();
+        var code = LocalizationRuntimePatches.SeedTranslations([new(OpCodes.Newarr, typeof(string)),
+            new(OpCodes.Newarr, typeof(float)), new(OpCodes.Newarr, typeof(string))]).ToArray();
+        Equal(6, code.Length, "seed only the language table");
+        True(code[1].opcode == OpCodes.Dup && code[2].opcode == OpCodes.Ldarg_0 && code[3].opcode == OpCodes.Call,
+            "retain allocated array on evaluation stack");
+        var seed = (System.Reflection.MethodInfo)code[3].operand!;
+        foreach (int language in new[] { 0, 1 })
+        {
+            var table = new string[2];
+            seed.Invoke(null, [table, language]);
+            True(table[0] == null, "vanilla missing translations stay detectable");
+            Equal(language == 0 ? "tower" : "Tower", table[1], "seed language before missing slot count");
+        }
     }
 
     private static void LateLocalizationKeys()

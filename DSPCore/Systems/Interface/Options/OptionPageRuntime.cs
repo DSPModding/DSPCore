@@ -92,11 +92,6 @@ internal static class OptionPageRuntime
 
     private static void EnsureTab(UIOptionWindow window)
     {
-        if (window.transform.Find(TabObjectName) != null)
-        {
-            return;
-        }
-
         var oldButtons = window.tabButtons ?? Array.Empty<UIButton>();
         var oldTexts = window.tabTexts ?? Array.Empty<Text>();
         if (oldButtons.Length == 0)
@@ -107,6 +102,7 @@ internal static class OptionPageRuntime
         TabIndex = oldButtons.Length;
         var sourceButton = oldButtons[oldButtons.Length - 1];
         var parent = sourceButton.transform.parent;
+        if (parent.Find(TabObjectName) != null) return;
         var tab = UnityEngine.Object.Instantiate(sourceButton, parent);
         tab.gameObject.name = TabObjectName;
         tab.data = TabIndex;
@@ -529,13 +525,7 @@ internal static class OptionPageRuntimePatches
         KeyBindRuntime.EnsureRegisteredToVanilla();
     }
 
-    [HarmonyPostfix]
-    [HarmonyPatch(typeof(UIOptionWindow), "_OnCreate")]
-    private static void OnCreate(UIOptionWindow __instance)
-    {
-        OptionPageRuntime.EnsurePage(__instance);
-    }
-
+    // 打开时控件模板才已就绪，创建窗口时仅注册快捷键。
     [HarmonyPostfix]
     [HarmonyPatch(typeof(UIOptionWindow), "_OnOpen")]
     private static void OnOpen(UIOptionWindow __instance)
