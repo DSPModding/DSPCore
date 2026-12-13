@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using HarmonyLib;
-using UnityEngine;
 
 namespace DSPCore;
 
@@ -12,13 +11,17 @@ internal static class SaveRuntime
 {
     private const int SaveFileVersion = 1;
     private const string SaveExt = ".dspcore";
+    private const string LegacySaveExt = ".moddsv";
+    private const int MaxModGuidBytes = 1024;
     private static readonly Encoding Utf8 = new UTF8Encoding();
     private static FileStream? currentLoadStream;
     private static readonly Dictionary<string, SaveEntry> SaveEntries = new(StringComparer.Ordinal);
     private static long headerEnd;
+    private static readonly Dictionary<string, byte[]> PendingLegacyBlocks = new(StringComparer.Ordinal);
 
     public static void OnNewGame()
     {
+        CloseLoadStream();
         Lifecycle.RaiseNewGame();
         foreach (var registration in OrderedRegistrations())
         {
@@ -149,6 +152,8 @@ internal static class SaveRuntime
                 currentLoadStream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
                 LoadHeader(currentLoadStream);
             }
+
+            PrepareLegacyBlocks(saveName);
         }
         catch (Exception ex)
         {
@@ -207,6 +212,11 @@ internal static class SaveRuntime
         return Path.Combine(GameConfig.gameSaveFolder, CommonUtils.ValidFileName(saveName) + SaveExt);
     }
 
+    private static string GetLegacySavePath(string saveName)
+    {
+        return Path.Combine(GameConfig.gameSaveFolder, CommonUtils.ValidFileName(saveName) + LegacySaveExt);
+    }
+
     private static void RotateAutoSave(string fromName, string toName)
     {
         var from = GetSavePath(fromName);
@@ -237,10 +247,10 @@ internal static class SaveRuntime
 
         for (var i = 0; i < count; i++)
         {
-            var modGuid = reader.ReadString();
+            var modGuid = LegacyModSaveReader.ReadBoundedString(reader, stream, stream.Length, MaxModGuidBytes);
             var begin = reader.ReadInt64();
             var end = reader.ReadInt64();
-            if (begin != 0 || end != 0) SaveEntries.Add(modGuid, new SaveEntry(begin, end));
+            SaveEntries.Add(modGuid, new SaveEntry(begin, end));
         }
 
         headerEnd = stream.Position;
@@ -251,6 +261,18 @@ internal static class SaveRuntime
         foreach (var registration in OrderedRegistrations().Where(item => item.LoadOrder == loadOrder))
         {
             if (currentLoadStream == null || !SaveEntries.TryGetValue(registration.ModGuid, out var entry))
+            {
+                // 原生 .dspcore 没有该模块时，才允许旧 DSPModSave 侧车兜底。
+                if (!TryImportLegacy(registration))
+                {
+                    SafeIntoOtherSave(registration);
+                }
+
+                continue;
+            }
+
+            // 原生导出失败时保留目录占位，阻止更早的旧档覆盖本次状态。
+            if (entry.Begin == 0 && entry.End == 0)
             {
                 SafeIntoOtherSave(registration);
                 continue;
@@ -317,6 +339,59 @@ internal static class SaveRuntime
         SaveEntries.Clear();
         headerEnd = 0;
         stream?.Dispose();
+        PendingLegacyBlocks.Clear();
+    }
+
+    private static void PrepareLegacyBlocks(string saveName)
+    {
+        var missing = OrderedRegistrations().Where(item => item.LegacyDspModSaveImport != null
+            && !SaveEntries.ContainsKey(item.ModGuid)).ToArray();
+        if (missing.Length == 0) return;
+        using var legacy = LegacyModSaveReader.TryOpen(GetLegacySavePath(saveName));
+        if (legacy == null) return;
+
+        foreach (var registration in missing)
+        {
+            var options = registration.LegacyDspModSaveImport!;
+            var key = string.IsNullOrWhiteSpace(options.FileKey) ? registration.ModGuid : options.FileKey!;
+            if (!legacy.TryReadBlock(key, options.MaxBlockBytes, out var data)) continue;
+            try
+            {
+                if (options.BeforeGameImport != null)
+                {
+                    using var stream = new MemoryStream(data, false);
+                    using var reader = new BinaryReader(stream, Utf8);
+                    options.BeforeGameImport(reader);
+                }
+                PendingLegacyBlocks[registration.ModGuid] = data;
+            }
+            catch (Exception ex)
+            {
+                DspCore.Errors.ReportException(registration.ModGuid, ex);
+                DspCore.Logger?.LogError($"{registration.ModGuid} legacy save inspection failed: {ex}");
+            }
+        }
+    }
+
+    private static bool TryImportLegacy(SaveRegistration registration)
+    {
+        var options = registration.LegacyDspModSaveImport;
+        if (options == null || !PendingLegacyBlocks.TryGetValue(registration.ModGuid, out var data)) return false;
+        PendingLegacyBlocks.Remove(registration.ModGuid);
+        try
+        {
+            using var stream = new MemoryStream(data, false);
+            using var reader = new BinaryReader(stream, Utf8);
+            options.Import(reader);
+            DspCore.Logger?.LogInfo($"{registration.ModGuid} imported its missing save block from the legacy DSPModSave file.");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            DspCore.Errors.ReportException(registration.ModGuid, ex);
+            DspCore.Logger?.LogError($"{registration.ModGuid} legacy DSPModSave import failed: {ex}");
+            return false;
+        }
     }
 
     private readonly struct SaveEntry

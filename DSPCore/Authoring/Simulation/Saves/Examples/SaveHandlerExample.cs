@@ -30,7 +30,8 @@ public sealed class SaveHandlerExample : ICoreSaveHandler
             modGuid: "com.example.simple-mod",
             export: writer => writer.Write(counter),
             import: reader => counter = reader.ReadInt32(),
-            intoOtherSave: () => counter = 0);
+            intoOtherSave: () => counter = 0,
+            legacyDspModSaveImport: new DspModSaveImport(reader => counter = reader.ReadInt32()));
 
         // 复杂状态仍可以用完整 handler class。
         // Complex state can still use a full handler class.

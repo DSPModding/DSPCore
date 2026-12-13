@@ -117,6 +117,7 @@
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Saves\Api\SaveBlock.cs" Link="Linked\SaveBlock.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Saves\Api\SaveBlockFormat.cs" Link="Linked\SaveBlockFormat.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Saves\Api\SaveRegistration.cs" Link="Linked\SaveRegistration.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Simulation\Saves\Api\DspModSaveImport.cs" Link="Linked\DspModSaveImport.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Saves\Api\SaveRegistry.cs" Link="Linked\SaveRegistry.cs" />
     <Compile Include="..\..\DSPCore\Systems\Interface\PickerSurfaces\PickerLayoutPlanner.cs" Link="Linked\PickerLayoutPlanner.cs" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\BlueprintParameters\BuildingParameterRuntime.cs" Link="Linked\BuildingParameterRuntime.cs" />
@@ -132,6 +133,7 @@
     <Compile Include="..\..\DSPCore\Systems\Simulation\PlanetLifecycle\PlanetLifecycleRuntime.cs" Link="Linked\PlanetLifecycleRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\SaveBridge\GlobalSaveRuntime.cs" Link="Linked\GlobalSaveRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\SaveBridge\SaveRuntime.cs" Link="Linked\SaveRuntime.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Simulation\SaveBridge\LegacyModSaveReader.cs" Link="Linked\LegacyModSaveReader.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\Lifecycle.cs" Link="Linked\Lifecycle.cs" />
     <Compile Include="..\..\DSPCore\Systems\Foundation\ResourceLoading\LocalizationRuntime.cs" Link="Linked\LocalizationRuntime.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Multiplayer\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />

@@ -8,6 +8,7 @@ The Saves block lets a mod store its own state in DSPCore `.dspcore` sidecar sav
 - Each mod owns a save segment by GUID. Import/export exceptions are reported to Errors, so mods do not have to share one fragile binary layout.
 - `IntoOtherSave()` is called for new games or saves that do not contain your mod data, reducing the risk of state leaking from one save into another.
 - Covered legacy DSPModSave handlers bridge into the same SaveRegistry for migration.
+- Mods that need existing DSPModSave `.moddsv` data after an upgrade can opt in to a missing-block fallback per handler; data already present in `.dspcore` always wins.
 - `Saves.Auto<TState>(...)` can create and save simple state objects marked with `[CoreSaveField]`; pass an existing instance when defaults or dependencies must be prepared first.
 - `Saves.GlobalAuto<TState>(...)` / `GlobalRegister(...)` store cross-save data, suitable for achievement statistics, global unlock records, or player-profile-level state. It is not Config, and DSPCore does not provide a player-facing window or editor for it.
 - Tagged block helpers let evolving fields be read and written by tag; unknown fields are skipped, lowering version-upgrade cost.
@@ -113,10 +114,44 @@ Legacy `crecheng.DSPModSave.IModCanSave`, `ModSaveSettingsAttribute`, and `DSPMo
 
 New code should use `DSPCore.ICoreSaveHandler` and `Saves.Register(...)` directly.
 
+## Capability: Import Missing Blocks From A Legacy DSPModSave File
+
+This is a strict opt-in: it only applies to handlers that pass `DspModSaveImport` explicitly.
+
+```csharp
+Saves.Register(
+    modGuid: "com.example.my-mod",
+    export: writer => writer.Write(counter),
+    import: reader => counter = reader.ReadInt32(),
+    intoOtherSave: () => counter = 0,
+    legacyDspModSaveImport: new DspModSaveImport(reader => counter = reader.ReadInt32())
+    {
+        FileKey = "com.example.old-mod-guid"
+    });
+```
+
+The `DspModSaveImport` callback receives the raw bytes that belonged to this mod in the legacy `.moddsv` file, matching what the old `IModCanSave.Import` was given: the legacy format stays the mod's own responsibility, and DSPCore only locates and reads the bytes. `Saves.Auto<TState>(...)` accepts `legacyDspModSaveImport` too.
+
+For entity migrations, set `BeforeGameImport` to inspect the selected legacy block before vanilla imports entities. The regular callback reads the same bytes from the start. A failed inspection skips that block.
+
+- The `.moddsv` file with the same save name is read only when the current `.dspcore` file has no block for that `modGuid`; native data always wins when it exists.
+- A native block that exists but fails to read or import is never replaced by the legacy file; it still reports the error and calls `IntoOtherSave()` as before.
+- When the legacy file has no entry for the mod, behavior matches a handler without the fallback and calls `IntoOtherSave()`.
+- New games never read the legacy file; after a successful fallback import, the next save writes the data into `.dspcore` and the legacy file stops participating.
+- Multiplayer clients decide from local files only: without a local `.moddsv` nothing changes, and DSPCore never asks the host for that file.
+
+Isolation and limits:
+
+- Invalid headers, unsupported versions, duplicate keys or more than 4096 entries invalidate the directory. Invalid ranges skip only the affected block. A damaged native directory disables legacy import.
+- One block is limited to 8 MB by default, adjustable through `MaxBlockBytes`, capped at 64 MB; larger blocks only skip that mod with a warning.
+- An exception from the legacy block callback affects only that mod: it is reported to Errors and falls back to `IntoOtherSave()`.
+- The legacy key defaults to the registered mod GUID; mods that changed their GUID set the old key through `FileKey`.
+
 ## What This Block Does Not Own
 
 - It does not design your binary format version for you; complex data should still write a version or use tagged blocks.
 - It does not guarantee every legacy DSPModSave edge behavior is reproduced; the compatibility target is to bridge covered handlers into the DSPCore lifecycle.
+- It only reads the legacy `.moddsv` file; it never writes back to it, cleans it up after migration, or deletes it.
 - If `Import` throws, DSPCore logs the error and calls `IntoOtherSave()`. Use this callback to clear partially imported state.
 - It does not write `.dspcore` content into the vanilla `.dsv` file; it uses an independent sidecar file.
 - `Saves.Global...` is not Config: it does not expose editable UI, and players should not hand-edit the global binary file.

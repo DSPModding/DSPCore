@@ -8,6 +8,7 @@ Saves 模块让模组把自己的状态保存到 DSPCore 独立的 `.dspcore` �
 - 每个模组按 GUID 拥有自己的存档段，导入/导出异常会记录到 Errors，不会要求所有模组共享一个脆弱的二进制布局。
 - `IntoOtherSave()` 会在新游戏或当前存档没有本模组数据时调用，减少“上一份存档状态泄漏到另一份存档”的风险。
 - 已覆盖的旧 DSPModSave 处理器会桥接进同一套 SaveRegistry，便于迁移。
+- 需要让旧的 DSPModSave `.moddsv` 数据在升级后继续可用时，可以按模组选择开启缺失块兜底；`.dspcore` 里已有的数据始终优先。
 - `Saves.Auto<TState>(...)` 可以直接创建并保存带 `[CoreSaveField]` 标记的简单状态对象；需要先填默认值或注入依赖时，也可以传入已有实例。
 - `Saves.GlobalAuto<TState>(...)` / `GlobalRegister(...)` 保存跨存档数据，适合成就统计、全局解锁记录或玩家 profile 级状态；它不是 Config，DSPCore 不提供玩家窗口或编辑 UI。
 - tagged block 工具可以让可演进字段按标签读写，未知字段会跳过，降低版本升级成本。
@@ -113,10 +114,44 @@ SaveBlockFormat.ReadBlocks(reader, blocks, onBlockError);
 
 新代码应直接使用 `DSPCore.ICoreSaveHandler` 和 `Saves.Register(...)`。
 
+## 功能：从旧 DSPModSave 文件兜底导入缺失存档块
+
+这是严格选择性开启的能力，只对显式传入 `DspModSaveImport` 的处理器生效。
+
+```csharp
+Saves.Register(
+    modGuid: "com.example.my-mod",
+    export: writer => writer.Write(counter),
+    import: reader => counter = reader.ReadInt32(),
+    intoOtherSave: () => counter = 0,
+    legacyDspModSaveImport: new DspModSaveImport(reader => counter = reader.ReadInt32())
+    {
+        FileKey = "com.example.old-mod-guid"
+    });
+```
+
+`DspModSaveImport` 的回调收到旧 `.moddsv` 里该模组的原始字节，相当于旧 `IModCanSave.Import` 的入参：旧格式仍由模组自己解析，DSPCore 只负责定位和读取字节。`Saves.Auto<TState>(...)` 同样接受 `legacyDspModSaveImport`。
+
+需要转换原版实体时，可设置 `BeforeGameImport`，在原版导入实体前预读已选中的旧块。正式回调从同一块开头重新读取。预读抛出异常时跳过该块。
+
+- 只有当前 `.dspcore` 没有该 `modGuid` 的数据块时，才读取同目录同名 `.moddsv`；原生数据存在时永远以原生为准。
+- 原生数据块存在但读取或导入失败时，不会改用旧文件，仍和以前一样记录错误并调用 `IntoOtherSave()`。
+- 旧文件里没有该模组条目时，行为与未开启兜底一致，调用 `IntoOtherSave()`。
+- 新游戏不读取旧文件；兜底导入成功后，下一次保存会把数据写进 `.dspcore`，此后旧文件不再参与。
+- 联机客户端只按本机文件判断：本机没有 `.moddsv` 时行为不变，DSPCore 不会向房主索取该文件。
+
+隔离与上限：
+
+- 旧文件头损坏、版本不支持、键重复或条目超过 4096 时跳过整个旧文件。区间越界只跳过对应块。原生目录损坏时停用旧档导入。
+- 单个块默认上限 8 MB，可用 `MaxBlockBytes` 调整，最大 64 MB；超限只跳过该模组并记录警告。
+- 旧块回调抛异常只影响该模组：记录到 Errors 后回落到 `IntoOtherSave()`。
+- 旧键名默认等于注册的模组 GUID；改过 GUID 的模组用 `FileKey` 指定旧键名。
+
 ## 这个模块不负责什么
 
 - 不替你设计二进制格式版本；复杂数据仍应自己写版本号或使用 tagged block。
 - 不保证旧 DSPModSave 的所有边缘行为完全复刻；兼容目标是把已覆盖处理器桥接进 DSPCore 生命周期。
+- 只读取旧 `.moddsv` 文件，不会写回、迁移后清理或删除它。
 - 如果 `Import` 抛出异常，DSPCore 会记录错误并调用 `IntoOtherSave()`。请在该回调中清除已写入的部分状态。
 - 不会把 `.dspcore` 内容写入原版 `.dsv` 文件；它是独立旁路文件。
 - `Saves.Global...` 不等于 Config：它不暴露可编辑 UI，玩家不应直接修改全局二进制文件。

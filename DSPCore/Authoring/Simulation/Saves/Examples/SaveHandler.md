@@ -16,6 +16,7 @@
 - `ICoreSaveHandler.Export`：写出模组数据。
 - `ICoreSaveHandler.Import`：读入模组数据。
 - `ICoreSaveHandler.IntoOtherSave`：进入无本模组数据存档时重置状态。
+- `legacyDspModSaveImport`：需要读取旧 DSPModSave `.moddsv` 中缺失块时传入 `DspModSaveImport`；为 null 不做兜底。
 
 ## 运行时前提
 

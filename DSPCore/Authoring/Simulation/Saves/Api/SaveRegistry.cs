@@ -18,14 +18,35 @@ public sealed class SaveRegistry
     /// <param name="modGuid">模组 GUID。Mod GUID.</param>
     /// <param name="handler">存档处理器。Save handler.</param>
     /// <param name="loadOrder">加载顺序。Load order.</param>
-    public void Register(string modGuid, ICoreSaveHandler handler, CoreLoadOrder loadOrder = CoreLoadOrder.Postload)
+    /// <param name="legacyDspModSaveImport">旧 DSPModSave 兜底导入选项；为 null 时不做兜底。Legacy DSPModSave fallback import option; null disables the fallback.</param>
+    public void Register(
+        string modGuid,
+        ICoreSaveHandler handler,
+        CoreLoadOrder loadOrder = CoreLoadOrder.Postload,
+        DspModSaveImport? legacyDspModSaveImport = null)
     {
         if (string.IsNullOrWhiteSpace(modGuid))
         {
             throw new ArgumentException("Mod GUID cannot be empty.", nameof(modGuid));
         }
 
-        handlers[modGuid] = new SaveRegistration(modGuid, handler, loadOrder);
+        if (legacyDspModSaveImport != null)
+        {
+            if (legacyDspModSaveImport.MaxBlockBytes <= 0 || legacyDspModSaveImport.MaxBlockBytes > LegacyModSaveReader.MaxBlockBytesLimit)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(legacyDspModSaveImport),
+                    legacyDspModSaveImport.MaxBlockBytes,
+                    "Legacy save block limit must be between 1 byte and 64 MB.");
+            }
+
+            if (!string.IsNullOrWhiteSpace(legacyDspModSaveImport.FileKey) && legacyDspModSaveImport.FileKey!.Length > 256)
+            {
+                throw new ArgumentException("Legacy save key is too long.", nameof(legacyDspModSaveImport));
+            }
+        }
+
+        handlers[modGuid] = new SaveRegistration(modGuid, handler, loadOrder, legacyDspModSaveImport);
     }
 
     /// <summary>

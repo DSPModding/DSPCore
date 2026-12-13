@@ -20,16 +20,18 @@ public static class Saves
     /// <param name="migrate">导入旧版本后的迁移回调。Migration callback after importing an older version.</param>
     /// <param name="intoOtherSave">没有对应数据时的初始化回调。Initialization callback when no matching data exists.</param>
     /// <param name="loadOrder">加载顺序。Load order.</param>
+    /// <param name="legacyDspModSaveImport">旧 DSPModSave 兜底导入选项；为 null 时不做兜底。Legacy DSPModSave fallback import option; null disables the fallback.</param>
     /// <returns>创建的状态对象，便于内联保存。The created state object for inline storage.</returns>
     public static TState Auto<TState>(
         string modGuid,
         int version = 1,
         Action<int, TState>? migrate = null,
         Action<TState>? intoOtherSave = null,
-        CoreLoadOrder loadOrder = CoreLoadOrder.Postload)
+        CoreLoadOrder loadOrder = CoreLoadOrder.Postload,
+        DspModSaveImport? legacyDspModSaveImport = null)
         where TState : class, new()
     {
-        return Auto(modGuid, new TState(), version, migrate, intoOtherSave, loadOrder);
+        return Auto(modGuid, new TState(), version, migrate, intoOtherSave, loadOrder, legacyDspModSaveImport);
     }
 
     /// <summary>
@@ -43,6 +45,7 @@ public static class Saves
     /// <param name="migrate">导入旧版本后的迁移回调。Migration callback after importing an older version.</param>
     /// <param name="intoOtherSave">没有对应数据时的初始化回调。Initialization callback when no matching data exists.</param>
     /// <param name="loadOrder">加载顺序。Load order.</param>
+    /// <param name="legacyDspModSaveImport">旧 DSPModSave 兜底导入选项；为 null 时不做兜底。Legacy DSPModSave fallback import option; null disables the fallback.</param>
     /// <returns>原状态对象，便于内联保存。The original state object for inline storage.</returns>
     public static TState Auto<TState>(
         string modGuid,
@@ -50,10 +53,11 @@ public static class Saves
         int version = 1,
         Action<int, TState>? migrate = null,
         Action<TState>? intoOtherSave = null,
-        CoreLoadOrder loadOrder = CoreLoadOrder.Postload)
+        CoreLoadOrder loadOrder = CoreLoadOrder.Postload,
+        DspModSaveImport? legacyDspModSaveImport = null)
         where TState : class
     {
-        DspCore.Saves.Register(modGuid, new AutoSaveHandler<TState>(modGuid, state, version, migrate, intoOtherSave), loadOrder);
+        DspCore.Saves.Register(modGuid, new AutoSaveHandler<TState>(modGuid, state, version, migrate, intoOtherSave), loadOrder, legacyDspModSaveImport);
         return state;
     }
 
@@ -110,14 +114,16 @@ public static class Saves
     /// <param name="import">读入存档数据的回调。Callback that reads save data.</param>
     /// <param name="intoOtherSave">没有对应数据时的初始化回调。Initialization callback when no matching data exists.</param>
     /// <param name="loadOrder">加载顺序。Load order.</param>
+    /// <param name="legacyDspModSaveImport">旧 DSPModSave 兜底导入选项；为 null 时不做兜底。Legacy DSPModSave fallback import option; null disables the fallback.</param>
     public static void Register(
         string modGuid,
         Action<BinaryWriter> export,
         Action<BinaryReader> import,
         Action? intoOtherSave = null,
-        CoreLoadOrder loadOrder = CoreLoadOrder.Postload)
+        CoreLoadOrder loadOrder = CoreLoadOrder.Postload,
+        DspModSaveImport? legacyDspModSaveImport = null)
     {
-        DspCore.Saves.Register(modGuid, new DelegateSaveHandler(export, import, intoOtherSave), loadOrder);
+        DspCore.Saves.Register(modGuid, new DelegateSaveHandler(export, import, intoOtherSave), loadOrder, legacyDspModSaveImport);
     }
 
     /// <summary>
@@ -163,9 +169,17 @@ public static class Saves
     /// 注册一个存档处理器。
     /// Registers a save handler.
     /// </summary>
-    public static void Register(string modGuid, ICoreSaveHandler handler, CoreLoadOrder loadOrder = CoreLoadOrder.Postload)
+    /// <param name="modGuid">模组 GUID。Mod GUID.</param>
+    /// <param name="handler">存档处理器。Save handler.</param>
+    /// <param name="loadOrder">加载顺序。Load order.</param>
+    /// <param name="legacyDspModSaveImport">旧 DSPModSave 兜底导入选项；为 null 时不做兜底。Legacy DSPModSave fallback import option; null disables the fallback.</param>
+    public static void Register(
+        string modGuid,
+        ICoreSaveHandler handler,
+        CoreLoadOrder loadOrder = CoreLoadOrder.Postload,
+        DspModSaveImport? legacyDspModSaveImport = null)
     {
-        DspCore.Saves.Register(modGuid, handler, loadOrder);
+        DspCore.Saves.Register(modGuid, handler, loadOrder, legacyDspModSaveImport);
     }
 
     /// <summary>
