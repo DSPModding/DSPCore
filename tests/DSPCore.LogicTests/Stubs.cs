@@ -721,6 +721,7 @@ public static class GameSave
     public const string AutoSave1 = "_autosave_1";
     public const string AutoSave2 = "_autosave_2";
     public const string AutoSave3 = "_autosave_3";
+    public static string SavePath(string name) => System.IO.Path.Combine(GameConfig.gameSaveFolder, name + ".dsv");
     public static bool SaveCurrentGame(string saveName) => true;
     public static bool LoadCurrentGame(string saveName) => true;
     public static bool AutoSave() => true;
@@ -738,6 +739,7 @@ public sealed class UIGameSaveEntry
 
 public sealed class GameData
 {
+    public void Export(System.IO.BinaryWriter w) { }
     public bool NewGame() => true;
     public void Destroy() { }
     public PlanetFactory[]? factories;

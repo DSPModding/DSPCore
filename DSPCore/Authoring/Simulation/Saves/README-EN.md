@@ -153,8 +153,12 @@ Isolation and limits:
 - It does not guarantee every legacy DSPModSave edge behavior is reproduced; the compatibility target is to bridge covered handlers into the DSPCore lifecycle.
 - It only reads the legacy `.moddsv` file; it never writes back to it, cleans it up after migration, or deletes it.
 - If `Import` throws, DSPCore logs the error and calls `IntoOtherSave()`. Use this callback to clear partially imported state.
-- It does not write `.dspcore` content into the vanilla `.dsv` file; it uses an independent sidecar file.
+- Private mod data stays in `.dspcore`. When managed protos are active, DSPCore appends their snapshot and SHA-256 checksum to `.dsv` before vanilla writes the total length.
 - `Saves.Global...` is not Config: it does not expose editable UI, and players should not hand-edit the global binary file.
+
+## Identity checks before loading
+
+DSPCore reads the `.dsv` footer first and falls back to `.dspcore` (including v1) when absent. A recognized but corrupt footer, missing identities, incompatible model spans or bindings, and moved IDs stop loading before the game import or mod callbacks. Restore the original mods and `StableProtoIds.tsv` using the identities and numbers in the log. The check covers every snapshot entry, including potentially unused historical keys in v1. Saves without either mapping follow vanilla loading without guessing ID ownership.
 
 ## Examples
 

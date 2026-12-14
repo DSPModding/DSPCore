@@ -17,7 +17,7 @@
 ## 为什么选择 DSPCore
 
 - **一个底层依赖替代多套旧前置**：整合原型注册、分页/选择器、多行建造栏、独立/全局存档、按键/设置页、成就策略、错误诊断、实体/星球/星系模拟与联机抽象；不再需要同时拼凑 CommonAPI、LDBTool、DSPModSave、BuildBarTool 等零散前置。
-- **字符串稳定 ID（`modGuid:key`）与三阶段加载**：类似 Factorio 的 `Data` → `DataUpdates` → `DataFinalFixes` 三阶段管线，支持 `after` / `before` 拓扑排序；物品、配方、科技按字符串键自动在 DSP 原版 `< 12000` 安全区间分配运行时整数 ID 并持久化到 `DSPCore/StableProtoIds.tsv`，彻底告别各模组手抢数字 ID 冲突。
+- **字符串稳定 ID 与三阶段加载**。物品、配方、科技、教程、信号和模型都能使用 `modGuid:key`。`Data`、`DataUpdates`、`DataFinalFixes` 支持按依赖排序。首次分配时对键做哈希并探测空位，后续优先复用 `DSPCore/StableProtoIds.tsv` 中可用的编号。
 - **低样板作者体验**：在 `Awake()` 中调用 `DspCore.Bind(this)` 即可复用模组 GUID、资源根、程序集与独立 `.cfg`；内置流式构建器（`CreateItem` / `CloneBuilding` / `CreateRecipe` / `CreateTech`），自动深度克隆模型与预制体、自动解析跨模组符号引用并自动执行原版 `Preload` / `Preload2`。
 - **零 DLL 硬引用跨模组互操作**：通过 `DspCore.Interop` 的服务发现、命名命令（RPC）与无锁事件总线，大型模组无需硬引用对方 DLL 即可安全联动，单个订阅者异常不会拖垮其他模组。
 - **过渡期运行时共存**：玩家可同时开启 `CommonAPI`、`LDBTool`、`DSPModSave`、`BuildBarTool`，DSPCore 会在运行时协调分页槽位、按键页注入、`VFPreload` 顺序以及 `CommonAPIPreloader.dll` 字段避让；同时也内置 `[Obsolete]` 源码兼容层方便旧模组平滑迁移。
@@ -52,7 +52,7 @@
 | `BepInEx/config/DSPCore/keybinds.dat` | 扩展快捷键的玩家自定义按键覆盖 |
 | `BepInEx/config/DSPCore/Locales/locale-*.tsv` | 玩家自建翻译覆盖文件 |
 
-> **关于含新增物品/配方的模组存档**：与 Factorio 一致，加入新物品/新配方的模组存档建议持续保持对应内容模组开启；若切换 Profile 导致 `StableProtoIds.tsv` 与存档记录的 ID 不一致，DSPCore 会在载入时输出明确的诊断警告。
+> **跨配置分享存档和蓝图**。有受管原型时，`.dsv` 尾部会附带身份快照。读档优先使用该快照，缺失时回退到 `.dspcore`。发现编号变化、缺失身份或校验失败会中止载入，请恢复原有模组和编号表。分享蓝图时，原版主体保留原版建筑，DSPCore 可用压缩包内的增量恢复模组内容。纯原版内容不追加扩展。
 
 ---
 

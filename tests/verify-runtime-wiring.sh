@@ -170,6 +170,12 @@ require_regex '\[HarmonyPatch\(typeof\(BuildingParameters\), nameof\(BuildingPar
 require_regex '\[HarmonyPatch\(typeof\(BuildingParameters\), nameof\(BuildingParameters\.PasteToFactoryObject\)\)\]' "$blueprints" "Blueprint blocks must paste into factory objects."
 require_regex '\[HarmonyPatch\(typeof\(BuildingParameters\), nameof\(BuildingParameters\.ApplyPrebuildParametersToEntity\)\)\]' "$blueprints" "Blueprint blocks must apply to prebuild-created entities."
 
+identity="DSPCore/Systems/Simulation/BlueprintParameters/BlueprintIdentity.cs"
+require 'harmony.PatchAll(typeof(BlueprintIdentityPatches));' "$plugin" 'Blueprint identity patches must run at startup.'
+for method in ToBase64String ToBase64StringBuilder Export Import; do
+    require "[HarmonyPatch(typeof(BlueprintData), nameof(BlueprintData.$method))]" "$identity" "Blueprint share bridge must cover $method."
+done
+
 model="DSPCore/Systems/Content/ModelProjection/ModelRuntime.cs"
 proto="DSPCore/Systems/Content/ProtoPipeline/ProtoRegistrationRuntime.cs"
 require 'RunCacheStep("Model descriptors", ModelRuntime.Apply);' "$proto" "Proto cache rebuild must apply model clone declarations inside an isolated cache step."
@@ -177,7 +183,12 @@ require 'RunCacheStep("PrefabDesc array", ModelRuntime.RebuildPrefabDescArray);'
 require "LDB.models.dataArray = list.ToArray();" "$model" "ModelRuntime must write cloned models into LDB.models."
 require "PlanetFactory.InitPrefabDescArray();" "$model" "ModelRuntime must rebuild factory prefab descriptors."
 
+require 'SpaceSector.InitPrefabDescArray();' "$model" 'Model projection must refresh space descriptors.'
+require 'RaycastLogic.LoadStatic' "$proto" 'Model projection must refresh raycast colliders.'
+
 save="DSPCore/Systems/Simulation/SaveBridge/SaveRuntime.cs"
+require 'ProtoIdSaveRuntime.InsertFooter(instructions)' "$save" 'Disk saves must embed the active snapshot.'
+require 'ProtoIdSaveRuntime.Validate(saved ?? ReadIdentityBlock())' "$save" 'Save identity must be validated before import.'
 require_regex '\[HarmonyPatch\(typeof\(GameData\), nameof\(GameData\.NewGame\)\)\]' "$save" "Save bridge must handle new games."
 require_regex '\[HarmonyPatch\(typeof\(GameSave\), nameof\(GameSave\.SaveCurrentGame\)\)\]' "$save" "Save bridge must export on manual save."
 require_regex '\[HarmonyPatch\(typeof\(GameSave\), nameof\(GameSave\.AutoSave\)\)\]' "$save" "Save bridge must export on autosave."

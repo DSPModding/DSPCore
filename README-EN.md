@@ -17,7 +17,7 @@ Its core goal is to be **simpler, safer, and lighter than CommonAPI**—providin
 ## Why DSPCore
 
 - **One Dependency Instead of Five**: Consolidates proto registration, custom tabs/pickers, multi-row build bars, per-save & cross-save storage, keybinds/options UI, achievement policies, fatal error diagnostics, entity/planet/galaxy simulation, and optional multiplayer—eliminating scattered dependencies on CommonAPI, LDBTool, DSPModSave, and BuildBarTool.
-- **String Stable IDs (`modGuid:key`) & 3-Phase Loading**: Factorio-style `Data` → `DataUpdates` → `DataFinalFixes` phases with `after`/`before` topological dependency sorting. Items, recipes, and techs receive automatic runtime IDs inside DSP's safe `< 12000` limit, persisted in `DSPCore/StableProtoIds.tsv`—ending integer ID collisions across mods.
+- **Stable string IDs and three loading phases**. Items, recipes, technologies, tutorials, signals and models accept `modGuid:key`. `Data`, `DataUpdates` and `DataFinalFixes` support dependency ordering. New keys use hashing and linear probing. Later runs prefer valid assignments from `DSPCore/StableProtoIds.tsv`.
 - **Low-Boilerplate Author Ergonomics**: Call `DspCore.Bind(this)` once in `Awake()` to reuse plugin GUID, asset root, assembly, and dedicated `.cfg`. Fluent builders (`CreateItem`, `CloneBuilding`, `CreateRecipe`, `CreateTech`) deep-clone models/prefabs, resolve cross-mod symbolic references, and invoke vanilla `Preload`/`Preload2` automatically.
 - **Zero-DLL-Reference Cross-Mod Interop**: Services, named commands (RPC), and a lock-free, error-isolated topic event bus (`DspCore.Interop`) let large mods collaborate without hard assembly references.
 - **Smooth Transition-Period Coexistence**: Players can run `CommonAPI`, `LDBTool`, `DSPModSave`, and `BuildBarTool` alongside DSPCore. Runtime coordination avoids tab/keybind/patch conflicts and defers overlapping fields when `CommonAPIPreloader.dll` is present, while `[Obsolete]` shims help legacy mods migrate incrementally.
@@ -52,7 +52,7 @@ Its core goal is to be **simpler, safer, and lighter than CommonAPI**—providin
 | `BepInEx/config/DSPCore/keybinds.dat` | Player overrides for extended mod key bindings |
 | `BepInEx/config/DSPCore/Locales/locale-*.tsv` | Optional player localization override files |
 
-> **Saves with content mods**: Similar to Factorio, saves containing newly added items or recipes are expected to keep those content mods enabled. If a profile's `StableProtoIds.tsv` diverges from the mapping recorded in a loaded save, DSPCore logs a clear diagnostic warning.
+> **Sharing saves and blueprints across profiles**. Active managed protos add an identity snapshot to `.dsv`. Loading uses this snapshot first and falls back to `.dspcore` if absent. Moved IDs, missing identities or a failed checksum stop loading. Restore the original mods and mapping file. Shared blueprints retain vanilla buildings in the main body, with a compressed delta for DSPCore to recover mod content. Vanilla-only data gets no extension.
 
 ---
 

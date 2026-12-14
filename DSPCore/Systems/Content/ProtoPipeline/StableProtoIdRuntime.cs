@@ -275,30 +275,17 @@ internal static class StableProtoIdRuntime
     {
         public void Export(BinaryWriter writer)
         {
-            var entries = Snapshot.Entries;
-            writer.Write(1);
-            writer.Write(entries.Count);
-            foreach (var e in entries)
-            {
-                writer.Write((int)e.Kind);
-                writer.Write(e.OwnerModGuid);
-                writer.Write(e.StableKey);
-                writer.Write(e.RuntimeId);
-            }
+            writer.Write(2);
+            Snapshot.Write(writer);
         }
 
         public void Import(BinaryReader reader)
         {
-            if (reader.ReadInt32() != 1) throw new InvalidDataException("Invalid stable ID block.");
-            int count = reader.ReadInt32();
-            for (int i = 0; i < count; i++)
-            {
-                var kind = (ProtoKind)reader.ReadInt32();
-                string owner = reader.ReadString(), key = reader.ReadString();
-                int id = reader.ReadInt32();
-                if (TryResolveId(kind, owner, key, out int current) && current != id)
-                    DspCore.Diagnostics.Warn(owner, "proto.stableId.saveMismatch", "Saved proto ID differs from this profile.", $"{kind} {key} {id} -> {current}");
-            }
+            if (ProtoIdSaveRuntime.Pending != null) return;
+            var saved = ProtoIdSaveRuntime.ReadSidecar(reader);
+            foreach (var e in saved.Entries)
+                if (TryResolveId(e.Kind, e.OwnerModGuid, e.StableKey, out int current) && current != e.RuntimeId)
+                    DspCore.Diagnostics.Warn(e.OwnerModGuid, "proto.stableId.saveMismatch", "Saved proto ID differs from this profile.", $"{e.Kind} {e.StableKey} {e.RuntimeId} -> {current}");
         }
 
         public void IntoOtherSave() { }

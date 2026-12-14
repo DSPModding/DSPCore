@@ -143,6 +143,7 @@
     <Compile Include="..\..\DSPCore\Systems\Simulation\PlanetLifecycle\PlanetLifecycleRuntime.cs" Link="Linked\PlanetLifecycleRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\SaveBridge\GlobalSaveRuntime.cs" Link="Linked\GlobalSaveRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\SaveBridge\SaveRuntime.cs" Link="Linked\SaveRuntime.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Simulation\SaveBridge\ProtoIdSaveRuntime.cs" Link="Linked\ProtoIdSaveRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\SaveBridge\LegacyModSaveReader.cs" Link="Linked\LegacyModSaveReader.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\Lifecycle.cs" Link="Linked\Lifecycle.cs" />
     <Compile Include="..\..\DSPCore\Systems\Foundation\ResourceLoading\LocalizationRuntime.cs" Link="Linked\LocalizationRuntime.cs" />

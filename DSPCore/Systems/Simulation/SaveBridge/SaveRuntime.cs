@@ -140,10 +140,10 @@ internal static class SaveRuntime
         }
     }
 
-    public static void OnPreLoad(string saveName)
+    public static bool OnPreLoad(string saveName)
     {
-        Lifecycle.RaiseBeforeLoad(saveName);
         CloseLoadStream();
+        Exception? headerError = null;
         try
         {
             var path = GetSavePath(saveName);
@@ -152,16 +152,48 @@ internal static class SaveRuntime
                 currentLoadStream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
                 LoadHeader(currentLoadStream);
             }
-
-            PrepareLegacyBlocks(saveName);
         }
         catch (Exception ex)
         {
+            headerError = ex;
             CloseLoadStream();
             ReportFileError($"preload {saveName}", ex);
         }
 
+        try
+        {
+            string path = GameSave.SavePath(saveName);
+            var saved = ProtoIdSaveRuntime.ReadFooter(path);
+            if (saved == null && headerError != null && File.Exists(path))
+                throw new InvalidDataException("无法读取原型身份侧车。", headerError);
+            ProtoIdSaveRuntime.Validate(saved ?? ReadIdentityBlock());
+        }
+        catch (Exception ex)
+        {
+            CloseLoadStream();
+            string message = $"已阻止载入存档 {saveName}。{ex.Message}";
+            DspCore.Logger?.LogError(message);
+            DspCore.Diagnostics.Error("DSPCore", "proto.stableId.loadBlocked", message, saveName);
+            return false;
+        }
+
+        Lifecycle.RaiseBeforeLoad(saveName);
+        try { if (headerError == null) PrepareLegacyBlocks(saveName); }
+        catch (Exception ex) { ReportFileError($"legacy preload {saveName}", ex); }
         CallImports(CoreLoadOrder.Preload);
+        return true;
+    }
+
+    private static ProtoIdSnapshot? ReadIdentityBlock()
+    {
+        if (currentLoadStream == null || !SaveEntries.TryGetValue(ProtoIdSaveRuntime.BlockId, out var entry)) return null;
+        if (entry.Begin < headerEnd || entry.End <= entry.Begin || entry.End > currentLoadStream.Length ||
+            entry.End - entry.Begin > ProtoIdSnapshot.MaxBytes + sizeof(int)) throw new InvalidDataException("Invalid stable ID sidecar range.");
+        currentLoadStream.Position = entry.Begin;
+        var data = new byte[entry.End - entry.Begin];
+        ReadExact(currentLoadStream, data, 0, data.Length);
+        using var reader = new BinaryReader(new MemoryStream(data, false));
+        return ProtoIdSaveRuntime.ReadSidecar(reader);
     }
 
     public static void OnPostLoad()
@@ -209,12 +241,12 @@ internal static class SaveRuntime
 
     private static string GetSavePath(string saveName)
     {
-        return Path.Combine(GameConfig.gameSaveFolder, CommonUtils.ValidFileName(saveName) + SaveExt);
+        return Path.ChangeExtension(GameSave.SavePath(saveName), SaveExt);
     }
 
     private static string GetLegacySavePath(string saveName)
     {
-        return Path.Combine(GameConfig.gameSaveFolder, CommonUtils.ValidFileName(saveName) + LegacySaveExt);
+        return Path.ChangeExtension(GameSave.SavePath(saveName), LegacySaveExt);
     }
 
     private static void RotateAutoSave(string fromName, string toName)
@@ -334,6 +366,7 @@ internal static class SaveRuntime
 
     internal static void CloseLoadStream()
     {
+        ProtoIdSaveRuntime.Pending = null;
         var stream = currentLoadStream;
         currentLoadStream = null;
         SaveEntries.Clear();
@@ -451,10 +484,16 @@ internal static class SaveRuntimePatches
 
     [HarmonyPrefix]
     [HarmonyPatch(typeof(GameSave), nameof(GameSave.LoadCurrentGame))]
-    private static void PreLoadCurrentGame(string saveName)
+    internal static bool PreLoadCurrentGame(string saveName, ref bool __result)
     {
-        SaveRuntime.OnPreLoad(saveName);
+        if (SaveRuntime.OnPreLoad(saveName)) return true;
+        __result = false;
+        return false;
     }
+
+    [HarmonyTranspiler]
+    [HarmonyPatch(typeof(GameSave), nameof(GameSave.SaveCurrentGame))]
+    private static IEnumerable<CodeInstruction> WriteProtoIds(IEnumerable<CodeInstruction> instructions) => ProtoIdSaveRuntime.InsertFooter(instructions);
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(GameSave), nameof(GameSave.LoadCurrentGame))]

@@ -56,6 +56,11 @@ DSPCore 是戴森球计划模组的新通用底层标准。它不是个人命名
 - Keep items, recipes, techs and tutorials below 12000. Prefer recipes below 10000 to avoid overlapping history keys. Model ranges end at 2047 and prefer 1000..1499 because AstroKillStat loops through maxModelIndex. Standalone SignalProto IDs are below 1000. Encoded signals go up to 59999. Use `modGuid:key` across mods.
 - 物品、配方、科技和教程编号低于 12000。配方优先低于 10000，避免历史计数键重叠。模型连续段最大到 2047，优先使用 1000..1499，因为 AstroKillStat 每帧遍历至 maxModelIndex。独立 SignalProto 编号低于 1000，编码后的通用信号最大为 59999。跨模组使用 `modGuid:key`。
 
+- Preserve vanilla bytes for saves without active mappings and blueprints without managed references or tagged data. Keep blueprint projections private to sharing. Validate the embedded snapshot before any load callbacks and fall back to the sidecar only when the footer is absent.
+- 无生效映射的存档、无受管引用及参数块的蓝图保留原版字节。蓝图投影只作用于分享副本。读档回调前先校验内嵌快照，缺少尾块才回退到侧车。
+- Check model capacity, blueprint serialization and save hook changes against the installed game with `powershell -NoProfile -File tests/verify-proto-id-il.ps1`.
+- 模型容量、蓝图序列化或存档挂点变化时，运行 `powershell -NoProfile -File tests/verify-proto-id-il.ps1` 核对本机游戏 IL。
+
 - Keep per-frame hooks (`DSPCorePlugin.Update`, `UIBuildMenu._OnUpdate`, `UI*Picker.TestMouseIndex`) and 60Hz × N-planet hooks (`PowerSystem.GameTick`, `FactorySystem.GameTick`, `FactorySystem.GameTickLabOutputToNext`, `SpaceSector.GameTick`) zero-allocation on the steady path: avoid per-frame LINQ, `GameObject.Find`, string concatenation, `Dictionary` copies, or uncached reflection boxing. Prefer versioned snapshots, dirty checks, active-hook counters, `factory.index` fast tables, and `DynamicMethod` field accessors.
 - 每帧钩子（`DSPCorePlugin.Update`、`UIBuildMenu._OnUpdate`、`UI*Picker.TestMouseIndex`）与 60Hz × N 星球钩子（`PowerSystem.GameTick`、`FactorySystem.GameTick`、`FactorySystem.GameTickLabOutputToNext`、`SpaceSector.GameTick`）稳态路径必须保持零分配：禁止在每帧热路径做 LINQ、`GameObject.Find`、字符串拼接、`Dictionary` 拷贝或无缓存反射装箱；优先使用带版本号的快照、脏比对、活跃钩子计数、`factory.index` 直达表和 `DynamicMethod` 字段访问器。
 
