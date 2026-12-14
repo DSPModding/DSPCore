@@ -48,6 +48,12 @@ internal static partial class Program
         Run("Virtual icon mounts and normalized PNGs", MountedIconTests.Run);
         Run("Stack scopes, aggregation, and overfilled grids", StackTests.Run);
         Run("Proliferator aggregation and Cargo table synchronization", ProliferatorTests.Run);
+        Run("Production recipe rates, machines and net flows", ProductionRecipes);
+        Run("Production custom recipe restrictions and invalidation", ProductionRecipeTypes);
+        Run("Production live Cargo tables and power", ProductionModifiers);
+        Run("Production fractionation throughput and probability", ProductionFractionation);
+        Run("Production parameters and scenario overrides", ProductionParameters);
+        Run("Production registration and fault isolation", ProductionProviders);
         Run("Game enum type declarations", GameEnumTypeDeclarations);
         Run("Proto cache rebuild continues after failed step", ProtoCacheRebuildContinuesAfterFailedStep);
         Run("Proto cache rebuild filters items without prefab desc", ProtoCacheRebuildFiltersItemsWithoutPrefabDesc);

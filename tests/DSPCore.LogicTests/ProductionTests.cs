@@ -1,0 +1,279 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+
+namespace DSPCore.LogicTests;
+
+internal static partial class Program
+{
+    private static RecipeProto ProductionRecipe(int id, ERecipeType type, bool productive = true) => new()
+    {
+        ID = id, Type = type, Name = "recipe." + id, IconPath = "icon." + id, TimeSpend = 120, productive = productive,
+        Items = [1], ItemCounts = [2], Results = [2], ResultCounts = [1]
+    };
+
+    private static ItemProto ProductionMachine(int id, ERecipeType type, int speed = 10000) => new()
+    {
+        ID = id,
+        prefabDesc = new PrefabDesc
+        {
+            isAssembler = type != ERecipeType.Research && type != ERecipeType.Fractionate,
+            assemblerRecipeType = type, assemblerSpeed = speed,
+            isLab = type == ERecipeType.Research, labAssembleSpeed = 20000,
+            isFractionator = type == ERecipeType.Fractionate, workEnergyPerTick = 1001, idleEnergyPerTick = 10
+        }
+    };
+
+    private static void ProductionRecipes()
+    {
+        ERecipeType[] types = [ERecipeType.Assemble, ERecipeType.Smelt, ERecipeType.Refine, ERecipeType.Chemical,
+            ERecipeType.Particle, ERecipeType.Research];
+        LDB.items.dataArray = types.Select((type, i) => ProductionMachine(100 + i, type, 7500))
+            .Append(new ItemProto { ID = 106 }).ToArray();
+        LDB.recipes.dataArray = types.Select((type, i) => ProductionRecipe(i + 1, type, i != 2)).ToArray();
+        var history = GameMain.history;
+        GameMain.history = null!;
+        try
+        {
+            var all = Production.GetProcesses();
+            Equal(types.Length, all.Count, "all recipe types");
+            Equal(0, Production.GetProcesses(false).Count, "exclude LDB");
+            var extra = new ProductionEvalContext(4, ProliferatorMode.ExtraProducts);
+            for (var i = 0; i < types.Length; i++)
+            {
+                var process = all[i];
+                Equal(100 + i, process.MachineItemIds.Single(), "typed machine");
+                Equal("recipe." + (i + 1), process.DisplayNameKey, "localization key");
+                Equal("icon." + (i + 1), process.IconPath, "icon path");
+                False(process.Evaluate(106, extra).IsAvailable, "unmatched machine");
+                var normal = Production.EvaluateSafe(process, 100 + i, default);
+                var cycles = i == 5 ? 60.0 : 22.5;
+                Equal(new ItemRate(1, cycles * 2), normal.Inputs.Single(), "base inputs");
+                Equal(new ItemRate(2, cycles), normal.Outputs.Single(), "base outputs");
+                var sprayed = process.Evaluate(100 + i, extra);
+                Equal(i != 2, process.Mechanisms.HasFlag(ProductionMechanisms.ProliferatorExtra), "productive flag");
+                Equal(cycles * (i == 2 ? 4 : 2), sprayed.Inputs.Single().PerMinute, "nonproductive consumes at accelerated rate");
+                Equal(cycles * (i == 2 ? 2 : 1.25), sprayed.Outputs.Single().PerMinute, "nonproductive accelerates instead of yielding extra");
+                Equal(2502 * 60.0, sprayed.WorkEnergyWatts, "truncate energy per tick");
+                Equal(600.0, sprayed.IdleEnergyWatts, "unchanged idle");
+            }
+            var locked = new GameHistoryData();
+            False(all[0].Evaluate(100, extra with { History = locked }).IsAvailable, "locked recipe");
+            locked.recipeUnlocked.Add(1);
+            True(all[0].Evaluate(100, extra with { History = locked }).IsAvailable, "unlocked recipe");
+            var fast = extra with { ProliferatorMode = ProliferatorMode.Accelerate, FactorySpeedMultiplier = 2 };
+            Equal(90.0, all[0].Evaluate(100, fast).Outputs.Single().PerMinute, "speed multipliers");
+
+            var loop = LDB.recipes.dataArray[0];
+            loop.Items = [1, 1, 3];
+            loop.ItemCounts = [1, 2, 1];
+            loop.Results = [1, 2, 3];
+            loop.ResultCounts = [1, 4, 1];
+            var updated = Production.GetProcesses()[0];
+            True(updated.Mechanisms.HasFlag(ProductionMechanisms.SelfLooping), "self loop flag");
+            var net = updated.Evaluate(100, default);
+            Equal(new ItemRate(1, 45), net.Inputs.Single(), "merge duplicates and subtract returns");
+            Equal(new ItemRate(2, 90), net.Outputs.Single(), "omit zero balance");
+            Equal(22.5, all[0].Evaluate(100, default).Outputs.Single().PerMinute, "earlier snapshot remains usable");
+        }
+        finally { GameMain.history = history; }
+
+        LDB.items.dataArray = [
+            new ItemProto { ID = 7, prefabDesc = new PrefabDesc { isPowerExchanger = true, maxExcEnergy = 6000,
+                exchangeEnergyPerTick = 100, emptyId = 1, fullId = 2 } },
+            new ItemProto { ID = 8, prefabDesc = new PrefabDesc { gammaRayReceiver = true, genEnergyPerTick = 10,
+                powerProductId = 2, powerProductHeat = 12000 } }
+        ];
+        LDB.recipes.dataArray = [ProductionRecipe(7, ERecipeType.Exchange), ProductionRecipe(8, ERecipeType.PhotonStore)];
+        var power = Production.GetProcesses();
+        var charge = power[0].Evaluate(7, new ProductionEvalContext(4, ProliferatorMode.Accelerate));
+        Equal(120.0, charge.Outputs.Single().PerMinute, "charged batteries");
+        Equal(12000.0, charge.WorkEnergyWatts, "charging power");
+        Equal(60.0, power[1].Evaluate(8, default).Outputs.Single().PerMinute, "full receiver without a lens");
+    }
+
+    private static void ProductionRecipeTypes()
+    {
+        LDB.items.dataArray = [ProductionMachine(91, ERecipeType.Assemble), ProductionMachine(92, ERecipeType.Smelt),
+            ProductionMachine(93, ERecipeType.Research)];
+        LDB.recipes.dataArray = [ProductionRecipe(9, ERecipeType.Assemble), ProductionRecipe(10, ERecipeType.Assemble)];
+        RecipeTypes.Register("a", "owner", "A", [9, 10], [92, 93, 94]);
+        RecipeTypes.Register("b", "owner", "B", [10], [91]);
+        var version = Production.Version;
+        ProtoRegistrationRuntime.RebuildDerivedCaches();
+        Equal(version + 1, Production.Version, "rebuild invalidates calculators");
+        Equal((ERecipeType)GameEnums.CustomRecipeTypeValue, LDB.recipes.dataArray[0].Type, "projected type");
+        var all = Production.GetProcesses();
+        Equal("a", all[0].Category, "custom type key");
+        Equal(92, all[0].MachineItemIds.Single(), "allowed assemblers only");
+        Equal(30.0, all[0].Evaluate(92, default).Outputs.Single().PerMinute, "custom machine speed");
+        SequenceEqual(new[] { 91, 92 }, all[1].MachineItemIds, "union across declarations");
+        RecipeTypes.Register("c", "owner", "C", [9]);
+        SequenceEqual(new[] { 91, 92 }, Production.GetProcesses()[0].MachineItemIds, "unrestricted declaration");
+    }
+
+    private static void ProductionModifiers()
+    {
+        LDB.items.dataArray = [ProductionMachine(12, ERecipeType.Assemble, 10001)];
+        LDB.recipes.dataArray = [ProductionRecipe(1, ERecipeType.Assemble)];
+        var process = Production.GetProcesses().Single();
+        var extra = new ProductionEvalContext(4, ProliferatorMode.ExtraProducts);
+        var fast = extra with { ProliferatorMode = ProliferatorMode.Accelerate };
+        Equal((1.0, 1.25, 2.5), Production.ApplyStandardProliferator(extra), "active extra table");
+        Equal((2.0, 1.0, 2.5), Production.ApplyStandardProliferator(extra, false), "forced acceleration");
+        Equal((3.5, 1.0, 4.9), Production.ApplyStandardProliferator(fast with { ProliferatorLevel = 500 }), "maximum level");
+        Equal((1.0, 1.0, 1.0), Production.ApplyStandardProliferator(fast with { ProliferatorLevel = -1 }), "negative level");
+        Proliferators.Register("yield", "mod", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.SetLevelBase, .5, 4);
+        Proliferators.Register("speed", "mod", ProliferatorMetric.SpeedUp, ProliferatorModifierKind.SetLevelBase, .55, 4);
+        Proliferators.Register("power", "mod", ProliferatorMetric.PowerUsage, ProliferatorModifierKind.SetLevelBase, .75, 4);
+        var version = Production.Version;
+        Proliferators.Refresh();
+        Equal(version + 1, Production.Version, "table publication invalidates calculators");
+        var rate = process.Evaluate(12, extra);
+        True(Math.Abs(rate.Outputs.Single().PerMinute - 45.0045) < 1e-10, "live extra product clock");
+        Equal(1751 * 60.0, rate.WorkEnergyWatts, "live power");
+        True(Math.Abs(process.Evaluate(12, fast).Outputs.Single().PerMinute - 46.503) < 1e-10, "integer speed override");
+        Cargo.powerTableRatio[4] = 1.25;
+        Equal(1.25, Production.ApplyStandardProliferator(extra).PowerMultiplier, "public helper uses ratio table");
+        Equal(1751 * 60.0, process.Evaluate(12, extra).WorkEnergyWatts, "assembler reads the integer power table");
+        Cargo.incTableMilli = null!;
+        Cargo.accTableMilli = [];
+        Cargo.powerTableRatio = null!;
+        version = Production.Version;
+        Proliferators.Refresh();
+        Equal(version, Production.Version, "failed table publication");
+        Equal((1.0, 1.0, 1.0), Production.ApplyStandardProliferator(extra), "missing arrays");
+        Equal((1.0, 1.0, 1.0), Production.ApplyStandardProliferator(fast), "empty arrays");
+    }
+
+    private static void ProductionFractionation()
+    {
+        var recipe = ProductionRecipe(115, ERecipeType.Fractionate, false);
+        recipe.ItemCounts = [100];
+        recipe.TimeSpend = 0;
+        LDB.items.dataArray = [ProductionMachine(2314, ERecipeType.Fractionate)];
+        LDB.recipes.dataArray = [recipe];
+        var process = Production.GetProcesses().Single();
+        var plain = process.Evaluate(2314, new ProductionEvalContext());
+        Equal(1800.0, plain.MaxThroughputPerMinute, "single layer belt");
+        Equal(1800.0 * (double).01f, plain.Inputs.Single().PerMinute, "net input only counts successes");
+        Equal(plain.Inputs.Single().PerMinute, plain.Outputs.Single().PerMinute, "one product per success");
+        Equal(1001 * 60.0, plain.WorkEnergyWatts, "base fractionation power");
+        foreach (var mode in Enum.GetValues<ProliferatorMode>())
+        {
+            var rate = process.Evaluate(2314, new ProductionEvalContext(4, mode, 7200));
+            Equal(7200.0 * (double).01f * 2, rate.Outputs.Single().PerMinute, "points raise conversion probability");
+            Equal(13763 * 60.0, rate.WorkEnergyWatts, "stack and spray power per tick");
+            Equal(600.0, rate.IdleEnergyWatts, "idle power");
+        }
+        Equal(0, process.Evaluate(2314, new ProductionEvalContext(BeltItemsPerMinute: 0)).Inputs.Count, "empty belt");
+        var slow = new ProductionEvalContext(1, BeltItemsPerMinute: 360);
+        Equal(360.0 * (double).01f * 1.25, process.Evaluate(2314, slow).Outputs.Single().PerMinute, "slow belt");
+        Proliferators.Register("tower", "owner", ProliferatorMetric.SpeedUp, ProliferatorModifierKind.SetLevelBase, .75, 1);
+        Proliferators.Refresh();
+        Equal(360.0 * (double).01f * 1.75, process.Evaluate(2314, slow).Outputs.Single().PerMinute, "tower reads refreshed speed table");
+        recipe.ItemCounts = [4];
+        recipe.ResultCounts = [3];
+        var saturated = Production.GetProcesses().Single().Evaluate(2314, new ProductionEvalContext(4, BeltItemsPerMinute: 9000));
+        Equal(7200.0, saturated.Outputs.Single().PerMinute, "probability and vanilla belt cap");
+    }
+
+    private static void ProductionParameters()
+    {
+        var calls = 0;
+        var count = new ProductionParameterSpec("count", "count.name", ProductionParameterKind.IntRange, 2, 1, 8,
+            GetCurrentValue: history => { calls++; return history?.currentTech ?? 2; });
+        var options = new[] { new ProductionEnumOption(2, "low"), new ProductionEnumOption(5, "high") };
+        var mode = new ProductionParameterSpec("mode", "mode.name", ProductionParameterKind.Enum, 2, Options: options);
+        options[0] = new ProductionEnumOption(3, "changed");
+        var process = new TestProductionProcess("knobs", [count, mode]);
+        using var registration = Production.RegisterProcess(process);
+        var saved = new ProductionEvalContext(History: new GameHistoryData { currentTech = 3 });
+        var custom = saved with { Parameters = new Dictionary<string, int> { ["count"] = 10, ["mode"] = 5 } };
+        Equal(40.0, Production.EvaluateSafe(process, 1, custom).Outputs.Single().PerMinute, "override and clamp");
+        Equal(0, calls, "override bypasses reader");
+        Equal(6.0, Production.EvaluateSafe(process, 1, saved).Outputs.Single().PerMinute, "history and default");
+        Equal(4.0, Production.EvaluateSafe(process, 1, default).Outputs.Single().PerMinute, "offline defaults");
+        Equal(2, mode.Resolve(new ProductionEvalContext(Parameters: new Dictionary<string, int> { ["mode"] = 3 })), "unknown enum");
+        Equal(2, mode.Options![0].Value, "option snapshot");
+        Equal(10, custom.GetParam("count", 0), "raw override");
+        Equal(7, saved.GetParam("count", 7), "raw fallback");
+        var flag = new ProductionParameterSpec("count", "switch", ProductionParameterKind.Bool, 0);
+        Equal(1, flag.Resolve(custom), "boolean clamp");
+        Reject(() => new ProductionParameterSpec(" ", "name", ProductionParameterKind.Bool, 0));
+        Reject(() => new ProductionParameterSpec("x", "name", ProductionParameterKind.IntRange, 1, 3, 1));
+        Reject(() => new ProductionParameterSpec("x", "name", ProductionParameterKind.Enum, 0));
+        Reject(() => new ProductionParameterSpec("x", "name", ProductionParameterKind.Enum, 3, Options: [options[0], options[0]]));
+        Reject(() => new ProductionParameterSpec("x", "name", ProductionParameterKind.Enum, 1, Options: options));
+
+        static void Reject(Action action)
+        {
+            try { action(); }
+            catch (ArgumentException) { return; }
+            throw new InvalidOperationException("Invalid production parameter was accepted.");
+        }
+    }
+
+    private static void ProductionProviders()
+    {
+        var first = new TestProductionProcess("first", []);
+        var second = new TestProductionProcess("second", []);
+        var version = Production.Version;
+        var old = Production.RegisterProvider("owner", new TestProvider(() => [first]), "same");
+        var snapshot = Production.GetProcesses(false);
+        var replacement = Production.RegisterProvider("owner", new TestProvider(() => [second]), "same");
+        old.Dispose();
+        Equal(version + 2, Production.Version, "superseded handle");
+        Equal(first, snapshot.Single(), "stable snapshot");
+        Equal(second, Production.GetProcesses(false).Single(), "replacement");
+        replacement.Dispose();
+        replacement.Dispose();
+        Equal(version + 3, Production.Version, "idempotent unregister");
+        using var failed = Production.RegisterProvider("owner", new TestProvider(() => throw new InvalidOperationException("early")));
+        using var partial = Production.RegisterProvider("other", new TestProvider(Broken), "same");
+        var stale = Production.RegisterProcess(new TestProductionProcess("second", []));
+        var single = Production.RegisterProcess(second);
+        stale.Dispose();
+        Equal(second, Production.GetProcesses().Single(), "discard partial enumeration and continue");
+        Equal(2, DspCore.Errors.Reports.Count, "reported providers");
+        var result = Production.EvaluateSafe(second, 1, default);
+        False(result.IsAvailable, "failed evaluation");
+        Equal(0, result.Inputs.Count + result.Outputs.Count, "empty flows");
+        Equal(0.0, result.WorkEnergyWatts, "empty power");
+        Equal("evaluation", DspCore.Errors.Reports.Last().Message, "reported evaluator");
+        version = Production.Version;
+        single.Dispose();
+        Equal(version + 1, Production.Version, "single removal");
+        Parallel.For(0, 100, _ => Production.NotifyChanged());
+        Equal(version + 101, Production.Version, "atomic change notification");
+
+        IEnumerable<IProductionProcess> Broken()
+        {
+            yield return first;
+            throw new InvalidOperationException("late");
+        }
+    }
+
+    private sealed class TestProvider(Func<IEnumerable<IProductionProcess>> get) : IProductionProcessProvider
+    {
+        public IEnumerable<IProductionProcess> GetProcesses() => get();
+    }
+
+    private sealed class TestProductionProcess(string id, IReadOnlyList<ProductionParameterSpec> parameters) : IProductionProcess
+    {
+        public string ProcessId => id;
+        public string OwnerModGuid => "owner";
+        public string Category => "test";
+        public string DisplayNameKey => id;
+        public string? IconPath => null;
+        public IReadOnlyList<int> MachineItemIds => [1];
+        public ProductionMechanisms Mechanisms => ProductionMechanisms.None;
+        public IReadOnlyList<ProductionParameterSpec> Parameters => parameters;
+        public ProductionRateResult Evaluate(int machineItemId, in ProductionEvalContext context)
+        {
+            if (Parameters.Count == 0) throw new InvalidOperationException("evaluation");
+            return new ProductionRateResult([], [new ItemRate(2, Parameters[0].Resolve(context) * Parameters[1].Resolve(context))], 100, 1);
+        }
+    }
+}

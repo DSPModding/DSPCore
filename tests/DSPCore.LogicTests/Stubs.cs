@@ -26,7 +26,15 @@ public enum EItemType
 public enum ERecipeType
 {
     None = 0,
-    Assemble = 1,
+    Smelt = 1,
+    Chemical = 2,
+    Refine = 3,
+    Assemble = 4,
+    Particle = 5,
+    Exchange = 6,
+    PhotonStore = 7,
+    Fractionate = 8,
+    Research = 15,
 }
 
 #pragma warning disable CS0649
@@ -369,6 +377,10 @@ public static class SignalProtoSet
 public sealed class PrefabDesc
 {
     public static PrefabDesc none = new();
+    public bool isAssembler, isLab, isFractionator, isPowerExchanger;
+    public ERecipeType assemblerRecipeType;
+    public int assemblerSpeed, labAssembleSpeed, emptyId, fullId, powerProductId;
+    public long workEnergyPerTick, idleEnergyPerTick, exchangeEnergyPerTick, maxExcEnergy, powerProductHeat, genEnergyPerTick;
     public bool isBattleBase, isStorage, isSplitter, isStation, isMonitor, isBelt, isMarker, gammaRayReceiver;
     public int storageCol, storageRow, stationMaxItemKinds, combatModuleFleetProtoId;
     public object[]? fleetPorts;
@@ -610,6 +622,7 @@ public static class DspCore
     public static DiagnosticRegistry Diagnostics { get; } = new();
     public static StackRegistry Stacks { get; } = new();
     public static ProliferatorRegistry Proliferators { get; } = new();
+    public static ProductionRegistry Production { get; } = new();
 
     public static InteropRegistry Interop { get; } = new();
 
@@ -644,6 +657,7 @@ public static class DspCore
         Reset(Multiplayer, new MultiplayerRegistry());
         Reset(Stacks, new StackRegistry());
         Reset(Proliferators, new ProliferatorRegistry());
+        Reset(Production, new ProductionRegistry());
         StackRuntime.ResetForTests();
         ProliferatorRuntime.ResetForTests();
         StorageComponent.itemStackCount = null!;
@@ -778,7 +792,12 @@ public sealed class GameData
     }
 }
 
-public sealed class GameHistoryData { public int currentTech; }
+public sealed class GameHistoryData
+{
+    public int currentTech;
+    public HashSet<int> recipeUnlocked = new();
+    public bool RecipeUnlocked(int id) => recipeUnlocked.Contains(id);
+}
 public sealed class UITechTree { public void OnPageChanged() { } }
 public sealed class UISignalPicker { }
 public sealed class UISignalTagPicker { }

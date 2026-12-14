@@ -106,6 +106,7 @@ internal static class ProtoRegistrationRuntime
         RunCacheStep("Tech dependencies", RebuildTechDependencies);
         RunCacheStep("Icon bindings", IconRuntime.ApplyIcons);
         RunCacheStep("Game icon set", RebuildGameIconSet);
+        Production.NotifyChanged();
     }
 
     private static void PreloadRegisteredProtos()

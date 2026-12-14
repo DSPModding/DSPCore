@@ -96,6 +96,9 @@ public static class DspCore
     /// <summary>全局增产修饰器注册表。 Holds the global proliferator modifier registry.</summary>
     public static ProliferatorRegistry Proliferators { get; } = new();
 
+    /// <summary>全局生产过程注册表。 Holds the global production process registry.</summary>
+    public static ProductionRegistry Production { get; } = new();
+
     /// <summary>
     /// 全局分页注册表。
     /// Global tab registry.
@@ -279,6 +282,7 @@ public static class DspCore
         RegisterFeature("core.galaxy-systems", "Star and galaxy lifecycle / 恒星和银河生命周期", 99);
         RegisterFeature("core.stacks", "Stack capacity modifiers / 堆叠修饰器", 99);
         RegisterFeature("core.proliferators", "Proliferator modifiers / 增产修饰器", 99);
+        RegisterFeature("core.production", "Production rates / 量化生产过程", 99);
         RegisterFeature("core.interop", "Cross-mod interop and event bus / 跨模组互操作与事件总线", 99);
         RegisterFeature("core.compat", "Feature compatibility shims / 功能块兼容", 100);
     }

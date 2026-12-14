@@ -86,6 +86,9 @@ dotnet build DSPCore.sln
 
 Run the logic tests for changes to StableIds, fluent Builders, Interop, topological ordering, ModContext, BuildBar conflicts/caching, KeyBind caching, Options import/export or reactive entries, save blocks, automatic/collection or global saves, localization lookup, resource roots, icon loading or binding, virtual icon mounts, stack capacities, Cargo table modifiers, item or recipe types, cross-planet assembler recipe filtering, picker layout, blueprint parameter blocks, entity/planet/star/galaxy lifecycle or sparse lookup, model deep-clone projection, or legacy takeover policies:
 
+Run the same tests for Production contract, provider, rate formula, machine matching or cache invalidation changes. Verify vanilla formulas against the installed game IL.
+修改 Production 契约、提供器、速率公式、建筑匹配或缓存失效逻辑时运行同一套逻辑测试。原版公式须核对本机游戏 IL。
+
 ```bash
 tests/run-logic-tests.sh
 # Windows PowerShell direct alternative:
@@ -208,13 +211,13 @@ DSPCore/
 ├── Authoring/
 │   ├── Foundation/     # Core, Interop, Resources, Diagnostics, Errors, Achievements
 │   ├── Content/        # Builders, DataPhases, ProtoAccess, ProtoRegistration, Items, Recipes, Techs, Tutorials, GameEnums, Models, Icons
-│   ├── Simulation/     # Components, Planets, Galaxy, Blueprints, Networks, Saves, Stacks, Proliferators
+│   ├── Simulation/     # Components, Planets, Galaxy, Blueprints, Networks, Saves, Stacks, Proliferators, Production
 │   ├── Interface/      # Tabs, Pickers, BuildBar, KeyBinds, Options, UI
 │   └── Multiplayer/
 ├── Systems/
 │   ├── Foundation/     # Lifecycle, PatchPlatform, ResourceLoading, Diagnostics, ErrorWindow, AchievementPolicy
 │   ├── Content/        # ProtoPipeline, GameEnumProjection, ModelProjection, IconProjection
-│   ├── Simulation/     # EntityLifecycle, PlanetLifecycle, GalaxyLifecycle, BlueprintParameters, SaveBridge, Stacks, Proliferators
+│   ├── Simulation/     # EntityLifecycle, PlanetLifecycle, GalaxyLifecycle, BlueprintParameters, SaveBridge, Stacks, Proliferators, Production
 │   ├── Interface/      # TabProjection, PickerSurfaces, QuickBarProjection, KeyBindProjection, Options, UiRuntime
 │   └── Multiplayer/
 ├── Compatibility/

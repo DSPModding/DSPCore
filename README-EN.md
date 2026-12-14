@@ -214,6 +214,7 @@ All author-facing APIs live in `namespace DSPCore;`. Every capability directory 
 | Blueprint Parameters | `Blueprints.Register(...)`, `mod.Blueprint(...)` | Appended tagged parameter blocks preserved across copy, blueprints, paste, and prebuild apply | [Blueprints](DSPCore/Authoring/Simulation/Blueprints/README-EN.md) |
 | Stack Modifiers | `Stacks.Register(...)`, `mod.StackModifier(...)` | Separate slot capacity for player inventory, storage boxes, and delivery package | [Stacks](DSPCore/Authoring/Simulation/Stacks/README-EN.md) |
 | Proliferator Modifiers | `Proliferators.Register(...)`, `RegisterRange(...)` | Extra product, speed, and power modifiers by spray level | [Proliferators](DSPCore/Authoring/Simulation/Proliferators/README-EN.md) |
+| Production rates | `mod.RegisterProductionProvider(...)`, `Production.GetProcesses()`, `Production.EvaluateSafe(...)` | Net flows, power and optional controls per machine for calculators and exporters across vanilla and custom processes | [Production](DSPCore/Authoring/Simulation/Production/README-EN.md) |
 | Factory Networks | `Networks.Register(...)`, `TryGetCommonNetwork` | Shared adapter platform for querying logistics, power, or custom factory networks | [Networks](DSPCore/Authoring/Simulation/Networks/README-EN.md) |
 | Saves & Global Saves | `Saves.Auto<T>`, `Saves.GlobalAuto<T>`, `Saves.Register`, `SaveBlockFormat` | `.dspcore` sidecars, collection/nested auto-serialization, and cross-save `GlobalSaves.dspcore` | [Saves](DSPCore/Authoring/Simulation/Saves/README-EN.md) |
 
@@ -260,7 +261,8 @@ DSPCore.sln
 │   ├── Authoring/         # Public author APIs, descriptors, registries, and Examples/ (5 domains)
 │   ├── Systems/           # Internal runtime bridges, projections, and Harmony patches
 │   │   ├── Content/IconProjection/            # Icon loading, proto bindings, and virtual prefixes
-│   │   └── Simulation/{Stacks,Proliferators}/ # Slot capacities and Cargo tables
+│   │   ├── Simulation/{Stacks,Proliferators}/ # Slot capacities and Cargo tables
+│   │   └── Simulation/Production/             # Steady-state rates for LDB recipes and machines
 │   ├── Compatibility/     # Shims/ (legacy forwarders), Coexistence/ (runtime coordination), Takeover/ (policies)
 │   └── Internal/          # net472 compiler polyfills
 ├── DSPCore.Preloader/     # BepInEx patcher: injects only PrefabDesc.customData, ERecipeType.Custom, EItemType.Custom

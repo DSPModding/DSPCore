@@ -83,6 +83,18 @@ public sealed class ModContext
         EItemType? itemType = null, Func<ItemProto, bool>? predicate = null, Func<bool>? isEnabled = null) =>
         Stacks.Register(id, Guid, scope, kind, value, itemId, itemType, predicate, isEnabled);
 
+    /// <summary>注册本模组的生产过程提供器。 Registers a production process provider for this mod.</summary>
+    public IDisposable RegisterProductionProvider(IProductionProcessProvider provider, string? providerId = null) =>
+        Production.RegisterProvider(Guid, provider, providerId);
+
+    /// <summary>注册所属 GUID 与本模组一致的生产过程。 Registers a process whose owner matches this mod.</summary>
+    public IDisposable RegisterProductionProcess(IProductionProcess process)
+    {
+        if (process == null) throw new ArgumentNullException(nameof(process));
+        if (process.OwnerModGuid != Guid) throw new ArgumentException("Process owner must match the bound mod GUID.", nameof(process));
+        return Production.RegisterProcess(process);
+    }
+
     /// <summary>为单个点数注册属于当前模组的增产修饰器。 Registers a proliferator modifier owned by this mod for one level.</summary>
     public void ProliferatorModifier(string id, ProliferatorMetric metric, ProliferatorModifierKind kind, double value,
         int level, int priority = 0, Func<bool>? isEnabled = null) =>

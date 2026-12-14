@@ -79,6 +79,7 @@ internal static class ProliferatorRuntime
         Array.Copy(accMilli, accMilliTarget, length);
         Array.Copy(power, powerTarget, length);
         Array.Copy(powerRatio, powerRatioTarget, length);
+        Production.NotifyChanged();
         DspCore.Diagnostics.SetProliferatorIssues(activeIssues);
     }
 

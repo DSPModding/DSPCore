@@ -27,6 +27,9 @@
     <Compile Include="..\..\DSPCore.NebulaAdapter\DSPCoreEnvelopeKind.cs" Link="Linked\%(Filename)%(Extension)" />
     <ProjectReference Include="Fixtures\DSPCore.IconFixture.csproj" ReferenceOutputAssembly="false" OutputItemType="IconFixture" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Stacks\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Authoring\Simulation\Production\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Systems\Simulation\Production\*.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Authoring\Content\GameEnums\Api\RecipeTypes.cs" Link="Linked\RecipeTypes.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Proliferators\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\Stacks\StackRuntime.cs" Link="Linked\StackRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\Proliferators\ProliferatorRuntime.cs" Link="Linked\ProliferatorRuntime.cs" />
