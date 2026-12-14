@@ -6,8 +6,17 @@ namespace DSPCore.NebulaAdapter;
 
 internal static class NebulaProtoIdHandshake
 {
-    internal static string Version(string coreVersion, ProtoIdSnapshot snapshot) =>
-        FormattableString.Invariant($"{coreVersion}+ids{ProtoIdSnapshot.ProtocolVersion}.{snapshot.Digest}");
+    // Nebula 通过 WebSocket Close Reason 发送 "guid;clientVersion;hostVersion"（RFC 6455 上限 123 字节）。
+    // 使用 16 位十六进制 SHA-256 前缀确保总长度安全低于 123 字节，同时在 Export/Import 中继续比对完整快照。
+    internal const int VersionDigestChars = 16;
+
+    internal static string Version(string coreVersion, ProtoIdSnapshot snapshot)
+    {
+        string digest = snapshot.Digest.Length > VersionDigestChars
+            ? snapshot.Digest.Substring(0, VersionDigestChars)
+            : snapshot.Digest;
+        return FormattableString.Invariant($"{coreVersion}+ids{ProtoIdSnapshot.ProtocolVersion}.{digest}");
+    }
 
     internal static bool Matches(string host, string client, string local) =>
         string.Equals(host, local, StringComparison.Ordinal) && string.Equals(client, local, StringComparison.Ordinal);

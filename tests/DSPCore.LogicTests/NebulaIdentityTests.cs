@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text;
 using DSPCore.NebulaAdapter;
 
 namespace DSPCore.LogicTests;
@@ -10,10 +11,13 @@ internal static partial class Program
         var host = new ProtoIdSnapshot([new(ProtoKind.Model, "factory", "tower", 1010, 2, "tower/path")]);
         var different = new ProtoIdSnapshot([new(ProtoKind.Model, "factory", "tower", 1011, 2, "tower/path"), new(ProtoKind.Signal, "factory", "stop", 201)]);
         string version = NebulaProtoIdHandshake.Version("1.0.0", host);
-        Contains(version, host.Digest, "full digest");
+        string differentVersion = NebulaProtoIdHandshake.Version("1.0.0", different);
+        Contains(version, host.Digest.Substring(0, NebulaProtoIdHandshake.VersionDigestChars), "short digest prefix");
+        string closeReason = $"com.menglei.dsp.core.nebula-adapter;{version};{differentVersion}";
+        True(Encoding.UTF8.GetByteCount(closeReason) <= 123, "fits WebSocket close reason limit");
         True(NebulaProtoIdHandshake.Matches(version, version, version), "same protocol");
         False(NebulaProtoIdHandshake.Matches(version, NebulaProtoIdHandshake.Version("1.0.1", host), version), "core version");
-        False(NebulaProtoIdHandshake.Matches(version, NebulaProtoIdHandshake.Version("1.0.0", different), version), "different digest");
+        False(NebulaProtoIdHandshake.Matches(version, differentVersion, version), "different digest");
         False(NebulaProtoIdHandshake.Matches(version, version.Replace("ids1", "ids2"), version), "protocol version");
         using var stream = new MemoryStream();
         using var w = new BinaryWriter(stream);
