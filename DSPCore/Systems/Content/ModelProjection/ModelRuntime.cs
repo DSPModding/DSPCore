@@ -10,6 +10,22 @@ namespace DSPCore;
 internal static class ModelRuntime
 {
     private static bool applied;
+    private static readonly Dictionary<ModelProto, Action<PrefabDesc>> Configurations = new();
+
+    internal static void OnPrefab(ModelProto model, Action<PrefabDesc> configure)
+    {
+        Configurations.TryGetValue(model, out var previous);
+        Configurations[model] = previous + configure;
+    }
+
+    internal static void ConfigurePrefab(ModelProto model)
+    {
+        if (!Configurations.TryGetValue(model, out var configure)) return;
+        Configurations.Remove(model);
+        if (model.prefabDesc == null || ReferenceEquals(model.prefabDesc, PrefabDesc.none))
+            throw new InvalidOperationException($"Missing prefab for model {model.ID} ({model.PrefabPath}).");
+        configure(model.prefabDesc);
+    }
 
     public static void Apply()
     {
@@ -55,21 +71,10 @@ internal static class ModelRuntime
         }
 
         var source = list[sourceIndex];
-        var clone = CloneModel(source);
-        clone.ID = descriptor.ModelIndex;
-        clone.name = clone.Name;
-        clone.sid = clone.SID;
-        clone.prefabDesc = ClonePrefab(source.prefabDesc);
-        if (clone.prefabDesc != null)
-        {
-            clone.prefabDesc.modelIndex = descriptor.ModelIndex;
-        }
-
+        var clone = CloneModel(source, descriptor.ModelIndex);
         descriptor.ConfigureModel?.Invoke(clone);
-        if (clone.prefabDesc != null)
-        {
-            descriptor.ConfigurePrefab?.Invoke(clone.prefabDesc);
-        }
+        if (clone.ID != descriptor.ModelIndex) throw new InvalidOperationException("Model configuration changed the assigned ID.");
+        if (clone.prefabDesc != null) descriptor.ConfigurePrefab?.Invoke(clone.prefabDesc);
 
         if (indices.TryGetValue(descriptor.ModelIndex, out var index))
         {
@@ -79,10 +84,24 @@ internal static class ModelRuntime
         {
             indices.Add(descriptor.ModelIndex, list.Count);
             list.Add(clone);
+            StableProtoIdRuntime.Activate(ProtoKind.Model, clone.ID, descriptor.OwnerModGuid, clone.PrefabPath ?? string.Empty);
         }
-
-        DspCore.Logger?.LogInfo($"Applied DSPCore model clone {descriptor.SourceModelIndex} -> {descriptor.ModelIndex}.");
         return true;
+    }
+
+    internal static ModelProto CloneModel(ModelProto source, int id)
+    {
+        var clone = new ModelProto();
+        CopyPublicFields(source, clone);
+        clone.ID = id;
+        clone.name = clone.Name;
+        clone.sid = clone.SID;
+        clone.prefabDesc = ClonePrefab(source.prefabDesc);
+        if (clone.prefabDesc != null)
+        {
+            clone.prefabDesc.modelIndex = id;
+        }
+        return clone;
     }
 
     private static void RebuildModelArray()
@@ -125,13 +144,6 @@ internal static class ModelRuntime
         }
 
         modelArrayField.SetValue(models, modelArray);
-    }
-
-    private static ModelProto CloneModel(ModelProto source)
-    {
-        var clone = new ModelProto();
-        CopyPublicFields(source, clone);
-        return clone;
     }
 
     private static PrefabDesc? ClonePrefab(PrefabDesc? source)
@@ -183,10 +195,13 @@ internal static class ModelRuntime
     {
         PlanetFactory.PrefabDescByModelIndex = null;
         PlanetFactory.InitPrefabDescArray();
+        SpaceSector.PrefabDescByModelIndex = null;
+        SpaceSector.InitPrefabDescArray();
     }
 
     internal static void ResetForTests()
     {
         applied = false;
+        Configurations.Clear();
     }
 }

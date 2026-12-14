@@ -27,6 +27,9 @@ internal static partial class Program
         Run("Legacy Malformed Files", LegacyMalformedFiles);
         Run("BuildBar conflicts and overrides", BuildBarConflictsAndOverrides);
         Run("Stable proto ID mapping", StableProtoIdMapping);
+        Run("Hash allocation and model ranges", AllocationPolicy);
+        Run("Stable buildings, signals and tutorials", StableContent);
+        Run("Snapshot and one-step remap", SnapshotAndRemap);
         Run("Options import and export", OptionsImportAndExport);
         Run("SaveBlock and AutoSave", SaveBlockAndAutoSave);
         Run("Global save overview", GlobalSaveOverview);
@@ -207,7 +210,7 @@ internal static partial class Program
             ProtoStableId.Of("item-b", preferredId: 42),
             currentId: 0,
             registeredIds: new[] { 42 });
-        Equal(StableProtoIdRuntime.SafeCustomIdStart, allocated, "occupied preferred id allocates in safe <12000 range");
+        True(allocated >= StableProtoIdRuntime.SafeCustomIdStart, "occupied preferred id allocates in safe <12000 range");
         True(allocated < 12000, "item id must remain strictly below vanilla 12000 limit");
         True(StableProtoIdRuntime.TryResolveId(ProtoKind.Item, "mod.alpha", "item-b", out var resolvedForward), "forward stable id lookup succeeds");
         Equal(allocated, resolvedForward, "forward stable id lookup matches");
@@ -1038,7 +1041,7 @@ internal static partial class Program
             data.RegisterTutorial(tutorial, ProtoStableId.Of("custom-tutorial"));
             data.Register(typeof(SignalProto), signal, ProtoKind.Signal);
         });
-        signal.ID = 9001;
+        signal.ID = 901;
 
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
@@ -1263,7 +1266,7 @@ internal static partial class Program
 
         True(DspCore.ProtoRegistration.TryResolveId(ProtoKind.Item, "mod.batch:item-0", out var firstId), "first batch item resolves in O(1)");
         True(DspCore.ProtoRegistration.TryResolveId(ProtoKind.Item, "mod.batch:item-299", out var lastId), "last batch item resolves in O(1)");
-        True(firstId >= StableProtoIdRuntime.SafeCustomIdStart && lastId < 12000 && lastId > firstId, "300 batch items allocate unique safe IDs");
+        True(firstId >= StableProtoIdRuntime.SafeCustomIdStart && lastId < 12000 && lastId != firstId && DspCore.ProtoRegistration.GetAll().Select(e => ((Proto)e.Proto).ID).Distinct().Count() == 300, "300 batch items allocate unique safe IDs");
     }
 
     private sealed class PrimaryTestEntityComponent : CoreFactoryComponent

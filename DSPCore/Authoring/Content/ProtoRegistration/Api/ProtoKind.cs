@@ -16,35 +16,35 @@ public enum ProtoKind
     /// 物品原型。
     /// Item proto.
     /// </summary>
-    Item,
+    Item = 1,
 
     /// <summary>
     /// 配方原型。
     /// Recipe proto.
     /// </summary>
-    Recipe,
+    Recipe = 2,
 
     /// <summary>
     /// 科技原型。
     /// Tech proto.
     /// </summary>
-    Tech,
+    Tech = 3,
 
     /// <summary>
     /// 指引或教程原型。
     /// Guide or tutorial proto.
     /// </summary>
-    Tutorial,
+    Tutorial = 4,
 
     /// <summary>
     /// 模型或建筑绑定原型。
     /// Model or building-binding proto.
     /// </summary>
-    Model,
+    Model = 5,
 
     /// <summary>
     /// 信号原型。
     /// Signal proto.
     /// </summary>
-    Signal
+    Signal = 6
 }

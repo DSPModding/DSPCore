@@ -24,7 +24,7 @@ Inside `mod.Data(data => ...)`, `mod.DataUpdates(data => ...)`, or `ProtoRegistr
 ## Defaults, Conflicts, and Boundaries
 
 - **Local vs cross-mod keys**: Keys without `:` resolve under the current mod GUID; keys with `:` resolve as `modGuid:key`.
-- **Safe ID pool**: Item, recipe, and tech auto-allocation targets `9000..11999` (falling back to free slots in `100..8999`), staying strictly below DSP's `12000` fixed-array limit while avoiding vanilla, LDBTool, and CommonAPI IDs.
+- `CreateBuilding(key, prefabPath)` creates a building. `CloneBuilding(key, sourceItemKey)` clones every model variant from a visible source. `CreateSignal(key, iconPath, gridIndex)` and `CreateTutorial(key, layoutFileName, determinatorName)` return native protos. See [stable identities](../ProtoRegistration/README-EN.md) for allocation ranges.
 - **Missing optional targets**: Unresolved symbolic references log a warning rather than crashing startup.
 - **Escape hatch**: Every builder exposes `.Proto`, `.Configure(...)`, and implicit conversion to the vanilla proto type.
 

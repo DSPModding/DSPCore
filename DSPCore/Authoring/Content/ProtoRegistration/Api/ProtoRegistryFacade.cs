@@ -17,6 +17,8 @@ public sealed class ProtoRegistryFacade
     private readonly Dictionary<(string OwnerModGuid, string Key), int> registeredStableIdAnyKindIndex = new();
     private int nextPhaseActionOrder;
 
+    internal bool HasModel(int id) => registeredIdsByKind.TryGetValue(ProtoKind.Model, out var ids) && ids.Contains(id);
+
     /// <summary>
     /// 注册一个 Data 阶段回调。
     /// Registers a Data phase callback.
@@ -283,6 +285,13 @@ public sealed class ProtoRegistryFacade
         string? purpose,
         ProtoStableId? stableId)
     {
+        if (kind == ProtoKind.Unknown)
+            kind = proto switch
+            {
+                ItemProto => ProtoKind.Item, RecipeProto => ProtoKind.Recipe, TechProto => ProtoKind.Tech,
+                TutorialProto => ProtoKind.Tutorial, ModelProto => ProtoKind.Model, SignalProto => ProtoKind.Signal,
+                _ => kind
+            };
         if (!registeredIdsByKind.TryGetValue(kind, out var kindIds))
         {
             kindIds = new HashSet<int>();
@@ -298,10 +307,12 @@ public sealed class ProtoRegistryFacade
                     ownerModGuid,
                     stableId,
                     typedProto.ID,
-                    kindIds);
+                    kindIds, stableId.RangeLength);
                 IndexRegisteredStableId(kind, ownerModGuid, stableId, typedProto.ID);
             }
 
+            if (kind == ProtoKind.Model && DspCore.Models.Contains(typedProto.ID))
+                throw new InvalidOperationException($"Model {typedProto.ID} is already claimed by a clone descriptor.");
             if (typedProto.ID > 0)
             {
                 kindIds.Add(typedProto.ID);

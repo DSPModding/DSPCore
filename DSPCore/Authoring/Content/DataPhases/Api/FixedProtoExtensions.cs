@@ -31,8 +31,13 @@ public static class FixedProtoExtensions
         if (id <= 0 || id >= ModelProto.MAX_ARRAY_SIZE) throw new ArgumentOutOfRangeException(nameof(id));
         var model = new ModelProto { ID = id, Name = id.ToString(), PrefabPath = prefabPath };
         data.Register(typeof(ModelProto), model, ProtoKind.Model);
+        return BindBuilding(item, model, descFields, buildIndex);
+    }
+
+    internal static ModelProto BindBuilding(ItemProto item, ModelProto model, int[] descFields, int buildIndex)
+    {
         if (item.Type == EItemType.Unknown) item.Type = EItemType.Production;
-        item.ModelIndex = id;
+        item.ModelIndex = model.ID;
         item.ModelCount = 1;
         item.BuildIndex = buildIndex;
         item.BuildMode = 1;

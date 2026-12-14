@@ -12,6 +12,9 @@
   <ItemGroup>
     <Compile Include="..\..\DSPCore\Systems\Interface\KeyBindProjection\KeyBindCapacity.cs" Link="Linked\KeyBindCapacity.cs" />
     <Compile Remove="Fixtures\**\*.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Content\DataPhases\Api\StableContent.cs" Link="Linked\StableContent.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Content\ProtoRegistration\Api\ProtoId*.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Systems\Content\ProtoPipeline\ProtoId*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\BuildBar\Api\InventoryDisplay.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Content\DataPhases\Api\FixedProtoExtensions.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\LocalizationTable.cs" Link="Linked\%(Filename)%(Extension)" />

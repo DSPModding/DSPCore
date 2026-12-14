@@ -22,21 +22,29 @@ internal static class ModelCapacityPatches
 
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(SkillSystem), MethodType.Constructor, typeof(SpaceSector))]
-    private static IEnumerable<CodeInstruction> Skills(IEnumerable<CodeInstruction> instructions) => Resize(instructions);
+    private static IEnumerable<CodeInstruction> Skills(IEnumerable<CodeInstruction> instructions) => Resize(instructions, 10);
 
-    private static IEnumerable<CodeInstruction> Resize(IEnumerable<CodeInstruction> instructions)
+    private static IEnumerable<CodeInstruction> Resize(IEnumerable<CodeInstruction> instructions, int expected = 1)
     {
+        int matches = 0;
         var capacity = AccessTools.Method(typeof(ModelCapacityPatches), nameof(EnsureCapacity));
         CodeInstruction? previous = null;
         CodeInstruction? beforePrevious = null;
         foreach (var instruction in instructions)
         {
             if (instruction.opcode == OpCodes.Newarr && previous?.opcode == OpCodes.Add && beforePrevious?.LoadsConstant(64) == true)
-                yield return new CodeInstruction(OpCodes.Call, capacity);
+            {
+                matches++;
+                var call = new CodeInstruction(OpCodes.Call, capacity);
+                call.labels.AddRange(instruction.labels);
+                instruction.labels.Clear();
+                yield return call;
+            }
             yield return instruction;
             beforePrevious = previous;
             previous = instruction;
         }
+        if (matches != expected) throw new InvalidOperationException($"Expected {expected} model array allocations, found {matches}.");
     }
 
     private static int EnsureCapacity(int size) => Math.Max(size, ModelProto.MAX_ARRAY_SIZE);

@@ -53,7 +53,11 @@ ProtoRegistration.Register(typeof(ItemProto), itemProto, "com.example.my-mod", C
 
 ## 功能：使用稳定 Proto 身份
 
-新内容推荐使用稳定身份注册。`key` 是模组内的稳定键。DSPCore 会复用 BepInEx 配置目录下 `DSPCore/StableProtoIds.tsv` 中的有效映射，为后注册的模组保留 ID。`preferredId` 越界或被占用时，物品、配方、科技和指引先从 `9000..11999` 分配，耗尽后再找 `100..8999` 的空位。信号 ID 上限为 `59999`。
+同一模组内按类型区分稳定键。注册时立即取得整数编号，优先沿用 `DSPCore/StableProtoIds.tsv` 中的有效记录，然后尝试旧键和 `preferredId`。新键以 FNV-1a 计算起点，遇到占号就循环寻找空位。两个新键发生碰撞时，先注册者优先。固定编号注册仍保留原值，耗尽或与已返回的编号冲突时报告错误。
+
+物品、科技和教程自动使用 `9000..11999`。配方先用 `9000..9999`，耗尽后使用 `10000..11999`，后一区间的原版手搓历史计数可能与采集计数重叠。独立信号只用 `1..999` 中未保留的空位。通用图标编码最高为 `59999`，用 `ProtoIdRemapTable.MapEncodedSignal` 处理。模型优先用 `1000..1499`，必要时扩展到 `2047`。
+
+`ProtoIds.GetSnapshot()` 只包含已写入的主身份和新增固定编号。`ProtoIds.Compare(remote)` 比较双方分配，`ProtoIds.Resolve(saved)` 建立一次性转换表。`TryMap` 对缺失身份返回 false。`data.RegisterLegacyId(kind, key, savedId, migration)` 和 `RegisterLegacyBuildingModel(itemKey, modelKey, savedModelIndex, migration)` 声明旧格式规则，供识别来源后使用。声明本身不会改写存档。
 
 ```csharp
 ProtoRegistration.Data("com.example.my-mod", data =>

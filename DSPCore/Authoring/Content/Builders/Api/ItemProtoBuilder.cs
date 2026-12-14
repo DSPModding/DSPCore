@@ -11,23 +11,18 @@ public sealed class ItemProtoBuilder
 {
     private readonly string ownerModGuid;
     private readonly string stableKey;
-    private readonly int? clonedModelIndex;
-    private readonly int? sourceModelIndex;
-    private Action<ModelProto>? configureModel;
-    private Action<PrefabDesc>? configurePrefab;
+    private readonly ModelProto[] models;
 
     internal ItemProtoBuilder(
         string ownerModGuid,
         string stableKey,
         ItemProto proto,
-        int? sourceModelIndex = null,
-        int? clonedModelIndex = null)
+        params ModelProto[] models)
     {
         this.ownerModGuid = ownerModGuid;
         this.stableKey = stableKey;
         Proto = proto;
-        this.sourceModelIndex = sourceModelIndex;
-        this.clonedModelIndex = clonedModelIndex;
+        this.models = models;
     }
 
     /// <summary>
@@ -230,8 +225,8 @@ public sealed class ItemProtoBuilder
     }
 
     /// <summary>
-    /// 为通过 CloneBuilding 自动克隆出的 ModelProto 追加自定义配置。
-    /// Appends custom configuration to the cloned ModelProto created by CloneBuilding.
+    /// 为新建或克隆的 ModelProto 追加自定义配置。
+    /// Appends custom configuration to each new or cloned ModelProto.
     /// </summary>
     public ItemProtoBuilder ConfigureModel(Action<ModelProto> configure)
     {
@@ -240,19 +235,23 @@ public sealed class ItemProtoBuilder
             return this;
         }
 
-        if (!sourceModelIndex.HasValue || !clonedModelIndex.HasValue)
+        if (models.Length == 0) throw new InvalidOperationException("Create or clone a building before configuring its model.");
+        foreach (var model in models)
         {
-            throw new InvalidOperationException("ConfigureModel can only be used on a building created with CloneBuilding.");
+            int id = model.ID;
+            try
+            {
+                configure(model);
+                if (model.ID != id) throw new InvalidOperationException($"Cannot change assigned model ID {id}.");
+            }
+            finally { model.ID = id; }
         }
-
-        configureModel += configure;
-        RegisterModelDescriptor();
         return this;
     }
 
     /// <summary>
-    /// 为通过 CloneBuilding 自动克隆出的 PrefabDesc 追加自定义配置。
-    /// Appends custom configuration to the cloned PrefabDesc created by CloneBuilding.
+    /// 为新建或克隆的 PrefabDesc 追加自定义配置。
+    /// Appends custom configuration to each new or cloned PrefabDesc.
     /// </summary>
     public ItemProtoBuilder ConfigurePrefab(Action<PrefabDesc> configure)
     {
@@ -261,13 +260,8 @@ public sealed class ItemProtoBuilder
             return this;
         }
 
-        if (!sourceModelIndex.HasValue || !clonedModelIndex.HasValue)
-        {
-            throw new InvalidOperationException("ConfigurePrefab can only be used on a building created with CloneBuilding.");
-        }
-
-        configurePrefab += configure;
-        RegisterModelDescriptor();
+        if (models.Length == 0) throw new InvalidOperationException("Create or clone a building before configuring its prefab.");
+        foreach (var model in models) ModelRuntime.OnPrefab(model, configure);
         return this;
     }
 
@@ -287,21 +281,6 @@ public sealed class ItemProtoBuilder
     public static implicit operator ItemProto(ItemProtoBuilder builder)
     {
         return builder.Proto;
-    }
-
-    internal void RegisterModelDescriptor()
-    {
-        if (!sourceModelIndex.HasValue || !clonedModelIndex.HasValue)
-        {
-            return;
-        }
-
-        DspCore.Models.Register(new ModelDescriptor(
-            ownerModGuid,
-            sourceModelIndex.Value,
-            clonedModelIndex.Value,
-            configureModel,
-            configurePrefab));
     }
 
     internal static ItemProto CloneItemFields(ItemProto source)

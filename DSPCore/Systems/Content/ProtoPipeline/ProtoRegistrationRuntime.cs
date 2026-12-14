@@ -80,6 +80,7 @@ internal static class ProtoRegistrationRuntime
         RunCacheStep("Model orders", ModelProto.InitModelOrders);
         RunCacheStep("Registered proto preload", PreloadRegisteredProtos);
         RunCacheStep("PrefabDesc array", ModelRuntime.RebuildPrefabDescArray);
+        RunCacheStep("Model colliders", RaycastLogic.LoadStatic);
         RunCacheStep("Item fuel needs", ItemProto.InitFuelNeeds);
         RunOptionalStaticStep("Item catalyst needs", typeof(ItemProto), "InitCatalystNeeds");
         RunOptionalStaticStep("Item catalyst ability", typeof(ItemProto), "InitCatalystAbilityById");
@@ -148,6 +149,12 @@ internal static class ProtoRegistrationRuntime
             if (model.prefabDesc == null)
             {
                 SafePreload(model, "Preload");
+            }
+            try { ModelRuntime.ConfigurePrefab(model); }
+            catch (Exception ex)
+            {
+                DspCore.Errors.ReportException("DSPCore.ModelRuntime", ex, new ErrorDiagnosticContext(ProtoId: model.ID));
+                DspCore.Logger?.LogError($"Failed to configure model {model.ID}: {ex}");
             }
         }
 
@@ -479,7 +486,12 @@ internal static class ProtoRegistrationRuntime
             .Where(item => item.Proto is T)
             .ToArray();
         var indices = IndexById(list);
-        StableProtoIdRuntime.Resolve(phaseEntries, indices.Keys);
+        foreach (var entry in phaseEntries)
+        {
+            int id = ((T)entry.Proto).ID;
+            StableProtoIdRuntime.Validate(entry, id, indices.ContainsKey(id));
+        }
+        var added = phaseEntries.Where(e => !indices.ContainsKey(((T)e.Proto).ID)).ToArray();
         EnsureNoImplicitDuplicateIds(indices, phaseEntries, phase, typeof(T));
 
         foreach (var proto in protos)
@@ -516,6 +528,12 @@ internal static class ProtoRegistrationRuntime
         protoSet.dataArray = list.ToArray();
         RebuildDataIndices(protoSet);
         if (protoSet is ModelProtoSet models) models.OnAfterDeserialize();
+        foreach (var entry in added)
+        {
+            var proto = (T)entry.Proto;
+            string binding = proto is ModelProto model ? model.PrefabPath ?? string.Empty : string.Empty;
+            StableProtoIdRuntime.Activate(entry.Kind, proto.ID, entry.OwnerModGuid, binding);
+        }
     }
 
     private static void EnsureNoImplicitDuplicateIds(

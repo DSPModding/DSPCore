@@ -53,8 +53,8 @@ DSPCore 是戴森球计划模组的新通用底层标准。它不是个人命名
 - Never inject fields into `EntityData` in `DSPCore.Preloader`. Vanilla `EntityData` is 100% pure value types and `PlanetFactory.entityPool[]` can scale past 1M entities; adding fields bloats every belt/building, and adding any reference field forces GC scans over the entire pool. Per-entity component storage belongs in lazily allocated per-planet sparse arrays (`EntityLifecycleRuntime`).
 - 禁止在 `DSPCore.Preloader` 中向 `EntityData` 注入字段。原版 `EntityData` 全部为纯值类型且 `PlanetFactory.entityPool[]` 后期可达百万级实体；加字段会放大全星区内存，加任何引用字段还会迫使 GC 扫描整块数组。实体组件存储必须放在按星球按需分配的稀疏表中（`EntityLifecycleRuntime`）。
 
-- Keep auto-allocated Item, Recipe, Tech, and Tutorial IDs strictly `< 12000` (`SafeCustomIdStart = 9000`, `MaxVanillaProtoId = 11999`; Signals `<= 59999`) because 50+ vanilla DSP methods hardcode `12000`. Cross-mod symbolic references use `"modGuid:key"`.
-- 自动分配的物品、配方、科技和指引 ID 必须严格保持 `< 12000`（`SafeCustomIdStart = 9000`、`MaxVanillaProtoId = 11999`；信号 `<= 59999`），因为 50+ 处原版 DSP 方法硬编码了 `12000`。跨模组符号引用统一使用 `"modGuid:key"`。
+- Keep items, recipes, techs and tutorials below 12000. Prefer recipes below 10000 to avoid overlapping history keys. Model ranges end at 2047 and prefer 1000..1499 because AstroKillStat loops through maxModelIndex. Standalone SignalProto IDs are below 1000. Encoded signals go up to 59999. Use `modGuid:key` across mods.
+- 物品、配方、科技和教程编号低于 12000。配方优先低于 10000，避免历史计数键重叠。模型连续段最大到 2047，优先使用 1000..1499，因为 AstroKillStat 每帧遍历至 maxModelIndex。独立 SignalProto 编号低于 1000，编码后的通用信号最大为 59999。跨模组使用 `modGuid:key`。
 
 - Keep per-frame hooks (`DSPCorePlugin.Update`, `UIBuildMenu._OnUpdate`, `UI*Picker.TestMouseIndex`) and 60Hz × N-planet hooks (`PowerSystem.GameTick`, `FactorySystem.GameTick`, `FactorySystem.GameTickLabOutputToNext`, `SpaceSector.GameTick`) zero-allocation on the steady path: avoid per-frame LINQ, `GameObject.Find`, string concatenation, `Dictionary` copies, or uncached reflection boxing. Prefer versioned snapshots, dirty checks, active-hook counters, `factory.index` fast tables, and `DynamicMethod` field accessors.
 - 每帧钩子（`DSPCorePlugin.Update`、`UIBuildMenu._OnUpdate`、`UI*Picker.TestMouseIndex`）与 60Hz × N 星球钩子（`PowerSystem.GameTick`、`FactorySystem.GameTick`、`FactorySystem.GameTickLabOutputToNext`、`SpaceSector.GameTick`）稳态路径必须保持零分配：禁止在每帧热路径做 LINQ、`GameObject.Find`、字符串拼接、`Dictionary` 拷贝或无缓存反射装箱；优先使用带版本号的快照、脏比对、活跃钩子计数、`factory.index` 直达表和 `DynamicMethod` 字段访问器。
@@ -76,7 +76,7 @@ Primary verification:
 dotnet build DSPCore.sln
 ```
 
-Run the logic tests (33 suites) for changes to StableIds, fluent Builders, Interop, topological ordering, ModContext, BuildBar conflicts/caching, KeyBind caching, Options import/export or reactive entries, save blocks, automatic/collection or global saves, localization lookup, resource roots, icon loading or binding, virtual icon mounts, stack capacities, Cargo table modifiers, item or recipe types, cross-planet assembler recipe filtering, picker layout, blueprint parameter blocks, entity/planet/star/galaxy lifecycle or sparse lookup, model deep-clone projection, or legacy takeover policies:
+Run the logic tests for changes to StableIds, fluent Builders, Interop, topological ordering, ModContext, BuildBar conflicts/caching, KeyBind caching, Options import/export or reactive entries, save blocks, automatic/collection or global saves, localization lookup, resource roots, icon loading or binding, virtual icon mounts, stack capacities, Cargo table modifiers, item or recipe types, cross-planet assembler recipe filtering, picker layout, blueprint parameter blocks, entity/planet/star/galaxy lifecycle or sparse lookup, model deep-clone projection, or legacy takeover policies:
 
 ```bash
 tests/run-logic-tests.sh

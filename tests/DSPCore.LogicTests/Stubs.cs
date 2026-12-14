@@ -270,6 +270,8 @@ public sealed class TechProto : Proto
 
 public sealed class TutorialProto : Proto
 {
+    public string LayoutFileName = "", DeterminatorName = "";
+    public long[] DeterminatorParams = [];
     public int PreloadCalls;
     private UnityEngine.Sprite? _iconSprite;
 
@@ -283,6 +285,8 @@ public sealed class TutorialProto : Proto
 
 public sealed class SignalProto : Proto
 {
+    public int GridIndex;
+    public string IconPath = "", IconTag = "";
     public int PreloadCalls;
     private UnityEngine.Sprite? _iconSprite;
 
@@ -816,8 +820,15 @@ public sealed class FactoryModel
     public FactoryStorage? factoryStorage;
 }
 
+public static class RaycastLogic
+{
+    public static void LoadStatic() { }
+}
+
 public sealed class SpaceSector
 {
+    public static PrefabDesc[]? PrefabDescByModelIndex;
+    public static void InitPrefabDescArray() => PrefabDescByModelIndex = PlanetFactory.PrefabDescByModelIndex;
     public GalaxyData? galaxy;
 
     public void GameTick(long time)

@@ -1,6 +1,8 @@
 # 模型和预制体
 
-已有预制体路径时，调用 `data.AddBuildingModel(item, id, prefabPath, descFields)` 绑定物品与独立模型。编号范围为 1 到 2047。DSPCore 重建模型索引，预加载后再生成星球工厂的预制体缓存。
+`data.AddBuildingModel(item, "tower", prefabPath, descFields)` 根据稳定键分配编号。预制体须能通过游戏的资源路径加载。`data.RegisterModel` 和 `data.RegisterSignal` 接受原型与 `ProtoStableId`。可用 `FindModel`、`FindSignal` 或 `TryResolveModelId`、`TryResolveSignalId` 按键查找。模型完成加载后同时刷新星球、太空和射线碰撞缓存。
+
+需要固定编号时，调用 `data.AddBuildingModel(item, id, prefabPath, descFields)` 绑定物品与独立模型。编号范围为 1 到 2047。DSPCore 重建模型索引，预加载后再生成星球工厂的预制体缓存。
 
 `AddBuildingModel` 保留物品已有的分类，包括物流和防御。只有 `EItemType.Unknown` 会补成 `EItemType.Production`。
 
@@ -17,10 +19,10 @@ Models 模块让模组声明从已有 `ModelProto` 克隆出新模型，并在�
 
 ```csharp
 sourceModel.CloneAsModel(
-    modelIndex: 9554,
+    modelIndex: 1454,
     ownerModGuid: "com.example.my-mod",
     configureModel: static model => model.Name = "Example Cloned Model",
-    configurePrefab: static prefab => prefab.modelIndex = 9554);
+    configurePrefab: static prefab => prefab.modelIndex = 1454);
 ```
 
 `CloneAsModel(...)` 使用当前 `ModelProto.ID` 作为来源模型索引。运行时会从 LDB 重新读取来源模型并创建 clone，因此这个调用只登记声明，不会立刻返回新模型实例。
@@ -30,7 +32,7 @@ sourceModel.CloneAsModel(
 ```csharp
 Models.CloneModel(
     sourceModelIndex: 230,
-    modelIndex: 9554,
+    modelIndex: 1454,
     ownerModGuid: "com.example.my-mod");
 ```
 

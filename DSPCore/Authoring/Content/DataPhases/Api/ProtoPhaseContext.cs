@@ -6,7 +6,7 @@ namespace DSPCore;
 /// 提供某个原型数据阶段内的注册上下文。
 /// Provides the registration context for one proto data phase.
 /// </summary>
-public sealed class ProtoPhaseContext
+public sealed partial class ProtoPhaseContext
 {
     internal ProtoPhaseContext(string ownerModGuid, CoreDataPhase phase, ProtoRegistryFacade registry)
     {
@@ -494,19 +494,14 @@ public sealed class ProtoPhaseContext
         }
 
         clone.ID = 0;
-        int? srcModel = null;
-        int? dstModel = null;
-        if (source.ModelIndex > 0)
+        var models = CloneModels(source, stableKey, modelIndex);
+        if (models.Length != 0)
         {
-            srcModel = source.ModelIndex;
-            dstModel = ProtoBuilderResolutionRuntime.AllocateFreeModelIndex(modelIndex);
-            clone.ModelIndex = dstModel.Value;
+            clone.ModelIndex = models[0].ID;
+            clone.ModelCount = models.Length;
         }
-
         RegisterItem(clone, ProtoStableId.Of(stableKey, preferredId));
-        var builder = new ItemProtoBuilder(OwnerModGuid, stableKey, clone, srcModel, dstModel);
-        builder.RegisterModelDescriptor();
-        return builder;
+        return new ItemProtoBuilder(OwnerModGuid, stableKey, clone, models);
     }
 
     /// <summary>

@@ -15,6 +15,17 @@ namespace ExampleMod;
 // - Keep stable keys machine-readable and independent from localization text.
 public static class StableProtoIdentityExample
 {
+    public static void RegisterBuilding(string prefabPath, string iconPath, int gridIndex)
+    {
+        ProtoRegistration.Data("com.example.my-mod", data =>
+        {
+            data.CreateBuilding("tower", prefabPath, "观测塔", "Observation tower");
+            data.CloneBuilding("tower-mk2", "tower", "观测塔二型", "Observation tower II");
+            data.CreateSignal("tower-ready", iconPath, gridIndex);
+            data.RegisterLegacyBuildingModel("tower", "tower", 651, "tower-save-v1");
+        });
+    }
+
     public static void Register(ItemProto itemProto, RecipeProto recipeProto, TabSlot tab)
     {
         ProtoRegistration.Data("com.example.my-mod", data =>

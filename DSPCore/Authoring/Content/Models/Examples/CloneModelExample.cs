@@ -20,7 +20,7 @@ internal static class CloneModelExample
     {
         // When you already have the source model object, use the object-centric extension.
         sourceModel.CloneAsModel(
-            modelIndex: 9554,
+            modelIndex: 1454,
             ownerModGuid: "com.example.my-mod",
             configureModel: static model =>
             {
@@ -28,13 +28,13 @@ internal static class CloneModelExample
             },
             configurePrefab: static prefab =>
             {
-                prefab.modelIndex = 9554;
+                prefab.modelIndex = 1454;
             });
 
         // If only the source model index is available, the static short entry remains valid.
         Models.CloneModel(
             sourceModelIndex: 230,
-            modelIndex: 9555,
+            modelIndex: 1455,
             ownerModGuid: "com.example.my-mod");
     }
 }

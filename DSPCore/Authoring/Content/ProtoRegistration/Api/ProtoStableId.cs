@@ -39,6 +39,8 @@ public sealed class ProtoStableId
     /// </summary>
     public string Key { get; }
 
+    internal int RangeLength { get; init; } = 1;
+
     /// <summary>
     /// 优先使用的 int ID；小于等于 0 时只自动分配。
     /// Preferred int ID; values less than or equal to zero mean allocation only.

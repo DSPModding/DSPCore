@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using BepInEx;
 
 namespace DSPCore;
@@ -11,55 +12,58 @@ internal static class StableProtoIdRuntime
 {
     internal const int SafeCustomIdStart = 9000;
     internal const int MaxVanillaProtoId = 11999;
-    internal const int MaxSignalProtoId = 59999;
-    private const int MinFallbackId = 100;
+    internal const int MaxSignalProtoId = 999;
     private const string MappingRelativePath = "DSPCore/StableProtoIds.tsv";
     private static readonly object SyncRoot = new();
-    private static readonly Dictionary<string, int> Mappings = new(StringComparer.Ordinal);
-    private static readonly Dictionary<(ProtoKind Kind, int RuntimeId), (string OwnerModGuid, string StableKey)> ReverseMappings = new();
-    private static Dictionary<ProtoKind, HashSet<int>>? batchLdbIdsByKind;
-    private static Dictionary<ProtoKind, int>? batchNextCandidateByKind;
-    private static bool loaded;
-    private static bool dirty;
+    private static readonly Dictionary<string, int> Persisted = new(StringComparer.Ordinal);
+    private static readonly Dictionary<(ProtoKind, int), string> Reserved = new();
+    private static readonly Dictionary<string, ProtoIdEntry> Assigned = new(StringComparer.Ordinal);
+    private static readonly Dictionary<(ProtoKind, int), ProtoIdEntry> Reverse = new();
+    private static readonly Dictionary<(ProtoKind, int), ProtoIdEntry> Active = new();
+    private static readonly Dictionary<ProtoKind, HashSet<int>> LdbIds = new();
+    internal static readonly List<LegacyProtoId> Legacy = new();
+    internal static IProtoIdAssignmentPolicy Policy { get; set; } = new ProtoIdAllocationPolicy();
+    private static ProtoIdSnapshot? snapshot;
+    private static bool loaded, dirty;
     private static int batchDepth;
 
-    public static void Initialize()
+    public static void Initialize() => DspCore.Saves.Register("DSPCore.StableProtoIds", new StableProtoIdSaveHandler(), CoreLoadOrder.Preload);
+
+    internal static ProtoIdSnapshot Snapshot
     {
-        DspCore.Saves.Register("DSPCore.StableProtoIds", new StableProtoIdSaveHandler(), CoreLoadOrder.Preload);
+        get { lock (SyncRoot) return snapshot ??= new ProtoIdSnapshot(Active.Values); }
     }
 
-    public static void BeginBatch()
+    internal static ProtoIdEntry? ResolveAlias(ProtoIdEntry saved)
     {
         lock (SyncRoot)
         {
-            if (batchDepth == 0)
-            {
-                batchLdbIdsByKind = new Dictionary<ProtoKind, HashSet<int>>();
-                batchNextCandidateByKind = new Dictionary<ProtoKind, int>();
-            }
-
-            batchDepth++;
+            if (!Assigned.TryGetValue(Key(saved.Kind, saved.OwnerModGuid, saved.StableKey), out var assigned)) return null;
+            return Snapshot.Find(assigned.Identity);
         }
     }
+
+    internal static void RegisterLegacy(LegacyProtoId entry)
+    {
+        ProtoIdSnapshot.CheckName(entry.Migration);
+        ProtoIdSnapshot.CheckName(entry.StableKey);
+        if (entry.ItemKey != null) ProtoIdSnapshot.CheckName(entry.ItemKey);
+        if (entry.SavedId <= 0 || GetMaxSafeId(entry.Kind) == 0) throw new ArgumentOutOfRangeException(nameof(entry));
+        if (Legacy.Contains(entry)) return;
+        if (Legacy.Any(e => e.Kind == entry.Kind && e.Migration == entry.Migration && e.SavedId == entry.SavedId && e.ItemKey == entry.ItemKey && e.OwnerModGuid == entry.OwnerModGuid))
+            throw new InvalidOperationException($"Ambiguous legacy mapping for {entry}.");
+        Legacy.Add(entry);
+    }
+
+    public static void BeginBatch() { lock (SyncRoot) batchDepth++; }
 
     public static void EndBatch()
     {
         lock (SyncRoot)
         {
-            if (batchDepth > 0)
-            {
-                batchDepth--;
-            }
-
-            if (batchDepth == 0)
-            {
-                batchLdbIdsByKind = null;
-                batchNextCandidateByKind = null;
-                if (dirty)
-                {
-                    SaveUnlocked();
-                }
-            }
+            if (batchDepth > 0 && --batchDepth > 0) return;
+            LdbIds.Clear();
+            FlushIfDirty();
         }
     }
 
@@ -67,33 +71,29 @@ internal static class StableProtoIdRuntime
     {
         lock (SyncRoot)
         {
-            if (dirty)
+            if (!dirty) return;
+            string path = Path.Combine(Paths.ConfigPath, MappingRelativePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            SaveRuntime.WriteAtomically(path, stream =>
             {
-                SaveUnlocked();
-            }
+                using var writer = new StreamWriter(stream, new UTF8Encoding(false), 4096, true);
+                writer.WriteLine("# kind\townerModGuid\tstableKey\truntimeId");
+                foreach (var pair in Persisted.OrderBy(p => p.Key, StringComparer.Ordinal))
+                    writer.WriteLine(pair.Key + "\t" + pair.Value.ToString(CultureInfo.InvariantCulture));
+            });
+            dirty = false;
         }
     }
 
     public static bool TryResolveId(ProtoKind kind, string ownerModGuid, string stableKey, out int runtimeId)
     {
-        if (string.IsNullOrWhiteSpace(ownerModGuid) || string.IsNullOrWhiteSpace(stableKey))
-        {
-            runtimeId = 0;
-            return false;
-        }
-
         lock (SyncRoot)
         {
-            EnsureLoadedUnlocked();
-            var key = MakeKey(kind, ownerModGuid, stableKey);
-            if (Mappings.TryGetValue(key, out var mapped) && IsValidRuntimeId(kind, mapped))
-            {
-                runtimeId = mapped;
-                return true;
-            }
-
             runtimeId = 0;
-            return false;
+            if (string.IsNullOrWhiteSpace(ownerModGuid) || string.IsNullOrWhiteSpace(stableKey) ||
+                !Assigned.TryGetValue(Key(kind, ownerModGuid, stableKey), out var entry)) return false;
+            runtimeId = entry.RuntimeId;
+            return true;
         }
     }
 
@@ -101,516 +101,206 @@ internal static class StableProtoIdRuntime
     {
         lock (SyncRoot)
         {
-            EnsureLoadedUnlocked();
-            if (ReverseMappings.TryGetValue((kind, runtimeId), out var entry))
+            Reverse.TryGetValue((kind, runtimeId), out var entry);
+            ownerModGuid = entry?.OwnerModGuid ?? string.Empty;
+            stableKey = entry?.StableKey ?? string.Empty;
+            return entry != null;
+        }
+    }
+
+    internal static int GetMaxSafeId(ProtoKind kind) => ProtoIdAllocationPolicy.Maximum(kind);
+    internal static bool IsValidRuntimeId(ProtoKind kind, int id) => id > 0 && id <= GetMaxSafeId(kind);
+    private static string Key(ProtoKind kind, string owner, string key) => kind + "\t" + owner.Trim() + "\t" + key.Trim();
+
+    public static int ResolveForRegistration(ProtoKind kind, string ownerModGuid, ProtoStableId stableId,
+        int currentId, IReadOnlyCollection<int> registeredIds, int count = 1)
+    {
+        lock (SyncRoot)
+        {
+            string owner = ownerModGuid.Trim();
+            ProtoIdSnapshot.CheckName(owner);
+            int max = GetMaxSafeId(kind);
+            if (count < 1 || count > max || (kind != ProtoKind.Model && count != 1)) throw new ArgumentOutOfRangeException(nameof(count));
+            EnsureLoaded();
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var name in new[] { stableId.Key }.Concat(stableId.Aliases))
             {
-                ownerModGuid = entry.OwnerModGuid;
-                stableKey = entry.StableKey;
+                ProtoIdSnapshot.CheckName(name);
+                if (name.StartsWith("#fixed/", StringComparison.Ordinal) || name.StartsWith("#variant/", StringComparison.Ordinal)) throw new ArgumentException("Reserved stable key prefix #fixed/ or #variant/.");
+                names.Add(Key(kind, owner, name));
+                for (int i = 1; i < count; i++) names.Add(Key(kind, owner, "#variant/" + i.ToString(CultureInfo.InvariantCulture) + "/" + name));
+            }
+            string key = Key(kind, owner, stableId.Key);
+            if (Assigned.TryGetValue(key, out var previous) && previous.StableKey == stableId.Key &&
+                previous.Count == count && !registeredIds.Contains(previous.RuntimeId)) return previous.RuntimeId;
+            if (names.Any(Assigned.ContainsKey)) throw new InvalidOperationException($"Duplicate stable identity or alias {kind} {owner}:{stableId.Key}.");
+
+            var used = GetLdbIds(kind);
+            var registered = registeredIds as HashSet<int> ?? new HashSet<int>(registeredIds);
+            bool Available(int start)
+            {
+                if (start <= 0 || start > max - count + 1) return false;
+                for (int i = start; i < start + count; i++)
+                {
+                    if (used.Contains(i) || registered.Contains(i) || Reverse.ContainsKey((kind, i)) ||
+                        ProtoIdAllocationPolicy.Reserved(kind, i) ||
+                        (kind == ProtoKind.Model && DspCore.Models.Contains(i)) ||
+                        (Reserved.TryGetValue((kind, i), out var holder) && !names.Contains(holder))) return false;
+                }
                 return true;
             }
 
-            ownerModGuid = string.Empty;
-            stableKey = string.Empty;
-            return false;
+            int id = 0;
+            foreach (string name in new[] { stableId.Key }.Concat(stableId.Aliases))
+            {
+                if (!Persisted.TryGetValue(Key(kind, owner, name), out int old)) continue;
+                if (Available(old)) { id = old; break; }
+                DspCore.Logger?.LogWarning($"Reallocating occupied or invalid {kind} {owner}:{name} ({old}).");
+            }
+            int preferred = stableId.PreferredId > 0 ? stableId.PreferredId : currentId;
+            if (id == 0 && Available(preferred)) id = preferred;
+            if (id == 0)
+            {
+                if (preferred > 0) DspCore.Logger?.LogWarning($"Preferred {kind} ID {preferred} unavailable for {owner}:{stableId.Key}.");
+                id = Policy.Assign(kind, owner, stableId.Key, count, Available);
+                if (!Available(id)) throw new InvalidOperationException($"Assignment policy returned occupied {kind} {id}.");
+            }
+
+            var entry = new ProtoIdEntry(kind, owner, stableId.Key, id, count);
+            foreach (string name in names)
+            {
+                if (!name.Contains("\t#variant/")) Assigned.Add(name, entry);
+                if (Persisted.TryGetValue(name, out int old) && (name != key || old != id))
+                {
+                    if (Reserved.TryGetValue((kind, old), out var holder) && holder == name) Reserved.Remove((kind, old));
+                    Persisted.Remove(name);
+                    dirty = true;
+                }
+            }
+            for (int i = 0; i < count; i++)
+            {
+                Reverse.Add((kind, id + i), entry);
+                // 每个变体都占一行，旧版 TSV 读取器也能为晚注册的模型保留整段。
+                string slotKey = i == 0 ? key : Key(kind, owner, "#variant/" + i.ToString(CultureInfo.InvariantCulture) + "/" + stableId.Key);
+                if (!Persisted.TryGetValue(slotKey, out int old) || old != id + i) dirty = true;
+                Persisted[slotKey] = id + i;
+                Reserved[(kind, id + i)] = slotKey;
+            }
+            if (batchDepth == 0) FlushIfDirty();
+            return id;
         }
     }
 
-    public static IReadOnlyList<StableProtoMappingRecord> GetMappingsSnapshot()
+    // 注册时已向调用方返回编号。最终写入只能确认它，重新分配会使已建立的引用失效。
+    internal static void Validate(ProtoRegistrationEntry entry, int id, bool exists)
     {
+        if (entry.Kind == ProtoKind.Unknown) return;
+        if (!IsValidRuntimeId(entry.Kind, id) || (!exists && ProtoIdAllocationPolicy.Reserved(entry.Kind, id))) throw new InvalidOperationException($"Invalid {entry.Kind} ID {id} for {entry.OwnerModGuid}.");
+        if (entry.StableId != null && (exists || !TryResolveId(entry.Kind, entry.OwnerModGuid, entry.StableId.Key, out int expected) || expected != id))
+            throw new InvalidOperationException($"Stable {entry.Kind} {entry.OwnerModGuid}:{entry.StableId.Key} lost its assigned ID {id}.");
+    }
+
+    internal static void Activate(ProtoKind kind, int id, string owner, string binding = "")
+    {
+        if (kind == ProtoKind.Unknown) return;
         lock (SyncRoot)
         {
-            EnsureLoadedUnlocked();
-            var result = new List<StableProtoMappingRecord>(Mappings.Count);
-            foreach (var pair in Mappings.OrderBy(item => item.Key, StringComparer.Ordinal))
-            {
-                if (TryParseKey(pair.Key, out var kind, out var ownerModGuid, out var stableKey))
-                {
-                    result.Add(new StableProtoMappingRecord(kind, ownerModGuid, stableKey, pair.Value));
-                }
-            }
-
-            return result;
+            var entry = Reverse.TryGetValue((kind, id), out var assigned) ? assigned :
+                new ProtoIdEntry(kind, owner.Trim(), "#fixed/" + id.ToString(CultureInfo.InvariantCulture), id);
+            if (id != entry.RuntimeId) return;
+            Active[(kind, id)] = entry with { Binding = binding };
+            snapshot = null;
         }
     }
 
-    public static void Resolve(IReadOnlyList<ProtoRegistrationEntry> entries, IReadOnlyCollection<int> existingIds)
+    private static HashSet<int> GetLdbIds(ProtoKind kind)
     {
-        lock (SyncRoot)
+        if (LdbIds.TryGetValue(kind, out var cached)) return cached;
+        Proto[]? array = kind switch
         {
-            EnsureLoadedUnlocked();
-            var used = new HashSet<int>(existingIds.Where(id => id > 0));
-            var claimedStableKeys = new Dictionary<string, ProtoRegistrationEntry>(StringComparer.Ordinal);
-
-            foreach (var entry in entries)
-            {
-                if (entry.Proto is not Proto proto || entry.StableId == null)
-                {
-                    continue;
-                }
-
-                var key = MakeKey(entry.Kind, entry.OwnerModGuid, entry.StableId.Key);
-                if (claimedStableKeys.TryGetValue(key, out var previous))
-                {
-                    throw new InvalidOperationException(
-                        $"Stable proto key {key} is registered more than once by {previous.OwnerModGuid} and {entry.OwnerModGuid}.");
-                }
-
-                claimedStableKeys[key] = entry;
-                var resolved = ResolveOneUnlocked(entry, proto, key, used);
-                proto.ID = resolved;
-                used.Add(resolved);
-            }
-
-            if (dirty && batchDepth == 0)
-            {
-                SaveUnlocked();
-            }
-        }
-    }
-
-    public static int ResolveForRegistration(
-        ProtoKind kind,
-        string ownerModGuid,
-        ProtoStableId stableId,
-        int currentId,
-        IReadOnlyCollection<int> registeredIds)
-    {
-        lock (SyncRoot)
-        {
-            EnsureLoadedUnlocked();
-            var ldbUsed = GetOrBuildLdbUsedUnlocked(kind);
-            var registeredUsed = registeredIds as HashSet<int>;
-            if (registeredUsed == null)
-            {
-                registeredUsed = new HashSet<int>();
-                foreach (var id in registeredIds)
-                {
-                    if (id > 0)
-                    {
-                        registeredUsed.Add(id);
-                    }
-                }
-            }
-
-            var key = MakeKey(kind, ownerModGuid, stableId.Key);
-            if (Mappings.TryGetValue(key, out var mapped) && IsValidRuntimeId(kind, mapped) && !IsUsed(mapped, ldbUsed, registeredUsed))
-            {
-                IndexReverseUnlocked(kind, ownerModGuid, stableId.Key, mapped);
-                return mapped;
-            }
-
-            if (mapped > 0 && !IsValidRuntimeId(kind, mapped))
-            {
-                DspCore.Logger?.LogWarning(
-                    $"Stable proto key {key} had out-of-range runtime ID {mapped} (max safe ID for {kind} is {GetMaxSafeId(kind)}); reallocating.");
-            }
-
-            foreach (var alias in stableId.Aliases)
-            {
-                var aliasKey = MakeKey(kind, ownerModGuid, alias);
-                if (Mappings.TryGetValue(aliasKey, out mapped) && IsValidRuntimeId(kind, mapped) && !IsUsed(mapped, ldbUsed, registeredUsed))
-                {
-                    SetMappingUnlocked(kind, ownerModGuid, stableId.Key, mapped);
-                    if (batchDepth == 0)
-                    {
-                        SaveUnlocked();
-                    }
-
-                    return mapped;
-                }
-            }
-
-            var preferred = stableId.PreferredId > 0 ? stableId.PreferredId : currentId;
-            var resolved = IsAvailable(kind, preferred, ldbUsed, registeredUsed)
-                ? preferred
-                : Allocate(kind, ldbUsed, registeredUsed);
-
-            if (preferred > 0 && !IsValidRuntimeId(kind, preferred))
-            {
-                DspCore.Logger?.LogWarning(
-                    $"Preferred ID {preferred} for stable proto {key} exceeds safe vanilla limit {GetMaxSafeId(kind)}; allocated {resolved} instead.");
-            }
-
-            SetMappingUnlocked(kind, ownerModGuid, stableId.Key, resolved);
-            if (batchDepth == 0)
-            {
-                SaveUnlocked();
-            }
-
-            return resolved;
-        }
-    }
-
-    private static int ResolveOneUnlocked(ProtoRegistrationEntry entry, Proto proto, string key, HashSet<int> used)
-    {
-        var kind = entry.Kind;
-        if (Mappings.TryGetValue(key, out var mapped) && mapped > 0)
-        {
-            if (!IsValidRuntimeId(kind, mapped))
-            {
-                DspCore.Logger?.LogWarning(
-                    $"Stable proto key {key} had out-of-range runtime ID {mapped} (max safe ID for {kind} is {GetMaxSafeId(kind)}); reallocating.");
-            }
-            else if (used.Contains(mapped))
-            {
-                throw new InvalidOperationException($"Stable proto key {key} maps to occupied runtime ID {mapped}.");
-            }
-            else
-            {
-                IndexReverseUnlocked(kind, entry.OwnerModGuid, entry.StableId!.Key, mapped);
-                return mapped;
-            }
-        }
-
-        foreach (var alias in entry.StableId!.Aliases)
-        {
-            var aliasKey = MakeKey(kind, entry.OwnerModGuid, alias);
-            if (Mappings.TryGetValue(aliasKey, out mapped) && mapped > 0)
-            {
-                if (!IsValidRuntimeId(kind, mapped))
-                {
-                    DspCore.Logger?.LogWarning(
-                        $"Stable proto alias {aliasKey} had out-of-range runtime ID {mapped}; ignoring stale alias ID.");
-                    continue;
-                }
-
-                if (used.Contains(mapped))
-                {
-                    throw new InvalidOperationException($"Stable proto alias {aliasKey} maps to occupied runtime ID {mapped}.");
-                }
-
-                SetMappingUnlocked(kind, entry.OwnerModGuid, entry.StableId.Key, mapped);
-                return mapped;
-            }
-        }
-
-        var preferred = entry.StableId.PreferredId > 0 ? entry.StableId.PreferredId : proto.ID;
-        var resolved = IsAvailable(kind, preferred, used, null)
-            ? preferred
-            : Allocate(kind, used);
-        SetMappingUnlocked(kind, entry.OwnerModGuid, entry.StableId.Key, resolved);
-        return resolved;
-    }
-
-    internal static int GetMaxSafeId(ProtoKind kind)
-    {
-        return kind == ProtoKind.Signal ? MaxSignalProtoId : MaxVanillaProtoId;
-    }
-
-    internal static bool IsValidRuntimeId(ProtoKind kind, int id)
-    {
-        return id > 0 && id <= GetMaxSafeId(kind);
-    }
-
-    // Reserve persisted identities even when their owners register later in the batch.
-    private static bool IsAvailable(ProtoKind kind, int id, HashSet<int> primary, HashSet<int>? secondary)
-    {
-        return IsValidRuntimeId(kind, id) && !ReverseMappings.ContainsKey((kind, id)) && !IsUsed(id, primary, secondary);
-    }
-
-    private static bool IsUsed(int candidate, HashSet<int> primary, HashSet<int>? secondary)
-    {
-        return primary.Contains(candidate) || (secondary != null && secondary.Contains(candidate));
-    }
-
-    private static HashSet<int> GetOrBuildLdbUsedUnlocked(ProtoKind kind)
-    {
-        if (batchLdbIdsByKind != null && batchLdbIdsByKind.TryGetValue(kind, out var cached))
-        {
-            return cached;
-        }
-
+            ProtoKind.Item => LDB.items?.dataArray,
+            ProtoKind.Recipe => LDB.recipes?.dataArray,
+            ProtoKind.Tech => LDB.techs?.dataArray,
+            ProtoKind.Tutorial => LDB.tutorial?.dataArray,
+            ProtoKind.Signal => LDB.signals?.dataArray,
+            ProtoKind.Model => LDB.models?.dataArray,
+            _ => throw new ArgumentOutOfRangeException(nameof(kind))
+        };
         var used = new HashSet<int>();
-        AddLoadedLdbIds(kind, used);
-        if (batchLdbIdsByKind != null)
-        {
-            batchLdbIdsByKind[kind] = used;
-        }
-
+        if (array != null) foreach (var proto in array) if (proto != null) used.Add(proto.ID);
+        if (batchDepth > 0) LdbIds.Add(kind, used);
         return used;
     }
 
-    private static int Allocate(ProtoKind kind, HashSet<int> primaryUsed, HashSet<int>? secondaryUsed = null)
+    private static void EnsureLoaded()
     {
-        var maxSafeId = GetMaxSafeId(kind);
-        int startCandidate;
-        if (batchNextCandidateByKind != null && batchNextCandidateByKind.TryGetValue(kind, out var cachedCandidate))
+        if (loaded) return;
+        string path = Path.Combine(Paths.ConfigPath, MappingRelativePath);
+        if (File.Exists(path))
         {
-            startCandidate = cachedCandidate;
-        }
-        else
-        {
-            var highestInCustomRange = SafeCustomIdStart - 1;
-            foreach (var existing in primaryUsed)
+            foreach (string line in File.ReadAllLines(path))
             {
-                if (existing >= SafeCustomIdStart && existing <= maxSafeId && existing > highestInCustomRange)
+                if (string.IsNullOrWhiteSpace(line) || line.StartsWith("#", StringComparison.Ordinal)) continue;
+                var parts = line.Split('\t');
+                if (parts.Length != 4 || !Enum.TryParse(parts[0], out ProtoKind kind) || GetMaxSafeId(kind) == 0 ||
+                    !int.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out int id))
                 {
-                    highestInCustomRange = existing;
+                    DspCore.Logger?.LogWarning($"Invalid stable proto mapping in {path}: {line}");
+                    continue;
                 }
-            }
-
-            if (secondaryUsed != null)
-            {
-                foreach (var existing in secondaryUsed)
-                {
-                    if (existing >= SafeCustomIdStart && existing <= maxSafeId && existing > highestInCustomRange)
-                    {
-                        highestInCustomRange = existing;
-                    }
-                }
-            }
-
-            startCandidate = highestInCustomRange + 1;
-        }
-
-        for (var candidate = startCandidate; candidate <= maxSafeId; candidate++)
-        {
-            if (IsAvailable(kind, candidate, primaryUsed, secondaryUsed))
-            {
-                if (batchNextCandidateByKind != null)
-                {
-                    batchNextCandidateByKind[kind] = candidate + 1;
-                }
-
-                return candidate;
+                var key = Key(kind, parts[1], parts[2]);
+                if (Persisted.ContainsKey(key)) throw new InvalidDataException($"Duplicate stable key {key} in {path}.");
+                Persisted.Add(key, id);
+                if (!IsValidRuntimeId(kind, id)) continue;
+                if (Reserved.ContainsKey((kind, id))) DspCore.Logger?.LogWarning($"Multiple historical keys reserve {kind} {id}.");
+                else Reserved.Add((kind, id), key);
             }
         }
-
-        for (var candidate = SafeCustomIdStart; candidate < startCandidate && candidate <= maxSafeId; candidate++)
-        {
-            if (IsAvailable(kind, candidate, primaryUsed, secondaryUsed))
-            {
-                if (batchNextCandidateByKind != null)
-                {
-                    batchNextCandidateByKind[kind] = candidate + 1;
-                }
-
-                return candidate;
-            }
-        }
-
-        for (var candidate = SafeCustomIdStart - 1; candidate >= MinFallbackId; candidate--)
-        {
-            if (IsAvailable(kind, candidate, primaryUsed, secondaryUsed))
-            {
-                return candidate;
-            }
-        }
-
-        throw new InvalidOperationException(
-            $"No available runtime IDs remain for {kind} within DSP safe limit 1..{maxSafeId}.");
-    }
-
-    private static void AddLoadedLdbIds(ProtoKind kind, HashSet<int> used)
-    {
-        switch (kind)
-        {
-            case ProtoKind.Item:
-                CollectIds(LDB.items?.dataArray, used);
-                break;
-            case ProtoKind.Recipe:
-                CollectIds(LDB.recipes?.dataArray, used);
-                break;
-            case ProtoKind.Tech:
-                CollectIds(LDB.techs?.dataArray, used);
-                break;
-            case ProtoKind.Tutorial:
-                CollectIds(LDB.tutorial?.dataArray, used);
-                break;
-            case ProtoKind.Signal:
-                CollectIds(LDB.signals?.dataArray, used);
-                break;
-        }
-    }
-
-    private static void CollectIds<T>(T[]? protos, HashSet<int> used)
-        where T : Proto
-    {
-        if (protos == null)
-        {
-            return;
-        }
-
-        for (var i = 0; i < protos.Length; i++)
-        {
-            var proto = protos[i];
-            if (proto != null && proto.ID > 0)
-            {
-                used.Add(proto.ID);
-            }
-        }
-    }
-
-    private static void SetMappingUnlocked(ProtoKind kind, string ownerModGuid, string stableKey, int runtimeId)
-    {
-        var key = MakeKey(kind, ownerModGuid, stableKey);
-        if (Mappings.TryGetValue(key, out var oldId) && oldId != runtimeId
-            && ReverseMappings.TryGetValue((kind, oldId), out var old)
-            && old.OwnerModGuid == ownerModGuid.Trim() && old.StableKey == stableKey.Trim())
-        {
-            ReverseMappings.Remove((kind, oldId));
-        }
-
-        Mappings[key] = runtimeId;
-        IndexReverseUnlocked(kind, ownerModGuid, stableKey, runtimeId);
-        dirty = true;
-    }
-
-    private static void IndexReverseUnlocked(ProtoKind kind, string ownerModGuid, string stableKey, int runtimeId)
-    {
-        ReverseMappings[(kind, runtimeId)] = (ownerModGuid.Trim(), stableKey.Trim());
-    }
-
-    private static string MakeKey(ProtoKind kind, string ownerModGuid, string stableKey)
-    {
-        return kind + "\t" + ownerModGuid.Trim() + "\t" + stableKey.Trim();
-    }
-
-    private static bool TryParseKey(string key, out ProtoKind kind, out string ownerModGuid, out string stableKey)
-    {
-        var parts = key.Split('\t');
-        if (parts.Length >= 3 && Enum.TryParse(parts[0], out kind))
-        {
-            ownerModGuid = parts[1];
-            stableKey = parts[2];
-            return true;
-        }
-
-        kind = ProtoKind.Unknown;
-        ownerModGuid = string.Empty;
-        stableKey = string.Empty;
-        return false;
-    }
-
-    private static void EnsureLoadedUnlocked()
-    {
-        if (loaded)
-        {
-            return;
-        }
-
         loaded = true;
-        var path = GetPath();
-        if (!File.Exists(path))
-        {
-            return;
-        }
-
-        foreach (var line in File.ReadAllLines(path))
-        {
-            if (string.IsNullOrWhiteSpace(line) || line.StartsWith("#", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            var parts = line.Split('\t');
-            if (parts.Length < 4 || !int.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out var id))
-            {
-                continue;
-            }
-
-            var key = parts[0] + "\t" + parts[1] + "\t" + parts[2];
-            Mappings[key] = id;
-            if (Enum.TryParse<ProtoKind>(parts[0], out var kind) && IsValidRuntimeId(kind, id))
-            {
-                ReverseMappings[(kind, id)] = (parts[1], parts[2]);
-            }
-        }
-    }
-
-    private static void SaveUnlocked()
-    {
-        var path = GetPath();
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var lines = new List<string> { "# kind\townerModGuid\tstableKey\truntimeId" };
-        lines.AddRange(Mappings
-            .OrderBy(pair => pair.Key, StringComparer.Ordinal)
-            .Select(pair => pair.Key + "\t" + pair.Value.ToString(CultureInfo.InvariantCulture)));
-        File.WriteAllLines(path, lines);
-        dirty = false;
-    }
-
-    private static string GetPath()
-    {
-        return Path.Combine(Paths.ConfigPath, MappingRelativePath);
     }
 
     internal static void ResetForTests()
     {
         lock (SyncRoot)
         {
-            Mappings.Clear();
-            ReverseMappings.Clear();
-            batchLdbIdsByKind = null;
-            batchNextCandidateByKind = null;
-            loaded = false;
-            dirty = false;
+            Persisted.Clear(); Reserved.Clear(); Assigned.Clear(); Reverse.Clear(); Active.Clear(); LdbIds.Clear(); Legacy.Clear();
+            snapshot = null;
+            loaded = dirty = false;
             batchDepth = 0;
+            Policy = new ProtoIdAllocationPolicy();
         }
     }
 
     private sealed class StableProtoIdSaveHandler : ICoreSaveHandler
     {
-        private const int SaveVersion = 1;
-
         public void Export(BinaryWriter writer)
         {
-            var records = GetMappingsSnapshot();
-            writer.Write(SaveVersion);
-            writer.Write(records.Count);
-            for (var i = 0; i < records.Count; i++)
+            var entries = Snapshot.Entries;
+            writer.Write(1);
+            writer.Write(entries.Count);
+            foreach (var e in entries)
             {
-                var record = records[i];
-                writer.Write((int)record.Kind);
-                writer.Write(record.OwnerModGuid);
-                writer.Write(record.StableKey);
-                writer.Write(record.RuntimeId);
+                writer.Write((int)e.Kind);
+                writer.Write(e.OwnerModGuid);
+                writer.Write(e.StableKey);
+                writer.Write(e.RuntimeId);
             }
         }
 
         public void Import(BinaryReader reader)
         {
-            var version = reader.ReadInt32();
-            if (version > SaveVersion)
-            {
-                DspCore.Logger?.LogWarning($"DSPCore stable proto ID save version {version} is newer than runtime version {SaveVersion}.");
-            }
-
-            var count = reader.ReadInt32();
-            var mismatches = 0;
-            for (var i = 0; i < count; i++)
+            if (reader.ReadInt32() != 1) throw new InvalidDataException("Invalid stable ID block.");
+            int count = reader.ReadInt32();
+            for (int i = 0; i < count; i++)
             {
                 var kind = (ProtoKind)reader.ReadInt32();
-                var ownerModGuid = reader.ReadString();
-                var stableKey = reader.ReadString();
-                var savedId = reader.ReadInt32();
-                if (TryResolveId(kind, ownerModGuid, stableKey, out var currentId) && currentId != savedId)
-                {
-                    mismatches++;
-                    var subject = $"{kind}:{ownerModGuid}:{stableKey} saveId={savedId} runtimeId={currentId}";
-                    DspCore.Logger?.LogWarning($"Save stable proto ID mismatch: {subject}");
-                    DspCore.Diagnostics.Warn(
-                        ownerModGuid,
-                        "proto.stableId.saveMismatch",
-                        "Loaded save recorded a different runtime ID for a stable proto key than the current profile mapping.",
-                        subject);
-                }
-            }
-
-            if (mismatches > 0)
-            {
-                DspCore.Logger?.LogWarning($"Detected {mismatches} stable proto ID mapping mismatch(es) while loading save. Ensure the profile uses the matching DSPCore/StableProtoIds.tsv.");
+                string owner = reader.ReadString(), key = reader.ReadString();
+                int id = reader.ReadInt32();
+                if (TryResolveId(kind, owner, key, out int current) && current != id)
+                    DspCore.Diagnostics.Warn(owner, "proto.stableId.saveMismatch", "Saved proto ID differs from this profile.", $"{kind} {key} {id} -> {current}");
             }
         }
 
-        public void IntoOtherSave()
-        {
-        }
+        public void IntoOtherSave() { }
     }
 }
-
-internal readonly record struct StableProtoMappingRecord(
-    ProtoKind Kind,
-    string OwnerModGuid,
-    string StableKey,
-    int RuntimeId);

@@ -1,6 +1,8 @@
 # Models And Prefabs
 
-Use `data.AddBuildingModel(item, id, prefabPath, descFields)` to bind a distinct model to a building using a prefab path. Model IDs range from 1 to 2047. DSPCore rebuilds the model index and populates the factory prefab cache after preload.
+`data.AddBuildingModel(item, "tower", prefabPath, descFields)` allocates the ID by stable key. The game must be able to load the prefab at that resource path. `RegisterModel` and `RegisterSignal` accept a proto and a `ProtoStableId`. Use `FindModel`, `FindSignal`, `TryResolveModelId` or `TryResolveSignalId` for keyed lookups. Loading refreshes planetary, space and raycast caches.
+
+For fixed IDs, use `data.AddBuildingModel(item, id, prefabPath, descFields)` to bind a distinct model to a building using a prefab path. Model IDs range from 1 to 2047. DSPCore rebuilds the model index and populates the factory prefab cache after preload.
 
 `AddBuildingModel` preserves explicit item types, including logistics and defense. Only `EItemType.Unknown` defaults to `EItemType.Production`.
 
@@ -17,10 +19,10 @@ The Models module lets mods declare a new `ModelProto` cloned from an existing m
 
 ```csharp
 sourceModel.CloneAsModel(
-    modelIndex: 9554,
+    modelIndex: 1454,
     ownerModGuid: "com.example.my-mod",
     configureModel: static model => model.Name = "Example Cloned Model",
-    configurePrefab: static prefab => prefab.modelIndex = 9554);
+    configurePrefab: static prefab => prefab.modelIndex = 1454);
 ```
 
 `CloneAsModel(...)` uses the current `ModelProto.ID` as the source model index. Runtime re-reads the source model from LDB and creates the clone later, so this call only records a declaration and does not immediately return a new model instance.
@@ -30,7 +32,7 @@ If you only have the source model index, use:
 ```csharp
 Models.CloneModel(
     sourceModelIndex: 230,
-    modelIndex: 9554,
+    modelIndex: 1454,
     ownerModGuid: "com.example.my-mod");
 ```
 

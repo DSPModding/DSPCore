@@ -382,6 +382,12 @@ public sealed class ProtoAccessView
         return false;
     }
 
+    /// <summary>查找当前阶段可见的模型。Finds a model visible in this phase.</summary>
+    public ModelProto? FindModel(int id) => FindRegistered<ModelProto>(id, ProtoKind.Model) ?? LDB.models?.Select(id);
+
+    /// <summary>查找当前阶段可见的信号。Finds a signal visible in this phase.</summary>
+    public SignalProto? FindSignal(int id) => FindRegistered<SignalProto>(id, ProtoKind.Signal) ?? LDB.signals?.Select(id);
+
     private T? FindRegistered<T>(int id, ProtoKind kind)
         where T : Proto
     {

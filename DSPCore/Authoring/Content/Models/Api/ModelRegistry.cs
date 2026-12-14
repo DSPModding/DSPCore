@@ -8,7 +8,10 @@ namespace DSPCore;
 /// </summary>
 public sealed class ModelRegistry
 {
-    private readonly List<ModelDescriptor> descriptors = new();
+    private readonly Dictionary<int, ModelDescriptor> descriptors = new();
+    private readonly List<int> order = new();
+
+    internal bool Contains(int id) => descriptors.ContainsKey(id);
 
     /// <summary>
     /// 注册一个模型克隆声明。
@@ -17,8 +20,19 @@ public sealed class ModelRegistry
     /// <param name="descriptor">模型描述。Model descriptor.</param>
     public void Register(ModelDescriptor descriptor)
     {
-        descriptors.RemoveAll(item => item.ModelIndex == descriptor.ModelIndex);
-        descriptors.Add(descriptor);
+        int id = descriptor.ModelIndex;
+        if (id <= 0 || id >= ModelProto.MAX_ARRAY_SIZE) throw new System.ArgumentOutOfRangeException(nameof(descriptor));
+        if (descriptors.TryGetValue(id, out var other))
+        {
+            if (other.OwnerModGuid != descriptor.OwnerModGuid || other.SourceModelIndex != descriptor.SourceModelIndex)
+                throw new System.InvalidOperationException($"Model {id} already claimed by {other.OwnerModGuid} from {other.SourceModelIndex}.");
+        }
+        else
+        {
+            if (DspCore.ProtoRegistration.HasModel(id)) throw new System.InvalidOperationException($"Model {id} is registered as a proto.");
+            order.Add(id);
+        }
+        descriptors[id] = descriptor;
     }
 
     /// <summary>
@@ -28,6 +42,6 @@ public sealed class ModelRegistry
     /// <returns>模型描述集合。Model descriptor collection.</returns>
     public IReadOnlyList<ModelDescriptor> GetAll()
     {
-        return descriptors.ToArray();
+        return order.ConvertAll(id => descriptors[id]).ToArray();
     }
 }

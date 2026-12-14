@@ -1,0 +1,145 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace DSPCore;
+
+/// <summary>记录一个生效的原型身份与连续编号段。Records an active identity and its contiguous ID range.</summary>
+public sealed record ProtoIdEntry(ProtoKind Kind, string OwnerModGuid, string StableKey, int RuntimeId, int Count = 1, string Binding = "")
+{
+    internal (ProtoKind, string, string) Identity => (Kind, OwnerModGuid, StableKey);
+}
+
+/// <summary>提供按身份排序的只读原型快照。Provides an immutable snapshot sorted by identity.</summary>
+public sealed class ProtoIdSnapshot
+{
+    /// <summary>快照二进制协议版本。Identifies the binary snapshot protocol.</summary>
+    public const int ProtocolVersion = 1;
+    internal const int MaxBytes = 16 * 1024 * 1024;
+    private static readonly Encoding Utf8 = new UTF8Encoding(false, true);
+    private readonly Dictionary<(ProtoKind, int), ProtoIdEntry> byId = new();
+    private readonly Dictionary<(ProtoKind, string, string), ProtoIdEntry> byKey = new();
+
+    /// <summary>获取生效的主身份列表。Gets the active canonical identities.</summary>
+    public IReadOnlyList<ProtoIdEntry> Entries { get; }
+
+    /// <summary>获取规范二进制内容的 SHA-256 摘要。Gets the SHA-256 digest of the canonical binary payload.</summary>
+    public string Digest { get; }
+
+    /// <summary>验证身份唯一性、编号范围和重叠后生成快照。Builds a snapshot after validating identities, ranges and overlap.</summary>
+    public ProtoIdSnapshot(IEnumerable<ProtoIdEntry> entries)
+    {
+        Entries = Array.AsReadOnly(entries.OrderBy(e => e.Kind).ThenBy(e => e.OwnerModGuid, StringComparer.Ordinal)
+            .ThenBy(e => e.StableKey, StringComparer.Ordinal).ToArray());
+        foreach (var e in Entries)
+        {
+            CheckName(e.OwnerModGuid);
+            CheckName(e.StableKey);
+            if (e.Count < 1 || (e.Kind != ProtoKind.Model && e.Count != 1) || e.RuntimeId <= 0 ||
+                e.RuntimeId > ProtoIdAllocationPolicy.Maximum(e.Kind) - e.Count + 1 || byKey.ContainsKey(e.Identity))
+                throw new InvalidDataException($"Invalid or duplicate {e.Kind} identity {e.OwnerModGuid}:{e.StableKey} at {e.RuntimeId}.");
+            byKey.Add(e.Identity, e);
+            for (int i = 0; i < e.Count; i++)
+            {
+                var slot = (e.Kind, e.RuntimeId + i);
+                if (byId.ContainsKey(slot)) throw new InvalidDataException($"Overlapping {slot} in proto snapshot.");
+                byId.Add(slot, e);
+            }
+        }
+        using var data = new MemoryStream();
+        using var writer = new BinaryWriter(data, Utf8, true);
+        Write(writer);
+        if (data.Length > MaxBytes) throw new InvalidDataException("Proto snapshot exceeds 16 MiB.");
+        using var sha = SHA256.Create();
+        Digest = BitConverter.ToString(sha.ComputeHash(data.GetBuffer(), 0, (int)data.Length)).Replace("-", "");
+    }
+
+    internal static void CheckName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name != name.Trim() || name.IndexOfAny(new[] { '\t', '\r', '\n', '\0' }) >= 0 || Utf8.GetByteCount(name) > 1024)
+            throw new InvalidDataException("Expected a nonempty proto name of at most 1024 UTF-8 bytes without tabs or line breaks.");
+    }
+
+    internal ProtoIdEntry? Find(ProtoKind kind, int id) => byId.TryGetValue((kind, id), out var entry) ? entry : null;
+    internal ProtoIdEntry? Find((ProtoKind, string, string) key) => byKey.TryGetValue(key, out var entry) ? entry : null;
+
+    /// <summary>写出规范的快照数据。Writes the canonical snapshot payload.</summary>
+    public void Write(BinaryWriter writer)
+    {
+        void Text(string value)
+        {
+            var bytes = Utf8.GetBytes(value);
+            if (bytes.Length > 1024) throw new InvalidDataException("Proto snapshot string too long.");
+            writer.Write((ushort)bytes.Length);
+            writer.Write(bytes);
+        }
+        writer.Write(ProtocolVersion);
+        writer.Write(Entries.Count);
+        foreach (var e in Entries)
+        {
+            writer.Write((byte)e.Kind);
+            writer.Write(e.RuntimeId);
+            writer.Write(e.Count);
+            Text(e.OwnerModGuid);
+            Text(e.StableKey);
+            Text(e.Binding);
+        }
+    }
+
+    /// <summary>读取并验证一个快照。Reads and validates one snapshot.</summary>
+    public static ProtoIdSnapshot Read(BinaryReader reader)
+    {
+        int remaining = MaxBytes - 8;
+        string Text()
+        {
+            int size = reader.ReadUInt16();
+            remaining -= 2 + size;
+            if (size > 1024 || remaining < 0) throw new InvalidDataException("Invalid snapshot size.");
+            var bytes = reader.ReadBytes(size);
+            if (bytes.Length != size) throw new EndOfStreamException();
+            return Utf8.GetString(bytes);
+        }
+        if (reader.ReadInt32() != ProtocolVersion) throw new InvalidDataException("Unsupported proto snapshot protocol.");
+        int count = reader.ReadInt32();
+        if (count < 0 || count > 51042) throw new InvalidDataException("Invalid proto count.");
+        var entries = new ProtoIdEntry[count];
+        for (int i = 0; i < count; i++)
+        {
+            remaining -= 9;
+            var kind = (ProtoKind)reader.ReadByte();
+            int id = reader.ReadInt32();
+            int length = reader.ReadInt32();
+            entries[i] = new ProtoIdEntry(kind, Text(), Text(), id, length, Text());
+        }
+        return new ProtoIdSnapshot(entries);
+    }
+
+    /// <summary>逐项比较本地和远端身份。Compares local and remote identities entry by entry.</summary>
+    public ProtoIdComparison Compare(ProtoIdSnapshot remote) => new(this, remote);
+}
+
+/// <summary>列出身份缺失、编号和绑定差异。Lists missing identities, ID differences and binding changes.</summary>
+public sealed class ProtoIdComparison
+{
+    /// <summary>双方是否完全一致。Indicates whether both snapshots match exactly.</summary>
+    public bool Matches => Differences.Count == 0;
+    /// <summary>获取按主身份生成的差异说明。Gets differences grouped by canonical identity.</summary>
+    public IReadOnlyList<string> Differences { get; }
+
+    internal ProtoIdComparison(ProtoIdSnapshot local, ProtoIdSnapshot remote)
+    {
+        var differences = new List<string>();
+        foreach (var entry in local.Entries.Concat(remote.Entries.Where(e => local.Find(e.Identity) == null)))
+        {
+            var left = local.Find(entry.Identity);
+            var right = remote.Find(entry.Identity);
+            if (left == right) continue;
+            static string Format(ProtoIdEntry? e) => e == null ? "缺失" : $"{e.RuntimeId} × {e.Count} {e.Binding}".TrimEnd();
+            differences.Add($"{entry.Kind} {entry.OwnerModGuid}:{entry.StableKey} 本地 {Format(left)}，远端 {Format(right)}");
+        }
+        Differences = differences.AsReadOnly();
+    }
+}
