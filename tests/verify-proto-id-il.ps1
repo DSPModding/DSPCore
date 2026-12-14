@@ -42,3 +42,78 @@ try {
     Assert-IL 'Load path precedes world import' (Get-MethodIL GameSave LoadCurrentGame) 'ValidPathedFileName.*ValidFileName.*get_gameSaveFolder.*GameSave::saveExt.*GameData::Import\('
 }
 finally { $game.Dispose() }
+
+$core = Join-Path $paths.ProfileDir 'BepInEx/core'
+$managed = Join-Path $paths.DSPGameDir 'DSPGAME_Data/Managed'
+$dll = Join-Path $root 'DSPCore/bin/Debug/DSPCore.dll'
+$game = [Mono.Cecil.ModuleDefinition]::ReadModule((Join-Path $managed 'Assembly-CSharp.dll'))
+$plugin = [Mono.Cecil.ModuleDefinition]::ReadModule($dll)
+try {
+    $count = 0
+    foreach ($group in 'WorldIdPatches','FactoryIdPatches','StatisticIdPatches') {
+        $patches = $plugin.GetType("DSPCore.$group").Methods.CustomAttributes | Where-Object { $_.AttributeType.Name -eq 'HarmonyPatch' }
+        foreach ($patch in $patches) {
+            $name = $patch.ConstructorArguments[0].Value.FullName
+            $method = $patch.ConstructorArguments[1].Value
+            $il = Get-MethodIL $name $method
+            if (!$il -or $method -ne 'Import' -or $il -notmatch 'BinaryReader') { throw "Invalid target $name.$method" }
+            $count++
+        }
+        Write-Output "[PASS] $group $(@($patches).Count) import targets"
+    }
+    if ($count -ne 53) { throw "Expected 53 import postfixes, found $count" }
+    Assert-IL 'Entity struct read' (Get-MethodIL EntityData Import) 'UnsafeIO::Read<EntityData>'
+    Assert-IL 'Signs and entity order' (Get-MethodIL PlanetFactory Import) 'EntityData::Import.*UnsafeIO::Read<SignData>.*PrebuildData::Import.*PowerSystem::Import.*FactorySystem::Import.*PlanetTransport::Import'
+    Assert-IL 'Station data before traffic' (Get-MethodIL PlanetTransport Import) 'StationComponent::Import.*DispenserComponent::Import.*RefreshStationTraffic.*RefreshDispenserTraffic'
+    Assert-IL 'Property header reads history' (Get-MethodIL GameData ImportGamePropertyData) 'GamePrefsData::Import.*GameHistoryData::Import'
+    Assert-IL 'Stored product slots' (Get-MethodIL FactoryProductionStat Import) 'ProductStat::Import.*productIndices.*UnsafeIO::ReadInt32Array'
+    Assert-IL 'Stored traffic slots' (Get-MethodIL AstroTrafficStat Import) 'TrafficStat::Import.*itemIndices.*UnsafeIO::ReadInt32Array'
+    Assert-IL 'Indexed kill pool' (Get-MethodIL AstroKillStat Import) '2048.*killStatPool.*KillStat::Import'
+    Assert-IL 'Stored settings' (Get-MethodIL GamePrefsData Import) 'LoadReplicatorMultipliers.*LoadTutorialShowing.*LoadPickFilters.*LoadEnemyDropBans'
+    Assert-IL 'History resolves tech before queue' (Get-MethodIL GameHistoryData Import) 'LDB::get_techs.*::Select.*techStates.*set_currentTech.*techQueue.*totalProduction.*totalConsumption'
+    Assert-IL 'Assembly recipe and both inventory comparisons' (Get-MethodIL AssemblerComponent Import) 'ReadInt16.*::recipeId.*ReadInt32.*::recipeId.*get_recipes.*::Select.*RecipeExecuteData::requires.*RecipeExecuteData::products.*RecipeExecuteData::requires.*RecipeExecuteData::products'
+    Assert-IL 'Lab recipe and inventory' (Get-MethodIL LabComponent Import) '::recipeId.*::techId.*RecipeProto::recipeExecuteData.*::get_Item.*RecipeExecuteData::requires.*RecipeExecuteData::products'
+    Assert-IL 'Storage validates items after grid read' (Get-MethodIL StorageComponent Import) '::itemId.*::filter.*LDB::get_items.*::Select'
+    Assert-IL 'Delivery stack limits' (Get-MethodIL DeliveryPackage Import) '::itemId.*StorageComponent::itemStackCount.*::itemId.*ldelem.i4'
+    Assert-IL 'Station child imports' (Get-MethodIL StationComponent Import) 'DroneData::Import.*LocalLogisticOrder::Import.*ShipData::Import.*RemoteLogisticOrder::Import.*StationStore::Import.*collectionIds'
+    Assert-IL 'Dispenser child imports' (Get-MethodIL DispenserComponent Import) '::filter.*CourierData::Import.*DeliveryLogisticOrder::Import.*DispenserStore::Import'
+    Assert-IL 'Cargo contents' (Get-MethodIL CargoContainer Import) 'Cargo::item.*Cargo::item.*Cargo::stack.*Cargo::inc'
+    Assert-IL 'Prebuild parameters' (Get-MethodIL PrebuildData Import) '::protoId.*::modelIndex.*::recipeId.*::filterId.*::paramCount.*::parameters'
+}
+finally { $plugin.Dispose(); $game.Dispose() }
+
+# Run the production matcher on Harmony's actual instructions without installing hooks.
+foreach ($lib in 'MonoMod.Utils','MonoMod.RuntimeDetour','0Harmony','BepInEx') { [void][Reflection.Assembly]::LoadFrom("$core/$lib.dll") }
+foreach ($lib in 'UnityEngine.CoreModule','UnityEngine','UnityEngine.UI','Assembly-CSharp') { [void][Reflection.Assembly]::LoadFrom("$managed/$lib.dll") }
+$runtime = [Reflection.Assembly]::LoadFrom($dll)
+$type = $runtime.GetType('DSPCore.ImportIdTranspiler', $true)
+$flags = [Reflection.BindingFlags]'Static,NonPublic,Public'
+$targets = $type.GetField('Targets', $flags).GetValue($null)
+$expected = @{ GameHistoryData=6; AssemblerComponent=10; LabComponent=6; StorageComponent=2; DeliveryPackage=1; ControlPanelFilter=1; PowerGeneratorComponent=3; Bomb_Liquid=1; Bomb_Explosive=1; Bomb_EMCapsule=1 }
+$read = [HarmonyLib.PatchProcessor].GetMethod('GetOriginalInstructions', [type[]]@([Reflection.MethodBase],[Reflection.Emit.ILGenerator]))
+foreach ($target in $targets) {
+    $name = $target.DeclaringType.Name
+    $il = $read.Invoke($null, @($target,$null))
+    $original = $il.ToArray()
+    $labels = ($original | ForEach-Object { $_.labels.Count } | Measure-Object -Sum).Sum
+    $out = $type.GetMethod('Plan',$flags).Invoke($null,@($il,$target.DeclaringType))
+    $sites = $out.Count - $original.Length
+    if ($sites -ne $expected[$name]) { throw "Unexpected $name conversion count $sites" }
+    $expected.Remove($name)
+    $after = ($out | ForEach-Object { $_.labels.Count } | Measure-Object -Sum).Sum
+    if ($labels -ne $after) { throw "Lost labels in $name" }
+    # Break each individual read while leaving the other branches intact.
+    $cursor = 0
+    foreach ($op in $out) {
+        if ($cursor -lt $original.Length -and [object]::ReferenceEquals($original[$cursor],$op)) { $cursor++; continue }
+        if ($op.opcode -ne [Reflection.Emit.OpCodes]::Call -or $op.operand.DeclaringType -ne $type -or
+            $original[$cursor-1].operand.DeclaringType -ne [IO.BinaryReader]) { throw "Unexpected insertion in $name" }
+        $broken = [Collections.Generic.List[HarmonyLib.CodeInstruction]]::new($original)
+        $broken[$cursor-1] = [HarmonyLib.CodeInstruction]::new([Reflection.Emit.OpCodes]::Nop, $null)
+        try { [void]$type.GetMethod('Plan',$flags).Invoke($null,@($broken,$target.DeclaringType)); throw "Accepted missing $name read at $cursor" }
+        catch [System.Management.Automation.MethodInvocationException] { if ($_.Exception.GetBaseException().Message -notmatch 'matched \d+, expected') { throw } }
+    }
+    if ($cursor -ne $original.Length) { throw "Replaced original instructions in $name" }
+    Write-Output "[PASS] $name $sites mapped reads, $labels labels preserved, each missing read rejected"
+}
+if ($expected.Count) { throw 'Missing import transpiler' }

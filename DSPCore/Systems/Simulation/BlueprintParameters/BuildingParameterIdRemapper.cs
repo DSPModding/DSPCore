@@ -8,9 +8,11 @@ internal enum ParameterKind : byte { None, Station, Storage, BattleBase, Splitte
 // 保存来源布局。还原时本机同一数字可能已经对应另一种建筑。
 internal readonly record struct BuildingParameterIdRemapper(ParameterKind Kind, int Slots = 0, int Fighters = 0)
 {
-    internal static BuildingParameterIdRemapper From(BlueprintBuilding b)
+    internal static BuildingParameterIdRemapper From(BlueprintBuilding b) => From(b.itemId, b.modelIndex);
+
+    internal static BuildingParameterIdRemapper From(int itemId, int modelIndex)
     {
-        var p = LDB.models.Select(b.modelIndex)?.prefabDesc ?? LDB.items.Select(b.itemId)?.prefabDesc;
+        var p = LDB.models.Select(modelIndex)?.prefabDesc ?? LDB.items.Select(itemId)?.prefabDesc;
         if (p == null) return default;
         if (p.isBattleBase)
         {

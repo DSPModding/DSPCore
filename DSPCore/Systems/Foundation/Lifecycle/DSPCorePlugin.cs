@@ -54,6 +54,7 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
         StackRuntimePatches.Install(harmony);
         harmony.PatchAll(typeof(BuildBarRuntimePatches));
         harmony.PatchAll(typeof(SaveRuntimePatches));
+        ImportIdTranspiler.Install(harmony);
         harmony.PatchAll(typeof(AchievementRuntimePatches));
         harmony.PatchAll(typeof(ErrorRuntimePatches));
         harmony.PatchAll(typeof(LocalizationRuntimePatches));
