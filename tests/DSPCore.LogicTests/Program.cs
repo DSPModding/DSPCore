@@ -22,6 +22,7 @@ internal static partial class Program
         Run("Session Subscriptions", SessionSubscriptions);
         Run("Multiplayer Context Dispatch", MultiplayerContextDispatch);
         Run("Nebula Routing", NebulaRouting);
+        Run("Nebula strict identity handshake", NebulaIdentity);
         Run("Legacy Native Precedence", LegacyNativePrecedence);
         Run("Legacy Inspection And Limits", LegacyInspectionAndLimits);
         Run("Legacy Malformed Files", LegacyMalformedFiles);

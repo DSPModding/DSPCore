@@ -84,3 +84,9 @@ if (Multiplayer.TryExportPlanetData("com.example.planet-state", planetId, out by
 
 - `Examples/SoftPacket.md`
 - `Examples/SoftPacketExample.cs`
+
+## 入房前核对原型编号
+
+双方安装独立的 `DSPCore.NebulaAdapter` 后，Nebula 先核对 DSPCore 版本、快照协议和 SHA-256 映射摘要。任何一项不一致都会拒绝连接。此时双方只交换过版本字符串，请先核对模组、配置和 `StableProtoIds.tsv`。
+
+版本通过后，适配器在设置流中写入 32 位字节长度和 `ProtoIds.GetSnapshot()` 的完整内容，最大 16 MiB。客户端用 `ProtoIds.Compare(remote)` 复核，失败时记录差异总数和前 32 项身份、编号、连续段或绑定差异并抛出异常。客户端保留本地分配。其他联机实现可直接使用 `ProtoIdSnapshot.Write`、`Read` 和 `Compare`，主框架只依赖自己的快照类型。

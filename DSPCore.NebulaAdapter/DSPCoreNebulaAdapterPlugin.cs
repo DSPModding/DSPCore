@@ -1,4 +1,7 @@
+using System;
+using System.IO;
 using BepInEx;
+using NebulaAPI.Interfaces;
 using NebulaAPI;
 
 namespace DSPCore.NebulaAdapter;
@@ -11,7 +14,7 @@ namespace DSPCore.NebulaAdapter;
 [BepInDependency(DSPCorePlugin.PluginGuid, BepInDependency.DependencyFlags.HardDependency)]
 [BepInDependency(NebulaModAPI.API_GUID, BepInDependency.DependencyFlags.HardDependency)]
 [BepInDependency(NebulaModAPI.NEBULA_MODID, BepInDependency.DependencyFlags.SoftDependency)]
-public sealed class DSPCoreNebulaAdapterPlugin : BaseUnityPlugin
+public sealed class DSPCoreNebulaAdapterPlugin : BaseUnityPlugin, IMultiplayerModWithSettings
 {
     /// <summary>
     /// DSPCore Nebula 适配器的 BepInEx GUID。
@@ -32,6 +35,31 @@ public sealed class DSPCoreNebulaAdapterPlugin : BaseUnityPlugin
     public const string PluginVersion = DspCore.Version;
 
     private NebulaMultiplayerTransport? transport;
+
+    /// <summary>返回含稳定身份协议和映射摘要的版本号。Returns the version with the identity protocol and mapping digest.</summary>
+    public string Version => NebulaProtoIdHandshake.Version(DspCore.Version, ProtoIds.GetSnapshot());
+
+    /// <summary>仅接受框架版本、协议和映射都一致的客户端。Accepts clients with matching framework versions, protocols and mappings.</summary>
+    public bool CheckVersion(string hostVersion, string clientVersion)
+    {
+        if (NebulaProtoIdHandshake.Matches(hostVersion, clientVersion, Version)) return true;
+        Logger.LogWarning($"联机原型握手失败。主机 {hostVersion}，客户端 {clientVersion}。请核对 DSPCore 版本、模组和 StableProtoIds.tsv。");
+        return false;
+    }
+
+    /// <summary>发送带长度前缀的完整身份快照。Sends the full length-prefixed identity snapshot.</summary>
+    public void Export(BinaryWriter w) => NebulaProtoIdHandshake.Export(w, ProtoIds.GetSnapshot());
+
+    /// <summary>校验主机映射并报告差异。Validates the host mapping and reports differences.</summary>
+    public void Import(BinaryReader r)
+    {
+        try { NebulaProtoIdHandshake.Import(r, ProtoIds.GetSnapshot()); }
+        catch (Exception ex)
+        {
+            Logger.LogError($"DSPCore 联机原型校验失败。{ex.Message}");
+            throw;
+        }
+    }
 
     private void Awake()
     {

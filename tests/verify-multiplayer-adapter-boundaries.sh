@@ -22,3 +22,10 @@ grep -q 'Multiplayer.DispatchPacket(packet.Id, packet.Payload, context)' "$repo_
 grep -q 'Multiplayer.DispatchHostRelay(packet.Id, packet.Payload, context)' "$repo_root/DSPCore.NebulaAdapter/DSPCoreEnvelopePacketProcessor.cs"
 grep -q 'Multiplayer.TryExportPlanetData(packet.Id, packet.PlanetId, out var payload)' "$repo_root/DSPCore.NebulaAdapter/DSPCoreEnvelopePacketProcessor.cs"
 grep -q 'Multiplayer.ImportPlanetData(packet.Id, packet.PlanetId, packet.Payload)' "$repo_root/DSPCore.NebulaAdapter/DSPCoreEnvelopePacketProcessor.cs"
+
+plugin="$repo_root/DSPCore.NebulaAdapter/DSPCoreNebulaAdapterPlugin.cs"
+grep -qF 'IMultiplayerModWithSettings' "$plugin"
+grep -qF 'NebulaProtoIdHandshake.Version' "$plugin"
+grep -qF 'NebulaProtoIdHandshake.Matches' "$plugin"
+grep -qF 'NebulaProtoIdHandshake.Export' "$plugin"
+grep -qF 'NebulaProtoIdHandshake.Import' "$plugin"
