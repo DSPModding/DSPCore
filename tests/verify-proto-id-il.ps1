@@ -15,6 +15,16 @@ function Assert-IL([string]$name, [string]$il, [string]$pattern) {
 }
 try {
     Write-Output "Assembly-CSharp MVID $($game.Mvid)"
+    Assert-IL 'TechProto.page fallback' (Get-MethodIL TechProto get_page) 'Proto::ID\n[^\n]*ldc.i4 2000\n[^\n]*blt.s .*ldc.i4.1.*ret.*ldc.i4.0.*ret'
+    Assert-IL 'Tech tree placement' (Get-MethodIL UITechTree _OnInit) 'TechProto::get_page.*TechProto::get_page'
+    Assert-IL 'Node visibility controls activity' (Get-MethodIL UITechNode DetermineTechVisible) 'GameMain::get_history.*UITechNode::techProto.*IsHiddenTech.*ManualBehaviour::_Close.*TechProto::PreItem.*TechProto::PreTechs.*ManualBehaviour::_Open'
+    Assert-IL 'Tech tree reevaluates visibility every update' (Get-MethodIL UITechTree _OnUpdate) 'DetermineTechVisible\(\)\n[^\n]*: pop'
+    Assert-IL 'Preload2 reloads icons and derives explicit links' (Get-MethodIL TechProto Preload2) 'TechProto::_iconSprite.*TechProto::PreTechs\n.*TechProto::preTechArray.*TechProto::PreTechs\n.*Proto::ID.*TechProto::postTechArray.*unlockRecipeArray.*itemArray.*12000.*12000.*TechProto::RescurCalcUnlockNeedItems\(TechProto,System.Int32\[\],System.Int32\[\]\).*GenPropertyOverrideItems'
+    Assert-IL 'Unlock costs follow both prerequisite arrays' (Get-MethodIL TechProto RescurCalcUnlockNeedItems) 'ItemPoints.*3600.*PreTechs\n.*RescurCalcUnlockNeedItems.*PreTechsImplicit.*RescurCalcUnlockNeedItems.*unlockNeedItemArray'
+    foreach ($method in 'SetTechProto','UpdateConnDynamic') {
+        Assert-IL "UITechNode.$method reads children" (Get-MethodIL UITechNode $method) 'TechProto::postTechArray'
+    }
+    Assert-IL 'Upgrade goal checks first level and unlock state' (Get-MethodIL GD_GroupUpgrade CheckUpgradeTech) 'LDB::get_techs.*Proto::ID.*ldc.i4 2000.*ble.s.*ldc.i4.s 10.*rem.*ldc.i4.1.*TechState.*unlocked'
     Assert-IL 'AstroKillStat scans through maxModelIndex every tick' (Get-MethodIL AstroKillStat GameTick) 'ldc.i4.1\n[^\n]*conv.i8\n[^\n]*rem.*killRegister.*ModelProto::maxModelIndex\n[^\n]*ble '
     Assert-IL 'Raycast reads modelArray' (Get-MethodIL RaycastLogic LoadStatic) 'ModelProtoSet::modelArray.*ModelProto::prefabDesc'
     foreach ($spec in @('ModelProtoSet OnAfterDeserialize 1','PlanetFactory InitPrefabDescArray 1','SpaceSector InitPrefabDescArray 1','SkillSystem .ctor 10')) {
@@ -90,11 +100,48 @@ finally { $plugin.Dispose(); $game.Dispose() }
 foreach ($lib in 'MonoMod.Utils','MonoMod.RuntimeDetour','0Harmony','BepInEx') { [void][Reflection.Assembly]::LoadFrom("$core/$lib.dll") }
 foreach ($lib in 'UnityEngine.CoreModule','UnityEngine','UnityEngine.UI','Assembly-CSharp') { [void][Reflection.Assembly]::LoadFrom("$managed/$lib.dll") }
 $runtime = [Reflection.Assembly]::LoadFrom($dll)
+# LogicTests links the resource pack but not the full BepInEx ModContext.
+$context = [DSPCore.DspCore]::Mod('locale.guard', '', $runtime, $null)
+$translations = [Collections.Generic.Dictionary[string,string]]::new()
+$translations.Add('guard.key', 'sample')
+if ($context.Text('ru-RU', $translations) -ne 1 -or $context.Resources.Translate('guard.key','1049',$null) -ne 'sample') {
+    throw 'ModContext.Text did not register Russian translations'
+}
+Write-Output '[PASS] ModContext.Text registers Russian translations'
 $type = $runtime.GetType('DSPCore.ImportIdTranspiler', $true)
 $flags = [Reflection.BindingFlags]'Static,NonPublic,Public'
 $targets = $type.GetField('Targets', $flags).GetValue($null)
 $expected = @{ GameHistoryData=6; AssemblerComponent=10; LabComponent=6; StorageComponent=2; DeliveryPackage=1; ControlPanelFilter=1; PowerGeneratorComponent=3; Bomb_Liquid=1; Bomb_Explosive=1; Bomb_EMCapsule=1 }
 $read = [HarmonyLib.PatchProcessor].GetMethod('GetOriginalInstructions', [type[]]@([Reflection.MethodBase],[Reflection.Emit.ILGenerator]))
+# Exercise each actual tech transpiler against the installed game, including all six picker branches.
+$pages = $runtime.GetType('DSPCore.TechPagePatches', $true)
+foreach ($spec in 'UITechTree _OnOpen Open 1','UITechTree OnPageChanged ChangePage 1',
+    'UITechTree _OnUpdate Update 2','UITechTree _OnLateUpdate LateUpdate 2',
+    'UISignalPicker RefreshIcons Signals 3','UISignalTagPicker RefreshIcons Tags 3','GD_GroupUpgrade CheckUpgradeTech UpgradeGoal 1') {
+    $class, $name, $patch, $count = $spec.Split(' ')
+    $method = ([TechProto].Assembly.GetType($class, $true)).GetMethod($name, [Reflection.BindingFlags]'Public,NonPublic,Instance')
+    $il = $read.Invoke($null, @($method,$null))
+    $original = @($il | ForEach-Object { $_.ToString() })
+    $out = $pages.GetMethod($patch,$flags).Invoke($null, (,$il))
+    $sites = 0
+    for ($i = 0; $i -lt $il.Count; $i++) {
+        if ($out[$i].opcode -ne [Reflection.Emit.OpCodes]::Call -or $out[$i].operand.Name -ne 'PageForId') { continue }
+        $sites++
+        $limit = if ($count -eq '3' -and $sites -eq 1) { 1999 } else { 2000 }
+        $source = if ($patch -in 'Open','ChangePage') { 'get_currentTech' }
+            elseif ($patch -in 'Update','LateUpdate') { 'get_Key' }
+            elseif ($patch -eq 'UpgradeGoal') { 'ldloc.2' } else { 'Proto::ID' }
+        if ($original[$i-1] -notmatch $source) { throw "Unexpected ID source in $class.$name at $i" }
+        $jump = if ($limit -eq 1999) { 'bgt' } elseif ($patch -eq 'UpgradeGoal') { 'ble' } else { 'blt' }
+        $newJump = if ($limit -eq 1999) { 'brtrue' } else { 'brfalse' }
+        if ($original[$i] -notmatch "ldc.i4 $limit" -or $original[$i+1] -notmatch $jump -or
+            $out[$i+1].opcode.Name -ne $newJump -or $out[$i+1].ToString() -ne ($original[$i+1] -replace "$jump(\.s)?",$newJump)) {
+            throw "Unexpected page branch in $class.$name at $i"
+        }
+    }
+    if ($out.Count -ne $original.Count -or $sites -ne [int]$count) { throw "Unexpected page sites in $class.$name" }
+    Write-Output "[PASS] $class.$name $sites page branches with preserved targets"
+}
 foreach ($target in $targets) {
     $name = $target.DeclaringType.Name
     $il = $read.Invoke($null, @($target,$null))

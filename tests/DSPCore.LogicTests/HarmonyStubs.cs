@@ -4,6 +4,8 @@ using System.Reflection.Emit;
 
 namespace HarmonyLib;
 
+public enum MethodType { Getter }
+
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true)]
 public sealed class HarmonyPatchAttribute : Attribute
 {
@@ -14,6 +16,8 @@ public sealed class HarmonyPatchAttribute : Attribute
     public HarmonyPatchAttribute(Type type, string methodName)
     {
     }
+
+    public HarmonyPatchAttribute(Type type, string methodName, MethodType methodType) { }
 
     public HarmonyPatchAttribute(Type type, string methodName, Type[] argumentTypes)
     {

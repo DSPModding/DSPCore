@@ -75,6 +75,7 @@ internal static class ProtoRegistrationRuntime
         StableProtoIdRuntime.FlushIfDirty();
         RunCacheStep("Model descriptors", ModelRuntime.Apply);
         RunCacheStep("LDB data indices", RebuildAllDataIndices);
+        RunCacheStep("Tech pages", TechPageRuntime.Rebuild);
         RunCacheStep("Max model index", ModelProto.InitMaxModelIndex);
         RunCacheStep("Model indices", ModelProto.InitModelIndices);
         RunCacheStep("Model orders", ModelProto.InitModelOrders);
@@ -102,6 +103,7 @@ internal static class ProtoRegistrationRuntime
         RunCacheStep("Recipe execute data", RebuildRecipeExecuteData);
         RunCacheStep("Signal key-id pairs", SignalProtoSet.InitSignalKeyIdPairs);
         RunCacheStep("Registered proto post-preload", PostPreloadRegisteredProtos);
+        RunCacheStep("Tech dependencies", RebuildTechDependencies);
         RunCacheStep("Icon bindings", IconRuntime.ApplyIcons);
         RunCacheStep("Game icon set", RebuildGameIconSet);
     }
@@ -213,6 +215,61 @@ internal static class ProtoRegistrationRuntime
         }
     }
 
+    // Preload2 会重载图标并对每个父节点全表扫描。按 LDB 顺序一次构建双向连线，隐式前置只参与消耗计算。
+    private static void RebuildTechDependencies()
+    {
+        var set = LDB.techs;
+        if (set == null || set.dataArray == null || set.dataArray.Length == 0) return;
+        var techs = set.dataArray;
+
+        var children = new Dictionary<TechProto, List<TechProto>>();
+        var parents = new List<TechProto>();
+        foreach (var tech in techs)
+        {
+            if (tech == null) continue;
+            parents.Clear();
+            foreach (int id in tech.PreTechs ?? Array.Empty<int>())
+            {
+                var parent = set.Select(id);
+                if (parent == null) continue;
+                parents.Add(parent);
+                if (!children.TryGetValue(parent, out var list)) children.Add(parent, list = new List<TechProto>());
+                list.Add(tech);
+            }
+            if (tech.preTechArray == null || !parents.SequenceEqual(tech.preTechArray)) tech.preTechArray = parents.ToArray();
+        }
+        foreach (var tech in techs)
+        {
+            if (tech == null) continue;
+            if (children.TryGetValue(tech, out var list))
+            {
+                if (tech.postTechArray == null || !list.SequenceEqual(tech.postTechArray)) tech.postTechArray = list.ToArray();
+            }
+            else if (tech.postTechArray == null || tech.postTechArray.Length != 0)
+            {
+                tech.postTechArray = Array.Empty<TechProto>();
+            }
+        }
+
+        // 原版递归会遍历显式和隐式前置。复用工作数组，只刷新依赖消耗，保留已有图标、配方和属性覆盖。
+        var method = AccessTools.Method(typeof(TechProto), "RescurCalcUnlockNeedItems")
+            ?? throw new MissingMethodException(nameof(TechProto), "RescurCalcUnlockNeedItems");
+        var calculate = (Action<TechProto, TechProto, int[], int[]>)method.CreateDelegate(typeof(Action<TechProto, TechProto, int[], int[]>));
+        var visited = new int[StableProtoIdRuntime.MaxVanillaProtoId + 1];
+        var totals = new int[visited.Length];
+        foreach (var tech in techs)
+        {
+            if (tech == null) continue;
+            Array.Clear(visited, 0, visited.Length);
+            Array.Clear(totals, 0, totals.Length);
+            try { calculate(tech, tech, visited, totals); }
+            catch (Exception ex)
+            {
+                DspCore.Errors.ReportException("DSPCore.ProtoRegistrationRuntime", ex, new ErrorDiagnosticContext(ProtoId: tech.ID));
+            }
+        }
+    }
+
     internal static Dictionary<int, int> IndexById<T>(IReadOnlyList<T>? protos) where T : Proto
     {
         var indices = new Dictionary<int, int>(protos?.Count ?? 0);
@@ -294,6 +351,7 @@ internal static class ProtoRegistrationRuntime
         NormalizeBasicStrings(tech, "Desc", "Conclusion", "IconPath", "IconTag");
         NormalizeArrayField<int>(tech, "Items");
         NormalizeArrayField<int>(tech, "ItemPoints");
+        NormalizeArrayField<int>(tech, "PreItem");
         NormalizeArrayField<int>(tech, "PreTechs");
         NormalizeArrayField<int>(tech, "PreTechsImplicit");
         NormalizeArrayField<int>(tech, "UnlockRecipes");

@@ -39,8 +39,17 @@ public sealed class QuantumPlugin : BaseUnityPlugin
                 .UnlockByTech("quantum-tech");
 
             data.CreateTech("quantum-tech", zh: "量子工程", en: "Quantum Engineering", hashNeeded: 7200)
+                .AsTechnology()
+                .LabTech().CostItem(6005, 10)
                 .PreTech(1303)
-                .Matrix(6005, 10)
+                .VisibleWhen(history => history.TechUnlocked(1303))
+                .Position(40f, -15f);
+
+            data.CreateTech("quantum-upgrade", "量子强化", "Quantum Upgrade")
+                .AsUpgrade().Published()
+                .ItemUnlock().CostItem("quantum-chip", 5)
+                .PreTechImplicit("quantum-tech").RequirePreTechsMax()
+                .Hidden().PreItem("quantum-chip")
                 .Position(40f, -15f);
         });
     }

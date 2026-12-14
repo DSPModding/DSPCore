@@ -1,6 +1,6 @@
 # 科技注册
 
-Techs 是科技原型注册入口。它只表达“注册 TechProto”这一个作者能力；三阶段执行时机由 DataPhases 提供，底层写入和缓存重建由 `Systems/Content/ProtoPipeline/` 处理。
+已有 `TechProto` 时，可以用对象扩展方法指定页面、控制节点显隐并注册科技。要从稳定键创建科技，请用 [CreateTech 构建器](../Builders/README.md)。
 
 ## 这个模块带来什么便利
 
@@ -14,7 +14,8 @@ Techs 是科技原型注册入口。它只表达“注册 TechProto”这一个�
 ```csharp
 techProto
     .SetIconTag("example-tech")
-    .SetHidden()
+    .SetPage(TechPage.Technology)
+    .VisibleWhen(history => history.TechUnlocked(1001))
     .SetPreTechsImplicit(1001)
     .GrantItems(new[] { 9554 }, new[] { 1 })
     .SetPropertyOverrideItems(new[] { 6001 }, new[] { 200 })
@@ -25,6 +26,18 @@ techProto
 ```
 
 `SetHidden(...)` 写入原版 `TechProto.IsHiddenTech`。`SetPreTechsImplicit(...)` 会替换隐式前置科技数组，`AddPreTechsImplicit(...)` 会追加。`GrantItems(...)` 写入 `AddItems` / `AddItemCounts`，`SetPropertyOverrideItems(...)` 写入 `PropertyOverrideItems` / `PropertyItemCounts`。`RegisterTech(...)` 只把当前科技登记到 DSPCore 的 ProtoPipeline，其他未覆盖字段仍可由作者直接设置。
+
+## 科技树页面与连线
+
+`SetPage(TechPage.Technology)` 选择科技页（0），`SetPage(TechPage.Upgrade)` 选择升级页（1）。请在数据阶段设置，最后一次设置生效。页面跟随原型，换号后科技树、信号选择器和升级引导都会使用新编号查询。原版、LDBTool 和直接注册的原型未指定页面时，编号达到 2000 就进入升级页。
+
+`DataUpdates` 或 `DataFinalFixes` 可以直接修改已有科技的 `PreTechs`。数据阶段结束后，DSPCore 按最终前置关系刷新父子节点的连线，移除过期连线，并沿显式和隐式前置重新计算累计解锁消耗。隐式前置不画线。刷新已有节点的依赖时会保留自定义图标。
+
+## 动态显隐
+
+`VisibleWhen(history => history.TechUnlocked(1001))` 会在科技树检查节点时读取当前存档。返回 `true` 时打开节点，返回 `false` 时关闭节点。该条件替换原版显隐判断，研究资格、发布状态和解锁进度仍由游戏管理。重复设置时使用最后一个条件。条件抛出异常时，DSPCore 记录错误并恢复该节点的原版判断。
+
+当前页每帧都会检查显隐，请在回调里只做轻量查询，避免分配对象。所有模组都未设置条件时，DSPCore 跳过显隐补丁。
 
 ## 功能：低层注册
 

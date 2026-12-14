@@ -12,7 +12,18 @@ internal static class LocalizationLanguages
         ["deDE"] = Localization.LCID_DEDE,
         ["esES"] = Localization.LCID_ESES,
         ["jaJA"] = Localization.LCID_JAJA,
-        ["koKO"] = Localization.LCID_KOKO
+        ["koKO"] = Localization.LCID_KOKO,
+        ["jaJP"] = Localization.LCID_JAJA,
+        ["koKR"] = Localization.LCID_KOKO,
+        ["ruRU"] = Localization.LCID_RURU,
+        ["zh"] = Localization.LCID_ZHCN,
+        ["en"] = Localization.LCID_ENUS,
+        ["fr"] = Localization.LCID_FRFR,
+        ["de"] = Localization.LCID_DEDE,
+        ["es"] = Localization.LCID_ESES,
+        ["ja"] = Localization.LCID_JAJA,
+        ["ko"] = Localization.LCID_KOKO,
+        ["ru"] = Localization.LCID_RURU
     };
 
     public static int ResolveId(string language)
@@ -22,7 +33,9 @@ internal static class LocalizationLanguages
             return id;
         }
 
-        return LanguageIds.TryGetValue(language, out id) ? id : 0;
+        var code = language?.Trim() ?? string.Empty;
+        if (code.Length == 5 && code[2] is '-' or '_') code = code.Remove(2, 1);
+        return LanguageIds.TryGetValue(code, out id) ? id : 0;
     }
 
     public static string Normalize(string language)

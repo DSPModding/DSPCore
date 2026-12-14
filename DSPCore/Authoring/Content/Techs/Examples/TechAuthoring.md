@@ -17,7 +17,9 @@
 
 ## 运行时前提
 
-在 DSPCore 应用 proto 阶段前完成注册。`RegisterTech(...)` 只登记当前科技，不会自动填充科技字段或修复解锁链路。
+在 DSPCore 应用数据阶段前完成注册。示例把原型放到科技页，并在玩家解锁 1001 后显示节点。`SetPreTechsImplicit(1001)` 单独设置研究前置，界面不会为它画线。要显示连线，请将 1001 放入 `PreTechs`，DSPCore 会在数据阶段后刷新父节点。
+
+Register before the data phases run. The example places the node on the technology page and shows it after tech 1001 is unlocked. `SetPreTechsImplicit(1001)` separately requires that tech without drawing a line. Use `PreTechs` for a visible connection.
 
 ## 常见误用
 

@@ -1,6 +1,8 @@
 # 资源与本地化
 
-`LocalizationTable.Register(key, translations, ownerModGuid)` 接受一个词条的多语字典。`RegisterAll(table, ownerModGuid)` 接受以词条键索引的整张表。语言用 `zhCN`、`enUS` 等代码或数字 LCID 字符串。空文本和未知语言代码会跳过。
+每种语言单独存文件时，用 `LocalizationTable.RegisterLanguage(language, translations, ownerModGuid)` 登记整份“词条键 → 译文”字典。`pack.Text(language, translations)` 和 `mod.Text(language, translations)` 会自动带入所属模组 GUID。三个入口都跳过空白键、空白译文和未知语言码，返回实际登记的条目数。
+
+多种语言按词条放在一起时，用 `LocalizationTable.Register(key, translations, ownerModGuid)` 登记一个词条的多种译文，或用 `RegisterAll(table, ownerModGuid)` 导入整张表。`RegisterAll` 返回至少有一种有效译文的词条数。模组自行读取文件，见 [JSON 示例](Examples/JsonLocalization.md)。
 
 Resources 模块记录模组共享资源声明，并把本地化条目写入 DSP 的 `Localization` 数据。它适合放“其他功能块会引用的资源信息”和“多语言文本”，不是具体功能逻辑的运行时。
 
@@ -78,7 +80,7 @@ ModResources.Text(
     ownerModGuid: "com.example.my-mod");
 ```
 
-`Language` 可以使用 `zhCN`、`enUS`、`frFR`、`deDE`、`esES`、`jaJA`、`koKO`，也可以直接写 DSP 的语言 LCID 数字字符串。
+语言码支持 `zh-CN`、`en-US`、`fr-FR`、`de-DE`、`es-ES`、`ja-JP`、`ko-KR` 和 `ru-RU`。解析时忽略大小写和首尾空白。可以将连字符换成下划线、去掉分隔符或只写前两位，例如 `ru_RU`、`ruRU`、`ru`。日语和韩语也接受 `ja-JA`、`ko-KO` 及对应的紧凑写法。数字 LCID 字符串同样有效，例如俄语的 `1049`。
 
 ## 功能：实时查询已注册翻译
 
@@ -96,8 +98,8 @@ var current = ModResources.Translate("ExampleMachines", fallback: "Example Machi
 玩家、翻译者或整合包作者可以在 BepInEx config 目录下创建：
 
 ```text
-DSPCore/Locales/locale-zhCN.tsv
-DSPCore/Locales/locale-enUS.tsv
+DSPCore/Locales/locale-zh-CN.tsv
+DSPCore/Locales/locale-ru-RU.tsv
 ```
 
 文件每行一条翻译，格式是 `key<TAB>value`：
@@ -108,7 +110,7 @@ ExampleMachines	示例机器
 ExampleDescription	第一行\n第二行
 ```
 
-语言后缀支持 `zhCN`、`enUS`、`frFR`、`deDE`、`esES`、`jaJA`、`koKO`，也可以直接写 DSP 的语言 LCID 数字字符串。DSPCore 启动时读取这些文件；修改文件后需要重启游戏。玩家覆盖层优先级高于模组作者注册的同 key 同语言文本，所以它可以覆盖任意模组的翻译。
+文件名中的语言码和登记接口使用相同的解析规则。DSPCore 启动时读取这些文件，修改后请重启游戏。玩家覆盖层优先级高于模组作者注册的同 key 同语言文本，所以它可以覆盖任意模组的翻译。
 
 ## 调用后 DSPCore 会怎么处理
 

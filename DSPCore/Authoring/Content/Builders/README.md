@@ -21,6 +21,21 @@
 - `data.CreateRecipe(stableKey, type, timeSpend, zh, en, preferredId)` -> `RecipeProtoBuilder`
 - `data.CreateTech(stableKey, zh, en, hashNeeded, preferredId)` -> `TechProtoBuilder`
 
+## 科技页面、消耗和前置条件
+
+`data.CreateTech("quantum-tech")` 自动分配 `9000..11999` 的编号，默认显示在科技页。传入 `preferredId >= 2000` 时默认显示在升级页，即使该编号被占用后另行分配也保留选择。用 `.AsTechnology()`、`.AsUpgrade()` 或 `.Page(TechPage.Upgrade)` 覆盖默认值，最后一次调用生效。
+
+| 入口 | 游戏行为 |
+| --- | --- |
+| `.LabTech()`、`.ItemUnlock()` | 默认 `IsLabTech = true`，可在研究站研究。`.ItemUnlock()` 等同于 `.LabTech(false)`，用物品解锁。 |
+| `.CostItem(item, itemPoints)`、`.Matrix(item, points)` | 按调用顺序追加 `Items` 和 `ItemPoints`，保留已选模式。基础数量为 `HashNeeded * ItemPoints / 3600`，例如 7200 哈希和 10 点对应 20 件。 |
+| `.PreTech(tech)`、`.PreTechImplicit(tech)` | 追加显式或隐式前置。只有显式前置会在树上连线。`.RequirePreTechsMax()` 设置 `PreTechsMax`，要求前置达到最高等级。 |
+| `.Hidden().PreItem(item)` | 原版隐藏节点在所有指定物品解锁或该科技已解锁时显示。未指定物品时检查显式前置科技。 |
+| `.Published(false)` | 将默认已发布的科技标为开发中。用 `.Published()` 恢复。 |
+| `.VisibleWhen(predicate)` | 按当前存档控制节点显隐，详见[动态显隐](../Techs/README.md#动态显隐)。 |
+
+表中的物品和科技引用接受整数 ID、本模组键和 `modGuid:key`。暂时找不到的键在数据阶段结束后重试，仍缺失时会跳过并记录警告。跳过消耗物品时会一起跳过对应的点数。
+
 ## 默认值、冲突与边界
 
 - **本地 vs 跨模组字符串键**：不带冒号的字符串键（如 `"quantum-chip"`）自动解析为当前模组；带冒号的字符串键（如 `"com.other.mod:super-alloy"`）按 `modGuid:key` 跨模组解析。

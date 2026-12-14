@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 
@@ -60,6 +61,13 @@ public sealed class ModResourcePack
     {
         ModResources.Text(key, language, value, OwnerModGuid);
     }
+
+    /// <summary>
+    /// 为当前资源包登记一种语言的词条字典，返回实际登记数。
+    /// Registers a dictionary for one language under this pack and returns the entry count.
+    /// </summary>
+    public int Text(string language, IReadOnlyDictionary<string, string> translations) =>
+        LocalizationTable.RegisterLanguage(language, translations, OwnerModGuid);
 
     /// <summary>
     /// 一次性注册中英文双语本地化文本。

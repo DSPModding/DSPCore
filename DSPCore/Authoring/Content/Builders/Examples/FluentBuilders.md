@@ -10,6 +10,12 @@
 - `data.CloneBuilding("quantum-assembler", sourceItemId: 2305, zh: ..., en: ...)`：自动克隆原版制造台 Mk.III（2305）及其模型与预制体。
 - `.Input("com.other.mod:super-alloy", 2)`：跨模组按字符串稳定键引用原料。
 
+## 科技与升级 / Technology and upgrades
+
+玩家解锁 1303 后，科技页显示“量子工程”。研究需要 20 个引力矩阵（7200 × 10 ÷ 3600）。解锁量子芯片后，升级页会显示“量子强化”。该升级用 5 个芯片解锁，隐式前置 `quantum-tech` 不画跨页连线。两个页面各自使用独立坐标。
+
+Quantum Engineering appears on the technology page after tech 1303 and costs 20 gravity matrices. Unlocking the chip reveals Quantum Upgrade on the upgrade page. It costs five chips and requires `quantum-tech` implicitly, avoiding a line across pages. Each page has its own coordinates.
+
 ## 常见误用 / Common Mistakes
 
 - `ConfigurePrefab` 和 `ConfigureModel` 仅适用于 `CloneBuilding` 返回的构建器（因为只有 `CloneBuilding` 会自动分配独立 `ModelProto` 克隆）。

@@ -1,6 +1,8 @@
 # Resources
 
-`LocalizationTable.Register(key, translations, ownerModGuid)` takes a translation dictionary. `RegisterAll(table, ownerModGuid)` accepts a table indexed by key. Use language codes such as `zhCN` or `enUS`, or numeric LCID strings. Blank values and unknown language codes are skipped.
+For one file per language, pass a dictionary of keys and translated text to `LocalizationTable.RegisterLanguage(language, translations, ownerModGuid)`. Both `pack.Text(language, translations)` and `mod.Text(language, translations)` supply the owner GUID automatically. All three skip blank keys, blank translations and unknown language codes and return the number of registered entries.
+
+For translations grouped by key, use `LocalizationTable.Register(key, translations, ownerModGuid)` for one key or `RegisterAll(table, ownerModGuid)` for the whole table. `RegisterAll` counts keys with at least one valid translation. The mod reads its own files as shown in the [JSON example](Examples/JsonLocalization.md).
 
 The Resources block records shared resource declarations and applies localization entries to DSP `Localization` data. It is for resource metadata and multilingual text that other authoring capabilities or systems consume, not for feature-specific runtime behavior.
 
@@ -78,7 +80,7 @@ ModResources.Text(
     ownerModGuid: "com.example.my-mod");
 ```
 
-`Language` can be `zhCN`, `enUS`, `frFR`, `deDE`, `esES`, `jaJA`, `koKO`, or a DSP language LCID numeric string.
+Language codes include `zh-CN`, `en-US`, `fr-FR`, `de-DE`, `es-ES`, `ja-JP`, `ko-KR` and `ru-RU`. Matching ignores case and surrounding whitespace. An underscore, no separator or just the language part also works, as in `ru_RU`, `ruRU` and `ru`. Japanese and Korean also accept `ja-JA`, `ko-KO` and their compact forms. Numeric LCID strings such as `1049` for Russian remain valid.
 
 ## Capability: Query Registered Text Immediately
 
@@ -96,8 +98,8 @@ var current = ModResources.Translate("ExampleMachines", fallback: "Example Machi
 Players, translators, or modpack authors can create these files under the BepInEx config directory:
 
 ```text
-DSPCore/Locales/locale-zhCN.tsv
-DSPCore/Locales/locale-enUS.tsv
+DSPCore/Locales/locale-zh-CN.tsv
+DSPCore/Locales/locale-ru-RU.tsv
 ```
 
 Each non-comment line is one translation in `key<TAB>value` format:
@@ -108,7 +110,7 @@ ExampleMachines	Example Machines
 ExampleDescription	Line one\nline two
 ```
 
-Language suffixes support `zhCN`, `enUS`, `frFR`, `deDE`, `esES`, `jaJA`, `koKO`, or a direct DSP LCID numeric string. DSPCore reads these files on startup, so file edits require a game restart. Player overrides have higher priority than mod-author entries for the same key and language, which lets them override translations from any mod.
+File names accept the same language codes as the registration methods. DSPCore reads these files on startup, so file edits require a game restart. Player overrides have higher priority than mod-author entries for the same key and language, which lets them override translations from any mod.
 
 ## What DSPCore Does After The Call
 

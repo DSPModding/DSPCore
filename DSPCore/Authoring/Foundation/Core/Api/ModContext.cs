@@ -113,6 +113,13 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// 为当前模组登记一种语言的词条字典，返回实际登记数。
+    /// Registers a dictionary for one language under this mod and returns the entry count.
+    /// </summary>
+    public int Text(string language, IReadOnlyDictionary<string, string> translations) =>
+        Resources.Text(language, translations);
+
+    /// <summary>
     /// 注册一个自定义分页并返回 TabSlot；可同时完成双语标题与图标文件注册。
     /// Registers a custom tab and returns its TabSlot, optionally registering bilingual title and icon file in one call.
     /// </summary>

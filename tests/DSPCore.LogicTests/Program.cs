@@ -19,6 +19,11 @@ internal static partial class Program
         Run("Fixed Proto Declarations", FixedProtoDeclarations);
         Run("Cargo Color Projection", CargoColorProjection);
         Run("Localization Tables", LocalizationTables);
+        Run("Tech page defaults, overrides and remapped IDs", TechPages);
+        Run("Tech visibility and allocation-free lookups", TechVisibility);
+        Run("Tech prerequisites and cost alignment", TechRequirements);
+        Run("Tech connections and derived costs after phase edits", TechDependencies);
+        Run("Tech page branch rewriting", TechBranches);
         Run("Session Subscriptions", SessionSubscriptions);
         Run("Multiplayer Context Dispatch", MultiplayerContextDispatch);
         Run("Nebula Routing", NebulaRouting);

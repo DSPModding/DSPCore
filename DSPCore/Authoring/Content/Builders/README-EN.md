@@ -21,6 +21,21 @@ Inside `mod.Data(data => ...)`, `mod.DataUpdates(data => ...)`, or `ProtoRegistr
 - `data.CreateRecipe(stableKey, type, timeSpend, zh, en, preferredId)` -> `RecipeProtoBuilder`
 - `data.CreateTech(stableKey, zh, en, hashNeeded, preferredId)` -> `TechProtoBuilder`
 
+## Tech pages, costs and prerequisites
+
+`data.CreateTech("quantum-tech")` automatically allocates an ID in `9000..11999` and defaults to the technology page. A `preferredId >= 2000` selects upgrades even if a conflict changes the assigned ID. Override the default with `.AsTechnology()`, `.AsUpgrade()` or `.Page(TechPage.Upgrade)`. The last choice wins.
+
+| Method | Game behavior |
+| --- | --- |
+| `.LabTech()`, `.ItemUnlock()` | The default `IsLabTech = true` allows lab research. `.ItemUnlock()` is equivalent to `.LabTech(false)` for item unlocks. |
+| `.CostItem(item, itemPoints)`, `.Matrix(item, points)` | Append to `Items` and `ItemPoints` in order without changing the mode. Base quantity is `HashNeeded * ItemPoints / 3600`. For example, 7200 hashes at 10 points cost 20 items. |
+| `.PreTech(tech)`, `.PreTechImplicit(tech)` | Append explicit or implicit prerequisites. Only explicit ones draw lines. `.RequirePreTechsMax()` sets `PreTechsMax` to require the maximum prerequisite level. |
+| `.Hidden().PreItem(item)` | Vanilla shows a hidden node once every listed item or the tech itself is unlocked. With no items it checks explicit prerequisites. |
+| `.Published(false)` | Marks a published tech as under development. `.Published()` restores the default. |
+| `.VisibleWhen(predicate)` | Controls visibility using the current save. See [dynamic visibility](../Techs/README-EN.md#dynamic-visibility). |
+
+Item and tech references accept integer IDs, local keys and `modGuid:key`. DSPCore retries unresolved keys after the data phases and logs a warning for missing targets. Skipping a missing cost item also skips its points.
+
 ## Defaults, Conflicts, and Boundaries
 
 - **Local vs cross-mod keys**: Keys without `:` resolve under the current mod GUID; keys with `:` resolve as `modGuid:key`.

@@ -18,7 +18,8 @@ public static class TechAuthoringExample
     {
         techProto
             .SetIconTag("example-tech")
-            .SetHidden()
+            .SetPage(TechPage.Technology)
+            .VisibleWhen(history => history.TechUnlocked(1001))
             .SetPreTechsImplicit(1001)
             .GrantItems(new[] { 9554 }, new[] { 1 })
             .SetPropertyOverrideItems(new[] { 6001 }, new[] { 200 })

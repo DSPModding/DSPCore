@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using UnityEngine;
 
 namespace DSPCore.LogicTests;
@@ -117,5 +118,33 @@ internal static partial class Program
         Equal("Maschine", DspCore.Resources.Translate("machine", "deDE"), "numeric LCID");
         Equal("机器", DspCore.Resources.Translate("second", "2052"), "language code");
         Equal(4, DspCore.Resources.GetLocalizations().Count, "ignored entries never registered");
+
+        foreach (var (id, codes) in new[]
+        {
+            (2052, "zh-CN zh_CN zhCN zh"), (1033, "en-US en_US enUS en"),
+            (1036, "fr-FR fr_FR frFR fr"), (1031, "de-DE de_DE deDE de"),
+            (3082, "es-ES es_ES esES es"), (1041, "ja-JP ja-JA ja_JP jaJA ja"),
+            (1042, "ko-KR ko-KO ko_KR koKO ko"), (1049, "ru-RU ru_RU ruRU ru")
+        })
+            foreach (var code in codes.Split(' ')) Equal(id, LocalizationLanguages.ResolveId(" " + code.ToUpperInvariant() + " "), code);
+
+        var texts = new Dictionary<string, string> { ["a"] = "А", ["b"] = "Б", [" "] = "?", ["blank"] = "\t" };
+        Equal(0, LocalizationTable.RegisterLanguage("r-uRU", texts, "mod"), "invalid separator");
+        Equal(0, LocalizationTable.RegisterLanguage("xx", texts, "mod"), "unknown language");
+        Equal(2, LocalizationTable.RegisterLanguage("ru-RU", texts, "mod"), "valid single-language entries");
+        Equal("А", ModResources.Translate("a", "1049"), "Russian numeric lookup");
+        var pack = ModResources.Pack("pack", "", typeof(Program).Assembly);
+        Equal(2, pack.Text("zh_CN", texts), "scoped registration");
+        Equal("pack", DspCore.Resources.GetLocalizations()[7].OwnerModGuid, "scoped owner");
+        var directory = Directory.CreateDirectory(Path.Combine(BepInEx.Paths.ConfigPath, "DSPCore", "Locales"));
+        File.WriteAllText(Path.Combine(directory.FullName, "locale-zh-CN.tsv"), "a\t甲");
+        File.WriteAllText(Path.Combine(directory.FullName, "locale-ru-RU.tsv"), "a\tИгрок");
+        LocalizationRuntime.Initialize();
+        Equal("甲", pack.Translate("a", "zh"), "Chinese override");
+        Equal("Игрок", pack.Translate("a", "ruRU"), "Russian override");
+        Localization.Languages = [new() { lcId = 1049 }];
+        Localization.strings = [[]];
+        LocalizationRuntime.ApplyLanguage(0);
+        Equal("Игрок", Localization.strings[0][Localization.namesIndexer["a"]], "Russian override injected");
     }
 }

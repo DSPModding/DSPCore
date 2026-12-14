@@ -237,6 +237,23 @@ public sealed class TechProto : Proto
     public bool Published;
     public bool IsLabTech;
     public bool IsHiddenTech;
+    public bool PreTechsMax;
+    public int page => ID >= 2000 ? 1 : 0;
+    public TechProto[] preTechArray = [];
+    public TechProto[] postTechArray = [];
+    public int[] unlockNeedItemArray = [];
+
+    private void RescurCalcUnlockNeedItems(TechProto tech, int[] visited, int[] totals)
+    {
+        if (visited[tech.ID] != 0) return;
+        visited[tech.ID] = 1;
+        foreach (int id in tech.PreTechs)
+            if (LDB.techs.Select(id) is { } parent) RescurCalcUnlockNeedItems(parent, visited, totals);
+        foreach (int id in tech.PreTechsImplicit)
+            if (LDB.techs.Select(id) is { } parent) RescurCalcUnlockNeedItems(parent, visited, totals);
+        foreach (int id in tech.Items) totals[id]++;
+        if (tech == this) unlockNeedItemArray = Array.FindAll(totals, count => count > 0);
+    }
     public long HashNeeded;
     public UnityEngine.Vector2 Position;
     public string Desc = string.Empty;
@@ -544,6 +561,7 @@ public static class Localization
     public const int LCID_ESES = 3082;
     public const int LCID_JAJA = 1041;
     public const int LCID_KOKO = 1042;
+    public const int LCID_RURU = 1049;
 
     public static Language? CurrentLanguage { get; set; }
 
@@ -670,6 +688,8 @@ public static class DspCore
         StableProtoIdRuntime.ResetForTests();
         ProtoBuilderResolutionRuntime.ResetForTests();
         ProtoRegistrationRuntime.ResetForTests();
+        TechPageRuntime.ResetForTests();
+        GameMain.history = new();
         ModelRuntime.ResetForTests();
         EntityLifecycleRuntime.ClearAllState();
         PlanetLifecycleRuntime.ClearAllState();
@@ -758,8 +778,23 @@ public sealed class GameData
     }
 }
 
+public sealed class GameHistoryData { public int currentTech; }
+public sealed class UITechTree { public void OnPageChanged() { } }
+public sealed class UISignalPicker { }
+public sealed class UISignalTagPicker { }
+public sealed class GD_GroupUpgrade { }
+public sealed class UITechNode
+{
+    public TechProto techProto = new();
+    public bool active;
+    public bool DetermineTechVisible() => !techProto.IsHiddenTech;
+    public void _Open() => active = true;
+    public void _Close() => active = false;
+}
+
 public static class GameMain
 {
+    public static GameHistoryData history = new();
     public static GameData? data;
     public static PlanetData? localPlanet;
     public static GameIconSet? iconSet;

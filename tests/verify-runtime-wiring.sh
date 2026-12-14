@@ -41,6 +41,22 @@ require "GlobalSaveRuntime.Initialize();" "$plugin" "DSPCorePlugin must initiali
 require "LocalizationRuntime.Initialize();" "$plugin" "DSPCorePlugin must load locale overrides."
 require "LegacySaveRegistration.RegisterLoadedPlugins();" "$plugin" "DSPCorePlugin must register legacy save handlers."
 require "harmony.PatchAll(typeof(ProtoRegistrationRuntimePatches));" "$plugin" "Proto registration patches must be wired."
+require "harmony.PatchAll(typeof(TechPagePatches));" "$plugin" "Tech tree page patches must be installed."
+require 'TechPageRuntime.OnFirstPredicate(() => harmony.PatchAll(typeof(TechVisibilityPatch)));' "$plugin" "Only install visibility overrides on demand."
+tech="DSPCore/Systems/Content/ProtoPipeline/TechPagePatches.cs"
+require 'typeof(TechProto), nameof(TechProto.page), MethodType.Getter' "$tech" "TechProto.page must honor page overrides."
+require 'typeof(UITechTree), nameof(UITechTree.OnPageChanged)' "$tech" "Switching pages must use the same lookup."
+for hook in _OnOpen _OnUpdate _OnLateUpdate; do
+    require "typeof(UITechTree), \"$hook\"" "$tech" "Missing tech tree page hook $hook."
+done
+for picker in UISignalPicker UISignalTagPicker; do
+    require "typeof($picker), \"RefreshIcons\"" "$tech" "Missing signal page hook for $picker."
+done
+require 'typeof(GD_GroupUpgrade), "CheckUpgradeTech"' "$tech" "Upgrade goals must use the tech page."
+require 'typeof(UITechNode), nameof(UITechNode.DetermineTechVisible)' "$tech" "Missing node visibility hook."
+pipeline="DSPCore/Systems/Content/ProtoPipeline/ProtoRegistrationRuntime.cs"
+require 'RunCacheStep("Tech pages", TechPageRuntime.Rebuild);' "$pipeline" "Rebuild page slots after assigning runtime IDs."
+require 'RunCacheStep("Tech dependencies", RebuildTechDependencies);' "$pipeline" "Existing techs need refreshed dependency caches."
 require "harmony.PatchAll(typeof(VirtualIconRuntimePatches));" "$plugin" "Virtual icon resource loads must be patched during Awake."
 require "StackRuntime.Initialize();" "$plugin" "Stack modifiers must bind the player aggregation option during Awake."
 require "ProliferatorRuntime.Initialize();" "$plugin" "Proliferator modifiers must capture Cargo tables and bind the aggregation option during Awake."

@@ -1,6 +1,6 @@
 # Tech Registration
 
-Techs is the tech proto registration entry point. It only represents the author-facing capability of registering `TechProto`; phase timing is owned by DataPhases, and LDB insertion/cache rebuilds are handled by `Systems/Content/ProtoPipeline/`.
+Use the extensions on an existing `TechProto` to choose its page, control node visibility and register it. To create a tech from a stable key, use the [CreateTech builder](../Builders/README-EN.md).
 
 ## What This Module Provides
 
@@ -14,7 +14,8 @@ Techs is the tech proto registration entry point. It only represents the author-
 ```csharp
 techProto
     .SetIconTag("example-tech")
-    .SetHidden()
+    .SetPage(TechPage.Technology)
+    .VisibleWhen(history => history.TechUnlocked(1001))
     .SetPreTechsImplicit(1001)
     .GrantItems(new[] { 9554 }, new[] { 1 })
     .SetPropertyOverrideItems(new[] { 6001 }, new[] { 200 })
@@ -25,6 +26,18 @@ techProto
 ```
 
 `SetHidden(...)` writes vanilla `TechProto.IsHiddenTech`. `SetPreTechsImplicit(...)` replaces the implicit prerequisite array, while `AddPreTechsImplicit(...)` appends to it. `GrantItems(...)` writes `AddItems` / `AddItemCounts`, and `SetPropertyOverrideItems(...)` writes `PropertyOverrideItems` / `PropertyItemCounts`. `RegisterTech(...)` only registers the current tech with DSPCore's ProtoPipeline; fields that are not covered by helpers can still be set directly by the author.
+
+## Tech tree pages and connections
+
+Call `SetPage(TechPage.Technology)` for technology (0) or `SetPage(TechPage.Upgrade)` for upgrades (1) during the data phases. The last choice wins. The choice follows the proto across ID changes in the tech tree, signal pickers and upgrade goal. Vanilla, LDBTool and directly registered protos without a choice use the upgrade page for IDs of 2000 or higher.
+
+Edit `PreTechs` on existing techs in `DataUpdates` or `DataFinalFixes`. Once the phases finish, DSPCore refreshes parent and child connections, removes stale links and recalculates cumulative unlock costs through both explicit and implicit prerequisites. Implicit prerequisites have no line. Refreshing existing dependencies preserves custom icons.
+
+## Dynamic visibility
+
+`VisibleWhen(history => history.TechUnlocked(1001))` reads the current save when the tree checks visibility. Returning `true` opens the node and `false` closes it. This replaces vanilla visibility checks. The game still manages research eligibility, publication status and unlock progress. The last predicate wins. If it throws, DSPCore reports the error and restores vanilla checks for that node.
+
+The active page checks visibility every frame. Keep the callback cheap and avoid allocations. DSPCore skips the visibility patch when no mod registers a predicate.
 
 ## Capability: Low-Level Registration
 

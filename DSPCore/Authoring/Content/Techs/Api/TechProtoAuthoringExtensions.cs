@@ -9,6 +9,30 @@ namespace DSPCore;
 public static class TechProtoAuthoringExtensions
 {
     /// <summary>
+    /// 指定科技树页面，后一次设置覆盖前一次，绑定随原型编号变化保留。
+    /// Assigns the tech tree page, replacing any previous choice and following the proto across ID changes.
+    /// </summary>
+    public static TechProto SetPage(this TechProto tech, TechPage page)
+    {
+        if (tech == null) throw new ArgumentNullException(nameof(tech));
+        if (page is not (TechPage.Technology or TechPage.Upgrade)) throw new ArgumentOutOfRangeException(nameof(page));
+        TechPageRuntime.SetPage(tech, page);
+        return tech;
+    }
+
+    /// <summary>
+    /// 用当前游戏历史判断节点显隐，替换原版显隐条件，不改变研究资格。
+    /// Replaces vanilla node visibility with a predicate on current game history without changing research eligibility.
+    /// </summary>
+    public static TechProto VisibleWhen(this TechProto tech, Func<GameHistoryData, bool> predicate)
+    {
+        if (tech == null) throw new ArgumentNullException(nameof(tech));
+        if (predicate == null) throw new ArgumentNullException(nameof(predicate));
+        TechPageRuntime.SetVisibility(tech, predicate);
+        return tech;
+    }
+
+    /// <summary>
     /// 设置科技图标标签。
     /// Sets the tech icon tag.
     /// </summary>

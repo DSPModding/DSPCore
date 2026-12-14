@@ -77,6 +77,8 @@
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Planets\Api\PlanetSystems.cs" Link="Linked\PlanetSystems.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Builders\Api\ItemProtoBuilder.cs" Link="Linked\ItemProtoBuilder.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Builders\Api\RecipeProtoBuilder.cs" Link="Linked\RecipeProtoBuilder.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Content\Techs\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Systems\Content\ProtoPipeline\TechPage*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Builders\Api\TechProtoBuilder.cs" Link="Linked\TechProtoBuilder.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Items\Api\GridIndexes.cs" Link="Linked\GridIndexes.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Items\Api\Items.cs" Link="Linked\Items.cs" />

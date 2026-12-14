@@ -1,0 +1,168 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection.Emit;
+using HarmonyLib;
+
+namespace DSPCore.LogicTests;
+
+internal static partial class Program
+{
+    private static void TechPages()
+    {
+        var vanilla = new TechProto { ID = 1999 };
+        var legacy = new TechProto { ID = 2000 };
+        var moved = new TechProto().SetPage(TechPage.Technology);
+        moved.ID = 8100;
+        LDB.techs.dataArray = [vanilla, legacy, moved];
+        var directory = Directory.CreateDirectory(Path.Combine(BepInEx.Paths.ConfigPath, "DSPCore"));
+        File.WriteAllText(Path.Combine(directory.FullName, "StableProtoIds.tsv"), "Tech\tmod\tpreferred\t1500\n");
+        var data = new ProtoPhaseContext("mod", CoreDataPhase.Data, DspCore.ProtoRegistration);
+        var dynamicTech = data.CreateTech("dynamic");
+        var preferred = data.CreateTech("preferred", preferredId: 3401);
+        var occupied = data.CreateTech("occupied", preferredId: 1999);
+        var upgrade = data.CreateTech("upgrade", preferredId: 1002).AsUpgrade();
+        var explicitTech = data.CreateTech("high", preferredId: 3100).Page(TechPage.Upgrade).AsTechnology();
+        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
+        ProtoRegistrationRuntime.RebuildDerivedCaches();
+        True(dynamicTech.Id is >= 9000 and < 12000 && occupied.Id >= 9000, "automatic tech range");
+        Equal(1500, preferred.Id, "persisted ID wins over preference");
+        foreach (var tech in new[] { vanilla, moved, dynamicTech.Proto, explicitTech.Proto, occupied.Proto })
+        {
+            Equal(0, TechPageRuntime.PageForProto(tech), "technology object");
+            Equal(0, TechPageRuntime.PageForId(tech.ID), "technology lookup");
+        }
+        foreach (var tech in new[] { legacy, preferred.Proto, upgrade.Proto })
+        {
+            Equal(1, TechPageRuntime.PageForProto(tech), "upgrade object");
+            Equal(1, TechPageRuntime.PageForId(tech.ID), "upgrade lookup");
+        }
+        var saved = new ProtoIdSnapshot([new(ProtoKind.Tech, "mod", "dynamic", 8101)]);
+        var remap = new ProtoIdRemapTable(saved, ProtoIds.GetSnapshot());
+        Equal(dynamicTech.Id, remap.MapTech(8101), "saved identity remapped");
+        Equal(0, TechPageRuntime.PageForId(remap.MapTech(8101)), "page follows remapped ID");
+        moved.ID = 8102;
+        TechPageRuntime.Rebuild();
+        Equal(1, TechPageRuntime.PageForId(8100), "old slot released");
+        Equal(0, TechPageRuntime.PageForId(8102), "new slot follows object");
+        moved.SetPage(TechPage.Upgrade);
+        Equal(1, TechPageRuntime.PageForId(8102), "latest page wins");
+        Reject<ArgumentOutOfRangeException>(() => moved.SetPage((TechPage)2));
+    }
+
+    private static void TechVisibility()
+    {
+        int installed = 0;
+        TechPageRuntime.OnFirstPredicate(() => installed++);
+        var data = new ProtoPhaseContext("mod", CoreDataPhase.Data, DspCore.ProtoRegistration);
+        var builder = data.CreateTech("visible").Hidden();
+        var node = new UITechNode { techProto = builder.Proto };
+        LDB.techs.dataArray = [node.techProto];
+        TechPageRuntime.Rebuild();
+        Equal(0, installed, "no hook without predicates");
+        bool result = false;
+        True(TechVisibilityPatch.Prefix(node, ref result), "unregistered uses vanilla");
+        builder.VisibleWhen(history => history.currentTech == 7);
+        GameMain.history.currentTech = 7;
+        False(TechVisibilityPatch.Prefix(node, ref result), "predicate replaces vanilla");
+        True(result && node.active, "force hidden node open");
+        GameMain.history = new GameHistoryData();
+        builder.Hidden(false);
+        False(TechVisibilityPatch.Prefix(node, ref result), "predicate can hide ordinary node");
+        False(result || node.active, "close even when caller ignores result");
+        node.techProto.VisibleWhen(_ => true);
+        Equal(1, installed, "install only once");
+        TechVisibilityPatch.Prefix(node, ref result);
+        long start = GC.GetAllocatedBytesForCurrentThread();
+        int sum = 0;
+        for (int i = 0; i < 10000; i++)
+        {
+            sum += TechPageRuntime.PageForId(builder.Id) + TechPageRuntime.PageForProto(builder.Proto);
+            TechVisibilityPatch.Prefix(node, ref result);
+        }
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+        Equal(0L, allocated, "page and predicate steady allocation");
+        True(sum == 0 && result && node.active, "latest predicate wins");
+        builder.VisibleWhen(_ => throw new InvalidOperationException());
+        True(TechVisibilityPatch.Prefix(node, ref result), "failed predicate falls back");
+        True(TechVisibilityPatch.Prefix(node, ref result), "failed predicate disabled");
+        Equal(1, DspCore.Errors.Reports.Count, "reported once");
+    }
+
+    private static void TechRequirements()
+    {
+        var data = new ProtoPhaseContext("mod", CoreDataPhase.Data, DspCore.ProtoRegistration);
+        var other = new ProtoPhaseContext("other", CoreDataPhase.DataUpdates, DspCore.ProtoRegistration);
+        var builder = data.CreateTech("target", hashNeeded: 7200);
+        True(builder.Proto.Published && builder.Proto.IsLabTech, "builder defaults");
+        builder.ItemUnlock().Published(false).RequirePreTechsMax()
+            .PreTech("base").PreTech(1303).PreTechImplicit(1001).PreTechImplicit("other:parent")
+            .PreItem("ore").PreItem(1002).CostItem("other:plate", 5).CostItem("missing", 90)
+            .CostItem(1001, 3).Matrix("ore", 2);
+        var tech = builder.Proto;
+        False(tech.IsLabTech || tech.Published, "item unlock and unpublished");
+        True(tech.PreTechsMax, "max-level prerequisite");
+        var edited = data.CreateTech("edited").PreTech(1303).CostItem("ore", 1).Build();
+        edited.PreTechs = [1001];
+        var parent = other.CreateTech("parent");
+        var first = data.CreateTech("base");
+        var ore = data.CreateItem("ore");
+        var plate = other.CreateItem("plate");
+        ProtoBuilderResolutionRuntime.ResolvePendingReferences();
+        SequenceEqual(new[] { 1001 }, edited.PreTechs, "late cost resolution respects prerequisite edits");
+        SequenceEqual(new[] { ore.Id }, edited.Items, "late cost resolved");
+        SequenceEqual(new[] { first.Id, 1303 }, tech.PreTechs, "explicit prerequisites");
+        SequenceEqual(new[] { 1001, parent.Id }, tech.PreTechsImplicit, "implicit prerequisites");
+        SequenceEqual(new[] { ore.Id, 1002 }, tech.PreItem, "visibility items");
+        SequenceEqual(new[] { plate.Id, 1001, ore.Id }, tech.Items, "cost order");
+        SequenceEqual(new[] { 5, 3, 2 }, tech.ItemPoints, "missing cost drops matched points");
+        builder.LabTech().Published().RequirePreTechsMax(false);
+        True(tech.IsLabTech && tech.Published && !tech.PreTechsMax, "flags reversible");
+    }
+
+    private static void TechDependencies()
+    {
+        var parent = new TechProto { ID = 1303, Items = [6001], ItemPoints = [1], IconPath = "custom" };
+        var other = new TechProto { ID = 2500 };
+        var child = new TechProto { ID = 2501, PreTechs = [1303], preTechArray = [parent] };
+        var descendant = new TechProto { ID = 2502, PreTechsImplicit = [2501] };
+        parent.postTechArray = [child];
+        LDB.techs.dataArray = [parent, other, child, descendant];
+        var icon = UnityEngine.Sprite.Create(new(1, 1, UnityEngine.TextureFormat.ARGB32, true), default, default, 100);
+        AccessTools.Field(typeof(TechProto), "_iconSprite")!.SetValue(parent, icon);
+        DspCore.ProtoRegistration.DataUpdates("mod", d => d.FindTech(2501)!.PreTechs = [2500, 11000]);
+        DspCore.ProtoRegistration.DataFinalFixes("mod", d => d.FindTech(2501)!.SetPreTechsImplicit(1303));
+        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
+        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataFinalFixes);
+        ProtoRegistrationRuntime.RebuildDerivedCaches();
+        Equal(0, parent.postTechArray.Length, "remove stale line without new registrations");
+        SequenceEqual(new[] { other }, child.preTechArray, "skip missing parent");
+        SequenceEqual(new[] { child }, other.postTechArray, "other mod parent refreshed");
+        SequenceEqual(new[] { 1 }, descendant.unlockNeedItemArray, "implicit costs reach descendants");
+        var unchanged = other.postTechArray;
+        var data = new ProtoPhaseContext("mod", CoreDataPhase.Data, DspCore.ProtoRegistration);
+        var added = data.CreateTech("new").PreTech(1303).Build();
+        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
+        ProtoRegistrationRuntime.RebuildDerivedCaches();
+        SequenceEqual(new[] { added }, parent.postTechArray, "vanilla parent gains registered child");
+        SequenceEqual(new[] { parent }, added.preTechArray, "child gains vanilla parent");
+        True(ReferenceEquals(unchanged, other.postTechArray), "unchanged connection arrays preserved");
+        Equal(0, parent.Preload2Calls, "no vanilla preload replay");
+        True(ReferenceEquals(icon, parent.IconSprite) && parent.IconPath == "custom", "custom icon preserved");
+        False(DspCore.Errors.Reports.Any(), "dependency refresh succeeded");
+    }
+
+    private static void TechBranches()
+    {
+        foreach (var (limit, branch, expected) in new[] { (2000, OpCodes.Blt_S, OpCodes.Brfalse),
+            (1999, OpCodes.Bgt_S, OpCodes.Brtrue), (2000, OpCodes.Ble_S, OpCodes.Brfalse) })
+        {
+            var target = new object();
+            var code = TechPagePatches.Rewrite([new(OpCodes.Ldc_I4, limit), new(branch, target)], 1, branch == OpCodes.Ble_S);
+            Equal(OpCodes.Call, code[0].opcode, "replace threshold with page");
+            Equal(expected, code[1].opcode, "correct page branch");
+            True(ReferenceEquals(target, code[1].operand), "original branch target");
+        }
+        Reject<InvalidOperationException>(() => TechPagePatches.Rewrite([new(OpCodes.Ldc_I4, 2000), new(OpCodes.Add)], 1));
+    }
+}

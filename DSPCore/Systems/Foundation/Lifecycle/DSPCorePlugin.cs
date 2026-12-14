@@ -48,6 +48,8 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
         LegacySaveRegistration.RegisterLoadedPlugins();
         harmony = new Harmony(PluginGuid);
         harmony.PatchAll(typeof(ProtoRegistrationRuntimePatches));
+        harmony.PatchAll(typeof(TechPagePatches));
+        TechPageRuntime.OnFirstPredicate(() => harmony.PatchAll(typeof(TechVisibilityPatch)));
         harmony.PatchAll(typeof(VirtualIconRuntimePatches));
         harmony.PatchAll(typeof(CargoIconColors));
         harmony.PatchAll(typeof(ModelCapacityPatches));

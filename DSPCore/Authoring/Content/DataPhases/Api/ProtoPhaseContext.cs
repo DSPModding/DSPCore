@@ -551,7 +551,7 @@ public sealed partial class ProtoPhaseContext
     /// <param name="zh">可选中文显示名。Optional Simplified Chinese display name.</param>
     /// <param name="en">可选英文显示名。Optional English display name.</param>
     /// <param name="hashNeeded">研发所需哈希值。Hash needed to research.</param>
-    /// <param name="preferredId">可选优先整数 ID。Optional preferred int ID.</param>
+    /// <param name="preferredId">优先编号达到 2000 时默认进入升级页，自动编号默认进入科技页。Preferred IDs of 2000 or higher default to upgrades. Automatic IDs default to technology.</param>
     /// <returns>科技流式构建器。Fluent tech proto builder.</returns>
     public TechProtoBuilder CreateTech(
         string stableKey,
@@ -586,6 +586,7 @@ public sealed partial class ProtoPhaseContext
             PreItem = Array.Empty<int>()
         };
         RegisterTech(tech, ProtoStableId.Of(stableKey, preferredId));
+        tech.SetPage(TechPageRuntime.DefaultPage(preferredId));
         return new TechProtoBuilder(OwnerModGuid, stableKey, tech);
     }
 

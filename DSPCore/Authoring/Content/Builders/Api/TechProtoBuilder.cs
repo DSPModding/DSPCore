@@ -13,10 +13,11 @@ public sealed class TechProtoBuilder
 {
     private readonly string ownerModGuid;
     private readonly string stableKey;
-    private readonly List<(int? FixedId, string? SymbolicKey)> preTechs = new();
-    private readonly List<(int? FixedId, string? SymbolicKey, int Points)> matrices = new();
-    private readonly List<(int? FixedId, string? SymbolicKey)> unlockRecipes = new();
-    private bool hasDeferredSymbols;
+    private readonly References preTechs = new(ProtoKind.Tech, (tech, ids) => tech.PreTechs = ids);
+    private readonly References implicitTechs = new(ProtoKind.Tech, (tech, ids) => tech.PreTechsImplicit = ids);
+    private readonly References preItems = new(ProtoKind.Item, (tech, ids) => tech.PreItem = ids);
+    private readonly References unlockRecipes = new(ProtoKind.Recipe, (tech, ids) => tech.UnlockRecipes = ids);
+    private readonly References costs = new(ProtoKind.Item, (tech, ids) => tech.Items = ids, (tech, points) => tech.ItemPoints = points);
 
     internal TechProtoBuilder(string ownerModGuid, string stableKey, TechProto proto)
     {
@@ -65,98 +66,85 @@ public sealed class TechProtoBuilder
         return this;
     }
 
-    /// <summary>
-    /// 添加一个前置科技（整数 ID）。
-    /// Adds a prerequisite tech by integer ID.
-    /// </summary>
-    public TechProtoBuilder PreTech(int techId)
+    /// <summary>指定科技树页面。Selects the tech tree page.</summary>
+    public TechProtoBuilder Page(TechPage page)
     {
-        preTechs.Add((techId, null));
-        SyncResolvedArrays();
+        Proto.SetPage(page);
         return this;
     }
 
-    /// <summary>
-    /// 添加一个前置科技（稳定键）。
-    /// Adds a prerequisite tech by stable key.
-    /// </summary>
-    public TechProtoBuilder PreTech(string techKeyOrQualifiedKey)
-    {
-        if (ProtoBuilderResolutionRuntime.TryResolveSymbolicId(ProtoKind.Tech, ownerModGuid, techKeyOrQualifiedKey, out var resolved))
-        {
-            preTechs.Add((resolved, techKeyOrQualifiedKey));
-            SyncResolvedArrays();
-        }
-        else
-        {
-            preTechs.Add((null, techKeyOrQualifiedKey));
-            ScheduleDeferredSync();
-        }
+    /// <summary>将节点放在科技页。Places the node on the technology page.</summary>
+    public TechProtoBuilder AsTechnology() => Page(TechPage.Technology);
 
+    /// <summary>将节点放在升级页。Places the node on the upgrade page.</summary>
+    public TechProtoBuilder AsUpgrade() => Page(TechPage.Upgrade);
+
+    /// <summary>用当前游戏历史决定节点显隐。Controls node visibility using the current game history.</summary>
+    public TechProtoBuilder VisibleWhen(Func<GameHistoryData, bool> predicate)
+    {
+        Proto.VisibleWhen(predicate);
         return this;
     }
 
-    /// <summary>
-    /// 添加研究消耗的矩阵/物品及单次点数（整数 ID）。
-    /// Adds a research matrix/item requirement by integer ID.
-    /// </summary>
-    public TechProtoBuilder Matrix(int itemId, int points)
+    /// <summary>设置 IsLabTech，启用时可在研究站研究，关闭时用物品解锁。Sets IsLabTech for lab research when enabled or item unlocks when disabled.</summary>
+    public TechProtoBuilder LabTech(bool enabled = true)
     {
-        matrices.Add((itemId, null, points));
-        SyncResolvedArrays();
+        Proto.IsLabTech = enabled;
         return this;
     }
 
-    /// <summary>
-    /// 添加研究消耗的矩阵/物品及单次点数（稳定键）。
-    /// Adds a research matrix/item requirement by stable key.
-    /// </summary>
-    public TechProtoBuilder Matrix(string itemKeyOrQualifiedKey, int points)
-    {
-        if (ProtoBuilderResolutionRuntime.TryResolveSymbolicId(ProtoKind.Item, ownerModGuid, itemKeyOrQualifiedKey, out var resolved))
-        {
-            matrices.Add((resolved, itemKeyOrQualifiedKey, points));
-            SyncResolvedArrays();
-        }
-        else
-        {
-            matrices.Add((null, itemKeyOrQualifiedKey, points));
-            ScheduleDeferredSync();
-        }
+    /// <summary>关闭 IsLabTech，改用物品解锁。Sets IsLabTech to false for item unlocks.</summary>
+    public TechProtoBuilder ItemUnlock() => LabTech(false);
 
+    /// <summary>要求前置科技达到最高等级。Requires prerequisites to reach maximum level.</summary>
+    public TechProtoBuilder RequirePreTechsMax(bool required = true)
+    {
+        Proto.PreTechsMax = required;
         return this;
     }
 
-    /// <summary>
-    /// 添加该科技解锁的配方（整数 ID）。
-    /// Adds a recipe unlocked by this tech using an integer recipe ID.
-    /// </summary>
-    public TechProtoBuilder UnlockRecipe(int recipeId)
+    /// <summary>设置原版发布标记，默认已发布。Sets the vanilla publication flag, which defaults to true.</summary>
+    public TechProtoBuilder Published(bool published = true)
     {
-        unlockRecipes.Add((recipeId, null));
-        SyncResolvedArrays();
+        Proto.Published = published;
         return this;
     }
 
-    /// <summary>
-    /// 添加该科技解锁的配方（稳定键）。
-    /// Adds a recipe unlocked by this tech using a stable key.
-    /// </summary>
-    public TechProtoBuilder UnlockRecipe(string recipeKeyOrQualifiedKey)
-    {
-        if (ProtoBuilderResolutionRuntime.TryResolveSymbolicId(ProtoKind.Recipe, ownerModGuid, recipeKeyOrQualifiedKey, out var resolved))
-        {
-            unlockRecipes.Add((resolved, recipeKeyOrQualifiedKey));
-            SyncResolvedArrays();
-        }
-        else
-        {
-            unlockRecipes.Add((null, recipeKeyOrQualifiedKey));
-            ScheduleDeferredSync();
-        }
+    /// <summary>按编号追加有连线的前置科技。Adds a linked prerequisite by ID.</summary>
+    public TechProtoBuilder PreTech(int techId) => Add(preTechs, techId, null);
 
-        return this;
-    }
+    /// <summary>按稳定键追加有连线的前置科技。Adds a linked prerequisite by stable key.</summary>
+    public TechProtoBuilder PreTech(string techKeyOrQualifiedKey) => Add(preTechs, 0, techKeyOrQualifiedKey);
+
+    /// <summary>按编号追加无连线的隐式前置科技。Adds an implicit prerequisite without a tree connection by ID.</summary>
+    public TechProtoBuilder PreTechImplicit(int techId) => Add(implicitTechs, techId, null);
+
+    /// <summary>按稳定键追加隐式前置科技。Adds an implicit prerequisite by stable key.</summary>
+    public TechProtoBuilder PreTechImplicit(string techKeyOrQualifiedKey) => Add(implicitTechs, 0, techKeyOrQualifiedKey);
+
+    /// <summary>按编号追加原版隐藏科技的显示条件物品。Adds an item ID to vanilla hidden-tech visibility requirements.</summary>
+    public TechProtoBuilder PreItem(int itemId) => Add(preItems, itemId, null);
+
+    /// <summary>按稳定键追加原版隐藏科技的显示条件物品。Adds a stable item key to vanilla hidden-tech visibility requirements.</summary>
+    public TechProtoBuilder PreItem(string itemKeyOrQualifiedKey) => Add(preItems, 0, itemKeyOrQualifiedKey);
+
+    /// <summary>按编号追加消耗，基础数量为 HashNeeded * ItemPoints / 3600。Adds a cost by ID with base quantity HashNeeded * ItemPoints / 3600.</summary>
+    public TechProtoBuilder CostItem(int itemId, int itemPoints) => Add(costs, itemId, null, itemPoints);
+
+    /// <summary>按稳定键追加消耗，基础数量为 HashNeeded * ItemPoints / 3600。Adds a cost by stable key with base quantity HashNeeded * ItemPoints / 3600.</summary>
+    public TechProtoBuilder CostItem(string itemKeyOrQualifiedKey, int itemPoints) => Add(costs, 0, itemKeyOrQualifiedKey, itemPoints);
+
+    /// <summary>按编号追加矩阵消耗。Adds a matrix cost by ID.</summary>
+    public TechProtoBuilder Matrix(int itemId, int points) => CostItem(itemId, points);
+
+    /// <summary>按稳定键追加矩阵消耗。Adds a matrix cost by stable key.</summary>
+    public TechProtoBuilder Matrix(string itemKeyOrQualifiedKey, int points) => CostItem(itemKeyOrQualifiedKey, points);
+
+    /// <summary>按编号追加解锁配方。Adds an unlocked recipe by ID.</summary>
+    public TechProtoBuilder UnlockRecipe(int recipeId) => Add(unlockRecipes, recipeId, null);
+
+    /// <summary>按稳定键追加解锁配方。Adds an unlocked recipe by stable key.</summary>
+    public TechProtoBuilder UnlockRecipe(string recipeKeyOrQualifiedKey) => Add(unlockRecipes, 0, recipeKeyOrQualifiedKey);
 
     /// <summary>
     /// 设置科技树面板坐标位置。
@@ -244,81 +232,55 @@ public sealed class TechProtoBuilder
         return builder.Proto;
     }
 
-    private void ScheduleDeferredSync()
+    private TechProtoBuilder Add(References field, int id, string? key, int points = 0)
     {
-        if (hasDeferredSymbols)
+        if (!string.IsNullOrWhiteSpace(key))
         {
-            return;
+            if (ProtoBuilderResolutionRuntime.TryResolveSymbolicId(field.Kind, ownerModGuid, key!, out id)) key = null;
+            else if (!field.Pending)
+            {
+                // 只重算含前向引用的字段，保留后续数据阶段对其他数组的修改。
+                field.Pending = true;
+                ProtoBuilderResolutionRuntime.Defer(() => field.Resolve(this));
+            }
         }
-
-        hasDeferredSymbols = true;
-        ProtoBuilderResolutionRuntime.Defer(SyncResolvedArrays);
+        field.Entries.Add((id, key, points));
+        if (id > 0) field.Apply(Proto);
+        return this;
     }
 
-    private void SyncResolvedArrays()
+    private sealed class References(ProtoKind kind, Action<TechProto, int[]> writeIds, Action<TechProto, int[]>? writePoints = null)
     {
-        var resolvedPre = new List<int>(preTechs.Count);
-        foreach (var entry in preTechs)
-        {
-            var id = entry.FixedId ?? 0;
-            if (id <= 0 && !string.IsNullOrWhiteSpace(entry.SymbolicKey))
-            {
-                if (!ProtoBuilderResolutionRuntime.TryResolveSymbolicId(ProtoKind.Tech, ownerModGuid, entry.SymbolicKey!, out id))
-                {
-                    DspCore.Logger?.LogWarning($"Tech {QualifiedKey} could not resolve pre-tech '{entry.SymbolicKey}'.");
-                    continue;
-                }
-            }
+        internal readonly ProtoKind Kind = kind;
+        internal readonly List<(int Id, string? Key, int Points)> Entries = new();
+        internal bool Pending;
 
-            if (id > 0)
+        internal void Resolve(TechProtoBuilder builder)
+        {
+            Pending = false;
+            for (int i = 0; i < Entries.Count; i++)
             {
-                resolvedPre.Add(id);
+                var entry = Entries[i];
+                if (string.IsNullOrWhiteSpace(entry.Key)) continue;
+                if (!ProtoBuilderResolutionRuntime.TryResolveSymbolicId(Kind, builder.ownerModGuid, entry.Key!, out var id))
+                    DspCore.Logger?.LogWarning($"Tech {builder.QualifiedKey} could not resolve {Kind} '{entry.Key}'.");
+                Entries[i] = (id, null, entry.Points);
             }
+            Apply(builder.Proto);
         }
 
-        var resolvedItems = new List<int>(matrices.Count);
-        var resolvedPoints = new List<int>(matrices.Count);
-        foreach (var entry in matrices)
+        internal void Apply(TechProto proto)
         {
-            var id = entry.FixedId ?? 0;
-            if (id <= 0 && !string.IsNullOrWhiteSpace(entry.SymbolicKey))
+            var ids = new List<int>(Entries.Count);
+            var points = writePoints == null ? null : new List<int>(Entries.Count);
+            foreach (var entry in Entries)
             {
-                if (!ProtoBuilderResolutionRuntime.TryResolveSymbolicId(ProtoKind.Item, ownerModGuid, entry.SymbolicKey!, out id))
-                {
-                    DspCore.Logger?.LogWarning($"Tech {QualifiedKey} could not resolve matrix item '{entry.SymbolicKey}'.");
-                    continue;
-                }
+                if (entry.Id <= 0) continue;
+                ids.Add(entry.Id);
+                points?.Add(entry.Points);
             }
-
-            if (id > 0)
-            {
-                resolvedItems.Add(id);
-                resolvedPoints.Add(entry.Points);
-            }
+            writeIds(proto, ids.ToArray());
+            writePoints?.Invoke(proto, points!.ToArray());
         }
-
-        var resolvedRecipes = new List<int>(unlockRecipes.Count);
-        foreach (var entry in unlockRecipes)
-        {
-            var id = entry.FixedId ?? 0;
-            if (id <= 0 && !string.IsNullOrWhiteSpace(entry.SymbolicKey))
-            {
-                if (!ProtoBuilderResolutionRuntime.TryResolveSymbolicId(ProtoKind.Recipe, ownerModGuid, entry.SymbolicKey!, out id))
-                {
-                    DspCore.Logger?.LogWarning($"Tech {QualifiedKey} could not resolve unlock recipe '{entry.SymbolicKey}'.");
-                    continue;
-                }
-            }
-
-            if (id > 0)
-            {
-                resolvedRecipes.Add(id);
-            }
-        }
-
-        Proto.PreTechs = resolvedPre.ToArray();
-        Proto.Items = resolvedItems.ToArray();
-        Proto.ItemPoints = resolvedPoints.ToArray();
-        Proto.UnlockRecipes = resolvedRecipes.ToArray();
     }
 }
