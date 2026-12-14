@@ -556,44 +556,22 @@ internal static class BuildBarRuntime
 
     private sealed class BuildBarSaveHandler : ICoreSaveHandler
     {
-        public void Export(BinaryWriter writer)
-        {
-            var overrides = DspCore.BuildBar.GetPlayerOverrides();
-            writer.Write(1);
-            writer.Write(overrides.Count);
-            foreach (var pair in overrides)
-            {
-                writer.Write(pair.Key.Category);
-                writer.Write(pair.Key.Row);
-                writer.Write(pair.Key.Index);
-                writer.Write(pair.Value);
-            }
-        }
+        public void Export(BinaryWriter writer) => BuildBarSave.Write(writer, DspCore.BuildBar.GetPlayerOverrides());
 
         public void Import(BinaryReader reader)
         {
-            DspCore.BuildBar.ClearPlayerOverrides();
-            var version = reader.ReadInt32();
-            if (version > 1)
-            {
-                DspCore.Logger?.LogWarning($"BuildBar save version {version} is newer than runtime version 1.");
-            }
-
-            var count = reader.ReadInt32();
-            for (var i = 0; i < count; i++)
-            {
-                var slot = new BuildBarSlot(reader.ReadInt32(), reader.ReadInt32(), reader.ReadInt32());
-                var itemId = reader.ReadInt32();
-                DspCore.BuildBar.SetPlayerOverride(slot, itemId);
-            }
-
+            BuildBarSave.Apply(BuildBarSave.Read(reader));
             Apply();
         }
 
         public void IntoOtherSave()
         {
-            DspCore.BuildBar.ClearPlayerOverrides();
-            ImportRebindBuildBarConfig();
+            if (ProtoIdSaveRuntime.Overrides is { } overrides) BuildBarSave.Apply(overrides);
+            else
+            {
+                DspCore.BuildBar.ClearPlayerOverrides();
+                ImportRebindBuildBarConfig();
+            }
             Apply();
         }
 

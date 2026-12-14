@@ -9,6 +9,23 @@ namespace DSPCore;
 /// </summary>
 public sealed class SaveRegistry
 {
+    private readonly Dictionary<string, Action<ProtoIdRemapTable>> remappers = new(StringComparer.Ordinal);
+
+    internal void RegisterRemap(string owner, Action<ProtoIdRemapTable> callback)
+    {
+        ProtoIdSnapshot.CheckName(owner);
+        remappers[owner] = callback ?? throw new ArgumentNullException(nameof(callback));
+    }
+
+    internal void NotifyRemapped(ProtoIdRemapTable table)
+    {
+        foreach (var pair in new Dictionary<string, Action<ProtoIdRemapTable>>(remappers))
+        {
+            try { pair.Value(table); }
+            catch (Exception ex) { DspCore.Errors.ReportException(pair.Key, ex); }
+        }
+    }
+
     private readonly Dictionary<string, SaveRegistration> handlers = new(StringComparer.Ordinal);
 
     /// <summary>

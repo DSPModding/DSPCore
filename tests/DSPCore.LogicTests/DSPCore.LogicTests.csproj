@@ -16,6 +16,9 @@
     <Compile Include="..\..\DSPCore\Authoring\Content\DataPhases\Api\StableContent.cs" Link="Linked\StableContent.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\ProtoRegistration\Api\ProtoId*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Content\ProtoPipeline\ProtoId*.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Systems\Simulation\SaveBridge\BuildBarSave.cs" Link="Linked\BuildBarSave.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Simulation\SaveBridge\RemapCollections.cs" Link="Linked\RemapCollections.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Simulation\Saves\Api\Saves.cs" Link="Linked\Saves.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\BuildBar\Api\InventoryDisplay.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Content\DataPhases\Api\FixedProtoExtensions.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\LocalizationTable.cs" Link="Linked\%(Filename)%(Extension)" />
@@ -144,6 +147,7 @@
     <Compile Include="..\..\DSPCore\Systems\Simulation\PlanetLifecycle\PlanetLifecycleRuntime.cs" Link="Linked\PlanetLifecycleRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\SaveBridge\GlobalSaveRuntime.cs" Link="Linked\GlobalSaveRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\SaveBridge\SaveRuntime.cs" Link="Linked\SaveRuntime.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Simulation\SaveBridge\ProtoIdLoadContext.cs" Link="Linked\ProtoIdLoadContext.cs" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\SaveBridge\ProtoIdSaveRuntime.cs" Link="Linked\ProtoIdSaveRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\SaveBridge\LegacyModSaveReader.cs" Link="Linked\LegacyModSaveReader.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\Lifecycle.cs" Link="Linked\Lifecycle.cs" />

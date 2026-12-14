@@ -10,6 +10,15 @@ namespace DSPCore;
 /// </summary>
 public static class Saves
 {
+    /// <summary>取得当前读档的编号转换表，没有编号变化时为空。Gets the active load mapping or null when no IDs moved.</summary>
+    public static ProtoIdRemapTable? CurrentProtoIdRemap => ProtoIdLoadContext.Current;
+
+    /// <summary>注册读档完成后的一次性迁移回调，同一模组重复注册时替换。Registers a callback once per changed load, replacing the previous callback for the same mod.</summary>
+    public static void OnProtoIdsRemapped(string modGuid, Action<ProtoIdRemapTable> callback) => DspCore.Saves.RegisterRemap(modGuid, callback);
+
+    /// <summary>在读档前确认来源格式后启用对应的历史编号声明。Enables declared legacy IDs after recognizing a save format before game import.</summary>
+    public static void ActivateLegacyProtoIds(string modGuid, string migration) => ProtoIdRemapPlanner.Activate(modGuid, migration);
+
     /// <summary>
     /// 创建并用自动 schema 注册一个简单状态对象。
     /// Creates and registers a simple state object with an automatic schema.

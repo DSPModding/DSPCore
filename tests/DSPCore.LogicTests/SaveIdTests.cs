@@ -40,11 +40,14 @@ internal static partial class Program
             StableProtoIdRuntime.Activate(ProtoKind.Model, assigned, "owner", "test/path");
         }
         Activate(1101);
+        DspCore.BuildBar.SetPlayerOverride(3, 2, 1, 1001);
         var bytes = Export();
         File.WriteAllBytes(path, bytes);
         SaveRuntime.OnSave("ids");
         True(ProtoIds.Compare(ProtoIdSaveRuntime.ReadFooter(path)!).Matches, "footer snapshot");
         True(SaveRuntime.OnPreLoad("ids"), "matching profile");
+        True(Saves.CurrentProtoIdRemap == null, "no-op context");
+        Equal(1001, ProtoIdSaveRuntime.Overrides![new(3, 2, 1)], "embedded BuildBar");
         Equal(2, ProtoIdSaveRuntime.Pending!.Saved.Entries.Single().Count, "model span preserved");
         SaveRuntimePatches.FinalizeLoadCurrentGame();
         True(ProtoIdSaveRuntime.Pending == null, "per-load lifetime");
@@ -58,15 +61,23 @@ internal static partial class Program
         False(SaveRuntimePatches.PreLoadCurrentGame("ids", ref result), "missing owner blocks vanilla import");
         False(result, "failed game load");
         Activate(1201);
-        False(SaveRuntime.OnPreLoad("ids"), "moved model blocked");
+        False(SaveRuntime.OnPreLoad("ids"), "incomplete patches block changed assignments");
         File.WriteAllBytes(path, BitConverter.GetBytes(234));
         False(SaveRuntime.OnPreLoad("ids"), "sidecar fallback");
         Equal(imports, pre.Imports, "no handler runs on denial");
+        ProtoIdLoadContext.Unavailable = null;
+        True(SaveRuntime.OnPreLoad("ids"), "sidecar recovery with complete patches");
+        Equal(1202, Saves.CurrentProtoIdRemap!.MapModel(1102), "variant moved");
+        SaveRuntimePatches.FinalizeLoadCurrentGame();
+        True(Saves.CurrentProtoIdRemap == null, "failed load cleanup");
         SaveRuntime.OnSave("ids");
         True(SaveRuntime.OnPreLoad("ids"), "matching sidecar");
         SaveRuntimePatches.FinalizeLoadCurrentGame();
         File.WriteAllBytes(path, bytes);
-        False(SaveRuntime.OnPreLoad("ids"), "embedded data wins over unrelated sidecar");
+        True(SaveRuntime.OnPreLoad("ids"), "embedded data wins over unrelated sidecar");
+        Equal(1201, Saves.CurrentProtoIdRemap!.MapModel(1101), "embedded source selected");
+        SaveRuntimePatches.FinalizeLoadCurrentGame();
+        ProtoIdLoadContext.Unavailable = "test guard";
         True(DspCore.Diagnostics.GetIssues().Any(i => i.Code == "proto.stableId.loadBlocked"), "diagnostic");
     }
 }

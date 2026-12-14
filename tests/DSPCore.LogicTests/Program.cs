@@ -29,6 +29,8 @@ internal static partial class Program
         Run("BuildBar conflicts and overrides", BuildBarConflictsAndOverrides);
         Run("Stable proto ID mapping", StableProtoIdMapping);
         Run("Save identity footer and preflight gate", SaveIdGate);
+        Run("Remap cycles, features and indexed statistics", RemapCollectionTests);
+        Run("Scoped legacy buildings and remap callback order", LegacyRemapScope);
         Run("Hash allocation and model ranges", AllocationPolicy);
         Run("Stable buildings, signals and tutorials", StableContent);
         Run("Snapshot and one-step remap", SnapshotAndRemap);

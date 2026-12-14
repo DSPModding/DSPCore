@@ -723,6 +723,7 @@ public static class GameSave
     public const string AutoSave3 = "_autosave_3";
     public static string SavePath(string name) => System.IO.Path.Combine(GameConfig.gameSaveFolder, name + ".dsv");
     public static bool SaveCurrentGame(string saveName) => true;
+    public static void ReadHeaderAndDescAndProperty() { }
     public static bool LoadCurrentGame(string saveName) => true;
     public static bool AutoSave() => true;
 }

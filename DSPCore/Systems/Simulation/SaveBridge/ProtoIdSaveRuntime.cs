@@ -10,6 +10,8 @@ namespace DSPCore;
 
 internal static class ProtoIdSaveRuntime
 {
+    private const int WithBuildBar = 0x32424244;
+    internal static IReadOnlyDictionary<BuildBarSlot, int>? Overrides { get; set; }
     internal const string BlockId = "DSPCore.StableProtoIds";
     internal static ProtoIdRemapTable? Pending { get; set; }
 
@@ -37,7 +39,10 @@ internal static class ProtoIdSaveRuntime
         if (snapshot.Entries.Count == 0) return;
         using var buffer = new MemoryStream();
         using var data = new BinaryWriter(buffer);
+        var overrides = DspCore.BuildBar.GetPlayerOverrides();
+        if (overrides.Count != 0) data.Write(WithBuildBar);
         snapshot.Write(data);
+        if (overrides.Count != 0) BuildBarSave.Write(data, overrides);
         ProtoIdEnvelope.Write(writer, ProtoIdEnvelope.Save, buffer.ToArray());
     }
 
@@ -49,7 +54,15 @@ internal static class ProtoIdSaveRuntime
         var payload = ProtoIdEnvelope.Read(reader, ProtoIdEnvelope.Save);
         if (payload == null) return null;
         using var block = new BinaryReader(new MemoryStream(payload, false));
-        return ReadExact(block);
+        if (block.ReadInt32() != WithBuildBar)
+        {
+            block.BaseStream.Position = 0;
+            return ReadExact(block);
+        }
+        var saved = ProtoIdSnapshot.Read(block);
+        Overrides = BuildBarSave.Read(block);
+        if (block.BaseStream.Position != payload.Length) throw new InvalidDataException("Trailing BuildBar data.");
+        return saved;
     }
 
     private static ProtoIdSnapshot ReadExact(BinaryReader reader)
@@ -86,17 +99,17 @@ internal static class ProtoIdSaveRuntime
         Pending = null;
         if (saved == null) return;
         var map = ProtoIds.Resolve(saved);
-        if (map.HasUnresolvedEntries || map.HasChanges)
+        if (map.HasUnresolvedEntries)
         {
             var issues = new List<string>();
             foreach (var e in saved.Entries)
             {
                 string name = $"{e.Kind} {e.OwnerModGuid}:{e.StableKey} ({e.RuntimeId})";
-                if (!map.TryMap(e.Kind, e.RuntimeId, out int current)) issues.Add($"{name} 缺失或绑定不兼容");
-                else if (current != e.RuntimeId) issues.Add($"{name} → {current}");
+                if (!map.TryMap(e.Kind, e.RuntimeId, out _)) issues.Add($"{name} 缺失或绑定不兼容");
             }
-            throw new InvalidDataException($"{issues.Count} 项原型身份无法安全载入。{string.Join("，", issues.Take(12))}。请恢复存档对应的模组和 StableProtoIds.tsv。");
+            throw new InvalidDataException($"{issues.Count} 项原型身份无法安全载入。{string.Join("，", issues)}。请恢复存档对应的模组和 StableProtoIds.tsv。");
         }
+        ProtoIdLoadContext.Begin(map);
         Pending = map;
     }
 }

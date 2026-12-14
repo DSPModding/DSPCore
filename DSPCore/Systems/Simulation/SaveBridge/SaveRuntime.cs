@@ -167,6 +167,12 @@ internal static class SaveRuntime
             if (saved == null && headerError != null && File.Exists(path))
                 throw new InvalidDataException("无法读取原型身份侧车。", headerError);
             ProtoIdSaveRuntime.Validate(saved ?? ReadIdentityBlock());
+            ProtoIdRemapPlanner.Start();
+            Lifecycle.RaiseBeforeLoad(saveName);
+            try { if (headerError == null) PrepareLegacyBlocks(saveName); }
+            catch (Exception ex) { ProtoIdRemapPlanner.InspectionFailed(ex); ReportFileError($"legacy preload {saveName}", ex); }
+            ProtoIdSaveRuntime.Pending = ProtoIdRemapPlanner.Finish(ProtoIdSaveRuntime.Pending);
+            ProtoIdLoadContext.Begin(ProtoIdSaveRuntime.Pending);
         }
         catch (Exception ex)
         {
@@ -177,9 +183,6 @@ internal static class SaveRuntime
             return false;
         }
 
-        Lifecycle.RaiseBeforeLoad(saveName);
-        try { if (headerError == null) PrepareLegacyBlocks(saveName); }
-        catch (Exception ex) { ReportFileError($"legacy preload {saveName}", ex); }
         CallImports(CoreLoadOrder.Preload);
         return true;
     }
@@ -201,6 +204,7 @@ internal static class SaveRuntime
         try
         {
             CallImports(CoreLoadOrder.Postload);
+            ProtoIdLoadContext.Notify();
         }
         catch (Exception ex)
         {
@@ -209,9 +213,8 @@ internal static class SaveRuntime
         }
         finally
         {
-            CloseLoadStream();
-            Lifecycle.RaiseAfterLoad();
-            RefreshSimulationModifiers();
+            try { Lifecycle.RaiseAfterLoad(); RefreshSimulationModifiers(); }
+            finally { CloseLoadStream(); }
         }
     }
 
@@ -366,7 +369,9 @@ internal static class SaveRuntime
 
     internal static void CloseLoadStream()
     {
+        ProtoIdLoadContext.Clear();
         ProtoIdSaveRuntime.Pending = null;
+        ProtoIdSaveRuntime.Overrides = null;
         var stream = currentLoadStream;
         currentLoadStream = null;
         SaveEntries.Clear();
@@ -401,6 +406,7 @@ internal static class SaveRuntime
             catch (Exception ex)
             {
                 DspCore.Errors.ReportException(registration.ModGuid, ex);
+                ProtoIdRemapPlanner.InspectionFailed(ex);
                 DspCore.Logger?.LogError($"{registration.ModGuid} legacy save inspection failed: {ex}");
             }
         }
@@ -490,6 +496,18 @@ internal static class SaveRuntimePatches
         __result = false;
         return false;
     }
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(GameSave), nameof(GameSave.ReadHeaderAndDescAndProperty))]
+    internal static void SuspendForHeader(out ProtoIdRemapTable? __state)
+    {
+        __state = ProtoIdLoadContext.Current;
+        ProtoIdLoadContext.Current = null;
+    }
+
+    [HarmonyFinalizer]
+    [HarmonyPatch(typeof(GameSave), nameof(GameSave.ReadHeaderAndDescAndProperty))]
+    internal static void RestoreAfterHeader(ProtoIdRemapTable? __state) => ProtoIdLoadContext.Current = __state;
 
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(GameSave), nameof(GameSave.SaveCurrentGame))]

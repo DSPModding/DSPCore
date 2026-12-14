@@ -27,12 +27,13 @@ public static class ProtoIds
 public sealed class ProtoIdRemapTable
 {
     private readonly Dictionary<(ProtoKind, int), int> changes = new();
+    private readonly Dictionary<(int Item, int Model), int> buildingModels;
     private readonly HashSet<(ProtoKind, int)> missing = new();
 
     /// <summary>获取无法安全解析的身份。Gets the identities that could not be resolved safely.</summary>
     public IReadOnlyList<ProtoIdEntry> Unresolved { get; }
     /// <summary>是否有已知编号发生变化。Indicates whether any known ID moved.</summary>
-    public bool HasChanges => changes.Count != 0;
+    public bool HasChanges => changes.Count != 0 || buildingModels.Count != 0;
     /// <summary>是否有缺失或不兼容的记录。Indicates whether entries are missing or incompatible.</summary>
     public bool HasUnresolvedEntries => missing.Count != 0;
     /// <summary>获取本次转换的来源快照。Gets the source snapshot for this conversion.</summary>
@@ -41,8 +42,10 @@ public sealed class ProtoIdRemapTable
     /// <summary>按两个快照中的主身份建立映射。Builds a mapping from canonical identities in two snapshots.</summary>
     public ProtoIdRemapTable(ProtoIdSnapshot saved, ProtoIdSnapshot current) : this(saved, current, _ => null) { }
 
-    internal ProtoIdRemapTable(ProtoIdSnapshot saved, ProtoIdSnapshot current, Func<ProtoIdEntry, ProtoIdEntry?> alias)
+    internal ProtoIdRemapTable(ProtoIdSnapshot saved, ProtoIdSnapshot current, Func<ProtoIdEntry, ProtoIdEntry?> alias,
+        Dictionary<(int Item, int Model), int>? scopedModels = null)
     {
+        buildingModels = scopedModels == null ? new() : new(scopedModels);
         Saved = saved;
         var unresolved = new List<ProtoIdEntry>();
         var targets = new HashSet<(ProtoKind, int)>();
@@ -74,6 +77,11 @@ public sealed class ProtoIdRemapTable
     /// <summary>转换一个编号，缺失时抛出数据错误。Maps an ID and throws a data error when its identity is missing.</summary>
     public int Map(ProtoKind kind, int id) => TryMap(kind, id, out int result) ? result :
         throw new InvalidDataException($"Missing {kind} {id} in the current profile.");
+
+    /// <summary>按存档中的物品与模型组合解析建筑模型。Resolves a building model using the original saved item and model IDs.</summary>
+    public bool TryMapBuildingModel(int savedItemId, int savedModelIndex, out int currentModelIndex) =>
+        buildingModels.TryGetValue((savedItemId, savedModelIndex), out currentModelIndex) ||
+        TryMap(ProtoKind.Model, savedModelIndex, out currentModelIndex);
 
     /// <summary>转换物品编号。Maps an item ID.</summary>
     public int MapItem(int id) => Map(ProtoKind.Item, id);
