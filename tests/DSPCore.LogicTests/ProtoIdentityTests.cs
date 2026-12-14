@@ -29,6 +29,7 @@ internal static partial class Program
         int Reserve(int preferred) => StableProtoIdRuntime.ResolveForRegistration(ProtoKind.Model, "mod", ProtoStableId.Of("tower", preferred), 0, [], 3);
         LDB.models.dataArray = [new ModelProto { ID = 1001 }];
         int model = Reserve(1000);
+        Reject<InvalidOperationException>(() => StableProtoIdRuntime.ResolveForRegistration(ProtoKind.Model, "mod", ProtoStableId.Of("tower"), 0, [model + 2], 3));
         True(model is >= 1002 and <= 1497, "entire range checked");
         StableProtoIdRuntime.ResetForTests();
         Equal(0, ProtoIds.GetSnapshot().Entries.Count, "TSV is not active");
@@ -78,6 +79,7 @@ internal static partial class Program
         ProtoIdEntry[] entries = [new(ProtoKind.Item, "m", "a", 9001), new(ProtoKind.Item, "m", "b", 9002),
             new(ProtoKind.Recipe, "m", "r", 9010), new(ProtoKind.Tech, "m", "t", 9100), new(ProtoKind.Signal, "m", "s", 999),
             new(ProtoKind.Model, "m", "b", 1000, 2), new(ProtoKind.Tutorial, "m", "i", 9000)];
+        Reject<InvalidDataException>(() => new ProtoIdSnapshot([entries[0] with { Binding = null! }]));
         var saved = new ProtoIdSnapshot(entries);
         Equal(saved.Digest, new ProtoIdSnapshot(Enumerable.Reverse(entries)).Digest, "canonical order");
         using var stream = new MemoryStream();

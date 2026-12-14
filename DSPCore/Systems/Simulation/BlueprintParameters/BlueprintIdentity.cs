@@ -57,6 +57,14 @@ internal static class BlueprintIdentity
         body.icon0 = Icon(source.icon0); body.icon1 = Icon(source.icon1); body.icon2 = Icon(source.icon2);
         body.icon3 = Icon(source.icon3); body.icon4 = Icon(source.icon4);
         var all = source.buildings ?? Array.Empty<BlueprintBuilding>();
+        bool Valid(BlueprintBuilding? other) => other == null ||
+            ((uint)other.index < (uint)all.Length && ReferenceEquals(all[other.index], other));
+        for (int i = 0; i < all.Length; i++)
+        {
+            var b = all[i];
+            if (b == null || b.index != i || !Valid(b.inputObj) || !Valid(b.outputObj))
+                throw new InvalidDataException($"Invalid blueprint building or connection at index {i}.");
+        }
         var kept = new List<BlueprintBuilding>(all.Length);
         var projected = new BlueprintBuilding?[all.Length];
         var edits = new List<(int Index, BuildingParameterIdRemapper Layout)>();
@@ -97,7 +105,6 @@ internal static class BlueprintIdentity
         for (int i = 0; i < all.Length; i++)
         {
             var b = all[i];
-            if (b.index != i) throw new InvalidDataException("Non-contiguous blueprint building indices.");
             if (projected[i] is not { } node) { links.Add(i); continue; }
             node.inputObj = b.inputObj == null ? null : projected[b.inputObj.index];
             node.outputObj = b.outputObj == null ? null : projected[b.outputObj.index];

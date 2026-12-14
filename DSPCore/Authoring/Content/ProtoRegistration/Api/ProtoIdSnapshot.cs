@@ -38,7 +38,7 @@ public sealed class ProtoIdSnapshot
         {
             CheckName(e.OwnerModGuid);
             CheckName(e.StableKey);
-            if (e.Count < 1 || (e.Kind != ProtoKind.Model && e.Count != 1) || e.RuntimeId <= 0 ||
+            if (e.Binding == null || e.Count < 1 || (e.Kind != ProtoKind.Model && e.Count != 1) || e.RuntimeId <= 0 ||
                 e.RuntimeId > ProtoIdAllocationPolicy.Maximum(e.Kind) - e.Count + 1 || byKey.ContainsKey(e.Identity))
                 throw new InvalidDataException($"Invalid or duplicate {e.Kind} identity {e.OwnerModGuid}:{e.StableKey} at {e.RuntimeId}.");
             byKey.Add(e.Identity, e);

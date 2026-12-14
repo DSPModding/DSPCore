@@ -132,7 +132,7 @@ internal static class StableProtoIdRuntime
             }
             string key = Key(kind, owner, stableId.Key);
             if (Assigned.TryGetValue(key, out var previous) && previous.StableKey == stableId.Key &&
-                previous.Count == count && !registeredIds.Contains(previous.RuntimeId)) return previous.RuntimeId;
+                previous.Count == count && !Enumerable.Range(previous.RuntimeId, count).Any(registeredIds.Contains)) return previous.RuntimeId;
             if (names.Any(Assigned.ContainsKey)) throw new InvalidOperationException($"Duplicate stable identity or alias {kind} {owner}:{stableId.Key}.");
 
             var used = GetLdbIds(kind);

@@ -44,6 +44,11 @@ internal static partial class Program
             new(ProtoKind.Recipe, "mod", "r", 9011), new(ProtoKind.Signal, "mod", "s", 989), new(ProtoKind.Tech, "mod", "t", 9111),
             new(ProtoKind.Item, "mod", "unused", 9007) };
         var active = new ProtoIdSnapshot(entries);
+        foreach (int invalid in new[] { -1, 0, 1 })
+        {
+            var malformed = new BlueprintData { buildings = [new BlueprintBuilding { inputObj = new BlueprintBuilding { index = invalid } }] };
+            Reject<InvalidDataException>(() => BlueprintIdentity.Project(malformed, active));
+        }
         LDB.models.dataArray = [new ModelProto { ID = 35, prefabDesc = new() { isBelt = true } }];
         var all = Enumerable.Range(0, 10010).Select(i => new BlueprintBuilding { index = i, modelIndex = 35, itemId = 2001,
             inputFromSlot = 2, inputToSlot = 3, outputToSlot = 4, outputFromSlot = 5, outputOffset = -1, inputOffset = 6,
