@@ -158,7 +158,17 @@ Isolation and limits:
 
 ## Identity checks before loading
 
-DSPCore reads the `.dsv` footer first and falls back to `.dspcore` (including v1) when absent. A recognized but corrupt footer, missing identities, incompatible model spans or bindings, and moved IDs stop loading before the game import or mod callbacks. Restore the original mods and `StableProtoIds.tsv` using the identities and numbers in the log. The check covers every snapshot entry, including potentially unused historical keys in v1. Saves without either mapping follow vanilla loading without guessing ID ownership.
+DSPCore reads the `.dsv` footer first and falls back to `.dspcore` (including v1) when absent. A recognized but corrupt footer, missing identities or incompatible model spans or bindings stop loading before `GameData.Import`. This check covers every entry, including unused historical keys in v1. Use the kind, owner, key and saved ID in the log to restore the required mods. If game import methods no longer match the supported layout, DSPCore blocks loads that require conversion.
+
+When all identities resolve, DSPCore translates references before database lookups and inventory checks, then rebuilds statistical indices. A crafting counter that could also encode a collection counter keeps its original key and generates a diagnostic. Saving again records the local IDs.
+
+### Translating IDs in private data
+
+Read `Saves.CurrentProtoIdRemap` during `Import` or register `Saves.OnProtoIdsRemapped(modGuid, callback)` at startup. Choose one path per field and pass the original saved value. Applying a swap twice reverses it. Leave instance IDs, quantities and spray points unchanged.
+
+1. DSPCore prepares the table before game import. Unchanged IDs leave the table null and skip the callback. Save list previews also see a null table.
+2. After vanilla import, DSPCore runs Postload handlers, calls each registered mod once for a changed load, runs `AfterLoad` and clears the table. Registering again with the same GUID replaces the callback. Reset old state in `IntoOtherSave` because the callback can run even when your private block is absent.
+3. For legacy formats without snapshots, declare rules in the data phase. Verify the format in `DspModSaveImport.BeforeGameImport` or `Lifecycle.OnBeforeLoad` before calling `Saves.ActivateLegacyProtoIds(modGuid, migration)`. The rules expire after this load. Without a snapshot or activated rules, the game uses the original IDs.
 
 ## Examples
 

@@ -36,6 +36,8 @@ public sealed class SaveHandlerExample : ICoreSaveHandler
         // 复杂状态仍可以用完整 handler class。
         // Complex state can still use a full handler class.
         Saves.Register("com.example.my-mod", new SaveHandlerExample());
+        Saves.OnProtoIdsRemapped("com.example.auto-mod", map =>
+            State.SelectedItemId = map.MapItem(State.SelectedItemId));
 
         // Global 是跨存档状态，不会随某个游戏存档删除；在实际业务事件里修改它。
         // Global is cross-save state and is not deleted with one game save; mutate it from real gameplay events.
@@ -49,6 +51,9 @@ public sealed class SaveHandlerExample : ICoreSaveHandler
 
     private sealed class ExampleState
     {
+        [CoreSaveField("selected_item")]
+        public int SelectedItemId { get; set; }
+
         [CoreSaveField("counter")]
         public int Counter { get; set; }
 

@@ -59,6 +59,8 @@ itemProto.SetBuildBarWithResult(
 
 DSPCore 复用建造栏本身作为玩家重绑入口：按住 `DSPCore Build Bar Reassign` 对应按键点击槽位会打开原版物品选择器；按住 `DSPCore Build Bar Clear` 对应按键悬停槽位会把该槽位显式清空。这两个按键会进入原版按键页。
 
+玩家覆盖保存在 `.dspcore`。有受管原型和玩家覆盖时，`.dsv` 也会带上覆盖记录。读档时优先读取侧车中的建造栏块，缺少该块时使用内嵌记录。换号只影响物品编号，分类、行、槽位和显式清空标记保持原值。
+
 如果你自己的 UI 也需要重绑建造栏，可以写入同一套玩家覆盖层：
 
 ```csharp

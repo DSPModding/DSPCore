@@ -57,7 +57,7 @@ ProtoRegistration.Register(typeof(ItemProto), itemProto, "com.example.my-mod", C
 
 物品、科技和教程自动使用 `9000..11999`。配方先用 `9000..9999`，耗尽后使用 `10000..11999`，后一区间的原版手搓历史计数可能与采集计数重叠。独立信号只用 `1..999` 中未保留的空位。通用图标编码最高为 `59999`，用 `ProtoIdRemapTable.MapEncodedSignal` 处理。模型优先用 `1000..1499`，必要时扩展到 `2047`。
 
-`ProtoIds.GetSnapshot()` 只包含已写入的主身份和新增固定编号。`ProtoIds.Compare(remote)` 比较双方分配，`ProtoIds.Resolve(saved)` 建立一次性转换表。`TryMap` 对缺失身份返回 false。`data.RegisterLegacyId(kind, key, savedId, migration)` 和 `RegisterLegacyBuildingModel(itemKey, modelKey, savedModelIndex, migration)` 声明旧格式规则，供识别来源后使用。声明本身不会改写存档。
+`ProtoIds.GetSnapshot()` 只包含已写入的主身份和新增固定编号。`ProtoIds.Compare(remote)` 比较双方分配，`ProtoIds.Resolve(saved)` 建立一次性转换表。`TryMap` 对缺失身份返回 false。`data.RegisterLegacyId(kind, key, savedId, migration)` 和 `RegisterLegacyBuildingModel(itemKey, modelKey, savedModelIndex, migration)` 声明旧格式规则，供识别来源后使用。确认来源格式后，调用 [`Saves.ActivateLegacyProtoIds`](../../Simulation/Saves/README.md#转换私有数据中的编号) 启用本次读档的规则。旧模型可能与新载具同号时使用建筑专属规则，向 `TryMapBuildingModel` 传入存档里的物品和模型原值。只有组合匹配时才应用该规则。
 
 ```csharp
 ProtoRegistration.Data("com.example.my-mod", data =>

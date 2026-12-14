@@ -52,7 +52,7 @@ Its core goal is to be **simpler, safer, and lighter than CommonAPI**—providin
 | `BepInEx/config/DSPCore/keybinds.dat` | Player overrides for extended mod key bindings |
 | `BepInEx/config/DSPCore/Locales/locale-*.tsv` | Optional player localization override files |
 
-> **Sharing saves and blueprints across profiles**. Active managed protos add an identity snapshot to `.dsv`. Loading uses this snapshot first and falls back to `.dspcore` if absent. Moved IDs, missing identities or a failed checksum stop loading. Restore the original mods and mapping file. Shared blueprints retain vanilla buildings in the main body, with a compressed delta for DSPCore to recover mod content. Vanilla-only data gets no extension.
+> **Sharing saves and blueprints across profiles** — Copy both the `.dsv` and its matching `.dspcore`. With managed protos active, `.dsv` includes their identities and player build bar overrides. DSPCore translates vanilla save references when IDs differ between computers. Private mod data stays in `.dspcore`. Missing or incompatible identities, a failed checksum or an unsupported conversion stop the load. Check the log for the affected mods and versions. Vanilla can read the retained buildings in shared blueprints. DSPCore restores mod content from a compressed delta. Vanilla-only data gets no extension.
 
 ---
 

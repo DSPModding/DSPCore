@@ -61,6 +61,9 @@ DSPCore 是戴森球计划模组的新通用底层标准。它不是个人命名
 - Check model capacity, blueprint serialization and save hook changes against the installed game with `powershell -NoProfile -File tests/verify-proto-id-il.ps1`.
 - 模型容量、蓝图序列化或存档挂点变化时，运行 `powershell -NoProfile -File tests/verify-proto-id-il.ps1` 核对本机游戏 IL。
 
+- Map each saved proto reference once, before its first database lookup or inventory check. Rebuild indexed collections from their original slots. Keep load state out of header previews and clear it on every exit. Block changed loads if any required import patch fails. Validate import structure and preserved branches with the IL guard after building.
+- 每个存档原型引用只转换一次，在首次查库或库存校验前完成。按原槽位重建索引集合，隔离存档列表预览，读档退出时清理上下文。任一必要导入补丁失效时阻止跨编号读档。构建后用 IL 脚本核对导入结构和跳转标签。
+
 - Keep per-frame hooks (`DSPCorePlugin.Update`, `UIBuildMenu._OnUpdate`, `UI*Picker.TestMouseIndex`) and 60Hz × N-planet hooks (`PowerSystem.GameTick`, `FactorySystem.GameTick`, `FactorySystem.GameTickLabOutputToNext`, `SpaceSector.GameTick`) zero-allocation on the steady path: avoid per-frame LINQ, `GameObject.Find`, string concatenation, `Dictionary` copies, or uncached reflection boxing. Prefer versioned snapshots, dirty checks, active-hook counters, `factory.index` fast tables, and `DynamicMethod` field accessors.
 - 每帧钩子（`DSPCorePlugin.Update`、`UIBuildMenu._OnUpdate`、`UI*Picker.TestMouseIndex`）与 60Hz × N 星球钩子（`PowerSystem.GameTick`、`FactorySystem.GameTick`、`FactorySystem.GameTickLabOutputToNext`、`SpaceSector.GameTick`）稳态路径必须保持零分配：禁止在每帧热路径做 LINQ、`GameObject.Find`、字符串拼接、`Dictionary` 拷贝或无缓存反射装箱；优先使用带版本号的快照、脏比对、活跃钩子计数、`factory.index` 直达表和 `DynamicMethod` 字段访问器。
 

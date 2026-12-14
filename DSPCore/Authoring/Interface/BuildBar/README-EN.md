@@ -59,6 +59,8 @@ itemProto.SetBuildBarWithResult(
 
 DSPCore reuses the build bar itself as the player rebinding entry. Holding the `DSPCore Build Bar Reassign` key and clicking a slot opens the vanilla item picker. Holding the `DSPCore Build Bar Clear` key over a slot explicitly clears that slot. Both keys are injected into the vanilla key-binding page.
 
+Player overrides live in `.dspcore`. With managed protos and overrides present, `.dsv` also carries a copy. Loading prefers the sidecar build bar block and uses the embedded copy when that block is absent. Only item IDs change across profiles. Categories, rows, slots and explicit clears stay intact.
+
 If your own UI also lets players rebind build bar slots, write to the same player override layer:
 
 ```csharp

@@ -57,7 +57,7 @@ Keys are scoped to the mod and proto kind. Registration returns an ID immediatel
 
 Items, techs and tutorials use `9000..11999`. Recipes prefer `9000..9999` because vanilla crafting counters above this range can overlap collection counters. The fallback is `10000..11999`. Standalone signals use free, unreserved slots in `1..999`. Encoded icons reach `59999` and use `ProtoIdRemapTable.MapEncodedSignal`. Models prefer `1000..1499` and can extend through `2047`.
 
-`ProtoIds.GetSnapshot()` contains applied canonical identities and new fixed IDs. `ProtoIds.Compare(remote)` compares assignments. `ProtoIds.Resolve(saved)` builds a single-step mapping. `TryMap` returns false for missing identities. `data.RegisterLegacyId(kind, key, savedId, migration)` and `RegisterLegacyBuildingModel(itemKey, modelKey, savedModelIndex, migration)` declare rules for identified legacy formats. A declaration alone leaves saved data unchanged.
+`ProtoIds.GetSnapshot()` contains applied canonical identities and new fixed IDs. `ProtoIds.Compare(remote)` compares assignments. `ProtoIds.Resolve(saved)` builds a single-step mapping. `TryMap` returns false for missing identities. `data.RegisterLegacyId(kind, key, savedId, migration)` and `RegisterLegacyBuildingModel(itemKey, modelKey, savedModelIndex, migration)` declare rules for identified legacy formats. After identifying the format, call [`Saves.ActivateLegacyProtoIds`](../../Simulation/Saves/README-EN.md#translating-ids-in-private-data) for this load. If an old model number now belongs to a vehicle, use a building-specific rule. Pass both original IDs to `TryMapBuildingModel`. Only the matching item and model pair uses that rule.
 
 ```csharp
 ProtoRegistration.Data("com.example.my-mod", data =>

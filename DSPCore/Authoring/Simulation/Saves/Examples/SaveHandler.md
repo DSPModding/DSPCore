@@ -22,6 +22,8 @@
 
 在插件启动或功能注册阶段调用 `Saves.Auto` 或 `Saves.Register`。复杂或可变字段建议结合 `SaveBlockFormat`。
 
+示例中的 `SelectedItemId` 随自动存档块读取，缺失时默认值为 0。`Saves.OnProtoIdsRemapped` 在 Postload 后将它从存档编号转为本机编号。`Counter` 是数量，保持原值。若已在 `Import` 中使用 `Saves.CurrentProtoIdRemap` 处理同一字段，请省略该字段的回调转换。
+
 ## 常见误用
 
 - 不要漏写格式版本。
