@@ -35,3 +35,9 @@ Vanilla blueprints store each building's parameter count as a signed 16-bit inte
 
 - `Examples/BuildingParameters.md`
 - `Examples/BuildingParametersExample.cs`
+
+## Sharing blueprints with mods
+
+Both share-string methods work on a temporary copy. Vanilla-only content keeps the original format. For managed references or tagged blocks, the vanilla body omits mod buildings, disconnects their edges and clears affected icons, recipes and filters. A record inside GZip carries the referenced identities, omitted buildings, changed parameters and links. DSPCore restores the original share string using local IDs. Missing identities, invalid checksums or callback errors leave the vanilla body intact and produce a warning. Re-exporting in vanilla discards the extension.
+
+For private payloads containing IDs, set `RemapIds = (data, map) => data[0] = map(ProtoKind.Item, data[0])` on `BuildingParameterDescriptor`. Only map known ID fields. The callback collects references on a copy during export and applies the mapping on import. Preserve the array length and layout and avoid external side effects. Blocks without a callback retain their values.

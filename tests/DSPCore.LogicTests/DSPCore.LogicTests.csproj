@@ -130,7 +130,7 @@
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Saves\Api\DspModSaveImport.cs" Link="Linked\DspModSaveImport.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Saves\Api\SaveRegistry.cs" Link="Linked\SaveRegistry.cs" />
     <Compile Include="..\..\DSPCore\Systems\Interface\PickerSurfaces\PickerLayoutPlanner.cs" Link="Linked\PickerLayoutPlanner.cs" />
-    <Compile Include="..\..\DSPCore\Systems\Simulation\BlueprintParameters\BuildingParameterRuntime.cs" Link="Linked\BuildingParameterRuntime.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Simulation\BlueprintParameters\*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\EntityLifecycle\EntityLifecycleRuntime.cs" Link="Linked\EntityLifecycleRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\EntityLifecycle\InjectedFieldAccess.cs" Link="Linked\InjectedFieldAccess.cs" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\GalaxyLifecycle\GalaxyLifecycleRuntime.cs" Link="Linked\GalaxyLifecycleRuntime.cs" />

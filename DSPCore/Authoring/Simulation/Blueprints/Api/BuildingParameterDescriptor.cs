@@ -8,6 +8,9 @@ namespace DSPCore;
 /// </summary>
 public sealed class BuildingParameterDescriptor
 {
+    /// <summary>在参数副本上逐个转换原型引用，导出时只收集身份。Maps references on a payload copy and collects identities during export.</summary>
+    public Action<int[], Func<ProtoKind, int, int>>? RemapIds { get; init; }
+
     /// <summary>
     /// 创建建筑参数描述。
     /// Creates a building parameter descriptor.

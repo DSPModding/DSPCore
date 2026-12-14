@@ -66,6 +66,7 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
         harmony.PatchAll(typeof(EntityLifecycleRuntimePatches));
         harmony.PatchAll(typeof(PlanetLifecycleRuntimePatches));
         harmony.PatchAll(typeof(BuildingParameterRuntimePatches));
+        harmony.PatchAll(typeof(BlueprintIdentityPatches));
         harmony.PatchAll(typeof(GalaxyLifecycleRuntimePatches));
         PatchRuntime.ApplyRegisteredPatches(harmony);
         DiagnosticRuntime.Initialize();

@@ -151,7 +151,7 @@ internal static class BuildingParameterRuntime
         return source[start] == MagicStart ? start : length;
     }
 
-    private static IReadOnlyList<BuildingParameterBlock> ReadBlocks(int[]? source)
+    internal static IReadOnlyList<BuildingParameterBlock> ReadBlocks(int[]? source)
     {
         if (source == null) return Array.Empty<BuildingParameterBlock>();
         var start = PayloadStart(source, source.Length);
@@ -192,7 +192,7 @@ internal static class BuildingParameterRuntime
         return index == end ? blocks : Array.Empty<BuildingParameterBlock>();
     }
 
-    private static int[] AppendBlocks(int[]? source, IReadOnlyList<BuildingParameterBlock> blocks, int? validLength = null)
+    internal static int[] AppendBlocks(int[]? source, IReadOnlyList<BuildingParameterBlock> blocks, int? validLength = null)
     {
         source ??= Array.Empty<int>();
         var baseLength = PayloadStart(source, validLength ?? source.Length);

@@ -44,6 +44,8 @@ internal static partial class Program
         Run("Proto cache rebuild filters items without prefab desc", ProtoCacheRebuildFiltersItemsWithoutPrefabDesc);
         Run("Picker layout fallback", PickerLayoutFallback);
         Run("Blueprint tagged parameter blocks", BlueprintTaggedParameterBlocks);
+        Run("Sparse blueprint identity round trip", BlueprintRoundTrip);
+        Run("Building parameter ID layouts", BlueprintLayouts);
         Run("Component and planet lifecycle callbacks", ComponentAndPlanetLifecycleCallbacks);
         Run("Galaxy and star lifecycle callbacks", GalaxyAndStarLifecycleCallbacks);
         Run("Model clone projection", ModelCloneProjection);

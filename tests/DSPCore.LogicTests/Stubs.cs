@@ -194,6 +194,11 @@ public sealed class RecipeProto : Proto
     }
 }
 
+public sealed class FleetProto : Proto
+{
+    public PrefabDesc? prefabDesc;
+}
+
 public sealed class ModelProto : Proto
 {
     public const int MAX_ARRAY_SIZE = 2048;
@@ -347,6 +352,9 @@ public static class SignalProtoSet
 public sealed class PrefabDesc
 {
     public static PrefabDesc none = new();
+    public bool isBattleBase, isStorage, isSplitter, isStation, isMonitor, isBelt, isMarker, gammaRayReceiver;
+    public int storageCol, storageRow, stationMaxItemKinds, combatModuleFleetProtoId;
+    public object[]? fleetPorts;
 
     public int modelIndex;
     public int customValue;
@@ -505,6 +513,7 @@ public sealed class ModelProtoSet : ProtoSet<ModelProto>
 
 public static class LDB
 {
+    public static ProtoSet<FleetProto> fleets { get; } = new();
     public static ProtoSet<ItemProto> items { get; } = new();
 
     public static ProtoSet<RecipeProto> recipes { get; } = new();

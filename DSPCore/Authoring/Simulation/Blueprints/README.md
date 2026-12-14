@@ -35,3 +35,9 @@ Blueprints.Register(
 
 - `Examples/BuildingParameters.md`
 - `Examples/BuildingParametersExample.cs`
+
+## 分享含模组内容的蓝图
+
+两个分享字符串入口都会生成临时副本。只含原版内容时沿用原版格式。引用受管原型或带有私有块时，原版主体省略模组建筑、断开相关连接，并清空受影响的图标、配方和过滤项。GZip 内的扩展记录只带用到的身份、被省略建筑、发生变化的参数和连接。完整分享字符串交给装有对应模组的 DSPCore 后会按本机编号恢复。身份缺失、校验失败或回调抛错时保留原版主体并记日志。用原版重新导出会丢失扩展。
+
+私有块里含有原型编号时，在 `BuildingParameterDescriptor` 上设置 `RemapIds = (data, map) => data[0] = map(ProtoKind.Item, data[0])`。请只转换已知编号字段。导出时回调在副本上收集引用，导入时写回转换结果。回调应保持数组长度和字段布局，不操作外部状态。没有回调的私有块按原值保留。
