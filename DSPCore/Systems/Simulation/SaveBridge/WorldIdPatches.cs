@@ -184,8 +184,9 @@ internal static class WorldIdPatches
     {
         var map = ProtoIdLoadContext.Current;
         if (map == null) return;
-        var types = LDB.journalPatterns.Select(__instance.patternId).dataTypes;
+        var types = LDB.journalPatterns?.Select(__instance.patternId)?.dataTypes;
         var p = __instance.parameters;
+        if (types == null || p == null) return;
         for (int i = 0; i < types.Length && i < p.Length; i++)
             if (types[i] == EJournalDataType.ItemName && p[i] is > 0 and <= int.MaxValue) p[i] = map.MapItem((int)p[i]);
     }

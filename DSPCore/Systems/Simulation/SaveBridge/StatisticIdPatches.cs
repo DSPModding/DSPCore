@@ -61,7 +61,10 @@ internal static class StatisticIdPatches
     {
         var map = ProtoIdLoadContext.Current;
         if (map == null) return;
-        __instance.killStatPool = RemapCollections.Indexed(__instance.killStatPool, ModelProto.MAX_ARRAY_SIZE, map.MapModel);
+        var pool = RemapCollections.Indexed(__instance.killStatPool, ModelProto.MAX_ARRAY_SIZE, map.MapModel);
+        for (int i = 0; i < pool.Length; i++)
+            if (pool[i] != null) pool[i].modelIndex = i;
+        __instance.killStatPool = pool;
     }
 
     [HarmonyPostfix, HarmonyPatch(typeof(ProductStat), nameof(ProductStat.Import))]
@@ -96,13 +99,15 @@ internal static class StatisticIdPatches
     private static void FavoriteItems(ProductionStatistics __instance)
     {
         var map = ProtoIdLoadContext.Current;
-        if (map != null) RemapCollections.Values(__instance.favoriteIds, map.MapItem);
+        if (map != null && __instance.favoriteIds != null)
+            __instance.favoriteIds = RemapCollections.Indexed(__instance.favoriteIds, 12000, map.MapItem);
     }
 
     [HarmonyPostfix, HarmonyPatch(typeof(KillStatistics), nameof(KillStatistics.Import))]
     private static void FavoriteModels(KillStatistics __instance)
     {
         var map = ProtoIdLoadContext.Current;
-        if (map != null) RemapCollections.Values(__instance.favoriteIds, map.MapModel);
+        if (map != null && __instance.favoriteIds != null)
+            __instance.favoriteIds = RemapCollections.Indexed(__instance.favoriteIds, ModelProto.MAX_ARRAY_SIZE, map.MapModel);
     }
 }

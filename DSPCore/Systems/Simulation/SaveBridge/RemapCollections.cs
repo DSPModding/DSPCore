@@ -47,6 +47,9 @@ internal static class RemapCollections
 
     internal static int Feature(int key, ProtoIdRemapTable map)
     {
+        // GameHistoryData.MarkItemBuilt 直接以裸 itemId 记录已建造建筑。仅转换存档快照中受管的物品编号。
+        if (key is > 0 and < 12000 && map.Saved.Find(ProtoKind.Item, key) != null)
+            return map.MapItem(key);
         // 2150000..2151999 同时可表示手搓配方和采集物品。来源或目标有歧义时保留原计数键。
         if (key is >= 2150000 and < 2152000 && map.Saved.Find(ProtoKind.Recipe, key - 2140000) != null)
             return Ambiguous(key);
