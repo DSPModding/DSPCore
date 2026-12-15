@@ -25,6 +25,9 @@ public class Transform : Object { }
 
 public sealed class Material : Object
 {
+    public bool Animated = true;
+    public Material(Material source) : this(source.name) => Animated = source.Animated;
+    public void DisableKeyword(string key) { if (key == "_ENABLE_ANIM") Animated = false; }
     public Material(string name = "")
     {
         this.name = name;
@@ -35,6 +38,8 @@ public sealed class Material : Object
 
 public sealed class GameObject : Object
 {
+    public Object? Component;
+    public T? GetComponent<T>() where T : class => Component as T;
     public Transform transform = new();
     public Renderer renderer = new();
     public T[] GetComponentsInChildren<T>(bool includeInactive) where T : class => [(renderer as T)!];
@@ -183,15 +188,13 @@ public static class Resources
 {
     public static Object? Load(string path, System.Type systemTypeInstance) => null;
 
-    public static T? Load<T>(string path)
-        where T : class
-    {
-        return null;
-    }
+    public static GameObject? MessageBox;
+    public static T? Load<T>(string path) where T : class => path == "Prefabs/MessageBox VE" ? MessageBox as T : null;
 }
 
 public class Object
 {
+    public static Mesh Instantiate(Mesh source) => new() { vertices = source.vertices, normals = source.normals, tangents = source.tangents, bounds = source.bounds };
     public static GameObject Instantiate(GameObject source, Transform parent, bool keep) => new(source.name);
     public static void DontDestroyOnLoad(Object obj) { }
     public static Object? LastDestroyed { get; private set; }

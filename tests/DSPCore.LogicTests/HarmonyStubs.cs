@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 
@@ -107,4 +110,72 @@ public sealed class CodeInstruction(OpCode code, object? value = null)
     public OpCode opcode = code;
     public object? operand = value;
     public bool LoadsConstant(int number) => opcode == OpCodes.Ldc_I4 && Equals(operand, number);
+}
+
+public class Patch
+{
+    public string owner;
+    public string[] before;
+    public string[] after;
+
+    public MethodInfo PatchMethod { get; set; }
+
+    public Patch(MethodInfo patchMethod, string? owner, string[]? before = null, string[]? after = null)
+    {
+        PatchMethod = patchMethod;
+        this.owner = owner ?? string.Empty;
+        this.before = before ?? Array.Empty<string>();
+        this.after = after ?? Array.Empty<string>();
+    }
+}
+
+public class Patches
+{
+    public readonly ReadOnlyCollection<Patch> Prefixes;
+    public readonly ReadOnlyCollection<Patch> Postfixes;
+    public readonly ReadOnlyCollection<Patch> Transpilers;
+    public readonly ReadOnlyCollection<Patch> Finalizers;
+
+    public ReadOnlyCollection<string> Owners { get; }
+
+    public Patches(Patch[]? prefixes, Patch[]? postfixes, Patch[]? transpilers, Patch[]? finalizers)
+    {
+        Prefixes = Array.AsReadOnly(prefixes ?? Array.Empty<Patch>());
+        Postfixes = Array.AsReadOnly(postfixes ?? Array.Empty<Patch>());
+        Transpilers = Array.AsReadOnly(transpilers ?? Array.Empty<Patch>());
+        Finalizers = Array.AsReadOnly(finalizers ?? Array.Empty<Patch>());
+        Owners = Array.AsReadOnly(Prefixes
+            .Concat(Postfixes)
+            .Concat(Transpilers)
+            .Concat(Finalizers)
+            .Select(patch => patch.owner)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(owner => owner, StringComparer.Ordinal)
+            .ToArray());
+    }
+}
+
+public static class Harmony
+{
+    private static readonly Dictionary<MethodBase, Patches> Registered = new();
+
+    public static IEnumerable<MethodBase> GetAllPatchedMethods()
+    {
+        return Registered.Keys.ToArray();
+    }
+
+    public static Patches? GetPatchInfo(MethodBase method)
+    {
+        return method != null && Registered.TryGetValue(method, out var patches) ? patches : null;
+    }
+
+    public static void SetPatchesForTests(MethodBase method, Patches patches)
+    {
+        Registered[method] = patches;
+    }
+
+    public static void ResetPatchesForTests()
+    {
+        Registered.Clear();
+    }
 }

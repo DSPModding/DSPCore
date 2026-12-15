@@ -35,10 +35,29 @@ internal static class ErrorDiagnosticText
         AppendCandidatePlugins(builder, focalText, reports);
         AppendReports(builder, reports);
         AppendDeclarations(builder);
+        AppendConflicts(builder);
         AppendSimulationModifiers(builder);
         AppendLegacyTakeover(builder);
         AppendHarmonyPatchMap(builder, maxPatchedMethods);
         return builder.ToString();
+    }
+
+    private static void AppendConflicts(StringBuilder builder)
+    {
+        builder.AppendLine("== Conflict Governance ==");
+        var domains = Diagnostics.GetExclusiveDomainConflicts();
+        var mutations = Diagnostics.GetVanillaMutationConflicts();
+        var patches = Diagnostics.GetHarmonyPatchCollisions();
+        builder.AppendLine($"Exclusive domains ({domains.Count})");
+        foreach (var pair in domains)
+            builder.AppendLine($"- {pair.DomainId} | {pair.First.Describe()} | {pair.Second.Describe()}");
+        builder.AppendLine($"Vanilla field writes ({mutations.Count})");
+        foreach (var write in mutations)
+            builder.AppendLine($"- {write.ProtoKind} {write.ProtoId}.{write.FieldName} | {write.FirstModGuid} ({write.FirstPhase}) -> {write.SecondModGuid} ({write.SecondPhase})");
+        builder.AppendLine($"Harmony patch collisions ({patches.Count})");
+        foreach (var patch in patches)
+            builder.AppendLine($"- {patch.TargetMethod} | {string.Join(", ", patch.Owners)} | bool prefix={patch.HasBoolPrefix}, transpilers={patch.TranspilerCount}, ordered={patch.IsOrdered}");
+        builder.AppendLine();
     }
 
     private static void AppendSimulationModifiers(StringBuilder builder)

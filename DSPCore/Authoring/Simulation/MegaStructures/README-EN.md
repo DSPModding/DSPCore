@@ -25,3 +25,27 @@ Custom structures count shell power by default. `CountSwarmEnergy` affects gener
 `FormatOverview`, `FormatSphereInfo` and `FormatPowerDesc` supply selector text. Call `RefreshEditor` after telemetry changes. `OnEditorStarChanged` reports the star and panel visibility. Supply unique IDs to `RegisterStarmapToggle` and `RegisterStarmapCursorInfo` for independent controls and hover text.
 
 The first registration enables DSPCore save and network bridges. Only non-vanilla assignments occupy a sidecar block. Joining transfers the full table and planet loading synchronizes receiver modes. Multiplayer needs matching gameplay mods, Nebula and DSPCore.NebulaAdapter on both ends. Offline play needs no adapter.
+
+## Per-vertex mapping
+
+DSP compresses depth beyond 10,000 metres from the camera. Applying the centre's scale to the whole mesh can push an inner ring through an outer shell because each vertex has a different distance. Subdivide long strips along their length to reduce interpolation error between vertices.
+
+Use `StellarVirtualMapping.ComputeRelativePosition(star, GameMain.localPlanet)` for the double-precision origin. On a planet it applies the inverse planet rotation to the star–planet offset. In space it subtracts the player's universal position. `GetDysonSphere(GameMain.data, star)` uses `star.index` and returns `null` for missing or out-of-range entries. Indexing with the one-based `star.id` would select the next star.
+
+### Option A · Custom shader
+
+Call `StellarVirtualMapping.CreateOversizedBoundsClone(sourceMesh)` once and submit the clone with the real world transform. The enlarged bounds prevent early CPU culling while preserving the shared `PrefabDesc.mesh`. Destroy the clone on teardown. Insert this after vertex animation and world transformation, before projection.
+
+```hlsl
+float3 delta = worldPos - _WorldSpaceCameraPos;
+float r = length(delta);
+if (r > 10000.0)
+    worldPos = _WorldSpaceCameraPos + delta * ((log(r * 0.0001) + 1.0) * 10000.0 / r);
+o.pos = mul(UNITY_MATRIX_VP, float4(worldPos, 1.0));
+```
+
+### Option B · Existing shader
+
+For a shader without virtual mapping, create one `VirtualMappedMesh` per independently drawn part from a readable mesh. Pass `GameCamera.main.transform.position` and the scaled radius around the origin to `Draw` each frame. A bounding sphere entirely within 10,000 metres uses the static clone. The first far draw creates the dynamic mesh and reusable arrays. `TransformVertices` rotates normals and tangent directions, preserves tangent `w` and produces world vertices for an identity draw. `Draw` submits submesh 0. Use separate instances for different poses in the same frame and call `Dispose()` on teardown.
+
+A shader using `_VertaBuffer` can overwrite CPU positions. To freeze the expanded pose, call `BakeVertaFrame(sourceMesh, buffer, buffer.frameCount - 1)` while `buffer.data` is available. Use `CloneMaterialWithoutVertaAnim` to disable `_ENABLE_ANIM` on a material clone. Frames are zero-based and vertex counts must match. The array overload uses `frameStride` and `vertexSize` to extract positions and available normals and tangents. Colors stay on the mesh. Destroy both the baked mesh and the cloned material when finished. See the [scenario](Examples/StellarVirtualMapping.md) and [code](Examples/StellarVirtualMappingExample.cs).

@@ -25,3 +25,27 @@
 `FormatOverview`、`FormatSphereInfo` 和 `FormatPowerDesc` 在选择器建立时提供文字。遥测变化后调用 `RefreshEditor` 请求刷新。`OnEditorStarChanged` 提供目标和侧栏可见性。`RegisterStarmapToggle` 与 `RegisterStarmapCursorInfo` 分别添加独立开关和恒星悬停信息，请使用唯一 ID。
 
 首次注册自动接入 DSPCore 存档和联机。只有非原版分配写入侧车，加入房间时交换完整分配表，加载星球时同步接收器模式。联机需要双方安装相同的玩法模组、Nebula 和 DSPCore.NebulaAdapter。单机无需安装适配器。
+
+## 逐顶点映射
+
+游戏会压缩距相机超过 10,000 米的深度。只缩放巨构中心会让内环穿到外壳前面，因为环上各点到相机的距离不同。长条网格也要沿长度细分，三角形内部的深度由顶点插值得出。
+
+用 `StellarVirtualMapping.ComputeRelativePosition(star, GameMain.localPlanet)` 获取双精度原点。在行星上，框架会对恒星与行星的位置差做逆旋转。在太空中，框架会减去玩家的宇宙坐标。用 `GetDysonSphere(GameMain.data, star)` 按 `star.index` 查球体，越界或缺失时返回 `null`。`star.id` 从 1 开始，用它作下标会错取下一颗恒星。
+
+### 方案 A · 自定义 Shader
+
+初始化时调用 `StellarVirtualMapping.CreateOversizedBoundsClone(sourceMesh)`，用副本提交真实世界矩阵。这样 Unity 在执行顶点着色器之前就能保留远处的网格，共享的 `PrefabDesc.mesh` 也会保留原包围盒。释放时销毁副本。顶点动画和世界变换完成后，在投影前插入以下代码。
+
+```hlsl
+float3 delta = worldPos - _WorldSpaceCameraPos;
+float r = length(delta);
+if (r > 10000.0)
+    worldPos = _WorldSpaceCameraPos + delta * ((log(r * 0.0001) + 1.0) * 10000.0 / r);
+o.pos = mul(UNITY_MATRIX_VP, float4(worldPos, 1.0));
+```
+
+### 方案 B · 复用现有材质
+
+如果 Shader 不做虚拟映射，为每个独立绘制的部件创建一个 `VirtualMappedMesh`，传入可读网格。每帧调用 `Draw`，传 `GameCamera.main.transform.position` 和缩放后相对原点的包围半径。包围球完全位于 10,000 米以内时直接提交静态副本。首次超出时创建动态网格和数组，以后复用。`TransformVertices` 只旋转法线和切线方向，保留切线 `w`，映射后的顶点按单位矩阵提交。`Draw` 绘制子网格 0，同一帧的不同位姿需要各自的实例。销毁部件时调用 `Dispose()`。
+
+使用 `_VertaBuffer` 的材质会覆盖 CPU 写入的顶点。若模型要固定在展开状态，趁 `buffer.data` 仍在内存时用 `BakeVertaFrame(sourceMesh, buffer, buffer.frameCount - 1)` 烘焙末帧，再用 `CloneMaterialWithoutVertaAnim` 关闭材质副本的 `_ENABLE_ANIM`。帧号从 0 开始，顶点数须匹配。数组重载按 `frameStride` 和 `vertexSize` 读取位置、可用的法线与切线，颜色沿用网格。调用方负责销毁烘焙副本和材质副本。见[使用场景](Examples/StellarVirtualMapping.md)和[代码](Examples/StellarVirtualMappingExample.cs)。

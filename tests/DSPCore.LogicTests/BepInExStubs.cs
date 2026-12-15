@@ -5,6 +5,7 @@ namespace BepInEx
 {
     public sealed class PluginInfo
     {
+        public (string GUID, string Name, System.Version Version) Metadata = ("test", "Test", new System.Version());
         public string Location { get; set; } = string.Empty;
     }
 

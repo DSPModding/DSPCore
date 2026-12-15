@@ -10,6 +10,86 @@ namespace DSPCore;
 /// </summary>
 public sealed class DiagnosticRegistry
 {
+    private readonly List<(ExclusiveDomainClaim Claim, bool Exclusive)> declarations = new();
+    private readonly List<VanillaMutationConflict> mutations = new();
+    private IReadOnlyList<HarmonyPatchCollision> collisions = Array.Empty<HarmonyPatchCollision>();
+    private static readonly StringComparer IdComparer = StringComparer.OrdinalIgnoreCase;
+
+    /// <summary>登记独占域，重复声明会合并兼容列表并采用新的非空原因。Claims a domain, merging compatibility and updating the reason when supplied.</summary>
+    public void ClaimExclusiveDomain(string ownerModGuid, string domainId, string? reason = null, params string[] compatibleModGuids) =>
+        UpdateDomain(ownerModGuid, domainId, reason, compatibleModGuids, exclusive: true);
+
+    /// <summary>为指定域追加兼容模组，保留现有独占状态。Adds compatible mods without changing the domain's claim status.</summary>
+    public void DeclareDomainCompatibleWith(string ownerModGuid, string domainId, params string[] compatibleModGuids) =>
+        UpdateDomain(ownerModGuid, domainId, null, compatibleModGuids, exclusive: false);
+
+    private void UpdateDomain(string ownerModGuid, string domainId, string? reason, string[] compatibleModGuids, bool exclusive)
+    {
+        if (string.IsNullOrWhiteSpace(ownerModGuid)) throw new ArgumentException("A mod GUID is required.", nameof(ownerModGuid));
+        if (string.IsNullOrWhiteSpace(domainId)) throw new ArgumentException("A domain ID is required.", nameof(domainId));
+        string owner = ownerModGuid.Trim(), domain = domainId.Trim();
+        int index = declarations.FindIndex(d => IdComparer.Equals(d.Claim.DomainId, domain) && IdComparer.Equals(d.Claim.OwnerModGuid, owner));
+        var previous = index < 0 ? null : declarations[index].Claim;
+        var compatible = (previous?.CompatibleModGuids ?? Array.Empty<string>())
+            .Concat(compatibleModGuids ?? Array.Empty<string>()).Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id.Trim()).Where(id => !IdComparer.Equals(id, owner)).Distinct(IdComparer).ToArray();
+        var claim = new ExclusiveDomainClaim(previous?.DomainId ?? domain, previous?.OwnerModGuid ?? owner,
+            string.IsNullOrWhiteSpace(reason) ? previous?.Reason : reason!.Trim(), Array.AsReadOnly(compatible));
+        if (index < 0) declarations.Add((claim, exclusive));
+        else declarations[index] = (claim, exclusive || declarations[index].Exclusive);
+    }
+
+    /// <summary>获取独占域声明快照。Gets a snapshot of exclusive domain claims.</summary>
+    public IReadOnlyList<ExclusiveDomainClaim> GetExclusiveDomainClaims() =>
+        declarations.Where(d => d.Exclusive).Select(d => d.Claim).ToArray();
+
+    /// <summary>列出同域内双方都未声明兼容的模组对。Lists pairs in the same domain where neither mod declared compatibility.</summary>
+    public IReadOnlyList<ExclusiveDomainConflict> GetExclusiveDomainConflicts()
+    {
+        var result = new List<ExclusiveDomainConflict>();
+        foreach (var group in GetExclusiveDomainClaims().GroupBy(c => c.DomainId, IdComparer))
+        {
+            var members = group.ToArray();
+            for (int i = 0; i < members.Length; i++)
+            for (int j = i + 1; j < members.Length; j++)
+            {
+                var first = members[i];
+                var second = members[j];
+                if (!first.CompatibleModGuids.Contains(second.OwnerModGuid, IdComparer) &&
+                    !second.CompatibleModGuids.Contains(first.OwnerModGuid, IdComparer))
+                    result.Add(new ExclusiveDomainConflict(first, second));
+            }
+        }
+        return result;
+    }
+
+    internal bool AreCompatible(string first, string second)
+    {
+        foreach (var (claim, _) in declarations)
+        {
+            if (IdComparer.Equals(claim.OwnerModGuid, first) && claim.CompatibleModGuids.Contains(second, IdComparer)) return true;
+            if (IdComparer.Equals(claim.OwnerModGuid, second) && claim.CompatibleModGuids.Contains(first, IdComparer)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>获取加载期间的原版字段写入冲突。Gets vanilla field write conflicts observed during loading.</summary>
+    public IReadOnlyList<VanillaMutationConflict> GetVanillaMutationConflicts() => mutations.ToArray();
+
+    internal void RecordVanillaMutation(VanillaMutationConflict conflict)
+    {
+        mutations.Add(conflict);
+        Warn(conflict.SecondModGuid, "proto.vanilla.writeConflict",
+            $"{conflict.FirstModGuid} ({conflict.FirstPhase}) and {conflict.SecondModGuid} ({conflict.SecondPhase}) changed the same vanilla field.",
+            $"{conflict.ProtoKind} {conflict.ProtoId}.{conflict.FieldName}");
+    }
+
+    /// <summary>获取加载后扫描到的 Harmony 补丁冲突。Gets Harmony patch collisions found after loading.</summary>
+    public IReadOnlyList<HarmonyPatchCollision> GetHarmonyPatchCollisions() => collisions;
+
+    internal void SetHarmonyPatchCollisions(IReadOnlyList<HarmonyPatchCollision> results) =>
+        collisions = Array.AsReadOnly(results.ToArray());
+
     private readonly List<DiagnosticIssue> manualIssues = new();
     private IReadOnlyList<DiagnosticIssue> builtInIssues = Array.Empty<DiagnosticIssue>();
     private IReadOnlyList<DiagnosticIssue> proliferatorIssues = Array.Empty<DiagnosticIssue>();
@@ -81,6 +161,11 @@ public sealed class DiagnosticRegistry
         currentBuiltInIssues = nextBuiltInIssues;
         try
         {
+            foreach (var pair in GetExclusiveDomainConflicts())
+                Error(pair.First.OwnerModGuid, "mod.conflict.exclusiveDomain",
+                    $"{pair.First.Describe()} and {pair.Second.Describe()} claim the same exclusive domain.", pair.DomainId);
+            foreach (var collision in collisions)
+                Info(DSPCorePlugin.PluginGuid, "harmony.patch.collision", string.Join(", ", collision.Owners), collision.TargetMethod);
             CheckProtoIds();
             CheckGridIndexes();
             CheckTabs();

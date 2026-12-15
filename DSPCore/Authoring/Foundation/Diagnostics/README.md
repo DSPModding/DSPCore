@@ -7,7 +7,7 @@ Diagnostics 模块让 DSPCore 在启动期检查作者已经注册的声明，�
 - 模组作者不需要自己遍历 DSPCore 的各个 registry 来找常见声明错误。
 - DSPCore 启动时会自动运行内置检查；发现 warning 或 error 时，会写入 BepInEx 日志，并进入 `Errors.BuildDiagnosticText(...)` 的 Diagnostics 段。
 - 作者可以用短入口把自己的业务检查结果汇入同一份诊断文本。
-- 诊断只报告问题，不阻止加载，不改变 Proto、Tab、Option、Resource 或 UI runtime 的实际行为。
+- 诊断会保留模组的加载顺序和写入结果。玩家可以在主菜单看到独占域冲突。
 
 ## 功能：手动报告作者声明问题
 
@@ -38,11 +38,43 @@ IReadOnlyList<DiagnosticIssue> issues = Diagnostics.RunBuiltInChecks();
 - Option 是否引用未注册设置页。
 - 同一个本地化 key 是否缺少中文或英文基础语言条目。
 
+## 模组冲突
+
+在 `Awake` 中用 `DspCore.Bind(this)` 取得 `mod`，再调用 `mod.ClaimExclusiveDomain(ExclusiveDomains.GalaxyGeneration, "替换星系生成算法")`。整体重制和科技树重制分别用 `VanillaOverhaul` 和 `TechTreeOverhaul`。自定义域需要各方约定同一标识。静态入口 `Diagnostics.ClaimExclusiveDomain` 和 `Diagnostics.DeclareDomainCompatibleWith` 把声明方 GUID 放在首位。
+
+| 检查 | 查询入口 | 结果 |
+| --- | --- | --- |
+| 独占域 | `GetExclusiveDomainClaims()`、`GetExclusiveDomainConflicts()` | 每对未声明兼容的模组产生一条 `mod.conflict.exclusiveDomain` 错误。主菜单每次启动最多提示一次，批处理模式跳过弹窗。 |
+| 原版字段写入 | `GetVanillaMutationConflicts()` | `proto.vanilla.writeConflict` 警告会标明原型、字段、双方 GUID 和写入阶段。 |
+| Harmony 补丁 | `GetHarmonyPatchCollisions()` | `harmony.patch.collision` 只记录信息。`IsOrdered` 表示每对冲突方都有明确的 `before` 或 `after` 关系。 |
+
+这些查询都在 `Diagnostics` 上。玩家复制的错误报告会在 `== Conflict Governance ==` 下汇总三类结果。参见[适配示例](Examples/ConflictGovernance.md)和[代码](Examples/ConflictGovernanceExample.cs)。
+
+### 独占与兼容
+
+域标识和 GUID 会去除首尾空白，比较时忽略大小写。重复声明会合并兼容列表，只有非空原因才会替换旧值。任一方调用 `mod.DeclareDomainCompatibleWith(domainId, otherGuid)` 即可消除该域中双方的冲突。兼容声明可以先于独占声明，单独使用时不会占用该域。
+
+### 字段审计
+
+DSPCore 在 `Data` 前保留已有原型的引用，逐个比较 `DataUpdates` 和 `DataFinalFixes` 回调前后的值。数组按内容比较，包括原地修改。两个阶段之间的原版改动会更新比较基准。新增原型、同一模组重复修改、不同字段和没有净变化的写入都不会触发警告。
+
+| 原型 | 跟踪字段 |
+| --- | --- |
+| 物品 | `GridIndex`、`StackSize`、`Type`、`FuelType`、`HeatValue`、`SubID`、`BuildIndex`、`MainCraft`（`maincraft.ID`） |
+| 配方 | `GridIndex`、`Type`、`TimeSpend`、`Items`、`ItemCounts`、`Results`、`ResultCounts`、`Explicit`、`Handcraft` |
+| 科技 | `PreTechs`、`Items`、`ItemPoints`、`HashNeeded`、`UnlockRecipes`、`Position`、`IsHiddenTech` |
+
+适配回调请用 `after: new[] { otherGuid }` 声明依赖。同阶段的直接和间接依赖都有效，单纯调整优先级仍会产生警告。字段没有关联的域，因此任一域中登记的兼容关系都会让这对模组免于字段警告。请在数据回调运行前登记兼容关系。
+
+### 补丁扫描
+
+加载结束后，DSPCore 检查同一方法上来自不同所有者的多个 Transpiler，或返回 `bool` 的 Prefix 与其他所有者补丁的组合。单纯叠加 Postfix 或普通 `void` Prefix 不会触发。`RunBuiltInChecks()` 可以重新检查声明，字段记录和补丁扫描结果沿用加载时的快照。
+
 ## 边界
 
 - 诊断是作者提示，不是强制校验；DSPCore 不会因为这些诊断直接阻止游戏加载。
 - 内置检查只使用当前已经注册到 DSPCore 的声明快照；如果模组在更晚阶段才注册声明，应在注册后自行调用 `Diagnostics.RunBuiltInChecks()` 或手动报告。
-- `GridIndex` 检查只覆盖已通过 DSPCore 注册的物品和配方；直接改原版 LDB 且未经过 DSPCore registry 的对象不在本模块范围内。
+- `GridIndex` 重复占格检查只覆盖通过 DSPCore 注册的物品和配方。原版对象的字段审计仅覆盖上述两个阶段的回调。
 - 本地化检查只要求常见中文/英文基础条目，不判断文本质量或所有语言覆盖率。
 - 运行时错误报告仍由 ErrorWindow / Errors 负责；Diagnostics 负责作者声明质量。
 

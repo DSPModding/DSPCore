@@ -8,6 +8,26 @@ namespace DSPCore;
 /// </summary>
 public static class Diagnostics
 {
+    /// <summary>声明独占域和兼容模组。Claims an exclusive domain and lists compatible mods.</summary>
+    public static void ClaimExclusiveDomain(string ownerModGuid, string domainId, string? reason = null, params string[] compatibleModGuids) =>
+        DspCore.Diagnostics.ClaimExclusiveDomain(ownerModGuid, domainId, reason, compatibleModGuids);
+
+    /// <summary>为指定独占域追加兼容模组。Adds compatible mods to a domain claim.</summary>
+    public static void DeclareDomainCompatibleWith(string ownerModGuid, string domainId, params string[] compatibleModGuids) =>
+        DspCore.Diagnostics.DeclareDomainCompatibleWith(ownerModGuid, domainId, compatibleModGuids);
+
+    /// <summary>获取独占域声明快照。Gets a snapshot of exclusive domain claims.</summary>
+    public static IReadOnlyList<ExclusiveDomainClaim> GetExclusiveDomainClaims() => DspCore.Diagnostics.GetExclusiveDomainClaims();
+
+    /// <summary>获取未解决的独占域冲突。Gets unresolved exclusive domain conflicts.</summary>
+    public static IReadOnlyList<ExclusiveDomainConflict> GetExclusiveDomainConflicts() => DspCore.Diagnostics.GetExclusiveDomainConflicts();
+
+    /// <summary>获取原版字段写入冲突。Gets vanilla field write conflicts.</summary>
+    public static IReadOnlyList<VanillaMutationConflict> GetVanillaMutationConflicts() => DspCore.Diagnostics.GetVanillaMutationConflicts();
+
+    /// <summary>获取加载后发现的 Harmony 补丁冲突。Gets Harmony patch collisions detected after loading.</summary>
+    public static IReadOnlyList<HarmonyPatchCollision> GetHarmonyPatchCollisions() => DspCore.Diagnostics.GetHarmonyPatchCollisions();
+
     /// <summary>注册 CPU 性能面板中的计时项，父项须先注册。Registers a CPU panel sample under an optional previously registered parent.</summary>
     public static ProfilerSampleHandle RegisterProfilerEntry(string id, string ownerModGuid, string displayName, string? parentId = null) =>
         ProfilerRegistry.Register(id, ownerModGuid, displayName, parentId);

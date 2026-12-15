@@ -49,6 +49,15 @@
     <Compile Include="..\..\DSPCore\Systems\Simulation\Stacks\StackRuntime.cs" Link="Linked\StackRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\Proliferators\ProliferatorRuntime.cs" Link="Linked\ProliferatorRuntime.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Diagnostics\Api\Diagnostics.cs" Link="Linked\Diagnostics.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Diagnostics\Api\ExclusiveDomains.cs" Link="Linked\ExclusiveDomains.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Diagnostics\Api\VanillaMutationConflict.cs" Link="Linked\VanillaMutationConflict.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Diagnostics\Api\HarmonyPatchCollision.cs" Link="Linked\HarmonyPatchCollision.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Content\ProtoPipeline\VanillaMutationAuditor.cs" Link="Linked\VanillaMutationAuditor.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Foundation\Diagnostics\HarmonyConflictAudit.cs" Link="Linked\HarmonyConflictAudit.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Foundation\Diagnostics\ConflictAlertRuntime.cs" Link="Linked\ConflictAlertRuntime.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Foundation\ErrorWindow\ErrorDiagnosticText.cs" Link="Linked\ErrorDiagnosticText.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Errors\Api\ErrorReport.cs" Link="Linked\ErrorReport.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\PatchDescriptor.cs" Link="Linked\PatchDescriptor.cs" />
     <Compile Include="..\..\DSPCore\Compatibility\LegacyPluginGuids.cs" Link="Linked\LegacyPluginGuids.cs" />
     <Compile Include="..\..\DSPCore\Compatibility\Coexistence\LegacyCoexistenceRuntime.cs" Link="Linked\LegacyCoexistenceRuntime.cs" />
     <Compile Include="..\..\DSPCore\Compatibility\Takeover\TakeoverRegistry.cs" Link="Linked\TakeoverRegistry.cs" />

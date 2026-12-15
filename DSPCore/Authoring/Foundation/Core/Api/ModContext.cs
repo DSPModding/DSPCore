@@ -38,6 +38,14 @@ public sealed class ModContext
     /// </summary>
     public string Guid { get; }
 
+    /// <summary>为当前模组声明独占域和兼容模组。Claims an exclusive domain and lists compatible mods for this mod.</summary>
+    public void ClaimExclusiveDomain(string domainId, string? reason = null, params string[] compatibleModGuids) =>
+        DspCore.Diagnostics.ClaimExclusiveDomain(Guid, domainId, reason, compatibleModGuids);
+
+    /// <summary>追加当前模组在指定域内的兼容列表。Adds compatible mods to this mod's domain claim.</summary>
+    public void DeclareDomainCompatibleWith(string domainId, params string[] compatibleModGuids) =>
+        DspCore.Diagnostics.DeclareDomainCompatibleWith(Guid, domainId, compatibleModGuids);
+
     /// <summary>以当前模组身份登记巨构，自动补全局部键。Registers a structure with this mod and qualifies its local key.</summary>
     public void RegisterMegaStructure(MegaStructureDescriptor descriptor) =>
         MegaStructures.Register(descriptor with { OwnerModGuid = Guid, Key = QualifySimulationKey(descriptor.Key) });

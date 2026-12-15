@@ -13,6 +13,11 @@ internal static partial class Program
 
     private static int Main()
     {
+        Run("Exclusive domains, diagnostics and headless alert guard", ExclusiveDomainsTests);
+        Run("Vanilla proto field mutation audit and adapter ordering", VanillaMutationTests);
+        Run("Harmony collision classification and diagnostic snapshot", HarmonyCollisionTests);
+        Run("Stellar depth, rotation, sphere indexing and steady draws", StellarMappingTests);
+        Run("Verta frame layout and pose baking", VertaFrameTests);
         Run("Ship speed, clamp, energy and modifier disposal", LogisticsTests);
         Run("Stellar assignments, constraints and legacy migration", StellarAssignments);
         Run("Silo and ejector priorities and steady allocation", StellarRoutes);

@@ -48,6 +48,9 @@ public sealed class ItemProto : Proto
 
     public EItemType Type { get; set; }
     public int StackSize;
+    public int FuelType, SubID;
+    public long HeatValue;
+    public RecipeProto? maincraft;
     public int ModelIndex;
     public int ModelCount, BuildIndex, BuildMode;
     public bool IsEntity, CanBuild;
@@ -409,6 +412,8 @@ public struct EntityData
 
 public sealed class PlanetData
 {
+    public VectorLF3 uPosition;
+    public UnityEngine.Quaternion runtimeRotation;
     public StarData star = null!;
     public int id;
     public PlanetFactory? factory;
@@ -416,6 +421,7 @@ public sealed class PlanetData
 
 public sealed class StarData
 {
+    public VectorLF3 uPosition;
     public int index;
     public EStarType type;
     public int id;
@@ -569,6 +575,7 @@ public static class LDB
 
 public static class Localization
 {
+    public static bool isZHCN;
     public static Language[] Languages = Array.Empty<Language>();
     public static Dictionary<string, int> namesIndexer = new();
     public static string[][] strings = Array.Empty<string[]>();
@@ -598,6 +605,8 @@ public static class Localization
 
 public static class DspCore
 {
+    public static string Version => "test";
+    public static TestPatchRegistry Patches { get; } = new();
     public static BuildBarRegistry BuildBar { get; } = new();
 
     public static OptionRegistry Options { get; } = new();
@@ -827,6 +836,8 @@ public sealed class UITechNode
 
 public static class GameMain
 {
+    public static Player? mainPlayer => data?.mainPlayer;
+    public static bool isRunning, isPaused;
     public static GameHistoryData history = new();
     public static GameData? data;
     public static PlanetData? localPlanet;
@@ -953,6 +964,7 @@ public sealed class ErrorReporter
     private readonly List<Exception> reports = new();
 
     public IReadOnlyList<Exception> Reports => reports;
+    public IReadOnlyList<ErrorReport> GetReports() => reports.ConvertAll(e => new ErrorReport("test", e.GetType().Name, e.Message, ""));
 
     public void Report(string ownerModGuid, string errorType, string message, string stackTrace, ErrorDiagnosticContext? context = null)
     {

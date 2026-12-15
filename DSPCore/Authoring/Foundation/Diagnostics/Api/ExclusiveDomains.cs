@@ -1,0 +1,54 @@
+using System.Collections.Generic;
+
+namespace DSPCore;
+
+/// <summary>提供模组共用的独占域标识。Provides shared identifiers for exclusive mod domains.</summary>
+public static class ExclusiveDomains
+{
+    /// <summary>原版整体重制。Overhaul of the base game.</summary>
+    public const string VanillaOverhaul = "vanilla:overhaul";
+    /// <summary>星系生成。Galaxy generation.</summary>
+    public const string GalaxyGeneration = "vanilla:galaxy-gen";
+    /// <summary>科技树重制。Technology tree overhaul.</summary>
+    public const string TechTreeOverhaul = "vanilla:tech-tree";
+}
+
+/// <summary>记录一个模组的独占域声明快照。Captures one mod's exclusive domain claim.</summary>
+public sealed class ExclusiveDomainClaim
+{
+    internal ExclusiveDomainClaim(string domain, string owner, string? reason, IReadOnlyList<string> compatible)
+    {
+        DomainId = domain;
+        OwnerModGuid = owner;
+        Reason = reason;
+        CompatibleModGuids = compatible;
+    }
+
+    /// <summary>独占域标识。The exclusive domain ID.</summary>
+    public string DomainId { get; }
+    /// <summary>声明方模组 GUID。The claiming mod GUID.</summary>
+    public string OwnerModGuid { get; }
+    /// <summary>作者提供的独占原因。The author's optional rationale.</summary>
+    public string? Reason { get; }
+    /// <summary>声明方在此域中认可的兼容模组。Mods the owner accepts in this domain.</summary>
+    public IReadOnlyList<string> CompatibleModGuids { get; }
+
+    internal string Describe() => Reason == null ? OwnerModGuid : $"{OwnerModGuid} ({Reason})";
+}
+
+/// <summary>同一独占域内尚未声明兼容的一对模组。A pair of claims without declared compatibility in one domain.</summary>
+public sealed class ExclusiveDomainConflict
+{
+    internal ExclusiveDomainConflict(ExclusiveDomainClaim first, ExclusiveDomainClaim second)
+    {
+        First = first;
+        Second = second;
+    }
+
+    /// <summary>双方声明的独占域。The shared exclusive domain.</summary>
+    public string DomainId => First.DomainId;
+    /// <summary>第一份声明。The first claim.</summary>
+    public ExclusiveDomainClaim First { get; }
+    /// <summary>第二份声明。The second claim.</summary>
+    public ExclusiveDomainClaim Second { get; }
+}

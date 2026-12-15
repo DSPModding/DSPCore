@@ -7,7 +7,7 @@ The Diagnostics module lets DSPCore check author-registered declarations during 
 - Mod authors do not need to iterate every DSPCore registry to find common declaration mistakes.
 - DSPCore runs built-in checks during startup. Warning and error issues are written to the BepInEx log and appear in the Diagnostics section of `Errors.BuildDiagnosticText(...)`.
 - Authors can use short entries to add their own business checks to the same diagnostic text.
-- Diagnostics only report issues. They do not block loading or change Proto, Tab, Option, Resource, or UI runtime behavior.
+- Diagnostics preserve the load order and the resulting edits. Players can see exclusive domain conflicts on the main menu.
 
 ## Capability: Report Author Declaration Issues
 
@@ -38,11 +38,43 @@ Current built-in checks cover:
 - Options that reference an unknown settings page.
 - Localization keys that are missing a basic Chinese or English entry.
 
+## Conflict governance
+
+In `Awake`, obtain `mod` from `DspCore.Bind(this)` and call `mod.ClaimExclusiveDomain(ExclusiveDomains.GalaxyGeneration, "Replaces galaxy generation")`. Use `VanillaOverhaul` for a total conversion or `TechTreeOverhaul` for a tech tree rewrite. Agree on a common ID for custom domains. The static `Diagnostics.ClaimExclusiveDomain` and `Diagnostics.DeclareDomainCompatibleWith` entries take the declaring GUID first.
+
+| Check | Query on `Diagnostics` | Result |
+| --- | --- | --- |
+| Exclusive domains | `GetExclusiveDomainClaims()`, `GetExclusiveDomainConflicts()` | One `mod.conflict.exclusiveDomain` error per unresolved pair. The main menu displays at most one alert per startup. Batch mode skips the dialog. |
+| Vanilla field writes | `GetVanillaMutationConflicts()` | A `proto.vanilla.writeConflict` warning identifies the proto, field, both GUIDs and phases. |
+| Harmony patches | `GetHarmonyPatchCollisions()` | `harmony.patch.collision` is informational. `IsOrdered` means every conflicting pair has an explicit `before` or `after` edge. |
+
+The copied error report lists all three under `== Conflict Governance ==`. See the [adapter scenario](Examples/ConflictGovernance.md) and [code](Examples/ConflictGovernanceExample.cs).
+
+### Claims and compatibility
+
+IDs and GUIDs are trimmed and compared case-insensitively. Repeating a claim merges compatible GUIDs and replaces the reason only when nonblank. Either owner can call `mod.DeclareDomainCompatibleWith(domainId, otherGuid)` to resolve the pair in that domain. Compatibility can precede a claim and never creates one by itself.
+
+### Field audit
+
+DSPCore retains references to protos present before `Data` and compares values around each `DataUpdates` and `DataFinalFixes` callback. It detects in-place array edits by content and refreshes the baseline between phases. New protos, repeated writes by the same mod, different fields and unchanged values are excluded.
+
+| Proto | Tracked fields |
+| --- | --- |
+| Item | `GridIndex`, `StackSize`, `Type`, `FuelType`, `HeatValue`, `SubID`, `BuildIndex`, `MainCraft` (`maincraft.ID`) |
+| Recipe | `GridIndex`, `Type`, `TimeSpend`, `Items`, `ItemCounts`, `Results`, `ResultCounts`, `Explicit`, `Handcraft` |
+| Tech | `PreTechs`, `Items`, `ItemPoints`, `HashNeeded`, `UnlockRecipes`, `Position`, `IsHiddenTech` |
+
+Declare dependencies with `after: new[] { otherGuid }`. The audit follows direct and transitive phase dependencies. Priority alone leaves the warning in place. Fields have no domain ID, so compatibility declared in any domain exempts the pair from field warnings. Register it before callbacks run.
+
+### Patch scan
+
+After loading, DSPCore flags multiple transpiler owners on one method or a `bool` prefix alongside another owner's patch. Postfixes and `void` prefixes alone are safe. `RunBuiltInChecks()` reevaluates declarations and reuses the load-time field history and patch snapshot.
+
 ## Boundaries
 
 - Diagnostics are author hints, not hard validation. DSPCore does not stop the game from loading because of these diagnostics.
 - Built-in checks only inspect declarations currently registered with DSPCore. If a mod registers declarations later, call `Diagnostics.RunBuiltInChecks()` after that registration or report issues manually.
-- `GridIndex` checks cover items and recipes registered through DSPCore. Objects that modify vanilla LDB directly without entering DSPCore registries are out of scope.
+- Duplicate `GridIndex` checks cover items and recipes registered through DSPCore. The vanilla field audit covers edits within the two callback phases above.
 - Localization checks only require common Chinese/English base entries. They do not judge text quality or full language coverage.
 - Runtime error reporting remains owned by ErrorWindow / Errors. Diagnostics owns author declaration quality.
 

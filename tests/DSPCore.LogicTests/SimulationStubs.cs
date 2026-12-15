@@ -47,6 +47,7 @@ public sealed class FactoryStorage
 
 public sealed class Player
 {
+    public DSPCore.VectorLF3 uPosition;
     public StorageComponent? package;
     public DeliveryPackage? deliveryPackage;
 }

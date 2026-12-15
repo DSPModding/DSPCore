@@ -63,6 +63,12 @@ try {
     Write-Output '[PASS] ERecipeType byte layout and vanilla values'
     Assert-IL 'Assembler picker uses the machine recipe type' (Get-MethodIL UIAssemblerWindow OnSelectRecipeClick) 'assemblerRecipeType.*UIRecipePicker::Popup'
     Assert-IL 'Assembler assignment reads the selected recipe type' (Get-MethodIL AssemblerComponent SetRecipe) 'RecipeProto::Type.*AssemblerComponent::recipeType'
+    $vertexSizes = ($game.GetType('VertType').Fields | Where-Object HasConstant | ForEach-Object { "$($_.Name)=$($_.Constant)" }) -join ','
+    if ($vertexSizes -cne 'V=3,VN=6,VNT=9,VNTC=10') { throw "Re-audit Verta vertex sizes: $vertexSizes" }
+    Assert-IL 'Verta vertex size, frame stride and float count' (Get-MethodIL VertaBuffer Expand) 'VertaBuffer::vertexSize.*ldfld .*VertaBuffer::vertexCount.*ldfld .*VertaBuffer::vertexSize.*mul.*stfld .*VertaBuffer::frameStride.*ldfld .*VertaBuffer::frameStride.*ldfld .*VertaBuffer::frameCount.*mul.*stfld .*VertaBuffer::dataLength.*newarr System.Single'
+    Assert-IL 'Verta reads contiguous floats after expansion' (Get-MethodIL VertaBuffer Import) 'VertaBuffer::Expand.*VertaBuffer::data.*BinaryReader::ReadSingle.*stelem.r4'
+    Assert-IL 'Star coordinates use inverse planet rotation or player position' (Get-MethodIL StarSimulator UpdateUniversalPosition) 'StarData::uPosition.*PlanetData::uPosition.*VectorLF3::op_Subtraction.*PlanetData::runtimeRotation.*Maths::QInvRotateLF.*ldarg.2.*VectorLF3::op_Subtraction.*UniverseSimulator::VirtualMapping'
+    Assert-IL 'Camera-relative logarithmic mapping' (Get-MethodIL UniverseSimulator VirtualMapping) 'Vector3::x.*sub.*Vector3::y.*sub.*Vector3::z.*sub.*Math::Sqrt.*mappingDist.*div.*Math::Log.*ldc.r8 1.*add.*mappingDist.*mul.*div'
     Assert-IL 'DysonSphere generation before DF loss' (Get-MethodIL DysonSphere BeforeGameTick) 'needRecalculatePower.*DysonSwarm::get_energyGenCurrentTick.*add.*energyGenOriginalCurrentTick.*get_energyDFHivesDebuffCoef.*mul.*stfld .*energyGenCurrentTick'
     Assert-IL 'Hive loss uses swarm share' (Get-MethodIL DysonSphere get_energyDFHivesDebuffCoef) 'energyGenOriginalCurrentTick.*get_energyGenCurrentTick_Swarm.*div'
     Assert-IL 'Editor power totals and swarm' (Get-MethodIL UIDEPowerDesc UpdateUI) 'get_energyGenCurrentTick_Swarm.*get_energyGenCurrentTick_Layers.*energyGenOriginalCurrentTick'
@@ -135,6 +141,7 @@ try {
     if ($legacy.Count) { throw "Unexpected core assembly references: $legacy" }
     Write-Output '[PASS] DSPCore assembly has no Nebula or legacy framework reference'
     foreach ($spec in 'MegaStructureUi Editor Receiver Starmap','LogisticsRuntime BeginShip ClampStepSpeed ResolveTripEnergy',
+        'StellarVirtualMapping TransformVertices NeedsVirtualMapping ComputeRelativePosition GetDysonSphere','VirtualMappedMesh Draw',
         'MegaEnergyPatches Before Tick Galaxy Contribution','MegaAmmoPatches Silo Ejector','ReceiverPatches Request Insert',
         'VirtualStatsRuntime Physical','VirtualStatsPatches Count','MegaStructureRuntime At Product CanReceive') {
         $class,$methods = $spec.Split(' ')

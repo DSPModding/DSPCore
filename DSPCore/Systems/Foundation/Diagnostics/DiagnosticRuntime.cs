@@ -20,6 +20,7 @@ internal static class DiagnosticRuntime
         }
 
         postLoadChecked = true;
+        DspCore.Diagnostics.SetHarmonyPatchCollisions(HarmonyConflictAudit.Scan());
         var issues = DspCore.Diagnostics.RunBuiltInChecks();
         var reportable = issues
             .Where(item => item.Severity != DiagnosticSeverity.Info)
@@ -52,6 +53,7 @@ internal static class DiagnosticRuntime
 
     internal static void ResetForTests()
     {
+        ConflictAlertRuntime.ResetForTests();
         postLoadChecked = false;
     }
 

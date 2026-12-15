@@ -52,9 +52,17 @@ internal static class ProtoRegistrationRuntime
         }
     }
 
+    private static VanillaMutationAuditor? auditor;
+
     private static void ExecutePhaseActions(CoreDataPhase phase)
     {
-        foreach (var action in DspCore.ProtoRegistration.GetActionsByPhase(phase))
+        var actions = DspCore.ProtoRegistration.GetActionsByPhase(phase);
+        auditor ??= new VanillaMutationAuditor(DspCore.Diagnostics, LDB.items?.dataArray ?? Array.Empty<ItemProto>(),
+            LDB.recipes?.dataArray ?? Array.Empty<RecipeProto>(), LDB.techs?.dataArray ?? Array.Empty<TechProto>(),
+            DspCore.ProtoRegistration.GetAll());
+        var audit = phase == CoreDataPhase.Data ? null : auditor;
+        if (actions.Count > 0) audit?.BeginPhase(actions);
+        foreach (var action in actions)
         {
             try
             {
@@ -66,7 +74,9 @@ internal static class ProtoRegistrationRuntime
                 DspCore.Errors.ReportException(action.OwnerModGuid, ex);
                 DspCore.Logger?.LogError($"Failed to execute {phase} proto phase action from {action.OwnerModGuid}: {ex}");
             }
+            audit?.AfterCallback(action);
         }
+        if (phase == CoreDataPhase.DataFinalFixes) auditor = null;
     }
 
     public static void RebuildDerivedCaches()
@@ -698,6 +708,7 @@ internal static class ProtoRegistrationRuntime
     internal static void ResetForTests()
     {
         AppliedPhases.Clear();
+        auditor = null;
     }
 }
 

@@ -188,6 +188,7 @@ mod.Blueprint(
 | 跨模组互操作 | `Interop.RegisterCommand` / `TryInvoke` / `Subscribe` / `Publish` / `PublishService` | 零 DLL 引用跨模组服务、RPC 与无锁隔离事件总线 | [Interop](DSPCore/Authoring/Foundation/Interop/README.md) |
 | 资源与本地化 | `ModResources.Pack(...)`、`mod.Text(...)`、`ModResources.Translate(...)` | 资源根解析、虚拟图标挂载、双语本地化与玩家 TSV 翻译覆盖 | [Resources](DSPCore/Authoring/Foundation/Resources/README.md) |
 | 声明诊断 | `Diagnostics.Warn(...)` / `Error(...)` | `VFPreload` 后自动检查 Proto ID、GridIndex、分页图标、配置页与语言配对 | [Diagnostics](DSPCore/Authoring/Foundation/Diagnostics/README.md) |
+| 模组冲突 | `mod.ClaimExclusiveDomain(...)`、`Diagnostics.GetExclusiveDomainConflicts()` | 主菜单提示独占域冲突，诊断报告列出原版字段覆盖和 Harmony 补丁冲突 | [冲突诊断](DSPCore/Authoring/Foundation/Diagnostics/README.md#模组冲突) |
 | 错误与诊断报告 | `Errors.ReportException(...)`、`Errors.BuildDiagnosticText(...)` | 致命报错窗口复制/关闭按钮、带星球/实体上下文的错误报告与 Harmony 补丁图 | [Errors](DSPCore/Authoring/Foundation/Errors/README.md) |
 | 成就策略 | `Achievements.BlockCompetitiveUpload(...)` | 默认保留本地/平台成就并屏蔽异常检测，按需聚合阻断银河系/排行榜上传 | [Achievements](DSPCore/Authoring/Foundation/Achievements/README.md) |
 
@@ -216,6 +217,7 @@ mod.Blueprint(
 | 增产修饰器 | `Proliferators.Register(...)`、`RegisterRange(...)` | 按喷涂点数调整额外产出、加速和耗电 | [Proliferators](DSPCore/Authoring/Simulation/Proliferators/README.md) |
 | 量化生产过程 | `mod.RegisterProductionProvider(...)`、`Production.GetProcesses()`、`Production.EvaluateSafe(...)` | 让计算器和导出工具查询原版与自定义过程的单机净流量、功率和可调参数 | [Production](DSPCore/Authoring/Simulation/Production/README.md) |
 | 恒星巨构 | `MegaStructures.Register(...)`、`MegaStructures.RequestAssign(...)` | 按恒星分配类型，统一接收器、编辑器、存档与联机同步 | [MegaStructures](DSPCore/Authoring/Simulation/MegaStructures/README.md) |
+| 巨构渲染 | `StellarVirtualMapping`、`VirtualMappedMesh.Draw(...)` | 按相机距离逐顶点映射，让远处巨构与戴森壳保持正确遮挡 | [逐顶点映射](DSPCore/Authoring/Simulation/MegaStructures/README.md#逐顶点映射) |
 | 虚拟工厂统计 | `VirtualStats.Register(...)`、`VirtualStats.TryGetFactoryStat(...)` | 将轨道生产和研究来源纳入原版统计、图表与提示 | [Statistics](DSPCore/Authoring/Simulation/Statistics/README.md) |
 | 物流运输船 | `Logistics.RegisterShipModifier(...)`、`Logistics.RegisterTripEnergyModifier(...)` | 逐船组合巡航和曲速速度，按航程调整耗电 | [Logistics](DSPCore/Authoring/Simulation/Logistics/README.md) |
 | 工厂网络查询 | `Networks.Register(...)`、`TryGetCommonNetwork` | 跨模组物流/电力/自定义网络查询适配平台 | [Networks](DSPCore/Authoring/Simulation/Networks/README.md) |
