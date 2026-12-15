@@ -10,6 +10,7 @@ internal static class MegaEnergyPatches
     [HarmonyPrefix, HarmonyPatch(typeof(DysonSphere), nameof(DysonSphere.BeforeGameTick))]
     private static void Before(DysonSphere __instance)
     {
+        if (DSPGame.IsMenuDemo) return;
         MegaStructureRuntime.At(__instance.starData.index).OnBeforeGameTick?.Invoke(__instance);
         MegaStructures.BeforeGameTick(__instance);
     }
@@ -17,6 +18,7 @@ internal static class MegaEnergyPatches
     [HarmonyPostfix, HarmonyPatch(typeof(DysonSphere), nameof(DysonSphere.GameTick))]
     private static void Tick(DysonSphere __instance, long gameTick)
     {
+        if (DSPGame.IsMenuDemo) return;
         MegaStructureRuntime.At(__instance.starData.index).OnGameTick?.Invoke(__instance, gameTick);
         MegaStructures.GameTick(__instance, gameTick);
     }
@@ -24,6 +26,7 @@ internal static class MegaEnergyPatches
     [HarmonyPostfix, HarmonyPatch(typeof(SpaceSector), nameof(SpaceSector.GameTick))]
     private static void Galaxy(long time)
     {
+        if (DSPGame.IsMenuDemo) return;
         MegaStructureSync.ApplyPending();
         foreach (var type in MegaStructures.Ordered) type.OnGalaxyTick?.Invoke(time);
         MegaStructures.GalaxyTick(time);
