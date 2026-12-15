@@ -38,6 +38,30 @@ public sealed class ModContext
     /// </summary>
     public string Guid { get; }
 
+    /// <summary>以当前模组身份登记巨构，自动补全局部键。Registers a structure with this mod and qualifies its local key.</summary>
+    public void RegisterMegaStructure(MegaStructureDescriptor descriptor) =>
+        MegaStructures.Register(descriptor with { OwnerModGuid = Guid, Key = QualifySimulationKey(descriptor.Key) });
+
+    /// <summary>为当前模组登记恒星巨构。Registers a stellar structure for this mod.</summary>
+    public void RegisterMegaStructure(string key, string displayNameKey, int? legacyTypeId = null) =>
+        MegaStructures.Register(new MegaStructureDescriptor(QualifySimulationKey(key), Guid, displayNameKey) { LegacyTypeId = legacyTypeId });
+
+    /// <summary>为当前模组登记虚拟统计来源。Registers a virtual statistics source for this mod.</summary>
+    public void RegisterVirtualStatSource(VirtualStatSourceDescriptor descriptor) =>
+        VirtualStats.Register(descriptor with { OwnerModGuid = Guid, SourceKey = QualifySimulationKey(descriptor.SourceKey) });
+
+    /// <summary>按恒星下标登记带库存和参考速度的来源。Registers a source with storage and reference speed by star index.</summary>
+    public void RegisterVirtualStatSource(string key, int starIndex, string displayNameKey, Func<int, long>? getStorageCount = null,
+        Func<int, double>? getReferenceSpeed = null) => VirtualStats.Register(new VirtualStatSourceDescriptor(QualifySimulationKey(key), Guid, starIndex, displayNameKey)
+        { GetStorageCount = getStorageCount, GetReferenceSpeed = getReferenceSpeed });
+
+    /// <summary>为当前模组登记逐船速度修饰器。Registers a per-ship speed modifier for this mod.</summary>
+    public IDisposable RegisterLogisticsShipModifier(string id, LogisticsShipSpeedModifier modifier, int priority = 0,
+        bool clampBoundaryOvershoot = false, Func<bool>? isEnabled = null) =>
+        Logistics.RegisterShipModifier(id, Guid, modifier, priority, clampBoundaryOvershoot, isEnabled);
+
+    private string QualifySimulationKey(string key) => key.Contains(":") ? key : Guid + ":" + key;
+
     /// <summary>
     /// 模组资源根路径。
     /// Mod asset root path.

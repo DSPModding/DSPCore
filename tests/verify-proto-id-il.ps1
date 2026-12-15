@@ -63,6 +63,50 @@ try {
     Write-Output '[PASS] ERecipeType byte layout and vanilla values'
     Assert-IL 'Assembler picker uses the machine recipe type' (Get-MethodIL UIAssemblerWindow OnSelectRecipeClick) 'assemblerRecipeType.*UIRecipePicker::Popup'
     Assert-IL 'Assembler assignment reads the selected recipe type' (Get-MethodIL AssemblerComponent SetRecipe) 'RecipeProto::Type.*AssemblerComponent::recipeType'
+    Assert-IL 'DysonSphere generation before DF loss' (Get-MethodIL DysonSphere BeforeGameTick) 'needRecalculatePower.*DysonSwarm::get_energyGenCurrentTick.*add.*energyGenOriginalCurrentTick.*get_energyDFHivesDebuffCoef.*mul.*stfld .*energyGenCurrentTick'
+    Assert-IL 'Hive loss uses swarm share' (Get-MethodIL DysonSphere get_energyDFHivesDebuffCoef) 'energyGenOriginalCurrentTick.*get_energyGenCurrentTick_Swarm.*div'
+    Assert-IL 'Editor power totals and swarm' (Get-MethodIL UIDEPowerDesc UpdateUI) 'get_energyGenCurrentTick_Swarm.*get_energyGenCurrentTick_Layers.*energyGenOriginalCurrentTick'
+    foreach ($class in 'SiloComponent','EjectorComponent') {
+        Assert-IL "$class item requests and consumption" (Get-MethodIL $class InternalUpdate) 'needs.*bulletCount.*bulletId.*stelem.i4.*bulletCount.*bulletId.*ldelema System.Int32'
+    }
+    Assert-IL 'Receiver demand before accumulation' (Get-MethodIL PowerSystem RequestDysonSpherePower) 'genPool.*gamma.*ldelema PowerGeneratorComponent.*EnergyCap_Gamma_Req\(System.Single,System.Single,System.Single,System.Single,System.Single\).*energyReqCurrentTick'
+    foreach ($name in 'CanPasteToFactoryObject','PasteToFactoryObject','ApplyPrebuildParametersToEntity') {
+        Assert-IL "Receiver blueprint $name" (Get-MethodIL BuildingParameters $name) 'powerGenId.*gamma.*powerProductId.*productId'
+    }
+    Assert-IL 'Factory creation retains prefab defaults' (Get-MethodIL FactorySystem NewSiloComponent) 'siloBulletId.*bulletId'
+    Assert-IL 'Ejector creation retains prefab defaults' (Get-MethodIL FactorySystem NewEjectorComponent) 'ejectorBulletId.*bulletId'
+    $insert = @($game.GetType('PlanetFactory').Methods | Where-Object { $_.Name -eq 'InsertInto' -and $_.Parameters[0].ParameterType.FullName -eq 'System.Int32' })
+    if ($insert.Count -ne 1) { throw 'Receiver output overload changed' }
+    Assert-IL 'Belt insertion returns accepted count' (($insert[0].Body.Instructions | ForEach-Object ToString) -join "`n") 'beltId.*TryInsertItem.*ldarg.s itemCount.*ret'
+    $gamma = Get-MethodIL PowerGeneratorComponent GameTick_Gamma
+    Assert-IL 'Receiver product conversion' $gamma 'productCount.*capacityCurrentTick.*productHeat.*div.*productCount.*productId.*InsertInto'
+    if ([regex]::Matches($gamma,'PlanetFactory::InsertInto\(System.Int32,System.Int32,System.Int32,System.Byte,System.Byte,System.Byte&\)\n[^\n]*ldc.i4.1\n[^\n]*bne.un').Count -ne 6) { throw 'Re-audit six receiver insertions' }
+    Assert-IL 'Ship per-tick acceleration and indexed work list' (Get-MethodIL StationComponent InternalTickRemote) 'ldarg.s shipWarpSpeed.*ldarg.3.*cgt.*stloc.0.*ldc.r4 600.*Mathf::Pow.*Mathf::Log.*stloc.s V_15.*workShipDatas\n[^\n]*ldloc.s V_24\n[^\n]*ldelema ShipData\n[^\n]*stloc.s V_25.*Math::Sqrt\(System.Double\)\n[^\n]*stloc.s V_39.*ShipData::uSpeed\n[^\n]*conv.r8\n[^\n]*ldc.r8 0.01666666.*mul.*workShipCount'
+    Assert-IL 'Trip cost returns long after warp surcharge' (Get-MethodIL StationComponent CalcTripEnergyCost) 'ldarg.1.*ldarg.2.*ldarg.3.*warpEnableDist.*conv.i8.*ret'
+    Assert-IL 'Statistics attach after pool creation' (Get-MethodIL GameStatData Init) 'ProductionStatistics::Init.*TrafficStatistics::Init'
+    Assert-IL 'Statistics release both pools' (Get-MethodIL GameStatData Free) 'ProductionStatistics::Free.*TrafficStatistics::Free'
+    Assert-IL 'Vanilla export stops at real factory count' (Get-MethodIL ProductionStatistics Export) 'factoryCount.*FactoryProductionStat::Export.*factoryCount'
+    Assert-IL 'Traffic export uses pool length' (Get-MethodIL TrafficStatistics Export) 'factoryTrafficPool\n[^\n]*ldlen.*AstroTrafficStat::Export'
+    foreach ($name in 'PrepareTick','PrepareTick_Parallel','GameTick','GameTick_Parallel') {
+        $body = Get-MethodIL ProductionStatistics $name
+        Assert-IL "ProductionStatistics.$name dense loop" $body 'factoryStatPool.*ldelem.ref.*FactoryProductionStat::(PrepareTick|GameTick)'
+        Assert-IL "TrafficStatistics.$name covers tail" (Get-MethodIL TrafficStatistics $name) 'factoryTrafficPool.*AstroTrafficStat::(PrepareTick|GameTick).*factoryTrafficPool.*ldlen'
+    }
+    Assert-IL 'Parallel work range precedes stat lookup' (Get-MethodIL ProductionStatistics PrepareTick_Parallel) 'factoryCount.*CalculateWorkSegment.*factoryStatPool'
+    Assert-IL 'Statistics selection and aggregation' (Get-MethodIL UIStatisticsWindow DetermineProductEntryList) 'factoryCount.*AddProductStatGroup.*StarData::planets.*PlanetById.*AddTrafficFactoryStatGroup'
+    Assert-IL 'Statistics filter list calls selection' (Get-MethodIL UIStatisticsWindow RefreshAstroBox) 'astroBox.*ItemsData.*ValueToAstroBox'
+    Assert-IL 'Reference speed rows before layout' (Get-MethodIL UIReferenceSpeedTip SetTip) 'AddEntryDataWithFactory.*dataArray.*loadedEntryDatas'
+    Assert-IL 'Reference speed grouping' (Get-MethodIL UIReferenceSpeedTip AddEntryData) 'loadedEntryDatas.*productionProtoId.*normalSpeed'
+    foreach ($class in 'AstroStorageStatPlan','AstroItemProductionStatPlan') {
+        Assert-IL "$class imports astro filter" (Get-MethodIL $class Import) 'ReadInt32.*astroFilter.*StatPlan::Import'
+        Assert-IL "$class tracking warning destination" (Get-MethodIL $class TrackingTarget) 'astroFilter.*WarningData::astroId'
+        Assert-IL "$class extra info uses real factories" (Get-MethodIL $class CalculateExtraInfo) 'factoryCount.*AddFactory.*PlanetById'
+    }
+    Assert-IL 'Window extra info uses real factories' (Get-MethodIL UIStatisticsWindow RefreshProductionExtraInfo) 'factoryCount.*AddFactory.*PlanetById'
+    foreach ($pair in 'DysonSphere GameTick','SpaceSector GameTick','UIDysonEditor _OnUpdate','UIDysonEditor _OnClose','UIPowerGeneratorWindow _OnUpdate','UIPowerGeneratorWindow _OnClose','UIStarmap _OnUpdate','UIStarmap _OnClose','UIStatisticsWindow ValueToAstroBox') {
+        $c,$m = $pair.Split(' ')
+        Assert-IL "$pair lifecycle" (Get-MethodIL $c $m) 'ret'
+    }
     Assert-IL 'CPU rolling average reads frame count and publishes times' (Get-MethodIL PerformanceMonitor SlideAverage) 'aveFrame.*timeCostsAve.*timeCostsFrame.*timeCostsShowing'
     Assert-IL 'CPU reset clears averages' (Get-MethodIL PerformanceMonitor ResetStatistics) 'timeCostsShowing.*timeCostsAve.*ResetCpuStatAverageWindow'
     Assert-IL 'CPU text builders initialized together' (Get-MethodIL UIPerformancePanel _OnInit) 'UIPerformancePanel::label.*UIPerformancePanel::value1.*UIPerformancePanel::value2'
@@ -90,6 +134,20 @@ try {
     $legacy = @($plugin.AssemblyReferences | Where-Object { $_.Name -match 'Nebula|CommonAPI|LDBTool|DSPModSave|BuildBarTool' })
     if ($legacy.Count) { throw "Unexpected core assembly references: $legacy" }
     Write-Output '[PASS] DSPCore assembly has no Nebula or legacy framework reference'
+    foreach ($spec in 'MegaStructureUi Editor Receiver Starmap','LogisticsRuntime BeginShip ClampStepSpeed ResolveTripEnergy',
+        'MegaEnergyPatches Before Tick Galaxy Contribution','MegaAmmoPatches Silo Ejector','ReceiverPatches Request Insert',
+        'VirtualStatsRuntime Physical','VirtualStatsPatches Count','MegaStructureRuntime At Product CanReceive') {
+        $class,$methods = $spec.Split(' ')
+        foreach ($name in $methods) {
+            $body = @($plugin.GetType("DSPCore.$class").Methods | Where-Object Name -eq $name)
+            if ($body.Count -ne 1) { throw "Missing steady-state hook $class.$name" }
+            $ops = ($body[0].Body.Instructions | ForEach-Object ToString) -join "`n"
+            if ($ops -match 'box |newarr |System.Linq.Enumerable|newobj .*DisplayClass.*::\.ctor\(\)') {
+                throw "Review allocation in $class.$name"
+            }
+        }
+        Write-Output "[PASS] $class steady paths avoid boxing, arrays, closures and LINQ"
+    }
     $count = 0
     foreach ($group in 'WorldIdPatches','FactoryIdPatches','StatisticIdPatches') {
         $patches = $plugin.GetType("DSPCore.$group").Methods.CustomAttributes | Where-Object { $_.AttributeType.Name -eq 'HarmonyPatch' }
@@ -144,6 +202,53 @@ $flags = [Reflection.BindingFlags]'Static,NonPublic,Public'
 $targets = $type.GetField('Targets', $flags).GetValue($null)
 $expected = @{ GameHistoryData=6; AssemblerComponent=10; LabComponent=6; StorageComponent=2; DeliveryPackage=1; ControlPanelFilter=1; PowerGeneratorComponent=3; Bomb_Liquid=1; Bomb_Explosive=1; Bomb_EMCapsule=1 }
 $read = [HarmonyLib.PatchProcessor].GetMethod('GetOriginalInstructions', [type[]]@([Reflection.MethodBase],[Reflection.Emit.ILGenerator]))
+# Run the real simulation transforms and verify call counts and branch targets without patching Unity.
+$simulation = @(
+    'StationComponent InternalTickRemote LogisticsRuntimePatches Remote BeginShip 1',
+    'PowerSystem RequestDysonSpherePower ReceiverPatches Demand Request 1',
+    'PowerGeneratorComponent GameTick_Gamma ReceiverPatches Output Insert 6',
+    'DysonSphere BeforeGameTick MegaEnergyPatches Generation Contribution 1',
+    'DysonSphere get_energyDFHivesDebuffCoef MegaEnergyPatches Breakdown Swarm 1',
+    'UIDEPowerDesc UpdateUI MegaEnergyPatches Display Swarm 1',
+    'TrafficStatistics Export VirtualStatsPatches Traffic Length 1',
+    'AstroItemProductionStatPlan TrackingTarget VirtualStatsView TrackProduction TrackingId 5',
+    'AstroStorageStatPlan TrackingTarget VirtualStatsView TrackStorage TrackingId 5',
+    'UIReferenceSpeedTip SetTip VirtualStatsView Tip AddSpeeds 1')
+foreach ($name in 'PrepareTick','PrepareTick_Parallel','GameTick','GameTick_Parallel') {
+    $copies = if ($name.StartsWith('Prepare')) { 1 } else { 3 }
+    $simulation += "ProductionStatistics $name VirtualStatsPatches+Production Transpiler Physical $copies"
+}
+$projection = $runtime.GetType('DSPCore.VirtualStatsView+Projection',$true)
+$projected = @($projection.GetMethod('TargetMethods',$flags).Invoke($null,$null))
+if ($projected.Count -ne 12) { throw 'Missing statistics projection target' }
+foreach ($m in $projected) { $simulation += "$($m.DeclaringType.Name) $($m.Name) VirtualStatsView+Projection Transpiler Planet 1" }
+foreach ($spec in $simulation) {
+    $class,$name,$patchType,$patch,$call,$count = $spec.Split(' ')
+    $method = [TechProto].Assembly.GetType($class,$true).GetMethod($name,[Reflection.BindingFlags]'Public,NonPublic,Instance')
+    $generator = [Reflection.Emit.DynamicMethod]::new('guard',[void],[type[]]@()).GetILGenerator()
+    $il = $read.Invoke($null,@($method,$generator))
+    $originalLabels = @($il | ForEach-Object { $_.labels } )
+    $params = [object[]]::new(1)
+    $params[0] = $il
+    if ($patch -eq 'Remote') { $params += $generator }
+    if ($patchType -like '*Projection') { $params += $method }
+    $out = @($runtime.GetType("DSPCore.$patchType",$true).GetMethod($patch,$flags).Invoke($null,$params))
+    $sites = @($out | Where-Object { $_.opcode.Name -eq 'call' -and $_.operand.Name -eq $call }).Count
+    if ($sites -ne [int]$count) { throw "Unexpected $call count $sites in $class.$name" }
+    $labels = [Collections.Generic.HashSet[Reflection.Emit.Label]]::new()
+    foreach ($op in $out) { foreach ($label in $op.labels) { if (!$labels.Add($label)) { throw "Repeated label in $class.$name" } } }
+    foreach ($label in $originalLabels) { if (!$labels.Contains($label)) { throw "Lost label in $class.$name" } }
+    foreach ($op in $out) {
+        if ($op.operand -is [Reflection.Emit.Label] -and !$labels.Contains($op.operand)) { throw "Missing branch in $class.$name" }
+    }
+    if ($patchType -like '*Projection' -and $class -ne 'UIStorageCountTip') {
+        $filters = @($il | Where-Object { $_.opcode.Name -eq 'ldfld' -and $_.operand.Name -eq 'astroFilter' }).Count
+        $guarded = @($out | Where-Object { $_.operand.Name -eq 'AvailableFilter' }).Count
+        if (!$filters -or $guarded -ne $filters) { throw "Missing removed-source fallback in $class.$name" }
+    }
+    if ($patch -eq 'Remote' -and @($out | Where-Object { $_.operand.Name -eq 'ClampStepSpeed' }).Count -ne 1) { throw 'Missing destination clamp' }
+    Write-Output "[PASS] $class.$name $sites $call calls, $($labels.Count) labels resolved"
+}
 # Check the actual Harmony transforms, including unchanged queue slots and preservation of branch labels.
 foreach ($spec in @(
     'UIReplicatorWindow _OnCreate RecipeCapacity 3 0', 'UILootFilter _OnCreate LootCapacity 3 0',

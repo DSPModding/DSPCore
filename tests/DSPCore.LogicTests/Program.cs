@@ -13,6 +13,16 @@ internal static partial class Program
 
     private static int Main()
     {
+        Run("Ship speed, clamp, energy and modifier disposal", LogisticsTests);
+        Run("Stellar assignments, constraints and legacy migration", StellarAssignments);
+        Run("Silo and ejector priorities and steady allocation", StellarRoutes);
+        Run("Receiver product, heat, piling and blueprint blocks", ReceiverProducts);
+        Run("Host authority, join table and receiver broadcasts", StellarNetwork);
+        Run("Receiver snapshot applies pending assignments before the first tick", EarlyReceiverSnapshot);
+        Run("Dynamic virtual source removal and compact slots", VirtualRemoval);
+        Run("Virtual history before registration and save isolation", VirtualDeferredImport);
+        Run("Virtual factory tails, storage and keyed save round-trip", VirtualFactories);
+        Run("Virtual index partitioning and steady lookup", VirtualPartition);
         Run("Key capacity preserves branch targets", KeyCapacityTargets);
         Run("Translations before vanilla validation", LanguageValidation);
         Run("Inventory Display Lifecycle", InventoryDisplayLifecycle);

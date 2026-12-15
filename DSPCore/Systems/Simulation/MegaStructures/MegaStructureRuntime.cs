@@ -1,0 +1,157 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace DSPCore;
+
+internal static class MegaStructureRuntime
+{
+    private static GameData? current;
+    private static MegaStructureDescriptor?[] slots = Array.Empty<MegaStructureDescriptor?>();
+    private static readonly Dictionary<int, string> unknown = new();
+    internal static readonly AmmoRoute Silos = new();
+    internal static readonly AmmoRoute Ejectors = new();
+    internal static int Count => GameMain.data?.galaxy?.starCount ?? 0;
+    internal static int Version { get; private set; }
+    internal static void RefreshEditor() => Version++;
+
+    internal static MegaStructureDescriptor At(int index) =>
+        (uint)index < slots.Length && ReferenceEquals(current, GameMain.data) ? slots[index] ?? MegaStructures.Vanilla : MegaStructures.Vanilla;
+
+    internal static string Key(int index) => unknown.TryGetValue(index, out var key) ? key : At(index).Key;
+
+    internal static void Clear()
+    {
+        for (int i = 0; i < slots.Length; i++)
+        {
+            if (slots[i] == null) continue;
+            if (current?.dysonSpheres != null && i < current.dysonSpheres.Length && current.dysonSpheres[i] is { } sphere)
+                sphere.needRecalculatePower = true;
+            slots[i]!.OnReset?.Invoke(i);
+            MegaStructures.Reset(i);
+        }
+        unknown.Clear();
+        slots = Array.Empty<MegaStructureDescriptor?>();
+        current = null;
+        Version++;
+    }
+
+    internal static void RestoreUnknown(MegaStructureDescriptor descriptor)
+    {
+        foreach (var pair in unknown.ToArray())
+            if (pair.Value == descriptor.Key) Set(pair.Key, descriptor.Key, true);
+    }
+
+    internal static MegaStructureValidationResult Set(int index, string key, bool force, bool loading = false)
+    {
+        var data = GameMain.data;
+        if (data?.galaxy?.stars == null || data.dysonSpheres == null || (uint)index >= data.dysonSpheres.Length || (uint)index >= Count || index >= data.galaxy.stars.Length || string.IsNullOrWhiteSpace(key))
+            return new(false, "无效的恒星或巨构 / Invalid star or structure");
+        if (!ReferenceEquals(current, data)) { Clear(); current = data; }
+        if (slots.Length != Count) Array.Resize(ref slots, Count);
+        if (!MegaStructures.Types.TryGetValue(key, out var next))
+        {
+            if (loading) unknown[index] = key;
+            return new(false, "未知巨构 / Unknown structure " + key);
+        }
+        if (Key(index) == key && !unknown.ContainsKey(index)) return new(true);
+        var star = data.galaxy.stars[index];
+        var previous = At(index);
+        if (!force)
+        {
+            if (next.AllowedStarTypes != null && !next.AllowedStarTypes.Contains(star.type))
+                return new(false, "恒星类型不符 / Incompatible star type");
+            if (next.MaxPerGalaxy > 0 && slots.Count(s => ReferenceEquals(s, next)) >= next.MaxPerGalaxy)
+                return new(false, "已达星系上限 / Galaxy limit reached");
+            if (next.RequireEmptySphere && data.gameDesc?.isSandboxMode != true && data.dysonSpheres[index]?.totalNodeCount > 0)
+                return new(false, "请先移除球壳节点 / Remove sphere nodes first");
+            var result = next.CanAssign?.Invoke(star);
+            if (result.HasValue && !result.Value.Allowed) return result.Value;
+        }
+        var sphere = data.CreateDysonSphere(index);
+        previous.OnRemoved?.Invoke(sphere);
+        MegaStructures.Removed(sphere);
+        unknown.Remove(index);
+        slots[index] = next == MegaStructures.Vanilla ? null : next;
+        sphere.needRecalculatePower = true;
+        Version++;
+        next.OnAssigned?.Invoke(sphere);
+        MegaStructures.Assigned(sphere);
+        return new(true);
+    }
+
+    internal static MegaStructureReceiverProduct? Product(MegaStructureDescriptor type, int item)
+    {
+        var products = type.ReceiverProducts;
+        for (int i = 0; i < products.Count; i++)
+            if (item is > 0 and < 12000 && products[i].Id == item) return products[i];
+        return null;
+    }
+
+    internal static bool CanReceive(MegaStructureDescriptor type, ref PowerGeneratorComponent generator)
+    {
+        if (generator.productId == 0) return type.AllowPowerMode;
+        if (ReferenceEquals(type, MegaStructures.Vanilla)) return true;
+        var product = Product(type, generator.productId);
+        if (product == null) return false;
+        generator.productHeat = product.ProductHeat;
+        return true;
+    }
+
+    internal static bool ValidDestination(PlanetFactory factory, int entity, int item)
+    {
+        if (entity <= 0 || entity >= factory.entityPool.Length || factory.entityPool[entity].id != entity) return false;
+        int id = factory.entityPool[entity].powerGenId;
+        if (id <= 0 || id >= factory.powerSystem.genCursor) return false;
+        ref var gen = ref factory.powerSystem.genPool[id];
+        if (!gen.gamma || gen.id != id || (gen.productId != item && gen.productCount >= 1)) return false;
+        var type = At(factory.planet!.star.index);
+        return !ReferenceEquals(type, MegaStructures.Vanilla) && (item == 0 ? type.AllowPowerMode : Product(type, item) != null);
+    }
+
+    internal static int Pile(float stock, int level, bool enabled) => enabled ? Math.Max(1, Math.Min(Math.Min(4, level), (int)stock)) : 1;
+
+    internal static bool Apply(PlanetFactory factory, int generator, int item)
+    {
+        var system = factory.powerSystem;
+        if (system == null || generator < 0 || generator >= system.genCursor || item < 0) return false;
+        var type = At(factory.planet!.star.index);
+        var product = Product(type, item);
+        if (type == MegaStructures.Vanilla || (item == 0 ? !type.AllowPowerMode : product == null)) return false;
+        bool changed = false;
+        int end = generator == 0 ? system.genCursor : generator + 1;
+        for (int i = generator == 0 ? 1 : generator; i < end; i++)
+        {
+            ref var gen = ref system.genPool[i];
+            if (gen.id != i || !gen.gamma || gen.productId != item && gen.productCount >= 1) continue;
+            if (gen.productId != item) gen.productCount = 0;
+            gen.productId = item;
+            if (product != null) gen.productHeat = product.ProductHeat;
+            changed = true;
+        }
+        return changed;
+    }
+
+    internal sealed class AmmoRoute
+    {
+        private (string Id, int Priority, Func<DysonSphere, int, int, int> Resolve)[] rules = Array.Empty<(string, int, Func<DysonSphere, int, int, int>)>();
+        internal bool Active => rules.Length != 0 || MegaStructures.Ordered.Length > 1;
+        internal void Register(string id, Func<DysonSphere, int, int, int> resolve, int priority)
+        {
+            if (resolve == null || string.IsNullOrWhiteSpace(id)) throw new ArgumentException(nameof(resolve));
+            rules = rules.Where(r => r.Id != id).Concat(new[] { (Id: id, Priority: priority, Resolve: resolve) })
+                .OrderByDescending(r => r.Priority).ThenBy(r => r.Id, StringComparer.Ordinal).ToArray();
+        }
+        internal int Resolve(DysonSphere sphere, int entity, int fallback, int planetId = 0)
+        {
+            foreach (var rule in rules)
+            {
+                int id = rule.Resolve(sphere, planetId, entity);
+                if (id is > 0 and < 12000) return id;
+            }
+            var type = At(sphere.starData.index);
+            int requested = (this == Silos ? type.ResolveRocketItemId : type.ResolveSailItemId)?.Invoke() ?? 0;
+            return requested is > 0 and < 12000 ? requested : fallback;
+        }
+    }
+}

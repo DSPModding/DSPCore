@@ -7,6 +7,11 @@ using HarmonyLib;
 
 namespace DSPCore;
 
+internal interface IOptionalSaveHandler : ICoreSaveHandler
+{
+    bool HasData { get; }
+}
+
 internal static class SaveRuntime
 {
     private const int SaveFileVersion = 1;
@@ -34,7 +39,7 @@ internal static class SaveRuntime
     public static void OnSave(string saveName)
     {
         Lifecycle.RaiseBeforeSave(saveName);
-        var registrations = OrderedRegistrations().ToArray();
+        var registrations = OrderedRegistrations().Where(r => r.Handler is not IOptionalSaveHandler optional || optional.HasData).ToArray();
         if (registrations.Length == 0)
         {
             return;
@@ -461,6 +466,7 @@ internal static class SaveRuntimePatches
     internal static void GameDataDestroy(GameData __instance)
     {
         if (!ReferenceEquals(__instance, GameMain.data)) return;
+        MegaStructureSync.Teardown();
         MultiplayerRuntime.ClearPlanetLoads();
         SaveRuntime.CloseLoadStream();
         EntityLifecycleRuntime.ClearAllState();

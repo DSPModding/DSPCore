@@ -1,0 +1,26 @@
+# 物流运输船修饰
+
+本能力允许模组在站内运输船 Tick 中逐船调整巡航速度与曲速速度，并在航程能量计算后叠加倍率。
+
+[运输船示例](Examples/LogisticsTuning.md)演示如何在插件载入时注册、卸载时释放。通过 `ModContext.RegisterLogisticsShipModifier` 注册时会自动使用当前模组的 GUID。回调可能在模拟线程运行，请避免分配、调用界面或修改注册表。`ShipIndex` 是当前站点 `workShipDatas` 的数组下标，运输船返航后会重新排列。
+
+## 适用时机
+
+需要为运输船提供速度加成、曲速调整、按站点或舰船序号区分效果，或调整单次星际运输的耗电时使用。纯客户端视觉模组不需要调用本能力。
+
+## 关键参数
+
+- `id`、`ownerModGuid`：同一模组内同 ID 的注册会覆盖旧条目，句柄释放后移除当前条目。
+- `priority`：数值越大越先执行，相同优先级按 `ownerModGuid`、`id` 排序。
+- `clampBoundaryOvershoot`：开启后，在位移积分前按剩余边界距离限制单 Tick 位移，避免高速度直接越过目标边界。
+- `isEnabled`：在注册、移除或调用 `Logistics.Refresh()` 时求值，返回 false 的修饰器不参与生效顺序。
+
+## 运行时行为
+
+`StationComponent.InternalTickRemote` 的运输船循环入口在存在速度修饰器时逐船调用修饰器，每艘船都从本 Tick 原版速度起算，修改后的巡航速度与曲速速度只在本船的该次循环中使用。没有速度修饰器时补丁在循环入口直接旁路。`StationComponent.CalcTripEnergyCost` 的后缀在存在能量修饰器时把原版消耗乘以组合后的倍率并取整，没有修饰器时保持原版结果。
+
+## 常见误用
+
+- 把 `EnergyMultiplier` 当作固定值直接赋值会覆盖前面优先级的倍率，叠加时应在当前值上乘加。
+- 每帧修改 `isEnabled` 依赖的状态后忘记调用 `Logistics.Refresh()`，修饰器不会重新求值。
+- 曲速速度低于巡航速度加 1 时原版不会启用曲速，调整 `WarpSpeed` 时需要同时考虑 `SailSpeed`。

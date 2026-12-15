@@ -215,6 +215,9 @@ mod.Blueprint(
 | 堆叠修饰器 | `Stacks.Register(...)`、`mod.StackModifier(...)` | 分别调整背包、储物箱和物流配送栏的单格容量 | [Stacks](DSPCore/Authoring/Simulation/Stacks/README.md) |
 | 增产修饰器 | `Proliferators.Register(...)`、`RegisterRange(...)` | 按喷涂点数调整额外产出、加速和耗电 | [Proliferators](DSPCore/Authoring/Simulation/Proliferators/README.md) |
 | 量化生产过程 | `mod.RegisterProductionProvider(...)`、`Production.GetProcesses()`、`Production.EvaluateSafe(...)` | 让计算器和导出工具查询原版与自定义过程的单机净流量、功率和可调参数 | [Production](DSPCore/Authoring/Simulation/Production/README.md) |
+| 恒星巨构 | `MegaStructures.Register(...)`、`MegaStructures.RequestAssign(...)` | 按恒星分配类型，统一接收器、编辑器、存档与联机同步 | [MegaStructures](DSPCore/Authoring/Simulation/MegaStructures/README.md) |
+| 虚拟工厂统计 | `VirtualStats.Register(...)`、`VirtualStats.TryGetFactoryStat(...)` | 将轨道生产和研究来源纳入原版统计、图表与提示 | [Statistics](DSPCore/Authoring/Simulation/Statistics/README.md) |
+| 物流运输船 | `Logistics.RegisterShipModifier(...)`、`Logistics.RegisterTripEnergyModifier(...)` | 逐船组合巡航和曲速速度，按航程调整耗电 | [Logistics](DSPCore/Authoring/Simulation/Logistics/README.md) |
 | 工厂网络查询 | `Networks.Register(...)`、`TryGetCommonNetwork` | 跨模组物流/电力/自定义网络查询适配平台 | [Networks](DSPCore/Authoring/Simulation/Networks/README.md) |
 | 存档与全局存档 | `Saves.Auto<T>`、`Saves.GlobalAuto<T>`、`Saves.Register`、`SaveBlockFormat` | `.dspcore` 独立存档、集合/嵌套对象自动序列化与跨存档 `GlobalSaves.dspcore` | [Saves](DSPCore/Authoring/Simulation/Saves/README.md) |
 
@@ -262,6 +265,7 @@ DSPCore.sln
 │   ├── Systems/           # 游戏运行时桥接、投射与 Harmony 补丁（全部 internal）
 │   │   ├── Content/IconProjection/            # 图标加载、原型绑定和虚拟前缀
 │   │   ├── Simulation/{Stacks,Proliferators}/ # 堆叠容量和增产数据表
+│   │   ├── Simulation/{MegaStructures,Statistics,Logistics}/ # 恒星巨构、虚拟工厂和运输船修饰器
 │   │   └── Simulation/Production/             # 原版配方与建筑的稳态速率计算
 │   ├── Compatibility/     # Shims/（旧 API 转发）、Coexistence/（运行时共存）、Takeover/（接管策略）
 │   └── Internal/          # net472 编译器 polyfill

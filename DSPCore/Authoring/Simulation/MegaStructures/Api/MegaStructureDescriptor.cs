@@ -1,0 +1,89 @@
+using System;
+using System.Collections.Generic;
+
+namespace DSPCore;
+
+/// <summary>分配结果，拒绝时附带原因。Assignment result with a reason on rejection.</summary>
+public readonly record struct MegaStructureValidationResult(bool Allowed, string? Reason = null);
+
+/// <summary>接收器产品及每件所需能量，动态编号优先。Receiver product and energy per item, with dynamic IDs taking precedence.</summary>
+public sealed record MegaStructureReceiverProduct(int ItemId, long ProductHeat, bool AllowAutoPile = false, Func<int>? ResolveItemId = null)
+{
+    internal int Id => ResolveItemId?.Invoke() ?? ItemId;
+}
+
+/// <summary>按稳定键声明一种恒星巨构。Declares a stellar structure by stable key.</summary>
+public sealed record MegaStructureDescriptor(string Key, string OwnerModGuid, string DisplayNameKey)
+{
+    /// <summary>旧存档类型号。Legacy type ID.</summary>
+    public int? LegacyTypeId { get; init; }
+
+    /// <summary>说明翻译键。Description translation key.</summary>
+    public string? DescriptionKey { get; init; }
+
+    /// <summary>图标路径。Icon resource path.</summary>
+    public string? IconPath { get; init; }
+
+    /// <summary>物品图标编号。Item icon ID.</summary>
+    public int IconId { get; init; }
+
+    /// <summary>选择器顺序。Selector order.</summary>
+    public int Order { get; init; }
+
+    /// <summary>允许的恒星类型，空引用表示不限。Allowed star types, null for any.</summary>
+    public IReadOnlyList<EStarType>? AllowedStarTypes { get; init; }
+
+    /// <summary>附加分配条件。Additional assignment rule.</summary>
+    public Func<StarData, MegaStructureValidationResult>? CanAssign { get; init; }
+
+    /// <summary>每个星系的上限，零表示不限。Galaxy limit, zero for unlimited.</summary>
+    public int MaxPerGalaxy { get; init; }
+
+    /// <summary>切换前要求球壳没有节点。Require a sphere without nodes before switching.</summary>
+    public bool RequireEmptySphere { get; init; } = true;
+
+    /// <summary>将帆群发电计入总量。Include swarm generation.</summary>
+    public bool CountSwarmEnergy { get; init; }
+
+    /// <summary>允许接收器直接发电。Allow direct power generation.</summary>
+    public bool AllowPowerMode { get; init; } = true;
+
+    /// <summary>接收器可选产品。Selectable receiver products.</summary>
+    public IReadOnlyList<MegaStructureReceiverProduct> ReceiverProducts { get; init; } = Array.Empty<MegaStructureReceiverProduct>();
+
+    /// <summary>解析发射井物品编号。Resolve silo item ID.</summary>
+    public Func<int>? ResolveRocketItemId { get; init; }
+
+    /// <summary>解析弹射器物品编号。Resolve ejector item ID.</summary>
+    public Func<int>? ResolveSailItemId { get; init; }
+
+    /// <summary>分配后调用。Called after assignment.</summary>
+    public Action<DysonSphere>? OnAssigned { get; init; }
+
+    /// <summary>移除时调用。Called on removal.</summary>
+    public Action<DysonSphere>? OnRemoved { get; init; }
+
+    /// <summary>发电计算前调用。Called before power calculation.</summary>
+    public Action<DysonSphere>? OnBeforeGameTick { get; init; }
+
+    /// <summary>戴森球更新后调用。Called after the sphere tick.</summary>
+    public Action<DysonSphere, long>? OnGameTick { get; init; }
+
+    /// <summary>每个星系步长调用一次。Called once per galaxy tick.</summary>
+    public Action<long>? OnGalaxyTick { get; init; }
+
+    /// <summary>清理指定恒星的状态。Clear state for a star.</summary>
+    public Action<int>? OnReset { get; init; }
+
+    /// <summary>编辑器概览。Editor overview.</summary>
+    public Func<DysonSphere, string>? FormatOverview { get; init; }
+
+    /// <summary>球体详情。Sphere details.</summary>
+    public Func<DysonSphere, string>? FormatSphereInfo { get; init; }
+
+    /// <summary>发电详情。Power details.</summary>
+    public Func<DysonSphere, string>? FormatPowerDesc { get; init; }
+
+    /// <summary>编辑器目标或面板可见性变化。Editor target or panel visibility changed.</summary>
+    public Action<StarData?, bool>? OnEditorStarChanged { get; init; }
+}

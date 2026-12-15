@@ -42,6 +42,7 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
         EntityLifecycleRuntime.Initialize();
         PlanetLifecycleRuntime.Initialize();
         GalaxyLifecycleRuntime.Initialize();
+        VirtualStatsRuntime.Initialize();
         GlobalSaveRuntime.Initialize();
         StableProtoIdRuntime.Initialize();
         LocalizationRuntime.Initialize();
@@ -54,6 +55,15 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
         harmony.PatchAll(typeof(CargoIconColors));
         harmony.PatchAll(typeof(ModelCapacityPatches));
         StackRuntimePatches.Install(harmony);
+        harmony.PatchAll(typeof(LogisticsRuntimePatches));
+        harmony.PatchAll(typeof(MegaAmmoPatches));
+        harmony.PatchAll(typeof(MegaEnergyPatches));
+        harmony.PatchAll(typeof(MegaStructureUi));
+        harmony.PatchAll(typeof(ReceiverPatches));
+        harmony.PatchAll(typeof(VirtualStatsPatches));
+        harmony.PatchAll(typeof(VirtualStatsPatches.Production));
+        harmony.PatchAll(typeof(VirtualStatsView));
+        harmony.PatchAll(typeof(VirtualStatsView.Projection));
         harmony.PatchAll(typeof(BuildBarRuntimePatches));
         harmony.PatchAll(typeof(SaveRuntimePatches));
         ImportIdTranspiler.Install(harmony);

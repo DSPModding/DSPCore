@@ -1,0 +1,208 @@
+using System;
+using System.IO;
+using System.Linq;
+using DSPCore.NebulaAdapter;
+using NebulaAPI;
+
+namespace DSPCore.LogicTests;
+
+internal static partial class Program
+{
+    private static GameData Stars(int count = 2049)
+    {
+        MegaStructureSync.Teardown();
+        GameMain.localPlanet = null;
+        return GameMain.data = new GameData
+        {
+            galaxy = new GalaxyData { stars = Enumerable.Range(0, count).Select(i => new StarData { id = i + 1, index = i }).ToArray() },
+            dysonSpheres = new DysonSphere[count], factories = new PlanetFactory[8], factoryCount = 2
+        };
+    }
+
+    private static void StellarAssignments()
+    {
+        var game = Stars();
+        var save = new MegaStructureSync();
+        Equal(0, Multiplayer.Write(save.Export).Length, "no vanilla payload");
+        int assigned = 0, removed = 0, reset = 0;
+        var type = new MegaStructureDescriptor("test:one", "test", "One")
+        {
+            LegacyTypeId = 1, MaxPerGalaxy = 1, AllowedStarTypes = [EStarType.MainSeqStar],
+            CanAssign = star => new(star.index != 2), OnAssigned = _ => assigned++, OnRemoved = _ => removed++, OnReset = _ => reset++
+        };
+        MegaStructures.Register(type);
+        Reject<ArgumentException>(() => MegaStructures.Register(type with { Key = "test:duplicate" }));
+        False(MegaStructures.Assign(2, type.Key).Allowed, "author rejection");
+        game.galaxy!.stars![3].type = EStarType.GiantStar;
+        False(MegaStructures.Assign(3, type.Key).Allowed, "star type");
+        False(MegaStructures.Assign(-1, type.Key, true).Allowed, "invalid index");
+        game.CreateDysonSphere(2048).totalNodeCount = 1;
+        False(MegaStructures.Assign(2048, type.Key).Allowed, "nonempty sphere");
+        game.gameDesc.isSandboxMode = true;
+        True(MegaStructures.Assign(2048, type.Key).Allowed, "sandbox");
+        False(MegaStructures.Assign(1, type.Key).Allowed, "galaxy limit");
+        True(MegaStructures.TryGetAssigned(2048, out var result) && result == type, "last star");
+        True(MegaStructures.GetAssigned(0).CountSwarmEnergy && !type.CountSwarmEnergy, "swarm defaults");
+        Equal(1, assigned, "one notification");
+        var legacy = new int[2049];
+        legacy[15] = 1;
+        legacy[16] = 99;
+        MegaStructures.ImportLegacyTypes(legacy);
+        SequenceEqual(new[] { 15 }, MegaStructures.GetStarsWith(type.Key), "legacy assignment");
+        Equal(1, removed, "legacy zero removed");
+        MegaStructureRuntime.Set(30, "missing:star", true, true);
+        var bytes = Multiplayer.Write(save.Export);
+        save.IntoOtherSave();
+        Equal(1, reset, "reset on exit");
+        Multiplayer.Read(bytes, save.Import);
+        Equal(type.Key, MegaStructures.GetAssignedKey(15), "save key");
+        Equal("missing:star", MegaStructures.GetAssignedKey(30), "unresolved key retained");
+        Reject<InvalidDataException>(() => Multiplayer.Read(BitConverter.GetBytes(-1), save.Import));
+        Equal(type.Key, MegaStructures.GetAssignedKey(15), "malformed table fails before mutation");
+        MegaStructureSync.Teardown();
+    }
+
+    private static void StellarRoutes()
+    {
+        var game = Stars(2);
+        MegaStructures.Register(new("test:routes", "test", "Routes") { ResolveRocketItemId = () => 9001, ResolveSailItemId = () => 6006 });
+        MegaStructures.Assign(1, "test:routes");
+        var sphere = game.dysonSpheres[1];
+        MegaStructures.RegisterSiloAmmoOverride("low", (_, entity) => entity == 8 ? 811 : 0, 1);
+        MegaStructures.RegisterSiloAmmoOverride("high", (_, entity) => entity == 8 ? 812 : 0, 5);
+        MegaStructures.RegisterEjectorAmmoOverride("sail", (_, entity) => entity == 1 ? 813 : 0);
+        MegaStructures.RegisterSiloAmmoOverride("local", (_, planet, entity) => planet == 201 && entity == 8 ? 814 : 0, 6);
+        Equal(814, MegaStructureRuntime.Silos.Resolve(sphere, 8, 1503, 201), "planet-specific override");
+        Equal(812, MegaStructureRuntime.Silos.Resolve(sphere, 8, 1503), "higher priority");
+        Equal(9001, MegaStructureRuntime.Silos.Resolve(sphere, 5, 1503), "descriptor fallback");
+        Equal(813, MegaStructureRuntime.Ejectors.Resolve(sphere, 1, 1501), "ejector override");
+        Equal(6006, MegaStructureRuntime.Ejectors.Resolve(sphere, 2, 1501), "ejector fallback");
+        long start = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 10000; i++) MegaStructureRuntime.Silos.Resolve(sphere, 5, 1503);
+        Equal(0L, GC.GetAllocatedBytesForCurrentThread() - start, "per-star lookup and routing");
+    }
+
+    private static PlanetFactory ReceiverFactory(string key)
+    {
+        var data = Stars(2);
+        var planet = GameMain.localPlanet = new PlanetData { id = 101, star = data.galaxy!.stars![0] };
+        var factory = planet.factory = new PlanetFactory { planet = planet, entityPool = [default, new() { id = 1, powerGenId = 1 }] };
+        factory.powerSystem = new PowerSystem { factory = factory, genPool = [default, new() { gamma = true, id = 1 }, new() { gamma = true, id = 2 }, new() { id = 3 }] };
+        MegaStructures.Register(new(key, "test", "Receiver") { AllowPowerMode = false, ReceiverProducts = [new(0, 9000000000L, true, () => 6006)] });
+        MegaStructures.Assign(0, key);
+        return factory;
+    }
+
+    private static void ReceiverProducts()
+    {
+        var factory = ReceiverFactory("test:receiver");
+        ref var gen = ref factory.powerSystem.genPool[1];
+        var type = MegaStructures.GetAssigned(0);
+        False(MegaStructureRuntime.CanReceive(type, ref gen), "power disabled");
+        gen.productId = 1208;
+        False(MegaStructureRuntime.CanReceive(type, ref gen), "mismatch");
+        gen.productCount = 2;
+        True(MegaStructures.RequestReceiverProduct(101, 0, 6006), "whole planet");
+        Equal(1208, gen.productId, "existing stock preserved");
+        Equal(6006, factory.powerSystem.genPool[2].productId, "other gamma selected");
+        Equal(0, factory.powerSystem.genPool[3].productId, "ordinary generator excluded");
+        gen.productCount = 0;
+        True(MegaStructures.RequestReceiverProduct(101, 1, 6006), "one receiver");
+        True(MegaStructureRuntime.CanReceive(type, ref gen), "valid product");
+        Equal(9000000000L, gen.productHeat, "long heat");
+        Equal(2, MegaStructureRuntime.Pile(2.9f, 4, true), "available stock");
+        Equal(3, MegaStructureRuntime.Pile(12, 3, true), "piler level");
+        Equal(1, MegaStructureRuntime.Pile(12, 3, false), "no piling");
+        True(DspCore.Blueprints.TryGet("DSPCore.MegaStructures", out var descriptor), "blueprint bridge");
+        var block = descriptor.Copy(factory, 1)!;
+        gen.productId = 0;
+        gen.productHeat = 0;
+        int[] tagged = BuildingParameterRuntime.AppendBlocks([], [block]);
+        True(MegaStructureSync.CanPasteTagged(tagged, factory, 1), "custom mode accepted when vanilla rejects it");
+        var mapped = BuildingParameterIdRemapper.MapBlocks(tagged, (_, id) => id + 1);
+        Equal(6007, BuildingParameterRuntime.ReadBlocks(mapped)[0].Data[0], "receiver tag ID remapping");
+        Equal(6006, block.Data[0], "source unchanged");
+        descriptor.ApplyPrebuild!(factory, 1, block);
+        Equal(9000000000L, gen.productHeat, "blueprint long heat");
+        Equal(6006, gen.productId, "blueprint product");
+    }
+
+    private static void EarlyReceiverSnapshot()
+    {
+        var factory = ReceiverFactory("test:early");
+        True(MegaStructures.RequestReceiverProduct(101, 1, 6006), "host receiver configured");
+        var modes = MegaStructureSync.ExportReceivers(101);
+        var join = Multiplayer.Write(MegaStructureSync.WriteTable);
+        var game = GameMain.data;
+        MegaStructureRuntime.Clear();
+        ref var gen = ref factory.powerSystem.genPool[1];
+        gen.productId = 0;
+        gen.productHeat = 0;
+        var adapter = new NebulaMultiplayerTransport(new BepInEx.Logging.ManualLogSource());
+        NebulaModAPI.MultiplayerSession = new Session();
+        Multiplayer.RegisterTransport(adapter);
+        try
+        {
+            GameMain.data = null;
+            Multiplayer.Read(join, MegaStructureSync.Join);
+            GameMain.data = game;
+            Equal(MegaStructures.VanillaDysonSphereKey, MegaStructures.GetAssignedKey(0), "assignment still pending");
+            MegaStructureSync.ImportReceivers(101, modes);
+            Equal("test:early", MegaStructures.GetAssignedKey(0), "assignment precedes receiver validation");
+            Equal(6006, gen.productId, "initial planet product before galaxy tick");
+            Equal(9000000000L, gen.productHeat, "initial planet heat");
+            int version = MegaStructureRuntime.Version;
+            MegaStructureSync.ApplyPending();
+            Equal(version, MegaStructureRuntime.Version, "first tick does not replay join");
+        }
+        finally
+        {
+            GameMain.data = game;
+            Multiplayer.UnregisterTransport(adapter);
+            NebulaModAPI.MultiplayerSession = null!;
+        }
+    }
+
+    private static void StellarNetwork()
+    {
+        var factory = ReceiverFactory("test:network");
+        var adapter = new NebulaMultiplayerTransport(new BepInEx.Logging.ManualLogSource());
+        var session = NebulaModAPI.MultiplayerSession = new Session();
+        Multiplayer.RegisterTransport(adapter);
+        try
+        {
+            True(MegaStructures.RequestAssign(1, "test:network").Allowed, "send client request");
+            Equal(MegaStructures.VanillaDysonSphereKey, MegaStructures.GetAssignedKey(1), "wait for host");
+            True(MegaStructures.RequestReceiverProduct(101, 0, 6006), "request receiver");
+            Equal(2, session.Network.Broadcasts, "two relays");
+            var packet = Multiplayer.Write(w => { w.Write((byte)1); w.Write(101); w.Write(0); w.Write(6006); });
+            Multiplayer.DispatchPacket("DSPCore.MegaStructures.state", packet, new(3, false));
+            Equal(0, factory.powerSystem.genPool[1].productId, "reject peer");
+            Multiplayer.DispatchPacket("DSPCore.MegaStructures.state", packet, new(1, true));
+            Equal(6006, factory.powerSystem.genPool[2].productId, "apply host state");
+            var modes = MegaStructureSync.ExportReceivers(101);
+            factory.powerSystem.genPool[2].productId = 0;
+            MegaStructureSync.ImportReceivers(101, modes);
+            Equal(6006, factory.powerSystem.genPool[2].productId, "loaded planet snapshot");
+            var snapshot = Multiplayer.GetAdapterSnapshot().ModSyncs.Single();
+            var bytes = Multiplayer.Write(snapshot.ExportJoinState!);
+            var game = GameMain.data;
+            GameMain.data = null;
+            MegaStructureRuntime.Clear();
+            Multiplayer.Read(bytes, snapshot.ImportJoinState!);
+            GameMain.data = game;
+            DSPGame.IsMenuDemo = true;
+            MegaStructureSync.ApplyPending();
+            Equal(MegaStructures.VanillaDysonSphereKey, MegaStructures.GetAssignedKey(0), "do not mutate menu galaxy");
+            MegaStructureSync.Teardown();
+            DSPGame.IsMenuDemo = false;
+            MegaStructureSync.ApplyPending();
+            Equal("test:network", MegaStructures.GetAssignedKey(0), "join before galaxy");
+            session.LocalPlayer.IsHost = session.IsServer = true;
+            Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, true, false, 1, []));
+            Multiplayer.DispatchHostRelay("DSPCore.MegaStructures.request", packet, new(4, false));
+            Equal(3, session.Network.Broadcasts, "host rebroadcast");
+        }
+        finally { Multiplayer.UnregisterTransport(adapter); NebulaModAPI.MultiplayerSession = null!; }
+    }
+}

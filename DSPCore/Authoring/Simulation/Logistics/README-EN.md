@@ -1,0 +1,26 @@
+# Logistics Ship Modifiers
+
+This capability lets mods adjust sail speed and warp speed per logistics ship during the station ship tick and compose a multiplier onto the trip energy cost.
+
+See the [ship example](Examples/LogisticsTuningExample.cs) for registration and disposal. `ModContext.RegisterLogisticsShipModifier` supplies the current mod GUID. Callbacks can run on simulation workers. Avoid allocations, UI calls and registry mutations. `ShipIndex` indexes the station's current `workShipDatas` array and may change as ships return.
+
+## When to use
+
+Use it for ship speed bonuses, warp tuning, station or ship-ordinal specific effects, or modifying the power cost of one interstellar trip. Purely visual client mods do not need this capability.
+
+## Key parameters
+
+- `id`, `ownerModGuid`: the same owner and ID overwrites the old entry, and disposing the handle removes the current entry.
+- `priority`: higher values run first; equal priorities order by `ownerModGuid` then `id`.
+- `clampBoundaryOvershoot`: when enabled, per-tick displacement is limited to the remaining boundary distance before integration so high speed cannot cross the destination boundary.
+- `isEnabled`: evaluated on register, removal, or `Logistics.Refresh()`; modifiers returning false are excluded from the effective order.
+
+## Runtime behavior
+
+The ship loop entry in `StationComponent.InternalTickRemote` calls ship modifiers only when speed modifiers exist. Each ship starts from the vanilla speeds of the tick, and adjusted sail and warp speeds apply only to that ship's iteration. With no speed modifiers the patch bypasses at the loop entry. The postfix on `StationComponent.CalcTripEnergyCost` multiplies the vanilla cost by the composed multiplier and truncates to an integer when energy modifiers exist; without modifiers the vanilla result is preserved.
+
+## Common mistakes
+
+- Assigning `EnergyMultiplier` directly overwrites the multiplier from earlier priorities; compose onto the current value instead.
+- Changing state read by `isEnabled` every frame without calling `Logistics.Refresh()` leaves the effective order stale.
+- Vanilla only enables warp when warp speed exceeds sail speed by more than 1, so `WarpSpeed` changes should account for `SailSpeed`.

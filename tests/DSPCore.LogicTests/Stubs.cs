@@ -401,6 +401,7 @@ public struct SignData
 
 public struct EntityData
 {
+    public int powerGenId;
     public int id;
     public int protoId;
     public int modelIndex;
@@ -408,23 +409,28 @@ public struct EntityData
 
 public sealed class PlanetData
 {
+    public StarData star = null!;
     public int id;
     public PlanetFactory? factory;
 }
 
 public sealed class StarData
 {
+    public int index;
+    public EStarType type;
     public int id;
 }
 
 public sealed class GalaxyData
 {
+    public int starCount => stars?.Length ?? 0;
     public PlanetData? PlanetById(int id) => GameMain.localPlanet?.id == id ? GameMain.localPlanet : null;
     public StarData[]? stars;
 }
 
 public sealed class PlanetFactory
 {
+    public PowerSystem powerSystem = null!;
     public static PrefabDesc[]? PrefabDescByModelIndex;
     public static int InitPrefabDescArrayCalls;
 
@@ -779,6 +785,9 @@ public sealed class UIGameSaveEntry
 
 public sealed class GameData
 {
+    public GameDesc gameDesc = new();
+    public DysonSphere[] dysonSpheres = [];
+    public DysonSphere CreateDysonSphere(int index) => dysonSpheres[index] ??= new DysonSphere { starData = galaxy!.stars![index] };
     public void Export(System.IO.BinaryWriter w) { }
     public bool NewGame() => true;
     public void Destroy() { }
@@ -863,6 +872,8 @@ public sealed class VFPreload
 
 public sealed class PowerSystem
 {
+    public PowerGeneratorComponent[] genPool = [];
+    public int genCursor => genPool.Length;
     public PlanetFactory factory = new();
 
     public void GameTick(long time, bool isActive)

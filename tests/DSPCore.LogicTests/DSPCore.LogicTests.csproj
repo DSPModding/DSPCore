@@ -10,6 +10,13 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\DSPCore\Authoring\Simulation\Logistics\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Authoring\Simulation\MegaStructures\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Authoring\Simulation\Statistics\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Systems\Simulation\Logistics\LogisticsRuntime.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Systems\Simulation\MegaStructures\MegaStructureRuntime.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Systems\Simulation\MegaStructures\MegaStructureSync.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Systems\Simulation\Statistics\VirtualStatsRuntime.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Interface\Options\OptionRuntime.cs" Link="Linked\OptionRuntime.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Diagnostics\Api\Profiler*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Interface\PickerSurfaces\PickerTabRouting.cs" Link="Linked\%(Filename)%(Extension)" />

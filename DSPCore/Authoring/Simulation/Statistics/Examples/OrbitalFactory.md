@@ -1,0 +1,3 @@
+# 轨道工厂
+
+在插件初始化时调用 [OrbitalFactoryExample.Register](OrbitalFactoryExample.cs)，为第 0 颗恒星登记一个轨道来源。示例库存由模组维护，参考产量按分钟计算。生产逻辑在本步实际产出后调用 `Produced`，仅传新增数量。处于主菜单或切换存档时查找可能失败，下一步重新查询即可。

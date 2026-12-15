@@ -299,7 +299,7 @@ internal static class BuildingParameterRuntimePatches
     [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.CanPasteToFactoryObject))]
     private static void CanPasteToFactoryObject(BuildingParameters __instance, ref bool __result, int objectId, PlanetFactory factory)
     {
-        if (__result)
+        if (__result || MegaStructureSync.CanPasteTagged(__instance.parameters, factory, objectId))
         {
             __result = BuildingParameterRuntime.CanPaste(__instance, objectId, factory);
         }
@@ -307,8 +307,11 @@ internal static class BuildingParameterRuntimePatches
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.PasteToFactoryObject))]
-    private static void PasteToFactoryObject(BuildingParameters __instance, bool __result, int objectId, PlanetFactory factory)
+    private static void PasteToFactoryObject(BuildingParameters __instance, ref bool __result, int objectId, PlanetFactory factory)
     {
+        // Vanilla only accepts the prefab's product. A validated tagged receiver may select a different one.
+        if (!__result && MegaStructureSync.CanPasteTagged(__instance.parameters, factory, objectId))
+            __result = BuildingParameterRuntime.CanPaste(__instance, objectId, factory);
         if (__result)
         {
             BuildingParameterRuntime.Paste(__instance, objectId, factory);

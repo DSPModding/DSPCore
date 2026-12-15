@@ -60,6 +60,10 @@ require 'RunCacheStep("Tech dependencies", RebuildTechDependencies);' "$pipeline
 require "harmony.PatchAll(typeof(VirtualIconRuntimePatches));" "$plugin" "Virtual icon resource loads must be patched during Awake."
 require "StackRuntime.Initialize();" "$plugin" "Stack modifiers must bind the player aggregation option during Awake."
 require "ProliferatorRuntime.Initialize();" "$plugin" "Proliferator modifiers must capture Cargo tables and bind the aggregation option during Awake."
+require "VirtualStatsRuntime.Initialize();" "$plugin" "Register the virtual stats save handler before dynamic sources load."
+for patch in LogisticsRuntimePatches MegaAmmoPatches MegaEnergyPatches ReceiverPatches MegaStructureUi VirtualStatsPatches VirtualStatsPatches.Production VirtualStatsView VirtualStatsView.Projection; do
+    require "harmony.PatchAll(typeof($patch));" "$plugin" "Missing simulation patch $patch."
+done
 require "StackRuntimePatches.Install(harmony);" "$plugin" "Stack capacity routing must be patched during Awake."
 require "harmony.PatchAll(typeof(BuildBarRuntimePatches));" "$plugin" "Build bar runtime patches must be wired."
 require "harmony.PatchAll(typeof(ProfilerRuntimePatches));" "$plugin" "CPU profiling must follow vanilla statistics."
