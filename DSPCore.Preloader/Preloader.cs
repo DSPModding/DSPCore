@@ -104,9 +104,22 @@ public static class Preloader
             return false;
         }
 
+        var underlying = enumType.Fields.FirstOrDefault(f => f.Name == "value__")?.FieldType.MetadataType;
+        object constant = underlying switch
+        {
+            MetadataType.Byte => checked((byte)value),
+            MetadataType.SByte => checked((sbyte)value),
+            MetadataType.Int16 => checked((short)value),
+            MetadataType.UInt16 => checked((ushort)value),
+            MetadataType.UInt32 => checked((uint)value),
+            MetadataType.Int64 => (long)value,
+            MetadataType.UInt64 => checked((ulong)value),
+            _ => value
+        };
+
         var field = new FieldDefinition(fieldName, FieldAttributes.Public | FieldAttributes.Static | FieldAttributes.Literal | FieldAttributes.HasDefault, enumType)
         {
-            Constant = value
+            Constant = constant
         };
         enumType.Fields.Add(field);
         return true;

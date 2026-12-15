@@ -79,13 +79,15 @@ internal static partial class Program
     {
         var logger = new BepInEx.Logging.ManualLogSource();
         var adapter = new NebulaMultiplayerTransport(logger);
-        var session = new Session { LocalPlayer = new NebulaAPI.Player { Id = 45, IsHost = false } };
+        var session = new Session { LocalPlayer = new NebulaAPI.Player { IsHost = false } };
         NebulaModAPI.MultiplayerSession = session;
         var network = session.Network;
         MultiplayerPacketContext? sender = null;
         Multiplayer.RegisterHostRelay(new MultiplayerRelayDescriptor("request", "mod", _ => throw new Exception(), (_, ctx) => sender = ctx));
         try
         {
+            Equal((ushort)0, adapter.Session.LocalPlayerId, "null LocalPlayer.Data before LobbyResponse stays safe");
+            session.LocalPlayer.Id = 45;
             Multiplayer.RegisterTransport(adapter);
             True(Multiplayer.IsClient, "client session published");
             False(Multiplayer.SendPacketToPlayer(3, "p", []), "client cannot target");

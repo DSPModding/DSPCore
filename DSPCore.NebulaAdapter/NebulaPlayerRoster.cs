@@ -32,7 +32,7 @@ internal static class NebulaPlayerRoster
         }
 
         var player = Players?.Get(connection);
-        return player?.Id ?? 0;
+        return player?.Data?.PlayerId ?? 0;
     }
 
     private static Func<object, ConcurrentPlayerCollection?> CreateAccessor(Type networkType)

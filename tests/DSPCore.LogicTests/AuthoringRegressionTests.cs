@@ -146,5 +146,15 @@ internal static partial class Program
         Localization.strings = [[]];
         LocalizationRuntime.ApplyLanguage(0);
         Equal("Игрок", Localization.strings[0][Localization.namesIndexer["a"]], "Russian override injected");
+
+        LocalizationTable.Register("bilingual-lcid", new Dictionary<string, string> { ["2052"] = "中", ["1033"] = "En" }, "diag-mod");
+        LocalizationTable.Register("bilingual-alias", new Dictionary<string, string> { ["zh_CN"] = "中", ["en-US"] = "En" }, "diag-mod");
+        LocalizationTable.Register("only-zh", new Dictionary<string, string> { ["zhCN"] = "仅中" }, "diag-mod");
+        var incompleteSubjects = new List<string>();
+        foreach (var issue in DspCore.Diagnostics.RunBuiltInChecks())
+            if (issue.Code == "localization.language.incomplete" && issue.OwnerModGuid == "diag-mod")
+                incompleteSubjects.Add(issue.Subject ?? string.Empty);
+        Equal(1, incompleteSubjects.Count, "bilingual normalized LCID keys must not trigger incomplete warning");
+        True(incompleteSubjects[0].StartsWith("only-zh ", StringComparison.Ordinal), "incomplete key still warned");
     }
 }

@@ -95,6 +95,10 @@ public sealed class ModContext
         return Production.RegisterProcess(process);
     }
 
+    /// <summary>将本模组接管的建筑从原版 LDB 生产适配器排除。 Excludes a mod-handled machine item from the vanilla LDB production adapter.</summary>
+    public IDisposable ExcludeVanillaProductionMachine(int machineItemId, ERecipeType? recipeType = null) =>
+        Production.ExcludeVanillaMachine(Guid, machineItemId, recipeType);
+
     /// <summary>为单个点数注册属于当前模组的增产修饰器。 Registers a proliferator modifier owned by this mod for one level.</summary>
     public void ProliferatorModifier(string id, ProliferatorMetric metric, ProliferatorModifierKind kind, double value,
         int level, int priority = 0, Func<bool>? isEnabled = null) =>

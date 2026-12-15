@@ -27,7 +27,7 @@ internal sealed class NebulaMultiplayerTransport : IMultiplayerSessionTransport
                 true,
                 local?.IsHost == true,
                 local?.IsClient == true,
-                local?.Id ?? 0,
+                local?.Data?.PlayerId ?? 0,
                 CollectPlayerIds());
         }
     }
@@ -41,7 +41,7 @@ internal sealed class NebulaMultiplayerTransport : IMultiplayerSessionTransport
             return factories != null
                    && factories.IsIncomingRequest.Value
                    && local != null
-                   && factories.PacketAuthor != local.Id;
+                   && factories.PacketAuthor != (local.Data?.PlayerId ?? 0);
         }
     }
 
@@ -70,7 +70,11 @@ internal sealed class NebulaMultiplayerTransport : IMultiplayerSessionTransport
         }
 
         var packet = new DSPCoreEnvelopePacket(DSPCoreEnvelopeKind.Packet, packetId, payload);
-        network.SendToMatching(packet, player => exclude ? player.Id != playerId : player.Id == playerId);
+        network.SendToMatching(packet, player =>
+        {
+            var id = player?.Data?.PlayerId ?? 0;
+            return id != 0 && (exclude ? id != playerId : id == playerId);
+        });
         return true;
     }
 
@@ -79,7 +83,7 @@ internal sealed class NebulaMultiplayerTransport : IMultiplayerSessionTransport
         var session = NebulaModAPI.MultiplayerSession;
         if (NebulaModAPI.IsMultiplayerActive && session?.IsServer == true)
         {
-            var context = new MultiplayerPacketContext(session.LocalPlayer?.Id ?? 0, SenderIsHost: true, IsLocalEcho: true);
+            var context = new MultiplayerPacketContext(session.LocalPlayer?.Data?.PlayerId ?? 0, SenderIsHost: true, IsLocalEcho: true);
             return Multiplayer.DispatchHostRelay(packetId, payload ?? System.Array.Empty<byte>(), context);
         }
 
@@ -119,7 +123,7 @@ internal sealed class NebulaMultiplayerTransport : IMultiplayerSessionTransport
         var ids = new List<ushort>();
         foreach (var pair in players.Connected)
         {
-            var id = pair.Value?.Id ?? 0;
+            var id = pair.Value?.Data?.PlayerId ?? 0;
             if (id != 0)
             {
                 ids.Add(id);

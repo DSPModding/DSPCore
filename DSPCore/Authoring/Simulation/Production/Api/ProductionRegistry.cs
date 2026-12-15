@@ -9,6 +9,7 @@ namespace DSPCore;
 public sealed class ProductionRegistry
 {
     private readonly Dictionary<(string Owner, string Id, bool Single), Registration> registrations = new();
+    private readonly Dictionary<(string Owner, int MachineItemId, ERecipeType? RecipeType), MachineExclusion> exclusions = new();
     private long version;
 
     /// <summary>读取当前变更版本。 Reads the current change version.</summary>
@@ -29,6 +30,43 @@ public sealed class ProductionRegistry
     {
         if (process == null) throw new ArgumentNullException(nameof(process));
         return Register(process.OwnerModGuid, process.ProcessId, true, () => new[] { process });
+    }
+
+    /// <summary>将指定建筑物品从原版 LDB 生产适配器排除（可选限定配方类型），释放返回值可恢复。 Excludes a machine item from the vanilla LDB adapter (optionally scoped to one recipe type) and returns a removal handle.</summary>
+    public IDisposable ExcludeVanillaMachine(string ownerModGuid, int machineItemId, ERecipeType? recipeType = null)
+    {
+        if (string.IsNullOrWhiteSpace(ownerModGuid)) throw new ArgumentException("Mod GUID is required.", nameof(ownerModGuid));
+        if (machineItemId <= 0) throw new ArgumentOutOfRangeException(nameof(machineItemId), "Machine item ID must be positive.");
+        var exclusion = new MachineExclusion(this, (ownerModGuid, machineItemId, recipeType));
+        lock (registrations)
+        {
+            exclusions[exclusion.Key] = exclusion;
+            NotifyChanged();
+        }
+        return exclusion;
+    }
+
+    internal HashSet<(int MachineItemId, ERecipeType? RecipeType)> SnapshotVanillaMachineExclusions()
+    {
+        lock (registrations)
+        {
+            var set = new HashSet<(int, ERecipeType?)>();
+            foreach (var key in exclusions.Keys) set.Add((key.MachineItemId, key.RecipeType));
+            return set;
+        }
+    }
+
+    internal bool IsVanillaMachineExcluded(int machineItemId, ERecipeType recipeType)
+    {
+        lock (registrations)
+        {
+            foreach (var key in exclusions.Keys)
+            {
+                if (key.MachineItemId == machineItemId && (key.RecipeType == null || key.RecipeType == recipeType))
+                    return true;
+            }
+            return false;
+        }
     }
 
     private IDisposable Register(string owner, string id, bool single, Func<IEnumerable<IProductionProcess>> getProcesses)
@@ -85,6 +123,21 @@ public sealed class ProductionRegistry
                 // Disposing a superseded handle must leave its replacement in place.
                 if (!registry.registrations.TryGetValue(Key, out var current) || current != this) return;
                 registry.registrations.Remove(Key);
+                registry.NotifyChanged();
+            }
+        }
+    }
+
+    private sealed class MachineExclusion(ProductionRegistry registry, (string Owner, int MachineItemId, ERecipeType? RecipeType) key) : IDisposable
+    {
+        internal readonly (string Owner, int MachineItemId, ERecipeType? RecipeType) Key = key;
+
+        public void Dispose()
+        {
+            lock (registry.registrations)
+            {
+                if (!registry.exclusions.TryGetValue(Key, out var current) || current != this) return;
+                registry.exclusions.Remove(Key);
                 registry.NotifyChanged();
             }
         }

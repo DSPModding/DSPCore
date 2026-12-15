@@ -225,8 +225,18 @@ public sealed class DiagnosticRegistry
         {
             var entries = group.ToArray();
             var languages = new HashSet<string>(entries.Select(item => item.Language), StringComparer.OrdinalIgnoreCase);
-            bool hasChinese = languages.Contains("zhCN") || languages.Contains("zh-CN") || languages.Contains("zh");
-            bool hasEnglish = languages.Contains("enUS") || languages.Contains("en-US") || languages.Contains("en");
+            var languageIds = new HashSet<int>();
+            foreach (var language in languages)
+            {
+                var id = LocalizationLanguages.ResolveId(language);
+                if (id > 0)
+                {
+                    languageIds.Add(id);
+                }
+            }
+
+            bool hasChinese = languageIds.Contains(Localization.LCID_ZHCN);
+            bool hasEnglish = languageIds.Contains(Localization.LCID_ENUS);
             if (hasChinese && hasEnglish)
             {
                 continue;

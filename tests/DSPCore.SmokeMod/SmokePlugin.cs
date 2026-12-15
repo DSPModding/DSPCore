@@ -43,8 +43,11 @@ public sealed class SmokePlugin : BaseUnityPlugin
     private bool openedFromKey;
     private int pendingContentSmokeChecks;
     private int autoNebulaStartAttempts;
+    private int autoNebulaReadyFrames;
     private int pendingAutoNebulaActionFrames;
+    private bool protosFinalized;
     private bool autoNebulaStarted;
+    private bool autoNebulaEnteredGame;
     private bool autoNebulaActionsSent;
 
     private void Awake()
@@ -52,6 +55,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
         RegisterLocalization();
         RegisterOptions();
         RegisterBuildBarSmoke();
+        ProtoRegistration.DataFinalFixes(PluginGuid, _ => protosFinalized = true);
         if (contentProjectionEnabled)
         {
             RegisterContentSmoke();
@@ -339,7 +343,11 @@ public sealed class SmokePlugin : BaseUnityPlugin
     private void RegisterLifecycleLogs()
     {
         Lifecycle.OnStarted(() => Logger.LogInfo("DSPCore smoke observed Lifecycle.OnStarted."));
-        Lifecycle.OnNewGame(() => Logger.LogInfo("DSPCore smoke observed Lifecycle.OnNewGame."));
+        Lifecycle.OnNewGame(() =>
+        {
+            Logger.LogInfo("DSPCore smoke observed Lifecycle.OnNewGame.");
+            ScheduleAutoNebulaClientSends();
+        });
         Lifecycle.OnAfterLoad(() =>
         {
             Logger.LogInfo("DSPCore smoke observed Lifecycle.OnAfterLoad.");
@@ -349,11 +357,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
                 ProbeContentSmoke(forceLog: false);
             }
 
-            if (autoNebulaMode == AutoNebulaMode.Client)
-            {
-                pendingAutoNebulaActionFrames = Math.Max(1, autoNebulaActionDelaySeconds) * 60;
-                Logger.LogInfo("DSPCore smoke scheduled auto Nebula client sends after load. delaySeconds=" + autoNebulaActionDelaySeconds);
-            }
+            ScheduleAutoNebulaClientSends();
         });
         Lifecycle.OnUpdate(() =>
         {
@@ -366,6 +370,17 @@ public sealed class SmokePlugin : BaseUnityPlugin
             GlobalState.LastDestroyedUtc = DateTime.UtcNow.ToString("O");
             Saves.SaveGlobal();
         });
+    }
+
+    private void ScheduleAutoNebulaClientSends()
+    {
+        if (autoNebulaMode != AutoNebulaMode.Client || !autoNebulaStarted || DSPGame.IsMenuDemo || autoNebulaActionsSent)
+        {
+            return;
+        }
+
+        pendingAutoNebulaActionFrames = Math.Max(1, autoNebulaActionDelaySeconds) * 60;
+        Logger.LogInfo("DSPCore smoke scheduled auto Nebula client sends after load. delaySeconds=" + autoNebulaActionDelaySeconds);
     }
 
     private void OpenGlobalSaves()
@@ -472,6 +487,11 @@ public sealed class SmokePlugin : BaseUnityPlugin
             TryStartAutoNebula();
         }
 
+        if (autoNebulaMode == AutoNebulaMode.Client && autoNebulaStarted && !autoNebulaEnteredGame)
+        {
+            TryEnterAutoNebulaLobby();
+        }
+
         if (autoNebulaMode != AutoNebulaMode.Client || autoNebulaActionsSent || pendingAutoNebulaActionFrames <= 0)
         {
             return;
@@ -492,19 +512,25 @@ public sealed class SmokePlugin : BaseUnityPlugin
 
     private void TryStartAutoNebula()
     {
-        if (autoNebulaStartAttempts > 1800)
+        if (autoNebulaStartAttempts > 7200)
         {
             return;
         }
 
         autoNebulaStartAttempts++;
-        if (!IsNebulaMenuReady())
+        if (!protosFinalized || !IsNebulaMenuReady())
         {
-            if (autoNebulaStartAttempts == 1800)
+            if (autoNebulaStartAttempts == 7200)
             {
-                Logger.LogWarning("DSPCore smoke auto Nebula did not start: Nebula main menu was not ready.");
+                Logger.LogWarning("DSPCore smoke auto Nebula did not start: Nebula main menu or proto registration was not ready.");
             }
 
+            return;
+        }
+
+        if (autoNebulaReadyFrames < 30)
+        {
+            autoNebulaReadyFrames++;
             return;
         }
 
@@ -530,6 +556,11 @@ public sealed class SmokePlugin : BaseUnityPlugin
 
     private static bool IsNebulaMenuReady()
     {
+        if (!GameMain.isRunning || GameMain.data?.factories == null || LDB.items?.dataArray == null || LDB.items.dataArray.Length == 0)
+        {
+            return false;
+        }
+
         var menuType = Type.GetType("NebulaPatcher.Patches.Dynamic.UIMainMenu_Patch, NebulaPatcher");
         var field = menuType?.GetField("mainMenuButtonGroup", BindingFlags.NonPublic | BindingFlags.Static);
         return field?.GetValue(null) != null;
@@ -557,9 +588,31 @@ public sealed class SmokePlugin : BaseUnityPlugin
             modifiers: null)
             ?? multiplayerType.GetMethod("JoinGame", BindingFlags.Public | BindingFlags.Static)
             ?? throw new MissingMethodException("NebulaWorld.Multiplayer.JoinGame");
+        var inMenuProp = multiplayerType.GetProperty("IsInMultiplayerMenu", BindingFlags.Public | BindingFlags.Static);
+        inMenuProp?.SetValue(null, true);
         var client = clientCtor.Invoke(new object[] { endpoint, "ws", string.Empty });
         Logger.LogInfo("DSPCore smoke auto Nebula client joining " + autoNebulaAddress + ".");
         joinMethod.Invoke(null, new[] { client });
+    }
+
+    private void TryEnterAutoNebulaLobby()
+    {
+        var galaxySelect = UIRoot.instance?.galaxySelect;
+        if (galaxySelect == null || !galaxySelect.active)
+        {
+            return;
+        }
+
+        var gameDescField = typeof(UIGalaxySelect).GetField("gameDesc", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        if (gameDescField?.GetValue(galaxySelect) == null)
+        {
+            return;
+        }
+
+        autoNebulaEnteredGame = true;
+        Logger.LogInfo("DSPCore smoke auto Nebula client entering lobby game.");
+        var applyMethod = typeof(UIGalaxySelect).GetMethod("ApplySetting", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        applyMethod?.Invoke(galaxySelect, null);
     }
 
     private static IPEndPoint ParseAutoNebulaEndpoint(string address)

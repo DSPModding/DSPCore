@@ -11,6 +11,7 @@ internal static class VanillaProduction
         var recipes = LDB.recipes?.dataArray;
         if (recipes == null || recipes.Length == 0) yield break;
 
+        var exclusions = DspCore.Production.SnapshotVanillaMachineExclusions();
         var machines = new Dictionary<ERecipeType, List<ItemProto>>();
         var assemblers = new List<ItemProto>();
         foreach (var item in LDB.items?.dataArray ?? Array.Empty<ItemProto>())
@@ -18,7 +19,7 @@ internal static class VanillaProduction
             if (item?.prefabDesc is not { } desc || item.ID <= 0) continue;
             if (desc.isAssembler && desc.assemblerSpeed > 0)
             {
-                assemblers.Add(item);
+                if (!exclusions.Contains((item.ID, null))) assemblers.Add(item);
                 Add(desc.assemblerRecipeType, item);
             }
             if (desc.isLab && desc.labAssembleSpeed > 0) Add(ERecipeType.Research, item);
@@ -53,6 +54,7 @@ internal static class VanillaProduction
 
         void Add(ERecipeType type, ItemProto item)
         {
+            if (exclusions.Contains((item.ID, null)) || exclusions.Contains((item.ID, type))) return;
             if (!machines.TryGetValue(type, out var list)) machines[type] = list = new List<ItemProto>();
             list.Add(item);
         }

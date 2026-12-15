@@ -177,6 +177,17 @@ internal static partial class Program
         recipe.ResultCounts = [3];
         var saturated = Production.GetProcesses().Single().Evaluate(2314, new ProductionEvalContext(4, BeltItemsPerMinute: 9000));
         Equal(7200.0, saturated.Outputs.Single().PerMinute, "probability and vanilla belt cap");
+
+        LDB.items.dataArray = [ProductionMachine(2314, ERecipeType.Fractionate), ProductionMachine(8123, ERecipeType.Fractionate)];
+        SequenceEqual(new[] { 2314, 8123 }, Production.GetProcesses().Single().MachineItemIds, "both fractionators before exclusion");
+        var vBefore = Production.Version;
+        using (var excluded = Production.ExcludeVanillaMachine("fe", 8123, ERecipeType.Fractionate))
+        {
+            Equal(vBefore + 1, Production.Version, "exclusion invalidates calculators");
+            SequenceEqual(new[] { 2314 }, Production.GetProcesses().Single().MachineItemIds, "excluded custom tower omitted from vanilla fractionation");
+        }
+        Equal(vBefore + 2, Production.Version, "disposing exclusion restores version");
+        SequenceEqual(new[] { 2314, 8123 }, Production.GetProcesses().Single().MachineItemIds, "restored after dispose");
     }
 
     private static void ProductionParameters()

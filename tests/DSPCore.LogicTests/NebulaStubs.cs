@@ -27,9 +27,19 @@ namespace NebulaAPI
         public FactoryState Factories = new();
     }
 
+    internal sealed class PlayerData
+    {
+        public ushort PlayerId { get; set; }
+    }
+
     internal sealed class Player
     {
-        public ushort Id;
+        public PlayerData? Data { get; set; }
+        public ushort Id
+        {
+            get => Data!.PlayerId;
+            set => Data = new PlayerData { PlayerId = value };
+        }
         public bool IsHost;
         public bool IsClient => !IsHost;
     }
