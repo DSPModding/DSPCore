@@ -13,7 +13,7 @@ internal static partial class Program
         string version = NebulaProtoIdHandshake.Version("1.0.0", host);
         string differentVersion = NebulaProtoIdHandshake.Version("1.0.0", different);
         Contains(version, host.Digest.Substring(0, NebulaProtoIdHandshake.VersionDigestChars), "short digest prefix");
-        string closeReason = $"com.menglei.dsp.core.nebula-adapter;{version};{differentVersion}";
+        string closeReason = $"org.dspmodding.dspcore.nebula-adapter;{version};{differentVersion}";
         True(Encoding.UTF8.GetByteCount(closeReason) <= 123, "fits WebSocket close reason limit");
         True(NebulaProtoIdHandshake.Matches(version, version, version), "same protocol");
         False(NebulaProtoIdHandshake.Matches(version, NebulaProtoIdHandshake.Version("1.0.1", host), version), "core version");

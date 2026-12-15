@@ -8,7 +8,7 @@
     <Version>0.1.0</Version>
     <PackageId>DSPCore</PackageId>
     <Description>Common framework and compatibility standard for Dyson Sphere Program mods.</Description>
-    <BepInExPluginGuid>com.menglei.dsp.core</BepInExPluginGuid>
+    <BepInExPluginGuid>org.dspmodding.dspcore</BepInExPluginGuid>
     <ProfileDir Condition="'$(ProfileDir)' == '' and '$(OS)' == 'Windows_NT' and '$(USERPROFILE)' != ''">$(USERPROFILE)\AppData\Roaming\r2modmanPlus-local\DysonSphereProgram\profiles\Default</ProfileDir>
     <ProfileDir Condition="'$(ProfileDir)' == '' and Exists('/mnt/c/Users/MLJ/AppData/Roaming/r2modmanPlus-local/DysonSphereProgram/profiles/Default')">/mnt/c/Users/MLJ/AppData/Roaming/r2modmanPlus-local/DysonSphereProgram/profiles/Default</ProfileDir>
     <DSPGameDir Condition="'$(DSPGameDir)' == '' and Exists('/mnt/d/Steam/steamapps/common/Dyson Sphere Program')">/mnt/d/Steam/steamapps/common/Dyson Sphere Program</DSPGameDir>

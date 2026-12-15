@@ -7,8 +7,8 @@ Its core goal is to be **simpler, safer, and lighter than CommonAPI**—providin
 
 | Item | Value |
 | --- | --- |
-| Thunderstore Base Package | `MengLei-DSPCore` (`plugins/DSPCore/DSPCore.dll` + `patchers/DSPCore.Preloader.dll`) |
-| Optional Multiplayer Adapter | `MengLei-DSPCore_NebulaAdapter` (depends on `DSPCore` and `nebula-NebulaMultiplayerModApi`) |
+| Thunderstore Base Package | `DSPModding-DSPCore` (`plugins/DSPCore/DSPCore.dll` + `patchers/DSPCore.Preloader.dll`) |
+| Optional Multiplayer Adapter | `DSPModding-DSPCore_NebulaAdapter` (depends on `DSPCore` and `nebula-NebulaMultiplayerModApi`) |
 | Root Namespace | `DSPCore` |
 | Target Framework | `.NET Framework 4.7.2` (`net472`) |
 
@@ -29,8 +29,8 @@ Its core goal is to be **simpler, safer, and lighter than CommonAPI**—providin
 
 ### Installation
 
-1. Install `MengLei-DSPCore` via r2modman / Thunderstore.
-2. If you play Nebula multiplayer with mods using DSPCore's multiplayer API, also install `MengLei-DSPCore_NebulaAdapter` (not needed for single-player).
+1. Install `DSPModding-DSPCore` via r2modman / Thunderstore.
+2. If you play Nebula multiplayer with mods using DSPCore's multiplayer API, also install `DSPModding-DSPCore_NebulaAdapter` (not needed for single-player).
 
 ### Built-In Player Features
 
@@ -281,7 +281,7 @@ DSPCore.sln
 
 **Explicit Boundaries**:
 - **Common UI scaffolding only**: `UI` provides reusable windows, controls, layouts, and cards—not mod-specific panels or player-convenience tools (such as RecipeFinder or FreeMechaCustom).
-- **Soft multiplayer separation**: The main `DSPCore` assembly stays free of Nebula references; Nebula transport lives solely in `MengLei-DSPCore_NebulaAdapter`.
+- **Soft multiplayer separation**: The main `DSPCore` assembly stays free of Nebula references; Nebula transport lives solely in `DSPModding-DSPCore_NebulaAdapter`.
 - **Zero `EntityData` field injection**: Keeps vanilla `entityPool[]` free of extra per-entity bytes and pointer-free for GC.
 - **Automatic picker sizing**: Picker row/column counts are derived at runtime from registered `GridIndex` values rather than declared by mods. Fully rebuilt third-party picker surfaces that do not reuse vanilla pickers require dedicated adapters.
 
@@ -319,8 +319,8 @@ tests/verify-multiplayer-adapter-boundaries.sh
 ```
 
 Outputs under `artifacts/thunderstore/`:
-- `MengLei-DSPCore-<version>.zip` (excludes `DSPCore.NebulaAdapter.dll` and `SmokeMod`)
-- `MengLei-DSPCore_NebulaAdapter-<version>.zip`
+- `DSPModding-DSPCore-<version>.zip` (excludes `DSPCore.NebulaAdapter.dll` and `SmokeMod`)
+- `DSPModding-DSPCore_NebulaAdapter-<version>.zip`
 
 ### 4. In-Game & Two-Client Nebula Verification
 

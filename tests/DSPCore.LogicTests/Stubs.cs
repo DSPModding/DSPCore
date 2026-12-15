@@ -941,7 +941,7 @@ public struct AssemblerComponent
 
 public static class DSPCorePlugin
 {
-    public const string PluginGuid = "com.menglei.dsp.core";
+    public const string PluginGuid = "org.dspmodding.dspcore";
 }
 
 public sealed class UIAssemblerWindow

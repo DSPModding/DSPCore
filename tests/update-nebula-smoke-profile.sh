@@ -95,7 +95,7 @@ set_smoke_config_values() {
     mv "$next_file" "$file"
 }
 
-config="$profile/BepInEx/config/com.menglei.dsp.core.cfg"
+config="$profile/BepInEx/config/org.dspmodding.dspcore.cfg"
 
 "$repo_root/tests/install-smoke-mod.sh" "$profile" >/dev/null
 set_smoke_config_values "$config" "$mode" "$address"

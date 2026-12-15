@@ -12,7 +12,7 @@ namespace DSPCore.SmokeMod;
 [BepInDependency(DSPCorePlugin.PluginGuid)]
 public sealed class SmokePlugin : BaseUnityPlugin
 {
-    public const string PluginGuid = "com.menglei.dsp.core.smoke";
+    public const string PluginGuid = "org.dspmodding.dspcore.smoke";
     public const string PluginName = "DSPCore Smoke Mod";
     public const string PluginVersion = "0.1.0";
 

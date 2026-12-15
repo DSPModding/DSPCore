@@ -300,5 +300,5 @@ public static class DspCore
         global::DSPCore.Options.RegisterPage("dspcore.settings", PluginGuidFallback, "DSPCore", -1000);
     }
 
-    private const string PluginGuidFallback = "com.menglei.dsp.core";
+    private const string PluginGuidFallback = "org.dspmodding.dspcore";
 }

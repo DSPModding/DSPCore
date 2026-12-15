@@ -22,7 +22,7 @@ internal static partial class Program
         Equal("A", Multiplayer.GetAdapterSnapshot().ModSyncs[0].ModGuid, "sorted adapter declarations");
         string host = Version();
         False(host == empty, "sync digest added");
-        True(host.Length < 64 && Encoding.UTF8.GetByteCount($"com.menglei.dsp.core.nebula-adapter;{host};{host}") <= 123, "combined close reason cap");
+        True(host.Length < 64 && Encoding.UTF8.GetByteCount($"org.dspmodding.dspcore.nebula-adapter;{host};{host}") <= 123, "combined close reason cap");
         var frame = Multiplayer.Write(w => { NebulaProtoIdHandshake.Export(w, snapshot); w.Write(456); });
         DspCore.ResetForTests();
         Multiplayer.RegisterModSync("A", "1", importJoinState: r =>

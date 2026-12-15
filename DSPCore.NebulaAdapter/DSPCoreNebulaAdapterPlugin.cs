@@ -20,7 +20,7 @@ public sealed class DSPCoreNebulaAdapterPlugin : BaseUnityPlugin, IMultiplayerMo
     /// DSPCore Nebula 适配器的 BepInEx GUID。
     /// BepInEx GUID for the DSPCore Nebula adapter.
     /// </summary>
-    public const string PluginGuid = "com.menglei.dsp.core.nebula-adapter";
+    public const string PluginGuid = "org.dspmodding.dspcore.nebula-adapter";
 
     /// <summary>
     /// DSPCore Nebula 适配器的 BepInEx 名称。

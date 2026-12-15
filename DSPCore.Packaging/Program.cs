@@ -9,32 +9,38 @@ using System.Text.RegularExpressions;
 
 internal static class Program
 {
-    private const string PackageOwner = "MengLei";
+    private const string PackageOwner = "DSPModding";
     private const string PackageName = "DSPCore";
     private const string NebulaAdapterPackageName = "DSPCore_NebulaAdapter";
+    private const string WebsiteUrl = "https://github.com/DSPModding/DSPCore";
     private const string NebulaApiDependency = "nebula-NebulaMultiplayerModApi-2.1.0";
-    private const string FrameworkConfiguration = "Debug";
 
-    private static readonly IReadOnlyList<PackageFile> CoreFiles = new[]
+    private static IReadOnlyList<PackageFile> CreateCoreFiles(string configuration) => new[]
     {
         new PackageFile("manifest.json", "manifest.json", required: true),
         new PackageFile("README.md", "README.md", required: true),
         new PackageFile("README-EN.md", "README-EN.md", required: false),
         new PackageFile("LICENSE", "LICENSE", required: false),
-        new PackageFile("DSPCore/bin/" + FrameworkConfiguration + "/DSPCore.dll", "plugins/DSPCore/DSPCore.dll", required: true),
-        new PackageFile("DSPCore.Preloader/bin/" + FrameworkConfiguration + "/DSPCore.Preloader.dll", "patchers/DSPCore.Preloader.dll", required: true)
+        new PackageFile("DSPCore/bin/" + configuration + "/DSPCore.dll", "plugins/DSPCore/DSPCore.dll", required: true),
+        new PackageFile("DSPCore.Preloader/bin/" + configuration + "/DSPCore.Preloader.dll", "patchers/DSPCore.Preloader.dll", required: true)
     };
 
-    private static readonly IReadOnlyList<PackageFile> NebulaAdapterFiles = new[]
+    private static IReadOnlyList<PackageFile> CreateNebulaAdapterFiles(string configuration) => new[]
     {
         new PackageFile("LICENSE", "LICENSE", required: false),
-        new PackageFile("DSPCore.NebulaAdapter/bin/" + FrameworkConfiguration + "/DSPCore.NebulaAdapter.dll", "plugins/DSPCore/DSPCore.NebulaAdapter.dll", required: true)
+        new PackageFile("DSPCore.NebulaAdapter/bin/" + configuration + "/DSPCore.NebulaAdapter.dll", "plugins/DSPCore/DSPCore.NebulaAdapter.dll", required: true)
     };
 
     private static int Main(string[] args)
     {
         try
         {
+            var configuration = args.Length == 0 ? "Debug" : args[0];
+            if (args.Length > 1 || (configuration != "Debug" && configuration != "Release"))
+            {
+                throw new ArgumentException("Usage: DSPCore.Packaging [Debug|Release]");
+            }
+
             var root = FindRepositoryRoot(AppDomain.CurrentDomain.BaseDirectory);
             var version = ReadManifestVersion(Path.Combine(root, "manifest.json"));
             var artifactsRoot = Path.Combine(root, "artifacts", "thunderstore");
@@ -44,12 +50,12 @@ internal static class Program
             var nebulaZipPath = Path.Combine(artifactsRoot, PackageOwner + "-" + NebulaAdapterPackageName + "-" + version + ".zip");
 
             Directory.CreateDirectory(artifactsRoot);
-            BuildPackage(root, coreStagingRoot, coreZipPath, CoreFiles, writeManifest: null, writeReadme: null);
+            BuildPackage(root, coreStagingRoot, coreZipPath, CreateCoreFiles(configuration), writeManifest: null, writeReadme: null);
             BuildPackage(
                 root,
                 nebulaStagingRoot,
                 nebulaZipPath,
-                NebulaAdapterFiles,
+                CreateNebulaAdapterFiles(configuration),
                 writeManifest: path => WriteNebulaAdapterManifest(path, version),
                 writeReadme: WriteNebulaAdapterReadme);
 
@@ -156,7 +162,7 @@ internal static class Program
             "{\n" +
             "  \"name\": \"" + NebulaAdapterPackageName + "\",\n" +
             "  \"version_number\": \"" + version + "\",\n" +
-            "  \"website_url\": \"\",\n" +
+            "  \"website_url\": \"" + WebsiteUrl + "\",\n" +
             "  \"description\": \"Optional Nebula transport adapter for DSPCore. DSPCore 的可选 Nebula 联机传输适配器。\",\n" +
             "  \"dependencies\": [\n" +
             "    \"xiaoye97-BepInEx-5.4.17\",\n" +

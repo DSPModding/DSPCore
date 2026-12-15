@@ -9,8 +9,8 @@ This file is the long-term workflow source for AI agents working in this reposit
 - Project name: `DSPCore`
 - 项目名：`DSPCore`
 
-- Thunderstore package target: `MengLei-DSPCore`
-- Thunderstore 包名目标：`MengLei-DSPCore`
+- Thunderstore package target: `DSPModding-DSPCore`
+- Thunderstore 包名目标：`DSPModding-DSPCore`
 
 - Root namespace: `DSPCore`
 - 根命名空间：`DSPCore`
@@ -126,9 +126,9 @@ Build succeeded.
 0 Error(s)
 ```
 
-The packaging command should produce `artifacts/thunderstore/MengLei-DSPCore-<version>.zip` with `plugins/DSPCore/DSPCore.dll` and `patchers/DSPCore.Preloader.dll`, plus `artifacts/thunderstore/MengLei-DSPCore_NebulaAdapter-<version>.zip` with `plugins/DSPCore/DSPCore.NebulaAdapter.dll` and a manifest dependency on `nebula-NebulaMultiplayerModApi`. The package verification script asserts that the base package does not include `DSPCore.NebulaAdapter.dll` and that the adapter package keeps its DSPCore/Nebula dependencies. The multiplayer adapter boundary script asserts that the main DSPCore project stays free of NebulaAPI references while the adapter registers its transport and packet processor.
+The packaging command should produce `artifacts/thunderstore/DSPModding-DSPCore-<version>.zip` with `plugins/DSPCore/DSPCore.dll` and `patchers/DSPCore.Preloader.dll`, plus `artifacts/thunderstore/DSPModding-DSPCore_NebulaAdapter-<version>.zip` with `plugins/DSPCore/DSPCore.NebulaAdapter.dll` and a manifest dependency on `nebula-NebulaMultiplayerModApi`. The package verification script asserts that the base package does not include `DSPCore.NebulaAdapter.dll` and that the adapter package keeps its DSPCore/Nebula dependencies. The multiplayer adapter boundary script asserts that the main DSPCore project stays free of NebulaAPI references while the adapter registers its transport and packet processor.
 
-涉及发布产物、项目列表、manifest、联机适配器边界或 Thunderstore 包内容变化时，还要运行打包验证命令、`tests/verify-thunderstore-packages.sh` 和 `tests/verify-multiplayer-adapter-boundaries.sh`。先运行 `dotnet build DSPCore.sln`，因为打包 helper 只打包已有 DLL 产物，不重新构建引用项目。打包命令应生成基础包 `artifacts/thunderstore/MengLei-DSPCore-<version>.zip`，其中包含 `plugins/DSPCore/DSPCore.dll` 和 `patchers/DSPCore.Preloader.dll`，且不包含 `DSPCore.NebulaAdapter.dll`；同时生成可选适配器包 `artifacts/thunderstore/MengLei-DSPCore_NebulaAdapter-<version>.zip`，其中包含 `plugins/DSPCore/DSPCore.NebulaAdapter.dll`，并在 manifest 里依赖 `DSPCore` 和 `nebula-NebulaMultiplayerModApi`。联机边界测试会检查主 DSPCore 项目不硬引用 NebulaAPI，而适配器注册 transport 和 packet processor。
+涉及发布产物、项目列表、manifest、联机适配器边界或 Thunderstore 包内容变化时，还要运行打包验证命令、`tests/verify-thunderstore-packages.sh` 和 `tests/verify-multiplayer-adapter-boundaries.sh`。先运行 `dotnet build DSPCore.sln`，因为打包 helper 只打包已有 DLL 产物，不重新构建引用项目。打包命令应生成基础包 `artifacts/thunderstore/DSPModding-DSPCore-<version>.zip`，其中包含 `plugins/DSPCore/DSPCore.dll` 和 `patchers/DSPCore.Preloader.dll`，且不包含 `DSPCore.NebulaAdapter.dll`；同时生成可选适配器包 `artifacts/thunderstore/DSPModding-DSPCore_NebulaAdapter-<version>.zip`，其中包含 `plugins/DSPCore/DSPCore.NebulaAdapter.dll`，并在 manifest 里依赖 `DSPCore` 和 `nebula-NebulaMultiplayerModApi`。联机边界测试会检查主 DSPCore 项目不硬引用 NebulaAPI，而适配器注册 transport 和 packet processor。
 
 构建要求：
 

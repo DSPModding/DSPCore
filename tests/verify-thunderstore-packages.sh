@@ -3,8 +3,8 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 version="$(sed -nE 's/.*"version_number"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$repo_root/manifest.json")"
-core_zip="$repo_root/artifacts/thunderstore/MengLei-DSPCore-$version.zip"
-adapter_zip="$repo_root/artifacts/thunderstore/MengLei-DSPCore_NebulaAdapter-$version.zip"
+core_zip="$repo_root/artifacts/thunderstore/DSPModding-DSPCore-$version.zip"
+adapter_zip="$repo_root/artifacts/thunderstore/DSPModding-DSPCore_NebulaAdapter-$version.zip"
 adapter_manifest="$repo_root/artifacts/thunderstore/DSPCore_NebulaAdapter/manifest.json"
 
 if [[ ! -f "$core_zip" ]]; then
@@ -28,5 +28,5 @@ if grep -qx "plugins/DSPCore/DSPCore.NebulaAdapter.dll" <<<"$core_listing"; then
 fi
 
 grep -qx "plugins/DSPCore/DSPCore.NebulaAdapter.dll" <<<"$adapter_listing"
-grep -q "\"MengLei-DSPCore-$version\"" "$adapter_manifest"
+grep -q "\"DSPModding-DSPCore-$version\"" "$adapter_manifest"
 grep -q "\"nebula-NebulaMultiplayerModApi-2.1.0\"" "$adapter_manifest"

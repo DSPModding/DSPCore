@@ -14,7 +14,7 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
     /// DSPCore 的 BepInEx GUID。
     /// BepInEx GUID for DSPCore.
     /// </summary>
-    public const string PluginGuid = "com.menglei.dsp.core";
+    public const string PluginGuid = "org.dspmodding.dspcore";
 
     /// <summary>
     /// DSPCore 的 BepInEx 名称。
