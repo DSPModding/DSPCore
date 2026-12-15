@@ -1,0 +1,112 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace DSPCore.LogicTests;
+
+internal static partial class Program
+{
+    private static void CompositeTests()
+    {
+        LDB.items.dataArray = [
+            ProductionMachine(101, ERecipeType.Assemble),
+            ProductionMachine(112, (ERecipeType)12)
+        ];
+        LDB.recipes.dataArray = [
+            ProductionRecipe(1, ERecipeType.Assemble),
+            ProductionRecipe(2, ERecipeType.Assemble),
+            ProductionRecipe(3, ERecipeType.Assemble),
+            ProductionRecipe(4, ERecipeType.Assemble)
+        ];
+
+        GameEnums.RegisterRecipeType(
+            "example.type-9", "mod.example", "Type 9",
+            new[] { 1 }, new[] { 999 }, customEnumValue: 9);
+        GameEnums.RegisterRecipeType(
+            "example.type-10", "mod.example", "Type 10",
+            customEnumValue: 10, recipeIds: new[] { 2 });
+        var legacy = new RecipeTypeDescriptor("example.legacy", "mod.example", "Legacy", new[] { 4 }, null);
+        Equal<int?>(null, legacy.CustomEnumValue, "legacy descriptor keeps optional custom enum value unset");
+        GameEnums.RegisterRecipeType(legacy);
+        RecipeTypes.Register("example.type-11", "mod.example", "Type 11", new[] { 99 }, null, 11);
+        Equal<int?>(11, GameEnums.GetRecipeTypes().Single(type => type.Id == "example.type-11").CustomEnumValue, "legacy entry forwards custom enum value");
+
+        RejectRange(() => GameEnums.RegisterRecipeType("bad.a", "mod.example", "Bad", customEnumValue: 8));
+        RejectRange(() => GameEnums.RegisterRecipeType("bad.b", "mod.example", "Bad", customEnumValue: 15));
+        RejectRange(() => GameEnums.RegisterRecipeType("bad.c", "mod.example", "Bad", customEnumValue: 256));
+        RejectRange(() => new RecipeTypeDescriptor("bad.d", "mod.example", "Bad", new[] { 1 }, null, 15));
+
+        RecipeTypeRuntime.Apply();
+        Equal((ERecipeType)9, LDB.recipes.Select(1)!.Type, "custom enum value 9 projected");
+        Equal((ERecipeType)10, LDB.recipes.Select(2)!.Type, "custom enum value 10 projected");
+        Equal((ERecipeType)GameEnums.CustomRecipeTypeValue, LDB.recipes.Select(4)!.Type, "omitted custom enum value keeps reserved 20");
+        Equal(ERecipeType.Assemble, LDB.recipes.Select(3)!.Type, "vanilla recipe type preserved");
+
+        False(GameEnums.CanMachineTypeUseRecipeType((ERecipeType)12, ERecipeType.Assemble), "matcher absent rejects different recipe type");
+        True(GameEnums.CanMachineTypeUseRecipeType(ERecipeType.Assemble, ERecipeType.Assemble), "exact machine type matches recipe type");
+
+        var factory = CreateFactory(planetId: 41, entityId: 5, protoId: 112, modelIndex: 0);
+        GameMain.localPlanet = factory.planet;
+        False(RecipeTypeRuntime.CanAssemblerUseRecipe(5, 1, factory), "restricted custom type rejects unlisted machine before matcher");
+        var version = Production.Version;
+        using (var first = GameEnums.RegisterRecipeTypeMatcher(
+            (ERecipeType)12,
+            type => type == ERecipeType.Assemble || (int)type == 9 || (int)type == 10))
+        {
+            Equal(version + 1, Production.Version, "matcher registration invalidates production cache");
+            True(GameEnums.CanMachineTypeUseRecipeType((ERecipeType)12, ERecipeType.Assemble), "matcher accepts vanilla Assemble");
+            True(GameEnums.CanMachineTypeUseRecipeType((ERecipeType)12, (ERecipeType)9), "matcher accepts custom 9");
+            True(GameEnums.CanMachineTypeUseRecipeType((ERecipeType)12, (ERecipeType)10), "matcher accepts custom 10");
+            False(GameEnums.CanMachineTypeUseRecipeType((ERecipeType)12, (ERecipeType)11), "matcher rejects unlisted custom type");
+            True(RecipeTypeRuntime.CanAssemblerUseRecipe(5, 1, factory), "matcher allows machine type for restricted custom recipe");
+
+            var factorySystem = new FactorySystem { factory = factory, assemblerPool = new AssemblerComponent[2] };
+            factorySystem.assemblerPool[1] = new AssemblerComponent { id = 1, entityId = 5 };
+            RecipeTypeRuntime.SetCurrentAssembler(new UIAssemblerWindow { assemblerId = 1, factory = factory, factorySystem = factorySystem });
+            True(RecipeTypeRuntime.CanCurrentAssemblerUseRecipe(2), "composite accepts distinct recipe without list");
+            True(RecipeTypeRuntime.CanCurrentAssemblerUseRecipe(1), "current assembler context honors matcher");
+            RecipeTypeRuntime.ClearCurrentAssembler();
+
+            var processes = Production.GetProcesses();
+            var type9 = processes.Single(process => process.Category == "example.type-9");
+            SequenceEqual(new[] { 112 }, type9.MachineItemIds, "matcher adds type 12 machine to restricted custom process");
+            True(Production.EvaluateSafe(type9, 112, default).IsAvailable, "matcher-added custom machine evaluates");
+            SequenceEqual(new[] { 112 }, processes.Single(p => p.Category == "example.type-10").MachineItemIds, "distinct recipe type does not leak to vanilla assembler");
+            var vanilla = processes.Single(process => process.Category == ERecipeType.Assemble.ToString());
+            SequenceEqual(new[] { 101, 112 }, vanilla.MachineItemIds, "matcher adds machine to vanilla Assemble process");
+            True(Production.EvaluateSafe(vanilla, 112, default).IsAvailable, "matcher-added vanilla machine evaluates");
+
+            var second = GameEnums.RegisterRecipeTypeMatcher((ERecipeType)12, type => (int)type == 9);
+            var replacementVersion = Production.Version;
+            first.Dispose();
+            Equal(replacementVersion, Production.Version, "disposing superseded matcher leaves replacement in place");
+            True(GameEnums.CanMachineTypeUseRecipeType((ERecipeType)12, (ERecipeType)9), "replacement matcher remains active");
+            False(GameEnums.CanMachineTypeUseRecipeType((ERecipeType)12, (ERecipeType)10), "replacement matcher replaces old decision");
+            second.Dispose();
+            Equal(replacementVersion + 1, Production.Version, "disposing active matcher invalidates production cache");
+            False(GameEnums.CanMachineTypeUseRecipeType((ERecipeType)12, (ERecipeType)9), "disposed matcher is removed");
+        }
+        Equal(version + 3, Production.Version, "matcher cache invalidations are versioned");
+        False(RecipeTypeRuntime.CanAssemblerUseRecipe(5, 1, factory), "restricted custom type rejects again after matcher disposal");
+        SequenceEqual(new[] { 101 }, Production.GetProcesses()
+            .Single(process => process.Category == ERecipeType.Assemble.ToString()).MachineItemIds,
+            "vanilla process drops matcher machine after disposal");
+
+        RejectRange(() => GameEnums.RegisterRecipeTypeMatcher(ERecipeType.None, _ => true));
+        RejectNull(() => GameEnums.RegisterRecipeTypeMatcher((ERecipeType)12, null!));
+
+        static void RejectRange(Action action)
+        {
+            try { action(); }
+            catch (ArgumentOutOfRangeException) { return; }
+            throw new InvalidOperationException("Invalid custom enum value or machine type was accepted.");
+        }
+
+        static void RejectNull(Action action)
+        {
+            try { action(); }
+            catch (ArgumentNullException) { return; }
+            throw new InvalidOperationException("Null matcher was accepted.");
+        }
+    }
+}

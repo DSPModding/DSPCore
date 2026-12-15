@@ -52,3 +52,10 @@ Pickers.Open(new PickerRequest(
 
 - `Examples/PickerRequest.md`
 - `Examples/PickerRequestExample.cs`
+
+## Loot Filter And Replicator Window
+
+- Custom `UILootFilter` tabs use negative category types (`-TabSlot.Value`) after the vanilla 0/1/2 buttons so they never collide with the vanilla pick/drop branches; negative categories keep the 8-row pick layout and tooltip branch.
+- Custom loot filter pages scan items by their `GridIndex` page, keep unlock and `UILootFilter.showAll` filtering, and expand `indexArray`, `stateArray`, `protoArray`, both `ComputeBuffer`s, icon size, `_Grid`/`_Rect` material parameters, and mouse hit cells together.
+- Custom `UIReplicatorWindow` recipe pages use positive `TabSlot.Value` as `currentType`, scan unlocked recipes by `GridIndex` (sandbox direct-obtain ignores unlock), and expand recipe index/state arrays, `ComputeBuffer`s, material parameters, selection positioning, mouse hit testing, and selected recipe positioning together.
+- The replicator recipe grid and loot filter use 14 to 17 columns based on item and recipe `GridIndex` values. The crafting queue stays at 14 slots. Item, recipe, signal and signal-tag pickers measure their own content.

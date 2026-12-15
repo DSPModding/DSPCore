@@ -62,6 +62,11 @@ public sealed class ModContext
     /// </summary>
     public ModResourcePack Resources { get; }
 
+    /// <summary>注册本模组的联机版本与加入设置。Registers this mod's multiplayer version and join settings.</summary>
+    public void RegisterModSync(string version, Action<BinaryWriter>? exportJoinState = null,
+        Action<BinaryReader>? importJoinState = null, Func<string, string, bool>? checkVersion = null) =>
+        Multiplayer.RegisterModSync(Guid, version, exportJoinState, importJoinState, checkVersion);
+
     /// <summary>加载模组的独立资源 DLL 并挂载匹配的 PNG。 Loads a standalone resource DLL for this mod and mounts matching PNGs.</summary>
     public VirtualIconMount MountResourceAssembly(string dllPathOrFileName, string resourcePrefix, string virtualPathPrefix) =>
         Resources.MountResourceAssembly(dllPathOrFileName, resourcePrefix, virtualPathPrefix);
@@ -206,8 +211,8 @@ public sealed class ModContext
     }
 
     /// <summary>
-    /// 注册一个设置页上下文；若已绑定模组 ConfigFile，并同时将该页默认分区绑定到模组独立的 .cfg 文件。
-    /// Registers an option page context and binds its default section to the mod's own .cfg file when ConfigFile is available.
+    /// 注册当前模组的设置页上下文。
+    /// Registers an option page context for this mod.
     /// </summary>
     public OptionPage OptionsPage(string title, int order = 0, string? pageId = null)
     {
@@ -223,7 +228,7 @@ public sealed class ModContext
     {
         if (Config != null)
         {
-            Options.UseConfigFile(section, Config);
+            Options.UseConfigFile(Guid, section, Config);
         }
 
         return OptionsPage(pageTitle, pageOrder, pageId).Section(section);

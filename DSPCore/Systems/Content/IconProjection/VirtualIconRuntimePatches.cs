@@ -3,10 +3,9 @@ using HarmonyLib;
 using UnityEngine;
 
 namespace DSPCore;
-
 /// <summary>
-/// 接管已挂载的虚拟图标路径；未命中时立即放行且不产生分配。
-/// Serves mounted virtual icon paths and passes misses through without allocating.
+/// 接管已挂载的虚拟图标和资产包路径；未命中时立即放行且不产生分配。
+/// Serves mounted virtual icon and asset bundle paths and passes misses through without allocating.
 /// </summary>
 [HarmonyPatch(typeof(Resources), nameof(Resources.Load), new[] { typeof(string), typeof(Type) })]
 [HarmonyBefore(LegacyPluginGuids.CommonApi)]
@@ -14,7 +13,7 @@ internal static class VirtualIconRuntimePatches
 {
     private static bool Prefix(string path, Type systemTypeInstance, ref UnityEngine.Object __result)
     {
-        if (!TryResolveVirtualIcon(path, systemTypeInstance, out var resolved))
+        if (!TryResolveVirtualAsset(path, systemTypeInstance, out var resolved))
         {
             return true;
         }
@@ -38,5 +37,21 @@ internal static class VirtualIconRuntimePatches
 
         result = systemTypeInstance == typeof(Texture2D) ? sprite.texture : sprite;
         return true;
+    }
+
+    /// <summary>
+    /// 可测试入口：解析虚拟图标路径和已挂载资产包资源，未命中时不分配。
+    /// Testable seam resolving virtual icon paths and mounted bundle assets without allocation on misses.
+    /// </summary>
+    internal static bool TryResolveVirtualAsset(string? path, Type? systemTypeInstance, out UnityEngine.Object result)
+    {
+        if (path == null || systemTypeInstance == null)
+        {
+            result = null!;
+            return false;
+        }
+
+        return TryResolveVirtualIcon(path, systemTypeInstance, out result)
+            || VirtualIconRegistry.TryResolveAsset(path, systemTypeInstance, out result);
     }
 }

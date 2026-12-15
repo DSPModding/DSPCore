@@ -63,3 +63,7 @@ The [tower walkthrough](Examples/CustomProductionProcess.md) and [C# example](Ex
 - Fractionation assumes up to 30 cargo stacks per second and four items per stack in vanilla. Include stacks and recirculation in `BeltItemsPerMinute`. Each success consumes one item and produces one item. Its probability is `min(1, ResultCounts[0] / (float)ItemCounts[0] × (1 + accTableMilli[level]))`. Fractionators use input points regardless of the assembler mode. At `q` items per second, round `(1000 + 50 × max(0, q - 30)) × powerTableRatio[level]` to the nearest per-mille unit before calculating integer energy per tick.
 - When a custom building reuses a vanilla prefab flag (such as `isFractionator`) while running mod-owned production logic, call `Production.ExcludeVanillaMachine(ownerModGuid, machineItemId, ERecipeType.Fractionate)` (or `mod.ExcludeVanillaProductionMachine(...)`) to omit it from the vanilla LDB adapter's machine candidates.
 - Energy exchange assumes full load in either direction and reports only power drawn. Photon production assumes a fully warmed receiver at full reception without a lens. Steady-state rates assume full power and unobstructed flow. Startup, congestion and individual random draws are outside the model.
+
+### Composite assemblers
+
+`GameEnums.RegisterRecipeTypeMatcher` extends the candidate list for both vanilla and custom recipes. Registering, replacing or removing a matcher advances `Production.Version`. Refresh cached process lists when the version changes. See [GameEnums](../../Content/GameEnums/README-EN.md).

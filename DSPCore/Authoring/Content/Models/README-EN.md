@@ -15,6 +15,15 @@ The Models module lets mods declare a new `ModelProto` cloned from an existing m
 - `PrefabDesc` is separated from the source model, so configuration callbacks do not directly mutate the source model.
 - When the caller already has a `ModelProto`, use `sourceModel.CloneAsModel(...)` directly. Use `Models.CloneModel(...)` only when the caller only has a model index.
 
+## Models from mounted prefabs
+
+Mount the bundle before registering a free model ID. DSPCore calls `configureModel` before vanilla preload, which also looks for a sibling `-cl` collider. It applies the optional material array to the base and first LOD before `configurePrefab`. A missing prefab or occupied ID is reported and the model is skipped.
+
+```csharp
+pack.MountAssetBundle("models.bundle", "Assets/example/models/", "assets/models/");
+Models.FromAssetBundle(1455, pack.OwnerModGuid, "Assets/example/models/machine", materials);
+```
+
 ## Capability: Declare Model Clones
 
 ```csharp
@@ -37,6 +46,23 @@ Models.CloneModel(
 ```
 
 `Models.Register(new ModelDescriptor(...))` remains the advanced path for configuration-driven or batch construction.
+
+## Capability: Replace Prefab Materials
+
+`PrefabMaterialOverride` targets a material slot with either an existing `Material` or a material path resolved from a mounted bundle or Unity resources. `lod: -1` replaces base `materials`; `lod: 0..` replaces the matching `lodMaterials` layer, and `blueprint: true` targets `lodBlueprintMaterials`.
+
+```csharp
+sourceModel.CloneAsModel(1454, ownerModGuid, null, null, materialOverrides: new[]
+{
+    new PrefabMaterialOverride(0, "Assets/example/models/glow"),
+    new PrefabMaterialOverride(1, replacementMaterial, lod: 0)
+});
+
+newModel.OverridePrefabMaterials(new PrefabMaterialOverride(0, "Assets/example/models/glow"));
+itemBuilder.OverridePrefabMaterials(new PrefabMaterialOverride(0, "Assets/example/models/glow"));
+```
+
+Clone material overrides run after `ConfigurePrefab` and only change the cloned material arrays, leaving the source model untouched. New `ModelProto` instances pair with `MountAssetBundle(...)` for prefab and material resources. Missing material paths, slots, or LOD layers throw with the model index in the message.
 
 ## Boundaries
 

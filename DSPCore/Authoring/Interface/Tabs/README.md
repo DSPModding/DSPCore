@@ -60,3 +60,7 @@ itemProto.GridIndex = ProtoRegistration.GetGridIndex(tab: 1, row: 2, index: 3);
 
 - `Examples/TabRegistration.md`
 - `Examples/TabRegistrationExample.cs`
+
+## 拾取筛选器
+
+`UILootFilter` 以 `-slot.Value` 表示自定义拾取页。分页切换、全选和全不选都按同一个 `GridIndex` 页码处理。只显示掉落设置时会隐藏新增按钮。

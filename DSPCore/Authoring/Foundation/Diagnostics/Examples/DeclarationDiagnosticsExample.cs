@@ -3,6 +3,18 @@ using DSPCore;
 
 internal static class DeclarationDiagnosticsExample
 {
+    private static readonly ProfilerSampleHandle Tick = Diagnostics.RegisterProfilerEntry(
+        "com.example.tick", "com.example.my-mod", "Factory update");
+
+    public static void UpdateFactory(PlanetFactory factory)
+    {
+        Tick.Begin();
+        try { UpdateMachines(factory); }
+        finally { Tick.End(); }
+    }
+
+    private static void UpdateMachines(PlanetFactory factory) { /* Mod simulation */ }
+
     public static void CheckAuthorRules()
     {
         // DSPCore runs built-in checks at startup. Authors can add mod-specific checks

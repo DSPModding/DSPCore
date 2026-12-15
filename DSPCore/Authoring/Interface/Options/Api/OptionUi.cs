@@ -27,4 +27,6 @@ public sealed record OptionUi(string? PageId = null, string? DisplayName = null)
     public bool CanReset { get; init; }
 
     internal bool ApplyImmediately { get; init; }
+
+    internal string OwnerModGuid { get; init; } = string.Empty;
 }

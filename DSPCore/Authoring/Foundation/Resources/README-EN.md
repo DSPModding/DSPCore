@@ -54,7 +54,20 @@ Relative paths resolve from the pack root, registered resource roots, or the plu
 
 Virtual prefixes use forward slashes and end in `/`. Full paths are case-sensitive. If nested prefixes both supply the same path, the more specific mount supplies the icon. A mod can replace its own mount. Two owners claiming the same prefix get a conflict error. Missing sources, empty matches, and PNG decode failures raise an exception and leave earlier mounts usable.
 
-Mount before proto preloading. Images are cached for the game process. `Resources.Load` returns the cached sprite or its texture according to the requested type. Other types and missing paths continue through vanilla loading. [Icon registration and builders](../../Content/Icons/README-EN.md)
+Mount before proto preloading. Images are cached for the game process. `Resources.Load` returns the cached sprite or its texture according to the requested type. Missing paths continue through vanilla loading. [Icon registration and builders](../../Content/Icons/README-EN.md)
+
+## Capability: Mount Prefabs, Materials, And Other Bundle Assets
+
+`ModResources.MountAssetBundle` and `pack.MountAssetBundle` accept a file path or an already loaded bundle. Virtual paths omit the source folder and file extension. `Resources.Load` resolves sprites, textures, shaders, materials and prefabs by type. Prefix misses allocate nothing. The returned `VirtualIconMount` counts only icons, so a prefab-only mount can report zero.
+
+```csharp
+pack.MountAssetBundle("models.bundle", "Assets/example/models/", "assets/models/");
+pack.MountAssetBundle(bundle, "Assets/example/variant/", "assets/models/", materialOverrides: materials);
+var prefab = Resources.Load<GameObject>("Assets/example/models/machine");
+var material = Resources.Load<Material>("Assets/example/models/glow");
+```
+
+Mount before preload and keep the bundle loaded. The same owner may replace a prefix. A different owner triggers a conflict. Passing `Material[]` with an in-memory bundle creates a cached prefab copy with those shared materials on all renderers, leaving the source intact. For a single model use [Models.FromAssetBundle](../../Content/Models/README-EN.md).
 
 ## Capability: Register Resource Descriptors
 

@@ -90,3 +90,13 @@ Adapters can also use `TryGetPacket(...)`, `TryGetHostRelay(...)`, and `TryGetPl
 When both peers use `DSPCore.NebulaAdapter`, Nebula first compares the DSPCore version, snapshot protocol and SHA-256 mapping digest. Any mismatch rejects the connection. Only version strings are available at this stage. Check the installed mods, configuration and `StableProtoIds.tsv`.
 
 After version negotiation the adapter writes a 32-bit byte length followed by the full `ProtoIds.GetSnapshot()` payload, capped at 16 MiB. The client uses `ProtoIds.Compare(remote)` to verify the settings. On failure it logs the total and the first 32 identity, ID, range or binding differences and throws. Local assignments remain unchanged. Other transports can use `ProtoIdSnapshot.Write`, `Read` and `Compare` directly without Nebula types.
+
+## Join settings and planet loads
+
+Register during startup with `Multiplayer.RegisterModSync(guid, version, exportJoinState, importJoinState, checkVersion)` or `mod.RegisterModSync(version, ...)`. Reusing a GUID replaces its declaration. Without registrations the adapter keeps the previous version and snapshot format. Otherwise it hashes ordinally sorted GUID/version pairs and follows the snapshot with a length-prefixed settings block of up to 16 MiB. Each entry has a GUID, version and length-prefixed payload.
+
+Both peers need the same registrations and exact versions by default. A custom `checkVersion(host, local)` can defer a mod digest mismatch to per-mod validation. The client checks every entry before invoking import callbacks in GUID order. Each callback reads only its payload. An exception stops the join and identifies the mod. Earlier callbacks may already have run, so validate your payload before applying it.
+
+Use `Multiplayer.Write` and `Read` for binary payloads. `SendPacket`, `SendHostRelay`, `SendPacketToPlayer` and `SendPacketToOthers` also accept a writer callback. The two-argument host relay handler receives the payload and sender context.
+
+Pass `autoSyncOnPlanetLoad: true` to `RegisterPlanetData` to request data when the client starts loading a planet. Until the factory is ready, only the latest response for each request ID and planet is kept. Completion drains it before `OnPlanetLoadFinished` handlers run. An already loaded factory, a response outside a load, or the default manual mode imports immediately. Session end and game teardown discard pending data. Subscribe with `OnPlanetLoadRequest` and `OnPlanetLoadFinished`, then remove the same delegates with the matching `Off` methods. See [SoftPacketExample.cs](Examples/SoftPacketExample.cs).

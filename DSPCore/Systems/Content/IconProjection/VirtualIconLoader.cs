@@ -55,9 +55,9 @@ internal static class VirtualIconLoader
         }
     }
 
-    internal static Dictionary<string, Sprite> LoadBundle(string bundlePath, string? assetNamePrefix, string virtualPrefix)
+    internal static Dictionary<string, Sprite> LoadBundle(AssetBundle bundle, string? assetNamePrefix, string virtualPrefix,
+        Dictionary<string, MountedBundleRuntime.Asset> assets, Material[]? materials)
     {
-        var bundle = IconRuntime.LoadBundleFromFile(bundlePath) ?? throw new InvalidDataException($"Cannot load AssetBundle '{bundlePath}'.");
         var icons = new Dictionary<string, Sprite>(StringComparer.Ordinal);
         var created = new List<Sprite>();
         var prefix = string.IsNullOrEmpty(assetNamePrefix) ? string.Empty : assetNamePrefix!.TrimEnd('/') + "/";
@@ -66,6 +66,9 @@ internal static class VirtualIconLoader
             foreach (var name in bundle.GetAllAssetNames())
             {
                 if (!name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || name.Length == prefix.Length) continue;
+                var path = virtualPrefix + (Path.ChangeExtension(name.Substring(prefix.Length), null) ?? string.Empty);
+                if (!assets.TryGetValue(path, out var asset)) assets[path] = asset = new MountedBundleRuntime.Asset(bundle, materials);
+                asset.Names.Add(name);
                 var sprite = bundle.LoadAsset<Sprite>(name);
                 if (sprite == null)
                 {
@@ -75,7 +78,6 @@ internal static class VirtualIconLoader
                     created.Add(sprite);
                 }
 
-                var path = virtualPrefix + (Path.ChangeExtension(name.Substring(prefix.Length), null) ?? string.Empty);
                 EnsureUniquePath(icons, path, virtualPrefix);
                 icons.Add(path, sprite);
             }

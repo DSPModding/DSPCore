@@ -15,6 +15,7 @@ public class GameEnumRegistry
     private readonly Dictionary<string, ItemTypeDescriptor> itemTypes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> recipeTypeRuntimeIds = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> itemTypeRuntimeIds = new(StringComparer.Ordinal);
+    private readonly RecipeTypeMatcherRegistration?[] recipeTypeMatchers = new RecipeTypeMatcherRegistration[256];
 
     /// <summary>
     /// 注册一个自定义配方类型。
@@ -27,13 +28,19 @@ public class GameEnumRegistry
         {
             throw new ArgumentNullException(nameof(descriptor));
         }
-
+        ValidateRecipeEnumValue(descriptor.CustomEnumValue, nameof(descriptor));
         builderRecipeIds.Remove(descriptor.Id);
         recipeTypes[descriptor.Id] = descriptor;
     }
 
     internal void BindRecipe(string id, string owner, string displayName, int recipeId, int[] assemblerItemIds)
     {
+        BindRecipe(id, owner, displayName, recipeId, assemblerItemIds, null);
+    }
+
+    internal void BindRecipe(string id, string owner, string displayName, int recipeId, int[] assemblerItemIds, int? customEnumValue)
+    {
+        ValidateRecipeEnumValue(customEnumValue, nameof(customEnumValue));
         // Builders contribute individual recipes. A direct Register still replaces the whole declaration.
         recipeTypes.TryGetValue(id, out var previous);
         if (!builderRecipeIds.TryGetValue(id, out var ids) || previous?.OwnerModGuid != owner)
@@ -45,7 +52,68 @@ public class GameEnumRegistry
         }
 
         ids.Add(recipeId);
-        recipeTypes[id] = new RecipeTypeDescriptor(id, owner, displayName, ids, assemblerItemIds);
+        recipeTypes[id] = new RecipeTypeDescriptor(id, owner, displayName, ids, assemblerItemIds)
+        {
+            CustomEnumValue = customEnumValue ?? previous?.CustomEnumValue
+        };
+    }
+
+    /// <summary>
+    /// 注册一个机器配方类型匹配器；同一机器类型重复注册会替换旧匹配器，释放返回值可注销。
+    /// Registers a machine recipe type matcher; re-registering a machine type replaces the previous matcher, and disposing the handle removes it.
+    /// </summary>
+    /// <param name="machineType">机器自身的配方类型值。Machine recipe type value.</param>
+    /// <param name="accepts">判断机器是否接受给定配方类型。Decides whether the machine accepts a recipe type.</param>
+    /// <returns>注销句柄。Removal handle.</returns>
+    public IDisposable RegisterRecipeTypeMatcher(ERecipeType machineType, Func<ERecipeType, bool> accepts)
+    {
+        if (machineType == ERecipeType.None)
+        {
+            throw new ArgumentOutOfRangeException(nameof(machineType), "Machine recipe type must not be None.");
+        }
+        if (accepts == null)
+        {
+            throw new ArgumentNullException(nameof(accepts));
+        }
+
+        var registration = new RecipeTypeMatcherRegistration(this, machineType, accepts);
+        System.Threading.Interlocked.Exchange(ref recipeTypeMatchers[(byte)machineType], registration);
+        DspCore.Production.NotifyChanged();
+        return registration;
+    }
+
+
+    internal bool TryGetRecipeTypeMatcher(ERecipeType machineType, out Func<ERecipeType, bool> accepts)
+    {
+        accepts = System.Threading.Volatile.Read(ref recipeTypeMatchers[(byte)machineType])?.Accepts!;
+        return accepts != null;
+    }
+
+    internal static void ValidateRecipeEnumValue(int? customEnumValue, string parameterName)
+    {
+        if (customEnumValue == null)
+        {
+            return;
+        }
+
+        var value = customEnumValue.Value;
+        var available = (value >= 9 && value <= 14) || (value >= 16 && value <= byte.MaxValue);
+        if (!available)
+        {
+            throw new ArgumentOutOfRangeException(parameterName, value,
+                "Custom recipe enum value must use an unused ERecipeType slot: 9..14 or 16..255.");
+        }
+    }
+
+    private sealed class RecipeTypeMatcherRegistration(GameEnumRegistry registry, ERecipeType machineType, Func<ERecipeType, bool> accepts) : IDisposable
+    {
+        internal readonly Func<ERecipeType, bool> Accepts = accepts;
+
+        public void Dispose()
+        {
+            if (System.Threading.Interlocked.CompareExchange(ref registry.recipeTypeMatchers[(byte)machineType], null, this) == this)
+                DspCore.Production.NotifyChanged();
+        }
     }
 
     /// <summary>

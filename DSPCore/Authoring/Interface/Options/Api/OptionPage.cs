@@ -137,7 +137,7 @@ public sealed class OptionPage
     /// <returns>当前整数值。Current integer value.</returns>
     public int IntRange(string section, string key, int defaultValue, string description, int minimum, int maximum, int step = 1)
     {
-        return Options.IntRange(section, key, defaultValue, description, minimum, maximum, step, PageId);
+        return Options.IntRange(section, key, defaultValue, description, minimum, maximum, WithPage(null), step);
     }
 
     /// <summary>
@@ -172,7 +172,7 @@ public sealed class OptionPage
     /// <returns>当前浮点值。Current floating-point value.</returns>
     public float FloatRange(string section, string key, float defaultValue, string description, float minimum, float maximum, float step = 0f)
     {
-        return Options.FloatRange(section, key, defaultValue, description, minimum, maximum, step, PageId);
+        return Options.FloatRange(section, key, defaultValue, description, minimum, maximum, WithPage(null), step);
     }
 
     /// <summary>
@@ -200,7 +200,8 @@ public sealed class OptionPage
         {
             Order = metadata.Order,
             CanReset = metadata.CanReset,
-            ApplyImmediately = metadata.ApplyImmediately
+            ApplyImmediately = metadata.ApplyImmediately,
+            OwnerModGuid = OwnerModGuid
         };
     }
 }

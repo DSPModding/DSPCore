@@ -10,6 +10,14 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\DSPCore\Systems\Interface\Options\OptionRuntime.cs" Link="Linked\OptionRuntime.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Diagnostics\Api\Profiler*.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Systems\Interface\PickerSurfaces\PickerTabRouting.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Authoring\Content\Icons\Api\ItemProtoCargoMaterialExtensions.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Authoring\Content\Models\Api\PrefabMaterialOverride.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Authoring\Content\Models\Api\ModelMaterialBuilderExtensions.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Systems\Content\ModelProjection\MaterialOverrideRuntime.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Systems\Foundation\ResourceLoading\MountedBundleRuntime.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Interface\KeyBindProjection\KeyBindCapacity.cs" Link="Linked\KeyBindCapacity.cs" />
     <Compile Remove="Fixtures\**\*.cs" />
     <Compile Include="..\..\DSPCore.NebulaAdapter\NebulaProtoIdHandshake.cs" Link="Linked\NebulaProtoIdHandshake.cs" />

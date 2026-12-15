@@ -8,6 +8,10 @@ namespace DSPCore;
 /// </summary>
 public static class Diagnostics
 {
+    /// <summary>注册 CPU 性能面板中的计时项，父项须先注册。Registers a CPU panel sample under an optional previously registered parent.</summary>
+    public static ProfilerSampleHandle RegisterProfilerEntry(string id, string ownerModGuid, string displayName, string? parentId = null) =>
+        ProfilerRegistry.Register(id, ownerModGuid, displayName, parentId);
+
     /// <summary>
     /// 记录一个诊断项。
     /// Records a diagnostic issue.

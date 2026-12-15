@@ -16,4 +16,8 @@ public sealed record MultiplayerBridgeSnapshot(
     IReadOnlyCollection<MultiplayerPacketDescriptor> Packets,
     IReadOnlyCollection<MultiplayerRelayDescriptor> Relays,
     IReadOnlyCollection<MultiplayerPlanetDataDescriptor> PlanetDataRequests,
-    IReadOnlyCollection<MultiplayerClientSaveDescriptor> ClientSaveInitializers);
+    IReadOnlyCollection<MultiplayerClientSaveDescriptor> ClientSaveInitializers)
+{
+    /// <summary>按 GUID 排序的入房同步声明。Join sync declarations ordered by GUID.</summary>
+    public IReadOnlyList<ModSyncDescriptor> ModSyncs { get; init; } = System.Array.Empty<ModSyncDescriptor>();
+}

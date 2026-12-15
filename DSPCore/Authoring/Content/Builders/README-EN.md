@@ -2,7 +2,7 @@
 
 `Builders` adds a Factorio-inspired, **string-ID-first** fluent authoring layer on `ProtoPhaseContext` so mods can create items, clone buildings (together with independent `ModelProto` and `PrefabDesc`), define recipes, and wire techs with minimal boilerplate.
 
-`data.CreateItem("chip").CargoColors(face, side).StackSize(100)` configures cargo colors for a stable-ID item. `CargoColors` returns the same builder and shares the setting with `ItemProto.SetCargoColors`.
+`data.CreateItem("chip").CargoColors(face, side).StackSize(100)` configures cargo colors for a stable-ID item; `.CargoIconDesc(material)` accepts full `IconToolNew.IconDesc` material parameters. Both return the same builder and share their settings with `ItemProto.SetCargoColors` and `ItemProto.SetCargoIconDesc` respectively.
 
 ## What It Solves
 

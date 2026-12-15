@@ -109,7 +109,7 @@ public sealed class OptionSection
     /// <returns>当前整数值。Current integer value.</returns>
     public int IntRange(string key, int defaultValue, string description, int minimum, int maximum, int step = 1)
     {
-        return Options.IntRange(SectionName, key, defaultValue, description, minimum, maximum, step, Page.PageId);
+        return Options.IntRange(SectionName, key, defaultValue, description, minimum, maximum, Page.WithPage(null), step);
     }
 
     /// <summary>
@@ -142,7 +142,7 @@ public sealed class OptionSection
     /// <returns>当前浮点值。Current floating-point value.</returns>
     public float FloatRange(string key, float defaultValue, string description, float minimum, float maximum, float step = 0f)
     {
-        return Options.FloatRange(SectionName, key, defaultValue, description, minimum, maximum, step, Page.PageId);
+        return Options.FloatRange(SectionName, key, defaultValue, description, minimum, maximum, Page.WithPage(null), step);
     }
 
     /// <summary>

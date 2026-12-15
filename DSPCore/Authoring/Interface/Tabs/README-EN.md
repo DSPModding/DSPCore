@@ -60,3 +60,7 @@ itemProto.GridIndex = ProtoRegistration.GetGridIndex(tab: 1, row: 2, index: 3);
 
 - `Examples/TabRegistration.md`
 - `Examples/TabRegistrationExample.cs`
+
+## Loot filter
+
+`UILootFilter` uses `-slot.Value` for custom pick pages. Selecting a page, selecting all and clearing all use the same `GridIndex` page. Drop-only mode hides the extra buttons.

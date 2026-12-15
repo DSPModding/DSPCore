@@ -171,12 +171,22 @@ public sealed class ModResourcePack
     }
 
     /// <summary>将 AB 包中匹配的精灵和纹理挂载到虚拟前缀。 Mounts matching AssetBundle sprites and textures under a virtual prefix.</summary>
-    public VirtualIconMount MountAssetBundle(string bundlePath, string virtualPathPrefix, string? assetNamePrefix = null)
+    public VirtualIconMount MountAssetBundle(string bundlePath, string virtualPathPrefix, string? assetNamePrefix) =>
+        MountAssetBundle(bundlePath, virtualPathPrefix, assetNamePrefix, null);
+
+    /// <summary>挂载资源包文件，可覆盖预制体渲染器的共享材质。Mounts a bundle file with optional prefab renderer materials.</summary>
+    public VirtualIconMount MountAssetBundle(string bundlePath, string virtualPathPrefix, string? assetNamePrefix = null,
+        UnityEngine.Material[]? materialOverrides = null)
     {
         var path = VirtualIconSourcePath.Resolve(bundlePath, OwnerModGuid, defaultAssembly, RootPath);
-        return VirtualIconRegistry.Add(virtualPathPrefix, OwnerModGuid, path, assetNamePrefix ?? string.Empty,
-            () => VirtualIconLoader.LoadBundle(path, assetNamePrefix, virtualPathPrefix));
+        var bundle = IconRuntime.LoadBundleFromFile(path) ?? throw new System.IO.InvalidDataException($"Cannot load AssetBundle '{path}'.");
+        return MountedBundleRuntime.Mount(OwnerModGuid, bundle, path, virtualPathPrefix, assetNamePrefix, materialOverrides);
     }
+
+    /// <summary>挂载已加载的资源包，可覆盖预制体渲染器的共享材质。Mounts a loaded bundle with optional prefab renderer materials.</summary>
+    public VirtualIconMount MountAssetBundle(UnityEngine.AssetBundle bundle, string virtualPathPrefix,
+        string? assetNamePrefix = null, UnityEngine.Material[]? materialOverrides = null) =>
+        MountedBundleRuntime.Mount(OwnerModGuid, bundle, bundle?.name ?? string.Empty, virtualPathPrefix, assetNamePrefix, materialOverrides);
 
     /// <summary>将本地目录及子目录中的 PNG 挂载到虚拟前缀。 Mounts PNGs from a local directory and its subdirectories under a virtual prefix.</summary>
     public VirtualIconMount MountIconDirectory(string directoryPath, string virtualPathPrefix)

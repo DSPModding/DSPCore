@@ -2,6 +2,37 @@
 
 The Icons block lets a mod register icon resources by stable id and apply them to target item, recipe, tech, tutorial, or signal protos after proto cache rebuilds.
 
+## Capability: Configure Cargo Materials
+
+Use `item.SetCargoIconDesc(material)` or the fluent builder's `.CargoIconDesc(material)` with an `IconToolNew.IconDesc` to set the full conveyor cargo material. The existing `SetCargoColors(face, side)` / `.CargoColors(face, side)` still sets only face and side colors while preserving the original default material parameters.
+
+```csharp
+var cargo = new IconToolNew.IconDesc
+{
+    faceColor = face,
+    sideColor = side,
+    faceEmission = new Color(0f, 0f, 0f, 1f),
+    sideEmission = new Color(0f, 0f, 0f, 1f),
+    iconEmission = new Color(0.2f, 0.2f, 0.2f, 1f),
+    reserved0 = default,
+    reserved1 = default,
+    metallic = 0.8f,
+    smoothness = 0.5f,
+    solidAlpha = 1f,
+    iconAlpha = 1f,
+    iconVari = 0f,
+    liquidity = 0f
+};
+
+itemProto.SetCargoIconDesc(cargo);
+Icons.RegisterCargoIconDesc(9554, cargo);
+data.CreateItem("chip").CargoIconDesc(cargo).StackSize(100);
+```
+
+Vanilla `IconSet` reserves 40 floats per icon in `itemDescArr`, ordered as seven RGBA groups: `faceColor`, `sideColor`, `faceEmission`, `sideEmission`, `iconEmission`, `reserved0`, `reserved1`; then `metallic`, `smoothness`, `solidAlpha`, `iconAlpha`, `iconVari`, `liquidity`, and `prop0` through `prop5`. `IconToolNew.IconDesc` fields `name`, `id`, `texture`, and `commit` are not written to the atlas.
+
+Fields are copied when called, so mutating the passed object later does not change the registered result. The last setting for an item wins, and calls work before final item IDs are assigned. Atlas creation writes the material into `IconSet` using the final item ID; it does not modify icon pixels or create item protos. `SetCargoColors` defaults are black `faceEmission`/`sideEmission` with alpha 1, `iconEmission` `(0.2, 0.2, 0.2, 1)`, `metallic` 0.8, `smoothness` 0.5, `solidAlpha` and `iconAlpha` 1, and the existing atlas values for other fields.
+
 ## What This Block Gives You
 
 - You do not need to repeat PNG loading, Unity Resources / AssetBundle loading, sprite caching, and fallback logic in every capability.

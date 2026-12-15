@@ -13,6 +13,9 @@ internal static class MultiplayerSessionRegistry
     private static readonly List<Action<ushort>> PlayerJoinedHandlers = new();
     private static readonly List<Action<ushort>> PlayerLeftHandlers = new();
 
+    internal static readonly List<Action<int>> PlanetRequested = new();
+    internal static readonly List<Action<int>> PlanetFinished = new();
+
     private static volatile MultiplayerSessionState session = MultiplayerSessionState.Inactive;
     public static MultiplayerSessionState Session => session;
     public static IMultiplayerSessionTransport? SessionTransport => MultiplayerRuntime.SessionTransport;
@@ -64,6 +67,7 @@ internal static class MultiplayerSessionRegistry
     {
         state ??= MultiplayerSessionState.Inactive;
         session = state;
+        if (!state.IsActive || !state.IsClient) MultiplayerRuntime.ClearPlanetLoads();
         Invoke(SessionChangedHandlers, state, "session");
     }
 
@@ -77,7 +81,7 @@ internal static class MultiplayerSessionRegistry
         Invoke(PlayerLeftHandlers, playerId, $"player {playerId} left");
     }
 
-    private static void Invoke<T>(List<Action<T>> handlers, T value, string context)
+    internal static void Invoke<T>(List<Action<T>> handlers, T value, string context)
     {
         Action<T>[] snapshot;
         lock (handlers)

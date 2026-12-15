@@ -90,3 +90,17 @@ if (Multiplayer.TryExportPlanetData("com.example.planet-state", planetId, out by
 双方安装独立的 `DSPCore.NebulaAdapter` 后，Nebula 先核对 DSPCore 版本、快照协议和 SHA-256 映射摘要。任何一项不一致都会拒绝连接。此时双方只交换过版本字符串，请先核对模组、配置和 `StableProtoIds.tsv`。
 
 版本通过后，适配器在设置流中写入 32 位字节长度和 `ProtoIds.GetSnapshot()` 的完整内容，最大 16 MiB。客户端用 `ProtoIds.Compare(remote)` 复核，失败时记录差异总数和前 32 项身份、编号、连续段或绑定差异并抛出异常。客户端保留本地分配。其他联机实现可直接使用 `ProtoIdSnapshot.Write`、`Read` 和 `Compare`，主框架只依赖自己的快照类型。
+
+## 入房设置与星球加载
+
+启动时调用 `Multiplayer.RegisterModSync(guid, version, exportJoinState, importJoinState, checkVersion)`，也可以用 `mod.RegisterModSync(version, ...)` 复用模组 GUID。同一 GUID 以最后一次登记为准。没有模组登记时，适配器沿用原来的版本号和快照格式。
+
+适配器按 GUID 排序后计算模组和版本摘要，并在原型快照后写入带长度前缀的设置块，整块上限为 16 MiB。每项都带有 GUID、版本和独立的负载长度。默认要求两端登记相同的模组和版本。提供 `checkVersion(主机版本, 本机版本)` 后，适配器可以把模组摘要差异留到逐项校验时处理。
+
+客户端校验完全部声明后才按 GUID 顺序执行导入回调。每个回调只能读取自己的负载。如果回调抛出异常，适配器会报告模组并中止加入。已经执行的回调不会自动回滚，建议先读完并校验数据再写入状态。
+
+用 `Multiplayer.Write` 和 `Read` 编解码负载。`SendPacket`、`SendHostRelay`、`SendPacketToPlayer` 和 `SendPacketToOthers` 都能接收写入回调。`RegisterHostRelay` 的双参数回调可以读取负载和发送方信息。
+
+`RegisterPlanetData` 默认手动请求。传入 `autoSyncOnPlanetLoad: true` 后，客户端开始加载星球时会自动请求该项数据。工厂就绪前，同一星球和请求 ID 只保留最后一次响应。加载完成时，DSPCore 先应用暂存数据，再通知 `OnPlanetLoadFinished` 订阅者。工厂已加载或当前没有加载请求时会立即导入。退出游戏或会话会清空暂存数据。
+
+用 `OnPlanetLoadRequest` 和 `OnPlanetLoadFinished` 订阅加载事件，卸载时向对应的 `Off` 方法传入原委托。见[联机示例](Examples/SoftPacketExample.cs)。

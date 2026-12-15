@@ -7,7 +7,7 @@ GameEnums 模块承接“扩展原版游戏枚举”的作者能力，例如新�
 - 你不需要每个模组自己 patch 制作器选配方逻辑。
 - 一组自定义配方可以集中声明类型 ID、显示名、配方 ID 和允许机器。
 - 一组自定义物品可以集中声明类型 ID、显示名和物品 ID。
-- DSPCore 会在 Proto 缓存重建后把目标配方标记为 `ERecipeType.Custom`。
+- DSPCore 会在 Proto 缓存重建后把目标配方标记为 `customEnumValue`（默认 `20`）。
 - DSPCore Preloader 会在缺失时注入 `ERecipeType.Custom = 20` 和 `EItemType.Custom = 100`，运行时代码用 `GameEnums.CustomRecipeTypeValue` / `CustomItemTypeValue` 避免直接编译期依赖注入字段。
 - 物品可以通过 `GameEnums.RegisterItemType(...)` 批量声明类型，也可以用 `ItemProto.SetCustomItemType()` 对单个已有物品直接打 marker。
 - 制作器打开或刷新配方选择器时，DSPCore 会隐藏当前机器不能使用的自定义配方。
@@ -24,7 +24,7 @@ GameEnums.RegisterRecipeType(
     assemblerItemIds: new[] { 2303 });
 ```
 
-`RecipeIds` 指属于该类型的已有配方。`AssemblerItemIds` 为空或 null 时，当前运行时不会限制机器；非空时，只有这些机器物品 ID 对应的制作器可以使用该类型配方。
+`RecipeIds` 指定已有的配方。默认值 20 保留原有机器名单的并集规则。指定独立数值且名单为空时，机器类型须与配方类型一致。匹配器也可以放行额外的机器。
 
 已有 `RecipeTypes.Register(...)` 继续保留为旧短入口，也支持同一组参数重载并转发到 `GameEnums.RegisterRecipeType(...)`。新文档和示例仍主推 `GameEnums.RegisterRecipeType(...)`，避免把 GameEnums 能力继续收窄成单一 RecipeTypes 概念。
 
@@ -53,7 +53,7 @@ bool isCustom = itemProto.IsCustomItemType();
 
 - 直接注册同一 `Id` 会替换整份声明。同一模组用配方构建器的 `.RecipeType(...)` 为多条配方指定同一类型时，DSPCore 会合并配方 ID 并去重。类型名称和可用机器以最后一次设置为准。机器限制不同的配方请分配不同的类型 ID。
 - 派生缓存重建时，DSPCore 会给每个配方类型和物品类型分配运行时 ID，并查找 `RecipeIds` / `ItemIds` 指向的原型。
-- 找到的配方会被设置为 `ERecipeType.Custom`，并建立 recipe id 到 descriptor 的映射。
+- 找到的配方会被设置为 `customEnumValue`（默认 `20`），并建立 recipe id 到 descriptor 的映射。
 - 找到的物品会被设置为 `EItemType.Custom` 预留值，并建立 item id 到 descriptor 的映射。
 - `ItemProto.SetCustomItemType()` 会直接修改目标物品的 `Type` 字段，适合在 `DataUpdates` 或 `DataFinalFixes` 中对已存在物品做临时或手动 marker。
 - `GameEnums.CanAssemblerUseRecipe(assemblerEntityId, recipeId)` 可复用同一套限制判断。
@@ -70,6 +70,18 @@ bool isCustom = itemProto.IsCustomItemType();
 - 自定义物品类型提供 stable descriptor、runtime id、预留 enum 槽映射和查询，不提供完整物品分类 UI 或过滤逻辑。
 - 不在运行时创建任意新的 CLR enum literal；新增 literal 只能由 Preloader 在游戏程序集加载前注入固定预留值。
 - 不定义完整 UI 分类；显示和分页应结合 Tabs 或具体 UI 功能处理。
+
+## 独立数值和复合制造台
+
+请在 9 至 14 或 16 至 255 中选用空闲数值，并与其他模组协调编号。数值直接写入已有配方，不会新增 CLR 枚举名称。下例中的 12 号机器可以额外接受 Assemble、9 和 10 三类配方。
+
+```csharp
+GameEnums.RegisterRecipeType("mod.casting", "mod", "Casting", new[] { 9554 }, customEnumValue: 9);
+var registration = GameEnums.RegisterRecipeTypeMatcher((ERecipeType)12,
+    type => type == ERecipeType.Assemble || (int)type == 9 || (int)type == 10);
+```
+
+选择器和生产计算共用匹配器。每种机器类型以最后一次注册为准。请保留返回的句柄，卸载时调用 `Dispose()`。释放旧句柄不会影响已替换的新规则。
 
 ## 示例
 

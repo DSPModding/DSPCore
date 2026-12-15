@@ -47,4 +47,10 @@ public sealed record OptionDescriptor(
     /// Optional render page ID; PageId is used when this is empty.
     /// </summary>
     public string? RenderPageId { get; init; }
+
+    /// <summary>
+    /// 所属模组 GUID；为空表示旧版全局配置项。
+    /// Owning mod GUID; empty for legacy global options.
+    /// </summary>
+    public string OwnerModGuid { get; init; } = string.Empty;
 }

@@ -11,7 +11,8 @@ public class Proto
     public string name = string.Empty;
     public string sid = string.Empty;
 
-    public string SID => Name;
+    private string? explicitSid;
+    public string SID { get => explicitSid ?? Name; set => explicitSid = value; }
 }
 
 public enum EItemType
@@ -222,6 +223,7 @@ public sealed class ModelProto : Proto
     public void Preload()
     {
         PreloadCalls++;
+        if (VirtualIconRegistry.TryResolveAsset(PrefabPath, typeof(UnityEngine.GameObject), out _)) prefabDesc = new PrefabDesc { modelIndex = ID };
     }
 
     public static void InitMaxModelIndex()
@@ -376,6 +378,8 @@ public static class SignalProtoSet
 
 public sealed class PrefabDesc
 {
+    public UnityEngine.Material[]? materials;
+    public UnityEngine.Material[][]? lodMaterials, lodBlueprintMaterials;
     public static PrefabDesc none = new();
     public bool isAssembler, isLab, isFractionator, isPowerExchanger;
     public ERecipeType assemblerRecipeType;
@@ -415,6 +419,7 @@ public sealed class StarData
 
 public sealed class GalaxyData
 {
+    public PlanetData? PlanetById(int id) => GameMain.localPlanet?.id == id ? GameMain.localPlanet : null;
     public StarData[]? stars;
 }
 
@@ -959,58 +964,18 @@ public sealed class ErrorReporter
     }
 }
 
-internal static class OptionRuntime
+internal static partial class OptionRuntime
 {
-    private static readonly Dictionary<string, string> Values = new(StringComparer.Ordinal);
-    private static bool bound;
-
-    public static void BindForTests()
-    {
-        bound = true;
-        Values.Clear();
-        foreach (var descriptor in DspCore.Options.GetAll())
-        {
-            Values[OptionRegistry.KeyOf(descriptor.Section, descriptor.Key)] = descriptor.DefaultValue;
-        }
-    }
+    public static void BindForTests() => Initialize(new BepInEx.Configuration.ConfigFile());
 
     public static void ResetForTests()
     {
-        bound = false;
-        Values.Clear();
+        defaultConfigFile = null;
+        Entries.Clear();
+        SectionConfigFiles.Clear();
     }
 
-    public static void BindIfReady(OptionDescriptor descriptor)
-    {
-        if (!bound)
-        {
-            return;
-        }
-
-        Values[OptionRegistry.KeyOf(descriptor.Section, descriptor.Key)] = descriptor.DefaultValue;
-    }
-
-    public static bool TryGetString(string section, string key, out string value)
-    {
-        return Values.TryGetValue(OptionRegistry.KeyOf(section, key), out value!);
-    }
-
-    public static void RegisterSectionConfig(string section, BepInEx.Configuration.ConfigFile config)
-    {
-    }
-
-    public static bool SetString(string section, string key, string value)
-    {
-        var optionKey = OptionRegistry.KeyOf(section, key);
-        if (!Values.ContainsKey(optionKey))
-        {
-            return false;
-        }
-
-        Values[optionKey] = value;
-        DspCore.Options.NotifyChanged(section, key, value);
-        return true;
-    }
+    public static bool SetString(string section, string key, string value) => DspCore.Options.SetString(section, key, value);
 
     public static void OpenWindow()
     {

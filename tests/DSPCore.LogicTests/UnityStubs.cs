@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace UnityEngine;
 
 public sealed class Sprite : Object
@@ -15,6 +17,34 @@ public sealed class Sprite : Object
     {
         return new Sprite(texture);
     }
+}
+
+public sealed class Shader : Object { }
+public sealed class Renderer : Object { public Material[] sharedMaterials = []; }
+public class Transform : Object { }
+
+public sealed class Material : Object
+{
+    public Material(string name = "")
+    {
+        this.name = name;
+    }
+
+    public string name { get; set; }
+}
+
+public sealed class GameObject : Object
+{
+    public Transform transform = new();
+    public Renderer renderer = new();
+    public T[] GetComponentsInChildren<T>(bool includeInactive) where T : class => [(renderer as T)!];
+    public void SetActive(bool active) { }
+    public GameObject(string name = "")
+    {
+        this.name = name;
+    }
+
+    public string name { get; set; }
 }
 
 public sealed class Texture2D : Object
@@ -162,6 +192,8 @@ public static class Resources
 
 public class Object
 {
+    public static GameObject Instantiate(GameObject source, Transform parent, bool keep) => new(source.name);
+    public static void DontDestroyOnLoad(Object obj) { }
     public static Object? LastDestroyed { get; private set; }
 
     public static void Destroy(Object target)
@@ -172,7 +204,15 @@ public class Object
 
 public sealed class AssetBundle
 {
+    public string name => Path;
+    public static readonly Dictionary<string, Dictionary<string, Object>> TestAssets = new(System.StringComparer.Ordinal);
+
     public string Path { get; private set; } = string.Empty;
+
+    public static void RegisterTestAssets(string path, Dictionary<string, Object> assets)
+    {
+        TestAssets[System.IO.Path.GetFullPath(path)] = assets;
+    }
 
     public static AssetBundle? LoadFromFile(string path)
     {
@@ -184,11 +224,26 @@ public sealed class AssetBundle
         return new AssetBundle { Path = path };
     }
 
-    public string[] GetAllAssetNames() => new[] { "assets/icons/sprite.png", "assets/icons/texture.png", "assets/other/hidden.png" };
+    public string[] GetAllAssetNames()
+    {
+        if (TestAssets.TryGetValue(System.IO.Path.GetFullPath(Path), out var assets))
+        {
+            var names = new string[assets.Count];
+            assets.Keys.CopyTo(names, 0);
+            return names;
+        }
+
+        return new[] { "assets/icons/sprite.png", "assets/icons/texture.png", "assets/other/hidden.png" };
+    }
 
     public T? LoadAsset<T>(string name)
         where T : class
     {
+        if (TestAssets.TryGetValue(System.IO.Path.GetFullPath(Path), out var assets))
+        {
+            return assets.TryGetValue(name, out var asset) ? asset as T : null;
+        }
+
         if (typeof(T) == typeof(Sprite) && !name.EndsWith("texture.png", System.StringComparison.Ordinal))
         {
             return Sprite.Create(new Texture2D(8, 8, TextureFormat.RGBA32, false), new Rect(0f, 0f, 8f, 8f), new Vector2(0.5f, 0.5f), 100f) as T;
@@ -197,6 +252,26 @@ public sealed class AssetBundle
         if (typeof(T) == typeof(Texture2D))
         {
             return new Texture2D(8, 8, TextureFormat.RGBA32, false) as T;
+        }
+
+        return null;
+    }
+
+    public Object? LoadAsset(string name, System.Type type)
+    {
+        if (TestAssets.TryGetValue(System.IO.Path.GetFullPath(Path), out var assets))
+        {
+            return assets.TryGetValue(name, out var asset) && type.IsInstanceOfType(asset) ? asset : null;
+        }
+
+        if (type == typeof(Sprite) && !name.EndsWith("texture.png", System.StringComparison.Ordinal))
+        {
+            return Sprite.Create(new Texture2D(8, 8, TextureFormat.RGBA32, false), new Rect(0f, 0f, 8f, 8f), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        if (type == typeof(Texture2D))
+        {
+            return new Texture2D(8, 8, TextureFormat.RGBA32, false);
         }
 
         return null;

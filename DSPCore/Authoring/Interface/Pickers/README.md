@@ -52,3 +52,10 @@ Pickers.Open(new PickerRequest(
 
 - `Examples/PickerRequest.md`
 - `Examples/PickerRequestExample.cs`
+
+## 战利品过滤器与制造器窗口
+
+- `UILootFilter` 的自定义页面使用负数分类类型（`-TabSlot.Value`）附加在原有 0/1/2 按钮之后，避免和原版拾取/掉落分支冲突；负数分类沿用 8 行拾取布局和提示框分支。
+- 自定义战利品页面按 `GridIndex` 所在页面扫描物品，沿用解锁与 `UILootFilter.showAll` 过滤，并同步扩容 `indexArray`、`stateArray`、`protoArray`、对应 `ComputeBuffer`、图标尺寸、`_Grid`/`_Rect` 材质参数和鼠标命中格。
+- `UIReplicatorWindow` 的自定义配方页面使用正数 `TabSlot.Value` 作为 `currentType`，刷新时按 `GridIndex` 扫描已解锁配方（沙盒直取模式忽略解锁），并同步扩容配方索引/状态数组、`ComputeBuffer`、材质参数、选区定位、鼠标命中和选中配方定位。
+- 制造器配方区和拾取筛选器会根据物品和配方的 `GridIndex` 扩展到 15 至 17 列。制造队列保留原来的 14 格。物品、配方、信号和信号标签选择器按各自内容计算列数。

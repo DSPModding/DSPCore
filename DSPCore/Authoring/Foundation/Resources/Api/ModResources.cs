@@ -35,8 +35,19 @@ public static class ModResources
 
     /// <summary>将 AB 包中的精灵和纹理挂载到虚拟前缀。 Mounts sprites and textures from an AssetBundle under a virtual prefix.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public static VirtualIconMount MountAssetBundle(string ownerModGuid, string bundlePath, string virtualPathPrefix, string? assetNamePrefix = null) =>
+    public static VirtualIconMount MountAssetBundle(string ownerModGuid, string bundlePath, string virtualPathPrefix, string? assetNamePrefix) =>
         Pack(ownerModGuid, assembly: Assembly.GetCallingAssembly()).MountAssetBundle(bundlePath, virtualPathPrefix, assetNamePrefix);
+
+    /// <summary>挂载资源包文件，可指定预制体材质。Mounts a bundle file with optional prefab materials.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static VirtualIconMount MountAssetBundle(string ownerModGuid, string bundlePath, string virtualPathPrefix,
+        string? assetNamePrefix = null, UnityEngine.Material[]? materialOverrides = null) =>
+        Pack(ownerModGuid, assembly: Assembly.GetCallingAssembly()).MountAssetBundle(bundlePath, virtualPathPrefix, assetNamePrefix, materialOverrides);
+
+    /// <summary>挂载已加载的资源包，可为预制体指定材质。Mounts a loaded bundle with optional prefab materials.</summary>
+    public static VirtualIconMount MountAssetBundle(string ownerModGuid, UnityEngine.AssetBundle bundle, string virtualPathPrefix,
+        string? assetNamePrefix = null, UnityEngine.Material[]? materialOverrides = null) =>
+        Pack(ownerModGuid).MountAssetBundle(bundle, virtualPathPrefix, assetNamePrefix, materialOverrides);
 
     /// <summary>将本地目录的 PNG 挂载到虚拟前缀。 Mounts PNGs from a local directory under a virtual prefix.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]

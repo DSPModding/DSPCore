@@ -15,6 +15,15 @@ Models 模块让模组声明从已有 `ModelProto` 克隆出新模型，并在�
 - `PrefabDesc` 会与来源模型分离，避免配置回调直接修改来源模型。
 - 调用方已经持有 `ModelProto` 时，可以直接使用 `sourceModel.CloneAsModel(...)`；只有手上只有 model index 时再使用 `Models.CloneModel(...)`。
 
+## 从资源包注册模型
+
+挂载资源包后，选一个空闲的模型编号。DSPCore 先执行 `configureModel`，再由原版预加载预制体并查找同名的 `-cl` 碰撞体。如果提供了材质数组，框架会先替换基础材质和第一级 LOD 材质，再调用 `configurePrefab`。找不到预制体或编号已占用时，框架会报告错误并跳过该模型。
+
+```csharp
+pack.MountAssetBundle("models.bundle", "Assets/example/models/", "assets/models/");
+Models.FromAssetBundle(1455, pack.OwnerModGuid, "Assets/example/models/machine", materials);
+```
+
 ## 功能：声明模型克隆
 
 ```csharp
@@ -37,6 +46,23 @@ Models.CloneModel(
 ```
 
 `Models.Register(new ModelDescriptor(...))` 保留为配置驱动或批量构造的高级路径。
+
+## 功能：替换预制体材质
+
+`PrefabMaterialOverride` 指定材质槽位及替换材质，可传现成 `Material` 或由已挂载资产包/Unity 资源路径解析。`lod: -1` 替换基础 `materials` 槽位；`lod: 0..` 替换对应 `lodMaterials`，配合 `blueprint: true` 替换 `lodBlueprintMaterials`。
+
+```csharp
+sourceModel.CloneAsModel(1454, ownerModGuid, null, null, materialOverrides: new[]
+{
+    new PrefabMaterialOverride(0, "Assets/example/models/glow"),
+    new PrefabMaterialOverride(1, replacementMaterial, lod: 0)
+});
+
+newModel.OverridePrefabMaterials(new PrefabMaterialOverride(0, "Assets/example/models/glow"));
+itemBuilder.OverridePrefabMaterials(new PrefabMaterialOverride(0, "Assets/example/models/glow"));
+```
+
+克隆模型的材质替换在 `ConfigurePrefab` 之后执行，并且只修改克隆出的材质数组，不修改来源模型；新的 `ModelProto` 需配合 `MountAssetBundle(...)` 提供预制体和材质资源。材质路径找不到、目标槽位或 LOD 层不存在时会报出带模型编号的异常。
 
 ## 边界
 

@@ -2,6 +2,37 @@
 
 Icons 模块让模组用稳定 ID 注册图标资源，并在 Proto 缓存重建后把图标应用到目标物品、配方、科技、教程或信号。
 
+## 功能：设置传送带货物材质
+
+用 `item.SetCargoIconDesc(material)` 或流式构建器的 `.CargoIconDesc(material)` 传入 `IconToolNew.IconDesc`，可设置传送带货物的完整材质。旧的 `SetCargoColors(face, side)` / `.CargoColors(face, side)` 仍只设置正面和侧面颜色，并保留原有默认材质参数。
+
+```csharp
+var cargo = new IconToolNew.IconDesc
+{
+    faceColor = face,
+    sideColor = side,
+    faceEmission = new Color(0f, 0f, 0f, 1f),
+    sideEmission = new Color(0f, 0f, 0f, 1f),
+    iconEmission = new Color(0.2f, 0.2f, 0.2f, 1f),
+    reserved0 = default,
+    reserved1 = default,
+    metallic = 0.8f,
+    smoothness = 0.5f,
+    solidAlpha = 1f,
+    iconAlpha = 1f,
+    iconVari = 0f,
+    liquidity = 0f
+};
+
+itemProto.SetCargoIconDesc(cargo);
+Icons.RegisterCargoIconDesc(9554, cargo);
+data.CreateItem("chip").CargoIconDesc(cargo).StackSize(100);
+```
+
+原版 `IconSet` 为每个图标在 `itemDescArr` 中保留 40 个浮点数，顺序依次为七组 RGBA：`faceColor`、`sideColor`、`faceEmission`、`sideEmission`、`iconEmission`、`reserved0`、`reserved1`，随后是 `metallic`、`smoothness`、`solidAlpha`、`iconAlpha`、`iconVari`、`liquidity` 和 `prop0` 到 `prop5`。`IconToolNew.IconDesc` 的 `name`、`id`、`texture` 和 `commit` 不参与图集写入。
+
+调用时复制材质字段，之后修改传入对象不会改变已登记结果；同一物品多次设置以最后一次为准，可在分配最终物品编号前调用。图集创建时会按最终物品编号把材质写入 `IconSet`，不会修改图标贴图像素或创建物品原型。`SetCargoColors` 的默认结果为 `faceEmission`/`sideEmission` 黑色且 alpha 为 1、`iconEmission` 为 `(0.2, 0.2, 0.2, 1)`、`metallic` 0.8、`smoothness` 0.5、`solidAlpha` 与 `iconAlpha` 为 1，其余材质项保留图集中的值。
+
 ## 这个模块带来什么便利
 
 - 你不需要在每个功能块里重复写 PNG 加载、Unity Resources / AssetBundle 加载、sprite 缓存和 fallback 逻辑。

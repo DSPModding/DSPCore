@@ -28,7 +28,15 @@ internal static class VanillaProduction
             if (desc.gammaRayReceiver && desc.powerProductHeat > 0) Add(ERecipeType.PhotonStore, item);
         }
 
-        // All declared types share one CLR enum slot. Preserve the union of allowed assemblers per recipe.
+        // Expand each machine type once per production snapshot, before grouping recipes.
+        foreach (var type in recipes.Where(r => r != null).Select(r => r.Type).Distinct())
+        {
+            foreach (var item in assemblers)
+            {
+                var machine = item.prefabDesc!.assemblerRecipeType;
+                if (machine != type && RecipeTypeRuntime.AcceptsByRegisteredMatcher(machine, type)) Add(type, item);
+            }
+        }
         var custom = GameEnums.GetRecipeTypes().SelectMany(type => (type.RecipeIds ?? Array.Empty<int>())
             .Select(id => (Id: id, Type: type))).ToLookup(pair => pair.Id, pair => pair.Type);
         foreach (var recipe in recipes)
@@ -39,8 +47,11 @@ internal static class VanillaProduction
                 var types = custom[recipe.ID];
                 var allowed = types.Any(type => type.AssemblerItemIds == null || type.AssemblerItemIds.Count == 0)
                     ? null : new HashSet<int>(types.SelectMany(type => type.AssemblerItemIds!));
-                yield return new RecipeProcess(recipe, (ERecipeType)GameEnums.CustomRecipeTypeValue, types.Last().Id,
-                    assemblers.Where(item => allowed == null || allowed.Contains(item.ID)));
+                var type = (ERecipeType)(types.Last().CustomEnumValue ?? GameEnums.CustomRecipeTypeValue);
+                yield return new RecipeProcess(recipe, type, types.Last().Id, assemblers.Where(item =>
+                    !exclusions.Contains((item.ID, type)) && (allowed?.Contains(item.ID) == true ||
+                        (allowed == null && (type == (ERecipeType)GameEnums.CustomRecipeTypeValue || item.prefabDesc!.assemblerRecipeType == type)) ||
+                        RecipeTypeRuntime.AcceptsByRegisteredMatcher(item.prefabDesc!.assemblerRecipeType, type))));
                 continue;
             }
 

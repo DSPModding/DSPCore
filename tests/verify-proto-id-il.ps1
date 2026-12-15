@@ -50,6 +50,34 @@ try {
     Assert-IL 'Header checks length then reads metadata' $header 'Stream::get_Length.*BinaryReader::ReadInt64.*GameData::ImportGameDesc.*GameData::ImportGamePropertyData'
     if (($header -split 'GameData::ImportGamePropertyData')[-1] -match 'get_Length|get_Position|BinaryReader::Read') { throw 'Re-audit header EOF check' }
     Assert-IL 'Load path precedes world import' (Get-MethodIL GameSave LoadCurrentGame) 'ValidPathedFileName.*ValidFileName.*get_gameSaveFolder.*GameSave::saveExt.*GameData::Import\('
+    $fields = @($game.GetType('IconToolNew/IconDesc').Fields | Where-Object { $_.FieldType.FullName -in 'UnityEngine.Color','System.Single' } | ForEach-Object Name)
+    $order = 'faceColor sideColor faceEmission sideEmission iconEmission reserved0 reserved1 metallic smoothness solidAlpha iconAlpha iconVari liquidity prop0 prop1 prop2 prop3 prop4 prop5'
+    if (($fields -join ' ') -cne $order) { throw 'IconToolNew.IconDesc material layout changed' }
+    Assert-IL 'IconDesc 7 colors and 12 scalars, 40-float atlas stride and upload' (Get-MethodIL IconSet Create) 'BinaryReader::ReadSingle.*IconSet::itemDescArr.*ldc.i4.s 40.*mul.*stelem.r4.*IconSet::itemIconDescBuffer.*ComputeBuffer::SetData'
+    Assert-IL 'Bundle model prefab and collider preload' (Get-MethodIL ModelProto Preload) 'ModelProto::PrefabPath.*Resources::Load<UnityEngine.GameObject>.*Resources::Load<UnityEngine.GameObject>.*PrefabDesc::.ctor.*ModelProto::prefabDesc'
+    $recipeType = $game.GetType('ERecipeType')
+    if ($recipeType.Fields[0].FieldType.FullName -ne 'System.Byte' -or
+        (($recipeType.Fields | Where-Object HasConstant | ForEach-Object Constant | Sort-Object) -join ',') -ne '0,1,2,3,4,5,6,7,8,15') {
+        throw 'Re-audit free ERecipeType values'
+    }
+    Write-Output '[PASS] ERecipeType byte layout and vanilla values'
+    Assert-IL 'Assembler picker uses the machine recipe type' (Get-MethodIL UIAssemblerWindow OnSelectRecipeClick) 'assemblerRecipeType.*UIRecipePicker::Popup'
+    Assert-IL 'Assembler assignment reads the selected recipe type' (Get-MethodIL AssemblerComponent SetRecipe) 'RecipeProto::Type.*AssemblerComponent::recipeType'
+    Assert-IL 'CPU rolling average reads frame count and publishes times' (Get-MethodIL PerformanceMonitor SlideAverage) 'aveFrame.*timeCostsAve.*timeCostsFrame.*timeCostsShowing'
+    Assert-IL 'CPU reset clears averages' (Get-MethodIL PerformanceMonitor ResetStatistics) 'timeCostsShowing.*timeCostsAve.*ResetCpuStatAverageWindow'
+    Assert-IL 'CPU text builders initialized together' (Get-MethodIL UIPerformancePanel _OnInit) 'UIPerformancePanel::label.*UIPerformancePanel::value1.*UIPerformancePanel::value2'
+    Assert-IL 'CPU text refresh uses rows before scroll layout' (Get-MethodIL UIPerformancePanel RefreshCpuStatTexts) 'AppendCpuStatEntry.*cpuLabelText.*cpuValueText1.*cpuValueText2.*get_preferredHeight'
+    Assert-IL 'Loot filter pick branch maps tabs and fixed 14 columns' (Get-MethodIL UILootFilter RefreshIcons) 'UILootFilter::currentType.*ldc\.i4\.s 14'
+    Assert-IL 'Loot filter material grid stays 14 columns' (Get-MethodIL UILootFilter SetMaterialProps) 'ldc\.r4 14'
+    Assert-IL 'Loot filter hit test caps 14 columns' (Get-MethodIL UILootFilter TestMouseIndex) 'ldc\.i4\.s 14'
+    Assert-IL 'Replicator recipe refresh gates by current tab and 14 columns' (Get-MethodIL UIReplicatorWindow RefreshRecipeIcons) 'ldc\.i4\.s 14.*UIReplicatorWindow::currentType'
+    Assert-IL 'Replicator recipe hit test caps 14 columns and 8 rows' (Get-MethodIL UIReplicatorWindow TestMouseRecipeIndex) 'ldc\.i4\.s 14.*ldc\.i4\.8'
+    Assert-IL 'Replicator recipe selection only accepts tabs 1 and 2' (Get-MethodIL UIReplicatorWindow SetSelectedRecipe) 'ldc\.i4\.1.*ldc\.i4\.2'
+    Assert-IL 'Replicator material grid stays 14 by 8' (Get-MethodIL UIReplicatorWindow SetMaterialProps) 'ldc\.r4 14.*ldc\.r4 8'
+    foreach ($picker in 'UIItemPicker','UIRecipePicker','UISignalPicker','UISignalTagPicker') {
+        Assert-IL "$picker update uses 14-column constant" (Get-MethodIL $picker _OnUpdate) 'ldc\.i4\.s 14'
+    }
+    Assert-IL 'Signal tag picker row tooltip constant' (Get-MethodIL UISignalTagPicker _OnUpdate) 'ldc\.i4\.s 10'
 }
 finally { $game.Dispose() }
 
@@ -59,6 +87,9 @@ $dll = Join-Path $root 'DSPCore/bin/Debug/DSPCore.dll'
 $game = [Mono.Cecil.ModuleDefinition]::ReadModule((Join-Path $managed 'Assembly-CSharp.dll'))
 $plugin = [Mono.Cecil.ModuleDefinition]::ReadModule($dll)
 try {
+    $legacy = @($plugin.AssemblyReferences | Where-Object { $_.Name -match 'Nebula|CommonAPI|LDBTool|DSPModSave|BuildBarTool' })
+    if ($legacy.Count) { throw "Unexpected core assembly references: $legacy" }
+    Write-Output '[PASS] DSPCore assembly has no Nebula or legacy framework reference'
     $count = 0
     foreach ($group in 'WorldIdPatches','FactoryIdPatches','StatisticIdPatches') {
         $patches = $plugin.GetType("DSPCore.$group").Methods.CustomAttributes | Where-Object { $_.AttributeType.Name -eq 'HarmonyPatch' }
@@ -98,7 +129,7 @@ finally { $plugin.Dispose(); $game.Dispose() }
 
 # Run the production matcher on Harmony's actual instructions without installing hooks.
 foreach ($lib in 'MonoMod.Utils','MonoMod.RuntimeDetour','0Harmony','BepInEx') { [void][Reflection.Assembly]::LoadFrom("$core/$lib.dll") }
-foreach ($lib in 'UnityEngine.CoreModule','UnityEngine','UnityEngine.UI','Assembly-CSharp') { [void][Reflection.Assembly]::LoadFrom("$managed/$lib.dll") }
+foreach ($lib in 'UnityEngine.CoreModule','UnityEngine.AssetBundleModule','UnityEngine','UnityEngine.UI','Assembly-CSharp') { [void][Reflection.Assembly]::LoadFrom("$managed/$lib.dll") }
 $runtime = [Reflection.Assembly]::LoadFrom($dll)
 # LogicTests links the resource pack but not the full BepInEx ModContext.
 $context = [DSPCore.DspCore]::Mod('locale.guard', '', $runtime, $null)
@@ -113,6 +144,42 @@ $flags = [Reflection.BindingFlags]'Static,NonPublic,Public'
 $targets = $type.GetField('Targets', $flags).GetValue($null)
 $expected = @{ GameHistoryData=6; AssemblerComponent=10; LabComponent=6; StorageComponent=2; DeliveryPackage=1; ControlPanelFilter=1; PowerGeneratorComponent=3; Bomb_Liquid=1; Bomb_Explosive=1; Bomb_EMCapsule=1 }
 $read = [HarmonyLib.PatchProcessor].GetMethod('GetOriginalInstructions', [type[]]@([Reflection.MethodBase],[Reflection.Emit.ILGenerator]))
+# Check the actual Harmony transforms, including unchanged queue slots and preservation of branch labels.
+foreach ($spec in @(
+    'UIReplicatorWindow _OnCreate RecipeCapacity 3 0', 'UILootFilter _OnCreate LootCapacity 3 0',
+    'UIReplicatorWindow RefreshRecipeIcons Grid 2 0', 'UIReplicatorWindow TestMouseRecipeIndex Grid 2 0',
+    'UIReplicatorWindow SetSelectedRecipeIndex Grid 2 0', 'UIReplicatorWindow _OnUpdate Grid 2 0',
+    'UILootFilter RefreshIcons Grid 5 1', 'UILootFilter TestMouseIndex Grid 4 0', 'UILootFilter _OnUpdate Grid 2 0',
+    'UILootFilter RepositionGridText Grid 2 0', 'UILootFilter OnPickAllButtonClick Grid 0 1',
+    'UILootFilter OnPickNoneButtonClick Grid 0 1', 'UIPerformancePanel RefreshCpuStatTexts Refresh 1 0')) {
+    $class, $name, $patch, $expectedSites, $expectedPages = $spec.Split(' ')
+    $patchType = if ($patch -eq 'Refresh') { 'ProfilerRuntimePatches' } else { 'PickerSurfaceUpgrade' }
+    $method = ([TechProto].Assembly.GetType($class, $true)).GetMethod($name, [Reflection.BindingFlags]'Public,NonPublic,Instance')
+    $il = $read.Invoke($null, @($method,$null))
+    $before = ($il | ForEach-Object { $_.labels.Count } | Measure-Object -Sum).Sum
+    if ($patch -eq 'Grid') { $patch = $class + $name }
+    $out = @($runtime.GetType("DSPCore.$patchType", $true).GetMethod($patch,$flags).Invoke($null, (,$il)))
+    $after = ($out | ForEach-Object { $_.labels.Count } | Measure-Object -Sum).Sum
+    $sites = @($out | Where-Object { $_.operand.Name -in 'columns','lootColumns','AppendRows' -or ($_.opcode.Name -eq 'ldc.i4' -and $_.operand -in 136,153) }).Count
+    $pagesChanged = @($out | Where-Object { $_.operand.Name -eq 'LootPage' }).Count
+    if ($before -ne $after -or $sites -ne [int]$expectedSites -or $pagesChanged -ne [int]$expectedPages) {
+        throw "Unexpected transform $class.$name ($sites sites, $pagesChanged page mappings, $before -> $after labels)"
+    }
+    Write-Output "[PASS] $class.$name $sites sites, $pagesChanged page mappings, $after labels preserved"
+}
+$pickerRuntime = $runtime.GetType('DSPCore.PickerRuntime', $true)
+foreach ($class in 'UIItemPicker','UIRecipePicker','UISignalPicker','UISignalTagPicker') {
+    $method = ([TechProto].Assembly.GetType($class, $true)).GetMethod('_OnUpdate', [Reflection.BindingFlags]'Public,NonPublic,Instance')
+    $il = $read.Invoke($null, @($method,$null))
+    $before = ($il | ForEach-Object { $_.labels.Count } | Measure-Object -Sum).Sum
+    $columns = @($il | Where-Object { $_.opcode.Name -eq 'ldc.i4.s' -and $_.operand -eq 14 }).Count
+    $patch = if ($class -eq 'UISignalTagPicker') { 'ReplaceSignalTagUpdateGridConstants' } else { 'ReplaceUpdateColumnConstants' }
+    $out = @($pickerRuntime.GetMethod($patch,$flags).Invoke($null, (,$il)))
+    $after = ($out | ForEach-Object { $_.labels.Count } | Measure-Object -Sum).Sum
+    $sites = @($out | Where-Object { $_.operand.Name -eq 'GetRuntimeColumnCount' }).Count
+    if ($before -ne $after -or !$columns -or $sites -ne $columns) { throw "Unexpected picker transformation in $class" }
+    Write-Output "[PASS] $class._OnUpdate $sites dynamic column sites, $after labels preserved"
+}
 # Exercise each actual tech transpiler against the installed game, including all six picker branches.
 $pages = $runtime.GetType('DSPCore.TechPagePatches', $true)
 foreach ($spec in 'UITechTree _OnOpen Open 1','UITechTree OnPageChanged ChangePage 1',

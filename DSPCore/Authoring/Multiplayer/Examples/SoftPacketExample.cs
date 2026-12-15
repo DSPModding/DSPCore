@@ -16,8 +16,13 @@ namespace ExampleMod;
 // - Use descriptor overloads only for batch or configuration-driven declarations.
 internal static class SoftPacketExample
 {
+    private static int mode;
+    private static readonly System.Collections.Generic.Dictionary<int, int> Levels = new();
+
     public static void Register()
     {
+        Multiplayer.RegisterModSync("com.example.my-mod", "1.0.0",
+            writer => writer.Write(mode), reader => mode = reader.ReadInt32());
         Multiplayer.RegisterPacket(
             packetId: "com.example.sync-mode",
             ownerModGuid: "com.example.my-mod",
@@ -29,19 +34,17 @@ internal static class SoftPacketExample
         Multiplayer.RegisterHostRelay(
             packetId: "com.example.sync-mode",
             ownerModGuid: "com.example.my-mod",
-            handleOnHost: static payload =>
+            handleOnHost: static (payload, context) =>
             {
-                int length = payload.Length;
+                if (context.SenderIsHost) Multiplayer.Read(payload, reader => mode = reader.ReadInt32());
             });
 
         Multiplayer.RegisterPlanetData(
             requestId: "com.example.planet-state",
             ownerModGuid: "com.example.my-mod",
-            exportPlanetData: static planetId => new byte[] { (byte)(planetId & 255) },
-            importPlanetData: static (planetId, payload) =>
-            {
-                int length = payload.Length;
-            });
+            exportPlanetData: static id => Multiplayer.Write(w => w.Write(Levels.TryGetValue(id, out var value) ? value : 0)),
+            importPlanetData: static (id, payload) => Multiplayer.Read(payload, r => Levels[id] = r.ReadInt32()),
+            autoSyncOnPlanetLoad: true);
 
         Multiplayer.RegisterClientIntoOtherSave(
             ownerModGuid: "com.example.my-mod",

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using BepInEx.Bootstrap;
 
@@ -92,6 +93,41 @@ internal static class MultiplayerRuntime
         }
     }
 
+    private static readonly Dictionary<int, Dictionary<string, byte[]>> Loading = new();
+
+    internal static void ClearPlanetLoads()
+    {
+        lock (Loading) Loading.Clear();
+    }
+
+    internal static void BeginPlanetLoad(int planetId)
+    {
+        if (!Multiplayer.IsClient) return;
+        lock (Loading)
+        {
+            if (!Loading.ContainsKey(planetId)) Loading[planetId] = new Dictionary<string, byte[]>(System.StringComparer.Ordinal);
+        }
+        foreach (var descriptor in DspCore.Multiplayer.GetPlanetDataRequests())
+        {
+            if (!descriptor.AutoSyncOnPlanetLoad) continue;
+            try { RequestPlanetData(descriptor.RequestId, planetId); }
+            catch (System.Exception ex) { DspCore.Errors.ReportException(descriptor.OwnerModGuid, ex); }
+        }
+    }
+
+    internal static void FinishPlanetLoad(int planetId)
+    {
+        Dictionary<string, byte[]> pending;
+        lock (Loading)
+        {
+            if (!Loading.TryGetValue(planetId, out pending!)) return;
+            Loading.Remove(planetId);
+        }
+        foreach (var pair in pending)
+            if (DspCore.Multiplayer.TryGetPlanetDataRequest(pair.Key, out var descriptor))
+                ApplyPlanetData(descriptor, planetId, pair.Value);
+    }
+
     public static bool ImportPlanetData(string requestId, int planetId, byte[] payload)
     {
         if (!DspCore.Multiplayer.TryGetPlanetDataRequest(requestId, out var descriptor))
@@ -99,6 +135,26 @@ internal static class MultiplayerRuntime
             return false;
         }
 
+        if (descriptor.AutoSyncOnPlanetLoad && Multiplayer.IsClient)
+        {
+            lock (Loading)
+            {
+                if (Loading.TryGetValue(planetId, out var pending))
+                {
+                    if (GameMain.data?.galaxy?.PlanetById(planetId)?.factory == null)
+                    {
+                        pending[requestId] = payload;
+                        return true;
+                    }
+                    pending.Remove(requestId);
+                }
+            }
+        }
+        return ApplyPlanetData(descriptor, planetId, payload);
+    }
+
+    private static bool ApplyPlanetData(MultiplayerPlanetDataDescriptor descriptor, int planetId, byte[] payload)
+    {
         try
         {
             descriptor.ImportPlanetData(planetId, payload);
@@ -107,7 +163,7 @@ internal static class MultiplayerRuntime
         catch (System.Exception ex)
         {
             DspCore.Errors.ReportException(descriptor.OwnerModGuid, ex);
-            DspCore.Logger?.LogError($"{descriptor.OwnerModGuid} multiplayer planet data {requestId} import failed: {ex}");
+            DspCore.Logger?.LogError($"{descriptor.OwnerModGuid} multiplayer planet data {descriptor.RequestId} import failed: {ex}");
             return true;
         }
     }

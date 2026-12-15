@@ -16,6 +16,12 @@ namespace ExampleMod;
 // - Keep the new modelIndex unique across mods.
 internal static class CloneModelExample
 {
+    public static void RegisterPrefab(ModResourcePack pack, UnityEngine.AssetBundle bundle, UnityEngine.Material[] materials)
+    {
+        pack.MountAssetBundle(bundle, "Assets/example/models/", "assets/models/");
+        Models.FromAssetBundle(1401, pack.OwnerModGuid, "Assets/example/models/machine", materials);
+    }
+
     public static void Register(ModelProto sourceModel)
     {
         // When you already have the source model object, use the object-centric extension.

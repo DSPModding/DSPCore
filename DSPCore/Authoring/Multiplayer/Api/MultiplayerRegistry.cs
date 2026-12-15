@@ -10,6 +10,18 @@ namespace DSPCore;
 /// </summary>
 public sealed class MultiplayerRegistry
 {
+    private readonly SortedDictionary<string, ModSyncDescriptor> syncs = new(StringComparer.Ordinal);
+
+    internal void RegisterModSync(ModSyncDescriptor descriptor)
+    {
+        if (descriptor == null) throw new ArgumentNullException(nameof(descriptor));
+        if (string.IsNullOrWhiteSpace(descriptor.ModGuid) || string.IsNullOrWhiteSpace(descriptor.Version))
+            throw new ArgumentException("A mod GUID and version are required.", nameof(descriptor));
+        syncs[descriptor.ModGuid] = descriptor;
+    }
+
+    internal ModSyncDescriptor[] GetModSyncs() => syncs.Values.ToArray();
+
     private readonly Dictionary<string, MultiplayerPacketDescriptor> packets = new(StringComparer.Ordinal);
     private readonly Dictionary<string, MultiplayerRelayDescriptor> relays = new(StringComparer.Ordinal);
     private readonly Dictionary<string, MultiplayerPlanetDataDescriptor> planetData = new(StringComparer.Ordinal);

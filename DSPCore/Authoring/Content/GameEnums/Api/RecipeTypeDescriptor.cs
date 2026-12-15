@@ -15,5 +15,18 @@ public sealed record RecipeTypeDescriptor(
     string Id,
     string OwnerModGuid,
     string DisplayName,
-    IReadOnlyCollection<int>? RecipeIds = null,
-    IReadOnlyCollection<int>? AssemblerItemIds = null);
+    IReadOnlyCollection<int>? RecipeIds,
+    IReadOnlyCollection<int>? AssemblerItemIds)
+{
+    /// <summary>指定独立的配方数值，省略时使用 20。Selects a distinct recipe value, defaulting to 20.</summary>
+    public RecipeTypeDescriptor(string Id, string OwnerModGuid, string DisplayName, IReadOnlyCollection<int>? RecipeIds = null,
+        IReadOnlyCollection<int>? AssemblerItemIds = null, int? customEnumValue = null)
+        : this(Id, OwnerModGuid, DisplayName, RecipeIds, AssemblerItemIds)
+    {
+        GameEnumRegistry.ValidateRecipeEnumValue(customEnumValue, nameof(customEnumValue));
+        CustomEnumValue = customEnumValue;
+    }
+
+    /// <summary>获取可选的游戏配方类型数值。Gets the optional numeric recipe type.</summary>
+    public int? CustomEnumValue { get; init; }
+}

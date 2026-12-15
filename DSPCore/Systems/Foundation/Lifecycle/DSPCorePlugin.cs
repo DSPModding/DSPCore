@@ -60,8 +60,10 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
         harmony.PatchAll(typeof(AchievementRuntimePatches));
         harmony.PatchAll(typeof(ErrorRuntimePatches));
         harmony.PatchAll(typeof(LocalizationRuntimePatches));
+        harmony.PatchAll(typeof(ProfilerRuntimePatches));
         harmony.PatchAll(typeof(TabRuntimePatches));
         harmony.PatchAll(typeof(PickerRuntimePatches));
+        harmony.PatchAll(typeof(PickerSurfaceUpgrade));
         harmony.PatchAll(typeof(RecipeTypeRuntimePatches));
         harmony.PatchAll(typeof(UiWindowRuntimePatches));
         harmony.PatchAll(typeof(OptionPageRuntimePatches));
@@ -79,6 +81,7 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
 
     private void OnDestroy()
     {
+        MultiplayerRuntime.ClearPlanetLoads();
         Lifecycle.RaiseDestroyed();
         GlobalSaveRuntime.Save();
         harmony?.UnpatchSelf();

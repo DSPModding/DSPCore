@@ -12,6 +12,7 @@ public sealed class OptionEntry<T>
 {
     private readonly Func<string, T> parser;
     private readonly Func<T, string> formatter;
+    private readonly string ownerModGuid;
     private T cachedValue;
 
     internal OptionEntry(
@@ -20,14 +21,26 @@ public sealed class OptionEntry<T>
         T defaultValue,
         Func<string, T> parser,
         Func<T, string> formatter)
+        : this(string.Empty, section, key, defaultValue, parser, formatter)
     {
+    }
+
+    internal OptionEntry(
+        string ownerModGuid,
+        string section,
+        string key,
+        T defaultValue,
+        Func<string, T> parser,
+        Func<T, string> formatter)
+    {
+        this.ownerModGuid = OptionRegistry.NormalizeOwner(ownerModGuid);
         Section = section;
         Key = key;
         DefaultValue = defaultValue;
         this.parser = parser;
         this.formatter = formatter;
-        cachedValue = parser(DspCore.Options.GetString(section, key));
-        DspCore.Options.SubscribeChanged(section, key, OnRawValueChanged);
+        cachedValue = parser(DspCore.Options.GetStringForOwner(this.ownerModGuid, section, key));
+        DspCore.Options.SubscribeChanged(this.ownerModGuid, section, key, OnRawValueChanged);
     }
 
     /// <summary>
@@ -54,13 +67,13 @@ public sealed class OptionEntry<T>
     /// </summary>
     public T Value
     {
-        get => parser(DspCore.Options.GetString(Section, Key));
+        get => parser(DspCore.Options.GetStringForOwner(ownerModGuid, Section, Key));
         set
         {
             var formatted = formatter(value);
-            if (!OptionRuntime.SetString(Section, Key, formatted))
+            if (!OptionRuntime.SetString(ownerModGuid, Section, Key, formatted))
             {
-                DspCore.Options.SetFallbackValue(Section, Key, formatted);
+                DspCore.Options.SetFallbackValue(ownerModGuid, Section, Key, formatted);
             }
         }
     }

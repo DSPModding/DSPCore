@@ -1,10 +1,13 @@
 # 配置项
 
-Options 模块让模组声明简单配置项，由 DSPCore 统一绑定到 BepInEx `ConfigFile`，并提供 原版设置窗口内的 DSPCore 分页。公开表面包含 `Options.Page(...).Section(...)` 页面上下文入口、`String`、`Bool`、`Int`、`Float`、`Enum`、`IntRange`、`FloatRange` 短入口、底层字符串注册、设置页面描述、设置版本描述、配置导入/导出和 `Options.OpenWindow()`。
+Options 模块让模组声明简单配置项，由 DSPCore 统一绑定到 BepInEx `ConfigFile`，并提供原版设置窗口内的 DSPCore 分页。公开表面包含 `Options.Page(...).Section(...)` 页面上下文入口、`Options.Scope(...)` 模组作用域注册表、`String`、`Bool`、`Int`、`Float`、`Enum`、`IntRange`、`FloatRange` 短入口、底层字符串注册、设置页面描述、设置版本描述、配置导入/导出和 `Options.OpenWindow()`。
 
 ## 这个模块带来什么便利
 
 - 模组可以在作者侧声明配置项，不需要拿到 DSPCore 插件实例。
+- 配置项按所属模组 GUID 隔离：不同模组可以使用相同的配置分区、配置键和页面 ID，互不覆盖配置值、页面描述、版本和变更监听。
+- 通过 `Options.Page(...)` / `OptionSection` 或 `ModContext` 注册时自动带上页面所属模组 GUID；直接操作注册表时可用 `Options.Scope(ownerModGuid)` 取得稳定的模组作用域视图。
+- 模组可以把自己的配置分区绑定到独立的 BepInEx `ConfigFile`，使用 `Options.UseConfigFile(ownerModGuid, section, config)`。
 - 简单配置可以用 `Options.Bool(...)`、`Options.IntRange(...)`、`Options.Enum(...)` 这类短入口一次完成注册和读取；同一设置页面下有多行配置时，先用 `Options.Page(...).Section(...)` 固定页面和分区，再在 `OptionSection` 上调用同名短入口。
 - 需要显示名、排序或重置按钮时，仍用同名方法传入 `OptionUi`；页面上下文会自动携带 `PageId`。
 - DSPCore 启动后会绑定已注册配置项；启动后新增的配置项也会立即绑定。
@@ -57,6 +60,27 @@ bool enabled = Options.Bool(
 
 `OptionUi.PageId` 控制原版设置窗口内的 DSPCore 分页里的分组；使用 `OptionPage` 或 `OptionSection` 时，页面 ID 由上下文覆盖。`OptionUi.DisplayName` 控制玩家看到的行标题；`OptionUi.Order` 控制同页内排序；`OptionUi.CanReset` 控制是否显示 Reset 按钮。没有这些需求时继续使用最短重载。
 
+## 功能：按模组隔离配置项
+
+```csharp
+OptionSection alpha = Options
+    .Page("settings", "mod.alpha", "Alpha Settings")
+    .Section("config");
+OptionSection beta = Options
+    .Page("settings", "mod.beta", "Beta Settings")
+    .Section("config");
+
+var alphaMessage = alpha.BindBool("ShowMessageBox", true, "Alpha message toggle.");
+var betaMessage = beta.BindBool("ShowMessageBox", false, "Beta message toggle.");
+
+OptionRegistry alphaScope = Options.Scope("mod.alpha");
+bool alphaValue = alphaScope.GetBool("config", "ShowMessageBox", true);
+```
+
+`Options.Page(...)`、`OptionPage` 和 `OptionSection` 会把页面所属的 `OwnerModGuid` 写到注册的配置项上。`OptionRegistry` 内部按 `(OwnerModGuid, Section, Key)` 索引配置项，按 `(OwnerModGuid, PageId)` 索引页面，按 `OwnerModGuid` 索引设置版本。`Options.Scope(ownerModGuid)` 返回按模组过滤的快照和查询视图，导出/导入也只作用于该模组注册的配置项。
+
+在绑定前用 `Options.UseConfigFile(ownerModGuid, section, config)` 指定模组自己的文件，文件中会保留原分区名。`mod.OptionsSection(...)` 会自动完成绑定。模组共用 DSPCore 文件时，分区名为 `guid.section`。只传分区和键的旧查询优先读取无归属条目，其次读取最先登记的模组。遇到重名键时请通过模组作用域查询。
+
 ## 功能：配置导入和导出
 
 ```csharp
@@ -64,7 +88,7 @@ string text = Options.ExportText();
 OptionImportReport report = Options.ImportText(text);
 ```
 
-`ExportValues()` 会返回 `OptionValueSnapshot` 集合，适合给其他系统直接消费。`ExportText()` 会生成可复制、可保存的文本；`ImportText(...)` 只会写入当前已经注册并已绑定到 BepInEx config 的配置项。未知 key、格式错误行或当前无法写入的项会进入 `OptionImportReport.SkippedKeys`。
+`ExportValues()` 会返回带 `OwnerModGuid` 的 `OptionValueSnapshot` 集合，适合给其他系统直接消费；在模组作用域注册表上调用时只导出该模组的配置项，全局调用会导出所有配置项并保留每个配置项的所属模组。`ExportText()` 会生成可复制、可保存的文本，带所属模组的条目会追加一列 Base64 编码的模组 GUID，旧的三列文本仍可导入。`ImportText(...)` / `ImportValues(...)` 只会写入当前已经注册并已绑定到 BepInEx config 的配置项；作用域导入会按快照所属模组定位条目。未知 key、格式错误行或当前无法写入的项会进入 `OptionImportReport.SkippedKeys`。
 
 ## 功能：打开原版设置窗口内的 DSPCore 分页
 
@@ -85,6 +109,8 @@ Options.OpenWindow();
 - 文本导出格式用于 DSPCore 自己的 `ImportText(...)` 回读，不作为人工编辑格式承诺。
 - 导入只覆盖已注册配置项，不会创建新的配置 descriptor。
 - 配置 key 应保持稳定，避免玩家本地配置失效。
+- 不同模组相同 `Section` 和 `Key` 的配置项彼此隔离；普通无归属注册的 `Options.GetString(...)` 等旧入口保持兼容，单个匹配时会解析到该作用域配置项，多个模组使用相同 `Section` 和 `Key` 时应通过对应的 `Options.Scope(ownerModGuid)` 或页面/分区上下文查询。
+- `OptionRegistry.GetAll()`、`GetPages()`、`GetVersions()` 返回快照集合；全局注册表返回所有配置项，作用域注册表只返回该模组条目。
 
 ## 示例
 

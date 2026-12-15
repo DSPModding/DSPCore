@@ -29,3 +29,8 @@ grep -qF 'NebulaProtoIdHandshake.Version' "$plugin"
 grep -qF 'NebulaProtoIdHandshake.Matches' "$plugin"
 grep -qF 'NebulaProtoIdHandshake.Export' "$plugin"
 grep -qF 'NebulaProtoIdHandshake.Import' "$plugin"
+for event in Request Finished; do
+    for op in '+' '-'; do
+        grep -qF "NebulaModAPI.OnPlanetLoad$event $op= Multiplayer.NotifyPlanetLoad$event;" "$plugin"
+    done
+done

@@ -64,17 +64,46 @@ internal static class ModelRuntime
 
     private static bool ApplyDescriptor(ModelDescriptor descriptor, List<ModelProto> list, Dictionary<int, int> indices)
     {
-        if (!indices.TryGetValue(descriptor.SourceModelIndex, out var sourceIndex))
+        ModelProto clone;
+        if (descriptor.PrefabPath != null)
         {
-            DspCore.Logger?.LogWarning($"DSPCore model source {descriptor.SourceModelIndex} was not found.");
-            return false;
+            if (indices.ContainsKey(descriptor.ModelIndex)) throw new InvalidOperationException($"Model {descriptor.ModelIndex} already exists.");
+            clone = new ModelProto { ID = descriptor.ModelIndex, PrefabPath = descriptor.PrefabPath, Name = descriptor.PrefabPath, SID = descriptor.PrefabPath };
+            descriptor.ConfigureModel?.Invoke(clone);
+            if (!VirtualIconRegistry.TryResolveAsset(clone.PrefabPath, typeof(UnityEngine.GameObject), out _))
+                throw new InvalidOperationException($"Missing mounted prefab {clone.PrefabPath}.");
+            clone.Preload();
+            if (clone.prefabDesc == null || ReferenceEquals(clone.prefabDesc, PrefabDesc.none))
+                throw new InvalidOperationException($"Model {clone.ID} cannot load {clone.PrefabPath}.");
+            if (descriptor.Materials is { Length: > 0 } materials)
+            {
+                clone.prefabDesc.materials = (UnityEngine.Material[])materials.Clone();
+                if (clone.prefabDesc.lodMaterials is { Length: > 0 } layers) layers[0] = clone.prefabDesc.materials;
+            }
         }
-
-        var source = list[sourceIndex];
-        var clone = CloneModel(source, descriptor.ModelIndex);
-        descriptor.ConfigureModel?.Invoke(clone);
+        else
+        {
+            if (!indices.TryGetValue(descriptor.SourceModelIndex, out var sourceIndex))
+            {
+                DspCore.Logger?.LogWarning($"DSPCore model source {descriptor.SourceModelIndex} was not found.");
+                return false;
+            }
+            clone = CloneModel(list[sourceIndex], descriptor.ModelIndex);
+            descriptor.ConfigureModel?.Invoke(clone);
+        }
         if (clone.ID != descriptor.ModelIndex) throw new InvalidOperationException("Model configuration changed the assigned ID.");
-        if (clone.prefabDesc != null) descriptor.ConfigurePrefab?.Invoke(clone.prefabDesc);
+        if (clone.prefabDesc != null)
+        {
+            descriptor.ConfigurePrefab?.Invoke(clone.prefabDesc);
+            if (descriptor.MaterialOverrides.Count != 0)
+            {
+                MaterialOverrideRuntime.Apply(clone.prefabDesc, descriptor.MaterialOverrides, clone.ID);
+            }
+        }
+        else if (descriptor.MaterialOverrides.Count != 0)
+        {
+            throw new InvalidOperationException($"Model {clone.ID} has no prefab for material overrides.");
+        }
 
         if (indices.TryGetValue(descriptor.ModelIndex, out var index))
         {

@@ -2,7 +2,7 @@
 
 `Builders` 在 `ProtoPhaseContext` 上提供类似异星工厂（Factorio）的**字符串 ID 优先**流式构建体验，大幅减少创建物品、克隆建筑（联动模型与预制体）、配方和科技时的模板代码与隐式空字段坑。
 
-`data.CreateItem("chip").CargoColors(face, side).StackSize(100)` 可为稳定 ID 物品设置传送带货物配色。`CargoColors` 返回同一构建器，和 `ItemProto.SetCargoColors` 共用设置。
+`data.CreateItem("chip").CargoColors(face, side).StackSize(100)` 可为稳定 ID 物品设置传送带货物配色；`.CargoIconDesc(material)` 可传入完整 `IconToolNew.IconDesc` 材质参数。两个方法都返回同一构建器，并分别和 `ItemProto.SetCargoColors`、`ItemProto.SetCargoIconDesc` 共用设置。
 
 ## 解决什么问题
 

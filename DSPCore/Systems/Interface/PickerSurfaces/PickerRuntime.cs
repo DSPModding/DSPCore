@@ -394,7 +394,7 @@ internal static class PickerRuntime
             return false;
         }
 
-        if (filter != ERecipeType.None && filter != recipe.Type)
+        if (filter != ERecipeType.None && !RecipeTypeRuntime.CanMachineTypeUseRecipeType(filter, recipe.Type))
         {
             return false;
         }
@@ -540,7 +540,9 @@ internal static class PickerRuntime
         {
             if (IsIntConstant(instruction, DefaultSignalPickerColumns))
             {
-                yield return new CodeInstruction(OpCodes.Ldarg_0);
+                instruction.opcode = OpCodes.Ldarg_0;
+                instruction.operand = null;
+                yield return instruction;
                 yield return new CodeInstruction(OpCodes.Call, GetRuntimeColumnCountMethod);
                 continue;
             }
@@ -555,14 +557,18 @@ internal static class PickerRuntime
         {
             if (IsIntConstant(instruction, DefaultSignalPickerColumns))
             {
-                yield return new CodeInstruction(OpCodes.Ldarg_0);
+                instruction.opcode = OpCodes.Ldarg_0;
+                instruction.operand = null;
+                yield return instruction;
                 yield return new CodeInstruction(OpCodes.Call, GetRuntimeColumnCountMethod);
                 continue;
             }
 
             if (IsIntConstant(instruction, DefaultSignalPickerRows))
             {
-                yield return new CodeInstruction(OpCodes.Ldarg_0);
+                instruction.opcode = OpCodes.Ldarg_0;
+                instruction.operand = null;
+                yield return instruction;
                 yield return new CodeInstruction(OpCodes.Call, GetRuntimeRowCountMethod);
                 continue;
             }

@@ -16,7 +16,7 @@ internal static class RecipeTypeRuntime
     public static void Apply()
     {
         RecipeToTypes.Clear();
-        foreach (var descriptor in DspCore.GameEnums.GetAll())
+        foreach (var descriptor in DspCore.GameEnums.GetRecipeTypes())
         {
             DspCore.GameEnums.GetOrAssignRuntimeId(descriptor.Id);
             if (descriptor.RecipeIds == null)
@@ -24,6 +24,7 @@ internal static class RecipeTypeRuntime
                 continue;
             }
 
+            var recipeType = (ERecipeType)(descriptor.CustomEnumValue ?? GameEnums.CustomRecipeTypeValue);
             foreach (var recipeId in descriptor.RecipeIds)
             {
                 var recipe = LDB.recipes.Select(recipeId);
@@ -33,7 +34,7 @@ internal static class RecipeTypeRuntime
                     continue;
                 }
 
-                recipe.Type = (ERecipeType)GameEnums.CustomRecipeTypeValue;
+                recipe.Type = recipeType;
                 if (!RecipeToTypes.TryGetValue(recipeId, out var descriptors))
                 {
                     descriptors = new List<RecipeTypeDescriptor>();
@@ -43,6 +44,16 @@ internal static class RecipeTypeRuntime
                 descriptors.Add(descriptor);
             }
         }
+    }
+
+    public static bool CanMachineTypeUseRecipeType(ERecipeType machineType, ERecipeType recipeType)
+    {
+        if (machineType == recipeType)
+        {
+            return true;
+        }
+
+        return AcceptsByRegisteredMatcher(machineType, recipeType);
     }
 
     public static bool CanAssemblerUseRecipe(int assemblerEntityId, int recipeId, PlanetFactory? factory = null)
@@ -59,23 +70,28 @@ internal static class RecipeTypeRuntime
         }
 
         var protoId = resolvedFactory.entityPool[assemblerEntityId].protoId;
-        var hasRestriction = false;
+        var machineProto = LDB.items?.Select(protoId);
+        var machineType = machineProto?.prefabDesc?.assemblerRecipeType ?? ERecipeType.None;
+        var recipeType = LDB.recipes?.Select(recipeId)?.Type
+            ?? (ERecipeType)(descriptors[descriptors.Count - 1].CustomEnumValue ?? GameEnums.CustomRecipeTypeValue);
+        bool unrestricted = false;
         for (var i = 0; i < descriptors.Count; i++)
         {
             var descriptor = descriptors[i];
             if (descriptor.AssemblerItemIds == null || descriptor.AssemblerItemIds.Count == 0)
             {
-                return true;
+                unrestricted = true;
+                continue;
             }
 
-            hasRestriction = true;
             if (descriptor.AssemblerItemIds.Contains(protoId))
             {
                 return true;
             }
         }
 
-        return !hasRestriction;
+        return (unrestricted && (recipeType == (ERecipeType)GameEnums.CustomRecipeTypeValue || machineType == recipeType))
+            || AcceptsByRegisteredMatcher(machineType, recipeType);
     }
 
     public static bool CanAssemblerUseRecipe(int assemblerEntityId, int recipeId, SignData[]? signPool)
@@ -136,6 +152,24 @@ internal static class RecipeTypeRuntime
     public static void PopScopedFactory(PlanetFactory? previous)
     {
         scopedFactory = previous;
+    }
+
+    internal static bool AcceptsByRegisteredMatcher(ERecipeType machineType, ERecipeType recipeType)
+    {
+        if (machineType == ERecipeType.None || !DspCore.GameEnums.TryGetRecipeTypeMatcher(machineType, out var accepts))
+        {
+            return false;
+        }
+
+        try
+        {
+            return accepts(recipeType);
+        }
+        catch (Exception ex)
+        {
+            DspCore.Errors.ReportException("DSPCore.GameEnums", ex);
+            return false;
+        }
     }
 
     private static PlanetFactory? ResolveFactoryBySignPool(SignData[]? signPool)

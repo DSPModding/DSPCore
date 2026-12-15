@@ -9,6 +9,9 @@ namespace DSPCore;
 /// </summary>
 public static class Icons
 {
+    /// <summary>按物品编号登记货物材质。Registers a cargo material by item ID.</summary>
+    public static void RegisterCargoIconDesc(int itemId, IconToolNew.IconDesc desc) => CargoIconColors.Register(itemId, desc);
+
     /// <summary>
     /// 从 Unity Resources 路径注册一个图标。
     /// Registers an icon from a Unity Resources path.

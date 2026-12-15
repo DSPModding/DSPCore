@@ -50,6 +50,13 @@ public sealed class ItemProtoBuilder
         return this;
     }
 
+    /// <summary>设置传送带货物的完整材质参数。Sets the full cargo material parameters.</summary>
+    public ItemProtoBuilder CargoIconDesc(IconToolNew.IconDesc desc)
+    {
+        Proto.SetCargoIconDesc(desc);
+        return this;
+    }
+
     /// <summary>
     /// 设置物品堆叠上限。
     /// Sets the item's stack size.

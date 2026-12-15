@@ -461,6 +461,7 @@ internal static class SaveRuntimePatches
     internal static void GameDataDestroy(GameData __instance)
     {
         if (!ReferenceEquals(__instance, GameMain.data)) return;
+        MultiplayerRuntime.ClearPlanetLoads();
         SaveRuntime.CloseLoadStream();
         EntityLifecycleRuntime.ClearAllState();
         PlanetLifecycleRuntime.ClearAllState();

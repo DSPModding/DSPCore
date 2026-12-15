@@ -14,4 +14,8 @@ public sealed record MultiplayerPlanetDataDescriptor(
     string RequestId,
     string OwnerModGuid,
     Func<int, byte[]> ExportPlanetData,
-    Action<int, byte[]> ImportPlanetData);
+    Action<int, byte[]> ImportPlanetData)
+{
+    /// <summary>在客户端加载星球时自动请求数据。Requests data automatically when a client loads the planet.</summary>
+    public bool AutoSyncOnPlanetLoad { get; init; }
+}

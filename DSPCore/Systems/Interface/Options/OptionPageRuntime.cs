@@ -54,12 +54,12 @@ internal static class OptionPageRuntime
     {
         foreach (var option in DspCore.Options.GetAll())
         {
-            if (!UiOptionPageHost.IsRenderableOption(option) || !PendingValues.TryGetValue(OptionRegistry.KeyOf(option.Section, option.Key), out var value))
+            if (!UiOptionPageHost.IsRenderableOption(option) || !PendingValues.TryGetValue(OptionRegistry.KeyOf(option.OwnerModGuid, option.Section, option.Key), out var value))
             {
                 continue;
             }
 
-            OptionRuntime.SetString(option.Section, option.Key, value);
+            OptionRuntime.SetString(option.OwnerModGuid, option.Section, option.Key, value);
         }
 
         PendingValues.Clear();
@@ -72,23 +72,23 @@ internal static class OptionPageRuntime
 
     internal static string GetPendingValue(OptionDescriptor option)
     {
-        return PendingValues.TryGetValue(OptionRegistry.KeyOf(option.Section, option.Key), out var value)
+        return PendingValues.TryGetValue(OptionRegistry.KeyOf(option.OwnerModGuid, option.Section, option.Key), out var value)
             ? value
-            : DspCore.Options.GetString(option.Section, option.Key);
+            : DspCore.Options.GetStringForOwner(option.OwnerModGuid, option.Section, option.Key);
     }
 
     internal static void SetPendingValue(OptionDescriptor option, string value)
     {
         if (option.ApplyImmediately)
         {
-            OptionRuntime.SetString(option.Section, option.Key, value);
+            OptionRuntime.SetString(option.OwnerModGuid, option.Section, option.Key, value);
             return;
         }
 
-        PendingValues[OptionRegistry.KeyOf(option.Section, option.Key)] = value;
+        PendingValues[OptionRegistry.KeyOf(option.OwnerModGuid, option.Section, option.Key)] = value;
     }
 
-    private static readonly Dictionary<string, string> PendingValues = new(StringComparer.Ordinal);
+    private static readonly Dictionary<(string Owner, string Section, string Key), string> PendingValues = new();
 
     private static void EnsureTab(UIOptionWindow window)
     {
@@ -257,13 +257,21 @@ internal static class OptionPageRuntime
 
         private static List<PageRow> BuildRows()
         {
-            var pages = DspCore.Options.GetPages()
+            var pageDescriptors = DspCore.Options.GetPages()
                 .OrderBy(page => page.Order)
                 .ThenBy(page => page.PageId, StringComparer.Ordinal)
-                .ToDictionary(page => page.PageId, page => page, StringComparer.Ordinal);
+                .ToArray();
+            var pages = pageDescriptors.ToDictionary(page => (page.OwnerModGuid, page.PageId));
+            OptionPageDescriptor ResolvePage(string ownerModGuid, string pageId)
+            {
+                if (pages.TryGetValue((ownerModGuid, pageId), out var page)) return page;
+                return string.IsNullOrEmpty(ownerModGuid) ? pageDescriptors.FirstOrDefault(p => p.PageId == pageId) : null;
+            }
+
             var options = DspCore.Options.GetAll()
                 .Where(IsRenderableOption)
-                .OrderBy(option => pages.TryGetValue(option.PageId ?? string.Empty, out var page) ? page.Order : int.MaxValue)
+                .OrderBy(option => ResolvePage(option.OwnerModGuid, option.PageId ?? string.Empty)?.Order ?? int.MaxValue)
+                .ThenBy(option => option.OwnerModGuid, StringComparer.Ordinal)
                 .ThenBy(option => option.PageId ?? string.Empty, StringComparer.Ordinal)
                 .ThenBy(option => option.Order)
                 .ThenBy(option => option.Section, StringComparer.Ordinal)
@@ -275,10 +283,10 @@ internal static class OptionPageRuntime
             }
 
             return options
-                .GroupBy(option => option.PageId ?? string.Empty, StringComparer.Ordinal)
+                .GroupBy(option => (Owner: option.OwnerModGuid ?? string.Empty, PageId: option.PageId ?? string.Empty))
                 .SelectMany(group =>
                 {
-                    pages.TryGetValue(group.Key, out var page);
+                    var page = ResolvePage(group.Key.Owner, group.Key.PageId);
                     var rows = new List<PageRow> { new GroupRow(page?.Title ?? OptionText.General) };
                     rows.AddRange(group.Select(option => new OptionRow(option)));
                     return rows;
@@ -321,7 +329,7 @@ internal static class OptionPageRuntime
                 AddButton(parent, width - ResetWidth, y + RowHeight * 0.5f, ResetWidth, OptionText.Reset, () =>
                 {
                     SetPendingValue(Option, Option.DefaultValue);
-                    OptionRuntime.SetString(Option.Section, Option.Key, Option.DefaultValue);
+                    OptionRuntime.SetString(Option.OwnerModGuid, Option.Section, Option.Key, Option.DefaultValue);
                     RebuildAll(parent);
                 });
             }

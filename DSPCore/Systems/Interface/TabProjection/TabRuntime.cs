@@ -28,6 +28,13 @@ internal static class TabRuntime
         Attach(window, window.recipeGroup, window.typeButton2, type => InvokeTypeClick(window, type), -95f, 50f);
     }
 
+    public static void AttachToLootFilter(UILootFilter window)
+    {
+        if (window == null || window.typeButton3 == null) return;
+        Attach(window, window.typeButton3.transform.parent, window.typeButton3, type => InvokeTypeClick(window, -type),
+            17f, -40f, slot => -slot, 70f, 4);
+    }
+
     public static void AttachToSignalPicker(UISignalPicker picker)
     {
         Attach(picker, picker.pickerTrans, picker.typeButton2, type => InvokeTypeClick(picker, ToSignalPickerType(type)), 156f, -75f, ToSignalPickerType);
@@ -48,6 +55,13 @@ internal static class TabRuntime
         foreach (var binding in bindings)
         {
             binding.Button.button.interactable = type != binding.Type;
+            binding.Button.highlighted = type == binding.Type;
+            if (owner is UILootFilter loot)
+            {
+                binding.Button.gameObject.SetActive(loot.typeButton3.gameObject.activeSelf);
+                var rect = (RectTransform)binding.Button.transform;
+                rect.anchoredPosition = new Vector2(rect.anchoredPosition.x, ((RectTransform)loot.typeButton3.transform).anchoredPosition.y);
+            }
         }
     }
 
@@ -59,7 +73,8 @@ internal static class TabRuntime
         float baseX,
         float y,
         Func<int, int>? typeMapper = null,
-        float spacing = 70f)
+        float spacing = 70f,
+        int startDisplayIndex = 3)
     {
         if (Bindings.ContainsKey(owner) || parent == null || template == null)
         {
@@ -67,7 +82,7 @@ internal static class TabRuntime
         }
 
         var bindings = new List<TabButtonBinding>();
-        var displayIndex = 3 + LegacyCoexistenceRuntime.GetExternalCustomTabCount();
+        var displayIndex = startDisplayIndex + LegacyCoexistenceRuntime.GetExternalCustomTabCount();
         foreach (var registration in DspCore.Tabs.GetRegistrations())
         {
             var tab = registration.Descriptor;
@@ -87,8 +102,10 @@ internal static class TabRuntime
             var button = buttonObject.GetComponent<Button>() ?? buttonObject.AddComponent<Button>();
             button.onClick.RemoveAllListeners();
             uiButton.button = button;
+            uiButton.data = runtimeType;
             button.onClick.AddListener((UnityAction)(() => onClick(type)));
 
+            if (owner is UILootFilter) ((RectTransform)buttonObject.transform).anchoredPosition = new Vector2(baseX + spacing * (displayIndex - 2), y);
             var label = buttonObject.GetComponentInChildren<Text>();
             if (label != null)
             {
@@ -208,6 +225,21 @@ internal static class TabRuntimePatches
     [HarmonyPostfix]
     [HarmonyPatch(typeof(UISignalTagPicker), "OnTypeButtonClick")]
     private static void SignalTagPickerType(UISignalTagPicker __instance, int type)
+    {
+        TabRuntime.Select(__instance, type);
+    }
+
+    [HarmonyPostfix]
+    [HarmonyAfter(LegacyPluginGuids.CommonApi)]
+    [HarmonyPatch(typeof(UILootFilter), "_OnCreate")]
+    private static void LootFilterCreate(UILootFilter __instance)
+    {
+        TabRuntime.AttachToLootFilter(__instance);
+    }
+
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(UILootFilter), "OnTypeButtonClick")]
+    private static void LootFilterType(UILootFilter __instance, int type)
     {
         TabRuntime.Select(__instance, type);
     }

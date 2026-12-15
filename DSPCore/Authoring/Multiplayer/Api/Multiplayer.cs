@@ -6,7 +6,7 @@ namespace DSPCore;
 /// 可选联机桥能力的短入口。
 /// Short entry point for optional multiplayer bridge capabilities.
 /// </summary>
-public static class Multiplayer
+public static partial class Multiplayer
 {
     /// <summary>
     /// 当前运行环境是否检测到 Nebula。
@@ -173,7 +173,7 @@ public static class Multiplayer
             DspCore.Multiplayer.GetAll(),
             DspCore.Multiplayer.GetRelays(),
             DspCore.Multiplayer.GetPlanetDataRequests(),
-            DspCore.Multiplayer.GetClientSaveInitializers());
+            DspCore.Multiplayer.GetClientSaveInitializers()) { ModSyncs = DspCore.Multiplayer.GetModSyncs() };
     }
 
     /// <summary>

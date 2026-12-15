@@ -15,6 +15,17 @@ public static class Options
     private const string ExportHeader = "# DSPCore options export v1";
 
     /// <summary>
+    /// 获取指定模组 GUID 的配置项作用域注册表。
+    /// Gets a mod-scoped option registry for the specified mod GUID.
+    /// </summary>
+    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
+    /// <returns>模组作用域注册表。Mod-scoped registry.</returns>
+    public static OptionRegistry Scope(string ownerModGuid)
+    {
+        return DspCore.Options.Scope(ownerModGuid);
+    }
+
+    /// <summary>
     /// 注册并读取一个字符串配置项。
     /// Registers and reads a string option.
     /// </summary>
@@ -43,8 +54,8 @@ public static class Options
     public static string String(string section, string key, string defaultValue, string description, OptionUi? ui)
     {
         var metadata = ui ?? OptionUi.Empty;
-        Register(section, key, defaultValue, description, metadata.PageId, displayName: metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset);
-        return GetString(section, key);
+        RegisterOwned(metadata.OwnerModGuid, section, key, defaultValue, description, metadata.PageId, displayName: metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset);
+        return DspCore.Options.GetStringForOwner(metadata.OwnerModGuid, section, key);
     }
 
     /// <summary>
@@ -76,8 +87,8 @@ public static class Options
     public static bool Bool(string section, string key, bool defaultValue, string description, OptionUi? ui)
     {
         var metadata = ui ?? OptionUi.Empty;
-        Register(section, key, defaultValue.ToString(), description, metadata.PageId, OptionValueKind.Bool, metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset);
-        return GetBool(section, key, defaultValue);
+        RegisterOwned(metadata.OwnerModGuid, section, key, defaultValue.ToString(), description, metadata.PageId, OptionValueKind.Bool, metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset);
+        return bool.TryParse(DspCore.Options.GetStringForOwner(metadata.OwnerModGuid, section, key), out var value) ? value : defaultValue;
     }
 
     /// <summary>
@@ -109,8 +120,8 @@ public static class Options
     public static int Int(string section, string key, int defaultValue, string description, OptionUi? ui)
     {
         var metadata = ui ?? OptionUi.Empty;
-        Register(section, key, defaultValue.ToString(CultureInfo.InvariantCulture), description, metadata.PageId, OptionValueKind.Int, metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset);
-        return GetInt(section, key, defaultValue);
+        RegisterOwned(metadata.OwnerModGuid, section, key, defaultValue.ToString(CultureInfo.InvariantCulture), description, metadata.PageId, OptionValueKind.Int, metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset);
+        return int.TryParse(DspCore.Options.GetStringForOwner(metadata.OwnerModGuid, section, key), out var value) ? value : defaultValue;
     }
 
     /// <summary>
@@ -142,8 +153,8 @@ public static class Options
     public static float Float(string section, string key, float defaultValue, string description, OptionUi? ui)
     {
         var metadata = ui ?? OptionUi.Empty;
-        Register(section, key, defaultValue.ToString(CultureInfo.InvariantCulture), description, metadata.PageId, OptionValueKind.Float, metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset);
-        return GetFloat(section, key, defaultValue);
+        RegisterOwned(metadata.OwnerModGuid, section, key, defaultValue.ToString(CultureInfo.InvariantCulture), description, metadata.PageId, OptionValueKind.Float, metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset);
+        return ParseFloat(DspCore.Options.GetStringForOwner(metadata.OwnerModGuid, section, key), defaultValue);
     }
 
     /// <summary>
@@ -189,11 +200,12 @@ public static class Options
         DspCore.Options.Register(new OptionDescriptor(section, key, defaultValue.ToString(), description, metadata.PageId,
             OptionValueKind.Enum, metadata.DisplayName, System.Enum.GetNames(typeof(TEnum)))
         {
+            OwnerModGuid = metadata.OwnerModGuid,
             Order = metadata.Order,
             CanReset = metadata.CanReset,
             ApplyImmediately = metadata.ApplyImmediately
         });
-        return GetEnum(section, key, defaultValue);
+        return GetEnumForOwner(metadata.OwnerModGuid, section, key, defaultValue);
     }
 
     /// <summary>
@@ -256,7 +268,8 @@ public static class Options
         int step = 1)
     {
         var metadata = ui ?? OptionUi.Empty;
-        Register(
+        RegisterOwned(
+            metadata.OwnerModGuid,
             section,
             key,
             defaultValue.ToString(CultureInfo.InvariantCulture),
@@ -269,7 +282,9 @@ public static class Options
             step: Math.Max(1, step),
             order: metadata.Order,
             canReset: metadata.CanReset);
-        return Math.Min(maximum, Math.Max(minimum, GetInt(section, key, defaultValue)));
+        var text = DspCore.Options.GetStringForOwner(metadata.OwnerModGuid, section, key);
+        var parsed = int.TryParse(text, out var value) ? value : defaultValue;
+        return Math.Min(maximum, Math.Max(minimum, parsed));
     }
 
     /// <summary>
@@ -332,7 +347,8 @@ public static class Options
         float step = 0f)
     {
         var metadata = ui ?? OptionUi.Empty;
-        Register(
+        RegisterOwned(
+            metadata.OwnerModGuid,
             section,
             key,
             defaultValue.ToString(CultureInfo.InvariantCulture),
@@ -345,7 +361,8 @@ public static class Options
             step: step,
             order: metadata.Order,
             canReset: metadata.CanReset);
-        return Math.Min(maximum, Math.Max(minimum, GetFloat(section, key, defaultValue)));
+        var value = ParseFloat(DspCore.Options.GetStringForOwner(metadata.OwnerModGuid, section, key), defaultValue);
+        return Math.Min(maximum, Math.Max(minimum, value));
     }
 
     /// <summary>
@@ -380,8 +397,29 @@ public static class Options
         int order = 0,
         bool canReset = false)
     {
+        RegisterOwned(string.Empty, section, key, defaultValue, description, pageId, kind, displayName, choices,
+            minimum, maximum, step, order, canReset);
+    }
+
+    private static void RegisterOwned(
+        string ownerModGuid,
+        string section,
+        string key,
+        string defaultValue,
+        string description,
+        string? pageId = null,
+        OptionValueKind kind = OptionValueKind.String,
+        string? displayName = null,
+        string[]? choices = null,
+        float? minimum = null,
+        float? maximum = null,
+        float? step = null,
+        int order = 0,
+        bool canReset = false)
+    {
         DspCore.Options.Register(new OptionDescriptor(section, key, defaultValue, description, pageId, kind, displayName, choices, minimum, maximum, step)
         {
+            OwnerModGuid = OptionRegistry.NormalizeOwner(ownerModGuid),
             Order = order,
             CanReset = canReset
         });
@@ -413,10 +451,19 @@ public static class Options
     /// <returns>配置值快照。Option value snapshots.</returns>
     public static IReadOnlyList<OptionValueSnapshot> ExportValues()
     {
-        return DspCore.Options.GetAll()
-            .OrderBy(option => option.Section, StringComparer.Ordinal)
+        return ExportValues(DspCore.Options);
+    }
+
+    internal static IReadOnlyList<OptionValueSnapshot> ExportValues(OptionRegistry registry)
+    {
+        return registry.GetAll()
+            .OrderBy(option => option.OwnerModGuid, StringComparer.Ordinal)
+            .ThenBy(option => option.Section, StringComparer.Ordinal)
             .ThenBy(option => option.Key, StringComparer.Ordinal)
-            .Select(option => new OptionValueSnapshot(option.Section, option.Key, GetString(option.Section, option.Key)))
+            .Select(option => new OptionValueSnapshot(option.Section, option.Key, registry.GetStringForOwner(option.OwnerModGuid, option.Section, option.Key))
+            {
+                OwnerModGuid = option.OwnerModGuid ?? string.Empty
+            })
             .ToArray();
     }
 
@@ -427,15 +474,26 @@ public static class Options
     /// <returns>可传给 ImportText 的文本。Text that can be passed to ImportText.</returns>
     public static string ExportText()
     {
+        return ExportText(DspCore.Options);
+    }
+
+    internal static string ExportText(OptionRegistry registry)
+    {
         var builder = new StringBuilder();
         builder.AppendLine(ExportHeader);
-        foreach (var value in ExportValues())
+        foreach (var value in ExportValues(registry))
         {
             builder.Append(Encode(value.Section));
             builder.Append('\t');
             builder.Append(Encode(value.Key));
             builder.Append('\t');
             builder.Append(Encode(value.Value));
+            if (!string.IsNullOrEmpty(value.OwnerModGuid))
+            {
+                builder.Append('\t');
+                builder.Append(Encode(value.OwnerModGuid));
+            }
+
             builder.AppendLine();
         }
 
@@ -450,22 +508,43 @@ public static class Options
     /// <returns>导入结果。Import result.</returns>
     public static OptionImportReport ImportValues(IEnumerable<OptionValueSnapshot> values)
     {
-        var knownKeys = new HashSet<string>(
-            DspCore.Options.GetAll().Select(option => OptionRegistry.KeyOf(option.Section, option.Key)),
-            StringComparer.Ordinal);
+        return ImportValues(DspCore.Options, values);
+    }
+
+    internal static OptionImportReport ImportValues(OptionRegistry registry, IEnumerable<OptionValueSnapshot> values)
+    {
+        var descriptors = registry.GetAll();
+        var knownKeys = new HashSet<(string Owner, string Section, string Key)>(
+            descriptors.Select(option => OptionRegistry.KeyOf(option.OwnerModGuid, option.Section, option.Key)));
         var skipped = new List<string>();
         int applied = 0;
 
         foreach (var value in values)
         {
-            var key = OptionRegistry.KeyOf(value.Section, value.Key);
+            var owner = OptionRegistry.NormalizeOwner(registry.OwnerModGuid);
+            if (owner.Length != 0 && !string.IsNullOrEmpty(value.OwnerModGuid) && value.OwnerModGuid != owner)
+            {
+                skipped.Add(value.Section + "/" + value.Key + " (different owner)");
+                continue;
+            }
+            if (owner.Length == 0)
+            {
+                owner = OptionRegistry.NormalizeOwner(value.OwnerModGuid);
+            }
+
+            if (owner.Length == 0)
+            {
+                owner = registry.ResolveOwner(value.Section, value.Key);
+            }
+
+            var key = OptionRegistry.KeyOf(owner, value.Section, value.Key);
             if (!knownKeys.Contains(key))
             {
                 skipped.Add(value.Section + "/" + value.Key + " (not registered)");
                 continue;
             }
 
-            if (!OptionRuntime.SetString(value.Section, value.Key, value.Value))
+            if (!OptionRuntime.SetString(owner, value.Section, value.Key, value.Value))
             {
                 skipped.Add(value.Section + "/" + value.Key + " (not bound)");
                 continue;
@@ -485,6 +564,11 @@ public static class Options
     /// <returns>导入结果。Import result.</returns>
     public static OptionImportReport ImportText(string text)
     {
+        return ImportText(DspCore.Options, text);
+    }
+
+    internal static OptionImportReport ImportText(OptionRegistry registry, string text)
+    {
         if (string.IsNullOrEmpty(text))
         {
             return new OptionImportReport(0, 0, Array.Empty<string>());
@@ -495,26 +579,33 @@ public static class Options
         var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
         for (int i = 0; i < lines.Length; i++)
         {
-            var line = lines[i].Trim();
+            var line = lines[i];
             if (line.Length == 0 || line.StartsWith("#", StringComparison.Ordinal))
             {
                 continue;
             }
 
             var parts = line.Split('\t');
-            if (parts.Length != 3 ||
+            if ((parts.Length != 3 && parts.Length != 4) ||
                 !TryDecode(parts[0], out var section) ||
                 !TryDecode(parts[1], out var key) ||
-                !TryDecode(parts[2], out var value))
+                !TryDecode(parts[2], out var value) ||
+                (parts.Length == 4 && !TryDecode(parts[3], out _)))
             {
                 skipped.Add("line " + (i + 1).ToString(CultureInfo.InvariantCulture) + " (invalid format)");
                 continue;
             }
 
-            values.Add(new OptionValueSnapshot(section, key, value));
+            var owner = string.Empty;
+            if (parts.Length == 4)
+            {
+                TryDecode(parts[3], out owner);
+            }
+
+            values.Add(new OptionValueSnapshot(section, key, value) { OwnerModGuid = owner });
         }
 
-        var report = ImportValues(values);
+        var report = ImportValues(registry, values);
         if (skipped.Count == 0)
         {
             return report;
@@ -642,7 +733,19 @@ public static class Options
     /// <param name="config">模组的 BepInEx ConfigFile。The mod's BepInEx ConfigFile.</param>
     public static void UseConfigFile(string section, BepInEx.Configuration.ConfigFile config)
     {
-        OptionRuntime.RegisterSectionConfig(section, config);
+        OptionRuntime.RegisterSectionConfig(string.Empty, section, config);
+    }
+
+    /// <summary>
+    /// 为指定模组和配置分区绑定模组独立的 BepInEx ConfigFile。
+    /// Binds a dedicated BepInEx ConfigFile to a mod and section.
+    /// </summary>
+    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
+    /// <param name="section">配置分区。Config section.</param>
+    /// <param name="config">模组的 BepInEx ConfigFile。The mod's BepInEx ConfigFile.</param>
+    public static void UseConfigFile(string ownerModGuid, string section, BepInEx.Configuration.ConfigFile config)
+    {
+        OptionRuntime.RegisterSectionConfig(OptionRegistry.NormalizeOwner(ownerModGuid), section, config);
     }
 
     /// <summary>
@@ -652,7 +755,7 @@ public static class Options
     public static OptionEntry<string> BindString(string section, string key, string defaultValue, string description, OptionUi? ui = null)
     {
         String(section, key, defaultValue, description, ui);
-        return new OptionEntry<string>(section, key, defaultValue, raw => raw ?? defaultValue, value => value ?? string.Empty);
+        return new OptionEntry<string>(ui?.OwnerModGuid ?? string.Empty, section, key, defaultValue, raw => raw ?? defaultValue, value => value ?? string.Empty);
     }
 
     /// <summary>
@@ -663,6 +766,7 @@ public static class Options
     {
         Bool(section, key, defaultValue, description, ui);
         return new OptionEntry<bool>(
+            ui?.OwnerModGuid ?? string.Empty,
             section,
             key,
             defaultValue,
@@ -678,6 +782,7 @@ public static class Options
     {
         Int(section, key, defaultValue, description, ui);
         return new OptionEntry<int>(
+            ui?.OwnerModGuid ?? string.Empty,
             section,
             key,
             defaultValue,
@@ -693,6 +798,7 @@ public static class Options
     {
         Float(section, key, defaultValue, description, ui);
         return new OptionEntry<float>(
+            ui?.OwnerModGuid ?? string.Empty,
             section,
             key,
             defaultValue,
@@ -709,6 +815,7 @@ public static class Options
     {
         Enum(section, key, defaultValue, description, ui);
         return new OptionEntry<TEnum>(
+            ui?.OwnerModGuid ?? string.Empty,
             section,
             key,
             defaultValue,
@@ -732,6 +839,7 @@ public static class Options
     {
         IntRange(section, key, defaultValue, description, minimum, maximum, ui, step);
         return new OptionEntry<int>(
+            ui?.OwnerModGuid ?? string.Empty,
             section,
             key,
             defaultValue,
@@ -759,6 +867,7 @@ public static class Options
     {
         FloatRange(section, key, defaultValue, description, minimum, maximum, ui, step);
         return new OptionEntry<float>(
+            ui?.OwnerModGuid ?? string.Empty,
             section,
             key,
             defaultValue,
@@ -782,7 +891,13 @@ public static class Options
     public static TEnum GetEnum<TEnum>(string section, string key, TEnum fallback)
         where TEnum : struct, System.Enum
     {
-        var text = DspCore.Options.GetString(section, key);
+        return GetEnumForOwner(DspCore.Options.ResolveOwner(section, key), section, key, fallback);
+    }
+
+    private static TEnum GetEnumForOwner<TEnum>(string ownerModGuid, string section, string key, TEnum fallback)
+        where TEnum : struct, System.Enum
+    {
+        var text = DspCore.Options.GetStringForOwner(ownerModGuid, section, key);
         if (System.Enum.TryParse<TEnum>(text, true, out var value))
         {
             var names = System.Enum.GetNames(typeof(TEnum));
@@ -793,5 +908,15 @@ public static class Options
         }
 
         return fallback;
+    }
+
+    private static float ParseFloat(string text, float fallback)
+    {
+        if (float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var invariantValue))
+        {
+            return invariantValue;
+        }
+
+        return float.TryParse(text, out var value) ? value : fallback;
     }
 }

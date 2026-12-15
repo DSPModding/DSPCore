@@ -1,10 +1,13 @@
 # Options
 
-The Options module lets mods declare simple options that DSPCore binds to the BepInEx `ConfigFile`, and provides a DSPCore tab inside the vanilla option window. The public surface includes the `Options.Page(...).Section(...)` page context entry, `String`, `Bool`, `Int`, `Float`, `Enum`, `IntRange`, and `FloatRange` short entries, lower-level string registration, option page descriptors, settings version descriptors, option import/export, and `Options.OpenWindow()`.
+The Options module lets mods declare simple options that DSPCore binds to the BepInEx `ConfigFile`, and provides a DSPCore tab inside the vanilla option window. The public surface includes the `Options.Page(...).Section(...)` page context entry, mod-scoped registries through `Options.Scope(...)`, `String`, `Bool`, `Int`, `Float`, `Enum`, `IntRange`, and `FloatRange` short entries, lower-level string registration, option page descriptors, settings version descriptors, option import/export, and `Options.OpenWindow()`.
 
 ## What This Module Provides
 
 - Mods can declare options from authoring code without holding the DSPCore plugin instance.
+- Options are isolated by owning mod GUID: different mods can reuse the same config section, config key, and page ID without overwriting values, page descriptors, versions, or change listeners.
+- Registering through `Options.Page(...)`, `OptionSection`, or `ModContext` automatically carries the page owner mod GUID. Direct registry code can use `Options.Scope(ownerModGuid)` for a stable mod-scoped view.
+- A mod can bind its config section to its own BepInEx `ConfigFile` through `Options.UseConfigFile(ownerModGuid, section, config)`.
 - Simple options can use short entries such as `Options.Bool(...)`, `Options.IntRange(...)`, and `Options.Enum(...)` to register and read in one call. When several rows belong to one settings page, use `Options.Page(...).Section(...)` first to fix the page and section, then call the same short entries on `OptionSection`.
 - When display names, order, or reset buttons are needed, pass `OptionUi` to the same method name. Page contexts carry `PageId` automatically.
 - DSPCore binds options registered before startup, and also binds options registered after startup.
@@ -58,6 +61,27 @@ bool enabled = Options.Bool(
 
 `OptionUi.PageId` controls grouping in the DSPCore tab inside the vanilla option window. When `OptionPage` or `OptionSection` is used, the context overrides the page id. `OptionUi.DisplayName` controls the row title shown to players. `OptionUi.Order` controls order within the page. `OptionUi.CanReset` controls whether a Reset button is shown. Use the shortest overload when those are not needed.
 
+## Capability: Mod-Scoped Options
+
+```csharp
+OptionSection alpha = Options
+    .Page("settings", "mod.alpha", "Alpha Settings")
+    .Section("config");
+OptionSection beta = Options
+    .Page("settings", "mod.beta", "Beta Settings")
+    .Section("config");
+
+var alphaMessage = alpha.BindBool("ShowMessageBox", true, "Alpha message toggle.");
+var betaMessage = beta.BindBool("ShowMessageBox", false, "Beta message toggle.");
+
+OptionRegistry alphaScope = Options.Scope("mod.alpha");
+bool alphaValue = alphaScope.GetBool("config", "ShowMessageBox", true);
+```
+
+`Options.Page(...)`, `OptionPage`, and `OptionSection` write the page owner `OwnerModGuid` onto registered option descriptors. `OptionRegistry` indexes options by `(OwnerModGuid, Section, Key)`, pages by `(OwnerModGuid, PageId)`, and versions by `OwnerModGuid`. `Options.Scope(ownerModGuid)` returns a filtered snapshot and lookup view; export and import through that view only affect that mod's registered options.
+
+Call `Options.UseConfigFile(ownerModGuid, section, config)` before binding to preserve the section name in the mod’s own file. `mod.OptionsSection(...)` does this automatically. Sections in a shared DSPCore file use `guid.section`. The legacy section-only lookup prefers an unowned entry, then the first registered owner. Use a scope for colliding keys.
+
 ## Capability: Import And Export Options
 
 ```csharp
@@ -65,7 +89,7 @@ string text = Options.ExportText();
 OptionImportReport report = Options.ImportText(text);
 ```
 
-`ExportValues()` returns `OptionValueSnapshot` entries for direct system consumption. `ExportText()` creates copyable and storable text. `ImportText(...)` only writes to options that are currently registered and bound to the BepInEx config. Unknown keys, invalid-format lines, and values that cannot be written are reported through `OptionImportReport.SkippedKeys`.
+`ExportValues()` returns `OptionValueSnapshot` entries carrying `OwnerModGuid` for direct system consumption. On a mod scope it exports only that mod's options; on the global registry it exports every option and preserves each owner. `ExportText()` creates copyable and storable text and appends a Base64-encoded owner mod GUID column for owned entries; old three-column text still imports. `ImportText(...)` / `ImportValues(...)` only write to options that are currently registered and bound to the BepInEx config, and scope imports locate entries by the snapshot owner. Unknown keys, invalid-format lines, and values that cannot be written are reported through `OptionImportReport.SkippedKeys`.
 
 ## Capability: Open The Vanilla Option Page
 
@@ -87,6 +111,8 @@ The DSPCore page inside the vanilla option window displays all registered ordina
 - The text export format is for DSPCore's own `ImportText(...)` round trip, not a promised hand-editing format.
 - Imports only overwrite registered options; they do not create new option descriptors.
 - Config keys should stay stable so player configuration remains valid.
+- Options with the same `Section` and `Key` in different mods stay isolated. Legacy unowned entries such as `Options.GetString(...)` remain compatible and resolve a unique matching scoped option; when multiple mods reuse the same `Section` and `Key`, query through `Options.Scope(ownerModGuid)` or the owning page/section context.
+- `OptionRegistry.GetAll()`, `GetPages()`, and `GetVersions()` return snapshots; the global registry returns all entries while a scoped registry returns only that mod's entries.
 
 ## Examples
 

@@ -43,7 +43,7 @@ public sealed class DSPCoreNebulaAdapterPlugin : BaseUnityPlugin, IMultiplayerMo
     public bool CheckVersion(string hostVersion, string clientVersion)
     {
         if (NebulaProtoIdHandshake.Matches(hostVersion, clientVersion, Version)) return true;
-        Logger.LogWarning($"联机原型握手失败。主机 {hostVersion}，客户端 {clientVersion}。请核对 DSPCore 版本、模组和 StableProtoIds.tsv。");
+        Logger.LogWarning($"联机握手失败，请核对版本、同步模组和 StableProtoIds.tsv。Join mismatch (host {hostVersion}, client {clientVersion}). Check versions, synced mods and StableProtoIds.tsv.");
         return false;
     }
 
@@ -56,7 +56,7 @@ public sealed class DSPCoreNebulaAdapterPlugin : BaseUnityPlugin, IMultiplayerMo
         try { NebulaProtoIdHandshake.Import(r, ProtoIds.GetSnapshot()); }
         catch (Exception ex)
         {
-            Logger.LogError($"DSPCore 联机原型校验失败。{ex.Message}");
+            Logger.LogError($"DSPCore 加入校验失败。Join validation failed. {ex.Message}");
             throw;
         }
     }
@@ -68,6 +68,8 @@ public sealed class DSPCoreNebulaAdapterPlugin : BaseUnityPlugin, IMultiplayerMo
         Multiplayer.RegisterTransport(transport);
         NebulaModAPI.OnMultiplayerGameStarted += OnMultiplayerGameStarted;
         NebulaModAPI.OnMultiplayerGameEnded += OnMultiplayerGameEnded;
+        NebulaModAPI.OnPlanetLoadRequest += Multiplayer.NotifyPlanetLoadRequest;
+        NebulaModAPI.OnPlanetLoadFinished += Multiplayer.NotifyPlanetLoadFinished;
         NebulaModAPI.OnPlayerJoinedGame += OnPlayerJoinedGame;
         NebulaModAPI.OnPlayerLeftGame += OnPlayerLeftGame;
         Logger.LogInfo("DSPCore Nebula adapter is initialized.");
@@ -77,6 +79,8 @@ public sealed class DSPCoreNebulaAdapterPlugin : BaseUnityPlugin, IMultiplayerMo
     {
         NebulaModAPI.OnMultiplayerGameStarted -= OnMultiplayerGameStarted;
         NebulaModAPI.OnMultiplayerGameEnded -= OnMultiplayerGameEnded;
+        NebulaModAPI.OnPlanetLoadRequest -= Multiplayer.NotifyPlanetLoadRequest;
+        NebulaModAPI.OnPlanetLoadFinished -= Multiplayer.NotifyPlanetLoadFinished;
         NebulaModAPI.OnPlayerJoinedGame -= OnPlayerJoinedGame;
         NebulaModAPI.OnPlayerLeftGame -= OnPlayerLeftGame;
         if (transport != null)

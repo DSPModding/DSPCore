@@ -7,7 +7,7 @@ GameEnums owns the author-facing capability of extending vanilla game enum-like 
 - You do not need every mod to patch assembler recipe-setting logic itself.
 - A set of custom recipes can declare one type id, display name, recipe ids, and allowed machines.
 - A set of custom items can declare one type id, display name, and item ids.
-- DSPCore marks target recipes as `ERecipeType.Custom` after proto cache rebuilds.
+- DSPCore marks target recipes as `customEnumValue` (default `20`) after proto cache rebuilds.
 - DSPCore Preloader injects `ERecipeType.Custom = 20` and `EItemType.Custom = 100` when they are missing. Runtime code should use `GameEnums.CustomRecipeTypeValue` / `CustomItemTypeValue` instead of compiling directly against injected enum members.
 - Items can be declared in batches through `GameEnums.RegisterItemType(...)`, or marked one by one through `ItemProto.SetCustomItemType()`.
 - When an assembler opens or refreshes the recipe picker, DSPCore hides custom recipes that the current machine cannot use.
@@ -24,7 +24,7 @@ GameEnums.RegisterRecipeType(
     assemblerItemIds: new[] { 2303 });
 ```
 
-`RecipeIds` points to existing recipes in this type. If `AssemblerItemIds` is empty or null, current runtime does not restrict machines. If it is non-empty, only assemblers whose item proto id is listed may use this recipe type.
+`RecipeIds` selects existing recipes. The default value 20 retains the existing union of allowed assembler IDs. With an empty list and a distinct value the machine type must match. A registered matcher can also admit a machine.
 
 Existing `RecipeTypes.Register(...)` remains as the old short entry, supports the same parameter overload, and forwards to `GameEnums.RegisterRecipeType(...)`. New documentation and examples still prefer `GameEnums.RegisterRecipeType(...)` so the GameEnums capability does not stay narrowed to the RecipeTypes concept.
 
@@ -53,7 +53,7 @@ The direct marker only sets `ItemProto.Type`; it does not register an item id ->
 
 - Direct registration replaces the entire descriptor for the same `Id`. When one mod uses the recipe builder's `.RecipeType(...)` for several recipes of the same type, DSPCore collects their distinct recipe IDs. The last display name and machine list apply to the whole type. Use separate type IDs for different machine restrictions.
 - During derived-cache rebuild, DSPCore assigns runtime ids for recipe types and item types, then looks up protos listed in `RecipeIds` / `ItemIds`.
-- Found recipes are marked `ERecipeType.Custom`, and DSPCore maps recipe id to descriptor.
+- Found recipes are marked `customEnumValue` (default `20`), and DSPCore maps recipe id to descriptor.
 - Found items are marked with the reserved `EItemType.Custom` value, and DSPCore maps item id to descriptor.
 - `ItemProto.SetCustomItemType()` directly changes the target item's `Type` field, which fits temporary or manual markers in `DataUpdates` or `DataFinalFixes`.
 - `GameEnums.CanAssemblerUseRecipe(assemblerEntityId, recipeId)` reuses the same restriction check.
@@ -70,6 +70,18 @@ The direct marker only sets `ItemProto.Type`; it does not register an item id ->
 - Custom item types provide stable descriptors, runtime ids, reserved enum-slot mapping, and lookup; they do not provide a complete item category UI or filtering model.
 - It does not create arbitrary CLR enum literals at runtime. New literals can only be injected by the Preloader before the game assembly loads, and DSPCore currently reserves fixed values.
 - It does not define a full UI category model; display and tab behavior should be handled with Tabs or concrete UI features.
+
+## Distinct values and composite machines
+
+Choose a free byte value in 9–14 or 16–255. Coordinate values across mods. This assigns a numeric value to existing recipes without adding a named CLR member. Type 12 below accepts its own type plus Assemble, 9 and 10.
+
+```csharp
+GameEnums.RegisterRecipeType("mod.casting", "mod", "Casting", new[] { 9554 }, customEnumValue: 9);
+var registration = GameEnums.RegisterRecipeTypeMatcher((ERecipeType)12,
+    type => type == ERecipeType.Assemble || (int)type == 9 || (int)type == 10);
+```
+
+The picker and production calculations use the same matcher. The last registration for a machine type wins. Keep its handle until unload, then call `Dispose()`. Disposing an older registration leaves its replacement active.
 
 ## Examples
 

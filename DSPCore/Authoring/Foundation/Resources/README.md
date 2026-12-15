@@ -54,7 +54,20 @@ mod.MountIconDirectory("icons", "Assets/example/png/");
 
 虚拟前缀用正斜杠，须以 `/` 结尾。完整路径按大小写精确匹配，嵌套前缀同时匹配时使用更具体的图标。同一模组可以替换自己的挂载，其他模组重复占用同一前缀会报错。找不到来源、匹配不到图标或 PNG 解码失败时，挂载会抛出异常，已有挂载仍可使用。
 
-请在原型预加载前完成挂载。图片缓存和原型共用游戏进程的生命周期，`Resources.Load` 会按请求类型返回同一个缓存 Sprite 或它的纹理。其他类型与找不到的路径交给原版加载。[图标注册与构建器用法](../../Content/Icons/README.md)
+请在原型预加载前完成挂载。图片缓存和原型共用游戏进程的生命周期，`Resources.Load` 会按请求类型返回同一个缓存 Sprite 或它的纹理。找不到的路径交给原版加载。[图标注册与构建器用法](../../Content/Icons/README.md)
+
+## 功能：挂载资产包中的预制体、材质和其他资源
+
+`ModResources.MountAssetBundle` 和 `pack.MountAssetBundle` 可以接收文件路径或已加载的资源包。虚拟路径省去指定的包内目录和扩展名。`Resources.Load` 按类型解析精灵、纹理、着色器、材质和预制体。前缀未命中时零分配。返回的 `VirtualIconMount` 只统计图标，所以纯预制体包的图标数为零。
+
+```csharp
+pack.MountAssetBundle("models.bundle", "Assets/example/models/", "assets/models/");
+pack.MountAssetBundle(bundle, "Assets/example/variant/", "assets/models/", materialOverrides: materials);
+var prefab = Resources.Load<GameObject>("Assets/example/models/machine");
+var material = Resources.Load<Material>("Assets/example/models/glow");
+```
+
+在原型预加载前完成挂载并保持资源包可用。模组可以替换自己的前缀，其他模组占用同一前缀会触发冲突。给已加载的包传入 `Material[]` 后，框架会复制预制体并缓存副本，为副本的所有渲染器设置共享材质。只改一个模型时可用 [Models.FromAssetBundle](../../Content/Models/README.md)。
 
 ## 功能：登记资源描述
 

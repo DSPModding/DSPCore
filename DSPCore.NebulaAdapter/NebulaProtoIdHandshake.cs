@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
 using System.Linq;
 
 namespace DSPCore.NebulaAdapter;
@@ -15,11 +18,31 @@ internal static class NebulaProtoIdHandshake
         string digest = snapshot.Digest.Length > VersionDigestChars
             ? snapshot.Digest.Substring(0, VersionDigestChars)
             : snapshot.Digest;
-        return FormattableString.Invariant($"{coreVersion}+ids{ProtoIdSnapshot.ProtocolVersion}.{digest}");
+        var basis = FormattableString.Invariant($"{coreVersion}+ids{ProtoIdSnapshot.ProtocolVersion}.{digest}");
+        var syncs = DspCore.Multiplayer.GetModSyncs();
+        if (syncs.Length == 0) return basis;
+        using var sha = SHA256.Create();
+        var hash = sha.ComputeHash(Multiplayer.Write(w =>
+        {
+            w.Write(basis);
+            foreach (var mod in syncs) { w.Write(mod.ModGuid); w.Write(mod.Version); }
+        }));
+        // 版本最多 43 字节，两个版本和适配器 GUID 一起放入关闭原因。
+        var prefix = Encoding.UTF8.GetByteCount(basis) <= 29 ? basis : "ids" + ProtoIdSnapshot.ProtocolVersion;
+        return prefix + ".m" + BitConverter.ToString(hash, 0, 6).Replace("-", "");
     }
 
-    internal static bool Matches(string host, string client, string local) =>
-        string.Equals(host, local, StringComparison.Ordinal) && string.Equals(client, local, StringComparison.Ordinal);
+    internal static bool Matches(string host, string client, string local)
+    {
+        if (host == local && client == local) return true;
+        // Only a version policy can defer a mod digest mismatch to the full, per-mod validation.
+        // Never defer a protocol, core, or proto digest mismatch.
+        int marker = local.LastIndexOf(".m", StringComparison.Ordinal);
+        if (marker < 0 || local.IndexOf("+ids", StringComparison.Ordinal) < 0 || (host != local && client != local)) return false;
+        var other = host == local ? client : host;
+        return other != null && other.Length == local.Length && other.StartsWith(local.Substring(0, marker + 2), StringComparison.Ordinal)
+            && DspCore.Multiplayer.GetModSyncs().Any(mod => mod.CheckVersion != null);
+    }
 
     internal static void Export(BinaryWriter writer, ProtoIdSnapshot snapshot)
     {
@@ -28,6 +51,23 @@ internal static class NebulaProtoIdHandshake
         snapshot.Write(block);
         writer.Write((int)data.Length);
         writer.Write(data.GetBuffer(), 0, (int)data.Length);
+        var syncs = DspCore.Multiplayer.GetModSyncs();
+        if (syncs.Length == 0) return;
+        var frame = Multiplayer.Write(w =>
+        {
+            w.Write(syncs.Length);
+            foreach (var mod in syncs)
+            {
+                var bytes = mod.ExportJoinState == null ? Array.Empty<byte>() : Multiplayer.Write(mod.ExportJoinState);
+                w.Write(mod.ModGuid);
+                w.Write(mod.Version);
+                w.Write(bytes.Length);
+                w.Write(bytes);
+                if (w.BaseStream.Length > ProtoIdSnapshot.MaxBytes) throw new InvalidDataException($"加入数据过大。Join settings too large at {mod.ModGuid}.");
+            }
+        });
+        writer.Write(frame.Length);
+        writer.Write(frame);
     }
 
     internal static void Import(BinaryReader reader, ProtoIdSnapshot local)
@@ -43,5 +83,48 @@ internal static class NebulaProtoIdHandshake
         var comparison = local.Compare(remote);
         if (!comparison.Matches)
             throw new InvalidDataException($"主机与本机有 {comparison.Differences.Count} 项原型差异。\n" + string.Join("\n", comparison.Differences.Take(32)));
+        var syncs = DspCore.Multiplayer.GetModSyncs();
+        if (syncs.Length != 0) ImportMods(reader, syncs);
+    }
+
+    private static void ImportMods(BinaryReader reader, ModSyncDescriptor[] syncs)
+    {
+        int size = reader.ReadInt32();
+        if (size is < 4 or > ProtoIdSnapshot.MaxBytes) throw new InvalidDataException($"Invalid join frame length {size}.");
+        var frame = reader.ReadBytes(size);
+        if (frame.Length != size) throw new EndOfStreamException("Incomplete join settings.");
+        using var r = new BinaryReader(new MemoryStream(frame, false), new UTF8Encoding(false, true));
+        int count = r.ReadInt32();
+        if (count <= 0 || count > (size - 4) / 6) throw new InvalidDataException($"Invalid mod count {count}.");
+        var remaining = syncs.ToDictionary(mod => mod.ModGuid, StringComparer.Ordinal);
+        var imports = new List<(ModSyncDescriptor Mod, int Start, int Length)>();
+        for (int i = 0; i < count; i++)
+        {
+            string guid = r.ReadString(), version = r.ReadString();
+            if (!remaining.TryGetValue(guid, out var mod))
+                throw new InvalidDataException($"本机缺少模组或主机重复声明。Missing or duplicate mod {guid} (host {version}).");
+            remaining.Remove(guid);
+            int length = r.ReadInt32();
+            if (length < 0 || length > size - r.BaseStream.Position) throw new InvalidDataException($"Invalid payload for {guid}.");
+            bool accepted;
+            try { accepted = mod.CheckVersion?.Invoke(version, mod.Version) ?? version == mod.Version; }
+            catch (Exception ex) { throw new InvalidDataException($"版本检查失败。Version check failed for {guid} (host {version}, local {mod.Version}).", ex); }
+            if (!accepted) throw new InvalidDataException($"模组版本不匹配。Mod version mismatch for {guid} (主机 host {version}, 本机 local {mod.Version}).");
+            imports.Add((mod, (int)r.BaseStream.Position, length));
+            r.BaseStream.Position += length;
+        }
+        if (remaining.Count != 0) throw new InvalidDataException($"主机缺少模组。Missing on host: {string.Join(", ", remaining.Keys)}");
+        if (r.BaseStream.Position != size) throw new InvalidDataException("Trailing join settings.");
+        foreach (var entry in imports)
+        {
+            if (entry.Mod.ImportJoinState == null) continue;
+            using var slice = new BinaryReader(new MemoryStream(frame, entry.Start, entry.Length, false));
+            try { entry.Mod.ImportJoinState(slice); }
+            catch (Exception ex)
+            {
+                DspCore.Errors.ReportException(entry.Mod.ModGuid, ex);
+                throw new InvalidDataException($"加入设置导入失败。Join import failed for {entry.Mod.ModGuid}: {ex.Message}", ex);
+            }
+        }
     }
 }

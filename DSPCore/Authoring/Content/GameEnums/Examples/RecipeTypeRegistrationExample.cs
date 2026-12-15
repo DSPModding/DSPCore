@@ -18,6 +18,13 @@ namespace ExampleMod;
 // - Use ItemProto.SetCustomItemType() when you only need a direct marker.
 public static class RecipeTypeRegistrationExample
 {
+    public static System.IDisposable RegisterComposite()
+    {
+        GameEnums.RegisterRecipeType("mod.casting", "mod", "Casting", new[] { 9554 }, customEnumValue: 9);
+        return GameEnums.RegisterRecipeTypeMatcher((ERecipeType)12,
+            type => type == ERecipeType.Assemble || (int)type == 9 || (int)type == 10);
+    }
+
     public static void Register()
     {
         GameEnums.RegisterRecipeType(

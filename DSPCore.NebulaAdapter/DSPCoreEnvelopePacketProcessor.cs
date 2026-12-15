@@ -44,7 +44,7 @@ public sealed class DSPCoreEnvelopePacketProcessor : BasePacketProcessor<DSPCore
 
                 break;
             case DSPCoreEnvelopeKind.PlanetDataResponse:
-                Multiplayer.ImportPlanetData(packet.Id, packet.PlanetId, packet.Payload);
+                if (Multiplayer.IsClient) Multiplayer.ImportPlanetData(packet.Id, packet.PlanetId, packet.Payload);
                 break;
             default:
                 Log.LogWarning($"Unknown DSPCore multiplayer envelope kind: {packet.Kind}");

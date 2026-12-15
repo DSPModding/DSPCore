@@ -33,10 +33,39 @@ public static class GameEnums
         string id,
         string ownerModGuid,
         string displayName,
-        IReadOnlyCollection<int>? recipeIds = null,
-        IReadOnlyCollection<int>? assemblerItemIds = null)
+        IReadOnlyCollection<int>? recipeIds,
+        IReadOnlyCollection<int>? assemblerItemIds)
     {
         RegisterRecipeType(new RecipeTypeDescriptor(id, ownerModGuid, displayName, recipeIds, assemblerItemIds));
+    }
+
+    /// <summary>登记可指定独立数值的配方类型，默认使用 20。Registers a distinct recipe type value, defaulting to 20.</summary>
+    public static void RegisterRecipeType(string id, string ownerModGuid, string displayName,
+        IReadOnlyCollection<int>? recipeIds = null, IReadOnlyCollection<int>? assemblerItemIds = null, int? customEnumValue = null) =>
+        RegisterRecipeType(new RecipeTypeDescriptor(id, ownerModGuid, displayName, recipeIds, assemblerItemIds, customEnumValue));
+
+    /// <summary>
+    /// 注册一个机器配方类型匹配器，让指定机器类型接受额外的配方枚举值；返回的句柄释放后可注销。
+    /// Registers a machine recipe type matcher so a machine type accepts extra recipe enum values; dispose the returned handle to remove it.
+    /// </summary>
+    /// <param name="machineType">机器自身的配方类型值。Machine recipe type value.</param>
+    /// <param name="accepts">判断机器是否接受给定配方类型。Decides whether the machine accepts a recipe type.</param>
+    /// <returns>注销句柄。Removal handle.</returns>
+    public static System.IDisposable RegisterRecipeTypeMatcher(ERecipeType machineType, System.Func<ERecipeType, bool> accepts)
+    {
+        return DspCore.GameEnums.RegisterRecipeTypeMatcher(machineType, accepts);
+    }
+
+    /// <summary>
+    /// 检查机器配方类型是否接受指定配方类型，包含精确匹配和已注册匹配器。
+    /// Checks whether a machine recipe type accepts a recipe type, including exact matches and registered matchers.
+    /// </summary>
+    /// <param name="machineType">机器自身的配方类型值。Machine recipe type value.</param>
+    /// <param name="recipeType">配方类型值。Recipe type value.</param>
+    /// <returns>接受时返回 true。Returns true when accepted.</returns>
+    public static bool CanMachineTypeUseRecipeType(ERecipeType machineType, ERecipeType recipeType)
+    {
+        return RecipeTypeRuntime.CanMachineTypeUseRecipeType(machineType, recipeType);
     }
 
     /// <summary>
