@@ -45,8 +45,26 @@ require_accepted_true() {
     fi
 }
 
-require "$host_log" "DSPCore Nebula adapter is initialized." "Host must initialize the DSPCore Nebula adapter."
-require "$client_log" "DSPCore Nebula adapter is initialized." "Client must initialize the DSPCore Nebula adapter."
+require_regex() {
+    local log_file="$1"
+    local pattern="$2"
+    local message="$3"
+
+    if [[ ! -f "$log_file" ]]; then
+        echo "Log does not exist: $log_file" >&2
+        exit 1
+    fi
+
+    if ! grep -Eq "$pattern" "$log_file"; then
+        echo "$message" >&2
+        echo "Missing pattern: $pattern" >&2
+        echo "Log: $log_file" >&2
+        exit 1
+    fi
+}
+
+require_regex "$host_log" "DSPCore (Nebula adapter|embedded Nebula bridge) is initialized\." "Host must initialize the DSPCore Nebula adapter or embedded bridge."
+require_regex "$client_log" "DSPCore (Nebula adapter|embedded Nebula bridge) is initialized\." "Client must initialize the DSPCore Nebula adapter or embedded bridge."
 
 require_accepted_true "$client_log" "DSPCore smoke packet send" "Client packet send must be accepted by Nebula transport."
 require "$host_log" "DSPCore smoke received packet" "Host must receive the client smoke packet."
