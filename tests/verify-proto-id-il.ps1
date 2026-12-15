@@ -228,6 +228,9 @@ foreach ($name in 'PrepareTick','PrepareTick_Parallel','GameTick','GameTick_Para
 $projection = $runtime.GetType('DSPCore.VirtualStatsView+Projection',$true)
 $projected = @($projection.GetMethod('TargetMethods',$flags).Invoke($null,$null))
 if ($projected.Count -ne 12) { throw 'Missing statistics projection target' }
+$projectionAfter = [HarmonyLib.HarmonyMethodExtensions]::GetMergedFromMethod($projection.GetMethod('Transpiler',$flags)).after
+if ($projectionAfter -notcontains 'dsp.nebula-multiplayer') { throw 'VirtualStatsView+Projection must run after dsp.nebula-multiplayer' }
+Write-Output '[PASS] VirtualStatsView+Projection runs after dsp.nebula-multiplayer'
 foreach ($m in $projected) { $simulation += "$($m.DeclaringType.Name) $($m.Name) VirtualStatsView+Projection Transpiler Planet 1" }
 foreach ($spec in $simulation) {
     $class,$name,$patchType,$patch,$call,$count = $spec.Split(' ')

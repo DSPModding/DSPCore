@@ -9,10 +9,12 @@ namespace DSPCore;
 // Only statistics methods see this dense projection. Never insert synthetic planets into the galaxy.
 internal static class VirtualStatsView
 {
+    private const string NebulaPluginGuid = "dsp.nebula-multiplayer";
     private static readonly Dictionary<int, PlanetData> planets = new();
     private static readonly Dictionary<StarData, PlanetData[]> byStar = new();
     private static int revision = -1, realCount;
     private static FactoryProductionStat[] dense = Array.Empty<FactoryProductionStat>();
+    private static Func<int>? externalFactoryCount;
 
     internal static void Clear()
     {
@@ -20,6 +22,14 @@ internal static class VirtualStatsView
         planets.Clear();
         byStar.Clear();
         dense = Array.Empty<FactoryProductionStat>();
+    }
+
+    private static int RealCount(GameData data)
+    {
+        int count = externalFactoryCount != null && ReferenceEquals(data, GameMain.data)
+            ? externalFactoryCount()
+            : data.factoryCount;
+        return count > 0 ? count : 0;
     }
 
     private static void Ensure()
@@ -31,11 +41,14 @@ internal static class VirtualStatsView
             return;
         }
         var data = owner.gameData;
-        if (revision == VirtualStatsRuntime.Revision && realCount == data.factoryCount) return;
+        int currentRealCount = RealCount(data);
+        if (revision == VirtualStatsRuntime.Revision && realCount == currentRealCount) return;
         Clear();
-        realCount = data.factoryCount;
-        dense = new FactoryProductionStat[VirtualStatsPatches.Count(data)];
-        Array.Copy(owner.production.factoryStatPool, dense, realCount);
+        realCount = currentRealCount;
+        var pool = owner.production.factoryStatPool;
+        int copyCount = Math.Min(realCount, pool.Length);
+        dense = new FactoryProductionStat[realCount + VirtualStatsRuntime.Active.Count];
+        Array.Copy(pool, dense, copyCount);
         var lists = new Dictionary<StarData, List<PlanetData>>();
         foreach (var entry in VirtualStatsRuntime.Active)
         {
@@ -76,11 +89,35 @@ internal static class VirtualStatsView
         return byStar.TryGetValue(star, out var list) ? list.Length : star.planetCount;
     }
     private static bool HasFactory(PlanetData planet) => planet.factory != null || VirtualStatsRuntime.ById.ContainsKey(planet.id);
-    private static int Physical(PlanetData planet) => VirtualStatsRuntime.Physical(planet.factoryIndex);
+    private static bool VirtualHasFactory(PlanetData planet, bool baseHasFactory) => baseHasFactory || (planet != null && VirtualStatsRuntime.ById.ContainsKey(planet.id));
+    private static int VirtualFactoryIndex(PlanetData planet, int baseIndex) => planet != null && planet.id >= 1000000000 ? planet.factoryIndex : baseIndex;
+    private static int ViewPhysical(int index)
+    {
+        var owner = VirtualStatsRuntime.Owner;
+        if (owner == null || VirtualStatsRuntime.Active.Count == 0) return index;
+        int offset = index - RealCount(owner.gameData);
+        return (uint)offset < VirtualStatsRuntime.Active.Count ? VirtualStatsRuntime.Start + offset : index;
+    }
+    private static int Physical(PlanetData planet) => ViewPhysical(planet.factoryIndex);
     private static bool Supports(UIStatisticsWindow window) => window.isProductionTab || window.isResearchTab;
-    private static int WindowCount(GameData data, UIStatisticsWindow window) => Supports(window) ? VirtualStatsPatches.Count(data) : data.factoryCount;
+    private static int ViewCount(GameData data) => RealCount(data) + VirtualStatsRuntime.Active.Count;
+    private static int CountFromBase(int baseCount) => baseCount + VirtualStatsRuntime.Active.Count;
+    private static int WindowCount(GameData data, UIStatisticsWindow window) => Supports(window) ? ViewCount(data) : RealCount(data);
+    private static int WindowCountFromBase(int baseCount, UIStatisticsWindow window) => Supports(window) ? baseCount + VirtualStatsRuntime.Active.Count : baseCount;
     private static PlanetData[] WindowPlanets(StarData star, UIStatisticsWindow window) => Supports(window) ? Planets(star) : star.planets;
     private static int WindowPlanetCount(StarData star, UIStatisticsWindow window) => Supports(window) ? PlanetCount(star) : star.planetCount;
+
+    private static bool IsNebulaStatsHelper(MethodInfo method) =>
+        method.IsStatic && method.DeclaringType?.FullName is
+            "NebulaPatcher.Patches.Transpilers.UIStatisticsWindow_Transpiler" or
+            "NebulaPatcher.Patches.Transpilers.UIProductEntry_Transpiler";
+
+    private static void TryBindExternalFactoryCount(MethodInfo method)
+    {
+        if (externalFactoryCount != null) return;
+        if (method.ReturnType == typeof(int) && method.GetParameters().Length == 0)
+            externalFactoryCount = (Func<int>)Delegate.CreateDelegate(typeof(Func<int>), method);
+    }
 
     [HarmonyPrefix, HarmonyPatch(typeof(UIStatisticsWindow), nameof(UIStatisticsWindow.RefreshAstroBox))]
     private static void Filter(UIStatisticsWindow __instance)
@@ -148,7 +185,13 @@ internal static class VirtualStatsView
     [HarmonyPrefix, HarmonyPatch(typeof(AstroItemProductionStatPlan), nameof(AstroItemProductionStatPlan.CalculateExtraInfo))]
     private static bool ExtraProduction(AstroItemProductionStatPlan __instance) => Extra(__instance.astroFilter);
 
-    [HarmonyPatch]
+    private static bool HasSinglePlanetParameter(MethodInfo method)
+    {
+        var parameters = method.GetParameters();
+        return parameters.Length == 1 && parameters[0].ParameterType == typeof(PlanetData);
+    }
+
+    [HarmonyPatch, HarmonyAfter(NebulaPluginGuid)]
     internal static class Projection
     {
         internal static IEnumerable<MethodBase> TargetMethods()
@@ -165,6 +208,7 @@ internal static class VirtualStatsView
                 yield return AccessTools.Method(typeof(AstroItemProductionStatPlan), name);
         }
 
+        [HarmonyAfter(NebulaPluginGuid)]
         internal static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
         {
             bool window = __originalMethod.DeclaringType == typeof(UIStatisticsWindow);
@@ -182,10 +226,7 @@ internal static class VirtualStatsView
                         continue;
                     }
                     if (field.DeclaringType == typeof(GameData) && field.Name == nameof(GameData.factoryCount))
-                    {
-                        if (!window) { i.opcode = OpCodes.Call; i.operand = AccessTools.Method(typeof(VirtualStatsPatches), nameof(VirtualStatsPatches.Count)); }
-                        else replace = nameof(WindowCount);
-                    }
+                        replace = window ? nameof(WindowCount) : nameof(ViewCount);
                     if (field.DeclaringType == typeof(StarData) && field.Name == nameof(StarData.planets)) replace = window ? nameof(WindowPlanets) : nameof(Planets);
                     if (field.DeclaringType == typeof(StarData) && field.Name == nameof(StarData.planetCount)) replace = window ? nameof(WindowPlanetCount) : nameof(PlanetCount);
                     if (field.DeclaringType == typeof(PlanetData) && field.Name == nameof(PlanetData.factory)) replace = nameof(HasFactory);
@@ -194,10 +235,42 @@ internal static class VirtualStatsView
                 }
                 if (i.operand is MethodInfo method)
                 {
+                    if (i.opcode == OpCodes.Call && IsNebulaStatsHelper(method))
+                    {
+                        if (method.Name == "GetFactoryCount" && method.ReturnType == typeof(int) && method.GetParameters().Length == 0)
+                        {
+                            TryBindExternalFactoryCount(method);
+                            yield return i;
+                            if (window)
+                            {
+                                yield return new CodeInstruction(OpCodes.Ldarg_0);
+                                yield return CodeInstruction.Call(typeof(VirtualStatsView), nameof(WindowCountFromBase));
+                            }
+                            else
+                            {
+                                yield return CodeInstruction.Call(typeof(VirtualStatsView), nameof(CountFromBase));
+                            }
+                            continue;
+                        }
+                        if (method.Name == "GetFactoryIndex" && method.ReturnType == typeof(int) && HasSinglePlanetParameter(method))
+                        {
+                            yield return new CodeInstruction(OpCodes.Dup).MoveLabelsFrom(i);
+                            yield return i;
+                            yield return CodeInstruction.Call(typeof(VirtualStatsView), nameof(VirtualFactoryIndex));
+                            continue;
+                        }
+                        if (method.Name == "HasFactory" && method.ReturnType == typeof(bool) && HasSinglePlanetParameter(method))
+                        {
+                            yield return new CodeInstruction(OpCodes.Dup).MoveLabelsFrom(i);
+                            yield return i;
+                            yield return CodeInstruction.Call(typeof(VirtualStatsView), nameof(VirtualHasFactory));
+                            continue;
+                        }
+                    }
                     if (method.DeclaringType == typeof(GalaxyData) && method.Name == nameof(GalaxyData.PlanetById)) replace = nameof(Planet);
                     if (method.DeclaringType == typeof(UIStatisticsWindow) && (method.Name == nameof(UIStatisticsWindow.AddProductStatGroup) || method.Name == nameof(UIStatisticsWindow.AddTrafficFactoryStatGroup)) ||
                         method.DeclaringType == typeof(AstroItemProductionStatPlan) && method.Name == "AddFactoryStatGroup")
-                        yield return CodeInstruction.Call(typeof(VirtualStatsRuntime), nameof(VirtualStatsRuntime.Physical)).MoveLabelsFrom(i);
+                        yield return CodeInstruction.Call(typeof(VirtualStatsView), nameof(ViewPhysical)).MoveLabelsFrom(i);
                 }
                 if (replace != null)
                 {
