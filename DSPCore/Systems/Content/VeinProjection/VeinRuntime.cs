@@ -36,6 +36,9 @@ internal static class VeinRuntime
 
     public static int GetVeinTypeCount() => customVeinsApplied ? activeVeinTypeCount : VeinRegistry.VanillaVeinTypeCount;
 
+    /// <summary>无锁读取当前生效的矿脉枚举上限，供 UI 枚举循环使用。Reads the currently active vein enum bound without locking for UI enum loops.</summary>
+    public static int GetActiveVeinTypeCount() => customVeinsApplied ? activeVeinTypeCount : DspCore.Veins.PublishedTypeCount;
+
     public static void Apply()
     {
         var allocated = DspCore.Veins.GetAllocated();

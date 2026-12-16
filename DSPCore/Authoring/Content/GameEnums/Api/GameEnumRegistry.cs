@@ -13,11 +13,14 @@ public class GameEnumRegistry
     private readonly Dictionary<string, RecipeTypeDescriptor> recipeTypes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<int>> builderRecipeIds = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ItemTypeDescriptor> itemTypes = new(StringComparer.Ordinal);
+    private readonly Dictionary<int, ItemTypeDescriptor> itemTypesByValue = new();
+    private readonly List<ItemTypeDescriptor> itemTypeOrder = new();
     private readonly Dictionary<string, AmmoTypeDescriptor> ammoTypes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> recipeTypeRuntimeIds = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> itemTypeRuntimeIds = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> ammoTypeRuntimeIds = new(StringComparer.Ordinal);
-    private readonly RecipeTypeMatcherRegistration?[] recipeTypeMatchers = new RecipeTypeMatcherRegistration[256];
+    private readonly RecipeTypeMatcherRegistration[]?[] recipeTypeMatchers = new RecipeTypeMatcherRegistration[]?[256];
+    private readonly object recipeTypeMatcherGate = new();
 
     /// <summary>
     /// 注册一个自定义配方类型。
@@ -61,8 +64,8 @@ public class GameEnumRegistry
     }
 
     /// <summary>
-    /// 注册一个机器配方类型匹配器；同一机器类型重复注册会替换旧匹配器，释放返回值可注销。
-    /// Registers a machine recipe type matcher; re-registering a machine type replaces the previous matcher, and disposing the handle removes it.
+    /// 注册一个机器配方类型匹配器；同一机器类型的多个匹配器按注册顺序组合，任一匹配器接受即放行，释放返回值只注销本次登记。
+    /// Registers a machine recipe type matcher; multiple matchers for one machine type combine in registration order and any accepting matcher admits the recipe, while disposing the handle removes only that registration.
     /// </summary>
     /// <param name="machineType">机器自身的配方类型值。Machine recipe type value.</param>
     /// <param name="accepts">判断机器是否接受给定配方类型。Decides whether the machine accepts a recipe type.</param>
@@ -79,16 +82,81 @@ public class GameEnumRegistry
         }
 
         var registration = new RecipeTypeMatcherRegistration(this, machineType, accepts);
-        System.Threading.Interlocked.Exchange(ref recipeTypeMatchers[(byte)machineType], registration);
+        AddRecipeTypeMatcher(registration);
         DspCore.Production.NotifyChanged();
         return registration;
     }
 
-
-    internal bool TryGetRecipeTypeMatcher(ERecipeType machineType, out Func<ERecipeType, bool> accepts)
+    internal RecipeTypeMatcherRegistration[]? GetRecipeTypeMatchers(ERecipeType machineType)
     {
-        accepts = System.Threading.Volatile.Read(ref recipeTypeMatchers[(byte)machineType])?.Accepts!;
-        return accepts != null;
+        return System.Threading.Volatile.Read(ref recipeTypeMatchers[(byte)machineType]);
+    }
+
+    private void AddRecipeTypeMatcher(RecipeTypeMatcherRegistration registration)
+    {
+        var slot = (byte)registration.MachineType;
+        lock (recipeTypeMatcherGate)
+        {
+            var current = recipeTypeMatchers[slot];
+            var updated = current == null || current.Length == 0
+                ? new[] { registration }
+                : AppendMatcher(current, registration);
+            System.Threading.Volatile.Write(ref recipeTypeMatchers[slot], updated);
+        }
+    }
+
+    private static RecipeTypeMatcherRegistration[] AppendMatcher(RecipeTypeMatcherRegistration[] current, RecipeTypeMatcherRegistration registration)
+    {
+        var updated = new RecipeTypeMatcherRegistration[current.Length + 1];
+        Array.Copy(current, updated, current.Length);
+        updated[current.Length] = registration;
+        return updated;
+    }
+
+    private bool RemoveRecipeTypeMatcher(RecipeTypeMatcherRegistration registration)
+    {
+        var slot = (byte)registration.MachineType;
+        lock (recipeTypeMatcherGate)
+        {
+            var current = recipeTypeMatchers[slot];
+            if (current == null || current.Length == 0)
+            {
+                return false;
+            }
+
+            var index = Array.IndexOf(current, registration);
+            if (index < 0)
+            {
+                return false;
+            }
+
+            if (current.Length == 1)
+            {
+                System.Threading.Volatile.Write(ref recipeTypeMatchers[slot], null);
+                return true;
+            }
+
+            var updated = new RecipeTypeMatcherRegistration[current.Length - 1];
+            Array.Copy(current, 0, updated, 0, index);
+            Array.Copy(current, index + 1, updated, index, current.Length - index - 1);
+            System.Threading.Volatile.Write(ref recipeTypeMatchers[slot], updated);
+            return true;
+        }
+    }
+
+    internal static void ValidateItemEnumValue(int? customEnumValue, string parameterName)
+    {
+        if (customEnumValue == null)
+        {
+            return;
+        }
+
+        var value = customEnumValue.Value;
+        if (value < 12 || value > byte.MaxValue)
+        {
+            throw new ArgumentOutOfRangeException(parameterName, value,
+                "Custom item enum value must use an unused EItemType slot: 12..255.");
+        }
     }
 
     internal static void ValidateRecipeEnumValue(int? customEnumValue, string parameterName)
@@ -107,20 +175,21 @@ public class GameEnumRegistry
         }
     }
 
-    private sealed class RecipeTypeMatcherRegistration(GameEnumRegistry registry, ERecipeType machineType, Func<ERecipeType, bool> accepts) : IDisposable
+    internal sealed class RecipeTypeMatcherRegistration(GameEnumRegistry registry, ERecipeType machineType, Func<ERecipeType, bool> accepts) : IDisposable
     {
+        internal readonly ERecipeType MachineType = machineType;
         internal readonly Func<ERecipeType, bool> Accepts = accepts;
 
         public void Dispose()
         {
-            if (System.Threading.Interlocked.CompareExchange(ref registry.recipeTypeMatchers[(byte)machineType], null, this) == this)
+            if (registry.RemoveRecipeTypeMatcher(this))
                 DspCore.Production.NotifyChanged();
         }
     }
 
     /// <summary>
-    /// 注册一个自定义物品类型。
-    /// Registers a custom item type.
+    /// 注册一个自定义物品类型，可指定独立的 EItemType 数值（12..255），省略时使用 100。
+    /// Registers a custom item type with an optional distinct EItemType value (12..255), defaulting to 100.
     /// </summary>
     /// <param name="descriptor">物品类型描述。Item type descriptor.</param>
     public void Register(ItemTypeDescriptor descriptor)
@@ -130,7 +199,57 @@ public class GameEnumRegistry
             throw new ArgumentNullException(nameof(descriptor));
         }
 
+        ValidateItemEnumValue(descriptor.CustomEnumValue, nameof(descriptor));
+        if (itemTypes.TryGetValue(descriptor.Id, out var previous))
+        {
+            itemTypeOrder.Remove(previous);
+            int oldValue = previous.CustomEnumValue ?? GameEnums.CustomItemTypeValue;
+            if (itemTypesByValue.TryGetValue(oldValue, out var current) && ReferenceEquals(current, previous))
+            {
+                itemTypesByValue.Remove(oldValue);
+                for (int i = itemTypeOrder.Count - 1; i >= 0; i--)
+                {
+                    var candidate = itemTypeOrder[i];
+                    if ((candidate.CustomEnumValue ?? GameEnums.CustomItemTypeValue) != oldValue) continue;
+                    itemTypesByValue[oldValue] = candidate;
+                    break;
+                }
+            }
+        }
+        itemTypeOrder.Add(descriptor);
         itemTypes[descriptor.Id] = descriptor;
+        itemTypesByValue[descriptor.CustomEnumValue ?? GameEnums.CustomItemTypeValue] = descriptor;
+    }
+
+    /// <summary>
+    /// 按注册记录 ID 查询自定义物品类型，不分配内存。
+    /// Looks up a registered custom item type by record id without allocating.
+    /// </summary>
+    /// <param name="id">物品类型 ID。Item type id.</param>
+    /// <param name="descriptor">命中的物品类型描述。Matched item type descriptor.</param>
+    /// <returns>找到注册记录时返回 true。Returns true when a registered record exists.</returns>
+    public bool TryGetItemType(string id, out ItemTypeDescriptor descriptor)
+    {
+        if (id != null && itemTypes.TryGetValue(id, out var found))
+        {
+            descriptor = found;
+            return true;
+        }
+
+        descriptor = null!;
+        return false;
+    }
+
+    /// <summary>
+    /// 按游戏物品类型数值查询最后登记的自定义物品类型，不分配内存。
+    /// Looks up the last registered custom item type for a game item type value without allocating.
+    /// </summary>
+    /// <param name="enumValue">游戏物品类型数值；省略独立数值的记录落在 100。Game item type value; records without a distinct value land on 100.</param>
+    /// <param name="descriptor">命中的物品类型描述。Matched item type descriptor.</param>
+    /// <returns>找到注册记录时返回 true。Returns true when a registered record exists.</returns>
+    public bool TryGetItemTypeByValue(int enumValue, out ItemTypeDescriptor descriptor)
+    {
+        return itemTypesByValue.TryGetValue(enumValue, out descriptor!);
     }
 
     /// <summary>

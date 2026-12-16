@@ -38,7 +38,20 @@ GameEnums.RegisterItemType(
     itemIds: new[] { 9501, 9502 });
 ```
 
-`ItemIds` 指属于该类型的已有物品。派生缓存重建时，DSPCore 会把这些物品的 `ItemProto.Type` 设置为 `(EItemType)GameEnums.CustomItemTypeValue`，并保留 item id 到 descriptor 的查询映射。这个 stable id / runtime id 是 DSPCore 自己的作者层类型，不是 CLR enum literal 名称。
+`ItemIds` 指属于该类型的已有物品。派生缓存重建时，DSPCore 会把这些物品的 `ItemProto.Type` 设置为 `customEnumValue`（省略时为 `GameEnums.CustomItemTypeValue`，即 `100`），并保留 item id 到 descriptor 的查询映射。这个 stable id / runtime id 是 DSPCore 自己的作者层类型，不是 CLR enum literal 名称。
+
+需要和其他物品类型区分时，可以指定独立的 `EItemType` 数值。原版占用 0 至 11，12 至 255 都是空闲槽位，下例使用 12 和 14：
+
+```csharp
+GameEnums.RegisterItemType(
+    id: "example-star-ring-items",
+    ownerModGuid: "com.example.my-mod",
+    displayName: "Star Ring Items",
+    itemIds: new[] { 9601 },
+    customEnumValue: 12);
+```
+
+未指定的记录继续落在预留值 `100`，与其他模组的默认声明兼容。
 
 也可以在已经拿到 `ItemProto` 时直接标记：
 
@@ -54,10 +67,11 @@ bool isCustom = itemProto.IsCustomItemType();
 - 直接注册同一 `Id` 会替换整份声明。同一模组用配方构建器的 `.RecipeType(...)` 为多条配方指定同一类型时，DSPCore 会合并配方 ID 并去重。类型名称和可用机器以最后一次设置为准。机器限制不同的配方请分配不同的类型 ID。
 - 派生缓存重建时，DSPCore 会给每个配方类型和物品类型分配运行时 ID，并查找 `RecipeIds` / `ItemIds` 指向的原型。
 - 找到的配方会被设置为 `customEnumValue`（默认 `20`），并建立 recipe id 到 descriptor 的映射。
-- 找到的物品会被设置为 `EItemType.Custom` 预留值，并建立 item id 到 descriptor 的映射。
+- 找到的物品会被设置为该记录的 `customEnumValue`（省略时为 `100`），并建立 item id 到 descriptor 的映射。
 - `ItemProto.SetCustomItemType()` 会直接修改目标物品的 `Type` 字段，适合在 `DataUpdates` 或 `DataFinalFixes` 中对已存在物品做临时或手动 marker。
 - `GameEnums.CanAssemblerUseRecipe(assemblerEntityId, recipeId)` 可复用同一套限制判断。
 - `GameEnums.TryGetRecipeTypeForRecipe(...)` 和 `TryGetItemTypeForItem(...)` 可查询运行时映射。
+- `GameEnums.TryGetItemType(id, out ...)` 按注册记录 ID 查询物品类型描述，`GameEnums.TryGetItemTypeByValue(enumValue, out ...)` 按游戏物品类型数值查询最后登记的记录；两者都不分配内存，不依赖派生缓存重建。
 - 制作器窗口打开或刷新配方选择器时，DSPCore 会记录当前制作器实体，并在 `UIRecipePicker.RefreshIcons` 中隐藏该机器不允许使用的自定义配方。
 - `AssemblerComponent.SetRecipe` 被调用时，如果目标 recipe 属于自定义类型，DSPCore 仍会检查当前制作器实体的 `protoId` 是否在 `AssemblerItemIds` 中。
 - 不允许的机器会在选择列表里被隐藏；如果外部 UI 或其他 patch 绕过了选择列表，也会在设置阶段被阻止。
@@ -81,7 +95,7 @@ var registration = GameEnums.RegisterRecipeTypeMatcher((ERecipeType)12,
     type => type == ERecipeType.Assemble || (int)type == 9 || (int)type == 10);
 ```
 
-选择器、生产计算与原版蓝图复制/粘贴/预建体应用（`BuildingParameters` 的 5 处配方类型比较）共用匹配器。每种机器类型以最后一次注册为准。请保留返回的句柄，卸载时调用 `Dispose()`。释放旧句柄不会影响已替换的新规则。
+选择器、生产计算与原版蓝图复制/粘贴/预建体应用（`BuildingParameters` 的 5 处配方类型比较）共用匹配器。同一机器类型的多个匹配器按注册顺序组合，任一匹配器接受即放行；某个匹配器抛异常时 DSPCore 会上报并继续评估后面的匹配器。请保留返回的句柄，卸载时调用 `Dispose()`；释放句柄只移除本次登记，其他匹配器继续生效。
 
 ## 示例
 

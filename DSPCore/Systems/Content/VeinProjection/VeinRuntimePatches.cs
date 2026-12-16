@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Reflection.Emit;
 using HarmonyLib;
@@ -92,6 +91,38 @@ internal static class VeinRuntimePatches
     {
         return ReplaceVeinTypeAnimState(instructions,
             AccessTools.Method(typeof(VeinRuntime), nameof(VeinRuntime.VeinDataToAnimDataState)));
+    }
+    [HarmonyTranspiler]
+    [HarmonyPatch(typeof(UIPlanetDetail), "OnPlanetDataSet")]
+    private static IEnumerable<CodeInstruction> PatchPlanetDetailVeinEnumLimit(IEnumerable<CodeInstruction> instructions)
+    {
+        return ReplaceVeinEnumUpperBound(instructions,
+            AccessTools.Method(typeof(VeinRuntime), nameof(VeinRuntime.GetActiveVeinTypeCount)));
+    }
+
+    [HarmonyTranspiler]
+    [HarmonyPatch(typeof(UIStarDetail), "OnStarDataSet")]
+    private static IEnumerable<CodeInstruction> PatchStarDetailVeinEnumLimit(IEnumerable<CodeInstruction> instructions)
+    {
+        return ReplaceVeinEnumUpperBound(instructions,
+            AccessTools.Method(typeof(VeinRuntime), nameof(VeinRuntime.GetActiveVeinTypeCount)));
+    }
+
+    private static List<CodeInstruction> ReplaceVeinEnumUpperBound(IEnumerable<CodeInstruction> instructions, System.Reflection.MethodInfo getter)
+    {
+        var code = new List<CodeInstruction>(instructions);
+        for (int i = 0; i + 1 < code.Count; i++)
+        {
+            if (code[i].opcode == OpCodes.Ldc_I4_S
+                && code[i].operand is sbyte val && val == VeinRegistry.VanillaVeinTypeCount
+                && (code[i + 1].opcode == OpCodes.Blt || code[i + 1].opcode == OpCodes.Blt_S))
+            {
+                code[i].opcode = OpCodes.Call;
+                code[i].operand = getter;
+                break;
+            }
+        }
+        return code;
     }
 
     private static List<CodeInstruction> ReplaceVeinTypeAnimState(IEnumerable<CodeInstruction> instructions, System.Reflection.MethodInfo helper)

@@ -38,7 +38,20 @@ GameEnums.RegisterItemType(
     itemIds: new[] { 9501, 9502 });
 ```
 
-`ItemIds` points to existing items in this type. During derived-cache rebuild, DSPCore sets those items' `ItemProto.Type` to `(EItemType)GameEnums.CustomItemTypeValue` and keeps an item id -> descriptor lookup. This stable id / runtime id is a DSPCore author-layer type, not a CLR enum literal name.
+`ItemIds` points to existing items in this type. During derived-cache rebuild, DSPCore sets those items' `ItemProto.Type` to `customEnumValue` (or `GameEnums.CustomItemTypeValue`, which is `100`, when omitted) and keeps an item id -> descriptor lookup. This stable id / runtime id is a DSPCore author-layer type, not a CLR enum literal name.
+
+When a record needs to stay distinct from other item types, give it its own `EItemType` value. Vanilla occupies 0 through 11, so 12 through 255 are free slots; the example below uses 12 and 14:
+
+```csharp
+GameEnums.RegisterItemType(
+    id: "example-star-ring-items",
+    ownerModGuid: "com.example.my-mod",
+    displayName: "Star Ring Items",
+    itemIds: new[] { 9601 },
+    customEnumValue: 12);
+```
+
+Records without a distinct value keep using the reserved value `100`, staying compatible with other mods' default declarations.
 
 When you already have an `ItemProto`, you can also mark it directly:
 
@@ -54,10 +67,11 @@ The direct marker only sets `ItemProto.Type`; it does not register an item id ->
 - Direct registration replaces the entire descriptor for the same `Id`. When one mod uses the recipe builder's `.RecipeType(...)` for several recipes of the same type, DSPCore collects their distinct recipe IDs. The last display name and machine list apply to the whole type. Use separate type IDs for different machine restrictions.
 - During derived-cache rebuild, DSPCore assigns runtime ids for recipe types and item types, then looks up protos listed in `RecipeIds` / `ItemIds`.
 - Found recipes are marked `customEnumValue` (default `20`), and DSPCore maps recipe id to descriptor.
-- Found items are marked with the reserved `EItemType.Custom` value, and DSPCore maps item id to descriptor.
+- Found items are marked with that record's `customEnumValue` (`100` when omitted), and DSPCore maps item id to descriptor.
 - `ItemProto.SetCustomItemType()` directly changes the target item's `Type` field, which fits temporary or manual markers in `DataUpdates` or `DataFinalFixes`.
 - `GameEnums.CanAssemblerUseRecipe(assemblerEntityId, recipeId)` reuses the same restriction check.
 - `GameEnums.TryGetRecipeTypeForRecipe(...)` and `TryGetItemTypeForItem(...)` query runtime mappings.
+- `GameEnums.TryGetItemType(id, out ...)` looks up an item type descriptor by registered record ID, and `GameEnums.TryGetItemTypeByValue(enumValue, out ...)` looks up the last registered record for a game item type value; both allocate nothing and do not depend on the derived-cache rebuild.
 - When an assembler window opens or refreshes the recipe picker, DSPCore records the current assembler entity and hides unsupported custom recipes during `UIRecipePicker.RefreshIcons`.
 - When `AssemblerComponent.SetRecipe` is called, DSPCore still checks whether a custom recipe's current assembler entity `protoId` appears in `AssemblerItemIds`.
 - Unsupported machines do not see those recipes in the picker; if external UI or another patch bypasses the picker, the recipe is still blocked at assignment time.
@@ -81,7 +95,7 @@ var registration = GameEnums.RegisterRecipeTypeMatcher((ERecipeType)12,
     type => type == ERecipeType.Assemble || (int)type == 9 || (int)type == 10);
 ```
 
-The picker, production calculations, and vanilla blueprint copy/paste/prebuild parameter checks (all 5 `BuildingParameters` recipe-type comparisons) use the same matcher. The last registration for a machine type wins. Keep its handle until unload, then call `Dispose()`. Disposing an older registration leaves its replacement active.
+The picker, production calculations, and vanilla blueprint copy/paste/prebuild parameter checks (all 5 `BuildingParameters` recipe-type comparisons) use the same matcher. Multiple matchers for one machine type combine in registration order, and any accepting matcher admits the recipe; when one matcher throws, DSPCore reports it and keeps evaluating the remaining matchers. Keep each handle until unload, then call `Dispose()`. Disposing a handle removes only that registration while other matchers stay active.
 
 ## Examples
 

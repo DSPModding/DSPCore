@@ -79,14 +79,14 @@ internal static partial class Program
             var second = GameEnums.RegisterRecipeTypeMatcher((ERecipeType)12, type => (int)type == 9);
             var replacementVersion = Production.Version;
             first.Dispose();
-            Equal(replacementVersion, Production.Version, "disposing superseded matcher leaves replacement in place");
+            Equal(replacementVersion + 1, Production.Version, "disposing the first matcher invalidates its cached matches");
             True(GameEnums.CanMachineTypeUseRecipeType((ERecipeType)12, (ERecipeType)9), "replacement matcher remains active");
-            False(GameEnums.CanMachineTypeUseRecipeType((ERecipeType)12, (ERecipeType)10), "replacement matcher replaces old decision");
+            False(GameEnums.CanMachineTypeUseRecipeType((ERecipeType)12, (ERecipeType)10), "only the remaining matcher contributes");
             second.Dispose();
-            Equal(replacementVersion + 1, Production.Version, "disposing active matcher invalidates production cache");
+            Equal(replacementVersion + 2, Production.Version, "disposing active matcher invalidates production cache");
             False(GameEnums.CanMachineTypeUseRecipeType((ERecipeType)12, (ERecipeType)9), "disposed matcher is removed");
         }
-        Equal(version + 3, Production.Version, "matcher cache invalidations are versioned");
+        Equal(version + 4, Production.Version, "matcher cache invalidations are versioned");
         False(RecipeTypeRuntime.CanAssemblerUseRecipe(5, 1, factory), "restricted custom type rejects again after matcher disposal");
         SequenceEqual(new[] { 101 }, Production.GetProcesses()
             .Single(process => process.Category == ERecipeType.Assemble.ToString()).MachineItemIds,

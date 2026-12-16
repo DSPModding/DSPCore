@@ -21,6 +21,7 @@ public sealed class VeinRegistry
     private readonly Dictionary<string, VeinDescriptor> byKey = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> resolvedIds = new(StringComparer.Ordinal);
     private readonly Dictionary<int, VeinDescriptor> byResolvedId = new();
+    private volatile int publishedTypeCount = VanillaVeinTypeCount;
 
     /// <summary>
     /// 注册或替换一个自定义矿脉声明，并返回分配的矿脉 ID（15..63）。
@@ -34,10 +35,25 @@ public sealed class VeinRegistry
             throw new ArgumentOutOfRangeException(nameof(descriptor), pref,
                 $"PreferredVeinId must be between {VanillaVeinTypeCount} and {MaxVeinId}.");
         }
+        if (descriptor.FixedVeinId is int fixedId && (fixedId < VanillaVeinTypeCount || fixedId > MaxVeinId))
+        {
+            throw new ArgumentOutOfRangeException(nameof(descriptor), fixedId,
+                $"FixedVeinId must be between {VanillaVeinTypeCount} and {MaxVeinId}.");
+        }
 
         string key = MakeKey(descriptor.OwnerModGuid, descriptor.Id);
         lock (sync)
         {
+            if (descriptor.FixedVeinId is int claimedId && byResolvedId.TryGetValue(claimedId, out var other))
+            {
+                string otherKey = MakeKey(other.OwnerModGuid, other.Id);
+                if (!string.Equals(otherKey, key, StringComparison.Ordinal))
+                    throw new InvalidOperationException(FormatFixedConflict(claimedId, otherKey, key));
+            }
+
+            if (!byKey.ContainsKey(key) && ordered.Count >= MaxVeinId - VanillaVeinTypeCount + 1)
+                throw new InvalidOperationException($"No available vein slot for {key}.");
+
             if (byKey.ContainsKey(key))
             {
                 int idx = ordered.FindIndex(d => string.Equals(MakeKey(d.OwnerModGuid, d.Id), key, StringComparison.Ordinal));
@@ -55,19 +71,16 @@ public sealed class VeinRegistry
     }
 
     /// <summary>
-    /// 获取当前矿脉类型总数（无自定义矿脉时为 15，存在自定义矿脉时为最大 ID + 1）。
-    /// Gets the current vein type count (15 when no custom veins are registered, otherwise max ID + 1).
+    /// 获取当前矿脉类型总数（无自定义矿脉时为 15，存在自定义矿脉时为最大 ID + 1），无锁读取。
+    /// Gets the current vein type count (15 when no custom veins are registered, otherwise max ID + 1) without locking.
     /// </summary>
-    public int VeinTypeCount
-    {
-        get
-        {
-            lock (sync)
-            {
-                return byResolvedId.Count == 0 ? VanillaVeinTypeCount : byResolvedId.Keys.Max() + 1;
-            }
-        }
-    }
+    public int VeinTypeCount => publishedTypeCount;
+
+    /// <summary>
+    /// 无锁读取的矿脉类型数量快照，供运行时与 UI 枚举上限使用。
+    /// Lock-free snapshot of the vein type count consumed by runtime and UI enum bounds.
+    /// </summary>
+    internal int PublishedTypeCount => publishedTypeCount;
 
     /// <summary>当前是否注册了至少一个自定义矿脉。Whether at least one custom vein is registered.</summary>
     public bool HasCustomVeins
@@ -143,6 +156,7 @@ public sealed class VeinRegistry
             byKey.Clear();
             resolvedIds.Clear();
             byResolvedId.Clear();
+            publishedTypeCount = VanillaVeinTypeCount;
         }
     }
 
@@ -151,9 +165,25 @@ public sealed class VeinRegistry
         resolvedIds.Clear();
         byResolvedId.Clear();
 
+        // 固定 ID 先占位，重复即报错并指出双方归属，不做静默换号。
+        // Fixed IDs claim their slots first; duplicates fail loudly with both owners instead of being reassigned.
+        foreach (var d in ordered)
+        {
+            if (d.FixedVeinId is not int fixedId) continue;
+            if (byResolvedId.TryGetValue(fixedId, out var existing))
+            {
+                throw new InvalidOperationException(FormatFixedConflict(
+                    fixedId, MakeKey(existing.OwnerModGuid, existing.Id), MakeKey(d.OwnerModGuid, d.Id)));
+            }
+
+            byResolvedId[fixedId] = d;
+            resolvedIds[MakeKey(d.OwnerModGuid, d.Id)] = fixedId;
+        }
+
         var unpinned = new List<VeinDescriptor>();
         foreach (var d in ordered)
         {
+            if (d.FixedVeinId != null) continue;
             if (d.PreferredVeinId is int pref && !byResolvedId.ContainsKey(pref))
             {
                 byResolvedId[pref] = d;
@@ -182,6 +212,19 @@ public sealed class VeinRegistry
             resolvedIds[MakeKey(d.OwnerModGuid, d.Id)] = next;
             next++;
         }
+
+        int maxAssigned = VanillaVeinTypeCount - 1;
+        foreach (var assignedId in byResolvedId.Keys)
+        {
+            if (assignedId > maxAssigned) maxAssigned = assignedId;
+        }
+
+        publishedTypeCount = maxAssigned + 1;
+    }
+
+    private static string FormatFixedConflict(int veinId, string firstKey, string secondKey)
+    {
+        return $"Vein ID {veinId} is fixed by both {firstKey} and {secondKey}; fixed vein IDs are never reassigned.";
     }
 
     private static string MakeKey(string ownerModGuid, string id)

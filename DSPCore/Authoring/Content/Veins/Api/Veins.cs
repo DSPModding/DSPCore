@@ -14,6 +14,10 @@ public static class Veins
     /// 注册一个自定义矿脉描述并返回其分配的矿脉类型 ID（15..63）。
     /// Registers a custom vein descriptor and returns its allocated vein type ID (15..63).
     /// </summary>
+    /// <remarks>
+    /// 同时设置 <see cref="VeinDescriptor.FixedVeinId"/> 与 <see cref="VeinDescriptor.PreferredVeinId"/> 时以固定 ID 为准。
+    /// When both <see cref="VeinDescriptor.FixedVeinId"/> and <see cref="VeinDescriptor.PreferredVeinId"/> are set, the fixed ID wins.
+    /// </remarks>
     public static int Register(VeinDescriptor descriptor)
     {
         return DspCore.Veins.Register(descriptor);
@@ -37,7 +41,8 @@ public static class Veins
         int miningEffect = 1,
         int modelIndex = 1,
         bool showInSandbox = true,
-        Action<VeinProto>? configure = null)
+        Action<VeinProto>? configure = null,
+        int? fixedVeinId = null)
     {
         return DspCore.Veins.Register(new VeinDescriptor(id, ownerModGuid, name, description, miningItemId, iconPath, iconTag)
         {
@@ -47,14 +52,21 @@ public static class Veins
             MiningEffect = miningEffect,
             ModelIndex = modelIndex,
             ShowInSandbox = showInSandbox,
-            Configure = configure
+            Configure = configure,
+            FixedVeinId = fixedVeinId
         });
     }
 
     /// <summary>
-    /// 获取当前矿脉类型总数（包含所有已注册自定义矿脉）。
-    /// Gets the current total vein type count including registered custom veins.
+    /// 无锁读取当前生效的矿脉类型上限（未注册自定义矿脉时为原版 15），适合每帧与 UI 热路径调用。
+    /// Reads the currently active vein type limit without locking (vanilla 15 when no custom vein is registered), safe for per-frame and UI hot paths.
     /// </summary>
+    public static int GetActiveVeinTypeCount()
+    {
+        return VeinRuntime.GetActiveVeinTypeCount();
+    }
+
+    /// <summary>获取已分配的最大矿脉编号加一。Gets one plus the highest allocated vein ID.</summary>
     public static int GetVeinTypeCount()
     {
         return DspCore.Veins.VeinTypeCount;

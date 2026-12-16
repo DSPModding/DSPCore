@@ -1,0 +1,76 @@
+using System;
+using System.Linq;
+using UnityEngine;
+
+namespace DSPCore.LogicTests;
+
+internal static partial class Program
+{
+    private static void VeinRegistrationTests()
+    {
+        DspCore.Veins.ResetForTests();
+        VeinRuntime.ResetForTests();
+        LDB.veins.dataArray = Enumerable.Range(1, 14).Select(id => new VeinProto { ID = id, Name = "V" + id }).ToArray();
+
+        // 1. Fixed vein IDs are honored exactly and drive the lock-free counts.
+        int aluminumId = Veins.AddVein("aluminum", "mod.a", "Aluminum", "Al", 1101, new Color32(140, 155, 170, 255), fixedVeinId: 20);
+        Equal(20, aluminumId, "fixed vein ID 20 honored");
+        Equal(21, Veins.GetVeinTypeCount(), "type count follows highest fixed ID");
+        Equal(21, Veins.GetActiveVeinTypeCount(), "lock-free active count follows the registry snapshot before runtime apply");
+
+        // 2. A conflicting fixed ID fails immediately and names both owners.
+        try
+        {
+            Veins.AddVein("copper", "mod.b", "Copper", "Cu", 1102, new Color32(240, 220, 60, 255), fixedVeinId: 20);
+            throw new InvalidOperationException("expected a fixed vein ID conflict");
+        }
+        catch (InvalidOperationException ex)
+        {
+            Contains(ex.Message, "mod.a:aluminum", "conflict names the first owner");
+            Contains(ex.Message, "mod.b:copper", "conflict names the second owner");
+        }
+
+        False(Veins.TryGetVeinId("mod.b", "copper", out _), "rejected fixed declaration leaves no allocation behind");
+        Equal(21, Veins.GetVeinTypeCount(), "rejected fixed declaration leaves the count untouched");
+
+        // 3. Re-registering the same vein keeps its own fixed slot.
+        Equal(20, Veins.AddVein("aluminum", "mod.a", "Aluminum", "Al", 1101, new Color32(140, 155, 170, 255), fixedVeinId: 20), "same owner and key may re-register its fixed ID");
+        True(DspCore.Veins.TryGetDescriptor(20, out var aluminumDescriptor) && aluminumDescriptor.Id == "aluminum", "fixed slot resolves to its descriptor");
+
+        // 4. Preferred IDs keep their fallback when the slot is already fixed or taken.
+        int preferredFallback = Veins.AddVein("sulfur", "mod.a", "Sulfur", "S", 1103, new Color32(240, 220, 60, 255), preferredVeinId: 20);
+        Equal(15, preferredFallback, "preferred vein ID 20 falls back to the first contiguous slot");
+
+        int preferredTaken = Veins.AddVein("titan", "mod.a", "Titan", "Ti", 1104, new Color32(200, 200, 200, 255), preferredVeinId: 16);
+        Equal(16, preferredTaken, "preferred vein ID 16 honored while free");
+
+        // A fixed claim must not invalidate an ID already returned to another author.
+        Reject<InvalidOperationException>(() => Veins.AddVein("iron", "mod.b", "Iron", "Fe", 1105,
+            new Color32(120, 150, 220, 255), fixedVeinId: 16));
+        True(Veins.TryGetVeinId("mod.a", "titan", out int retainedId), "prior declaration remains registered");
+        Equal(16, retainedId, "allocated ID remains stable");
+
+        // 6. Range validation for fixed IDs.
+        Reject<ArgumentOutOfRangeException>(() => Veins.AddVein("low", "mod.c", "Low", "L", 1106, new Color32(1, 2, 3, 255), fixedVeinId: 14));
+        Reject<ArgumentOutOfRangeException>(() => Veins.AddVein("high", "mod.c", "High", "H", 1107, new Color32(1, 2, 3, 255), fixedVeinId: 64));
+
+        // 7. Runtime apply expands LDB.veins and publishes the active enum bound.
+        VeinRuntime.Apply();
+        True(VeinRuntime.HasCustomVeins, "runtime applied custom veins");
+        Equal(21, Veins.GetActiveVeinTypeCount(), "active enum bound follows the highest custom vein ID after apply");
+        var fixedProto = LDB.veins.Select(20);
+        True(fixedProto != null && fixedProto.ID == 20, "LDB.veins exposes the fixed vein proto");
+        Equal(1101, fixedProto!.MiningItem, "fixed vein proto keeps its mining item");
+
+        // 8. The hot-path counter is lock-free and allocation-free.
+        int sink = Veins.GetActiveVeinTypeCount();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1024; i++)
+        {
+            sink += Veins.GetActiveVeinTypeCount();
+        }
+        long after = GC.GetAllocatedBytesForCurrentThread();
+        Equal(before, after, "GetActiveVeinTypeCount allocates nothing on the hot path");
+        True(sink > 0, "hot-path counter stayed usable");
+    }
+}

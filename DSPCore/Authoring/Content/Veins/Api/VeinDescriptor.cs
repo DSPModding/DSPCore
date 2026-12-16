@@ -54,8 +54,11 @@ public sealed class VeinDescriptor
     /// <summary>图标标签。Icon tag.</summary>
     public string IconTag { get; set; }
 
-    /// <summary>可选期望矿脉 ID（15..63）；留空时由 DSPCore 按连续槽位自动分配。Optional preferred vein ID (15..63); auto-assigned contiguously when omitted.</summary>
+    /// <summary>期望矿脉 ID，已占用时自动分配空槽。Preferred vein ID with automatic fallback to a free slot.</summary>
     public int? PreferredVeinId { get; set; }
+
+    /// <summary>固定矿脉 ID（15..63），已占用时立即报错。Fixed vein ID (15..63) that fails immediately if occupied.</summary>
+    public int? FixedVeinId { get; set; }
 
     /// <summary>单次开采耗时（Tick，默认 60）。Mining duration in ticks (default 60).</summary>
     public int MiningTime { get; set; } = 60;

@@ -17,6 +17,7 @@ internal static class ItemTypeRuntime
                 continue;
             }
 
+            var itemType = (EItemType)(descriptor.CustomEnumValue ?? GameEnums.CustomItemTypeValue);
             foreach (var itemId in descriptor.ItemIds)
             {
                 var item = LDB.items.Select(itemId);
@@ -26,7 +27,7 @@ internal static class ItemTypeRuntime
                     continue;
                 }
 
-                item.Type = (EItemType)GameEnums.CustomItemTypeValue;
+                item.Type = itemType;
                 ItemToType[itemId] = descriptor;
             }
         }

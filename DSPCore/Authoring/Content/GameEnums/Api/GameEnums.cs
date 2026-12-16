@@ -85,20 +85,22 @@ public static class GameEnums
     }
 
     /// <summary>
-    /// 注册一个自定义物品类型。
-    /// Registers a custom item type.
+    /// 注册一个自定义物品类型，可指定独立的 EItemType 数值（12..255），省略时使用 100。
+    /// Registers a custom item type with an optional distinct EItemType value (12..255), defaulting to 100.
     /// </summary>
     /// <param name="id">物品类型 ID。Item type ID.</param>
     /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
     /// <param name="displayName">显示名称。Display name.</param>
     /// <param name="itemIds">归属此类型的物品 ID。Item IDs that belong to this type.</param>
+    /// <param name="customEnumValue">自定义 EItemType 值（12..255）；留空使用 100。Custom EItemType value (12..255); defaults to 100 when omitted.</param>
     public static void RegisterItemType(
         string id,
         string ownerModGuid,
         string displayName,
-        IReadOnlyCollection<int>? itemIds = null)
+        IReadOnlyCollection<int>? itemIds = null,
+        int? customEnumValue = null)
     {
-        RegisterItemType(new ItemTypeDescriptor(id, ownerModGuid, displayName, itemIds));
+        RegisterItemType(new ItemTypeDescriptor(id, ownerModGuid, displayName, itemIds, customEnumValue));
     }
 
     /// <summary>
@@ -129,6 +131,30 @@ public static class GameEnums
     public static IReadOnlyCollection<ItemTypeDescriptor> GetItemTypes()
     {
         return DspCore.GameEnums.GetItemTypes();
+    }
+
+    /// <summary>
+    /// 按注册记录 ID 查询自定义物品类型，不分配内存。
+    /// Looks up a registered custom item type by record ID without allocating.
+    /// </summary>
+    /// <param name="id">物品类型 ID。Item type ID.</param>
+    /// <param name="descriptor">命中的物品类型描述。Matched item type descriptor.</param>
+    /// <returns>找到注册记录时返回 true。Returns true when a registered record exists.</returns>
+    public static bool TryGetItemType(string id, out ItemTypeDescriptor descriptor)
+    {
+        return DspCore.GameEnums.TryGetItemType(id, out descriptor);
+    }
+
+    /// <summary>
+    /// 按游戏物品类型数值查询最后登记的自定义物品类型，不分配内存。
+    /// Looks up the last registered custom item type for a game item type value without allocating.
+    /// </summary>
+    /// <param name="enumValue">游戏物品类型数值；省略独立数值的记录落在 100。Game item type value; records without a distinct value land on 100.</param>
+    /// <param name="descriptor">命中的物品类型描述。Matched item type descriptor.</param>
+    /// <returns>找到注册记录时返回 true。Returns true when a registered record exists.</returns>
+    public static bool TryGetItemTypeByValue(int enumValue, out ItemTypeDescriptor descriptor)
+    {
+        return DspCore.GameEnums.TryGetItemTypeByValue(enumValue, out descriptor);
     }
 
     /// <summary>
@@ -186,7 +212,8 @@ public static class GameEnums
     /// <returns>使用自定义物品类型时返回 true。Returns true when the item uses the custom item type.</returns>
     public static bool IsCustomItemType(ItemProto item)
     {
-        return item != null && (int)item.Type == CustomItemTypeValue;
+        return item != null && ((int)item.Type == CustomItemTypeValue ||
+            (ItemTypeRuntime.TryGetItemType(item.ID, out var registered) && registered.CustomEnumValue == (int)item.Type));
     }
 
     /// <summary>

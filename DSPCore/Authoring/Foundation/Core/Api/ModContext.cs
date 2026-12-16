@@ -11,7 +11,7 @@ namespace DSPCore;
 /// 绑定单个模组的作用域上下文，自动复用模组 GUID、资源根、程序集与配置文件，大幅减少重复模板参数。
 /// Scoped authoring context bound to a single mod, automatically reusing its GUID, asset root, assembly, and ConfigFile to eliminate boilerplate.
 /// </summary>
-public sealed class ModContext
+public sealed partial class ModContext
 {
     internal ModContext(string modGuid, string rootPath, Assembly assembly, ConfigFile? configFile)
     {
@@ -752,10 +752,11 @@ public sealed class ModContext
         int miningEffect = 1,
         int modelIndex = 1,
         bool showInSandbox = true,
-        Action<VeinProto>? configure = null)
+        Action<VeinProto>? configure = null,
+        int? fixedVeinId = null)
     {
         return Veins.AddVein(id, Guid, name, description, miningItemId, color, iconPath, iconTag,
-            preferredVeinId, miningTime, miningEffect, modelIndex, showInSandbox, configure);
+            preferredVeinId, miningTime, miningEffect, modelIndex, showInSandbox, configure, fixedVeinId);
     }
 
     /// <summary>

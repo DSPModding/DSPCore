@@ -202,20 +202,33 @@ internal static class RecipeTypeRuntime
 
     internal static bool AcceptsByRegisteredMatcher(ERecipeType machineType, ERecipeType recipeType)
     {
-        if (machineType == ERecipeType.None || !DspCore.GameEnums.TryGetRecipeTypeMatcher(machineType, out var accepts))
+        if (machineType == ERecipeType.None)
         {
             return false;
         }
 
-        try
+        var matchers = DspCore.GameEnums.GetRecipeTypeMatchers(machineType);
+        if (matchers == null)
         {
-            return accepts(recipeType);
-        }
-        catch (Exception ex)
-        {
-            DspCore.Errors.ReportException("DSPCore.GameEnums", ex);
             return false;
         }
+
+        for (var i = 0; i < matchers.Length; i++)
+        {
+            try
+            {
+                if (matchers[i].Accepts(recipeType))
+                {
+                    return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                DspCore.Errors.ReportException("DSPCore.GameEnums", ex);
+            }
+        }
+
+        return false;
     }
 
     private static PlanetFactory? ResolveFactoryBySignPool(SignData[]? signPool)
