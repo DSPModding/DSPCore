@@ -90,6 +90,35 @@ public class UiComboBox : MonoBehaviour {
         _comboBox.DropDownCount = Math.Min(items.Length, 8);
     }
 
+    internal void SetEditable(bool editable) {
+        foreach (var button in _comboBox.GetComponentsInChildren<Button>(true)) button.interactable = editable;
+    }
+
+    /// <summary>
+    /// 绑定具名选项并在控件销毁时解除订阅。
+    /// Binds a named choice and releases the subscription when the control is destroyed.
+    /// </summary>
+    public UiComboBox WithOptionEntry(OptionEntry<string> option) {
+        if (option == null) throw new ArgumentNullException(nameof(option));
+        if (!Options.TryGetOption(option.OwnerModGuid, option.Section, option.Key, out var descriptor)
+            || descriptor.Choices is not { Length: > 0 } choices)
+            throw new ArgumentException("Bind a string choice with BindChoice first.", nameof(option));
+        UnbindAll();
+        SetItems(OptionRuntime.ResolveChoiceLabels(descriptor));
+        void Sync(string value) => SetIndex(Math.Max(0, OptionRuntime.FindChoiceIndex(descriptor, value)));
+        Sync(option.Value);
+        gameObject.SetActive(OptionRuntime.IsVisible(descriptor));
+        SetEditable(OptionRuntime.IsEditable(descriptor));
+        _selChanged = index => {
+            if ((uint)index < (uint)choices.Length && OptionRuntime.IsEditable(descriptor) && option.Value != choices[index])
+                option.Value = choices[index];
+        };
+        OnSelChanged += _selChanged;
+        option.Changed += Sync;
+        _unbindOption = () => option.Changed -= Sync;
+        return this;
+    }
+
     public void SetIndex(int index) => _comboBox.itemIndex = index;
 
     public void SetSize(float width, float height) {

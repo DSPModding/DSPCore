@@ -15,7 +15,11 @@ public partial class UiWindow
     public UiCheckBox AddCheckBox(float x, float y, RectTransform parent, OptionEntry<bool> option, string label = "",
         int fontSize = 15, Action<bool> onChanged = null)
     {
+        var descriptor = ResolveOptionDescriptor(option);
+        if (string.IsNullOrEmpty(label) && !string.IsNullOrEmpty(descriptor?.DisplayName)) label = descriptor.DisplayName;
         var cb = UiCheckBox.CreateCheckBox(x, y, parent, option, label, Math.Max(MinFontSize, fontSize), onChanged);
+        ApplyOptionState(descriptor, cb.gameObject, cb.SetEnable);
+        ApplyOptionTooltip(descriptor, cb.uiButton);
         OnFree += () =>
         {
             if (cb != null) cb.SetOptionEntry(null);
@@ -32,9 +36,12 @@ public partial class UiWindow
     public UiSlider AddSlider<T>(float x, float y, RectTransform parent, OptionEntry<T> option,
         ValueMapper<T> valueMapper, string format = "G", float width = 0f, Action<T> onChanged = null)
     {
+        var descriptor = ResolveOptionDescriptor(option);
+        format = OptionRuntime.ResolveFormat(descriptor, format);
         var slider = UiSlider.CreateSlider(x, y, parent, ResolveIndex(option), valueMapper.Min, valueMapper.Max,
             format, width);
-        slider.SetLabelText(valueMapper.FormatValue(format, option.Value));
+        slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, option.Value));
+        ApplyOptionState(descriptor, slider.gameObject, slider.SetEnable);
         bool updating = false;
         Action<T> listener = value =>
         {
@@ -44,7 +51,7 @@ public partial class UiWindow
             {
                 var index = ResolveIndex(option);
                 slider.Value = index;
-                slider.SetLabelText(valueMapper.FormatValue(format, value));
+                slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, value));
                 onChanged?.Invoke(value);
             }
             finally
@@ -61,9 +68,9 @@ public partial class UiWindow
             try
             {
                 var index = Mathf.RoundToInt(slider.Value);
-                var next = valueMapper.IndexToValue(index);
+                var next = SnapOptionStep(descriptor, valueMapper, valueMapper.IndexToValue(index));
                 option.Value = next;
-                slider.SetLabelText(valueMapper.FormatValue(format, next));
+                slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, next));
                 onChanged?.Invoke(next);
             }
             finally
@@ -109,9 +116,12 @@ public partial class UiWindow
     public UiSideSlider AddSideSlider<T>(float x, float y, RectTransform parent, OptionEntry<T> option,
         ValueMapper<T> valueMapper, string format = "G", float width = 0f, float textWidth = 0f, Action<T> onChanged = null)
     {
+        var descriptor = ResolveOptionDescriptor(option);
+        format = OptionRuntime.ResolveFormat(descriptor, format);
         var slider = UiSideSlider.CreateSlider(x, y, parent, ResolveIndex(option), valueMapper.Min, valueMapper.Max,
             format, width, textWidth);
-        slider.SetLabelText(valueMapper.FormatValue(format, option.Value));
+        slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, option.Value));
+        ApplyOptionState(descriptor, slider.gameObject, slider.SetEnable);
         bool updating = false;
         Action<T> listener = value =>
         {
@@ -121,7 +131,7 @@ public partial class UiWindow
             {
                 var index = ResolveIndex(option);
                 slider.Value = index;
-                slider.SetLabelText(valueMapper.FormatValue(format, value));
+                slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, value));
                 onChanged?.Invoke(value);
             }
             finally
@@ -138,9 +148,9 @@ public partial class UiWindow
             try
             {
                 var index = Mathf.RoundToInt(slider.Value);
-                var next = valueMapper.IndexToValue(index);
+                var next = SnapOptionStep(descriptor, valueMapper, valueMapper.IndexToValue(index));
                 option.Value = next;
-                slider.SetLabelText(valueMapper.FormatValue(format, next));
+                slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, next));
                 onChanged?.Invoke(next);
             }
             finally
@@ -191,6 +201,7 @@ public partial class UiWindow
         inputField.gameObject.name = objName;
         Destroy(inputField.GetComponent<UIButton>());
         inputField.GetComponent<Image>().color = new(1f, 1f, 1f, 0.05f);
+        var descriptor = ResolveOptionDescriptor(option);
         var rect = NormalizeRectWithMidLeft(inputField, x, y, parent);
         rect.sizeDelta = new(width, rect.sizeDelta.y);
         inputField.text = option.Value ?? string.Empty;
@@ -199,6 +210,7 @@ public partial class UiWindow
         inputField.onValueChanged.RemoveAllListeners();
         inputField.onEndEdit.RemoveAllListeners();
         inputField.onEndEdit.AddListener(value => option.Value = value ?? string.Empty);
+        ApplyOptionState(descriptor, inputField.gameObject, enabled => inputField.interactable = enabled);
 
         Action<string> listener = value =>
         {
@@ -214,5 +226,86 @@ public partial class UiWindow
         _maxX = Math.Max(_maxX, x + rect.sizeDelta.x);
         MaxY = Math.Max(MaxY, y + rect.sizeDelta.y);
         return inputField;
+    }
+
+    private static OptionDescriptor ResolveOptionDescriptor<T>(OptionEntry<T> option)
+    {
+        if (option == null) return null;
+        return Options.TryGetOption(option.OwnerModGuid, option.Section, option.Key, out var descriptor) ? descriptor : null;
+    }
+
+    // Author custom controls read the same option descriptor metadata as the vanilla Mod Settings tab:
+    // choice display names, numeric formats, step snapping, visibility and editability.
+    private static string FormatOptionLabel<T>(OptionDescriptor descriptor, ValueMapper<T> mapper, string format, T value)
+    {
+        if (descriptor != null && typeof(T) == typeof(string) && descriptor.ChoiceOptions is { Length: > 0 })
+        {
+            var label = OptionRuntime.ResolveChoiceLabel(descriptor, value as string ?? string.Empty);
+            return ModResources.Translate(label, fallback: label);
+        }
+
+        if (descriptor != null && !string.IsNullOrEmpty(descriptor.Format))
+        {
+            if (value is float single) return OptionRuntime.FormatNumber(descriptor, single, format);
+            if (value is double wide) return OptionRuntime.FormatNumber(descriptor, wide, format);
+        }
+
+        return mapper.FormatValue(format, value);
+    }
+
+    private static T SnapOptionStep<T>(OptionDescriptor descriptor, ValueMapper<T> mapper, T value)
+    {
+        float step = descriptor?.Step ?? 0f;
+        if (step <= 0f || mapper is ArrayMapper<T>) return value;
+        float minimum = descriptor.Minimum ?? 0f;
+        float maximum = descriptor.Maximum ?? 1f;
+        if (value is float single)
+        {
+            float snapped = minimum + Mathf.Round((single - minimum) / step) * step;
+            return (T)(object)Mathf.Clamp(snapped, minimum, maximum);
+        }
+
+        if (value is double wide)
+        {
+            double snapped = minimum + Math.Round((wide - minimum) / step) * step;
+            return (T)(object)Math.Min(maximum, Math.Max(minimum, snapped));
+        }
+
+        if (value is int integer)
+        {
+            int intStep = Math.Max(1, Mathf.RoundToInt(step));
+            int minimumInt = Mathf.RoundToInt(minimum);
+            int maximumInt = Mathf.RoundToInt(maximum);
+            int snapped = minimumInt + Mathf.RoundToInt((integer - minimumInt) / (float)intStep) * intStep;
+            return (T)(object)Math.Min(maximumInt, Math.Max(minimumInt, snapped));
+        }
+
+        return value;
+    }
+
+    private static void ApplyOptionState(OptionDescriptor descriptor, GameObject target, Action<bool> setEnable)
+    {
+        if (descriptor == null) return;
+        if (!OptionRuntime.IsVisible(descriptor))
+        {
+            if (target != null) target.SetActive(false);
+            return;
+        }
+
+        setEnable?.Invoke(OptionRuntime.IsEditable(descriptor));
+    }
+
+    private static void ApplyOptionTooltip(OptionDescriptor descriptor, UIButton button)
+    {
+        var tooltip = OptionRuntime.ResolveTooltip(descriptor);
+        if (tooltip == null || button == null) return;
+        button.CloseTip();
+        button.tips = new UIButton.TipSettings
+        {
+            type = UIButton.ItemTipType.Other,
+            topLevel = true,
+            tipText = ModResources.Translate(tooltip, fallback: tooltip),
+            corner = 2
+        };
     }
 }

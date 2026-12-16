@@ -159,4 +159,127 @@ internal static partial class OptionRuntime
             return false;
         }
     }
+
+    // Shared option metadata evaluation. Both the vanilla mod settings page and author custom controls read the
+    // same descriptor metadata through these helpers so conditions, choice labels and formats stay identical.
+    internal static bool EvaluatePredicate(Func<bool>? predicate, bool fallback, string section, string key, string name)
+    {
+        if (predicate == null) return fallback;
+        try
+        {
+            return predicate();
+        }
+        catch (Exception ex)
+        {
+            DspCore.Logger?.LogWarning($"DSPCore option {name} predicate failed for {section}/{key}: {ex.Message}");
+            return fallback;
+        }
+    }
+
+    internal static bool IsEnabled(OptionDescriptor option)
+    {
+        return option == null || EvaluatePredicate(option.EnabledWhen, true, option.Section, option.Key, nameof(OptionDescriptor.EnabledWhen));
+    }
+
+    internal static bool IsVisible(OptionDescriptor option)
+    {
+        return option == null || EvaluatePredicate(option.VisibleWhen, true, option.Section, option.Key, nameof(OptionDescriptor.VisibleWhen));
+    }
+
+    internal static bool IsReadOnly(OptionDescriptor option)
+    {
+        return option != null && EvaluatePredicate(option.ReadOnlyWhen, false, option.Section, option.Key, nameof(OptionDescriptor.ReadOnlyWhen));
+    }
+
+    internal static bool IsEditable(OptionDescriptor option)
+    {
+        return IsEnabled(option) && !IsReadOnly(option);
+    }
+
+    internal static string? ResolveTooltip(OptionDescriptor option)
+    {
+        return string.IsNullOrEmpty(option?.Tooltip) ? null : option!.Tooltip;
+    }
+
+    internal static string ResolveChoiceLabel(OptionDescriptor option, string value)
+    {
+        if (option?.ChoiceOptions == null) return value ?? string.Empty;
+        var choices = option.ChoiceOptions;
+        for (int i = 0; i < choices.Length; i++)
+        {
+            if (!string.Equals(choices[i].Value, value, StringComparison.OrdinalIgnoreCase)) continue;
+            return string.IsNullOrEmpty(choices[i].DisplayName) ? choices[i].Value : choices[i].DisplayName!;
+        }
+
+        return value ?? string.Empty;
+    }
+
+    internal static string[] ResolveChoiceLabels(OptionDescriptor option)
+    {
+        if (option == null) return Array.Empty<string>();
+        if (option.ChoiceOptions is { Length: > 0 } choiceOptions)
+        {
+            var labels = new string[choiceOptions.Length];
+            for (int i = 0; i < labels.Length; i++)
+            {
+                labels[i] = string.IsNullOrEmpty(choiceOptions[i].DisplayName) ? choiceOptions[i].Value : choiceOptions[i].DisplayName!;
+            }
+
+            return labels;
+        }
+
+        return option.Choices ?? Array.Empty<string>();
+    }
+
+    internal static int FindChoiceIndex(OptionDescriptor option, string value)
+    {
+        if (option?.ChoiceOptions is { Length: > 0 } choiceOptions)
+        {
+            for (int i = 0; i < choiceOptions.Length; i++)
+            {
+                if (string.Equals(choiceOptions[i].Value, value, StringComparison.OrdinalIgnoreCase)) return i;
+            }
+
+            return -1;
+        }
+
+        if (option?.Choices is not { Length: > 0 } choices) return -1;
+        for (int i = 0; i < choices.Length; i++)
+        {
+            if (string.Equals(choices[i], value, StringComparison.OrdinalIgnoreCase)) return i;
+        }
+
+        return -1;
+    }
+
+    internal static string ResolveFormat(OptionDescriptor option, string fallbackFormat)
+    {
+        return string.IsNullOrEmpty(option?.Format) ? fallbackFormat : option!.Format!;
+    }
+
+    internal static string FormatNumber(OptionDescriptor option, float value, string fallbackFormat)
+    {
+        return value.ToString(ResolveFormat(option, fallbackFormat), CultureInfo.InvariantCulture);
+    }
+
+    internal static string FormatNumber(OptionDescriptor option, double value, string fallbackFormat)
+    {
+        return value.ToString(ResolveFormat(option, fallbackFormat), CultureInfo.InvariantCulture);
+    }
+
+    internal static string FormatRawValue(OptionDescriptor option, string rawValue)
+    {
+        if (string.IsNullOrEmpty(option?.Format)) return rawValue ?? string.Empty;
+        if (float.TryParse(rawValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var single))
+        {
+            return single.ToString(option!.Format!, CultureInfo.InvariantCulture);
+        }
+
+        if (double.TryParse(rawValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var wide))
+        {
+            return wide.ToString(option!.Format!, CultureInfo.InvariantCulture);
+        }
+
+        return rawValue ?? string.Empty;
+    }
 }

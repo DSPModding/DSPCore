@@ -55,7 +55,7 @@ public static class Options
     public static string String(string section, string key, string defaultValue, string description, OptionUi? ui)
     {
         var metadata = ui ?? OptionUi.Empty;
-        RegisterOwned(metadata.OwnerModGuid, section, key, defaultValue, description, metadata.PageId, displayName: metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset, showInSettingsPage: metadata.ShowInSettingsPage, applyImmediately: metadata.ApplyImmediately);
+        RegisterOwned(metadata.OwnerModGuid, section, key, defaultValue, description, metadata.PageId, displayName: metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset, showInSettingsPage: metadata.ShowInSettingsPage, applyImmediately: metadata.ApplyImmediately, metadata: metadata);
         return DspCore.Options.GetStringForOwner(metadata.OwnerModGuid, section, key);
     }
 
@@ -88,7 +88,7 @@ public static class Options
     public static bool Bool(string section, string key, bool defaultValue, string description, OptionUi? ui)
     {
         var metadata = ui ?? OptionUi.Empty;
-        RegisterOwned(metadata.OwnerModGuid, section, key, defaultValue.ToString(), description, metadata.PageId, OptionValueKind.Bool, metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset, showInSettingsPage: metadata.ShowInSettingsPage, applyImmediately: metadata.ApplyImmediately);
+        RegisterOwned(metadata.OwnerModGuid, section, key, defaultValue.ToString(), description, metadata.PageId, OptionValueKind.Bool, metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset, showInSettingsPage: metadata.ShowInSettingsPage, applyImmediately: metadata.ApplyImmediately, metadata: metadata);
         return bool.TryParse(DspCore.Options.GetStringForOwner(metadata.OwnerModGuid, section, key), out var value) ? value : defaultValue;
     }
 
@@ -121,7 +121,7 @@ public static class Options
     public static int Int(string section, string key, int defaultValue, string description, OptionUi? ui)
     {
         var metadata = ui ?? OptionUi.Empty;
-        RegisterOwned(metadata.OwnerModGuid, section, key, defaultValue.ToString(CultureInfo.InvariantCulture), description, metadata.PageId, OptionValueKind.Int, metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset, showInSettingsPage: metadata.ShowInSettingsPage, applyImmediately: metadata.ApplyImmediately);
+        RegisterOwned(metadata.OwnerModGuid, section, key, defaultValue.ToString(CultureInfo.InvariantCulture), description, metadata.PageId, OptionValueKind.Int, metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset, showInSettingsPage: metadata.ShowInSettingsPage, applyImmediately: metadata.ApplyImmediately, metadata: metadata);
         return int.TryParse(DspCore.Options.GetStringForOwner(metadata.OwnerModGuid, section, key), out var value) ? value : defaultValue;
     }
 
@@ -154,7 +154,7 @@ public static class Options
     public static float Float(string section, string key, float defaultValue, string description, OptionUi? ui)
     {
         var metadata = ui ?? OptionUi.Empty;
-        RegisterOwned(metadata.OwnerModGuid, section, key, defaultValue.ToString(CultureInfo.InvariantCulture), description, metadata.PageId, OptionValueKind.Float, metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset, showInSettingsPage: metadata.ShowInSettingsPage, applyImmediately: metadata.ApplyImmediately);
+        RegisterOwned(metadata.OwnerModGuid, section, key, defaultValue.ToString(CultureInfo.InvariantCulture), description, metadata.PageId, OptionValueKind.Float, metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset, showInSettingsPage: metadata.ShowInSettingsPage, applyImmediately: metadata.ApplyImmediately, metadata: metadata);
         return ParseFloat(DspCore.Options.GetStringForOwner(metadata.OwnerModGuid, section, key), defaultValue);
     }
 
@@ -187,7 +187,7 @@ public static class Options
     public static double Double(string section, string key, double defaultValue, string description, OptionUi? ui)
     {
         var metadata = ui ?? OptionUi.Empty;
-        RegisterOwned(metadata.OwnerModGuid, section, key, defaultValue.ToString("R", CultureInfo.InvariantCulture), description, metadata.PageId, OptionValueKind.Double, metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset, showInSettingsPage: metadata.ShowInSettingsPage, applyImmediately: metadata.ApplyImmediately);
+        RegisterOwned(metadata.OwnerModGuid, section, key, defaultValue.ToString("R", CultureInfo.InvariantCulture), description, metadata.PageId, OptionValueKind.Double, metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset, showInSettingsPage: metadata.ShowInSettingsPage, applyImmediately: metadata.ApplyImmediately, metadata: metadata);
         return ParseDouble(DspCore.Options.GetStringForOwner(metadata.OwnerModGuid, section, key), defaultValue);
     }
 
@@ -231,7 +231,7 @@ public static class Options
         where TEnum : struct, System.Enum
     {
         var metadata = ui ?? OptionUi.Empty;
-        DspCore.Options.Register(new OptionDescriptor(section, key, defaultValue.ToString(), description, metadata.PageId,
+        DspCore.Options.Register(ApplyMetadata(new OptionDescriptor(section, key, defaultValue.ToString(), description, metadata.PageId,
             OptionValueKind.Enum, metadata.DisplayName, System.Enum.GetNames(typeof(TEnum)))
         {
             OwnerModGuid = metadata.OwnerModGuid,
@@ -239,7 +239,7 @@ public static class Options
             CanReset = metadata.CanReset,
             ShowInSettingsPage = metadata.ShowInSettingsPage,
             ApplyImmediately = metadata.ApplyImmediately
-        });
+        }, metadata));
         return GetEnumForOwner(metadata.OwnerModGuid, section, key, defaultValue);
     }
 
@@ -318,7 +318,7 @@ public static class Options
             order: metadata.Order,
             canReset: metadata.CanReset,
             showInSettingsPage: metadata.ShowInSettingsPage,
-            applyImmediately: metadata.ApplyImmediately);
+            applyImmediately: metadata.ApplyImmediately, metadata: metadata);
         var text = DspCore.Options.GetStringForOwner(metadata.OwnerModGuid, section, key);
         var parsed = int.TryParse(text, out var value) ? value : defaultValue;
         return Math.Min(maximum, Math.Max(minimum, parsed));
@@ -399,7 +399,7 @@ public static class Options
             order: metadata.Order,
             canReset: metadata.CanReset,
             showInSettingsPage: metadata.ShowInSettingsPage,
-            applyImmediately: metadata.ApplyImmediately);
+            applyImmediately: metadata.ApplyImmediately, metadata: metadata);
         var value = ParseFloat(DspCore.Options.GetStringForOwner(metadata.OwnerModGuid, section, key), defaultValue);
         return Math.Min(maximum, Math.Max(minimum, value));
     }
@@ -434,7 +434,7 @@ public static class Options
             order: metadata.Order,
             canReset: metadata.CanReset,
             showInSettingsPage: metadata.ShowInSettingsPage,
-            applyImmediately: metadata.ApplyImmediately);
+            applyImmediately: metadata.ApplyImmediately, metadata: metadata);
         var value = ParseDouble(DspCore.Options.GetStringForOwner(metadata.OwnerModGuid, section, key), defaultValue);
         return Math.Min(maximum, Math.Max(minimum, value));
     }
@@ -491,16 +491,126 @@ public static class Options
         int order = 0,
         bool canReset = false,
         bool showInSettingsPage = false,
-        bool applyImmediately = false)
+        bool applyImmediately = false,
+        OptionUi? metadata = null)
     {
-        DspCore.Options.Register(new OptionDescriptor(section, key, defaultValue, description, pageId, kind, displayName, choices, minimum, maximum, step)
+        DspCore.Options.Register(ApplyMetadata(new OptionDescriptor(section, key, defaultValue, description, pageId, kind, displayName, choices, minimum, maximum, step)
         {
             OwnerModGuid = OptionRegistry.NormalizeOwner(ownerModGuid),
             Order = order,
             CanReset = canReset,
             ShowInSettingsPage = showInSettingsPage,
             ApplyImmediately = applyImmediately
-        });
+        }, metadata));
+    }
+
+    private static OptionDescriptor ApplyMetadata(OptionDescriptor descriptor, OptionUi? metadata)
+    {
+        if (metadata == null) return descriptor;
+        var choices = metadata.Choices;
+        return descriptor with
+        {
+            Tooltip = metadata.Tooltip,
+            Format = metadata.Format,
+            ChoiceOptions = choices,
+            Choices = choices == null ? descriptor.Choices : ToChoiceValues(choices),
+            EnabledWhen = metadata.EnabledWhen,
+            VisibleWhen = metadata.VisibleWhen,
+            ReadOnlyWhen = metadata.ReadOnlyWhen
+        };
+    }
+
+    private static string[]? ToChoiceValues(OptionChoice[]? choices)
+    {
+        if (choices == null) return null;
+        var values = new string[choices.Length];
+        for (int i = 0; i < choices.Length; i++)
+        {
+            values[i] = choices[i]?.Value ?? string.Empty;
+        }
+
+        return values;
+    }
+
+    internal static bool TryGetOption(string? ownerModGuid, string section, string key, out OptionDescriptor descriptor)
+    {
+        return DspCore.Options.TryGetDescriptor(ownerModGuid, section, key, out descriptor);
+    }
+
+    internal static void UpdateOptionMetadata(string? ownerModGuid, string section, string key, Func<OptionDescriptor, OptionDescriptor> update)
+    {
+        DspCore.Options.UpdateDescriptor(ownerModGuid, section, key, update);
+    }
+
+    /// <summary>
+    /// 注册并返回一个离散字符串选择配置句柄，候选项可携带显示名称。
+    /// Registers and returns a reactive discrete string choice handle whose choices may carry display names.
+    /// </summary>
+    /// <param name="section">配置分区。Config section.</param>
+    /// <param name="key">配置键。Config key.</param>
+    /// <param name="defaultValue">默认值，应为候选项原始值之一。Default value, expected to be one of the choice raw values.</param>
+    /// <param name="choices">候选值及显示名称。Choices with display names.</param>
+    /// <param name="description">配置说明。Config description.</param>
+    /// <param name="ui">展示元数据。Presentation metadata.</param>
+    /// <returns>当前选择值句柄。Reactive handle for the selected value.</returns>
+    public static OptionEntry<string> BindChoice(string section, string key, string defaultValue, OptionChoice[] choices, string description, OptionUi? ui = null)
+    {
+        if (choices == null) throw new ArgumentNullException(nameof(choices));
+        if (choices.Length == 0) throw new ArgumentException("At least one choice is required.", nameof(choices));
+        var metadata = ui ?? OptionUi.Empty;
+        var values = ToChoiceValues(choices);
+        RegisterOwned(
+            metadata.OwnerModGuid,
+            section,
+            key,
+            defaultValue ?? string.Empty,
+            description,
+            metadata.PageId,
+            OptionValueKind.Enum,
+            metadata.DisplayName,
+            values,
+            order: metadata.Order,
+            canReset: metadata.CanReset,
+            showInSettingsPage: metadata.ShowInSettingsPage,
+            applyImmediately: metadata.ApplyImmediately,
+            metadata: metadata with { Choices = choices });
+        return new OptionEntry<string>(
+            metadata.OwnerModGuid,
+            section,
+            key,
+            defaultValue ?? string.Empty,
+            raw => raw ?? defaultValue ?? string.Empty,
+            value => value ?? string.Empty);
+    }
+
+    /// <summary>
+    /// 注册并返回一个百分比配置句柄，值域 0..1，界面按百分比格式显示并按步进对齐。
+    /// Registers and returns a reactive percent option handle with a 0..1 range, percent formatting and step snapping.
+    /// </summary>
+    /// <param name="section">配置分区。Config section.</param>
+    /// <param name="key">配置键。Config key.</param>
+    /// <param name="defaultValue">默认比例值，0 到 1 之间。Default fraction between 0 and 1.</param>
+    /// <param name="description">配置说明。Config description.</param>
+    /// <param name="step">比例步进值，默认 0.05 即 5%。Fraction step; defaults to 0.05, which is 5%.</param>
+    /// <param name="ui">展示元数据。Presentation metadata.</param>
+    /// <returns>当前比例值句柄。Reactive handle for the fraction value.</returns>
+    public static OptionEntry<float> BindPercent(string section, string key, float defaultValue, string description, float step = 0.05f, OptionUi? ui = null)
+    {
+        var metadata = ui ?? OptionUi.Empty;
+        var clampedStep = step > 0f ? step : 0.05f;
+        var format = string.IsNullOrEmpty(metadata.Format) ? "P0" : metadata.Format!;
+        FloatRange(section, key, defaultValue, description, 0f, 1f, metadata with { Format = format }, clampedStep);
+        return new OptionEntry<float>(
+            metadata.OwnerModGuid,
+            section,
+            key,
+            Math.Min(1f, Math.Max(0f, defaultValue)),
+            raw =>
+            {
+                var parsed = float.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : defaultValue;
+                return Math.Min(1f, Math.Max(0f, parsed));
+            },
+            value => Math.Min(1f, Math.Max(0f, value)).ToString(CultureInfo.InvariantCulture));
     }
 
     /// <summary>
@@ -1035,14 +1145,14 @@ public static class Options
         var (kind, choices) = InferKind(typeof(T));
 
         OptionRuntime.BindExisting(owner, section, key, entry);
-        DspCore.Options.Register(new OptionDescriptor(section, key, defaultText, description, metadata.PageId, kind, metadata.DisplayName, choices)
+        DspCore.Options.Register(ApplyMetadata(new OptionDescriptor(section, key, defaultText, description, metadata.PageId, kind, metadata.DisplayName, choices)
         {
             OwnerModGuid = owner,
             Order = metadata.Order,
             CanReset = metadata.CanReset,
             ShowInSettingsPage = metadata.ShowInSettingsPage,
             ApplyImmediately = metadata.ApplyImmediately
-        });
+        }, metadata));
 
         return new OptionEntry<T>(
             owner,
@@ -1068,7 +1178,7 @@ public static class Options
         var defaultTyped = entry.DefaultValue is int typedDefault ? typedDefault : entry.Value;
 
         OptionRuntime.BindExisting(owner, section, key, entry);
-        DspCore.Options.Register(new OptionDescriptor(section, key, defaultTyped.ToString(CultureInfo.InvariantCulture), description,
+        DspCore.Options.Register(ApplyMetadata(new OptionDescriptor(section, key, defaultTyped.ToString(CultureInfo.InvariantCulture), description,
             metadata.PageId, OptionValueKind.IntRange, metadata.DisplayName, Minimum: minimum, Maximum: maximum, Step: Math.Max(1, step))
         {
             OwnerModGuid = owner,
@@ -1076,7 +1186,7 @@ public static class Options
             CanReset = metadata.CanReset,
             ShowInSettingsPage = metadata.ShowInSettingsPage,
             ApplyImmediately = metadata.ApplyImmediately
-        });
+        }, metadata));
 
         return new OptionEntry<int>(
             owner,
@@ -1106,7 +1216,7 @@ public static class Options
         var defaultTyped = entry.DefaultValue is float typedDefault ? typedDefault : entry.Value;
 
         OptionRuntime.BindExisting(owner, section, key, entry);
-        DspCore.Options.Register(new OptionDescriptor(section, key, defaultTyped.ToString("R", CultureInfo.InvariantCulture), description,
+        DspCore.Options.Register(ApplyMetadata(new OptionDescriptor(section, key, defaultTyped.ToString("R", CultureInfo.InvariantCulture), description,
             metadata.PageId, OptionValueKind.FloatRange, metadata.DisplayName, Minimum: minimum, Maximum: maximum, Step: step)
         {
             OwnerModGuid = owner,
@@ -1114,7 +1224,7 @@ public static class Options
             CanReset = metadata.CanReset,
             ShowInSettingsPage = metadata.ShowInSettingsPage,
             ApplyImmediately = metadata.ApplyImmediately
-        });
+        }, metadata));
 
         return new OptionEntry<float>(
             owner,
@@ -1144,7 +1254,7 @@ public static class Options
         var defaultTyped = entry.DefaultValue is double typedDefault ? typedDefault : entry.Value;
 
         OptionRuntime.BindExisting(owner, section, key, entry);
-        DspCore.Options.Register(new OptionDescriptor(section, key, defaultTyped.ToString("R", CultureInfo.InvariantCulture), description,
+        DspCore.Options.Register(ApplyMetadata(new OptionDescriptor(section, key, defaultTyped.ToString("R", CultureInfo.InvariantCulture), description,
             metadata.PageId, OptionValueKind.DoubleRange, metadata.DisplayName, Minimum: (float)minimum, Maximum: (float)maximum, Step: (float)step)
         {
             OwnerModGuid = owner,
@@ -1152,7 +1262,7 @@ public static class Options
             CanReset = metadata.CanReset,
             ShowInSettingsPage = metadata.ShowInSettingsPage,
             ApplyImmediately = metadata.ApplyImmediately
-        });
+        }, metadata));
 
         return new OptionEntry<double>(
             owner,

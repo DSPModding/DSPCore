@@ -114,6 +114,30 @@ Options.OpenWindow();
 
 The "Mod Settings" tab inside the vanilla option window uses a two-pane left-mod / right-options layout. `Bool` uses a checkbox, `Enum` uses a dropdown, `IntRange` / `FloatRange` / `DoubleRange` use sliders, and `String`, `Int`, `Float`, and `Double` use input fields. Edits and Reset clicks write back to each mod's BepInEx config when the vanilla Apply button is used. The page must be opened after `UIRoot` is initialized; author code can call `Options.OpenWindow()` from a custom button, key bind, or UI callback. `OpenGlobalSavesWindow()` remains only as a source-compatibility no-op and does not open a player window.
 
+## Option metadata and conditions
+
+`UiOptionPanelWindow` and vanilla settings read the same descriptor. Bind a custom dropdown to the result of `BindChoice` with `combo.WithOptionEntry(mode)`. Destroying the control releases its subscription.
+
+```csharp
+var mode = section.BindChoice("Mode", "auto", new[]
+{
+    new OptionChoice("auto", "Automatic"),
+    new OptionChoice("manual", "Manual")
+}, "Operating mode");
+mode.Tooltip = "Pick automatic or manual operation.";
+mode.EnabledWhen = () => !Multiplayer.IsMultiplayerActive;
+mode.VisibleWhen = () => true;
+mode.ReadOnlyWhen = () => false;
+
+var rate = section.BindPercent("Rate", 0.25f, "Processing ratio", step: 0.05f);
+rate.DisplayName = "Processing ratio";
+```
+
+`OptionEntry<T>` exposes seven metadata members: `Choices`, `DisplayName`, `Tooltip`, `Format`, `EnabledWhen`, `VisibleWhen`, and `ReadOnlyWhen`. Writes land on the same option descriptor, so the vanilla Mod Settings tab and author custom `UiWindow` controls read one shared metadata source. `BindChoice` registers a discrete choice with optional display names, showing names while storing raw values; `BindPercent` registers a 0..1 ratio displayed as a percent with the `P0` format and snapped to a `0.05` (5%) step by default. `EnabledWhen` returning false disables the control in both surfaces (for example `() => !Multiplayer.IsMultiplayerActive` during multiplayer), `VisibleWhen` returning false hides the row, and `ReadOnlyWhen` returning true keeps the row visible but blocks editing. A throwing predicate falls back to enabled, visible, and editable with a logged warning.
+
+`OptionUi` carries the same fields so direct short entries such as `Options.Bool(...)` can declare them in one object initializer. `Format` drives slider labels, and `Choices` display names drive both the dropdown and discrete sliders. Conditions are evaluated when controls are created: the vanilla page evaluates them while rebuilding on open or tab switches, and custom controls evaluate them inside `AddCheckBox` / `AddSlider` / `AddSideSlider` / `AddInputField`. Author code rebuilds custom controls after state changes that should refresh them.
+
+
 ## Boundaries
 
 - Backing BepInEx entries bind with native CLR types (`bool`, `int`, `float`, `double`, `string`) via `ConfigEntryBase` and adopt existing entries on the same `ConfigFile` without type conflicts.

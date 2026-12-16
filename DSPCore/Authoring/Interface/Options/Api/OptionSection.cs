@@ -279,6 +279,36 @@ public sealed class OptionSection
     }
 
     /// <summary>
+    /// 注册并返回一个离散字符串选择句柄，候选项可携带显示名称。
+    /// Registers and returns a reactive discrete string choice handle whose choices may carry display names.
+    /// </summary>
+    /// <param name="key">配置键。Config key.</param>
+    /// <param name="defaultValue">默认值，应为候选项原始值之一。Default value, expected to be one of the choice raw values.</param>
+    /// <param name="choices">候选值及显示名称。Choices with display names.</param>
+    /// <param name="description">配置说明。Config description.</param>
+    /// <param name="ui">展示元数据。Presentation metadata.</param>
+    /// <returns>当前选择值句柄。Reactive handle for the selected value.</returns>
+    public OptionEntry<string> BindChoice(string key, string defaultValue, OptionChoice[] choices, string description, OptionUi? ui = null)
+    {
+        return Options.BindChoice(SectionName, key, defaultValue, choices, description, ResolveUi(ui));
+    }
+
+    /// <summary>
+    /// 注册并返回一个百分比配置句柄，值域 0..1，界面按百分比格式显示并按步进对齐。
+    /// Registers and returns a reactive percent option handle with a 0..1 range, percent formatting and step snapping.
+    /// </summary>
+    /// <param name="key">配置键。Config key.</param>
+    /// <param name="defaultValue">默认比例值，0 到 1 之间。Default fraction between 0 and 1.</param>
+    /// <param name="description">配置说明。Config description.</param>
+    /// <param name="step">比例步进值，默认 0.05 即 5%。Fraction step; defaults to 0.05, which is 5%.</param>
+    /// <param name="ui">展示元数据。Presentation metadata.</param>
+    /// <returns>当前比例值句柄。Reactive handle for the fraction value.</returns>
+    public OptionEntry<float> BindPercent(string key, float defaultValue, string description, float step = 0.05f, OptionUi? ui = null)
+    {
+        return Options.BindPercent(SectionName, key, defaultValue, description, step, ResolveUi(ui));
+    }
+
+    /// <summary>
     /// 直接托管已有的强类型 BepInEx ConfigEntry 到当前设置页，无需重复绑定。
     /// Hosts an existing strongly-typed BepInEx ConfigEntry on this option page without rebinding.
     /// </summary>

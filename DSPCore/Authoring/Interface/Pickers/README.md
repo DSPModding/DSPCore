@@ -60,3 +60,47 @@ Pickers.Open(new PickerRequest(
 - `UIReplicatorWindow` 的自定义配方页面使用正数 `TabSlot.Value` 作为 `currentType`，刷新时按 `GridIndex` 扫描已解锁配方（沙盒直取模式忽略解锁），并同步扩容配方索引/状态数组、`ComputeBuffer`、材质参数、选区定位、鼠标命中和选中配方定位。
 - 制造器配方区和拾取筛选器会根据物品和配方的 `GridIndex` 扩展到 15 至 17 列。制造队列保留原来的 14 格。物品、配方、信号和信号标签选择器按各自内容计算列数。
 - `Pickers.OpenItem(position, onReturn, filter, ownerModGuid, showLocked)` 支持传入自定义物品过滤谓词 `Func<ItemProto, bool>`，会在 `UIItemPicker.RefreshIcons` 中自动过滤并在选择器关闭时清理，无需再为筛选物品单独挂接 `UIItemPicker` 补丁。
+
+## 模组上下文选择器
+
+在 `ModContext` 上使用 `PickItem()` 或 `PickRecipe()` 可以链式配置一次选择器调用，不再手写位置、过滤和回调包装。
+
+```csharp
+context.PickItem()
+    .Anchor(triggerButton)
+    .InitialTab("items")
+    .Filter(item => item.ID >= 9000)
+    .OnSelected(item => { /* 取消或失败时收到 null */ })
+    .Open();
+```
+
+### 调用后 DSPCore 会怎么处理
+
+- `Anchor(Component)` 记录锚定控件：DSPCore 用它的屏幕位置定位原版 picker，并把控件所在画布层根节点记为归属窗口。
+- `InitialTab(string)` 通过已注册分页 ID 解析 `TabSlot.Value` 作为 picker 初始分页；未注册的 ID 按默认分页打开，不报错。
+- `Filter(Func<T, bool>)` 与旧入口一样在网格刷新时过滤，并在结果返回时再兜底检查一次。
+- `OnSelected(Action<T?>)` 在选择完成、关闭、取消、归属失效或异常时都会收到一次回调，取消类情况收到 `null`。
+- `Open()` 立即调用原版 picker；如果 picker 已打开或尚未初始化，原版会把空结果交给回调。
+- 每个选择器类型只保留一个会话：同类 picker 已有会话时，新会话顶替旧会话。
+
+### 归属与生命周期
+
+- 归属窗口关闭（归属画布层根节点被销毁或失活）时销毁会话并关闭 picker，同时清掉 DSPCore 的过滤请求。
+- 归属窗口切换分页（锚定控件失活而归属窗口仍存活）时取消会话并关闭 picker。
+- 归属检查只在存在活跃会话时每帧执行，稳态路径不分配。
+- 不传 `Anchor` 时只按 picker 自身关闭流程结束会话。
+
+### 不负责什么
+
+- 不分配分页或格子；`InitialTab` 只读取 `Tabs` 已注册的槽位。
+- 不接管原版 picker 的 Esc、点击外部关闭等既有交互；这些情况按普通关闭处理，回调收到 `null`。
+- 旧入口 `Pickers.OpenItem`、`Pickers.OpenRecipe`、`Pickers.Open(PickerRequest)` 与 `Pickers.GetAll()` 保持原有行为。
+
+## 下拉浮层与提示框置顶
+
+- 在滚动区域内，DSPCore 创建的 `UiComboBox` 会将下拉列表临时移至最近的 `ScrollRect` 外层，输入控件留在原位。
+- 关闭或禁用下拉框时恢复原父节点、兄弟序号、锚点、轴心、位置、尺寸、偏移和缩放。
+- `UIButtonTip` 和 `UIItemTip` 每次 `SetTip` 后，把提示框所在的画布子层移到同级末尾，避免被后创建的自定义窗口遮挡。
+- 浮层节点按宿主复用；浮层只在展开和关闭时创建或查找，不在每帧路径上分配。
+
+示例见 `Examples/PickerSelection.md`。

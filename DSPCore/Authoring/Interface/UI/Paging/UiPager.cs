@@ -1,0 +1,211 @@
+#nullable enable
+using System;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace DSPCore;
+
+/// <summary>
+/// DSPCore UI 短入口门面。
+/// Short entry facade for DSPCore UI controls.
+/// </summary>
+public static partial class Ui
+{
+    /// <summary>
+    /// 创建分页条控件，提供上一页、下一页按钮和页码文本。
+    /// Creates a pager strip with previous and next buttons plus a page label.
+    /// </summary>
+    /// <param name="parent">父节点。Parent node.</param>
+    /// <param name="left">距父节点左上角向右偏移。Left offset from the parent's top-left corner.</param>
+    /// <param name="top">距父节点左上角向下偏移。Top offset from the parent's top-left corner.</param>
+    /// <param name="width">控件宽度。Control width.</param>
+    /// <param name="pageSize">每页条目数。Items per page.</param>
+    /// <param name="objectName">节点名称。Node name.</param>
+    /// <returns>分页条控件。Pager control.</returns>
+    public static UiPager Pager(RectTransform parent, float left, float top, float width,
+        int pageSize = UiPagerState.DefaultPageSize, string objectName = "pager")
+    {
+        if (parent == null) throw new ArgumentNullException(nameof(parent));
+        if (width <= 0f) throw new ArgumentOutOfRangeException(nameof(width));
+        if (pageSize < 1) throw new ArgumentOutOfRangeException(nameof(pageSize));
+        return new UiPager(parent, objectName, left, top, width, new UiPagerState(pageSize));
+    }
+}
+
+/// <summary>
+/// 分页条控件，绑定一个分页位置状态并显示当前页。
+/// Pager strip control bound to a page window state and showing the current page.
+/// </summary>
+public sealed class UiPager
+{
+    private const float ControlHeight = 36f;
+    private const float ButtonWidth = 80f;
+    private const float LabelWidth = 90f;
+    private const string DefaultPreviousLabel = "上一页";
+    private const string DefaultNextLabel = "下一页";
+
+    private readonly RectTransform root;
+    private readonly UiPagingWidgets.ButtonRefs previous;
+    private readonly UiPagingWidgets.ButtonRefs next;
+    private readonly Text label;
+    private string previousLabel = DefaultPreviousLabel;
+    private string nextLabel = DefaultNextLabel;
+    private string renderedPreviousLabel = string.Empty;
+    private string renderedNextLabel = string.Empty;
+    private int renderedPage = -1;
+    private int renderedPageCount = -1;
+    private bool renderedCanPrevious = true;
+    private bool renderedCanNext = true;
+    private UiPagingWheel? wheel;
+
+    internal UiPager(RectTransform parent, string objectName, float left, float top, float width, UiPagerState state)
+    {
+        State = state;
+        root = new GameObject(objectName, typeof(RectTransform)).GetComponent<RectTransform>();
+        UiRectTransformUtils.NormalizeRectWithTopLeft(root, left, top, parent);
+        root.sizeDelta = new Vector2(width, ControlHeight);
+        float labelLeft = (width - LabelWidth) * 0.5f;
+        previous = UiPagingWidgets.CreateButton(root, objectName + "-previous", 0f, 0f, ButtonWidth, ControlHeight,
+            () => Previous());
+        next = UiPagingWidgets.CreateButton(root, objectName + "-next", width - ButtonWidth, 0f, ButtonWidth,
+            ControlHeight, () => Next());
+        label = UiPageLayout.AddCenteredText(root, string.Empty, UiPageLayout.BodyFontSize, UiTextTone.Body,
+            TextAnchor.MiddleCenter, labelLeft, 0f, LabelWidth, ControlHeight, objectName + "-label");
+        Refresh();
+    }
+
+    /// <summary>绑定的分页位置状态。Bound page window state.</summary>
+    public UiPagerState State { get; }
+
+    /// <summary>控件根节点。Control root node.</summary>
+    public RectTransform Root => root;
+
+    /// <summary>上一页按钮文案。Previous-page button label.</summary>
+    public string PreviousLabel
+    {
+        get => previousLabel;
+        set => previousLabel = value ?? string.Empty;
+    }
+
+    /// <summary>下一页按钮文案。Next-page button label.</summary>
+    public string NextLabel
+    {
+        get => nextLabel;
+        set => nextLabel = value ?? string.Empty;
+    }
+
+    /// <summary>翻页后触发，回调参数为当前分页条。Raised after a page turn; the callback receives this pager.</summary>
+    public Action<UiPager>? PageChanged { get; set; }
+
+    /// <summary>
+    /// 更新条目总数并按需刷新页码与按钮状态。
+    /// Updates the item count and refreshes the page label and button state when needed.
+    /// </summary>
+    /// <param name="count">条目总数。Total item count.</param>
+    public void SetCount(int count)
+    {
+        State.SetCount(count);
+        Refresh();
+    }
+
+    /// <summary>
+    /// 翻到上一页。
+    /// Turns to the previous page.
+    /// </summary>
+    /// <returns>页下标是否改变。Whether the page index changed.</returns>
+    public bool Previous() => Step(-1);
+
+    /// <summary>
+    /// 翻到下一页。
+    /// Turns to the next page.
+    /// </summary>
+    /// <returns>页下标是否改变。Whether the page index changed.</returns>
+    public bool Next() => Step(1);
+
+    /// <summary>
+    /// 相对当前页翻页并在改变时触发回调。
+    /// Turns pages relative to the current page and raises the callback when it changes.
+    /// </summary>
+    /// <param name="delta">翻页步数。Page step.</param>
+    /// <returns>页下标是否改变。Whether the page index changed.</returns>
+    public bool Step(int delta)
+    {
+        if (!State.Move(delta)) return false;
+        Refresh();
+        PageChanged?.Invoke(this);
+        return true;
+    }
+
+    /// <summary>
+    /// 跳到指定页并在改变时触发回调。
+    /// Jumps to a page and raises the callback when it changes.
+    /// </summary>
+    /// <param name="page">目标页下标。Target page index.</param>
+    /// <returns>页下标是否改变。Whether the page index changed.</returns>
+    public bool SetPage(int page)
+    {
+        if (!State.SetPage(page)) return false;
+        Refresh();
+        PageChanged?.Invoke(this);
+        return true;
+    }
+
+    /// <summary>
+    /// 把滚轮翻页绑定到一个矩形区域。
+    /// Binds wheel paging to a rectangle area.
+    /// </summary>
+    /// <param name="area">滚轮监听区域。Wheel area.</param>
+    public void AttachWheel(RectTransform area)
+    {
+        if (area == null) return;
+        if (wheel != null && wheel.Area == area) return;
+        DetachWheel();
+        wheel = area.gameObject.AddComponent<UiPagingWheel>();
+        wheel.Area = area;
+        wheel.OnStep = delta => Step(delta);
+    }
+
+    /// <summary>解除滚轮翻页绑定。Detaches wheel paging.</summary>
+    public void DetachWheel()
+    {
+        if (wheel == null) return;
+        UnityEngine.Object.Destroy(wheel);
+        wheel = null;
+    }
+
+    /// <summary>
+    /// 把状态写入页码文本与按钮，仅在内容变化时改写。
+    /// Writes state into the page label and buttons, only touching changed values.
+    /// </summary>
+    public void Refresh()
+    {
+        if (renderedPage != State.PageIndex || renderedPageCount != State.PageCount)
+        {
+            renderedPage = State.PageIndex;
+            renderedPageCount = State.PageCount;
+            UiPagingWidgets.SetText(label, State.ToString());
+        }
+        if (!string.Equals(renderedPreviousLabel, previousLabel, StringComparison.Ordinal))
+        {
+            renderedPreviousLabel = previousLabel;
+            UiPagingWidgets.SetText(previous.Label, ModResources.Translate(previousLabel, fallback: previousLabel));
+        }
+        if (!string.Equals(renderedNextLabel, nextLabel, StringComparison.Ordinal))
+        {
+            renderedNextLabel = nextLabel;
+            UiPagingWidgets.SetText(next.Label, ModResources.Translate(nextLabel, fallback: nextLabel));
+        }
+        bool canPrevious = State.CanGoPrevious;
+        if (renderedCanPrevious != canPrevious)
+        {
+            renderedCanPrevious = canPrevious;
+            UiPagingWidgets.SetInteractable(previous.Button, canPrevious);
+        }
+        bool canNext = State.CanGoNext;
+        if (renderedCanNext != canNext)
+        {
+            renderedCanNext = canNext;
+            UiPagingWidgets.SetInteractable(next.Button, canNext);
+        }
+    }
+}

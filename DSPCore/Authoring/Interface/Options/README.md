@@ -113,6 +113,30 @@ Options.OpenWindow();
 
 原版设置窗口末页的「模组设置」分页采用左侧模组列表 + 右侧滚动配置区的双栏布局：`Bool` 使用复选框，`Enum` 使用下拉框，`IntRange` / `FloatRange` / `DoubleRange` 使用滑条，`String`、`Int`、`Float` 和 `Double` 使用输入框。窗口必须在 `UIRoot` 初始化后打开；作者代码可以从自己的按钮、快捷键或 UI 回调调用 `Options.OpenWindow()`。`Options.OpenGlobalSavesWindow()` 只保留源码兼容，不再创建玩家窗口。
 
+## 配置项展示与条件元数据
+
+`UiOptionPanelWindow` 和原版设置页会读取同一份描述。自建下拉框可用 `combo.WithOptionEntry(mode)` 绑定 `BindChoice` 的结果，窗口销毁时自动退订。
+
+```csharp
+var mode = section.BindChoice("Mode", "auto", new[]
+{
+    new OptionChoice("auto", "自动"),
+    new OptionChoice("manual", "手动")
+}, "运行模式");
+mode.Tooltip = "选择自动或手动运行。";
+mode.EnabledWhen = () => !Multiplayer.IsMultiplayerActive;
+mode.VisibleWhen = () => true;
+mode.ReadOnlyWhen = () => false;
+
+var rate = section.BindPercent("Rate", 0.25f, "处理比例", step: 0.05f);
+rate.DisplayName = "处理比例";
+```
+
+`OptionEntry<T>` 提供 `Choices`、`DisplayName`、`Tooltip`、`Format`、`EnabledWhen`、`VisibleWhen`、`ReadOnlyWhen` 七个元数据成员；写入后落到同一条配置描述，原版设置窗口的「模组设置」分页与作者自定义 `UiWindow` 控件读取同一份描述。`BindChoice` 注册离散选择项，候选项可带显示名称，界面显示名称、写回原始值；`BindPercent` 注册 0..1 的比例配置，默认按 `P0` 显示为百分比并按 `0.05`（5%）步进对齐。`EnabledWhen` 返回 false 时两处控件都不可编辑（例如联机时用 `() => !Multiplayer.IsMultiplayerActive` 禁用），`VisibleWhen` 返回 false 时隐藏该项，`ReadOnlyWhen` 返回 true 时保持显示但禁止编辑；条件抛出异常时按可用、可见、可编辑处理并记录警告。
+
+`OptionUi` 也携带同样字段，直接调用 `Options.Bool(...)` 等短入口时可用对象初始化器一次声明；`Format` 同时作用于滑条标签，`Choices` 显示名称同时作用于下拉框与离散滑条。条件在控件创建时求值：原版分页在打开或切换分页重建时求值，自定义控件在 `AddCheckBox` / `AddSlider` / `AddSideSlider` / `AddInputField` 创建时求值；需要随状态刷新的控件由作者在状态变化后重建。
+
+
 ## 边界
 
 - 底层按 `ConfigEntryBase` 绑定真实强类型（`Bool`/`Int`/`Float`/`Double` 等），并自动复用同文件同键已有条目；枚举和文本仍按字符串序列化存储。

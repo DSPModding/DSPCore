@@ -132,6 +132,26 @@ var button = new UiNodeFactory().Button(
 
 用 `button.BindTooltip(refresh, richTitle: true)` 在绑定和鼠标移入时更新该按钮的 `tips.tipTitle` 与 `tips.tipText`。重复绑定会替换回调，按钮销毁时一同释放。
 
+## 功能：分页控件（`Ui.Pager` / `Ui.PagedList<T>` / `Ui.CardBrowser<T>`）
+
+三个入口共享同一套分页状态，解决列表页重复手写页码、槽位重建和详情滚动复位的问题：
+
+- `Ui.Pager(parent, left, top, width, pageSize, objectName)`：上一页、下一页按钮加页码文本，绑定一个 `UiPagerState`。`SetCount(count)` 写入总数并回收越界页下标；`Step(delta)`、`SetPage(page)`、`Previous()`、`Next()` 翻页并触发 `PageChanged`；`AttachWheel(area)` 把滚轮翻页绑到任意矩形。
+- `Ui.PagedList<T>(parent, objectName, left, top, width, height, keySelector, bind, pageSize, emptyText)`：创建固定数量的槽位，只渲染当前页。`bind(index, item, slot)` 把条目写入 `UiPagedSlot`（`Title`、`Subtitle`、`Status`、`Icon`、`Progress`）。`Refresh(items)` 推入快照，返回 `UiPagingChange` 标记。
+- `Ui.CardBrowser<T>(parent, objectName, left, top, width, height, keySelector, bindList, bindDetail, pageSize, listWidth, emptyText)`：左侧分页列表加右侧滚动详情，`bindDetail(item, detail)` 写入 `detail.Title` 与 `detail.Body`，选中键变化时自动重排高度并把详情滚回顶部。
+
+运行时行为：
+
+- 稳定键选中：选中态记录条目 `keySelector` 返回的键。刷新后条目重排仍跟随原条目；选中键消失或越界时回到第一页首项；空列表清空选中并显示空态。
+- 越界回收：条目减少时页下标自动收回最后一页；`UiPagerState.IndexOfSlot` 与 `SlotOfIndex` 对越界槽位返回 `-1`，控件据此隐藏多余槽位而不销毁节点。
+- 槽位复用：槽位节点只在创建时建立一次，翻页只改绑可见槽位；隐藏槽位重新出现时按完整下标重绑。
+- 可选增量刷新：设置 `Source` 与 `RefreshInterval`（秒）后，控件按间隔拉取快照；提供 `VersionSelector` 时，键和版本都未变化的槽位与详情跳过绑定。未提供版本选择器时每次刷新保守重绑，文本写入仍按字符串比较去重。
+- 滚轮翻页：鼠标悬停在列表或通过 `AttachWheel` 绑定的区域上滚动滚轮即翻页，`WheelPaging` 可关闭。
+- 详情回顶：`UiCardBrowser<T>` 在选中键变化时调用 `ScrollToTop`；同一选中项的版本更新只重排高度，不复位阅读位置。
+- 热路径：每帧检查只读 `Time.unscaledTime`、`Input.mouseScrollDelta` 与布尔状态，不产生字符串拼接、LINQ 或新集合；页码文本、按钮状态、文本内容和描边都在值变化时才写入。
+
+`UiPagedListState<T>` 与 `UiPagerState` 是不依赖 Unity 的纯状态对象，可在无界面环境验证分页、选中与重绑判定。示例见 `Examples/PagedCardBrowser.md`。
+
 ## 这个模块不负责什么
 
 - 不注册具体页面。

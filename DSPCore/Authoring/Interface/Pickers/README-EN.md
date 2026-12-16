@@ -60,3 +60,47 @@ Pickers.Open(new PickerRequest(
 - Custom `UIReplicatorWindow` recipe pages use positive `TabSlot.Value` as `currentType`, scan unlocked recipes by `GridIndex` (sandbox direct-obtain ignores unlock), and expand recipe index/state arrays, `ComputeBuffer`s, material parameters, selection positioning, mouse hit testing, and selected recipe positioning together.
 - The replicator recipe grid and loot filter use 14 to 17 columns based on item and recipe `GridIndex` values. The crafting queue stays at 14 slots. Item, recipe, signal and signal-tag pickers measure their own content.
 - `Pickers.OpenItem(position, onReturn, filter, ownerModGuid, showLocked)` accepts a custom `Func<ItemProto, bool>` filter predicate that automatically filters `UIItemPicker.RefreshIcons` and clears when the picker closes, removing the need for separate `UIItemPicker` Harmony patches.
+
+## Mod-Context Picker
+
+`ModContext.PickItem()` and `PickRecipe()` configure one picker call fluently, so authors no longer wrap positions, filters, and callbacks by hand.
+
+```csharp
+context.PickItem()
+    .Anchor(triggerButton)
+    .InitialTab("items")
+    .Filter(item => item.ID >= 9000)
+    .OnSelected(item => { /* receives null on cancel or failure */ })
+    .Open();
+```
+
+### What DSPCore Does After The Call
+
+- `Anchor(Component)` records the anchor control: DSPCore uses its screen position to place the vanilla picker and records the control's canvas child as the owning window.
+- `InitialTab(string)` resolves the registered tab id to `TabSlot.Value` and uses it as the initial picker page; an unregistered id opens the default page without reporting an error.
+- `Filter(Func<T, bool>)` filters during grid refresh like the older entry points and re-checks the returned result once.
+- `OnSelected(Action<T?>)` receives exactly one callback for selection, close, cancel, owner loss, or failure; cancel cases receive `null`.
+- `Open()` calls the vanilla picker immediately; if the picker is already open or not initialized yet, vanilla passes an empty result to the callback.
+- Each picker kind keeps one session: opening a new picker of the same kind supersedes the previous session.
+
+### Ownership And Lifetime
+
+- When the owning window closes (its canvas child is destroyed or inactive), DSPCore destroys the session, closes the picker, and clears the DSPCore filter request.
+- When the owning window switches tabs (the anchor becomes inactive while the window stays alive), DSPCore cancels the session and closes the picker.
+- Ownership checks run per frame only while a session is active, with no allocations on the steady path.
+- Without `Anchor`, the session ends through the picker's own close flow.
+
+### What It Does Not Own
+
+- It does not allocate tabs or cells; `InitialTab` only reads slots already registered in `Tabs`.
+- It does not replace vanilla picker interactions such as Esc or outside clicks; those behave as a normal close and the callback receives `null`.
+- The older entries `Pickers.OpenItem`, `Pickers.OpenRecipe`, `Pickers.Open(PickerRequest)`, and `Pickers.GetAll()` keep their previous behavior.
+
+## Dropdown Overlay And Tooltip Order
+
+- Inside a scroll view, a DSPCore `UiComboBox` moves its dropdown list outside the nearest `ScrollRect` while the input stays in place.
+- Closing or disabling the dropdown restores the original parent, sibling index, anchors, pivot, position, size, offsets, and scale.
+- After every `UIButtonTip` and `UIItemTip` `SetTip`, the canvas child holding the tooltip moves to the last sibling so later custom windows cannot cover it.
+- Overlay nodes are reused per host; layers are created or found only on open and close, never allocated on a per-frame path.
+
+See `Examples/PickerSelection.md` for a walkthrough.

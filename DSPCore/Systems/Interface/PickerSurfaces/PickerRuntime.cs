@@ -82,6 +82,7 @@ internal static class PickerRuntime
 
     public static void Update()
     {
+        PickerSessionRuntime.Tick();
         if (!DspCore.Pickers.HasPending)
         {
             return;
@@ -1122,6 +1123,7 @@ internal static class PickerRuntimePatches
     {
         UIItemPicker.showAll = false;
         PickerRuntime.ClearActiveRequest(PickerKind.Item);
+        PickerSessionRuntime.OnPickerClosed(PickerKind.Item);
     }
 
     [HarmonyPostfix]
@@ -1163,6 +1165,7 @@ internal static class PickerRuntimePatches
     {
         PickerRuntime.ClearActiveRequest(PickerKind.Recipe);
         RecipeTypeRuntime.ClearCurrentAssembler();
+        PickerSessionRuntime.OnPickerClosed(PickerKind.Recipe);
     }
 
     [HarmonyPostfix]
@@ -1235,5 +1238,53 @@ internal static class PickerRuntimePatches
     private static IEnumerable<CodeInstruction> SignalTagPickerUpdate(IEnumerable<CodeInstruction> instructions)
     {
         return PickerRuntime.ReplaceSignalTagUpdateGridConstants(instructions);
+    }
+
+    [HarmonyPostfix]
+    [HarmonyPriority(Priority.Last)]
+    [HarmonyPatch(typeof(UIItemPicker), "_OnOpen")]
+    private static void ItemPickerOpen(UIItemPicker __instance)
+    {
+        PickerSessionRuntime.ApplyInitialTab(PickerKind.Item, __instance);
+    }
+
+    [HarmonyPostfix]
+    [HarmonyPriority(Priority.Last)]
+    [HarmonyPatch(typeof(UIRecipePicker), "_OnOpen")]
+    private static void RecipePickerOpen(UIRecipePicker __instance)
+    {
+        PickerSessionRuntime.ApplyInitialTab(PickerKind.Recipe, __instance);
+    }
+
+    [HarmonyPostfix]
+    [HarmonyPriority(Priority.Last)]
+    [HarmonyPatch(typeof(UIComboBox), "SetState")]
+    private static void ComboBoxSetState(UIComboBox __instance)
+    {
+        OverlayPortalRuntime.OnComboBoxStateChanged(__instance);
+    }
+
+    [HarmonyPostfix]
+    [HarmonyPriority(Priority.Last)]
+    [HarmonyPatch(typeof(UIComboBox), "OnDisable")]
+    private static void ComboBoxDisable(UIComboBox __instance)
+    {
+        OverlayPortalRuntime.OnComboBoxDisabled(__instance);
+    }
+
+    [HarmonyPostfix]
+    [HarmonyPriority(Priority.Last)]
+    [HarmonyPatch(typeof(UIButtonTip), nameof(UIButtonTip.SetTip))]
+    private static void ButtonTipTop(UIButtonTip __instance)
+    {
+        OverlayPortalRuntime.BringTooltipToTop(__instance);
+    }
+
+    [HarmonyPostfix]
+    [HarmonyPriority(Priority.Last)]
+    [HarmonyPatch(typeof(UIItemTip), nameof(UIItemTip.SetTip))]
+    private static void ItemTipTop(UIItemTip __instance)
+    {
+        OverlayPortalRuntime.BringTooltipToTop(__instance);
     }
 }

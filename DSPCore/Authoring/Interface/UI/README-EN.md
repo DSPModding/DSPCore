@@ -132,6 +132,26 @@ Pass this descriptor to `UiNodeFactory.CloneButton(template, parent, button, onC
 
 `button.BindTooltip(refresh, richTitle: true)` refreshes only that button on binding and pointer entry. Update `tips.tipTitle` and `tips.tipText` in the callback. Rebinding replaces the callback. Its lifetime follows the button.
 
+## Capability: Paging Controls (`Ui.Pager` / `Ui.PagedList<T>` / `Ui.CardBrowser<T>`)
+
+The three entries share one paging state so pages no longer hand-roll page labels, slot rebuilds, and detail scroll resets:
+
+- `Ui.Pager(parent, left, top, width, pageSize, objectName)`: previous and next buttons plus a page label, bound to a `UiPagerState`. `SetCount(count)` writes the item count and clamps an out-of-range page; `Step(delta)`, `SetPage(page)`, `Previous()`, and `Next()` turn pages and raise `PageChanged`; `AttachWheel(area)` binds wheel paging to any rectangle.
+- `Ui.PagedList<T>(parent, objectName, left, top, width, height, keySelector, bind, pageSize, emptyText)`: creates a fixed number of slots and renders only the current page. `bind(index, item, slot)` writes an item into a `UiPagedSlot` (`Title`, `Subtitle`, `Status`, `Icon`, `Progress`). `Refresh(items)` pushes a snapshot and returns `UiPagingChange` flags.
+- `Ui.CardBrowser<T>(parent, objectName, left, top, width, height, keySelector, bindList, bindDetail, pageSize, listWidth, emptyText)`: paged list on the left plus scrolling detail on the right; `bindDetail(item, detail)` writes `detail.Title` and `detail.Body`, and the detail remeasures and scrolls back to top when the selected key changes.
+
+Runtime behavior:
+
+- Stable-key selection: selection records the key returned by `keySelector`. After a refresh the selection follows its item through reordering; when the key disappears or goes out of range the selection returns to the first item on the first page; an empty list clears the selection and shows the empty state.
+- Out-of-range recovery: when items shrink, the page index clamps to the last page; `UiPagerState.IndexOfSlot` and `SlotOfIndex` return `-1` for out-of-range slots, so the control hides surplus slots instead of destroying nodes.
+- Slot reuse: slot nodes are built once and page turns only rebind visible slots; a hidden slot rebinds by full index when it reappears.
+- Optional incremental refresh: setting `Source` and `RefreshInterval` (seconds) makes the control pull snapshots on that interval; with `VersionSelector` provided, slots and detail whose key and version are unchanged skip binding. Without a version selector every refresh rebinds conservatively, while text writes still deduplicate by string comparison.
+- Wheel paging: turning the mouse wheel while hovering the list, or an area bound through `AttachWheel`, turns pages; `WheelPaging` disables it.
+- Detail scroll-to-top: `UiCardBrowser<T>` calls `ScrollToTop` when the selected key changes; a version update of the same selection only remeasures height and keeps the reading position.
+- Hot path: per-frame checks read `Time.unscaledTime`, `Input.mouseScrollDelta`, and booleans without string concatenation, LINQ, or new collections; page labels, button state, text content, and borders are written only when values change.
+
+`UiPagedListState<T>` and `UiPagerState` are Unity-free state objects, so paging, selection, and rebind decisions can be verified without a UI. See `Examples/PagedCardBrowser.md` for a runnable scenario.
+
 ## What This Block Does Not Own
 
 - It does not register concrete pages.

@@ -49,6 +49,8 @@ public sealed class OptionEntry<T>
     /// </summary>
     public string Section { get; }
 
+    internal string OwnerModGuid => ownerModGuid;
+
     /// <summary>
     /// 配置键。
     /// Config key.
@@ -83,6 +85,96 @@ public sealed class OptionEntry<T>
     /// Raised when the option value changes via the in-game settings page, reset, import, or code.
     /// </summary>
     public event Action<T>? Changed;
+
+    /// <summary>
+    /// 可选离散候选项及其显示名称；原版模组设置页与作者自定义控件按同一份元数据显示。
+    /// Optional discrete choices with display names; the vanilla Mod Settings tab and author custom controls render the same metadata.
+    /// </summary>
+    public OptionChoice[]? Choices
+    {
+        get => Options.TryGetOption(ownerModGuid, Section, Key, out var descriptor) ? descriptor.ChoiceOptions : null;
+        set => Options.UpdateOptionMetadata(ownerModGuid, Section, Key, existing => existing with
+        {
+            Choices = ToValues(value),
+            ChoiceOptions = value
+        });
+    }
+
+    /// <summary>
+    /// 可选显示名称或本地化键；为空时两个设置界面都回退到配置键。
+    /// Optional display name or localization key; both settings surfaces fall back to the config key when empty.
+    /// </summary>
+    public string? DisplayName
+    {
+        get => Options.TryGetOption(ownerModGuid, Section, Key, out var descriptor) ? descriptor.DisplayName : null;
+        set => Options.UpdateOptionMetadata(ownerModGuid, Section, Key, existing => existing with { DisplayName = value });
+    }
+
+    /// <summary>
+    /// 可选悬停提示文本或本地化键。
+    /// Optional hover tooltip text or localization key.
+    /// </summary>
+    public string? Tooltip
+    {
+        get => Options.TryGetOption(ownerModGuid, Section, Key, out var descriptor) ? descriptor.Tooltip : null;
+        set => Options.UpdateOptionMetadata(ownerModGuid, Section, Key, existing => existing with { Tooltip = value });
+    }
+
+    /// <summary>
+    /// 可选数值显示格式，例如百分比 "P0"。
+    /// Optional numeric display format such as the percent format "P0".
+    /// </summary>
+    public string? Format
+    {
+        get => Options.TryGetOption(ownerModGuid, Section, Key, out var descriptor) ? descriptor.Format : null;
+        set => Options.UpdateOptionMetadata(ownerModGuid, Section, Key, existing => existing with { Format = value });
+    }
+
+    /// <summary>
+    /// 可选可用条件；返回 false 时两个设置界面的控件都不可编辑，例如联机时禁用。
+    /// Optional availability predicate; returning false disables the control in both settings surfaces, such as disabling during multiplayer.
+    /// </summary>
+    public Func<bool>? EnabledWhen
+    {
+        get => Options.TryGetOption(ownerModGuid, Section, Key, out var descriptor) ? descriptor.EnabledWhen : null;
+        set => Options.UpdateOptionMetadata(ownerModGuid, Section, Key, existing => existing with { EnabledWhen = value });
+    }
+
+    /// <summary>
+    /// 可选可见条件；返回 false 时两个设置界面都隐藏该配置项。
+    /// Optional visibility predicate; returning false hides the option in both settings surfaces.
+    /// </summary>
+    public Func<bool>? VisibleWhen
+    {
+        get => Options.TryGetOption(ownerModGuid, Section, Key, out var descriptor) ? descriptor.VisibleWhen : null;
+        set => Options.UpdateOptionMetadata(ownerModGuid, Section, Key, existing => existing with { VisibleWhen = value });
+    }
+
+    /// <summary>
+    /// 可选只读条件；返回 true 时两个设置界面都显示但禁止编辑。
+    /// Optional read-only predicate; returning true keeps the option visible but blocks editing in both settings surfaces.
+    /// </summary>
+    public Func<bool>? ReadOnlyWhen
+    {
+        get => Options.TryGetOption(ownerModGuid, Section, Key, out var descriptor) ? descriptor.ReadOnlyWhen : null;
+        set => Options.UpdateOptionMetadata(ownerModGuid, Section, Key, existing => existing with { ReadOnlyWhen = value });
+    }
+
+    private static string[]? ToValues(OptionChoice[]? choices)
+    {
+        if (choices == null)
+        {
+            return null;
+        }
+
+        var values = new string[choices.Length];
+        for (int i = 0; i < choices.Length; i++)
+        {
+            values[i] = choices[i]?.Value ?? string.Empty;
+        }
+
+        return values;
+    }
 
     /// <summary>
     /// 将该配置项重置为默认值。

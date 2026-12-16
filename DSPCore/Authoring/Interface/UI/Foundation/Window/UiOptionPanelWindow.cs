@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace DSPCore;
 
@@ -127,7 +126,7 @@ public class UiOptionPanelWindow : UiWindow
             Destroy(contentHost.GetChild(i).gameObject);
         }
 
-        var options = optionSource?.Invoke() ?? Array.Empty<OptionDescriptor>();
+        var options = (optionSource?.Invoke() ?? Array.Empty<OptionDescriptor>()).Where(OptionRuntime.IsVisible).ToList();
         float bodyWidth = contentHost.sizeDelta.x;
         float topOffset = 0f;
         if (!string.IsNullOrWhiteSpace(subtitle))
@@ -169,9 +168,15 @@ public class UiOptionPanelWindow : UiWindow
         UiPageLayout.AddCenteredText(parent, displayName, UiPageLayout.BodyFontSize, UiTextTone.Body,
             TextAnchor.MiddleLeft, 12f, y, labelWidth, RowHeight, "option-row-label", wrap: true);
 
+        bool editable = OptionRuntime.IsEditable(option);
+        var tooltip = OptionRuntime.ResolveTooltip(option);
+        if (!string.IsNullOrEmpty(tooltip))
+            UiPageLayout.AddCenteredText(parent, ModResources.Translate(tooltip, fallback: tooltip), UiPageLayout.HintFontSize, UiTextTone.Muted,
+                TextAnchor.MiddleLeft, 12f, y + 28f, labelWidth, 18f, "option-row-tooltip");
         string currentRaw = DspCore.Options.GetStringForOwner(option.OwnerModGuid, option.Section, option.Key);
         void Commit(string next)
         {
+            if (!OptionRuntime.IsEditable(option)) return;
             if (!OptionRuntime.SetString(option.OwnerModGuid, option.Section, option.Key, next))
             {
                 DspCore.Options.SetFallbackValue(option.OwnerModGuid, option.Section, option.Key, next);
@@ -182,6 +187,7 @@ public class UiOptionPanelWindow : UiWindow
         {
             bool current = bool.TryParse(currentRaw, out var parsed) ? parsed : bool.TryParse(option.DefaultValue, out parsed) && parsed;
             var cb = UiCheckBox.CreateCheckBox(controlX, middleY, parent, current, string.Empty, UiPageLayout.BodyFontSize);
+            cb.SetEnable(editable);
             cb.OnChecked += () => Commit(cb.Checked.ToString());
         }
         else if (option.Kind == OptionValueKind.Enum && option.Choices is { Length: > 0 } choices)
@@ -189,14 +195,14 @@ public class UiOptionPanelWindow : UiWindow
             int selected = Array.FindIndex(choices, c => c.Equals(currentRaw, StringComparison.OrdinalIgnoreCase));
             if (selected < 0) selected = Math.Max(0, Array.FindIndex(choices, c => c.Equals(option.DefaultValue, StringComparison.OrdinalIgnoreCase)));
             UiComboBox.CreateComboBox(controlX, middleY, parent)
-                .WithItems(choices)
+                .WithItems(OptionRuntime.ResolveChoiceLabels(option))
                 .WithIndex(selected)
                 .WithSize(ControlWidth, 0f)
                 .WithFontSize(UiPageLayout.BodyFontSize)
                 .WithOnSelChanged(idx =>
                 {
                     if (idx >= 0 && idx < choices.Length) Commit(choices[idx]);
-                });
+                }).SetEditable(editable);
         }
         else if ((option.Kind == OptionValueKind.IntRange || option.Kind == OptionValueKind.FloatRange || option.Kind == OptionValueKind.DoubleRange)
                  && option.Minimum.HasValue && option.Maximum.HasValue)
@@ -210,6 +216,9 @@ public class UiOptionPanelWindow : UiWindow
             val = Math.Min(max, Math.Max(min, val));
             var slider = UiSlider.CreateSlider(controlX, middleY, parent, val, min, max,
                 option.Kind == OptionValueKind.IntRange ? "F0" : "0.###", ControlWidth);
+            var format = option.Kind == OptionValueKind.IntRange ? "F0" : "0.###";
+            slider.SetLabelText(OptionRuntime.FormatNumber(option, val, format));
+            slider.SetEnable(editable);
             slider.OnValueChanged += () =>
             {
                 float step = option.Step.GetValueOrDefault();
@@ -220,7 +229,7 @@ public class UiOptionPanelWindow : UiWindow
                     ? Mathf.RoundToInt(stepped).ToString(CultureInfo.InvariantCulture)
                     : stepped.ToString(CultureInfo.InvariantCulture);
                 Commit(formatted);
-                slider.SetLabelText(option.Kind == OptionValueKind.IntRange ? formatted : stepped.ToString("0.###", CultureInfo.InvariantCulture));
+                slider.SetLabelText(OptionRuntime.FormatNumber(option, stepped, format));
             };
         }
         else
@@ -245,11 +254,12 @@ public class UiOptionPanelWindow : UiWindow
             {
                 var inputRect = input.GetComponent<RectTransform>();
                 if (inputRect != null) inputRect.sizeDelta = new Vector2(ControlWidth, inputRect.sizeDelta.y);
+                input.interactable = editable;
                 input.text = currentRaw;
             }
         }
 
-        if (option.CanReset)
+        if (editable && option.CanReset)
         {
             AddButton(width - ResetWidth, middleY, ResetWidth, parent, OptionText.Reset, UiPageLayout.BodyFontSize, "option-row-reset", () =>
             {

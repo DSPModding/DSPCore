@@ -25,6 +25,7 @@ internal static class OptionPageRuntime
     private const float PaneGap = 14f;
     private const float ModItemHeight = 38f;
     private const float RowHeight = 44f;
+    private const float TooltipLineHeight = 20f;
     private const float GroupHeight = 32f;
     private const float LabelWidth = 340f;
     private const float ControlWidth = 260f;
@@ -94,6 +95,7 @@ internal static class OptionPageRuntime
 
     internal static void SetPendingValue(OptionDescriptor option, string value)
     {
+        if (!OptionRuntime.IsEditable(option)) return;
         if (option.ApplyImmediately)
         {
             OptionRuntime.SetString(option.OwnerModGuid, option.Section, option.Key, value);
@@ -530,7 +532,9 @@ internal static class OptionPageRuntime
                 rows.Add(new GroupRow(pageTitle));
                 foreach (var option in pageOptions)
                 {
-                    rows.Add(new OptionRow(option));
+                    if (!OptionRuntime.IsVisible(option)) continue;
+                    float rowHeight = RowHeight + (OptionRuntime.ResolveTooltip(option) != null ? TooltipLineHeight : 0f);
+                    rows.Add(new OptionRow(option, rowHeight));
                 }
             }
             return rows;
@@ -552,7 +556,7 @@ internal static class OptionPageRuntime
         }
     }
 
-    private sealed record OptionRow(OptionDescriptor Option) : PageRow(RowHeight)
+    private sealed record OptionRow(OptionDescriptor Option, float RowHeightValue) : PageRow(RowHeightValue)
     {
         public override void Build(RectTransform parent, float y, float width)
         {
@@ -561,8 +565,16 @@ internal static class OptionPageRuntime
             float labelW = Math.Min(LabelWidth, width - ControlWidth - (Option.CanReset ? ResetWidth + 24f : 16f));
             UiPageLayout.AddCenteredText(parent, displayName, UiPageLayout.BodyFontSize, UiTextTone.Body,
                 TextAnchor.MiddleLeft, 12f, y, Math.Max(140f, labelW), RowHeight, "dspcore-option-label", wrap: true);
+            var tooltip = OptionRuntime.ResolveTooltip(Option);
+            if (tooltip != null)
+            {
+                tooltip = ModResources.Translate(tooltip, fallback: tooltip);
+                UiPageLayout.AddCenteredText(parent, tooltip, UiPageLayout.HintFontSize, UiTextTone.Muted,
+                    TextAnchor.MiddleLeft, 12f, y + RowHeight - 4f, Math.Max(140f, labelW), TooltipLineHeight, "dspcore-option-tooltip", wrap: true);
+            }
+
             BuildControl(parent, y + RowHeight * 0.5f, width);
-            if (Option.CanReset)
+            if (Option.CanReset && OptionRuntime.IsEditable(Option))
             {
                 AddButton(parent, width - ResetWidth, y + RowHeight * 0.5f, ResetWidth, OptionText.Reset.Translate(), () =>
                 {
@@ -576,37 +588,48 @@ internal static class OptionPageRuntime
         {
             float rightReserve = Option.CanReset ? ResetWidth + 16f : 8f;
             float controlX = Math.Max(160f, Math.Min(LabelWidth + 20f, width - ControlWidth - rightReserve));
+            bool editable = OptionRuntime.IsEditable(Option);
             if (Option.Kind == OptionValueKind.Bool)
             {
                 bool current = bool.TryParse(GetPendingValue(Option), out var value)
                     ? value
                     : bool.TryParse(Option.DefaultValue, out value) && value;
                 var checkBox = UiCheckBox.CreateCheckBox(controlX, middleY, parent, current, string.Empty, UiPageLayout.BodyFontSize);
-                checkBox.OnChecked += () => SetPendingValue(Option, checkBox.Checked.ToString());
+                checkBox.SetEnable(editable);
+                if (editable)
+                {
+                    checkBox.OnChecked += () => SetPendingValue(Option, checkBox.Checked.ToString());
+                }
+
                 return;
             }
 
             if (Option.Kind == OptionValueKind.Enum && Option.Choices is { Length: > 0 } choices)
             {
                 var current = GetPendingValue(Option);
-                var selected = Array.FindIndex(choices, choice => choice.Equals(current, StringComparison.OrdinalIgnoreCase));
+                var selected = OptionRuntime.FindChoiceIndex(Option, current);
                 if (selected < 0)
                 {
-                    selected = Math.Max(0, Array.FindIndex(choices, choice => choice.Equals(Option.DefaultValue, StringComparison.OrdinalIgnoreCase)));
+                    selected = Math.Max(0, OptionRuntime.FindChoiceIndex(Option, Option.DefaultValue));
                 }
 
-                UiComboBox.CreateComboBox(controlX, middleY, parent)
-                    .WithItems(choices)
+                var combo = UiComboBox.CreateComboBox(controlX, middleY, parent)
+                    .WithItems(OptionRuntime.ResolveChoiceLabels(Option))
                     .WithIndex(selected)
                     .WithSize(ControlWidth, 0f)
-                    .WithFontSize(UiPageLayout.BodyFontSize)
-                    .WithOnSelChanged(index =>
+                    .WithFontSize(UiPageLayout.BodyFontSize);
+                combo.SetEditable(editable);
+                if (editable)
+                {
+                    combo.WithOnSelChanged(index =>
                     {
                         if (index >= 0 && index < choices.Length)
                         {
                             SetPendingValue(Option, choices[index]);
                         }
                     });
+                }
+
                 return;
             }
 
@@ -614,29 +637,42 @@ internal static class OptionPageRuntime
                 Option.Minimum.HasValue &&
                 Option.Maximum.HasValue)
             {
-                BuildRange(parent, controlX, middleY);
+                BuildRange(parent, controlX, middleY, editable);
                 return;
             }
 
             var input = CreateInput(parent, controlX, middleY, ControlWidth, GetPendingValue(Option));
-            input.onEndEdit.AddListener(value =>
+            input.interactable = editable;
+            if (editable)
             {
-                if (!IsValid(Option.Kind, value))
+                input.onEndEdit.AddListener(value =>
                 {
-                    input.text = GetPendingValue(Option);
-                    return;
-                }
+                    if (!IsValid(Option.Kind, value))
+                    {
+                        input.text = GetPendingValue(Option);
+                        return;
+                    }
 
-                SetPendingValue(Option, value);
-            });
+                    SetPendingValue(Option, value);
+                });
+            }
         }
 
-        private void BuildRange(RectTransform parent, float controlX, float middleY)
+        private void BuildRange(RectTransform parent, float controlX, float middleY, bool editable)
         {
             var minimum = Option.Minimum.GetValueOrDefault();
             var maximum = Math.Max(minimum, Option.Maximum.GetValueOrDefault());
             var value = ReadRangeValue(Option, minimum, maximum);
-            var slider = UiSlider.CreateSlider(controlX, middleY, parent, value, minimum, maximum, Option.Kind == OptionValueKind.IntRange ? "F0" : "0.###", ControlWidth);
+            var fallbackFormat = Option.Kind == OptionValueKind.IntRange ? "F0" : "0.###";
+            var labelFormat = OptionRuntime.ResolveFormat(Option, fallbackFormat);
+            var slider = UiSlider.CreateSlider(controlX, middleY, parent, value, minimum, maximum, labelFormat, ControlWidth);
+            slider.SetLabelText(OptionRuntime.FormatNumber(Option, value, fallbackFormat));
+            slider.SetEnable(editable);
+            if (!editable)
+            {
+                return;
+            }
+
             slider.OnValueChanged += () =>
             {
                 var stepped = ApplyStep(slider.Value, Option.Step.GetValueOrDefault(), minimum, maximum);
@@ -649,12 +685,12 @@ internal static class OptionPageRuntime
                 {
                     var text = Mathf.RoundToInt(stepped).ToString(CultureInfo.InvariantCulture);
                     SetPendingValue(Option, text);
-                    slider.SetLabelText(text);
+                    slider.SetLabelText(OptionRuntime.FormatNumber(Option, Mathf.RoundToInt(stepped), fallbackFormat));
                     return;
                 }
 
                 SetPendingValue(Option, stepped.ToString(CultureInfo.InvariantCulture));
-                slider.SetLabelText(stepped.ToString("0.###", CultureInfo.InvariantCulture));
+                slider.SetLabelText(OptionRuntime.FormatNumber(Option, stepped, fallbackFormat));
             };
         }
     }

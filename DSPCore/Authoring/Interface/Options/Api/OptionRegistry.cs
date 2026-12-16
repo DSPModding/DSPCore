@@ -429,6 +429,28 @@ public sealed class OptionRegistry
         return Options.ImportText(this, text);
     }
 
+    internal bool TryGetDescriptor(string? ownerModGuid, string section, string key, out OptionDescriptor descriptor)
+    {
+        var storage = Storage;
+        var owner = root != null ? this.ownerModGuid : NormalizeOwner(ownerModGuid);
+        return storage.descriptors.TryGetValue(KeyOf(owner, section, key), out descriptor!);
+    }
+
+    internal bool UpdateDescriptor(string? ownerModGuid, string section, string key, Func<OptionDescriptor, OptionDescriptor> update)
+    {
+        if (update == null) return false;
+        var storage = Storage;
+        var owner = root != null ? this.ownerModGuid : NormalizeOwner(ownerModGuid);
+        var optionKey = KeyOf(owner, section, key);
+        if (!storage.descriptors.TryGetValue(optionKey, out var existing))
+        {
+            return false;
+        }
+
+        storage.descriptors[optionKey] = update(existing);
+        return true;
+    }
+
     internal static string NormalizeOwner(string? ownerModGuid)
     {
         return string.IsNullOrWhiteSpace(ownerModGuid) ? string.Empty : ownerModGuid!.Trim();

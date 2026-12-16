@@ -49,6 +49,42 @@ public sealed record OptionDescriptor(
     internal bool ApplyImmediately { get; init; }
 
     /// <summary>
+    /// 可选悬停提示文本或本地化键。
+    /// Optional hover tooltip text or localization key.
+    /// </summary>
+    public string? Tooltip { get; init; }
+
+    /// <summary>
+    /// 可选数值显示格式，例如百分比 "P0"。
+    /// Optional numeric display format such as the percent format "P0".
+    /// </summary>
+    public string? Format { get; init; }
+
+    /// <summary>
+    /// 可选离散候选项及显示名称；为空时界面按 Choices 原始值显示。
+    /// Optional discrete choices with display names; surfaces fall back to raw Choices values when empty.
+    /// </summary>
+    public OptionChoice[]? ChoiceOptions { get; init; }
+
+    /// <summary>
+    /// 可选可用条件；返回 false 时控件不可编辑，异常时按可用处理。
+    /// Optional availability predicate; returning false disables the control, and exceptions fall back to enabled.
+    /// </summary>
+    public System.Func<bool>? EnabledWhen { get; init; }
+
+    /// <summary>
+    /// 可选可见条件；返回 false 时隐藏该配置项，异常时按可见处理。
+    /// Optional visibility predicate; returning false hides the option, and exceptions fall back to visible.
+    /// </summary>
+    public System.Func<bool>? VisibleWhen { get; init; }
+
+    /// <summary>
+    /// 可选只读条件；返回 true 时显示但禁止编辑，异常时按可编辑处理。
+    /// Optional read-only predicate; returning true blocks editing, and exceptions fall back to editable.
+    /// </summary>
+    public System.Func<bool>? ReadOnlyWhen { get; init; }
+
+    /// <summary>
     /// 可选渲染页面 ID；为空时使用 PageId。
     /// Optional render page ID; PageId is used when this is empty.
     /// </summary>
