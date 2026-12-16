@@ -220,7 +220,7 @@ mod.Blueprint(
 | 巨构渲染 | `StellarVirtualMapping`、`VirtualMappedMesh.Draw(...)` | 按相机距离逐顶点映射，让远处巨构与戴森壳保持正确遮挡 | [逐顶点映射](DSPCore/Authoring/Simulation/MegaStructures/README.md#逐顶点映射) |
 | 虚拟工厂统计 | `VirtualStats.Register(...)`、`VirtualStats.TryGetFactoryStat(...)` | 将轨道生产和研究来源纳入原版统计、图表与提示 | [Statistics](DSPCore/Authoring/Simulation/Statistics/README.md) |
 | 物流运输船 | `Logistics.RegisterShipModifier(...)`、`Logistics.RegisterTripEnergyModifier(...)` | 逐船组合巡航和曲速速度，按航程调整耗电 | [Logistics](DSPCore/Authoring/Simulation/Logistics/README.md) |
-| 工厂网络查询 | `Networks.Register(...)`、`TryGetCommonNetwork` | 跨模组物流/电力/自定义网络查询适配平台 | [Networks](DSPCore/Authoring/Simulation/Networks/README.md) |
+| 自定义矿脉与星球主题 | `mod.AddVein(...)`、`mod.ModifyPlanetTheme(...)`、`theme.SetVeinDistribution(...)` | 连续分配自定义矿脉 ID（15..63）、自动着色与矿脉分布数组扩容 | [Veins](DSPCore/Authoring/Content/Veins/README.md) / [PlanetThemes](DSPCore/Authoring/Content/PlanetThemes/README.md) |
 | 存档与全局存档 | `Saves.Auto<T>`、`Saves.GlobalAuto<T>`、`Saves.Register`、`SaveBlockFormat` | `.dspcore` 独立存档、集合/嵌套对象自动序列化与跨存档 `GlobalSaves.dspcore` | [Saves](DSPCore/Authoring/Simulation/Saves/README.md) |
 
 ### Interface（界面与交互）

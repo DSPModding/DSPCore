@@ -26,13 +26,15 @@ It does not provide concrete business pages. A mod's own pages, navigation, unlo
 
 Mods still decide when to create a window, when to open it, and what the window displays.
 
-## Capability: Multi-Style Window Templates (`UiTabbedWindow` / `UiStatWindow`)
+## Capability: Multi-Style Window Templates (`UiWindow` / `UiSidebarWindow` / `UiDualNavWindow` / `UiOptionPanelWindow` / `UiDialogWindow`)
 
-DSPCore provides reusable window shells that mods can inherit and open in-game:
+DSPCore provides five reusable window shells that mods can inherit or open out of the box:
 
-- `UiWindow`: plain base window shell.
-- `UiTabbedWindow`: collapsible left grouped-tab window shell.
-- `UiStatWindow`: vanilla statistics-panel (P-panel) style shell with dual-axis top-category and left-subpage navigation, draggable top bar with click suppression, native highlight transitions and click audio, lazy page build and per-frame updates, plus `JumpToPage`, `JumpToCategory`, and `TryGetCurrentPageRoute`.
+- `UiWindow`: plain single-page base window shell.
+- `UiSidebarWindow`: collapsible left-sidebar grouped navigation window shell (`AddGroup`, `AddPage`, `JumpToPage`, `TryGetCurrentPageRoute`).
+- `UiDualNavWindow`: vanilla statistics-panel (P-panel) style shell (`UiDualNavCategory`, `UiDualNavPage`) with dual-axis top-category and left-subpage navigation, draggable top bar with click suppression, native highlight transitions and click audio, lazy page build and per-frame updates, plus `JumpToPage`, `JumpToCategory`, and `TryGetCurrentPageRoute`.
+- `UiOptionPanelWindow`: ready-to-use standalone mod settings popup window bound directly to an `OptionSection` or mod GUID (including options not shown on the vanilla settings tab) with zero layout code.
+- `UiDialogWindow`: ready-to-use compact message, confirmation, and text-input dialog (`ShowMessage`, `ShowConfirm`, `ShowInput`).
 
 These handle generic in-window navigation and are separate from item/recipe/replicator tabs owned by the `Tabs` capability.
 

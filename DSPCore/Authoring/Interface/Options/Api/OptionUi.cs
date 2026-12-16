@@ -26,6 +26,12 @@ public sealed record OptionUi(string? PageId = null, string? DisplayName = null)
     /// </summary>
     public bool CanReset { get; init; }
 
+    /// <summary>
+    /// 是否在游戏原版设置窗口的「模组设置」分页中显示此配置项；默认为 false，仅作者显式开启时才显示。
+    /// Whether this option appears in the vanilla option window's Mod Settings tab; defaults to false so only author-opted-in options are shown.
+    /// </summary>
+    public bool ShowInSettingsPage { get; init; }
+
     internal bool ApplyImmediately { get; init; }
 
     internal string OwnerModGuid { get; init; } = string.Empty;

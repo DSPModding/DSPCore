@@ -57,13 +57,4 @@ public static class QuickBarBindingExample
         // Clearing the override makes the slot fall back to the author default.
         BuildBar.ClearPlayerOverride(new BuildBarSlot(3, 2, 5));
     }
-
-    public static void RegisterLegacy()
-    {
-        // 旧 BuildBarTool 调用仍可兼容，但新模组不要继续使用。
-        // Legacy BuildBarTool calls are accepted for compatibility only.
-#pragma warning disable CS0618
-        BuildBarTool.BuildBarTool.SetBuildBar(3, 4, 9554, true);
-#pragma warning restore CS0618
-    }
 }

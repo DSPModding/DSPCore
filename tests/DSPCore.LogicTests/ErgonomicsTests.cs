@@ -367,10 +367,286 @@ internal static partial class Program
         Equal(5, rawLevel.Value, "int range BindExisting clamps upper bound");
     }
 
+    private static void OptionOptInSettingsVisibility()
+    {
+        var modConfig = new BepInEx.Configuration.ConfigFile();
+        OptionRuntime.BindForTests();
+        const string owner = "mod.optin";
+        Options.UseConfigFile(owner, "General", modConfig);
+        var page = Options.Page("main", owner, "Opt-In Mod");
+        var section = page.Section("General");
+
+        // Default: ShowInSettingsPage is false!
+        var hiddenByDefault = section.BindBool("HiddenByDefault", true, "Should stay out of vanilla settings");
+        var descDefault = DspCore.Options.GetAll().Single(d => d.OwnerModGuid == owner && d.Key == "HiddenByDefault");
+        False(descDefault.ShowInSettingsPage, "OptionSection binds keep ShowInSettingsPage=false by default");
+
+        // Fluent opt-in via .ShowInSettings(...)
+        hiddenByDefault.ShowInSettings("展示名称", order: 15, canReset: true);
+        var descOptedIn = DspCore.Options.GetAll().Single(d => d.OwnerModGuid == owner && d.Key == "HiddenByDefault");
+        True(descOptedIn.ShowInSettingsPage, "ShowInSettings enables ShowInSettingsPage");
+        Equal("展示名称", descOptedIn.DisplayName, "ShowInSettings updates display name");
+        Equal(15, descOptedIn.Order, "ShowInSettings updates order");
+        True(descOptedIn.CanReset, "ShowInSettings updates CanReset");
+
+        // Fluent opt-out via .HideFromSettings()
+        hiddenByDefault.HideFromSettings();
+        False(DspCore.Options.GetAll().Single(d => d.OwnerModGuid == owner && d.Key == "HiddenByDefault").ShowInSettingsPage,
+            "HideFromSettings hides option from vanilla settings page");
+
+        // Explicit ForSettingsPage() view opts in all items registered through it
+        var settingsSection = section.ForSettingsPage();
+        settingsSection.BindInt("VisibleInt", 7, "Shown in settings");
+        True(DspCore.Options.GetAll().Single(d => d.OwnerModGuid == owner && d.Key == "VisibleInt").ShowInSettingsPage,
+            "ForSettingsPage sets ShowInSettingsPage=true");
+
+        // Explicit OptionUi { ShowInSettingsPage = true }
+        section.BindBool("ExplicitFlag", false, "Explicitly shown", new OptionUi(DisplayName: "Flag") { ShowInSettingsPage = true });
+        True(DspCore.Options.GetAll().Single(d => d.OwnerModGuid == owner && d.Key == "ExplicitFlag").ShowInSettingsPage,
+            "Explicit OptionUi ShowInSettingsPage=true is preserved");
+    }
+
+    private static void MultiplayerRemoteInventoryAndPendingDeliveries()
+    {
+        MultiplayerInventoryRuntime.ResetForTests();
+        MultiplayerInventoryRuntime.Initialize();
+
+        var localPkg = new StorageComponent
+        {
+            size = 4,
+            isPlayerInventory = true,
+            grids = new StorageComponent.GRID[4]
+        };
+        StorageComponent.itemStackCount = new int[2000];
+        StorageComponent.itemStackCount[1101] = 100;
+        GameMain.data = new GameData { mainPlayer = new Player { package = localPkg, sandCount = 500 } };
+
+        // 1. Single-player local give & take
+        PlayerInventoryResult giveRes = default;
+        Multiplayer.RequestGivePlayerItem(0, 1101, 40, 20, r => giveRes = r);
+        Equal(PlayerInventoryResultStatus.Succeeded, giveRes.Status, "single-player give succeeds");
+        Equal(40, giveRes.ActualCount, "single-player added 40 items");
+        Equal(40, localPkg.GetItemCount(1101), "package holds 40 items");
+
+        PlayerInventoryResult takeRes = default;
+        Multiplayer.RequestTakePlayerItem(0, 1101, 15, r => takeRes = r);
+        Equal(PlayerInventoryResultStatus.Succeeded, takeRes.Status, "single-player take succeeds");
+        Equal(15, takeRes.ActualCount, "single-player took 15 items");
+        Equal(25, localPkg.GetItemCount(1101), "package holds 25 remaining items");
+
+        // 2. NebulaAdapter IMultiplayerPlayerInventoryProvider snapshot
+        var remotePkg = new StorageComponent { size = 2, isPlayerInventory = true, grids = new StorageComponent.GRID[2] };
+        remotePkg.grids[0] = new StorageComponent.GRID { itemId = 1101, count = 60, stackSize = 100 };
+        var session = new Session { IsServer = true };
+        session.LocalPlayer.Id = 1;
+        session.LocalPlayer.IsHost = true;
+        var roster = new NebulaPlayerRoster.Roster();
+        roster.Connected[7] = new NebulaAPI.Player
+        {
+            Data = new PlayerData
+            {
+                PlayerId = 7,
+                Username = "ClientBob",
+                Mecha = new MechaDataStub { Inventory = remotePkg, SandCount = 999 }
+            }
+        };
+        NebulaModAPI.MultiplayerSession = session;
+        NebulaPlayerRoster.Players = roster;
+        var nebulaTransport = new NebulaMultiplayerTransport(new BepInEx.Logging.ManualLogSource());
+        try
+        {
+            Multiplayer.RegisterTransport(nebulaTransport);
+            True(Multiplayer.TryGetPlayerInventory(7, out var snap), "NebulaAdapter resolves remote player inventory snapshot");
+            True(snap.IsConnected, "remote connection is alive");
+            Equal("ClientBob", snap.Username, "remote username matches");
+            Equal(60, snap.GetItemCount(1101), "remote inventory count matches");
+            Equal(140, snap.EstimateFreeSpace(1101), "remote free space estimation matches");
+            Equal(999L, snap.SandCount, "remote sand count matches");
+        }
+        finally
+        {
+            Multiplayer.UnregisterTransport(nebulaTransport);
+            NebulaPlayerRoster.Players = null;
+            NebulaModAPI.MultiplayerSession = null!;
+        }
+
+        // 3. Host-to-client offline reconnect delivery queue & save persistence
+        var transport = new StateChangeTransport();
+        Multiplayer.RegisterTransport(transport);
+        try
+        {
+            Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, true, false, 1, new ushort[] { 1 }));
+
+            PlayerInventoryResult queued = default;
+            Multiplayer.RequestGivePlayerItem(9, 1101, 30, 12, r => queued = r, reconnectDeliveryKey: "ClientBob");
+            Equal(PlayerInventoryResultStatus.QueuedForReconnect, queued.Status, "offline player give queues for reconnect");
+            Equal(1, MultiplayerInventoryRuntime.GetPendingOfflineDeliveryCount("ClientBob"), "1 pending delivery queued");
+
+            // Verify save handler roundtrip preserves pending delivery queue
+            var handler = DspCore.Saves.GetAll().Single(r => r.ModGuid == "DSPCore.PendingPlayerDeliveries").Handler;
+            using var ms = new MemoryStream();
+            using (var bw = new BinaryWriter(ms, System.Text.Encoding.UTF8, leaveOpen: true)) handler.Export(bw);
+            handler.IntoOtherSave();
+            Equal(0, MultiplayerInventoryRuntime.GetPendingOfflineDeliveryCount("ClientBob"), "IntoOtherSave clears pending deliveries");
+            ms.Position = 0;
+            using (var br = new BinaryReader(ms)) handler.Import(br);
+            Equal(1, MultiplayerInventoryRuntime.GetPendingOfflineDeliveryCount("ClientBob"), "Import restores pending deliveries");
+
+            // When ClientBob reconnects as player 12, DeliverPendingPlayerItems sends give packet to player 12
+            Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, true, false, 1, new ushort[] { 1, 12 }));
+            Multiplayer.DeliverPendingPlayerItems(12, "ClientBob");
+            Equal(0, MultiplayerInventoryRuntime.GetPendingOfflineDeliveryCount("ClientBob"), "pending delivery dispatched on reconnect");
+            True(transport.TargetedSends.Any(s => s.PlayerId == 12 && s.Id == "dspcore.mp.inv.give.req"),
+                "host dispatched give request packet to reconnected player 12");
+        }
+        finally
+        {
+            Multiplayer.UnregisterTransport(transport);
+            MultiplayerInventoryRuntime.ResetForTests();
+            GameMain.data = null;
+        }
+    }
+
+    private static void MultiplayerPragmaticLowCodeSync()
+    {
+        MultiplayerPragmaticRuntime.ResetForTests();
+        MultiplayerPragmaticRuntime.Initialize();
+
+        var transport = new StateChangeTransport();
+        Multiplayer.RegisterTransport(transport);
+        try
+        {
+            Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, true, false, 1, new ushort[] { 1, 2 }));
+
+            int hostScore = 10;
+            int clientScore = 0;
+            var channel = Multiplayer.RegisterAutoSync(
+                "score",
+                "mod.pragmatic",
+                w => w.Write(hostScore),
+                r => clientScore = r.ReadInt32(),
+                minIntervalSeconds: 0.05f,
+                registerJoinSync: false);
+
+            channel.MarkDirty();
+            True(channel.IsDirty, "MarkDirty flags channel on host");
+            MultiplayerPragmaticRuntime.Update();
+            False(channel.IsDirty, "Update flushes due dirty channel");
+            Equal(1, transport.PacketSends.Count, "AutoSync broadcast 1 packet");
+
+            // Simulate client receiving AutoSync packet
+            Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, false, true, 2, new ushort[] { 1, 2 }));
+            True(Multiplayer.DispatchPacket(transport.PacketSends[0].Id, transport.PacketSends[0].Payload,
+                new MultiplayerPacketContext(1, SenderIsHost: true, IsLocalEcho: false)), "client dispatched AutoSync packet");
+            Equal(10, clientScore, "client received synced host score");
+
+            // SyncValue<T>
+            Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, true, false, 1, new ushort[] { 1, 2 }));
+            var wave = Multiplayer.SyncValue("wave", "mod.pragmatic", 1, minIntervalSeconds: 0.05f);
+            int observedWave = 0;
+            wave.Changed += v => observedWave = v;
+            wave.Value = 5;
+            Equal(5, observedWave, "host local Changed fired");
+            wave.FlushNow();
+
+            // HostCommand<int>: client invokes -> host executes -> auto marks dirty channel
+            int hostCommandTotal = 0;
+            var addScoreCmd = Multiplayer.RegisterHostCommand<int>(
+                "add-score",
+                "mod.pragmatic",
+                (delta, actor) => hostCommandTotal += delta + actor,
+                dirtyChannel: channel);
+
+            Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, false, true, 2, new ushort[] { 1, 2 }));
+            True(addScoreCmd.Invoke(100), "client invokes HostCommand via relay");
+            Equal(1, transport.HostRelays.Count, "client sent 1 host relay");
+
+            Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, true, false, 1, new ushort[] { 1, 2 }));
+            True(Multiplayer.DispatchHostRelay(transport.HostRelays[0].Id, transport.HostRelays[0].Payload,
+                new MultiplayerPacketContext(2, SenderIsHost: false, IsLocalEcho: false)), "host executes relayed HostCommand");
+            Equal(102, hostCommandTotal, "host command received arg=100 and actor=2");
+            True(channel.IsDirty, "HostCommand automatically marked associated AutoSyncChannel dirty");
+        }
+        finally
+        {
+            Multiplayer.UnregisterTransport(transport);
+            MultiplayerPragmaticRuntime.ResetForTests();
+        }
+    }
+
+    private static void VeinsPlanetThemesAmmoTypesAndTechHooks()
+    {
+        DspCore.Veins.ResetForTests();
+        VeinRuntime.ResetForTests();
+        DspCore.PlanetThemes.ResetForTests();
+        TechPageRuntime.ResetForTests();
+
+        // 1. Custom Veins contiguous IDs & LDB.veins expansion
+        LDB.veins.dataArray = Enumerable.Range(1, 14).Select(id => new VeinProto { ID = id, Name = "V" + id }).ToArray();
+        int aluminumId = Veins.AddVein("aluminum", "mod.vein", "Aluminum", "Al", 1101, new Color32(140, 155, 170, 255), preferredVeinId: 15);
+        int sulfurId = Veins.AddVein("sulfur", "mod.vein", "Sulfur", "S", 1102, new Color32(240, 220, 60, 255));
+        Equal(15, aluminumId, "preferred vein ID 15 honored");
+        Equal(16, sulfurId, "next vein auto-assigned contiguous ID 16");
+        Equal(17, Veins.GetVeinTypeCount(), "vein type count expanded to 17");
+
+        VeinRuntime.Apply();
+        Equal(16, LDB.veins.dataArray.Length, "LDB.veins expanded to 16 entries");
+        Equal(1101, LDB.veins.Select(15)!.MiningItem, "vein 15 mining item written");
+        var anim = VeinRuntime.VeinDataToAnimDataState(new VeinData { type = (EVeinType)15, modelIndex = 1 });
+        Equal((uint)((255u << 24) | (170u << 16) | (155u << 8) | 140u), anim, "VeinData packed RGBA matches custom vein color");
+
+        // 2. PlanetThemes distribution auto-resizing & rare veins
+        var theme1 = new ThemeProto { ID = 1, Name = "Mediterranean", VeinSpot = new int[14], VeinCount = new float[14], VeinOpacity = new float[14] };
+        LDB.themes.dataArray = new[] { theme1 };
+        PlanetThemes.ModifyTheme(1, "mod.vein", t =>
+        {
+            t.SetVeinDistribution(aluminumId, spotCount: 3, veinCount: 1.2f, opacity: 0.9f)
+             .SetRareVein(sulfurId, spawnChance: 0.5f, minSpots: 1f, maxSpots: 2f, countMultiplier: 1.5f)
+             .SetGasGiantResources(new[] { 1120 }, new[] { 0.8f });
+        });
+        PlanetThemeRuntime.Apply();
+        Equal(15, theme1.VeinSpot.Length, "VeinSpot auto-resized to fit vein ID 15");
+        Equal(3, theme1.VeinSpot[14], "vein 15 spot count written at index 14");
+        Equal(1, theme1.RareVeins.Length, "rare vein added");
+        Equal(sulfurId, theme1.RareVeins[0], "rare vein ID matches");
+        Equal(4, theme1.RareSettings.Length, "rare settings 4-tuple created");
+        Equal(1.5f, theme1.RareSettings[3], "rare count multiplier written");
+
+        theme1.RemoveRareVein(sulfurId);
+        Equal(0, theme1.RareVeins.Length, "RemoveRareVein removes entry");
+        Equal(0, theme1.RareSettings.Length, "RemoveRareVein removes 4-tuple");
+
+        // 3. GameEnums EAmmoType
+        var plasmaItem = new ItemProto { ID = 1699, Name = "LocalPlasma" };
+        LDB.items.dataArray = new[] { plasmaItem };
+        GameEnums.RegisterAmmoType("local-plasma", "mod.ammo", "Local Plasma", new[] { 1699 }, customEnumValue: 7);
+        AmmoTypeRuntime.Apply();
+        Equal((EAmmoType)7, plasmaItem.AmmoType, "AmmoTypeRuntime applied custom EAmmoType 7");
+        True(GameEnums.TryGetAmmoTypeForItem(1699, out var ammoDesc), "TryGetAmmoTypeForItem resolves registered ammo type");
+        Equal("local-plasma", ammoDesc.Id, "resolved ammo descriptor matches");
+
+        // 4. TechTree prerequisite override & node refresh hook
+        var customTech = new TechProto { ID = 1990, Name = "CustomTech" };
+        GameMain.history = new GameHistoryData();
+        bool allowUnlock = false;
+        customTech.PrerequisiteWhen(_ => allowUnlock);
+        True(TechPageRuntime.TryGetPrerequisiteSuffice(customTech, out var suf1), "prerequisite override resolves");
+        False(suf1, "prerequisite returns false when predicate is false");
+        allowUnlock = true;
+        True(TechPageRuntime.TryGetPrerequisiteSuffice(customTech, out var suf2) && suf2, "prerequisite returns true when predicate flips");
+
+        int refreshHits = 0;
+        customTech.OnNodeRefresh(_ => refreshHits++);
+        Techs.OnNodeRefresh(_ => refreshHits += 10);
+        TechPageRuntime.NotifyNodeRefresh(new UITechNode { techProto = customTech });
+        Equal(11, refreshHits, "both per-tech and global OnNodeRefresh callbacks fired");
+    }
+
     private sealed class StateChangeTransport : IMultiplayerSessionTransport
     {
         public readonly List<(string Id, byte[] Payload)> PacketSends = new();
         public readonly List<(string Id, byte[] Payload)> HostRelays = new();
+        public readonly List<(ushort PlayerId, string Id, byte[] Payload)> TargetedSends = new();
         public readonly List<(ushort Excluded, string Id, byte[] Payload)> OthersSends = new();
 
         public MultiplayerSessionState Session => Multiplayer.Session;
@@ -390,7 +666,11 @@ internal static partial class Program
         }
 
         public bool RequestPlanetData(string requestId, int planetId) => true;
-        public bool SendPacketToPlayer(string packetId, byte[] payload, ushort playerId) => true;
+        public bool SendPacketToPlayer(string packetId, byte[] payload, ushort playerId)
+        {
+            TargetedSends.Add((playerId, packetId, payload));
+            return true;
+        }
 
         public bool SendPacketToOthers(string packetId, byte[] payload, ushort excludedPlayerId)
         {

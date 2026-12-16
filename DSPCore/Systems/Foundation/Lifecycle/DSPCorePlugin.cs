@@ -46,11 +46,13 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
         GlobalSaveRuntime.Initialize();
         StableProtoIdRuntime.Initialize();
         LocalizationRuntime.Initialize();
-        LegacySaveRegistration.RegisterLoadedPlugins();
         harmony = new Harmony(PluginGuid);
         harmony.PatchAll(typeof(ProtoRegistrationRuntimePatches));
         harmony.PatchAll(typeof(TechPagePatches));
         TechPageRuntime.OnFirstPredicate(() => harmony.PatchAll(typeof(TechVisibilityPatch)));
+        TechPageRuntime.OnFirstPrerequisiteOverride(() => harmony.PatchAll(typeof(TechPrerequisitePatch)));
+        TechPageRuntime.OnFirstNodeRefresh(() => harmony.PatchAll(typeof(TechNodeRefreshPatch)));
+        harmony.PatchAll(typeof(VeinRuntimePatches));
         harmony.PatchAll(typeof(VirtualIconRuntimePatches));
         harmony.PatchAll(typeof(CargoIconColors));
         harmony.PatchAll(typeof(ModelCapacityPatches));
@@ -104,6 +106,7 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
     {
         KeyBindRuntime.Update();
         PickerRuntime.Update();
+        MultiplayerRuntime.Update();
         Lifecycle.RaiseUpdate();
     }
 }

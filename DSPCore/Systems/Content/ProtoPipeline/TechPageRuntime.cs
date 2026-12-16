@@ -7,8 +7,13 @@ internal static class TechPageRuntime
 {
     private static readonly Dictionary<TechProto, TechPage> Pages = new();
     private static readonly Dictionary<TechProto, Func<GameHistoryData, bool>> Predicates = new();
+    private static readonly Dictionary<TechProto, Func<GameHistoryData, bool>> PrerequisiteOverrides = new();
+    private static readonly Dictionary<TechProto, List<Action<UITechNode>>> NodeRefreshByTech = new();
+    private static readonly List<Action<UITechNode>> GlobalNodeRefresh = new();
     private static byte[] byId = Array.Empty<byte>();
     private static Action? installVisibility;
+    private static Action? installPrerequisite;
+    private static Action? installNodeRefresh;
 
     internal static TechPage DefaultPage(int id) => id >= 2000 ? TechPage.Upgrade : TechPage.Technology;
 
@@ -75,7 +80,88 @@ internal static class TechPageRuntime
     {
         Pages.Clear();
         Predicates.Clear();
+        PrerequisiteOverrides.Clear();
+        NodeRefreshByTech.Clear();
+        GlobalNodeRefresh.Clear();
         byId = Array.Empty<byte>();
         installVisibility = null;
+        installPrerequisite = null;
+        installNodeRefresh = null;
+    }
+
+    internal static void OnFirstPrerequisiteOverride(Action install)
+    {
+        if (PrerequisiteOverrides.Count == 0) installPrerequisite = install;
+        else install();
+    }
+
+    internal static void SetPrerequisiteOverride(TechProto tech, Func<GameHistoryData, bool> predicate)
+    {
+        installPrerequisite?.Invoke();
+        installPrerequisite = null;
+        PrerequisiteOverrides[tech] = predicate;
+    }
+
+    internal static bool TryGetPrerequisiteSuffice(TechProto? tech, out bool suffices)
+    {
+        suffices = false;
+        if (tech == null || !PrerequisiteOverrides.TryGetValue(tech, out var predicate)) return false;
+        var history = GameMain.history;
+        if (history == null) return false;
+        try
+        {
+            suffices = predicate(history);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            PrerequisiteOverrides.Remove(tech);
+            DspCore.Errors.ReportException("DSPCore.TechPageRuntime", ex, new ErrorDiagnosticContext(ProtoId: tech.ID));
+            return false;
+        }
+    }
+
+    internal static void OnFirstNodeRefresh(Action install)
+    {
+        if (NodeRefreshByTech.Count == 0 && GlobalNodeRefresh.Count == 0) installNodeRefresh = install;
+        else install();
+    }
+
+    internal static void RegisterNodeRefresh(TechProto tech, Action<UITechNode> callback)
+    {
+        installNodeRefresh?.Invoke();
+        installNodeRefresh = null;
+        if (!NodeRefreshByTech.TryGetValue(tech, out var list))
+        {
+            list = new List<Action<UITechNode>>();
+            NodeRefreshByTech[tech] = list;
+        }
+        list.Add(callback);
+    }
+
+    internal static void RegisterGlobalNodeRefresh(Action<UITechNode> callback)
+    {
+        installNodeRefresh?.Invoke();
+        installNodeRefresh = null;
+        GlobalNodeRefresh.Add(callback);
+    }
+
+    internal static void NotifyNodeRefresh(UITechNode? node)
+    {
+        if (node == null) return;
+        if (node.techProto != null && NodeRefreshByTech.TryGetValue(node.techProto, out var list))
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                try { list[i](node); }
+                catch (Exception ex) { DspCore.Errors.ReportException("DSPCore.TechPageRuntime", ex, new ErrorDiagnosticContext(ProtoId: node.techProto.ID)); }
+            }
+        }
+
+        for (int i = 0; i < GlobalNodeRefresh.Count; i++)
+        {
+            try { GlobalNodeRefresh[i](node); }
+            catch (Exception ex) { DspCore.Errors.ReportException("DSPCore.TechPageRuntime", ex); }
+        }
     }
 }

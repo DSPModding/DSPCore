@@ -21,6 +21,12 @@ public static class GameEnums
     public const int CustomItemTypeValue = 100;
 
     /// <summary>
+    /// DSPCore 预留的自定义弹药类型枚举值。
+    /// Reserved custom ammo type enum value injected by DSPCore.
+    /// </summary>
+    public const int CustomAmmoTypeValue = 100;
+
+    /// <summary>
     /// 注册一个自定义配方类型。
     /// Registers a custom recipe type.
     /// </summary>
@@ -205,5 +211,46 @@ public static class GameEnums
     public static bool TryGetRecipeTypeForRecipe(int recipeId, out RecipeTypeDescriptor descriptor)
     {
         return RecipeTypeRuntime.TryGetRecipeType(recipeId, out descriptor);
+    }
+
+    /// <summary>
+    /// 注册一个自定义弹药类型，可选指定独立 EAmmoType 枚举字节值（7..255）。
+    /// Registers a custom ammo type with an optional distinct EAmmoType byte value (7..255).
+    /// </summary>
+    public static void RegisterAmmoType(
+        string id,
+        string ownerModGuid,
+        string displayName,
+        IReadOnlyCollection<int>? itemIds = null,
+        int? customEnumValue = null)
+    {
+        DspCore.GameEnums.Register(new AmmoTypeDescriptor(id, ownerModGuid, displayName, itemIds, customEnumValue));
+    }
+
+    /// <summary>
+    /// 注册一个自定义弹药类型描述。
+    /// Registers a custom ammo type descriptor.
+    /// </summary>
+    public static void RegisterAmmoType(AmmoTypeDescriptor descriptor)
+    {
+        DspCore.GameEnums.Register(descriptor);
+    }
+
+    /// <summary>
+    /// 获取所有自定义弹药类型。
+    /// Gets all custom ammo types.
+    /// </summary>
+    public static IReadOnlyCollection<AmmoTypeDescriptor> GetAmmoTypes()
+    {
+        return DspCore.GameEnums.GetAmmoTypes();
+    }
+
+    /// <summary>
+    /// 尝试获取物品所属的自定义弹药类型。
+    /// Tries to get the custom ammo type that owns an item.
+    /// </summary>
+    public static bool TryGetAmmoTypeForItem(int itemId, out AmmoTypeDescriptor descriptor)
+    {
+        return AmmoTypeRuntime.TryGetAmmoType(itemId, out descriptor);
     }
 }

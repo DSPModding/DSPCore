@@ -23,6 +23,37 @@ public sealed class StorageComponent
 
     public void ResetOptimizationFlags() { }
     public void NotifyStorageChange() => Notifications++;
+
+    public int GetItemCount(int itemId)
+    {
+        int total = 0;
+        for (int i = 0; i < Math.Min(size, grids.Length); i++)
+        {
+            if (grids[i].itemId == itemId) total += grids[i].count;
+        }
+        return total;
+    }
+
+    public void TakeTailItems(ref int itemId, ref int count, out int inc)
+    {
+        int remaining = count;
+        int taken = 0;
+        int takenInc = 0;
+        for (int i = Math.Min(size, grids.Length) - 1; i >= 0 && remaining > 0; i--)
+        {
+            if (grids[i].itemId != itemId || grids[i].count <= 0) continue;
+            int take = Math.Min(remaining, grids[i].count);
+            int deltaInc = grids[i].count > 0 ? (int)((long)grids[i].inc * take / grids[i].count) : 0;
+            grids[i].count -= take;
+            grids[i].inc -= deltaInc;
+            if (grids[i].count == 0) { grids[i].itemId = 0; grids[i].inc = 0; }
+            taken += take;
+            takenInc += deltaInc;
+            remaining -= take;
+        }
+        count = taken;
+        inc = takenInc;
+    }
 }
 
 public sealed class DeliveryPackage
@@ -50,6 +81,36 @@ public sealed class Player
     public DSPCore.VectorLF3 uPosition;
     public StorageComponent? package;
     public DeliveryPackage? deliveryPackage;
+    public long sandCount;
+
+    public int TryAddItemToPackage(int itemId, int count, int inc, bool throwTrash)
+    {
+        if (package == null || itemId <= 0 || count <= 0) return 0;
+        int remaining = count;
+        int added = 0;
+        int stack = StorageComponent.itemStackCount != null && itemId < StorageComponent.itemStackCount.Length
+            ? StorageComponent.itemStackCount[itemId] : 100;
+        if (stack <= 0) stack = 100;
+        for (int i = 0; i < Math.Min(package.size, package.grids.Length) && remaining > 0; i++)
+        {
+            ref var g = ref package.grids[i];
+            if (g.itemId == itemId || (g.itemId == 0 && (g.filter == 0 || g.filter == itemId)))
+            {
+                int cap = g.stackSize > 0 ? g.stackSize : stack;
+                int space = cap - g.count;
+                if (space <= 0) continue;
+                int add = Math.Min(remaining, space);
+                int addInc = count > 0 ? (int)((long)inc * add / count) : 0;
+                g.itemId = itemId;
+                g.stackSize = cap;
+                g.count += add;
+                g.inc += addInc;
+                added += add;
+                remaining -= add;
+            }
+        }
+        return added;
+    }
 }
 
 public struct Cargo

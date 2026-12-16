@@ -249,13 +249,14 @@ public sealed class OptionPage
         return Options.BindExisting(entry, minimum, maximum, WithPage(ui), step);
     }
 
-    internal OptionUi WithPage(OptionUi? ui)
+    internal OptionUi WithPage(OptionUi? ui, bool forceShowInSettingsPage = false)
     {
         var metadata = ui ?? OptionUi.Empty;
         return new OptionUi(PageId, metadata.DisplayName)
         {
             Order = metadata.Order,
             CanReset = metadata.CanReset,
+            ShowInSettingsPage = forceShowInSettingsPage || metadata.ShowInSettingsPage,
             ApplyImmediately = metadata.ApplyImmediately,
             OwnerModGuid = OwnerModGuid
         };

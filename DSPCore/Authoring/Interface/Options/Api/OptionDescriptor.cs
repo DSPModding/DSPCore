@@ -40,6 +40,12 @@ public sealed record OptionDescriptor(
     /// </summary>
     public bool CanReset { get; init; }
 
+    /// <summary>
+    /// 是否显示在游戏原版设置窗口的「模组设置」分页中；默认为 false，仅作者显式开启时展示。
+    /// Whether this option is displayed in the vanilla option window's Mod Settings tab; defaults to false unless explicitly opted in.
+    /// </summary>
+    public bool ShowInSettingsPage { get; init; }
+
     internal bool ApplyImmediately { get; init; }
 
     /// <summary>

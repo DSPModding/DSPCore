@@ -1,0 +1,80 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace DSPCore;
+
+/// <summary>
+/// 自定义矿脉注册与查询入口，自动处理 LDB.veins 扩容、矿脉生成上限、着色纹理与沙盒菜单挂载。
+/// Author-facing entry point for registering and querying custom veins, including LDB expansion, generation bounds, tint textures, and sandbox slots.
+/// </summary>
+public static class Veins
+{
+    /// <summary>
+    /// 注册一个自定义矿脉描述并返回其分配的矿脉类型 ID（15..63）。
+    /// Registers a custom vein descriptor and returns its allocated vein type ID (15..63).
+    /// </summary>
+    public static int Register(VeinDescriptor descriptor)
+    {
+        return DspCore.Veins.Register(descriptor);
+    }
+
+    /// <summary>
+    /// 用精简参数注册一个自定义矿脉并返回分配的矿脉类型 ID（可强转为 EVeinType）。
+    /// Registers a custom vein with concise parameters and returns its allocated vein type ID (castable to EVeinType).
+    /// </summary>
+    public static int AddVein(
+        string id,
+        string ownerModGuid,
+        string name,
+        string description,
+        int miningItemId,
+        Color32 color,
+        string iconPath = "",
+        string iconTag = "",
+        int? preferredVeinId = null,
+        int miningTime = 60,
+        int miningEffect = 1,
+        int modelIndex = 1,
+        bool showInSandbox = true,
+        Action<VeinProto>? configure = null)
+    {
+        return DspCore.Veins.Register(new VeinDescriptor(id, ownerModGuid, name, description, miningItemId, iconPath, iconTag)
+        {
+            Color = color,
+            PreferredVeinId = preferredVeinId,
+            MiningTime = miningTime,
+            MiningEffect = miningEffect,
+            ModelIndex = modelIndex,
+            ShowInSandbox = showInSandbox,
+            Configure = configure
+        });
+    }
+
+    /// <summary>
+    /// 获取当前矿脉类型总数（包含所有已注册自定义矿脉）。
+    /// Gets the current total vein type count including registered custom veins.
+    /// </summary>
+    public static int GetVeinTypeCount()
+    {
+        return DspCore.Veins.VeinTypeCount;
+    }
+
+    /// <summary>
+    /// 按模组 GUID 与矿脉稳定键查询分配的矿脉 ID。
+    /// Tries to resolve the allocated vein ID for a mod GUID and stable vein key.
+    /// </summary>
+    public static bool TryGetVeinId(string ownerModGuid, string id, out int veinId)
+    {
+        return DspCore.Veins.TryGetVeinId(ownerModGuid, id, out veinId);
+    }
+
+    /// <summary>
+    /// 获取所有已分配 ID 的自定义矿脉声明快照。
+    /// Gets a snapshot of all registered custom veins and their allocated IDs.
+    /// </summary>
+    public static IReadOnlyList<(int VeinId, VeinDescriptor Descriptor)> GetAll()
+    {
+        return DspCore.Veins.GetAllocated();
+    }
+}

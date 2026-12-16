@@ -33,6 +33,30 @@ public static class TechProtoAuthoringExtensions
     }
 
     /// <summary>
+    /// 自定义该科技节点的前置条件满足判定（覆盖 UITechNode.HasPrerequisite 与 DeterminePrerequisiteSuffice）。
+    /// Overrides prerequisite satisfaction checks for this tech node on UITechNode.
+    /// </summary>
+    public static TechProto PrerequisiteWhen(this TechProto tech, Func<GameHistoryData, bool> predicate)
+    {
+        if (tech == null) throw new ArgumentNullException(nameof(tech));
+        if (predicate == null) throw new ArgumentNullException(nameof(predicate));
+        TechPageRuntime.SetPrerequisiteOverride(tech, predicate);
+        return tech;
+    }
+
+    /// <summary>
+    /// 注册该科技节点在科技树刷新或解锁事件后的 UI 装饰回调。
+    /// Registers a UI decoration callback invoked whenever this tech node refreshes or the tech tree updates.
+    /// </summary>
+    public static TechProto OnNodeRefresh(this TechProto tech, Action<UITechNode> callback)
+    {
+        if (tech == null) throw new ArgumentNullException(nameof(tech));
+        if (callback == null) throw new ArgumentNullException(nameof(callback));
+        TechPageRuntime.RegisterNodeRefresh(tech, callback);
+        return tech;
+    }
+
+    /// <summary>
     /// 设置科技图标标签。
     /// Sets the tech icon tag.
     /// </summary>

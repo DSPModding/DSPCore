@@ -14,7 +14,7 @@ internal static class StackRuntime
         ModResources.BilingualText(title, "堆叠修饰器聚合策略", "Stack modifier aggregation", DSPCorePlugin.PluginGuid);
         var entry = Options.Page("dspcore.settings", DSPCorePlugin.PluginGuid, "DSPCore", -1000)
             .Section("Simulation").BindEnum("StackAggregationPolicy", StackAggregationPolicy.Additive, title,
-                new OptionUi(DisplayName: title) { ApplyImmediately = true });
+                new OptionUi(DisplayName: title) { ShowInSettingsPage = true, ApplyImmediately = true });
         DspCore.Stacks.Policy = entry.Value;
         entry.Changed += value =>
         {

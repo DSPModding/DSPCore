@@ -14,7 +14,7 @@ internal static class ProliferatorRuntime
         ModResources.BilingualText(title, "增产修饰器聚合策略", "Proliferator modifier aggregation", DSPCorePlugin.PluginGuid);
         var entry = Options.Page("dspcore.settings", DSPCorePlugin.PluginGuid, "DSPCore", -1000)
             .Section("Simulation").BindEnum("ProliferatorAggregationPolicy", ProliferatorAggregationPolicy.Additive, title,
-                new OptionUi(DisplayName: title) { ApplyImmediately = true });
+                new OptionUi(DisplayName: title) { ShowInSettingsPage = true, ApplyImmediately = true });
         DspCore.Proliferators.Policy = entry.Value;
         entry.Changed += value =>
         {

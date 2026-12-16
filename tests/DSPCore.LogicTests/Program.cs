@@ -122,6 +122,10 @@ internal static partial class Program
         Run("Multiplayer join-sync deferral and client IntoOtherSave guard", MultiplayerJoinSyncAndClientIntoOtherSave);
         Run("Multiplayer read-only player state and location query", MultiplayerPlayerStateQuery);
         Run("Options typed ConfigEntry coexistence, BindExisting and Double precision", OptionTypedCoexistenceAndBindExisting);
+        Run("Options opt-in ShowInSettingsPage default-false and fluent toggles", OptionOptInSettingsVisibility);
+        Run("Multiplayer remote player inventory, snapshots and reconnect pending deliveries", MultiplayerRemoteInventoryAndPendingDeliveries);
+        Run("Multiplayer pragmatic low-code AutoSync, SyncValue and HostCommand", MultiplayerPragmaticLowCodeSync);
+        Run("Veins, PlanetThemes, EAmmoType and TechTree prerequisite/refresh hooks", VeinsPlanetThemesAmmoTypesAndTechHooks);
 
         if (Failures.Count == 0)
         {

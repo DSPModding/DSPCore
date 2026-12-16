@@ -39,6 +39,11 @@ Edit `PreTechs` on existing techs in `DataUpdates` or `DataFinalFixes`. Once the
 
 The active page checks visibility every frame. Keep the callback cheap and avoid allocations. DSPCore skips the visibility patch when no mod registers a predicate.
 
+## Prerequisite Overrides And Node UI Decoration
+
+- `tech.PrerequisiteWhen(history => ...)`: lazily overrides `UITechNode.HasPrerequisite` and `DeterminePrerequisiteSuffice`.
+- `tech.OnNodeRefresh(node => ...)` and `Techs.OnNodeRefresh(node => ...)`: lazily hooks `UITechNode.UpdateInfoDynamic`, `UITechTree.OnPageChanged`, and `UITechTree.OnTechUnlocked` so mods can decorate tech tree nodes without writing Harmony patches.
+
 ## Capability: Low-Level Registration
 
 ```csharp

@@ -8,11 +8,25 @@ namespace DSPCore;
 /// </summary>
 public sealed class OptionSection
 {
-    internal OptionSection(OptionPage page, string section)
+    private readonly bool defaultShowInSettingsPage;
+
+    internal OptionSection(OptionPage page, string section, bool defaultShowInSettingsPage = false)
     {
         Page = page;
         SectionName = section;
+        this.defaultShowInSettingsPage = defaultShowInSettingsPage;
     }
+
+    /// <summary>
+    /// 返回一个显式开启「显示在原版模组设置页」的同分区上下文视图。
+    /// Returns a section view that explicitly opts registered options into the vanilla Mod Settings tab.
+    /// </summary>
+    public OptionSection ForSettingsPage()
+    {
+        return defaultShowInSettingsPage ? this : new OptionSection(Page, SectionName, defaultShowInSettingsPage: true);
+    }
+
+    private OptionUi ResolveUi(OptionUi? ui) => Page.WithPage(ui, defaultShowInSettingsPage);
 
     /// <summary>
     /// 所属设置页面上下文。
@@ -37,7 +51,7 @@ public sealed class OptionSection
     /// <returns>当前字符串值。Current string value.</returns>
     public string String(string key, string defaultValue, string description, OptionUi? ui = null)
     {
-        return Options.String(SectionName, key, defaultValue, description, Page.WithPage(ui));
+        return Options.String(SectionName, key, defaultValue, description, ResolveUi(ui));
     }
 
     /// <summary>
@@ -51,7 +65,7 @@ public sealed class OptionSection
     /// <returns>当前布尔值。Current boolean value.</returns>
     public bool Bool(string key, bool defaultValue, string description, OptionUi? ui = null)
     {
-        return Options.Bool(SectionName, key, defaultValue, description, Page.WithPage(ui));
+        return Options.Bool(SectionName, key, defaultValue, description, ResolveUi(ui));
     }
 
     /// <summary>
@@ -65,7 +79,7 @@ public sealed class OptionSection
     /// <returns>当前整数值。Current integer value.</returns>
     public int Int(string key, int defaultValue, string description, OptionUi? ui = null)
     {
-        return Options.Int(SectionName, key, defaultValue, description, Page.WithPage(ui));
+        return Options.Int(SectionName, key, defaultValue, description, ResolveUi(ui));
     }
 
     /// <summary>
@@ -79,7 +93,7 @@ public sealed class OptionSection
     /// <returns>当前浮点值。Current floating-point value.</returns>
     public float Float(string key, float defaultValue, string description, OptionUi? ui = null)
     {
-        return Options.Float(SectionName, key, defaultValue, description, Page.WithPage(ui));
+        return Options.Float(SectionName, key, defaultValue, description, ResolveUi(ui));
     }
 
     /// <summary>
@@ -95,7 +109,7 @@ public sealed class OptionSection
     public TEnum Enum<TEnum>(string key, TEnum defaultValue, string description, OptionUi? ui = null)
         where TEnum : struct, System.Enum
     {
-        return Options.Enum(SectionName, key, defaultValue, description, Page.WithPage(ui));
+        return Options.Enum(SectionName, key, defaultValue, description, ResolveUi(ui));
     }
 
     /// <summary>
@@ -111,7 +125,7 @@ public sealed class OptionSection
     /// <returns>当前整数值。Current integer value.</returns>
     public int IntRange(string key, int defaultValue, string description, int minimum, int maximum, int step = 1)
     {
-        return Options.IntRange(SectionName, key, defaultValue, description, minimum, maximum, Page.WithPage(null), step);
+        return Options.IntRange(SectionName, key, defaultValue, description, minimum, maximum, ResolveUi(null), step);
     }
 
     /// <summary>
@@ -128,7 +142,7 @@ public sealed class OptionSection
     /// <returns>当前整数值。Current integer value.</returns>
     public int IntRange(string key, int defaultValue, string description, int minimum, int maximum, OptionUi? ui, int step = 1)
     {
-        return Options.IntRange(SectionName, key, defaultValue, description, minimum, maximum, Page.WithPage(ui), step);
+        return Options.IntRange(SectionName, key, defaultValue, description, minimum, maximum, ResolveUi(ui), step);
     }
 
     /// <summary>
@@ -144,7 +158,7 @@ public sealed class OptionSection
     /// <returns>当前浮点值。Current floating-point value.</returns>
     public float FloatRange(string key, float defaultValue, string description, float minimum, float maximum, float step = 0f)
     {
-        return Options.FloatRange(SectionName, key, defaultValue, description, minimum, maximum, Page.WithPage(null), step);
+        return Options.FloatRange(SectionName, key, defaultValue, description, minimum, maximum, ResolveUi(null), step);
     }
 
     /// <summary>
@@ -161,7 +175,7 @@ public sealed class OptionSection
     /// <returns>当前浮点值。Current floating-point value.</returns>
     public float FloatRange(string key, float defaultValue, string description, float minimum, float maximum, OptionUi? ui, float step = 0f)
     {
-        return Options.FloatRange(SectionName, key, defaultValue, description, minimum, maximum, Page.WithPage(ui), step);
+        return Options.FloatRange(SectionName, key, defaultValue, description, minimum, maximum, ResolveUi(ui), step);
     }
 
     /// <summary>
@@ -170,7 +184,7 @@ public sealed class OptionSection
     /// </summary>
     public OptionEntry<string> BindString(string key, string defaultValue, string description, OptionUi? ui = null)
     {
-        return Options.BindString(SectionName, key, defaultValue, description, Page.WithPage(ui));
+        return Options.BindString(SectionName, key, defaultValue, description, ResolveUi(ui));
     }
 
     /// <summary>
@@ -179,7 +193,7 @@ public sealed class OptionSection
     /// </summary>
     public OptionEntry<bool> BindBool(string key, bool defaultValue, string description, OptionUi? ui = null)
     {
-        return Options.BindBool(SectionName, key, defaultValue, description, Page.WithPage(ui));
+        return Options.BindBool(SectionName, key, defaultValue, description, ResolveUi(ui));
     }
 
     /// <summary>
@@ -188,7 +202,7 @@ public sealed class OptionSection
     /// </summary>
     public OptionEntry<int> BindInt(string key, int defaultValue, string description, OptionUi? ui = null)
     {
-        return Options.BindInt(SectionName, key, defaultValue, description, Page.WithPage(ui));
+        return Options.BindInt(SectionName, key, defaultValue, description, ResolveUi(ui));
     }
 
     /// <summary>
@@ -197,7 +211,7 @@ public sealed class OptionSection
     /// </summary>
     public OptionEntry<float> BindFloat(string key, float defaultValue, string description, OptionUi? ui = null)
     {
-        return Options.BindFloat(SectionName, key, defaultValue, description, Page.WithPage(ui));
+        return Options.BindFloat(SectionName, key, defaultValue, description, ResolveUi(ui));
     }
 
     /// <summary>
@@ -207,7 +221,7 @@ public sealed class OptionSection
     public OptionEntry<TEnum> BindEnum<TEnum>(string key, TEnum defaultValue, string description, OptionUi? ui = null)
         where TEnum : struct, System.Enum
     {
-        return Options.BindEnum(SectionName, key, defaultValue, description, Page.WithPage(ui));
+        return Options.BindEnum(SectionName, key, defaultValue, description, ResolveUi(ui));
     }
 
     /// <summary>
@@ -216,7 +230,7 @@ public sealed class OptionSection
     /// </summary>
     public OptionEntry<int> BindIntRange(string key, int defaultValue, string description, int minimum, int maximum, OptionUi? ui = null, int step = 1)
     {
-        return Options.BindIntRange(SectionName, key, defaultValue, description, minimum, maximum, Page.WithPage(ui), step);
+        return Options.BindIntRange(SectionName, key, defaultValue, description, minimum, maximum, ResolveUi(ui), step);
     }
 
     /// <summary>
@@ -225,7 +239,7 @@ public sealed class OptionSection
     /// </summary>
     public OptionEntry<float> BindFloatRange(string key, float defaultValue, string description, float minimum, float maximum, OptionUi? ui = null, float step = 0f)
     {
-        return Options.BindFloatRange(SectionName, key, defaultValue, description, minimum, maximum, Page.WithPage(ui), step);
+        return Options.BindFloatRange(SectionName, key, defaultValue, description, minimum, maximum, ResolveUi(ui), step);
     }
 
     /// <summary>
@@ -234,7 +248,7 @@ public sealed class OptionSection
     /// </summary>
     public double Double(string key, double defaultValue, string description, OptionUi? ui = null)
     {
-        return Options.Double(SectionName, key, defaultValue, description, Page.WithPage(ui));
+        return Options.Double(SectionName, key, defaultValue, description, ResolveUi(ui));
     }
 
     /// <summary>
@@ -243,7 +257,7 @@ public sealed class OptionSection
     /// </summary>
     public double DoubleRange(string key, double defaultValue, string description, double minimum, double maximum, OptionUi? ui = null, double step = 0d)
     {
-        return Options.DoubleRange(SectionName, key, defaultValue, description, minimum, maximum, Page.WithPage(ui), step);
+        return Options.DoubleRange(SectionName, key, defaultValue, description, minimum, maximum, ResolveUi(ui), step);
     }
 
     /// <summary>
@@ -252,7 +266,7 @@ public sealed class OptionSection
     /// </summary>
     public OptionEntry<double> BindDouble(string key, double defaultValue, string description, OptionUi? ui = null)
     {
-        return Options.BindDouble(SectionName, key, defaultValue, description, Page.WithPage(ui));
+        return Options.BindDouble(SectionName, key, defaultValue, description, ResolveUi(ui));
     }
 
     /// <summary>
@@ -261,7 +275,7 @@ public sealed class OptionSection
     /// </summary>
     public OptionEntry<double> BindDoubleRange(string key, double defaultValue, string description, double minimum, double maximum, OptionUi? ui = null, double step = 0d)
     {
-        return Options.BindDoubleRange(SectionName, key, defaultValue, description, minimum, maximum, Page.WithPage(ui), step);
+        return Options.BindDoubleRange(SectionName, key, defaultValue, description, minimum, maximum, ResolveUi(ui), step);
     }
 
     /// <summary>
@@ -270,7 +284,7 @@ public sealed class OptionSection
     /// </summary>
     public OptionEntry<T> BindExisting<T>(ConfigEntry<T> entry, OptionUi? ui = null)
     {
-        return Options.BindExisting(entry, Page.WithPage(ui));
+        return Options.BindExisting(entry, ResolveUi(ui));
     }
 
     /// <summary>
@@ -279,7 +293,7 @@ public sealed class OptionSection
     /// </summary>
     public OptionEntry<int> BindExisting(ConfigEntry<int> entry, int minimum, int maximum, OptionUi? ui = null, int step = 1)
     {
-        return Options.BindExisting(entry, minimum, maximum, Page.WithPage(ui), step);
+        return Options.BindExisting(entry, minimum, maximum, ResolveUi(ui), step);
     }
 
     /// <summary>
@@ -288,7 +302,7 @@ public sealed class OptionSection
     /// </summary>
     public OptionEntry<float> BindExisting(ConfigEntry<float> entry, float minimum, float maximum, OptionUi? ui = null, float step = 0f)
     {
-        return Options.BindExisting(entry, minimum, maximum, Page.WithPage(ui), step);
+        return Options.BindExisting(entry, minimum, maximum, ResolveUi(ui), step);
     }
 
     /// <summary>
@@ -297,6 +311,6 @@ public sealed class OptionSection
     /// </summary>
     public OptionEntry<double> BindExisting(ConfigEntry<double> entry, double minimum, double maximum, OptionUi? ui = null, double step = 0d)
     {
-        return Options.BindExisting(entry, minimum, maximum, Page.WithPage(ui), step);
+        return Options.BindExisting(entry, minimum, maximum, ResolveUi(ui), step);
     }
 }

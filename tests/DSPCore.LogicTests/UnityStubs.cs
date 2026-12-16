@@ -19,7 +19,10 @@ public sealed class Sprite : Object
     }
 }
 
-public sealed class Shader : Object { }
+public sealed class Shader : Object
+{
+    public static int PropertyToID(string name) => name.GetHashCode();
+}
 public sealed class Renderer : Object { public Material[] sharedMaterials = []; }
 public class Transform : Object { }
 
@@ -34,6 +37,9 @@ public sealed class Material : Object
     }
 
     public string name { get; set; }
+    public Dictionary<int, Texture2D?> Textures { get; } = new();
+    public bool HasProperty(int id) => true;
+    public void SetTexture(int id, Texture2D? texture) => Textures[id] = texture;
 }
 
 public sealed class GameObject : Object
@@ -50,6 +56,9 @@ public sealed class GameObject : Object
     }
 
     public string name { get; set; }
+    public Dictionary<int, Texture2D?> Textures { get; } = new();
+    public bool HasProperty(int id) => true;
+    public void SetTexture(int id, Texture2D? texture) => Textures[id] = texture;
 }
 
 public sealed class Texture2D : Object
@@ -62,7 +71,13 @@ public sealed class Texture2D : Object
         HasMipChain = mipChain;
     }
 
+    public Texture2D(int width, int height, TextureFormat format, bool mipChain, bool linear)
+        : this(width, height, format, mipChain)
+    {
+    }
+
     public TextureFormat format { get; }
+    public string name { get; set; } = string.Empty;
     public bool HasMipChain { get; }
     public FilterMode filterMode { get; set; }
     public TextureWrapMode wrapMode { get; set; }
@@ -154,19 +169,30 @@ public readonly struct Color32
 {
     public Color32(byte r, byte g, byte b, byte a)
     {
-        R = r;
-        G = g;
-        B = b;
-        A = a;
+        this.r = r;
+        this.g = g;
+        this.b = b;
+        this.a = a;
     }
 
-    public byte R { get; }
+    public readonly byte r;
+    public readonly byte g;
+    public readonly byte b;
+    public readonly byte a;
 
-    public byte G { get; }
+    public byte R => r;
+    public byte G => g;
+    public byte B => b;
+    public byte A => a;
 
-    public byte B { get; }
-
-    public byte A { get; }
+    public static implicit operator Color32(Color color)
+    {
+        return new Color32(
+            (byte)System.Math.Min(255, System.Math.Max(0, (int)System.Math.Round(color.R * 255f))),
+            (byte)System.Math.Min(255, System.Math.Max(0, (int)System.Math.Round(color.G * 255f))),
+            (byte)System.Math.Min(255, System.Math.Max(0, (int)System.Math.Round(color.B * 255f))),
+            (byte)System.Math.Min(255, System.Math.Max(0, (int)System.Math.Round(color.A * 255f))));
+    }
 }
 
 public static class ImageConversion

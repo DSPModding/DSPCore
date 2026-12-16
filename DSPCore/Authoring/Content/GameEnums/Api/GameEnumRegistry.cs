@@ -13,8 +13,10 @@ public class GameEnumRegistry
     private readonly Dictionary<string, RecipeTypeDescriptor> recipeTypes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<int>> builderRecipeIds = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ItemTypeDescriptor> itemTypes = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, AmmoTypeDescriptor> ammoTypes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> recipeTypeRuntimeIds = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> itemTypeRuntimeIds = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> ammoTypeRuntimeIds = new(StringComparer.Ordinal);
     private readonly RecipeTypeMatcherRegistration?[] recipeTypeMatchers = new RecipeTypeMatcherRegistration[256];
 
     /// <summary>
@@ -132,6 +134,27 @@ public class GameEnumRegistry
     }
 
     /// <summary>
+    /// 注册一个自定义弹药类型。
+    /// Registers a custom ammo type.
+    /// </summary>
+    /// <param name="descriptor">弹药类型描述。Ammo type descriptor.</param>
+    public void Register(AmmoTypeDescriptor descriptor)
+    {
+        if (descriptor == null)
+        {
+            throw new ArgumentNullException(nameof(descriptor));
+        }
+
+        if (descriptor.CustomEnumValue is int value && (value < 7 || value > byte.MaxValue))
+        {
+            throw new ArgumentOutOfRangeException(nameof(descriptor), value,
+                "Custom ammo enum value must use an unused EAmmoType byte slot: 7..255.");
+        }
+
+        ammoTypes[descriptor.Id] = descriptor;
+    }
+
+    /// <summary>
     /// 获取所有自定义配方类型。
     /// Gets all custom recipe types.
     /// </summary>
@@ -161,6 +184,16 @@ public class GameEnumRegistry
     public IReadOnlyCollection<ItemTypeDescriptor> GetItemTypes()
     {
         return itemTypes.Values.ToArray();
+    }
+
+    /// <summary>
+    /// 获取所有自定义弹药类型。
+    /// Gets all custom ammo types.
+    /// </summary>
+    /// <returns>弹药类型描述快照。Snapshot of ammo type descriptors.</returns>
+    public IReadOnlyCollection<AmmoTypeDescriptor> GetAmmoTypes()
+    {
+        return ammoTypes.Values.ToArray();
     }
 
     /// <summary>
@@ -194,6 +227,17 @@ public class GameEnumRegistry
     public int GetOrAssignItemTypeRuntimeId(string id)
     {
         return GetOrAssignRuntimeId(itemTypeRuntimeIds, id);
+    }
+
+    /// <summary>
+    /// 获取或分配弹药类型运行时 ID。
+    /// Gets or assigns a runtime id for an ammo type.
+    /// </summary>
+    /// <param name="id">弹药类型 ID。Ammo type id.</param>
+    /// <returns>运行时 ID。Runtime id.</returns>
+    public int GetOrAssignAmmoTypeRuntimeId(string id)
+    {
+        return GetOrAssignRuntimeId(ammoTypeRuntimeIds, id);
     }
 
     private static int GetOrAssignRuntimeId(IDictionary<string, int> runtimeIds, string id)

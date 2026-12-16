@@ -1,0 +1,261 @@
+#nullable disable
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace DSPCore;
+
+/// <summary>
+/// 开箱即用的独立模组设置窗口模板：直接传入 OptionSection / OptionPage 或模组 GUID，自动渲染滚动配置项列表，无需手写布局代码。
+/// Ready-to-use standalone mod settings window template that renders an OptionSection, OptionPage, or mod scope automatically with zero layout code.
+/// </summary>
+public class UiOptionPanelWindow : UiWindow
+{
+    private const float PanelWidth = 720f;
+    private const float PanelHeight = 560f;
+    private const float RowHeight = 42f;
+    private const float ControlWidth = 220f;
+    private const float ResetWidth = 76f;
+
+    private Func<IReadOnlyList<OptionDescriptor>> optionSource;
+    private RectTransform contentHost;
+    private string subtitle = string.Empty;
+
+    /// <summary>
+    /// 绑定要在此窗口中展示的配置分区（包含未加入原版设置页的配置项）。
+    /// Binds an option section to display in this window, including options hidden from the vanilla settings tab.
+    /// </summary>
+    public void BindSection(OptionSection section, string summaryText = "")
+    {
+        if (section == null) throw new ArgumentNullException(nameof(section));
+        subtitle = summaryText ?? string.Empty;
+        var owner = section.Page.OwnerModGuid;
+        var sectionName = section.SectionName;
+        optionSource = () => DspCore.Options.GetAll()
+            .Where(opt => opt.Kind != OptionValueKind.KeyBinding
+                          && string.Equals(opt.OwnerModGuid, owner, StringComparison.Ordinal)
+                          && string.Equals(opt.Section, sectionName, StringComparison.Ordinal))
+            .OrderBy(opt => opt.Order)
+            .ThenBy(opt => opt.Key, StringComparer.Ordinal)
+            .ToArray();
+        if (gameObject.activeInHierarchy) RebuildOptions();
+    }
+
+    /// <summary>
+    /// 绑定指定模组 GUID 下的全部配置项（或按自定义谓词筛选）。
+    /// Binds all options registered by the specified mod GUID, optionally filtered by a predicate.
+    /// </summary>
+    public void BindMod(string ownerModGuid, Func<OptionDescriptor, bool> filter = null, string summaryText = "")
+    {
+        if (string.IsNullOrWhiteSpace(ownerModGuid)) throw new ArgumentException("Mod GUID cannot be empty.", nameof(ownerModGuid));
+        subtitle = summaryText ?? string.Empty;
+        var owner = OptionRegistry.NormalizeOwner(ownerModGuid);
+        optionSource = () => DspCore.Options.GetAll()
+            .Where(opt => opt.Kind != OptionValueKind.KeyBinding
+                          && string.Equals(opt.OwnerModGuid, owner, StringComparison.Ordinal)
+                          && (filter == null || filter(opt)))
+            .OrderBy(opt => opt.PageId ?? string.Empty, StringComparer.Ordinal)
+            .ThenBy(opt => opt.Order)
+            .ThenBy(opt => opt.Section, StringComparer.Ordinal)
+            .ThenBy(opt => opt.Key, StringComparer.Ordinal)
+            .ToArray();
+        if (gameObject.activeInHierarchy) RebuildOptions();
+    }
+
+    /// <summary>
+    /// 使用自定义配置描述列表作为窗口内容来源。
+    /// Binds a custom option descriptor provider to this window.
+    /// </summary>
+    public void BindOptions(Func<IReadOnlyList<OptionDescriptor>> provider, string summaryText = "")
+    {
+        optionSource = provider ?? throw new ArgumentNullException(nameof(provider));
+        subtitle = summaryText ?? string.Empty;
+        if (gameObject.activeInHierarchy) RebuildOptions();
+    }
+
+    /// <summary>
+    /// 创建并登记一个绑定到指定配置分区的独立设置窗口。
+    /// Creates and registers a standalone option panel window bound to the specified option section.
+    /// </summary>
+    public static UiOptionPanelWindow CreateForSection(string objectName, string title, OptionSection section, string summaryText = "")
+    {
+        var window = UiWindowManager.CreateWindow<UiOptionPanelWindow>(objectName, title);
+        window.BindSection(section, summaryText);
+        return window;
+    }
+
+    protected override void _OnCreate()
+    {
+        base._OnCreate();
+        var root = GetComponent<RectTransform>();
+        contentHost = new GameObject("option-panel-body", typeof(RectTransform)).GetComponent<RectTransform>();
+        contentHost.SetParent(root, false);
+        contentHost.anchorMin = new Vector2(0f, 1f);
+        contentHost.anchorMax = new Vector2(0f, 1f);
+        contentHost.pivot = new Vector2(0f, 1f);
+        contentHost.anchoredPosition = new Vector2(20f, -54f);
+        contentHost.sizeDelta = new Vector2(PanelWidth - 40f, PanelHeight - 74f);
+    }
+
+    protected override void _OnOpen()
+    {
+        var trans = GetComponent<RectTransform>();
+        trans.anchorMin = new Vector2(0.5f, 0.5f);
+        trans.anchorMax = new Vector2(0.5f, 0.5f);
+        trans.pivot = new Vector2(0.5f, 0.5f);
+        trans.anchoredPosition = Vector2.zero;
+        trans.sizeDelta = new Vector2(PanelWidth, PanelHeight);
+        if (contentHost != null)
+        {
+            contentHost.sizeDelta = new Vector2(PanelWidth - 40f, PanelHeight - 74f);
+        }
+        RebuildOptions();
+    }
+
+    /// <summary>
+    /// 重新构建窗口内的全部配置项控件并同步当前值。
+    /// Rebuilds all option controls in this window from current live values.
+    /// </summary>
+    public void RebuildOptions()
+    {
+        if (contentHost == null) return;
+        for (int i = contentHost.childCount - 1; i >= 0; i--)
+        {
+            Destroy(contentHost.GetChild(i).gameObject);
+        }
+
+        var options = optionSource?.Invoke() ?? Array.Empty<OptionDescriptor>();
+        float bodyWidth = contentHost.sizeDelta.x;
+        float topOffset = 0f;
+        if (!string.IsNullOrWhiteSpace(subtitle))
+        {
+            UiPageLayout.AddCenteredText(contentHost, ModResources.Translate(subtitle, fallback: subtitle),
+                UiPageLayout.BodyFontSize, UiTextTone.Muted, TextAnchor.MiddleLeft, 4f, 0f, bodyWidth - 8f, 28f, "option-panel-subtitle", wrap: true);
+            topOffset = 34f;
+        }
+
+        float scrollHeight = Math.Max(120f, contentHost.sizeDelta.y - topOffset);
+        if (options.Count == 0)
+        {
+            var emptyCard = UiPageLayout.CreateContentCard(contentHost, "option-panel-empty", 0f, topOffset, bodyWidth, scrollHeight);
+            UiPageLayout.AddCenteredText(emptyCard, OptionText.NoOptions, UiPageLayout.BodyFontSize, UiTextTone.Muted,
+                TextAnchor.MiddleCenter, 0f, 0f, bodyWidth, scrollHeight, "option-panel-empty-text", wrap: true);
+            return;
+        }
+
+        float contentHeight = Math.Max(scrollHeight - 16f, options.Count * (RowHeight + 6f) + 20f);
+        var scrollContent = UiPageLayout.CreateScrollableContentCard(contentHost, "option-panel-scroll", 0f, topOffset, bodyWidth, scrollHeight, contentHeight);
+        float y = 10f;
+        float rowWidth = bodyWidth - 36f;
+        foreach (var option in options)
+        {
+            BuildRow(scrollContent, option, y, rowWidth);
+            y += RowHeight + 6f;
+        }
+    }
+
+    private void BuildRow(RectTransform parent, OptionDescriptor option, float y, float width)
+    {
+        string displayName = option.DisplayName ?? option.Key;
+        displayName = ModResources.Translate(displayName, fallback: displayName);
+        float rightReserve = option.CanReset ? ResetWidth + 16f : 8f;
+        float controlX = Math.Max(180f, width - ControlWidth - rightReserve);
+        float labelWidth = Math.Max(140f, controlX - 24f);
+        float middleY = y + RowHeight * 0.5f;
+
+        UiPageLayout.AddCenteredText(parent, displayName, UiPageLayout.BodyFontSize, UiTextTone.Body,
+            TextAnchor.MiddleLeft, 12f, y, labelWidth, RowHeight, "option-row-label", wrap: true);
+
+        string currentRaw = DspCore.Options.GetStringForOwner(option.OwnerModGuid, option.Section, option.Key);
+        void Commit(string next)
+        {
+            if (!OptionRuntime.SetString(option.OwnerModGuid, option.Section, option.Key, next))
+            {
+                DspCore.Options.SetFallbackValue(option.OwnerModGuid, option.Section, option.Key, next);
+            }
+        }
+
+        if (option.Kind == OptionValueKind.Bool)
+        {
+            bool current = bool.TryParse(currentRaw, out var parsed) ? parsed : bool.TryParse(option.DefaultValue, out parsed) && parsed;
+            var cb = UiCheckBox.CreateCheckBox(controlX, middleY, parent, current, string.Empty, UiPageLayout.BodyFontSize);
+            cb.OnChecked += () => Commit(cb.Checked.ToString());
+        }
+        else if (option.Kind == OptionValueKind.Enum && option.Choices is { Length: > 0 } choices)
+        {
+            int selected = Array.FindIndex(choices, c => c.Equals(currentRaw, StringComparison.OrdinalIgnoreCase));
+            if (selected < 0) selected = Math.Max(0, Array.FindIndex(choices, c => c.Equals(option.DefaultValue, StringComparison.OrdinalIgnoreCase)));
+            UiComboBox.CreateComboBox(controlX, middleY, parent)
+                .WithItems(choices)
+                .WithIndex(selected)
+                .WithSize(ControlWidth, 0f)
+                .WithFontSize(UiPageLayout.BodyFontSize)
+                .WithOnSelChanged(idx =>
+                {
+                    if (idx >= 0 && idx < choices.Length) Commit(choices[idx]);
+                });
+        }
+        else if ((option.Kind == OptionValueKind.IntRange || option.Kind == OptionValueKind.FloatRange || option.Kind == OptionValueKind.DoubleRange)
+                 && option.Minimum.HasValue && option.Maximum.HasValue)
+        {
+            float min = option.Minimum.Value;
+            float max = Math.Max(min, option.Maximum.Value);
+            if (!float.TryParse(currentRaw, NumberStyles.Float, CultureInfo.InvariantCulture, out float val))
+            {
+                float.TryParse(option.DefaultValue, NumberStyles.Float, CultureInfo.InvariantCulture, out val);
+            }
+            val = Math.Min(max, Math.Max(min, val));
+            var slider = UiSlider.CreateSlider(controlX, middleY, parent, val, min, max,
+                option.Kind == OptionValueKind.IntRange ? "F0" : "0.###", ControlWidth);
+            slider.OnValueChanged += () =>
+            {
+                float step = option.Step.GetValueOrDefault();
+                float stepped = step > 0f ? min + Mathf.Round((slider.Value - min) / step) * step : slider.Value;
+                stepped = Math.Min(max, Math.Max(min, stepped));
+                if (!Mathf.Approximately(stepped, slider.Value)) slider.Value = stepped;
+                string formatted = option.Kind == OptionValueKind.IntRange
+                    ? Mathf.RoundToInt(stepped).ToString(CultureInfo.InvariantCulture)
+                    : stepped.ToString(CultureInfo.InvariantCulture);
+                Commit(formatted);
+                slider.SetLabelText(option.Kind == OptionValueKind.IntRange ? formatted : stepped.ToString("0.###", CultureInfo.InvariantCulture));
+            };
+        }
+        else
+        {
+            var input = AddInputField(controlX, middleY, parent, currentRaw, UiPageLayout.BodyFontSize, "option-row-input", onEditEnd: value =>
+            {
+                bool valid = option.Kind switch
+                {
+                    OptionValueKind.Int => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out _),
+                    OptionValueKind.Float => float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _),
+                    OptionValueKind.Double => double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _),
+                    _ => true
+                };
+                if (!valid)
+                {
+                    RebuildOptions();
+                    return;
+                }
+                Commit(value);
+            });
+            if (input != null)
+            {
+                var inputRect = input.GetComponent<RectTransform>();
+                if (inputRect != null) inputRect.sizeDelta = new Vector2(ControlWidth, inputRect.sizeDelta.y);
+                input.text = currentRaw;
+            }
+        }
+
+        if (option.CanReset)
+        {
+            AddButton(width - ResetWidth, middleY, ResetWidth, parent, OptionText.Reset, UiPageLayout.BodyFontSize, "option-row-reset", () =>
+            {
+                Commit(option.DefaultValue);
+                RebuildOptions();
+            });
+        }
+    }
+}

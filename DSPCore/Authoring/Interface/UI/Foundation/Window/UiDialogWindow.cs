@@ -1,0 +1,169 @@
+#nullable disable
+using System;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace DSPCore;
+
+/// <summary>
+/// 开箱即用的紧凑型提示、确认与文本输入弹窗模板。
+/// Ready-to-use compact modal window template for messages, confirmations, and text input prompts.
+/// </summary>
+public class UiDialogWindow : UiWindow
+{
+    private const float DialogWidth = 480f;
+    private const float MessageHeight = 230f;
+    private const float InputHeight = 276f;
+
+    private static UiDialogWindow sharedInstance;
+
+    private RectTransform bodyRoot;
+    private string messageText = string.Empty;
+    private string confirmLabel = "OK";
+    private string cancelLabel = string.Empty;
+    private bool showInputField;
+    private string initialInput = string.Empty;
+    private Action<string> onConfirmAction;
+    private Action onCancelAction;
+    private InputField activeInput;
+
+    /// <summary>
+    /// 弹出单按钮提示框。
+    /// Shows a single-button message dialog.
+    /// </summary>
+    public static UiDialogWindow ShowMessage(string title, string message, string confirmText = "OK", Action onConfirm = null)
+    {
+        var dialog = GetOrCreateShared();
+        dialog.Configure(title, message, confirmText, string.Empty, false, string.Empty, _ => onConfirm?.Invoke(), null);
+        dialog.Open();
+        return dialog;
+    }
+
+    /// <summary>
+    /// 弹出双按钮确认框。
+    /// Shows a two-button confirmation dialog.
+    /// </summary>
+    public static UiDialogWindow ShowConfirm(string title, string message, Action onConfirm, Action onCancel = null,
+        string confirmText = "OK", string cancelText = "Cancel")
+    {
+        var dialog = GetOrCreateShared();
+        dialog.Configure(title, message, confirmText, cancelText, false, string.Empty, _ => onConfirm?.Invoke(), onCancel);
+        dialog.Open();
+        return dialog;
+    }
+
+    /// <summary>
+    /// 弹出带文本输入框的确认框。
+    /// Shows a text-input prompt dialog with confirm and cancel buttons.
+    /// </summary>
+    public static UiDialogWindow ShowInput(string title, string message, string initialValue, Action<string> onConfirm,
+        Action onCancel = null, string confirmText = "OK", string cancelText = "Cancel")
+    {
+        var dialog = GetOrCreateShared();
+        dialog.Configure(title, message, confirmText, cancelText, true, initialValue ?? string.Empty, onConfirm, onCancel);
+        dialog.Open();
+        return dialog;
+    }
+
+    private static UiDialogWindow GetOrCreateShared()
+    {
+        if (sharedInstance != null) return sharedInstance;
+        sharedInstance = UiWindowManager.CreateWindow<UiDialogWindow>("dspcore-ui-dialog", string.Empty);
+        return sharedInstance;
+    }
+
+    private void Configure(string title, string message, string confirmText, string cancelText, bool hasInput,
+        string inputValue, Action<string> onConfirm, Action onCancel)
+    {
+        SetTitle(title ?? string.Empty);
+        messageText = message ?? string.Empty;
+        confirmLabel = string.IsNullOrWhiteSpace(confirmText) ? "OK" : confirmText;
+        cancelLabel = cancelText ?? string.Empty;
+        showInputField = hasInput;
+        initialInput = inputValue ?? string.Empty;
+        onConfirmAction = onConfirm;
+        onCancelAction = onCancel;
+    }
+
+    protected override void _OnCreate()
+    {
+        base._OnCreate();
+        var root = GetComponent<RectTransform>();
+        bodyRoot = new GameObject("dialog-body", typeof(RectTransform)).GetComponent<RectTransform>();
+        bodyRoot.SetParent(root, false);
+        bodyRoot.anchorMin = new Vector2(0f, 1f);
+        bodyRoot.anchorMax = new Vector2(0f, 1f);
+        bodyRoot.pivot = new Vector2(0f, 1f);
+        bodyRoot.anchoredPosition = new Vector2(24f, -54f);
+    }
+
+    protected override void _OnOpen()
+    {
+        float height = showInputField ? InputHeight : MessageHeight;
+        var trans = GetComponent<RectTransform>();
+        trans.anchorMin = new Vector2(0.5f, 0.5f);
+        trans.anchorMax = new Vector2(0.5f, 0.5f);
+        trans.pivot = new Vector2(0.5f, 0.5f);
+        trans.anchoredPosition = Vector2.zero;
+        trans.sizeDelta = new Vector2(DialogWidth, height);
+        if (bodyRoot != null)
+        {
+            bodyRoot.sizeDelta = new Vector2(DialogWidth - 48f, height - 74f);
+        }
+        RebuildBody();
+    }
+
+    protected override void _OnDestroy()
+    {
+        if (sharedInstance == this) sharedInstance = null;
+        base._OnDestroy();
+    }
+
+    private void RebuildBody()
+    {
+        if (bodyRoot == null) return;
+        for (int i = bodyRoot.childCount - 1; i >= 0; i--)
+        {
+            Destroy(bodyRoot.GetChild(i).gameObject);
+        }
+        activeInput = null;
+
+        float width = bodyRoot.sizeDelta.x;
+        float height = bodyRoot.sizeDelta.y;
+        float messageHeight = showInputField ? height - 104f : height - 58f;
+        UiPageLayout.AddCenteredText(bodyRoot, ModResources.Translate(messageText, fallback: messageText),
+            UiPageLayout.BodyFontSize, UiTextTone.Body, TextAnchor.UpperLeft, 0f, 4f, width, Math.Max(48f, messageHeight),
+            "dialog-message", wrap: true);
+
+        if (showInputField)
+        {
+            activeInput = AddInputField(0f, height - 74f, bodyRoot, initialInput, UiPageLayout.BodyFontSize, "dialog-input");
+            if (activeInput != null)
+            {
+                var rect = activeInput.GetComponent<RectTransform>();
+                if (rect != null) rect.sizeDelta = new Vector2(width, rect.sizeDelta.y);
+            }
+        }
+
+        float buttonY = height - 22f;
+        const float btnWidth = 112f;
+        bool hasCancel = !string.IsNullOrWhiteSpace(cancelLabel);
+        if (hasCancel)
+        {
+            AddButton(width - btnWidth * 2f - 12f, buttonY, btnWidth, bodyRoot, cancelLabel, UiPageLayout.BodyFontSize, "dialog-cancel", () =>
+            {
+                var callback = onCancelAction;
+                Close();
+                callback?.Invoke();
+            });
+        }
+
+        AddButton(width - btnWidth, buttonY, btnWidth, bodyRoot, confirmLabel, UiPageLayout.BodyFontSize, "dialog-confirm", () =>
+        {
+            string value = activeInput != null ? activeInput.text : string.Empty;
+            var callback = onConfirmAction;
+            Close();
+            callback?.Invoke(value);
+        });
+    }
+}

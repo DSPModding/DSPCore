@@ -15,6 +15,20 @@ namespace NebulaAPI.DataStructures
 {
     internal readonly record struct Double3(double x, double y, double z);
     internal readonly record struct Float3(float x, float y, float z);
+
+    internal interface IMechaData
+    {
+        StorageComponent? Inventory { get; set; }
+        DeliveryPackage? DeliveryPackage { get; set; }
+        long SandCount { get; set; }
+    }
+
+    internal sealed class MechaDataStub : IMechaData
+    {
+        public StorageComponent? Inventory { get; set; }
+        public DeliveryPackage? DeliveryPackage { get; set; }
+        public long SandCount { get; set; }
+    }
 }
 
 namespace NebulaAPI
@@ -41,6 +55,7 @@ namespace NebulaAPI
         public int LocalStarId { get; set; }
         public DataStructures.Double3 UPosition { get; set; }
         public DataStructures.Float3 LocalPlanetPosition { get; set; }
+        public DataStructures.IMechaData? Mecha { get; set; }
     }
 
     internal sealed class Player
@@ -73,6 +88,7 @@ namespace NebulaAPI.GameState
         int LocalStarId { get; set; }
         DataStructures.Double3 UPosition { get; set; }
         DataStructures.Float3 LocalPlanetPosition { get; set; }
+        DataStructures.IMechaData? Mecha { get; set; }
     }
 
     internal sealed class INetworkProvider
@@ -100,9 +116,14 @@ namespace DSPCore.NebulaAdapter
     internal static class NebulaPlayerRoster
     {
         public static Roster? Players { get; set; }
+        internal sealed record ConnectionKey(int Id, bool IsAlive = true)
+        {
+            public static implicit operator ConnectionKey(int id) => new(id, true);
+        }
+
         internal sealed class Roster
         {
-            public Dictionary<int, NebulaAPI.Player> Connected { get; } = new();
+            public Dictionary<ConnectionKey, NebulaAPI.Player> Connected { get; } = new();
         }
     }
 

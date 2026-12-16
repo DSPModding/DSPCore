@@ -20,6 +20,14 @@ internal static class MultiplayerRuntime
     public static void Initialize()
     {
         IsNebulaAvailable = Chainloader.PluginInfos.Keys.Any(key => key.Contains("nebula") || key.Contains("Nebula"));
+        MultiplayerInventoryRuntime.Initialize();
+        MultiplayerPragmaticRuntime.Initialize();
+    }
+
+    internal static void Update()
+    {
+        MultiplayerInventoryRuntime.Update();
+        MultiplayerPragmaticRuntime.Update();
     }
 
     public static void RegisterTransport(IMultiplayerTransport newTransport)

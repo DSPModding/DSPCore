@@ -8,16 +8,16 @@ using UnityEngine.UI;
 namespace DSPCore;
 
 /// <summary>
-/// 描述统计窗风格面板内的单个子页面及其构建与刷新回调。
-/// Describes a single subpage inside a statistics-style window along with its build and update callbacks.
+/// 描述双轴导航面板（原版统计窗 P 面板风格）内的单个子页面及其构建与刷新回调。
+/// Describes a single subpage inside a dual-axis navigation window along with its build and update callbacks.
 /// </summary>
-public sealed class UiStatPage
+public sealed class UiDualNavPage
 {
     /// <summary>
-    /// 创建统计窗子页面描述。
-    /// Creates a statistics-style subpage descriptor.
+    /// 创建双轴导航子页面描述。
+    /// Creates a dual-axis navigation subpage descriptor.
     /// </summary>
-    public UiStatPage(string categoryName, string subpageName, Action<UiWindow, RectTransform> build, Action update = null)
+    public UiDualNavPage(string categoryName, string subpageName, Action<UiWindow, RectTransform> build, Action update = null)
     {
         CategoryName = categoryName ?? string.Empty;
         SubpageName = subpageName ?? string.Empty;
@@ -39,33 +39,33 @@ public sealed class UiStatPage
 }
 
 /// <summary>
-/// 描述统计窗风格面板的一个顶部分类及其下属子页面列表。
-/// Describes a top-level category and its subpages inside a statistics-style window.
+/// 描述双轴导航面板的一个顶部分类及其下属子页面列表。
+/// Describes a top-level category and its subpages inside a dual-axis navigation window.
 /// </summary>
-public sealed class UiStatCategory
+public sealed class UiDualNavCategory
 {
     /// <summary>
-    /// 创建统计窗顶部分类描述。
-    /// Creates a statistics-style top category descriptor.
+    /// 创建双轴导航顶部分类描述。
+    /// Creates a dual-axis navigation top category descriptor.
     /// </summary>
-    public UiStatCategory(string categoryName, IReadOnlyList<UiStatPage> pages)
+    public UiDualNavCategory(string categoryName, IReadOnlyList<UiDualNavPage> pages)
     {
         CategoryName = categoryName ?? string.Empty;
-        Pages = pages ?? Array.Empty<UiStatPage>();
+        Pages = pages ?? Array.Empty<UiDualNavPage>();
     }
 
     /// <summary>顶部分类名称或本地化键。Top category name or localization key.</summary>
     public string CategoryName { get; }
 
     /// <summary>该分类下的子页面集合。Subpages under this category.</summary>
-    public IReadOnlyList<UiStatPage> Pages { get; }
+    public IReadOnlyList<UiDualNavPage> Pages { get; }
 }
 
 /// <summary>
 /// 原版统计面板（P 面板）风格的可复用双轴导航窗口基类：顶部一级分类栏 + 左侧二级子页栏 + 标准深色内容区。
 /// Reusable vanilla statistics-window style base class with dual-axis top-category and left-subpage navigation.
 /// </summary>
-public abstract class UiStatWindow : UiWindow
+public abstract class UiDualNavWindow : UiWindow
 {
     private readonly struct ButtonPose
     {
@@ -104,11 +104,11 @@ public abstract class UiStatWindow : UiWindow
     {
         private const float DragThresholdPixels = 5f;
         private RectTransform windowRect;
-        private UiStatWindow owner;
+        private UiDualNavWindow owner;
         private bool pointerDown;
         private bool dragTriggered;
 
-        public void Init(RectTransform window, UiStatWindow host)
+        public void Init(RectTransform window, UiDualNavWindow host)
         {
             windowRect = window;
             owner = host;
@@ -161,7 +161,7 @@ public abstract class UiStatWindow : UiWindow
     private int selectedTopCategoryIndex = -1;
     private int selectedSubpageIndex = -1;
     private RectTransform currentPageContent;
-    private UiStatPage currentPage;
+    private UiDualNavPage currentPage;
 
     private RectTransform nativeVerticalTab;
     private RectTransform nativeHorizontalTab;
@@ -178,10 +178,10 @@ public abstract class UiStatWindow : UiWindow
     private float nativeHorizontalTabOriginalHeight;
     private bool suppressTopCategoryClickOnce;
 
-    /// <summary>内容深色底板宽度（默认 1102）。Dark canvas width inside the statistics window (default 1102).</summary>
+    /// <summary>内容深色底板宽度（默认 1102）。Dark canvas width inside the dual-navigation window (default 1102).</summary>
     protected virtual float ContentAreaWidth => 1102f;
 
-    /// <summary>内容深色底板高度（默认 787）。Dark canvas height inside the statistics window (default 787).</summary>
+    /// <summary>内容深色底板高度（默认 787）。Dark canvas height inside the dual-navigation window (default 787).</summary>
     protected virtual float ContentAreaHeight => 787f;
 
     /// <summary>设计基准区四边内边距（默认 10，对应 1082x767 设计区）。Outer inset around the design root (default 10).</summary>
@@ -194,19 +194,19 @@ public abstract class UiStatWindow : UiWindow
     /// 提供顶部分类与子页面定义列表。
     /// Returns the ordered list of top categories and their subpages.
     /// </summary>
-    protected abstract IReadOnlyList<UiStatCategory> GetCategories();
+    protected abstract IReadOnlyList<UiDualNavCategory> GetCategories();
 
     /// <summary>
     /// 当某个子页面显示（含首次构建后）时触发，供子类执行额外页面适配。
     /// Called whenever a subpage is shown (including after lazy creation) for optional subclass hooks.
     /// </summary>
-    protected virtual void OnPageShown(UiStatPage page, RectTransform pageRoot, RectTransform designRoot)
+    protected virtual void OnPageShown(UiDualNavPage page, RectTransform pageRoot, RectTransform designRoot)
     {
     }
 
     /// <summary>
     /// 当前窗口主体的 RectTransform。
-    /// Root RectTransform of the statistics window shell.
+    /// Root RectTransform of the dual-navigation window shell.
     /// </summary>
     protected RectTransform ShellRect => windowTrans;
 
@@ -231,7 +231,7 @@ public abstract class UiStatWindow : UiWindow
     {
         categoryName = null;
         subpageName = null;
-        var categories = GetCategories() ?? Array.Empty<UiStatCategory>();
+        var categories = GetCategories() ?? Array.Empty<UiDualNavCategory>();
         if (selectedTopCategoryIndex < 0 || selectedTopCategoryIndex >= categories.Count) return false;
         var pages = categories[selectedTopCategoryIndex].Pages;
         if (selectedSubpageIndex < 0 || selectedSubpageIndex >= pages.Count) return false;
@@ -247,7 +247,7 @@ public abstract class UiStatWindow : UiWindow
     public bool JumpToPage(string categoryName, string subpageName)
     {
         if (string.IsNullOrEmpty(categoryName) || string.IsNullOrEmpty(subpageName)) return false;
-        var categories = GetCategories() ?? Array.Empty<UiStatCategory>();
+        var categories = GetCategories() ?? Array.Empty<UiDualNavCategory>();
         for (int i = 0; i < categories.Count; i++)
         {
             if (categories[i].CategoryName != categoryName) continue;
@@ -265,20 +265,20 @@ public abstract class UiStatWindow : UiWindow
     }
 
     /// <summary>
-    /// 跳转到指定顶部分类及其第 internalTabIndex 个子页。
+    /// 跳转到指定顶部分类及其第 internalPageIndex 个子页。
     /// Navigates to the specified top category and subpage index.
     /// </summary>
-    public void JumpToCategory(string categoryName, int internalTabIndex = 0)
+    public void JumpToCategory(string categoryName, int internalPageIndex = 0)
     {
-        var categories = GetCategories() ?? Array.Empty<UiStatCategory>();
+        var categories = GetCategories() ?? Array.Empty<UiDualNavCategory>();
         for (int i = 0; i < categories.Count; i++)
         {
             if (categories[i].CategoryName != categoryName) continue;
             OnTopCategoryClick(i);
             var pages = categories[i].Pages;
-            if (internalTabIndex >= 0 && internalTabIndex < pages.Count)
+            if (internalPageIndex >= 0 && internalPageIndex < pages.Count)
             {
-                OnSubpageClick(internalTabIndex);
+                OnSubpageClick(internalPageIndex);
             }
             return;
         }
@@ -337,7 +337,7 @@ public abstract class UiStatWindow : UiWindow
 
     protected override void _OnOpen()
     {
-        ApplyStatWindowSize();
+        ApplyDualNavWindowSize();
         ConfigureTopCategoryButtons();
         if (selectedTopCategoryIndex == -1 && topCategoryButtons.Count > 0)
         {
@@ -403,7 +403,7 @@ public abstract class UiStatWindow : UiWindow
             new Vector2(ContentGap, ContentGap), new Vector2(-ContentGap, -ContentGap), Vector2.zero, Vector2.one);
     }
 
-    private void ApplyStatWindowSize()
+    private void ApplyDualNavWindowSize()
     {
         if (windowTrans == null) return;
         RectTransform statRect = UIRoot.instance?.uiGame?.statWindow?.GetComponent<RectTransform>();
@@ -549,7 +549,7 @@ public abstract class UiStatWindow : UiWindow
 
     private void ConfigureTopCategoryButtons()
     {
-        var categories = GetCategories() ?? Array.Empty<UiStatCategory>();
+        var categories = GetCategories() ?? Array.Empty<UiDualNavCategory>();
         if (categories.Count == 0) return;
 
         foreach (var slot in nativeHorizontalButtonSlots) slot?.gameObject.SetActive(false);
@@ -608,7 +608,7 @@ public abstract class UiStatWindow : UiWindow
             return;
         }
 
-        var categories = GetCategories() ?? Array.Empty<UiStatCategory>();
+        var categories = GetCategories() ?? Array.Empty<UiDualNavCategory>();
         if (index < 0 || index >= categories.Count) return;
 
         bool changed = selectedTopCategoryIndex != index;
@@ -634,7 +634,7 @@ public abstract class UiStatWindow : UiWindow
         foreach (var b in nativeVerticalButtonSlots) b?.gameObject.SetActive(false);
         foreach (var b in nativeLeftSubpageButtonSlots) b?.gameObject.SetActive(false);
 
-        var categories = GetCategories() ?? Array.Empty<UiStatCategory>();
+        var categories = GetCategories() ?? Array.Empty<UiDualNavCategory>();
         if (selectedTopCategoryIndex < 0 || selectedTopCategoryIndex >= categories.Count)
         {
             currentPage = null;
@@ -699,7 +699,7 @@ public abstract class UiStatWindow : UiWindow
 
     private void OnSubpageClick(int index)
     {
-        var categories = GetCategories() ?? Array.Empty<UiStatCategory>();
+        var categories = GetCategories() ?? Array.Empty<UiDualNavCategory>();
         if (selectedTopCategoryIndex < 0 || selectedTopCategoryIndex >= categories.Count) return;
         var pages = categories[selectedTopCategoryIndex].Pages;
         if (index < 0 || index >= pages.Count) return;
@@ -722,7 +722,7 @@ public abstract class UiStatWindow : UiWindow
         currentPageContent?.gameObject.SetActive(false);
     }
 
-    private void ShowPageContent(UiStatPage page)
+    private void ShowPageContent(UiDualNavPage page)
     {
         if (contentRootContainer == null) return;
         currentPageContent?.gameObject.SetActive(false);

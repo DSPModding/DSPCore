@@ -1,0 +1,150 @@
+using System;
+
+namespace DSPCore;
+
+/// <summary>
+/// 提供 ThemeProto 的矿脉分布、珍奇矿脉与气态巨星资源声明式扩展方法，自动处理数组扩容。
+/// Provides declarative extension methods on ThemeProto for vein distributions, rare veins, and gas giant resources with automatic array resizing.
+/// </summary>
+public static class ThemeProtoAuthoringExtensions
+{
+    /// <summary>
+    /// 设置指定矿脉类型（1..63，支持自定义矿脉）在该星球主题中的常规分布参数，自动扩容 VeinSpot / VeinCount / VeinOpacity 数组。
+    /// Sets normal vein distribution parameters for a vein type ID (1..63, including custom veins), automatically resizing ThemeProto arrays.
+    /// </summary>
+    /// <param name="theme">星球主题原型。Planet theme proto.</param>
+    /// <param name="veinTypeId">矿脉类型 ID（如 (int)EVeinType.Iron 或 Veins.AddVein 返回值）。Vein type ID.</param>
+    /// <param name="spotCount">矿脉群数量权重。Vein spot count weight.</param>
+    /// <param name="veinCount">每群矿脉数量系数。Vein count factor.</param>
+    /// <param name="opacity">矿脉生成不透明度/丰富度系数。Vein opacity/richness factor.</param>
+    /// <returns>同一个 ThemeProto，便于链式调用。The same ThemeProto for chaining.</returns>
+    public static ThemeProto SetVeinDistribution(this ThemeProto theme, int veinTypeId, int spotCount, float veinCount, float opacity)
+    {
+        if (theme == null) throw new ArgumentNullException(nameof(theme));
+        if (veinTypeId <= 0 || veinTypeId > VeinRegistry.MaxVeinId)
+        {
+            throw new ArgumentOutOfRangeException(nameof(veinTypeId), veinTypeId,
+                $"Vein type ID must be between 1 and {VeinRegistry.MaxVeinId}.");
+        }
+
+        int index = veinTypeId - 1;
+        theme.VeinSpot = EnsureLength(theme.VeinSpot, index + 1);
+        theme.VeinCount = EnsureLength(theme.VeinCount, index + 1);
+        theme.VeinOpacity = EnsureLength(theme.VeinOpacity, index + 1);
+
+        theme.VeinSpot[index] = spotCount;
+        theme.VeinCount[index] = veinCount;
+        theme.VeinOpacity[index] = opacity;
+        return theme;
+    }
+
+    /// <summary>
+    /// 向该星球主题添加或更新一条珍奇矿脉分布规则（同步维护 RareVeins 与 4 元组 RareSettings）。
+    /// Adds or updates a rare vein entry on this planet theme, keeping RareVeins and 4-float RareSettings synchronized.
+    /// </summary>
+    public static ThemeProto SetRareVein(
+        this ThemeProto theme,
+        int veinTypeId,
+        float spawnChance,
+        float minSpots,
+        float maxSpots,
+        float countMultiplier)
+    {
+        if (theme == null) throw new ArgumentNullException(nameof(theme));
+        if (veinTypeId <= 0 || veinTypeId > VeinRegistry.MaxVeinId)
+        {
+            throw new ArgumentOutOfRangeException(nameof(veinTypeId), veinTypeId,
+                $"Vein type ID must be between 1 and {VeinRegistry.MaxVeinId}.");
+        }
+
+        var veins = theme.RareVeins ?? Array.Empty<int>();
+        var settings = theme.RareSettings ?? Array.Empty<float>();
+        int existingIndex = Array.IndexOf(veins, veinTypeId);
+        if (existingIndex >= 0)
+        {
+            settings = EnsureLength(settings, (existingIndex + 1) * 4);
+            settings[existingIndex * 4] = spawnChance;
+            settings[existingIndex * 4 + 1] = minSpots;
+            settings[existingIndex * 4 + 2] = maxSpots;
+            settings[existingIndex * 4 + 3] = countMultiplier;
+            theme.RareSettings = settings;
+            return theme;
+        }
+
+        int newIndex = veins.Length;
+        Array.Resize(ref veins, newIndex + 1);
+        veins[newIndex] = veinTypeId;
+        settings = EnsureLength(settings, (newIndex + 1) * 4);
+        settings[newIndex * 4] = spawnChance;
+        settings[newIndex * 4 + 1] = minSpots;
+        settings[newIndex * 4 + 2] = maxSpots;
+        settings[newIndex * 4 + 3] = countMultiplier;
+        theme.RareVeins = veins;
+        theme.RareSettings = settings;
+        return theme;
+    }
+
+    /// <summary>
+    /// 从该星球主题中移除指定珍奇矿脉及其对应的 4 项 RareSettings 参数。
+    /// Removes a rare vein entry and its corresponding 4-float RareSettings slice from this planet theme.
+    /// </summary>
+    public static ThemeProto RemoveRareVein(this ThemeProto theme, int veinTypeId)
+    {
+        if (theme == null) throw new ArgumentNullException(nameof(theme));
+        var veins = theme.RareVeins;
+        if (veins == null || veins.Length == 0) return theme;
+        int index = Array.IndexOf(veins, veinTypeId);
+        if (index < 0) return theme;
+
+        var newVeins = new int[veins.Length - 1];
+        for (int i = 0, j = 0; i < veins.Length; i++)
+        {
+            if (i != index) newVeins[j++] = veins[i];
+        }
+        theme.RareVeins = newVeins;
+
+        var settings = theme.RareSettings;
+        if (settings != null && settings.Length >= (index + 1) * 4)
+        {
+            var newSettings = new float[newVeins.Length * 4];
+            for (int i = 0, j = 0; i < veins.Length; i++)
+            {
+                if (i == index) continue;
+                Array.Copy(settings, i * 4, newSettings, j * 4, 4);
+                j++;
+            }
+            theme.RareSettings = newSettings;
+        }
+        return theme;
+    }
+
+    /// <summary>
+    /// 设置气态巨星的采集物 ID 与采集速率数组。
+    /// Sets gas giant harvestable item IDs and extraction speed factors.
+    /// </summary>
+    public static ThemeProto SetGasGiantResources(this ThemeProto theme, int[] itemIds, float[] speeds)
+    {
+        if (theme == null) throw new ArgumentNullException(nameof(theme));
+        if (itemIds == null) throw new ArgumentNullException(nameof(itemIds));
+        if (speeds == null) throw new ArgumentNullException(nameof(speeds));
+        if (itemIds.Length != speeds.Length)
+        {
+            throw new ArgumentException("Gas item IDs and speeds must have the same length.", nameof(speeds));
+        }
+
+        theme.GasItems = (int[])itemIds.Clone();
+        theme.GasSpeeds = (float[])speeds.Clone();
+        return theme;
+    }
+
+    private static T[] EnsureLength<T>(T[]? source, int minLength)
+    {
+        if (source != null && source.Length >= minLength) return source;
+        var next = new T[minLength];
+        if (source != null && source.Length > 0)
+        {
+            Array.Copy(source, next, source.Length);
+        }
+        return next;
+    }
+}

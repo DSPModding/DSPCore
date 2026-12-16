@@ -50,9 +50,25 @@ internal static class AchievementRuntimePatches
     [HarmonyPatch(typeof(GameAbnormalityData_0925), nameof(GameAbnormalityData_0925.NotifyOnAbnormalityChecked))]
     [HarmonyPatch(typeof(GameAbnormalityData_0925), nameof(GameAbnormalityData_0925.TriggerAbnormality))]
     [HarmonyPatch(typeof(AbnormalityLogic), nameof(AbnormalityLogic.GameTick))]
+    [HarmonyPatch(typeof(AbnormalityLogic), nameof(AbnormalityLogic.InitDeterminators))]
     private static bool AbnormalityCheck()
     {
         return AchievementRuntime.AllowAbnormalityCheck();
+    }
+
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(UIAbnormalityTip), "_OnInit")]
+    private static void SuppressAbnormalityTip(UIAbnormalityTip __instance, ref bool ___isWarned, ref bool ___willClose, ref float ___closeDelayTime)
+    {
+        if (AchievementRuntime.AllowAbnormalityCheck())
+        {
+            return;
+        }
+
+        ___isWarned = true;
+        ___willClose = true;
+        __instance.mainTweener?.Play1To0Continuing();
+        ___closeDelayTime = 3f;
     }
 
     [HarmonyPostfix]

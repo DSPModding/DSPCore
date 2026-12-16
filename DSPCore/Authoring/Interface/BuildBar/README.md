@@ -83,15 +83,9 @@ BuildBar.ClearPlayerOverride(new BuildBarSlot(3, 2, 5));
 - 玩家通过建造栏热键交互改动槽位后，DSPCore 会立即刷新当前建造栏投射。
 - 如果当前存档还没有 DSPCore BuildBar 数据，DSPCore 会读取 RebindBuildBar 的 `RebindBuildBar/CustomBarBind.cfg`，把 `[BuildBarBinds]` 中的原版第 1 行配置导入玩家覆盖层。
 
-## 功能：兼容旧 BuildBarTool / LDBTool 入口
+## 迁移说明
 
-旧入口由以下类型提供，源码位于 [`Compatibility/Shims/BuildBarTool/`](../../../Compatibility/Shims/BuildBarTool/)。
-
-- `BuildBarTool.BuildBarTool.SetBuildBar(category, index, itemId, isTopRow)`
-- `DSPCore.LegacyBuildBarCompatibility.SetBuildBar(category, index, itemId, layer)`
-- `xiaoye97.LDBTool.SetBuildBar(category, index, itemId)`
-
-这些入口会映射到 `category`、`row`、`index`。新代码应直接使用 `ItemProto.SetBuildBar(...)` 或 `BuildBar.BindQuickBar(...)`，旧入口只用于迁移和源码兼容。
+旧版 `BuildBarTool` / `LDBTool.SetBuildBar` 兼容转发层已归属独立兼容项目 `DSPModCompat`。使用 DSPCore 时请直接使用 `ItemProto.SetBuildBar(...)` 或 `BuildBar.BindQuickBar(...)`。
 
 ## 这个模块不负责什么
 

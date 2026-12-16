@@ -47,6 +47,7 @@ public sealed class ItemProto : Proto
     public static bool ThrowOnNullPrefabDescInCacheSteps;
 
     public EItemType Type { get; set; }
+    public EAmmoType AmmoType { get; set; }
     public int StackSize;
     public int FuelType, SubID;
     public long HeatValue;
@@ -523,6 +524,8 @@ public class ProtoSet<T>
 {
     public T[] dataArray = Array.Empty<T>();
 
+    public virtual void OnAfterDeserialize() { }
+
     public T? Select(int id)
     {
         foreach (var item in dataArray)
@@ -541,7 +544,7 @@ public sealed class ModelProtoSet : ProtoSet<ModelProto>
 {
     public ModelProto[] modelArray = Array.Empty<ModelProto>();
 
-    public void OnAfterDeserialize()
+    public override void OnAfterDeserialize()
     {
         var maxId = 0;
         foreach (var model in dataArray)
@@ -577,6 +580,89 @@ public static class LDB
     public static ProtoSet<TutorialProto> tutorial { get; } = new();
 
     public static ProtoSet<SignalProto> signals { get; } = new();
+    public static ProtoSet<VeinProto> veins { get; } = new();
+    public static ProtoSet<ThemeProto> themes { get; } = new();
+}
+
+public enum EVeinType : byte
+{
+    None = 0,
+    Iron = 1,
+    Copper = 2,
+    Silicium = 3,
+    Titanium = 4,
+    Stone = 5,
+    Coal = 6,
+    Oil = 7,
+    Fireice = 8,
+    Diamond = 9,
+    Fractal = 10,
+    Crysrub = 11,
+    Grat = 12,
+    Bamboo = 13,
+    Mag = 14,
+    Max = 15
+}
+
+public enum EAmmoType : byte
+{
+    None = 0,
+    Bullet = 1,
+    Laser = 2,
+    Cannon = 3,
+    Plasma = 4,
+    Missile = 5,
+    EMCapsule = 6
+}
+
+public enum EPlanetType
+{
+    None = 0,
+    Vocano = 1,
+    Ocean = 2,
+    Desert = 3,
+    Ice = 4,
+    Gas = 5
+}
+
+public struct VeinData
+{
+    public int id;
+    public EVeinType type;
+    public short modelIndex;
+}
+
+public sealed class VeinProto : Proto
+{
+    public string Description = string.Empty;
+    public string IconPath = string.Empty;
+    public string IconTag = string.Empty;
+    public int MiningItem;
+    public int MiningEffect;
+    public int ModelIndex;
+    public int ModelCount;
+    public int MiningTime;
+    public int MiningAudio;
+    public float CircleRadius;
+    public int MinerBaseModelIndex;
+    public int MinerCircleModelIndex;
+}
+
+public sealed class ThemeProto : Proto
+{
+    public EPlanetType PlanetType;
+    public int[] VeinSpot = Array.Empty<int>();
+    public float[] VeinCount = Array.Empty<float>();
+    public float[] VeinOpacity = Array.Empty<float>();
+    public int[] RareVeins = Array.Empty<int>();
+    public float[] RareSettings = Array.Empty<float>();
+    public int[] GasItems = Array.Empty<int>();
+    public float[] GasSpeeds = Array.Empty<float>();
+}
+
+public static class UISandboxMenu
+{
+    private static VeinProto[,] veinProtos = new VeinProto[3, 9];
 }
 
 public static class Localization
@@ -622,6 +708,8 @@ public static class DspCore
     public static IconSetRegistry Icons { get; } = new();
 
     public static ProtoRegistryFacade ProtoRegistration { get; } = new();
+    public static VeinRegistry Veins { get; } = new();
+    public static PlanetThemeRegistry PlanetThemes { get; } = new();
 
     public static RecipeTypeRegistry GameEnums { get; } = new();
 
@@ -832,7 +920,12 @@ public sealed class GameHistoryData
     public HashSet<int> recipeUnlocked = new();
     public bool RecipeUnlocked(int id) => recipeUnlocked.Contains(id);
 }
-public sealed class UITechTree { public void OnPageChanged() { } }
+public sealed class UITechTree
+{
+    public Dictionary<int, UITechNode> nodes = new();
+    public void OnPageChanged() { }
+    public void OnTechUnlocked(int techId, int level, bool completed) { }
+}
 public sealed class UISignalPicker { }
 public sealed class UISignalTagPicker { }
 public sealed class GD_GroupUpgrade { }

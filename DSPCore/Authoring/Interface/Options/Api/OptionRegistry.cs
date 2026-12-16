@@ -92,6 +92,32 @@ public sealed class OptionRegistry
         OptionRuntime.BindIfReady(stored);
     }
 
+    internal void UpdateSettingsPagePresentation(
+        string? ownerModGuid,
+        string section,
+        string key,
+        bool showInSettingsPage,
+        string? displayName = null,
+        int? order = null,
+        bool? canReset = null)
+    {
+        var storage = Storage;
+        var owner = root != null ? this.ownerModGuid : NormalizeOwner(ownerModGuid);
+        var optionKey = KeyOf(owner, section, key);
+        if (!storage.descriptors.TryGetValue(optionKey, out var existing))
+        {
+            return;
+        }
+
+        storage.descriptors[optionKey] = existing with
+        {
+            ShowInSettingsPage = showInSettingsPage,
+            DisplayName = displayName ?? existing.DisplayName,
+            Order = order ?? existing.Order,
+            CanReset = canReset ?? existing.CanReset
+        };
+    }
+
     /// <summary>
     /// 注册或替换一个设置页面描述。
     /// Registers or replaces an option page descriptor.

@@ -94,6 +94,31 @@ public sealed class OptionEntry<T>
     }
 
     /// <summary>
+    /// 显式将该配置项加入游戏原版设置窗口的「模组设置」分页中显示。
+    /// Explicitly opts this option into the vanilla option window's Mod Settings tab.
+    /// </summary>
+    /// <param name="displayName">可选显示名称或本地化键。Optional display name or localization key.</param>
+    /// <param name="order">可选同页排序值。Optional sort order within the page.</param>
+    /// <param name="canReset">是否显示重置按钮。Whether to show a reset button.</param>
+    /// <returns>当前配置句柄，便于链式调用。The same option handle for fluent chaining.</returns>
+    public OptionEntry<T> ShowInSettings(string? displayName = null, int? order = null, bool? canReset = null)
+    {
+        DspCore.Options.UpdateSettingsPagePresentation(ownerModGuid, Section, Key, showInSettingsPage: true, displayName, order, canReset);
+        return this;
+    }
+
+    /// <summary>
+    /// 将该配置项从游戏原版设置窗口的「模组设置」分页中隐藏（仍可绑定到自定义面板与持久化读写）。
+    /// Hides this option from the vanilla option window's Mod Settings tab while keeping config persistence and custom-window binding intact.
+    /// </summary>
+    /// <returns>当前配置句柄，便于链式调用。The same option handle for fluent chaining.</returns>
+    public OptionEntry<T> HideFromSettings()
+    {
+        DspCore.Options.UpdateSettingsPagePresentation(ownerModGuid, Section, Key, showInSettingsPage: false);
+        return this;
+    }
+
+    /// <summary>
     /// 隐式读取当前配置值，便于直接参与条件判断或表达式计算。
     /// Implicitly reads the current option value for concise conditions and expressions.
     /// </summary>

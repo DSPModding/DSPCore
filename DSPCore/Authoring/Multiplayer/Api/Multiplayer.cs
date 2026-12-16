@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 
 namespace DSPCore;
 
@@ -459,5 +460,157 @@ public static partial class Multiplayer
     public static void ApplyClientIntoOtherSaveInitializers()
     {
         MultiplayerRuntime.ApplyClientIntoOtherSave();
+    }
+
+    /// <summary>
+    /// 尝试查询单机或联机指定玩家的只读背包、配送栏与连接存活快照。
+    /// Tries to query a read-only snapshot of a local or remote player's inventory, delivery package, and connection status.
+    /// </summary>
+    public static bool TryGetPlayerInventory(ushort playerId, out PlayerInventorySnapshot snapshot)
+    {
+        return MultiplayerInventoryRuntime.TryGetPlayerInventory(playerId, out snapshot);
+    }
+
+    /// <summary>
+    /// 请求向本地或远程玩家背包发放物品；若提供 reconnectDeliveryKey 且玩家离线/断线，则自动暂存至主机存档待领队列并在重连时补发。
+    /// Requests adding items to a local or remote player's inventory, optionally queueing undelivered items in the host save for reconnect delivery.
+    /// </summary>
+    public static void RequestGivePlayerItem(
+        ushort playerId,
+        int itemId,
+        int count,
+        int inc = 0,
+        Action<PlayerInventoryResult>? onResult = null,
+        string? reconnectDeliveryKey = null,
+        float timeoutSeconds = 10f)
+    {
+        MultiplayerInventoryRuntime.RequestGivePlayerItem(playerId, itemId, count, inc, onResult, reconnectDeliveryKey, timeoutSeconds);
+    }
+
+    /// <summary>
+    /// 请求从本地或远程玩家背包扣除物品并异步回调实际扣除数量与增产点数。
+    /// Requests removing items from a local or remote player's inventory and reports actual removed count and proliferator points via callback.
+    /// </summary>
+    public static void RequestTakePlayerItem(
+        ushort playerId,
+        int itemId,
+        int count,
+        Action<PlayerInventoryResult>? onResult = null,
+        float timeoutSeconds = 10f)
+    {
+        MultiplayerInventoryRuntime.RequestTakePlayerItem(playerId, itemId, count, onResult, timeoutSeconds);
+    }
+
+    /// <summary>
+    /// 主动触发向指定玩家派发主机存档中与 deliveryKey 匹配的离线待领物品。
+    /// Manually triggers delivery of any host-persisted offline pending items matching deliveryKey to the specified player.
+    /// </summary>
+    public static void DeliverPendingPlayerItems(ushort playerId, string deliveryKey)
+    {
+        MultiplayerInventoryRuntime.DeliverPendingForKey(playerId, deliveryKey);
+    }
+
+    /// <summary>
+    /// 注册低代码主机权威自动快照同步通道：主机标脏后按最小间隔节流推送给客户端，新玩家进房自动同步。
+    /// Registers a low-code host-authoritative snapshot sync channel with throttled dirty broadcasts and automatic join sync.
+    /// </summary>
+    public static AutoSyncChannel RegisterAutoSync(
+        string id,
+        string ownerModGuid,
+        Action<BinaryWriter> writeSnapshot,
+        Action<BinaryReader> readSnapshot,
+        float minIntervalSeconds = 1.0f,
+        bool registerJoinSync = true)
+    {
+        return MultiplayerPragmaticRuntime.RegisterChannel(id, ownerModGuid, writeSnapshot, readSnapshot, minIntervalSeconds, registerJoinSync);
+    }
+
+    /// <summary>
+    /// 直接复用已有存档处理器注册自动联机同步通道（5 行代码即可获得允许适度延迟的主机权威联机同步）。
+    /// Registers an auto-sync channel directly from an existing ICoreSaveHandler for minimal-boilerplate host-authoritative multiplayer.
+    /// </summary>
+    public static AutoSyncChannel RegisterAutoSync(
+        string ownerModGuid,
+        ICoreSaveHandler saveHandler,
+        float minIntervalSeconds = 1.0f,
+        string id = "save",
+        bool registerJoinSync = true)
+    {
+        if (saveHandler == null) throw new ArgumentNullException(nameof(saveHandler));
+        return MultiplayerPragmaticRuntime.RegisterChannel(id, ownerModGuid, saveHandler.Export, saveHandler.Import, minIntervalSeconds, registerJoinSync);
+    }
+
+    /// <summary>
+    /// 创建并注册一个基础类型或枚举的主机权威托管同步值。
+    /// Creates and registers a host-authoritative synced value for primitive, string, or enum types.
+    /// </summary>
+    public static SyncedValue<T> SyncValue<T>(string id, string ownerModGuid, T defaultValue, float minIntervalSeconds = 0.25f)
+    {
+        var (write, read) = MultiplayerPragmaticRuntime.ResolveCodec<T>();
+        return new SyncedValue<T>(id, ownerModGuid, defaultValue, write, read, minIntervalSeconds);
+    }
+
+    /// <summary>
+    /// 使用自定义序列化器创建并注册一个主机权威托管同步值。
+    /// Creates and registers a host-authoritative synced value using custom binary serialization delegates.
+    /// </summary>
+    public static SyncedValue<T> SyncValue<T>(
+        string id,
+        string ownerModGuid,
+        T defaultValue,
+        Action<BinaryWriter, T> write,
+        Func<BinaryReader, T> read,
+        float minIntervalSeconds = 0.25f)
+    {
+        if (write == null) throw new ArgumentNullException(nameof(write));
+        if (read == null) throw new ArgumentNullException(nameof(read));
+        return new SyncedValue<T>(id, ownerModGuid, defaultValue, write, read, minIntervalSeconds);
+    }
+
+    /// <summary>
+    /// 注册无参数主机权威操作命令；客户端调用时自动发往主机执行并可选触发指定同步通道标脏。
+    /// Registers a parameterless host-authoritative command that relays client invocations to the host and optionally marks an AutoSyncChannel dirty.
+    /// </summary>
+    public static HostCommand RegisterHostCommand(
+        string id,
+        string ownerModGuid,
+        Action<ushort> executeOnHost,
+        AutoSyncChannel? dirtyChannel = null)
+    {
+        if (executeOnHost == null) throw new ArgumentNullException(nameof(executeOnHost));
+        return new HostCommand(id, ownerModGuid, executeOnHost, dirtyChannel);
+    }
+
+    /// <summary>
+    /// 注册带参数主机权威操作命令（自动支持基础类型与枚举）。
+    /// Registers a typed host-authoritative command for primitive, string, or enum arguments.
+    /// </summary>
+    public static HostCommand<TArg> RegisterHostCommand<TArg>(
+        string id,
+        string ownerModGuid,
+        Action<TArg, ushort> executeOnHost,
+        AutoSyncChannel? dirtyChannel = null)
+    {
+        if (executeOnHost == null) throw new ArgumentNullException(nameof(executeOnHost));
+        var (write, read) = MultiplayerPragmaticRuntime.ResolveCodec<TArg>();
+        return new HostCommand<TArg>(id, ownerModGuid, write, read, executeOnHost, dirtyChannel);
+    }
+
+    /// <summary>
+    /// 使用自定义序列化器注册带参数主机权威操作命令。
+    /// Registers a typed host-authoritative command with custom binary serialization delegates.
+    /// </summary>
+    public static HostCommand<TArg> RegisterHostCommand<TArg>(
+        string id,
+        string ownerModGuid,
+        Action<BinaryWriter, TArg> write,
+        Func<BinaryReader, TArg> read,
+        Action<TArg, ushort> executeOnHost,
+        AutoSyncChannel? dirtyChannel = null)
+    {
+        if (write == null) throw new ArgumentNullException(nameof(write));
+        if (read == null) throw new ArgumentNullException(nameof(read));
+        if (executeOnHost == null) throw new ArgumentNullException(nameof(executeOnHost));
+        return new HostCommand<TArg>(id, ownerModGuid, write, read, executeOnHost, dirtyChannel);
     }
 }

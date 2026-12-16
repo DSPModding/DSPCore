@@ -39,6 +39,11 @@ techProto
 
 当前页每帧都会检查显隐，请在回调里只做轻量查询，避免分配对象。所有模组都未设置条件时，DSPCore 跳过显隐补丁。
 
+## 前置条件覆盖与节点 UI 装饰
+
+- `tech.PrerequisiteWhen(history => ...)`：按需覆盖 `UITechNode.HasPrerequisite` 与 `DeterminePrerequisiteSuffice`（仅在有模组声明时懒安装补丁）。
+- `tech.OnNodeRefresh(node => ...)` 与 `Techs.OnNodeRefresh(node => ...)`：在 `UITechNode.UpdateInfoDynamic`、切换科技页和解锁科技后回调，方便模组装饰图标/文本/颜色而无需手写 Harmony 补丁（同样懒安装）。
+
 ## 功能：低层注册
 
 ```csharp

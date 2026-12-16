@@ -172,6 +172,18 @@ public static class DspCore
     public static ModelRegistry Models { get; } = new();
 
     /// <summary>
+    /// 全局自定义矿脉注册表。
+    /// Global custom vein registry.
+    /// </summary>
+    public static VeinRegistry Veins { get; } = new();
+
+    /// <summary>
+    /// 全局星球主题与矿脉分布修改器注册表。
+    /// Global planet theme and vein distribution modifier registry.
+    /// </summary>
+    public static PlanetThemeRegistry PlanetThemes { get; } = new();
+
+    /// <summary>
     /// 全局配置项注册表。
     /// Global option registry.
     /// </summary>
@@ -182,12 +194,6 @@ public static class DspCore
     /// Global optional multiplayer bridge registry.
     /// </summary>
     public static MultiplayerRegistry Multiplayer { get; } = new();
-
-    /// <summary>
-    /// 全局网络查询注册表。
-    /// Global network query registry.
-    /// </summary>
-    public static NetworkRegistry Networks { get; } = new();
 
     /// <summary>
     /// 全局恒星系统注册表。

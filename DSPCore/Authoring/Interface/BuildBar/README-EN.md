@@ -83,15 +83,9 @@ Overrides take precedence over author defaults and are saved through DSPCore's `
 - After a player changes a slot through build-bar hotkeys, DSPCore immediately refreshes the current build bar projection.
 - If the current save has no DSPCore BuildBar data yet, DSPCore reads RebindBuildBar's `RebindBuildBar/CustomBarBind.cfg` and imports `[BuildBarBinds]` entries as vanilla row-1 player overrides.
 
-## Capability: Legacy BuildBarTool / LDBTool Compatibility
+## Migration Note
 
-The following legacy entries live under [`Compatibility/Shims/BuildBarTool/`](../../../Compatibility/Shims/BuildBarTool/).
-
-- `BuildBarTool.BuildBarTool.SetBuildBar(category, index, itemId, isTopRow)`
-- `DSPCore.LegacyBuildBarCompatibility.SetBuildBar(category, index, itemId, layer)`
-- `xiaoye97.LDBTool.SetBuildBar(category, index, itemId)`
-
-These entries map to `category`, `row`, and `index`. New code should use `ItemProto.SetBuildBar(...)` or `BuildBar.BindQuickBar(...)`; legacy entries are kept for migration and source compatibility.
+Legacy `BuildBarTool` / `LDBTool.SetBuildBar` shims belong in the standalone `DSPModCompat` project. Mods targeting DSPCore should use `ItemProto.SetBuildBar(...)` or `BuildBar.BindQuickBar(...)` directly.
 
 ## What This Block Does Not Own
 

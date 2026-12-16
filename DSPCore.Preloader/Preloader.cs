@@ -54,6 +54,8 @@ public static class Preloader
         }
 
         changed |= AddEnumLiteral(assembly, "EItemType", "Custom", 100);
+        changed |= AddEnumLiteral(assembly, "EAmmoType", "Custom", 100);
+        changed |= AddPlanetBirthResourcePoints(assembly);
         logger?.LogInfo(changed
             ? $"DSPCore preloader patched {assembly.Name.Name}."
             : $"DSPCore preloader found no missing fields in {assembly.Name.Name}.");
@@ -94,6 +96,27 @@ public static class Preloader
         }
 
         return AddField(prefabDesc, "customData", DictionaryStringObject(assembly));
+    }
+
+    private static bool AddPlanetBirthResourcePoints(AssemblyDefinition assembly)
+    {
+        var planetData = FindType(assembly, "PlanetData");
+        if (planetData == null)
+        {
+            return false;
+        }
+
+        var template = planetData.Fields.FirstOrDefault(f => f.Name == "birthResourcePoint0");
+        if (template == null)
+        {
+            return false;
+        }
+
+        var changed = false;
+        changed |= AddField(planetData, "birthResourcePoint2", template.FieldType);
+        changed |= AddField(planetData, "birthResourcePoint3", template.FieldType);
+        changed |= AddField(planetData, "birthResourcePoint4", template.FieldType);
+        return changed;
     }
 
     private static bool AddEnumLiteral(AssemblyDefinition assembly, string enumTypeName, string fieldName, int value)

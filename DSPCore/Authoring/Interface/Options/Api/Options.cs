@@ -55,7 +55,7 @@ public static class Options
     public static string String(string section, string key, string defaultValue, string description, OptionUi? ui)
     {
         var metadata = ui ?? OptionUi.Empty;
-        RegisterOwned(metadata.OwnerModGuid, section, key, defaultValue, description, metadata.PageId, displayName: metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset);
+        RegisterOwned(metadata.OwnerModGuid, section, key, defaultValue, description, metadata.PageId, displayName: metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset, showInSettingsPage: metadata.ShowInSettingsPage, applyImmediately: metadata.ApplyImmediately);
         return DspCore.Options.GetStringForOwner(metadata.OwnerModGuid, section, key);
     }
 
@@ -88,7 +88,7 @@ public static class Options
     public static bool Bool(string section, string key, bool defaultValue, string description, OptionUi? ui)
     {
         var metadata = ui ?? OptionUi.Empty;
-        RegisterOwned(metadata.OwnerModGuid, section, key, defaultValue.ToString(), description, metadata.PageId, OptionValueKind.Bool, metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset);
+        RegisterOwned(metadata.OwnerModGuid, section, key, defaultValue.ToString(), description, metadata.PageId, OptionValueKind.Bool, metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset, showInSettingsPage: metadata.ShowInSettingsPage, applyImmediately: metadata.ApplyImmediately);
         return bool.TryParse(DspCore.Options.GetStringForOwner(metadata.OwnerModGuid, section, key), out var value) ? value : defaultValue;
     }
 
@@ -121,7 +121,7 @@ public static class Options
     public static int Int(string section, string key, int defaultValue, string description, OptionUi? ui)
     {
         var metadata = ui ?? OptionUi.Empty;
-        RegisterOwned(metadata.OwnerModGuid, section, key, defaultValue.ToString(CultureInfo.InvariantCulture), description, metadata.PageId, OptionValueKind.Int, metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset);
+        RegisterOwned(metadata.OwnerModGuid, section, key, defaultValue.ToString(CultureInfo.InvariantCulture), description, metadata.PageId, OptionValueKind.Int, metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset, showInSettingsPage: metadata.ShowInSettingsPage, applyImmediately: metadata.ApplyImmediately);
         return int.TryParse(DspCore.Options.GetStringForOwner(metadata.OwnerModGuid, section, key), out var value) ? value : defaultValue;
     }
 
@@ -154,7 +154,7 @@ public static class Options
     public static float Float(string section, string key, float defaultValue, string description, OptionUi? ui)
     {
         var metadata = ui ?? OptionUi.Empty;
-        RegisterOwned(metadata.OwnerModGuid, section, key, defaultValue.ToString(CultureInfo.InvariantCulture), description, metadata.PageId, OptionValueKind.Float, metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset);
+        RegisterOwned(metadata.OwnerModGuid, section, key, defaultValue.ToString(CultureInfo.InvariantCulture), description, metadata.PageId, OptionValueKind.Float, metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset, showInSettingsPage: metadata.ShowInSettingsPage, applyImmediately: metadata.ApplyImmediately);
         return ParseFloat(DspCore.Options.GetStringForOwner(metadata.OwnerModGuid, section, key), defaultValue);
     }
 
@@ -187,7 +187,7 @@ public static class Options
     public static double Double(string section, string key, double defaultValue, string description, OptionUi? ui)
     {
         var metadata = ui ?? OptionUi.Empty;
-        RegisterOwned(metadata.OwnerModGuid, section, key, defaultValue.ToString("R", CultureInfo.InvariantCulture), description, metadata.PageId, OptionValueKind.Double, metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset);
+        RegisterOwned(metadata.OwnerModGuid, section, key, defaultValue.ToString("R", CultureInfo.InvariantCulture), description, metadata.PageId, OptionValueKind.Double, metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset, showInSettingsPage: metadata.ShowInSettingsPage, applyImmediately: metadata.ApplyImmediately);
         return ParseDouble(DspCore.Options.GetStringForOwner(metadata.OwnerModGuid, section, key), defaultValue);
     }
 
@@ -237,6 +237,7 @@ public static class Options
             OwnerModGuid = metadata.OwnerModGuid,
             Order = metadata.Order,
             CanReset = metadata.CanReset,
+            ShowInSettingsPage = metadata.ShowInSettingsPage,
             ApplyImmediately = metadata.ApplyImmediately
         });
         return GetEnumForOwner(metadata.OwnerModGuid, section, key, defaultValue);
@@ -315,7 +316,9 @@ public static class Options
             maximum: maximum,
             step: Math.Max(1, step),
             order: metadata.Order,
-            canReset: metadata.CanReset);
+            canReset: metadata.CanReset,
+            showInSettingsPage: metadata.ShowInSettingsPage,
+            applyImmediately: metadata.ApplyImmediately);
         var text = DspCore.Options.GetStringForOwner(metadata.OwnerModGuid, section, key);
         var parsed = int.TryParse(text, out var value) ? value : defaultValue;
         return Math.Min(maximum, Math.Max(minimum, parsed));
@@ -394,7 +397,9 @@ public static class Options
             maximum: maximum,
             step: step,
             order: metadata.Order,
-            canReset: metadata.CanReset);
+            canReset: metadata.CanReset,
+            showInSettingsPage: metadata.ShowInSettingsPage,
+            applyImmediately: metadata.ApplyImmediately);
         var value = ParseFloat(DspCore.Options.GetStringForOwner(metadata.OwnerModGuid, section, key), defaultValue);
         return Math.Min(maximum, Math.Max(minimum, value));
     }
@@ -427,7 +432,9 @@ public static class Options
             maximum: (float)maximum,
             step: (float)step,
             order: metadata.Order,
-            canReset: metadata.CanReset);
+            canReset: metadata.CanReset,
+            showInSettingsPage: metadata.ShowInSettingsPage,
+            applyImmediately: metadata.ApplyImmediately);
         var value = ParseDouble(DspCore.Options.GetStringForOwner(metadata.OwnerModGuid, section, key), defaultValue);
         return Math.Min(maximum, Math.Max(minimum, value));
     }
@@ -482,13 +489,17 @@ public static class Options
         float? maximum = null,
         float? step = null,
         int order = 0,
-        bool canReset = false)
+        bool canReset = false,
+        bool showInSettingsPage = false,
+        bool applyImmediately = false)
     {
         DspCore.Options.Register(new OptionDescriptor(section, key, defaultValue, description, pageId, kind, displayName, choices, minimum, maximum, step)
         {
             OwnerModGuid = OptionRegistry.NormalizeOwner(ownerModGuid),
             Order = order,
-            CanReset = canReset
+            CanReset = canReset,
+            ShowInSettingsPage = showInSettingsPage,
+            ApplyImmediately = applyImmediately
         });
     }
 
@@ -1029,6 +1040,7 @@ public static class Options
             OwnerModGuid = owner,
             Order = metadata.Order,
             CanReset = metadata.CanReset,
+            ShowInSettingsPage = metadata.ShowInSettingsPage,
             ApplyImmediately = metadata.ApplyImmediately
         });
 
@@ -1062,6 +1074,7 @@ public static class Options
             OwnerModGuid = owner,
             Order = metadata.Order,
             CanReset = metadata.CanReset,
+            ShowInSettingsPage = metadata.ShowInSettingsPage,
             ApplyImmediately = metadata.ApplyImmediately
         });
 
@@ -1099,6 +1112,7 @@ public static class Options
             OwnerModGuid = owner,
             Order = metadata.Order,
             CanReset = metadata.CanReset,
+            ShowInSettingsPage = metadata.ShowInSettingsPage,
             ApplyImmediately = metadata.ApplyImmediately
         });
 
@@ -1136,6 +1150,7 @@ public static class Options
             OwnerModGuid = owner,
             Order = metadata.Order,
             CanReset = metadata.CanReset,
+            ShowInSettingsPage = metadata.ShowInSettingsPage,
             ApplyImmediately = metadata.ApplyImmediately
         });
 

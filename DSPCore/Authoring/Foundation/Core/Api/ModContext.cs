@@ -653,6 +653,138 @@ public sealed class ModContext
         Multiplayer.RegisterPlanetData(requestId, Guid, exportPlanetData, importPlanetData, autoSyncOnPlanetLoad);
     }
 
+    /// <summary>
+    /// 注册低代码主机权威自动快照同步通道。
+    /// Registers a low-code host-authoritative snapshot sync channel owned by this mod.
+    /// </summary>
+    public AutoSyncChannel RegisterAutoSync(
+        string id,
+        Action<BinaryWriter> writeSnapshot,
+        Action<BinaryReader> readSnapshot,
+        float minIntervalSeconds = 1.0f,
+        bool registerJoinSync = true)
+    {
+        return Multiplayer.RegisterAutoSync(id, Guid, writeSnapshot, readSnapshot, minIntervalSeconds, registerJoinSync);
+    }
+
+    /// <summary>
+    /// 直接复用本模组存档处理器注册低代码自动联机同步通道。
+    /// Registers a low-code auto-sync channel directly from an existing save handler.
+    /// </summary>
+    public AutoSyncChannel RegisterAutoSync(
+        ICoreSaveHandler saveHandler,
+        float minIntervalSeconds = 1.0f,
+        string id = "save",
+        bool registerJoinSync = true)
+    {
+        return Multiplayer.RegisterAutoSync(Guid, saveHandler, minIntervalSeconds, id, registerJoinSync);
+    }
+
+    /// <summary>
+    /// 创建并注册一个属于本模组的主机权威托管同步值。
+    /// Creates and registers a host-authoritative synced value owned by this mod.
+    /// </summary>
+    public SyncedValue<T> SyncValue<T>(string id, T defaultValue, float minIntervalSeconds = 0.25f)
+    {
+        return Multiplayer.SyncValue(id, Guid, defaultValue, minIntervalSeconds);
+    }
+
+    /// <summary>
+    /// 使用自定义序列化器创建属于本模组的主机权威托管同步值。
+    /// Creates and registers a host-authoritative synced value owned by this mod with custom binary codecs.
+    /// </summary>
+    public SyncedValue<T> SyncValue<T>(
+        string id,
+        T defaultValue,
+        Action<BinaryWriter, T> write,
+        Func<BinaryReader, T> read,
+        float minIntervalSeconds = 0.25f)
+    {
+        return Multiplayer.SyncValue(id, Guid, defaultValue, write, read, minIntervalSeconds);
+    }
+
+    /// <summary>
+    /// 注册属于本模组的无参数主机权威操作命令。
+    /// Registers a parameterless host-authoritative command owned by this mod.
+    /// </summary>
+    public HostCommand RegisterHostCommand(string id, Action<ushort> executeOnHost, AutoSyncChannel? dirtyChannel = null)
+    {
+        return Multiplayer.RegisterHostCommand(id, Guid, executeOnHost, dirtyChannel);
+    }
+
+    /// <summary>
+    /// 注册属于本模组的带参数主机权威操作命令。
+    /// Registers a typed host-authoritative command owned by this mod.
+    /// </summary>
+    public HostCommand<TArg> RegisterHostCommand<TArg>(string id, Action<TArg, ushort> executeOnHost, AutoSyncChannel? dirtyChannel = null)
+    {
+        return Multiplayer.RegisterHostCommand(id, Guid, executeOnHost, dirtyChannel);
+    }
+
+    /// <summary>
+    /// 使用自定义序列化器注册属于本模组的带参数主机权威操作命令。
+    /// Registers a typed host-authoritative command owned by this mod with custom binary codecs.
+    /// </summary>
+    public HostCommand<TArg> RegisterHostCommand<TArg>(
+        string id,
+        Action<BinaryWriter, TArg> write,
+        Func<BinaryReader, TArg> read,
+        Action<TArg, ushort> executeOnHost,
+        AutoSyncChannel? dirtyChannel = null)
+    {
+        return Multiplayer.RegisterHostCommand(id, Guid, write, read, executeOnHost, dirtyChannel);
+    }
+
+    /// <summary>
+    /// 注册一个属于本模组的自定义矿脉并返回分配的矿脉 ID（15..63）。
+    /// Registers a custom vein owned by this mod and returns its allocated vein ID (15..63).
+    /// </summary>
+    public int AddVein(
+        string id,
+        string name,
+        string description,
+        int miningItemId,
+        UnityEngine.Color32 color,
+        string iconPath = "",
+        string iconTag = "",
+        int? preferredVeinId = null,
+        int miningTime = 60,
+        int miningEffect = 1,
+        int modelIndex = 1,
+        bool showInSandbox = true,
+        Action<VeinProto>? configure = null)
+    {
+        return Veins.AddVein(id, Guid, name, description, miningItemId, color, iconPath, iconTag,
+            preferredVeinId, miningTime, miningEffect, modelIndex, showInSandbox, configure);
+    }
+
+    /// <summary>
+    /// 注册针对指定星球主题 ID 的矿脉分布或环境参数修改回调。
+    /// Registers a modifier callback targeting a specific planet theme ID.
+    /// </summary>
+    public void ModifyPlanetTheme(int themeId, Action<ThemeProto> modifier, int priority = 0)
+    {
+        PlanetThemes.ModifyTheme(themeId, Guid, modifier, priority);
+    }
+
+    /// <summary>
+    /// 注册作用于所有星球主题的矿脉分布或环境参数修改回调。
+    /// Registers a modifier callback applied to all planet themes.
+    /// </summary>
+    public void ModifyAllPlanetThemes(Action<ThemeProto> modifier, int priority = 0)
+    {
+        PlanetThemes.ModifyAllThemes(Guid, modifier, priority);
+    }
+
+    /// <summary>
+    /// 注册一个属于本模组的自定义弹药类型（EAmmoType）。
+    /// Registers a custom ammo type (EAmmoType) owned by this mod.
+    /// </summary>
+    public void RegisterAmmoType(string id, string displayName, IReadOnlyCollection<int>? itemIds = null, int? customEnumValue = null)
+    {
+        GameEnums.RegisterAmmoType(id, Guid, displayName, itemIds, customEnumValue);
+    }
+
     internal static ModContext FromPlugin(BaseUnityPlugin plugin, string? assetsSubdir)
     {
         if (plugin == null)

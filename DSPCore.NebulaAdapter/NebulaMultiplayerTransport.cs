@@ -4,7 +4,7 @@ using NebulaAPI;
 
 namespace DSPCore.NebulaAdapter;
 
-internal sealed class NebulaMultiplayerTransport : IMultiplayerSessionTransport, IMultiplayerPlayerStateProvider
+internal sealed class NebulaMultiplayerTransport : IMultiplayerSessionTransport, IMultiplayerPlayerStateProvider, IMultiplayerPlayerInventoryProvider
 {
     private readonly ManualLogSource logger;
 
@@ -72,6 +72,52 @@ internal sealed class NebulaMultiplayerTransport : IMultiplayerSessionTransport,
                 if (data != null && data.PlayerId == playerId)
                 {
                     state = ToPlayerState(data);
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    public bool TryGetPlayerInventory(ushort playerId, out PlayerInventorySnapshot snapshot)
+    {
+        snapshot = default;
+        if (playerId == 0 || !NebulaModAPI.IsMultiplayerActive)
+        {
+            return false;
+        }
+
+        var localData = NebulaModAPI.MultiplayerSession?.LocalPlayer?.Data;
+        if (localData != null && localData.PlayerId == playerId)
+        {
+            var main = GameMain.mainPlayer;
+            snapshot = new PlayerInventorySnapshot(
+                localData.PlayerId,
+                localData.Username ?? string.Empty,
+                true,
+                main?.package ?? localData.Mecha?.Inventory,
+                main?.deliveryPackage ?? localData.Mecha?.DeliveryPackage,
+                main?.sandCount ?? localData.Mecha?.SandCount ?? 0L);
+            return true;
+        }
+
+        var players = NebulaPlayerRoster.Players;
+        if (players != null)
+        {
+            foreach (var pair in players.Connected)
+            {
+                var data = pair.Value?.Data;
+                if (data != null && data.PlayerId == playerId)
+                {
+                    var mecha = data.Mecha;
+                    snapshot = new PlayerInventorySnapshot(
+                        data.PlayerId,
+                        data.Username ?? string.Empty,
+                        pair.Key?.IsAlive == true,
+                        mecha?.Inventory,
+                        mecha?.DeliveryPackage,
+                        mecha?.SandCount ?? 0L);
                     return true;
                 }
             }

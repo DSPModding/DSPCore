@@ -290,7 +290,7 @@ internal static class OptionPageRuntime
 
         public static bool IsRenderableOption(OptionDescriptor option)
         {
-            return option.Kind != OptionValueKind.KeyBinding;
+            return option.Kind != OptionValueKind.KeyBinding && option.ShowInSettingsPage;
         }
 
         private static void BuildRoot(RectTransform root)

@@ -81,3 +81,42 @@ internal static class TechVisibilityPatch
         return false;
     }
 }
+
+internal static class TechPrerequisitePatch
+{
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(UITechNode), "HasPrerequisite")]
+    [HarmonyPatch(typeof(UITechNode), "DeterminePrerequisiteSuffice")]
+    private static bool OverridePrerequisite(UITechNode __instance, ref bool __result)
+    {
+        if (!TechPageRuntime.TryGetPrerequisiteSuffice(__instance.techProto, out var suffices))
+        {
+            return true;
+        }
+
+        __result = suffices;
+        return false;
+    }
+}
+
+internal static class TechNodeRefreshPatch
+{
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(UITechNode), "UpdateInfoDynamic")]
+    private static void OnNodeUpdated(UITechNode __instance)
+    {
+        TechPageRuntime.NotifyNodeRefresh(__instance);
+    }
+
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(UITechTree), nameof(UITechTree.OnPageChanged))]
+    [HarmonyPatch(typeof(UITechTree), "OnTechUnlocked")]
+    private static void OnTreeRefreshed(UITechTree __instance)
+    {
+        if (__instance?.nodes == null) return;
+        foreach (var pair in __instance.nodes)
+        {
+            TechPageRuntime.NotifyNodeRefresh(pair.Value);
+        }
+    }
+}

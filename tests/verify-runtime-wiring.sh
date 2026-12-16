@@ -44,7 +44,6 @@ require "PlanetLifecycleRuntime.Initialize();" "$plugin" "DSPCorePlugin must ini
 require "GalaxyLifecycleRuntime.Initialize();" "$plugin" "DSPCorePlugin must initialize galaxy lifecycle saves."
 require "GlobalSaveRuntime.Initialize();" "$plugin" "DSPCorePlugin must initialize global saves."
 require "LocalizationRuntime.Initialize();" "$plugin" "DSPCorePlugin must load locale overrides."
-require "LegacySaveRegistration.RegisterLoadedPlugins();" "$plugin" "DSPCorePlugin must register legacy save handlers."
 require "harmony.PatchAll(typeof(ProtoRegistrationRuntimePatches));" "$plugin" "Proto registration patches must be wired."
 require "harmony.PatchAll(typeof(TechPagePatches));" "$plugin" "Tech tree page patches must be installed."
 require 'TechPageRuntime.OnFirstPredicate(() => harmony.PatchAll(typeof(TechVisibilityPatch)));' "$plugin" "Only install visibility overrides on demand."

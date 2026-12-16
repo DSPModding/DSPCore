@@ -220,7 +220,7 @@ All author-facing APIs live in `namespace DSPCore;`. Every capability directory 
 | Stellar rendering | `StellarVirtualMapping`, `VirtualMappedMesh.Draw(...)` | Map vertices relative to the camera to preserve depth ordering with Dyson shells | [Per-vertex mapping](DSPCore/Authoring/Simulation/MegaStructures/README-EN.md#per-vertex-mapping) |
 | Virtual factory statistics | `VirtualStats.Register(...)`, `VirtualStats.TryGetFactoryStat(...)` | Include orbital production and research in vanilla statistics, charts and tips | [Statistics](DSPCore/Authoring/Simulation/Statistics/README-EN.md) |
 | Logistics ships | `Logistics.RegisterShipModifier(...)`, `Logistics.RegisterTripEnergyModifier(...)` | Compose per-ship sail and warp speeds and adjust trip energy costs | [Logistics](DSPCore/Authoring/Simulation/Logistics/README-EN.md) |
-| Factory Networks | `Networks.Register(...)`, `TryGetCommonNetwork` | Shared adapter platform for querying logistics, power, or custom factory networks | [Networks](DSPCore/Authoring/Simulation/Networks/README-EN.md) |
+| Custom Veins & Planet Themes | `mod.AddVein(...)`, `mod.ModifyPlanetTheme(...)`, `theme.SetVeinDistribution(...)` | Contiguous custom vein IDs (15..63), auto tinting, and planet theme distribution resizing | [Veins](DSPCore/Authoring/Content/Veins/README-EN.md) / [PlanetThemes](DSPCore/Authoring/Content/PlanetThemes/README-EN.md) |
 | Saves & Global Saves | `Saves.Auto<T>`, `Saves.GlobalAuto<T>`, `Saves.Register`, `SaveBlockFormat` | `.dspcore` sidecars, collection/nested auto-serialization, and cross-save `GlobalSaves.dspcore` | [Saves](DSPCore/Authoring/Simulation/Saves/README-EN.md) |
 
 ### Interface

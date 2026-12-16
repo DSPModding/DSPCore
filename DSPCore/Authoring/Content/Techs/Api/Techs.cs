@@ -57,4 +57,14 @@ public static class Techs
     {
         DspCore.ProtoRegistration.RegisterTech(proto, ownerModGuid, phase, purpose);
     }
+
+    /// <summary>
+    /// 注册全局科技节点 UI 刷新装饰回调（节点动态刷新、切换科技页或解锁科技时触发）。
+    /// Registers a global tech node UI refresh callback invoked on dynamic node updates, page switches, and tech unlocks.
+    /// </summary>
+    public static void OnNodeRefresh(Action<UITechNode> callback)
+    {
+        if (callback == null) throw new ArgumentNullException(nameof(callback));
+        TechPageRuntime.RegisterGlobalNodeRefresh(callback);
+    }
 }

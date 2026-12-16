@@ -117,6 +117,9 @@
     <Compile Include="..\..\DSPCore\Authoring\Content\GameEnums\Api\GameEnums.cs" Link="Linked\GameEnums.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\GameEnums\Api\ItemProtoGameEnumExtensions.cs" Link="Linked\ItemProtoGameEnumExtensions.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\GameEnums\Api\ItemTypeDescriptor.cs" Link="Linked\ItemTypeDescriptor.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Content\GameEnums\Api\AmmoTypeDescriptor.cs" Link="Linked\AmmoTypeDescriptor.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Content\Veins\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Authoring\Content\PlanetThemes\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Content\GameEnums\Api\RecipeTypeDescriptor.cs" Link="Linked\RecipeTypeDescriptor.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\GameEnums\Api\RecipeTypeRegistry.cs" Link="Linked\RecipeTypeRegistry.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Icons\Api\IconAssetPaths.cs" Link="Linked\IconAssetPaths.cs" />
@@ -184,6 +187,9 @@
     <Compile Include="..\..\DSPCore\Authoring\Multiplayer\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Multiplayer\MultiplayerRuntime.cs" Link="Linked\MultiplayerRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\GameEnumProjection\ItemTypeRuntime.cs" Link="Linked\ItemTypeRuntime.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Content\GameEnumProjection\AmmoTypeRuntime.cs" Link="Linked\AmmoTypeRuntime.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Content\VeinProjection\VeinRuntime.cs" Link="Linked\VeinRuntime.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Content\VeinProjection\PlanetThemeRuntime.cs" Link="Linked\PlanetThemeRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\GameEnumProjection\RecipeTypeRuntime.cs" Link="Linked\RecipeTypeRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Foundation\Diagnostics\DiagnosticRuntime.cs" Link="Linked\DiagnosticRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\ProtoPipeline\ProtoBuilderResolutionRuntime.cs" Link="Linked\ProtoBuilderResolutionRuntime.cs" />

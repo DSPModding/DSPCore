@@ -113,7 +113,8 @@ public sealed class SmokePlugin : BaseUnityPlugin
             new OptionUi(PageId, "DSPCore.Smoke.Enabled")
             {
                 Order = 10,
-                CanReset = true
+                CanReset = true,
+                ShowInSettingsPage = true
             });
         Options.Enum(
             Section,
@@ -123,7 +124,8 @@ public sealed class SmokePlugin : BaseUnityPlugin
             new OptionUi(PageId, "DSPCore.Smoke.Mode")
             {
                 Order = 20,
-                CanReset = true
+                CanReset = true,
+                ShowInSettingsPage = true
             });
         Options.IntRange(
             Section,
@@ -135,7 +137,8 @@ public sealed class SmokePlugin : BaseUnityPlugin
             new OptionUi(PageId, "DSPCore.Smoke.Level")
             {
                 Order = 30,
-                CanReset = true
+                CanReset = true,
+                ShowInSettingsPage = true
             });
         contentProjectionEnabled = Options.Bool(
             Section,
@@ -145,7 +148,8 @@ public sealed class SmokePlugin : BaseUnityPlugin
             new OptionUi(PageId, "DSPCore.Smoke.ContentProjection")
             {
                 Order = 40,
-                CanReset = true
+                CanReset = true,
+                ShowInSettingsPage = true
             });
         autoNebulaMode = Options.Enum(
             Section,
@@ -155,7 +159,8 @@ public sealed class SmokePlugin : BaseUnityPlugin
             new OptionUi(PageId, "DSPCore.Smoke.AutoNebulaMode")
             {
                 Order = 50,
-                CanReset = true
+                CanReset = true,
+                ShowInSettingsPage = true
             });
         autoNebulaAddress = Options.String(
             Section,
@@ -165,7 +170,8 @@ public sealed class SmokePlugin : BaseUnityPlugin
             new OptionUi(PageId, "DSPCore.Smoke.AutoNebulaAddress")
             {
                 Order = 60,
-                CanReset = true
+                CanReset = true,
+                ShowInSettingsPage = true
             });
         autoNebulaActionDelaySeconds = Options.IntRange(
             Section,
@@ -177,7 +183,8 @@ public sealed class SmokePlugin : BaseUnityPlugin
             ui: new OptionUi(PageId, "DSPCore.Smoke.AutoNebulaDelay")
             {
                 Order = 70,
-                CanReset = true
+                CanReset = true,
+                ShowInSettingsPage = true
             });
     }
 

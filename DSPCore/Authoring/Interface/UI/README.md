@@ -26,13 +26,15 @@ UI 功能块提供 DSPCore 级别的通用 Unity UI 架子：窗口生命周期�
 
 模组仍需要自己决定什么时候创建窗口、打开窗口，以及窗口内部显示什么内容。
 
-## 功能：多风格面板模板（`UiTabbedWindow` / `UiStatWindow`）
+## 功能：多风格面板模板（`UiWindow` / `UiSidebarWindow` / `UiDualNavWindow` / `UiOptionPanelWindow` / `UiDialogWindow`）
 
-DSPCore 提供多种可直接继承呼出的窗口风格：
+DSPCore 提供五套可直接继承或开箱呼出的窗口风格：
 
-- `UiWindow`：通用基础窗口壳。
-- `UiTabbedWindow`：消息框/左侧可折叠分组页签窗口壳。
-- `UiStatWindow`：原版统计面板（P 面板）风格的双轴导航窗口壳，内置顶部一级分类栏（支持拖拽防误触）、左侧二级子页栏、原生点击音效与高亮状态机、懒加载页面构建与每帧刷新，以及 `JumpToPage` / `JumpToCategory` / `TryGetCurrentPageRoute` 路由接口。
+- `UiWindow`：通用单页窗口壳。
+- `UiSidebarWindow`：左侧可折叠分组导航的多页窗口壳（`AddGroup` / `AddPage` / `JumpToPage` / `TryGetCurrentPageRoute`）。
+- `UiDualNavWindow`：原版统计面板（P 面板）风格的双轴导航窗口壳（`UiDualNavCategory` / `UiDualNavPage`），内置顶部一级分类栏（支持拖拽防误触）、左侧二级子页栏、原生点击音效与高亮状态机、懒加载页面构建与每帧刷新，以及 `JumpToPage` / `JumpToCategory` / `TryGetCurrentPageRoute` 路由接口。
+- `UiOptionPanelWindow`：开箱即用的独立模组配置弹窗，直接绑定 `OptionSection` 或模组 GUID 即可自动渲染全部配置项（包括未放入原版设置页的配置项），零手写布局代码。
+- `UiDialogWindow`：开箱即用的紧凑型提示、确认与文本输入弹窗（`ShowMessage` / `ShowConfirm` / `ShowInput`）。
 
 它们只处理窗口内的通用导航交互，不等同于游戏物品/配方/制造器分页（后者归属 `Tabs` 功能块）。
 

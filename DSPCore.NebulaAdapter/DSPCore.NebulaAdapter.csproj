@@ -29,6 +29,10 @@
       <HintPath>$(DumpedAssembliesDir)/UnityEngine.CoreModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="Assembly-CSharp">
+      <HintPath>$(DSPManagedDir)/Assembly-CSharp.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="NebulaAPI">
       <HintPath>$(NebulaApiDir)/NebulaAPI.dll</HintPath>
       <Private>false</Private>

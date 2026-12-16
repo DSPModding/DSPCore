@@ -12,7 +12,8 @@ Options 模块让模组声明简单配置项，由 DSPCore 统一绑定到 BepIn
 - 需要显示名、排序或重置按钮时，仍用同名方法传入 `OptionUi`；页面上下文会自动携带 `PageId`。
 - DSPCore 启动后会绑定已注册配置项；启动后新增的配置项也会立即绑定。
 - DSPCore 运行时尚未绑定配置文件时，短入口会返回 descriptor 默认值，不会给作者返回空字符串。
-- 原版设置窗口末页的「模组设置」分页采用类似 Tutorial 的双栏布局：左侧按模组分组列出已注册模组及条目数，右侧滚动展示所选模组的全部配置项，切换分页时自动隐藏原版标签页内容。
+- 原版设置窗口末页的「模组设置」分页采用类似 Tutorial 的双栏布局：左侧按模组分组列出已注册模组及条目数，右侧滚动展示所选模组的配置项，切换分页时自动隐藏原版标签页内容。
+- **默认不侵入原版设置页**：`OptionUi.ShowInSettingsPage` 默认为 `false`。只有模组作者显式开启（`new OptionUi(...) { ShowInSettingsPage = true }`、对句柄链式调用 `.ShowInSettings(...)`，或使用 `section.ForSettingsPage()`），该配置项才会出现在原版「模组设置」页中；未开启的配置项依然享受强类型 `.cfg` 持久化、导入导出、`Changed` 通知以及直接绑定到模组自定义面板（或 `UiOptionPanelWindow`）。
 - 底层按真实强类型（`bool`/`int`/`float`/`double`/`string`）绑定 BepInEx `ConfigEntryBase`，并支持通过 `BindExisting(ConfigEntry<T>, ...)` 直接托管模组已有公开强类型配置项，避免字符串类型冲突。
 - 联机或存档兼容检查可以读取 `OptionVersionDescriptor`。
 - 需要复制、保存或跨系统传递设置时，可以导出结构化快照或文本快照，再导回当前已注册配置项。
