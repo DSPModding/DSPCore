@@ -108,6 +108,47 @@ SaveBlockFormat.ReadBlocks(reader, blocks, onBlockError);
 
 Each `SaveBlock` has a stable `Tag`. Unknown tags are skipped while reading, and single-block read failures can be handled through `onBlockError`.
 
+### Named Fields, Historical Aliases And Recovery Status
+
+When a field is renamed while keeping the same payload, declare the current name and historical aliases with `SaveField.Read(name, import, params string[] aliases)`:
+
+```csharp
+SaveRecoveryStatus status = reader.ReadBlocks(
+    SaveField.Read("Counter", r => counter = r.ReadInt32(), "LegacyCounter"),
+    SaveField.Read("Settings", r => settings = r.ReadInt32()));
+```
+
+- The current name outranks aliases, and aliases follow declaration order regardless of block order in the file.
+- A field applies at most once even when several matching blocks exist; duplicate tags keep only the highest-priority block.
+- Field callbacks run in declaration order rather than file block order.
+- Unknown blocks are skipped by their own length as a normal version difference; missing declared fields leave the caller's current value unchanged.
+- A corrupt payload or throwing field callback affects only that field while other fields still import; observe failures through `onBlockError`.
+- The returned `SaveRecoveryStatus` is `Complete` (structurally intact list with no field failure), `Partial` (truncated list or some field failures with recovered data) or `Failed` (invalid count, corrupt header or no field recovered).
+
+### Lists And Byte Compatibility
+
+`writer.WriteList(items, (w, item) => ...)` and `reader.ReadList(...)` / `reader.ReadList<T>(...)` write one length-delimited `Item` block per element with the exact FE3.x layout:
+
+```csharp
+writer.WriteList(entries, (w, entry) => w.WriteBlocks(
+    ("Id", bw => bw.Write(entry.Id)),
+    ("Name", bw => bw.Write(entry.Name))));
+List<Entry> restored = reader.ReadList(r =>
+{
+    int id = 0;
+    string name = string.Empty;
+    r.ReadBlocks(
+        SaveField.Read("Id", f => id = f.ReadInt32()),
+        SaveField.Read("Name", f => name = f.ReadString()));
+    return new Entry(id, name);
+});
+```
+
+- Every element has its own length boundary; a failing element callback skips only that element and later elements still import, while non-`Item` tags are skipped by length.
+- `maximumCount` defaults to 1000000; a negative count or a count above the limit throws `InvalidDataException` without preallocating by the declared count.
+- Writes backfill each block length in place on seekable streams and fall back to a temporary buffer with identical bytes on non-seekable streams.
+- All blocks share the `Int32 count + String tag + Int32 payload length + payload bytes` layout and interoperate with existing FE3.x saves.
+
 ## Capability: Legacy DSPModSave Compatibility
 
 Legacy `crecheng.DSPModSave.IModCanSave`, `ModSaveSettingsAttribute`, and `DSPModSavePlugin.AddModSaveManually(...)` remain as obsolete compatibility entries. DSPCore adapts covered legacy handlers to `ICoreSaveHandler`.

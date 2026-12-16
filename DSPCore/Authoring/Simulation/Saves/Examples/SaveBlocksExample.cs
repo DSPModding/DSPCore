@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using DSPCore;
 
@@ -8,53 +9,64 @@ namespace ExampleMod;
 //
 // 用途：
 // - SaveBlockFormat 用于“标签化分块保存”。
-// - 每个字段块都有 Tag，读取时未知 Tag 可以跳过，方便以后增删字段。
-// - 这比手写固定顺序 BinaryReader/BinaryWriter 更适合长期维护。
+// - SaveField.Read 支持当前名称和历史别名，读取时当前名称优先、重复标签只应用一次。
+// - WriteList / ReadList 为每个元素写入独立的 Item 块和长度边界。
+// - 原有 SaveBlock 写法继续可用。
 //
 // Usage:
 // - 在 ICoreSaveHandler.Export 中调用 Export(writer)。
 // - 在 ICoreSaveHandler.Import 中调用 Import(reader)。
-// - 当你新增字段时，新增一个 SaveBlock；旧存档不会因为没有该 Tag 而崩溃。
+// - 根据返回的 SaveRecoveryStatus 决定是否提示玩家部分恢复或回落到默认状态。
 public static class SaveBlocksExample
 {
     private static bool enabled;
     private static int counter;
+    private static readonly List<Entry> entries = new();
 
     public static void Export(BinaryWriter writer)
     {
-        // 写入时每个 block 会带 tag 和长度。
-        // Each written block carries its tag and byte length.
-        SaveBlock[] blocks =
-        [
-            new SaveBlock(
-                Tag: "Settings",
-                Write: blockWriter => blockWriter.Write(enabled),
-                Read: blockReader => enabled = blockReader.ReadBoolean()),
-            new SaveBlock(
-                Tag: "Counter",
-                Write: blockWriter => blockWriter.Write(counter),
-                Read: blockReader => counter = blockReader.ReadInt32())
-        ];
-
-        SaveBlockFormat.WriteBlocks(writer, blocks);
+        // 每个具名块会写入 tag、Int32 长度和载荷字节。
+        // Each named block carries a tag, an Int32 length and payload bytes.
+        writer.WriteBlocks(
+            ("Settings", blockWriter => blockWriter.Write(enabled)),
+            ("Counter", blockWriter => blockWriter.Write(counter)),
+            ("Entries", blockWriter => blockWriter.WriteList(entries, (itemWriter, entry) =>
+            {
+                itemWriter.WriteBlocks(
+                    ("Id", fieldWriter => fieldWriter.Write(entry.Id)),
+                    ("Name", fieldWriter => fieldWriter.Write(entry.Name)));
+            })));
     }
 
-    public static void Import(BinaryReader reader)
+    public static SaveRecoveryStatus Import(BinaryReader reader)
     {
-        // 读取时只处理这里声明过的 tag；未知 tag 会被跳过。
-        // Only declared tags are read; unknown tags are skipped.
-        SaveBlock[] blocks =
-        [
-            new SaveBlock(
-                Tag: "Settings",
-                Write: blockWriter => blockWriter.Write(enabled),
-                Read: blockReader => enabled = blockReader.ReadBoolean()),
-            new SaveBlock(
-                Tag: "Counter",
-                Write: blockWriter => blockWriter.Write(counter),
-                Read: blockReader => counter = blockReader.ReadInt32())
-        ];
+        // 字段改名时保留旧名称作为别名：当前名称优先，别名按声明顺序优先。
+        // Keep the old name as an alias after a rename: the current name wins and aliases follow declaration order.
+        SaveRecoveryStatus status = reader.ReadBlocks(
+            SaveField.Read("Settings", r => enabled = r.ReadBoolean()),
+            SaveField.Read("Counter", r => counter = r.ReadInt32(), "LegacyCounter"),
+            SaveField.Read("Entries", r => entries.AddRange(r.ReadList(itemReader =>
+            {
+                int id = 0;
+                string name = string.Empty;
+                itemReader.ReadBlocks(
+                    SaveField.Read("Id", f => id = f.ReadInt32()),
+                    SaveField.Read("Name", f => name = f.ReadString()));
+                return new Entry(id, name);
+            }))));
+        return status;
+    }
 
-        SaveBlockFormat.ReadBlocks(reader, blocks);
+    private sealed class Entry
+    {
+        public Entry(int id, string name)
+        {
+            Id = id;
+            Name = name;
+        }
+
+        public int Id { get; }
+
+        public string Name { get; }
     }
 }

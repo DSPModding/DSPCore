@@ -15,6 +15,7 @@ Resources 模块记录模组共享资源声明，并把本地化条目写入 DSP
 - 本地化条目注册后可以立刻通过 `ModResources.Translate(...)` 或 `pack.Translate(...)` 查询，不需要等待 DSP `Localization.LoadLanguage`。
 - 玩家或翻译者可以在 BepInEx config 下维护 `DSPCore/Locales/locale-<language>.tsv` 覆盖任意模组的翻译；覆盖层会同时影响实时查询和原版语言数组。
 - 中英文或多语言文本可以和功能声明分开维护，减少 UI、Proto、Tabs 里硬编码字符串。
+- 翻译表可以两层级 JSON 形式随插件 DLL 嵌入分发，`LocalizationTable.LoadEmbedded(...)` 和 `mod.Localization.LoadEmbedded(...)` 内建解析、语言别名解析、缺失回退、占位符校验和统计明细，不需要额外 JSON 库。
 
 ## 功能：用资源包短入口登记资源和文本
 
@@ -140,6 +141,32 @@ var current = ModResources.Translate("ExampleMachines", fallback: "Example Machi
 
 `Translate(...)` 会直接读取 DSPCore registry 中已经注册的文本。指定 `language` 时会按该语言查询；不指定时按当前游戏语言 LCID 查询。找不到时返回 `fallback`，没有 fallback 则返回 key 本身。这个查询不依赖 DSP 当前 `Localization.currentStrings` 是否已经刷新。
 
+## 功能：嵌入 JSON 翻译表
+
+翻译表和插件 DLL 一起分发时，用 `mod.Localization.LoadEmbedded(...)`、`LocalizationTable.LoadEmbedded(...)`、`LoadFile(...)` 或 `LoadTable(...)` 一次读取并登记两层级 JSON：外层是词条键，内层是语言码到译文的映射。解析器内建在 DSPCore 里，不需要额外 JSON 库。
+
+```json
+{
+  "ExampleMachines": { "enUS": "Example Machines", "zhCN": "示例机器" },
+  "ExampleCount": { "enUS": "{0} machines", "zhCN": "{0} 台机器" }
+}
+```
+
+```csharp
+var report = mod.Localization.LoadEmbedded(
+    "ExampleMod.Locale.translations.json",
+    fallback: "enUS",
+    requiredLanguages: new[] { "enUS", "zhCN", "frFR" });
+```
+
+- 语言码沿用登记接口的解析规则：`zh-CN`、`zh_CN`、`zhCN`、`zh` 和数字 LCID 都能识别；同一词条里多个写法解析到同一 LCID 时，后面的译文生效并记 `DuplicateLanguage` 警告。
+- `requiredLanguages` 中列出但缺失或为空的译文会用 `fallback` 的文本补齐，并记 `MissingTranslation` 警告；回退文本也不存在时记 `MissingFallback` 错误，该语言不登记，其余语言照常登记。
+- 词条没有可登记译文、键为空或 JSON 解析失败时记错误；JSON 重复键和重复语言键在解析阶段报错，错误信息带偏移量。
+- 每个词条登记前检查格式花括号：`{{` 和 `}}` 视为转义文本，`{0}`、`{0,5}`、`{0:N2}` 视为占位符；花括号配对不合法记 `MalformedFormat` 警告，占位符集合与参考语言（回退语言，没有时取第一个译文）不一致记 `PlaceholderMismatch` 警告。
+- `TranslationTableReport` 返回 `EntryCount`、`RegisteredEntryCount`、`RegisteredTextCount`、`FallbackTextCount`、`SkippedEntryCount`、`WarningCount`、`ErrorCount`、`Succeeded` 和 `Issues` 明细；每条 `TranslationTableIssue` 带级别、类别、键、语言和说明。
+- 同一来源（同程序集的同名嵌入资源、同一文件路径，或 `LoadTable` 的相同内容 / 相同 `source` 标识）重复调用只登记一次，第二次返回 `AlreadyLoaded = true` 且不重复登记；去重按所属模组 GUID 区分。
+- 文件读取和字典加载与嵌入资源共用同一套校验和回退规则；`mod.Localization.LoadFile` 的相对路径按模组资源根解析。见 [嵌入翻译示例](Examples/EmbeddedTranslation.md)。
+
 ## 功能：玩家 locale 文件覆盖
 
 玩家、翻译者或整合包作者可以在 BepInEx config 目录下创建：
@@ -189,3 +216,5 @@ ExampleDescription	第一行\n第二行
 - `Examples/ResourceRegistrationExample.cs`
 - `Examples/EmbeddedAudio.md`
 - `Examples/EmbeddedAudioExample.cs`
+- `Examples/EmbeddedTranslation.md`
+- `Examples/EmbeddedTranslationExample.cs`

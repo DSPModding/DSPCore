@@ -6,7 +6,7 @@ namespace DSPCore;
 /// 按语言或词条批量登记翻译，由 Resources 负责查询和语言注入。
 /// Registers translations by language or key for lookup and language injection through Resources.
 /// </summary>
-public static class LocalizationTable
+public static partial class LocalizationTable
 {
     /// <summary>
     /// 登记一个词条的全部语言，跳过空文本和无法识别的语言码。

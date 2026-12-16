@@ -108,6 +108,47 @@ SaveBlockFormat.ReadBlocks(reader, blocks, onBlockError);
 
 每个 `SaveBlock` 有一个稳定 `Tag`。读取时未知 tag 会被跳过；单个 block 读取异常可以交给 `onBlockError` 处理。
 
+### 具名字段、历史别名与恢复状态
+
+字段改名但仍保持同一载荷时，用 `SaveField.Read(name, import, params string[] aliases)` 声明当前名称和历史别名：
+
+```csharp
+SaveRecoveryStatus status = reader.ReadBlocks(
+    SaveField.Read("Counter", r => counter = r.ReadInt32(), "LegacyCounter"),
+    SaveField.Read("Settings", r => settings = r.ReadInt32()));
+```
+
+- 当前名称优先于别名；别名之间按声明顺序优先，不受文件中块的先后顺序影响。
+- 同一字段出现多个匹配块时只应用一次，重复的同名块只保留优先级最高的那一块。
+- 字段回调按声明顺序执行，不按文件里的块顺序执行。
+- 未知块按自身长度跳过，属于正常版本差异；缺失的声明字段保持调用方当前值。
+- 单个块载荷损坏或字段回调抛异常只影响该字段，其他字段继续读取；错误可通过 `onBlockError` 回调观察。
+- 返回的 `SaveRecoveryStatus` 为 `Complete`（列表结构完整且没有字段失败）、`Partial`（列表被截断或个别字段失败，但仍有字段恢复成功）或 `Failed`（数量无效、列表头损坏或没有任何字段恢复成功）。
+
+### 列表与字节兼容
+
+`writer.WriteList(items, (w, item) => ...)` 与 `reader.ReadList(...)` / `reader.ReadList<T>(...)` 为每个元素写入独立的 `Item` 块和长度边界，格式与 FE3.x 完全一致：
+
+```csharp
+writer.WriteList(entries, (w, entry) => w.WriteBlocks(
+    ("Id", bw => bw.Write(entry.Id)),
+    ("Name", bw => bw.Write(entry.Name))));
+List<Entry> restored = reader.ReadList(r =>
+{
+    int id = 0;
+    string name = string.Empty;
+    r.ReadBlocks(
+        SaveField.Read("Id", f => id = f.ReadInt32()),
+        SaveField.Read("Name", f => name = f.ReadString()));
+    return new Entry(id, name);
+});
+```
+
+- 每个元素有独立长度边界；单个元素回调失败只跳过该元素，后续元素继续读取；非 `Item` 标签按长度跳过。
+- `maximumCount` 默认 1000000；负数或超过上限的元素数量会抛出 `InvalidDataException`，不会按声明数量预分配。
+- 可寻址流写入时原位回填每个块的长度；不可寻址流回退到临时缓冲后写出相同字节。
+- 所有块统一使用 `Int32 数量 + String tag + Int32 载荷长度 + 载荷字节` 布局，可与 FE3.x 已有存档互相读取。
+
 ## 功能：兼容旧 DSPModSave
 
 旧 `crecheng.DSPModSave.IModCanSave`、`ModSaveSettingsAttribute` 和 `DSPModSavePlugin.AddModSaveManually(...)` 仍保留为 obsolete 兼容入口。DSPCore 会把已覆盖的旧处理器适配成 `ICoreSaveHandler`。

@@ -15,6 +15,7 @@ The Resources block records shared resource declarations and applies localizatio
 - After registration, localization entries can be queried immediately through `ModResources.Translate(...)` or `pack.Translate(...)` without waiting for DSP `Localization.LoadLanguage`.
 - Players or translators can maintain `DSPCore/Locales/locale-<language>.tsv` under the BepInEx config directory to override translations from any mod. The override layer affects both live queries and vanilla language arrays.
 - Multilingual text can be maintained separately from UI, Proto, and Tabs declarations, reducing hardcoded strings.
+- Translation tables can ship as two-level JSON embedded in the plugin DLL; `LocalizationTable.LoadEmbedded(...)` and `mod.Localization.LoadEmbedded(...)` provide built-in parsing, language-alias resolution, missing-text fallback, placeholder validation, and statistics without an extra JSON library.
 
 ## Capability: Use A Resource-Pack Short Entry
 
@@ -140,6 +141,32 @@ var current = ModResources.Translate("ExampleMachines", fallback: "Example Machi
 
 `Translate(...)` reads the DSPCore registry directly. When `language` is provided, it queries that language; otherwise it uses the current game language LCID. When the key is missing, it returns `fallback`, or the key itself if no fallback is provided. This query does not depend on whether DSP `Localization.currentStrings` has already been refreshed.
 
+## Capability: Embedded JSON Translation Tables
+
+When a translation table ships with the plugin DLL, load and register the two-level JSON in one call with `mod.Localization.LoadEmbedded(...)`, `LocalizationTable.LoadEmbedded(...)`, `LoadFile(...)`, or `LoadTable(...)`: outer keys are entry keys and inner keys are language codes mapped to text. The parser is built into DSPCore and needs no extra JSON library.
+
+```json
+{
+  "ExampleMachines": { "enUS": "Example Machines", "zhCN": "示例机器" },
+  "ExampleCount": { "enUS": "{0} machines", "zhCN": "{0} 台机器" }
+}
+```
+
+```csharp
+var report = mod.Localization.LoadEmbedded(
+    "ExampleMod.Locale.translations.json",
+    fallback: "enUS",
+    requiredLanguages: new[] { "enUS", "zhCN", "frFR" });
+```
+
+- Language codes follow the same rules as registration: `zh-CN`, `zh_CN`, `zhCN`, `zh`, and numeric LCIDs all resolve; when several codes in one entry resolve to the same LCID, the later text wins and a `DuplicateLanguage` warning is recorded.
+- Languages listed in `requiredLanguages` that are missing or blank are filled from the `fallback` text and recorded as `MissingTranslation` warnings; when no fallback text exists, a `MissingFallback` error is recorded, that language is skipped, and the remaining languages still register.
+- An entry without usable text, an empty key, or unparsable JSON records errors; duplicate JSON keys and duplicate language keys fail during parsing with the offset in the message.
+- Each entry is checked for format braces before registration: `{{` and `}}` are escaped text, while `{0}`, `{0,5}`, and `{0:N2}` are placeholders; malformed braces record a `MalformedFormat` warning, and a placeholder set that differs from the reference language (the fallback text, or the first text when no fallback exists) records a `PlaceholderMismatch` warning.
+- `TranslationTableReport` exposes `EntryCount`, `RegisteredEntryCount`, `RegisteredTextCount`, `FallbackTextCount`, `SkippedEntryCount`, `WarningCount`, `ErrorCount`, `Succeeded`, and `Issues`; each `TranslationTableIssue` carries severity, kind, key, language, and message.
+- Repeated calls for the same source (the same embedded resource in the same assembly, the same file path, or identical content / the same `source` label for `LoadTable`) register only once; the second call returns `AlreadyLoaded = true` without registering again, and deduplication is scoped per owning mod GUID.
+- File and dictionary loads share the same validation and fallback rules as embedded resources; relative paths passed to `mod.Localization.LoadFile` resolve against the mod asset root. See the [embedded translation example](Examples/EmbeddedTranslation.md).
+
 ## Capability: Player Locale File Overrides
 
 Players, translators, or modpack authors can create these files under the BepInEx config directory:
@@ -189,3 +216,5 @@ File names accept the same language codes as the registration methods. DSPCore r
 - `Examples/ResourceRegistrationExample.cs`
 - `Examples/EmbeddedAudio.md`
 - `Examples/EmbeddedAudioExample.cs`
+- `Examples/EmbeddedTranslation.md`
+- `Examples/EmbeddedTranslationExample.cs`
