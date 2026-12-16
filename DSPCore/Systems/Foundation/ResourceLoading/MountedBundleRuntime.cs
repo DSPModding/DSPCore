@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -7,6 +8,8 @@ namespace DSPCore;
 
 internal static class MountedBundleRuntime
 {
+    private static readonly object BundleGate = new();
+    private static readonly Dictionary<string, AssetBundle> MountedBundles = new(StringComparer.OrdinalIgnoreCase);
     private static GameObject? inactiveRoot;
 
     internal static VirtualIconMount Mount(string owner, AssetBundle bundle, string source, string prefix,
@@ -15,8 +18,94 @@ internal static class MountedBundleRuntime
         if (bundle == null) throw new ArgumentNullException(nameof(bundle));
         var assets = new Dictionary<string, Asset>(StringComparer.OrdinalIgnoreCase);
         var materials = (Material[]?)overrides?.Clone();
-        return VirtualIconRegistry.Add(prefix, owner, source, sourcePrefix ?? string.Empty,
-            () => VirtualIconLoader.LoadBundle(bundle, sourcePrefix, prefix, assets, materials), assets);
+        var mount = VirtualIconRegistry.Add(prefix, owner, source, sourcePrefix ?? string.Empty,
+            () => VirtualIconLoader.LoadBundle(bundle, sourcePrefix, prefix, assets, materials), assets, bundle);
+        RegisterBundleKeys(bundle, source, prefix);
+        return mount;
+    }
+
+    internal static bool TryGetAssetBundle(string nameOrPath, out AssetBundle? bundle)
+    {
+        bundle = null;
+        if (string.IsNullOrWhiteSpace(nameOrPath))
+        {
+            return false;
+        }
+
+        var key = nameOrPath.Trim();
+        lock (BundleGate)
+        {
+            if (TryLookupLocked(key, out bundle))
+            {
+                return true;
+            }
+        }
+
+        return IconRuntime.TryGetCachedBundle(key, out bundle);
+    }
+
+    internal static void ResetForTests()
+    {
+        lock (BundleGate)
+        {
+            MountedBundles.Clear();
+        }
+    }
+
+    private static void RegisterBundleKeys(AssetBundle bundle, string source, string prefix)
+    {
+        lock (BundleGate)
+        {
+            AddKeyLocked(prefix, bundle);
+            AddKeyLocked(prefix.TrimEnd('/'), bundle);
+            AddKeyLocked(bundle.name, bundle);
+            if (!string.IsNullOrWhiteSpace(source))
+            {
+                AddKeyLocked(source, bundle);
+                var normalized = source.Replace('\\', '/');
+                AddKeyLocked(normalized, bundle);
+                var fileName = Path.GetFileName(source);
+                AddKeyLocked(fileName, bundle);
+                var fileNameNoExt = Path.GetFileNameWithoutExtension(source);
+                AddKeyLocked(fileNameNoExt, bundle);
+            }
+        }
+    }
+
+    private static void AddKeyLocked(string? key, AssetBundle bundle)
+    {
+        if (!string.IsNullOrWhiteSpace(key))
+        {
+            MountedBundles[key!.Trim()] = bundle;
+        }
+    }
+
+    private static bool TryLookupLocked(string key, out AssetBundle? bundle)
+    {
+        if (MountedBundles.TryGetValue(key, out bundle) && bundle != null)
+        {
+            return true;
+        }
+
+        var normalized = key.Replace('\\', '/');
+        if (MountedBundles.TryGetValue(normalized, out bundle) && bundle != null)
+        {
+            return true;
+        }
+
+        if (MountedBundles.TryGetValue(normalized.TrimEnd('/'), out bundle) && bundle != null)
+        {
+            return true;
+        }
+
+        var fileName = Path.GetFileName(key);
+        if (!string.IsNullOrEmpty(fileName) && MountedBundles.TryGetValue(fileName, out bundle) && bundle != null)
+        {
+            return true;
+        }
+
+        bundle = null;
+        return false;
     }
 
     internal sealed class Asset(AssetBundle bundle, Material[]? materials)

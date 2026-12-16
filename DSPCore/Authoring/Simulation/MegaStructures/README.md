@@ -49,3 +49,9 @@ o.pos = mul(UNITY_MATRIX_VP, float4(worldPos, 1.0));
 如果 Shader 不做虚拟映射，为每个独立绘制的部件创建一个 `VirtualMappedMesh`，传入可读网格。每帧调用 `Draw`，传 `GameCamera.main.transform.position` 和缩放后相对原点的包围半径。包围球完全位于 10,000 米以内时直接提交静态副本。首次超出时创建动态网格和数组，以后复用。`TransformVertices` 只旋转法线和切线方向，保留切线 `w`，映射后的顶点按单位矩阵提交。`Draw` 绘制子网格 0，同一帧的不同位姿需要各自的实例。销毁部件时调用 `Dispose()`。
 
 使用 `_VertaBuffer` 的材质会覆盖 CPU 写入的顶点。若模型要固定在展开状态，趁 `buffer.data` 仍在内存时用 `BakeVertaFrame(sourceMesh, buffer, buffer.frameCount - 1)` 烘焙末帧，再用 `CloneMaterialWithoutVertaAnim` 关闭材质副本的 `_ENABLE_ANIM`。帧号从 0 开始，顶点数须匹配。数组重载按 `frameStride` 和 `vertexSize` 读取位置、可用的法线与切线，颜色沿用网格。调用方负责销毁烘焙副本和材质副本。见[使用场景](Examples/StellarVirtualMapping.md)和[代码](Examples/StellarVirtualMappingExample.cs)。
+
+## 编辑器面板事件、功率栏标题覆写与跨模组接收器调整
+
+- 监听戴森球编辑器恒星切换或面板显隐时，优先订阅静态事件 `MegaStructures.OnEditorStarChanged`（每次变化只触发一次）；描述符上的 `OnEditorStarChanged` 仍保留兼容但会按描述符逐个触发。
+- 如需在编辑器功率详情栏替换原版标题（如恒星炮阶段与充能标签），在 `MegaStructureDescriptor.FormatPowerLabels` 返回 `MegaStructurePowerLabels` 即可，切回其他巨构或关闭编辑器时自动恢复原版文案。
+- 跨模组调整已注册巨构的接收器产品或热值时，使用 `MegaStructures.UpdateReceiverProducts(key, transform)` 安全替换列表并刷新界面，避免直接强转和原地改写内部集合。

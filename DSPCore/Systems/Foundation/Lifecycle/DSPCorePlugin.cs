@@ -93,6 +93,7 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
     private void OnDestroy()
     {
         MultiplayerRuntime.ClearPlanetLoads();
+        MultiplayerRuntime.ClearJoinStates();
         Lifecycle.RaiseDestroyed();
         GlobalSaveRuntime.Save();
         harmony?.UnpatchSelf();

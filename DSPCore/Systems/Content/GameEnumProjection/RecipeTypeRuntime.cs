@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection.Emit;
 using HarmonyLib;
 
 namespace DSPCore;
@@ -54,6 +55,51 @@ internal static class RecipeTypeRuntime
         }
 
         return AcceptsByRegisteredMatcher(machineType, recipeType);
+    }
+
+    internal static bool CanRecipeBeUsedByMachineType(ERecipeType recipeType, ERecipeType machineType)
+    {
+        return CanMachineTypeUseRecipeType(machineType, recipeType);
+    }
+
+    internal static IEnumerable<CodeInstruction> PatchBuildingParameterRecipeChecks(IEnumerable<CodeInstruction> instructions)
+    {
+        var machineTypeField = AccessTools.Field(typeof(PrefabDesc), nameof(PrefabDesc.assemblerRecipeType));
+        var recipeTypeField = AccessTools.Field(typeof(BuildingParameters), nameof(BuildingParameters.recipeType));
+        var machineFirst = AccessTools.Method(typeof(RecipeTypeRuntime), nameof(CanMachineTypeUseRecipeType));
+        var recipeFirst = AccessTools.Method(typeof(RecipeTypeRuntime), nameof(CanRecipeBeUsedByMachineType));
+
+        var code = new List<CodeInstruction>(instructions);
+        for (var i = 0; i < code.Count - 1; i++)
+        {
+            if (!code[i].LoadsField(machineTypeField))
+            {
+                continue;
+            }
+
+            var reversed = i + 3 < code.Count && code[i + 2].LoadsField(recipeTypeField);
+            var branchIndex = i + (reversed ? 3 : 1);
+            var branch = code[branchIndex];
+            var isEqual = branch.opcode == OpCodes.Beq || branch.opcode == OpCodes.Beq_S;
+            var isNotEqual = branch.opcode == OpCodes.Bne_Un || branch.opcode == OpCodes.Bne_Un_S;
+            if (!isEqual && !isNotEqual)
+            {
+                continue;
+            }
+
+            var call = new CodeInstruction(OpCodes.Call, reversed ? machineFirst : recipeFirst);
+            if (branch.labels.Count > 0)
+            {
+                call.labels.AddRange(branch.labels);
+                branch.labels.Clear();
+            }
+
+            branch.opcode = isEqual ? OpCodes.Brtrue : OpCodes.Brfalse;
+            code.Insert(branchIndex, call);
+            i = branchIndex + 1;
+        }
+
+        return code;
     }
 
     public static bool CanAssemblerUseRecipe(int assemblerEntityId, int recipeId, PlanetFactory? factory = null)
@@ -216,6 +262,17 @@ internal static class RecipeTypeRuntimePatches
         }
 
         return RecipeTypeRuntime.CanAssemblerUseRecipe(__instance.entityId, recpId, signPool);
+    }
+
+    [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.CopyFromFactoryObject))]
+    [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.CopyFromBuildPreview))]
+    [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.PasteToFactoryObject))]
+    [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.CanPasteToFactoryObject))]
+    [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.ApplyPrebuildParametersToEntity))]
+    [HarmonyTranspiler]
+    private static IEnumerable<CodeInstruction> MatchAssemblerRecipes(IEnumerable<CodeInstruction> instructions)
+    {
+        return RecipeTypeRuntime.PatchBuildingParameterRecipeChecks(instructions);
     }
 
     [HarmonyPrefix]

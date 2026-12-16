@@ -13,14 +13,22 @@ public sealed class VirtualIconMount
         string ownerModGuid,
         string sourcePath,
         string sourcePrefix,
-        IReadOnlyList<string> iconPaths)
+        IReadOnlyList<string> iconPaths,
+        UnityEngine.AssetBundle? bundle = null)
     {
         PathPrefix = pathPrefix;
         OwnerModGuid = ownerModGuid;
         SourcePath = sourcePath;
         SourcePrefix = sourcePrefix;
         IconPaths = iconPaths;
+        Bundle = bundle;
     }
+
+    /// <summary>
+    /// 若该挂载来自 AssetBundle，则返回对应的已加载 AssetBundle 句柄；否则为 null。
+    /// Returns the loaded AssetBundle handle when this mount came from an AssetBundle; otherwise null.
+    /// </summary>
+    public UnityEngine.AssetBundle? Bundle { get; }
 
     /// <summary>
     /// 拦截的资源路径前缀。

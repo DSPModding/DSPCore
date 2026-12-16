@@ -13,7 +13,7 @@ internal static class VirtualIconRegistry
     private static Node root = new();
 
     internal static VirtualIconMount Add(string prefix, string owner, string source, string sourcePrefix,
-        Func<Dictionary<string, Sprite>> load, Dictionary<string, MountedBundleRuntime.Asset>? assets = null)
+        Func<Dictionary<string, Sprite>> load, Dictionary<string, MountedBundleRuntime.Asset>? assets = null, AssetBundle? bundle = null)
     {
         VirtualIcons.ValidatePathPrefix(prefix);
         if (string.IsNullOrWhiteSpace(owner)) throw new ArgumentException("An icon mount requires an owner GUID.", nameof(owner));
@@ -29,7 +29,7 @@ internal static class VirtualIconRegistry
             var paths = new string[sprites.Count];
             sprites.Keys.CopyTo(paths, 0);
             Array.Sort(paths, StringComparer.Ordinal);
-            var descriptor = new VirtualIconMount(prefix, owner, source, sourcePrefix, Array.AsReadOnly(paths));
+            var descriptor = new VirtualIconMount(prefix, owner, source, sourcePrefix, Array.AsReadOnly(paths), bundle);
             Mounts[prefix] = new Mount(descriptor, sprites, assets);
             var next = new Node();
             foreach (var entry in Mounts)
@@ -101,6 +101,7 @@ internal static class VirtualIconRegistry
             Mounts.Clear();
             Volatile.Write(ref root, new Node());
         }
+        MountedBundleRuntime.ResetForTests();
     }
 
     private sealed class Node

@@ -5,7 +5,20 @@ namespace DSPCore;
 
 /// <summary>描述模组加入房间时的版本检查与设置交换。Describes version checks and settings exchanged when joining a game.</summary>
 public sealed record ModSyncDescriptor(string ModGuid, string Version, Action<BinaryWriter>? ExportJoinState = null,
-    Action<BinaryReader>? ImportJoinState = null, Func<string, string, bool>? CheckVersion = null);
+    Action<BinaryReader>? ImportJoinState = null, Func<string, string, bool>? CheckVersion = null)
+{
+    /// <summary>
+    /// 可选的延迟入房状态导入回调；设置后会在客户端星系就绪且完成旧状态清理后再执行，避免在握手阶段提前反序列化或手写 Update 轮询。
+    /// Optional deferred join-state import callback invoked after the client galaxy is ready and stale state has been reset, avoiding early handshake deserialization or Update polling.
+    /// </summary>
+    public Action<BinaryReader>? ImportWhenWorldReady { get; init; }
+
+    /// <summary>
+    /// 使用立即导入（ImportJoinState）时，是否在客户端随后的新游戏初始化阶段自动跳过一次 IntoOtherSave，防止清空刚导入的联机状态；默认为 true。
+    /// When using immediate ImportJoinState, skips the subsequent client IntoOtherSave once so freshly imported join state is not wiped; defaults to true.
+    /// </summary>
+    public bool SkipIntoOtherSaveOnClient { get; init; } = true;
+}
 
 public static partial class Multiplayer
 {
@@ -14,8 +27,162 @@ public static partial class Multiplayer
         Action<BinaryReader>? importJoinState = null, Func<string, string, bool>? checkVersion = null) =>
         RegisterModSync(new ModSyncDescriptor(modGuid, version, exportJoinState, importJoinState, checkVersion));
 
+    /// <summary>
+    /// 登记加入设置，并将客户端状态导入延迟到星系创建就绪后执行，避免在握手阶段过早读取星系或手写 Update 轮询。
+    /// Registers join settings whose client import is deferred until the galaxy is ready, avoiding early handshake reads or manual Update polling.
+    /// </summary>
+    public static void RegisterModSyncWhenWorldReady(
+        string modGuid,
+        string version,
+        Action<BinaryWriter>? exportJoinState = null,
+        Action<BinaryReader>? importWhenWorldReady = null,
+        Func<string, string, bool>? checkVersion = null) =>
+        RegisterModSync(new ModSyncDescriptor(modGuid, version, exportJoinState, null, checkVersion)
+        {
+            ImportWhenWorldReady = importWhenWorldReady
+        });
+
     /// <summary>按 GUID 登记或替换联机声明。Registers or replaces a sync declaration by GUID.</summary>
     public static void RegisterModSync(ModSyncDescriptor descriptor) => DspCore.Multiplayer.RegisterModSync(descriptor);
+
+    /// <summary>
+    /// 注册双向状态变更同步：客户端只接收主机广播，主机验证远端客户端请求并通过后自动转发给其他客户端。
+    /// Registers bidirectional state-change sync: clients apply host broadcasts, while the host validates remote client requests and automatically relays accepted changes to other clients.
+    /// </summary>
+    /// <param name="packetId">状态变更 packet 稳定 ID。Stable state-change packet ID.</param>
+    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
+    /// <param name="apply">应用变更的回调；在主机端返回 true 时自动转发给其余客户端。Callback that applies the change; returning true on the host relays it to other clients.</param>
+    public static void RegisterStateChange(string packetId, string ownerModGuid, Func<BinaryReader, bool> apply)
+    {
+        if (apply == null) throw new ArgumentNullException(nameof(apply));
+        RegisterPacket(packetId, ownerModGuid, (payload, context) =>
+        {
+            if (!IsClient || !context.SenderIsHost || context.IsLocalEcho)
+            {
+                return;
+            }
+
+            Read(payload, reader => apply(reader));
+        });
+        RegisterHostRelay(packetId, ownerModGuid, (payload, context) =>
+        {
+            if (!IsConnectedRemoteClient(context))
+            {
+                return;
+            }
+
+            var accepted = false;
+            Read(payload, reader => accepted = apply(reader));
+            if (accepted)
+            {
+                SendPacketToOthers(context.SenderPlayerId, packetId, payload);
+            }
+        });
+    }
+
+    /// <summary>
+    /// 注册无条件转发的双向状态变更同步：客户端接收主机广播，主机应用远端客户端变更后自动转发给其他客户端。
+    /// Registers bidirectional state-change sync that always relays host-applied remote client changes to other clients.
+    /// </summary>
+    public static void RegisterStateChange(string packetId, string ownerModGuid, Action<BinaryReader> apply)
+    {
+        if (apply == null) throw new ArgumentNullException(nameof(apply));
+        RegisterStateChange(packetId, ownerModGuid, reader =>
+        {
+            apply(reader);
+            return true;
+        });
+    }
+
+    /// <summary>
+    /// 发送一条状态变更：自动防远端回环，客户端发往主机中继，主机直接广播给客户端。
+    /// Sends a state change with automatic remote-request loop protection: clients send via host relay while the host broadcasts directly.
+    /// </summary>
+    public static bool SendStateChange(string packetId, Action<BinaryWriter> write)
+    {
+        if (!IsMultiplayerActive || IsHandlingRemoteRequest)
+        {
+            return false;
+        }
+
+        return SendStateChange(packetId, Write(write));
+    }
+
+    /// <summary>
+    /// 发送一条已编码的状态变更字节负载：自动防远端回环，客户端发往主机中继，主机直接广播给客户端。
+    /// Sends an encoded state-change payload with automatic loop protection: clients send via host relay while the host broadcasts directly.
+    /// </summary>
+    public static bool SendStateChange(string packetId, byte[] payload)
+    {
+        if (!IsMultiplayerActive || IsHandlingRemoteRequest)
+        {
+            return false;
+        }
+
+        if (IsClient)
+        {
+            return SendHostRelay(packetId, payload);
+        }
+
+        return IsHost && SendPacket(packetId, payload);
+    }
+
+    /// <summary>
+    /// 尝试查询指定联机玩家的只读位置与身份状态（需底层联机适配器实现 IMultiplayerPlayerStateProvider）。
+    /// Tries to query a multiplayer player's read-only location and identity state when supported by the active transport.
+    /// </summary>
+    public static bool TryGetPlayerState(ushort playerId, out MultiplayerPlayerState state)
+    {
+        if (playerId != 0 && MultiplayerRuntime.Transport is IMultiplayerPlayerStateProvider provider)
+        {
+            return provider.TryGetPlayerState(playerId, out state);
+        }
+
+        state = default;
+        return false;
+    }
+
+    /// <summary>
+    /// 尝试查询指定联机玩家当前所在星球 ID 与宇宙坐标。
+    /// Tries to query a multiplayer player's current planet ID and universe position.
+    /// </summary>
+    public static bool TryGetPlayerLocation(ushort playerId, out int planetId, out VectorLF3 uPosition)
+    {
+        if (TryGetPlayerState(playerId, out var state))
+        {
+            planetId = state.PlanetId;
+            uPosition = new VectorLF3(state.UPositionX, state.UPositionY, state.UPositionZ);
+            return true;
+        }
+
+        planetId = 0;
+        uPosition = default;
+        return false;
+    }
+
+    private static bool IsConnectedRemoteClient(MultiplayerPacketContext context)
+    {
+        if (!IsHost || context.IsLocalEcho || context.SenderIsHost || context.SenderPlayerId == 0)
+        {
+            return false;
+        }
+
+        var players = Session.Players;
+        if (players == null || players.Count == 0)
+        {
+            return true;
+        }
+
+        for (var i = 0; i < players.Count; i++)
+        {
+            if (players[i] == context.SenderPlayerId)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>将回调写入的二进制数据打包。Packs the bytes written by the callback.</summary>
     public static byte[] Write(Action<BinaryWriter> write)

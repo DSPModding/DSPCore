@@ -109,7 +109,9 @@ public sealed class CodeInstruction(OpCode code, object? value = null)
 {
     public OpCode opcode = code;
     public object? operand = value;
+    public List<Label> labels = new();
     public bool LoadsConstant(int number) => opcode == OpCodes.Ldc_I4 && Equals(operand, number);
+    public bool LoadsField(FieldInfo? field) => field != null && opcode == OpCodes.Ldfld && ReferenceEquals(operand, field);
 }
 
 public class Patch

@@ -146,6 +146,7 @@ ExampleDescription	第一行\n第二行
 - 不在注册时验证资源路径是否真的存在；使用资源的功能块需要处理加载失败，`TryOpenRead(...)` / `TryReadBytes(...)` 会用返回值表示是否成功。
 - 不会主动加载资源 DLL；`Pack(..., assembly: ...)` 只记录默认 assembly，资源 DLL 仍必须已经加载到当前 AppDomain。
 - 不热重载玩家 locale 文件；修改翻译文件后需要重启游戏。
+- 通过 `MountAssetBundle(...)` 挂载的 `AssetBundle` 可直接从返回的 `VirtualIconMount.Bundle` 获取句柄，或随时调用 `ModResources.TryGetAssetBundle(nameOrPath, out bundle)` / `mod.TryGetAssetBundle(...)` 按文件名、路径、包名或虚拟前缀复取，避免二次 `AssetBundle.LoadFromFile` 或遍历全局已加载包。
 
 ## 示例
 

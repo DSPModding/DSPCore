@@ -11,9 +11,25 @@ public static class Pickers
     /// <summary>在指定位置立即打开物品选择器。Opens the item picker immediately at the requested position.</summary>
     public static void OpenItem(UnityEngine.Vector2 position, System.Action<ItemProto> onReturn, bool showLocked = false)
     {
-        var picker = UIRoot.instance?.uiGame?.itemPicker;
-        if (picker != null && picker.inited && !picker.active) UIItemPicker.showAll = showLocked;
-        UIItemPicker.Popup(position, onReturn);
+        PickerRuntime.OpenItem(position, onReturn, showLocked, null);
+    }
+
+    /// <summary>在指定位置立即打开带自定义过滤谓词的物品选择器。Opens the item picker immediately at the requested position with a custom item filter predicate.</summary>
+    public static void OpenItem(
+        UnityEngine.Vector2 position,
+        System.Action<ItemProto> onReturn,
+        System.Func<ItemProto, bool>? filter,
+        string ownerModGuid = "",
+        bool showLocked = false)
+    {
+        var request = filter == null
+            ? null
+            : new PickerRequest(
+                PickerKind.Item,
+                ownerModGuid ?? string.Empty,
+                value => value is ItemProto item && filter(item),
+                ShowLocked: showLocked);
+        PickerRuntime.OpenItem(position, onReturn, showLocked, request);
     }
 
     /// <summary>立即打开配方选择器，保留原始回调以便调用方定位和关闭窗口。Opens the recipe picker immediately and preserves callback identity for positioning and closing.</summary>

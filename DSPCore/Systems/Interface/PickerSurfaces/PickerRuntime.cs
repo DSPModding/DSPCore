@@ -62,6 +62,17 @@ internal static class PickerRuntime
     private static PickerRequest? activeRecipeRequest;
     private static PickerRequest? activeSignalRequest;
 
+    internal static void OpenItem(Vector2 position, Action<ItemProto> onReturn, bool showLocked, PickerRequest? request)
+    {
+        var picker = UIRoot.instance?.uiGame?.itemPicker;
+        if (picker != null && picker.inited && !picker.active)
+        {
+            UIItemPicker.showAll = showLocked;
+            activeItemRequest = request;
+        }
+        UIItemPicker.Popup(position, onReturn);
+    }
+
     internal static void OpenRecipe(Vector2 position, Action<RecipeProto> onReturn, PickerRequest request)
     {
         var picker = UIRoot.instance?.uiGame?.recipePicker;
@@ -165,7 +176,7 @@ internal static class PickerRuntime
                 continue;
             }
 
-            if (activeItemRequest?.Filter != null && !activeItemRequest.Filter(item))
+            if (!MatchesActiveFilter(activeItemRequest, item))
             {
                 continue;
             }
@@ -208,7 +219,7 @@ internal static class PickerRuntime
                 continue;
             }
 
-            if (activeRecipeRequest?.Filter != null && !activeRecipeRequest.Filter(recipe))
+            if (!MatchesActiveFilter(activeRecipeRequest, recipe))
             {
                 continue;
             }
@@ -266,7 +277,7 @@ internal static class PickerRuntime
             }
 
             var signalId = SignalProtoSet.SignalId(ESignalType.Item, item.ID);
-            if (activeSignalRequest?.Filter != null && !activeSignalRequest.Filter(signalId))
+            if (!MatchesActiveFilter(activeSignalRequest, signalId))
             {
                 continue;
             }
@@ -348,6 +359,27 @@ internal static class PickerRuntime
             case PickerKind.Signal:
                 activeSignalRequest = null;
                 break;
+        }
+    }
+
+    internal static PickerRequest? ActiveItemRequest => activeItemRequest;
+
+    internal static bool MatchesActiveFilter(PickerRequest? request, object value)
+    {
+        var filter = request?.Filter;
+        if (filter == null)
+        {
+            return true;
+        }
+
+        try
+        {
+            return filter(value);
+        }
+        catch (Exception ex)
+        {
+            DspCore.Errors.ReportException(string.IsNullOrEmpty(request!.OwnerModGuid) ? "DSPCore.Pickers" : request.OwnerModGuid, ex);
+            return false;
         }
     }
 

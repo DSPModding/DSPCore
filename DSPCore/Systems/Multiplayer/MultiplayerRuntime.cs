@@ -9,6 +9,8 @@ internal static class MultiplayerRuntime
     // 普通发送和定向发送共用同一引用，替换适配器时避免分别保存两份状态。
     private static volatile IMultiplayerTransport? transport;
 
+    internal static IMultiplayerTransport? Transport => transport;
+
     internal static IMultiplayerSessionTransport? SessionTransport => transport as IMultiplayerSessionTransport;
 
     public static bool IsNebulaAvailable { get; private set; }
@@ -94,10 +96,79 @@ internal static class MultiplayerRuntime
     }
 
     private static readonly Dictionary<int, Dictionary<string, byte[]>> Loading = new();
+    private static readonly Dictionary<string, byte[]> PendingJoinStates = new(System.StringComparer.Ordinal);
+    private static readonly HashSet<string> ClientSkipIntoOtherSaveMods = new(System.StringComparer.Ordinal);
 
     internal static void ClearPlanetLoads()
     {
         lock (Loading) Loading.Clear();
+    }
+
+    internal static void ClearJoinStates()
+    {
+        lock (PendingJoinStates)
+        {
+            PendingJoinStates.Clear();
+            ClientSkipIntoOtherSaveMods.Clear();
+        }
+    }
+
+    internal static void MarkClientJoinStateImported(string modGuid, bool skipIntoOtherSave)
+    {
+        if (!skipIntoOtherSave || string.IsNullOrWhiteSpace(modGuid)) return;
+        lock (PendingJoinStates)
+        {
+            ClientSkipIntoOtherSaveMods.Add(modGuid);
+        }
+    }
+
+    internal static bool ShouldSkipIntoOtherSaveOnClient(string modGuid)
+    {
+        if (string.IsNullOrWhiteSpace(modGuid)) return false;
+        lock (PendingJoinStates)
+        {
+            return ClientSkipIntoOtherSaveMods.Remove(modGuid);
+        }
+    }
+
+    internal static void QueueJoinState(string modGuid, byte[] payload)
+    {
+        if (string.IsNullOrWhiteSpace(modGuid)) return;
+        lock (PendingJoinStates)
+        {
+            PendingJoinStates[modGuid] = payload ?? System.Array.Empty<byte>();
+            ClientSkipIntoOtherSaveMods.Remove(modGuid);
+        }
+    }
+
+    internal static void FlushPendingJoinStates()
+    {
+        KeyValuePair<string, byte[]>[] snapshot;
+        lock (PendingJoinStates)
+        {
+            if (PendingJoinStates.Count == 0) return;
+            snapshot = PendingJoinStates.ToArray();
+            PendingJoinStates.Clear();
+        }
+
+        var syncs = DspCore.Multiplayer.GetModSyncs().ToDictionary(mod => mod.ModGuid, System.StringComparer.Ordinal);
+        foreach (var pair in snapshot)
+        {
+            if (!syncs.TryGetValue(pair.Key, out var descriptor) || descriptor.ImportWhenWorldReady == null)
+            {
+                continue;
+            }
+
+            try
+            {
+                Multiplayer.Read(pair.Value, descriptor.ImportWhenWorldReady);
+            }
+            catch (System.Exception ex)
+            {
+                DspCore.Errors.ReportException(descriptor.ModGuid, ex);
+                DspCore.Logger?.LogError($"{descriptor.ModGuid} deferred multiplayer join import failed: {ex}");
+            }
+        }
     }
 
     internal static void BeginPlanetLoad(int planetId)

@@ -11,6 +11,12 @@ namespace BepInEx.Logging
     }
 }
 
+namespace NebulaAPI.DataStructures
+{
+    internal readonly record struct Double3(double x, double y, double z);
+    internal readonly record struct Float3(float x, float y, float z);
+}
+
 namespace NebulaAPI
 {
     internal static class NebulaModAPI
@@ -27,9 +33,14 @@ namespace NebulaAPI
         public FactoryState Factories = new();
     }
 
-    internal sealed class PlayerData
+    internal sealed class PlayerData : GameState.IPlayerData
     {
+        public string Username { get; set; } = string.Empty;
         public ushort PlayerId { get; set; }
+        public int LocalPlanetId { get; set; }
+        public int LocalStarId { get; set; }
+        public DataStructures.Double3 UPosition { get; set; }
+        public DataStructures.Float3 LocalPlanetPosition { get; set; }
     }
 
     internal sealed class Player
@@ -54,6 +65,16 @@ namespace NebulaAPI
 
 namespace NebulaAPI.GameState
 {
+    internal interface IPlayerData
+    {
+        string Username { get; set; }
+        ushort PlayerId { get; set; }
+        int LocalPlanetId { get; set; }
+        int LocalStarId { get; set; }
+        DataStructures.Double3 UPosition { get; set; }
+        DataStructures.Float3 LocalPlanetPosition { get; set; }
+    }
+
     internal sealed class INetworkProvider
     {
         public int MatchingCalls;
@@ -78,7 +99,7 @@ namespace DSPCore.NebulaAdapter
 {
     internal static class NebulaPlayerRoster
     {
-        public static Roster? Players => null;
+        public static Roster? Players { get; set; }
         internal sealed class Roster
         {
             public Dictionary<int, NebulaAPI.Player> Connected { get; } = new();

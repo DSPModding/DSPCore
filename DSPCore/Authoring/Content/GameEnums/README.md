@@ -81,7 +81,7 @@ var registration = GameEnums.RegisterRecipeTypeMatcher((ERecipeType)12,
     type => type == ERecipeType.Assemble || (int)type == 9 || (int)type == 10);
 ```
 
-选择器和生产计算共用匹配器。每种机器类型以最后一次注册为准。请保留返回的句柄，卸载时调用 `Dispose()`。释放旧句柄不会影响已替换的新规则。
+选择器、生产计算与原版蓝图复制/粘贴/预建体应用（`BuildingParameters` 的 5 处配方类型比较）共用匹配器。每种机器类型以最后一次注册为准。请保留返回的句柄，卸载时调用 `Dispose()`。释放旧句柄不会影响已替换的新规则。
 
 ## 示例
 

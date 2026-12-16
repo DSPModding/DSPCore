@@ -18,6 +18,12 @@ internal static class MegaStructureUi
     private static bool originalPowerButton, originalProductButton;
     private static Text? cursor;
     private static readonly Dictionary<string, bool> switches = new();
+    private static Transform? cachedPowerDescRoot;
+    private static Text? powerLabel2, powerLabel3, powerLabel4, powerCircleLabel;
+    private static GameObject? powerLegend4;
+    private static string? vanillaLabel2, vanillaLabel3, vanillaLabel4, vanillaCircleLabel;
+    private static bool vanillaLegend4Active = true;
+    private static bool powerLabelsApplied;
 
     [HarmonyPostfix, HarmonyPatch(typeof(UIDysonEditor), "_OnUpdate")]
     private static void Editor(UIDysonEditor __instance)
@@ -32,7 +38,11 @@ internal static class MegaStructureUi
         editorVersion = MegaStructureRuntime.Version;
         if (changed) NotifyEditor(star, shown);
         Panel.Remove(ref editor);
-        if (!shown || selected == null || MegaStructures.Ordered.Length == 1) return;
+        if (!shown || selected == null || MegaStructures.Ordered.Length == 1)
+        {
+            RestorePowerLabels();
+            return;
+        }
         BuildEditor(__instance, selected);
     }
 
@@ -48,6 +58,11 @@ internal static class MegaStructureUi
             panel.Info(type.FormatOverview?.Invoke(sphere));
             panel.Info(type.FormatSphereInfo?.Invoke(sphere));
             panel.Info(type.FormatPowerDesc?.Invoke(sphere));
+            ApplyPowerLabels(window, type.FormatPowerLabels?.Invoke(sphere));
+        }
+        else
+        {
+            RestorePowerLabels();
         }
         foreach (var option in MegaStructures.Ordered)
         {
@@ -74,7 +89,63 @@ internal static class MegaStructureUi
         visible = false;
         star = null;
         editorRevision = -1;
+        RestorePowerLabels();
         Panel.Remove(ref editor);
+    }
+
+    private static void ApplyPowerLabels(UIDysonEditor window, MegaStructurePowerLabels? labels)
+    {
+        if (!labels.HasValue)
+        {
+            RestorePowerLabels();
+            return;
+        }
+
+        if (!EnsurePowerDescRefs(window))
+        {
+            return;
+        }
+
+        var value = labels.Value;
+        if (powerLabel2 != null) powerLabel2.text = value.Label2 ?? vanillaLabel2 ?? powerLabel2.text;
+        if (powerLabel3 != null) powerLabel3.text = value.Label3 ?? vanillaLabel3 ?? powerLabel3.text;
+        if (powerLabel4 != null) powerLabel4.text = value.Label4 ?? vanillaLabel4 ?? powerLabel4.text;
+        if (powerCircleLabel != null) powerCircleLabel.text = value.CircleLabel ?? vanillaCircleLabel ?? powerCircleLabel.text;
+        if (powerLegend4 != null) powerLegend4.SetActive(value.ShowLegend4 ?? vanillaLegend4Active);
+        powerLabelsApplied = true;
+    }
+
+    private static void RestorePowerLabels()
+    {
+        if (!powerLabelsApplied) return;
+        powerLabelsApplied = false;
+        if (powerLabel2 != null && vanillaLabel2 != null) powerLabel2.text = vanillaLabel2;
+        if (powerLabel3 != null && vanillaLabel3 != null) powerLabel3.text = vanillaLabel3;
+        if (powerLabel4 != null && vanillaLabel4 != null) powerLabel4.text = vanillaLabel4;
+        if (powerCircleLabel != null && vanillaCircleLabel != null) powerCircleLabel.text = vanillaCircleLabel;
+        if (powerLegend4 != null) powerLegend4.SetActive(vanillaLegend4Active);
+    }
+
+    private static bool EnsurePowerDescRefs(UIDysonEditor window)
+    {
+        var panelRoot = window?.controlPanel?.transform;
+        if (panelRoot == null) return false;
+        var root = panelRoot.Find("inspector/sphere-group/power-desc");
+        if (root == null) return false;
+        if (ReferenceEquals(cachedPowerDescRoot, root)) return true;
+
+        cachedPowerDescRoot = root;
+        powerLabel2 = root.Find("label-2")?.GetComponent<Text>();
+        powerLabel3 = root.Find("label-3")?.GetComponent<Text>();
+        powerLabel4 = root.Find("label-4")?.GetComponent<Text>();
+        powerCircleLabel = root.Find("Graph/cons-circle/label-c")?.GetComponent<Text>();
+        powerLegend4 = root.Find("label-4/legend-4")?.gameObject;
+        vanillaLabel2 = powerLabel2?.text;
+        vanillaLabel3 = powerLabel3?.text;
+        vanillaLabel4 = powerLabel4?.text;
+        vanillaCircleLabel = powerCircleLabel?.text;
+        vanillaLegend4Active = powerLegend4 == null || powerLegend4.activeSelf;
+        return true;
     }
 
     [HarmonyPostfix, HarmonyPatch(typeof(UIPowerGeneratorWindow), "_OnUpdate")]

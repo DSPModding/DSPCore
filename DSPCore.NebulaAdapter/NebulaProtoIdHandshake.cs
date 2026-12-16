@@ -117,9 +117,21 @@ internal static class NebulaProtoIdHandshake
         if (r.BaseStream.Position != size) throw new InvalidDataException("Trailing join settings.");
         foreach (var entry in imports)
         {
+            if (entry.Mod.ImportWhenWorldReady != null)
+            {
+                var deferred = new byte[entry.Length];
+                if (entry.Length > 0) Buffer.BlockCopy(frame, entry.Start, deferred, 0, entry.Length);
+                MultiplayerRuntime.QueueJoinState(entry.Mod.ModGuid, deferred);
+                continue;
+            }
+
             if (entry.Mod.ImportJoinState == null) continue;
             using var slice = new BinaryReader(new MemoryStream(frame, entry.Start, entry.Length, false));
-            try { entry.Mod.ImportJoinState(slice); }
+            try
+            {
+                entry.Mod.ImportJoinState(slice);
+                MultiplayerRuntime.MarkClientJoinStateImported(entry.Mod.ModGuid, entry.Mod.SkipIntoOtherSaveOnClient);
+            }
             catch (Exception ex)
             {
                 DspCore.Errors.ReportException(entry.Mod.ModGuid, ex);

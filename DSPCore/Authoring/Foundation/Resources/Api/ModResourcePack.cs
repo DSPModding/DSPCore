@@ -188,6 +188,25 @@ public sealed class ModResourcePack
         string? assetNamePrefix = null, UnityEngine.Material[]? materialOverrides = null) =>
         MountedBundleRuntime.Mount(OwnerModGuid, bundle, bundle?.name ?? string.Empty, virtualPathPrefix, assetNamePrefix, materialOverrides);
 
+    /// <summary>
+    /// 查找当前资源包或 DSPCore 已挂载的 AssetBundle 实例，避免重复调用 LoadFromFile。
+    /// Looks up a mounted AssetBundle for this pack or DSPCore to avoid calling LoadFromFile twice.
+    /// </summary>
+    public bool TryGetAssetBundle(string nameOrPath, out UnityEngine.AssetBundle? bundle)
+    {
+        if (!string.IsNullOrWhiteSpace(nameOrPath))
+        {
+            var resolved = ResolvePath(nameOrPath);
+            if (!string.Equals(resolved, nameOrPath, StringComparison.Ordinal) &&
+                MountedBundleRuntime.TryGetAssetBundle(resolved, out bundle))
+            {
+                return true;
+            }
+        }
+
+        return MountedBundleRuntime.TryGetAssetBundle(nameOrPath, out bundle);
+    }
+
     /// <summary>将本地目录及子目录中的 PNG 挂载到虚拟前缀。 Mounts PNGs from a local directory and its subdirectories under a virtual prefix.</summary>
     public VirtualIconMount MountIconDirectory(string directoryPath, string virtualPathPrefix)
     {

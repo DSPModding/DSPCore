@@ -30,7 +30,21 @@ internal static class SaveRuntime
         Lifecycle.RaiseNewGame();
         foreach (var registration in OrderedRegistrations())
         {
+            if (Multiplayer.IsClient && MultiplayerRuntime.ShouldSkipIntoOtherSaveOnClient(registration.ModGuid))
+            {
+                continue;
+            }
+
             SafeIntoOtherSave(registration);
+        }
+
+        if (Multiplayer.IsClient)
+        {
+            MultiplayerRuntime.FlushPendingJoinStates();
+        }
+        else
+        {
+            MultiplayerRuntime.ClearJoinStates();
         }
 
         RefreshSimulationModifiers();
@@ -468,6 +482,7 @@ internal static class SaveRuntimePatches
         if (!ReferenceEquals(__instance, GameMain.data)) return;
         MegaStructureSync.Teardown();
         MultiplayerRuntime.ClearPlanetLoads();
+        MultiplayerRuntime.ClearJoinStates();
         SaveRuntime.CloseLoadStream();
         EntityLifecycleRuntime.ClearAllState();
         PlanetLifecycleRuntime.ClearAllState();

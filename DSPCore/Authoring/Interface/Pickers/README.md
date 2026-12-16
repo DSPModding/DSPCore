@@ -59,3 +59,4 @@ Pickers.Open(new PickerRequest(
 - 自定义战利品页面按 `GridIndex` 所在页面扫描物品，沿用解锁与 `UILootFilter.showAll` 过滤，并同步扩容 `indexArray`、`stateArray`、`protoArray`、对应 `ComputeBuffer`、图标尺寸、`_Grid`/`_Rect` 材质参数和鼠标命中格。
 - `UIReplicatorWindow` 的自定义配方页面使用正数 `TabSlot.Value` 作为 `currentType`，刷新时按 `GridIndex` 扫描已解锁配方（沙盒直取模式忽略解锁），并同步扩容配方索引/状态数组、`ComputeBuffer`、材质参数、选区定位、鼠标命中和选中配方定位。
 - 制造器配方区和拾取筛选器会根据物品和配方的 `GridIndex` 扩展到 15 至 17 列。制造队列保留原来的 14 格。物品、配方、信号和信号标签选择器按各自内容计算列数。
+- `Pickers.OpenItem(position, onReturn, filter, ownerModGuid, showLocked)` 支持传入自定义物品过滤谓词 `Func<ItemProto, bool>`，会在 `UIItemPicker.RefreshIcons` 中自动过滤并在选择器关闭时清理，无需再为筛选物品单独挂接 `UIItemPicker` 补丁。

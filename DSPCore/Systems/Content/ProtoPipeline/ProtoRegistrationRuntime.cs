@@ -57,10 +57,14 @@ internal static class ProtoRegistrationRuntime
     private static void ExecutePhaseActions(CoreDataPhase phase)
     {
         var actions = DspCore.ProtoRegistration.GetActionsByPhase(phase);
-        auditor ??= new VanillaMutationAuditor(DspCore.Diagnostics, LDB.items?.dataArray ?? Array.Empty<ItemProto>(),
-            LDB.recipes?.dataArray ?? Array.Empty<RecipeProto>(), LDB.techs?.dataArray ?? Array.Empty<TechProto>(),
-            DspCore.ProtoRegistration.GetAll());
-        var audit = phase == CoreDataPhase.Data ? null : auditor;
+        if (phase != CoreDataPhase.PostLoad)
+        {
+            auditor ??= new VanillaMutationAuditor(DspCore.Diagnostics, LDB.items?.dataArray ?? Array.Empty<ItemProto>(),
+                LDB.recipes?.dataArray ?? Array.Empty<RecipeProto>(), LDB.techs?.dataArray ?? Array.Empty<TechProto>(),
+                DspCore.ProtoRegistration.GetAll());
+        }
+
+        var audit = phase is CoreDataPhase.DataUpdates or CoreDataPhase.DataFinalFixes ? auditor : null;
         if (actions.Count > 0) audit?.BeginPhase(actions);
         foreach (var action in actions)
         {
@@ -77,6 +81,84 @@ internal static class ProtoRegistrationRuntime
             audit?.AfterCallback(action);
         }
         if (phase == CoreDataPhase.DataFinalFixes) auditor = null;
+    }
+
+    internal static void RefreshVanillaProtos()
+    {
+        var registered = new HashSet<object>();
+        foreach (var entry in DspCore.ProtoRegistration.GetAll())
+        {
+            if (entry.Proto != null) registered.Add(entry.Proto);
+        }
+
+        PreloadOptionalLdbSet("milestones", registered);
+        PreloadOptionalLdbSet("journalPatterns", registered);
+        PreloadOptionalLdbSet("veins", registered);
+
+        var techs = LDB.techs?.dataArray;
+        if (techs != null)
+        {
+            for (var i = 0; i < techs.Length; i++)
+            {
+                var tech = techs[i];
+                if (tech != null && !registered.Contains(tech)) SafePreload(tech, "Preload");
+            }
+        }
+
+        var items = LDB.items?.dataArray;
+        if (items != null)
+        {
+            var recipesField = AccessTools.Field(typeof(ItemProto), "recipes");
+            var rawMatsField = AccessTools.Field(typeof(ItemProto), "rawMats");
+            for (var i = 0; i < items.Length; i++)
+            {
+                var item = items[i];
+                if (item == null) continue;
+                recipesField?.SetValue(item, null);
+                rawMatsField?.SetValue(item, null);
+            }
+
+            for (var i = 0; i < items.Length; i++)
+            {
+                var item = items[i];
+                if (item != null && !registered.Contains(item)) SafePreloadWithIndex(item, i);
+            }
+        }
+
+        var recipes = LDB.recipes?.dataArray;
+        if (recipes != null)
+        {
+            for (var i = 0; i < recipes.Length; i++)
+            {
+                var recipe = recipes[i];
+                if (recipe != null && !registered.Contains(recipe)) SafePreloadWithIndex(recipe, i);
+            }
+        }
+
+        if (techs != null)
+        {
+            for (var i = 0; i < techs.Length; i++)
+            {
+                var tech = techs[i];
+                if (tech != null && !registered.Contains(tech)) SafePreload(tech, "Preload2");
+            }
+        }
+    }
+
+    private static void PreloadOptionalLdbSet(string memberName, HashSet<object> registered)
+    {
+        var property = AccessTools.Property(typeof(LDB), memberName);
+        var set = property != null ? property.GetValue(null) : AccessTools.Field(typeof(LDB), memberName)?.GetValue(null);
+        if (set == null) return;
+        var dataArray = AccessTools.Field(set.GetType(), "dataArray")?.GetValue(set) as Array;
+        if (dataArray == null) return;
+        for (var i = 0; i < dataArray.Length; i++)
+        {
+            if (dataArray.GetValue(i) is Proto proto && !registered.Contains(proto))
+            {
+                SafePreload(proto, "Preload");
+            }
+        }
     }
 
     public static void RebuildDerivedCaches()
@@ -729,6 +811,7 @@ internal static class ProtoRegistrationRuntimePatches
         BuildBarRuntime.Apply();
         Stacks.Refresh();
         Proliferators.Refresh();
+        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.PostLoad);
         DiagnosticRuntime.RunPostLoadChecks();
     }
 }

@@ -104,3 +104,9 @@ if (Multiplayer.TryExportPlanetData("com.example.planet-state", planetId, out by
 `RegisterPlanetData` 默认手动请求。传入 `autoSyncOnPlanetLoad: true` 后，客户端开始加载星球时会自动请求该项数据。工厂就绪前，同一星球和请求 ID 只保留最后一次响应。加载完成时，DSPCore 先应用暂存数据，再通知 `OnPlanetLoadFinished` 订阅者。工厂已加载或当前没有加载请求时会立即导入。退出游戏或会话会清空暂存数据。
 
 用 `OnPlanetLoadRequest` 和 `OnPlanetLoadFinished` 订阅加载事件，卸载时向对应的 `Off` 方法传入原委托。见[联机示例](Examples/SoftPacketExample.cs)。
+
+## 双向状态变更、延迟入房导入与玩家状态查询
+
+- **双向状态变更原语**：使用 `Multiplayer.RegisterStateChange(packetId, guid, Func<BinaryReader, bool> apply)`（或 `mod.RegisterStateChange`）与 `Multiplayer.SendStateChange(packetId, write)`。客户端自动经主机中继，主机校验远端客户端身份并应用，回调返回 `true` 时自动转发给其余客户端，并内置防回环保护（处理远端请求期间 `SendStateChange` 自动跳过）。
+- **入房同步与 `IntoOtherSave` 保护**：默认情况下（`ModSyncDescriptor.SkipIntoOtherSaveOnClient = true`），若客户端在握手阶段已通过 `ImportJoinState` 导入数据，随后客户端触发 `GameData.NewGame` 时会自动跳过该模组本次的 `IntoOtherSave`，避免刚导入的联机数据被清空。若需要等星系创建完成后再应用主机数据，改用 `Multiplayer.RegisterModSyncWhenWorldReady(...)`（或 `mod.RegisterModSyncWhenWorldReady(...)`）：DSPCore 会在客户端先执行 `IntoOtherSave` 清理旧状态，再在星系就绪后立即触发 `ImportWhenWorldReady`，无需手写 `Update()` 轮询。
+- **只读玩家位置与状态查询**：使用 `Multiplayer.TryGetPlayerState(playerId, out MultiplayerPlayerState state)` 或 `Multiplayer.TryGetPlayerLocation(playerId, out planetId, out uPosition)` 查询已连接玩家的星球 ID、星系 ID、宇宙坐标与名称（由适配器实现 `IMultiplayerPlayerStateProvider` 提供，模组无需反射 Nebula 内部类）。

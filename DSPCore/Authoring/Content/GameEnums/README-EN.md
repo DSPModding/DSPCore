@@ -81,7 +81,7 @@ var registration = GameEnums.RegisterRecipeTypeMatcher((ERecipeType)12,
     type => type == ERecipeType.Assemble || (int)type == 9 || (int)type == 10);
 ```
 
-The picker and production calculations use the same matcher. The last registration for a machine type wins. Keep its handle until unload, then call `Dispose()`. Disposing an older registration leaves its replacement active.
+The picker, production calculations, and vanilla blueprint copy/paste/prebuild parameter checks (all 5 `BuildingParameters` recipe-type comparisons) use the same matcher. The last registration for a machine type wins. Keep its handle until unload, then call `Dispose()`. Disposing an older registration leaves its replacement active.
 
 ## Examples
 

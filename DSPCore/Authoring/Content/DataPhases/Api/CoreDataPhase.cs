@@ -22,5 +22,11 @@ public enum CoreDataPhase
     /// 最终修正阶段，适合在派生缓存重建前做收口。
     /// Final fix phase, suitable for final changes before derived caches are rebuilt.
     /// </summary>
-    DataFinalFixes = 3
+    DataFinalFixes = 3,
+
+    /// <summary>
+    /// 原型后置就绪阶段，在模型加载与全部 LDB 派生缓存重建完成后触发。
+    /// Post-load ready phase invoked after model loading and all LDB derived cache rebuilds complete.
+    /// </summary>
+    PostLoad = 4
 }

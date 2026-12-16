@@ -146,6 +146,7 @@ File names accept the same language codes as the registration methods. DSPCore r
 - It does not validate resource paths at registration time; consuming capabilities or systems must handle load failures, and `TryOpenRead(...)` / `TryReadBytes(...)` report success through their return value.
 - It does not actively load resource DLLs; `Pack(..., assembly: ...)` only records the default assembly, and resource DLLs must already be loaded into the current AppDomain.
 - It does not hot-reload player locale files. Restart the game after editing translation files.
+- `AssetBundle` instances mounted via `MountAssetBundle(...)` are exposed directly on the returned `VirtualIconMount.Bundle` and can be retrieved later with `ModResources.TryGetAssetBundle(nameOrPath, out bundle)` or `mod.TryGetAssetBundle(...)` by file name, full path, bundle name, or virtual prefix, avoiding duplicate `AssetBundle.LoadFromFile` calls or scanning `AssetBundle.GetAllLoadedAssetBundles()`.
 
 ## Examples
 

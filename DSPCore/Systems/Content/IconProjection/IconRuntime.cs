@@ -220,6 +220,42 @@ internal static class IconRuntime
         return bundle;
     }
 
+    internal static bool TryGetCachedBundle(string nameOrPath, out AssetBundle? bundle)
+    {
+        bundle = null;
+        if (string.IsNullOrWhiteSpace(nameOrPath)) return false;
+
+        try
+        {
+            var fullPath = Path.GetFullPath(nameOrPath);
+            if (AssetBundleCache.TryGetValue(fullPath, out bundle) && bundle != null)
+            {
+                return true;
+            }
+        }
+        catch
+        {
+            // Ignore malformed path strings and fall back to name lookup.
+        }
+
+        var targetName = Path.GetFileName(nameOrPath.Trim());
+        foreach (var entry in AssetBundleCache)
+        {
+            if (entry.Value == null) continue;
+            if (string.Equals(entry.Key, nameOrPath, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(Path.GetFileName(entry.Key), targetName, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(Path.GetFileNameWithoutExtension(entry.Key), targetName, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(entry.Value.name, nameOrPath, StringComparison.OrdinalIgnoreCase))
+            {
+                bundle = entry.Value;
+                return true;
+            }
+        }
+
+        bundle = null;
+        return false;
+    }
+
     internal static Sprite CreateSprite(Texture2D texture) =>
         Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), new Vector2(0.5f, 0.5f), 100f);
 

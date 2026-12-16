@@ -481,8 +481,14 @@ public sealed class PlanetFactory
 public struct BuildingParameters
 {
     public int[] parameters;
+    public ERecipeType recipeType;
 
     public bool CopyFromFactoryObject(int objectId, PlanetFactory factory)
+    {
+        return true;
+    }
+
+    public bool CopyFromBuildPreview(object preview)
     {
         return true;
     }
@@ -680,6 +686,11 @@ public static class DspCore
         Reset(Production, new ProductionRegistry());
         StackRuntime.ResetForTests();
         ProliferatorRuntime.ResetForTests();
+        MultiplayerRuntime.ClearPlanetLoads();
+        MultiplayerRuntime.ClearJoinStates();
+        MultiplayerSessionRegistry.NotifySessionChanged(MultiplayerSessionState.Inactive);
+        MountedBundleRuntime.ResetForTests();
+        NebulaAdapter.NebulaPlayerRoster.Players = null;
         StorageComponent.itemStackCount = null!;
         Cargo.Reset();
         Reset(Interop, new InteropRegistry());

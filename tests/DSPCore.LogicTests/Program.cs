@@ -114,6 +114,13 @@ internal static partial class Program
         Run("Model chain and shared builder recipe type", SharedContentDeclarations);
         Run("Multiplayer export failures and adapter snapshots", MultiplayerExports);
         Run("Incomplete Cargo tables and recovery", IncompleteCargoTables);
+        Run("DataPostLoad phase ordering and vanilla proto refresh", DataPostLoadPhaseAndVanillaRefresh);
+        Run("Mounted AssetBundle handle and TryGetAssetBundle lookup", MountedAssetBundleHandleLookup);
+        Run("BuildingParameters recipe-type matcher transpiler", BuildingParameterRecipeMatcherTranspiler);
+        Run("MegaStructure receiver product update and power label overrides", MegaStructureReceiverProductUpdateAndPowerLabels);
+        Run("Multiplayer RegisterStateChange and SendStateChange relay", MultiplayerStateChangeRelay);
+        Run("Multiplayer join-sync deferral and client IntoOtherSave guard", MultiplayerJoinSyncAndClientIntoOtherSave);
+        Run("Multiplayer read-only player state and location query", MultiplayerPlayerStateQuery);
 
         if (Failures.Count == 0)
         {

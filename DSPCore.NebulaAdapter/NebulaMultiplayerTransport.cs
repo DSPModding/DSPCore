@@ -4,7 +4,7 @@ using NebulaAPI;
 
 namespace DSPCore.NebulaAdapter;
 
-internal sealed class NebulaMultiplayerTransport : IMultiplayerSessionTransport
+internal sealed class NebulaMultiplayerTransport : IMultiplayerSessionTransport, IMultiplayerPlayerStateProvider
 {
     private readonly ManualLogSource logger;
 
@@ -47,6 +47,51 @@ internal sealed class NebulaMultiplayerTransport : IMultiplayerSessionTransport
 
     public ushort RemoteRequestAuthor =>
         IsHandlingRemoteRequest ? (ushort)NebulaModAPI.MultiplayerSession.Factories.PacketAuthor : (ushort)0;
+
+    public bool TryGetPlayerState(ushort playerId, out MultiplayerPlayerState state)
+    {
+        state = default;
+        if (playerId == 0 || !NebulaModAPI.IsMultiplayerActive)
+        {
+            return false;
+        }
+
+        var localData = NebulaModAPI.MultiplayerSession?.LocalPlayer?.Data;
+        if (localData != null && localData.PlayerId == playerId)
+        {
+            state = ToPlayerState(localData);
+            return true;
+        }
+
+        var players = NebulaPlayerRoster.Players;
+        if (players != null)
+        {
+            foreach (var pair in players.Connected)
+            {
+                var data = pair.Value?.Data;
+                if (data != null && data.PlayerId == playerId)
+                {
+                    state = ToPlayerState(data);
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static MultiplayerPlayerState ToPlayerState(NebulaAPI.GameState.IPlayerData data) =>
+        new(
+            data.PlayerId,
+            data.LocalPlanetId,
+            data.LocalStarId,
+            data.UPosition.x,
+            data.UPosition.y,
+            data.UPosition.z,
+            data.LocalPlanetPosition.x,
+            data.LocalPlanetPosition.y,
+            data.LocalPlanetPosition.z,
+            data.Username ?? string.Empty);
 
     public bool SendPacket(string packetId, byte[] payload, MultiplayerSendTarget target, int targetId)
     {

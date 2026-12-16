@@ -68,6 +68,7 @@ internal static class MultiplayerSessionRegistry
         state ??= MultiplayerSessionState.Inactive;
         session = state;
         if (!state.IsActive || !state.IsClient) MultiplayerRuntime.ClearPlanetLoads();
+        if (!state.IsActive) MultiplayerRuntime.ClearJoinStates();
         Invoke(SessionChangedHandlers, state, "session");
     }
 

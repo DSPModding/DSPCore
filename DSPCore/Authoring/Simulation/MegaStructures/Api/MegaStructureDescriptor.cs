@@ -12,6 +12,14 @@ public sealed record MegaStructureReceiverProduct(int ItemId, long ProductHeat, 
     internal int Id => ResolveItemId?.Invoke() ?? ItemId;
 }
 
+/// <summary>戴森球编辑器功率详情栏的可选标题覆写；空值保留原版文本。Optional label overrides for the Dyson editor power-desc panel; null preserves vanilla text.</summary>
+public readonly record struct MegaStructurePowerLabels(
+    string? Label2 = null,
+    string? Label3 = null,
+    string? Label4 = null,
+    string? CircleLabel = null,
+    bool? ShowLegend4 = null);
+
 /// <summary>按稳定键声明一种恒星巨构。Declares a stellar structure by stable key.</summary>
 public sealed record MegaStructureDescriptor(string Key, string OwnerModGuid, string DisplayNameKey)
 {
@@ -84,6 +92,9 @@ public sealed record MegaStructureDescriptor(string Key, string OwnerModGuid, st
     /// <summary>发电详情。Power details.</summary>
     public Func<DysonSphere, string>? FormatPowerDesc { get; init; }
 
-    /// <summary>编辑器目标或面板可见性变化。Editor target or panel visibility changed.</summary>
+    /// <summary>编辑器功率栏标题覆写，返回 null 时恢复原版标题。Optional power panel label overrides; returning null restores vanilla labels.</summary>
+    public Func<DysonSphere, MegaStructurePowerLabels?>? FormatPowerLabels { get; init; }
+
+    /// <summary>编辑器目标或面板可见性变化（优先使用全局 MegaStructures.OnEditorStarChanged 以避免按描述符重复接收）。Editor target or panel visibility changed (prefer static MegaStructures.OnEditorStarChanged to receive once).</summary>
     public Action<StarData?, bool>? OnEditorStarChanged { get; init; }
 }

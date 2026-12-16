@@ -37,6 +37,15 @@ public sealed partial class ProtoPhaseContext
     public ProtoAccessView Access { get; }
 
     /// <summary>
+    /// 重新预加载未被 DSPCore 注册的原版原型，便于原地修改原版数据后统一刷新派生字段。
+    /// Re-preloads vanilla protos not registered through DSPCore so in-place vanilla mutations refresh derived fields cleanly.
+    /// </summary>
+    public void RefreshVanillaProtos()
+    {
+        ProtoRegistrationRuntime.RefreshVanillaProtos();
+    }
+
+    /// <summary>
     /// 查找当前阶段可见物品原型。
     /// Finds an item proto visible in the current phase.
     /// </summary>

@@ -122,6 +122,40 @@ public sealed class ProtoRegistryFacade
     }
 
     /// <summary>
+    /// 注册一个 PostLoad 阶段回调，在模型挂载与全部 LDB 派生缓存重建完成后执行。
+    /// Registers a PostLoad phase callback executed after model loading and all derived LDB cache rebuilds complete.
+    /// </summary>
+    /// <param name="ownerModGuid">声明方模组 GUID。Declaring mod GUID.</param>
+    /// <param name="configure">阶段回调。Phase callback.</param>
+    /// <param name="priority">同阶段执行顺序，数值越小越早。Execution order within the phase; lower runs earlier.</param>
+    /// <param name="purpose">注册目的说明。Registration purpose.</param>
+    public void DataPostLoad(string ownerModGuid, Action<ProtoPhaseContext> configure, int priority = 0, string? purpose = null)
+    {
+        RegisterPhaseAction(ownerModGuid, CoreDataPhase.PostLoad, configure, priority, purpose);
+    }
+
+    /// <summary>
+    /// 注册一个带前后依赖约束的 PostLoad 阶段回调，在模型挂载与全部 LDB 派生缓存重建完成后执行。
+    /// Registers a PostLoad phase callback with before/after mod ordering constraints, executed after model loading and derived cache rebuilds.
+    /// </summary>
+    /// <param name="ownerModGuid">声明方模组 GUID。Declaring mod GUID.</param>
+    /// <param name="configure">阶段回调。Phase callback.</param>
+    /// <param name="after">必须先于当前回调执行的模组 GUID 列表。Mod GUIDs that should run before this callback.</param>
+    /// <param name="before">必须在当前回调之后执行的模组 GUID 列表。Mod GUIDs that should run after this callback.</param>
+    /// <param name="priority">无依赖约束时的排序优先级，数值越小越早。Tie-breaker priority; lower runs earlier.</param>
+    /// <param name="purpose">注册目的说明。Registration purpose.</param>
+    public void DataPostLoad(
+        string ownerModGuid,
+        Action<ProtoPhaseContext> configure,
+        IEnumerable<string>? after,
+        IEnumerable<string>? before = null,
+        int priority = 0,
+        string? purpose = null)
+    {
+        RegisterPhaseAction(ownerModGuid, CoreDataPhase.PostLoad, configure, after, before, priority, purpose);
+    }
+
+    /// <summary>
     /// 注册一个指定数据阶段的回调。
     /// Registers a callback for a specific data phase.
     /// </summary>

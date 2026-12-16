@@ -37,6 +37,35 @@ public static class MegaStructures
         MegaStructureRuntime.RestoreUnknown(descriptor);
     }
 
+    /// <summary>
+    /// 替换已注册巨构的接收器可选产品列表并刷新编辑器与接收器界面，便于跨模组平衡调整而无需强转数组。
+    /// Replaces the receiver product list of a registered structure and refreshes UI without casting internal arrays.
+    /// </summary>
+    public static bool UpdateReceiverProducts(
+        string key,
+        Func<IReadOnlyList<MegaStructureReceiverProduct>, IReadOnlyList<MegaStructureReceiverProduct>> transform)
+    {
+        if (transform == null) throw new ArgumentNullException(nameof(transform));
+        if (string.IsNullOrWhiteSpace(key) || key == VanillaDysonSphereKey || !Types.TryGetValue(key, out var existing))
+        {
+            return false;
+        }
+
+        var updatedProducts = transform(existing.ReceiverProducts) ?? Array.Empty<MegaStructureReceiverProduct>();
+        if (updatedProducts.Any(p => p == null || p.ProductHeat <= 0 || (p.ItemId is <= 0 or >= 12000) && p.ResolveItemId == null))
+        {
+            throw new ArgumentException("Updated receiver products contain an invalid item ID or heat value.", nameof(transform));
+        }
+
+        var copy = updatedProducts.ToArray();
+        var updated = existing with { ReceiverProducts = copy };
+        Types[key] = updated;
+        Ordered = Types.Values.OrderBy(x => x.Order).ThenBy(x => x.Key, StringComparer.Ordinal).ToArray();
+        Revision++;
+        MegaStructureRuntime.RefreshEditor();
+        return true;
+    }
+
     /// <summary>按显示顺序读取所有类型。Lists all types in display order.</summary>
     public static IReadOnlyList<MegaStructureDescriptor> GetAll() => Array.AsReadOnly(Ordered);
 

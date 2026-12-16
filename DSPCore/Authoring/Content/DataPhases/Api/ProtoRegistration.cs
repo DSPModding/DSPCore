@@ -82,6 +82,39 @@ public static class ProtoRegistration
     }
 
     /// <summary>
+    /// 注册一个 PostLoad 阶段回调，在模型挂载与全部 LDB 派生缓存重建完成后执行。
+    /// Registers a PostLoad phase callback executed after model loading and derived LDB cache rebuilds.
+    /// </summary>
+    public static void DataPostLoad(string ownerModGuid, Action<ProtoPhaseContext> configure, int priority = 0, string? purpose = null)
+    {
+        DspCore.ProtoRegistration.DataPostLoad(ownerModGuid, configure, priority, purpose);
+    }
+
+    /// <summary>
+    /// 注册一个带前后依赖约束的 PostLoad 阶段回调，在模型挂载与全部 LDB 派生缓存重建完成后执行。
+    /// Registers a PostLoad phase callback with before/after mod ordering constraints, executed after model loading and derived cache rebuilds.
+    /// </summary>
+    public static void DataPostLoad(
+        string ownerModGuid,
+        Action<ProtoPhaseContext> configure,
+        IEnumerable<string>? after,
+        IEnumerable<string>? before = null,
+        int priority = 0,
+        string? purpose = null)
+    {
+        DspCore.ProtoRegistration.DataPostLoad(ownerModGuid, configure, after, before, priority, purpose);
+    }
+
+    /// <summary>
+    /// 重新预加载未被 DSPCore 注册的原版原型，便于原地修改原版数据后统一刷新派生字段。
+    /// Re-preloads vanilla protos not registered through DSPCore so in-place vanilla mutations refresh derived fields cleanly.
+    /// </summary>
+    public static void RefreshVanillaProtos()
+    {
+        ProtoRegistrationRuntime.RefreshVanillaProtos();
+    }
+
+    /// <summary>
     /// 尝试把跨模组稳定标识符（modGuid:key）解析为运行时整数 ID。
     /// Tries to resolve a cross-mod stable identifier (modGuid:key) into a runtime integer ID.
     /// </summary>

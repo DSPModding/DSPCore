@@ -68,6 +68,38 @@ public sealed class ModContext
         bool clampBoundaryOvershoot = false, Func<bool>? isEnabled = null) =>
         Logistics.RegisterShipModifier(id, Guid, modifier, priority, clampBoundaryOvershoot, isEnabled);
 
+    /// <summary>为当前模组登记星际物流航程能耗修饰器。Registers an interstellar logistics trip energy modifier for this mod.</summary>
+    public IDisposable RegisterLogisticsTripEnergyModifier(string id, LogisticsTripEnergyModifier modifier, int priority = 0,
+        Func<bool>? isEnabled = null) =>
+        Logistics.RegisterTripEnergyModifier(id, Guid, modifier, priority, isEnabled);
+
+    /// <summary>为当前模组按优先级登记发射井弹药覆写。Registers a prioritized silo ammo override for this mod.</summary>
+    public void RegisterSiloAmmoOverride(string id, Func<DysonSphere, int, int, int> resolve, int priority = 0) =>
+        MegaStructures.RegisterSiloAmmoOverride(QualifySimulationKey(id), resolve, priority);
+
+    /// <summary>为当前模组按优先级登记弹射器弹药覆写。Registers a prioritized ejector ammo override for this mod.</summary>
+    public void RegisterEjectorAmmoOverride(string id, Func<DysonSphere, int, int, int> resolve, int priority = 0) =>
+        MegaStructures.RegisterEjectorAmmoOverride(QualifySimulationKey(id), resolve, priority);
+
+    /// <summary>为当前模组登记共享星图开关。Registers a shared starmap toggle for this mod.</summary>
+    public void RegisterStarmapToggle(string id, string labelKey, Action<bool> change) =>
+        MegaStructures.RegisterStarmapToggle(QualifySimulationKey(id), labelKey, change);
+
+    /// <summary>为当前模组登记共享星图悬停信息。Registers shared starmap cursor info for this mod.</summary>
+    public void RegisterStarmapCursorInfo(string id, Func<StarData, string> format) =>
+        MegaStructures.RegisterStarmapCursorInfo(QualifySimulationKey(id), format);
+
+    /// <summary>为当前模组登记性能监控采样条目。Registers a performance profiler entry for this mod.</summary>
+    public ProfilerSampleHandle RegisterProfilerEntry(string id, string displayName, string? parentId = null) =>
+        Diagnostics.RegisterProfilerEntry(QualifySimulationKey(id), Guid, displayName, parentId);
+
+    /// <summary>为当前模组注册扩展建造栏的自定义库存显示提供方。Registers a custom build-bar inventory display provider for this mod.</summary>
+    public bool RegisterInventoryDisplay(Func<int, int> getItemCount, Func<int, bool>? hasAnyItem = null)
+    {
+        if (getItemCount == null) throw new ArgumentNullException(nameof(getItemCount));
+        return InventoryDisplay.Register(Guid, getItemCount, hasAnyItem ?? (id => getItemCount(id) > 0));
+    }
+
     private string QualifySimulationKey(string key) => key.Contains(":") ? key : Guid + ":" + key;
 
     /// <summary>
@@ -99,6 +131,11 @@ public sealed class ModContext
         Action<BinaryReader>? importJoinState = null, Func<string, string, bool>? checkVersion = null) =>
         Multiplayer.RegisterModSync(Guid, version, exportJoinState, importJoinState, checkVersion);
 
+    /// <summary>注册本模组的联机版本与延迟至星系就绪后执行的加入设置导入。Registers this mod's multiplayer version and deferred world-ready join-state import.</summary>
+    public void RegisterModSyncWhenWorldReady(string version, Action<BinaryWriter>? exportJoinState = null,
+        Action<BinaryReader>? importWhenWorldReady = null, Func<string, string, bool>? checkVersion = null) =>
+        Multiplayer.RegisterModSyncWhenWorldReady(Guid, version, exportJoinState, importWhenWorldReady, checkVersion);
+
     /// <summary>加载模组的独立资源 DLL 并挂载匹配的 PNG。 Loads a standalone resource DLL for this mod and mounts matching PNGs.</summary>
     public VirtualIconMount MountResourceAssembly(string dllPathOrFileName, string resourcePrefix, string virtualPathPrefix) =>
         Resources.MountResourceAssembly(dllPathOrFileName, resourcePrefix, virtualPathPrefix);
@@ -110,6 +147,15 @@ public sealed class ModContext
     /// <summary>为模组挂载 AB 包中的精灵和纹理。 Mounts AssetBundle sprites and textures for this mod.</summary>
     public VirtualIconMount MountAssetBundle(string bundlePath, string virtualPathPrefix, string? assetNamePrefix = null) =>
         Resources.MountAssetBundle(bundlePath, virtualPathPrefix, assetNamePrefix);
+
+    /// <summary>为模组挂载 AB 包并可选覆盖预制体共享材质。Mounts an AssetBundle for this mod with optional prefab material overrides.</summary>
+    public VirtualIconMount MountAssetBundle(string bundlePath, string virtualPathPrefix, string? assetNamePrefix,
+        UnityEngine.Material[]? materialOverrides) =>
+        Resources.MountAssetBundle(bundlePath, virtualPathPrefix, assetNamePrefix, materialOverrides);
+
+    /// <summary>查找本模组或 DSPCore 已挂载的 AssetBundle 实例，避免重复 LoadFromFile。Looks up a mounted AssetBundle to avoid duplicate LoadFromFile calls.</summary>
+    public bool TryGetAssetBundle(string nameOrPath, out UnityEngine.AssetBundle? bundle) =>
+        Resources.TryGetAssetBundle(nameOrPath, out bundle);
 
     /// <summary>为模组挂载本地目录中的 PNG。 Mounts PNGs from a local directory for this mod.</summary>
     public VirtualIconMount MountIconDirectory(string directoryPath, string virtualPathPrefix) =>
@@ -243,6 +289,20 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// 注册 PostLoad 阶段回调，在模型挂载与全部 LDB 派生缓存重建完成后执行。
+    /// Registers a PostLoad phase callback executed after model loading and derived LDB cache rebuilds complete.
+    /// </summary>
+    public void DataPostLoad(
+        Action<ProtoPhaseContext> configure,
+        IEnumerable<string>? after = null,
+        IEnumerable<string>? before = null,
+        int priority = 0,
+        string? purpose = null)
+    {
+        ProtoRegistration.DataPostLoad(Guid, configure, after, before, priority, purpose);
+    }
+
+    /// <summary>
     /// 注册当前模组的设置页上下文。
     /// Registers an option page context for this mod.
     /// </summary>
@@ -321,6 +381,32 @@ public sealed class ModContext
         CoreLoadOrder loadOrder = CoreLoadOrder.Postload)
     {
         Saves.Register(Guid, export, import, intoOtherSave, loadOrder);
+    }
+
+    /// <summary>
+    /// 注册委托式存档处理器，并可选接入旧版 .moddsv 侧车回退导入。
+    /// Registers a delegate-based save handler with optional legacy .moddsv sidecar fallback import.
+    /// </summary>
+    public void Save(
+        Action<BinaryWriter> export,
+        Action<BinaryReader> import,
+        Action intoOtherSave,
+        CoreLoadOrder loadOrder,
+        DspModSaveImport? legacyDspModSaveImport)
+    {
+        Saves.Register(Guid, export, import, intoOtherSave, loadOrder, legacyDspModSaveImport);
+    }
+
+    /// <summary>
+    /// 注册实现 ICoreSaveHandler 的存档处理器，并可选接入旧版 .moddsv 侧车回退导入。
+    /// Registers an ICoreSaveHandler with optional legacy .moddsv sidecar fallback import.
+    /// </summary>
+    public void Save(
+        ICoreSaveHandler handler,
+        CoreLoadOrder loadOrder = CoreLoadOrder.Postload,
+        DspModSaveImport? legacyDspModSaveImport = null)
+    {
+        Saves.Register(Guid, handler, loadOrder, legacyDspModSaveImport);
     }
 
     /// <summary>
@@ -505,6 +591,15 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// 注册带发送方上下文的联机数据包处理器。
+    /// Registers a sender-aware multiplayer packet handler.
+    /// </summary>
+    public void RegisterPacket(string packetId, Action<byte[], MultiplayerPacketContext> handler)
+    {
+        Multiplayer.RegisterPacket(packetId, Guid, handler);
+    }
+
+    /// <summary>
     /// 注册联机主机转发包。
     /// Registers a multiplayer host relay handler.
     /// </summary>
@@ -514,12 +609,48 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// 注册带发送方上下文的联机主机转发包处理器。
+    /// Registers a sender-aware multiplayer host relay handler.
+    /// </summary>
+    public void RegisterHostRelay(string packetId, Action<byte[], MultiplayerPacketContext> handleOnHost)
+    {
+        Multiplayer.RegisterHostRelay(packetId, Guid, handleOnHost);
+    }
+
+    /// <summary>
+    /// 注册双向联机状态变更同步（主机通过后自动转发给其余客户端）。
+    /// Registers bidirectional multiplayer state-change sync (automatically relayed by the host to other clients when accepted).
+    /// </summary>
+    public void RegisterStateChange(string packetId, Func<BinaryReader, bool> apply)
+    {
+        Multiplayer.RegisterStateChange(packetId, Guid, apply);
+    }
+
+    /// <summary>
+    /// 注册无条件转发的双向联机状态变更同步。
+    /// Registers bidirectional multiplayer state-change sync that always relays host-applied changes to other clients.
+    /// </summary>
+    public void RegisterStateChange(string packetId, Action<BinaryReader> apply)
+    {
+        Multiplayer.RegisterStateChange(packetId, Guid, apply);
+    }
+
+    /// <summary>
     /// 注册联机星球数据同步请求。
     /// Registers a multiplayer planet data sync request.
     /// </summary>
     public void RegisterPlanetData(string requestId, Func<int, byte[]> exportPlanetData, Action<int, byte[]> importPlanetData)
     {
         Multiplayer.RegisterPlanetData(requestId, Guid, exportPlanetData, importPlanetData);
+    }
+
+    /// <summary>
+    /// 注册联机星球数据同步请求，并可选在客户端加载星球时自动请求。
+    /// Registers a multiplayer planet data sync request with optional automatic requests on client planet load.
+    /// </summary>
+    public void RegisterPlanetData(string requestId, Func<int, byte[]> exportPlanetData, Action<int, byte[]> importPlanetData, bool autoSyncOnPlanetLoad)
+    {
+        Multiplayer.RegisterPlanetData(requestId, Guid, exportPlanetData, importPlanetData, autoSyncOnPlanetLoad);
     }
 
     internal static ModContext FromPlugin(BaseUnityPlugin plugin, string? assetsSubdir)
