@@ -121,6 +121,7 @@ internal static partial class Program
         Run("Multiplayer RegisterStateChange and SendStateChange relay", MultiplayerStateChangeRelay);
         Run("Multiplayer join-sync deferral and client IntoOtherSave guard", MultiplayerJoinSyncAndClientIntoOtherSave);
         Run("Multiplayer read-only player state and location query", MultiplayerPlayerStateQuery);
+        Run("Options typed ConfigEntry coexistence, BindExisting and Double precision", OptionTypedCoexistenceAndBindExisting);
 
         if (Failures.Count == 0)
         {

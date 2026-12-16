@@ -14,7 +14,7 @@ namespace DSPCore;
 /// <summary>
 /// DSPCore 自定义窗口的基础布局、控件创建和刷新框架。
 /// </summary>
-public class UiWindow : ManualBehaviour {
+public partial class UiWindow : ManualBehaviour {
     private const int MinFontSize = 15;
     private float _maxX;
     protected float MaxY;

@@ -1,5 +1,5 @@
 #nullable disable
-﻿using System;
+using System;
 using BepInEx.Configuration;
 using UnityEngine;
 using UnityEngine.UI;
@@ -10,7 +10,8 @@ namespace DSPCore;
 
 // UiCheckBox modified from LSTM: https://github.com/hetima/DSP_LSTM/blob/main/LSTM/UiCheckBox.cs
 /// <summary>
-/// 勾选框
+/// 勾选框控件。
+/// Checkbox control with optional ConfigEntry or OptionEntry two-way binding.
 /// </summary>
 public class UiCheckBox : MonoBehaviour {
     public RectTransform rectTrans;
@@ -43,12 +44,22 @@ public class UiCheckBox : MonoBehaviour {
     }
 
     protected void OnDestroy() {
-        if (_config != null) _config.SettingChanged -= _configChanged;
+        if (_config != null && _configChanged != null) _config.SettingChanged -= _configChanged;
+        if (_option != null && _optionChanged != null) _option.Changed -= _optionChanged;
     }
 
     public static UiCheckBox CreateCheckBox(float x, float y, RectTransform parent, ConfigEntry<bool> config,
         string label = "", int fontSize = 15) {
         return CreateCheckBox(x, y, parent, config.Value, label, fontSize).WithConfigEntry(config);
+    }
+
+    /// <summary>
+    /// 创建并双向绑定到 DSPCore 响应式布尔配置项的勾选框。
+    /// Creates a checkbox two-way bound to a reactive DSPCore boolean option entry.
+    /// </summary>
+    public static UiCheckBox CreateCheckBox(float x, float y, RectTransform parent, OptionEntry<bool> option,
+        string label = "", int fontSize = 15, Action<bool> onChanged = null) {
+        return CreateCheckBox(x, y, parent, option.Value, label, fontSize).WithOptionEntry(option, onChanged);
     }
 
     public static UiCheckBox CreateCheckBox(float x, float y, RectTransform parent, bool check, string label = "",
@@ -120,16 +131,52 @@ public class UiCheckBox : MonoBehaviour {
     private EventHandler _configChanged;
     private Action _checkedChanged;
     private ConfigEntry<bool> _config;
+    private OptionEntry<bool> _option;
+    private Action<bool> _optionChanged;
 
     public void SetConfigEntry(ConfigEntry<bool> config) {
-        if (_checkedChanged != null) OnChecked -= _checkedChanged;
-        if (_configChanged != null) config.SettingChanged -= _configChanged;
-
+        UnbindAll();
         _config = config;
-        _checkedChanged = () => config.Value = !config.Value;
+        Checked = config.Value;
+        _checkedChanged = () => config.Value = Checked;
         OnChecked += _checkedChanged;
         _configChanged = (_, _) => Checked = config.Value;
         config.SettingChanged += _configChanged;
+    }
+
+    /// <summary>
+    /// 将勾选框双向绑定到 DSPCore 响应式布尔配置项，并在控件销毁时自动退订。
+    /// Two-way binds this checkbox to a DSPCore reactive boolean option entry and unsubscribes on destroy.
+    /// </summary>
+    public void SetOptionEntry(OptionEntry<bool> option, Action<bool> onChanged = null) {
+        UnbindAll();
+        if (option == null) return;
+        _option = option;
+        Checked = option.Value;
+        _checkedChanged = () => option.Value = Checked;
+        OnChecked += _checkedChanged;
+        _optionChanged = value => {
+            Checked = value;
+            onChanged?.Invoke(value);
+        };
+        option.Changed += _optionChanged;
+    }
+
+    private void UnbindAll() {
+        if (_checkedChanged != null) {
+            OnChecked -= _checkedChanged;
+            _checkedChanged = null;
+        }
+        if (_config != null && _configChanged != null) {
+            _config.SettingChanged -= _configChanged;
+            _config = null;
+            _configChanged = null;
+        }
+        if (_option != null && _optionChanged != null) {
+            _option.Changed -= _optionChanged;
+            _option = null;
+            _optionChanged = null;
+        }
     }
 
     public UiCheckBox WithLabelText(string val) {
@@ -160,6 +207,15 @@ public class UiCheckBox : MonoBehaviour {
 
     public UiCheckBox WithConfigEntry(ConfigEntry<bool> config) {
         SetConfigEntry(config);
+        return this;
+    }
+
+    /// <summary>
+    /// 链式绑定到 DSPCore 响应式布尔配置项。
+    /// Fluently two-way binds this checkbox to a DSPCore reactive boolean option entry.
+    /// </summary>
+    public UiCheckBox WithOptionEntry(OptionEntry<bool> option, Action<bool> onChanged = null) {
+        SetOptionEntry(option, onChanged);
         return this;
     }
 

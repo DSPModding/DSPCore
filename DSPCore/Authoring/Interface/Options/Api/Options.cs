@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using BepInEx.Configuration;
 
 namespace DSPCore;
 
@@ -155,6 +156,39 @@ public static class Options
         var metadata = ui ?? OptionUi.Empty;
         RegisterOwned(metadata.OwnerModGuid, section, key, defaultValue.ToString(CultureInfo.InvariantCulture), description, metadata.PageId, OptionValueKind.Float, metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset);
         return ParseFloat(DspCore.Options.GetStringForOwner(metadata.OwnerModGuid, section, key), defaultValue);
+    }
+
+    /// <summary>
+    /// 注册并读取一个双精度浮点配置项。
+    /// Registers and reads a double-precision floating-point option.
+    /// </summary>
+    /// <param name="section">配置分区。Config section.</param>
+    /// <param name="key">配置键。Config key.</param>
+    /// <param name="defaultValue">默认值。Default value.</param>
+    /// <param name="description">配置说明。Config description.</param>
+    /// <param name="pageId">可选设置页面 ID。Optional settings page ID.</param>
+    /// <returns>当前双精度浮点值。Current double-precision value.</returns>
+    public static double Double(string section, string key, double defaultValue, string description, string? pageId = null)
+    {
+        Register(section, key, defaultValue.ToString("R", CultureInfo.InvariantCulture), description, pageId, OptionValueKind.Double);
+        return GetDouble(section, key, defaultValue);
+    }
+
+    /// <summary>
+    /// 注册并读取一个带展示元数据的双精度浮点配置项。
+    /// Registers and reads a double-precision floating-point option with presentation metadata.
+    /// </summary>
+    /// <param name="section">配置分区。Config section.</param>
+    /// <param name="key">配置键。Config key.</param>
+    /// <param name="defaultValue">默认值。Default value.</param>
+    /// <param name="description">配置说明。Config description.</param>
+    /// <param name="ui">展示元数据。Presentation metadata.</param>
+    /// <returns>当前双精度浮点值。Current double-precision value.</returns>
+    public static double Double(string section, string key, double defaultValue, string description, OptionUi? ui)
+    {
+        var metadata = ui ?? OptionUi.Empty;
+        RegisterOwned(metadata.OwnerModGuid, section, key, defaultValue.ToString("R", CultureInfo.InvariantCulture), description, metadata.PageId, OptionValueKind.Double, metadata.DisplayName, order: metadata.Order, canReset: metadata.CanReset);
+        return ParseDouble(DspCore.Options.GetStringForOwner(metadata.OwnerModGuid, section, key), defaultValue);
     }
 
     /// <summary>
@@ -362,6 +396,39 @@ public static class Options
             order: metadata.Order,
             canReset: metadata.CanReset);
         var value = ParseFloat(DspCore.Options.GetStringForOwner(metadata.OwnerModGuid, section, key), defaultValue);
+        return Math.Min(maximum, Math.Max(minimum, value));
+    }
+
+    /// <summary>
+    /// 注册并读取一个双精度浮点范围配置项。
+    /// Registers and reads a double-precision floating-point range option.
+    /// </summary>
+    public static double DoubleRange(
+        string section,
+        string key,
+        double defaultValue,
+        string description,
+        double minimum,
+        double maximum,
+        OptionUi? ui = null,
+        double step = 0d)
+    {
+        var metadata = ui ?? OptionUi.Empty;
+        RegisterOwned(
+            metadata.OwnerModGuid,
+            section,
+            key,
+            defaultValue.ToString("R", CultureInfo.InvariantCulture),
+            description,
+            metadata.PageId,
+            OptionValueKind.DoubleRange,
+            metadata.DisplayName,
+            minimum: (float)minimum,
+            maximum: (float)maximum,
+            step: (float)step,
+            order: metadata.Order,
+            canReset: metadata.CanReset);
+        var value = ParseDouble(DspCore.Options.GetStringForOwner(metadata.OwnerModGuid, section, key), defaultValue);
         return Math.Min(maximum, Math.Max(minimum, value));
     }
 
@@ -726,6 +793,19 @@ public static class Options
     }
 
     /// <summary>
+    /// 获取双精度浮点配置值。
+    /// Gets a double-precision floating-point option value.
+    /// </summary>
+    /// <param name="section">配置分区。Config section.</param>
+    /// <param name="key">配置键。Config key.</param>
+    /// <param name="fallback">解析失败时的默认值。Fallback used when parsing fails.</param>
+    /// <returns>当前双精度浮点值。Current double-precision value.</returns>
+    public static double GetDouble(string section, string key, double fallback = 0d)
+    {
+        return DspCore.Options.GetDouble(section, key, fallback);
+    }
+
+    /// <summary>
     /// 为指定配置分区绑定模组独立的 BepInEx ConfigFile，使该分区配置写入模组自身的 .cfg 文件。
     /// Binds a dedicated BepInEx ConfigFile to a section so its options persist in the mod's own .cfg file.
     /// </summary>
@@ -880,6 +960,199 @@ public static class Options
     }
 
     /// <summary>
+    /// 注册并返回一个响应式双精度浮点配置句柄。
+    /// Registers and returns a reactive double-precision floating-point option handle.
+    /// </summary>
+    public static OptionEntry<double> BindDouble(string section, string key, double defaultValue, string description, OptionUi? ui = null)
+    {
+        Double(section, key, defaultValue, description, ui);
+        return new OptionEntry<double>(
+            ui?.OwnerModGuid ?? string.Empty,
+            section,
+            key,
+            defaultValue,
+            raw => ParseDouble(raw, defaultValue),
+            value => value.ToString("R", CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    /// 注册并返回一个响应式双精度浮点范围配置句柄。
+    /// Registers and returns a reactive double-precision floating-point-range option handle.
+    /// </summary>
+    public static OptionEntry<double> BindDoubleRange(
+        string section,
+        string key,
+        double defaultValue,
+        string description,
+        double minimum,
+        double maximum,
+        OptionUi? ui = null,
+        double step = 0d)
+    {
+        DoubleRange(section, key, defaultValue, description, minimum, maximum, ui, step);
+        return new OptionEntry<double>(
+            ui?.OwnerModGuid ?? string.Empty,
+            section,
+            key,
+            defaultValue,
+            raw =>
+            {
+                var parsed = ParseDouble(raw, defaultValue);
+                return Math.Min(maximum, Math.Max(minimum, parsed));
+            },
+            value => Math.Min(maximum, Math.Max(minimum, value)).ToString("R", CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    /// 直接托管已有的强类型 BepInEx ConfigEntry 并接入 DSPCore 设置页，无需重复绑定或转为字符串类型。
+    /// Hosts an existing strongly-typed BepInEx ConfigEntry directly in the DSPCore settings page without rebinding or string-type conflicts.
+    /// </summary>
+    /// <typeparam name="T">配置值类型。Option value type.</typeparam>
+    /// <param name="entry">已绑定的 BepInEx 配置项。Existing BepInEx config entry.</param>
+    /// <param name="ui">可选展示元数据。Optional presentation metadata.</param>
+    /// <returns>与原配置项双向同步的响应式句柄。Reactive handle synchronized directly with the existing config entry.</returns>
+    public static OptionEntry<T> BindExisting<T>(ConfigEntry<T> entry, OptionUi? ui = null)
+    {
+        if (entry == null) throw new ArgumentNullException(nameof(entry));
+        var metadata = ui ?? OptionUi.Empty;
+        var owner = OptionRegistry.NormalizeOwner(metadata.OwnerModGuid);
+        var section = entry.Definition.Section;
+        var key = entry.Definition.Key;
+        var description = entry.Description?.Description ?? string.Empty;
+        var defaultTyped = entry.DefaultValue is T typedDefault ? typedDefault : entry.Value;
+        var defaultText = FormatTypedValue(defaultTyped);
+        var (kind, choices) = InferKind(typeof(T));
+
+        OptionRuntime.BindExisting(owner, section, key, entry);
+        DspCore.Options.Register(new OptionDescriptor(section, key, defaultText, description, metadata.PageId, kind, metadata.DisplayName, choices)
+        {
+            OwnerModGuid = owner,
+            Order = metadata.Order,
+            CanReset = metadata.CanReset,
+            ApplyImmediately = metadata.ApplyImmediately
+        });
+
+        return new OptionEntry<T>(
+            owner,
+            section,
+            key,
+            defaultTyped,
+            raw => ParseTypedValue(raw, defaultTyped),
+            FormatTypedValue);
+    }
+
+    /// <summary>
+    /// 直接托管已有的整数 ConfigEntry 并以滑条范围控件接入 DSPCore 设置页。
+    /// Hosts an existing integer ConfigEntry in the DSPCore settings page as a range slider.
+    /// </summary>
+    public static OptionEntry<int> BindExisting(ConfigEntry<int> entry, int minimum, int maximum, OptionUi? ui = null, int step = 1)
+    {
+        if (entry == null) throw new ArgumentNullException(nameof(entry));
+        var metadata = ui ?? OptionUi.Empty;
+        var owner = OptionRegistry.NormalizeOwner(metadata.OwnerModGuid);
+        var section = entry.Definition.Section;
+        var key = entry.Definition.Key;
+        var description = entry.Description?.Description ?? string.Empty;
+        var defaultTyped = entry.DefaultValue is int typedDefault ? typedDefault : entry.Value;
+
+        OptionRuntime.BindExisting(owner, section, key, entry);
+        DspCore.Options.Register(new OptionDescriptor(section, key, defaultTyped.ToString(CultureInfo.InvariantCulture), description,
+            metadata.PageId, OptionValueKind.IntRange, metadata.DisplayName, Minimum: minimum, Maximum: maximum, Step: Math.Max(1, step))
+        {
+            OwnerModGuid = owner,
+            Order = metadata.Order,
+            CanReset = metadata.CanReset,
+            ApplyImmediately = metadata.ApplyImmediately
+        });
+
+        return new OptionEntry<int>(
+            owner,
+            section,
+            key,
+            defaultTyped,
+            raw =>
+            {
+                var parsed = int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : defaultTyped;
+                return Math.Min(maximum, Math.Max(minimum, parsed));
+            },
+            value => Math.Min(maximum, Math.Max(minimum, value)).ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    /// 直接托管已有的单精度浮点 ConfigEntry 并以滑条范围控件接入 DSPCore 设置页。
+    /// Hosts an existing float ConfigEntry in the DSPCore settings page as a range slider.
+    /// </summary>
+    public static OptionEntry<float> BindExisting(ConfigEntry<float> entry, float minimum, float maximum, OptionUi? ui = null, float step = 0f)
+    {
+        if (entry == null) throw new ArgumentNullException(nameof(entry));
+        var metadata = ui ?? OptionUi.Empty;
+        var owner = OptionRegistry.NormalizeOwner(metadata.OwnerModGuid);
+        var section = entry.Definition.Section;
+        var key = entry.Definition.Key;
+        var description = entry.Description?.Description ?? string.Empty;
+        var defaultTyped = entry.DefaultValue is float typedDefault ? typedDefault : entry.Value;
+
+        OptionRuntime.BindExisting(owner, section, key, entry);
+        DspCore.Options.Register(new OptionDescriptor(section, key, defaultTyped.ToString("R", CultureInfo.InvariantCulture), description,
+            metadata.PageId, OptionValueKind.FloatRange, metadata.DisplayName, Minimum: minimum, Maximum: maximum, Step: step)
+        {
+            OwnerModGuid = owner,
+            Order = metadata.Order,
+            CanReset = metadata.CanReset,
+            ApplyImmediately = metadata.ApplyImmediately
+        });
+
+        return new OptionEntry<float>(
+            owner,
+            section,
+            key,
+            defaultTyped,
+            raw =>
+            {
+                var parsed = ParseFloat(raw, defaultTyped);
+                return Math.Min(maximum, Math.Max(minimum, parsed));
+            },
+            value => Math.Min(maximum, Math.Max(minimum, value)).ToString("R", CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    /// 直接托管已有的双精度浮点 ConfigEntry 并以滑条范围控件接入 DSPCore 设置页。
+    /// Hosts an existing double ConfigEntry in the DSPCore settings page as a range slider.
+    /// </summary>
+    public static OptionEntry<double> BindExisting(ConfigEntry<double> entry, double minimum, double maximum, OptionUi? ui = null, double step = 0d)
+    {
+        if (entry == null) throw new ArgumentNullException(nameof(entry));
+        var metadata = ui ?? OptionUi.Empty;
+        var owner = OptionRegistry.NormalizeOwner(metadata.OwnerModGuid);
+        var section = entry.Definition.Section;
+        var key = entry.Definition.Key;
+        var description = entry.Description?.Description ?? string.Empty;
+        var defaultTyped = entry.DefaultValue is double typedDefault ? typedDefault : entry.Value;
+
+        OptionRuntime.BindExisting(owner, section, key, entry);
+        DspCore.Options.Register(new OptionDescriptor(section, key, defaultTyped.ToString("R", CultureInfo.InvariantCulture), description,
+            metadata.PageId, OptionValueKind.DoubleRange, metadata.DisplayName, Minimum: (float)minimum, Maximum: (float)maximum, Step: (float)step)
+        {
+            OwnerModGuid = owner,
+            Order = metadata.Order,
+            CanReset = metadata.CanReset,
+            ApplyImmediately = metadata.ApplyImmediately
+        });
+
+        return new OptionEntry<double>(
+            owner,
+            section,
+            key,
+            defaultTyped,
+            raw =>
+            {
+                var parsed = ParseDouble(raw, defaultTyped);
+                return Math.Min(maximum, Math.Max(minimum, parsed));
+            },
+            value => Math.Min(maximum, Math.Max(minimum, value)).ToString("R", CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
     /// 获取枚举配置值。
     /// Gets an enumeration option value.
     /// </summary>
@@ -918,5 +1191,67 @@ public static class Options
         }
 
         return float.TryParse(text, out var value) ? value : fallback;
+    }
+
+    private static double ParseDouble(string text, double fallback)
+    {
+        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var invariantValue))
+        {
+            return invariantValue;
+        }
+
+        return double.TryParse(text, out var value) ? value : fallback;
+    }
+
+    private static (OptionValueKind Kind, string[]? Choices) InferKind(Type type)
+    {
+        if (type == typeof(bool)) return (OptionValueKind.Bool, null);
+        if (type == typeof(int)) return (OptionValueKind.Int, null);
+        if (type == typeof(float)) return (OptionValueKind.Float, null);
+        if (type == typeof(double)) return (OptionValueKind.Double, null);
+        if (type.IsEnum) return (OptionValueKind.Enum, System.Enum.GetNames(type));
+        return (OptionValueKind.String, null);
+    }
+
+    private static string FormatTypedValue<T>(T value)
+    {
+        return value switch
+        {
+            null => string.Empty,
+            double d => d.ToString("R", CultureInfo.InvariantCulture),
+            float f => f.ToString("R", CultureInfo.InvariantCulture),
+            IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
+            _ => value.ToString() ?? string.Empty
+        };
+    }
+
+    private static T ParseTypedValue<T>(string raw, T fallback)
+    {
+        var type = typeof(T);
+        if (type == typeof(string)) return (T)(object)(raw ?? string.Empty);
+        if (type == typeof(bool)) return bool.TryParse(raw, out var b) ? (T)(object)b : fallback;
+        if (type == typeof(int)) return int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var i) ? (T)(object)i : fallback;
+        if (type == typeof(float)) return (T)(object)ParseFloat(raw, fallback is float ff ? ff : 0f);
+        if (type == typeof(double)) return (T)(object)ParseDouble(raw, fallback is double dd ? dd : 0d);
+        if (type.IsEnum)
+        {
+            try
+            {
+                return (T)System.Enum.Parse(type, raw, ignoreCase: true);
+            }
+            catch
+            {
+                return fallback;
+            }
+        }
+
+        try
+        {
+            return (T)Convert.ChangeType(raw, type, CultureInfo.InvariantCulture);
+        }
+        catch
+        {
+            return fallback;
+        }
     }
 }

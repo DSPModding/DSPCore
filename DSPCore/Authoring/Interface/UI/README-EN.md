@@ -26,31 +26,32 @@ It does not provide concrete business pages. A mod's own pages, navigation, unlo
 
 Mods still decide when to create a window, when to open it, and what the window displays.
 
-## Capability: Tabbed Windows
+## Capability: Multi-Style Window Templates (`UiTabbedWindow` / `UiStatWindow`)
 
-`UiTabbedWindow` provides a common tabbed window shell:
+DSPCore provides reusable window shells that mods can inherit and open in-game:
 
-- Tab buttons.
-- Tab content containers.
-- Selection, visibility, and refresh hooks.
+- `UiWindow`: plain base window shell.
+- `UiTabbedWindow`: collapsible left grouped-tab window shell.
+- `UiStatWindow`: vanilla statistics-panel (P-panel) style shell with dual-axis top-category and left-subpage navigation, draggable top bar with click suppression, native highlight transitions and click audio, lazy page build and per-frame updates, plus `JumpToPage`, `JumpToCategory`, and `TryGetCurrentPageRoute`.
 
-It only handles generic tabs inside a custom window. It is not the same as item, recipe, or replicator tabs in the game UI; those remain owned by the `Tabs` capability.
+These handle generic in-window navigation and are separate from item/recipe/replicator tabs owned by the `Tabs` capability.
 
-## Capability: Base Controls
+## Capability: Base Controls And Reactive Option Binding
 
 Current control wrappers include:
 
 - `UiCheckButton`
-- `UiCheckBox`
-- `UiComboBox`
+- `UiCheckBox` (supports `ConfigEntry<bool>` and `OptionEntry<bool>` two-way binding)
+- `UiComboBox` (supports `ConfigEntry<int>`, `OptionEntry<int>`, and `OptionEntry<TEnum>` two-way binding)
 - `UiCornerComboBox`
 - `UiFlatButton`
 - `UiImageButton`
 - `UiImageButtonGroup`
+- `UiProgressBar` (rounded horizontal progress bar with `GridDsl.ProgressBarNode` and `UiPageLayout.CreateProgressBar`)
 - `UiSideSlider`
 - `UiSlider`
 
-These controls wrap Unity/DSP UI object creation, size, text, events, and common states. They do not contain mod-specific business logic.
+`UiWindow` and `GridDsl` include direct `OptionEntry<T>` binding overloads (`CheckBoxNode`, `SliderNode`, `LabeledSliderNode`, `LabeledComboBoxNode`, `AddInputField`) with automatic unsubscription on `OnFree`. `UiTextStyle` provides semantic palettes (`UiTextTone`) and non-multiplied vs vanilla 5x HDR material calibration (`UiTextMaterialMode`). `UiPageLayout.CreateScrollableArea` / `GridDsl.ScrollableArea` provide borderless scroll regions with auto-hiding scrollbars, and `UiRoundedSpriteFactory` is public for direct 9-sliced sprite reuse.
 
 ## Capability: Declarative Grid Layout
 

@@ -12,7 +12,8 @@ The Options module lets mods declare simple options that DSPCore binds to the Be
 - When display names, order, or reset buttons are needed, pass `OptionUi` to the same method name. Page contexts carry `PageId` automatically.
 - DSPCore binds options registered before startup, and also binds options registered after startup.
 - If the DSPCore runtime has not bound the config file yet, short entries return the descriptor default instead of an empty string.
-- The DSPCore page inside the vanilla option window groups ordinary options by `OptionPageDescriptor` and `OptionDescriptor.PageId`, and includes DSPCore's own settings page.
+- The "Mod Settings" tab appended to the vanilla option window uses a Tutorial-style two-pane layout: a scrollable mod selector on the left and the selected mod's scrollable options on the right, hiding vanilla tab panels cleanly while active.
+- Backing BepInEx entries use native typed `ConfigEntryBase` (`bool`/`int`/`float`/`double`/`string`) and support `BindExisting(ConfigEntry<T>, ...)` to host existing strongly-typed public config entries without string-type conflicts.
 - Rebindable keys are injected into the vanilla key-binding page instead of being rendered as option rows.
 - Multiplayer or save compatibility checks can read `OptionVersionDescriptor` values.
 - When settings need to be copied, stored, or passed across systems, export a structured snapshot or text snapshot and import it back into currently registered options.
@@ -91,17 +92,30 @@ OptionImportReport report = Options.ImportText(text);
 
 `ExportValues()` returns `OptionValueSnapshot` entries carrying `OwnerModGuid` for direct system consumption. On a mod scope it exports only that mod's options; on the global registry it exports every option and preserves each owner. `ExportText()` creates copyable and storable text and appends a Base64-encoded owner mod GUID column for owned entries; old three-column text still imports. `ImportText(...)` / `ImportValues(...)` only write to options that are currently registered and bound to the BepInEx config, and scope imports locate entries by the snapshot owner. Unknown keys, invalid-format lines, and values that cannot be written are reported through `OptionImportReport.SkippedKeys`.
 
+## Capability: Hosting Existing Strongly-Typed ConfigEntry & Double Options
+
+When a mod already exposes public typed `ConfigEntry<T>` fields (for example `ConfigEntry<double>` read by other mods), host them directly without rebinding as strings:
+
+```csharp
+var section = mod.OptionsSection("config", "MyMod");
+var speed = section.BindExisting(MySpeedEntry, new OptionUi(DisplayName: "Speed") { CanReset = true });
+var level = section.BindExisting(MyLevelEntry, minimum: 1, maximum: 5, new OptionUi(DisplayName: "Level"));
+var ratio = section.BindDouble("Ratio", 0.25d, "Double precision ratio", new OptionUi(DisplayName: "Ratio"));
+```
+
+`OptionRuntime` adopts the original `ConfigEntry<T>` instance directly with two-way change notifications while keeping the original `.cfg` section, key, and type intact.
+
 ## Capability: Open The Vanilla Option Page
 
 ```csharp
 Options.OpenWindow();
 ```
 
-The DSPCore page inside the vanilla option window displays all registered ordinary options. `Bool` uses a checkbox, `Enum` uses a dropdown, `IntRange` / `FloatRange` use sliders, and `String`, `Int`, and `Float` use input fields. Edits and Reset clicks write back to the DSPCore BepInEx config when the vanilla Apply button is used. The page must be opened after `UIRoot` is initialized; author code can call `Options.OpenWindow()` from a custom button, key bind, or UI callback. `OpenGlobalSavesWindow()` remains only as a source-compatibility no-op and does not open a player window.
+The "Mod Settings" tab inside the vanilla option window uses a two-pane left-mod / right-options layout. `Bool` uses a checkbox, `Enum` uses a dropdown, `IntRange` / `FloatRange` / `DoubleRange` use sliders, and `String`, `Int`, `Float`, and `Double` use input fields. Edits and Reset clicks write back to each mod's BepInEx config when the vanilla Apply button is used. The page must be opened after `UIRoot` is initialized; author code can call `Options.OpenWindow()` from a custom button, key bind, or UI callback. `OpenGlobalSavesWindow()` remains only as a source-compatibility no-op and does not open a player window.
 
 ## Boundaries
 
-- The underlying BepInEx values are still strings. Boolean, integer, floating-point, and enum read helpers exist.
+- Backing BepInEx entries bind with native CLR types (`bool`, `int`, `float`, `double`, `string`) via `ConfigEntryBase` and adopt existing entries on the same `ConfigFile` without type conflicts.
 - Options are displayed as a page inside the vanilla option window; DSPCore does not create a separate settings window.
 - Key bindings are not option rows. `CanOverride=true` key bindings are injected into the vanilla `BuiltinKey` / `overrideKeys` data model and handled by the vanilla key-binding page.
 - Invalid `Int` / `Float` input is reverted to the current config value; range sliders write back according to their minimum, maximum, and step values.

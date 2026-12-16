@@ -1,3 +1,5 @@
+using BepInEx.Configuration;
+
 namespace DSPCore;
 
 /// <summary>
@@ -191,6 +193,60 @@ public sealed class OptionPage
     public float FloatRange(string section, string key, float defaultValue, string description, float minimum, float maximum, OptionUi? ui, float step = 0f)
     {
         return Options.FloatRange(section, key, defaultValue, description, minimum, maximum, WithPage(ui), step);
+    }
+
+    /// <summary>
+    /// 在当前页面注册并读取一个双精度浮点配置项。
+    /// Registers and reads a double-precision floating-point option on this page.
+    /// </summary>
+    public double Double(string section, string key, double defaultValue, string description, OptionUi? ui = null)
+    {
+        return Options.Double(section, key, defaultValue, description, WithPage(ui));
+    }
+
+    /// <summary>
+    /// 在当前页面注册并读取一个带展示元数据的双精度浮点范围配置项。
+    /// Registers and reads a double-precision floating-point range option on this page.
+    /// </summary>
+    public double DoubleRange(string section, string key, double defaultValue, string description, double minimum, double maximum, OptionUi? ui = null, double step = 0d)
+    {
+        return Options.DoubleRange(section, key, defaultValue, description, minimum, maximum, WithPage(ui), step);
+    }
+
+    /// <summary>
+    /// 直接托管已有的强类型 BepInEx ConfigEntry 到当前设置页面。
+    /// Hosts an existing strongly-typed BepInEx ConfigEntry on this option page.
+    /// </summary>
+    public OptionEntry<T> BindExisting<T>(ConfigEntry<T> entry, OptionUi? ui = null)
+    {
+        return Options.BindExisting(entry, WithPage(ui));
+    }
+
+    /// <summary>
+    /// 直接托管已有的整数 ConfigEntry 并以范围滑条显示到当前设置页面。
+    /// Hosts an existing integer ConfigEntry as a range slider on this option page.
+    /// </summary>
+    public OptionEntry<int> BindExisting(ConfigEntry<int> entry, int minimum, int maximum, OptionUi? ui = null, int step = 1)
+    {
+        return Options.BindExisting(entry, minimum, maximum, WithPage(ui), step);
+    }
+
+    /// <summary>
+    /// 直接托管已有的单精度浮点 ConfigEntry 并以范围滑条显示到当前设置页面。
+    /// Hosts an existing float ConfigEntry as a range slider on this option page.
+    /// </summary>
+    public OptionEntry<float> BindExisting(ConfigEntry<float> entry, float minimum, float maximum, OptionUi? ui = null, float step = 0f)
+    {
+        return Options.BindExisting(entry, minimum, maximum, WithPage(ui), step);
+    }
+
+    /// <summary>
+    /// 直接托管已有的双精度浮点 ConfigEntry 并以范围滑条显示到当前设置页面。
+    /// Hosts an existing double ConfigEntry as a range slider on this option page.
+    /// </summary>
+    public OptionEntry<double> BindExisting(ConfigEntry<double> entry, double minimum, double maximum, OptionUi? ui = null, double step = 0d)
+    {
+        return Options.BindExisting(entry, minimum, maximum, WithPage(ui), step);
     }
 
     internal OptionUi WithPage(OptionUi? ui)

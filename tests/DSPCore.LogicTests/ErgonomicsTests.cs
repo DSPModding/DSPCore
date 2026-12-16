@@ -301,6 +301,72 @@ internal static partial class Program
         }
     }
 
+    private static void OptionTypedCoexistenceAndBindExisting()
+    {
+        var modConfig = new BepInEx.Configuration.ConfigFile();
+        OptionRuntime.BindForTests();
+        const string owner = "mod.typed";
+        Options.UseConfigFile(owner, "config", modConfig);
+        var page = Options.Page("settings", owner, "Typed Mod");
+        var section = page.Section("config");
+
+        // 1. Pre-existing strongly-typed BepInEx ConfigEntry<double> hosted via BindExisting
+        var rawSpeed = modConfig.Bind("config", "SpeedFactor", 0.25d, "Assembly speed factor");
+        var rawFlag = modConfig.Bind("config", "EnableFeature", true, "Feature toggle");
+        var rawMode = modConfig.Bind("config", "Mode", TestMode.Second, "Mode enum");
+
+        var speedOpt = section.BindExisting(rawSpeed, new OptionUi(DisplayName: "Speed") { CanReset = true });
+        var flagOpt = section.BindExisting(rawFlag, new OptionUi(DisplayName: "Enable"));
+        var modeOpt = section.BindExisting(rawMode, new OptionUi(DisplayName: "Mode"));
+
+        double lastSpeed = 0d;
+        int speedEvents = 0;
+        int rawSpeedEvents = 0;
+        speedOpt.Changed += v => { lastSpeed = v; speedEvents++; };
+        rawSpeed.SettingChanged += (_, _) => rawSpeedEvents++;
+
+        // Updating via OptionEntry writes back to original ConfigEntry<double> with full precision
+        speedOpt.Value = 0.123456789012345d;
+        Equal(0.123456789012345d, rawSpeed.Value, "OptionEntry write updates existing ConfigEntry<double>");
+        Equal(1, rawSpeedEvents, "existing ConfigEntry SettingChanged fired once");
+        Equal(1, speedEvents, "OptionEntry Changed fired once");
+        Equal(0.123456789012345d, lastSpeed, "Changed callback received full double value");
+
+        // Updating via original ConfigEntry<double> notifies OptionEntry
+        rawSpeed.Value = 1.5d;
+        Equal(1.5d, speedOpt.Value, "ConfigEntry write visible from OptionEntry");
+        Equal(2, speedEvents, "OptionEntry Changed fired on external ConfigEntry write");
+        Equal(1.5d, lastSpeed, "Changed callback received external write");
+
+        // Reset restores original default value
+        speedOpt.Reset();
+        Equal(0.25d, rawSpeed.Value, "Reset restores original double default");
+
+        // Updating bool and enum via OptionRuntime.SetString (simulating in-game Apply)
+        True(OptionRuntime.SetString(owner, "config", "EnableFeature", "False"), "SetString updates hosted bool entry");
+        False(rawFlag.Value, "raw ConfigEntry<bool> updated");
+        False(flagOpt.Value, "OptionEntry<bool> updated");
+
+        True(OptionRuntime.SetString(owner, "config", "Mode", "First"), "SetString updates hosted enum entry");
+        Equal(TestMode.First, rawMode.Value, "raw ConfigEntry<TEnum> updated");
+        Equal(TestMode.First, modeOpt.Value, "OptionEntry<TEnum> updated");
+
+        // 2. Option bound first via DSPCore can still be bound as strongly-typed ConfigEntry<T> afterwards
+        var dOpt = section.BindDouble("NewDouble", 0.5d, "Native double option");
+        var typedAfter = modConfig.Bind("config", "NewDouble", 0.5d, "Native double option");
+        Equal(0.5d, typedAfter.Value, "subsequent Config.Bind<double> succeeds without InvalidCastException");
+        typedAfter.Value = 2.75d;
+        Equal(2.75d, dOpt.Value, "subsequent typed bind shares underlying entry");
+
+        // 3. Range BindExisting on int and double
+        var rawLevel = modConfig.Bind("config", "Level", 2, "Level");
+        var levelOpt = section.BindExisting(rawLevel, 1, 5, new OptionUi(DisplayName: "Level"));
+        var levelDesc = DspCore.Options.GetAll().Single(d => d.OwnerModGuid == owner && d.Key == "Level");
+        Equal(OptionValueKind.IntRange, levelDesc.Kind, "int range BindExisting registers IntRange descriptor");
+        levelOpt.Value = 99;
+        Equal(5, rawLevel.Value, "int range BindExisting clamps upper bound");
+    }
+
     private sealed class StateChangeTransport : IMultiplayerSessionTransport
     {
         public readonly List<(string Id, byte[] Payload)> PacketSends = new();

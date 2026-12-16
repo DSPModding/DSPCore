@@ -13,7 +13,7 @@ namespace DSPCore;
 /// <summary>
 /// 声明式网格布局的简写工厂方法。
 /// </summary>
-public static class GridDsl {
+public static partial class GridDsl {
     public static LayoutTrack Px(float value) {
         return LayoutTrack.Px(value);
     }

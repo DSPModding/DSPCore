@@ -15,16 +15,24 @@ internal static class OptionPageRuntime
     private const string PageObjectName = "dspcore-option-page";
     private const string TabObjectName = "dspcore-option-tab";
     private const float TabWidth = 160f;
-    private const float PageWidth = 900f;
+    private const float PageWidth = 920f;
     private const float PageHeight = 520f;
     private const float HeaderHeight = 54f;
+    private const float BodyGap = 12f;
+    private const float SidebarWidth = 228f;
+    private const float PaneGap = 12f;
+    private const float ModItemHeight = 36f;
     private const float RowHeight = 42f;
     private const float GroupHeight = 30f;
-    private const float LabelWidth = 210f;
+    private const float LabelWidth = 250f;
     private const float ControlWidth = 220f;
     private const float ResetWidth = 76f;
 
     public static int TabIndex { get; private set; } = -1;
+
+    private static readonly System.Reflection.FieldInfo TabIndexField = AccessTools.Field(typeof(UIOptionWindow), "tabIndex");
+    private static readonly Dictionary<(string Owner, string Section, string Key), string> PendingValues = new();
+    private static string selectedModKey = string.Empty;
 
     public static void EnsurePage(UIOptionWindow window)
     {
@@ -87,8 +95,6 @@ internal static class OptionPageRuntime
 
         PendingValues[OptionRegistry.KeyOf(option.OwnerModGuid, option.Section, option.Key)] = value;
     }
-
-    private static readonly Dictionary<(string Owner, string Section, string Key), string> PendingValues = new();
 
     private static void EnsureTab(UIOptionWindow window)
     {
@@ -183,10 +189,51 @@ internal static class OptionPageRuntime
             return;
         }
 
-        var page = window.transform.Find(PageObjectName);
-        if (page)
+        var page = window.transform.Find(PageObjectName) as RectTransform;
+        if (page != null)
         {
+            if (active)
+            {
+                RebuildPage(page);
+            }
             page.gameObject.SetActive(active);
+        }
+
+        var tabButtons = window.tabButtons ?? Array.Empty<UIButton>();
+        var tabParent = tabButtons.Length > 0 ? tabButtons[tabButtons.Length - 1]?.transform.parent : null;
+        var customTab = tabParent?.Find(TabObjectName)?.GetComponent<UIButton>();
+        if (customTab != null)
+        {
+            customTab.highlighted = active;
+        }
+
+        var tweeners = window.tabTweeners;
+        if (active)
+        {
+            for (int i = 0; i < tabButtons.Length; i++)
+            {
+                if (tabButtons[i] != null) tabButtons[i].highlighted = false;
+            }
+            if (tweeners != null)
+            {
+                for (int i = 0; i < tweeners.Length; i++)
+                {
+                    if (tweeners[i] != null) tweeners[i].gameObject.SetActive(false);
+                }
+            }
+            if (window.tabSlider != null && customTab != null && customTab.transform is RectTransform customTabRect)
+            {
+                var sliderRect = window.tabSlider.rectTransform;
+                sliderRect.anchoredPosition = new Vector2(customTabRect.anchoredPosition.x, sliderRect.anchoredPosition.y);
+            }
+        }
+        else if (tweeners != null)
+        {
+            int activeTab = TabIndexField?.GetValue(window) is int index ? index : 0;
+            if (activeTab >= 0 && activeTab < tweeners.Length && tweeners[activeTab] != null)
+            {
+                tweeners[activeTab].gameObject.SetActive(true);
+            }
         }
     }
 
@@ -211,18 +258,31 @@ internal static class OptionPageRuntime
         }
     }
 
+    internal sealed class ModOptionGroup
+    {
+        public string ModKey { get; }
+        public string Title { get; }
+        public int Order { get; }
+        public List<(string PageTitle, List<OptionDescriptor> Options)> Pages { get; } = new();
+        public int OptionCount => Pages.Sum(p => p.Options.Count);
+
+        public ModOptionGroup(string modKey, string title, int order)
+        {
+            ModKey = modKey;
+            Title = title;
+            Order = order;
+        }
+    }
+
     internal sealed class UiOptionPageHost : MonoBehaviour
     {
-        private bool built;
-
         public void Rebuild(RectTransform root)
         {
-            if (built)
+            for (int i = root.childCount - 1; i >= 0; i--)
             {
-                return;
+                UnityEngine.Object.Destroy(root.GetChild(i).gameObject);
             }
 
-            built = true;
             UiRoundedSpriteFactory.GetFillSprite();
             UiRoundedSpriteFactory.GetBorderSprite();
             BuildRoot(root);
@@ -235,36 +295,91 @@ internal static class OptionPageRuntime
 
         private static void BuildRoot(RectTransform root)
         {
-            var rows = BuildRows();
-            float contentHeight = Math.Max(PageHeight - HeaderHeight - 24f, rows.Sum(row => row.Height) + Math.Max(0, rows.Count - 1) * 6f + 18f);
-            var header = UiPageLayout.CreatePageHeader(null, root, OptionText.Title, OptionText.Summary, "dspcore-option-page-header", PageWidth, HeaderHeight);
-            var content = UiPageLayout.CreateScrollableContentCard(
+            var groups = BuildModGroups();
+            float bodyTop = HeaderHeight + BodyGap;
+            float bodyHeight = PageHeight - bodyTop;
+
+            UiPageLayout.CreatePageHeader(null, root, OptionText.Title, OptionText.Summary, "dspcore-option-page-header", PageWidth, HeaderHeight);
+
+            if (groups.Count == 0)
+            {
+                var emptyCard = UiPageLayout.CreateContentCard(root, "dspcore-option-page-empty", 0f, bodyTop, PageWidth, bodyHeight);
+                UiPageLayout.AddCenteredText(emptyCard, OptionText.NoOptions, UiPageLayout.BodyFontSize, UiTextTone.Muted,
+                    TextAnchor.MiddleCenter, 0f, 0f, PageWidth, bodyHeight, "dspcore-option-empty", wrap: true);
+                return;
+            }
+
+            if (string.IsNullOrEmpty(selectedModKey) || groups.All(g => g.ModKey != selectedModKey))
+            {
+                selectedModKey = groups[0].ModKey;
+            }
+
+            var activeGroup = groups.First(g => g.ModKey == selectedModKey);
+
+            // 左侧模组选择栏（类 Tutorial 导航栏）
+            float leftContentHeight = Math.Max(bodyHeight - 16f, GroupHeight + 12f + groups.Count * (ModItemHeight + 6f) + 12f);
+            var sidebarContent = UiPageLayout.CreateScrollableContentCard(
+                root,
+                "dspcore-option-mod-list",
+                0f,
+                bodyTop,
+                SidebarWidth,
+                bodyHeight,
+                leftContentHeight);
+
+            UiPageLayout.AddCenteredText(sidebarContent, OptionText.ModListHeader, UiPageLayout.CardTitleFontSize, UiTextTone.Title,
+                TextAnchor.MiddleLeft, 12f, 8f, SidebarWidth - 36f, GroupHeight, "dspcore-option-mod-list-title");
+
+            float modY = GroupHeight + 16f;
+            float modButtonWidth = SidebarWidth - 34f;
+            foreach (var group in groups)
+            {
+                bool isSelected = group.ModKey == activeGroup.ModKey;
+                string label = $"{ModResources.Translate(group.Title, fallback: group.Title)} ({group.OptionCount})";
+                var modKey = group.ModKey;
+                AddModNavButton(sidebarContent, 10f, modY + ModItemHeight * 0.5f, modButtonWidth, ModItemHeight, label, isSelected, () =>
+                {
+                    if (selectedModKey == modKey) return;
+                    selectedModKey = modKey;
+                    RebuildAll(root);
+                });
+                modY += ModItemHeight + 6f;
+            }
+
+            // 右侧配置项详情面板
+            float rightLeft = SidebarWidth + PaneGap;
+            float rightWidth = PageWidth - rightLeft;
+            var rows = BuildRowsForGroup(activeGroup);
+            float rightContentHeight = Math.Max(bodyHeight - 16f, rows.Sum(row => row.Height) + Math.Max(0, rows.Count - 1) * 6f + 24f);
+            var detailContent = UiPageLayout.CreateScrollableContentCard(
                 root,
                 "dspcore-option-page-content",
-                0f,
-                HeaderHeight + 14f,
-                PageWidth,
-                PageHeight - HeaderHeight - 14f,
-                contentHeight);
+                rightLeft,
+                bodyTop,
+                rightWidth,
+                bodyHeight,
+                rightContentHeight);
 
             float y = 12f;
+            float rowWidth = rightWidth - 38f;
             foreach (var row in rows)
             {
-                row.Build(content, y, PageWidth - 40f);
+                row.Build(detailContent, y, rowWidth);
                 y += row.Height + 6f;
             }
         }
 
-        private static List<PageRow> BuildRows()
+        private static List<ModOptionGroup> BuildModGroups()
         {
             var pageDescriptors = DspCore.Options.GetPages()
                 .OrderBy(page => page.Order)
                 .ThenBy(page => page.PageId, StringComparer.Ordinal)
                 .ToArray();
-            var pages = pageDescriptors.ToDictionary(page => (page.OwnerModGuid, page.PageId));
+            var pageLookup = pageDescriptors.ToDictionary(page => (page.OwnerModGuid, page.PageId));
+
             OptionPageDescriptor ResolvePage(string ownerModGuid, string pageId)
             {
-                if (pages.TryGetValue((ownerModGuid, pageId), out var page)) return page;
+                if (pageLookup.TryGetValue((ownerModGuid, pageId), out var page)) return page;
                 return string.IsNullOrEmpty(ownerModGuid) ? pageDescriptors.FirstOrDefault(p => p.PageId == pageId) : null;
             }
 
@@ -277,21 +392,47 @@ internal static class OptionPageRuntime
                 .ThenBy(option => option.Section, StringComparer.Ordinal)
                 .ThenBy(option => option.Key, StringComparer.Ordinal)
                 .ToArray();
-            if (options.Length == 0)
+
+            var modGroups = new List<ModOptionGroup>();
+            foreach (var ownerBucket in options.GroupBy(option =>
+                         !string.IsNullOrEmpty(option.OwnerModGuid)
+                             ? option.OwnerModGuid
+                             : (string.IsNullOrEmpty(option.PageId) ? "__general__" : "page:" + option.PageId)))
             {
-                return new List<PageRow> { new EmptyRow() };
+                var first = ownerBucket.First();
+                var firstPage = ResolvePage(first.OwnerModGuid, first.PageId ?? string.Empty);
+                string modTitle = firstPage?.Title ?? (!string.IsNullOrEmpty(first.OwnerModGuid) ? first.OwnerModGuid : OptionText.General);
+                int minOrder = ownerBucket.Min(opt => ResolvePage(opt.OwnerModGuid, opt.PageId ?? string.Empty)?.Order ?? int.MaxValue);
+                var group = new ModOptionGroup(ownerBucket.Key, modTitle, minOrder);
+
+                foreach (var pageBucket in ownerBucket.GroupBy(opt => opt.PageId ?? string.Empty))
+                {
+                    var page = ResolvePage(first.OwnerModGuid, pageBucket.Key);
+                    string pageTitle = page?.Title ?? (string.IsNullOrEmpty(pageBucket.Key) ? modTitle : pageBucket.Key);
+                    group.Pages.Add((pageTitle, pageBucket.ToList()));
+                }
+
+                modGroups.Add(group);
             }
 
-            return options
-                .GroupBy(option => (Owner: option.OwnerModGuid ?? string.Empty, PageId: option.PageId ?? string.Empty))
-                .SelectMany(group =>
-                {
-                    var page = ResolvePage(group.Key.Owner, group.Key.PageId);
-                    var rows = new List<PageRow> { new GroupRow(page?.Title ?? OptionText.General) };
-                    rows.AddRange(group.Select(option => new OptionRow(option)));
-                    return rows;
-                })
+            return modGroups
+                .OrderBy(g => g.Order)
+                .ThenBy(g => g.Title, StringComparer.OrdinalIgnoreCase)
                 .ToList();
+        }
+
+        private static List<PageRow> BuildRowsForGroup(ModOptionGroup group)
+        {
+            var rows = new List<PageRow>();
+            foreach (var (pageTitle, pageOptions) in group.Pages)
+            {
+                rows.Add(new GroupRow(pageTitle));
+                foreach (var option in pageOptions)
+                {
+                    rows.Add(new OptionRow(option));
+                }
+            }
+            return rows;
         }
     }
 
@@ -300,19 +441,13 @@ internal static class OptionPageRuntime
         public abstract void Build(RectTransform parent, float y, float width);
     }
 
-    private sealed record EmptyRow() : PageRow(RowHeight)
-    {
-        public override void Build(RectTransform parent, float y, float width)
-        {
-            UiPageLayout.AddCenteredText(parent, OptionText.NoOptions, UiPageLayout.BodyFontSize, UiPageLayout.EmptyStateTextColor, TextAnchor.MiddleCenter, 0f, y, width, RowHeight, "dspcore-option-empty", wrap: true);
-        }
-    }
-
     private sealed record GroupRow(string Title) : PageRow(GroupHeight)
     {
         public override void Build(RectTransform parent, float y, float width)
         {
-            UiPageLayout.AddCenteredText(parent, Title, UiPageLayout.CardTitleFontSize, UiStyle.Orange, TextAnchor.MiddleLeft, 0f, y, width, GroupHeight, "dspcore-option-group");
+            string translated = ModResources.Translate(Title, fallback: Title);
+            UiPageLayout.AddCenteredText(parent, translated, UiPageLayout.CardTitleFontSize, UiTextTone.Title,
+                TextAnchor.MiddleLeft, 12f, y, width - 12f, GroupHeight, "dspcore-option-group");
         }
     }
 
@@ -321,15 +456,16 @@ internal static class OptionPageRuntime
         public override void Build(RectTransform parent, float y, float width)
         {
             var displayName = Option.DisplayName ?? Option.Key;
-            if (Option.ApplyImmediately) displayName = ModResources.Translate(displayName, fallback: displayName);
-            UiPageLayout.AddCenteredText(parent, displayName, UiPageLayout.BodyFontSize, UiStyle.White, TextAnchor.MiddleLeft, 0f, y, LabelWidth, RowHeight, "dspcore-option-label", wrap: true);
+            displayName = ModResources.Translate(displayName, fallback: displayName);
+            float labelW = Math.Min(LabelWidth, width - ControlWidth - (Option.CanReset ? ResetWidth + 24f : 16f));
+            UiPageLayout.AddCenteredText(parent, displayName, UiPageLayout.BodyFontSize, UiTextTone.Body,
+                TextAnchor.MiddleLeft, 12f, y, Math.Max(140f, labelW), RowHeight, "dspcore-option-label", wrap: true);
             BuildControl(parent, y + RowHeight * 0.5f, width);
             if (Option.CanReset)
             {
-                AddButton(parent, width - ResetWidth, y + RowHeight * 0.5f, ResetWidth, OptionText.Reset, () =>
+                AddButton(parent, width - ResetWidth, y + RowHeight * 0.5f, ResetWidth, OptionText.Reset.Translate(), () =>
                 {
                     SetPendingValue(Option, Option.DefaultValue);
-                    OptionRuntime.SetString(Option.OwnerModGuid, Option.Section, Option.Key, Option.DefaultValue);
                     RebuildAll(parent);
                 });
             }
@@ -337,7 +473,8 @@ internal static class OptionPageRuntime
 
         private void BuildControl(RectTransform parent, float middleY, float width)
         {
-            float controlX = Math.Min(LabelWidth + 24f, width - ControlWidth - ResetWidth - 16f);
+            float rightReserve = Option.CanReset ? ResetWidth + 16f : 8f;
+            float controlX = Math.Max(160f, Math.Min(LabelWidth + 20f, width - ControlWidth - rightReserve));
             if (Option.Kind == OptionValueKind.Bool)
             {
                 bool current = bool.TryParse(GetPendingValue(Option), out var value)
@@ -372,7 +509,7 @@ internal static class OptionPageRuntime
                 return;
             }
 
-            if ((Option.Kind == OptionValueKind.IntRange || Option.Kind == OptionValueKind.FloatRange) &&
+            if ((Option.Kind == OptionValueKind.IntRange || Option.Kind == OptionValueKind.FloatRange || Option.Kind == OptionValueKind.DoubleRange) &&
                 Option.Minimum.HasValue &&
                 Option.Maximum.HasValue)
             {
@@ -419,29 +556,48 @@ internal static class OptionPageRuntime
                 slider.SetLabelText(stepped.ToString("0.###", CultureInfo.InvariantCulture));
             };
         }
+    }
 
-        private static void RebuildAll(RectTransform parent)
+    private static void RebuildAll(RectTransform node)
+    {
+        var root = node;
+        while (root != null && root.name != PageObjectName)
         {
-            var root = parent;
-            while (root != null && root.name != PageObjectName)
-            {
-                root = root.parent as RectTransform;
-            }
-
-            if (root == null)
-            {
-                return;
-            }
-
-            foreach (Transform child in root)
-            {
-                UnityEngine.Object.Destroy(child.gameObject);
-            }
-
-            var host = root.GetComponent<UiOptionPageHost>();
-            typeof(UiOptionPageHost).GetField("built", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.SetValue(host, false);
-            host.Rebuild(root);
+            root = root.parent as RectTransform;
         }
+
+        if (root == null)
+        {
+            return;
+        }
+
+        var host = root.GetComponent<UiOptionPageHost>();
+        host?.Rebuild(root);
+    }
+
+    private static void AddModNavButton(RectTransform parent, float x, float y, float width, float height, string text, bool selected, UnityAction onClick)
+    {
+        var button = UnityEngine.Object.Instantiate(UIRoot.instance.uiGame.statWindow.performancePanelUI.cpuActiveButton);
+        button.gameObject.name = "dspcore-option-mod-button";
+        var rect = button.transform as RectTransform;
+        rect.SetParent(parent, false);
+        rect.anchorMin = new Vector2(0f, 1f);
+        rect.anchorMax = new Vector2(0f, 1f);
+        rect.pivot = new Vector2(0f, 0.5f);
+        rect.anchoredPosition = new Vector2(x, -y);
+        rect.sizeDelta = new Vector2(width, height);
+        button.CloseTip();
+        button.tips = new UIButton.TipSettings();
+        button.SetText(text);
+        button.highlighted = selected;
+        var label = button.GetComponentInChildren<Text>(true);
+        if (label != null)
+        {
+            label.fontSize = UiPageLayout.BodyFontSize;
+            label.alignment = TextAnchor.MiddleLeft;
+        }
+        button.button.onClick.RemoveAllListeners();
+        button.button.onClick.AddListener(onClick);
     }
 
     private static InputField CreateInput(RectTransform parent, float x, float y, float width, string text)
@@ -519,6 +675,7 @@ internal static class OptionPageRuntime
         {
             OptionValueKind.Int => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out _),
             OptionValueKind.Float => float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _),
+            OptionValueKind.Double => double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _),
             _ => true
         };
     }

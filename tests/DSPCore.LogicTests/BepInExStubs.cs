@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 
 namespace BepInEx
@@ -25,25 +27,130 @@ namespace BepInEx.Bootstrap
 
 namespace BepInEx.Configuration
 {
-    public sealed class ConfigFile
+    public readonly struct ConfigDefinition : IEquatable<ConfigDefinition>
     {
-        private readonly Dictionary<(string, string), ConfigEntry<string>> entries = new();
-        public ConfigEntry<string> Bind(string section, string key, string value, string description)
+        public ConfigDefinition(string section, string key)
         {
-            if (!entries.TryGetValue((section, key), out var entry)) entries[(section, key)] = entry = new(this, value);
-            return entry;
+            Section = section ?? string.Empty;
+            Key = key ?? string.Empty;
+        }
+
+        public string Section { get; }
+        public string Key { get; }
+
+        public bool Equals(ConfigDefinition other) => Section == other.Section && Key == other.Key;
+        public override bool Equals(object? obj) => obj is ConfigDefinition other && Equals(other);
+        public override int GetHashCode() => (Section, Key).GetHashCode();
+    }
+
+    public sealed class ConfigDescription
+    {
+        public ConfigDescription(string description) => Description = description ?? string.Empty;
+        public string Description { get; }
+    }
+
+    public sealed class SettingChangedEventArgs : EventArgs
+    {
+        public SettingChangedEventArgs(ConfigEntryBase changedSetting) => ChangedSetting = changedSetting;
+        public ConfigEntryBase ChangedSetting { get; }
+    }
+
+    public abstract class ConfigEntryBase
+    {
+        protected ConfigEntryBase(ConfigFile file, ConfigDefinition definition, Type settingType, object? defaultValue, ConfigDescription description)
+        {
+            ConfigFile = file;
+            Definition = definition;
+            SettingType = settingType;
+            DefaultValue = defaultValue;
+            Description = description;
+        }
+
+        public ConfigFile ConfigFile { get; }
+        public ConfigDefinition Definition { get; }
+        public Type SettingType { get; }
+        public object? DefaultValue { get; }
+        public ConfigDescription Description { get; }
+        public abstract object? BoxedValue { get; set; }
+
+        public string GetSerializedValue()
+        {
+            return BoxedValue switch
+            {
+                null => string.Empty,
+                double d => d.ToString("R", CultureInfo.InvariantCulture),
+                float f => f.ToString("R", CultureInfo.InvariantCulture),
+                IFormattable fmt => fmt.ToString(null, CultureInfo.InvariantCulture),
+                _ => BoxedValue.ToString() ?? string.Empty
+            };
+        }
+
+        public void SetSerializedValue(string value)
+        {
+            if (SettingType == typeof(string)) { BoxedValue = value ?? string.Empty; return; }
+            if (SettingType == typeof(bool)) { BoxedValue = bool.Parse(value); return; }
+            if (SettingType == typeof(int)) { BoxedValue = int.Parse(value, NumberStyles.Integer, CultureInfo.InvariantCulture); return; }
+            if (SettingType == typeof(float)) { BoxedValue = float.Parse(value, NumberStyles.Float, CultureInfo.InvariantCulture); return; }
+            if (SettingType == typeof(double)) { BoxedValue = double.Parse(value, NumberStyles.Float, CultureInfo.InvariantCulture); return; }
+            if (SettingType.IsEnum) { BoxedValue = Enum.Parse(SettingType, value, ignoreCase: true); return; }
+            BoxedValue = Convert.ChangeType(value, SettingType, CultureInfo.InvariantCulture);
         }
     }
 
-    public sealed class ConfigEntry<T>(ConfigFile file, T initial)
+    public sealed class ConfigFile
     {
-        public ConfigFile ConfigFile => file;
-        public event System.EventHandler? SettingChanged;
-        private T current = initial;
+        private readonly Dictionary<ConfigDefinition, ConfigEntryBase> entries = new();
+
+        public event EventHandler<SettingChangedEventArgs>? SettingChanged;
+
+        public bool ContainsKey(ConfigDefinition key) => entries.ContainsKey(key);
+
+        public ConfigEntryBase this[ConfigDefinition key] => entries[key];
+        public ConfigEntryBase this[string section, string key] => entries[new ConfigDefinition(section, key)];
+
+        public ConfigEntry<T> Bind<T>(string section, string key, T value, string description = "")
+        {
+            var def = new ConfigDefinition(section, key);
+            if (entries.TryGetValue(def, out var existing))
+            {
+                return (ConfigEntry<T>)existing;
+            }
+
+            var created = new ConfigEntry<T>(this, def, value, new ConfigDescription(description));
+            entries[def] = created;
+            return created;
+        }
+
+        internal void RaiseSettingChanged(ConfigEntryBase entry) => SettingChanged?.Invoke(this, new SettingChangedEventArgs(entry));
+    }
+
+    public sealed class ConfigEntry<T> : ConfigEntryBase
+    {
+        private T current;
+
+        internal ConfigEntry(ConfigFile file, ConfigDefinition definition, T initial, ConfigDescription description)
+            : base(file, definition, typeof(T), initial, description)
+        {
+            current = initial;
+        }
+
+        public event EventHandler? SettingChanged;
+
         public T Value
         {
             get => current;
-            set { current = value; SettingChanged?.Invoke(this, System.EventArgs.Empty); }
+            set
+            {
+                current = value;
+                SettingChanged?.Invoke(this, EventArgs.Empty);
+                ConfigFile.RaiseSettingChanged(this);
+            }
+        }
+
+        public override object? BoxedValue
+        {
+            get => current;
+            set => Value = (T)value!;
         }
     }
 }

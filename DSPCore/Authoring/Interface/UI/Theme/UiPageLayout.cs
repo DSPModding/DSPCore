@@ -1,5 +1,5 @@
 #nullable disable
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.UI;
 using static DSPCore.UiRectTransformUtils;
 using static DSPCore.UiStyle;
@@ -8,6 +8,7 @@ namespace DSPCore;
 
 /// <summary>
 /// 统一页面卡片骨架，负责把各页面收敛为"圆角 + 填充 + 描边 + 标题带"的一致版式。
+/// Unified page card, scroll area, and progress bar scaffold for DSPCore UI pages.
 /// </summary>
 public static class UiPageLayout {
     public const float DesignWidth = 1082f;
@@ -69,8 +70,21 @@ public static class UiPageLayout {
     /// <summary>空态提示文本颜色：比正文再低一档的灰白，避免抢视觉。</summary>
     public static readonly Color EmptyStateTextColor = new(1f, 1f, 1f, 0.45f);
 
+    /// <summary>进度条轨道默认颜色。Default progress bar track color.</summary>
+    public static readonly Color ProgressTrackColor = new(1f, 1f, 1f, 0.10f);
+
+    /// <summary>进度条主填充默认颜色。Default progress bar fill color.</summary>
+    public static readonly Color ProgressFillColor = new(0.32f, 0.76f, 0.92f, 0.92f);
+
+    /// <summary>自动隐藏滚动条轨道颜色。Default auto-hiding scrollbar track color.</summary>
+    public static readonly Color ScrollbarTrackColor = new(1f, 1f, 1f, 0.08f);
+
+    /// <summary>自动隐藏滚动条滑块颜色。Default auto-hiding scrollbar handle color.</summary>
+    public static readonly Color ScrollbarHandleColor = new(0.72f, 0.82f, 0.88f, 0.62f);
+
     /// <summary>
     /// 主面板页头根节点与标题文本引用。
+    /// Root RectTransform and title/summary text references for a page header.
     /// </summary>
     public readonly struct HeaderRefs {
         public readonly RectTransform Root;
@@ -89,7 +103,6 @@ public static class UiPageLayout {
         RectTransform header = CreateCard(parent, objectName, 0f, 0f, width, height, HeaderFillColor,
             HeaderBorderColor);
 
-        // 使用 1:1 fr 行比例：上下等高，上方放橙色页标题（垂直居中），下方放白色说明（垂直居中）。
         const float padX = 22f;
         float innerWidth = width - padX * 2f;
         float titleHeight = height * 0.5f;
@@ -105,6 +118,7 @@ public static class UiPageLayout {
 
     /// <summary>
     /// 创建一段填充给定矩形并按 anchor 对齐的 Text。用于在 fr 网格单元里放一段居中文字的统一入口。
+    /// Creates an aligned Text filling the specified rectangle.
     /// </summary>
     public static Text AddCenteredText(RectTransform parent, string label, int fontSize, Color color,
         TextAnchor anchor, float left, float top, float width, float height, string objectName, bool wrap = false) {
@@ -123,7 +137,45 @@ public static class UiPageLayout {
     }
 
     /// <summary>
-    /// 构造一张卡：圆角填充 + 1 px 描边。可选强调态（右上起一条橙色侧条）。
+    /// 创建一段填充给定矩形并按语义色板和材质模式校准的 Text。
+    /// Creates an aligned Text filling the specified rectangle using calibrated semantic tone and material mode.
+    /// </summary>
+    public static Text AddCenteredText(RectTransform parent, string label, int fontSize, UiTextTone tone,
+        TextAnchor anchor, float left, float top, float width, float height, string objectName, bool wrap = false,
+        UiTextMaterialMode materialMode = UiTextMaterialMode.Default) {
+        Text text = AddCenteredText(parent, label, fontSize, UiTextStyle.ResolveColor(tone, materialMode),
+            anchor, left, top, width, height, objectName, wrap);
+        UiTextStyle.Apply(text, tone, materialMode);
+        text.raycastTarget = false;
+        return text;
+    }
+
+    /// <summary>
+    /// 创建一条可动态更新的横向圆角进度条，并返回填充图像。
+    /// Creates a rounded horizontal progress bar and returns its fill Image.
+    /// </summary>
+    public static Image CreateProgressBar(RectTransform parent, string objectName, float left, float top,
+        float width, float height, Color? fillColor = null, Color? trackColor = null) {
+        return UiProgressBar.CreateProgressBar(parent, objectName, left, top, width, height, fillColor, trackColor).FillImage;
+    }
+
+    /// <summary>
+    /// 更新进度条填充图像的填充比例（0 到 1）。
+    /// Updates the fill ratio (0 to 1) of a progress bar fill Image.
+    /// </summary>
+    public static void SetProgress(Image fillImage, float progress) {
+        if (fillImage == null) {
+            return;
+        }
+        RectTransform fillRect = fillImage.rectTransform;
+        fillRect.anchorMax = new Vector2(Mathf.Clamp01(progress), 1f);
+        fillRect.offsetMin = Vector2.zero;
+        fillRect.offsetMax = Vector2.zero;
+    }
+
+    /// <summary>
+    /// 构造一张卡：圆角填充 + 1 px 描边。可选强调态（左侧一条橙色侧条）。
+    /// Creates a rounded card with fill, 1px border, and optional left accent strip.
     /// </summary>
     public static RectTransform CreateCard(RectTransform parent, string objectName, float left, float top, float width,
         float height, Color fillColor, Color borderColor, bool strong = false) {
@@ -178,6 +230,7 @@ public static class UiPageLayout {
 
     /// <summary>
     /// 约定卡内顶部 28 px 为标题带：橙色卡标题 + 底部 1 px 分隔线。
+    /// Adds a 28px card title header with an orange label and bottom separator line.
     /// </summary>
     public static Text AddCardHeader(UiWindow wnd, RectTransform parent, string title,
         string objectName = "card-header",
@@ -228,6 +281,7 @@ public static class UiPageLayout {
 
     /// <summary>
     /// 添加一个居中的"暂无内容"空态提示。与常规正文文本共用卡片父节点。
+    /// Adds a centered empty-state hint label.
     /// </summary>
     public static Text AddEmptyStateHint(UiWindow wnd, RectTransform parent, float left, float top, float width,
         float height, string textValue = "暂无内容", string objectName = "empty-state-hint") {
@@ -240,8 +294,8 @@ public static class UiPageLayout {
     }
 
     /// <summary>
-    /// 切换卡片 border 颜色以反映选中/悬停/普通三态。目标是调用者在事件回调里统一用此方法，
-    /// 避免在各页面散写 Image.color =。
+    /// 切换卡片 border 颜色以反映选中/悬停/普通三态。
+    /// Switches a card's border color between normal, hover, selected, and strong visual states.
     /// </summary>
     public static void SetCardState(RectTransform card, CardVisualState state) {
         if (card == null) {
@@ -266,22 +320,38 @@ public static class UiPageLayout {
     }
 
     /// <summary>
-    /// 构造一张可滚动的圆角卡片：外层是视口（ContentCard），内部 Content 高度由调用方决定。
-    /// 返回 <c>Content</c> RectTransform —— 后续子节点全部以其为 parent 定位，超出卡片物理高度的
-    /// 部分会被 RectMask2D 裁剪，滚动由 ScrollRect 驱动。
+    /// 构造一张可滚动的圆角卡片，默认启用自动隐藏右侧滚动条。
+    /// Creates a scrollable rounded card with an auto-hiding vertical scrollbar by default.
     /// </summary>
     public static RectTransform CreateScrollableContentCard(RectTransform parent, string objectName, float left,
         float top, float width, float height, float contentHeight, bool strong = false) {
-        RectTransform card = CreateContentCard(parent, objectName, left, top, width, height, strong);
+        return CreateScrollableContentCard(parent, objectName, left, top, width, height, contentHeight, strong,
+            showScrollbar: true);
+    }
 
-        var viewportObj = new GameObject($"{objectName}-viewport", typeof(RectTransform), typeof(RectMask2D));
+    /// <summary>
+    /// 构造一张可滚动的圆角卡片并显式控制是否启用自动隐藏右侧滚动条。
+    /// Creates a scrollable rounded card with explicit control over its auto-hiding vertical scrollbar.
+    /// </summary>
+    public static RectTransform CreateScrollableContentCard(RectTransform parent, string objectName, float left,
+        float top, float width, float height, float contentHeight, bool strong, bool showScrollbar) {
+        const float scrollbarWidth = 8f;
+        const float scrollbarGap = 4f;
+        RectTransform card = CreateContentCard(parent, objectName, left, top, width, height, strong);
+        card.gameObject.AddComponent<UIScrollZone>();
+
+        var viewportObj = new GameObject($"{objectName}-viewport", typeof(RectTransform), typeof(Image), typeof(RectMask2D));
         RectTransform viewport = viewportObj.GetComponent<RectTransform>();
         viewport.SetParent(card, false);
         viewport.anchorMin = Vector2.zero;
         viewport.anchorMax = Vector2.one;
         viewport.offsetMin = new Vector2(2f, 2f);
-        viewport.offsetMax = new Vector2(-2f, -2f);
+        viewport.offsetMax = showScrollbar ? new Vector2(-(scrollbarWidth + scrollbarGap + 4f), -2f) : new Vector2(-2f, -2f);
         viewport.localScale = Vector3.one;
+
+        Image viewportImage = viewportObj.GetComponent<Image>();
+        viewportImage.color = TransparentColor;
+        viewportImage.raycastTarget = true;
 
         var contentObj = new GameObject($"{objectName}-content", typeof(RectTransform));
         RectTransform content = contentObj.GetComponent<RectTransform>();
@@ -298,17 +368,140 @@ public static class UiPageLayout {
         scroll.vertical = true;
         scroll.viewport = viewport;
         scroll.content = content;
+        if (showScrollbar) {
+            Scrollbar scrollbar = CreateVerticalScrollbar(card, $"{objectName}-scrollbar", scrollbarWidth, insetX: 4f, insetY: 4f);
+            scroll.verticalScrollbar = scrollbar;
+            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+            scroll.verticalScrollbarSpacing = scrollbarGap;
+        }
         scroll.movementType = ScrollRect.MovementType.Clamped;
-        scroll.scrollSensitivity = 20f;
+        scroll.scrollSensitivity = 28f;
         scroll.inertia = true;
         scroll.decelerationRate = 0.135f;
+        scroll.verticalNormalizedPosition = 1f;
 
         return content;
+    }
+
+    /// <summary>
+    /// 创建带裁剪、鼠标滚轮和自动隐藏右侧滚动条的无边框滚动区域，返回内部 Content RectTransform。
+    /// Creates a borderless scrollable area with RectMask2D clipping, wheel support, and an auto-hiding vertical scrollbar.
+    /// </summary>
+    public static RectTransform CreateScrollableArea(RectTransform parent, string objectName, float left,
+        float top, float width, float height, float contentHeight) {
+        const float scrollbarWidth = 8f;
+        const float scrollbarGap = 5f;
+
+        var rootObject = new GameObject(objectName, typeof(RectTransform), typeof(ScrollRect));
+        RectTransform root = rootObject.GetComponent<RectTransform>();
+        NormalizeRectWithTopLeft(root, left, top, parent);
+        root.sizeDelta = new Vector2(width, height);
+        rootObject.AddComponent<UIScrollZone>();
+
+        var viewportObject = new GameObject($"{objectName}-viewport",
+            typeof(RectTransform), typeof(Image), typeof(RectMask2D));
+        RectTransform viewport = viewportObject.GetComponent<RectTransform>();
+        viewport.SetParent(root, false);
+        viewport.anchorMin = Vector2.zero;
+        viewport.anchorMax = Vector2.one;
+        viewport.offsetMin = Vector2.zero;
+        viewport.offsetMax = new Vector2(-(scrollbarWidth + scrollbarGap), 0f);
+        viewport.localScale = Vector3.one;
+
+        Image viewportImage = viewportObject.GetComponent<Image>();
+        viewportImage.color = TransparentColor;
+        viewportImage.raycastTarget = true;
+
+        var contentObject = new GameObject($"{objectName}-content", typeof(RectTransform));
+        RectTransform content = contentObject.GetComponent<RectTransform>();
+        content.SetParent(viewport, false);
+        content.anchorMin = new Vector2(0f, 1f);
+        content.anchorMax = new Vector2(1f, 1f);
+        content.pivot = new Vector2(0.5f, 1f);
+        content.anchoredPosition = Vector2.zero;
+        content.sizeDelta = new Vector2(0f, Mathf.Max(contentHeight, height));
+        content.localScale = Vector3.one;
+
+        Scrollbar scrollbar = CreateVerticalScrollbar(root, $"{objectName}-scrollbar", scrollbarWidth, insetX: 0f, insetY: 0f);
+        ScrollRect scroll = rootObject.GetComponent<ScrollRect>();
+        scroll.horizontal = false;
+        scroll.vertical = true;
+        scroll.viewport = viewport;
+        scroll.content = content;
+        scroll.verticalScrollbar = scrollbar;
+        scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+        scroll.verticalScrollbarSpacing = scrollbarGap;
+        scroll.movementType = ScrollRect.MovementType.Clamped;
+        scroll.scrollSensitivity = 28f;
+        scroll.inertia = true;
+        scroll.decelerationRate = 0.135f;
+        scroll.verticalNormalizedPosition = 1f;
+        return content;
+    }
+
+    /// <summary>
+    /// 将滚动区域或可滚动卡片恢复到顶部。
+    /// Resets a scrollable area or scrollable card back to the top.
+    /// </summary>
+    public static void ScrollToTop(RectTransform contentRoot) {
+        ScrollRect scroll = contentRoot?.parent?.parent?.GetComponent<ScrollRect>();
+        if (scroll != null) {
+            scroll.verticalNormalizedPosition = 1f;
+        }
+    }
+
+    private static Scrollbar CreateVerticalScrollbar(RectTransform parent, string objectName, float width,
+        float insetX, float insetY) {
+        Sprite sprite = UiRoundedSpriteFactory.GetFillSprite();
+        var scrollbarObject = new GameObject(objectName, typeof(RectTransform), typeof(Image), typeof(Scrollbar));
+        RectTransform scrollbarRect = scrollbarObject.GetComponent<RectTransform>();
+        scrollbarRect.SetParent(parent, false);
+        scrollbarRect.anchorMin = new Vector2(1f, 0f);
+        scrollbarRect.anchorMax = new Vector2(1f, 1f);
+        scrollbarRect.pivot = new Vector2(1f, 0.5f);
+        scrollbarRect.anchoredPosition = new Vector2(-insetX, 0f);
+        scrollbarRect.sizeDelta = new Vector2(width, -insetY * 2f);
+        scrollbarRect.localScale = Vector3.one;
+
+        Image trackImage = scrollbarObject.GetComponent<Image>();
+        trackImage.sprite = sprite;
+        trackImage.type = Image.Type.Sliced;
+        trackImage.color = ScrollbarTrackColor;
+
+        var slidingObject = new GameObject("sliding-area", typeof(RectTransform));
+        RectTransform slidingRect = slidingObject.GetComponent<RectTransform>();
+        slidingRect.SetParent(scrollbarRect, false);
+        slidingRect.anchorMin = Vector2.zero;
+        slidingRect.anchorMax = Vector2.one;
+        slidingRect.offsetMin = Vector2.one;
+        slidingRect.offsetMax = -Vector2.one;
+        slidingRect.localScale = Vector3.one;
+
+        var handleObject = new GameObject("handle", typeof(RectTransform), typeof(Image));
+        RectTransform handleRect = handleObject.GetComponent<RectTransform>();
+        handleRect.SetParent(slidingRect, false);
+        handleRect.anchorMin = Vector2.zero;
+        handleRect.anchorMax = Vector2.one;
+        handleRect.offsetMin = Vector2.zero;
+        handleRect.offsetMax = Vector2.zero;
+        handleRect.localScale = Vector3.one;
+
+        Image handleImage = handleObject.GetComponent<Image>();
+        handleImage.sprite = sprite;
+        handleImage.type = Image.Type.Sliced;
+        handleImage.color = ScrollbarHandleColor;
+
+        Scrollbar scrollbar = scrollbarObject.GetComponent<Scrollbar>();
+        scrollbar.handleRect = handleRect;
+        scrollbar.targetGraphic = handleImage;
+        scrollbar.direction = Scrollbar.Direction.BottomToTop;
+        return scrollbar;
     }
 }
 
 /// <summary>
 /// 页面卡片视觉状态。
+/// Visual states for page card borders.
 /// </summary>
 public enum CardVisualState {
     Normal,

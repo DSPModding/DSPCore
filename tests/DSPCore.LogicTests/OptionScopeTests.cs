@@ -49,8 +49,8 @@ internal static partial class Program
         Equal(1, changedA, "mod A ShowMessageBox change handler fired once");
         Equal(1, changedB, "mod B ShowMessageBox change handler fired once");
 
-        Equal("False", fileA.Bind("config", "ShowMessageBox", "", "").Value, "dedicated file A");
-        Equal("True", fileB.Bind("config", "ShowMessageBox", "", "").Value, "dedicated file B");
+        False(fileA.Bind("config", "ShowMessageBox", true, "").Value, "dedicated file A");
+        True(fileB.Bind("config", "ShowMessageBox", false, "").Value, "dedicated file B");
         var snapshot = Options.ExportText();
         messageA.Reset(); messageB.Reset();
         Options.ImportText(snapshot);

@@ -1,5 +1,5 @@
 #nullable disable
-﻿using System;
+using System;
 using System.Linq;
 using BepInEx.Configuration;
 using UnityEngine;
@@ -10,6 +10,7 @@ namespace DSPCore;
 
 /// <summary>
 /// 可复用文本下拉框控件。
+/// Reusable text dropdown control with optional ConfigEntry or OptionEntry two-way binding.
 /// </summary>
 public class UiComboBox : MonoBehaviour {
     private RectTransform _rectTrans;
@@ -64,9 +65,7 @@ public class UiComboBox : MonoBehaviour {
     }
 
     protected void OnDestroy() {
-        if (_config != null) {
-            _config.SettingChanged -= _configChanged;
-        }
+        UnbindAll();
     }
 
     private void UpdateComboBoxPosition() {
@@ -105,17 +104,76 @@ public class UiComboBox : MonoBehaviour {
     private EventHandler _configChanged;
     private Action<int> _selChanged;
     private ConfigEntry<int> _config;
+    private Action _unbindOption;
+
+    private void UnbindAll() {
+        if (_selChanged != null) {
+            OnSelChanged -= _selChanged;
+            _selChanged = null;
+        }
+        if (_config != null && _configChanged != null) {
+            _config.SettingChanged -= _configChanged;
+            _config = null;
+            _configChanged = null;
+        }
+        if (_unbindOption != null) {
+            _unbindOption();
+            _unbindOption = null;
+        }
+    }
 
     public void SetConfigEntry(ConfigEntry<int> config) {
-        if (_selChanged != null) OnSelChanged -= _selChanged;
-        if (_configChanged != null) config.SettingChanged -= _configChanged;
-
+        UnbindAll();
         _comboBox.itemIndex = config.Value;
         _config = config;
         _selChanged = value => config.Value = value;
         OnSelChanged += _selChanged;
         _configChanged = (_, _) => SetIndex(config.Value);
         config.SettingChanged += _configChanged;
+    }
+
+    /// <summary>
+    /// 将下拉框双向绑定到 DSPCore 响应式整数索引配置项，并在控件销毁时自动退订。
+    /// Two-way binds this dropdown to a DSPCore reactive integer option entry and unsubscribes on destroy.
+    /// </summary>
+    public void SetOptionEntry(OptionEntry<int> option, Action<int> onChanged = null) {
+        UnbindAll();
+        if (option == null) return;
+        _comboBox.itemIndex = option.Value;
+        _selChanged = value => option.Value = value;
+        OnSelChanged += _selChanged;
+        Action<int> listener = value => {
+            SetIndex(value);
+            onChanged?.Invoke(value);
+        };
+        option.Changed += listener;
+        _unbindOption = () => option.Changed -= listener;
+    }
+
+    /// <summary>
+    /// 将下拉框双向绑定到 DSPCore 响应式枚举配置项，并在控件销毁时自动退订。
+    /// Two-way binds this dropdown to a DSPCore reactive enum option entry and unsubscribes on destroy.
+    /// </summary>
+    public void SetOptionEntry<TEnum>(OptionEntry<TEnum> option, Action<TEnum> onChanged = null)
+        where TEnum : struct, Enum {
+        UnbindAll();
+        if (option == null) return;
+        var values = (TEnum[])Enum.GetValues(typeof(TEnum));
+        int IndexOf(TEnum v) {
+            int idx = Array.IndexOf(values, v);
+            return idx >= 0 ? idx : 0;
+        }
+        _comboBox.itemIndex = IndexOf(option.Value);
+        _selChanged = index => {
+            if (index >= 0 && index < values.Length) option.Value = values[index];
+        };
+        OnSelChanged += _selChanged;
+        Action<TEnum> listener = value => {
+            SetIndex(IndexOf(value));
+            onChanged?.Invoke(value);
+        };
+        option.Changed += listener;
+        _unbindOption = () => option.Changed -= listener;
     }
 
     public UiComboBox WithFontSize(int size) {
@@ -146,6 +204,25 @@ public class UiComboBox : MonoBehaviour {
 
     public UiComboBox WithConfigEntry(ConfigEntry<int> config) {
         SetConfigEntry(config);
+        return this;
+    }
+
+    /// <summary>
+    /// 链式双向绑定到 DSPCore 响应式整数索引配置项。
+    /// Fluently two-way binds this dropdown to a DSPCore reactive integer option entry.
+    /// </summary>
+    public UiComboBox WithOptionEntry(OptionEntry<int> option, Action<int> onChanged = null) {
+        SetOptionEntry(option, onChanged);
+        return this;
+    }
+
+    /// <summary>
+    /// 链式双向绑定到 DSPCore 响应式枚举配置项。
+    /// Fluently two-way binds this dropdown to a DSPCore reactive enum option entry.
+    /// </summary>
+    public UiComboBox WithOptionEntry<TEnum>(OptionEntry<TEnum> option, Action<TEnum> onChanged = null)
+        where TEnum : struct, Enum {
+        SetOptionEntry(option, onChanged);
         return this;
     }
 

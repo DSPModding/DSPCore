@@ -49,6 +49,18 @@ public enum OptionValueKind
     FloatRange,
 
     /// <summary>
+    /// 双精度浮点输入。
+    /// Double-precision floating-point input.
+    /// </summary>
+    Double,
+
+    /// <summary>
+    /// 双精度浮点范围滑条。
+    /// Double-precision floating-point range slider.
+    /// </summary>
+    DoubleRange,
+
+    /// <summary>
     /// 按键绑定文本输入和捕获。
     /// Key binding text input and capture.
     /// </summary>

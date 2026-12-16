@@ -289,6 +289,25 @@ public sealed class OptionRegistry
     }
 
     /// <summary>
+    /// 获取双精度浮点配置值。
+    /// Gets a double-precision floating-point option value.
+    /// </summary>
+    /// <param name="section">配置分区。Config section.</param>
+    /// <param name="key">配置键。Config key.</param>
+    /// <param name="fallback">解析失败时的默认值。Fallback used when parsing fails.</param>
+    /// <returns>当前双精度浮点值。Current double-precision value.</returns>
+    public double GetDouble(string section, string key, double fallback = 0d)
+    {
+        var text = GetString(section, key);
+        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var invariantValue))
+        {
+            return invariantValue;
+        }
+
+        return double.TryParse(text, out var value) ? value : fallback;
+    }
+
+    /// <summary>
     /// 获取所有配置项描述快照。
     /// Gets a snapshot of all option descriptors.
     /// </summary>

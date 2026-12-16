@@ -1,3 +1,5 @@
+using BepInEx.Configuration;
+
 namespace DSPCore;
 
 /// <summary>
@@ -224,5 +226,77 @@ public sealed class OptionSection
     public OptionEntry<float> BindFloatRange(string key, float defaultValue, string description, float minimum, float maximum, OptionUi? ui = null, float step = 0f)
     {
         return Options.BindFloatRange(SectionName, key, defaultValue, description, minimum, maximum, Page.WithPage(ui), step);
+    }
+
+    /// <summary>
+    /// 注册并读取一个双精度浮点配置项。
+    /// Registers and reads a double-precision floating-point option.
+    /// </summary>
+    public double Double(string key, double defaultValue, string description, OptionUi? ui = null)
+    {
+        return Options.Double(SectionName, key, defaultValue, description, Page.WithPage(ui));
+    }
+
+    /// <summary>
+    /// 注册并读取一个带展示元数据的双精度浮点范围配置项。
+    /// Registers and reads a double-precision floating-point range option.
+    /// </summary>
+    public double DoubleRange(string key, double defaultValue, string description, double minimum, double maximum, OptionUi? ui = null, double step = 0d)
+    {
+        return Options.DoubleRange(SectionName, key, defaultValue, description, minimum, maximum, Page.WithPage(ui), step);
+    }
+
+    /// <summary>
+    /// 注册并返回一个响应式双精度浮点配置句柄。
+    /// Registers and returns a reactive double-precision floating-point option handle.
+    /// </summary>
+    public OptionEntry<double> BindDouble(string key, double defaultValue, string description, OptionUi? ui = null)
+    {
+        return Options.BindDouble(SectionName, key, defaultValue, description, Page.WithPage(ui));
+    }
+
+    /// <summary>
+    /// 注册并返回一个响应式双精度浮点范围配置句柄。
+    /// Registers and returns a reactive double-precision floating-point-range option handle.
+    /// </summary>
+    public OptionEntry<double> BindDoubleRange(string key, double defaultValue, string description, double minimum, double maximum, OptionUi? ui = null, double step = 0d)
+    {
+        return Options.BindDoubleRange(SectionName, key, defaultValue, description, minimum, maximum, Page.WithPage(ui), step);
+    }
+
+    /// <summary>
+    /// 直接托管已有的强类型 BepInEx ConfigEntry 到当前设置页，无需重复绑定。
+    /// Hosts an existing strongly-typed BepInEx ConfigEntry on this option page without rebinding.
+    /// </summary>
+    public OptionEntry<T> BindExisting<T>(ConfigEntry<T> entry, OptionUi? ui = null)
+    {
+        return Options.BindExisting(entry, Page.WithPage(ui));
+    }
+
+    /// <summary>
+    /// 直接托管已有的整数 ConfigEntry 并以范围滑条显示到当前设置页。
+    /// Hosts an existing integer ConfigEntry as a range slider on this option page.
+    /// </summary>
+    public OptionEntry<int> BindExisting(ConfigEntry<int> entry, int minimum, int maximum, OptionUi? ui = null, int step = 1)
+    {
+        return Options.BindExisting(entry, minimum, maximum, Page.WithPage(ui), step);
+    }
+
+    /// <summary>
+    /// 直接托管已有的单精度浮点 ConfigEntry 并以范围滑条显示到当前设置页。
+    /// Hosts an existing float ConfigEntry as a range slider on this option page.
+    /// </summary>
+    public OptionEntry<float> BindExisting(ConfigEntry<float> entry, float minimum, float maximum, OptionUi? ui = null, float step = 0f)
+    {
+        return Options.BindExisting(entry, minimum, maximum, Page.WithPage(ui), step);
+    }
+
+    /// <summary>
+    /// 直接托管已有的双精度浮点 ConfigEntry 并以范围滑条显示到当前设置页。
+    /// Hosts an existing double ConfigEntry as a range slider on this option page.
+    /// </summary>
+    public OptionEntry<double> BindExisting(ConfigEntry<double> entry, double minimum, double maximum, OptionUi? ui = null, double step = 0d)
+    {
+        return Options.BindExisting(entry, minimum, maximum, Page.WithPage(ui), step);
     }
 }

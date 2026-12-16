@@ -1,22 +1,23 @@
 #nullable disable
-﻿using UnityEngine;
+using UnityEngine;
 
 namespace DSPCore;
 
 /// <summary>
-/// 运行时程序化生成圆角九宫格 Sprite，避免额外美术资源。
-/// 两张 Sprite：
-///   - Fill：圆角实心，配合 <c>Image.color</c> 作为卡片填充色
-///   - Border：圆角 1 px 描边环，配合 <c>Image.color</c> 作为卡片边线
-/// 均为 Sliced 模式，任意尺寸拉伸不变形。
+/// 运行时程序化生成圆角九宫格 Sprite（Fill 与 1px Border），支持 Sliced 任意尺寸拉伸不变形。
+/// Procedurally generates 9-sliced rounded fill and 1px border sprites at runtime without external art assets.
 /// </summary>
-internal static class UiRoundedSpriteFactory {
+public static class UiRoundedSpriteFactory {
     private const int Radius = 8;
     private const int Size = Radius * 2 + 1;
 
     private static Sprite fillSprite;
     private static Sprite borderSprite;
 
+    /// <summary>
+    /// 获取圆角实心九宫格 Sprite，配合 <c>Image.color</c> 用作卡片或进度条填充。
+    /// Gets the 9-sliced rounded fill sprite for card backgrounds, scrollbars, or progress bars.
+    /// </summary>
     public static Sprite GetFillSprite() {
         if (fillSprite == null) {
             fillSprite = BuildFill();
@@ -24,6 +25,10 @@ internal static class UiRoundedSpriteFactory {
         return fillSprite;
     }
 
+    /// <summary>
+    /// 获取圆角 1px 描边九宫格 Sprite，配合 <c>Image.color</c> 用作卡片边线。
+    /// Gets the 9-sliced 1px rounded border sprite for card outlines.
+    /// </summary>
     public static Sprite GetBorderSprite() {
         if (borderSprite == null) {
             borderSprite = BuildBorder();
@@ -76,9 +81,6 @@ internal static class UiRoundedSpriteFactory {
         return sprite;
     }
 
-    /// <summary>
-    /// 以 <paramref name="inset"/> 像素向内收缩后判断点 (x+0.5, y+0.5) 是否在圆角矩形内。
-    /// </summary>
     private static bool IsInsideRoundedRect(int x, int y, float inset) {
         float px = x + 0.5f;
         float py = y + 0.5f;

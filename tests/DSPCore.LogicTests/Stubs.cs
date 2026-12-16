@@ -1006,6 +1006,8 @@ internal static partial class OptionRuntime
     {
         defaultConfigFile = null;
         Entries.Clear();
+        EntryKeys.Clear();
+        SubscribedFiles.Clear();
         SectionConfigFiles.Clear();
     }
 

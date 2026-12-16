@@ -12,7 +12,8 @@ Options 模块让模组声明简单配置项，由 DSPCore 统一绑定到 BepIn
 - 需要显示名、排序或重置按钮时，仍用同名方法传入 `OptionUi`；页面上下文会自动携带 `PageId`。
 - DSPCore 启动后会绑定已注册配置项；启动后新增的配置项也会立即绑定。
 - DSPCore 运行时尚未绑定配置文件时，短入口会返回 descriptor 默认值，不会给作者返回空字符串。
-- 原版设置窗口内的 DSPCore 分页会按 `OptionPageDescriptor` 和带 `PageId` 的 `OptionDescriptor` 分组展示配置项，并带有 DSPCore 自己的设置页。
+- 原版设置窗口末页的「模组设置」分页采用类似 Tutorial 的双栏布局：左侧按模组分组列出已注册模组及条目数，右侧滚动展示所选模组的全部配置项，切换分页时自动隐藏原版标签页内容。
+- 底层按真实强类型（`bool`/`int`/`float`/`double`/`string`）绑定 BepInEx `ConfigEntryBase`，并支持通过 `BindExisting(ConfigEntry<T>, ...)` 直接托管模组已有公开强类型配置项，避免字符串类型冲突。
 - 联机或存档兼容检查可以读取 `OptionVersionDescriptor`。
 - 需要复制、保存或跨系统传递设置时，可以导出结构化快照或文本快照，再导回当前已注册配置项。
 
@@ -90,17 +91,30 @@ OptionImportReport report = Options.ImportText(text);
 
 `ExportValues()` 会返回带 `OwnerModGuid` 的 `OptionValueSnapshot` 集合，适合给其他系统直接消费；在模组作用域注册表上调用时只导出该模组的配置项，全局调用会导出所有配置项并保留每个配置项的所属模组。`ExportText()` 会生成可复制、可保存的文本，带所属模组的条目会追加一列 Base64 编码的模组 GUID，旧的三列文本仍可导入。`ImportText(...)` / `ImportValues(...)` 只会写入当前已经注册并已绑定到 BepInEx config 的配置项；作用域导入会按快照所属模组定位条目。未知 key、格式错误行或当前无法写入的项会进入 `OptionImportReport.SkippedKeys`。
 
+## 功能：直接托管已有强类型 ConfigEntry 与 Double 配置
+
+如果模组已经通过 BepInEx `Config.Bind<T>` 暴露了公开强类型字段（例如 `public static ConfigEntry<double>` 给其他模组读取），可以直接托管到 DSPCore 设置页，无需转为字符串或维护副本：
+
+```csharp
+var section = mod.OptionsSection("config", "MyMod");
+var speed = section.BindExisting(MySpeedEntry, new OptionUi(DisplayName: "速度倍率") { CanReset = true });
+var level = section.BindExisting(MyLevelEntry, minimum: 1, maximum: 5, new OptionUi(DisplayName: "等级"));
+var ratio = section.BindDouble("Ratio", 0.25d, "双精度倍率", new OptionUi(DisplayName: "倍率"));
+```
+
+`OptionRuntime` 会直接复用原 `ConfigEntry<T>` 实例并与之双向同步，同时原 `.cfg` 分区、键名与类型完全不变。
+
 ## 功能：打开原版设置窗口内的 DSPCore 分页
 
 ```csharp
 Options.OpenWindow();
 ```
 
-原版设置窗口内的 DSPCore 分页会展示所有已注册配置项：`Bool` 使用复选框，`Enum` 使用下拉框，`IntRange` / `FloatRange` 使用滑条，`String`、`Int` 和 `Float` 使用输入框。窗口必须在 `UIRoot` 初始化后打开；作者代码可以从自己的按钮、快捷键或 UI 回调调用 `Options.OpenWindow()`。`Options.OpenGlobalSavesWindow()` 只保留源码兼容，不再创建玩家窗口。
+原版设置窗口末页的「模组设置」分页采用左侧模组列表 + 右侧滚动配置区的双栏布局：`Bool` 使用复选框，`Enum` 使用下拉框，`IntRange` / `FloatRange` / `DoubleRange` 使用滑条，`String`、`Int`、`Float` 和 `Double` 使用输入框。窗口必须在 `UIRoot` 初始化后打开；作者代码可以从自己的按钮、快捷键或 UI 回调调用 `Options.OpenWindow()`。`Options.OpenGlobalSavesWindow()` 只保留源码兼容，不再创建玩家窗口。
 
 ## 边界
 
-- 当前写入 BepInEx 的底层值仍是字符串；布尔、整数、浮点和枚举有读取辅助。
+- 底层按 `ConfigEntryBase` 绑定真实强类型（`Bool`/`Int`/`Float`/`Double` 等），并自动复用同文件同键已有条目；枚举和文本仍按字符串序列化存储。
 - 配置行直接挂在原版设置窗口的 DSPCore 分页；按键行直接注入原版按键页，由原版 UIKeyEntry 和 overrideKeys 处理。
 - `Int` / `Float` 输入非法时会回滚为当前配置值；range 滑条会按最小值、最大值和步进值写回。
 - `Options.Page(...)` 会注册页面并返回上下文；`Options.RegisterPage(...)` 仍保留给只想登记页面 descriptor 的旧调用。

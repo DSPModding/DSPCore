@@ -26,31 +26,32 @@ UI 功能块提供 DSPCore 级别的通用 Unity UI 架子：窗口生命周期�
 
 模组仍需要自己决定什么时候创建窗口、打开窗口，以及窗口内部显示什么内容。
 
-## 功能：标签页窗口
+## 功能：多风格面板模板（`UiTabbedWindow` / `UiStatWindow`）
 
-`UiTabbedWindow` 提供一个通用的页签窗口壳：
+DSPCore 提供多种可直接继承呼出的窗口风格：
 
-- 左侧/顶部页签按钮。
-- 页签内容容器。
-- 页签选中、隐藏和刷新入口。
+- `UiWindow`：通用基础窗口壳。
+- `UiTabbedWindow`：消息框/左侧可折叠分组页签窗口壳。
+- `UiStatWindow`：原版统计面板（P 面板）风格的双轴导航窗口壳，内置顶部一级分类栏（支持拖拽防误触）、左侧二级子页栏、原生点击音效与高亮状态机、懒加载页面构建与每帧刷新，以及 `JumpToPage` / `JumpToCategory` / `TryGetCurrentPageRoute` 路由接口。
 
-它只处理窗口里的通用标签页交互，不等同于游戏物品/配方/制造器分页。后者仍属于 `Tabs` 功能块。
+它们只处理窗口内的通用导航交互，不等同于游戏物品/配方/制造器分页（后者归属 `Tabs` 功能块）。
 
-## 功能：基础控件
+## 功能：基础控件与响应式配置绑定
 
 当前控件封装包括：
 
 - `UiCheckButton`
-- `UiCheckBox`
-- `UiComboBox`
+- `UiCheckBox`（支持 `ConfigEntry<bool>` 与 `OptionEntry<bool>` 双向绑定）
+- `UiComboBox`（支持 `ConfigEntry<int>`、`OptionEntry<int>` 与 `OptionEntry<TEnum>` 双向绑定）
 - `UiCornerComboBox`
 - `UiFlatButton`
 - `UiImageButton`
 - `UiImageButtonGroup`
+- `UiProgressBar`（圆角横向进度条，配合 `GridDsl.ProgressBarNode` / `UiPageLayout.CreateProgressBar`）
 - `UiSideSlider`
 - `UiSlider`
 
-这些控件只封装 Unity/DSP UI 对象创建、尺寸、文本、事件和常见状态。它们不包含任何具体模组业务逻辑。
+`UiWindow` 与 `GridDsl` 提供直接绑定 `OptionEntry<T>` 的控件入口（`CheckBoxNode`、`SliderNode`、`LabeledSliderNode`、`LabeledComboBoxNode`、`AddInputField`），窗口释放时自动退订；`UiTextStyle` 提供语义色板（`UiTextTone`）与无倍增/原版 5x HDR 材质模式（`UiTextMaterialMode`）避免文本过曝；`UiPageLayout.CreateScrollableArea` / `GridDsl.ScrollableArea` 提供带自动隐藏滚动条的无边框滚动区；`UiRoundedSpriteFactory` 已公开供模组复用圆角九宫格 Sprite。
 
 ## 功能：声明式网格布局
 

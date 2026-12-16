@@ -8,6 +8,7 @@ namespace DSPCore;
 
 /// <summary>
 /// 轻量文本按钮控件。
+/// Lightweight flat text button control.
 /// </summary>
 public class UiFlatButton : MonoBehaviour {
     public RectTransform rectTrans;
@@ -38,12 +39,20 @@ public class UiFlatButton : MonoBehaviour {
         _baseObject = go;
     }
 
+    /// <summary>
+    /// 创建带可选文本的轻量扁平按钮。
+    /// Creates a lightweight flat button with an optional label.
+    /// </summary>
     public static UiFlatButton CreateFlatButton(float x, float y, RectTransform parent, string label = "",
         int fontSize = 15, Action<int> onClick = null) {
         return CreateFlatButton(x, y, parent, fontSize, onClick).WithLabelText(label);
     }
 
-    public static UiFlatButton CreateFlatButton(float x, float y, RectTransform parent, int fontSize = 15,
+    /// <summary>
+    /// 创建指定字号的无初始文本轻量扁平按钮。
+    /// Creates a lightweight flat button with an explicit font size and no initial label.
+    /// </summary>
+    public static UiFlatButton CreateFlatButton(float x, float y, RectTransform parent, int fontSize,
         Action<int> onClick = null) {
         var go = Instantiate(_baseObject);
         go.name = "dspcore-flat-button";
