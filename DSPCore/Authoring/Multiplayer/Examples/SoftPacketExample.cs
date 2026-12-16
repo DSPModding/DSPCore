@@ -17,6 +17,13 @@ namespace ExampleMod;
 internal static class SoftPacketExample
 {
     private static int mode;
+    private static readonly SnapshotPublisher Changes = new(
+        w => w.Write(mode), body => Multiplayer.SendPacket("com.example.sync-mode", body));
+
+    public static void PublishMode()
+    {
+        if (Multiplayer.IsHost) Changes.Publish();
+    }
     private static readonly System.Collections.Generic.Dictionary<int, int> Levels = new();
 
     public static void Register()
@@ -26,9 +33,10 @@ internal static class SoftPacketExample
         Multiplayer.RegisterPacket(
             packetId: "com.example.sync-mode",
             ownerModGuid: "com.example.my-mod",
-            handler: static payload =>
+            handler: static (payload, context) =>
             {
-                int length = payload.Length;
+                if (Multiplayer.IsClient && context.SenderIsHost && payload.Length == sizeof(int))
+                    mode = System.BitConverter.ToInt32(payload, 0);
             });
 
         Multiplayer.RegisterHostRelay(

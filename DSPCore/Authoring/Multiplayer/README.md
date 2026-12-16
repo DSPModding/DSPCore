@@ -118,3 +118,13 @@ if (Multiplayer.TryExportPlanetData("com.example.planet-state", planetId, out by
   - `mod.RegisterAutoSync(saveHandler, minIntervalSeconds: 1.0f)` 或 `mod.RegisterAutoSync(id, write, read, minIntervalSeconds)`：主机侧调用 `sync.MarkDirty()` 后按最小间隔节流推送快照，新玩家进房自动同步，单机零开销；
   - `mod.SyncValue<T>(id, defaultValue)`：主机权威托管同步值，赋值自动节流广播并在客户端触发 `Changed`；
   - `mod.RegisterHostCommand(id, executeOnHost, dirtyChannel)`：客机点按钮自动发往主机执行并自动标脏同步。
+
+## 有序请求与批量扣物
+
+同一组请求共用一个 `HostRequestStream`。正文前写两个 Int64，分别是非零房间号和从 1 开始递增的序号。主机确认世界就绪后，在转发回调里调用 `requests.Dispatch(bytes, context, room, maxLength, handle)`。长度上限包含 16 字节包头。框架拒绝回显、错误角色、错误房间和重复序号，成员表非空时还会检查玩家归属。序号按玩家分别记录，在执行处理器前消耗。离开时调用 Remove，切档时调用 Clear。
+
+`Multiplayer.RequestTakePlayerItems(player, costs, complete)` 接受物品编号和数量的键值对列表。全部回执到达后，回调收到是否付清以及按请求顺序排列的实际扣款。部分扣款也会保留，模组须复核报价并按需退款。本地请求可以同步回调。
+
+开启入房同步后，每个通道以自己的包 ID 交换快照，与模组版本声明独立。主客机请同时更新。关闭 registerJoinSync 时，主机仍会在玩家加入时定向补发。广播遭拒后按原间隔重试，退出主机角色时清空待发标记。
+
+定期比较完整状态时，创建 `new SnapshotPublisher(write, body => Send(name, body))`，在同一线程调用 `Publish()`。发送函数须在返回前写完正文。缓冲区重复利用，内容相同就跳过发送，发送失败保留旧基准。切档时调用 `Invalidate()`。

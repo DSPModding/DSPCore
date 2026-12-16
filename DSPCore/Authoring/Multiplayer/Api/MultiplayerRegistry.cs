@@ -20,6 +20,8 @@ public sealed class MultiplayerRegistry
         syncs[descriptor.ModGuid] = descriptor;
     }
 
+    internal void RemoveAutoSync(string packetId) => syncs.Remove(packetId);
+
     internal ModSyncDescriptor[] GetModSyncs() => syncs.Values.ToArray();
 
     private readonly Dictionary<string, MultiplayerPacketDescriptor> packets = new(StringComparer.Ordinal);

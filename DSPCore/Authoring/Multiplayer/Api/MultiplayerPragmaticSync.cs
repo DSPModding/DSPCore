@@ -41,12 +41,13 @@ public sealed class AutoSyncChannel
     public bool IsDirty => dirty;
 
     internal string PacketId => packetId;
+    internal bool UsesJoinState { get; init; }
 
     internal void RegisterPackets()
     {
         Multiplayer.RegisterPacket(packetId, ownerModGuid, (payload, context) =>
         {
-            if (Multiplayer.IsHost || context.IsLocalEcho) return;
+            if (!Multiplayer.IsClient || !context.SenderIsHost || context.IsLocalEcho) return;
             try
             {
                 Multiplayer.Read(payload, readSnapshot);
@@ -79,10 +80,30 @@ public sealed class AutoSyncChannel
     public bool FlushNow()
     {
         if (!Multiplayer.IsHost) return false;
+        return Broadcast(Stopwatch.GetTimestamp());
+    }
+
+    internal void ResetPending()
+    {
         dirty = false;
-        lastSentTicks = Stopwatch.GetTimestamp();
-        byte[] payload = Multiplayer.Write(writeSnapshot);
-        return Multiplayer.SendPacket(packetId, payload);
+        lastSentTicks = 0;
+    }
+
+    private bool Broadcast(long nowTicks)
+    {
+        // Clear first so a callback that changes state during serialization can schedule another send.
+        dirty = false;
+        lastSentTicks = nowTicks;
+        try
+        {
+            if (Multiplayer.SendPacket(packetId, Multiplayer.Write(writeSnapshot))) return true;
+        }
+        catch (Exception ex)
+        {
+            DspCore.Errors.ReportException(ownerModGuid, ex, new ErrorDiagnosticContext(Note: $"AutoSync {Id} export failed"));
+        }
+        MarkDirty();
+        return false;
     }
 
     /// <summary>
@@ -110,11 +131,8 @@ public sealed class AutoSyncChannel
             return true; // still dirty, check again next tick
         }
 
-        dirty = false;
-        lastSentTicks = nowTicks;
-        byte[] payload = Multiplayer.Write(writeSnapshot);
-        Multiplayer.SendPacket(packetId, payload);
-        return false;
+        Broadcast(nowTicks);
+        return dirty;
     }
 }
 
@@ -245,8 +263,9 @@ public sealed class HostCommand
 
         Multiplayer.RegisterHostRelay(packetId, ownerModGuid, (_, context) =>
         {
-            if (Multiplayer.IsMultiplayerActive && !Multiplayer.IsHost) return;
-            ushort actor = context.SenderPlayerId != 0 ? context.SenderPlayerId : Multiplayer.Session.LocalPlayerId;
+            if (!Multiplayer.IsHost || context.IsLocalEcho || context.SenderIsHost || context.SenderPlayerId == 0 ||
+                context.SenderPlayerId == Multiplayer.LocalPlayerId) return;
+            ushort actor = context.SenderPlayerId;
             executeOnHost(actor);
             dirtyChannel?.MarkDirty();
         });
@@ -300,10 +319,11 @@ public sealed class HostCommand<TArg>
 
         Multiplayer.RegisterHostRelay(packetId, ownerModGuid, (payload, context) =>
         {
-            if (Multiplayer.IsMultiplayerActive && !Multiplayer.IsHost) return;
+            if (!Multiplayer.IsHost || context.IsLocalEcho || context.SenderIsHost || context.SenderPlayerId == 0 ||
+                context.SenderPlayerId == Multiplayer.LocalPlayerId) return;
             TArg arg = default!;
             Multiplayer.Read(payload, r => arg = read(r));
-            ushort actor = context.SenderPlayerId != 0 ? context.SenderPlayerId : Multiplayer.Session.LocalPlayerId;
+            ushort actor = context.SenderPlayerId;
             executeOnHost(arg, actor);
             dirtyChannel?.MarkDirty();
         });
@@ -334,6 +354,7 @@ internal static class MultiplayerPragmaticRuntime
 {
     private static readonly object Sync = new();
     private static readonly List<AutoSyncChannel> Channels = new();
+    private static volatile AutoSyncChannel[] snapshot = Array.Empty<AutoSyncChannel>();
     private static volatile bool hasDirtyChannels;
     private static bool initialized;
 
@@ -342,6 +363,12 @@ internal static class MultiplayerPragmaticRuntime
         if (initialized) return;
         initialized = true;
         Multiplayer.OnPlayerJoined(OnPlayerJoined);
+        Multiplayer.OnSessionChanged(state =>
+        {
+            if (state.IsActive && state.IsHost) return;
+            hasDirtyChannels = false;
+            foreach (var channel in snapshot) channel.ResetPending();
+        });
     }
 
     internal static AutoSyncChannel RegisterChannel(
@@ -357,18 +384,26 @@ internal static class MultiplayerPragmaticRuntime
         if (writeSnapshot == null) throw new ArgumentNullException(nameof(writeSnapshot));
         if (readSnapshot == null) throw new ArgumentNullException(nameof(readSnapshot));
 
-        var channel = new AutoSyncChannel(id.Trim(), ownerModGuid.Trim(), writeSnapshot, readSnapshot, minIntervalSeconds);
+        var channel = new AutoSyncChannel(id.Trim(), ownerModGuid.Trim(), writeSnapshot, readSnapshot, minIntervalSeconds)
+        {
+            UsesJoinState = registerJoinSync
+        };
         channel.RegisterPackets();
 
         lock (Sync)
         {
             Channels.RemoveAll(c => string.Equals(c.PacketId, channel.PacketId, StringComparison.Ordinal));
             Channels.Add(channel);
+            snapshot = Channels.ToArray();
         }
 
         if (registerJoinSync)
         {
-            Multiplayer.RegisterModSyncWhenWorldReady(ownerModGuid.Trim(), "autosync-1", writeSnapshot, readSnapshot);
+            Multiplayer.RegisterModSyncWhenWorldReady(channel.PacketId, "autosync-1", writeSnapshot, readSnapshot);
+        }
+        else
+        {
+            DspCore.Multiplayer.RemoveAutoSync(channel.PacketId);
         }
 
         return channel;
@@ -386,41 +421,19 @@ internal static class MultiplayerPragmaticRuntime
         }
 
         long now = Stopwatch.GetTimestamp();
-        bool anyStillDirty = false;
-        AutoSyncChannel[] snapshot;
-        lock (Sync)
-        {
-            if (Channels.Count == 0)
-            {
-                hasDirtyChannels = false;
-                return;
-            }
-            snapshot = Channels.ToArray();
-        }
-
-        for (int i = 0; i < snapshot.Length; i++)
-        {
-            if (snapshot[i].TryFlushIfDue(now))
-            {
-                anyStillDirty = true;
-            }
-        }
-
-        hasDirtyChannels = anyStillDirty;
+        hasDirtyChannels = false;
+        foreach (var channel in snapshot)
+            if (channel.TryFlushIfDue(now)) hasDirtyChannels = true;
     }
 
     private static void OnPlayerJoined(ushort playerId)
     {
         if (!Multiplayer.IsHost || playerId == 0 || playerId == Multiplayer.Session.LocalPlayerId) return;
-        AutoSyncChannel[] snapshot;
-        lock (Sync)
+        foreach (var channel in snapshot)
         {
-            snapshot = Channels.ToArray();
-        }
-
-        for (int i = 0; i < snapshot.Length; i++)
-        {
-            snapshot[i].SyncToPlayer(playerId);
+            if (channel.UsesJoinState) continue;
+            try { channel.SyncToPlayer(playerId); }
+            catch (Exception ex) { DspCore.Errors.ReportException(channel.PacketId, ex); }
         }
     }
 
@@ -458,6 +471,7 @@ internal static class MultiplayerPragmaticRuntime
         lock (Sync)
         {
             Channels.Clear();
+            snapshot = Array.Empty<AutoSyncChannel>();
             hasDirtyChannels = false;
         }
     }

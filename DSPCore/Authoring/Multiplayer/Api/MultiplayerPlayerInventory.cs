@@ -141,6 +141,37 @@ public interface IMultiplayerPlayerInventoryProvider
     bool TryGetPlayerInventory(ushort playerId, out PlayerInventorySnapshot snapshot);
 }
 
+public static partial class Multiplayer
+{
+    /// <summary>
+    /// 批量扣物，收齐回执后回调一次，返回是否全部付清以及每项实扣数量和增产点数。调用方负责复核订单及退款。
+    /// Requests a batch of inventory takes and calls back once with full-payment status and individual receipts. The caller revalidates the order and handles refunds.
+    /// </summary>
+    public static void RequestTakePlayerItems(ushort playerId, IReadOnlyList<KeyValuePair<int, int>> costs,
+        Action<bool, IReadOnlyList<PlayerInventoryResult>> complete, float timeoutSeconds = 10f)
+    {
+        if (costs == null) throw new ArgumentNullException(nameof(costs));
+        if (complete == null) throw new ArgumentNullException(nameof(complete));
+        if (costs.Count == 0) { complete(true, Array.Empty<PlayerInventoryResult>()); return; }
+        for (int i = 0; i < costs.Count; i++)
+            if (costs[i].Key <= 0 || costs[i].Value <= 0) throw new ArgumentOutOfRangeException(nameof(costs));
+        var results = new PlayerInventoryResult[costs.Count];
+        int pending = results.Length;
+        for (int i = 0; i < results.Length; i++)
+        {
+            int index = i;
+            RequestTakePlayerItem(playerId, costs[i].Key, costs[i].Value, receipt =>
+            {
+                results[index] = receipt;
+                if (System.Threading.Interlocked.Decrement(ref pending) != 0) return;
+                bool paid = Array.TrueForAll(results, r => r.Status == PlayerInventoryResultStatus.Succeeded &&
+                    r.ActualCount == r.RequestedCount && r.RemainingCount == 0);
+                complete(paid, results);
+            }, timeoutSeconds);
+        }
+    }
+}
+
 internal static class MultiplayerInventoryRuntime
 {
     private const string GiveRequestPacketId = "dspcore.mp.inv.give.req";
@@ -485,6 +516,7 @@ internal static class MultiplayerInventoryRuntime
 
     private static void HandleGiveRequestOnClient(byte[] payload, MultiplayerPacketContext context)
     {
+        if (!Multiplayer.IsClient || !context.SenderIsHost || context.IsLocalEcho || payload.Length != 20) return;
         long reqId = 0;
         int itemId = 0, count = 0, inc = 0;
         Multiplayer.Read(payload, r =>
@@ -494,6 +526,7 @@ internal static class MultiplayerInventoryRuntime
             count = r.ReadInt32();
             inc = r.ReadInt32();
         });
+        if (reqId <= 0 || itemId <= 0 || count <= 0 || inc < 0) return;
 
         int added = 0;
         int actualInc = 0;
@@ -526,41 +559,11 @@ internal static class MultiplayerInventoryRuntime
         Multiplayer.SendHostRelay(GiveAckPacketId, ack);
     }
 
-    private static void HandleGiveAckOnHost(byte[] payload, MultiplayerPacketContext context)
-    {
-        long reqId = 0;
-        PlayerInventoryResultStatus status = PlayerInventoryResultStatus.Unavailable;
-        int added = 0, actualInc = 0, remaining = 0;
-        Multiplayer.Read(payload, r =>
-        {
-            reqId = r.ReadInt64();
-            status = (PlayerInventoryResultStatus)r.ReadByte();
-            added = r.ReadInt32();
-            actualInc = r.ReadInt32();
-            remaining = r.ReadInt32();
-        });
-
-        PendingRequest? req;
-        lock (Sync)
-        {
-            if (!PendingRequests.TryGetValue(reqId, out req) || !req.IsGive)
-            {
-                return;
-            }
-            if (!context.IsLocalEcho && context.SenderPlayerId != 0 && context.SenderPlayerId != req.TargetPlayerId)
-            {
-                return;
-            }
-
-            PendingRequests.Remove(reqId);
-            pendingRequestCount = PendingRequests.Count;
-        }
-
-        InvokeSafe(req.OnResult, new PlayerInventoryResult(status, req.TargetPlayerId, req.ItemId, req.RequestedCount, added, actualInc, remaining));
-    }
+    private static void HandleGiveAckOnHost(byte[] payload, MultiplayerPacketContext context) => HandleAck(payload, context, true);
 
     private static void HandleTakeRequestOnClient(byte[] payload, MultiplayerPacketContext context)
     {
+        if (!Multiplayer.IsClient || !context.SenderIsHost || context.IsLocalEcho || payload.Length != 16) return;
         long reqId = 0;
         int itemId = 0, count = 0;
         Multiplayer.Read(payload, r =>
@@ -569,6 +572,7 @@ internal static class MultiplayerInventoryRuntime
             itemId = r.ReadInt32();
             count = r.ReadInt32();
         });
+        if (reqId <= 0 || itemId <= 0 || count <= 0) return;
 
         int taken = 0;
         int takenInc = 0;
@@ -603,37 +607,35 @@ internal static class MultiplayerInventoryRuntime
         Multiplayer.SendHostRelay(TakeAckPacketId, ack);
     }
 
-    private static void HandleTakeAckOnHost(byte[] payload, MultiplayerPacketContext context)
-    {
-        long reqId = 0;
-        PlayerInventoryResultStatus status = PlayerInventoryResultStatus.Unavailable;
-        int taken = 0, takenInc = 0, remaining = 0;
-        Multiplayer.Read(payload, r =>
-        {
-            reqId = r.ReadInt64();
-            status = (PlayerInventoryResultStatus)r.ReadByte();
-            taken = r.ReadInt32();
-            takenInc = r.ReadInt32();
-            remaining = r.ReadInt32();
-        });
+    private static void HandleTakeAckOnHost(byte[] payload, MultiplayerPacketContext context) => HandleAck(payload, context, false);
 
-        PendingRequest? req;
+    private static void HandleAck(byte[] payload, MultiplayerPacketContext context, bool give)
+    {
+        if (!Multiplayer.IsHost || context.IsLocalEcho || context.SenderIsHost || payload.Length != 21) return;
+        using var reader = new BinaryReader(new MemoryStream(payload, false));
+        long id = reader.ReadInt64();
+        var status = (PlayerInventoryResultStatus)reader.ReadByte();
+        int actual = reader.ReadInt32(), inc = reader.ReadInt32(), remaining = reader.ReadInt32();
+        PendingRequest? request;
         lock (Sync)
         {
-            if (!PendingRequests.TryGetValue(reqId, out req) || req.IsGive)
+            if (!PendingRequests.TryGetValue(id, out request) || request.IsGive != give ||
+                context.SenderPlayerId != request.TargetPlayerId) return;
+            if ((uint)actual > (uint)request.RequestedCount || remaining != request.RequestedCount - actual ||
+                inc < 0 || (actual == 0 && inc != 0) || (give && inc > request.RequestedInc)) return;
+            bool valid = status switch
             {
-                return;
-            }
-            if (!context.IsLocalEcho && context.SenderPlayerId != 0 && context.SenderPlayerId != req.TargetPlayerId)
-            {
-                return;
-            }
-
-            PendingRequests.Remove(reqId);
+                PlayerInventoryResultStatus.Succeeded => remaining == 0,
+                PlayerInventoryResultStatus.Partial => actual > 0 && remaining > 0,
+                PlayerInventoryResultStatus.Unavailable or PlayerInventoryResultStatus.Rejected => actual == 0,
+                _ => false
+            };
+            if (!valid) return;
+            PendingRequests.Remove(id);
             pendingRequestCount = PendingRequests.Count;
         }
-
-        InvokeSafe(req.OnResult, new PlayerInventoryResult(status, req.TargetPlayerId, req.ItemId, req.RequestedCount, taken, takenInc, remaining));
+        InvokeSafe(request.OnResult, new PlayerInventoryResult(status, request.TargetPlayerId, request.ItemId,
+            request.RequestedCount, actual, inc, remaining));
     }
 
     private static void HandlePlayerLeft(ushort playerId)

@@ -114,3 +114,13 @@ Pass `autoSyncOnPlanetLoad: true` to `RegisterPlanetData` to request data when t
   - `mod.RegisterAutoSync(saveHandler, minIntervalSeconds)` / `mod.RegisterAutoSync(id, write, read, minIntervalSeconds)` for throttled host-authoritative snapshot broadcasts and automatic join sync;
   - `mod.SyncValue<T>(id, defaultValue)` for reactive host-authoritative values with client `Changed` events;
   - `mod.RegisterHostCommand(id, executeOnHost, dirtyChannel)` for one-line client-to-host command relay that marks the associated sync channel dirty automatically.
+
+## Ordered requests and inventory batches
+
+Each `HostRequestStream` tracks one sequence per sender. Write a nonzero room ID and a positive increasing sequence as two Int64 values before the body. Call `requests.Dispatch(bytes, context, room, maxLength, handle)` in a host relay after checking world readiness. The byte limit includes the 16-byte header. Dispatch rejects echoes, wrong roles, unknown senders when the roster is populated, stale rooms and repeats. A valid sequence is consumed before the handler runs. Call Remove on departure and Clear on world changes.
+
+`Multiplayer.RequestTakePlayerItems(player, costs, complete)` accepts item/count pairs. The completion callback receives full-payment status and ordered receipts, including partial takes. Recheck the quote before granting rewards and refund confirmed takes when needed. Local callbacks can run immediately.
+
+Each automatic join snapshot uses its channel packet ID, independently of the mod version declaration. Update both ends together. With registerJoinSync disabled the host sends a targeted packet on join. Rejected broadcasts remain dirty for a throttled retry. Leaving the host role clears pending broadcasts.
+
+Use `new SnapshotPublisher(write, body => Send(name, body))` for periodic full snapshots. Call `Publish()` on the same thread. The sender must consume `body` before returning. Reused buffers skip unchanged sends and failed sends preserve the previous baseline. Call `Invalidate()` on a world change.

@@ -434,6 +434,13 @@ internal static partial class Program
         Equal(15, takeRes.ActualCount, "single-player took 15 items");
         Equal(25, localPkg.GetItemCount(1101), "package holds 25 remaining items");
 
+        int settled = 0;
+        Multiplayer.RequestTakePlayerItems(0, [new(1101, 10), new(1101, 20)], (paid, receipts) =>
+        {
+            if (!paid && receipts.Count == 2 && receipts[0].ActualCount == 10 && receipts[1].ActualCount == 15) settled++;
+        });
+        Equal(1, settled, "partial batch delivers ordered receipts once");
+
         // 2. NebulaAdapter IMultiplayerPlayerInventoryProvider snapshot
         var remotePkg = new StorageComponent { size = 2, isPlayerInventory = true, grids = new StorageComponent.GRID[2] };
         remotePkg.grids[0] = new StorageComponent.GRID { itemId = 1101, count = 60, stackSize = 100 };
@@ -494,6 +501,16 @@ internal static partial class Program
 
             // When ClientBob reconnects as player 12, DeliverPendingPlayerItems sends give packet to player 12
             Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, true, false, 1, new ushort[] { 1, 12 }));
+            int callbacks = 0;
+            Multiplayer.RequestTakePlayerItem(12, 1101, 2, _ => callbacks++);
+            long request = BitConverter.ToInt64(transport.TargetedSends.Last().Payload, 0);
+            byte[] Ack(int taken) => Multiplayer.Write(w => { w.Write(request); w.Write((byte)0); w.Write(taken); w.Write(0); w.Write(0); });
+            Multiplayer.DispatchHostRelay("dspcore.mp.inv.take.ack", Ack(2), new(0, false));
+            Multiplayer.DispatchHostRelay("dspcore.mp.inv.take.ack", Ack(3), new(12, false));
+            Equal(0, callbacks, "wrong sender and impossible quantity do not consume pending receipt");
+            Multiplayer.DispatchHostRelay("dspcore.mp.inv.take.ack", Ack(2), new(12, false));
+            Multiplayer.DispatchHostRelay("dspcore.mp.inv.take.ack", Ack(2), new(12, false));
+            Equal(1, callbacks, "valid receipt is consumed once");
             Multiplayer.DeliverPendingPlayerItems(12, "ClientBob");
             Equal(0, MultiplayerInventoryRuntime.GetPendingOfflineDeliveryCount("ClientBob"), "pending delivery dispatched on reconnect");
             True(transport.TargetedSends.Any(s => s.PlayerId == 12 && s.Id == "dspcore.mp.inv.give.req"),
@@ -518,6 +535,26 @@ internal static partial class Program
         {
             Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, true, false, 1, new ushort[] { 1, 2 }));
 
+            int value = 1, sends = 0;
+            byte[]? sent = null;
+            var publisher = new SnapshotPublisher(w => w.Write(value), body =>
+            {
+                sent = Multiplayer.Write(body);
+                return ++sends != 2;
+            });
+            True(publisher.Publish(), "first snapshot");
+            Equal(1, BitConverter.ToInt32(sent!, 0), "raw body unchanged");
+            False(publisher.Publish(), "identical snapshot");
+            long start = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 10000; i++) publisher.Publish();
+            Equal(0L, GC.GetAllocatedBytesForCurrentThread() - start, "unchanged snapshot allocation");
+            value++;
+            False(publisher.Publish(), "rejected change");
+            True(publisher.Publish(), "unaccepted change retried");
+            publisher.Invalidate();
+            True(publisher.Publish(), "forced baseline");
+            Equal(4, sends, "only changed or invalidated snapshots sent");
+
             int hostScore = 10;
             int clientScore = 0;
             var channel = Multiplayer.RegisterAutoSync(
@@ -534,8 +571,44 @@ internal static partial class Program
             False(channel.IsDirty, "Update flushes due dirty channel");
             Equal(1, transport.PacketSends.Count, "AutoSync broadcast 1 packet");
 
+            transport.RejectPackets = true;
+            False(channel.FlushNow(), "transport rejected broadcast");
+            True(channel.IsDirty, "rejected broadcast remains pending");
+            transport.RejectPackets = false;
+            True(channel.FlushNow(), "retry succeeded");
+            False(channel.IsDirty, "successful retry clears pending flag");
+            Multiplayer.RegisterModSync("mod.pragmatic", "version");
+            var first = Multiplayer.RegisterAutoSync("first", "mod.pragmatic", _ => { }, _ => { }, 60);
+            var second = Multiplayer.RegisterAutoSync("second", "mod.pragmatic", _ => { }, _ => { });
+            var syncs = Multiplayer.GetAdapterSnapshot().ModSyncs;
+            True(syncs.Any(s => s.ModGuid == "mod.pragmatic" && s.Version == "version") &&
+                syncs.Any(s => s.ModGuid == first.PacketId) && syncs.Any(s => s.ModGuid == second.PacketId), "independent join callbacks");
+            first.FlushNow();
+            first.MarkDirty();
+            MultiplayerPragmaticRuntime.Update();
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 1000; i++) MultiplayerPragmaticRuntime.Update();
+            Equal(0L, GC.GetAllocatedBytesForCurrentThread() - before, "throttled sync does not copy channel list");
+
+            var stream = new HostRequestStream();
+            var request = Multiplayer.Write(w => { w.Write(42L); w.Write(1L); w.Write(3); });
+            var remote = new MultiplayerPacketContext(2, false);
+            int result = 0;
+            void Receive(BinaryReader r, ushort player) => result += player + r.ReadInt32();
+            False(stream.Dispatch(request, remote, 42, 19, Receive), "size limit");
+            False(stream.Dispatch(request, remote, 43, 20, Receive), "stale room");
+            False(stream.Dispatch(request, new(3, false), 42, 20, Receive), "nonmember");
+            True(stream.Dispatch(request, remote, 42, 20, Receive), "accepted frame");
+            False(stream.Dispatch(request, remote, 42, 20, Receive), "duplicate frame");
+            stream.Remove(2);
+            True(stream.Dispatch(request, remote, 42, 20, Receive), "rejoined player");
+            Equal(10, result, "accepted bodies only");
+
             // Simulate client receiving AutoSync packet
             Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, false, true, 2, new ushort[] { 1, 2 }));
+            False(first.IsDirty, "role change clears pending state");
+            Multiplayer.DispatchPacket(channel.PacketId, transport.PacketSends[0].Payload, remote);
+            Equal(0, clientScore, "non-host snapshot ignored");
             True(Multiplayer.DispatchPacket(transport.PacketSends[0].Id, transport.PacketSends[0].Payload,
                 new MultiplayerPacketContext(1, SenderIsHost: true, IsLocalEcho: false)), "client dispatched AutoSync packet");
             Equal(10, clientScore, "client received synced host score");
@@ -644,6 +717,7 @@ internal static partial class Program
 
     private sealed class StateChangeTransport : IMultiplayerSessionTransport
     {
+        public bool RejectPackets;
         public readonly List<(string Id, byte[] Payload)> PacketSends = new();
         public readonly List<(string Id, byte[] Payload)> HostRelays = new();
         public readonly List<(ushort PlayerId, string Id, byte[] Payload)> TargetedSends = new();
@@ -655,6 +729,7 @@ internal static partial class Program
 
         public bool SendPacket(string packetId, byte[] payload, MultiplayerSendTarget target, int targetId)
         {
+            if (RejectPackets) return false;
             PacketSends.Add((packetId, payload));
             return true;
         }
