@@ -38,6 +38,23 @@ DSPCore 提供五套可直接继承或开箱呼出的窗口风格：
 
 它们只处理窗口内的通用导航交互，不等同于游戏物品/配方/制造器分页（后者归属 `Tabs` 功能块）。
 
+## 功能：研究结果图文弹窗（`UiResearchResultDialog`）
+
+`UiResearchResultDialog` 直接复用游戏原版研究结果窗口实例展示模组图文提示，模组不需要自己补丁 `UIResearchResultWindow.SetTechId`，也不占用负数科技 ID 或维护弹窗字典。
+
+- `Show(heading, conclusion, items, windowTitle)`：正文标题、结论和可选物品图标行；`windowTitle` 为空时保留当前窗口标题。
+- `ShowSprite(windowTitle, sprite, conclusion)`：窗口标题、图标区中央的单张大图和可选结论。
+
+运行时行为：
+
+- 直接驱动原版窗口实例：写入图标、物品提示、正文和窗口高度后调用窗口自己的 `_Open()`，沿用原版展开延迟和淡入。
+- 窗口标题由调用方给出；弹窗关闭后自动恢复为打开前的原版标题，之后原版科技解锁提示仍显示原版标题。
+- 每次显示都会整体重写图标和物品提示；原版窗口下次展示科技时按原版逻辑重新填充，不残留上一次的图标。
+- 文本参数先按 DSPCore 已注册的本地化查找，找不到时按原样显示，因此既可以直接传本地化键，也可以传已经翻译好的文本。
+- 游戏界面未就绪（`UIRoot`、`UIGame` 或窗口尚未初始化）时返回 `false` 且不抛异常，调用方自行决定延后或忽略。
+- 多个模组共用同一个原版窗口实例，后一次调用会收起当前结果再重新展示；没有负 ID 和静态字典，不会随调用次数累积内存。
+- 弹窗关闭沿用原版行为（回车、关闭按钮或原版淡出），DSPCore 不接管窗口输入。
+
 ## 功能：基础控件与响应式配置绑定
 
 当前控件封装包括：
@@ -111,7 +128,9 @@ var button = new UiNodeFactory().Button(
     tooltip: "Copy error text");
 ```
 
-返回值是 `UiButtonDescriptor`，只包含 `Id`、`Title` 和 `Tooltip`。它适合做跨功能块元数据，不会自动挂到游戏窗口。
+将描述传给 `UiNodeFactory.CloneButton(template, parent, button, onClick)` 即可克隆同时带有 `Button` 和 `UIButton` 的原版节点。副本使用独立的点击事件和提示标题、正文。调用方设置按钮文字、位置及显隐，并随面板销毁副本。
+
+用 `button.BindTooltip(refresh, richTitle: true)` 在绑定和鼠标移入时更新该按钮的 `tips.tipTitle` 与 `tips.tipText`。重复绑定会替换回调，按钮销毁时一同释放。
 
 ## 这个模块不负责什么
 

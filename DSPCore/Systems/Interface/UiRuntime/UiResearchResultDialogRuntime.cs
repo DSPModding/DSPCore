@@ -1,0 +1,236 @@
+using System.Reflection;
+using HarmonyLib;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace DSPCore;
+
+/// <summary>
+/// 直接驱动原版研究结果弹窗实例的运行时桥接，并负责恢复被覆盖的原版标题。
+/// Runtime bridge that drives the vanilla research result window instance directly and restores the overridden vanilla title.
+/// </summary>
+internal static class UiResearchResultDialogRuntime
+{
+    private const string TitleTextPath = "content/title-text";
+    private const float IconSpacing = 90f;
+    private const float IconRowHeight = 90f;
+    private const float WindowWidth = 400f;
+    private const float BottomPadding = 110f;
+    private const float LineGap = 5f;
+
+    private static readonly AccessTools.FieldRef<UIResearchResultWindow, int> TechId = AccessTools.FieldRefAccess<UIResearchResultWindow, int>("techId");
+    private static readonly FieldInfo? WindowHeightField = AccessTools.Field(typeof(UIResearchResultWindow), "windowHeight");
+
+    private static UIResearchResultWindow? titleWindow;
+    private static Text? titleText;
+    private static bool titleOverridden;
+    private static string originalTitle = string.Empty;
+
+    internal static bool ShowMessage(string heading, string conclusion, ItemProto[]? items, string? windowTitle)
+    {
+        var window = ResolveWindow();
+        if (window == null) return false;
+
+        Prepare(window, windowTitle);
+        ApplyItemIcons(window, items);
+        ApplyText(window, heading, conclusion, items != null && items.Length > 0);
+        window._Open();
+        return true;
+    }
+
+    internal static bool ShowSprite(string windowTitle, Sprite? sprite, string conclusion)
+    {
+        var window = ResolveWindow();
+        if (window == null) return false;
+
+        Prepare(window, windowTitle);
+        ApplySprite(window, sprite);
+        ApplyText(window, string.Empty, conclusion, sprite != null);
+        window._Open();
+        return true;
+    }
+
+    internal static void Tick()
+    {
+        if (!titleOverridden) return;
+        if (titleWindow == null || titleText == null || !titleWindow.active || TechId(titleWindow) > 0)
+        {
+            RestoreTitle();
+        }
+    }
+
+    internal static void Reset()
+    {
+        titleWindow = null;
+        titleText = null;
+        titleOverridden = false;
+        originalTitle = string.Empty;
+    }
+
+    private static UIResearchResultWindow? ResolveWindow()
+    {
+        var uiRoot = UIRoot.instance;
+        if (uiRoot == null) return null;
+        var uiGame = uiRoot.uiGame;
+        if (uiGame == null) return null;
+        var window = uiGame.researchResultTip;
+        if (window == null || !window.inited) return null;
+        if (window.functionText == null || window.conclusionText == null || window.windowTrans == null) return null;
+        return window;
+    }
+
+    private static void Prepare(UIResearchResultWindow window, string? windowTitle)
+    {
+        // 先收起当前结果，让原版 _Open 重新播放入场延迟，而不是带着上一次的高度和透明度继续。
+        if (window.active) window._Close();
+        TechId(window) = 0;
+        ApplyTitle(window, windowTitle);
+    }
+
+    private static void ApplyTitle(UIResearchResultWindow window, string? windowTitle)
+    {
+        if (string.IsNullOrEmpty(windowTitle))
+        {
+            RestoreTitle();
+            return;
+        }
+
+        if (titleWindow != window || titleText == null)
+        {
+            RestoreTitle();
+            titleWindow = window;
+            titleText = FindTitleText(window);
+            if (titleText == null) return;
+            originalTitle = titleText.text;
+        }
+
+        titleOverridden = true;
+        titleText.text = ModResources.Translate(windowTitle!, fallback: windowTitle);
+    }
+
+    private static void RestoreTitle()
+    {
+        if (titleOverridden && titleText != null) titleText.text = originalTitle;
+        titleWindow = null;
+        titleText = null;
+        titleOverridden = false;
+        originalTitle = string.Empty;
+    }
+
+    private static Text? FindTitleText(UIResearchResultWindow window)
+    {
+        var trans = window.transform;
+        var child = trans.Find(TitleTextPath);
+        if (child == null && window.windowTrans != null) child = window.windowTrans.Find(TitleTextPath);
+        if (child != null)
+        {
+            var text = child.GetComponent<Text>();
+            if (text != null) return text;
+        }
+
+        foreach (var text in window.GetComponentsInChildren<Text>(true))
+        {
+            if (text != null && text.name == "title-text") return text;
+        }
+
+        return null;
+    }
+
+    private static void ApplyItemIcons(UIResearchResultWindow window, ItemProto[]? items)
+    {
+        var icons = window.itemIcons;
+        if (icons == null) return;
+
+        var count = items != null ? System.Math.Min(items.Length, icons.Length) : 0;
+        for (var i = 0; i < icons.Length; i++)
+        {
+            var icon = icons[i];
+            if (icon == null) continue;
+            var item = i < count ? items![i] : null;
+            if (item != null)
+            {
+                icon.gameObject.SetActive(true);
+                icon.sprite = item.iconSprite;
+                SetTipItemId(window, i, item.ID);
+                var x = (count - 1f) * -IconSpacing * 0.5f + IconSpacing * i;
+                icon.rectTransform.anchoredPosition = new Vector2(x, 0f);
+            }
+            else
+            {
+                HideIcon(window, icon, i);
+            }
+        }
+    }
+
+    private static void ApplySprite(UIResearchResultWindow window, Sprite? sprite)
+    {
+        var icons = window.itemIcons;
+        if (icons == null) return;
+
+        for (var i = 0; i < icons.Length; i++)
+        {
+            var icon = icons[i];
+            if (icon == null) continue;
+            if (i == 0 && sprite != null)
+            {
+                icon.gameObject.SetActive(true);
+                icon.sprite = sprite;
+                SetTipItemId(window, i, 0);
+                icon.rectTransform.anchoredPosition = Vector2.zero;
+            }
+            else
+            {
+                HideIcon(window, icon, i);
+            }
+        }
+    }
+
+    private static void HideIcon(UIResearchResultWindow window, Image icon, int index)
+    {
+        icon.gameObject.SetActive(false);
+        icon.sprite = null;
+        SetTipItemId(window, index, 0);
+    }
+
+    private static void SetTipItemId(UIResearchResultWindow window, int index, int itemId)
+    {
+        var buttons = window.itemButtons;
+        if (buttons == null || index >= buttons.Length) return;
+        var button = buttons[index];
+        if (button == null) return;
+        button.tips.itemId = itemId;
+    }
+
+    private static void ApplyText(UIResearchResultWindow window, string heading, string conclusion, bool hasIconRow)
+    {
+        heading = ModResources.Translate(heading, fallback: heading);
+        conclusion = ModResources.Translate(conclusion, fallback: conclusion);
+
+        var offset = hasIconRow ? IconRowHeight : 0f;
+        var functionText = window.functionText;
+        if (functionText != null)
+        {
+            functionText.text = heading;
+            functionText.rectTransform.anchoredPosition = new Vector2(0f, -offset);
+            if (!string.IsNullOrEmpty(heading))
+            {
+                offset += (int)functionText.preferredHeight + LineGap;
+            }
+        }
+
+        var conclusionText = window.conclusionText;
+        if (conclusionText != null)
+        {
+            conclusionText.text = conclusion;
+            conclusionText.rectTransform.anchoredPosition = new Vector2(0f, -offset);
+            if (!string.IsNullOrEmpty(conclusion))
+            {
+                offset += (int)conclusionText.preferredHeight + LineGap;
+            }
+        }
+
+        offset += BottomPadding;
+        WindowHeightField?.SetValue(window, offset);
+        if (window.windowTrans != null) window.windowTrans.sizeDelta = new Vector2(WindowWidth, 0f);
+    }
+}

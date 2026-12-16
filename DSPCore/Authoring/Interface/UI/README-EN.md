@@ -38,6 +38,23 @@ DSPCore provides five reusable window shells that mods can inherit or open out o
 
 These handle generic in-window navigation and are separate from item/recipe/replicator tabs owned by the `Tabs` capability.
 
+## Capability: Research Result Text And Image Dialog (`UiResearchResultDialog`)
+
+`UiResearchResultDialog` reuses the vanilla research result window instance to show mod text and image prompts. Mods no longer patch `UIResearchResultWindow.SetTechId` themselves, reserve negative tech ids, or keep a dialog dictionary.
+
+- `Show(heading, conclusion, items, windowTitle)`: body heading, conclusion, and optional item icon row; an empty `windowTitle` keeps the current window title.
+- `ShowSprite(windowTitle, sprite, conclusion)`: window title, a single large sprite centered in the icon row, and an optional conclusion.
+
+Runtime behavior:
+
+- It drives the vanilla window instance directly: after writing icons, item tooltips, body text, and window height it calls the window's own `_Open()`, so the vanilla expand delay and fade-in stay in effect.
+- The window title comes from the caller; after the dialog closes, the title returns to the vanilla title captured before opening, so later vanilla tech unlock results keep their original title.
+- Icons and item tooltips are rewritten on every show; the next vanilla tech result refills them with vanilla logic, so no earlier icons remain.
+- Text arguments are resolved against localizations registered in DSPCore and otherwise shown as passed, so callers may pass either localization keys or already translated text.
+- When the game UI is not ready (`UIRoot`, `UIGame`, or the window is not initialized yet), it returns `false` without throwing, and the caller decides whether to delay or ignore.
+- Multiple mods share the same vanilla window instance; a later call collapses the current result and shows again. No negative ids and no static dictionary, so repeated calls do not accumulate memory.
+- Closing follows vanilla behavior (Enter, close button, or vanilla fade-out); DSPCore does not take over window input.
+
 ## Capability: Base Controls And Reactive Option Binding
 
 Current control wrappers include:
@@ -111,7 +128,9 @@ var button = new UiNodeFactory().Button(
     tooltip: "Copy error text");
 ```
 
-The return value is a `UiButtonDescriptor` containing only `Id`, `Title`, and `Tooltip`. It is useful for cross-feature metadata and is not automatically attached to a game window.
+Pass this descriptor to `UiNodeFactory.CloneButton(template, parent, button, onClick)` to clone a GameObject with both `Button` and `UIButton`. The clone gets a new click event, tooltip title and body. The caller sets the label, position and visibility and destroys the clone with its panel.
+
+`button.BindTooltip(refresh, richTitle: true)` refreshes only that button on binding and pointer entry. Update `tips.tipTitle` and `tips.tipText` in the callback. Rebinding replaces the callback. Its lifetime follows the button.
 
 ## What This Block Does Not Own
 

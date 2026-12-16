@@ -13,6 +13,7 @@ internal static class UiWindowRuntimePatches
     private static void UIRoot_OnDestroy_Postfix()
     {
         UiWindowManager.FreeAllWindows();
+        UiResearchResultDialogRuntime.Reset();
     }
 
     [HarmonyPostfix]
@@ -27,6 +28,16 @@ internal static class UiWindowRuntimePatches
     private static void UIRoot_OnUpdate_Postfix()
     {
         UiWindowManager.UpdateAllWindows();
+        UiResearchResultDialogRuntime.Tick();
+    }
+
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(UIButtonTip), nameof(UIButtonTip.Create))]
+    private static void ApplyTooltipTitle(UnityEngine.Transform parent, UIButtonTip __result)
+    {
+        if (parent == null || __result == null || __result.titleComp == null) return;
+        var binding = parent.GetComponent<UiTooltipBinding>();
+        if (binding != null && binding.RichTitle) __result.titleComp.supportRichText = true;
     }
 
     [HarmonyPostfix]
