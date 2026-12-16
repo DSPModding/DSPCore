@@ -15,6 +15,31 @@ function Assert-IL([string]$name, [string]$il, [string]$pattern) {
 }
 try {
     Write-Output "Assembly-CSharp MVID $($game.Mvid)"
+    # Harmony binds the named arguments below. Check the installed assembly, including private UI/audio fields.
+    foreach ($entry in @(
+        'SkillSystem.DamageObject damage,slice,target,caster',
+        'SkillSystem.DamageGroundObjectByLocalCaster factory,damage,slice,target,caster',
+        'SkillSystem.DamageGroundObjectByRemoteCaster factory,damage,slice,target,caster',
+        'CombatStat.HandleZeroHp gameData,skillSystem', 'TurretComponent.LoadAmmo consumeRegister',
+        'GameHistoryData.UnlockTechFunction func,value,level', 'TechProto.UnlockFunctionText sb',
+        'ItemProto.GetPropName index', 'ItemProto.GetPropValue index,sb,incLevel',
+        'BGMController.Playback bgmIndex,fadeOutTime,fadeInTime,origin,offset', 'BGMController.UpdateLogic dt',
+        'ThreadManager.ProcessFrame frameCounter', 'UIButtonTip.Create topLevel,title,subText,corner,offset,width,parent,titleFormatStr,subTextFormatStr'
+    )) {
+        $member, $arguments = $entry.Split(' ')
+        $owner, $methodName = $member.Split('.')
+        $methods = @($game.GetType($owner).Methods | Where-Object Name -eq $methodName)
+        if ($methods.Count -ne 1 -or ($methods[0].Parameters.Name -join ',') -cne $arguments) { throw "Changed patch target $member" }
+        Write-Output "[PASS] $member arguments"
+    }
+    foreach ($entry in @('UIResearchResultWindow.techId System.Int32', 'UIResearchResultWindow.windowHeight System.Single',
+        'BGMController.playbackIndex System.Int32', 'BGMController.fadeOutTimes System.Single[]', 'BGMController.volsTar System.Single[]')) {
+        $member, $fieldType = $entry.Split(' ')
+        $owner, $fieldName = $member.Split('.')
+        $field = $game.GetType($owner).Fields | Where-Object Name -eq $fieldName
+        if (!$field -or $field.IsStatic -or $field.FieldType.FullName -cne $fieldType) { throw "Changed instance field $member" }
+        Write-Output "[PASS] $member field"
+    }
     Assert-IL 'TechProto.page fallback' (Get-MethodIL TechProto get_page) 'Proto::ID\n[^\n]*ldc.i4 2000\n[^\n]*blt.s .*ldc.i4.1.*ret.*ldc.i4.0.*ret'
     Assert-IL 'Tech tree placement' (Get-MethodIL UITechTree _OnInit) 'TechProto::get_page.*TechProto::get_page'
     Assert-IL 'Node visibility controls activity' (Get-MethodIL UITechNode DetermineTechVisible) 'GameMain::get_history.*UITechNode::techProto.*IsHiddenTech.*ManualBehaviour::_Close.*TechProto::PreItem.*TechProto::PreTechs.*ManualBehaviour::_Open'

@@ -124,6 +124,8 @@ internal static partial class Program
         Run("Options typed ConfigEntry coexistence, BindExisting and Double precision", OptionTypedCoexistenceAndBindExisting);
         Run("Options opt-in ShowInSettingsPage default-false and fluent toggles", OptionOptInSettingsVisibility);
         Run("Multiplayer remote player inventory, snapshots and reconnect pending deliveries", MultiplayerRemoteInventoryAndPendingDeliveries);
+        Run("Combat callbacks and authority", CombatCallbacks);
+        Run("Custom tech effects and item property display", ContentPresentation);
         Run("Multiplayer pragmatic low-code AutoSync, SyncValue and HostCommand", MultiplayerPragmaticLowCodeSync);
         Run("Veins, PlanetThemes, EAmmoType and TechTree prerequisite/refresh hooks", VeinsPlanetThemesAmmoTypesAndTechHooks);
         Run("IconSet dynamic atlas expansion, LZ4 codec, DXBC patcher and UnityFS builder", IconSetAtlasExpansionAndDxbcPatching);

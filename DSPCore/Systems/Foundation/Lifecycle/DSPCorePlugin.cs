@@ -49,6 +49,9 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
         harmony = new Harmony(PluginGuid);
         harmony.PatchAll(typeof(ProtoRegistrationRuntimePatches));
         harmony.PatchAll(typeof(TechPagePatches));
+        if (CombatHooks.Snapshot.Length == 0) CombatHooks.Install = () => harmony.PatchAll(typeof(CombatPatches));
+        else harmony.PatchAll(typeof(CombatPatches));
+        ContentPresentationRuntime.OnFirstRegistration(() => harmony.PatchAll(typeof(ContentPresentationPatches)));
         TechPageRuntime.OnFirstPredicate(() => harmony.PatchAll(typeof(TechVisibilityPatch)));
         TechPageRuntime.OnFirstPrerequisiteOverride(() => harmony.PatchAll(typeof(TechPrerequisitePatch)));
         TechPageRuntime.OnFirstNodeRefresh(() => harmony.PatchAll(typeof(TechNodeRefreshPatch)));

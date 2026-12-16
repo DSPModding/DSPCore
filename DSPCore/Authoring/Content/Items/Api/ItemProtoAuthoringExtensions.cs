@@ -329,4 +329,22 @@ public static class ItemProtoAuthoringExtensions
         });
         return item;
     }
+
+    /// <summary>
+    /// 为当前物品的自定义 DescFields 属性键注册名称和数值显示，等价于按最终物品 ID 调用 Items.SetPropertyDisplay。
+    /// Registers the name and value display for a custom DescFields property key of this item, equivalent to calling Items.SetPropertyDisplay with the final item ID.
+    /// </summary>
+    /// <param name="item">物品原型。Item proto.</param>
+    /// <param name="descField">DescFields 中的属性键，须不小于 80。Property key stored in DescFields, at least 80.</param>
+    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
+    /// <param name="name">属性名称提供器，null 表示保留原版名称。Property name provider; null keeps the vanilla name.</param>
+    /// <param name="value">属性数值提供器，null 表示保留原版数值。Property value provider; null keeps the vanilla value.</param>
+    /// <returns>同一个物品原型，便于继续链式调用。The same item proto for chaining.</returns>
+    public static ItemProto SetPropertyDisplay(this ItemProto item, int descField, string ownerModGuid, Func<string>? name, Func<string>? value)
+    {
+        if (item == null) throw new ArgumentNullException(nameof(item));
+        if (item.ID <= 0) throw new InvalidOperationException("Item proto ID must be assigned before registering property display.");
+        ContentPresentationRuntime.RegisterItemProperty(item.ID, descField, ownerModGuid, name, value);
+        return item;
+    }
 }

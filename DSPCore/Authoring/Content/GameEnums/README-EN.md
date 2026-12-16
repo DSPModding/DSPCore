@@ -87,3 +87,7 @@ The picker, production calculations, and vanilla blueprint copy/paste/prebuild p
 
 - `Examples/RecipeTypeRegistration.md`
 - `Examples/RecipeTypeRegistrationExample.cs`
+
+## Ammo type ownership
+
+`GameEnums.RegisterAmmoType` snapshots the item IDs. A repeated ID from the same owner replaces its declaration. Conflicting owners, overlapping items or duplicate independent enum values throw before registration. The shared value 100 supports distinct item sets. Query `GameEnums.TryGetAmmoTypeForItem` after cache rebuild.

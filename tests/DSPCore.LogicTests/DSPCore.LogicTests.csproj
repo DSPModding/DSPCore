@@ -10,6 +10,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\DSPCore\Authoring\Simulation\Combat\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Systems\Simulation\Combat\CombatPatches.cs" Link="Linked\CombatPatches.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Logistics\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\MegaStructures\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Statistics\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
@@ -106,6 +108,7 @@
     <Compile Include="..\..\DSPCore\Authoring\Content\Builders\Api\RecipeProtoBuilder.cs" Link="Linked\RecipeProtoBuilder.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Techs\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Content\ProtoPipeline\TechPage*.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Systems\Content\ProtoPipeline\ContentPresentationRuntime.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Builders\Api\TechProtoBuilder.cs" Link="Linked\TechProtoBuilder.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Items\Api\GridIndexes.cs" Link="Linked\GridIndexes.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Items\Api\Items.cs" Link="Linked\Items.cs" />

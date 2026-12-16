@@ -8,6 +8,30 @@ namespace DSPCore.LogicTests;
 
 internal static partial class Program
 {
+    private static void ContentPresentation()
+    {
+        ContentPresentationRuntime.ResetForTests();
+        int installs = 0, total = 0;
+        ContentPresentationRuntime.OnFirstRegistration(() => installs++);
+        True(Techs.OnUnlockEffect(771, "owner", (_, value, level) => total += (int)value * level), "register effect");
+        False(Techs.OnUnlockEffect(771, "other", (_, _, _) => total = -1), "another owner cannot replace effect");
+        ContentPresentationRuntime.ApplyUnlockEffect(new GameHistoryData(), 771, 2, 3);
+        Equal(6, total, "effect applied");
+        Techs.SetUnlockEffectText(771, "owner", (_, value) => $"Slots +{value}");
+        var tech = new TechProto { UnlockFunctions = [1, 771], UnlockValues = [1, 2] };
+        Equal("original\r\nSlots +2", ContentPresentationRuntime.AppendUnlockEffectText(tech, "original"), "preserve vanilla text");
+        var item = new ItemProto { ID = 42, DescFields = [1, 80] };
+        item.SetPropertyDisplay(80, "owner", () => "Capacity", () => "20");
+        False(Items.SetPropertyDisplay(42, 80, "other", () => "Wrong", null), "another owner cannot replace property");
+        Equal("Capacity", ContentPresentationRuntime.ResolveItemPropertyName(item, 1, ""), "custom label");
+        Equal("20", ContentPresentationRuntime.ResolveItemPropertyValue(item, 1, ""), "custom value");
+        Equal("old", ContentPresentationRuntime.ResolveItemPropertyValue(item, 0, "old"), "vanilla field");
+        item.ID++;
+        Equal("old", ContentPresentationRuntime.ResolveItemPropertyValue(item, 1, "old"), "different item");
+        Equal(1, installs, "install patches once");
+        ContentPresentationRuntime.ResetForTests();
+    }
+
     private static void TechPages()
     {
         var vanilla = new TechProto { ID = 1999 };

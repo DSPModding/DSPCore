@@ -30,6 +30,9 @@ require_regex() {
 }
 
 plugin="DSPCore/Systems/Foundation/Lifecycle/DSPCorePlugin.cs"
+require 'harmony.PatchAll(typeof(CombatPatches))' "$plugin" 'Register the host combat bridge.'
+require 'ContentPresentationRuntime.OnFirstRegistration(() => harmony.PatchAll(typeof(ContentPresentationPatches)))' "$plugin" 'Install custom tech and item callbacks on demand.'
+require 'UiResearchResultDialogRuntime.Tick();' 'DSPCore/Systems/Interface/UiRuntime/UiWindowRuntimePatches.cs' 'Restore vanilla research titles.'
 require "OptionRuntime.Initialize(Config);" "$plugin" "DSPCorePlugin must bind options during Awake."
 require "MultiplayerRuntime.Initialize();" "$plugin" "DSPCorePlugin must initialize multiplayer soft detection."
 require "ErrorRuntime.Initialize();" "$plugin" "DSPCorePlugin must subscribe error logging."

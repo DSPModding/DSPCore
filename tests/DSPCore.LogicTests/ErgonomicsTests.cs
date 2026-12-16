@@ -693,6 +693,9 @@ internal static partial class Program
         var plasmaItem = new ItemProto { ID = 1699, Name = "LocalPlasma" };
         LDB.items.dataArray = new[] { plasmaItem };
         GameEnums.RegisterAmmoType("local-plasma", "mod.ammo", "Local Plasma", new[] { 1699 }, customEnumValue: 7);
+        Reject<InvalidOperationException>(() => GameEnums.RegisterAmmoType("other", "other", "Other", [1700], 7));
+        Reject<InvalidOperationException>(() => GameEnums.RegisterAmmoType("other", "other", "Other", [1699]));
+        Reject<InvalidOperationException>(() => GameEnums.RegisterAmmoType("local-plasma", "other", "Other"));
         AmmoTypeRuntime.Apply();
         Equal((EAmmoType)7, plasmaItem.AmmoType, "AmmoTypeRuntime applied custom EAmmoType 7");
         True(GameEnums.TryGetAmmoTypeForItem(1699, out var ammoDesc), "TryGetAmmoTypeForItem resolves registered ammo type");

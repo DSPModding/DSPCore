@@ -87,3 +87,7 @@ var registration = GameEnums.RegisterRecipeTypeMatcher((ERecipeType)12,
 
 - `Examples/RecipeTypeRegistration.md`
 - `Examples/RecipeTypeRegistrationExample.cs`
+
+## 弹药类型归属
+
+`GameEnums.RegisterAmmoType` 保存物品编号快照。同一作者重复登记同一类型会替换原声明。不同作者抢占类型、物品归属重叠、独立枚举值重复都会在写入前抛出异常。不同物品组可以共用预留值 100。缓存重建后用 `GameEnums.TryGetAmmoTypeForItem` 查询。

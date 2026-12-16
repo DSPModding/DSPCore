@@ -1,6 +1,6 @@
 # 物品注册
 
-Items 是物品原型注册入口。它只表达“注册 ItemProto”这一个作者能力；三阶段执行时机由 DataPhases 提供，底层写入和缓存重建由 `Systems/Content/ProtoPipeline/` 处理。
+Items 提供物品注册、货物颜色和动态提示属性。
 
 用 `item.SetCargoColors(face, side)` 设置传送带货物的正面和侧面颜色。方法返回原物品，可在分配编号前调用。创建图集时按最终编号写入，同一物品多次设置以最后一次为准。
 
@@ -29,6 +29,12 @@ itemProto.SetBuildBar(category: 3, row: 2, index: 5);
 
 `SetIconTag(...)` 写入新版 DSP 常用的 `ItemProto.IconTag`。`UnlockAlways()` 等解锁入口写入原版 `UnlockKey`，其中 `-1` 表示直接解锁、`-2` 表示黑雾掉落、正数表示跟随另一个物品解锁；也可以用 `SetUnlockKey(...)` 直接写原始值。`SetGridIndex(...)` 写入原版 `ItemProto.GridIndex`。`BindIcon(...)`、`BindEmbeddedIcon(...)` 和 `BindAssetBundleIcon(...)` 只注册图标 descriptor，图标仍由 Icons runtime 在缓存重建时应用。`RegisterItem(...)` 会把当前物品登记到 DSPCore 的 ProtoPipeline。
 
+## 自定义物品属性显示
+
+`item.SetPropertyDisplay(descField, ownerModGuid, name, value)` 和 `Items.SetPropertyDisplay(itemId, descField, ownerModGuid, name, value)` 为单个物品的自定义 `DescFields` 属性键登记物品提示里的名称与数值，属性键须不小于 80，原版 0..73 保持原样。`name` 与 `value` 各传 `null` 表示保留原版名称或数值。`ItemProto.GetPropName` 和 `ItemProto.GetPropValue` 执行后，DSPCore 只在命中已登记的物品 ID 与属性键时替换结果，其他物品与原版属性键直接沿用原版输出。
+
+同一物品同一属性键被另一个模组占用时保留先注册者，后注册调用返回 `false` 并记录 `item.propertyDisplay.conflict` 诊断；同一模组重复注册会覆盖自己的提供器。提供器抛出异常时记录错误并回退到原版显示。对象扩展入口按当前 `item.ID` 登记，需要在 ID 确定后调用，例如 `DataFinalFixes`。没有任何模组注册时，这两处补丁不会安装。
+
 ## 功能：低层注册
 
 ```csharp
@@ -47,3 +53,5 @@ Items.Register(itemProto, "com.example.my-mod", CoreDataPhase.Data, "Declare exa
 
 - `Examples/ItemAuthoringChain.md`
 - `Examples/ItemAuthoringChainExample.cs`
+- `Examples/ItemPropertyDisplay.md`
+- `Examples/ItemPropertyDisplayExample.cs`

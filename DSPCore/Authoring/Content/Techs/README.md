@@ -44,6 +44,12 @@ techProto
 - `tech.PrerequisiteWhen(history => ...)`：按需覆盖 `UITechNode.HasPrerequisite` 与 `DeterminePrerequisiteSuffice`（仅在有模组声明时懒安装补丁）。
 - `tech.OnNodeRefresh(node => ...)` 与 `Techs.OnNodeRefresh(node => ...)`：在 `UITechNode.UpdateInfoDynamic`、切换科技页和解锁科技后回调，方便模组装饰图标/文本/颜色而无需手写 Harmony 补丁（同样懒安装）。
 
+## 自定义科技解锁效果
+
+`Techs.OnUnlockEffect(effectKey, ownerModGuid, callback)` 为不小于 100 的自定义效果键登记 `GameHistoryData.UnlockTechFunction` 之后的回调，参数为游戏历史、`UnlockValues` 数值和科技等级。`Techs.SetUnlockEffectText(effectKey, ownerModGuid, text)` 为同一效果键登记科技面板文本：`TechProto.UnlockFunctionText` 执行后保留原版文本在前，自定义行按 `UnlockFunctions` 顺序追加到末尾，原版文本为空时直接作为结果。
+
+效果键被另一个模组占用时保留先注册者，后注册调用返回 `false` 并记录 `tech.unlockEffect.conflict` 诊断；同一模组重复注册会覆盖自己的回调或文本。回调或文本提供器抛出异常时记录错误，本次解锁或该行文本被跳过。没有任何模组注册时，这两处补丁不会安装，回调与文本提供器只在对应入口调用，不在每帧路径上。
+
 ## 功能：低层注册
 
 ```csharp
@@ -62,3 +68,5 @@ Techs.Register(techProto, "com.example.my-mod", CoreDataPhase.DataUpdates, "Unlo
 
 - `Examples/TechAuthoring.md`
 - `Examples/TechAuthoringExample.cs`
+- `Examples/TechUnlockEffect.md`
+- `Examples/TechUnlockEffectExample.cs`

@@ -52,4 +52,19 @@ public static class Items
     {
         DspCore.ProtoRegistration.RegisterItem(proto, ownerModGuid, phase, purpose);
     }
+
+    /// <summary>
+    /// 为指定物品的自定义 DescFields 属性键注册名称和数值显示，属性键须不小于 80 以避开原版属性键；其他模组已占用同一物品同一键时保留先注册者并记录冲突诊断。
+    /// Registers the name and value display for a custom DescFields property key of one item; keys must be at least 80 to stay clear of vanilla keys, and the same item and key owned by another mod keeps the first registration and records a conflict diagnostic.
+    /// </summary>
+    /// <param name="itemId">物品原型 ID。Item proto ID.</param>
+    /// <param name="descField">DescFields 中的属性键。Property key stored in DescFields.</param>
+    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
+    /// <param name="name">属性名称提供器，null 表示保留原版名称。Property name provider; null keeps the vanilla name.</param>
+    /// <param name="value">属性数值提供器，null 表示保留原版数值。Property value provider; null keeps the vanilla value.</param>
+    /// <returns>true 表示已登记；false 表示该物品属性键被其他模组占用。True when registered; false when another mod owns the item property key.</returns>
+    public static bool SetPropertyDisplay(int itemId, int descField, string ownerModGuid, Func<string>? name, Func<string>? value)
+    {
+        return ContentPresentationRuntime.RegisterItemProperty(itemId, descField, ownerModGuid, name, value);
+    }
 }

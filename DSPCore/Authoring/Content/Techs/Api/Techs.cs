@@ -67,4 +67,32 @@ public static class Techs
         if (callback == null) throw new ArgumentNullException(nameof(callback));
         TechPageRuntime.RegisterGlobalNodeRefresh(callback);
     }
+
+    /// <summary>
+    /// 为自定义科技解锁效果键注册生效回调，效果键须不小于 100 以避开原版效果键；其他模组已占用该键时保留先注册者并记录冲突诊断。
+    /// Registers an effect callback for a custom tech unlock function key; keys must be at least 100 to stay clear of vanilla keys, and a key owned by another mod keeps the first registration and records a conflict diagnostic.
+    /// </summary>
+    /// <param name="effectKey">效果键，写入 TechProto.UnlockFunctions。Effect key stored in TechProto.UnlockFunctions.</param>
+    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
+    /// <param name="callback">科技解锁后以游戏历史、数值和等级调用的回调。Callback invoked with game history, value, and level after the tech unlocks.</param>
+    /// <returns>true 表示已登记；false 表示效果键被其他模组占用。True when registered; false when another mod owns the key.</returns>
+    public static bool OnUnlockEffect(int effectKey, string ownerModGuid, Action<GameHistoryData, double, int> callback)
+    {
+        if (callback == null) throw new ArgumentNullException(nameof(callback));
+        return ContentPresentationRuntime.RegisterUnlockEffect(effectKey, ownerModGuid, callback, null);
+    }
+
+    /// <summary>
+    /// 为自定义科技解锁效果键注册科技面板文本，原版文本保留在前，自定义行按 UnlockFunctions 顺序追加到末尾。
+    /// Registers the tech panel text for a custom tech unlock function key; vanilla text stays in front and custom lines append in UnlockFunctions order.
+    /// </summary>
+    /// <param name="effectKey">效果键，写入 TechProto.UnlockFunctions。Effect key stored in TechProto.UnlockFunctions.</param>
+    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
+    /// <param name="text">按科技原型和效果数值返回一行文本的提供器。Provider returning one line of text from the tech proto and effect value.</param>
+    /// <returns>true 表示已登记；false 表示效果键被其他模组占用。True when registered; false when another mod owns the key.</returns>
+    public static bool SetUnlockEffectText(int effectKey, string ownerModGuid, Func<TechProto, double, string> text)
+    {
+        if (text == null) throw new ArgumentNullException(nameof(text));
+        return ContentPresentationRuntime.RegisterUnlockEffect(effectKey, ownerModGuid, null, text);
+    }
 }

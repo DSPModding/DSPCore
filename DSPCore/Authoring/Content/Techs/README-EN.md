@@ -44,6 +44,12 @@ The active page checks visibility every frame. Keep the callback cheap and avoid
 - `tech.PrerequisiteWhen(history => ...)`: lazily overrides `UITechNode.HasPrerequisite` and `DeterminePrerequisiteSuffice`.
 - `tech.OnNodeRefresh(node => ...)` and `Techs.OnNodeRefresh(node => ...)`: lazily hooks `UITechNode.UpdateInfoDynamic`, `UITechTree.OnPageChanged`, and `UITechTree.OnTechUnlocked` so mods can decorate tech tree nodes without writing Harmony patches.
 
+## Custom tech unlock effects
+
+`Techs.OnUnlockEffect(effectKey, ownerModGuid, callback)` registers a post-`GameHistoryData.UnlockTechFunction` callback for a custom effect key of at least 100, receiving the game history, the `UnlockValues` number, and the tech level. `Techs.SetUnlockEffectText(effectKey, ownerModGuid, text)` registers the tech panel text for the same key: after `TechProto.UnlockFunctionText` runs, vanilla text stays in front and custom lines append in `UnlockFunctions` order, or become the whole result when vanilla text is empty.
+
+When another mod already owns the effect key, the first registration stays and the later call returns `false` with a `tech.unlockEffect.conflict` diagnostic; the same mod re-registering replaces its own callback or text. A throwing callback or text provider is reported and that unlock step or line is skipped. Neither patch installs until a mod registers something, and callbacks and providers run only from those entry points rather than on a per-frame path.
+
 ## Capability: Low-Level Registration
 
 ```csharp
@@ -62,3 +68,5 @@ When a data phase callback declares several protos together, `ProtoPhaseContext.
 
 - `Examples/TechAuthoring.md`
 - `Examples/TechAuthoringExample.cs`
+- `Examples/TechUnlockEffect.md`
+- `Examples/TechUnlockEffectExample.cs`

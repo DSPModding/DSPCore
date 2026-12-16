@@ -151,7 +151,18 @@ public class GameEnumRegistry
                 "Custom ammo enum value must use an unused EAmmoType byte slot: 7..255.");
         }
 
-        ammoTypes[descriptor.Id] = descriptor;
+        if (string.IsNullOrWhiteSpace(descriptor.Id) || string.IsNullOrWhiteSpace(descriptor.OwnerModGuid))
+            throw new ArgumentException("Ammo types require an ID and owner.", nameof(descriptor));
+        var items = descriptor.ItemIds == null ? null : new HashSet<int>(descriptor.ItemIds);
+        if (items != null && items.Any(id => id <= 0)) throw new ArgumentOutOfRangeException(nameof(descriptor));
+        foreach (var other in ammoTypes.Values)
+        {
+            if (other.Id == descriptor.Id && other.OwnerModGuid == descriptor.OwnerModGuid) continue;
+            if (other.Id == descriptor.Id || (descriptor.CustomEnumValue.HasValue && descriptor.CustomEnumValue != GameEnums.CustomAmmoTypeValue &&
+                descriptor.CustomEnumValue == other.CustomEnumValue) || (items != null && other.ItemIds != null && items.Overlaps(other.ItemIds)))
+                throw new InvalidOperationException($"Ammo type {descriptor.Id} conflicts with {other.OwnerModGuid}/{other.Id}.");
+        }
+        ammoTypes[descriptor.Id] = descriptor with { ItemIds = items == null ? null : Array.AsReadOnly(items.ToArray()) };
     }
 
     /// <summary>

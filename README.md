@@ -216,6 +216,7 @@ mod.Blueprint(
 | 堆叠修饰器 | `Stacks.Register(...)`、`mod.StackModifier(...)` | 分别调整背包、储物箱和物流配送栏的单格容量 | [Stacks](DSPCore/Authoring/Simulation/Stacks/README.md) |
 | 增产修饰器 | `Proliferators.Register(...)`、`RegisterRange(...)` | 按喷涂点数调整额外产出、加速和耗电 | [Proliferators](DSPCore/Authoring/Simulation/Proliferators/README.md) |
 | 量化生产过程 | `mod.RegisterProductionProvider(...)`、`Production.GetProcesses()`、`Production.EvaluateSafe(...)` | 让计算器和导出工具查询原版与自定义过程的单机净流量、功率和可调参数 | [Production](DSPCore/Authoring/Simulation/Production/README.md) |
+| 战斗回调 | `CombatHooks.Register(...)` | 单机和主机的伤害、归零与装填回调 | [Combat](DSPCore/Authoring/Simulation/Combat/README.md) |
 | 恒星巨构 | `MegaStructures.Register(...)`、`MegaStructures.RequestAssign(...)` | 按恒星分配类型，统一接收器、编辑器、存档与联机同步 | [MegaStructures](DSPCore/Authoring/Simulation/MegaStructures/README.md) |
 | 巨构渲染 | `StellarVirtualMapping`、`VirtualMappedMesh.Draw(...)` | 按相机距离逐顶点映射，让远处巨构与戴森壳保持正确遮挡 | [逐顶点映射](DSPCore/Authoring/Simulation/MegaStructures/README.md#逐顶点映射) |
 | 虚拟工厂统计 | `VirtualStats.Register(...)`、`VirtualStats.TryGetFactoryStat(...)` | 将轨道生产和研究来源纳入原版统计、图表与提示 | [Statistics](DSPCore/Authoring/Simulation/Statistics/README.md) |
