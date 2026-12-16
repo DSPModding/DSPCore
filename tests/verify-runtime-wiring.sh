@@ -30,6 +30,16 @@ require_regex() {
 }
 
 plugin="DSPCore/Systems/Foundation/Lifecycle/DSPCorePlugin.cs"
+for patch in PowerNodeCapacityPatches RecipeProjectionPatches MatrixRuntimePatches UILabWindowMatrixPatches NewGamePatches MultiProductRuntimePatches VeinRuntimePatches PickerRuntimePatches; do
+    require "harmony.PatchAll(typeof($patch));" "$plugin" "Install $patch during startup."
+done
+require 'RecipeProjectionRuntime.Rebuild' 'DSPCore/Systems/Content/ProtoPipeline/ProtoRegistrationRuntime.cs' 'Build recipe tables after ID allocation.'
+for hook in PickerSessionRuntime.Tick OverlayPortalRuntime.OnComboBoxStateChanged OverlayPortalRuntime.OnComboBoxDisabled OverlayPortalRuntime.BringTooltipToTop PickerSessionRuntime.OnPickerClosed PickerSessionRuntime.ApplyInitialTab; do
+    require "$hook" 'DSPCore/Systems/Interface/PickerSurfaces/PickerRuntime.cs' "Wire $hook to the vanilla UI."
+done
+require 'ref int[] ___tmp_state' 'DSPCore/Systems/Simulation/Power/PowerNodeCapacityPatches.cs' 'Use the original power scratch buffer.'
+require 'NewGameRuntime.RunNewGameCallbacks(__instance, IsDemoGame(), IsLoadingSave()' 'DSPCore/Systems/Interface/NewGame/NewGamePatches.cs' 'Exclude demos and loaded saves from new-game callbacks.'
+require 'TryAddItemToPackage(itemId, count, 0, false' 'DSPCore/Systems/Interface/RecipeSurfaces/MultiProductRuntime.cs' 'Transfer the whole stack using vanilla overflow handling.'
 require 'harmony.PatchAll(typeof(CombatPatches))' "$plugin" 'Register the host combat bridge.'
 require 'ContentPresentationRuntime.OnFirstRegistration(() => harmony.PatchAll(typeof(ContentPresentationPatches)))' "$plugin" 'Install custom tech and item callbacks on demand.'
 require 'UiResearchResultDialogRuntime.Tick();' 'DSPCore/Systems/Interface/UiRuntime/UiWindowRuntimePatches.cs' 'Restore vanilla research titles.'

@@ -13,6 +13,28 @@ internal static partial class Program
 
     private static int Main()
     {
+        Run("Power node capacity and scratch buffer reuse", () =>
+        {
+            var buffer = new int[2048];
+            var initial = buffer;
+            PowerNodeCapacity.Grow(ref buffer, 2048);
+            True(ReferenceEquals(initial, buffer), "reuse at capacity");
+            PowerNodeCapacity.Grow(ref buffer, 2049);
+            Equal(4096, buffer.Length, "double on overflow");
+            PowerNodeCapacity.Grow(ref buffer, 9000);
+            Equal(9000, buffer.Length, "large jump");
+        });
+        Run("Recipe power and overflow", RecipeProjectionTests);
+        Run("New games and birth points", NewGameTests);
+        Run("Research matrices", MatrixTests);
+        Run("Multi-product layout", MultiProductTests);
+        Run("Fixed vein registrations", VeinRegistrationTests);
+        Run("Custom item types and matcher composition", GameEnumCompositionTests);
+        Run("Translation tables", TranslationTableTests);
+        Run("Named save recovery", NamedSaveTests);
+        Run("Picker lifetime", PickerLifetimeTests);
+        Run("Paging and selection", PagingTests);
+        Run("Option metadata", OptionMetadataTests);
         Run("Exclusive domains, diagnostics and headless alert guard", ExclusiveDomainsTests);
         Run("Vanilla proto field mutation audit and adapter ordering", VanillaMutationTests);
         Run("Harmony collision classification and diagnostic snapshot", HarmonyCollisionTests);

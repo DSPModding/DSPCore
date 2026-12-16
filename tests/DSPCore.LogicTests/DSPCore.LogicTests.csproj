@@ -10,6 +10,23 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\DSPCore\Systems\Content\MatrixProjection\MatrixRuntime.cs" Link="Linked\MatrixRuntime.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Content\Matrices\Api\Mat*.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Authoring\Content\Recipes\Api\RecipeProjectionExtensions.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\NewGame\Api\New*.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Paging\UiPagingModel.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\Pickers\Api\PickerKind.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\Translation*.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\LocalizationTable.Loading.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Systems\Interface\NewGame\NewGameRuntime.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Systems\Interface\RecipeSurfaces\MultiProductLayout.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Systems\Interface\Overlays\OverlayPortalState.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Systems\Interface\PickerSurfaces\PickerSessionTracker.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Systems\Content\RecipeProjection\RecipeProjectionRuntime.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Systems\Simulation\Power\PowerNodeCapacity.cs" Link="Linked\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Combat\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\Combat\CombatPatches.cs" Link="Linked\CombatPatches.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Logistics\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
@@ -203,6 +220,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Fixtures\embedded-icon.bytes" />
+    <EmbeddedResource Include="Fixtures\translations.json" />
   </ItemGroup>
   <Target Name="CopyIconFixture" AfterTargets="Build">
     <Copy SourceFiles="@(IconFixture)" DestinationFolder="$(OutDir)Fixtures" SkipUnchangedFiles="true" />

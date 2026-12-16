@@ -178,6 +178,10 @@ mod.Blueprint(
 
 ## Capability Map & Documentation
 
+Overhaul mods can declare [research matrices](DSPCore/Authoring/Content/Matrices/README-EN.md), [recipe power and overflow](DSPCore/Authoring/Content/Recipes/README-EN.md), [fixed vein IDs](DSPCore/Authoring/Content/Veins/README-EN.md), and [new-game options](DSPCore/Authoring/Interface/NewGame/README-EN.md). [Multi-product recipe views](DSPCore/Systems/Interface/RecipeSurfaces/README-EN.md) expand automatically. When a power node exceeds the original 2,048 connection slots, DSPCore grows and reuses the scratch array.
+
+For shared mod infrastructure, see [embedded translations](DSPCore/Authoring/Foundation/Resources/README-EN.md), [named save blocks](DSPCore/Authoring/Simulation/Saves/README-EN.md), [pickers](DSPCore/Authoring/Interface/Pickers/README-EN.md), [paging and cards](DSPCore/Authoring/Interface/UI/README-EN.md), and [option metadata](DSPCore/Authoring/Interface/Options/README-EN.md).
+
 All author-facing APIs live in `namespace DSPCore;`. Every capability directory includes a detailed `README-EN.md` / `README.md` and paired `Examples/` scenarios (`.cs` examples are documentation artifacts excluded from compilation).
 
 ### Foundation

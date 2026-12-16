@@ -17,6 +17,21 @@ try {
     Write-Output "Assembly-CSharp MVID $($game.Mvid)"
     # Harmony binds the named arguments below. Check the installed assembly, including private UI/audio fields.
     foreach ($entry in @(
+        'PowerSystem.line_arragement_for_add_node node', 'AssemblerComponent.SetPCState pcPool',
+        'AssemblerComponent.InternalUpdate power,productRegister,consumeRegister',
+        'UIAssemblerWindow._OnUpdate ', 'UIAssemblerWindow._OnDestroy ',
+        'UIItemTip.SetTip itemId,corner,offset,parent,itemCount,incCount,type,cannothand,cannotInc,isRecipe,isSign',
+        'GameData.SetForNewGame ', 'UIGalaxySelect._OnOpen ', 'UIGalaxySelect.UpdateUIDisplay galaxy',
+        'UIReplicatorWindow.OnSelectedRecipeChange changed', 'UIReplicatorWindow._OnDestroy ', 'UIRecipeEntry.SetRecipe recipe',
+        'UIPlanetDetail.OnPlanetDataSet ', 'UIStarDetail.OnStarDataSet ',
+        'UIItemPicker._OnOpen ', 'UIRecipePicker._OnOpen ', 'UIItemPicker._OnClose ', 'UIRecipePicker._OnClose ',
+        'UIItemPicker.OnTypeButtonClick type', 'UIRecipePicker.OnTypeButtonClick type', 'UIComboBox.SetState ', 'UIComboBox.OnDisable ',
+        'UIButtonTip.SetTip topLevel,title,subText,corner,offset,width,parent,titleFormatStr,subTextFormatStr',
+        'LabComponent.SetFunction _researchMode,_recpId,_techId,_signPool', 'LabComponent.Import r', 'LabComponent.UpdateNeedsResearch ',
+        'LabComponent.InternalUpdateResearch power,research_speed,consumeRegister,ts,techHashedThisFrame,uMatrixPoint,hashRegister',
+        'LabComponent.UpdateOutputToNext labPool', 'LabComponent.InternalUpdateAssemble power,productRegister,consumeRegister',
+        'FactorySystem.GameTickLabResearchMode time,isActive', 'GameHistoryData.Import r,isPreview',
+        'UILabWindow._OnCreate ', 'UILabWindow._OnUpdate ', 'LabMatrixEffect.Update ', 'TechProto.GenPropertyOverrideItems proto',
         'SkillSystem.DamageObject damage,slice,target,caster',
         'SkillSystem.DamageGroundObjectByLocalCaster factory,damage,slice,target,caster',
         'SkillSystem.DamageGroundObjectByRemoteCaster factory,damage,slice,target,caster',
@@ -40,6 +55,29 @@ try {
         if (!$field -or $field.IsStatic -or $field.FieldType.FullName -cne $fieldType) { throw "Changed instance field $member" }
         Write-Output "[PASS] $member field"
     }
+    Assert-IL 'Power node scratch buffer' (Get-MethodIL PowerSystem line_arragement_for_add_node) 'System.Int32\[\] PowerSystem::tmp_state.*ldc.i4 2048.*Array::Clear.*Node::conns'
+    Assert-IL 'Assembler overflow branch and accounting exit' (Get-MethodIL AssemblerComponent InternalUpdate) 'recipeType\n[^\n]*ldc.i4.3\n[^\n]*bne.un.*Monitor::Exit.*ldarg.0\n[^\n]*ldc.i4.0\n[^\n]*stfld .*::extraSpeed'
+    Assert-IL 'Recipe description getter' (Get-MethodIL UIItemTip SetTip) 'RecipeProto::get_description'
+    Assert-IL 'Recipe entry vanilla cap' (Get-MethodIL UIRecipeEntry SetRecipe) 'RecipeProto::Results.*ldc.i4.7.*RecipeProto::Items.*ldc.i4.7'
+    Assert-IL 'Replicator selected recipe' (Get-MethodIL UIReplicatorWindow OnSelectedRecipeChange) 'RecipeProto UIReplicatorWindow::selectedRecipe'
+    Assert-IL 'Combo dropdown lifecycle' (Get-MethodIL UIComboBox SetState) 'm_DropDownList.*get_isDroppedDown'
+    foreach ($name in 'Planet','Star') {
+        Assert-IL "$name vein count" (Get-MethodIL "UI${name}Detail" "On${name}DataSet") 'ldc.i4.s 15\n[^\n]*blt'
+    }
+    foreach ($first in 'System.Int32','System.UInt32') {
+        $insert = @($game.GetType('PlanetFactory').Methods | Where-Object { $_.Name -eq 'InsertInto' -and $_.Parameters[0].ParameterType.FullName -eq $first })
+        if ($insert.Count -ne 1 -or ($insert[0].Parameters.ParameterType.FullName -join ',') -ne "$first,System.Int32,System.Int32,System.Byte,System.Byte,System.Byte&") { throw "Changed InsertInto($first)" }
+        Assert-IL "InsertInto($first) matrix index" (($insert[0].Body.Instructions | ForEach-Object ToString) -join "`n") 'matrixServed.*ldc.i4 6001\n[^\n]*sub.*ldc.i4.6\n[^\n]*bge.*3600'
+    }
+    Assert-IL 'Lab import slot arrays' (Get-MethodIL LabComponent Import) 'matrixServed.*needs.*matrixIncServed'
+    Assert-IL 'Lab speed blocks' (Get-MethodIL LabComponent InternalUpdateResearch) 'matrixPoints\n[^\n]*ldc.i4.0.*matrixPoints\n[^\n]*ldc.i4.5\n[^\n]*ldelem.i4\n[^\n]*ldc.i4.0\n[^\n]*ble.*matrixIds'
+    Assert-IL 'Lab transfer lock boundaries' (Get-MethodIL LabComponent UpdateOutputToNext) 'Monitor::Enter.*Monitor::Enter.*needs.*6001.*6006.*leave.*Monitor::Exit'
+    Assert-IL 'Lab shader result' (Get-MethodIL LabComponent InternalUpdateAssemble) 'matrixIds.*ldelem.i4.*sub.*ldc.i4.1.*add.*ret'
+    Assert-IL 'Factory shader and matrix points' (Get-MethodIL FactorySystem GameTickLabResearchMode) 'matrixIds.*sub.*matrixPoints.*matrixIds.*sub'
+    Assert-IL 'History matrix lookup' (Get-MethodIL GameHistoryData Import) 'matrixIds.*stloc.*sub'
+    Assert-IL 'Lab effect matrix index' (Get-MethodIL LabMatrixEffect Update) 'matrixIds.*sub.*techMatUse.*techCubes'
+    Assert-IL 'Lab window slots' (Get-MethodIL UILabWindow _OnUpdate) 'itemButtons.*matrixServed.*itemButtons'
+    Assert-IL 'Matrix property projection' (Get-MethodIL TechProto GenPropertyOverrideItems) 'PropertyOverrideItems.*PropertyOverrideItemArray'
     Assert-IL 'TechProto.page fallback' (Get-MethodIL TechProto get_page) 'Proto::ID\n[^\n]*ldc.i4 2000\n[^\n]*blt.s .*ldc.i4.1.*ret.*ldc.i4.0.*ret'
     Assert-IL 'Tech tree placement' (Get-MethodIL UITechTree _OnInit) 'TechProto::get_page.*TechProto::get_page'
     Assert-IL 'Node visibility controls activity' (Get-MethodIL UITechNode DetermineTechVisible) 'GameMain::get_history.*UITechNode::techProto.*IsHiddenTech.*ManualBehaviour::_Close.*TechProto::PreItem.*TechProto::PreTechs.*ManualBehaviour::_Open'
@@ -236,6 +274,19 @@ $expected = @{ GameHistoryData=6; AssemblerComponent=10; LabComponent=6; Storage
 $read = [HarmonyLib.PatchProcessor].GetMethod('GetOriginalInstructions', [type[]]@([Reflection.MethodBase],[Reflection.Emit.ILGenerator]))
 # Run the real simulation transforms and verify call counts and branch targets without patching Unity.
 $simulation = @(
+    'AssemblerComponent InternalUpdate RecipeProjectionPatches InternalUpdateTranspiler ProduceProducts 1',
+    'UIItemTip SetTip RecipeProjectionPatches SetTipTranspiler ResolveRecipeDescription 1',
+    'UIPlanetDetail OnPlanetDataSet VeinRuntimePatches PatchPlanetDetailVeinEnumLimit GetActiveVeinTypeCount 1',
+    'UIStarDetail OnStarDataSet VeinRuntimePatches PatchStarDetailVeinEnumLimit GetActiveVeinTypeCount 1',
+    'LabComponent InternalUpdateResearch MatrixRuntimePatches InternalUpdateResearchTranspiler ResearchSpeedLimit 1',
+    'LabComponent UpdateOutputToNext MatrixRuntimePatches UpdateOutputToNextTranspiler TransferMatrixToNext 1',
+    'LabComponent InternalUpdateAssemble MatrixRuntimePatches InternalUpdateAssembleTranspiler ProductShaderSlot 1',
+    'FactorySystem GameTickLabResearchMode MatrixRuntimePatches GameTickLabResearchModeTranspiler ShaderDelta 1',
+    'FactorySystem GameTickLabResearchMode MatrixRuntimePatches GameTickLabResearchModeTranspiler MatrixIndexOrDelta 1',
+    'GameHistoryData Import MatrixRuntimePatches HistoryImportTranspiler MatrixIndexOrDelta 1',
+    'LabMatrixEffect Update MatrixRuntimePatches LabMatrixEffectUpdateTranspiler EffectCubeIndex 1',
+    'PlanetFactory InsertInto MatrixRuntimePatches InsertByEntity MatrixCount 1',
+    'PlanetFactory InsertInto MatrixRuntimePatches InsertByTarget MatrixCount 1',
     'StationComponent InternalTickRemote LogisticsRuntimePatches Remote BeginShip 1',
     'PowerSystem RequestDysonSpherePower ReceiverPatches Demand Request 1',
     'PowerGeneratorComponent GameTick_Gamma ReceiverPatches Output Insert 6',
@@ -259,13 +310,18 @@ Write-Output '[PASS] VirtualStatsView+Projection runs after dsp.nebula-multiplay
 foreach ($m in $projected) { $simulation += "$($m.DeclaringType.Name) $($m.Name) VirtualStatsView+Projection Transpiler Planet 1" }
 foreach ($spec in $simulation) {
     $class,$name,$patchType,$patch,$call,$count = $spec.Split(' ')
-    $method = [TechProto].Assembly.GetType($class,$true).GetMethod($name,[Reflection.BindingFlags]'Public,NonPublic,Instance')
+    if ($name -eq 'InsertInto') {
+        $firstType = if ($patch -eq 'InsertByEntity') { [int] } else { [uint32] }
+        $method = [PlanetFactory].GetMethod($name,[type[]]@($firstType,[int],[int],[byte],[byte],[byte].MakeByRefType()))
+    } else {
+        $method = [TechProto].Assembly.GetType($class,$true).GetMethod($name,[Reflection.BindingFlags]'Public,NonPublic,Instance')
+    }
     $generator = [Reflection.Emit.DynamicMethod]::new('guard',[void],[type[]]@()).GetILGenerator()
     $il = $read.Invoke($null,@($method,$generator))
     $originalLabels = @($il | ForEach-Object { $_.labels } )
     $params = [object[]]::new(1)
     $params[0] = $il
-    if ($patch -eq 'Remote') { $params += $generator }
+    if ($patch -in 'Remote','InternalUpdateTranspiler') { $params += $generator }
     if ($patchType -like '*Projection') { $params += $method }
     $out = @($runtime.GetType("DSPCore.$patchType",$true).GetMethod($patch,$flags).Invoke($null,$params))
     $sites = @($out | Where-Object { $_.opcode.Name -eq 'call' -and $_.operand.Name -eq $call }).Count

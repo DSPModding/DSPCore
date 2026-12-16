@@ -178,6 +178,10 @@ mod.Blueprint(
 
 ## 能力全景与文档导航
 
+总改模组可直接声明[研究矩阵](DSPCore/Authoring/Content/Matrices/README.md)、[配方耗电与溢出](DSPCore/Authoring/Content/Recipes/README.md)、[固定矿脉编号](DSPCore/Authoring/Content/Veins/README.md)和[新游戏选项](DSPCore/Authoring/Interface/NewGame/README.md)。[多产物配方界面](DSPCore/Systems/Interface/RecipeSurfaces/README.md)自动扩展。电网节点连接数超过原版 2048 个槽位时，DSPCore 会按需扩容并复用临时数组。
+
+跨模组迁移可从[嵌入翻译表](DSPCore/Authoring/Foundation/Resources/README.md)、[具名存档块](DSPCore/Authoring/Simulation/Saves/README.md)、[选择器](DSPCore/Authoring/Interface/Pickers/README.md)、[分页与卡片](DSPCore/Authoring/Interface/UI/README.md)和[配置元数据](DSPCore/Authoring/Interface/Options/README.md)入手。
+
 所有作者侧 API 均位于 `namespace DSPCore;`，每个能力目录都提供详细的中文 `README.md`、英文 `README-EN.md` 以及 `Examples/` 场景示例代码（`.cs` 示例排除编译，仅供查阅）。
 
 ### Foundation（基础框架）

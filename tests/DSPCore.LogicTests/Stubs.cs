@@ -286,7 +286,10 @@ public sealed class TechProto : Proto
     public int[] AddItemCounts = Array.Empty<int>();
     public int[] PropertyOverrideItems = Array.Empty<int>();
     public int[] PropertyItemCounts = Array.Empty<int>();
-    public int[] PropertyOverrideItemArray = [];
+    public static int[] matrixIds = LabComponent.matrixIds;
+    public int Level;
+    public long GetHashNeeded(int level) => HashNeeded;
+    public IDCNT[] PropertyOverrideItemArray = [];
     public int PreloadCalls;
     public int Preload2Calls;
     private UnityEngine.Sprite? _iconSprite;
@@ -963,9 +966,16 @@ public static class GameMain
     public static GameIconSet? iconSet;
 }
 
-public static class LabComponent
+public readonly record struct IDCNT(int id, int count);
+
+public struct LabComponent
 {
-    public static readonly int[] matrixIds = [6001, 6002];
+    public static int[] matrixIds = [6001, 6002, 6003, 6004, 6005, 6006];
+    public static int[] matrixPoints = new int[6];
+    public static float[] matrixShaderStates = new float[10];
+    public int[]? needs, matrixServed, matrixIncServed;
+    public bool replicating;
+    public int nextLabId;
 }
 
 public sealed class IconSet
