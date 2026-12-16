@@ -50,6 +50,10 @@
       <HintPath>$(DSPManagedDir)/UnityEngine.ImageConversionModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="UnityEngine.AudioModule">
+      <HintPath>$(DSPManagedDir)/UnityEngine.AudioModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="UnityEngine.AssetBundleModule">
       <HintPath>$(DSPManagedDir)/UnityEngine.AssetBundleModule.dll</HintPath>
       <Private>false</Private>

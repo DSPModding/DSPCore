@@ -8,7 +8,7 @@ namespace DSPCore;
 /// 作者侧模组资源和本地化短入口。
 /// Author-facing short entry point for mod resources and localization.
 /// </summary>
-public static class ModResources
+public static partial class ModResources
 {
     /// <summary>
     /// 创建一个复用模组 GUID、资源根和程序集的资源包短入口。

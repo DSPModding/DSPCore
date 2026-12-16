@@ -69,6 +69,40 @@ var material = Resources.Load<Material>("Assets/example/models/glow");
 
 在原型预加载前完成挂载并保持资源包可用。模组可以替换自己的前缀，其他模组占用同一前缀会触发冲突。给已加载的包传入 `Material[]` 后，框架会复制预制体并缓存副本，为副本的所有渲染器设置共享材质。只改一个模型时可用 [Models.FromAssetBundle](../../Content/Models/README.md)。
 
+## 功能：嵌入音频包与 BGM 覆盖
+
+`AudioBank` 把插件程序集里的嵌入 AssetBundle 加载为一组 `AudioSource`，负责播放、交叉淡入淡出、音量跟随游戏音乐设置，以及覆盖期间压制并恢复原版 `BGMController`。模组只保留玩法选曲判断。
+
+```csharp
+var music = ModResources.AudioBank(
+    ownerModGuid: "com.example.my-mod",
+    embeddedResourceName: "ExampleMod.battlebgm",
+    trackNames: new[] { "pre_1", "loop_1", "fin_1" });
+
+music.Load();
+music.VolumeScale = 0.4f;
+music.Play("loop_1", fade: 0.5f, loop: true);
+music.Update();
+music.RestoreVanilla(fade: 0.5f);
+```
+
+| 成员 | 说明 |
+| --- | --- |
+| `Load()` | 从嵌入资源读取 AssetBundle，以 `Audios/BGM/universe-1` 为模板在 `Audios/BGM` 下为每个曲目创建 AudioSource 并加载同名 AudioClip。重复调用复用已加载实例。 |
+| `Play(...)` | 按索引或名称开始播放，设置起始时间、循环标记和淡入，同时淡出上一首并压低原版 BGM。 |
+| `PlayEffect(name, source, volume)` | 用指定音源播放一次音效，保持背景音乐不变。 |
+| `SetLoop(bool)` | 修改当前曲目的循环标记，例如战斗结束后让当前曲目播完。 |
+| `Update()` | 每帧调用，推进交叉淡入淡出和目标音量（`VFAudio.audioVolume * VFAudio.musicVolume * VolumeScale`），完成待恢复的原版切换。 |
+| `RestoreVanilla(float fade = 0)` | 淡出当前曲目、清空覆盖状态并调用 `BGMController.Playback(0, 1, 1)` 恢复原版 BGM；未处于覆盖状态时不动作。 |
+| `Reset()` | 立即停止全部曲目并清空状态，不播放原版 BGM，用于读档。 |
+| `Unload()` | 销毁本音频包创建的 AudioSource 并卸载 AssetBundle。 |
+| `CurrentTime` / `CurrentLength` / `CurrentIndex` / `IsOverriding` / `IsLoaded` | 供玩法选曲读取的播放状态。 |
+
+多个音频包依次开始播放时，后启动的包接管背景音乐。卸载时调用 `Unload()` 释放音源、资源包和底层流。
+
+覆盖期间 DSPCore 通过补丁平台自行装配三个 Harmony 补丁：每 5 帧压制原版 `BGMController` 当前曲目音量、拦截覆盖期间的 `BGMController.Playback`，以及在星图视图保持音乐通带。首次进入覆盖时自动注册，无需修改启动文件。曲目索引由 `trackNames` 顺序固定，包内 AudioClip 按名称精确匹配；模板节点缺失、嵌入资源不存在或不是可加载 AssetBundle 时 `Load()` 返回 `false` 并写入日志，单个曲目缺失 AudioClip 时保留索引并跳过播放。[示例](Examples/EmbeddedAudio.md)
+
+
 ## 功能：登记资源描述
 
 如果只需要登记一个独立资源根，仍可使用低层短入口：
@@ -147,8 +181,11 @@ ExampleDescription	第一行\n第二行
 - 不会主动加载资源 DLL；`Pack(..., assembly: ...)` 只记录默认 assembly，资源 DLL 仍必须已经加载到当前 AppDomain。
 - 不热重载玩家 locale 文件；修改翻译文件后需要重启游戏。
 - 通过 `MountAssetBundle(...)` 挂载的 `AssetBundle` 可直接从返回的 `VirtualIconMount.Bundle` 获取句柄，或随时调用 `ModResources.TryGetAssetBundle(nameOrPath, out bundle)` / `mod.TryGetAssetBundle(...)` 按文件名、路径、包名或虚拟前缀复取，避免二次 `AssetBundle.LoadFromFile` 或遍历全局已加载包。
+- 不决定玩法选曲时机、曲目分组或小节对齐；`AudioBank` 只提供嵌入音频加载、AudioSource 生命周期、淡入淡出和原版 BGM 恢复。
 
 ## 示例
 
 - `Examples/ResourceRegistration.md`
 - `Examples/ResourceRegistrationExample.cs`
+- `Examples/EmbeddedAudio.md`
+- `Examples/EmbeddedAudioExample.cs`

@@ -69,6 +69,40 @@ var material = Resources.Load<Material>("Assets/example/models/glow");
 
 Mount before preload and keep the bundle loaded. The same owner may replace a prefix. A different owner triggers a conflict. Passing `Material[]` with an in-memory bundle creates a cached prefab copy with those shared materials on all renderers, leaving the source intact. For a single model use [Models.FromAssetBundle](../../Content/Models/README-EN.md).
 
+## Capability: Embedded Audio Banks And BGM Override
+
+`AudioBank` loads an embedded AssetBundle from the plugin assembly into a set of `AudioSource` instances and owns playback, crossfades, game music volume scaling, and suppression/restoration of the vanilla `BGMController`. The mod keeps only gameplay selection decisions.
+
+```csharp
+var music = ModResources.AudioBank(
+    ownerModGuid: "com.example.my-mod",
+    embeddedResourceName: "ExampleMod.battlebgm",
+    trackNames: new[] { "pre_1", "loop_1", "fin_1" });
+
+music.Load();
+music.VolumeScale = 0.4f;
+music.Play("loop_1", fade: 0.5f, loop: true);
+music.Update();
+music.RestoreVanilla(fade: 0.5f);
+```
+
+| Member | Behavior |
+| --- | --- |
+| `Load()` | Reads the AssetBundle from the embedded resource, clones `Audios/BGM/universe-1` under `Audios/BGM` for every track name, and loads the matching AudioClip. Repeated calls reuse the loaded sources. |
+| `Play(...)` | Starts a track by index or name with start time, loop flag, and fade-in; fades out the previous track and suppresses vanilla BGM. |
+| `PlayEffect(name, source, volume)` | Plays a one-shot clip on the supplied source without taking over music. |
+| `SetLoop(bool)` | Changes the loop flag of the current track, for example to let it finish after combat ends. |
+| `Update()` | Call every frame; advances crossfades and target volume (`VFAudio.audioVolume * VFAudio.musicVolume * VolumeScale`) and completes a pending vanilla restore. |
+| `RestoreVanilla(float fade = 0)` | Fades out the current track, clears override state, and calls `BGMController.Playback(0, 1, 1)` to restore vanilla BGM; does nothing when not overriding. |
+| `Reset()` | Stops all tracks and clears state immediately without starting vanilla BGM, intended for save loads. |
+| `Unload()` | Destroys the AudioSources created by this bank and unloads the AssetBundle. |
+| `CurrentTime` / `CurrentLength` / `CurrentIndex` / `IsOverriding` / `IsLoaded` | Playback state for gameplay selection. |
+
+The most recent bank to start playback replaces the previous one. Call `Unload()` at shutdown to release the sources, bundle and backing stream.
+
+While overriding, DSPCore registers three Harmony patches through the patch platform on its own: muting the vanilla `BGMController` track every 5 frames, blocking `BGMController.Playback` during the override, and keeping the music pass filter open in starmap view. Registration happens automatically on the first override, with no startup file change. Track indices follow `trackNames` order, and clips match by exact name. `Load()` returns `false` and logs when template nodes are missing, the embedded resource is absent, or it is not a loadable AssetBundle; a missing clip keeps its index and is skipped by `Play`. `AudioBank` does not own selection timing, track groups, or loop rules. [Example](Examples/EmbeddedAudio.md)
+
+
 ## Capability: Register Resource Descriptors
 
 If you only need one independent resource root, the lower-level short entry remains available:
@@ -147,8 +181,11 @@ File names accept the same language codes as the registration methods. DSPCore r
 - It does not actively load resource DLLs; `Pack(..., assembly: ...)` only records the default assembly, and resource DLLs must already be loaded into the current AppDomain.
 - It does not hot-reload player locale files. Restart the game after editing translation files.
 - `AssetBundle` instances mounted via `MountAssetBundle(...)` are exposed directly on the returned `VirtualIconMount.Bundle` and can be retrieved later with `ModResources.TryGetAssetBundle(nameOrPath, out bundle)` or `mod.TryGetAssetBundle(...)` by file name, full path, bundle name, or virtual prefix, avoiding duplicate `AssetBundle.LoadFromFile` calls or scanning `AssetBundle.GetAllLoadedAssetBundles()`.
+- It does not decide gameplay selection timing, track groups, or bar alignment; `AudioBank` only provides embedded audio loading, AudioSource lifetime, crossfades, and vanilla BGM restoration.
 
 ## Examples
 
 - `Examples/ResourceRegistration.md`
 - `Examples/ResourceRegistrationExample.cs`
+- `Examples/EmbeddedAudio.md`
+- `Examples/EmbeddedAudioExample.cs`

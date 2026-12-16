@@ -9,7 +9,7 @@ namespace DSPCore;
 /// 封装同一模组的资源根、程序集和归属信息。
 /// Wraps one mod's resource root, assembly, and ownership metadata.
 /// </summary>
-public sealed class ModResourcePack
+public sealed partial class ModResourcePack
 {
     private readonly Assembly defaultAssembly;
 

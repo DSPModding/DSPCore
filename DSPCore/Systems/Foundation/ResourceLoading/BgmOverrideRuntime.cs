@@ -1,0 +1,141 @@
+using HarmonyLib;
+
+namespace DSPCore;
+
+internal static class BgmOverrideRuntime
+{
+    private const string PatchId = "dspcore.bgm-override";
+    private static EmbeddedAudioRuntime? owner;
+    private static readonly AccessTools.FieldRef<BGMController, int> PlaybackIndex = AccessTools.FieldRefAccess<BGMController, int>("playbackIndex");
+    private static readonly AccessTools.FieldRef<BGMController, float[]> FadeOutTimes = AccessTools.FieldRefAccess<BGMController, float[]>("fadeOutTimes");
+    private static readonly AccessTools.FieldRef<BGMController, float[]> TargetVolumes = AccessTools.FieldRefAccess<BGMController, float[]>("volsTar");
+    private static bool patchesRegistered;
+
+    internal static bool AnyOverriding => owner != null;
+
+    internal static void SetOverriding(EmbeddedAudioRuntime runtime, bool active)
+    {
+        if (active)
+        {
+            EnsurePatches();
+            if (owner != runtime) owner?.Reset();
+            owner = runtime;
+        }
+        else if (owner == runtime) owner = null;
+    }
+
+    private static void EnsurePatches()
+    {
+        if (patchesRegistered)
+        {
+            return;
+        }
+
+        patchesRegistered = true;
+        Patches.Register(
+            PatchId,
+            DSPCorePlugin.PluginGuid,
+            ApplyPatches,
+            "Suppress vanilla BGM while a mod audio bank overrides it.");
+    }
+
+    private static void ApplyPatches()
+    {
+        var harmony = new Harmony(DSPCorePlugin.PluginGuid);
+        harmony.PatchAll(typeof(BgmProcessFramePatch));
+        harmony.PatchAll(typeof(BgmPlaybackPatch));
+        harmony.PatchAll(typeof(BgmPassFilterPatch));
+    }
+
+    internal static void MuteVanilla(float fadeSeconds)
+    {
+        var controller = BGMController.instance;
+        if (controller == null || controller.musics == null)
+        {
+            return;
+        }
+
+        int index = PlaybackIndex(controller);
+        if (!BGMController.HasBGM(index))
+        {
+            return;
+        }
+
+        var fadeOutTimes = FadeOutTimes(controller);
+        var targetVolumes = TargetVolumes(controller);
+        if (fadeOutTimes == null || targetVolumes == null || index < 0 || index >= fadeOutTimes.Length || index >= targetVolumes.Length)
+        {
+            return;
+        }
+
+        fadeOutTimes[index] = fadeSeconds;
+        targetVolumes[index] = 0f;
+    }
+
+    internal static void StopVanillaPlayback(int bgmIndex)
+    {
+        if (!BGMController.HasBGM(bgmIndex))
+        {
+            bgmIndex = 0;
+        }
+
+        var controller = BGMController.instance;
+        if (controller == null || controller.musics == null || bgmIndex < 0 || bgmIndex >= controller.musics.Length)
+        {
+            return;
+        }
+
+        var music = controller.musics[bgmIndex];
+        if (music != null)
+        {
+            music.Stop();
+        }
+    }
+
+    internal static void RestoreVanilla()
+    {
+        if (BGMController.instance != null)
+        {
+            BGMController.Playback(0, 1, 1);
+        }
+    }
+}
+
+[HarmonyPatch(typeof(ThreadManager), nameof(ThreadManager.ProcessFrame))]
+internal static class BgmProcessFramePatch
+{
+    [HarmonyPostfix]
+    private static void Postfix(long frameCounter)
+    {
+        if (frameCounter % 5 == 0 && BgmOverrideRuntime.AnyOverriding)
+        {
+            BgmOverrideRuntime.MuteVanilla(0f);
+        }
+    }
+}
+
+[HarmonyPatch(typeof(BGMController), nameof(BGMController.Playback))]
+internal static class BgmPlaybackPatch
+{
+    [HarmonyPostfix]
+    private static void Postfix(int bgmIndex)
+    {
+        if (BgmOverrideRuntime.AnyOverriding)
+        {
+            BgmOverrideRuntime.StopVanillaPlayback(bgmIndex);
+        }
+    }
+}
+
+[HarmonyPatch(typeof(BGMController), "UpdateLogic")]
+internal static class BgmPassFilterPatch
+{
+    [HarmonyPostfix]
+    private static void Postfix()
+    {
+        if (BgmOverrideRuntime.AnyOverriding && UIGame.viewMode == EViewMode.Starmap)
+        {
+            VFListener.SetPassFilter(100);
+        }
+    }
+}
