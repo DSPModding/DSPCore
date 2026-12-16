@@ -1,0 +1,43 @@
+# Research Matrix Extension (Matrices)
+
+The Matrices module lets mod authors declare their own registered items as research matrices so that labs, the lab window, research speed calculation, matrix insertion, lab chaining, matrix effects, and tech property override items all recognize the new matrices.
+
+## What this module provides
+
+- **No hand-written lab transpilers**: DSPCore rewrites the hard-coded matrix logic in `LabComponent`, `FactorySystem`, `PlanetFactory.InsertInto`, `UILabWindow`, `LabMatrixEffect`, `TechProto.GenPropertyOverrideItems`, and `GameHistoryData.Import`. Authors only declare the matrix item id.
+- **Arbitrary item ids**: matrix indices are allocated after the six vanilla matrices (`6001..6006`) in registration order, supporting non-contiguous item ids such as `6278`, `6279`, and `6280` without relying on the `itemId - 6001` contiguous assumption.
+- **Metadata equivalence**: `SetMetadataEquivalent(baseItemId, ratio)` declares how a custom matrix folds into base matrices for `TechProto.PropertyOverrideItemArray` at the given ratio; repeated calls accumulate multiple base matrices.
+- **Automatic lab window expansion**: once custom matrices are registered, the lab window clones extra matrix buttons, resizes the window, lays buttons out in a three-column grid, and tints custom progress bars with the declared color.
+
+## Quick start
+
+```csharp
+var mod = DspCore.Bind(this);
+
+int boseMatrix = 6278; // Use the final ID assigned to your matrix item.
+
+mod.AddMatrix(boseMatrix, new Color32(51, 102, 204, 255))
+   .SetMetadataEquivalent(6001, 2)   // equals two electromagnetic matrices
+   .SetMetadataEquivalent(6002, 1);  // equals one energy matrix
+
+// Query: index 6 (after the six vanilla matrices)
+if (Matrices.TryGetIndex(boseMatrix, out int index)) { /* ... */ }
+int total = Matrices.Count; // 6 vanilla, 8 with two custom matrices, 9 with three
+```
+
+Register during your mod `Awake` (before the data phase), and make sure the item itself is registered through `ProtoRegistration`.
+
+## Runtime behavior
+
+- With no custom matrices registered, `Matrices.Count` is `6`, DSPCore leaves vanilla `LabComponent.matrixIds`, `matrixPoints`, and `matrixShaderStates` untouched, and every patch follows the vanilla path.
+- After registration, `LabComponent.matrixIds` becomes `6001..6006` plus custom item ids; `matrixPoints` and `matrixShaderStates` grow with it, and `matrixServed` / `matrixIncServed` are resized in `LabComponent.SetFunction` while keeping existing stock.
+- Research speed limits, needed matrices, stock insertion, lab chaining, and property override items iterate the actual matrix indices; hot paths only compare integers and look up tables without boxing or allocations.
+- The seventh and later matrices reuse the vanilla fully-lit shader state for matrix animation, and `LabMatrixEffect` clones extra cubes from the equivalent base matrix or the first cube.
+
+## Boundaries
+
+- The total matrix count is capped at `12` (six vanilla plus up to six custom matrices); registering beyond it throws `InvalidOperationException`.
+- Registering the same item id again is idempotent and returns a handle for the existing index without adding a slot.
+- Only registered custom matrices can declare metadata equivalence; base matrices must be registered matrices and ratios must be positive integers.
+- `PropertySystem.matrixIds` (mecha properties and respawn cost) remains the separate vanilla six-matrix table and is outside this module.
+- `LabComponent.Import` expands old stock arrays after loading. Stock is stored by slot, so keep the matrix set and registration order stable across sessions.

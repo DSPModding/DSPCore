@@ -48,6 +48,12 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
         LocalizationRuntime.Initialize();
         harmony = new Harmony(PluginGuid);
         harmony.PatchAll(typeof(ProtoRegistrationRuntimePatches));
+        harmony.PatchAll(typeof(PowerNodeCapacityPatches));
+        harmony.PatchAll(typeof(RecipeProjectionPatches));
+        harmony.PatchAll(typeof(MatrixRuntimePatches));
+        harmony.PatchAll(typeof(UILabWindowMatrixPatches));
+        harmony.PatchAll(typeof(NewGamePatches));
+        harmony.PatchAll(typeof(MultiProductRuntimePatches));
         harmony.PatchAll(typeof(TechPagePatches));
         if (CombatHooks.Snapshot.Length == 0) CombatHooks.Install = () => harmony.PatchAll(typeof(CombatPatches));
         else harmony.PatchAll(typeof(CombatPatches));

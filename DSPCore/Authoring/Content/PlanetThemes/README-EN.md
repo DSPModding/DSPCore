@@ -21,7 +21,24 @@ mod.ModifyPlanetTheme(1, theme =>
 });
 ```
 
+## Planet Birth Resource Point Accessors
+
+`PlanetData` extension methods read and write birth resource point slots, covering vanilla slots 0..1 and the `birthResourcePoint2..4` fields injected by `DSPCore.Preloader`:
+
+- `planet.GetBirthResourcePoint(slot)` / `planet.SetBirthResourcePoint(slot, position)` read or write the position directly; unavailable slots throw `NotSupportedException` and slots outside 0..4 throw `ArgumentOutOfRangeException`.
+- `planet.TryGetBirthResourcePoint(slot, out point)` / `planet.TrySetBirthResourcePoint(slot, position)` return `false` for unavailable slots without throwing.
+- `PlanetBirthResourcePoints.AvailableSlotCount`, `SupportsSlot(slot)`, and `HasInjectedSlots` report the contiguous slots available in the current process; without the preloader injection only slots 0..1 are supported.
+
+```csharp
+if (PlanetBirthResourcePoints.SupportsSlot(2))
+{
+    planet.SetBirthResourcePoint(2, normalizedDirection);
+}
+```
+
+
 ## Boundaries
 
 - Theme modifiers affect newly generated galaxies or planets whose veins have not yet been generated; they do not retroactively rewrite existing saved veins.
 - Multiple modifiers targeting the same theme execute in ascending `Priority` order with exception isolation.
+- Birth resource point accessors only read and write the fields and never normalize vectors; slots 2..4 depend on the fields injected by `DSPCore.Preloader.dll`, so capability detection reports them unavailable and `Try*` returns `false` when the injection is missing.

@@ -1,0 +1,31 @@
+namespace DSPCore;
+
+/// <summary>
+/// 描述一个显示在星系选择界面的新游戏开关选项。
+/// Describes a new-game toggle option shown on the galaxy select screen.
+/// </summary>
+/// <param name="OwnerModGuid">所属模组 GUID。Owning mod GUID.</param>
+/// <param name="Id">跨模组限定后的选项 ID。Option ID qualified across mods.</param>
+/// <param name="Title">标题文本或本地化键。Title text or localization key.</param>
+/// <param name="Tip">提示文本或本地化键。Tooltip text or localization key.</param>
+/// <param name="DefaultValue">默认开关值。Default toggle value.</param>
+public sealed record NewGameOptionDescriptor(
+    string OwnerModGuid,
+    string Id,
+    string Title,
+    string Tip,
+    bool DefaultValue)
+{
+    /// <summary>读取本次开局的选择。Reads the selection for this new game.</summary>
+    public bool Value => NewGameRuntime.IsEnabled(Id);
+}
+
+/// <summary>
+/// 描述一个选项在星系选择界面的当前取值。
+/// Describes the current value of one option on the galaxy select screen.
+/// </summary>
+/// <param name="Id">跨模组限定后的选项 ID。Option ID qualified across mods.</param>
+/// <param name="Title">标题文本或本地化键。Title text or localization key.</param>
+/// <param name="Tip">提示文本或本地化键。Tooltip text or localization key.</param>
+/// <param name="Value">当前开关值。Current toggle value.</param>
+internal readonly record struct NewGameToggleState(string Id, string Title, string Tip, bool Value);

@@ -24,6 +24,20 @@ recipeProto
 
 `SetIconTag(...)` writes the newer DSP `RecipeProto.IconTag` field, and `SetNonProductive(...)` writes vanilla `RecipeProto.NonProductive`. `SetGridIndex(...)` writes the native `RecipeProto.GridIndex`. `BindIcon(...)`, `BindEmbeddedIcon(...)`, and `BindAssetBundleIcon(...)` only register icon descriptors; the Icons runtime still applies them during cache rebuilds. `RegisterRecipe(...)` sends the current recipe to DSPCore's ProtoPipeline.
 
+## Capability: Recipe Power Factor and Product Overflow
+
+```csharp
+recipeProto
+    .SetPowerFactor(2)
+    .SetOverflowMask(RecipeOverflowMasks.FirstProduct | RecipeOverflowMasks.ThirdProduct);
+```
+
+- `SetPowerFactor(int)` / `GetPowerFactor()`: extra power factor, default 1. When the factor is at least 2, the assembler adds `(speedOverride * factor / 2) * (1000 + extraPowerRatio) / 1000` to the vanilla `workEnergyPerTick * (1000 + extraPowerRatio) / 1000` required energy, shows `[+extra power ]` in the assembler window state text, and appends an extra power line to the recipe hint.
+- `SetOverflowMask(int)` / `GetOverflowMask()`: product overflow mask, default 0. Bits 0 through 4 select products 1 through 5, and bit 5 (`RecipeOverflowMasks.All`) enables every product, matching the ProjectGenesis data bit layout.
+- With overflow disabled the runtime keeps the vanilla multi-product stop logic. With overflow enabled, an allowed product that reaches its vanilla limit stays at the limit and stops writing to the product register while other products keep producing; production stops when any disallowed product is full or every product is full.
+- The item tooltip appends overflow and power hints after the recipe description in the current language.
+- Declarations stay inside DSPCore and do not inject fields into `RecipeProto`. `Systems/Content/RecipeProjection/RecipeProjectionRuntime.Rebuild()` rebuilds read-only `int[]` lookup tables by final recipe ID inside `ProtoRegistrationRuntime.RebuildDerivedCaches()`; hot paths perform one array read by recipe ID with zero allocations. Declare in `Data` / `DataUpdates` / `DataFinalFixes`; changing declarations or recipe IDs after a rebuild takes effect on the next rebuild.
+
 ## Capability: Low-Level Registration
 
 ```csharp
@@ -42,3 +56,5 @@ Recipes.Register(recipeProto, "com.example.my-mod", CoreDataPhase.DataUpdates, "
 
 - `Examples/RecipeAuthoringChain.md`
 - `Examples/RecipeAuthoringChainExample.cs`
+- `Examples/RecipeProjection.md`
+- `Examples/RecipeProjectionExample.cs`

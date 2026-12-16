@@ -31,7 +31,24 @@ mod.ModifyAllPlanetThemes(theme =>
 });
 ```
 
+## 星球出生资源点访问器
+
+`PlanetData` 扩展方法提供出生矿点槽位读写，统一封装原版槽位 0..1 与 `DSPCore.Preloader` 注入的 `birthResourcePoint2..4`：
+
+- `planet.GetBirthResourcePoint(slot)` / `planet.SetBirthResourcePoint(slot, position)`：槽位可用时直接读写坐标，不可用时抛出 `NotSupportedException`，槽位超出 0..4 时抛出 `ArgumentOutOfRangeException`。
+- `planet.TryGetBirthResourcePoint(slot, out point)` / `planet.TrySetBirthResourcePoint(slot, position)`：槽位不可用时返回 `false`，不会抛出异常。
+- `PlanetBirthResourcePoints.AvailableSlotCount`、`SupportsSlot(slot)` 与 `HasInjectedSlots`：在访问前检测当前进程可用的连续槽位数；未注入 Preloader 字段时只支持槽位 0..1。
+
+```csharp
+if (PlanetBirthResourcePoints.SupportsSlot(2))
+{
+    planet.SetBirthResourcePoint(2, normalizedDirection);
+}
+```
+
+
 ## 边界
 
 - 修改器仅影响新生成的星系或尚未生成矿脉的星球，不会篡改已加载存档中已生成的矿脉实例。
 - 多模组修改同一主题时，按 `Priority` 升序叠加执行，异常会被隔离并上报诊断系统，不中断其余主题或模组。
+- 出生资源点访问器只读写字段本身，不做向量归一化；槽位 2..4 依赖 `DSPCore.Preloader.dll` 注入字段，缺少注入时能力检测报告不可用，`Try*` 返回 `false`。
