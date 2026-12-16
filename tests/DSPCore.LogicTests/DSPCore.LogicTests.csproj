@@ -175,6 +175,7 @@
     <Compile Include="..\..\DSPCore\Systems\Content\IconProjection\VirtualIconLoader.cs" Link="Linked\VirtualIconLoader.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\IconProjection\VirtualIconSourcePath.cs" Link="Linked\VirtualIconSourcePath.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\IconProjection\VirtualIconRuntimePatches.cs" Link="Linked\VirtualIconRuntimePatches.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Content\IconProjection\IconSetDxbcPatcher.cs" Link="Linked\IconSetDxbcPatcher.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\ModelProjection\ModelRuntime.cs" Link="Linked\ModelRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\PlanetLifecycle\PlanetLifecycleRuntime.cs" Link="Linked\PlanetLifecycleRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\SaveBridge\GlobalSaveRuntime.cs" Link="Linked\GlobalSaveRuntime.cs" />

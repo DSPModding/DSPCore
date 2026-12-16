@@ -124,7 +124,8 @@ internal static class PickerSurfaceUpgrade
     [HarmonyPatch(typeof(UIReplicatorWindow), "SetMaterialProps")]
     private static void RecipeLayout(UIReplicatorWindow __instance, Material ___recipeBgMat, Material ___recipeIconMat)
     {
-        var grid = new Vector4(columns, 8, 0.04f, 0.04f);
+        var inv = IconSetAtlasRuntime.InvGridCount;
+        var grid = new Vector4(columns, 8, inv, inv);
         ___recipeBgMat.SetVector("_Grid", grid);
         ___recipeIconMat.SetVector("_Grid", grid);
         __instance.recipeIcons.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, columns * 46);
@@ -135,7 +136,8 @@ internal static class PickerSurfaceUpgrade
     [HarmonyPatch(typeof(UILootFilter), "SetMaterialProps")]
     private static void LootLayout(UILootFilter __instance, Material ___iconMat, int ___currentType)
     {
-        ___iconMat.SetVector("_Grid", new Vector4(lootColumns, ___currentType < 2 ? 8 : 9, 0.04f, 0.04f));
+        var inv = IconSetAtlasRuntime.InvGridCount;
+        ___iconMat.SetVector("_Grid", new Vector4(lootColumns, ___currentType < 2 ? 8 : 9, inv, inv));
         __instance.iconImage.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, lootColumns * 46);
     }
 

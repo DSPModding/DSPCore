@@ -656,6 +656,13 @@ public static class PlanetModelingManager
     public static VeinProto[]? veinProtos;
 }
 
+internal static class IconSetAtlasRuntime
+{
+    public static int GridCount { get; set; } = IconSetDxbcPatcher.VanillaGridCount;
+    public static int AtlasCapacity => GridCount * GridCount;
+    public static int UsedCount { get; set; }
+}
+
 public sealed class ThemeProto : Proto
 {
     public EPlanetType PlanetType;

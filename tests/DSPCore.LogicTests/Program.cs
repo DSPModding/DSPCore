@@ -126,6 +126,7 @@ internal static partial class Program
         Run("Multiplayer remote player inventory, snapshots and reconnect pending deliveries", MultiplayerRemoteInventoryAndPendingDeliveries);
         Run("Multiplayer pragmatic low-code AutoSync, SyncValue and HostCommand", MultiplayerPragmaticLowCodeSync);
         Run("Veins, PlanetThemes, EAmmoType and TechTree prerequisite/refresh hooks", VeinsPlanetThemesAmmoTypesAndTechHooks);
+        Run("IconSet dynamic atlas expansion, LZ4 codec, DXBC patcher and UnityFS builder", IconSetAtlasExpansionAndDxbcPatching);
 
         if (Failures.Count == 0)
         {

@@ -95,7 +95,17 @@ Mount a resource DLL, an AssetBundle, or a local PNG directory under a virtual `
 
 Use `Icons.FromAssemblyFile(...)` to share a single icon from a standalone DLL, or `Icons.BindAssemblyFileToProto(...)` to bind it to a proto. Each of the three builders also has `.IconFromAssetBundle(bundlePath, assetName)` and `.IconFromEmbedded(assembly, resourceName)` for individual assets.
 
-PNG images become mipmapped `ARGB32` textures with bilinear filtering and Clamp wrapping. Vanilla atlas copies through `Graphics.CopyTexture` also require the source dimensions to match the target atlas cell. AssetBundle textures use their imported dimensions and formats.
+PNG images become mipmapped `ARGB32` textures with bilinear filtering and Clamp wrapping. AssetBundle textures use their imported dimensions and formats.
+
+## Automatic IconSet Atlas Expansion & Normalization (Beyond 625 Icons)
+
+Vanilla `IconSet` packs all item, vein, recipe, tech, and signal sprites into a fixed `25x25` (625-slot, `2000x2000`) atlas, causing `图标图集空间不足！` warnings in multi-mod setups and forcing mods to mask out tech icons or replace `IconSet.Create()`. Vanilla `Graphics.CopyTexture` also emits Unity errors for BC7-compressed or non-`80x80` sprites.
+
+DSPCore takes over `IconSet.Create()` automatically:
+
+- **Lossless dynamic expansion**: Keeps the zero-overhead vanilla `25x25` layout when unique icons <= 624, and automatically expands to `32x32` (1,024), `40x40` (1,600), `50x50` (2,500), or `64x64` (4,096) when needed—growing `itemDescArr` / `itemIconDescBuffer`, updating `TextIconMapping` UVs and all 7 UI grid `_Grid` vectors, and patching the 8 world-space IconSet shaders in memory so **no tech or recipe icons need to be masked**.
+- **Format & size normalization**: Automatically blits non-`ARGB32` (such as BC7/DXT5) or non-`80x80` sprites via a temporary `RenderTexture`, eliminating `Graphics.CopyTexture` errors.
+- **Read-only diagnostics**: Query the active atlas metrics at runtime through `Icons.AtlasGridCount`, `Icons.AtlasCapacity`, and `Icons.AtlasUsedCount`.
 
 ## Capability: Apply Icons To Target Proto Objects
 

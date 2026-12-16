@@ -870,7 +870,8 @@ internal static class PickerRuntime
         }
 
         var rectPadding = padding / gridSize;
-        iconMat.SetVector("_Grid", new Vector4(metrics.Columns, metrics.Rows, 0.04f, 0.04f));
+        var inv = IconSetAtlasRuntime.InvGridCount;
+        iconMat.SetVector("_Grid", new Vector4(metrics.Columns, metrics.Rows, inv, inv));
         iconMat.SetVector("_Rect", new Vector4(rectPadding, rectPadding, iconScale, iconScale));
     }
 

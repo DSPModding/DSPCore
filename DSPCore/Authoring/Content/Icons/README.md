@@ -93,7 +93,17 @@ Icons.FromAssetBundle(
 
 只用 DLL 里的一张图时，可以用 `Icons.FromAssemblyFile(...)` 注册共享图标，或用 `Icons.BindAssemblyFileToProto(...)` 直接绑定目标。对单个 AssetBundle 或已加载程序集的图标，三个构建器都提供 `.IconFromAssetBundle(bundlePath, assetName)` 和 `.IconFromEmbedded(assembly, resourceName)`。
 
-PNG 会转换成带 mipmap 的 `ARGB32` 纹理，使用双线性过滤和 Clamp 边界。原版图标图集走 `Graphics.CopyTexture` 时还会检查尺寸，源图标须匹配目标图集的格子尺寸。AB 包使用导入时的纹理格式和尺寸。
+PNG 会转换成带 mipmap 的 `ARGB32` 纹理，使用双线性过滤和 Clamp 边界。AB 包使用导入时的纹理格式和尺寸。
+
+## 自动图集扩容与格式归一（突破 625 图标上限）
+
+原版 `IconSet` 将所有物品、矿脉、配方、科技和信号图标塞进固定的 `25×25`（625 格，`2000×2000`）图集，多模组组合极易触发 `图标图集空间不足！`，迫使模组屏蔽科技图标或覆写 `IconSet.Create()`；同时 `Graphics.CopyTexture` 对 BC7 压缩贴图或非 `80×80` 尺寸贴图会报 Unity 错误。
+
+DSPCore 在底层接管 `IconSet.Create()` 并提供全自动扩容：
+
+- **零丢弃动态扩容**：唯一图标数 ≤ 624 时保持原版 `25×25` 零额外开销；超出时自动按需扩容至 `32×32`（1,024 格）、`40×40`（1,600 格）、`50×50`（2,500 格）或 `64×64`（4,096 格），同步扩展 `itemDescArr` / `itemIconDescBuffer`、`TextIconMapping` UV、7 处原版 UI 网格 `_Grid` 参数，并在内存中自动补丁 8 个 3D 世界图集着色器（货物/垃圾/建筑标志/告警/标记/物流机船），**无需再屏蔽任何科技或配方图标**。
+- **格式与尺寸自动归一**：对非 `ARGB32`（如 BC7/DXT5）或非 `80×80` 的图标自动通过临时 `RenderTexture` 采样拷贝进图集，消除 `Graphics.CopyTexture` 报错。
+- **只读诊断属性**：作者可通过 `Icons.AtlasGridCount`、`Icons.AtlasCapacity` 与 `Icons.AtlasUsedCount` 查询当前运行时的图集规格与占用量。
 
 ## 功能：把图标应用到目标 Proto
 

@@ -54,6 +54,7 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
         TechPageRuntime.OnFirstNodeRefresh(() => harmony.PatchAll(typeof(TechNodeRefreshPatch)));
         harmony.PatchAll(typeof(VeinRuntimePatches));
         harmony.PatchAll(typeof(VirtualIconRuntimePatches));
+        harmony.PatchAll(typeof(IconSetAtlasPatches));
         harmony.PatchAll(typeof(CargoIconColors));
         harmony.PatchAll(typeof(ModelCapacityPatches));
         StackRuntimePatches.Install(harmony);

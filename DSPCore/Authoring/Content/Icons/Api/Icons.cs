@@ -13,6 +13,24 @@ public static class Icons
     public static void RegisterCargoIconDesc(int itemId, IconToolNew.IconDesc desc) => CargoIconColors.Register(itemId, desc);
 
     /// <summary>
+    /// 获取当前运行时图标图集单边网格数（原版为 25，超出 625 个图标时自动扩容至 32/40/50/64）。
+    /// Gets the active runtime IconSet atlas grid count per axis (25 in vanilla, auto-expanded to 32/40/50/64 when exceeding 625 icons).
+    /// </summary>
+    public static int AtlasGridCount => IconSetAtlasRuntime.GridCount;
+
+    /// <summary>
+    /// 获取当前运行时图标图集总槽位容量（GridCount × GridCount）。
+    /// Gets the active runtime IconSet atlas total slot capacity (GridCount x GridCount).
+    /// </summary>
+    public static int AtlasCapacity => IconSetAtlasRuntime.AtlasCapacity;
+
+    /// <summary>
+    /// 获取当前运行时图标图集已使用的唯一图标数量。
+    /// Gets the number of unique icons currently packed in the runtime IconSet atlas.
+    /// </summary>
+    public static int AtlasUsedCount => IconSetAtlasRuntime.UsedCount;
+
+    /// <summary>
     /// 从 Unity Resources 路径注册一个图标。
     /// Registers an icon from a Unity Resources path.
     /// </summary>
