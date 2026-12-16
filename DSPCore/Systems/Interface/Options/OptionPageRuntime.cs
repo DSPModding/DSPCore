@@ -15,24 +15,31 @@ internal static class OptionPageRuntime
     private const string PageObjectName = "dspcore-option-page";
     private const string TabObjectName = "dspcore-option-tab";
     private const float TabWidth = 160f;
-    private const float PageWidth = 920f;
-    private const float PageHeight = 520f;
-    private const float HeaderHeight = 54f;
-    private const float BodyGap = 12f;
-    private const float SidebarWidth = 228f;
-    private const float PaneGap = 12f;
-    private const float ModItemHeight = 36f;
-    private const float RowHeight = 42f;
-    private const float GroupHeight = 30f;
-    private const float LabelWidth = 250f;
-    private const float ControlWidth = 220f;
+    private const float DefaultPageWidth = 1280f;
+    private const float DefaultPageHeight = 620f;
+    private const float PageMarginX = 24f;
+    private const float PageMarginY = 18f;
+    private const float HeaderHeight = 58f;
+    private const float BodyGap = 14f;
+    private const float SidebarWidth = 276f;
+    private const float PaneGap = 14f;
+    private const float ModItemHeight = 38f;
+    private const float RowHeight = 44f;
+    private const float GroupHeight = 32f;
+    private const float LabelWidth = 340f;
+    private const float ControlWidth = 260f;
     private const float ResetWidth = 76f;
+    private static readonly Color InactiveTabTextColor = new Color(1f, 1f, 1f, 0.55f);
 
     public static int TabIndex { get; private set; } = -1;
 
     private static readonly System.Reflection.FieldInfo TabIndexField = AccessTools.Field(typeof(UIOptionWindow), "tabIndex");
     private static readonly Dictionary<(string Owner, string Section, string Key), string> PendingValues = new();
     private static string selectedModKey = string.Empty;
+    private static bool isCustomTabActive;
+    private static Text customTabText;
+    private static float activePageWidth = DefaultPageWidth;
+    private static float activePageHeight = DefaultPageHeight;
 
     public static void EnsurePage(UIOptionWindow window)
     {
@@ -108,7 +115,11 @@ internal static class OptionPageRuntime
         TabIndex = oldButtons.Length;
         var sourceButton = oldButtons[oldButtons.Length - 1];
         var parent = sourceButton.transform.parent;
-        if (parent.Find(TabObjectName) != null) return;
+        if (parent.Find(TabObjectName) != null)
+        {
+            customTabText = parent.Find(TabObjectName).GetComponentInChildren<Text>(true);
+            return;
+        }
         var tab = UnityEngine.Object.Instantiate(sourceButton, parent);
         tab.gameObject.name = TabObjectName;
         tab.data = TabIndex;
@@ -138,25 +149,68 @@ internal static class OptionPageRuntime
         if (text != null)
         {
             SetTabText(tab, text);
+            text.color = InactiveTabTextColor;
+            customTabText = text;
         }
     }
 
     private static RectTransform EnsurePageRoot(UIOptionWindow window)
     {
-        var existing = window.transform.Find(PageObjectName) as RectTransform;
-        if (existing != null)
+        RectTransform hostParent = window.transform as RectTransform;
+        RectTransform referenceRect = null;
+        if (window.tabTweeners != null && window.tabTweeners.Length > 0 && window.tabTweeners[0] != null)
         {
-            return existing;
+            referenceRect = window.tabTweeners[0].transform as RectTransform;
+            if (referenceRect?.parent is RectTransform contentParent)
+            {
+                hostParent = contentParent;
+            }
         }
 
-        var obj = new GameObject(PageObjectName, typeof(RectTransform), typeof(UiOptionPageHost));
-        var rect = obj.GetComponent<RectTransform>();
-        rect.SetParent(window.transform, false);
-        rect.anchorMin = new Vector2(0.5f, 0.5f);
-        rect.anchorMax = new Vector2(0.5f, 0.5f);
-        rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.sizeDelta = new Vector2(PageWidth, PageHeight);
-        rect.anchoredPosition = Vector2.zero;
+        var existing = hostParent.Find(PageObjectName) as RectTransform;
+        RectTransform rect;
+        if (existing != null)
+        {
+            rect = existing;
+        }
+        else
+        {
+            var obj = new GameObject(PageObjectName, typeof(RectTransform), typeof(UiOptionPageHost));
+            rect = obj.GetComponent<RectTransform>();
+            rect.SetParent(hostParent, false);
+        }
+
+        if (referenceRect != null)
+        {
+            rect.anchorMin = referenceRect.anchorMin;
+            rect.anchorMax = referenceRect.anchorMax;
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            float refWidth = referenceRect.rect.width > 100f ? referenceRect.rect.width : DefaultPageWidth + PageMarginX * 2f;
+            float refHeight = referenceRect.rect.height > 100f ? referenceRect.rect.height : DefaultPageHeight + PageMarginY * 2f;
+            activePageWidth = Mathf.Clamp(refWidth - PageMarginX * 2f, 920f, 1520f);
+            activePageHeight = Mathf.Clamp(refHeight - PageMarginY * 2f, 520f, 820f);
+            if (referenceRect.anchorMin == referenceRect.anchorMax)
+            {
+                rect.anchoredPosition = referenceRect.anchoredPosition;
+                rect.sizeDelta = new Vector2(activePageWidth, activePageHeight);
+            }
+            else
+            {
+                rect.offsetMin = new Vector2(PageMarginX, PageMarginY);
+                rect.offsetMax = new Vector2(-PageMarginX, -PageMarginY);
+            }
+        }
+        else
+        {
+            activePageWidth = DefaultPageWidth;
+            activePageHeight = DefaultPageHeight;
+            rect.anchorMin = new Vector2(0.5f, 0.5f);
+            rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = new Vector2(activePageWidth, activePageHeight);
+            rect.anchoredPosition = Vector2.zero;
+        }
+
         return rect;
     }
 
@@ -189,7 +243,8 @@ internal static class OptionPageRuntime
             return;
         }
 
-        var page = window.transform.Find(PageObjectName) as RectTransform;
+        isCustomTabActive = active;
+        var page = EnsurePageRoot(window);
         if (page != null)
         {
             if (active)
@@ -200,11 +255,16 @@ internal static class OptionPageRuntime
         }
 
         var tabButtons = window.tabButtons ?? Array.Empty<UIButton>();
+        var tabTexts = window.tabTexts ?? Array.Empty<Text>();
         var tabParent = tabButtons.Length > 0 ? tabButtons[tabButtons.Length - 1]?.transform.parent : null;
         var customTab = tabParent?.Find(TabObjectName)?.GetComponent<UIButton>();
         if (customTab != null)
         {
             customTab.highlighted = active;
+            if (customTabText == null)
+            {
+                customTabText = customTab.GetComponentInChildren<Text>(true);
+            }
         }
 
         var tweeners = window.tabTweeners;
@@ -214,6 +274,14 @@ internal static class OptionPageRuntime
             {
                 if (tabButtons[i] != null) tabButtons[i].highlighted = false;
             }
+            for (int i = 0; i < tabTexts.Length; i++)
+            {
+                if (tabTexts[i] != null) tabTexts[i].color = InactiveTabTextColor;
+            }
+            if (customTabText != null)
+            {
+                customTabText.color = Color.white;
+            }
             if (tweeners != null)
             {
                 for (int i = 0; i < tweeners.Length; i++)
@@ -221,20 +289,51 @@ internal static class OptionPageRuntime
                     if (tweeners[i] != null) tweeners[i].gameObject.SetActive(false);
                 }
             }
-            if (window.tabSlider != null && customTab != null && customTab.transform is RectTransform customTabRect)
-            {
-                var sliderRect = window.tabSlider.rectTransform;
-                sliderRect.anchoredPosition = new Vector2(customTabRect.anchoredPosition.x, sliderRect.anchoredPosition.y);
-            }
+            SyncTabSlider(window, immediate: true);
         }
-        else if (tweeners != null)
+        else
         {
-            int activeTab = TabIndexField?.GetValue(window) is int index ? index : 0;
-            if (activeTab >= 0 && activeTab < tweeners.Length && tweeners[activeTab] != null)
+            if (customTabText != null)
             {
-                tweeners[activeTab].gameObject.SetActive(true);
+                customTabText.color = InactiveTabTextColor;
+            }
+            if (tweeners != null)
+            {
+                int activeTab = TabIndexField?.GetValue(window) is int index ? index : 0;
+                if (activeTab >= 0 && activeTab < tweeners.Length && tweeners[activeTab] != null)
+                {
+                    tweeners[activeTab].gameObject.SetActive(true);
+                }
+                for (int i = 0; i < tabTexts.Length; i++)
+                {
+                    if (tabTexts[i] != null) tabTexts[i].color = i == activeTab ? Color.white : InactiveTabTextColor;
+                }
             }
         }
+    }
+
+    internal static void MaintainActiveTabVisuals(UIOptionWindow window)
+    {
+        if (!isCustomTabActive || !window)
+        {
+            return;
+        }
+
+        SyncTabSlider(window, immediate: true);
+    }
+
+    private static void SyncTabSlider(UIOptionWindow window, bool immediate)
+    {
+        if (window.tabSlider == null || TabIndex < 0)
+        {
+            return;
+        }
+
+        var sliderRect = window.tabSlider.rectTransform;
+        var targetPos = new Vector2(TabWidth * TabIndex, sliderRect.anchoredPosition.y);
+        sliderRect.anchoredPosition = immediate
+            ? targetPos
+            : Vector2.Lerp(sliderRect.anchoredPosition, targetPos, 0.2f);
     }
 
     private static void ClearButtonCallbacks(UIButton button)
@@ -295,17 +394,19 @@ internal static class OptionPageRuntime
 
         private static void BuildRoot(RectTransform root)
         {
+            float pageWidth = root.rect.width > 100f ? root.rect.width : activePageWidth;
+            float pageHeight = root.rect.height > 100f ? root.rect.height : activePageHeight;
             var groups = BuildModGroups();
             float bodyTop = HeaderHeight + BodyGap;
-            float bodyHeight = PageHeight - bodyTop;
+            float bodyHeight = pageHeight - bodyTop;
 
-            UiPageLayout.CreatePageHeader(null, root, OptionText.Title, OptionText.Summary, "dspcore-option-page-header", PageWidth, HeaderHeight);
+            UiPageLayout.CreatePageHeader(null, root, OptionText.Title, OptionText.Summary, "dspcore-option-page-header", pageWidth, HeaderHeight);
 
             if (groups.Count == 0)
             {
-                var emptyCard = UiPageLayout.CreateContentCard(root, "dspcore-option-page-empty", 0f, bodyTop, PageWidth, bodyHeight);
+                var emptyCard = UiPageLayout.CreateContentCard(root, "dspcore-option-page-empty", 0f, bodyTop, pageWidth, bodyHeight);
                 UiPageLayout.AddCenteredText(emptyCard, OptionText.NoOptions, UiPageLayout.BodyFontSize, UiTextTone.Muted,
-                    TextAnchor.MiddleCenter, 0f, 0f, PageWidth, bodyHeight, "dspcore-option-empty", wrap: true);
+                    TextAnchor.MiddleCenter, 0f, 0f, pageWidth, bodyHeight, "dspcore-option-empty", wrap: true);
                 return;
             }
 
@@ -328,7 +429,7 @@ internal static class OptionPageRuntime
                 leftContentHeight);
 
             UiPageLayout.AddCenteredText(sidebarContent, OptionText.ModListHeader, UiPageLayout.CardTitleFontSize, UiTextTone.Title,
-                TextAnchor.MiddleLeft, 12f, 8f, SidebarWidth - 36f, GroupHeight, "dspcore-option-mod-list-title");
+                TextAnchor.MiddleLeft, 14f, 8f, SidebarWidth - 36f, GroupHeight, "dspcore-option-mod-list-title");
 
             float modY = GroupHeight + 16f;
             float modButtonWidth = SidebarWidth - 34f;
@@ -348,7 +449,7 @@ internal static class OptionPageRuntime
 
             // 右侧配置项详情面板
             float rightLeft = SidebarWidth + PaneGap;
-            float rightWidth = PageWidth - rightLeft;
+            float rightWidth = pageWidth - rightLeft;
             var rows = BuildRowsForGroup(activeGroup);
             float rightContentHeight = Math.Max(bodyHeight - 16f, rows.Sum(row => row.Height) + Math.Max(0, rows.Count - 1) * 6f + 24f);
             var detailContent = UiPageLayout.CreateScrollableContentCard(
@@ -595,6 +696,11 @@ internal static class OptionPageRuntime
         {
             label.fontSize = UiPageLayout.BodyFontSize;
             label.alignment = TextAnchor.MiddleLeft;
+            var labelRect = label.rectTransform;
+            labelRect.anchorMin = Vector2.zero;
+            labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = new Vector2(12f, 0f);
+            labelRect.offsetMax = new Vector2(-10f, 0f);
         }
         button.button.onClick.RemoveAllListeners();
         button.button.onClick.AddListener(onClick);
@@ -697,6 +803,13 @@ internal static class OptionPageRuntimePatches
     {
         KeyBindRuntime.EnsureRuntimeArrays();
         OptionPageRuntime.EnsurePage(__instance);
+    }
+
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(UIOptionWindow), "_OnUpdate")]
+    private static void OnUpdate(UIOptionWindow __instance)
+    {
+        OptionPageRuntime.MaintainActiveTabVisuals(__instance);
     }
 
     [HarmonyPostfix]

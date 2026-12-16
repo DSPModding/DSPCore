@@ -99,6 +99,7 @@ internal static class VeinRuntime
             }
         }
 
+        list.Sort((a, b) => a.ID.CompareTo(b.ID));
         veinsSet.dataArray = list.ToArray();
         veinsSet.OnAfterDeserialize();
 
@@ -122,6 +123,50 @@ internal static class VeinRuntime
         activeVeinColors = colors;
         activeVeinTypeCount = maxId + 1;
         customVeinsApplied = true;
+        RefreshPlanetModelingCaches();
+    }
+
+    public static void RefreshPlanetModelingCaches()
+    {
+        var dataArray = LDB.veins?.dataArray;
+        if (dataArray == null || dataArray.Length == 0)
+        {
+            return;
+        }
+
+        int maxId = VeinRegistry.VanillaVeinTypeCount - 1;
+        for (int i = 0; i < dataArray.Length; i++)
+        {
+            var proto = dataArray[i];
+            if (proto != null && proto.ID > maxId)
+            {
+                maxId = proto.ID;
+            }
+        }
+
+        int length = maxId + 1;
+        var products = new int[length];
+        var modelIndexs = new int[length];
+        var modelCounts = new int[length];
+        var protos = new VeinProto[length];
+        for (int i = 0; i < dataArray.Length; i++)
+        {
+            var proto = dataArray[i];
+            if (proto == null || (uint)proto.ID >= (uint)length)
+            {
+                continue;
+            }
+
+            products[proto.ID] = proto.MiningItem;
+            modelIndexs[proto.ID] = proto.ModelIndex;
+            modelCounts[proto.ID] = proto.ModelCount;
+            protos[proto.ID] = proto;
+        }
+
+        PlanetModelingManager.veinProducts = products;
+        PlanetModelingManager.veinModelIndexs = modelIndexs;
+        PlanetModelingManager.veinModelCounts = modelCounts;
+        PlanetModelingManager.veinProtos = protos;
     }
 
     public static void ApplyMinerColorTextures()

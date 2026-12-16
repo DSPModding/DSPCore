@@ -648,6 +648,14 @@ public sealed class VeinProto : Proto
     public int MinerCircleModelIndex;
 }
 
+public static class PlanetModelingManager
+{
+    public static int[]? veinProducts;
+    public static int[]? veinModelIndexs;
+    public static int[]? veinModelCounts;
+    public static VeinProto[]? veinProtos;
+}
+
 public sealed class ThemeProto : Proto
 {
     public EPlanetType PlanetType;

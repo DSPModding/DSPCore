@@ -62,6 +62,16 @@ internal static class VeinRuntimePatches
     }
 
     [HarmonyPostfix]
+    [HarmonyPatch(typeof(PlanetModelingManager), "PrepareWorks")]
+    private static void RefreshPlanetModelingVeinCaches()
+    {
+        if (VeinRuntime.HasCustomVeins)
+        {
+            VeinRuntime.RefreshPlanetModelingCaches();
+        }
+    }
+
+    [HarmonyPostfix]
     [HarmonyPatch(typeof(UISandboxMenu), nameof(UISandboxMenu.StaticLoad))]
     private static void PopulateSandboxCustomVeins()
     {

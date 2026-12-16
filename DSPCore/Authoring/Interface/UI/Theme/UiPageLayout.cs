@@ -108,9 +108,9 @@ public static class UiPageLayout {
         float titleHeight = height * 0.5f;
         float summaryHeight = height - titleHeight;
 
-        Text titleText = AddCenteredText(header, title, PageTitleFontSize, Orange, TextAnchor.MiddleLeft,
+        Text titleText = AddCenteredText(header, title, PageTitleFontSize, UiTextTone.Title, TextAnchor.MiddleLeft,
             padX, 0f, innerWidth, titleHeight, $"{objectName}-title", wrap: false);
-        Text summaryText = AddCenteredText(header, summary, BodyFontSize, White, TextAnchor.MiddleLeft,
+        Text summaryText = AddCenteredText(header, summary, BodyFontSize, UiTextTone.Body, TextAnchor.MiddleLeft,
             padX, titleHeight, innerWidth, summaryHeight, $"{objectName}-summary", wrap: true);
 
         return new(header, titleText, summaryText);
