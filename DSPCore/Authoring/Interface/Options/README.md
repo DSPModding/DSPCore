@@ -131,3 +131,5 @@ Options.OpenWindow();
 
 - `Examples/OptionRegistration.md`
 - `Examples/OptionRegistrationExample.cs`
+
+`OptionEntry<T>.Value` 直接读取类型化缓存。配置变化、导入或重新绑定文件时刷新。每帧取值请复用已绑定的句柄。

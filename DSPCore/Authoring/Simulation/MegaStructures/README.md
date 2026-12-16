@@ -12,7 +12,7 @@
 
 `RequestAssign` 在单机直接切换，在客户端向主机发送请求。客户端的 `Allowed` 表示请求已发出，实际结果以主机广播为准。`Assign` 仅供单机或主机调用。重复选择当前类型不会重复触发事件。默认要求球壳没有节点，沙盒跳过此项。`AllowedStarTypes`、`MaxPerGalaxy` 和 `CanAssign` 依次限制恒星类型、数量和额外条件。数量为 0 表示不限。`force` 可用于恢复已验证的数据。
 
-`GetAssigned` 缺省返回原版类型。`TryGetAssigned` 可分辨越界或缺失的类型，`GetAssignedKey` 会保留缺失模组的键。`GetAll` 和 `GetStarsWith` 供低频枚举使用。首次分配会按当前星系大小建立索引表。移除旧类型后再通知新类型，清理存档时通过 `OnReset` 释放每颗星的状态。描述对象和全局事件都能收到球体更新。`OnGalaxyTick` 每种登记类型每步调用一次。逐帧回调应避免分配和访问 Unity 界面。
+`GetAssigned` 缺省返回原版类型。`TryGetAssigned` 可分辨越界或缺失的类型，`GetAssignedKey` 会保留缺失模组的键。`GetAll` 返回全部类型的只读快照。`GetStarsWith` 返回使用指定键的恒星下标只读快照，只有分配、读档导入、重置或联机同步改变结果后才重建，结果未变时重复调用返回同一实例。逐帧或定期逻辑里判断某键是否存在用 `HasStarsWith`，它不分配内存，缓存有效时直接读取快照。遍历快照用下标 `for` 循环，通过 `IReadOnlyList<int>` 做 `foreach` 会为枚举器装箱。首次分配会按当前星系大小建立索引表。移除旧类型后再通知新类型，清理存档时通过 `OnReset` 释放每颗星的状态。描述对象和全局事件都能收到球体更新。`OnGalaxyTick` 每种登记类型每步调用一次。逐帧回调应避免分配和访问 Unity 界面。
 
 ## 能量、发射物与接收器
 

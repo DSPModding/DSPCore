@@ -151,3 +151,5 @@ itemProto.GridIndex = ProtoRegistration.GetGridIndex(tab: 1, row: 2, index: 3);
 - `Examples/StableProtoIdentity.md`
 - `Examples/StableProtoIdentityExample.cs`
 - 三段数据阶段完整写法见 `../DataPhases/Examples/ProtoPhases.md` 和 `../DataPhases/Examples/ProtoPhasesExample.cs`。
+
+读取可选槽位时用 `remap.MapOrDefault(kind, id, fallback)`。受管原型缺失时返回指定值，默认归零。空槽、负数标记和未受管编号保持原样。必需引用使用 `Map`。

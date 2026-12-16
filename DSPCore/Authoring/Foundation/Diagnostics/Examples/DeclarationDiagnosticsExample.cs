@@ -8,9 +8,8 @@ internal static class DeclarationDiagnosticsExample
 
     public static void UpdateFactory(PlanetFactory factory)
     {
-        Tick.Begin();
-        try { UpdateMachines(factory); }
-        finally { Tick.End(); }
+        using var scope = Tick.Sample();
+        UpdateMachines(factory);
     }
 
     private static void UpdateMachines(PlanetFactory factory) { /* Mod simulation */ }

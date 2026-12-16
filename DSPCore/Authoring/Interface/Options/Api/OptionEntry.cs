@@ -67,7 +67,7 @@ public sealed class OptionEntry<T>
     /// </summary>
     public T Value
     {
-        get => parser(DspCore.Options.GetStringForOwner(ownerModGuid, Section, Key));
+        get => cachedValue;
         set
         {
             var formatted = formatter(value);

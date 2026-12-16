@@ -74,6 +74,9 @@ public sealed class ProtoIdRemapTable
         return true;
     }
 
+    /// <summary>转换可选引用，保留空槽和未受管编号，缺失的受管原型使用指定回退值。Maps an optional reference, preserving empty and unmanaged IDs and substituting a fallback for missing managed protos.</summary>
+    public int MapOrDefault(ProtoKind kind, int id, int fallback = 0) => id <= 0 ? id : TryMap(kind, id, out int mapped) ? mapped : fallback;
+
     /// <summary>转换一个编号，缺失时抛出数据错误。Maps an ID and throws a data error when its identity is missing.</summary>
     public int Map(ProtoKind kind, int id) => TryMap(kind, id, out int result) ? result :
         throw new InvalidDataException($"Missing {kind} {id} in the current profile.");

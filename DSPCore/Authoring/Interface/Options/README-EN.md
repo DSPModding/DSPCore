@@ -133,3 +133,5 @@ The "Mod Settings" tab inside the vanilla option window uses a two-pane left-mod
 
 - `Examples/OptionRegistration.md`
 - `Examples/OptionRegistrationExample.cs`
+
+`OptionEntry<T>.Value` reads the cached typed value. DSPCore refreshes it on config changes, imports and file rebinding. Keep the handle when reading it every tick.

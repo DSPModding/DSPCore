@@ -23,7 +23,7 @@ namespace DSPCore.LogicTests
                 PerformanceMonitor.CpuProfilerOn = active;
                 root.Begin(); root.End();
                 long before = GC.GetAllocatedBytesForCurrentThread();
-                for (int i = 0; i < 5000; i++) { root.Begin(); child.Begin(); child.End(); root.End(); }
+                for (int i = 0; i < 5000; i++) { using var scope = child.Sample(root); }
                 Equal(0L, GC.GetAllocatedBytesForCurrentThread() - before, "sample allocation");
                 ProfilerRegistry.Slide(1);
                 Equal(active, root.Entry!.Average > 0, "enabled sampling");

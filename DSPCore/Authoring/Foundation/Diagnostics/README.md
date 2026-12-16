@@ -88,3 +88,5 @@ DSPCore 在 `Data` 前保留已有原型的引用，逐个比较 `DataUpdates` �
 启动时用 `Diagnostics.RegisterProfilerEntry(id, ownerModGuid, displayName, parentId)` 登记计时项。请先登记父项。重复登记相同内容会复用句柄。如果同一 ID 的声明不同，或找不到父项，注册会抛出异常。
 
 保存返回的 `ProfilerSampleHandle`，在测量前调用 `Begin()`，在 `finally` 中调用 `End()`。同一线程上的嵌套采样按相反顺序结束，最多记录 64 层。关闭 CPU 统计时两个调用都会立即返回。性能面板按原版平均窗口显示耗时和占比，父项耗时包含子项。重置统计会清空计时结果并保留注册。见[采样示例](Examples/DeclarationDiagnosticsExample.cs)。
+
+用 `using var scope = child.Sample(root)` 可以同时统计子项和总耗时。已有外层计时时省略 `root`。作用域是值类型，须在同一线程结束。

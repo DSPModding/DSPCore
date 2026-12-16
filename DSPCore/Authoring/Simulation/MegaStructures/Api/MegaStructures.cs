@@ -16,6 +16,9 @@ public static class MegaStructures
     internal static readonly Dictionary<string, (string Label, Action<bool> Change)> Toggles = new();
     internal static readonly Dictionary<string, Func<StarData, string>> Cursor = new();
     internal static int Revision;
+    private static readonly Dictionary<string, IReadOnlyList<int>> StarSnapshots = new(StringComparer.Ordinal);
+    private static int StarSnapshotVersion = -1;
+    private static int StarSnapshotCount = -1;
 
     /// <summary>在概览数据变化后请求重绘编辑器。Requests an editor refresh after telemetry changes.</summary>
     public static void RefreshEditor() => MegaStructureRuntime.RefreshEditor();
@@ -82,8 +85,34 @@ public static class MegaStructures
         return (uint)starIndex < MegaStructureRuntime.Count && descriptor.Key == GetAssignedKey(starIndex);
     }
 
-    /// <summary>返回使用指定键的恒星下标。Returns star indices assigned to a key.</summary>
-    public static IReadOnlyList<int> GetStarsWith(string key) => Enumerable.Range(0, MegaStructureRuntime.Count).Where(i => GetAssignedKey(i) == key).ToArray();
+    /// <summary>返回使用指定键的恒星下标只读快照，分配、读档、重置或联机同步改变结果后才重建。Returns a read-only snapshot of star indices assigned to a key, rebuilt only after assignments, loads, resets or network updates change the result.</summary>
+    public static IReadOnlyList<int> GetStarsWith(string key)
+    {
+        if (string.IsNullOrEmpty(key)) return Array.Empty<int>();
+        int version = MegaStructureRuntime.StateVersion, count = MegaStructureRuntime.Count;
+        if (StarSnapshotVersion != version || StarSnapshotCount != count)
+        {
+            StarSnapshots.Clear();
+            StarSnapshotVersion = version;
+            StarSnapshotCount = count;
+        }
+        if (StarSnapshots.TryGetValue(key, out var snapshot)) return snapshot;
+        var stars = MegaStructureRuntime.StarsWith(key);
+        if (stars.Length == 0 && !Types.ContainsKey(key)) return Array.Empty<int>();
+        snapshot = Array.AsReadOnly(stars);
+        StarSnapshots.Add(key, snapshot);
+        return snapshot;
+    }
+
+    /// <summary>检查是否有恒星使用指定键，不分配内存。Tests whether any star uses a key without allocating.</summary>
+    public static bool HasStarsWith(string key)
+    {
+        if (string.IsNullOrEmpty(key)) return false;
+        if (StarSnapshotVersion == MegaStructureRuntime.StateVersion && StarSnapshotCount == MegaStructureRuntime.Count
+            && StarSnapshots.TryGetValue(key, out var snapshot))
+            return snapshot.Count > 0;
+        return MegaStructureRuntime.HasStarsWith(key);
+    }
 
     /// <summary>在单机或主机分配，强制模式跳过建造条件。Assigns locally or on the host, optionally bypassing construction constraints.</summary>
     public static MegaStructureValidationResult Assign(int starIndex, string key, bool force = false) => MegaStructureSync.Assign(starIndex, key, force, false);

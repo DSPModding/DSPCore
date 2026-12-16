@@ -121,6 +121,15 @@ internal static partial class Program
         sharedA.Value = false;
         sharedB.Value = true;
         True(!sharedA.Value && sharedB.Value, "shared file sections remain independent");
+        var replacement = new BepInEx.Configuration.ConfigFile();
+        replacement.Bind("config", "Count", 91, "");
+        Options.UseConfigFile(modA, sharedSection, replacement);
+        Equal(91, first.Value, "existing handles follow a new config file");
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        int sum = 0;
+        for (int i = 0; i < 10000; i++) sum += first.Value;
+        Equal(0L, GC.GetAllocatedBytesForCurrentThread() - before, "reactive option reads do not serialize or box");
+        Equal(910000, sum, "cached typed reads");
         True(ThrowsArgumentException(() => Options.Scope(" ")), "blank scope owner rejected");
     }
 

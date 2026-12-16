@@ -59,6 +59,21 @@ internal static partial class Program
         Equal("missing:star", MegaStructures.GetAssignedKey(30), "unresolved key retained");
         Reject<InvalidDataException>(() => Multiplayer.Read(BitConverter.GetBytes(-1), save.Import));
         Equal(type.Key, MegaStructures.GetAssignedKey(15), "malformed table fails before mutation");
+        var restored = MegaStructures.GetStarsWith(type.Key);
+        SequenceEqual(new[] { 15 }, restored, "snapshot after import");
+        True(ReferenceEquals(restored, MegaStructures.GetStarsWith(type.Key)), "snapshot reused without changes");
+        True(MegaStructures.HasStarsWith(type.Key), "presence check");
+        SequenceEqual(new[] { 30 }, MegaStructures.GetStarsWith("missing:star"), "unresolved key snapshot");
+        True(MegaStructures.HasStarsWith("missing:star"), "unresolved key presence");
+        False(MegaStructures.HasStarsWith("missing:none"), "missing key presence");
+        Equal(2047, MegaStructures.GetStarsWith(MegaStructures.VanillaDysonSphereKey).Count, "vanilla snapshot");
+        True(MegaStructures.Assign(20, type.Key, true).Allowed, "force assign after import");
+        SequenceEqual(new[] { 15, 20 }, MegaStructures.GetStarsWith(type.Key), "snapshot rebuilt after assignment");
+        SequenceEqual(new[] { 15 }, restored, "earlier snapshot unchanged");
+        MegaStructureRuntime.Clear();
+        Equal(0, MegaStructures.GetStarsWith(type.Key).Count, "snapshot rebuilt after reset");
+        False(MegaStructures.HasStarsWith(type.Key), "presence cleared on reset");
+        Equal(2049, MegaStructures.GetStarsWith(MegaStructures.VanillaDysonSphereKey).Count, "vanilla restored after reset");
         MegaStructureSync.Teardown();
     }
 
@@ -80,6 +95,16 @@ internal static partial class Program
         long start = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 10000; i++) MegaStructureRuntime.Silos.Resolve(sphere, 5, 1503);
         Equal(0L, GC.GetAllocatedBytesForCurrentThread() - start, "per-star lookup and routing");
+        var cached = MegaStructures.GetStarsWith("test:routes");
+        SequenceEqual(new[] { 1 }, cached, "assigned star snapshot");
+        start = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 10000; i++)
+        {
+            MegaStructures.HasStarsWith("test:routes");
+            MegaStructures.HasStarsWith("test:absent");
+            MegaStructures.GetStarsWith("test:routes");
+        }
+        Equal(0L, GC.GetAllocatedBytesForCurrentThread() - start, "cached snapshot and presence checks");
     }
 
     private static PlanetFactory ReceiverFactory(string key)
@@ -173,6 +198,11 @@ internal static partial class Program
         {
             True(MegaStructures.RequestAssign(1, "test:network").Allowed, "send client request");
             Equal(MegaStructures.VanillaDysonSphereKey, MegaStructures.GetAssignedKey(1), "wait for host");
+            var hostState = Multiplayer.Write(w => { w.Write((byte)0); w.Write(1); w.Write("test:network"); });
+            Multiplayer.DispatchPacket("DSPCore.MegaStructures.state", hostState, new(1, true));
+            Equal("test:network", MegaStructures.GetAssignedKey(1), "host assignment applied");
+            SequenceEqual(new[] { 0, 1 }, MegaStructures.GetStarsWith("test:network"), "snapshot updated by host state");
+            True(MegaStructures.HasStarsWith("test:network"), "presence after host state");
             True(MegaStructures.RequestReceiverProduct(101, 0, 6006), "request receiver");
             Equal(2, session.Network.Broadcasts, "two relays");
             var packet = Multiplayer.Write(w => { w.Write((byte)1); w.Write(101); w.Write(0); w.Write(6006); });

@@ -107,6 +107,7 @@ internal static partial class OptionRuntime
         {
             file.SettingChanged += OnFileSettingChanged;
         }
+        DspCore.Options.NotifyChanged(optionKey.Owner, optionKey.Section, optionKey.Key, ReadSerializedValue(entry));
     }
 
     private static void OnFileSettingChanged(object? sender, SettingChangedEventArgs args)

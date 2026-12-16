@@ -12,13 +12,38 @@ internal static class MegaStructureRuntime
     internal static readonly AmmoRoute Silos = new();
     internal static readonly AmmoRoute Ejectors = new();
     internal static int Count => GameMain.data?.galaxy?.starCount ?? 0;
+    private static int stateVersion;
     internal static int Version { get; private set; }
+    internal static int StateVersion => stateVersion;
     internal static void RefreshEditor() => Version++;
 
     internal static MegaStructureDescriptor At(int index) =>
         (uint)index < slots.Length && ReferenceEquals(current, GameMain.data) ? slots[index] ?? MegaStructures.Vanilla : MegaStructures.Vanilla;
 
     internal static string Key(int index) => unknown.TryGetValue(index, out var key) ? key : At(index).Key;
+
+    internal static int[] StarsWith(string key)
+    {
+        int count = Count;
+        int[] result = Array.Empty<int>();
+        int found = 0;
+        for (int i = 0; i < count; i++)
+        {
+            if (Key(i) != key) continue;
+            if (found == result.Length) Array.Resize(ref result, found == 0 ? 4 : found * 2);
+            result[found++] = i;
+        }
+        if (found != result.Length) Array.Resize(ref result, found);
+        return result;
+    }
+
+    internal static bool HasStarsWith(string key)
+    {
+        int count = Count;
+        for (int i = 0; i < count; i++)
+            if (Key(i) == key) return true;
+        return false;
+    }
 
     internal static void Clear()
     {
@@ -34,6 +59,7 @@ internal static class MegaStructureRuntime
         slots = Array.Empty<MegaStructureDescriptor?>();
         current = null;
         Version++;
+        stateVersion++;
     }
 
     internal static void RestoreUnknown(MegaStructureDescriptor descriptor)
@@ -51,7 +77,11 @@ internal static class MegaStructureRuntime
         if (slots.Length != Count) Array.Resize(ref slots, Count);
         if (!MegaStructures.Types.TryGetValue(key, out var next))
         {
-            if (loading) unknown[index] = key;
+            if (loading && (!unknown.TryGetValue(index, out var retained) || retained != key))
+            {
+                unknown[index] = key;
+                stateVersion++;
+            }
             return new(false, "未知巨构 / Unknown structure " + key);
         }
         if (Key(index) == key && !unknown.ContainsKey(index)) return new(true);
@@ -75,6 +105,7 @@ internal static class MegaStructureRuntime
         slots[index] = next == MegaStructures.Vanilla ? null : next;
         sphere.needRecalculatePower = true;
         Version++;
+        stateVersion++;
         next.OnAssigned?.Invoke(sphere);
         MegaStructures.Assigned(sphere);
         return new(true);

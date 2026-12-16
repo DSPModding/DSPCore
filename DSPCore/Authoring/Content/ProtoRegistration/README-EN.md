@@ -151,3 +151,5 @@ Do not put everything into `DataFinalFixes`. Use it only for work that truly dep
 - `Examples/StableProtoIdentity.md`
 - `Examples/StableProtoIdentityExample.cs`
 - For the full three-phase data callback pattern, see `../DataPhases/Examples/ProtoPhases.md` and `../DataPhases/Examples/ProtoPhasesExample.cs`.
+
+When loading an optional slot, `remap.MapOrDefault(kind, id, fallback)` substitutes the fallback (default zero) for missing managed identities. Empty slots and unmanaged IDs stay intact. Use `Map` for required references.

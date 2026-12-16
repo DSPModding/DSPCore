@@ -99,6 +99,9 @@ internal static partial class Program
         foreach (int id in new[] { -1, 0, 1000, 11999, 12000, 19999, 20000, 40000, 59999, 60000 }) Equal(id, map.MapEncodedSignal(id), "boundary");
         var missing = new ProtoIdRemapTable(saved, new ProtoIdSnapshot(entries.Skip(1)));
         False(missing.TryMap(ProtoKind.Item, 9001, out _), "missing identity");
+        Equal(-1, missing.MapOrDefault(ProtoKind.Item, 9001, -1), "missing optional identity");
+        Equal(9002, map.MapOrDefault(ProtoKind.Item, 9001), "optional identity maps once");
+        Equal(0, missing.MapOrDefault(ProtoKind.Item, 0, -1), "empty optional slot");
         Reject<InvalidDataException>(() => missing.MapItem(9001));
         Reject<InvalidDataException>(() => new ProtoIdSnapshot([entries[0], entries[0] with { StableKey = "other" }]));
         Reject<InvalidDataException>(() => new ProtoIdSnapshot([entries[5] with { RuntimeId = 2047 }]));
