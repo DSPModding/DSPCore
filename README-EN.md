@@ -20,7 +20,7 @@ Its core goal is to be **simpler, safer, and lighter than CommonAPI**—providin
 - **Stable string IDs and three loading phases**. Items, recipes, technologies, tutorials, signals and models accept `modGuid:key`. `Data`, `DataUpdates` and `DataFinalFixes` support dependency ordering. New keys use hashing and linear probing. Later runs prefer valid assignments from `DSPCore/StableProtoIds.tsv`.
 - **Low-Boilerplate Author Ergonomics**: Call `DspCore.Bind(this)` once in `Awake()` to reuse plugin GUID, asset root, assembly, and dedicated `.cfg`. Fluent builders (`CreateItem`, `CloneBuilding`, `CreateRecipe`, `CreateTech`) deep-clone models/prefabs, resolve cross-mod symbolic references, and invoke vanilla `Preload`/`Preload2` automatically.
 - **Zero-DLL-Reference Cross-Mod Interop**: Services, named commands (RPC), and a lock-free, error-isolated topic event bus (`DspCore.Interop`) let large mods collaborate without hard assembly references.
-- **Smooth Transition-Period Coexistence**: Players can run `CommonAPI`, `LDBTool`, `DSPModSave`, and `BuildBarTool` alongside DSPCore. Runtime coordination avoids tab/keybind/patch conflicts and defers overlapping fields when `CommonAPIPreloader.dll` is present, while `[Obsolete]` shims help legacy mods migrate incrementally.
+- **Smooth Transition-Period Coexistence**: Players can run `CommonAPI`, `LDBTool`, `DSPModSave`, and `BuildBarTool` alongside DSPCore. Runtime coordination avoids tab/keybind/patch conflicts and defers overlapping fields when `CommonAPIPreloader.dll` is present.
 - **Zero-Bloat Performance Architecture**: `DSPCore.Preloader` injects **zero fields into `EntityData`** (keeping vanilla `entityPool[]` zero-bloat and pointer-free for GC across 1M+ entities). Entity component lookup uses lock-free `O(1)` sparse per-planet tables allocated only on planets that have custom components, and per-frame UI/input/simulation hot paths are zero-allocation.
 
 ---
@@ -34,7 +34,9 @@ Its core goal is to be **simpler, safer, and lighter than CommonAPI**—providin
 
 ### Built-In Player Features
 
-- **Native Options & Controls Integration**: Mod settings appear in a dedicated **DSPCore** tab inside the vanilla Options window (checkboxes, text, numbers, dropdown enums, sliders, reset); rebindable mod hotkeys appear directly in the vanilla Controls page.
+- **Native Options & Controls Integration**: Options explicitly opted in by mod authors appear in the dedicated **Mod Settings** tab inside the vanilla Options window (per-mod sidebar, checkboxes, text, numbers, dropdown enums, sliders, reset); rebindable mod hotkeys appear directly in the vanilla Controls page.
+- **Dedicated Mod New-Game Settings Sub-Page**: When installed mods register new-game toggles, galaxy creation adds a single **Mod Start Options → Mod Options >>** entry row below sandbox mode; clicking it opens a scrollable full-screen sub-page grouped by mod display name, with `Esc` returning cleanly to galaxy creation.
+- **Dynamic Icon Atlas Expansion**: When combined mods exceed the vanilla `25×25` (625-slot) `IconSet` limit, DSPCore dynamically expands the atlas to `32×32` / `40×40` / `50×50` / `64×64` (up to 4,096 slots) and patches 3D world shaders at runtime to eliminate atlas overflow warnings.
 - **Multi-Row Build Bar & Hotkey Rebinding**: Supports row 2+ build bar slots. Hold the reassign key (default `LeftControl`) and click any slot to bind an item via the item picker; hold the clear key (default `LeftAlt`) while hovering a slot to clear it (both keys are rebindable in Controls). When no DSPCore BuildBar save exists yet, row-1 slots are imported once from `RebindBuildBar`'s `CustomBarBind.cfg`.
 - **Achievements Preserved**: Vanilla abnormality checks are blocked so local and platform achievements stay available. Milky Way and leaderboard uploads are blocked only when an installed mod explicitly requests competitive-upload blocking.
 - Choose how installed mods' stack and proliferator bonuses combine in the vanilla Options window's DSPCore tab. The choice applies immediately.
@@ -58,14 +60,26 @@ Its core goal is to be **simpler, safer, and lighter than CommonAPI**—providin
 
 ## Quick Start for Mod Authors
 
-### 1. Reference & Plugin Dependency
+### 1. New Mod Starter Template (Required vs. Recommended vs. Optional)
 
-Reference `DSPCore.dll` in your `.csproj` and declare the BepInEx dependency:
+DSPCore separates **required conventions** from **opt-in capabilities** so new mods only write what they actually use:
+
+| Level | Item | Purpose |
+| --- | --- | --- |
+| **Required** | `[BepInPlugin]` + `[BepInDependency(DSPCorePlugin.PluginGuid)]` | Declares your unique GUID and guarantees loading after `DSPCore` |
+| **Required** | `var mod = DspCore.Bind(this);` | Binds your scoped `ModContext` (GUID, asset root, assembly, `.cfg`) in `Awake()`. All DSPCore registrations attach to `mod`—no `using (StartModLoad(...))` scope block is needed |
+| **Recommended** | `mod.SetDisplayName(...)` | Declares a friendly mod display name (pass a localization key, or use the bilingual helper `SetDisplayName("中文名", "English Name")`) reused across Mod Settings, Mod Start Options, and diagnostics instead of raw English DLL names. Falls back to plugin name / GUID if omitted |
+| **Recommended (by mod type)** | `mod.BlockCompetitiveUpload()` | Recommended for gameplay/balance/content mods: blocks Milky Way / leaderboard uploads while **keeping local and Steam achievements enabled**. Pure UI / utility mods can omit it |
+| **Optional** | `mod.ClaimExclusiveDomain(...)` | For total-overhaul mods that conflict with other overhauls; surfaces a main-menu conflict alert |
+| **Optional** | `OptionsSection` / `NewGameOptions` / `Data` / `SaveAuto` / `KeyBind` / `Multiplayer` | Enable only what you need; config entries write to `.cfg` silently by default and only appear in vanilla Mod Settings when opted in via `.ForSettingsPage()` or `.ShowInSettingsPage()` |
+
+Minimal starter template (required items + recommended defaults; delete any optional block you do not need):
 
 ```csharp
 using BepInEx;
 using DSPCore;
 
+// [Required] Declare plugin metadata and DSPCore dependency
 [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
 [BepInDependency(DSPCorePlugin.PluginGuid)]
 public sealed class QuantumModPlugin : BaseUnityPlugin
@@ -73,50 +87,67 @@ public sealed class QuantumModPlugin : BaseUnityPlugin
     public const string PluginGuid = "com.example.quantum";
     public const string PluginName = "QuantumMod";
     public const string PluginVersion = "1.0.0";
+
+    private void Awake()
+    {
+        // [Required] Bind scoped ModContext (perform all DSPCore registrations in Awake)
+        var mod = DspCore.Bind(this, assetsSubdir: "assets");
+
+        // [Recommended] Set friendly display name (accepts a localization key or bilingual pair)
+        // Optional: falls back to PluginName / PluginGuid if omitted
+        mod.SetDisplayName("量子模组", "Quantum Mod");
+        // Or pass an existing localization key: mod.SetDisplayName("QuantumMod.Title");
+
+        // [Recommended for gameplay/content mods] Block Milky Way/leaderboard uploads while keeping achievements
+        // Pure UI/helper mods can omit this call
+        mod.BlockCompetitiveUpload();
+
+        // [Optional] Config entries: saved to your mod's .cfg; add .ForSettingsPage() to show in vanilla Mod Settings
+        var settings = mod.OptionsSection("General").ForSettingsPage();
+        OptionEntry<int> speedMul = settings.BindIntRange("SpeedMultiplier", 4, "Quantum assembler multiplier", 1, 10);
+
+        // [Optional] New-game start options: grouped automatically inside the galaxy-select sub-page
+        mod.NewGameOptions.Toggle("fastStart", "Fast Start", "Unlock early techs and grant starter buildings", defaultValue: false);
+        mod.OnNewGame(game =>
+        {
+            if (mod.NewGameOptions.IsEnabled("fastStart")) ApplyFastStart(game);
+        });
+    }
 }
 ```
 
-### 2. Full Content Mod with `ModContext` & Fluent Builders
+### 2. Adding Items, Buildings, Recipes & Techs with Fluent Builders
 
-Call `DspCore.Bind(this, assetsSubdir: "assets")` in `Awake()` to bind your GUID, asset root, assembly, and dedicated `.cfg`:
+Continue inside `Awake()` with `mod.Data(...)` (DSPCore runs `Data` → `DataUpdates` → `DataFinalFixes` → `DataPostLoad` in topological order and batches LDB rebuilds automatically):
 
 ```csharp
-private void Awake()
+// Custom tab (registers bilingual title and icon file in one call)
+TabSlot tab = mod.AddTab("quantum", zhTitle: "量子机械", enTitle: "Quantum", iconAssetPath: "tab.png");
+
+// Data phase: string stable keys, automatic safe IDs (< 12000), model cloning, and symbolic refs
+mod.Data(data =>
 {
-    var mod = DspCore.Bind(this, assetsSubdir: "assets");
+    data.CreateItem("quantum-chip", zh: "量子芯片", en: "Quantum Chip")
+        .StackSize(200)
+        .Grid(tab, row: 1, index: 1)
+        .Icon("chip.png");
 
-    // 1. Reactive config (saved to your mod's own .cfg and rendered in vanilla Options -> DSPCore)
-    var settings = mod.OptionsSection("General", "Quantum Mod Settings");
-    OptionEntry<int> speedMul = settings.BindIntRange("SpeedMultiplier", 4, "Quantum assembler multiplier", 1, 10);
+    data.CloneBuilding("quantum-assembler", sourceItemId: 2305, zh: "量子制造台", en: "Quantum Assembler")
+        .Grid(tab, row: 1, index: 2)
+        .BuildBar(category: 3, row: 2, index: 1)
+        .Icon("assembler.png")
+        .ConfigurePrefab(prefab => prefab.assemblerSpeed = 10000 * speedMul.Value);
 
-    // 2. Custom tab (registers bilingual title and icon file in one call)
-    TabSlot tab = mod.AddTab("quantum", zhTitle: "量子机械", enTitle: "Quantum", iconAssetPath: "tab.png");
+    data.CreateRecipe("make-quantum-chip", ERecipeType.Assemble, timeSpend: 120)
+        .Input(1305, 1)                 // Vanilla item ID
+        .Output("quantum-chip", 1)      // Local string stable key
+        .Grid(tab, row: 1, index: 1);
 
-    // 3. Data phase: string stable keys, automatic safe IDs (< 12000), model cloning, and symbolic refs
-    mod.Data(data =>
-    {
-        data.CreateItem("quantum-chip", zh: "量子芯片", en: "Quantum Chip")
-            .StackSize(200)
-            .Grid(tab, row: 1, index: 1)
-            .Icon("chip.png");
-
-        data.CloneBuilding("quantum-assembler", sourceItemId: 2305, zh: "量子制造台", en: "Quantum Assembler")
-            .Grid(tab, row: 1, index: 2)
-            .BuildBar(category: 3, row: 2, index: 1)
-            .Icon("assembler.png")
-            .ConfigurePrefab(prefab => prefab.assemblerSpeed = 10000 * speedMul.Value);
-
-        data.CreateRecipe("make-quantum-chip", ERecipeType.Assemble, timeSpend: 120)
-            .Input(1305, 1)                 // Vanilla item ID
-            .Output("quantum-chip", 1)      // Local string stable key
-            .Grid(tab, row: 1, index: 1);
-
-        data.CreateTech("quantum-tech", zh: "量子制造", en: "Quantum Crafting")
-            .PreTech(1312)
-            .Matrix(6004, 10)
-            .UnlockRecipe("make-quantum-chip");
-    });
-}
+    data.CreateTech("quantum-tech", zh: "量子制造", en: "Quantum Crafting")
+        .PreTech(1312)
+        .Matrix(6004, 10)
+        .UnlockRecipe("make-quantum-chip");
+});
 ```
 
 ### 3. Zero-Reference Cross-Mod Integration
@@ -236,7 +267,8 @@ All author-facing APIs live in `namespace DSPCore;`. Every capability directory 
 | Picker Surfaces | `Pickers.Open(...)` | Live filtering, duplicate `GridIndex` fallback, and dynamic row/column expansion | [Pickers](DSPCore/Authoring/Interface/Pickers/README-EN.md) |
 | Multi-Row Build Bar | `ItemProto.SetBuildBar(...)`, `BuildBar.BindQuickBar(...)` | Explicit conflict policies, row 2+ buttons, player hotkey overrides, and `RebindBuildBar` import | [BuildBar](DSPCore/Authoring/Interface/BuildBar/README-EN.md) |
 | Key Binds | `KeyBinds.Register(...)`, `mod.KeyBind(...)` | Modifier key polling, vanilla `BuiltinKey` Controls-page injection, and `keybinds.dat` persistence | [KeyBinds](DSPCore/Authoring/Interface/KeyBinds/README-EN.md) |
-| Options | `Options.Page(...).Section(...)`, `BindBool` / `BindIntRange` / `OptionEntry<T>` | Reactive config entries, per-mod `.cfg`, vanilla Options DSPCore tab, and snapshot import/export | [Options](DSPCore/Authoring/Interface/Options/README-EN.md) |
+| Options | `mod.OptionsSection(...)`, `.ForSettingsPage()`, `BindBool` / `BindIntRange` / `OptionEntry<T>` | Reactive config entries, per-mod `.cfg`, opt-in vanilla Options Mod Settings tab, and snapshot import/export | [Options](DSPCore/Authoring/Interface/Options/README-EN.md) |
+| New Game Options | `mod.NewGameOptions.Toggle(...)`, `mod.OnNewGame(...)` | Single galaxy-select entry button + scrollable per-mod sub-page, independent toggles, and new-game callbacks | [NewGame](DSPCore/Authoring/Interface/NewGame/README-EN.md) |
 | Common UI Framework | `UiWindowManager`, `UiWindow`, controls, grid & card scaffolds | Reusable window lifecycle, controls, declarative grid layout, and scaffolds (no business panels) | [UI](DSPCore/Authoring/Interface/UI/README-EN.md) |
 
 ### Multiplayer
@@ -249,15 +281,15 @@ All author-facing APIs live in `namespace DSPCore;`. Every capability directory 
 
 ## Coexistence & Legacy Migration
 
-During the transition period, players can keep legacy libraries enabled alongside DSPCore, and mod authors can compile against `[Obsolete]` shims while migrating gradually:
+During the transition period, players can keep legacy libraries enabled alongside DSPCore; new and migrated mods should target DSPCore's native API directly:
 
-| Legacy Library | Runtime Coexistence | Source Shims (`Compatibility/Shims/`) | Recommended DSPCore API |
-| --- | --- | --- | --- |
-| `CommonAPI` | Coordinates external `TabSystem` slots/offsets, `CustomKeyBindSystem` max key IDs, `CommonAPIPreloader.dll` field deferral, and patch ordering | `[Obsolete]` forwarders for covered APIs | `ModContext`, `Builders`, `Tabs`, `KeyBinds`, `GameEnums`, `Components`, `PlanetSystems` |
-| `LDBTool` | `VFPreload` phase patches run after `LDBTool` and rebuild derived caches safely | `[Obsolete]` forwarders | `ProtoRegistration.Data` / `DataUpdates` / `DataFinalFixes` & fluent builders |
-| `DSPModSave` | Separate `.dspcore` sidecar plus bridging for legacy `IModCanSave` handlers | `[Obsolete]` forwarders | `Saves.Auto<TState>`, `Saves.GlobalAuto<TState>`, `Saves.Register` |
-| `BuildBarTool` | `UIBuildMenu.StaticLoad` patch runs after `BuildBarTool` while preserving author defaults and player overrides | `[Obsolete]` forwarders | `ItemProto.SetBuildBar(...)`, `BuildBar.BindQuickBarWithResult(...)` |
-| `RebindBuildBar` | Imports row-1 `BuildBarBinds` from `CustomBarBind.cfg` when no DSPCore BuildBar save exists; does not take over its UI | N/A | Players can use DSPCore's built-in build-bar hotkeys directly |
+| Legacy Library | Runtime Coexistence | Recommended DSPCore API |
+| --- | --- | --- |
+| `CommonAPI` | Coordinates external `TabSystem` slots/offsets, `CustomKeyBindSystem` max key IDs, `CommonAPIPreloader.dll` field deferral, and patch ordering | `ModContext`, `Builders`, `Tabs`, `KeyBinds`, `GameEnums`, `Components`, `PlanetSystems` |
+| `LDBTool` | `VFPreload` phase patches run after `LDBTool` and rebuild derived caches safely | `ProtoRegistration.Data` / `DataUpdates` / `DataFinalFixes` & fluent builders |
+| `DSPModSave` | Separate `.dspcore` sidecar plus bridging for legacy `.moddsv` migration imports | `Saves.Auto<TState>`, `Saves.GlobalAuto<TState>`, `Saves.Register` |
+| `BuildBarTool` | `UIBuildMenu.StaticLoad` patch runs after `BuildBarTool` while preserving author defaults and player overrides | `ItemProto.SetBuildBar(...)`, `BuildBar.BindQuickBarWithResult(...)` |
+| `RebindBuildBar` | Imports row-1 `BuildBarBinds` from `CustomBarBind.cfg` when no DSPCore BuildBar save exists; does not take over its UI | Players can use DSPCore's built-in build-bar hotkeys directly |
 
 > Runtime takeover policies in `DSPCore/Compatibility/Takeover/` are **disabled by default** and report their status in error diagnostics.
 
@@ -274,9 +306,9 @@ DSPCore.sln
 │   │   ├── Simulation/{Stacks,Proliferators}/ # Slot capacities and Cargo tables
 │   │   ├── Simulation/{MegaStructures,Statistics,Logistics}/ # Stellar structures, virtual factories and ship modifiers
 │   │   └── Simulation/Production/             # Steady-state rates for LDB recipes and machines
-│   ├── Compatibility/     # Shims/ (legacy forwarders), Coexistence/ (runtime coordination), Takeover/ (policies)
+│   ├── Compatibility/     # Coexistence/ (runtime coordination), Takeover/ (policies)
 │   └── Internal/          # net472 compiler polyfills
-├── DSPCore.Preloader/     # BepInEx patcher: injects only PrefabDesc.customData, ERecipeType.Custom, EItemType.Custom
+├── DSPCore.Preloader/     # BepInEx patcher: injects PrefabDesc.customData, PlanetData birth points, enum extensions (never touches EntityData)
 ├── DSPCore.NebulaAdapter/ # Optional Nebula transport adapter (the only project hard-referencing NebulaAPI)
 ├── DSPCore.Packaging/     # Thunderstore packaging helper
 └── tests/

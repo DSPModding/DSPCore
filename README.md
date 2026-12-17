@@ -20,7 +20,7 @@
 - **字符串稳定 ID 与三阶段加载**。物品、配方、科技、教程、信号和模型都能使用 `modGuid:key`。`Data`、`DataUpdates`、`DataFinalFixes` 支持按依赖排序。首次分配时对键做哈希并探测空位，后续优先复用 `DSPCore/StableProtoIds.tsv` 中可用的编号。
 - **低样板作者体验**：在 `Awake()` 中调用 `DspCore.Bind(this)` 即可复用模组 GUID、资源根、程序集与独立 `.cfg`；内置流式构建器（`CreateItem` / `CloneBuilding` / `CreateRecipe` / `CreateTech`），自动深度克隆模型与预制体、自动解析跨模组符号引用并自动执行原版 `Preload` / `Preload2`。
 - **零 DLL 硬引用跨模组互操作**：通过 `DspCore.Interop` 的服务发现、命名命令（RPC）与无锁事件总线，大型模组无需硬引用对方 DLL 即可安全联动，单个订阅者异常不会拖垮其他模组。
-- **过渡期运行时共存**：玩家可同时开启 `CommonAPI`、`LDBTool`、`DSPModSave`、`BuildBarTool`，DSPCore 会在运行时协调分页槽位、按键页注入、`VFPreload` 顺序以及 `CommonAPIPreloader.dll` 字段避让；同时也内置 `[Obsolete]` 源码兼容层方便旧模组平滑迁移。
+- **过渡期运行时共存**：玩家可同时开启 `CommonAPI`、`LDBTool`、`DSPModSave`、`BuildBarTool`，DSPCore 会在运行时协调分页槽位、按键页注入、`VFPreload` 顺序以及 `CommonAPIPreloader.dll` 字段避让。
 - **极简零膨胀架构**：`DSPCore.Preloader` **不向 `EntityData` 注入任何字段**（全星区百万级建筑 0 字节膨胀、保持 GC 零引用扫描）；实体组件查找使用按星球按需分配的无锁 `O(1)` 稀疏槽位表；每帧 UI / 按键 / 模拟热路径零分配。
 
 ---
@@ -34,7 +34,9 @@
 
 ### 玩家可见功能
 
-- **原版设置页直接集成**：所有基于 DSPCore 注册的模组配置会统一出现在原版设置窗口的 **DSPCore** 分页中，支持开关、文本、数值、下拉枚举、滑块与重置；可重绑快捷键直接出现在原版**控制（按键）**页。
+- **原版设置页直接集成**：模组显式标记为展示到设置页的配置会统一出现在原版设置窗口的 **模组设置** 分页中，支持按模组切换、开关、文本、数值、下拉枚举、滑块与重置；可重绑快捷键直接出现在原版**控制（按键）**页。
+- **模组开局设定独立子页面**：当已安装模组注册了新游戏开局开关时，星系创建界面仅在沙盒模式下方显示一行 **模组开局设定 → 设置模组开局 >>** 入口按钮；点击后进入可滚动的独立子页面，按模组名称分组展示各自独立的开关与说明，按 `Esc` 返回创建界面。
+- **动态图标图集扩容**：当多个大型模组叠加导致物品/配方/科技图标超过原版 `25×25`（625 格）上限时，DSPCore 自动按需扩容至 `32×32` / `40×40` / `50×50` / `64×64`（最高 4,096 槽位），并在运行时同步修补 3D 传送带/分拣器等着色器，彻底消除图集溢出告警。
 - **多行建造栏与热键重绑**：支持第 2 行及更多行建造栏。按住重绑键（默认 `LeftControl`）点击槽位可打开物品选择器自定义绑定；按住清空键（默认 `LeftAlt`）悬停槽位可清空（两个按键均可在原版按键页修改）。首次进入且无 DSPCore 建造栏存档时，会自动导入 `RebindBuildBar` 的 `CustomBarBind.cfg` 第 1 行配置。
 - **保留本地与平台成就**：默认屏蔽原版异常检测，确保本地/平台成就可用；仅当有模组声明阻断竞争性上传时，屏蔽银河系 / 排行榜上传。
 - **堆叠与增产设置**可以在原版设置的 DSPCore 分页选择模组修饰器的聚合方式，切换后立即生效。
@@ -58,14 +60,26 @@
 
 ## 模组作者快速上手
 
-### 1. 引用与声明依赖
+### 1. 新模组基础模板（必选 / 推荐 / 可选）
 
-在模组 `.csproj` 中引用 `DSPCore.dll`，并在插件类上声明依赖：
+开发一个新模组时，DSPCore 明确区分**必须遵循的规范**与**按需启用的可选能力**——只引入你真正需要的部分，不做强制样板：
+
+| 级别 | 项 | 说明 |
+| --- | --- | --- |
+| **必选** | `[BepInPlugin]` + `[BepInDependency(DSPCorePlugin.PluginGuid)]` | 声明模组唯一 GUID，并保证插件在 `DSPCore` 之后加载 |
+| **必选** | `var mod = DspCore.Bind(this);` | 在 `Awake()` 中绑定模组上下文（复用 GUID、资源根、程序集与独立 `.cfg`），后续所有 DSPCore 注册都挂在 `mod` 上；**不需要**再像 CommonAPI 那样用 `using (StartModLoad(...))` 包裹作用域 |
+| **推荐** | `mod.SetDisplayName(...)` | 声明模组友好显示名（传本地化 key，或直接用双语重载 `SetDisplayName("中文名", "English Name")`），统一用于「模组设置」「模组开局设定」与诊断界面，避免显示英文 DLL 名或与商店名称不一致；不填时自动回退到插件名/GUID |
+| **推荐（按性质）** | `mod.BlockCompetitiveUpload()` | 涉及数值改动或新内容的模组建议调用：仅阻断银河系/排行榜竞争上传，同时**保留本地与 Steam 成就正常解锁**；纯 UI/信息类模组可不调用 |
+| **可选（按需）** | `mod.ClaimExclusiveDomain(...)` | 仅大型总改模组需要声明独占域，冲突时在主菜单直接提示玩家 |
+| **可选（按需）** | `OptionsSection` / `NewGameOptions` / `Data` / `SaveAuto` / `KeyBind` / `Multiplayer` | 完全按需接入；配置项默认仅写入 `.cfg` 不占设置页，需要显示在原版「模组设置」页时显式加 `.ForSettingsPage()` 或 `.ShowInSettingsPage()` |
+
+最小可运行基础模板（包含必选规范 + 常见推荐项，不需要的可选段可直接删除）：
 
 ```csharp
 using BepInEx;
 using DSPCore;
 
+// 【必选】声明插件元信息与 DSPCore 依赖
 [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
 [BepInDependency(DSPCorePlugin.PluginGuid)]
 public sealed class QuantumModPlugin : BaseUnityPlugin
@@ -73,50 +87,67 @@ public sealed class QuantumModPlugin : BaseUnityPlugin
     public const string PluginGuid = "com.example.quantum";
     public const string PluginName = "QuantumMod";
     public const string PluginVersion = "1.0.0";
+
+    private void Awake()
+    {
+        // 【必选】绑定当前模组上下文（所有 DSPCore 注册都在 Awake 内完成）
+        var mod = DspCore.Bind(this, assetsSubdir: "assets");
+
+        // 【推荐】指定模组显示名（支持传本地化 key，或直接传中英文双语）
+        // 也可完全省略：省略时自动回退到 PluginName / PluginGuid
+        mod.SetDisplayName("量子模组", "Quantum Mod");
+        // 若已有自定义多语言表，直接传 key 即可：mod.SetDisplayName("QuantumMod.Title");
+
+        // 【推荐-改玩法/数值模组】仅阻断银河系/排行榜上传，保留本地与 Steam 成就
+        // 纯 UI 或不改平衡的辅助模组可省略
+        mod.BlockCompetitiveUpload();
+
+        // 【可选】配置项：默认只写入独立 .cfg；加 .ForSettingsPage() 才会显示在原版「模组设置」页
+        var settings = mod.OptionsSection("General").ForSettingsPage();
+        OptionEntry<int> speedMul = settings.BindIntRange("SpeedMultiplier", 4, "量子制造台倍率", 1, 10);
+
+        // 【可选】新游戏开局设定：自动归入星系创建界面的「模组开局设定」跳转子页面
+        mod.NewGameOptions.Toggle("fastStart", "快速开局", "开局补给基础建筑并解锁前期科技", defaultValue: false);
+        mod.OnNewGame(game =>
+        {
+            if (mod.NewGameOptions.IsEnabled("fastStart")) ApplyFastStart(game);
+        });
+    }
 }
 ```
 
-### 2. 用 `ModContext` 与流式构建器编写完整内容模组
+### 2. 用流式构建器添加物品、建筑、配方与科技
 
-在 `Awake()` 中调用 `DspCore.Bind(this, assetsSubdir: "assets")`，自动绑定 GUID、资源目录、程序集与模组独立 `.cfg`：
+在上面的 `Awake()` 中继续使用 `mod.Data(...)` 即可（DSPCore 自动按 `Data` → `DataUpdates` → `DataFinalFixes` → `DataPostLoad` 分阶段并批量提交）：
 
 ```csharp
-private void Awake()
+// 自定义分页（一次完成中英文标题 + 图标文件注册）
+TabSlot tab = mod.AddTab("quantum", zhTitle: "量子机械", enTitle: "Quantum", iconAssetPath: "tab.png");
+
+// Data 阶段：按字符串稳定键创建物品、克隆建筑、定义配方与科技（无需手填数字 ID）
+mod.Data(data =>
 {
-    var mod = DspCore.Bind(this, assetsSubdir: "assets");
+    data.CreateItem("quantum-chip", zh: "量子芯片", en: "Quantum Chip")
+        .StackSize(200)
+        .Grid(tab, row: 1, index: 1)
+        .Icon("chip.png");
 
-    // 1. 响应式配置（自动写入本模组独立 .cfg，并渲染到原版设置窗口的 DSPCore 分页）
-    var settings = mod.OptionsSection("General", "量子模组设置");
-    OptionEntry<int> speedMul = settings.BindIntRange("SpeedMultiplier", 4, "量子制造台倍率", 1, 10);
+    data.CloneBuilding("quantum-assembler", sourceItemId: 2305, zh: "量子制造台", en: "Quantum Assembler")
+        .Grid(tab, row: 1, index: 2)
+        .BuildBar(category: 3, row: 2, index: 1)
+        .Icon("assembler.png")
+        .ConfigurePrefab(prefab => prefab.assemblerSpeed = 10000 * speedMul.Value);
 
-    // 2. 自定义分页（一次完成中英文标题 + 图标文件注册）
-    TabSlot tab = mod.AddTab("quantum", zhTitle: "量子机械", enTitle: "Quantum", iconAssetPath: "tab.png");
+    data.CreateRecipe("make-quantum-chip", ERecipeType.Assemble, timeSpend: 120)
+        .Input(1305, 1)                 // 原版量子芯片（整数 ID）
+        .Output("quantum-chip", 1)      // 本模组字符串稳定键
+        .Grid(tab, row: 1, index: 1);
 
-    // 3. Data 阶段：按字符串稳定键创建物品、克隆建筑、定义配方与科技（无需手填数字 ID）
-    mod.Data(data =>
-    {
-        data.CreateItem("quantum-chip", zh: "量子芯片", en: "Quantum Chip")
-            .StackSize(200)
-            .Grid(tab, row: 1, index: 1)
-            .Icon("chip.png");
-
-        data.CloneBuilding("quantum-assembler", sourceItemId: 2305, zh: "量子制造台", en: "Quantum Assembler")
-            .Grid(tab, row: 1, index: 2)
-            .BuildBar(category: 3, row: 2, index: 1)
-            .Icon("assembler.png")
-            .ConfigurePrefab(prefab => prefab.assemblerSpeed = 10000 * speedMul.Value);
-
-        data.CreateRecipe("make-quantum-chip", ERecipeType.Assemble, timeSpend: 120)
-            .Input(1305, 1)                 // 原版量子芯片（整数 ID）
-            .Output("quantum-chip", 1)      // 本模组字符串稳定键
-            .Grid(tab, row: 1, index: 1);
-
-        data.CreateTech("quantum-tech", zh: "量子制造", en: "Quantum Crafting")
-            .PreTech(1312)
-            .Matrix(6004, 10)
-            .UnlockRecipe("make-quantum-chip");
-    });
-}
+    data.CreateTech("quantum-tech", zh: "量子制造", en: "Quantum Crafting")
+        .PreTech(1312)
+        .Matrix(6004, 10)
+        .UnlockRecipe("make-quantum-chip");
+});
 ```
 
 ### 3. 跨模组联动（无硬引用 DLL）
@@ -236,7 +267,8 @@ mod.Blueprint(
 | 选择器弹窗 | `Pickers.Open(...)` | 实时过滤、重复 `GridIndex` 兜底与动态行列扩容 | [Pickers](DSPCore/Authoring/Interface/Pickers/README.md) |
 | 多行建造栏 | `ItemProto.SetBuildBar(...)`、`BuildBar.BindQuickBar(...)` | 冲突显式策略、第 2 行+ 扩展按钮、玩家热键覆盖与 `RebindBuildBar` 导入 | [BuildBar](DSPCore/Authoring/Interface/BuildBar/README.md) |
 | 快捷键 | `KeyBinds.Register(...)`、`mod.KeyBind(...)` | 组合键轮询、原版按键页 `BuiltinKey` 注入与独立 `keybinds.dat` 存储 | [KeyBinds](DSPCore/Authoring/Interface/KeyBinds/README.md) |
-| 模组设置 | `Options.Page(...).Section(...)`、`BindBool` / `BindIntRange` / `OptionEntry<T>` | 响应式配置、模组独立 `.cfg`、原版设置窗口 DSPCore 分页与配置快照导入导出 | [Options](DSPCore/Authoring/Interface/Options/README.md) |
+| 模组设置 | `mod.OptionsSection(...)`、`.ForSettingsPage()`、`BindBool` / `BindIntRange` / `OptionEntry<T>` | 响应式配置、模组独立 `.cfg`、按需展示到原版设置窗口「模组设置」分页与配置快照导入导出 | [Options](DSPCore/Authoring/Interface/Options/README.md) |
+| 新游戏开局设定 | `mod.NewGameOptions.Toggle(...)`、`mod.OnNewGame(...)` | 星系创建单行入口 + 按模组分组的可滚动子页面、独立开关与新游戏创建回调 | [NewGame](DSPCore/Authoring/Interface/NewGame/README.md) |
 | 通用 UI 框架 | `UiWindowManager`、`UiWindow`、控件与网格脚手架 | 通用窗口生命周期、控件、声明式网格与卡片辅助（不含具体业务页面） | [UI](DSPCore/Authoring/Interface/UI/README.md) |
 
 ### Multiplayer（可选联机）
@@ -249,15 +281,15 @@ mod.Blueprint(
 
 ## 旧库共存与迁移指南
 
-在生态过渡期内，玩家无需卸载旧前置库即可与 DSPCore 并存；模组作者也可先借助 `[Obsolete]` 兼容层编译运行，再逐步切换到新 API：
+在生态过渡期内，玩家无需卸载旧前置库即可与 DSPCore 并存；新模组与迁移模组请直接使用 DSPCore 原生 API：
 
-| 旧库 | 运行时共存策略 | 源码兼容层（`Compatibility/Shims/`） | 推荐 DSPCore 替代 |
-| --- | --- | --- | --- |
-| `CommonAPI` | 自动探测外部 `TabSystem` 槽位与按钮偏移、`CustomKeyBindSystem` 最大按键 ID、`CommonAPIPreloader.dll` 字段避让，以及补丁执行顺序 | 已提供覆盖核心 API 的 `[Obsolete]` 转发 | `ModContext`、`Builders`、`Tabs`、`KeyBinds`、`GameEnums`、`Components`、`PlanetSystems` |
-| `LDBTool` | `VFPreload` 阶段补丁排在 `LDBTool` 之后，安全追加并重建缓存 | 已提供 `[Obsolete]` 转发 | `ProtoRegistration.Data` / `DataUpdates` / `DataFinalFixes` 与流式构建器 |
-| `DSPModSave` | 独立 `.dspcore` 存档互不干扰，兼容桥接旧 `IModCanSave` 处理器 | 已提供 `[Obsolete]` 转发 | `Saves.Auto<TState>`、`Saves.GlobalAuto<TState>`、`Saves.Register` |
-| `BuildBarTool` | `UIBuildMenu.StaticLoad` 补丁排在其后，保护作者默认与玩家覆盖层 | 已提供 `[Obsolete]` 转发 | `ItemProto.SetBuildBar(...)`、`BuildBar.BindQuickBarWithResult(...)` |
-| `RebindBuildBar` | 首次无 DSPCore 建造栏存档时导入 `CustomBarBind.cfg` 第 1 行配置；不接管其自有 UI | 不需要 | 玩家可直接使用 DSPCore 原版建造栏热键重绑/清空 |
+| 旧库 | 运行时共存策略 | 推荐 DSPCore 替代 |
+| --- | --- | --- |
+| `CommonAPI` | 自动探测外部 `TabSystem` 槽位与按钮偏移、`CustomKeyBindSystem` 最大按键 ID、`CommonAPIPreloader.dll` 字段避让，以及补丁执行顺序 | `ModContext`、`Builders`、`Tabs`、`KeyBinds`、`GameEnums`、`Components`、`PlanetSystems` |
+| `LDBTool` | `VFPreload` 阶段补丁排在 `LDBTool` 之后，安全追加并重建缓存 | `ProtoRegistration.Data` / `DataUpdates` / `DataFinalFixes` 与流式构建器 |
+| `DSPModSave` | 独立 `.dspcore` 存档互不干扰，兼容桥接旧 `.moddsv` 迁移导入 | `Saves.Auto<TState>`、`Saves.GlobalAuto<TState>`、`Saves.Register` |
+| `BuildBarTool` | `UIBuildMenu.StaticLoad` 补丁排在其后，保护作者默认与玩家覆盖层 | `ItemProto.SetBuildBar(...)`、`BuildBar.BindQuickBarWithResult(...)` |
+| `RebindBuildBar` | 首次无 DSPCore 建造栏存档时导入 `CustomBarBind.cfg` 第 1 行配置；不接管其自有 UI | 玩家可直接使用 DSPCore 原版建造栏热键重绑/清空 |
 
 > `DSPCore/Compatibility/Takeover/` 中的运行时接管策略**默认禁用**，状态可在错误诊断文本中查看。
 
@@ -274,9 +306,9 @@ DSPCore.sln
 │   │   ├── Simulation/{Stacks,Proliferators}/ # 堆叠容量和增产数据表
 │   │   ├── Simulation/{MegaStructures,Statistics,Logistics}/ # 恒星巨构、虚拟工厂和运输船修饰器
 │   │   └── Simulation/Production/             # 原版配方与建筑的稳态速率计算
-│   ├── Compatibility/     # Shims/（旧 API 转发）、Coexistence/（运行时共存）、Takeover/（接管策略）
+│   ├── Compatibility/     # Coexistence/（运行时共存）、Takeover/（接管策略）
 │   └── Internal/          # net472 编译器 polyfill
-├── DSPCore.Preloader/     # BepInEx patchers：仅注入 PrefabDesc.customData、ERecipeType.Custom、EItemType.Custom
+├── DSPCore.Preloader/     # BepInEx patchers：仅注入 PrefabDesc.customData、PlanetData 出生资源点、枚举扩展等（绝不碰 EntityData）
 ├── DSPCore.NebulaAdapter/ # 可选 Nebula 传输适配器（唯一硬引用 NebulaAPI 的项目）
 ├── DSPCore.Packaging/     # Thunderstore 打包工具
 └── tests/
