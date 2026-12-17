@@ -16,7 +16,7 @@ public static class DspCore
     /// 当前 DSPCore 标准版本。
     /// Current DSPCore standard version.
     /// </summary>
-    public const string Version = "0.1.0";
+    public const string Version = "0.2.0";
 
     /// <summary>
     /// 全局功能块注册表。

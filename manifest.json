@@ -1,6 +1,6 @@
 {
   "name": "DSPCore",
-  "version_number": "0.1.0",
+  "version_number": "0.2.0",
   "website_url": "https://github.com/DSPModding/DSPCore",
   "description": "A new common framework standard for Dyson Sphere Program mods. 戴森球计划模组的新通用底层标准。",
   "dependencies": [

@@ -5,7 +5,7 @@
     <AssemblyName>DSPCore</AssemblyName>
     <RootNamespace>DSPCore</RootNamespace>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <PackageId>DSPCore</PackageId>
     <Description>Common framework and compatibility standard for Dyson Sphere Program mods.</Description>
     <BepInExPluginGuid>org.dspmodding.dspcore</BepInExPluginGuid>

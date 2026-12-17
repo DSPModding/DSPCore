@@ -63,8 +63,8 @@ require_regex() {
     fi
 }
 
-require_regex "$host_log" "DSPCore (Nebula adapter|embedded Nebula bridge) is initialized\." "Host must initialize the DSPCore Nebula adapter or embedded bridge."
-require_regex "$client_log" "DSPCore (Nebula adapter|embedded Nebula bridge) is initialized\." "Client must initialize the DSPCore Nebula adapter or embedded bridge."
+require_regex "$host_log" "DSPCore (Nebula adapter|Nebula bridge|embedded Nebula bridge) is initialized\." "Host must initialize the DSPCore Nebula bridge."
+require_regex "$client_log" "DSPCore (Nebula adapter|Nebula bridge|embedded Nebula bridge) is initialized\." "Client must initialize the DSPCore Nebula bridge."
 
 require_accepted_true "$client_log" "DSPCore smoke packet send" "Client packet send must be accepted by Nebula transport."
 require "$host_log" "DSPCore smoke received packet" "Host must receive the client smoke packet."
