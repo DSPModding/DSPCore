@@ -196,6 +196,20 @@ The packaging command should produce `artifacts/thunderstore/DSPModding-DSPCore-
 - Do not push unless the user explicitly approves push.
 - 未经用户明确批准，不要 push。
 
+## Release & Thunderstore Rules / 发布与雷霆商店规则
+
+- Every Thunderstore update for `DSPModding-DSPCore` requires platform manual review, so Thunderstore releases must stay conservative and batched rather than pushed on every incremental fix.
+- `DSPModding-DSPCore` 每次更新雷霆商店都需要经过平台人工审批，因此商店发版必须谨慎、合并验证后的稳定版本再发，避免高频小改动频繁推送商店。
+
+- GitHub commits/pushes (when push is approved) and test/QQ group ZIP distributions may be updated frequently without waiting for a Thunderstore release.
+- GitHub 同步（获批 push 后）以及测试包/群文件分发可以按需高频更新，不受雷霆商店发版节奏限制。
+
+- **Strict Thunderstore authorization boundary:** NEVER upload or publish any package to Thunderstore without explicit, per-release authorization from the user naming the target package and version. Code edits, builds, `DSPCore.Packaging`, commits, GitHub pushes, or group/test distributions NEVER count as authorization to publish to Thunderstore.
+- **严格的雷霆商店授权边界：** 未经用户针对本次具体包名和版本号的亲自明确授权，严禁执行任何雷霆商店上传或发布操作。代码修改、构建、运行 `DSPCore.Packaging` 打包、提交、推送 GitHub 或分发测试/群文件，均不得视为已授权推送雷霆商店。
+
+- Before an authorized Thunderstore upload, verify the exact package name, version number, manifest dependencies, and Release ZIP contents; never auto-bump versions or blindly retry uploads after a failure. Keep credentials strictly in the local Windows environment variable `THUNDERSTORE_TOKEN_DSPModding` and never log, write to disk, or commit tokens.
+- 获得用户明确授权准备上传商店前，先核对包名、版本号、manifest 依赖与 Release ZIP 内容；不得擅自递增版本号，失败后也不得盲目重传。鉴权密钥仅保留在本机环境变量 `THUNDERSTORE_TOKEN_DSPModding` 中，严禁打印、落盘或提交进仓库。
+
 ## Patch Rules / 补丁规则
 
 - Harmony patches must use `typeof(TargetType)` plus `nameof(TargetType.Method)` whenever the target method is accessible to the compiler.
