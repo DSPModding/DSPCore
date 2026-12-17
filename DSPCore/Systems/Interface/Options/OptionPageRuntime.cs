@@ -832,12 +832,20 @@ internal static class OptionPageRuntime
 
     private static InputField CreateInput(RectTransform parent, float x, float y, float width, string text)
     {
-        var input = UnityEngine.Object.Instantiate(UIRoot.instance.uiGame.stationWindow.nameInput);
+        var input = UnityEngine.Object.Instantiate(UIRoot.instance.uiGame.stationWindow.nameInput, parent, false);
         input.gameObject.name = "dspcore-option-input";
         var button = input.GetComponent<UIButton>();
         if (button != null)
         {
-            UnityEngine.Object.Destroy(button);
+            UnityEngine.Object.DestroyImmediate(button);
+        }
+
+        foreach (var trigger in input.GetComponentsInChildren<UnityEngine.UI.Youthcat.TextEventTrigger>(true))
+        {
+            if (trigger != null)
+            {
+                UnityEngine.Object.DestroyImmediate(trigger);
+            }
         }
 
         var image = input.GetComponent<Image>();
@@ -847,7 +855,6 @@ internal static class OptionPageRuntime
         }
 
         var rect = input.transform as RectTransform;
-        rect.SetParent(parent, false);
         rect.anchorMin = new Vector2(0f, 1f);
         rect.anchorMax = new Vector2(0f, 1f);
         rect.pivot = new Vector2(0f, 0.5f);

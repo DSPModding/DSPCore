@@ -15,34 +15,44 @@ internal static class TabRuntime
 
     public static void AttachToItemPicker(UIItemPicker picker)
     {
-        Attach(picker, picker.pickerTrans, picker.typeButton2, type => InvokeTypeClick(picker, type), -54f, -75f);
+        if (picker == null) return;
+        Attach(picker, picker.typeButton1, picker.typeButton2, picker.typeButton2, type => InvokeTypeClick(picker, type), new Vector2(70f, 0f));
     }
 
     public static void AttachToRecipePicker(UIRecipePicker picker)
     {
-        Attach(picker, picker.pickerTrans, picker.typeButton2, type => InvokeTypeClick(picker, type), -54f, -75f);
+        if (picker == null) return;
+        Attach(picker, picker.typeButton1, picker.typeButton2, picker.typeButton2, type => InvokeTypeClick(picker, type), new Vector2(70f, 0f));
     }
 
     public static void AttachToReplicator(UIReplicatorWindow window)
     {
-        Attach(window, window.recipeGroup, window.typeButton2, type => InvokeTypeClick(window, type), -95f, 50f);
+        if (window == null) return;
+        Attach(window, window.typeButton1, window.typeButton2, window.typeButton2, type => InvokeTypeClick(window, type), new Vector2(70f, 0f));
     }
 
     public static void AttachToLootFilter(UILootFilter window)
     {
         if (window == null || window.typeButton3 == null) return;
-        Attach(window, window.typeButton3.transform.parent, window.typeButton3, type => InvokeTypeClick(window, -type),
-            17f, -40f, slot => -slot, 70f, 4);
+        Attach(window, window.typeButton2, window.typeButton3, window.typeButton3, type => InvokeTypeClick(window, -type),
+            new Vector2(70f, 0f), slot => -slot);
     }
 
     public static void AttachToSignalPicker(UISignalPicker picker)
     {
-        Attach(picker, picker.pickerTrans, picker.typeButton2, type => InvokeTypeClick(picker, ToSignalPickerType(type)), 156f, -75f, ToSignalPickerType);
+        if (picker == null) return;
+        var anchor1 = picker.typeButton7 != null ? picker.typeButton7 : picker.typeButton1;
+        var anchor2 = picker.typeButton8 != null ? picker.typeButton8 : picker.typeButton2;
+        var template = picker.typeButton2 != null ? picker.typeButton2 : anchor2;
+        Attach(picker, anchor1, anchor2, template, type => InvokeTypeClick(picker, ToSignalPickerType(type)),
+            new Vector2(70f, 0f), ToSignalPickerType);
     }
 
     public static void AttachToSignalTagPicker(UISignalTagPicker picker)
     {
-        Attach(picker, picker.pickerTrans, picker.upgradeTab2Btn, type => InvokeTypeClick(picker, ToSignalPickerType(type)), -150f, 303f, ToSignalPickerType, 48f);
+        if (picker == null) return;
+        Attach(picker, picker.upgradeTab1Btn, picker.upgradeTab2Btn, picker.upgradeTab2Btn,
+            type => InvokeTypeClick(picker, ToSignalPickerType(type)), new Vector2(48f, 0f), ToSignalPickerType);
     }
 
     public static void Select(object owner, int type)
@@ -52,37 +62,69 @@ internal static class TabRuntime
             return;
         }
 
-        foreach (var binding in bindings)
+        Vector2 lootBase = default;
+        Vector2 lootStep = new Vector2(70f, 0f);
+        bool hasLootLayout = false;
+        if (owner is UILootFilter loot && loot.typeButton3 != null)
         {
-            binding.Button.button.interactable = type != binding.Type;
-            binding.Button.highlighted = type == binding.Type;
-            if (owner is UILootFilter loot)
+            var r3 = (RectTransform)loot.typeButton3.transform;
+            lootBase = r3.anchoredPosition;
+            if (loot.typeButton2 != null)
             {
-                binding.Button.gameObject.SetActive(loot.typeButton3.gameObject.activeSelf);
+                var delta = r3.anchoredPosition - ((RectTransform)loot.typeButton2.transform).anchoredPosition;
+                if (delta.sqrMagnitude >= 1f) lootStep = delta;
+            }
+            hasLootLayout = true;
+        }
+
+        for (var i = 0; i < bindings.Count; i++)
+        {
+            var binding = bindings[i];
+            if (binding.Button == null) continue;
+            if (binding.Button.button != null)
+            {
+                binding.Button.button.interactable = type != binding.Type;
+            }
+            binding.Button.highlighted = type == binding.Type;
+            if (hasLootLayout && owner is UILootFilter lootFilter)
+            {
+                binding.Button.gameObject.SetActive(lootFilter.typeButton3.gameObject.activeSelf);
                 var rect = (RectTransform)binding.Button.transform;
-                rect.anchoredPosition = new Vector2(rect.anchoredPosition.x, ((RectTransform)loot.typeButton3.transform).anchoredPosition.y);
+                rect.anchoredPosition = lootBase + lootStep * binding.OffsetIndex;
             }
         }
     }
 
     private static void Attach(
         object owner,
-        Transform parent,
-        UIButton template,
+        UIButton? anchor1,
+        UIButton? anchor2,
+        UIButton? template,
         Action<int> onClick,
-        float baseX,
-        float y,
-        Func<int, int>? typeMapper = null,
-        float spacing = 70f,
-        int startDisplayIndex = 3)
+        Vector2 fallbackStep,
+        Func<int, int>? typeMapper = null)
     {
-        if (Bindings.ContainsKey(owner) || parent == null || template == null)
+        if (Bindings.ContainsKey(owner) || anchor2 == null || template == null)
         {
             return;
         }
 
+        var parent = anchor2.transform.parent;
+        if (parent == null)
+        {
+            return;
+        }
+
+        var anchor2Rect = (RectTransform)anchor2.transform;
+        var anchor1Rect = anchor1 != null ? (RectTransform)anchor1.transform : null;
+        var step = anchor1Rect != null ? anchor2Rect.anchoredPosition - anchor1Rect.anchoredPosition : fallbackStep;
+        if (step.sqrMagnitude < 1f)
+        {
+            step = fallbackStep;
+        }
+
         var bindings = new List<TabButtonBinding>();
-        var displayIndex = startDisplayIndex + LegacyCoexistenceRuntime.GetExternalCustomTabCount();
+        var offsetIndex = 1 + LegacyCoexistenceRuntime.GetExternalCustomTabCount();
         foreach (var registration in DspCore.Tabs.GetRegistrations())
         {
             var tab = registration.Descriptor;
@@ -90,8 +132,15 @@ internal static class TabRuntime
             var runtimeType = typeMapper?.Invoke(type) ?? type;
             var buttonObject = UnityEngine.Object.Instantiate(template.gameObject, parent, false);
             buttonObject.name = "dspcore-tab-" + tab.Id;
-            buttonObject.transform.localPosition = new Vector3(baseX + spacing * (displayIndex - 1), y, 0f);
-            displayIndex++;
+
+            var rect = (RectTransform)buttonObject.transform;
+            rect.anchorMin = anchor2Rect.anchorMin;
+            rect.anchorMax = anchor2Rect.anchorMax;
+            rect.pivot = anchor2Rect.pivot;
+            rect.sizeDelta = anchor2Rect.sizeDelta;
+            rect.localScale = anchor2Rect.localScale;
+            rect.anchoredPosition = anchor2Rect.anchoredPosition + step * offsetIndex;
+
             var uiButton = buttonObject.GetComponent<UIButton>();
             if (uiButton == null)
             {
@@ -103,29 +152,107 @@ internal static class TabRuntime
             button.onClick.RemoveAllListeners();
             uiButton.button = button;
             uiButton.data = runtimeType;
-            button.onClick.AddListener((UnityAction)(() => onClick(type)));
+            uiButton.tips = new UIButton.TipSettings();
+            var capturedType = type;
+            uiButton.onClick += _ => onClick(capturedType);
 
-            if (owner is UILootFilter) ((RectTransform)buttonObject.transform).anchoredPosition = new Vector2(baseX + spacing * (displayIndex - 2), y);
-            var label = buttonObject.GetComponentInChildren<Text>();
-            if (label != null)
-            {
-                label.text = tab.Title.Translate();
-            }
+            ApplyTabLocalizerAndLabel(buttonObject, tab.Title);
 
             if (DspCore.Icons.TryGet(tab.IconId, out var icon))
             {
-                var image = buttonObject.GetComponentInChildren<Image>();
+                var iconImage = FindTabIconImage(buttonObject, uiButton);
                 var sprite = IconRuntime.ResolveSprite(icon);
-                if (image != null && sprite != null)
+                if (iconImage != null && sprite != null)
                 {
-                    image.sprite = sprite;
+                    iconImage.sprite = sprite;
                 }
             }
 
-            bindings.Add(new TabButtonBinding(runtimeType, uiButton));
+            bindings.Add(new TabButtonBinding(runtimeType, uiButton, offsetIndex));
+            offsetIndex++;
         }
 
         Bindings[owner] = bindings;
+    }
+
+    private static void ApplyTabLocalizerAndLabel(GameObject buttonObject, string titleKey)
+    {
+        var translated = titleKey.Translate();
+        var localizers = buttonObject.GetComponentsInChildren<Localizer>(true);
+        for (var i = 0; i < localizers.Length; i++)
+        {
+            var localizer = localizers[i];
+            if (localizer == null) continue;
+            if (localizer.GetComponent<Text>() != null)
+            {
+                localizer.stringKey = titleKey;
+                localizer.translation = translated;
+                localizer.xParamKey = string.Empty;
+                localizer.yParamKey = string.Empty;
+                localizer.wParamKey = string.Empty;
+                localizer.hParamKey = string.Empty;
+            }
+            else
+            {
+                UnityEngine.Object.DestroyImmediate(localizer);
+            }
+        }
+
+        var label = buttonObject.GetComponentInChildren<Text>(true);
+        if (label != null)
+        {
+            label.text = translated;
+        }
+    }
+
+    private static Image? FindTabIconImage(GameObject buttonObject, UIButton uiButton)
+    {
+        var images = buttonObject.GetComponentsInChildren<Image>(true);
+        Image? firstNonBgChild = null;
+        Image? firstAnyChild = null;
+        for (var i = 0; i < images.Length; i++)
+        {
+            var image = images[i];
+            if (image == null || image.gameObject == buttonObject) continue;
+            var name = image.gameObject.name;
+            if (name.IndexOf("icon", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return image;
+            }
+
+            firstAnyChild ??= image;
+            if (firstNonBgChild == null && !IsBackgroundImageName(name))
+            {
+                firstNonBgChild = image;
+            }
+        }
+
+        if (uiButton.transitions != null)
+        {
+            for (var i = 0; i < uiButton.transitions.Length; i++)
+            {
+                if (uiButton.transitions[i].target is Image targetImage &&
+                    targetImage != null &&
+                    targetImage.gameObject != buttonObject &&
+                    !IsBackgroundImageName(targetImage.gameObject.name))
+                {
+                    return targetImage;
+                }
+            }
+        }
+
+        return firstNonBgChild ?? firstAnyChild ?? buttonObject.GetComponent<Image>();
+    }
+
+    private static bool IsBackgroundImageName(string name)
+    {
+        return name.IndexOf("bg", StringComparison.OrdinalIgnoreCase) >= 0 ||
+               name.IndexOf("back", StringComparison.OrdinalIgnoreCase) >= 0 ||
+               name.IndexOf("border", StringComparison.OrdinalIgnoreCase) >= 0 ||
+               name.IndexOf("frame", StringComparison.OrdinalIgnoreCase) >= 0 ||
+               name.IndexOf("sel", StringComparison.OrdinalIgnoreCase) >= 0 ||
+               name.IndexOf("high", StringComparison.OrdinalIgnoreCase) >= 0 ||
+               name.IndexOf("glow", StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     private static int ToSignalPickerType(int tabSlot)
@@ -140,15 +267,18 @@ internal static class TabRuntime
 
     private readonly struct TabButtonBinding
     {
-        public TabButtonBinding(int type, UIButton button)
+        public TabButtonBinding(int type, UIButton button, int offsetIndex)
         {
             Type = type;
             Button = button;
+            OffsetIndex = offsetIndex;
         }
 
         public int Type { get; }
 
         public UIButton Button { get; }
+
+        public int OffsetIndex { get; }
     }
 }
 

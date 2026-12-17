@@ -197,9 +197,14 @@ public partial class UiWindow
         int fontSize = 16, string objName = "input", Action<string> onChanged = null)
     {
         var stationWindow = UIRoot.instance.uiGame.stationWindow;
-        var inputField = Instantiate(stationWindow.nameInput);
+        var inputField = Instantiate(stationWindow.nameInput, parent, false);
         inputField.gameObject.name = objName;
-        Destroy(inputField.GetComponent<UIButton>());
+        var existingButton = inputField.GetComponent<UIButton>();
+        if (existingButton != null) DestroyImmediate(existingButton);
+        foreach (var trigger in inputField.GetComponentsInChildren<UnityEngine.UI.Youthcat.TextEventTrigger>(true))
+        {
+            if (trigger != null) DestroyImmediate(trigger);
+        }
         inputField.GetComponent<Image>().color = new(1f, 1f, 1f, 0.05f);
         var descriptor = ResolveOptionDescriptor(option);
         var rect = NormalizeRectWithMidLeft(inputField, x, y, parent);

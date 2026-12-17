@@ -259,11 +259,27 @@ internal static class ProtoRegistrationRuntime
         }
 
         var itemIndices = IndexById(LDB.items?.dataArray);
+        var registeredItemIds = new HashSet<int>();
         foreach (var item in items)
         {
             NormalizeItemForPreload(item);
+            registeredItemIds.Add(item.ID);
             itemIndices.TryGetValue(item.ID, out var index);
             SafePreloadWithIndex(item, index);
+        }
+
+        // 确保被原位修改过 IconPath 但未重新注册的原版物品在配方预载前已有图标。
+        var allItems = LDB.items?.dataArray;
+        if (allItems != null)
+        {
+            for (var i = 0; i < allItems.Length; i++)
+            {
+                var item = allItems[i];
+                if (item != null && !seen.Contains(item) && GetProtoIconSprite(item) == null && !string.IsNullOrEmpty(item.IconPath))
+                {
+                    SafePreloadWithIndex(item, i);
+                }
+            }
         }
 
         var recipeIndices = IndexById(LDB.recipes?.dataArray);
@@ -274,11 +290,77 @@ internal static class ProtoRegistrationRuntime
             SafePreloadWithIndex(recipe, index);
         }
 
+        // 原版配方若在 DataFinalFixes 阶段先于注册物品完成 Preload，
+        // 当其 IconPath 为空且产物指向新注册物品（或图标仍为空）时，此时补一次 Preload 同步产物图标。
+        var allRecipes = LDB.recipes?.dataArray;
+        if (allRecipes != null)
+        {
+            for (var i = 0; i < allRecipes.Length; i++)
+            {
+                var recipe = allRecipes[i];
+                if (recipe == null || seen.Contains(recipe)) continue;
+                var recipeSprite = GetProtoIconSprite(recipe);
+                bool missingIcon = recipeSprite == null;
+                bool staleResultIcon = false;
+                if (string.IsNullOrEmpty(recipe.IconPath) && recipe.Results is { Length: > 0 })
+                {
+                    var resultId = recipe.Results[0];
+                    if (registeredItemIds.Contains(resultId))
+                    {
+                        staleResultIcon = true;
+                    }
+                    else if (!missingIcon)
+                    {
+                        var resultItem = LDB.items?.Select(resultId);
+                        var resultSprite = resultItem != null ? GetProtoIconSprite(resultItem) : null;
+                        if (resultSprite != null && !ReferenceEquals(recipeSprite, resultSprite))
+                        {
+                            staleResultIcon = true;
+                        }
+                    }
+                }
+
+                if (missingIcon || staleResultIcon)
+                {
+                    SafePreloadWithIndex(recipe, i);
+                }
+            }
+        }
+
         foreach (var tech in techs)
         {
             NormalizeTechForPreload(tech);
             SafePreload(tech, "Preload");
         }
+
+        var allTechs = LDB.techs?.dataArray;
+        if (allTechs != null)
+        {
+            for (var i = 0; i < allTechs.Length; i++)
+            {
+                var tech = allTechs[i];
+                if (tech != null && !seen.Contains(tech) && GetProtoIconSprite(tech) == null && !string.IsNullOrEmpty(tech.IconPath))
+                {
+                    SafePreload(tech, "Preload");
+                }
+            }
+        }
+    }
+
+    private static readonly PropertyInfo? ItemIconSpriteProp = AccessTools.Property(typeof(ItemProto), "iconSprite");
+    private static readonly PropertyInfo? RecipeIconSpriteProp = AccessTools.Property(typeof(RecipeProto), "iconSprite");
+    private static readonly PropertyInfo? TechIconSpriteProp = AccessTools.Property(typeof(TechProto), "iconSprite");
+
+    private static object? GetProtoIconSprite(Proto proto)
+    {
+        var prop = proto switch
+        {
+            ItemProto => ItemIconSpriteProp,
+            RecipeProto => RecipeIconSpriteProp,
+            TechProto => TechIconSpriteProp,
+            _ => null
+        };
+        return prop?.GetValue(proto);
     }
 
     private static void PostPreloadRegisteredProtos()
