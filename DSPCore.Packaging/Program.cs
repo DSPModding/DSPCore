@@ -11,9 +11,7 @@ internal static class Program
 {
     private const string PackageOwner = "DSPModding";
     private const string PackageName = "DSPCore";
-    private const string NebulaAdapterPackageName = "DSPCore_NebulaAdapter";
-    private const string WebsiteUrl = "https://github.com/DSPModding/DSPCore";
-    private const string NebulaApiDependency = "nebula-NebulaMultiplayerModApi-2.1.0";
+    private const string LegacyNebulaAdapterPackageName = "DSPCore_NebulaAdapter";
 
     private static IReadOnlyList<PackageFile> CreateCoreFiles(string configuration) => new[]
     {
@@ -22,13 +20,8 @@ internal static class Program
         new PackageFile("README-EN.md", "README-EN.md", required: false),
         new PackageFile("LICENSE", "LICENSE", required: false),
         new PackageFile("DSPCore/bin/" + configuration + "/DSPCore.dll", "plugins/DSPCore/DSPCore.dll", required: true),
+        new PackageFile("DSPCore.NebulaAdapter/bin/" + configuration + "/DSPCore.NebulaAdapter.dll", "plugins/DSPCore/bridges/DSPCore.NebulaAdapter.bridge", required: true),
         new PackageFile("DSPCore.Preloader/bin/" + configuration + "/DSPCore.Preloader.dll", "patchers/DSPCore.Preloader.dll", required: true)
-    };
-
-    private static IReadOnlyList<PackageFile> CreateNebulaAdapterFiles(string configuration) => new[]
-    {
-        new PackageFile("LICENSE", "LICENSE", required: false),
-        new PackageFile("DSPCore.NebulaAdapter/bin/" + configuration + "/DSPCore.NebulaAdapter.dll", "plugins/DSPCore/DSPCore.NebulaAdapter.dll", required: true)
     };
 
     private static int Main(string[] args)
@@ -46,23 +39,13 @@ internal static class Program
             var artifactsRoot = Path.Combine(root, "artifacts", "thunderstore");
             var coreStagingRoot = Path.Combine(artifactsRoot, PackageName);
             var coreZipPath = Path.Combine(artifactsRoot, PackageOwner + "-" + PackageName + "-" + version + ".zip");
-            var nebulaStagingRoot = Path.Combine(artifactsRoot, NebulaAdapterPackageName);
-            var nebulaZipPath = Path.Combine(artifactsRoot, PackageOwner + "-" + NebulaAdapterPackageName + "-" + version + ".zip");
 
             Directory.CreateDirectory(artifactsRoot);
-            BuildPackage(root, coreStagingRoot, coreZipPath, CreateCoreFiles(configuration), writeManifest: null, writeReadme: null);
-            BuildPackage(
-                root,
-                nebulaStagingRoot,
-                nebulaZipPath,
-                CreateNebulaAdapterFiles(configuration),
-                writeManifest: path => WriteNebulaAdapterManifest(path, version),
-                writeReadme: WriteNebulaAdapterReadme);
+            CleanupLegacyAdapterArtifacts(artifactsRoot, version);
+            BuildPackage(root, coreStagingRoot, coreZipPath, CreateCoreFiles(configuration));
 
             Console.WriteLine("DSPCore Thunderstore package staged at: " + coreStagingRoot);
             Console.WriteLine("DSPCore Thunderstore package zip: " + coreZipPath);
-            Console.WriteLine("DSPCore Nebula adapter package staged at: " + nebulaStagingRoot);
-            Console.WriteLine("DSPCore Nebula adapter package zip: " + nebulaZipPath);
             return 0;
         }
         catch (Exception ex)
@@ -72,13 +55,26 @@ internal static class Program
         }
     }
 
+    private static void CleanupLegacyAdapterArtifacts(string artifactsRoot, string version)
+    {
+        var legacyStaging = Path.Combine(artifactsRoot, LegacyNebulaAdapterPackageName);
+        if (Directory.Exists(legacyStaging))
+        {
+            Directory.Delete(legacyStaging, recursive: true);
+        }
+
+        var legacyZip = Path.Combine(artifactsRoot, PackageOwner + "-" + LegacyNebulaAdapterPackageName + "-" + version + ".zip");
+        if (File.Exists(legacyZip))
+        {
+            File.Delete(legacyZip);
+        }
+    }
+
     private static void BuildPackage(
         string root,
         string stagingRoot,
         string zipPath,
-        IReadOnlyList<PackageFile> files,
-        Action<string>? writeManifest,
-        Action<string>? writeReadme)
+        IReadOnlyList<PackageFile> files)
     {
         ResetDirectory(stagingRoot);
 
@@ -87,8 +83,6 @@ internal static class Program
             CopyPackageFile(root, stagingRoot, file);
         }
 
-        writeManifest?.Invoke(Path.Combine(stagingRoot, "manifest.json"));
-        writeReadme?.Invoke(Path.Combine(stagingRoot, "README.md"));
         EnsureIcon(root, stagingRoot);
 
         if (File.Exists(zipPath))
@@ -154,33 +148,6 @@ internal static class Program
         var destination = Path.Combine(stagingRoot, file.Destination);
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         File.Copy(source, destination, overwrite: true);
-    }
-
-    private static void WriteNebulaAdapterManifest(string path, string version)
-    {
-        var text =
-            "{\n" +
-            "  \"name\": \"" + NebulaAdapterPackageName + "\",\n" +
-            "  \"version_number\": \"" + version + "\",\n" +
-            "  \"website_url\": \"" + WebsiteUrl + "\",\n" +
-            "  \"description\": \"Optional Nebula transport adapter for DSPCore. DSPCore 的可选 Nebula 联机传输适配器。\",\n" +
-            "  \"dependencies\": [\n" +
-            "    \"xiaoye97-BepInEx-5.4.17\",\n" +
-            "    \"" + PackageOwner + "-" + PackageName + "-" + version + "\",\n" +
-            "    \"" + NebulaApiDependency + "\"\n" +
-            "  ]\n" +
-            "}\n";
-        File.WriteAllText(path, text, Encoding.UTF8);
-    }
-
-    private static void WriteNebulaAdapterReadme(string path)
-    {
-        File.WriteAllText(
-            path,
-            "# DSPCore Nebula Adapter\n\n" +
-            "Optional Nebula transport adapter for DSPCore. Install this package only when a mod needs DSPCore multiplayer packet transport through Nebula.\n\n" +
-            "DSPCore 的可选 Nebula 联机传输适配器。只有需要通过 Nebula 发送 DSPCore 联机 packet 时才需要安装此包。\n",
-            Encoding.UTF8);
     }
 
     private static void EnsureIcon(string root, string stagingRoot)

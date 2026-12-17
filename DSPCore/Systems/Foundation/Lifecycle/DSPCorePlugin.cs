@@ -8,6 +8,7 @@ namespace DSPCore;
 /// BepInEx plugin entry point for DSPCore, responsible for starting runtime bridges.
 /// </summary>
 [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
+[BepInDependency(NebulaBridgeLoader.NebulaApiGuid, BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class DSPCorePlugin : BaseUnityPlugin
 {
     /// <summary>
@@ -98,12 +99,19 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
         harmony.PatchAll(typeof(GalaxyLifecycleRuntimePatches));
         PatchRuntime.ApplyRegisteredPatches(harmony);
         DiagnosticRuntime.Initialize();
+        NebulaBridgeLoader.TryActivate(Logger);
         Lifecycle.RaiseStarted();
         Logger.LogInfo("DSPCore runtime bridges are initialized.");
     }
 
+    private void Start()
+    {
+        NebulaBridgeLoader.TryActivate(Logger);
+    }
+
     private void OnDestroy()
     {
+        NebulaBridgeLoader.TryDeactivate();
         MultiplayerRuntime.ClearPlanetLoads();
         MultiplayerRuntime.ClearJoinStates();
         Lifecycle.RaiseDestroyed();

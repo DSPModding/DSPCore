@@ -29,7 +29,7 @@ tests/install-smoke-mod.sh /mnt/c/Users/MLJ/AppData/Roaming/r2modmanPlus-local/D
 - `DSPCore/bin/Debug/DSPCore.dll` -> `BepInEx/plugins/DSPCore/DSPCore.dll`
 - `DSPCore.Preloader/bin/Debug/DSPCore.Preloader.dll` -> `BepInEx/patchers/DSPCore.Preloader.dll`
 - `tests/DSPCore.SmokeMod/bin/Debug/DSPCore.SmokeMod.dll` -> `BepInEx/plugins/DSPCore.SmokeMod/DSPCore.SmokeMod.dll`
-- 可选：`DSPCore.NebulaAdapter/bin/Debug/DSPCore.NebulaAdapter.dll` -> `BepInEx/plugins/DSPCore/DSPCore.NebulaAdapter.dll`
+- 条件懒加载联机桥接：`DSPCore.NebulaAdapter/bin/Debug/DSPCore.NebulaAdapter.dll` -> `BepInEx/plugins/DSPCore/bridges/DSPCore.NebulaAdapter.bridge`
 
 ## 游戏内检查项
 
@@ -46,7 +46,7 @@ tests/install-smoke-mod.sh /mnt/c/Users/MLJ/AppData/Roaming/r2modmanPlus-local/D
 
 ## Nebula 双端检查项
 
-两端都安装 DSPCore、DSPCore_NebulaAdapter、NebulaMultiplayerModApi、NebulaMultiplayerMod 和本 smoke 插件后，再做这组检查。
+两端都安装 DSPCore（内置 `bridges/DSPCore.NebulaAdapter.bridge`）、Nebula 和本 smoke 插件后，再做这组检查。
 
 如果只有一个现成 profile，可以先复制出隔离的主机/客户端 smoke profile。这个脚本会拒绝覆盖已有目标目录，并且只在复制出来的 profile 中把 Nebula 本体、IlLine 和 NebulaCompatibilityAssist 的 `.old` 文件恢复为启用状态：
 
@@ -79,11 +79,11 @@ tests/start-dsp-profile.sh /mnt/c/Users/MLJ/AppData/Roaming/r2modmanPlus-local/D
 tests/start-dsp-profile.sh /mnt/c/Users/MLJ/AppData/Roaming/r2modmanPlus-local/DysonSphereProgram/profiles/DSPCoreSmokeHost /mnt/d/Steam/steamapps/common/Dyson\ Sphere\ Program -- -nebula-server -batchmode -newgame 24681357 32 1
 ```
 
-1. 启动后日志应出现 `DSPCore Nebula adapter is initialized.`，并且 smoke 设置页仍能打开。
+1. 启动后日志应出现 `DSPCore Nebula bridge is initialized.`，并且 smoke 设置页仍能打开。
 2. 客户端按 `Ctrl+F10`，另一端日志应出现 `DSPCore smoke received packet`；`Ctrl+F6` 应只刷新 GlobalSaves 并写入日志，不打开玩家窗口。
 3. 客户端按 `Ctrl+F11`，主机日志应出现 `DSPCore smoke host handled relay`。
 4. 客户端进入一个星球后按 `Ctrl+F12`，主机日志应出现 `DSPCore smoke exported planet data`，客户端日志应出现 `DSPCore smoke imported planet data`。
-5. 没装 DSPCore_NebulaAdapter 或当前不在联机房间时，这三个按键应只记录 `accepted=False`，不会抛异常。
+5. 没装 Nebula 或当前不在联机房间时，这三个按键应只记录 `accepted=False`，不会抛异常。
 
 也可以用 opt-in 自动模式减少手动点击：
 

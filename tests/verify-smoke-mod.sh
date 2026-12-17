@@ -63,7 +63,7 @@ require "tests/start-dsp-profile.sh" "$smoke_readme" "Smoke README must document
 require "tests/verify-smoke-evidence.sh" "$smoke_readme" "Smoke README must document the log evidence checker."
 require "DSPCore.SmokeMod.dll" "$smoke_readme" "Smoke README must document the plugin DLL."
 require "DSPCore.SmokeMod.dll" "$install_script" "Install helper must copy the smoke plugin."
-require "DSPCore.NebulaAdapter.dll" "$install_script" "Install helper must copy the optional Nebula adapter when built."
+require "DSPCore.NebulaAdapter.bridge" "$install_script" "Install helper must copy the lazy-loaded Nebula bridge when built."
 require "NebulaMultiplayerMod" "$nebula_profile_script" "Nebula profile checker must require the real Nebula mod."
 require "require_no_disabled_dlls" "$nebula_profile_script" "Nebula profile checker must reject disabled dependency DLLs."
 require "accepted=True, hasTransport=True" "$nebula_evidence_script" "Nebula evidence checker must require accepted sends on the client."

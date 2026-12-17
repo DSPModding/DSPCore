@@ -9,6 +9,9 @@ if grep -R --include='*.csproj' -n 'NebulaAPI' "$repo_root/DSPCore" >/dev/null; 
 fi
 
 grep -qF 'internal static class MultiplayerRuntime' "$repo_root/DSPCore/Systems/Multiplayer/MultiplayerRuntime.cs"
+grep -qF 'internal static class NebulaBridgeLoader' "$repo_root/DSPCore/Systems/Multiplayer/NebulaBridgeLoader.cs"
+grep -qF 'NebulaBridgeLoader.TryActivate(Logger);' "$repo_root/DSPCore/Systems/Foundation/Lifecycle/DSPCorePlugin.cs"
+grep -qF 'NebulaBridgeLoader.TryDeactivate();' "$repo_root/DSPCore/Systems/Foundation/Lifecycle/DSPCorePlugin.cs"
 
 grep -q '<Reference Include="NebulaAPI">' "$repo_root/DSPCore.NebulaAdapter/DSPCore.NebulaAdapter.csproj"
 grep -q '<ProjectReference Include="..\\DSPCore\\DSPCore.csproj" Private="false" />' "$repo_root/DSPCore.NebulaAdapter/DSPCore.NebulaAdapter.csproj"
@@ -25,6 +28,8 @@ grep -q 'Multiplayer.ImportPlanetData(packet.Id, packet.PlanetId, packet.Payload
 
 plugin="$repo_root/DSPCore.NebulaAdapter/DSPCoreNebulaAdapterPlugin.cs"
 grep -qF 'IMultiplayerModWithSettings' "$plugin"
+grep -qF 'TryActivateBridge' "$plugin"
+grep -qF 'TryDeactivateBridge' "$plugin"
 grep -qF 'NebulaProtoIdHandshake.Version' "$plugin"
 grep -qF 'NebulaProtoIdHandshake.Matches' "$plugin"
 grep -qF 'NebulaProtoIdHandshake.Export' "$plugin"

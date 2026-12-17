@@ -29,5 +29,5 @@ copy_file "$repo_root/DSPCore.Preloader/bin/Debug/DSPCore.Preloader.dll" "$profi
 copy_file "$repo_root/tests/DSPCore.SmokeMod/bin/Debug/DSPCore.SmokeMod.dll" "$profile_dir/BepInEx/plugins/DSPCore.SmokeMod/DSPCore.SmokeMod.dll"
 
 if [[ -f "$repo_root/DSPCore.NebulaAdapter/bin/Debug/DSPCore.NebulaAdapter.dll" ]]; then
-    copy_file "$repo_root/DSPCore.NebulaAdapter/bin/Debug/DSPCore.NebulaAdapter.dll" "$profile_dir/BepInEx/plugins/DSPCore/DSPCore.NebulaAdapter.dll"
+    copy_file "$repo_root/DSPCore.NebulaAdapter/bin/Debug/DSPCore.NebulaAdapter.dll" "$profile_dir/BepInEx/plugins/DSPCore/bridges/DSPCore.NebulaAdapter.bridge"
 fi

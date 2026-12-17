@@ -1,64 +1,86 @@
 using System;
 using System.IO;
 using System.Reflection;
-using BepInEx;
 using BepInEx.Logging;
-using NebulaAPI.Interfaces;
 using NebulaAPI;
+using NebulaAPI.Interfaces;
 
 namespace DSPCore.NebulaAdapter;
 
 /// <summary>
-/// DSPCore 的 Nebula 适配器入口。
-/// Nebula adapter entry point for DSPCore.
+/// DSPCore 内置的条件懒加载 Nebula 适配器入口。
+/// Conditional lazy-loaded Nebula adapter entry point bundled inside DSPCore.
 /// </summary>
-[BepInPlugin(PluginGuid, PluginName, PluginVersion)]
-[BepInDependency(DSPCorePlugin.PluginGuid, BepInDependency.DependencyFlags.HardDependency)]
-[BepInDependency(NebulaModAPI.API_GUID, BepInDependency.DependencyFlags.HardDependency)]
-[BepInDependency(NebulaModAPI.NEBULA_MODID, BepInDependency.DependencyFlags.SoftDependency)]
-public sealed class DSPCoreNebulaAdapterPlugin : BaseUnityPlugin, IMultiplayerModWithSettings
+public sealed class DSPCoreNebulaAdapterPlugin
 {
     /// <summary>
-    /// DSPCore Nebula 适配器的 BepInEx GUID。
-    /// BepInEx GUID for the DSPCore Nebula adapter.
+    /// DSPCore Nebula 适配器的握手与注册 GUID。
+    /// Handshake and registration GUID for the DSPCore Nebula adapter.
     /// </summary>
     public const string PluginGuid = "org.dspmodding.dspcore.nebula-adapter";
 
     /// <summary>
-    /// DSPCore Nebula 适配器的 BepInEx 名称。
-    /// BepInEx name for the DSPCore Nebula adapter.
+    /// DSPCore Nebula 适配器名称。
+    /// Name of the DSPCore Nebula adapter.
     /// </summary>
     public const string PluginName = "DSPCore.NebulaAdapter";
 
     /// <summary>
     /// DSPCore Nebula 适配器版本。
-    /// DSPCore Nebula adapter version.
+    /// Version of the DSPCore Nebula adapter.
     /// </summary>
     public const string PluginVersion = DspCore.Version;
 
     private static NebulaMultiplayerTransport? activeTransport;
-    private static bool embeddedRegistered;
-    private NebulaMultiplayerTransport? ownedTransport;
+    private static IMultiplayerModWithSettings? registeredHandshake;
 
-    /// <summary>返回含稳定身份协议和映射摘要的版本号。Returns the version with the identity protocol and mapping digest.</summary>
-    public string Version => NebulaProtoIdHandshake.Version(DspCore.Version, ProtoIds.GetSnapshot());
-
-    /// <summary>仅接受框架版本、协议和映射都一致的客户端。Accepts clients with matching framework versions, protocols and mappings.</summary>
-    public bool CheckVersion(string hostVersion, string clientVersion) =>
-        CheckVersionCore(Logger, Version, hostVersion, clientVersion);
-
-    /// <summary>发送带长度前缀的完整身份快照。Sends the full length-prefixed identity snapshot.</summary>
-    public void Export(BinaryWriter w) => NebulaProtoIdHandshake.Export(w, ProtoIds.GetSnapshot());
-
-    /// <summary>校验主机映射并报告差异。Validates the host mapping and reports differences.</summary>
-    public void Import(BinaryReader r) => ImportCore(Logger, r);
-
-    /// <summary>供整合版 Nebula 在检测到 DSPCore 时按需激活内嵌桥接，避免重复注册。Activates the embedded bridge on demand when Nebula detects DSPCore without double registration.</summary>
-    public static bool TryActivateEmbeddedBridge(ManualLogSource logger)
+    /// <summary>
+    /// 由 DSPCore 在检测到 NebulaAPI 后按需懒加载并激活传输层与握手校验。
+    /// Lazily activates transport and handshake validation when DSPCore detects NebulaAPI.
+    /// </summary>
+    public static bool TryActivateBridge(ManualLogSource logger)
     {
         if (logger == null) throw new ArgumentNullException(nameof(logger));
         if (activeTransport != null) return false;
 
+        TryRegisterHandshake(logger);
+        ActivateTransport(logger);
+        logger.LogInfo("DSPCore Nebula bridge is initialized.");
+        return true;
+    }
+
+    /// <summary>
+    /// 卸载 DSPCore 懒加载的 Nebula 传输层与握手注册。
+    /// Detaches the lazy-loaded Nebula transport and handshake registration.
+    /// </summary>
+    public static bool TryDeactivateBridge()
+    {
+        var transport = activeTransport;
+        var handshake = registeredHandshake;
+        if (transport == null && handshake == null) return false;
+
+        if (handshake != null)
+        {
+            TryUnregisterHandshake(handshake);
+            registeredHandshake = null;
+        }
+
+        if (transport != null)
+        {
+            DetachTransport(transport);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// 兼容旧调用名的桥接激活入口，转发至 <see cref="TryActivateBridge"/>。
+    /// Compatibility alias forwarding to <see cref="TryActivateBridge"/>.
+    /// </summary>
+    public static bool TryActivateEmbeddedBridge(ManualLogSource logger) => TryActivateBridge(logger);
+
+    private static void TryRegisterHandshake(ManualLogSource logger)
+    {
         var registerMethod = typeof(NebulaModAPI).GetMethod(
             "RegisterMultiplayerMod",
             BindingFlags.Public | BindingFlags.Static,
@@ -67,41 +89,31 @@ public sealed class DSPCoreNebulaAdapterPlugin : BaseUnityPlugin, IMultiplayerMo
             null);
         if (registerMethod == null)
         {
-            logger.LogWarning("NebulaAPI does not expose RegisterMultiplayerMod; skipping embedded DSPCore bridge.");
-            return false;
-        }
-
-        var bridge = new EmbeddedHandshakeMod(logger);
-        var registered = registerMethod.Invoke(null, new object[] { PluginGuid, bridge }) is bool ok && ok;
-        if (!registered)
-        {
-            logger.LogWarning("DSPCore Nebula handshake GUID is already registered; skipping embedded bridge.");
-            return false;
-        }
-
-        embeddedRegistered = true;
-        ActivateTransport(logger);
-        logger.LogInfo("DSPCore embedded Nebula bridge is initialized.");
-        return true;
-    }
-
-    private void Awake()
-    {
-        if (activeTransport != null)
-        {
-            Logger.LogInfo("DSPCore Nebula bridge is already active; standalone plugin skipped duplicate activation.");
+            logger.LogInfo("NebulaAPI does not expose RegisterMultiplayerMod; DSPCore transport is active without runtime handshake registration.");
             return;
         }
 
-        ownedTransport = ActivateTransport(Logger);
-        Logger.LogInfo("DSPCore Nebula adapter is initialized.");
+        var bridge = new BridgeHandshakeMod(logger);
+        var registered = registerMethod.Invoke(null, new object[] { PluginGuid, bridge }) is bool ok && ok;
+        if (registered)
+        {
+            registeredHandshake = bridge;
+        }
+        else
+        {
+            logger.LogWarning("DSPCore Nebula handshake GUID is already registered; skipping duplicate handshake registration.");
+        }
     }
 
-    private void OnDestroy()
+    private static void TryUnregisterHandshake(IMultiplayerModWithSettings handshake)
     {
-        if (ownedTransport == null || embeddedRegistered) return;
-        DetachTransport(ownedTransport);
-        ownedTransport = null;
+        var unregisterMethod = typeof(NebulaModAPI).GetMethod(
+            "UnregisterMultiplayerMod",
+            BindingFlags.Public | BindingFlags.Static,
+            null,
+            new[] { typeof(string), typeof(IMultiplayerMod) },
+            null);
+        unregisterMethod?.Invoke(null, new object[] { PluginGuid, handshake });
     }
 
     private static NebulaMultiplayerTransport ActivateTransport(ManualLogSource logger)
@@ -176,7 +188,7 @@ public sealed class DSPCoreNebulaAdapterPlugin : BaseUnityPlugin, IMultiplayerMo
         Multiplayer.NotifyPlayerJoined(data.PlayerId);
     }
 
-    private sealed class EmbeddedHandshakeMod(ManualLogSource logger) : IMultiplayerModWithSettings
+    private sealed class BridgeHandshakeMod(ManualLogSource logger) : IMultiplayerModWithSettings
     {
         public string Version => NebulaProtoIdHandshake.Version(DspCore.Version, ProtoIds.GetSnapshot());
         public bool CheckVersion(string hostVersion, string clientVersion) =>

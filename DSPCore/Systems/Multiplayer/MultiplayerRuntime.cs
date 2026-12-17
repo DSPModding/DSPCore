@@ -19,9 +19,15 @@ internal static class MultiplayerRuntime
 
     public static void Initialize()
     {
-        IsNebulaAvailable = Chainloader.PluginInfos.Keys.Any(key => key.Contains("nebula") || key.Contains("Nebula"));
+        RefreshNebulaAvailability();
         MultiplayerInventoryRuntime.Initialize();
         MultiplayerPragmaticRuntime.Initialize();
+    }
+
+    internal static void RefreshNebulaAvailability()
+    {
+        IsNebulaAvailable = transport != null
+            || Chainloader.PluginInfos.Keys.Any(key => key.Contains("nebula") || key.Contains("Nebula"));
     }
 
     internal static void Update()
@@ -33,6 +39,7 @@ internal static class MultiplayerRuntime
     public static void RegisterTransport(IMultiplayerTransport newTransport)
     {
         transport = newTransport;
+        IsNebulaAvailable = true;
         DspCore.Logger?.LogInfo($"DSPCore multiplayer transport registered: {newTransport.GetType().FullName}");
     }
 

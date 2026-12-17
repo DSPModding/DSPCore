@@ -87,7 +87,7 @@ Adapters can also use `TryGetPacket(...)`, `TryGetHostRelay(...)`, and `TryGetPl
 
 ## Checking proto IDs before joining
 
-When both peers use `DSPCore.NebulaAdapter`, Nebula first compares the DSPCore version, snapshot protocol and SHA-256 mapping digest. Any mismatch rejects the connection. Only version strings are available at this stage. Check the installed mods, configuration and `StableProtoIds.tsv`.
+When both peers have DSPCore and Nebula installed (DSPCore automatically lazy-loads its bundled `bridges/DSPCore.NebulaAdapter.bridge`), Nebula first compares the DSPCore version, snapshot protocol and SHA-256 mapping digest. Any mismatch rejects the connection. Only version strings are available at this stage. Check the installed mods, configuration and `StableProtoIds.tsv`.
 
 After version negotiation the adapter writes a 32-bit byte length followed by the full `ProtoIds.GetSnapshot()` payload, capped at 16 MiB. The client uses `ProtoIds.Compare(remote)` to verify the settings. On failure it logs the total and the first 32 identity, ID, range or binding differences and throws. Local assignments remain unchanged. Other transports can use `ProtoIdSnapshot.Write`, `Read` and `Compare` directly without Nebula types.
 

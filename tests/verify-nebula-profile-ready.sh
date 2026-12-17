@@ -61,7 +61,7 @@ require_no_disabled_dlls() {
 nebula_mod_dir="$profile/BepInEx/plugins/nebula-NebulaMultiplayerMod"
 
 require_file "$profile/BepInEx/plugins/DSPCore/DSPCore.dll" "DSPCore main plugin must be installed."
-require_file "$profile/BepInEx/plugins/DSPCore/DSPCore.NebulaAdapter.dll" "DSPCore Nebula adapter must be installed."
+require_file "$profile/BepInEx/plugins/DSPCore/bridges/DSPCore.NebulaAdapter.bridge" "DSPCore lazy-loaded Nebula bridge must be installed."
 require_file "$profile/BepInEx/plugins/DSPCore.SmokeMod/DSPCore.SmokeMod.dll" "DSPCore smoke plugin must be installed."
 require_file "$profile/BepInEx/plugins/nebula-NebulaMultiplayerModApi/NebulaAPI.dll" "Nebula Multiplayer Mod API must be enabled."
 require_dir "$nebula_mod_dir" "Nebula Multiplayer Mod plugin directory must exist."

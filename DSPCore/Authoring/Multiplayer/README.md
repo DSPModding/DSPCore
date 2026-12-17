@@ -6,7 +6,7 @@ Nebula 仅允许活动主机调用 `SendPacketToPlayer` 和 `SendPacketToOthers`
 
 卸载时用原委托调用 `OffSessionChanged`、`OffPlayerJoined` 或 `OffPlayerLeft`。每次移除一个匹配订阅，成功返回 `true`。通知开始时已取得的回调快照仍执行完毕。跨线程读取角色和玩家编号时，先保存一份 `Multiplayer.Session` 快照。
 
-Multiplayer 模块提供软联机声明和发送抽象，不让 DSPCore 主项目硬依赖 Nebula。运行时会通过 BepInEx 已加载插件列表检测 Nebula，并允许模组注册 packet、本地主机转发、星球数据请求和客户端缺失存档初始化边界。真实 Nebula 传输由独立 `DSPCore.NebulaAdapter` 项目接入。
+Multiplayer 模块提供软联机声明和发送抽象，不让 DSPCore 主程序集硬依赖 Nebula。运行时会检测已加载的 Nebula，并按需条件懒加载 DSPCore 包内自带的 `bridges/DSPCore.NebulaAdapter.bridge`（由 `DSPCore.NebulaAdapter` 项目构建），无 Nebula 时零加载、零依赖。
 
 ## 这个模块带来什么便利
 
@@ -87,7 +87,7 @@ if (Multiplayer.TryExportPlanetData("com.example.planet-state", planetId, out by
 
 ## 入房前核对原型编号
 
-双方安装独立的 `DSPCore.NebulaAdapter` 后，Nebula 先核对 DSPCore 版本、快照协议和 SHA-256 映射摘要。任何一项不一致都会拒绝连接。此时双方只交换过版本字符串，请先核对模组、配置和 `StableProtoIds.tsv`。
+双方安装 DSPCore 与 Nebula 后（DSPCore 内置的 `DSPCore.NebulaAdapter.bridge` 会自动按需懒加载），Nebula 先核对 DSPCore 版本、快照协议和 SHA-256 映射摘要。任何一项不一致都会拒绝连接。此时双方只交换过版本字符串，请先核对模组、配置和 `StableProtoIds.tsv`。
 
 版本通过后，适配器在设置流中写入 32 位字节长度和 `ProtoIds.GetSnapshot()` 的完整内容，最大 16 MiB。客户端用 `ProtoIds.Compare(remote)` 复核，失败时记录差异总数和前 32 项身份、编号、连续段或绑定差异并抛出异常。客户端保留本地分配。其他联机实现可直接使用 `ProtoIdSnapshot.Write`、`Read` 和 `Compare`，主框架只依赖自己的快照类型。
 

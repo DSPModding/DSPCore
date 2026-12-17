@@ -7,8 +7,7 @@
 
 | 项目 | 说明 |
 | --- | --- |
-| Thunderstore 基础包 | `DSPModding-DSPCore`（含 `plugins/DSPCore/DSPCore.dll` 与 `patchers/DSPCore.Preloader.dll`） |
-| 可选联机适配器包 | `DSPModding-DSPCore_NebulaAdapter`（依赖 `DSPCore` 与 `nebula-NebulaMultiplayerModApi`） |
+| Thunderstore 发布包 | `DSPModding-DSPCore`（单包内置 `patchers/DSPCore.Preloader.dll`、`plugins/DSPCore/DSPCore.dll` 与条件懒加载 `plugins/DSPCore/bridges/DSPCore.NebulaAdapter.bridge`） |
 | 根命名空间 | `DSPCore` |
 | 目标框架 | `.NET Framework 4.7.2`（`net472`） |
 
@@ -30,7 +29,7 @@
 ### 安装
 
 1. 通过 r2modman / Thunderstore 安装 `DSPModding-DSPCore`。
-2. 如需搭配 Nebula 多人联机使用支持 DSPCore 联机协议的模组，再额外安装 `DSPModding-DSPCore_NebulaAdapter`（单机玩家无需安装）。
+2. 如需多人联机，额外安装 Nebula 联机包即可；DSPCore 会在检测到 Nebula 时自动懒加载内置的 `DSPCore.NebulaAdapter.bridge`（单机不加载，零依赖、零报错）。
 
 ### 玩家可见功能
 
@@ -329,7 +328,7 @@ DSPCore.sln
 
 **明确边界**：
 - **不做 UI 业务页面**：`UI` 模块仅提供通用窗口、控件、布局与卡片脚手架，不包含具体业务面板或玩家便利功能（如 RecipeFinder、FreeMechaCustom 等）。
-- **主包零 Nebula 硬引用**：Nebula 传输严格隔离在可选包 `DSPModding-DSPCore_NebulaAdapter` 中。
+- **主程序集零 Nebula 硬引用 + 单包条件懒加载**：`DSPCore.dll` 不硬引用 `NebulaAPI`，Nebula 传输隔离在包内 `bridges/DSPCore.NebulaAdapter.bridge` 中，仅在检测到 Nebula 时由 `DSPCorePlugin` 按需加载。
 - **不向 `EntityData` 注入字段**：确保全星区实体数组 `entityPool[]` 零内存膨胀且保持纯值类型（GC 零扫描）。
 - **选择器行列自动计算**：由运行时统计全部相关 `GridIndex` 动态扩展，模组无需也不能单独声明选择器尺寸；自建且不复用原版 picker 的第三方界面需独立 adapter。
 
@@ -367,8 +366,7 @@ tests/verify-multiplayer-adapter-boundaries.sh
 ```
 
 输出产物位于 `artifacts/thunderstore/`：
-- `DSPModding-DSPCore-<version>.zip`（不含 `DSPCore.NebulaAdapter.dll` 与 `SmokeMod`）
-- `DSPModding-DSPCore_NebulaAdapter-<version>.zip`
+- `DSPModding-DSPCore-<version>.zip`（内置 `Preloader`、`DSPCore.dll` 与条件懒加载 `bridges/DSPCore.NebulaAdapter.bridge`，不含 `SmokeMod`）
 
 ### 4. 游戏内实机与 Nebula 双端验收
 
