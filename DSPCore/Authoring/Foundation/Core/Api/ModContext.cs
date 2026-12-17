@@ -38,6 +38,36 @@ public sealed partial class ModContext
     /// </summary>
     public string Guid { get; }
 
+    /// <summary>
+    /// 指定当前模组在 DSPCore 界面（如「模组开局设定」「模组设置」）中显示的友好名称或本地化键。
+    /// Sets the display name or localization key shown for this mod across DSPCore UI surfaces such as Mod Start Options and Mod Settings.
+    /// </summary>
+    /// <param name="displayName">模组显示名称或本地化键。Mod display name or localization key.</param>
+    /// <returns>当前模组上下文以支持链式调用。Current mod context for fluent chaining.</returns>
+    public ModContext SetDisplayName(string displayName)
+    {
+        ModDisplayNameRegistry.Register(Guid, displayName);
+        return this;
+    }
+
+    /// <summary>
+    /// 一次性指定当前模组的中英文双语显示名称，自动注册本地化词条并供所有 DSPCore 界面复用。
+    /// Sets bilingual Simplified Chinese and English display names for this mod and registers them for reuse across all DSPCore UI surfaces.
+    /// </summary>
+    /// <param name="zhCN">简体中文名称。Simplified Chinese display name.</param>
+    /// <param name="enUS">英文名称。English display name.</param>
+    /// <returns>当前模组上下文以支持链式调用。Current mod context for fluent chaining.</returns>
+    public ModContext SetDisplayName(string zhCN, string enUS)
+    {
+        if (string.IsNullOrWhiteSpace(zhCN)) throw new ArgumentException("Chinese display name cannot be empty.", nameof(zhCN));
+        if (string.IsNullOrWhiteSpace(enUS)) throw new ArgumentException("English display name cannot be empty.", nameof(enUS));
+
+        var key = Guid + ".__displayName";
+        Text(key, zhCN.Trim(), enUS.Trim());
+        ModDisplayNameRegistry.Register(Guid, key);
+        return this;
+    }
+
     /// <summary>为当前模组声明独占域和兼容模组。Claims an exclusive domain and lists compatible mods for this mod.</summary>
     public void ClaimExclusiveDomain(string domainId, string? reason = null, params string[] compatibleModGuids) =>
         DspCore.Diagnostics.ClaimExclusiveDomain(Guid, domainId, reason, compatibleModGuids);
@@ -310,6 +340,15 @@ public sealed partial class ModContext
     {
         var resolvedPageId = string.IsNullOrWhiteSpace(pageId) ? Guid + ".settings" : pageId!.Trim();
         return Options.Page(resolvedPageId, Guid, title, order);
+    }
+
+    /// <summary>
+    /// 使用当前模组已声明的显示名称注册一个设置页，并返回绑定到模组独立 .cfg 文件的配置分区上下文。
+    /// Registers an option page using the mod's declared display name and returns a section bound to the mod's own .cfg file.
+    /// </summary>
+    public OptionSection OptionsSection(string section, int pageOrder = 0, string? pageId = null)
+    {
+        return OptionsSection(section, ModDisplayNameRegistry.Resolve(Guid), pageOrder, pageId);
     }
 
     /// <summary>

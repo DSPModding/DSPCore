@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using static DSPCore.UiRectTransformUtils;
 
 namespace DSPCore;
 
@@ -9,20 +10,50 @@ internal static class NewGameUiProjection
 {
     private const string StretchPath = "UI Root/Overlay Canvas/Galaxy Select/setting-group/stretch-transform";
     private const string TemplateName = "sandbox-mode";
+    private const string EntryRowName = "dspcore-newgame-entry";
+    private const string SubPageObjectName = "dspcore-newgame-subpage";
     private const float RowSpacing = 36f;
 
+    private const float PanelWidth = 920f;
+    private const float PanelHeight = 640f;
+    private const float HeaderHeight = 72f;
+    private const float FooterHeight = 56f;
+    private const float SectionGap = 14f;
+    private const float ScrollPadX = 16f;
+    private const float ScrollPadY = 14f;
+    private const float GroupGap = 12f;
+    private const float GroupHeaderHeight = 36f;
+    private const float GroupBottomPad = 10f;
+    private const float OptionTitleHeight = 28f;
+    private const float OptionTipLineHeight = 18f;
+    private const float OptionVerticalPad = 14f;
+
+    private static readonly Color BackdropColor = new(0.02f, 0.04f, 0.07f, 0.84f);
+    private static readonly Color OptionDividerColor = new(1f, 1f, 1f, 0.08f);
+
     private static readonly Dictionary<string, UIToggle> ToggleByOptionId = new(StringComparer.Ordinal);
-    private static readonly List<GameObject> InjectedRows = new();
     private static readonly Dictionary<Transform, Vector3> OriginalPositions = new();
+    private static readonly Dictionary<GameObject, bool> HiddenVanillaGroups = new();
+
+    private static GameObject? entryRow;
+    private static Text? entryButtonText;
+    private static GameObject? subPageRoot;
+    private static Text? subPageSummaryText;
+    private static GameObject? cachedCheckboxTemplate;
     private static bool syncing;
+
+    internal static bool IsSubPageOpen => subPageRoot != null && subPageRoot.activeSelf;
 
     internal static void Rebuild(UIGalaxySelect galaxySelect)
     {
-        ClearInjectedRows();
+        CloseSubPage(galaxySelect);
+        DestroySubPage();
+        ClearInjectedEntry();
+
         if (galaxySelect == null) return;
 
-        var states = NewGameRuntime.GetToggleStates();
-        if (states.Length == 0) return;
+        var groups = NewGameRuntime.GetModGroups();
+        if (groups.Length == 0) return;
 
         var template = FindTemplate(galaxySelect);
         if (template == null || template.transform.parent == null)
@@ -31,31 +62,33 @@ internal static class NewGameUiProjection
             return;
         }
 
+        cachedCheckboxTemplate = template;
+
         var parent = template.transform.parent;
         var templateIndex = template.transform.GetSiblingIndex();
         var templatePosition = template.transform.localPosition;
 
-        for (var i = 0; i < states.Length; i++)
-        {
-            var row = CreateRow(template, parent, states[i], templatePosition, i);
-            if (row != null) InjectedRows.Add(row);
-        }
-
-        var inserted = InjectedRows.Count;
-        if (inserted == 0) return;
+        entryRow = CreateEntryRow(galaxySelect, template, parent, templatePosition);
+        if (entryRow == null) return;
 
         for (var i = templateIndex + 1; i < parent.childCount; i++)
         {
             var child = parent.GetChild(i);
-            if (child == null || InjectedRows.Contains(child.gameObject)) continue;
+            if (child == null || child.gameObject == entryRow) continue;
             OriginalPositions[child] = child.localPosition;
-            child.localPosition += new Vector3(0f, -RowSpacing * inserted, 0f);
+            child.localPosition += new Vector3(0f, -RowSpacing, 0f);
         }
+
+        UpdateEntryButtonLabel();
     }
 
     internal static void Sync(UIGalaxySelect galaxySelect)
     {
-        if (galaxySelect == null || ToggleByOptionId.Count == 0) return;
+        if (galaxySelect == null) return;
+
+        UpdateEntryButtonLabel();
+
+        if (ToggleByOptionId.Count == 0) return;
 
         syncing = true;
         try
@@ -73,62 +106,632 @@ internal static class NewGameUiProjection
         {
             syncing = false;
         }
+
+        UpdateSubPageSummary();
     }
 
-    private static GameObject? CreateRow(GameObject template, Transform parent, NewGameToggleState state, Vector3 templatePosition, int index)
+    internal static void OpenSubPage(UIGalaxySelect galaxySelect)
+    {
+        if (galaxySelect == null) return;
+
+        if (galaxySelect.uiCombat != null && galaxySelect.uiCombat.active)
+        {
+            galaxySelect.uiCombat._Close();
+        }
+
+        DestroySubPage();
+        subPageRoot = BuildSubPage(galaxySelect);
+        if (subPageRoot == null) return;
+
+        HideVanillaGroups(galaxySelect);
+        subPageRoot.transform.SetAsLastSibling();
+        subPageRoot.SetActive(true);
+        Sync(galaxySelect);
+    }
+
+    internal static void CloseSubPage(UIGalaxySelect? galaxySelect)
+    {
+        if (subPageRoot != null)
+        {
+            subPageRoot.SetActive(false);
+        }
+
+        RestoreVanillaGroups();
+        if (galaxySelect != null)
+        {
+            UpdateEntryButtonLabel();
+        }
+    }
+
+    private static GameObject? CreateEntryRow(UIGalaxySelect galaxySelect, GameObject template, Transform parent, Vector3 templatePosition)
     {
         var clone = UnityEngine.Object.Instantiate(template, parent, false);
         if (clone == null) return null;
 
-        clone.name = "dspcore-newgame-" + state.Id;
+        clone.name = EntryRowName;
         clone.SetActive(true);
+        clone.transform.localPosition = new Vector3(templatePosition.x, templatePosition.y - RowSpacing, templatePosition.z);
 
-        var localizer = clone.GetComponent<Localizer>();
-        if (localizer != null) UnityEngine.Object.DestroyImmediate(localizer);
-
-        var title = ModResources.Translate(state.Title, fallback: state.Title);
-        var tip = ModResources.Translate(state.Tip, fallback: state.Tip);
+        StripLocalizers(clone);
 
         var label = clone.GetComponent<Text>();
-        if (label != null) label.text = title;
-
-        var button = clone.GetComponentInChildren<UIButton>(true);
-        if (button != null)
+        if (label != null)
         {
-            button.tips.tipTitle = title;
-            button.tips.tipText = tip;
+            label.text = LocalizedText("模组开局设定", "Mod Start Options");
         }
 
-        var toggle = clone.GetComponentInChildren<UIToggle>(true);
-        if (toggle == null || toggle.toggle == null)
+        var tipButton = clone.GetComponentInChildren<UIButton>(true);
+        if (tipButton != null)
         {
-            DspCore.Logger?.LogWarning("DSPCore new-game option " + state.Id + " could not resolve its UIToggle component.");
+            tipButton.tips.tipTitle = LocalizedText("模组开局设定", "Mod Start Options");
+            tipButton.tips.tipText = LocalizedText(
+                "点击右侧按钮进入独立子页面，按模组分组配置所有模组的新存档开局设定。",
+                "Click the button on the right to open the dedicated sub-page and configure each mod's new-game options independently.");
+        }
+
+        // 隐藏克隆自 sandbox-mode 的勾选框，改放与黑雾详情同款的跳转按钮。
+        RectTransform? checkboxRect = null;
+        var clonedToggle = clone.GetComponentInChildren<UIToggle>(true);
+        if (clonedToggle != null)
+        {
+            checkboxRect = clonedToggle.transform as RectTransform;
+            clonedToggle.gameObject.SetActive(false);
+        }
+
+        var entryButton = CreateNativeButton(galaxySelect, clone.transform, "dspcore-newgame-entry-btn", string.Empty, () => OpenSubPage(galaxySelect));
+        if (entryButton == null)
+        {
             UnityEngine.Object.DestroyImmediate(clone);
             return null;
         }
 
-        // 克隆会带上原版沙盒开关的持久监听，先移除再绑定本选项。
-        toggle.toggle.onValueChanged = new Toggle.ToggleEvent();
-        syncing = true;
-        try
-        {
-            toggle.isOn = state.Value;
-        }
-        finally
-        {
-            syncing = false;
-        }
-
-        var optionId = state.Id;
-        toggle.toggle.onValueChanged.AddListener(value =>
-        {
-            if (syncing) return;
-            NewGameRuntime.SetEnabled(optionId, value);
-        });
-
-        ToggleByOptionId[optionId] = toggle;
-        clone.transform.localPosition = new Vector3(templatePosition.x, templatePosition.y - RowSpacing * (index + 1), templatePosition.z);
+        PositionEntryButton(galaxySelect, template, clone, checkboxRect, entryButton);
+        entryButtonText = entryButton.GetComponentInChildren<Text>(true);
         return clone;
+    }
+
+    private static void PositionEntryButton(
+        UIGalaxySelect galaxySelect,
+        GameObject template,
+        GameObject row,
+        RectTransform? checkboxRect,
+        UIButton entryButton)
+    {
+        if (entryButton.transform is not RectTransform btnRect) return;
+
+        var sourceBtn = galaxySelect.darkFogDetailBtn;
+        var sourceRect = sourceBtn != null ? sourceBtn.transform as RectTransform : null;
+        var targetWidth = Mathf.Max(sourceRect != null ? sourceRect.sizeDelta.x : 164f, 168f);
+        var targetHeight = sourceRect != null && sourceRect.sizeDelta.y > 10f ? sourceRect.sizeDelta.y : 28f;
+
+        if (sourceRect != null && sourceRect.parent != null && sourceRect.parent != template.transform.parent)
+        {
+            // darkFogDetailBtn 是 DF-toggle 的子节点，与 sandbox-mode 同坐标系。
+            btnRect.anchorMin = sourceRect.anchorMin;
+            btnRect.anchorMax = sourceRect.anchorMax;
+            btnRect.pivot = sourceRect.pivot;
+            btnRect.localScale = Vector3.one;
+            btnRect.sizeDelta = new Vector2(targetWidth, targetHeight);
+            btnRect.anchoredPosition = new Vector2(sourceRect.anchoredPosition.x, checkboxRect != null ? checkboxRect.anchoredPosition.y : sourceRect.anchoredPosition.y);
+            return;
+        }
+
+        if (checkboxRect != null)
+        {
+            btnRect.anchorMin = checkboxRect.anchorMin;
+            btnRect.anchorMax = checkboxRect.anchorMax;
+            btnRect.pivot = new Vector2(0f, 0.5f);
+            btnRect.localScale = Vector3.one;
+            btnRect.sizeDelta = new Vector2(targetWidth, targetHeight);
+            btnRect.anchoredPosition = new Vector2(checkboxRect.anchoredPosition.x, checkboxRect.anchoredPosition.y);
+            return;
+        }
+
+        btnRect.anchorMin = new Vector2(0f, 0.5f);
+        btnRect.anchorMax = new Vector2(0f, 0.5f);
+        btnRect.pivot = new Vector2(0f, 0.5f);
+        btnRect.localScale = Vector3.one;
+        btnRect.sizeDelta = new Vector2(targetWidth, targetHeight);
+        btnRect.anchoredPosition = new Vector2(128f, 0f);
+    }
+
+    private static GameObject? BuildSubPage(UIGalaxySelect galaxySelect)
+    {
+        var groups = NewGameRuntime.GetModGroups();
+        if (groups.Length == 0) return null;
+
+        ToggleByOptionId.Clear();
+
+        var rootObj = new GameObject(SubPageObjectName, typeof(RectTransform), typeof(Image));
+        var rootRect = rootObj.GetComponent<RectTransform>();
+        rootRect.SetParent(galaxySelect.transform, false);
+        rootRect.anchorMin = Vector2.zero;
+        rootRect.anchorMax = Vector2.one;
+        rootRect.offsetMin = Vector2.zero;
+        rootRect.offsetMax = Vector2.zero;
+        rootRect.localScale = Vector3.one;
+
+        var backdrop = rootObj.GetComponent<Image>();
+        backdrop.color = BackdropColor;
+        backdrop.raycastTarget = true;
+
+        var panelObj = new GameObject("newgame-panel", typeof(RectTransform));
+        var panelRect = panelObj.GetComponent<RectTransform>();
+        panelRect.SetParent(rootRect, false);
+        panelRect.anchorMin = new Vector2(0.5f, 0.5f);
+        panelRect.anchorMax = new Vector2(0.5f, 0.5f);
+        panelRect.pivot = new Vector2(0.5f, 0.5f);
+        panelRect.anchoredPosition = Vector2.zero;
+        panelRect.sizeDelta = new Vector2(PanelWidth, PanelHeight);
+        panelRect.localScale = Vector3.one;
+
+        var header = UiPageLayout.CreatePageHeader(
+            null!,
+            panelRect,
+            LocalizedText("模组开局设定", "Mod New-Game Settings"),
+            BuildSummaryText(groups),
+            "newgame-header",
+            PanelWidth,
+            HeaderHeight);
+        subPageSummaryText = header.Summary;
+
+        var bodyTop = HeaderHeight + SectionGap;
+        var bodyHeight = PanelHeight - HeaderHeight - FooterHeight - SectionGap * 2f;
+        var cardWidth = PanelWidth - ScrollPadX * 2f - 18f;
+
+        var groupMetrics = MeasureGroups(groups, cardWidth);
+        var contentHeight = ScrollPadY * 2f;
+        for (var i = 0; i < groupMetrics.Length; i++)
+        {
+            contentHeight += groupMetrics[i].TotalHeight;
+            if (i + 1 < groupMetrics.Length) contentHeight += GroupGap;
+        }
+
+        var scrollContent = UiPageLayout.CreateScrollableContentCard(
+            panelRect,
+            "newgame-scroll",
+            0f,
+            bodyTop,
+            PanelWidth,
+            bodyHeight,
+            contentHeight,
+            strong: false,
+            showScrollbar: true);
+
+        var cursorY = ScrollPadY;
+        for (var i = 0; i < groups.Length; i++)
+        {
+            var group = groups[i];
+            var metrics = groupMetrics[i];
+            BuildModGroupCard(galaxySelect, scrollContent, group, metrics, i, ScrollPadX, cursorY, cardWidth);
+            cursorY += metrics.TotalHeight + GroupGap;
+        }
+
+        UiPageLayout.ScrollToTop(scrollContent);
+
+        var footer = UiPageLayout.CreateFooterCard(panelRect, "newgame-footer", PanelHeight - FooterHeight, PanelWidth, FooterHeight);
+        UiPageLayout.AddCenteredText(
+            footer,
+            LocalizedText("按 Esc 或点击「返回」回到星系创建界面", "Press Esc or click Back to return to galaxy creation"),
+            UiPageLayout.HintFontSize,
+            UiTextTone.Muted,
+            TextAnchor.MiddleLeft,
+            20f,
+            0f,
+            520f,
+            FooterHeight,
+            "newgame-footer-hint",
+            wrap: false);
+
+        var resetButton = CreateNativeButton(
+            galaxySelect,
+            footer,
+            "newgame-reset-btn",
+            LocalizedText("恢复默认", "Reset Defaults"),
+            () =>
+            {
+                NewGameRuntime.ResetAllToDefaults();
+                Sync(galaxySelect);
+            });
+        if (resetButton != null && resetButton.transform is RectTransform resetRect)
+        {
+            NormalizeRectWithTopLeft(resetRect, PanelWidth - 20f - 136f - 12f - 136f, (FooterHeight - 34f) * 0.5f, footer);
+            resetRect.sizeDelta = new Vector2(136f, 34f);
+        }
+
+        var backButton = CreateNativeButton(
+            galaxySelect,
+            footer,
+            "newgame-back-btn",
+            LocalizedText("返回", "Back"),
+            () => CloseSubPage(galaxySelect));
+        if (backButton != null && backButton.transform is RectTransform backRect)
+        {
+            NormalizeRectWithTopLeft(backRect, PanelWidth - 20f - 136f, (FooterHeight - 34f) * 0.5f, footer);
+            backRect.sizeDelta = new Vector2(136f, 34f);
+        }
+
+        return rootObj;
+    }
+
+    private static void BuildModGroupCard(
+        UIGalaxySelect galaxySelect,
+        RectTransform scrollContent,
+        NewGameModGroup group,
+        GroupMetrics metrics,
+        int groupIndex,
+        float left,
+        float top,
+        float width)
+    {
+        var card = UiPageLayout.CreateContentCard(scrollContent, "mod-group-" + groupIndex, left, top, width, metrics.TotalHeight, strong: true);
+
+        var modTitle = ModResources.Translate(group.ModTitle, fallback: group.ModTitle);
+        UiPageLayout.AddCenteredText(
+            card,
+            modTitle,
+            16,
+            UiTextTone.Title,
+            TextAnchor.MiddleLeft,
+            18f,
+            4f,
+            width - 140f,
+            GroupHeaderHeight - 6f,
+            "mod-title-" + groupIndex,
+            wrap: false);
+
+        var countText = Localization.isZHCN
+            ? "共 " + group.Options.Length + " 项"
+            : group.Options.Length + (group.Options.Length == 1 ? " option" : " options");
+        UiPageLayout.AddCenteredText(
+            card,
+            countText,
+            UiPageLayout.HintFontSize,
+            UiTextTone.Muted,
+            TextAnchor.MiddleRight,
+            width - 128f,
+            4f,
+            110f,
+            GroupHeaderHeight - 6f,
+            "mod-count-" + groupIndex,
+            wrap: false);
+
+        CreateHorizontalLine(card, "mod-divider-" + groupIndex, 16f, GroupHeaderHeight - 1f, width - 32f, UiPageLayout.CardHeaderSeparatorColor);
+
+        var rowY = GroupHeaderHeight + 4f;
+        for (var i = 0; i < group.Options.Length; i++)
+        {
+            var option = group.Options[i];
+            var rowHeight = metrics.RowHeights[i];
+            BuildOptionRow(galaxySelect, card, option, i, rowY, width, rowHeight);
+
+            if (i + 1 < group.Options.Length)
+            {
+                CreateHorizontalLine(card, "opt-divider-" + i, 58f, rowY + rowHeight - 1f, width - 74f, OptionDividerColor);
+            }
+
+            rowY += rowHeight;
+        }
+    }
+
+    private static void BuildOptionRow(
+        UIGalaxySelect galaxySelect,
+        RectTransform card,
+        NewGameToggleState option,
+        int index,
+        float top,
+        float cardWidth,
+        float rowHeight)
+    {
+        var title = ModResources.Translate(option.Title, fallback: option.Title);
+        var tip = ModResources.Translate(option.Tip, fallback: option.Tip);
+        var optionId = option.Id;
+
+        var toggle = CreateCheckbox(card, "opt-toggle-" + index, 18f, top + 8f);
+        if (toggle != null && toggle.toggle != null)
+        {
+            syncing = true;
+            try
+            {
+                toggle.isOn = option.Value;
+            }
+            finally
+            {
+                syncing = false;
+            }
+
+            toggle.toggle.onValueChanged.AddListener(value =>
+            {
+                if (syncing) return;
+                NewGameRuntime.SetEnabled(optionId, value);
+                Sync(galaxySelect);
+            });
+            ToggleByOptionId[optionId] = toggle;
+        }
+
+        var textLeft = 58f;
+        var textWidth = cardWidth - textLeft - 20f;
+
+        var titleText = UiPageLayout.AddCenteredText(
+            card,
+            title,
+            15,
+            UiTextTone.Title,
+            TextAnchor.MiddleLeft,
+            textLeft,
+            top + 4f,
+            textWidth,
+            OptionTitleHeight,
+            "opt-title-" + index,
+            wrap: false);
+
+        // 点击整行标题也可切换对应开关，减少精准点小复选框的成本。
+        if (toggle != null && toggle.toggle != null && titleText != null)
+        {
+            titleText.raycastTarget = true;
+            var rowClick = titleText.gameObject.AddComponent<Button>();
+            rowClick.transition = Selectable.Transition.None;
+            rowClick.onClick.AddListener(() =>
+            {
+                if (toggle != null && toggle.toggle != null)
+                {
+                    toggle.isOn = !toggle.isOn;
+                }
+            });
+        }
+
+        if (!string.IsNullOrWhiteSpace(tip))
+        {
+            UiPageLayout.AddCenteredText(
+                card,
+                tip,
+                UiPageLayout.HintFontSize,
+                UiTextTone.Muted,
+                TextAnchor.UpperLeft,
+                textLeft,
+                top + OptionTitleHeight + 4f,
+                textWidth,
+                Mathf.Max(OptionTipLineHeight, rowHeight - OptionTitleHeight - 10f),
+                "opt-tip-" + index,
+                wrap: true);
+        }
+    }
+
+    private static UIToggle? CreateCheckbox(RectTransform parent, string objectName, float left, float top)
+    {
+        if (cachedCheckboxTemplate == null) return null;
+
+        var sourceToggle = cachedCheckboxTemplate.GetComponentInChildren<UIToggle>(true);
+        if (sourceToggle == null) return null;
+
+        var clone = UnityEngine.Object.Instantiate(sourceToggle.gameObject, parent, false);
+        if (clone == null) return null;
+
+        clone.name = objectName;
+        clone.SetActive(true);
+        StripLocalizers(clone);
+
+        if (clone.transform is RectTransform rect)
+        {
+            var size = rect.sizeDelta;
+            if (size.x < 16f || size.y < 16f) size = new Vector2(24f, 24f);
+            NormalizeRectWithTopLeft(rect, left, top, parent);
+            rect.sizeDelta = size;
+        }
+
+        var toggle = clone.GetComponent<UIToggle>();
+        if (toggle == null || toggle.toggle == null)
+        {
+            UnityEngine.Object.DestroyImmediate(clone);
+            return null;
+        }
+
+        // 移除克隆自原版沙盒开关的持久监听器。
+        toggle.toggle.onValueChanged = new Toggle.ToggleEvent();
+        return toggle;
+    }
+
+    private static UIButton? CreateNativeButton(
+        UIGalaxySelect galaxySelect,
+        Transform parent,
+        string objectName,
+        string labelText,
+        Action onClick)
+    {
+        var source = galaxySelect.darkFogDetailBtn;
+        if (source == null) return null;
+
+        var clone = UnityEngine.Object.Instantiate(source, parent, false);
+        if (clone == null) return null;
+
+        clone.gameObject.name = objectName;
+        clone.gameObject.SetActive(true);
+        StripLocalizers(clone.gameObject);
+
+        if (clone.button != null)
+        {
+            clone.button.onClick = new Button.ButtonClickedEvent();
+            clone.button.onClick.AddListener(() => onClick());
+        }
+        else
+        {
+            clone.onClick += _ => onClick();
+        }
+
+        clone.tips = new UIButton.TipSettings();
+
+        var text = clone.GetComponentInChildren<Text>(true);
+        if (text != null)
+        {
+            text.text = labelText;
+            text.resizeTextForBestFit = false;
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+        }
+
+        return clone;
+    }
+
+    private static void CreateHorizontalLine(RectTransform parent, string objectName, float left, float top, float width, Color color)
+    {
+        var obj = new GameObject(objectName, typeof(RectTransform), typeof(Image));
+        var rect = obj.GetComponent<RectTransform>();
+        NormalizeRectWithTopLeft(rect, left, top, parent);
+        rect.sizeDelta = new Vector2(width, 1f);
+
+        var img = obj.GetComponent<Image>();
+        img.color = color;
+        img.raycastTarget = false;
+    }
+
+    private static GroupMetrics[] MeasureGroups(NewGameModGroup[] groups, float cardWidth)
+    {
+        var textWidth = Mathf.Max(200f, cardWidth - 78f);
+        var result = new GroupMetrics[groups.Length];
+        for (var i = 0; i < groups.Length; i++)
+        {
+            var options = groups[i].Options;
+            var rowHeights = new float[options.Length];
+            var total = GroupHeaderHeight + 4f + GroupBottomPad;
+            for (var j = 0; j < options.Length; j++)
+            {
+                var tip = ModResources.Translate(options[j].Tip, fallback: options[j].Tip);
+                var rowHeight = MeasureOptionRowHeight(tip, textWidth);
+                rowHeights[j] = rowHeight;
+                total += rowHeight;
+            }
+
+            result[i] = new GroupMetrics(total, rowHeights);
+        }
+
+        return result;
+    }
+
+    private static float MeasureOptionRowHeight(string tip, float textWidth)
+    {
+        if (string.IsNullOrWhiteSpace(tip))
+        {
+            return OptionTitleHeight + OptionVerticalPad;
+        }
+
+        var lines = EstimateWrappedLineCount(tip, textWidth, UiPageLayout.HintFontSize);
+        return OptionTitleHeight + 6f + lines * OptionTipLineHeight + OptionVerticalPad;
+    }
+
+    private static int EstimateWrappedLineCount(string text, float maxWidth, int fontSize)
+    {
+        if (string.IsNullOrEmpty(text)) return 0;
+
+        var totalLines = 0;
+        var currentWidth = 0f;
+        var cjkAdvance = fontSize * 1.04f;
+        var asciiAdvance = fontSize * 0.58f;
+        var usableWidth = Mathf.Max(80f, maxWidth - 8f);
+
+        for (var i = 0; i < text.Length; i++)
+        {
+            var ch = text[i];
+            if (ch == '\r') continue;
+            if (ch == '\n')
+            {
+                totalLines++;
+                currentWidth = 0f;
+                continue;
+            }
+
+            var advance = ch > 127 ? cjkAdvance : asciiAdvance;
+            if (currentWidth + advance > usableWidth && currentWidth > 0f)
+            {
+                totalLines++;
+                currentWidth = advance;
+            }
+            else
+            {
+                currentWidth += advance;
+            }
+        }
+
+        return Math.Max(1, totalLines + 1);
+    }
+
+    private static void HideVanillaGroups(UIGalaxySelect galaxySelect)
+    {
+        HiddenVanillaGroups.Clear();
+        HideGroup(galaxySelect.settingGroupRect != null ? galaxySelect.settingGroupRect.gameObject : null);
+        HideGroup(galaxySelect.leftGroupRect != null ? galaxySelect.leftGroupRect.gameObject : null);
+        HideGroup(galaxySelect.rightGroupRect != null ? galaxySelect.rightGroupRect.gameObject : null);
+        HideGroup(galaxySelect.starNameGroupRect != null ? galaxySelect.starNameGroupRect.gameObject : null);
+        HideGroup(galaxySelect.startButtonRect != null ? galaxySelect.startButtonRect.gameObject : null);
+        HideGroup(galaxySelect.randBtnRect != null ? galaxySelect.randBtnRect.gameObject : null);
+        HideGroup(galaxySelect.backBtnRect != null ? galaxySelect.backBtnRect.gameObject : null);
+        HideGroup(galaxySelect.propertyRect != null ? galaxySelect.propertyRect.gameObject : null);
+        HideGroup(galaxySelect.difficultTipGroup);
+    }
+
+    private static void HideGroup(GameObject? target)
+    {
+        if (target == null || HiddenVanillaGroups.ContainsKey(target)) return;
+        HiddenVanillaGroups[target] = target.activeSelf;
+        if (target.activeSelf) target.SetActive(false);
+    }
+
+    private static void RestoreVanillaGroups()
+    {
+        foreach (var pair in HiddenVanillaGroups)
+        {
+            if (pair.Key != null) pair.Key.SetActive(pair.Value);
+        }
+
+        HiddenVanillaGroups.Clear();
+    }
+
+    private static void UpdateEntryButtonLabel()
+    {
+        if (entryButtonText == null) return;
+
+        var enabled = NewGameRuntime.CountEnabled();
+        if (Localization.isZHCN)
+        {
+            entryButtonText.text = enabled > 0
+                ? "设置模组开局 (" + enabled + ") >>"
+                : "设置模组开局 >>";
+        }
+        else
+        {
+            entryButtonText.text = enabled > 0
+                ? "Mod Options (" + enabled + ") >>"
+                : "Mod Options >>";
+        }
+    }
+
+    private static void UpdateSubPageSummary()
+    {
+        if (subPageSummaryText == null) return;
+        subPageSummaryText.text = BuildSummaryText(NewGameRuntime.GetModGroups());
+    }
+
+    private static string BuildSummaryText(NewGameModGroup[] groups)
+    {
+        var enabled = NewGameRuntime.CountEnabled();
+        var total = 0;
+        for (var i = 0; i < groups.Length; i++) total += groups[i].Options.Length;
+
+        return Localization.isZHCN
+            ? "共 " + groups.Length + " 个模组提供开局设定，当前已启用 " + enabled + " / " + total + " 项；各模组设定彼此独立。"
+            : groups.Length + " mod(s) provide new-game options (" + enabled + " / " + total + " enabled). Each mod's options are independent.";
+    }
+
+    private static string LocalizedText(string zh, string en)
+    {
+        return Localization.isZHCN ? zh : en;
+    }
+
+    private static void StripLocalizers(GameObject root)
+    {
+        var localizers = root.GetComponentsInChildren<Localizer>(true);
+        for (var i = 0; i < localizers.Length; i++)
+        {
+            if (localizers[i] != null) UnityEngine.Object.DestroyImmediate(localizers[i]);
+        }
     }
 
     private static GameObject? FindTemplate(UIGalaxySelect galaxySelect)
@@ -153,18 +756,43 @@ internal static class NewGameUiProjection
         return null;
     }
 
-    private static void ClearInjectedRows()
+    private static void ClearInjectedEntry()
     {
         foreach (var pair in OriginalPositions)
             if (pair.Key != null) pair.Key.localPosition = pair.Value;
         OriginalPositions.Clear();
-        ToggleByOptionId.Clear();
-        for (var i = 0; i < InjectedRows.Count; i++)
+
+        if (entryRow != null)
         {
-            var row = InjectedRows[i];
-            if (row != null) UnityEngine.Object.DestroyImmediate(row);
+            UnityEngine.Object.DestroyImmediate(entryRow);
+            entryRow = null;
         }
 
-        InjectedRows.Clear();
+        entryButtonText = null;
+        cachedCheckboxTemplate = null;
+    }
+
+    private static void DestroySubPage()
+    {
+        ToggleByOptionId.Clear();
+        subPageSummaryText = null;
+        if (subPageRoot != null)
+        {
+            UnityEngine.Object.DestroyImmediate(subPageRoot);
+            subPageRoot = null;
+        }
+    }
+
+    private readonly struct GroupMetrics
+    {
+        internal GroupMetrics(float totalHeight, float[] rowHeights)
+        {
+            TotalHeight = totalHeight;
+            RowHeights = rowHeights;
+        }
+
+        internal float TotalHeight { get; }
+
+        internal float[] RowHeights { get; }
     }
 }

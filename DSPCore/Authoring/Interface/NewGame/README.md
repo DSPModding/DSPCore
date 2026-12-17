@@ -1,19 +1,21 @@
 # 新游戏选项（NewGame）
 
-NewGame 模块让模组在星系选择界面追加自己的开关选项，并在玩家开始新游戏时收到回调，用于应用“快速开局”“跳过前置”等只在新游戏创建时生效的调整。
+NewGame 模块让模组在星系选择界面注册独立的新存档开局选项，并在玩家开始新游戏时收到回调，用于应用“快速开局”“跳过前置”等只在新游戏创建时生效的调整。
 
 ## 这个模块带来什么便利
 
-- **自动挂载星系选择界面**：DSPCore 在 `UIGalaxySelect._OnOpen` 后把已注册开关克隆到原版沙盒模式开关下方，并在 `UIGalaxySelect.UpdateUIDisplay` 后同步界面状态，模组不需要自己查找界面层级或管理开关对象。
+- **单一入口跳转子页面**：当没有任何模组注册开局选项时，星系选择界面保持原版不变；只要有至少一个模组注册了选项，DSPCore 仅在原版沙盒模式开关下方注入**一行**`模组开局设定 → 设置模组开局 >>`入口按钮（与原版`设置黑雾势力 >>`风格一致），避免多个模组叠加导致主界面堆满开关。
+- **按模组分组的可滚动子页面**：点击入口按钮后打开全屏子页面，按注册顺序依次展示每个模组的分组卡片（显示模组名称与选项数）及其下属开关与说明，支持鼠标滚轮与自动滚动条、底部`恢复默认`与`返回`，按 `Esc` 仅返回星系创建界面。
 - **自动接入新游戏创建流程**：`mod.OnNewGame(...)` 注册的回调在 `GameData.SetForNewGame` 完成后执行，此时 `gameData.galaxy` 已经生成，可以直接修改星球、玩家或历史数据。
 - **演示与读档不触发**：演示模式（`DSPGame.LoadDemoIndex > 0`、`DSPGame.IsMenuDemo`、`DSPGame.IsCombatCutscene`）与读档（`DSPGame.LoadFile` 非空）都不会触发新游戏回调。
-- **重复注册安全**：同一模组用同一 ID 重复注册只保留一行，界面顺序保持不变；玩家已经改动过的取值不会被重复注册重置。
+- **重复注册安全**：同一模组用同一 ID 重复注册只保留一项，界面顺序保持不变；玩家已经改动过的取值不会被重复注册重置。
 - **回调异常隔离**：单个模组回调抛出异常时会上报到 DSPCore 错误诊断，其余模组的回调继续执行。
 
 ## 快速上手
 
 ```csharp
-var mod = DspCore.Bind(this);
+var mod = DspCore.Bind(this)
+    .SetDisplayName("我的模组", "My Mod");
 
 mod.NewGameOptions.Toggle("fastStart", "快速开局", "开局直接解锁基础科技并补给建材。", defaultValue: false);
 
@@ -24,16 +26,28 @@ mod.OnNewGame(game =>
 });
 ```
 
+如果选项需要与 `ConfigEntry<bool>` 双向联动（记住玩家上次勾选状态），可使用动态默认值与变更回调重载：
+
+```csharp
+mod.NewGameOptions.Toggle(
+    "fastStart",
+    "快速开局",
+    "快速开局提示",
+    () => myFastStartConfig.Value,
+    value => myFastStartConfig.Value = value);
+```
+
 ## 行为说明
 
-- `mod.NewGameOptions.Toggle(id, title, tip, defaultValue)` 注册一个开关并返回 `NewGameOptionDescriptor`，其中 `Id` 会自动加上 `模组 GUID:` 前缀；已经包含冒号的 ID 视为跨模组限定 ID，原样保留。
+- 推荐在 `DspCore.Bind(this)` 时通过 `mod.SetDisplayName("中文名", "English Name")`（或 `mod.SetDisplayName(keyOrName)`）统一声明模组的中英文友好显示名，同时复用于「模组开局设定」「模组设置」等所有 DSPCore 界面，避免直接暴露英文 DLL 名或与商店名称不一致。如需仅覆盖开局子页面标题，也可额外调用 `mod.NewGameOptions.SetModTitle(title)`。若均未指定，则依次回退到 `DspCore.Options` 页面标题、BepInEx 插件名与模组 GUID。
+- `mod.NewGameOptions.Toggle(id, title, tip, defaultValue)` 注册一个独立开关并返回 `NewGameOptionDescriptor`，其中 `Id` 自动加上 `模组 GUID:` 前缀；不同模组即使使用相同的本地 ID（例如都叫 `fastStart`）也彼此完全独立，互不覆盖。
 - `title` 与 `tip` 既可以直接写显示文本，也可以写已注册的本地化键；DSPCore 先按本地化键翻译，找不到时回退为原文。
 - `mod.NewGameOptions.IsEnabled(id)` 在任意时刻返回当前取值，未注册的 ID 返回 `false`。
-- 每次打开星系选择界面时，全部开关恢复默认值；新游戏创建后取值保留在当前进程内，直到下次打开星系选择界面。
-- 开关取值只保存在内存中，不写入存档，也不参与联机同步。
+- 每次打开星系选择界面时，全部开关恢复默认值（动态重载会重新调用 `defaultValueProvider`）；新游戏创建后取值保留在当前进程内，直到下次打开星系选择界面。
+- 开关取值默认只保存在内存中，不写入存档，也不参与联机同步。
 
 ## 边界
 
-- 界面开关通过克隆原版 `sandbox-mode` 开关行实现；找不到该模板时只记录警告，不影响新游戏回调执行。
+- 主界面入口行通过克隆原版 `sandbox-mode` 行与 `darkFogDetailBtn` 按钮实现；找不到模板时只记录警告，不影响新游戏回调执行。
 - 新游戏回调在 `GameData.SetForNewGame` 的原版逻辑之后同步执行，适合做数据调整，不适合启动长时间异步任务。
 - 读档、演示和战斗过场不会触发新游戏回调；模组如果需要区分“本次存档由新游戏创建”，应自行在存档中记录状态。

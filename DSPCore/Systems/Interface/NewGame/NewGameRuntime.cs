@@ -9,9 +9,37 @@ internal static class NewGameRuntime
     private static readonly object Sync = new();
     private static readonly List<NewGameToggleEntry> Toggles = new();
     private static readonly Dictionary<string, NewGameToggleEntry> TogglesById = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, string> ModTitles = new(StringComparer.Ordinal);
     private static readonly List<NewGameCallbackEntry> Callbacks = new();
     private static int nextToggleOrder;
     private static int nextCallbackOrder;
+
+    internal static void RegisterModTitle(string ownerModGuid, string title)
+    {
+        if (string.IsNullOrWhiteSpace(ownerModGuid)) throw new ArgumentException("Owner mod GUID cannot be empty.", nameof(ownerModGuid));
+        if (string.IsNullOrWhiteSpace(title)) throw new ArgumentException("Mod title cannot be empty.", nameof(title));
+
+        lock (Sync)
+        {
+            ModTitles[ownerModGuid.Trim()] = title.Trim();
+        }
+    }
+
+    internal static string ResolveModTitle(string ownerModGuid)
+    {
+        if (string.IsNullOrWhiteSpace(ownerModGuid)) return string.Empty;
+        var guid = ownerModGuid.Trim();
+
+        lock (Sync)
+        {
+            if (ModTitles.TryGetValue(guid, out var explicitTitle) && !string.IsNullOrWhiteSpace(explicitTitle))
+            {
+                return explicitTitle;
+            }
+        }
+
+        return ModDisplayNameRegistry.Resolve(guid);
+    }
 
     internal static string QualifyId(string ownerModGuid, string id)
     {
@@ -22,7 +50,14 @@ internal static class NewGameRuntime
         return trimmedId.Contains(IdSeparator) ? trimmedId : ownerModGuid.Trim() + IdSeparator + trimmedId;
     }
 
-    internal static NewGameOptionDescriptor RegisterToggle(string ownerModGuid, string id, string title, string tip, bool defaultValue)
+    internal static NewGameOptionDescriptor RegisterToggle(
+        string ownerModGuid,
+        string id,
+        string title,
+        string tip,
+        bool defaultValue,
+        Func<bool>? defaultValueProvider = null,
+        Action<bool>? onChanged = null)
     {
         var qualifiedId = QualifyId(ownerModGuid, id);
         if (title == null) throw new ArgumentNullException(nameof(title));
@@ -34,11 +69,13 @@ internal static class NewGameRuntime
             {
                 // 重复注册保持原有顺序，玩家已改动的取值不被重置。
                 existing.Descriptor = descriptor;
-                if (!existing.UserChanged) existing.Value = defaultValue;
+                existing.DefaultValueProvider = defaultValueProvider;
+                existing.OnChanged = onChanged;
+                if (!existing.UserChanged) existing.Value = ResolveDefaultValue(existing);
                 return descriptor;
             }
 
-            var entry = new NewGameToggleEntry(descriptor, nextToggleOrder++);
+            var entry = new NewGameToggleEntry(descriptor, nextToggleOrder++, defaultValueProvider, onChanged);
             Toggles.Add(entry);
             TogglesById.Add(qualifiedId, entry);
             return descriptor;
@@ -59,13 +96,28 @@ internal static class NewGameRuntime
     {
         if (string.IsNullOrEmpty(qualifiedId)) return false;
 
+        Action<bool>? onChanged;
         lock (Sync)
         {
             if (!TogglesById.TryGetValue(qualifiedId, out var entry)) return false;
             entry.Value = value;
             entry.UserChanged = true;
-            return true;
+            onChanged = entry.OnChanged;
         }
+
+        if (onChanged != null)
+        {
+            try
+            {
+                onChanged(value);
+            }
+            catch (Exception ex)
+            {
+                DspCore.Logger?.LogWarning("New-game option change callback failed for " + qualifiedId + ": " + ex.Message);
+            }
+        }
+
+        return true;
     }
 
     internal static void RegisterCallback(string ownerModGuid, Action<GameData> callback)
@@ -116,9 +168,58 @@ internal static class NewGameRuntime
             for (var i = 0; i < Toggles.Count; i++)
             {
                 var entry = Toggles[i];
-                entry.Value = entry.Descriptor.DefaultValue;
+                entry.Value = ResolveDefaultValue(entry);
                 entry.UserChanged = false;
             }
+        }
+    }
+
+    internal static void ResetAllToDefaults()
+    {
+        List<(Action<bool> Callback, bool Value, string Id)>? notifications = null;
+        lock (Sync)
+        {
+            for (var i = 0; i < Toggles.Count; i++)
+            {
+                var entry = Toggles[i];
+                var target = entry.Descriptor.DefaultValue;
+                if (entry.Value != target)
+                {
+                    entry.Value = target;
+                    if (entry.OnChanged != null)
+                    {
+                        notifications ??= new();
+                        notifications.Add((entry.OnChanged, target, entry.Descriptor.Id));
+                    }
+                }
+                entry.UserChanged = false;
+            }
+        }
+
+        if (notifications == null) return;
+        for (var i = 0; i < notifications.Count; i++)
+        {
+            try
+            {
+                notifications[i].Callback(notifications[i].Value);
+            }
+            catch (Exception ex)
+            {
+                DspCore.Logger?.LogWarning("New-game option reset callback failed for " + notifications[i].Id + ": " + ex.Message);
+            }
+        }
+    }
+
+    internal static int CountEnabled()
+    {
+        lock (Sync)
+        {
+            var count = 0;
+            for (var i = 0; i < Toggles.Count; i++)
+            {
+                if (Toggles[i].Value) count++;
+            }
+            return count;
         }
     }
 
@@ -137,30 +238,95 @@ internal static class NewGameRuntime
         }
     }
 
+    internal static NewGameModGroup[] GetModGroups()
+    {
+        List<string> modOrder;
+        Dictionary<string, List<NewGameToggleState>> grouped;
+
+        lock (Sync)
+        {
+            if (Toggles.Count == 0) return Array.Empty<NewGameModGroup>();
+
+            modOrder = new List<string>();
+            grouped = new Dictionary<string, List<NewGameToggleState>>(StringComparer.Ordinal);
+            for (var i = 0; i < Toggles.Count; i++)
+            {
+                var entry = Toggles[i];
+                var owner = entry.Descriptor.OwnerModGuid;
+                if (!grouped.TryGetValue(owner, out var list))
+                {
+                    list = new List<NewGameToggleState>();
+                    grouped[owner] = list;
+                    modOrder.Add(owner);
+                }
+
+                list.Add(new NewGameToggleState(entry.Descriptor.Id, entry.Descriptor.Title, entry.Descriptor.Tip, entry.Value));
+            }
+        }
+
+        var result = new NewGameModGroup[modOrder.Count];
+        for (var i = 0; i < modOrder.Count; i++)
+        {
+            var owner = modOrder[i];
+            result[i] = new NewGameModGroup(owner, ResolveModTitle(owner), grouped[owner].ToArray());
+        }
+
+        return result;
+    }
+
     internal static void ResetForTests()
     {
         lock (Sync)
         {
             Toggles.Clear();
             TogglesById.Clear();
+            ModTitles.Clear();
             Callbacks.Clear();
             nextToggleOrder = 0;
             nextCallbackOrder = 0;
         }
+        ModDisplayNameRegistry.ResetForTests();
+    }
+
+    private static bool ResolveDefaultValue(NewGameToggleEntry entry)
+    {
+        if (entry.DefaultValueProvider != null)
+        {
+            try
+            {
+                return entry.DefaultValueProvider();
+            }
+            catch
+            {
+                // Fall back to descriptor default if provider throws.
+            }
+        }
+
+        return entry.Descriptor.DefaultValue;
     }
 
     private sealed class NewGameToggleEntry
     {
-        internal NewGameToggleEntry(NewGameOptionDescriptor descriptor, int order)
+        internal NewGameToggleEntry(
+            NewGameOptionDescriptor descriptor,
+            int order,
+            Func<bool>? defaultValueProvider,
+            Action<bool>? onChanged)
         {
             Descriptor = descriptor;
             Order = order;
-            Value = descriptor.DefaultValue;
+            DefaultValueProvider = defaultValueProvider;
+            OnChanged = onChanged;
+            Value = ResolveDefaultValue(this);
         }
 
         internal NewGameOptionDescriptor Descriptor { get; set; }
 
         internal int Order { get; }
+
+        internal Func<bool>? DefaultValueProvider { get; set; }
+
+        internal Action<bool>? OnChanged { get; set; }
 
         internal bool Value { get; set; }
 

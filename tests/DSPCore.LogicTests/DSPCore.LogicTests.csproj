@@ -18,6 +18,7 @@
     <Compile Include="..\..\DSPCore\Authoring\Interface\Pickers\Api\PickerKind.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\Translation*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\LocalizationTable.Loading.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Systems\Foundation\Lifecycle\ModDisplayNameRegistry.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Interface\NewGame\NewGameRuntime.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Interface\RecipeSurfaces\MultiProductLayout.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Interface\Overlays\OverlayPortalState.cs" Link="Linked\%(Filename)%(Extension)" />

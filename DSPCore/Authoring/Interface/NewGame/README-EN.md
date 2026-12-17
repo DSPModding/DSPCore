@@ -1,19 +1,21 @@
 # New Game Options (NewGame)
 
-The NewGame module lets mods add their own toggle options to the galaxy select screen and receive a callback when the player starts a new game, covering adjustments that only apply when a new game is created, such as fast start or skipping early progression.
+The NewGame module lets mods register independent new-game toggle options for galaxy creation and receive a callback when the player starts a new game, covering adjustments that only apply on new-game creation such as fast start or skipping early progression.
 
 ## What This Module Provides
 
-- **Automatic galaxy select wiring**: After `UIGalaxySelect._OnOpen`, DSPCore clones registered toggles below the vanilla sandbox-mode toggle and syncs their state after `UIGalaxySelect.UpdateUIDisplay`, so mods never locate UI hierarchy objects or manage toggle objects themselves.
+- **Single entry button on galaxy select**: When no mod registers new-game options, `UIGalaxySelect` stays completely vanilla. When at least one mod registers options, DSPCore adds **only one** clean row below `sandbox-mode` (`Mod Start Options → Mod Options >>`, matching the vanilla `darkFogDetailBtn` style) so installing many mods never clutters the main creation panel.
+- **Scrollable per-mod sub-page**: Clicking the entry button opens a dedicated full-screen sub-page inside `UIGalaxySelect` listing each mod in registration order with its own mod header card, toggles, wrapped tips, vertical scrollbar, `Reset Defaults`, and `Back` (pressing `Esc` returns to galaxy creation instead of exiting to the main menu).
 - **Automatic new-game hook**: Callbacks registered through `mod.OnNewGame(...)` run after `GameData.SetForNewGame` completes, when `gameData.galaxy` already exists and planets, player, or history data can be adjusted directly.
 - **Demo and save loading excluded**: Demo starts (`DSPGame.LoadDemoIndex > 0`, `DSPGame.IsMenuDemo`, `DSPGame.IsCombatCutscene`) and save loading (non-empty `DSPGame.LoadFile`) never invoke new-game callbacks.
-- **Safe repeated registration**: Registering the same ID again from the same mod keeps one row in its original order, and a value the player already changed is not reset by re-registration.
+- **Safe repeated registration**: Registering the same ID again from the same mod keeps one item in its original order, and a value the player already changed is not reset by re-registration.
 - **Isolated callback failures**: When one mod callback throws, DSPCore reports it through error diagnostics and the remaining callbacks still run.
 
 ## Quick Start
 
 ```csharp
-var mod = DspCore.Bind(this);
+var mod = DspCore.Bind(this)
+    .SetDisplayName("我的模组", "My Mod");
 
 mod.NewGameOptions.Toggle("fastStart", "Fast Start", "Unlock early techs and supply building materials at start.", defaultValue: false);
 
@@ -24,16 +26,28 @@ mod.OnNewGame(game =>
 });
 ```
 
+If an option is backed by a `ConfigEntry<bool>` so the player's last choice persists across sessions, use the dynamic provider + change callback overload:
+
+```csharp
+mod.NewGameOptions.Toggle(
+    "fastStart",
+    "Fast Start",
+    "Fast Start Tip",
+    () => myFastStartConfig.Value,
+    value => myFastStartConfig.Value = value);
+```
+
 ## Behavior
 
-- `mod.NewGameOptions.Toggle(id, title, tip, defaultValue)` registers a toggle and returns a `NewGameOptionDescriptor` whose `Id` is prefixed with `modGuid:`; an ID that already contains a colon is treated as a qualified ID and kept as-is.
+- Prefer declaring the mod's bilingual display name once via `mod.SetDisplayName("中文名", "English Name")` (or `mod.SetDisplayName(keyOrName)`) so both Mod Start Options and Mod Settings display localized friendly names instead of raw English DLL or BepInEx names. Use `mod.NewGameOptions.SetModTitle(title)` only when you need a sub-page-specific override. When omitted, DSPCore falls back to `DspCore.Options` page title, BepInEx plugin name, then mod GUID.
+- `mod.NewGameOptions.Toggle(id, title, tip, defaultValue)` registers an independent toggle and returns a `NewGameOptionDescriptor` whose `Id` is prefixed with `modGuid:`. Even when multiple mods use the same local ID (such as `fastStart`), each mod's option stays isolated.
 - `title` and `tip` accept either literal display text or a registered localization key; DSPCore translates the key first and falls back to the raw text.
 - `mod.NewGameOptions.IsEnabled(id)` returns the current value at any time; unregistered IDs return `false`.
-- Opening the galaxy select screen resets every toggle to its default value; after a new game is created the values stay in the current process until the screen opens again.
-- Toggle values live in memory only; they are not written to saves and are not synchronized in multiplayer.
+- Opening the galaxy select screen resets every toggle to its default value (re-evaluating `defaultValueProvider` when supplied); after a new game is created the values stay in the current process until the screen opens again.
+- Toggle values live in memory by default; they are not written to saves and are not synchronized in multiplayer.
 
 ## Boundaries
 
-- Toggle rows are cloned from the vanilla `sandbox-mode` row; when that template is missing DSPCore logs a warning and new-game callbacks still run.
+- The main entry row clones the vanilla `sandbox-mode` row and `darkFogDetailBtn`; when those templates are missing DSPCore logs a warning and new-game callbacks still run.
 - New-game callbacks run synchronously after the vanilla body of `GameData.SetForNewGame`, so they suit data adjustments rather than long-running asynchronous work.
 - Save loading, demos, and the combat cutscene never trigger new-game callbacks; a mod that needs to know whether the current save came from a new game should record that state in its own save data.

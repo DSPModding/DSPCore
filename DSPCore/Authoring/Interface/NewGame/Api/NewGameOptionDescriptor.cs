@@ -29,3 +29,12 @@ public sealed record NewGameOptionDescriptor(
 /// <param name="Tip">提示文本或本地化键。Tooltip text or localization key.</param>
 /// <param name="Value">当前开关值。Current toggle value.</param>
 internal readonly record struct NewGameToggleState(string Id, string Title, string Tip, bool Value);
+
+/// <summary>
+/// 描述按模组归类的新游戏选项分组。
+/// Describes one mod's ordered group of new-game options.
+/// </summary>
+/// <param name="OwnerModGuid">所属模组 GUID。Owning mod GUID.</param>
+/// <param name="ModTitle">模组显示标题或本地化键。Mod display title or localization key.</param>
+/// <param name="Options">该模组注册的开关列表。Ordered toggle states registered by this mod.</param>
+internal sealed record NewGameModGroup(string OwnerModGuid, string ModTitle, NewGameToggleState[] Options);

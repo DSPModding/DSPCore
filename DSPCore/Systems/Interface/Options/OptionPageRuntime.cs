@@ -504,7 +504,9 @@ internal static class OptionPageRuntime
             {
                 var first = ownerBucket.First();
                 var firstPage = ResolvePage(first.OwnerModGuid, first.PageId ?? string.Empty);
-                string modTitle = firstPage?.Title ?? (!string.IsNullOrEmpty(first.OwnerModGuid) ? first.OwnerModGuid : OptionText.General);
+                string modTitle = firstPage?.Title ?? (ModDisplayNameRegistry.TryGet(first.OwnerModGuid, out var registeredName)
+                    ? registeredName
+                    : (!string.IsNullOrEmpty(first.OwnerModGuid) ? first.OwnerModGuid : OptionText.General));
                 int minOrder = ownerBucket.Min(opt => ResolvePage(opt.OwnerModGuid, opt.PageId ?? string.Empty)?.Order ?? int.MaxValue);
                 var group = new ModOptionGroup(ownerBucket.Key, modTitle, minOrder);
 
