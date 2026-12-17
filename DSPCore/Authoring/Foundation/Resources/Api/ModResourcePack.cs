@@ -70,18 +70,6 @@ public sealed partial class ModResourcePack
         LocalizationTable.RegisterLanguage(language, translations, OwnerModGuid);
 
     /// <summary>
-    /// 一次性注册中英文双语本地化文本。
-    /// Registers both Simplified Chinese and English localization entries in one call.
-    /// </summary>
-    /// <param name="key">本地化键。Localization key.</param>
-    /// <param name="zhCN">中文翻译。Simplified Chinese text.</param>
-    /// <param name="enUS">英文翻译。English text.</param>
-    public void BilingualText(string key, string zhCN, string enUS)
-    {
-        ModResources.BilingualText(key, zhCN, enUS, OwnerModGuid);
-    }
-
-    /// <summary>
     /// 立即查询已注册的本地化文本。
     /// Immediately queries a registered localization text.
     /// </summary>
@@ -150,6 +138,13 @@ public sealed partial class ModResourcePack
     public void IconFromAssetBundle(string id, string bundlePath, string assetName, string? fallbackIconId = null)
     {
         Icons.FromAssetBundle(id, OwnerModGuid, ResolvePath(bundlePath), assetName, fallbackIconId);
+    }
+
+    /// <summary>加载本模组目录下的附属资源 DLL（如 <c>MyMod.Resource.dll</c>）并返回程序集实例。Loads a companion resource DLL under this mod pack and returns its Assembly.</summary>
+    public Assembly LoadResourceAssembly(string dllPathOrFileName)
+    {
+        var path = VirtualIconSourcePath.Resolve(dllPathOrFileName, OwnerModGuid, defaultAssembly, RootPath);
+        return IconRuntime.LoadResourceAssembly(path);
     }
 
     /// <summary>加载独立资源 DLL 并把匹配的 PNG 挂载到虚拟前缀。 Loads a standalone resource DLL and mounts the matching PNGs under a virtual prefix.</summary>

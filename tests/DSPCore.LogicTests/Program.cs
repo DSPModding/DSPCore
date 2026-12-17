@@ -1528,16 +1528,16 @@ internal static partial class Program
         // Mod B declares a recipe referencing Mod A's item BEFORE Mod A registers it!
         DspCore.ProtoRegistration.Data("mod.beta", data =>
         {
-            makeChip = data.CreateRecipe("make-quantum-chip", ERecipeType.Assemble, timeSpend: 120, zh: "量子芯片配方", en: "Quantum Chip Recipe")
+            makeChip = data.CreateRecipe("make-quantum-chip", ERecipeType.Assemble, timeSpend: 120, nameKey: "quantum.recipe.make-chip")
                 .Input("mod.alpha:quantum-core", 2)
                 .Output("quantum-chip", 1)
                 .UnlockByTech("quantum-tech");
 
-            quantumChip = data.CreateItem("quantum-chip", zh: "量子芯片", en: "Quantum Chip")
+            quantumChip = data.CreateItem("quantum-chip", nameKey: "quantum.item.chip")
                 .StackSize(200)
                 .Grid(tab: 3, row: 1, index: 2);
 
-            quantumTech = data.CreateTech("quantum-tech", zh: "量子科技", en: "Quantum Tech", hashNeeded: 7200)
+            quantumTech = data.CreateTech("quantum-tech", nameKey: "quantum.tech.main", hashNeeded: 7200)
                 .Matrix("mod.alpha:quantum-core", 10)
                 .UnlockRecipe("make-quantum-chip")
                 .Position(12f, -4f);
@@ -1546,8 +1546,8 @@ internal static partial class Program
         // Mod A registers the core item and clones a building + its model & prefab
         DspCore.ProtoRegistration.Data("mod.alpha", data =>
         {
-            data.CreateItem("quantum-core", zh: "量子核心", en: "Quantum Core");
-            quantumAssembler = data.CloneBuilding("quantum-assembler", sourceItemId: 2305, zh: "量子制造台", en: "Quantum Assembler")
+            data.CreateItem("quantum-core", nameKey: "quantum.item.core");
+            quantumAssembler = data.CloneBuilding("quantum-assembler", sourceItemId: 2305, nameKey: "quantum.item.assembler")
                 .BuildBar(3, 2, 1)
                 .ConfigurePrefab(prefab =>
                 {
@@ -1573,8 +1573,8 @@ internal static partial class Program
         Equal(40000, clonedModel!.prefabDesc!.customValue, "CloneBuilding ConfigurePrefab applied");
         Equal(1, sourceModel.prefabDesc.portIds![0], "source vanilla PrefabDesc array untouched");
         Equal(quantumAssembler.Id, DspCore.BuildBar.GetEffectiveBindings()[new BuildBarSlot(3, 2, 1)], "CloneBuilding BuildBar wired");
-        True(DspCore.Resources.TryTranslate(quantumAssembler.Proto.Name, out var zhName, "zhCN") && zhName == "量子制造台", "CloneBuilding registered Chinese localization");
-        True(DspCore.Resources.TryTranslate(quantumAssembler.Proto.Name, out var enName, "enUS") && enName == "Quantum Assembler", "CloneBuilding registered English localization");
+        Equal("quantum.item.assembler", quantumAssembler.Proto.Name, "CloneBuilding assigned pure localization nameKey");
+        Equal("quantum.item.chip", quantumChip.Proto.Name, "CreateItem assigned pure localization nameKey");
     }
 
     private static void ReactiveOptionsAndAutoSaveCollections()

@@ -40,7 +40,7 @@
 - **多行建造栏与热键重绑**：支持第 2 行及更多行建造栏。按住重绑键（默认 `LeftControl`）点击槽位可打开物品选择器自定义绑定；按住清空键（默认 `LeftAlt`）悬停槽位可清空（两个按键均可在原版按键页修改）。首次进入且无 DSPCore 建造栏存档时，会自动导入 `RebindBuildBar` 的 `CustomBarBind.cfg` 第 1 行配置。
 - **保留本地与平台成就**：默认屏蔽原版异常检测，确保本地/平台成就可用；仅当有模组声明阻断竞争性上传时，屏蔽银河系 / 排行榜上传。
 - **堆叠与增产设置**可以在原版设置的 DSPCore 分页选择模组修饰器的聚合方式，切换后立即生效。
-- **玩家自定义翻译覆盖**：可在 `BepInEx/config/DSPCore/Locales/locale-<language>.tsv`（每行 `key<Tab>文本`）覆盖任意模组词条。
+- **玩家可排序的翻译回退链与本地覆盖**：在原版设置窗口 **模组设置 → DSPCore** 中可自由调整缺翻回退优先级（当前游戏语言永远最优先，后续可对 `模组原生语言`、8 种官方语言及 `原始 Key（立即停止回退）` 上移/下移排序，即时生效）；也可在 `BepInEx/config/DSPCore/Locales/locale-<language>.tsv`（每行 `key<Tab>文本`）覆盖任意模组词条。
 - **报错窗口一键复制诊断**：原版致命错误窗口新增 **Copy** / **Close** 按钮，一键复制包含游戏状态、最近异常、候选模组命中、DSPCore 声明与 Harmony 补丁映射的诊断报告。
 - **与旧库同开**：可与 `CommonAPI`、`LDBTool`、`DSPModSave`、`BuildBarTool` 同时启用，无需为了旧模组依赖卸载它们。
 
@@ -68,7 +68,8 @@
 | --- | --- | --- |
 | **必选** | `[BepInPlugin]` + `[BepInDependency(DSPCorePlugin.PluginGuid)]` | 声明模组唯一 GUID，并保证插件在 `DSPCore` 之后加载 |
 | **必选** | `var mod = DspCore.Bind(this);` | 在 `Awake()` 中绑定模组上下文（复用 GUID、资源根、程序集与独立 `.cfg`），后续所有 DSPCore 注册都挂在 `mod` 上；**不需要**再像 CommonAPI 那样用 `using (StartModLoad(...))` 包裹作用域 |
-| **推荐** | `mod.SetDisplayName(...)` | 声明模组友好显示名（传本地化 key，或直接用双语重载 `SetDisplayName("中文名", "English Name")`），统一用于「模组设置」「模组开局设定」与诊断界面，避免显示英文 DLL 名或与商店名称不一致；不填时自动回退到插件名/GUID |
+| **推荐** | `mod.SetDisplayName(key)` + `xxx.Resource.dll` | 全部公开接口统一**只传本地化 Key**；翻译（8 国语言 `Locale/zh-CN.json` … `ru-RU.json`）与图片统一嵌入附属资源 DLL（`MyMod.Resource.dll`），保持主 DLL 仅含代码、体积最小，方便其他模组直接引用写兼容；`SetDisplayName` 不填时自动回退到插件名/GUID |
+| **推荐（JSON 依赖）** | 复用游戏自带 `Newtonsoft.Json.dll` | 戴森球本体已在 `DSPGAME_Data\Managed\Newtonsoft.Json.dll` 内置 `13.0.2`（`AssemblyVersion=13.0.0.0`）。模组如需使用 `Newtonsoft.Json`，请直接引用游戏目录该 DLL（`<Private>false</Private>`）或 NuGet 加 `ExcludeAssets="runtime"`，**切勿打包进 Thunderstore ZIP**（避免审核拦截）；翻译 JSON 加载则由 DSPCore 零依赖内置解析器完成 |
 | **推荐（按性质）** | `mod.BlockCompetitiveUpload()` | 涉及数值改动或新内容的模组建议调用：仅阻断银河系/排行榜竞争上传，同时**保留本地与 Steam 成就正常解锁**；纯 UI/信息类模组可不调用 |
 | **可选（按需）** | `mod.ClaimExclusiveDomain(...)` | 仅大型总改模组需要声明独占域，冲突时在主菜单直接提示玩家 |
 | **可选（按需）** | `OptionsSection` / `NewGameOptions` / `Data` / `SaveAuto` / `KeyBind` / `Multiplayer` | 完全按需接入；配置项默认仅写入 `.cfg` 不占设置页，需要显示在原版「模组设置」页时显式加 `.ForSettingsPage()` 或 `.ShowInSettingsPage()` |
@@ -91,12 +92,17 @@ public sealed class QuantumModPlugin : BaseUnityPlugin
     private void Awake()
     {
         // 【必选】绑定当前模组上下文（所有 DSPCore 注册都在 Awake 内完成）
-        var mod = DspCore.Bind(this, assetsSubdir: "assets");
+        var mod = DspCore.Bind(this);
 
-        // 【推荐】指定模组显示名（支持传本地化 key，或直接传中英文双语）
+        // 【推荐】从附属资源 DLL（MyMod.Resource.dll）按语言加载 8 国扁平 JSON 翻译与图片
+        // 主 DLL 仅含代码，不含图片/翻译资源，方便其他模组引用写兼容
+        var res = mod.LoadResourceAssembly("QuantumMod.Resource.dll");
+        mod.Localization.LoadEmbeddedByLanguage("QuantumMod.Resource.Locale.", res, defaultLanguage: "zh-CN");
+        mod.MountResourceAssembly(res, "QuantumMod.Resource.Sprites.", "Assets/quantum/");
+
+        // 【推荐】指定模组显示名 Key（统一复用于「模组设置」「模组开局设定」等界面）
         // 也可完全省略：省略时自动回退到 PluginName / PluginGuid
-        mod.SetDisplayName("量子模组", "Quantum Mod");
-        // 若已有自定义多语言表，直接传 key 即可：mod.SetDisplayName("QuantumMod.Title");
+        mod.SetDisplayName("mod.quantum.title");
 
         // 【推荐-改玩法/数值模组】仅阻断银河系/排行榜上传，保留本地与 Steam 成就
         // 纯 UI 或不改平衡的辅助模组可省略
@@ -104,46 +110,51 @@ public sealed class QuantumModPlugin : BaseUnityPlugin
 
         // 【可选】配置项：默认只写入独立 .cfg；加 .ForSettingsPage() 才会显示在原版「模组设置」页
         var settings = mod.OptionsSection("General").ForSettingsPage();
-        OptionEntry<int> speedMul = settings.BindIntRange("SpeedMultiplier", 4, "量子制造台倍率", 1, 10);
+        OptionEntry<int> speedMul = settings.BindIntRange("SpeedMultiplier", 4, "opt.speed_mul.title", 1, 10);
 
         // 【可选】新游戏开局设定：自动归入星系创建界面的「模组开局设定」跳转子页面
-        mod.NewGameOptions.Toggle("fastStart", "快速开局", "开局补给基础建筑并解锁前期科技", defaultValue: false);
+        mod.NewGameOptions.Toggle("fastStart", "newgame.fast_start.title", "newgame.fast_start.tip", defaultValue: false);
         mod.OnNewGame(game =>
         {
             if (mod.NewGameOptions.IsEnabled("fastStart")) ApplyFastStart(game);
         });
+
+        // 支持直接带参数翻译（无需手写 string.Format）
+        string status = "ui.speed.status".Translate(speedMul.Value);
     }
 }
 ```
 
 ### 2. 用流式构建器添加物品、建筑、配方与科技
 
-在上面的 `Awake()` 中继续使用 `mod.Data(...)` 即可（DSPCore 自动按 `Data` → `DataUpdates` → `DataFinalFixes` → `DataPostLoad` 分阶段并批量提交）：
+在上面的 `Awake()` 中继续使用 `mod.Data(...)` 即可（所有文本参数只传翻译 Key；DSPCore 自动按 `Data` → `DataUpdates` → `DataFinalFixes` → `DataPostLoad` 分阶段并批量提交）：
 
 ```csharp
-// 自定义分页（一次完成中英文标题 + 图标文件注册）
-TabSlot tab = mod.AddTab("quantum", zhTitle: "量子机械", enTitle: "Quantum", iconAssetPath: "tab.png");
+// 自定义分页（标题传 Key，图标支持虚拟路径或资源文件）
+TabSlot tab = mod.AddTab("quantum", "tab.quantum.title", "Assets/quantum/tab");
 
 // Data 阶段：按字符串稳定键创建物品、克隆建筑、定义配方与科技（无需手填数字 ID）
 mod.Data(data =>
 {
-    data.CreateItem("quantum-chip", zh: "量子芯片", en: "Quantum Chip")
+    data.CreateItem("quantum-chip", nameKey: "item.quantum_chip.name")
+        .Description("item.quantum_chip.desc")
         .StackSize(200)
         .Grid(tab, row: 1, index: 1)
-        .Icon("chip.png");
+        .Icon("Assets/quantum/chip");
 
-    data.CloneBuilding("quantum-assembler", sourceItemId: 2305, zh: "量子制造台", en: "Quantum Assembler")
+    data.CloneBuilding("quantum-assembler", sourceItemId: 2305, nameKey: "item.quantum_assembler.name")
         .Grid(tab, row: 1, index: 2)
         .BuildBar(category: 3, row: 2, index: 1)
-        .Icon("assembler.png")
+        .Icon("Assets/quantum/assembler")
         .ConfigurePrefab(prefab => prefab.assemblerSpeed = 10000 * speedMul.Value);
 
-    data.CreateRecipe("make-quantum-chip", ERecipeType.Assemble, timeSpend: 120)
+    data.CreateRecipe("make-quantum-chip", ERecipeType.Assemble, timeSpend: 120, nameKey: "recipe.make_quantum_chip.name")
         .Input(1305, 1)                 // 原版量子芯片（整数 ID）
         .Output("quantum-chip", 1)      // 本模组字符串稳定键
         .Grid(tab, row: 1, index: 1);
 
-    data.CreateTech("quantum-tech", zh: "量子制造", en: "Quantum Crafting")
+    data.CreateTech("quantum-tech", nameKey: "tech.quantum_crafting.name")
+        .Description("tech.quantum_crafting.desc", "tech.quantum_crafting.conclusion")
         .PreTech(1312)
         .Matrix(6004, 10)
         .UnlockRecipe("make-quantum-chip");

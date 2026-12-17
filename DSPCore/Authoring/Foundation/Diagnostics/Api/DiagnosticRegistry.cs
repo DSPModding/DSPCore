@@ -306,32 +306,57 @@ public sealed class DiagnosticRegistry
 
     private void CheckLocalizations()
     {
-        foreach (var group in DspCore.Resources.GetLocalizations().GroupBy(item => item.OwnerModGuid + ":" + item.Key, StringComparer.Ordinal))
+        var all = DspCore.Resources.GetLocalizations();
+        var modLanguages = new Dictionary<string, HashSet<int>>(StringComparer.Ordinal);
+        foreach (var entry in all)
         {
-            var entries = group.ToArray();
-            var languages = new HashSet<string>(entries.Select(item => item.Language), StringComparer.OrdinalIgnoreCase);
-            var languageIds = new HashSet<int>();
-            foreach (var language in languages)
+            var id = LocalizationLanguages.ResolveId(entry.Language);
+            if (id <= 0) continue;
+            if (!modLanguages.TryGetValue(entry.OwnerModGuid, out var set))
             {
-                var id = LocalizationLanguages.ResolveId(language);
-                if (id > 0)
-                {
-                    languageIds.Add(id);
-                }
+                set = new HashSet<int>();
+                modLanguages[entry.OwnerModGuid] = set;
             }
 
-            bool hasChinese = languageIds.Contains(Localization.LCID_ZHCN);
-            bool hasEnglish = languageIds.Contains(Localization.LCID_ENUS);
-            if (hasChinese && hasEnglish)
+            set.Add(id);
+        }
+
+        foreach (var group in all.GroupBy(item => item.OwnerModGuid + ":" + item.Key, StringComparer.Ordinal))
+        {
+            var entries = group.ToArray();
+            var owner = entries[0].OwnerModGuid;
+            if (!modLanguages.TryGetValue(owner, out var expectedIds) || expectedIds.Count <= 1)
             {
                 continue;
             }
 
+            var presentIds = new HashSet<int>();
+            foreach (var item in entries)
+            {
+                var id = LocalizationLanguages.ResolveId(item.Language);
+                if (id > 0) presentIds.Add(id);
+            }
+
+            if (presentIds.Count >= expectedIds.Count)
+            {
+                continue;
+            }
+
+            var missing = new List<string>();
+            foreach (var expectedId in expectedIds)
+            {
+                if (!presentIds.Contains(expectedId))
+                {
+                    missing.Add(LocalizationLanguages.TryGetCanonicalCode(expectedId, out var code) ? code : expectedId.ToString());
+                }
+            }
+
+            missing.Sort(StringComparer.OrdinalIgnoreCase);
             Warn(
-                entries[0].OwnerModGuid,
+                owner,
                 "localization.language.incomplete",
-                "Localization key should provide both Chinese and English entries for author-facing examples and runtime diagnostics.",
-                entries[0].Key + " languages=" + string.Join(",", languages.OrderBy(item => item, StringComparer.OrdinalIgnoreCase).ToArray()));
+                "Localization key is missing one or more languages declared by the same mod.",
+                entries[0].Key + " missing=" + string.Join(",", missing.ToArray()));
         }
     }
 

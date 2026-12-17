@@ -15,32 +15,60 @@ public static partial class LocalizationTable
     private static readonly HashSet<string> LoadedSources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
+    /// 戴森球计划官方支持的全部 8 种标准语言代码（与游戏根目录 Locale/Header.txt 一致）。
+    /// All 8 official Dyson Sphere Program language codes matching Locale/Header.txt.
+    /// </summary>
+    public static IReadOnlyList<string> OfficialLanguages => LocalizationLanguages.OfficialCodes;
+
+    /// <summary>
     /// 从程序集嵌入资源读取两层级翻译表并登记，返回统计与问题明细；重复加载同一资源会直接跳过。
     /// Loads a two-level translation table from an embedded assembly resource, registers it, and returns statistics and issues; repeated loads of the same resource are skipped.
     /// </summary>
-    /// <param name="resourceName">嵌入资源的 manifest 名称。Manifest resource name of the embedded resource.</param>
-    /// <param name="assembly">提供资源的程序集；为空时使用调用方程序集。Assembly providing the resource; defaults to the calling assembly.</param>
-    /// <param name="fallback">缺失译文时使用的回退语言代码。Fallback language code used for missing translations.</param>
-    /// <param name="requiredLanguages">必须提供的语言代码集合；缺失时用回退译文补齐。Language codes that must be present; missing ones are filled from the fallback text.</param>
-    /// <param name="ownerModGuid">声明方模组 GUID。Declaring mod GUID.</param>
-    /// <returns>本次加载的统计与问题明细。Statistics and issue details for this load.</returns>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public static TranslationTableReport LoadEmbedded(string resourceName, Assembly? assembly = null, string fallback = "enUS",
+    public static TranslationTableReport LoadEmbedded(string resourceName, Assembly? assembly = null, string? fallback = null,
         IEnumerable<string>? requiredLanguages = null, string ownerModGuid = "")
     {
         return LoadEmbeddedCore(resourceName, assembly ?? Assembly.GetCallingAssembly(), fallback, requiredLanguages, ownerModGuid);
     }
 
     /// <summary>
+    /// 从程序集嵌入资源按语言加载扁平单语 JSON 文件（例如 <c>MyMod.Resource.Locale.zh-CN.json</c>）并登记。
+    /// Loads per-language flat JSON files (such as <c>MyMod.Resource.Locale.zh-CN.json</c>) from embedded assembly resources and registers them.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static TranslationTableReport LoadEmbeddedByLanguage(string resourcePrefix, Assembly? assembly = null,
+        string? defaultLanguage = null, IEnumerable<string>? requiredLanguages = null, string ownerModGuid = "")
+    {
+        return LoadEmbeddedByLanguageCore(resourcePrefix, assembly ?? Assembly.GetCallingAssembly(), defaultLanguage, requiredLanguages, ownerModGuid);
+    }
+
+    /// <summary>
+    /// 从独立附属资源 DLL（如 <c>MyMod.Resource.dll</c>）按语言加载嵌入的扁平单语 JSON 翻译文件。
+    /// Loads per-language flat JSON translation files embedded in a companion resource DLL such as <c>MyMod.Resource.dll</c>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static TranslationTableReport LoadResourceAssemblyByLanguage(string dllPathOrFileName, string resourcePrefix,
+        string? defaultLanguage = null, IEnumerable<string>? requiredLanguages = null, string ownerModGuid = "", string rootPath = "")
+    {
+        return LoadResourceAssemblyByLanguageCore(dllPathOrFileName, resourcePrefix, Assembly.GetCallingAssembly(), rootPath,
+            defaultLanguage, requiredLanguages, ownerModGuid);
+    }
+
+    /// <summary>
+    /// 从本地目录按语言加载扁平单语 JSON 文件（例如 <c>zh-CN.json</c>、<c>en-US.json</c>）并登记。
+    /// Loads per-language flat JSON files (such as <c>zh-CN.json</c>, <c>en-US.json</c>) from a local directory and registers them.
+    /// </summary>
+    public static TranslationTableReport LoadDirectoryByLanguage(string directoryPath, string? defaultLanguage = null,
+        IEnumerable<string>? requiredLanguages = null, string ownerModGuid = "")
+    {
+        return LoadDirectoryByLanguageCore(directoryPath, defaultLanguage, requiredLanguages, ownerModGuid);
+    }
+
+    /// <summary>
     /// 从翻译文件读取两层级翻译表并登记，返回统计与问题明细；重复加载同一路径会直接跳过。
     /// Loads a two-level translation table from a file, registers it, and returns statistics and issues; repeated loads of the same path are skipped.
     /// </summary>
-    /// <param name="path">翻译文件路径。Translation file path.</param>
-    /// <param name="fallback">缺失译文时使用的回退语言代码。Fallback language code used for missing translations.</param>
-    /// <param name="requiredLanguages">必须提供的语言代码集合；缺失时用回退译文补齐。Language codes that must be present; missing ones are filled from the fallback text.</param>
-    /// <param name="ownerModGuid">声明方模组 GUID。Declaring mod GUID.</param>
-    /// <returns>本次加载的统计与问题明细。Statistics and issue details for this load.</returns>
-    public static TranslationTableReport LoadFile(string path, string fallback = "enUS", IEnumerable<string>? requiredLanguages = null,
+    public static TranslationTableReport LoadFile(string path, string? fallback = null, IEnumerable<string>? requiredLanguages = null,
         string ownerModGuid = "")
     {
         return LoadFileCore(path, fallback, requiredLanguages, ownerModGuid);
@@ -50,26 +78,19 @@ public static partial class LocalizationTable
     /// 从内存字典读取两层级翻译表并登记，返回统计与问题明细；内容相同或来源相同的重复调用会跳过。
     /// Loads a two-level translation table from an in-memory dictionary, registers it, and returns statistics and issues; repeated calls with identical content or source are skipped.
     /// </summary>
-    /// <typeparam name="TTranslations">词条的语言映射类型。Language map type of one entry.</typeparam>
-    /// <param name="table">词条键到语言映射的表。Table mapping entry keys to language maps.</param>
-    /// <param name="fallback">缺失译文时使用的回退语言代码。Fallback language code used for missing translations.</param>
-    /// <param name="requiredLanguages">必须提供的语言代码集合；缺失时用回退译文补齐。Language codes that must be present; missing ones are filled from the fallback text.</param>
-    /// <param name="ownerModGuid">声明方模组 GUID。Declaring mod GUID.</param>
-    /// <param name="source">可选来源标识，用于问题报告和重复调用去重。Optional source label used in reports and duplicate-call deduplication.</param>
-    /// <returns>本次加载的统计与问题明细。Statistics and issue details for this load.</returns>
     public static TranslationTableReport LoadTable<TTranslations>(IEnumerable<KeyValuePair<string, TTranslations>> table,
-        string fallback = "enUS", IEnumerable<string>? requiredLanguages = null, string ownerModGuid = "", string? source = null)
+        string? fallback = null, IEnumerable<string>? requiredLanguages = null, string ownerModGuid = "", string? source = null)
         where TTranslations : IReadOnlyDictionary<string, string>
     {
         return LoadTableCore(table, fallback, requiredLanguages, ownerModGuid, source);
     }
 
-    internal static TranslationTableReport LoadEmbeddedCore(string resourceName, Assembly? assembly, string fallback,
+    internal static TranslationTableReport LoadEmbeddedCore(string resourceName, Assembly? assembly, string? fallback,
         IEnumerable<string>? requiredLanguages, string ownerModGuid)
     {
         string owner = NormalizeOwner(ownerModGuid);
         string source = string.IsNullOrWhiteSpace(resourceName) ? "<embedded>" : resourceName;
-        var report = new TranslationTableReport(source, owner, fallback);
+        var report = new TranslationTableReport(source, owner, fallback ?? string.Empty);
         if (assembly == null)
         {
             report.AddIssue(TranslationIssueSeverity.Error, TranslationIssueKind.MissingResource, string.Empty, string.Empty,
@@ -107,7 +128,233 @@ public static partial class LocalizationTable
         return report;
     }
 
-    internal static TranslationTableReport LoadFileCore(string path, string fallback, IEnumerable<string>? requiredLanguages, string ownerModGuid)
+    internal static TranslationTableReport LoadResourceAssemblyByLanguageCore(
+        string dllPathOrFileName,
+        string resourcePrefix,
+        Assembly callerAssembly,
+        string rootPath,
+        string? defaultLanguage,
+        IEnumerable<string>? requiredLanguages,
+        string ownerModGuid)
+    {
+        string owner = NormalizeOwner(ownerModGuid);
+        var report = new TranslationTableReport(dllPathOrFileName ?? "<resource-dll>", owner, defaultLanguage ?? string.Empty);
+        if (string.IsNullOrWhiteSpace(dllPathOrFileName))
+        {
+            report.AddIssue(TranslationIssueSeverity.Error, TranslationIssueKind.MissingFile, string.Empty, string.Empty,
+                "resource assembly path is empty");
+            return report;
+        }
+
+        Assembly resourceAssembly;
+        try
+        {
+            var resolvedPath = VirtualIconSourcePath.Resolve(dllPathOrFileName!, owner, callerAssembly, rootPath);
+            resourceAssembly = IconRuntime.LoadResourceAssembly(resolvedPath);
+        }
+        catch (Exception ex)
+        {
+            report.AddIssue(TranslationIssueSeverity.Error, TranslationIssueKind.MissingFile, string.Empty, string.Empty,
+                "resource assembly '" + dllPathOrFileName + "' could not be loaded: " + ex.Message);
+            return report;
+        }
+
+        return LoadEmbeddedByLanguageCore(resourcePrefix, resourceAssembly, defaultLanguage, requiredLanguages, owner);
+    }
+
+    internal static TranslationTableReport LoadEmbeddedByLanguageCore(
+        string resourcePrefix,
+        Assembly? assembly,
+        string? defaultLanguage,
+        IEnumerable<string>? requiredLanguages,
+        string ownerModGuid)
+    {
+        string owner = NormalizeOwner(ownerModGuid);
+        string prefix = resourcePrefix ?? string.Empty;
+        string source = assembly != null ? assembly.GetName().Name + ":" + prefix : prefix;
+        var report = new TranslationTableReport(source, owner, defaultLanguage ?? string.Empty);
+        if (assembly == null)
+        {
+            report.AddIssue(TranslationIssueSeverity.Error, TranslationIssueKind.MissingResource, string.Empty, string.Empty,
+                "no assembly was provided to load embedded per-language translations");
+            return report;
+        }
+
+        string identity = "embedded-lang:" + assembly.FullName + "\u001f" + prefix;
+        lock (LoadSync)
+        {
+            if (IsAlreadyLoaded(report, owner, identity))
+            {
+                return report;
+            }
+
+            var languageFiles = new List<(string LanguageCode, string ResourceName)>();
+            string[] names = assembly.GetManifestResourceNames();
+            Array.Sort(names, StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < names.Length; i++)
+            {
+                string name = names[i];
+                if (!name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ||
+                    !name.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                string suffix = name.Substring(prefix.Length, name.Length - prefix.Length - 5);
+                if (LocalizationLanguages.TryGetCanonicalCode(suffix, out var canonical))
+                {
+                    languageFiles.Add((canonical, name));
+                }
+            }
+
+            if (languageFiles.Count == 0)
+            {
+                report.AddIssue(TranslationIssueSeverity.Error, TranslationIssueKind.MissingResource, string.Empty, string.Empty,
+                    "no embedded '<language>.json' resources matched prefix '" + prefix + "' in assembly '" + assembly.GetName().Name + "'");
+                return report;
+            }
+
+            var merged = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
+            bool anyParsed = false;
+            for (int i = 0; i < languageFiles.Count; i++)
+            {
+                var (langCode, resName) = languageFiles[i];
+                string? json = ReadEmbeddedText(report, assembly, resName);
+                if (json == null) continue;
+
+                if (MergeFlatLanguageJson(report, merged, langCode, json))
+                {
+                    anyParsed = true;
+                }
+            }
+
+            if (!anyParsed)
+            {
+                return report;
+            }
+
+            if (merged.Count == 0)
+            {
+                report.AddIssue(TranslationIssueSeverity.Warning, TranslationIssueKind.EmptyTable, string.Empty, string.Empty,
+                    "translation table is empty");
+                LoadedSources.Add(BuildDedupKey(owner, identity));
+                return report;
+            }
+
+            if (ApplyTable(report, merged, owner, defaultLanguage, requiredLanguages))
+            {
+                LoadedSources.Add(BuildDedupKey(owner, identity));
+            }
+        }
+
+        return report;
+    }
+
+    internal static TranslationTableReport LoadDirectoryByLanguageCore(
+        string directoryPath,
+        string? defaultLanguage,
+        IEnumerable<string>? requiredLanguages,
+        string ownerModGuid)
+    {
+        string owner = NormalizeOwner(ownerModGuid);
+        var report = new TranslationTableReport(directoryPath ?? string.Empty, owner, defaultLanguage ?? string.Empty);
+        if (string.IsNullOrWhiteSpace(directoryPath))
+        {
+            report.AddIssue(TranslationIssueSeverity.Error, TranslationIssueKind.MissingFile, string.Empty, string.Empty,
+                "translation directory path is empty");
+            return report;
+        }
+
+        string fullPath;
+        try
+        {
+            fullPath = Path.GetFullPath(directoryPath);
+        }
+        catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+        {
+            report.AddIssue(TranslationIssueSeverity.Error, TranslationIssueKind.MissingFile, string.Empty, string.Empty,
+                "translation directory path is invalid: " + ex.Message);
+            return report;
+        }
+
+        if (!Directory.Exists(fullPath))
+        {
+            report.AddIssue(TranslationIssueSeverity.Error, TranslationIssueKind.MissingFile, string.Empty, string.Empty,
+                "directory '" + fullPath + "' was not found");
+            return report;
+        }
+
+        string identity = "dir-lang:" + fullPath;
+        lock (LoadSync)
+        {
+            if (IsAlreadyLoaded(report, owner, identity))
+            {
+                return report;
+            }
+
+            var files = Directory.GetFiles(fullPath, "*.json", SearchOption.TopDirectoryOnly);
+            Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+
+            var merged = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
+            bool anyFound = false;
+            bool anyParsed = false;
+            for (int i = 0; i < files.Length; i++)
+            {
+                string fileName = Path.GetFileNameWithoutExtension(files[i]);
+                if (!LocalizationLanguages.TryGetCanonicalCode(fileName, out var canonical))
+                {
+                    continue;
+                }
+
+                anyFound = true;
+                string json;
+                try
+                {
+                    json = File.ReadAllText(files[i], Encoding.UTF8);
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException)
+                {
+                    report.AddIssue(TranslationIssueSeverity.Error, TranslationIssueKind.MissingFile, string.Empty, canonical,
+                        "file '" + files[i] + "' could not be read: " + ex.Message);
+                    continue;
+                }
+
+                if (MergeFlatLanguageJson(report, merged, canonical, json))
+                {
+                    anyParsed = true;
+                }
+            }
+
+            if (!anyFound)
+            {
+                report.AddIssue(TranslationIssueSeverity.Error, TranslationIssueKind.MissingFile, string.Empty, string.Empty,
+                    "no '<language>.json' files were found in '" + fullPath + "'");
+                return report;
+            }
+
+            if (!anyParsed)
+            {
+                return report;
+            }
+
+            if (merged.Count == 0)
+            {
+                report.AddIssue(TranslationIssueSeverity.Warning, TranslationIssueKind.EmptyTable, string.Empty, string.Empty,
+                    "translation table is empty");
+                LoadedSources.Add(BuildDedupKey(owner, identity));
+                return report;
+            }
+
+            if (ApplyTable(report, merged, owner, defaultLanguage, requiredLanguages))
+            {
+                LoadedSources.Add(BuildDedupKey(owner, identity));
+            }
+        }
+
+        return report;
+    }
+
+    internal static TranslationTableReport LoadFileCore(string path, string? fallback, IEnumerable<string>? requiredLanguages, string ownerModGuid)
     {
         string owner = NormalizeOwner(ownerModGuid);
         bool hasPath = !string.IsNullOrWhiteSpace(path);
@@ -124,7 +371,7 @@ public static partial class LocalizationTable
             }
         }
 
-        var report = new TranslationTableReport(hasPath ? fullPath : path ?? string.Empty, owner, fallback);
+        var report = new TranslationTableReport(hasPath ? fullPath : path ?? string.Empty, owner, fallback ?? string.Empty);
         if (!hasPath)
         {
             report.AddIssue(TranslationIssueSeverity.Error, TranslationIssueKind.MissingFile, string.Empty, string.Empty,
@@ -169,13 +416,13 @@ public static partial class LocalizationTable
     }
 
     internal static TranslationTableReport LoadTableCore<TTranslations>(IEnumerable<KeyValuePair<string, TTranslations>> table,
-        string fallback, IEnumerable<string>? requiredLanguages, string ownerModGuid, string? source)
+        string? fallback, IEnumerable<string>? requiredLanguages, string ownerModGuid, string? source)
         where TTranslations : IReadOnlyDictionary<string, string>
     {
         string owner = NormalizeOwner(ownerModGuid);
         bool hasSource = !string.IsNullOrWhiteSpace(source);
         string label = hasSource ? source!.Trim() : DefaultTableSource;
-        var report = new TranslationTableReport(label, owner, fallback);
+        var report = new TranslationTableReport(label, owner, fallback ?? string.Empty);
         if (table == null)
         {
             report.AddIssue(TranslationIssueSeverity.Error, TranslationIssueKind.EmptyTable, string.Empty, string.Empty,
@@ -213,6 +460,42 @@ public static partial class LocalizationTable
         return report;
     }
 
+    private static bool MergeFlatLanguageJson(
+        TranslationTableReport report,
+        Dictionary<string, Dictionary<string, string>> merged,
+        string languageCode,
+        string json)
+    {
+        Dictionary<string, string> flat;
+        try
+        {
+            flat = TranslationJsonParser.ParseFlat(json);
+        }
+        catch (TranslationJsonFormatException ex)
+        {
+            report.AddIssue(TranslationIssueSeverity.Error, ex.Kind, string.Empty, languageCode, ex.Message);
+            return false;
+        }
+        catch (FormatException ex)
+        {
+            report.AddIssue(TranslationIssueSeverity.Error, TranslationIssueKind.InvalidJson, string.Empty, languageCode, ex.Message);
+            return false;
+        }
+
+        foreach (var pair in flat)
+        {
+            if (!merged.TryGetValue(pair.Key, out var perLang))
+            {
+                perLang = new Dictionary<string, string>(StringComparer.Ordinal);
+                merged[pair.Key] = perLang;
+            }
+
+            perLang[languageCode] = pair.Value;
+        }
+
+        return true;
+    }
+
     private static string? ReadEmbeddedText(TranslationTableReport report, Assembly assembly, string resourceName)
     {
         try
@@ -240,7 +523,7 @@ public static partial class LocalizationTable
         }
     }
 
-    private static bool ApplyJson(TranslationTableReport report, string json, string owner, string fallback,
+    private static bool ApplyJson(TranslationTableReport report, string json, string owner, string? fallback,
         IEnumerable<string>? requiredLanguages)
     {
         Dictionary<string, Dictionary<string, string>> table;
@@ -270,16 +553,25 @@ public static partial class LocalizationTable
     }
 
     private static bool ApplyTable<TTranslations>(TranslationTableReport report,
-        IEnumerable<KeyValuePair<string, TTranslations>> table, string owner, string fallback,
+        IEnumerable<KeyValuePair<string, TTranslations>> table, string owner, string? defaultLanguage,
         IEnumerable<string>? requiredLanguages) where TTranslations : IReadOnlyDictionary<string, string>
     {
-        string fallbackCode = (fallback ?? string.Empty).Trim();
-        int fallbackId = LocalizationLanguages.ResolveId(fallbackCode);
-        if (fallbackId <= 0)
+        string defaultCode = (defaultLanguage ?? string.Empty).Trim();
+        int defaultId = 0;
+        if (defaultCode.Length > 0)
         {
-            report.AddIssue(TranslationIssueSeverity.Error, TranslationIssueKind.InvalidFallback, string.Empty, fallbackCode,
-                "fallback language '" + fallbackCode + "' is not a known language code");
-            return false;
+            defaultId = LocalizationLanguages.ResolveId(defaultCode);
+            if (defaultId <= 0)
+            {
+                report.AddIssue(TranslationIssueSeverity.Error, TranslationIssueKind.InvalidFallback, string.Empty, defaultCode,
+                    "default language '" + defaultCode + "' is not a known language code");
+                return false;
+            }
+
+            if (owner.Length > 0)
+            {
+                DspCore.Resources.RegisterModDefaultLanguage(owner, defaultCode);
+            }
         }
 
         var required = ResolveRequiredLanguages(report, requiredLanguages);
@@ -325,19 +617,10 @@ public static partial class LocalizationTable
                 }
             }
 
-            string? fallbackValue = null;
-            for (int i = 0; i < declared.Count; i++)
-            {
-                if (declared[i].Id == fallbackId && !string.IsNullOrWhiteSpace(declared[i].Value))
-                {
-                    fallbackValue = declared[i].Value;
-                    break;
-                }
-            }
-
+            // 如实登记模组实际提供的非空译文；缺翻项交给运行时玩家可排序的回退链动态解析，不在加载期硬拷贝英文。
             var final = new List<LanguageText>();
             var finalIds = new HashSet<int>();
-            var missingFallbackIds = new HashSet<int>();
+            var warnedBlankIds = new HashSet<int>();
             foreach (LanguageText item in declared)
             {
                 if (!string.IsNullOrWhiteSpace(item.Value))
@@ -347,70 +630,53 @@ public static partial class LocalizationTable
                     continue;
                 }
 
-                if (fallbackValue != null)
-                {
-                    final.Add(new LanguageText(item.Id, item.Code, fallbackValue));
-                    finalIds.Add(item.Id);
-                    report.FallbackTextCount++;
-                    report.AddIssue(TranslationIssueSeverity.Warning, TranslationIssueKind.MissingTranslation, key, item.Code,
-                        "text is blank; using " + fallbackCode + " fallback");
-                }
-                else
-                {
-                    missingFallbackIds.Add(item.Id);
-                    report.AddIssue(TranslationIssueSeverity.Error, TranslationIssueKind.MissingFallback, key, item.Code,
-                        "text is blank and no " + fallbackCode + " fallback is available");
-                }
+                warnedBlankIds.Add(item.Id);
+                report.AddIssue(TranslationIssueSeverity.Warning, TranslationIssueKind.MissingTranslation, key, item.Code,
+                    "text is blank; runtime fallback order will be used");
             }
 
             foreach (LanguageRef requiredLanguage in required)
             {
-                if (finalIds.Contains(requiredLanguage.Id) || missingFallbackIds.Contains(requiredLanguage.Id))
+                if (finalIds.Contains(requiredLanguage.Id) || warnedBlankIds.Contains(requiredLanguage.Id))
                 {
                     continue;
                 }
 
-                if (fallbackValue != null)
-                {
-                    final.Add(new LanguageText(requiredLanguage.Id, requiredLanguage.Code, fallbackValue));
-                    finalIds.Add(requiredLanguage.Id);
-                    report.FallbackTextCount++;
-                    report.AddIssue(TranslationIssueSeverity.Warning, TranslationIssueKind.MissingTranslation, key, requiredLanguage.Code,
-                        "missing required translation; using " + fallbackCode + " fallback");
-                }
-                else
-                {
-                    missingFallbackIds.Add(requiredLanguage.Id);
-                    report.AddIssue(TranslationIssueSeverity.Error, TranslationIssueKind.MissingFallback, key, requiredLanguage.Code,
-                        "missing required translation and no " + fallbackCode + " fallback is available");
-                }
+                report.AddIssue(TranslationIssueSeverity.Warning, TranslationIssueKind.MissingTranslation, key, requiredLanguage.Code,
+                    "missing required translation; runtime fallback order will be used");
             }
 
             if (final.Count == 0)
             {
-                if (missingFallbackIds.Count == 0)
-                {
-                    report.AddIssue(TranslationIssueSeverity.Error, TranslationIssueKind.MissingFallback, key, string.Empty,
-                        "entry has no usable translation");
-                }
-
+                report.AddIssue(TranslationIssueSeverity.Error, TranslationIssueKind.MissingFallback, key, string.Empty,
+                    "entry has no usable translation");
                 report.SkippedEntryCount++;
                 continue;
             }
 
-            int referenceId = fallbackValue != null ? fallbackId : final[0].Id;
-            string referenceCode = fallbackValue != null ? fallbackCode : final[0].Code;
-            string referenceValue = fallbackValue ?? final[0].Value;
-            if (!TryCollectFormatMask(referenceValue, out ulong referenceMask))
+            LanguageText reference = final[0];
+            if (defaultId > 0)
             {
-                report.AddIssue(TranslationIssueSeverity.Warning, TranslationIssueKind.MalformedFormat, key, referenceCode,
+                for (int i = 0; i < final.Count; i++)
+                {
+                    if (final[i].Id == defaultId)
+                    {
+                        reference = final[i];
+                        break;
+                    }
+                }
+            }
+
+            if (!TryCollectFormatMask(reference.Value, out ulong referenceMask))
+            {
+                report.AddIssue(TranslationIssueSeverity.Warning, TranslationIssueKind.MalformedFormat, key, reference.Code,
                     "malformed '{' or '}' format braces");
             }
             else
             {
                 foreach (LanguageText item in final)
                 {
-                    if (item.Id == referenceId)
+                    if (item.Id == reference.Id)
                     {
                         continue;
                     }
@@ -423,7 +689,7 @@ public static partial class LocalizationTable
                     else if (mask != referenceMask)
                     {
                         report.AddIssue(TranslationIssueSeverity.Warning, TranslationIssueKind.PlaceholderMismatch, key, item.Code,
-                            "format placeholders do not match " + referenceCode);
+                            "format placeholders do not match " + reference.Code);
                     }
                 }
             }

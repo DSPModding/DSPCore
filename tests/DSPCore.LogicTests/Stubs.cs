@@ -693,6 +693,7 @@ public static class Localization
     public static string[]? currentStrings;
     public static float[]? currentFloats;
     public static bool LoadLanguage(int index) => index >= 0 && index < Languages.Length;
+    public static string Translate(this string key) => key ?? string.Empty;
 
     public const int LCID_ENUS = 1033;
     public const int LCID_ZHCN = 2052;

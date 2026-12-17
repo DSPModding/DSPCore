@@ -5,10 +5,10 @@ namespace DSPCore;
 public sealed partial class ProtoPhaseContext
 {
     /// <summary>按本模组或限定的物品键克隆建筑。Clones a building from a local or qualified item key.</summary>
-    public ItemProtoBuilder CloneBuilding(string stableKey, string sourceItemKey, string? zh = null, string? en = null, int preferredId = 0, int modelIndex = 0)
+    public ItemProtoBuilder CloneBuilding(string stableKey, string sourceItemKey, string? nameKey = null, int preferredId = 0, int modelIndex = 0)
     {
         var source = FindItem(sourceItemKey) ?? throw new InvalidOperationException($"Unknown building {sourceItemKey}.");
-        return CloneBuilding(stableKey, source.ID, zh, en, preferredId, modelIndex);
+        return CloneBuilding(stableKey, source.ID, nameKey, preferredId, modelIndex);
     }
 
     private ModelProto[] CloneModels(ItemProto source, string key, int preferred)
@@ -36,10 +36,10 @@ public sealed partial class ProtoPhaseContext
     }
 
     /// <summary>用预制体路径创建单模型建筑。Creates a single-model building from a prefab path.</summary>
-    public ItemProtoBuilder CreateBuilding(string stableKey, string prefabPath, string? zh = null, string? en = null, int[]? descFields = null, int buildIndex = 0)
+    public ItemProtoBuilder CreateBuilding(string stableKey, string prefabPath, string? nameKey = null, int[]? descFields = null, int buildIndex = 0)
     {
         if (string.IsNullOrWhiteSpace(prefabPath)) throw new ArgumentException(nameof(prefabPath));
-        var item = CreateItem(stableKey, zh, en).Type(EItemType.Production).Proto;
+        var item = CreateItem(stableKey, nameKey).Type(EItemType.Production).Proto;
         var model = AddBuildingModel(item, stableKey, prefabPath, descFields ?? Array.Empty<int>(), buildIndex);
         return new ItemProtoBuilder(OwnerModGuid, stableKey, item, model);
     }

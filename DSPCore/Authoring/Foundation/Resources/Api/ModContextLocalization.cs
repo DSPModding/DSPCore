@@ -16,8 +16,8 @@ public sealed partial class ModContext
 }
 
 /// <summary>
-/// 绑定到单个模组的嵌入 JSON 翻译表入口。
-/// Embedded JSON translation-table entry bound to one mod.
+/// 绑定到单个模组的 JSON 翻译表入口，支持按语言分文件（推荐搭配附属资源 DLL）与两层级 JSON。
+/// JSON translation-table entry bound to one mod, supporting per-language flat JSON files (recommended in a companion resource DLL) and two-level JSON.
 /// </summary>
 public sealed class ModLocalization
 {
@@ -35,15 +35,76 @@ public sealed class ModLocalization
     public string OwnerModGuid => mod.Guid;
 
     /// <summary>
+    /// 显式声明当前模组的原生默认语言，供玩家翻译回退顺序中的「模组原生语言」槽位使用。
+    /// Explicitly declares this mod's native default language for the "mod" slot in the player's translation fallback order.
+    /// </summary>
+    public ModLocalization SetDefaultLanguage(string language)
+    {
+        DspCore.Resources.RegisterModDefaultLanguage(mod.Guid, language);
+        return this;
+    }
+
+    /// <summary>
+    /// 从附属资源 DLL（如 <c>MyMod.Resource.dll</c>）按语言加载嵌入的扁平单语 JSON（如 <c>MyMod.Resource.Locale.zh-CN.json</c>）。
+    /// Loads embedded per-language flat JSON files (such as <c>MyMod.Resource.Locale.zh-CN.json</c>) from a companion resource DLL like <c>MyMod.Resource.dll</c>.
+    /// </summary>
+    public TranslationTableReport LoadResourceAssemblyByLanguage(
+        string dllPathOrFileName,
+        string resourcePrefix,
+        string? defaultLanguage = null,
+        IEnumerable<string>? requiredLanguages = null)
+    {
+        return LocalizationTable.LoadResourceAssemblyByLanguageCore(
+            dllPathOrFileName,
+            resourcePrefix,
+            mod.Assembly,
+            mod.RootPath,
+            defaultLanguage,
+            requiredLanguages,
+            mod.Guid);
+    }
+
+    /// <summary>
+    /// 从已加载程序集的嵌入资源按语言加载扁平单语 JSON 文件（例如 <c>MyMod.Resource.Locale.zh-CN.json</c>）。
+    /// Loads embedded per-language flat JSON files (such as <c>MyMod.Resource.Locale.zh-CN.json</c>) from an already loaded assembly.
+    /// </summary>
+    public TranslationTableReport LoadEmbeddedByLanguage(
+        string resourcePrefix,
+        Assembly? assembly = null,
+        string? defaultLanguage = null,
+        IEnumerable<string>? requiredLanguages = null)
+    {
+        return LocalizationTable.LoadEmbeddedByLanguageCore(
+            resourcePrefix,
+            assembly ?? mod.Assembly,
+            defaultLanguage,
+            requiredLanguages,
+            mod.Guid);
+    }
+
+    /// <summary>
+    /// 从本地目录按语言加载扁平单语 JSON 文件（例如 <c>zh-CN.json</c>、<c>en-US.json</c>）；相对路径按模组资源根解析。
+    /// Loads per-language flat JSON files (such as <c>zh-CN.json</c>, <c>en-US.json</c>) from a local directory; relative paths resolve against the mod asset root.
+    /// </summary>
+    public TranslationTableReport LoadDirectoryByLanguage(
+        string directoryPath,
+        string? defaultLanguage = null,
+        IEnumerable<string>? requiredLanguages = null)
+    {
+        string resolved = directoryPath;
+        if (!string.IsNullOrWhiteSpace(directoryPath) && !Path.IsPathRooted(directoryPath) && !string.IsNullOrWhiteSpace(mod.RootPath))
+        {
+            resolved = Path.Combine(mod.RootPath, directoryPath);
+        }
+
+        return LocalizationTable.LoadDirectoryByLanguageCore(resolved, defaultLanguage, requiredLanguages, mod.Guid);
+    }
+
+    /// <summary>
     /// 从模组程序集的嵌入资源加载两层级 JSON 翻译表并登记，返回统计与问题明细。
     /// Loads a two-level JSON translation table from an embedded resource of the mod assembly, registers it, and returns statistics and issues.
     /// </summary>
-    /// <param name="resourceName">嵌入资源的 manifest 名称。Manifest resource name of the embedded resource.</param>
-    /// <param name="assembly">提供资源的程序集；为空时使用模组程序集。Assembly providing the resource; defaults to the mod assembly.</param>
-    /// <param name="fallback">缺失译文时使用的回退语言代码。Fallback language code used for missing translations.</param>
-    /// <param name="requiredLanguages">必须提供的语言代码集合；缺失时用回退译文补齐。Language codes that must be present; missing ones are filled from the fallback text.</param>
-    /// <returns>本次加载的统计与问题明细。Statistics and issue details for this load.</returns>
-    public TranslationTableReport LoadEmbedded(string resourceName, Assembly? assembly = null, string fallback = "enUS",
+    public TranslationTableReport LoadEmbedded(string resourceName, Assembly? assembly = null, string? fallback = null,
         IEnumerable<string>? requiredLanguages = null)
     {
         return LocalizationTable.LoadEmbeddedCore(resourceName, assembly ?? mod.Assembly, fallback, requiredLanguages, mod.Guid);
@@ -53,11 +114,7 @@ public sealed class ModLocalization
     /// 从翻译文件读取两层级 JSON 翻译表并登记；相对路径按模组资源根解析。
     /// Loads a two-level JSON translation table from a file and registers it; relative paths resolve against the mod asset root.
     /// </summary>
-    /// <param name="path">翻译文件路径；相对路径按模组资源根解析。Translation file path; relative paths resolve against the mod asset root.</param>
-    /// <param name="fallback">缺失译文时使用的回退语言代码。Fallback language code used for missing translations.</param>
-    /// <param name="requiredLanguages">必须提供的语言代码集合；缺失时用回退译文补齐。Language codes that must be present; missing ones are filled from the fallback text.</param>
-    /// <returns>本次加载的统计与问题明细。Statistics and issue details for this load.</returns>
-    public TranslationTableReport LoadFile(string path, string fallback = "enUS", IEnumerable<string>? requiredLanguages = null)
+    public TranslationTableReport LoadFile(string path, string? fallback = null, IEnumerable<string>? requiredLanguages = null)
     {
         string resolved = path;
         if (!string.IsNullOrWhiteSpace(path) && !Path.IsPathRooted(path) && !string.IsNullOrWhiteSpace(mod.RootPath))
@@ -72,14 +129,8 @@ public sealed class ModLocalization
     /// 从内存字典加载两层级翻译表并登记，返回统计与问题明细。
     /// Loads a two-level translation table from an in-memory dictionary, registers it, and returns statistics and issues.
     /// </summary>
-    /// <typeparam name="TTranslations">词条的语言映射类型。Language map type of one entry.</typeparam>
-    /// <param name="table">词条键到语言映射的表。Table mapping entry keys to language maps.</param>
-    /// <param name="fallback">缺失译文时使用的回退语言代码。Fallback language code used for missing translations.</param>
-    /// <param name="requiredLanguages">必须提供的语言代码集合；缺失时用回退译文补齐。Language codes that must be present; missing ones are filled from the fallback text.</param>
-    /// <param name="source">可选来源标识，用于问题报告和重复调用去重。Optional source label used in reports and duplicate-call deduplication.</param>
-    /// <returns>本次加载的统计与问题明细。Statistics and issue details for this load.</returns>
     public TranslationTableReport LoadTable<TTranslations>(IEnumerable<KeyValuePair<string, TTranslations>> table,
-        string fallback = "enUS", IEnumerable<string>? requiredLanguages = null, string? source = null)
+        string? fallback = null, IEnumerable<string>? requiredLanguages = null, string? source = null)
         where TTranslations : IReadOnlyDictionary<string, string>
     {
         return LocalizationTable.LoadTableCore(table, fallback, requiredLanguages, mod.Guid, source);

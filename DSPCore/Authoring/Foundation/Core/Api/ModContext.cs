@@ -39,32 +39,14 @@ public sealed partial class ModContext
     public string Guid { get; }
 
     /// <summary>
-    /// 指定当前模组在 DSPCore 界面（如「模组开局设定」「模组设置」）中显示的友好名称或本地化键。
-    /// Sets the display name or localization key shown for this mod across DSPCore UI surfaces such as Mod Start Options and Mod Settings.
+    /// 指定当前模组在 DSPCore 界面（如「模组开局设定」「模组设置」）中显示的本地化键或显示名。
+    /// Sets the localization key or display name shown for this mod across DSPCore UI surfaces such as Mod Start Options and Mod Settings.
     /// </summary>
-    /// <param name="displayName">模组显示名称或本地化键。Mod display name or localization key.</param>
+    /// <param name="displayNameKey">模组显示名称的本地化键。Localization key for the mod display name.</param>
     /// <returns>当前模组上下文以支持链式调用。Current mod context for fluent chaining.</returns>
-    public ModContext SetDisplayName(string displayName)
+    public ModContext SetDisplayName(string displayNameKey)
     {
-        ModDisplayNameRegistry.Register(Guid, displayName);
-        return this;
-    }
-
-    /// <summary>
-    /// 一次性指定当前模组的中英文双语显示名称，自动注册本地化词条并供所有 DSPCore 界面复用。
-    /// Sets bilingual Simplified Chinese and English display names for this mod and registers them for reuse across all DSPCore UI surfaces.
-    /// </summary>
-    /// <param name="zhCN">简体中文名称。Simplified Chinese display name.</param>
-    /// <param name="enUS">英文名称。English display name.</param>
-    /// <returns>当前模组上下文以支持链式调用。Current mod context for fluent chaining.</returns>
-    public ModContext SetDisplayName(string zhCN, string enUS)
-    {
-        if (string.IsNullOrWhiteSpace(zhCN)) throw new ArgumentException("Chinese display name cannot be empty.", nameof(zhCN));
-        if (string.IsNullOrWhiteSpace(enUS)) throw new ArgumentException("English display name cannot be empty.", nameof(enUS));
-
-        var key = Guid + ".__displayName";
-        Text(key, zhCN.Trim(), enUS.Trim());
-        ModDisplayNameRegistry.Register(Guid, key);
+        ModDisplayNameRegistry.Register(Guid, displayNameKey);
         return this;
     }
 
@@ -166,6 +148,10 @@ public sealed partial class ModContext
         Action<BinaryReader>? importWhenWorldReady = null, Func<string, string, bool>? checkVersion = null) =>
         Multiplayer.RegisterModSyncWhenWorldReady(Guid, version, exportJoinState, importWhenWorldReady, checkVersion);
 
+    /// <summary>加载本模组的附属资源 DLL（如 <c>MyMod.Resource.dll</c>），供图标与翻译表复用。Loads a companion resource DLL (such as <c>MyMod.Resource.dll</c>) for icons and translations.</summary>
+    public Assembly LoadResourceAssembly(string dllPathOrFileName) =>
+        Resources.LoadResourceAssembly(dllPathOrFileName);
+
     /// <summary>加载模组的独立资源 DLL 并挂载匹配的 PNG。 Loads a standalone resource DLL for this mod and mounts matching PNGs.</summary>
     public VirtualIconMount MountResourceAssembly(string dllPathOrFileName, string resourcePrefix, string virtualPathPrefix) =>
         Resources.MountResourceAssembly(dllPathOrFileName, resourcePrefix, virtualPathPrefix);
@@ -223,21 +209,11 @@ public sealed partial class ModContext
         Proliferators.RegisterRange(id, Guid, metric, kind, value, minLevel, maxLevel, priority, isEnabled);
 
     /// <summary>
-    /// 一次性注册中英文双语本地化文本。
-    /// Registers both Simplified Chinese and English localization entries in one call.
-    /// </summary>
-    public void Text(string key, string zhCN, string enUS)
-    {
-        Resources.BilingualText(key, zhCN, enUS);
-    }
-
-    /// <summary>
     /// 注册单语言本地化文本。
     /// Registers a single-language localization entry.
     /// </summary>
-    public void Text(string key, string language, string value, bool singleLanguage)
+    public void Text(string key, string language, string value)
     {
-        _ = singleLanguage;
         Resources.Text(key, language, value);
     }
 
@@ -249,31 +225,21 @@ public sealed partial class ModContext
         Resources.Text(language, translations);
 
     /// <summary>
-    /// 注册一个自定义分页并返回 TabSlot；可同时完成双语标题与图标文件注册。
-    /// Registers a custom tab and returns its TabSlot, optionally registering bilingual title and icon file in one call.
+    /// 注册一个自定义分页并返回 TabSlot；<paramref name="titleKey"/> 走翻译表，<paramref name="iconIdOrAssetPath"/> 可为已注册图标 ID 或图片文件路径。
+    /// Registers a custom tab and returns its TabSlot using a localization key and either a registered icon ID or an icon file path.
     /// </summary>
-    public TabSlot AddTab(string id, string zhTitle, string enTitle, string iconAssetPath, int order = 0)
+    public TabSlot AddTab(string id, string titleKey, string iconIdOrAssetPath, int order = 0)
     {
-        var titleKey = Guid + ".tab." + id + ".title";
-        Text(titleKey, zhTitle, enTitle);
-
-        var iconId = iconAssetPath;
-        if (!string.IsNullOrWhiteSpace(iconAssetPath) && !DspCore.Icons.TryGet(iconAssetPath, out _))
+        var iconId = iconIdOrAssetPath;
+        if (!string.IsNullOrWhiteSpace(iconIdOrAssetPath) &&
+            !DspCore.Icons.TryGet(iconIdOrAssetPath, out _) &&
+            (iconIdOrAssetPath.IndexOf('/') >= 0 || iconIdOrAssetPath.IndexOf('\\') >= 0 || iconIdOrAssetPath.EndsWith(".png", StringComparison.OrdinalIgnoreCase)))
         {
             iconId = Guid + ".icon.tab." + id;
-            Resources.IconFromFile(iconId, iconAssetPath);
+            Resources.IconFromFile(iconId, iconIdOrAssetPath);
         }
 
         return Tabs.AddTab(id, Guid, titleKey, iconId, order);
-    }
-
-    /// <summary>
-    /// 使用已有本地化键和图标 ID 注册自定义分页。
-    /// Registers a custom tab using an existing title key and icon ID.
-    /// </summary>
-    public TabSlot AddTab(string id, string title, string iconId, int order = 0)
-    {
-        return Tabs.AddTab(id, Guid, title, iconId, order);
     }
 
     /// <summary>

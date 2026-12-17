@@ -45,21 +45,14 @@ public sealed class TechProtoBuilder
     public int Id => Proto.ID;
 
     /// <summary>
-    /// 设置科技中英文描述与结论文本。
-    /// Sets bilingual Chinese/English description and conclusion text for the tech.
+    /// 为科技绑定描述与结论文本的本地化键。
+    /// Binds localization keys for the tech's description and optional conclusion text.
     /// </summary>
-    public TechProtoBuilder Description(string zhDesc, string enDesc, string? zhConclusion = null, string? enConclusion = null)
+    public TechProtoBuilder Description(string descriptionKey, string? conclusionKey = null)
     {
-        var descKey = ownerModGuid + ".tech." + stableKey + ".desc";
-        DspCore.Resources.RegisterLocalization(new LocalizationEntry(descKey, "zhCN", zhDesc, ownerModGuid));
-        DspCore.Resources.RegisterLocalization(new LocalizationEntry(descKey, "enUS", enDesc, ownerModGuid));
-        Proto.Desc = descKey;
-
-        if (zhConclusion != null || enConclusion != null)
+        Proto.Desc = descriptionKey ?? string.Empty;
+        if (conclusionKey != null)
         {
-            var conclusionKey = ownerModGuid + ".tech." + stableKey + ".conclusion";
-            DspCore.Resources.RegisterLocalization(new LocalizationEntry(conclusionKey, "zhCN", zhConclusion ?? zhDesc, ownerModGuid));
-            DspCore.Resources.RegisterLocalization(new LocalizationEntry(conclusionKey, "enUS", enConclusion ?? enDesc, ownerModGuid));
             Proto.Conclusion = conclusionKey;
         }
 

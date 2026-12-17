@@ -127,15 +127,12 @@ public sealed class ItemProtoBuilder
     }
 
     /// <summary>
-    /// 为物品注册并绑定中英文说明文本。
-    /// Registers and binds bilingual Chinese/English description text for the item.
+    /// 为物品绑定说明文本的本地化键。
+    /// Binds a localization key for the item's description text.
     /// </summary>
-    public ItemProtoBuilder Description(string zhCN, string enUS)
+    public ItemProtoBuilder Description(string descriptionKey)
     {
-        var descKey = ownerModGuid + ".item." + stableKey + ".desc";
-        DspCore.Resources.RegisterLocalization(new LocalizationEntry(descKey, "zhCN", zhCN, ownerModGuid));
-        DspCore.Resources.RegisterLocalization(new LocalizationEntry(descKey, "enUS", enUS, ownerModGuid));
-        Proto.Description = descKey;
+        Proto.Description = descriptionKey ?? string.Empty;
         return this;
     }
 

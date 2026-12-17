@@ -14,8 +14,13 @@ public sealed class ResourceRegistry
     private readonly Dictionary<string, ResourceDescriptor> resources = new(StringComparer.Ordinal);
     private readonly List<LocalizationEntry> localizations = new();
     private readonly Dictionary<string, LocalizationEntry> localizationIndex = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Dictionary<int, string>> localizationByKey = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> localizationKeyOwners = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> modDefaultLanguages = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Dictionary<int, int>> modLanguageCounts = new(StringComparer.Ordinal);
     private readonly List<LocalizationEntry> localizationOverrides = new();
     private readonly Dictionary<string, LocalizationEntry> localizationOverrideIndex = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Dictionary<int, string>> localizationOverrideByKey = new(StringComparer.Ordinal);
 
     /// <summary>
     /// 注册一个资源根。
@@ -220,6 +225,70 @@ public sealed class ResourceRegistry
 
         localizations.Add(entry);
         localizationIndex[GetLocalizationIndexKey(entry.Key, entry.Language)] = entry;
+
+        var lcid = LocalizationLanguages.ResolveId(entry.Language);
+        if (lcid > 0)
+        {
+            if (!localizationByKey.TryGetValue(entry.Key, out var byLang))
+            {
+                byLang = new Dictionary<int, string>();
+                localizationByKey[entry.Key] = byLang;
+            }
+
+            byLang[lcid] = entry.Value;
+
+            if (!string.IsNullOrWhiteSpace(entry.OwnerModGuid))
+            {
+                localizationKeyOwners[entry.Key] = entry.OwnerModGuid;
+                if (!modLanguageCounts.TryGetValue(entry.OwnerModGuid, out var counts))
+                {
+                    counts = new Dictionary<int, int>();
+                    modLanguageCounts[entry.OwnerModGuid] = counts;
+                }
+
+                counts[lcid] = counts.TryGetValue(lcid, out var existing) ? existing + 1 : 1;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 为指定模组声明原生默认语言，供玩家翻译回退链的「模组原生语言」槽位使用。
+    /// Declares a mod's native default language for the "mod" slot of the player's translation fallback order.
+    /// </summary>
+    public void RegisterModDefaultLanguage(string ownerModGuid, string language)
+    {
+        if (string.IsNullOrWhiteSpace(ownerModGuid)) return;
+        var lcid = LocalizationLanguages.ResolveId(language);
+        if (lcid <= 0) return;
+        modDefaultLanguages[ownerModGuid.Trim()] = lcid;
+    }
+
+    internal int ResolveModDefaultLanguageId(string? ownerModGuid)
+    {
+        if (string.IsNullOrWhiteSpace(ownerModGuid)) return 0;
+        var guid = ownerModGuid!.Trim();
+        if (modDefaultLanguages.TryGetValue(guid, out var explicitLcid) && explicitLcid > 0)
+        {
+            return explicitLcid;
+        }
+
+        if (modLanguageCounts.TryGetValue(guid, out var counts) && counts.Count > 0)
+        {
+            var bestLcid = 0;
+            var bestCount = -1;
+            foreach (var pair in counts)
+            {
+                if (pair.Value > bestCount)
+                {
+                    bestCount = pair.Value;
+                    bestLcid = pair.Key;
+                }
+            }
+
+            return bestLcid;
+        }
+
+        return 0;
     }
 
     internal void RegisterLocalizationOverride(LocalizationEntry entry)
@@ -231,6 +300,18 @@ public sealed class ResourceRegistry
 
         localizationOverrides.Add(entry);
         localizationOverrideIndex[GetLocalizationIndexKey(entry.Key, entry.Language)] = entry;
+
+        var lcid = LocalizationLanguages.ResolveId(entry.Language);
+        if (lcid > 0)
+        {
+            if (!localizationOverrideByKey.TryGetValue(entry.Key, out var byLang))
+            {
+                byLang = new Dictionary<int, string>();
+                localizationOverrideByKey[entry.Key] = byLang;
+            }
+
+            byLang[lcid] = entry.Value;
+        }
     }
 
     /// <summary>
@@ -298,45 +379,77 @@ public sealed class ResourceRegistry
 
     private bool TryTranslateCore(string key, string? language, out string value)
     {
-        string[] languages = ResolveLanguages(language);
-        foreach (var candidate in languages)
+        if (!string.IsNullOrWhiteSpace(language))
         {
-            if (localizationOverrideIndex.TryGetValue(GetLocalizationIndexKey(key, candidate), out var overrideEntry))
+            if (localizationOverrideIndex.TryGetValue(GetLocalizationIndexKey(key, language!), out var overrideEntry))
             {
                 value = overrideEntry.Value;
                 return true;
             }
 
-            if (localizationIndex.TryGetValue(GetLocalizationIndexKey(key, candidate), out var entry))
+            if (localizationIndex.TryGetValue(GetLocalizationIndexKey(key, language!), out var entry))
             {
                 value = entry.Value;
                 return true;
             }
+
+            value = string.Empty;
+            return false;
+        }
+
+        var currentLcid = ResolveCurrentLanguageId();
+        return TryTranslateWithFallback(key, currentLcid, out value);
+    }
+
+    internal bool TryTranslateWithFallback(string key, int targetLanguageId, out string value, IReadOnlyList<string>? fallbackOrder = null)
+    {
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            value = string.Empty;
+            return false;
+        }
+
+        var hasRegular = localizationByKey.TryGetValue(key, out var regularMap);
+        var hasOverride = localizationOverrideByKey.TryGetValue(key, out var overrideMap);
+        if (!hasRegular && !hasOverride)
+        {
+            value = string.Empty;
+            return false;
+        }
+
+        IReadOnlyDictionary<int, string> merged;
+        if (hasOverride && hasRegular)
+        {
+            var combined = new Dictionary<int, string>(regularMap!.Count + overrideMap!.Count);
+            foreach (var pair in regularMap) combined[pair.Key] = pair.Value;
+            foreach (var pair in overrideMap) combined[pair.Key] = pair.Value;
+            merged = combined;
+        }
+        else
+        {
+            merged = hasOverride ? overrideMap! : regularMap!;
+        }
+
+        var owner = localizationKeyOwners.TryGetValue(key, out var ownerGuid) ? ownerGuid : string.Empty;
+        var modDefaultLcid = ResolveModDefaultLanguageId(owner);
+        if (LocalizationFallbackPolicy.TryResolve(key, targetLanguageId, merged, modDefaultLcid, fallbackOrder, out var resolved, out _))
+        {
+            value = resolved;
+            return true;
         }
 
         value = string.Empty;
         return false;
     }
 
-    private static string[] ResolveLanguages(string? language)
+    private static int ResolveCurrentLanguageId()
     {
-        if (!string.IsNullOrWhiteSpace(language))
+        if (Localization.CurrentLanguage != null && Localization.CurrentLanguage.lcId > 0)
         {
-            return new[] { language! };
+            return Localization.CurrentLanguage.lcId;
         }
 
-        var current = ResolveCurrentLanguage();
-        return string.IsNullOrWhiteSpace(current) ? Array.Empty<string>() : new[] { current };
-    }
-
-    private static string ResolveCurrentLanguage()
-    {
-        if (Localization.CurrentLanguage != null)
-        {
-            return Localization.CurrentLanguage.lcId.ToString();
-        }
-
-        return Localization.CurrentLanguageLCID > 0 ? Localization.CurrentLanguageLCID.ToString() : string.Empty;
+        return Localization.CurrentLanguageLCID > 0 ? Localization.CurrentLanguageLCID : 0;
     }
 
     private static string GetLocalizationIndexKey(string key, string language)

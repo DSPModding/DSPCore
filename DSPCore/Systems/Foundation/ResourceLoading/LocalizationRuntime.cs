@@ -20,9 +20,68 @@ internal static class LocalizationRuntime
     private static readonly System.Reflection.FieldInfo? CurrentFloatsField = AccessTools.Field(typeof(Localization), "currentFloats");
     private static bool localeOverridesLoaded;
 
+    internal const string FallbackOptionSection = "Localization";
+    internal const string FallbackOptionKey = "FallbackOrder";
+    internal const string FallbackOptionTitleKey = "dspcore.localization.fallback-order";
+    internal const string FallbackOptionTipKey = "dspcore.localization.fallback-order.tip";
+
     public static void Initialize()
     {
         LoadLocaleOverrides();
+        InitializeFallbackOption();
+    }
+
+    private static void InitializeFallbackOption()
+    {
+        DspCore.Resources.RegisterModDefaultLanguage(DSPCorePlugin.PluginGuid, "zh-CN");
+        DspCore.Resources.RegisterLocalization(new LocalizationEntry(FallbackOptionTitleKey, "zh-CN", "翻译回退优先级", DSPCorePlugin.PluginGuid));
+        DspCore.Resources.RegisterLocalization(new LocalizationEntry(FallbackOptionTitleKey, "en-US", "Translation Fallback Order", DSPCorePlugin.PluginGuid));
+        DspCore.Resources.RegisterLocalization(new LocalizationEntry(FallbackOptionTipKey, "zh-CN", "当前游戏语言永远最优先；缺翻时按此顺序依次回退，遇到「原始 Key」时立即停止。", DSPCorePlugin.PluginGuid));
+        DspCore.Resources.RegisterLocalization(new LocalizationEntry(FallbackOptionTipKey, "en-US", "Current game language is always first. Missing keys follow this order and stop immediately at Raw Key.", DSPCorePlugin.PluginGuid));
+
+        var entry = Options.Page("dspcore.settings", DSPCorePlugin.PluginGuid, "DSPCore", -1000)
+            .Section(FallbackOptionSection)
+            .BindString(
+                FallbackOptionKey,
+                LocalizationFallbackPolicy.DefaultOrderString,
+                FallbackOptionTipKey,
+                new OptionUi(DisplayName: FallbackOptionTitleKey)
+                {
+                    Tooltip = FallbackOptionTipKey,
+                    ShowInSettingsPage = true,
+                    ApplyImmediately = true,
+                    CanReset = true
+                });
+
+        LocalizationFallbackPolicy.SetActiveOrder(entry.Value);
+        entry.Changed += value =>
+        {
+            LocalizationFallbackPolicy.SetActiveOrder(value);
+            ReapplyAllLoadedLanguages();
+        };
+    }
+
+    internal static void ReapplyAllLoadedLanguages()
+    {
+        var strings = GetStringsArray();
+        var names = GetNamesIndexer();
+        var languages = Localization.Languages;
+        if (languages == null || strings == null || names == null) return;
+
+        AddKeys();
+        var floats = GetFloatsArray();
+        var entries = GetAllLocalizationEntries().ToArray();
+        for (var i = 0; i < strings.Length && i < languages.Length; i++)
+        {
+            if (strings[i] == null) continue;
+            ResizeLanguage(strings, i, names.Count, CurrentStringsField);
+            if (floats != null && i < floats.Length && floats[i] != null)
+            {
+                ResizeLanguage(floats, i, names.Count, CurrentFloatsField);
+            }
+
+            FillSlots(strings[i], names, languages[i].lcId, entries);
+        }
     }
 
     public static void AddKeys()
@@ -74,11 +133,35 @@ internal static class LocalizationRuntime
     private static void FillSlots(string[] table, Dictionary<string, int> names, int language,
         IEnumerable<LocalizationEntry> entries)
     {
+        var grouped = new Dictionary<string, Dictionary<int, string>>(StringComparer.Ordinal);
+        var owners = new Dictionary<string, string>(StringComparer.Ordinal);
+
         foreach (var entry in entries)
         {
-            if (!names.TryGetValue(entry.Key, out var slot) || (uint)slot >= (uint)table.Length) continue;
-            if (LocalizationLanguages.ResolveId(entry.Language) == language) table[slot] = entry.Value;
-            else table[slot] ??= entry.Key;
+            var lcid = LocalizationLanguages.ResolveId(entry.Language);
+            if (lcid <= 0) continue;
+
+            if (!grouped.TryGetValue(entry.Key, out var byLang))
+            {
+                byLang = new Dictionary<int, string>();
+                grouped[entry.Key] = byLang;
+            }
+
+            byLang[lcid] = entry.Value;
+            if (!string.IsNullOrWhiteSpace(entry.OwnerModGuid) &&
+                !string.Equals(entry.OwnerModGuid, LocaleOverrideOwner, StringComparison.Ordinal))
+            {
+                owners[entry.Key] = entry.OwnerModGuid;
+            }
+        }
+
+        var fallbackOrder = LocalizationFallbackPolicy.GetActiveOrder();
+        foreach (var pair in grouped)
+        {
+            if (!names.TryGetValue(pair.Key, out var slot) || (uint)slot >= (uint)table.Length) continue;
+            var ownerGuid = owners.TryGetValue(pair.Key, out var owner) ? owner : string.Empty;
+            var modDefaultLcid = DspCore.Resources.ResolveModDefaultLanguageId(ownerGuid);
+            table[slot] = LocalizationFallbackPolicy.ResolveForSlot(pair.Key, language, pair.Value, modDefaultLcid, fallbackOrder);
         }
     }
 

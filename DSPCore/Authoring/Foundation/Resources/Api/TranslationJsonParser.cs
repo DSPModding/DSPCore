@@ -10,6 +10,67 @@ namespace DSPCore;
 /// </summary>
 internal static class TranslationJsonParser
 {
+    internal static Dictionary<string, string> ParseFlat(string json)
+    {
+        if (json == null)
+        {
+            throw new ArgumentNullException(nameof(json));
+        }
+
+        int i = 0;
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        SkipWhitespace(json, ref i);
+        if (i >= json.Length)
+        {
+            throw Error(TranslationIssueKind.InvalidJson, i, "empty input");
+        }
+
+        Expect(json, ref i, '{');
+        SkipWhitespace(json, ref i);
+        if (Peek(json, i) == '}')
+        {
+            i++;
+        }
+        else
+        {
+            while (true)
+            {
+                SkipWhitespace(json, ref i);
+                int keyOffset = i;
+                string key = ReadString(json, ref i);
+                SkipWhitespace(json, ref i);
+                Expect(json, ref i, ':');
+                SkipWhitespace(json, ref i);
+                string value = ReadString(json, ref i);
+                if (result.ContainsKey(key))
+                {
+                    throw Error(TranslationIssueKind.DuplicateKey, keyOffset, $"duplicate key '{key}'");
+                }
+
+                result.Add(key, value);
+                SkipWhitespace(json, ref i);
+                char separator = Next(json, ref i);
+                if (separator == '}')
+                {
+                    break;
+                }
+
+                if (separator != ',')
+                {
+                    throw Error(TranslationIssueKind.InvalidJson, i - 1, "expected ',' or '}'");
+                }
+            }
+        }
+
+        SkipWhitespace(json, ref i);
+        if (i != json.Length)
+        {
+            throw Error(TranslationIssueKind.InvalidJson, i, "trailing content");
+        }
+
+        return result;
+    }
+
     internal static Dictionary<string, Dictionary<string, string>> Parse(string json)
     {
         if (json == null)

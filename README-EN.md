@@ -40,7 +40,7 @@ Its core goal is to be **simpler, safer, and lighter than CommonAPI**—providin
 - **Multi-Row Build Bar & Hotkey Rebinding**: Supports row 2+ build bar slots. Hold the reassign key (default `LeftControl`) and click any slot to bind an item via the item picker; hold the clear key (default `LeftAlt`) while hovering a slot to clear it (both keys are rebindable in Controls). When no DSPCore BuildBar save exists yet, row-1 slots are imported once from `RebindBuildBar`'s `CustomBarBind.cfg`.
 - **Achievements Preserved**: Vanilla abnormality checks are blocked so local and platform achievements stay available. Milky Way and leaderboard uploads are blocked only when an installed mod explicitly requests competitive-upload blocking.
 - Choose how installed mods' stack and proliferator bonuses combine in the vanilla Options window's DSPCore tab. The choice applies immediately.
-- **Player Localization Overrides**: Override any translation key via `BepInEx/config/DSPCore/Locales/locale-<language>.tsv` (`key<Tab>text` per line).
+- **Player-Sortable Translation Fallback Order & Overrides**: Reorder missing-key fallback priority live inside **Mod Settings → DSPCore** (current game language always comes first; freely reorder `Mod Native Language`, all 8 official languages, and `Raw Key (Stop Fallback)` with Up/Down buttons). You can also override any translation key via `BepInEx/config/DSPCore/Locales/locale-<language>.tsv` (`key<Tab>text` per line).
 - **Fatal Error Diagnostics**: Adds **Copy** and **Close** buttons to the vanilla fatal error window to copy a complete report (game state, recent exceptions, candidate mod matches, DSPCore declarations, and Harmony patch map).
 - **Legacy Mod Compatibility**: Runs safely alongside `CommonAPI`, `LDBTool`, `DSPModSave`, and `BuildBarTool`.
 
@@ -68,7 +68,8 @@ DSPCore separates **required conventions** from **opt-in capabilities** so new m
 | --- | --- | --- |
 | **Required** | `[BepInPlugin]` + `[BepInDependency(DSPCorePlugin.PluginGuid)]` | Declares your unique GUID and guarantees loading after `DSPCore` |
 | **Required** | `var mod = DspCore.Bind(this);` | Binds your scoped `ModContext` (GUID, asset root, assembly, `.cfg`) in `Awake()`. All DSPCore registrations attach to `mod`—no `using (StartModLoad(...))` scope block is needed |
-| **Recommended** | `mod.SetDisplayName(...)` | Declares a friendly mod display name (pass a localization key, or use the bilingual helper `SetDisplayName("中文名", "English Name")`) reused across Mod Settings, Mod Start Options, and diagnostics instead of raw English DLL names. Falls back to plugin name / GUID if omitted |
+| **Recommended** | `mod.SetDisplayName(key)` + `xxx.Resource.dll` | All author APIs take **localization keys only**. Pack per-language JSON files (`Locale/zh-CN.json` … `ru-RU.json`) and PNG icons into a companion resource DLL (`MyMod.Resource.dll`) so your main DLL stays code-only and lightweight for other mods to reference. Falls back to plugin name / GUID if omitted |
+| **Recommended (JSON)** | Reuse game-bundled `Newtonsoft.Json.dll` | DSP already ships `Newtonsoft.Json.dll` `13.0.2` (`AssemblyVersion=13.0.0.0`) under `DSPGAME_Data\Managed\`. Reference it with `<Private>false</Private>` or `ExcludeAssets="runtime"` and **never ship `Newtonsoft.Json.dll` in your Thunderstore ZIP**. Translation JSON loading uses DSPCore's built-in zero-dependency parser |
 | **Recommended (by mod type)** | `mod.BlockCompetitiveUpload()` | Recommended for gameplay/balance/content mods: blocks Milky Way / leaderboard uploads while **keeping local and Steam achievements enabled**. Pure UI / utility mods can omit it |
 | **Optional** | `mod.ClaimExclusiveDomain(...)` | For total-overhaul mods that conflict with other overhauls; surfaces a main-menu conflict alert |
 | **Optional** | `OptionsSection` / `NewGameOptions` / `Data` / `SaveAuto` / `KeyBind` / `Multiplayer` | Enable only what you need; config entries write to `.cfg` silently by default and only appear in vanilla Mod Settings when opted in via `.ForSettingsPage()` or `.ShowInSettingsPage()` |
@@ -91,12 +92,16 @@ public sealed class QuantumModPlugin : BaseUnityPlugin
     private void Awake()
     {
         // [Required] Bind scoped ModContext (perform all DSPCore registrations in Awake)
-        var mod = DspCore.Bind(this, assetsSubdir: "assets");
+        var mod = DspCore.Bind(this);
 
-        // [Recommended] Set friendly display name (accepts a localization key or bilingual pair)
-        // Optional: falls back to PluginName / PluginGuid if omitted
-        mod.SetDisplayName("量子模组", "Quantum Mod");
-        // Or pass an existing localization key: mod.SetDisplayName("QuantumMod.Title");
+        // [Recommended] Load 8-language flat JSON translations & PNG icons from companion QuantumMod.Resource.dll
+        // Keeping the main DLL code-only makes cross-mod references minimal and clean
+        var res = mod.LoadResourceAssembly("QuantumMod.Resource.dll");
+        mod.Localization.LoadEmbeddedByLanguage("QuantumMod.Resource.Locale.", res, defaultLanguage: "en-US");
+        mod.MountResourceAssembly(res, "QuantumMod.Resource.Sprites.", "Assets/quantum/");
+
+        // [Recommended] Set display name localization key (falls back to PluginName / PluginGuid if omitted)
+        mod.SetDisplayName("mod.quantum.title");
 
         // [Recommended for gameplay/content mods] Block Milky Way/leaderboard uploads while keeping achievements
         // Pure UI/helper mods can omit this call
@@ -104,46 +109,51 @@ public sealed class QuantumModPlugin : BaseUnityPlugin
 
         // [Optional] Config entries: saved to your mod's .cfg; add .ForSettingsPage() to show in vanilla Mod Settings
         var settings = mod.OptionsSection("General").ForSettingsPage();
-        OptionEntry<int> speedMul = settings.BindIntRange("SpeedMultiplier", 4, "Quantum assembler multiplier", 1, 10);
+        OptionEntry<int> speedMul = settings.BindIntRange("SpeedMultiplier", 4, "opt.speed_mul.title", 1, 10);
 
         // [Optional] New-game start options: grouped automatically inside the galaxy-select sub-page
-        mod.NewGameOptions.Toggle("fastStart", "Fast Start", "Unlock early techs and grant starter buildings", defaultValue: false);
+        mod.NewGameOptions.Toggle("fastStart", "newgame.fast_start.title", "newgame.fast_start.tip", defaultValue: false);
         mod.OnNewGame(game =>
         {
             if (mod.NewGameOptions.IsEnabled("fastStart")) ApplyFastStart(game);
         });
+
+        // Parameterized translation formatting without manual string.Format
+        string status = "ui.speed.status".Translate(speedMul.Value);
     }
 }
 ```
 
 ### 2. Adding Items, Buildings, Recipes & Techs with Fluent Builders
 
-Continue inside `Awake()` with `mod.Data(...)` (DSPCore runs `Data` → `DataUpdates` → `DataFinalFixes` → `DataPostLoad` in topological order and batches LDB rebuilds automatically):
+Continue inside `Awake()` with `mod.Data(...)` (all text arguments accept pure localization keys; DSPCore runs `Data` → `DataUpdates` → `DataFinalFixes` → `DataPostLoad` in topological order and batches LDB rebuilds automatically):
 
 ```csharp
-// Custom tab (registers bilingual title and icon file in one call)
-TabSlot tab = mod.AddTab("quantum", zhTitle: "量子机械", enTitle: "Quantum", iconAssetPath: "tab.png");
+// Custom tab (title key + virtual icon path or file)
+TabSlot tab = mod.AddTab("quantum", "tab.quantum.title", "Assets/quantum/tab");
 
 // Data phase: string stable keys, automatic safe IDs (< 12000), model cloning, and symbolic refs
 mod.Data(data =>
 {
-    data.CreateItem("quantum-chip", zh: "量子芯片", en: "Quantum Chip")
+    data.CreateItem("quantum-chip", nameKey: "item.quantum_chip.name")
+        .Description("item.quantum_chip.desc")
         .StackSize(200)
         .Grid(tab, row: 1, index: 1)
-        .Icon("chip.png");
+        .Icon("Assets/quantum/chip");
 
-    data.CloneBuilding("quantum-assembler", sourceItemId: 2305, zh: "量子制造台", en: "Quantum Assembler")
+    data.CloneBuilding("quantum-assembler", sourceItemId: 2305, nameKey: "item.quantum_assembler.name")
         .Grid(tab, row: 1, index: 2)
         .BuildBar(category: 3, row: 2, index: 1)
-        .Icon("assembler.png")
+        .Icon("Assets/quantum/assembler")
         .ConfigurePrefab(prefab => prefab.assemblerSpeed = 10000 * speedMul.Value);
 
-    data.CreateRecipe("make-quantum-chip", ERecipeType.Assemble, timeSpend: 120)
+    data.CreateRecipe("make-quantum-chip", ERecipeType.Assemble, timeSpend: 120, nameKey: "recipe.make_quantum_chip.name")
         .Input(1305, 1)                 // Vanilla item ID
         .Output("quantum-chip", 1)      // Local string stable key
         .Grid(tab, row: 1, index: 1);
 
-    data.CreateTech("quantum-tech", zh: "量子制造", en: "Quantum Crafting")
+    data.CreateTech("quantum-tech", nameKey: "tech.quantum_crafting.name")
+        .Description("tech.quantum_crafting.desc", "tech.quantum_crafting.conclusion")
         .PreTech(1312)
         .Matrix(6004, 10)
         .UnlockRecipe("make-quantum-chip");

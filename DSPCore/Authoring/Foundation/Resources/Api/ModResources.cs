@@ -89,20 +89,6 @@ public static partial class ModResources
     }
 
     /// <summary>
-    /// 一次性注册中英文双语本地化文本。
-    /// Registers both Simplified Chinese and English localization entries in one call.
-    /// </summary>
-    /// <param name="key">本地化键。Localization key.</param>
-    /// <param name="zhCN">中文翻译。Simplified Chinese text.</param>
-    /// <param name="enUS">英文翻译。English text.</param>
-    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
-    public static void BilingualText(string key, string zhCN, string enUS, string ownerModGuid)
-    {
-        Text(key, "zhCN", zhCN, ownerModGuid);
-        Text(key, "enUS", enUS, ownerModGuid);
-    }
-
-    /// <summary>
     /// 注册一个资源描述。
     /// Registers a resource descriptor.
     /// </summary>

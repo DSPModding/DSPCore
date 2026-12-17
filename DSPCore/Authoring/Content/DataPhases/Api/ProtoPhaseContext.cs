@@ -421,17 +421,16 @@ public sealed partial class ProtoPhaseContext
     /// Creates and registers an item proto with safe defaults and a stable string ID, returning a fluent builder.
     /// </summary>
     /// <param name="stableKey">模组内稳定字符串键。Stable string key inside this mod.</param>
-    /// <param name="zh">可选中文显示名。Optional Simplified Chinese display name.</param>
-    /// <param name="en">可选英文显示名。Optional English display name.</param>
+    /// <param name="nameKey">可选显示名本地化键；省略时默认使用 <paramref name="stableKey"/>。Optional display-name localization key; defaults to <paramref name="stableKey"/>.</param>
     /// <param name="preferredId">可选优先整数 ID；0 表示自动安全分配。Optional preferred int ID; 0 allocates safely automatically.</param>
     /// <returns>物品流式构建器。Fluent item proto builder.</returns>
-    public ItemProtoBuilder CreateItem(string stableKey, string? zh = null, string? en = null, int preferredId = 0)
+    public ItemProtoBuilder CreateItem(string stableKey, string? nameKey = null, int preferredId = 0)
     {
-        var nameKey = RegisterBilingualName("item", stableKey, zh, en);
+        var resolvedNameKey = string.IsNullOrWhiteSpace(nameKey) ? stableKey : nameKey!;
         var item = new ItemProto
         {
-            Name = nameKey,
-            name = nameKey,
+            Name = resolvedNameKey,
+            name = resolvedNameKey,
             StackSize = 100,
             Type = EItemType.Material,
             DescFields = Array.Empty<int>(),
@@ -452,20 +451,18 @@ public sealed partial class ProtoPhaseContext
     /// </summary>
     /// <param name="stableKey">模组内稳定字符串键。Stable string key inside this mod.</param>
     /// <param name="sourceItemId">来源物品 ID。Source item ID.</param>
-    /// <param name="zh">可选中文显示名。Optional Simplified Chinese display name.</param>
-    /// <param name="en">可选英文显示名。Optional English display name.</param>
-    /// <param name="preferredId">可选优先整数 ID。Optional preferred int ID.</param>
+    /// <param name="nameKey">可选显示名本地化键；省略时保留源物品名称键。Optional display-name localization key; keeps source name when omitted.</param>
+    /// <param name="preferredId">可选优先整数 ID；0 表示自动安全分配。Optional preferred int ID; 0 allocates safely automatically.</param>
     /// <returns>物品流式构建器。Fluent item proto builder.</returns>
-    public ItemProtoBuilder CloneItem(string stableKey, int sourceItemId, string? zh = null, string? en = null, int preferredId = 0)
+    public ItemProtoBuilder CloneItem(string stableKey, int sourceItemId, string? nameKey = null, int preferredId = 0)
     {
         var source = FindItem(sourceItemId)
             ?? throw new InvalidOperationException($"Source item {sourceItemId} was not found when cloning '{stableKey}'.");
         var clone = ItemProtoBuilder.CloneItemFields(source);
-        if (zh != null || en != null)
+        if (!string.IsNullOrWhiteSpace(nameKey))
         {
-            var nameKey = RegisterBilingualName("item", stableKey, zh, en);
-            clone.Name = nameKey;
-            clone.name = nameKey;
+            clone.Name = nameKey!;
+            clone.name = nameKey!;
         }
 
         clone.ID = 0;
@@ -479,27 +476,24 @@ public sealed partial class ProtoPhaseContext
     /// </summary>
     /// <param name="stableKey">模组内稳定字符串键。Stable string key inside this mod.</param>
     /// <param name="sourceItemId">来源建筑物品 ID。Source building item ID.</param>
-    /// <param name="zh">可选中文显示名。Optional Simplified Chinese display name.</param>
-    /// <param name="en">可选英文显示名。Optional English display name.</param>
+    /// <param name="nameKey">可选显示名本地化键；省略时保留源建筑名称键。Optional display-name localization key; keeps source name when omitted.</param>
     /// <param name="preferredId">可选优先物品整数 ID。Optional preferred item int ID.</param>
     /// <param name="modelIndex">可选目标模型索引；0 表示自动分配空闲模型索引。Optional target model index; 0 auto-allocates a free index.</param>
     /// <returns>建筑流式构建器，可直接调用 ConfigureModel 和 ConfigurePrefab。Fluent building builder supporting ConfigureModel and ConfigurePrefab.</returns>
     public ItemProtoBuilder CloneBuilding(
         string stableKey,
         int sourceItemId,
-        string? zh = null,
-        string? en = null,
+        string? nameKey = null,
         int preferredId = 0,
         int modelIndex = 0)
     {
         var source = FindItem(sourceItemId)
             ?? throw new InvalidOperationException($"Source building item {sourceItemId} was not found when cloning '{stableKey}'.");
         var clone = ItemProtoBuilder.CloneItemFields(source);
-        if (zh != null || en != null)
+        if (!string.IsNullOrWhiteSpace(nameKey))
         {
-            var nameKey = RegisterBilingualName("item", stableKey, zh, en);
-            clone.Name = nameKey;
-            clone.name = nameKey;
+            clone.Name = nameKey!;
+            clone.name = nameKey!;
         }
 
         clone.ID = 0;
@@ -520,23 +514,21 @@ public sealed partial class ProtoPhaseContext
     /// <param name="stableKey">模组内稳定字符串键。Stable string key inside this mod.</param>
     /// <param name="type">配方类型。Recipe type.</param>
     /// <param name="timeSpend">制作耗时（帧，60 帧 = 1 秒）。Craft time in ticks (60 ticks = 1s).</param>
-    /// <param name="zh">可选中文显示名。Optional Simplified Chinese display name.</param>
-    /// <param name="en">可选英文显示名。Optional English display name.</param>
+    /// <param name="nameKey">可选显示名本地化键；省略时默认使用 <paramref name="stableKey"/>。Optional display-name localization key; defaults to <paramref name="stableKey"/>.</param>
     /// <param name="preferredId">可选优先整数 ID。Optional preferred int ID.</param>
     /// <returns>配方流式构建器。Fluent recipe proto builder.</returns>
     public RecipeProtoBuilder CreateRecipe(
         string stableKey,
         ERecipeType type = ERecipeType.Assemble,
         int timeSpend = 60,
-        string? zh = null,
-        string? en = null,
+        string? nameKey = null,
         int preferredId = 0)
     {
-        var nameKey = RegisterBilingualName("recipe", stableKey, zh, en);
+        var resolvedNameKey = string.IsNullOrWhiteSpace(nameKey) ? stableKey : nameKey!;
         var recipe = new RecipeProto
         {
-            Name = nameKey,
-            name = nameKey,
+            Name = resolvedNameKey,
+            name = resolvedNameKey,
             Type = type,
             TimeSpend = Math.Max(1, timeSpend),
             Explicit = true,
@@ -557,23 +549,21 @@ public sealed partial class ProtoPhaseContext
     /// Creates and registers a tech proto with a stable string ID, returning a fluent builder.
     /// </summary>
     /// <param name="stableKey">模组内稳定字符串键。Stable string key inside this mod.</param>
-    /// <param name="zh">可选中文显示名。Optional Simplified Chinese display name.</param>
-    /// <param name="en">可选英文显示名。Optional English display name.</param>
+    /// <param name="nameKey">可选显示名本地化键；省略时默认使用 <paramref name="stableKey"/>。Optional display-name localization key; defaults to <paramref name="stableKey"/>.</param>
     /// <param name="hashNeeded">研发所需哈希值。Hash needed to research.</param>
     /// <param name="preferredId">优先编号达到 2000 时默认进入升级页，自动编号默认进入科技页。Preferred IDs of 2000 or higher default to upgrades. Automatic IDs default to technology.</param>
     /// <returns>科技流式构建器。Fluent tech proto builder.</returns>
     public TechProtoBuilder CreateTech(
         string stableKey,
-        string? zh = null,
-        string? en = null,
+        string? nameKey = null,
         long hashNeeded = 3600,
         int preferredId = 0)
     {
-        var nameKey = RegisterBilingualName("tech", stableKey, zh, en);
+        var resolvedNameKey = string.IsNullOrWhiteSpace(nameKey) ? stableKey : nameKey!;
         var tech = new TechProto
         {
-            Name = nameKey,
-            name = nameKey,
+            Name = resolvedNameKey,
+            name = resolvedNameKey,
             Published = true,
             IsLabTech = true,
             HashNeeded = Math.Max(1L, hashNeeded),
@@ -597,30 +587,5 @@ public sealed partial class ProtoPhaseContext
         RegisterTech(tech, ProtoStableId.Of(stableKey, preferredId));
         tech.SetPage(TechPageRuntime.DefaultPage(preferredId));
         return new TechProtoBuilder(OwnerModGuid, stableKey, tech);
-    }
-
-    private string RegisterBilingualName(string category, string stableKey, string? zh, string? en)
-    {
-        var key = OwnerModGuid + "." + category + "." + stableKey + ".name";
-        if (zh != null)
-        {
-            DspCore.Resources.RegisterLocalization(new LocalizationEntry(key, "zhCN", zh, OwnerModGuid));
-        }
-
-        if (en != null)
-        {
-            DspCore.Resources.RegisterLocalization(new LocalizationEntry(key, "enUS", en, OwnerModGuid));
-        }
-
-        if (zh != null && en == null)
-        {
-            DspCore.Resources.RegisterLocalization(new LocalizationEntry(key, "enUS", zh, OwnerModGuid));
-        }
-        else if (en != null && zh == null)
-        {
-            DspCore.Resources.RegisterLocalization(new LocalizationEntry(key, "zhCN", en, OwnerModGuid));
-        }
-
-        return zh != null || en != null ? key : stableKey;
     }
 }
