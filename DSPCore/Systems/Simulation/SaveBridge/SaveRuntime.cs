@@ -52,7 +52,6 @@ internal static class SaveRuntime
 
     public static void OnSave(string saveName)
     {
-        Lifecycle.RaiseBeforeSave(saveName);
         var registrations = OrderedRegistrations().Where(r => r.Handler is not IOptionalSaveHandler optional || optional.HasData).ToArray();
         if (registrations.Length == 0)
         {
@@ -488,6 +487,13 @@ internal static class SaveRuntimePatches
         PlanetLifecycleRuntime.ClearAllState();
         GalaxyLifecycleRuntime.ClearAllState();
         RecipeTypeRuntime.ClearCurrentAssembler();
+    }
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(GameSave), nameof(GameSave.SaveCurrentGame))]
+    private static void BeforeSaveCurrentGame(string saveName)
+    {
+        if (GameMain.data != null) Lifecycle.RaiseBeforeSave(saveName);
     }
 
     [HarmonyPostfix]
