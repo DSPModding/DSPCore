@@ -1,5 +1,3 @@
-using System;
-
 namespace DSPCore.LogicTests;
 
 internal static partial class Program
@@ -17,20 +15,13 @@ internal static partial class Program
         True(ReferenceEquals(prevRef, needs), "reuse when capacity already matches");
 
         RecipeSlotRuntime.EnsureNeedsLength(ref needs, 9);
-        Equal(9, needs!.Length, "expanded to 9 slots");
-        Equal(1001, needs[0], "preserved slot 0");
-        Equal(1006, needs[5], "preserved slot 5");
-        Equal(0, needs[6], "zero-initialized slot 6");
-        Equal(0, needs[8], "zero-initialized slot 8");
+        SequenceEqual(new[] { 1001, 0, 0, 0, 0, 1006, 0, 0, 0 }, needs!, "growth preserves existing needs");
 
-        needs[8] = 2009;
+        needs![8] = 2009;
         RecipeSlotRuntime.RestoreNeedsLength(ref needs, 4);
-        Equal(6, needs!.Length, "import trims obsolete slots when a recipe shrinks");
-        Equal(1001, needs[0], "import preserves retained slots");
-        Equal(-1, RecipeSlotRuntime.IndexOfNeed(needs, 2009), "removed ingredient no longer requested");
+        SequenceEqual(new[] { 1001, 0, 0, 0, 0, 1006 }, needs!, "import removes obsolete needs");
         RecipeSlotRuntime.RestoreNeedsLength(ref needs, 8);
-        Equal(8, needs!.Length, "import grows old six-slot saves");
-        Equal(0, needs[7], "new import slots start empty");
+        SequenceEqual(new[] { 1001, 0, 0, 0, 0, 1006, 0, 0 }, needs!, "import grows six-slot saves");
 
         // 2. ContainsNeed / IndexOfNeed / HasNeedFromSlot5
         needs = new[] { 0, 0, 0, 0, 0, 0, 0, 2008, 0 };
@@ -50,27 +41,18 @@ internal static partial class Program
         // 3. FillAssemblerNeeds for 8 ingredients + tail zeroing
         int[] req8 = { 101, 102, 103, 104, 105, 106, 107, 108 };
         int[] cnt8 = { 1, 2, 1, 1, 1, 1, 3, 2 };
-        // speedOverride=10000, timeSpend=60 -> buffer = 10000*180/60 + 1 = 30001? Wait: in DSP speedOverride=10000 -> buffer=30001? No, speedOverride=10000 is 1.0x? Wait: speedOverride=10000, timeSpend=60 -> 10000*180/60=30000 -> no, in DSP timeSpend=60, speedOverride=10000? Let's test small speedOverride=1, timeSpend=180 -> buffer=2
-        int[] served8 = { 2, 3, 5, 5, 5, 5, 5, 4 }; // buffer=2 => needs counts: [2,4,2,2,2,2,6,4] => only slots 1 (3<4) and 6 (5<6) needed!
+        int[] served8 = { 2, 3, 5, 5, 5, 5, 5, 4 };
         int[] asmNeeds = new int[10];
         asmNeeds[8] = 999;
         asmNeeds[9] = 999;
         RecipeSlotRuntime.FillAssemblerNeeds(req8, cnt8, served8, asmNeeds, speedOverride: 1, timeSpend: 180);
-        Equal(0, asmNeeds[0], "slot 0 full");
-        Equal(102, asmNeeds[1], "slot 1 needs item 102");
-        Equal(0, asmNeeds[5], "slot 5 full");
-        Equal(107, asmNeeds[6], "slot 6 needs item 107");
-        Equal(0, asmNeeds[7], "slot 7 full");
-        Equal(0, asmNeeds[8], "tail slot 8 cleared");
-        Equal(0, asmNeeds[9], "tail slot 9 cleared");
+        SequenceEqual(new[] { 0, 102, 0, 0, 0, 0, 107, 0, 0, 0 }, asmNeeds, "request two batches and clear stale slots");
 
         // 4. FillLabAssembleNeeds for 8 ingredients
         int[] labServed = { 6, 6, 6, 6, 6, 6, 5, 2 };
         int[] labNeeds = new int[8];
         RecipeSlotRuntime.FillLabAssembleNeeds(req8, cnt8, labServed, labNeeds, speedOverride: 10000, timeSpend: 6000000);
-        Equal(0, labNeeds[0], "lab slot 0 full at 6");
-        Equal(107, labNeeds[6], "lab slot 6 needs item 107");
-        Equal(108, labNeeds[7], "lab slot 7 needs item 108");
+        SequenceEqual(new[] { 0, 0, 0, 0, 0, 0, 107, 108 }, labNeeds, "lab requests both extra ingredients");
 
         cnt8[6] = 8;
         labServed[6] = 6;
