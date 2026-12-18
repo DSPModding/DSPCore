@@ -33,6 +33,8 @@ BuildBar.BindQuickBar(category: 3, row: 2, index: 5, itemId: 9554);
 
 `category`, `row`, and `index` all start from 1. `row = 1` is the vanilla build bar row; `row > 1` is a DSPCore extended row.
 
+The background grows upward to fit the current category. Press `Tab` to cycle through rows with shortcut slots. Only the selected row shows and responds to `F1`–`F10`. Changing categories or closing the menu returns to the first row. Mouse clicks work on every row.
+
 Default bindings do not silently replace existing author defaults. If you need to know whether a target slot is already occupied, use the structured result entry:
 
 ```csharp

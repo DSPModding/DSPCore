@@ -30,6 +30,11 @@ internal static class BuildBarRuntime
     private static UIBuildMenu? currentMenu;
     private static UIBuildMenu? ensuredMenu;
     private static int ensuredMaxRow = 1;
+    private static int hotkeyRow = 1;
+    private static int hotkeyCategory;
+    private static int visibleRows = 1;
+    private static UIFunctionPanel? panel;
+    private static float backgroundHeight, sandboxHeight;
 
     public static void Initialize()
     {
@@ -180,6 +185,14 @@ internal static class BuildBarRuntime
             ExtendedButtons.Clear();
             ExtendedEntries.Clear();
             ensuredMenu = menu;
+            hotkeyCategory = 0;
+            hotkeyRow = visibleRows = 1;
+            panel = menu.GetComponentInParent<UIFunctionPanel>();
+            if (panel != null)
+            {
+                backgroundHeight = panel.bgTrans.sizeDelta.y;
+                sandboxHeight = panel.sandboxRect.sizeDelta.y;
+            }
             ensuredMaxRow = 1;
         }
 
@@ -249,6 +262,8 @@ internal static class BuildBarRuntime
         var forceShowAllButtons = IsReassignHeld();
         var sandboxInstant = IsSandboxInstantItem();
         var history = GameMain.history;
+        int lastRow = 1;
+        bool selectedVisible = hotkeyRow == 1;
 
         for (var i = 0; i < entryCount; i++)
         {
@@ -261,6 +276,11 @@ internal static class BuildBarRuntime
             var hasBinding = bindings.TryGetValue(slot, out var itemId);
             var item = hasBinding ? LDB.items.Select(itemId) : null;
             var visible = (hasBinding && item != null) || forceShowAllButtons;
+            if (visible)
+            {
+                lastRow = key.Row;
+                if (key.Row == hotkeyRow && key.Index <= 10) selectedVisible = true;
+            }
 
             if (!entry.HasRenderedState || entry.LastVisible != visible)
             {
@@ -338,7 +358,61 @@ internal static class BuildBarRuntime
             entry.HasRenderedState = true;
         }
 
+        if (!menu.childGroup.activeSelf) lastRow = 1;
+        if (category != hotkeyCategory || !selectedVisible || lastRow == 1)
+        {
+            hotkeyCategory = category;
+            SelectRow(menu, 1);
+        }
+        ResizePanel(lastRow);
         HandleClearHover(category);
+    }
+
+    private static void ResizePanel(int rows)
+    {
+        if (visibleRows == rows || panel == null) return;
+        visibleRows = rows;
+        float extra = (rows - 1) * 60f;
+        panel.bgTrans.sizeDelta = new Vector2(panel.bgTrans.sizeDelta.x, backgroundHeight + extra);
+        panel.sandboxRect.sizeDelta = new Vector2(panel.sandboxRect.sizeDelta.x, sandboxHeight + extra);
+    }
+
+    private static void SelectRow(UIBuildMenu menu, int row)
+    {
+        if (hotkeyRow == row) return;
+        hotkeyRow = row;
+        for (int i = 1; i <= 10 && i < menu.childTips.Length; i++)
+            if (menu.childTips[i] != null) menu.childTips[i].enabled = row == 1;
+        foreach (var entry in ExtendedEntries)
+            if (entry.Hotkey != null) entry.Hotkey.enabled = entry.Key.Row == row && entry.Key.Index <= 10;
+    }
+
+    internal static void NextRow(UIBuildMenu menu)
+    {
+        if (visibleRows <= 1) return;
+        foreach (var entry in ExtendedEntries)
+        {
+            if (entry.Key.Row <= hotkeyRow || entry.Key.Index > 10 || !entry.LastVisible) continue;
+            SelectRow(menu, entry.Key.Row);
+            return;
+        }
+        SelectRow(menu, 1);
+    }
+
+    internal static void CloseRows(UIBuildMenu menu)
+    {
+        if (!ReferenceEquals(menu, ensuredMenu)) return;
+        SelectRow(menu, 1);
+        ResizePanel(1);
+    }
+
+    internal static void ClickHotkey(UIBuildMenu menu, int index)
+    {
+        if (hotkeyRow == 1 || hotkeyCategory != GetCurrentCategory(menu))
+            menu.OnChildButtonClick(index);
+        else if (ExtendedButtons.TryGetValue(new RowButtonKey(hotkeyRow, index), out var button) &&
+                 button.gameObject.activeSelf && button.button.interactable)
+            OnExtendedButtonClick(hotkeyRow, index);
     }
 
     private static void OnExtendedButtonClick(int row, int index)
@@ -494,6 +568,12 @@ internal static class BuildBarRuntime
             Button = button;
             Icon = icon;
             CountText = countText;
+            Hotkey = button.transform.Find("text")?.GetComponent<Text>();
+            if (Hotkey != null)
+            {
+                Hotkey.text = key.Index <= 10 ? $"F{key.Index}" : string.Empty;
+                Hotkey.enabled = key.Row == hotkeyRow && key.Index <= 10;
+            }
         }
 
         public RowButtonKey Key { get; }
@@ -501,6 +581,7 @@ internal static class BuildBarRuntime
         public UIButton Button { get; }
         public Image? Icon { get; }
         public Text? CountText { get; }
+        public Text? Hotkey { get; }
         public bool HasRenderedState { get; set; }
         public bool LastVisible { get; set; }
         public int LastItemId { get; set; }
@@ -674,9 +755,33 @@ internal static class BuildBarRuntimePatches
     }
 
     [HarmonyPostfix]
+    [HarmonyPatch(typeof(UIBuildMenu), "_OnClose")]
+    private static void OnClose(UIBuildMenu __instance) => BuildBarRuntime.CloseRows(__instance);
+
+    // Only redirect the F-key call site. Mouse clicks and other vanilla callers keep their own row.
+    [HarmonyTranspiler]
+    [HarmonyPatch(typeof(UIBuildMenu), "_OnUpdate")]
+    private static IEnumerable<CodeInstruction> RouteHotkeys(IEnumerable<CodeInstruction> instructions)
+    {
+        var click = AccessTools.Method(typeof(UIBuildMenu), nameof(UIBuildMenu.OnChildButtonClick));
+        foreach (var instruction in instructions)
+        {
+            if (instruction.Calls(click))
+            {
+                instruction.opcode = OpCodes.Call;
+                instruction.operand = AccessTools.Method(typeof(BuildBarRuntime), nameof(BuildBarRuntime.ClickHotkey));
+            }
+            yield return instruction;
+        }
+    }
+
+    [HarmonyPostfix]
     [HarmonyPatch(typeof(UIBuildMenu), "_OnUpdate")]
     private static void OnUpdate(UIBuildMenu __instance)
     {
         BuildBarRuntime.RefreshExtendedRows(__instance);
+        if (__instance.childGroup.activeSelf && VFInput.inScreen && VFInput.readyToBuild && !VFInput.inputing &&
+            !UIGridSplit.opened && Input.GetKeyDown(KeyCode.Tab))
+            BuildBarRuntime.NextRow(__instance);
     }
 }
