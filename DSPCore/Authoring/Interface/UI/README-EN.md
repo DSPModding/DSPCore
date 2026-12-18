@@ -15,7 +15,7 @@ It does not provide concrete business pages. A mod's own pages, navigation, unlo
 
 ## Capability: Window Lifecycle
 
-`UiWindow` is the common window base class. It reuses a vanilla window template and provides title, fixed window size, and common control creation helpers.
+`UiWindow` starts centered on the same layer as the vanilla storage tank window and hides with the in-game UI. Creation initializes the template automatically. For a small window, set `GetComponent<RectTransform>().sizeDelta = new Vector2(480f, 190f);` once in `_OnCreate()`. Reopening preserves its size and dragged position. Call `ApplyFixedWindowSize()` to restore the default size and center it.
 
 `UiWindowManager.CreateWindow<T>(name, title)` creates and registers a window. At runtime, DSPCore wires `UiWindowRuntimePatches` into `UIRoot`:
 

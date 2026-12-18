@@ -39,10 +39,13 @@ public partial class UiWindow : ManualBehaviour {
 
     public static void InitBaseObject() {
         if (_baseObject) return;
-        var go = Instantiate(UIRoot.instance.uiGame.inserterWindow.gameObject);
+        var source = UIRoot.instance.uiGame.inserterWindow;
+        var go = Instantiate(source.gameObject, source.transform.parent, false);
         go.SetActive(false);
         go.name = "dspcore-ui-window";
         DestroyImmediate(go.GetComponent<UIInserterWindow>());
+        // The inserter's root Localizer restores its vanilla width on every OnEnable.
+        DestroyImmediate(go.GetComponent<Localizer>());
         for (var i = go.transform.childCount - 1; i >= 0; i--) {
             var child = go.transform.GetChild(i).gameObject;
             if (child.name != "panel-bg" && child.name != "shadow") {
@@ -54,9 +57,8 @@ public partial class UiWindow : ManualBehaviour {
     }
 
     public static T Create<T>(string name, string title = "") where T : UiWindow {
-        var overlayCanvas = typeof(UIRoot).GetField("overlayCanvas")?.GetValue(UIRoot.instance) as Component;
-        var parent = overlayCanvas ? overlayCanvas.transform : UIRoot.instance.uiGame.transform.parent;
-        var go = Instantiate(_baseObject, parent);
+        InitBaseObject();
+        var go = Instantiate(_baseObject, UIRoot.instance.uiGame.tankWindow.transform.parent, false);
         go.name = name;
         go.SetActive(false);
         UiWindow win = go.AddComponent<T>();
@@ -72,10 +74,6 @@ public partial class UiWindow : ManualBehaviour {
             win._Init(win.data);
         }
         return (T)win;
-    }
-
-    protected override void _OnOpen() {
-        ApplyFixedWindowSize();
     }
 
     protected override void _OnFree() {
@@ -112,7 +110,7 @@ public partial class UiWindow : ManualBehaviour {
         trans.anchorMin = new Vector2(0.5f, 0.5f);
         trans.anchorMax = new Vector2(0.5f, 0.5f);
         trans.pivot = new Vector2(0.5f, 0.5f);
-        trans.anchoredPosition = new Vector2(-Mathf.Max(0f, (1366f - WindowWidth) * 0.5f - 24f), 0f);
+        trans.anchoredPosition = Vector2.zero;
         trans.sizeDelta = new(WindowWidth, WindowHeight);
         StretchWindowChild("panel-bg");
         StretchWindowChild("shadow");

@@ -15,7 +15,7 @@ UI 功能块提供 DSPCore 级别的通用 Unity UI 架子：窗口生命周期�
 
 ## 功能：窗口生命周期
 
-`UiWindow` 是通用窗口基类，负责复用原版窗口模板、标题、固定窗口尺寸和常见控件创建方法。
+`UiWindow` 默认居中，和原版储液罐窗口同层，随游戏界面隐藏。创建时会自动准备模板。小窗只需在 `_OnCreate()` 中设置一次尺寸，例如 `GetComponent<RectTransform>().sizeDelta = new Vector2(480f, 190f);`。重新打开时保留尺寸和拖动后的位置。调用 `ApplyFixedWindowSize()` 可恢复默认尺寸并居中。
 
 `UiWindowManager.CreateWindow<T>(name, title)` 会创建并登记窗口。DSPCore 在运行时通过 `UiWindowRuntimePatches` 接入 `UIRoot`：
 
