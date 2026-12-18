@@ -20,7 +20,8 @@ internal static class BuildBarRuntime
     private static readonly FieldInfo? ProtosField = AccessTools.Field(typeof(UIBuildMenu), "protos");
     private static readonly FieldInfo? StaticLoadedField = AccessTools.Field(typeof(UIBuildMenu), "staticLoaded");
     private static readonly FieldInfo? CurrentCategoryField = AccessTools.Field(typeof(UIBuildMenu), "currentCategory");
-    private static readonly MethodInfo? OnChildButtonClickMethod = AccessTools.Method(typeof(UIBuildMenu), "OnChildButtonClick");
+    private static readonly Dictionary<BuildBarSlot, (ItemProto? Original, ItemProto? Applied)> ProjectedOverrides = new();
+    private static int appliedVersion = -1;
     private static readonly FieldInfo? ButtonPointerEnterField = AccessTools.Field(typeof(UIButton), "isPointerEnter");
     private static readonly Func<UIBuildMenu, int> CurrentCategoryGetter = BuildIntFieldGetter<UIBuildMenu>(CurrentCategoryField);
     private static readonly Func<UIButton, bool> ButtonPointerEnterGetter = BuildBoolFieldGetter<UIButton>(ButtonPointerEnterField);
@@ -111,7 +112,17 @@ internal static class BuildBarRuntime
             return;
         }
 
-        foreach (var pair in DspCore.BuildBar.GetPlayerOverrides())
+        // 原版加载静态表前先等待 StaticLoad，避免跳过其他原版槽位。
+        if (StaticLoadedField?.GetValue(null) is false) return;
+        foreach (var pair in ProjectedOverrides)
+        {
+            var slot = pair.Key;
+            if (ReferenceEquals(protos[slot.Category, slot.Index], pair.Value.Applied))
+                protos[slot.Category, slot.Index] = pair.Value.Original!;
+        }
+        ProjectedOverrides.Clear();
+        var overrides = DspCore.BuildBar.GetPlayerOverrides();
+        foreach (var pair in overrides)
         {
             var slot = pair.Key;
             if (pair.Value != 0 || slot.Row != 1 || !IsInVanillaBounds(protos, slot.Category, slot.Index))
@@ -119,8 +130,8 @@ internal static class BuildBarRuntime
                 continue;
             }
 
+            ProjectedOverrides[slot] = (protos[slot.Category, slot.Index], null);
             protos[slot.Category, slot.Index] = null!;
-            StaticLoadedField?.SetValue(null, true);
         }
 
         foreach (var binding in DspCore.BuildBar.GetEffectiveBindings())
@@ -145,22 +156,20 @@ internal static class BuildBarRuntime
                 continue;
             }
 
-            item.BuildIndex = slot.Category * 100 + slot.Index;
+            if (overrides.ContainsKey(slot))
+                ProjectedOverrides[slot] = (protos[slot.Category, slot.Index], item);
+            else
+                item.BuildIndex = slot.Category * 100 + slot.Index;
             protos[slot.Category, slot.Index] = item;
-            StaticLoadedField?.SetValue(null, true);
             DspCore.Logger?.LogInfo($"Applied build bar slot category {slot.Category}, row {slot.Row}, index {slot.Index} -> item {itemId}.");
         }
+        appliedVersion = DspCore.BuildBar.Version;
     }
 
     public static void EnsureExtendedRows(UIBuildMenu menu)
     {
         currentMenu = menu;
         var maxRow = DspCore.BuildBar.GetMaxRow();
-        if (maxRow <= 1)
-        {
-            return;
-        }
-
         if (ReferenceEquals(ensuredMenu, menu) && ensuredMaxRow >= maxRow)
         {
             return;
@@ -174,8 +183,9 @@ internal static class BuildBarRuntime
             ensuredMaxRow = 1;
         }
 
-        var childGroup = GameObject.Find("UI Root/Overlay Canvas/In Game/Function Panel/Build Menu/child-group");
-        var baseButton = GameObject.Find("UI Root/Overlay Canvas/In Game/Function Panel/Build Menu/child-group/button-1");
+        if (maxRow <= 1) return;
+        var childGroup = menu.childGroup;
+        var baseButton = menu.childButtons[1].gameObject;
         if (childGroup == null || baseButton == null)
         {
             return;
@@ -197,7 +207,7 @@ internal static class BuildBarRuntime
                 buttonObject.name = $"dspcore-row-{row}-button-{index}";
                 buttonObject.transform.localPosition = new Vector3(basePosition.x + (index - 1) * 52f, basePosition.y + (row - 1) * 60f, 0f);
                 var button = buttonObject.GetComponent<Button>() ?? buttonObject.AddComponent<Button>();
-                button.onClick.RemoveAllListeners();
+                button.onClick = new Button.ButtonClickedEvent();
                 var uiButton = buttonObject.GetComponent<UIButton>();
                 if (uiButton == null)
                 {
@@ -225,7 +235,7 @@ internal static class BuildBarRuntime
 
     public static void RefreshExtendedRows(UIBuildMenu menu)
     {
-        currentMenu = menu;
+        if (appliedVersion != DspCore.BuildBar.Version) Apply();
         EnsureExtendedRows(menu);
 
         var entryCount = ExtendedEntries.Count;
@@ -245,7 +255,9 @@ internal static class BuildBarRuntime
             var entry = ExtendedEntries[i];
             var key = entry.Key;
             var uiButton = entry.Button;
-            var slot = new BuildBarSlot(category, key.Row, key.Index);
+            var slot = entry.Slot;
+            if (slot == null || slot.Category != category)
+                entry.Slot = slot = new BuildBarSlot(category, key.Row, key.Index);
             var hasBinding = bindings.TryGetValue(slot, out var itemId);
             var item = hasBinding ? LDB.items.Select(itemId) : null;
             var visible = (hasBinding && item != null) || forceShowAllButtons;
@@ -331,7 +343,7 @@ internal static class BuildBarRuntime
 
     private static void OnExtendedButtonClick(int row, int index)
     {
-        if (currentMenu == null || ProtosField?.GetValue(null) is not ItemProto[,] protos || OnChildButtonClickMethod == null)
+        if (currentMenu == null || ProtosField?.GetValue(null) is not ItemProto[,] protos)
         {
             return;
         }
@@ -370,7 +382,7 @@ internal static class BuildBarRuntime
         try
         {
             protos[category, index] = item;
-            OnChildButtonClickMethod.Invoke(currentMenu, new object[] { index });
+            currentMenu.OnChildButtonClick(index);
         }
         finally
         {
@@ -388,12 +400,13 @@ internal static class BuildBarRuntime
         for (var i = 0; i < ExtendedEntries.Count; i++)
         {
             var entry = ExtendedEntries[i];
-            if (!IsPointerEnter(entry.Button))
+            if (!entry.LastVisible || entry.LastItemId == 0 || !IsPointerEnter(entry.Button))
             {
                 continue;
             }
 
-            ClearSlot(new BuildBarSlot(category, entry.Key.Row, entry.Key.Index));
+            // 本帧已在刷新扩展行，下一帧按版本变化刷新，避免递归处理同一次悬停。
+            DspCore.BuildBar.SetPlayerOverride(category, entry.Key.Row, entry.Key.Index, 0);
             VFAudio.Create("ui-click-0", null, Vector3.zero, true);
             break;
         }
@@ -484,6 +497,7 @@ internal static class BuildBarRuntime
         }
 
         public RowButtonKey Key { get; }
+        public BuildBarSlot? Slot { get; set; }
         public UIButton Button { get; }
         public Image? Icon { get; }
         public Text? CountText { get; }
