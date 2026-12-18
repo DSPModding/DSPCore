@@ -65,7 +65,7 @@ public static class MegaStructures
         Types[key] = updated;
         Ordered = Types.Values.OrderBy(x => x.Order).ThenBy(x => x.Key, StringComparer.Ordinal).ToArray();
         Revision++;
-        MegaStructureRuntime.RefreshEditor();
+        MegaStructureRuntime.ReplaceDescriptor(existing, updated);
         return true;
     }
 

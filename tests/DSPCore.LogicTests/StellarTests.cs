@@ -40,8 +40,10 @@ internal static partial class Program
         False(MegaStructures.Assign(2048, type.Key).Allowed, "nonempty sphere");
         game.gameDesc.isSandboxMode = true;
         True(MegaStructures.Assign(2048, type.Key).Allowed, "sandbox");
-        False(MegaStructures.Assign(1, type.Key).Allowed, "galaxy limit");
         True(MegaStructures.TryGetAssigned(2048, out var result) && result == type, "last star");
+        MegaStructures.UpdateReceiverProducts(type.Key, _ => [new(6006, 9000000000L)]);
+        Equal(6006, MegaStructures.GetAssigned(2048).ReceiverProducts.Single().ItemId, "active receiver list refreshed");
+        False(MegaStructures.Assign(1, type.Key).Allowed, "galaxy limit");
         True(MegaStructures.GetAssigned(0).CountSwarmEnergy && !type.CountSwarmEnergy, "swarm defaults");
         Equal(1, assigned, "one notification");
         var legacy = new int[2049];

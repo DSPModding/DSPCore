@@ -62,6 +62,13 @@ internal static class MegaStructureRuntime
         stateVersion++;
     }
 
+    internal static void ReplaceDescriptor(MegaStructureDescriptor previous, MegaStructureDescriptor updated)
+    {
+        for (int i = 0; i < slots.Length; i++)
+            if (ReferenceEquals(slots[i], previous)) slots[i] = updated;
+        RefreshEditor();
+    }
+
     internal static void RestoreUnknown(MegaStructureDescriptor descriptor)
     {
         foreach (var pair in unknown.ToArray())
