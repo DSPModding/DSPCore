@@ -139,7 +139,11 @@ internal static partial class Program
         var first = data.CreateTech("base");
         var ore = data.CreateItem("ore");
         var plate = other.CreateItem("plate");
+        var attached = other.CreateRecipe("attached").UnlockByTech("mod:target");
+        builder.UnlockRecipe("later");
+        var later = data.CreateRecipe("later");
         ProtoBuilderResolutionRuntime.ResolvePendingReferences();
+        SequenceEqual(new[] { later.Id, attached.Id }, tech.UnlockRecipes, "forward reference keeps cross-mod unlock");
         SequenceEqual(new[] { 1001 }, edited.PreTechs, "late cost resolution respects prerequisite edits");
         SequenceEqual(new[] { ore.Id }, edited.Items, "late cost resolved");
         SequenceEqual(new[] { first.Id, 1303 }, tech.PreTechs, "explicit prerequisites");

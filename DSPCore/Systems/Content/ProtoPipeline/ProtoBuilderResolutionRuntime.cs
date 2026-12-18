@@ -6,6 +6,9 @@ namespace DSPCore;
 internal static class ProtoBuilderResolutionRuntime
 {
     private static readonly List<Action> PendingFinalizers = new();
+    private static readonly List<Action> PendingUnlocks = new();
+
+    internal static void DeferUnlock(Action attach) => PendingUnlocks.Add(attach);
 
     public static void Defer(Action resolver)
     {
@@ -17,13 +20,20 @@ internal static class ProtoBuilderResolutionRuntime
 
     public static void ResolvePendingReferences()
     {
-        if (PendingFinalizers.Count == 0)
+        // Resolve the tech's own UnlockRecipes array before appending recipes from other builders.
+        Resolve(PendingFinalizers);
+        Resolve(PendingUnlocks);
+    }
+
+    private static void Resolve(List<Action> pending)
+    {
+        if (pending.Count == 0)
         {
             return;
         }
 
-        var snapshot = PendingFinalizers.ToArray();
-        PendingFinalizers.Clear();
+        var snapshot = pending.ToArray();
+        pending.Clear();
         for (var i = 0; i < snapshot.Length; i++)
         {
             try
@@ -51,5 +61,6 @@ internal static class ProtoBuilderResolutionRuntime
     internal static void ResetForTests()
     {
         PendingFinalizers.Clear();
+        PendingUnlocks.Clear();
     }
 }

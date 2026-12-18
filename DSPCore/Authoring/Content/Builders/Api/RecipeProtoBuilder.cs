@@ -187,7 +187,7 @@ public sealed class RecipeProtoBuilder
     /// </summary>
     public RecipeProtoBuilder UnlockByTech(int techId)
     {
-        ProtoBuilderResolutionRuntime.Defer(() => AttachToTech(techId));
+        ProtoBuilderResolutionRuntime.DeferUnlock(() => AttachToTech(techId));
         return this;
     }
 
@@ -197,7 +197,7 @@ public sealed class RecipeProtoBuilder
     /// </summary>
     public RecipeProtoBuilder UnlockByTech(string techKeyOrQualifiedKey)
     {
-        ProtoBuilderResolutionRuntime.Defer(() =>
+        ProtoBuilderResolutionRuntime.DeferUnlock(() =>
         {
             if (ProtoBuilderResolutionRuntime.TryResolveSymbolicId(ProtoKind.Tech, ownerModGuid, techKeyOrQualifiedKey, out var techId))
             {
