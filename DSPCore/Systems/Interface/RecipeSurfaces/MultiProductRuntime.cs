@@ -65,7 +65,7 @@ internal static class MultiProductRuntime
         if (results <= MultiProductLayout.VanillaResultSlots)
         {
             // 原版已按 1/2 产物重排布局，这里只收起扩展槽；若原料超过 6 种则按需加宽窗口确保全部原料槽可见。
-            ResetAssembler(window, restoreLayout: results == 0);
+            ResetAssembler(window, restoreLayout: results == 0, restoreWidth: inputs <= RecipeSlotRuntime.VanillaNeedSlots);
             if (inputs > RecipeSlotRuntime.VanillaNeedSlots)
             {
                 var inputState = GetAssemblerState(window);
@@ -184,13 +184,18 @@ internal static class MultiProductRuntime
     {
         var windowRect = state.Window.windowTrans;
         if (windowRect == null) return;
-        float baseWidth = state.BaseWindowWidth > 100f ? state.BaseWindowWidth : windowRect.sizeDelta.x;
-        float targetWidth = RecipeSlotRuntime.AssemblerWindowRequiredWidth(baseWidth, servingX, inputs);
-        if (Mathf.Abs(windowRect.sizeDelta.x - targetWidth) > 0.5f)
+        // 背包列数变化时原版会重设窗口宽度，后续收起扩展槽应恢复到这个新宽度。
+        float width = windowRect.sizeDelta.x;
+        if (state.ExpandedWidth == 0f || Mathf.Abs(width - state.ExpandedWidth) > 0.5f)
+        {
+            state.BaseWindowWidth = width;
+        }
+        float targetWidth = RecipeSlotRuntime.AssemblerWindowRequiredWidth(state.BaseWindowWidth, servingX, inputs);
+        if (Mathf.Abs(width - targetWidth) > 0.5f)
         {
             windowRect.sizeDelta = new Vector2(targetWidth, windowRect.sizeDelta.y);
-            state.WidthExpanded = targetWidth > baseWidth + 0.5f;
         }
+        state.ExpandedWidth = targetWidth > state.BaseWindowWidth + 0.5f ? targetWidth : 0f;
     }
 
     /// <summary>
@@ -546,7 +551,6 @@ internal static class MultiProductRuntime
             ProductGroup = window.productGroup,
             SpeedGroup = window.speedGroup,
             ServingGroup = window.servingGroup,
-            BaseWindowWidth = window.windowTrans != null ? window.windowTrans.sizeDelta.x : 0f,
             ProgressPos = progress.rectTransform.anchoredPosition,
             ExtraProgressPos = extraProgress.rectTransform.anchoredPosition,
             IconPos = icon.rectTransform.anchoredPosition,
@@ -559,7 +563,7 @@ internal static class MultiProductRuntime
         return state;
     }
 
-    private static void ResetAssembler(UIAssemblerWindow window, bool restoreLayout)
+    internal static void ResetAssembler(UIAssemblerWindow window, bool restoreLayout, bool restoreWidth = true)
     {
         var state = assemblerState;
         if (state == null || !ReferenceEquals(state.Window, window))
@@ -590,10 +594,9 @@ internal static class MultiProductRuntime
             }
         }
 
-        if (state.WidthExpanded && window.windowTrans != null && state.BaseWindowWidth > 100f)
+        if (restoreWidth && state.ExpandedWidth > 0f)
         {
-            window.windowTrans.sizeDelta = new Vector2(state.BaseWindowWidth, window.windowTrans.sizeDelta.y);
-            state.WidthExpanded = false;
+            ApplyAssemblerWindowWidth(state, 0f, 0);
         }
 
         state.LayoutApplied = false;
@@ -1086,7 +1089,7 @@ internal static class MultiProductRuntime
 
         public float BaseWindowWidth { get; set; }
 
-        public bool WidthExpanded { get; set; }
+        public float ExpandedWidth { get; set; }
     }
 
     private sealed class AssemblerSlot
@@ -1220,6 +1223,13 @@ internal static class MultiProductRuntimePatches
     private static void UIAssemblerWindow_OnUpdate_Postfix(UIAssemblerWindow __instance)
     {
         MultiProductRuntime.RefreshAssembler(__instance);
+    }
+
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(UIAssemblerWindow), "_OnClose")]
+    private static void UIAssemblerWindow_OnClose_Postfix(UIAssemblerWindow __instance)
+    {
+        MultiProductRuntime.ResetAssembler(__instance, restoreLayout: true);
     }
 
     [HarmonyPostfix]
