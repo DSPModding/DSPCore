@@ -50,14 +50,12 @@ internal static class OptionPageRuntime
         }
 
         EnsureTab(window);
-        var root = EnsurePageRoot(window);
-        RebuildPage(root);
         ApplyVisibility(window);
     }
 
     public static void SetTabIndex(UIOptionWindow window)
     {
-        EnsurePage(window);
+        EnsureTab(window);
         SetPageActive(window, true);
     }
 
@@ -70,7 +68,8 @@ internal static class OptionPageRuntime
     {
         foreach (var option in DspCore.Options.GetAll())
         {
-            if (!UiOptionPageHost.IsRenderableOption(option) || !PendingValues.TryGetValue(OptionRegistry.KeyOf(option.OwnerModGuid, option.Section, option.Key), out var value))
+            if (!UiOptionPageHost.IsRenderableOption(option) || !PendingValues.TryGetValue(OptionRegistry.KeyOf(option.OwnerModGuid, option.Section, option.Key), out var value)
+                || !OptionRuntime.IsEditable(option))
             {
                 continue;
             }
@@ -942,14 +941,17 @@ internal static class OptionPageRuntimePatches
 
     [HarmonyPrefix]
     [HarmonyPatch(typeof(UIOptionWindow), nameof(UIOptionWindow.OnApplyClick))]
-    private static void OnApply()
+    private static void OnApply(UIOptionWindow __instance)
     {
-        OptionPageRuntime.SaveOptions();
+        if (__instance.applyButton.button.interactable)
+        {
+            OptionPageRuntime.SaveOptions();
+        }
     }
 
-    [HarmonyPrefix]
-    [HarmonyPatch(typeof(UIOptionWindow), nameof(UIOptionWindow.OnCancelClick))]
-    private static void OnCancel()
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(UIOptionWindow), "_OnClose")]
+    private static void OnClose()
     {
         OptionPageRuntime.DiscardOptions();
     }

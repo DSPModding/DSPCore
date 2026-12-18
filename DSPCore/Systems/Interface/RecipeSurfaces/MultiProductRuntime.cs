@@ -310,11 +310,7 @@ internal static class MultiProductRuntime
             }
         }
 
-        if (!relayout)
-        {
-            return;
-        }
-
+        // 原版每次切换配方都会重置主框和首个产物的位置。
         state.AppliedResults = results;
         state.LayoutApplied = true;
         if (state.Box != null)
