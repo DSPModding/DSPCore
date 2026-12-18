@@ -101,6 +101,12 @@ Runtime wiring guard for changes that touch startup assembly, Harmony patch targ
 tests/verify-runtime-wiring.sh
 ```
 
+Use only the latest local build of `MengLeiFudge/nebula`'s default branch (`master`) for Nebula tests. It integrates upstream `master` and PRs #800–#803. Verify the loaded commit on both peers before accepting results.
+联机测试只用 `MengLeiFudge/nebula` 本地主分支 `master` 的最新构建，当前包含上游 `master` 和 #800 至 #803。验收前核对主客机日志中的实际提交号。
+
+Keep regression tests focused on a few important failure scenarios. Reuse existing cases where possible.
+回归测试只覆盖少数重要故障，优先复用已有用例，保持代码简洁。
+
 Smoke-mod guard for changes that touch manual in-game verification coverage, Options / KeyBinds / GlobalSaves / BuildBar / Errors / Multiplayer player-facing entry points, or Thunderstore packaging exclusions:
 
 ```bash
