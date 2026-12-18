@@ -26,6 +26,13 @@ require() {
     fi
 }
 
+require_nebula_bridge() {
+    if ! grep -Eq 'DSPCore (Nebula adapter|Nebula bridge|embedded Nebula bridge) is initialized\.' "$log_file"; then
+        echo "Missing Nebula initialization in $log_file" >&2
+        exit 1
+    fi
+}
+
 require_accepted_false() {
     local prefix="$1"
     local message="$2"
@@ -69,7 +76,7 @@ for check in "$@"; do
             require_accepted_false "DSPCore smoke planet data request" "Offline planet data request must fail cleanly outside a multiplayer session."
             ;;
         nebula)
-            require "DSPCore Nebula adapter is initialized." "Nebula adapter must initialize."
+            require_nebula_bridge
             require "DSPCore smoke received packet" "Nebula packet route must deliver a smoke packet."
             require "DSPCore smoke host handled relay" "Nebula host relay must reach the host handler."
             require "DSPCore smoke exported planet data" "Nebula planet data request must export host data."
@@ -77,7 +84,7 @@ for check in "$@"; do
             ;;
         auto-nebula-host)
             require "DSPCore smoke auto Nebula host mode is ready." "Auto Nebula host profile must reach the host-ready smoke path."
-            require "DSPCore Nebula adapter is initialized." "Nebula adapter must initialize on the host."
+            require_nebula_bridge
             ;;
         auto-nebula-client)
             require "DSPCore smoke auto Nebula client joining" "Auto Nebula client mode must attempt to join the configured host."

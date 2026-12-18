@@ -87,9 +87,31 @@ internal static partial class Program
         try
         {
             Equal((ushort)0, adapter.Session.LocalPlayerId, "null LocalPlayer.Data before LobbyResponse stays safe");
-            session.LocalPlayer.Id = 45;
             Multiplayer.RegisterTransport(adapter);
             True(Multiplayer.IsClient, "client session published");
+            int changes = 0;
+            void Changed(MultiplayerSessionState state) => changes++;
+            Multiplayer.OnSessionChanged(Changed);
+            try
+            {
+                MultiplayerRuntime.Update();
+                Equal(0, changes, "no repeated session event while awaiting handshake");
+                session.LocalPlayer.Id = 45;
+                MultiplayerRuntime.Update();
+                MultiplayerRuntime.Update();
+                Equal((ushort)45, Multiplayer.LocalPlayerId, "handshake supplies late client identity");
+                Equal(1, changes, "client identity published once");
+                Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
+                MultiplayerRuntime.Update();
+                Equal((ushort)0, Multiplayer.LocalPlayerId, "inactive session ignores stale player data");
+                session.LocalPlayer.Data = null;
+                Multiplayer.NotifySessionChanged(adapter.Session);
+                session.LocalPlayer.Id = 46;
+                MultiplayerRuntime.Update();
+                Equal((ushort)46, Multiplayer.LocalPlayerId, "reconnect refreshes identity");
+            }
+            finally { Multiplayer.OffSessionChanged(Changed); }
+            session.LocalPlayer.Id = 45;
             False(Multiplayer.SendPacketToPlayer(3, "p", []), "client cannot target");
             False(Multiplayer.SendPacketToOthers(3, "p", []), "client cannot exclude");
             Equal(0, network.MatchingCalls, "client never enters unsupported network method");

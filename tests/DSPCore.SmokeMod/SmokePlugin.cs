@@ -519,7 +519,18 @@ public sealed class SmokePlugin : BaseUnityPlugin
 
     private void TryStartAutoNebula()
     {
-        if (autoNebulaStartAttempts > 7200)
+        // Dedicated servers never open the multiplayer main menu.
+        if (autoNebulaMode == AutoNebulaMode.Host)
+        {
+            if (protosFinalized && Multiplayer.IsHost)
+            {
+                StartAutoNebulaHost();
+                autoNebulaStarted = true;
+            }
+            return;
+        }
+
+        if (autoNebulaStartAttempts >= 7200)
         {
             return;
         }
@@ -543,14 +554,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
 
         try
         {
-            if (autoNebulaMode == AutoNebulaMode.Host)
-            {
-                StartAutoNebulaHost();
-            }
-            else if (autoNebulaMode == AutoNebulaMode.Client)
-            {
-                StartAutoNebulaClient();
-            }
+            StartAutoNebulaClient();
 
             autoNebulaStarted = true;
         }

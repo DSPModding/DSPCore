@@ -4,7 +4,7 @@ using NebulaAPI;
 
 namespace DSPCore.NebulaAdapter;
 
-internal sealed class NebulaMultiplayerTransport : IMultiplayerSessionTransport, IMultiplayerPlayerStateProvider, IMultiplayerPlayerInventoryProvider
+internal sealed class NebulaMultiplayerTransport : IMultiplayerSessionTransport, IMultiplayerPlayerStateProvider, IMultiplayerPlayerInventoryProvider, IClientIdentityProvider
 {
     private readonly ManualLogSource logger;
 
@@ -12,6 +12,8 @@ internal sealed class NebulaMultiplayerTransport : IMultiplayerSessionTransport,
     {
         this.logger = logger;
     }
+
+    ushort IClientIdentityProvider.LocalPlayerId => NebulaModAPI.MultiplayerSession?.LocalPlayer?.Data?.PlayerId ?? 0;
 
     public MultiplayerSessionState Session
     {

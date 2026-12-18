@@ -4,6 +4,11 @@ using BepInEx.Bootstrap;
 
 namespace DSPCore;
 
+internal interface IClientIdentityProvider
+{
+    ushort LocalPlayerId { get; }
+}
+
 internal static class MultiplayerRuntime
 {
     // 普通发送和定向发送共用同一引用，替换适配器时避免分别保存两份状态。
@@ -32,6 +37,14 @@ internal static class MultiplayerRuntime
 
     internal static void Update()
     {
+        // Nebula announces the session before the handshake assigns the client's player ID.
+        var state = Multiplayer.Session;
+        if (state is { IsActive: true, IsClient: true, LocalPlayerId: 0 } && transport is IClientIdentityProvider provider)
+        {
+            ushort id = provider.LocalPlayerId;
+            if (id != 0 && ReferenceEquals(state, Multiplayer.Session) && ReferenceEquals(provider, transport))
+                Multiplayer.NotifySessionChanged(state with { LocalPlayerId = id });
+        }
         MultiplayerInventoryRuntime.Update();
         MultiplayerPragmaticRuntime.Update();
     }
