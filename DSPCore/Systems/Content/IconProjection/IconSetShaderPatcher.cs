@@ -95,6 +95,8 @@ internal static class IconSetShaderPatcher
                 shaderTypeHash,
                 patchedList);
 
+            // Every grid size uses the same CAB name. Keep the current shaders alive while switching bundles.
+            UnloadActiveBundle();
             var nextBundle = AssetBundle.LoadFromMemory(bundleBytes);
             if (nextBundle == null)
             {
@@ -116,7 +118,6 @@ internal static class IconSetShaderPatcher
                 nextShaders[assetKey] = shader;
             }
 
-            UnloadActiveBundle();
             activeBundle = nextBundle;
             loadedGridCount = gridCount;
             PatchedShaders.Clear();

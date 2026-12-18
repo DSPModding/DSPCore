@@ -106,6 +106,7 @@ internal static class IconSetAtlasRuntime
             IconSetShaderPatcher.RestoreOriginalShaders();
         }
 
+        int previousGrid = gridCount;
         gridCount = targetGrid;
         int capacity = targetGrid * targetGrid;
         int texSize = targetGrid * IconSetDxbcPatcher.IconPixelSize;
@@ -306,6 +307,9 @@ internal static class IconSetAtlasRuntime
         if (targetGrid > IconSetDxbcPatcher.VanillaGridCount)
         {
             IconSetShaderPatcher.ApplyToAllLoadedMaterials();
+        }
+        if (targetGrid > IconSetDxbcPatcher.VanillaGridCount || previousGrid != targetGrid)
+        {
             RefreshActiveUiGridMaterials();
         }
 
