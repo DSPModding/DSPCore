@@ -73,6 +73,7 @@ public class UiCheckButton : MonoBehaviour {
     }
 
     public static UiCheckButton CreateCheckButton(float x, float y, RectTransform parent, int fontSize = 15) {
+        InitBaseObject();
         var go = Instantiate(_baseObject, parent, false);
         go.name = "dspcore-check-button";
         go.SetActive(true);

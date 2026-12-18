@@ -67,54 +67,34 @@ DSPCore separates **required conventions** from **opt-in capabilities** so new m
 | **Optional** | `mod.ClaimExclusiveDomain(...)` | For total-overhaul mods that conflict with other overhauls; surfaces a main-menu conflict alert |
 | **Optional** | `OptionsSection` / `NewGameOptions` / `Data` / `SaveAuto` / `KeyBind` / `Multiplayer` | Enable only what you need; config entries write to `.cfg` silently by default and only appear in vanilla Mod Settings when opted in via `.ForSettingsPage()` or `.ShowInSettingsPage()` |
 
-Minimal starter template (required items + recommended defaults; delete any optional block you do not need):
+This plugin adds a numeric option to Mod Settings without a companion resource DLL. Replace the sample GUID with your own.
 
 ```csharp
 using BepInEx;
 using DSPCore;
 
-// [Required] Declare plugin metadata and DSPCore dependency
-[BepInPlugin(PluginGuid, PluginName, PluginVersion)]
+[BepInPlugin("com.example.quantum", "QuantumMod", "1.0.0")]
 [BepInDependency(DSPCorePlugin.PluginGuid)]
 public sealed class QuantumModPlugin : BaseUnityPlugin
 {
-    public const string PluginGuid = "com.example.quantum";
-    public const string PluginName = "QuantumMod";
-    public const string PluginVersion = "1.0.0";
-
     private void Awake()
     {
-        // [Required] Bind scoped ModContext (perform all DSPCore registrations in Awake)
         var mod = DspCore.Bind(this);
-
-        // [Recommended] Load 8-language flat JSON translations & PNG icons from companion QuantumMod.Resource.dll
-        // Keeping the main DLL code-only makes cross-mod references minimal and clean
-        var res = mod.LoadResourceAssembly("QuantumMod.Resource.dll");
-        mod.Localization.LoadEmbeddedByLanguage("QuantumMod.Resource.Locale.", res, defaultLanguage: "en-US");
-        mod.MountResourceAssembly(res, "QuantumMod.Resource.Sprites.", "Assets/quantum/");
-
-        // [Recommended] Set display name localization key (falls back to PluginName / PluginGuid if omitted)
-        mod.SetDisplayName("mod.quantum.title");
-
-        // [Recommended for gameplay/content mods] Block Milky Way/leaderboard uploads while keeping achievements
-        // Pure UI/helper mods can omit this call
-        mod.BlockCompetitiveUpload();
-
-        // [Optional] Config entries: saved to your mod's .cfg; add .ForSettingsPage() to show in vanilla Mod Settings
         var settings = mod.OptionsSection("General").ForSettingsPage();
-        OptionEntry<int> speedMul = settings.BindIntRange("SpeedMultiplier", 4, "opt.speed_mul.title", 1, 10);
-
-        // [Optional] New-game start options: grouped automatically inside the galaxy-select sub-page
-        mod.NewGameOptions.Toggle("fastStart", "newgame.fast_start.title", "newgame.fast_start.tip", defaultValue: false);
-        mod.OnNewGame(game =>
-        {
-            if (mod.NewGameOptions.IsEnabled("fastStart")) ApplyFastStart(game);
-        });
-
-        // Parameterized translation formatting without manual string.Format
-        string status = "ui.speed.status".Translate(speedMul.Value);
+        var speedMul = settings.BindIntRange("SpeedMultiplier", 4, "Speed multiplier", 1, 10);
+        Logger.LogInfo(speedMul.Value);
     }
 }
+```
+
+Add the following calls to `Awake()` as needed. The `Assets/quantum/` icons in the next section use this mount and require a companion `QuantumMod.Resource.dll`. See the [new game example](DSPCore/Authoring/Interface/NewGame/Examples/NewGameOptionsExample.cs) for start options.
+
+```csharp
+var res = mod.LoadResourceAssembly("QuantumMod.Resource.dll");
+mod.Localization.LoadEmbeddedByLanguage("QuantumMod.Resource.Locale.", res, defaultLanguage: "en-US");
+mod.MountResourceAssembly(res, "QuantumMod.Resource.Sprites.", "Assets/quantum/");
+mod.SetDisplayName("mod.quantum.title");
+mod.BlockCompetitiveUpload();
 ```
 
 ### 2. Adding Items, Buildings, Recipes & Techs with Fluent Builders
@@ -278,7 +258,7 @@ All author-facing APIs live in `namespace DSPCore;`. Every capability directory 
 
 | Capability | Recommended Entry Points | Overview | Docs |
 | --- | --- | --- | --- |
-| Optional Multiplayer Bridge | `Multiplayer.RegisterPacket` / `RegisterHostRelay` / `RegisterPlanetData` | Zero Nebula reference in main package; real transport activates via `DSPCore.NebulaAdapter` | [Multiplayer](DSPCore/Authoring/Multiplayer/README-EN.md) |
+| Optional Multiplayer Bridge | `Multiplayer.RegisterPacket` / `RegisterHostRelay` / `RegisterPlanetData` | Zero Nebula reference in main package; DSPCore loads the bundled adapter when it detects Nebula | [Multiplayer](DSPCore/Authoring/Multiplayer/README-EN.md) |
 
 ---
 

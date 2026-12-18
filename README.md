@@ -67,55 +67,34 @@
 | **可选（按需）** | `mod.ClaimExclusiveDomain(...)` | 仅大型总改模组需要声明独占域，冲突时在主菜单直接提示玩家 |
 | **可选（按需）** | `OptionsSection` / `NewGameOptions` / `Data` / `SaveAuto` / `KeyBind` / `Multiplayer` | 完全按需接入；配置项默认仅写入 `.cfg` 不占设置页，需要显示在原版「模组设置」页时显式加 `.ForSettingsPage()` 或 `.ShowInSettingsPage()` |
 
-最小可运行基础模板（包含必选规范 + 常见推荐项，不需要的可选段可直接删除）：
+下面的插件会在模组设置页显示一个数值选项，无需额外的资源 DLL。把示例 GUID 换成自己的模组标识。
 
 ```csharp
 using BepInEx;
 using DSPCore;
 
-// 【必选】声明插件元信息与 DSPCore 依赖
-[BepInPlugin(PluginGuid, PluginName, PluginVersion)]
+[BepInPlugin("com.example.quantum", "QuantumMod", "1.0.0")]
 [BepInDependency(DSPCorePlugin.PluginGuid)]
 public sealed class QuantumModPlugin : BaseUnityPlugin
 {
-    public const string PluginGuid = "com.example.quantum";
-    public const string PluginName = "QuantumMod";
-    public const string PluginVersion = "1.0.0";
-
     private void Awake()
     {
-        // 【必选】绑定当前模组上下文（所有 DSPCore 注册都在 Awake 内完成）
         var mod = DspCore.Bind(this);
-
-        // 【推荐】从附属资源 DLL（MyMod.Resource.dll）按语言加载 8 国扁平 JSON 翻译与图片
-        // 主 DLL 仅含代码，不含图片/翻译资源，方便其他模组引用写兼容
-        var res = mod.LoadResourceAssembly("QuantumMod.Resource.dll");
-        mod.Localization.LoadEmbeddedByLanguage("QuantumMod.Resource.Locale.", res, defaultLanguage: "zh-CN");
-        mod.MountResourceAssembly(res, "QuantumMod.Resource.Sprites.", "Assets/quantum/");
-
-        // 【推荐】指定模组显示名 Key（统一复用于「模组设置」「模组开局设定」等界面）
-        // 也可完全省略：省略时自动回退到 PluginName / PluginGuid
-        mod.SetDisplayName("mod.quantum.title");
-
-        // 【推荐-改玩法/数值模组】仅阻断银河系/排行榜上传，保留本地与 Steam 成就
-        // 纯 UI 或不改平衡的辅助模组可省略
-        mod.BlockCompetitiveUpload();
-
-        // 【可选】配置项：默认只写入独立 .cfg；加 .ForSettingsPage() 才会显示在原版「模组设置」页
         var settings = mod.OptionsSection("General").ForSettingsPage();
-        OptionEntry<int> speedMul = settings.BindIntRange("SpeedMultiplier", 4, "opt.speed_mul.title", 1, 10);
-
-        // 【可选】新游戏开局设定：自动归入星系创建界面的「模组开局设定」跳转子页面
-        mod.NewGameOptions.Toggle("fastStart", "newgame.fast_start.title", "newgame.fast_start.tip", defaultValue: false);
-        mod.OnNewGame(game =>
-        {
-            if (mod.NewGameOptions.IsEnabled("fastStart")) ApplyFastStart(game);
-        });
-
-        // 支持直接带参数翻译（无需手写 string.Format）
-        string status = "ui.speed.status".Translate(speedMul.Value);
+        var speedMul = settings.BindIntRange("SpeedMultiplier", 4, "速度倍率", 1, 10);
+        Logger.LogInfo(speedMul.Value);
     }
 }
+```
+
+需要额外功能时，在 `Awake()` 中按需添加。下节的 `Assets/quantum/` 图标路径使用下面的资源挂载，需要先准备 `QuantumMod.Resource.dll`。开局选项见[新游戏示例](DSPCore/Authoring/Interface/NewGame/Examples/NewGameOptionsExample.cs)。
+
+```csharp
+var res = mod.LoadResourceAssembly("QuantumMod.Resource.dll");
+mod.Localization.LoadEmbeddedByLanguage("QuantumMod.Resource.Locale.", res, defaultLanguage: "zh-CN");
+mod.MountResourceAssembly(res, "QuantumMod.Resource.Sprites.", "Assets/quantum/");
+mod.SetDisplayName("mod.quantum.title");
+mod.BlockCompetitiveUpload();
 ```
 
 ### 2. 用流式构建器添加物品、建筑、配方与科技
@@ -279,7 +258,7 @@ mod.Blueprint(
 
 | 能力 | 推荐入口 | 说明 | 文档 |
 | --- | --- | --- | --- |
-| 联机软桥 | `Multiplayer.RegisterPacket` / `RegisterHostRelay` / `RegisterPlanetData` | 主包零 Nebula 硬引用；安装 `DSPCore.NebulaAdapter` 后自动接入真实 Nebula 传输 | [Multiplayer](DSPCore/Authoring/Multiplayer/README.md) |
+| 联机软桥 | `Multiplayer.RegisterPacket` / `RegisterHostRelay` / `RegisterPlanetData` | 主包零 Nebula 硬引用；检测到 Nebula 后自动加载包内适配器 | [Multiplayer](DSPCore/Authoring/Multiplayer/README.md) |
 
 ---
 

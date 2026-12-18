@@ -147,6 +147,7 @@ public class UiImageButton : MonoBehaviour {
     public static UiImageButton CreateImageButton(float x, float y, RectTransform parent,
         Proto proto, float width = 40f, float height = 40f,
         string tipTitle = "", string tipContent = "") {
+        InitBaseObject();
         var go = Instantiate(_baseObject, parent, false);
         go.name = "dspcore-image-button";
         go.SetActive(true);

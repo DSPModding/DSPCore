@@ -50,6 +50,7 @@ public class UiComboBox : MonoBehaviour {
     }
 
     public static UiComboBox CreateComboBox(float x, float y, RectTransform parent) {
+        InitBaseObject();
         var gameObject = Instantiate(_baseObject, parent, false);
         gameObject.name = "dspcore-combo-box";
         gameObject.SetActive(true);

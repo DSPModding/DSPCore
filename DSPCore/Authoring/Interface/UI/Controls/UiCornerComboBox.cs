@@ -34,6 +34,7 @@ public class UiCornerComboBox : MonoBehaviour {
     }
 
     public static UiCornerComboBox CreateComboBox(float x, float y, RectTransform parent) {
+        InitBaseObject();
         var gameObject = Instantiate(_baseObject, parent, false);
         gameObject.name = "dspcore-corner-combo-box";
         gameObject.SetActive(true);

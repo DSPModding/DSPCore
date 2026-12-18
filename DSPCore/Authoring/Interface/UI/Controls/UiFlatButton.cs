@@ -55,6 +55,7 @@ public class UiFlatButton : MonoBehaviour {
     /// </summary>
     public static UiFlatButton CreateFlatButton(float x, float y, RectTransform parent, int fontSize,
         Action<int> onClick = null) {
+        InitBaseObject();
         var go = Instantiate(_baseObject, parent, false);
         go.name = "dspcore-flat-button";
         go.SetActive(true);
