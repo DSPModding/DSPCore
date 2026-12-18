@@ -16,8 +16,6 @@ internal static class Program
     private static IReadOnlyList<PackageFile> CreateCoreFiles(string configuration) => new[]
     {
         new PackageFile("manifest.json", "manifest.json", required: true),
-        new PackageFile("README.md", "README.md", required: true),
-        new PackageFile("README-EN.md", "README-EN.md", required: false),
         new PackageFile("LICENSE", "LICENSE", required: false),
         new PackageFile("DSPCore/bin/" + configuration + "/DSPCore.dll", "plugins/DSPCore/DSPCore.dll", required: true),
         new PackageFile("DSPCore.NebulaAdapter/bin/" + configuration + "/DSPCore.NebulaAdapter.dll", "plugins/DSPCore/bridges/DSPCore.NebulaAdapter.bridge", required: true),
@@ -76,7 +74,28 @@ internal static class Program
         string zipPath,
         IReadOnlyList<PackageFile> files)
     {
+        var chinese = ReadStoreSection(root, "README.md");
+        var english = ReadStoreSection(root, "README-EN.md");
+        var readme = $"""
+            # {PackageName}
+
+            <details open>
+            <summary>简体中文</summary>
+
+            {chinese}
+
+            </details>
+
+            <details>
+            <summary>English</summary>
+
+            {english}
+
+            </details>
+            """;
+
         ResetDirectory(stagingRoot);
+        File.WriteAllText(Path.Combine(stagingRoot, "README.md"), readme + Environment.NewLine);
 
         foreach (var file in files)
         {
@@ -91,6 +110,37 @@ internal static class Program
         }
 
         ZipFile.CreateFromDirectory(stagingRoot, zipPath, CompressionLevel.Optimal, includeBaseDirectory: false, Encoding.UTF8);
+    }
+
+    private static string ReadStoreSection(string root, string fileName)
+    {
+        const string start = "<!-- thunderstore:start -->";
+        const string end = "<!-- thunderstore:end -->";
+        var lines = File.ReadAllLines(Path.Combine(root, fileName));
+        var first = Array.IndexOf(lines, start);
+        var last = Array.IndexOf(lines, end);
+        if (first < 0 || last <= first || first != Array.LastIndexOf(lines, start) || last != Array.LastIndexOf(lines, end))
+        {
+            throw new InvalidDataException($"{fileName} must contain one {start} followed by one {end}.");
+        }
+
+        var section = string.Join(Environment.NewLine, lines, first + 1, last - first - 1).Trim();
+        if (section.Length == 0)
+        {
+            throw new InvalidDataException($"The Thunderstore section in {fileName} is empty.");
+        }
+
+        var page = new Uri($"https://github.com/{PackageOwner}/{PackageName}/blob/main/{fileName}");
+        return Regex.Replace(section, @"(\[[^\]\r\n]+\]\()([^\s()]+)\)", match =>
+        {
+            var target = match.Groups[2].Value;
+            if (Uri.TryCreate(target, UriKind.Absolute, out _) || target.StartsWith('/'))
+            {
+                return match.Value;
+            }
+
+            return match.Groups[1].Value + new Uri(page, target).AbsoluteUri + ")";
+        });
     }
 
     private static string FindRepositoryRoot(string startDirectory)

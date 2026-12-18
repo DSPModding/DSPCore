@@ -2,46 +2,38 @@
 
 [简体中文](README.md) | **English**
 
-**DSPCore** is a unified foundational framework for *Dyson Sphere Program* mods.  
-Its core goal is to be **simpler, safer, and lighter than CommonAPI**—providing one cohesive standard for proto registration, build bars, UI/keybinds/options, saves, simulation lifecycles, and large-mod interoperability while coexisting cleanly with legacy libraries during the ecosystem transition.
+<!-- thunderstore:start -->
 
-| Item | Value |
-| --- | --- |
-| Thunderstore Package | `DSPModding-DSPCore` (single package containing `patchers/DSPCore.Preloader.dll`, `plugins/DSPCore/DSPCore.dll`, and lazy-loaded `plugins/DSPCore/bridges/DSPCore.NebulaAdapter.bridge`) |
-| Root Namespace | `DSPCore` |
-| Target Framework | `.NET Framework 4.7.2` (`net472`) |
+**DSPCore** is a modding framework for *Dyson Sphere Program*. Mods can use it to add items and recipes, extend the build bar, save data, and integrate settings and shortcuts into the game’s menus.
 
----
-
-## Why DSPCore
-
-- **One Dependency Instead of Five**: Consolidates proto registration, custom tabs/pickers, multi-row build bars, per-save & cross-save storage, keybinds/options UI, achievement policies, fatal error diagnostics, entity/planet/galaxy simulation, and optional multiplayer—eliminating scattered dependencies on CommonAPI, LDBTool, DSPModSave, and BuildBarTool.
-- **Stable string IDs and three loading phases**. Items, recipes, technologies, tutorials, signals and models accept `modGuid:key`. `Data`, `DataUpdates` and `DataFinalFixes` support dependency ordering. New keys use hashing and linear probing. Later runs prefer valid assignments from `DSPCore/StableProtoIds.tsv`.
-- **Low-Boilerplate Author Ergonomics**: Call `DspCore.Bind(this)` once in `Awake()` to reuse plugin GUID, asset root, assembly, and dedicated `.cfg`. Fluent builders (`CreateItem`, `CloneBuilding`, `CreateRecipe`, `CreateTech`) deep-clone models/prefabs, resolve cross-mod symbolic references, and invoke vanilla `Preload`/`Preload2` automatically.
-- **Zero-DLL-Reference Cross-Mod Interop**: Services, named commands (RPC), and a lock-free, error-isolated topic event bus (`DspCore.Interop`) let large mods collaborate without hard assembly references.
-- **Smooth Transition-Period Coexistence**: Players can run `CommonAPI`, `LDBTool`, `DSPModSave`, and `BuildBarTool` alongside DSPCore. Runtime coordination avoids tab/keybind/patch conflicts and defers overlapping fields when `CommonAPIPreloader.dll` is present.
-- **Zero-Bloat Performance Architecture**: `DSPCore.Preloader` injects **zero fields into `EntityData`** (keeping vanilla `entityPool[]` zero-bloat and pointer-free for GC across 1M+ entities). Entity component lookup uses lock-free `O(1)` sparse per-planet tables allocated only on planets that have custom components, and per-frame UI/input/simulation hot paths are zero-allocation.
-
----
+[Quick start for mod authors](#quick-start-for-mod-authors) · [Module documentation and examples](#capability-map--documentation)
 
 ## For Players
 
-### Installation
+### Installation and compatibility
 
-1. Install `DSPModding-DSPCore` via r2modman / Thunderstore.
-2. For multiplayer, simply install Nebula as well; DSPCore automatically lazy-loads its bundled `DSPCore.NebulaAdapter.bridge` only when Nebula is present (zero load and zero dependency in single-player).
+Install `DSPModding-DSPCore` and its dependencies through r2modman or Thunderstore, then restart the game. For a manual install, merge the `patchers` and `plugins` folders into your profile’s `BepInEx` directory, keeping the subfolders intact.
 
-### Built-In Player Features
+- Keep CommonAPI, LDBTool, DSPModSave and BuildBarTool enabled if other mods require them.
+- For multiplayer, install Nebula separately. DSPCore loads its bundled adapter when it detects Nebula.
 
-- **Native Options & Controls Integration**: Options explicitly opted in by mod authors appear in the dedicated **Mod Settings** tab inside the vanilla Options window (per-mod sidebar, checkboxes, text, numbers, dropdown enums, sliders, reset); rebindable mod hotkeys appear directly in the vanilla Controls page.
+### Common questions
+
+- **Where are the settings?** Open **Options → Mod Settings** and select a mod to see the options its author has made available. Change shortcuts under **Controls**.
+- **How do I customize the build bar?** By default, hold Left Ctrl and click a slot to choose an item. Hold Left Alt and hover over a slot to clear it.
+- **Which save files should I transfer?** Copy the `.dsv` file and the matching `.dspcore` file together. The latter contains mod data.
+- **How do I report an error?** Click **Copy** in the error window. Send the report to the mod author along with your mod versions and steps to reproduce the error.
+
+<!-- thunderstore:end -->
+
+### More player features
+
 - **Dedicated Mod New-Game Settings Sub-Page**: When installed mods register new-game toggles, galaxy creation adds a single **Mod Start Options → Mod Options >>** entry row below sandbox mode; clicking it opens a scrollable full-screen sub-page grouped by mod display name, with `Esc` returning cleanly to galaxy creation.
 - **Dynamic Icon Atlas Expansion**: When combined mods exceed the vanilla `25×25` (625-slot) `IconSet` limit, DSPCore dynamically expands the atlas to `32×32` / `40×40` / `50×50` / `64×64` (up to 4,096 slots) and patches 3D world shaders at runtime to eliminate atlas overflow warnings.
-- **Multi-Row Build Bar & Hotkey Rebinding**: Supports row 2+ build bar slots. Hold the reassign key (default `LeftControl`) and click any slot to bind an item via the item picker; hold the clear key (default `LeftAlt`) while hovering a slot to clear it (both keys are rebindable in Controls). When no DSPCore BuildBar save exists yet, row-1 slots are imported once from `RebindBuildBar`'s `CustomBarBind.cfg`.
+- **Multi-row build bar** supports additional rows. When no DSPCore BuildBar save exists yet, row-1 slots are imported once from `RebindBuildBar`'s `CustomBarBind.cfg`.
 - **Achievements Preserved**: Vanilla abnormality checks are blocked so local and platform achievements stay available. Milky Way and leaderboard uploads are blocked only when an installed mod explicitly requests competitive-upload blocking.
 - Choose how installed mods' stack and proliferator bonuses combine in the vanilla Options window's DSPCore tab. The choice applies immediately.
 - **Player-Sortable Translation Fallback Order & Overrides**: Reorder missing-key fallback priority live inside **Mod Settings → DSPCore** (current game language always comes first; freely reorder `Mod Native Language`, all 8 official languages, and `Raw Key (Stop Fallback)` with Up/Down buttons). You can also override any translation key via `BepInEx/config/DSPCore/Locales/locale-<language>.tsv` (`key<Tab>text` per line).
-- **Fatal Error Diagnostics**: Adds **Copy** and **Close** buttons to the vanilla fatal error window to copy a complete report (game state, recent exceptions, candidate mod matches, DSPCore declarations, and Harmony patch map).
-- **Legacy Mod Compatibility**: Runs safely alongside `CommonAPI`, `LDBTool`, `DSPModSave`, and `BuildBarTool`.
 
 ### Config & Save Files
 
@@ -58,6 +50,8 @@ Its core goal is to be **simpler, safer, and lighter than CommonAPI**—providin
 ---
 
 ## Quick Start for Mod Authors
+
+In a BepInEx project targeting .NET Framework 4.7.2, reference `plugins/DSPCore/DSPCore.dll` and add `using DSPCore;`. The examples below walk through plugin startup and content registration.
 
 ### 1. New Mod Starter Template (Required vs. Recommended vs. Optional)
 
@@ -363,6 +357,8 @@ dotnet run --project DSPCore.Packaging/DSPCore.Packaging.csproj
 tests/verify-thunderstore-packages.sh
 tests/verify-multiplayer-adapter-boundaries.sh
 ```
+
+`DSPCore.Packaging` combines the text between `<!-- thunderstore:start -->` and `<!-- thunderstore:end -->` in each root README into a bilingual `README.md` for the package. Keep one pair of markers per file. Section links and relative document links in these excerpts point to the `main` branch on GitHub.
 
 Outputs under `artifacts/thunderstore/`:
 - `DSPModding-DSPCore-<version>.zip` (bundles `Preloader`, `DSPCore.dll`, and lazy-loaded `bridges/DSPCore.NebulaAdapter.bridge`; excludes `SmokeMod`)

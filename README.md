@@ -2,46 +2,38 @@
 
 **简体中文** | [English](README-EN.md)
 
-**DSPCore** 是面向《戴森球计划》（Dyson Sphere Program）的新一代统一底层模组框架。  
-它的核心目标是：**比 CommonAPI 更简单、更安全、性能零负担**，用一套统一标准承接原型注册、建造栏、UI/按键/配置、存档、模拟生命周期与大型模组跨模组互操作，同时在生态过渡期内与现有旧库平滑共存。
+<!-- thunderstore:start -->
 
-| 项目 | 说明 |
-| --- | --- |
-| Thunderstore 发布包 | `DSPModding-DSPCore`（单包内置 `patchers/DSPCore.Preloader.dll`、`plugins/DSPCore/DSPCore.dll` 与条件懒加载 `plugins/DSPCore/bridges/DSPCore.NebulaAdapter.bridge`） |
-| 根命名空间 | `DSPCore` |
-| 目标框架 | `.NET Framework 4.7.2`（`net472`） |
+**DSPCore** 是《戴森球计划》的模组开发框架。模组可以用它添加物品和配方、扩展建造栏、保存数据，并把设置和快捷键放进游戏原有的界面。
 
----
-
-## 为什么选择 DSPCore
-
-- **一个底层依赖替代多套旧前置**：整合原型注册、分页/选择器、多行建造栏、独立/全局存档、按键/设置页、成就策略、错误诊断、实体/星球/星系模拟与联机抽象；不再需要同时拼凑 CommonAPI、LDBTool、DSPModSave、BuildBarTool 等零散前置。
-- **字符串稳定 ID 与三阶段加载**。物品、配方、科技、教程、信号和模型都能使用 `modGuid:key`。`Data`、`DataUpdates`、`DataFinalFixes` 支持按依赖排序。首次分配时对键做哈希并探测空位，后续优先复用 `DSPCore/StableProtoIds.tsv` 中可用的编号。
-- **低样板作者体验**：在 `Awake()` 中调用 `DspCore.Bind(this)` 即可复用模组 GUID、资源根、程序集与独立 `.cfg`；内置流式构建器（`CreateItem` / `CloneBuilding` / `CreateRecipe` / `CreateTech`），自动深度克隆模型与预制体、自动解析跨模组符号引用并自动执行原版 `Preload` / `Preload2`。
-- **零 DLL 硬引用跨模组互操作**：通过 `DspCore.Interop` 的服务发现、命名命令（RPC）与无锁事件总线，大型模组无需硬引用对方 DLL 即可安全联动，单个订阅者异常不会拖垮其他模组。
-- **过渡期运行时共存**：玩家可同时开启 `CommonAPI`、`LDBTool`、`DSPModSave`、`BuildBarTool`，DSPCore 会在运行时协调分页槽位、按键页注入、`VFPreload` 顺序以及 `CommonAPIPreloader.dll` 字段避让。
-- **极简零膨胀架构**：`DSPCore.Preloader` **不向 `EntityData` 注入任何字段**（全星区百万级建筑 0 字节膨胀、保持 GC 零引用扫描）；实体组件查找使用按星球按需分配的无锁 `O(1)` 稀疏槽位表；每帧 UI / 按键 / 模拟热路径零分配。
-
----
+[模组作者快速上手](#模组作者快速上手) · [各模块文档与示例](#能力全景与文档导航)
 
 ## 玩家指南
 
-### 安装
+### 安装与兼容性
 
-1. 通过 r2modman / Thunderstore 安装 `DSPModding-DSPCore`。
-2. 如需多人联机，额外安装 Nebula 联机包即可；DSPCore 会在检测到 Nebula 时自动懒加载内置的 `DSPCore.NebulaAdapter.bridge`（单机不加载，零依赖、零报错）。
+用 r2modman 或 Thunderstore 安装 `DSPModding-DSPCore` 及其依赖，然后重启游戏。手动安装时，把压缩包里的 `patchers` 和 `plugins` 合并到当前配置的 `BepInEx` 目录，保留子目录结构。
 
-### 玩家可见功能
+- 其他模组依赖的 CommonAPI、LDBTool、DSPModSave 和 BuildBarTool 可以继续启用。
+- 多人游戏请另装 Nebula。DSPCore 检测到 Nebula 后会自动加载包内的联机适配器。
 
-- **原版设置页直接集成**：模组显式标记为展示到设置页的配置会统一出现在原版设置窗口的 **模组设置** 分页中，支持按模组切换、开关、文本、数值、下拉枚举、滑块与重置；可重绑快捷键直接出现在原版**控制（按键）**页。
+### 常见问题
+
+- **在哪里改设置？** 打开游戏设置里的「模组设置」，选择模组名称。这里只有作者公开的选项。快捷键在「控制」页修改。
+- **怎么换建造栏里的物品？** 默认按住左 Ctrl 点击槽位即可选择物品。按住左 Alt 并将鼠标移到槽位上即可清空。
+- **换电脑要复制哪些存档？** 请一起复制同名的 `.dsv` 和 `.dspcore` 文件，后者保存模组数据。
+- **游戏报错怎么办？** 在报错窗口点击 **Copy**，向模组作者反馈时附上诊断报告、模组版本和触发错误的操作。
+
+<!-- thunderstore:end -->
+
+### 更多游戏功能
+
 - **模组开局设定独立子页面**：当已安装模组注册了新游戏开局开关时，星系创建界面仅在沙盒模式下方显示一行 **模组开局设定 → 设置模组开局 >>** 入口按钮；点击后进入可滚动的独立子页面，按模组名称分组展示各自独立的开关与说明，按 `Esc` 返回创建界面。
 - **动态图标图集扩容**：当多个大型模组叠加导致物品/配方/科技图标超过原版 `25×25`（625 格）上限时，DSPCore 自动按需扩容至 `32×32` / `40×40` / `50×50` / `64×64`（最高 4,096 槽位），并在运行时同步修补 3D 传送带/分拣器等着色器，彻底消除图集溢出告警。
-- **多行建造栏与热键重绑**：支持第 2 行及更多行建造栏。按住重绑键（默认 `LeftControl`）点击槽位可打开物品选择器自定义绑定；按住清空键（默认 `LeftAlt`）悬停槽位可清空（两个按键均可在原版按键页修改）。首次进入且无 DSPCore 建造栏存档时，会自动导入 `RebindBuildBar` 的 `CustomBarBind.cfg` 第 1 行配置。
+- **多行建造栏**支持第 2 行及更多行。首次进入且无 DSPCore 建造栏存档时，会自动导入 `RebindBuildBar` 的 `CustomBarBind.cfg` 第 1 行配置。
 - **保留本地与平台成就**：默认屏蔽原版异常检测，确保本地/平台成就可用；仅当有模组声明阻断竞争性上传时，屏蔽银河系 / 排行榜上传。
 - **堆叠与增产设置**可以在原版设置的 DSPCore 分页选择模组修饰器的聚合方式，切换后立即生效。
 - **玩家可排序的翻译回退链与本地覆盖**：在原版设置窗口 **模组设置 → DSPCore** 中可自由调整缺翻回退优先级（当前游戏语言永远最优先，后续可对 `模组原生语言`、8 种官方语言及 `原始 Key（立即停止回退）` 上移/下移排序，即时生效）；也可在 `BepInEx/config/DSPCore/Locales/locale-<language>.tsv`（每行 `key<Tab>文本`）覆盖任意模组词条。
-- **报错窗口一键复制诊断**：原版致命错误窗口新增 **Copy** / **Close** 按钮，一键复制包含游戏状态、最近异常、候选模组命中、DSPCore 声明与 Harmony 补丁映射的诊断报告。
-- **与旧库同开**：可与 `CommonAPI`、`LDBTool`、`DSPModSave`、`BuildBarTool` 同时启用，无需为了旧模组依赖卸载它们。
 
 ### 配置文件与存档文件位置
 
@@ -58,6 +50,8 @@
 ---
 
 ## 模组作者快速上手
+
+在面向 .NET Framework 4.7.2 的 BepInEx 项目中引用 `plugins/DSPCore/DSPCore.dll`，再用 `using DSPCore;` 引入框架。下面的示例从插件加载开始，演示如何注册模组内容。
 
 ### 1. 新模组基础模板（必选 / 推荐 / 可选）
 
@@ -364,6 +358,8 @@ dotnet run --project DSPCore.Packaging/DSPCore.Packaging.csproj
 tests/verify-thunderstore-packages.sh
 tests/verify-multiplayer-adapter-boundaries.sh
 ```
+
+打包时，`DSPCore.Packaging` 提取两份根 README 中 `<!-- thunderstore:start -->` 和 `<!-- thunderstore:end -->` 之间的正文，合并成包内的双语 `README.md`。每份文档保留一对标记。区段内的页内链接和相对文档链接会指向 GitHub 上的 `main` 分支。
 
 输出产物位于 `artifacts/thunderstore/`：
 - `DSPModding-DSPCore-<version>.zip`（内置 `Preloader`、`DSPCore.dll` 与条件懒加载 `bridges/DSPCore.NebulaAdapter.bridge`，不含 `SmokeMod`）
