@@ -555,7 +555,13 @@ internal static partial class Program
             root));
 
         LDB.items.dataArray = new[] { new ItemProto { ID = 1001, Name = "item-icon-target" } };
-        LDB.recipes.dataArray = new[] { new RecipeProto { ID = 2001, Name = "recipe-icon-target" } };
+        LDB.recipes.dataArray = new[]
+        {
+            new RecipeProto { ID = 2001, Name = "recipe-icon-target" },
+            new RecipeProto { ID = 2002, Results = [1001] },
+            new RecipeProto { ID = 2003, Results = [1001], IconPath = "custom" },
+            new RecipeProto { ID = 2004, Results = [1001] }
+        };
 
         Icons.Register(new IconDescriptor(
             Id: "local",
@@ -572,7 +578,7 @@ internal static partial class Program
             TargetProtoId: 2001));
 
         var embeddedPath = IconAssetPaths.Embedded(typeof(Program).Assembly, "DSPCore.LogicTests.Fixtures.embedded-icon.bytes");
-        Icons.Register(new IconDescriptor("embedded", "mod.icon", embeddedPath));
+        Icons.Register(new IconDescriptor("embedded", "mod.icon", embeddedPath, TargetKind: ProtoKind.Recipe, TargetProtoId: 2004));
         var bundlePath = IconAssetPaths.AssetBundle("bundle.ab", "sprite");
         Icons.Register(new IconDescriptor("bundle", "mod.icon", bundlePath));
 
@@ -586,6 +592,10 @@ internal static partial class Program
         IconRuntime.ApplyIcons();
         True(ReferenceEquals(localSprite, LDB.items.Select(1001)!.IconSprite), "item proto icon is bound");
         True(ReferenceEquals(localSprite, LDB.recipes.Select(2001)!.IconSprite), "recipe proto fallback icon is bound");
+        True(ReferenceEquals(localSprite, LDB.recipes.Select(2002)!.IconSprite), "recipe inherits late product binding");
+        True(LDB.recipes.Select(2003)!.IconSprite == null, "explicit recipe path is not replaced");
+        True(ReferenceEquals(IconRuntime.ResolveSprite(Icons.GetAll().Single(x => x.Id == "embedded")),
+            LDB.recipes.Select(2004)!.IconSprite), "explicit recipe binding wins");
     }
 
     private static void GameEnumTypeDeclarations()
@@ -708,6 +718,7 @@ internal static partial class Program
         Equal(1, RecipeProto.InitFractionatorNeedsCalls, "fractionator needs still ran");
         Equal(1, RecipeProto.recipeExecuteData.Count, "recipe execute data still rebuilt");
         Equal(1, SignalProtoSet.InitSignalKeyIdPairsCalls, "signal key-id pairs still ran");
+        Equal(1, GameMain.iconSet.DestroyCalls, "release the previous atlas before recreating it");
         Equal(1, GameMain.iconSet.CreateCalls, "game icon set still rebuilt");
         False(GameMain.iconSet.loaded, "game icon set was marked dirty before rebuild");
     }

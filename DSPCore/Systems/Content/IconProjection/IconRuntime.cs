@@ -16,6 +16,8 @@ internal static class IconRuntime
 
     public static void ApplyIcons()
     {
+        var itemIcons = new Dictionary<int, Sprite>();
+        var recipeIcons = new HashSet<int>();
         foreach (var icon in DspCore.Icons.GetAll())
         {
             var targetProtoId = icon.ResolveTargetProtoId();
@@ -39,6 +41,17 @@ internal static class IconRuntime
             }
 
             SetIconSprite(proto, sprite);
+            if (proto is ItemProto) itemIcons[targetProtoId] = sprite;
+            if (proto is RecipeProto) recipeIcons.Add(targetProtoId);
+        }
+
+        // RecipeProto.Preload 在绑定之前复制首个产物的图标。显式配方图标保持优先。
+        if (itemIcons.Count == 0 || LDB.recipes?.dataArray == null) return;
+        foreach (var recipe in LDB.recipes.dataArray)
+        {
+            if (recipe == null || !string.IsNullOrEmpty(recipe.IconPath) || recipeIcons.Contains(recipe.ID)) continue;
+            if (recipe.Results is { Length: > 0 } && itemIcons.TryGetValue(recipe.Results[0], out var sprite))
+                SetIconSprite(recipe, sprite);
         }
     }
 

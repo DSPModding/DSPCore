@@ -642,7 +642,7 @@ internal static class ProtoRegistrationRuntime
             return;
         }
 
-        GameMain.iconSet.loaded = false;
+        if (GameMain.iconSet.loaded) GameMain.iconSet.Destroy();
         GameMain.iconSet.Create();
     }
 

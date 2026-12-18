@@ -997,6 +997,14 @@ public sealed class GameIconSet
 {
     public bool loaded = true;
     public int CreateCalls;
+    public int DestroyCalls;
+
+    public void Destroy()
+    {
+        if (!loaded) return;
+        DestroyCalls++;
+        loaded = false;
+    }
 
     public void Create()
     {
