@@ -34,6 +34,26 @@ public sealed class StorageComponent
         return total;
     }
 
+    public int AddItemStacked(int itemId, int count, int inc, out int remainInc)
+    {
+        remainInc = inc;
+        int remaining = count;
+        int stack = itemStackCount != null && itemId < itemStackCount.Length ? itemStackCount[itemId] : 100;
+        for (int i = 0; i < Math.Min(size, grids.Length) && remaining > 0; i++)
+        {
+            ref var g = ref grids[i];
+            if (g.itemId != itemId && (g.itemId != 0 || (g.filter != 0 && g.filter != itemId))) continue;
+            int cap = g.stackSize > 0 ? g.stackSize : stack > 0 ? stack : 100;
+            int add = Math.Min(remaining, cap - g.count);
+            if (add <= 0) continue;
+            g.itemId = itemId;
+            g.stackSize = cap;
+            g.count += add;
+            g.inc += DSPCore.RecipeSlotRuntime.SplitInc(ref remaining, ref remainInc, add);
+        }
+        return count - remaining;
+    }
+
     public void TakeTailItems(ref int itemId, ref int count, out int inc)
     {
         int remaining = count;
@@ -68,6 +88,21 @@ public sealed class DeliveryPackage
     }
 
     public GRID[] grids = Array.Empty<GRID>();
+    public bool unlocked;
+    public int AddItem(int itemId, int count, int inc, out int remainInc)
+    {
+        remainInc = inc;
+        for (int i = 0; i < grids.Length; i++)
+        {
+            ref var grid = ref grids[i];
+            if (grid.itemId != itemId || grid.count >= grid.stackSize) continue;
+            int add = Math.Min(count, grid.stackSize - grid.count);
+            grid.inc += DSPCore.RecipeSlotRuntime.SplitInc(ref count, ref remainInc, add);
+            grid.count += add;
+            return add;
+        }
+        return 0;
+    }
 }
 
 public sealed class FactoryStorage
@@ -83,33 +118,12 @@ public sealed class Player
     public DeliveryPackage? deliveryPackage;
     public long sandCount;
 
+    public void NotifyPackageAddItem(int itemId, int count, int inc) { }
+    public void NotifyDeliveryPackageAddItem(int itemId, int count, int inc) { }
     public int TryAddItemToPackage(int itemId, int count, int inc, bool throwTrash)
     {
-        if (package == null || itemId <= 0 || count <= 0) return 0;
-        int remaining = count;
-        int added = 0;
-        int stack = StorageComponent.itemStackCount != null && itemId < StorageComponent.itemStackCount.Length
-            ? StorageComponent.itemStackCount[itemId] : 100;
-        if (stack <= 0) stack = 100;
-        for (int i = 0; i < Math.Min(package.size, package.grids.Length) && remaining > 0; i++)
-        {
-            ref var g = ref package.grids[i];
-            if (g.itemId == itemId || (g.itemId == 0 && (g.filter == 0 || g.filter == itemId)))
-            {
-                int cap = g.stackSize > 0 ? g.stackSize : stack;
-                int space = cap - g.count;
-                if (space <= 0) continue;
-                int add = Math.Min(remaining, space);
-                int addInc = count > 0 ? (int)((long)inc * add / count) : 0;
-                g.itemId = itemId;
-                g.stackSize = cap;
-                g.count += add;
-                g.inc += addInc;
-                added += add;
-                remaining -= add;
-            }
-        }
-        return added;
+        if (itemId == 1099) { sandCount += count; return 0; }
+        return package?.AddItemStacked(itemId, count, inc, out _) ?? 0;
     }
 }
 

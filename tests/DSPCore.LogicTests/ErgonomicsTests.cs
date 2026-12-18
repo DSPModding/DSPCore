@@ -441,6 +441,21 @@ internal static partial class Program
         });
         Equal(1, settled, "partial batch delivers ordered receipts once");
 
+        var main = GameMain.mainPlayer!;
+        main.deliveryPackage = new DeliveryPackage { unlocked = true, grids = [new() { itemId = 1101, stackSize = 1 }] };
+        Multiplayer.RequestGivePlayerItem(0, 1101, 402, 401, r => giveRes = r);
+        Equal(401, giveRes.ActualCount, "receipt counts both inventories");
+        Equal(400, giveRes.ActualInc, "actual points use vanilla split");
+        Equal(1, giveRes.RemainingCount, "overflow stays undelivered");
+        Equal(1, main.deliveryPackage.grids[0].count, "delivery slot filled once");
+        Multiplayer.RequestGivePlayerItem(0, 1099, 50, 0, r => giveRes = r);
+        Equal(550L, main.sandCount, "soil is credited outside inventory");
+        Equal(0, giveRes.RemainingCount, "credited soil is not retried");
+        main.package = null;
+        Multiplayer.RequestGivePlayerItem(0, 1101, 1, 0, r => giveRes = r);
+        Equal(PlayerInventoryResultStatus.Unavailable, giveRes.Status, "player exists before package initialization");
+        main.package = localPkg;
+
         // 2. NebulaAdapter IMultiplayerPlayerInventoryProvider snapshot
         var remotePkg = new StorageComponent { size = 2, isPlayerInventory = true, grids = new StorageComponent.GRID[2] };
         remotePkg.grids[0] = new StorageComponent.GRID { itemId = 1101, count = 60, stackSize = 100 };
@@ -496,7 +511,16 @@ internal static partial class Program
             handler.IntoOtherSave();
             Equal(0, MultiplayerInventoryRuntime.GetPendingOfflineDeliveryCount("ClientBob"), "IntoOtherSave clears pending deliveries");
             ms.Position = 0;
-            using (var br = new BinaryReader(ms)) handler.Import(br);
+            var previous = ProtoIdLoadContext.Current;
+            try
+            {
+                ProtoIdLoadContext.Current = new ProtoIdRemapTable(
+                    new ProtoIdSnapshot([new(ProtoKind.Item, "owner", "delivery", 1101)]),
+                    new ProtoIdSnapshot([new(ProtoKind.Item, "owner", "delivery", 1102)]));
+                using var br = new BinaryReader(ms);
+                handler.Import(br);
+            }
+            finally { ProtoIdLoadContext.Current = previous; }
             Equal(1, MultiplayerInventoryRuntime.GetPendingOfflineDeliveryCount("ClientBob"), "Import restores pending deliveries");
 
             // When ClientBob reconnects as player 12, DeliverPendingPlayerItems sends give packet to player 12
@@ -515,6 +539,22 @@ internal static partial class Program
             Equal(0, MultiplayerInventoryRuntime.GetPendingOfflineDeliveryCount("ClientBob"), "pending delivery dispatched on reconnect");
             True(transport.TargetedSends.Any(s => s.PlayerId == 12 && s.Id == "dspcore.mp.inv.give.req"),
                 "host dispatched give request packet to reconnected player 12");
+            var give = transport.TargetedSends.Last().Payload;
+            Equal(1102, BitConverter.ToInt32(give, 8), "pending item uses current stable ID");
+            var partial = Multiplayer.Write(w =>
+            {
+                w.Write(BitConverter.ToInt64(give, 0));
+                w.Write((byte)PlayerInventoryResultStatus.Partial);
+                w.Write(1); w.Write(0); w.Write(29);
+            });
+            Multiplayer.DispatchHostRelay("dspcore.mp.inv.give.ack", partial, new(12, false));
+            Multiplayer.DeliverPendingPlayerItems(12, "ClientBob");
+            var retry = transport.TargetedSends.Last().Payload;
+            Equal(29, BitConverter.ToInt32(retry, 12), "retry only undelivered quantity");
+            Equal(12, BitConverter.ToInt32(retry, 16), "retry conserves all uncredited points");
+            Multiplayer.RequestGivePlayerItem(9, 1101, int.MaxValue, 0, null, "overflow");
+            Multiplayer.RequestGivePlayerItem(9, 1101, 1, 0, null, "overflow");
+            Equal(2, MultiplayerInventoryRuntime.GetPendingOfflineDeliveryCount("overflow"), "queue splits overflowing batches");
         }
         finally
         {

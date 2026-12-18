@@ -274,22 +274,7 @@ internal static class MultiplayerInventoryRuntime
         inc = Math.Max(0, inc);
         if (!Multiplayer.IsMultiplayerActive || playerId == 0 || playerId == Multiplayer.Session.LocalPlayerId)
         {
-            var main = GameMain.mainPlayer;
-            if (main == null)
-            {
-                InvokeSafe(onResult, new PlayerInventoryResult(PlayerInventoryResultStatus.Unavailable, playerId, itemId, count, 0, 0, count, "Main player is not ready."));
-                return;
-            }
-
-            int added = main.TryAddItemToPackage(itemId, count, inc, true);
-            int remaining = Math.Max(0, count - added);
-            int actualInc = count > 0 ? (int)((long)inc * added / count) : 0;
-            var status = added >= count
-                ? PlayerInventoryResultStatus.Succeeded
-                : added > 0
-                    ? PlayerInventoryResultStatus.Partial
-                    : PlayerInventoryResultStatus.Rejected;
-            InvokeSafe(onResult, new PlayerInventoryResult(status, playerId, itemId, count, added, actualInc, remaining));
+            InvokeSafe(onResult, GiveLocal(playerId, itemId, count, inc));
             return;
         }
 
@@ -346,7 +331,7 @@ internal static class MultiplayerInventoryRuntime
         {
             lock (Sync)
             {
-                PendingRequests.Remove(reqId);
+                if (!PendingRequests.Remove(reqId)) return;
                 pendingRequestCount = PendingRequests.Count;
             }
 
@@ -439,7 +424,7 @@ internal static class MultiplayerInventoryRuntime
         {
             lock (Sync)
             {
-                PendingRequests.Remove(reqId);
+                if (!PendingRequests.Remove(reqId)) return;
                 pendingRequestCount = PendingRequests.Count;
             }
             InvokeSafe(onResult, new PlayerInventoryResult(PlayerInventoryResultStatus.Disconnected, playerId, itemId, count, 0, 0, count, "Failed to send take request."));
@@ -514,6 +499,32 @@ internal static class MultiplayerInventoryRuntime
         }
     }
 
+    private static PlayerInventoryResult GiveLocal(ushort playerId, int itemId, int count, int inc)
+    {
+        var main = GameMain.mainPlayer;
+        if (main?.package == null)
+            return new(PlayerInventoryResultStatus.Unavailable, playerId, itemId, count, 0, 0, count, "Main player is not ready.");
+        if (itemId == 1099)
+        {
+            main.TryAddItemToPackage(itemId, count, inc, true);
+            return new(PlayerInventoryResultStatus.Succeeded, playerId, itemId, count, count, 0, 0);
+        }
+
+        // TryAddItemToPackage reports only the main bag and drops overflow that the host would retry.
+        int added = main.package.AddItemStacked(itemId, count, inc, out int remainingInc);
+        if (added > 0) main.NotifyPackageAddItem(itemId, added, inc - remainingInc);
+        if (added < count && main.deliveryPackage?.unlocked == true)
+        {
+            int extra = main.deliveryPackage.AddItem(itemId, count - added, remainingInc, out int tailInc);
+            if (extra > 0) main.NotifyDeliveryPackageAddItem(itemId, extra, remainingInc - tailInc);
+            added += extra;
+            remainingInc = tailInc;
+        }
+        var status = added == count ? PlayerInventoryResultStatus.Succeeded
+            : added > 0 ? PlayerInventoryResultStatus.Partial : PlayerInventoryResultStatus.Rejected;
+        return new(status, playerId, itemId, count, added, inc - remainingInc, count - added);
+    }
+
     private static void HandleGiveRequestOnClient(byte[] payload, MultiplayerPacketContext context)
     {
         if (!Multiplayer.IsClient || !context.SenderIsHost || context.IsLocalEcho || payload.Length != 20) return;
@@ -528,33 +539,14 @@ internal static class MultiplayerInventoryRuntime
         });
         if (reqId <= 0 || itemId <= 0 || count <= 0 || inc < 0) return;
 
-        int added = 0;
-        int actualInc = 0;
-        PlayerInventoryResultStatus status;
-        var main = GameMain.mainPlayer;
-        if (main == null)
-        {
-            status = PlayerInventoryResultStatus.Unavailable;
-        }
-        else
-        {
-            added = main.TryAddItemToPackage(itemId, count, inc, true);
-            actualInc = count > 0 ? (int)((long)inc * added / count) : 0;
-            status = added >= count
-                ? PlayerInventoryResultStatus.Succeeded
-                : added > 0
-                    ? PlayerInventoryResultStatus.Partial
-                    : PlayerInventoryResultStatus.Rejected;
-        }
-
-        int remaining = Math.Max(0, count - added);
+        var result = GiveLocal(Multiplayer.Session.LocalPlayerId, itemId, count, inc);
         byte[] ack = Multiplayer.Write(w =>
         {
             w.Write(reqId);
-            w.Write((byte)status);
-            w.Write(added);
-            w.Write(actualInc);
-            w.Write(remaining);
+            w.Write((byte)result.Status);
+            w.Write(result.ActualCount);
+            w.Write(result.ActualInc);
+            w.Write(result.RemainingCount);
         });
         Multiplayer.SendHostRelay(GiveAckPacketId, ack);
     }
@@ -714,7 +706,7 @@ internal static class MultiplayerInventoryRuntime
                 {
                     if (result.RemainingCount > 0 && result.Status != PlayerInventoryResultStatus.QueuedForReconnect)
                     {
-                        int remainInc = entry.Count > 0 ? (int)((long)entry.Inc * result.RemainingCount / entry.Count) : 0;
+                        int remainInc = entry.Inc - result.ActualInc;
                         EnqueueOfflineDelivery(entry.DeliveryKey, entry.ItemId, result.RemainingCount, remainInc);
                     }
                 },
@@ -777,7 +769,8 @@ internal static class MultiplayerInventoryRuntime
             for (int i = 0; i < OfflineDeliveries.Count; i++)
             {
                 var existing = OfflineDeliveries[i];
-                if (string.Equals(existing.DeliveryKey, deliveryKey, StringComparison.Ordinal) && existing.ItemId == itemId)
+                if (string.Equals(existing.DeliveryKey, deliveryKey, StringComparison.Ordinal) && existing.ItemId == itemId
+                    && existing.Count <= int.MaxValue - count && existing.Inc <= int.MaxValue - inc)
                 {
                     existing.Count += count;
                     existing.Inc += inc;
@@ -868,7 +861,8 @@ internal static class MultiplayerInventoryRuntime
                 for (int i = 0; i < count; i++)
                 {
                     string key = reader.ReadString();
-                    int itemId = reader.ReadInt32();
+                    int savedItemId = reader.ReadInt32();
+                    int itemId = ProtoIdLoadContext.Current?.MapItem(savedItemId) ?? savedItemId;
                     int itemCount = reader.ReadInt32();
                     int itemInc = reader.ReadInt32();
                     if (!string.IsNullOrWhiteSpace(key) && itemId > 0 && itemCount > 0)
