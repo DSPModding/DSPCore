@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using UnityEngine;
 
 namespace DSPCore;
 
@@ -17,6 +18,29 @@ public sealed class VeinRegistry
     public const int MaxVeinId = 63;
 
     private readonly object sync = new();
+    private readonly Dictionary<int, Color32> colorOverrides = new();
+
+    internal void SetColor(EVeinType type, Color32 color)
+    {
+        int id = (int)type;
+        if (id <= 0 || id >= VanillaVeinTypeCount) throw new ArgumentOutOfRangeException(nameof(type));
+        lock (sync) colorOverrides[id] = color;
+    }
+
+    internal int ApplyColorOverrides(Color32[] colors)
+    {
+        int mask = 0;
+        lock (sync)
+        {
+            foreach (var pair in colorOverrides)
+            {
+                colors[pair.Key] = pair.Value;
+                mask |= 1 << pair.Key;
+            }
+        }
+        return mask;
+    }
+
     private readonly Dictionary<string, int> resolvedIds = new(StringComparer.Ordinal);
     private readonly Dictionary<int, VeinDescriptor> byResolvedId = new();
     private volatile int publishedTypeCount = VanillaVeinTypeCount;
@@ -153,6 +177,7 @@ public sealed class VeinRegistry
         {
             resolvedIds.Clear();
             byResolvedId.Clear();
+            colorOverrides.Clear();
             publishedTypeCount = VanillaVeinTypeCount;
         }
     }

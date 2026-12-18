@@ -40,6 +40,8 @@ public sealed class Material : Object
     public Dictionary<int, Texture2D?> Textures { get; } = new();
     public bool HasProperty(int id) => true;
     public void SetTexture(int id, Texture2D? texture) => Textures[id] = texture;
+    public Dictionary<int, Color32> Colors { get; } = new();
+    public void SetColor(int id, Color32 color) => Colors[id] = color;
 }
 
 public sealed class GameObject : Object

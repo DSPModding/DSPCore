@@ -11,6 +11,12 @@ namespace DSPCore;
 public static class Veins
 {
     /// <summary>
+    /// 在数据加载阶段覆盖原版矿脉的矿石与采矿机颜色，同一类型以最后一次设置为准。
+    /// Overrides a vanilla vein's rock and miner tint during data loading. The last call for each type wins.
+    /// </summary>
+    public static void SetColor(EVeinType type, Color32 color) => DspCore.Veins.SetColor(type, color);
+
+    /// <summary>
     /// 注册一个自定义矿脉描述并返回其分配的矿脉类型 ID（15..63）。
     /// Registers a custom vein descriptor and returns its allocated vein type ID (15..63).
     /// </summary>

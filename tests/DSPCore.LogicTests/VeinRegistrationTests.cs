@@ -12,6 +12,20 @@ internal static partial class Program
         VeinRuntime.ResetForTests();
         LDB.veins.dataArray = Enumerable.Range(1, 14).Select(id => new VeinProto { ID = id, Name = "V" + id }).ToArray();
 
+        var fractal = new VeinData { type = EVeinType.Fractal, modelIndex = 4 };
+        Veins.SetColor(fractal.type, new Color32(1, 2, 3, 255));
+        VeinRuntime.Apply();
+        Equal(10u, VeinRuntime.VeinDataToAnimDataState(fractal), "crystal shader indexes its own color slot");
+        var crystal = new Material();
+        LDB.veins.Select(10)!.ModelIndex = 4;
+        var models = LDB.models.dataArray;
+        LDB.models.dataArray = [new ModelProto { ID = 4, prefabDesc = new PrefabDesc { materials = [crystal] } }];
+        try { VeinRuntime.ApplyMinerColorTextures(); }
+        finally { LDB.models.dataArray = models; }
+        Equal((byte)2, crystal.Colors[Shader.PropertyToID("_Color10")].g, "fractal tint reaches the shared crystal material");
+        Equal(1, crystal.Colors.Count, "other crystal slots remain unchanged");
+        False(VeinRuntime.HasCustomVeins, "a tint does not add a vein type");
+
         // 1. Fixed vein IDs are honored exactly and drive the lock-free counts.
         int aluminumId = Veins.AddVein("aluminum", "mod.a", "Aluminum", "Al", 1101, new Color32(140, 155, 170, 255), fixedVeinId: 20);
         Equal(20, aluminumId, "fixed vein ID 20 honored");
@@ -61,6 +75,8 @@ internal static partial class Program
         // 7. Runtime apply expands LDB.veins and publishes the active enum bound.
         VeinRuntime.Apply();
         True(VeinRuntime.HasCustomVeins, "runtime applied custom veins");
+        fractal.modelIndex = 1;
+        Equal(0xff030201u, VeinRuntime.RefVeinDataToAnimDataState(ref fractal), "vanilla tint survives custom vein registration");
         Equal(21, Veins.GetActiveVeinTypeCount(), "active enum bound follows the highest custom vein ID after apply");
         var fixedProto = LDB.veins.Select(20);
         True(fixedProto != null && fixedProto.ID == 20, "LDB.veins exposes the fixed vein proto");

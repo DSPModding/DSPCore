@@ -10,6 +10,12 @@ Veins 模块让模组作者以声明式方式新增矿脉类型（`VeinProto`）
 - **自动生成大矿机与矿石着色**：根据每个自定义矿脉的 `Color`，自动写入 `AnimData.state` 并合成 `_VeinColorTex` 纹理刷入大型采矿机（模型 `256`）与采矿圈（模型 `59`）。
 - **沙盒工具自动挂载与防越界**：夹紧原版 `UISandboxMenu.StaticLoad` 循环上限防止 `veinProtos` 越界，并自动将 `ShowInSandbox = true` 的自定义矿脉填入沙盒工具空位。
 
+## 修改原版矿脉颜色
+
+在 `Awake()` 或数据阶段（最晚 `DataFinalFixes`）调用 `Veins.SetColor(EVeinType.Fractal, new Color32(110, 190, 235, 255));` 即可覆盖分形硅矿的颜色。DSPCore 在重建缓存时更新采矿机纹理和原版矿石材质的对应色槽。共用同一个模型的金伯利矿和分形硅矿可以分别设置颜色。
+
+原版编号 1～14 可用，同一类型最后一次设置生效。只改色无需新增矿脉，也不会修改产物、分布或编号。新增矿脉用 `AddVein` 的 `color` 参数。
+
 ## 快速上手
 
 ```csharp

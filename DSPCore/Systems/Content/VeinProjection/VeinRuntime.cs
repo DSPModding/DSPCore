@@ -26,6 +26,7 @@ internal static class VeinRuntime
     };
 
     private static volatile bool customVeinsApplied;
+    private static int vanillaColorMask;
     private static volatile int activeVeinTypeCount = VeinRegistry.VanillaVeinTypeCount;
     private static Color32[] activeVeinColors = (Color32[])VanillaColors.Clone();
     private static Texture2D? generatedColorTexture;
@@ -49,6 +50,7 @@ internal static class VeinRuntime
             customVeinsApplied = false;
             activeVeinTypeCount = VeinRegistry.VanillaVeinTypeCount;
             activeVeinColors = (Color32[])VanillaColors.Clone();
+            vanillaColorMask = DspCore.Veins.ApplyColorOverrides(activeVeinColors);
             return;
         }
 
@@ -140,6 +142,7 @@ internal static class VeinRuntime
             }
         }
 
+        vanillaColorMask = DspCore.Veins.ApplyColorOverrides(colors);
         activeVeinColors = colors;
         activeVeinTypeCount = maxId + 1;
         customVeinsApplied = true;
@@ -191,7 +194,7 @@ internal static class VeinRuntime
 
     public static void ApplyMinerColorTextures()
     {
-        if (!customVeinsApplied) return;
+        if (!customVeinsApplied && vanillaColorMask == 0) return;
         try
         {
             var colors = activeVeinColors;
@@ -217,12 +220,24 @@ internal static class VeinRuntime
             tex.Apply(false, false);
 
             int propId = Shader.PropertyToID("_VeinColorTex");
-            ApplyTextureToModel(256, propId, tex); // Advanced Mining Machine
-            ApplyTextureToModel(59, propId, tex);  // Miner Circle
+            ApplyToModel(256, propId, material => material.SetTexture(propId, tex));
+            ApplyToModel(59, propId, material => material.SetTexture(propId, tex));
+
+            // Vanilla crystal veins share materials but select separate _ColorN properties by type.
+            for (int id = 1; id < VeinRegistry.VanillaVeinTypeCount; id++)
+            {
+                if ((vanillaColorMask & (1 << id)) == 0) continue;
+                var vein = LDB.veins.Select(id);
+                if (vein == null) continue;
+                int slot = Shader.PropertyToID(id == (int)EVeinType.Oil ? "_Color" : "_Color" + id);
+                var color = colors[id];
+                for (int i = 0; i < Math.Max(1, vein.ModelCount); i++)
+                    ApplyToModel(vein.ModelIndex + i, slot, material => material.SetColor(slot, color));
+            }
         }
         catch (Exception ex)
         {
-            DspCore.Logger?.LogWarning($"DSPCore failed to update _VeinColorTex on miner materials: {ex.Message}");
+            DspCore.Logger?.LogWarning($"DSPCore failed to update vein or miner materials: {ex.Message}");
         }
     }
 
@@ -278,14 +293,14 @@ internal static class VeinRuntime
 
     public static uint VeinDataToAnimDataState(VeinData data)
     {
-        if (!customVeinsApplied || data.modelIndex > 2) return (uint)data.type;
-        return PackColor(data.type);
+        return RefVeinDataToAnimDataState(ref data);
     }
 
     internal static void ResetForTests()
     {
         customVeinsApplied = false;
         activeVeinTypeCount = VeinRegistry.VanillaVeinTypeCount;
+        vanillaColorMask = 0;
         activeVeinColors = (Color32[])VanillaColors.Clone();
         generatedColorTexture = null;
     }
@@ -298,37 +313,19 @@ internal static class VeinRuntime
         return ((uint)color.a << 24) | ((uint)color.b << 16) | ((uint)color.g << 8) | color.r;
     }
 
-    private static void ApplyTextureToModel(int modelId, int propId, Texture2D texture)
+    private static void ApplyToModel(int modelId, int propId, Action<Material> apply)
     {
-        var model = LDB.models?.Select(modelId);
-        var desc = model?.prefabDesc;
+        var desc = LDB.models?.Select(modelId)?.prefabDesc;
         if (desc == null) return;
-
-        if (desc.materials != null)
-        {
-            for (int i = 0; i < desc.materials.Length; i++)
-            {
-                if (desc.materials[i] != null && desc.materials[i].HasProperty(propId))
-                {
-                    desc.materials[i].SetTexture(propId, texture);
-                }
-            }
-        }
-
+        ApplyMaterials(desc.materials);
         if (desc.lodMaterials != null)
+            foreach (var materials in desc.lodMaterials) ApplyMaterials(materials);
+
+        void ApplyMaterials(Material[]? materials)
         {
-            for (int lod = 0; lod < desc.lodMaterials.Length; lod++)
-            {
-                var mats = desc.lodMaterials[lod];
-                if (mats == null) continue;
-                for (int i = 0; i < mats.Length; i++)
-                {
-                    if (mats[i] != null && mats[i].HasProperty(propId))
-                    {
-                        mats[i].SetTexture(propId, texture);
-                    }
-                }
-            }
+            if (materials == null) return;
+            foreach (var material in materials)
+                if (material != null && material.HasProperty(propId)) apply(material);
         }
     }
 
