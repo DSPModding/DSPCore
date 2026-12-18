@@ -77,7 +77,7 @@ Adapters can also use `TryGetPacket(...)`, `TryGetHostRelay(...)`, and `TryGetPl
 - Send methods return `false` when no transport is installed or active; callers should fall back to single-player behavior.
 - Adapter entries expose declarations, dispatch, and initialization boundaries only; Nebula types stay out of the main DSPCore project.
 - `Dispatch...` and planet-data import/export only invoke author handlers. They do not own network transport, permission checks, host/client role checks, or reliability policy.
-- `MultiplayerSendTarget.Host` is routed through the current transport's host-send semantics; different multiplayer implementations may map it differently.
+- With Nebula, `MultiplayerSendTarget.Host` sends only to the host. When the host sends to itself, it invokes the regular packet handler synchronously with both `SenderIsHost` and `IsLocalEcho` set to `true`.
 - Packet IDs must stay stable to avoid protocol incompatibility.
 
 ## Examples

@@ -77,7 +77,7 @@ if (Multiplayer.TryExportPlanetData("com.example.planet-state", planetId, out by
 - 未安装或未启用 transport 时，发送方法返回 `false`，调用方应按单机逻辑降级。
 - 适配器入口只暴露声明、dispatch 和初始化边界，不把 Nebula 类型带入 DSPCore 主项目。
 - `Dispatch...` 和星球数据导入导出只负责调用作者处理器，不负责网络传输、权限判断、主客机判断或可靠性策略。
-- `MultiplayerSendTarget.Host` 交给当前 transport 的主机发送语义；不同联机实现可有不同底层路由。
+- 使用 Nebula 时，`MultiplayerSendTarget.Host` 只发给主机。主机自己发送时会在本地同步调用普通 packet 处理器，`SenderIsHost` 和 `IsLocalEcho` 均为 `true`。
 - packet ID 必须稳定，避免联机协议不兼容。
 
 ## 示例

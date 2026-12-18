@@ -124,7 +124,11 @@ internal static partial class Program
             Multiplayer.NotifySessionChanged(adapter.Session);
             True(Multiplayer.SendHostRelay("request", []), "local host relay");
             Equal(new MultiplayerPacketContext(45, true, true), sender, "actual host identity and local echo");
-            Equal(1, network.Broadcasts, "local relay stays local");
+            MultiplayerPacketContext? recipient = null;
+            Multiplayer.RegisterPacket("host-only", "mod", (_, ctx) => recipient = ctx);
+            True(Multiplayer.SendPacket("host-only", [], MultiplayerSendTarget.Host), "host receives its own packet");
+            Equal(sender, recipient, "host packet uses local host identity");
+            Equal(1, network.Broadcasts, "host-only sends stay local");
             False(Multiplayer.SendHostRelay("missing", []), "unknown local relay");
             True(Multiplayer.SendPacketToPlayer(3, "p", []), "host targeted send");
             Equal((ushort)3, network.Recipient, "matching player only");

@@ -143,6 +143,12 @@ internal sealed class NebulaMultiplayerTransport : IMultiplayerSessionTransport,
 
     public bool SendPacket(string packetId, byte[] payload, MultiplayerSendTarget target, int targetId)
     {
+        if (target == MultiplayerSendTarget.Host && NebulaModAPI.IsMultiplayerActive && NebulaModAPI.MultiplayerSession?.IsServer == true)
+        {
+            var context = new MultiplayerPacketContext(NebulaModAPI.MultiplayerSession.LocalPlayer?.Data?.PlayerId ?? 0, SenderIsHost: true, IsLocalEcho: true);
+            return Multiplayer.DispatchPacket(packetId, payload ?? System.Array.Empty<byte>(), context);
+        }
+
         return Send(new DSPCoreEnvelopePacket(DSPCoreEnvelopeKind.Packet, packetId, payload), target, targetId);
     }
 

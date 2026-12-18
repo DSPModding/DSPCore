@@ -458,6 +458,8 @@ internal static class MultiplayerPragmaticRuntime
             return ((w, v) => w.Write((ushort)(object)v!), r => (T)(object)r.ReadUInt16());
         if (t.IsEnum)
         {
+            if (Enum.GetUnderlyingType(t) == typeof(ulong))
+                return ((w, v) => w.Write(Convert.ToUInt64(v)), r => (T)Enum.ToObject(t, r.ReadUInt64()));
             return (
                 (w, v) => w.Write(Convert.ToInt64(v)),
                 r => (T)Enum.ToObject(t, r.ReadInt64()));
