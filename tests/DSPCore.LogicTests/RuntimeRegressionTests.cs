@@ -129,9 +129,9 @@ internal static partial class Program
     {
         var target = new CodeInstruction(OpCodes.Ldc_I4, 256);
         var other = new CodeInstruction(OpCodes.Ldc_I4, 256);
-        var result = KeyBindCapacity.ReplaceFirstI4([target, other], 256, 512).ToArray();
+        var result = KeyBindCapacity.ReplaceFirstI4([target, other], 256).ToArray();
         True(ReferenceEquals(target, result[0]), "branch labels and exception blocks remain on their instruction");
-        Equal(512, (int)target.operand!, "first capacity expanded");
+        True(target.opcode == OpCodes.Ldsfld && target.operand is System.Reflection.FieldInfo { Name: nameof(KeyBindCapacity.Current) }, "capacity follows late key registrations");
         Equal(256, (int)other.operand!, "unrelated constant unchanged");
     }
 

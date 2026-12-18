@@ -146,6 +146,7 @@ internal static class KeyBindRuntime
             }
         }
 
+        KeyBindCapacity.Current = Math.Max(OverrideKeyCapacity, nextId);
         DSPGame.key.builtinKeys = keys.ToArray();
         vanillaKeysExpanded = true;
         syncedVanillaVersion = currentVersion;
@@ -163,9 +164,9 @@ internal static class KeyBindRuntime
     {
         if (runtimeArraysReady &&
             customKeysLoaded &&
-            VFInput.override_keys != null && VFInput.override_keys.Length >= OverrideKeyCapacity &&
-            DSPGame.globalOption.overrideKeys != null && DSPGame.globalOption.overrideKeys.Length >= OverrideKeyCapacity &&
-            DSPGame.globalOption.overrideKeysChanged != null && DSPGame.globalOption.overrideKeysChanged.Length >= OverrideKeyCapacity)
+            VFInput.override_keys != null && VFInput.override_keys.Length >= KeyBindCapacity.Current &&
+            DSPGame.globalOption.overrideKeys != null && DSPGame.globalOption.overrideKeys.Length >= KeyBindCapacity.Current &&
+            DSPGame.globalOption.overrideKeysChanged != null && DSPGame.globalOption.overrideKeysChanged.Length >= KeyBindCapacity.Current)
         {
             return;
         }
@@ -477,13 +478,13 @@ internal static class KeyBindRuntime
     {
         if (keys == null)
         {
-            keys = new CombineKey[OverrideKeyCapacity];
+            keys = new CombineKey[KeyBindCapacity.Current];
             return;
         }
 
-        if (keys.Length < OverrideKeyCapacity)
+        if (keys.Length < KeyBindCapacity.Current)
         {
-            Array.Resize(ref keys, OverrideKeyCapacity);
+            Array.Resize(ref keys, KeyBindCapacity.Current);
         }
     }
 
@@ -491,13 +492,13 @@ internal static class KeyBindRuntime
     {
         if (keys == null)
         {
-            keys = new bool[OverrideKeyCapacity];
+            keys = new bool[KeyBindCapacity.Current];
             return;
         }
 
-        if (keys.Length < OverrideKeyCapacity)
+        if (keys.Length < KeyBindCapacity.Current)
         {
-            Array.Resize(ref keys, OverrideKeyCapacity);
+            Array.Resize(ref keys, KeyBindCapacity.Current);
         }
     }
 
@@ -565,42 +566,50 @@ internal static class KeyBindRuntimePatches
     [HarmonyPatch(typeof(GameOption), nameof(GameOption.InitKeys))]
     private static IEnumerable<CodeInstruction> PatchInitKeys(IEnumerable<CodeInstruction> instructions)
     {
-        return KeyBindCapacity.ReplaceFirstI4(instructions, 256, 512);
+        return KeyBindCapacity.ReplaceFirstI4(instructions, 256);
     }
 
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(GameOption), nameof(GameOption.SetDefaultKeys))]
-    private static IEnumerable<CodeInstruction> PatchSetDefaultKeys(IEnumerable<CodeInstruction> instructions)
-    {
-        return KeyBindCapacity.ReplaceFirstI4(instructions, 256, 512);
-    }
+    private static IEnumerable<CodeInstruction> PatchSetDefaultKeys(IEnumerable<CodeInstruction> instructions) => ClearKeyArrays(instructions);
 
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(GameOption), nameof(GameOption.FreeKeys))]
-    private static IEnumerable<CodeInstruction> PatchFreeKeys(IEnumerable<CodeInstruction> instructions)
+    private static IEnumerable<CodeInstruction> PatchFreeKeys(IEnumerable<CodeInstruction> instructions) => ClearKeyArrays(instructions);
+
+    private static IEnumerable<CodeInstruction> ClearKeyArrays(IEnumerable<CodeInstruction> instructions)
     {
-        return KeyBindCapacity.ReplaceFirstI4(instructions, 256, 512);
+        // 按键晚注册时，已存在的临时设置副本仍可能保留较短的数组。
+        var clear = AccessTools.Method(typeof(Array), nameof(Array.Clear), new[] { typeof(Array), typeof(int), typeof(int) });
+        foreach (var instruction in instructions)
+        {
+            if (instruction.Calls(clear))
+                instruction.operand = AccessTools.Method(typeof(KeyBindRuntimePatches), nameof(ClearKeys));
+            yield return instruction;
+        }
     }
+
+    private static void ClearKeys(Array keys, int start, int length) => Array.Clear(keys, 0, keys.Length);
 
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(GameOption), nameof(GameOption.Apply))]
     private static IEnumerable<CodeInstruction> PatchApply(IEnumerable<CodeInstruction> instructions)
     {
-        return KeyBindCapacity.ReplaceFirstI4(instructions, 256, 512);
+        return KeyBindCapacity.ReplaceFirstI4(instructions, 256);
     }
 
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(GameOption), nameof(GameOption.ImportXML))]
     private static IEnumerable<CodeInstruction> PatchImportXml(IEnumerable<CodeInstruction> instructions)
     {
-        return KeyBindCapacity.ReplaceFirstI4(instructions, 256, 512);
+        return KeyBindCapacity.ReplaceFirstI4(instructions, 256);
     }
 
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(UIOptionWindow), "_OnOpen")]
     private static IEnumerable<CodeInstruction> PatchOptionWindowOpen(IEnumerable<CodeInstruction> instructions)
     {
-        return KeyBindCapacity.ReplaceFirstI4(instructions, 256, 512);
+        return KeyBindCapacity.ReplaceFirstI4(instructions, 256);
     }
 
     [HarmonyTranspiler]
