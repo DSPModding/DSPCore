@@ -11,6 +11,7 @@ internal sealed class RecipeProcess : IProductionProcess
     private readonly ERecipeType type;
     private readonly int recipeId;
     private readonly int timeSpend;
+    private readonly int powerFactor;
     private readonly bool productive;
     private readonly int inputId, outputId;
     private readonly float fractionProbability;
@@ -22,6 +23,7 @@ internal sealed class RecipeProcess : IProductionProcess
         this.type = type;
         recipeId = recipe.ID;
         timeSpend = recipe.TimeSpend;
+        powerFactor = RecipeProjectionRuntime.GetPowerFactor(recipeId);
         productive = recipe.productive;
         inputId = recipe.Items?.FirstOrDefault() ?? 0;
         outputId = recipe.Results?.FirstOrDefault() ?? 0;
@@ -124,8 +126,11 @@ internal sealed class RecipeProcess : IProductionProcess
             if (net > 0) outputs.Add(new ItemRate(item.Id, net));
         }
         // Assemblers and labs read the integer table, whereas fractionators use powerTableRatio.
-        var power = 1000 + Production.ReadTable(Cargo.powerTable, spray.Level, 0);
-        return new ProductionRateResult(inputs, outputs, WorkWatts(machine, power), machine.idleEnergyPerTick * TicksPerSecond);
+        var ratio = Production.ReadTable(Cargo.powerTable, spray.Level, 0);
+        var watts = machine.isAssembler && powerFactor >= 2
+            ? RecipeProjectionRuntime.ComputeRequiredEnergy(powerFactor, normal, ratio, machine.workEnergyPerTick) * TicksPerSecond
+            : WorkWatts(machine, 1000 + ratio);
+        return new ProductionRateResult(inputs, outputs, watts, machine.idleEnergyPerTick * TicksPerSecond);
     }
 
     private ProductionRateResult Fractionate(PrefabDesc machine, in ProductionEvalContext context)

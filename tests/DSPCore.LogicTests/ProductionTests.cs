@@ -100,6 +100,7 @@ internal static partial class Program
         LDB.recipes.dataArray = [ProductionRecipe(9, ERecipeType.Assemble), ProductionRecipe(10, ERecipeType.Assemble)];
         RecipeTypes.Register("a", "owner", "A", [9, 10], [92, 93, 94]);
         RecipeTypes.Register("b", "owner", "B", [10], [91]);
+        LDB.recipes.dataArray[0].SetPowerFactor(2);
         var version = Production.Version;
         ProtoRegistrationRuntime.RebuildDerivedCaches();
         Equal(version + 1, Production.Version, "rebuild invalidates calculators");
@@ -108,6 +109,7 @@ internal static partial class Program
         Equal("a", all[0].Category, "custom type key");
         Equal(92, all[0].MachineItemIds.Single(), "allowed assemblers only");
         Equal(30.0, all[0].Evaluate(92, default).Outputs.Single().PerMinute, "custom machine speed");
+        Equal((1001 + 10000) * 60.0, all[0].Evaluate(92, default).WorkEnergyWatts, "recipe power surcharge");
         SequenceEqual(new[] { 91, 92 }, all[1].MachineItemIds, "union across declarations");
         RecipeTypes.Register("c", "owner", "C", [9]);
         SequenceEqual(new[] { 91, 92 }, Production.GetProcesses()[0].MachineItemIds, "unrestricted declaration");
