@@ -478,6 +478,26 @@ internal static class PickerRuntime
         return showUnlock || GameMain.history == null || GameMain.history.ItemUnlocked(item.ID);
     }
 
+    // Only normalize the item-tip comparison; type 8 is the vanilla vein page.
+    private static int SignalTipType(int type) => GetSignalPickerItemPage(type) > 0 ? 3 : type;
+
+    internal static IEnumerable<CodeInstruction> ReplaceSignalTipType(IEnumerable<CodeInstruction> instructions)
+    {
+        var code = new List<CodeInstruction>(instructions);
+        for (int i = 1; i + 2 < code.Count; i++)
+        {
+            if (code[i - 1].opcode == OpCodes.Ldarg_0 && code[i].LoadsField(SignalPickerCurrentTypeField) &&
+                code[i + 1].LoadsConstant(3) && (code[i + 2].opcode == OpCodes.Bne_Un || code[i + 2].opcode == OpCodes.Bne_Un_S))
+            {
+                code.Insert(i + 1, new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(PickerRuntime), nameof(SignalTipType))));
+                return code;
+            }
+        }
+
+        DspCore.Logger?.LogWarning("UISignalPicker: item tooltip type check not found.");
+        return code;
+    }
+
     private static int GetSignalPickerItemPage(int currentType)
     {
         if (currentType == 2)
@@ -1210,7 +1230,7 @@ internal static class PickerRuntimePatches
     [HarmonyPatch(typeof(UISignalPicker), "_OnUpdate")]
     private static IEnumerable<CodeInstruction> SignalPickerUpdate(IEnumerable<CodeInstruction> instructions)
     {
-        return PickerRuntime.ReplaceUpdateColumnConstants(instructions);
+        return PickerRuntime.ReplaceSignalTipType(PickerRuntime.ReplaceUpdateColumnConstants(instructions));
     }
 
     [HarmonyPostfix]

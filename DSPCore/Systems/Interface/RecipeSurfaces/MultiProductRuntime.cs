@@ -202,7 +202,7 @@ internal static class MultiProductRuntime
     /// 计算并应用复制器产物树；由 UIReplicatorWindow.OnSelectedRecipeChange 后置补丁调用。
     /// Computes and applies the replicator product tree; called from the UIReplicatorWindow.OnSelectedRecipeChange postfix.
     /// </summary>
-    internal static void RefreshReplicator(UIReplicatorWindow window)
+    internal static void RefreshReplicator(UIReplicatorWindow window, List<UIButton> treeUpList)
     {
         if (window == null)
         {
@@ -235,6 +235,16 @@ internal static class MultiProductRuntime
         {
             RestoreReplicator(state, results);
             return;
+        }
+
+        // Vanilla restores the two downstream rows to ±90 and then steps outward on each selection.
+        var shift = (MultiProductLayout.ReplicatorBoxWidth(results) - MultiProductLayout.VanillaReplicatorBoxWidth(results)) * 0.5f;
+        foreach (var button in treeUpList)
+        {
+            if (button == null || !button.gameObject.activeSelf || button.transform is not RectTransform rect) continue;
+            var position = rect.anchoredPosition;
+            position.x += position.x < 0f ? -shift : shift;
+            rect.anchoredPosition = position;
         }
 
         var extra = MultiProductLayout.ExtraSlotCount(results);
@@ -1237,9 +1247,9 @@ internal static class MultiProductRuntimePatches
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(UIReplicatorWindow), "OnSelectedRecipeChange")]
-    private static void UIReplicatorWindow_OnSelectedRecipeChange_Postfix(UIReplicatorWindow __instance)
+    private static void UIReplicatorWindow_OnSelectedRecipeChange_Postfix(UIReplicatorWindow __instance, List<UIButton> ___treeUpList)
     {
-        MultiProductRuntime.RefreshReplicator(__instance);
+        MultiProductRuntime.RefreshReplicator(__instance, ___treeUpList);
     }
 
     [HarmonyPostfix]
