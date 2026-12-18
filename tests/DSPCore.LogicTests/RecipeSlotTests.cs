@@ -23,6 +23,15 @@ internal static partial class Program
         Equal(0, needs[6], "zero-initialized slot 6");
         Equal(0, needs[8], "zero-initialized slot 8");
 
+        needs[8] = 2009;
+        RecipeSlotRuntime.RestoreNeedsLength(ref needs, 4);
+        Equal(6, needs!.Length, "import trims obsolete slots when a recipe shrinks");
+        Equal(1001, needs[0], "import preserves retained slots");
+        Equal(-1, RecipeSlotRuntime.IndexOfNeed(needs, 2009), "removed ingredient no longer requested");
+        RecipeSlotRuntime.RestoreNeedsLength(ref needs, 8);
+        Equal(8, needs!.Length, "import grows old six-slot saves");
+        Equal(0, needs[7], "new import slots start empty");
+
         // 2. ContainsNeed / IndexOfNeed / HasNeedFromSlot5
         needs = new[] { 0, 0, 0, 0, 0, 0, 0, 2008, 0 };
         True(RecipeSlotRuntime.ContainsNeed(needs, 2008), "contains slot 7");
@@ -58,10 +67,18 @@ internal static partial class Program
         // 4. FillLabAssembleNeeds for 8 ingredients
         int[] labServed = { 6, 6, 6, 6, 6, 6, 5, 2 };
         int[] labNeeds = new int[8];
-        RecipeSlotRuntime.FillLabAssembleNeeds(req8, labServed, labNeeds, speedOverride: 10000, timeSpend: 6000000);
+        RecipeSlotRuntime.FillLabAssembleNeeds(req8, cnt8, labServed, labNeeds, speedOverride: 10000, timeSpend: 6000000);
         Equal(0, labNeeds[0], "lab slot 0 full at 6");
         Equal(107, labNeeds[6], "lab slot 6 needs item 107");
         Equal(108, labNeeds[7], "lab slot 7 needs item 108");
+
+        cnt8[6] = 8;
+        labServed[6] = 6;
+        RecipeSlotRuntime.FillLabAssembleNeeds(req8, cnt8, labServed, labNeeds, 10000, 6000000);
+        Equal(107, labNeeds[6], "keep requesting until one batch can start");
+        labServed[6] = 8;
+        RecipeSlotRuntime.FillLabAssembleNeeds(req8, cnt8, labServed, labNeeds, 10000, 6000000);
+        Equal(0, labNeeds[6], "stop requesting at one full batch above the normal buffer");
 
         // 5. TryInsertIntoServed hits slots >= 6 and preserves inc / remainInc
         int[] insServed = new int[8];

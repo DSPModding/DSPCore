@@ -37,6 +37,9 @@ internal static class RecipeSlotRuntimePatches
         AccessTools.Method(typeof(UILabWindow), "OnItemButtonClick", new[] { typeof(int) });
 
     internal static int PatchedInserterNeedCheckCount;
+    private static int updateSites;
+    private static int bidirectionalSites;
+    private static int noAnimSites;
 
     // ──────────────────── 1. AssemblerComponent & LabComponent needs 扩容与广播 ────────────────────
 
@@ -56,9 +59,9 @@ internal static class RecipeSlotRuntimePatches
     private static void AssemblerImportPostfix(ref AssemblerComponent __instance)
     {
         var requires = __instance.recipeExecuteData?.requires;
-        if (requires != null && requires.Length > RecipeSlotRuntime.VanillaNeedSlots)
+        if (requires != null)
         {
-            RecipeSlotRuntime.EnsureNeedsLength(ref __instance.needs, requires.Length);
+            RecipeSlotRuntime.RestoreNeedsLength(ref __instance.needs, requires.Length);
         }
     }
 
@@ -100,9 +103,9 @@ internal static class RecipeSlotRuntimePatches
     {
         if (__instance.researchMode) return;
         var requires = __instance.recipeExecuteData?.requires;
-        if (requires != null && requires.Length > RecipeSlotRuntime.VanillaNeedSlots)
+        if (requires != null)
         {
-            RecipeSlotRuntime.EnsureNeedsLength(ref __instance.needs, requires.Length);
+            RecipeSlotRuntime.RestoreNeedsLength(ref __instance.needs, requires.Length);
         }
     }
 
@@ -121,7 +124,7 @@ internal static class RecipeSlotRuntimePatches
         if (served == null) return true;
 
         RecipeSlotRuntime.EnsureNeedsLength(ref __instance.needs, requires.Length);
-        RecipeSlotRuntime.FillLabAssembleNeeds(requires, served, __instance.needs!, __instance.speedOverride, data!.timeSpend);
+        RecipeSlotRuntime.FillLabAssembleNeeds(requires, data!.requireCounts, served, __instance.needs!, __instance.speedOverride, data.timeSpend);
         return false;
     }
 
@@ -455,7 +458,7 @@ internal static class RecipeSlotRuntimePatches
         }
     }
 
-    // ──────────────────── 3. 机器受理（仅拦截 >6 原料的装配器与非研究模式研究站，与 MatrixRuntimePatches 零冲突） ────────────────────
+    // ──────────────────── 3. 机器受理（原版研究站已遍历全部原料，只需扩展装配器） ────────────────────
 
     [HarmonyPrefix]
     [HarmonyPatch(typeof(PlanetFactory), nameof(PlanetFactory.InsertInto),
@@ -475,37 +478,17 @@ internal static class RecipeSlotRuntimePatches
         if (__instance.entityPool[entityId].beltId > 0) return true;
 
         int aid = __instance.entityPool[entityId].assemblerId;
-        if (aid > 0)
+        if (aid <= 0 || __instance.entityNeeds[entityId] == null) return true;
+        ref AssemblerComponent a = ref __instance.factorySystem.assemblerPool[aid];
+        var requires = a.recipeExecuteData?.requires;
+        if (requires == null || requires.Length <= RecipeSlotRuntime.VanillaNeedSlots) return true;
+        lock (__instance.entityMutexs[entityId])
         {
-            ref AssemblerComponent a = ref __instance.factorySystem.assemblerPool[aid];
-            var requires = a.recipeExecuteData?.requires;
-            if (requires == null || requires.Length <= RecipeSlotRuntime.VanillaNeedSlots) return true;
-            lock (__instance.entityMutexs[entityId])
-            {
-                __result = a.served != null && a.incServed != null
-                    ? RecipeSlotRuntime.TryInsertIntoServed(requires, a.served, a.incServed, itemId, itemCount, itemInc, out remainInc)
-                    : 0;
-            }
-            return false;
+            __result = a.served != null && a.incServed != null
+                ? RecipeSlotRuntime.TryInsertIntoServed(requires, a.served, a.incServed, itemId, itemCount, itemInc, out remainInc)
+                : 0;
         }
-
-        int lid = __instance.entityPool[entityId].labId;
-        if (lid > 0)
-        {
-            ref LabComponent lab = ref __instance.factorySystem.labPool[lid];
-            if (lab.researchMode) return true; // 研究模式由 MatrixRuntimePatches 处理
-            var requires = lab.recipeExecuteData?.requires;
-            if (requires == null || requires.Length <= RecipeSlotRuntime.VanillaNeedSlots) return true;
-            lock (__instance.entityMutexs[entityId])
-            {
-                __result = lab.served != null && lab.incServed != null
-                    ? RecipeSlotRuntime.TryInsertIntoServed(requires, lab.served, lab.incServed, itemId, itemCount, itemInc, out remainInc)
-                    : 0;
-            }
-            return false;
-        }
-
-        return true;
+        return false;
     }
 
     [HarmonyPrefix]
@@ -522,45 +505,23 @@ internal static class RecipeSlotRuntimePatches
         ref int __result)
     {
         remainInc = itemInc;
-        uint tag = ioTargetTypedId & 0xFF000000u;
-        if (tag != AssemblerTargetTag && tag != LabTargetTag) return true;
+        if ((ioTargetTypedId & 0xFF000000u) != AssemblerTargetTag) return true;
 
         int num = (int)(ioTargetTypedId & 0xFFFFFF);
-        if (tag == AssemblerTargetTag)
+        var pool = __instance.factorySystem?.assemblerPool;
+        if (pool == null || num <= 0 || num >= pool.Length) return true;
+        ref AssemblerComponent a = ref pool[num];
+        var requires = a.recipeExecuteData?.requires;
+        if (a.id <= 0 || requires == null || requires.Length <= RecipeSlotRuntime.VanillaNeedSlots) return true;
+        int eid = a.entityId;
+        if (eid <= 0 || eid >= __instance.entityMutexs.Length) return true;
+        lock (__instance.entityMutexs[eid])
         {
-            var pool = __instance.factorySystem?.assemblerPool;
-            if (pool == null || num <= 0 || num >= pool.Length) return true;
-            ref AssemblerComponent a = ref pool[num];
-            var requires = a.recipeExecuteData?.requires;
-            if (a.id <= 0 || requires == null || requires.Length <= RecipeSlotRuntime.VanillaNeedSlots) return true;
-            int eid = a.entityId;
-            if (eid <= 0 || eid >= __instance.entityMutexs.Length) return true;
-            lock (__instance.entityMutexs[eid])
-            {
-                __result = a.served != null && a.incServed != null
-                    ? RecipeSlotRuntime.TryInsertIntoServed(requires, a.served, a.incServed, itemId, itemCount, itemInc, out remainInc)
-                    : 0;
-            }
-            return false;
+            __result = a.served != null && a.incServed != null
+                ? RecipeSlotRuntime.TryInsertIntoServed(requires, a.served, a.incServed, itemId, itemCount, itemInc, out remainInc)
+                : 0;
         }
-        else
-        {
-            var pool = __instance.factorySystem?.labPool;
-            if (pool == null || num <= 0 || num >= pool.Length) return true;
-            ref LabComponent lab = ref pool[num];
-            if (lab.id <= 0 || lab.researchMode) return true;
-            var requires = lab.recipeExecuteData?.requires;
-            if (requires == null || requires.Length <= RecipeSlotRuntime.VanillaNeedSlots) return true;
-            int eid = lab.entityId;
-            if (eid <= 0 || eid >= __instance.entityMutexs.Length) return true;
-            lock (__instance.entityMutexs[eid])
-            {
-                __result = lab.served != null && lab.incServed != null
-                    ? RecipeSlotRuntime.TryInsertIntoServed(requires, lab.served, lab.incServed, itemId, itemCount, itemInc, out remainInc)
-                    : 0;
-            }
-            return false;
-        }
+        return false;
     }
 
     // ──────────────────── 4. 分拣器需求探测（将硬编码 needs[0..5] 链末尾替换为槽位 5+ 遍历） ────────────────────
@@ -568,21 +529,22 @@ internal static class RecipeSlotRuntimePatches
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(InserterComponent), nameof(InserterComponent.InternalUpdate))]
     private static IEnumerable<CodeInstruction> InserterInternalUpdateTranspiler(IEnumerable<CodeInstruction> instructions)
-        => PatchInserterNeedChecks(instructions);
+        => PatchInserterNeedChecks(instructions, ref updateSites);
 
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(InserterComponent), nameof(InserterComponent.InternalUpdate_Bidirectional))]
     private static IEnumerable<CodeInstruction> InserterBidirectionalTranspiler(IEnumerable<CodeInstruction> instructions)
-        => PatchInserterNeedChecks(instructions);
+        => PatchInserterNeedChecks(instructions, ref bidirectionalSites);
 
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(InserterComponent), nameof(InserterComponent.InternalUpdateNoAnim))]
     private static IEnumerable<CodeInstruction> InserterNoAnimTranspiler(IEnumerable<CodeInstruction> instructions)
-        => PatchInserterNeedChecks(instructions);
+        => PatchInserterNeedChecks(instructions, ref noAnimSites);
 
-    private static IEnumerable<CodeInstruction> PatchInserterNeedChecks(IEnumerable<CodeInstruction> instructions)
+    private static IEnumerable<CodeInstruction> PatchInserterNeedChecks(IEnumerable<CodeInstruction> instructions, ref int sites)
     {
         var code = new List<CodeInstruction>(instructions);
+        int matches = 0;
         for (int i = 3; i + 1 < code.Count; i++)
         {
             if (code[i].opcode != OpCodes.Ldc_I4_5 || code[i + 1].opcode != OpCodes.Ldelem_I4)
@@ -607,8 +569,11 @@ internal static class RecipeSlotRuntimePatches
             code[i].operand = HasNeedFromSlot5Method;
             code[i + 1].opcode = OpCodes.Nop;
             code[i + 1].operand = null;
-            PatchedInserterNeedCheckCount++;
+            matches++;
         }
+        // Harmony 重建某个方法时会重跑其 transpiler，每个方法只计最近一次结果。
+        sites = matches;
+        PatchedInserterNeedCheckCount = updateSites + bidirectionalSites + noAnimSites;
         return code;
     }
 

@@ -275,6 +275,9 @@ $read = [HarmonyLib.PatchProcessor].GetMethod('GetOriginalInstructions', [type[]
 # Run the real simulation transforms and verify call counts and branch targets without patching Unity.
 $simulation = @(
     'AssemblerComponent InternalUpdate RecipeProjectionPatches InternalUpdateTranspiler ProduceProducts 1',
+    'InserterComponent InternalUpdate RecipeSlotRuntimePatches InserterInternalUpdateTranspiler HasNeedFromSlot5 3',
+    'InserterComponent InternalUpdate_Bidirectional RecipeSlotRuntimePatches InserterBidirectionalTranspiler HasNeedFromSlot5 3',
+    'InserterComponent InternalUpdateNoAnim RecipeSlotRuntimePatches InserterNoAnimTranspiler HasNeedFromSlot5 3',
     'UIItemTip SetTip RecipeProjectionPatches SetTipTranspiler ResolveRecipeDescription 1',
     'UIPlanetDetail OnPlanetDataSet VeinRuntimePatches PatchPlanetDetailVeinEnumLimit GetActiveVeinTypeCount 1',
     'UIStarDetail OnStarDataSet VeinRuntimePatches PatchStarDetailVeinEnumLimit GetActiveVeinTypeCount 1',
@@ -340,6 +343,13 @@ foreach ($spec in $simulation) {
     if ($patch -eq 'Remote' -and @($out | Where-Object { $_.operand.Name -eq 'ClampStepSpeed' }).Count -ne 1) { throw 'Missing destination clamp' }
     Write-Output "[PASS] $class.$name $sites $call calls, $($labels.Count) labels resolved"
 }
+# Harmony rebuilds the method from its original instructions when another patch is installed.
+$slots = $runtime.GetType('DSPCore.RecipeSlotRuntimePatches',$true)
+$inserterIL = $read.Invoke($null,@([InserterComponent].GetMethod('InternalUpdate'),$null))
+[void]$slots.GetMethod('InserterInternalUpdateTranspiler',$flags).Invoke($null,(,$inserterIL))
+$siteCount = $slots.GetField('PatchedInserterNeedCheckCount',$flags).GetValue($null)
+if ($siteCount -ne 9) { throw "Inserter sites after repatch: $siteCount" }
+Write-Output '[PASS] InserterComponent retains 9 sites after repatching InternalUpdate'
 # Check the actual Harmony transforms, including unchanged queue slots and preservation of branch labels.
 foreach ($spec in @(
     'UIReplicatorWindow _OnCreate RecipeCapacity 3 0', 'UILootFilter _OnCreate LootCapacity 3 0',

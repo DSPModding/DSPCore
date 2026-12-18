@@ -67,6 +67,12 @@ internal static class RecipeSlotRuntime
         needs = next;
     }
 
+    // 原版读档只调整库存数组。旧配方多出的需求会被分拣器继续读取。
+    internal static void RestoreNeedsLength(ref int[]? needs, int requiredCount)
+    {
+        Array.Resize(ref needs, Math.Max(VanillaNeedSlots, requiredCount));
+    }
+
     internal static void FillAssemblerNeeds(
         int[] requires,
         int[] requireCounts,
@@ -96,6 +102,7 @@ internal static class RecipeSlotRuntime
 
     internal static void FillLabAssembleNeeds(
         int[] requires,
+        int[] requireCounts,
         int[] served,
         int[] needs,
         int speedOverride,
@@ -108,7 +115,10 @@ internal static class RecipeSlotRuntime
         int limit = n < cap ? n : cap;
         for (int i = 0; i < limit; i++)
         {
-            needs[i] = i < served.Length && served[i] < buffer ? requires[i] : 0;
+            // 单次消耗超过原版缓存时，至少要能攒够一次生产。
+            needs[i] = i < served.Length && i < requireCounts.Length && served[i] < Math.Max(buffer, requireCounts[i])
+                ? requires[i]
+                : 0;
         }
         for (int i = limit; i < cap; i++)
         {
