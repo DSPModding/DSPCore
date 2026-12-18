@@ -579,8 +579,72 @@ internal static class RecipeSlotRuntimePatches
 
     // ──────────────────── 5. 研究站生产模式窗口 >6 原料槽位按需扩容 ────────────────────
 
+    // 原版研究和待机界面按 itemButtons.Length 访问矩阵表。保留矩阵扩展后的原始布局。
+    private sealed class LabLayout
+    {
+        internal readonly UIButton[] Buttons;
+        internal readonly Vector2[] Positions;
+        internal readonly Vector2 Size;
+        internal readonly Transform? Lines;
+        internal readonly bool LinesVisible;
+        internal readonly Action<int> OnClick;
+        internal UIButton[] Expanded;
+        internal int Visible;
+
+        internal LabLayout(UILabWindow window)
+        {
+            Buttons = Expanded = window.itemButtons;
+            Positions = new Vector2[Buttons.Length];
+            for (int i = 0; i < Buttons.Length; i++)
+                Positions[i] = ((RectTransform)Buttons[i].transform).anchoredPosition;
+            Size = ((RectTransform)window.transform).sizeDelta;
+            Lines = window.transform.Find("matrix-group/matrix/lines");
+            LinesVisible = Lines != null && Lines.gameObject.activeSelf;
+            OnClick = (Action<int>)Delegate.CreateDelegate(typeof(Action<int>), window, LabWindowOnItemButtonClickMethod!);
+        }
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UILabWindow, LabLayout> LabLayouts = new();
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(UILabWindow), "_OnClose")]
+    [HarmonyPatch(typeof(UILabWindow), "_OnUnregEvent")]
+    private static void RestoreLabLayout(UILabWindow __instance)
+    {
+        if (!LabLayouts.TryGetValue(__instance, out var layout) || layout.Visible == 0) return;
+        __instance.itemButtons = layout.Buttons;
+        for (int i = 0; i < layout.Buttons.Length; i++)
+            ((RectTransform)layout.Buttons[i].transform).anchoredPosition = layout.Positions[i];
+        for (int i = layout.Buttons.Length; i < layout.Visible; i++)
+        {
+            layout.Expanded[i].onClick -= layout.OnClick;
+            layout.Expanded[i].gameObject.SetActive(false);
+        }
+        ((RectTransform)__instance.transform).sizeDelta = layout.Size;
+        if (layout.Lines != null) layout.Lines.gameObject.SetActive(layout.LinesVisible);
+        layout.Visible = 0;
+    }
+
+    // 只替换点击入口的长度检查。研究模式下读取矩阵物品本身仍使用 matrixProtos。
+    [HarmonyTranspiler]
+    [HarmonyPatch(typeof(UILabWindow), "OnItemButtonClick")]
+    private static IEnumerable<CodeInstruction> LabClickTranspiler(IEnumerable<CodeInstruction> instructions)
+    {
+        var code = new List<CodeInstruction>(instructions);
+        var protos = AccessTools.Field(typeof(UILabWindow), "matrixProtos");
+        for (int i = 0; i + 1 < code.Count; i++)
+        {
+            if (!code[i].LoadsField(protos) || code[i + 1].opcode != OpCodes.Ldlen) continue;
+            code[i].operand = AccessTools.Field(typeof(UILabWindow), nameof(UILabWindow.itemButtons));
+            break;
+        }
+        return code;
+    }
+
     [HarmonyPrefix]
     [HarmonyPatch(typeof(UILabWindow), "_OnUpdate")]
+    [HarmonyPatch(typeof(UILabWindow), "OnPlayerIntendToTransferItems")]
+    [HarmonyPatch(typeof(UILabWindow), "OnItemButtonClick")]
     private static void LabWindowAssembleSlotsPrefix(UILabWindow __instance)
     {
         var factorySystem = LabWindowFactorySystem(__instance);
@@ -591,14 +655,35 @@ internal static class RecipeSlotRuntimePatches
         }
 
         ref LabComponent lab = ref factorySystem.labPool[labId];
-        if (lab.id != labId || lab.researchMode || !lab.matrixMode) return;
-        var requires = lab.recipeExecuteData?.requires;
-        if (requires == null || __instance.itemButtons == null || requires.Length <= __instance.itemButtons.Length)
+        int count = lab.id == labId && lab.matrixMode ? lab.recipeExecuteData?.requires?.Length ?? 0 : 0;
+        if (__instance.itemButtons == null || __instance.itemButtons.Length == 0) return;
+        if (count <= MatrixRuntime.Count && __instance.itemButtons.Length == MatrixRuntime.Count) return;
+        if (!LabLayouts.TryGetValue(__instance, out var layout))
         {
+            if (count <= __instance.itemButtons.Length) return;
+            layout = new LabLayout(__instance);
+            LabLayouts.Add(__instance, layout);
+        }
+        if (count <= layout.Buttons.Length)
+        {
+            if (layout.Visible != 0) RestoreLabLayout(__instance);
             return;
         }
+        if (layout.Visible == count) return;
 
-        ExpandLabAssembleSlots(__instance, requires.Length);
+        __instance.itemButtons = layout.Expanded;
+        ExpandLabAssembleSlots(__instance, count);
+        layout.Expanded = __instance.itemButtons;
+        for (int i = layout.Buttons.Length; i < layout.Expanded.Length; i++)
+        {
+            var button = layout.Expanded[i];
+            if (i >= layout.Visible && i < count) button.onClick += layout.OnClick;
+            if (i < layout.Visible && i >= count) button.onClick -= layout.OnClick;
+            button.gameObject.SetActive(i < count);
+        }
+        layout.Visible = count;
+        if (layout.Lines != null) layout.Lines.gameObject.SetActive(false);
+        PositionLabSlots(__instance, count);
     }
 
     private static void ExpandLabAssembleSlots(UILabWindow window, int targetCount)
@@ -616,50 +701,30 @@ internal static class RecipeSlotRuntimePatches
 
         GameObject template = buttons[0].gameObject;
         Transform parent = template.transform.parent;
-        Action<int>? onClickDelegate = LabWindowOnItemButtonClickMethod != null
-            ? (Action<int>)Delegate.CreateDelegate(typeof(Action<int>), window, LabWindowOnItemButtonClickMethod)
-            : null;
-
         for (int i = oldLength; i < targetCount; i++)
         {
             GameObject clone = UnityEngine.Object.Instantiate(template, parent, false);
             clone.name = template.name + "_recipe_" + i;
-            var btn = clone.GetComponent<UIButton>();
-            window.itemButtons[i] = btn;
-            if (btn != null)
-            {
-                btn.data = i;
-                if (onClickDelegate != null) btn.onClick += onClickDelegate;
-            }
-            Transform? icon = clone.transform.Find("icon");
-            window.itemIcons[i] = icon != null ? icon.GetComponent<Image>() : null!;
-            Transform? fg = clone.transform.Find("fg");
-            window.itemPercents[i] = fg != null ? fg.GetComponent<Image>() : null!;
-            Transform? locked = clone.transform.Find("locked");
-            window.itemLocks[i] = locked != null ? locked.GetComponent<Image>() : null!;
-            Transform? cntText = clone.transform.Find("cnt-text");
-            window.itemCountTexts[i] = cntText != null ? cntText.GetComponent<Text>() : null!;
-            if (icon != null)
-            {
-                for (int j = 0; j < 3 && j < icon.childCount; j++)
-                {
-                    window.itemIncs[i * 3 + j] = icon.GetChild(j).GetComponent<Image>();
-                }
-            }
+            var root = template.transform;
+            var btn = window.itemButtons[i] = clone.GetComponent<UIButton>();
+            btn.data = i;
+            window.itemIcons[i] = ResolveRelativeComponent(root, window.itemIcons[0], clone.transform);
+            window.itemPercents[i] = ResolveRelativeComponent(root, window.itemPercents[0], clone.transform);
+            window.itemLocks[i] = ResolveRelativeComponent(root, window.itemLocks[0], clone.transform);
+            window.itemCountTexts[i] = ResolveRelativeComponent(root, window.itemCountTexts[0], clone.transform);
+            for (int j = 0; j < 3; j++)
+                window.itemIncs[i * 3 + j] = ResolveRelativeComponent(root, window.itemIncs[j], clone.transform);
         }
+    }
 
-        if (window.transform is RectTransform winRect && winRect.sizeDelta.x < 640f)
-        {
-            winRect.sizeDelta = new Vector2(640f, Mathf.Max(winRect.sizeDelta.y, 430f));
-        }
-
-        Transform? lines = window.transform.Find("matrix-group/matrix/lines");
-        if (lines != null) lines.gameObject.SetActive(false);
-
+    private static void PositionLabSlots(UILabWindow window, int targetCount)
+    {
+        var winRect = (RectTransform)window.transform;
+        winRect.sizeDelta = new Vector2(Mathf.Max(winRect.sizeDelta.x, 640f), Mathf.Max(winRect.sizeDelta.y, 430f));
         int cols = targetCount <= 9 ? 3 : 4;
         float spacing = cols <= 3 ? 105f : 86f;
         float xCenter = (cols - 1) * 0.5f;
-        for (int i = 0; i < window.itemButtons.Length; i++)
+        for (int i = 0; i < targetCount; i++)
         {
             var btn = window.itemButtons[i];
             if (btn == null || !(btn.transform is RectTransform rt)) continue;

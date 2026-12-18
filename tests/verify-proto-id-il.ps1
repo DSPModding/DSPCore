@@ -32,6 +32,8 @@ try {
         'LabComponent.UpdateOutputToNext labPool', 'LabComponent.InternalUpdateAssemble power,productRegister,consumeRegister',
         'FactorySystem.GameTickLabResearchMode time,isActive', 'GameHistoryData.Import r,isPreview',
         'UILabWindow._OnCreate ', 'UILabWindow._OnUpdate ', 'LabMatrixEffect.Update ', 'TechProto.GenPropertyOverrideItems proto',
+        'UILabWindow._OnClose ', 'UILabWindow._OnUnregEvent ', 'UILabWindow.OnItemButtonClick index',
+        'UILabWindow.OnPlayerIntendToTransferItems _itemId,_itemCount,_itemInc',
         'SkillSystem.DamageObject damage,slice,target,caster',
         'SkillSystem.DamageGroundObjectByLocalCaster factory,damage,slice,target,caster',
         'SkillSystem.DamageGroundObjectByRemoteCaster factory,damage,slice,target,caster',
@@ -345,6 +347,17 @@ foreach ($spec in $simulation) {
 }
 # Harmony rebuilds the method from its original instructions when another patch is installed.
 $slots = $runtime.GetType('DSPCore.RecipeSlotRuntimePatches',$true)
+$click = [UILabWindow].GetMethod('OnItemButtonClick',[Reflection.BindingFlags]'NonPublic,Instance')
+$clickIL = $read.Invoke($null,@($click,$null))
+$matrixReads = @($clickIL | Where-Object { $_.operand.Name -eq 'matrixProtos' }).Count
+$clickOut = @($slots.GetMethod('LabClickTranspiler',$flags).Invoke($null,(,$clickIL)))
+$bounds = @(for ($i = 0; $i -lt $clickOut.Count - 1; $i++) {
+    if ($clickOut[$i].operand.Name -eq 'itemButtons' -and $clickOut[$i + 1].opcode.Name -eq 'ldlen') { $i }
+})
+if ($bounds.Count -ne 1 -or @($clickOut | Where-Object { $_.operand.Name -eq 'matrixProtos' }).Count -ne ($matrixReads - 1)) {
+    throw 'Unexpected lab button bounds or matrix lookup'
+}
+Write-Output '[PASS] UILabWindow click uses button count and retains research matrix lookups'
 $inserterIL = $read.Invoke($null,@([InserterComponent].GetMethod('InternalUpdate'),$null))
 [void]$slots.GetMethod('InserterInternalUpdateTranspiler',$flags).Invoke($null,(,$inserterIL))
 $siteCount = $slots.GetField('PatchedInserterNeedCheckCount',$flags).GetValue($null)
