@@ -637,6 +637,8 @@ public struct VeinData
 
 public sealed class VeinProto : Proto
 {
+    public void Preload() => RefreshTranslation();
+    public void RefreshTranslation() => name = Name;
     public string Description = string.Empty;
     public string IconPath = string.Empty;
     public string IconTag = string.Empty;

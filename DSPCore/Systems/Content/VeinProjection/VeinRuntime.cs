@@ -107,6 +107,21 @@ internal static class VeinRuntime
         list.Sort((a, b) => a.ID.CompareTo(b.ID));
         veinsSet.dataArray = list.ToArray();
         veinsSet.OnAfterDeserialize();
+        // OnAfterDeserialize resets display names after vanilla has already preloaded the veins.
+        foreach (var proto in list)
+        {
+            if (!DspCore.Veins.TryGetDescriptor(proto.ID, out var descriptor))
+            {
+                proto.RefreshTranslation();
+                continue;
+            }
+
+            try { proto.Preload(); }
+            catch (Exception ex)
+            {
+                DspCore.Errors.ReportException(descriptor.OwnerModGuid, ex, new ErrorDiagnosticContext(ProtoId: proto.ID));
+            }
+        }
 
         var colors = new Color32[maxId + 1];
         for (int i = 0; i < VanillaColors.Length && i < colors.Length; i++)
