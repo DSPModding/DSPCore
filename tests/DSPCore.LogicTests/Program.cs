@@ -1495,6 +1495,8 @@ internal static partial class Program
             item.BindIcon("deferred-icon", "mod.defer", pngPath);
             True(item.SetBuildBar(category: 3, row: 2, index: 6), "deferred SetBuildBar accepted while item.ID is 0");
             item.RegisterItem("mod.defer", ProtoStableId.Of("deferred-item"));
+            var remapped = new ItemProto { ID = item.ID }.BindIcon("remapped", "mod.defer", pngPath)
+                .RegisterItem("mod.defer", ProtoStableId.Of("remapped-item"));
 
             True(item.ID >= StableProtoIdRuntime.SafeCustomIdStart && item.ID < 12000, "item received safe ID on register");
             Equal(item.ID, DspCore.BuildBar.GetEffectiveBindings()[new BuildBarSlot(3, 2, 6)], "deferred build bar materialized to final item ID");
@@ -1502,6 +1504,7 @@ internal static partial class Program
             ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
             IconRuntime.ApplyIcons();
             True(item.IconSprite != null, "deferred icon binding resolved final item ID and applied sprite");
+            True(remapped.IconSprite != null, "icon follows reassigned ID after collision");
         }
         finally
         {

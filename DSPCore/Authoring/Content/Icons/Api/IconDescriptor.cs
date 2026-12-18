@@ -30,6 +30,6 @@ public sealed record IconDescriptor(
 
     internal int ResolveTargetProtoId()
     {
-        return TargetProtoId > 0 ? TargetProtoId : (TargetProtoIdResolver?.Invoke() ?? 0);
+        return TargetProtoIdResolver?.Invoke() ?? TargetProtoId;
     }
 }
