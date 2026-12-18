@@ -252,12 +252,10 @@ public sealed class OptionPage
     internal OptionUi WithPage(OptionUi? ui, bool forceShowInSettingsPage = false)
     {
         var metadata = ui ?? OptionUi.Empty;
-        return new OptionUi(PageId, metadata.DisplayName)
+        return metadata with
         {
-            Order = metadata.Order,
-            CanReset = metadata.CanReset,
+            PageId = PageId,
             ShowInSettingsPage = forceShowInSettingsPage || metadata.ShowInSettingsPage,
-            ApplyImmediately = metadata.ApplyImmediately,
             OwnerModGuid = OwnerModGuid
         };
     }

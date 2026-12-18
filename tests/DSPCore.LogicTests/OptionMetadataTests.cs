@@ -104,7 +104,7 @@ internal static partial class Program
         mode.ReadOnlyWhen = () => throw new InvalidOperationException("readonly predicate failure");
         False(OptionRuntime.IsReadOnly(Current("Mode")), "throwing ReadOnlyWhen falls back to editable");
 
-        Options.Bool("meta", "UiMeta", true, "Bool option with metadata.", new OptionUi("metadata", "Ui Label")
+        section.ForSettingsPage().Bool("UiMeta", true, "Bool option with metadata.", new OptionUi(DisplayName: "Ui Label")
         {
             Tooltip = "Ui tooltip",
             Format = "P0",
@@ -113,7 +113,7 @@ internal static partial class Program
             VisibleWhen = () => false,
             ReadOnlyWhen = () => true
         });
-        True(Options.TryGetOption(string.Empty, "meta", "UiMeta", out var uiDescriptor), "OptionUi metadata registers a descriptor");
+        var uiDescriptor = Current("UiMeta");
         Equal("Ui Label", uiDescriptor.DisplayName, "OptionUi display name reaches the descriptor");
         Equal("Ui tooltip", OptionRuntime.ResolveTooltip(uiDescriptor), "OptionUi tooltip reaches the descriptor");
         Equal("P0", uiDescriptor.Format, "OptionUi format reaches the descriptor");
