@@ -9,7 +9,7 @@ namespace DSPCore.Examples;
 /// </summary>
 public sealed class PagedCardBrowserExample
 {
-    private readonly List<Entry> entries = [];
+    private readonly List<Entry> entries = [new Entry { Key = "iron", Title = "铁矿", Summary = "1001", Detail = "原料", Revision = 1 }];
 
     private sealed class Entry
     {

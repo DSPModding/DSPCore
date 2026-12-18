@@ -13,7 +13,7 @@ internal static class ErrorDiagnosticsExample
         {
             // ReportException records ownership, exception type, message, stack trace,
             // and optional context when the failing code already knows the game object.
-            PlanetFactory factory = GameMain.localPlanet?.factory;
+            PlanetFactory? factory = GameMain.localPlanet?.factory;
             if (factory != null)
             {
                 Errors.ReportException(

@@ -34,7 +34,7 @@ public static class RecipeTypeRegistrationExample
 
             // 这些配方会被标记为自定义类型。
             // These recipes will be treated as a custom recipe type.
-            recipeIds: new[] { 955401, 955402 },
+            recipeIds: new[] { 9555, 9556 },
 
             // 只有这些制作器/机器能使用上面的配方。
             // Only these assembler or machine item ids can use those recipes.
@@ -47,7 +47,7 @@ public static class RecipeTypeRegistrationExample
 
             // 这些物品会映射到 DSPCore 预留的 EItemType.Custom 槽位。
             // These items will be mapped to DSPCore's reserved EItemType.Custom slot.
-            itemIds: new[] { 955401, 955402 });
+            itemIds: new[] { 9555, 9556 });
     }
 
     public static void MarkExistingItem(ItemProto itemProto)

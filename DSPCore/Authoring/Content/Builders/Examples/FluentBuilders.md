@@ -7,7 +7,7 @@
 ## 关键参数 / Key Parameters
 
 - `DspCore.Bind(this, assetsSubdir: "assets")`：自动绑定当前插件 GUID、插件目录下 `assets/` 资源根、程序集与 BepInEx `ConfigFile`。
-- `data.CloneBuilding("quantum-assembler", sourceItemId: 2305, zh: ..., en: ...)`：自动克隆原版制造台 Mk.III（2305）及其模型与预制体。
+- `data.CloneBuilding("quantum-assembler", sourceItemId: 2305, nameKey: "quantum.assembler")`：自动克隆原版制造台 Mk.III（2305）及其模型与预制体。
 - `.Input("com.other.mod:super-alloy", 2)`：跨模组按字符串稳定键引用原料。
 
 ## 科技与升级 / Technology and upgrades

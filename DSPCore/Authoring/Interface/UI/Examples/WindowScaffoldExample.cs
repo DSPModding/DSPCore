@@ -38,20 +38,12 @@ public sealed class WindowScaffoldExample
 
     private sealed class ExampleWindow : UiWindow
     {
-        private ConfigEntry<bool>? enableFeatureConfig;
-
         public void Configure(ConfigEntry<bool> config)
         {
-            enableFeatureConfig = config;
-        }
-
-        protected override void _OnCreate()
-        {
-            base._OnCreate();
             RectTransform root = GetComponent<RectTransform>();
             var statusRows = new[]
             {
-                new UiFormRowDescriptor("Feature", enableFeatureConfig?.Value.ToString() ?? "No config bound"),
+                new UiFormRowDescriptor("Feature", config.Value.ToString()),
                 new UiFormRowDescriptor("Owner", "ExampleMod"),
             };
 

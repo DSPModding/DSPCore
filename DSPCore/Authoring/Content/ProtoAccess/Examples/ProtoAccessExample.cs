@@ -20,13 +20,13 @@ public static class ProtoAccessExample
     {
         ProtoRegistration.DataUpdates("com.example.my-mod", data =>
         {
-            ItemProto item = data.FindItem(1001);
+            ItemProto? item = data.FindItem(1001);
             if (item != null)
             {
                 item.GridIndex = GridIndexes.From(tab: 3, row: 1, index: 5);
             }
 
-            RecipeProto recipe = data.FindRecipe(1001);
+            RecipeProto? recipe = data.FindRecipe(1);
             if (recipe != null)
             {
                 recipe.GridIndex = GridIndexes.From(tab: 3, row: 1, index: 6);
