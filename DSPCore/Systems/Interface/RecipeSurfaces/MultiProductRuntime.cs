@@ -52,17 +52,29 @@ internal static class MultiProductRuntime
         }
 
         var results = 0;
+        var inputs = 0;
         var products = default(int[]);
         if (assembler.recipeId != 0)
         {
             products = assembler.recipeExecuteData.products;
             results = products != null ? products.Length : 0;
+            var requires = assembler.recipeExecuteData.requires;
+            inputs = requires != null ? requires.Length : 0;
         }
 
         if (results <= MultiProductLayout.VanillaResultSlots)
         {
-            // 原版已按 1/2 产物重排布局，这里只收起扩展槽；清空配方时恢复扩展前的容器布局。
+            // 原版已按 1/2 产物重排布局，这里只收起扩展槽；若原料超过 6 种则按需加宽窗口确保全部原料槽可见。
             ResetAssembler(window, restoreLayout: results == 0);
+            if (inputs > RecipeSlotRuntime.VanillaNeedSlots)
+            {
+                var inputState = GetAssemblerState(window);
+                if (inputState != null)
+                {
+                    float vanillaServingX = results > 1 ? 224f : 160f;
+                    ApplyAssemblerWindowWidth(inputState, vanillaServingX, inputs);
+                }
+            }
             return;
         }
 
@@ -163,6 +175,21 @@ internal static class MultiProductRuntime
         if (state.ServingGroup != null && state.ServingGroup.anchoredPosition.x != servingX)
         {
             state.ServingGroup.anchoredPosition = new Vector2(servingX, state.ServingGroup.anchoredPosition.y);
+        }
+
+        ApplyAssemblerWindowWidth(state, servingX, inputs);
+    }
+
+    private static void ApplyAssemblerWindowWidth(AssemblerState state, float servingX, int inputs)
+    {
+        var windowRect = state.Window.windowTrans;
+        if (windowRect == null) return;
+        float baseWidth = state.BaseWindowWidth > 100f ? state.BaseWindowWidth : windowRect.sizeDelta.x;
+        float targetWidth = RecipeSlotRuntime.AssemblerWindowRequiredWidth(baseWidth, servingX, inputs);
+        if (Mathf.Abs(windowRect.sizeDelta.x - targetWidth) > 0.5f)
+        {
+            windowRect.sizeDelta = new Vector2(targetWidth, windowRect.sizeDelta.y);
+            state.WidthExpanded = targetWidth > baseWidth + 0.5f;
         }
     }
 
@@ -519,6 +546,7 @@ internal static class MultiProductRuntime
             ProductGroup = window.productGroup,
             SpeedGroup = window.speedGroup,
             ServingGroup = window.servingGroup,
+            BaseWindowWidth = window.windowTrans != null ? window.windowTrans.sizeDelta.x : 0f,
             ProgressPos = progress.rectTransform.anchoredPosition,
             ExtraProgressPos = extraProgress.rectTransform.anchoredPosition,
             IconPos = icon.rectTransform.anchoredPosition,
@@ -560,6 +588,12 @@ internal static class MultiProductRuntime
             {
                 state.ServingGroup.anchoredPosition = new Vector2(MultiProductLayout.AssemblerServingGroupX(MultiProductLayout.VanillaResultSlots), state.ServingGroup.anchoredPosition.y);
             }
+        }
+
+        if (state.WidthExpanded && window.windowTrans != null && state.BaseWindowWidth > 100f)
+        {
+            window.windowTrans.sizeDelta = new Vector2(state.BaseWindowWidth, window.windowTrans.sizeDelta.y);
+            state.WidthExpanded = false;
         }
 
         state.LayoutApplied = false;
@@ -1049,6 +1083,10 @@ internal static class MultiProductRuntime
         public bool LayoutApplied { get; set; }
 
         public int AppliedResults { get; set; }
+
+        public float BaseWindowWidth { get; set; }
+
+        public bool WidthExpanded { get; set; }
     }
 
     private sealed class AssemblerSlot
@@ -1124,6 +1162,10 @@ internal static class MultiProductRuntime
         public bool LayoutApplied { get; set; }
 
         public int AppliedResults { get; set; }
+
+        public float BaseWindowWidth { get; set; }
+
+        public bool WidthExpanded { get; set; }
     }
 
     private sealed class ReplicatorSlot

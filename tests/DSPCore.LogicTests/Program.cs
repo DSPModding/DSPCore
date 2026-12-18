@@ -28,6 +28,7 @@ internal static partial class Program
         Run("New games and birth points", NewGameTests);
         Run("Research matrices", MatrixTests);
         Run("Multi-product layout", MultiProductTests);
+        Run("Extended recipe ingredient slots", RecipeSlotTests);
         Run("Fixed vein registrations", VeinRegistrationTests);
         Run("Custom item types and matcher composition", GameEnumCompositionTests);
         Run("Translation tables", TranslationTableTests);

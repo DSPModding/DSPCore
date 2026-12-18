@@ -22,6 +22,7 @@
     <Compile Include="..\..\DSPCore\Systems\Foundation\Lifecycle\ModDisplayNameRegistry.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Interface\NewGame\NewGameRuntime.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Interface\RecipeSurfaces\MultiProductLayout.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Systems\Simulation\RecipeSlots\RecipeSlotRuntime.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Interface\Overlays\OverlayPortalState.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Interface\PickerSurfaces\PickerSessionTracker.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Content\RecipeProjection\RecipeProjectionRuntime.cs" Link="Linked\%(Filename)%(Extension)" />

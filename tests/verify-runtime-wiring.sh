@@ -30,7 +30,7 @@ require_regex() {
 }
 
 plugin="DSPCore/Systems/Foundation/Lifecycle/DSPCorePlugin.cs"
-for patch in PowerNodeCapacityPatches RecipeProjectionPatches MatrixRuntimePatches UILabWindowMatrixPatches NewGamePatches MultiProductRuntimePatches VeinRuntimePatches PickerRuntimePatches; do
+for patch in PowerNodeCapacityPatches RecipeProjectionPatches RecipeSlotRuntimePatches MatrixRuntimePatches UILabWindowMatrixPatches NewGamePatches MultiProductRuntimePatches VeinRuntimePatches PickerRuntimePatches; do
     require "harmony.PatchAll(typeof($patch));" "$plugin" "Install $patch during startup."
 done
 require 'RecipeProjectionRuntime.Rebuild' 'DSPCore/Systems/Content/ProtoPipeline/ProtoRegistrationRuntime.cs' 'Build recipe tables after ID allocation.'

@@ -55,6 +55,7 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
         harmony.PatchAll(typeof(UILabWindowMatrixPatches));
         harmony.PatchAll(typeof(NewGamePatches));
         harmony.PatchAll(typeof(MultiProductRuntimePatches));
+        harmony.PatchAll(typeof(RecipeSlotRuntimePatches));
         harmony.PatchAll(typeof(TechPagePatches));
         if (CombatHooks.Snapshot.Length == 0) CombatHooks.Install = () => harmony.PatchAll(typeof(CombatPatches));
         else harmony.PatchAll(typeof(CombatPatches));

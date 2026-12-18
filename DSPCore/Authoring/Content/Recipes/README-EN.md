@@ -38,6 +38,13 @@ recipeProto
 - The item tooltip appends overflow and power hints after the recipe description in the current language.
 - Declarations stay inside DSPCore and do not inject fields into `RecipeProto`. `Systems/Content/RecipeProjection/RecipeProjectionRuntime.Rebuild()` rebuilds read-only `int[]` lookup tables by final recipe ID inside `ProtoRegistrationRuntime.RebuildDerivedCaches()`; hot paths perform one array read by recipe ID with zero allocations. Declare in `Data` / `DataUpdates` / `DataFinalFixes`; changing declarations or recipe IDs after a rebuild takes effect on the next rebuild.
 
+## Capability: Automatic >6 Ingredient, Multi-Product, and >6 Tech-Cost Slot Expansion
+
+Authors can populate `RecipeProto.Items` with more than 6 ingredients, `RecipeProto.Results` with more than 2 products, or `TechProto.Items` with more than 6 cost items directly—no extra registration call or external slot-expansion mod is required:
+
+- **Simulation & logistics hot paths (`Systems/Simulation/RecipeSlots/`)**: Automatically expands `AssemblerComponent.needs` and `LabComponent.needs` on `SetRecipe`/`SetFunction`/`Import` when `requires.Length > 6`, and wires `UpdateNeeds`/`UpdateNeedsAssemble`, `InserterComponent` need checks (slots 5+, also benefiting >6 research matrices), `CargoPath`, `StorageComponent`, `StationComponent`, and `PlanetFactory.PickFrom`/`InsertInto`. Recipes with 6 or fewer ingredients stay on the vanilla zero-allocation fast path.
+- **UI surfaces**: `UIAssemblerWindow` widens automatically for extra inputs/products while keeping vanilla `servingBox` interaction intact, `UILabWindow` expands assemble-mode ingredient slots on demand, `UIRecipeEntry`/`UIReplicatorWindow` render extra inputs/products dynamically, and `UITechNode`/`UITechTip` expand cost slots beyond 6 items.
+
 ## Capability: Low-Level Registration
 
 ```csharp

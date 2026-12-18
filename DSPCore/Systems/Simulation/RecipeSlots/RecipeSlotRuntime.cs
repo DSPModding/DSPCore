@@ -1,0 +1,165 @@
+using System;
+
+namespace DSPCore;
+
+/// <summary>
+/// 超过原版 6 种原料上限的配方槽位核心计算与数组辅助逻辑（零分配稳态路径）。
+/// Core allocation-free helpers for recipes with more than the vanilla 6-ingredient limit.
+/// </summary>
+internal static class RecipeSlotRuntime
+{
+    internal const int VanillaNeedSlots = 6;
+    private const float ServingCellWidth = 50f;
+    private const float ServingRightPadding = 28f;
+
+    internal static bool ContainsNeed(int[]? needs, int itemId)
+    {
+        if (needs == null || itemId == 0) return false;
+        for (int i = 0; i < needs.Length; i++)
+        {
+            if (needs[i] == itemId) return true;
+        }
+        return false;
+    }
+
+    internal static int IndexOfNeed(int[]? needs, int itemId)
+    {
+        if (needs == null || itemId == 0) return -1;
+        for (int i = 0; i < needs.Length; i++)
+        {
+            if (needs[i] == itemId) return i;
+        }
+        return -1;
+    }
+
+    internal static int HasNeedFromSlot5(int[]? needs)
+    {
+        if (needs == null || needs.Length <= 5) return 0;
+        if (needs[5] != 0) return 1;
+        for (int i = 6; i < needs.Length; i++)
+        {
+            if (needs[i] != 0) return 1;
+        }
+        return 0;
+    }
+
+    internal static int SplitInc(ref int n, ref int m, int p)
+    {
+        if (n == 0) return 0;
+        int num = m / n;
+        int num2 = m - num * n;
+        n -= p;
+        num2 -= n;
+        num = num2 > 0 ? num * p + num2 : num * p;
+        m -= num;
+        return num;
+    }
+
+    internal static void EnsureNeedsLength(ref int[]? needs, int requiredCount)
+    {
+        int target = requiredCount > VanillaNeedSlots ? requiredCount : VanillaNeedSlots;
+        if (needs != null && needs.Length >= target) return;
+        var next = new int[target];
+        if (needs != null)
+        {
+            Array.Copy(needs, next, needs.Length);
+        }
+        needs = next;
+    }
+
+    internal static void FillAssemblerNeeds(
+        int[] requires,
+        int[] requireCounts,
+        int[] served,
+        int[] needs,
+        int speedOverride,
+        int timeSpend)
+    {
+        int n = requires.Length;
+        int denom = timeSpend > 0 ? timeSpend : 1;
+        int buffer = speedOverride * 180 / denom + 1;
+        if (buffer < 2) buffer = 2;
+
+        int cap = needs.Length;
+        int limit = n < cap ? n : cap;
+        for (int i = 0; i < limit; i++)
+        {
+            needs[i] = i < served.Length && i < requireCounts.Length && served[i] < requireCounts[i] * buffer
+                ? requires[i]
+                : 0;
+        }
+        for (int i = limit; i < cap; i++)
+        {
+            needs[i] = 0;
+        }
+    }
+
+    internal static void FillLabAssembleNeeds(
+        int[] requires,
+        int[] served,
+        int[] needs,
+        int speedOverride,
+        int timeSpend)
+    {
+        int n = requires.Length;
+        int buffer = timeSpend > 5400000 ? 6 : 3 * ((speedOverride + 5001) / 10000) + 3;
+
+        int cap = needs.Length;
+        int limit = n < cap ? n : cap;
+        for (int i = 0; i < limit; i++)
+        {
+            needs[i] = i < served.Length && served[i] < buffer ? requires[i] : 0;
+        }
+        for (int i = limit; i < cap; i++)
+        {
+            needs[i] = 0;
+        }
+    }
+
+    internal static int TryInsertIntoServed(
+        int[] requires,
+        int[] served,
+        int[] incServed,
+        int itemId,
+        byte itemCount,
+        byte itemInc,
+        out byte remainInc)
+    {
+        remainInc = itemInc;
+        int limit = requires.Length;
+        if (served.Length < limit) limit = served.Length;
+        if (incServed.Length < limit) limit = incServed.Length;
+        for (int i = 0; i < limit; i++)
+        {
+            if (requires[i] != itemId) continue;
+            served[i] += itemCount;
+            incServed[i] += itemInc;
+            remainInc = 0;
+            return itemCount;
+        }
+        return 0;
+    }
+
+    internal static int TryPickFromProduced(int[]? products, int[]? produced, int filter, int[] needs)
+    {
+        if (products == null || produced == null) return 0;
+        int limit = products.Length < produced.Length ? products.Length : produced.Length;
+        for (int i = 0; i < limit; i++)
+        {
+            int id = products[i];
+            if (id <= 0 || produced[i] <= 0) continue;
+            if (filter != 0 && filter != id) continue;
+            if (!ContainsNeed(needs, id)) continue;
+            produced[i]--;
+            return id;
+        }
+        return 0;
+    }
+
+    internal static float AssemblerWindowRequiredWidth(float baseWidth, float servingX, int inputCount)
+    {
+        if (inputCount <= 0) return baseWidth;
+        float needed = servingX + ServingCellWidth * inputCount + 4f + ServingRightPadding;
+        return needed > baseWidth ? needed : baseWidth;
+    }
+}

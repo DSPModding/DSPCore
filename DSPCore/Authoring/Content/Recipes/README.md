@@ -38,6 +38,13 @@ recipeProto
 - 物品提示窗口的配方描述后会追加溢出与耗电说明，文本跟随当前语言。
 - 声明只记录在 DSPCore 内部，不向 `RecipeProto` 注入字段。`Systems/Content/RecipeProjection/RecipeProjectionRuntime.Rebuild()` 在 `ProtoRegistrationRuntime.RebuildDerivedCaches()` 中按最终配方 ID 重建只读 `int[]` 查表；热路径按配方 ID 一次数组读取，零分配。声明应在 `Data` / `DataUpdates` / `DataFinalFixes` 阶段完成；重建后再改声明或配方 ID 需要等下一次重建。
 
+## 功能：超 6 原料 / 多产物 / 超 6 科技消耗槽位自动扩容
+
+作者直接按原版 `RecipeProto.Items` / `RecipeProto.Results` 和 `TechProto.Items` 填写超过 6 种原料、超过 2 种产物或超过 6 种科技消耗物品即可，无需额外声明或依赖第三方槽位扩展 mod：
+
+- **模拟与物流热路径（`Systems/Simulation/RecipeSlots/`）**：当 `requires.Length > 6` 时自动按需扩容 `AssemblerComponent.needs` 与 `LabComponent.needs`（读档与切配方同步生效），并贯通 `UpdateNeeds` / `UpdateNeedsAssemble`、分拣器 `InserterComponent` 的需求探测（覆盖槽位 5+，同时惠及 >6 矩阵研究站）、传送带 `CargoPath`、储物箱 `StorageComponent`、物流站 `StationComponent` 以及 `PlanetFactory.PickFrom` / `InsertInto`。对 ≤6 种原料的原版配方保持零分配与原版快速路径。
+- **界面表面**：`UIAssemblerWindow` 自动随原料数/产物数加宽并兼容原版 `servingBox` 交互，`UILabWindow` 在矩阵生产模式下按需扩容原料槽位，`UIRecipeEntry` / `UIReplicatorWindow` 自动展开多原料与多产物显示，`UITechNode` / `UITechTip` 按需扩容超过 6 种的科技消耗物品槽位。
+
 ## 功能：低层注册
 
 ```csharp
