@@ -62,6 +62,16 @@ internal static partial class Program
         byte[] expectedVsHash = IconSetDxbcPatcher.ComputeDxbcHash(vsDxbc);
         for (int i = 0; i < 16; i++) Equal(expectedVsHash[i], vsDxbc[4 + i], "vs dxbc hash " + i);
 
+        var withData = BuildSyntheticDxbc([vsDwords[0], 15u, (3u << 11) | 53u, 6u, bits004, 0u, 0u, 0u, .. vsDwords[2..]]);
+        Equal(1, IconSetDxbcPatcher.PatchDxbc(withData, 0.03125f, false, false), "scan past custom data");
+        Equal(bits004, BitConverter.ToUInt32(withData, 44 + 4 * 4), "custom data is unchanged");
+        Equal(bits003125, BitConverter.ToUInt32(withData, withData.Length - 4), "instruction after custom data is patched");
+        var truncated = BuildSyntheticDxbc(vsDwords);
+        BitConverter.GetBytes(8).CopyTo(truncated, 40);
+        Equal(0, IconSetDxbcPatcher.PatchDxbc(truncated, 0.03125f, false, false), "instruction cannot cross chunk boundary");
+        BitConverter.GetBytes(int.MaxValue).CopyTo(truncated, 32);
+        Equal(0, IconSetDxbcPatcher.PatchDxbc(truncated, 0.03125f, false, false), "overflowing chunk offset is ignored");
+
         // Build PS SHEX containing 3 instructions:
         // (a) MAD_SAT (sat bit 13 = 1) with scalar 0.04 & 5.0 -> MUST NOT patch
         // (b) MAD with PBR F0 (0.04, 0.04, 0.04, 0) -> MUST NOT patch

@@ -215,18 +215,20 @@ internal static class IconSetDxbcPatcher
         for (uint c = 0; c < chunkCount; c++)
         {
             int chunkOff = BitConverter.ToInt32(dxbc, 32 + (int)c * 4);
-            if (chunkOff < 32 || chunkOff + 16 > dxbc.Length) continue;
+            if (chunkOff < 32 + chunkCount * 4 || chunkOff > dxbc.Length - 16) continue;
             bool isShex = dxbc[chunkOff] == 'S' && dxbc[chunkOff + 1] == 'H' &&
                           ((dxbc[chunkOff + 2] == 'E' && dxbc[chunkOff + 3] == 'X') ||
                            (dxbc[chunkOff + 2] == 'D' && dxbc[chunkOff + 3] == 'R'));
             if (!isShex) continue;
 
             int start = chunkOff + 8;
+            int chunkSize = BitConverter.ToInt32(dxbc, chunkOff + 4);
+            if (chunkSize < 8 || chunkSize > dxbc.Length - start) continue;
             uint verToken = BitConverter.ToUInt32(dxbc, start);
             uint progType = (verToken >> 16) & 0xFFFF; // 0 = PixelShader, 1 = VertexShader
             uint totalDwords = BitConverter.ToUInt32(dxbc, start + 4);
             if (progType == 0 && !allowPixelShader) continue;
-            if (totalDwords < 2 || start + (long)totalDwords * 4 > dxbc.Length) continue;
+            if (totalDwords < 2 || totalDwords > chunkSize / 4) continue;
 
             int dwordPos = 2;
             while (dwordPos < totalDwords)
@@ -235,13 +237,14 @@ internal static class IconSetDxbcPatcher
                 uint opcode = opToken & 0x7FF;
                 bool saturated = ((opToken >> 13) & 1) != 0;
                 int instLen = (int)((opToken >> 24) & 0x7F);
-                if (opcode == 0x6B) // D3D10_SB_OPCODE_CUSTOMDATA
+                if (opcode == 0x35) // D3D10_SB_OPCODE_CUSTOMDATA
                 {
                     if (dwordPos + 1 >= totalDwords) break;
                     instLen = (int)BitConverter.ToUInt32(dxbc, start + (dwordPos + 1) * 4);
+                    if (instLen < 2) break;
                 }
 
-                if (instLen <= 0 || dwordPos + instLen > totalDwords) break;
+                if (instLen <= 0 || instLen > totalDwords - dwordPos) break;
 
                 // D3D10_SB_OPCODE_MAD = 0x32 (50), D3D10_SB_OPCODE_MUL = 0x38 (56)
                 if ((opcode == 50 || opcode == 56) && !saturated)
@@ -383,9 +386,8 @@ internal static class IconSetDxbcPatcher
 
             int blobLen = BitConverter.ToInt32(shaderObj, pos);
             int blobStart = pos + 4;
-            int alignedBlobLen = (blobLen + 3) & ~3;
-            if (blobLen <= 0 || blobStart + blobLen > shaderObj.Length) continue;
-            int tailStart = Math.Min(shaderObj.Length, blobStart + alignedBlobLen);
+            if (blobLen <= 0 || blobLen > shaderObj.Length - blobStart) continue;
+            int tailStart = (int)Math.Min(shaderObj.Length, blobStart + ((blobLen + 3L) & ~3L));
 
             // Validate D3D11 platform 0 chunk ranges
             if (offsets[0].Length == 0 || offsets[0].Length != compLens[0].Length || offsets[0].Length != decompLens[0].Length)
@@ -396,12 +398,17 @@ internal static class IconSetDxbcPatcher
             var newOffsets = new uint[platformCount][];
             var newCompLens = new uint[platformCount][];
             var newDecompLens = new uint[platformCount][];
-            using var newBlob = new MemoryStream(blobLen * 2);
+            using var newBlob = new MemoryStream(blobLen);
 
             bool valid = true;
             for (int p = 0; p < platformCount; p++)
             {
                 int chunkCount = offsets[p].Length;
+                if (chunkCount != compLens[p].Length || chunkCount != decompLens[p].Length)
+                {
+                    valid = false;
+                    break;
+                }
                 newOffsets[p] = new uint[chunkCount];
                 newCompLens[p] = new uint[chunkCount];
                 newDecompLens[p] = new uint[chunkCount];
@@ -411,7 +418,7 @@ internal static class IconSetDxbcPatcher
                     int cOff = (int)offsets[p][c];
                     int cLen = (int)compLens[p][c];
                     int dLen = (int)decompLens[p][c];
-                    if (cOff < 0 || cLen <= 0 || dLen <= 0 || cOff + cLen > blobLen || dLen > 32 * 1024 * 1024)
+                    if (cOff < 0 || cLen <= 0 || dLen <= 0 || cOff > blobLen - cLen || dLen > 32 * 1024 * 1024)
                     {
                         valid = false;
                         break;
@@ -437,7 +444,7 @@ internal static class IconSetDxbcPatcher
                             if (decomp[d] == 'D' && decomp[d + 1] == 'X' && decomp[d + 2] == 'B' && decomp[d + 3] == 'C')
                             {
                                 int dxbcLen = BitConverter.ToInt32(decomp, d + 24);
-                                if (dxbcLen > 32 && d + dxbcLen <= decomp.Length)
+                                if (dxbcLen > 32 && dxbcLen <= decomp.Length - d)
                                 {
                                     var dxbc = new byte[dxbcLen];
                                     Buffer.BlockCopy(decomp, d, dxbc, 0, dxbcLen);
@@ -480,6 +487,7 @@ internal static class IconSetDxbcPatcher
 
             if (!valid || totalPatchedOps == 0)
             {
+                totalPatchedOps = 0;
                 return null;
             }
 
