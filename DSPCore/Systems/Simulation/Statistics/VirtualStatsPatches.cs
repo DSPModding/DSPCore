@@ -67,7 +67,7 @@ internal static class VirtualStatsPatches
             if (pool && i.opcode == OpCodes.Ldlen)
             {
                 i.opcode = OpCodes.Call;
-                i.operand = AccessTools.Method(typeof(VirtualStatsPatches), nameof(Length));
+                i.operand = AccessTools.Method(typeof(VirtualStatsRuntime), nameof(VirtualStatsRuntime.ExportLength));
                 hits++;
             }
             pool = i.LoadsField(field);
@@ -75,7 +75,4 @@ internal static class VirtualStatsPatches
         }
         if (hits != 1) throw new InvalidOperationException("Unexpected traffic export length");
     }
-
-    private static int Length(AstroTrafficStat[] pool) => VirtualStatsRuntime.Active.Count > 0 && ReferenceEquals(pool, VirtualStatsRuntime.Owner?.traffic.factoryTrafficPool)
-        ? VirtualStatsRuntime.Start : pool.Length;
 }

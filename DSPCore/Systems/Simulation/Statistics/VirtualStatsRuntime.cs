@@ -114,6 +114,10 @@ internal sealed class VirtualStatsRuntime : IOptionalSaveHandler
         }
     }
 
+    // Removing the last source clears its slot but leaves the expanded array allocated.
+    internal static int ExportLength(AstroTrafficStat[] pool) =>
+        ReferenceEquals(pool, Owner?.traffic.factoryTrafficPool) ? Start : pool.Length;
+
     internal static void Attach(GameStatData stats)
     {
         if (ReferenceEquals(Owner, stats)) return;

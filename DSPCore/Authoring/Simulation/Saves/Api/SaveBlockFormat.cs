@@ -33,6 +33,7 @@ public static class SaveBlockFormat
         if (blocks == null) throw new ArgumentNullException(nameof(blocks));
 
         SaveBlock[] blockList = blocks is SaveBlock[] array ? array : new List<SaveBlock>(blocks).ToArray();
+        ValidateBlockCount(blockList.Length);
         for (int i = 0; i < blockList.Length; i++)
         {
             SaveBlock block = blockList[i];
@@ -59,6 +60,7 @@ public static class SaveBlockFormat
         if (writer == null) throw new ArgumentNullException(nameof(writer));
         if (blocks == null) throw new ArgumentNullException(nameof(blocks));
 
+        ValidateBlockCount(blocks.Length);
         for (int i = 0; i < blocks.Length; i++)
         {
             (string tag, Action<BinaryWriter> write) = blocks[i];
@@ -95,10 +97,7 @@ public static class SaveBlockFormat
         }
 
         int count = reader.ReadInt32();
-        if (count < 0 || count > MaximumSaveBlockCount)
-        {
-            throw new InvalidDataException($"存档块数量无效：{count}。");
-        }
+        ValidateBlockCount(count);
 
         for (int i = 0; i < count; i++)
         {
@@ -276,6 +275,12 @@ public static class SaveBlockFormat
 
     internal static byte[] ReadPayload(BinaryReader reader) => ReadExact(reader, null, ReadLength(reader, null));
 
+    private static void ValidateBlockCount(int count)
+    {
+        if (count < 0 || count > MaximumSaveBlockCount)
+            throw new InvalidDataException($"存档块数量无效：{count}。");
+    }
+
     private static void ValidateWriteBlock(string? tag, Action<BinaryWriter>? write, string parameterName)
     {
         if (string.IsNullOrEmpty(tag))
@@ -391,10 +396,7 @@ public static class SaveBlockFormat
         try
         {
             int count = reader.ReadInt32();
-            if (count < 0 || count > MaximumSaveBlockCount)
-            {
-                throw new InvalidDataException($"存档块数量无效：{count}。");
-            }
+            ValidateBlockCount(count);
 
             for (int i = 0; i < count; i++)
             {

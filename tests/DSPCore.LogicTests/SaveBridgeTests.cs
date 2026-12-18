@@ -129,6 +129,33 @@ internal static partial class Program
         GlobalSaveRuntime.Initialize();
         Equal(9, first.Value, "temporarily missing mod retains last good block");
         Equal(22, second.Value, "failed exporter retains last good block");
+        first.FailImport = true;
+        GlobalSaveRuntime.Initialize();
+        second.FailExport = false;
+        second.Value = 45;
+        GlobalSaveRuntime.Save();
+        first.FailImport = false;
+        GlobalSaveRuntime.Initialize();
+        Equal(9, first.Value, "failed importer cannot overwrite its own block with defaults");
+        Equal(45, second.Value, "other blocks remain writable");
+
+        var path = GlobalSaveRuntime.CreateOverview().Path;
+        var valid = File.ReadAllBytes(path);
+        var newer = (byte[])valid.Clone();
+        newer[4]++;
+        foreach (var invalid in new[] { valid[..^1], newer, valid[..8].Concat(BitConverter.GetBytes(-1)).ToArray() })
+        {
+            File.WriteAllBytes(path, invalid);
+            GlobalSaveRuntime.Initialize();
+            GlobalSaveRuntime.Save();
+            True(File.ReadAllBytes(path).SequenceEqual(invalid), "failed global load preserves original file");
+        }
+        File.WriteAllBytes(path, valid);
+        GlobalSaveRuntime.Initialize();
+        first.Value = 33;
+        GlobalSaveRuntime.Save();
+        GlobalSaveRuntime.Initialize();
+        Equal(33, first.Value, "successful reload re-enables saving");
     }
 
     private static void SaveSchemaValidation()
@@ -152,6 +179,19 @@ internal static partial class Program
         handler.Import(reader);
         Equal("first", state.Left.Label, "same type can appear in sibling fields");
         Equal("second", state.Right.Label, "second nested object round-trips");
+
+        const int tooMany = SaveBlockFormat.MaximumSaveBlockCount + 1;
+        foreach (Action write in new Action[]
+        {
+            () => SaveBlockFormat.WriteBlocks(writer, Enumerable.Repeat(new SaveBlock("x", _ => { }, _ => { }), tooMany)),
+            () => writer.WriteBlocks(Enumerable.Repeat(("x", (Action<BinaryWriter>)(_ => { })), tooMany).ToArray())
+        })
+        {
+            buffer.SetLength(0);
+            try { write(); throw new InvalidOperationException("Expected block count rejection."); }
+            catch (InvalidDataException) { }
+            Equal(0L, buffer.Length, "unreadable block list rejected before writing header");
+        }
 
         foreach (var length in new[] { -1, 5, int.MaxValue })
         {

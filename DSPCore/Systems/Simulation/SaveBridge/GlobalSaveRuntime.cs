@@ -14,6 +14,8 @@ internal static class GlobalSaveRuntime
     private static readonly Encoding Utf8 = new UTF8Encoding();
     private static readonly Dictionary<string, byte[]> Blocks = new(StringComparer.Ordinal);
     private static bool loaded;
+    private static bool loadFailed;
+    private static readonly HashSet<string> FailedImports = new(StringComparer.Ordinal);
 
     public static void Initialize()
     {
@@ -43,6 +45,7 @@ internal static class GlobalSaveRuntime
 
     public static void Save()
     {
+        if (!loaded || loadFailed) return;
         var registrations = OrderedRegistrations().ToArray();
         var path = GetPath();
         try
@@ -51,6 +54,7 @@ internal static class GlobalSaveRuntime
             var writtenBlocks = new Dictionary<string, byte[]>(Blocks, StringComparer.Ordinal);
             foreach (var registration in registrations)
             {
+                if (FailedImports.Contains(registration.ModGuid)) continue;
                 try
                 {
                     using var buffer = new MemoryStream();
@@ -139,6 +143,8 @@ internal static class GlobalSaveRuntime
     private static void Load()
     {
         loaded = true;
+        loadFailed = false;
+        FailedImports.Clear();
         Blocks.Clear();
         var path = GetPath();
         if (!File.Exists(path))
@@ -156,22 +162,25 @@ internal static class GlobalSaveRuntime
             }
 
             var version = reader.ReadInt32();
-            if (version > SaveFileVersion)
+            if (version != SaveFileVersion)
             {
-                DspCore.Logger?.LogWarning($"DSPCore global save version {version} is newer than runtime version {SaveFileVersion}.");
+                throw new InvalidDataException($"Unsupported DSPCore global save version {version}.");
             }
 
             var count = reader.ReadInt32();
+            if (count < 0) throw new InvalidDataException("Negative global save block count.");
             for (var i = 0; i < count; i++)
             {
                 var modGuid = reader.ReadString();
-                Blocks[modGuid] = SaveBlockFormat.ReadPayload(reader);
+                Blocks.Add(modGuid, SaveBlockFormat.ReadPayload(reader));
             }
+            if (stream.Position != stream.Length) throw new InvalidDataException("Unexpected trailing global save data.");
         }
         catch (Exception ex)
         {
+            loadFailed = true;
             DspCore.Errors.ReportException("DSPCore.GlobalSaveRuntime", ex);
-            DspCore.Logger?.LogError($"DSPCore global save load failed: {ex}");
+            DspCore.Logger?.LogError($"DSPCore global save load failed. Keeping the original file. {ex}");
             Blocks.Clear();
         }
     }
@@ -189,9 +198,11 @@ internal static class GlobalSaveRuntime
             using var stream = new MemoryStream(data);
             using var reader = new BinaryReader(stream, Utf8);
             registration.Handler.Import(reader);
+            FailedImports.Remove(registration.ModGuid);
         }
         catch (Exception ex)
         {
+            FailedImports.Add(registration.ModGuid);
             DspCore.Errors.ReportException(registration.ModGuid, ex);
             DspCore.Logger?.LogError($"{registration.ModGuid} global save import failed: {ex}");
             SafeInitialize(registration);

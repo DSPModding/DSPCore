@@ -300,7 +300,7 @@ $simulation = @(
     'DysonSphere BeforeGameTick MegaEnergyPatches Generation Contribution 1',
     'DysonSphere get_energyDFHivesDebuffCoef MegaEnergyPatches Breakdown Swarm 1',
     'UIDEPowerDesc UpdateUI MegaEnergyPatches Display Swarm 1',
-    'TrafficStatistics Export VirtualStatsPatches Traffic Length 1',
+    'TrafficStatistics Export VirtualStatsPatches Traffic ExportLength 1',
     'AstroItemProductionStatPlan TrackingTarget VirtualStatsView TrackProduction TrackingId 5',
     'AstroStorageStatPlan TrackingTarget VirtualStatsView TrackStorage TrackingId 5',
     'UIReferenceSpeedTip SetTip VirtualStatsView Tip AddSpeeds 1')

@@ -54,6 +54,8 @@ internal static partial class Program
         VirtualStats.Unregister(first.SourceKey);
         VirtualStats.Unregister(middle.SourceKey);
         Equal(0, VirtualStats.GetAll().Count, "empty declaration list");
+        Equal(8, VirtualStatsRuntime.ExportLength(traffic), "empty virtual tail stays out of vanilla saves");
+        Equal(11, VirtualStatsRuntime.ExportLength(new AstroTrafficStat[11]), "foreign pool retains its length");
         VirtualStatsRuntime.Detach(stats);
         stats = AttachStats();
         Equal(0, VirtualStatsRuntime.Active.Count, "removed sources stay absent in next save");
