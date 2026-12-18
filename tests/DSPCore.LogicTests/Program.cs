@@ -1014,6 +1014,8 @@ internal static partial class Program
         Equal(1, createdGalaxySystems.Count, "ensure galaxy is idempotent for galaxy systems");
         Equal(2, createdStarSystems.Count, "ensure galaxy is idempotent for star systems");
 
+        GalaxySystems.RegisterGalaxy<BrokenExportSystem>("broken", "other");
+        GalaxyLifecycleRuntime.EnsureGalaxy(galaxy);
         galaxySystem.ExportValue = 101;
         createdStarSystems[0].ExportValue = 201;
         createdStarSystems[1].ExportValue = 202;
@@ -1886,6 +1888,11 @@ internal static partial class Program
         {
             Events.Add("post:" + time);
         }
+    }
+
+    private sealed class BrokenExportSystem : CoreGalaxySystem
+    {
+        public override void Export(BinaryWriter writer) => throw new IOException("broken galaxy export");
     }
 
     private sealed class TestGalaxySystem : CoreGalaxySystem

@@ -562,13 +562,8 @@ internal static class EntityLifecycleRuntime
             {
                 foreach (var item in planetPair.Value.GetAllForExport())
                 {
-                    using var stream = new MemoryStream();
-                    using (var blockWriter = new BinaryWriter(stream))
-                    {
-                        item.Component.Export(blockWriter);
-                    }
-
-                    records.Add((planetPair.Key, item.EntityId, item.Component.ComponentId, stream.ToArray()));
+                    var data = SaveRuntime.CaptureLifecycleRecord(item.Component.ComponentId, item.Component.Export);
+                    if (data != null) records.Add((planetPair.Key, item.EntityId, item.Component.ComponentId, data));
                 }
             }
 

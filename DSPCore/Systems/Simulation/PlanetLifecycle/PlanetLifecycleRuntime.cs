@@ -440,13 +440,8 @@ internal static class PlanetLifecycleRuntime
             {
                 foreach (var system in planetPair.Value.GetAllForExport())
                 {
-                    using var stream = new MemoryStream();
-                    using (var blockWriter = new BinaryWriter(stream))
-                    {
-                        system.Export(blockWriter);
-                    }
-
-                    records.Add((planetPair.Key, system.SystemId, stream.ToArray()));
+                    var data = SaveRuntime.CaptureLifecycleRecord(system.SystemId, system.Export);
+                    if (data != null) records.Add((planetPair.Key, system.SystemId, data));
                 }
             }
 

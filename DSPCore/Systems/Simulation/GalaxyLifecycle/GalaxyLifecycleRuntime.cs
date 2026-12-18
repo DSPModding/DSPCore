@@ -344,7 +344,8 @@ internal static class GalaxyLifecycleRuntime
                 galaxyRecords = new List<(int, string, byte[])>(GalaxySystems.Count + PendingGalaxy.Count);
                 foreach (var system in GalaxySystems.Values)
                 {
-                    galaxyRecords.Add((0, system.SystemId, CaptureBytes(system.Export)));
+                    var data = SaveRuntime.CaptureLifecycleRecord(system.SystemId, system.Export);
+                    if (data != null) galaxyRecords.Add((0, system.SystemId, data));
                 }
 
                 foreach (var pending in PendingGalaxy)
@@ -357,7 +358,8 @@ internal static class GalaxyLifecycleRuntime
                 {
                     foreach (var system in star.Value.Values)
                     {
-                        starRecords.Add((star.Key, system.SystemId, CaptureBytes(system.Export)));
+                        var data = SaveRuntime.CaptureLifecycleRecord(system.SystemId, system.Export);
+                        if (data != null) starRecords.Add((star.Key, system.SystemId, data));
                     }
                 }
 
@@ -429,17 +431,6 @@ internal static class GalaxyLifecycleRuntime
             if (galaxy != null && ReferenceEquals(galaxy, ensuredGalaxy)) return;
             ClearAllState();
             if (galaxy != null) EnsureGalaxy(galaxy);
-        }
-
-        private static byte[] CaptureBytes(Action<BinaryWriter> export)
-        {
-            using var stream = new MemoryStream();
-            using (var blockWriter = new BinaryWriter(stream))
-            {
-                export(blockWriter);
-            }
-
-            return stream.ToArray();
         }
 
         private static void WriteRecord(BinaryWriter writer, int ownerId, string systemId, byte[] data)

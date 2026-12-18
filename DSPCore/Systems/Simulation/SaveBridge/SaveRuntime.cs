@@ -137,6 +137,23 @@ internal static class SaveRuntime
         }
     }
 
+    // A lifecycle block contains records from many mods. Discard only the failed record.
+    internal static byte[]? CaptureLifecycleRecord(string id, Action<BinaryWriter> export)
+    {
+        try
+        {
+            using var stream = new MemoryStream();
+            using (var writer = new BinaryWriter(stream)) export(writer);
+            return stream.ToArray();
+        }
+        catch (Exception ex)
+        {
+            DspCore.Errors.ReportException(id, ex);
+            DspCore.Logger?.LogError($"{id} save export failed: {ex}");
+            return null;
+        }
+    }
+
     private static void ReportFileError(string operation, Exception ex)
     {
         DspCore.Errors.ReportException("DSPCore.SaveRuntime", ex);
