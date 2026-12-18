@@ -283,6 +283,8 @@ $simulation = @(
     'UIItemTip SetTip RecipeProjectionPatches SetTipTranspiler ResolveRecipeDescription 1',
     'UIPlanetDetail OnPlanetDataSet VeinRuntimePatches PatchPlanetDetailVeinEnumLimit GetActiveVeinTypeCount 1',
     'UIStarDetail OnStarDataSet VeinRuntimePatches PatchStarDetailVeinEnumLimit GetActiveVeinTypeCount 1',
+    'UIPlanetDetail OnPlanetDataSet VeinRuntimePatches PatchPlanetDetailVeinEnumLimit GetMiningItem 2',
+    'UIStarDetail OnStarDataSet VeinRuntimePatches PatchStarDetailVeinEnumLimit GetMiningItem 1',
     'LabComponent InternalUpdateResearch MatrixRuntimePatches InternalUpdateResearchTranspiler ResearchSpeedLimit 1',
     'LabComponent UpdateOutputToNext MatrixRuntimePatches UpdateOutputToNextTranspiler TransferMatrixToNext 1',
     'LabComponent InternalUpdateAssemble MatrixRuntimePatches InternalUpdateAssembleTranspiler ProductShaderSlot 1',

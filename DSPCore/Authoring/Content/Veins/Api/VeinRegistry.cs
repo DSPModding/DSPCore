@@ -17,8 +17,6 @@ public sealed class VeinRegistry
     public const int MaxVeinId = 63;
 
     private readonly object sync = new();
-    private readonly List<VeinDescriptor> ordered = new();
-    private readonly Dictionary<string, VeinDescriptor> byKey = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> resolvedIds = new(StringComparer.Ordinal);
     private readonly Dictionary<int, VeinDescriptor> byResolvedId = new();
     private volatile int publishedTypeCount = VanillaVeinTypeCount;
@@ -51,22 +49,23 @@ public sealed class VeinRegistry
                     throw new InvalidOperationException(FormatFixedConflict(claimedId, otherKey, key));
             }
 
-            if (!byKey.ContainsKey(key) && ordered.Count >= MaxVeinId - VanillaVeinTypeCount + 1)
-                throw new InvalidOperationException($"No available vein slot for {key}.");
-
-            if (byKey.ContainsKey(key))
+            // 已返回的编号可能已写入星球主题。后来的期望编号只从空槽中选择。
+            resolvedIds.TryGetValue(key, out int previous);
+            int slot = descriptor.FixedVeinId ?? previous;
+            if (!descriptor.FixedVeinId.HasValue && descriptor.PreferredVeinId is int preferred && !byResolvedId.ContainsKey(preferred))
+                slot = preferred;
+            if (slot == 0)
             {
-                int idx = ordered.FindIndex(d => string.Equals(MakeKey(d.OwnerModGuid, d.Id), key, StringComparison.Ordinal));
-                if (idx >= 0) ordered[idx] = descriptor;
-            }
-            else
-            {
-                ordered.Add(descriptor);
+                slot = VanillaVeinTypeCount;
+                while (slot <= MaxVeinId && byResolvedId.ContainsKey(slot)) slot++;
+                if (slot > MaxVeinId) throw new InvalidOperationException($"No available vein slot for {key}.");
             }
 
-            byKey[key] = descriptor;
-            RebuildAllocationsLocked();
-            return resolvedIds[key];
+            if (previous != 0 && previous != slot) byResolvedId.Remove(previous);
+            resolvedIds[key] = slot;
+            byResolvedId[slot] = descriptor;
+            publishedTypeCount = byResolvedId.Keys.Max() + 1;
+            return slot;
         }
     }
 
@@ -89,7 +88,7 @@ public sealed class VeinRegistry
         {
             lock (sync)
             {
-                return ordered.Count > 0;
+                return byResolvedId.Count > 0;
             }
         }
     }
@@ -152,74 +151,10 @@ public sealed class VeinRegistry
     {
         lock (sync)
         {
-            ordered.Clear();
-            byKey.Clear();
             resolvedIds.Clear();
             byResolvedId.Clear();
             publishedTypeCount = VanillaVeinTypeCount;
         }
-    }
-
-    private void RebuildAllocationsLocked()
-    {
-        resolvedIds.Clear();
-        byResolvedId.Clear();
-
-        // 固定 ID 先占位，重复即报错并指出双方归属，不做静默换号。
-        // Fixed IDs claim their slots first; duplicates fail loudly with both owners instead of being reassigned.
-        foreach (var d in ordered)
-        {
-            if (d.FixedVeinId is not int fixedId) continue;
-            if (byResolvedId.TryGetValue(fixedId, out var existing))
-            {
-                throw new InvalidOperationException(FormatFixedConflict(
-                    fixedId, MakeKey(existing.OwnerModGuid, existing.Id), MakeKey(d.OwnerModGuid, d.Id)));
-            }
-
-            byResolvedId[fixedId] = d;
-            resolvedIds[MakeKey(d.OwnerModGuid, d.Id)] = fixedId;
-        }
-
-        var unpinned = new List<VeinDescriptor>();
-        foreach (var d in ordered)
-        {
-            if (d.FixedVeinId != null) continue;
-            if (d.PreferredVeinId is int pref && !byResolvedId.ContainsKey(pref))
-            {
-                byResolvedId[pref] = d;
-                resolvedIds[MakeKey(d.OwnerModGuid, d.Id)] = pref;
-            }
-            else
-            {
-                unpinned.Add(d);
-            }
-        }
-
-        int next = VanillaVeinTypeCount;
-        foreach (var d in unpinned)
-        {
-            while (byResolvedId.ContainsKey(next) && next <= MaxVeinId)
-            {
-                next++;
-            }
-
-            if (next > MaxVeinId)
-            {
-                throw new InvalidOperationException($"Exceeded maximum DSPCore custom vein capacity ({MaxVeinId}).");
-            }
-
-            byResolvedId[next] = d;
-            resolvedIds[MakeKey(d.OwnerModGuid, d.Id)] = next;
-            next++;
-        }
-
-        int maxAssigned = VanillaVeinTypeCount - 1;
-        foreach (var assignedId in byResolvedId.Keys)
-        {
-            if (assignedId > maxAssigned) maxAssigned = assignedId;
-        }
-
-        publishedTypeCount = maxAssigned + 1;
     }
 
     private static string FormatFixedConflict(int veinId, string firstKey, string secondKey)

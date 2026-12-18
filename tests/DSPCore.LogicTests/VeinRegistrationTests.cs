@@ -54,6 +54,10 @@ internal static partial class Program
         Reject<ArgumentOutOfRangeException>(() => Veins.AddVein("low", "mod.c", "Low", "L", 1106, new Color32(1, 2, 3, 255), fixedVeinId: 14));
         Reject<ArgumentOutOfRangeException>(() => Veins.AddVein("high", "mod.c", "High", "H", 1107, new Color32(1, 2, 3, 255), fixedVeinId: 64));
 
+        Equal(17, Veins.AddVein("late", "mod.b", "Late", "", 1106, new Color32(1, 2, 3, 255), preferredVeinId: 15),
+            "late preference falls back instead of displacing an automatic allocation");
+        True(Veins.TryGetVeinId("mod.a", "sulfur", out int sulfur) && sulfur == preferredFallback, "theme references stay valid");
+
         // 7. Runtime apply expands LDB.veins and publishes the active enum bound.
         VeinRuntime.Apply();
         True(VeinRuntime.HasCustomVeins, "runtime applied custom veins");
@@ -61,6 +65,8 @@ internal static partial class Program
         var fixedProto = LDB.veins.Select(20);
         True(fixedProto != null && fixedProto.ID == 20, "LDB.veins exposes the fixed vein proto");
         Equal(1101, fixedProto!.MiningItem, "fixed vein proto keeps its mining item");
+        Equal(0, VeinRuntime.GetMiningItem(LDB.veins.Select(19)), "detail panels skip sparse vein ID");
+        Equal(1101, VeinRuntime.GetMiningItem(fixedProto), "detail panels retain the next occupied slot");
 
         // 8. The hot-path counter is lock-free and allocation-free.
         int sink = Veins.GetActiveVeinTypeCount();
