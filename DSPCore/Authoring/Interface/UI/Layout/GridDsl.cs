@@ -195,8 +195,11 @@ public static partial class GridDsl {
             ObjectName = objectName,
             Children = children ?? Array.Empty<LayoutNode>(),
             OnBuilt = onBuilt,
-            RootFactory = (parent, rect) => UiPageLayout.CreateFooterCard(parent, objectName, rect.Top, rect.Width,
-                rect.Height),
+            RootFactory = (parent, rect) => {
+                var footer = UiPageLayout.CreateFooterCard(parent, objectName, rect.Top, rect.Width, rect.Height);
+                footer.anchoredPosition = new Vector2(rect.Left, -rect.Top);
+                return footer;
+            },
         };
     }
 
@@ -587,6 +590,7 @@ public static partial class GridDsl {
                 float cy = cellH / 2f;
                 float x = Math.Max(0f, (cellW - size) / 2f);
                 var btn = wnd.AddImageButton(x, cy, root, proto, objectName).WithSize(size, size);
+                UiRectTransformUtils.NormalizeRectWithMidLeft(btn, x, cy);
                 onBuilt?.Invoke(btn);
             },
         };

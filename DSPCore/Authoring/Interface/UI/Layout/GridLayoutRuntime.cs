@@ -24,7 +24,13 @@ internal static class GridLayoutRuntime {
             rootRect = new(0f, 0f, parent.sizeDelta.x, parent.sizeDelta.y);
         }
 
-        BuildChildren(wnd, parent, rootRect, root.Rows, root.Cols, root.RowGap, root.ColumnGap, root.Children);
+        if (root.RootFactory != null) {
+            root.Build(wnd, parent, rootRect);
+            return;
+        }
+        root.OnBuilt?.Invoke(parent);
+        BuildChildren(wnd, parent, rootRect.Inset(root.Margin).Inset(root.Padding),
+            root.Rows, root.Cols, root.RowGap, root.ColumnGap, root.Children);
     }
 
     public static void BuildChildren(UiWindow wnd, RectTransform parent, LayoutRect rect,

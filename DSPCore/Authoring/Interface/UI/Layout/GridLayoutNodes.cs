@@ -76,7 +76,7 @@ public class LayoutGrid : LayoutNode {
             ? RootFactory(parent, factoryRect)
             : GridLayoutRuntime.CreateContainerRect(ObjectName, parent, outerRect);
         OnBuilt?.Invoke(root);
-        LayoutRect contentRect = new LayoutRect(0f, 0f, outerRect.Width, logicalHeight).Inset(Padding);
+        LayoutRect contentRect = new LayoutRect(0f, 0f, root.rect.width, logicalHeight).Inset(Padding);
         GridLayoutRuntime.BuildChildren(wnd, root, contentRect, Rows, Cols, RowGap, ColumnGap, Children);
         return root;
     }
