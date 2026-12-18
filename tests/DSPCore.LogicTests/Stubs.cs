@@ -255,6 +255,7 @@ public sealed class TechProto : Proto
     public int page => ID >= 2000 ? 1 : 0;
     public TechProto[] preTechArray = [];
     public TechProto[] postTechArray = [];
+    public RecipeProto[] unlockRecipeArray = [];
     public int[] unlockNeedItemArray = [];
 
     private void RescurCalcUnlockNeedItems(TechProto tech, int[] visited, int[] totals)

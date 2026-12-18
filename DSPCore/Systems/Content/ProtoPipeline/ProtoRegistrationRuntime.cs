@@ -88,7 +88,9 @@ internal static class ProtoRegistrationRuntime
         var registered = new HashSet<object>();
         foreach (var entry in DspCore.ProtoRegistration.GetAll())
         {
-            if (entry.Proto != null) registered.Add(entry.Proto);
+            if (entry.Proto == null || !registered.Add(entry.Proto)) continue;
+            if (entry.Proto is RecipeProto recipe) NormalizeRecipeForPreload(recipe);
+            if (entry.Proto is TechProto tech) NormalizeTechForPreload(tech);
         }
 
         PreloadOptionalLdbSet("milestones", registered);
@@ -258,6 +260,10 @@ internal static class ProtoRegistrationRuntime
             }
         }
 
+        // ItemProto.FindRecipes and FindPreTech scan other protos before their own Preload runs.
+        foreach (var recipe in recipes) NormalizeRecipeForPreload(recipe);
+        foreach (var tech in techs) NormalizeTechForPreload(tech);
+
         var itemIndices = IndexById(LDB.items?.dataArray);
         var registeredItemIds = new HashSet<int>();
         foreach (var item in items)
@@ -285,7 +291,6 @@ internal static class ProtoRegistrationRuntime
         var recipeIndices = IndexById(LDB.recipes?.dataArray);
         foreach (var recipe in recipes)
         {
-            NormalizeRecipeForPreload(recipe);
             recipeIndices.TryGetValue(recipe.ID, out var index);
             SafePreloadWithIndex(recipe, index);
         }
@@ -329,7 +334,6 @@ internal static class ProtoRegistrationRuntime
 
         foreach (var tech in techs)
         {
-            NormalizeTechForPreload(tech);
             SafePreload(tech, "Preload");
         }
 
@@ -404,9 +408,18 @@ internal static class ProtoRegistrationRuntime
 
         var children = new Dictionary<TechProto, List<TechProto>>();
         var parents = new List<TechProto>();
+        var unlocks = new List<RecipeProto>();
         foreach (var tech in techs)
         {
             if (tech == null) continue;
+            // Vanilla techs do not run Preload2 again after mods attach recipes.
+            unlocks.Clear();
+            foreach (int id in tech.UnlockRecipes ?? Array.Empty<int>())
+            {
+                if (LDB.recipes?.Select(id) is { } recipe) unlocks.Add(recipe);
+            }
+            if (tech.unlockRecipeArray == null || !unlocks.SequenceEqual(tech.unlockRecipeArray)) tech.unlockRecipeArray = unlocks.ToArray();
+
             parents.Clear();
             foreach (int id in tech.PreTechs ?? Array.Empty<int>())
             {
@@ -431,7 +444,7 @@ internal static class ProtoRegistrationRuntime
             }
         }
 
-        // 原版递归会遍历显式和隐式前置。复用工作数组，只刷新依赖消耗，保留已有图标、配方和属性覆盖。
+        // 原版递归会遍历显式和隐式前置。复用工作数组，只刷新依赖消耗，保留已有图标和属性覆盖。
         var method = AccessTools.Method(typeof(TechProto), "RescurCalcUnlockNeedItems")
             ?? throw new MissingMethodException(nameof(TechProto), "RescurCalcUnlockNeedItems");
         var calculate = (Action<TechProto, TechProto, int[], int[]>)method.CreateDelegate(typeof(Action<TechProto, TechProto, int[], int[]>));
