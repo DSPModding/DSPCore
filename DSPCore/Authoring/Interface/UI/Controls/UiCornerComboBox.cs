@@ -34,7 +34,7 @@ public class UiCornerComboBox : MonoBehaviour {
     }
 
     public static UiCornerComboBox CreateComboBox(float x, float y, RectTransform parent) {
-        var gameObject = Instantiate(_baseObject);
+        var gameObject = Instantiate(_baseObject, parent, false);
         gameObject.name = "dspcore-corner-combo-box";
         gameObject.SetActive(true);
         var cb = gameObject.AddComponent<UiCornerComboBox>();
@@ -59,7 +59,7 @@ public class UiCornerComboBox : MonoBehaviour {
             text.fontSize = size;
         }
 
-        _comboBox.m_ListItemRes.GetComponentInChildren<Text>().fontSize = size;
+        _comboBox.m_ListItemRes.GetComponentInChildren<Text>(true).fontSize = size;
     }
 
     public void SetItems(params string[] items) {
@@ -72,10 +72,14 @@ public class UiCornerComboBox : MonoBehaviour {
 
     public void UpdateLabelText() {
         var textComp = _comboBox.transform.Find("Main Button")?.GetComponentInChildren<Text>();
-        if (textComp) textComp.text = _comboBox.Items[_comboBox.itemIndex];
+        int index = _comboBox.itemIndex;
+        if (textComp) textComp.text = (uint)index < (uint)_comboBox.Items.Count ? _comboBox.Items[index] : string.Empty;
     }
 
-    public void SetIndex(int index) => _comboBox.itemIndex = index;
+    public void SetIndex(int index) {
+        _comboBox.InitItemIndexSelf = false;
+        _comboBox.itemIndex = index;
+    }
 
     public void SetSize(float width, float height) {
         _rectTrans.sizeDelta = new(width > 0f ? width : _rectTrans.sizeDelta.x,
@@ -90,9 +94,9 @@ public class UiCornerComboBox : MonoBehaviour {
 
     public void SetConfigEntry(ConfigEntry<int> config) {
         if (_selChanged != null) OnSelChanged -= _selChanged;
-        if (_configChanged != null) config.SettingChanged -= _configChanged;
+        if (_configChanged != null) _config.SettingChanged -= _configChanged;
 
-        _comboBox.itemIndex = config.Value;
+        SetIndex(config.Value);
         _config = config;
         _selChanged = value => config.Value = value;
         OnSelChanged += _selChanged;

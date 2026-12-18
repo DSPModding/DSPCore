@@ -73,7 +73,7 @@ public class UiCheckButton : MonoBehaviour {
     }
 
     public static UiCheckButton CreateCheckButton(float x, float y, RectTransform parent, int fontSize = 15) {
-        var go = Instantiate(_baseObject);
+        var go = Instantiate(_baseObject, parent, false);
         go.name = "dspcore-check-button";
         go.SetActive(true);
         var cb = go.AddComponent<UiCheckButton>();
@@ -118,10 +118,11 @@ public class UiCheckButton : MonoBehaviour {
 
     public void SetConfigEntry(ConfigEntry<bool> config) {
         if (_checkedChanged != null) OnChecked -= _checkedChanged;
-        if (_configChanged != null) config.SettingChanged -= _configChanged;
+        if (_configChanged != null) _config.SettingChanged -= _configChanged;
 
         _config = config;
-        _checkedChanged = () => config.Value = !config.Value;
+        Checked = config.Value;
+        _checkedChanged = () => config.Value = Checked;
         OnChecked += _checkedChanged;
         _configChanged = (_, _) => Checked = config.Value;
         config.SettingChanged += _configChanged;

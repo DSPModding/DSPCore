@@ -42,11 +42,11 @@ public partial class UiWindow : ManualBehaviour {
         var go = Instantiate(UIRoot.instance.uiGame.inserterWindow.gameObject);
         go.SetActive(false);
         go.name = "dspcore-ui-window";
-        Destroy(go.GetComponent<UIInserterWindow>());
+        DestroyImmediate(go.GetComponent<UIInserterWindow>());
         for (var i = go.transform.childCount - 1; i >= 0; i--) {
             var child = go.transform.GetChild(i).gameObject;
             if (child.name != "panel-bg" && child.name != "shadow") {
-                Destroy(child);
+                DestroyImmediate(child);
             }
         }
 
@@ -62,7 +62,7 @@ public partial class UiWindow : ManualBehaviour {
         UiWindow win = go.AddComponent<T>();
         if (!win) return null;
 
-        var btn = go.transform.Find("panel-bg")?.gameObject.GetComponentInChildren<Button>();
+        var btn = go.transform.Find("panel-bg")?.gameObject.GetComponentInChildren<Button>(true);
         if (btn) btn.onClick.AddListener(win._Close);
 
         win.SetTitle(title);
@@ -101,6 +101,8 @@ public partial class UiWindow : ManualBehaviour {
         //todo: 英文会超出左边界
         var txt = gameObject.transform.Find("panel-bg/title-text")?.gameObject.GetComponent<Text>();
         if (txt) {
+            var localizer = txt.GetComponent<Localizer>();
+            if (localizer) localizer.enabled = false;
             txt.text = title.Translate();
         }
     }
@@ -131,7 +133,7 @@ public partial class UiWindow : ManualBehaviour {
     public static Text AddText(float x, float y, RectTransform parent, string label, int fontSize = 15,
         string objName = "label") {
         var src = UIRoot.instance.uiGame.assemblerWindow.stateText;
-        var txt = Instantiate(src);
+        var txt = Instantiate(src, parent, false);
         txt.gameObject.name = objName;
         txt.text = label.Translate();
         txt.color = new(1f, 1f, 1f, 0.4f);
@@ -154,7 +156,7 @@ public partial class UiWindow : ManualBehaviour {
     public static UIButton AddTipsButton(float x, float y, RectTransform parent, string tipTitle, string tipContent,
         string objName = "tips-button") {
         var src = UIRoot.instance.galaxySelect.sandboxToggle.gameObject.transform.parent.Find("tip-button");
-        var dst = Instantiate(src);
+        var dst = Instantiate(src, parent, false);
         dst.gameObject.name = objName;
         var btn = dst.GetComponent<UIButton>();
         NormalizeRectWithMidLeft(btn, x, y, parent);
@@ -192,7 +194,7 @@ public partial class UiWindow : ManualBehaviour {
     public UIButton AddButton(float x, float y, float width, RectTransform parent, string text = "", int fontSize = 16,
         string objName = "button", UnityAction onClick = null) {
         var panel = UIRoot.instance.uiGame.statWindow.performancePanelUI;
-        var btn = Instantiate(panel.cpuActiveButton);
+        var btn = Instantiate(panel.cpuActiveButton, parent, false);
         btn.gameObject.name = objName;
         var rect = NormalizeRectWithMidLeft(btn, x, y, parent);
         rect.sizeDelta = new(width, rect.sizeDelta.y);

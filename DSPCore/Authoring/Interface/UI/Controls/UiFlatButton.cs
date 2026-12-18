@@ -21,6 +21,7 @@ public class UiFlatButton : MonoBehaviour {
         if (_baseObject) return;
         var panel = UIRoot.instance.uiGame.dysonEditor.controlPanel.hierarchy.layerPanel;
         var go = Instantiate(panel.layerButtons[0].gameObject);
+        go.SetActive(false);
         var btn = go.GetComponent<UIButton>();
         btn.gameObject.name = "dspcore-flat-button";
         btn.highlighted = false;
@@ -54,7 +55,7 @@ public class UiFlatButton : MonoBehaviour {
     /// </summary>
     public static UiFlatButton CreateFlatButton(float x, float y, RectTransform parent, int fontSize,
         Action<int> onClick = null) {
-        var go = Instantiate(_baseObject);
+        var go = Instantiate(_baseObject, parent, false);
         go.name = "dspcore-flat-button";
         go.SetActive(true);
         var cb = go.AddComponent<UiFlatButton>();

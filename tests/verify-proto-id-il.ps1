@@ -62,6 +62,7 @@ try {
     Assert-IL 'Recipe description getter' (Get-MethodIL UIItemTip SetTip) 'RecipeProto::get_description'
     Assert-IL 'Recipe entry vanilla cap' (Get-MethodIL UIRecipeEntry SetRecipe) 'RecipeProto::Results.*ldc.i4.7.*RecipeProto::Items.*ldc.i4.7'
     Assert-IL 'Replicator selected recipe' (Get-MethodIL UIReplicatorWindow OnSelectedRecipeChange) 'RecipeProto UIReplicatorWindow::selectedRecipe'
+    Assert-IL 'Combo startup can reset selection' (Get-MethodIL UIComboBox Start) 'InitItemIndexSelf.*StartItemIndex.*set_itemIndex'
     Assert-IL 'Combo dropdown lifecycle' (Get-MethodIL UIComboBox SetState) 'm_DropDownList.*get_isDroppedDown'
     foreach ($name in 'Planet','Star') {
         Assert-IL "$name vein count" (Get-MethodIL "UI${name}Detail" "On${name}DataSet") 'ldc.i4.s 15\n[^\n]*blt'
@@ -205,7 +206,17 @@ try {
     $legacy = @($plugin.AssemblyReferences | Where-Object { $_.Name -match 'Nebula|CommonAPI|LDBTool|DSPModSave|BuildBarTool' })
     if ($legacy.Count) { throw "Unexpected core assembly references: $legacy" }
     Write-Output '[PASS] DSPCore assembly has no Nebula or legacy framework reference'
-    foreach ($spec in 'MegaStructureUi Editor Receiver Starmap','LogisticsRuntime BeginShip ClampStepSpeed ResolveTripEnergy',
+    foreach ($class in 'UiComboBox','UiCornerComboBox') {
+        $set = $plugin.GetType("DSPCore.$class").Methods | Where-Object Name -eq 'SetIndex'
+        $ops = ($set.Body.Instructions | ForEach-Object ToString) -join "`n"
+        Assert-IL "$class preserves explicit selection" $ops 'ldc.i4.0.*stfld .*::InitItemIndexSelf.*::set_itemIndex'
+    }
+    foreach ($class in 'UiCheckButton','UiCornerComboBox') {
+        $bind = $plugin.GetType("DSPCore.$class").Methods | Where-Object Name -eq 'SetConfigEntry'
+        $ops = ($bind.Body.Instructions | ForEach-Object ToString) -join "`n"
+        Assert-IL "$class unbinds the previous entry" $ops 'ldfld [^\n]+::_config\n.*remove_SettingChanged.*stfld [^\n]+::_config\n'
+    }
+    foreach ($spec in 'UiWindowManager UpdateAllWindows','MegaStructureUi Editor Receiver Starmap','LogisticsRuntime BeginShip ClampStepSpeed ResolveTripEnergy',
         'StellarVirtualMapping TransformVertices NeedsVirtualMapping ComputeRelativePosition GetDysonSphere','VirtualMappedMesh Draw',
         'MegaEnergyPatches Before Tick Galaxy Contribution','MegaAmmoPatches Silo Ejector','ReceiverPatches Request Insert',
         'VirtualStatsRuntime Physical','VirtualStatsPatches Count','MegaStructureRuntime At Product CanReceive') {

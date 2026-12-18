@@ -31,7 +31,7 @@ public class UiComboBox : MonoBehaviour {
         cbctrl.Items.Clear();
         cbctrl.UpdateItems();
         if (fontSource) {
-            var txtComp = cbctrl.m_ListItemRes.GetComponentInChildren<Text>();
+            var txtComp = cbctrl.m_ListItemRes.GetComponentInChildren<Text>(true);
             if (txtComp) {
                 txtComp.font = fontSource.font;
                 txtComp.fontSize = fontSource.fontSize;
@@ -50,7 +50,7 @@ public class UiComboBox : MonoBehaviour {
     }
 
     public static UiComboBox CreateComboBox(float x, float y, RectTransform parent) {
-        var gameObject = Instantiate(_baseObject);
+        var gameObject = Instantiate(_baseObject, parent, false);
         gameObject.name = "dspcore-combo-box";
         gameObject.SetActive(true);
         var cb = gameObject.AddComponent<UiComboBox>();
@@ -78,7 +78,7 @@ public class UiComboBox : MonoBehaviour {
             text.fontSize = size;
         }
 
-        _comboBox.m_ListItemRes.GetComponentInChildren<Text>().fontSize = size;
+        _comboBox.m_ListItemRes.GetComponentInChildren<Text>(true).fontSize = size;
         var txtComp = _comboBox.transform.Find("Main Button")?.GetComponentInChildren<Text>();
         if (txtComp) txtComp.fontSize = size;
         UpdateComboBoxPosition();
@@ -119,7 +119,11 @@ public class UiComboBox : MonoBehaviour {
         return this;
     }
 
-    public void SetIndex(int index) => _comboBox.itemIndex = index;
+    public void SetIndex(int index) {
+        // Vanilla Start otherwise overwrites explicit selections and raises a change event.
+        _comboBox.InitItemIndexSelf = false;
+        _comboBox.itemIndex = index;
+    }
 
     public void SetSize(float width, float height) {
         var rtrans = (RectTransform)_comboBox.transform;
@@ -153,7 +157,7 @@ public class UiComboBox : MonoBehaviour {
 
     public void SetConfigEntry(ConfigEntry<int> config) {
         UnbindAll();
-        _comboBox.itemIndex = config.Value;
+        SetIndex(config.Value);
         _config = config;
         _selChanged = value => config.Value = value;
         OnSelChanged += _selChanged;
@@ -168,7 +172,7 @@ public class UiComboBox : MonoBehaviour {
     public void SetOptionEntry(OptionEntry<int> option, Action<int> onChanged = null) {
         UnbindAll();
         if (option == null) return;
-        _comboBox.itemIndex = option.Value;
+        SetIndex(option.Value);
         _selChanged = value => option.Value = value;
         OnSelChanged += _selChanged;
         Action<int> listener = value => {
@@ -192,7 +196,7 @@ public class UiComboBox : MonoBehaviour {
             int idx = Array.IndexOf(values, v);
             return idx >= 0 ? idx : 0;
         }
-        _comboBox.itemIndex = IndexOf(option.Value);
+        SetIndex(IndexOf(option.Value));
         _selChanged = index => {
             if (index >= 0 && index < values.Length) option.Value = values[index];
         };

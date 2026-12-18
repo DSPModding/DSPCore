@@ -10,6 +10,8 @@ namespace DSPCore;
 public abstract class UiWindowManager
 {
     private static readonly List<ManualBehaviour> Windows = new(4);
+    // Window callbacks may create or destroy windows during iteration.
+    private static ManualBehaviour[] snapshot = System.Array.Empty<ManualBehaviour>();
 
     /// <summary>
     /// 指示当前窗口集合是否已接入 UIRoot 生命周期。
@@ -42,6 +44,7 @@ public abstract class UiWindowManager
         if (win)
         {
             Windows.Add(win);
+            snapshot = Windows.ToArray();
         }
 
         return win;
@@ -58,7 +61,7 @@ public abstract class UiWindowManager
             return;
         }
 
-        Windows.Remove(win);
+        if (Windows.Remove(win)) snapshot = Windows.ToArray();
         win._Free();
         win._Destroy();
     }
@@ -71,24 +74,25 @@ public abstract class UiWindowManager
         }
 
         InitBaseObjects();
-        foreach (var win in Windows)
-        {
-            win._Init(win.data);
-        }
-
         Initialized = true;
+        foreach (var win in snapshot)
+        {
+            if (win != null && !win.destroyed) win._Init(win.data);
+        }
     }
 
     internal static void FreeAllWindows()
     {
-        foreach (var win in Windows)
+        Initialized = false;
+        var closing = snapshot;
+        Windows.Clear();
+        snapshot = System.Array.Empty<ManualBehaviour>();
+        foreach (var win in closing)
         {
+            if (win == null || win.destroyed) continue;
             win._Free();
             win._Destroy();
         }
-
-        Windows.Clear();
-        Initialized = false;
     }
 
     internal static void UpdateAllWindows()
@@ -98,17 +102,17 @@ public abstract class UiWindowManager
             return;
         }
 
-        foreach (var win in Windows)
+        foreach (var win in snapshot)
         {
-            win._Update();
+            if (win != null && !win.destroyed) win._Update();
         }
     }
 
     internal static void CloseFunctionalWindows()
     {
-        foreach (var win in Windows)
+        foreach (var win in snapshot)
         {
-            if (win is UiWindow theWin && theWin.IsWindowFunctional())
+            if (win != null && !win.destroyed && win is UiWindow theWin && theWin.IsWindowFunctional())
             {
                 theWin.TryClose();
             }

@@ -62,6 +62,14 @@ internal static class PickerRuntime
     private static PickerRequest? activeRecipeRequest;
     private static PickerRequest? activeSignalRequest;
 
+    internal static void Reset()
+    {
+        BaselineMetrics.Clear();
+        LayoutMetrics.Clear();
+        activeItemRequest = activeRecipeRequest = activeSignalRequest = null;
+        PickerSessionRuntime.Sessions.Reset();
+    }
+
     internal static void OpenItem(Vector2 position, Action<ItemProto> onReturn, bool showLocked, PickerRequest? request)
     {
         var picker = UIRoot.instance?.uiGame?.itemPicker;

@@ -110,10 +110,9 @@ public class UiImageButton : MonoBehaviour {
         spriteImage.color = Color.white;
 
         // 直接复用 AddText2 的文本来源，保持亮度、材质和描边表现一致
-        var countText = Instantiate(UIRoot.instance.uiGame.assemblerWindow.stateText);
+        var countText = Instantiate(UIRoot.instance.uiGame.assemblerWindow.stateText, _baseObject.transform, false);
         var countObj = countText.gameObject;
         countObj.name = "countText";
-        countObj.transform.SetParent(_baseObject.transform, false);
         var countRect = countText.rectTransform;
         countRect.anchorMin = new Vector2(1f, 0f);
         countRect.anchorMax = new Vector2(1f, 0f);
@@ -148,7 +147,7 @@ public class UiImageButton : MonoBehaviour {
     public static UiImageButton CreateImageButton(float x, float y, RectTransform parent,
         Proto proto, float width = 40f, float height = 40f,
         string tipTitle = "", string tipContent = "") {
-        var go = Instantiate(_baseObject);
+        var go = Instantiate(_baseObject, parent, false);
         go.name = "dspcore-image-button";
         go.SetActive(true);
 

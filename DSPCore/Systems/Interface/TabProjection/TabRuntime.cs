@@ -13,6 +13,8 @@ internal static class TabRuntime
     private const int SignalPickerCustomTypeOffset = 6;
     private static readonly Dictionary<object, List<TabButtonBinding>> Bindings = new();
 
+    internal static void Reset() => Bindings.Clear();
+
     public static void AttachToItemPicker(UIItemPicker picker)
     {
         if (picker == null) return;

@@ -860,10 +860,9 @@ internal static class OptionPageRuntime
 
     private static void AddButton(RectTransform parent, float x, float y, float width, string text, UnityAction onClick)
     {
-        var button = UnityEngine.Object.Instantiate(UIRoot.instance.uiGame.statWindow.performancePanelUI.cpuActiveButton);
+        var button = UnityEngine.Object.Instantiate(UIRoot.instance.uiGame.statWindow.performancePanelUI.cpuActiveButton, parent, false);
         button.gameObject.name = "dspcore-option-button";
         var rect = button.transform as RectTransform;
-        rect.SetParent(parent, false);
         rect.anchorMin = new Vector2(0f, 1f);
         rect.anchorMax = new Vector2(0f, 1f);
         rect.pivot = new Vector2(0f, 0.5f);

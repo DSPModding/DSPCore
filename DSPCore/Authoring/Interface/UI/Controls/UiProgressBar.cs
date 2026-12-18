@@ -37,7 +37,7 @@ public sealed class UiProgressBar : MonoBehaviour
     /// </summary>
     public float Progress
     {
-        get => _progress;
+        get => FillImage != null ? FillImage.rectTransform.anchorMax.x : _progress;
         set => SetProgress(value);
     }
 

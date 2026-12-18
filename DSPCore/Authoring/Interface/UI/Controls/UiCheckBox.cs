@@ -68,7 +68,7 @@ public class UiCheckBox : MonoBehaviour {
     }
 
     public static UiCheckBox CreateCheckBox(float x, float y, RectTransform parent, int fontSize = 15) {
-        var go = Instantiate(_baseObject);
+        var go = Instantiate(_baseObject, parent, false);
         go.name = "dspcore-check-box";
         go.SetActive(true);
         var cb = go.AddComponent<UiCheckBox>();

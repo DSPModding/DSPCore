@@ -25,7 +25,7 @@ public class UiSideSlider : MonoBehaviour {
 
     public static UiSideSlider CreateSlider(float x, float y, RectTransform parent, float width = 0f,
         float textWidth = 0f) {
-        var go = Instantiate(UIRoot.instance.uiGame.stationWindow.maxMiningSpeedGroup.gameObject);
+        var go = Instantiate(UIRoot.instance.uiGame.stationWindow.maxMiningSpeedGroup.gameObject, parent, false);
         //sizeDelta = 240, 20
         go.name = "dspcore-side-slider";
         Destroy(go.transform.Find("label").gameObject);

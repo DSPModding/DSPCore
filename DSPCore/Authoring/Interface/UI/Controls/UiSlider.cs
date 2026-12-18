@@ -28,7 +28,7 @@ public class UiSlider : MonoBehaviour {
         var optionWindow = UIRoot.instance.optionWindow;
         var src = optionWindow.audioVolumeComp;
 
-        var go = Instantiate(src.gameObject);
+        var go = Instantiate(src.gameObject, parent, false);
         //sizeDelta = 240, 20
         go.name = "dspcore-slider";
         go.SetActive(true);

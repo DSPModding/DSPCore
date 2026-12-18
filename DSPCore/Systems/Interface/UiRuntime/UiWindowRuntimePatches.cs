@@ -14,6 +14,8 @@ internal static class UiWindowRuntimePatches
     {
         UiWindowManager.FreeAllWindows();
         UiResearchResultDialogRuntime.Reset();
+        TabRuntime.Reset();
+        PickerRuntime.Reset();
     }
 
     [HarmonyPostfix]

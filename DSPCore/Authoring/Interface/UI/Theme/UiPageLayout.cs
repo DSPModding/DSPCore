@@ -288,6 +288,7 @@ public static class UiPageLayout {
     public static Text AddCenteredText(RectTransform parent, string label, int fontSize, Color color,
         TextAnchor anchor, float left, float top, float width, float height, string objectName, bool wrap = false) {
         Text text = UiWindow.AddText(0f, 0f, parent, label, fontSize, objectName);
+        if (fontSize > 0) text.fontSize = fontSize;
         text.supportRichText = true;
         text.color = color;
         text.alignment = anchor;

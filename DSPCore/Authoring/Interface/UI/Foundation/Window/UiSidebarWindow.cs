@@ -62,7 +62,7 @@ public class UiSidebarWindow : UiWindow
 
         var swarmPanel = UIRoot.instance.uiGame.dysonEditor.controlPanel.hierarchy.swarmPanel;
         var src = swarmPanel.orbitButtons[0];
-        var btn = Instantiate(src);
+        var btn = Instantiate(src, parent, false);
         var btnRect = NormalizeRectWithMidLeft(btn, Margin, y, parent);
         btn.name = "sidebar-btn-" + index;
         btnRect.sizeDelta = new(TabWidth, TabHeight);
@@ -114,7 +114,7 @@ public class UiSidebarWindow : UiWindow
     /// </summary>
     public void AddSplitter(RectTransform parent, float spacing)
     {
-        var img = Instantiate(UIRoot.instance.optionWindow.transform.Find("tab-line").Find("bar"));
+        var img = Instantiate(UIRoot.instance.optionWindow.transform.Find("tab-line").Find("bar"), parent, false);
         Destroy(img.Find("tri").gameObject);
         _navY += spacing;
         var rect = NormalizeRectWithMidLeft(img, 28, _navY, parent);
