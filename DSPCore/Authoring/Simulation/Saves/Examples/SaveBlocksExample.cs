@@ -42,6 +42,9 @@ public static class SaveBlocksExample
     {
         // 字段改名时保留旧名称作为别名：当前名称优先，别名按声明顺序优先。
         // Keep the old name as an alias after a rename: the current name wins and aliases follow declaration order.
+        enabled = false;
+        counter = 0;
+        entries.Clear();
         SaveRecoveryStatus status = reader.ReadBlocks(
             SaveField.Read("Settings", r => enabled = r.ReadBoolean()),
             SaveField.Read("Counter", r => counter = r.ReadInt32(), "LegacyCounter"),

@@ -47,6 +47,11 @@ public sealed class SaveRegistry
             throw new ArgumentException("Mod GUID cannot be empty.", nameof(modGuid));
         }
 
+        if (ReferenceEquals(this, DspCore.Saves) && System.Text.Encoding.UTF8.GetByteCount(modGuid) > SaveRuntime.MaxModGuidBytes)
+        {
+            throw new ArgumentException($"Save GUID exceeds {SaveRuntime.MaxModGuidBytes} UTF-8 bytes.", nameof(modGuid));
+        }
+
         if (legacyDspModSaveImport != null)
         {
             if (legacyDspModSaveImport.MaxBlockBytes <= 0 || legacyDspModSaveImport.MaxBlockBytes > LegacyModSaveReader.MaxBlockBytesLimit)

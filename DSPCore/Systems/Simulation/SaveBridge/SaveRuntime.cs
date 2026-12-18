@@ -17,7 +17,7 @@ internal static class SaveRuntime
     private const int SaveFileVersion = 1;
     private const string SaveExt = ".dspcore";
     private const string LegacySaveExt = ".moddsv";
-    private const int MaxModGuidBytes = 1024;
+    internal const int MaxModGuidBytes = 1024;
     private static readonly Encoding Utf8 = new UTF8Encoding();
     private static FileStream? currentLoadStream;
     private static readonly Dictionary<string, SaveEntry> SaveEntries = new(StringComparer.Ordinal);

@@ -388,7 +388,10 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
 
         if (valueType.IsEnum)
         {
-            writer.Write(Convert.ToInt64(value, CultureInfo.InvariantCulture));
+            if (Enum.GetUnderlyingType(valueType) == typeof(ulong))
+                writer.Write(Convert.ToUInt64(value, CultureInfo.InvariantCulture));
+            else
+                writer.Write(Convert.ToInt64(value, CultureInfo.InvariantCulture));
             return;
         }
 
@@ -539,7 +542,9 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
 
         if (valueType.IsEnum)
         {
-            return Enum.ToObject(valueType, reader.ReadInt64());
+            return Enum.GetUnderlyingType(valueType) == typeof(ulong)
+                ? Enum.ToObject(valueType, reader.ReadUInt64())
+                : Enum.ToObject(valueType, reader.ReadInt64());
         }
 
         if (valueType.IsArray && valueType.GetArrayRank() == 1)

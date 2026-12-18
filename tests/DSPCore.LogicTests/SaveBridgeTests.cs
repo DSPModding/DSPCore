@@ -17,6 +17,7 @@ internal static partial class Program
         var pre = new CounterHandler { Value = 12 };
         var post = new CounterHandler { Value = 34 };
         DspCore.Saves.Register("a", pre, CoreLoadOrder.Preload);
+        NamedSaveExpect<ArgumentException>(() => DspCore.Saves.Register(new string('界', 342), post), "sidecar GUID limit counts UTF-8 bytes");
         var snapshot = DspCore.Saves.GetAll();
         DspCore.Saves.Register("b", post);
         Equal(1, snapshot.Count, "save registration snapshot remains stable");
@@ -169,6 +170,7 @@ internal static partial class Program
 
         var state = new SiblingState();
         var handler = new AutoSaveHandler<SiblingState>("test", state, 1, null, null);
+        state.Flags = SaveFlags.HighBit;
         state.Left.Label = "first";
         state.Right.Label = "second";
         using var buffer = new MemoryStream();
@@ -177,6 +179,7 @@ internal static partial class Program
         buffer.Position = 0;
         using var reader = new BinaryReader(buffer, Encoding.UTF8, true);
         handler.Import(reader);
+        Equal(SaveFlags.HighBit, state.Flags, "unsigned enum preserves bit 63");
         Equal("first", state.Left.Label, "same type can appear in sibling fields");
         Equal("second", state.Right.Label, "second nested object round-trips");
 
@@ -228,8 +231,11 @@ internal static partial class Program
         [CoreSaveField("Children")] public List<RecursiveState> Children { get; set; } = new();
     }
 
+    private enum SaveFlags : ulong { HighBit = 1UL << 63 }
+
     private sealed class SiblingState
     {
+        [CoreSaveField("flags")] public SaveFlags Flags { get; set; }
         [CoreSaveField("left")] public NestedSaveInfo Left { get; set; } = new();
         [CoreSaveField("right")] public NestedSaveInfo Right { get; set; } = new();
     }

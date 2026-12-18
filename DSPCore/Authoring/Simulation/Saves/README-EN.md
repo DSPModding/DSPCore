@@ -6,6 +6,7 @@ The Saves block lets a mod store its own state in DSPCore `.dspcore` sidecar sav
 
 - You do not need to patch `GameSave`, manage sidecar file names, handle autosave rotation, or delete matching sidecar files yourself.
 - Each mod owns a save segment by GUID. Import/export exceptions are reported to Errors, so mods do not have to share one fragile binary layout.
+- Registering a per-save handler throws `ArgumentException` if the mod GUID exceeds 1024 UTF-8 bytes.
 - `IntoOtherSave()` is called for new games or saves that do not contain your mod data, reducing the risk of state leaking from one save into another.
 - Covered legacy DSPModSave handlers bridge into the same SaveRegistry for migration.
 - Mods that need existing DSPModSave `.moddsv` data after an upgrade can opt in to a missing-block fallback per handler; data already present in `.dspcore` always wins.

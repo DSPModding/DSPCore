@@ -6,6 +6,7 @@ Saves 模块让模组把自己的状态保存到 DSPCore 独立的 `.dspcore` �
 
 - 你不需要自己 patch `GameSave`、管理旁路文件名、处理自动存档轮换或删档同步。
 - 每个模组按 GUID 拥有自己的存档段，导入/导出异常会记录到 Errors，不会要求所有模组共享一个脆弱的二进制布局。
+- 注册单个存档的处理器时，模组 GUID 按 UTF-8 编码最多占 1024 字节。超过上限会抛出 `ArgumentException`。
 - `IntoOtherSave()` 会在新游戏或当前存档没有本模组数据时调用，减少“上一份存档状态泄漏到另一份存档”的风险。
 - 已覆盖的旧 DSPModSave 处理器会桥接进同一套 SaveRegistry，便于迁移。
 - 需要让旧的 DSPModSave `.moddsv` 数据在升级后继续可用时，可以按模组选择开启缺失块兜底；`.dspcore` 里已有的数据始终优先。
