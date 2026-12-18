@@ -33,6 +33,7 @@ public class UiSidebarWindow : UiWindow
     private readonly List<GroupState> _groups = [];
     private RectTransform _sidebarParent;
     private float _navY = 66f;
+    private float _groupStartY;
     private int _currentPageIndex = -1;
 
     /// <summary>
@@ -130,6 +131,7 @@ public class UiSidebarWindow : UiWindow
     {
         _sidebarParent = parent;
         int groupIndex = _groups.Count;
+        if (groupIndex == 0) _groupStartY = _navY;
         var header = AddButton(28f, _navY, 107f, parent, "", 14, objName,
             () => ToggleGroup(groupIndex));
         _groups.Add(new()
@@ -176,7 +178,7 @@ public class UiSidebarWindow : UiWindow
     private void RefreshSidebarLayout()
     {
         if (_sidebarParent == null || _groups.Count == 0) return;
-        float y = 66f;
+        float y = _groupStartY;
         for (int g = 0; g < _groups.Count; g++)
         {
             GroupState group = _groups[g];
@@ -218,13 +220,10 @@ public class UiSidebarWindow : UiWindow
         {
             if (_groups[i].Label == label)
             {
-                CollapseAllGroupsExcept(i);
-                _groups[i].Collapsed = false;
-                RefreshSidebarLayout();
-                int targetIndex = _groups[i].StartPageIndex + internalPageIndex;
-                if (targetIndex >= 0 && targetIndex < _pages.Count)
+                int start = _groups[i].StartPageIndex;
+                if (internalPageIndex >= 0 && internalPageIndex <= GetGroupEndPageIndex(i) - start)
                 {
-                    SetCurrentPage(targetIndex);
+                    SetCurrentPage(start + internalPageIndex);
                 }
                 return;
             }

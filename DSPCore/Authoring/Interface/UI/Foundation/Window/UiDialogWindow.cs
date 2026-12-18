@@ -75,6 +75,7 @@ public class UiDialogWindow : UiWindow
     private void Configure(string title, string message, string confirmText, string cancelText, bool hasInput,
         string inputValue, Action<string> onConfirm, Action onCancel)
     {
+        if (active) Close();
         SetTitle(title ?? string.Empty);
         messageText = message ?? string.Empty;
         confirmLabel = string.IsNullOrWhiteSpace(confirmText) ? "OK" : confirmText;
@@ -113,6 +114,13 @@ public class UiDialogWindow : UiWindow
         RebuildBody();
     }
 
+    protected override void _OnClose()
+    {
+        onConfirmAction = null;
+        onCancelAction = null;
+        base._OnClose();
+    }
+
     protected override void _OnDestroy()
     {
         if (sharedInstance == this) sharedInstance = null;
@@ -124,7 +132,9 @@ public class UiDialogWindow : UiWindow
         if (bodyRoot == null) return;
         for (int i = bodyRoot.childCount - 1; i >= 0; i--)
         {
-            Destroy(bodyRoot.GetChild(i).gameObject);
+            var child = bodyRoot.GetChild(i).gameObject;
+            child.SetActive(false);
+            Destroy(child);
         }
         activeInput = null;
 

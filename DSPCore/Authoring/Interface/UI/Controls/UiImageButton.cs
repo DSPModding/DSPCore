@@ -27,7 +27,7 @@ public class UiImageButton : MonoBehaviour {
     private static Color pressColor;
     private static Color selectedColor = new(1f, 0.9f, 0.2f, 0.2f);
     //是否选中与按钮组
-    private UiImageButtonGroup _buttonGroup = null;
+    internal UiImageButtonGroup Group;
     private bool _selected = false;
     private bool _deselectOnHover = false;
     private UnityAction _onDeselectCallback = null;
@@ -37,8 +37,8 @@ public class UiImageButton : MonoBehaviour {
             _selected = value;
             backgroundImage.color = _selected ? selectedColor : normalColor;
             // 通知按钮组
-            if (_buttonGroup != null && _selected) {
-                _buttonGroup.OnButtonSelected(this);
+            if (Group != null && _selected) {
+                Group.OnButtonSelected(this);
             }
         }
     }
@@ -292,10 +292,13 @@ public class UiImageButton : MonoBehaviour {
     }
 
     public UiImageButton WithGroup(UiImageButtonGroup group) {
-        _buttonGroup = group;
+        if (Group == group) return this;
+        Group?.RemoveButton(this);
         group?.AddButton(this);
         return this;
     }
+
+    private void OnDestroy() => Group?.RemoveButton(this);
 
     public UiImageButton WithDeselectOnHover(bool enable = true, UnityAction onDeselect = null) {
         _deselectOnHover = enable;

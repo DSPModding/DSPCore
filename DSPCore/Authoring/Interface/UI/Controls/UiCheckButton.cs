@@ -216,7 +216,7 @@ public class UiCheckButton : MonoBehaviour {
         OnChecked?.Invoke();
     }
 
-    public float Width => rectTrans.sizeDelta.x + labelText.rectTransform.sizeDelta.x;
+    public float Width => rectTrans.sizeDelta.x;
     public float Height => Math.Max(rectTrans.sizeDelta.y, labelText.rectTransform.sizeDelta.y);
 
     private void UpdateCheckColor() {

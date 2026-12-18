@@ -232,7 +232,7 @@ public partial class UiWindow : ManualBehaviour {
 
     public UiFlatButton AddFlatButton(float x, float y, RectTransform parent, string text = "", int fontSize = 15,
         string objName = "button", UnityAction onClick = null) {
-        var btn = UiFlatButton.CreateFlatButton(x, y, parent, text, Math.Max(MinFontSize, fontSize), _ => onClick());
+        var btn = UiFlatButton.CreateFlatButton(x, y, parent, text, Math.Max(MinFontSize, fontSize), _ => onClick?.Invoke());
         btn.gameObject.name = objName;
 
         _maxX = Math.Max(_maxX, x + btn.Width);
@@ -374,7 +374,7 @@ public partial class UiWindow : ManualBehaviour {
 
         int OnConfigValueChanged(ConfigEntry<T> conf) {
             var index = valueMapper.ValueToIndex(conf.Value);
-            if (index >= 0) return index;
+            if (index >= 0 || index >= valueMapper.Min) return index;
             index = ~index;
             index = Math.Max(0, Math.Min(valueMapper.Max, index));
             conf.Value = valueMapper.IndexToValue(index);
@@ -411,7 +411,7 @@ public partial class UiWindow : ManualBehaviour {
 
         int OnConfigValueChanged(ConfigEntry<T> conf) {
             var index = valueMapper.ValueToIndex(conf.Value);
-            if (index >= 0) return index;
+            if (index >= 0 || index >= valueMapper.Min) return index;
             index = ~index;
             index = Math.Max(0, Math.Min(valueMapper.Max, index));
             conf.Value = valueMapper.IndexToValue(index);

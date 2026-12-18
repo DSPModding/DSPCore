@@ -11,13 +11,15 @@ public class UiImageButtonGroup(bool singleSelection = true) {
     // true: 单选组，false: 多选组
 
     public void AddButton(UiImageButton button) {
-        if (!_buttons.Contains(button)) {
-            _buttons.Add(button);
-        }
+        if (button == null || button.Group == this) return;
+        button.Group?.RemoveButton(button);
+        button.Group = this;
+        _buttons.Add(button);
+        if (button.Selected) OnButtonSelected(button);
     }
 
     public void RemoveButton(UiImageButton button) {
-        _buttons.Remove(button);
+        if (_buttons.Remove(button)) button.Group = null;
     }
 
     public void OnButtonSelected(UiImageButton selectedButton) {

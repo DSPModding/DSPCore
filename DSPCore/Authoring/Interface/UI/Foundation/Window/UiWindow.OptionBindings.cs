@@ -91,7 +91,7 @@ public partial class UiWindow
         int ResolveIndex(OptionEntry<T> opt)
         {
             var index = valueMapper.ValueToIndex(opt.Value);
-            if (index >= 0) return index;
+            if (index >= 0 || index >= valueMapper.Min) return index;
             index = ~index;
             index = Math.Max(valueMapper.Min, Math.Min(valueMapper.Max, index));
             opt.Value = valueMapper.IndexToValue(index);
@@ -171,7 +171,7 @@ public partial class UiWindow
         int ResolveIndex(OptionEntry<T> opt)
         {
             var index = valueMapper.ValueToIndex(opt.Value);
-            if (index >= 0) return index;
+            if (index >= 0 || index >= valueMapper.Min) return index;
             index = ~index;
             index = Math.Max(valueMapper.Min, Math.Min(valueMapper.Max, index));
             opt.Value = valueMapper.IndexToValue(index);
