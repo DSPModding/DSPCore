@@ -100,7 +100,8 @@ internal static class MatrixRuntime
     internal static int ProductShaderSlot(int productItemId)
     {
         EnsureInitialized();
-        return Matrices.Registry.IndexOrDelta(productItemId, VanillaBaseItemId) + 1;
+        // GameTickLabProduceMode 直接用返回值索引 matrixShaderStates，普通产物使用空闲状态。
+        return Matrices.TryGetIndex(productItemId, out int index) ? index + 1 : 0;
     }
 
     internal static int EffectCubeIndex(int itemId, int baseItemId)

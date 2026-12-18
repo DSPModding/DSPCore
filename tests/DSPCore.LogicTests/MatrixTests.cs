@@ -113,6 +113,11 @@ internal static partial class Program
         {
             MatrixRuntime.EnsureInitialized();
             Equal(9, LabComponent.matrixIds.Length, "lab slots");
+            Equal(1, MatrixRuntime.ProductShaderSlot(6001), "vanilla product shader");
+            Equal(9, MatrixRuntime.ProductShaderSlot(6280), "sparse product shader");
+            Equal(0, MatrixRuntime.ProductShaderSlot(1001), "non-matrix product below base ID");
+            Equal(0, MatrixRuntime.ProductShaderSlot(9000), "non-matrix product above shader table");
+            Equal(0, MatrixRuntime.ProductShaderSlot(6007), "non-matrix product cannot alias a custom shader");
             Equal(6280, TechProto.matrixIds[8], "tech cache follows lab slots");
             var labs = new LabComponent[2];
             for (int i = 0; i < labs.Length; i++)
