@@ -194,7 +194,7 @@ public static partial class LocalizationTable
             for (int i = 0; i < names.Length; i++)
             {
                 string name = names[i];
-                if (!name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ||
+                if (name.Length <= prefix.Length + 5 || !name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ||
                     !name.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;

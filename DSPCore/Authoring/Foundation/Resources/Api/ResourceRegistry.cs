@@ -13,13 +13,13 @@ public sealed class ResourceRegistry
 {
     private readonly Dictionary<string, ResourceDescriptor> resources = new(StringComparer.Ordinal);
     private readonly List<LocalizationEntry> localizations = new();
-    private readonly Dictionary<string, LocalizationEntry> localizationIndex = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, LocalizationEntry> localizationIndex = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Dictionary<int, string>> localizationByKey = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> localizationKeyOwners = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> modDefaultLanguages = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Dictionary<int, int>> modLanguageCounts = new(StringComparer.Ordinal);
     private readonly List<LocalizationEntry> localizationOverrides = new();
-    private readonly Dictionary<string, LocalizationEntry> localizationOverrideIndex = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, LocalizationEntry> localizationOverrideIndex = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Dictionary<int, string>> localizationOverrideByKey = new(StringComparer.Ordinal);
 
     /// <summary>
