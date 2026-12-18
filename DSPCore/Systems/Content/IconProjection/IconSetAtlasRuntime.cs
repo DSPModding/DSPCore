@@ -416,8 +416,8 @@ internal static class IconSetAtlasRuntime
         int rw = Mathf.RoundToInt(rect.width);
         int rh = Mathf.RoundToInt(rect.height);
 
-        // Fast GPU direct copy when source matches atlas ARGB32 format and 80x80 region.
-        if (srcTex.format == TextureFormat.ARGB32
+        // Apply(true) uploads the CPU copy, so GPU-only sources must go through ReadPixels.
+        if (srcTex.isReadable && srcTex.format == TextureFormat.ARGB32
             && rw == IconSetDxbcPatcher.IconPixelSize
             && rh == IconSetDxbcPatcher.IconPixelSize
             && rx >= 0 && ry >= 0

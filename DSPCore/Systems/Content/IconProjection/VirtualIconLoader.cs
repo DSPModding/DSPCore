@@ -15,7 +15,8 @@ internal static class VirtualIconLoader
         {
             foreach (var name in assembly.GetManifestResourceNames())
             {
-                if (!name.StartsWith(resourcePrefix, StringComparison.Ordinal) || !name.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) continue;
+                if (name.Length < resourcePrefix.Length + 4 || !name.StartsWith(resourcePrefix, StringComparison.Ordinal)
+                    || !name.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) continue;
                 var path = virtualPrefix + name.Substring(resourcePrefix.Length, name.Length - resourcePrefix.Length - 4);
                 EnsureUniquePath(icons, path, virtualPrefix);
                 var sprite = IconRuntime.LoadEmbeddedSprite(assembly, name);
