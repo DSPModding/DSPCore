@@ -73,7 +73,7 @@ set_smoke_config_values() {
             print line
             next
         }
-        line ~ /^(EnableContentProjection|AutoNebulaMode|AutoNebulaAddress|AutoNebulaActionDelaySeconds)[[:space:]]*=/ {
+        in_target && line ~ /^(EnableContentProjection|AutoNebulaMode|AutoNebulaAddress|AutoNebulaActionDelaySeconds)[[:space:]]*=/ {
             next
         }
         in_target && duplicate_target {
@@ -97,9 +97,9 @@ set_smoke_config_values() {
 
 config="$profile/BepInEx/config/org.dspmodding.dspcore.cfg"
 
-"$repo_root/tests/install-smoke-mod.sh" "$profile" >/dev/null
+bash "$repo_root/tests/install-smoke-mod.sh" "$profile" >/dev/null
 set_smoke_config_values "$config" "$mode" "$address"
-"$repo_root/tests/verify-nebula-profile-ready.sh" "$profile"
+bash "$repo_root/tests/verify-nebula-profile-ready.sh" "$profile"
 
 echo "Updated Nebula smoke profile: $profile"
 echo "AutoNebulaMode = $mode"

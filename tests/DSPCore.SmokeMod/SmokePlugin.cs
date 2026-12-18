@@ -44,7 +44,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
     private int pendingContentSmokeChecks;
     private int autoNebulaStartAttempts;
     private int autoNebulaReadyFrames;
-    private int pendingAutoNebulaActionFrames;
+    private float autoNebulaSendAt;
     private bool protosFinalized;
     private bool autoNebulaStarted;
     private bool autoNebulaEnteredGame;
@@ -226,7 +226,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
                 Results = new[] { CopperIngotItemId },
                 ResultCounts = new[] { 1 },
                 TimeSpend = 60,
-                GridIndex = GridIndexes.From(3, 2, 12),
+                GridIndex = GridIndexes.From(1, 8, 17),
                 IconTag = "dspcore-smoke-recipe",
                 NonProductive = true
             };
@@ -386,7 +386,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
             return;
         }
 
-        pendingAutoNebulaActionFrames = Math.Max(1, autoNebulaActionDelaySeconds) * 60;
+        autoNebulaSendAt = Time.realtimeSinceStartup + autoNebulaActionDelaySeconds;
         Logger.LogInfo("DSPCore smoke scheduled auto Nebula client sends after load. delaySeconds=" + autoNebulaActionDelaySeconds);
     }
 
@@ -499,13 +499,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
             TryEnterAutoNebulaLobby();
         }
 
-        if (autoNebulaMode != AutoNebulaMode.Client || autoNebulaActionsSent || pendingAutoNebulaActionFrames <= 0)
-        {
-            return;
-        }
-
-        pendingAutoNebulaActionFrames--;
-        if (pendingAutoNebulaActionFrames > 0)
+        if (autoNebulaMode != AutoNebulaMode.Client || autoNebulaActionsSent || autoNebulaSendAt <= 0 || Time.realtimeSinceStartup < autoNebulaSendAt)
         {
             return;
         }
@@ -675,7 +669,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
     {
         var item = LDB.items.Select(IronIngotItemId);
         var recipe = LDB.recipes.Select(GlobalState.SmokeRecipeId);
-        var iconApplied = item != null && item.iconSprite != null;
+        var iconApplied = item?.iconSprite?.texture is { width: 1, height: 1 } icon && icon.GetPixel(0, 0) == Color.red;
         var recipeId = recipe == null ? 0 : recipe.ID;
         var recipeTypeId = string.Empty;
         var recipeMapped = false;

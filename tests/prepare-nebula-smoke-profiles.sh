@@ -60,58 +60,6 @@ set_config_value() {
     fi
 }
 
-set_section_config_value() {
-    local file="$1"
-    local section="$2"
-    local key="$3"
-    local value="$4"
-    local next_file="$file.dspcore-next"
-
-    touch "$file"
-    awk -v section="$section" -v key="$key" -v value="$value" '
-        BEGIN {
-            in_section = 0
-            section_seen = 0
-            key_written = 0
-        }
-        $0 == "[" section "]" {
-            in_section = 1
-            section_seen = 1
-            print
-            next
-        }
-        /^\[/ {
-            if (in_section && key_written == 0) {
-                print key " = " value
-                key_written = 1
-            }
-            in_section = 0
-            print
-            next
-        }
-        in_section && $0 ~ ("^" key "[[:space:]]*=") {
-            if (key_written == 0) {
-                print key " = " value
-                key_written = 1
-            }
-            next
-        }
-        {
-            print
-        }
-        END {
-            if (section_seen == 0) {
-                print ""
-                print "[" section "]"
-                print key " = " value
-            } else if (in_section && key_written == 0) {
-                print key " = " value
-            }
-        }
-    ' "$file" > "$next_file"
-    mv "$next_file" "$file"
-}
-
 prepare_profile() {
     local profile="$1"
     local nickname="$2"
@@ -124,13 +72,7 @@ prepare_profile() {
     set_config_value "$profile/BepInEx/config/nebula.cfg" "Nickname" "$nickname"
     set_config_value "$profile/BepInEx/config/nebula.cfg" "LastIP" "127.0.0.1:8469"
     set_config_value "$profile/BepInEx/config/nebula.cfg" "HostPort" "8469"
-    set_section_config_value "$profile/BepInEx/config/org.dspmodding.dspcore.cfg" "DSPCore.Smoke" "EnableContentProjection" "False"
-    set_section_config_value "$profile/BepInEx/config/org.dspmodding.dspcore.cfg" "DSPCore.Smoke" "AutoNebulaMode" "$auto_mode"
-    set_section_config_value "$profile/BepInEx/config/org.dspmodding.dspcore.cfg" "DSPCore.Smoke" "AutoNebulaAddress" "127.0.0.1:8469"
-    set_section_config_value "$profile/BepInEx/config/org.dspmodding.dspcore.cfg" "DSPCore.Smoke" "AutoNebulaActionDelaySeconds" "20"
-
-    "$repo_root/tests/install-smoke-mod.sh" "$profile" >/dev/null
-    "$repo_root/tests/verify-nebula-profile-ready.sh" "$profile"
+    bash "$repo_root/tests/update-nebula-smoke-profile.sh" "$profile" "$auto_mode"
 }
 
 copy_profile "$host_profile"

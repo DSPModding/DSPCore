@@ -353,38 +353,13 @@ internal static partial class Program
 
     private static void SaveBlockAndAutoSave()
     {
-        var readKnown = false;
-        var unknownSkipped = true;
-        byte[] data;
-        using (var stream = new MemoryStream())
+        var data = NamedSaveBuild(w => w.WriteBlocks(("unknown", b => b.Write("ignored")), ("known", b => b.Write(42))));
+        using (var reader = new BinaryReader(new MemoryStream(data)))
         {
-            using (var writer = new BinaryWriter(stream, Encoding.UTF8, true))
-            {
-                SaveBlockFormat.WriteBlocks(writer, new[]
-                {
-                    new SaveBlock("known", blockWriter => blockWriter.Write(42), _ => { }),
-                    new SaveBlock("unknown", blockWriter => blockWriter.Write("ignored"), _ => { unknownSkipped = false; })
-                });
-            }
-
-            data = stream.ToArray();
+            int value = 0;
+            SaveBlockFormat.ReadBlocks(reader, [new SaveBlock("known", _ => { }, r => value = r.ReadInt32())]);
+            Equal(42, value, "known block after unknown block");
         }
-
-        using (var stream = new MemoryStream(data))
-        using (var reader = new BinaryReader(stream, Encoding.UTF8))
-        {
-            SaveBlockFormat.ReadBlocks(reader, new[]
-            {
-                new SaveBlock("known", _ => { }, blockReader =>
-                {
-                    Equal(42, blockReader.ReadInt32(), "known block value");
-                    readKnown = true;
-                })
-            });
-        }
-
-        True(readKnown, "known block read");
-        True(unknownSkipped, "unknown block skipped");
 
         var state = new TestState { Count = 7, Name = "before", Mode = TestMode.Second };
         var migratedFrom = -1;
