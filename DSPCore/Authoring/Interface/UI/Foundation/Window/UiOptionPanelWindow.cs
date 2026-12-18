@@ -139,19 +139,27 @@ public class UiOptionPanelWindow : UiWindow
         float scrollHeight = Math.Max(120f, contentHost.sizeDelta.y - topOffset);
         if (options.Count == 0)
         {
-            var emptyCard = UiPageLayout.CreateContentCard(contentHost, "option-panel-empty", 0f, topOffset, bodyWidth, scrollHeight);
-            UiPageLayout.AddCenteredText(emptyCard, OptionText.NoOptions, UiPageLayout.BodyFontSize, UiTextTone.Muted,
-                TextAnchor.MiddleCenter, 0f, 0f, bodyWidth, scrollHeight, "option-panel-empty-text", wrap: true);
+            UiPageLayout.AddCenteredText(contentHost, OptionText.NoOptions, UiPageLayout.BodyFontSize, UiTextTone.Muted,
+                TextAnchor.MiddleCenter, 0f, topOffset, bodyWidth, scrollHeight, "option-panel-empty-text", wrap: true);
             return;
         }
 
-        float contentHeight = Math.Max(scrollHeight - 16f, options.Count * (RowHeight + 6f) + 20f);
-        var scrollContent = UiPageLayout.CreateScrollableContentCard(contentHost, "option-panel-scroll", 0f, topOffset, bodyWidth, scrollHeight, contentHeight);
-        float y = 10f;
-        float rowWidth = bodyWidth - 36f;
-        foreach (var option in options)
+        if (topOffset > 0f)
         {
-            BuildRow(scrollContent, option, y, rowWidth);
+            UiPageLayout.AddHorizontalDivider(contentHost, 0f, topOffset - 3f, bodyWidth, UiPageLayout.DividerColor, 1f, "option-panel-subtitle-line");
+        }
+
+        float contentHeight = Math.Max(scrollHeight, options.Count * (RowHeight + 6f) + 12f);
+        var scrollContent = UiPageLayout.CreateScrollableArea(contentHost, "option-panel-scroll", 0f, topOffset, bodyWidth, scrollHeight, contentHeight);
+        float y = 6f;
+        float rowWidth = bodyWidth - 16f;
+        for (int i = 0; i < options.Count; i++)
+        {
+            BuildRow(scrollContent, options[i], y, rowWidth);
+            if (i + 1 < options.Count)
+            {
+                UiPageLayout.AddHorizontalDivider(scrollContent, 12f, y + RowHeight + 2f, rowWidth - 16f, UiPageLayout.RowDividerColor, 1f, "option-row-line-" + i);
+            }
             y += RowHeight + 6f;
         }
     }

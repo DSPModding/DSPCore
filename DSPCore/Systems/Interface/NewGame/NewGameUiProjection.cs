@@ -16,9 +16,8 @@ internal static class NewGameUiProjection
 
     private const float PanelWidth = 920f;
     private const float PanelHeight = 640f;
-    private const float HeaderHeight = 72f;
-    private const float FooterHeight = 56f;
-    private const float SectionGap = 14f;
+    private const float HeaderHeight = 64f;
+    private const float FooterHeight = 52f;
     private const float ScrollPadX = 16f;
     private const float ScrollPadY = 14f;
     private const float GroupGap = 12f;
@@ -255,15 +254,20 @@ internal static class NewGameUiProjection
         backdrop.color = BackdropColor;
         backdrop.raycastTarget = true;
 
-        var panelObj = new GameObject("newgame-panel", typeof(RectTransform));
-        var panelRect = panelObj.GetComponent<RectTransform>();
-        panelRect.SetParent(rootRect, false);
+        var panelRect = UiPageLayout.CreateFlatPanel(
+            rootRect,
+            "newgame-panel",
+            0f,
+            0f,
+            PanelWidth,
+            PanelHeight,
+            UiPageLayout.PanelBackdropColor,
+            showFrame: true,
+            frameColor: UiPageLayout.CardBorderColorStrong);
         panelRect.anchorMin = new Vector2(0.5f, 0.5f);
         panelRect.anchorMax = new Vector2(0.5f, 0.5f);
         panelRect.pivot = new Vector2(0.5f, 0.5f);
         panelRect.anchoredPosition = Vector2.zero;
-        panelRect.sizeDelta = new Vector2(PanelWidth, PanelHeight);
-        panelRect.localScale = Vector3.one;
 
         var header = UiPageLayout.CreatePageHeader(
             null!,
@@ -275,11 +279,11 @@ internal static class NewGameUiProjection
             HeaderHeight);
         subPageSummaryText = header.Summary;
 
-        var bodyTop = HeaderHeight + SectionGap;
-        var bodyHeight = PanelHeight - HeaderHeight - FooterHeight - SectionGap * 2f;
-        var cardWidth = PanelWidth - ScrollPadX * 2f - 18f;
+        var bodyTop = HeaderHeight + 4f;
+        var bodyHeight = PanelHeight - HeaderHeight - FooterHeight - 8f;
+        var sectionWidth = PanelWidth - ScrollPadX * 2f - 14f;
 
-        var groupMetrics = MeasureGroups(groups, cardWidth);
+        var groupMetrics = MeasureGroups(groups, sectionWidth);
         var contentHeight = ScrollPadY * 2f;
         for (var i = 0; i < groupMetrics.Length; i++)
         {
@@ -287,23 +291,21 @@ internal static class NewGameUiProjection
             if (i + 1 < groupMetrics.Length) contentHeight += GroupGap;
         }
 
-        var scrollContent = UiPageLayout.CreateScrollableContentCard(
+        var scrollContent = UiPageLayout.CreateScrollableArea(
             panelRect,
             "newgame-scroll",
             0f,
             bodyTop,
             PanelWidth,
             bodyHeight,
-            contentHeight,
-            strong: false,
-            showScrollbar: true);
+            contentHeight);
 
         var cursorY = ScrollPadY;
         for (var i = 0; i < groups.Length; i++)
         {
             var group = groups[i];
             var metrics = groupMetrics[i];
-            BuildModGroupCard(galaxySelect, scrollContent, group, metrics, i, ScrollPadX, cursorY, cardWidth);
+            BuildModGroupCard(galaxySelect, scrollContent, group, metrics, i, ScrollPadX, cursorY, sectionWidth);
             cursorY += metrics.TotalHeight + GroupGap;
         }
 
@@ -364,50 +366,24 @@ internal static class NewGameUiProjection
         float top,
         float width)
     {
-        var card = UiPageLayout.CreateContentCard(scrollContent, "mod-group-" + groupIndex, left, top, width, metrics.TotalHeight, strong: true);
+        var section = UiPageLayout.CreateFlatPanel(scrollContent, "mod-group-" + groupIndex, left, top, width, metrics.TotalHeight);
 
         var modTitle = ModResources.Translate(group.ModTitle, fallback: group.ModTitle);
-        UiPageLayout.AddCenteredText(
-            card,
-            modTitle,
-            16,
-            UiTextTone.Title,
-            TextAnchor.MiddleLeft,
-            18f,
-            4f,
-            width - 140f,
-            GroupHeaderHeight - 6f,
-            "mod-title-" + groupIndex,
-            wrap: false);
-
         var countText = Localization.isZHCN
             ? "共 " + group.Options.Length + " 项"
             : group.Options.Length + (group.Options.Length == 1 ? " option" : " options");
-        UiPageLayout.AddCenteredText(
-            card,
-            countText,
-            UiPageLayout.HintFontSize,
-            UiTextTone.Muted,
-            TextAnchor.MiddleRight,
-            width - 128f,
-            4f,
-            110f,
-            GroupHeaderHeight - 6f,
-            "mod-count-" + groupIndex,
-            wrap: false);
-
-        CreateHorizontalLine(card, "mod-divider-" + groupIndex, 16f, GroupHeaderHeight - 1f, width - 32f, UiPageLayout.CardHeaderSeparatorColor);
+        UiPageLayout.CreateSectionHeader(section, modTitle, 4f, 4f, width - 8f, "mod-header-" + groupIndex, countText);
 
         var rowY = GroupHeaderHeight + 4f;
         for (var i = 0; i < group.Options.Length; i++)
         {
             var option = group.Options[i];
             var rowHeight = metrics.RowHeights[i];
-            BuildOptionRow(galaxySelect, card, option, i, rowY, width, rowHeight);
+            BuildOptionRow(galaxySelect, section, option, i, rowY, width, rowHeight);
 
             if (i + 1 < group.Options.Length)
             {
-                CreateHorizontalLine(card, "opt-divider-" + i, 58f, rowY + rowHeight - 1f, width - 74f, OptionDividerColor);
+                UiPageLayout.AddHorizontalDivider(section, 44f, rowY + rowHeight - 1f, width - 52f, OptionDividerColor, 1f, "opt-divider-" + i);
             }
 
             rowY += rowHeight;
@@ -569,18 +545,6 @@ internal static class NewGameUiProjection
         }
 
         return clone;
-    }
-
-    private static void CreateHorizontalLine(RectTransform parent, string objectName, float left, float top, float width, Color color)
-    {
-        var obj = new GameObject(objectName, typeof(RectTransform), typeof(Image));
-        var rect = obj.GetComponent<RectTransform>();
-        NormalizeRectWithTopLeft(rect, left, top, parent);
-        rect.sizeDelta = new Vector2(width, 1f);
-
-        var img = obj.GetComponent<Image>();
-        img.color = color;
-        img.raycastTarget = false;
     }
 
     private static GroupMetrics[] MeasureGroups(NewGameModGroup[] groups, float cardWidth)

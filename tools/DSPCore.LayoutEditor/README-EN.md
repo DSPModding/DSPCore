@@ -1,0 +1,76 @@
+# DSPCore Layout Editor
+
+[简体中文](README.md) | **English**
+
+**DSPCore Layout Editor** is a standalone, zero-install visual layout and tech-tree editor for Dyson Sphere Program mod authors. It requires no Node.js, no build step, and no local web server—simply double-click `index.html` in Chrome or Edge (`file://` works out of the box).
+
+---
+
+## Features
+
+1. **Recipe Grid Editor (`RecipeProto.GridIndex`)**:
+   - Displays vanilla tabs (`1 Items`, `2 Buildings`), all custom tabs from your snapshot, and `+ New Custom Tab` (`mod.AddTab(...)`).
+   - Switches cleanly between `14×8` standard and `17×8` expanded grid layouts.
+   - Drag cells to swap positions (hold `Alt` while dropping to stack), drag back to the left sidebar to unplace (`GridIndex = 0`), or drop onto any tab button to move across tabs.
+   - Highlights `GridIndex` collisions with red warning borders and `×N` badges, with one-click conflict cycling and auto-relocation in the right inspector.
+2. **Item Grid Editor (`ItemProto.GridIndex`)**:
+   - Same visual grid UX for items, including `BuildIndex` badges and inline editing, collision highlighting, mod/unplaced/buildable filters, and clickable jumps to producing recipes.
+3. **Interactive Tech Tree Canvas**:
+   - Switches between **Technology (`page = 0`)** and **Upgrades (`page = 1`)**.
+   - Smooth pan & zoom canvas using authentic DSP coordinates (`X` right, `Y` up) with configurable snap-to-grid steps (`1.0 / 0.5 / 2.0 / Off`).
+   - Supports single drag, `Ctrl/Shift + Click` multi-select, `Shift + Drag` box marquee selection, and full `Ctrl+Z` / `Ctrl+Y` Undo/Redo.
+   - **Visual Prerequisite Wiring**: drag from a node's right output port to another node to add an explicit `PreTechs` edge (solid cyan); toggle wiring mode or hold `Shift` while wiring to add an implicit `PreTechsImplicit` edge (dashed amber). Click any edge and press `Delete` to remove it.
+   - **Live Graph Validator Bar**: detects **circular dependencies**, **same-page coordinate overlaps**, **missing prerequisite IDs**, and **modified vanilla techs** in real time; click any issue to jump straight to the node.
+4. **Signal Icons Preview**:
+   - Displays a read-only preview of loaded `signals` entries and reserves the workspace for Stage 4 signal grid editing.
+5. **Code & JSON Export**:
+   - **DSPCore C# Code**: ready-to-paste `mod.AddTab(...)` and `mod.DataUpdates(...)` / `mod.DataFinalFixes(...)` snippets using `GridIndexes.From(...)`, `Position`, `PreTechs`, `SetPreTechsImplicit`, `SetHidden`, and `SetPage`.
+   - **Incremental JSON Patch (`layout-overrides.json`)**: minimal diff JSON ideal for data-driven overhaul mods.
+   - **Full Revised Tables JSON**: exports complete updated `tabs`, `items`, `recipes`, and `techs` filtered by modified entries, all entries, or a specific `sourceModGuid`.
+
+---
+
+## Quick Start
+
+### 1. Export a Snapshot from DSPCore (or use the built-in Demo)
+
+1. Set `ExportLayoutSnapshot = true` under `[Developer]` in `BepInEx/config/org.dspmodding.dspcore.cfg` (this is a `.cfg`-only developer flag, disabled by default and never shown in the in-game Mod Settings tab).
+2. Launch Dyson Sphere Program to the main menu; DSPCore automatically exports the live post-`DataPostLoad` snapshot of all vanilla and installed mod prototypes.
+3. Locate the exported files in `BepInEx/config/DSPCore/`:
+   - `dspcore-layout-snapshot.json` (required)
+   - `layout-iconset.png` (optional real sprite atlas; without it, the editor renders crisp ID/name badges)
+
+> **Atlas Y-Axis Note**: Unity `Texture2D` images default to a bottom-left origin (`originBottomLeft: true`). If icons appear vertically inverted for a custom atlas, click **`Y翻转: 开/关`** in the top bar to flip immediately.
+
+### 2. Open & Load
+
+1. Open `index.html` directly in Chrome or Edge.
+2. Click **`载入快照 JSON`** / **`载入图集 PNG`**, or **drag and drop both files directly onto the browser window**.
+3. You can also toggle **`演示冲突`** in the top bar to inspect sample grid collisions, tech cycles, overlaps, and broken prerequisites on the built-in demo dataset.
+
+### 3. Edit & Export
+
+1. Arrange recipes, items, and tech-tree nodes visually.
+2. Click **`导出代码 / JSON`** in the top-right corner (the badge tracks your live dirty change count).
+3. Copy or download:
+   - **C# Mods**: paste `ApplyLayoutOverrides(mod)` into your plugin and call it from `Awake()`.
+   - **Data-Driven Mods**: download `layout-overrides.json` or `layout-revised-tables.json` and merge into your mod data files.
+
+---
+
+## Shortcuts & Interactions
+
+| Scope | Input / Shortcut | Action |
+| --- | --- | --- |
+| Global | `Ctrl + Z` / `Ctrl + Y` (or `Ctrl + Shift + Z`) | Undo / Redo |
+| Global | `Esc` | Close active modal |
+| Global | Drop `.json` / `.png` onto window | Load snapshot and/or icon atlas |
+| Recipe / Item Grids | Drag cell onto occupied cell | Swap both entries' `GridIndex` |
+| Recipe / Item Grids | `Alt` + Drop onto cell | Stack onto cell without swapping |
+| Recipe / Item Grids | Drag cell/item onto a tab button | Move entry to that tab and switch to it |
+| Recipe / Item Grids | Drag cell back to left sidebar | Unplace entry (`GridIndex = 0`) |
+| Tech Tree Canvas | Drag background / Middle-drag / `Space + Drag` | Pan canvas |
+| Tech Tree Canvas | Mouse Wheel | Zoom centered on cursor |
+| Tech Tree Canvas | `Shift + Drag` on empty space | Box-select multiple tech nodes |
+| Tech Tree Canvas | Drag right port → another node | Wire prerequisite (hold `Shift` for implicit) |
+| Tech Tree Canvas | Select wire + `Delete` / `Backspace` | Delete selected prerequisite link |

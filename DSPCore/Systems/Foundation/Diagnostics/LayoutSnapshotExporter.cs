@@ -1,0 +1,308 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using BepInEx;
+using UnityEngine;
+
+namespace DSPCore;
+
+internal static class LayoutSnapshotExporter
+{
+    private const string Section = "Developer";
+    private const string ExportKey = "ExportLayoutSnapshot";
+    private const string SnapshotFileName = "dspcore-layout-snapshot.json";
+    private const string AtlasFileName = "layout-iconset.png";
+
+    private static OptionEntry<bool>? exportEnabled;
+    private static bool exportedThisSession;
+
+    internal static void Initialize()
+    {
+        exportedThisSession = false;
+        // 默认关闭且不暴露到游戏内设置页，仅在 BepInEx .cfg 中由模组作者按需开启。
+        exportEnabled = Options.Page("dspcore.settings", DSPCorePlugin.PluginGuid, "DSPCore", -1000)
+            .Section(Section)
+            .BindBool(
+                ExportKey,
+                defaultValue: false,
+                description: "Developer tool: export live items/recipes/techs/signals/tabs and IconSet atlas PNG after DataPostLoad for DSPCore.LayoutEditor.");
+        ProtoRegistration.DataPostLoad(DSPCorePlugin.PluginGuid, _ => TryExportAfterPostLoad(), priority: int.MaxValue);
+    }
+
+    internal static void TryExportAfterPostLoad()
+    {
+        if (exportedThisSession || exportEnabled == null || !exportEnabled.Value)
+        {
+            return;
+        }
+
+        exportedThisSession = true;
+        try
+        {
+            ExportNow();
+        }
+        catch (Exception ex)
+        {
+            DspCore.Logger?.LogWarning($"DSPCore layout snapshot export failed: {ex.Message}");
+        }
+    }
+
+    internal static void ExportNow()
+    {
+        var outputDir = Path.Combine(Paths.ConfigPath, "DSPCore");
+        Directory.CreateDirectory(outputDir);
+
+        var iconSet = GameMain.iconSet;
+        bool hasAtlas = iconSet != null && iconSet.loaded && iconSet.texture != null;
+        string atlasPath = Path.Combine(outputDir, AtlasFileName);
+        if (hasAtlas && iconSet?.texture != null)
+        {
+            hasAtlas = TryWriteAtlasPng(iconSet.texture, atlasPath);
+        }
+
+        var itemOwners = new Dictionary<int, string>();
+        var recipeOwners = new Dictionary<int, string>();
+        var techOwners = new Dictionary<int, string>();
+        var signalOwners = new Dictionary<int, string>();
+
+        foreach (var entry in DspCore.ProtoRegistration.GetAll())
+        {
+            if (entry.Proto == null || string.IsNullOrEmpty(entry.OwnerModGuid)) continue;
+            switch (entry.Proto)
+            {
+                case ItemProto item:
+                    itemOwners[item.ID] = entry.OwnerModGuid;
+                    break;
+                case RecipeProto recipe:
+                    recipeOwners[recipe.ID] = entry.OwnerModGuid;
+                    break;
+                case TechProto tech:
+                    techOwners[tech.ID] = entry.OwnerModGuid;
+                    break;
+                case SignalProto signal:
+                    signalOwners[signal.ID] = entry.OwnerModGuid;
+                    break;
+            }
+        }
+
+        var sb = new StringBuilder(1024 * 256);
+        sb.Append("{\n");
+        sb.Append("  \"schemaVersion\": 1,\n");
+        sb.Append("  \"exportedAt\": "); AppendJsonString(sb, DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture)); sb.Append(",\n");
+        sb.Append("  \"gameVersion\": "); AppendJsonString(sb, GameConfig.gameVersion.ToFullString()); sb.Append(",\n");
+        sb.Append("  \"iconSet\": {\n");
+        sb.Append("    \"gridCount\": ").Append(IconSetAtlasRuntime.GridCount).Append(",\n");
+        sb.Append("    \"iconSize\": ").Append(IconSetDxbcPatcher.IconPixelSize).Append(",\n");
+        sb.Append("    \"atlasFile\": "); AppendJsonString(sb, hasAtlas ? AtlasFileName : string.Empty); sb.Append(",\n");
+        sb.Append("    \"originBottomLeft\": true\n");
+        sb.Append("  },\n");
+
+        // Tabs
+        sb.Append("  \"tabs\": [\n");
+        sb.Append("    {\"slot\": 1, \"id\": \"vanilla:items\", \"title\": "); AppendJsonString(sb, "组件公式".Translate()); sb.Append(", \"ownerModGuid\": \"vanilla\"},\n");
+        sb.Append("    {\"slot\": 2, \"id\": \"vanilla:buildings\", \"title\": "); AppendJsonString(sb, "建筑公式".Translate()); sb.Append(", \"ownerModGuid\": \"vanilla\"}");
+        var customTabs = DspCore.Tabs.GetRegistrations();
+        for (int i = 0; i < customTabs.Count; i++)
+        {
+            var reg = customTabs[i];
+            sb.Append(",\n    {\"slot\": ").Append(reg.Slot.Value)
+              .Append(", \"id\": "); AppendJsonString(sb, reg.Descriptor.Id);
+            sb.Append(", \"title\": "); AppendJsonString(sb, reg.Descriptor.Title.Translate());
+            sb.Append(", \"ownerModGuid\": "); AppendJsonString(sb, reg.Descriptor.OwnerModGuid);
+            sb.Append('}');
+        }
+        sb.Append("\n  ],\n");
+
+        // Items
+        sb.Append("  \"items\": [\n");
+        var items = LDB.items?.dataArray ?? Array.Empty<ItemProto>();
+        bool first = true;
+        for (int i = 0; i < items.Length; i++)
+        {
+            var item = items[i];
+            if (item == null) continue;
+            if (!first) sb.Append(",\n");
+            first = false;
+            bool isMod = itemOwners.TryGetValue(item.ID, out var owner);
+            uint iconIdx = iconSet?.itemIconIndex != null && (uint)item.ID < iconSet.itemIconIndex.Length
+                ? iconSet.itemIconIndex[item.ID]
+                : 0u;
+            sb.Append("    {\"id\": ").Append(item.ID)
+              .Append(", \"name\": "); AppendJsonString(sb, item.name ?? item.Name ?? string.Empty);
+            sb.Append(", \"gridIndex\": ").Append(item.GridIndex)
+              .Append(", \"type\": ").Append((int)item.Type)
+              .Append(", \"buildIndex\": ").Append(item.BuildIndex)
+              .Append(", \"iconIndex\": ").Append(iconIdx)
+              .Append(", \"iconPath\": "); AppendJsonString(sb, item.IconPath ?? string.Empty);
+            sb.Append(", \"sourceModGuid\": "); AppendJsonString(sb, isMod ? owner : "vanilla");
+            sb.Append(", \"isVanilla\": ").Append(isMod ? "false" : "true").Append('}');
+        }
+        sb.Append("\n  ],\n");
+
+        // Recipes
+        sb.Append("  \"recipes\": [\n");
+        var recipes = LDB.recipes?.dataArray ?? Array.Empty<RecipeProto>();
+        first = true;
+        for (int i = 0; i < recipes.Length; i++)
+        {
+            var recipe = recipes[i];
+            if (recipe == null) continue;
+            if (!first) sb.Append(",\n");
+            first = false;
+            bool isMod = recipeOwners.TryGetValue(recipe.ID, out var owner);
+            uint iconIdx = iconSet?.recipeIconIndex != null && (uint)recipe.ID < iconSet.recipeIconIndex.Length
+                ? iconSet.recipeIconIndex[recipe.ID]
+                : 0u;
+            sb.Append("    {\"id\": ").Append(recipe.ID)
+              .Append(", \"name\": "); AppendJsonString(sb, recipe.name ?? recipe.Name ?? string.Empty);
+            sb.Append(", \"gridIndex\": ").Append(recipe.GridIndex)
+              .Append(", \"type\": ").Append((int)recipe.Type)
+              .Append(", \"timeSpend\": ").Append(recipe.TimeSpend)
+              .Append(", \"items\": "); AppendIntArray(sb, recipe.Items);
+            sb.Append(", \"itemCounts\": "); AppendIntArray(sb, recipe.ItemCounts);
+            sb.Append(", \"results\": "); AppendIntArray(sb, recipe.Results);
+            sb.Append(", \"resultCounts\": "); AppendIntArray(sb, recipe.ResultCounts);
+            sb.Append(", \"preTechId\": ").Append(recipe.preTech != null ? recipe.preTech.ID : 0)
+              .Append(", \"iconIndex\": ").Append(iconIdx)
+              .Append(", \"iconPath\": "); AppendJsonString(sb, recipe.IconPath ?? string.Empty);
+            sb.Append(", \"sourceModGuid\": "); AppendJsonString(sb, isMod ? owner : "vanilla");
+            sb.Append(", \"isVanilla\": ").Append(isMod ? "false" : "true").Append('}');
+        }
+        sb.Append("\n  ],\n");
+
+        // Techs
+        sb.Append("  \"techs\": [\n");
+        var techs = LDB.techs?.dataArray ?? Array.Empty<TechProto>();
+        first = true;
+        for (int i = 0; i < techs.Length; i++)
+        {
+            var tech = techs[i];
+            if (tech == null) continue;
+            if (!first) sb.Append(",\n");
+            first = false;
+            bool isMod = techOwners.TryGetValue(tech.ID, out var owner);
+            uint iconIdx = iconSet?.techIconIndex != null && (uint)tech.ID < iconSet.techIconIndex.Length
+                ? iconSet.techIconIndex[tech.ID]
+                : 0u;
+            int page = tech.ID >= 2000 ? 1 : 0;
+            sb.Append("    {\"id\": ").Append(tech.ID)
+              .Append(", \"name\": "); AppendJsonString(sb, tech.name ?? tech.Name ?? string.Empty);
+            sb.Append(", \"page\": ").Append(page)
+              .Append(", \"x\": ").Append(tech.Position.x.ToString("0.##", CultureInfo.InvariantCulture))
+              .Append(", \"y\": ").Append(tech.Position.y.ToString("0.##", CultureInfo.InvariantCulture))
+              .Append(", \"isHidden\": ").Append(tech.IsHiddenTech ? "true" : "false")
+              .Append(", \"preTechs\": "); AppendIntArray(sb, tech.PreTechs);
+            sb.Append(", \"preTechsImplicit\": "); AppendIntArray(sb, tech.PreTechsImplicit);
+            sb.Append(", \"unlockRecipes\": "); AppendIntArray(sb, tech.UnlockRecipes);
+            sb.Append(", \"hashNeeded\": ").Append(tech.HashNeeded)
+              .Append(", \"items\": "); AppendIntArray(sb, tech.Items);
+            sb.Append(", \"itemPoints\": "); AppendIntArray(sb, tech.ItemPoints);
+            sb.Append(", \"iconIndex\": ").Append(iconIdx)
+              .Append(", \"sourceModGuid\": "); AppendJsonString(sb, isMod ? owner : "vanilla");
+            sb.Append(", \"isVanilla\": ").Append(isMod ? "false" : "true").Append('}');
+        }
+        sb.Append("\n  ],\n");
+
+        // Signals
+        sb.Append("  \"signals\": [\n");
+        var signals = LDB.signals?.dataArray ?? Array.Empty<SignalProto>();
+        first = true;
+        for (int i = 0; i < signals.Length; i++)
+        {
+            var sig = signals[i];
+            if (sig == null) continue;
+            if (!first) sb.Append(",\n");
+            first = false;
+            bool isMod = signalOwners.TryGetValue(sig.ID, out var owner);
+            uint iconIdx = iconSet?.signalIconIndex != null && (uint)sig.ID < iconSet.signalIconIndex.Length
+                ? iconSet.signalIconIndex[sig.ID]
+                : 0u;
+            sb.Append("    {\"id\": ").Append(sig.ID)
+              .Append(", \"name\": "); AppendJsonString(sb, sig.name ?? sig.Name ?? string.Empty);
+            sb.Append(", \"gridIndex\": ").Append(sig.GridIndex)
+              .Append(", \"iconIndex\": ").Append(iconIdx)
+              .Append(", \"sourceModGuid\": "); AppendJsonString(sb, isMod ? owner : "vanilla");
+            sb.Append(", \"isVanilla\": ").Append(isMod ? "false" : "true").Append('}');
+        }
+        sb.Append("\n  ]\n}\n");
+
+        string snapshotPath = Path.Combine(outputDir, SnapshotFileName);
+        File.WriteAllText(snapshotPath, sb.ToString(), new UTF8Encoding(false));
+        DspCore.Logger?.LogInfo($"DSPCore layout snapshot exported to '{snapshotPath}' (items={items.Length}, recipes={recipes.Length}, techs={techs.Length}, signals={signals.Length}, atlas={hasAtlas}).");
+    }
+
+    private static bool TryWriteAtlasPng(Texture2D source, string outputPath)
+    {
+        if (source == null || source.width <= 0 || source.height <= 0) return false;
+        RenderTexture? rt = null;
+        Texture2D? readable = null;
+        var prev = RenderTexture.active;
+        try
+        {
+            rt = RenderTexture.GetTemporary(source.width, source.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            Graphics.Blit(source, rt);
+            RenderTexture.active = rt;
+            readable = new Texture2D(source.width, source.height, TextureFormat.ARGB32, false, false);
+            readable.ReadPixels(new Rect(0f, 0f, source.width, source.height), 0, 0, false);
+            readable.Apply(false, false);
+            byte[] png = ImageConversion.EncodeToPNG(readable);
+            if (png == null || png.Length == 0) return false;
+            File.WriteAllBytes(outputPath, png);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            DspCore.Logger?.LogWarning($"DSPCore layout atlas PNG export skipped: {ex.Message}");
+            return false;
+        }
+        finally
+        {
+            RenderTexture.active = prev;
+            if (rt != null) RenderTexture.ReleaseTemporary(rt);
+            if (readable != null) UnityEngine.Object.Destroy(readable);
+        }
+    }
+
+    private static void AppendIntArray(StringBuilder sb, int[]? values)
+    {
+        sb.Append('[');
+        if (values != null)
+        {
+            for (int i = 0; i < values.Length; i++)
+            {
+                if (i > 0) sb.Append(',');
+                sb.Append(values[i]);
+            }
+        }
+        sb.Append(']');
+    }
+
+    private static void AppendJsonString(StringBuilder sb, string value)
+    {
+        sb.Append('"');
+        if (!string.IsNullOrEmpty(value))
+        {
+            for (int i = 0; i < value.Length; i++)
+            {
+                char ch = value[i];
+                switch (ch)
+                {
+                    case '"': sb.Append("\\\""); break;
+                    case '\\': sb.Append("\\\\"); break;
+                    case '\b': sb.Append("\\b"); break;
+                    case '\f': sb.Append("\\f"); break;
+                    case '\n': sb.Append("\\n"); break;
+                    case '\r': sb.Append("\\r"); break;
+                    case '\t': sb.Append("\\t"); break;
+                    default:
+                        if (ch < 0x20) sb.Append("\\u").Append(((int)ch).ToString("x4", CultureInfo.InvariantCulture));
+                        else sb.Append(ch);
+                        break;
+                }
+            }
+        }
+        sb.Append('"');
+    }
+}

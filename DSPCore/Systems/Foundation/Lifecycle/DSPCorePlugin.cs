@@ -99,6 +99,7 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
         harmony.PatchAll(typeof(GalaxyLifecycleRuntimePatches));
         PatchRuntime.ApplyRegisteredPatches(harmony);
         DiagnosticRuntime.Initialize();
+        LayoutSnapshotExporter.Initialize();
         NebulaBridgeLoader.TryActivate(Logger);
         Lifecycle.RaiseStarted();
         Logger.LogInfo("DSPCore runtime bridges are initialized.");

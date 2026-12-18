@@ -19,14 +19,14 @@ internal static class OptionPageRuntime
     private const float DefaultPageHeight = 620f;
     private const float PageMarginX = 24f;
     private const float PageMarginY = 18f;
-    private const float HeaderHeight = 58f;
-    private const float BodyGap = 14f;
-    private const float SidebarWidth = 276f;
-    private const float PaneGap = 14f;
-    private const float ModItemHeight = 38f;
-    private const float RowHeight = 44f;
+    private const float HeaderHeight = 36f;
+    private const float BodyGap = 8f;
+    private const float SidebarWidth = 248f;
+    private const float PaneGap = 16f;
+    private const float ModItemHeight = 36f;
+    private const float RowHeight = 42f;
     private const float TooltipLineHeight = 20f;
-    private const float GroupHeight = 32f;
+    private const float GroupHeight = 34f;
     private const float LabelWidth = 340f;
     private const float ControlWidth = 260f;
     private const float ResetWidth = 76f;
@@ -130,7 +130,6 @@ internal static class OptionPageRuntime
         if (tab.button != null)
         {
             tab.button.onClick.RemoveAllListeners();
-            tab.button.onClick.AddListener((UnityAction)(() => SetPageActive(window, true)));
         }
 
         if (tab.transform is RectTransform tabRect && sourceButton.transform is RectTransform sourceRect)
@@ -384,8 +383,6 @@ internal static class OptionPageRuntime
                 UnityEngine.Object.Destroy(root.GetChild(i).gameObject);
             }
 
-            UiRoundedSpriteFactory.GetFillSprite();
-            UiRoundedSpriteFactory.GetBorderSprite();
             BuildRoot(root);
         }
 
@@ -402,13 +399,15 @@ internal static class OptionPageRuntime
             float bodyTop = HeaderHeight + BodyGap;
             float bodyHeight = pageHeight - bodyTop;
 
-            UiPageLayout.CreatePageHeader(null, root, OptionText.Title, OptionText.Summary, "dspcore-option-page-header", pageWidth, HeaderHeight);
+            // 顶部紧凑说明条 + 1px 横向细线（贴合原版 UIOptionWindow，无套框）
+            UiPageLayout.AddCenteredText(root, OptionText.Summary, UiPageLayout.BodyFontSize, UiTextTone.Muted,
+                TextAnchor.MiddleLeft, 8f, 0f, pageWidth - 16f, HeaderHeight - 4f, "dspcore-option-page-summary", wrap: true);
+            UiPageLayout.AddHorizontalDivider(root, 0f, HeaderHeight - 1f, pageWidth, UiPageLayout.DividerColor, 1f, "dspcore-option-header-line");
 
             if (groups.Count == 0)
             {
-                var emptyCard = UiPageLayout.CreateContentCard(root, "dspcore-option-page-empty", 0f, bodyTop, pageWidth, bodyHeight);
-                UiPageLayout.AddCenteredText(emptyCard, OptionText.NoOptions, UiPageLayout.BodyFontSize, UiTextTone.Muted,
-                    TextAnchor.MiddleCenter, 0f, 0f, pageWidth, bodyHeight, "dspcore-option-empty", wrap: true);
+                UiPageLayout.AddCenteredText(root, OptionText.NoOptions, UiPageLayout.BodyFontSize, UiTextTone.Muted,
+                    TextAnchor.MiddleCenter, 0f, bodyTop, pageWidth, bodyHeight, "dspcore-option-empty", wrap: true);
                 return;
             }
 
@@ -419,42 +418,57 @@ internal static class OptionPageRuntime
 
             var activeGroup = groups.First(g => g.ModKey == selectedModKey);
 
-            // 左侧模组选择栏（类 Tutorial 导航栏）
-            float leftContentHeight = Math.Max(bodyHeight - 16f, GroupHeight + 12f + groups.Count * (ModItemHeight + 6f) + 12f);
-            var sidebarContent = UiPageLayout.CreateScrollableContentCard(
+            // 左侧模组列表（原版教程栏风格：轻底色 + 左侧青蓝选中竖条 + 右侧 1px 纵分割线，无圆角框）
+            float leftContentHeight = Math.Max(bodyHeight, GroupHeight + 8f + groups.Count * (ModItemHeight + 2f) + 8f);
+            var sidebarContent = UiPageLayout.CreateScrollableArea(
                 root,
                 "dspcore-option-mod-list",
                 0f,
                 bodyTop,
                 SidebarWidth,
                 bodyHeight,
-                leftContentHeight);
+                leftContentHeight,
+                UiPageLayout.SidebarFillColor);
 
-            UiPageLayout.AddCenteredText(sidebarContent, OptionText.ModListHeader, UiPageLayout.CardTitleFontSize, UiTextTone.Title,
-                TextAnchor.MiddleLeft, 14f, 8f, SidebarWidth - 36f, GroupHeight, "dspcore-option-mod-list-title");
+            UiPageLayout.CreateSectionHeader(sidebarContent, OptionText.ModListHeader, 12f, 4f, SidebarWidth - 28f,
+                "dspcore-option-mod-list-title", tone: UiTextTone.Muted);
 
-            float modY = GroupHeight + 16f;
-            float modButtonWidth = SidebarWidth - 34f;
+            float modY = GroupHeight + 6f;
+            float modButtonWidth = SidebarWidth - 12f;
             foreach (var group in groups)
             {
                 bool isSelected = group.ModKey == activeGroup.ModKey;
-                string label = $"{ModResources.Translate(group.Title, fallback: group.Title)} ({group.OptionCount})";
+                string label = ModResources.Translate(group.Title, fallback: group.Title);
                 var modKey = group.ModKey;
-                AddModNavButton(sidebarContent, 10f, modY + ModItemHeight * 0.5f, modButtonWidth, ModItemHeight, label, isSelected, () =>
-                {
-                    if (selectedModKey == modKey) return;
-                    selectedModKey = modKey;
-                    RebuildAll(root);
-                });
-                modY += ModItemHeight + 6f;
+                UiPageLayout.CreateNavRow(
+                    sidebarContent,
+                    0f,
+                    modY,
+                    modButtonWidth,
+                    ModItemHeight,
+                    label,
+                    isSelected,
+                    () =>
+                    {
+                        if (selectedModKey == modKey) return;
+                        selectedModKey = modKey;
+                        RebuildAll(root);
+                    },
+                    "dspcore-option-mod-button",
+                    group.OptionCount.ToString(CultureInfo.InvariantCulture));
+                modY += ModItemHeight + 2f;
             }
 
-            // 右侧配置项详情面板
+            // 左右栏 1px 纵向细分割线
+            UiPageLayout.AddVerticalDivider(root, SidebarWidth + PaneGap * 0.5f, bodyTop, bodyHeight,
+                UiPageLayout.DividerColor, 1f, "dspcore-option-split-line");
+
+            // 右侧配置项无框滚动详情面板
             float rightLeft = SidebarWidth + PaneGap;
             float rightWidth = pageWidth - rightLeft;
             var rows = BuildRowsForGroup(activeGroup);
-            float rightContentHeight = Math.Max(bodyHeight - 16f, rows.Sum(row => row.Height) + Math.Max(0, rows.Count - 1) * 6f + 24f);
-            var detailContent = UiPageLayout.CreateScrollableContentCard(
+            float rightContentHeight = Math.Max(bodyHeight, rows.Sum(row => row.Height) + Math.Max(0, rows.Count - 1) * 4f + 20f);
+            var detailContent = UiPageLayout.CreateScrollableArea(
                 root,
                 "dspcore-option-page-content",
                 rightLeft,
@@ -463,12 +477,18 @@ internal static class OptionPageRuntime
                 bodyHeight,
                 rightContentHeight);
 
-            float y = 12f;
-            float rowWidth = rightWidth - 38f;
-            foreach (var row in rows)
+            float y = 4f;
+            float rowWidth = rightWidth - 18f;
+            for (int i = 0; i < rows.Count; i++)
             {
+                var row = rows[i];
                 row.Build(detailContent, y, rowWidth);
-                y += row.Height + 6f;
+                if (row is OptionRow && i + 1 < rows.Count && rows[i + 1] is OptionRow)
+                {
+                    UiPageLayout.AddHorizontalDivider(detailContent, 12f, y + row.Height + 1f, rowWidth - 16f,
+                        UiPageLayout.RowDividerColor, 1f, "dspcore-option-row-line-" + i);
+                }
+                y += row.Height + 4f;
             }
         }
 
@@ -594,7 +614,9 @@ internal static class OptionPageRuntime
             var tokens = LocalizationFallbackPolicy.NormalizeOrder(currentOrder);
             var editable = OptionRuntime.IsEditable(Option);
             var listTop = y + FallbackHeaderHeight;
-            var card = UiPageLayout.CreateContentCard(parent, "dspcore-fallback-card", 12f, listTop, width - 24f, tokens.Length * FallbackItemHeight + 8f);
+            var listPanel = UiPageLayout.CreateFlatPanel(parent, "dspcore-fallback-card", 12f, listTop, width - 24f,
+                tokens.Length * FallbackItemHeight + 8f, UiPageLayout.SidebarFillColor, showFrame: false);
+            UiPageLayout.AddHorizontalDivider(listPanel, 0f, 0f, width - 24f, UiPageLayout.RowDividerColor, 1f, "dspcore-fallback-top-line");
             var isChinese = Localization.isZHCN;
             var upLabel = isChinese ? "上移" : "Up";
             var downLabel = isChinese ? "下移" : "Down";
@@ -605,15 +627,15 @@ internal static class OptionPageRuntime
                 var itemY = 4f + i * FallbackItemHeight;
                 var label = (i + 1).ToString(CultureInfo.InvariantCulture) + ". " + LocalizationFallbackPolicy.GetTokenDisplayLabel(tokens[i], isChinese);
                 var tone = string.Equals(tokens[i], LocalizationFallbackPolicy.KeyToken, StringComparison.Ordinal)
-                    ? UiTextTone.Title
+                    ? UiTextTone.Accent
                     : UiTextTone.Body;
 
-                UiPageLayout.AddCenteredText(card, label, UiPageLayout.BodyFontSize, tone,
+                UiPageLayout.AddCenteredText(listPanel, label, UiPageLayout.BodyFontSize, tone,
                     TextAnchor.MiddleLeft, 12f, itemY, width - 196f, FallbackItemHeight, "dspcore-fallback-item-" + i, wrap: false);
 
                 if (editable && i > 0)
                 {
-                    AddButton(card, width - 166f, itemY + FallbackItemHeight * 0.5f, 64f, upLabel, () =>
+                    AddButton(listPanel, width - 166f, itemY + FallbackItemHeight * 0.5f, 64f, upLabel, () =>
                     {
                         var next = LocalizationFallbackPolicy.Move(GetPendingValue(Option), itemIndex, -1);
                         SetPendingValue(Option, next);
@@ -623,7 +645,7 @@ internal static class OptionPageRuntime
 
                 if (editable && i + 1 < tokens.Length)
                 {
-                    AddButton(card, width - 96f, itemY + FallbackItemHeight * 0.5f, 64f, downLabel, () =>
+                    AddButton(listPanel, width - 96f, itemY + FallbackItemHeight * 0.5f, 64f, downLabel, () =>
                     {
                         var next = LocalizationFallbackPolicy.Move(GetPendingValue(Option), itemIndex, 1);
                         SetPendingValue(Option, next);
@@ -639,8 +661,7 @@ internal static class OptionPageRuntime
         public override void Build(RectTransform parent, float y, float width)
         {
             string translated = ModResources.Translate(Title, fallback: Title);
-            UiPageLayout.AddCenteredText(parent, translated, UiPageLayout.CardTitleFontSize, UiTextTone.Title,
-                TextAnchor.MiddleLeft, 12f, y, width - 12f, GroupHeight, "dspcore-option-group");
+            UiPageLayout.CreateSectionHeader(parent, translated, 12f, y + 2f, width - 20f, "dspcore-option-group");
         }
     }
 
@@ -798,36 +819,6 @@ internal static class OptionPageRuntime
 
         var host = root.GetComponent<UiOptionPageHost>();
         host?.Rebuild(root);
-    }
-
-    private static void AddModNavButton(RectTransform parent, float x, float y, float width, float height, string text, bool selected, UnityAction onClick)
-    {
-        var button = UnityEngine.Object.Instantiate(UIRoot.instance.uiGame.statWindow.performancePanelUI.cpuActiveButton);
-        button.gameObject.name = "dspcore-option-mod-button";
-        var rect = button.transform as RectTransform;
-        rect.SetParent(parent, false);
-        rect.anchorMin = new Vector2(0f, 1f);
-        rect.anchorMax = new Vector2(0f, 1f);
-        rect.pivot = new Vector2(0f, 0.5f);
-        rect.anchoredPosition = new Vector2(x, -y);
-        rect.sizeDelta = new Vector2(width, height);
-        button.CloseTip();
-        button.tips = new UIButton.TipSettings();
-        button.SetText(text);
-        button.highlighted = selected;
-        var label = button.GetComponentInChildren<Text>(true);
-        if (label != null)
-        {
-            label.fontSize = UiPageLayout.BodyFontSize;
-            label.alignment = TextAnchor.MiddleLeft;
-            var labelRect = label.rectTransform;
-            labelRect.anchorMin = Vector2.zero;
-            labelRect.anchorMax = Vector2.one;
-            labelRect.offsetMin = new Vector2(12f, 0f);
-            labelRect.offsetMax = new Vector2(-10f, 0f);
-        }
-        button.button.onClick.RemoveAllListeners();
-        button.button.onClick.AddListener(onClick);
     }
 
     private static InputField CreateInput(RectTransform parent, float x, float y, float width, string text)

@@ -1,5 +1,7 @@
 #nullable disable
+using System;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.UI;
 using static DSPCore.UiRectTransformUtils;
 using static DSPCore.UiStyle;
@@ -7,80 +9,102 @@ using static DSPCore.UiStyle;
 namespace DSPCore;
 
 /// <summary>
-/// 统一页面卡片骨架，负责把各页面收敛为"圆角 + 填充 + 描边 + 标题带"的一致版式。
-/// Unified page card, scroll area, and progress bar scaffold for DSPCore UI pages.
+/// 贴合原版戴森球计划视觉语言的页面布局骨架：直角半透明底板、1px 细分割线、扁平导航行与细滚动条。
+/// Vanilla-DSP-styled page layout scaffold featuring sharp rectilinear translucent surfaces, 1px hairline dividers, flat nav rows, and slim scrollbars.
 /// </summary>
 public static class UiPageLayout {
     public const float DesignWidth = 1082f;
     public const float DesignHeight = 767f;
-    public const float HeaderHeight = 72f;
-    public const float FooterHeight = 56f;
-    public const float Gap = 16f;
-    public const float InnerGap = 14f;
+    public const float HeaderHeight = 64f;
+    public const float FooterHeight = 52f;
+    public const float Gap = 14f;
+    public const float InnerGap = 12f;
 
-    /// <summary>字号四档：页标题 / 卡标题 / 正文 / 辅助说明。</summary>
+    /// <summary>字号四档：页标题 / 分区标题 / 正文 / 辅助说明。</summary>
     public const int PageTitleFontSize = 20;
     public const int CardTitleFontSize = 15;
     public const int BodyFontSize = 13;
     public const int HintFontSize = 12;
 
-    /// <summary>卡内默认内边距 (左,上,右,下)。</summary>
-    public const float CardPaddingLeft = 18f;
-    public const float CardPaddingTop = 14f;
-    public const float CardPaddingRight = 18f;
-    public const float CardPaddingBottom = 18f;
+    /// <summary>区块默认内边距 (左,上,右,下)。</summary>
+    public const float CardPaddingLeft = 16f;
+    public const float CardPaddingTop = 12f;
+    public const float CardPaddingRight = 16f;
+    public const float CardPaddingBottom = 14f;
 
-    /// <summary>卡内统一边距：DSL 底层 ContentCard / ScrollableContentCard / FooterCard / Header 默认内边距。</summary>
+    /// <summary>区块内统一边距：DSL 底层容器默认内边距。</summary>
     public const float CardInnerPadding = 10f;
 
-    /// <summary>卡顶部标题带高度，CardHeader 约定用这一高度。</summary>
+    /// <summary>区块顶部标题带高度。</summary>
     public const float CardHeaderHeight = 28f;
 
-    /// <summary>强调卡左侧橙色条宽度。</summary>
+    /// <summary>强调条 / 导航选中条宽度。</summary>
     public const float StrongAccentWidth = 3f;
 
     public static readonly Color TransparentColor = new(0f, 0f, 0f, 0f);
 
-    /// <summary>卡片默认填充：深灰半透明，让卡片从黑色背景浮起。</summary>
-    public static readonly Color CardFillColor = new(30f / 255f, 35f / 255f, 40f / 255f, 0.4f);
+    /// <summary>原版风格面板底色：深蓝灰半透明直角底板。Vanilla-style translucent deep blue-slate panel fill.</summary>
+    public static readonly Color PanelBackdropColor = new(0.05f, 0.08f, 0.12f, 0.90f);
 
-    /// <summary>Header 填充：稍亮一点，强化页顶存在感。</summary>
-    public static readonly Color HeaderFillColor = new(36f / 255f, 42f / 255f, 48f / 255f, 0.45f);
+    /// <summary>原版风格侧栏微提亮底色。Subtle sidebar tint matching vanilla tutorial/option panes.</summary>
+    public static readonly Color SidebarFillColor = new(0.03f, 0.06f, 0.10f, 0.28f);
 
-    /// <summary>Footer 填充：与普通卡一致。</summary>
-    public static readonly Color FooterFillColor = CardFillColor;
+    /// <summary>默认区块填充：克制的深蓝灰半透明平面。Restrained translucent rectilinear surface fill.</summary>
+    public static readonly Color CardFillColor = new(0.06f, 0.09f, 0.13f, 0.34f);
 
-    public static readonly Color HeaderBorderColor = new(0.40f, 0.73f, 1f, 0.58f);
-    public static readonly Color CardBorderColor = new(1f, 1f, 1f, 0.18f);
-    public static readonly Color CardBorderColorStrong = new(0.72f, 0.86f, 1f, 0.32f);
-    public static readonly Color FooterBorderColor = new(1f, 1f, 1f, 0.20f);
+    /// <summary>页头底色：极轻透明带，避免双重框感。Subtle header band tint without boxed chrome.</summary>
+    public static readonly Color HeaderFillColor = new(0.05f, 0.08f, 0.12f, 0.20f);
 
-    /// <summary>强调卡左侧竖条颜色：与页面主题橙一致。</summary>
+    /// <summary>页脚底色。Subtle footer band tint.</summary>
+    public static readonly Color FooterFillColor = HeaderFillColor;
+
+    /// <summary>原版风格细分割线颜色（浅青白）。Vanilla-style 1px hairline divider color.</summary>
+    public static readonly Color DividerColor = new(1f, 1f, 1f, 0.14f);
+
+    /// <summary>列表行间极细分割线颜色。Subtle row separator color.</summary>
+    public static readonly Color RowDividerColor = new(1f, 1f, 1f, 0.07f);
+
+    /// <summary>页头/强调分隔线颜色（原版青蓝）。Vanilla cyan accent divider color.</summary>
+    public static readonly Color HeaderBorderColor = new(0.38f, 0.78f, 1f, 0.36f);
+    public static readonly Color CardBorderColor = new(0.68f, 0.84f, 0.96f, 0.16f);
+    public static readonly Color CardBorderColorStrong = new(0.45f, 0.80f, 1f, 0.34f);
+    public static readonly Color FooterBorderColor = DividerColor;
+
+    /// <summary>强调条颜色：原版琥珀橙。Amber accent strip color.</summary>
     public static readonly Color StrongAccentColor = new(1f, 0.65f, 0.18f, 0.95f);
 
-    /// <summary>卡标题下方分隔线颜色。</summary>
-    public static readonly Color CardHeaderSeparatorColor = new(1f, 1f, 1f, 0.14f);
+    /// <summary>导航选中指示条颜色：原版青蓝。Vanilla cyan active indicator bar color.</summary>
+    public static readonly Color NavAccentColor = new(0.38f, 0.82f, 1f, 0.95f);
 
-    /// <summary>选中态：比普通卡更亮的蓝白色描边，配合 hover/激活态使用。</summary>
-    public static readonly Color CardBorderColorSelected = new(1f, 0.78f, 0.32f, 0.72f);
+    /// <summary>导航行选中背景色。Selected navigation row fill color.</summary>
+    public static readonly Color NavSelectedFillColor = new(0.34f, 0.72f, 0.98f, 0.20f);
 
-    /// <summary>鼠标悬停态：普通卡基础上亮度抬升的描边。</summary>
-    public static readonly Color CardBorderColorHover = new(1f, 1f, 1f, 0.36f);
+    /// <summary>导航行悬停背景色。Hovered navigation row fill color.</summary>
+    public static readonly Color NavHoverFillColor = new(0.34f, 0.72f, 0.98f, 0.10f);
 
-    /// <summary>空态提示文本颜色：比正文再低一档的灰白，避免抢视觉。</summary>
+    /// <summary>分区标题下方细分隔线颜色。Section header underline color.</summary>
+    public static readonly Color CardHeaderSeparatorColor = new(1f, 1f, 1f, 0.15f);
+
+    /// <summary>选中态边线颜色。Selected border color.</summary>
+    public static readonly Color CardBorderColorSelected = new(0.42f, 0.82f, 1f, 0.72f);
+
+    /// <summary>鼠标悬停态边线颜色。Hover border color.</summary>
+    public static readonly Color CardBorderColorHover = new(0.75f, 0.90f, 1f, 0.38f);
+
+    /// <summary>空态提示文本颜色。Empty-state muted label color.</summary>
     public static readonly Color EmptyStateTextColor = new(1f, 1f, 1f, 0.45f);
 
     /// <summary>进度条轨道默认颜色。Default progress bar track color.</summary>
-    public static readonly Color ProgressTrackColor = new(1f, 1f, 1f, 0.10f);
+    public static readonly Color ProgressTrackColor = new(0.04f, 0.07f, 0.11f, 0.65f);
 
     /// <summary>进度条主填充默认颜色。Default progress bar fill color.</summary>
-    public static readonly Color ProgressFillColor = new(0.32f, 0.76f, 0.92f, 0.92f);
+    public static readonly Color ProgressFillColor = new(0.34f, 0.78f, 0.96f, 0.92f);
 
     /// <summary>自动隐藏滚动条轨道颜色。Default auto-hiding scrollbar track color.</summary>
-    public static readonly Color ScrollbarTrackColor = new(1f, 1f, 1f, 0.08f);
+    public static readonly Color ScrollbarTrackColor = new(1f, 1f, 1f, 0.05f);
 
     /// <summary>自动隐藏滚动条滑块颜色。Default auto-hiding scrollbar handle color.</summary>
-    public static readonly Color ScrollbarHandleColor = new(0.72f, 0.82f, 0.88f, 0.62f);
+    public static readonly Color ScrollbarHandleColor = new(0.58f, 0.78f, 0.92f, 0.50f);
 
     /// <summary>
     /// 主面板页头根节点与标题文本引用。
@@ -98,22 +122,163 @@ public static class UiPageLayout {
         }
     }
 
+    /// <summary>
+    /// 创建贴合原版风格的扁平页头带（无圆角边框，底部由 1px 青蓝细线分隔）。
+    /// Creates a flat vanilla-DSP header band with a crisp 1px bottom hairline divider and no rounded frame.
+    /// </summary>
     public static HeaderRefs CreatePageHeader(UiWindow wnd, RectTransform parent, string title, string summary = "",
         string objectName = "page-header", float width = DesignWidth, float height = HeaderHeight) {
-        RectTransform header = CreateCard(parent, objectName, 0f, 0f, width, height, HeaderFillColor,
-            HeaderBorderColor);
+        RectTransform header = CreateFlatPanel(parent, objectName, 0f, 0f, width, height, HeaderFillColor, showFrame: false);
+        AddHorizontalDivider(header, 0f, height - 1f, width, HeaderBorderColor, 1f, $"{objectName}-divider");
 
-        const float padX = 22f;
+        const float padX = 16f;
         float innerWidth = width - padX * 2f;
-        float titleHeight = height * 0.5f;
-        float summaryHeight = height - titleHeight;
+        bool hasSummary = !string.IsNullOrWhiteSpace(summary);
+        float titleHeight = hasSummary ? height * 0.52f : height - 2f;
+        float summaryHeight = Math.Max(0f, height - titleHeight - 2f);
 
         Text titleText = AddCenteredText(header, title, PageTitleFontSize, UiTextTone.Title, TextAnchor.MiddleLeft,
             padX, 0f, innerWidth, titleHeight, $"{objectName}-title", wrap: false);
-        Text summaryText = AddCenteredText(header, summary, BodyFontSize, UiTextTone.Body, TextAnchor.MiddleLeft,
-            padX, titleHeight, innerWidth, summaryHeight, $"{objectName}-summary", wrap: true);
+        Text summaryText = AddCenteredText(header, summary ?? string.Empty, BodyFontSize, UiTextTone.Muted, TextAnchor.MiddleLeft,
+            padX, titleHeight - 2f, innerWidth, Math.Max(18f, summaryHeight), $"{objectName}-summary", wrap: true);
 
         return new(header, titleText, summaryText);
+    }
+
+    /// <summary>
+    /// 添加一条原版风格 1px 横向细分割线。
+    /// Adds a crisp vanilla-style horizontal hairline divider.
+    /// </summary>
+    public static RectTransform AddHorizontalDivider(RectTransform parent, float left, float top, float width,
+        Color? color = null, float thickness = 1f, string objectName = "h-divider") {
+        var obj = new GameObject(objectName, typeof(RectTransform), typeof(Image));
+        RectTransform rect = obj.GetComponent<RectTransform>();
+        NormalizeRectWithTopLeft(rect, left, top, parent);
+        rect.sizeDelta = new Vector2(Mathf.Max(1f, width), Mathf.Max(1f, thickness));
+
+        Image image = obj.GetComponent<Image>();
+        image.color = color ?? DividerColor;
+        image.raycastTarget = false;
+        return rect;
+    }
+
+    /// <summary>
+    /// 添加一条原版风格 1px 纵向细分割线（用于分隔左右栏）。
+    /// Adds a crisp vanilla-style vertical hairline divider separating left/right panes.
+    /// </summary>
+    public static RectTransform AddVerticalDivider(RectTransform parent, float left, float top, float height,
+        Color? color = null, float thickness = 1f, string objectName = "v-divider") {
+        var obj = new GameObject(objectName, typeof(RectTransform), typeof(Image));
+        RectTransform rect = obj.GetComponent<RectTransform>();
+        NormalizeRectWithTopLeft(rect, left, top, parent);
+        rect.sizeDelta = new Vector2(Mathf.Max(1f, thickness), Mathf.Max(1f, height));
+
+        Image image = obj.GetComponent<Image>();
+        image.color = color ?? DividerColor;
+        image.raycastTarget = false;
+        return rect;
+    }
+
+    /// <summary>
+    /// 创建原版风格直角半透明平面容器（可选 1px 直角细边框，无圆角）。
+    /// Creates a sharp-edged rectilinear translucent panel with an optional 1px hairline border.
+    /// </summary>
+    public static RectTransform CreateFlatPanel(RectTransform parent, string objectName, float left, float top,
+        float width, float height, Color? fillColor = null, bool showFrame = false, Color? frameColor = null) {
+        var obj = new GameObject(objectName, typeof(RectTransform), typeof(Image));
+        RectTransform rect = obj.GetComponent<RectTransform>();
+        NormalizeRectWithTopLeft(rect, left, top, parent);
+        rect.sizeDelta = new Vector2(width, height);
+
+        Image fillImage = obj.GetComponent<Image>();
+        fillImage.sprite = null;
+        fillImage.color = fillColor ?? TransparentColor;
+        fillImage.raycastTarget = false;
+
+        if (showFrame) {
+            AddHairlineFrame(rect, frameColor ?? CardBorderColor);
+        }
+
+        return rect;
+    }
+
+    /// <summary>
+    /// 创建无框分区标题行：原版标题文字 + 可选右侧计数 + 底部 1px 细线。
+    /// Creates a frameless section header with a title, optional right-aligned count label, and a 1px bottom hairline.
+    /// </summary>
+    public static Text CreateSectionHeader(RectTransform parent, string title, float left, float top, float width,
+        string objectName = "section-header", string countText = null, UiTextTone tone = UiTextTone.Title) {
+        const float headerHeight = 28f;
+        float titleWidth = string.IsNullOrWhiteSpace(countText) ? width : Mathf.Max(80f, width - 110f);
+        Text titleLabel = AddCenteredText(parent, title, CardTitleFontSize, tone, TextAnchor.MiddleLeft,
+            left, top, titleWidth, headerHeight - 2f, $"{objectName}-title", wrap: false);
+
+        if (!string.IsNullOrWhiteSpace(countText)) {
+            AddCenteredText(parent, countText, HintFontSize, UiTextTone.Muted, TextAnchor.MiddleRight,
+                left + width - 104f, top, 104f, headerHeight - 2f, $"{objectName}-count", wrap: false);
+        }
+
+        AddHorizontalDivider(parent, left, top + headerHeight - 1f, width, CardHeaderSeparatorColor, 1f, $"{objectName}-line");
+        return titleLabel;
+    }
+
+    /// <summary>
+    /// 创建贴合原版教程/设置侧栏的扁平导航列表项：透明闲置态、淡青选中底色与左侧 3px 青蓝竖条。
+    /// Creates a vanilla-style flat sidebar navigation row with a sharp 3px cyan active bar and subtle selection fill.
+    /// </summary>
+    public static Button CreateNavRow(RectTransform parent, float left, float top, float width, float height,
+        string label, bool selected, UnityAction onClick, string objectName = "nav-row", string badgeText = null) {
+        var rowObj = new GameObject(objectName, typeof(RectTransform), typeof(Image), typeof(Button));
+        RectTransform rect = rowObj.GetComponent<RectTransform>();
+        NormalizeRectWithTopLeft(rect, left, top, parent);
+        rect.sizeDelta = new Vector2(width, height);
+
+        Image bg = rowObj.GetComponent<Image>();
+        bg.sprite = null;
+        bg.color = selected ? NavSelectedFillColor : TransparentColor;
+        bg.raycastTarget = true;
+
+        Button button = rowObj.GetComponent<Button>();
+        button.targetGraphic = bg;
+        button.transition = Selectable.Transition.ColorTint;
+        ColorBlock colors = button.colors;
+        colors.normalColor = Color.white;
+        colors.highlightedColor = selected ? Color.white : new Color(1f, 1f, 1f, 1f);
+        colors.pressedColor = new Color(0.85f, 0.94f, 1f, 1f);
+        colors.disabledColor = new Color(1f, 1f, 1f, 0.45f);
+        colors.fadeDuration = 0.08f;
+        button.colors = colors;
+        if (!selected) {
+            var hover = rowObj.AddComponent<NavRowHoverTint>();
+            hover.Target = bg;
+            hover.NormalColor = TransparentColor;
+            hover.HoverColor = NavHoverFillColor;
+        }
+        if (onClick != null) {
+            button.onClick.AddListener(onClick);
+        }
+
+        if (selected) {
+            var barObj = new GameObject("active-bar", typeof(RectTransform), typeof(Image));
+            RectTransform barRect = barObj.GetComponent<RectTransform>();
+            NormalizeRectWithTopLeft(barRect, 0f, 3f, rect);
+            barRect.sizeDelta = new Vector2(StrongAccentWidth, Mathf.Max(8f, height - 6f));
+            Image barImg = barObj.GetComponent<Image>();
+            barImg.color = NavAccentColor;
+            barImg.raycastTarget = false;
+        }
+
+        bool hasBadge = !string.IsNullOrWhiteSpace(badgeText);
+        float badgeWidth = hasBadge ? 44f : 0f;
+        AddCenteredText(rect, label, BodyFontSize, selected ? UiTextTone.Accent : UiTextTone.Body,
+            TextAnchor.MiddleLeft, 14f, 0f, Mathf.Max(40f, width - 22f - badgeWidth), height, $"{objectName}-label", wrap: false);
+
+        if (hasBadge) {
+            AddCenteredText(rect, badgeText, HintFontSize, UiTextTone.Muted, TextAnchor.MiddleRight,
+                width - badgeWidth - 10f, 0f, badgeWidth, height, $"{objectName}-badge", wrap: false);
+        }
+
+        return button;
     }
 
     /// <summary>
@@ -151,8 +316,8 @@ public static class UiPageLayout {
     }
 
     /// <summary>
-    /// 创建一条可动态更新的横向圆角进度条，并返回填充图像。
-    /// Creates a rounded horizontal progress bar and returns its fill Image.
+    /// 创建一条可动态更新的直角横向进度条，并返回填充图像。
+    /// Creates a sharp vanilla-style horizontal progress bar and returns its fill Image.
     /// </summary>
     public static Image CreateProgressBar(RectTransform parent, string objectName, float left, float top,
         float width, float height, Color? fillColor = null, Color? trackColor = null) {
@@ -174,23 +339,12 @@ public static class UiPageLayout {
     }
 
     /// <summary>
-    /// 构造一张卡：圆角填充 + 1 px 描边。可选强调态（左侧一条橙色侧条）。
-    /// Creates a rounded card with fill, 1px border, and optional left accent strip.
+    /// 构造一张贴合原版风格的直角平面区块：半透明深蓝灰底板 + 1px 细线框，可选左侧强调竖条。
+    /// Creates a sharp vanilla-style rectilinear surface with a 1px hairline border and optional left accent strip.
     /// </summary>
     public static RectTransform CreateCard(RectTransform parent, string objectName, float left, float top, float width,
         float height, Color fillColor, Color borderColor, bool strong = false) {
-        var obj = new GameObject(objectName, typeof(RectTransform), typeof(Image));
-        RectTransform rect = obj.GetComponent<RectTransform>();
-        NormalizeRectWithTopLeft(rect, left, top, parent);
-        rect.sizeDelta = new Vector2(width, height);
-
-        Image fillImage = obj.GetComponent<Image>();
-        fillImage.sprite = UiRoundedSpriteFactory.GetFillSprite();
-        fillImage.type = Image.Type.Sliced;
-        fillImage.color = fillColor;
-        fillImage.raycastTarget = false;
-
-        AddBorderOverlay(rect, borderColor);
+        RectTransform rect = CreateFlatPanel(parent, objectName, left, top, width, height, fillColor, showFrame: true, frameColor: borderColor);
         if (strong) {
             AddStrongAccent(rect);
         }
@@ -198,39 +352,52 @@ public static class UiPageLayout {
         return rect;
     }
 
-    private static void AddBorderOverlay(RectTransform parent, Color borderColor) {
-        var obj = new GameObject("border", typeof(RectTransform), typeof(Image));
-        RectTransform rect = obj.GetComponent<RectTransform>();
-        rect.SetParent(parent, false);
-        rect.anchorMin = Vector2.zero;
-        rect.anchorMax = Vector2.one;
-        rect.offsetMin = Vector2.zero;
-        rect.offsetMax = Vector2.zero;
-        rect.localScale = Vector3.one;
+    private static void AddHairlineFrame(RectTransform parent, Color borderColor) {
+        var frameObj = new GameObject("border", typeof(RectTransform));
+        RectTransform frame = frameObj.GetComponent<RectTransform>();
+        frame.SetParent(parent, false);
+        frame.anchorMin = Vector2.zero;
+        frame.anchorMax = Vector2.one;
+        frame.offsetMin = Vector2.zero;
+        frame.offsetMax = Vector2.zero;
+        frame.localScale = Vector3.one;
 
-        Image image = obj.GetComponent<Image>();
-        image.sprite = UiRoundedSpriteFactory.GetBorderSprite();
-        image.type = Image.Type.Sliced;
-        image.color = borderColor;
-        image.raycastTarget = false;
+        CreateEdge(frame, "top", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -1f), Vector2.zero, borderColor);
+        CreateEdge(frame, "bottom", Vector2.zero, new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, 1f), borderColor);
+        CreateEdge(frame, "left", Vector2.zero, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(1f, -1f), borderColor);
+        CreateEdge(frame, "right", new Vector2(1f, 0f), Vector2.one, new Vector2(-1f, 1f), new Vector2(0f, -1f), borderColor);
+    }
+
+    private static void CreateEdge(RectTransform parent, string name, Vector2 anchorMin, Vector2 anchorMax,
+        Vector2 offsetMin, Vector2 offsetMax, Color color) {
+        var edge = new GameObject(name, typeof(RectTransform), typeof(Image));
+        RectTransform rt = edge.GetComponent<RectTransform>();
+        rt.SetParent(parent, false);
+        rt.anchorMin = anchorMin;
+        rt.anchorMax = anchorMax;
+        rt.offsetMin = offsetMin;
+        rt.offsetMax = offsetMax;
+        rt.localScale = Vector3.one;
+        Image img = edge.GetComponent<Image>();
+        img.color = color;
+        img.raycastTarget = false;
     }
 
     private static void AddStrongAccent(RectTransform parent) {
         var obj = new GameObject("accent-strip", typeof(RectTransform), typeof(Image));
         RectTransform rect = obj.GetComponent<RectTransform>();
-        NormalizeRectWithTopLeft(rect, 0f, 6f, parent);
-        rect.sizeDelta = new Vector2(StrongAccentWidth, parent.sizeDelta.y - 12f);
+        NormalizeRectWithTopLeft(rect, 0f, 0f, parent);
+        rect.sizeDelta = new Vector2(StrongAccentWidth, parent.sizeDelta.y);
 
         Image image = obj.GetComponent<Image>();
-        image.sprite = UiRoundedSpriteFactory.GetFillSprite();
-        image.type = Image.Type.Sliced;
+        image.sprite = null;
         image.color = StrongAccentColor;
         image.raycastTarget = false;
     }
 
     /// <summary>
-    /// 约定卡内顶部 28 px 为标题带：橙色卡标题 + 底部 1 px 分隔线。
-    /// Adds a 28px card title header with an orange label and bottom separator line.
+    /// 约定区块顶部 28px 为标题带：标题文字 + 底部 1px 分隔线。
+    /// Adds a 28px section title header with a bottom 1px separator line.
     /// </summary>
     public static Text AddCardHeader(UiWindow wnd, RectTransform parent, string title,
         string objectName = "card-header",
@@ -239,14 +406,8 @@ public static class UiPageLayout {
         text.supportRichText = true;
         text.color = Orange;
 
-        var separatorObj = new GameObject($"{objectName}-separator", typeof(RectTransform), typeof(Image));
-        RectTransform sep = separatorObj.GetComponent<RectTransform>();
-        NormalizeRectWithTopLeft(sep, left, CardHeaderHeight - 1f, parent);
-        sep.sizeDelta = new Vector2(parent.sizeDelta.x - left - right, 1f);
-
-        Image sepImg = separatorObj.GetComponent<Image>();
-        sepImg.color = CardHeaderSeparatorColor;
-        sepImg.raycastTarget = false;
+        AddHorizontalDivider(parent, left, CardHeaderHeight - 1f, parent.sizeDelta.x - left - right,
+            CardHeaderSeparatorColor, 1f, $"{objectName}-separator");
 
         return text;
     }
@@ -274,13 +435,19 @@ public static class UiPageLayout {
             strong ? CardBorderColorStrong : CardBorderColor, strong);
     }
 
+    /// <summary>
+    /// 创建贴合原版风格的底部操作栏（顶部由 1px 细线分隔，无圆角边框）。
+    /// Creates a vanilla-style footer band with a 1px top hairline divider and no rounded frame.
+    /// </summary>
     public static RectTransform CreateFooterCard(RectTransform parent, string objectName, float top,
         float width = DesignWidth, float height = FooterHeight) {
-        return CreateCard(parent, objectName, 0f, top, width, height, FooterFillColor, FooterBorderColor);
+        RectTransform footer = CreateFlatPanel(parent, objectName, 0f, top, width, height, FooterFillColor, showFrame: false);
+        AddHorizontalDivider(footer, 0f, 0f, width, FooterBorderColor, 1f, $"{objectName}-divider");
+        return footer;
     }
 
     /// <summary>
-    /// 添加一个居中的"暂无内容"空态提示。与常规正文文本共用卡片父节点。
+    /// 添加一个居中的"暂无内容"空态提示。与常规正文文本共用容器父节点。
     /// Adds a centered empty-state hint label.
     /// </summary>
     public static Text AddEmptyStateHint(UiWindow wnd, RectTransform parent, float left, float top, float width,
@@ -294,8 +461,8 @@ public static class UiPageLayout {
     }
 
     /// <summary>
-    /// 切换卡片 border 颜色以反映选中/悬停/普通三态。
-    /// Switches a card's border color between normal, hover, selected, and strong visual states.
+    /// 切换区块 border 颜色以反映选中/悬停/普通三态。
+    /// Switches a surface's border color between normal, hover, selected, and strong visual states.
     /// </summary>
     public static void SetCardState(RectTransform card, CardVisualState state) {
         if (card == null) {
@@ -307,21 +474,28 @@ public static class UiPageLayout {
             return;
         }
 
-        if (!border.TryGetComponent(out Image image)) {
-            return;
-        }
-
-        image.color = state switch {
+        Color color = state switch {
             CardVisualState.Selected => CardBorderColorSelected,
             CardVisualState.Hover => CardBorderColorHover,
             CardVisualState.Strong => CardBorderColorStrong,
             _ => CardBorderColor,
         };
+
+        if (border.TryGetComponent(out Image singleImage)) {
+            singleImage.color = color;
+            return;
+        }
+
+        for (int i = 0; i < border.childCount; i++) {
+            if (border.GetChild(i).TryGetComponent(out Image edgeImage)) {
+                edgeImage.color = color;
+            }
+        }
     }
 
     /// <summary>
-    /// 构造一张可滚动的圆角卡片，默认启用自动隐藏右侧滚动条。
-    /// Creates a scrollable rounded card with an auto-hiding vertical scrollbar by default.
+    /// 构造一张可滚动的直角平面区块，默认启用自动隐藏右侧细滚动条。
+    /// Creates a scrollable sharp-edged surface with an auto-hiding slim vertical scrollbar by default.
     /// </summary>
     public static RectTransform CreateScrollableContentCard(RectTransform parent, string objectName, float left,
         float top, float width, float height, float contentHeight, bool strong = false) {
@@ -330,12 +504,12 @@ public static class UiPageLayout {
     }
 
     /// <summary>
-    /// 构造一张可滚动的圆角卡片并显式控制是否启用自动隐藏右侧滚动条。
-    /// Creates a scrollable rounded card with explicit control over its auto-hiding vertical scrollbar.
+    /// 构造一张可滚动的直角平面区块并显式控制是否启用自动隐藏右侧细滚动条。
+    /// Creates a scrollable sharp-edged surface with explicit control over its auto-hiding slim vertical scrollbar.
     /// </summary>
     public static RectTransform CreateScrollableContentCard(RectTransform parent, string objectName, float left,
         float top, float width, float height, float contentHeight, bool strong, bool showScrollbar) {
-        const float scrollbarWidth = 8f;
+        const float scrollbarWidth = 5f;
         const float scrollbarGap = 4f;
         RectTransform card = CreateContentCard(parent, objectName, left, top, width, height, strong);
         card.gameObject.AddComponent<UIScrollZone>();
@@ -369,7 +543,7 @@ public static class UiPageLayout {
         scroll.viewport = viewport;
         scroll.content = content;
         if (showScrollbar) {
-            Scrollbar scrollbar = CreateVerticalScrollbar(card, $"{objectName}-scrollbar", scrollbarWidth, insetX: 4f, insetY: 4f);
+            Scrollbar scrollbar = CreateVerticalScrollbar(card, $"{objectName}-scrollbar", scrollbarWidth, insetX: 3f, insetY: 3f);
             scroll.verticalScrollbar = scrollbar;
             scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
             scroll.verticalScrollbarSpacing = scrollbarGap;
@@ -384,19 +558,23 @@ public static class UiPageLayout {
     }
 
     /// <summary>
-    /// 创建带裁剪、鼠标滚轮和自动隐藏右侧滚动条的无边框滚动区域，返回内部 Content RectTransform。
-    /// Creates a borderless scrollable area with RectMask2D clipping, wheel support, and an auto-hiding vertical scrollbar.
+    /// 创建带裁剪、鼠标滚轮和自动隐藏右侧细滚动条的无边框滚动区域，返回内部 Content RectTransform。
+    /// Creates a borderless scrollable area with RectMask2D clipping, wheel support, and an auto-hiding slim vertical scrollbar.
     /// </summary>
     public static RectTransform CreateScrollableArea(RectTransform parent, string objectName, float left,
-        float top, float width, float height, float contentHeight) {
-        const float scrollbarWidth = 8f;
+        float top, float width, float height, float contentHeight, Color? backgroundColor = null) {
+        const float scrollbarWidth = 5f;
         const float scrollbarGap = 5f;
 
-        var rootObject = new GameObject(objectName, typeof(RectTransform), typeof(ScrollRect));
+        var rootObject = new GameObject(objectName, typeof(RectTransform), typeof(Image), typeof(ScrollRect));
         RectTransform root = rootObject.GetComponent<RectTransform>();
         NormalizeRectWithTopLeft(root, left, top, parent);
         root.sizeDelta = new Vector2(width, height);
         rootObject.AddComponent<UIScrollZone>();
+
+        Image rootBg = rootObject.GetComponent<Image>();
+        rootBg.color = backgroundColor ?? TransparentColor;
+        rootBg.raycastTarget = backgroundColor.HasValue && backgroundColor.Value.a > 0f;
 
         var viewportObject = new GameObject($"{objectName}-viewport",
             typeof(RectTransform), typeof(Image), typeof(RectMask2D));
@@ -440,8 +618,8 @@ public static class UiPageLayout {
     }
 
     /// <summary>
-    /// 将滚动区域或可滚动卡片恢复到顶部。
-    /// Resets a scrollable area or scrollable card back to the top.
+    /// 将滚动区域或可滚动区块恢复到顶部。
+    /// Resets a scrollable area or scrollable surface back to the top.
     /// </summary>
     public static void ScrollToTop(RectTransform contentRoot) {
         ScrollRect scroll = contentRoot?.parent?.parent?.GetComponent<ScrollRect>();
@@ -452,7 +630,6 @@ public static class UiPageLayout {
 
     private static Scrollbar CreateVerticalScrollbar(RectTransform parent, string objectName, float width,
         float insetX, float insetY) {
-        Sprite sprite = UiRoundedSpriteFactory.GetFillSprite();
         var scrollbarObject = new GameObject(objectName, typeof(RectTransform), typeof(Image), typeof(Scrollbar));
         RectTransform scrollbarRect = scrollbarObject.GetComponent<RectTransform>();
         scrollbarRect.SetParent(parent, false);
@@ -464,8 +641,7 @@ public static class UiPageLayout {
         scrollbarRect.localScale = Vector3.one;
 
         Image trackImage = scrollbarObject.GetComponent<Image>();
-        trackImage.sprite = sprite;
-        trackImage.type = Image.Type.Sliced;
+        trackImage.sprite = null;
         trackImage.color = ScrollbarTrackColor;
 
         var slidingObject = new GameObject("sliding-area", typeof(RectTransform));
@@ -473,8 +649,8 @@ public static class UiPageLayout {
         slidingRect.SetParent(scrollbarRect, false);
         slidingRect.anchorMin = Vector2.zero;
         slidingRect.anchorMax = Vector2.one;
-        slidingRect.offsetMin = Vector2.one;
-        slidingRect.offsetMax = -Vector2.one;
+        slidingRect.offsetMin = Vector2.zero;
+        slidingRect.offsetMax = Vector2.zero;
         slidingRect.localScale = Vector3.one;
 
         var handleObject = new GameObject("handle", typeof(RectTransform), typeof(Image));
@@ -487,8 +663,7 @@ public static class UiPageLayout {
         handleRect.localScale = Vector3.one;
 
         Image handleImage = handleObject.GetComponent<Image>();
-        handleImage.sprite = sprite;
-        handleImage.type = Image.Type.Sliced;
+        handleImage.sprite = null;
         handleImage.color = ScrollbarHandleColor;
 
         Scrollbar scrollbar = scrollbarObject.GetComponent<Scrollbar>();
@@ -497,11 +672,25 @@ public static class UiPageLayout {
         scrollbar.direction = Scrollbar.Direction.BottomToTop;
         return scrollbar;
     }
+
+    private sealed class NavRowHoverTint : MonoBehaviour, UnityEngine.EventSystems.IPointerEnterHandler, UnityEngine.EventSystems.IPointerExitHandler {
+        public Image Target;
+        public Color NormalColor;
+        public Color HoverColor;
+
+        public void OnPointerEnter(UnityEngine.EventSystems.PointerEventData eventData) {
+            if (Target != null) Target.color = HoverColor;
+        }
+
+        public void OnPointerExit(UnityEngine.EventSystems.PointerEventData eventData) {
+            if (Target != null) Target.color = NormalColor;
+        }
+    }
 }
 
 /// <summary>
-/// 页面卡片视觉状态。
-/// Visual states for page card borders.
+/// 页面区块视觉状态。
+/// Visual states for page surface borders.
 /// </summary>
 public enum CardVisualState {
     Normal,

@@ -10,7 +10,7 @@ UI 功能块提供 DSPCore 级别的通用 Unity UI 架子：窗口生命周期�
 - 复用常见控件封装，例如勾选框、下拉框、滑条、扁平按钮、图片按钮和图片按钮组。
 - 用 `GridDsl`、`LayoutGrid`、`LayoutTrack` 和 `LayoutInsets` 描述固定尺寸 UI 布局，避免每个页面手写坐标计算。
 - 用 `GridDsl.FormCard(...)`、`ListCard(...)`、`DetailCard(...)` 和 `StatusFooter(...)` 快速搭出常见工具页骨架。
-- 用 `UiPageLayout` 和 `UiRoundedSpriteFactory` 创建一致的圆角卡片、页头、页脚、滚动卡片和状态边框。
+- 用 `UiPageLayout` 创建贴合原版风格的直角半透明底板、1px 横纵细分割线、无框分区标题、扁平侧栏导航行、细滚动条与状态边框（不再使用突兀的圆角大框）。
 - 继续保留轻量描述对象，例如 `UiButtonDescriptor` 和 `UiNodeFactory`，供跨功能块共享 UI 元数据。
 
 ## 功能：窗口生命周期
@@ -66,7 +66,7 @@ DSPCore 提供五套可直接继承或开箱呼出的窗口风格：
 - `UiFlatButton`
 - `UiImageButton`
 - `UiImageButtonGroup`
-- `UiProgressBar`（圆角横向进度条，配合 `GridDsl.ProgressBarNode` / `UiPageLayout.CreateProgressBar`）
+- `UiProgressBar`（贴合原版的直角横向进度条，配合 `GridDsl.ProgressBarNode` / `UiPageLayout.CreateProgressBar`）
 - `UiSideSlider`
 - `UiSlider`
 
@@ -103,19 +103,17 @@ GridDsl.StatusFooter("Ready", "Close", Close, row: 2, col: 0);
 
 这些 helper 只生成布局节点：表单行使用 `UiFormRowDescriptor`，列表项使用 `UiListItemDescriptor`，详情区使用 `UiDetailDescriptor`。选择项回调和具体业务状态仍由调用方持有。
 
-## 功能：主题卡片
+## 功能：原版风格布局与分割线元件（`UiPageLayout`）
 
-`UiPageLayout` 负责常见页面骨架：
+`UiPageLayout` 统一遵循原版戴森球计划的直角深蓝灰半透明视觉语言（以 1px 细线分隔，避免出戏的圆角套框）：
 
-- 页头。
-- 内容卡片。
-- 强调卡片。
-- 页脚。
-- 滚动内容卡片。
-- 空态提示。
-- 卡片选中/悬停/普通状态边框。
+- **细分割线**：`AddHorizontalDivider` / `AddVerticalDivider`（1px 横纵分割线）。
+- **无框区块与分区标题**：`CreateFlatPanel`（直角半透明平面，可选 1px 细边框）、`CreateSectionHeader`（标题 + 右侧计数 + 1px 底线）。
+- **扁平导航行**：`CreateNavRow`（透明闲置态、淡青选中底色与左侧 3px 青蓝竖条，对齐原版教程/设置侧栏）。
+- **无边框滚动区**：`CreateScrollableArea`（带自动隐藏 5px 细滚动条与 `RectMask2D` 裁剪）。
+- **页面骨架**：`CreatePageHeader`（无框页头带 + 1px 青蓝底线）、`CreateFooterCard`（无框页脚带 + 1px 顶线）、`CreateContentCard` / `CreateScrollableContentCard`（直角 1px 细框区块）、`AddEmptyStateHint` 与 `SetCardState`。
 
-`UiRoundedSpriteFactory` 负责生成圆角填充和描边 sprite，避免每个页面重复生成贴图。
+`UiRoundedSpriteFactory` 保留公开供旧调用方按需复用，但 DSPCore 内置界面（设置页、模组开局设定、弹窗、进度条与滚动条）均已统一使用原版直角风格。
 
 ## 功能：描述对象
 

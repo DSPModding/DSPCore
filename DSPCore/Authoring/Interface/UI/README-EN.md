@@ -10,7 +10,7 @@ It does not provide concrete business pages. A mod's own pages, navigation, unlo
 - Reusable controls such as check boxes, combo boxes, sliders, flat buttons, image buttons, and image button groups.
 - `GridDsl`, `LayoutGrid`, `LayoutTrack`, and `LayoutInsets` for fixed-size UI layout without hand-written coordinate math in every page.
 - `GridDsl.FormCard(...)`, `ListCard(...)`, `DetailCard(...)`, and `StatusFooter(...)` for common tool-page scaffolds.
-- `UiPageLayout` and `UiRoundedSpriteFactory` for consistent rounded cards, headers, footers, scroll cards, and state borders.
+- `UiPageLayout` for vanilla-DSP rectilinear translucent surfaces, 1px horizontal/vertical hairline dividers, frameless section headers, flat sidebar nav rows, slim scrollbars, and state borders (no jarring rounded card boxes).
 - Lightweight descriptor objects such as `UiButtonDescriptor` and `UiNodeFactory` for sharing UI metadata across capabilities.
 
 ## Capability: Window Lifecycle
@@ -66,7 +66,7 @@ Current control wrappers include:
 - `UiFlatButton`
 - `UiImageButton`
 - `UiImageButtonGroup`
-- `UiProgressBar` (rounded horizontal progress bar with `GridDsl.ProgressBarNode` and `UiPageLayout.CreateProgressBar`)
+- `UiProgressBar` (sharp vanilla-style horizontal progress bar with `GridDsl.ProgressBarNode` and `UiPageLayout.CreateProgressBar`)
 - `UiSideSlider`
 - `UiSlider`
 
@@ -103,19 +103,17 @@ GridDsl.StatusFooter("Ready", "Close", Close, row: 2, col: 0);
 
 These helpers only generate layout nodes. Form rows use `UiFormRowDescriptor`, list items use `UiListItemDescriptor`, and detail panels use `UiDetailDescriptor`. Selection callbacks and concrete business state remain owned by the caller.
 
-## Capability: Theme Cards
+## Capability: Vanilla-Style Layout & Divider Primitives (`UiPageLayout`)
 
-`UiPageLayout` owns common page structure:
+`UiPageLayout` follows vanilla Dyson Sphere Program's sharp rectilinear translucent slate visual language (1px hairline dividers instead of nested rounded boxes):
 
-- Page headers.
-- Content cards.
-- Strong cards.
-- Footers.
-- Scrollable content cards.
-- Empty-state hints.
-- Selected, hover, and normal card borders.
+- **Hairline dividers**: `AddHorizontalDivider` and `AddVerticalDivider` (1px horizontal/vertical rules).
+- **Flat surfaces & section headers**: `CreateFlatPanel` (sharp rectilinear translucent pane with optional 1px frame) and `CreateSectionHeader` (title + optional count + 1px underline).
+- **Flat sidebar nav rows**: `CreateNavRow` (transparent idle fill, subtle cyan active fill, sharp 3px cyan left indicator bar matching vanilla tutorial/options sidebars).
+- **Borderless scroll areas**: `CreateScrollableArea` (with auto-hiding slim 5px scrollbar and `RectMask2D` clipping).
+- **Page scaffolds**: `CreatePageHeader` (frameless header band + 1px cyan bottom rule), `CreateFooterCard` (frameless footer band + 1px top rule), `CreateContentCard` / `CreateScrollableContentCard` (sharp 1px hairline surfaces), `AddEmptyStateHint`, and `SetCardState`.
 
-`UiRoundedSpriteFactory` creates rounded fill and border sprites so pages do not need to generate those textures repeatedly.
+`UiRoundedSpriteFactory` remains public for backwards compatibility, while all built-in DSPCore surfaces (Mod Settings tab, New-Game Mod Options sub-page, option popups, progress bars, and scrollbars) use the sharp vanilla style.
 
 ## Capability: Descriptors
 

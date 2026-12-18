@@ -42,21 +42,19 @@ public sealed class UiProgressBar : MonoBehaviour
     }
 
     /// <summary>
-    /// 创建一个横向圆角进度条控件。
-    /// Creates a rounded horizontal progress bar control.
+    /// 创建一个原版风格的直角横向进度条控件。
+    /// Creates a sharp vanilla-style horizontal progress bar control.
     /// </summary>
     public static UiProgressBar CreateProgressBar(RectTransform parent, string objectName, float left, float top,
         float width, float height, Color? fillColor = null, Color? trackColor = null)
     {
-        Sprite sprite = UiRoundedSpriteFactory.GetFillSprite();
         var trackObject = new GameObject(objectName, typeof(RectTransform), typeof(Image), typeof(UiProgressBar));
         RectTransform trackRect = trackObject.GetComponent<RectTransform>();
         NormalizeRectWithTopLeft(trackRect, left, top, parent);
         trackRect.sizeDelta = new Vector2(width, height);
 
         Image trackImage = trackObject.GetComponent<Image>();
-        trackImage.sprite = sprite;
-        trackImage.type = Image.Type.Sliced;
+        trackImage.sprite = null;
         trackImage.color = trackColor ?? UiPageLayout.ProgressTrackColor;
         trackImage.raycastTarget = false;
 
@@ -70,8 +68,7 @@ public sealed class UiProgressBar : MonoBehaviour
         fillRect.localScale = Vector3.one;
 
         Image fillImage = fillObject.GetComponent<Image>();
-        fillImage.sprite = sprite;
-        fillImage.type = Image.Type.Sliced;
+        fillImage.sprite = null;
         fillImage.color = fillColor ?? UiPageLayout.ProgressFillColor;
         fillImage.raycastTarget = false;
 
