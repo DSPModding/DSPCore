@@ -62,7 +62,7 @@ public static class ThemeProtoAuthoringExtensions
         int existingIndex = Array.IndexOf(veins, veinTypeId);
         if (existingIndex >= 0)
         {
-            settings = EnsureLength(settings, (existingIndex + 1) * 4);
+            settings = EnsureLength(settings, veins.Length * 4);
             settings[existingIndex * 4] = spawnChance;
             settings[existingIndex * 4 + 1] = minSpots;
             settings[existingIndex * 4 + 2] = maxSpots;
@@ -101,20 +101,12 @@ public static class ThemeProtoAuthoringExtensions
         {
             if (i != index) newVeins[j++] = veins[i];
         }
+        var settings = EnsureLength(theme.RareSettings, veins.Length * 4);
+        var newSettings = new float[newVeins.Length * 4];
+        Array.Copy(settings, newSettings, index * 4);
+        Array.Copy(settings, (index + 1) * 4, newSettings, index * 4, (newVeins.Length - index) * 4);
         theme.RareVeins = newVeins;
-
-        var settings = theme.RareSettings;
-        if (settings != null && settings.Length >= (index + 1) * 4)
-        {
-            var newSettings = new float[newVeins.Length * 4];
-            for (int i = 0, j = 0; i < veins.Length; i++)
-            {
-                if (i == index) continue;
-                Array.Copy(settings, i * 4, newSettings, j * 4, 4);
-                j++;
-            }
-            theme.RareSettings = newSettings;
-        }
+        theme.RareSettings = newSettings;
         return theme;
     }
 

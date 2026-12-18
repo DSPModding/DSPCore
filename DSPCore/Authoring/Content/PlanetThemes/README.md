@@ -18,7 +18,7 @@ var mod = DspCore.Bind(this);
 mod.ModifyPlanetTheme(1, theme =>
 {
     theme.SetVeinDistribution(aluminumVeinId, spotCount: 2, veinCount: 1.0f, opacity: 1.0f);
-    theme.SetRareVein(radioactiveVeinId, spawnChance: 0.25f, minSpots: 1f, maxSpots: 2f, countMultiplier: 1.0f);
+    theme.SetRareVein(radioactiveVeinId, spawnChance: 0.25f, minSpots: 0.5f, maxSpots: 0.2f, countMultiplier: 1.0f);
 });
 
 // 统一调整所有气态巨星资源
@@ -30,6 +30,8 @@ mod.ModifyAllPlanetThemes(theme =>
     }
 });
 ```
+
+`SetRareVein` 沿用早期参数名。原版用 `spawnChance` 和 `minSpots` 分别计算出生星系和其他星系的生成概率。`maxSpots` 是每次追加一组矿脉的概率，最多生成 12 组。`countMultiplier` 同时影响矿脉数量和丰度。四项都建议填 0 到 1 之间的值。
 
 ## 星球出生资源点访问器
 

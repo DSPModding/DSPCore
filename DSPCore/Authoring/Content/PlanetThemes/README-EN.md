@@ -17,9 +17,11 @@ var mod = DspCore.Bind(this);
 mod.ModifyPlanetTheme(1, theme =>
 {
     theme.SetVeinDistribution(aluminumVeinId, spotCount: 2, veinCount: 1.0f, opacity: 1.0f);
-    theme.SetRareVein(radioactiveVeinId, spawnChance: 0.25f, minSpots: 1f, maxSpots: 2f, countMultiplier: 1.0f);
+    theme.SetRareVein(radioactiveVeinId, spawnChance: 0.25f, minSpots: 0.5f, maxSpots: 0.2f, countMultiplier: 1.0f);
 });
 ```
+
+`SetRareVein` retains its original parameter names. The game uses `spawnChance` for the starting star system and `minSpots` for other systems. `maxSpots` gives the chance of adding another vein group, up to 12 groups. `countMultiplier` affects both vein count and richness. Use values between 0 and 1 for all four parameters.
 
 ## Planet Birth Resource Point Accessors
 
