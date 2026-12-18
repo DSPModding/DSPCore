@@ -65,6 +65,10 @@
       snap.iconSet.originBottomLeft = true;
     }
     snap.tabs = Array.isArray(snap.tabs) ? snap.tabs : [];
+    snap.tabs.forEach(function (tab) {
+      tab.slot = Number(tab.slot);
+      if (!Number.isSafeInteger(tab.slot) || tab.slot < 1) throw new Error('分页槽位编号无效');
+    });
     // Ensure vanilla tabs 1 & 2 exist
     var hasTab1 = snap.tabs.some(function (t) { return t.slot === 1; });
     var hasTab2 = snap.tabs.some(function (t) { return t.slot === 2; });

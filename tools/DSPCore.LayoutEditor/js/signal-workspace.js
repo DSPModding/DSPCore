@@ -27,7 +27,7 @@
           '<div class="signal-card">' +
             '<div class="list-item-icon" style="width:42px;height:42px;">' + this.atlas.renderIconHtml(sig) + '</div>' +
             '<div style="font-size:12px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + NS.escapeHtml(sig.name || ('Signal #' + sig.id)) + '</div>' +
-            '<div class="mono" style="font-size:10px;color:' + modColor + ';">#' + sig.id + ' · ' + NS.escapeHtml(sig.sourceModGuid || 'vanilla') + '</div>' +
+            '<div class="mono" style="font-size:10px;color:' + modColor + ';">#' + NS.escapeHtml(sig.id) + ' · ' + NS.escapeHtml(sig.sourceModGuid || 'vanilla') + '</div>' +
           '</div>';
       }
       cardsHtml += '</div>';

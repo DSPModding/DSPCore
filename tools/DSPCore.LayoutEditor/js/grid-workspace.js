@@ -6,15 +6,14 @@
 
   var RECIPE_TYPES = {
     0: 'None',
-    1: '基础 (Basic)',
-    2: '熔炼 (Smelt)',
-    3: '化工 (Chemical)',
+    1: '熔炼 (Smelt)',
+    2: '化工 (Chemical)',
+    3: '精炼 (Refine)',
     4: '制造 (Assemble)',
-    5: '精炼 (Refine)',
-    6: '粒子 (Particle)',
-    7: '交换 (Exchange)',
-    8: '光子 (PhotonStore)',
-    9: '分馏 (Fractionate)',
+    5: '粒子 (Particle)',
+    6: '交换 (Exchange)',
+    7: '光子 (PhotonStore)',
+    8: '分馏 (Fractionate)',
     15: '科研 (Research)'
   };
 
@@ -23,11 +22,14 @@
     1: '自然资源 (Resource)',
     2: '基础材料 (Material)',
     3: '工业组件 (Component)',
-    4: '生产建筑 (Product/Building)',
+    4: '成品 (Product)',
     5: '物流设施 (Logistics)',
-    6: '研究矩阵 (Matrix)',
-    7: '消耗品 (Consumable)',
-    8: '机甲燃料 (Fuel)'
+    6: '生产设施 (Production)',
+    7: '装饰 (Decoration)',
+    8: '炮塔 (Turret)',
+    9: '防御 (Defense)',
+    10: '黑雾 (DarkFog)',
+    11: '研究矩阵 (Matrix)'
   };
 
   function GridWorkspace(options) {
@@ -345,6 +347,11 @@
       var map = self.store.getGridIndexMap(self.kind);
       var targetEntries = map.get(targetGi) || [];
 
+      if (targetEntries.some(function (entry) { return entry.id === payload.id; })) {
+        self.selectEntry(payload.id, false);
+        return;
+      }
+      self.selectedId = payload.id;
       if (payload.from === 'grid' && !forceStack && targetEntries.length === 1 && targetEntries[0].id !== payload.id) {
         // Clean swap between two occupied cells
         var swapTargetId = targetEntries[0].id;
@@ -358,15 +365,11 @@
             b.gridIndex = sourceGi;
           }
         });
-        self.selectedId = payload.id;
-        self._renderInspector();
         if (self.callbacks.onToast) {
           self.callbacks.onToast('已交换 #' + payload.id + ' 与 #' + swapTargetId + ' 的位置', 'ok');
         }
       } else {
         self._setEntryGridIndex(payload.id, targetGi);
-        self.selectedId = payload.id;
-        self._renderInspector();
       }
     });
 
@@ -456,6 +459,7 @@
         var rowVal = parseInt(self.el.inspectorBody.querySelector('[data-field="row"]').value, 10) || 0;
         var colVal = parseInt(self.el.inspectorBody.querySelector('[data-field="col"]').value, 10) || 0;
         var encoded = NS.GridUtil.encode(tabVal, rowVal, colVal);
+        if (!encoded && !entry.gridIndex) return;
         self._setEntryGridIndex(entry.id, encoded);
         if (tabVal > 0) self.activeTab = tabVal;
         if (colVal > 14 && colVal <= 17) self.cols = 17;
@@ -555,6 +559,7 @@
 
   GridWorkspace.prototype._renderModFilterOptions = function () {
     var mods = this.store.getAllModGuids();
+    if (mods.indexOf(this.modFilter) === -1) this.modFilter = '__all__';
     var html = '<option value="__all__">全部来源模组 (' + mods.length + ')</option>';
     for (var i = 0; i < mods.length; i++) {
       var m = mods[i];

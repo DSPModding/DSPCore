@@ -116,7 +116,7 @@
     document.body.appendChild(ta);
     ta.select();
     try {
-      document.execCommand('copy');
+      if (!document.execCommand('copy')) throw new Error();
       this.onToast('已复制导出内容到剪贴板', 'ok');
     } catch (e) {
       this.onToast('复制失败，请手动选中代码复制', 'error');
@@ -461,12 +461,11 @@
     if (this.activeTab === 'csharp') return this.generateCSharp();
     if (this.activeTab === 'patch') return this.generateIncrementalPatch();
     if (this.activeTab === 'full') return this.generateFullRevisedTables();
-    // Diff plain text fallback
-    return this.generateIncrementalPatch();
+    return this.el.diffList.innerText;
   };
 
   Exporter.prototype.render = function () {
-    var diffs = this.store.computeDiffs();
+    var diffs = this._filterDiffsByMod(this.store.computeDiffs());
     this.el.summaryBadges.textContent =
       '新增分页 ' + diffs.addedTabs.length +
       ' · 物品 ' + diffs.items.length +
@@ -479,7 +478,7 @@
     if (this.activeTab === 'diff') {
       this.el.codeWrap.classList.add('hidden');
       this.el.diffWrap.classList.remove('hidden');
-      this._renderDiffView(this._filterDiffsByMod(diffs));
+      this._renderDiffView(diffs);
     } else {
       this.el.diffWrap.classList.add('hidden');
       this.el.codeWrap.classList.remove('hidden');

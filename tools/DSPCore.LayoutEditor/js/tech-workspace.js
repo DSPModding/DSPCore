@@ -377,6 +377,7 @@
         var dwx = curW.wx - act.startWx;
         var dwy = curW.wy - act.startWy;
         if (Math.abs(dwx) > 2 || Math.abs(dwy) > 2) act.moved = true;
+        if (!act.moved) return;
         var ddspX = dwx / UNIT_X;
         var ddspY = -dwy / UNIT_Y;
 
@@ -695,8 +696,8 @@
     var cx = (rect.width / 2 - this.panX) / this.zoom;
     var cy = (rect.height / 2 - this.panY) / this.zoom;
     var dsp = this._worldToDsp(cx, cy);
-    var nx = roundCoord(dsp.x, this.snapStep || 1);
-    var ny = roundCoord(dsp.y, this.snapStep || 1);
+    var nx = roundCoord(dsp.x, this.snapStep);
+    var ny = roundCoord(dsp.y, this.snapStep);
 
     var baseId = this.activePage === 1 ? 2951 : 1951;
     var used = new Set(this.store.state.techs.map(function (t) { return t.id; }));
@@ -833,6 +834,9 @@
     var rightDspX = Math.ceil(((rect.width - this.panX) / this.zoom) / UNIT_X) + 2;
     var topDspY = Math.ceil((this.panY / this.zoom) / UNIT_Y) + 2;
     var bottomDspY = Math.floor(((this.panY - rect.height) / this.zoom) / UNIT_Y) - 2;
+
+    // 超过安全整数范围时，加上网格步长可能仍等于原值。
+    if (![leftDspX, rightDspX, topDspY, bottomDspY].every(Number.isSafeInteger)) return;
 
     // Minor + major vertical lines
     for (var x = Math.floor(leftDspX / stepUnits) * stepUnits; x <= rightDspX; x += stepUnits) {

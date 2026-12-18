@@ -105,6 +105,8 @@
         return;
       }
 
+      workspaces.recipes.activeTab = slot;
+      workspaces.items.activeTab = slot;
       store.mutate('add-tab', function (st) {
         st.tabs.push({
           slot: slot,
@@ -116,8 +118,6 @@
         st.tabs.sort(function (a, b) { return a.slot - b.slot; });
       });
 
-      workspaces.recipes.activeTab = slot;
-      workspaces.items.activeTab = slot;
       modalAddTab.classList.add('hidden');
       showToast('已创建自定义分页 #' + slot + ' (' + title + ')', 'ok');
     });
@@ -259,7 +259,10 @@
       reader.onload = function (ev) {
         try {
           var parsed = JSON.parse(ev.target.result);
-          if (!parsed || typeof parsed !== 'object') throw new Error('JSON 根节点无效');
+          if (!parsed || parsed.format === 'dspcore-layout-overrides' || !Array.isArray(parsed.items) ||
+              !Array.isArray(parsed.recipes) || !Array.isArray(parsed.techs)) {
+            throw new Error('请选择包含物品、配方和科技的完整快照');
+          }
           store.loadSnapshot(parsed, file.name + ' · v' + (parsed.schemaVersion || 1) + ' · ' + (parsed.gameVersion || 'DSP'));
           demoConflictsOn = false;
           updateDemoConflictBtn();
