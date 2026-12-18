@@ -94,6 +94,11 @@
         elTabErr.classList.remove('hidden');
         return;
       }
+      if (store.state.tabs.some(function (t) { return t.id === fullId; })) {
+        elTabErr.textContent = '分页 ID 已被占用，请更换 ID';
+        elTabErr.classList.remove('hidden');
+        return;
+      }
       if (!title) {
         elTabErr.textContent = '请输入分页显示标题或翻译 Key';
         elTabErr.classList.remove('hidden');

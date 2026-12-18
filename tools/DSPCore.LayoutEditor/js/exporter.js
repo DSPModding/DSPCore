@@ -5,7 +5,13 @@
   var NS = root.DSPLayoutEditor = root.DSPLayoutEditor || {};
 
   function csString(str) {
-    return '"' + String(str == null ? '' : str).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+    return JSON.stringify(String(str == null ? '' : str)).replace(/[\u0085\u2028\u2029]/g, function (ch) {
+      return '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0');
+    });
+  }
+
+  function commentText(str) {
+    return String(str || '').replace(/[\r\n\u0085\u2028\u2029]+/g, ' ');
   }
 
   function formatFloatCs(n) {
@@ -185,7 +191,7 @@
         var t = diffs.addedTabs[ti];
         var varName = 'tab' + t.slot;
         addedTabVars.set(t.slot, varName);
-        var tabKey = (t.id && t.id.indexOf(':') !== -1) ? t.id.split(':').slice(1).join(':') : (t.id || ('tab-' + t.slot));
+        var tabKey = t.id || ('tab-' + t.slot);
         var iconArg = t.iconPath ? csString(t.iconPath) : '"Icons/ItemRecipe/iron-ingot" /* TODO: 替换为分页图标路径 */';
         lines.push('    TabSlot ' + varName + ' = mod.AddTab(' + csString(tabKey) + ', ' + csString(t.title || tabKey) + ', ' + iconArg + '); // 期望槽位: ' + t.slot);
       }
@@ -195,6 +201,17 @@
     var newTechs = diffs.techs.filter(function (x) { return x.isNew; });
     var editedTechs = diffs.techs.filter(function (x) { return !x.isNew; });
 
+    var newKeys = new Map();
+    rawDiffs.techs.forEach(function (entry) {
+      if (!entry.isNew) return;
+      var tech = entry.current;
+      var prefix = newTechs.indexOf(entry) < 0 ? tech.sourceModGuid + ':' : '';
+      newKeys.set(tech.id, prefix + 'tech-' + tech.id);
+    });
+    function builderRef(id) {
+      return newKeys.has(id) ? csString(newKeys.get(id)) : id;
+    }
+
     var hasPhaseBody = diffs.items.length > 0 || diffs.recipes.length > 0 || editedTechs.length > 0;
     if (!hasPhaseBody && diffs.addedTabs.length === 0 && newTechs.length === 0) {
       lines.push('    // 当前筛选范围内没有已修改的布局或科技树变更。');
@@ -202,14 +219,22 @@
       return lines.join('\n');
     }
 
-    var formatGridExpr = function (gi) {
-      if (!gi || gi <= 0) return '0';
-      var d = NS.GridUtil.decode(gi);
-      if (addedTabVars.has(d.tab)) {
-        return 'GridIndexes.From(' + addedTabVars.get(d.tab) + ', row: ' + d.row + ', index: ' + d.col + ')';
+    var tabs = new Map(this.store.state.tabs.map(function (tab) { return [tab.slot, tab.id]; }));
+    function writeGrid(target, gi) {
+      if (!gi || gi <= 0) {
+        lines.push('            ' + target + '.GridIndex = 0;');
+        return;
       }
-      return 'GridIndexes.From(tab: ' + d.tab + ', row: ' + d.row + ', index: ' + d.col + ')';
-    };
+      var d = NS.GridUtil.decode(gi);
+      var slot = addedTabVars.get(d.tab);
+      var indent = '            ';
+      if (!slot && d.tab > 2 && tabs.get(d.tab)) {
+        slot = target + 'Tab';
+        lines.push(indent + 'if (Tabs.TryGetSlot(' + csString(tabs.get(d.tab)) + ', out var ' + slot + '))');
+        indent += '    ';
+      }
+      lines.push(indent + target + '.GridIndex = GridIndexes.From(' + (slot || 'tab: ' + d.tab) + ', row: ' + d.row + ', index: ' + d.col + ');');
+    }
 
     if (hasPhaseBody) {
       lines.push('    mod.' + phase + '(data =>');
@@ -220,10 +245,10 @@
         for (var i = 0; i < diffs.items.length; i++) {
           var it = diffs.items[i].current;
           var baseIt = diffs.items[i].baseline;
-          lines.push('        if (data.FindItem(' + it.id + ') is ItemProto item' + it.id + ') // ' + it.name);
+          lines.push('        if (data.FindItem(' + it.id + ') is ItemProto item' + it.id + ') // ' + commentText(it.name));
           lines.push('        {');
           if (!baseIt || it.gridIndex !== baseIt.gridIndex) {
-            lines.push('            item' + it.id + '.GridIndex = ' + formatGridExpr(it.gridIndex) + ';');
+            writeGrid('item' + it.id, it.gridIndex);
           }
           if (!baseIt || it.buildIndex !== baseIt.buildIndex) {
             lines.push('            item' + it.id + '.BuildIndex = ' + it.buildIndex + ';');
@@ -237,9 +262,9 @@
         lines.push('        // --- 配方排布调整 (Recipes) ---');
         for (var r = 0; r < diffs.recipes.length; r++) {
           var rec = diffs.recipes[r].current;
-          lines.push('        if (data.FindRecipe(' + rec.id + ') is RecipeProto recipe' + rec.id + ') // ' + rec.name);
+          lines.push('        if (data.FindRecipe(' + rec.id + ') is RecipeProto recipe' + rec.id + ') // ' + commentText(rec.name));
           lines.push('        {');
-          lines.push('            recipe' + rec.id + '.GridIndex = ' + formatGridExpr(rec.gridIndex) + ';');
+          writeGrid('recipe' + rec.id, rec.gridIndex);
           lines.push('        }');
         }
         lines.push('');
@@ -250,8 +275,27 @@
         for (var k = 0; k < editedTechs.length; k++) {
           var cur = editedTechs[k].current;
           var base = editedTechs[k].baseline;
-          lines.push('        if (data.FindTech(' + cur.id + ') is TechProto tech' + cur.id + ') // ' + cur.name);
+          var condition = 'data.FindTech(' + cur.id + ') is TechProto tech' + cur.id;
+          var refs = new Map();
+          function runtimeRef(id) {
+            if (!newKeys.has(id)) return id;
+            if (!refs.has(id)) {
+              var variable = 'pre' + cur.id + '_' + id;
+              condition += ' && data.TryResolveTechId(' + csString(newKeys.get(id)) + ', out int ' + variable + ')';
+              refs.set(id, variable);
+            }
+            return refs.get(id);
+          }
+          var preChanged = !arraysEqual(cur.preTechs, base.preTechs);
+          var implicitChanged = !arraysEqual(cur.preTechsImplicit, base.preTechsImplicit);
+          var preArgs = preChanged ? cur.preTechs.map(runtimeRef).join(', ') : '';
+          var impArgs = implicitChanged ? cur.preTechsImplicit.map(runtimeRef).join(', ') : '';
+          lines.push('        if (' + condition + ') // ' + commentText(cur.name));
           lines.push('        {');
+          if (cur.name !== base.name) {
+            lines.push('            tech' + cur.id + '.Name = ' + csString(cur.name) + ';');
+            lines.push('            tech' + cur.id + '.RefreshTranslation();');
+          }
           if (cur.x !== base.x || cur.y !== base.y) {
             lines.push('            tech' + cur.id + '.Position = new Vector2(' + formatFloatCs(cur.x) + ', ' + formatFloatCs(cur.y) + ');');
           }
@@ -261,12 +305,11 @@
           if (cur.isHidden !== base.isHidden) {
             lines.push('            tech' + cur.id + '.SetHidden(' + (cur.isHidden ? 'true' : 'false') + ');');
           }
-          if (!arraysEqual(cur.preTechs, base.preTechs)) {
-            var preArr = cur.preTechs.length ? ('new[] { ' + cur.preTechs.join(', ') + ' }') : 'System.Array.Empty<int>()';
+          if (preChanged) {
+            var preArr = preArgs ? ('new[] { ' + preArgs + ' }') : 'System.Array.Empty<int>()';
             lines.push('            tech' + cur.id + '.PreTechs = ' + preArr + ';');
           }
-          if (!arraysEqual(cur.preTechsImplicit, base.preTechsImplicit)) {
-            var impArgs = cur.preTechsImplicit.join(', ');
+          if (implicitChanged) {
             lines.push('            tech' + cur.id + '.SetPreTechsImplicit(' + impArgs + ');');
           }
           if (!arraysEqual(cur.unlockRecipes, base.unlockRecipes)) {
@@ -296,10 +339,13 @@
         if (c.page === 1) lines.push('            .Page(TechPage.Upgrade)');
         if (c.isHidden) lines.push('            .Hidden(true)');
         for (var p = 0; p < c.preTechs.length; p++) {
-          lines.push('            .PreTech(' + c.preTechs[p] + ')');
+          lines.push('            .PreTech(' + builderRef(c.preTechs[p]) + ')');
         }
         for (var ip = 0; ip < c.preTechsImplicit.length; ip++) {
-          lines.push('            .PreTechImplicit(' + c.preTechsImplicit[ip] + ')');
+          lines.push('            .PreTechImplicit(' + builderRef(c.preTechsImplicit[ip]) + ')');
+        }
+        for (var m = 0; m < c.items.length; m++) {
+          lines.push('            .Matrix(' + c.items[m] + ', ' + c.itemPoints[m] + ')');
         }
         for (var ur = 0; ur < c.unlockRecipes.length; ur++) {
           lines.push('            .UnlockRecipe(' + c.unlockRecipes[ur] + ')');
@@ -354,6 +400,8 @@
           o.preTechsImplicit = cur.preTechsImplicit;
           o.unlockRecipes = cur.unlockRecipes;
           o.hashNeeded = cur.hashNeeded;
+          o.items = cur.items;
+          o.itemPoints = cur.itemPoints;
           return o;
         }
         if (cur.x !== base.x || cur.y !== base.y) { o.x = cur.x; o.y = cur.y; }

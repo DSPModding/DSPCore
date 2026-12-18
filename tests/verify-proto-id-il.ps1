@@ -206,6 +206,8 @@ try {
     $legacy = @($plugin.AssemblyReferences | Where-Object { $_.Name -match 'Nebula|CommonAPI|LDBTool|DSPModSave|BuildBarTool' })
     if ($legacy.Count) { throw "Unexpected core assembly references: $legacy" }
     Write-Output '[PASS] DSPCore assembly has no Nebula or legacy framework reference'
+    $export = $plugin.GetType('DSPCore.LayoutSnapshotExporter').Methods | Where-Object Name -eq 'ExportNow'
+    Assert-IL 'Layout snapshots respect explicit tech pages' (($export.Body.Instructions | ForEach-Object ToString) -join "`n") 'TechPageRuntime::PageForProto'
     foreach ($class in 'UiComboBox','UiCornerComboBox') {
         $set = $plugin.GetType("DSPCore.$class").Methods | Where-Object Name -eq 'SetIndex'
         $ops = ($set.Body.Instructions | ForEach-Object ToString) -join "`n"

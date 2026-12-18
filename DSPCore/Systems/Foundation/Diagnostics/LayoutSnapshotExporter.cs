@@ -186,12 +186,12 @@ internal static class LayoutSnapshotExporter
             uint iconIdx = iconSet?.techIconIndex != null && (uint)tech.ID < iconSet.techIconIndex.Length
                 ? iconSet.techIconIndex[tech.ID]
                 : 0u;
-            int page = tech.ID >= 2000 ? 1 : 0;
+            int page = TechPageRuntime.PageForProto(tech);
             sb.Append("    {\"id\": ").Append(tech.ID)
               .Append(", \"name\": "); AppendJsonString(sb, tech.name ?? tech.Name ?? string.Empty);
             sb.Append(", \"page\": ").Append(page)
-              .Append(", \"x\": ").Append(tech.Position.x.ToString("0.##", CultureInfo.InvariantCulture))
-              .Append(", \"y\": ").Append(tech.Position.y.ToString("0.##", CultureInfo.InvariantCulture))
+              .Append(", \"x\": ").Append(tech.Position.x.ToString("R", CultureInfo.InvariantCulture))
+              .Append(", \"y\": ").Append(tech.Position.y.ToString("R", CultureInfo.InvariantCulture))
               .Append(", \"isHidden\": ").Append(tech.IsHiddenTech ? "true" : "false")
               .Append(", \"preTechs\": "); AppendIntArray(sb, tech.PreTechs);
             sb.Append(", \"preTechsImplicit\": "); AppendIntArray(sb, tech.PreTechsImplicit);

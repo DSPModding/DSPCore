@@ -43,6 +43,8 @@ internal static partial class Program
         File.WriteAllText(Path.Combine(directory.FullName, "StableProtoIds.tsv"), "Tech\tmod\tpreferred\t1500\n");
         var data = new ProtoPhaseContext("mod", CoreDataPhase.Data, DspCore.ProtoRegistration);
         var dynamicTech = data.CreateTech("dynamic");
+        var next = data.CreateTech("tech-1951").PreTech("tech-1952").Matrix(6001, 10);
+        var prior = data.CreateTech("tech-1952");
         var preferred = data.CreateTech("preferred", preferredId: 3401);
         var occupied = data.CreateTech("occupied", preferredId: 1999);
         var upgrade = data.CreateTech("upgrade", preferredId: 1002).AsUpgrade();
@@ -51,6 +53,11 @@ internal static partial class Program
         ProtoRegistrationRuntime.RebuildDerivedCaches();
         True(dynamicTech.Id is >= 9000 and < 12000 && occupied.Id >= 9000, "automatic tech range");
         Equal(1500, preferred.Id, "persisted ID wins over preference");
+        var updates = new ProtoPhaseContext("mod", CoreDataPhase.DataUpdates, DspCore.ProtoRegistration);
+        True(updates.TryResolveTechId("tech-1952", out int resolved), "layout reference resolves after Data");
+        Equal(prior.Id, resolved, "edited prerequisite uses assigned ID");
+        Equal(prior.Id, next.Proto.PreTechs.Single(), "new prerequisite uses assigned ID");
+        Equal(10, next.Proto.ItemPoints.Single(), "matrix points retained");
         foreach (var tech in new[] { vanilla, moved, dynamicTech.Proto, explicitTech.Proto, occupied.Proto })
         {
             Equal(0, TechPageRuntime.PageForProto(tech), "technology object");
