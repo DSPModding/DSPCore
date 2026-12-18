@@ -111,47 +111,15 @@ internal static class PickerRuntime
             switch (request.Kind)
             {
                 case PickerKind.Item:
-                    activeItemRequest = request;
-                    UIItemPicker.showAll = request.ShowAll || request.ShowLocked;
-                    UIItemPicker.Popup(position, item =>
-                    {
-                        activeItemRequest = null;
-                        if (item != null && request.Filter != null && !request.Filter(item))
-                        {
-                            request.OnReturn?.Invoke(null);
-                            return;
-                        }
-
-                        request.OnReturn?.Invoke(item);
-                    });
+                    OpenItem(position, item => Return(request, item), request.ShowAll || request.ShowLocked, request);
                     break;
                 case PickerKind.Recipe:
-                    activeRecipeRequest = request;
-                    UIRecipePicker.Popup(position, recipe =>
-                    {
-                        activeRecipeRequest = null;
-                        if (recipe != null && request.Filter != null && !request.Filter(recipe))
-                        {
-                            request.OnReturn?.Invoke(null);
-                            return;
-                        }
-
-                        request.OnReturn?.Invoke(recipe);
-                    });
+                    OpenRecipe(position, recipe => Return(request, recipe), request);
                     break;
                 case PickerKind.Signal:
-                    activeSignalRequest = request;
-                    UISignalPicker.Popup(position, signalId =>
-                    {
-                        activeSignalRequest = null;
-                        if (signalId != 0 && request.Filter != null && !request.Filter(signalId))
-                        {
-                            request.OnReturn?.Invoke(null);
-                            return;
-                        }
-
-                        request.OnReturn?.Invoke(signalId);
-                    });
+                    var picker = UIRoot.instance?.uiGame?.signalPicker;
+                    if (picker != null && picker.inited && !picker.active) activeSignalRequest = request;
+                    UISignalPicker.Popup(position, id => Return(request, id == 0 ? null : id));
                     break;
             }
         }
@@ -160,9 +128,23 @@ internal static class PickerRuntime
             ClearActiveRequest(request.Kind);
             DspCore.Errors.ReportException(request.OwnerModGuid, ex);
             DspCore.Logger?.LogError($"Picker request {request.Kind} from {request.OwnerModGuid} failed: {ex}");
-            request.OnReturn?.Invoke(null);
+            Return(request, null);
         }
     }
+
+    internal static void Return(PickerRequest request, object? value)
+    {
+        try
+        {
+            request.OnReturn?.Invoke(value == null || MatchesActiveFilter(request, value) ? value : null);
+        }
+        catch (Exception ex)
+        {
+            DspCore.Errors.ReportException(request.OwnerModGuid, ex);
+        }
+    }
+
+    internal static PickerRequest? ActiveRecipeRequest => activeRecipeRequest;
 
     public static void RefreshItemPicker(UIItemPicker picker)
     {
@@ -267,6 +249,15 @@ internal static class PickerRuntime
         }
 
         var itemPage = GetSignalPickerItemPage(currentType);
+        if (currentType == 1)
+        {
+            var signals = PlanStandaloneSignals(picker, picker.iconImage, LargePickerGridSize, activeSignalRequest);
+            EnsureSignalPickerCapacity(picker, signals.Metrics.Capacity, ref indexArray, ref signalArray);
+            ClearPickerArrays(indexArray, signalArray);
+            FillSignalLayout(signals, indexArray, signalArray);
+            ApplySignalPickerLayout(picker, signals.Metrics);
+            return;
+        }
         if (itemPage <= 0)
         {
             var metrics = MeasureSignalGridMetrics(GetOrCaptureBaselineMetrics(picker, picker.iconImage, DefaultSignalPickerColumns, DefaultSignalPickerRows, LargePickerGridSize));
@@ -319,7 +310,17 @@ internal static class PickerRuntime
             return;
         }
 
-        var itemPage = GetSignalTagPickerItemPage(Convert.ToInt32(currentTypeValue));
+        var currentType = Convert.ToInt32(currentTypeValue);
+        if (currentType == 1)
+        {
+            var signals = PlanStandaloneSignals(picker, picker.iconImage, TagPickerGridSize, null);
+            EnsureSignalTagPickerCapacity(picker, signals.Metrics.Capacity, ref indexArray, ref signalArray);
+            ClearPickerArrays(indexArray, signalArray);
+            FillSignalLayout(signals, indexArray, signalArray);
+            ApplySignalTagPickerLayout(picker, signals.Metrics);
+            return;
+        }
+        var itemPage = GetSignalTagPickerItemPage(currentType);
         if (itemPage <= 0)
         {
             var metrics = MeasureSignalGridMetrics(GetOrCaptureBaselineMetrics(picker, picker.iconImage, DefaultSignalPickerColumns, DefaultSignalPickerRows, TagPickerGridSize));
@@ -392,6 +393,20 @@ internal static class PickerRuntime
         }
     }
 
+    private static PickerLayoutResult<int> PlanStandaloneSignals(object picker, RawImage image, float cellSize, PickerRequest? request)
+    {
+        var metrics = MeasureSignalGridMetrics(GetOrCaptureBaselineMetrics(picker, image, DefaultSignalPickerColumns, DefaultSignalPickerRows, cellSize));
+        var entries = new List<PickerLayoutEntry<int>>();
+        foreach (var signal in LDB.signals.dataArray)
+        {
+            if (signal == null || !PickerLayoutPlanner.IsOnPage(signal.GridIndex, 3)) continue;
+            int id = SignalProtoSet.SignalId(ESignalType.None, signal.ID);
+            if (MatchesActiveFilter(request, id))
+                entries.Add(new PickerLayoutEntry<int>(signal.GridIndex, GameMain.iconSet.signalIconIndex[id], id));
+        }
+        return PickerLayoutPlanner.Plan(entries, metrics.Columns, metrics.Rows);
+    }
+
     private static void ApplySignalRequestFilter(uint[] indexArray, int[] signalArray)
     {
         if (activeSignalRequest?.Filter == null)
@@ -402,7 +417,7 @@ internal static class PickerRuntime
         for (var i = 0; i < signalArray.Length; i++)
         {
             var signalId = signalArray[i];
-            if (signalId != 0 && !activeSignalRequest.Filter(signalId))
+            if (signalId != 0 && !MatchesActiveFilter(activeSignalRequest, signalId))
             {
                 signalArray[i] = 0;
                 if (i < indexArray.Length)
@@ -887,35 +902,16 @@ internal static class PickerRuntime
     private static void ResizeGrid(object picker, RectTransform iconRect, RectTransform pickerTrans, PickerGridMetrics metrics, float gridSize)
     {
         var targetSize = new Vector2(metrics.Columns * gridSize, metrics.Rows * gridSize);
-        var currentSize = iconRect.sizeDelta;
-        if (currentSize.x <= 1f || currentSize.y <= 1f)
+        // 图标层沿两轴拉伸，先调整外框和内容，再按实际尺寸校正图标层。
+        var delta = targetSize - iconRect.rect.size;
+        if (pickerTrans != null && delta != Vector2.zero) pickerTrans.sizeDelta += delta;
+        if (picker is Component component && component.transform.Find("content") is RectTransform content)
         {
-            currentSize = iconRect.rect.size;
+            content.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, targetSize.x);
+            content.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, targetSize.y);
         }
-
-        iconRect.sizeDelta = targetSize;
-        if (picker is Component component)
-        {
-            var content = component.transform.Find("content") as RectTransform;
-            if (content != null)
-            {
-                content.sizeDelta = targetSize;
-            }
-        }
-
-        if (pickerTrans == null)
-        {
-            return;
-        }
-
-        var deltaX = Math.Max(0f, targetSize.x - Math.Max(1f, currentSize.x));
-        var deltaY = Math.Max(0f, targetSize.y - Math.Max(1f, currentSize.y));
-        if (deltaX <= 0f && deltaY <= 0f)
-        {
-            return;
-        }
-
-        pickerTrans.sizeDelta = new Vector2(pickerTrans.sizeDelta.x + deltaX, pickerTrans.sizeDelta.y + deltaY);
+        iconRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, targetSize.x);
+        iconRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, targetSize.y);
     }
 
     private static bool TestMouseIndex(
@@ -1166,14 +1162,23 @@ internal static class PickerRuntimePatches
         return PickerRuntime.ReplaceUpdateColumnConstants(instructions);
     }
 
+    // 原版仅在选中配方时回调，关闭后 selectedProto 和 onReturn 都已清空。
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(UIRecipePicker), "_OnClose")]
+    private static void CaptureRecipeCancellation(RecipeProto? ___selectedProto, out PickerRequest? __state)
+    {
+        __state = ___selectedProto == null ? PickerRuntime.ActiveRecipeRequest : null;
+    }
+
     [HarmonyPostfix]
     [HarmonyPriority(Priority.Last)]
     [HarmonyPatch(typeof(UIRecipePicker), "_OnClose")]
-    private static void RecipePickerClose()
+    private static void RecipePickerClose(PickerRequest? __state)
     {
         PickerRuntime.ClearActiveRequest(PickerKind.Recipe);
         RecipeTypeRuntime.ClearCurrentAssembler();
         PickerSessionRuntime.OnPickerClosed(PickerKind.Recipe);
+        if (__state != null) PickerRuntime.Return(__state, null);
     }
 
     [HarmonyPostfix]

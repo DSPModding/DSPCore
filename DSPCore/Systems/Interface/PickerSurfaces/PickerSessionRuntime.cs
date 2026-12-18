@@ -57,7 +57,8 @@ internal static class PickerSessionRuntime
         Tracker.Recipe.Begin(PickerKind.Recipe, owner, anchor, tabId, page);
 
         var request = new PickerRequest(PickerKind.Recipe, context.Guid,
-            filter == null ? null : value => value is RecipeProto recipe && Matches(context, filter, recipe));
+            filter == null ? null : value => value is RecipeProto recipe && Matches(context, filter, recipe),
+            OnReturn: _ => Notify(context, onSelected, null));
         var position = ResolvePosition(anchor, UIRoot.instance?.uiGame?.recipePicker?.pickerTrans);
         PickerRuntime.OpenRecipe(position, recipe => CompleteRecipe(context, recipe, filter, onSelected), request);
     }
