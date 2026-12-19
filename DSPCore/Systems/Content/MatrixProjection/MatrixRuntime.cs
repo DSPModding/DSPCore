@@ -151,6 +151,27 @@ internal static class MatrixRuntime
     }
 
     /// <summary>
+    /// 解析矩阵窗口缓存的配方，矩阵物品原型缺失时返回空而不抛出异常。
+    /// Resolves the recipe for a lab-window matrix cache slot, returning null instead of throwing when the matrix item proto is missing.
+    /// </summary>
+    internal static RecipeProto? GetMatrixRecipe(ItemProto? proto) => proto?.maincraft;
+
+    /// <summary>
+    /// 在实体携带的实验室上按需补齐矩阵库存数组，覆盖晚注册到下次 Tick/Import 之间的窗口。
+    /// Expands matrix stock arrays on the entity's lab on demand, covering late registrations before the next Tick/Import.
+    /// </summary>
+    internal static void EnsureEntityLabResearchArrays(PlanetFactory? factory, int entityId)
+    {
+        if (factory == null || factory.entityPool == null || entityId <= 0 || entityId >= factory.entityPool.Length) return;
+        if (factory.entityPool[entityId].id != entityId) return;
+        int labId = factory.entityPool[entityId].labId;
+        FactorySystem? factorySystem = factory.factorySystem;
+        if (factorySystem?.labPool == null || labId <= 0 || labId >= factorySystem.labPool.Length) return;
+        ref LabComponent lab = ref factorySystem.labPool[labId];
+        if (lab.id == labId) EnsureResearchArrays(ref lab);
+    }
+
+    /// <summary>
     /// 规范化研究模式实验室的矩阵库存数组长度，保留已有库存。
     /// Normalizes research-mode lab matrix stock array lengths while preserving existing stock.
     /// </summary>

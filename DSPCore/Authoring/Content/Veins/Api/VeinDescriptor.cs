@@ -26,7 +26,7 @@ public sealed class VeinDescriptor
         if (string.IsNullOrWhiteSpace(ownerModGuid)) throw new ArgumentException("Owner mod GUID cannot be empty.", nameof(ownerModGuid));
         Id = id.Trim();
         OwnerModGuid = ownerModGuid.Trim();
-        Name = name ?? id;
+        Name = name ?? Id;
         Description = description ?? string.Empty;
         MiningItemId = miningItemId;
         IconPath = iconPath ?? string.Empty;

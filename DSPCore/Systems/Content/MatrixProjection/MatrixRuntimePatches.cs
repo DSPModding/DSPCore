@@ -27,6 +27,15 @@ internal static class MatrixRuntimePatches
     private static readonly MethodInfo EffectCubeIndexMethod = AccessTools.Method(typeof(MatrixRuntime), nameof(MatrixRuntime.EffectCubeIndex));
     private static readonly MethodInfo EnsureResearchArraysAndGetServedMethod = AccessTools.Method(typeof(MatrixRuntime), nameof(MatrixRuntime.EnsureResearchArraysAndGetServed));
 
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(PlanetFactory), nameof(PlanetFactory.EntityFastFillIn))]
+    private static void EntityFastFillInPrefix(PlanetFactory __instance, int entityId)
+    {
+        MatrixRuntime.EnsureInitialized();
+        if (!MatrixRuntime.HasCustom) return;
+        MatrixRuntime.EnsureEntityLabResearchArrays(__instance, entityId);
+    }
+
     [HarmonyPostfix]
     [HarmonyPatch(typeof(LabComponent), nameof(LabComponent.Import))]
     private static void RestoreResearchSlots(ref LabComponent __instance)

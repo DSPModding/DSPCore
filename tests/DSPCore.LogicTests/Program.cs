@@ -45,6 +45,12 @@ internal static partial class Program
         Run("Multi-product layout", MultiProductTests);
         Run("Extended recipe ingredient slots", RecipeSlotTests);
         Run("Fixed vein registrations", VeinRegistrationTests);
+        Run("Tech page without tech database", TechPageWithoutDatabaseRegression);
+        Run("Matrix late registration and lab window init regressions", MatrixLateRegistrationRegression);
+        Run("Vein slot order and normalization regressions", VeinSlotOrderAndNormalizationRegression);
+        Run("Vein animation vanilla isolation regressions", VeinAnimationVanillaIsolationRegression);
+        Run("Theme rare vein final projection regressions", ThemeRareVeinProjectionRegression);
+        Run("Production mask rebuild after vein and theme projection", ProductionMaskRebuildRegression);
         Run("Atomic theme declarations", AtomicThemeDeclarations);
         Run("Blueprint block ownership", BlueprintOwnership);
         Run("Logistics predicate reentry", LogisticsReentry);

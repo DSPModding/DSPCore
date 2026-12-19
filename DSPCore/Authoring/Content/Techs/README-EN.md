@@ -31,6 +31,8 @@ techProto
 
 Call `SetPage(TechPage.Technology)` for technology (0) or `SetPage(TechPage.Upgrade)` for upgrades (1) during the data phases. The last choice wins. The choice follows the proto across ID changes in the tech tree, signal pickers and upgrade goal. Vanilla, LDBTool and directly registered protos without a choice use the upgrade page for IDs of 2000 or higher.
 
+Setting the page does not throw while the tech database is absent or temporarily empty; the choice is tracked by proto object and projected to the ID table after the database is ready and rebuilt.
+
 Edit `PreTechs` on existing techs in `DataUpdates` or `DataFinalFixes`. Once the phases finish, DSPCore refreshes parent and child connections, removes stale links and recalculates cumulative unlock costs through both explicit and implicit prerequisites. Implicit prerequisites have no line. Refreshing existing dependencies preserves custom icons.
 
 ## Dynamic visibility

@@ -63,9 +63,9 @@ public sealed class VeinRegistry
                 $"FixedVeinId must be between {VanillaVeinTypeCount} and {MaxVeinId}.");
         }
 
-        string key = MakeKey(descriptor.OwnerModGuid, descriptor.Id);
-        if (descriptor.OwnerModGuid.Contains(':') || !key.StartsWith(descriptor.OwnerModGuid + ":", StringComparison.Ordinal)
-            || key.Length == descriptor.OwnerModGuid.Length + 1)
+        if (descriptor.OwnerModGuid.Contains(':'))
+            throw new ArgumentException("A qualified vein ID must match its owner and contain a local key.", nameof(descriptor));
+        if (!TryNormalizeKey(descriptor.OwnerModGuid, descriptor.Id, requireOwner: true, out string key))
             throw new ArgumentException("A qualified vein ID must match its owner and contain a local key.", nameof(descriptor));
         lock (sync)
         {
@@ -129,11 +129,18 @@ public sealed class VeinRegistry
     {
         veinId = 0;
         if (string.IsNullOrWhiteSpace(id)) return false;
-        string key = MakeKey(ownerModGuid ?? string.Empty, id.Trim());
+        string owner = ownerModGuid?.Trim() ?? string.Empty;
+        if (owner.Contains(':')) return false;
+        if (!TryNormalizeKey(owner, id, requireOwner: false, out string key, out bool qualified)) return false;
         lock (sync)
         {
+            if (qualified)
+            {
+                if (owner.Length > 0 && !key.StartsWith(owner + ":", StringComparison.Ordinal)) return false;
+                return resolvedIds.TryGetValue(key, out veinId);
+            }
+            if (owner.Length > 0) return resolvedIds.TryGetValue(key, out veinId);
             if (resolvedIds.TryGetValue(key, out veinId)) return true;
-            if (!string.IsNullOrWhiteSpace(ownerModGuid) || key.Contains(':')) return false;
             string suffix = ":" + key;
             foreach (var pair in resolvedIds)
             {
@@ -192,10 +199,44 @@ public sealed class VeinRegistry
         return $"Vein ID {veinId} is already occupied by {firstKey}; {secondKey} cannot claim it as a fixed ID.";
     }
 
+    private static bool TryNormalizeKey(string ownerModGuid, string id, bool requireOwner, out string key)
+    {
+        return TryNormalizeKey(ownerModGuid, id, requireOwner, out key, out _);
+    }
+
+    private static bool TryNormalizeKey(string ownerModGuid, string id, bool requireOwner, out string key, out bool qualified)
+    {
+        key = string.Empty;
+        qualified = false;
+        string owner = ownerModGuid?.Trim() ?? string.Empty;
+        if (owner.Length == 0 && requireOwner) return false;
+        if (string.IsNullOrWhiteSpace(id)) return false;
+        string raw = id.Trim();
+        int separator = raw.IndexOf(':');
+        if (separator >= 0)
+        {
+            string prefix = raw.Substring(0, separator).Trim();
+            string local = raw.Substring(separator + 1).Trim();
+            if (prefix.Length == 0 || local.Length == 0) return false;
+            if (owner.Length > 0 && !string.Equals(prefix, owner, StringComparison.Ordinal)) return false;
+            key = prefix + ":" + local;
+            qualified = true;
+            return true;
+        }
+        if (raw.Length == 0) return false;
+        if (owner.Length > 0)
+        {
+            key = owner + ":" + raw;
+            return true;
+        }
+        key = raw;
+        return true;
+    }
+
     private static string MakeKey(string ownerModGuid, string id)
     {
         int separator = id.IndexOf(':');
         if (separator >= 0) return id.Substring(0, separator).Trim() + ":" + id.Substring(separator + 1).Trim();
-        return string.IsNullOrWhiteSpace(ownerModGuid) ? id : ownerModGuid.Trim() + ":" + id;
+        return string.IsNullOrWhiteSpace(ownerModGuid) ? id.Trim() : ownerModGuid.Trim() + ":" + id.Trim();
     }
 }

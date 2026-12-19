@@ -290,7 +290,11 @@ internal static class VeinRuntime
 
     public static uint RefVeinDataToAnimDataState(ref VeinData data)
     {
-        if (!customVeinsApplied || data.modelIndex > 2) return (uint)data.type;
+        int type = (int)data.type;
+        if (!customVeinsApplied || data.modelIndex > 2) return (uint)type;
+        // 原版矿默认保留类型状态，只有作者显式改色才写入打包颜色。
+        // Vanilla ores keep their type state unless the author explicitly tinted that type.
+        if (type < VeinRegistry.VanillaVeinTypeCount && (vanillaColorMask & (1 << type)) == 0) return (uint)type;
         return PackColor(data.type);
     }
 

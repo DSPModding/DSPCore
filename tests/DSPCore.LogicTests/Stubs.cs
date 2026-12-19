@@ -125,12 +125,13 @@ public sealed class ItemProto : Proto
                 continue;
             }
 
+            int mask = (int)recipe.Type <= 5 ? 1 : recipe.Type == ERecipeType.Fractionate ? 8 : recipe.Type == ERecipeType.Research ? 2 : 0;
             foreach (var itemId in recipe.Items)
             {
                 var item = LDB.items.Select(itemId);
                 if (item != null)
                 {
-                    item.consumptionMask |= 1;
+                    item.consumptionMask |= mask;
                 }
             }
 
@@ -139,9 +140,38 @@ public sealed class ItemProto : Proto
                 var item = LDB.items.Select(itemId);
                 if (item != null)
                 {
-                    item.productionMask |= 1;
+                    item.productionMask |= mask;
                 }
             }
+        }
+
+        foreach (var vein in LDB.veins.dataArray)
+        {
+            if (vein == null || vein.MiningItem <= 0) continue;
+            var item = LDB.items.Select(vein.MiningItem);
+            if (item != null) item.productionMask |= 4;
+        }
+
+        foreach (var theme in LDB.themes.dataArray)
+        {
+            if (theme == null) continue;
+            if (theme.WaterItemId > 0)
+            {
+                var water = LDB.items.Select(theme.WaterItemId);
+                if (water != null) water.productionMask |= 4;
+            }
+            if (theme.PlanetType != EPlanetType.Gas) continue;
+            foreach (var gasItemId in theme.GasItems)
+            {
+                var gas = LDB.items.Select(gasItemId);
+                if (gas != null) gas.productionMask |= 128;
+            }
+        }
+
+        foreach (var matrixItemId in LabComponent.matrixIds)
+        {
+            var matrix = LDB.items.Select(matrixItemId);
+            if (matrix != null) matrix.consumptionMask |= 2;
         }
 
         ThrowIfAnyPrefabDescIsNull();
@@ -422,6 +452,7 @@ public struct EntityData
     public int id;
     public int protoId;
     public int modelIndex;
+    public int labId;
 }
 
 public struct PrebuildData
@@ -462,6 +493,7 @@ public sealed class GalaxyData
 public sealed class PlanetFactory
 {
     public PowerSystem powerSystem = null!;
+    public FactorySystem? factorySystem;
     public static PrefabDesc[]? PrefabDescByModelIndex;
     public static int InitPrefabDescArrayCalls;
 
@@ -605,7 +637,7 @@ public static class LDB
 
     public static ModelProtoSet models { get; } = new();
 
-    public static ProtoSet<TechProto> techs { get; } = new();
+    public static ProtoSet<TechProto> techs { get; set; } = new();
 
     public static ProtoSet<TutorialProto> tutorial { get; } = new();
 
@@ -703,6 +735,7 @@ public sealed class ThemeProto : Proto
     public float[] VeinOpacity = Array.Empty<float>();
     public int[] RareVeins = Array.Empty<int>();
     public float[] RareSettings = Array.Empty<float>();
+    public int WaterItemId;
     public int[] GasItems = Array.Empty<int>();
     public float[] GasSpeeds = Array.Empty<float>();
 }
@@ -877,8 +910,10 @@ public static class DspCore
         GameMain.history = new();
         ModelRuntime.ResetForTests();
         Veins.ResetForTests();
+        PlanetThemes.ResetForTests();
         VeinRuntime.ResetForTests();
         LDB.veins.dataArray = Array.Empty<VeinProto>();
+        LDB.themes.dataArray = Array.Empty<ThemeProto>();
         EntityLifecycleRuntime.ClearAllState();
         PlanetLifecycleRuntime.ClearAllState();
         GalaxyLifecycleRuntime.ClearAllState();
@@ -1017,6 +1052,7 @@ public struct LabComponent
     public static float[] matrixShaderStates = new float[10];
     public int[]? needs, matrixServed, matrixIncServed;
     public bool replicating;
+    public int id;
     public int nextLabId;
 }
 
@@ -1075,6 +1111,7 @@ public sealed class FactorySystem
 {
     public PlanetFactory factory = new();
     public AssemblerComponent[] assemblerPool = Array.Empty<AssemblerComponent>();
+    public LabComponent[] labPool = Array.Empty<LabComponent>();
 
     public void GameTick(long time, bool isActive)
     {

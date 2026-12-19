@@ -43,4 +43,6 @@ if (PlanetBirthResourcePoints.SupportsSlot(2))
 
 - Theme modifiers affect newly generated galaxies or planets whose veins have not yet been generated; they do not retroactively rewrite existing saved veins.
 - Multiple modifiers targeting the same theme execute in ascending `Priority` order with exception isolation.
+- Final projection expands `VeinSpot`, `VeinCount`, and `VeinOpacity` to cover the active custom vein bound and rare vein references. Rare entries that point to an unregistered, unprojected vein are removed together with their four `RareSettings` values and reported as a diagnostic warning; missing `RareSettings` tuples are zero-padded so vanilla fixed-length array indexing cannot overflow.
+- After theme modifiers and vein projection finish, the production mask is recomputed from the final themes: new water items receive bit `4`, new gas giant items receive bit `128`, replaced water/gas items leave no stale bit, and unrelated third-party mask bits are preserved.
 - Birth resource point accessors only read and write the fields and never normalize vectors; slots 2..4 depend on the fields injected by `DSPCore.Preloader.dll`, so capability detection reports them unavailable and `Try*` returns `false` when the injection is missing.

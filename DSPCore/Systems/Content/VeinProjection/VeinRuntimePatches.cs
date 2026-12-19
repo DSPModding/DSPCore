@@ -111,23 +111,26 @@ internal static class VeinRuntimePatches
     private static List<CodeInstruction> ReplaceVeinEnumUpperBound(IEnumerable<CodeInstruction> instructions, System.Reflection.MethodInfo getter)
     {
         var code = new List<CodeInstruction>(instructions);
-        // 原版先读 MiningItem 再检查矿脉是否存在。固定编号之间的空槽交给原版判空跳过。
+        // 固定编号之间的空槽 Select 会返回 null，先替换全部 MiningItem 读取，再改写枚举上限，顺序无关。
+        // Sparse fixed slots make Select return null; null-protect MiningItem in a separate pass before rewriting bounds.
         var miningItem = AccessTools.Field(typeof(VeinProto), nameof(VeinProto.MiningItem));
         var getMiningItem = AccessTools.Method(typeof(VeinRuntime), nameof(VeinRuntime.GetMiningItem));
-        for (int i = 0; i + 1 < code.Count; i++)
+        for (int i = 0; i < code.Count; i++)
         {
             if (code[i].LoadsField(miningItem))
             {
                 code[i].opcode = OpCodes.Call;
                 code[i].operand = getMiningItem;
             }
+        }
+        for (int i = 0; i + 1 < code.Count; i++)
+        {
             if (code[i].opcode == OpCodes.Ldc_I4_S
                 && code[i].operand is sbyte val && val == VeinRegistry.VanillaVeinTypeCount
                 && (code[i + 1].opcode == OpCodes.Blt || code[i + 1].opcode == OpCodes.Blt_S))
             {
                 code[i].opcode = OpCodes.Call;
                 code[i].operand = getter;
-                break;
             }
         }
         return code;

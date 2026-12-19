@@ -19,8 +19,9 @@ internal static class TechPageRuntime
 
     internal static void SetPage(TechProto tech, TechPage page)
     {
+        if (tech == null) throw new ArgumentNullException(nameof(tech));
         Pages[tech] = page;
-        if (tech.ID > 0 && tech.ID < byId.Length && LDB.techs.Select(tech.ID) == tech)
+        if (tech.ID > 0 && tech.ID < byId.Length && LDB.techs != null && LDB.techs.Select(tech.ID) == tech)
             byId[tech.ID] = (byte)page;
     }
 
@@ -32,7 +33,7 @@ internal static class TechPageRuntime
         foreach (var entry in Pages)
         {
             int id = entry.Key.ID;
-            if (id > 0 && id < pages.Length && LDB.techs.Select(id) == entry.Key) pages[id] = (byte)entry.Value;
+            if (id > 0 && id < pages.Length && LDB.techs != null && LDB.techs.Select(id) == entry.Key) pages[id] = (byte)entry.Value;
         }
         byId = pages;
     }

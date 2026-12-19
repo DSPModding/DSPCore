@@ -33,6 +33,7 @@ int total = Matrices.Count; // 原版 6，注册 2 个为 8，注册 3 个为 9
 - 注册后，`LabComponent.matrixIds` 扩展为 `6001..6006` 加自定义物品 ID；`matrixPoints` 与 `matrixShaderStates` 同步扩容，`matrixServed` / `matrixIncServed` 在 `LabComponent.SetFunction` 时补齐长度并保留已有库存。
 - 研究速度上限、需求矩阵、库存插入、连廊传输与元数据覆盖物品都按实际矩阵下标遍历，热路径只做整数比较与查表，无装箱与分配。旧存档或旧实验室的 6 槽库存数组会在研究速度计算、需求刷新、库存插入、连廊传输和窗口更新前自动扩容并保留已有库存；任一矩阵库存为负或不足时停止研究，不会返回负速率。
 - 矩阵静态表、实验室科技标记与元数据覆盖物品缓存会在 `ProtoRegistrationRuntime.RebuildDerivedCaches()` 的预载和科技依赖重建前统一刷新；在 Data 阶段用 `AddTech` 登记、随后才在后续阶段注册矩阵的科技会重新判定 `IsLabTech`，后续矩阵或等价关系变更也会按版本刷新已有缓存。
+- 晚注册发生在下次 Tick/Import 之前时，`PlanetFactory.EntityFastFillIn` 会先补齐实体携带实验室的矩阵库存数组，旧六槽不会按新的 `matrixIds` 越界；`UILabWindow._OnInit` 遇到尚未进入 `LDB` 的矩阵物品原型时把对应配方留空，不直接解引用 `maincraft`。
 - 研究站窗口在矩阵模式下按图标启用状态显示额外槽位；退出矩阵模式后，自定义矩阵槽位恢复显示，超过当前矩阵数量的配方扩展槽位保留原控件显隐，不再被强制显示。
 - 矩阵动画着色状态对第 7 个及之后的矩阵沿用原版全亮的着色状态；`LabMatrixEffect` 从等价基础矩阵克隆额外的立方体，未指定时使用第一个立方体。
 

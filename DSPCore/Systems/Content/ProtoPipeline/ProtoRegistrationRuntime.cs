@@ -210,7 +210,6 @@ internal static class ProtoRegistrationRuntime
         RunCacheStep("Mecha materials", ItemProto.InitMechaMaterials);
         RunItemPrefabCacheStep("Fighter indices", ItemProto.InitFighterIndices);
         RunItemPrefabCacheStep("Power facility indices", ItemProto.InitPowerFacilityIndices);
-        RunItemPrefabCacheStep("Production mask", ItemProto.InitProductionMask);
         RunCacheStep("Recipe items", RecipeProto.InitRecipeItems);
         RunCacheStep("Fractionator needs", RecipeProto.InitFractionatorNeeds);
         RunCacheStep("Custom item types", ItemTypeRuntime.Apply);
@@ -220,6 +219,7 @@ internal static class ProtoRegistrationRuntime
         RunCacheStep("Custom veins", VeinRuntime.Apply);
         RunCacheStep("Vein miner color textures", VeinRuntime.ApplyMinerColorTextures);
         RunCacheStep("Planet theme modifiers", PlanetThemeRuntime.Apply);
+        RunItemPrefabCacheStep("Production mask", RebuildProductionMasks);
         RunCacheStep("Recipe execute data", RebuildRecipeExecuteData);
         RunCacheStep("Signal key-id pairs", SignalProtoSet.InitSignalKeyIdPairs);
         RunCacheStep("Registered proto post-preload", PostPreloadRegisteredProtos);
@@ -667,6 +667,45 @@ internal static class ProtoRegistrationRuntime
                 }
             }
         });
+    }
+
+    private const int VanillaProductionMaskBits = 1 | 2 | 4 | 8 | 128;
+    private const int VanillaConsumptionMaskBits = 1 | 2 | 8;
+
+    private static void RebuildProductionMasks()
+    {
+        var items = LDB.items?.dataArray;
+        if (items != null)
+        {
+            for (int i = 0; i < items.Length; i++)
+            {
+                var item = items[i];
+                if (item == null) continue;
+                // 原版 InitProductionMask 只做 OR，先清除已知来源位，避免替换产物、矿脉或主题资源后残留旧位。
+                // Vanilla InitProductionMask only ORs; clear known source bits so replaced sources leave no stale bits.
+                item.productionMask &= ~VanillaProductionMaskBits;
+                item.consumptionMask &= ~VanillaConsumptionMaskBits;
+            }
+        }
+        // 原版只认识基础配方类型。仅在重算期间还原，异常时也恢复自定义投影。
+        List<(RecipeProto Recipe, ERecipeType Type)>? projected = null;
+        try
+        {
+            foreach (var recipe in LDB.recipes.dataArray)
+            {
+                if (recipe == null || (int)recipe.Type != GameEnums.CustomRecipeTypeValue) continue;
+                var basis = RecipeProjectionRuntime.GetEffectiveRecipeType(recipe.ID, recipe.Type);
+                if (basis == recipe.Type) continue;
+                (projected ??= new()).Add((recipe, recipe.Type));
+                recipe.Type = basis;
+            }
+            ItemProto.InitProductionMask();
+        }
+        finally
+        {
+            if (projected != null)
+                foreach (var entry in projected) entry.Recipe.Type = entry.Type;
+        }
     }
 
     private static void RebuildGameIconSet()

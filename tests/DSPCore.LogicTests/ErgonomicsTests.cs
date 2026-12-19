@@ -880,7 +880,7 @@ internal static partial class Program
              .SetGasGiantResources(new[] { 1120 }, new[] { 0.8f });
         });
         PlanetThemeRuntime.Apply();
-        Equal(15, theme1.VeinSpot.Length, "VeinSpot auto-resized to fit vein ID 15");
+        Equal(16, theme1.VeinSpot.Length, "final projection expands VeinSpot for rare vein ID 16");
         Equal(3, theme1.VeinSpot[14], "vein 15 spot count written at index 14");
         Equal(1, theme1.RareVeins.Length, "rare vein added");
         Equal(sulfurId, theme1.RareVeins[0], "rare vein ID matches");

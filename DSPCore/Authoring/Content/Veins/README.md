@@ -48,4 +48,8 @@ int fixedSlotId = mod.AddVein("sulfur", "硫矿脉", "", 1102, new Color32(240, 
 - `FixedVeinId`（或 `AddVein(..., fixedVeinId: ...)`）是硬占位：与已分配的矿脉撞号时立即抛出 `InvalidOperationException`，错误文本同时写出双方 `ownerModGuid:id`，DSPCore 不会把任何一方换到别的槽位。
 - `PreferredVeinId` 保持原有回退语义：期望槽位被固定声明或先注册的期望声明占用时，自动落到下一个连续空槽，不报错；同一矿脉同时设置固定 ID 与期望 ID 时以固定 ID 为准。
 - `Veins.GetActiveVeinTypeCount()` 无锁读取当前生效的矿脉类型上限（未注册自定义矿脉时为原版 `15`），适合每帧与 UI 热路径调用；`Veins.GetVeinTypeCount()` 与注册表快照一致。
+- 注册和查询都会对归属与稳定键做 Trim；空键、缺失本地键和冒用他模组前缀的键会被拒绝，限定查询不会跨模组解析。未提供归属的短键在多个模组同名时返回 `false`。
+- 动态槽位只跳过已占用的固定或动态槽位。固定 ID 先注册时会预留该槽位；如果动态 ID 已经返回并可能写入主题数组，后到的固定声明不能移动它，会以 `InvalidOperationException` 明确报出双方归属，这一顺序冲突无法在不破坏已返回引用的前提下自动化解。
+- 自定义矿脉不会改写原版矿脉的 `AnimData.state`：未显式改色的原版矿脉保留类型状态，只有自定义矿脉或显式 `Veins.SetColor` 覆盖的类型才写入打包颜色。星球/恒星详情页的枚举上限改写会同时把 `MiningItem` 读取替换为空安全访问，固定编号之间的空槽不会触发空引用。
+- 重建派生缓存时会在矿脉与主题修改器应用之后重算生产掩码，使新矿脉产出物品获得矿产位。
 - `DSPCore.Preloader` 同时幂等补充了 `PlanetData.birthResourcePoint2..4` 字段，方便总改模组扩展初始星出生点矿脉。

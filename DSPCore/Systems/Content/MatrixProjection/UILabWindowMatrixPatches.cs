@@ -44,6 +44,27 @@ internal static class UILabWindowMatrixPatches
         MatrixRuntime.EnsureInitialized();
     }
 
+    [HarmonyTranspiler]
+    [HarmonyPatch(typeof(UILabWindow), "_OnInit")]
+    private static IEnumerable<CodeInstruction> OnInitTranspiler(IEnumerable<CodeInstruction> instructions)
+    {
+        FieldInfo? maincraft = AccessTools.Field(typeof(ItemProto), nameof(ItemProto.maincraft));
+        MethodInfo? recipe = AccessTools.Method(typeof(MatrixRuntime), nameof(MatrixRuntime.GetMatrixRecipe));
+        if (maincraft == null || recipe == null)
+            throw new InvalidOperationException("Missing UILabWindow._OnInit matrix recipe members.");
+        var code = new List<CodeInstruction>(instructions);
+        bool replaced = false;
+        for (int i = 0; i < code.Count; i++)
+        {
+            if (code[i].opcode != OpCodes.Ldfld || !Equals(code[i].operand, maincraft)) continue;
+            code[i].opcode = OpCodes.Call;
+            code[i].operand = recipe;
+            replaced = true;
+        }
+        if (!replaced) throw new InvalidOperationException("UILabWindow._OnInit maincraft access not found.");
+        return code;
+    }
+
     [HarmonyPostfix]
     [HarmonyPatch(typeof(UILabWindow), "_OnInit")]
     private static void OnInitPostfix(UILabWindow __instance)
