@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Text;
 using UnityEngine;
 
@@ -38,6 +39,8 @@ internal static class IconSetShaderPatcher
     private static int loadedGridCount = IconSetDxbcPatcher.VanillaGridCount;
     private static readonly Dictionary<string, Shader> PatchedShaders = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, Shader> OriginalShaders = new(StringComparer.Ordinal);
+
+    private static ConditionalWeakTable<Material, Shader> originalByMaterial = new();
 
     public static int PatchedShaderCount => PatchedShaders.Count;
 
@@ -95,10 +98,10 @@ internal static class IconSetShaderPatcher
                 shaderTypeHash,
                 patchedList);
 
-            // Every grid size uses the same CAB name. Keep the current shaders alive while switching bundles.
-            UnloadActiveBundle();
-            var nextBundle = AssetBundle.LoadFromMemory(bundleBytes);
-            if (nextBundle == null)
+            // 每个尺寸共用 CAB 名称，先还原旧材质，避免把上一档补丁当作原始着色器。
+            RestoreOriginalShaders();
+            activeBundle = AssetBundle.LoadFromMemory(bundleBytes);
+            if (activeBundle == null)
             {
                 DspCore.Logger?.LogWarning("DSPCore IconSet expansion: AssetBundle.LoadFromMemory returned null.");
                 return false;
@@ -107,18 +110,18 @@ internal static class IconSetShaderPatcher
             var nextShaders = new Dictionary<string, Shader>(StringComparer.Ordinal);
             foreach (var (assetKey, _) in patchedList)
             {
-                var shader = nextBundle.LoadAsset<Shader>(assetKey);
+                var shader = activeBundle.LoadAsset<Shader>(assetKey);
                 if (shader == null || !shader.isSupported)
                 {
                     DspCore.Logger?.LogWarning($"DSPCore IconSet expansion: loaded shader '{assetKey}' is null or unsupported.");
-                    nextBundle.Unload(true);
+                    activeBundle.Unload(true);
+                    activeBundle = null;
                     return false;
                 }
 
                 nextShaders[assetKey] = shader;
             }
 
-            activeBundle = nextBundle;
             loadedGridCount = gridCount;
             PatchedShaders.Clear();
             foreach (var kv in nextShaders)
@@ -186,6 +189,8 @@ internal static class IconSetShaderPatcher
             OriginalShaders[name] = material.shader;
         }
 
+        originalByMaterial.Remove(material);
+        originalByMaterial.Add(material, material.shader);
         int queue = material.renderQueue;
         material.shader = patched;
         material.renderQueue = queue;
@@ -200,13 +205,20 @@ internal static class IconSetShaderPatcher
             {
                 var mat = materials[i];
                 if (mat == null || mat.shader == null) continue;
-                if (OriginalShaders.TryGetValue(mat.shader.name, out var orig) && orig != null && !ReferenceEquals(mat.shader, orig))
+                var current = mat.shader;
+                if (!PatchedShaders.TryGetValue(current.name, out var patched) || current != patched) continue;
+                // 直接修改过的材质按实例恢复；由游戏克隆的材质才回退到名称查找。
+                if (!originalByMaterial.TryGetValue(mat, out var orig) || orig == null)
+                    OriginalShaders.TryGetValue(current.name, out orig);
+                if (orig != null)
                 {
                     int queue = mat.renderQueue;
                     mat.shader = orig;
                     mat.renderQueue = queue;
                 }
             }
+            OriginalShaders.Clear();
+            originalByMaterial = new ConditionalWeakTable<Material, Shader>();
         }
 
         UnloadActiveBundle();
