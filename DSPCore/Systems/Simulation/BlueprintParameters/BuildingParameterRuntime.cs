@@ -27,10 +27,10 @@ internal static class BuildingParameterRuntime
                 var block = descriptor.Copy(factory, objectId);
                 if (block != null)
                 {
-                    if (block.BlockId != descriptor.BlockId)
+                    if (block.BlockId?.Trim() != descriptor.BlockId)
                         throw new InvalidOperationException($"Copied block must use the registered id '{descriptor.BlockId}'.");
                     blocks ??= new List<BuildingParameterBlock>(2);
-                    blocks.Add(block);
+                    blocks.Add(block.BlockId == descriptor.BlockId ? block : block with { BlockId = descriptor.BlockId });
                 }
             }
             catch (Exception ex)

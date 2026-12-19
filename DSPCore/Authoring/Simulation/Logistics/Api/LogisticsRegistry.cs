@@ -8,6 +8,7 @@ namespace DSPCore;
 internal sealed class LogisticsRegistry
 {
     private readonly object gate = new();
+    private bool rebuildingShips, rebuildingEnergy;
     private readonly Dictionary<(string Owner, string Id), ShipEntry> shipEntries = new();
     private readonly Dictionary<(string Owner, string Id), EnergyEntry> energyEntries = new();
     private volatile ShipEntry[] shipModifiers = Array.Empty<ShipEntry>();
@@ -51,8 +52,8 @@ internal sealed class LogisticsRegistry
         lock (gate)
         {
             shipEntries[(owner, key)] = entry;
-            RebuildShipLocked();
         }
+        RebuildShips();
 
         return new Registration(this, owner, key, entry);
     }
@@ -87,8 +88,8 @@ internal sealed class LogisticsRegistry
         lock (gate)
         {
             energyEntries[(owner, key)] = entry;
-            RebuildEnergyLocked();
         }
+        RebuildEnergy();
 
         return new Registration(this, owner, key, entry);
     }
@@ -96,11 +97,8 @@ internal sealed class LogisticsRegistry
     /// <summary>重新求值启用条件并刷新生效顺序。 Re-evaluates enabled conditions and refreshes effective order.</summary>
     public void Refresh()
     {
-        lock (gate)
-        {
-            RebuildShipLocked();
-            RebuildEnergyLocked();
-        }
+        RebuildShips();
+        RebuildEnergy();
     }
 
     /// <summary>返回按生效顺序排列的修饰器描述行。 Returns modifier description lines in effective order.</summary>
@@ -173,48 +171,66 @@ internal sealed class LogisticsRegistry
             if (entry is ShipEntry ship && shipEntries.TryGetValue((owner, key), out var currentShip) && ReferenceEquals(currentShip, ship))
             {
                 shipEntries.Remove((owner, key));
-                RebuildShipLocked();
             }
             else if (entry is EnergyEntry energy && energyEntries.TryGetValue((owner, key), out var currentEnergy) && ReferenceEquals(currentEnergy, energy))
             {
                 energyEntries.Remove((owner, key));
-                RebuildEnergyLocked();
             }
+            else return;
         }
+        if (entry is ShipEntry) RebuildShips();
+        else RebuildEnergy();
     }
 
-    private void RebuildShipLocked()
+    private void RebuildShips() => Rebuild(shipEntries, ref rebuildingShips,
+        entry => IsActive(entry.IsEnabled, "ship", entry.Owner, entry.Id),
+        entry => entry.Priority, result => shipModifiers = result);
+
+    private void RebuildEnergy() => Rebuild(energyEntries, ref rebuildingEnergy,
+        entry => IsActive(entry.IsEnabled, "trip energy", entry.Owner, entry.Id),
+        entry => entry.Priority, result => energyModifiers = result);
+
+    private void Rebuild<T>(Dictionary<(string Owner, string Id), T> entries, ref bool rebuilding,
+        Func<T, bool> evaluate, Func<T, int> priority, Action<T[]> publish) where T : class
     {
-        var active = new List<ShipEntry>();
-        foreach (var entry in shipEntries.Values
-            .OrderByDescending(x => x.Priority)
-            .ThenBy(x => x.Owner, StringComparer.Ordinal)
-            .ThenBy(x => x.Id, StringComparer.Ordinal))
+        lock (gate)
         {
-            if (IsActive(entry.IsEnabled, "ship", entry.Owner, entry.Id))
-            {
-                active.Add(entry);
-            }
+            if (rebuilding) return;
+            rebuilding = true;
         }
 
-        shipModifiers = active.ToArray();
-    }
-
-    private void RebuildEnergyLocked()
-    {
-        var active = new List<EnergyEntry>();
-        foreach (var entry in energyEntries.Values
-            .OrderByDescending(x => x.Priority)
-            .ThenBy(x => x.Owner, StringComparer.Ordinal)
-            .ThenBy(x => x.Id, StringComparer.Ordinal))
+        // A predicate can replace itself or dispose another entry. Evaluate each instance once
+        // outside the lock and publish only the current registrations, including reentrant additions.
+        try
         {
-            if (IsActive(entry.IsEnabled, "trip energy", entry.Owner, entry.Id))
+            var evaluated = new Dictionary<T, bool>();
+            const int maxPasses = 32;
+            for (int pass = 0; ; pass++)
             {
-                active.Add(entry);
+                T[] pending;
+                lock (gate)
+                {
+                    var ordered = entries.OrderByDescending(pair => priority(pair.Value))
+                        .ThenBy(pair => pair.Key.Owner, StringComparer.Ordinal)
+                        .ThenBy(pair => pair.Key.Id, StringComparer.Ordinal).Select(pair => pair.Value).ToArray();
+                    pending = ordered.Where(entry => !evaluated.ContainsKey(entry)).ToArray();
+                    if (pending.Length == 0 || pass == maxPasses)
+                    {
+                        publish(ordered.Where(entry => evaluated.TryGetValue(entry, out bool enabled) && enabled).ToArray());
+                        rebuilding = false;
+                        if (pending.Length == 0) return;
+                        break;
+                    }
+                }
+                foreach (var entry in pending) evaluated[entry] = evaluate(entry);
             }
         }
-
-        energyModifiers = active.ToArray();
+        catch
+        {
+            lock (gate) rebuilding = false;
+            throw;
+        }
+        DspCore.Logger?.LogWarning("Logistics predicates keep changing registrations. Unevaluated modifiers are inactive until the next refresh.");
     }
 
     private static bool IsActive(Func<bool>? isEnabled, string kind, string owner, string id)

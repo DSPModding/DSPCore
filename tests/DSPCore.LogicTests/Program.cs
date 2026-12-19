@@ -30,6 +30,9 @@ internal static partial class Program
         Run("Multi-product layout", MultiProductTests);
         Run("Extended recipe ingredient slots", RecipeSlotTests);
         Run("Fixed vein registrations", VeinRegistrationTests);
+        Run("Atomic theme declarations", AtomicThemeDeclarations);
+        Run("Blueprint block ownership", BlueprintOwnership);
+        Run("Logistics predicate reentry", LogisticsReentry);
         Run("Custom item types and matcher composition", GameEnumCompositionTests);
         Run("Translation tables", TranslationTableTests);
         Run("Named save recovery", NamedSaveTests);

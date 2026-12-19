@@ -29,8 +29,8 @@ public sealed class BuildingParameterDescriptor
         Func<PlanetFactory, int, BuildingParameterBlock, bool>? canPaste = null,
         Action<PlanetFactory, int, BuildingParameterBlock>? applyPrebuild = null)
     {
-        BlockId = blockId;
-        OwnerModGuid = ownerModGuid;
+        BlockId = blockId?.Trim() ?? string.Empty;
+        OwnerModGuid = ownerModGuid?.Trim() ?? string.Empty;
         Copy = copy;
         Paste = paste;
         CanPaste = canPaste;

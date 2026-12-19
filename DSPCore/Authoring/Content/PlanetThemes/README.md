@@ -7,7 +7,7 @@ PlanetThemes 模块让模组作者以确定顺序修改原版或自定义星球�
 - **自动在自定义矿脉加载后执行**：DSPCore 在 `VeinRuntime.Apply()` 之后、按 `(Priority, 注册顺序)` 执行所有主题修改器，确保自定义矿脉 ID 已经就绪。
 - **自动扩容分布数组**：`theme.SetVeinDistribution(veinTypeId, spotCount, veinCount, opacity)` 会自动按需要扩容 `VeinSpot`、`VeinCount` 和 `VeinOpacity`，避免填入自定义矿脉 ID（>= 15）时触发 `IndexOutOfRangeException`。
 - **安全维护珍奇矿脉 4 元组**：`theme.SetRareVein(...)` 与 `theme.RemoveRareVein(...)` 自动保持 `RareVeins` 与 4 步长 `RareSettings` 数组同步。
-- **气态巨星资源助手**：`theme.SetGasGiantResources(itemIds, speeds)` 校验长度并克隆写入。
+- **气态巨星资源助手**：`theme.SetGasGiantResources(itemIds, speeds)` 校验长度并克隆写入。物品 ID 范围为 1..11999。普通矿脉、珍奇矿脉及气体参数的数量、系数和采集速率须为非负有限值。校验失败时保留原数组。
 
 ## 快速上手
 

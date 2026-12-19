@@ -8,6 +8,8 @@ See the [ship example](Examples/LogisticsTuningExample.cs) for registration and 
 
 Use it for ship speed bonuses, warp tuning, station or ship-ordinal specific effects, or modifying the power cost of one interstellar trip. Purely visual client mods do not need this capability.
 
+Enable predicates run outside the registry lock. Registrations, replacements and removals during evaluation join the current refresh. Simulation workers keep the previous complete snapshot until publication. Predicates should stabilize rather than creating new registrations on every evaluation.
+
 ## Key parameters
 
 - `id`, `ownerModGuid`: the same owner and ID overwrites the old entry, and disposing the handle removes the current entry.

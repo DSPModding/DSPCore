@@ -27,6 +27,9 @@ public static class ThemeProtoAuthoringExtensions
                 $"Vein type ID must be between 1 and {VeinRegistry.MaxVeinId}.");
         }
 
+        if (spotCount < 0) throw new ArgumentOutOfRangeException(nameof(spotCount));
+        ValidateFactor(veinCount, nameof(veinCount));
+        ValidateFactor(opacity, nameof(opacity));
         int index = veinTypeId - 1;
         theme.VeinSpot = EnsureLength(theme.VeinSpot, index + 1);
         theme.VeinCount = EnsureLength(theme.VeinCount, index + 1);
@@ -57,6 +60,10 @@ public static class ThemeProtoAuthoringExtensions
                 $"Vein type ID must be between 1 and {VeinRegistry.MaxVeinId}.");
         }
 
+        ValidateFactor(spawnChance, nameof(spawnChance));
+        ValidateFactor(minSpots, nameof(minSpots));
+        ValidateFactor(maxSpots, nameof(maxSpots));
+        ValidateFactor(countMultiplier, nameof(countMultiplier));
         var veins = theme.RareVeins ?? Array.Empty<int>();
         var settings = theme.RareSettings ?? Array.Empty<float>();
         int existingIndex = Array.IndexOf(veins, veinTypeId);
@@ -124,9 +131,20 @@ public static class ThemeProtoAuthoringExtensions
             throw new ArgumentException("Gas item IDs and speeds must have the same length.", nameof(speeds));
         }
 
+        for (int i = 0; i < itemIds.Length; i++)
+        {
+            if (itemIds[i] is <= 0 or >= 12000) throw new ArgumentOutOfRangeException(nameof(itemIds), itemIds[i], $"Invalid gas item at index {i}.");
+            ValidateFactor(speeds[i], nameof(speeds));
+        }
         theme.GasItems = (int[])itemIds.Clone();
         theme.GasSpeeds = (float[])speeds.Clone();
         return theme;
+    }
+
+    private static void ValidateFactor(float value, string name)
+    {
+        if (value < 0 || float.IsNaN(value) || float.IsInfinity(value))
+            throw new ArgumentOutOfRangeException(name, value, "Expected a finite non-negative value.");
     }
 
     private static T[] EnsureLength<T>(T[]? source, int minLength)

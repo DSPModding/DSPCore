@@ -7,7 +7,7 @@ The PlanetThemes module lets mods modify vanilla or custom planet themes (`Theme
 - **Ordered execution after custom veins**: Runs automatically after `VeinRuntime.Apply()` in `(Priority, registration order)` so custom vein IDs are already assigned.
 - **Automatic array resizing**: `theme.SetVeinDistribution(veinTypeId, spotCount, veinCount, opacity)` resizes `VeinSpot`, `VeinCount`, and `VeinOpacity` safely for custom vein IDs (>= 15).
 - **Synchronized rare vein tables**: `theme.SetRareVein(...)` and `theme.RemoveRareVein(...)` keep `RareVeins` and 4-stride `RareSettings` aligned.
-- **Gas giant helper**: `theme.SetGasGiantResources(itemIds, speeds)` validates lengths and writes defensive copies.
+- **Gas giant helper**: `theme.SetGasGiantResources(itemIds, speeds)` validates lengths and writes defensive copies. Item IDs must be in 1..11999. Normal and rare vein counts, factors and gas rates must be finite and nonnegative. Validation failures leave the original arrays intact.
 
 ## Quick Start
 

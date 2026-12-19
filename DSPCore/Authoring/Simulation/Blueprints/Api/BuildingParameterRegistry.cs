@@ -30,8 +30,13 @@ public sealed class BuildingParameterRegistry
             throw new ArgumentException("Building parameter block id cannot be empty.", nameof(descriptor));
         }
 
+        if (string.IsNullOrWhiteSpace(descriptor.OwnerModGuid))
+            throw new ArgumentException("Building parameter blocks require an owner GUID.", nameof(descriptor));
+
         lock (syncRoot)
         {
+            if (descriptors.TryGetValue(descriptor.BlockId, out var previous) && previous.OwnerModGuid != descriptor.OwnerModGuid)
+                throw new InvalidOperationException($"Block '{descriptor.BlockId}' belongs to '{previous.OwnerModGuid}', not '{descriptor.OwnerModGuid}'.");
             descriptors[descriptor.BlockId] = descriptor;
             var next = new BuildingParameterDescriptor[descriptors.Count];
             descriptors.Values.CopyTo(next, 0);
@@ -48,9 +53,11 @@ public sealed class BuildingParameterRegistry
     /// <returns>找到时返回 true。Returns true when found.</returns>
     public bool TryGet(string blockId, out BuildingParameterDescriptor descriptor)
     {
+        descriptor = null!;
+        if (string.IsNullOrWhiteSpace(blockId)) return false;
         lock (syncRoot)
         {
-            var found = descriptors.TryGetValue(blockId, out var value);
+            var found = descriptors.TryGetValue(blockId.Trim(), out var value);
             descriptor = value!;
             return found;
         }

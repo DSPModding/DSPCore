@@ -5,6 +5,7 @@ The Blueprints module provides tagged parameter blocks for building copy-paste, 
 ## What This Module Provides
 
 - Multiple mods can share one `BuildingParameters.parameters` array without overwriting each other.
+- Block IDs and owner GUIDs must be nonempty after trimming. Owners may replace their own callbacks. Another mod claiming the same ID gets an `InvalidOperationException` and the original registration remains active.
 - Copy, blueprint export, blueprint import, paste, and prebuild apply use the same block ID.
 - `CanPaste` can reject incompatible parameter blocks.
 
