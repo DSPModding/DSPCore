@@ -63,6 +63,7 @@ public sealed class ItemProtoBuilder
     /// </summary>
     public ItemProtoBuilder StackSize(int stackSize)
     {
+        if (stackSize <= 0) throw new ArgumentOutOfRangeException(nameof(stackSize), "Stack size must be positive.");
         Proto.StackSize = stackSize;
         return this;
     }
@@ -169,7 +170,7 @@ public sealed class ItemProtoBuilder
 
     private ItemProtoBuilder BindIcon(string owner, string path, string? fallbackIconId, string? virtualPath = null)
     {
-        if (virtualPath != null && VirtualIcons.TryGet(virtualPath, out _)) Proto.IconPath = virtualPath;
+        VirtualIcons.AssignIconPath(Proto, virtualPath);
         Icons.Register(new IconDescriptor(ownerModGuid + ".icon.item." + stableKey, owner, path, fallbackIconId, ProtoKind.Item, Proto.ID)
         {
             TargetProtoIdResolver = () => Proto.ID,
@@ -194,7 +195,7 @@ public sealed class ItemProtoBuilder
     /// </summary>
     public ItemProtoBuilder UnlockLike(int sourceItemId)
     {
-        Proto.UnlockKey = sourceItemId;
+        Proto.UnlockLike(sourceItemId);
         return this;
     }
 
@@ -284,7 +285,7 @@ public sealed class ItemProtoBuilder
     /// </summary>
     public static implicit operator ItemProto(ItemProtoBuilder builder)
     {
-        return builder.Proto;
+        return builder?.Proto!;
     }
 
     internal static ItemProto CloneItemFields(ItemProto source)

@@ -13,6 +13,7 @@ KeyBinds 模块让模组声明默认快捷键、触发时机和回调，由 DSPC
 - 玩家改键、恢复默认和冲突提示都复用原版 `UIKeyEntry` 行为。
 - 回调异常会记录到 ErrorWindow 系统，不会静默吞掉或直接打断整条 update 流程。
 - 同一套 descriptor 能表达按下、按住、释放三种触发时机。
+- 按键身份由 `OwnerModGuid` 和 `Id` 共同确定，不同模组可以使用同名 `Id` 而互不覆盖。
 
 ## 功能：注册按键绑定
 
@@ -32,7 +33,7 @@ KeyBinds.Register(
 
 ## 调用后 DSPCore 会怎么处理
 
-- 注册阶段保存 descriptor；同一个 `Id` 后一次注册会覆盖前一次。
+- 注册阶段按 `OwnerModGuid` + `Id` 保存 descriptor；同一模组的同一 `Id` 后一次注册会替换前一次，不同模组的同名 `Id` 各自保留。null 描述、空 `Id` 或空归属 GUID 会在 registry 入口抛参数异常且不改变版本和快照。
 - `CanOverride=true` 时，DSPCore 会在原版按键列表里追加一个 `BuiltinKey`，并扩展 `GameOption.overrideKeys` / `VFInput.override_keys` 容量。
 - 原版按键页会创建对应 `UIKeyEntry`，玩家改键后 DSPCore 把自定义键保存到 `BepInEx/config/DSPCore/keybinds.dat`，不写入原版 options.xml 的 256 以内键区。
 - 每帧 update 时，DSPCore 会优先读取原版 overrideKeys 中的玩家覆盖值；未覆盖时回落 `DefaultKey`。

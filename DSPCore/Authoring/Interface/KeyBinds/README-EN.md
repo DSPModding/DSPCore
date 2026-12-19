@@ -13,6 +13,7 @@ The KeyBinds block lets a mod declare a default key binding, trigger timing, and
 - Player rebind, restore-default, and conflict hints reuse the vanilla `UIKeyEntry` behavior.
 - Callback exceptions are reported through the ErrorWindow system instead of being silently swallowed or breaking the whole update flow.
 - One descriptor model covers press, hold, and release triggers.
+- Key identity is the pair of `OwnerModGuid` and `Id`, so different mods may reuse the same `Id` without overwriting each other.
 
 ## Capability: Register Key Bindings
 
@@ -32,7 +33,7 @@ KeyBinds.Register(
 
 ## What DSPCore Does After The Call
 
-- Registration stores the descriptor; if the same `Id` is registered more than once, the later registration replaces the earlier one.
+- Registration stores descriptors by `OwnerModGuid` + `Id`; for the same mod and `Id`, a later registration replaces the earlier one, while different mods with the same `Id` are kept separate. A null descriptor, blank `Id`, or blank owner GUID throws an argument exception at the registry entry without changing the version or snapshot.
 - When `CanOverride=true`, DSPCore appends a `BuiltinKey` to the vanilla key list and expands `GameOption.overrideKeys` / `VFInput.override_keys`.
 - The vanilla key-binding page creates the matching `UIKeyEntry`. Player overrides are saved to `BepInEx/config/DSPCore/keybinds.dat`, outside the vanilla options.xml 256-key export area.
 - Each update, DSPCore prefers the player override from the vanilla override array; missing overrides fall back to `DefaultKey`.

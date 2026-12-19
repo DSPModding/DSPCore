@@ -6,7 +6,7 @@ Tabs 模块让模组声明自定义页面，并取得可用于物品/配方 `Gri
 
 - 你不需要自己分配自定义 tab 编号，也不需要协调多个模组之间的页面编号冲突。
 - 你不需要自己 clone 原版分类按钮、计算按钮位置或 hook 每个窗口的创建流程。
-- 多个模组可以把分页声明交给同一个 `TabRegistry`，DSPCore 会为每个稳定 `Id` 保留同一个 `TabSlot`。
+- 多个模组可以把分页声明交给同一个 `TabRegistry`；分页身份由 `OwnerModGuid` 和 `Id` 共同确定，不同模组的同名 `Id` 会得到独立槽位，同一个模组重复声明同一 `Id` 才会替换描述并保留原 `TabSlot`。
 - 分页图标可以引用 Icons 模块的图标 ID，标题可以使用 DSP 本地化 key。
 - DSPCore 会把分页点击转回原版 `OnTypeButtonClick` 流程，让按钮状态和原版分类逻辑保持一致。
 
@@ -25,6 +25,14 @@ TabSlot machinesTab = Tabs.AddTab(
 
 `CoreTabDescriptor` 仍可直接传给 `Tabs.AddTab(...)`，适合批量构造、配置驱动注册或需要先保存 descriptor 对象的高级路径。
 
+## 功能：通过 ModContext 注册分页
+
+`ModContext.AddTab(id, titleKey, iconIdOrAssetPath, order)` 会把当前上下文 `Guid` 作为分页归属。第三个参数可以是已注册图标 ID、虚拟资源路径（如 `Assets/...`）或本地图片路径；标题与图标参数反序时会按图标引用自动纠正。虚拟资源路径会直接注册带 `VirtualPath` 的图标，不会按本地 PNG 文件解析；只有本地图片路径才调用资源包的文件图标入口。空 `id`、null 标题或 null 图标参数会抛参数异常，而不是在运行时出现空引用。
+
+```csharp
+mod.AddTab("example-machines", "ExampleMachines", "Assets/Icons/example-machines.png", order: 100);
+```
+
 ## 功能：把物品或配方放到页面格子
 
 `GridIndex` 是 `ItemProto` / `RecipeProto` 自己的游戏原生格子字段。创建物品或配方时，用 `TabSlot`、行号和格子号生成 `GridIndex`：
@@ -42,10 +50,11 @@ itemProto.GridIndex = ProtoRegistration.GetGridIndex(tab: 1, row: 2, index: 3);
 
 ## 调用后 DSPCore 会怎么处理
 
-- 注册阶段按 `Id` 保存 descriptor；同一个 `Id` 后一次声明会覆盖前一次，但保留已经分配的 `TabSlot`。
-- 新 `Id` 会从 DSPCore 自定义页面范围分配新的 `TabSlot`。
-- 创建按钮时，DSPCore 会按 `Order` 再按 `Id` 排序；显示顺序不改变已分配的 `TabSlot` 值。
+- 注册阶段按 `OwnerModGuid` + `Id` 保存 descriptor；同一模组的同一 `Id` 后一次声明会替换前一次并保留已分配的 `TabSlot`，不同模组可以使用同名 `Id` 并各自获得槽位。无效描述（null 或空 `Id`/归属 GUID）会在 registry 入口抛参数异常且不修改已有快照。
+- 新 `OwnerModGuid` + `Id` 会从 DSPCore 自定义页面范围分配新的 `TabSlot`。`TryGetSlot` 的短 `Id` 仅在唯一匹配时成功；出现跨模组重名时请使用 `ownerModGuid:id` 唯一标识查询。
+- 创建按钮时，DSPCore 会按 `Order`、`Id` 和所属模组 GUID 排序；显示顺序不改变已分配的 `TabSlot` 值。
 - `UIItemPicker`、`UIRecipePicker`、`UIReplicatorWindow`、`UISignalPicker` 和 `UISignalTagPicker` 创建时，DSPCore 会 clone 原版 type button，并为每个声明创建一个额外按钮。
+- 分页注册表带有版本号；已创建的选择器在分页晚注册或替换后会在下一帧刷新按钮、标题和图标，无需重新打开窗口。
 - 按钮标题会走 `.Translate()`；如果能通过 `IconId` 找到图标，DSPCore 会解析 sprite 并写入按钮 image。
 - 点击自定义按钮时，DSPCore 会调用对应窗口的原版 `OnTypeButtonClick`，并在选择变化时刷新按钮可点击状态。
 

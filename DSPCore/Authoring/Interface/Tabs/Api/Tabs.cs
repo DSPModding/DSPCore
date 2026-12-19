@@ -59,8 +59,8 @@ public static class Tabs
     }
 
     /// <summary>
-    /// 尝试获取已注册分页的槽位。
-    /// Tries to get the slot assigned to a registered tab.
+    /// 尝试获取已注册分页的槽位；短 ID 仅在唯一匹配时成功，跨模组重名时使用 <c>ownerModGuid:id</c> 唯一标识。
+    /// Tries to get the slot assigned to a registered tab; a short id succeeds only when unique, and duplicated ids use the <c>ownerModGuid:id</c> unique identifier.
     /// </summary>
     public static bool TryGetSlot(string id, out TabSlot slot)
     {

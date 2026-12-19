@@ -28,7 +28,7 @@ internal static class PickerSessionRuntime
             PickerRuntime.Reopen.Enqueue(() => OpenItem(context, anchor, tabId, filter, onSelected));
             return;
         }
-        var page = ResolvePage(tabId);
+        var page = ResolvePage(context.Guid, tabId);
         var owner = ResolveOwnerRoot(anchor);
         var picker = UIRoot.instance?.uiGame?.itemPicker;
         if (picker == null || !picker.inited || picker.active || !IsAlive(anchor))
@@ -56,7 +56,7 @@ internal static class PickerSessionRuntime
             PickerRuntime.Reopen.Enqueue(() => OpenRecipe(context, anchor, tabId, filter, onSelected));
             return;
         }
-        var page = ResolvePage(tabId);
+        var page = ResolvePage(context.Guid, tabId);
         var owner = ResolveOwnerRoot(anchor);
         var picker = UIRoot.instance?.uiGame?.recipePicker;
         if (picker == null || !picker.inited || picker.active || !IsAlive(anchor))
@@ -188,11 +188,16 @@ internal static class PickerSessionRuntime
         return cursor;
     }
 
-    private static int ResolvePage(string? tabId)
+    private static int ResolvePage(string? ownerModGuid, string? tabId)
     {
-        if (string.IsNullOrEmpty(tabId))
+        if (string.IsNullOrWhiteSpace(tabId))
         {
             return 0;
+        }
+
+        if (!string.IsNullOrWhiteSpace(ownerModGuid) && DspCore.Tabs.TryGetSlot(ownerModGuid!, tabId!, out var ownerSlot))
+        {
+            return ownerSlot.Value;
         }
 
         return Tabs.TryGetSlot(tabId!, out var slot) ? slot.Value : 0;

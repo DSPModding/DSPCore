@@ -58,7 +58,6 @@
     <Compile Include="..\..\DSPCore\Systems\Interface\KeyBindProjection\KeyBindCapacity.cs" Link="Linked\KeyBindCapacity.cs" />
     <Compile Include="..\..\DSPCore\Systems\Interface\KeyBindProjection\KeyBindRuntime.cs" Link="Linked\KeyBindRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Interface\QuickBarProjection\BuildBarRuntime.cs" Link="Linked\BuildBarRuntime.cs" />
-    <Compile Include="..\..\DSPCore\Authoring\Interface\KeyBinds\Api\KeyBinds.cs" Link="Linked\KeyBinds.cs" />
     <Compile Remove="Fixtures\**\*.cs" />
     <Compile Include="..\..\DSPCore.NebulaAdapter\NebulaProtoIdHandshake.cs" Link="Linked\NebulaProtoIdHandshake.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\DataPhases\Api\StableContent.cs" Link="Linked\StableContent.cs" />
@@ -111,6 +110,9 @@
     <Compile Include="..\..\DSPCore\Authoring\Interface\KeyBinds\Api\CoreKeyAction.cs" Link="Linked\CoreKeyAction.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\KeyBinds\Api\KeyBindDescriptor.cs" Link="Linked\KeyBindDescriptor.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\KeyBinds\Api\KeyBindRegistry.cs" Link="Linked\KeyBindRegistry.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\KeyBinds\Api\KeyBinds.cs" Link="Linked\KeyBinds.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\Tabs\Api\Tabs.cs" Link="Linked\Tabs.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\ModContext.cs" Link="Linked\ModContext.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Blueprints\Api\Blueprints.cs" Link="Linked\Blueprints.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Blueprints\Api\BuildingParameterBlock.cs" Link="Linked\BuildingParameterBlock.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Blueprints\Api\BuildingParameterDescriptor.cs" Link="Linked\BuildingParameterDescriptor.cs" />

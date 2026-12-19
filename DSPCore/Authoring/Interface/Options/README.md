@@ -134,7 +134,9 @@ rate.DisplayName = "处理比例";
 
 `OptionEntry<T>` 提供 `Choices`、`DisplayName`、`Tooltip`、`Format`、`EnabledWhen`、`VisibleWhen`、`ReadOnlyWhen` 七个元数据成员；写入后落到同一条配置描述，原版设置窗口的「模组设置」分页与作者自定义 `UiWindow` 控件读取同一份描述。`BindChoice` 注册离散选择项，候选项可带显示名称，界面显示名称、写回原始值；`BindPercent` 注册 0..1 的比例配置，默认按 `P0` 显示为百分比并按 `0.05`（5%）步进对齐。`EnabledWhen` 返回 false 时两处控件都不可编辑（例如联机时用 `() => !Multiplayer.IsMultiplayerActive` 禁用），`VisibleWhen` 返回 false 时隐藏该项，`ReadOnlyWhen` 返回 true 时保持显示但禁止编辑；条件抛出异常时按可用、可见、可编辑处理并记录警告。
 
-`OptionUi` 也携带同样字段，直接调用 `Options.Bool(...)` 等短入口时可用对象初始化器一次声明；`Format` 同时作用于滑条标签，`Choices` 显示名称同时作用于下拉框与离散滑条。条件在控件创建时求值：原版分页在打开或切换分页重建时求值，自定义控件在 `AddCheckBox` / `AddSlider` / `AddSideSlider` / `AddInputField` 创建时求值；需要随状态刷新的控件由作者在状态变化后重建。
+`OptionUi` 也携带同样字段，直接调用 `Options.Bool(...)` 等短入口时可用对象初始化器一次声明；`Format` 同时作用于滑条标签，`Choices` 显示名称同时作用于下拉框与离散滑条。条件会在分页或面板打开、切换与重建时求值；运行中修改配置值或 `OptionEntry` 元数据时，原版「模组设置」分页、`UiOptionPanelWindow` 与 `UiWindow` 绑定控件会刷新可见性、可用性和提示，自建下拉框绑定 `WithOptionEntry` / `SetOptionEntry` 也会同步刷新。依赖非配置外部状态的控件仍由作者在状态变化后重建。
+
+配置项的描述若为本地化键，绑定 `.cfg` 时会按当前语言翻译，缺失翻译则保留原键文本。原版设置页与 `UiOptionPanelWindow` 会按换行后的实际行数计算长提示行高，避免多行提示与下一行控件重叠。`Float` / `Double` 写入会拒绝 `NaN`、`Infinity` 和 `-Infinity`；非法输入框值会回滚为当前值，滑条步进纠正不会因同步重入重复提交。`OptionEntry<T>.Changed` 逐个隔离订阅者异常，单个订阅者抛错不会阻断其他订阅者或缓存更新。
 
 
 ## 边界

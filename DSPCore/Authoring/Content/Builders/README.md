@@ -41,7 +41,9 @@
 - **本地 vs 跨模组字符串键**：不带冒号的字符串键（如 `"quantum-chip"`）自动解析为当前模组；带冒号的字符串键（如 `"com.other.mod:super-alloy"`）按 `modGuid:key` 跨模组解析。
 - `CreateBuilding(key, prefabPath)` 创建新建筑，`CloneBuilding(key, sourceItemKey)` 从当前阶段可见的来源克隆全部模型变体。`CreateSignal(key, iconPath, gridIndex)` 和 `CreateTutorial(key, layoutFileName, determinatorName)` 直接返回原型。编号范围见[稳定身份](../ProtoRegistration/README.md)。
 - **缺失跨模组目标**：当引用的可选联动模组未安装时，无法解析的符号项会记录警告日志而不抛出未处理异常。
-- **底层逃生舱**：物品、配方、科技构建器都暴露 `.Proto` 属性、`.Configure(...)` 回调以及到原生 `ItemProto`/`RecipeProto`/`TechProto` 的隐式转换，可随时微调任何原生字段。
+- **声明校验**：`.StackSize(...)` 必须为正数；`.Input(...)`、`.Output(...)`、`.CostItem(...)` 和 `.Matrix(...)` 的整数 ID、数量与点数必须为正，字符串键不能为空白；`.UnlockLike(sourceItemId)` 要求正数来源物品 ID。非法参数立即抛出 `ArgumentException` 或 `ArgumentOutOfRangeException`，不会进入延迟解析。
+- **虚拟图标顺序**：`.Icon(...)` 传入尚未挂载的虚拟路径时先记录待写 `IconPath`，对应虚拟图标挂载完成后自动回写到 `Proto.IconPath`；挂载顺序不影响最终路径。
+- **底层逃生舱**：物品、配方、科技构建器都暴露 `.Proto` 属性、`.Configure(...)` 回调以及到原生 `ItemProto`/`RecipeProto`/`TechProto` 的隐式转换，可随时微调任何原生字段；将 `null` 构建器隐式转换时返回 `null` 而不抛出空引用异常。
 
 ## 示例
 

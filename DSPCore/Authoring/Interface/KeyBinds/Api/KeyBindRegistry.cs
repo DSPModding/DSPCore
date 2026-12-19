@@ -16,12 +16,22 @@ public sealed class KeyBindRegistry
     internal int Version => version;
 
     /// <summary>
-    /// 注册一个可重绑定按键。
-    /// Registers a rebindable key binding.
+    /// 注册一个可重绑定按键；所属模组 GUID 与按键 ID 必须非空，同一模组的同一 ID 会替换旧声明。
+    /// Registers a rebindable key binding; the owner mod GUID and key binding id must be non-empty, and the same mod and id replaces the previous declaration.
     /// </summary>
     /// <param name="descriptor">按键描述。Key binding descriptor.</param>
     public void Register(KeyBindDescriptor descriptor)
     {
+        if (descriptor == null)
+        {
+            throw new ArgumentNullException(nameof(descriptor));
+        }
+
+        if (string.IsNullOrWhiteSpace(descriptor.OwnerModGuid) || string.IsNullOrWhiteSpace(descriptor.Id))
+        {
+            throw new ArgumentException("Key binding owner mod GUID and id cannot be empty.", nameof(descriptor));
+        }
+
         keyBinds[KeyOf(descriptor)] = descriptor;
         snapshot = CopyValues();
         version++;
@@ -51,6 +61,6 @@ public sealed class KeyBindRegistry
 
     private static string KeyOf(KeyBindDescriptor descriptor)
     {
-        return descriptor.OwnerModGuid + "\u001f" + descriptor.Id;
+        return descriptor.OwnerModGuid.Trim() + "\u001f" + descriptor.Id.Trim();
     }
 }

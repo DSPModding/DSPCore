@@ -48,8 +48,14 @@ internal static class RecipeProjectionPatches
     {
         var code = new List<CodeInstruction>(instructions);
         var recipeTypeField = AccessTools.Field(typeof(AssemblerComponent), nameof(AssemblerComponent.recipeType));
+        var recipeIdField = AccessTools.Field(typeof(AssemblerComponent), nameof(AssemblerComponent.recipeId));
+        var recipeDataField = AccessTools.Field(typeof(AssemblerComponent), nameof(AssemblerComponent.recipeExecuteData));
+        var recipeProductsField = AccessTools.Field(typeof(RecipeExecuteData), nameof(RecipeExecuteData.products));
+        var extraCycleCountField = AccessTools.Field(typeof(AssemblerComponent), nameof(AssemblerComponent.extraCycleCount));
         var extraSpeedField = AccessTools.Field(typeof(AssemblerComponent), nameof(AssemblerComponent.extraSpeed));
         var tryProduce = AccessTools.Method(typeof(RecipeProjectionPatches), nameof(ProduceProducts));
+        var tryProduceExtra = AccessTools.Method(typeof(RecipeProjectionPatches), nameof(ProduceExtraProducts));
+        var effectiveType = AccessTools.Method(typeof(RecipeProjectionRuntime), nameof(RecipeProjectionRuntime.GetEffectiveRecipeType));
 
         var insertAt = -1;
         for (var i = 0; i + 3 < code.Count; i++)
@@ -64,11 +70,6 @@ internal static class RecipeProjectionPatches
             }
         }
 
-        if (insertAt < 0)
-        {
-            return code;
-        }
-
         var targetIndex = -1;
         for (var i = 0; i + 2 < code.Count; i++)
         {
@@ -81,7 +82,34 @@ internal static class RecipeProjectionPatches
             }
         }
 
-        if (targetIndex < 0)
+        var extraStart = -1;
+        for (var i = 0; i + 2 < code.Count; i++)
+        {
+            if (code[i].opcode == OpCodes.Ldarg_0
+                && code[i + 1].opcode == OpCodes.Ldfld && Equals(code[i + 1].operand, recipeDataField)
+                && code[i + 2].opcode == OpCodes.Ldfld && Equals(code[i + 2].operand, recipeProductsField))
+            {
+                extraStart = i;
+                break;
+            }
+        }
+
+        var extraDoneIndex = -1;
+        // 两次 ldarg.0 分别供 stfld 和 ldfld 使用，跳转必须落在第一次加载之前。
+        for (var i = 1; i + 4 < code.Count; i++)
+        {
+            if (code[i - 1].opcode == OpCodes.Ldarg_0 && code[i].opcode == OpCodes.Ldarg_0
+                && code[i + 1].opcode == OpCodes.Ldfld && Equals(code[i + 1].operand, extraCycleCountField)
+                && code[i + 2].opcode == OpCodes.Ldc_I4_1
+                && code[i + 3].opcode == OpCodes.Add
+                && code[i + 4].opcode == OpCodes.Stfld && Equals(code[i + 4].operand, extraCycleCountField))
+            {
+                extraDoneIndex = i - 1;
+                break;
+            }
+        }
+
+        if (extraStart < 0 || extraDoneIndex <= extraStart || insertAt <= extraDoneIndex || targetIndex <= insertAt)
         {
             return code;
         }
@@ -102,7 +130,7 @@ internal static class RecipeProjectionPatches
         var inserted = new List<CodeInstruction>
         {
             new(OpCodes.Ldarg_0),
-            new(OpCodes.Ldfld, AccessTools.Field(typeof(AssemblerComponent), nameof(AssemblerComponent.recipeId))),
+            new(OpCodes.Ldfld, recipeIdField),
             new(OpCodes.Call, AccessTools.Method(typeof(RecipeProjectionRuntime), nameof(RecipeProjectionRuntime.GetOverflowMask), new[] { typeof(int) })),
             new(OpCodes.Brfalse, vanilla),
             new(OpCodes.Ldarg_0),
@@ -121,6 +149,42 @@ internal static class RecipeProjectionPatches
 
         code[insertAt].labels.Add(vanilla);
         code.InsertRange(insertAt, inserted);
+
+        var extraDone = generator.DefineLabel();
+        code[extraDoneIndex].labels.Add(extraDone);
+        var extraInserted = new List<CodeInstruction>
+        {
+            new(OpCodes.Ldarg_0),
+            new(OpCodes.Ldarg_2),
+            new(OpCodes.Call, tryProduceExtra),
+            new(OpCodes.Brtrue, extraDone),
+        };
+        if (code[extraStart].labels.Count > 0)
+        {
+            extraInserted[0].labels.AddRange(code[extraStart].labels);
+            code[extraStart].labels.Clear();
+        }
+
+        code.InsertRange(extraStart, extraInserted);
+
+        for (var i = 0; i < code.Count; i++)
+        {
+            if (code[i].opcode != OpCodes.Ldfld || !Equals(code[i].operand, recipeTypeField)
+                || i == 0 || code[i - 1].opcode != OpCodes.Ldarg_0)
+            {
+                continue;
+            }
+
+            code[i].operand = recipeIdField;
+            code.InsertRange(i + 1, new[]
+            {
+                new CodeInstruction(OpCodes.Ldarg_0),
+                new CodeInstruction(OpCodes.Ldfld, recipeTypeField),
+                new CodeInstruction(OpCodes.Call, effectiveType),
+            });
+            i += 3;
+        }
+
         return code;
     }
 
@@ -132,9 +196,34 @@ internal static class RecipeProjectionPatches
             return false;
         }
 
-        return RecipeProjectionRuntime.TryProduceProducts(
+        return RecipeProjectionRuntime.TryProduceProductsForRecipe(
+            component.recipeId,
             component.recipeType,
             RecipeProjectionRuntime.GetOverflowMask(component.recipeId),
+            data.products,
+            data.productCounts,
+            component.produced,
+            productRegister);
+    }
+
+    internal static bool ProduceExtraProducts(ref AssemblerComponent component, int[] productRegister)
+    {
+        var overflowMask = RecipeProjectionRuntime.GetOverflowMask(component.recipeId);
+        if (overflowMask == 0)
+        {
+            return false;
+        }
+
+        var data = component.recipeExecuteData;
+        if (data == null || data.products == null || data.productCounts == null || component.produced == null)
+        {
+            return false;
+        }
+
+        return RecipeProjectionRuntime.TryProduceExtraProducts(
+            component.recipeId,
+            component.recipeType,
+            overflowMask,
             data.products,
             data.productCounts,
             component.produced,

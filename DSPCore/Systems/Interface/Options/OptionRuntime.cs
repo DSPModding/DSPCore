@@ -13,6 +13,8 @@ internal static partial class OptionRuntime
     private static readonly Dictionary<(string Owner, string Section), ConfigFile> SectionConfigFiles = new();
     private static ConfigFile? defaultConfigFile;
 
+    internal static event Action<string, string, string>? PresentationChanged;
+
     public static void Initialize(ConfigFile config)
     {
         defaultConfigFile = config;
@@ -59,29 +61,30 @@ internal static partial class OptionRuntime
 
     private static ConfigEntryBase BindTypedEntry(ConfigFile file, string fileSection, OptionDescriptor descriptor)
     {
+        var description = ResolveConfigDescription(descriptor.Description);
         return descriptor.Kind switch
         {
             OptionValueKind.Bool => file.Bind(
                 fileSection,
                 descriptor.Key,
                 bool.TryParse(descriptor.DefaultValue, out var boolDefault) && boolDefault,
-                descriptor.Description),
+                description),
             OptionValueKind.Int or OptionValueKind.IntRange => file.Bind(
                 fileSection,
                 descriptor.Key,
                 int.TryParse(descriptor.DefaultValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var intDefault) ? intDefault : 0,
-                descriptor.Description),
+                description),
             OptionValueKind.Float or OptionValueKind.FloatRange => file.Bind(
                 fileSection,
                 descriptor.Key,
-                float.TryParse(descriptor.DefaultValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var floatDefault) ? floatDefault : 0f,
-                descriptor.Description),
+                TryParseFiniteFloat(descriptor.DefaultValue, out var floatDefault) ? floatDefault : 0f,
+                description),
             OptionValueKind.Double or OptionValueKind.DoubleRange => file.Bind(
                 fileSection,
                 descriptor.Key,
-                double.TryParse(descriptor.DefaultValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var doubleDefault) ? doubleDefault : 0d,
-                descriptor.Description),
-            _ => file.Bind(fileSection, descriptor.Key, descriptor.DefaultValue, descriptor.Description)
+                TryParseFiniteDouble(descriptor.DefaultValue, out var doubleDefault) ? doubleDefault : 0d,
+                description),
+            _ => file.Bind(fileSection, descriptor.Key, descriptor.DefaultValue, description)
         };
     }
 
@@ -148,9 +151,15 @@ internal static partial class OptionRuntime
     internal static bool SetString(string owner, string section, string key, string value)
     {
         if (!Entries.TryGetValue((owner, section, key), out var entry)) return false;
+        string serialized = value ?? string.Empty;
+        if (!IsValidSerializedValue(owner, section, key, serialized))
+        {
+            DspCore.Logger?.LogWarning($"DSPCore rejected invalid option value for {section}/{key}: '{serialized}'.");
+            return false;
+        }
         try
         {
-            entry.SetSerializedValue(value ?? string.Empty);
+            entry.SetSerializedValue(serialized);
             return true;
         }
         catch (Exception ex)
@@ -158,6 +167,29 @@ internal static partial class OptionRuntime
             DspCore.Logger?.LogWarning($"DSPCore failed to write option {section}/{key} with value '{value}': {ex.Message}");
             return false;
         }
+    }
+
+    private static bool IsValidSerializedValue(string owner, string section, string key, string value)
+    {
+        if (!Options.TryGetOption(owner, section, key, out var descriptor)) return true;
+        return descriptor.Kind switch
+        {
+            OptionValueKind.Bool => bool.TryParse(value, out _),
+            OptionValueKind.Int or OptionValueKind.IntRange => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out _),
+            OptionValueKind.Float or OptionValueKind.FloatRange => TryParseFiniteFloat(value, out _),
+            OptionValueKind.Double or OptionValueKind.DoubleRange => TryParseFiniteDouble(value, out _),
+            _ => true
+        };
+    }
+
+    private static bool TryParseFiniteFloat(string? value, out float parsed)
+    {
+        return float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out parsed) && !float.IsNaN(parsed) && !float.IsInfinity(parsed);
+    }
+
+    private static bool TryParseFiniteDouble(string? value, out double parsed)
+    {
+        return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out parsed) && !double.IsNaN(parsed) && !double.IsInfinity(parsed);
     }
 
     // Shared option metadata evaluation. Both the vanilla mod settings page and author custom controls read the
@@ -281,5 +313,73 @@ internal static partial class OptionRuntime
         }
 
         return rawValue ?? string.Empty;
+    }
+    internal static string ResolveConfigDescription(string? description)
+    {
+        if (string.IsNullOrEmpty(description)) return string.Empty;
+        return ModResources.Translate(description!, fallback: description);
+    }
+
+    internal static void NotifyPresentationChanged(string owner, string section, string key)
+    {
+        var handlers = PresentationChanged;
+        if (handlers == null) return;
+        foreach (Action<string, string, string> handler in handlers.GetInvocationList())
+        {
+            try
+            {
+                handler(owner, section, key);
+            }
+            catch (Exception ex)
+            {
+                DspCore.Logger?.LogWarning($"DSPCore option presentation listener failed for {section}/{key}: {ex.Message}");
+            }
+        }
+    }
+
+    internal static void ResetPresentationForTests()
+    {
+        PresentationChanged = null;
+    }
+
+    internal static int MeasureWrappedLineCount(string? text, float maxWidth, int fontSize)
+    {
+        if (string.IsNullOrEmpty(text) || maxWidth <= 0f) return 0;
+        float charWidth = Math.Max(1f, fontSize * 0.6f);
+        int columns = Math.Max(1, (int)Math.Floor(maxWidth / charWidth));
+        int lines = 0;
+        var paragraphs = text!.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        for (int i = 0; i < paragraphs.Length; i++)
+        {
+            string paragraph = paragraphs[i];
+            if (paragraph.Length == 0)
+            {
+                lines++;
+                continue;
+            }
+            int lineChars = 0;
+            int paragraphLines = 1;
+            foreach (char ch in paragraph)
+            {
+                int charColumns = ch > 0x7f ? 2 : 1;
+                if (lineChars > 0 && lineChars + charColumns > columns)
+                {
+                    paragraphLines++;
+                    lineChars = 0;
+                }
+                lineChars += charColumns;
+            }
+            lines += paragraphLines;
+        }
+        return Math.Max(1, lines);
+    }
+
+    internal static float ResolveTooltipHeight(OptionDescriptor option, float labelWidth, int fontSize, float lineHeight)
+    {
+        var tooltip = ResolveTooltip(option);
+        if (tooltip == null) return 0f;
+        string translated = ModResources.Translate(tooltip, fallback: tooltip);
+        int lines = MeasureWrappedLineCount(translated, labelWidth, fontSize);
+        return lines * lineHeight;
     }
 }

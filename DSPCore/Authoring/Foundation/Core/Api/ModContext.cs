@@ -58,52 +58,58 @@ public sealed partial class ModContext
     public void DeclareDomainCompatibleWith(string domainId, params string[] compatibleModGuids) =>
         DspCore.Diagnostics.DeclareDomainCompatibleWith(Guid, domainId, compatibleModGuids);
 
-    /// <summary>以当前模组身份登记巨构，自动补全局部键。Registers a structure with this mod and qualifies its local key.</summary>
-    public void RegisterMegaStructure(MegaStructureDescriptor descriptor) =>
+    /// <summary>以当前模组身份登记巨构，自动补全当前模组前缀的局部键。Registers a structure with this mod and qualifies its local key with this mod's prefix.</summary>
+    public void RegisterMegaStructure(MegaStructureDescriptor descriptor)
+    {
+        if (descriptor == null) throw new ArgumentNullException(nameof(descriptor));
         MegaStructures.Register(descriptor with { OwnerModGuid = Guid, Key = QualifySimulationKey(descriptor.Key) });
+    }
 
     /// <summary>为当前模组登记恒星巨构。Registers a stellar structure for this mod.</summary>
     public void RegisterMegaStructure(string key, string displayNameKey, int? legacyTypeId = null) =>
-        MegaStructures.Register(new MegaStructureDescriptor(QualifySimulationKey(key), Guid, displayNameKey) { LegacyTypeId = legacyTypeId });
+        MegaStructures.Register(new MegaStructureDescriptor(QualifySimulationKey(key), Guid, RequireText(displayNameKey, nameof(displayNameKey))) { LegacyTypeId = legacyTypeId });
 
     /// <summary>为当前模组登记虚拟统计来源。Registers a virtual statistics source for this mod.</summary>
-    public void RegisterVirtualStatSource(VirtualStatSourceDescriptor descriptor) =>
+    public void RegisterVirtualStatSource(VirtualStatSourceDescriptor descriptor)
+    {
+        if (descriptor == null) throw new ArgumentNullException(nameof(descriptor));
         VirtualStats.Register(descriptor with { OwnerModGuid = Guid, SourceKey = QualifySimulationKey(descriptor.SourceKey) });
+    }
 
     /// <summary>按恒星下标登记带库存和参考速度的来源。Registers a source with storage and reference speed by star index.</summary>
     public void RegisterVirtualStatSource(string key, int starIndex, string displayNameKey, Func<int, long>? getStorageCount = null,
-        Func<int, double>? getReferenceSpeed = null) => VirtualStats.Register(new VirtualStatSourceDescriptor(QualifySimulationKey(key), Guid, starIndex, displayNameKey)
+        Func<int, double>? getReferenceSpeed = null) => VirtualStats.Register(new VirtualStatSourceDescriptor(QualifySimulationKey(key), Guid, starIndex, RequireText(displayNameKey, nameof(displayNameKey)))
         { GetStorageCount = getStorageCount, GetReferenceSpeed = getReferenceSpeed });
 
     /// <summary>为当前模组登记逐船速度修饰器。Registers a per-ship speed modifier for this mod.</summary>
     public IDisposable RegisterLogisticsShipModifier(string id, LogisticsShipSpeedModifier modifier, int priority = 0,
         bool clampBoundaryOvershoot = false, Func<bool>? isEnabled = null) =>
-        Logistics.RegisterShipModifier(id, Guid, modifier, priority, clampBoundaryOvershoot, isEnabled);
+        Logistics.RegisterShipModifier(RequireText(id, nameof(id)), Guid, modifier ?? throw new ArgumentNullException(nameof(modifier)), priority, clampBoundaryOvershoot, isEnabled);
 
     /// <summary>为当前模组登记星际物流航程能耗修饰器。Registers an interstellar logistics trip energy modifier for this mod.</summary>
     public IDisposable RegisterLogisticsTripEnergyModifier(string id, LogisticsTripEnergyModifier modifier, int priority = 0,
         Func<bool>? isEnabled = null) =>
-        Logistics.RegisterTripEnergyModifier(id, Guid, modifier, priority, isEnabled);
+        Logistics.RegisterTripEnergyModifier(RequireText(id, nameof(id)), Guid, modifier ?? throw new ArgumentNullException(nameof(modifier)), priority, isEnabled);
 
     /// <summary>为当前模组按优先级登记发射井弹药覆写。Registers a prioritized silo ammo override for this mod.</summary>
     public void RegisterSiloAmmoOverride(string id, Func<DysonSphere, int, int, int> resolve, int priority = 0) =>
-        MegaStructures.RegisterSiloAmmoOverride(QualifySimulationKey(id), resolve, priority);
+        MegaStructures.RegisterSiloAmmoOverride(QualifySimulationKey(id), resolve ?? throw new ArgumentNullException(nameof(resolve)), priority);
 
     /// <summary>为当前模组按优先级登记弹射器弹药覆写。Registers a prioritized ejector ammo override for this mod.</summary>
     public void RegisterEjectorAmmoOverride(string id, Func<DysonSphere, int, int, int> resolve, int priority = 0) =>
-        MegaStructures.RegisterEjectorAmmoOverride(QualifySimulationKey(id), resolve, priority);
+        MegaStructures.RegisterEjectorAmmoOverride(QualifySimulationKey(id), resolve ?? throw new ArgumentNullException(nameof(resolve)), priority);
 
     /// <summary>为当前模组登记共享星图开关。Registers a shared starmap toggle for this mod.</summary>
     public void RegisterStarmapToggle(string id, string labelKey, Action<bool> change) =>
-        MegaStructures.RegisterStarmapToggle(QualifySimulationKey(id), labelKey, change);
+        MegaStructures.RegisterStarmapToggle(QualifySimulationKey(id), RequireText(labelKey, nameof(labelKey)), change ?? throw new ArgumentNullException(nameof(change)));
 
     /// <summary>为当前模组登记共享星图悬停信息。Registers shared starmap cursor info for this mod.</summary>
     public void RegisterStarmapCursorInfo(string id, Func<StarData, string> format) =>
-        MegaStructures.RegisterStarmapCursorInfo(QualifySimulationKey(id), format);
+        MegaStructures.RegisterStarmapCursorInfo(QualifySimulationKey(id), format ?? throw new ArgumentNullException(nameof(format)));
 
     /// <summary>为当前模组登记性能监控采样条目。Registers a performance profiler entry for this mod.</summary>
     public ProfilerSampleHandle RegisterProfilerEntry(string id, string displayName, string? parentId = null) =>
-        Diagnostics.RegisterProfilerEntry(QualifySimulationKey(id), Guid, displayName, parentId);
+        Diagnostics.RegisterProfilerEntry(QualifySimulationKey(id), Guid, RequireText(displayName, nameof(displayName)), parentId);
 
     /// <summary>为当前模组注册扩展建造栏的自定义库存显示提供方。Registers a custom build-bar inventory display provider for this mod.</summary>
     public bool RegisterInventoryDisplay(Func<int, int> getItemCount, Func<int, bool>? hasAnyItem = null)
@@ -112,7 +118,40 @@ public sealed partial class ModContext
         return InventoryDisplay.Register(Guid, getItemCount, hasAnyItem ?? (id => getItemCount(id) > 0));
     }
 
-    private string QualifySimulationKey(string key) => key.Contains(":") ? key : Guid + ":" + key;
+    private string QualifySimulationKey(string key) => QualifySimulationKey(Guid, key);
+
+    internal static string QualifySimulationKey(string ownerModGuid, string key)
+    {
+        if (string.IsNullOrWhiteSpace(ownerModGuid))
+        {
+            throw new ArgumentException("Mod GUID cannot be empty.", nameof(ownerModGuid));
+        }
+
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            throw new ArgumentException("Simulation key cannot be empty.", nameof(key));
+        }
+
+        var trimmed = key.Trim();
+        if (trimmed.StartsWith(":", StringComparison.Ordinal) || trimmed.EndsWith(":", StringComparison.Ordinal) ||
+            trimmed.IndexOf("::", StringComparison.Ordinal) >= 0)
+        {
+            throw new ArgumentException("Simulation key cannot contain an empty segment.", nameof(key));
+        }
+
+        var prefix = ownerModGuid.Trim() + ":";
+        return trimmed.StartsWith(prefix, StringComparison.Ordinal) ? trimmed : prefix + trimmed;
+    }
+
+    private static string RequireText(string? value, string paramName)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            throw new ArgumentException("Value cannot be empty.", paramName);
+        }
+
+        return value!.Trim();
+    }
 
     /// <summary>
     /// 模组资源根路径。
@@ -225,22 +264,68 @@ public sealed partial class ModContext
         Resources.Text(language, translations);
 
     /// <summary>
-    /// 注册一个自定义分页并返回 TabSlot；<paramref name="titleKey"/> 走翻译表，<paramref name="iconIdOrAssetPath"/> 可为已注册图标 ID 或图片文件路径。
-    /// Registers a custom tab and returns its TabSlot using a localization key and either a registered icon ID or an icon file path.
+    /// 注册一个自定义分页并返回 TabSlot；<paramref name="titleKey"/> 走翻译表，<paramref name="iconIdOrAssetPath"/> 可为已注册图标 ID、虚拟资源路径（如 <c>Assets/...</c>）或图片文件路径，标题与图标参数反序时会按图标引用自动纠正。
+    /// Registers a custom tab and returns its TabSlot using a localization key and either a registered icon ID, a virtual asset path such as <c>Assets/...</c>, or an image file path; swapped title and icon arguments are corrected when one side is an icon reference.
     /// </summary>
     public TabSlot AddTab(string id, string titleKey, string iconIdOrAssetPath, int order = 0)
     {
-        var iconId = iconIdOrAssetPath;
-        if (!string.IsNullOrWhiteSpace(iconIdOrAssetPath) &&
-            !DspCore.Icons.TryGet(iconIdOrAssetPath, out _) &&
-            (iconIdOrAssetPath.IndexOf('/') >= 0 || iconIdOrAssetPath.IndexOf('\\') >= 0 || iconIdOrAssetPath.EndsWith(".png", StringComparison.OrdinalIgnoreCase)))
+        if (string.IsNullOrWhiteSpace(id))
         {
-            iconId = Guid + ".icon.tab." + id;
-            Resources.IconFromFile(iconId, iconIdOrAssetPath);
+            throw new ArgumentException("Tab id cannot be empty.", nameof(id));
         }
 
-        return Tabs.AddTab(id, Guid, titleKey, iconId, order);
+        if (titleKey == null)
+        {
+            throw new ArgumentNullException(nameof(titleKey));
+        }
+
+        if (iconIdOrAssetPath == null)
+        {
+            throw new ArgumentNullException(nameof(iconIdOrAssetPath));
+        }
+
+        var normalizedId = id.Trim();
+        var title = titleKey;
+        var iconOrPath = string.IsNullOrWhiteSpace(iconIdOrAssetPath) ? string.Empty : iconIdOrAssetPath.Trim();
+        if (IsIconReference(title) && !IsIconReference(iconOrPath))
+        {
+            (title, iconOrPath) = (iconOrPath, title);
+        }
+
+        var iconId = iconOrPath;
+        if (!string.IsNullOrWhiteSpace(iconOrPath) && !DspCore.Icons.TryGet(iconOrPath, out _))
+        {
+            if (IsVirtualIconPath(iconOrPath))
+            {
+                iconId = Guid + ".icon.tab." + normalizedId;
+                Icons.Register(new IconDescriptor(iconId, Guid, iconOrPath) { VirtualPath = iconOrPath });
+            }
+            else if (IsFileIconPath(iconOrPath))
+            {
+                iconId = Guid + ".icon.tab." + normalizedId;
+                Resources.IconFromFile(iconId, iconOrPath);
+            }
+        }
+
+        return Tabs.AddTab(normalizedId, Guid, title, iconId, order);
     }
+
+    private static bool IsIconReference(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        var text = value!;
+        return DspCore.Icons.TryGet(text, out _) || IsVirtualIconPath(text) || IsFileIconPath(text);
+    }
+
+    private static bool IsVirtualIconPath(string value) =>
+        value.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase) || VirtualIcons.TryGet(value, out _);
+
+    private static bool IsFileIconPath(string value) =>
+        value.IndexOf('/') >= 0 || value.IndexOf('\\') >= 0 || value.EndsWith(".png", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// 注册 Data 阶段回调。

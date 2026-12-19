@@ -14,8 +14,10 @@ internal static class RecipeProjectionRuntime
 
     private static readonly Dictionary<RecipeProto, int> DeclaredPowerFactors = new(ReferenceComparer<RecipeProto>.Instance);
     private static readonly Dictionary<RecipeProto, int> DeclaredOverflowMasks = new(ReferenceComparer<RecipeProto>.Instance);
+    private static readonly Dictionary<RecipeProto, ERecipeType> BaseRecipeTypes = new(ReferenceComparer<RecipeProto>.Instance);
     private static int[] powerFactorsByRecipeId = new[] { DefaultPowerFactor };
     private static int[] overflowMasksByRecipeId = new int[1];
+    private static ERecipeType[] baseRecipeTypesByRecipeId = new[] { ERecipeType.None };
 
     internal static void SetPowerFactor(RecipeProto recipe, int powerFactor)
     {
@@ -35,6 +37,17 @@ internal static class RecipeProjectionRuntime
     internal static int GetOverflowMask(RecipeProto recipe)
     {
         return DeclaredOverflowMasks.TryGetValue(recipe, out var mask) ? mask : GetOverflowMask(recipe.ID);
+    }
+
+    /// <summary>
+    /// 记录配方在自定义类型投影前的原版类型。Records a recipe's base type before custom type projection.
+    /// </summary>
+    internal static void RecordBaseRecipeType(RecipeProto recipe, ERecipeType recipeType)
+    {
+        if (IsVanillaRecipeType(recipeType) || !BaseRecipeTypes.ContainsKey(recipe))
+        {
+            BaseRecipeTypes[recipe] = recipeType;
+        }
     }
 
     /// <summary>
@@ -58,6 +71,7 @@ internal static class RecipeProjectionRuntime
 
         var powers = CreateTable(maxId + 1, DefaultPowerFactor);
         var masks = new int[maxId + 1];
+        var baseTypes = new ERecipeType[maxId + 1];
         if (recipes != null)
         {
             for (var i = 0; i < recipes.Length; i++)
@@ -83,11 +97,24 @@ internal static class RecipeProjectionRuntime
                 {
                     masks[id] = mask;
                 }
+
+                var baseType = recipe.Type;
+                if (IsVanillaRecipeType(baseType) || !BaseRecipeTypes.TryGetValue(recipe, out var recorded))
+                {
+                    BaseRecipeTypes[recipe] = baseType;
+                }
+                else
+                {
+                    baseType = recorded;
+                }
+
+                baseTypes[id] = baseType;
             }
         }
 
         powerFactorsByRecipeId = powers;
         overflowMasksByRecipeId = masks;
+        baseRecipeTypesByRecipeId = baseTypes;
     }
 
     internal static int GetPowerFactor(int recipeId)
@@ -100,6 +127,18 @@ internal static class RecipeProjectionRuntime
     {
         var table = overflowMasksByRecipeId;
         return (uint)recipeId < (uint)table.Length ? table[recipeId] : DefaultOverflowMask;
+    }
+
+    internal static ERecipeType GetEffectiveRecipeType(int recipeId, ERecipeType fallback)
+    {
+        var table = baseRecipeTypesByRecipeId;
+        return (uint)recipeId < (uint)table.Length ? table[recipeId] : fallback;
+    }
+
+    private static bool IsVanillaRecipeType(ERecipeType recipeType)
+    {
+        var value = (int)recipeType;
+        return (value >= (int)ERecipeType.None && value <= (int)ERecipeType.Fractionate) || recipeType == ERecipeType.Research;
     }
 
     internal static bool TryComputeRequiredEnergy(
@@ -151,6 +190,11 @@ internal static class RecipeProjectionRuntime
         }
 
         return productIndex >= 0 && productIndex < 5 && (overflowMask & (1 << productIndex)) != 0;
+    }
+
+    internal static int ProductLimit(int recipeId, ERecipeType recipeType, int productCount)
+    {
+        return ProductLimit(GetEffectiveRecipeType(recipeId, recipeType), productCount);
     }
 
     internal static int ProductLimit(ERecipeType recipeType, int productCount)
@@ -240,6 +284,59 @@ internal static class RecipeProjectionRuntime
             {
                 // 分拣器可能只取走一件；放不下整批时不能凭空补齐库存。
                 produced[i] = Math.Min(produced[i], ProductLimit(recipeType, count));
+                continue;
+            }
+
+            produced[i] += count;
+            var product = products[i];
+            lock (productRegister)
+            {
+                productRegister[product] += count;
+            }
+        }
+
+        return true;
+    }
+
+    internal static bool TryProduceProductsForRecipe(
+        int recipeId,
+        ERecipeType recipeType,
+        int overflowMask,
+        int[] products,
+        int[] productCounts,
+        int[] produced,
+        int[] productRegister)
+    {
+        return TryProduceProducts(
+            GetEffectiveRecipeType(recipeId, recipeType),
+            overflowMask,
+            products,
+            productCounts,
+            produced,
+            productRegister);
+    }
+
+    internal static bool TryProduceExtraProducts(
+        int recipeId,
+        ERecipeType recipeType,
+        int overflowMask,
+        int[] products,
+        int[] productCounts,
+        int[] produced,
+        int[] productRegister)
+    {
+        if (overflowMask == 0)
+        {
+            return false;
+        }
+
+        var effectiveType = GetEffectiveRecipeType(recipeId, recipeType);
+        for (var i = 0; i < products.Length; i++)
+        {
+            var count = productCounts[i];
+            if (IsProductAllowed(overflowMask, i) && IsProductFull(effectiveType, produced[i], count))
+            {
+                // 满仓允许溢出的产物在增产周期同样跳过，不虚增产量统计。
                 continue;
             }
 
@@ -356,8 +453,10 @@ internal static class RecipeProjectionRuntime
     {
         DeclaredPowerFactors.Clear();
         DeclaredOverflowMasks.Clear();
+        BaseRecipeTypes.Clear();
         powerFactorsByRecipeId = new[] { DefaultPowerFactor };
         overflowMasksByRecipeId = new int[1];
+        baseRecipeTypesByRecipeId = new[] { ERecipeType.None };
     }
 
     private sealed class ReferenceComparer<T> : IEqualityComparer<T> where T : class

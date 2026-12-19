@@ -80,9 +80,11 @@ DSPCore 提供五套可直接继承或开箱呼出的窗口风格：
 
 `UiWindow` 与 `GridDsl` 提供直接绑定 `OptionEntry<T>` 的控件入口（`CheckBoxNode`、`SliderNode`、`LabeledSliderNode`、`LabeledComboBoxNode`、`AddInputField`），窗口释放时自动退订；`UiTextStyle` 提供语义色板（`UiTextTone`）与无倍增/原版 5x HDR 材质模式（`UiTextMaterialMode`）避免文本过曝；`UiPageLayout.CreateScrollableArea` / `GridDsl.ScrollableArea` 提供带自动隐藏滚动条的无边框滚动区；`UiRoundedSpriteFactory` 已公开供模组复用圆角九宫格 Sprite。
 
+`AddCheckBox`、`AddSlider`、`AddSideSlider` 和 `AddInputField` 需要非空的 `OptionEntry`。选项值或元数据变更时，控件会刷新可见性、可用性和文案，销毁时退订。下拉框通过 `SetIndex` 或 `SetItems` 同步外部值时不触发 `OnSelChanged`，用户选择仍会触发回调。
+
 控件边界约定：
 
-- `UiSlider`：`WithMinMaxValue` 拒绝 NaN、Infinity 和 `min > max`，非法调用不改变原范围或标签；设置新范围后按新范围钳制当前值，不触发 `OnValueChanged`。`WithValue` 拒绝非有限数并把有限值钳到当前范围；程序写入使用静默更新，不触发 `OnValueChanged`，只有用户拖动或直接调用 `SliderChanged` 才回调。回调在实例锁外执行，可在回调内重入设置值，也可从其他线程调用 `SetEnable`。`WithLabelFormat` 先验证格式；空值或 null 归一为 `G`，非法格式保留原格式和标签。
+- `UiSlider`：`WithMinMaxValue` 拒绝 NaN、Infinity 和 `min > max`，非法调用不改变原范围或标签；设置新范围后按新范围钳制当前值，不触发 `OnValueChanged`。`WithValue` 拒绝非有限数并把有限值钳到当前范围；程序写入使用静默更新，不触发 `OnValueChanged`，只有用户拖动或直接调用 `SliderChanged` 才回调。回调可重入设置值。Unity 控件操作请留在主线程。`WithLabelFormat` 先验证格式；空值或 null 归一为 `G`，非法格式保留原格式和标签。
 - `UiCheckBox` / `UiCheckButton`：`SetConfigEntry(null)`、`WithConfigEntry(null)`（`UiCheckBox` 还包括 `SetOptionEntry(null)` / `WithOptionEntry(null)`）会解绑旧来源且不抛异常。绑定后，外部配置或选项变化同步 `Checked` 和勾选图像（`UiCheckButton` 同时刷新颜色）；点击或代码设置 `Checked` 会写回已绑定来源，但只有点击触发 `OnChecked`。同步写回不会递归触发自身，销毁时自动退订；重新绑定前会先解除旧委托，旧来源不再影响控件。
 
 ## 功能：声明式网格布局

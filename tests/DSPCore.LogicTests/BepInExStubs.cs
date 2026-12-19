@@ -5,10 +5,23 @@ using System.IO;
 
 namespace BepInEx
 {
+    public sealed class PluginMetadata
+    {
+        public string GUID { get; set; } = "test";
+        public string Name { get; set; } = "Test";
+        public System.Version Version { get; set; } = new(1, 0, 0, 0);
+    }
+
     public sealed class PluginInfo
     {
-        public (string GUID, string Name, System.Version Version) Metadata = ("test", "Test", new System.Version());
+        public PluginMetadata Metadata { get; set; } = new();
         public string Location { get; set; } = string.Empty;
+    }
+
+    public class BaseUnityPlugin
+    {
+        public PluginInfo Info { get; } = new();
+        public BepInEx.Configuration.ConfigFile Config { get; } = new();
     }
 
     public static class Paths

@@ -12,8 +12,46 @@ internal static class TabRuntime
 {
     private const int SignalPickerCustomTypeOffset = 6;
     private static readonly Dictionary<object, List<TabButtonBinding>> Bindings = new();
+    private static readonly Dictionary<object, TabAttachment> Attachments = new();
+    private static int attachedTabsVersion = -1;
 
-    internal static void Reset() => Bindings.Clear();
+    internal static void Reset()
+    {
+        Bindings.Clear();
+        Attachments.Clear();
+        attachedTabsVersion = -1;
+    }
+
+    public static void Update()
+    {
+        var version = DspCore.Tabs.Version;
+        if (version == attachedTabsVersion)
+        {
+            return;
+        }
+
+        attachedTabsVersion = version;
+        if (Attachments.Count == 0)
+        {
+            return;
+        }
+
+        var owners = new List<object>(Attachments.Keys);
+        for (var i = 0; i < owners.Count; i++)
+        {
+            var owner = owners[i];
+            if (owner is UnityEngine.Object unityOwner && unityOwner == null)
+            {
+                RemoveAttachment(owner);
+                continue;
+            }
+
+            if (Attachments.TryGetValue(owner, out var attachment))
+            {
+                BuildBindings(owner, attachment);
+            }
+        }
+    }
 
     public static void AttachToItemPicker(UIItemPicker picker)
     {
@@ -106,23 +144,50 @@ internal static class TabRuntime
         Vector2 fallbackStep,
         Func<int, int>? typeMapper = null)
     {
-        if (Bindings.ContainsKey(owner) || anchor2 == null || template == null)
+        if (owner == null || Attachments.ContainsKey(owner) || anchor2 == null || template == null)
         {
             return;
         }
 
-        var parent = anchor2.transform.parent;
-        if (parent == null)
+        var hadAttachments = Attachments.Count > 0;
+        var attachment = new TabAttachment(anchor1, anchor2, template, onClick, fallbackStep, typeMapper);
+        Attachments[owner] = attachment;
+        BuildBindings(owner, attachment);
+        if (!hadAttachments)
         {
+            attachedTabsVersion = DspCore.Tabs.Version;
+        }
+    }
+
+    private static void BuildBindings(object owner, TabAttachment attachment)
+    {
+        if (Bindings.TryGetValue(owner, out var previous))
+        {
+            for (var i = 0; i < previous.Count; i++)
+            {
+                if (previous[i].Button != null)
+                {
+                    UnityEngine.Object.Destroy(previous[i].Button.gameObject);
+                }
+            }
+        }
+
+        var anchor2 = attachment.Anchor2;
+        var template = attachment.Template;
+        var parent = anchor2 != null ? anchor2.transform.parent : null;
+        if (anchor2 == null || template == null || parent == null)
+        {
+            Bindings.Remove(owner);
             return;
         }
 
+        var anchor1 = attachment.Anchor1;
         var anchor2Rect = (RectTransform)anchor2.transform;
         var anchor1Rect = anchor1 != null ? (RectTransform)anchor1.transform : null;
-        var step = anchor1Rect != null ? anchor2Rect.anchoredPosition - anchor1Rect.anchoredPosition : fallbackStep;
+        var step = anchor1Rect != null ? anchor2Rect.anchoredPosition - anchor1Rect.anchoredPosition : attachment.FallbackStep;
         if (step.sqrMagnitude < 1f)
         {
-            step = fallbackStep;
+            step = attachment.FallbackStep;
         }
 
         var bindings = new List<TabButtonBinding>();
@@ -131,7 +196,7 @@ internal static class TabRuntime
         {
             var tab = registration.Descriptor;
             var type = registration.Slot.Value;
-            var runtimeType = typeMapper?.Invoke(type) ?? type;
+            var runtimeType = attachment.TypeMapper?.Invoke(type) ?? type;
             var buttonObject = UnityEngine.Object.Instantiate(template.gameObject, parent, false);
             buttonObject.name = "dspcore-tab-" + tab.Id;
 
@@ -156,7 +221,7 @@ internal static class TabRuntime
             uiButton.data = runtimeType;
             uiButton.tips = new UIButton.TipSettings();
             var capturedType = type;
-            uiButton.onClick += _ => onClick(capturedType);
+            uiButton.onClick += _ => attachment.OnClick(capturedType);
 
             ApplyTabLocalizerAndLabel(buttonObject, tab.Title);
 
@@ -175,6 +240,24 @@ internal static class TabRuntime
         }
 
         Bindings[owner] = bindings;
+    }
+
+    private static void RemoveAttachment(object owner)
+    {
+        if (Bindings.TryGetValue(owner, out var bindings))
+        {
+            for (var i = 0; i < bindings.Count; i++)
+            {
+                if (bindings[i].Button != null)
+                {
+                    UnityEngine.Object.Destroy(bindings[i].Button.gameObject);
+                }
+            }
+
+            Bindings.Remove(owner);
+        }
+
+        Attachments.Remove(owner);
     }
 
     private static void ApplyTabLocalizerAndLabel(GameObject buttonObject, string titleKey)
@@ -265,6 +348,31 @@ internal static class TabRuntime
     private static void InvokeTypeClick(object owner, int type)
     {
         AccessTools.Method(owner.GetType(), "OnTypeButtonClick")?.Invoke(owner, new object[] { type });
+    }
+
+    private sealed class TabAttachment
+    {
+        public TabAttachment(UIButton? anchor1, UIButton anchor2, UIButton template, Action<int> onClick, Vector2 fallbackStep, Func<int, int>? typeMapper)
+        {
+            Anchor1 = anchor1;
+            Anchor2 = anchor2;
+            Template = template;
+            OnClick = onClick;
+            FallbackStep = fallbackStep;
+            TypeMapper = typeMapper;
+        }
+
+        public UIButton? Anchor1 { get; }
+
+        public UIButton Anchor2 { get; }
+
+        public UIButton Template { get; }
+
+        public Action<int> OnClick { get; }
+
+        public Vector2 FallbackStep { get; }
+
+        public Func<int, int>? TypeMapper { get; }
     }
 
     private readonly struct TabButtonBinding

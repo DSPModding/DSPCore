@@ -251,7 +251,7 @@ public sealed class DiagnosticRegistry
                 string.Join(", ", items.Select(item => DescribeProto(item.Entry)).ToArray()));
         }
 
-        var customTabs = new HashSet<int>(DspCore.Tabs.GetAll().Select(tab => DspCore.Tabs.TryGetSlot(tab.Id, out var slot) ? slot.Value : 0));
+        var customTabs = new HashSet<int>(DspCore.Tabs.GetRegistrations().Select(registration => registration.Slot.Value));
         foreach (var item in entries)
         {
             var tabValue = item.GridIndex / 1000;

@@ -92,9 +92,10 @@ public class UiComboBox : MonoBehaviour {
         _comboBox.DropDownCount = Math.Min(items.Length, 8);
         int selected = _comboBox.itemIndex;
         if (selected < 0) return;
+        bool previous = _refreshingItems;
         _refreshingItems = true;
         try { _comboBox.itemIndex = selected; }
-        finally { _refreshingItems = false; }
+        finally { _refreshingItems = previous; }
     }
 
     internal void SetEditable(bool editable) {
@@ -108,28 +109,56 @@ public class UiComboBox : MonoBehaviour {
     public UiComboBox WithOptionEntry(OptionEntry<string> option) {
         if (option == null) throw new ArgumentNullException(nameof(option));
         if (!Options.TryGetOption(option.OwnerModGuid, option.Section, option.Key, out var descriptor)
-            || descriptor.Choices is not { Length: > 0 } choices)
+            || descriptor.Choices is not { Length: > 0 })
             throw new ArgumentException("Bind a string choice with BindChoice first.", nameof(option));
         UnbindAll();
         SetItems(OptionRuntime.ResolveChoiceLabels(descriptor));
-        void Sync(string value) => SetIndex(Math.Max(0, OptionRuntime.FindChoiceIndex(descriptor, value)));
+        void Sync(string value) {
+            if (descriptor != null) SetIndex(Math.Max(0, OptionRuntime.FindChoiceIndex(descriptor, value)));
+        }
+        void RefreshPresentation() {
+            if (descriptor == null) return;
+            gameObject.SetActive(OptionRuntime.IsVisible(descriptor));
+            SetEditable(OptionRuntime.IsEditable(descriptor));
+        }
         Sync(option.Value);
-        gameObject.SetActive(OptionRuntime.IsVisible(descriptor));
-        SetEditable(OptionRuntime.IsEditable(descriptor));
+        RefreshPresentation();
         _selChanged = index => {
-            if ((uint)index < (uint)choices.Length && OptionRuntime.IsEditable(descriptor) && option.Value != choices[index])
-                option.Value = choices[index];
+            var current = descriptor != null ? descriptor.Choices : null;
+            if (current != null && (uint)index < (uint)current.Length && OptionRuntime.IsEditable(descriptor) && option.Value != current[index])
+                option.Value = current[index];
         };
         OnSelChanged += _selChanged;
         option.Changed += Sync;
-        _unbindOption = () => option.Changed -= Sync;
+        Action<string, string, string> onPresentation = (owner, section, key) => {
+            if (owner != option.OwnerModGuid || section != option.Section || key != option.Key) return;
+            if (!Options.TryGetOption(option.OwnerModGuid, option.Section, option.Key, out var updated)
+                || updated.Choices is not { Length: > 0 })
+                return;
+            descriptor = updated;
+            SetItems(OptionRuntime.ResolveChoiceLabels(descriptor));
+            Sync(option.Value);
+            RefreshPresentation();
+        };
+        OptionRuntime.PresentationChanged += onPresentation;
+        _unbindOption = () => {
+            option.Changed -= Sync;
+            OptionRuntime.PresentationChanged -= onPresentation;
+        };
         return this;
     }
 
     public void SetIndex(int index) {
         // Vanilla Start otherwise overwrites explicit selections and raises a change event.
-        _comboBox.InitItemIndexSelf = false;
-        _comboBox.itemIndex = index;
+        bool previous = _refreshingItems;
+        _refreshingItems = true;
+        try {
+            _comboBox.InitItemIndexSelf = false;
+            _comboBox.itemIndex = index;
+        }
+        finally {
+            _refreshingItems = previous;
+        }
     }
 
     public void SetSize(float width, float height) {
@@ -172,6 +201,11 @@ public class UiComboBox : MonoBehaviour {
         config.SettingChanged += _configChanged;
     }
 
+    private static OptionDescriptor ResolveDescriptor<T>(OptionEntry<T> option)
+    {
+        return Options.TryGetOption(option.OwnerModGuid, option.Section, option.Key, out var descriptor) ? descriptor : null;
+    }
+
     /// <summary>
     /// 将下拉框双向绑定到 DSPCore 响应式整数索引配置项，并在控件销毁时自动退订。
     /// Two-way binds this dropdown to a DSPCore reactive integer option entry and unsubscribes on destroy.
@@ -179,7 +213,14 @@ public class UiComboBox : MonoBehaviour {
     public void SetOptionEntry(OptionEntry<int> option, Action<int> onChanged = null) {
         UnbindAll();
         if (option == null) return;
+        var descriptor = ResolveDescriptor(option);
+        void RefreshPresentation() {
+            if (descriptor == null) return;
+            gameObject.SetActive(OptionRuntime.IsVisible(descriptor));
+            SetEditable(OptionRuntime.IsEditable(descriptor));
+        }
         SetIndex(option.Value);
+        RefreshPresentation();
         _selChanged = value => option.Value = value;
         OnSelChanged += _selChanged;
         Action<int> listener = value => {
@@ -187,7 +228,16 @@ public class UiComboBox : MonoBehaviour {
             onChanged?.Invoke(value);
         };
         option.Changed += listener;
-        _unbindOption = () => option.Changed -= listener;
+        Action<string, string, string> onPresentation = (owner, section, key) => {
+            if (owner != option.OwnerModGuid || section != option.Section || key != option.Key) return;
+            descriptor = ResolveDescriptor(option);
+            RefreshPresentation();
+        };
+        OptionRuntime.PresentationChanged += onPresentation;
+        _unbindOption = () => {
+            option.Changed -= listener;
+            OptionRuntime.PresentationChanged -= onPresentation;
+        };
     }
 
     /// <summary>
@@ -203,7 +253,14 @@ public class UiComboBox : MonoBehaviour {
             int idx = Array.IndexOf(values, v);
             return idx >= 0 ? idx : 0;
         }
+        var descriptor = ResolveDescriptor(option);
+        void RefreshPresentation() {
+            if (descriptor == null) return;
+            gameObject.SetActive(OptionRuntime.IsVisible(descriptor));
+            SetEditable(OptionRuntime.IsEditable(descriptor));
+        }
         SetIndex(IndexOf(option.Value));
+        RefreshPresentation();
         _selChanged = index => {
             if (index >= 0 && index < values.Length) option.Value = values[index];
         };
@@ -213,7 +270,16 @@ public class UiComboBox : MonoBehaviour {
             onChanged?.Invoke(value);
         };
         option.Changed += listener;
-        _unbindOption = () => option.Changed -= listener;
+        Action<string, string, string> onPresentation = (owner, section, key) => {
+            if (owner != option.OwnerModGuid || section != option.Section || key != option.Key) return;
+            descriptor = ResolveDescriptor(option);
+            RefreshPresentation();
+        };
+        OptionRuntime.PresentationChanged += onPresentation;
+        _unbindOption = () => {
+            option.Changed -= listener;
+            OptionRuntime.PresentationChanged -= onPresentation;
+        };
     }
 
     public UiComboBox WithFontSize(int size) {

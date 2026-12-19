@@ -72,6 +72,12 @@ public sealed class OptionEntry<T>
         get => cachedValue;
         set
         {
+            if (!IsFiniteValue(value))
+            {
+                DspCore.Logger?.LogWarning($"DSPCore option {Section}/{Key} rejected non-finite value.");
+                return;
+            }
+
             var formatted = formatter(value);
             if (!OptionRuntime.SetString(ownerModGuid, Section, Key, formatted))
             {
@@ -93,7 +99,7 @@ public sealed class OptionEntry<T>
     public OptionChoice[]? Choices
     {
         get => Options.TryGetOption(ownerModGuid, Section, Key, out var descriptor) ? descriptor.ChoiceOptions : null;
-        set => Options.UpdateOptionMetadata(ownerModGuid, Section, Key, existing => existing with
+        set => UpdateMetadata(existing => existing with
         {
             Choices = ToValues(value),
             ChoiceOptions = value
@@ -107,7 +113,7 @@ public sealed class OptionEntry<T>
     public string? DisplayName
     {
         get => Options.TryGetOption(ownerModGuid, Section, Key, out var descriptor) ? descriptor.DisplayName : null;
-        set => Options.UpdateOptionMetadata(ownerModGuid, Section, Key, existing => existing with { DisplayName = value });
+        set => UpdateMetadata(existing => existing with { DisplayName = value });
     }
 
     /// <summary>
@@ -117,7 +123,7 @@ public sealed class OptionEntry<T>
     public string? Tooltip
     {
         get => Options.TryGetOption(ownerModGuid, Section, Key, out var descriptor) ? descriptor.Tooltip : null;
-        set => Options.UpdateOptionMetadata(ownerModGuid, Section, Key, existing => existing with { Tooltip = value });
+        set => UpdateMetadata(existing => existing with { Tooltip = value });
     }
 
     /// <summary>
@@ -127,7 +133,7 @@ public sealed class OptionEntry<T>
     public string? Format
     {
         get => Options.TryGetOption(ownerModGuid, Section, Key, out var descriptor) ? descriptor.Format : null;
-        set => Options.UpdateOptionMetadata(ownerModGuid, Section, Key, existing => existing with { Format = value });
+        set => UpdateMetadata(existing => existing with { Format = value });
     }
 
     /// <summary>
@@ -137,7 +143,7 @@ public sealed class OptionEntry<T>
     public Func<bool>? EnabledWhen
     {
         get => Options.TryGetOption(ownerModGuid, Section, Key, out var descriptor) ? descriptor.EnabledWhen : null;
-        set => Options.UpdateOptionMetadata(ownerModGuid, Section, Key, existing => existing with { EnabledWhen = value });
+        set => UpdateMetadata(existing => existing with { EnabledWhen = value });
     }
 
     /// <summary>
@@ -147,7 +153,7 @@ public sealed class OptionEntry<T>
     public Func<bool>? VisibleWhen
     {
         get => Options.TryGetOption(ownerModGuid, Section, Key, out var descriptor) ? descriptor.VisibleWhen : null;
-        set => Options.UpdateOptionMetadata(ownerModGuid, Section, Key, existing => existing with { VisibleWhen = value });
+        set => UpdateMetadata(existing => existing with { VisibleWhen = value });
     }
 
     /// <summary>
@@ -157,7 +163,7 @@ public sealed class OptionEntry<T>
     public Func<bool>? ReadOnlyWhen
     {
         get => Options.TryGetOption(ownerModGuid, Section, Key, out var descriptor) ? descriptor.ReadOnlyWhen : null;
-        set => Options.UpdateOptionMetadata(ownerModGuid, Section, Key, existing => existing with { ReadOnlyWhen = value });
+        set => UpdateMetadata(existing => existing with { ReadOnlyWhen = value });
     }
 
     private static string[]? ToValues(OptionChoice[]? choices)
@@ -219,23 +225,66 @@ public sealed class OptionEntry<T>
         return entry == null ? default! : entry.Value;
     }
 
+    private void UpdateMetadata(Func<OptionDescriptor, OptionDescriptor> update)
+    {
+        Options.UpdateOptionMetadata(ownerModGuid, Section, Key, update);
+        OptionRuntime.NotifyPresentationChanged(ownerModGuid, Section, Key);
+    }
+
+    private static bool IsFiniteValue(T value)
+    {
+        return value switch
+        {
+            float single => !float.IsNaN(single) && !float.IsInfinity(single),
+            double wide => !double.IsNaN(wide) && !double.IsInfinity(wide),
+            _ => true
+        };
+    }
+
     private void OnRawValueChanged(string rawValue)
     {
-        var next = parser(rawValue);
+        T next;
+        try
+        {
+            next = parser(rawValue);
+        }
+        catch (Exception ex)
+        {
+            DspCore.Errors.ReportException("DSPCore.Options", ex, new ErrorDiagnosticContext(Note: $"Option parser failed: {Section}/{Key}"));
+            DspCore.Logger?.LogError($"DSPCore option parser failed for {Section}/{Key}: {ex}");
+            return;
+        }
+
+        if (!IsFiniteValue(next))
+        {
+            DspCore.Logger?.LogWarning($"DSPCore option {Section}/{Key} ignored non-finite raw value '{rawValue}'.");
+            return;
+        }
+
         if (System.Collections.Generic.EqualityComparer<T>.Default.Equals(cachedValue, next))
         {
             return;
         }
 
         cachedValue = next;
-        try
+        OptionRuntime.NotifyPresentationChanged(ownerModGuid, Section, Key);
+        var handlers = Changed;
+        if (handlers == null)
         {
-            Changed?.Invoke(next);
+            return;
         }
-        catch (Exception ex)
+
+        foreach (Action<T> handler in handlers.GetInvocationList())
         {
-            DspCore.Errors.ReportException("DSPCore.Options", ex, new ErrorDiagnosticContext(Note: $"Option Changed handler failed: {Section}/{Key}"));
-            DspCore.Logger?.LogError($"DSPCore option Changed handler failed for {Section}/{Key}: {ex}");
+            try
+            {
+                handler(next);
+            }
+            catch (Exception ex)
+            {
+                DspCore.Errors.ReportException("DSPCore.Options", ex, new ErrorDiagnosticContext(Note: $"Option Changed handler failed: {Section}/{Key}"));
+                DspCore.Logger?.LogError($"DSPCore option Changed handler failed for {Section}/{Key}: {ex}");
+            }
         }
     }
 

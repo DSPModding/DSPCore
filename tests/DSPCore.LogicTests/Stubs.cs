@@ -509,6 +509,7 @@ public enum BuildingType { None, Belt, Inserter, Assembler, Splitter, Monitor, B
 public struct BuildingParameters
 {
     public BuildingType type;
+    public int recipeId;
     public static void SimpleParamFromParamsArray(BuildingType type, int[] _parameters, ref int recipeId, ref int filterId, ref int mode0, ref int mode1) { }
     public int[] parameters;
     public ERecipeType recipeType;
@@ -1189,6 +1190,7 @@ internal static partial class OptionRuntime
         EntryKeys.Clear();
         SubscribedFiles.Clear();
         SectionConfigFiles.Clear();
+        ResetPresentationForTests();
     }
 
     public static bool SetString(string section, string key, string value) => DspCore.Options.SetString(section, key, value);
@@ -1200,4 +1202,22 @@ internal static partial class OptionRuntime
     public static void OpenGlobalSavesWindow()
     {
     }
+}
+public static class ProtoRegistration
+{
+    public static void Data(string ownerModGuid, Action<ProtoPhaseContext> configure, IEnumerable<string>? after = null, IEnumerable<string>? before = null, int priority = 0, string? purpose = null) { }
+    public static void DataUpdates(string ownerModGuid, Action<ProtoPhaseContext> configure, IEnumerable<string>? after = null, IEnumerable<string>? before = null, int priority = 0, string? purpose = null) { }
+    public static void DataFinalFixes(string ownerModGuid, Action<ProtoPhaseContext> configure, IEnumerable<string>? after = null, IEnumerable<string>? before = null, int priority = 0, string? purpose = null) { }
+    public static void DataPostLoad(string ownerModGuid, Action<ProtoPhaseContext> configure, IEnumerable<string>? after = null, IEnumerable<string>? before = null, int priority = 0, string? purpose = null) { }
+}
+
+public static class Patches
+{
+    public static void Register(string id, string ownerModGuid, Action apply, string description = "", Func<bool>? isEnabled = null, Func<string?>? getDisabledReason = null, string? requiredPluginGuid = null, string? minimumPluginVersion = null) { }
+    public static void RegisterForPlugin(string id, string ownerModGuid, string requiredPluginGuid, Action apply, string description = "", string? minimumPluginVersion = null, Func<bool>? isEnabled = null, Func<string?>? getDisabledReason = null) { }
+}
+
+public static class Achievements
+{
+    public static void BlockCompetitiveUpload(string modGuid, bool blockUpload = true) { }
 }

@@ -196,18 +196,19 @@ public partial class UiWindow : ManualBehaviour {
         btn.gameObject.name = objName;
         var rect = NormalizeRectWithMidLeft(btn, x, y, parent);
         rect.sizeDelta = new(width, rect.sizeDelta.y);
-        var l = btn.gameObject.transform.Find("button-text").GetComponent<Localizer>();
-        var t = btn.gameObject.transform.Find("button-text").GetComponent<Text>();
+        var textNode = btn.gameObject.transform.Find("button-text");
+        var l = textNode != null ? textNode.GetComponent<Localizer>() : null;
+        var t = textNode != null ? textNode.GetComponent<Text>() : null;
         if (l != null) {
             l.stringKey = text;
             l.translation = text.Translate();
         }
 
-        if (t != null) {
+        if (t != null)
+        {
             t.text = text.Translate();
+            t.fontSize = Math.Max(MinFontSize, fontSize);
         }
-
-        t.fontSize = Math.Max(MinFontSize, fontSize);
         btn.CloseTip();
         btn.tips = new();
         btn.button.onClick.RemoveAllListeners();

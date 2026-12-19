@@ -80,6 +80,7 @@ bool isCustom = itemProto.IsCustomItemType();
 - `GameEnums.TryGetItemType(id, out ...)` 按注册记录 ID 查询物品类型描述，`GameEnums.TryGetItemTypeByValue(enumValue, out ...)` 按游戏物品类型数值查询最后登记的记录；两者都不分配内存，不依赖派生缓存重建。
 - 制作器窗口打开或刷新配方选择器时，DSPCore 会记录当前制作器实体，并在 `UIRecipePicker.RefreshIcons` 中隐藏该机器不允许使用的自定义配方。
 - `AssemblerComponent.SetRecipe` 被调用时，如果目标 recipe 属于自定义类型，DSPCore 仍会检查当前制作器实体的 `protoId` 是否在 `AssemblerItemIds` 中。
+- 对已有制作器执行 `BuildingParameters.PasteToFactoryObject` 或查询 `CanPasteToFactoryObject` 时，DSPCore 会在原版清空制作器物品、写入 `forceAccMode` 之前先校验 `AssemblerItemIds`；受限机器直接返回不可粘贴或粘贴失败。
 - 不允许的机器会在选择列表里被隐藏；如果外部 UI 或其他 patch 绕过了选择列表，也会在设置阶段被阻止。
 
 ## 这个模块不负责什么

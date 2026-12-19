@@ -41,7 +41,9 @@ Item and tech references accept integer IDs, local keys and `modGuid:key`. DSPCo
 - **Local vs cross-mod keys**: Keys without `:` resolve under the current mod GUID; keys with `:` resolve as `modGuid:key`.
 - `CreateBuilding(key, prefabPath)` creates a building. `CloneBuilding(key, sourceItemKey)` clones every model variant from a visible source. `CreateSignal(key, iconPath, gridIndex)` and `CreateTutorial(key, layoutFileName, determinatorName)` return native protos. See [stable identities](../ProtoRegistration/README-EN.md) for allocation ranges.
 - **Missing optional targets**: Unresolved symbolic references log a warning rather than crashing startup.
-- **Escape hatch**: Every builder exposes `.Proto`, `.Configure(...)`, and implicit conversion to the vanilla proto type.
+- **Declaration validation**: `.StackSize(...)` must be positive; integer IDs, counts, and points passed to `.Input(...)`, `.Output(...)`, `.CostItem(...)`, and `.Matrix(...)` must be positive, and string keys cannot be blank; `.UnlockLike(sourceItemId)` requires a positive source item ID. Invalid arguments throw `ArgumentException` or `ArgumentOutOfRangeException` immediately instead of entering deferred resolution.
+- **Virtual icon order**: Calling `.Icon(...)` with a virtual path before that virtual icon is mounted queues the pending `IconPath`; mounting the matching virtual icon writes the path back to `Proto.IconPath`, so mount order does not lose the final path.
+- **Escape hatch**: Every builder exposes `.Proto`, `.Configure(...)`, and implicit conversion to the vanilla proto type; implicitly converting a `null` builder returns `null` instead of throwing a null reference exception.
 
 ## Examples
 

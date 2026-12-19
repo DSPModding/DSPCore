@@ -15,15 +15,26 @@ public partial class UiWindow
     public UiCheckBox AddCheckBox(float x, float y, RectTransform parent, OptionEntry<bool> option, string label = "",
         int fontSize = 15, Action<bool> onChanged = null)
     {
+        if (option == null) throw new ArgumentNullException(nameof(option));
         var descriptor = ResolveOptionDescriptor(option);
         if (string.IsNullOrEmpty(label) && !string.IsNullOrEmpty(descriptor?.DisplayName)) label = descriptor.DisplayName;
         var cb = UiCheckBox.CreateCheckBox(x, y, parent, option, label, Math.Max(MinFontSize, fontSize), onChanged);
         ApplyOptionState(descriptor, cb.gameObject, cb.SetEnable);
         ApplyOptionTooltip(descriptor, cb.uiButton);
-        OnFree += () =>
+        Action<string, string, string> onPresentation = (owner, section, key) =>
         {
-            if (cb != null) cb.SetOptionEntry(null);
+            if (cb == null || !MatchesOption(option, owner, section, key)) return;
+            var current = ResolveOptionDescriptor(option);
+            ApplyOptionState(current, cb.gameObject, cb.SetEnable);
+            ApplyOptionTooltip(current, cb.uiButton);
         };
+        OptionRuntime.PresentationChanged += onPresentation;
+        var cleanup = AttachCleanup(cb.gameObject, () =>
+        {
+            OptionRuntime.PresentationChanged -= onPresentation;
+            cb.SetOptionEntry(null);
+        });
+        OnFree += () => cleanup?.Dispose();
         _maxX = Math.Max(_maxX, x + cb.Width);
         MaxY = Math.Max(MaxY, y + cb.Height);
         return cb;
@@ -36,7 +47,9 @@ public partial class UiWindow
     public UiSlider AddSlider<T>(float x, float y, RectTransform parent, OptionEntry<T> option,
         ValueMapper<T> valueMapper, string format = "G", float width = 0f, Action<T> onChanged = null)
     {
+        if (option == null) throw new ArgumentNullException(nameof(option));
         var descriptor = ResolveOptionDescriptor(option);
+        string baseFormat = format;
         format = OptionRuntime.ResolveFormat(descriptor, format);
         var slider = UiSlider.CreateSlider(x, y, parent, SliderIndex(valueMapper, option.Value), valueMapper.Min, valueMapper.Max,
             format, width);
@@ -45,7 +58,7 @@ public partial class UiWindow
         bool updating = false;
         Action<T> listener = value =>
         {
-            if (updating) return;
+            if (updating || slider == null) return;
             updating = true;
             try
             {
@@ -58,11 +71,27 @@ public partial class UiWindow
                 updating = false;
             }
         };
+        Action<string, string, string> onPresentation = (owner, section, key) =>
+        {
+            if (slider == null || !MatchesOption(option, owner, section, key)) return;
+            descriptor = ResolveOptionDescriptor(option);
+            format = OptionRuntime.ResolveFormat(descriptor, baseFormat);
+            var current = option.Value;
+            slider.slider.SetValueWithoutNotify(SliderIndex(valueMapper, current));
+            slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, current));
+            ApplyOptionState(descriptor, slider.gameObject, slider.SetEnable);
+        };
         option.Changed += listener;
-        OnFree += () => option.Changed -= listener;
+        OptionRuntime.PresentationChanged += onPresentation;
+        var cleanup = AttachCleanup(slider.gameObject, () =>
+        {
+            option.Changed -= listener;
+            OptionRuntime.PresentationChanged -= onPresentation;
+        });
+        OnFree += () => cleanup?.Dispose();
         slider.OnValueChanged += () =>
         {
-            if (updating) return;
+            if (updating || slider == null) return;
             updating = true;
             try
             {
@@ -106,7 +135,9 @@ public partial class UiWindow
     public UiSideSlider AddSideSlider<T>(float x, float y, RectTransform parent, OptionEntry<T> option,
         ValueMapper<T> valueMapper, string format = "G", float width = 0f, float textWidth = 0f, Action<T> onChanged = null)
     {
+        if (option == null) throw new ArgumentNullException(nameof(option));
         var descriptor = ResolveOptionDescriptor(option);
+        string baseFormat = format;
         format = OptionRuntime.ResolveFormat(descriptor, format);
         var slider = UiSideSlider.CreateSlider(x, y, parent, SliderIndex(valueMapper, option.Value), valueMapper.Min, valueMapper.Max,
             format, width, textWidth);
@@ -115,7 +146,7 @@ public partial class UiWindow
         bool updating = false;
         Action<T> listener = value =>
         {
-            if (updating) return;
+            if (updating || slider == null) return;
             updating = true;
             try
             {
@@ -128,11 +159,27 @@ public partial class UiWindow
                 updating = false;
             }
         };
+        Action<string, string, string> onPresentation = (owner, section, key) =>
+        {
+            if (slider == null || !MatchesOption(option, owner, section, key)) return;
+            descriptor = ResolveOptionDescriptor(option);
+            format = OptionRuntime.ResolveFormat(descriptor, baseFormat);
+            var current = option.Value;
+            slider.slider.SetValueWithoutNotify(SliderIndex(valueMapper, current));
+            slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, current));
+            ApplyOptionState(descriptor, slider.gameObject, slider.SetEnable);
+        };
         option.Changed += listener;
-        OnFree += () => option.Changed -= listener;
+        OptionRuntime.PresentationChanged += onPresentation;
+        var cleanup = AttachCleanup(slider.gameObject, () =>
+        {
+            option.Changed -= listener;
+            OptionRuntime.PresentationChanged -= onPresentation;
+        });
+        OnFree += () => cleanup?.Dispose();
         slider.OnValueChanged += () =>
         {
-            if (updating) return;
+            if (updating || slider == null) return;
             updating = true;
             try
             {
@@ -176,6 +223,7 @@ public partial class UiWindow
     public InputField AddInputField(float x, float y, float width, RectTransform parent, OptionEntry<string> option,
         int fontSize = 16, string objName = "input", Action<string> onChanged = null)
     {
+        if (option == null) throw new ArgumentNullException(nameof(option));
         var stationWindow = UIRoot.instance.uiGame.stationWindow;
         var inputField = Instantiate(stationWindow.nameInput, parent, false);
         inputField.gameObject.name = objName;
@@ -190,12 +238,18 @@ public partial class UiWindow
         var rect = NormalizeRectWithMidLeft(inputField, x, y, parent);
         rect.sizeDelta = new(width, rect.sizeDelta.y);
         inputField.text = option.Value ?? string.Empty;
-        inputField.textComponent.fontSize = fontSize;
+        if (inputField.textComponent != null) inputField.textComponent.fontSize = fontSize;
 
         inputField.onValueChanged.RemoveAllListeners();
         inputField.onEndEdit.RemoveAllListeners();
-        inputField.onEndEdit.AddListener(value => option.Value = value ?? string.Empty);
-        ApplyOptionState(descriptor, inputField.gameObject, enabled => inputField.interactable = enabled);
+        inputField.onEndEdit.AddListener(value =>
+        {
+            if (inputField != null) option.Value = value ?? string.Empty;
+        });
+        ApplyOptionState(descriptor, inputField.gameObject, enabled =>
+        {
+            if (inputField != null) inputField.interactable = enabled;
+        });
 
         Action<string> listener = value =>
         {
@@ -205,8 +259,25 @@ public partial class UiWindow
             }
             onChanged?.Invoke(value);
         };
+        Action<string, string, string> onPresentation = (owner, section, key) =>
+        {
+            if (inputField == null || !MatchesOption(option, owner, section, key)) return;
+            descriptor = ResolveOptionDescriptor(option);
+            var current = option.Value ?? string.Empty;
+            if (inputField.text != current) inputField.text = current;
+            ApplyOptionState(descriptor, inputField.gameObject, enabled =>
+            {
+                if (inputField != null) inputField.interactable = enabled;
+            });
+        };
         option.Changed += listener;
-        OnFree += () => option.Changed -= listener;
+        OptionRuntime.PresentationChanged += onPresentation;
+        var cleanup = AttachCleanup(inputField.gameObject, () =>
+        {
+            option.Changed -= listener;
+            OptionRuntime.PresentationChanged -= onPresentation;
+        });
+        OnFree += () => cleanup?.Dispose();
 
         _maxX = Math.Max(_maxX, x + rect.sizeDelta.x);
         MaxY = Math.Max(MaxY, y + rect.sizeDelta.y);
@@ -268,15 +339,31 @@ public partial class UiWindow
         return value;
     }
 
+    private static bool MatchesOption<T>(OptionEntry<T> option, string owner, string section, string key)
+    {
+        return string.Equals(owner, option.OwnerModGuid, StringComparison.Ordinal) &&
+               string.Equals(section, option.Section, StringComparison.Ordinal) &&
+               string.Equals(key, option.Key, StringComparison.Ordinal);
+    }
+
+    private static OptionBindingCleanup AttachCleanup(GameObject target, Action cleanup)
+    {
+        if (target == null) return null;
+        var component = target.AddComponent<OptionBindingCleanup>();
+        component?.Register(cleanup);
+        return component;
+    }
+
     private static void ApplyOptionState(OptionDescriptor descriptor, GameObject target, Action<bool> setEnable)
     {
-        if (descriptor == null) return;
+        if (descriptor == null || target == null) return;
         if (!OptionRuntime.IsVisible(descriptor))
         {
-            if (target != null) target.SetActive(false);
+            target.SetActive(false);
             return;
         }
 
+        if (!target.activeSelf) target.SetActive(true);
         setEnable?.Invoke(OptionRuntime.IsEditable(descriptor));
     }
 
@@ -293,4 +380,31 @@ public partial class UiWindow
             corner = 2
         };
     }
+}
+
+internal sealed class OptionBindingCleanup : MonoBehaviour
+{
+    private Action _cleanup;
+    private bool _disposed;
+
+    public void Register(Action cleanup)
+    {
+        if (_disposed)
+        {
+            cleanup?.Invoke();
+            return;
+        }
+        _cleanup += cleanup;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        var cleanup = _cleanup;
+        _cleanup = null;
+        cleanup?.Invoke();
+    }
+
+    private void OnDestroy() => Dispose();
 }

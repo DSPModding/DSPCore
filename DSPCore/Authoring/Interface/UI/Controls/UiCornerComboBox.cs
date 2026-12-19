@@ -70,9 +70,10 @@ public class UiCornerComboBox : MonoBehaviour {
         _comboBox.DropDownCount = items.Length;
         int selected = _comboBox.itemIndex;
         if (selected < 0) return;
+        bool previous = _refreshingItems;
         _refreshingItems = true;
         try { _comboBox.itemIndex = selected; }
-        finally { _refreshingItems = false; }
+        finally { _refreshingItems = previous; }
     }
 
     public List<string> Items => _comboBox.Items;
@@ -84,8 +85,15 @@ public class UiCornerComboBox : MonoBehaviour {
     }
 
     public void SetIndex(int index) {
-        _comboBox.InitItemIndexSelf = false;
-        _comboBox.itemIndex = index;
+        bool previous = _refreshingItems;
+        _refreshingItems = true;
+        try {
+            _comboBox.InitItemIndexSelf = false;
+            _comboBox.itemIndex = index;
+        }
+        finally {
+            _refreshingItems = previous;
+        }
     }
 
     public void SetSize(float width, float height) {

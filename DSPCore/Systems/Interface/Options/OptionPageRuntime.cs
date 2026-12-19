@@ -334,6 +334,31 @@ internal static class OptionPageRuntime
 
     internal sealed class UiOptionPageHost : MonoBehaviour
     {
+        private bool rebuildPending;
+
+        private void OnEnable()
+        {
+            OptionRuntime.PresentationChanged += OnPresentationChanged;
+        }
+
+        private void OnDisable()
+        {
+            OptionRuntime.PresentationChanged -= OnPresentationChanged;
+            rebuildPending = false;
+        }
+
+        private void OnPresentationChanged(string owner, string section, string key)
+        {
+            rebuildPending = true;
+        }
+
+        private void Update()
+        {
+            if (!rebuildPending) return;
+            rebuildPending = false;
+            if (transform is RectTransform root) Rebuild(root);
+        }
+
         public void Rebuild(RectTransform root)
         {
             for (int i = root.childCount - 1; i >= 0; i--)
@@ -424,7 +449,8 @@ internal static class OptionPageRuntime
             // 右侧配置项无框滚动详情面板
             float rightLeft = SidebarWidth + PaneGap;
             float rightWidth = pageWidth - rightLeft;
-            var rows = BuildRowsForGroup(activeGroup);
+            float rowWidth = rightWidth - 18f;
+            var rows = BuildRowsForGroup(activeGroup, rowWidth);
             float rightContentHeight = Math.Max(bodyHeight, rows.Sum(row => row.Height) + Math.Max(0, rows.Count - 1) * 4f + 20f);
             var detailContent = UiPageLayout.CreateScrollableArea(
                 root,
@@ -436,7 +462,6 @@ internal static class OptionPageRuntime
                 rightContentHeight);
 
             float y = 4f;
-            float rowWidth = rightWidth - 18f;
             for (int i = 0; i < rows.Count; i++)
             {
                 var row = rows[i];
@@ -504,7 +529,7 @@ internal static class OptionPageRuntime
                 .ToList();
         }
 
-        private static List<PageRow> BuildRowsForGroup(ModOptionGroup group)
+        private static List<PageRow> BuildRowsForGroup(ModOptionGroup group, float rowWidth)
         {
             var rows = new List<PageRow>();
             if (group.ModKey == DSPCorePlugin.PluginGuid) rows.Add(new LayoutExportRow());
@@ -520,7 +545,9 @@ internal static class OptionPageRuntime
                         continue;
                     }
 
-                    float rowHeight = RowHeight + (OptionRuntime.ResolveTooltip(option) != null ? TooltipLineHeight : 0f);
+                    float labelWidth = Math.Max(140f, Math.Min(LabelWidth, rowWidth - ControlWidth - (option.CanReset ? ResetWidth + 24f : 16f)));
+                    float tooltipHeight = OptionRuntime.ResolveTooltipHeight(option, labelWidth, UiPageLayout.HintFontSize, TooltipLineHeight);
+                    float rowHeight = RowHeight + tooltipHeight;
                     rows.Add(new OptionRow(option, rowHeight));
                 }
             }
@@ -657,8 +684,9 @@ internal static class OptionPageRuntime
             if (tooltip != null)
             {
                 tooltip = ModResources.Translate(tooltip, fallback: tooltip);
+                float tooltipHeight = Math.Max(TooltipLineHeight, RowHeightValue - RowHeight);
                 UiPageLayout.AddCenteredText(parent, tooltip, UiPageLayout.HintFontSize, UiTextTone.Muted,
-                    TextAnchor.MiddleLeft, 12f, y + RowHeight - 4f, Math.Max(140f, labelW), TooltipLineHeight, "dspcore-option-tooltip", wrap: true);
+                    TextAnchor.MiddleLeft, 12f, y + RowHeight - 4f, Math.Max(140f, labelW), tooltipHeight, "dspcore-option-tooltip", wrap: true);
             }
 
             BuildControl(parent, y + RowHeight * 0.5f, width);
@@ -749,7 +777,9 @@ internal static class OptionPageRuntime
         private void BuildRange(RectTransform parent, float controlX, float middleY, bool editable)
         {
             var minimum = Option.Minimum.GetValueOrDefault();
-            var maximum = Math.Max(minimum, Option.Maximum.GetValueOrDefault());
+            var maximum = Option.Maximum.GetValueOrDefault();
+            if (!IsFinite(minimum)) minimum = 0f;
+            if (!IsFinite(maximum) || maximum < minimum) maximum = minimum;
             var value = ReadRangeValue(Option, minimum, maximum);
             var fallbackFormat = Option.Kind == OptionValueKind.IntRange ? "F0" : "0.###";
             var labelFormat = OptionRuntime.ResolveFormat(Option, fallbackFormat);
@@ -761,24 +791,34 @@ internal static class OptionPageRuntime
                 return;
             }
 
+            bool updatingRange = false;
             slider.OnValueChanged += () =>
             {
-                var stepped = ApplyStep(slider.Value, Option.Step.GetValueOrDefault(), minimum, maximum);
-                if (!Mathf.Approximately(stepped, slider.Value))
+                if (updatingRange) return;
+                updatingRange = true;
+                try
                 {
-                    slider.Value = stepped;
-                }
+                    var stepped = ApplyStep(slider.Value, Option.Step.GetValueOrDefault(), minimum, maximum);
+                    if (!Mathf.Approximately(stepped, slider.Value))
+                    {
+                        slider.Value = stepped;
+                    }
 
-                if (Option.Kind == OptionValueKind.IntRange)
+                    if (Option.Kind == OptionValueKind.IntRange)
+                    {
+                        var text = Mathf.RoundToInt(stepped).ToString(CultureInfo.InvariantCulture);
+                        SetPendingValue(Option, text);
+                        slider.SetLabelText(OptionRuntime.FormatNumber(Option, Mathf.RoundToInt(stepped), fallbackFormat));
+                        return;
+                    }
+
+                    SetPendingValue(Option, stepped.ToString(CultureInfo.InvariantCulture));
+                    slider.SetLabelText(OptionRuntime.FormatNumber(Option, stepped, fallbackFormat));
+                }
+                finally
                 {
-                    var text = Mathf.RoundToInt(stepped).ToString(CultureInfo.InvariantCulture);
-                    SetPendingValue(Option, text);
-                    slider.SetLabelText(OptionRuntime.FormatNumber(Option, Mathf.RoundToInt(stepped), fallbackFormat));
-                    return;
+                    updatingRange = false;
                 }
-
-                SetPendingValue(Option, stepped.ToString(CultureInfo.InvariantCulture));
-                slider.SetLabelText(OptionRuntime.FormatNumber(Option, stepped, fallbackFormat));
             };
         }
     }
@@ -854,20 +894,42 @@ internal static class OptionPageRuntime
         button.button.onClick.AddListener(onClick);
     }
 
+    private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
+    private static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
+
+    private static bool TryParseFiniteFloat(string value)
+    {
+        return float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) && IsFinite(parsed);
+    }
+
+    private static bool TryParseFiniteDouble(string value)
+    {
+        return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) && IsFinite(parsed);
+    }
+
     private static float ReadRangeValue(OptionDescriptor option, float minimum, float maximum)
     {
         var text = GetPendingValue(option);
-        if (!float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+        if (!TryParseFiniteFloat(text))
+        {
+            if (!TryParseFiniteFloat(option.DefaultValue))
+            {
+                return minimum;
+            }
+        }
+
+        float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value);
+        if (!IsFinite(value))
         {
             float.TryParse(option.DefaultValue, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
         }
-
-        return Math.Min(maximum, Math.Max(minimum, value));
+        return Math.Min(maximum, Math.Max(minimum, IsFinite(value) ? value : minimum));
     }
 
     private static float ApplyStep(float value, float step, float minimum, float maximum)
     {
-        if (step > 0f)
+        if (!IsFinite(value)) value = minimum;
+        if (IsFinite(step) && step > 0f)
         {
             value = minimum + Mathf.Round((value - minimum) / step) * step;
         }
@@ -879,9 +941,9 @@ internal static class OptionPageRuntime
     {
         return kind switch
         {
-            OptionValueKind.Int => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out _),
-            OptionValueKind.Float => float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _),
-            OptionValueKind.Double => double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _),
+            OptionValueKind.Int or OptionValueKind.IntRange => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out _),
+            OptionValueKind.Float or OptionValueKind.FloatRange => TryParseFiniteFloat(value),
+            OptionValueKind.Double or OptionValueKind.DoubleRange => TryParseFiniteDouble(value),
             _ => true
         };
     }

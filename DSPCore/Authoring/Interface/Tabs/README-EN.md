@@ -6,7 +6,7 @@ The Tabs block lets a mod declare custom pages and receive a `TabSlot` that can 
 
 - You do not need to allocate custom tab values yourself or coordinate page-number conflicts across mods.
 - You do not need to clone vanilla category buttons, calculate button positions, or hook each window creation flow yourself.
-- Multiple mods can send tab declarations to one `TabRegistry`; DSPCore keeps one stable `TabSlot` for each stable `Id`.
+- Multiple mods can send tab declarations to one `TabRegistry`; tab identity is the pair of `OwnerModGuid` and `Id`, so different mods using the same `Id` receive separate slots, while a repeated declaration from the same mod and `Id` replaces the descriptor and keeps its `TabSlot`.
 - Tab icons can reference Icons by icon id, and tab titles can use DSP localization keys.
 - DSPCore routes tab clicks back through the vanilla `OnTypeButtonClick` flow so button state and vanilla category behavior stay aligned.
 
@@ -25,6 +25,14 @@ Keep `Id` stable. `OwnerModGuid` identifies ownership. `Title` is normally a loc
 
 `CoreTabDescriptor` can still be passed directly to `Tabs.AddTab(...)` for batch construction, configuration-driven registration, or advanced flows that need to keep descriptor objects.
 
+## Capability: Register A Tab Through ModContext
+
+`ModContext.AddTab(id, titleKey, iconIdOrAssetPath, order)` uses the context `Guid` as the tab owner. The third argument may be a registered icon id, a virtual asset path such as `Assets/...`, or a local image file path; swapped title and icon arguments are corrected when one side is an icon reference. Virtual asset paths register an icon with `VirtualPath` directly and are not resolved as local PNG files; only local image paths use the resource pack file-icon entry. A blank `id`, null title, or null icon argument throws an argument exception instead of causing a runtime null reference.
+
+```csharp
+mod.AddTab("example-machines", "ExampleMachines", "Assets/Icons/example-machines.png", order: 100);
+```
+
 ## Capability: Put Items Or Recipe Proto Objects Into Page Cells
 
 `GridIndex` is the native game cell field on `ItemProto` and `RecipeProto`. When creating an item or recipe, generate the `GridIndex` from a `TabSlot`, row, and cell index:
@@ -42,10 +50,11 @@ itemProto.GridIndex = ProtoRegistration.GetGridIndex(tab: 1, row: 2, index: 3);
 
 ## What DSPCore Does After The Call
 
-- Registration stores descriptors by `Id`; if the same `Id` is registered more than once, the later declaration replaces the earlier one but keeps the previously assigned `TabSlot`.
-- New ids receive the next DSPCore custom `TabSlot`.
-- When creating buttons, DSPCore orders tabs by `Order` and then `Id`; display order does not change the assigned `TabSlot` value.
+- Registration stores descriptors by `OwnerModGuid` + `Id`; a later declaration from the same mod and `Id` replaces the earlier descriptor while keeping its `TabSlot`, and different mods may reuse the same `Id` with separate slots. Invalid descriptors (null, blank `Id`, or blank owner GUID) throw an argument exception at the registry entry without changing the existing snapshot.
+- A new `OwnerModGuid` + `Id` receives the next DSPCore custom `TabSlot`. A short `TryGetSlot` id succeeds only when unique; when mods share a short id, query it with the `ownerModGuid:id` unique identifier.
+- When creating buttons, DSPCore orders tabs by `Order`, `Id`, and owner mod GUID; display order does not change the assigned `TabSlot` value.
 - When `UIItemPicker`, `UIRecipePicker`, `UIReplicatorWindow`, `UISignalPicker`, or `UISignalTagPicker` is created, DSPCore clones the vanilla type button and creates one extra button for each declaration.
+- The tab registry exposes a version; already created pickers refresh their buttons, titles, and icons on the next frame after a late tab registration or replacement, without reopening the window.
 - The button title uses `.Translate()`. If `IconId` resolves through Icons, DSPCore applies the resolved sprite to the button image.
 - When a custom tab is clicked, DSPCore calls the window's vanilla `OnTypeButtonClick` and refreshes button interactability when selection changes.
 

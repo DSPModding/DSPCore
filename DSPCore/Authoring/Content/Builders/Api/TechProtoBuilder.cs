@@ -104,28 +104,38 @@ public sealed class TechProtoBuilder
     }
 
     /// <summary>按编号追加有连线的前置科技。Adds a linked prerequisite by ID.</summary>
-    public TechProtoBuilder PreTech(int techId) => Add(preTechs, techId, null);
+    public TechProtoBuilder PreTech(int techId) => Add(preTechs, ValidateId(techId, nameof(techId)), null);
 
     /// <summary>按稳定键追加有连线的前置科技。Adds a linked prerequisite by stable key.</summary>
-    public TechProtoBuilder PreTech(string techKeyOrQualifiedKey) => Add(preTechs, 0, techKeyOrQualifiedKey);
+    public TechProtoBuilder PreTech(string techKeyOrQualifiedKey) => Add(preTechs, 0, ValidateKey(techKeyOrQualifiedKey, nameof(techKeyOrQualifiedKey)));
 
     /// <summary>按编号追加无连线的隐式前置科技。Adds an implicit prerequisite without a tree connection by ID.</summary>
-    public TechProtoBuilder PreTechImplicit(int techId) => Add(implicitTechs, techId, null);
+    public TechProtoBuilder PreTechImplicit(int techId) => Add(implicitTechs, ValidateId(techId, nameof(techId)), null);
 
     /// <summary>按稳定键追加隐式前置科技。Adds an implicit prerequisite by stable key.</summary>
-    public TechProtoBuilder PreTechImplicit(string techKeyOrQualifiedKey) => Add(implicitTechs, 0, techKeyOrQualifiedKey);
+    public TechProtoBuilder PreTechImplicit(string techKeyOrQualifiedKey) => Add(implicitTechs, 0, ValidateKey(techKeyOrQualifiedKey, nameof(techKeyOrQualifiedKey)));
 
     /// <summary>按编号追加原版隐藏科技的显示条件物品。Adds an item ID to vanilla hidden-tech visibility requirements.</summary>
-    public TechProtoBuilder PreItem(int itemId) => Add(preItems, itemId, null);
+    public TechProtoBuilder PreItem(int itemId) => Add(preItems, ValidateId(itemId, nameof(itemId)), null);
 
     /// <summary>按稳定键追加原版隐藏科技的显示条件物品。Adds a stable item key to vanilla hidden-tech visibility requirements.</summary>
-    public TechProtoBuilder PreItem(string itemKeyOrQualifiedKey) => Add(preItems, 0, itemKeyOrQualifiedKey);
+    public TechProtoBuilder PreItem(string itemKeyOrQualifiedKey) => Add(preItems, 0, ValidateKey(itemKeyOrQualifiedKey, nameof(itemKeyOrQualifiedKey)));
 
     /// <summary>按编号追加消耗，基础数量为 HashNeeded * ItemPoints / 3600。Adds a cost by ID with base quantity HashNeeded * ItemPoints / 3600.</summary>
-    public TechProtoBuilder CostItem(int itemId, int itemPoints) => Add(costs, itemId, null, itemPoints);
+    public TechProtoBuilder CostItem(int itemId, int itemPoints)
+    {
+        ValidateId(itemId, nameof(itemId));
+        ValidatePositive(itemPoints, nameof(itemPoints));
+        return Add(costs, itemId, null, itemPoints);
+    }
 
     /// <summary>按稳定键追加消耗，基础数量为 HashNeeded * ItemPoints / 3600。Adds a cost by stable key with base quantity HashNeeded * ItemPoints / 3600.</summary>
-    public TechProtoBuilder CostItem(string itemKeyOrQualifiedKey, int itemPoints) => Add(costs, 0, itemKeyOrQualifiedKey, itemPoints);
+    public TechProtoBuilder CostItem(string itemKeyOrQualifiedKey, int itemPoints)
+    {
+        ValidateKey(itemKeyOrQualifiedKey, nameof(itemKeyOrQualifiedKey));
+        ValidatePositive(itemPoints, nameof(itemPoints));
+        return Add(costs, 0, itemKeyOrQualifiedKey, itemPoints);
+    }
 
     /// <summary>按编号追加矩阵消耗。Adds a matrix cost by ID.</summary>
     public TechProtoBuilder Matrix(int itemId, int points) => CostItem(itemId, points);
@@ -134,10 +144,10 @@ public sealed class TechProtoBuilder
     public TechProtoBuilder Matrix(string itemKeyOrQualifiedKey, int points) => CostItem(itemKeyOrQualifiedKey, points);
 
     /// <summary>按编号追加解锁配方。Adds an unlocked recipe by ID.</summary>
-    public TechProtoBuilder UnlockRecipe(int recipeId) => Add(unlockRecipes, recipeId, null);
+    public TechProtoBuilder UnlockRecipe(int recipeId) => Add(unlockRecipes, ValidateId(recipeId, nameof(recipeId)), null);
 
     /// <summary>按稳定键追加解锁配方。Adds an unlocked recipe by stable key.</summary>
-    public TechProtoBuilder UnlockRecipe(string recipeKeyOrQualifiedKey) => Add(unlockRecipes, 0, recipeKeyOrQualifiedKey);
+    public TechProtoBuilder UnlockRecipe(string recipeKeyOrQualifiedKey) => Add(unlockRecipes, 0, ValidateKey(recipeKeyOrQualifiedKey, nameof(recipeKeyOrQualifiedKey)));
 
     /// <summary>
     /// 设置科技树面板坐标位置。
@@ -188,7 +198,7 @@ public sealed class TechProtoBuilder
 
     private TechProtoBuilder BindIcon(string path, string? fallbackIconId, string? virtualPath = null)
     {
-        if (virtualPath != null && VirtualIcons.TryGet(virtualPath, out _)) Proto.IconPath = virtualPath;
+        VirtualIcons.AssignIconPath(Proto, virtualPath);
         Icons.Register(new IconDescriptor(ownerModGuid + ".icon.tech." + stableKey, ownerModGuid, path, fallbackIconId, ProtoKind.Tech, Proto.ID)
         {
             TargetProtoIdResolver = () => Proto.ID,
@@ -222,7 +232,24 @@ public sealed class TechProtoBuilder
     /// </summary>
     public static implicit operator TechProto(TechProtoBuilder builder)
     {
-        return builder.Proto;
+        return builder?.Proto!;
+    }
+
+    private static int ValidateId(int id, string paramName)
+    {
+        if (id <= 0) throw new ArgumentOutOfRangeException(paramName, "Technologies, items and recipes require a positive ID.");
+        return id;
+    }
+
+    private static string ValidateKey(string key, string paramName)
+    {
+        if (string.IsNullOrWhiteSpace(key)) throw new ArgumentException("A stable key is required.", paramName);
+        return key;
+    }
+
+    private static void ValidatePositive(int value, string paramName)
+    {
+        if (value <= 0) throw new ArgumentOutOfRangeException(paramName, "Value must be positive.");
     }
 
     private TechProtoBuilder Add(References field, int id, string? key, int points = 0)

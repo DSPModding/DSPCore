@@ -37,6 +37,7 @@ internal static partial class Program
             Equal(9000, buffer.Length, "large jump");
         });
         Run("Recipe power and overflow", RecipeProjectionTests);
+        Run("Recipe projection regressions", RecipeProjectionRegressions);
         Run("New games and birth points", NewGameTests);
         Run("Research matrices", MatrixTests);
         Run("Matrix registry conflicts", MatrixRegistryConflictTests);
@@ -169,6 +170,8 @@ internal static partial class Program
         Run("Feature and module declaration ordering, reentry, failure and late registration", FeatureAndModuleRegistries);
         Run("Deferred chaining order for Icons and BuildBar", DeferredChainingForIconsAndBuildBar);
         Run("Fluent Proto builders with cross-mod string references", FluentBuildersWithCrossModStringReferences);
+        Run("Option entry isolation, non-finite guards and presentation", OptionInteractionTests);
+        Run("Builder declaration boundaries", BuilderDeclarationBoundaryTests.Run);
         Run("Reactive OptionEntry and AutoSave collections", ReactiveOptionsAndAutoSaveCollections);
         Run("Sidecar load failure, range isolation, and deletion", SidecarLoadFailures);
         Run("Load completion after BeforeLoad", LoadCompletion);
@@ -206,6 +209,7 @@ internal static partial class Program
         Run("Veins, PlanetThemes, EAmmoType and TechTree prerequisite/refresh hooks", VeinsPlanetThemesAmmoTypesAndTechHooks);
         Run("IconSet dynamic atlas expansion, LZ4 codec, DXBC patcher and UnityFS builder", IconSetAtlasExpansionAndDxbcPatching);
         Run("Button clone cleanup and fatal window buttons", ButtonCloneAndErrorWindowTests);
+        Run("Tab identity, ModContext guards and key bind validation", TabContextBoundaryTests.Run);
 
         if (Failures.Count == 0)
         {

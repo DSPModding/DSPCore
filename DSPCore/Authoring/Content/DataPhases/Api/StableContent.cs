@@ -52,7 +52,9 @@ public sealed partial class ProtoPhaseContext
     /// <summary>按稳定键给建筑绑定独立模型。Binds a separate model to a building by stable key.</summary>
     public ModelProto AddBuildingModel(ItemProto item, string stableKey, string prefabPath, int[] descFields, int buildIndex = 0)
     {
-        if (string.IsNullOrWhiteSpace(prefabPath)) throw new ArgumentException(nameof(prefabPath));
+        if (item == null) throw new ArgumentNullException(nameof(item));
+        if (string.IsNullOrWhiteSpace(prefabPath)) throw new ArgumentException("A prefab path is required.", nameof(prefabPath));
+        if (descFields == null) throw new ArgumentNullException(nameof(descFields));
         var model = RegisterModel(new ModelProto { Name = stableKey, PrefabPath = prefabPath }, ProtoStableId.Of(stableKey));
         return FixedProtoExtensions.BindBuilding(item, model, descFields, buildIndex);
     }

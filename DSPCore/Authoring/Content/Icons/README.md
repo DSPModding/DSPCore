@@ -89,7 +89,7 @@ Icons.FromAssetBundle(
 
 ## 虚拟路径与独立资源 DLL
 
-资源 DLL、AssetBundle 和本地 PNG 目录都能挂载成虚拟 `Resources` 路径，例如 `Assets/example/icons/machine`。挂载后可以直接设置原型的 `IconPath`，也可以把同样的路径传给物品、配方或科技构建器的 `.Icon(...)`。虚拟路径和挂载前缀按大小写不敏感匹配；只提供 `Texture2D` 的图标在查找时会包装成缓存的 `Sprite`。[挂载方法与路径规则](../../Foundation/Resources/README.md#虚拟图标路径)
+资源 DLL、AssetBundle 和本地 PNG 目录都能挂载成虚拟 `Resources` 路径，例如 `Assets/example/icons/machine`。挂载后可以直接设置原型的 `IconPath`，也可以把同样的路径传给物品、配方或科技构建器的 `.Icon(...)`。若先调用 `.Icon(...)` 再挂载对应虚拟图标，挂载完成后会回写到原型的 `IconPath`。虚拟路径和挂载前缀按大小写不敏感匹配；只提供 `Texture2D` 的图标在查找时会包装成缓存的 `Sprite`。[挂载方法与路径规则](../../Foundation/Resources/README.md#虚拟图标路径)
 
 只用 DLL 里的一张图时，可以用 `Icons.FromAssemblyFile(...)` 注册共享图标，或用 `Icons.BindAssemblyFileToProto(...)` 直接绑定目标。对单个 AssetBundle 或已加载程序集的图标，三个构建器都提供 `.IconFromAssetBundle(bundlePath, assetName)` 和 `.IconFromEmbedded(assembly, resourceName)`。
 

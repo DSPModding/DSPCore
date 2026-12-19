@@ -45,6 +45,8 @@ public sealed class RecipeProtoBuilder
     /// </summary>
     public RecipeProtoBuilder Input(int itemId, int count)
     {
+        ValidatePositive(itemId, nameof(itemId));
+        ValidatePositive(count, nameof(count));
         Insert(true, int.MaxValue, itemId, count);
         return this;
     }
@@ -55,8 +57,9 @@ public sealed class RecipeProtoBuilder
     /// </summary>
     public RecipeProtoBuilder Input(string itemKeyOrQualifiedKey, int count)
     {
+        ValidateKey(itemKeyOrQualifiedKey, nameof(itemKeyOrQualifiedKey));
+        ValidatePositive(count, nameof(count));
         AddSymbol(true, itemKeyOrQualifiedKey, count);
-
         return this;
     }
 
@@ -66,6 +69,8 @@ public sealed class RecipeProtoBuilder
     /// </summary>
     public RecipeProtoBuilder Output(int itemId, int count)
     {
+        ValidatePositive(itemId, nameof(itemId));
+        ValidatePositive(count, nameof(count));
         Insert(false, int.MaxValue, itemId, count);
         return this;
     }
@@ -76,8 +81,9 @@ public sealed class RecipeProtoBuilder
     /// </summary>
     public RecipeProtoBuilder Output(string itemKeyOrQualifiedKey, int count)
     {
+        ValidateKey(itemKeyOrQualifiedKey, nameof(itemKeyOrQualifiedKey));
+        ValidatePositive(count, nameof(count));
         AddSymbol(false, itemKeyOrQualifiedKey, count);
-
         return this;
     }
 
@@ -150,7 +156,7 @@ public sealed class RecipeProtoBuilder
 
     private RecipeProtoBuilder BindIcon(string path, string? fallbackIconId, string? virtualPath = null)
     {
-        if (virtualPath != null && VirtualIcons.TryGet(virtualPath, out _)) Proto.IconPath = virtualPath;
+        VirtualIcons.AssignIconPath(Proto, virtualPath);
         Icons.Register(new IconDescriptor(ownerModGuid + ".icon.recipe." + stableKey, ownerModGuid, path, fallbackIconId, ProtoKind.Recipe, Proto.ID)
         {
             TargetProtoIdResolver = () => Proto.ID,
@@ -230,7 +236,7 @@ public sealed class RecipeProtoBuilder
     /// </summary>
     public static implicit operator RecipeProto(RecipeProtoBuilder builder)
     {
-        return builder.Proto;
+        return builder?.Proto!;
     }
 
     private void AddSymbol(bool input, string key, int count)
@@ -256,6 +262,16 @@ public sealed class RecipeProtoBuilder
                 DspCore.Logger?.LogWarning($"Recipe {QualifiedKey} could not resolve item '{entry.Key}'.");
         }
         pending.Clear();
+    }
+
+    private static void ValidatePositive(int value, string paramName)
+    {
+        if (value <= 0) throw new ArgumentOutOfRangeException(paramName, "Value must be positive.");
+    }
+
+    private static void ValidateKey(string key, string paramName)
+    {
+        if (string.IsNullOrWhiteSpace(key)) throw new ArgumentException("A stable item key is required.", paramName);
     }
 
     private void Insert(bool input, int index, int id, int count)

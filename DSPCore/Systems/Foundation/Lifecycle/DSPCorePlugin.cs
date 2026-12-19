@@ -125,6 +125,7 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
     private void Update()
     {
         KeyBindRuntime.Update();
+        TabRuntime.Update();
         PickerRuntime.Update();
         MultiplayerRuntime.Update();
         Lifecycle.RaiseUpdate();

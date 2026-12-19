@@ -11,4 +11,8 @@ DataPhases 负责作者侧四阶段生命周期：`Data`、`DataUpdates`、`Data
 
 `ProtoPhaseContext.RegisterItem(ItemProto)`、`RegisterRecipe(RecipeProto)`、`RegisterTech(TechProto)` 和 `RegisterTutorial(TutorialProto)` 会返回传入的原对象，便于在阶段回调内继续链式设置图标、建造栏或其他作者侧元数据。`object` 版本继续作为低层兼容入口保留。
 
+固定编号声明会在登记前校验参数，失败时不登记原型、不占用稳定模型编号：`data` 不能为 `null`；`AddItem` 要求 `stackSize` 大于 0；`AddBuildingModel` 要求 `item`、非空 `prefabPath` 和 `descFields` 均有效，并在分配模型前完成校验；`AddRecipe` 要求输入与产物数组非 null、非空、长度匹配，`ticks` 以及全部物品 ID 和数量均为正，并复制传入数组；`AddTech` 要求数组非 null、`items` 与 `points` 非空且长度一致、`hashes` 非负、全部点数与引用 ID 为正，并复制传入数组。
+
+`StableContent.AddBuildingModel(item, stableKey, prefabPath, descFields, buildIndex)`（按稳定键给建筑绑定独立模型）同样要求 `item` 非 null、非空 `prefabPath` 和 `descFields` 非 null。
+
 具体 proto 类型注册应优先看 Items、Recipes、Techs、Tutorials；跨模组读取和修改看 ProtoAccess；底层兼容和聚合入口仍保留在 ProtoRegistration。

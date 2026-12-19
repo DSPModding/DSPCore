@@ -35,6 +35,7 @@ internal static class RecipeTypeRuntime
                     continue;
                 }
 
+                RecipeProjectionRuntime.RecordBaseRecipeType(recipe, recipe.Type);
                 recipe.Type = recipeType;
                 if (!RecipeToTypes.TryGetValue(recipeId, out var descriptors))
                 {
@@ -144,6 +145,16 @@ internal static class RecipeTypeRuntime
     {
         var factory = scopedFactory ?? ResolveFactoryBySignPool(signPool) ?? GameMain.localPlanet?.factory;
         return CanAssemblerUseRecipe(assemblerEntityId, recipeId, factory);
+    }
+
+    internal static bool CanPasteRecipe(BuildingParameters parameters, int objectId, PlanetFactory? factory)
+    {
+        if (objectId <= 0 || parameters.recipeId <= 0 || parameters.type != BuildingType.Assembler)
+        {
+            return true;
+        }
+
+        return CanAssemblerUseRecipe(objectId, parameters.recipeId, factory);
     }
 
     public static bool TryGetRecipeType(int recipeId, out RecipeTypeDescriptor descriptor)
@@ -286,6 +297,20 @@ internal static class RecipeTypeRuntimePatches
     private static IEnumerable<CodeInstruction> MatchAssemblerRecipes(IEnumerable<CodeInstruction> instructions)
     {
         return RecipeTypeRuntime.PatchBuildingParameterRecipeChecks(instructions);
+    }
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.PasteToFactoryObject))]
+    internal static bool BeforePasteToFactoryObjectRecipe(ref BuildingParameters __instance, int objectId, PlanetFactory factory)
+    {
+        return RecipeTypeRuntime.CanPasteRecipe(__instance, objectId, factory);
+    }
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.CanPasteToFactoryObject))]
+    internal static bool BeforeCanPasteToFactoryObjectRecipe(ref BuildingParameters __instance, int objectId, PlanetFactory factory)
+    {
+        return RecipeTypeRuntime.CanPasteRecipe(__instance, objectId, factory);
     }
 
     [HarmonyPrefix]

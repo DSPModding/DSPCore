@@ -60,6 +60,7 @@ try {
         Write-Output "[PASS] $member field"
     }
     Assert-IL 'Power node scratch buffer' (Get-MethodIL PowerSystem line_arragement_for_add_node) 'System.Int32\[\] PowerSystem::tmp_state.*ldc.i4 2048.*Array::Clear.*Node::conns'
+    Assert-IL 'Extra cycle resumes with a store target and decrements extra time' (Get-MethodIL AssemblerComponent InternalUpdate) 'RecipeExecuteData::products.*ldarg.0\n[^\n]+ldarg.0\n[^\n]+ldfld .*::extraCycleCount\n[^\n]+ldc.i4.1\n[^\n]+add\n[^\n]+stfld .*::extraCycleCount.*sub\n[^\n]+stfld .*::extraTime'
     Assert-IL 'Assembler overflow branch and accounting exit' (Get-MethodIL AssemblerComponent InternalUpdate) 'recipeType\n[^\n]*ldc.i4.3\n[^\n]*bne.un.*Monitor::Exit.*ldarg.0\n[^\n]*ldc.i4.0\n[^\n]*stfld .*::extraSpeed'
     Assert-IL 'Recipe description getter' (Get-MethodIL UIItemTip SetTip) 'RecipeProto::get_description'
     Assert-IL 'Recipe entry vanilla cap' (Get-MethodIL UIRecipeEntry SetRecipe) 'RecipeProto::Results.*ldc.i4.7.*RecipeProto::Items.*ldc.i4.7'
@@ -327,6 +328,7 @@ $read = [HarmonyLib.PatchProcessor].GetMethod('GetOriginalInstructions', [type[]
 # Run the real simulation transforms and verify call counts and branch targets without patching Unity.
 $simulation = @(
     'AssemblerComponent InternalUpdate RecipeProjectionPatches InternalUpdateTranspiler ProduceProducts 1',
+    'AssemblerComponent InternalUpdate RecipeProjectionPatches InternalUpdateTranspiler ProduceExtraProducts 1',
     'InserterComponent InternalUpdate RecipeSlotRuntimePatches InserterInternalUpdateTranspiler HasNeedFromSlot5 3',
     'InserterComponent InternalUpdate_Bidirectional RecipeSlotRuntimePatches InserterBidirectionalTranspiler HasNeedFromSlot5 3',
     'InserterComponent InternalUpdateNoAnim RecipeSlotRuntimePatches InserterNoAnimTranspiler HasNeedFromSlot5 3',
@@ -389,6 +391,16 @@ foreach ($spec in $simulation) {
     foreach ($label in $originalLabels) { if (!$labels.Contains($label)) { throw "Lost label in $class.$name" } }
     foreach ($op in $out) {
         if ($op.operand -is [Reflection.Emit.Label] -and !$labels.Contains($op.operand)) { throw "Missing branch in $class.$name" }
+    }
+    if ($call -eq 'ProduceExtraProducts') {
+        $site = $out | Where-Object { $_.opcode.Name -eq 'call' -and $_.operand.Name -eq $call }
+        $branch = $out[[array]::IndexOf($out, $site) + 1]
+        if ($branch.opcode.Name -ne 'brtrue') { throw 'Extra product accounting must branch on success' }
+        $resume = $out | Where-Object { $_.labels.Contains($branch.operand) }
+        $i = [array]::IndexOf($out, $resume)
+        if ($i -lt 0 -or $out[$i].opcode.Name -ne 'ldarg.0' -or $out[$i+1].opcode.Name -ne 'ldarg.0' -or $out[$i+2].operand.Name -ne 'extraCycleCount') {
+            throw 'Extra production skipped the receiver needed by stfld extraCycleCount'
+        }
     }
     if ($patchType -like '*Projection' -and $class -ne 'UIStorageCountTip') {
         $filters = @($il | Where-Object { $_.opcode.Name -eq 'ldfld' -and $_.operand.Name -eq 'astroFilter' }).Count

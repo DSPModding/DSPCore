@@ -10,52 +10,139 @@ namespace DSPCore;
 /// </summary>
 public sealed class TabRegistry
 {
-    private readonly Dictionary<string, TabRegistration> tabs = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Owner, string Id), TabRegistration> tabs = new();
     private int nextCustomSlot = TabSlot.FirstCustomValue;
+    private int version;
+
+    internal int Version => version;
 
     /// <summary>
-    /// 注册一个分页。
-    /// Registers a tab.
+    /// 注册一个分页；同一模组的同一 ID 会替换描述但保留原槽位，不同模组的同名 ID 各自分配独立槽位。
+    /// Registers a tab; the same mod and id replaces the descriptor while keeping its slot, and different mods with the same id receive separate slots.
     /// </summary>
     /// <param name="descriptor">分页描述。Tab descriptor.</param>
     /// <returns>分配给该分页的槽位。Slot assigned to this tab.</returns>
     public TabSlot AddTab(CoreTabDescriptor descriptor)
     {
-        if (tabs.TryGetValue(descriptor.Id, out var existing))
+        if (descriptor == null)
         {
-            tabs[descriptor.Id] = new TabRegistration(descriptor, existing.Slot);
+            throw new ArgumentNullException(nameof(descriptor));
+        }
+
+        if (string.IsNullOrWhiteSpace(descriptor.Id))
+        {
+            throw new ArgumentException("Tab id cannot be empty.", nameof(descriptor));
+        }
+
+        if (string.IsNullOrWhiteSpace(descriptor.OwnerModGuid))
+        {
+            throw new ArgumentException("Tab owner mod GUID cannot be empty.", nameof(descriptor));
+        }
+
+        var owner = descriptor.OwnerModGuid.Trim();
+        var id = descriptor.Id.Trim();
+        var key = (owner, id);
+        if (tabs.TryGetValue(key, out var existing))
+        {
+            tabs[key] = new TabRegistration(descriptor, existing.Slot);
+            version++;
             return existing.Slot;
         }
 
         nextCustomSlot = LegacyCoexistenceRuntime.GetNextAvailableTabSlot(nextCustomSlot);
         var slot = new TabSlot(nextCustomSlot++);
-        tabs[descriptor.Id] = new TabRegistration(descriptor, slot);
-        LegacyCoexistenceRuntime.ReserveTabSlotInCommonApi(descriptor.Id, slot.Value);
+        tabs[key] = new TabRegistration(descriptor, slot);
+        LegacyCoexistenceRuntime.ReserveTabSlotInCommonApi(owner + ":" + id, slot.Value);
+        version++;
         return slot;
     }
 
     /// <summary>
-    /// 尝试获取已注册分页的槽位。
-    /// Tries to get the slot assigned to a registered tab.
+    /// 尝试获取已注册分页的槽位；传入短 ID 时仅在唯一匹配时成功，重复短 ID 可使用 <c>ownerModGuid:id</c> 唯一标识查找。
+    /// Tries to get the slot assigned to a registered tab; a short id succeeds only when unique, while duplicated short ids can be resolved with the <c>ownerModGuid:id</c> unique identifier.
     /// </summary>
-    /// <param name="id">分页 ID。Tab id.</param>
+    /// <param name="id">分页 ID 或 <c>ownerModGuid:id</c> 唯一标识。Tab id or <c>ownerModGuid:id</c> unique identifier.</param>
     /// <param name="slot">分页槽位。Tab slot.</param>
-    /// <returns>找到时为 true。True when the tab exists.</returns>
+    /// <returns>找到唯一匹配时返回 true。True when a unique match is found.</returns>
     public bool TryGetSlot(string id, out TabSlot slot)
     {
-        if (tabs.TryGetValue(id, out var registration))
+        slot = default;
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            return false;
+        }
+
+        var trimmed = id.Trim();
+        TabRegistration? match = null;
+        var shortMatchCount = 0;
+        foreach (var registration in tabs.Values)
+        {
+            if (!string.Equals(registration.Descriptor.Id.Trim(), trimmed, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            match = registration;
+            shortMatchCount++;
+        }
+
+        if (shortMatchCount == 1)
+        {
+            slot = match.GetValueOrDefault().Slot;
+            return true;
+        }
+
+        if (shortMatchCount > 1)
+        {
+            return false;
+        }
+
+        foreach (var registration in tabs.Values)
+        {
+            var owner = registration.Descriptor.OwnerModGuid.Trim();
+            var shortId = registration.Descriptor.Id.Trim();
+            if (!string.Equals(owner + ":" + shortId, trimmed, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (match != null)
+            {
+                return false;
+            }
+
+            match = registration;
+        }
+
+        if (match == null)
+        {
+            return false;
+        }
+
+        slot = match.GetValueOrDefault().Slot;
+        return true;
+    }
+
+    internal bool TryGetSlot(string ownerModGuid, string id, out TabSlot slot)
+    {
+        slot = default;
+        if (string.IsNullOrWhiteSpace(ownerModGuid) || string.IsNullOrWhiteSpace(id))
+        {
+            return false;
+        }
+
+        if (tabs.TryGetValue((ownerModGuid.Trim(), id.Trim()), out var registration))
         {
             slot = registration.Slot;
             return true;
         }
 
-        slot = default;
-        return false;
+        return TryGetSlot(id, out slot);
     }
 
     /// <summary>
-    /// 获取所有分页，按排序值和 ID 排序。
-    /// Gets all tabs ordered by sort order and id.
+    /// 获取所有分页，按排序值、ID 和所属模组 GUID 排序。
+    /// Gets all tabs ordered by sort order, id, and owner mod GUID.
     /// </summary>
     /// <returns>分页描述快照。Snapshot of tab descriptors.</returns>
     public IReadOnlyList<CoreTabDescriptor> GetAll()
@@ -64,6 +151,7 @@ public sealed class TabRegistry
             .Select(item => item.Descriptor)
             .OrderBy(item => item.Order)
             .ThenBy(item => item.Id, StringComparer.Ordinal)
+            .ThenBy(item => item.OwnerModGuid, StringComparer.Ordinal)
             .ToArray();
     }
 
@@ -72,6 +160,7 @@ public sealed class TabRegistry
         return tabs.Values
             .OrderBy(item => item.Descriptor.Order)
             .ThenBy(item => item.Descriptor.Id, StringComparer.Ordinal)
+            .ThenBy(item => item.Descriptor.OwnerModGuid, StringComparer.Ordinal)
             .ToArray();
     }
 
@@ -86,5 +175,7 @@ public sealed class TabRegistry
         public CoreTabDescriptor Descriptor { get; }
 
         public TabSlot Slot { get; }
+
+        internal string UniqueId => Descriptor.OwnerModGuid.Trim() + ":" + Descriptor.Id.Trim();
     }
 }

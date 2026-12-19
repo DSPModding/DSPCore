@@ -85,6 +85,7 @@ internal static class VirtualIconRegistry
         }
 
         if (replaced != null) Release(replaced.Resources);
+        VirtualIcons.ApplyPendingIconPaths();
         return descriptor;
     }
 
@@ -138,6 +139,7 @@ internal static class VirtualIconRegistry
         }
 
         foreach (var resource in resources) Release(resource);
+        VirtualIcons.ClearPendingIconPaths();
         MountedBundleRuntime.ResetForTests();
     }
 
