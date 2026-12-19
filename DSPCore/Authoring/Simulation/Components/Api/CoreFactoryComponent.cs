@@ -50,8 +50,8 @@ public abstract class CoreFactoryComponent
     }
 
     /// <summary>
-    /// 实体移除前调用。
-    /// Called before the entity is removed.
+    /// 实体移除或存档状态清理时，组件从索引摘除后调用。
+    /// Called after detachment when the entity is removed or save state is cleared.
     /// </summary>
     public virtual void OnRemoved()
     {

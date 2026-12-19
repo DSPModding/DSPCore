@@ -60,15 +60,65 @@ internal static partial class Program
         True(Components.TryGet<SecondaryTestEntityComponent>(factory, 2, out _), "throwing predicate isolated");
         Equal(1, DspCore.Errors.Reports.Count, "predicate reported once");
 
+        Components.Register<CleanupProbe>("first", "one", itemId: 103);
+        Components.Register<CleanupPeer>("second", "two", itemId: 103);
+        var other = CreateFactory(32, 2, 103, 501);
+        EntityLifecycleRuntime.AttachComponents(other, 2, desc, 0);
+        True(Components.TryGet<CleanupProbe>(other, 2, out var first), "first mod attached");
+        True(Components.TryGet<CleanupPeer>(other, 2, out var second), "second mod attached");
+        first.DuringRemoval = () =>
+        {
+            first.Visible = Components.TryGet<CleanupPeer>(other, 2, out _);
+            EntityLifecycleRuntime.RemoveComponents(other, 2);
+            throw new InvalidOperationException("mod cleanup failure");
+        };
         SaveRuntimePatches.GameDataDestroy(new GameData());
+        Equal(0, first.Removed, "unrelated destroy does not release components");
         True(Components.TryGet<CounterComponent>(factory, 2, out _), "unrelated game teardown ignored");
         SaveRuntimePatches.GameDataDestroy(GameMain.data);
         SaveRuntimePatches.GameDataDestroy(GameMain.data);
         False(Components.TryGet<CounterComponent>(factory, 2, out _), "entity table released");
         False(PlanetSystems.TryGet<ReleasableSystem>(factory, "planet", out _), "planet table released");
+        Equal(1, first.Removed, "throwing component released exactly once");
+        Equal(1, second.Removed, "other mod released exactly once despite exception");
+        False(first.Visible, "all stale lookup slots detached before callbacks");
         Equal(1, system.FreeCount, "planet system released exactly once");
         Equal(12, ExportGalaxyLifecycleSave().Length, "galaxy and star records cleared");
+
+        EntityLifecycleRuntime.AttachComponents(other, 2, desc, 0);
+        True(Components.TryGet<CleanupProbe>(other, 2, out var leader), "reattach after teardown");
+        True(Components.TryGet<CleanupPeer>(other, 2, out var follower), "second tick participant");
+        leader.DuringUpdate = EntityLifecycleRuntime.ClearAllState;
+        leader.DuringRemoval = () => EntityLifecycleRuntime.AttachComponents(other, 2, desc, 0);
+        EntityLifecycleRuntime.Update(other, 1, true);
+        Equal(0, follower.Updates, "retired tick snapshot stops immediately");
+        Equal(1, follower.Removed, "old peer released once");
+        True(Components.TryGet<CleanupPeer>(other, 2, out var replacement) && !ReferenceEquals(follower, replacement), "reentrant replacement survives old cleanup");
+        EntityLifecycleRuntime.Update(other, 2, true);
+        Equal(1, replacement.Updates, "new tick counters survive cleanup");
+        EntityLifecycleRuntime.ClearAllState();
     }
+
+    private class CleanupProbe : CoreFactoryComponent
+    {
+        public int Removed;
+        public bool Visible;
+        public Action? DuringRemoval;
+        public Action? DuringUpdate;
+        public int Updates;
+        public override void Update(long time, bool isActive)
+        {
+            Updates++;
+            DuringUpdate?.Invoke();
+        }
+        public override void OnRemoved()
+        {
+            Removed++;
+            DuringRemoval?.Invoke();
+        }
+    }
+
+    private sealed class CleanupPeer : CleanupProbe { }
 
     private sealed class ReleasableSystem : CorePlanetSystem
     {

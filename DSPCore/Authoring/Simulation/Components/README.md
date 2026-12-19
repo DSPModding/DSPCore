@@ -8,6 +8,7 @@ Components 模块让模组把自定义逻辑挂到星球工厂里的具体实体
 - 同一实体可以承载多个稳定 ID 的 DSPCore 组件，组件状态写入 `.dspcore` sidecar。
 - 存档导入时如果星球工厂尚未加载，DSPCore 会先保留 pending 数据，并在 `GameData.GetOrCreateFactory` 后恢复。
 - DSPCore 按星球按需分配稀疏表，保持原版 `EntityData` 布局。恢复时会重新检查组件匹配条件，实体移除时会清除对应的待恢复数据，避免复用 ID 后继承旧状态。
+- 实体移除、读档重建或退出游戏时，DSPCore 先移除旧组件索引，再逐个调用 `OnRemoved()`。用它释放资源和注销订阅；某个组件抛错不会阻止其他组件清理。
 
 ## 功能：短入口注册组件
 

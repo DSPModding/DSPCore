@@ -158,10 +158,14 @@ internal static class EntityLifecycleRuntime
             return;
         }
 
-        for (var i = 0; i < removed.Length; i++)
+        foreach (var component in removed) DecrementHookCounters(GetHookFlags(component.GetType()));
+        NotifyRemoved(removed);
+    }
+
+    private static void NotifyRemoved(IEnumerable<CoreFactoryComponent> removed)
+    {
+        foreach (var component in removed)
         {
-            var component = removed[i];
-            DecrementHookCounters(GetHookFlags(component.GetType()));
             try
             {
                 component.OnRemoved();
@@ -370,7 +374,9 @@ internal static class EntityLifecycleRuntime
 
     internal static void ClearAllState()
     {
+        var retired = BucketsByPlanet.Values;
         BucketsByPlanet.Clear();
+        foreach (var bucket in retired) bucket.InvalidateSnapshots();
         lock (IndexSyncRoot)
         {
             bucketsByIndex = Array.Empty<PlanetEntityBucket?>();
@@ -386,6 +392,9 @@ internal static class EntityLifecycleRuntime
         Volatile.Write(ref activePowerCount, 0);
         Volatile.Write(ref activeUpdateCount, 0);
         Volatile.Write(ref activePostCount, 0);
+
+        // Callouts can start another session. Only touch detached buckets from here on.
+        foreach (var bucket in retired) NotifyRemoved(bucket.DetachedComponents());
     }
 
     private static CoreFactoryComponent? CreateComponent(ComponentDescriptor descriptor, PlanetFactory factory, int entityId, PrefabDesc desc, int prebuildId)
@@ -827,6 +836,17 @@ internal static class EntityLifecycleRuntime
                 return removed;
             }
         }
+
+        public void InvalidateSnapshots()
+        {
+            lock (syncRoot)
+            {
+                entitySlots = Array.Empty<object?>();
+                powerSnapshot = updateSnapshot = postSnapshot = Array.Empty<CoreFactoryComponent>();
+            }
+        }
+
+        public IEnumerable<CoreFactoryComponent> DetachedComponents() => byEntity.Values.SelectMany(group => group.Values);
 
         public CoreFactoryComponent[] GetPowerSnapshot() => powerSnapshot;
         public CoreFactoryComponent[] GetUpdateSnapshot() => updateSnapshot;
