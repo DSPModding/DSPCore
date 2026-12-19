@@ -668,30 +668,69 @@ internal static partial class Program
                 new MultiplayerPacketContext(1, SenderIsHost: true, IsLocalEcho: false)), "client dispatched AutoSync packet");
             Equal(10, clientScore, "client received synced host score");
 
+            Multiplayer.NotifySessionChanged(new(true, true, false, 1, [1, 2]));
+            AutoSyncFailuresAndReentry(transport);
+
             // SyncValue<T>
-            Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, true, false, 1, new ushort[] { 1, 2 }));
             var wave = Multiplayer.SyncValue("wave", "mod.pragmatic", 1, minIntervalSeconds: 0.05f);
-            int observedWave = 0;
-            wave.Changed += v => observedWave = v;
+            int beforeWave = transport.PacketSends.Count;
+            var observed = new List<int>();
+            wave.Changed += v =>
+            {
+                if (v == 5) wave.Value = 6;
+                if (v == 6) wave.FlushNow();
+            };
+            wave.Changed += v => { observed.Add(v); throw new InvalidOperationException("listener"); };
+            wave.Changed += v => observed.Add(10 * v);
             wave.Value = 5;
-            Equal(5, observedWave, "host local Changed fired");
-            wave.FlushNow();
+            MultiplayerPragmaticRuntime.FlushDue(System.Diagnostics.Stopwatch.GetTimestamp() + System.Diagnostics.Stopwatch.Frequency);
+            Equal(6, wave.Value, "nested update wins");
+            SequenceEqual(new[] { 6, 60 }, observed, "listeners skip stale values and survive other handlers throwing");
+            Equal(beforeWave + 1, transport.PacketSends.Count, "Changed flush is not requeued by either setter");
+            var wavePacket = transport.PacketSends.Last();
+            Equal(6, BitConverter.ToInt32(wavePacket.Payload), "nested value broadcast");
+            Multiplayer.NotifySessionChanged(new(true, false, true, 2, [1, 2]));
+            var wave7 = Multiplayer.Write(w => w.Write(7));
+            Multiplayer.DispatchPacket(wavePacket.Id, wave7, remote);
+            Multiplayer.DispatchPacket(wavePacket.Id, wave7, new(1, true, true));
+            Equal(6, wave.Value, "non-host and local echoes ignored");
+            Multiplayer.DispatchPacket(wavePacket.Id, wave7, new(1, true));
+            SequenceEqual(new[] { 6, 60, 7, 70 }, observed, "host value reaches all client listeners");
 
-            // HostCommand<int>: client invokes -> host executes -> auto marks dirty channel
-            int hostCommandTotal = 0;
+            // Check membership before the typed codec, command handler or associated sync channel runs.
+            int hostCommandTotal = 0, decoded = 0, pingActor = 0;
             var addScoreCmd = Multiplayer.RegisterHostCommand<int>(
-                "add-score",
-                "mod.pragmatic",
-                (delta, actor) => hostCommandTotal += delta + actor,
-                dirtyChannel: channel);
+                "add-score", "mod.pragmatic", (w, delta) => w.Write(delta),
+                r => { decoded++; return r.ReadInt32(); },
+                (delta, actor) => hostCommandTotal += delta + actor, channel);
+            var ping = Multiplayer.RegisterHostCommand("ping", "mod.other", actor => pingActor = actor, channel);
 
-            Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, false, true, 2, new ushort[] { 1, 2 }));
             True(addScoreCmd.Invoke(100), "client invokes HostCommand via relay");
-            Equal(1, transport.HostRelays.Count, "client sent 1 host relay");
+            True(ping.Invoke(), "client invokes parameterless command");
+            Equal(2, transport.HostRelays.Count, "one relay per command");
+            void RelayBoth(MultiplayerPacketContext context)
+            {
+                foreach (var relay in transport.HostRelays)
+                    True(Multiplayer.DispatchHostRelay(relay.Id, relay.Payload, context), "host found command");
+            }
 
-            Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, true, false, 1, new ushort[] { 1, 2 }));
-            True(Multiplayer.DispatchHostRelay(transport.HostRelays[0].Id, transport.HostRelays[0].Payload,
-                new MultiplayerPacketContext(2, SenderIsHost: false, IsLocalEcho: false)), "host executes relayed HostCommand");
+            var host = new MultiplayerSessionState(true, true, false, 1, [1, 2]);
+            Multiplayer.NotifySessionChanged(host with { Players = null! });
+            RelayBoth(remote);
+            Multiplayer.NotifySessionChanged(host);
+            RelayBoth(new(3, false));
+            RelayBoth(new(1, false));
+            RelayBoth(new(2, true));
+            RelayBoth(new(2, false, true));
+            Multiplayer.NotifySessionChanged(host with { Players = [] });
+            RelayBoth(new(0, false));
+            Equal((0, 0, 0, false), (decoded, hostCommandTotal, pingActor, channel.IsDirty), "invalid client has no command side effects");
+            RelayBoth(remote);
+            Equal((1, 102, 2), (decoded, hostCommandTotal, pingActor), "empty roster allows identified remote clients");
+            Multiplayer.NotifySessionChanged(host);
+            hostCommandTotal = pingActor = 0;
+            RelayBoth(remote);
+            Equal(2, pingActor, "host received parameterless command from member");
             Equal(102, hostCommandTotal, "host command received arg=100 and actor=2");
             True(channel.IsDirty, "HostCommand automatically marked associated AutoSyncChannel dirty");
             Multiplayer.RegisterAutoSync("score", "mod.pragmatic", _ => { }, _ => { });
@@ -702,6 +741,82 @@ internal static partial class Program
             Multiplayer.UnregisterTransport(transport);
             MultiplayerPragmaticRuntime.ResetForTests();
         }
+    }
+
+    private static void AutoSyncFailuresAndReentry(StateChangeTransport transport)
+    {
+        var host = Multiplayer.Session;
+        void RestartHost()
+        {
+            Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
+            Multiplayer.NotifySessionChanged(host);
+        }
+
+        int reports = DspCore.Errors.Reports.Count, exports = 0;
+        bool fail = true;
+        var broken = Multiplayer.RegisterAutoSync("broken", "mod.other", w =>
+        {
+            exports++;
+            if (fail) throw new InvalidDataException("snapshot");
+            w.Write(1);
+        }, _ => { }, 0);
+        broken.MarkDirty();
+        MultiplayerPragmaticRuntime.Update();
+        broken.TryFlushIfDue(long.MaxValue);
+        Equal((1, false, reports + 1), (exports, broken.IsDirty, DspCore.Errors.Reports.Count), "failed export is reported once without retry");
+        False(broken.SyncToPlayer(2), "targeted export failure isolated");
+        fail = false;
+        transport.ThrowOnTarget = true;
+        False(broken.SyncToPlayer(2), "targeted transport failure isolated");
+        Equal(reports + 3, DspCore.Errors.Reports.Count, "each targeted failure reported once");
+        transport.ThrowOnTarget = false;
+        broken.MarkDirty();
+        True(broken.SyncToPlayer(2) && broken.IsDirty, "targeted recovery does not consume pending broadcast");
+        True(broken.FlushNow(), "explicit retry after exporter recovers");
+
+        int calls = 0, sent = transport.PacketSends.Count;
+        bool nested = false;
+        AutoSyncChannel? reentrant = null;
+        reentrant = Multiplayer.RegisterAutoSync("nested", "mod.pragmatic", w =>
+        {
+            w.Write(++calls);
+            if (calls != 1) return;
+            reentrant!.MarkDirty();
+            nested = reentrant.FlushNow();
+        }, _ => { });
+        True(reentrant.FlushNow(), "outer send accepted");
+        Equal((false, 1, true, sent + 1), (nested, calls, reentrant.IsDirty, transport.PacketSends.Count), "nested flush cannot consume a new dirty mark");
+        False(reentrant.TryFlushIfDue(long.MaxValue), "deferred mark sent once");
+        Equal(2, BitConverter.ToInt32(transport.PacketSends.Last().Payload), "next broadcast contains latest snapshot");
+
+        var switching = Multiplayer.RegisterAutoSync("restart", "mod.pragmatic", _ => RestartHost(), _ => { });
+        False(switching.FlushNow() || switching.SyncToPlayer(2), "do not send old snapshot into restarted host session");
+        transport.BeforeReject = RestartHost;
+        transport.RejectPackets = true;
+        False(broken.FlushNow() || broken.IsDirty, "old send rejection cannot requeue in a new host session");
+        transport.RejectPackets = false;
+        transport.BeforeReject = null;
+
+        Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
+        Multiplayer.NotifySessionChanged(host with { LocalPlayerId = 0 });
+        broken.MarkDirty();
+        Multiplayer.NotifySessionChanged(host);
+        Multiplayer.NotifySessionChanged(host with { Players = [1, 2, 3] });
+        True(broken.IsDirty, "assigning initial identity and roster refresh preserve pending work");
+        Multiplayer.NotifySessionChanged(host with { LocalPlayerId = 3 });
+        bool staleIdentity = broken.IsDirty;
+        broken.MarkDirty();
+        var replacement = new StateChangeTransport();
+        Multiplayer.RegisterTransport(replacement);
+        bool staleTransport = broken.IsDirty;
+        Multiplayer.RegisterTransport(transport);
+        Multiplayer.NotifySessionChanged(host);
+        Equal((false, false), (staleIdentity, staleTransport), "changed host identity or transport clears pending work");
+
+        foreach (float interval in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity, float.MaxValue })
+            Reject<ArgumentOutOfRangeException>(() => Multiplayer.RegisterAutoSync("broken", "mod.other", _ => { }, _ => { }, interval));
+        Reject<ArgumentOutOfRangeException>(() => Multiplayer.SyncValue("invalid", "mod.other", 0, float.NaN));
+        True(broken.FlushNow(), "invalid interval cannot retire the existing channel");
     }
 
     private static void VeinsPlanetThemesAmmoTypesAndTechHooks()
@@ -778,6 +893,8 @@ internal static partial class Program
     private sealed class StateChangeTransport : IMultiplayerSessionTransport
     {
         public bool RejectPackets;
+        public Action? BeforeReject;
+        public bool ThrowOnTarget;
         public readonly List<(string Id, byte[] Payload)> PacketSends = new();
         public readonly List<(string Id, byte[] Payload)> HostRelays = new();
         public readonly List<(ushort PlayerId, string Id, byte[] Payload)> TargetedSends = new();
@@ -789,7 +906,11 @@ internal static partial class Program
 
         public bool SendPacket(string packetId, byte[] payload, MultiplayerSendTarget target, int targetId)
         {
-            if (RejectPackets) return false;
+            if (RejectPackets)
+            {
+                BeforeReject?.Invoke();
+                return false;
+            }
             PacketSends.Add((packetId, payload));
             return true;
         }
@@ -803,6 +924,7 @@ internal static partial class Program
         public bool RequestPlanetData(string requestId, int planetId) => true;
         public bool SendPacketToPlayer(string packetId, byte[] payload, ushort playerId)
         {
+            if (ThrowOnTarget) throw new IOException("targeted send");
             TargetedSends.Add((playerId, packetId, payload));
             return true;
         }

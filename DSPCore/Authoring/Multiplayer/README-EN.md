@@ -111,16 +111,24 @@ Pass `autoSyncOnPlanetLoad: true` to `RegisterPlanetData` to request data when t
   - `Multiplayer.RequestGivePlayerItem(playerId, itemId, count, inc, onResult, reconnectDeliveryKey)` performs an acknowledged item delivery to a remote client, persisting undelivered items into the host save queue when `reconnectDeliveryKey` is provided and delivering automatically on reconnect when the key matches the username. For custom keys the host verifies the remote player and calls `Multiplayer.DeliverPendingPlayerItems(playerId, key)`. Zero and local IDs leave the queue intact;
   - `Multiplayer.RequestTakePlayerItem(playerId, itemId, count, onResult)` performs an acknowledged item take from a remote client.
 - **Pragmatic low-code sync layer (small-tolerance, minimal boilerplate)**:
-  - `mod.RegisterAutoSync(saveHandler, minIntervalSeconds)` / `mod.RegisterAutoSync(id, write, read, minIntervalSeconds)` for throttled host-authoritative snapshot broadcasts and automatic join sync. Re-registering with the same owner and ID retires the previous sender. Use the newly returned channel;
+  - `mod.RegisterAutoSync(saveHandler, minIntervalSeconds)` / `mod.RegisterAutoSync(id, write, read, minIntervalSeconds)` for throttled host-authoritative snapshot broadcasts and automatic join sync;
   - `mod.SyncValue<T>(id, defaultValue)` for reactive host-authoritative values with client `Changed` events;
   - `mod.RegisterHostCommand(id, executeOnHost, dirtyChannel)` for one-line client-to-host command relay that marks the associated sync channel dirty automatically.
+
+`RegisterAutoSync` and `SyncValue` enforce a minimum broadcast interval of 50 ms. If `minIntervalSeconds` is NaN, infinite or too large for an `Int64` timer tick count, registration throws `ArgumentOutOfRangeException` without replacing the existing channel.
+
+Re-registering the same owner and ID retires the previous sender. Use the newly returned channel. Each automatic join snapshot uses its channel packet ID, independently of the mod version declaration. Update both ends together. With `registerJoinSync` disabled the host still sends a targeted packet on join.
+
+`FlushNow()` bypasses throttling. `SyncToPlayer()` targets one player without consuming a pending broadcast. Both channel methods return `false` when called recursively during a send. A new `MarkDirty()` during the send remains pending. When the transport rejects a broadcast by returning `false`, the channel retries at the normal interval. If export or transmission throws, the channel reports the error and returns `false` without scheduling a retry. After recovery, mark dirty or flush explicitly. Leaving the host role, replacing the transport or changing a known host ID clears pending broadcasts. Initial ID assignment and roster updates do not.
+
+`Changed` fires for local changes and for new host values received by clients. A throwing listener does not block later listeners. If a listener changes the value again, remaining listeners see only the newer value. The host marks the channel dirty before notification, so flushing inside a listener does not requeue the same change.
+
+Both typed and parameterless `HostCommand` relays check the remote identity on the host before decoding or executing. They reject zero and local IDs, echoes, senders marked as host and a `null` roster. A populated roster must include the sender. An empty list skips only the membership check.
 
 ## Ordered requests and inventory batches
 
 Each `HostRequestStream` tracks one sequence per sender. Write a nonzero room ID and a positive increasing sequence as two Int64 values before the body. Call `requests.Dispatch(bytes, context, room, maxLength, handle)` in a host relay after checking world readiness. The byte limit includes the 16-byte header. Dispatch rejects echoes, wrong roles, unknown senders when the roster is populated, stale rooms and repeats. A valid sequence is consumed before the handler runs. Call Remove on departure and Clear on world changes.
 
 `Multiplayer.RequestTakePlayerItems(player, costs, complete)` accepts item/count pairs. The completion callback receives full-payment status and ordered receipts, including partial takes. Recheck the quote before granting rewards and refund confirmed takes when needed. Local callbacks can run immediately.
-
-Each automatic join snapshot uses its channel packet ID, independently of the mod version declaration. Update both ends together. With registerJoinSync disabled the host sends a targeted packet on join. Rejected broadcasts remain dirty for a throttled retry. Leaving the host role clears pending broadcasts.
 
 Use `new SnapshotPublisher(write, body => Send(name, body))` for periodic full snapshots. Call `Publish()` on the same thread. The sender must consume `body` before returning. Reused buffers skip unchanged sends and failed sends preserve the previous baseline. Call `Invalidate()` on a world change.
