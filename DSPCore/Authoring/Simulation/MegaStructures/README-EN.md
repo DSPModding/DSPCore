@@ -24,7 +24,7 @@ Custom structures count shell power by default. `CountSwarmEnergy` affects gener
 
 `FormatOverview`, `FormatSphereInfo` and `FormatPowerDesc` supply selector text. Call `RefreshEditor` after telemetry changes. `OnEditorStarChanged` reports the star and panel visibility. Supply unique IDs to `RegisterStarmapToggle` and `RegisterStarmapCursorInfo` for independent controls and hover text.
 
-The first registration enables DSPCore save and network bridges. Only non-vanilla assignments occupy a sidecar block. Joining transfers the full table and planet loading synchronizes receiver modes. Multiplayer needs matching gameplay mods, Nebula and DSPCore.NebulaAdapter on both ends. Offline play needs no adapter.
+The first registration enables DSPCore save and network bridges. Only non-vanilla assignments occupy a sidecar block. Joining transfers the full table and planet loading synchronizes receiver modes. Once a client session activates, the join snapshot applies first, live state packets received before or while the snapshot is pending replay in arrival order, and later live states apply immediately. When the host rejects an assignment or receiver request it sends a targeted `DSPCore.MegaStructures.state` rejection notice with a reason to the requester, and the client records the latest rejection reason and logs it. Multiplayer needs matching gameplay mods, Nebula and DSPCore.NebulaAdapter on both ends. Offline play needs no adapter.
 
 ## Per-vertex mapping
 

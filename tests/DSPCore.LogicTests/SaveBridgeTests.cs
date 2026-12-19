@@ -169,6 +169,10 @@ internal static partial class Program
             w.Write(1); w.Write(1); w.Write("player"); w.Write(1101); w.Write(30); w.Write(12);
         });
         using (var reader = new BinaryReader(new MemoryStream(queued))) delivery.Import(reader);
+        var migrated = NamedSaveBuild(delivery.Export);
+        Equal(2, BitConverter.ToInt32(migrated, 0), "legacy deliveries migrate to tokenized format");
+        SequenceEqual(queued[4..], migrated[4..^8], "migration retains key, item, count and spray");
+        True(BitConverter.ToInt64(migrated, migrated.Length - 8) < 0, "migration assigns a delivery token");
         SaveRuntime.OnSave(GameSave.AutoSaveTmp);
         SaveRuntime.OnAutoSave();
         delivery.IntoOtherSave();
@@ -177,7 +181,7 @@ internal static partial class Program
         False(File.Exists(Path.ChangeExtension(GameSave.SavePath(GameSave.AutoSave0), ".dspcore")), "drained queue leaves newest slot empty");
         True(SaveRuntime.OnPreLoad(GameSave.AutoSave1), "previous autosave loads");
         SaveRuntime.OnPostLoad();
-        SequenceEqual(queued, NamedSaveBuild(delivery.Export), "rotated delivery retains key, item, count and spray");
+        SequenceEqual(migrated, NamedSaveBuild(delivery.Export), "rotated delivery retains key, item, count, spray and token");
         delivery.IntoOtherSave();
     }
 

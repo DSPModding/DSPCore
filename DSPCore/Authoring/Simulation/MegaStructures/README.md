@@ -24,7 +24,7 @@
 
 `FormatOverview`、`FormatSphereInfo` 和 `FormatPowerDesc` 在选择器建立时提供文字。遥测变化后调用 `RefreshEditor` 请求刷新。`OnEditorStarChanged` 提供目标和侧栏可见性。`RegisterStarmapToggle` 与 `RegisterStarmapCursorInfo` 分别添加独立开关和恒星悬停信息，请使用唯一 ID。
 
-首次注册自动接入 DSPCore 存档和联机。只有非原版分配写入侧车，加入房间时交换完整分配表，加载星球时同步接收器模式。联机需要双方安装相同的玩法模组、Nebula 和 DSPCore.NebulaAdapter。单机无需安装适配器。
+首次注册自动接入 DSPCore 存档和联机。只有非原版分配写入侧车，加入房间时交换完整分配表，加载星球时同步接收器模式。客户端会话激活后，入房快照会先应用，快照前与暂存期间收到的实时状态按到达顺序重放，快照完成后的实时状态立即生效；主机拒绝分配或接收器请求时，会向请求玩家定向发送 `DSPCore.MegaStructures.state` 拒绝回告并附带原因，客户端记录日志并保留最近一次拒绝原因。联机需要双方安装相同的玩法模组、Nebula 和 DSPCore.NebulaAdapter。单机无需安装适配器。
 
 ## 逐顶点映射
 

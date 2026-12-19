@@ -4,7 +4,7 @@ Nebula 提前导入入房设置时，回调所在的线程可通过 `Multiplayer
 
 实现 `IMultiplayerSessionTransport` 的适配器提供 `Multiplayer.Session`、`SendPacketToPlayer` 和 `SendPacketToOthers`。通过 `OnSessionChanged`、`OnPlayerJoined`、`OnPlayerLeft` 监听会话与主机侧成员变化。`RegisterPacket` 的双参数回调接收负载与 `MultiplayerPacketContext`。无连接身份时玩家编号为 0。处理主机快照前检查客户端角色与 `SenderIsHost`。
 
-Nebula 仅允许活动主机调用 `SendPacketToPlayer` 和 `SendPacketToOthers`。客户端调用时记录警告并返回 `false`。主机本地调用 `SendHostRelay` 时直接派发，回调收到本机玩家 ID，`SenderIsHost` 和 `IsLocalEcho` 均为 `true`。找不到处理器时本地派发返回 `false`。
+Nebula 仅允许活动主机调用 `SendPacketToPlayer` 和 `SendPacketToOthers`。客户端调用时记录警告并返回 `false`。客户端调用 `SendPacket(..., MultiplayerSendTarget.All)` 时会经主机转发给其余客户端（不包含原发送者），转发结果保留原 `SenderPlayerId` 且 `SenderIsHost` 为 `false`。目标玩家编号为 0、不在已连接名单或排除后没有匹配玩家时，定向发送返回 `false`。主机本地调用 `SendHostRelay` 时直接派发，回调收到本机玩家 ID，`SenderIsHost` 和 `IsLocalEcho` 均为 `true`。找不到处理器时本地派发返回 `false`。
 
 卸载时用原委托调用 `OffSessionChanged`、`OffPlayerJoined` 或 `OffPlayerLeft`。每次移除一个匹配订阅，成功返回 `true`。通知开始时已取得的回调快照仍执行完毕。跨线程读取角色和玩家编号时，先保存一份 `Multiplayer.Session` 快照。
 
@@ -116,7 +116,7 @@ if (Multiplayer.TryExportPlanetData("com.example.planet-state", planetId, out by
 - **只读玩家位置与状态查询**：使用 `Multiplayer.TryGetPlayerState(playerId, out MultiplayerPlayerState state)` 或 `Multiplayer.TryGetPlayerLocation(playerId, out planetId, out uPosition)` 查询已连接玩家的星球 ID、星系 ID、宇宙坐标与名称（由适配器实现 `IMultiplayerPlayerStateProvider` 提供，模组无需反射 Nebula 内部类）。
 - **主机侧远程玩家背包读写与离线待领队列**：
   - `Multiplayer.TryGetPlayerInventory(playerId, out PlayerInventorySnapshot snapshot)` 读取本地或远程玩家的背包、配送栏与连接存活态；
-  - `Multiplayer.RequestGivePlayerItem(playerId, itemId, count, inc, onResult, reconnectDeliveryKey)` 发起带客户端回执的发物事务；若提供 `reconnectDeliveryKey` 且玩家离线或在途断线，未送达物品进入主机存档待领队列。键与玩家名一致时重连自动补发；自定义键由主机确认远端玩家身份后调用 `Multiplayer.DeliverPendingPlayerItems(playerId, key)`。玩家编号为 0 或本机编号时保留队列；
+  - `Multiplayer.RequestGivePlayerItem(playerId, itemId, count, inc, onResult, reconnectDeliveryKey)` 发起带客户端回执的发物事务；若提供 `reconnectDeliveryKey` 且玩家离线或在途断线，未送达物品进入主机存档待领队列。键与玩家名一致时重连自动补发；自定义键由主机确认远端玩家身份后调用 `Multiplayer.DeliverPendingPlayerItems(playerId, key)`。玩家编号为 0 或本机编号时保留队列；超时、断线或入房未就绪会定时重试并使用新的请求编号，同时以稳定的投递令牌在客户端缓存回执，客机仍持有回执时重发只回 ACK，不重复入包（最近 256 条，退出进程会丢失）；部分入包或满包拒绝会保留剩余数量与未计入的增产点数继续排队；
   - `Multiplayer.RequestTakePlayerItem(playerId, itemId, count, onResult)` 发起带回执的远程扣物事务。
 - **低代码务实联机同步层（允许适度误差、极少样板代码）**：
   - `mod.RegisterAutoSync(saveHandler, minIntervalSeconds: 1.0f)` 或 `mod.RegisterAutoSync(id, write, read, minIntervalSeconds)`：主机侧调用 `sync.MarkDirty()` 后按最小间隔节流推送快照，新玩家进房自动同步，单机零开销；

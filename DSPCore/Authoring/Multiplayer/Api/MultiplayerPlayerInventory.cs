@@ -179,10 +179,14 @@ internal static class MultiplayerInventoryRuntime
     private const string TakeRequestPacketId = "dspcore.mp.inv.take.req";
     private const string TakeAckPacketId = "dspcore.mp.inv.take.ack";
     private const string PendingSaveKey = "DSPCore.PendingPlayerDeliveries";
-    private const int PendingSaveVersion = 1;
+    private const int PendingSaveVersion = 2;
+    private const int LegacyPendingSaveVersion = 1;
+    private const int MaxCachedGiveAcks = 256;
+    private const float RetryIntervalSeconds = 1f;
 
     private sealed class PendingRequest
     {
+        public long DeliveryToken;
         public long RequestId;
         public bool IsGive;
         public ushort TargetPlayerId;
@@ -190,6 +194,7 @@ internal static class MultiplayerInventoryRuntime
         public int RequestedCount;
         public int RequestedInc;
         public string? ReconnectDeliveryKey;
+        public long Sequence;
         public long DeadlineTicks;
         public Action<PlayerInventoryResult>? OnResult;
     }
@@ -200,12 +205,33 @@ internal static class MultiplayerInventoryRuntime
         public int ItemId;
         public int Count;
         public int Inc;
+        public long DeliveryToken;
+    }
+
+    private sealed class CachedGiveReceipt
+    {
+        public PlayerInventoryResultStatus Status;
+        public int ActualCount;
+        public int ActualInc;
+        public int RemainingCount;
+    }
+
+    private sealed class PendingRetry
+    {
+        public ushort PlayerId;
+        public string DeliveryKey = string.Empty;
+        public long DeadlineTicks;
     }
 
     private static readonly object Sync = new();
     private static readonly Dictionary<long, PendingRequest> PendingRequests = new();
     private static readonly List<QueuedDelivery> OfflineDeliveries = new();
+    private static readonly Dictionary<long, CachedGiveReceipt> CompletedGiveReceipts = new();
+    private static readonly Queue<long> CompletedGiveReceiptOrder = new();
+    private static readonly List<PendingRetry> PendingRetries = new();
     private static long nextRequestId;
+    private static long nextPendingSequence;
+    private static long nextDeliveryToken = CreateDeliveryTokenSeed();
     private static volatile int pendingRequestCount;
     private static bool initialized;
 
@@ -263,7 +289,18 @@ internal static class MultiplayerInventoryRuntime
         int inc,
         Action<PlayerInventoryResult>? onResult,
         string? reconnectDeliveryKey,
-        float timeoutSeconds)
+        float timeoutSeconds) =>
+        RequestGivePlayerItem(playerId, itemId, count, inc, onResult, reconnectDeliveryKey, timeoutSeconds, 0L);
+
+    private static void RequestGivePlayerItem(
+        ushort playerId,
+        int itemId,
+        int count,
+        int inc,
+        Action<PlayerInventoryResult>? onResult,
+        string? reconnectDeliveryKey,
+        float timeoutSeconds,
+        long deliveryToken)
     {
         if (itemId <= 0 || count <= 0)
         {
@@ -284,12 +321,13 @@ internal static class MultiplayerInventoryRuntime
             return;
         }
 
+        long token = deliveryToken != 0 ? deliveryToken : NewDeliveryToken();
         string? resolvedKey = ResolveDeliveryKey(playerId, reconnectDeliveryKey);
         if (!IsPlayerOnline(playerId))
         {
             if (!string.IsNullOrEmpty(resolvedKey))
             {
-                EnqueueOfflineDelivery(resolvedKey!, itemId, count, inc);
+                EnqueueOfflineDelivery(resolvedKey!, itemId, count, inc, token);
                 InvokeSafe(onResult, new PlayerInventoryResult(PlayerInventoryResultStatus.QueuedForReconnect, playerId, itemId, count, 0, 0, count, "Target player is offline; queued for reconnect delivery."));
             }
             else
@@ -300,8 +338,10 @@ internal static class MultiplayerInventoryRuntime
         }
 
         long reqId = System.Threading.Interlocked.Increment(ref nextRequestId);
+        long sequence = System.Threading.Interlocked.Increment(ref nextPendingSequence);
         var pending = new PendingRequest
         {
+            DeliveryToken = token,
             RequestId = reqId,
             IsGive = true,
             TargetPlayerId = playerId,
@@ -309,12 +349,14 @@ internal static class MultiplayerInventoryRuntime
             RequestedCount = count,
             RequestedInc = inc,
             ReconnectDeliveryKey = resolvedKey,
+            Sequence = sequence,
             DeadlineTicks = ComputeDeadline(timeoutSeconds),
             OnResult = onResult
         };
 
         lock (Sync)
         {
+            if (PendingRequests.ContainsKey(reqId)) return;
             PendingRequests[reqId] = pending;
             pendingRequestCount = PendingRequests.Count;
         }
@@ -325,6 +367,7 @@ internal static class MultiplayerInventoryRuntime
             w.Write(itemId);
             w.Write(count);
             w.Write(inc);
+            w.Write(token);
         });
 
         if (!Multiplayer.SendPacketToPlayer(playerId, GiveRequestPacketId, payload))
@@ -337,7 +380,8 @@ internal static class MultiplayerInventoryRuntime
 
             if (!string.IsNullOrEmpty(resolvedKey))
             {
-                EnqueueOfflineDelivery(resolvedKey!, itemId, count, inc);
+                EnqueueOfflineDelivery(resolvedKey!, itemId, count, inc, token);
+                ScheduleRetry(playerId, resolvedKey!);
                 InvokeSafe(onResult, new PlayerInventoryResult(PlayerInventoryResultStatus.QueuedForReconnect, playerId, itemId, count, 0, 0, count, "Failed to send give request; queued for reconnect."));
             }
             else
@@ -395,6 +439,7 @@ internal static class MultiplayerInventoryRuntime
         }
 
         long reqId = System.Threading.Interlocked.Increment(ref nextRequestId);
+        long sequence = System.Threading.Interlocked.Increment(ref nextPendingSequence);
         var pending = new PendingRequest
         {
             RequestId = reqId,
@@ -403,6 +448,7 @@ internal static class MultiplayerInventoryRuntime
             ItemId = itemId,
             RequestedCount = count,
             RequestedInc = 0,
+            Sequence = sequence,
             DeadlineTicks = ComputeDeadline(timeoutSeconds),
             OnResult = onResult
         };
@@ -431,11 +477,50 @@ internal static class MultiplayerInventoryRuntime
         }
     }
 
-    internal static void Update()
+    internal static void Update() => UpdateAt(Stopwatch.GetTimestamp());
+
+    internal static void UpdateAt(long now)
     {
+        long maxSequence = System.Threading.Interlocked.Read(ref nextPendingSequence);
+        List<PendingRetry>? dueRetries = null;
+        lock (Sync)
+        {
+            for (int i = PendingRetries.Count - 1; i >= 0; i--)
+            {
+                if (now >= PendingRetries[i].DeadlineTicks)
+                {
+                    dueRetries ??= new List<PendingRetry>();
+                    dueRetries.Add(PendingRetries[i]);
+                    PendingRetries.RemoveAt(i);
+                }
+            }
+        }
+
+        if (dueRetries != null)
+        {
+            for (int i = dueRetries.Count - 1; i >= 0; i--)
+            {
+                var retry = dueRetries[i];
+                if (!Multiplayer.IsHost || retry.PlayerId == 0) continue;
+                if (!IsPlayerOnline(retry.PlayerId))
+                {
+                    ScheduleRetry(retry.PlayerId, retry.DeliveryKey);
+                    continue;
+                }
+                if (string.IsNullOrEmpty(retry.DeliveryKey))
+                {
+                    if (Multiplayer.TryGetPlayerState(retry.PlayerId, out var joined) && !string.IsNullOrWhiteSpace(joined.Username))
+                        DeliverPendingForKey(retry.PlayerId, joined.Username);
+                    else
+                        ScheduleRetry(retry.PlayerId, string.Empty);
+                    continue;
+                }
+                DeliverPendingForKey(retry.PlayerId, retry.DeliveryKey);
+            }
+        }
+
         if (pendingRequestCount == 0) return;
 
-        long now = Stopwatch.GetTimestamp();
         List<PendingRequest>? expired = null;
         lock (Sync)
         {
@@ -447,7 +532,7 @@ internal static class MultiplayerInventoryRuntime
 
             foreach (var req in PendingRequests.Values)
             {
-                if (now >= req.DeadlineTicks)
+                if (req.Sequence <= maxSequence && now >= req.DeadlineTicks)
                 {
                     expired ??= new List<PendingRequest>();
                     expired.Add(req);
@@ -467,7 +552,7 @@ internal static class MultiplayerInventoryRuntime
         if (expired == null) return;
         for (int i = 0; i < expired.Count; i++)
         {
-            CompleteAsUnavailable(expired[i], PlayerInventoryResultStatus.TimedOut, "Remote inventory request timed out.");
+            CompleteAsUnavailable(expired[i], PlayerInventoryResultStatus.TimedOut, "Remote inventory request timed out.", retryWhenOnline: true);
         }
     }
 
@@ -494,8 +579,14 @@ internal static class MultiplayerInventoryRuntime
         {
             PendingRequests.Clear();
             OfflineDeliveries.Clear();
+            CompletedGiveReceipts.Clear();
+            CompletedGiveReceiptOrder.Clear();
+            PendingRetries.Clear();
             pendingRequestCount = 0;
             nextRequestId = 0;
+            nextPendingSequence = 0;
+            nextDeliveryToken = CreateDeliveryTokenSeed();
+            initialized = false;
         }
     }
 
@@ -527,8 +618,9 @@ internal static class MultiplayerInventoryRuntime
 
     private static void HandleGiveRequestOnClient(byte[] payload, MultiplayerPacketContext context)
     {
-        if (!Multiplayer.IsClient || !context.SenderIsHost || context.IsLocalEcho || payload.Length != 20) return;
-        long reqId = 0;
+        if (!Multiplayer.IsClient || !context.SenderIsHost || context.IsLocalEcho) return;
+        if (payload.Length != 20 && payload.Length != 28) return;
+        long reqId = 0, token = 0;
         int itemId = 0, count = 0, inc = 0;
         Multiplayer.Read(payload, r =>
         {
@@ -536,20 +628,38 @@ internal static class MultiplayerInventoryRuntime
             itemId = r.ReadInt32();
             count = r.ReadInt32();
             inc = r.ReadInt32();
+            if (payload.Length == 28) token = r.ReadInt64();
         });
         if (reqId <= 0 || itemId <= 0 || count <= 0 || inc < 0) return;
 
-        var result = GiveLocal(Multiplayer.Session.LocalPlayerId, itemId, count, inc);
-        byte[] ack = Multiplayer.Write(w =>
+        long cacheKey = token != 0 ? token : reqId;
+        CachedGiveReceipt? cached;
+        lock (Sync)
         {
-            w.Write(reqId);
-            w.Write((byte)result.Status);
-            w.Write(result.ActualCount);
-            w.Write(result.ActualInc);
-            w.Write(result.RemainingCount);
-        });
+            CompletedGiveReceipts.TryGetValue(cacheKey, out cached);
+        }
+        if (cached != null)
+        {
+            byte[] replay = EncodeGiveAck(reqId, cached.Status, cached.ActualCount, cached.ActualInc, cached.RemainingCount);
+            Multiplayer.SendHostRelay(GiveAckPacketId, replay);
+            return;
+        }
+
+        var result = GiveLocal(Multiplayer.Session.LocalPlayerId, itemId, count, inc);
+        byte[] ack = EncodeGiveAck(reqId, result.Status, result.ActualCount, result.ActualInc, result.RemainingCount);
+        if (result.ActualCount > 0) RememberGiveReceipt(cacheKey, result);
         Multiplayer.SendHostRelay(GiveAckPacketId, ack);
     }
+
+    private static byte[] EncodeGiveAck(long reqId, PlayerInventoryResultStatus status, int actual, int inc, int remaining) =>
+        Multiplayer.Write(w =>
+        {
+            w.Write(reqId);
+            w.Write((byte)status);
+            w.Write(actual);
+            w.Write(inc);
+            w.Write(remaining);
+        });
 
     private static void HandleGiveAckOnHost(byte[] payload, MultiplayerPacketContext context) => HandleAck(payload, context, true);
 
@@ -626,13 +736,40 @@ internal static class MultiplayerInventoryRuntime
             PendingRequests.Remove(id);
             pendingRequestCount = PendingRequests.Count;
         }
-        InvokeSafe(request.OnResult, new PlayerInventoryResult(status, request.TargetPlayerId, request.ItemId,
-            request.RequestedCount, actual, inc, remaining));
+
+        var result = new PlayerInventoryResult(status, request.TargetPlayerId, request.ItemId,
+            request.RequestedCount, actual, inc, remaining);
+        string? reconnectKey = request.ReconnectDeliveryKey;
+        if (give && !string.IsNullOrEmpty(reconnectKey) && remaining > 0)
+        {
+            if (status == PlayerInventoryResultStatus.Unavailable)
+            {
+                EnqueueOfflineDelivery(reconnectKey!, request.ItemId, remaining, request.RequestedInc, request.DeliveryToken);
+                ScheduleRetry(request.TargetPlayerId, reconnectKey!);
+                InvokeSafe(request.OnResult, new PlayerInventoryResult(
+                    PlayerInventoryResultStatus.QueuedForReconnect, request.TargetPlayerId, request.ItemId,
+                    request.RequestedCount, 0, 0, remaining, "Target player is not ready; queued for timed retry."));
+                return;
+            }
+            if (status == PlayerInventoryResultStatus.Partial || status == PlayerInventoryResultStatus.Rejected)
+            {
+                long nextToken = actual > 0 ? NewDeliveryToken() : request.DeliveryToken;
+                int remainingInc = Math.Max(0, request.RequestedInc - inc);
+                EnqueueOfflineDelivery(reconnectKey!, request.ItemId, remaining, remainingInc, nextToken);
+                ScheduleRetry(request.TargetPlayerId, reconnectKey!);
+            }
+        }
+        InvokeSafe(request.OnResult, result);
     }
 
     private static void HandlePlayerLeft(ushort playerId)
     {
+        lock (Sync)
+        {
+            PendingRetries.RemoveAll(r => r.PlayerId == playerId);
+        }
         if (pendingRequestCount == 0) return;
+
 
         List<PendingRequest>? affected = null;
         lock (Sync)
@@ -668,6 +805,7 @@ internal static class MultiplayerInventoryRuntime
         if (!Multiplayer.IsHost) return;
         if (!Multiplayer.TryGetPlayerState(playerId, out var state) || string.IsNullOrWhiteSpace(state.Username))
         {
+            ScheduleRetry(playerId, string.Empty);
             return;
         }
 
@@ -682,6 +820,7 @@ internal static class MultiplayerInventoryRuntime
         List<QueuedDelivery>? toDeliver = null;
         lock (Sync)
         {
+            RemovePendingRetryLocked(playerId, deliveryKey);
             for (int i = OfflineDeliveries.Count - 1; i >= 0; i--)
             {
                 if (string.Equals(OfflineDeliveries[i].DeliveryKey, deliveryKey, StringComparison.Ordinal))
@@ -700,7 +839,13 @@ internal static class MultiplayerInventoryRuntime
             var entry = toDeliver[i];
             if (!Multiplayer.IsHost || playerId == Multiplayer.LocalPlayerId)
             {
-                EnqueueOfflineDelivery(entry.DeliveryKey, entry.ItemId, entry.Count, entry.Inc);
+                EnqueueOfflineDelivery(entry.DeliveryKey, entry.ItemId, entry.Count, entry.Inc, entry.DeliveryToken);
+                continue;
+            }
+            if (!IsPlayerOnline(playerId))
+            {
+                EnqueueOfflineDelivery(entry.DeliveryKey, entry.ItemId, entry.Count, entry.Inc, entry.DeliveryToken);
+                ScheduleRetry(playerId, deliveryKey);
                 continue;
             }
             RequestGivePlayerItem(
@@ -708,22 +853,40 @@ internal static class MultiplayerInventoryRuntime
                 entry.ItemId,
                 entry.Count,
                 entry.Inc,
-                result =>
-                {
-                    if (result.RemainingCount > 0 && result.Status != PlayerInventoryResultStatus.QueuedForReconnect)
-                    {
-                        int remainInc = entry.Inc - result.ActualInc;
-                        EnqueueOfflineDelivery(entry.DeliveryKey, entry.ItemId, result.RemainingCount, remainInc);
-                    }
-                },
+                null,
                 entry.DeliveryKey,
-                timeoutSeconds: 15f);
+                timeoutSeconds: 15f,
+                deliveryToken: entry.DeliveryToken);
         }
     }
 
     private static void HandleSessionChanged(MultiplayerSessionState state)
     {
-        if (state.IsActive && state.IsHost) return;
+        if (state.IsActive && state.IsHost)
+        {
+            lock (Sync)
+            {
+                CompletedGiveReceipts.Clear();
+                CompletedGiveReceiptOrder.Clear();
+            }
+            return;
+        }
+
+        if (!state.IsActive)
+        {
+            lock (Sync)
+            {
+                PendingRetries.Clear();
+                // Legacy request IDs are only unique within one session.
+                int entries = CompletedGiveReceiptOrder.Count;
+                while (entries-- > 0)
+                {
+                    long token = CompletedGiveReceiptOrder.Dequeue();
+                    if (token < 0) CompletedGiveReceiptOrder.Enqueue(token);
+                    else CompletedGiveReceipts.Remove(token);
+                }
+            }
+        }
 
         PendingRequest[] active;
         lock (Sync)
@@ -739,11 +902,13 @@ internal static class MultiplayerInventoryRuntime
         }
     }
 
-    private static void CompleteAsUnavailable(PendingRequest req, PlayerInventoryResultStatus status, string message)
+    private static void CompleteAsUnavailable(PendingRequest req, PlayerInventoryResultStatus status, string message, bool retryWhenOnline = false)
     {
         if (req.IsGive && !string.IsNullOrEmpty(req.ReconnectDeliveryKey))
         {
-            EnqueueOfflineDelivery(req.ReconnectDeliveryKey!, req.ItemId, req.RequestedCount, req.RequestedInc);
+            EnqueueOfflineDelivery(req.ReconnectDeliveryKey!, req.ItemId, req.RequestedCount, req.RequestedInc, req.DeliveryToken);
+            if (retryWhenOnline && Multiplayer.IsHost && IsPlayerOnline(req.TargetPlayerId))
+                ScheduleRetry(req.TargetPlayerId, req.ReconnectDeliveryKey!);
             InvokeSafe(req.OnResult, new PlayerInventoryResult(
                 PlayerInventoryResultStatus.QueuedForReconnect,
                 req.TargetPlayerId,
@@ -767,21 +932,20 @@ internal static class MultiplayerInventoryRuntime
             message));
     }
 
-    private static void EnqueueOfflineDelivery(string deliveryKey, int itemId, int count, int inc)
+    private static void EnqueueOfflineDelivery(string deliveryKey, int itemId, int count, int inc, long deliveryToken = 0)
     {
         if (string.IsNullOrWhiteSpace(deliveryKey) || itemId <= 0 || count <= 0) return;
+        inc = Math.Max(0, inc);
+        long token = deliveryToken != 0 ? deliveryToken : NewDeliveryToken();
         lock (Sync)
         {
             for (int i = 0; i < OfflineDeliveries.Count; i++)
             {
                 var existing = OfflineDeliveries[i];
-                if (string.Equals(existing.DeliveryKey, deliveryKey, StringComparison.Ordinal) && existing.ItemId == itemId
-                    && existing.Count <= int.MaxValue - count && existing.Inc <= int.MaxValue - inc)
-                {
-                    existing.Count += count;
-                    existing.Inc += inc;
-                    return;
-                }
+                if (existing.DeliveryToken != token ||
+                    !string.Equals(existing.DeliveryKey, deliveryKey, StringComparison.Ordinal) ||
+                    existing.ItemId != itemId) continue;
+                return; // Requeuing the same delivery must never add its quantity twice.
             }
 
             OfflineDeliveries.Add(new QueuedDelivery
@@ -789,8 +953,76 @@ internal static class MultiplayerInventoryRuntime
                 DeliveryKey = deliveryKey,
                 ItemId = itemId,
                 Count = count,
-                Inc = inc
+                Inc = inc,
+                DeliveryToken = token
             });
+        }
+    }
+
+    private static void RememberGiveReceipt(long cacheKey, PlayerInventoryResult result)
+    {
+        lock (Sync)
+        {
+            // A reconnect can assign a new player ID. The host keeps the original delivery token.
+            if (CompletedGiveReceipts.ContainsKey(cacheKey)) return;
+            while (CompletedGiveReceipts.Count >= MaxCachedGiveAcks && CompletedGiveReceiptOrder.Count > 0)
+            {
+                CompletedGiveReceipts.Remove(CompletedGiveReceiptOrder.Dequeue());
+            }
+            CompletedGiveReceipts[cacheKey] = new CachedGiveReceipt
+            {
+                Status = result.Status,
+                ActualCount = result.ActualCount,
+                ActualInc = result.ActualInc,
+                RemainingCount = result.RemainingCount
+            };
+            CompletedGiveReceiptOrder.Enqueue(cacheKey);
+        }
+    }
+
+    private static long CreateDeliveryTokenSeed()
+    {
+        long seed = BitConverter.ToInt64(Guid.NewGuid().ToByteArray(), 0) | long.MinValue;
+        return seed == long.MinValue ? long.MinValue / 2 : seed;
+    }
+
+    private static long NewDeliveryToken() => System.Threading.Interlocked.Decrement(ref nextDeliveryToken);
+
+    private static void ScheduleRetry(ushort playerId, string? deliveryKey)
+    {
+        if (playerId == 0) return;
+        deliveryKey = string.IsNullOrWhiteSpace(deliveryKey) ? string.Empty : deliveryKey!.Trim();
+        long deadline = ComputeDeadline(RetryIntervalSeconds);
+        lock (Sync)
+        {
+            for (int i = 0; i < PendingRetries.Count; i++)
+            {
+                if (PendingRetries[i].PlayerId == playerId &&
+                    string.Equals(PendingRetries[i].DeliveryKey, deliveryKey, StringComparison.Ordinal))
+                {
+                    PendingRetries[i].DeadlineTicks = deadline;
+                    return;
+                }
+            }
+            PendingRetries.Add(new PendingRetry
+            {
+                PlayerId = playerId,
+                DeliveryKey = deliveryKey,
+                DeadlineTicks = deadline
+            });
+        }
+    }
+
+    private static void RemovePendingRetryLocked(ushort playerId, string deliveryKey)
+    {
+        for (int i = PendingRetries.Count - 1; i >= 0; i--)
+        {
+            if (PendingRetries[i].PlayerId == playerId &&
+                (string.IsNullOrEmpty(PendingRetries[i].DeliveryKey) ||
+                 string.Equals(PendingRetries[i].DeliveryKey, deliveryKey, StringComparison.Ordinal)))
+            {
+                PendingRetries.RemoveAt(i);
+            }
         }
     }
 
@@ -849,10 +1081,10 @@ internal static class MultiplayerInventoryRuntime
 
         public void Export(BinaryWriter writer)
         {
-            (string DeliveryKey, int ItemId, int Count, int Inc)[] snapshot;
+            (string DeliveryKey, int ItemId, int Count, int Inc, long DeliveryToken)[] snapshot;
             lock (Sync)
             {
-                snapshot = OfflineDeliveries.Select(d => (d.DeliveryKey, d.ItemId, d.Count, d.Inc)).ToArray();
+                snapshot = OfflineDeliveries.Select(d => (d.DeliveryKey, d.ItemId, d.Count, d.Inc, d.DeliveryToken)).ToArray();
             }
 
             writer.Write(PendingSaveVersion);
@@ -863,6 +1095,7 @@ internal static class MultiplayerInventoryRuntime
                 writer.Write(snapshot[i].ItemId);
                 writer.Write(snapshot[i].Count);
                 writer.Write(snapshot[i].Inc);
+                writer.Write(snapshot[i].DeliveryToken);
             }
         }
 
@@ -871,10 +1104,12 @@ internal static class MultiplayerInventoryRuntime
             lock (Sync)
             {
                 OfflineDeliveries.Clear();
+                PendingRetries.Clear();
                 if (reader.BaseStream.Position >= reader.BaseStream.Length) return;
                 int version = reader.ReadInt32();
-                if (version != PendingSaveVersion) return;
+                if (version != PendingSaveVersion && version != LegacyPendingSaveVersion) return;
                 int count = reader.ReadInt32();
+                if (count < 0) return;
                 for (int i = 0; i < count; i++)
                 {
                     string key = reader.ReadString();
@@ -882,6 +1117,7 @@ internal static class MultiplayerInventoryRuntime
                     int itemId = ProtoIdLoadContext.Current?.MapItem(savedItemId) ?? savedItemId;
                     int itemCount = reader.ReadInt32();
                     int itemInc = reader.ReadInt32();
+                    long token = version >= 2 ? reader.ReadInt64() : 0;
                     if (!string.IsNullOrWhiteSpace(key) && itemId > 0 && itemCount > 0)
                     {
                         OfflineDeliveries.Add(new QueuedDelivery
@@ -889,7 +1125,8 @@ internal static class MultiplayerInventoryRuntime
                             DeliveryKey = key,
                             ItemId = itemId,
                             Count = itemCount,
-                            Inc = Math.Max(0, itemInc)
+                            Inc = Math.Max(0, itemInc),
+                            DeliveryToken = token != 0 ? token : NewDeliveryToken()
                         });
                     }
                 }
@@ -901,6 +1138,7 @@ internal static class MultiplayerInventoryRuntime
             lock (Sync)
             {
                 OfflineDeliveries.Clear();
+                PendingRetries.Clear();
             }
         }
     }

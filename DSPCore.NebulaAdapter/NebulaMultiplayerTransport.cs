@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using BepInEx.Logging;
 using NebulaAPI;
 
@@ -6,11 +7,14 @@ namespace DSPCore.NebulaAdapter;
 
 internal sealed class NebulaMultiplayerTransport : IMultiplayerSessionTransport, IMultiplayerPlayerStateProvider, IMultiplayerPlayerInventoryProvider, IClientIdentityProvider
 {
+    private const string ClientBroadcastRelayId = "dspcore.mp.nebula.client-all";
+    private const string ClientBroadcastForwardId = "dspcore.mp.nebula.client-all.forward";
     private readonly ManualLogSource logger;
 
     public NebulaMultiplayerTransport(ManualLogSource logger)
     {
         this.logger = logger;
+        EnsureClientBroadcastHandlers();
     }
 
     ushort IClientIdentityProvider.LocalPlayerId => NebulaModAPI.MultiplayerSession?.LocalPlayer?.Data?.PlayerId ?? 0;
@@ -143,10 +147,23 @@ internal sealed class NebulaMultiplayerTransport : IMultiplayerSessionTransport,
 
     public bool SendPacket(string packetId, byte[] payload, MultiplayerSendTarget target, int targetId)
     {
-        if (target == MultiplayerSendTarget.Host && NebulaModAPI.IsMultiplayerActive && NebulaModAPI.MultiplayerSession?.IsServer == true)
+        var session = NebulaModAPI.MultiplayerSession;
+        if (target == MultiplayerSendTarget.Host && NebulaModAPI.IsMultiplayerActive && session?.IsServer == true)
         {
-            var context = new MultiplayerPacketContext(NebulaModAPI.MultiplayerSession.LocalPlayer?.Data?.PlayerId ?? 0, SenderIsHost: true, IsLocalEcho: true);
+            var context = new MultiplayerPacketContext(session.LocalPlayer?.Data?.PlayerId ?? 0, SenderIsHost: true, IsLocalEcho: true);
             return Multiplayer.DispatchPacket(packetId, payload ?? System.Array.Empty<byte>(), context);
+        }
+
+        if (target == MultiplayerSendTarget.All && NebulaModAPI.IsMultiplayerActive && session?.IsServer != true)
+        {
+            if (string.IsNullOrWhiteSpace(packetId) || packetId == ClientBroadcastRelayId || packetId == ClientBroadcastForwardId)
+            {
+                logger.LogWarning($"Cannot relay client DSPCore broadcast {packetId}: invalid packet id.");
+                return false;
+            }
+            EnsureClientBroadcastHandlers();
+            byte[] relayPayload = EncodeClientBroadcast(packetId, payload);
+            return Send(new DSPCoreEnvelopePacket(DSPCoreEnvelopeKind.HostRelay, ClientBroadcastRelayId, relayPayload), MultiplayerSendTarget.Host, 0);
         }
 
         return Send(new DSPCoreEnvelopePacket(DSPCoreEnvelopeKind.Packet, packetId, payload), target, targetId);
@@ -166,6 +183,27 @@ internal sealed class NebulaMultiplayerTransport : IMultiplayerSessionTransport,
         {
             logger.LogWarning($"Cannot send targeted DSPCore packet {packetId}: an active Nebula host is required.");
             return false;
+        }
+        if (!exclude && playerId == 0)
+        {
+            logger.LogWarning($"Cannot send targeted DSPCore packet {packetId}: target player id is zero.");
+            return false;
+        }
+
+        var roster = NebulaPlayerRoster.Players;
+        if (roster != null)
+        {
+            int matches = 0;
+            foreach (var pair in roster.Connected)
+            {
+                var id = pair.Value?.Data?.PlayerId ?? 0;
+                if (id != 0 && (exclude ? id != playerId : id == playerId)) matches++;
+            }
+            if (matches == 0)
+            {
+                logger.LogWarning($"Cannot send DSPCore packet {packetId}: no matching connected player.");
+                return false;
+            }
         }
 
         var packet = new DSPCoreEnvelopePacket(DSPCoreEnvelopeKind.Packet, packetId, payload);
@@ -262,5 +300,79 @@ internal sealed class NebulaMultiplayerTransport : IMultiplayerSessionTransport,
                 network.SendPacket(packet);
                 return true;
         }
+    }
+
+    private static void EnsureClientBroadcastHandlers()
+    {
+        if (!Multiplayer.TryGetPacket(ClientBroadcastForwardId, out _))
+        {
+            Multiplayer.RegisterPacket(ClientBroadcastForwardId, global::DSPCore.DSPCorePlugin.PluginGuid, HandleForwardedClientBroadcast);
+        }
+        if (!Multiplayer.TryGetHostRelay(ClientBroadcastRelayId, out _))
+        {
+            Multiplayer.RegisterHostRelay(ClientBroadcastRelayId, global::DSPCore.DSPCorePlugin.PluginGuid, HandleClientBroadcastOnHost);
+        }
+    }
+
+    private static byte[] EncodeClientBroadcast(string packetId, byte[]? payload)
+    {
+        payload ??= System.Array.Empty<byte>();
+        return Multiplayer.Write(w =>
+        {
+            w.Write(packetId);
+            w.Write(payload.Length);
+            w.Write(payload);
+        });
+    }
+
+    private static byte[] EncodeForwardedBroadcast(ushort sourceId, string packetId, byte[] payload)
+    {
+        return Multiplayer.Write(w =>
+        {
+            w.Write(sourceId);
+            w.Write(packetId);
+            w.Write(payload.Length);
+            w.Write(payload);
+        });
+    }
+
+    private static bool TryReadBroadcast(byte[]? payload, bool hasSource, out ushort sourceId, out string packetId, out byte[] data)
+    {
+        sourceId = 0;
+        packetId = string.Empty;
+        data = System.Array.Empty<byte>();
+        if (payload == null || payload.Length < (hasSource ? 8 : 6)) return false;
+        try
+        {
+            using var reader = new BinaryReader(new MemoryStream(payload, false));
+            if (hasSource) sourceId = reader.ReadUInt16();
+            packetId = reader.ReadString();
+            int length = reader.ReadInt32();
+            if (string.IsNullOrWhiteSpace(packetId) || length < 0 || length != payload.Length - reader.BaseStream.Position) return false;
+            data = reader.ReadBytes(length);
+            return data.Length == length && reader.BaseStream.Position == payload.Length;
+        }
+        catch (System.Exception ex) when (ex is IOException or System.FormatException or System.ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    private static void HandleClientBroadcastOnHost(byte[] payload, MultiplayerPacketContext context)
+    {
+        if (context == null || context.IsLocalEcho || context.SenderIsHost || context.SenderPlayerId == 0) return;
+        if (!TryReadBroadcast(payload, false, out _, out var packetId, out var data)) return;
+        if (packetId == ClientBroadcastRelayId || packetId == ClientBroadcastForwardId) return;
+        Multiplayer.DispatchPacket(packetId, data, new MultiplayerPacketContext(context.SenderPlayerId, SenderIsHost: false));
+        byte[] forwarded = EncodeForwardedBroadcast(context.SenderPlayerId, packetId, data);
+        Multiplayer.SendPacketToOthers(context.SenderPlayerId, ClientBroadcastForwardId, forwarded);
+    }
+
+    private static void HandleForwardedClientBroadcast(byte[] payload, MultiplayerPacketContext context)
+    {
+        if (!Multiplayer.IsClient || context == null || context.IsLocalEcho || !context.SenderIsHost) return;
+        if (!TryReadBroadcast(payload, true, out var sourceId, out var packetId, out var data) || sourceId == 0) return;
+        if (packetId == ClientBroadcastRelayId || packetId == ClientBroadcastForwardId) return;
+        Multiplayer.DispatchPacket(packetId, data, new MultiplayerPacketContext(sourceId, SenderIsHost: false));
     }
 }

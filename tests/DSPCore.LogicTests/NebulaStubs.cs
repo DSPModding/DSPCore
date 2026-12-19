@@ -96,14 +96,17 @@ namespace NebulaAPI.GameState
         public int MatchingCalls;
         public int Broadcasts;
         public ushort Recipient;
+        public object? LastPacket;
+        public object? LastMatchingPacket;
         public void SendToMatching(object packet, Predicate<Player> condition)
         {
             MatchingCalls++;
+            LastMatchingPacket = packet;
             if (!NebulaModAPI.MultiplayerSession.IsServer) throw new NotImplementedException();
             Recipient = Array.FindAll(new Player[] { new() { Id = 3 }, new() { Id = 7 } }, condition) is [var player]
                 ? player.Id : throw new InvalidOperationException("Expected a single recipient");
         }
-        public void SendPacket(object packet) => Broadcasts++;
+        public void SendPacket(object packet) { Broadcasts++; LastPacket = packet; }
         public void SendPacketToLocalPlanet(object packet) => throw new NotSupportedException();
         public void SendPacketToLocalStar(object packet) => throw new NotSupportedException();
         public void SendPacketToPlanet(object packet, int id) => throw new NotSupportedException();

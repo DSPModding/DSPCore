@@ -208,6 +208,10 @@ internal static partial class Program
         Run("Options typed ConfigEntry coexistence, BindExisting and Double precision", OptionTypedCoexistenceAndBindExisting);
         Run("Options opt-in ShowInSettingsPage default-false and fluent toggles", OptionOptInSettingsVisibility);
         Run("Multiplayer remote player inventory, snapshots and reconnect pending deliveries", MultiplayerRemoteInventoryAndPendingDeliveries);
+        Run("Inventory delivery retries keep stable tokens across fresh request ids", InventoryRetryIdempotency);
+        Run("Inventory partial, rejected and not-ready deliveries preserve remainders", InventoryNotReadyAndPartialRetries);
+        Run("Nebula client All broadcast forwarding and zero-match targeting", NebulaClientAllBroadcastAndZeroMatches);
+        Run("MegaStructure join snapshot ordering and targeted rejections", MegaStructureJoinOrderingAndRejections);
         Run("Combat callbacks and authority", CombatCallbacks);
         Run("Custom tech effects and item property display", ContentPresentation);
         Run("Multiplayer pragmatic low-code AutoSync, SyncValue and HostCommand", MultiplayerPragmaticLowCodeSync);
