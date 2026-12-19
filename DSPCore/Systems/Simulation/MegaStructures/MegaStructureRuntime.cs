@@ -7,6 +7,8 @@ namespace DSPCore;
 internal static class MegaStructureRuntime
 {
     private static GameData? current;
+    private static readonly HashSet<int> assigning = new();
+    private static bool clearing;
     private static MegaStructureDescriptor?[] slots = Array.Empty<MegaStructureDescriptor?>();
     private static readonly Dictionary<int, string> unknown = new();
     internal static readonly AmmoRoute Silos = new();
@@ -15,12 +17,13 @@ internal static class MegaStructureRuntime
     private static int stateVersion;
     internal static int Version { get; private set; }
     internal static int StateVersion => stateVersion;
+    internal static bool IsCurrent => ReferenceEquals(current, GameMain.data);
     internal static void RefreshEditor() => Version++;
 
     internal static MegaStructureDescriptor At(int index) =>
-        (uint)index < slots.Length && ReferenceEquals(current, GameMain.data) ? slots[index] ?? MegaStructures.Vanilla : MegaStructures.Vanilla;
+        (uint)index < slots.Length && IsCurrent ? slots[index] ?? MegaStructures.Vanilla : MegaStructures.Vanilla;
 
-    internal static string Key(int index) => unknown.TryGetValue(index, out var key) ? key : At(index).Key;
+    internal static string Key(int index) => IsCurrent && unknown.TryGetValue(index, out var key) ? key : At(index).Key;
 
     internal static int[] StarsWith(string key)
     {
@@ -47,19 +50,29 @@ internal static class MegaStructureRuntime
 
     internal static void Clear()
     {
-        for (int i = 0; i < slots.Length; i++)
+        if (clearing) return;
+        clearing = true;
+        try
         {
-            if (slots[i] == null) continue;
-            if (current?.dysonSpheres != null && i < current.dysonSpheres.Length && current.dysonSpheres[i] is { } sphere)
-                sphere.needRecalculatePower = true;
-            slots[i]!.OnReset?.Invoke(i);
-            MegaStructures.Reset(i);
+            for (int i = 0; i < slots.Length; i++)
+            {
+                if (slots[i] is not { } type) continue;
+                if (current?.dysonSpheres != null && i < current.dysonSpheres.Length && current.dysonSpheres[i] is { } sphere)
+                    sphere.needRecalculatePower = true;
+                try { type.OnReset?.Invoke(i); }
+                catch (Exception ex) { DspCore.Errors.ReportException(type.OwnerModGuid, ex); }
+                MegaStructures.Reset(i);
+            }
         }
-        unknown.Clear();
-        slots = Array.Empty<MegaStructureDescriptor?>();
-        current = null;
-        Version++;
-        stateVersion++;
+        finally
+        {
+            unknown.Clear();
+            slots = Array.Empty<MegaStructureDescriptor?>();
+            current = null;
+            Version++;
+            stateVersion++;
+            clearing = false;
+        }
     }
 
     internal static void ReplaceDescriptor(MegaStructureDescriptor previous, MegaStructureDescriptor updated)
@@ -77,6 +90,13 @@ internal static class MegaStructureRuntime
 
     internal static MegaStructureValidationResult Set(int index, string key, bool force, bool loading = false)
     {
+        if (clearing || !assigning.Add(index)) return new(false, "巨构正在切换 / Structure change in progress");
+        try { return SetCore(index, key, force, loading); }
+        finally { assigning.Remove(index); }
+    }
+
+    private static MegaStructureValidationResult SetCore(int index, string key, bool force, bool loading)
+    {
         var data = GameMain.data;
         if (data?.galaxy?.stars == null || data.dysonSpheres == null || (uint)index >= data.dysonSpheres.Length || (uint)index >= Count || index >= data.galaxy.stars.Length || string.IsNullOrWhiteSpace(key))
             return new(false, "无效的恒星或巨构 / Invalid star or structure");
@@ -86,7 +106,16 @@ internal static class MegaStructureRuntime
         {
             if (loading && (!unknown.TryGetValue(index, out var retained) || retained != key))
             {
+                // A host assignment can replace an active local type with one this client lacks.
+                if (slots[index] is { } old)
+                {
+                    var existing = data.CreateDysonSphere(index);
+                    NotifyRemoved(old, existing);
+                    slots[index] = null;
+                    existing.needRecalculatePower = true;
+                }
                 unknown[index] = key;
+                Version++;
                 stateVersion++;
             }
             return new(false, "未知巨构 / Unknown structure " + key);
@@ -102,20 +131,36 @@ internal static class MegaStructureRuntime
                 return new(false, "已达星系上限 / Galaxy limit reached");
             if (next.RequireEmptySphere && data.gameDesc?.isSandboxMode != true && data.dysonSpheres[index]?.totalNodeCount > 0)
                 return new(false, "请先移除球壳节点 / Remove sphere nodes first");
-            var result = next.CanAssign?.Invoke(star);
-            if (result.HasValue && !result.Value.Allowed) return result.Value;
+            try
+            {
+                var result = next.CanAssign?.Invoke(star);
+                if (result.HasValue && !result.Value.Allowed) return result.Value;
+            }
+            catch (Exception ex)
+            {
+                DspCore.Errors.ReportException(next.OwnerModGuid, ex);
+                return new(false, "巨构条件检查失败 / Structure validation failed");
+            }
         }
         var sphere = data.CreateDysonSphere(index);
-        previous.OnRemoved?.Invoke(sphere);
-        MegaStructures.Removed(sphere);
+        NotifyRemoved(previous, sphere);
+        next = MegaStructures.Types[key];
         unknown.Remove(index);
         slots[index] = next == MegaStructures.Vanilla ? null : next;
         sphere.needRecalculatePower = true;
         Version++;
         stateVersion++;
-        next.OnAssigned?.Invoke(sphere);
+        try { next.OnAssigned?.Invoke(sphere); }
+        catch (Exception ex) { DspCore.Errors.ReportException(next.OwnerModGuid, ex); }
         MegaStructures.Assigned(sphere);
         return new(true);
+    }
+
+    private static void NotifyRemoved(MegaStructureDescriptor previous, DysonSphere sphere)
+    {
+        try { previous.OnRemoved?.Invoke(sphere); }
+        catch (Exception ex) { DspCore.Errors.ReportException(previous.OwnerModGuid, ex); }
+        MegaStructures.Removed(sphere);
     }
 
     internal static MegaStructureReceiverProduct? Product(MegaStructureDescriptor type, int item)

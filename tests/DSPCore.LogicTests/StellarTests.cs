@@ -205,6 +205,9 @@ internal static partial class Program
             Equal("test:network", MegaStructures.GetAssignedKey(1), "host assignment applied");
             SequenceEqual(new[] { 0, 1 }, MegaStructures.GetStarsWith("test:network"), "snapshot updated by host state");
             True(MegaStructures.HasStarsWith("test:network"), "presence after host state");
+            MegaStructureRuntime.Set(1, "missing:remote", true, true);
+            Equal("missing:remote", MegaStructures.GetAssignedKey(1), "retain missing host key");
+            Equal(MegaStructures.VanillaDysonSphereKey, MegaStructures.GetAssigned(1).Key, "stop running previous host type");
             True(MegaStructures.RequestReceiverProduct(101, 0, 6006), "request receiver");
             Equal(2, session.Network.Broadcasts, "two relays");
             var packet = Multiplayer.Write(w => { w.Write((byte)1); w.Write(101); w.Write(0); w.Write(6006); });

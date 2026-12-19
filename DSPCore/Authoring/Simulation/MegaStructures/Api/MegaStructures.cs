@@ -17,6 +17,7 @@ public static class MegaStructures
     internal static readonly Dictionary<string, Func<StarData, string>> Cursor = new();
     internal static int Revision;
     private static readonly Dictionary<string, IReadOnlyList<int>> StarSnapshots = new(StringComparer.Ordinal);
+    private static bool snapshotCurrent;
     private static int StarSnapshotVersion = -1;
     private static int StarSnapshotCount = -1;
 
@@ -31,7 +32,7 @@ public static class MegaStructures
             !descriptor.Key.StartsWith(descriptor.OwnerModGuid + ":", StringComparison.Ordinal) || descriptor.Key.EndsWith(":", StringComparison.Ordinal) ||
             descriptor.MaxPerGalaxy < 0 || descriptor.LegacyTypeId < 0 || Types.ContainsKey(descriptor.Key) ||
             descriptor.LegacyTypeId.HasValue && Ordered.Any(d => d.LegacyTypeId == descriptor.LegacyTypeId) ||
-            descriptor.ReceiverProducts.Any(p => p.ProductHeat <= 0 || (p.ItemId is <= 0 or >= 12000) && p.ResolveItemId == null))
+            descriptor.ReceiverProducts == null || descriptor.ReceiverProducts.Any(p => p == null || p.ProductHeat <= 0 || (p.ItemId is <= 0 or >= 12000) && p.ResolveItemId == null))
             throw new ArgumentException("Invalid or duplicate structure key, legacy ID, limit or receiver product.", nameof(descriptor));
         MegaStructureSync.Initialize();
         Types.Add(descriptor.Key, descriptor);
@@ -90,8 +91,9 @@ public static class MegaStructures
     {
         if (string.IsNullOrEmpty(key)) return Array.Empty<int>();
         int version = MegaStructureRuntime.StateVersion, count = MegaStructureRuntime.Count;
-        if (StarSnapshotVersion != version || StarSnapshotCount != count)
+        if (snapshotCurrent != MegaStructureRuntime.IsCurrent || StarSnapshotVersion != version || StarSnapshotCount != count)
         {
+            snapshotCurrent = MegaStructureRuntime.IsCurrent;
             StarSnapshots.Clear();
             StarSnapshotVersion = version;
             StarSnapshotCount = count;
@@ -108,7 +110,7 @@ public static class MegaStructures
     public static bool HasStarsWith(string key)
     {
         if (string.IsNullOrEmpty(key)) return false;
-        if (StarSnapshotVersion == MegaStructureRuntime.StateVersion && StarSnapshotCount == MegaStructureRuntime.Count
+        if (snapshotCurrent == MegaStructureRuntime.IsCurrent && StarSnapshotVersion == MegaStructureRuntime.StateVersion && StarSnapshotCount == MegaStructureRuntime.Count
             && StarSnapshots.TryGetValue(key, out var snapshot))
             return snapshot.Count > 0;
         return MegaStructureRuntime.HasStarsWith(key);
@@ -170,11 +172,11 @@ public static class MegaStructures
 
     /// <summary>分配完成。Assignment completed.</summary>
     public static event Action<DysonSphere>? OnAssigned;
-    internal static void Assigned(DysonSphere s) => OnAssigned?.Invoke(s);
+    internal static void Assigned(DysonSphere s) => Notify(OnAssigned, s);
 
     /// <summary>巨构移除。Structure removed.</summary>
     public static event Action<DysonSphere>? OnRemoved;
-    internal static void Removed(DysonSphere s) => OnRemoved?.Invoke(s);
+    internal static void Removed(DysonSphere s) => Notify(OnRemoved, s);
 
     /// <summary>发电计算前。Before power calculation.</summary>
     public static event Action<DysonSphere>? OnBeforeGameTick;
@@ -190,7 +192,17 @@ public static class MegaStructures
 
     /// <summary>恒星重置。Star reset.</summary>
     public static event Action<int>? OnReset;
-    internal static void Reset(int index) => OnReset?.Invoke(index);
+    internal static void Reset(int index) => Notify(OnReset, index);
+
+    private static void Notify<T>(Action<T>? handlers, T value)
+    {
+        if (handlers == null) return;
+        foreach (Action<T> handler in handlers.GetInvocationList())
+        {
+            try { handler(value); }
+            catch (Exception ex) { DspCore.Errors.ReportException(nameof(MegaStructures), ex); }
+        }
+    }
 
     /// <summary>编辑器目标或面板可见性变化。Editor target or panel visibility changed.</summary>
     public static event Action<StarData?, bool>? OnEditorStarChanged;
