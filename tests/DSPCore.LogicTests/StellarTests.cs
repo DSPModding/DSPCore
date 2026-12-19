@@ -89,13 +89,31 @@ internal static partial class Program
         MegaStructures.RegisterSiloAmmoOverride("high", (_, entity) => entity == 8 ? 812 : 0, 5);
         MegaStructures.RegisterEjectorAmmoOverride("sail", (_, entity) => entity == 1 ? 813 : 0);
         MegaStructures.RegisterSiloAmmoOverride("local", (_, planet, entity) => planet == 201 && entity == 8 ? 814 : 0, 6);
+        MegaStructures.RegisterSiloAmmoOverride("bad", (_, entity) => entity == 8 ? throw new InvalidOperationException("bad route") : 0, 10);
         Equal(814, MegaStructureRuntime.Silos.Resolve(sphere, 8, 1503, 201), "planet-specific override");
         Equal(812, MegaStructureRuntime.Silos.Resolve(sphere, 8, 1503), "higher priority");
         Equal(9001, MegaStructureRuntime.Silos.Resolve(sphere, 5, 1503), "descriptor fallback");
         Equal(813, MegaStructureRuntime.Ejectors.Resolve(sphere, 1, 1501), "ejector override");
-        Equal(6006, MegaStructureRuntime.Ejectors.Resolve(sphere, 2, 1501), "ejector fallback");
+        Equal(6006, MegaStructures.ResolveEjectorAmmo(sphere, 201, 2, 1501), "ejector fallback");
+        var vanilla = new DysonSphere { starData = game.galaxy!.stars![0] };
+        var route = MegaStructureRuntime.Silos;
+        Equal(7111, route.Select(vanilla, 101, 5, 7111, 10), "unrelated loaded third-party silo keeps refilling");
+        Equal(7111, route.Select(vanilla, 101, 5, 7111, 0), "unrelated empty third-party silo keeps ammo");
+        Equal(9001, route.Select(sphere, 201, 5, 7111, 0), "managed star claims empty silo");
+        Equal(7111, route.Select(vanilla, 201, 5, 9001, 2), "drain old item before restoring");
+        Equal(7111, route.Select(vanilla, 201, 5, 9001, 0), "restore original item only after draining");
+        Equal(9001, route.Select(sphere, 201, 5, 7111, 0), "claim again");
+        Equal(7333, route.Select(vanilla, 201, 5, 7333, 0), "external replacement wins");
+        Equal(9001, route.Select(sphere, 201, 5, 7111, 0), "claim before removal");
+        route.Forget(201, 5);
+        Equal(9001, route.Select(vanilla, 201, 5, 9001, 0), "reused entity owns its own ammo");
+        Equal(7444, MegaStructures.ResolveEjectorAmmo(vanilla, 101, 2, 7444), "vanilla ejector keeps third-party fallback");
         long start = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 10000; i++) MegaStructureRuntime.Silos.Resolve(sphere, 5, 1503);
+        for (int i = 0; i < 10000; i++)
+        {
+            route.Select(vanilla, 101, 5, 7111, 0);
+            route.Select(sphere, 201, 5, 9001, 1);
+        }
         Equal(0L, GC.GetAllocatedBytesForCurrentThread() - start, "per-star lookup and routing");
         var cached = MegaStructures.GetStarsWith("test:routes");
         SequenceEqual(new[] { 1 }, cached, "assigned star snapshot");

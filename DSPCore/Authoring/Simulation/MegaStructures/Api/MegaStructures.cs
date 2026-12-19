@@ -150,6 +150,10 @@ public static class MegaStructures
     public static void RegisterEjectorAmmoOverride(string id, Func<DysonSphere, int, int, int> resolve, int priority = 0) =>
         MegaStructureRuntime.Ejectors.Register(id, resolve, priority);
 
+    /// <summary>查询弹射器弹药，规则均未命中时返回传入的当前物品，不修改库存。Resolves ejector ammunition without changing inventory, returning the current item if no rule matches.</summary>
+    public static int ResolveEjectorAmmo(DysonSphere sphere, int planetId, int entityId, int currentItemId) =>
+        MegaStructureRuntime.Ejectors.Resolve(sphere ?? throw new ArgumentNullException(nameof(sphere)), entityId, currentItemId, planetId);
+
     private static Func<DysonSphere, int, int, int> WithEntity(Func<DysonSphere, int, int> resolve)
     {
         if (resolve == null) throw new ArgumentNullException(nameof(resolve));

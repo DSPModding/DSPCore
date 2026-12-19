@@ -66,6 +66,8 @@ internal static class MegaStructureRuntime
         }
         finally
         {
+            Silos.Clear();
+            Ejectors.Clear();
             unknown.Clear();
             slots = Array.Empty<MegaStructureDescriptor?>();
             current = null;
@@ -218,7 +220,40 @@ internal static class MegaStructureRuntime
     internal sealed class AmmoRoute
     {
         private (string Id, int Priority, Func<DysonSphere, int, int, int> Resolve)[] rules = Array.Empty<(string, int, Func<DysonSphere, int, int, int>)>();
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<(int Planet, int Entity), (int Original, int Applied)> overrides = new();
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> reported = new(StringComparer.Ordinal);
         internal bool Active => rules.Length != 0 || MegaStructures.Ordered.Length > 1;
+
+        internal void Clear()
+        {
+            overrides.Clear();
+            reported.Clear();
+        }
+
+        internal void Forget(int planet, int entity) => overrides.TryRemove((planet, entity), out _);
+
+        // 只恢复本路由亲自改写的弹药，第三方后来接管时立即放弃旧记录。
+        internal int Select(DysonSphere sphere, int planet, int entity, int currentItem, int count)
+        {
+            int requested = Resolve(sphere, entity, 0, planet);
+            var key = (planet, entity);
+            var owned = overrides.TryGetValue(key, out var previous);
+            if (owned && previous.Applied != currentItem)
+            {
+                overrides.TryRemove(key, out _);
+                owned = false;
+            }
+            if (requested == 0)
+            {
+                if (!owned) return currentItem;
+                if (count == 0) overrides.TryRemove(key, out _);
+                return previous.Original;
+            }
+            if (count == 0 && requested != currentItem)
+                overrides[key] = (owned ? previous.Original : currentItem, requested);
+            return requested;
+        }
+
         internal void Register(string id, Func<DysonSphere, int, int, int> resolve, int priority)
         {
             if (resolve == null || string.IsNullOrWhiteSpace(id)) throw new ArgumentException(nameof(resolve));
@@ -229,12 +264,28 @@ internal static class MegaStructureRuntime
         {
             foreach (var rule in rules)
             {
-                int id = rule.Resolve(sphere, planetId, entity);
-                if (id is > 0 and < 12000) return id;
+                try
+                {
+                    int id = rule.Resolve(sphere, planetId, entity);
+                    if (id is > 0 and < 12000) return id;
+                }
+                catch (Exception ex)
+                {
+                    if (reported.TryAdd(rule.Id, 0)) DspCore.Errors.ReportException(rule.Id, ex);
+                }
             }
             var type = At(sphere.starData.index);
-            int requested = (this == Silos ? type.ResolveRocketItemId : type.ResolveSailItemId)?.Invoke() ?? 0;
-            return requested is > 0 and < 12000 ? requested : fallback;
+            if (type == MegaStructures.Vanilla) return fallback;
+            try
+            {
+                int requested = (this == Silos ? type.ResolveRocketItemId : type.ResolveSailItemId)?.Invoke() ?? 0;
+                return requested is > 0 and < 12000 ? requested : fallback;
+            }
+            catch (Exception ex)
+            {
+                if (reported.TryAdd(type.Key, 0)) DspCore.Errors.ReportException(type.OwnerModGuid, ex);
+                return fallback;
+            }
         }
     }
 }

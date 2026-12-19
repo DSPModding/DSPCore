@@ -16,7 +16,7 @@
 
 ## 能量、发射物与接收器
 
-自定义巨构默认只计球壳发电。`CountSwarmEnergy` 控制帆群贡献，发电总量、黑雾扣减和编辑器读数共用此规则。`RegisterSiloAmmoOverride` 与 `RegisterEjectorAmmoOverride` 按优先级从高到低尝试，同级按 ID 排序。同 ID 再登记会替换。回调接收球体和实体编号。需要区分同一恒星下不同星球的同号实体时，使用额外接收星球编号的重载。返回 0 表示继续。随后查询描述对象的 `ResolveRocketItemId` 或 `ResolveSailItemId`，最后使用建筑预制体的物品。已有库存用完后才切换。
+自定义巨构默认只计球壳发电。`CountSwarmEnergy` 控制帆群贡献，发电总量、黑雾扣减和编辑器读数共用此规则。`RegisterSiloAmmoOverride` 与 `RegisterEjectorAmmoOverride` 按优先级从高到低尝试，同级按 ID 排序。同 ID 再登记会替换。回调接收球体和实体编号。需要区分同一恒星下不同星球的同号实体时，使用额外接收星球编号的重载。返回 0 表示继续。随后查询描述对象的 `ResolveRocketItemId` 或 `ResolveSailItemId`，都未命中时保留当前弹药。规则报错会记录并继续尝试下一条。已有库存用完后才切换；规则退出时只恢复本局由 DSPCore 改写且仍由它管理的物品。用 `MegaStructures.ResolveEjectorAmmo(sphere, planetId, entityId, currentItemId)` 查询选择结果，不改库存。
 
 `AllowPowerMode` 默认开启。`ReceiverProducts` 中每个产品指定物品和正数 `ProductHeat`，动态 `ResolveItemId` 优先。产品不匹配时停止申请功率。`AllowAutoPile` 只影响传送带，按库存、物流站集装等级和四层上限出料。接收器面板和 `RequestReceiverProduct(planetId, generatorId, itemId)` 共用同一路径，生成器编号 0 表示全星球，物品编号 0 表示发电。已有整件库存的接收器会跳过换品，请先取走产物。复制粘贴与蓝图使用带标签的参数块，恢复时按当前注册的产品热值校验。
 
