@@ -31,6 +31,8 @@ internal static class BuildBarRuntime
     private static UIBuildMenu? ensuredMenu;
     private static int ensuredMaxRow = 1;
     private static int hotkeyRow = 1;
+    private static int dispatchRow = 1, previousRow = 1, previousCategory;
+    private static readonly List<int>?[] ExtraItems = new List<int>?[10];
     private static int hotkeyCategory;
     private static int visibleRows = 1;
     private static UIFunctionPanel? panel;
@@ -139,12 +141,15 @@ internal static class BuildBarRuntime
             protos[slot.Category, slot.Index] = null!;
         }
 
+        foreach (var items in ExtraItems) items?.Clear();
         foreach (var binding in DspCore.BuildBar.GetEffectiveBindings())
         {
             var slot = binding.Key;
             var itemId = binding.Value;
             if (slot.Row != 1)
             {
+                if (slot.Category <= 9 && slot.Index <= 12 && slot.Row <= BuildBarRegistry.MaxProjectedRow && LDB.items.Select(itemId) != null)
+                    (ExtraItems[slot.Category] ??= new List<int>()).Add(itemId);
                 continue;
             }
 
@@ -252,12 +257,10 @@ internal static class BuildBarRuntime
         EnsureExtendedRows(menu);
 
         var entryCount = ExtendedEntries.Count;
-        if (entryCount == 0)
-        {
-            return;
-        }
-
         var category = GetCurrentCategory(menu);
+        if (category is >= 1 and <= 8 && menu.childGroup.activeSelf)
+            UpdateVanillaSlots(menu, category);
+        if (entryCount == 0) return;
         var bindings = DspCore.BuildBar.GetEffectiveBindingsReadOnly();
         var forceShowAllButtons = IsReassignHeld();
         var sandboxInstant = IsSandboxInstantItem();
@@ -406,6 +409,55 @@ internal static class BuildBarRuntime
         ResizePanel(1);
     }
 
+    internal static bool ExtraUnlocked(int category)
+    {
+        if ((uint)category >= ExtraItems.Length || ExtraItems[category] is not { Count: > 0 } items) return false;
+        var history = GameMain.history;
+        foreach (int id in items)
+            if (history != null && history.ItemUnlocked(id)) return true;
+        return false;
+    }
+
+    private static void UpdateVanillaSlots(UIBuildMenu menu, int category)
+    {
+        bool assign = IsReassignHeld();
+        if (!assign && !IsClearHeld()) return;
+        if (ProtosField?.GetValue(null) is not ItemProto[,] protos) return;
+        for (int i = 1; i < menu.childButtons.Length && i < protos.GetLength(1); i++)
+        {
+            var button = menu.childButtons[i];
+            if (button == null) continue;
+            if (assign)
+            {
+                if (button.gameObject.activeSelf) continue;
+                menu.childIcons[i].sprite = null;
+                menu.childNumTexts[i].text = string.Empty;
+                button.button.interactable = true;
+                button.gameObject.SetActive(true);
+            }
+            else if (protos[category, i] != null && button.gameObject.activeInHierarchy && IsPointerEnter(button))
+            {
+                DspCore.BuildBar.SetPlayerOverride(category, 1, i, 0);
+                VFAudio.Create("ui-click-0", null, Vector3.zero, true);
+                break;
+            }
+        }
+    }
+
+    internal static bool BeforeClick(UIBuildMenu menu, int index, ref int doubleClickIndex)
+    {
+        int category = GetCurrentCategory(menu);
+        if (dispatchRow == 1 && category is >= 1 and <= 8 && index is >= 1 and <= 12 && IsReassignHeld())
+        {
+            OpenSlotEditor(new BuildBarSlot(category, 1, index));
+            return false;
+        }
+        if (previousCategory != category || previousRow != dispatchRow) doubleClickIndex = 0;
+        previousCategory = category;
+        previousRow = dispatchRow;
+        return true;
+    }
+
     internal static void ClickHotkey(UIBuildMenu menu, int index)
     {
         if (hotkeyRow == 1 || hotkeyCategory != GetCurrentCategory(menu))
@@ -453,6 +505,8 @@ internal static class BuildBarRuntime
         }
 
         var original = protos[category, index];
+        int previousDispatch = dispatchRow;
+        dispatchRow = row;
         try
         {
             protos[category, index] = item;
@@ -460,6 +514,7 @@ internal static class BuildBarRuntime
         }
         finally
         {
+            dispatchRow = previousDispatch;
             protos[category, index] = original;
         }
     }
@@ -758,14 +813,55 @@ internal static class BuildBarRuntimePatches
     [HarmonyPatch(typeof(UIBuildMenu), "_OnClose")]
     private static void OnClose(UIBuildMenu __instance) => BuildBarRuntime.CloseRows(__instance);
 
-    // Only redirect the F-key call site. Mouse clicks and other vanilla callers keep their own row.
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(UIBuildMenu), nameof(UIBuildMenu.OnChildButtonClick))]
+    private static bool BeforeClick(UIBuildMenu __instance, int index, ref int ___dblClickIndex) =>
+        BuildBarRuntime.BeforeClick(__instance, index, ref ___dblClickIndex);
+
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(UIBuildMenu), nameof(UIBuildMenu.CategoryUnlocked))]
+    private static void CategoryUnlocked(int category, ref bool __result) => __result |= BuildBarRuntime.ExtraUnlocked(category);
+
+    private static bool HasReminderKey(GameHistoryData history, ItemProto? item) => item != null && history.HasFeatureKey(item.ID);
+
+    private static bool StartCategory(int category, ref bool anyUnlocked)
+    {
+        bool unlocked = BuildBarRuntime.ExtraUnlocked(category);
+        anyUnlocked |= unlocked;
+        return unlocked;
+    }
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(UIBuildMenu), "_OnUpdate")]
     private static IEnumerable<CodeInstruction> RouteHotkeys(IEnumerable<CodeInstruction> instructions)
     {
         var click = AccessTools.Method(typeof(UIBuildMenu), nameof(UIBuildMenu.OnChildButtonClick));
-        foreach (var instruction in instructions)
+        var code = new List<CodeInstruction>(instructions);
+        var feature = AccessTools.Method(typeof(GameHistoryData), nameof(GameHistoryData.HasFeatureKey), new[] { typeof(int) });
+        var id = AccessTools.Field(typeof(Proto), nameof(Proto.ID));
+        var protos = AccessTools.Field(typeof(UIBuildMenu), "protos");
+        var any = AccessTools.Field(typeof(UIBuildMenu), "isAnyCategoryUnlocked");
+        for (int i = 0; i < code.Count; i++)
         {
+            var instruction = code[i];
+            // The category loop initializes its unlocked flag before scanning vanilla slots.
+            if (i + 7 < code.Count && instruction.LoadsConstant(0) && code[i + 1].opcode == OpCodes.Stloc_3 &&
+                code[i + 2].LoadsConstant(0) && code[i + 5].LoadsField(protos) && code[i + 6].opcode == OpCodes.Ldloc_2)
+            {
+                instruction.opcode = OpCodes.Ldloc_2;
+                instruction.operand = null;
+                yield return instruction;
+                yield return new CodeInstruction(OpCodes.Ldarg_0);
+                yield return new CodeInstruction(OpCodes.Ldflda, any);
+                yield return new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(BuildBarRuntimePatches), nameof(StartCategory)));
+                continue;
+            }
+            if (i + 1 < code.Count && instruction.LoadsField(id) && code[i + 1].Calls(feature))
+            {
+                instruction.opcode = OpCodes.Nop;
+                instruction.operand = null;
+                code[i + 1].opcode = OpCodes.Call;
+                code[i + 1].operand = AccessTools.Method(typeof(BuildBarRuntimePatches), nameof(HasReminderKey));
+            }
             if (instruction.Calls(click))
             {
                 instruction.opcode = OpCodes.Call;

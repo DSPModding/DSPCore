@@ -1306,6 +1306,10 @@ internal static partial class Program
         Equal(1, DspCore.BuildBar.GetMaxRow(), "BuildBar starts at max row 1");
         DspCore.BuildBar.BindQuickBar(2, 3, 1, 2303);
         Equal(3, DspCore.BuildBar.GetMaxRow(), "BuildBar cache updates max row on bind");
+        var corruptSlot = new BuildBarSlot(2, int.MaxValue, 1);
+        DspCore.BuildBar.SetPlayerOverride(corruptSlot, 2303);
+        Equal(3, DspCore.BuildBar.GetMaxRow(), "outlier save row cannot expand the button pool");
+        DspCore.BuildBar.ClearPlayerOverride(corruptSlot);
         var effective1 = DspCore.BuildBar.GetEffectiveBindingsReadOnly();
         var effective2 = DspCore.BuildBar.GetEffectiveBindingsReadOnly();
         True(ReferenceEquals(effective1, effective2), "BuildBar cached read-only effective bindings avoids per-frame allocations");

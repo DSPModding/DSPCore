@@ -25,6 +25,7 @@ internal static class KeyBindRuntime
     private static bool vanillaKeysExpanded;
     private static bool runtimeArraysReady;
     private static bool customKeysLoaded;
+    private static readonly Dictionary<string, (int Id, CombineKey Key)> PendingKeys = new(StringComparer.Ordinal);
 
     public static void Update()
     {
@@ -151,6 +152,7 @@ internal static class KeyBindRuntime
         vanillaKeysExpanded = true;
         syncedVanillaVersion = currentVersion;
         RebuildCachedEntries(currentVersion);
+        runtimeArraysReady = false;
         EnsureRuntimeArraysCore();
     }
 
@@ -177,6 +179,7 @@ internal static class KeyBindRuntime
         runtimeArraysReady = true;
 
         LoadCustomKeysOnce();
+        RestoreRegisteredKeys();
     }
 
     public static void SaveCustomKeys()
@@ -194,7 +197,13 @@ internal static class KeyBindRuntime
         using var writer = new BinaryWriter(stream);
         writer.Write(1);
         var keys = RegisteredKeys.Values.OrderBy(item => item.id).ToArray();
-        writer.Write(keys.Length);
+        writer.Write(keys.Length + PendingKeys.Count);
+        foreach (var pending in PendingKeys)
+        {
+            writer.Write(pending.Key);
+            writer.Write(pending.Value.Id);
+            WriteCombineKey(writer, pending.Value.Key);
+        }
         foreach (var key in keys)
         {
             writer.Write(key.name);
@@ -402,22 +411,25 @@ internal static class KeyBindRuntime
                 var keyName = reader.ReadString();
                 var savedId = reader.ReadInt32();
                 var key = ReadCombineKey(reader);
-                var builtInKey = RegisteredKeys.Values.FirstOrDefault(item => item.name.Equals(keyName, StringComparison.Ordinal));
-                if (builtInKey.name == null || builtInKey.id <= 0)
-                {
-                    continue;
-                }
-
-                DSPGame.globalOption.overrideKeys[builtInKey.id] = key;
-                if (savedId != builtInKey.id)
-                {
-                    DspCore.Logger?.LogInfo($"Migrated DSPCore key bind id {savedId} -> {builtInKey.id} for {keyName}.");
-                }
+                PendingKeys[keyName] = (savedId, key);
             }
         }
         catch (Exception ex)
         {
             DspCore.Logger?.LogWarning($"Failed to load DSPCore key binds: {ex.Message}");
+        }
+    }
+
+    // Plugins register one at a time, often after the first GameOption.Apply.
+    private static void RestoreRegisteredKeys()
+    {
+        if (PendingKeys.Count == 0) return;
+        foreach (var entry in RegisteredKeys.Values)
+        {
+            if (!PendingKeys.TryGetValue(entry.name, out var saved)) continue;
+            DSPGame.globalOption.overrideKeys[entry.id] = saved.Key;
+            VFInput.override_keys[entry.id] = saved.Key;
+            PendingKeys.Remove(entry.name);
         }
     }
 

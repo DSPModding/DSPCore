@@ -13,6 +13,8 @@ public sealed class BuildBarRegistry
     private readonly Dictionary<BuildBarSlot, int> playerOverrides = new();
     private readonly List<DeferredBuildBarBinding> deferredBindings = new();
     private Dictionary<BuildBarSlot, int>? cachedEffectiveBindings;
+    // Bound the number of Unity buttons allocated from sparse author or save data.
+    internal const int MaxProjectedRow = 64;
     private int cachedMaxRow = 1;
     private int version;
 
@@ -295,7 +297,7 @@ public sealed class BuildBarRegistry
         var maxRow = 1;
         foreach (var slot in effective.Keys)
         {
-            if (slot.Row > maxRow)
+            if (slot.Row > maxRow && slot.Row <= MaxProjectedRow && slot.Category <= 9 && slot.Index <= 12)
             {
                 maxRow = slot.Row;
             }
