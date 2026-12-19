@@ -42,7 +42,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
 
     private bool openedFromKey;
     private int pendingContentSmokeChecks;
-    private int autoNebulaStartAttempts;
+    private float autoNebulaMenuDeadline;
     private int autoNebulaReadyFrames;
     private float autoNebulaSendAt;
     private bool protosFinalized;
@@ -530,19 +530,16 @@ public sealed class SmokePlugin : BaseUnityPlugin
             return;
         }
 
-        if (autoNebulaStartAttempts >= 7200)
+        if (!protosFinalized) return;
+        if (autoNebulaMenuDeadline == 0) autoNebulaMenuDeadline = Time.realtimeSinceStartup + 120f;
+        if (!IsNebulaMenuReady())
         {
-            return;
-        }
-
-        autoNebulaStartAttempts++;
-        if (!protosFinalized || !IsNebulaMenuReady())
-        {
-            if (autoNebulaStartAttempts == 7200)
+            autoNebulaReadyFrames = 0;
+            if (Time.realtimeSinceStartup >= autoNebulaMenuDeadline)
             {
-                Logger.LogWarning("DSPCore smoke auto Nebula did not start: Nebula main menu or proto registration was not ready.");
+                Logger.LogWarning("DSPCore smoke auto Nebula did not start: main menu was not ready after 120 seconds.");
+                autoNebulaMode = AutoNebulaMode.Off;
             }
-
             return;
         }
 
@@ -561,7 +558,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
         catch (Exception ex)
         {
             Logger.LogError("DSPCore smoke auto Nebula start failed: " + ex);
-            autoNebulaStarted = true;
+            autoNebulaMode = AutoNebulaMode.Off;
         }
     }
 
