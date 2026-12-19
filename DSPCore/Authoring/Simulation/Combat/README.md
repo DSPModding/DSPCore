@@ -1,6 +1,6 @@
 # 战斗回调
 
-用 `CombatHooks.Register(new CombatHooks(mod.Guid) { BeforeZeroHp = Record })` 监听原版战斗流程。DSPCore 在第一次登记时安装共用补丁，模组只实现关心的回调。[计数示例](Examples/CombatEvents.md)
+用 `CombatHooks.Register(new CombatHooks(mod.Guid) { BeforeZeroHp = Record })` 监听原版战斗流程。DSPCore 在第一次登记有效回调时安装共用补丁。登记和移除都会去掉 GUID 首尾空白。登记全空回调组会移除该模组的旧回调，不触发补丁安装。[计数示例](Examples/CombatEvents.md)
 
 | 回调 | 进入的原版方法 |
 | --- | --- |

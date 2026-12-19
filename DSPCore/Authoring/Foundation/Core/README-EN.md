@@ -87,6 +87,8 @@ Lifecycle.OnAfterLoad(RebuildRuntimeCache);
 Lifecycle.OnLoadFinished(_ => loading = false);
 ```
 
+Each `Lifecycle.On*` has a matching `Subscribe*` method. For example, keep `var subscription = Lifecycle.SubscribeUpdate(PollSmallRuntimeState);` and call `subscription.Dispose()` on window close. Disposal removes only that registration and is safe to repeat. Dispatch uses a snapshot, so changes during a callback affect the next notification. Teardown clears old subscriptions before invoking destruction callbacks.
+
 `OnStarted` runs after the DSPCore plugin entry finishes runtime bridge assembly; if registered after DSPCore has already started, it runs immediately once. `OnUpdate` follows the DSPCore plugin update loop, and `OnDestroyed` runs when the DSPCore plugin is destroyed.
 
 Save-chain events include `OnNewGame`, `OnBeforeSave(saveName)`, `OnBeforeLoad(saveName)`, `OnAfterLoad`, and `OnSaveDeleted(saveName)`. They are forwarded from DSPCore's existing `GameData` / `GameSave` / save-delete bridge and are intended for cache refresh, temporary index cleanup, or non-persistent state coordination. Complex persistence should still use `Saves`.

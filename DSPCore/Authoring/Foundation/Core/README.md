@@ -87,6 +87,8 @@ Lifecycle.OnAfterLoad(RebuildRuntimeCache);
 Lifecycle.OnLoadFinished(_ => loading = false);
 ```
 
+每个 `Lifecycle.On*` 都有对应的 `Subscribe*` 入口。例如 `var subscription = Lifecycle.SubscribeUpdate(PollSmallRuntimeState);`，窗口关闭时调用 `subscription.Dispose()` 只移除这一次登记。重复释放安全。派发按开始时的快照执行，回调内的登记或退订从下一次通知生效。销毁时先清除旧订阅，再调用销毁回调。
+
 `OnStarted` 会在 DSPCore 插件入口完成运行时桥接装配后触发；如果注册时 DSPCore 已经启动，会立即执行一次。`OnUpdate` 跟随 DSPCore 插件每帧更新；`OnDestroyed` 在 DSPCore 插件销毁时触发。
 
 存档链路事件包括 `OnNewGame`、`OnBeforeSave(saveName)`、`OnBeforeLoad(saveName)`、`OnAfterLoad` 和 `OnSaveDeleted(saveName)`。这些事件来自 DSPCore 已经接入的 `GameData` / `GameSave` / 存档删除桥，适合刷新缓存、释放临时索引或同步非持久状态；复杂持久化仍应使用 `Saves`。

@@ -212,6 +212,7 @@ internal static partial class Program
         Run("Inventory partial, rejected and not-ready deliveries preserve remainders", InventoryNotReadyAndPartialRetries);
         Run("Nebula client All broadcast forwarding and zero-match targeting", NebulaClientAllBroadcastAndZeroMatches);
         Run("MegaStructure join snapshot ordering and targeted rejections", MegaStructureJoinOrderingAndRejections);
+        Run("Lifecycle binary contracts, reentry and unsubscribe", LifecycleSubscriptions);
         Run("Combat callbacks and authority", CombatCallbacks);
         Run("Custom tech effects and item property display", ContentPresentation);
         Run("Multiplayer pragmatic low-code AutoSync, SyncValue and HostCommand", MultiplayerPragmaticLowCodeSync);

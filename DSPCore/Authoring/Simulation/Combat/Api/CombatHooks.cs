@@ -37,21 +37,61 @@ public sealed record CombatHooks(string OwnerModGuid)
 
     internal static volatile CombatHooks[] Snapshot = Array.Empty<CombatHooks>();
     internal static Action? Install;
+    private static readonly object Gate = new();
+
+    internal static void OnFirstRegistration(Action install)
+    {
+        lock (Gate)
+        {
+            Install = install;
+            if (Snapshot.Length == 0) return;
+            Install = null;
+        }
+        InstallPatches(install);
+    }
+
+    private static void InstallPatches(Action install)
+    {
+        try { install(); }
+        catch
+        {
+            lock (Gate) Install ??= install;
+            throw;
+        }
+    }
 
     /// <summary>在主线程登记，重复登记同一 GUID 时原位替换整组回调。Registers on the main thread and replaces the entire group in place for the same GUID.</summary>
     public static void Register(CombatHooks hooks)
     {
         if (hooks == null || string.IsNullOrWhiteSpace(hooks.OwnerModGuid)) throw new ArgumentException("A mod GUID is required.", nameof(hooks));
-        Install?.Invoke();
-        Install = null;
-        var current = Snapshot;
-        int index = Array.FindIndex(current, h => h.OwnerModGuid == hooks.OwnerModGuid);
-        var next = new CombatHooks[current.Length + (index < 0 ? 1 : 0)];
-        Array.Copy(current, next, current.Length);
-        next[index < 0 ? current.Length : index] = hooks;
-        Snapshot = next;
+        if (hooks.BeforeDamage == null && hooks.BeforeLocalDamage == null && hooks.BeforeRemoteDamage == null &&
+            hooks.BeforeZeroHp == null && hooks.BeforeLoadAmmo == null)
+        {
+            Remove(hooks.OwnerModGuid);
+            return;
+        }
+
+        var owner = hooks.OwnerModGuid.Trim();
+        Action? install;
+        lock (Gate)
+        {
+            var current = Snapshot;
+            int index = Array.FindIndex(current, h => h.OwnerModGuid == owner);
+            var next = new CombatHooks[current.Length + (index < 0 ? 1 : 0)];
+            Array.Copy(current, next, current.Length);
+            next[index < 0 ? current.Length : index] = hooks with { OwnerModGuid = owner };
+            Snapshot = next;
+            install = Install;
+            Install = null;
+        }
+        if (install != null) InstallPatches(install);
     }
 
     /// <summary>在主线程移除该模组的所有战斗回调。Removes all combat callbacks for a mod on the main thread.</summary>
-    public static void Remove(string ownerModGuid) => Snapshot = Array.FindAll(Snapshot, h => h.OwnerModGuid != ownerModGuid);
+    public static void Remove(string ownerModGuid)
+    {
+        if (string.IsNullOrWhiteSpace(ownerModGuid)) return;
+        var owner = ownerModGuid.Trim();
+        lock (Gate) Snapshot = Array.FindAll(Snapshot, h => h.OwnerModGuid != owner);
+    }
 }
