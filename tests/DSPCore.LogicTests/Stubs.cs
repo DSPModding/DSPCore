@@ -781,7 +781,7 @@ public static class Localization
 
 public static class DspCore
 {
-    public static string Version => "test";
+    public const string Version = "test";
     public static TestPatchRegistry Patches { get; } = new();
     public static BuildBarRegistry BuildBar { get; } = new();
     public static KeyBindRegistry KeyBinds { get; } = new();

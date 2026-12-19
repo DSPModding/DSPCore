@@ -1,13 +1,19 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
 
 // 仅替代外部依赖。定向发送、角色判断和主机本地派发使用真实适配器代码。
 namespace BepInEx.Logging
 {
-    internal sealed class ManualLogSource
+    public sealed class ManualLogSource
     {
         internal int Warnings;
+        internal int Infos;
+        internal int Errors;
         public void LogWarning(string message) => Warnings++;
+        public void LogInfo(string message) => Infos++;
+        public void LogError(string message) => Errors++;
     }
 }
 
@@ -37,6 +43,39 @@ namespace NebulaAPI
     {
         public static bool IsMultiplayerActive => MultiplayerSession != null;
         public static Session MultiplayerSession = null!;
+        public static readonly Dictionary<string, Interfaces.IMultiplayerMod> RegisteredMods = new();
+        public static int RegisterModCalls;
+        public static int UnregisterModCalls;
+        public static int RegisterPacketsCalls;
+        public static Action<Assembly>? RegisterPacketsHandler;
+        public static bool ThrowOnUnregister;
+        public static Action? OnMultiplayerGameStarted;
+        public static Action? OnMultiplayerGameEnded;
+        public static Action<int>? OnPlanetLoadRequest;
+        public static Action<int>? OnPlanetLoadFinished;
+        public static Action<GameState.IPlayerData>? OnPlayerJoinedGame;
+        public static Action<GameState.IPlayerData>? OnPlayerLeftGame;
+
+        public static void RegisterPackets(Assembly assembly)
+        {
+            RegisterPacketsCalls++;
+            RegisterPacketsHandler?.Invoke(assembly);
+        }
+
+        public static bool RegisterMultiplayerMod(string guid, Interfaces.IMultiplayerMod mod)
+        {
+            RegisterModCalls++;
+            if (RegisteredMods.ContainsKey(guid)) return false;
+            RegisteredMods[guid] = mod;
+            return true;
+        }
+
+        public static bool UnregisterMultiplayerMod(string guid, Interfaces.IMultiplayerMod mod)
+        {
+            UnregisterModCalls++;
+            if (ThrowOnUnregister) throw new InvalidOperationException("stub handshake unregister failure");
+            return RegisteredMods.TryGetValue(guid, out var existing) && ReferenceEquals(existing, mod) && RegisteredMods.Remove(guid);
+        }
     }
 
     internal sealed class Session
@@ -132,4 +171,19 @@ namespace DSPCore.NebulaAdapter
     }
 
     public sealed record DSPCoreEnvelopePacket(DSPCoreEnvelopeKind Kind, string Id, byte[] Payload, int PlanetId = 0);
+}
+
+namespace NebulaAPI.Interfaces
+{
+    internal interface IMultiplayerMod
+    {
+        string Version { get; }
+        bool CheckVersion(string hostVersion, string clientVersion);
+        void Export(BinaryWriter writer);
+        void Import(BinaryReader reader);
+    }
+
+    internal interface IMultiplayerModWithSettings : IMultiplayerMod
+    {
+    }
 }

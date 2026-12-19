@@ -31,6 +31,7 @@ public sealed class DSPCoreNebulaAdapterPlugin
     /// </summary>
     public const string PluginVersion = DspCore.Version;
 
+    private static bool transitioning;
     private static NebulaMultiplayerTransport? activeTransport;
     private static IMultiplayerModWithSettings? registeredHandshake;
 
@@ -41,17 +42,28 @@ public sealed class DSPCoreNebulaAdapterPlugin
     public static bool TryActivateBridge(ManualLogSource logger)
     {
         if (logger == null) throw new ArgumentNullException(nameof(logger));
-        if (activeTransport != null) return false;
-
-        TryRegisterHandshake(logger);
-        try { ActivateTransport(logger); }
+        if (transitioning || activeTransport != null || MultiplayerRuntime.HasTransport) return false;
+        transitioning = true;
+        try
+        {
+            if (!ReleaseHandshake()) return false;
+            TryRegisterHandshake(logger);
+            NebulaModAPI.RegisterPackets(typeof(DSPCoreNebulaAdapterPlugin).Assembly);
+            if (MultiplayerRuntime.HasTransport)
+            {
+                ReleaseHandshake();
+                return false;
+            }
+            ActivateTransport(logger);
+            logger.LogInfo("DSPCore Nebula bridge is initialized.");
+            return true;
+        }
         catch
         {
-            TryDeactivateBridge();
+            ReleaseBridge();
             throw;
         }
-        logger.LogInfo("DSPCore Nebula bridge is initialized.");
-        return true;
+        finally { transitioning = false; }
     }
 
     /// <summary>
@@ -60,22 +72,39 @@ public sealed class DSPCoreNebulaAdapterPlugin
     /// </summary>
     public static bool TryDeactivateBridge()
     {
-        var transport = activeTransport;
-        var handshake = registeredHandshake;
-        if (transport == null && handshake == null) return false;
-
-        if (handshake != null)
-        {
-            TryUnregisterHandshake(handshake);
-            registeredHandshake = null;
-        }
-
-        if (transport != null)
-        {
-            DetachTransport(transport);
-        }
-
+        if (transitioning || (activeTransport == null && registeredHandshake == null)) return false;
+        transitioning = true;
+        try { ReleaseBridge(); }
+        finally { transitioning = false; }
         return true;
+    }
+
+    private static bool ReleaseHandshake()
+    {
+        if (registeredHandshake == null) return true;
+        try
+        {
+            TryUnregisterHandshake(registeredHandshake);
+            registeredHandshake = null;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            // Keep the original registration for cleanup before a later activation.
+            DspCore.Logger?.LogWarning($"Nebula handshake cleanup failed: {ex.GetBaseException().Message}");
+            return false;
+        }
+    }
+
+    private static void ReleaseBridge()
+    {
+        ReleaseHandshake();
+        var transport = activeTransport;
+        activeTransport = null;
+        if (transport == null) return;
+        try { DetachEvents(); }
+        catch (Exception ex) { DspCore.Logger?.LogWarning($"Nebula event cleanup failed: {ex.Message}"); }
+        finally { Multiplayer.UnregisterTransport(transport); }
     }
 
     /// <summary>
@@ -121,9 +150,8 @@ public sealed class DSPCoreNebulaAdapterPlugin
         unregisterMethod?.Invoke(null, new object[] { PluginGuid, handshake });
     }
 
-    private static NebulaMultiplayerTransport ActivateTransport(ManualLogSource logger)
+    private static void ActivateTransport(ManualLogSource logger)
     {
-        NebulaModAPI.RegisterPackets(typeof(DSPCoreNebulaAdapterPlugin).Assembly);
         var transport = new NebulaMultiplayerTransport(logger);
         activeTransport = transport;
         Multiplayer.RegisterTransport(transport);
@@ -133,10 +161,9 @@ public sealed class DSPCoreNebulaAdapterPlugin
         NebulaModAPI.OnPlanetLoadFinished += Multiplayer.NotifyPlanetLoadFinished;
         NebulaModAPI.OnPlayerJoinedGame += OnPlayerJoinedGame;
         NebulaModAPI.OnPlayerLeftGame += OnPlayerLeftGame;
-        return transport;
     }
 
-    private static void DetachTransport(NebulaMultiplayerTransport transport)
+    private static void DetachEvents()
     {
         NebulaModAPI.OnMultiplayerGameStarted -= OnMultiplayerGameStarted;
         NebulaModAPI.OnMultiplayerGameEnded -= OnMultiplayerGameEnded;
@@ -144,8 +171,6 @@ public sealed class DSPCoreNebulaAdapterPlugin
         NebulaModAPI.OnPlanetLoadFinished -= Multiplayer.NotifyPlanetLoadFinished;
         NebulaModAPI.OnPlayerJoinedGame -= OnPlayerJoinedGame;
         NebulaModAPI.OnPlayerLeftGame -= OnPlayerLeftGame;
-        Multiplayer.UnregisterTransport(transport);
-        if (ReferenceEquals(activeTransport, transport)) activeTransport = null;
     }
 
     private static bool CheckVersionCore(ManualLogSource logger, string localVersion, string hostVersion, string clientVersion)

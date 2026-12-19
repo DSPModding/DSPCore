@@ -78,7 +78,7 @@ internal static class NebulaBridgeLoader
             }
 
             var result = activateMethod.Invoke(null, new object[] { logger }) is bool ok && ok;
-            if (result || MultiplayerRuntime.HasTransport)
+            if (result)
             {
                 activated = true;
                 MultiplayerRuntime.RefreshNebulaAvailability();

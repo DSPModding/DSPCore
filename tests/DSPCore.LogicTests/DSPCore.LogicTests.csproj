@@ -96,6 +96,7 @@
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\LocalizationTable.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Content\IconProjection\CargoIconColors.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore.NebulaAdapter\NebulaMultiplayerTransport.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore.NebulaAdapter\DSPCoreNebulaAdapterPlugin.cs" Link="Linked\DSPCoreNebulaAdapterPlugin.cs" />
     <Compile Include="..\..\DSPCore.NebulaAdapter\DSPCoreEnvelopePacketProcessor.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore.NebulaAdapter\DSPCoreEnvelopeKind.cs" Link="Linked\%(Filename)%(Extension)" />
     <ProjectReference Include="Fixtures\DSPCore.IconFixture.csproj" ReferenceOutputAssembly="false" OutputItemType="IconFixture" />
@@ -257,6 +258,7 @@
     <Compile Include="..\..\DSPCore\Systems\Foundation\ResourceLoading\LocalizationRuntime.cs" Link="Linked\LocalizationRuntime.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Multiplayer\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Multiplayer\MultiplayerRuntime.cs" Link="Linked\MultiplayerRuntime.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Multiplayer\NebulaBridgeLoader.cs" Link="Linked\NebulaBridgeLoader.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\GameEnumProjection\ItemTypeRuntime.cs" Link="Linked\ItemTypeRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\GameEnumProjection\AmmoTypeRuntime.cs" Link="Linked\AmmoTypeRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\VeinProjection\VeinRuntime.cs" Link="Linked\VeinRuntime.cs" />

@@ -235,6 +235,8 @@ internal static partial class Program
         Run("Button clone cleanup and fatal window buttons", ButtonCloneAndErrorWindowTests);
         Run("Tab identity, ModContext guards and key bind validation", TabContextBoundaryTests.Run);
         Run("Handshake queue isolation, transport availability and long-version matching", HandshakeTransportRegressionTests);
+        Run("Nebula bridge rollback and unregistration", NebulaBridgePluginLifecycleRegression);
+        Run("Nebula lazy activation ownership and retry", NebulaBridgeLoaderRetryRegression);
         Run("Proliferator and stack restoration boundaries", ProliferatorStackBoundaryTests.Run);
 
         Run("Option choice metadata, formatting and replicator counts", OptionChoiceRegressionTests.Run);
