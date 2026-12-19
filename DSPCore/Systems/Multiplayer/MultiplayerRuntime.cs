@@ -136,10 +136,33 @@ internal static class MultiplayerRuntime
         lock (Loading) Loading.Clear();
     }
 
+    private static volatile int joinEpoch;
+    internal static int JoinEpoch => joinEpoch;
+
+    internal static void CommitJoinStates(int epoch, List<(ModSyncDescriptor Mod, int Start, int Length)> imports, byte[] frame)
+    {
+        lock (PendingJoinStates)
+        {
+            if (epoch != joinEpoch) throw new System.IO.InvalidDataException("Session ended during join import.");
+            foreach (var entry in imports)
+            {
+                if (entry.Mod.ImportWhenWorldReady != null)
+                {
+                    var deferred = new byte[entry.Length];
+                    Buffer.BlockCopy(frame, entry.Start, deferred, 0, entry.Length);
+                    QueueJoinState(entry.Mod.ModGuid, deferred);
+                }
+                else if (entry.Mod.ImportJoinState != null)
+                    MarkClientJoinStateImported(entry.Mod.ModGuid, entry.Mod.SkipIntoOtherSaveOnClient);
+            }
+        }
+    }
+
     internal static void ClearJoinStates()
     {
         lock (PendingJoinStates)
         {
+            joinEpoch++;
             PendingJoinStates.Clear();
             SupersededJoinStates.Clear();
             ClientSkipIntoOtherSaveMods.Clear();

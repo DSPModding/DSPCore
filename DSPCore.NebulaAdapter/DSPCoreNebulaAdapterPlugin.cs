@@ -44,7 +44,12 @@ public sealed class DSPCoreNebulaAdapterPlugin
         if (activeTransport != null) return false;
 
         TryRegisterHandshake(logger);
-        ActivateTransport(logger);
+        try { ActivateTransport(logger); }
+        catch
+        {
+            TryDeactivateBridge();
+            throw;
+        }
         logger.LogInfo("DSPCore Nebula bridge is initialized.");
         return true;
     }

@@ -95,7 +95,7 @@ internal static class NebulaProtoIdHandshake
         if (!comparison.Matches)
             throw new InvalidDataException($"主机与本机有 {comparison.Differences.Count} 项原型差异。\n" + string.Join("\n", comparison.Differences.Take(32)));
         var syncs = DspCore.Multiplayer.GetModSyncs();
-        if (syncs.Length != 0) ImportMods(reader, syncs);
+        if (syncs.Length != 0) MultiplayerSessionRegistry.ImportAsClient(() => ImportMods(reader, syncs));
     }
 
     private static void ImportMods(BinaryReader reader, ModSyncDescriptor[] syncs)
@@ -107,6 +107,7 @@ internal static class NebulaProtoIdHandshake
         using var r = new BinaryReader(new MemoryStream(frame, false), new UTF8Encoding(false, true));
         int count = r.ReadInt32();
         if (count <= 0 || count > (size - 4) / 6) throw new InvalidDataException($"Invalid mod count {count}.");
+        var epoch = MultiplayerRuntime.JoinEpoch;
         var remaining = syncs.ToDictionary(mod => mod.ModGuid, StringComparer.Ordinal);
         var imports = new List<(ModSyncDescriptor Mod, int Start, int Length)>();
         for (int i = 0; i < count; i++)
@@ -126,22 +127,15 @@ internal static class NebulaProtoIdHandshake
         }
         if (remaining.Count != 0) throw new InvalidDataException($"主机缺少模组。Missing on host: {string.Join(", ", remaining.Keys)}");
         if (r.BaseStream.Position != size) throw new InvalidDataException("Trailing join settings.");
+        if (epoch != MultiplayerRuntime.JoinEpoch) throw new InvalidDataException("Session ended during version checks.");
         foreach (var entry in imports)
         {
-            if (entry.Mod.ImportWhenWorldReady != null)
-            {
-                var deferred = new byte[entry.Length];
-                if (entry.Length > 0) Buffer.BlockCopy(frame, entry.Start, deferred, 0, entry.Length);
-                MultiplayerRuntime.QueueJoinState(entry.Mod.ModGuid, deferred);
-                continue;
-            }
-
-            if (entry.Mod.ImportJoinState == null) continue;
+            if (entry.Mod.ImportWhenWorldReady != null || entry.Mod.ImportJoinState == null) continue;
             using var slice = new BinaryReader(new MemoryStream(frame, entry.Start, entry.Length, false));
             try
             {
                 entry.Mod.ImportJoinState(slice);
-                MultiplayerRuntime.MarkClientJoinStateImported(entry.Mod.ModGuid, entry.Mod.SkipIntoOtherSaveOnClient);
+                if (epoch != MultiplayerRuntime.JoinEpoch) throw new InvalidDataException("Session ended during join import.");
             }
             catch (Exception ex)
             {
@@ -149,5 +143,8 @@ internal static class NebulaProtoIdHandshake
                 throw new InvalidDataException($"加入设置导入失败。Join import failed for {entry.Mod.ModGuid}: {ex.Message}", ex);
             }
         }
+
+        // Commit framework state only after every immediate callback succeeds.
+        MultiplayerRuntime.CommitJoinStates(epoch, imports, frame);
     }
 }

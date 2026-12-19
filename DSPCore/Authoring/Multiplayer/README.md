@@ -1,5 +1,7 @@
 # 可选联机桥
 
+Nebula 提前导入入房设置时，回调所在的线程可通过 `Multiplayer.IsClient` 判断客机身份，玩家编号尚未分配时为 0。所有即时导入成功后才登记延迟导入和跳过清理的标记。模组自行写入的数据由模组负责回滚。
+
 实现 `IMultiplayerSessionTransport` 的适配器提供 `Multiplayer.Session`、`SendPacketToPlayer` 和 `SendPacketToOthers`。通过 `OnSessionChanged`、`OnPlayerJoined`、`OnPlayerLeft` 监听会话与主机侧成员变化。`RegisterPacket` 的双参数回调接收负载与 `MultiplayerPacketContext`。无连接身份时玩家编号为 0。处理主机快照前检查客户端角色与 `SenderIsHost`。
 
 Nebula 仅允许活动主机调用 `SendPacketToPlayer` 和 `SendPacketToOthers`。客户端调用时记录警告并返回 `false`。主机本地调用 `SendHostRelay` 时直接派发，回调收到本机玩家 ID，`SenderIsHost` 和 `IsLocalEcho` 均为 `true`。找不到处理器时本地派发返回 `false`。

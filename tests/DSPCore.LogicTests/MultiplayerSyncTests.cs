@@ -27,6 +27,7 @@ internal static partial class Program
         DspCore.ResetForTests();
         Multiplayer.RegisterModSync("A", "1", importJoinState: r =>
         {
+            True(Multiplayer.IsClient && !Multiplayer.IsHost && Multiplayer.Session.IsActive, "client role during early handshake");
             Equal(123, r.ReadInt32(), "isolated int");
             Reject<EndOfStreamException>(() => r.ReadByte());
             events.Add("A");
@@ -41,6 +42,7 @@ internal static partial class Program
         False(NebulaProtoIdHandshake.Matches(host.Replace("ids1", "ids2"), Version(), Version()), "custom policy cannot change identity protocol");
         Multiplayer.Read(frame, r => { NebulaProtoIdHandshake.Import(r, snapshot); Equal(456, r.ReadInt32(), "next mod preserved"); });
         SequenceEqual(new[] { "A", "settings" }, events, "all callbacks in ordinal order");
+        False(Multiplayer.Session.IsActive, "handshake does not publish a started session");
     }
 
     private static void ModSyncErrors()
@@ -74,6 +76,15 @@ internal static partial class Program
         Multiplayer.RegisterModSync("z", "1", importJoinState: r => r.ReadByte());
         Reject<InvalidDataException>(() => Import(data));
         Equal(1, DspCore.Errors.Reports.Count, "callback error reported");
+        False(MultiplayerRuntime.ShouldSkipIntoOtherSaveOnClient("a"), "failed join leaves no skip marker");
+        False(Multiplayer.IsClient, "failed import releases client role");
+        int deferred = 0;
+        Multiplayer.RegisterModSyncWhenWorldReady("a", "1", importWhenWorldReady: _ => deferred++);
+        Reject<InvalidDataException>(() => Import(data));
+        Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, false, true, 2, new ushort[] { 1, 2 }));
+        MultiplayerRuntime.FlushPendingJoinStates();
+        Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
+        Equal(0, deferred, "rejected join leaves no deferred settings");
     }
 
     private static void PlanetSync()

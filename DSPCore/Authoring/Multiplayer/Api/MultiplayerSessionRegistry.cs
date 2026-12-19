@@ -17,7 +17,17 @@ internal static class MultiplayerSessionRegistry
     internal static readonly List<Action<int>> PlanetFinished = new();
 
     private static volatile MultiplayerSessionState session = MultiplayerSessionState.Inactive;
-    public static MultiplayerSessionState Session => session;
+    private static readonly MultiplayerSessionState JoiningClient = new(true, false, true, 0, Array.Empty<ushort>());
+    [ThreadStatic] private static bool importingJoin;
+    public static MultiplayerSessionState Session => importingJoin && session is { IsActive: false } ? JoiningClient : session;
+
+    internal static void ImportAsClient(Action import)
+    {
+        if (importingJoin) throw new InvalidOperationException("Nested join settings import.");
+        importingJoin = true;
+        try { import(); }
+        finally { importingJoin = false; }
+    }
     public static IMultiplayerSessionTransport? SessionTransport => MultiplayerRuntime.SessionTransport;
 
     public static bool IsHandlingRemoteRequest => SessionTransport?.IsHandlingRemoteRequest == true;
