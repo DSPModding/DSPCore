@@ -224,8 +224,8 @@ The packaging command should produce the single package `artifacts/thunderstore/
 
 1. After required checks and local commit, inspect outgoing commits, push `main` to `DSPModding/DSPCore` on GitHub and verify the remote commit. Never force-push.
    必验项通过并本地提交后，核对待推送提交，执行 `git push origin main`，确认 GitHub `DSPModding/DSPCore` 的 `main` 已包含交付提交。禁止强推。
-2. Send the matching DSPCore Release ZIP to QQ group `319567534`, folder `戴森球模组`. Verify the group, folder, filename and content hash in the qqbot receipt. Report the GitHub commit and QQ result together.
-   将同一提交构建的 DSPCore Release ZIP 发到 QQ 群 `319567534` 的「戴森球模组」目录。本机使用 `powershell -NoProfile -File scripts\publish-qq-group.ps1 -Mods DSPCore`，只发 DSPCore。核对 qqbot 回执中的群号、目录、文件名和内容哈希；仅本地缓存命中时须另核实群文件。交付时一并报告 GitHub 提交号和 QQ 群发送结果。
+2. Publish only the matching DSPCore Release ZIP with `qqbot publish <Release.zip> --group 319567534 --folder "戴森球模组"`. Follow `qqbot-publish` to verify the receipt and report it alongside the GitHub commit. If the official command is unavailable, stop and report the blocker.
+   只将同一提交构建的 DSPCore Release ZIP 发到 QQ 群 `319567534` 的「戴森球模组」目录。使用 `qqbot publish <Release.zip> --group 319567534 --folder "戴森球模组"`，按 `qqbot-publish` 核对群号、目录、文件名和哈希，一并报告 GitHub 提交号和群文件结果。正式命令不可用时停止发布并报告阻塞。
 
 ## Release & Thunderstore Rules / 发布与雷霆商店规则
 
