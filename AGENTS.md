@@ -217,16 +217,23 @@ The packaging command should produce the single package `artifacts/thunderstore/
 - Run `dotnet build DSPCore.sln` before commits that touch code, project files, or public API docs.
 - 修改代码、项目文件或公开 API 文档后，提交前运行 `dotnet build DSPCore.sln`。
 
-- Do not push unless the user explicitly approves push.
-- 未经用户明确批准，不要 push。
+## Required delivery / 交付前强制同步
+
+- The user grants standing approval for both steps below on every DSPCore change, unless explicitly instructed otherwise for the task. Complete both before reporting delivery. If either fails or lacks confirmation, report the blocker and the last verified step.
+- 用户已长期授权：每次 DSPCore 改动交付前必须完成以下两步，无需逐次请示。用户当轮另有明确指示时按当轮要求执行。任一步失败或缺少确认时，报告阻塞原因和已完成的步骤，交付保持待完成。
+
+1. After required checks and local commit, inspect outgoing commits, push `main` to `DSPModding/DSPCore` on GitHub and verify the remote commit. Never force-push.
+   必验项通过并本地提交后，核对待推送提交，执行 `git push origin main`，确认 GitHub `DSPModding/DSPCore` 的 `main` 已包含交付提交。禁止强推。
+2. Send the matching DSPCore Release ZIP to QQ group `319567534`, folder `戴森球模组`. Verify the group, folder, filename and content hash in the qqbot receipt. Report the GitHub commit and QQ result together.
+   将同一提交构建的 DSPCore Release ZIP 发到 QQ 群 `319567534` 的「戴森球模组」目录。本机使用 `powershell -NoProfile -File scripts\publish-qq-group.ps1 -Mods DSPCore`，只发 DSPCore。核对 qqbot 回执中的群号、目录、文件名和内容哈希；仅本地缓存命中时须另核实群文件。交付时一并报告 GitHub 提交号和 QQ 群发送结果。
 
 ## Release & Thunderstore Rules / 发布与雷霆商店规则
 
 - Every Thunderstore update for `DSPModding-DSPCore` requires platform manual review, so Thunderstore releases must stay conservative and batched rather than pushed on every incremental fix.
 - `DSPModding-DSPCore` 每次更新雷霆商店都需要经过平台人工审批，因此商店发版必须谨慎、合并验证后的稳定版本再发，避免高频小改动频繁推送商店。
 
-- GitHub commits/pushes (when push is approved) and test/QQ group ZIP distributions may be updated frequently without waiting for a Thunderstore release.
-- GitHub 同步（获批 push 后）以及测试包/群文件分发可以按需高频更新，不受雷霆商店发版节奏限制。
+- Required GitHub and QQ deliveries are independent of Thunderstore releases.
+- GitHub 和 QQ 群交付独立于雷霆商店发布，按上面的交付要求执行。
 
 - **Strict Thunderstore authorization boundary:** NEVER upload or publish any package to Thunderstore without explicit, per-release authorization from the user naming the target package and version. Code edits, builds, `DSPCore.Packaging`, commits, GitHub pushes, or group/test distributions NEVER count as authorization to publish to Thunderstore.
 - **严格的雷霆商店授权边界：** 未经用户针对本次具体包名和版本号的亲自明确授权，严禁执行任何雷霆商店上传或发布操作。代码修改、构建、运行 `DSPCore.Packaging` 打包、提交、推送 GitHub 或分发测试/群文件，均不得视为已授权推送雷霆商店。
