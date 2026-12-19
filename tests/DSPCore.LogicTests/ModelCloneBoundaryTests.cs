@@ -55,6 +55,8 @@ internal static partial class Program
         var starmapMaterial = new Material("starmap");
         var sharedPrefab = new GameObject("prefab");
         var sharedMesh = new Mesh();
+        var lod = new VertaBuffer();
+        var map = new VertaBuffer();
         var sharedPort = new GameObject("port");
         var source = new ModelProto
         {
@@ -69,6 +71,9 @@ internal static partial class Program
                 lodBlueprintMaterials = new[] { new[] { blueprintMaterial } },
                 prefab = sharedPrefab,
                 mesh = sharedMesh,
+                lodMeshes = [sharedMesh],
+                lodVertas = [lod],
+                starmapVerta = map,
                 starmapMaterial = starmapMaterial,
                 fleetPorts = new object[] { sharedPort },
                 portIds = new[] { 1, 2, 3 }
@@ -133,6 +138,18 @@ internal static partial class Program
         True(ReferenceEquals(starmapMaterial, clone.prefabDesc.starmapMaterial), "scalar material reference identity preserved");
         True(ReferenceEquals(sharedPort, clone.prefabDesc.fleetPorts![0]), "nested Unity reference identity preserved");
         False(ReferenceEquals(source.prefabDesc.fleetPorts, clone.prefabDesc.fleetPorts), "object reference array is cloned");
+
+        var privateMesh = new Mesh();
+        var privateBuffer = new VertaBuffer();
+        var copy = clone.prefabDesc;
+        copy.lodMeshes = [privateMesh, sharedMesh];
+        copy.lodVertas = [map, privateBuffer, lod];
+        ModelRuntime.DetachBorrowedResources(copy);
+        True(copy.lodMeshes[1] == null, "clone Free must not destroy a borrowed LOD mesh");
+        True(copy.lodVertas[0] == null && copy.lodVertas[2] == null && copy.starmapVerta == null, "borrowed buffers survive reorder and aliasing");
+        True(ReferenceEquals(privateMesh, copy.lodMeshes[0]) && ReferenceEquals(privateBuffer, copy.lodVertas[1]), "replacement resources remain owned by clone");
+        ModelRuntime.DetachBorrowedResources(source.prefabDesc);
+        True(ReferenceEquals(sharedMesh, source.prefabDesc.lodMeshes![0]) && ReferenceEquals(lod, source.prefabDesc.lodVertas![0]) && ReferenceEquals(map, source.prefabDesc.starmapVerta), "source remains responsible for its resources");
 
         var inheritedClone = LDB.models.Select(201)!;
         True(ReferenceEquals(inheritedOverride, inheritedClone.prefabDesc!.materials![0]), "inherited override material keeps its Unity identity");

@@ -1,5 +1,7 @@
 # Models And Prefabs
 
+Clones borrow LOD meshes, LOD vertex buffers and the starmap vertex buffer from the source. DSPCore detaches borrowed references before vanilla cleanup releases the clone’s own replacements. Keep the source alive while its clones are in use.
+
 `data.AddBuildingModel(item, "tower", prefabPath, descFields)` allocates the ID by stable key. The game must be able to load the prefab at that resource path. `RegisterModel` and `RegisterSignal` accept a proto and a `ProtoStableId`. Use `FindModel`, `FindSignal`, `TryResolveModelId` or `TryResolveSignalId` for keyed lookups. Loading refreshes planetary, space and raycast caches.
 
 For fixed IDs, use `data.AddBuildingModel(item, id, prefabPath, descFields)` to bind a distinct model to a building using a prefab path. Model IDs range from 1 to 2047. DSPCore rebuilds the model index and populates the factory prefab cache after preload.

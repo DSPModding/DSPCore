@@ -1,5 +1,7 @@
 # 模型和预制体
 
+克隆模型借用源模型的 LOD 网格、LOD 顶点缓冲和星图顶点缓冲。释放克隆时，DSPCore 会先移除这些借用引用，让原版只释放克隆自己替换的资源。源模型需在克隆使用期间保持有效。
+
 `data.AddBuildingModel(item, "tower", prefabPath, descFields)` 根据稳定键分配编号。预制体须能通过游戏的资源路径加载。`data.RegisterModel` 和 `data.RegisterSignal` 接受原型与 `ProtoStableId`。可用 `FindModel`、`FindSignal` 或 `TryResolveModelId`、`TryResolveSignalId` 按键查找。模型完成加载后同时刷新星球、太空和射线碰撞缓存。
 
 需要固定编号时，调用 `data.AddBuildingModel(item, id, prefabPath, descFields)` 绑定物品与独立模型。编号范围为 1 到 2047。DSPCore 重建模型索引，预加载后再生成星球工厂的预制体缓存。

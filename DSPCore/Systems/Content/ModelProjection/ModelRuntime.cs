@@ -219,6 +219,8 @@ internal static class ModelRuntime
         modelArrayField.SetValue(models, modelArray);
     }
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PrefabDesc, List<object>> Borrowed = new();
+
     private static PrefabDesc? ClonePrefab(PrefabDesc? source)
     {
         if (source == null)
@@ -230,7 +232,39 @@ internal static class ModelRuntime
         var clone = (PrefabDesc)FormatterServices.GetUninitializedObject(typeof(PrefabDesc));
 #pragma warning restore SYSLIB0050
         CopyPublicFields(source, clone, new Dictionary<UnityEngine.Material, UnityEngine.Material>(MaterialReferenceComparer.Instance));
+        // 在作者回调改写数组之前记录借用的对象，释放时按引用而非槽位区分。
+        var borrowed = new List<object>();
+        if (clone.lodMeshes != null) borrowed.AddRange(clone.lodMeshes);
+        if (clone.lodVertas != null) borrowed.AddRange(clone.lodVertas);
+        if (clone.starmapVerta != null) borrowed.Add(clone.starmapVerta);
+        if (borrowed.Count != 0) Borrowed.Add(clone, borrowed);
         return clone;
+    }
+
+    internal static void DetachBorrowedResources(PrefabDesc prefab)
+    {
+        if (!Borrowed.TryGetValue(prefab, out var borrowed)) return;
+        bool IsBorrowed(object value)
+        {
+            foreach (var item in borrowed)
+                if (ReferenceEquals(item, value)) return true;
+            return false;
+        }
+
+        // 回调可能把字段重新指向源数组，因此不能就地清空槽位。
+        T[]? Owned<T>(T[]? resources) where T : class
+        {
+            if (resources == null) return null;
+            var owned = (T[])resources.Clone();
+            for (int i = 0; i < owned.Length; i++)
+                if (IsBorrowed(owned[i])) owned[i] = null!;
+            return owned;
+        }
+
+        prefab.lodMeshes = Owned(prefab.lodMeshes);
+        prefab.lodVertas = Owned(prefab.lodVertas);
+        if (prefab.starmapVerta != null && IsBorrowed(prefab.starmapVerta)) prefab.starmapVerta = null;
+        Borrowed.Remove(prefab);
     }
 
     private static void CopyPrivateModelPaths(ModelProto source, ModelProto target)

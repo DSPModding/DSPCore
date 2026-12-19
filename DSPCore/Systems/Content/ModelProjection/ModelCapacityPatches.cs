@@ -7,6 +7,10 @@ namespace DSPCore;
 
 internal static class ModelCapacityPatches
 {
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(PrefabDesc), nameof(PrefabDesc.Free))]
+    private static void FreeClone(PrefabDesc __instance) => ModelRuntime.DetachBorrowedResources(__instance);
+
     // 原版按数量加 64 分配，实际写入用模型 ID。只调整这一种数组长度表达式。
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(ModelProtoSet), nameof(ModelProtoSet.OnAfterDeserialize))]

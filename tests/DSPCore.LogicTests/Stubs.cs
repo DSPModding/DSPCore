@@ -426,6 +426,9 @@ public sealed class PrefabDesc
     public UnityEngine.Material[][]? lodMaterials, lodBlueprintMaterials;
     public UnityEngine.GameObject? prefab;
     public UnityEngine.Mesh? mesh;
+    public UnityEngine.Mesh[]? lodMeshes;
+    public VertaBuffer[]? lodVertas;
+    public VertaBuffer? starmapVerta;
     public UnityEngine.Material? starmapMaterial;
     public static PrefabDesc none = new();
     public bool isAssembler, isLab, isFractionator, isPowerExchanger;

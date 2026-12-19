@@ -59,6 +59,8 @@ try {
         if (!$field -or $field.IsStatic -or $field.FieldType.FullName -cne $fieldType) { throw "Changed instance field $member" }
         Write-Output "[PASS] $member field"
     }
+    Assert-IL 'Model cleanup delegates to prefab' (Get-MethodIL ModelProto Free) 'PrefabDesc::Free\(\)'
+    Assert-IL 'Prefab cleanup owns LOD meshes, LOD buffers and starmap buffer' (Get-MethodIL PrefabDesc Free) '::lodMeshes.*Object::Destroy.*::lodVertas.*VertaBuffer::Free.*::starmapVerta.*VertaBuffer::Free'
     Assert-IL 'Power node scratch buffer' (Get-MethodIL PowerSystem line_arragement_for_add_node) 'System.Int32\[\] PowerSystem::tmp_state.*ldc.i4 2048.*Array::Clear.*Node::conns'
     Assert-IL 'Extra cycle resumes with a store target and decrements extra time' (Get-MethodIL AssemblerComponent InternalUpdate) 'RecipeExecuteData::products.*ldarg.0\n[^\n]+ldarg.0\n[^\n]+ldfld .*::extraCycleCount\n[^\n]+ldc.i4.1\n[^\n]+add\n[^\n]+stfld .*::extraCycleCount.*sub\n[^\n]+stfld .*::extraTime'
     Assert-IL 'Assembler overflow branch and accounting exit' (Get-MethodIL AssemblerComponent InternalUpdate) 'recipeType\n[^\n]*ldc.i4.3\n[^\n]*bne.un.*Monitor::Exit.*ldarg.0\n[^\n]*ldc.i4.0\n[^\n]*stfld .*::extraSpeed'
