@@ -4,8 +4,9 @@ This directory holds runtime rules that portal dropdown overlays and raise toolt
 
 ## Dropdown Overlay
 
-- Inside a scroll view, only the list of a DSPCore `UiComboBox` moves outside the nearest `ScrollRect`. Vanilla controls and dropdowns outside scroll views keep their hierarchy.
-- Closing or disabling the dropdown restores the original parent, sibling index, anchors, pivot, position, size, offsets, and scale.
+- Inside a scroll view, only the list of a DSPCore `UiComboBox` moves outside the nearest `ScrollRect`. Outside scroll views, the list moves to the top layer of the nearest canvas. Vanilla controls keep their hierarchy.
+- Closing the dropdown restores the original parent, sibling index, anchors, pivot, position, size, offsets, and scale.
+- Disabling a control defers restoration until the next update to avoid reparenting during destruction. Reopened lists stay open. Destroyed controls release their detached lists.
 - Overlay nodes are reused per host and are only found or created on open and close paths.
 
 ## Tooltip Order

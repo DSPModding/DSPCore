@@ -1,3 +1,5 @@
+using UnityEngine;
+
 namespace DSPCore;
 
 /// <summary>
@@ -105,6 +107,15 @@ internal sealed class PickerSessionState
 /// </summary>
 internal sealed class PickerSessionTracker
 {
+    internal static Transform? ResolveOwnerRoot(Component? anchor)
+    {
+        if (anchor == null) return null;
+        var cursor = anchor.transform;
+        while (cursor.GetComponent<UiWindow>() == null && cursor.parent != null && cursor.parent.GetComponent<Canvas>() == null)
+            cursor = cursor.parent;
+        return cursor;
+    }
+
     internal PickerSessionState Item { get; } = new();
 
     internal PickerSessionState Recipe { get; } = new();

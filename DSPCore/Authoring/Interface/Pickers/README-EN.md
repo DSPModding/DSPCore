@@ -86,7 +86,7 @@ context.PickItem()
 
 ### Ownership And Lifetime
 
-- When the owning window closes (its canvas child is destroyed or inactive), DSPCore destroys the session, closes the picker, and clears the DSPCore filter request.
+- The nearest `UiWindow` owns the picker, falling back to the top-level canvas child. When the owner is destroyed or inactive, DSPCore destroys the session, closes the picker, and clears the DSPCore filter request.
 - When the owning window switches tabs (the anchor becomes inactive while the window stays alive), DSPCore cancels the session and closes the picker.
 - Ownership checks run per frame only while a session is active, with no allocations on the steady path.
 - Without `Anchor`, the session ends through the picker's own close flow.
@@ -99,8 +99,8 @@ context.PickItem()
 
 ## Dropdown Overlay And Tooltip Order
 
-- Inside a scroll view, a DSPCore `UiComboBox` moves its dropdown list outside the nearest `ScrollRect` while the input stays in place.
-- Closing or disabling the dropdown restores the original parent, sibling index, anchors, pivot, position, size, offsets, and scale.
+- Inside a scroll view, a DSPCore `UiComboBox` moves its dropdown list outside the nearest `ScrollRect` while the input stays in place. Outside scroll views, the list moves to the top of the nearest canvas.
+- Closing restores the list immediately. Disabling defers restoration to the next update, leaving reopened lists open and releasing lists whose owners were destroyed. Restoration covers the original parent, sibling index, anchors, pivot, position, size, offsets, and scale.
 - After every `UIButtonTip` and `UIItemTip` `SetTip`, the canvas child holding the tooltip moves to the last sibling so later custom windows cannot cover it.
 - Overlay nodes are reused per host; layers are created or found only on open and close, never allocated on a per-frame path.
 

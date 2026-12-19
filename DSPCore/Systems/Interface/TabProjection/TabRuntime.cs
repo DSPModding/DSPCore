@@ -182,8 +182,13 @@ internal static class TabRuntime
         }
 
         var anchor1 = attachment.Anchor1;
-        var anchor2Rect = (RectTransform)anchor2.transform;
-        var anchor1Rect = anchor1 != null ? (RectTransform)anchor1.transform : null;
+        var anchor2Rect = anchor2.transform as RectTransform;
+        if (anchor2Rect == null)
+        {
+            Bindings.Remove(owner);
+            return;
+        }
+        var anchor1Rect = anchor1 != null ? anchor1.transform as RectTransform : null;
         var step = anchor1Rect != null ? anchor2Rect.anchoredPosition - anchor1Rect.anchoredPosition : attachment.FallbackStep;
         if (step.sqrMagnitude < 1f)
         {
@@ -195,48 +200,66 @@ internal static class TabRuntime
         foreach (var registration in DspCore.Tabs.GetRegistrations())
         {
             var tab = registration.Descriptor;
-            var type = registration.Slot.Value;
-            var runtimeType = attachment.TypeMapper?.Invoke(type) ?? type;
-            var buttonObject = UnityEngine.Object.Instantiate(template.gameObject, parent, false);
-            buttonObject.name = "dspcore-tab-" + tab.Id;
-
-            var rect = (RectTransform)buttonObject.transform;
-            rect.anchorMin = anchor2Rect.anchorMin;
-            rect.anchorMax = anchor2Rect.anchorMax;
-            rect.pivot = anchor2Rect.pivot;
-            rect.sizeDelta = anchor2Rect.sizeDelta;
-            rect.localScale = anchor2Rect.localScale;
-            rect.anchoredPosition = anchor2Rect.anchoredPosition + step * offsetIndex;
-
-            var uiButton = buttonObject.GetComponent<UIButton>();
-            if (uiButton == null)
+            if (tab == null)
             {
-                UnityEngine.Object.Destroy(buttonObject);
                 continue;
             }
 
-            var button = buttonObject.GetComponent<Button>() ?? buttonObject.AddComponent<Button>();
-            button.onClick.RemoveAllListeners();
-            uiButton.button = button;
-            uiButton.data = runtimeType;
-            uiButton.tips = new UIButton.TipSettings();
-            var capturedType = type;
-            uiButton.onClick += _ => attachment.OnClick(capturedType);
-
-            ApplyTabLocalizerAndLabel(buttonObject, tab.Title);
-
-            if (DspCore.Icons.TryGet(tab.IconId, out var icon))
+            var type = registration.Slot.Value;
+            GameObject? buttonObject = null;
+            try
             {
-                var iconImage = FindTabIconImage(buttonObject, uiButton);
-                var sprite = IconRuntime.ResolveSprite(icon);
-                if (iconImage != null && sprite != null)
-                {
-                    iconImage.sprite = sprite;
-                }
-            }
+                var runtimeType = attachment.TypeMapper?.Invoke(type) ?? type;
+                buttonObject = UnityEngine.Object.Instantiate(template.gameObject, parent, false);
+                buttonObject.name = "dspcore-tab-" + tab.Id;
 
-            bindings.Add(new TabButtonBinding(runtimeType, uiButton, offsetIndex));
-            offsetIndex++;
+                var rect = (RectTransform)buttonObject.transform;
+                rect.anchorMin = anchor2Rect.anchorMin;
+                rect.anchorMax = anchor2Rect.anchorMax;
+                rect.pivot = anchor2Rect.pivot;
+                rect.sizeDelta = anchor2Rect.sizeDelta;
+                rect.localScale = anchor2Rect.localScale;
+                rect.anchoredPosition = anchor2Rect.anchoredPosition + step * offsetIndex;
+
+                var uiButton = buttonObject.GetComponent<UIButton>();
+                if (uiButton == null)
+                {
+                    UnityEngine.Object.Destroy(buttonObject);
+                    continue;
+                }
+
+                var button = buttonObject.GetComponent<Button>() ?? buttonObject.AddComponent<Button>();
+                button.onClick.RemoveAllListeners();
+                uiButton.button = button;
+                uiButton.data = runtimeType;
+                uiButton.tips = new UIButton.TipSettings();
+                var capturedType = type;
+                uiButton.onClick += _ => attachment.OnClick(capturedType);
+
+                ApplyTabLocalizerAndLabel(buttonObject, tab.Title);
+
+                if (!string.IsNullOrWhiteSpace(tab.IconId) && DspCore.Icons.TryGet(tab.IconId, out var icon))
+                {
+                    var iconImage = FindTabIconImage(buttonObject, uiButton);
+                    var sprite = IconRuntime.ResolveSprite(icon);
+                    if (iconImage != null && sprite != null)
+                    {
+                        iconImage.sprite = sprite;
+                    }
+                }
+
+                bindings.Add(new TabButtonBinding(runtimeType, uiButton, offsetIndex));
+                offsetIndex++;
+            }
+            catch (Exception ex)
+            {
+                if (buttonObject != null)
+                {
+                    UnityEngine.Object.Destroy(buttonObject);
+                }
+                DspCore.Errors.ReportException(tab.OwnerModGuid, ex,
+                    new ErrorDiagnosticContext(Note: "TabRuntime.BuildBindings: " + tab.Id));
+            }
         }
 
         Bindings[owner] = bindings;
@@ -253,16 +276,16 @@ internal static class TabRuntime
                     UnityEngine.Object.Destroy(bindings[i].Button.gameObject);
                 }
             }
-
-            Bindings.Remove(owner);
         }
 
+        Bindings.Remove(owner);
         Attachments.Remove(owner);
     }
 
     private static void ApplyTabLocalizerAndLabel(GameObject buttonObject, string titleKey)
     {
-        var translated = titleKey.Translate();
+        var safeTitle = titleKey ?? string.Empty;
+        var translated = safeTitle.Translate();
         var localizers = buttonObject.GetComponentsInChildren<Localizer>(true);
         for (var i = 0; i < localizers.Length; i++)
         {
@@ -270,7 +293,7 @@ internal static class TabRuntime
             if (localizer == null) continue;
             if (localizer.GetComponent<Text>() != null)
             {
-                localizer.stringKey = titleKey;
+                localizer.stringKey = safeTitle;
                 localizer.translation = translated;
                 localizer.xParamKey = string.Empty;
                 localizer.yParamKey = string.Empty;

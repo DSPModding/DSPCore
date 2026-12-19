@@ -24,6 +24,8 @@ public sealed class Shader : Object
     public static int PropertyToID(string name) => name.GetHashCode();
 }
 public sealed class Renderer : Object { public Material[] sharedMaterials = []; }
+public sealed class Canvas : Component { }
+
 public class Transform : Component
 {
     private readonly List<Transform> children = new();
@@ -37,6 +39,7 @@ public class Transform : Component
 
     public Transform GetChild(int index) => children[index];
     public int GetSiblingIndex() => siblingIndex;
+    public void SetSiblingIndex(int index) => siblingIndex = index;
     private static int nextSiblingIndex;
     public void SetAsLastSibling() => siblingIndex = ++nextSiblingIndex;
 

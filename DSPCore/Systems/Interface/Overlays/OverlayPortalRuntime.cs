@@ -13,10 +13,33 @@ internal static class OverlayPortalRuntime
     private sealed class DropdownPortalState
     {
         internal RectTransform? Parent;
+        internal RectTransform Dropdown = null!;
+        internal bool RestorePending;
         internal DropdownRectSnapshot Snapshot;
     }
 
     private static readonly Dictionary<UIComboBox, DropdownPortalState> DropdownStates = new();
+
+    private static readonly Queue<UIComboBox> Disabled = new();
+
+    internal static void Reset()
+    {
+        Disabled.Clear();
+        foreach (var state in DropdownStates.Values)
+            if (state.Dropdown != null) Object.Destroy(state.Dropdown.gameObject);
+        DropdownStates.Clear();
+    }
+
+    internal static void FlushDisabled()
+    {
+        for (int i = Disabled.Count; i > 0 && Disabled.Count != 0; i--)
+        {
+            var box = Disabled.Dequeue();
+            if (!DropdownStates.TryGetValue(box, out var state)) continue;
+            state.RestorePending = false;
+            if (box == null || !box.isDroppedDown) Restore(box!);
+        }
+    }
 
     internal static void OnComboBoxStateChanged(UIComboBox comboBox)
     {
@@ -48,7 +71,12 @@ internal static class OverlayPortalRuntime
             return;
         }
 
-        Restore(comboBox);
+        // Unity forbids reparenting while the original hierarchy is being disabled.
+        if (DropdownStates.TryGetValue(comboBox, out var state) && !state.RestorePending)
+        {
+            state.RestorePending = true;
+            Disabled.Enqueue(comboBox);
+        }
     }
 
     internal static void BringTooltipToTop(Component? tip)
@@ -87,6 +115,7 @@ internal static class OverlayPortalRuntime
             DropdownStates[comboBox] = new DropdownPortalState
             {
                 Parent = dropdown.parent as RectTransform,
+                Dropdown = dropdown,
                 Snapshot = Capture(dropdown)
             };
             dropdown.SetParent(GetOrCreateLayer(host), true);
@@ -109,23 +138,16 @@ internal static class OverlayPortalRuntime
         }
 
         DropdownStates.Remove(comboBox);
-        if (comboBox == null)
+        var comboTransform = state.Dropdown;
+        if (comboTransform == null) return;
+        if (comboBox == null || state.Parent == null || comboBox.m_DropDownList != comboTransform)
         {
+            Object.Destroy(comboTransform.gameObject);
             return;
         }
-
-        var comboTransform = comboBox.m_DropDownList;
-        if (comboTransform == null)
-        {
-            return;
-        }
-
-        if (state.Parent != null)
-        {
-            comboTransform.SetParent(state.Parent, false);
-            comboTransform.SetSiblingIndex(
-                OverlayPortalPlan.ClampSiblingIndex(state.Snapshot.SiblingIndex, state.Parent.childCount));
-        }
+        comboTransform.SetParent(state.Parent, false);
+        comboTransform.SetSiblingIndex(
+            OverlayPortalPlan.ClampSiblingIndex(state.Snapshot.SiblingIndex, state.Parent.childCount));
 
         Apply(comboTransform, state.Snapshot);
     }
@@ -135,6 +157,7 @@ internal static class OverlayPortalRuntime
         var cursor = source;
         while (cursor != null)
         {
+            if (cursor != source && cursor.GetComponent<Canvas>() != null) return cursor;
             var scroll = cursor.GetComponent<ScrollRect>();
             if (scroll != null)
             {

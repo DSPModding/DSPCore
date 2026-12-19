@@ -19,6 +19,14 @@ internal static class PickerSurfaceUpgrade
     private static readonly MethodInfo SelectIndex = AccessTools.Method(typeof(UIReplicatorWindow), "SetSelectedRecipeIndex");
     private static readonly MethodInfo SelectTab = AccessTools.Method(typeof(UIReplicatorWindow), "OnTypeButtonClick");
 
+    internal static void Reset()
+    {
+        columns = 14;
+        lootColumns = 14;
+        measuredWindow = null;
+        windowWidth = 0f;
+    }
+
     [HarmonyPrefix]
     [HarmonyPatch(typeof(UIReplicatorWindow), "_OnOpen")]
     private static void MeasureRecipes(UIReplicatorWindow __instance)
@@ -159,13 +167,16 @@ internal static class PickerSurfaceUpgrade
     [HarmonyPatch(typeof(UIReplicatorWindow), nameof(UIReplicatorWindow.SetSelectedRecipe))]
     private static bool Select(UIReplicatorWindow __instance, RecipeProto recipe, bool notify)
     {
-        if (recipe == null || (columns == 14 && recipe.GridIndex < 3000)) return true;
+        if (recipe == null || SelectIndex == null || SelectTab == null) return true;
+        // Select can run before the window's first _OnOpen, so read the current GridIndex width instead of assuming 14.
+        if (measuredWindow != __instance) columns = PickerTabRouting.Columns();
+        if (columns == 14 && recipe.GridIndex < 3000) return true;
         if (!__instance.isInstantItem && !GameMain.history.RecipeUnlocked(recipe.ID)) return false;
         int index = -1;
-        if (PickerLayoutPlanner.TryGetCell(recipe.GridIndex, out var row, out var column) && row < 8 && column < columns)
+        if (PickerTabRouting.TryResolveRecipeSelection(recipe.GridIndex, columns, out var page, out var slot))
         {
-            SelectTab.Invoke(__instance, new object[] { recipe.GridIndex / 1000 });
-            index = row * columns + column;
+            SelectTab.Invoke(__instance, new object[] { page });
+            index = slot;
         }
         SelectIndex.Invoke(__instance, new object[] { index, notify });
         return false;

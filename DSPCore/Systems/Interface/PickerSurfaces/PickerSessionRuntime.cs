@@ -29,7 +29,7 @@ internal static class PickerSessionRuntime
             return;
         }
         var page = ResolvePage(context.Guid, tabId);
-        var owner = ResolveOwnerRoot(anchor);
+        var owner = PickerSessionTracker.ResolveOwnerRoot(anchor);
         var picker = UIRoot.instance?.uiGame?.itemPicker;
         if (picker == null || !picker.inited || picker.active || !IsAlive(anchor))
         {
@@ -57,7 +57,7 @@ internal static class PickerSessionRuntime
             return;
         }
         var page = ResolvePage(context.Guid, tabId);
-        var owner = ResolveOwnerRoot(anchor);
+        var owner = PickerSessionTracker.ResolveOwnerRoot(anchor);
         var picker = UIRoot.instance?.uiGame?.recipePicker;
         if (picker == null || !picker.inited || picker.active || !IsAlive(anchor))
         {
@@ -170,22 +170,6 @@ internal static class PickerSessionRuntime
         }
 
         return false;
-    }
-
-    private static Transform? ResolveOwnerRoot(Component? anchor)
-    {
-        if (anchor == null)
-        {
-            return null;
-        }
-
-        var cursor = anchor.transform;
-        while (cursor.parent != null && cursor.parent.GetComponent<Canvas>() == null)
-        {
-            cursor = cursor.parent;
-        }
-
-        return cursor;
     }
 
     private static int ResolvePage(string? ownerModGuid, string? tabId)

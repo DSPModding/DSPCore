@@ -1,11 +1,57 @@
 using System;
+using UnityEngine;
 
 namespace DSPCore.LogicTests;
 
 internal static partial class Program
 {
+    private static void DropdownOutsideScrollView()
+    {
+        var canvas = new GameObject("canvas", typeof(Canvas));
+        var panel = new GameObject("panel");
+        panel.transform.SetParent(canvas.transform);
+        var control = new GameObject("control", typeof(UiComboBox));
+        control.transform.SetParent(panel.transform);
+        var box = control.AddComponent<UIComboBox>();
+        var list = (RectTransform)new GameObject("list").transform;
+        list.SetParent(control.transform);
+        list.sizeDelta = new Vector2(90, 30);
+        box.m_DropDownList = list;
+        box.isDroppedDown = true;
+        OverlayPortalRuntime.OnComboBoxStateChanged(box);
+        True(list.parent != control.transform && list.parent?.parent == canvas.transform, "dropdown escapes sibling panels without a scroll view");
+        box.isDroppedDown = false;
+        OverlayPortalRuntime.OnComboBoxStateChanged(box);
+        True(list.parent == control.transform, "closing restores the control parent");
+        Equal(90f, list.sizeDelta.x, "restores original dropdown width");
+        box.isDroppedDown = true;
+        OverlayPortalRuntime.OnComboBoxStateChanged(box);
+        box.isDroppedDown = false;
+        OverlayPortalRuntime.OnComboBoxDisabled(box);
+        True(list.parent != control.transform, "disable avoids reparenting during destruction");
+        box.isDroppedDown = true;
+        OverlayPortalRuntime.OnComboBoxStateChanged(box);
+        OverlayPortalRuntime.FlushDisabled();
+        True(list.parent != control.transform, "old disable cannot close a reopened list");
+        box.isDroppedDown = false;
+        OverlayPortalRuntime.OnComboBoxDisabled(box);
+        OverlayPortalRuntime.FlushDisabled();
+        True(list.parent == control.transform, "disabled owner recovers its list on the next update");
+    }
+
     private static void PickerLifetimeTests()
     {
+        DropdownOutsideScrollView();
+        var canvas = new GameObject("canvas", typeof(Canvas));
+        var layer = new GameObject("In Game");
+        layer.transform.SetParent(canvas.transform);
+        var window = new GameObject("window", typeof(UiWindow));
+        window.transform.SetParent(layer.transform);
+        var button = new GameObject("anchor");
+        button.transform.SetParent(window.transform);
+        True(PickerSessionTracker.ResolveOwnerRoot(button.transform) == window.transform, "nearest window owns the popup");
+        button.transform.SetParent(layer.transform);
+        True(PickerSessionTracker.ResolveOwnerRoot(button.transform) == layer.transform, "vanilla fallback keeps the canvas child");
         var tracker = new PickerSessionTracker();
         var owner = new object();
         var anchor = new object();

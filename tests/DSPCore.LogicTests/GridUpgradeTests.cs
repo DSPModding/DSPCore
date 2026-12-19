@@ -32,5 +32,17 @@ internal static partial class Program
         True(PickerLayoutPlanner.TryGetCell(GridIndexes.From(15, 2, 17), out var row, out var column), "grid cell 17 parsed");
         Equal(1, row, "row zero-based");
         Equal(16, column, "column zero-based at 17");
+        True(PickerTabRouting.TryResolveRecipeSelection(1115, 15, out var widePage, out var wideSlot), "wide page 1 recipe resolves");
+        Equal(1, widePage, "wide recipe page 1");
+        Equal(14, wideSlot, "column 15 slot under 15 columns");
+        True(PickerTabRouting.TryResolveRecipeSelection(3217, 17, out var customPage, out var customSlot), "wide custom recipe resolves");
+        Equal(3, customPage, "wide custom recipe page");
+        Equal(33, customSlot, "column 17 row 2 slot under 17 columns");
+        True(!PickerTabRouting.TryResolveRecipeSelection(3217, 14, out _, out _), "column 17 rejected under 14 columns");
+        True(PickerTabRouting.TryResolveRecipeSelection(2111, 14, out var vanillaPage, out var vanillaSlot), "vanilla page 2 recipe resolves");
+        Equal(2, vanillaPage, "vanilla recipe page 2");
+        Equal(10, vanillaSlot, "vanilla page 2 slot");
+        True(!PickerTabRouting.TryResolveRecipeSelection(1915, 17, out _, out _), "ninth row rejected");
+        True(!PickerTabRouting.TryResolveRecipeSelection(0, 17, out _, out _), "invalid grid rejected");
     }
 }

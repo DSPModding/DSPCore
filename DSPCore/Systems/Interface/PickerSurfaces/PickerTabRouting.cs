@@ -19,4 +19,17 @@ internal static class PickerTabRouting
                 columns = column + 1;
         }
     }
+
+    internal static bool TryResolveRecipeSelection(int gridIndex, int columns, out int page, out int index)
+    {
+        page = gridIndex / 1000;
+        index = -1;
+        if (columns < 1 || !PickerLayoutPlanner.TryGetCell(gridIndex, out var row, out var column) || row >= 8 || column >= columns)
+        {
+            return false;
+        }
+
+        index = row * columns + column;
+        return true;
+    }
 }

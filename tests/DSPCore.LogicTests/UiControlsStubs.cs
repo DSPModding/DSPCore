@@ -29,6 +29,7 @@ namespace UnityEngine
 
 namespace UnityEngine.UI
 {
+    public sealed class ScrollRect : UnityEngine.Component { }
     public class Image : Behaviour
     {
         public Color color = Color.white;
@@ -237,6 +238,8 @@ namespace DSPCore
 
     public sealed class UIComboBox : MonoBehaviour
     {
+        public RectTransform m_DropDownList = null!;
+        public bool isDroppedDown;
         public List<string> Items { get; set; } = new();
         public int StartItemIndex;
         public int DropDownCount;

@@ -75,6 +75,8 @@ internal static class PickerRuntime
         LayoutMetrics.Clear();
         activeItemRequest = activeRecipeRequest = activeSignalRequest = null;
         PickerSessionRuntime.Sessions.Reset();
+        OverlayPortalRuntime.Reset();
+        PickerSurfaceUpgrade.Reset();
     }
 
     internal static void OpenItem(Vector2 position, Action<ItemProto> onReturn, bool showLocked, PickerRequest? request)
@@ -112,6 +114,7 @@ internal static class PickerRuntime
             try { Reopen.Dequeue()(); }
             catch (Exception ex) { DspCore.Errors.ReportException("DSPCore.Pickers", ex); }
         }
+        OverlayPortalRuntime.FlushDisabled();
         PickerSessionRuntime.Tick();
         if (!DspCore.Pickers.HasPending)
         {
