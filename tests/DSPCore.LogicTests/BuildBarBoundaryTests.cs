@@ -11,6 +11,7 @@ internal static class BuildBarBoundaryTests
         SupportedSlotBounds();
         RejectsOutOfRangeWithoutSideEffects();
         IsolatesDeferredResolverExceptions();
+        PermanentlyFailingResolverRequiresExplicitRetry();
         DeferredResolverReentryIsSafe();
         DeferredAndImmediateConflictOrdering();
     }
@@ -90,19 +91,28 @@ internal static class BuildBarBoundaryTests
         var middle = new BuildBarSlot(2, 2, 2);
         var last = new BuildBarSlot(2, 2, 3);
         var phase = 0;
+        var firstCalls = 0;
+        var middleCalls = 0;
+        var lastCalls = 0;
         True(registry.BindQuickBarDeferred(first, () =>
         {
+            firstCalls++;
             if (phase == 0) return 0;
             if (phase == 1) throw new InvalidOperationException("first failed");
             return 1001;
         }), "first deferred accepted");
         True(registry.BindQuickBarDeferred(middle, () =>
         {
+            middleCalls++;
             if (phase == 0) return 0;
             if (phase == 1) throw new InvalidOperationException("middle failed");
             return 1002;
         }), "middle deferred accepted");
-        True(registry.BindQuickBarDeferred(last, () => phase == 0 ? 0 : 1003), "last deferred accepted");
+        True(registry.BindQuickBarDeferred(last, () =>
+        {
+            lastCalls++;
+            return phase == 0 ? 0 : 1003;
+        }), "last deferred accepted");
 
         phase = 1;
         var effective = registry.GetEffectiveBindings();
@@ -110,18 +120,29 @@ internal static class BuildBarBoundaryTests
         False(effective.ContainsKey(first), "throwing first resolver not applied");
         False(effective.ContainsKey(middle), "throwing middle resolver not applied");
         Equal(warnings + 2, DspCore.Logger.WarningCount, "each throwing resolver warns once");
+        Equal(2, firstCalls, "first resolver probed once at registration and failed once on read");
+        Equal(2, middleCalls, "middle resolver probed once at registration and failed once on read");
+        Equal(2, lastCalls, "last resolver probed at registration and resolved on read");
 
         var cached = registry.GetEffectiveBindingsReadOnly();
         var version = registry.Version;
         for (var i = 0; i < 5; i++)
         {
             _ = registry.Version;
+            _ = registry.GetEffectiveBindingsReadOnly();
+            _ = registry.GetAll();
+            _ = registry.GetMaxRow();
         }
-        Equal(warnings + 2, DspCore.Logger.WarningCount, "repeated retries do not repeat warnings");
+        Equal(2, firstCalls, "quarantined first resolver is not retried by hot reads");
+        Equal(2, middleCalls, "quarantined middle resolver is not retried by hot reads");
+        Equal(warnings + 2, DspCore.Logger.WarningCount, "quarantined retries do not repeat warnings");
         True(ReferenceEquals(cached, registry.GetEffectiveBindingsReadOnly()), "failed retries keep cached snapshot valid");
         Equal(version, registry.Version, "failed retries do not bump version");
 
         phase = 2;
+        registry.RetryFailedDeferredBindings();
+        Equal(3, firstCalls, "explicit retry re-enables first resolver once");
+        Equal(3, middleCalls, "explicit retry re-enables middle resolver once");
         var recovered = registry.GetEffectiveBindings();
         Equal(1001, recovered[first], "failed first binding recovers");
         Equal(1002, recovered[middle], "failed middle binding recovers");
@@ -142,10 +163,14 @@ internal static class BuildBarBoundaryTests
         Equal(1, probeCalls, "registration probe called once");
         Equal(immediateWarnings + 1, DspCore.Logger.WarningCount, "registration probe exception warns once");
         False(immediateRegistry.GetAll().ContainsKey(probeSlot), "failed registration probe does not bind");
-        Equal(2, probeCalls, "failed deferred entry is retried during materialization");
-        Equal(immediateWarnings + 1, DspCore.Logger.WarningCount, "materialization retry does not repeat warning");
-        Equal(2001, immediateRegistry.GetEffectiveBindings()[probeSlot], "failed registration probe recovers when resolver succeeds");
-        Equal(3, probeCalls, "recovered deferred entry resolved once more");
+        Equal(1, probeCalls, "quarantined registration probe is not retried by reads");
+        Equal(immediateWarnings + 1, DspCore.Logger.WarningCount, "quarantined registration probe keeps one warning");
+
+        immediateRegistry.RetryFailedDeferredBindings();
+        Equal(2, probeCalls, "explicit retry probes failed registration once");
+        Equal(2001, immediateRegistry.GetAll()[probeSlot], "retry that returns zero stays pending until resolved on read");
+        Equal(3, probeCalls, "pending retry resolves on next valid read");
+        Equal(immediateWarnings + 1, DspCore.Logger.WarningCount, "retry does not repeat warning");
 
         var existingWarnings = DspCore.Logger.WarningCount;
         var existingRegistry = new BuildBarRegistry();
@@ -159,6 +184,54 @@ internal static class BuildBarBoundaryTests
         Equal(existingVersion, existingRegistry.Version, "failed deferred on occupied slot does not bump version");
         True(ReferenceEquals(existingCached, existingRegistry.GetEffectiveBindingsReadOnly()), "failed deferred on occupied slot keeps cached snapshot");
         Equal(existingWarnings + 1, DspCore.Logger.WarningCount, "failed deferred retry on occupied slot does not repeat warning");
+    }
+
+    private static void PermanentlyFailingResolverRequiresExplicitRetry()
+    {
+        var warnings = DspCore.Logger!.WarningCount;
+        var registry = new BuildBarRegistry();
+        var slot = new BuildBarSlot(7, 3, 4);
+        var calls = 0;
+        var succeed = false;
+        True(registry.BindQuickBarDeferred(slot, () =>
+        {
+            calls++;
+            if (!succeed) throw new InvalidOperationException("permanent resolver failure");
+            return 7001;
+        }), "permanently failing deferred accepted");
+        Equal(1, calls, "registration probes the failing resolver once");
+        Equal(warnings + 1, DspCore.Logger.WarningCount, "registration failure warns once");
+
+        var version = registry.Version;
+        Equal(1, calls, "Version read does not retry quarantined resolver");
+        var cached = registry.GetEffectiveBindingsReadOnly();
+        for (var i = 0; i < 100; i++)
+        {
+            _ = registry.Version;
+            _ = registry.GetEffectiveBindingsReadOnly();
+            _ = registry.GetMaxRow();
+        }
+        Equal(1, calls, "hot reads keep quarantined resolver out of retry loop");
+        Equal(warnings + 1, DspCore.Logger.WarningCount, "hot reads keep single warning");
+        Equal(version, registry.Version, "quarantined resolver does not bump version");
+        True(ReferenceEquals(cached, registry.GetEffectiveBindingsReadOnly()), "quarantined resolver keeps cached effective bindings");
+
+        registry.RetryFailedDeferredBindings();
+        Equal(2, calls, "explicit retry probes quarantined resolver once and fails again");
+        Equal(warnings + 1, DspCore.Logger.WarningCount, "repeated failure does not warn again");
+        Equal(version, registry.Version, "repeated failure does not bump version");
+        True(ReferenceEquals(cached, registry.GetEffectiveBindingsReadOnly()), "repeated failure keeps cached effective bindings");
+
+        _ = registry.Version;
+        _ = registry.GetAll();
+        Equal(2, calls, "repeated failure is quarantined again after explicit retry");
+
+        succeed = true;
+        registry.RetryFailedDeferredBindings();
+        Equal(3, calls, "explicit retry resolves recovered binding once");
+        Equal(7001, registry.GetEffectiveBindings()[slot], "recovered binding is projected");
+        True(registry.Version > version, "recovery invalidates version");
+        Equal(warnings + 1, DspCore.Logger.WarningCount, "recovery does not add warnings");
     }
 
     private static void DeferredResolverReentryIsSafe()

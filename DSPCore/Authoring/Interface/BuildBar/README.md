@@ -91,7 +91,7 @@ BuildBar.ClearPlayerOverride(new BuildBarSlot(3, 2, 5));
 - 建造栏打开和刷新时，`row > 1` 的绑定会创建或刷新 DSPCore 扩展按钮。
 - 扩展按钮点击时，DSPCore 会临时把目标物品放入当前分类的原版槽位，并调用原版建造栏点击逻辑。
 - 运行时读取作者默认绑定叠加玩家覆盖后的有效绑定；玩家覆盖会随 DSPCore 存档导入和导出。
-- 延迟绑定解析回调抛异常时会按单条绑定隔离并最多警告一次，其他延迟绑定继续解析；解析失败的条目会保留并在后续读取时重试，不会把异常抛到每帧建造栏刷新。解析回调重入注册表时不会递归展开同一批延迟绑定，最终结果仍按冲突策略确定。
+- 延迟绑定解析回调抛异常时会按单条绑定隔离并最多警告一次，其他延迟绑定继续解析；抛异常的条目会转入隔离状态，不再随每次读取或每帧建造栏刷新重试。隔离条目会在明确的刷新时机重新启用一次尝试：读档或 `UIBuildMenu.StaticLoad` 后的建造栏投射（`BuildBarRuntime.Apply`），以及下次打开建造栏（`UIBuildMenu._OnOpen`）。再次失败会继续隔离且不重复警告，成功则按冲突策略写入并刷新缓存版本；返回非正值但仍未抛异常的延迟绑定保持原有的待解析语义。解析回调重入注册表时不会递归展开同一批延迟绑定，最终结果仍按冲突策略确定。
 - 玩家通过建造栏热键交互改动槽位后，DSPCore 会立即刷新当前建造栏投射。
 - 如果当前存档还没有 DSPCore BuildBar 数据，DSPCore 会读取 RebindBuildBar 的 `RebindBuildBar/CustomBarBind.cfg`，把 `[BuildBarBinds]` 中第 1～8 类的原版第 1 行配置导入玩家覆盖层，跳过第 9 类特殊槽位以保留地基/植树和沙盒迁移。
 - 没有玩家覆盖时通常省略建造栏块。若旧配置仍有可导入的绑定，DSPCore 会保存空块，避免玩家恢复默认后旧绑定在下次读档时重新出现。显式清空槽位的 `0` 是有效覆盖，不会被省略。
@@ -106,7 +106,7 @@ BuildBar.ClearPlayerOverride(new BuildBarSlot(3, 2, 5));
 - 不创建 `ItemProto`、配方、图标或本地化；这些属于 ProtoRegistration、Icons 和 Resources。
 - 不决定物品是否解锁；扩展按钮会按原版历史解锁状态和沙盒即时物品状态设置可点击性。
 - 不接管 RebindBuildBar 的重绑 UI、快捷键或后续配置写回；DSPCore 只把已有 `CustomBarBind.cfg` 配置导入自己的玩家覆盖层。后续玩家改动由 DSPCore 的建造栏热键交互写入 `.dspcore` 存档。
-- `row = 1` 受原版 `UIBuildMenu.protos` 尺寸限制，支持 `category` 1–15 与 `index` 1–12；扩展行支持 `row` 2–64、`category` 1–9 与 `index` 1–12。超出范围会在注册时被拒绝。
+- `row = 1` 受原版 `UIBuildMenu.protos` 尺寸限制，支持 `category` 1–15 与 `index` 1–12；扩展行支持 `row` 2–64、`category` 1–9 与 `index` 1–12。超出范围会在注册、玩家覆盖、建造栏投射和存档块读取时按同一上限拒绝。
 
 ## 示例
 

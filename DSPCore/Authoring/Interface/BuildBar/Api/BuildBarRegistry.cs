@@ -12,6 +12,7 @@ public sealed class BuildBarRegistry
     private readonly Dictionary<BuildBarSlot, int> bindings = new();
     private readonly Dictionary<BuildBarSlot, int> playerOverrides = new();
     private readonly List<DeferredBuildBarBinding> deferredBindings = new();
+    private int pendingDeferredBindingCount;
     private Dictionary<BuildBarSlot, int>? cachedEffectiveBindings;
     // Match the bounds projected by BuildBarRuntime: row 1 uses the vanilla
     // UIBuildMenu.protos table, while extended rows use the capped button pool.
@@ -155,8 +156,8 @@ public sealed class BuildBarRegistry
         }
         catch (Exception ex)
         {
-            // Keep a failing resolver from aborting deferred registration.
-            var failed = new DeferredBuildBarBinding(slot, itemIdResolver, conflictPolicy);
+            // Keep a failing resolver from aborting deferred registration and quarantine it until an explicit retry.
+            var failed = new DeferredBuildBarBinding(slot, itemIdResolver, conflictPolicy) { Failed = true };
             failed.Warn(ex);
             deferredBindings.Add(failed);
             return true;
@@ -168,6 +169,7 @@ public sealed class BuildBarRegistry
         }
 
         deferredBindings.Add(new DeferredBuildBarBinding(slot, itemIdResolver, conflictPolicy));
+        pendingDeferredBindingCount++;
         return true;
     }
 
@@ -337,7 +339,7 @@ public sealed class BuildBarRegistry
 
     private void MaterializeDeferredBindings()
     {
-        if (deferredBindings.Count == 0 || materializingDeferredBindings)
+        if (pendingDeferredBindingCount == 0 || materializingDeferredBindings)
         {
             return;
         }
@@ -353,6 +355,12 @@ public sealed class BuildBarRegistry
             for (var processed = 0; processed < initialCount && index < deferredBindings.Count; processed++)
             {
                 var pending = deferredBindings[index];
+                if (pending.Failed)
+                {
+                    index++;
+                    continue;
+                }
+
                 int resolvedId;
                 try
                 {
@@ -360,6 +368,8 @@ public sealed class BuildBarRegistry
                 }
                 catch (Exception ex)
                 {
+                    pending.Failed = true;
+                    pendingDeferredBindingCount--;
                     pending.Warn(ex);
                     index++;
                     continue;
@@ -372,6 +382,7 @@ public sealed class BuildBarRegistry
                 }
 
                 deferredBindings.RemoveAt(index);
+                pendingDeferredBindingCount--;
                 if (!bindings.TryGetValue(pending.Slot, out var existingItemId))
                 {
                     bindings[pending.Slot] = resolvedId;
@@ -393,6 +404,37 @@ public sealed class BuildBarRegistry
             {
                 InvalidateCache();
             }
+        }
+    }
+
+    /// <summary>
+    /// 重新启用此前抛异常的延迟绑定，并立即尝试一次解析。
+    /// Re-arms previously throwing deferred bindings and attempts one resolution pass.
+    /// </summary>
+    internal void RetryFailedDeferredBindings()
+    {
+        if (materializingDeferredBindings)
+        {
+            return;
+        }
+
+        var revived = false;
+        for (var index = 0; index < deferredBindings.Count; index++)
+        {
+            var pending = deferredBindings[index];
+            if (!pending.Failed)
+            {
+                continue;
+            }
+
+            pending.Failed = false;
+            pendingDeferredBindingCount++;
+            revived = true;
+        }
+
+        if (revived)
+        {
+            MaterializeDeferredBindings();
         }
     }
 
@@ -422,6 +464,7 @@ public sealed class BuildBarRegistry
         public BuildBarSlot Slot { get; }
         public Func<int> ItemIdResolver { get; }
         public BuildBarConflictPolicy ConflictPolicy { get; }
+        public bool Failed { get; set; }
 
         public void Warn(Exception error)
         {

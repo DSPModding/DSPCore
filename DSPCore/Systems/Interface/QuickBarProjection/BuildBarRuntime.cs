@@ -29,7 +29,7 @@ internal static class BuildBarRuntime
     private static int ensuredMaxRow = 1;
     private static int hotkeyRow = 1;
     private static int dispatchRow = 1, previousRow = 1, previousCategory;
-    private static readonly List<int>?[] ExtraItems = new List<int>?[10];
+    private static readonly List<int>?[] ExtraItems = new List<int>?[BuildBarRegistry.MaxExtendedCategory + 1];
     private static int hotkeyCategory;
     private static int visibleRows = 1;
     private static UIFunctionPanel? panel;
@@ -128,7 +128,9 @@ internal static class BuildBarRuntime
         }
     }
 
-    public static void Apply()
+    public static void Apply() => ApplyProjection(retryFailed: true);
+
+    private static void ApplyProjection(bool retryFailed)
     {
         if (ProtosField?.GetValue(null) is not ItemProto[,] protos)
         {
@@ -138,6 +140,7 @@ internal static class BuildBarRuntime
 
         // 原版加载静态表前先等待 StaticLoad，避免跳过其他原版槽位。
         if (StaticLoadedField?.GetValue(null) is false) return;
+        if (retryFailed) DspCore.BuildBar.RetryFailedDeferredBindings();
         RestoreProjectedOverrides(protos);
 
         var overrides = DspCore.BuildBar.GetPlayerOverrides();
@@ -170,13 +173,13 @@ internal static class BuildBarRuntime
             var itemId = binding.Value;
             if (slot.Row != 1)
             {
-                if (slot.Category <= 9 && slot.Index <= 12 && slot.Row <= BuildBarRegistry.MaxProjectedRow && LDB.items.Select(itemId) != null)
+                if (BuildBarRegistry.IsSupportedSlot(slot) && LDB.items.Select(itemId) != null)
                     (ExtraItems[slot.Category] ??= new List<int>()).Add(itemId);
                 continue;
             }
 
             if (IsCategory9MigrationSlot(slot)) continue;
-            if (slot.Category > 15 || slot.Index > 12)
+            if (!BuildBarRegistry.IsSupportedSlot(slot) || !IsInVanillaBounds(protos, slot.Category, slot.Index))
             {
                 DspCore.Logger?.LogWarning($"Build bar slot category {slot.Category}, row {slot.Row}, index {slot.Index} is outside vanilla UIBuildMenu bounds.");
                 continue;
@@ -351,7 +354,7 @@ internal static class BuildBarRuntime
         var basePosition = baseButton.transform.localPosition;
         for (var row = 2; row <= maxRow; row++)
         {
-            for (var index = 1; index <= 12; index++)
+            for (var index = 1; index <= BuildBarRegistry.MaxButtonIndex; index++)
             {
                 var key = new RowButtonKey(row, index);
                 if (ExtendedButtons.ContainsKey(key))
@@ -391,12 +394,12 @@ internal static class BuildBarRuntime
 
     public static void RefreshExtendedRows(UIBuildMenu menu)
     {
-        if (appliedVersion != DspCore.BuildBar.Version) Apply();
+        if (appliedVersion != DspCore.BuildBar.Version) ApplyProjection(retryFailed: false);
         EnsureExtendedRows(menu);
 
         var entryCount = ExtendedEntries.Count;
         var category = GetCurrentCategory(menu);
-        if (category is >= 1 and <= 9 && menu.childGroup.activeSelf)
+        if (category >= 1 && category <= BuildBarRegistry.MaxExtendedCategory && menu.childGroup.activeSelf)
             UpdateVanillaSlots(menu, category);
         if (entryCount == 0) return;
         var bindings = DspCore.BuildBar.GetEffectiveBindingsReadOnly();
@@ -585,7 +588,8 @@ internal static class BuildBarRuntime
     internal static bool BeforeClick(UIBuildMenu menu, int index, ref int doubleClickIndex)
     {
         int category = GetCurrentCategory(menu);
-        if (dispatchRow == 1 && category is >= 1 and <= 9 && index is >= 1 and <= 12 && IsReassignHeld())
+        if (dispatchRow == 1 && category >= 1 && category <= BuildBarRegistry.MaxExtendedCategory &&
+            index >= 1 && index <= BuildBarRegistry.MaxButtonIndex && IsReassignHeld())
         {
             OpenSlotEditor(new BuildBarSlot(category, 1, index));
             return false;
@@ -614,6 +618,7 @@ internal static class BuildBarRuntime
 
         var category = GetCurrentCategory(currentMenu);
         var slot = new BuildBarSlot(category, row, index);
+        if (!BuildBarRegistry.IsSupportedSlot(slot)) return;
         if (IsReassignHeld())
         {
             OpenSlotEditor(slot);
@@ -856,6 +861,7 @@ internal static class BuildBarRuntimePatches
     [HarmonyPatch(typeof(UIBuildMenu), "_OnOpen")]
     private static void OnOpen(UIBuildMenu __instance)
     {
+        DspCore.BuildBar.RetryFailedDeferredBindings();
         BuildBarRuntime.EnsureExtendedRows(__instance);
         BuildBarRuntime.RefreshExtendedRows(__instance);
     }
