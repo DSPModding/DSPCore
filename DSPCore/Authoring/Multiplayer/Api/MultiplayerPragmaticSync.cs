@@ -20,6 +20,8 @@ public sealed class AutoSyncChannel
     private volatile bool dirty;
     private volatile bool retired;
     private bool sending;
+    private byte[]? deferredHostPayload;
+    private IMultiplayerTransport? deferredHostTransport;
 
     internal AutoSyncChannel(
         string id,
@@ -33,8 +35,10 @@ public sealed class AutoSyncChannel
         this.writeSnapshot = writeSnapshot;
         this.readSnapshot = readSnapshot;
         packetId = $"dspcore.autosync.{ownerModGuid}.{id}";
+        if (float.IsNaN(minIntervalSeconds) || float.IsInfinity(minIntervalSeconds))
+            throw new ArgumentOutOfRangeException(nameof(minIntervalSeconds));
         double ticks = Math.Max(0.05d, minIntervalSeconds) * Stopwatch.Frequency;
-        if (float.IsNaN(minIntervalSeconds) || float.IsInfinity(minIntervalSeconds) || ticks >= long.MaxValue)
+        if (double.IsNaN(ticks) || double.IsInfinity(ticks) || ticks >= long.MaxValue)
             throw new ArgumentOutOfRangeException(nameof(minIntervalSeconds));
         minIntervalTicks = (long)ticks;
     }
@@ -52,18 +56,55 @@ public sealed class AutoSyncChannel
 
     internal void RegisterPackets()
     {
-        Multiplayer.RegisterPacket(packetId, ownerModGuid, (payload, context) =>
+        Multiplayer.RegisterPacket(packetId, ownerModGuid, ReceiveHostSnapshot);
+    }
+
+    private void ReceiveHostSnapshot(byte[] payload, MultiplayerPacketContext context)
+    {
+        if (retired || context == null || context.IsLocalEcho || !context.SenderIsHost) return;
+        if (Multiplayer.IsClient)
         {
-            if (!Multiplayer.IsClient || !context.SenderIsHost || context.IsLocalEcho) return;
-            try
-            {
-                Multiplayer.Read(payload, readSnapshot);
-            }
-            catch (Exception ex)
-            {
-                DspCore.Errors.ReportException(ownerModGuid, ex, new ErrorDiagnosticContext(Note: $"AutoSync {Id} import failed"));
-            }
-        });
+            ClearDeferredHostSnapshot();
+            ApplyHostSnapshot(payload);
+            return;
+        }
+
+        // 适配器已确认主机来源，握手期间只保留最新快照。
+        if (Multiplayer.IsMultiplayerActive) return;
+        deferredHostPayload = payload ?? Array.Empty<byte>();
+        deferredHostTransport = MultiplayerRuntime.Transport;
+    }
+
+    private void ApplyHostSnapshot(byte[]? payload)
+    {
+        if (retired) return;
+        try
+        {
+            Multiplayer.Read(payload ?? Array.Empty<byte>(), readSnapshot);
+            if (UsesJoinState) MultiplayerRuntime.MarkJoinStateSuperseded(packetId);
+        }
+        catch (Exception ex)
+        {
+            DspCore.Errors.ReportException(ownerModGuid, ex, new ErrorDiagnosticContext(Note: $"AutoSync {Id} import failed"));
+        }
+    }
+
+    internal void ClearDeferredHostSnapshot()
+    {
+        deferredHostPayload = null;
+        deferredHostTransport = null;
+    }
+
+    internal void FlushDeferredHostSnapshot()
+    {
+        var payload = deferredHostPayload;
+        if (payload == null) return;
+        var transport = deferredHostTransport;
+        ClearDeferredHostSnapshot();
+        if (retired || !Multiplayer.IsClient) return;
+        var currentTransport = MultiplayerRuntime.Transport;
+        if (transport != null && !ReferenceEquals(transport, currentTransport)) return;
+        ApplyHostSnapshot(payload);
     }
 
     /// <summary>
@@ -89,6 +130,7 @@ public sealed class AutoSyncChannel
     internal void Retire()
     {
         retired = true;
+        ClearDeferredHostSnapshot();
         ResetPending();
     }
 
@@ -101,6 +143,7 @@ public sealed class AutoSyncChannel
     private bool SendSnapshot(long nowTicks, ushort? playerId = null)
     {
         if (sending || retired || !Multiplayer.IsHost) return false;
+        var transport = MultiplayerRuntime.Transport;
         int generation = MultiplayerPragmaticRuntime.HostGeneration;
         sending = true;
         if (!playerId.HasValue)
@@ -112,7 +155,8 @@ public sealed class AutoSyncChannel
         try
         {
             var payload = Multiplayer.Write(writeSnapshot);
-            if (retired || generation != MultiplayerPragmaticRuntime.HostGeneration || !Multiplayer.IsHost) return false;
+            if (retired || generation != MultiplayerPragmaticRuntime.HostGeneration || !Multiplayer.IsHost ||
+                !ReferenceEquals(transport, MultiplayerRuntime.Transport)) return false;
             if (playerId.HasValue) return Multiplayer.SendPacketToPlayer(playerId.Value, packetId, payload);
             if (Multiplayer.SendPacket(packetId, payload)) return true;
             if (generation == MultiplayerPragmaticRuntime.HostGeneration) MarkDirty();
@@ -405,13 +449,15 @@ internal static class MultiplayerPragmaticRuntime
     private static void OnSessionChanged(MultiplayerSessionState state)
     {
         if (!ReferenceEquals(state, Multiplayer.Session)) return;
+        var channels = snapshot;
         if (state.IsActive && state.IsHost)
         {
+            foreach (var channel in channels) channel.ClearDeferredHostSnapshot();
             var transport = MultiplayerRuntime.Transport;
             bool replaced = !ReferenceEquals(hostTransport, transport);
-            bool changedPlayer = hostPlayerId != 0 && state.LocalPlayerId != 0 && hostPlayerId != state.LocalPlayerId;
+            bool changedPlayer = hostPlayerId != 0 && hostPlayerId != state.LocalPlayerId;
             hostTransport = transport;
-            if (replaced || state.LocalPlayerId != 0) hostPlayerId = state.LocalPlayerId;
+            hostPlayerId = state.LocalPlayerId;
             if (!replaced && !changedPlayer) return;
         }
         else
@@ -422,7 +468,16 @@ internal static class MultiplayerPragmaticRuntime
 
         HostGeneration++;
         hasDirtyChannels = false;
-        foreach (var channel in snapshot) channel.ResetPending();
+        foreach (var channel in channels) channel.ResetPending();
+
+        if (state.IsActive && state.IsClient)
+        {
+            foreach (var channel in channels) channel.FlushDeferredHostSnapshot();
+        }
+        else
+        {
+            foreach (var channel in channels) channel.ClearDeferredHostSnapshot();
+        }
     }
 
     internal static AutoSyncChannel RegisterChannel(
@@ -549,6 +604,7 @@ internal static class MultiplayerPragmaticRuntime
     {
         lock (Sync)
         {
+            foreach (var channel in Channels) channel.ClearDeferredHostSnapshot();
             Channels.Clear();
             snapshot = Array.Empty<AutoSyncChannel>();
             hasDirtyChannels = false;

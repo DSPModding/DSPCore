@@ -10,25 +10,44 @@ namespace DSPCore;
 /// </summary>
 public sealed class ModuleRegistry
 {
+    private readonly object syncRoot = new();
     private readonly Dictionary<string, ModuleDescriptor> modules = new(StringComparer.Ordinal);
     private readonly HashSet<string> initialized = new(StringComparer.Ordinal);
+    private readonly HashSet<string> initializing = new(StringComparer.Ordinal);
+    private readonly List<string> pending = new();
+    private bool draining;
 
     /// <summary>
-    /// 注册一个模块描述。
-    /// Registers a module descriptor.
+    /// 注册一个模块描述；初始化开始前重复注册会替换描述，初始化开始后重复注册会被拒绝。
+    /// Registers a module descriptor; duplicate registrations replace the descriptor before initialization starts and are rejected afterwards.
     /// </summary>
     /// <param name="descriptor">模块描述。Module descriptor.</param>
     public void Register(ModuleDescriptor descriptor)
     {
+        if (descriptor == null)
+        {
+            throw new ArgumentNullException(nameof(descriptor));
+        }
+
         if (string.IsNullOrWhiteSpace(descriptor.Id))
         {
             throw new ArgumentException("Module id cannot be empty.", nameof(descriptor));
         }
 
-        modules[descriptor.Id] = descriptor;
-        if (DspCore.IsInitialized && !initialized.Contains(descriptor.Id))
+        lock (syncRoot)
         {
-            InitializeWithDependencies(descriptor, new HashSet<string>(StringComparer.Ordinal));
+            if (modules.ContainsKey(descriptor.Id) && (initialized.Contains(descriptor.Id) || initializing.Contains(descriptor.Id)))
+            {
+                throw new InvalidOperationException(
+                    $"Module '{descriptor.Id}' cannot be re-registered after its initialization has started.");
+            }
+
+            modules[descriptor.Id] = descriptor;
+        }
+
+        if (DspCore.IsInitialized)
+        {
+            InitializeLate(descriptor.Id);
         }
     }
 
@@ -36,23 +55,31 @@ public sealed class ModuleRegistry
     {
         foreach (var module in GetAll())
         {
-            if (initialized.Add(module.Id))
-            {
-                InvokeInitialize(module);
-            }
+            TryInitialize(module.Id, new HashSet<string>(StringComparer.Ordinal));
         }
+
+        DrainPending();
     }
 
     /// <summary>
-    /// 尝试按模块 ID 获取模块描述。
-    /// Tries to get a module descriptor by module id.
+    /// 尝试按模块 ID 获取模块描述；ID 为 null、空串或空白时返回 false。
+    /// Tries to get a module descriptor by module id; returns false when the id is null, empty, or whitespace.
     /// </summary>
     /// <param name="id">模块 ID。Module id.</param>
     /// <param name="descriptor">返回的模块描述。Returned module descriptor.</param>
     /// <returns>找到模块时返回 true。Returns true when the module exists.</returns>
     public bool TryGet(string id, out ModuleDescriptor descriptor)
     {
-        return modules.TryGetValue(id, out descriptor!);
+        descriptor = null!;
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            return false;
+        }
+
+        lock (syncRoot)
+        {
+            return modules.TryGetValue(id, out descriptor!);
+        }
     }
 
     /// <summary>
@@ -62,16 +89,23 @@ public sealed class ModuleRegistry
     /// <returns>模块描述快照。Snapshot of module descriptors.</returns>
     public IReadOnlyCollection<ModuleDescriptor> GetAll()
     {
-        var items = modules.Values.ToList();
+        List<ModuleDescriptor> items;
+        lock (syncRoot)
+        {
+            items = new List<ModuleDescriptor>(modules.Values);
+        }
+
         if (items.Count <= 1)
         {
             return items.ToArray();
         }
 
-        var indegree = new Dictionary<string, int>(StringComparer.Ordinal);
-        var dependents = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var byId = new Dictionary<string, ModuleDescriptor>(items.Count, StringComparer.Ordinal);
+        var indegree = new Dictionary<string, int>(items.Count, StringComparer.Ordinal);
+        var dependents = new Dictionary<string, List<string>>(items.Count, StringComparer.Ordinal);
         foreach (var item in items)
         {
+            byId[item.Id] = item;
             indegree[item.Id] = 0;
             dependents[item.Id] = new List<string>();
         }
@@ -83,14 +117,14 @@ public sealed class ModuleRegistry
                 continue;
             }
 
-            foreach (var depId in item.Dependencies.Distinct(StringComparer.Ordinal))
+            foreach (var depId in item.Dependencies)
             {
                 if (string.IsNullOrWhiteSpace(depId) || string.Equals(depId, item.Id, StringComparison.Ordinal))
                 {
                     continue;
                 }
 
-                if (!modules.ContainsKey(depId))
+                if (!byId.ContainsKey(depId))
                 {
                     continue;
                 }
@@ -114,7 +148,7 @@ public sealed class ModuleRegistry
                 indegree[dep]--;
                 if (indegree[dep] == 0)
                 {
-                    ready.Add(modules[dep]);
+                    ready.Add(byId[dep]);
                 }
             }
         }
@@ -133,32 +167,252 @@ public sealed class ModuleRegistry
         return ordered.ToArray();
     }
 
-    private void InitializeWithDependencies(ModuleDescriptor descriptor, HashSet<string> visiting)
+    private void InitializeLate(string id)
     {
-        if (initialized.Contains(descriptor.Id) || !visiting.Add(descriptor.Id))
+        if (!TryInitialize(id, new HashSet<string>(StringComparer.Ordinal)))
         {
-            return;
-        }
-
-        if (descriptor.Dependencies != null)
-        {
-            foreach (var depId in descriptor.Dependencies)
+            lock (syncRoot)
             {
-                if (modules.TryGetValue(depId, out var depDescriptor) && !initialized.Contains(depId))
+                if (!initialized.Contains(id) && !initializing.Contains(id) && !pending.Contains(id))
                 {
-                    InitializeWithDependencies(depDescriptor, visiting);
+                    pending.Add(id);
                 }
             }
         }
 
-        if (initialized.Add(descriptor.Id))
+        DrainPending();
+    }
+
+    private bool TryInitialize(string id, HashSet<string> visiting)
+    {
+        ModuleDescriptor descriptor;
+        lock (syncRoot)
         {
-            InvokeInitialize(descriptor);
+            if (initialized.Contains(id))
+            {
+                return true;
+            }
+
+            if (initializing.Contains(id) || !modules.TryGetValue(id, out descriptor!))
+            {
+                return false;
+            }
+
+            if (!visiting.Add(id))
+            {
+                return false;
+            }
         }
+
+        try
+        {
+            if (descriptor.Dependencies != null)
+            {
+                foreach (var depId in descriptor.Dependencies)
+                {
+                    if (string.IsNullOrWhiteSpace(depId) || string.Equals(depId, id, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    bool known;
+                    bool completed;
+                    bool inProgress;
+                    bool onStack;
+                    lock (syncRoot)
+                    {
+                        known = modules.ContainsKey(depId);
+                        completed = initialized.Contains(depId);
+                        inProgress = initializing.Contains(depId);
+                        onStack = visiting.Contains(depId);
+                    }
+
+                    if (!known || completed)
+                    {
+                        continue;
+                    }
+
+                    if (inProgress)
+                    {
+                        return false;
+                    }
+
+                    if (onStack)
+                    {
+                        continue;
+                    }
+
+                    if (!TryInitialize(depId, visiting))
+                    {
+                        lock (syncRoot)
+                        {
+                            if (!initialized.Contains(depId))
+                            {
+                                return false;
+                            }
+                        }
+                    }
+                }
+            }
+
+            lock (syncRoot)
+            {
+                if (initialized.Contains(id))
+                {
+                    return true;
+                }
+
+                if (initializing.Contains(id) || !modules.TryGetValue(id, out descriptor!))
+                {
+                    return false;
+                }
+
+                initializing.Add(id);
+            }
+
+            try
+            {
+                InvokeInitialize(descriptor);
+            }
+            finally
+            {
+                lock (syncRoot)
+                {
+                    initializing.Remove(id);
+                    initialized.Add(id);
+                }
+
+                DrainPending();
+            }
+
+            return true;
+        }
+        finally
+        {
+            lock (syncRoot)
+            {
+                visiting.Remove(id);
+            }
+        }
+    }
+
+    private void DrainPending()
+    {
+        lock (syncRoot)
+        {
+            if (draining)
+            {
+                return;
+            }
+
+            draining = true;
+        }
+
+        try
+        {
+            while (true)
+            {
+                string? next = null;
+                lock (syncRoot)
+                {
+                    int bestIndex = -1;
+                    for (int i = 0; i < pending.Count; i++)
+                    {
+                        var id = pending[i];
+                        if (initialized.Contains(id) || initializing.Contains(id))
+                        {
+                            pending.RemoveAt(i);
+                            i--;
+                            continue;
+                        }
+
+                        if (!modules.TryGetValue(id, out var descriptor))
+                        {
+                            pending.RemoveAt(i);
+                            i--;
+                            continue;
+                        }
+
+                        if (HasInitializingDependency(descriptor))
+                        {
+                            continue;
+                        }
+
+                        if (bestIndex < 0 || string.CompareOrdinal(descriptor.Id, modules[pending[bestIndex]].Id) < 0)
+                        {
+                            bestIndex = i;
+                        }
+                    }
+
+                    if (bestIndex >= 0)
+                    {
+                        next = pending[bestIndex];
+                        pending.RemoveAt(bestIndex);
+                    }
+                    else
+                    {
+                        draining = false;
+                        return;
+                    }
+                }
+
+                if (!TryInitialize(next!, new HashSet<string>(StringComparer.Ordinal)))
+                {
+                    lock (syncRoot)
+                    {
+                        if (!initialized.Contains(next!) && !initializing.Contains(next!) && !pending.Contains(next!))
+                        {
+                            pending.Add(next!);
+                        }
+
+                        draining = false;
+                    }
+
+                    return;
+                }
+            }
+        }
+        catch
+        {
+            lock (syncRoot)
+            {
+                draining = false;
+            }
+
+            throw;
+        }
+    }
+
+    private bool HasInitializingDependency(ModuleDescriptor descriptor)
+    {
+        if (descriptor.Dependencies == null)
+        {
+            return false;
+        }
+
+        foreach (var depId in descriptor.Dependencies)
+        {
+            if (string.IsNullOrWhiteSpace(depId) || string.Equals(depId, descriptor.Id, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (initializing.Contains(depId))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void InvokeInitialize(ModuleDescriptor descriptor)
     {
+        if (descriptor.Initialize == null)
+        {
+            return;
+        }
+
         try
         {
             descriptor.Initialize();

@@ -15,12 +15,12 @@ public static class Modules
     /// </summary>
     /// <param name="id">模块 ID。Module id.</param>
     /// <param name="displayName">显示名称。Display name.</param>
-    /// <param name="initialize">初始化回调。Initialization callback.</param>
-    /// <param name="dependencies">模块依赖 ID。Module dependency ids.</param>
+    /// <param name="initialize">初始化回调；为 null 时只声明元数据。Initialization callback; null declares metadata only.</param>
+    /// <param name="dependencies">模块依赖 ID；null、空白和自身条目会被忽略。Module dependency ids; null, whitespace, and self entries are ignored.</param>
     public static void Register(
         string id,
         string displayName,
-        Action initialize,
+        Action? initialize,
         IReadOnlyList<string>? dependencies = null)
     {
         Register(new ModuleDescriptor(id, displayName, initialize, dependencies));
@@ -45,8 +45,8 @@ public static class Modules
     }
 
     /// <summary>
-    /// 获取所有已注册模块。
-    /// Gets all registered modules.
+    /// 获取所有已注册模块，按依赖拓扑和 ID 排序。
+    /// Gets all registered modules ordered by dependency topology and id.
     /// </summary>
     public static IReadOnlyCollection<ModuleDescriptor> GetAll()
     {

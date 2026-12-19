@@ -70,7 +70,7 @@ public static class FixedProtoExtensions
     {
         ValidateId(id);
         if (items.Length != points.Length) throw new ArgumentException($"Mismatched research costs for tech {id}.");
-        return data.RegisterTech(new TechProto
+        var tech = data.RegisterTech(new TechProto
         {
             ID = id, Name = name, Desc = description, Conclusion = conclusion, IconPath = iconPath,
             Published = true, IsLabTech = Array.Exists(items, item => Matrices.TryGetIndex(item, out _) ||
@@ -80,5 +80,7 @@ public static class FixedProtoExtensions
             UnlockFunctions = [], UnlockValues = [], AddItems = [], AddItemCounts = [],
             PropertyOverrideItems = [], PropertyItemCounts = [], PropertyOverrideItemArray = []
         });
+        MatrixRuntime.TrackLabTech(tech);
+        return tech;
     }
 }

@@ -817,8 +817,17 @@ internal static class MultiplayerInventoryRuntime
 
     private static long ComputeDeadline(float timeoutSeconds)
     {
-        double clamped = Math.Max(0.5d, timeoutSeconds <= 0f ? 10d : timeoutSeconds);
-        return Stopwatch.GetTimestamp() + (long)(clamped * Stopwatch.Frequency);
+        if (float.IsNaN(timeoutSeconds) || float.IsInfinity(timeoutSeconds))
+            throw new ArgumentOutOfRangeException(nameof(timeoutSeconds));
+        double seconds = timeoutSeconds <= 0f ? 10d : Math.Max(0.5d, timeoutSeconds);
+        double ticks = seconds * Stopwatch.Frequency;
+        if (double.IsNaN(ticks) || double.IsInfinity(ticks) || ticks >= long.MaxValue)
+            throw new ArgumentOutOfRangeException(nameof(timeoutSeconds));
+        long now = Stopwatch.GetTimestamp();
+        long delta = (long)ticks;
+        if (delta > long.MaxValue - now)
+            throw new ArgumentOutOfRangeException(nameof(timeoutSeconds));
+        return now + delta;
     }
 
     private static void InvokeSafe(Action<PlayerInventoryResult>? callback, PlayerInventoryResult result)

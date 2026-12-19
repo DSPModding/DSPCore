@@ -184,7 +184,7 @@ internal static class IconSetAtlasRuntime
 
             void TryAddIconMapping(string protoName, string? iconTag, uint iconIdx)
             {
-                if (string.IsNullOrEmpty(iconTag))
+                if (string.IsNullOrEmpty(iconTag) || iconIdx == 0U)
                 {
                     return;
                 }

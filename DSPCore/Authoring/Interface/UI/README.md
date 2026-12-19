@@ -134,7 +134,7 @@ var button = new UiNodeFactory().Button(
     tooltip: "Copy error text");
 ```
 
-将描述传给 `UiNodeFactory.CloneButton(template, parent, button, onClick)` 即可克隆同时带有 `Button` 和 `UIButton` 的原版节点。副本使用独立的点击事件和提示标题、正文。调用方设置按钮文字、位置及显隐，并随面板销毁副本。
+将描述传给 `UiNodeFactory.CloneButton(template, parent, button, onClick)` 即可克隆同时带有 `Button` 和 `UIButton` 的原版节点。副本会先清空模板复制的 `Button` 持久监听、`UIButton` 的 `onClick` / `onDoubleClick` / `onRightClick` / `onClickEnable` / `onMouseDown` 事件、`eventReceiver`、`data` 和 `Localizer`，再绑定新的独立点击事件和提示标题、正文；模板自身的事件、数据和本地化组件保持不变。副本标签由调用方直接写入，不保留会随语言切换刷新或重新订阅的 `Localizer`。调用方设置按钮文字、位置及显隐，并随面板销毁副本。
 
 用 `button.BindTooltip(refresh, richTitle: true)` 在绑定和鼠标移入时更新该按钮的 `tips.tipTitle` 与 `tips.tipText`。重复绑定会替换回调，按钮销毁时一同释放。
 

@@ -104,6 +104,7 @@ internal static class ProtoRegistrationRuntime
 
     internal static void RefreshVanillaProtos()
     {
+        MatrixRuntime.EnsureInitialized();
         var registered = new HashSet<object>();
         foreach (var entry in DspCore.ProtoRegistration.GetAll())
         {
@@ -189,6 +190,7 @@ internal static class ProtoRegistrationRuntime
         RunCacheStep("Model descriptors", ModelRuntime.Apply);
         RunCacheStep("LDB data indices", RebuildAllDataIndices);
         RunCacheStep("Tech pages", TechPageRuntime.Rebuild);
+        RunCacheStep("Research matrices", MatrixRuntime.RefreshDerivedCaches);
         RunCacheStep("Max model index", ModelProto.InitMaxModelIndex);
         RunCacheStep("Model indices", ModelProto.InitModelIndices);
         RunCacheStep("Model orders", ModelProto.InitModelOrders);

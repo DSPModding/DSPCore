@@ -31,13 +31,15 @@ Register during your mod `Awake` (before the data phase), and make sure the item
 
 - With no custom matrices registered, `Matrices.Count` is `6`, DSPCore leaves vanilla `LabComponent.matrixIds`, `matrixPoints`, and `matrixShaderStates` untouched, and every patch follows the vanilla path.
 - After registration, `LabComponent.matrixIds` becomes `6001..6006` plus custom item ids; `matrixPoints` and `matrixShaderStates` grow with it, and `matrixServed` / `matrixIncServed` are resized in `LabComponent.SetFunction` while keeping existing stock.
-- Research speed limits, needed matrices, stock insertion, lab chaining, and property override items iterate the actual matrix indices; hot paths only compare integers and look up tables without boxing or allocations.
+- Research speed limits, needed matrices, stock insertion, lab chaining, and property override items iterate the actual matrix indices; hot paths only compare integers and look up tables without boxing or allocations. Old saves or old labs with six-slot stock arrays are expanded automatically while preserving existing stock before research speed calculation, needs refresh, stock insertion, lab chaining, and window updates; negative or missing matrix stock stops research instead of returning a negative speed.
+- Matrix static tables, lab-tech flags, and metadata override item caches are refreshed together during `ProtoRegistrationRuntime.RebuildDerivedCaches()` before preload and tech dependency rebuilding; techs declared through `AddTech` in the Data phase before a later matrix declaration have `IsLabTech` reconciled, and later matrix or equivalence changes refresh existing caches by registry version.
+- In matrix mode the lab window shows extra slots according to icon enablement; outside matrix mode custom matrix slots become visible again while recipe-only expanded slots beyond the current matrix count keep their original visibility instead of being forced visible.
 - The seventh and later matrices reuse the vanilla fully-lit shader state for matrix animation, and `LabMatrixEffect` clones extra cubes from the equivalent base matrix or the first cube.
 
 ## Boundaries
 
 - The total matrix count is capped at `12` (six vanilla plus up to six custom matrices); registering beyond it throws `InvalidOperationException`.
-- Registering the same item id again is idempotent and returns a handle for the existing index without adding a slot.
-- Only registered custom matrices can declare metadata equivalence; base matrices must be registered matrices and ratios must be positive integers.
+- Registering the same item id again with the same color is idempotent and returns a handle for the existing index without adding a slot; registering the same item id with a different color throws `InvalidOperationException` instead of silently dropping the new color. Registry writes use a lock and immutable snapshots so concurrent reads never observe a half-updated state.
+- Only registered custom matrices can declare metadata equivalence; base matrices must be vanilla matrices (`6001..6006`) and cannot point to themselves or another custom matrix, unknown or non-vanilla base matrices throw `ArgumentException`, and ratios must be positive integers.
 - `PropertySystem.matrixIds` (mecha properties and respawn cost) remains the separate vanilla six-matrix table and is outside this module.
 - `LabComponent.Import` expands old stock arrays after loading. Stock is stored by slot, so keep the matrix set and registration order stable across sessions.

@@ -37,6 +37,8 @@ internal static partial class Program
         Run("Recipe power and overflow", RecipeProjectionTests);
         Run("New games and birth points", NewGameTests);
         Run("Research matrices", MatrixTests);
+        Run("Matrix registry conflicts", MatrixRegistryConflictTests);
+        Run("Matrix ordering and runtime caches", MatrixOrderAndRuntimeCacheTests);
         Run("Multi-product layout", MultiProductTests);
         Run("Extended recipe ingredient slots", RecipeSlotTests);
         Run("Fixed vein registrations", VeinRegistrationTests);
@@ -118,6 +120,7 @@ internal static partial class Program
         Run("Resource roots resolve and read files", ResourceRootsResolveAndReadFiles);
         Run("Icon runtime loading and binding", IconRuntimeLoadingAndBinding);
         Run("Virtual icon mounts and normalized PNGs", MountedIconTests.Run);
+        Run("Icon mount integrity and corrupted icon data", IconMountIntegrityTests.Run);
         Run("Stack scopes, aggregation, and overfilled grids", StackTests.Run);
         Run("Proliferator aggregation and Cargo table synchronization", ProliferatorTests.Run);
         Run("Production recipe rates, machines and net flows", ProductionRecipes);
@@ -147,6 +150,7 @@ internal static partial class Program
         Run("Cross-mod StableId lookup and save mismatch diagnostics", CrossModStableIdLookupAndSaveSnapshot);
         Run("Cross-mod Interop services, commands, and events", CrossModInteropServicesCommandsAndEvents);
         Run("Topological sort for Features, Modules, and DataPhases", TopologicalSortForFeaturesModulesAndPhases);
+        Run("Feature and module declaration ordering, reentry, failure and late registration", FeatureAndModuleRegistries);
         Run("Deferred chaining order for Icons and BuildBar", DeferredChainingForIconsAndBuildBar);
         Run("Fluent Proto builders with cross-mod string references", FluentBuildersWithCrossModStringReferences);
         Run("Reactive OptionEntry and AutoSave collections", ReactiveOptionsAndAutoSaveCollections);
@@ -182,8 +186,10 @@ internal static partial class Program
         Run("Combat callbacks and authority", CombatCallbacks);
         Run("Custom tech effects and item property display", ContentPresentation);
         Run("Multiplayer pragmatic low-code AutoSync, SyncValue and HostCommand", MultiplayerPragmaticLowCodeSync);
+        Run("Multiplayer sync ordering, handshake buffering and stale-send cutoffs", MultiplayerSyncOrderingAndFailures);
         Run("Veins, PlanetThemes, EAmmoType and TechTree prerequisite/refresh hooks", VeinsPlanetThemesAmmoTypesAndTechHooks);
         Run("IconSet dynamic atlas expansion, LZ4 codec, DXBC patcher and UnityFS builder", IconSetAtlasExpansionAndDxbcPatching);
+        Run("Button clone cleanup and fatal window buttons", ButtonCloneAndErrorWindowTests);
 
         if (Failures.Count == 0)
         {

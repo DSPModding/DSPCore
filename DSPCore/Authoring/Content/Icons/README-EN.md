@@ -91,7 +91,7 @@ The pack typed helpers are short forms of this advanced entry. `pack.ItemIcon(..
 
 ## Virtual Paths and Standalone Resource DLLs
 
-Mount a resource DLL, an AssetBundle, or a local PNG directory under a virtual `Resources` path such as `Assets/example/icons/machine`. Set a proto's `IconPath` to that path or pass it to `.Icon(...)` on an item, recipe, or tech builder. [Mounting and path rules](../../Foundation/Resources/README-EN.md#virtual-icon-paths)
+Mount a resource DLL, an AssetBundle, or a local PNG directory under a virtual `Resources` path such as `Assets/example/icons/machine`. Set a proto's `IconPath` to that path or pass it to `.Icon(...)` on an item, recipe, or tech builder. Virtual paths and mount prefixes match case-insensitively; a texture-only icon is wrapped in a cached `Sprite` when resolved. [Mounting and path rules](../../Foundation/Resources/README-EN.md#virtual-icon-paths)
 
 Use `Icons.FromAssemblyFile(...)` to share a single icon from a standalone DLL, or `Icons.BindAssemblyFileToProto(...)` to bind it to a proto. Each of the three builders also has `.IconFromAssetBundle(bundlePath, assetName)` and `.IconFromEmbedded(assembly, resourceName)` for individual assets.
 
@@ -125,10 +125,10 @@ Icons.BindToProto(
 
 - Registration only stores the icon descriptor; if the same `Id` is registered more than once, the later registration replaces the earlier one.
 - Single-icon entries on `ModResourcePack` supply the owner and relative paths and register a regular `IconDescriptor`.
-- Icon resolution recognizes internal `embedded://` and `assetbundle://` paths. Normal paths first try `Resources.Load<Sprite>`, then read a PNG file path.
+- Icon resolution recognizes internal `embedded://` and `assetbundle://` paths. Normal paths first try `Resources.Load<Sprite>`, then `Resources.Load<Texture2D>` wrapped in a `Sprite`, and finally read a PNG file path.
 - Local PNG and AssetBundle paths resolve through `DspCore.Resources`: runtime tries the original path first, then checks resource roots registered by the icon owner.
 - `FromEmbedded` uses an internal `embedded://` path convention. Runtime reads the manifest resource stream from an assembly already loaded into the current AppDomain.
-- `FromAssetBundle` uses an internal `assetbundle://` path convention. Runtime caches the AssetBundle, loads a `Sprite` by asset name, and falls back to `Texture2D`.
+- `FromAssetBundle` uses an internal `assetbundle://` path convention. Runtime caches the AssetBundle, loads a `Sprite` by asset name, and falls back to a `Texture2D` wrapped in a `Sprite`.
 - If the primary icon fails to load, DSPCore follows `FallbackIconId` until it finds an icon or detects a cycle. A cycle stops the search and logs a warning.
 - Replacing a descriptor or remounting a virtual path takes effect on the next lookup. Bind the icon again to update an existing `Sprite` reference.
 - During proto derived-cache rebuild, DSPCore applies icons that declare target protos and writes the target `_iconSprite`.

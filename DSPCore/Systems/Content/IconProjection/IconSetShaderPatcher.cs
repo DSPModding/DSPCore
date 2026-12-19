@@ -241,7 +241,7 @@ internal static class IconSetShaderPatcher
         {
             try
             {
-                activeBundle.Unload(false);
+                activeBundle.Unload(true);
             }
             catch
             {

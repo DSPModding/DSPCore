@@ -8,9 +8,9 @@ namespace DSPCore;
 
 internal static class VirtualIconLoader
 {
-    internal static Dictionary<string, Sprite> LoadAssembly(Assembly assembly, string resourcePrefix, string virtualPrefix)
+    internal static VirtualIconLoadResult LoadAssembly(Assembly assembly, string resourcePrefix, string virtualPrefix)
     {
-        var icons = new Dictionary<string, Sprite>(StringComparer.Ordinal);
+        var icons = new Dictionary<string, Sprite>(StringComparer.OrdinalIgnoreCase);
         try
         {
             foreach (var name in assembly.GetManifestResourceNames())
@@ -23,7 +23,7 @@ internal static class VirtualIconLoader
                 icons.Add(path, sprite ?? throw new InvalidDataException($"Cannot decode embedded PNG '{name}'."));
             }
 
-            return icons;
+            return new VirtualIconLoadResult(icons, new List<Sprite>(icons.Values), CollectTextures(icons.Values));
         }
         catch
         {
@@ -32,9 +32,9 @@ internal static class VirtualIconLoader
         }
     }
 
-    internal static Dictionary<string, Sprite> LoadDirectory(string directory, string virtualPrefix)
+    internal static VirtualIconLoadResult LoadDirectory(string directory, string virtualPrefix)
     {
-        var icons = new Dictionary<string, Sprite>(StringComparer.Ordinal);
+        var icons = new Dictionary<string, Sprite>(StringComparer.OrdinalIgnoreCase);
         var root = directory.TrimEnd('/', '\\');
         try
         {
@@ -47,7 +47,7 @@ internal static class VirtualIconLoader
                 icons.Add(path, sprite ?? throw new InvalidDataException($"Cannot decode PNG '{file}'."));
             }
 
-            return icons;
+            return new VirtualIconLoadResult(icons, new List<Sprite>(icons.Values), CollectTextures(icons.Values));
         }
         catch
         {
@@ -56,10 +56,10 @@ internal static class VirtualIconLoader
         }
     }
 
-    internal static Dictionary<string, Sprite> LoadBundle(AssetBundle bundle, string? assetNamePrefix, string virtualPrefix,
+    internal static VirtualIconLoadResult LoadBundle(AssetBundle bundle, string? assetNamePrefix, string virtualPrefix,
         Dictionary<string, MountedBundleRuntime.Asset> assets, Material[]? materials)
     {
-        var icons = new Dictionary<string, Sprite>(StringComparer.Ordinal);
+        var icons = new Dictionary<string, Sprite>(StringComparer.OrdinalIgnoreCase);
         var created = new List<Sprite>();
         var prefix = string.IsNullOrEmpty(assetNamePrefix) ? string.Empty : assetNamePrefix!.TrimEnd('/') + "/";
         try
@@ -71,7 +71,7 @@ internal static class VirtualIconLoader
                 if (!assets.TryGetValue(path, out var asset)) assets[path] = asset = new MountedBundleRuntime.Asset(bundle, materials);
                 asset.Names.Add(name);
                 var sprite = bundle.LoadAsset<Sprite>(name);
-                if (sprite == null)
+                if (sprite == null || sprite.texture == null)
                 {
                     var texture = bundle.LoadAsset<Texture2D>(name);
                     if (texture == null) continue;
@@ -83,13 +83,24 @@ internal static class VirtualIconLoader
                 icons.Add(path, sprite);
             }
 
-            return icons;
+            return new VirtualIconLoadResult(icons, created);
         }
         catch
         {
             foreach (var sprite in created) UnityEngine.Object.Destroy(sprite);
             throw;
         }
+    }
+
+    private static List<Texture2D> CollectTextures(IEnumerable<Sprite> icons)
+    {
+        var textures = new List<Texture2D>();
+        foreach (var icon in icons)
+        {
+            if (icon?.texture != null) textures.Add(icon.texture);
+        }
+
+        return textures;
     }
 
     private static void EnsureUniquePath(Dictionary<string, Sprite> icons, string path, string prefix)
@@ -104,7 +115,8 @@ internal static class VirtualIconLoader
     {
         foreach (var icon in icons)
         {
-            UnityEngine.Object.Destroy(icon.texture);
+            if (icon == null) continue;
+            if (icon.texture != null) UnityEngine.Object.Destroy(icon.texture);
             UnityEngine.Object.Destroy(icon);
         }
     }

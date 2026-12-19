@@ -15,6 +15,7 @@ internal static class MatrixRuntimePatches
     private static readonly FieldInfo MatrixIdsField = AccessTools.Field(typeof(LabComponent), nameof(LabComponent.matrixIds));
     private static readonly FieldInfo MatrixPointsField = AccessTools.Field(typeof(LabComponent), nameof(LabComponent.matrixPoints));
     private static readonly FieldInfo NeedsField = AccessTools.Field(typeof(LabComponent), nameof(LabComponent.needs));
+    private static readonly FieldInfo MatrixServedField = AccessTools.Field(typeof(LabComponent), nameof(LabComponent.matrixServed));
 
     private static readonly MethodInfo SpeedLimitMethod = AccessTools.Method(typeof(MatrixRuntime), nameof(MatrixRuntime.ResearchSpeedLimit));
     private static readonly MethodInfo TransferMethod = AccessTools.Method(typeof(MatrixRuntime), nameof(MatrixRuntime.TransferMatrixToNext));
@@ -24,6 +25,7 @@ internal static class MatrixRuntimePatches
     private static readonly MethodInfo MatrixCountMethod = AccessTools.Method(typeof(MatrixRuntime), nameof(MatrixRuntime.MatrixCount));
     private static readonly MethodInfo ProductShaderSlotMethod = AccessTools.Method(typeof(MatrixRuntime), nameof(MatrixRuntime.ProductShaderSlot));
     private static readonly MethodInfo EffectCubeIndexMethod = AccessTools.Method(typeof(MatrixRuntime), nameof(MatrixRuntime.EffectCubeIndex));
+    private static readonly MethodInfo EnsureResearchArraysAndGetServedMethod = AccessTools.Method(typeof(MatrixRuntime), nameof(MatrixRuntime.EnsureResearchArraysAndGetServed));
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(LabComponent), nameof(LabComponent.Import))]
@@ -282,6 +284,12 @@ internal static class MatrixRuntimePatches
     private static IEnumerable<CodeInstruction> ExpandInsert(IEnumerable<CodeInstruction> instructions)
     {
         var code = new List<CodeInstruction>(instructions);
+        for (int i = 0; i < code.Count; i++)
+        {
+            if (code[i].opcode != OpCodes.Ldfld || !Equals(code[i].operand, MatrixServedField)) continue;
+            code[i].opcode = OpCodes.Call;
+            code[i].operand = EnsureResearchArraysAndGetServedMethod;
+        }
         for (int i = 0; i + 1 < code.Count; i++)
         {
             if (!IsLdcI4(code[i], 6001)) continue;

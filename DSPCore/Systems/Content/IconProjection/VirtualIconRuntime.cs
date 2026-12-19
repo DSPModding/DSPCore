@@ -6,54 +6,86 @@ using UnityEngine;
 
 namespace DSPCore;
 
+internal sealed class VirtualIconLoadResult
+{
+    internal VirtualIconLoadResult(Dictionary<string, Sprite> sprites, List<Sprite>? ownedSprites = null, List<Texture2D>? ownedTextures = null)
+    {
+        Sprites = sprites;
+        OwnedSprites = ownedSprites ?? new List<Sprite>();
+        OwnedTextures = ownedTextures ?? new List<Texture2D>();
+    }
+
+    internal Dictionary<string, Sprite> Sprites { get; }
+    internal List<Sprite> OwnedSprites { get; }
+    internal List<Texture2D> OwnedTextures { get; }
+}
+
 internal static class VirtualIconRegistry
 {
     private static readonly object Gate = new();
-    private static readonly Dictionary<string, Mount> Mounts = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, Mount> Mounts = new(StringComparer.OrdinalIgnoreCase);
     private static Node root = new();
 
     internal static VirtualIconMount Add(string prefix, string owner, string source, string sourcePrefix,
-        Func<Dictionary<string, Sprite>> load, Dictionary<string, MountedBundleRuntime.Asset>? assets = null, AssetBundle? bundle = null)
+        Func<VirtualIconLoadResult> load, Dictionary<string, MountedBundleRuntime.Asset>? assets = null, AssetBundle? bundle = null)
     {
         VirtualIcons.ValidatePathPrefix(prefix);
-        if (string.IsNullOrWhiteSpace(owner)) throw new ArgumentException("An icon mount requires an owner GUID.", nameof(owner));
+        var normalizedOwner = owner?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(normalizedOwner))
+        {
+            throw new ArgumentException("An icon mount requires an owner GUID.", nameof(owner));
+        }
+
         lock (Gate)
         {
-            if (Mounts.TryGetValue(prefix, out var existing) && existing.Descriptor.OwnerModGuid != owner)
+            if (Mounts.TryGetValue(prefix, out var existing) && existing.Descriptor.OwnerModGuid != normalizedOwner)
             {
                 throw new InvalidOperationException($"Virtual icon prefix '{prefix}' is already mounted by {existing.Descriptor.OwnerModGuid}.");
             }
+        }
 
-            var sprites = load();
-            if (sprites.Count == 0 && (assets == null || assets.Count == 0)) throw new InvalidDataException($"No icons matched the mount '{prefix}' in '{source}'.");
-            var paths = new string[sprites.Count];
-            sprites.Keys.CopyTo(paths, 0);
-            Array.Sort(paths, StringComparer.Ordinal);
-            var descriptor = new VirtualIconMount(prefix, owner, source, sourcePrefix, Array.AsReadOnly(paths), bundle);
-            Mounts[prefix] = new Mount(descriptor, sprites, assets);
-            var next = new Node();
-            foreach (var entry in Mounts)
+        var loaded = load();
+        if (loaded == null || (loaded.Sprites.Count == 0 && (assets == null || assets.Count == 0)))
+        {
+            if (loaded != null) Release(loaded);
+            throw new InvalidDataException($"No icons matched the mount '{prefix}' in '{source}'.");
+        }
+
+        var paths = new string[loaded.Sprites.Count];
+        loaded.Sprites.Keys.CopyTo(paths, 0);
+        Array.Sort(paths, StringComparer.Ordinal);
+        var descriptor = new VirtualIconMount(prefix, normalizedOwner, source, sourcePrefix, Array.AsReadOnly(paths), bundle);
+        Mount? replaced = null;
+        string? conflictOwner = null;
+        lock (Gate)
+        {
+            if (Mounts.TryGetValue(prefix, out var existing))
             {
-                var node = next;
-                foreach (var part in entry.Key)
+                if (!string.Equals(existing.Descriptor.OwnerModGuid, normalizedOwner, StringComparison.Ordinal))
                 {
-                    node.Children ??= new Dictionary<char, Node>();
-                    if (!node.Children.TryGetValue(part, out var child))
-                    {
-                        child = new Node();
-                        node.Children.Add(part, child);
-                    }
-
-                    node = child;
+                    conflictOwner = existing.Descriptor.OwnerModGuid;
                 }
-
-                node.Sprites = entry.Value.Sprites;
-                node.Assets = entry.Value.Assets;
+                else
+                {
+                    replaced = existing;
+                }
             }
 
-            Volatile.Write(ref root, next);
-            return descriptor;
+            if (conflictOwner == null)
+            {
+                Mounts[prefix] = new Mount(descriptor, loaded, assets);
+                RebuildRootLocked();
+            }
         }
+
+        if (conflictOwner != null)
+        {
+            Release(loaded);
+            throw new InvalidOperationException($"Virtual icon prefix '{prefix}' is already mounted by {conflictOwner}.");
+        }
+
+        if (replaced != null) Release(replaced.Resources);
+        return descriptor;
     }
 
     internal static bool TryResolve(string path, out Sprite sprite)
@@ -62,7 +94,7 @@ internal static class VirtualIconRegistry
         var node = Volatile.Read(ref root);
         for (var i = 0; i < path.Length; i++)
         {
-            if (node.Children == null || !node.Children.TryGetValue(path[i], out var child)) break;
+            if (node.Children == null || !node.Children.TryGetValue(char.ToLowerInvariant(path[i]), out var child)) break;
             node = child;
             if (node.Sprites != null && node.Sprites.TryGetValue(path, out var match)) sprite = match;
         }
@@ -76,7 +108,7 @@ internal static class VirtualIconRegistry
         MountedBundleRuntime.Asset? asset = null;
         for (var i = 0; i < path.Length; i++)
         {
-            if (node.Children == null || !node.Children.TryGetValue(path[i], out var child)) break;
+            if (node.Children == null || !node.Children.TryGetValue(char.ToLowerInvariant(path[i]), out var child)) break;
             node = child;
             if (node.Assets != null && node.Assets.TryGetValue(path, out var match)) asset = match;
         }
@@ -96,12 +128,56 @@ internal static class VirtualIconRegistry
 
     internal static void ResetForTests()
     {
+        List<VirtualIconLoadResult> resources;
         lock (Gate)
         {
+            resources = new List<VirtualIconLoadResult>(Mounts.Count);
+            foreach (var mount in Mounts.Values) resources.Add(mount.Resources);
             Mounts.Clear();
             Volatile.Write(ref root, new Node());
         }
+
+        foreach (var resource in resources) Release(resource);
         MountedBundleRuntime.ResetForTests();
+    }
+
+    private static void RebuildRootLocked()
+    {
+        var next = new Node();
+        foreach (var entry in Mounts)
+        {
+            var node = next;
+            foreach (var part in entry.Key)
+            {
+                var key = char.ToLowerInvariant(part);
+                node.Children ??= new Dictionary<char, Node>();
+                if (!node.Children.TryGetValue(key, out var child))
+                {
+                    child = new Node();
+                    node.Children.Add(key, child);
+                }
+
+                node = child;
+            }
+
+            node.Sprites = entry.Value.Resources.Sprites;
+            node.Assets = entry.Value.Assets;
+        }
+
+        Volatile.Write(ref root, next);
+    }
+
+    private static void Release(VirtualIconLoadResult resources)
+    {
+        foreach (var sprite in resources.OwnedSprites)
+        {
+            if (sprite != null) UnityEngine.Object.Destroy(sprite);
+        }
+
+        foreach (var texture in resources.OwnedTextures)
+        {
+            if (texture != null) UnityEngine.Object.Destroy(texture);
+        }
     }
 
     private sealed class Node
@@ -111,5 +187,5 @@ internal static class VirtualIconRegistry
         internal Dictionary<string, MountedBundleRuntime.Asset>? Assets;
     }
 
-    private sealed record Mount(VirtualIconMount Descriptor, Dictionary<string, Sprite> Sprites, Dictionary<string, MountedBundleRuntime.Asset>? Assets);
+    private sealed record Mount(VirtualIconMount Descriptor, VirtualIconLoadResult Resources, Dictionary<string, MountedBundleRuntime.Asset>? Assets);
 }

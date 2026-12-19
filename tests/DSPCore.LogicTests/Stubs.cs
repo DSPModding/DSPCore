@@ -1116,7 +1116,13 @@ public sealed class ErrorReporter
     private readonly List<Exception> reports = new();
 
     public IReadOnlyList<Exception> Reports => reports;
+    public int DiagnosticBuildCount { get; private set; }
     public IReadOnlyList<ErrorReport> GetReports() => reports.ConvertAll(e => new ErrorReport("test", e.GetType().Name, e.Message, ""));
+
+    public void Report(ErrorReport report)
+    {
+        reports.Add(new InvalidOperationException(report.ErrorType + ": " + report.Message));
+    }
 
     public void Report(string ownerModGuid, string errorType, string message, string stackTrace, ErrorDiagnosticContext? context = null)
     {
@@ -1133,9 +1139,16 @@ public sealed class ErrorReporter
         reports.Add(exception);
     }
 
+    public string BuildDiagnosticText(string? focalText = null, ErrorDiagnosticContext? context = null, int maxReports = 20, int maxPatchedMethods = 80)
+    {
+        DiagnosticBuildCount++;
+        return "DIAG:" + (focalText ?? string.Empty) + "#" + DiagnosticBuildCount;
+    }
+
     public void Clear()
     {
         reports.Clear();
+        DiagnosticBuildCount = 0;
     }
 }
 

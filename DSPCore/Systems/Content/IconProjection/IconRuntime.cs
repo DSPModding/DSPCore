@@ -158,6 +158,12 @@ internal static class IconRuntime
             return sprite;
         }
 
+        var texture = Resources.Load<Texture2D>(assetPath);
+        if (texture != null)
+        {
+            return CreateSprite(texture);
+        }
+
         if (!DspCore.Resources.TryReadBytes(icon.OwnerModGuid, assetPath, out var data, out _))
         {
             return null;
@@ -238,7 +244,7 @@ internal static class IconRuntime
         }
 
         var sprite = bundle.LoadAsset<Sprite>(assetName);
-        if (sprite != null)
+        if (sprite != null && sprite.texture != null)
         {
             return sprite;
         }
@@ -247,6 +253,11 @@ internal static class IconRuntime
         if (texture != null)
         {
             return CreateSprite(texture);
+        }
+
+        if (sprite != null)
+        {
+            return sprite;
         }
 
         DspCore.Logger?.LogWarning($"AssetBundle icon asset {assetName} was not found in {bundlePath}.");
@@ -284,13 +295,13 @@ internal static class IconRuntime
             // Ignore malformed path strings and fall back to name lookup.
         }
 
-        var targetName = Path.GetFileName(nameOrPath.Trim());
+        var targetName = MountedBundleRuntime.TryGetFileName(nameOrPath.Trim()) ?? string.Empty;
         foreach (var entry in AssetBundleCache)
         {
             if (entry.Value == null) continue;
             if (string.Equals(entry.Key, nameOrPath, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(Path.GetFileName(entry.Key), targetName, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(Path.GetFileNameWithoutExtension(entry.Key), targetName, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(MountedBundleRuntime.TryGetFileName(entry.Key), targetName, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(MountedBundleRuntime.TryGetFileNameWithoutExtension(entry.Key), targetName, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(entry.Value.name, nameOrPath, StringComparison.OrdinalIgnoreCase))
             {
                 bundle = entry.Value;

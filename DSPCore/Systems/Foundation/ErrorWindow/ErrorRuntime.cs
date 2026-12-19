@@ -43,8 +43,8 @@ internal static class ErrorRuntime
             return;
         }
 
-        EnsureButton(tip, "DSPCoreCopyButton", "Copy", -90f, _ => GUIUtility.systemCopyBuffer = BuildFatalWindowDiagnosticText(tip));
-        EnsureButton(tip, "DSPCoreCloseButton", "Close", -180f, _ => tip._Close());
+        EnsureButton(tip, "DSPCoreCopyButton", "复制", "Copy", -90f, _ => GUIUtility.systemCopyBuffer = BuildFatalWindowDiagnosticText(tip));
+        EnsureButton(tip, "DSPCoreCloseButton", "关闭", "Close", -180f, _ => tip._Close());
     }
 
     private static string BuildFatalWindowDiagnosticText(UIFatalErrorTip tip)
@@ -62,32 +62,45 @@ internal static class ErrorRuntime
         DspCore.Errors.Report(new ErrorReport("UnityLog", type.ToString(), condition, stackTrace));
     }
 
-    private static void EnsureButton(UIFatalErrorTip tip, string name, string text, float xOffset, Action<int> onClick)
+    private static void EnsureButton(UIFatalErrorTip tip, string name, string zhText, string enText, float xOffset, Action<int> onClick)
     {
         var parent = tip.resetButton.transform.parent;
-        if (parent == null || parent.Find(name) != null)
+        if (parent == null)
         {
             return;
         }
 
-        var buttonObject = UnityEngine.Object.Instantiate(tip.resetButton.gameObject, parent, false);
-        buttonObject.name = name;
-        var rectTransform = buttonObject.GetComponent<RectTransform>();
-        if (rectTransform != null)
+        var existing = parent.Find(name);
+        GameObject buttonObject;
+        if (existing == null)
         {
-            rectTransform.anchoredPosition += new Vector2(xOffset, 0f);
+            buttonObject = UnityEngine.Object.Instantiate(tip.resetButton.gameObject, parent, false);
+            buttonObject.name = name;
+            var rectTransform = buttonObject.GetComponent<RectTransform>();
+            if (rectTransform != null)
+            {
+                rectTransform.anchoredPosition += new Vector2(xOffset, 0f);
+            }
+        }
+        else
+        {
+            buttonObject = existing.gameObject;
         }
 
+        UiButtonCloneCleanup.Sanitize(buttonObject);
         var uiButton = buttonObject.GetComponent<UIButton>();
         if (uiButton != null)
         {
-            uiButton.onClick += onClick.Invoke;
+            uiButton.tips.itemId = 0;
+            uiButton.tips.tipTitle = string.Empty;
+            uiButton.tips.tipText = string.Empty;
+            uiButton.onClick += onClick;
         }
 
-        var label = buttonObject.GetComponentInChildren<Text>();
+        var label = buttonObject.GetComponentInChildren<Text>(true);
         if (label != null)
         {
-            label.text = text;
+            label.text = Localization.isZHCN ? zhText : enText;
         }
     }
 }

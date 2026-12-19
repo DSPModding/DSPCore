@@ -9,8 +9,18 @@ namespace DSPCore;
 internal static class MountedBundleRuntime
 {
     private static readonly object BundleGate = new();
-    private static readonly Dictionary<string, AssetBundle> MountedBundles = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, BundleRegistration> MountedBundles = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, BundleKeySet> KeysByPrefix = new(StringComparer.OrdinalIgnoreCase);
     private static GameObject? inactiveRoot;
+
+    private readonly record struct BundleRegistration(string Owner, AssetBundle Bundle);
+
+    private sealed class BundleKeySet
+    {
+        internal string Owner = string.Empty;
+        internal AssetBundle? Bundle;
+        internal readonly List<string> Keys = new();
+    }
 
     internal static VirtualIconMount Mount(string owner, AssetBundle bundle, string source, string prefix,
         string? sourcePrefix, Material[]? overrides)
@@ -20,7 +30,7 @@ internal static class MountedBundleRuntime
         var materials = (Material[]?)overrides?.Clone();
         var mount = VirtualIconRegistry.Add(prefix, owner, source, sourcePrefix ?? string.Empty,
             () => VirtualIconLoader.LoadBundle(bundle, sourcePrefix, prefix, assets, materials), assets, bundle);
-        RegisterBundleKeys(bundle, source, prefix);
+        RegisterBundleKeys(mount.OwnerModGuid, bundle, source, prefix);
         return mount;
     }
 
@@ -49,58 +59,136 @@ internal static class MountedBundleRuntime
         lock (BundleGate)
         {
             MountedBundles.Clear();
+            KeysByPrefix.Clear();
         }
     }
 
-    private static void RegisterBundleKeys(AssetBundle bundle, string source, string prefix)
+    private static void RegisterBundleKeys(string owner, AssetBundle bundle, string source, string prefix)
     {
+        var keys = BuildKeys(bundle, source, prefix);
         lock (BundleGate)
         {
-            AddKeyLocked(prefix, bundle);
-            AddKeyLocked(prefix.TrimEnd('/'), bundle);
-            AddKeyLocked(bundle.name, bundle);
-            if (!string.IsNullOrWhiteSpace(source))
+            if (KeysByPrefix.TryGetValue(prefix, out var previous) && previous.Owner == owner)
             {
-                AddKeyLocked(source, bundle);
-                var normalized = source.Replace('\\', '/');
-                AddKeyLocked(normalized, bundle);
-                var fileName = Path.GetFileName(source);
-                AddKeyLocked(fileName, bundle);
-                var fileNameNoExt = Path.GetFileNameWithoutExtension(source);
-                AddKeyLocked(fileNameNoExt, bundle);
+                foreach (var key in previous.Keys)
+                {
+                    if (MountedBundles.TryGetValue(key, out var existing) && existing.Owner == owner
+                        && ReferenceEquals(existing.Bundle, previous.Bundle))
+                    {
+                        MountedBundles.Remove(key);
+                    }
+                }
             }
+
+            var registered = new BundleKeySet { Owner = owner, Bundle = bundle };
+            foreach (var key in keys)
+            {
+                if (MountedBundles.TryGetValue(key, out var existing) && existing.Owner != owner)
+                {
+                    continue;
+                }
+
+                MountedBundles[key] = new BundleRegistration(owner, bundle);
+                registered.Keys.Add(key);
+            }
+
+            KeysByPrefix[prefix] = registered;
         }
     }
 
-    private static void AddKeyLocked(string? key, AssetBundle bundle)
+    private static List<string> BuildKeys(AssetBundle bundle, string source, string prefix)
     {
-        if (!string.IsNullOrWhiteSpace(key))
+        var keys = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Add(string? key)
         {
-            MountedBundles[key!.Trim()] = bundle;
+            if (string.IsNullOrWhiteSpace(key)) return;
+            var trimmed = key!.Trim();
+            if (seen.Add(trimmed)) keys.Add(trimmed);
+        }
+
+        Add(prefix);
+        Add(prefix.TrimEnd('/'));
+        Add(bundle.name);
+        if (!string.IsNullOrWhiteSpace(source))
+        {
+            Add(source);
+            Add(source.Replace('\\', '/'));
+            Add(TryGetFileName(source));
+            Add(TryGetFileNameWithoutExtension(source));
+        }
+
+        return keys;
+    }
+
+    internal static string? TryGetFileName(string? path)
+    {
+        if (string.IsNullOrEmpty(path)) return null;
+        try
+        {
+            return Path.GetFileName(path);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+        catch (NotSupportedException)
+        {
+            return null;
+        }
+        catch (PathTooLongException)
+        {
+            return null;
+        }
+    }
+
+    internal static string? TryGetFileNameWithoutExtension(string? path)
+    {
+        if (string.IsNullOrEmpty(path)) return null;
+        try
+        {
+            return Path.GetFileNameWithoutExtension(path);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+        catch (NotSupportedException)
+        {
+            return null;
+        }
+        catch (PathTooLongException)
+        {
+            return null;
         }
     }
 
     private static bool TryLookupLocked(string key, out AssetBundle? bundle)
     {
-        if (MountedBundles.TryGetValue(key, out bundle) && bundle != null)
+        if (MountedBundles.TryGetValue(key, out var entry) && entry.Bundle != null)
         {
+            bundle = entry.Bundle;
             return true;
         }
 
         var normalized = key.Replace('\\', '/');
-        if (MountedBundles.TryGetValue(normalized, out bundle) && bundle != null)
+        if (MountedBundles.TryGetValue(normalized, out entry) && entry.Bundle != null)
         {
+            bundle = entry.Bundle;
             return true;
         }
 
-        if (MountedBundles.TryGetValue(normalized.TrimEnd('/'), out bundle) && bundle != null)
+        var trimmed = normalized.TrimEnd('/');
+        if (trimmed.Length > 0 && MountedBundles.TryGetValue(trimmed, out entry) && entry.Bundle != null)
         {
+            bundle = entry.Bundle;
             return true;
         }
 
-        var fileName = Path.GetFileName(key);
-        if (!string.IsNullOrEmpty(fileName) && MountedBundles.TryGetValue(fileName, out bundle) && bundle != null)
+        var fileName = TryGetFileName(key);
+        if (!string.IsNullOrEmpty(fileName) && MountedBundles.TryGetValue(fileName!, out entry) && entry.Bundle != null)
         {
+            bundle = entry.Bundle;
             return true;
         }
 

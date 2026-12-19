@@ -24,7 +24,42 @@ public sealed class Shader : Object
     public static int PropertyToID(string name) => name.GetHashCode();
 }
 public sealed class Renderer : Object { public Material[] sharedMaterials = []; }
-public class Transform : Object { }
+public class Transform : Object
+{
+    private readonly List<Transform> children = new();
+    public GameObject gameObject { get; internal set; } = null!;
+    public Transform? parent { get; private set; }
+    public int childCount => children.Count;
+    internal IReadOnlyList<Transform> Children => children;
+
+    public Transform GetChild(int index) => children[index];
+
+    public Transform? Find(string name)
+    {
+        for (var i = 0; i < children.Count; i++)
+        {
+            var child = children[i];
+            if (child.gameObject != null && child.gameObject.name == name) return child;
+        }
+
+        return null;
+    }
+
+    public void SetParent(Transform? parent, bool worldPositionStays)
+    {
+        if (object.ReferenceEquals(this.parent, parent)) return;
+        this.parent?.children.Remove(this);
+        this.parent = parent;
+        if (parent != null && !parent.children.Contains(this)) parent.children.Add(this);
+    }
+
+    public void SetParent(Transform? parent) => SetParent(parent, true);
+}
+
+public class RectTransform : Transform
+{
+    public Vector2 anchoredPosition;
+}
 
 public sealed class Material : Object
 {
@@ -47,15 +82,97 @@ public sealed class Material : Object
 public sealed class GameObject : Object
 {
     public static GameObject? Find(string path) => null;
-    public Object? Component;
-    public T? GetComponent<T>() where T : class => Component as T;
-    public Transform transform = new();
+    private Object? component;
+    private readonly List<object> extraComponents = new();
+
+    public Object? Component
+    {
+        get => component;
+        set
+        {
+            component = value;
+            if (value is UnityEngine.Component componentValue) componentValue.gameObject = this;
+        }
+    }
+
+    internal IReadOnlyList<object> ExtraComponents => extraComponents;
+    public Transform transform;
     public Renderer renderer = new();
-    public T[] GetComponentsInChildren<T>(bool includeInactive) where T : class => [(renderer as T)!];
-    public void SetActive(bool active) { }
+    public bool activeSelf { get; private set; } = true;
+
+    public T? GetComponent<T>() where T : class
+    {
+        if (transform is T transformMatch) return transformMatch;
+        if (component is T primary) return primary;
+        for (var i = 0; i < extraComponents.Count; i++)
+        {
+            if (extraComponents[i] is T match) return match;
+        }
+
+        return null;
+    }
+
+    public T[] GetComponentsInChildren<T>(bool includeInactive) where T : class
+    {
+        var results = new List<T>();
+        CollectComponents(results, includeInactive);
+        return results.ToArray();
+    }
+
+    public T[] GetComponentsInChildren<T>() where T : class => GetComponentsInChildren<T>(false);
+
+    public T? GetComponentInChildren<T>() where T : class => GetComponentInChildren<T>(false);
+
+    public T? GetComponentInChildren<T>(bool includeInactive) where T : class
+    {
+        var results = GetComponentsInChildren<T>(includeInactive);
+        return results.Length > 0 ? results[0] : null;
+    }
+
+    public T AddComponent<T>() where T : class, new()
+    {
+        var instance = new T();
+        if (instance is UnityEngine.Component componentValue) componentValue.gameObject = this;
+        extraComponents.Add(instance);
+        Object.InvokeLifecycle(instance, "OnEnable");
+        return instance;
+    }
+
+    internal void AttachComponent(object value)
+    {
+        if (value is UnityEngine.Component componentValue) componentValue.gameObject = this;
+        extraComponents.Add(value);
+    }
+
+    internal void RemoveComponent(Object value)
+    {
+        if (object.ReferenceEquals(component, value)) component = null;
+        extraComponents.Remove(value);
+    }
+
+    private void CollectComponents<T>(List<T> results, bool includeInactive) where T : class
+    {
+        if (!includeInactive && !activeSelf) return;
+        if (transform is T transformMatch) results.Add(transformMatch);
+        if (renderer is T rendererMatch) results.Add(rendererMatch);
+        if (component is T primary) results.Add(primary);
+        for (var i = 0; i < extraComponents.Count; i++)
+        {
+            if (extraComponents[i] is T match) results.Add(match);
+        }
+
+        for (var i = 0; i < transform.Children.Count; i++)
+        {
+            var child = transform.Children[i];
+            if (child.gameObject != null) child.gameObject.CollectComponents(results, includeInactive);
+        }
+    }
+
+    public void SetActive(bool active) { activeSelf = active; }
     public GameObject(string name = "")
     {
         this.name = name;
+        transform = new RectTransform { gameObject = this };
     }
 
     public string name { get; set; }
@@ -156,8 +273,8 @@ public readonly struct Vector2
     }
 
     public float X { get; }
-
     public float Y { get; }
+    public static Vector2 operator +(Vector2 a, Vector2 b) => new(a.X + b.X, a.Y + b.Y);
 }
 
 public readonly record struct Color(float R, float G, float B, float A = 1f)
@@ -215,22 +332,49 @@ public static class ImageConversion
 
 public static class Resources
 {
-    public static Object? Load(string path, System.Type systemTypeInstance) => null;
+    public static readonly Dictionary<string, Object> TestAssets = new(System.StringComparer.OrdinalIgnoreCase);
+    public static Object? Load(string path, System.Type systemTypeInstance)
+    {
+        return TestAssets.TryGetValue(path, out var asset) && systemTypeInstance.IsInstanceOfType(asset) ? asset : null;
+    }
 
     public static GameObject? MessageBox;
-    public static T? Load<T>(string path) where T : class => path == "Prefabs/MessageBox VE" ? MessageBox as T : null;
+    public static T? Load<T>(string path) where T : class
+    {
+        if (path == "Prefabs/MessageBox VE") return MessageBox as T;
+        return TestAssets.TryGetValue(path, out var asset) ? asset as T : null;
+    }
 }
 
 public class Object
 {
     public static Mesh Instantiate(Mesh source) => new() { vertices = source.vertices, normals = source.normals, tangents = source.tangents, bounds = source.bounds };
-    public static GameObject Instantiate(GameObject source, Transform parent, bool keep = false) => new(source.name);
+    public static GameObject Instantiate(GameObject source, Transform parent, bool keep = false) => DSPCore.LogicTests.UiCloneTestHelper.Clone(source, parent);
     public static void DontDestroyOnLoad(Object obj) { }
     public static Object? LastDestroyed { get; private set; }
+    public static readonly System.Collections.Generic.List<Object> Destroyed = new();
 
     public static void Destroy(Object target)
     {
+        Destroyed.Add(target);
         LastDestroyed = target;
+    }
+
+    public static void DestroyImmediate(Object target)
+    {
+        if (target == null) return;
+        LastDestroyed = target;
+        InvokeLifecycle(target, "OnDisable");
+        if (target is UnityEngine.Component component && component.gameObject != null)
+        {
+            component.gameObject.RemoveComponent(target);
+        }
+    }
+
+    internal static void InvokeLifecycle(object component, string method)
+    {
+        var target = component.GetType().GetMethod(method, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+        if (target != null && target.GetParameters().Length == 0) target.Invoke(component, null);
     }
 }
 

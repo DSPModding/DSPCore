@@ -174,8 +174,8 @@ require "PickerRuntime.ReplaceSignalTagUpdateGridConstants(instructions)" "$pick
 
 error_runtime="DSPCore/Systems/Foundation/ErrorWindow/ErrorRuntime.cs"
 require "Application.logMessageReceivedThreaded += OnLogMessageReceivedThreaded;" "$error_runtime" "Error runtime must subscribe Unity log events."
-require "EnsureButton(tip, \"DSPCoreCopyButton\", \"Copy\"" "$error_runtime" "Fatal window must expose a copy button."
-require "EnsureButton(tip, \"DSPCoreCloseButton\", \"Close\"" "$error_runtime" "Fatal window must expose a close button."
+require "EnsureButton(tip, \"DSPCoreCopyButton\", \"复制\", \"Copy\"" "$error_runtime" "Fatal window must expose a copy button."
+require "EnsureButton(tip, \"DSPCoreCloseButton\", \"关闭\", \"Close\"" "$error_runtime" "Fatal window must expose a close button."
 require "GUIUtility.systemCopyBuffer = BuildFatalWindowDiagnosticText(tip)" "$error_runtime" "Fatal copy button must write diagnostic text to clipboard."
 require "[HarmonyPatch(typeof(UIFatalErrorTip), nameof(UIFatalErrorTip.ShowError))]" "$error_runtime" "Fatal error window must be patched on ShowError."
 require "[HarmonyPatch(typeof(UIFatalErrorTip), nameof(UIFatalErrorTip.ShowAssertionFailed))]" "$error_runtime" "Fatal error window must be patched on assertions."

@@ -8,7 +8,7 @@ The Errors block collects structured error reports and enhances the vanilla fata
 - Error reports include owner mod GUID, error type, message, stack trace, and optional planet/entity context for later diagnostics UI or log tooling.
 - Unity error / exception / assert logs are captured as reports.
 - `Errors.BuildDiagnosticText(...)` creates copyable diagnostics containing current game state, caller-provided planet/entity context, recent errors, text-hit candidate plugins, DSPCore author declarations, and a Harmony patch-map overview.
-- The vanilla fatal window gains Copy and Close buttons. Copy writes the enhanced diagnostic text to the clipboard, and Close closes the window.
+- The vanilla fatal window gains Copy and Close buttons (localized to Chinese when `Localization.isZHCN` is true). Button labels follow the current UI language, and reopening the window reuses existing buttons and refreshes their labels without cloning again, stacking callbacks, or resubscribing `Localizer`. Copy writes the enhanced diagnostic text to the clipboard, and Close closes the window.
 
 ## Capability: Report Mod Exceptions
 
@@ -62,7 +62,7 @@ This writes `PlanetId`, `PlanetName`, `EntityId`, `ProtoId`, `ModelIndex`, and t
 - `GetReports()` returns the current report snapshot.
 - `BuildDiagnosticText(...)` returns diagnostic text. Recent error reports include their stored context; passing `ErrorDiagnosticContext` also appends explicit planet/entity context for this copied snapshot. `CopyDiagnosticText(...)` writes the same text to the system clipboard and returns it.
 - When Unity receives error / exception / assert logs on the log thread, DSPCore records them under `UnityLog`.
-- When `UIFatalErrorTip` shows an error or assertion failed message, DSPCore records a `DSPCore.FatalWindow` report and ensures Copy / Close buttons exist. Copy uses `BuildDiagnosticText(...)` to generate enhanced text.
+- When `UIFatalErrorTip` shows an error or assertion failed message, DSPCore records a `DSPCore.FatalWindow` report and ensures Copy / Close buttons exist. Each button is cloned from the vanilla Reset button, then cleared of old listeners, `UIButton` events, `eventReceiver`, `data`, and `Localizer` before binding its own Copy / Close callback (the vanilla Reset callback is empty, so clones do not inherit it). Labels use Chinese or English based on `Localization.isZHCN`; reopening reuses existing buttons, refreshes labels, and cleans them again without duplicate creation, stacked callbacks, or resubscribed localizers. Copy uses `BuildDiagnosticText(...)` to generate enhanced text.
 
 ## What This Block Does Not Own
 

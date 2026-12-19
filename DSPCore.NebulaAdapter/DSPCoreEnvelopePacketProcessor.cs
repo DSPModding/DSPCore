@@ -21,7 +21,8 @@ public sealed class DSPCoreEnvelopePacketProcessor : BasePacketProcessor<DSPCore
     {
         var senderId = NebulaPlayerRoster.GetPlayerId(conn);
         // 客户端只会收到主机发来的包；主机收到的一律视为客户端请求。
-        var context = new MultiplayerPacketContext(senderId, Multiplayer.IsClient);
+        var isHost = IsHost;
+        var context = new MultiplayerPacketContext(senderId, !isHost);
 
         switch (packet.Kind)
         {
@@ -30,21 +31,21 @@ public sealed class DSPCoreEnvelopePacketProcessor : BasePacketProcessor<DSPCore
                 break;
             case DSPCoreEnvelopeKind.HostRelay:
                 // 主机接收客户端请求；主机自身提交的请求已由 transport 本地派发。
-                if (IsHost)
+                if (isHost)
                 {
                     Multiplayer.DispatchHostRelay(packet.Id, packet.Payload, context);
                 }
 
                 break;
             case DSPCoreEnvelopeKind.PlanetDataRequest:
-                if (IsHost)
+                if (isHost)
                 {
                     HandlePlanetDataRequest(packet, conn);
                 }
 
                 break;
             case DSPCoreEnvelopeKind.PlanetDataResponse:
-                if (Multiplayer.IsClient) Multiplayer.ImportPlanetData(packet.Id, packet.PlanetId, packet.Payload);
+                if (!isHost) Multiplayer.ImportPlanetData(packet.Id, packet.PlanetId, packet.Payload);
                 break;
             default:
                 Log.LogWarning($"Unknown DSPCore multiplayer envelope kind: {packet.Kind}");

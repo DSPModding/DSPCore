@@ -2,7 +2,16 @@ using System.Collections.Generic;
 
 namespace UnityEngine
 {
-    public static class Application { public static bool isBatchMode; }
+    public enum LogType { Error, Assert, Warning, Log, Exception }
+    public static class Application
+    {
+        public static bool isBatchMode;
+        public static event System.Action<string, string, LogType>? logMessageReceivedThreaded;
+        public static void RaiseLogMessageReceivedThreaded(string condition, string stackTrace, LogType type)
+        {
+            logMessageReceivedThreaded?.Invoke(condition, stackTrace, type);
+        }
+    }
 }
 
 namespace DSPCore

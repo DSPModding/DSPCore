@@ -8,7 +8,7 @@ Errors 模块收集结构化错误报告，并增强原版致命错误窗口的�
 - 错误报告包含归属模组 GUID、错误类型、消息、堆栈和可选星球/实体上下文，便于后续诊断 UI 或日志工具读取。
 - Unity error / exception / assert 日志会被捕获成报告。
 - `Errors.BuildDiagnosticText(...)` 会生成可复制诊断文本，包含当前游戏状态、调用方传入的星球/实体上下文、最近错误、文本命中的候选插件、DSPCore 作者声明和 Harmony patch map 概览。
-- 原版 fatal window 会增加 Copy 和 Close 按钮；Copy 会复制增强诊断文本，Close 会关闭窗口。
+- 原版 fatal window 会增加 Copy（中文界面为“复制”）和 Close（中文界面为“关闭”）按钮；按钮文字按当前界面语言写入，重开窗口时复用已有按钮并刷新文字，不重复克隆、叠加回调或重新订阅 `Localizer`。Copy 会复制增强诊断文本，Close 会关闭窗口。
 
 ## 功能：上报模组异常
 
@@ -62,7 +62,7 @@ Errors.CopyDiagnosticText(ex.ToString(), context);
 - `GetReports()` 返回当前报告快照。
 - `BuildDiagnosticText(...)` 返回诊断文本；最近错误报告会展示报告自带的上下文；传入 `ErrorDiagnosticContext` 时还会追加本次复制的明确星球/实体上下文；`CopyDiagnosticText(...)` 会同时写入系统剪贴板并返回同一份文本。
 - Unity 日志线程收到 error / exception / assert 时，DSPCore 会以 `UnityLog` 归属记录报告。
-- `UIFatalErrorTip` 显示错误或 assertion failed 时，DSPCore 会记录 `DSPCore.FatalWindow` 报告，并确保窗口有 Copy / Close 按钮；Copy 使用 `BuildDiagnosticText(...)` 生成增强文本。
+- `UIFatalErrorTip` 显示错误或 assertion failed 时，DSPCore 会记录 `DSPCore.FatalWindow` 报告，并确保窗口有 Copy / Close 按钮；按钮从原版 Reset 按钮克隆后清空旧监听、`UIButton` 事件、`eventReceiver`、`data` 和 `Localizer`，再绑定各自的 Copy / Close 回调（原版 Reset 回调本身为空，副本不继承它）。按钮文字按 `Localization.isZHCN` 选择中文或英文；重开窗口时复用已有按钮、刷新文字并重新清理，不会重复创建、叠加回调或重新订阅 `Localizer`。Copy 使用 `BuildDiagnosticText(...)` 生成增强文本。
 
 ## 这个模块不负责什么
 

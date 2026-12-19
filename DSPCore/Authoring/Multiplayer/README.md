@@ -107,7 +107,7 @@ if (Multiplayer.TryExportPlanetData("com.example.planet-state", planetId, out by
 
 ## 双向状态变更、延迟入房导入与玩家状态查询
 
-- **双向状态变更原语**：使用 `Multiplayer.RegisterStateChange(packetId, guid, Func<BinaryReader, bool> apply)`（或 `mod.RegisterStateChange`）与 `Multiplayer.SendStateChange(packetId, write)`。客户端自动经主机中继，主机校验远端客户端身份并应用，回调返回 `true` 时自动转发给其余客户端，并内置防回环保护（处理远端请求期间 `SendStateChange` 自动跳过）。
+- **双向状态变更原语**：使用 `Multiplayer.RegisterStateChange(packetId, guid, Func<BinaryReader, bool> apply)`（或 `mod.RegisterStateChange`）与 `Multiplayer.SendStateChange(packetId, write)`。客户端自动经主机中继，主机校验远端客户端身份并应用，回调返回 `true` 时自动转发给其余客户端，并内置防回环保护（处理远端请求期间 `SendStateChange` 自动跳过）。客户端会话尚未发布时收到的状态变更会按到达顺序暂存，客户端会话激活后依次应用；切换为主机或退出会话会丢弃暂存，避免旧状态覆盖新会话。
 - **入房同步与 `IntoOtherSave` 保护**：默认情况下（`ModSyncDescriptor.SkipIntoOtherSaveOnClient = true`），若客户端在握手阶段已通过 `ImportJoinState` 导入数据，随后客户端触发 `GameData.NewGame` 时会自动跳过该模组本次的 `IntoOtherSave`，避免刚导入的联机数据被清空。若需要等星系创建完成后再应用主机数据，改用 `Multiplayer.RegisterModSyncWhenWorldReady(...)`（或 `mod.RegisterModSyncWhenWorldReady(...)`）：DSPCore 会在客户端先执行 `IntoOtherSave` 清理旧状态，再在星系就绪后立即触发 `ImportWhenWorldReady`，无需手写 `Update()` 轮询。
 - **只读玩家位置与状态查询**：使用 `Multiplayer.TryGetPlayerState(playerId, out MultiplayerPlayerState state)` 或 `Multiplayer.TryGetPlayerLocation(playerId, out planetId, out uPosition)` 查询已连接玩家的星球 ID、星系 ID、宇宙坐标与名称（由适配器实现 `IMultiplayerPlayerStateProvider` 提供，模组无需反射 Nebula 内部类）。
 - **主机侧远程玩家背包读写与离线待领队列**：
@@ -123,15 +123,15 @@ if (Multiplayer.TryExportPlanetData("com.example.planet-state", planetId, out by
 
 同一模组重复注册同类、同 ID 的通道会停用旧通道，请改用新返回的通道。同步值 ID 去除首尾空白后必须非空。不同模组拼出相同包名，或普通通道与 `SyncValue` 的 `val.` 前缀冲突时，注册抛出 `InvalidOperationException` 并保留原通道。内置字符串编解码器区分 `null` 和空串，旧版接收方仍将 `null` 读为空串。启用入房同步时，每个通道以自己的包 ID 交换快照，与模组版本声明独立，主客机应同时更新。关闭 `registerJoinSync` 时，主机仍会在玩家加入时定向补发。
 
-`FlushNow()` 忽略节流；`SyncToPlayer()` 只发送给指定玩家，不消耗待广播标记。同一通道发送期间重入这两个方法会返回 `false`，期间新调用的 `MarkDirty()` 仍然有效。传输层返回 `false` 拒绝广播时按原间隔重试；导出或发送抛异常时记录错误并返回 `false`，不自动重试，修复后可重新标脏或立即发送。退出主机角色、更换传输实例或已知主机编号改变会清空待发标记；首次取得编号和成员列表刷新不会清空。
+`FlushNow()` 忽略节流；`SyncToPlayer()` 只发送给指定玩家，不消耗待广播标记。同一通道发送期间重入这两个方法会返回 `false`，期间新调用的 `MarkDirty()` 仍然有效。传输层返回 `false` 拒绝广播时按原间隔重试；导出或发送抛异常时记录错误并返回 `false`，不自动重试，修复后可重新标脏或立即发送。退出主机角色、更换传输实例或已知主机编号改变（包括归零）会清空待发标记；首次取得编号和成员列表刷新不会清空。`FlushNow()` 导出或发送期间若角色、传输或主机编号变化，本次旧会话发送会中止并返回 `false`。客户端会话尚未发布时（例如握手阶段）收到的 `AutoSync`/`SyncedValue` 主机快照会保留最新一份，并在客户端会话激活后应用一次；切换为其他角色或更换传输会丢弃暂存。
 
 `Changed` 在本地改值或客户端收到主机新值时触发。单个监听器抛异常不会阻止后续监听器；监听器再次改值时，剩余监听器只收到新值。主机在通知前标脏，监听器内立即发送不会让同一次赋值重复排队。
 
-有参和无参 `HostCommand` 都会在主机端先核对远端身份，再解码或执行。与 `RegisterStateChange`、`HostRequestStream` 一样，只接受已连接的远端成员。成员表缺失或为空时拒绝写请求，编号 0、本机、回显及标记为主机的发送方同样会被拒绝。
+有参和无参 `HostCommand` 都会在主机端先核对远端身份，再解码或执行。与 `RegisterStateChange`、`HostRequestStream` 一样，只接受已连接的远端成员：成员表非空时只接受名单内成员；成员表为空时接受编号非零、非本机、非回显且未标记为主机发送的有效远端身份，用于握手与 `Connected` 之间的窗口；成员表缺失时拒绝写请求。编号 0、本机、回显及标记为主机的发送方同样会被拒绝。
 
 ## 有序请求与批量扣物
 
-同一组请求共用一个 `HostRequestStream`。正文前写两个 Int64，分别是非零房间号和从 1 开始递增的序号。主机确认世界就绪后，在转发回调里调用 `requests.Dispatch(bytes, context, room, maxLength, handle)`。长度上限包含 16 字节包头。框架拒绝回显、错误角色、错误房间和重复序号，发送者须在当前成员表中。序号按玩家分别记录，在执行处理器前消耗。离开时调用 Remove，切档时调用 Clear。
+同一组请求共用一个 `HostRequestStream`。正文前写两个 Int64，分别是非零房间号和从 1 开始递增的序号。主机确认世界就绪后，在转发回调里调用 `requests.Dispatch(bytes, context, room, maxLength, handle)`。长度上限包含 16 字节包头。框架拒绝回显、错误角色、错误房间和重复序号；发送者须通过远端身份校验：成员表非空时须在表中，为空时接受有效远端身份，缺失时拒绝。序号按玩家分别记录，在执行处理器前消耗。离开时调用 Remove，切档时调用 Clear。
 
 `Multiplayer.RequestTakePlayerItems(player, costs, complete)` 接受物品编号和数量的键值对列表。全部回执到达后，回调收到是否付清以及按请求顺序排列的实际扣款。部分扣款也会保留，模组须复核报价并按需退款。本地请求可以同步回调。
 

@@ -134,7 +134,7 @@ var button = new UiNodeFactory().Button(
     tooltip: "Copy error text");
 ```
 
-Pass this descriptor to `UiNodeFactory.CloneButton(template, parent, button, onClick)` to clone a GameObject with both `Button` and `UIButton`. The clone gets a new click event, tooltip title and body. The caller sets the label, position and visibility and destroys the clone with its panel.
+Pass this descriptor to `UiNodeFactory.CloneButton(template, parent, button, onClick)` to clone a GameObject with both `Button` and `UIButton`. Before binding the new independent click event and tooltip title/body, the clone clears the template's copied `Button` persistent listeners, `UIButton` `onClick` / `onDoubleClick` / `onRightClick` / `onClickEnable` / `onMouseDown` events, `eventReceiver`, `data`, and `Localizer` components; the template's own events, data, and localizers stay untouched. The clone label is caller-owned, so no `Localizer` remains to refresh it or subscribe again on language changes. The caller sets the label, position and visibility and destroys the clone with its panel.
 
 `button.BindTooltip(refresh, richTitle: true)` refreshes only that button on binding and pointer entry. Update `tips.tipTitle` and `tips.tipText` in the callback. Rebinding replaces the callback. Its lifetime follows the button.
 

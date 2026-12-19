@@ -80,6 +80,10 @@
     <Compile Include="..\..\DSPCore\Systems\Foundation\Diagnostics\HarmonyConflictAudit.cs" Link="Linked\HarmonyConflictAudit.cs" />
     <Compile Include="..\..\DSPCore\Systems\Foundation\Diagnostics\ConflictAlertRuntime.cs" Link="Linked\ConflictAlertRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Foundation\ErrorWindow\ErrorDiagnosticText.cs" Link="Linked\ErrorDiagnosticText.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Foundation\ErrorWindow\ErrorRuntime.cs" Link="Linked\ErrorRuntime.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Api\UiButtonDescriptor.cs" Link="Linked\UiButtonDescriptor.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Api\UiNodeFactory.cs" Link="Linked\UiNodeFactory.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Foundation\UiButtonCloneCleanup.cs" Link="Linked\UiButtonCloneCleanup.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Errors\Api\ErrorReport.cs" Link="Linked\ErrorReport.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\PatchRegistry.cs" Link="Linked\PatchRegistry.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\PatchConditions.cs" Link="Linked\PatchConditions.cs" />

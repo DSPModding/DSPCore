@@ -36,5 +36,9 @@ public static class Matrices
         Registry.Register(ownerModGuid, itemId, colorRgba);
 
     /// <summary>清空自定义注册状态，仅供逻辑测试使用。Clears custom registrations for logic tests only.</summary>
-    internal static void ResetForTests() => Registry.Reset();
+    internal static void ResetForTests()
+    {
+        Registry.Reset();
+        MatrixRuntime.ResetForTests();
+    }
 }

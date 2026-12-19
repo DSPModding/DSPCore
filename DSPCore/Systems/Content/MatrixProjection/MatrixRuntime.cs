@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace DSPCore;
 
@@ -14,6 +15,24 @@ internal static class MatrixRuntime
     private static int appliedVersion = -1;
     private static int count = MatrixRegistry.VanillaCount;
     private static bool hasCustom;
+
+    private static bool capturedVanilla;
+    private static int[]? vanillaLabMatrixIds;
+    private static int[]? vanillaTechMatrixIds;
+    private static int[]? vanillaMatrixPoints;
+    private static float[]? vanillaMatrixShaderStates;
+
+    private sealed class TrackedLabTech
+    {
+        internal TechProto Proto = null!;
+        internal bool OriginalIsLabTech;
+        internal bool LastAppliedIsLabTech;
+        internal bool Manual;
+    }
+
+    private static readonly object TrackedTechSync = new object();
+    private static readonly List<TrackedLabTech> TrackedLabTechs = new List<TrackedLabTech>();
+    private static readonly List<TechProto> GeneratedPropertyOverrides = new List<TechProto>();
 
     internal static bool HasCustom => hasCustom;
 
@@ -43,11 +62,29 @@ internal static class MatrixRuntime
         }
 
         int[] ids = registry.ItemIdsCopy();
+        count = ids.Length;
+        hasCustom = count > MatrixRegistry.VanillaCount;
+        if (!hasCustom) return;
+
+        if (!capturedVanilla)
+        {
+            vanillaLabMatrixIds = LabComponent.matrixIds;
+            vanillaTechMatrixIds = TechProto.matrixIds;
+            vanillaMatrixPoints = LabComponent.matrixPoints;
+            vanillaMatrixShaderStates = LabComponent.matrixShaderStates;
+            capturedVanilla = true;
+        }
+
         LabComponent.matrixIds = ids;
         TechProto.matrixIds = ids;
         if (LabComponent.matrixPoints == null || LabComponent.matrixPoints.Length != count)
         {
-            LabComponent.matrixPoints = new int[count];
+            var resizedPoints = new int[count];
+            if (LabComponent.matrixPoints != null)
+            {
+                Array.Copy(LabComponent.matrixPoints, resizedPoints, Math.Min(LabComponent.matrixPoints.Length, resizedPoints.Length));
+            }
+            LabComponent.matrixPoints = resizedPoints;
         }
 
         float[]? shader = LabComponent.matrixShaderStates;
@@ -63,6 +100,9 @@ internal static class MatrixRuntime
         {
             if (shader[i] == 0f) shader[i] = shader[MatrixRegistry.VanillaCount];
         }
+
+        ReconcileLabTechs();
+        RefreshGeneratedPropertyOverrides();
     }
 
     internal static bool TryGetColorRgba(int index, out uint rgba)
@@ -116,10 +156,21 @@ internal static class MatrixRuntime
     /// </summary>
     internal static void EnsureResearchArrays(ref LabComponent lab)
     {
-        if (!hasCustom) return;
+        EnsureInitialized();
+        if (!hasCustom || lab.matrixServed == null) return;
         lab.needs = EnsureLength(lab.needs, count);
         lab.matrixServed = EnsureLength(lab.matrixServed, count);
-        lab.matrixIncServed = EnsureLength(lab.matrixIncServed, count);
+        lab.matrixIncServed = EnsureLength(lab.matrixIncServed ?? new int[count], count);
+    }
+
+    /// <summary>
+    /// 在研究站插入矩阵前补齐库存数组，并返回扩容后的已服务矩阵数组。
+    /// Ensures research lab stock arrays before matrix insertion and returns the expanded served array.
+    /// </summary>
+    internal static int[]? EnsureResearchArraysAndGetServed(ref LabComponent lab)
+    {
+        EnsureResearchArrays(ref lab);
+        return lab.matrixServed;
     }
 
     private static int[]? EnsureLength(int[]? source, int length)
@@ -133,11 +184,13 @@ internal static class MatrixRuntime
 
     internal static void UpdateNeedsResearch(ref LabComponent lab)
     {
+        EnsureResearchArrays(ref lab);
         int[]? needs = lab.needs;
         int[]? served = lab.matrixServed;
         int[]? ids = LabComponent.matrixIds;
         if (needs == null || served == null || ids == null) return;
-        int length = needs.Length;
+        int length = count;
+        if (needs.Length < length) length = needs.Length;
         if (served.Length < length) length = served.Length;
         if (ids.Length < length) length = ids.Length;
         for (int i = 0; i < length; i++) needs[i] = served[i] < 36000 ? ids[i] : 0;
@@ -150,21 +203,28 @@ internal static class MatrixRuntime
     /// </summary>
     internal static int ResearchSpeedLimit(ref LabComponent lab, float researchSpeed)
     {
+        EnsureResearchArrays(ref lab);
         int speed = (int)(researchSpeed + 2f);
         int[]? points = LabComponent.matrixPoints;
         int[]? served = lab.matrixServed;
         if (points == null || served == null) return speed;
-        int length = points.Length < served.Length ? points.Length : served.Length;
+        int length = count;
+        if (points.Length < length) length = points.Length;
+        if (served.Length < length) length = served.Length;
+        int[]? ids = LabComponent.matrixIds;
+        if (ids != null && ids.Length < length) length = ids.Length;
         for (int i = 0; i < length; i++)
         {
             int point = points[i];
             if (point <= 0) continue;
             int available = served[i] / point;
+            if (available <= 0)
+            {
+                lab.replicating = false;
+                return 0;
+            }
             if (available >= speed) continue;
             speed = available;
-            if (speed != 0) continue;
-            lab.replicating = false;
-            return 0;
         }
         return speed;
     }
@@ -175,9 +235,11 @@ internal static class MatrixRuntime
     /// </summary>
     internal static void TransferMatrixToNext(LabComponent[]? labPool, ref LabComponent lab)
     {
+        EnsureResearchArrays(ref lab);
         int nextLabId = lab.nextLabId;
         if (labPool == null || nextLabId <= 0 || nextLabId >= labPool.Length) return;
         ref LabComponent next = ref labPool[nextLabId];
+        EnsureResearchArrays(ref next);
         int[]? served = lab.matrixServed;
         int[]? incServed = lab.matrixIncServed;
         int[]? nextServed = next.matrixServed;
@@ -221,13 +283,143 @@ internal static class MatrixRuntime
     {
         if (proto == null || proto.Items == null || proto.ItemPoints == null) return;
         if (proto.PropertyOverrideItemArray != null && proto.PropertyOverrideItemArray.Length > 0) return;
-        if (!Matrices.Registry.TryBuildPropertyOverrideItems(proto.Items, proto.ItemPoints, proto.GetHashNeeded(proto.Level), out int[] ids, out int[] counts))
+        EnsureInitialized();
+        RefreshPropertyOverrideItems(proto);
+    }
+
+    internal static void TrackLabTech(TechProto proto)
+    {
+        if (proto == null) return;
+        lock (TrackedTechSync)
         {
-            return;
+            for (int i = 0; i < TrackedLabTechs.Count; i++)
+            {
+                if (ReferenceEquals(TrackedLabTechs[i].Proto, proto)) return;
+            }
+            TrackedLabTechs.Add(new TrackedLabTech
+            {
+                Proto = proto,
+                OriginalIsLabTech = proto.IsLabTech,
+                LastAppliedIsLabTech = proto.IsLabTech
+            });
+        }
+    }
+
+    private static void ReconcileLabTechs()
+    {
+        lock (TrackedTechSync)
+        {
+            for (int i = 0; i < TrackedLabTechs.Count; i++)
+            {
+                TrackedLabTech entry = TrackedLabTechs[i];
+                if (entry.Manual) continue;
+                if (entry.Proto.IsLabTech != entry.LastAppliedIsLabTech)
+                {
+                    entry.Manual = true;
+                    continue;
+                }
+                bool desired = entry.Proto.Items != null && Array.Exists(entry.Proto.Items, item => Matrices.TryGetIndex(item, out _));
+                if (entry.Proto.IsLabTech != desired) entry.Proto.IsLabTech = desired;
+                entry.LastAppliedIsLabTech = desired;
+            }
+        }
+    }
+
+    private static void RefreshPropertyOverrideItems(TechProto? proto)
+    {
+        if (proto == null || proto.Items == null || proto.ItemPoints == null) return;
+        lock (TrackedTechSync)
+        {
+            int trackedIndex = -1;
+            for (int i = 0; i < GeneratedPropertyOverrides.Count; i++)
+            {
+                if (!ReferenceEquals(GeneratedPropertyOverrides[i], proto)) continue;
+                trackedIndex = i;
+                break;
+            }
+            if (trackedIndex < 0 && proto.PropertyOverrideItemArray != null && proto.PropertyOverrideItemArray.Length > 0)
+            {
+                return;
+            }
+
+            bool built = Matrices.Registry.TryBuildPropertyOverrideItems(
+                proto.Items, proto.ItemPoints, proto.GetHashNeeded(proto.Level), out int[] ids, out int[] counts);
+            if (built)
+            {
+                var array = new IDCNT[ids.Length];
+                for (int i = 0; i < ids.Length; i++) array[i] = new IDCNT(ids[i], counts[i]);
+                proto.PropertyOverrideItemArray = array;
+                if (trackedIndex < 0) GeneratedPropertyOverrides.Add(proto);
+            }
+            else if (trackedIndex >= 0)
+            {
+                proto.PropertyOverrideItemArray = Array.Empty<IDCNT>();
+                GeneratedPropertyOverrides.RemoveAt(trackedIndex);
+            }
+        }
+    }
+
+    private static void RefreshGeneratedPropertyOverrides()
+    {
+        TechProto[] snapshot;
+        lock (TrackedTechSync)
+        {
+            if (GeneratedPropertyOverrides.Count == 0) return;
+            snapshot = GeneratedPropertyOverrides.ToArray();
+        }
+        for (int i = 0; i < snapshot.Length; i++) RefreshPropertyOverrideItems(snapshot[i]);
+    }
+
+    private static void RefreshAllPropertyOverrides()
+    {
+        var techs = LDB.techs?.dataArray;
+        if (techs != null)
+        {
+            for (int i = 0; i < techs.Length; i++) RefreshPropertyOverrideItems(techs[i]);
+        }
+        RefreshGeneratedPropertyOverrides();
+    }
+
+    /// <summary>
+    /// 在派生缓存重建阶段同步矩阵静态表、实验室科技标记与元数据覆盖物品缓存。
+    /// Synchronizes matrix static tables, lab-tech flags, and metadata override caches during derived-cache rebuilds.
+    /// </summary>
+    internal static void RefreshDerivedCaches()
+    {
+        EnsureInitialized();
+        ReconcileLabTechs();
+        RefreshAllPropertyOverrides();
+    }
+
+    internal static void ResetForTests()
+    {
+        lock (TrackedTechSync)
+        {
+            for (int i = 0; i < TrackedLabTechs.Count; i++)
+            {
+                TrackedLabTech entry = TrackedLabTechs[i];
+                if (!entry.Manual) entry.Proto.IsLabTech = entry.OriginalIsLabTech;
+            }
+            TrackedLabTechs.Clear();
+            for (int i = 0; i < GeneratedPropertyOverrides.Count; i++)
+            {
+                GeneratedPropertyOverrides[i].PropertyOverrideItemArray = Array.Empty<IDCNT>();
+            }
+            GeneratedPropertyOverrides.Clear();
         }
 
-        var array = new IDCNT[ids.Length];
-        for (int i = 0; i < ids.Length; i++) array[i] = new IDCNT(ids[i], counts[i]);
-        proto.PropertyOverrideItemArray = array;
+        if (capturedVanilla)
+        {
+            if (vanillaLabMatrixIds != null) LabComponent.matrixIds = vanillaLabMatrixIds;
+            if (vanillaTechMatrixIds != null) TechProto.matrixIds = vanillaTechMatrixIds;
+            if (vanillaMatrixPoints != null) LabComponent.matrixPoints = vanillaMatrixPoints;
+            if (vanillaMatrixShaderStates != null) LabComponent.matrixShaderStates = vanillaMatrixShaderStates;
+            capturedVanilla = false;
+        }
+
+        initialized = false;
+        appliedVersion = -1;
+        count = MatrixRegistry.VanillaCount;
+        hasCustom = false;
     }
 }

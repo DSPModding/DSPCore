@@ -45,11 +45,11 @@ Modules.Register(
     dependencies: new[] { "com.example.my-mod.machines" });
 ```
 
-`Features.Register(...)` 适合声明功能块级能力；`Modules.Register(...)` 适合声明模组内部或跨模组可查询模块。同一个 ID 后一次注册会覆盖前一次。
+`Features.Register(...)` 适合声明功能块级能力；`Modules.Register(...)` 适合声明模组内部或跨模组可查询模块。初始化开始前，同一个 ID 再次注册会替换前一次描述；初始化已开始或完成后再次注册同一个 ID 会抛出 `InvalidOperationException`，因为初始化回调不会执行第二次。
 
 `FeatureDescriptor` 和 `ModuleDescriptor` 仍可直接传给对应 `Register(...)`，适合批量构造、配置驱动注册或需要先保存 descriptor 对象的高级路径。
 
-初始化时，DSPCore 会按 priority 和 ID 顺序初始化 feature；module 当前按注册表枚举顺序初始化，不做依赖拓扑排序。DSPCore 启动后再注册的 feature/module 会立即执行一次初始化回调；同一个 ID 已初始化后再次注册只替换 descriptor，不会再次执行初始化。
+初始化时，DSPCore 让 feature 和 module 都先按依赖拓扑排序，feature 再按 priority 和 ID、module 再按 ID 排序；依赖环会写入日志和诊断，环内条目按上述非环顺序回退。`Dependencies` 中的 null、空串、空白和自身 ID 会被忽略；`Initialize` 为 null 时只声明元数据，不报告错误。DSPCore 启动后再注册的 feature/module 会立即执行一次初始化回调，并先初始化已注册但尚未执行的依赖。当某个依赖正在执行初始化回调时，依赖它的声明会延后到该回调返回之后，因此不会把仍在初始化中的依赖误判为完成。尚未注册的依赖不会被等待：声明会立即初始化，之后才注册的依赖会在它之后初始化。注册表读写线程安全，初始化回调在注册表锁外执行，因此回调内或其他线程可以注册、查询声明。
 
 ## 功能：声明条件补丁
 
@@ -110,7 +110,7 @@ CommonAPI.CommonAPIPlugin.IsSubmoduleLoaded("example.module")
 ## 这个模块不负责什么
 
 - 不放具体功能行为；存档、图标、建造栏、成就等逻辑必须留在所属作者能力和系统集成目录。
-- 不替模组自动解析模块依赖图；`Dependencies` 目前是描述数据。晚注册的 feature/module 仍只保证自身初始化回调执行一次，不会等待依赖补齐。
+- 不等待尚未注册的依赖。`Dependencies` 只对初始化时已经注册的声明排序；晚注册的 feature/module 在依赖缺失时仍会立即执行，之后注册的依赖会在它之后执行。
 - 不承载具体功能补丁实现；`PatchRegistry` 只保存声明，具体 Harmony patch 代码仍应由所属系统或模组自己的运行时代码提供。
 - CommonAPI 等旧 API 的转发入口位于 [`Compatibility/Shims/`](../../../Compatibility/Shims/)。
 

@@ -125,6 +125,7 @@ internal static class MultiplayerRuntime
 
     private static readonly Dictionary<int, Dictionary<string, byte[]>> Loading = new();
     private static readonly Dictionary<string, byte[]> PendingJoinStates = new(System.StringComparer.Ordinal);
+    private static readonly HashSet<string> SupersededJoinStates = new(System.StringComparer.Ordinal);
     private static readonly HashSet<string> ClientSkipIntoOtherSaveMods = new(System.StringComparer.Ordinal);
 
     internal static void ClearPlanetLoads()
@@ -137,6 +138,7 @@ internal static class MultiplayerRuntime
         lock (PendingJoinStates)
         {
             PendingJoinStates.Clear();
+            SupersededJoinStates.Clear();
             ClientSkipIntoOtherSaveMods.Clear();
         }
     }
@@ -164,8 +166,19 @@ internal static class MultiplayerRuntime
         if (string.IsNullOrWhiteSpace(modGuid)) return;
         lock (PendingJoinStates)
         {
+            if (SupersededJoinStates.Contains(modGuid)) return;
             PendingJoinStates[modGuid] = payload ?? System.Array.Empty<byte>();
             ClientSkipIntoOtherSaveMods.Remove(modGuid);
+        }
+    }
+
+    internal static void MarkJoinStateSuperseded(string modGuid)
+    {
+        if (string.IsNullOrWhiteSpace(modGuid)) return;
+        lock (PendingJoinStates)
+        {
+            PendingJoinStates.Remove(modGuid);
+            SupersededJoinStates.Add(modGuid);
         }
     }
 
@@ -174,6 +187,7 @@ internal static class MultiplayerRuntime
         KeyValuePair<string, byte[]>[] snapshot;
         lock (PendingJoinStates)
         {
+            SupersededJoinStates.Clear();
             if (PendingJoinStates.Count == 0) return;
             snapshot = PendingJoinStates.ToArray();
             PendingJoinStates.Clear();
@@ -182,6 +196,11 @@ internal static class MultiplayerRuntime
         var syncs = DspCore.Multiplayer.GetModSyncs().ToDictionary(mod => mod.ModGuid, System.StringComparer.Ordinal);
         foreach (var pair in snapshot)
         {
+            if (!Multiplayer.IsClient) break;
+            lock (PendingJoinStates)
+            {
+                if (SupersededJoinStates.Contains(pair.Key)) continue;
+            }
             if (!syncs.TryGetValue(pair.Key, out var descriptor) || descriptor.ImportWhenWorldReady == null)
             {
                 continue;
@@ -196,6 +215,11 @@ internal static class MultiplayerRuntime
                 DspCore.Errors.ReportException(descriptor.ModGuid, ex);
                 DspCore.Logger?.LogError($"{descriptor.ModGuid} deferred multiplayer join import failed: {ex}");
             }
+        }
+
+        lock (PendingJoinStates)
+        {
+            SupersededJoinStates.Clear();
         }
     }
 

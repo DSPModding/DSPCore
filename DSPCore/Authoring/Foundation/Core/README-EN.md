@@ -45,11 +45,11 @@ Modules.Register(
     dependencies: new[] { "com.example.my-mod.machines" });
 ```
 
-`Features.Register(...)` is for feature-block-level capabilities. `Modules.Register(...)` is for internal or cross-mod module metadata. If the same ID is registered more than once, the later registration replaces the earlier one.
+`Features.Register(...)` is for feature-block-level capabilities. `Modules.Register(...)` is for internal or cross-mod module metadata. Registering the same ID again before its initialization starts replaces the earlier descriptor; re-registering an ID whose initialization has started or completed throws `InvalidOperationException`, because the initialization callback never runs twice.
 
 `FeatureDescriptor` and `ModuleDescriptor` can still be passed directly to the corresponding `Register(...)` methods for batch construction, configuration-driven registration, or advanced flows that need to keep descriptor objects.
 
-During initialization, DSPCore initializes features by priority and ID. Modules currently initialize in registry enumeration order and do not use dependency topological sorting. Feature/module declarations registered after DSPCore has started run their initialization callback immediately once; registering the same ID again after it has initialized replaces the descriptor but does not initialize it again.
+During initialization, DSPCore orders both features and modules by dependency topology, then features by priority and ID and modules by ID; dependency cycles are logged and reported as diagnostics and fall back to that non-cyclic order for the cyclic entries. `Dependencies` entries that are null, empty, whitespace, or the declaration's own ID are ignored, and a null `Initialize` callback declares metadata only without reporting an error. Feature/module declarations registered after DSPCore has started run their initialization callback immediately once, initializing registered dependencies that have not run yet first. When a dependency is currently running its initialization callback, the dependent declaration is deferred until that callback returns, so a declaration never treats an initializing dependency as completed. Dependencies that are not registered yet are not waited for: the declaration initializes immediately, and a dependency registered later initializes after it. Registry reads and writes are thread-safe, and initialization callbacks run outside the registry lock, so callbacks and other threads may register or query declarations while a callback is running.
 
 ## Capability: Declare Conditional Patches
 
@@ -110,7 +110,7 @@ is redirected to `DSPCore.Modules.TryGet(...)`. `CommonAPISubmoduleDependencyAtt
 ## What This Block Does Not Own
 
 - It does not contain concrete feature behavior; saves, icons, build bar, achievements, and similar logic must stay in the owning authoring capability and system directories.
-- It does not automatically resolve a module dependency graph; `Dependencies` is currently descriptor data. Late-registered features/modules still only guarantee that their own initialization callback runs once, not that missing dependencies are waited for.
+- It does not wait for dependencies that are not registered yet. `Dependencies` only orders declarations that are already registered when the dependent initializes; a late-registered feature/module still runs immediately when its dependencies are missing, and a dependency registered later runs after it.
 - It does not own concrete feature patch implementations; `PatchRegistry` stores declarations, while concrete Harmony patch code should be supplied by the owning system or mod runtime code.
 - Legacy API forwarders for CommonAPI and other libraries live under [`Compatibility/Shims/`](../../../Compatibility/Shims/).
 

@@ -24,8 +24,8 @@ public sealed class UiNodeFactory
     }
 
     /// <summary>
-    /// 克隆原版按钮并替换点击事件和提示，调用方负责销毁副本。
-    /// Clones a vanilla button with a fresh click event and tooltip. The caller owns the clone.
+    /// 克隆原版按钮并清理旧监听、data 和 Localizer，再绑定独立点击事件与提示，调用方负责销毁副本。
+    /// Clones a vanilla button, clears old listeners, data, and Localizers, then binds an independent click event and tooltip; the caller owns the clone.
     /// </summary>
     public static UIButton CloneButton(GameObject template, Transform parent, UiButtonDescriptor descriptor, UnityAction click)
     {
@@ -36,11 +36,10 @@ public sealed class UiNodeFactory
         if (click == null) throw new System.ArgumentNullException(nameof(click));
         var clone = Object.Instantiate(template, parent, false);
         clone.name = descriptor.Id;
-        var button = clone.GetComponent<Button>();
-        // Unity's RemoveAllListeners keeps persistent listeners serialized on the template.
-        button.onClick = new Button.ButtonClickedEvent();
+        UiButtonCloneCleanup.Sanitize(clone);
+        var button = clone.GetComponent<Button>()!;
         button.onClick.AddListener(click);
-        var ui = clone.GetComponent<UIButton>();
+        var ui = clone.GetComponent<UIButton>()!;
         ui.tips.itemId = 0;
         ui.tips.tipTitle = descriptor.Title;
         ui.tips.tipText = descriptor.Tooltip;

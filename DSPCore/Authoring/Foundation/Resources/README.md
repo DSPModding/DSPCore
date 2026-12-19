@@ -53,7 +53,7 @@ mod.MountIconDirectory("icons", "Assets/example/png/");
 
 相对路径优先从资源包或模组登记的资源根解析，也可从插件 DLL 所在的目录查找。把纯资源 DLL 放在插件旁边或资源根内，DSPCore 会按路径加载它。独立 DLL 中的单个图标可以通过 `Icons.FromAssemblyFile(...)` 访问。
 
-虚拟前缀用正斜杠，须以 `/` 结尾。完整路径按大小写精确匹配，嵌套前缀同时匹配时使用更具体的图标。同一模组可以替换自己的挂载，其他模组重复占用同一前缀会报错。找不到来源、匹配不到图标或 PNG 解码失败时，挂载会抛出异常，已有挂载仍可使用。
+虚拟前缀用正斜杠，须以 `/` 结尾。虚拟路径按大小写不敏感匹配，与 Unity `Resources.Load` 一致；仅大小写不同的前缀视为同一前缀，嵌套前缀同时匹配时使用更具体的图标。同一模组可以替换自己的挂载，替换时会销毁旧挂载创建的 `Sprite` 和 `Texture2D`；其他模组重复占用同一前缀会报错。找不到来源、匹配不到图标或 PNG 解码失败时，挂载会抛出异常，已有挂载仍可使用。
 
 请在原型预加载前完成挂载。图片缓存和原型共用游戏进程的生命周期，`Resources.Load` 会按请求类型返回同一个缓存 Sprite 或它的纹理。找不到的路径交给原版加载。[图标注册与构建器用法](../../Content/Icons/README.md)
 
@@ -207,7 +207,7 @@ ExampleDescription	第一行\n第二行
 - 不在注册时验证资源路径是否真的存在；使用资源的功能块需要处理加载失败，`TryOpenRead(...)` / `TryReadBytes(...)` 会用返回值表示是否成功。
 - 不会主动加载资源 DLL；`Pack(..., assembly: ...)` 只记录默认 assembly，资源 DLL 仍必须已经加载到当前 AppDomain。
 - 不热重载玩家 locale 文件；修改翻译文件后需要重启游戏。
-- 通过 `MountAssetBundle(...)` 挂载的 `AssetBundle` 可直接从返回的 `VirtualIconMount.Bundle` 获取句柄，或随时调用 `ModResources.TryGetAssetBundle(nameOrPath, out bundle)` / `mod.TryGetAssetBundle(...)` 按文件名、路径、包名或虚拟前缀复取，避免二次 `AssetBundle.LoadFromFile` 或遍历全局已加载包。
+- 通过 `MountAssetBundle(...)` 挂载的 `AssetBundle` 可直接从返回的 `VirtualIconMount.Bundle` 获取句柄，或随时调用 `ModResources.TryGetAssetBundle(nameOrPath, out bundle)` / `mod.TryGetAssetBundle(...)` 按文件名、路径、包名或虚拟前缀复取，避免二次 `AssetBundle.LoadFromFile` 或遍历全局已加载包。按裸文件名或包名查找时，先挂载的模组保留该别名，其他模组不会静默覆盖它；包含非法路径字符的名称直接返回 `false`。
 - 不决定玩法选曲时机、曲目分组或小节对齐；`AudioBank` 只提供嵌入音频加载、AudioSource 生命周期、淡入淡出和原版 BGM 恢复。
 
 ## 示例

@@ -53,6 +53,12 @@ internal static class IconSetDxbcPatcher
 
     public static byte[] DecodeLz4Block(byte[] src, int srcOffset, int srcLen, int dstLen)
     {
+        if (src == null) throw new ArgumentNullException(nameof(src));
+        if (srcOffset < 0) throw new ArgumentOutOfRangeException(nameof(srcOffset));
+        if (srcLen < 0) throw new ArgumentOutOfRangeException(nameof(srcLen));
+        if (dstLen < 0) throw new ArgumentOutOfRangeException(nameof(dstLen));
+        if ((long)srcOffset + srcLen > src.Length) throw new ArgumentException("LZ4 source range exceeds buffer.", nameof(srcLen));
+
         var dst = new byte[dstLen];
         int ip = srcOffset;
         int ipEnd = srcOffset + srcLen;
@@ -69,12 +75,17 @@ internal static class IconSetDxbcPatcher
                 {
                     if (ip >= ipEnd) throw new InvalidDataException("Truncated LZ4 literal length.");
                     add = src[ip++];
-                    litLen += add;
+                    long candidate = (long)litLen + add;
+                    if (candidate > dstLen - op || candidate > ipEnd - ip)
+                    {
+                        throw new InvalidDataException("LZ4 literal out of bounds.");
+                    }
+                    litLen = (int)candidate;
                 }
                 while (add == 255);
             }
 
-            if (ip + litLen > ipEnd || op + litLen > dstLen)
+            if (litLen > ipEnd - ip || litLen > dstLen - op)
             {
                 throw new InvalidDataException("LZ4 literal out of bounds.");
             }
@@ -88,7 +99,7 @@ internal static class IconSetDxbcPatcher
                 break;
             }
 
-            if (ip + 2 > ipEnd) throw new InvalidDataException("Truncated LZ4 match offset.");
+            if (ipEnd - ip < 2) throw new InvalidDataException("Truncated LZ4 match offset.");
             int offset = src[ip] | (src[ip + 1] << 8);
             ip += 2;
             if (offset <= 0 || offset > op) throw new InvalidDataException("Invalid LZ4 match offset.");
@@ -101,12 +112,17 @@ internal static class IconSetDxbcPatcher
                 {
                     if (ip >= ipEnd) throw new InvalidDataException("Truncated LZ4 match length.");
                     add = src[ip++];
-                    matchLen += add;
+                    long candidate = (long)matchLen + add;
+                    if (candidate > dstLen - op)
+                    {
+                        throw new InvalidDataException("LZ4 match out of bounds.");
+                    }
+                    matchLen = (int)candidate;
                 }
                 while (add == 255);
             }
 
-            if (op + matchLen > dstLen) throw new InvalidDataException("LZ4 match out of bounds.");
+            if (matchLen > dstLen - op) throw new InvalidDataException("LZ4 match out of bounds.");
             int matchPos = op - offset;
             for (int i = 0; i < matchLen; i++)
             {

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace DSPCore;
@@ -57,12 +58,15 @@ public static partial class Multiplayer
         if (apply == null) throw new ArgumentNullException(nameof(apply));
         RegisterPacket(packetId, ownerModGuid, (payload, context) =>
         {
-            if (!IsClient || !context.SenderIsHost || context.IsLocalEcho)
+            if (context == null || context.IsLocalEcho || !context.SenderIsHost) return;
+            if (IsClient)
             {
+                ApplyRemoteChange(payload, apply);
                 return;
             }
 
-            ApplyRemoteChange(payload, apply);
+            if (IsMultiplayerActive) return;
+            BufferHostStateChange(payload, apply);
         });
         RegisterHostRelay(packetId, ownerModGuid, (payload, context) =>
         {
@@ -79,7 +83,47 @@ public static partial class Multiplayer
         });
     }
 
+    private static readonly object PendingStateChangesLock = new();
+    private static readonly List<(byte[] Payload, Func<BinaryReader, bool> Apply)> PendingStateChanges = new();
+    private static bool stateChangeSessionHookInstalled;
+
     [ThreadStatic] private static int applyingRemoteChange;
+
+    private static void BufferHostStateChange(byte[] payload, Func<BinaryReader, bool> apply)
+    {
+        lock (PendingStateChangesLock)
+        {
+            if (!stateChangeSessionHookInstalled)
+            {
+                stateChangeSessionHookInstalled = true;
+                OnSessionChanged(OnStateChangeSessionChanged);
+            }
+            PendingStateChanges.Add((payload ?? Array.Empty<byte>(), apply));
+        }
+    }
+
+    private static void OnStateChangeSessionChanged(MultiplayerSessionState state)
+    {
+        if (!IsClient)
+        {
+            lock (PendingStateChangesLock) PendingStateChanges.Clear();
+            return;
+        }
+
+        (byte[] Payload, Func<BinaryReader, bool> Apply)[] pending;
+        lock (PendingStateChangesLock)
+        {
+            if (PendingStateChanges.Count == 0) return;
+            pending = PendingStateChanges.ToArray();
+            PendingStateChanges.Clear();
+        }
+
+        foreach (var change in pending)
+        {
+            if (!IsClient) break;
+            ApplyRemoteChange(change.Payload, change.Apply);
+        }
+    }
 
     private static bool ApplyRemoteChange(byte[] payload, Func<BinaryReader, bool> apply)
     {
@@ -180,6 +224,7 @@ public static partial class Multiplayer
 
         var players = session.Players;
         if (players == null) return false;
+        if (players.Count == 0) return true;
 
         for (var i = 0; i < players.Count; i++)
         {

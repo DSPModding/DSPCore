@@ -9,10 +9,12 @@ namespace ExampleMod;
 // - Features.Register 声明功能块级能力。
 // - Modules.Register 声明模组内部或跨模组可查询模块。
 // - descriptor 路径仍保留给批量注册或配置驱动注册。
+// - 依赖只对已注册的声明排序，缺失依赖不会被等待；初始化回调中依赖正在初始化的声明会延后执行。
 //
 // Usage:
 // - Register once during startup.
 // - Use stable ids so other mods can query the declaration.
+// - Dependencies order declarations that are already registered; missing dependencies are not waited for.
 // - Keep strict initialization ordering inside your own initialization logic when needed.
 public static class ModuleDeclarationExample
 {

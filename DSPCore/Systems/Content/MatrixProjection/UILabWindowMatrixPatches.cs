@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
@@ -13,7 +15,18 @@ namespace DSPCore;
 /// </summary>
 internal static class UILabWindowMatrixPatches
 {
+    private sealed class MatrixWindowState
+    {
+        internal int Version = -1;
+        internal int Count = -1;
+        internal Action<int>? LateClickHandler;
+        internal List<UIButton>? LateButtons;
+    }
+
     private static readonly Func<UILabWindow, FactorySystem> GetFactorySystem = CreateFieldGetter<UILabWindow, FactorySystem>("factorySystem");
+    private static readonly FieldInfo? MatrixProtosField = AccessTools.Field(typeof(UILabWindow), "matrixProtos");
+    private static readonly FieldInfo? MatrixRecipesField = AccessTools.Field(typeof(UILabWindow), "matrixRecipes");
+    private static readonly ConditionalWeakTable<UILabWindow, MatrixWindowState> WindowCaches = new ConditionalWeakTable<UILabWindow, MatrixWindowState>();
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(UILabWindow), "_OnCreate")]
@@ -24,12 +37,119 @@ internal static class UILabWindowMatrixPatches
         ExpandMatrixSlots(__instance);
     }
 
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(UILabWindow), "_OnInit")]
+    private static void OnInitPrefix()
+    {
+        MatrixRuntime.EnsureInitialized();
+    }
+
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(UILabWindow), "_OnInit")]
+    private static void OnInitPostfix(UILabWindow __instance)
+    {
+        MatrixRuntime.EnsureInitialized();
+        if (!MatrixRuntime.HasCustom) return;
+        RebuildMatrixProtoCache(__instance);
+        ExpandMatrixSlots(__instance);
+        MatrixWindowState state = GetWindowState(__instance);
+        state.Version = Matrices.Version;
+        state.Count = MatrixRuntime.Count;
+    }
+
+    [HarmonyPrefix]
+    [HarmonyPriority(Priority.Last)]
+    [HarmonyPatch(typeof(UILabWindow), "_OnUpdate")]
+    private static void OnUpdatePrefix(UILabWindow __instance)
+    {
+        MatrixRuntime.EnsureInitialized();
+        if (!MatrixRuntime.HasCustom) return;
+        EnsureWindowMatrixCache(__instance);
+        EnsureLabResearchArrays(__instance);
+    }
+
     [HarmonyPostfix]
     [HarmonyPatch(typeof(UILabWindow), "_OnUpdate")]
     private static void OnUpdatePostfix(UILabWindow __instance)
     {
+        MatrixRuntime.EnsureInitialized();
         if (!MatrixRuntime.HasCustom) return;
         UpdateExtraMatrixSlots(__instance);
+    }
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(UILabWindow), "_OnUnregEvent")]
+    private static void OnUnregEventPrefix(UILabWindow __instance)
+    {
+        if (!WindowCaches.TryGetValue(__instance, out MatrixWindowState? state)) return;
+        if (state.LateClickHandler != null && state.LateButtons != null)
+        {
+            for (int i = 0; i < state.LateButtons.Count; i++)
+            {
+                UIButton? button = state.LateButtons[i];
+                if (button != null) button.onClick -= state.LateClickHandler;
+            }
+        }
+        state.LateButtons = null;
+        state.LateClickHandler = null;
+    }
+
+    private static MatrixWindowState GetWindowState(UILabWindow window)
+    {
+        if (!WindowCaches.TryGetValue(window, out MatrixWindowState? state))
+        {
+            state = new MatrixWindowState();
+            WindowCaches.Add(window, state);
+        }
+        return state;
+    }
+
+    private static void EnsureWindowMatrixCache(UILabWindow window)
+    {
+        MatrixWindowState state = GetWindowState(window);
+        int count = MatrixRuntime.Count;
+        UIButton[]? buttons = window.itemButtons;
+        bool needsExpand = buttons != null && buttons.Length > 0 && buttons.Length < count;
+        bool needsCache = state.Version != Matrices.Version || state.Count != count || NeedsMatrixCacheLength(window, count);
+        if (!needsExpand && !needsCache) return;
+        if (needsCache) RebuildMatrixProtoCache(window);
+        ExpandMatrixSlots(window);
+        state.Version = Matrices.Version;
+        state.Count = count;
+    }
+
+    private static bool NeedsMatrixCacheLength(UILabWindow window, int count)
+    {
+        ItemProto?[]? protos = MatrixProtosField?.GetValue(window) as ItemProto?[];
+        RecipeProto?[]? recipes = MatrixRecipesField?.GetValue(window) as RecipeProto?[];
+        return protos == null || recipes == null || protos.Length != count || recipes.Length != count;
+    }
+
+    private static void RebuildMatrixProtoCache(UILabWindow window)
+    {
+        int count = MatrixRuntime.Count;
+        int[]? ids = LabComponent.matrixIds;
+        var protos = new ItemProto?[count];
+        var recipes = new RecipeProto?[count];
+        for (int i = 0; i < count; i++)
+        {
+            int id = ids != null && i < ids.Length ? ids[i] : 0;
+            ItemProto? proto = id > 0 ? LDB.items?.Select(id) : null;
+            protos[i] = proto;
+            recipes[i] = proto?.maincraft;
+        }
+        MatrixProtosField?.SetValue(window, protos);
+        MatrixRecipesField?.SetValue(window, recipes);
+    }
+
+    private static void EnsureLabResearchArrays(UILabWindow window)
+    {
+        FactorySystem? factorySystem = GetFactorySystem(window);
+        int labId = window.labId;
+        if (factorySystem == null || factorySystem.labPool == null || labId <= 0 || labId >= factorySystem.labPool.Length) return;
+        ref LabComponent lab = ref factorySystem.labPool[labId];
+        if (lab.id != labId) return;
+        MatrixRuntime.EnsureResearchArrays(ref lab);
     }
 
     private static void ExpandMatrixSlots(UILabWindow window)
@@ -50,11 +170,14 @@ internal static class UILabWindowMatrixPatches
 
             GameObject template = buttons[0].gameObject;
             Transform parent = template.transform.parent;
+            bool wireEvents = window.inited;
             for (int i = oldLength; i < count; i++)
             {
                 GameObject clone = UnityEngine.Object.Instantiate(template, parent);
                 clone.name = template.name + "_matrix_" + i;
-                window.itemButtons[i] = clone.GetComponent<UIButton>();
+                UIButton button = clone.GetComponent<UIButton>();
+                window.itemButtons[i] = button;
+                button.data = i;
                 Transform icon = clone.transform.Find("icon");
                 window.itemIcons[i] = icon.GetComponent<Image>();
                 window.itemPercents[i] = clone.transform.Find("fg").GetComponent<Image>();
@@ -68,6 +191,7 @@ internal static class UILabWindowMatrixPatches
                 {
                     window.itemPercents[i].color = new Color32((byte)(rgba >> 24), (byte)(rgba >> 16), (byte)(rgba >> 8), (byte)rgba);
                 }
+                if (wireEvents) AttachLateClickHandler(window, button);
             }
         }
 
@@ -78,6 +202,21 @@ internal static class UILabWindowMatrixPatches
 
         PositionMatrixSlots(window, count);
         SwapPositions(window, 4, 5);
+    }
+
+    private static void AttachLateClickHandler(UILabWindow window, UIButton button)
+    {
+        MatrixWindowState state = GetWindowState(window);
+        Action<int>? handler = state.LateClickHandler;
+        if (handler == null)
+        {
+            MethodInfo? method = AccessTools.Method(typeof(UILabWindow), "OnItemButtonClick", new[] { typeof(int) });
+            if (method == null) return;
+            handler = (Action<int>)Delegate.CreateDelegate(typeof(Action<int>), window, method);
+            state.LateClickHandler = handler;
+        }
+        button.onClick += handler;
+        (state.LateButtons ??= new List<UIButton>()).Add(button);
     }
 
     internal static void PositionMatrixSlots(UILabWindow window, int count)
@@ -119,6 +258,7 @@ internal static class UILabWindowMatrixPatches
         int labId = window.labId;
         if (factorySystem == null || labId <= 0 || factorySystem.labPool == null || labId >= factorySystem.labPool.Length) return;
         bool matrixMode = factorySystem.labPool[labId].matrixMode;
+        int matrixCount = MatrixRuntime.Count;
 
         for (int i = MatrixRegistry.VanillaCount; i < buttons.Length; i++)
         {
@@ -126,11 +266,14 @@ internal static class UILabWindowMatrixPatches
             if (button == null) continue;
             if (matrixMode)
             {
-                bool enabled = icons[i] != null && icons[i].enabled;
+                bool enabled = i < icons.Length && icons[i] != null && icons[i].enabled;
                 if (button.gameObject.activeSelf != enabled) button.gameObject.SetActive(enabled);
                 continue;
             }
-            if (!button.gameObject.activeSelf) button.gameObject.SetActive(true);
+            if (i < matrixCount)
+            {
+                if (!button.gameObject.activeSelf) button.gameObject.SetActive(true);
+            }
         }
     }
 

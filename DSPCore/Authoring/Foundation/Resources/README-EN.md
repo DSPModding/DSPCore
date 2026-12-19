@@ -53,7 +53,7 @@ mod.MountIconDirectory("icons", "Assets/example/png/");
 
 Relative paths resolve from the pack root, registered resource roots, or the plugin assembly's directory. Ship a resource-only DLL next to the plugin or under its resource root and DSPCore loads it by path. Use `Icons.FromAssemblyFile(...)` for a single resource in a standalone DLL.
 
-Virtual prefixes use forward slashes and end in `/`. Full paths are case-sensitive. If nested prefixes both supply the same path, the more specific mount supplies the icon. A mod can replace its own mount. Two owners claiming the same prefix get a conflict error. Missing sources, empty matches, and PNG decode failures raise an exception and leave earlier mounts usable.
+Virtual prefixes use forward slashes and end in `/`. Virtual paths match case-insensitively to mirror Unity `Resources.Load`; prefixes that differ only by case count as the same prefix, and if nested prefixes both supply the same path the more specific mount supplies the icon. A mod can replace its own mount, and replacing destroys the `Sprite` and `Texture2D` objects created by the old mount. Two owners claiming the same prefix get a conflict error. Missing sources, empty matches, and PNG decode failures raise an exception and leave earlier mounts usable.
 
 Mount before proto preloading. Images are cached for the game process. `Resources.Load` returns the cached sprite or its texture according to the requested type. Missing paths continue through vanilla loading. [Icon registration and builders](../../Content/Icons/README-EN.md)
 
@@ -207,7 +207,7 @@ File names accept the same language codes as the registration methods. DSPCore r
 - It does not validate resource paths at registration time; consuming capabilities or systems must handle load failures, and `TryOpenRead(...)` / `TryReadBytes(...)` report success through their return value.
 - It does not actively load resource DLLs; `Pack(..., assembly: ...)` only records the default assembly, and resource DLLs must already be loaded into the current AppDomain.
 - It does not hot-reload player locale files. Restart the game after editing translation files.
-- `AssetBundle` instances mounted via `MountAssetBundle(...)` are exposed directly on the returned `VirtualIconMount.Bundle` and can be retrieved later with `ModResources.TryGetAssetBundle(nameOrPath, out bundle)` or `mod.TryGetAssetBundle(...)` by file name, full path, bundle name, or virtual prefix, avoiding duplicate `AssetBundle.LoadFromFile` calls or scanning `AssetBundle.GetAllLoadedAssetBundles()`.
+- `AssetBundle` instances mounted via `MountAssetBundle(...)` are exposed directly on the returned `VirtualIconMount.Bundle` and can be retrieved later with `ModResources.TryGetAssetBundle(nameOrPath, out bundle)` or `mod.TryGetAssetBundle(...)` by file name, full path, bundle name, or virtual prefix, avoiding duplicate `AssetBundle.LoadFromFile` calls or scanning `AssetBundle.GetAllLoadedAssetBundles()`. Bare file-name and bundle-name aliases stay with the first owner instead of being silently overwritten by another mod, and names containing invalid path characters return `false`.
 - It does not decide gameplay selection timing, track groups, or bar alignment; `AudioBank` only provides embedded audio loading, AudioSource lifetime, crossfades, and vanilla BGM restoration.
 
 ## Examples
