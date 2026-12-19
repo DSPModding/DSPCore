@@ -77,3 +77,11 @@ Exported files:
 | Tech Tree Canvas | `Shift + Drag` on empty space | Box-select multiple tech nodes |
 | Tech Tree Canvas | Drag right port → another node | Wire prerequisite (hold `Shift` for implicit) |
 | Tech Tree Canvas | Select wire + `Delete` / `Backspace` | Delete selected prerequisite link |
+
+## Projects and tech focus
+
+Open 工程管理 to select one or more local project folders or public GitHub repositories (optional branch). Confirm each plugin GUID, then rescan or remove projects as needed. Local files stay in the browser. GitHub requires a connection. Reselect folders to rescan where directory handles are unavailable.
+
+DSPCore registrations take priority. Unregistered entries export as `unknown`. Load a snapshot from the same game version with only DSPCore installed as the vanilla reference. The editor compares IDs within each proto type, including legacy snapshots marked vanilla. Simple C# registrations, literal constants and `items_mod.json` provide creation hints. `items_vanilla.json` records edits; mixed tables like `recipes.json` and `techs.json` require a vanilla reference. Check source locations for dynamic IDs or conflicts. Runtime writers cover audited fields and phases only. Click an owner to correct it, or clear the value to restore inference. Projects last for this page session; loading a snapshot clears manual corrections. Export all revised tables to retain resolved owners separately from layout undo.
+
+Filter techs by owner. Selection highlights direct neighbors by default. Choose 聚焦完整依赖链 to follow visible upstream and downstream links separately, click the background to clear selection or choose 全部显示 to disable fading. Jumping to a filtered tech clears the owner filter.

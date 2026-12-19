@@ -157,7 +157,6 @@ internal static class LayoutSnapshotExporter
             if (item == null) continue;
             if (!first) sb.Append(",\n");
             first = false;
-            bool isMod = itemOwners.TryGetValue(item.ID, out var owner);
             uint iconIdx = iconSet?.itemIconIndex != null && (uint)item.ID < iconSet.itemIconIndex.Length
                 ? iconSet.itemIconIndex[item.ID]
                 : 0u;
@@ -168,8 +167,7 @@ internal static class LayoutSnapshotExporter
               .Append(", \"buildIndex\": ").Append(item.BuildIndex)
               .Append(", \"iconIndex\": ").Append(iconIdx)
               .Append(", \"iconPath\": "); AppendJsonString(sb, item.IconPath ?? string.Empty);
-            sb.Append(", \"sourceModGuid\": "); AppendJsonString(sb, isMod ? owner : "vanilla");
-            sb.Append(", \"isVanilla\": ").Append(isMod ? "false" : "true").Append('}');
+            AppendSource(sb, itemOwners, ProtoKind.Item, item.ID);
         }
         sb.Append("\n  ],\n");
 
@@ -183,7 +181,6 @@ internal static class LayoutSnapshotExporter
             if (recipe == null) continue;
             if (!first) sb.Append(",\n");
             first = false;
-            bool isMod = recipeOwners.TryGetValue(recipe.ID, out var owner);
             uint iconIdx = iconSet?.recipeIconIndex != null && (uint)recipe.ID < iconSet.recipeIconIndex.Length
                 ? iconSet.recipeIconIndex[recipe.ID]
                 : 0u;
@@ -199,8 +196,7 @@ internal static class LayoutSnapshotExporter
             sb.Append(", \"preTechId\": ").Append(recipe.preTech != null ? recipe.preTech.ID : 0)
               .Append(", \"iconIndex\": ").Append(iconIdx)
               .Append(", \"iconPath\": "); AppendJsonString(sb, recipe.IconPath ?? string.Empty);
-            sb.Append(", \"sourceModGuid\": "); AppendJsonString(sb, isMod ? owner : "vanilla");
-            sb.Append(", \"isVanilla\": ").Append(isMod ? "false" : "true").Append('}');
+            AppendSource(sb, recipeOwners, ProtoKind.Recipe, recipe.ID);
         }
         sb.Append("\n  ],\n");
 
@@ -214,7 +210,6 @@ internal static class LayoutSnapshotExporter
             if (tech == null) continue;
             if (!first) sb.Append(",\n");
             first = false;
-            bool isMod = techOwners.TryGetValue(tech.ID, out var owner);
             uint iconIdx = iconSet?.techIconIndex != null && (uint)tech.ID < iconSet.techIconIndex.Length
                 ? iconSet.techIconIndex[tech.ID]
                 : 0u;
@@ -231,9 +226,8 @@ internal static class LayoutSnapshotExporter
             sb.Append(", \"hashNeeded\": ").Append(tech.HashNeeded)
               .Append(", \"items\": "); AppendIntArray(sb, tech.Items);
             sb.Append(", \"itemPoints\": "); AppendIntArray(sb, tech.ItemPoints);
-            sb.Append(", \"iconIndex\": ").Append(iconIdx)
-              .Append(", \"sourceModGuid\": "); AppendJsonString(sb, isMod ? owner : "vanilla");
-            sb.Append(", \"isVanilla\": ").Append(isMod ? "false" : "true").Append('}');
+            sb.Append(", \"iconIndex\": ").Append(iconIdx);
+            AppendSource(sb, techOwners, ProtoKind.Tech, tech.ID);
         }
         sb.Append("\n  ],\n");
 
@@ -247,16 +241,14 @@ internal static class LayoutSnapshotExporter
             if (sig == null) continue;
             if (!first) sb.Append(",\n");
             first = false;
-            bool isMod = signalOwners.TryGetValue(sig.ID, out var owner);
             uint iconIdx = iconSet?.signalIconIndex != null && (uint)sig.ID < iconSet.signalIconIndex.Length
                 ? iconSet.signalIconIndex[sig.ID]
                 : 0u;
             sb.Append("    {\"id\": ").Append(sig.ID)
               .Append(", \"name\": "); AppendJsonString(sb, sig.name ?? sig.Name ?? string.Empty);
             sb.Append(", \"gridIndex\": ").Append(sig.GridIndex)
-              .Append(", \"iconIndex\": ").Append(iconIdx)
-              .Append(", \"sourceModGuid\": "); AppendJsonString(sb, isMod ? owner : "vanilla");
-            sb.Append(", \"isVanilla\": ").Append(isMod ? "false" : "true").Append('}');
+              .Append(", \"iconIndex\": ").Append(iconIdx);
+            AppendSource(sb, signalOwners, ProtoKind.Signal, sig.ID);
         }
         sb.Append("\n  ]\n}\n");
 
@@ -264,6 +256,24 @@ internal static class LayoutSnapshotExporter
         File.WriteAllText(snapshotPath, sb.ToString(), new UTF8Encoding(false));
         DspCore.Logger?.LogInfo($"DSPCore layout snapshot exported to '{snapshotPath}' (items={items.Length}, recipes={recipes.Length}, techs={techs.Length}, signals={signals.Length}, atlas={hasAtlas}).");
         return hasAtlas;
+    }
+
+    private static void AppendSource(StringBuilder sb, Dictionary<int, string> owners, ProtoKind kind, int id)
+    {
+        sb.Append(", \"sourceModGuid\": ");
+        AppendJsonString(sb, owners.TryGetValue(id, out var owner) ? owner : "unknown");
+        sb.Append(", \"isVanilla\": false, \"modifiedBy\": [");
+        if (ProtoRegistrationRuntime.ModifiedBy?.TryGetValue((kind, id), out var writers) == true)
+        {
+            bool first = true;
+            foreach (string writer in writers)
+            {
+                if (!first) sb.Append(',');
+                AppendJsonString(sb, writer);
+                first = false;
+            }
+        }
+        sb.Append("]}");
     }
 
     private static bool TryWriteAtlasPng(Texture2D source, string outputPath)

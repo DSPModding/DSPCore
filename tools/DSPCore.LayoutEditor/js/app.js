@@ -68,7 +68,7 @@
       inputTabSlot.value = String(nextSlot);
       inputTabId.value = '';
       inputTabTitle.value = '';
-      var firstMod = store.getAllModGuids().find(function (m) { return m !== 'vanilla'; }) || 'com.example.mod';
+      var firstMod = store.getAllModGuids().find(function (m) { return m !== 'vanilla' && m !== 'unknown'; }) || 'com.example.mod';
       inputTabOwner.value = firstMod;
       inputTabIcon.value = '';
       elTabErr.classList.add('hidden');
@@ -166,6 +166,7 @@
       callbacks: commonCallbacks
     });
 
+    workspaces.projects = new NS.Projects(document.getElementById('ws-projects'), store, showToast);
     workspaces.signals = new NS.SignalWorkspace({
       container: document.getElementById('ws-signals'),
       store: store,

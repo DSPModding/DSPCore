@@ -15,6 +15,7 @@ internal sealed class VanillaMutationAuditor
     private readonly HashSet<(ProtoKind Kind, int Id, string Field, string First, string Second)> reported = new();
     private readonly Dictionary<int, HashSet<string>> predecessors = new();
     private PhaseAction? current;
+    internal readonly Dictionary<(ProtoKind Kind, int Id), HashSet<string>> ModifiedBy = new();
 
     private readonly record struct Writer(string Owner, CoreDataPhase Phase);
 
@@ -141,6 +142,8 @@ internal sealed class VanillaMutationAuditor
         var key = (kind, id, field);
         if (!writers.TryGetValue(key, out var prior)) writers[key] = prior = new List<Writer>();
         string owner = action.OwnerModGuid;
+        if (!ModifiedBy.TryGetValue((kind, id), out var owners)) ModifiedBy[(kind, id)] = owners = new(ModIds);
+        owners.Add(owner);
         for (int i = prior.Count - 1; i >= 0; i--)
         {
             var writer = prior[i];

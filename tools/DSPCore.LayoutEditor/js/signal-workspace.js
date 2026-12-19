@@ -13,7 +13,10 @@
   SignalWorkspace.prototype.render = function () {
     if (!this.store.state) return;
     var signals = this.store.state.signals || [];
-    var modSignals = signals.filter(function (s) { return !s.isVanilla; });
+    var options = [new Option('全部来源', '')].concat(this.store.getAllModGuids().map(m => new Option(m, m)));
+    if (!options.some(o => o.value === this.owner)) this.owner = '';
+    if (this.owner) signals = signals.filter(s => s.sourceModGuid === this.owner);
+    var modSignals = signals.filter(function (s) { return !s.isVanilla && s.sourceModGuid !== 'unknown'; });
 
     var cardsHtml = '';
     if (signals.length === 0) {
@@ -36,6 +39,7 @@
     this.container.innerHTML =
       '<div class="signal-ws">' +
         '<div class="signal-hero">' +
+          '<select class="select" aria-label="信号来源"></select>' +
           '<h2>信号图标排布区 <span class="tag tag-mod mono">COMING SOON · STAGE 4</span></h2>' +
           '<p>本工作区已为 DSPCore 信号图标体系预留。后续版本将支持独立 <code class="mono">SignalProto</code>（编号 &lt; 1000）与编码通用信号（最高 59999）的可视化分页排布、图集槽位检查与冲突排查。</p>' +
           '<div class="signal-stats">' +
@@ -61,6 +65,10 @@
           cardsHtml +
         '</div>' +
       '</div>';
+    var select = this.container.querySelector('select');
+    select.replaceChildren(...options);
+    select.value = this.owner;
+    select.onchange = () => { this.owner = select.value; this.render(); };
   };
 
   NS.SignalWorkspace = SignalWorkspace;

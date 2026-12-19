@@ -52,6 +52,8 @@
                 '<button class="dim-btn" data-page="1">升级页 (Upgrades)</button>' +
               '</div>' +
               '<div class="divider-v"></div>' +
+              '<select class="select" data-role="owner" aria-label="科技来源"></select>' +
+              '<select class="select" data-role="focus" aria-label="科技聚焦"><option value="all">全部显示</option><option selected value="direct">聚焦直接关联</option><option value="chain">聚焦完整依赖链</option></select>' +
               '<label class="inline-label"><input type="checkbox" data-role="show-implicit" checked>显示隐式连线</label>' +
               '<button class="btn btn-sm" data-action="toggle-wire-mode" title="切换连线类型，拖拽连线时按住 Shift 也可临时切为隐式前置">' +
                 '<span data-role="wire-mode-label">连线: 显式前置 PreTechs</span>' +
@@ -136,6 +138,8 @@
       marquee: this.container.querySelector('[data-role="marquee"]'),
       hudCoords: this.container.querySelector('[data-role="hud-coords"]'),
       zoomLabel: this.container.querySelector('[data-role="zoom-label"]'),
+      focus: this.container.querySelector('[data-role="focus"]'),
+      owner: this.container.querySelector('[data-role="owner"]'),
       showImplicit: this.container.querySelector('[data-role="show-implicit"]'),
       wireModeLabel: this.container.querySelector('[data-role="wire-mode-label"]'),
       btnDelEdge: this.container.querySelector('[data-role="btn-del-edge"]'),
@@ -171,6 +175,13 @@
   TechWorkspace.prototype._bindEvents = function () {
     var self = this;
 
+    this.el.focus.onchange = () => this._renderEdges();
+    this.el.owner.onchange = () => {
+      this.selectedIds.clear();
+      this.selectedEdge = null;
+      this.render();
+      this.fitView();
+    };
     this.el.showImplicit.addEventListener('change', function () {
       if (!self.el.showImplicit.checked && self.selectedEdge && self.selectedEdge.implicit) {
         self.selectedEdge = null;
@@ -493,7 +504,7 @@
         var techs = self.store.state.techs;
         for (var i = 0; i < techs.length; i++) {
           var t = techs[i];
-          if (t.page !== self.activePage) continue;
+          if (!self._visible(t)) continue;
           var pos = self._dspToWorld(t.x, t.y);
           if (pos.wx >= minWx && pos.wx <= maxWx && pos.wy >= minWy && pos.wy <= maxWy) {
             self.selectedIds.add(t.id);
@@ -714,7 +725,7 @@
     var used = new Set(this.store.state.techs.map(function (t) { return t.id; }));
     while (used.has(baseId)) baseId++;
 
-    var defaultMod = this.store.getAllModGuids().find(function (m) { return m !== 'vanilla'; }) || 'com.example.mod';
+    var defaultMod = this.store.getAllModGuids().find(function (m) { return m !== 'vanilla' && m !== 'unknown'; }) || 'com.example.mod';
     var page = this.activePage;
     this.store.mutate('tech-create', function (st) {
       st.techs.push({
@@ -738,6 +749,7 @@
     });
 
     this.selectedIds.clear();
+    this.el.owner.value = '';
     this.selectedIds.add(baseId);
     this.selectedEdge = null;
     this.render();
@@ -763,7 +775,7 @@
     var rect = this.el.viewport.getBoundingClientRect();
     if (rect.width < 40 || rect.height < 40) return;
 
-    var nodes = this.store.state.techs.filter(function (t) { return t.page === this.activePage; }, this);
+    var nodes = this.store.state.techs.filter(function (t) { return this._visible(t); }, this);
     if (nodes.length === 0) {
       this.zoom = 1;
       this.panX = rect.width / 2;
@@ -802,6 +814,7 @@
       this.activePage = tech.page;
     }
     this.selectedIds.clear();
+    if (!this._visible(tech)) this.el.owner.value = '';
     this.selectedIds.add(tech.id);
     this.selectedEdge = null;
     this.render();
@@ -936,6 +949,14 @@
       page1Btn.textContent = '升级页 Upgrades (' + upgCount + ')';
     }
 
+    const owner = this.el.owner.value;
+    const mods = this.store.getAllModGuids();
+    this.el.owner.replaceChildren(new Option('全部来源',''), ...mods.map(m => new Option(m,m)));
+    if (mods.includes(owner)) this.el.owner.value = owner;
+    const visible = new Set(this.store.state.techs.filter(t => this._visible(t)).map(t => t.id));
+    for (const id of this.selectedIds) if (!visible.has(id)) this.selectedIds.delete(id);
+    if (this.selectedEdge && (!visible.has(this.selectedEdge.fromId) || !visible.has(this.selectedEdge.toId))) this.selectedEdge = null;
+
     // Quick jump selector
     var jumpHtml = '<option value="">快速定位科技...</option>';
     var sortedTechs = this.store.state.techs.slice().sort(function (a, b) { return a.id - b.id; });
@@ -961,7 +982,7 @@
 
     for (var i = 0; i < techs.length; i++) {
       var t = techs[i];
-      if (t.page !== this.activePage) continue;
+      if (!this._visible(t)) continue;
       var p = this._dspToWorld(t.x, t.y);
       var isSel = this.selectedIds.has(t.id);
       var isDirty = this.store.isTechDirty(t.id);
@@ -998,17 +1019,52 @@
     this.el.nodesLayer.innerHTML = html;
   };
 
+  TechWorkspace.prototype._visible = function (t) {
+    return t.page === this.activePage && (!this.el.owner.value || this.el.owner.value === t.sourceModGuid);
+  };
+
+  // Walk each direction separately so reaching a shared prerequisite never selects its other children.
+  TechWorkspace.prototype._focusGraph = function (page) {
+    const mode = this.el.focus.value;
+    if (mode === 'all' || !this.selectedIds.size) return null;
+    const nodes = new Set(this.selectedIds), edges = new Set();
+    const up = new Map(), down = new Map();
+    for (const id of page.keys()) { up.set(id, []); down.set(id, []); }
+    for (const t of page.values()) {
+      const refs = this.el.showImplicit.checked ? t.preTechs.concat(t.preTechsImplicit) : t.preTechs;
+      for (const id of refs) if (page.has(id)) {
+        up.get(t.id).push(id);
+        down.get(id).push(t.id);
+      }
+    }
+    for (const links of [up, down]) {
+      const queue = new Set(this.selectedIds);
+      for (const id of queue) for (const next of links.get(id) || []) {
+        edges.add(links === up ? next + ':' + id : id + ':' + next);
+        nodes.add(next);
+        if (mode === 'chain') queue.add(next);
+      }
+    }
+    return {nodes,edges};
+  };
+
   TechWorkspace.prototype._renderEdges = function (livePositions) {
     var techs = this.store.state.techs;
     var val = this._validation || this.store.validateTechGraph();
     var pageMap = new Map();
     for (var i = 0; i < techs.length; i++) {
-      if (techs[i].page === this.activePage) {
+      if (this._visible(techs[i])) {
         pageMap.set(techs[i].id, techs[i]);
       }
     }
 
     var self = this;
+    if (!livePositions) {
+      this.focusGraph = this._focusGraph(pageMap);
+      this.el.nodesLayer.querySelectorAll('.tech-node').forEach(node => {
+        node.classList.toggle('unrelated', !!this.focusGraph && !this.focusGraph.nodes.has(+node.dataset.techId));
+      });
+    }
     var getPos = function (tech) {
       if (livePositions && livePositions.has(tech.id)) {
         var lp = livePositions.get(tech.id);
@@ -1040,6 +1096,7 @@
             self.selectedEdge.implicit === isImplicit;
 
           var cls = 'tech-edge-path ' + (isImplicit ? 'implicit' : 'explicit') +
+            (self.focusGraph && !self.focusGraph.edges.has(fromId + ':' + toTech.id) ? ' unrelated' : '') +
             (isCycle ? ' cycle' : '') +
             (isSelected ? ' selected' : '');
           var marker = isSelected ? 'url(#arrow-selected)' :

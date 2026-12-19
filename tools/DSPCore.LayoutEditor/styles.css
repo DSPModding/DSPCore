@@ -1884,3 +1884,13 @@ html, body {
   }
   .brand-sub { display: none; }
 }
+
+.topbar { overflow-x: auto; }
+.topbar-left, .topbar-right { flex-shrink: 0; min-width: max-content; }
+.project-page { overflow: auto; width: 100%; padding: 20px; user-select: text; }
+.project-page .input { width: 230px; }
+.project-page table { width: 100%; text-align: left; border-collapse: collapse; margin-top: 16px; }
+.project-page td, .project-page th { padding: 6px; border-bottom: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
+.project-page th { position: sticky; top: 0; background: var(--bg-panel); }
+.tech-node.unrelated { opacity: .2; }
+.tech-edge-path.unrelated { opacity: .05; }

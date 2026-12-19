@@ -451,7 +451,9 @@
       tabs: st.tabs.filter(filterTabs),
       items: st.items.filter(filterItems),
       recipes: st.recipes.filter(filterRecipes),
-      techs: st.techs.filter(filterTechs)
+      techs: st.techs.filter(filterTechs),
+      signals: st.signals.filter(s => filter === '__all__' || s.sourceModGuid === filter),
+      gameVersion: st.gameVersion
     };
 
     return JSON.stringify(out, null, 2);

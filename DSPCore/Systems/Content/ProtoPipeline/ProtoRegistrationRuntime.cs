@@ -53,6 +53,7 @@ internal static class ProtoRegistrationRuntime
     }
 
     private static VanillaMutationAuditor? auditor;
+    internal static IReadOnlyDictionary<(ProtoKind Kind, int Id), HashSet<string>>? ModifiedBy { get; private set; }
 
     private static void ExecutePhaseActions(CoreDataPhase phase)
     {
@@ -80,7 +81,11 @@ internal static class ProtoRegistrationRuntime
             }
             audit?.AfterCallback(action);
         }
-        if (phase == CoreDataPhase.DataFinalFixes) auditor = null;
+        if (phase == CoreDataPhase.DataFinalFixes)
+        {
+            ModifiedBy = auditor?.ModifiedBy;
+            auditor = null;
+        }
     }
 
     internal static void RefreshVanillaProtos()

@@ -85,6 +85,7 @@
         buildIndex: parseInt(it.buildIndex, 10) || 0,
         iconIndex: parseInt(it.iconIndex, 10) || 0,
         iconPath: it.iconPath || '',
+        modifiedBy: Array.isArray(it.modifiedBy) ? it.modifiedBy.map(String) : [],
         sourceModGuid: it.sourceModGuid || (it.isVanilla ? 'vanilla' : 'unknown'),
         isVanilla: typeof it.isVanilla === 'boolean' ? it.isVanilla : (it.sourceModGuid === 'vanilla')
       };
@@ -104,6 +105,7 @@
         preTechId: parseInt(r.preTechId, 10) || 0,
         iconIndex: parseInt(r.iconIndex, 10) || 0,
         iconPath: r.iconPath || '',
+        modifiedBy: Array.isArray(r.modifiedBy) ? r.modifiedBy.map(String) : [],
         sourceModGuid: r.sourceModGuid || (r.isVanilla ? 'vanilla' : 'unknown'),
         isVanilla: typeof r.isVanilla === 'boolean' ? r.isVanilla : (r.sourceModGuid === 'vanilla')
       };
@@ -124,6 +126,7 @@
         items: Array.isArray(t.items) ? t.items.map(Number) : [],
         itemPoints: Array.isArray(t.itemPoints) ? t.itemPoints.map(Number) : [],
         iconIndex: parseInt(t.iconIndex, 10) || 0,
+        modifiedBy: Array.isArray(t.modifiedBy) ? t.modifiedBy.map(String) : [],
         sourceModGuid: t.sourceModGuid || (t.isVanilla ? 'vanilla' : 'unknown'),
         isVanilla: typeof t.isVanilla === 'boolean' ? t.isVanilla : (t.sourceModGuid === 'vanilla'),
         isNew: !!t.isNew
@@ -131,6 +134,10 @@
     });
 
     snap.signals = Array.isArray(snap.signals) ? snap.signals : [];
+    snap.signals.forEach(function (s) {
+      s.sourceModGuid = s.sourceModGuid || (s.isVanilla ? 'vanilla' : 'unknown');
+      s.modifiedBy = Array.isArray(s.modifiedBy) ? s.modifiedBy.map(String) : [];
+    });
     return snap;
   }
 
@@ -228,6 +235,7 @@
     add(this.state.items);
     add(this.state.recipes);
     add(this.state.techs);
+    add(this.state.signals);
     this.state.tabs.forEach(function (t) { if (t.ownerModGuid) set.add(t.ownerModGuid); });
     return Array.from(set).sort(function (a, b) {
       if (a === 'vanilla') return -1;
