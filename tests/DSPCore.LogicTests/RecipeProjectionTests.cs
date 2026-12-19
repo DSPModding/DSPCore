@@ -9,6 +9,7 @@ internal static partial class Program
         RecipeProjectionRuntime.ResetForTests();
         var previousRecipes = LDB.recipes.dataArray;
         var previousZh = Localization.isZHCN;
+        var previousLanguage = Localization.CurrentLanguageLCID;
         try
         {
             var plain = new RecipeProto { ID = 2001 };
@@ -45,7 +46,9 @@ internal static partial class Program
             Equal(RecipeOverflowMasks.All, RecipeProjectionRuntime.GetOverflowMask(2003), "all overflow mask");
 
             powered.ID = 2102;
-            RecipeProjectionRuntime.Rebuild();
+            LDB.recipes.dataArray = [plain, powered, overflow, new RecipeProto { ID = int.MaxValue }];
+            Recipes.Rebuild();
+            Equal(ERecipeType.Smelt, RecipeProjectionRuntime.GetEffectiveRecipeType(1999, ERecipeType.Smelt), "sparse table keeps fallback");
             Equal(1, RecipeProjectionRuntime.GetPowerFactor(2002), "old id resets after remap");
             Equal(3, RecipeProjectionRuntime.GetPowerFactor(2102), "remapped final id power factor");
             powered.ID = 2002;
@@ -131,16 +134,25 @@ internal static partial class Program
             var zh = RecipeProjectionRuntime.ResolveRecipeDescription(powered, "base");
             Contains(zh, "base", "zh keeps original description");
             Contains(zh, "此配方允许第 1、3 项产物溢出运行", "zh specific overflow hint");
-            Contains(zh, "配方额外耗电提示 300%", "zh power hint");
+            Contains(zh, "额外功率：900 kW", "zh power hint");
             var zhAll = RecipeProjectionRuntime.ResolveRecipeDescription(overflow, "base");
             Contains(zhAll, "此配方允许所有产物溢出运行", "zh all overflow hint");
 
             Localization.isZHCN = false;
+            Localization.CurrentLanguageLCID = Localization.LCID_FRFR;
+            Equal("base", RecipeProjectionRuntime.ResolveRecipeDescription(powered, "base"), "no forced English in French");
+            Localization.CurrentLanguageLCID = Localization.LCID_ENUS;
             var en = RecipeProjectionRuntime.ResolveRecipeDescription(powered, "base");
             Contains(en, "This recipe allows products 1, 3 to overflow.", "en specific overflow hint");
-            Contains(en, "Extra recipe power 300%", "en power hint");
+            Contains(en, "Extra power: 900 kW", "en power hint");
             Equal("base", RecipeProjectionRuntime.ResolveRecipeDescription(plain, "base"), "plain recipe keeps description");
 
+            powered.SetRecipeHints(false);
+            Equal("base", RecipeProjectionRuntime.ResolveRecipeDescription(powered, "base"), "opt out preserves description");
+            Equal(900000L, RecipeProjectionRuntime.ComputeExtraPowerWatts(powered.ID, 10000, 0), "hiding hints does not affect production");
+            Contains(RecipeProjectionRuntime.ResolveRecipeDescription(overflow, "base"), "overflow", "other mod still has hints");
+            powered.SetRecipeHints(true);
+            Equal(en, RecipeProjectionRuntime.ResolveRecipeDescription(powered, "base"), "restore hints without a rebuild");
             powered.SetPowerFactor(1).SetOverflowMask(0);
             Equal(1, powered.GetPowerFactor(), "reset declared power factor");
             Equal(0, powered.GetOverflowMask(), "reset declared overflow mask");
@@ -151,6 +163,7 @@ internal static partial class Program
         finally
         {
             Localization.isZHCN = previousZh;
+            Localization.CurrentLanguageLCID = previousLanguage;
             LDB.recipes.dataArray = previousRecipes;
             RecipeProjectionRuntime.ResetForTests();
         }

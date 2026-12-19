@@ -32,13 +32,13 @@ recipeProto
     .SetOverflowMask(RecipeOverflowMasks.FirstProduct | RecipeOverflowMasks.ThirdProduct);
 ```
 
-- `SetPowerFactor(int)` / `GetPowerFactor()`：额外耗电倍率，默认 1。倍率大于等于 2 时，装配机运行时耗电在原有 `workEnergyPerTick * (1000 + extraPowerRatio) / 1000` 基础上增加 `(speedOverride * factor / 2) * (1000 + extraPowerRatio) / 1000`；装配机窗口状态文字显示 `[+额外功率 ]`，配方提示追加“配方额外耗电提示 N%”。
+- `SetPowerFactor(int)` / `GetPowerFactor()`：额外耗电倍率，默认 1。倍率大于等于 2 时，装配机运行时耗电在原有 `workEnergyPerTick * (1000 + extraPowerRatio) / 1000` 基础上增加 `(speedOverride * factor / 2) * (1000 + extraPowerRatio) / 1000`；装配机窗口状态文字显示 `[+额外功率 ]`，配方提示按 1 倍速、无增产显示额外功率。例如系数 3 对应 900 kW。
 - `SetOverflowMask(int)` / `GetOverflowMask()`：产物溢出掩码，默认 0。位 0 到 4 分别对应第 1 到第 5 项产物，位 5（`RecipeOverflowMasks.All`）表示全部产物，与 ProjectGenesis 数据位布局兼容。
 - 未启用溢出时运行时保持原版多产物停机逻辑。启用后，允许溢出的产物放不下完整一批时跳过该批，不补齐库存，也不计入产量；已有库存超过原版上限时按上限截断，其他产物继续生产；任一不允许溢出的产物到达上限，或全部产物都已满时停机。
 - 产物上限始终按配方投影自定义类型前的原版类型判定，例如由原版冶炼配方派生的自定义冶炼类型仍使用 100 上限；`Rebuild()` 在配方 ID 重映射和自定义类型投影之后再次调用时，会保留这份原版类型。
 - 增产额外产出周期同样遵守溢出规则：允许溢出且已满仓的产物在额外周期直接跳过，既不增加库存也不写入产量统计，避免下个常规周期截断库存后留下虚增统计。
-- 物品提示窗口的配方描述后会追加溢出与耗电说明，文本跟随当前语言。
-- 声明只记录在 DSPCore 内部，不向 `RecipeProto` 注入字段。`Systems/Content/RecipeProjection/RecipeProjectionRuntime.Rebuild()` 在 `ProtoRegistrationRuntime.RebuildDerivedCaches()` 中按最终配方 ID 重建只读 `int[]` 查表；热路径按配方 ID 一次数组读取，零分配。声明应在 `Data` / `DataUpdates` / `DataFinalFixes` 阶段完成；重建后再改声明或配方 ID 需要等下一次重建。
+- 简体中文和英文的物品提示会追加溢出与耗电说明，其他语言保留原描述。调用 `recipe.SetRecipeHints(false)` 可单独关闭该配方的追加说明，传 `true` 恢复。即时生效，不影响模拟或装配机功率显示。
+- 声明只记录在 DSPCore 内部，不向 `RecipeProto` 注入字段。`Systems/Content/RecipeProjection/RecipeProjectionRuntime.Rebuild()` 在 `ProtoRegistrationRuntime.RebuildDerivedCaches()` 中按最终配方 ID 重建只读 `int[]` 查表；热路径按配方 ID 一次数组读取，零分配。声明应在 `Data` / `DataUpdates` / `DataFinalFixes` 阶段完成；如果在重建后修改声明或配方 ID，请在主线程批量修改结束时调用一次 `Recipes.Rebuild()`。
 
 ## 功能：超 6 原料 / 多产物 / 超 6 科技消耗槽位自动扩容
 

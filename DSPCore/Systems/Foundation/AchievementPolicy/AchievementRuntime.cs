@@ -50,10 +50,19 @@ internal static class AchievementRuntimePatches
     [HarmonyPatch(typeof(GameAbnormalityData_0925), nameof(GameAbnormalityData_0925.NotifyOnAbnormalityChecked))]
     [HarmonyPatch(typeof(GameAbnormalityData_0925), nameof(GameAbnormalityData_0925.TriggerAbnormality))]
     [HarmonyPatch(typeof(AbnormalityLogic), nameof(AbnormalityLogic.GameTick))]
-    [HarmonyPatch(typeof(AbnormalityLogic), nameof(AbnormalityLogic.InitDeterminators))]
     private static bool AbnormalityCheck()
     {
         return AchievementRuntime.AllowAbnormalityCheck();
+    }
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(AbnormalityLogic), nameof(AbnormalityLogic.InitDeterminators))]
+    private static bool InitializeDeterminators(ref System.Collections.Generic.Dictionary<int, AbnormalityDeterminator> ___determinators)
+    {
+        if (AchievementRuntime.AllowAbnormalityCheck()) return true;
+        // 原版 GameTick 直接枚举该字段，重复初始化时保留其他模组已登记的对象。
+        ___determinators ??= new();
+        return false;
     }
 
     [HarmonyPostfix]

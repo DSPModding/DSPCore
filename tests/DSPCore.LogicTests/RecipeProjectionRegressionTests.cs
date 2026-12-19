@@ -10,6 +10,7 @@ internal static partial class Program
         var previousRecipes = LDB.recipes.dataArray;
         var previousItems = LDB.items.dataArray;
         var previousZh = Localization.isZHCN;
+        var previousLanguage = Localization.CurrentLanguageLCID;
         try
         {
             var smelt = new RecipeProto { ID = 8801, Type = ERecipeType.Smelt };
@@ -191,11 +192,12 @@ internal static partial class Program
             Localization.isZHCN = true;
             var zh = RecipeProjectionRuntime.ResolveRecipeDescription(smelt, "base");
             Contains(zh, "此配方允许所有产物溢出运行", "Chinese overflow hint follows language");
-            Contains(zh, "配方额外耗电提示 300%", "Chinese power hint follows language");
+            Contains(zh, "额外功率：900 kW", "Chinese power hint follows language");
             Localization.isZHCN = false;
+            Localization.CurrentLanguageLCID = Localization.LCID_ENUS;
             var en = RecipeProjectionRuntime.ResolveRecipeDescription(smelt, "base");
             Contains(en, "This recipe allows all products to overflow.", "English overflow hint follows language");
-            Contains(en, "Extra recipe power 300%", "English power hint follows language");
+            Contains(en, "Extra power: 900 kW", "English power hint follows language");
 
             True(
                 RecipeProjectionRuntime.TryComputeRequiredEnergy(8802, true, 10000, 500, 270000, out var energy),
@@ -216,6 +218,7 @@ internal static partial class Program
         finally
         {
             Localization.isZHCN = previousZh;
+            Localization.CurrentLanguageLCID = previousLanguage;
             LDB.recipes.dataArray = previousRecipes;
             LDB.items.dataArray = previousItems;
             RecipeProjectionRuntime.ResetForTests();

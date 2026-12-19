@@ -9,6 +9,12 @@ namespace DSPCore;
 public static class Recipes
 {
     /// <summary>
+    /// 在主线程按当前配方编号刷新耗电、溢出和基础类型查表。
+    /// Refreshes power, overflow and base-type lookups by current recipe ID on the main thread.
+    /// </summary>
+    public static void Rebuild() => RecipeProjectionRuntime.Rebuild();
+
+    /// <summary>
     /// 注册一个配方原型并返回原对象，便于链式作者调用。
     /// Registers a recipe proto and returns the same object for author-side chaining.
     /// </summary>

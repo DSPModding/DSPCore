@@ -14,6 +14,7 @@
     <Compile Include="..\..\DSPCore\Systems\Foundation\ResourceLoading\EmbeddedAudioRuntime.cs" Link="Linked\EmbeddedAudioRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\MatrixProjection\MatrixRuntime.cs" Link="Linked\MatrixRuntime.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Matrices\Api\Mat*.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Authoring\Content\Recipes\Api\Recipes.cs" Link="Linked\Recipes.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Recipes\Api\RecipeProjectionExtensions.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\NewGame\Api\New*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Paging\UiPagingModel.cs" Link="Linked\%(Filename)%(Extension)" />

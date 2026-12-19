@@ -14,10 +14,17 @@ internal static class RecipeProjectionRuntime
 
     private static readonly Dictionary<RecipeProto, int> DeclaredPowerFactors = new(ReferenceComparer<RecipeProto>.Instance);
     private static readonly Dictionary<RecipeProto, int> DeclaredOverflowMasks = new(ReferenceComparer<RecipeProto>.Instance);
+    private static readonly HashSet<RecipeProto> HiddenHints = new(ReferenceComparer<RecipeProto>.Instance);
     private static readonly Dictionary<RecipeProto, ERecipeType> BaseRecipeTypes = new(ReferenceComparer<RecipeProto>.Instance);
     private static int[] powerFactorsByRecipeId = new[] { DefaultPowerFactor };
     private static int[] overflowMasksByRecipeId = new int[1];
     private static ERecipeType[] baseRecipeTypesByRecipeId = new[] { ERecipeType.None };
+
+    internal static void SetRecipeHints(RecipeProto recipe, bool enabled)
+    {
+        if (enabled) HiddenHints.Remove(recipe);
+        else HiddenHints.Add(recipe);
+    }
 
     internal static void SetPowerFactor(RecipeProto recipe, int powerFactor)
     {
@@ -62,7 +69,7 @@ internal static class RecipeProjectionRuntime
             for (var i = 0; i < recipes.Length; i++)
             {
                 var recipe = recipes[i];
-                if (recipe != null && recipe.ID > maxId)
+                if (recipe != null && recipe.ID > maxId && recipe.ID < 12000)
                 {
                     maxId = recipe.ID;
                 }
@@ -83,7 +90,7 @@ internal static class RecipeProjectionRuntime
                 }
 
                 var id = recipe.ID;
-                if ((uint)id >= (uint)powers.Length)
+                if (id <= 0 || id >= powers.Length)
                 {
                     continue;
                 }
@@ -132,7 +139,7 @@ internal static class RecipeProjectionRuntime
     internal static ERecipeType GetEffectiveRecipeType(int recipeId, ERecipeType fallback)
     {
         var table = baseRecipeTypesByRecipeId;
-        return (uint)recipeId < (uint)table.Length ? table[recipeId] : fallback;
+        return (uint)recipeId < (uint)table.Length && table[recipeId] != ERecipeType.None ? table[recipeId] : fallback;
     }
 
     private static bool IsVanillaRecipeType(ERecipeType recipeType)
@@ -365,7 +372,7 @@ internal static class RecipeProjectionRuntime
     internal static string ResolveRecipeDescription(RecipeProto? recipe, string? original)
     {
         var result = original ?? string.Empty;
-        if (recipe == null)
+        if (recipe == null || HiddenHints.Contains(recipe))
         {
             return result;
         }
@@ -378,6 +385,7 @@ internal static class RecipeProjectionRuntime
         }
 
         var zh = Localization.isZHCN;
+        if (!zh && Localization.CurrentLanguageLCID != Localization.LCID_ENUS) return result;
         var builder = new StringBuilder(result);
         if (mask != 0)
         {
@@ -392,9 +400,9 @@ internal static class RecipeProjectionRuntime
         {
             builder.Append('\n')
                 .Append(HintColorStart)
-                .Append(zh ? "配方额外耗电提示 " : "Extra recipe power ")
-                .Append(factor * 100L)
-                .Append('%')
+                .Append(zh ? "额外功率：" : "Extra power: ")
+                .Append(ComputeExtraPowerWatts(recipe.ID, 10000, 0) / 1000)
+                .Append(zh ? " kW（1 倍速，无增产）" : " kW (1× speed, no proliferation)")
                 .Append(HintColorEnd);
         }
 
@@ -454,6 +462,7 @@ internal static class RecipeProjectionRuntime
         DeclaredPowerFactors.Clear();
         DeclaredOverflowMasks.Clear();
         BaseRecipeTypes.Clear();
+        HiddenHints.Clear();
         powerFactorsByRecipeId = new[] { DefaultPowerFactor };
         overflowMasksByRecipeId = new int[1];
         baseRecipeTypesByRecipeId = new[] { ERecipeType.None };

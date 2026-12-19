@@ -151,6 +151,8 @@ try {
         Assert-IL "$class item requests and consumption" (Get-MethodIL $class InternalUpdate) 'needs.*bulletCount.*bulletId.*stelem.i4.*bulletCount.*bulletId.*ldelema System.Int32'
     }
     Assert-IL 'Receiver demand before accumulation' (Get-MethodIL PowerSystem RequestDysonSpherePower) 'genPool.*gamma.*ldelema PowerGeneratorComponent.*EnergyCap_Gamma_Req\(System.Single,System.Single,System.Single,System.Single,System.Single\).*energyReqCurrentTick'
+    Assert-IL 'Abnormality initialization creates the dictionary before registering detectors' (Get-MethodIL AbnormalityLogic InitDeterminators) 'newobj .*Dictionary.*stfld .*::determinators.*::Add'
+    Assert-IL 'Abnormality tick enumerates determinators' (Get-MethodIL AbnormalityLogic GameTick) '::determinators.*::GetEnumerator'
     $creation = Get-MethodIL PlanetFactory CreateEntityLogicComponents
     Assert-IL 'Prebuild inserter duration conversion precedes tagged application' $creation 'PrefabDesc::isInserter.*PrebuildData::paramCount.*stfld .*PrebuildData::paramCount.*newarr System.Int32.*stfld .*PrebuildData::parameters.*PrebuildData::parameters.*BuildingParameters::ApplyPrebuildParametersToEntity'
     if (($creation -split 'BuildingParameters::ApplyPrebuildParametersToEntity').Count -ne 2 -or $creation -match '(?s)BuildingParameters::ApplyPrebuildParametersToEntity.*PrebuildData::(parameters|paramCount)') { throw 'Re-audit prebuild parameter consumption and restoration' }
@@ -316,6 +318,15 @@ if ($context.Text('ru-RU', $translations) -ne 1 -or $context.Resources.Translate
 Write-Output '[PASS] ModContext.Text registers Russian translations'
 $type = $runtime.GetType('DSPCore.ImportIdTranspiler', $true)
 $flags = [Reflection.BindingFlags]'Static,NonPublic,Public'
+$abnormal = $runtime.GetType('DSPCore.AchievementRuntimePatches', $true)
+$prefix = $abnormal.GetMethod('InitializeDeterminators', $flags)
+$field = [AbnormalityLogic].GetField('determinators', [Reflection.BindingFlags]'NonPublic,Instance')
+if (!$prefix -or !$field -or $prefix.GetParameters()[0].ParameterType -ne $field.FieldType.MakeByRefType()) { throw 'Invalid determinators field injection' }
+$arguments = [object[]]::new($prefix.GetParameters().Length)
+if ($prefix.Invoke($null, $arguments) -or $null -eq $arguments[0] -or $arguments[0].Count -ne 0) { throw 'Suppressed initialization left no empty determinator dictionary' }
+$first = $arguments[0]
+if ($prefix.Invoke($null, $arguments) -or ![object]::ReferenceEquals($first, $arguments[0])) { throw 'Repeated initialization replaced the existing dictionary' }
+Write-Output '[PASS] Suppressed abnormality initialization provides a reusable empty dictionary'
 $targets = $type.GetField('Targets', $flags).GetValue($null)
 $expected = @{ GameHistoryData=6; AssemblerComponent=10; LabComponent=6; StorageComponent=2; DeliveryPackage=1; ControlPanelFilter=1; Bomb_Liquid=1; Bomb_Explosive=1; Bomb_EMCapsule=1 }
 $itemFields = @{

@@ -66,6 +66,17 @@ public static class RecipeOverflowMasks
 public static class RecipeProjectionExtensions
 {
     /// <summary>
+    /// 控制该配方的物品提示是否追加耗电和溢出说明，默认显示。
+    /// Controls whether the item tooltip includes power and overflow hints for this recipe, enabled by default.
+    /// </summary>
+    public static RecipeProto SetRecipeHints(this RecipeProto recipe, bool enabled)
+    {
+        if (recipe == null) throw new ArgumentNullException(nameof(recipe));
+        RecipeProjectionRuntime.SetRecipeHints(recipe, enabled);
+        return recipe;
+    }
+
+    /// <summary>
     /// 设置配方额外耗电倍率，默认值为 1。
     /// Sets the recipe extra power factor; the default is 1.
     /// </summary>
