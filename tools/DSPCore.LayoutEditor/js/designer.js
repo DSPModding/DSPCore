@@ -32,7 +32,7 @@
       depth.set(n.id,n.id === '$' ? 0 : depth.get(n.parent)+1);
       if (!rect.concat(anchors).every(k => Number.isFinite(n[k])) || Math.abs(n.x)>100000 || Math.abs(n.y)>100000 ||
           n.w<0 || n.h<0 || n.w>32768 || n.h>32768 || anchors.some(k => n[k]<0 || n[k]>1) || n.left>n.right || n.bottom>n.top) throw Error('位置、尺寸或锚点越界：' + n.id);
-      if (n.color && !/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(n.color)) throw Error('颜色请填写 #RRGGBB 或 #RRGGBBAA');
+      if ((n.color || n.fields.includes('color')) && !/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(n.color)) throw Error('颜色请填写 #RRGGBB 或 #RRGGBBAA');
       if (n.created && (n.id.includes('/') || !['label','button','input','panel'].includes(n.kind))) throw Error('新增控件编号或类型无效：' + n.id);
     }
   }
@@ -188,6 +188,7 @@
         if (parent.layout) item.driven = true;
         if (action === 'clone') {
           for (const k of ['x','y','w','h','parent','align','text','placeholder','color','key','font']) item[k]=n[k];
+          item.driven = !!list.find(x => x.id === item.parent)?.layout;
           item.x += 16; item.y += 16;
         }
         list.push(item);
@@ -262,7 +263,7 @@
         });
         this.canvas();
       };
-      view.onpointercancel = () => { this.guides = []; view.onpointermove = view.onlostpointercapture = null; this.panels[this.index] = start; this.draw(); };
+      view.onpointercancel = () => { this.guides = []; view.onpointermove = view.onlostpointercapture = view.onpointercancel = null; this.panels[this.index] = start; this.draw(); };
       view.onlostpointercapture = () => { this.guides = []; view.onpointermove = view.onlostpointercapture = view.onpointercancel = null; this.commit(start); };
     }
     render() { this.draw(); }

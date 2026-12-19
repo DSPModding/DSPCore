@@ -443,8 +443,13 @@
       var entry = self._getEntry(self.selectedId);
       if (!entry) return;
 
+      if (target.type === 'number' && (!target.checkValidity() || !Number.isSafeInteger(target.valueAsNumber))) {
+        self.callbacks.onToast?.('请输入范围内的整数', 'error');
+        self._renderInspector();
+        return;
+      }
       if (target.matches('[data-field="raw-grid"]')) {
-        var val = Math.max(0, parseInt(target.value, 10) || 0);
+        var val = target.valueAsNumber;
         self._setEntryGridIndex(entry.id, val);
         if (val > 0) {
           var d = NS.GridUtil.decode(val);
@@ -465,7 +470,7 @@
         if (colVal > 14 && colVal <= 17) self.cols = 17;
         self.render();
       } else if (target.matches('[data-field="buildIndex"]') && self.kind === 'items') {
-        var bi = Math.max(0, parseInt(target.value, 10) || 0);
+        var bi = target.valueAsNumber;
         if (bi !== entry.buildIndex) {
           self.store.mutate('item-build-index', function (st) {
             var cur = st.items.find(function (x) { return x.id === entry.id; });
@@ -576,7 +581,7 @@
     for (var i = 0; i < list.length; i++) {
       if (!list[i].gridIndex || list[i].gridIndex <= 0) unplaced++;
       if (this._isDirty(list[i].id)) dirty++;
-      if (!list[i].isVanilla) modCount++;
+      if (!list[i].isVanilla && list[i].sourceModGuid !== 'unknown') modCount++;
       if (this.kind === 'items' && list[i].buildIndex > 0) buildable++;
     }
 
@@ -632,7 +637,7 @@
     if (this.filterMode === 'unplaced' && entry.gridIndex > 0) return false;
     if (this.filterMode === 'collision' && !collisions.ids.has(entry.id)) return false;
     if (this.filterMode === 'dirty' && !this._isDirty(entry.id)) return false;
-    if (this.filterMode === 'mod' && entry.isVanilla) return false;
+    if (this.filterMode === 'mod' && (entry.isVanilla || entry.sourceModGuid === 'unknown')) return false;
     if (this.filterMode === 'buildable' && !(entry.buildIndex > 0)) return false;
     if (this.searchQuery) {
       var q = this.searchQuery;

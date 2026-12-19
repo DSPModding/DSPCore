@@ -56,7 +56,7 @@ Exported files:
 1. Arrange recipes, items, and tech-tree nodes visually.
 2. Click **`导出代码 / JSON`** in the top-right corner (the badge tracks your live dirty change count).
 3. Copy or download:
-   - **C# Mods**: paste `ApplyLayoutOverrides(mod)` into your plugin and call it from `Awake()`.
+   - **C# Mods**: add `LayoutOverrides.cs` to the project and call `LayoutOverrides.ApplyLayoutOverrides(mod);` from the plugin’s `Awake()`.
    - **Data-Driven Mods**: download `layout-overrides.json` or `layout-revised-tables.json` and merge into your mod data files.
 
 ---

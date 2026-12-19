@@ -32,6 +32,8 @@ const exporter = Object.assign(Object.create(Exporter.prototype), {
   store, modFilter: '__modified__', csharpPhase: 'DataUpdates'
 });
 const code = exporter.generateCSharp();
+assert.ok(code.includes('internal static class LayoutOverrides'));
+assert.deepEqual(JSON.parse(exporter.generateFullRevisedTables()).iconSet, state.iconSet);
 for (const snippet of [
   'mod.AddTab("owner:tab"', 'GridIndexes.From(tab3, row: 1, index: 1)',
   'Tabs.TryGetSlot("other:build", out var recipe1Tab)', 'GridIndexes.From(recipe1Tab, row: 2, index: 1)',
@@ -44,5 +46,5 @@ exporter.modFilter = 'vanilla';
 assert.ok(exporter.generateCSharp().includes('Tabs.TryGetSlot("owner:tab", out var item1101Tab)'));
 assert.ok(exporter.generateCSharp().includes('TryResolveTechId("owner:tech-1951"'));
 if (process.argv.includes('--emit')) {
-  console.log(code.replace('private static void', 'class LayoutExample {\nprivate static void') + '\n}');
+  console.log(code);
 } else console.log('[PASS] Layout editor export');

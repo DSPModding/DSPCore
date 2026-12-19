@@ -641,6 +641,13 @@
       if (!tech) return;
       var field = el.getAttribute('data-field');
       if (!field) return;
+      if (el.type === 'number' && (!Number.isFinite(el.valueAsNumber) || (field === 'hashNeeded'
+          ? !Number.isSafeInteger(el.valueAsNumber) || el.valueAsNumber < (tech.isNew ? 1 : 0)
+          : !Number.isFinite(Math.fround(el.valueAsNumber))))) {
+        self.callbacks.onToast?.('数值超出范围，请检查科技坐标或 Hash 需求', 'error');
+        self._renderInspector();
+        return;
+      }
 
       self.store.mutate('tech-edit-' + field, function (st) {
         var t = st.techs.find(function (x) { return x.id === tech.id; });
@@ -657,7 +664,7 @@
         } else if (field === 'isHidden') {
           t.isHidden = !!el.checked;
         } else if (field === 'hashNeeded') {
-          t.hashNeeded = Math.max(0, parseInt(el.value, 10) || 0);
+          t.hashNeeded = el.valueAsNumber;
         }
       });
     });
@@ -725,7 +732,7 @@
     var used = new Set(this.store.state.techs.map(function (t) { return t.id; }));
     while (used.has(baseId)) baseId++;
 
-    var defaultMod = this.store.getAllModGuids().find(function (m) { return m !== 'vanilla' && m !== 'unknown'; }) || 'com.example.mod';
+    var defaultMod = (!['vanilla', 'unknown'].includes(this.el.owner.value) && this.el.owner.value) || this.store.getAllModGuids().find(function (m) { return m !== 'vanilla' && m !== 'unknown'; }) || 'com.example.mod';
     var page = this.activePage;
     this.store.mutate('tech-create', function (st) {
       st.techs.push({

@@ -25,7 +25,7 @@
 4. **信号图标区（Signal Icons）**：
    - 展示快照中已载入的信号条目预览，为后续信号网格编辑预留工作区。
 5. **一键导出代码与补丁**：
-   - **DSPCore C# 代码**：直接生成可粘贴至 `Awake()` 的 `mod.AddTab(...)` + `mod.DataUpdates(...)` / `mod.DataFinalFixes(...)` 代码片段（自动使用 `GridIndexes.From(...)`、`Position`、`PreTechs`、`SetPreTechsImplicit`、`SetHidden`、`SetPage` 等官方 API）。
+   - **DSPCore C# 代码**：生成可直接编译的 `LayoutOverrides.cs`，包含 `mod.AddTab(...)` + `mod.DataUpdates(...)` / `mod.DataFinalFixes(...)` 代码片段（自动使用 `GridIndexes.From(...)`、`Position`、`PreTechs`、`SetPreTechsImplicit`、`SetHidden`、`SetPage` 等官方 API）。
    - **增量 JSON Patch（`layout-overrides.json`）**：适合数据驱动型大型模组（如创世之书 / 轨道环等）按补丁加载。
    - **完整修订表 JSON**：按模组 GUID 或仅修改项导出修订后的完整 `tabs / items / recipes / techs` 表。
 
@@ -68,7 +68,7 @@ DSPCore 注册记录优先。未登记条目在新快照中标为 `unknown`。�
 1. 在配方网格、物品网格与科技树画布中完成排布与连线调整。
 2. 点击右上角 **`导出代码 / JSON`**（按钮上的数字角标实时显示已修改项数）。
 3. 根据你的模组开发方式复制或下载：
-   - **代码驱动模组**：选择 **DSPCore C# 代码**，将生成的 `ApplyLayoutOverrides(mod)` 粘贴到插件类中并在 `Awake()` 调用。
+   - **代码驱动模组**：选择 **DSPCore C# 代码**，将 `LayoutOverrides.cs` 加入项目，在插件的 `Awake()` 中调用 `LayoutOverrides.ApplyLayoutOverrides(mod);`。
    - **配置/数据驱动模组**：选择 **增量 JSON Patch** 或 **完整修订表 JSON** 下载并合入你的数据表。
 
 ---
