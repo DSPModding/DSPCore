@@ -897,7 +897,12 @@ internal static partial class Program
         Contains(string.Join(",", component.Events), "update:11:False", "component update");
         Contains(string.Join(",", component.Events), "post:12", "component post update");
 
-        EntityLifecycleRuntime.RemoveComponents(factory, entityId: 2);
+        var sibling = new TestComponent();
+        Components.Register(new ComponentDescriptor("other", "mod.other", (_, _, _, _) => sibling, itemId: 1001));
+        EntityLifecycleRuntime.AttachComponents(factory, 2, desc, 0);
+        component.DuringUpdate = () => EntityLifecycleRuntime.RemoveComponents(factory, 2);
+        EntityLifecycleRuntime.Update(factory, 13, true);
+        Equal("removed", sibling.Events.Last(), "removed sibling gets no further tick");
         Contains(string.Join(",", component.Events), "removed", "component removed callback");
         False(Components.TryGet<TestComponent>(factory, 2, out _), "component removed from lookup");
 
@@ -1812,6 +1817,7 @@ internal static partial class Program
 
     private sealed class TestComponent : CoreFactoryComponent
     {
+        public Action? DuringUpdate;
         public List<string> Events { get; } = new();
 
         public override void OnAdded(int prebuildId)
@@ -1832,6 +1838,7 @@ internal static partial class Program
         public override void Update(long time, bool isActive)
         {
             Events.Add("update:" + time + ":" + isActive);
+            DuringUpdate?.Invoke();
         }
 
         public override void PostUpdate(long time)

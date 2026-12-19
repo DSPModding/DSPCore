@@ -126,7 +126,7 @@ internal static class EntityLifecycleRuntime
             var previous = bucket.Add(entityId, descriptor.ComponentId, component, flags);
             UpdateHookCounters(previous, flags);
             ImportOrInitialize(planetId, entityId, descriptor.ComponentId, component);
-            SafeOnAdded(descriptor.ComponentId, component, prebuildId);
+            if (bucket.IsAttached(component)) SafeOnAdded(descriptor.ComponentId, component, prebuildId);
         }
     }
 
@@ -190,6 +190,7 @@ internal static class EntityLifecycleRuntime
         for (var i = 0; i < components.Length; i++)
         {
             var component = components[i];
+            if (components != bucket.GetPowerSnapshot() && !bucket.IsAttached(component)) continue;
             try
             {
                 component.PowerUpdate(time, isActive);
@@ -218,6 +219,7 @@ internal static class EntityLifecycleRuntime
         for (var i = 0; i < components.Length; i++)
         {
             var component = components[i];
+            if (components != bucket.GetUpdateSnapshot() && !bucket.IsAttached(component)) continue;
             try
             {
                 component.Update(time, isActive);
@@ -246,6 +248,7 @@ internal static class EntityLifecycleRuntime
         for (var i = 0; i < components.Length; i++)
         {
             var component = components[i];
+            if (components != bucket.GetPostSnapshot() && !bucket.IsAttached(component)) continue;
             try
             {
                 component.PostUpdate(time);
@@ -517,7 +520,7 @@ internal static class EntityLifecycleRuntime
             var previous = bucket.Add(entityId, state.ComponentId, component, flags);
             UpdateHookCounters(previous, flags);
             ImportOrInitialize(planetId, entityId, state.ComponentId, component);
-            SafeOnAdded(state.ComponentId, component, 0);
+            if (bucket.IsAttached(component)) SafeOnAdded(state.ComponentId, component, 0);
         }
     }
 
@@ -689,6 +692,19 @@ internal static class EntityLifecycleRuntime
         {
             var slots = entitySlots;
             return (uint)entityId < (uint)slots.Length && Volatile.Read(ref slots[entityId]) != null;
+        }
+
+        // A previous callback may have removed this entity and reused its ID in the same tick.
+        public bool IsAttached(CoreFactoryComponent component)
+        {
+            var slots = entitySlots;
+            if ((uint)component.EntityId >= (uint)slots.Length) return false;
+            var entry = Volatile.Read(ref slots[component.EntityId]);
+            if (ReferenceEquals(entry, component)) return true;
+            if (entry is CoreFactoryComponent[] multiple)
+                foreach (var candidate in multiple)
+                    if (ReferenceEquals(candidate, component)) return true;
+            return false;
         }
 
         public bool Contains(int entityId, string componentId)
@@ -870,9 +886,19 @@ internal static class EntityLifecycleRuntime
 
         private void RemoveFromHookListsUnlocked(CoreFactoryComponent component)
         {
-            powerList.Remove(component);
-            updateList.Remove(component);
-            postList.Remove(component);
+            RemoveInstance(powerList, component);
+            RemoveInstance(updateList, component);
+            RemoveInstance(postList, component);
+        }
+
+        private static void RemoveInstance(List<CoreFactoryComponent> list, CoreFactoryComponent component)
+        {
+            for (var i = 0; i < list.Count; i++)
+            {
+                if (!ReferenceEquals(list[i], component)) continue;
+                list.RemoveAt(i);
+                return;
+            }
         }
     }
 
