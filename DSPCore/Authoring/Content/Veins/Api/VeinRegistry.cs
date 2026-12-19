@@ -75,8 +75,10 @@ public sealed class VeinRegistry
 
             // 已返回的编号可能已写入星球主题。后来的期望编号只从空槽中选择。
             resolvedIds.TryGetValue(key, out int previous);
+            if (previous != 0 && descriptor.FixedVeinId is int requested && requested != previous)
+                throw new InvalidOperationException($"Vein {key} already has ID {previous}; cannot move it to {requested}.");
             int slot = descriptor.FixedVeinId ?? previous;
-            if (!descriptor.FixedVeinId.HasValue && descriptor.PreferredVeinId is int preferred && !byResolvedId.ContainsKey(preferred))
+            if (slot == 0 && descriptor.PreferredVeinId is int preferred && !byResolvedId.ContainsKey(preferred))
                 slot = preferred;
             if (slot == 0)
             {
@@ -85,7 +87,6 @@ public sealed class VeinRegistry
                 if (slot > MaxVeinId) throw new InvalidOperationException($"No available vein slot for {key}.");
             }
 
-            if (previous != 0 && previous != slot) byResolvedId.Remove(previous);
             resolvedIds[key] = slot;
             byResolvedId[slot] = descriptor;
             publishedTypeCount = byResolvedId.Keys.Max() + 1;

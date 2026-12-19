@@ -42,7 +42,7 @@ int fixedSlotId = mod.AddVein("sulfur", "硫矿脉", "", 1102, new Color32(240, 
 ## 边界
 
 - 自定义矿脉 ID 范围为 `15..63`（原版 `1..14` 保持不变）。
-- 同一 `(OwnerModGuid, Id)` 重复注册会替换先前声明。
+- 同一 `(OwnerModGuid, Id)` 重复注册会替换声明并保留首次分配的编号。后续 `PreferredVeinId` 会被忽略，指定不同的 `FixedVeinId` 会抛出 `InvalidOperationException`。`Configure` 修改编号时，DSPCore 会恢复已分配的编号并记录错误。
 - `FixedVeinId`（或 `AddVein(..., fixedVeinId: ...)`）是硬占位：与已分配的矿脉撞号时立即抛出 `InvalidOperationException`，错误文本同时写出双方 `ownerModGuid:id`，DSPCore 不会把任何一方换到别的槽位。
 - `PreferredVeinId` 保持原有回退语义：期望槽位被固定声明或先注册的期望声明占用时，自动落到下一个连续空槽，不报错；同一矿脉同时设置固定 ID 与期望 ID 时以固定 ID 为准。
 - `Veins.GetActiveVeinTypeCount()` 无锁读取当前生效的矿脉类型上限（未注册自定义矿脉时为原版 `15`），适合每帧与 UI 热路径调用；`Veins.GetVeinTypeCount()` 与注册表快照一致。

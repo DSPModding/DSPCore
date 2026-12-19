@@ -99,9 +99,12 @@ internal static class VeinRuntime
             try
             {
                 desc.Configure?.Invoke(proto);
+                if (proto.ID != veinId)
+                    throw new InvalidOperationException($"Vein {desc.Id} must retain its allocated ID {veinId}.");
             }
             catch (Exception ex)
             {
+                proto.ID = veinId;
                 DspCore.Errors.ReportException(desc.OwnerModGuid, ex, new ErrorDiagnosticContext(ProtoId: veinId, Note: $"Vein Configure failed: {desc.Id}"));
             }
         }

@@ -38,7 +38,7 @@ int fixedSlotId = mod.AddVein("sulfur", "Sulfur Vein", "", 1102, new Color32(240
 ## Boundaries
 
 - Custom vein IDs use slots `15..63` (vanilla `1..14` remain intact).
-- Re-registering the same `(OwnerModGuid, Id)` replaces the previous descriptor.
+- Re-registering the same `(OwnerModGuid, Id)` replaces the descriptor but keeps the original ID. Later `PreferredVeinId` values are ignored, and a different `FixedVeinId` throws `InvalidOperationException`. If `Configure` changes the ID, DSPCore restores the allocated ID and reports the error.
 - `FixedVeinId` (or `AddVein(..., fixedVeinId: ...)`) is mandatory: a clash with any allocated vein throws `InvalidOperationException` immediately, naming both `ownerModGuid:id` owners; DSPCore never reassigns either side.
 - `PreferredVeinId` keeps its fallback: when the preferred slot is held by a fixed or earlier preferred declaration, the vein drops to the next free contiguous slot without error; when both are set on one vein, the fixed ID wins.
 - `Veins.GetActiveVeinTypeCount()` reads the active vein type limit without locking (vanilla `15` when no custom vein is registered), safe for per-frame and UI hot paths; `Veins.GetVeinTypeCount()` matches the registry snapshot.

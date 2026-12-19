@@ -8,8 +8,6 @@ internal static partial class Program
 {
     private static void VeinRegistrationTests()
     {
-        DspCore.Veins.ResetForTests();
-        VeinRuntime.ResetForTests();
         LDB.veins.dataArray = Enumerable.Range(1, 14).Select(id => new VeinProto { ID = id, Name = "V" + id }).ToArray();
 
         var fractal = new VeinData { type = EVeinType.Fractal, modelIndex = 4 };
@@ -71,6 +69,10 @@ internal static partial class Program
         Equal(17, Veins.AddVein("late", "mod.b", "Late", "", 1106, new Color32(1, 2, 3, 255), preferredVeinId: 15),
             "late preference falls back instead of displacing an automatic allocation");
         True(Veins.TryGetVeinId("mod.a", "sulfur", out int sulfur) && sulfur == preferredFallback, "theme references stay valid");
+
+        Equal(20, Veins.AddVein("aluminum", "mod.a", "Aluminum", "Al", 1101, default,
+            preferredVeinId: 19, configure: proto => proto.ID = 19), "replacement retains published theme ID");
+        Reject<InvalidOperationException>(() => Veins.AddVein("aluminum", "mod.a", "Aluminum", "Al", 1101, default, fixedVeinId: 18));
 
         // 7. Runtime apply expands LDB.veins and publishes the active enum bound.
         VeinRuntime.Apply();

@@ -850,6 +850,9 @@ public static class DspCore
         TechPageRuntime.ResetForTests();
         GameMain.history = new();
         ModelRuntime.ResetForTests();
+        Veins.ResetForTests();
+        VeinRuntime.ResetForTests();
+        LDB.veins.dataArray = Array.Empty<VeinProto>();
         EntityLifecycleRuntime.ClearAllState();
         PlanetLifecycleRuntime.ClearAllState();
         GalaxyLifecycleRuntime.ClearAllState();
