@@ -66,6 +66,12 @@ public abstract class UiWindowManager
         win._Destroy();
     }
 
+    internal static IEnumerable<UiWindow> LiveWindows()
+    {
+        foreach (var win in snapshot)
+            if (win != null && !win.destroyed && win is UiWindow window) yield return window;
+    }
+
     internal static void InitAllWindows()
     {
         if (Initialized || !UIRoot.instance)

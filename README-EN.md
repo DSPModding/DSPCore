@@ -12,6 +12,8 @@
 
 In **Settings → Mod Settings → DSPCore**, click **Export layout snapshot**. Drag `dspcore-layout-snapshot.json` and `layout-iconset.png` from the folder that opens into the editor to view recipe and item grids, the tech tree and signals. No configuration change or restart is needed.
 
+Add a local project or public GitHub repository in 工程管理 to trace proto ownership. To edit a window, open its page in the game before exporting, then load `dspcore-ui-snapshot.json`. See the [UI framework](DSPCore/Authoring/Interface/UI/README-EN.md) for integration.
+
 For offline use, double-click `BepInEx/plugins/DSPCore/LayoutEditor/index.html`. See the [editor guide](tools/DSPCore.LayoutEditor/README-EN.md) to enable automatic export on startup.
 
 ## For Players

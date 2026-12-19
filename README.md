@@ -12,6 +12,8 @@
 
 在游戏「设置 → 模组设置 → DSPCore」点击「导出布局快照」，将打开的文件夹中的 `dspcore-layout-snapshot.json` 和 `layout-iconset.png` 拖进编辑器，即可查看配方网格、物品网格、科技树和信号。无需修改 CFG 或重启游戏。
 
+要查原型来自哪个模组，在「工程管理」里添加本地工程或公开 GitHub 仓库。要调整窗口，先在游戏里打开目标页面，再导出并载入 `dspcore-ui-snapshot.json`。具体接入方式见 [UI 框架](DSPCore/Authoring/Interface/UI/README.md)。
+
 离线使用时，双击 `BepInEx/plugins/DSPCore/LayoutEditor/index.html`。需要每次启动自动导出时，参阅[编辑器使用说明](tools/DSPCore.LayoutEditor/README.md)。
 
 ## 玩家指南

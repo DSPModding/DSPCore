@@ -42,9 +42,7 @@
         pane.classList.toggle('active', pane.getAttribute('data-workspace') === name);
       });
 
-      if (workspaces[name] && workspaces[name].render) {
-        workspaces[name].render();
-      }
+      refreshUI();
       if (name === 'techs' && workspaces.techs && !workspaces.techs.hasAutoFitted) {
         requestAnimationFrame(function () {
           workspaces.techs.fitView();
@@ -166,6 +164,7 @@
       callbacks: commonCallbacks
     });
 
+    workspaces.designer = new NS.Designer(document.getElementById('ws-designer'), showToast, refreshUI);
     workspaces.projects = new NS.Projects(document.getElementById('ws-projects'), store, showToast);
     workspaces.signals = new NS.SignalWorkspace({
       container: document.getElementById('ws-signals'),
@@ -184,10 +183,12 @@
       document.getElementById('badgeTechs').textContent = String(st.techs.length);
       document.getElementById('badgeSignals').textContent = String((st.signals || []).length);
 
-      document.getElementById('btnUndo').disabled = !store.canUndo();
-      document.getElementById('btnRedo').disabled = !store.canRedo();
+      var ui = activeWorkspace === 'designer' ? workspaces.designer : null;
+      document.getElementById('btnUndo').disabled = ui ? !ui.state.undo.length : !store.canUndo();
+      document.getElementById('btnRedo').disabled = ui ? !ui.state.redo.length : !store.canRedo();
 
-      var diffs = store.computeDiffs();
+      var diffs = ui ? {totalCount:ui.changedCount()} : store.computeDiffs();
+      if (ui) document.getElementById('snapshotMeta').textContent = ui.panel.owner + ' / ' + ui.panel.id;
       var dirtyEl = document.getElementById('dirtyCounter');
       dirtyEl.textContent = String(diffs.totalCount);
       dirtyEl.classList.toggle('has-dirty', diffs.totalCount > 0);
@@ -245,9 +246,11 @@
 
     // Undo / Redo buttons
     document.getElementById('btnUndo').addEventListener('click', function () {
+      if (activeWorkspace === 'designer') return workspaces.designer.step(false);
       if (store.undo()) showToast('已撤销上一步操作');
     });
     document.getElementById('btnRedo').addEventListener('click', function () {
+      if (activeWorkspace === 'designer') return workspaces.designer.step(true);
       if (store.redo()) showToast('已重做操作');
     });
 
@@ -260,6 +263,11 @@
       reader.onload = function (ev) {
         try {
           var parsed = JSON.parse(ev.target.result);
+          if (parsed && parsed.format === 'dspcore-ui-v1') {
+            workspaces.designer.load(parsed);
+            switchWorkspace('designer');
+            return;
+          }
           if (!parsed || parsed.format === 'dspcore-layout-overrides' || !Array.isArray(parsed.items) ||
               !Array.isArray(parsed.recipes) || !Array.isArray(parsed.techs)) {
             throw new Error('请选择包含物品、配方和科技的完整快照');
@@ -342,6 +350,7 @@
 
     // Export Modal
     document.getElementById('btnOpenExport').addEventListener('click', function () {
+      if (activeWorkspace === 'designer') return workspaces.designer.export(false);
       exporter.open();
     });
 
@@ -400,21 +409,21 @@
       var files = ev.dataTransfer.files;
       if (!files || !files.length) return;
 
-      var jsonFile = null;
+      var jsonFiles = [];
       var imgFile = null;
       for (var i = 0; i < files.length; i++) {
         var f = files[i];
         var lower = (f.name || '').toLowerCase();
         if (lower.endsWith('.json') || f.type === 'application/json') {
-          jsonFile = f;
+          jsonFiles.push(f);
         } else if (lower.endsWith('.png') || (f.type && f.type.indexOf('image/') === 0)) {
           imgFile = f;
         }
       }
 
-      if (jsonFile) handleSnapshotFile(jsonFile);
+      jsonFiles.forEach(handleSnapshotFile);
       if (imgFile) handleAtlasFile(imgFile);
-      if (!jsonFile && !imgFile) {
+      if (!jsonFiles.length && !imgFile) {
         showToast('请拖入 .json 快照文件或 .png 图标图集文件', 'warn');
       }
     });
@@ -433,10 +442,10 @@
         var key = ev.key.toLowerCase();
         if (key === 'z' && !ev.shiftKey) {
           ev.preventDefault();
-          if (store.undo()) showToast('已撤销上一步操作');
+          document.getElementById('btnUndo').click();
         } else if (key === 'y' || (key === 'z' && ev.shiftKey)) {
           ev.preventDefault();
-          if (store.redo()) showToast('已重做操作');
+          document.getElementById('btnRedo').click();
         }
       }
     });

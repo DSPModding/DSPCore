@@ -13,6 +13,14 @@ UI 功能块提供 DSPCore 级别的通用 Unity UI 架子：窗口生命周期�
 - 用 `UiPageLayout` 创建贴合原版风格的直角半透明底板、1px 横纵细分割线、无框分区标题、扁平侧栏导航行、细滚动条与状态边框（不再使用突兀的圆角大框）。
 - 继续保留轻量描述对象，例如 `UiButtonDescriptor` 和 `UiNodeFactory`，供跨功能块共享 UI 元数据。
 
+## 可视化布局与业务绑定
+
+`UiWindowManager` 登记的窗口可直接[导出到设计器](../../../../tools/DSPCore.LayoutEditor/README.md#ui-设计器)。DSPCore 默认用窗口类所在程序集对应的插件 GUID 和窗口名识别面板。控件按父级路径、名称和同名序号匹配。动态列表或重名控件建议在导出和应用前调用 `rect.WithLayoutId("rate")` 固定编号，窗口内须唯一，避开 `$` 和 `/`。
+
+- 已有窗口：创建完控件后调用 `window.ApplyLayout(json)`。只应用改动过的属性组，保留现有事件和输入值。缺少目标、父级变化或编号冲突时先检查当前窗口和快照是否匹配。
+- 声明窗口：用 `mod.RegisterPanel("production", json)` 登记单面板设计，文件中的来源和编号须与参数一致。同一面板重复登记会替换设计，已有窗口在下次 `window.ApplyPanel(mod, "production")` 时更新。导出优先取已创建的窗口，尚未创建时取声明。
+- 两种应用方式都返回以控件 ID 为键的 `RectTransform` 表。同编号新控件重复应用时复用实例，业务事件只绑定一次。删除设计中的控件后，正式加载时重新创建窗口。示例见[生产面板](Examples/PanelDesign.md)。
+
 ## 功能：窗口生命周期
 
 `UiWindow` 默认居中，和原版储液罐窗口同层，随游戏界面隐藏。创建时会自动准备模板。小窗只需在 `_OnCreate()` 中设置一次尺寸，例如 `GetComponent<RectTransform>().sizeDelta = new Vector2(480f, 190f);`。重新打开时保留尺寸和拖动后的位置。调用 `ApplyFixedWindowSize()` 可恢复默认尺寸并居中。

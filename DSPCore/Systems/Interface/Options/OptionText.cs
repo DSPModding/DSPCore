@@ -10,6 +10,9 @@ internal static class OptionText
     public const string General = "DSPCore.Options.General";
     public const string Reset = "DSPCore.Options.Reset";
     public const string ModListHeader = "DSPCore.Options.ModListHeader";
+    public const string ReloadPanel = "DSPCore.Options.ReloadPanel";
+    public const string PanelLoaded = "DSPCore.Options.PanelLoaded";
+    public const string PanelFailed = "DSPCore.Options.PanelFailed";
     public const string LayoutEditor = "DSPCore.Options.LayoutEditor";
     public const string ExportLayout = "DSPCore.Options.ExportLayout";
     public const string ExportFailed = "DSPCore.Options.ExportFailed";
@@ -34,8 +37,14 @@ internal static class OptionText
         Register(Reset, "enUS", "Reset");
         Register(ModListHeader, "zhCN", "模组列表");
         Register(ModListHeader, "enUS", "Mods");
-        Register(LayoutEditor, "zhCN", "布局编辑器 · 配方、物品、科技与信号");
-        Register(LayoutEditor, "enUS", "Layout editor · Recipes, items, techs and signals");
+        Register(LayoutEditor, "zhCN", "布局编辑器 · 配方、物品、科技、信号与窗口");
+        Register(LayoutEditor, "enUS", "Layout editor · Recipes, items, techs, signals and windows");
+        Register(ReloadPanel, "zhCN", "重载 UI 预览");
+        Register(ReloadPanel, "enUS", "Reload UI preview");
+        Register(PanelLoaded, "zhCN", "已应用 UI 预览。");
+        Register(PanelLoaded, "enUS", "UI preview applied.");
+        Register(PanelFailed, "zhCN", "UI 预览失败，请检查 ui-layout.json 和 BepInEx 日志。");
+        Register(PanelFailed, "enUS", "UI preview failed. Check ui-layout.json and the BepInEx log.");
         Register(ExportLayout, "zhCN", "导出布局快照");
         Register(ExportLayout, "enUS", "Export layout snapshot");
         Register(ExportFailed, "zhCN", "布局快照导出失败，请查看 BepInEx 日志。");

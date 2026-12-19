@@ -13,6 +13,14 @@ It does not provide concrete business pages. A mod's own pages, navigation, unlo
 - `UiPageLayout` for vanilla-DSP rectilinear translucent surfaces, 1px horizontal/vertical hairline dividers, frameless section headers, flat sidebar nav rows, slim scrollbars, and state borders (no jarring rounded card boxes).
 - Lightweight descriptor objects such as `UiButtonDescriptor` and `UiNodeFactory` for sharing UI metadata across capabilities.
 
+## Visual layouts and bindings
+
+Windows registered through `UiWindowManager` appear in the [designer snapshot](../../../../tools/DSPCore.LayoutEditor/README-EN.md#ui-designer). The default identity uses the plugin associated with the window class assembly and the window name. Control paths include names and same-name ordinals. Call `rect.WithLayoutId("rate")` before export and application for stable IDs. Keep them unique within a window and avoid `$` and `/`.
+
+- Existing window: call `window.ApplyLayout(json)` after building the controls. Only edited property groups apply to existing controls; listeners and player input are preserved. Check the window version if a target is missing, moved or duplicated.
+- Declared window: call `mod.RegisterPanel("production", json)` with a matching owner and panel ID. Registering again replaces the design for the next `window.ApplyPanel(mod, "production")`. Snapshots prefer a live window over its declaration.
+- Both application methods return a map of control IDs to `RectTransform` instances. Applying again reuses generated controls. Bind events once. Recreate the window after removing controls from a shipped design. See the [production panel example](Examples/PanelDesignExample.cs).
+
 ## Capability: Window Lifecycle
 
 `UiWindow` starts centered on the same layer as the vanilla storage tank window and hides with the in-game UI. Creation initializes the template automatically. For a small window, set `GetComponent<RectTransform>().sizeDelta = new Vector2(480f, 190f);` once in `_OnCreate()`. Reopening preserves its size and dragged position. Call `ApplyFixedWindowSize()` to restore the default size and center it.

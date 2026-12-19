@@ -670,8 +670,16 @@ internal static class OptionPageRuntime
         public override void Build(RectTransform parent, float y, float width)
         {
             const float buttonWidth = 210f;
-            UiPageLayout.AddCenteredText(parent, OptionText.LayoutEditor, UiPageLayout.BodyFontSize, UiTextTone.Body,
-                TextAnchor.MiddleLeft, 12f, y, width - buttonWidth - 28f, RowHeight, "dspcore-layout-editor", wrap: true);
+            if (UiLayoutRuntime.PreviewEnabled)
+            {
+                AddButton(parent, 12f, y + RowHeight * 0.5f, buttonWidth,
+                    OptionText.ReloadPanel.Translate(), UiLayoutRuntime.Reload);
+            }
+            else
+            {
+                UiPageLayout.AddCenteredText(parent, OptionText.LayoutEditor, UiPageLayout.BodyFontSize, UiTextTone.Body,
+                    TextAnchor.MiddleLeft, 12f, y, width - buttonWidth - 28f, RowHeight, "dspcore-layout-editor", wrap: true);
+            }
             AddButton(parent, width - buttonWidth, y + RowHeight * 0.5f, buttonWidth,
                 OptionText.ExportLayout.Translate(), LayoutSnapshotExporter.ExportAndOpenFolder);
         }

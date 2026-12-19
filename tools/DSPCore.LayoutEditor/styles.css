@@ -1894,3 +1894,29 @@ html, body {
 .project-page th { position: sticky; top: 0; background: var(--bg-panel); }
 .tech-node.unrelated { opacity: .2; }
 .tech-edge-path.unrelated { opacity: .05; }
+
+.ui-workbench { display:flex; flex-direction:column; width:100%; min-height:0; }
+.ui-columns { flex:1; min-height:0; display:grid; grid-template-columns:235px minmax(0,1fr) 265px; }
+.ui-side { padding:12px; overflow:auto; background:var(--bg-panel); border-inline:1px solid var(--border-subtle); }
+.ui-side h3 { color:var(--cyan); margin:4px 0 14px; }
+.ui-side p { color:var(--text-secondary); overflow-wrap:anywhere; user-select:text; }
+.ui-row { display:block; min-width:100%; padding:5px; border:0; text-align:left; color:inherit; background:none; white-space:nowrap; cursor:pointer; }
+.ui-row:hover,.ui-row.picked { background:var(--cyan-dim); color:var(--cyan); }
+#ui-panel, #ui-page { max-width:250px; }
+#ui-props label { display:grid; grid-template-columns:70px minmax(0,1fr); align-items:center; gap:6px; margin:6px 0; }
+#ui-props .input { width:100%; min-width:0; }
+#ui-props textarea { min-height:68px; resize:vertical; }
+#ui-props summary { color:var(--cyan); cursor:pointer; }
+#ui-view { overflow:auto; padding:32px; touch-action:none; background:var(--bg-void); }
+#ui-sheet { position:relative; transform-origin:top left; outline:1px solid var(--border-strong); background:var(--bg-base); }
+.ui-box { position:absolute; display:flex; cursor:move; outline:1px dashed var(--border-subtle); }
+.ui-box > span { white-space:pre-wrap; overflow:hidden; max-height:100%; pointer-events:none; }
+.ui-box.ui-window { background:linear-gradient(135deg,#193044,#101a25); cursor:default; }
+.ui-box.ui-input,.ui-box.ui-button { background:#204760; outline:1px solid var(--border-strong); }
+.ui-box.picked { outline:2px solid var(--cyan); z-index:2; }
+.ui-grip { position:absolute; bottom:-4px; right:-4px; width:10px; height:10px; background:var(--cyan); cursor:nwse-resize; z-index:3; }
+.ui-workbench:has(#ui-preview:checked) .ui-box { outline:none; cursor:default; }
+.ui-title { position:absolute; left:18px; top:10px; color:var(--cyan-bright); }
+.ui-guide { position:absolute; background:var(--amber); z-index:5; pointer-events:none; }
+.guide-x { top:0; width:1px; height:100%; }
+.guide-y { left:0; height:1px; width:100%; }
