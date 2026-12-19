@@ -23,6 +23,11 @@ internal static class PickerSessionRuntime
         Func<ItemProto, bool>? filter,
         Action<ItemProto?>? onSelected)
     {
+        if (PickerRuntime.ClosingItem)
+        {
+            PickerRuntime.Reopen.Enqueue(() => OpenItem(context, anchor, tabId, filter, onSelected));
+            return;
+        }
         var page = ResolvePage(tabId);
         var owner = ResolveOwnerRoot(anchor);
         var picker = UIRoot.instance?.uiGame?.itemPicker;
@@ -46,6 +51,11 @@ internal static class PickerSessionRuntime
         Func<RecipeProto, bool>? filter,
         Action<RecipeProto?>? onSelected)
     {
+        if (PickerRuntime.ClosingRecipe)
+        {
+            PickerRuntime.Reopen.Enqueue(() => OpenRecipe(context, anchor, tabId, filter, onSelected));
+            return;
+        }
         var page = ResolvePage(tabId);
         var owner = ResolveOwnerRoot(anchor);
         var picker = UIRoot.instance?.uiGame?.recipePicker;

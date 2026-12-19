@@ -88,6 +88,8 @@ public class UiSidebarWindow : UiWindow
             Label = label
         });
         btn.onClick += OnPageButtonClick;
+        btn.highlighted = false;
+        page.SetActive(false);
 
         MaxY = Math.Max(MaxY, y + TabHeight);
         return pageRect;
@@ -102,7 +104,8 @@ public class UiSidebarWindow : UiWindow
         _sidebarParent = parent;
         var result = AddPageInternal(_navY, _pages.Count, parent, label);
         _navY += 28f;
-        if (_groups.Count > 0)
+        if (_pages.Count == 1) OnPageButtonClick(0);
+        else if (_groups.Count > 0)
         {
             RefreshSidebarLayout();
         }
@@ -301,6 +304,7 @@ public class UiSidebarWindow : UiWindow
 
     private void OnPageButtonClick(int index)
     {
+        if ((uint)index >= _pages.Count) return;
         _currentPageIndex = index;
         int groupIndex = GetGroupIndexByPageIndex(index);
         if (groupIndex >= 0)

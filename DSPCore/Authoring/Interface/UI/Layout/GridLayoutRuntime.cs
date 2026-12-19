@@ -108,11 +108,11 @@ internal static class GridLayoutRuntime {
             throw new InvalidOperationException($"{objectName} 的 row/col 不能为负数。");
         }
 
-        if (placement.Row + placement.RowSpan > rowCount) {
+        if (placement.RowSpan > rowCount - placement.Row) {
             throw new InvalidOperationException($"{objectName} 的 rowSpan 超出 Grid 行范围。");
         }
 
-        if (placement.Col + placement.ColSpan > colCount) {
+        if (placement.ColSpan > colCount - placement.Col) {
             throw new InvalidOperationException($"{objectName} 的 colSpan 超出 Grid 列范围。");
         }
     }

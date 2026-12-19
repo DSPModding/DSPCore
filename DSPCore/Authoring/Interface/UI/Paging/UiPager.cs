@@ -64,13 +64,15 @@ public sealed class UiPager
         root = new GameObject(objectName, typeof(RectTransform)).GetComponent<RectTransform>();
         UiRectTransformUtils.NormalizeRectWithTopLeft(root, left, top, parent);
         root.sizeDelta = new Vector2(width, ControlHeight);
-        float labelLeft = (width - LabelWidth) * 0.5f;
-        previous = UiPagingWidgets.CreateButton(root, objectName + "-previous", 0f, 0f, ButtonWidth, ControlHeight,
+        float labelWidth = Mathf.Min(LabelWidth, width * 0.36f);
+        float buttonWidth = Mathf.Min(ButtonWidth, (width - labelWidth) * 0.5f);
+        float labelLeft = (width - labelWidth) * 0.5f;
+        previous = UiPagingWidgets.CreateButton(root, objectName + "-previous", 0f, 0f, buttonWidth, ControlHeight,
             () => Previous());
-        next = UiPagingWidgets.CreateButton(root, objectName + "-next", width - ButtonWidth, 0f, ButtonWidth,
+        next = UiPagingWidgets.CreateButton(root, objectName + "-next", width - buttonWidth, 0f, buttonWidth,
             ControlHeight, () => Next());
         label = UiPageLayout.AddCenteredText(root, string.Empty, UiPageLayout.BodyFontSize, UiTextTone.Body,
-            TextAnchor.MiddleCenter, labelLeft, 0f, LabelWidth, ControlHeight, objectName + "-label");
+            TextAnchor.MiddleCenter, labelLeft, 0f, labelWidth, ControlHeight, objectName + "-label");
         Refresh();
     }
 
@@ -162,13 +164,18 @@ public sealed class UiPager
         DetachWheel();
         wheel = area.gameObject.AddComponent<UiPagingWheel>();
         wheel.Area = area;
-        wheel.OnStep = delta => Step(delta);
+        wheel.OnStep = delta =>
+        {
+            if (root == null) DetachWheel();
+            else if (root.gameObject.activeInHierarchy) Step(delta);
+        };
     }
 
     /// <summary>解除滚轮翻页绑定。Detaches wheel paging.</summary>
     public void DetachWheel()
     {
         if (wheel == null) return;
+        wheel.OnStep = null;
         UnityEngine.Object.Destroy(wheel);
         wheel = null;
     }

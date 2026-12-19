@@ -62,8 +62,15 @@ internal static class PickerRuntime
     private static PickerRequest? activeRecipeRequest;
     private static PickerRequest? activeSignalRequest;
 
+    // ManualBehaviour hides the GameObject after _OnClose returns. Reopening inside
+    // the old callback would lose both the new callback and the new selection.
+    internal static bool ClosingItem, ClosingRecipe;
+    internal static readonly Queue<Action> Reopen = new();
+
     internal static void Reset()
     {
+        Reopen.Clear();
+        ClosingItem = ClosingRecipe = false;
         BaselineMetrics.Clear();
         LayoutMetrics.Clear();
         activeItemRequest = activeRecipeRequest = activeSignalRequest = null;
@@ -72,6 +79,11 @@ internal static class PickerRuntime
 
     internal static void OpenItem(Vector2 position, Action<ItemProto> onReturn, bool showLocked, PickerRequest? request)
     {
+        if (ClosingItem)
+        {
+            Reopen.Enqueue(() => OpenItem(position, onReturn, showLocked, request));
+            return;
+        }
         var picker = UIRoot.instance?.uiGame?.itemPicker;
         if (picker != null && picker.inited && !picker.active)
         {
@@ -83,6 +95,11 @@ internal static class PickerRuntime
 
     internal static void OpenRecipe(Vector2 position, Action<RecipeProto> onReturn, PickerRequest request)
     {
+        if (ClosingRecipe)
+        {
+            Reopen.Enqueue(() => OpenRecipe(position, onReturn, request));
+            return;
+        }
         var picker = UIRoot.instance?.uiGame?.recipePicker;
         if (picker != null && picker.inited && !picker.active) activeRecipeRequest = request;
         UIRecipePicker.Popup(position, onReturn);
@@ -90,6 +107,11 @@ internal static class PickerRuntime
 
     public static void Update()
     {
+        for (int i = Reopen.Count; i > 0 && Reopen.Count > 0; i--)
+        {
+            try { Reopen.Dequeue()(); }
+            catch (Exception ex) { DspCore.Errors.ReportException("DSPCore.Pickers", ex); }
+        }
         PickerSessionRuntime.Tick();
         if (!DspCore.Pickers.HasPending)
         {
@@ -1108,6 +1130,18 @@ internal static class PickerRuntime
 
 internal static class PickerRuntimePatches
 {
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(UIItemPicker), "_OnClose")]
+    private static void BeginItemClose() => PickerRuntime.ClosingItem = true;
+
+    [HarmonyFinalizer]
+    [HarmonyPatch(typeof(UIItemPicker), "_OnClose")]
+    private static void EndItemClose() => PickerRuntime.ClosingItem = false;
+
+    [HarmonyFinalizer]
+    [HarmonyPatch(typeof(UIRecipePicker), "_OnClose")]
+    private static void EndRecipeClose() => PickerRuntime.ClosingRecipe = false;
+
     [HarmonyPostfix]
     [HarmonyPriority(Priority.Last)]
     [HarmonyPatch(typeof(UIItemPicker), "RefreshIcons")]
@@ -1187,6 +1221,7 @@ internal static class PickerRuntimePatches
     [HarmonyPatch(typeof(UIRecipePicker), "_OnClose")]
     private static void CaptureRecipeCancellation(RecipeProto? ___selectedProto, out PickerRequest? __state)
     {
+        PickerRuntime.ClosingRecipe = true;
         __state = ___selectedProto == null ? PickerRuntime.ActiveRecipeRequest : null;
     }
 

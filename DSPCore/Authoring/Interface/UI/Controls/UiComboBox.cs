@@ -15,6 +15,7 @@ namespace DSPCore;
 public class UiComboBox : MonoBehaviour {
     private RectTransform _rectTrans;
     private UIComboBox _comboBox;
+    private bool _refreshingItems;
     public Action<int> OnSelChanged;
 
     private static GameObject _baseObject;
@@ -59,7 +60,7 @@ public class UiComboBox : MonoBehaviour {
         cb._rectTrans = rtrans;
         var box = rtrans.GetComponent<UIComboBox>();
         cb._comboBox = box;
-        box.onItemIndexChange.AddListener(() => { cb.OnSelChanged?.Invoke(box.itemIndex); });
+        box.onItemIndexChange.AddListener(() => { if (!cb._refreshingItems) cb.OnSelChanged?.Invoke(box.itemIndex); });
         cb.UpdateComboBoxPosition();
 
         return cb;
@@ -89,6 +90,11 @@ public class UiComboBox : MonoBehaviour {
         _comboBox.Items = [.. items.Select(s => s.Translate())];
         _comboBox.StartItemIndex = 0;
         _comboBox.DropDownCount = Math.Min(items.Length, 8);
+        int selected = _comboBox.itemIndex;
+        if (selected < 0) return;
+        _refreshingItems = true;
+        try { _comboBox.itemIndex = selected; }
+        finally { _refreshingItems = false; }
     }
 
     internal void SetEditable(bool editable) {

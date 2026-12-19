@@ -38,7 +38,7 @@ public partial class UiWindow
     {
         var descriptor = ResolveOptionDescriptor(option);
         format = OptionRuntime.ResolveFormat(descriptor, format);
-        var slider = UiSlider.CreateSlider(x, y, parent, ResolveIndex(option), valueMapper.Min, valueMapper.Max,
+        var slider = UiSlider.CreateSlider(x, y, parent, SliderIndex(valueMapper, option.Value), valueMapper.Min, valueMapper.Max,
             format, width);
         slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, option.Value));
         ApplyOptionState(descriptor, slider.gameObject, slider.SetEnable);
@@ -49,8 +49,7 @@ public partial class UiWindow
             updating = true;
             try
             {
-                var index = ResolveIndex(option);
-                slider.Value = index;
+                slider.slider.SetValueWithoutNotify(SliderIndex(valueMapper, value));
                 slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, value));
                 onChanged?.Invoke(value);
             }
@@ -70,8 +69,9 @@ public partial class UiWindow
                 var index = Mathf.RoundToInt(slider.Value);
                 var next = SnapOptionStep(descriptor, valueMapper, valueMapper.IndexToValue(index));
                 option.Value = next;
-                slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, next));
-                onChanged?.Invoke(next);
+                slider.slider.SetValueWithoutNotify(SliderIndex(valueMapper, option.Value));
+                slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, option.Value));
+                onChanged?.Invoke(option.Value);
             }
             finally
             {
@@ -87,16 +87,6 @@ public partial class UiWindow
         }
 
         return slider;
-
-        int ResolveIndex(OptionEntry<T> opt)
-        {
-            var index = valueMapper.ValueToIndex(opt.Value);
-            if (index >= 0 || index >= valueMapper.Min) return index;
-            index = ~index;
-            index = Math.Max(valueMapper.Min, Math.Min(valueMapper.Max, index));
-            opt.Value = valueMapper.IndexToValue(index);
-            return index;
-        }
     }
 
     /// <summary>
@@ -118,7 +108,7 @@ public partial class UiWindow
     {
         var descriptor = ResolveOptionDescriptor(option);
         format = OptionRuntime.ResolveFormat(descriptor, format);
-        var slider = UiSideSlider.CreateSlider(x, y, parent, ResolveIndex(option), valueMapper.Min, valueMapper.Max,
+        var slider = UiSideSlider.CreateSlider(x, y, parent, SliderIndex(valueMapper, option.Value), valueMapper.Min, valueMapper.Max,
             format, width, textWidth);
         slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, option.Value));
         ApplyOptionState(descriptor, slider.gameObject, slider.SetEnable);
@@ -129,8 +119,7 @@ public partial class UiWindow
             updating = true;
             try
             {
-                var index = ResolveIndex(option);
-                slider.Value = index;
+                slider.slider.SetValueWithoutNotify(SliderIndex(valueMapper, value));
                 slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, value));
                 onChanged?.Invoke(value);
             }
@@ -150,8 +139,9 @@ public partial class UiWindow
                 var index = Mathf.RoundToInt(slider.Value);
                 var next = SnapOptionStep(descriptor, valueMapper, valueMapper.IndexToValue(index));
                 option.Value = next;
-                slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, next));
-                onChanged?.Invoke(next);
+                slider.slider.SetValueWithoutNotify(SliderIndex(valueMapper, option.Value));
+                slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, option.Value));
+                onChanged?.Invoke(option.Value);
             }
             finally
             {
@@ -167,16 +157,6 @@ public partial class UiWindow
         }
 
         return slider;
-
-        int ResolveIndex(OptionEntry<T> opt)
-        {
-            var index = valueMapper.ValueToIndex(opt.Value);
-            if (index >= 0 || index >= valueMapper.Min) return index;
-            index = ~index;
-            index = Math.Max(valueMapper.Min, Math.Min(valueMapper.Max, index));
-            opt.Value = valueMapper.IndexToValue(index);
-            return index;
-        }
     }
 
     /// <summary>

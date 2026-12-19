@@ -104,14 +104,12 @@ public abstract class UiDualNavWindow : UiWindow
     {
         private const float DragThresholdPixels = 5f;
         private RectTransform windowRect;
-        private UiDualNavWindow owner;
         private bool pointerDown;
         private bool dragTriggered;
 
-        public void Init(RectTransform window, UiDualNavWindow host)
+        public void Init(RectTransform window)
         {
             windowRect = window;
-            owner = host;
             pointerDown = false;
             dragTriggered = false;
         }
@@ -137,7 +135,7 @@ public abstract class UiDualNavWindow : UiWindow
                 if (sqrDist >= DragThresholdPixels * DragThresholdPixels)
                 {
                     dragTriggered = true;
-                    owner?.MarkTopCategoryDragTriggered();
+                    eventData.eligibleForClick = false;
                 }
             }
 
@@ -176,7 +174,7 @@ public abstract class UiDualNavWindow : UiWindow
     private ButtonPose nativeTopCategoryTemplatePose;
     private bool hasNativeTopCategoryTemplatePose;
     private float nativeHorizontalTabOriginalHeight;
-    private bool suppressTopCategoryClickOnce;
+    private readonly Dictionary<(string Category, string Page), RectTransform> pageRoots = new();
 
     /// <summary>内容深色底板宽度（默认 1102）。Dark canvas width inside the dual-navigation window (default 1102).</summary>
     protected virtual float ContentAreaWidth => 1102f;
@@ -367,6 +365,7 @@ public abstract class UiDualNavWindow : UiWindow
             if (pair.Key != null) pair.Key.onClick -= pair.Value;
         }
         uiButtonClickHandlers.Clear();
+        pageRoots.Clear();
         nativeHorizontalButtonSlots.Clear();
         nativeVerticalButtonSlots.Clear();
         nativeLeftSubpageButtonSlots.Clear();
@@ -550,7 +549,13 @@ public abstract class UiDualNavWindow : UiWindow
     private void ConfigureTopCategoryButtons()
     {
         var categories = GetCategories() ?? Array.Empty<UiDualNavCategory>();
-        if (categories.Count == 0) return;
+        if (categories.Count == 0)
+        {
+            foreach (var button in topCategoryButtons) if (button != null) button.gameObject.SetActive(false);
+            selectedTopCategoryIndex = -1;
+            RefreshLeftSubpages();
+            return;
+        }
 
         foreach (var slot in nativeHorizontalButtonSlots) slot?.gameObject.SetActive(false);
         EnsureTopCategoryButtonCapacity(categories.Count);
@@ -602,12 +607,6 @@ public abstract class UiDualNavWindow : UiWindow
 
     private void OnTopCategoryClick(int index)
     {
-        if (suppressTopCategoryClickOnce)
-        {
-            suppressTopCategoryClickOnce = false;
-            return;
-        }
-
         var categories = GetCategories() ?? Array.Empty<UiDualNavCategory>();
         if (index < 0 || index >= categories.Count) return;
 
@@ -729,17 +728,19 @@ public abstract class UiDualNavWindow : UiWindow
         currentPage = page;
 
         string contentName = $"stat-content-{page.CategoryName}-{page.SubpageName}";
-        Transform existing = contentRootContainer.Find(contentName);
+        var key = (page.CategoryName, page.SubpageName);
+        pageRoots.TryGetValue(key, out var existing);
         RectTransform designRoot;
         if (existing == null)
         {
             currentPageContent = CreateContainerRect(contentName, contentRootContainer, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.one);
             designRoot = GetOrCreateDesignRoot(currentPageContent);
             page.Build(this, designRoot);
+            pageRoots[key] = currentPageContent;
         }
         else
         {
-            currentPageContent = existing as RectTransform;
+            currentPageContent = existing;
             designRoot = GetOrCreateDesignRoot(currentPageContent);
         }
 
@@ -819,10 +820,8 @@ public abstract class UiDualNavWindow : UiWindow
     {
         if (button == null || windowTrans == null) return;
         DragWindowForwarder forwarder = button.GetComponent<DragWindowForwarder>() ?? button.gameObject.AddComponent<DragWindowForwarder>();
-        forwarder.Init(windowTrans, this);
+        forwarder.Init(windowTrans);
     }
-
-    private void MarkTopCategoryDragTriggered() => suppressTopCategoryClickOnce = true;
 
     private void ApplyTopCategoryTemplateStyle(UIButton targetButton)
     {

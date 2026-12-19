@@ -124,7 +124,7 @@ public sealed class UiPagedSlot
     public void SetProgress(float value, Color? tint = null)
     {
         UiPagingWidgets.SetActive(Progress.gameObject, true);
-        if (tint.HasValue) Progress.SetFillColor(tint.Value);
+        Progress.SetFillColor(tint ?? UiPageLayout.ProgressFillColor);
         Progress.SetProgress(value);
     }
 

@@ -303,8 +303,10 @@ public partial class UiWindow : ManualBehaviour {
         private readonly T[] _values;
 
         public ArrayMapper(T[] values) {
-            Array.Sort(values);
-            _values = values;
+            if (values == null) throw new ArgumentNullException(nameof(values));
+            if (values.Length == 0) throw new ArgumentException("Provide at least one slider value.", nameof(values));
+            _values = (T[])values.Clone();
+            Array.Sort(_values);
         }
 
         public override int Min => 0;
@@ -343,9 +345,15 @@ public partial class UiWindow : ManualBehaviour {
         return slider;
     }
 
+    private static int SliderIndex<T>(ValueMapper<T> mapper, T value) {
+        int index = mapper.ValueToIndex(value);
+        if (mapper is ArrayMapper<T> && index < 0) index = ~index;
+        return Math.Max(mapper.Min, Math.Min(mapper.Max, index));
+    }
+
     public UiSlider AddSlider<T>(float x, float y, RectTransform parent, ConfigEntry<T> config,
         ValueMapper<T> valueMapper, string format = "G", float width = 0f) {
-        var slider = UiSlider.CreateSlider(x, y, parent, OnConfigValueChanged(config), valueMapper.Min, valueMapper.Max,
+        var slider = UiSlider.CreateSlider(x, y, parent, SliderIndex(valueMapper, config.Value), valueMapper.Min, valueMapper.Max,
             format, width);
         slider.SetLabelText(valueMapper.FormatValue(format, config.Value));
         config.SettingChanged += SettingsChanged;
@@ -365,24 +373,14 @@ public partial class UiWindow : ManualBehaviour {
         return slider;
 
         void SettingsChanged(object o, EventArgs a) {
-            var index = OnConfigValueChanged(config);
-            slider.Value = index;
+            slider.slider.SetValueWithoutNotify(SliderIndex(valueMapper, config.Value));
             slider.SetLabelText(valueMapper.FormatValue(format, config.Value));
-        }
-
-        int OnConfigValueChanged(ConfigEntry<T> conf) {
-            var index = valueMapper.ValueToIndex(conf.Value);
-            if (index >= 0 || index >= valueMapper.Min) return index;
-            index = ~index;
-            index = Math.Max(0, Math.Min(valueMapper.Max, index));
-            conf.Value = valueMapper.IndexToValue(index);
-            return index;
         }
     }
 
     public UiSideSlider AddSideSlider<T>(float x, float y, RectTransform parent, ConfigEntry<T> config,
         ValueMapper<T> valueMapper, string format = "G", float width = 0f, float textWidth = 0f) {
-        var slider = UiSideSlider.CreateSlider(x, y, parent, OnConfigValueChanged(config), valueMapper.Min,
+        var slider = UiSideSlider.CreateSlider(x, y, parent, SliderIndex(valueMapper, config.Value), valueMapper.Min,
             valueMapper.Max, format, width, textWidth);
         slider.SetLabelText(valueMapper.FormatValue(format, config.Value));
         config.SettingChanged += SettingsChanged;
@@ -402,18 +400,8 @@ public partial class UiWindow : ManualBehaviour {
         return slider;
 
         void SettingsChanged(object o, EventArgs a) {
-            var index = OnConfigValueChanged(config);
-            slider.Value = index;
+            slider.slider.SetValueWithoutNotify(SliderIndex(valueMapper, config.Value));
             slider.SetLabelText(valueMapper.FormatValue(format, config.Value));
-        }
-
-        int OnConfigValueChanged(ConfigEntry<T> conf) {
-            var index = valueMapper.ValueToIndex(conf.Value);
-            if (index >= 0 || index >= valueMapper.Min) return index;
-            index = ~index;
-            index = Math.Max(0, Math.Min(valueMapper.Max, index));
-            conf.Value = valueMapper.IndexToValue(index);
-            return index;
         }
     }
 

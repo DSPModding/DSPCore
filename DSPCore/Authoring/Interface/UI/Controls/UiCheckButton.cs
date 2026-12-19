@@ -197,6 +197,10 @@ public class UiCheckButton : MonoBehaviour {
     }
 
     public void SetIcon(Sprite sprite = null) {
+        if (icon == null) {
+            if (sprite != null) WithIcon(sprite);
+            return;
+        }
         icon.sprite = sprite;
         icon.gameObject.SetActive(sprite != null);
     }
