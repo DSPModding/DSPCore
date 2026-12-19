@@ -20,6 +20,7 @@
    - Smooth pan & zoom canvas using authentic DSP coordinates (`X` right, `Y` up) with configurable snap-to-grid steps (`1.0 / 0.5 / 2.0 / Off`).
    - Supports single drag, `Ctrl/Shift + Click` multi-select, `Shift + Drag` box marquee selection, and full `Ctrl+Z` / `Ctrl+Y` Undo/Redo.
    - **Visual Prerequisite Wiring**: drag from a node's right output port to another node to add an explicit `PreTechs` edge (solid cyan); toggle wiring mode or hold `Shift` while wiring to add an implicit `PreTechsImplicit` edge (dashed amber). Click any edge and press `Delete` to remove it.
+   - Uncheck **显示隐式连线** (Show implicit links) to hide dashed lines. Implicit prerequisites remain editable in the inspector and are still validated and exported.
    - **Live Graph Validator Bar**: detects **circular dependencies**, **same-page coordinate overlaps**, **missing prerequisite IDs**, and **modified vanilla techs** in real time; click any issue to jump straight to the node.
 4. **Signal Icons Preview**:
    - Displays a read-only preview of loaded `signals` entries and reserves the workspace for Stage 4 signal grid editing.

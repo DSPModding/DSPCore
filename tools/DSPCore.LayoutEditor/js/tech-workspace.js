@@ -52,6 +52,7 @@
                 '<button class="dim-btn" data-page="1">升级页 (Upgrades)</button>' +
               '</div>' +
               '<div class="divider-v"></div>' +
+              '<label class="inline-label"><input type="checkbox" data-role="show-implicit" checked>显示隐式连线</label>' +
               '<button class="btn btn-sm" data-action="toggle-wire-mode" title="切换连线类型，拖拽连线时按住 Shift 也可临时切为隐式前置">' +
                 '<span data-role="wire-mode-label">连线: 显式前置 PreTechs</span>' +
               '</button>' +
@@ -135,6 +136,7 @@
       marquee: this.container.querySelector('[data-role="marquee"]'),
       hudCoords: this.container.querySelector('[data-role="hud-coords"]'),
       zoomLabel: this.container.querySelector('[data-role="zoom-label"]'),
+      showImplicit: this.container.querySelector('[data-role="show-implicit"]'),
       wireModeLabel: this.container.querySelector('[data-role="wire-mode-label"]'),
       btnDelEdge: this.container.querySelector('[data-role="btn-del-edge"]'),
       snapStep: this.container.querySelector('[data-role="snap-step"]'),
@@ -168,6 +170,15 @@
 
   TechWorkspace.prototype._bindEvents = function () {
     var self = this;
+
+    this.el.showImplicit.addEventListener('change', function () {
+      if (!self.el.showImplicit.checked && self.selectedEdge && self.selectedEdge.implicit) {
+        self.selectedEdge = null;
+        self._updateWireModeUI();
+        self._renderInspector();
+      }
+      self._renderEdges();
+    });
 
     // Toolbar clicks
     this.container.querySelector('.tech-toolbar').addEventListener('click', function (ev) {
@@ -1043,7 +1054,7 @@
       };
 
       drawLinks(toTech.preTechs, false);
-      drawLinks(toTech.preTechsImplicit, true);
+      if (self.el.showImplicit.checked) drawLinks(toTech.preTechsImplicit, true);
     });
 
     this.el.edgesGroup.innerHTML = svgHtml;
