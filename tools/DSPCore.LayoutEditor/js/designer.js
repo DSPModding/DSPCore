@@ -79,8 +79,8 @@
       });
       el('#ui-props').onchange = e => this.change(e.target);
       el('#ui-view').onpointerdown = e => this.startDrag(e);
-      this.load({format,panels:[{owner:'com.example.mod',id:'production',nodes:[node('window','$',''),
-        {...node('label','title','$'),x:16,y:8,text:'生产设置',font:20},
+      this.load({format,panels:[{owner:'com.example.mod',id:'production',nodes:[
+        {...node('window','$',''),text:'生产设置',fields:['rect','text']},
         {...node('input','rate','$'),x:224,y:104,placeholder:'生产倍率'},
         {...node('button','apply','$'),x:224,y:304,text:'应用设置'}]}]},false);
     }
@@ -160,7 +160,7 @@
       if (new Blob([json]).size > 8388608) return this.toast('面板 JSON 超过 8 MiB，请拆分','error');
       if (!cs) return download('ui-layout.json',json);
       const literal = json.replace(/"/g,'""');
-      download('ApplyUiLayout.cs',`// Paste inside your plugin class. Call after creating the window.\nstatic void ApplyUiLayout(DSPCore.UiWindow window)\n{\n    DSPCore.UiLayouts.ApplyLayout(window, @"${literal}");\n}\n`);
+      download('ApplyUiLayout.cs',`// Call UiLayoutOverrides.ApplyUiLayout(window) after creating the window.\ninternal static class UiLayoutOverrides\n{\n    internal static System.Collections.Generic.IReadOnlyDictionary<string, UnityEngine.RectTransform> ApplyUiLayout(DSPCore.UiWindow window)\n        => DSPCore.UiLayouts.ApplyLayout(window, @"${literal}");\n}\n`);
     }
     action(action) {
       if (action === 'load') return document.getElementById('btnLoadSnapshot').click();
