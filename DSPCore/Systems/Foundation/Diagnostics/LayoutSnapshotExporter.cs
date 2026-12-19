@@ -38,10 +38,10 @@ internal static class LayoutSnapshotExporter
             return;
         }
 
-        exportedThisSession = true;
         try
         {
             ExportNow();
+            exportedThisSession = true;
         }
         catch (Exception ex)
         {
@@ -55,6 +55,7 @@ internal static class LayoutSnapshotExporter
         try
         {
             hasAtlas = ExportNow();
+            exportedThisSession = true;
         }
         catch (Exception ex)
         {

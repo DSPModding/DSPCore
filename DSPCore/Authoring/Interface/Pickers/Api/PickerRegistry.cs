@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace DSPCore;
@@ -8,6 +9,7 @@ namespace DSPCore;
 /// </summary>
 public sealed class PickerRegistry
 {
+    private readonly object syncRoot = new();
     private readonly List<PickerRequest> requests = new();
 
     /// <summary>
@@ -17,7 +19,15 @@ public sealed class PickerRegistry
     /// <param name="request">选择器请求。Picker request.</param>
     public void Enqueue(PickerRequest request)
     {
-        requests.Add(request);
+        if (request == null)
+        {
+            throw new ArgumentNullException(nameof(request));
+        }
+
+        lock (syncRoot)
+        {
+            requests.Add(request);
+        }
     }
 
     /// <summary>
@@ -27,20 +37,35 @@ public sealed class PickerRegistry
     /// <returns>选择器请求快照。Snapshot of picker requests.</returns>
     public IReadOnlyList<PickerRequest> GetAll()
     {
-        return requests.ToArray();
+        lock (syncRoot)
+        {
+            return requests.ToArray();
+        }
     }
 
-    internal bool HasPending => requests.Count > 0;
+    internal bool HasPending
+    {
+        get
+        {
+            lock (syncRoot)
+            {
+                return requests.Count > 0;
+            }
+        }
+    }
 
     internal IReadOnlyList<PickerRequest> ConsumeAll()
     {
-        if (requests.Count == 0)
+        lock (syncRoot)
         {
-            return System.Array.Empty<PickerRequest>();
-        }
+            if (requests.Count == 0)
+            {
+                return Array.Empty<PickerRequest>();
+            }
 
-        var snapshot = requests.ToArray();
-        requests.Clear();
-        return snapshot;
+            var snapshot = requests.ToArray();
+            requests.Clear();
+            return snapshot;
+        }
     }
 }

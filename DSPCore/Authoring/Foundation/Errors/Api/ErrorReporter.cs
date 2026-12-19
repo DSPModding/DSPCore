@@ -20,6 +20,11 @@ public sealed class ErrorReporter
     /// <param name="report">错误报告。Error report.</param>
     public void Report(ErrorReport report)
     {
+        if (report == null)
+        {
+            throw new ArgumentNullException(nameof(report));
+        }
+
         lock (syncRoot)
         {
             if (reports.Count >= MaxRetainedReports)
@@ -70,6 +75,11 @@ public sealed class ErrorReporter
     /// <returns>创建的错误报告。Created error report.</returns>
     public ErrorReport ReportException(string ownerModGuid, Exception exception, ErrorDiagnosticContext? context)
     {
+        if (exception == null)
+        {
+            throw new ArgumentNullException(nameof(exception));
+        }
+
         return Report(ownerModGuid, exception.GetType().FullName ?? exception.GetType().Name, exception.Message, exception.ToString(), context);
     }
 

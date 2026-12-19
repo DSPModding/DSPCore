@@ -223,6 +223,10 @@ internal static partial class Program
         Run("Handshake queue isolation, transport availability and long-version matching", HandshakeTransportRegressionTests);
         Run("Proliferator and stack restoration boundaries", ProliferatorStackBoundaryTests.Run);
 
+        Run("Foundation registry ownership and retries", FoundationRegistryBoundaryTests.Run);
+        Run("Stellar mapping input validation and readable mesh guard", StellarMappingValidationTests);
+        Run("Galaxy lifecycle null stars, reentry and save counts", GalaxyLifecycleBoundaryTests);
+
         if (Failures.Count == 0)
         {
             Console.WriteLine("DSPCore logic tests passed.");

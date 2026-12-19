@@ -50,6 +50,8 @@ o.pos = mul(UNITY_MATRIX_VP, float4(worldPos, 1.0));
 
 使用 `_VertaBuffer` 的材质会覆盖 CPU 写入的顶点。若模型要固定在展开状态，趁 `buffer.data` 仍在内存时用 `BakeVertaFrame(sourceMesh, buffer, buffer.frameCount - 1)` 烘焙末帧，再用 `CloneMaterialWithoutVertaAnim` 关闭材质副本的 `_ENABLE_ANIM`。帧号从 0 开始，顶点数须匹配。数组重载按 `frameStride` 和 `vertexSize` 读取位置、可用的法线与切线，颜色沿用网格。调用方负责销毁烘焙副本和材质副本。见[使用场景](Examples/StellarVirtualMapping.md)和[代码](Examples/StellarVirtualMappingExample.cs)。
 
+虚拟映射接口会校验输入：`TransformVertices` 要求源和目标数组非空且各顶点通道长度一致；`NeedsVirtualMapping` 要求中心距离与包围半径为有限非负数；`CreateOversizedBoundsClone` 要求半边长是有限正数且不会溢出包围盒尺寸；`BakeVertaFrame(sourceMesh, ...)` 要求源网格可读。无效输入会抛出 `ArgumentNullException`、`ArgumentException` 或 `ArgumentOutOfRangeException`。
+
 ## 编辑器面板事件、功率栏标题覆写与跨模组接收器调整
 
 - 监听戴森球编辑器恒星切换或面板显隐时，优先订阅静态事件 `MegaStructures.OnEditorStarChanged`（每次变化只触发一次）；描述符上的 `OnEditorStarChanged` 仍保留兼容但会按描述符逐个触发。

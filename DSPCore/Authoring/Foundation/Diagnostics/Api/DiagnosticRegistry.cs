@@ -10,6 +10,7 @@ namespace DSPCore;
 /// </summary>
 public sealed class DiagnosticRegistry
 {
+    private readonly object syncRoot = new();
     private readonly List<(ExclusiveDomainClaim Claim, bool Exclusive)> declarations = new();
     private readonly List<VanillaMutationConflict> mutations = new();
     private IReadOnlyList<HarmonyPatchCollision> collisions = Array.Empty<HarmonyPatchCollision>();
@@ -28,20 +29,28 @@ public sealed class DiagnosticRegistry
         if (string.IsNullOrWhiteSpace(ownerModGuid)) throw new ArgumentException("A mod GUID is required.", nameof(ownerModGuid));
         if (string.IsNullOrWhiteSpace(domainId)) throw new ArgumentException("A domain ID is required.", nameof(domainId));
         string owner = ownerModGuid.Trim(), domain = domainId.Trim();
-        int index = declarations.FindIndex(d => IdComparer.Equals(d.Claim.DomainId, domain) && IdComparer.Equals(d.Claim.OwnerModGuid, owner));
-        var previous = index < 0 ? null : declarations[index].Claim;
-        var compatible = (previous?.CompatibleModGuids ?? Array.Empty<string>())
-            .Concat(compatibleModGuids ?? Array.Empty<string>()).Where(id => !string.IsNullOrWhiteSpace(id))
-            .Select(id => id.Trim()).Where(id => !IdComparer.Equals(id, owner)).Distinct(IdComparer).ToArray();
-        var claim = new ExclusiveDomainClaim(previous?.DomainId ?? domain, previous?.OwnerModGuid ?? owner,
-            string.IsNullOrWhiteSpace(reason) ? previous?.Reason : reason!.Trim(), Array.AsReadOnly(compatible));
-        if (index < 0) declarations.Add((claim, exclusive));
-        else declarations[index] = (claim, exclusive || declarations[index].Exclusive);
+        lock (syncRoot)
+        {
+            int index = declarations.FindIndex(d => IdComparer.Equals(d.Claim.DomainId, domain) && IdComparer.Equals(d.Claim.OwnerModGuid, owner));
+            var previous = index < 0 ? null : declarations[index].Claim;
+            var compatible = (previous?.CompatibleModGuids ?? Array.Empty<string>())
+                .Concat(compatibleModGuids ?? Array.Empty<string>()).Where(id => !string.IsNullOrWhiteSpace(id))
+                .Select(id => id.Trim()).Where(id => !IdComparer.Equals(id, owner)).Distinct(IdComparer).ToArray();
+            var claim = new ExclusiveDomainClaim(previous?.DomainId ?? domain, previous?.OwnerModGuid ?? owner,
+                string.IsNullOrWhiteSpace(reason) ? previous?.Reason : reason!.Trim(), Array.AsReadOnly(compatible));
+            if (index < 0) declarations.Add((claim, exclusive));
+            else declarations[index] = (claim, exclusive || declarations[index].Exclusive);
+        }
     }
 
     /// <summary>获取独占域声明快照。Gets a snapshot of exclusive domain claims.</summary>
-    public IReadOnlyList<ExclusiveDomainClaim> GetExclusiveDomainClaims() =>
-        declarations.Where(d => d.Exclusive).Select(d => d.Claim).ToArray();
+    public IReadOnlyList<ExclusiveDomainClaim> GetExclusiveDomainClaims()
+    {
+        lock (syncRoot)
+        {
+            return declarations.Where(d => d.Exclusive).Select(d => d.Claim).ToArray();
+        }
+    }
 
     /// <summary>列出同域内双方都未声明兼容的模组对。Lists pairs in the same domain where neither mod declared compatibility.</summary>
     public IReadOnlyList<ExclusiveDomainConflict> GetExclusiveDomainConflicts()
@@ -65,35 +74,60 @@ public sealed class DiagnosticRegistry
 
     internal bool AreCompatible(string first, string second)
     {
-        foreach (var (claim, _) in declarations)
+        lock (syncRoot)
         {
-            if (IdComparer.Equals(claim.OwnerModGuid, first) && claim.CompatibleModGuids.Contains(second, IdComparer)) return true;
-            if (IdComparer.Equals(claim.OwnerModGuid, second) && claim.CompatibleModGuids.Contains(first, IdComparer)) return true;
+            foreach (var (claim, _) in declarations)
+            {
+                if (IdComparer.Equals(claim.OwnerModGuid, first) && claim.CompatibleModGuids.Contains(second, IdComparer)) return true;
+                if (IdComparer.Equals(claim.OwnerModGuid, second) && claim.CompatibleModGuids.Contains(first, IdComparer)) return true;
+            }
+            return false;
         }
-        return false;
     }
 
     /// <summary>获取加载期间的原版字段写入冲突。Gets vanilla field write conflicts observed during loading.</summary>
-    public IReadOnlyList<VanillaMutationConflict> GetVanillaMutationConflicts() => mutations.ToArray();
+    public IReadOnlyList<VanillaMutationConflict> GetVanillaMutationConflicts()
+    {
+        lock (syncRoot)
+        {
+            return mutations.ToArray();
+        }
+    }
 
     internal void RecordVanillaMutation(VanillaMutationConflict conflict)
     {
-        mutations.Add(conflict);
+        lock (syncRoot)
+        {
+            mutations.Add(conflict);
+        }
+
         Warn(conflict.SecondModGuid, "proto.vanilla.writeConflict",
             $"{conflict.FirstModGuid} ({conflict.FirstPhase}) and {conflict.SecondModGuid} ({conflict.SecondPhase}) changed the same vanilla field.",
             $"{conflict.ProtoKind} {conflict.ProtoId}.{conflict.FieldName}");
     }
-
     /// <summary>获取加载后扫描到的 Harmony 补丁冲突。Gets Harmony patch collisions found after loading.</summary>
-    public IReadOnlyList<HarmonyPatchCollision> GetHarmonyPatchCollisions() => collisions;
+    public IReadOnlyList<HarmonyPatchCollision> GetHarmonyPatchCollisions()
+    {
+        lock (syncRoot)
+        {
+            return collisions;
+        }
+    }
 
-    internal void SetHarmonyPatchCollisions(IReadOnlyList<HarmonyPatchCollision> results) =>
-        collisions = Array.AsReadOnly(results.ToArray());
+    internal void SetHarmonyPatchCollisions(IReadOnlyList<HarmonyPatchCollision> results)
+    {
+        var snapshot = Array.AsReadOnly(results.ToArray());
+        lock (syncRoot)
+        {
+            collisions = snapshot;
+        }
+    }
 
     private readonly List<DiagnosticIssue> manualIssues = new();
     private IReadOnlyList<DiagnosticIssue> builtInIssues = Array.Empty<DiagnosticIssue>();
     private IReadOnlyList<DiagnosticIssue> proliferatorIssues = Array.Empty<DiagnosticIssue>();
-    private List<DiagnosticIssue>? currentBuiltInIssues;
+    [ThreadStatic] private static DiagnosticRegistry? activeBuiltInRegistry;
+    [ThreadStatic] private static List<DiagnosticIssue>? currentBuiltInIssues;
 
     /// <summary>
     /// 记录一个诊断项。
@@ -102,13 +136,21 @@ public sealed class DiagnosticRegistry
     /// <param name="issue">诊断项。Diagnostic issue.</param>
     public void Report(DiagnosticIssue issue)
     {
-        if (currentBuiltInIssues != null)
+        if (issue == null)
+        {
+            throw new ArgumentNullException(nameof(issue));
+        }
+
+        if (ReferenceEquals(activeBuiltInRegistry, this) && currentBuiltInIssues != null)
         {
             currentBuiltInIssues.Add(issue);
             return;
         }
 
-        manualIssues.Add(issue);
+        lock (syncRoot)
+        {
+            manualIssues.Add(issue);
+        }
     }
 
     /// <summary>
@@ -158,13 +200,21 @@ public sealed class DiagnosticRegistry
     public IReadOnlyList<DiagnosticIssue> RunBuiltInChecks()
     {
         var nextBuiltInIssues = new List<DiagnosticIssue>();
+        var previousIssues = currentBuiltInIssues;
+        var previousRegistry = activeBuiltInRegistry;
         currentBuiltInIssues = nextBuiltInIssues;
+        activeBuiltInRegistry = this;
         try
         {
             foreach (var pair in GetExclusiveDomainConflicts())
                 Error(pair.First.OwnerModGuid, "mod.conflict.exclusiveDomain",
                     $"{pair.First.Describe()} and {pair.Second.Describe()} claim the same exclusive domain.", pair.DomainId);
-            foreach (var collision in collisions)
+            IReadOnlyList<HarmonyPatchCollision> collisionSnapshot;
+            lock (syncRoot)
+            {
+                collisionSnapshot = collisions;
+            }
+            foreach (var collision in collisionSnapshot)
                 Info(DSPCorePlugin.PluginGuid, "harmony.patch.collision", string.Join(", ", collision.Owners), collision.TargetMethod);
             CheckProtoIds();
             CheckGridIndexes();
@@ -174,10 +224,14 @@ public sealed class DiagnosticRegistry
         }
         finally
         {
-            currentBuiltInIssues = null;
+            currentBuiltInIssues = previousIssues;
+            activeBuiltInRegistry = previousRegistry;
         }
 
-        builtInIssues = nextBuiltInIssues.ToArray();
+        lock (syncRoot)
+        {
+            builtInIssues = nextBuiltInIssues.ToArray();
+        }
         return GetIssues();
     }
 
@@ -188,12 +242,19 @@ public sealed class DiagnosticRegistry
     /// <returns>诊断项快照。Diagnostic issue snapshot.</returns>
     public IReadOnlyList<DiagnosticIssue> GetIssues()
     {
-        return manualIssues.Concat(builtInIssues).Concat(proliferatorIssues).ToArray();
+        lock (syncRoot)
+        {
+            return manualIssues.Concat(builtInIssues).Concat(proliferatorIssues).ToArray();
+        }
     }
 
     internal void SetProliferatorIssues(IReadOnlyList<DiagnosticIssue> issues)
     {
-        proliferatorIssues = issues;
+        var snapshot = issues == null ? Array.Empty<DiagnosticIssue>() : issues.ToArray();
+        lock (syncRoot)
+        {
+            proliferatorIssues = Array.AsReadOnly(snapshot);
+        }
     }
 
     private void CheckProtoIds()

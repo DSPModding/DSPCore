@@ -50,6 +50,8 @@ For a shader without virtual mapping, create one `VirtualMappedMesh` per indepen
 
 A shader using `_VertaBuffer` can overwrite CPU positions. To freeze the expanded pose, call `BakeVertaFrame(sourceMesh, buffer, buffer.frameCount - 1)` while `buffer.data` is available. Use `CloneMaterialWithoutVertaAnim` to disable `_ENABLE_ANIM` on a material clone. Frames are zero-based and vertex counts must match. The array overload uses `frameStride` and `vertexSize` to extract positions and available normals and tangents. Colors stay on the mesh. Destroy both the baked mesh and the cloned material when finished. See the [scenario](Examples/StellarVirtualMapping.md) and [code](Examples/StellarVirtualMappingExample.cs).
 
+The virtual mapping API validates its inputs: `TransformVertices` requires non-null source and destination arrays with matching vertex-channel lengths; `NeedsVirtualMapping` requires finite non-negative center distance and bounding radius; `CreateOversizedBoundsClone` requires a finite positive extent whose doubled bounds size does not overflow; `BakeVertaFrame(sourceMesh, ...)` requires a readable source mesh. Invalid input throws `ArgumentNullException`, `ArgumentException`, or `ArgumentOutOfRangeException`.
+
 ## Editor events, power-panel label overrides, and cross-mod receiver updates
 
 - Prefer subscribing to the static event `MegaStructures.OnEditorStarChanged` to handle Dyson editor star/visibility changes once per transition; per-descriptor `OnEditorStarChanged` remains for compatibility and invokes for every descriptor.

@@ -57,8 +57,8 @@ Errors.CopyDiagnosticText(ex.ToString(), context);
 
 ## 调用后 DSPCore 会怎么处理
 
-- `Report(...)` 会把报告追加到内存列表；参数短入口会先创建 `ErrorReport`。
-- `ReportException(...)` 会用异常类型、消息、堆栈和可选上下文创建 `ErrorReport` 并追加。
+- `Report(...)` 会把报告追加到内存列表；参数短入口会先创建 `ErrorReport`。传入 null 报告会抛出 `ArgumentNullException`，不会写入空报告。
+- `ReportException(...)` 会用异常类型、消息、堆栈和可选上下文创建 `ErrorReport` 并追加；传入 null 异常会抛出 `ArgumentNullException`。
 - `GetReports()` 返回当前报告快照。
 - `BuildDiagnosticText(...)` 返回诊断文本；最近错误报告会展示报告自带的上下文；传入 `ErrorDiagnosticContext` 时还会追加本次复制的明确星球/实体上下文；`CopyDiagnosticText(...)` 会同时写入系统剪贴板并返回同一份文本。
 - Unity 日志线程收到 error / exception / assert 时，DSPCore 会以 `UnityLog` 归属记录报告。

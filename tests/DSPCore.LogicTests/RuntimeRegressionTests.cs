@@ -171,8 +171,12 @@ internal static partial class Program
         var path = IconAssetPaths.Embedded(typeof(Program).Assembly, "DSPCore.LogicTests.Fixtures.embedded-icon.bytes");
         Icons.Register(new IconDescriptor("a", "owner", path));
         True(IconRuntime.ResolveSprite(b) != null, "replacement repairs fallback chain");
-        Icons.Register(new IconDescriptor("a", "other", ""));
-        True(IconRuntime.ResolveSprite(b) == null, "replacement cannot reuse previous owner's sprite");
+        Reject<InvalidOperationException>(() => Icons.Register(new IconDescriptor("a", "other", "")));
+        var retained = Icons.GetAll().Single(icon => icon.Id == "a");
+        True(retained.OwnerModGuid == "owner" && retained.AssetPath == path, "cross-mod icon overwrite keeps the original owner descriptor");
+        True(IconRuntime.ResolveSprite(b) != null, "rejected cross-mod overwrite keeps the existing fallback chain");
+        Icons.Register(new IconDescriptor("a", "owner", ""));
+        True(IconRuntime.ResolveSprite(b) == null, "same-owner replacement cannot reuse the previous sprite");
     }
 
     private static void KeyCapacityTargets()

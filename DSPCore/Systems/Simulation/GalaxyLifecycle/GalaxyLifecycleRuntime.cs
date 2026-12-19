@@ -22,6 +22,7 @@ internal static class GalaxyLifecycleRuntime
     private static volatile CoreGalaxySystem[] galaxyUpdateSnapshot = Array.Empty<CoreGalaxySystem>();
     private static volatile CoreStarSystem[] starUpdateSnapshot = Array.Empty<CoreStarSystem>();
     private static GalaxyData? ensuredGalaxy;
+    private static GalaxyData? stateGalaxy;
     private static int ensuredGalaxyDescriptorCount = -1;
     private static int ensuredStarDescriptorCount = -1;
     private static int ensuredStarCount = -1;
@@ -31,6 +32,8 @@ internal static class GalaxyLifecycleRuntime
     private static int failureGalaxyDescriptorCount = -1;
     private static int failureStarDescriptorCount = -1;
     private static int failureStarCount = -1;
+    private static long stateGeneration;
+    [ThreadStatic] private static GalaxyData? initializingGalaxy;
 
     public static void Initialize()
     {
@@ -39,11 +42,15 @@ internal static class GalaxyLifecycleRuntime
 
     public static void EnsureGalaxy(GalaxyData galaxy)
     {
-        if (galaxy == null)
-        {
-            return;
-        }
+        if (galaxy == null || ReferenceEquals(initializingGalaxy, galaxy)) return;
+        var previous = initializingGalaxy;
+        initializingGalaxy = galaxy;
+        try { EnsureSystems(galaxy); }
+        finally { initializingGalaxy = previous; }
+    }
 
+    private static void EnsureSystems(GalaxyData galaxy)
+    {
         var galaxyDescriptors = DspCore.GalaxySystems.GetAll();
         var starDescriptors = DspCore.StarSystems.GetAll();
         var starCount = galaxy.stars?.Length ?? 0;
@@ -58,65 +65,122 @@ internal static class GalaxyLifecycleRuntime
 
         lock (SyncRoot)
         {
-            if (ensuredGalaxy != null && !ReferenceEquals(ensuredGalaxy, galaxy)) ClearAllUnlocked();
-            if (!ReferenceEquals(failureSnapshotGalaxy, galaxy) ||
-                failureGalaxyDescriptorCount != galaxyDescriptors.Count ||
-                failureStarDescriptorCount != starDescriptors.Count ||
-                failureStarCount != starCount)
+            if ((stateGalaxy != null && !ReferenceEquals(stateGalaxy, galaxy)) ||
+                (ensuredGalaxy != null && !ReferenceEquals(ensuredGalaxy, galaxy)))
             {
-                exceptionGalaxyFactories.Clear();
-                exceptionStarFactories.Clear();
-                failureSnapshotGalaxy = galaxy;
-                failureGalaxyDescriptorCount = galaxyDescriptors.Count;
-                failureStarDescriptorCount = starDescriptors.Count;
-                failureStarCount = starCount;
+                ClearAllUnlocked();
             }
+            stateGalaxy = galaxy;
 
-            var changed = false;
-            var retryableNull = false;
-            foreach (var descriptor in galaxyDescriptors)
+            const int MaxEnsurePasses = 16;
+            for (var pass = 0; pass < MaxEnsurePasses; pass++)
             {
-                if (GalaxySystems.ContainsKey(descriptor.SystemId) ||
-                    exceptionGalaxyFactories.Contains(descriptor.SystemId))
+                galaxyDescriptors = DspCore.GalaxySystems.GetAll();
+                starDescriptors = DspCore.StarSystems.GetAll();
+                starCount = galaxy.stars?.Length ?? 0;
+
+                if (ReferenceEquals(ensuredGalaxy, galaxy) &&
+                    ensuredGalaxyDescriptorCount == galaxyDescriptors.Count &&
+                    ensuredStarDescriptorCount == starDescriptors.Count &&
+                    ensuredStarCount == starCount)
+                {
+                    return;
+                }
+
+                if (!ReferenceEquals(failureSnapshotGalaxy, galaxy) ||
+                    failureGalaxyDescriptorCount != galaxyDescriptors.Count ||
+                    failureStarDescriptorCount != starDescriptors.Count ||
+                    failureStarCount != starCount)
+                {
+                    exceptionGalaxyFactories.Clear();
+                    exceptionStarFactories.Clear();
+                    failureSnapshotGalaxy = galaxy;
+                    failureGalaxyDescriptorCount = galaxyDescriptors.Count;
+                    failureStarDescriptorCount = starDescriptors.Count;
+                    failureStarCount = starCount;
+                }
+
+                var generation = stateGeneration;
+                var changed = false;
+                var retryableNull = false;
+                var aborted = false;
+                foreach (var descriptor in galaxyDescriptors)
+                {
+                    if (GalaxySystems.ContainsKey(descriptor.SystemId) ||
+                        exceptionGalaxyFactories.Contains(descriptor.SystemId))
+                    {
+                        continue;
+                    }
+
+                    var system = CreateGalaxySystem(descriptor, galaxy, out var failed);
+                    if (stateGeneration != generation)
+                    {
+                        aborted = true;
+                        break;
+                    }
+
+                    if (system == null)
+                    {
+                        if (failed) exceptionGalaxyFactories.Add(descriptor.SystemId);
+                        else retryableNull = true;
+                        continue;
+                    }
+
+                    GalaxySystems[descriptor.SystemId] = system;
+                    changed = true;
+                    ImportOrInitializeGalaxyUnlocked(descriptor.SystemId, system);
+                    if (stateGeneration != generation)
+                    {
+                        aborted = true;
+                        break;
+                    }
+
+                    SafeCallInit(descriptor.SystemId, system.Init);
+                    if (stateGeneration != generation)
+                    {
+                        aborted = true;
+                        break;
+                    }
+                }
+
+                if (!aborted && galaxy.stars != null)
+                {
+                    for (var i = 0; i < galaxy.stars.Length; i++)
+                    {
+                        changed |= EnsureStarUnlocked(galaxy.stars[i], starDescriptors, ref retryableNull, generation, ref aborted);
+                        if (aborted) break;
+                    }
+                }
+
+                if (aborted)
+                {
+                    return;
+                }
+
+                if (changed)
+                {
+                    RebuildSnapshotsUnlocked();
+                }
+
+                if (retryableNull)
+                {
+                    return;
+                }
+
+                if (!ReferenceEquals(DspCore.GalaxySystems.GetAll(), galaxyDescriptors) ||
+                    !ReferenceEquals(DspCore.StarSystems.GetAll(), starDescriptors) ||
+                    (galaxy.stars?.Length ?? 0) != starCount)
                 {
                     continue;
                 }
 
-                var system = CreateGalaxySystem(descriptor, galaxy, out var failed);
-                if (system == null)
-                {
-                    if (failed) exceptionGalaxyFactories.Add(descriptor.SystemId);
-                    else retryableNull = true;
-                    continue;
-                }
-
-                GalaxySystems[descriptor.SystemId] = system;
-                changed = true;
-                ImportOrInitializeGalaxyUnlocked(descriptor.SystemId, system);
-                SafeCallInit(descriptor.SystemId, system.Init);
-            }
-
-            if (galaxy.stars != null)
-            {
-                for (var i = 0; i < galaxy.stars.Length; i++)
-                {
-                    changed |= EnsureStarUnlocked(galaxy.stars[i], starDescriptors, ref retryableNull);
-                }
-            }
-
-            if (changed)
-            {
-                RebuildSnapshotsUnlocked();
-            }
-            if (retryableNull)
-            {
+                ensuredGalaxy = galaxy;
+                ensuredGalaxyDescriptorCount = galaxyDescriptors.Count;
+                ensuredStarDescriptorCount = starDescriptors.Count;
+                ensuredStarCount = starCount;
+                stateGeneration++;
                 return;
             }
-
-            ensuredGalaxy = galaxy;
-            ensuredGalaxyDescriptorCount = galaxyDescriptors.Count;
-            ensuredStarDescriptorCount = starDescriptors.Count;
-            ensuredStarCount = starCount;
         }
     }
 
@@ -153,10 +217,12 @@ internal static class GalaxyLifecycleRuntime
         }
     }
 
-    private static bool EnsureStarUnlocked(StarData star, IReadOnlyCollection<StarSystemDescriptor> descriptors, ref bool retryableNull)
+    private static bool EnsureStarUnlocked(StarData? star, IReadOnlyCollection<StarSystemDescriptor> descriptors,
+        ref bool retryableNull, long generation, ref bool aborted)
     {
         if (star == null)
         {
+            if (descriptors.Count > 0) retryableNull = true;
             return false;
         }
 
@@ -176,6 +242,12 @@ internal static class GalaxyLifecycleRuntime
             }
 
             var system = CreateStarSystem(descriptor, star, out var failed);
+            if (stateGeneration != generation)
+            {
+                aborted = true;
+                return false;
+            }
+
             if (system == null)
             {
                 if (failed) exceptionStarFactories.Add(failureKey);
@@ -186,7 +258,18 @@ internal static class GalaxyLifecycleRuntime
             bySystem[descriptor.SystemId] = system;
             changed = true;
             ImportOrInitializeStarUnlocked(star.id, descriptor.SystemId, system);
+            if (stateGeneration != generation)
+            {
+                aborted = true;
+                return false;
+            }
+
             SafeCallInit(descriptor.SystemId, system.Init);
+            if (stateGeneration != generation)
+            {
+                aborted = true;
+                return false;
+            }
         }
 
         return changed;
@@ -357,6 +440,7 @@ internal static class GalaxyLifecycleRuntime
 
     private static void ClearAllUnlocked()
     {
+        stateGeneration++;
         StarSystemsByStar.Clear();
         GalaxySystems.Clear();
         PendingStars.Clear();
@@ -364,6 +448,7 @@ internal static class GalaxyLifecycleRuntime
         galaxyUpdateSnapshot = Array.Empty<CoreGalaxySystem>();
         starUpdateSnapshot = Array.Empty<CoreStarSystem>();
         ensuredGalaxy = null;
+        stateGalaxy = null;
         ensuredGalaxyDescriptorCount = -1;
         ensuredStarDescriptorCount = -1;
         ensuredStarCount = -1;
@@ -455,24 +540,38 @@ internal static class GalaxyLifecycleRuntime
         {
             lock (SyncRoot)
             {
-                ClearAllUnlocked();
-
                 var version = reader.ReadInt32();
                 if (version > SaveVersion)
                 {
                     DspCore.Logger?.LogWarning($"DSPCore galaxy lifecycle save version {version} is newer than runtime version {SaveVersion}.");
                 }
 
+                var galaxyRecords = new List<PendingSystemState>();
                 var galaxyCount = reader.ReadInt32();
+                if (galaxyCount < 0 || (reader.BaseStream.CanSeek && galaxyCount > (reader.BaseStream.Length - reader.BaseStream.Position - 4) / 9))
+                {
+                    throw new InvalidDataException("Invalid galaxy system record count.");
+                }
                 for (var i = 0; i < galaxyCount; i++)
                 {
-                    PendingGalaxy.Add(ReadSystem(reader));
+                    galaxyRecords.Add(ReadSystem(reader));
                 }
 
+                var starRecords = new List<PendingSystemState>();
                 var starCount = reader.ReadInt32();
+                if (starCount < 0 || (reader.BaseStream.CanSeek && starCount > (reader.BaseStream.Length - reader.BaseStream.Position) / 9))
+                {
+                    throw new InvalidDataException("Invalid star system record count.");
+                }
                 for (var i = 0; i < starCount; i++)
                 {
-                    var state = ReadSystem(reader);
+                    starRecords.Add(ReadSystem(reader));
+                }
+
+                ClearAllUnlocked();
+                PendingGalaxy.AddRange(galaxyRecords);
+                foreach (var state in starRecords)
+                {
                     if (!PendingStars.TryGetValue(state.OwnerId, out var pending))
                     {
                         pending = new List<PendingSystemState>();

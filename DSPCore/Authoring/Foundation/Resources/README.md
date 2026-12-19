@@ -101,7 +101,7 @@ music.RestoreVanilla(fade: 0.5f);
 
 多个音频包依次开始播放时，后启动的包接管背景音乐。卸载时调用 `Unload()` 释放音源、资源包和底层流。
 
-覆盖期间 DSPCore 通过补丁平台自行装配三个 Harmony 补丁：每 5 帧压制原版 `BGMController` 当前曲目音量、拦截覆盖期间的 `BGMController.Playback`，以及在星图视图保持音乐通带。首次进入覆盖时自动注册。注册抛出异常时，DSPCore 记录错误并允许下次覆盖时重试。`VolumeScale` 只接受非负有限数。曲目索引由 `trackNames` 顺序固定，包内 AudioClip 按名称精确匹配；模板节点缺失、嵌入资源不存在或不是可加载 AssetBundle 时 `Load()` 返回 `false` 并写入日志，单个曲目缺失 AudioClip 时保留索引并跳过播放。[示例](Examples/EmbeddedAudio.md)
+覆盖期间 DSPCore 通过补丁平台自行装配三个 Harmony 补丁：每 5 帧压制原版 `BGMController` 当前曲目音量、拦截覆盖期间的 `BGMController.Playback`，以及在星图视图保持音乐通带。首次进入覆盖时自动注册。注册抛出异常时，DSPCore 记录错误并允许下次覆盖或当前覆盖的再次 `Play` 重试。`VolumeScale` 只接受非负有限数。曲目索引由 `trackNames` 顺序固定，包内 AudioClip 按名称精确匹配；模板节点缺失、嵌入资源不存在或不是可加载 AssetBundle 时 `Load()` 返回 `false` 并写入日志，单个曲目缺失 AudioClip 时保留索引并跳过播放。[示例](Examples/EmbeddedAudio.md)
 
 
 ## 功能：登记资源描述

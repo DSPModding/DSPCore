@@ -32,12 +32,14 @@ public static class Pickers
         PickerRuntime.OpenItem(position, onReturn, showLocked, request);
     }
 
-    /// <summary>立即打开配方选择器，保留原始回调以便调用方定位和关闭窗口。Opens the recipe picker immediately and preserves callback identity for positioning and closing.</summary>
+    /// <summary>立即打开配方选择器，保留原始回调以便调用方定位和关闭窗口；传入 null 过滤器时不筛选配方。Opens the recipe picker immediately and preserves callback identity for positioning and closing; a null filter leaves recipes unfiltered.</summary>
     public static void OpenRecipe(UnityEngine.Vector2 position, System.Action<RecipeProto> onReturn,
-        System.Func<RecipeProto, bool> filter, string ownerModGuid)
+        System.Func<RecipeProto, bool>? filter, string ownerModGuid)
     {
-        PickerRuntime.OpenRecipe(position, onReturn, new PickerRequest(PickerKind.Recipe, ownerModGuid,
-            value => value is RecipeProto recipe && filter(recipe)));
+        System.Func<object, bool>? predicate = filter == null
+            ? null
+            : value => value is RecipeProto recipe && filter(recipe);
+        PickerRuntime.OpenRecipe(position, onReturn, new PickerRequest(PickerKind.Recipe, ownerModGuid ?? string.Empty, predicate));
     }
 
     /// <summary>

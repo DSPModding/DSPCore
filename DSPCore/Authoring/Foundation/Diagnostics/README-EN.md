@@ -74,6 +74,7 @@ After loading, DSPCore flags multiple transpiler owners on one method or a `bool
 
 - Diagnostics are author hints, not hard validation. DSPCore does not stop the game from loading because of these diagnostics.
 - Built-in checks only inspect declarations currently registered with DSPCore. If a mod registers declarations later, call `Diagnostics.RunBuiltInChecks()` after that registration or report issues manually.
+- Diagnostic collections and built-in results are safe for concurrent reads and writes; while built-in checks run, `Report(...)` calls from other threads stay in the manual list instead of being merged into that built-in result or cleared.
 - Duplicate `GridIndex` checks cover items and recipes registered through DSPCore. The vanilla field audit covers edits within the two callback phases above.
 - Localization checks only require common Chinese/English base entries. They do not judge text quality or full language coverage.
 - Runtime error reporting remains owned by ErrorWindow / Errors. Diagnostics owns author declaration quality.

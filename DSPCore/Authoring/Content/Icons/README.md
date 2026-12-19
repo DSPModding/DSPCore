@@ -123,7 +123,7 @@ Icons.BindToProto(
 
 ## 调用后 DSPCore 会怎么处理
 
-- 注册阶段只保存图标 descriptor；同一个 `Id` 后一次注册会覆盖前一次。
+- 注册阶段只保存图标 descriptor；同一模组重复注册同一个 `Id` 会覆盖前一次，其他模组占用同一 `Id` 会抛出 `InvalidOperationException`，空 `Id` 或空 `OwnerModGuid` 会被拒绝。
 - `ModResourcePack` 的单图标入口会补齐 owner 和相对路径，并注册普通 `IconDescriptor`。
 - 图标解析会识别 `embedded://` 和 `assetbundle://` 内部路径；普通路径先尝试 `Resources.Load<Sprite>`，再尝试 `Resources.Load<Texture2D>` 并包装成 `Sprite`，最后按文件路径读取 PNG。
 - 本地 PNG 和 AssetBundle 路径会通过 `DspCore.Resources` 解析：先尝试原路径，找不到时再按图标 owner 已登记的资源根查找。

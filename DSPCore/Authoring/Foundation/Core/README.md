@@ -73,7 +73,7 @@ Patches.RegisterForPlugin(
 
 `Patches.Register(...)` 是普通作者入口；`Patches.RegisterForPlugin(...)` 适合依赖目标插件的集成补丁。DSPCore 会在 `DSPCorePlugin.Awake()` 装配内置运行时补丁后应用已注册声明；如果其他模组在 DSPCore 启动后才注册补丁，DSPCore 会立即用已经创建的 Harmony 实例尝试应用。补丁身份由所属模组 GUID 和 patch ID 共同确定，不同模组可以使用相同 ID 而互不吞并。目标插件缺失、版本不足、`isEnabled` 返回 false，或 `isEnabled` / `getDisabledReason` 抛错（会记录到 Errors）时会记录原因并跳过 `apply`，且不占用补丁身份，后续同 ID 注册仍可再次尝试。同一个模组同一 ID 成功应用或 `apply` 回调失败后不会再次执行，避免重复 patch 和重复副作用。
 
-`DspCore.Patches.Register(new PatchDescriptor(...))` 仍保留为低层 registry 路径，适合批量注册或已有 descriptor 流程；它要求补丁 ID、所属模组 GUID 和 `apply` 回调非空，并可在并发注册时安全读取快照。具体 Harmony patch 代码仍应留在所属系统或模组自己的运行时代码中。
+`DspCore.Patches.Register(new PatchDescriptor(...))` 仍保留为低层 registry 路径，适合批量注册或已有 descriptor 流程；它要求补丁 ID、所属模组 GUID 和 `apply` 回调非空，并可在并发注册时安全读取快照。立即应用阶段抛出异常时，本次声明会从 registry 回滚，不会留下半注册项。具体 Harmony patch 代码仍应留在所属系统或模组自己的运行时代码中。
 
 ## 功能：注册 DSPCore 生命周期回调
 

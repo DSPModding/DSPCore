@@ -31,7 +31,8 @@ Pickers.Open(new PickerRequest(
 
 ## 调用后 DSPCore 会怎么处理
 
-- `Pickers.Open(...)` 会把请求加入队列，而不是立即打开 UI。
+- `Pickers.Open(...)` 会把请求加入队列，而不是立即打开 UI；传入 null 请求会抛出 `ArgumentNullException`。
+- `Pickers.OpenRecipe(...)` 传入 `filter: null` 时按无过滤打开配方选择器。
 - 运行时 update 会消费当前队列并逐个打开选择器。
 - 物品选择器会根据 `ShowAll` 或 `ShowLocked` 设置 `UIItemPicker.showAll`。
 - 物品、配方和信号选择器刷新网格时会应用 `Filter`；返回值如果仍不满足 `Filter`，DSPCore 会调用 `OnReturn(null)`。

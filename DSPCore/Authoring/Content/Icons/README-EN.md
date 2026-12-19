@@ -123,7 +123,7 @@ Icons.BindToProto(
 
 ## What DSPCore Does After The Call
 
-- Registration only stores the icon descriptor; if the same `Id` is registered more than once, the later registration replaces the earlier one.
+- Registration only stores the icon descriptor; within the same mod, registering the same `Id` again replaces the earlier one, another mod claiming that `Id` throws `InvalidOperationException`, and empty `Id` or `OwnerModGuid` values are rejected.
 - Single-icon entries on `ModResourcePack` supply the owner and relative paths and register a regular `IconDescriptor`.
 - Icon resolution recognizes internal `embedded://` and `assetbundle://` paths. Normal paths first try `Resources.Load<Sprite>`, then `Resources.Load<Texture2D>` wrapped in a `Sprite`, and finally read a PNG file path.
 - Local PNG and AssetBundle paths resolve through `DspCore.Resources`: runtime tries the original path first, then checks resource roots registered by the icon owner.

@@ -57,8 +57,8 @@ This writes `PlanetId`, `PlanetName`, `EntityId`, `ProtoId`, `ModelIndex`, and t
 
 ## What DSPCore Does After The Call
 
-- `Report(...)` appends the report to the in-memory list; the parameter short entry creates an `ErrorReport` first.
-- `ReportException(...)` creates an `ErrorReport` from exception type, message, stack trace, and optional context, then appends it.
+- `Report(...)` appends the report to the in-memory list; the parameter short entry creates an `ErrorReport` first. Passing a null report throws `ArgumentNullException` and does not store an empty entry.
+- `ReportException(...)` creates an `ErrorReport` from exception type, message, stack trace, and optional context, then appends it; passing a null exception throws `ArgumentNullException`.
 - `GetReports()` returns the current report snapshot.
 - `BuildDiagnosticText(...)` returns diagnostic text. Recent error reports include their stored context; passing `ErrorDiagnosticContext` also appends explicit planet/entity context for this copied snapshot. `CopyDiagnosticText(...)` writes the same text to the system clipboard and returns it.
 - When Unity receives error / exception / assert logs on the log thread, DSPCore records them under `UnityLog`.

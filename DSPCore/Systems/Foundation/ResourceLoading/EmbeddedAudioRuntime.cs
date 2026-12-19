@@ -297,6 +297,8 @@ internal sealed class EmbeddedAudioRuntime
     {
         if (overriding == active)
         {
+            // Repeated Play on the current override retries BGM patch registration after a failed first attempt.
+            if (active) BgmOverrideRuntime.SetOverriding(this, true);
             return;
         }
 

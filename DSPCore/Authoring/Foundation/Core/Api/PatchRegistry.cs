@@ -44,7 +44,26 @@ public sealed class PatchRegistry
             patches.Add(descriptor);
         }
 
-        PatchRuntime.ApplyIfReady(descriptor);
+        try
+        {
+            PatchRuntime.ApplyIfReady(descriptor);
+        }
+        catch
+        {
+            lock (syncRoot)
+            {
+                for (int i = patches.Count - 1; i >= 0; i--)
+                {
+                    if (ReferenceEquals(patches[i], descriptor))
+                    {
+                        patches.RemoveAt(i);
+                        break;
+                    }
+                }
+            }
+
+            throw;
+        }
     }
 
     /// <summary>

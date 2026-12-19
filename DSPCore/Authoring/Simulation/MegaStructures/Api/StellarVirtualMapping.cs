@@ -41,14 +41,46 @@ public static class StellarVirtualMapping
     }
 
     /// <summary>判断世界空间包围球是否超出恒等映射范围。Tests whether the world-space bounding sphere extends beyond the identity region.</summary>
-    public static bool NeedsVirtualMapping(double centerDistance, double boundingRadius) =>
-        centerDistance + boundingRadius > MappingThreshold;
+    public static bool NeedsVirtualMapping(double centerDistance, double boundingRadius)
+    {
+        if (double.IsNaN(centerDistance) || double.IsInfinity(centerDistance) || centerDistance < 0)
+            throw new ArgumentOutOfRangeException(nameof(centerDistance), "Center distance must be finite and non-negative.");
+        if (double.IsNaN(boundingRadius) || double.IsInfinity(boundingRadius) || boundingRadius < 0)
+            throw new ArgumentOutOfRangeException(nameof(boundingRadius), "Bounding radius must be finite and non-negative.");
+        return centerDistance + boundingRadius > MappingThreshold;
+    }
 
     /// <summary>将顶点写入预分配的世界坐标数组，法线和切线只做旋转。Writes mapped world vertices into caller buffers and only rotates normals and tangents.</summary>
     public static void TransformVertices(Vector3[] sourceVertices, Vector3[]? sourceNormals, Vector4[]? sourceTangents,
         in VectorLF3 worldOrigin, Quaternion worldRotation, Vector3 localScale, Vector3 cameraPos,
         Vector3[] destVertices, Vector3[]? destNormals = null, Vector4[]? destTangents = null)
     {
+        if (sourceVertices == null) throw new ArgumentNullException(nameof(sourceVertices));
+        if (destVertices == null) throw new ArgumentNullException(nameof(destVertices));
+        if (destVertices.Length != sourceVertices.Length)
+            throw new ArgumentException("Destination vertex buffer must match the source length.", nameof(destVertices));
+        if (destNormals != null)
+        {
+            if (sourceNormals == null) throw new ArgumentNullException(nameof(sourceNormals));
+            if (sourceNormals.Length != sourceVertices.Length || destNormals.Length != sourceVertices.Length)
+                throw new ArgumentException("Normal channels must match the vertex count.", nameof(destNormals));
+        }
+        else if (sourceNormals != null && sourceNormals.Length != 0 && sourceNormals.Length != sourceVertices.Length)
+        {
+            throw new ArgumentException("Normal channels must match the vertex count.", nameof(sourceNormals));
+        }
+
+        if (destTangents != null)
+        {
+            if (sourceTangents == null) throw new ArgumentNullException(nameof(sourceTangents));
+            if (sourceTangents.Length != sourceVertices.Length || destTangents.Length != sourceVertices.Length)
+                throw new ArgumentException("Tangent channels must match the vertex count.", nameof(destTangents));
+        }
+        else if (sourceTangents != null && sourceTangents.Length != 0 && sourceTangents.Length != sourceVertices.Length)
+        {
+            throw new ArgumentException("Tangent channels must match the vertex count.", nameof(sourceTangents));
+        }
+
         for (int i = 0; i < sourceVertices.Length; i++)
         {
             var v = sourceVertices[i];
@@ -87,6 +119,9 @@ public static class StellarVirtualMapping
     public static Mesh CreateOversizedBoundsClone(Mesh sourceMesh, float boundsExtent = SafeBoundsExtent)
     {
         if (sourceMesh == null) throw new ArgumentNullException(nameof(sourceMesh));
+        if (float.IsNaN(boundsExtent) || float.IsInfinity(boundsExtent) || boundsExtent <= 0f ||
+            boundsExtent > float.MaxValue / 2f)
+            throw new ArgumentOutOfRangeException(nameof(boundsExtent), boundsExtent, "Bounds extent must be finite and positive without overflowing the bounds size.");
         var clone = UnityEngine.Object.Instantiate(sourceMesh);
         clone.bounds = new Bounds(Vector3.zero, Vector3.one * (2f * boundsExtent));
         return clone;
@@ -129,6 +164,7 @@ public static class StellarVirtualMapping
     {
         if (sourceMesh == null) throw new ArgumentNullException(nameof(sourceMesh));
         if (buffer == null) throw new ArgumentNullException(nameof(buffer));
+        if (!sourceMesh.isReadable) throw new ArgumentException("Baking requires a readable source mesh.", nameof(sourceMesh));
         var vertices = new Vector3[sourceMesh.vertexCount];
         var normals = buffer.vertexSize >= 6 ? new Vector3[vertices.Length] : null;
         var tangents = buffer.vertexSize >= 9 ? sourceMesh.tangents : null;

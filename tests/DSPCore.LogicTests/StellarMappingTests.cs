@@ -91,4 +91,32 @@ internal static partial class Program
             Reject<ArgumentException>(() => BakeVertaFrame(mesh, frame, 0));
         }
     }
+
+    private static void StellarMappingValidationTests()
+    {
+        var vertices = new[] { new Vector3(1, 0, 0) };
+        var dest = new Vector3[1];
+        Reject<ArgumentNullException>(() => TransformVertices(null!, null, null, default, Quaternion.identity, Vector3.one, default, dest));
+        Reject<ArgumentNullException>(() => TransformVertices(vertices, null, null, default, Quaternion.identity, Vector3.one, default, null!));
+        Reject<ArgumentException>(() => TransformVertices(new[] { new Vector3(1, 0, 0), new Vector3(2, 0, 0) }, null, null, default, Quaternion.identity, Vector3.one, default, dest));
+        Reject<ArgumentException>(() => TransformVertices(vertices, new[] { Vector3.one }, null, default, Quaternion.identity, Vector3.one, default, dest, new[] { Vector3.one, Vector3.one }));
+        Reject<ArgumentException>(() => TransformVertices(vertices, null, new[] { new Vector4(1, 0, 0, 1) }, default, Quaternion.identity, Vector3.one, default, dest, null, new[] { new Vector4(1, 0, 0, 1), new Vector4(1, 0, 0, 1) }));
+
+        Reject<ArgumentOutOfRangeException>(() => NeedsVirtualMapping(double.NaN, 0));
+        Reject<ArgumentOutOfRangeException>(() => NeedsVirtualMapping(0, double.NaN));
+        Reject<ArgumentOutOfRangeException>(() => NeedsVirtualMapping(0, -1));
+        Reject<ArgumentOutOfRangeException>(() => NeedsVirtualMapping(-1, 0));
+        Reject<ArgumentOutOfRangeException>(() => NeedsVirtualMapping(double.PositiveInfinity, 0));
+        Reject<ArgumentOutOfRangeException>(() => NeedsVirtualMapping(0, double.PositiveInfinity));
+
+        var mesh = new Mesh { vertices = [default] };
+        foreach (var extent in new[] { 0f, -1f, float.NaN, float.PositiveInfinity, float.NegativeInfinity, float.MaxValue })
+        {
+            Reject<ArgumentOutOfRangeException>(() => CreateOversizedBoundsClone(mesh, extent));
+        }
+
+        var frame = new VertaBuffer { vertexType = VertType.V, vertexSize = 3, vertexCount = 1, frameCount = 1, frameStride = 3, data = new float[3] };
+        mesh.isReadable = false;
+        Reject<ArgumentException>(() => BakeVertaFrame(mesh, frame, 0));
+    }
 }

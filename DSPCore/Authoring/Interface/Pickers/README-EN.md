@@ -31,7 +31,8 @@ Pickers.Open(new PickerRequest(
 
 ## What DSPCore Does After The Call
 
-- `Pickers.Open(...)` enqueues the request instead of opening UI immediately.
+- `Pickers.Open(...)` enqueues the request instead of opening UI immediately; passing a null request throws `ArgumentNullException`.
+- `Pickers.OpenRecipe(...)` opens the recipe picker without filtering when `filter` is null.
 - Runtime update consumes the current queue and opens pickers one by one.
 - Item picker requests set `UIItemPicker.showAll` from `ShowAll` or `ShowLocked`.
 - Item, recipe, and signal picker grids apply `Filter` while refreshing. If the returned value still fails `Filter`, DSPCore calls `OnReturn(null)`.
