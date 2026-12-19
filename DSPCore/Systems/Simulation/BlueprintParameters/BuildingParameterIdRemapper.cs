@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace DSPCore;
@@ -59,8 +60,26 @@ internal readonly record struct BuildingParameterIdRemapper(ParameterKind Kind, 
     {
         var blocks = BuildingParameterRuntime.ReadBlocks(source);
         if (blocks.Count == 0) throw new InvalidDataException("Malformed DSPCore blueprint parameter blocks.");
+        var mapped = new List<BuildingParameterBlock>(blocks.Count);
         foreach (var block in blocks)
-            if (DspCore.Blueprints.TryGet(block.BlockId, out var descriptor)) descriptor.RemapIds?.Invoke(block.Data, map);
-        return BuildingParameterRuntime.AppendBlocks(source, blocks);
+        {
+            var result = block;
+            if (DspCore.Blueprints.TryGet(block.BlockId, out var descriptor) && descriptor.RemapIds != null)
+            {
+                var data = block.Data == null ? Array.Empty<int>() : (int[])block.Data.Clone();
+                try
+                {
+                    descriptor.RemapIds(data, map);
+                    result = block with { Data = data };
+                }
+                catch (Exception ex)
+                {
+                    // Keep the original block data so one failing mod does not corrupt sharing or import.
+                    DspCore.Errors.ReportException(descriptor.OwnerModGuid, ex);
+                }
+            }
+            mapped.Add(result);
+        }
+        return BuildingParameterRuntime.AppendBlocks(source, mapped);
     }
 }

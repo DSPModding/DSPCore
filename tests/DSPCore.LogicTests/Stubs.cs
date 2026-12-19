@@ -418,6 +418,17 @@ public struct EntityData
     public int modelIndex;
 }
 
+public struct PrebuildData
+{
+    public int id;
+    public int protoId;
+    public int modelIndex;
+    public int recipeId;
+    public int filterId;
+    public int[] parameters;
+    public int paramCount;
+}
+
 public sealed class PlanetData
 {
     public VectorLF3 uPosition;
@@ -454,6 +465,7 @@ public sealed class PlanetFactory
 
     public EntityData[] entityPool = Array.Empty<EntityData>();
     public SignData[] entitySignPool = Array.Empty<SignData>();
+    public PrebuildData[] prebuildPool = Array.Empty<PrebuildData>();
 
     public static void InitPrefabDescArray()
     {
@@ -486,7 +498,7 @@ public sealed class PlanetFactory
     }
 }
 
-public enum BuildingType { None, Belt }
+public enum BuildingType { None, Belt, Inserter, Assembler, Splitter, Monitor, BattleBase, Station, Miner, Storage, Marker, Receiver }
 
 public struct BuildingParameters
 {

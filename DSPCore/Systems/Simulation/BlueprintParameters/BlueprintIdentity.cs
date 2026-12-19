@@ -75,6 +75,7 @@ internal static class BlueprintIdentity
             var layout = default(BuildingParameterIdRemapper);
             var p = b.parameters ?? Array.Empty<int>();
             bool tags = BuildingParameterRuntime.DetachBlocks(ref p) != null;
+            p ??= Array.Empty<int>();
             if (tags) BuildingParameterIdRemapper.MapBlocks(b.parameters!, Collect);
             bool change = tags;
             if (p.Length > 0 && active.Entries.Count > 0)
@@ -268,6 +269,7 @@ internal static class BlueprintIdentity
             }
             for (int j = original; j < length; j++) p[j] = r.ReadInt32();
             var tagged = BuildingParameterRuntime.DetachBlocks(ref p);
+            p ??= Array.Empty<int>();
             layout.Map(p, map.Map);
             if (tagged != null)
             {

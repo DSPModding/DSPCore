@@ -21,6 +21,8 @@ try {
         'AssemblerComponent.InternalUpdate power,productRegister,consumeRegister',
         'UIAssemblerWindow._OnUpdate ', 'UIAssemblerWindow._OnDestroy ',
         'UIItemTip.SetTip itemId,corner,offset,parent,itemCount,incCount,type,cannothand,cannotInc,isRecipe,isSign',
+        'PlanetFactory.CreateEntityLogicComponents entityId,desc,prebuildId',
+        'BuildingParameters.ApplyPrebuildParametersToEntity entityId,recipeId,filterId,parameters,content,factory',
         'GameData.SetForNewGame ', 'UIGalaxySelect._OnOpen ', 'UIGalaxySelect.UpdateUIDisplay galaxy',
         'UIReplicatorWindow.OnSelectedRecipeChange changed', 'UIReplicatorWindow._OnDestroy ', 'UIRecipeEntry.SetRecipe recipe',
         'UIPlanetDetail.OnPlanetDataSet ', 'UIStarDetail.OnStarDataSet ',
@@ -148,6 +150,9 @@ try {
         Assert-IL "$class item requests and consumption" (Get-MethodIL $class InternalUpdate) 'needs.*bulletCount.*bulletId.*stelem.i4.*bulletCount.*bulletId.*ldelema System.Int32'
     }
     Assert-IL 'Receiver demand before accumulation' (Get-MethodIL PowerSystem RequestDysonSpherePower) 'genPool.*gamma.*ldelema PowerGeneratorComponent.*EnergyCap_Gamma_Req\(System.Single,System.Single,System.Single,System.Single,System.Single\).*energyReqCurrentTick'
+    $creation = Get-MethodIL PlanetFactory CreateEntityLogicComponents
+    Assert-IL 'Prebuild inserter duration conversion precedes tagged application' $creation 'PrefabDesc::isInserter.*PrebuildData::paramCount.*stfld .*PrebuildData::paramCount.*newarr System.Int32.*stfld .*PrebuildData::parameters.*PrebuildData::parameters.*BuildingParameters::ApplyPrebuildParametersToEntity'
+    if (($creation -split 'BuildingParameters::ApplyPrebuildParametersToEntity').Count -ne 2 -or $creation -match '(?s)BuildingParameters::ApplyPrebuildParametersToEntity.*PrebuildData::(parameters|paramCount)') { throw 'Re-audit prebuild parameter consumption and restoration' }
     foreach ($name in 'CanPasteToFactoryObject','PasteToFactoryObject','ApplyPrebuildParametersToEntity') {
         Assert-IL "Receiver blueprint $name" (Get-MethodIL BuildingParameters $name) 'powerGenId.*gamma.*powerProductId.*productId'
     }

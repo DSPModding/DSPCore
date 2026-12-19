@@ -136,6 +136,12 @@ internal static partial class Program
         Run("Blueprint tagged parameter blocks", BlueprintTaggedParameterBlocks);
         Run("Sparse blueprint identity round trip", BlueprintRoundTrip);
         Run("Building parameter ID layouts", BlueprintLayouts);
+        Run("Blueprint parameter detach defaults", BlueprintParameterDetachDefaults);
+        Run("Blueprint parameter miner reused buffer", BlueprintParameterMinerReusedBuffer);
+        Run("Blueprint parameter descriptor failure isolation", BlueprintParameterDescriptorFailureIsolation);
+        Run("Blueprint parameter prebuild copy merge", BlueprintParameterPrebuildCopyMerge);
+        Run("Blueprint parameter target validation", BlueprintParameterTargetValidation);
+        Run("Blueprint parameter prebuild component ordering", BlueprintParameterPrebuildComponentOrdering);
         Run("Component and planet lifecycle callbacks", ComponentAndPlanetLifecycleCallbacks);
         Run("Galaxy and star lifecycle callbacks", GalaxyAndStarLifecycleCallbacks);
         Run("Model clone projection", ModelCloneProjection);
@@ -801,6 +807,10 @@ internal static partial class Program
     private static void BlueprintTaggedParameterBlocks()
     {
         var factory = new PlanetFactory();
+        LDB.items.dataArray = [new ItemProto { ID = 1001, prefabDesc = new PrefabDesc() }];
+        factory.entityPool = new EntityData[89];
+        factory.entityPool[77] = new EntityData { id = 77, protoId = 1001 };
+        factory.entityPool[88] = new EntityData { id = 88, protoId = 1001 };
         var copiedObjectIds = new List<int>();
         var pastedPayloads = new List<int[]>();
         var prebuildPayloads = new List<int[]>();
@@ -859,6 +869,7 @@ internal static partial class Program
         True(ReferenceEquals(original, belt.parameters), "paste restores clipboard");
         Equal(1, pastedPayloads.Count, "paste callback count");
         SequenceEqual(new[] { 77, 42, 7, 9 }, pastedPayloads[0], "paste payload");
+        Equal(3, canPasteCalls, "paste checks descriptor before landing");
 
         foreach (int id in new[] { -1, 0, int.MinValue })
         {
@@ -872,13 +883,13 @@ internal static partial class Program
                 BuildingParameterRuntimePatches.PasteToFactoryObject(ref belt, ref result, id, factory, ghostState);
                 Equal(vanilla, result, "nonentity keeps vanilla decision");
                 Equal(1, pastedPayloads.Count, "ghost never invokes entity paste");
-                Equal(2, canPasteCalls, "ghost never invokes entity validation");
+                Equal(3, canPasteCalls, "ghost never invokes entity validation");
             }
         }
 
         var oldBelt = original.Skip(2).ToArray();
-        BuildingParameterRuntimePatches.BeforeApplyPrebuild(ref oldBelt, out var prebuildState);
-        Equal(0, oldBelt.Length, "legacy tag-only prebuild cannot set a belt signal");
+        BuildingParameterRuntimePatches.BeforeApplyPrebuild(factory, 88, ref oldBelt, out var prebuildState);
+        True(oldBelt == null, "legacy tag-only prebuild exposes null to vanilla defaults");
         BuildingParameterRuntimePatches.ApplyPrebuildParametersToEntity(0, prebuildState, factory);
         BuildingParameterRuntimePatches.ApplyPrebuildParametersToEntity(-88, prebuildState, factory);
         Equal(0, prebuildPayloads.Count, "failed construction has no entity callback");

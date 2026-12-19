@@ -35,6 +35,7 @@ internal static class WorldIdPatches
         // 用已解析的真实模型查布局。旧数字在当前数据库中可能已属于另一种建筑。
         var layout = BuildingParameterIdRemapper.From(__instance.protoId, __instance.modelIndex);
         var tagged = BuildingParameterRuntime.DetachBlocks(ref p);
+        p ??= Array.Empty<int>();
         layout.Map(p, map.Map);
         if (tagged != null)
         {

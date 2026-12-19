@@ -44,7 +44,10 @@ internal static class BuildingParameterRuntime
             // A belt without a signal has no vanilla array. Its tips and previews still read slots 0 and 1.
             if (parameters.type == BuildingType.Belt && (parameters.parameters == null || parameters.parameters.Length < 2))
                 Array.Resize(ref parameters.parameters, 2);
-            parameters.parameters = AppendBlocks(parameters.parameters, blocks);
+            // Prebuild copy preserves blocks before callbacks run. Merge updates by id so blocks from
+            // unregistered mods or callbacks returning null are not dropped.
+            var existing = ReadBlocks(parameters.parameters);
+            parameters.parameters = AppendBlocks(parameters.parameters, existing.Count > 0 ? MergeBlocks(existing, blocks) : blocks);
         }
     }
 
@@ -65,7 +68,10 @@ internal static class BuildingParameterRuntime
             return;
         }
 
-        var length = Math.Min(Math.Max(0, paramCount), rawParameters?.Length ?? 0);
+        // Vanilla BuildingType.Miner returns without resetting _paramCount; a reused buffer must not prepend stale zeros.
+        var length = parameters.type == BuildingType.Miner
+            ? 0
+            : Math.Min(Math.Max(0, paramCount), rawParameters?.Length ?? 0);
         rawParameters = AppendBlocks(rawParameters, blocks, length);
         paramCount = rawParameters.Length;
     }
@@ -118,6 +124,7 @@ internal static class BuildingParameterRuntime
 
     public static void ApplyPrebuild(int entityId, int[] parameters, PlanetFactory factory)
     {
+        if (!IsValidEntity(factory, entityId, requirePrefab: true)) return;
         foreach (var block in ReadBlocks(parameters))
         {
             if (!DspCore.Blueprints.TryGet(block.BlockId, out var descriptor) || descriptor.ApplyPrebuild == null)
@@ -136,15 +143,52 @@ internal static class BuildingParameterRuntime
         }
     }
 
+    internal static bool IsValidEntity(PlanetFactory? factory, int entityId, bool requirePrefab)
+    {
+        if (factory == null || entityId <= 0) return false;
+        var pool = factory.entityPool;
+        if (pool == null || entityId >= pool.Length) return false;
+        var entity = pool[entityId];
+        if (entity.id != entityId) return false;
+        if (!requirePrefab) return true;
+        return LDB.items.Select(entity.protoId)?.prefabDesc != null;
+    }
+
     internal static int[]? DetachBlocks(ref int[] source)
     {
         if (source == null) return null;
         var start = PayloadStart(source, source.Length);
         if (start == source.Length) return null;
         var original = source;
+        if (start == 0)
+        {
+            // Preserve the null-array branch used by vanilla BattleBase and Marker defaults.
+            source = null!;
+            return original;
+        }
         source = new int[start];
         Array.Copy(original, source, start);
         return original;
+    }
+
+    private static List<BuildingParameterBlock> MergeBlocks(IReadOnlyList<BuildingParameterBlock> existing, IReadOnlyList<BuildingParameterBlock> updates)
+    {
+        var merged = new List<BuildingParameterBlock>(existing.Count + updates.Count);
+        for (var i = 0; i < existing.Count; i++) merged.Add(existing[i]);
+        for (var i = 0; i < updates.Count; i++)
+        {
+            var update = updates[i];
+            var replaced = false;
+            for (var j = 0; j < merged.Count; j++)
+            {
+                if (merged[j].BlockId != update.BlockId) continue;
+                merged[j] = update;
+                replaced = true;
+                break;
+            }
+            if (!replaced) merged.Add(update);
+        }
+        return merged;
     }
 
     private static int PayloadStart(int[] source, int length)
@@ -252,6 +296,14 @@ internal static class BuildingParameterRuntime
 
 internal static class BuildingParameterRuntimePatches
 {
+    internal sealed record PrebuildParameterState(PlanetFactory Factory, int EntityId, int PrebuildId, int[] OriginalParameters, int OriginalParamCount, int[]? DetachedParameters, PrebuildParameterState? Previous)
+    {
+        public bool ApplyPending { get; set; } = true;
+    }
+
+    [ThreadStatic]
+    private static PrebuildParameterState? activePrebuildState;
+
     [HarmonyPostfix]
     [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.CopyFromFactoryObject))]
     private static void CopyFromFactoryObject(ref BuildingParameters __instance, bool __result, int objectId, PlanetFactory factory)
@@ -305,6 +357,11 @@ internal static class BuildingParameterRuntimePatches
     internal static void CanPasteToFactoryObject(BuildingParameters __instance, ref bool __result, int objectId, PlanetFactory factory)
     {
         if (objectId <= 0) return;
+        if (!BuildingParameterRuntime.IsValidEntity(factory, objectId, requirePrefab: false))
+        {
+            __result = false;
+            return;
+        }
         if (__result || MegaStructureSync.CanPasteTagged(__instance.parameters, factory, objectId))
         {
             __result = BuildingParameterRuntime.CanPaste(__instance, objectId, factory);
@@ -332,13 +389,21 @@ internal static class BuildingParameterRuntimePatches
     {
         if (__state != null) __instance.parameters = __state;
         if (objectId <= 0) return;
-        // Vanilla only accepts the prefab's product. A validated tagged receiver may select a different one.
-        if (!__result && MegaStructureSync.CanPasteTagged(__instance.parameters, factory, objectId))
-            __result = BuildingParameterRuntime.CanPaste(__instance, objectId, factory);
-        if (__result)
+        if (!BuildingParameterRuntime.IsValidEntity(factory, objectId, requirePrefab: false))
         {
-            BuildingParameterRuntime.Paste(__instance, objectId, factory);
+            __result = false;
+            return;
         }
+        // Vanilla only accepts the prefab's product. A validated tagged receiver may select a different one.
+        if (!__result && !MegaStructureSync.CanPasteTagged(__instance.parameters, factory, objectId)) return;
+        // Direct Paste calls must not bypass descriptor validation.
+        if (!BuildingParameterRuntime.CanPaste(__instance, objectId, factory))
+        {
+            __result = false;
+            return;
+        }
+        __result = true;
+        BuildingParameterRuntime.Paste(__instance, objectId, factory);
     }
 
     [HarmonyPrefix]
@@ -350,8 +415,17 @@ internal static class BuildingParameterRuntimePatches
 
     [HarmonyPrefix]
     [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.ApplyPrebuildParametersToEntity))]
-    internal static void BeforeApplyPrebuild(ref int[] parameters, out int[]? __state)
+    internal static void BeforeApplyPrebuild(PlanetFactory factory, int entityId, ref int[] parameters, out int[]? __state)
     {
+        var active = activePrebuildState;
+        // 原版会把多槽分拣器参数改写为一个时长值。保留改写结果，扩展块只交给后置回调。
+        if (active != null && active.ApplyPending && ReferenceEquals(factory, active.Factory) && entityId == active.EntityId &&
+            ReferenceEquals(parameters, factory.prebuildPool[active.PrebuildId].parameters))
+        {
+            active.ApplyPending = false;
+            __state = active.OriginalParameters;
+            return;
+        }
         __state = BuildingParameterRuntime.DetachBlocks(ref parameters);
     }
 
@@ -359,6 +433,46 @@ internal static class BuildingParameterRuntimePatches
     [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.ApplyPrebuildParametersToEntity))]
     internal static void ApplyPrebuildParametersToEntity(int entityId, int[]? __state, PlanetFactory factory)
     {
-        if (entityId > 0 && __state != null) BuildingParameterRuntime.ApplyPrebuild(entityId, __state, factory);
+        if (entityId <= 0 || __state == null) return;
+        var active = activePrebuildState;
+        if (active != null && entityId == active.EntityId && ReferenceEquals(factory, active.Factory) && ReferenceEquals(__state, active.OriginalParameters))
+            RestorePrebuild(factory, active);
+        BuildingParameterRuntime.ApplyPrebuild(entityId, __state, factory);
+    }
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(PlanetFactory), nameof(PlanetFactory.CreateEntityLogicComponents))]
+    internal static void BeforeCreateEntityLogicComponents(PlanetFactory __instance, int entityId, int prebuildId, out PrebuildParameterState? __state)
+    {
+        __state = null;
+        if (prebuildId <= 0 || __instance?.prebuildPool == null || prebuildId >= __instance.prebuildPool.Length) return;
+        ref var prebuild = ref __instance.prebuildPool[prebuildId];
+        if (prebuild.id != prebuildId || prebuild.parameters == null) return;
+        var original = prebuild.parameters;
+        var originalParamCount = prebuild.paramCount;
+        var detached = original;
+        if (BuildingParameterRuntime.DetachBlocks(ref detached) == null) return;
+        __state = new PrebuildParameterState(__instance, entityId, prebuildId, original, originalParamCount, detached, activePrebuildState);
+        activePrebuildState = __state;
+        prebuild.parameters = detached;
+        prebuild.paramCount = Math.Min(Math.Max(0, originalParamCount), detached?.Length ?? 0);
+    }
+
+    [HarmonyFinalizer]
+    [HarmonyPatch(typeof(PlanetFactory), nameof(PlanetFactory.CreateEntityLogicComponents))]
+    internal static void RestoreCreateEntityLogicComponents(PlanetFactory __instance, PrebuildParameterState? __state)
+    {
+        if (__state == null) return;
+        activePrebuildState = __state.Previous;
+        RestorePrebuild(__instance, __state);
+    }
+
+    internal static void RestorePrebuild(PlanetFactory? factory, PrebuildParameterState state)
+    {
+        if (factory?.prebuildPool == null || state.PrebuildId >= factory.prebuildPool.Length) return;
+        ref var prebuild = ref factory.prebuildPool[state.PrebuildId];
+        if (prebuild.id != state.PrebuildId || !ReferenceEquals(prebuild.parameters, state.DetachedParameters)) return;
+        prebuild.parameters = state.OriginalParameters;
+        prebuild.paramCount = state.OriginalParamCount;
     }
 }
