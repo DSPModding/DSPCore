@@ -117,6 +117,7 @@ if (Multiplayer.TryExportPlanetData("com.example.planet-state", planetId, out by
 - **主机侧远程玩家背包读写与离线待领队列**：
   - `Multiplayer.TryGetPlayerInventory(playerId, out PlayerInventorySnapshot snapshot)` 读取本地或远程玩家的背包、配送栏与连接存活态；
   - `Multiplayer.RequestGivePlayerItem(playerId, itemId, count, inc, onResult, reconnectDeliveryKey)` 发起带客户端回执的发物事务；若提供 `reconnectDeliveryKey` 且玩家离线或在途断线，未送达物品进入主机存档待领队列。键与玩家名一致时重连自动补发；自定义键由主机确认远端玩家身份后调用 `Multiplayer.DeliverPendingPlayerItems(playerId, key)`。玩家编号为 0 或本机编号时保留队列；超时、断线或入房未就绪会定时重试并使用新的请求编号，同时以稳定的投递令牌在客户端缓存回执，客机仍持有回执时重发只回 ACK，不重复入包（最近 256 条，退出进程会丢失）；部分入包或满包拒绝会保留剩余数量与未计入的增产点数继续排队；
+  - 切档时仍未确认的背包请求会以 `Disconnected` 收尾，旧回执和超时不再向新世界补发。读档时先检查全部待领记录的数量、物品、增产点和令牌，重复令牌或截断数据会使整个待领块导入失败。
   - `Multiplayer.RequestTakePlayerItem(playerId, itemId, count, onResult)` 发起带回执的远程扣物事务。
 - **低代码务实联机同步层（允许适度误差、极少样板代码）**：
   - `mod.RegisterAutoSync(saveHandler, minIntervalSeconds: 1.0f)` 或 `mod.RegisterAutoSync(id, write, read, minIntervalSeconds)`：主机侧调用 `sync.MarkDirty()` 后按最小间隔节流推送快照，新玩家进房自动同步，单机零开销；

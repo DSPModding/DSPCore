@@ -67,6 +67,29 @@ internal static partial class Program
             });
             Equal(retryRequestId, replayedId, "replayed acknowledgement matches new request id");
             Equal(5, replayedActual, "replayed acknowledgement keeps delivered count");
+
+            Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, true, false, 1, new ushort[] { 1, 12 }));
+            int cancelled = 0;
+            Multiplayer.RequestGivePlayerItem(12, 1101, 1, 0, _ => cancelled++, "previous");
+            var save = new MultiplayerInventoryRuntime.PendingDeliverySaveHandler();
+            save.IntoOtherSave();
+            MultiplayerInventoryRuntime.UpdateAt(Stopwatch.GetTimestamp() + Stopwatch.Frequency * 60);
+            Equal(0, MultiplayerInventoryRuntime.GetPendingOfflineDeliveryCount("previous"), "old request cannot requeue into new world");
+            Equal(1, cancelled, "world replacement completes pending callbacks exactly once");
+
+            var frame = Multiplayer.Write(w =>
+            {
+                w.Write(2); w.Write(1); w.Write("current"); w.Write(1101); w.Write(5); w.Write(2); w.Write(-123L);
+            });
+            Multiplayer.Read(frame, save.Import);
+            var bad = Multiplayer.Write(w =>
+            {
+                w.Write(2); w.Write(2); w.Write(frame, 8, frame.Length - 8); w.Write(frame, 8, frame.Length - 8);
+            });
+            Reject<System.IO.InvalidDataException>(() => Multiplayer.Read(bad, save.Import));
+            SequenceEqual(frame, Multiplayer.Write(save.Export), "duplicate tokens leave prior queue intact");
+            Reject<System.IO.InvalidDataException>(() => Multiplayer.Read(frame[..^1], save.Import));
+            SequenceEqual(frame, Multiplayer.Write(save.Export), "truncated delivery does not partially replace queue");
         }
         finally
         {

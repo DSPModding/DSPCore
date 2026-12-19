@@ -302,7 +302,7 @@ internal static class MultiplayerInventoryRuntime
         float timeoutSeconds,
         long deliveryToken)
     {
-        if (itemId <= 0 || count <= 0)
+        if (itemId is <= 0 or >= 12000 || count <= 0)
         {
             InvokeSafe(onResult, new PlayerInventoryResult(PlayerInventoryResultStatus.Rejected, playerId, itemId, count, 0, 0, Math.Max(0, count), "Invalid item or count."));
             return;
@@ -398,7 +398,7 @@ internal static class MultiplayerInventoryRuntime
         Action<PlayerInventoryResult>? onResult,
         float timeoutSeconds)
     {
-        if (itemId <= 0 || count <= 0)
+        if (itemId is <= 0 or >= 12000 || count <= 0)
         {
             InvokeSafe(onResult, new PlayerInventoryResult(PlayerInventoryResultStatus.Rejected, playerId, itemId, count, 0, 0, Math.Max(0, count), "Invalid item or count."));
             return;
@@ -630,7 +630,7 @@ internal static class MultiplayerInventoryRuntime
             inc = r.ReadInt32();
             if (payload.Length == 28) token = r.ReadInt64();
         });
-        if (reqId <= 0 || itemId <= 0 || count <= 0 || inc < 0) return;
+        if (reqId <= 0 || itemId is <= 0 or >= 12000 || count <= 0 || inc < 0) return;
 
         long cacheKey = token != 0 ? token : reqId;
         CachedGiveReceipt? cached;
@@ -674,7 +674,7 @@ internal static class MultiplayerInventoryRuntime
             itemId = r.ReadInt32();
             count = r.ReadInt32();
         });
-        if (reqId <= 0 || itemId <= 0 || count <= 0) return;
+        if (reqId <= 0 || itemId is <= 0 or >= 12000 || count <= 0) return;
 
         int taken = 0;
         int takenInc = 0;
@@ -934,7 +934,7 @@ internal static class MultiplayerInventoryRuntime
 
     private static void EnqueueOfflineDelivery(string deliveryKey, int itemId, int count, int inc, long deliveryToken = 0)
     {
-        if (string.IsNullOrWhiteSpace(deliveryKey) || itemId <= 0 || count <= 0) return;
+        if (string.IsNullOrWhiteSpace(deliveryKey) || itemId is <= 0 or >= 12000 || count <= 0) return;
         inc = Math.Max(0, inc);
         long token = deliveryToken != 0 ? deliveryToken : NewDeliveryToken();
         lock (Sync)
@@ -1101,44 +1101,62 @@ internal static class MultiplayerInventoryRuntime
 
         public void Import(BinaryReader reader)
         {
-            lock (Sync)
+            var stream = reader.BaseStream;
+            if (stream.Position == stream.Length)
             {
-                OfflineDeliveries.Clear();
-                PendingRetries.Clear();
-                if (reader.BaseStream.Position >= reader.BaseStream.Length) return;
-                int version = reader.ReadInt32();
-                if (version != PendingSaveVersion && version != LegacyPendingSaveVersion) return;
-                int count = reader.ReadInt32();
-                if (count < 0) return;
-                for (int i = 0; i < count; i++)
-                {
-                    string key = reader.ReadString();
-                    int savedItemId = reader.ReadInt32();
-                    int itemId = ProtoIdLoadContext.Current?.MapItem(savedItemId) ?? savedItemId;
-                    int itemCount = reader.ReadInt32();
-                    int itemInc = reader.ReadInt32();
-                    long token = version >= 2 ? reader.ReadInt64() : 0;
-                    if (!string.IsNullOrWhiteSpace(key) && itemId > 0 && itemCount > 0)
-                    {
-                        OfflineDeliveries.Add(new QueuedDelivery
-                        {
-                            DeliveryKey = key,
-                            ItemId = itemId,
-                            Count = itemCount,
-                            Inc = Math.Max(0, itemInc),
-                            DeliveryToken = token != 0 ? token : NewDeliveryToken()
-                        });
-                    }
-                }
+                IntoOtherSave();
+                return;
             }
+            int version = reader.ReadInt32();
+            if (version != PendingSaveVersion && version != LegacyPendingSaveVersion)
+                throw new InvalidDataException($"Unknown delivery version {version}.");
+            int count = reader.ReadInt32();
+            int minimumBytes = version == LegacyPendingSaveVersion ? 14 : 22;
+            if (count < 0 || count > (stream.Length - stream.Position) / minimumBytes)
+                throw new InvalidDataException("Invalid delivery count.");
+
+            var restored = new List<QueuedDelivery>();
+            var tokens = new HashSet<long>();
+            for (int i = 0; i < count; i++)
+            {
+                string key = reader.ReadString().Trim();
+                if (stream.Length - stream.Position < minimumBytes - 2)
+                    throw new InvalidDataException($"Truncated delivery at index {i}.");
+                int savedItemId = reader.ReadInt32();
+                int itemId = ProtoIdLoadContext.Current?.MapItem(savedItemId) ?? savedItemId;
+                int itemCount = reader.ReadInt32();
+                int itemInc = reader.ReadInt32();
+                long token = version == LegacyPendingSaveVersion ? NewDeliveryToken() : reader.ReadInt64();
+                if (key.Length == 0 || itemId is <= 0 or >= 12000 || itemCount <= 0 || itemInc < 0 || token >= 0 || !tokens.Add(token))
+                    throw new InvalidDataException($"Invalid or duplicate delivery at index {i}.");
+                restored.Add(new QueuedDelivery
+                {
+                    DeliveryKey = key, ItemId = itemId, Count = itemCount, Inc = itemInc, DeliveryToken = token
+                });
+            }
+            if (stream.Position != stream.Length) throw new InvalidDataException("Trailing delivery data.");
+            ReplaceWorld(restored);
         }
 
-        public void IntoOtherSave()
+        public void IntoOtherSave() => ReplaceWorld(null);
+
+        private static void ReplaceWorld(List<QueuedDelivery>? restored)
         {
+            PendingRequest[] cancelled;
             lock (Sync)
             {
+                cancelled = PendingRequests.Values.ToArray();
+                PendingRequests.Clear();
+                pendingRequestCount = 0;
                 OfflineDeliveries.Clear();
                 PendingRetries.Clear();
+                if (restored != null) OfflineDeliveries.AddRange(restored);
+            }
+            foreach (var request in cancelled)
+            {
+                InvokeSafe(request.OnResult, new PlayerInventoryResult(PlayerInventoryResultStatus.Disconnected,
+                    request.TargetPlayerId, request.ItemId, request.RequestedCount, 0, 0, request.RequestedCount,
+                    "World changed before the inventory request was acknowledged."));
             }
         }
     }
