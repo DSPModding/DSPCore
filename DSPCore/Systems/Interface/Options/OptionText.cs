@@ -10,6 +10,11 @@ internal static class OptionText
     public const string General = "DSPCore.Options.General";
     public const string Reset = "DSPCore.Options.Reset";
     public const string ModListHeader = "DSPCore.Options.ModListHeader";
+    public const string LayoutEditor = "DSPCore.Options.LayoutEditor";
+    public const string ExportLayout = "DSPCore.Options.ExportLayout";
+    public const string ExportFailed = "DSPCore.Options.ExportFailed";
+    public const string SnapshotOnly = "DSPCore.Options.SnapshotOnly";
+    public const string SnapshotSaved = "DSPCore.Options.SnapshotSaved";
 
     public static void RegisterBuiltInLocalizations()
     {
@@ -29,6 +34,16 @@ internal static class OptionText
         Register(Reset, "enUS", "Reset");
         Register(ModListHeader, "zhCN", "模组列表");
         Register(ModListHeader, "enUS", "Mods");
+        Register(LayoutEditor, "zhCN", "布局编辑器 · 配方、物品、科技与信号");
+        Register(LayoutEditor, "enUS", "Layout editor · Recipes, items, techs and signals");
+        Register(ExportLayout, "zhCN", "导出布局快照");
+        Register(ExportLayout, "enUS", "Export layout snapshot");
+        Register(ExportFailed, "zhCN", "布局快照导出失败，请查看 BepInEx 日志。");
+        Register(ExportFailed, "enUS", "Layout export failed. Check the BepInEx log.");
+        Register(SnapshotOnly, "zhCN", "本次仅导出了 JSON，请勿载入旧图集。");
+        Register(SnapshotOnly, "enUS", "Only JSON was exported. Skip any older atlas.");
+        Register(SnapshotSaved, "zhCN", "快照已保存，请手动打开：");
+        Register(SnapshotSaved, "enUS", "Snapshot saved. Open this folder: ");
     }
 
     private static void Register(string key, string language, string value)

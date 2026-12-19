@@ -34,9 +34,11 @@
 
 ### 第一步：从游戏导出快照（可选，直接打开也有内置演示数据）
 
-1. 在 `BepInEx/config/org.dspmodding.dspcore.cfg` 的 `[Developer]` 节中将 `ExportLayoutSnapshot = true`（该项为开发者专属 `.cfg` 开关，默认关闭且不出现在游戏内设置页）。
-2. 启动游戏进入主菜单（完成 `DataPostLoad` 后 DSPCore 会自动导出当前所有原版与已安装模组的布局快照）。
-3. 在 `BepInEx/config/DSPCore/` 目录找到以下文件：
+在游戏「设置 → 模组设置 → DSPCore」点击「导出布局快照」。快照立即写入当前配置的 `BepInEx/config/DSPCore/` 并打开该目录。重复导出会覆盖同名文件。
+
+若要每次启动游戏自动导出，在 `BepInEx/config/org.dspmodding.dspcore.cfg` 的 `[Developer]` 节设置 `ExportLayoutSnapshot = true`。默认关闭，不影响手动导出。
+
+导出文件：
    - `dspcore-layout-snapshot.json`（必填：物品、配方、科技、分页与图集元数据）
    - `layout-iconset.png`（可选：运行时真实图标图集；未载入时编辑器会显示清晰的 ID/名称徽章）
 
@@ -44,7 +46,7 @@
 
 ### 第二步：打开编辑器并载入文件
 
-1. 直接用 Chrome 或 Edge 打开本目录中的 `index.html`（`file://` 协议完全可用）。
+1. [打开在线编辑器](https://dspmodding.github.io/DSPCore/)，或双击安装目录中的 `BepInEx/plugins/DSPCore/LayoutEditor/index.html` 离线使用。
 2. 点击顶部 **`载入快照 JSON`** 与 **`载入图集 PNG`**，或**直接将两个文件同时拖入浏览器窗口**。
 3. 如需体验冲突与校验效果，可点击顶部 **`演示冲突: 关`** 切换内置演示冲突。
 

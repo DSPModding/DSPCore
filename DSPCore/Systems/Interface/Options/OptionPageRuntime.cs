@@ -548,6 +548,7 @@ internal static class OptionPageRuntime
         private static List<PageRow> BuildRowsForGroup(ModOptionGroup group)
         {
             var rows = new List<PageRow>();
+            if (group.ModKey == DSPCorePlugin.PluginGuid) rows.Add(new LayoutExportRow());
             foreach (var (pageTitle, pageOptions) in group.Pages)
             {
                 rows.Add(new GroupRow(pageTitle));
@@ -661,6 +662,18 @@ internal static class OptionPageRuntime
         {
             string translated = ModResources.Translate(Title, fallback: Title);
             UiPageLayout.CreateSectionHeader(parent, translated, 12f, y + 2f, width - 20f, "dspcore-option-group");
+        }
+    }
+
+    private sealed record LayoutExportRow() : PageRow(RowHeight)
+    {
+        public override void Build(RectTransform parent, float y, float width)
+        {
+            const float buttonWidth = 210f;
+            UiPageLayout.AddCenteredText(parent, OptionText.LayoutEditor, UiPageLayout.BodyFontSize, UiTextTone.Body,
+                TextAnchor.MiddleLeft, 12f, y, width - buttonWidth - 28f, RowHeight, "dspcore-layout-editor", wrap: true);
+            AddButton(parent, width - buttonWidth, y + RowHeight * 0.5f, buttonWidth,
+                OptionText.ExportLayout.Translate(), LayoutSnapshotExporter.ExportAndOpenFolder);
         }
     }
 

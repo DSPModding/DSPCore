@@ -34,9 +34,11 @@
 
 ### 1. Export a Snapshot from DSPCore (or use the built-in Demo)
 
-1. Set `ExportLayoutSnapshot = true` under `[Developer]` in `BepInEx/config/org.dspmodding.dspcore.cfg` (this is a `.cfg`-only developer flag, disabled by default and never shown in the in-game Mod Settings tab).
-2. Launch Dyson Sphere Program to the main menu; DSPCore automatically exports the live post-`DataPostLoad` snapshot of all vanilla and installed mod prototypes.
-3. Locate the exported files in `BepInEx/config/DSPCore/`:
+In **Settings → Mod Settings → DSPCore**, click **Export layout snapshot**. DSPCore writes the files immediately and opens the current profile’s `BepInEx/config/DSPCore/` folder. Repeated exports overwrite files of the same name.
+
+To export automatically on startup, set `ExportLayoutSnapshot = true` under `[Developer]` in `BepInEx/config/org.dspmodding.dspcore.cfg`. This defaults to `false` and does not affect manual exports.
+
+Exported files:
    - `dspcore-layout-snapshot.json` (required)
    - `layout-iconset.png` (optional real sprite atlas; without it, the editor renders crisp ID/name badges)
 
@@ -44,7 +46,7 @@
 
 ### 2. Open & Load
 
-1. Open `index.html` directly in Chrome or Edge.
+1. [Open the online editor](https://dspmodding.github.io/DSPCore/) or double-click `BepInEx/plugins/DSPCore/LayoutEditor/index.html` to work offline.
 2. Click **`载入快照 JSON`** / **`载入图集 PNG`**, or **drag and drop both files directly onto the browser window**.
 3. You can also toggle **`演示冲突`** in the top bar to inspect sample grid collisions, tech cycles, overlaps, and broken prerequisites on the built-in demo dataset.
 

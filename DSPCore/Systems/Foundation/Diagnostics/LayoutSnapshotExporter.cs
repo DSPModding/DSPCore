@@ -49,9 +49,41 @@ internal static class LayoutSnapshotExporter
         }
     }
 
-    internal static void ExportNow()
+    internal static void ExportAndOpenFolder()
     {
-        var outputDir = Path.Combine(Paths.ConfigPath, "DSPCore");
+        bool hasAtlas;
+        try
+        {
+            hasAtlas = ExportNow();
+        }
+        catch (Exception ex)
+        {
+            DspCore.Logger?.LogError($"DSPCore layout snapshot export failed: {ex}");
+            UIRealtimeTip.Popup(OptionText.ExportFailed.Translate(), true, 0);
+            return;
+        }
+
+        if (!hasAtlas) UIRealtimeTip.Popup(OptionText.SnapshotOnly.Translate(), true, 0);
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(OutputDirectory)
+            {
+                UseShellExecute = true,
+                CreateNoWindow = true
+            })?.Dispose();
+        }
+        catch (Exception ex)
+        {
+            DspCore.Logger?.LogWarning($"Could not open '{OutputDirectory}': {ex.Message}");
+            UIRealtimeTip.Popup(OptionText.SnapshotSaved.Translate() + OutputDirectory, true, 0);
+        }
+    }
+
+    private static string OutputDirectory => Path.Combine(Paths.ConfigPath, "DSPCore");
+
+    private static bool ExportNow()
+    {
+        var outputDir = OutputDirectory;
         Directory.CreateDirectory(outputDir);
 
         var iconSet = GameMain.iconSet;
@@ -231,6 +263,7 @@ internal static class LayoutSnapshotExporter
         string snapshotPath = Path.Combine(outputDir, SnapshotFileName);
         File.WriteAllText(snapshotPath, sb.ToString(), new UTF8Encoding(false));
         DspCore.Logger?.LogInfo($"DSPCore layout snapshot exported to '{snapshotPath}' (items={items.Length}, recipes={recipes.Length}, techs={techs.Length}, signals={signals.Length}, atlas={hasAtlas}).");
+        return hasAtlas;
     }
 
     private static bool TryWriteAtlasPng(Texture2D source, string outputPath)

@@ -8,6 +8,12 @@
 
 [Quick start for mod authors](#quick-start-for-mod-authors) · [Module documentation and examples](#capability-map--documentation)
 
+## [Open the layout editor](https://dspmodding.github.io/DSPCore/)
+
+In **Settings → Mod Settings → DSPCore**, click **Export layout snapshot**. Drag `dspcore-layout-snapshot.json` and `layout-iconset.png` from the folder that opens into the editor to view recipe and item grids, the tech tree and signals. No configuration change or restart is needed.
+
+For offline use, double-click `BepInEx/plugins/DSPCore/LayoutEditor/index.html`. See the [editor guide](tools/DSPCore.LayoutEditor/README-EN.md) to enable automatic export on startup.
+
 ## For Players
 
 ### Installation and compatibility

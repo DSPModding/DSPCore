@@ -8,6 +8,12 @@
 
 [模组作者快速上手](#模组作者快速上手) · [各模块文档与示例](#能力全景与文档导航)
 
+## [打开布局编辑器](https://dspmodding.github.io/DSPCore/)
+
+在游戏「设置 → 模组设置 → DSPCore」点击「导出布局快照」，将打开的文件夹中的 `dspcore-layout-snapshot.json` 和 `layout-iconset.png` 拖进编辑器，即可查看配方网格、物品网格、科技树和信号。无需修改 CFG 或重启游戏。
+
+离线使用时，双击 `BepInEx/plugins/DSPCore/LayoutEditor/index.html`。需要每次启动自动导出时，参阅[编辑器使用说明](tools/DSPCore.LayoutEditor/README.md)。
+
 ## 玩家指南
 
 ### 安装与兼容性

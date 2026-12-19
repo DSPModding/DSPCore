@@ -104,6 +104,13 @@ internal static class Program
 
         EnsureIcon(root, stagingRoot);
 
+        const string editor = "tools/DSPCore.LayoutEditor";
+        var assets = new List<string> { "index.html", "styles.css", "README.md", "README-EN.md" };
+        foreach (var script in Directory.GetFiles(Path.Combine(root, editor, "js"), "*.js"))
+            assets.Add("js/" + Path.GetFileName(script));
+        foreach (var asset in assets)
+            CopyPackageFile(root, stagingRoot, new PackageFile(editor + "/" + asset, "plugins/DSPCore/LayoutEditor/" + asset, required: true));
+
         if (File.Exists(zipPath))
         {
             File.Delete(zipPath);

@@ -18,6 +18,12 @@ fi
 
 core_listing="$(unzip -Z1 "$core_zip")"
 
+editor=plugins/DSPCore/LayoutEditor
+grep -Fxq "$editor/index.html" <<<"$core_listing"
+for asset in $(grep -oE '(js/[a-z-]+\.js|styles\.css)' "$repo_root/tools/DSPCore.LayoutEditor/index.html"); do
+    grep -Fxq "$editor/$asset" <<<"$core_listing" || { echo "Missing editor asset: $asset" >&2; exit 1; }
+done
+
 grep -qx "plugins/DSPCore/DSPCore.dll" <<<"$core_listing"
 grep -qx "plugins/DSPCore/bridges/DSPCore.NebulaAdapter.bridge" <<<"$core_listing"
 grep -qx "patchers/DSPCore.Preloader.dll" <<<"$core_listing"
