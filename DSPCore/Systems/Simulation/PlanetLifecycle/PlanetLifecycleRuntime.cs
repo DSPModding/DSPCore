@@ -371,6 +371,11 @@ internal static class PlanetLifecycleRuntime
         try
         {
             var system = descriptor.Factory(factory);
+            if (system == null)
+            {
+                return null;
+            }
+
             system.InitializeContext(descriptor.SystemId, factory);
             return system;
         }

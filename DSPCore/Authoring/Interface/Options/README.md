@@ -150,6 +150,7 @@ rate.DisplayName = "处理比例";
 - 配置 key 应保持稳定，避免玩家本地配置失效。
 - 不同模组相同 `Section` 和 `Key` 的配置项彼此隔离；普通无归属注册的 `Options.GetString(...)` 等旧入口保持兼容，单个匹配时会解析到该作用域配置项，多个模组使用相同 `Section` 和 `Key` 时应通过对应的 `Options.Scope(ownerModGuid)` 或页面/分区上下文查询。
 - `OptionRegistry.GetAll()`、`GetPages()`、`GetVersions()` 返回快照集合；全局注册表返回所有配置项，作用域注册表只返回该模组条目。
+- `OptionRegistry.Register` 及各 `Options` 快捷声明入口拒绝为空白或 null 的 `Section` / `Key`，校验在替换已有描述前完成。注册和查询会 Trim 所属模组 GUID；空分区、空键或缺失项查询返回空字符串或默认值，`SetString` 返回 `false`，不会抛出异常。
 
 ## 示例
 

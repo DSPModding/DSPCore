@@ -17,6 +17,12 @@
     <Compile Include="..\..\DSPCore\Authoring\Content\Recipes\Api\RecipeProjectionExtensions.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\NewGame\Api\New*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Paging\UiPagingModel.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Controls\UiSlider.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Controls\UiCheckBox.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Controls\UiCheckButton.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Paging\UiCardBrowser.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Foundation\UiRectTransformUtils.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Foundation\UiStyle.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\Pickers\Api\PickerKind.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\Translation*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\LocalizationTable.Loading.cs" Link="Linked\%(Filename)%(Extension)" />
@@ -50,6 +56,9 @@
     <Compile Include="..\..\DSPCore\Systems\Content\ModelProjection\MaterialOverrideRuntime.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Foundation\ResourceLoading\MountedBundleRuntime.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Interface\KeyBindProjection\KeyBindCapacity.cs" Link="Linked\KeyBindCapacity.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Interface\KeyBindProjection\KeyBindRuntime.cs" Link="Linked\KeyBindRuntime.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Interface\QuickBarProjection\BuildBarRuntime.cs" Link="Linked\BuildBarRuntime.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\KeyBinds\Api\KeyBinds.cs" Link="Linked\KeyBinds.cs" />
     <Compile Remove="Fixtures\**\*.cs" />
     <Compile Include="..\..\DSPCore.NebulaAdapter\NebulaProtoIdHandshake.cs" Link="Linked\NebulaProtoIdHandshake.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\DataPhases\Api\StableContent.cs" Link="Linked\StableContent.cs" />

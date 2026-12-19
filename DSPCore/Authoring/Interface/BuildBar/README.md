@@ -67,6 +67,8 @@ itemProto.SetBuildBarWithResult(
 
 DSPCore 复用建造栏本身作为玩家重绑入口：按住 `DSPCore Build Bar Reassign` 对应按键点击槽位会打开原版物品选择器；按住 `DSPCore Build Bar Clear` 对应按键悬停槽位会把该槽位显式清空。这两个按键会进入原版按键页。
 
+第 9 类（`category = 9`）同样支持原版第 1 行的重绑与清空交互。该分类在沙盒模式下使用槽位 2、非沙盒模式使用槽位 3，原版会在切换沙盒时迁移其中的物品；DSPCore 投射第 9 类槽位 2/3 时会记录原版地基/植树物品，并在玩家覆盖被清空或移除时把原物品还原到当前生效槽位。显式清空第 9 类槽位会同时清空这两个迁移槽位。
+
 玩家覆盖保存在 `.dspcore`。有受管原型和玩家覆盖时，`.dsv` 也会带上覆盖记录。读档时优先读取侧车中的建造栏块，缺少该块时使用内嵌记录。换号只影响物品编号，分类、行、槽位和显式清空标记保持原值。
 
 如果你自己的 UI 也需要重绑建造栏，可以写入同一套玩家覆盖层：
@@ -85,13 +87,15 @@ BuildBar.ClearPlayerOverride(new BuildBarSlot(3, 2, 5));
 - 作者需要覆盖已有默认绑定时，必须使用 `BuildBarConflictPolicy.ReplaceExisting`；返回结果的 `ExistingItemId` 会告诉你被覆盖或阻止覆盖的旧物品。
 - 如果 `category`、`row`、`index` 小于 1 或超出上述支持范围，或 item id 小于等于 0，绑定和玩家覆盖会被拒绝并返回 `Invalid` / `false`。
 - `UIBuildMenu.StaticLoad` 后，`row = 1` 的绑定会写入原版 `UIBuildMenu.protos`，并同步设置物品 `BuildIndex`。
+- 第 9 类原版第 1 行槽位 2/3 按沙盒状态迁移到生效槽位（沙盒为槽位 2，非沙盒为槽位 3）；投射和清除时保留原版地基/植树物品，并在覆盖移除后还原。
 - 建造栏打开和刷新时，`row > 1` 的绑定会创建或刷新 DSPCore 扩展按钮。
 - 扩展按钮点击时，DSPCore 会临时把目标物品放入当前分类的原版槽位，并调用原版建造栏点击逻辑。
 - 运行时读取作者默认绑定叠加玩家覆盖后的有效绑定；玩家覆盖会随 DSPCore 存档导入和导出。
 - 延迟绑定解析回调抛异常时会按单条绑定隔离并最多警告一次，其他延迟绑定继续解析；解析失败的条目会保留并在后续读取时重试，不会把异常抛到每帧建造栏刷新。解析回调重入注册表时不会递归展开同一批延迟绑定，最终结果仍按冲突策略确定。
 - 玩家通过建造栏热键交互改动槽位后，DSPCore 会立即刷新当前建造栏投射。
-- 如果当前存档还没有 DSPCore BuildBar 数据，DSPCore 会读取 RebindBuildBar 的 `RebindBuildBar/CustomBarBind.cfg`，把 `[BuildBarBinds]` 中的原版第 1 行配置导入玩家覆盖层。
+- 如果当前存档还没有 DSPCore BuildBar 数据，DSPCore 会读取 RebindBuildBar 的 `RebindBuildBar/CustomBarBind.cfg`，把 `[BuildBarBinds]` 中第 1～8 类的原版第 1 行配置导入玩家覆盖层，跳过第 9 类特殊槽位以保留地基/植树和沙盒迁移。
 - 没有玩家覆盖时通常省略建造栏块。若旧配置仍有可导入的绑定，DSPCore 会保存空块，避免玩家恢复默认后旧绑定在下次读档时重新出现。显式清空槽位的 `0` 是有效覆盖，不会被省略。
+- 建造栏存档块读取会按剩余字节校验记录数上界（每条记录 16 字节），并拒绝超出支持范围的槽位和重复槽位；畸形数据不会驱动后续分配或覆盖。
 
 ## 迁移说明
 

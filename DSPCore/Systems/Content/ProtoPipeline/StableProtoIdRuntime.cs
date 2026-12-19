@@ -46,14 +46,26 @@ internal static class StableProtoIdRuntime
 
     internal static void RegisterLegacy(LegacyProtoId entry)
     {
+        if (entry == null) throw new ArgumentNullException(nameof(entry));
         ProtoIdSnapshot.CheckName(entry.Migration);
         ProtoIdSnapshot.CheckName(entry.StableKey);
         if (entry.ItemKey != null) ProtoIdSnapshot.CheckName(entry.ItemKey);
-        if (entry.SavedId <= 0 || GetMaxSafeId(entry.Kind) == 0) throw new ArgumentOutOfRangeException(nameof(entry));
-        if (Legacy.Contains(entry)) return;
-        if (Legacy.Any(e => e.Kind == entry.Kind && e.Migration == entry.Migration && e.SavedId == entry.SavedId && e.ItemKey == entry.ItemKey && e.OwnerModGuid == entry.OwnerModGuid))
-            throw new InvalidOperationException($"Ambiguous legacy mapping for {entry}.");
-        Legacy.Add(entry);
+        int max = GetMaxSafeId(entry.Kind);
+        if (max == 0 || entry.SavedId <= 0 || entry.SavedId > max) throw new ArgumentOutOfRangeException(nameof(entry));
+        lock (SyncRoot)
+        {
+            if (Legacy.Contains(entry)) return;
+            if (Legacy.Any(e => e.Kind == entry.Kind && e.Migration == entry.Migration && e.SavedId == entry.SavedId && e.ItemKey == entry.ItemKey && e.OwnerModGuid == entry.OwnerModGuid))
+                throw new InvalidOperationException($"Ambiguous legacy mapping for {entry}.");
+            if (Legacy.Any(e => e.Kind == entry.Kind && e.Migration == entry.Migration && e.StableKey == entry.StableKey && e.ItemKey == entry.ItemKey && e.OwnerModGuid == entry.OwnerModGuid))
+                throw new InvalidOperationException($"Conflicting legacy mapping for {entry}.");
+            Legacy.Add(entry);
+        }
+    }
+
+    internal static LegacyProtoId[] GetLegacySnapshot()
+    {
+        lock (SyncRoot) return Legacy.ToArray();
     }
 
     public static void BeginBatch() { lock (SyncRoot) batchDepth++; }

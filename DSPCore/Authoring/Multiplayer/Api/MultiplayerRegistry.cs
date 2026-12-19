@@ -10,24 +10,41 @@ namespace DSPCore;
 /// </summary>
 public sealed class MultiplayerRegistry
 {
+    private const string BuiltInPacketPrefix = "dspcore.mp.";
+    private readonly object syncRoot = new();
     private readonly SortedDictionary<string, ModSyncDescriptor> syncs = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, MultiplayerPacketDescriptor> packets = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, MultiplayerRelayDescriptor> relays = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, MultiplayerPlanetDataDescriptor> planetData = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, MultiplayerClientSaveDescriptor> clientSaves = new(StringComparer.Ordinal);
 
     internal void RegisterModSync(ModSyncDescriptor descriptor)
     {
         if (descriptor == null) throw new ArgumentNullException(nameof(descriptor));
         if (string.IsNullOrWhiteSpace(descriptor.ModGuid) || string.IsNullOrWhiteSpace(descriptor.Version))
             throw new ArgumentException("A mod GUID and version are required.", nameof(descriptor));
-        syncs[descriptor.ModGuid] = descriptor;
+        lock (syncRoot)
+        {
+            syncs[descriptor.ModGuid] = descriptor;
+        }
     }
 
-    internal void RemoveAutoSync(string packetId) => syncs.Remove(packetId);
+    internal void RemoveAutoSync(string packetId)
+    {
+        if (string.IsNullOrWhiteSpace(packetId)) return;
+        lock (syncRoot)
+        {
+            syncs.Remove(packetId);
+        }
+    }
 
-    internal ModSyncDescriptor[] GetModSyncs() => syncs.Values.ToArray();
-
-    private readonly Dictionary<string, MultiplayerPacketDescriptor> packets = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, MultiplayerRelayDescriptor> relays = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, MultiplayerPlanetDataDescriptor> planetData = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, MultiplayerClientSaveDescriptor> clientSaves = new(StringComparer.Ordinal);
+    internal ModSyncDescriptor[] GetModSyncs()
+    {
+        lock (syncRoot)
+        {
+            return syncs.Values.ToArray();
+        }
+    }
 
     /// <summary>
     /// 注册一个 packet 处理器。
@@ -36,7 +53,26 @@ public sealed class MultiplayerRegistry
     /// <param name="descriptor">packet 描述。Packet descriptor.</param>
     public void RegisterPacket(MultiplayerPacketDescriptor descriptor)
     {
-        packets[descriptor.PacketId] = descriptor;
+        if (descriptor == null) throw new ArgumentNullException(nameof(descriptor));
+        if (string.IsNullOrWhiteSpace(descriptor.PacketId))
+            throw new ArgumentException("Packet id cannot be empty.", nameof(descriptor));
+        if (string.IsNullOrWhiteSpace(descriptor.OwnerModGuid))
+            throw new ArgumentException("Packet owner mod GUID cannot be empty.", nameof(descriptor));
+        if (descriptor.Handler == null)
+            throw new ArgumentException("Packet handler cannot be null.", nameof(descriptor));
+        EnsureBuiltInOwnership(descriptor.PacketId, descriptor.OwnerModGuid);
+
+        lock (syncRoot)
+        {
+            if (packets.TryGetValue(descriptor.PacketId, out var existing) &&
+                !string.Equals(existing.OwnerModGuid, descriptor.OwnerModGuid, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"Packet '{descriptor.PacketId}' belongs to '{existing.OwnerModGuid}', not '{descriptor.OwnerModGuid}'.");
+            }
+
+            packets[descriptor.PacketId] = descriptor;
+        }
     }
 
     /// <summary>
@@ -46,7 +82,26 @@ public sealed class MultiplayerRegistry
     /// <param name="descriptor">转发描述。Relay descriptor.</param>
     public void RegisterRelay(MultiplayerRelayDescriptor descriptor)
     {
-        relays[descriptor.PacketId] = descriptor;
+        if (descriptor == null) throw new ArgumentNullException(nameof(descriptor));
+        if (string.IsNullOrWhiteSpace(descriptor.PacketId))
+            throw new ArgumentException("Relay id cannot be empty.", nameof(descriptor));
+        if (string.IsNullOrWhiteSpace(descriptor.OwnerModGuid))
+            throw new ArgumentException("Relay owner mod GUID cannot be empty.", nameof(descriptor));
+        if (descriptor.HandleOnHost == null)
+            throw new ArgumentException("Host relay handler cannot be null.", nameof(descriptor));
+        EnsureBuiltInOwnership(descriptor.PacketId, descriptor.OwnerModGuid);
+
+        lock (syncRoot)
+        {
+            if (relays.TryGetValue(descriptor.PacketId, out var existing) &&
+                !string.Equals(existing.OwnerModGuid, descriptor.OwnerModGuid, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"Host relay '{descriptor.PacketId}' belongs to '{existing.OwnerModGuid}', not '{descriptor.OwnerModGuid}'.");
+            }
+
+            relays[descriptor.PacketId] = descriptor;
+        }
     }
 
     /// <summary>
@@ -56,7 +111,28 @@ public sealed class MultiplayerRegistry
     /// <param name="descriptor">星球数据描述。Planet data descriptor.</param>
     public void RegisterPlanetData(MultiplayerPlanetDataDescriptor descriptor)
     {
-        planetData[descriptor.RequestId] = descriptor;
+        if (descriptor == null) throw new ArgumentNullException(nameof(descriptor));
+        if (string.IsNullOrWhiteSpace(descriptor.RequestId))
+            throw new ArgumentException("Planet data request id cannot be empty.", nameof(descriptor));
+        if (string.IsNullOrWhiteSpace(descriptor.OwnerModGuid))
+            throw new ArgumentException("Planet data owner mod GUID cannot be empty.", nameof(descriptor));
+        if (descriptor.ExportPlanetData == null)
+            throw new ArgumentException("Planet data export callback cannot be null.", nameof(descriptor));
+        if (descriptor.ImportPlanetData == null)
+            throw new ArgumentException("Planet data import callback cannot be null.", nameof(descriptor));
+        EnsureBuiltInOwnership(descriptor.RequestId, descriptor.OwnerModGuid);
+
+        lock (syncRoot)
+        {
+            if (planetData.TryGetValue(descriptor.RequestId, out var existing) &&
+                !string.Equals(existing.OwnerModGuid, descriptor.OwnerModGuid, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"Planet data request '{descriptor.RequestId}' belongs to '{existing.OwnerModGuid}', not '{descriptor.OwnerModGuid}'.");
+            }
+
+            planetData[descriptor.RequestId] = descriptor;
+        }
     }
 
     /// <summary>
@@ -66,7 +142,16 @@ public sealed class MultiplayerRegistry
     /// <param name="descriptor">客户端存档描述。Client save descriptor.</param>
     public void RegisterClientIntoOtherSave(MultiplayerClientSaveDescriptor descriptor)
     {
-        clientSaves[descriptor.OwnerModGuid] = descriptor;
+        if (descriptor == null) throw new ArgumentNullException(nameof(descriptor));
+        if (string.IsNullOrWhiteSpace(descriptor.OwnerModGuid))
+            throw new ArgumentException("Client save owner mod GUID cannot be empty.", nameof(descriptor));
+        if (descriptor.IntoOtherSave == null)
+            throw new ArgumentException("Client save initialization callback cannot be null.", nameof(descriptor));
+
+        lock (syncRoot)
+        {
+            clientSaves[descriptor.OwnerModGuid] = descriptor;
+        }
     }
 
     /// <summary>
@@ -79,11 +164,12 @@ public sealed class MultiplayerRegistry
     /// <returns>找到声明时返回 true。Returns true when a declaration was found.</returns>
     public bool DispatchPacket(string packetId, byte[] payload, MultiplayerPacketContext context)
     {
-        if (!packets.TryGetValue(packetId, out var descriptor))
+        if (!TryGetPacket(packetId, out var descriptor))
         {
             return false;
         }
 
+        payload ??= Array.Empty<byte>();
         context ??= MultiplayerPacketContext.Local;
         try
         {
@@ -113,7 +199,10 @@ public sealed class MultiplayerRegistry
     /// <returns>packet 描述集合。Packet descriptor collection.</returns>
     public IReadOnlyCollection<MultiplayerPacketDescriptor> GetAll()
     {
-        return packets.Values.ToArray();
+        lock (syncRoot)
+        {
+            return packets.Values.ToArray();
+        }
     }
 
     /// <summary>
@@ -125,7 +214,16 @@ public sealed class MultiplayerRegistry
     /// <returns>找到时返回 true。Returns true when found.</returns>
     public bool TryGetPacket(string packetId, out MultiplayerPacketDescriptor descriptor)
     {
-        return packets.TryGetValue(packetId, out descriptor!);
+        descriptor = null!;
+        if (string.IsNullOrWhiteSpace(packetId))
+        {
+            return false;
+        }
+
+        lock (syncRoot)
+        {
+            return packets.TryGetValue(packetId, out descriptor!);
+        }
     }
 
     /// <summary>
@@ -138,11 +236,12 @@ public sealed class MultiplayerRegistry
     /// <returns>找到声明时返回 true。Returns true when a declaration was found.</returns>
     public bool DispatchHostRelay(string packetId, byte[] payload, MultiplayerPacketContext context)
     {
-        if (!relays.TryGetValue(packetId, out var descriptor))
+        if (!TryGetRelay(packetId, out var descriptor))
         {
             return false;
         }
 
+        payload ??= Array.Empty<byte>();
         context ??= MultiplayerPacketContext.Local;
         try
         {
@@ -172,7 +271,10 @@ public sealed class MultiplayerRegistry
     /// <returns>转发描述集合。Relay descriptor collection.</returns>
     public IReadOnlyCollection<MultiplayerRelayDescriptor> GetRelays()
     {
-        return relays.Values.ToArray();
+        lock (syncRoot)
+        {
+            return relays.Values.ToArray();
+        }
     }
 
     /// <summary>
@@ -184,7 +286,16 @@ public sealed class MultiplayerRegistry
     /// <returns>找到时返回 true。Returns true when found.</returns>
     public bool TryGetRelay(string packetId, out MultiplayerRelayDescriptor descriptor)
     {
-        return relays.TryGetValue(packetId, out descriptor!);
+        descriptor = null!;
+        if (string.IsNullOrWhiteSpace(packetId))
+        {
+            return false;
+        }
+
+        lock (syncRoot)
+        {
+            return relays.TryGetValue(packetId, out descriptor!);
+        }
     }
 
     /// <summary>
@@ -194,7 +305,10 @@ public sealed class MultiplayerRegistry
     /// <returns>星球数据描述集合。Planet data descriptor collection.</returns>
     public IReadOnlyCollection<MultiplayerPlanetDataDescriptor> GetPlanetDataRequests()
     {
-        return planetData.Values.ToArray();
+        lock (syncRoot)
+        {
+            return planetData.Values.ToArray();
+        }
     }
 
     /// <summary>
@@ -206,7 +320,16 @@ public sealed class MultiplayerRegistry
     /// <returns>找到时返回 true。Returns true when found.</returns>
     public bool TryGetPlanetDataRequest(string requestId, out MultiplayerPlanetDataDescriptor descriptor)
     {
-        return planetData.TryGetValue(requestId, out descriptor!);
+        descriptor = null!;
+        if (string.IsNullOrWhiteSpace(requestId))
+        {
+            return false;
+        }
+
+        lock (syncRoot)
+        {
+            return planetData.TryGetValue(requestId, out descriptor!);
+        }
     }
 
     /// <summary>
@@ -216,18 +339,40 @@ public sealed class MultiplayerRegistry
     /// <returns>客户端存档描述集合。Client save descriptor collection.</returns>
     public IReadOnlyCollection<MultiplayerClientSaveDescriptor> GetClientSaveInitializers()
     {
-        return clientSaves.Values.ToArray();
+        lock (syncRoot)
+        {
+            return clientSaves.Values.ToArray();
+        }
     }
 
     /// <summary>
     /// 尝试获取指定客户端存档初始化描述。
-    /// Tries to get a client save initializer descriptor by owner mod GUID.
+    /// Tries to get a client save initialization descriptor by owner mod GUID.
     /// </summary>
     /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
     /// <param name="descriptor">返回的客户端存档描述。Returned client save descriptor.</param>
     /// <returns>找到时返回 true。Returns true when found.</returns>
     public bool TryGetClientSaveInitializer(string ownerModGuid, out MultiplayerClientSaveDescriptor descriptor)
     {
-        return clientSaves.TryGetValue(ownerModGuid, out descriptor!);
+        descriptor = null!;
+        if (string.IsNullOrWhiteSpace(ownerModGuid))
+        {
+            return false;
+        }
+
+        lock (syncRoot)
+        {
+            return clientSaves.TryGetValue(ownerModGuid, out descriptor!);
+        }
+    }
+
+    private static void EnsureBuiltInOwnership(string id, string ownerModGuid)
+    {
+        if (id.StartsWith(BuiltInPacketPrefix, StringComparison.Ordinal) &&
+            !string.Equals(ownerModGuid, DSPCorePlugin.PluginGuid, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                $"Packet id '{id}' is reserved for DSPCore built-in channels and cannot be registered by '{ownerModGuid}'.");
+        }
     }
 }

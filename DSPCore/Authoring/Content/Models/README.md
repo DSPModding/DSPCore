@@ -12,7 +12,7 @@ Models 模块让模组声明从已有 `ModelProto` 克隆出新模型，并在�
 
 - 不需要每个模组都手动扩容 `LDB.models.dataArray`。
 - DSPCore 会在 `DataFinalFixes` 后应用模型克隆，并重建 `ModelProto` 派生缓存和 `PlanetFactory.PrefabDescByModelIndex`。
-- `PrefabDesc` 会与来源模型分离，避免配置回调直接修改来源模型。
+- 克隆会复制 `ModelProto` 的私有路径字段和 `PrefabDesc` 的公开数组字段；来源预制体的材质实例会深拷贝为独立 `Material`，配置回调修改克隆材质不会污染来源模型。
 - 调用方已经持有 `ModelProto` 时，可以直接使用 `sourceModel.CloneAsModel(...)`；只有手上只有 model index 时再使用 `Models.CloneModel(...)`。
 
 ## 从资源包注册模型
@@ -47,6 +47,8 @@ Models.CloneModel(
 
 `Models.Register(new ModelDescriptor(...))` 保留为配置驱动或批量构造的高级路径。
 
+模型编号范围为 1 到 2047；克隆声明的来源模型编号也必须在 1 到 2047 内且不能等于目标编号。所属模组 GUID 必须非空且不含控制字符，预制体路径最多 1024 个 UTF-8 字节。无效声明或已被其他模组占用的目标编号会被拒绝，且不覆盖已有声明。所有模型声明必须在最终 Proto 缓存重建应用模型之前登记（且不晚于 `DataFinalFixes` 阶段）；应用后再调用注册入口会抛出 `InvalidOperationException`，不会留下未应用的声明。单个模型在应用配置回调时失败只记录错误并跳过该模型，不影响其他模组的模型。
+
 ## 功能：替换预制体材质
 
 `PrefabMaterialOverride` 指定材质槽位及替换材质，可传现成 `Material` 或由已挂载资产包/Unity 资源路径解析。`lod: -1` 替换基础 `materials` 槽位；`lod: 0..` 替换对应 `lodMaterials`，配合 `blueprint: true` 替换 `lodBlueprintMaterials`。
@@ -66,8 +68,8 @@ itemBuilder.OverridePrefabMaterials(new PrefabMaterialOverride(0, "Assets/exampl
 
 ## 边界
 
-- 同一批次中，后注册的模型可以克隆先前已生成的模型。DSPCore 会复制公开数组字段，网格、材质和预制体资源仍与来源模型共享。
-- 新 `modelIndex` 必须由作者保证不和其他模组冲突。
+- 同一批次中，后注册的模型可以克隆先前已生成的模型。DSPCore 会复制公开数组字段并深拷贝克隆预制体的材质实例；网格、预制体、贴图和标量材质引用仍保持 Unity 引用身份，显式传入的材质替换实例也保持原引用。
+- 新 `modelIndex` 必须由作者保持唯一；冲突的声明会被拒绝，不会覆盖其他模组的描述。
 - 该模块不负责创建物品或配方；通常配合 Items/Recipes 使用。
 
 ## 示例

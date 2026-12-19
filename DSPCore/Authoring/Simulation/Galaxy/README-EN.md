@@ -25,6 +25,7 @@ GalaxySystems.RegisterGalaxy<ExampleGalaxySystem>(
 - System IDs must stay stable.
 - Star and galaxy system IDs and owner mod GUIDs must be non-empty, and factories cannot be null; `StarSystemRegistry.Register` / `GalaxySystemRegistry.Register` validate these conditions, `Register(null)` throws `ArgumentNullException`, and other invalid input throws `ArgumentException`.
 - Re-registering the same system ID for the same owner replaces the old descriptor; another mod claiming that ID gets `InvalidOperationException`, keeping the original descriptor and snapshot instead of silently overwriting them.
+- `GetAll()` returns a read-only snapshot. A galaxy or star factory returning null skips that attempt without recording an error and is retried on later ticks/checks; a throwing factory is reported once and suppresses retries within the same descriptor snapshot to avoid per-frame error storms.
 
 Each galaxy and star system instance initializes once in a new game. Leaving the game clears the session's system references and pending data.
 

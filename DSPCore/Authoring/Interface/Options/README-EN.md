@@ -152,6 +152,7 @@ rate.DisplayName = "Processing ratio";
 - Config keys should stay stable so player configuration remains valid.
 - Options with the same `Section` and `Key` in different mods stay isolated. Legacy unowned entries such as `Options.GetString(...)` remain compatible and resolve a unique matching scoped option; when multiple mods reuse the same `Section` and `Key`, query through `Options.Scope(ownerModGuid)` or the owning page/section context.
 - `OptionRegistry.GetAll()`, `GetPages()`, and `GetVersions()` return snapshots; the global registry returns all entries while a scoped registry returns only that mod's entries.
+- `OptionRegistry.Register` and the `Options` registration shortcuts reject null or whitespace `Section` / `Key` before replacing an existing descriptor. Owner mod GUIDs are trimmed on registration and lookup; querying an empty section, empty key, or missing entry returns an empty string or default value, and `SetString` returns `false` instead of throwing.
 
 ## Examples
 

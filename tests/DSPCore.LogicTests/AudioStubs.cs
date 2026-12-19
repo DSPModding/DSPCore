@@ -53,8 +53,15 @@ namespace UnityEngine
 
     public static class Mathf
     {
+        public static float Min(float a, float b) => a < b ? a : b;
         public static float Max(float a, float b) => a > b ? a : b;
+        public static float Clamp(float value, float min, float max) => value < min ? min : value > max ? max : value;
         public static float Clamp01(float value) => value < 0f ? 0f : value > 1f ? 1f : value;
+        public static float Ceil(float value) => (float)System.Math.Ceiling(value);
+        public static float Round(float value) => (float)System.Math.Round(value);
+        public static int RoundToInt(float value) => (int)System.Math.Round(value);
+        public static float Abs(float value) => System.Math.Abs(value);
+        public static bool Approximately(float a, float b) => System.Math.Abs(a - b) < 1e-6f;
     }
 
     public static class AudioAssetBundleExtensions
@@ -71,6 +78,9 @@ namespace DSPCore
     {
         public static float audioVolume = 1f;
         public static float musicVolume = 1f;
+        public static void Create(string name, UnityEngine.Transform? trans, UnityEngine.Vector3 position, bool something)
+        {
+        }
     }
 
     internal static class BgmOverrideRuntime

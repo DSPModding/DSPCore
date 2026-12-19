@@ -12,6 +12,7 @@ public sealed class ComponentRegistry
     private readonly object syncRoot = new();
     private readonly Dictionary<string, ComponentDescriptor> descriptors = new(StringComparer.Ordinal);
     private volatile ComponentDescriptor[] allSnapshot = Array.Empty<ComponentDescriptor>();
+    private volatile IReadOnlyCollection<ComponentDescriptor> allView = Array.AsReadOnly(Array.Empty<ComponentDescriptor>());
     private volatile Dictionary<int, ComponentDescriptor[]> byItemId = new();
     private volatile Dictionary<int, ComponentDescriptor[]> byModelIndex = new();
     private volatile ComponentDescriptor[] predicateOnly = Array.Empty<ComponentDescriptor>();
@@ -94,7 +95,7 @@ public sealed class ComponentRegistry
     /// <returns>组件描述集合。Component descriptor collection.</returns>
     public IReadOnlyCollection<ComponentDescriptor> GetAll()
     {
-        return allSnapshot;
+        return allView;
     }
 
     internal ComponentDescriptor[]? GetItemCandidates(int itemId)
@@ -166,5 +167,6 @@ public sealed class ComponentRegistry
         byModelIndex = nextByModel;
         predicateOnly = predicates.Count == 0 ? Array.Empty<ComponentDescriptor>() : predicates.ToArray();
         allSnapshot = all;
+        allView = Array.AsReadOnly(all);
     }
 }

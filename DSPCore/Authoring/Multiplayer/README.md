@@ -71,6 +71,8 @@ if (Multiplayer.TryExportPlanetData("com.example.planet-state", planetId, out by
 
 `TryExportPlanetData(...)` 在导出异常时返回 `false`，适配器应跳过回复。成功导出允许空负载。客户端缺档初始化按本次调用开始时的快照执行，回调中新注册的处理器下次生效。
 
+声明校验与并发：`Register...` 拒绝空描述、空稳定 ID、空所属模组 GUID 及必需回调为空的描述。同一 ID 或请求 ID 已属于其他模组时抛出 `InvalidOperationException` 并保留原声明，同一模组重复注册则替换自己的声明。`dspcore.mp.` 前缀为 DSPCore 内置通道保留，其他模组不能注册或覆盖，DSPCore 仍可替换自己的内置处理器。注册表内部加锁，快照返回副本，派发在锁外调用处理器，因此回调内可安全重入注册、查询、嵌套派发及框架内部的自动同步声明清理。`TryGet...` 和 `Dispatch...` 对 null 或空白 ID 返回 `false`；`Dispatch...` 会把 null 负载转为空数组、null 上下文转为本机上下文，避免内置处理器空引用，未知 ID 返回 `false`。
+
 ## 边界
 
 - `DSPCore` 主项目不直接引用 Nebula；真实 Nebula packet 发送和接收由 `DSPCore.NebulaAdapter` 完成。

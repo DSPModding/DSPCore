@@ -67,6 +67,8 @@ itemProto.SetBuildBarWithResult(
 
 DSPCore reuses the build bar itself as the player rebinding entry. Holding the `DSPCore Build Bar Reassign` key and clicking a slot opens the vanilla item picker. Holding the `DSPCore Build Bar Clear` key over a slot explicitly clears that slot. Both keys are injected into the vanilla key-binding page.
 
+Category 9 (`category = 9`) supports the same row-1 reassign and clear interactions. Vanilla uses slot 2 in sandbox mode and slot 3 outside sandbox mode, and migrates the item between them when sandbox mode changes; when DSPCore projects category 9 slots 2/3 it records the original vanilla foundation/planting item and restores it to the active slot when the player override is cleared or removed. Explicitly clearing a category 9 slot clears both migration slots.
+
 Player overrides live in `.dspcore`. With managed protos and overrides present, `.dsv` also carries a copy. Loading prefers the sidecar build bar block and uses the embedded copy when that block is absent. Only item IDs change across profiles. Categories, rows, slots and explicit clears stay intact.
 
 If your own UI also lets players rebind build bar slots, write to the same player override layer:
@@ -85,13 +87,15 @@ Overrides take precedence over author defaults and are saved through DSPCore's `
 - Authors that need to replace an existing default must use `BuildBarConflictPolicy.ReplaceExisting`; the result's `ExistingItemId` tells you which old item was replaced or kept.
 - If `category`, `row`, or `index` is less than 1 or outside the supported ranges above, or item id is less than or equal to 0, bindings and player overrides are rejected and return `Invalid` / `false`.
 - After `UIBuildMenu.StaticLoad`, `row = 1` bindings are written to vanilla `UIBuildMenu.protos`, and the item's `BuildIndex` is updated.
+- Category 9 vanilla row-1 slots 2/3 migrate to the active slot based on sandbox mode (slot 2 in sandbox, slot 3 outside sandbox); projection and clearing preserve the original vanilla foundation/planting item and restore it when the override is removed.
 - When the build menu opens and refreshes, `row > 1` bindings create or refresh DSPCore extended buttons.
 - When an extended button is clicked, DSPCore temporarily injects the item into the current category's vanilla slot and invokes the vanilla build bar click logic.
 - Runtime reads effective bindings after applying player overrides on top of author defaults; player overrides are imported and exported with DSPCore saves.
 - Deferred item resolvers are isolated per binding: a throwing resolver logs at most one warning, other deferred bindings still materialize, and the failed entry stays pending for a later retry instead of throwing into per-frame build bar refresh. A resolver that re-enters the registry does not recursively expand the same deferred pass; final state still follows the conflict policy.
 - After a player changes a slot through build-bar hotkeys, DSPCore immediately refreshes the current build bar projection.
-- If the current save has no DSPCore BuildBar data yet, DSPCore reads RebindBuildBar's `RebindBuildBar/CustomBarBind.cfg` and imports `[BuildBarBinds]` entries as vanilla row-1 player overrides.
+- If the current save has no DSPCore BuildBar data yet, DSPCore reads RebindBuildBar's `RebindBuildBar/CustomBarBind.cfg` and imports `[BuildBarBinds]` row-1 entries for categories 1-8 as player overrides, skipping category 9 special slots so foundation/planting and sandbox migration stay intact.
 - DSPCore normally omits the BuildBar block when there are no player overrides. If the legacy config still contains valid bindings, DSPCore writes an empty block so restoring defaults does not bring those bindings back on reload. An explicit `0` clears a slot and is always saved as an override.
+- BuildBar save blocks validate the entry count against the remaining bytes (16 bytes per entry) and reject out-of-range or duplicate slots, so malformed data cannot drive later allocation or overrides.
 
 ## Migration Note
 

@@ -12,6 +12,7 @@ internal static class MaterialOverrideRuntime
         {
             var item = overrides[i] ?? throw new System.ArgumentException("Material override entries cannot be null.", nameof(overrides));
             var material = Resolve(item, modelIndex);
+            ModelRuntime.MarkSharedMaterial(material);
             if (item.Lod < 0)
             {
                 var materials = prefab.materials

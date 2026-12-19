@@ -70,6 +70,7 @@ The direct marker only sets `ItemProto.Type`; it does not register an item id ->
 
 - Direct registration from the same mod for the same `Id` replaces the entire descriptor and clears recipe IDs collected by builders. When one mod uses the recipe builder's `.RecipeType(...)` for several recipes of the same type, DSPCore merges both recipe IDs and `AssemblerItemIds` with de-duplication; the last display name wins, and a later call that omits the machine list does not clear machines listed earlier. Registration or builder appends from another mod for the same `Id` are rejected and keep the original declaration. Use separate type IDs for different machine restrictions.
 - Failed validation, cross-mod conflicts, or invalid machine types throw before any write and leave existing declarations, matcher slots, and runtime ID allocations unchanged; runtime ID allocation stays stable and unique under concurrent calls.
+- Registration and builder merges copy `RecipeIds`, `ItemIds`, and `AssemblerItemIds` into read-only snapshots; mutating the caller's original list/array or a returned collection later does not change validation indexes, derived caches, or machine matching.
 - During derived-cache rebuild, DSPCore assigns runtime ids for recipe types and item types, then looks up protos listed in `RecipeIds` / `ItemIds`.
 - Found recipes are marked `customEnumValue` (default `20`), and DSPCore maps recipe id to descriptor.
 - Found items are marked with that record's `customEnumValue` (`100` when omitted), and DSPCore maps item id to descriptor.

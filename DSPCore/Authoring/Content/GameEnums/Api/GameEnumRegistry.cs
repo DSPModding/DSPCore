@@ -46,7 +46,11 @@ public class GameEnumRegistry
 
         ValidateRecipeEnumValueUnique(descriptor.Id, descriptor.OwnerModGuid, descriptor.CustomEnumValue);
         builderRecipeIds.Remove(descriptor.Id);
-        recipeTypes[descriptor.Id] = descriptor;
+        recipeTypes[descriptor.Id] = descriptor with
+        {
+            RecipeIds = SnapshotIds(descriptor.RecipeIds),
+            AssemblerItemIds = SnapshotIds(descriptor.AssemblerItemIds)
+        };
     }
 
     internal void BindRecipe(string id, string owner, string displayName, int recipeId, int[] assemblerItemIds)
@@ -87,7 +91,7 @@ public class GameEnumRegistry
 
         var mergedAssemblerItemIds = MergeAssemblerItemIds(previous?.AssemblerItemIds, assemblerItemIds);
         ids.Add(recipeId);
-        recipeTypes[id] = new RecipeTypeDescriptor(id, owner, displayName, ids, mergedAssemblerItemIds)
+        recipeTypes[id] = new RecipeTypeDescriptor(id, owner, displayName, SnapshotIds(ids), mergedAssemblerItemIds)
         {
             CustomEnumValue = customEnumValue ?? previous?.CustomEnumValue
         };
@@ -273,9 +277,10 @@ public class GameEnumRegistry
                 }
             }
         }
-        itemTypeOrder.Add(descriptor);
-        itemTypes[descriptor.Id] = descriptor;
-        itemTypesByValue[descriptor.CustomEnumValue ?? GameEnums.CustomItemTypeValue] = descriptor;
+        var stored = descriptor with { ItemIds = SnapshotIds(descriptor.ItemIds) };
+        itemTypeOrder.Add(stored);
+        itemTypes[stored.Id] = stored;
+        itemTypesByValue[stored.CustomEnumValue ?? GameEnums.CustomItemTypeValue] = stored;
     }
 
     /// <summary>
@@ -359,7 +364,7 @@ public class GameEnumRegistry
     public IReadOnlyCollection<RecipeTypeDescriptor> GetRecipeTypes()
     {
         return recipeTypes.Values.Select(type => builderRecipeIds.TryGetValue(type.Id, out var ids)
-            ? type with { RecipeIds = ids.ToArray() }
+            ? type with { RecipeIds = SnapshotIds(ids) }
             : type).ToArray();
     }
 
@@ -471,6 +476,23 @@ public class GameEnumRegistry
         }
     }
 
+    private static IReadOnlyCollection<int>? SnapshotIds(IReadOnlyCollection<int>? ids)
+    {
+        if (ids == null)
+        {
+            return null;
+        }
+
+        var copy = new int[ids.Count];
+        var index = 0;
+        foreach (var id in ids)
+        {
+            copy[index++] = id;
+        }
+
+        return Array.AsReadOnly(copy);
+    }
+
     private static IReadOnlyCollection<int>? MergeAssemblerItemIds(
         IReadOnlyCollection<int>? previous,
         IReadOnlyCollection<int>? incoming)
@@ -479,12 +501,12 @@ public class GameEnumRegistry
         bool incomingEmpty = incoming == null || incoming.Count == 0;
         if (previousEmpty)
         {
-            return incomingEmpty ? previous ?? incoming : incoming;
+            return SnapshotIds(incomingEmpty ? incoming ?? previous : incoming);
         }
 
         if (incomingEmpty)
         {
-            return previous;
+            return SnapshotIds(previous);
         }
 
         var merged = new List<int>(previous!.Count + incoming!.Count);
@@ -505,7 +527,7 @@ public class GameEnumRegistry
             }
         }
 
-        return merged;
+        return SnapshotIds(merged);
     }
 
     private int GetOrAssignRuntimeId(Dictionary<string, int> runtimeIds, string id)

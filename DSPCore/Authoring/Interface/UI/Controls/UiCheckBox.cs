@@ -21,6 +21,7 @@ public class UiCheckBox : MonoBehaviour {
     public Text labelText;
     public event Action OnChecked;
     private bool _checked;
+    private int _syncDepth;
 
     private static GameObject _baseObject;
 
@@ -44,12 +45,12 @@ public class UiCheckBox : MonoBehaviour {
     }
 
     protected void OnDestroy() {
-        if (_config != null && _configChanged != null) _config.SettingChanged -= _configChanged;
-        if (_option != null && _optionChanged != null) _option.Changed -= _optionChanged;
+        UnbindAll();
     }
 
     public static UiCheckBox CreateCheckBox(float x, float y, RectTransform parent, ConfigEntry<bool> config,
         string label = "", int fontSize = 15) {
+        if (config == null) return CreateCheckBox(x, y, parent, false, label, fontSize).WithConfigEntry(null);
         return CreateCheckBox(x, y, parent, config.Value, label, fontSize).WithConfigEntry(config);
     }
 
@@ -59,6 +60,7 @@ public class UiCheckBox : MonoBehaviour {
     /// </summary>
     public static UiCheckBox CreateCheckBox(float x, float y, RectTransform parent, OptionEntry<bool> option,
         string label = "", int fontSize = 15, Action<bool> onChanged = null) {
+        if (option == null) return CreateCheckBox(x, y, parent, false, label, fontSize).WithOptionEntry(null, onChanged);
         return CreateCheckBox(x, y, parent, option.Value, label, fontSize).WithOptionEntry(option, onChanged);
     }
 
@@ -104,8 +106,10 @@ public class UiCheckBox : MonoBehaviour {
     public bool Checked {
         get => _checked;
         set {
+            bool changed = _checked != value;
             _checked = value;
-            checkImage.enabled = value;
+            if (checkImage != null) checkImage.enabled = value;
+            if (changed && _syncDepth == 0) SyncBoundValue();
         }
     }
 
@@ -130,18 +134,19 @@ public class UiCheckBox : MonoBehaviour {
     }
 
     private EventHandler _configChanged;
-    private Action _checkedChanged;
     private ConfigEntry<bool> _config;
     private OptionEntry<bool> _option;
     private Action<bool> _optionChanged;
 
     public void SetConfigEntry(ConfigEntry<bool> config) {
         UnbindAll();
+        if (config == null) return;
         _config = config;
-        Checked = config.Value;
-        _checkedChanged = () => config.Value = Checked;
-        OnChecked += _checkedChanged;
-        _configChanged = (_, _) => Checked = config.Value;
+        RunSync(() => Checked = config.Value);
+        _configChanged = (_, _) => {
+            if (_config != config) return;
+            RunSync(() => Checked = config.Value);
+        };
         config.SettingChanged += _configChanged;
     }
 
@@ -153,30 +158,40 @@ public class UiCheckBox : MonoBehaviour {
         UnbindAll();
         if (option == null) return;
         _option = option;
-        Checked = option.Value;
-        _checkedChanged = () => option.Value = Checked;
-        OnChecked += _checkedChanged;
+        RunSync(() => Checked = option.Value);
         _optionChanged = value => {
-            Checked = value;
+            if (_option != option) return;
+            RunSync(() => Checked = value);
             onChanged?.Invoke(value);
         };
         option.Changed += _optionChanged;
     }
 
     private void UnbindAll() {
-        if (_checkedChanged != null) {
-            OnChecked -= _checkedChanged;
-            _checkedChanged = null;
+        if (_config != null && _configChanged != null) _config.SettingChanged -= _configChanged;
+        _config = null;
+        _configChanged = null;
+        if (_option != null && _optionChanged != null) _option.Changed -= _optionChanged;
+        _option = null;
+        _optionChanged = null;
+    }
+
+    private void SyncBoundValue() {
+        if (_config != null) {
+            var config = _config;
+            RunSync(() => config.Value = _checked);
+        } else if (_option != null) {
+            var option = _option;
+            RunSync(() => option.Value = _checked);
         }
-        if (_config != null && _configChanged != null) {
-            _config.SettingChanged -= _configChanged;
-            _config = null;
-            _configChanged = null;
-        }
-        if (_option != null && _optionChanged != null) {
-            _option.Changed -= _optionChanged;
-            _option = null;
-            _optionChanged = null;
+    }
+
+    private void RunSync(Action action) {
+        _syncDepth++;
+        try {
+            action();
+        } finally {
+            _syncDepth--;
         }
     }
 
@@ -221,8 +236,7 @@ public class UiCheckBox : MonoBehaviour {
     }
 
     public void OnClick(int obj) {
-        _checked = !_checked;
-        checkImage.enabled = _checked;
+        Checked = !Checked;
         OnChecked?.Invoke();
     }
 

@@ -32,7 +32,7 @@ internal static class BuildBarSave
         {
             var slot = new BuildBarSlot(reader.ReadInt32(), reader.ReadInt32(), reader.ReadInt32());
             int item = reader.ReadInt32();
-            if (slot.Category < 1 || slot.Row < 1 || slot.Index < 1 || item < 0) throw new InvalidDataException("Invalid BuildBar override.");
+            if (!BuildBarRegistry.IsSupportedSlot(slot) || item < 0 || result.ContainsKey(slot)) throw new InvalidDataException("Invalid BuildBar override.");
             result.Add(slot, item);
         }
         return result;
@@ -48,6 +48,8 @@ internal static class BuildBarSave
 
 internal sealed class BuildBarSaveHandler : IOptionalSaveHandler
 {
+    // 旧版配置只导入普通分类，保留第 9 类的地基/植树与沙盒槽位迁移。
+    // Legacy config only imports ordinary categories, preserving category 9 foundation/planting and sandbox slot migration.
     private const int RebindBuildBarMaxCategory = 8;
     private const int RebindBuildBarMaxIndex = 10;
     private const string RebindBuildBarSection = "BuildBarBinds";

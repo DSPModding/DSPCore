@@ -26,7 +26,7 @@ PlanetSystems.Register<ExamplePlanetSystem>(
 - `DrawUpdate` is forwarded after local planet `FactoryModel.OnCameraPostRender`.
 - Planet systems do not replace star or galaxy state; use the Galaxy module for cross-planet state.
 - System IDs and owner mod GUIDs must be non-empty, and the factory cannot be null; invalid descriptors throw `ArgumentException` when constructing `PlanetSystemDescriptor` or registering them, and `Register(null)` throws `ArgumentNullException`.
-- Re-registering the same system ID for the same owner replaces the old descriptor; another mod claiming that ID gets `InvalidOperationException` and the original descriptor and snapshot stay intact. `PlanetSystemRegistry.TryGet(null)` or an empty ID returns `false`.
+- Re-registering the same system ID for the same owner replaces the old descriptor; another mod claiming that ID gets `InvalidOperationException` and the original descriptor and snapshot stay intact. `PlanetSystemRegistry.TryGet(null)` or an empty ID returns `false`. `GetAll()` returns a read-only snapshot; a factory returning null skips that attempt without recording an error and is retried on the next factory creation/load check.
 
 ## Examples
 

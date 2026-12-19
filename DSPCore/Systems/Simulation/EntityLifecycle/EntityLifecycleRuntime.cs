@@ -402,6 +402,11 @@ internal static class EntityLifecycleRuntime
         try
         {
             var component = descriptor.Factory(factory, entityId, desc, prebuildId);
+            if (component == null)
+            {
+                return null;
+            }
+
             component.InitializeContext(descriptor.ComponentId, factory, entityId);
             return component;
         }

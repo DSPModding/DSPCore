@@ -20,8 +20,8 @@ public static class ProtoIds
     /// <summary>按当前身份和已声明别名解释来源快照。Resolves a source snapshot using current identities and declared aliases.</summary>
     public static ProtoIdRemapTable Resolve(ProtoIdSnapshot saved) => new(saved, GetSnapshot(), StableProtoIdRuntime.ResolveAlias);
 
-    /// <summary>取得已声明的历史规则供来源识别器使用。Gets historical rules for source format recognizers.</summary>
-    public static IReadOnlyList<LegacyProtoId> GetLegacyIds() => StableProtoIdRuntime.Legacy.AsReadOnly();
+    /// <summary>取得已声明历史规则的不可变快照。Gets an immutable snapshot of declared historical rules.</summary>
+    public static IReadOnlyList<LegacyProtoId> GetLegacyIds() => Array.AsReadOnly(StableProtoIdRuntime.GetLegacySnapshot());
 }
 
 /// <summary>将来源编号一次性映射到目标编号，保留缺失身份。Maps each source ID once and retains unresolved identities.</summary>

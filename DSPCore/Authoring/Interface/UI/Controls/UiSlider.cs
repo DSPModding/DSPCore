@@ -16,10 +16,14 @@ public class UiSlider : MonoBehaviour {
     public RectTransform handleSlideArea;
     public Text labelText;
     public string labelFormat;
+    private bool _suppressValueChanged;
     public event Action OnValueChanged;
 
     public static UiSlider CreateSlider(float x, float y, RectTransform parent, float value, float minValue,
         float maxValue, string format = "G", float width = 0f) {
+        ValidateRange(minValue, maxValue);
+        ValidateValue(value);
+        ValidateFormat(format);
         return CreateSlider(x, y, parent, width).WithLabelFormat(format).WithMinMaxValue(minValue, maxValue)
             .WithValue(value);
     }
@@ -76,17 +80,20 @@ public class UiSlider : MonoBehaviour {
     }
 
     public float Value {
-        get => slider.value;
+        get => slider != null ? slider.value : 0f;
         set {
-            var sliderVal = value;
-            if (sliderVal.Equals(slider.value)) return;
-            if (sliderVal > slider.maxValue) {
-                sliderVal = slider.maxValue;
-            } else if (sliderVal < slider.minValue) {
-                sliderVal = slider.minValue;
+            if (slider == null) return;
+            ValidateValue(value);
+            float sliderVal = Clamp(value, slider.minValue, slider.maxValue);
+            if (!sliderVal.Equals(slider.value)) {
+                bool previous = _suppressValueChanged;
+                _suppressValueChanged = true;
+                try {
+                    slider.SetValueWithoutNotify(sliderVal);
+                } finally {
+                    _suppressValueChanged = previous;
+                }
             }
-
-            slider.value = sliderVal;
             UpdateLabel();
         }
     }
@@ -97,14 +104,34 @@ public class UiSlider : MonoBehaviour {
     }
 
     public UiSlider WithMinMaxValue(float min, float max) {
-        slider.minValue = min;
-        slider.maxValue = max;
+        ValidateRange(min, max);
+        if (slider == null) throw new InvalidOperationException("Slider has not been initialized.");
+        bool previous = _suppressValueChanged;
+        _suppressValueChanged = true;
+        try {
+            if (min > slider.maxValue) {
+                slider.maxValue = max;
+                slider.minValue = min;
+            } else {
+                slider.minValue = min;
+                slider.maxValue = max;
+            }
+            float clamped = Clamp(slider.value, min, max);
+            if (!clamped.Equals(slider.value)) {
+                slider.SetValueWithoutNotify(clamped);
+            }
+        } finally {
+            _suppressValueChanged = previous;
+        }
+        UpdateLabel();
         return this;
     }
 
     public UiSlider WithLabelFormat(string format) {
-        if (format == labelFormat) return this;
-        labelFormat = format;
+        string normalized = NormalizeFormat(format);
+        ValidateFormat(normalized);
+        if (normalized == labelFormat) return this;
+        labelFormat = normalized;
         UpdateLabel();
         return this;
     }
@@ -115,8 +142,8 @@ public class UiSlider : MonoBehaviour {
     }
 
     public void UpdateLabel() {
-        if (labelText != null) {
-            labelText.text = slider.value.ToString(labelFormat);
+        if (labelText != null && slider != null) {
+            labelText.text = slider.value.ToString(NormalizeFormat(labelFormat));
         }
     }
 
@@ -135,9 +162,43 @@ public class UiSlider : MonoBehaviour {
     }
 
     public void SliderChanged(float val) {
+        if (_suppressValueChanged) return;
+        Action handler;
         lock (this) {
             UpdateLabel();
-            OnValueChanged?.Invoke();
+            handler = OnValueChanged;
         }
+        handler?.Invoke();
+    }
+
+    private static string NormalizeFormat(string format) {
+        return string.IsNullOrEmpty(format) ? "G" : format;
+    }
+
+    private static void ValidateFormat(string format) {
+        (0f).ToString(NormalizeFormat(format));
+    }
+
+    private static bool IsFinite(float value) {
+        return !float.IsNaN(value) && !float.IsInfinity(value);
+    }
+
+    private static void ValidateValue(float value) {
+        if (!IsFinite(value)) {
+            throw new ArgumentOutOfRangeException(nameof(value), "Slider value must be finite.");
+        }
+    }
+
+    private static void ValidateRange(float min, float max) {
+        if (!IsFinite(min) || !IsFinite(max)) {
+            throw new ArgumentOutOfRangeException(nameof(min), "Slider range must be finite.");
+        }
+        if (min > max) {
+            throw new ArgumentOutOfRangeException(nameof(min), "Slider minimum must not exceed maximum.");
+        }
+    }
+
+    private static float Clamp(float value, float min, float max) {
+        return value < min ? min : value > max ? max : value;
     }
 }

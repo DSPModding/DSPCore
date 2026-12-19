@@ -10,6 +10,8 @@ public static class DSPGame
     public static bool IsMenuDemo;
     public static bool IsCombatCutscene;
     public static string LoadFile = string.Empty;
+    public static KeyConfig key = new();
+    public static GameOption globalOption = new();
 }
 public sealed class GameDesc { public bool isSandboxMode; }
 public sealed class DysonSphere

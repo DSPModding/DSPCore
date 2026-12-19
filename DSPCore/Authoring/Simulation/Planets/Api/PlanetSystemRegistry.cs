@@ -12,6 +12,7 @@ public sealed class PlanetSystemRegistry
     private readonly object syncRoot = new();
     private readonly Dictionary<string, PlanetSystemDescriptor> descriptors = new(StringComparer.Ordinal);
     private volatile PlanetSystemDescriptor[] snapshot = Array.Empty<PlanetSystemDescriptor>();
+    private volatile IReadOnlyCollection<PlanetSystemDescriptor> view = Array.AsReadOnly(Array.Empty<PlanetSystemDescriptor>());
 
     internal bool IsEmpty => snapshot.Length == 0;
 
@@ -55,6 +56,7 @@ public sealed class PlanetSystemRegistry
             var next = new PlanetSystemDescriptor[descriptors.Count];
             descriptors.Values.CopyTo(next, 0);
             snapshot = next;
+            view = Array.AsReadOnly(next);
         }
     }
 
@@ -88,7 +90,7 @@ public sealed class PlanetSystemRegistry
     /// <returns>系统描述集合。System descriptor collection.</returns>
     public IReadOnlyCollection<PlanetSystemDescriptor> GetAll()
     {
-        return snapshot;
+        return view;
     }
 
     internal PlanetSystemDescriptor[] GetSnapshot()

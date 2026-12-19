@@ -12,7 +12,7 @@ The Models module lets mods declare a new `ModelProto` cloned from an existing m
 
 - Mods do not need to expand `LDB.models.dataArray` manually.
 - DSPCore applies model clones after `DataFinalFixes`, then rebuilds `ModelProto` derived caches and `PlanetFactory.PrefabDescByModelIndex`.
-- `PrefabDesc` is separated from the source model, so configuration callbacks do not directly mutate the source model.
+- Clones copy private path fields from `ModelProto` and public arrays from `PrefabDesc`. Source prefab material instances are deep-copied to independent `Material` instances, so configuration callbacks cannot mutate source materials.
 - When the caller already has a `ModelProto`, use `sourceModel.CloneAsModel(...)` directly. Use `Models.CloneModel(...)` only when the caller only has a model index.
 
 ## Models from mounted prefabs
@@ -47,6 +47,8 @@ Models.CloneModel(
 
 `Models.Register(new ModelDescriptor(...))` remains the advanced path for configuration-driven or batch construction.
 
+Model IDs range from 1 to 2047; a clone declaration's source model index must also be within 1..2047 and cannot equal its target index. The owner mod GUID must be nonempty and contain no control characters, and prefab paths are limited to 1024 UTF-8 bytes. Invalid declarations or target IDs already claimed by another mod are rejected without replacing the existing claim. Register every model declaration before the final proto cache rebuild applies model projection (and no later than the `DataFinalFixes` phase); registering after projection was applied throws `InvalidOperationException` without leaving an unapplied declaration. A model whose configuration callback fails is reported and skipped without blocking other mods' models.
+
 ## Capability: Replace Prefab Materials
 
 `PrefabMaterialOverride` targets a material slot with either an existing `Material` or a material path resolved from a mounted bundle or Unity resources. `lod: -1` replaces base `materials`; `lod: 0..` replaces the matching `lodMaterials` layer, and `blueprint: true` targets `lodBlueprintMaterials`.
@@ -66,8 +68,8 @@ Clone material overrides run after `ConfigurePrefab` and only change the cloned 
 
 ## Boundaries
 
-- A model can use a clone created earlier in the same batch as its source. DSPCore copies public array fields. Mesh, material and prefab assets remain shared with the source.
-- Authors must choose a `modelIndex` that does not conflict with other mods.
+- A model can use a clone created earlier in the same batch as its source. DSPCore clones public array fields and deep-copies cloned prefab material instances; meshes, prefabs, textures and scalar material references keep their Unity object identity, as do explicitly supplied material override instances.
+- Authors must choose a unique `modelIndex`; a conflicting claim is rejected without replacing another mod's descriptor.
 - This module does not create items or recipes; it is usually used together with Items/Recipes.
 
 ## Examples

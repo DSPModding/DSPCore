@@ -81,6 +81,16 @@ public sealed class OptionRegistry
             throw new ArgumentNullException(nameof(descriptor));
         }
 
+        if (string.IsNullOrWhiteSpace(descriptor.Section))
+        {
+            throw new ArgumentException("Option section cannot be empty.", nameof(descriptor));
+        }
+
+        if (string.IsNullOrWhiteSpace(descriptor.Key))
+        {
+            throw new ArgumentException("Option key cannot be empty.", nameof(descriptor));
+        }
+
         var storage = Storage;
         var owner = root != null ? ownerModGuid : NormalizeOwner(descriptor.OwnerModGuid);
         var stored = string.Equals(owner, descriptor.OwnerModGuid ?? string.Empty, StringComparison.Ordinal)

@@ -23,7 +23,28 @@ public sealed class ModelRegistry
         if (descriptor == null) throw new System.ArgumentNullException(nameof(descriptor));
         StableProtoIdRuntime.ValidateOwner(descriptor.OwnerModGuid);
         ProtoIdSnapshot.CheckBinding(descriptor.PrefabPath ?? string.Empty);
-        lock (StableProtoIdRuntime.SyncRoot) RegisterValidated(descriptor);
+        ValidateSource(descriptor);
+        lock (StableProtoIdRuntime.SyncRoot)
+        {
+            if (ModelRuntime.IsApplied)
+                throw new System.InvalidOperationException("Model descriptors must be registered before model projection is applied.");
+            RegisterValidated(descriptor);
+        }
+    }
+
+    private static void ValidateSource(ModelDescriptor descriptor)
+    {
+        if (descriptor.PrefabPath == null)
+        {
+            if (descriptor.SourceModelIndex <= 0 || descriptor.SourceModelIndex >= ModelProto.MAX_ARRAY_SIZE)
+                throw new System.ArgumentOutOfRangeException(nameof(descriptor), $"Source model index {descriptor.SourceModelIndex} is outside 1..{ModelProto.MAX_ARRAY_SIZE - 1}.");
+            if (descriptor.SourceModelIndex == descriptor.ModelIndex)
+                throw new System.InvalidOperationException($"Model {descriptor.ModelIndex} cannot clone itself.");
+        }
+        else if (descriptor.SourceModelIndex != 0)
+        {
+            throw new System.ArgumentOutOfRangeException(nameof(descriptor), "A mounted prefab model cannot declare a source model index.");
+        }
     }
 
     private void RegisterValidated(ModelDescriptor descriptor)
@@ -32,7 +53,7 @@ public sealed class ModelRegistry
         if (id <= 0 || id >= ModelProto.MAX_ARRAY_SIZE) throw new System.ArgumentOutOfRangeException(nameof(descriptor));
         if (descriptors.TryGetValue(id, out var other))
         {
-            if (other.OwnerModGuid != descriptor.OwnerModGuid || other.SourceModelIndex != descriptor.SourceModelIndex)
+            if (other.OwnerModGuid.Trim() != descriptor.OwnerModGuid.Trim() || other.SourceModelIndex != descriptor.SourceModelIndex)
                 throw new System.InvalidOperationException($"Model {id} already claimed by {other.OwnerModGuid} from {other.SourceModelIndex}.");
         }
         else

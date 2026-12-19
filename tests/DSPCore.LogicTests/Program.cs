@@ -14,9 +14,11 @@ internal static partial class Program
     private static int Main()
     {
         Run("Enum ownership and validation", EnumBoundaryTests.Run);
+        Run("Registry validation, snapshots and null lifecycle factories", RegistryBoundaryTests.Run);
         Run("System registration boundaries", SystemBoundaryTests);
         Run("Grid and display registration", DisplayBoundaryTests);
         Run("Build bar deferred failures", BuildBarBoundaryTests.Run);
+        Run("Key bind and build bar category 9", KeyBindBuildBarOrderTests);
         Run("New game option reentry", NewGameBoundaryTests.Run);
         Run("Patch registration and retry", PatchBoundaryTests);
         Run("Audio overrides and recovery", AudioBankTests.Run);
@@ -51,6 +53,7 @@ internal static partial class Program
         Run("Automatic text and comparer compatibility", AutoTextRoundTrip);
         Run("Picker lifetime", PickerLifetimeTests);
         Run("Paging and selection", PagingTests);
+        Run("UI controls, paging detail and reentry", UiControlsReentryTests);
         Run("Option metadata", OptionMetadataTests);
         Run("Exclusive domains, diagnostics and headless alert guard", ExclusiveDomainsTests);
         Run("Vanilla proto field mutation audit and adapter ordering", VanillaMutationTests);
@@ -92,6 +95,7 @@ internal static partial class Program
         Run("Join version mismatch, malformed frames and callback errors", ModSyncErrors);
         Run("Automatic planet sync, retries and teardown", PlanetSync);
         Run("Binary sends and host relay context", BinaryPackets);
+        Run("Multiplayer registry validation, ownership and reentry", MultiplayerRegistryBoundaries);
         Run("Legacy Native Precedence", LegacyNativePrecedence);
         Run("Legacy Inspection And Limits", LegacyInspectionAndLimits);
         Run("Legacy Malformed Files", LegacyMalformedFiles);
@@ -101,6 +105,9 @@ internal static partial class Program
         Run("Stable model reuse across facades", StableModelReuse);
         Run("Stable ID load recovery", StableIdLoadRecovery);
         Run("Stable ID write rollback and batch retry", StableIdWriteFailures);
+        Run("Stable legacy rule validation and immutable snapshots", StableLegacyRulesAndSnapshots);
+        Run("Cross-module legacy remap scoping", CrossModuleLegacyRemap);
+        Run("Proto snapshot and remap null validation", ProtoSnapshotNullValidation);
         Run("Stable model range shrink and no-op reload", StableModelRanges);
         Run("Active proto metadata limits", ActiveProtoMetadata);
         Run("Proto group validation isolation", ProtoGroupIsolation);
@@ -149,6 +156,9 @@ internal static partial class Program
         Run("Legacy plugin takeover policy validation", LegacyPluginTakeoverPolicyValidation);
         Run("Registered proto preload and post-load diagnostics", RegisteredProtoPreloadAndPostLoadDiagnostics);
         Run("Model clone deep copies arrays and rebuilds modelArray", ModelCloneDeepCopiesArraysAndRebuildsModelArray);
+        Run("Model clone registration validation and late rejection", ModelCloneRegistrationValidation);
+        Run("Model clone private paths, material isolation and Unity identity", ModelCloneIsolationAndUnityIdentity);
+        Run("Model clone apply failure isolation and late registration", ModelCloneFailureAndLateRegistration);
         Run("Unloaded lifecycle records survive sidecar saves", LifecycleSidecarRecords);
         Run("Recipe type cross-planet resolution via signPool", RecipeTypeCrossPlanetResolutionViaSignPool);
         Run("Sparse entity lookup without EntityData bloat", SparseEntityLookupWithoutEntityDataBloat);

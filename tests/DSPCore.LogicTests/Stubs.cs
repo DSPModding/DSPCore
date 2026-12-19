@@ -74,6 +74,7 @@ public sealed class ItemProto : Proto
     private UnityEngine.Sprite? _iconSprite;
 
     public UnityEngine.Sprite? IconSprite => _iconSprite;
+    public UnityEngine.Sprite? iconSprite => _iconSprite;
 
     public void Preload(int index)
     {
@@ -226,7 +227,9 @@ public sealed class ModelProto : Proto
     public int customValue;
     public PrefabDesc? prefabDesc;
     public int PreloadCalls;
-
+    private string _colliderPath = string.Empty;
+    private string _ruinPath = string.Empty;
+    private string _wreckagePath = string.Empty;
     public void Preload()
     {
         PreloadCalls++;
@@ -391,6 +394,9 @@ public sealed class PrefabDesc
 {
     public UnityEngine.Material[]? materials;
     public UnityEngine.Material[][]? lodMaterials, lodBlueprintMaterials;
+    public UnityEngine.GameObject? prefab;
+    public UnityEngine.Mesh? mesh;
+    public UnityEngine.Material? starmapMaterial;
     public static PrefabDesc none = new();
     public bool isAssembler, isLab, isFractionator, isPowerExchanger;
     public ERecipeType assemblerRecipeType;
@@ -741,6 +747,7 @@ public static class DspCore
     public static string Version => "test";
     public static TestPatchRegistry Patches { get; } = new();
     public static BuildBarRegistry BuildBar { get; } = new();
+    public static KeyBindRegistry KeyBinds { get; } = new();
 
     public static OptionRegistry Options { get; } = new();
 
@@ -794,6 +801,7 @@ public static class DspCore
     public static void ResetForTests()
     {
         Reset(BuildBar, new BuildBarRegistry());
+        Reset(KeyBinds, new KeyBindRegistry());
         Reset(Options, new OptionRegistry());
         Reset(Resources, new ResourceRegistry());
         Reset(Icons, new IconSetRegistry());
@@ -848,6 +856,8 @@ public static class DspCore
         PlanetFactory.PrefabDescByModelIndex = null;
         PlanetFactory.InitPrefabDescArrayCalls = 0;
         GameMain.data = null;
+        GameMain.isRunning = false;
+        GameMain.sandboxToolsEnabled = false;
         GameMain.localPlanet = null;
         GameMain.iconSet = null;
         Localization.namesIndexer.Clear();
@@ -962,7 +972,11 @@ public sealed class GameHistoryData
 {
     public int currentTech;
     public HashSet<int> recipeUnlocked = new();
+    public HashSet<int> unlockedItems = new();
+    public HashSet<int> featureKeys = new();
     public bool RecipeUnlocked(int id) => recipeUnlocked.Contains(id);
+    public bool ItemUnlocked(int id) => unlockedItems.Contains(id) || recipeUnlocked.Contains(id);
+    public bool HasFeatureKey(int id) => featureKeys.Contains(id);
 }
 public sealed class UITechTree
 {
@@ -986,7 +1000,7 @@ public sealed class UITechNode
 public static class GameMain
 {
     public static Player? mainPlayer => data?.mainPlayer;
-    public static bool isRunning, isPaused;
+    public static bool isRunning, isPaused, sandboxToolsEnabled;
     public static GameHistoryData history = new();
     public static GameData? data;
     public static PlanetData? localPlanet;
@@ -1184,20 +1198,6 @@ internal static partial class OptionRuntime
     }
 
     public static void OpenGlobalSavesWindow()
-    {
-    }
-}
-
-internal static class BuildBarRuntime
-{
-    public static int ApplyCalls;
-
-    public static void Apply()
-    {
-        ApplyCalls++;
-    }
-
-    public static void OpenOverrideWindow()
     {
     }
 }

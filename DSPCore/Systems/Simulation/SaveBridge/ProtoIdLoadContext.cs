@@ -46,7 +46,7 @@ internal static class ProtoIdRemapPlanner
     internal static void Activate(string owner, string format)
     {
         if (formats == null) throw new InvalidOperationException("Legacy mappings can only be enabled before game import.");
-        if (!StableProtoIdRuntime.Legacy.Any(e => e.OwnerModGuid == owner && e.Migration == format))
+        if (!StableProtoIdRuntime.GetLegacySnapshot().Any(e => e.OwnerModGuid == owner && e.Migration == format))
         {
             failure = new InvalidDataException($"Unknown legacy mapping {owner}/{format}.");
             throw failure;
@@ -61,7 +61,7 @@ internal static class ProtoIdRemapPlanner
         try { inspect(value); }
         catch (Exception ex)
         {
-            if (activationCount != before || (owner != null && StableProtoIdRuntime.Legacy.Any(e => e.OwnerModGuid == owner)))
+            if (activationCount != before || (owner != null && StableProtoIdRuntime.GetLegacySnapshot().Any(e => e.OwnerModGuid == owner)))
                 failure ??= ex;
             throw;
         }
@@ -75,7 +75,7 @@ internal static class ProtoIdRemapPlanner
             if (formats == null || formats.Count == 0) return initial;
             var current = ProtoIds.GetSnapshot();
             var entries = initial?.Saved.Entries.ToList() ?? new List<ProtoIdEntry>();
-            var rules = StableProtoIdRuntime.Legacy.Where(e => formats.Contains((e.OwnerModGuid, e.Migration))).ToArray();
+            var rules = StableProtoIdRuntime.GetLegacySnapshot().Where(e => formats.Contains((e.OwnerModGuid, e.Migration))).ToArray();
             ProtoIdEntry Target(ProtoKind kind, string owner, string key) => current.Find((kind, owner, key)) ??
                 StableProtoIdRuntime.ResolveAlias(new ProtoIdEntry(kind, owner, key, 1)) ??
                 throw new InvalidDataException($"Missing legacy target {kind} {owner}:{key}.");

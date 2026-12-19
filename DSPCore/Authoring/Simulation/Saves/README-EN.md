@@ -85,7 +85,7 @@ Saves.Register("com.example.my-mod", handler, CoreLoadOrder.Postload);
 
 `CoreLoadOrder.Preload` imports before the main game load flow, and `CoreLoadOrder.Postload` imports after it. Most ordinary mod state should use `Postload`.
 
-If the same `modGuid` registers more than once, the later registration replaces the earlier one. `modGuid` cannot be empty.
+If the same `modGuid` registers more than once, the later registration replaces the earlier one. `modGuid` cannot be empty, and registration and removal trim surrounding whitespace; removing null, an empty string, or a missing entry returns `false`.
 
 ## What DSPCore Does After The Call
 

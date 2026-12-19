@@ -350,8 +350,15 @@ namespace UnityEngine
 
     public class Component : UnityEngine.Object
     {
-        public GameObject gameObject { get; internal set; } = null!;
-        public Transform transform => gameObject.transform;
+        internal GameObject? owner;
+
+        public virtual GameObject gameObject
+        {
+            get => owner ??= new GameObject(this);
+            internal set => owner = value;
+        }
+
+        public virtual Transform transform => gameObject.transform;
     }
 
     public class Behaviour : Component
@@ -419,6 +426,29 @@ namespace UnityEngine.UI
     public class Text : Behaviour
     {
         public string text = string.Empty;
+        public int fontSize = 14;
+        public FontStyle fontStyle;
+        public TextAnchor alignment;
+        public bool supportRichText = true;
+        public bool resizeTextForBestFit;
+        public Color color = Color.white;
+        public RectTransform rectTransform { get; } = new RectTransform();
+
+        public float preferredWidth => string.IsNullOrEmpty(text) ? 0f : text.Length * fontSize * 0.5f;
+
+        public float preferredHeight
+        {
+            get
+            {
+                if (string.IsNullOrEmpty(text)) return 0f;
+                int lines = 0;
+                foreach (string line in text.Split('\n'))
+                {
+                    lines += Math.Max(1, (line.Length + 19) / 20);
+                }
+                return lines * fontSize * 1.2f;
+            }
+        }
     }
 }
 
@@ -453,17 +483,43 @@ namespace DSPCore
 
     public class UIButton : MonoBehaviour
     {
+        public enum ItemTipType
+        {
+            Other
+        }
+
+        public struct Transition
+        {
+            public Color mouseoverColor;
+            public Color pressedColor;
+            public Color normalColor;
+        }
+
         public struct TipSettings
         {
             public int itemId;
+            public int itemCount;
+            public int itemInc;
+            public ItemTipType type;
+            public bool topLevel;
             public string? tipTitle;
             public string? tipText;
+            public float delay;
+            public int corner;
         }
 
-        public Button? button;
+        public Button? button = new();
+        public bool isPointerEnter;
         public UIEventReceiver? eventReceiver;
         public int data;
         public TipSettings tips;
+        public Transition[] transitions = { new Transition() };
+        public void RefreshTransitionsImmediately()
+        {
+        }
+        public void UpdateTip()
+        {
+        }
         public bool highlighted;
 
         public event Action<int, PointerEventData.InputButton>? onMouseDown;

@@ -224,9 +224,15 @@ try {
         $ops = ($set.Body.Instructions | ForEach-Object ToString) -join "`n"
         Assert-IL "$class preserves explicit selection" $ops 'ldc.i4.0.*stfld .*::InitItemIndexSelf.*::set_itemIndex'
     }
-    foreach ($class in 'UiCheckButton','UiCornerComboBox') {
+    foreach ($class in 'UiCheckButton','UiCheckBox','UiCornerComboBox') {
         $bind = $plugin.GetType("DSPCore.$class").Methods | Where-Object Name -eq 'SetConfigEntry'
         $ops = ($bind.Body.Instructions | ForEach-Object ToString) -join "`n"
+        if ($class -ne 'UiCornerComboBox') {
+            Assert-IL "$class detaches before binding" $ops '::UnbindAll\(\).*stfld [^\n]+::_config\n.*add_SettingChanged'
+            $unbind = $plugin.GetType("DSPCore.$class").Methods | Where-Object Name -eq 'UnbindAll'
+            $ops = ($unbind.Body.Instructions | ForEach-Object ToString) -join "`n"
+            Assert-IL "$class clears the old delegate" $ops 'remove_SettingChanged.*ldnull\n[^\n]+stfld [^\n]+::_configChanged'
+        }
         Assert-IL "$class unbinds the previous entry" $ops 'ldfld [^\n]+::_config\n.*remove_SettingChanged.*stfld [^\n]+::_config\n'
     }
     foreach ($spec in 'UiWindowManager UpdateAllWindows','MegaStructureUi Editor Receiver Starmap','LogisticsRuntime BeginShip ClampStepSpeed ResolveTripEnergy',

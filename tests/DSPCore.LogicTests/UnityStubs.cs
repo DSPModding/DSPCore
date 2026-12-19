@@ -24,15 +24,18 @@ public sealed class Shader : Object
     public static int PropertyToID(string name) => name.GetHashCode();
 }
 public sealed class Renderer : Object { public Material[] sharedMaterials = []; }
-public class Transform : Object
+public class Transform : Component
 {
     private readonly List<Transform> children = new();
-    public GameObject gameObject { get; internal set; } = null!;
+    public override Transform transform => this;
+    public Vector3 localPosition;
     public Transform? parent { get; private set; }
     public int childCount => children.Count;
     internal IReadOnlyList<Transform> Children => children;
 
+
     public Transform GetChild(int index) => children[index];
+    public T? GetComponent<T>() where T : class => gameObject != null ? gameObject.GetComponent<T>() : null;
 
     public Transform? Find(string name)
     {
@@ -59,6 +62,14 @@ public class Transform : Object
 public class RectTransform : Transform
 {
     public Vector2 anchoredPosition;
+    public Vector2 sizeDelta;
+    public Vector2 anchorMin;
+    public Vector2 anchorMax;
+    public Vector2 pivot;
+    public Vector2 offsetMin;
+    public Vector2 offsetMax;
+    public Vector3 anchoredPosition3D;
+    public Vector3 localScale = new(1f, 1f, 1f);
 }
 
 public sealed class Material : Object
@@ -99,6 +110,7 @@ public sealed class GameObject : Object
     public Transform transform;
     public Renderer renderer = new();
     public bool activeSelf { get; private set; } = true;
+    public bool activeInHierarchy => activeSelf;
 
     public T? GetComponent<T>() where T : class
     {
@@ -169,10 +181,33 @@ public sealed class GameObject : Object
     }
 
     public void SetActive(bool active) { activeSelf = active; }
-    public GameObject(string name = "")
+    public GameObject(string name = "", params System.Type[] components)
     {
         this.name = name;
         transform = new RectTransform { gameObject = this };
+        if (components == null) return;
+        foreach (var type in components)
+        {
+            if (type == null || type == typeof(Transform) || type == typeof(RectTransform)) continue;
+            if (System.Activator.CreateInstance(type) is UnityEngine.Component added)
+            {
+                added.gameObject = this;
+                extraComponents.Add(added);
+            }
+        }
+    }
+
+    internal GameObject(UnityEngine.Component owner) : this(owner.GetType().Name)
+    {
+        if (owner is Transform ownerTransform)
+        {
+            transform = ownerTransform;
+        }
+        else
+        {
+            extraComponents.Add(owner);
+        }
+        owner.owner = this;
     }
 
     public string name { get; set; }
@@ -274,11 +309,22 @@ public readonly struct Vector2
 
     public float X { get; }
     public float Y { get; }
+    public float x => X;
+    public float y => Y;
+    public static Vector2 zero => new(0f, 0f);
+    public static Vector2 one => new(1f, 1f);
     public static Vector2 operator +(Vector2 a, Vector2 b) => new(a.X + b.X, a.Y + b.Y);
 }
 
 public readonly record struct Color(float R, float G, float B, float A = 1f)
 {
+    public float r => R;
+    public float g => G;
+    public float b => B;
+    public float a => A;
+    public static Color white => new(1f, 1f, 1f, 1f);
+    public static Color black => new(0f, 0f, 0f, 1f);
+    public static Color clear => new(0f, 0f, 0f, 0f);
     public float this[int index] => index switch
     {
         0 => R, 1 => G, 2 => B, 3 => A, _ => throw new System.IndexOutOfRangeException()
@@ -348,7 +394,9 @@ public static class Resources
 
 public class Object
 {
+    public static implicit operator bool(Object? obj) => obj != null;
     public static Mesh Instantiate(Mesh source) => new() { vertices = source.vertices, normals = source.normals, tangents = source.tangents, bounds = source.bounds };
+    public static GameObject Instantiate(GameObject source) => DSPCore.LogicTests.UiCloneTestHelper.Clone(source, null!);
     public static GameObject Instantiate(GameObject source, Transform parent, bool keep = false) => DSPCore.LogicTests.UiCloneTestHelper.Clone(source, parent);
     public static void DontDestroyOnLoad(Object obj) { }
     public static Object? LastDestroyed { get; private set; }

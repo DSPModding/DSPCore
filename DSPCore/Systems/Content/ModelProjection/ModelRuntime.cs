@@ -10,8 +10,30 @@ namespace DSPCore;
 internal static class ModelRuntime
 {
     private static bool applied;
+    private static readonly object SharedMaterialGate = new();
+    private static System.Runtime.CompilerServices.ConditionalWeakTable<UnityEngine.Material, object> sharedMaterials = new();
+    private static readonly object SharedMaterialMarker = new();
     private static readonly Dictionary<ModelProto, Action<PrefabDesc>> Configurations = new();
 
+    internal static bool IsApplied
+    {
+        get { lock (StableProtoIdRuntime.SyncRoot) return applied; }
+    }
+
+    internal static void MarkSharedMaterial(UnityEngine.Material? material)
+    {
+        if (material == null) return;
+        lock (SharedMaterialGate)
+        {
+            if (!sharedMaterials.TryGetValue(material, out _))
+                sharedMaterials.Add(material, SharedMaterialMarker);
+        }
+    }
+
+    private static bool IsSharedMaterial(UnityEngine.Material material)
+    {
+        lock (SharedMaterialGate) return sharedMaterials.TryGetValue(material, out _);
+    }
     internal static void OnPrefab(ModelProto model, Action<PrefabDesc> configure)
     {
         Configurations.TryGetValue(model, out var previous);
@@ -31,12 +53,11 @@ internal static class ModelRuntime
 
     public static void Apply()
     {
-        if (applied)
+        lock (StableProtoIdRuntime.SyncRoot)
         {
-            return;
+            if (applied) return;
+            applied = true;
         }
-
-        applied = true;
         // Existing LDB models never pass through registered-proto preload.
         if (Configurations.Count != 0 && LDB.models.dataArray is { } existing)
         {
@@ -93,6 +114,7 @@ internal static class ModelRuntime
             if (descriptor.Materials is { Length: > 0 } materials)
             {
                 clone.prefabDesc.materials = (UnityEngine.Material[])materials.Clone();
+                for (var i = 0; i < clone.prefabDesc.materials.Length; i++) MarkSharedMaterial(clone.prefabDesc.materials[i]);
                 if (clone.prefabDesc.lodMaterials is { Length: > 0 } layers) layers[0] = clone.prefabDesc.materials;
             }
         }
@@ -143,6 +165,7 @@ internal static class ModelRuntime
     {
         var clone = new ModelProto();
         CopyPublicFields(source, clone);
+        CopyPrivateModelPaths(source, clone);
         clone.ID = id;
         clone.name = clone.Name;
         clone.sid = clone.SID;
@@ -206,39 +229,75 @@ internal static class ModelRuntime
 #pragma warning disable SYSLIB0050
         var clone = (PrefabDesc)FormatterServices.GetUninitializedObject(typeof(PrefabDesc));
 #pragma warning restore SYSLIB0050
-        CopyPublicFields(source, clone);
+        CopyPublicFields(source, clone, new Dictionary<UnityEngine.Material, UnityEngine.Material>(MaterialReferenceComparer.Instance));
         return clone;
     }
 
-    private static void CopyPublicFields(object source, object target)
+    private static void CopyPrivateModelPaths(ModelProto source, ModelProto target)
+    {
+        foreach (var field in source.GetType().GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+        {
+            if (field.FieldType == typeof(string)) field.SetValue(target, field.GetValue(source));
+        }
+    }
+
+    private static void CopyPublicFields(object source, object target, Dictionary<UnityEngine.Material, UnityEngine.Material>? materialClones = null)
     {
         foreach (var field in source.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public))
         {
             var value = field.GetValue(source);
             if (value is Array array)
             {
-                value = CloneArray(array);
+                value = CloneArray(array, materialClones);
             }
 
             field.SetValue(target, value);
         }
     }
 
-    private static Array CloneArray(Array source)
+    private static Array CloneArray(Array source, Dictionary<UnityEngine.Material, UnityEngine.Material>? materialClones)
     {
         var cloned = (Array)source.Clone();
-        if (cloned.Rank == 1 && cloned.GetType().GetElementType()?.IsArray == true)
+        if (cloned.Rank != 1) return cloned;
+        var elementType = cloned.GetType().GetElementType();
+        if (elementType == typeof(UnityEngine.Material))
+        {
+            if (materialClones == null) return cloned;
+            for (var i = 0; i < cloned.Length; i++)
+            {
+                if (cloned.GetValue(i) is UnityEngine.Material material)
+                    cloned.SetValue(CloneMaterial(material, materialClones), i);
+            }
+            return cloned;
+        }
+        if (elementType?.IsArray == true)
         {
             for (var i = 0; i < cloned.Length; i++)
             {
                 if (cloned.GetValue(i) is Array nested)
                 {
-                    cloned.SetValue(CloneArray(nested), i);
+                    cloned.SetValue(CloneArray(nested, materialClones), i);
                 }
             }
         }
 
         return cloned;
+    }
+
+    private static UnityEngine.Material CloneMaterial(UnityEngine.Material source, Dictionary<UnityEngine.Material, UnityEngine.Material> clones)
+    {
+        if (IsSharedMaterial(source)) return source;
+        if (clones.TryGetValue(source, out var existing)) return existing;
+        var clone = new UnityEngine.Material(source);
+        clones.Add(source, clone);
+        return clone;
+    }
+
+    private sealed class MaterialReferenceComparer : IEqualityComparer<UnityEngine.Material>
+    {
+        internal static readonly MaterialReferenceComparer Instance = new();
+        public bool Equals(UnityEngine.Material? x, UnityEngine.Material? y) => ReferenceEquals(x, y);
+        public int GetHashCode(UnityEngine.Material obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 
     public static void RebuildPrefabDescArray()
@@ -251,7 +310,8 @@ internal static class ModelRuntime
 
     internal static void ResetForTests()
     {
-        applied = false;
+        lock (StableProtoIdRuntime.SyncRoot) applied = false;
+        lock (SharedMaterialGate) sharedMaterials = new();
         Configurations.Clear();
     }
 }

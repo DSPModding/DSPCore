@@ -85,7 +85,7 @@ Saves.Register("com.example.my-mod", handler, CoreLoadOrder.Postload);
 
 `CoreLoadOrder.Preload` 会在游戏主要加载流程前导入，`CoreLoadOrder.Postload` 会在主要加载流程后导入。多数普通模组状态使用 `Postload`。
 
-同一个 `modGuid` 后一次注册会覆盖前一次注册。`modGuid` 不能为空。
+同一个 `modGuid` 后一次注册会覆盖前一次注册。`modGuid` 不能为空，注册和移除都会先 Trim 首尾空白；移除 `null`、空字符串或缺失项返回 `false`。
 
 ## 调用后 DSPCore 会怎么处理
 

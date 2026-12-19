@@ -32,7 +32,10 @@ public sealed class ProtoIdSnapshot
     /// <summary>验证身份唯一性、编号范围和重叠后生成快照。Builds a snapshot after validating identities, ranges and overlap.</summary>
     public ProtoIdSnapshot(IEnumerable<ProtoIdEntry> entries)
     {
-        Entries = Array.AsReadOnly(entries.OrderBy(e => e.Kind).ThenBy(e => e.OwnerModGuid, StringComparer.Ordinal)
+        if (entries == null) throw new ArgumentNullException(nameof(entries));
+        var ordered = entries.ToArray();
+        if (ordered.Any(e => e == null)) throw new InvalidDataException("Proto snapshot cannot contain null identities.");
+        Entries = Array.AsReadOnly(ordered.OrderBy(e => e.Kind).ThenBy(e => e.OwnerModGuid, StringComparer.Ordinal)
             .ThenBy(e => e.StableKey, StringComparer.Ordinal).ToArray());
         foreach (var e in Entries)
         {
@@ -75,6 +78,7 @@ public sealed class ProtoIdSnapshot
     /// <summary>写出规范的快照数据。Writes the canonical snapshot payload.</summary>
     public void Write(BinaryWriter writer)
     {
+        if (writer == null) throw new ArgumentNullException(nameof(writer));
         void Text(string value)
         {
             var bytes = Utf8.GetBytes(value);
@@ -98,6 +102,7 @@ public sealed class ProtoIdSnapshot
     /// <summary>读取并验证一个快照。Reads and validates one snapshot.</summary>
     public static ProtoIdSnapshot Read(BinaryReader reader)
     {
+        if (reader == null) throw new ArgumentNullException(nameof(reader));
         int remaining = MaxBytes - 8;
         string Text()
         {
@@ -124,7 +129,8 @@ public sealed class ProtoIdSnapshot
     }
 
     /// <summary>逐项比较本地和远端身份。Compares local and remote identities entry by entry.</summary>
-    public ProtoIdComparison Compare(ProtoIdSnapshot remote) => new(this, remote);
+    public ProtoIdComparison Compare(ProtoIdSnapshot remote) =>
+        remote == null ? throw new ArgumentNullException(nameof(remote)) : new(this, remote);
 }
 
 /// <summary>列出身份缺失、编号和绑定差异。Lists missing identities, ID differences and binding changes.</summary>

@@ -13,6 +13,9 @@ internal static class KeyBindRuntime
 {
     private const int VanillaKeyLimit = 256;
     private const int OverrideKeyCapacity = 512;
+    private const int ShiftModifier = 1;
+    private const int ControlModifier = 2;
+    private const int AltModifier = 4;
     private const string SaveDirectoryName = "DSPCore";
     private const string SaveFileName = "keybinds.dat";
     private static readonly System.Reflection.FieldInfo? KeyEntriesField = AccessTools.Field(typeof(UIOptionWindow), "keyEntries");
@@ -41,6 +44,13 @@ internal static class KeyBindRuntime
             RebuildCachedEntries(currentVersion);
         }
 
+        // 主菜单、演示和过场不是玩法输入；选项窗口的按键注册与数组扩容仍需继续。
+        // The main menu, demos and cutscenes are not gameplay input; key registration and array growth for the option window still continue.
+        if (!IsGameplayInputAllowed())
+        {
+            return;
+        }
+
         var entries = callbackEntries;
         for (var i = 0; i < entries.Length; i++)
         {
@@ -50,15 +60,7 @@ internal static class KeyBindRuntime
                 continue;
             }
 
-            var triggered = entry.Action switch
-            {
-                CoreKeyAction.Press => key.GetKeyDown(),
-                CoreKeyAction.Hold => key.GetKey(),
-                CoreKeyAction.Release => key.GetKeyUp(),
-                _ => false
-            };
-
-            if (!triggered)
+            if (!IsTriggered(in key, entry.Action))
             {
                 continue;
             }
@@ -173,9 +175,9 @@ internal static class KeyBindRuntime
             return;
         }
 
-        Resize(ref VFInput.override_keys);
-        Resize(ref DSPGame.globalOption.overrideKeys);
-        Resize(ref DSPGame.globalOption.overrideKeysChanged);
+        VFInput.override_keys = EnsureCapacity(VFInput.override_keys);
+        DSPGame.globalOption.overrideKeys = EnsureCapacity(DSPGame.globalOption.overrideKeys);
+        DSPGame.globalOption.overrideKeysChanged = EnsureCapacity(DSPGame.globalOption.overrideKeysChanged);
         runtimeArraysReady = true;
 
         LoadCustomKeysOnce();
@@ -254,6 +256,11 @@ internal static class KeyBindRuntime
 
     internal static bool IsHeld(string id, KeyCode fallback)
     {
+        if (!IsGameplayInputAllowed())
+        {
+            return false;
+        }
+
         var currentVersion = DspCore.KeyBinds.Version;
         if (cachedEntriesVersion != currentVersion)
         {
@@ -262,10 +269,194 @@ internal static class KeyBindRuntime
 
         if (EntriesById.TryGetValue(id, out var entry) && TryResolveCachedKey(in entry, out var key))
         {
-            return key.GetKey();
+            return IsTriggered(in key, CoreKeyAction.Hold);
         }
 
         return Input.GetKey(fallback);
+    }
+
+    internal static void ResetForTests()
+    {
+        RegisteredKeys.Clear();
+        EntriesById.Clear();
+        InvalidKeyWarnings.Clear();
+        PendingKeys.Clear();
+        callbackEntries = Array.Empty<CachedKeyEntry>();
+        syncedVanillaVersion = -1;
+        cachedEntriesVersion = -1;
+        vanillaKeysExpanded = false;
+        runtimeArraysReady = false;
+        customKeysLoaded = false;
+        KeyBindCapacity.Current = OverrideKeyCapacity;
+    }
+
+    private static bool IsGameplayInputAllowed()
+    {
+        if (DSPGame.IsMenuDemo || DSPGame.IsCombatCutscene || DSPGame.LoadDemoIndex != 0)
+        {
+            return false;
+        }
+
+        return GameMain.isRunning && GameMain.data != null;
+    }
+
+    private static bool IsTriggered(in CombineKey key, CoreKeyAction action)
+    {
+        if (key.keyCode == 0 && key.modifier == 0)
+        {
+            return false;
+        }
+
+        if (key.keyCode >= 1000)
+        {
+            return action switch
+            {
+                CoreKeyAction.Press => key.GetKeyDown(),
+                CoreKeyAction.Hold => key.GetKey(),
+                CoreKeyAction.Release => key.GetKeyUp(),
+                _ => false
+            };
+        }
+
+        var keyCode = (KeyCode)key.keyCode;
+        var ownBit = ModifierBit(keyCode);
+        var requiredModifiers = key.modifier | ownBit;
+        var currentModifiers = CurrentModifiers();
+
+        switch (action)
+        {
+            case CoreKeyAction.Press:
+                if (key.keyCode == 0)
+                {
+                    var downModifiers = CurrentModifiersDown();
+                    if (key.modifierExact)
+                    {
+                        return currentModifiers == key.modifier && (downModifiers & key.modifier) != 0;
+                    }
+
+                    return (currentModifiers & key.modifier) == key.modifier && (downModifiers & key.modifier) != 0;
+                }
+
+                if (!ModifierMatches(key.modifierExact, currentModifiers, requiredModifiers, key.modifier))
+                {
+                    return false;
+                }
+
+                return Input.GetKeyDown(keyCode);
+            case CoreKeyAction.Hold:
+                if (key.keyCode == 0)
+                {
+                    return key.modifierExact
+                        ? currentModifiers == key.modifier
+                        : (currentModifiers & key.modifier) == key.modifier;
+                }
+
+                if (!ModifierMatches(key.modifierExact, currentModifiers, requiredModifiers, key.modifier))
+                {
+                    return false;
+                }
+
+                return Input.GetKey(keyCode);
+            case CoreKeyAction.Release:
+                return IsReleaseTriggered(in key, keyCode, currentModifiers, ownBit);
+            default:
+                return false;
+        }
+    }
+
+    private static bool IsReleaseTriggered(in CombineKey key, KeyCode keyCode, int currentModifiers, int ownBit)
+    {
+        // 精确匹配时额外修饰键必须为 0；主键本身是修饰键时允许其自身位。
+        // Exact matching rejects extra modifiers; a primary modifier key is allowed its own bit.
+        if (key.modifierExact && (currentModifiers & ~(key.modifier | ownBit)) != 0)
+        {
+            return false;
+        }
+
+        var parts = 0;
+        var released = 0;
+        var held = 0;
+        CountModifierPart(ShiftModifier, key.modifier, ref parts, ref released, ref held);
+        CountModifierPart(ControlModifier, key.modifier, ref parts, ref released, ref held);
+        CountModifierPart(AltModifier, key.modifier, ref parts, ref released, ref held);
+        if (keyCode != KeyCode.None)
+        {
+            parts++;
+            if (Input.GetKeyUp(keyCode)) released++;
+            if (Input.GetKey(keyCode)) held++;
+        }
+
+        return released > 0 && held + released == parts;
+    }
+
+    private static void CountModifierPart(int modifier, int declaredModifiers, ref int parts, ref int released, ref int held)
+    {
+        if ((declaredModifiers & modifier) == 0)
+        {
+            return;
+        }
+
+        parts++;
+        if (IsModifierReleased(modifier)) released++;
+        if (IsModifierHeld(modifier)) held++;
+    }
+
+    private static bool ModifierMatches(bool exact, int currentModifiers, int requiredModifiers, int declaredModifiers)
+    {
+        return exact
+            ? currentModifiers == requiredModifiers
+            : (currentModifiers & declaredModifiers) == declaredModifiers;
+    }
+
+    private static int CurrentModifiers()
+    {
+        var modifiers = 0;
+        if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) modifiers |= ShiftModifier;
+        if (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) modifiers |= ControlModifier;
+        if (Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt)) modifiers |= AltModifier;
+        return modifiers;
+    }
+
+    private static int CurrentModifiersDown()
+    {
+        var modifiers = 0;
+        if (Input.GetKeyDown(KeyCode.LeftShift) || Input.GetKeyDown(KeyCode.RightShift)) modifiers |= ShiftModifier;
+        if (Input.GetKeyDown(KeyCode.LeftControl) || Input.GetKeyDown(KeyCode.RightControl)) modifiers |= ControlModifier;
+        if (Input.GetKeyDown(KeyCode.LeftAlt) || Input.GetKeyDown(KeyCode.RightAlt)) modifiers |= AltModifier;
+        return modifiers;
+    }
+
+    private static int ModifierBit(KeyCode keyCode)
+    {
+        return keyCode switch
+        {
+            KeyCode.LeftShift or KeyCode.RightShift => ShiftModifier,
+            KeyCode.LeftControl or KeyCode.RightControl => ControlModifier,
+            KeyCode.LeftAlt or KeyCode.RightAlt => AltModifier,
+            _ => 0
+        };
+    }
+
+    private static bool IsModifierHeld(int modifier)
+    {
+        return modifier switch
+        {
+            ShiftModifier => Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift),
+            ControlModifier => Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl),
+            AltModifier => Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt),
+            _ => false
+        };
+    }
+
+    private static bool IsModifierReleased(int modifier)
+    {
+        return modifier switch
+        {
+            ShiftModifier => Input.GetKeyUp(KeyCode.LeftShift) || Input.GetKeyUp(KeyCode.RightShift),
+            ControlModifier => Input.GetKeyUp(KeyCode.LeftControl) || Input.GetKeyUp(KeyCode.RightControl),
+            AltModifier => Input.GetKeyUp(KeyCode.LeftAlt) || Input.GetKeyUp(KeyCode.RightAlt),
+            _ => false
+        };
     }
 
     private static void RebuildCachedEntries(int version)
@@ -445,6 +636,12 @@ internal static class KeyBindRuntime
 
     private static bool TryParseCombineKey(string keyText, CoreKeyAction action, out CombineKey key)
     {
+        if (string.IsNullOrWhiteSpace(keyText))
+        {
+            key = default;
+            return false;
+        }
+
         var primaryKeyText = keyText;
         byte modifiers = 0;
         foreach (var part in keyText.Split(new[] { '+' }, StringSplitOptions.RemoveEmptyEntries))
@@ -486,32 +683,11 @@ internal static class KeyBindRuntime
         return action == CoreKeyAction.Hold ? ECombineKeyAction.LongPress : ECombineKeyAction.OnceClick;
     }
 
-    private static void Resize(ref CombineKey[]? keys)
+    private static T[] EnsureCapacity<T>(T[]? keys)
     {
-        if (keys == null)
-        {
-            keys = new CombineKey[KeyBindCapacity.Current];
-            return;
-        }
-
-        if (keys.Length < KeyBindCapacity.Current)
-        {
-            Array.Resize(ref keys, KeyBindCapacity.Current);
-        }
-    }
-
-    private static void Resize(ref bool[]? keys)
-    {
-        if (keys == null)
-        {
-            keys = new bool[KeyBindCapacity.Current];
-            return;
-        }
-
-        if (keys.Length < KeyBindCapacity.Current)
-        {
-            Array.Resize(ref keys, KeyBindCapacity.Current);
-        }
+        if (keys == null) return new T[KeyBindCapacity.Current];
+        if (keys.Length < KeyBindCapacity.Current) Array.Resize(ref keys, KeyBindCapacity.Current);
+        return keys;
     }
 
     private static void WriteCombineKey(BinaryWriter writer, CombineKey key)

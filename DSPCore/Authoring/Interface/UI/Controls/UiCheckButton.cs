@@ -17,6 +17,7 @@ public class UiCheckButton : MonoBehaviour {
     public Text labelText;
     public event Action OnChecked;
     private bool _checked;
+    private int _syncDepth;
     private float _iconWidth = 28f;
 
     private static GameObject _baseObject;
@@ -59,11 +60,12 @@ public class UiCheckButton : MonoBehaviour {
     }
 
     protected void OnDestroy() {
-        if (_config != null) _config.SettingChanged -= _configChanged;
+        UnbindAll();
     }
 
     public static UiCheckButton CreateCheckButton(float x, float y, RectTransform parent, ConfigEntry<bool> config,
         string label = "", int fontSize = 15) {
+        if (config == null) return CreateCheckButton(x, y, parent, false, label, fontSize).WithConfigEntry(null);
         return CreateCheckButton(x, y, parent, config.Value, label, fontSize).WithConfigEntry(config);
     }
 
@@ -102,8 +104,10 @@ public class UiCheckButton : MonoBehaviour {
     public bool Checked {
         get => _checked;
         set {
+            bool changed = _checked != value;
             _checked = value;
             UpdateCheckColor();
+            if (changed && _syncDepth == 0) SyncBoundValue();
         }
     }
 
@@ -114,19 +118,39 @@ public class UiCheckButton : MonoBehaviour {
     }
 
     private EventHandler _configChanged;
-    private Action _checkedChanged;
     private ConfigEntry<bool> _config;
 
     public void SetConfigEntry(ConfigEntry<bool> config) {
-        if (_checkedChanged != null) OnChecked -= _checkedChanged;
-        if (_configChanged != null) _config.SettingChanged -= _configChanged;
-
+        UnbindAll();
+        if (config == null) return;
         _config = config;
-        Checked = config.Value;
-        _checkedChanged = () => config.Value = Checked;
-        OnChecked += _checkedChanged;
-        _configChanged = (_, _) => Checked = config.Value;
+        RunSync(() => Checked = config.Value);
+        _configChanged = (_, _) => {
+            if (_config != config) return;
+            RunSync(() => Checked = config.Value);
+        };
         config.SettingChanged += _configChanged;
+    }
+
+    private void UnbindAll() {
+        if (_config != null && _configChanged != null) _config.SettingChanged -= _configChanged;
+        _config = null;
+        _configChanged = null;
+    }
+
+    private void SyncBoundValue() {
+        if (_config == null) return;
+        var config = _config;
+        RunSync(() => config.Value = _checked);
+    }
+
+    private void RunSync(Action action) {
+        _syncDepth++;
+        try {
+            action();
+        } finally {
+            _syncDepth--;
+        }
     }
 
     public UiCheckButton WithLabelText(string val) {
@@ -216,8 +240,7 @@ public class UiCheckButton : MonoBehaviour {
     }
 
     public void OnClick(int obj) {
-        _checked = !_checked;
-        UpdateCheckColor();
+        Checked = !Checked;
         OnChecked?.Invoke();
     }
 
@@ -225,14 +248,20 @@ public class UiCheckButton : MonoBehaviour {
     public float Height => Math.Max(rectTrans.sizeDelta.y, labelText.rectTransform.sizeDelta.y);
 
     private void UpdateCheckColor() {
+        if (uiButton == null) return;
+        var transitions = uiButton.transitions;
+        if (transitions == null || transitions.Length == 0) {
+            uiButton.RefreshTransitionsImmediately();
+            return;
+        }
         if (_checked) {
-            uiButton.transitions[0].mouseoverColor = openMouseOverColor;
-            uiButton.transitions[0].pressedColor = openPressColor;
-            uiButton.transitions[0].normalColor = openNormalColor;
+            transitions[0].mouseoverColor = openMouseOverColor;
+            transitions[0].pressedColor = openPressColor;
+            transitions[0].normalColor = openNormalColor;
         } else {
-            uiButton.transitions[0].mouseoverColor = closeMouseOverColor;
-            uiButton.transitions[0].pressedColor = closePressColor;
-            uiButton.transitions[0].normalColor = new(0.6557f, 0.9145f, 1f, 0.0627f);
+            transitions[0].mouseoverColor = closeMouseOverColor;
+            transitions[0].pressedColor = closePressColor;
+            transitions[0].normalColor = new(0.6557f, 0.9145f, 1f, 0.0627f);
         }
         uiButton.RefreshTransitionsImmediately();
     }

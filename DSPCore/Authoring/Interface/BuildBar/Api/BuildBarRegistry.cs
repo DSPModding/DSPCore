@@ -396,7 +396,7 @@ public sealed class BuildBarRegistry
         }
     }
 
-    private static bool IsSupportedSlot(BuildBarSlot slot)
+    internal static bool IsSupportedSlot(BuildBarSlot slot)
     {
         if (slot.Category < 1 || slot.Row < 1 || slot.Index < 1 || slot.Index > MaxButtonIndex)
         {

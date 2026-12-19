@@ -70,6 +70,7 @@ bool isCustom = itemProto.IsCustomItemType();
 
 - 同一模组直接注册同一 `Id` 会替换整份声明，并清空构建器累计的配方 ID。同一模组用配方构建器的 `.RecipeType(...)` 为多条配方指定同一类型时，DSPCore 会合并配方 ID 和 `AssemblerItemIds` 并去重；显示名称以最后一次设置为准，后一次调用未列出机器时不会清空此前列出的机器。其他模组对同一 `Id` 的注册或构建器追加会被拒绝并保留原声明。机器限制不同的配方请分配不同的类型 ID。
 - 声明校验失败、跨模组冲突或无效机器类型都会在写入前抛出异常，不改变已有声明、机器匹配器槽位或运行时 ID 分配；运行时 ID 分配在并发调用下保持稳定且不重复。
+- 注册和构建器合并时会复制 `RecipeIds`、`ItemIds` 和 `AssemblerItemIds` 为只读快照；之后修改调用方传入的列表/数组或读取到的集合，不会改变校验索引、派生缓存或机器匹配结果。
 - 派生缓存重建时，DSPCore 会给每个配方类型和物品类型分配运行时 ID，并查找 `RecipeIds` / `ItemIds` 指向的原型。
 - 找到的配方会被设置为 `customEnumValue`（默认 `20`），并建立 recipe id 到 descriptor 的映射。
 - 找到的物品会被设置为该记录的 `customEnumValue`（省略时为 `100`），并建立 item id 到 descriptor 的映射。

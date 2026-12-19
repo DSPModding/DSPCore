@@ -11,6 +11,9 @@ namespace DSPCore;
 
 internal static class BuildBarRuntime
 {
+    private const int Category9MigrationCategory = 9;
+    private const int Category9MigrationIndexA = 2;
+    private const int Category9MigrationIndexB = 3;
     private static readonly FieldInfo? ProtosField = AccessTools.Field(typeof(UIBuildMenu), "protos");
     private static readonly FieldInfo? StaticLoadedField = AccessTools.Field(typeof(UIBuildMenu), "staticLoaded");
     private static readonly FieldInfo? CurrentCategoryField = AccessTools.Field(typeof(UIBuildMenu), "currentCategory");
@@ -56,6 +59,26 @@ internal static class BuildBarRuntime
     public static void OpenOverrideWindow()
     {
         DspCore.Logger?.LogInfo("DSPCore build bar binding uses the vanilla build bar interaction: hold the reassign key and click a slot, or hold the clear key over a slot.");
+    }
+
+    internal static void ResetForTests()
+    {
+        ProjectedOverrides.Clear();
+        appliedVersion = -1;
+        ExtendedButtons.Clear();
+        ExtendedEntries.Clear();
+        currentMenu = null;
+        ensuredMenu = null;
+        ensuredMaxRow = 1;
+        hotkeyRow = 1;
+        dispatchRow = previousRow = 1;
+        previousCategory = 0;
+        hotkeyCategory = 0;
+        visibleRows = 1;
+        panel = null;
+        backgroundHeight = 0f;
+        sandboxHeight = 0f;
+        foreach (var items in ExtraItems) items?.Clear();
     }
 
     public static void OpenSlotEditor(BuildBarSlot slot)
@@ -115,18 +138,15 @@ internal static class BuildBarRuntime
 
         // 原版加载静态表前先等待 StaticLoad，避免跳过其他原版槽位。
         if (StaticLoadedField?.GetValue(null) is false) return;
-        foreach (var pair in ProjectedOverrides)
-        {
-            var slot = pair.Key;
-            if (ReferenceEquals(protos[slot.Category, slot.Index], pair.Value.Applied))
-                protos[slot.Category, slot.Index] = pair.Value.Original!;
-        }
-        ProjectedOverrides.Clear();
+        RestoreProjectedOverrides(protos);
+
         var overrides = DspCore.BuildBar.GetPlayerOverrides();
+        var activeCategory9Index = GetCategory9ActiveIndex();
+        var category9Override = ResolveCategory9Override(overrides, activeCategory9Index);
         foreach (var pair in overrides)
         {
             var slot = pair.Key;
-            if (pair.Value != 0 || slot.Row != 1 || !IsInVanillaBounds(protos, slot.Category, slot.Index))
+            if (pair.Value != 0 || slot.Row != 1 || IsCategory9MigrationSlot(slot) || !IsInVanillaBounds(protos, slot.Category, slot.Index))
             {
                 continue;
             }
@@ -135,8 +155,16 @@ internal static class BuildBarRuntime
             protos[slot.Category, slot.Index] = null!;
         }
 
+        if (category9Override.IsCleared)
+        {
+            var slot = new BuildBarSlot(Category9MigrationCategory, 1, activeCategory9Index);
+            ProjectedOverrides[slot] = (GetCategory9MigrationOriginal(protos), null);
+            ClearCategory9MigrationSlots(protos);
+        }
+
         foreach (var items in ExtraItems) items?.Clear();
-        foreach (var binding in DspCore.BuildBar.GetEffectiveBindings())
+        var effectiveBindings = DspCore.BuildBar.GetEffectiveBindings();
+        foreach (var binding in effectiveBindings)
         {
             var slot = binding.Key;
             var itemId = binding.Value;
@@ -147,6 +175,7 @@ internal static class BuildBarRuntime
                 continue;
             }
 
+            if (IsCategory9MigrationSlot(slot)) continue;
             if (slot.Category > 15 || slot.Index > 12)
             {
                 DspCore.Logger?.LogWarning($"Build bar slot category {slot.Category}, row {slot.Row}, index {slot.Index} is outside vanilla UIBuildMenu bounds.");
@@ -167,7 +196,122 @@ internal static class BuildBarRuntime
             protos[slot.Category, slot.Index] = item;
             DspCore.Logger?.LogInfo($"Applied build bar slot category {slot.Category}, row {slot.Row}, index {slot.Index} -> item {itemId}.");
         }
+
+        ApplyCategory9MigrationBinding(protos, effectiveBindings, overrides, activeCategory9Index, category9Override);
         appliedVersion = DspCore.BuildBar.Version;
+    }
+
+    private static void RestoreProjectedOverrides(ItemProto[,] protos)
+    {
+        foreach (var pair in ProjectedOverrides)
+        {
+            var slot = pair.Key;
+            if (IsCategory9MigrationSlot(slot))
+            {
+                var applied = pair.Value.Applied;
+                var found = applied != null
+                    ? ReferenceEquals(protos[Category9MigrationCategory, Category9MigrationIndexA], applied) ||
+                      ReferenceEquals(protos[Category9MigrationCategory, Category9MigrationIndexB], applied)
+                    : protos[Category9MigrationCategory, Category9MigrationIndexA] == null &&
+                      protos[Category9MigrationCategory, Category9MigrationIndexB] == null;
+                if (!found) continue;
+                ClearCategory9MigrationSlots(protos);
+                if (pair.Value.Original != null)
+                    protos[Category9MigrationCategory, GetCategory9ActiveIndex()] = pair.Value.Original;
+                continue;
+            }
+
+            if (ReferenceEquals(protos[slot.Category, slot.Index], pair.Value.Applied))
+                protos[slot.Category, slot.Index] = pair.Value.Original!;
+        }
+        ProjectedOverrides.Clear();
+    }
+
+    private static Category9OverrideState ResolveCategory9Override(IReadOnlyDictionary<BuildBarSlot, int> overrides, int activeIndex)
+    {
+        var activeSlot = new BuildBarSlot(Category9MigrationCategory, 1, activeIndex);
+        if (overrides.TryGetValue(activeSlot, out var activeItem))
+            return new Category9OverrideState(true, activeItem);
+
+        var inactiveSlot = new BuildBarSlot(Category9MigrationCategory, 1, activeIndex == Category9MigrationIndexA ? Category9MigrationIndexB : Category9MigrationIndexA);
+        return overrides.TryGetValue(inactiveSlot, out var inactiveItem)
+            ? new Category9OverrideState(true, inactiveItem)
+            : new Category9OverrideState(false, 0);
+    }
+
+    private static void ApplyCategory9MigrationBinding(
+        ItemProto[,] protos,
+        IReadOnlyDictionary<BuildBarSlot, int> effectiveBindings,
+        IReadOnlyDictionary<BuildBarSlot, int> overrides,
+        int activeIndex,
+        Category9OverrideState overrideState)
+    {
+        if (overrideState.IsCleared || !IsInVanillaBounds(protos, Category9MigrationCategory, activeIndex))
+            return;
+
+        var activeSlot = new BuildBarSlot(Category9MigrationCategory, 1, activeIndex);
+        var inactiveSlot = new BuildBarSlot(Category9MigrationCategory, 1, activeIndex == Category9MigrationIndexA ? Category9MigrationIndexB : Category9MigrationIndexA);
+        var itemId = 0;
+        if (overrideState.HasOverride)
+            itemId = overrideState.ItemId;
+        else if (effectiveBindings.TryGetValue(activeSlot, out var activeItem))
+            itemId = activeItem;
+        else if (effectiveBindings.TryGetValue(inactiveSlot, out var inactiveItem))
+            itemId = inactiveItem;
+
+        if (itemId <= 0) return;
+        var item = LDB.items.Select(itemId);
+        if (item == null)
+        {
+            DspCore.Logger?.LogWarning($"Build bar item {itemId} does not exist in LDB.items.");
+            return;
+        }
+
+        var hasOverride = overrideState.HasOverride || overrides.ContainsKey(activeSlot) || overrides.ContainsKey(inactiveSlot);
+        // 第 9 类槽位会随沙盒模式在原版中迁移，因此作者绑定和玩家覆盖都记录原槽位物品以便还原。
+        // Category 9 slots migrate between indices in vanilla when sandbox mode changes, so both author bindings and player overrides track the original item for restoration.
+        ProjectedOverrides[activeSlot] = (GetCategory9MigrationOriginal(protos), item);
+        ClearCategory9MigrationSlots(protos);
+        if (!hasOverride) item.BuildIndex = Category9MigrationCategory * 100 + activeIndex;
+        protos[Category9MigrationCategory, activeIndex] = item;
+        DspCore.Logger?.LogInfo($"Applied build bar slot category {Category9MigrationCategory}, row 1, index {activeIndex} -> item {itemId}.");
+    }
+
+    private static int GetCategory9ActiveIndex()
+    {
+        return GameMain.sandboxToolsEnabled ? Category9MigrationIndexA : Category9MigrationIndexB;
+    }
+
+    private static ItemProto? GetCategory9MigrationOriginal(ItemProto[,] protos)
+    {
+        var activeIndex = GetCategory9ActiveIndex();
+        return protos[Category9MigrationCategory, activeIndex] ??
+            protos[Category9MigrationCategory, activeIndex == Category9MigrationIndexA ? Category9MigrationIndexB : Category9MigrationIndexA];
+    }
+
+    private static void ClearCategory9MigrationSlots(ItemProto[,] protos)
+    {
+        protos[Category9MigrationCategory, Category9MigrationIndexA] = null!;
+        protos[Category9MigrationCategory, Category9MigrationIndexB] = null!;
+    }
+
+    private static bool IsCategory9MigrationSlot(BuildBarSlot slot)
+    {
+        return slot.Category == Category9MigrationCategory && slot.Row == 1 &&
+            (slot.Index == Category9MigrationIndexA || slot.Index == Category9MigrationIndexB);
+    }
+
+    private readonly struct Category9OverrideState
+    {
+        public Category9OverrideState(bool hasOverride, int itemId)
+        {
+            HasOverride = hasOverride;
+            ItemId = itemId;
+        }
+
+        public bool HasOverride { get; }
+        public int ItemId { get; }
+        public bool IsCleared => HasOverride && ItemId == 0;
     }
 
     public static void EnsureExtendedRows(UIBuildMenu menu)
@@ -252,7 +396,7 @@ internal static class BuildBarRuntime
 
         var entryCount = ExtendedEntries.Count;
         var category = GetCurrentCategory(menu);
-        if (category is >= 1 and <= 8 && menu.childGroup.activeSelf)
+        if (category is >= 1 and <= 9 && menu.childGroup.activeSelf)
             UpdateVanillaSlots(menu, category);
         if (entryCount == 0) return;
         var bindings = DspCore.BuildBar.GetEffectiveBindingsReadOnly();
@@ -423,7 +567,7 @@ internal static class BuildBarRuntime
             if (button == null) continue;
             if (assign)
             {
-                if (button.gameObject.activeSelf) continue;
+                if (button.gameObject.activeSelf || button.button == null) continue;
                 menu.childIcons[i].sprite = null;
                 menu.childNumTexts[i].text = string.Empty;
                 button.button.interactable = true;
@@ -441,7 +585,7 @@ internal static class BuildBarRuntime
     internal static bool BeforeClick(UIBuildMenu menu, int index, ref int doubleClickIndex)
     {
         int category = GetCurrentCategory(menu);
-        if (dispatchRow == 1 && category is >= 1 and <= 8 && index is >= 1 and <= 12 && IsReassignHeld())
+        if (dispatchRow == 1 && category is >= 1 and <= 9 && index is >= 1 and <= 12 && IsReassignHeld())
         {
             OpenSlotEditor(new BuildBarSlot(category, 1, index));
             return false;
@@ -457,7 +601,7 @@ internal static class BuildBarRuntime
         if (hotkeyRow == 1 || hotkeyCategory != GetCurrentCategory(menu))
             menu.OnChildButtonClick(index);
         else if (ExtendedButtons.TryGetValue(new RowButtonKey(hotkeyRow, index), out var button) &&
-                 button.gameObject.activeSelf && button.button.interactable)
+                 button.gameObject.activeSelf && button.button != null && button.button.interactable)
             OnExtendedButtonClick(hotkeyRow, index);
     }
 

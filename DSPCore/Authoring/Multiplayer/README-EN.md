@@ -71,6 +71,8 @@ Adapters can also use `TryGetPacket(...)`, `TryGetHostRelay(...)`, and `TryGetPl
 
 `TryExportPlanetData(...)` returns `false` if export throws. Adapters should skip the reply in that case. A successful export may have an empty payload. Client missing-save initialization uses a snapshot, so handlers registered during a callback take effect on the next invocation.
 
+Declaration validation and concurrency: `Register...` rejects null descriptors, empty stable IDs, empty owner mod GUIDs, and descriptors with required callbacks set to null. Registering an ID or request ID already owned by another mod throws `InvalidOperationException` and preserves the existing declaration, while the same mod replaces its own declaration. The `dspcore.mp.` prefix is reserved for DSPCore built-in channels: other mods cannot register or overwrite them, while DSPCore can still replace its own built-in handlers. The registry locks internally, returns snapshot copies, and invokes dispatch handlers outside the lock, so callbacks may safely reenter registration, lookups, nested dispatch, and internal auto-sync declaration removal. `TryGet...` and `Dispatch...` return `false` for null or whitespace IDs; `Dispatch...` converts a null payload to an empty array and a null context to the local context so built-in handlers do not hit null references, and unknown IDs return `false`.
+
 ## Boundaries
 
 - The main `DSPCore` project does not reference Nebula directly. Real Nebula packet send/receive behavior is implemented by `DSPCore.NebulaAdapter`.

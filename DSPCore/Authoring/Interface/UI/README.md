@@ -80,6 +80,11 @@ DSPCore 提供五套可直接继承或开箱呼出的窗口风格：
 
 `UiWindow` 与 `GridDsl` 提供直接绑定 `OptionEntry<T>` 的控件入口（`CheckBoxNode`、`SliderNode`、`LabeledSliderNode`、`LabeledComboBoxNode`、`AddInputField`），窗口释放时自动退订；`UiTextStyle` 提供语义色板（`UiTextTone`）与无倍增/原版 5x HDR 材质模式（`UiTextMaterialMode`）避免文本过曝；`UiPageLayout.CreateScrollableArea` / `GridDsl.ScrollableArea` 提供带自动隐藏滚动条的无边框滚动区；`UiRoundedSpriteFactory` 已公开供模组复用圆角九宫格 Sprite。
 
+控件边界约定：
+
+- `UiSlider`：`WithMinMaxValue` 拒绝 NaN、Infinity 和 `min > max`，非法调用不改变原范围或标签；设置新范围后按新范围钳制当前值，不触发 `OnValueChanged`。`WithValue` 拒绝非有限数并把有限值钳到当前范围；程序写入使用静默更新，不触发 `OnValueChanged`，只有用户拖动或直接调用 `SliderChanged` 才回调。回调在实例锁外执行，可在回调内重入设置值，也可从其他线程调用 `SetEnable`。`WithLabelFormat` 先验证格式；空值或 null 归一为 `G`，非法格式保留原格式和标签。
+- `UiCheckBox` / `UiCheckButton`：`SetConfigEntry(null)`、`WithConfigEntry(null)`（`UiCheckBox` 还包括 `SetOptionEntry(null)` / `WithOptionEntry(null)`）会解绑旧来源且不抛异常。绑定后，外部配置或选项变化同步 `Checked` 和勾选图像（`UiCheckButton` 同时刷新颜色）；点击或代码设置 `Checked` 会写回已绑定来源，但只有点击触发 `OnChecked`。同步写回不会递归触发自身，销毁时自动退订；重新绑定前会先解除旧委托，旧来源不再影响控件。
+
 ## 功能：声明式网格布局
 
 `GridDsl` 提供短工厂方法：
@@ -154,6 +159,7 @@ var button = new UiNodeFactory().Button(
 - 可选增量刷新：设置 `Source` 与 `RefreshInterval`（秒）后，控件按间隔拉取快照；提供 `VersionSelector` 时，键和版本都未变化的槽位与详情跳过绑定。未提供版本选择器时每次刷新保守重绑，文本写入仍按字符串比较去重。
 - 滚轮翻页：鼠标悬停在列表或通过 `AttachWheel` 绑定的区域上滚动滚轮即翻页，`WheelPaging` 可关闭。
 - 详情回顶：`UiCardBrowser<T>` 在选中键变化时调用 `ScrollToTop`；同一选中项的版本更新只重排高度，不复位阅读位置。
+- 卡片边界：`Ui.CardBrowser<T>` 要求 `left`、`top`、`width`、`height`、`listWidth` 为有限数且尺寸为正，并要求 `listWidth + 16 < width`；详情卡片从 `listWidth + 16` 开始，宽度为 `width - listWidth - 16`。`Invalidate` 或替换 `VersionSelector` 会强制重绑详情，但同一选中键保持滚动位置；同键版本更新也只重排高度。`bindDetail` 抛错时不提交本次详情状态，下一次刷新会在同一版本重试；`bindDetail` 内重入切换选中项时以较新的选中为准，外层绑定不会覆盖新状态或重复回顶。空态下修改 `EmptyText` 会立即重新测量空态正文高度。内建详情由列表渲染后的 `AfterRender` 钩子驱动，与外部 `SelectionChanged` 回调分开核对。
 - 热路径：每帧检查只读 `Time.unscaledTime`、`Input.mouseScrollDelta` 与布尔状态，不产生字符串拼接、LINQ 或新集合；页码文本、按钮状态、文本内容和描边都在值变化时才写入。
 
 `UiPagedListState<T>` 与 `UiPagerState` 是不依赖 Unity 的纯状态对象，可在无界面环境验证分页、选中与重绑判定。示例见 `Examples/PagedCardBrowser.md`。

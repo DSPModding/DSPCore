@@ -8,6 +8,7 @@ The KeyBinds block lets a mod declare a default key binding, trigger timing, and
 
 - You do not need every mod to write its own `Input.GetKeyDown` / `GetKey` / `GetKeyUp` polling.
 - Default key parsing and simple `Ctrl` / `Alt` / `Shift` modifiers are centralized in DSPCore.
+- Gameplay callbacks stay silent on the main menu, demos and cutscenes; modifiers are matched exactly.
 - Key bindings with `CanOverride=true` are injected into the vanilla `BuiltinKey` / `overrideKeys` data model and appear directly on the vanilla key-binding page.
 - Player rebind, restore-default, and conflict hints reuse the vanilla `UIKeyEntry` behavior.
 - Callback exceptions are reported through the ErrorWindow system instead of being silently swallowed or breaking the whole update flow.
@@ -35,7 +36,10 @@ KeyBinds.Register(
 - When `CanOverride=true`, DSPCore appends a `BuiltinKey` to the vanilla key list and expands `GameOption.overrideKeys` / `VFInput.override_keys`.
 - The vanilla key-binding page creates the matching `UIKeyEntry`. Player overrides are saved to `BepInEx/config/DSPCore/keybinds.dat`, outside the vanilla options.xml 256-key export area.
 - Each update, DSPCore prefers the player override from the vanilla override array; missing overrides fall back to `DefaultKey`.
-- If required modifiers are not pressed, the callback does not trigger.
+- Callbacks only trigger while the game is running, `GameMain.data` is loaded, and the game is not in a main-menu demo, combat cutscene, or demo with `LoadDemoIndex != 0`. Key registration and array growth still run on the main menu so the key-binding page can show the entries.
+- Modifier matching is exact: when a binding declares `Ctrl` / `Alt` / `Shift`, extra undeclared modifiers suppress press and hold triggers; release bindings also stay silent while extra modifiers are held.
+- When the primary key is itself a modifier such as `LeftControl`, `LeftAlt`, or `LeftShift`, its own modifier bit is accepted as part of the binding.
+- Player overrides are saved and restored by key name, so late or reordered mod registration still maps saved values onto the current key IDs.
 - Depending on `Action`, DSPCore calls `Input.GetKeyDown`, `Input.GetKey`, or `Input.GetKeyUp`.
 - If the callback throws, DSPCore reports the error under `OwnerModGuid`.
 

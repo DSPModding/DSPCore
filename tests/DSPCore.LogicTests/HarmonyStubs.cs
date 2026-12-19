@@ -114,6 +114,27 @@ public sealed class CodeInstruction(OpCode code, object? value = null)
     public bool LoadsField(FieldInfo? field) => field != null && opcode == OpCodes.Ldfld && ReferenceEquals(operand, field);
 }
 
+public sealed class CodeMatch
+{
+    public CodeMatch(OpCode opcode, object? operand = null) { }
+    public CodeMatch(Func<CodeInstruction, bool> predicate) { }
+}
+
+public sealed class CodeMatcher
+{
+    public CodeMatcher(IEnumerable<CodeInstruction> instructions, ILGenerator generator) { }
+    public bool IsInvalid => false;
+    public CodeMatcher MatchForward(bool useCache, params CodeMatch[] matches) => this;
+    public CodeMatcher InsertAndAdvance(params CodeInstruction[] instructions) => this;
+    public IEnumerable<CodeInstruction> InstructionEnumeration() => Array.Empty<CodeInstruction>();
+}
+
+public static class KeyBindCodeInstructionExtensions
+{
+    public static bool Calls(this CodeInstruction instruction, MethodInfo? method) => false;
+    public static bool IsStloc(this CodeInstruction instruction) => false;
+}
+
 public class Patch
 {
     public string owner;

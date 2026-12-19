@@ -38,13 +38,19 @@ public static partial class Ui
         if (keySelector == null) throw new ArgumentNullException(nameof(keySelector));
         if (bindList == null) throw new ArgumentNullException(nameof(bindList));
         if (bindDetail == null) throw new ArgumentNullException(nameof(bindDetail));
-        if (width <= 0f) throw new ArgumentOutOfRangeException(nameof(width));
-        if (height <= 0f) throw new ArgumentOutOfRangeException(nameof(height));
+        if (!IsFinite(left)) throw new ArgumentOutOfRangeException(nameof(left));
+        if (!IsFinite(top)) throw new ArgumentOutOfRangeException(nameof(top));
+        if (!IsFinite(width) || width <= 0f) throw new ArgumentOutOfRangeException(nameof(width));
+        if (!IsFinite(height) || height <= 0f) throw new ArgumentOutOfRangeException(nameof(height));
         if (pageSize < 1) throw new ArgumentOutOfRangeException(nameof(pageSize));
-        if (listWidth <= 0f || listWidth >= width) throw new ArgumentOutOfRangeException(nameof(listWidth));
+        if (!IsFinite(listWidth) || listWidth <= 0f || listWidth + UiCardBrowser<T>.Gap >= width) {
+            throw new ArgumentOutOfRangeException(nameof(listWidth));
+        }
         return new UiCardBrowser<T>(parent, objectName ?? "card-browser", left, top, width, height, keySelector, bindList,
             bindDetail, pageSize, listWidth, emptyText);
     }
+
+    private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 }
 
 /// <summary>
@@ -98,7 +104,7 @@ public sealed class UiCardDetail
 /// <typeparam name="T">条目类型。Item type.</typeparam>
 public sealed class UiCardBrowser<T>
 {
-    private const float Gap = 16f;
+    internal const float Gap = 16f;
     private const float DetailPadding = 18f;
     private const float DetailTextInset = 20f;
     private const float TitleBodyGap = 12f;
@@ -114,6 +120,8 @@ public sealed class UiCardBrowser<T>
     private string? renderedKey;
     private int renderedVersion = -1;
     private bool renderedEmpty = true;
+    private bool detailDirty;
+    private int renderGeneration;
 
     internal UiCardBrowser(RectTransform parent, string objectName, float left, float top, float width, float height,
         Func<T, string> keySelector, Action<int, T, UiPagedSlot> bindList, Action<T, UiCardDetail> bindDetail,
@@ -121,7 +129,7 @@ public sealed class UiCardBrowser<T>
     {
         this.bindDetail = bindDetail;
         this.emptyText = string.IsNullOrEmpty(emptyText) ? UiPagedList<T>.DefaultEmptyText : emptyText!;
-        root = new GameObject(objectName, typeof(RectTransform)).GetComponent<RectTransform>();
+        root = new GameObject(objectName, typeof(RectTransform)).GetComponent<RectTransform>()!;
         UiRectTransformUtils.NormalizeRectWithTopLeft(root, left, top, parent);
         root.sizeDelta = new Vector2(width, height);
 
@@ -181,7 +189,10 @@ public sealed class UiCardBrowser<T>
         {
             emptyText = string.IsNullOrEmpty(value) ? UiPagedList<T>.DefaultEmptyText : value;
             list.EmptyText = emptyText;
-            if (renderedEmpty) detail.SetBody(emptyText);
+            if (renderedEmpty) {
+                detail.SetBody(emptyText);
+                MeasureDetail();
+            }
         }
     }
 
@@ -192,8 +203,8 @@ public sealed class UiCardBrowser<T>
         set
         {
             list.VersionSelector = value;
-            renderedKey = null;
-            renderedVersion = -1;
+            detailDirty = true;
+            renderGeneration++;
         }
     }
 
@@ -238,6 +249,8 @@ public sealed class UiCardBrowser<T>
 
     private void ShowEmpty()
     {
+        renderGeneration++;
+        detailDirty = false;
         renderedEmpty = true;
         renderedKey = null;
         renderedVersion = -1;
@@ -278,21 +291,25 @@ public sealed class UiCardBrowser<T>
     public void Invalidate()
     {
         list.Invalidate();
-        renderedKey = null;
-        renderedVersion = -1;
+        detailDirty = true;
+        renderGeneration++;
     }
 
     private void OnAfterRender(int index, T item)
     {
-        renderedEmpty = false;
         string key = state.KeyOf(item);
         int version = state.VersionOf(item);
         bool selectionChanged = !string.Equals(renderedKey, key, StringComparison.Ordinal);
-        if (!selectionChanged && state.VersionSelector != null && renderedVersion == version) return;
-        renderedKey = key;
-        renderedVersion = version;
+        bool versionChanged = state.VersionSelector != null && renderedVersion != version;
+        if (!selectionChanged && !detailDirty && !versionChanged && state.VersionSelector != null) return;
+        int token = ++renderGeneration;
+        renderedEmpty = false;
         bindDetail(item, detail);
         MeasureDetail();
+        if (token != renderGeneration) return;
+        renderedKey = key;
+        renderedVersion = version;
+        detailDirty = false;
         if (selectionChanged) detail.ScrollToTop();
     }
 

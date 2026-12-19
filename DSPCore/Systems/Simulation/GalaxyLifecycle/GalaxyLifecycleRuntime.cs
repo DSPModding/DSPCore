@@ -25,6 +25,12 @@ internal static class GalaxyLifecycleRuntime
     private static int ensuredGalaxyDescriptorCount = -1;
     private static int ensuredStarDescriptorCount = -1;
     private static int ensuredStarCount = -1;
+    private static readonly HashSet<string> exceptionGalaxyFactories = new(StringComparer.Ordinal);
+    private static readonly HashSet<(int StarId, string SystemId)> exceptionStarFactories = new();
+    private static GalaxyData? failureSnapshotGalaxy;
+    private static int failureGalaxyDescriptorCount = -1;
+    private static int failureStarDescriptorCount = -1;
+    private static int failureStarCount = -1;
 
     public static void Initialize()
     {
@@ -53,17 +59,34 @@ internal static class GalaxyLifecycleRuntime
         lock (SyncRoot)
         {
             if (ensuredGalaxy != null && !ReferenceEquals(ensuredGalaxy, galaxy)) ClearAllUnlocked();
+            if (!ReferenceEquals(failureSnapshotGalaxy, galaxy) ||
+                failureGalaxyDescriptorCount != galaxyDescriptors.Count ||
+                failureStarDescriptorCount != starDescriptors.Count ||
+                failureStarCount != starCount)
+            {
+                exceptionGalaxyFactories.Clear();
+                exceptionStarFactories.Clear();
+                failureSnapshotGalaxy = galaxy;
+                failureGalaxyDescriptorCount = galaxyDescriptors.Count;
+                failureStarDescriptorCount = starDescriptors.Count;
+                failureStarCount = starCount;
+            }
+
             var changed = false;
+            var retryableNull = false;
             foreach (var descriptor in galaxyDescriptors)
             {
-                if (GalaxySystems.ContainsKey(descriptor.SystemId))
+                if (GalaxySystems.ContainsKey(descriptor.SystemId) ||
+                    exceptionGalaxyFactories.Contains(descriptor.SystemId))
                 {
                     continue;
                 }
 
-                var system = CreateGalaxySystem(descriptor, galaxy);
+                var system = CreateGalaxySystem(descriptor, galaxy, out var failed);
                 if (system == null)
                 {
+                    if (failed) exceptionGalaxyFactories.Add(descriptor.SystemId);
+                    else retryableNull = true;
                     continue;
                 }
 
@@ -77,13 +100,17 @@ internal static class GalaxyLifecycleRuntime
             {
                 for (var i = 0; i < galaxy.stars.Length; i++)
                 {
-                    changed |= EnsureStarUnlocked(galaxy.stars[i], starDescriptors);
+                    changed |= EnsureStarUnlocked(galaxy.stars[i], starDescriptors, ref retryableNull);
                 }
             }
 
             if (changed)
             {
                 RebuildSnapshotsUnlocked();
+            }
+            if (retryableNull)
+            {
+                return;
             }
 
             ensuredGalaxy = galaxy;
@@ -126,7 +153,7 @@ internal static class GalaxyLifecycleRuntime
         }
     }
 
-    private static bool EnsureStarUnlocked(StarData star, IReadOnlyCollection<StarSystemDescriptor> descriptors)
+    private static bool EnsureStarUnlocked(StarData star, IReadOnlyCollection<StarSystemDescriptor> descriptors, ref bool retryableNull)
     {
         if (star == null)
         {
@@ -142,14 +169,17 @@ internal static class GalaxyLifecycleRuntime
         var changed = false;
         foreach (var descriptor in descriptors)
         {
-            if (bySystem.ContainsKey(descriptor.SystemId))
+            var failureKey = (star.id, descriptor.SystemId);
+            if (bySystem.ContainsKey(descriptor.SystemId) || exceptionStarFactories.Contains(failureKey))
             {
                 continue;
             }
 
-            var system = CreateStarSystem(descriptor, star);
+            var system = CreateStarSystem(descriptor, star, out var failed);
             if (system == null)
             {
+                if (failed) exceptionStarFactories.Add(failureKey);
+                else retryableNull = true;
                 continue;
             }
 
@@ -207,31 +237,45 @@ internal static class GalaxyLifecycleRuntime
         });
     }
 
-    private static CoreStarSystem? CreateStarSystem(StarSystemDescriptor descriptor, StarData star)
+    private static CoreStarSystem? CreateStarSystem(StarSystemDescriptor descriptor, StarData star, out bool failed)
     {
+        failed = false;
         try
         {
             var system = descriptor.Factory(star);
+            if (system == null)
+            {
+                return null;
+            }
+
             system.InitializeContext(descriptor.SystemId, star);
             return system;
         }
         catch (Exception ex)
         {
+            failed = true;
             DspCore.Errors.ReportException(descriptor.OwnerModGuid, ex);
             return null;
         }
     }
 
-    private static CoreGalaxySystem? CreateGalaxySystem(GalaxySystemDescriptor descriptor, GalaxyData galaxy)
+    private static CoreGalaxySystem? CreateGalaxySystem(GalaxySystemDescriptor descriptor, GalaxyData galaxy, out bool failed)
     {
+        failed = false;
         try
         {
             var system = descriptor.Factory(galaxy);
+            if (system == null)
+            {
+                return null;
+            }
+
             system.InitializeContext(descriptor.SystemId, galaxy);
             return system;
         }
         catch (Exception ex)
         {
+            failed = true;
             DspCore.Errors.ReportException(descriptor.OwnerModGuid, ex);
             return null;
         }
@@ -323,6 +367,12 @@ internal static class GalaxyLifecycleRuntime
         ensuredGalaxyDescriptorCount = -1;
         ensuredStarDescriptorCount = -1;
         ensuredStarCount = -1;
+        exceptionGalaxyFactories.Clear();
+        exceptionStarFactories.Clear();
+        failureSnapshotGalaxy = null;
+        failureGalaxyDescriptorCount = -1;
+        failureStarDescriptorCount = -1;
+        failureStarCount = -1;
     }
 
     internal static void ClearAllState()
