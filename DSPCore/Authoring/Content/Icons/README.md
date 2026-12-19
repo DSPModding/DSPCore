@@ -1,6 +1,6 @@
 # 图标
 
-Icons 模块让模组用稳定 ID 注册图标资源，并在 Proto 缓存重建后把图标应用到目标物品、配方、科技、教程或信号。
+Icons 模块让模组用稳定 ID 注册图标资源，并在 Proto 缓存重建后把图标应用到目标物品、配方、科技或信号。没有独立图标的建筑模型和配方会继承物品图标。单个目标解析失败时跳过该绑定，资源加载失败时继续尝试备用图标。
 
 ## 功能：设置传送带货物材质
 
@@ -37,7 +37,7 @@ data.CreateItem("chip").CargoIconDesc(cargo).StackSize(100);
 
 - 你不需要在每个功能块里重复写 PNG 加载、Unity Resources / AssetBundle 加载、sprite 缓存和 fallback 逻辑。
 - 如果同一模组有统一资源根，可以通过 `ModResources.Pack(...)` 注册图标，避免每次重复传 `ownerModGuid` 和路径前缀。
-- 目标类型明确时，可以用 `pack.ItemIcon(...)`、`RecipeIcon(...)`、`TechIcon(...)`、`TutorialIcon(...)` 或 `SignalIcon(...)`，不再重复写 `ProtoKind`。
+- 目标类型明确时，可以用 `pack.ItemIcon(...)`、`RecipeIcon(...)`、`TechIcon(...)` 或 `SignalIcon(...)`，不再重复写 `ProtoKind`。当前游戏的 `TutorialProto` 没有图标字段，`TutorialIcon(...)` 可登记资源，但不会修改教程显示。
 - 其他模块可以用稳定 `IconId` 引用图标，而不是直接依赖文件路径。
 - 图标可以声明目标 Proto，DSPCore 会在运行时解析目标并写入 `_iconSprite`。
 - 加载失败和目标缺失会写日志，不需要每个模组自己加同样的诊断。

@@ -529,7 +529,10 @@ internal static partial class Program
             "assets",
             root));
 
-        LDB.items.dataArray = new[] { new ItemProto { ID = 1001, Name = "item-icon-target" } };
+        LDB.items.dataArray = [new ItemProto { ID = 1001, Name = "item-icon-target", ModelIndex = 1, ModelCount = 1 }];
+        LDB.models.modelArray = [null!, new ModelProto { ID = 1 }];
+        Icons.Register(new IconDescriptor("broken", "other", "missing", TargetKind: ProtoKind.Item)
+            { TargetProtoIdResolver = () => throw new InvalidOperationException() });
         LDB.recipes.dataArray = new[]
         {
             new RecipeProto { ID = 2001, Name = "recipe-icon-target" },
@@ -566,6 +569,8 @@ internal static partial class Program
 
         IconRuntime.ApplyIcons();
         True(ReferenceEquals(localSprite, LDB.items.Select(1001)!.IconSprite), "item proto icon is bound");
+        True(ReferenceEquals(localSprite, LDB.models.modelArray[1].iconSprite), "model inherits late item icon");
+        True(LDB.recipes.Select(2001)!.hasIcon && !LDB.recipes.Select(2002)!.hasIcon, "distinguish bound and inherited icons");
         True(ReferenceEquals(localSprite, LDB.recipes.Select(2001)!.IconSprite), "recipe proto fallback icon is bound");
         True(ReferenceEquals(localSprite, LDB.recipes.Select(2002)!.IconSprite), "recipe inherits late product binding");
         True(LDB.recipes.Select(2003)!.IconSprite == null, "explicit recipe path is not replaced");

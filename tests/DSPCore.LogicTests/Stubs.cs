@@ -172,6 +172,7 @@ public sealed class RecipeProto : Proto
 
     public ERecipeType Type { get; set; }
     public bool Handcraft;
+    public bool hasIcon;
     public bool Explicit;
     public bool NonProductive;
     public int GridIndex;
@@ -215,6 +216,8 @@ public sealed class FleetProto : Proto
 public sealed class ModelProto : Proto
 {
     public const int MAX_ARRAY_SIZE = 2048;
+    public UnityEngine.Sprite? iconSprite;
+    public void OverrideIconSprite(UnityEngine.Sprite sprite) => iconSprite = sprite;
     public string PrefabPath = string.Empty;
     public static int InitMaxModelIndexCalls;
     public static int InitModelIndicesCalls;

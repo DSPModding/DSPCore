@@ -1,6 +1,6 @@
 # Icons
 
-The Icons block lets a mod register icon resources by stable id and apply them to target item, recipe, tech, tutorial, or signal protos after proto cache rebuilds.
+The Icons block lets a mod register icon resources by stable id and apply them to target item, recipe, tech, or signal protos after proto cache rebuilds. Building models and recipes without their own icons inherit item icons. A failing target resolver skips only its binding. Asset load failures still allow fallback icons.
 
 ## Capability: Configure Cargo Materials
 
@@ -37,7 +37,7 @@ Fields are copied when called, so mutating the passed object later does not chan
 
 - You do not need to repeat PNG loading, Unity Resources / AssetBundle loading, sprite caching, and fallback logic in every capability.
 - If one mod has a shared resource root, `ModResources.Pack(...)` can register icons without repeating `ownerModGuid` and path prefixes.
-- When the target kind is clear, use `pack.ItemIcon(...)`, `RecipeIcon(...)`, `TechIcon(...)`, `TutorialIcon(...)`, or `SignalIcon(...)` without repeating `ProtoKind`.
+- When the target kind is clear, use `pack.ItemIcon(...)`, `RecipeIcon(...)`, `TechIcon(...)`, or `SignalIcon(...)` without repeating `ProtoKind`. The current game has no icon field on `TutorialProto`, so `TutorialIcon(...)` registers a resource without changing the tutorial display.
 - Other modules can reference a stable `IconId` instead of depending directly on file paths.
 - Icons can declare a target Proto, and DSPCore resolves the target and writes `_iconSprite` at runtime.
 - Load failures and missing targets are logged centrally.

@@ -20,8 +20,15 @@ internal static class IconRuntime
         var recipeIcons = new HashSet<int>();
         foreach (var icon in DspCore.Icons.GetAll())
         {
-            var targetProtoId = icon.ResolveTargetProtoId();
-            if (targetProtoId <= 0 || icon.TargetKind == ProtoKind.Unknown)
+            if (icon.TargetKind == ProtoKind.Unknown) continue;
+            int targetProtoId;
+            try { targetProtoId = icon.ResolveTargetProtoId(); }
+            catch (Exception ex)
+            {
+                DspCore.Logger?.LogWarning($"Icon {icon.Id} from {icon.OwnerModGuid} failed to resolve its target: {ex}");
+                continue;
+            }
+            if (targetProtoId <= 0)
             {
                 continue;
             }
@@ -42,11 +49,31 @@ internal static class IconRuntime
 
             SetIconSprite(proto, sprite);
             if (proto is ItemProto) itemIcons[targetProtoId] = sprite;
-            if (proto is RecipeProto) recipeIcons.Add(targetProtoId);
+            if (proto is RecipeProto boundRecipe)
+            {
+                boundRecipe.hasIcon = true;
+                recipeIcons.Add(targetProtoId);
+            }
+        }
+
+        if (itemIcons.Count == 0) return;
+        // ItemProto.Preload 只给没有独立图标的模型补图，按最终物品顺序处理共享模型。
+        var models = LDB.models?.modelArray;
+        if (models != null)
+        {
+            foreach (var item in LDB.items.dataArray)
+            {
+                if (item == null || !itemIcons.TryGetValue(item.ID, out var sprite)) continue;
+                for (int i = 0; i < item.ModelCount && (uint)(item.ModelIndex + i) < (uint)models.Length; i++)
+                {
+                    var model = models[item.ModelIndex + i];
+                    if (model != null && model.iconSprite == null) model.OverrideIconSprite(sprite);
+                }
+            }
         }
 
         // RecipeProto.Preload 在绑定之前复制首个产物的图标。显式配方图标保持优先。
-        if (itemIcons.Count == 0 || LDB.recipes?.dataArray == null) return;
+        if (LDB.recipes?.dataArray == null) return;
         foreach (var recipe in LDB.recipes.dataArray)
         {
             if (recipe == null || !string.IsNullOrEmpty(recipe.IconPath) || recipeIcons.Contains(recipe.ID)) continue;
@@ -67,7 +94,13 @@ internal static class IconRuntime
                 return cached.Sprite;
             }
 
-            var sprite = LoadSprite(icon);
+            Sprite? sprite;
+            try { sprite = LoadSprite(icon); }
+            catch (Exception ex)
+            {
+                DspCore.Logger?.LogWarning($"Icon {icon.Id} from {icon.OwnerModGuid} failed to load: {ex}");
+                sprite = null;
+            }
             if (sprite != null)
             {
                 SpriteCache[icon.Id] = (icon, sprite);
@@ -320,6 +353,7 @@ internal static class IconRuntime
         if (!IconSpriteFields.TryGetValue(type, out var field))
         {
             field = AccessTools.Field(type, "_iconSprite");
+            if (field == null) DspCore.Logger?.LogWarning($"{type.Name} has no _iconSprite field; icon binding skipped.");
             IconSpriteFields[type] = field;
         }
 
