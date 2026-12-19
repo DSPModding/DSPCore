@@ -194,6 +194,7 @@ public sealed class ProtoRegistryFacade
             throw new ArgumentException("Owner mod GUID is required.", nameof(ownerModGuid));
         }
 
+        ownerModGuid = StableProtoIdRuntime.ValidateOwner(ownerModGuid);
         if (configure == null)
         {
             throw new ArgumentNullException(nameof(configure));
@@ -201,15 +202,12 @@ public sealed class ProtoRegistryFacade
 
         var normalizedAfter = NormalizeModGuids(after);
         var normalizedBefore = NormalizeModGuids(before);
-        phaseActions.Add(new ProtoPhaseAction(
-            ownerModGuid.Trim(),
-            phase,
-            configure,
-            priority,
-            purpose,
-            nextPhaseActionOrder++,
-            normalizedAfter,
-            normalizedBefore));
+        lock (StableProtoIdRuntime.SyncRoot)
+        {
+            ProtoRegistrationRuntime.CheckRegistrationPhase(phase, callback: true);
+            phaseActions.Add(new ProtoPhaseAction(ownerModGuid, phase, configure, priority, purpose,
+                nextPhaseActionOrder++, normalizedAfter, normalizedBefore));
+        }
     }
 
     /// <summary>
@@ -246,18 +244,12 @@ public sealed class ProtoRegistryFacade
         {
             var normalizedOwner = ownerModGuid.Trim();
             var normalizedKey = stableKey.Trim();
-            if (kind != ProtoKind.Unknown)
+            lock (StableProtoIdRuntime.SyncRoot)
             {
-                if (registeredStableIdIndex.TryGetValue((kind, normalizedOwner, normalizedKey), out var indexedId) && indexedId > 0)
-                {
-                    runtimeId = indexedId;
-                    return true;
-                }
-            }
-            else if (registeredStableIdAnyKindIndex.TryGetValue((normalizedOwner, normalizedKey), out var anyKindId) && anyKindId > 0)
-            {
-                runtimeId = anyKindId;
-                return true;
+                bool found = kind == ProtoKind.Unknown
+                    ? registeredStableIdAnyKindIndex.TryGetValue((normalizedOwner, normalizedKey), out runtimeId)
+                    : registeredStableIdIndex.TryGetValue((kind, normalizedOwner, normalizedKey), out runtimeId);
+                if (found) return true;
             }
         }
 
@@ -319,42 +311,42 @@ public sealed class ProtoRegistryFacade
         string? purpose,
         ProtoStableId? stableId)
     {
-        if (kind == ProtoKind.Unknown)
-            kind = proto switch
-            {
-                ItemProto => ProtoKind.Item, RecipeProto => ProtoKind.Recipe, TechProto => ProtoKind.Tech,
-                TutorialProto => ProtoKind.Tutorial, ModelProto => ProtoKind.Model, SignalProto => ProtoKind.Signal,
-                _ => kind
-            };
-        if (!registeredIdsByKind.TryGetValue(kind, out var kindIds))
+        if (protoType == null) throw new ArgumentNullException(nameof(protoType));
+        if (proto == null) throw new ArgumentNullException(nameof(proto));
+        if (proto is not Proto typedProto || !protoType.IsInstanceOfType(proto))
+            throw new ArgumentException($"Expected a proto compatible with {protoType}.", nameof(proto));
+        var actualKind = proto switch
         {
-            kindIds = new HashSet<int>();
-            registeredIdsByKind[kind] = kindIds;
-        }
+            ItemProto => ProtoKind.Item, RecipeProto => ProtoKind.Recipe, TechProto => ProtoKind.Tech,
+            TutorialProto => ProtoKind.Tutorial, ModelProto => ProtoKind.Model, SignalProto => ProtoKind.Signal,
+            _ => ProtoKind.Unknown
+        };
+        if (kind == ProtoKind.Unknown) kind = actualKind;
+        if (kind != actualKind) throw new ArgumentException($"Expected {actualKind} for {protoType}.", nameof(kind));
+        ownerModGuid = StableProtoIdRuntime.ValidateOwner(ownerModGuid);
+        if (proto is ModelProto model) ProtoIdSnapshot.CheckBinding(model.PrefabPath ?? string.Empty);
 
-        if (proto is Proto typedProto)
+        lock (StableProtoIdRuntime.SyncRoot)
         {
+            ProtoRegistrationRuntime.CheckRegistrationPhase(phase, callback: false);
+            if (!registeredIdsByKind.TryGetValue(kind, out var kindIds)) kindIds = new HashSet<int>();
             if (stableId != null)
             {
-                typedProto.ID = StableProtoIdRuntime.ResolveForRegistration(
-                    kind,
-                    ownerModGuid,
-                    stableId,
-                    typedProto.ID,
-                    kindIds, stableId.RangeLength);
+                // Resolve checks the entire range against clone descriptors before publishing the mapping.
+                typedProto.ID = StableProtoIdRuntime.ResolveForRegistration(kind, ownerModGuid, stableId,
+                    typedProto.ID, kindIds, stableId.RangeLength);
                 IndexRegisteredStableId(kind, ownerModGuid, stableId, typedProto.ID);
             }
-
-            if (kind == ProtoKind.Model && DspCore.Models.Contains(typedProto.ID))
+            else if (kind == ProtoKind.Model && DspCore.Models.Contains(typedProto.ID))
                 throw new InvalidOperationException($"Model {typedProto.ID} is already claimed by a clone descriptor.");
-            if (typedProto.ID > 0)
-            {
-                kindIds.Add(typedProto.ID);
-            }
-        }
 
-        registrations.Add(new ProtoRegistrationEntry(protoType, proto, ownerModGuid, phase, kind, purpose, stableId));
+            if (typedProto.ID > 0) kindIds.Add(typedProto.ID);
+            registeredIdsByKind[kind] = kindIds;
+            registrations.Add(new ProtoRegistrationEntry(protoType, proto, ownerModGuid, phase, kind, purpose, stableId));
+        }
     }
+
+    private static Type GetProtoType(object proto) => proto?.GetType() ?? throw new ArgumentNullException(nameof(proto));
 
     private void IndexRegisteredStableId(ProtoKind kind, string ownerModGuid, ProtoStableId stableId, int runtimeId)
     {
@@ -384,7 +376,7 @@ public sealed class ProtoRegistryFacade
     /// <param name="purpose">注册目的说明。Registration purpose.</param>
     public void RegisterItem(object proto, string ownerModGuid, CoreDataPhase phase = CoreDataPhase.Data, string? purpose = null)
     {
-        Register(proto.GetType(), proto, ownerModGuid, phase, ProtoKind.Item, purpose);
+        Register(GetProtoType(proto), proto, ownerModGuid, phase, ProtoKind.Item, purpose);
     }
 
     /// <summary>
@@ -398,7 +390,7 @@ public sealed class ProtoRegistryFacade
     /// <param name="purpose">注册目的说明。Registration purpose.</param>
     public void RegisterItem(object proto, string ownerModGuid, ProtoStableId stableId, CoreDataPhase phase = CoreDataPhase.Data, string? purpose = null)
     {
-        Register(proto.GetType(), proto, ownerModGuid, phase, ProtoKind.Item, purpose, stableId);
+        Register(GetProtoType(proto), proto, ownerModGuid, phase, ProtoKind.Item, purpose, stableId ?? throw new ArgumentNullException(nameof(stableId)));
     }
 
     /// <summary>
@@ -411,7 +403,7 @@ public sealed class ProtoRegistryFacade
     /// <param name="purpose">注册目的说明。Registration purpose.</param>
     public void RegisterRecipe(object proto, string ownerModGuid, CoreDataPhase phase = CoreDataPhase.Data, string? purpose = null)
     {
-        Register(proto.GetType(), proto, ownerModGuid, phase, ProtoKind.Recipe, purpose);
+        Register(GetProtoType(proto), proto, ownerModGuid, phase, ProtoKind.Recipe, purpose);
     }
 
     /// <summary>
@@ -425,7 +417,7 @@ public sealed class ProtoRegistryFacade
     /// <param name="purpose">注册目的说明。Registration purpose.</param>
     public void RegisterRecipe(object proto, string ownerModGuid, ProtoStableId stableId, CoreDataPhase phase = CoreDataPhase.Data, string? purpose = null)
     {
-        Register(proto.GetType(), proto, ownerModGuid, phase, ProtoKind.Recipe, purpose, stableId);
+        Register(GetProtoType(proto), proto, ownerModGuid, phase, ProtoKind.Recipe, purpose, stableId ?? throw new ArgumentNullException(nameof(stableId)));
     }
 
     /// <summary>
@@ -438,7 +430,7 @@ public sealed class ProtoRegistryFacade
     /// <param name="purpose">注册目的说明。Registration purpose.</param>
     public void RegisterTech(object proto, string ownerModGuid, CoreDataPhase phase = CoreDataPhase.Data, string? purpose = null)
     {
-        Register(proto.GetType(), proto, ownerModGuid, phase, ProtoKind.Tech, purpose);
+        Register(GetProtoType(proto), proto, ownerModGuid, phase, ProtoKind.Tech, purpose);
     }
 
     /// <summary>
@@ -452,7 +444,7 @@ public sealed class ProtoRegistryFacade
     /// <param name="purpose">注册目的说明。Registration purpose.</param>
     public void RegisterTech(object proto, string ownerModGuid, ProtoStableId stableId, CoreDataPhase phase = CoreDataPhase.Data, string? purpose = null)
     {
-        Register(proto.GetType(), proto, ownerModGuid, phase, ProtoKind.Tech, purpose, stableId);
+        Register(GetProtoType(proto), proto, ownerModGuid, phase, ProtoKind.Tech, purpose, stableId ?? throw new ArgumentNullException(nameof(stableId)));
     }
 
     /// <summary>
@@ -465,7 +457,7 @@ public sealed class ProtoRegistryFacade
     /// <param name="purpose">注册目的说明。Registration purpose.</param>
     public void RegisterTutorial(object proto, string ownerModGuid, CoreDataPhase phase = CoreDataPhase.Data, string? purpose = null)
     {
-        Register(proto.GetType(), proto, ownerModGuid, phase, ProtoKind.Tutorial, purpose);
+        Register(GetProtoType(proto), proto, ownerModGuid, phase, ProtoKind.Tutorial, purpose);
     }
 
     /// <summary>
@@ -479,7 +471,7 @@ public sealed class ProtoRegistryFacade
     /// <param name="purpose">注册目的说明。Registration purpose.</param>
     public void RegisterTutorial(object proto, string ownerModGuid, ProtoStableId stableId, CoreDataPhase phase = CoreDataPhase.Data, string? purpose = null)
     {
-        Register(proto.GetType(), proto, ownerModGuid, phase, ProtoKind.Tutorial, purpose, stableId);
+        Register(GetProtoType(proto), proto, ownerModGuid, phase, ProtoKind.Tutorial, purpose, stableId ?? throw new ArgumentNullException(nameof(stableId)));
     }
 
     /// <summary>
@@ -516,7 +508,7 @@ public sealed class ProtoRegistryFacade
     /// <returns>原型注册快照。Snapshot of proto registrations.</returns>
     public IReadOnlyList<ProtoRegistrationEntry> GetByPhase(CoreDataPhase phase)
     {
-        return registrations.FindAll(item => item.Phase == phase).ToArray();
+        lock (StableProtoIdRuntime.SyncRoot) return registrations.FindAll(item => item.Phase == phase).ToArray();
     }
 
     /// <summary>
@@ -526,12 +518,13 @@ public sealed class ProtoRegistryFacade
     /// <returns>原型注册项快照。Snapshot of proto registration entries.</returns>
     public IReadOnlyList<ProtoRegistrationEntry> GetAll()
     {
-        return registrations.ToArray();
+        lock (StableProtoIdRuntime.SyncRoot) return registrations.ToArray();
     }
 
     internal IReadOnlyList<ProtoPhaseAction> GetActionsByPhase(CoreDataPhase phase)
     {
-        var actions = phaseActions.FindAll(item => item.Phase == phase);
+        List<ProtoPhaseAction> actions;
+        lock (StableProtoIdRuntime.SyncRoot) actions = phaseActions.FindAll(item => item.Phase == phase);
         if (actions.Count <= 1)
         {
             return actions.ToArray();
@@ -549,7 +542,19 @@ public sealed class ProtoRegistryFacade
 
     internal IReadOnlyList<ProtoRegistrationEntry> GetVisibleEntries(CoreDataPhase phase)
     {
-        return registrations.FindAll(item => item.Phase <= phase).ToArray();
+        lock (StableProtoIdRuntime.SyncRoot) return registrations.FindAll(item => item.Phase <= phase).ToArray();
+    }
+
+    internal void RetainApplied(CoreDataPhase phase, HashSet<ProtoRegistrationEntry> applied)
+    {
+        lock (StableProtoIdRuntime.SyncRoot)
+        {
+            // Consume each accepted record once, including identical duplicate requests.
+            if (registrations.RemoveAll(e => e.Phase == phase && !applied.Remove(e)) == 0) return;
+            foreach (var ids in registeredIdsByKind.Values) ids.Clear();
+            foreach (var entry in registrations)
+                if (entry.Proto is Proto proto && proto.ID > 0) registeredIdsByKind[entry.Kind].Add(proto.ID);
+        }
     }
 
     private static IReadOnlyList<ProtoPhaseAction> TopologicalSortActions(List<ProtoPhaseAction> actions, CoreDataPhase phase)

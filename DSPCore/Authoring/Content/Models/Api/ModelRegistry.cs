@@ -20,6 +20,14 @@ public sealed class ModelRegistry
     /// <param name="descriptor">模型描述。Model descriptor.</param>
     public void Register(ModelDescriptor descriptor)
     {
+        if (descriptor == null) throw new System.ArgumentNullException(nameof(descriptor));
+        StableProtoIdRuntime.ValidateOwner(descriptor.OwnerModGuid);
+        ProtoIdSnapshot.CheckBinding(descriptor.PrefabPath ?? string.Empty);
+        lock (StableProtoIdRuntime.SyncRoot) RegisterValidated(descriptor);
+    }
+
+    private void RegisterValidated(ModelDescriptor descriptor)
+    {
         int id = descriptor.ModelIndex;
         if (id <= 0 || id >= ModelProto.MAX_ARRAY_SIZE) throw new System.ArgumentOutOfRangeException(nameof(descriptor));
         if (descriptors.TryGetValue(id, out var other))
@@ -42,6 +50,6 @@ public sealed class ModelRegistry
     /// <returns>模型描述集合。Model descriptor collection.</returns>
     public IReadOnlyList<ModelDescriptor> GetAll()
     {
-        return order.ConvertAll(id => descriptors[id]).ToArray();
+        lock (StableProtoIdRuntime.SyncRoot) return order.ConvertAll(id => descriptors[id]).ToArray();
     }
 }

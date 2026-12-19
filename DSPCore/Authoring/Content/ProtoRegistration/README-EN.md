@@ -34,6 +34,8 @@ ProtoRegistration.DataFinalFixes("com.example.my-mod", data =>
 
 Use `priority` to adjust order inside the same phase. Lower values run earlier; equal priorities keep registration order.
 
+Register callbacks before their phase starts. During a callback you can still declare protos for the current phase and register callbacks or protos for a phase that has not started. Adding a callback once its phase starts, or a proto once that phase's callbacks finish, throws `InvalidOperationException` without changing the object's ID or the mapping file.
+
 ## Capability: Directly Register New Proto Objects
 
 Typed direct entries remain available for compatibility and simple declarations. New code that needs data lifecycle semantics should prefer the callback pattern above.
@@ -54,6 +56,8 @@ ProtoRegistration.Register(typeof(ItemProto), itemProto, "com.example.my-mod", C
 ## Capability: Use Stable Proto Identity
 
 Keys are scoped to the mod and proto kind. Registration returns an ID immediately. DSPCore checks `DSPCore/StableProtoIds.tsv`, aliases and the preferred ID in that order. New keys use FNV-1a and circular linear probing. Registration order breaks ties. Fixed registrations keep their IDs. Exhaustion and collisions with assigned IDs produce errors.
+
+The owner GUID must be nonempty and contain no control characters. GUIDs, stable keys and model `PrefabPath` values are each limited to 1024 UTF-8 bytes. An immediate mapping write failure throws without claiming IDs or publishing aliases. Phase batches have already returned IDs to callers, so a failed batch write throws but keeps the assignments for the next flush to retry. Shrinking a model range releases the old tail. Unchanged mappings do not trigger a rewrite.
 
 Items, techs and tutorials use `9000..11999`. Recipes prefer `9000..9999` because vanilla crafting counters above this range can overlap collection counters. The fallback is `10000..11999`. Standalone signals use free, unreserved slots in `1..999`. Encoded icons reach `59999` and use `ProtoIdRemapTable.MapEncodedSignal`. Models prefer `1000..1499` and can extend through `2047`.
 
@@ -88,6 +92,10 @@ ProtoRegistration.RegisterRecipe(
 ```
 
 Registrations without a stable identity still use the supplied `Proto.ID`. If they duplicate existing LDB data or another registration in the `Data` phase, DSPCore treats that as a registration error instead of silently replacing existing content. Cross-mod mutation or explicit replacement belongs in `DataUpdates` / `DataFinalFixes`.
+
+For each type and ID in a phase, the first valid declaration wins. An entry that fails validation before insertion is excluded from LDB, later phase lookups and registered-proto preload without blocking valid neighbors. Do not change assigned IDs after registration: DSPCore rejects the altered object but retains the original assignment. Validation cannot undo in-place edits to objects already in LDB.
+
+Multi-variant models are validated as a contiguous range. An invalid ID or path on any variant rejects the whole range without affecting neighboring ranges. This does not roll back the associated item; authors must still ensure items reference valid models.
 
 ## Capability: Set Item Or Recipe Cells
 

@@ -129,6 +129,7 @@ internal static partial class Program
         {
             data.RegisterItem(new ItemProto(), ProtoStableId.Of("tower", 9100, "old-tower"));
             data.RegisterModel(new ModelProto(), new ProtoStableId("tower", 1100) { RangeLength = 2 });
+            data.Register(typeof(ModelProto), new ModelProto { ID = 1101 }, ProtoKind.Model);
             data.RegisterModel(new ModelProto(), ProtoStableId.Of("vehicle", 1200));
             data.RegisterLegacyBuildingModel("tower", "tower", 1100, "same");
             data.RegisterLegacyId(ProtoKind.Model, "vehicle", 1100, "global");

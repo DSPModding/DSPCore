@@ -20,7 +20,7 @@ internal static partial class Program
         var registeredItem = new ItemProto { ID = 9500, Name = "Custom" };
         var vanillaRecipe = new RecipeProto { ID = 1, Name = "Smelt" };
         var vanillaTech = new TechProto { ID = 1001, Name = "Tech" };
-        LDB.items.dataArray = new[] { vanillaItem, registeredItem };
+        LDB.items.dataArray = new[] { vanillaItem };
         LDB.recipes.dataArray = new[] { vanillaRecipe };
         LDB.techs.dataArray = new[] { vanillaTech };
 
@@ -45,6 +45,8 @@ internal static partial class Program
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataFinalFixes);
         Equal(1, vanillaItem.PreloadCalls, "vanilla item preloaded once by RefreshVanillaProtos");
+        Equal(0, DspCore.Errors.Reports.Count, "Data inserted the custom item without a duplicate-ID error");
+        True(ReferenceEquals(registeredItem, LDB.items.Select(9500)), "registered item in LDB before cache rebuild");
         Equal(0, registeredItem.PreloadCalls, "registered item skipped by RefreshVanillaProtos");
         Equal(1, vanillaRecipe.PreloadCalls, "vanilla recipe preloaded once");
         Equal(1, vanillaTech.PreloadCalls, "vanilla tech Preload called once");

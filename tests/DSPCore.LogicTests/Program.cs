@@ -85,6 +85,14 @@ internal static partial class Program
         Run("Legacy Malformed Files", LegacyMalformedFiles);
         Run("BuildBar conflicts and overrides", BuildBarConflictsAndOverrides);
         Run("Stable proto ID mapping", StableProtoIdMapping);
+        Run("Proto registration phase boundaries", ProtoRegistrationPhases);
+        Run("Stable model reuse across facades", StableModelReuse);
+        Run("Stable ID load recovery", StableIdLoadRecovery);
+        Run("Stable ID write rollback and batch retry", StableIdWriteFailures);
+        Run("Stable model range shrink and no-op reload", StableModelRanges);
+        Run("Active proto metadata limits", ActiveProtoMetadata);
+        Run("Proto group validation isolation", ProtoGroupIsolation);
+        Run("Stable model segment validation", StableModelSegmentValidation);
         Run("Save identity footer and preflight gate", SaveIdGate);
         Run("Remap cycles, features and indexed statistics", RemapCollectionTests);
         Run("Scoped legacy buildings and remap callback order", LegacyRemapScope);

@@ -57,6 +57,12 @@ public sealed class ProtoIdSnapshot
         Digest = BitConverter.ToString(sha.ComputeHash(data.GetBuffer(), 0, (int)data.Length)).Replace("-", "");
     }
 
+    internal static void CheckBinding(string binding)
+    {
+        if (binding == null || Utf8.GetByteCount(binding) > 1024)
+            throw new InvalidDataException("Expected a proto binding of at most 1024 UTF-8 bytes.");
+    }
+
     internal static void CheckName(string name)
     {
         if (string.IsNullOrWhiteSpace(name) || name != name.Trim() || name.IndexOfAny(new[] { '\t', '\r', '\n', '\0' }) >= 0 || Utf8.GetByteCount(name) > 1024)

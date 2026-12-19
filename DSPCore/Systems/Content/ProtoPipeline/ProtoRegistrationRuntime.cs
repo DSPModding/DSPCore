@@ -9,19 +9,31 @@ namespace DSPCore;
 
 internal static class ProtoRegistrationRuntime
 {
-    private static readonly HashSet<CoreDataPhase> AppliedPhases = new();
+    private static readonly HashSet<CoreDataPhase> StartedPhases = new();
+    private static readonly HashSet<CoreDataPhase> ClosedPhases = new();
+
+    internal static void CheckRegistrationPhase(CoreDataPhase phase, bool callback)
+    {
+        if (phase is < CoreDataPhase.Data or > CoreDataPhase.PostLoad) throw new ArgumentOutOfRangeException(nameof(phase));
+        if ((callback ? StartedPhases : ClosedPhases).Contains(phase))
+            throw new InvalidOperationException($"{phase} no longer accepts {(callback ? "callbacks" : "protos")}.");
+    }
 
     public static void ApplyPhase(CoreDataPhase phase)
     {
-        if (!AppliedPhases.Add(phase))
+        lock (StableProtoIdRuntime.SyncRoot)
         {
-            return;
+            if (!StartedPhases.Add(phase)) return;
         }
 
         StableProtoIdRuntime.BeginBatch();
         try
         {
-            ExecutePhaseActions(phase);
+            try { ExecutePhaseActions(phase); }
+            finally
+            {
+                lock (StableProtoIdRuntime.SyncRoot) ClosedPhases.Add(phase);
+            }
 
             var registrations = DspCore.ProtoRegistration.GetByPhase(phase);
             if (registrations.Count == 0)
@@ -29,6 +41,7 @@ internal static class ProtoRegistrationRuntime
                 return;
             }
 
+            var applied = new HashSet<ProtoRegistrationEntry>();
             var grouped = registrations
                 .Where(item => item.Proto is Proto)
                 .GroupBy(item => GetConcreteProtoType(item.ProtoType, item.Proto.GetType()));
@@ -37,7 +50,7 @@ internal static class ProtoRegistrationRuntime
             {
                 try
                 {
-                    AddProtoGroup(group.Key, group.Select(item => (Proto)item.Proto).ToList(), phase);
+                    AddProtoGroup(group.Key, group.ToList(), phase, applied);
                 }
                 catch (Exception ex)
                 {
@@ -45,6 +58,7 @@ internal static class ProtoRegistrationRuntime
                     DspCore.Logger?.LogError($"Failed to apply {phase} proto group {group.Key.FullName}: {ex}");
                 }
             }
+            DspCore.ProtoRegistration.RetainApplied(phase, applied);
         }
         finally
         {
@@ -691,7 +705,8 @@ internal static class ProtoRegistrationRuntime
         return typeof(Proto).IsAssignableFrom(declaredType) && !declaredType.IsAbstract ? declaredType : runtimeType;
     }
 
-    private static void AddProtoGroup(Type protoType, IReadOnlyList<Proto> protos, CoreDataPhase phase)
+    private static void AddProtoGroup(Type protoType, IReadOnlyList<ProtoRegistrationEntry> protos, CoreDataPhase phase,
+        HashSet<ProtoRegistrationEntry> applied)
     {
         var property = FindLdbProtoSetProperty(protoType);
         if (property == null)
@@ -708,7 +723,7 @@ internal static class ProtoRegistrationRuntime
         }
 
         var method = typeof(ProtoRegistrationRuntime).GetMethod(nameof(AddToSet), BindingFlags.NonPublic | BindingFlags.Static);
-        method!.MakeGenericMethod(protoType).Invoke(null, new object[] { protoSet, protos, phase });
+        method!.MakeGenericMethod(protoType).Invoke(null, new object[] { protoSet, protos, phase, applied });
     }
 
     private static PropertyInfo? FindLdbProtoSetProperty(Type protoType)
@@ -734,53 +749,67 @@ internal static class ProtoRegistrationRuntime
         return null;
     }
 
-    private static void AddToSet<T>(ProtoSet<T> protoSet, IReadOnlyList<Proto> protos, CoreDataPhase phase)
-        where T : Proto
+    private static void AddToSet<T>(ProtoSet<T> protoSet, IReadOnlyList<ProtoRegistrationEntry> entries, CoreDataPhase phase,
+        HashSet<ProtoRegistrationEntry> applied) where T : Proto
     {
         var list = (protoSet.dataArray ?? Array.Empty<T>()).ToList();
-        var phaseEntries = DspCore.ProtoRegistration.GetByPhase(phase)
-            .Where(item => item.Proto is T)
-            .ToArray();
         var indices = IndexById(list);
-        foreach (var entry in phaseEntries)
+        var seen = new Dictionary<int, ProtoRegistrationEntry>();
+        var added = new List<ProtoRegistrationEntry>();
+        for (int start = 0, end; start < entries.Count; start = end)
         {
-            int id = ((T)entry.Proto).ID;
-            StableProtoIdRuntime.Validate(entry, id, indices.ContainsKey(id));
-        }
-        var added = phaseEntries.Where(e => !indices.ContainsKey(((T)e.Proto).ID)).ToArray();
-        EnsureNoImplicitDuplicateIds(indices, phaseEntries, phase, typeof(T));
-
-        foreach (var proto in protos)
-        {
-            if (proto is not T typedProto)
+            var first = entries[start];
+            int length = first.StableId?.RangeLength ?? 1;
+            end = start + 1;
+            // CloneModels queues the complete range together. Never consume a neighboring primary.
+            while (end - start < length && end < entries.Count && entries[end].StableId == null &&
+                   entries[end].OwnerModGuid == first.OwnerModGuid) end++;
+            try
             {
-                DspCore.Logger?.LogWarning($"Proto {proto.ID} {proto.Name} is not assignable to {typeof(T).Name}; skipped.");
+                if (end - start != length) throw new InvalidOperationException($"Incomplete model range for {DescribeEntry(first)}.");
+                for (int i = start; i < end; i++)
+                {
+                    var entry = entries[i];
+                    var proto = (T)entry.Proto;
+                    bool exists = indices.ContainsKey(proto.ID);
+                    if (proto.ID <= 0) throw new InvalidOperationException($"Registered {DescribeEntry(entry)} has no positive ID.");
+                    if (seen.TryGetValue(proto.ID, out var previous))
+                        throw new InvalidOperationException($"Duplicate {typeof(T).Name} ID {proto.ID} in {phase}: {DescribeEntry(previous)} and {DescribeEntry(entry)}.");
+                    if (i != start && (exists || proto.ID != ((T)first.Proto).ID + (i - start)))
+                        throw new InvalidOperationException($"Invalid variant {DescribeEntry(entry)} for {DescribeEntry(first)}.");
+                    StableProtoIdRuntime.Validate(entry, proto.ID, exists, variant: i != start);
+                    if (phase == CoreDataPhase.Data && exists)
+                        throw new InvalidOperationException($"Registered {DescribeEntry(entry)} conflicts with existing LDB data.");
+                    if (proto is ModelProto model) ProtoIdSnapshot.CheckBinding(model.PrefabPath ?? string.Empty);
+                }
+            }
+            catch (Exception ex)
+            {
+                if (length > 1)
+                    for (int i = start; i < end; i++) ModelRuntime.DiscardPrefabConfiguration((ModelProto)entries[i].Proto);
+                DspCore.Errors.ReportException(first.OwnerModGuid, ex);
+                DspCore.Logger?.LogError($"Rejected {phase} proto {DescribeEntry(first)}: {ex}");
                 continue;
             }
 
-            if (indices.TryGetValue(typedProto.ID, out var index))
+            for (int i = start; i < end; i++)
             {
-                list[index] = typedProto;
+                var entry = entries[i];
+                var proto = (T)entry.Proto;
+                seen.Add(proto.ID, entry);
+                if (indices.TryGetValue(proto.ID, out int index)) list[index] = proto;
+                else
+                {
+                    index = list.Count;
+                    list.Add(proto);
+                    added.Add(entry);
+                }
+                if (proto is ItemProto || proto is RecipeProto) SetIndex(proto, index);
+                DspCore.Logger?.LogInfo($"Applied {phase} proto {proto.ID} {proto.Name} to {typeof(T).Name} at index {index}.");
             }
-            else
-            {
-                index = list.Count;
-                indices.Add(typedProto.ID, index);
-                list.Add(typedProto);
-            }
-
-            if (typedProto is ItemProto item)
-            {
-                SetIndex(item, index);
-            }
-            else if (typedProto is RecipeProto recipe)
-            {
-                SetIndex(recipe, index);
-            }
-
-            DspCore.Logger?.LogInfo($"Applied {phase} proto {typedProto.ID} {typedProto.Name} to {typeof(T).Name} at index {index}.");
         }
 
+        if (seen.Count == 0) return;
         protoSet.dataArray = list.ToArray();
         RebuildDataIndices(protoSet);
         if (protoSet is ModelProtoSet models) models.OnAfterDeserialize();
@@ -790,35 +819,7 @@ internal static class ProtoRegistrationRuntime
             string binding = proto is ModelProto model ? model.PrefabPath ?? string.Empty : string.Empty;
             StableProtoIdRuntime.Activate(entry.Kind, proto.ID, entry.OwnerModGuid, binding);
         }
-    }
-
-    private static void EnsureNoImplicitDuplicateIds(
-        Dictionary<int, int> existing,
-        IReadOnlyList<ProtoRegistrationEntry> entries,
-        CoreDataPhase phase,
-        Type protoType)
-    {
-        var seen = new Dictionary<int, ProtoRegistrationEntry>();
-        foreach (var entry in entries)
-        {
-            if (entry.Proto is not Proto proto || proto.ID <= 0)
-            {
-                throw new InvalidOperationException($"Registered {protoType.Name} from {entry.OwnerModGuid} has no positive ID.");
-            }
-
-            if (seen.TryGetValue(proto.ID, out var previous))
-            {
-                throw new InvalidOperationException(
-                    $"Duplicate {protoType.Name} ID {proto.ID} in {phase}: {DescribeEntry(previous)} and {DescribeEntry(entry)}. Use ProtoStableId or choose a different int ID.");
-            }
-
-            seen[proto.ID] = entry;
-            if (phase == CoreDataPhase.Data && entry.StableId == null && existing.ContainsKey(proto.ID))
-            {
-                throw new InvalidOperationException(
-                    $"Registered {protoType.Name} ID {proto.ID} from {entry.OwnerModGuid} conflicts with existing LDB data. Use ProtoStableId or choose a different int ID.");
-            }
-        }
+        applied.UnionWith(seen.Values);
     }
 
     private static string DescribeEntry(ProtoRegistrationEntry entry)
@@ -894,7 +895,8 @@ internal static class ProtoRegistrationRuntime
 
     internal static void ResetForTests()
     {
-        AppliedPhases.Clear();
+        StartedPhases.Clear();
+        ClosedPhases.Clear();
         auditor = null;
     }
 }

@@ -22,15 +22,20 @@ public sealed partial class ProtoPhaseContext
         {
             int id = source.ModelIndex + i;
             var model = Access.FindModel(id) ?? throw new InvalidOperationException($"Missing source model {id}.");
+            ProtoIdSnapshot.CheckBinding(model.PrefabPath ?? string.Empty);
             models[i] = ModelRuntime.CloneModel(model, 0);
         }
-        RegisterModel(models[0], new ProtoStableId(key, preferred) { RangeLength = count });
-        for (int i = 0; i < count; i++)
+        // Keep the primary and its variants adjacent so validation never relies on mutable model IDs to group them.
+        lock (StableProtoIdRuntime.SyncRoot)
         {
-            var model = models[i];
-            model.ID = models[0].ID + i;
-            if (model.prefabDesc != null) model.prefabDesc.modelIndex = model.ID;
-            if (i > 0) Register(typeof(ModelProto), model, ProtoKind.Model);
+            RegisterModel(models[0], new ProtoStableId(key, preferred) { RangeLength = count });
+            for (int i = 0; i < count; i++)
+            {
+                var model = models[i];
+                model.ID = models[0].ID + i;
+                if (model.prefabDesc != null) model.prefabDesc.modelIndex = model.ID;
+                if (i > 0) Register(typeof(ModelProto), model, ProtoKind.Model);
+            }
         }
         return models;
     }
@@ -55,6 +60,7 @@ public sealed partial class ProtoPhaseContext
     /// <summary>注册稳定模型并立即分配编号。Registers a stable model and assigns its ID immediately.</summary>
     public ModelProto RegisterModel(ModelProto model, ProtoStableId stableId)
     {
+        if (stableId == null) throw new ArgumentNullException(nameof(stableId));
         registryFacade.Register(typeof(ModelProto), model, OwnerModGuid, Phase, ProtoKind.Model, null, stableId);
         return model;
     }
@@ -62,6 +68,7 @@ public sealed partial class ProtoPhaseContext
     /// <summary>注册独立信号并立即分配编号。Registers a standalone signal and assigns its ID immediately.</summary>
     public SignalProto RegisterSignal(SignalProto signal, ProtoStableId stableId)
     {
+        if (stableId == null) throw new ArgumentNullException(nameof(stableId));
         registryFacade.Register(typeof(SignalProto), signal, OwnerModGuid, Phase, ProtoKind.Signal, null, stableId);
         return signal;
     }

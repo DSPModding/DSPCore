@@ -18,6 +18,8 @@ internal static class ModelRuntime
         Configurations[model] = previous + configure;
     }
 
+    internal static void DiscardPrefabConfiguration(ModelProto model) => Configurations.Remove(model);
+
     internal static void ConfigurePrefab(ModelProto model)
     {
         if (!Configurations.TryGetValue(model, out var configure)) return;
@@ -130,9 +132,9 @@ internal static class ModelRuntime
         }
         else
         {
+            StableProtoIdRuntime.Activate(ProtoKind.Model, clone.ID, descriptor.OwnerModGuid, clone.PrefabPath ?? string.Empty, useAssignment: false);
             indices.Add(descriptor.ModelIndex, list.Count);
             list.Add(clone);
-            StableProtoIdRuntime.Activate(ProtoKind.Model, clone.ID, descriptor.OwnerModGuid, clone.PrefabPath ?? string.Empty);
         }
         return true;
     }
