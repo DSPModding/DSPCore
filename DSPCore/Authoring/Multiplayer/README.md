@@ -6,7 +6,7 @@ Nebula 仅允许活动主机调用 `SendPacketToPlayer` 和 `SendPacketToOthers`
 
 卸载时用原委托调用 `OffSessionChanged`、`OffPlayerJoined` 或 `OffPlayerLeft`。每次移除一个匹配订阅，成功返回 `true`。通知开始时已取得的回调快照仍执行完毕。跨线程读取角色和玩家编号时，先保存一份 `Multiplayer.Session` 快照。
 
-Multiplayer 模块提供软联机声明和发送抽象，不让 DSPCore 主程序集硬依赖 Nebula。运行时会检测已加载的 Nebula，并按需条件懒加载 DSPCore 包内自带的 `bridges/DSPCore.NebulaAdapter.bridge`（由 `DSPCore.NebulaAdapter` 项目构建），无 Nebula 时零加载、零依赖。
+Multiplayer 模块提供软联机声明和发送抽象，不让 DSPCore 主程序集硬依赖 Nebula。运行时会检测已加载的 Nebula，并按需条件懒加载 DSPCore 包内自带的 `bridges/DSPCore.NebulaAdapter.bridge`（由 `DSPCore.NebulaAdapter` 项目构建），无 Nebula 时零加载、零依赖。注册或注销 transport 会拒绝 null 并刷新 `IsNebulaAvailable`；已有自定义 transport 时不会占用懒加载状态，注销后可再次激活桥接；桥接重试或注销后重新激活会复用已载入的程序集，不重复调用 `Assembly.Load`。
 
 ## 这个模块带来什么便利
 
@@ -89,7 +89,7 @@ if (Multiplayer.TryExportPlanetData("com.example.planet-state", planetId, out by
 
 ## 入房前核对原型编号
 
-双方安装 DSPCore 与 Nebula 后（DSPCore 内置的 `DSPCore.NebulaAdapter.bridge` 会自动按需懒加载），Nebula 先核对 DSPCore 版本、快照协议和 SHA-256 映射摘要。任何一项不一致都会拒绝连接。此时双方只交换过版本字符串，请先核对模组、配置和 `StableProtoIds.tsv`。
+双方安装 DSPCore 与 Nebula 后（DSPCore 内置的 `DSPCore.NebulaAdapter.bridge` 会自动按需懒加载），Nebula 先核对 DSPCore 版本、快照协议和 SHA-256 映射摘要。任何一项不一致都会拒绝连接。此时双方只交换过版本字符串，请先核对模组、配置和 `StableProtoIds.tsv`。核心版本较长时版本串使用带 `+ids` 的紧凑身份摘要，仍绑定协议、核心版本与原型摘要；`checkVersion` 策略只延后模组声明差异。
 
 版本通过后，适配器在设置流中写入 32 位字节长度和 `ProtoIds.GetSnapshot()` 的完整内容，最大 16 MiB。客户端用 `ProtoIds.Compare(remote)` 复核，失败时记录差异总数和前 32 项身份、编号、连续段或绑定差异并抛出异常。客户端保留本地分配。其他联机实现可直接使用 `ProtoIdSnapshot.Write`、`Read` 和 `Compare`，主框架只依赖自己的快照类型。
 
@@ -109,7 +109,7 @@ if (Multiplayer.TryExportPlanetData("com.example.planet-state", planetId, out by
 
 ## 双向状态变更、延迟入房导入与玩家状态查询
 
-- **双向状态变更原语**：使用 `Multiplayer.RegisterStateChange(packetId, guid, Func<BinaryReader, bool> apply)`（或 `mod.RegisterStateChange`）与 `Multiplayer.SendStateChange(packetId, write)`。客户端自动经主机中继，主机校验远端客户端身份并应用，回调返回 `true` 时自动转发给其余客户端，并内置防回环保护（处理远端请求期间 `SendStateChange` 自动跳过）。客户端会话尚未发布时收到的状态变更会按到达顺序暂存，客户端会话激活后依次应用；切换为主机或退出会话会丢弃暂存，避免旧状态覆盖新会话。
+- **双向状态变更原语**：使用 `Multiplayer.RegisterStateChange(packetId, guid, Func<BinaryReader, bool> apply)`（或 `mod.RegisterStateChange`）与 `Multiplayer.SendStateChange(packetId, write)`。客户端自动经主机中继，主机校验远端客户端身份并应用，回调返回 `true` 时自动转发给其余客户端，并内置防回环保护（处理远端请求期间 `SendStateChange` 自动跳过）。客户端会话尚未发布时收到的状态变更会按到达顺序暂存，客户端会话激活后依次应用；暂存上限为 1024 条或 4 MiB，超出时丢弃新项并记录一次警告；单个回调抛异常只报告该模组并继续后续项；切换为主机或退出会话会丢弃暂存，应用过程中即使仍为客户端但切换了会话或更换了 transport，也会中止旧队列的剩余项，避免旧状态覆盖新会话。
 - **入房同步与 `IntoOtherSave` 保护**：默认情况下（`ModSyncDescriptor.SkipIntoOtherSaveOnClient = true`），若客户端在握手阶段已通过 `ImportJoinState` 导入数据，随后客户端触发 `GameData.NewGame` 时会自动跳过该模组本次的 `IntoOtherSave`，避免刚导入的联机数据被清空。若需要等星系创建完成后再应用主机数据，改用 `Multiplayer.RegisterModSyncWhenWorldReady(...)`（或 `mod.RegisterModSyncWhenWorldReady(...)`）：DSPCore 会在客户端先执行 `IntoOtherSave` 清理旧状态，再在星系就绪后立即触发 `ImportWhenWorldReady`，无需手写 `Update()` 轮询。
 - **只读玩家位置与状态查询**：使用 `Multiplayer.TryGetPlayerState(playerId, out MultiplayerPlayerState state)` 或 `Multiplayer.TryGetPlayerLocation(playerId, out planetId, out uPosition)` 查询已连接玩家的星球 ID、星系 ID、宇宙坐标与名称（由适配器实现 `IMultiplayerPlayerStateProvider` 提供，模组无需反射 Nebula 内部类）。
 - **主机侧远程玩家背包读写与离线待领队列**：

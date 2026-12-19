@@ -17,6 +17,7 @@ internal static class NebulaBridgeLoader
 
     private static bool activated;
     private static bool missingLogged;
+    private static Assembly? loadedAssembly;
     private static Type? loadedEntryType;
 
     internal static bool TryActivate(ManualLogSource logger)
@@ -28,7 +29,6 @@ internal static class NebulaBridgeLoader
 
         if (activated || MultiplayerRuntime.HasTransport)
         {
-            activated = true;
             return false;
         }
 
@@ -37,22 +37,35 @@ internal static class NebulaBridgeLoader
             return false;
         }
 
-        var bridgePath = ResolveBridgePath();
-        if (bridgePath == null)
-        {
-            if (!missingLogged)
-            {
-                missingLogged = true;
-                logger.LogWarning($"Detected Nebula API ({NebulaApiGuid}), but '{BridgeRelativePath}' was not found next to DSPCore.dll.");
-            }
-            return false;
-        }
-
+        string? bridgePath = null;
         try
         {
-            var assembly = Assembly.Load(File.ReadAllBytes(bridgePath));
-            var entryType = assembly.GetType(EntryTypeName, throwOnError: false);
-            var activateMethod = entryType?.GetMethod(
+            if (loadedEntryType == null)
+            {
+                if (loadedAssembly == null)
+                {
+                    bridgePath = ResolveBridgePath();
+                    if (bridgePath == null)
+                    {
+                        if (!missingLogged)
+                        {
+                            missingLogged = true;
+                            logger.LogWarning($"Detected Nebula API ({NebulaApiGuid}), but '{BridgeRelativePath}' was not found next to DSPCore.dll.");
+                        }
+                        return false;
+                    }
+                    loadedAssembly = Assembly.Load(File.ReadAllBytes(bridgePath));
+                }
+                loadedEntryType = loadedAssembly.GetType(EntryTypeName, throwOnError: false);
+            }
+
+            var entryType = loadedEntryType;
+            if (entryType == null)
+            {
+                logger.LogWarning($"DSPCore Nebula bridge at '{bridgePath ?? BridgeRelativePath}' does not expose {EntryTypeName}.");
+                return false;
+            }
+            var activateMethod = entryType.GetMethod(
                 ActivateMethodName,
                 BindingFlags.Public | BindingFlags.Static,
                 null,
@@ -60,7 +73,7 @@ internal static class NebulaBridgeLoader
                 null);
             if (activateMethod == null)
             {
-                logger.LogWarning($"DSPCore Nebula bridge at '{bridgePath}' does not expose {EntryTypeName}.{ActivateMethodName}(ManualLogSource).");
+                logger.LogWarning($"DSPCore Nebula bridge at '{bridgePath ?? BridgeRelativePath}' does not expose {EntryTypeName}.{ActivateMethodName}(ManualLogSource).");
                 return false;
             }
 
@@ -68,14 +81,13 @@ internal static class NebulaBridgeLoader
             if (result || MultiplayerRuntime.HasTransport)
             {
                 activated = true;
-                loadedEntryType = entryType;
                 MultiplayerRuntime.RefreshNebulaAvailability();
             }
             return result;
         }
         catch (Exception ex)
         {
-            logger.LogWarning($"Failed to lazy-load DSPCore Nebula bridge from '{bridgePath}': {ex}");
+            logger.LogWarning($"Failed to lazy-load DSPCore Nebula bridge from '{bridgePath ?? BridgeRelativePath}': {ex}");
             return false;
         }
     }
@@ -104,7 +116,6 @@ internal static class NebulaBridgeLoader
         finally
         {
             activated = false;
-            loadedEntryType = null;
         }
     }
 

@@ -107,7 +107,17 @@ internal static class ProliferatorRuntime
         return values;
     }
 
-    private static int Round(double value) => (int)Math.Round(value, MidpointRounding.AwayFromZero);
-
+    private const double RoundingTolerance = 1e-12;
+    private static int Round(double value)
+    {
+        if (double.IsNaN(value)) return 0;
+        if (double.IsPositiveInfinity(value)) return int.MaxValue;
+        if (double.IsNegativeInfinity(value)) return int.MinValue;
+        var tolerance = RoundingTolerance * Math.Max(1.0, Math.Abs(value));
+        var snapped = value >= 0 ? value + tolerance : value - tolerance;
+        if (snapped >= int.MaxValue) return int.MaxValue;
+        if (snapped <= int.MinValue) return int.MinValue;
+        return (int)Math.Round(snapped, MidpointRounding.AwayFromZero);
+    }
     internal static void ResetForTests() => baseline = null;
 }

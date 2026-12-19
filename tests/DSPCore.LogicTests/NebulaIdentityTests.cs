@@ -15,6 +15,9 @@ internal static partial class Program
         Contains(version, host.Digest.Substring(0, NebulaProtoIdHandshake.VersionDigestChars), "short digest prefix");
         string closeReason = $"org.dspmodding.dspcore.nebula-adapter;{version};{differentVersion}";
         True(Encoding.UTF8.GetByteCount(closeReason) <= 123, "fits WebSocket close reason limit");
+        var longVersion = NebulaProtoIdHandshake.Version(new string('版', 20), host);
+        True(Encoding.UTF8.GetByteCount(longVersion) <= 43, "no-sync long core fits the close reason");
+        False(NebulaProtoIdHandshake.Matches(longVersion, NebulaProtoIdHandshake.Version(new string('版', 21), host), longVersion), "long core still checked without mod sync");
         True(NebulaProtoIdHandshake.Matches(version, version, version), "same protocol");
         False(NebulaProtoIdHandshake.Matches(version, NebulaProtoIdHandshake.Version("1.0.1", host), version), "core version");
         False(NebulaProtoIdHandshake.Matches(version, differentVersion, version), "different digest");

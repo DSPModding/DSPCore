@@ -57,7 +57,13 @@ internal static class ProliferatorTests
         Equal(false, Diagnostics.GetIssues().Any(issue => issue.Code == "proliferator.active"));
 
         Proliferators.Register("huge", "mod.a", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.SetLevelBase, double.MaxValue, 10);
-        Proliferators.Register("negative", "mod.a", ProliferatorMetric.PowerUsage, ProliferatorModifierKind.SetLevelBase, -5, 10);
+        try
+        {
+            Proliferators.Register("negative", "mod.a", ProliferatorMetric.PowerUsage, ProliferatorModifierKind.SetLevelBase, -5, 10);
+            throw new InvalidOperationException("Negative level base was accepted.");
+        }
+        catch (ArgumentOutOfRangeException) { }
+        Proliferators.Register("zero", "mod.a", ProliferatorMetric.PowerUsage, ProliferatorModifierKind.SetLevelBase, 0, 10);
         Proliferators.Register("tie-a", "mod.a", ProliferatorMetric.SpeedUp, ProliferatorModifierKind.SetLevelBase, .52, 10);
         Proliferators.Register("tie-b", "mod.b", ProliferatorMetric.SpeedUp, ProliferatorModifierKind.SetLevelBase, .69, 10);
         Proliferators.Refresh();

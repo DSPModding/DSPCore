@@ -66,7 +66,7 @@ public static partial class Multiplayer
             }
 
             if (IsMultiplayerActive) return;
-            BufferHostStateChange(payload, apply);
+            BufferHostStateChange(ownerModGuid, payload, apply);
         });
         RegisterHostRelay(packetId, ownerModGuid, (payload, context) =>
         {
@@ -83,13 +83,17 @@ public static partial class Multiplayer
         });
     }
 
+    internal const int MaxPendingStateChanges = 1024;
+    internal const int MaxPendingStateChangeBytes = 4 * 1024 * 1024;
     private static readonly object PendingStateChangesLock = new();
-    private static readonly List<(byte[] Payload, Func<BinaryReader, bool> Apply)> PendingStateChanges = new();
+    private static readonly List<(byte[] Payload, Func<BinaryReader, bool> Apply, string OwnerModGuid, IMultiplayerTransport? Transport)> PendingStateChanges = new();
     private static bool stateChangeSessionHookInstalled;
+    private static int pendingStateChangeBytes;
+    private static bool pendingStateChangeOverflowLogged;
 
     [ThreadStatic] private static int applyingRemoteChange;
 
-    private static void BufferHostStateChange(byte[] payload, Func<BinaryReader, bool> apply)
+    private static void BufferHostStateChange(string ownerModGuid, byte[] payload, Func<BinaryReader, bool> apply)
     {
         lock (PendingStateChangesLock)
         {
@@ -98,7 +102,19 @@ public static partial class Multiplayer
                 stateChangeSessionHookInstalled = true;
                 OnSessionChanged(OnStateChangeSessionChanged);
             }
-            PendingStateChanges.Add((payload ?? Array.Empty<byte>(), apply));
+            var bytes = payload ?? Array.Empty<byte>();
+            if (PendingStateChanges.Count >= MaxPendingStateChanges ||
+                bytes.Length > MaxPendingStateChangeBytes - pendingStateChangeBytes)
+            {
+                if (!pendingStateChangeOverflowLogged)
+                {
+                    pendingStateChangeOverflowLogged = true;
+                    DspCore.Logger?.LogWarning($"DSPCore pending state-change buffer reached its limit ({MaxPendingStateChanges} entries / {MaxPendingStateChangeBytes} bytes); dropping a host state change from {ownerModGuid}.");
+                }
+                return;
+            }
+            pendingStateChangeBytes += bytes.Length;
+            PendingStateChanges.Add((bytes, apply, ownerModGuid, MultiplayerRuntime.Transport));
         }
     }
 
@@ -106,23 +122,40 @@ public static partial class Multiplayer
     {
         if (!IsClient)
         {
-            lock (PendingStateChangesLock) PendingStateChanges.Clear();
+            lock (PendingStateChangesLock) ClearPendingStateChanges();
             return;
         }
 
-        (byte[] Payload, Func<BinaryReader, bool> Apply)[] pending;
+        (byte[] Payload, Func<BinaryReader, bool> Apply, string OwnerModGuid, IMultiplayerTransport? Transport)[] pending;
+        var session = Multiplayer.Session;
         lock (PendingStateChangesLock)
         {
             if (PendingStateChanges.Count == 0) return;
             pending = PendingStateChanges.ToArray();
-            PendingStateChanges.Clear();
+            ClearPendingStateChanges();
         }
 
         foreach (var change in pending)
         {
-            if (!IsClient) break;
-            ApplyRemoteChange(change.Payload, change.Apply);
+            if (!IsClient || !ReferenceEquals(Multiplayer.Session, session) ||
+                !ReferenceEquals(change.Transport, MultiplayerRuntime.Transport))
+            {
+                break;
+            }
+            try { ApplyRemoteChange(change.Payload, change.Apply); }
+            catch (Exception ex)
+            {
+                DspCore.Errors.ReportException(change.OwnerModGuid, ex);
+                DspCore.Logger?.LogError($"{change.OwnerModGuid} multiplayer buffered state change handler failed: {ex}");
+            }
         }
+    }
+
+    private static void ClearPendingStateChanges()
+    {
+        PendingStateChanges.Clear();
+        pendingStateChangeBytes = 0;
+        pendingStateChangeOverflowLogged = false;
     }
 
     private static bool ApplyRemoteChange(byte[] payload, Func<BinaryReader, bool> apply)

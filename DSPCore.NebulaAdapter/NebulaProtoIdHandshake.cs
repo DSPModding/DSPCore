@@ -20,7 +20,19 @@ internal static class NebulaProtoIdHandshake
             : snapshot.Digest;
         var basis = FormattableString.Invariant($"{coreVersion}+ids{ProtoIdSnapshot.ProtocolVersion}.{digest}");
         var syncs = DspCore.Multiplayer.GetModSyncs();
-        if (syncs.Length == 0) return basis;
+        string prefix;
+        if (Encoding.UTF8.GetByteCount(basis) <= (syncs.Length == 0 ? 43 : 29))
+        {
+            prefix = basis;
+        }
+        else
+        {
+            // 长版本的前缀仍保留 +ids 标记并绑定核心版本、协议和原型摘要，只把模组摘要留给检查策略。
+            using var identity = SHA256.Create();
+            var identityHash = identity.ComputeHash(Encoding.UTF8.GetBytes(basis));
+            prefix = $"ids{ProtoIdSnapshot.ProtocolVersion}+ids{BitConverter.ToString(identityHash, 0, 6).Replace("-", "")}";
+        }
+        if (syncs.Length == 0) return prefix;
         using var sha = SHA256.Create();
         var hash = sha.ComputeHash(Multiplayer.Write(w =>
         {
@@ -28,7 +40,6 @@ internal static class NebulaProtoIdHandshake
             foreach (var mod in syncs) { w.Write(mod.ModGuid); w.Write(mod.Version); }
         }));
         // 版本最多 43 字节，两个版本和适配器 GUID 一起放入关闭原因。
-        var prefix = Encoding.UTF8.GetByteCount(basis) <= 29 ? basis : "ids" + ProtoIdSnapshot.ProtocolVersion;
         return prefix + ".m" + BitConverter.ToString(hash, 0, 6).Replace("-", "");
     }
 

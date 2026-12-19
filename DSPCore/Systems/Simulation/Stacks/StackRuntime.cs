@@ -38,11 +38,6 @@ internal static class StackRuntime
     internal static void Refresh()
     {
         RefreshTables();
-        if (tables == null)
-        {
-            return;
-        }
-
         var game = GameMain.data;
         SynchronizeStorage(game?.mainPlayer?.package);
         SynchronizeDelivery(game?.mainPlayer?.deliveryPackage);
@@ -68,8 +63,10 @@ internal static class StackRuntime
         var registry = DspCore.Stacks;
         registry.Evaluate();
         var source = StorageComponent.itemStackCount;
-        if (source == null || !registry.HasModifiers)
+        if (source == null) return;
+        if (!registry.HasModifiers)
         {
+            tables = null;
             return;
         }
 
@@ -109,8 +106,9 @@ internal static class StackRuntime
 
     internal static void SynchronizeStorage(StorageComponent? storage)
     {
-        if (tables == null || storage?.grids == null || !storage.isPlayerInventory && !IsBox(storage)) return;
+        if (storage?.grids == null || !storage.isPlayerInventory && !IsBox(storage)) return;
         var counts = GetStackCountsForStorage(storage);
+        if (counts == null) return;
         var grids = storage.grids;
         var changed = false;
         for (var i = 0; i < Math.Min(storage.size, grids.Length); i++)
@@ -131,7 +129,7 @@ internal static class StackRuntime
 
     internal static void SynchronizeDelivery(DeliveryPackage? package)
     {
-        if (tables == null || package?.grids == null) return;
+        if (package?.grids == null) return;
         for (var i = 0; i < package.grids.Length; i++)
         {
             SynchronizeDeliveryGrid(ref package.grids[i]);
@@ -140,12 +138,12 @@ internal static class StackRuntime
 
     internal static void SynchronizeDeliveryGrid(ref DeliveryPackage.GRID grid)
     {
-        var current = tables;
-        if (current == null || grid.itemId <= 0 || grid.itemId >= current.Delivery.Length) return;
+        var counts = tables?.Delivery ?? StorageComponent.itemStackCount;
+        if (counts == null || grid.itemId <= 0 || grid.itemId >= counts.Length) return;
         // Vanilla multiplies by both the technology multiplier and 30 using int arithmetic.
         var maxByTechnology = Math.Max(1, StackRegistry.MaxStackCount / Math.Max(1, grid.stackSizeMultiplier));
         var bound = Math.Min(int.MaxValue / 30, maxByTechnology);
-        grid.stackSize = Math.Min(bound, current.Delivery[grid.itemId]);
+        grid.stackSize = Math.Min(bound, counts[grid.itemId]);
     }
 
     internal static int FreeSpace(int capacity, int count) => Math.Max(0, capacity - count);

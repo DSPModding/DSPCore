@@ -8,10 +8,17 @@ namespace DSPCore;
 public sealed class StackRegistry
 {
     internal const int MaxStackCount = 100_000_000;
+    private readonly object sync = new();
     private readonly Dictionary<(string Owner, string Id), Modifier> modifiers = new();
     private Modifier[] evaluated = Array.Empty<Modifier>();
     internal StackAggregationPolicy Policy { get; set; }
-    internal bool HasModifiers => modifiers.Count != 0;
+    internal bool HasModifiers
+    {
+        get
+        {
+            lock (sync) return modifiers.Count != 0;
+        }
+    }
 
     /// <summary>注册或替换同一模组下同 ID 的堆叠修饰器。 Registers or replaces a stack modifier with the same owner and ID.</summary>
     public void Register(string id, string ownerModGuid, StackScope scope, StackModifierKind kind, double value,
@@ -39,7 +46,10 @@ public sealed class StackRegistry
             throw new ArgumentOutOfRangeException(nameof(itemId));
         }
 
-        modifiers[(ownerModGuid.Trim(), id.Trim())] = new Modifier(scope, kind, value, itemId, itemType, predicate, isEnabled);
+        lock (sync)
+        {
+            modifiers[(ownerModGuid.Trim(), id.Trim())] = new Modifier(scope, kind, value, itemId, itemType, predicate, isEnabled);
+        }
     }
 
     /// <summary>重新求值动态条件并立即更新堆叠容量。 Re-evaluates dynamic conditions and immediately updates stack capacity.</summary>
@@ -58,15 +68,18 @@ public sealed class StackRegistry
     /// <summary>获取所有修饰器及其最近一次刷新的状态。 Returns every registered modifier and its latest refresh state.</summary>
     public IReadOnlyList<string> Describe()
     {
-        var lines = new List<string> { $"Stack aggregation: {Policy}" };
-        foreach (var entry in OrderedModifiers())
+        lock (sync)
         {
-            var modifier = entry.Value;
-            var state = modifier.IsActive switch { true => "enabled", false => "disabled", null => "pending refresh" };
-            lines.Add(FormattableString.Invariant($"{entry.Key.Owner}/{entry.Key.Id}: {modifier.Scope} {modifier.Kind} {modifier.Value} | item {modifier.ItemId?.ToString() ?? "*"} | type {modifier.ItemType?.ToString() ?? "*"} | {state}"));
-        }
+            var lines = new List<string> { $"Stack aggregation: {Policy}" };
+            foreach (var entry in OrderedModifiers())
+            {
+                var modifier = entry.Value;
+                var state = modifier.IsActive switch { true => "enabled", false => "disabled", null => "pending refresh" };
+                lines.Add(FormattableString.Invariant($"{entry.Key.Owner}/{entry.Key.Id}: {modifier.Scope} {modifier.Kind} {modifier.Value} | item {modifier.ItemId?.ToString() ?? "*"} | type {modifier.ItemType?.ToString() ?? "*"} | {state}"));
+            }
 
-        return lines;
+            return lines;
+        }
     }
 
     /// <summary>按最近一次刷新的动态条件计算物品堆叠容量。 Calculates item capacity using the dynamic conditions from the most recent refresh.</summary>
@@ -85,8 +98,15 @@ public sealed class StackRegistry
 
     internal void Evaluate()
     {
+        KeyValuePair<(string Owner, string Id), Modifier>[] snapshot;
+        lock (sync)
+        {
+            snapshot = OrderedModifiers().ToArray();
+        }
+
         var enabled = new List<Modifier>();
-        foreach (var entry in OrderedModifiers().ToArray())
+        var states = new List<(KeyValuePair<(string Owner, string Id), Modifier> Entry, bool Active)>(snapshot.Length);
+        foreach (var entry in snapshot)
         {
             var modifier = entry.Value;
             var active = false;
@@ -99,23 +119,31 @@ public sealed class StackRegistry
                 DspCore.Logger?.LogWarning($"Stack modifier {entry.Key.Owner}/{entry.Key.Id}: {ex.Message}");
             }
 
+            states.Add((entry, active));
             if (active)
             {
                 enabled.Add(modifier);
             }
-
-            modifier.IsActive = active;
         }
 
-        evaluated = enabled.ToArray();
+        lock (sync)
+        {
+            evaluated = enabled.ToArray();
+            foreach (var (entry, active) in states)
+            {
+                entry.Value.IsActive = active;
+            }
+        }
     }
 
     internal (int Player, int Storage, int Delivery) ResolveCapacities(ItemProto proto, int baseline)
     {
+        Modifier[] active;
+        lock (sync) active = evaluated;
         var player = new ModifierTotals(Policy);
         var storage = new ModifierTotals(Policy);
         var delivery = new ModifierTotals(Policy);
-        foreach (var modifier in evaluated)
+        foreach (var modifier in active)
         {
             if (!modifier.Matches(proto))
             {
@@ -132,8 +160,10 @@ public sealed class StackRegistry
 
     private int ResolveCapacity(ItemProto proto, StackScope scope, int baseline)
     {
+        Modifier[] active;
+        lock (sync) active = evaluated;
         var totals = new ModifierTotals(Policy);
-        foreach (var modifier in evaluated)
+        foreach (var modifier in active)
         {
             if ((modifier.Scope == StackScope.All || modifier.Scope == scope) && modifier.Matches(proto))
             {

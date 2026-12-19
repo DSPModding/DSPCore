@@ -1,7 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using BepInEx.Bootstrap;
-
 namespace DSPCore;
 
 internal interface IClientIdentityProvider
@@ -51,15 +51,18 @@ internal static class MultiplayerRuntime
 
     public static void RegisterTransport(IMultiplayerTransport newTransport)
     {
+        if (newTransport == null) throw new ArgumentNullException(nameof(newTransport));
         transport = newTransport;
-        IsNebulaAvailable = true;
+        RefreshNebulaAvailability();
         DspCore.Logger?.LogInfo($"DSPCore multiplayer transport registered: {newTransport.GetType().FullName}");
     }
 
     public static bool UnregisterTransport(IMultiplayerTransport oldTransport)
     {
+        if (oldTransport == null) return false;
         if (ReferenceEquals(System.Threading.Interlocked.CompareExchange(ref transport, null, oldTransport), oldTransport))
         {
+            RefreshNebulaAvailability();
             DspCore.Logger?.LogInfo($"DSPCore multiplayer transport unregistered: {oldTransport.GetType().FullName}");
             return true;
         }

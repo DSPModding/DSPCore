@@ -210,6 +210,8 @@ internal static partial class Program
         Run("IconSet dynamic atlas expansion, LZ4 codec, DXBC patcher and UnityFS builder", IconSetAtlasExpansionAndDxbcPatching);
         Run("Button clone cleanup and fatal window buttons", ButtonCloneAndErrorWindowTests);
         Run("Tab identity, ModContext guards and key bind validation", TabContextBoundaryTests.Run);
+        Run("Handshake queue isolation, transport availability and long-version matching", HandshakeTransportRegressionTests);
+        Run("Proliferator and stack restoration boundaries", ProliferatorStackBoundaryTests.Run);
 
         if (Failures.Count == 0)
         {

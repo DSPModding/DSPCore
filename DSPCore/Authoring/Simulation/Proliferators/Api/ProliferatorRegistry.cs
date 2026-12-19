@@ -10,11 +10,18 @@ public sealed class ProliferatorRegistry
     internal const int LevelCount = 11;
     internal const int MetricCount = 3;
     private const string ConflictCode = "proliferator.base-conflict";
+    private readonly object sync = new();
     private readonly Dictionary<(string Owner, string Id), Modifier> modifiers = new();
     private readonly HashSet<string> reportedConflicts = new(StringComparer.Ordinal);
-    private string[] descriptions = Array.Empty<string>();
+    private string[] lastConflicts = Array.Empty<string>();
     internal ProliferatorAggregationPolicy Policy { get; set; }
-    internal bool HasModifiers => modifiers.Count != 0;
+    internal bool HasModifiers
+    {
+        get
+        {
+            lock (sync) return modifiers.Count != 0;
+        }
+    }
 
     /// <summary>为一个点数注册或替换指定模组的增产修饰器。 Registers or replaces a mod's proliferator modifier for one level.</summary>
     public void Register(string id, string ownerModGuid, ProliferatorMetric metric, ProliferatorModifierKind kind, double value,
@@ -41,6 +48,7 @@ public sealed class ProliferatorRegistry
         }
 
         if (double.IsNaN(value) || double.IsInfinity(value)
+            || kind == ProliferatorModifierKind.SetLevelBase && value < 0
             || kind == ProliferatorModifierKind.AddBonus && value < -1
             || kind == ProliferatorModifierKind.Multiply && value < 0)
         {
@@ -49,21 +57,48 @@ public sealed class ProliferatorRegistry
 
         var owner = ownerModGuid.Trim();
         var key = id.Trim();
-        modifiers[(owner, key)] = new Modifier(owner, key, metric, kind, value, minLevel, maxLevel, priority, isEnabled);
+        lock (sync)
+        {
+            modifiers[(owner, key)] = new Modifier(owner, key, metric, kind, value, minLevel, maxLevel, priority, isEnabled);
+        }
     }
 
     /// <summary>重新求值动态条件并立即应用曲线。 Re-evaluates dynamic conditions and immediately applies the curves.</summary>
     public void Refresh() => ProliferatorRuntime.Refresh(this);
 
-    /// <summary>获取最近一次刷新时的启用状态和基础曲线冲突。 Returns enabled states and base curve conflicts from the most recent refresh.</summary>
-    public IReadOnlyList<string> Describe() => descriptions;
+    /// <summary>获取当前修饰器状态和最近一次刷新的基础曲线冲突。 Returns current modifier states and base curve conflicts from the most recent refresh.</summary>
+    public IReadOnlyList<string> Describe()
+    {
+        lock (sync)
+        {
+            var lines = new List<string> { $"Proliferator aggregation: {Policy}" };
+            foreach (var modifier in OrderedModifiers())
+            {
+                var state = modifier.IsActive switch
+                {
+                    true => "enabled",
+                    false => "disabled",
+                    null => "pending refresh"
+                };
+                lines.Add(FormattableString.Invariant($"{modifier.Name}: {modifier.Metric} {modifier.Kind} {modifier.Value} | levels {modifier.MinLevel}–{modifier.MaxLevel} | priority {modifier.Priority} | {state}"));
+            }
+
+            lines.AddRange(lastConflicts);
+            return lines;
+        }
+    }
 
     internal double[,] Evaluate(double[,] baseline, out DiagnosticIssue[] activeIssues)
     {
+        Modifier[] ordered;
+        lock (sync)
+        {
+            ordered = modifiers.Values.OrderByDescending(x => x.Priority)
+                .ThenBy(x => x.Owner, StringComparer.Ordinal).ThenBy(x => x.Id, StringComparer.Ordinal).ToArray();
+        }
+
         var enabled = new List<Modifier>();
-        var lines = new List<string> { $"Proliferator aggregation: {Policy}" };
-        var ordered = modifiers.Values.OrderByDescending(x => x.Priority)
-            .ThenBy(x => x.Owner, StringComparer.Ordinal).ThenBy(x => x.Id, StringComparer.Ordinal).ToArray();
+        var states = new List<(Modifier Modifier, bool Active)>(ordered.Length);
         foreach (var modifier in ordered)
         {
             var active = false;
@@ -76,10 +111,11 @@ public sealed class ProliferatorRegistry
                 DspCore.Logger?.LogWarning($"Proliferator modifier {modifier.Name}: {ex.Message}");
             }
 
+            states.Add((modifier, active));
             if (active) enabled.Add(modifier);
-            lines.Add(FormattableString.Invariant($"{modifier.Name}: {modifier.Metric} {modifier.Kind} {modifier.Value} | levels {modifier.MinLevel}–{modifier.MaxLevel} | priority {modifier.Priority} | {(active ? "enabled" : "disabled")}"));
         }
 
+        var conflicts = new List<string>();
         var applied = new HashSet<Modifier>();
         var result = new double[MetricCount, LevelCount];
         for (var index = 0; index < MetricCount; index++)
@@ -87,19 +123,27 @@ public sealed class ProliferatorRegistry
             var metric = (ProliferatorMetric)index;
             for (var level = 0; level < LevelCount; level++)
             {
-                result[index, level] = Resolve(enabled, metric, level, baseline[index, level], lines, applied);
+                result[index, level] = Resolve(enabled, metric, level, baseline[index, level], conflicts, applied);
             }
         }
 
-        descriptions = lines.ToArray();
         activeIssues = ordered.Where(applied.Contains).Select(modifier => new DiagnosticIssue(
             DiagnosticSeverity.Info, modifier.Owner, "proliferator.active",
             FormattableString.Invariant($"{modifier.Metric} {modifier.Kind} {modifier.Value} at levels {modifier.MinLevel}–{modifier.MaxLevel}."),
             modifier.Id)).ToArray();
+        lock (sync)
+        {
+            lastConflicts = conflicts.ToArray();
+            foreach (var (modifier, active) in states)
+            {
+                modifier.IsActive = active;
+            }
+        }
+
         return result;
     }
 
-    private double Resolve(List<Modifier> enabled, ProliferatorMetric metric, int level, double baseline, List<string> lines, HashSet<Modifier> applied)
+    private double Resolve(List<Modifier> enabled, ProliferatorMetric metric, int level, double baseline, List<string> conflicts, HashSet<Modifier> applied)
     {
         var multiplicative = Policy == ProliferatorAggregationPolicy.Multiplicative;
         Modifier? winner = null;
@@ -122,7 +166,7 @@ public sealed class ProliferatorRegistry
                     }
                     else
                     {
-                        ReportConflict(winner, modifier, level, lines);
+                        ReportConflict(winner, modifier, level, conflicts);
                     }
 
                     break;
@@ -153,21 +197,53 @@ public sealed class ProliferatorRegistry
         return product ? Math.Min(1e100, current.Value * value) : current.Value + value;
     }
 
-    private void ReportConflict(Modifier winner, Modifier other, int level, List<string> lines)
+    private IEnumerable<Modifier> OrderedModifiers() =>
+        modifiers.OrderBy(x => x.Key.Owner, StringComparer.Ordinal).ThenBy(x => x.Key.Id, StringComparer.Ordinal).Select(x => x.Value);
+
+    private void ReportConflict(Modifier winner, Modifier other, int level, List<string> conflicts)
     {
         var subject = $"{winner.Metric}/{level}/{winner.Name}/{other.Name}";
         var message = $"{winner.Metric} at level {level}: {winner.Name} (priority {winner.Priority}) overrides {other.Name} (priority {other.Priority}).";
-        lines.Add(message);
-        if (reportedConflicts.Add(subject))
+        conflicts.Add(message);
+        bool added;
+        lock (sync)
+        {
+            added = reportedConflicts.Add(subject);
+        }
+
+        if (added)
         {
             Diagnostics.Warn(other.Owner, ConflictCode, message, subject);
             DspCore.Logger?.LogWarning(message);
         }
     }
 
-    private sealed record Modifier(string Owner, string Id, ProliferatorMetric Metric, ProliferatorModifierKind Kind, double Value,
-        int MinLevel, int MaxLevel, int Priority, Func<bool>? IsEnabled)
+    private sealed class Modifier
     {
+        internal Modifier(string owner, string id, ProliferatorMetric metric, ProliferatorModifierKind kind, double value,
+            int minLevel, int maxLevel, int priority, Func<bool>? isEnabled)
+        {
+            Owner = owner;
+            Id = id;
+            Metric = metric;
+            Kind = kind;
+            Value = value;
+            MinLevel = minLevel;
+            MaxLevel = maxLevel;
+            Priority = priority;
+            IsEnabled = isEnabled;
+        }
+
+        internal string Owner { get; }
+        internal string Id { get; }
+        internal ProliferatorMetric Metric { get; }
+        internal ProliferatorModifierKind Kind { get; }
+        internal double Value { get; }
+        internal int MinLevel { get; }
+        internal int MaxLevel { get; }
+        internal int Priority { get; }
+        internal Func<bool>? IsEnabled { get; }
+        internal bool? IsActive { get; set; }
         internal string Name => Owner + "/" + Id;
     }
 }
