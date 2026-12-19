@@ -125,6 +125,12 @@ namespace DSPCore
 {
     public sealed partial class UIRoot
     {
+        public static bool ScreenPointIntoRect(Vector3 screenPoint, RectTransform rect, out Vector2 localPoint)
+        {
+            localPoint = new Vector2(screenPoint.x, screenPoint.y);
+            return true;
+        }
+
         public UIOptionWindow optionWindow { get; } = new UIOptionWindow();
     }
 

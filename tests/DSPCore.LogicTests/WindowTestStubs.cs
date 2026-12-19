@@ -94,7 +94,6 @@ namespace DSPCore
         public void Close() => _Close();
         public void SetTitle(string title) { }
 
-        public T GetComponent<T>() where T : class => gameObject.GetComponent<T>();
 
         public UIButton AddButton(float x, float y, float width, RectTransform parent, string text, int fontSize,
             string objName, UnityAction onClick = null)
@@ -139,6 +138,5 @@ namespace UnityEngine.UI
     {
         public string text = string.Empty;
 
-        public T GetComponent<T>() where T : class => gameObject.GetComponent<T>();
     }
 }

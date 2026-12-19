@@ -25,9 +25,11 @@ public sealed class UiPagingWheel : MonoBehaviour
     {
         Action<int>? onStep = OnStep;
         if (onStep == null) return;
+        if (float.IsNaN(Threshold) || float.IsInfinity(Threshold) || Threshold <= 0f) return;
         RectTransform? area = Area != null ? Area : transform as RectTransform;
         if (area == null || !area.gameObject.activeInHierarchy) return;
         Vector2 delta = Input.mouseScrollDelta;
+        if (float.IsNaN(delta.y) || float.IsInfinity(delta.y) || delta.y == 0f) return;
         if (delta.y > -Threshold && delta.y < Threshold) return;
         if (!UIRoot.ScreenPointIntoRect(Input.mousePosition, area, out Vector2 point)) return;
         if (!area.rect.Contains(point)) return;

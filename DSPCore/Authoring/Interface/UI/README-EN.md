@@ -146,7 +146,9 @@ var button = new UiNodeFactory().Button(
 
 Pass this descriptor to `UiNodeFactory.CloneButton(template, parent, button, onClick)` to clone a GameObject with both `Button` and `UIButton`. Before binding the new independent click event and tooltip title/body, the clone clears the template's copied `Button` persistent listeners, `UIButton` `onClick` / `onDoubleClick` / `onRightClick` / `onClickEnable` / `onMouseDown` events, `eventReceiver`, `data`, and `Localizer` components; the template's own events, data, and localizers stay untouched. The clone label is caller-owned, so no `Localizer` remains to refresh it or subscribe again on language changes. The caller sets the label, position and visibility and destroys the clone with its panel.
 
-`button.BindTooltip(refresh, richTitle: true)` refreshes only that button on binding and pointer entry. Update `tips.tipTitle` and `tips.tipText` in the callback. Rebinding replaces the callback. Its lifetime follows the button.
+`button.BindTooltip(refresh, richTitle: true)` refreshes only that button on binding and pointer entry. Update `tips.tipTitle` and `tips.tipText` in the callback. Rebinding replaces the callback only after a successful initial refresh. Rich titles take effect before measurement. Reusing a tooltip for a plain title restores the previous setting. The binding lives as long as the button.
+
+`UiPagingWheel` steps only while hovered and when the wheel delta reaches the threshold. A nonpositive or nonfinite threshold disables paging.
 
 ## Capability: Paging Controls (`Ui.Pager` / `Ui.PagedList<T>` / `Ui.CardBrowser<T>`)
 

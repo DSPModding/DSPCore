@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using HarmonyLib;
 
 namespace DSPCore;
@@ -33,13 +34,23 @@ internal static class UiWindowRuntimePatches
         UiResearchResultDialogRuntime.Tick();
     }
 
-    [HarmonyPostfix]
-    [HarmonyPatch(typeof(UIButtonTip), nameof(UIButtonTip.Create))]
-    private static void ApplyTooltipTitle(UnityEngine.Transform parent, UIButtonTip __result)
+    private static readonly ConditionalWeakTable<UnityEngine.UI.Text, object> RichTitleOverrides = new();
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(UIButtonTip), nameof(UIButtonTip.SetTip))]
+    private static void ApplyTooltipTitle(UIButtonTip __instance, UnityEngine.Transform parent)
     {
-        if (parent == null || __result == null || __result.titleComp == null) return;
-        var binding = parent.GetComponent<UiTooltipBinding>();
-        if (binding != null && binding.RichTitle) __result.titleComp.supportRichText = true;
+        if (__instance == null || __instance.titleComp == null) return;
+        var title = __instance.titleComp;
+        var binding = parent == null ? null : parent.GetComponent<UiTooltipBinding>();
+        // SetTip measures the title itself. Restore only the labels we changed on reuse.
+        if (binding != null && binding.RichTitle)
+        {
+            if (title.supportRichText) return;
+            RichTitleOverrides.GetOrCreateValue(title);
+            title.supportRichText = true;
+        }
+        else if (RichTitleOverrides.Remove(title)) title.supportRichText = false;
     }
 
     [HarmonyPostfix]

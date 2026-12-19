@@ -10,6 +10,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Api\UiTooltipExtensions.cs" Link="Linked\UiTooltipExtensions.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Interface\UiRuntime\UiTooltipBinding.cs" Link="Linked\UiTooltipBinding.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Interface\NewGame\NewGameUiGroupVisibility.cs" Link="Linked\NewGameUiGroupVisibility.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Paging\UiPagingWheel.cs" Link="Linked\UiPagingWheel.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\AudioBank.cs" Link="Linked\AudioBank.cs" />
     <Compile Include="..\..\DSPCore\Systems\Foundation\ResourceLoading\EmbeddedAudioRuntime.cs" Link="Linked\EmbeddedAudioRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\MatrixProjection\MatrixRuntime.cs" Link="Linked\MatrixRuntime.cs" />

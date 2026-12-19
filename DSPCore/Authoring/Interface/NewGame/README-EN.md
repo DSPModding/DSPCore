@@ -46,6 +46,7 @@ mod.NewGameOptions.Toggle(
 - Opening the galaxy select screen resets every toggle to its default value; the sub-page `Reset Defaults` button and `ResetAllToDefaults` also re-evaluate `defaultValueProvider` instead of using the registration snapshot; after a new game is created the values stay in the current process until the screen opens again or defaults are restored.
 - `defaultValueProvider` is evaluated once per registration or reset and never under a DSPCore internal lock, so it may safely read or update other new-game options; if the provider throws, DSPCore logs a warning and falls back to the default value (`false` on registration, the descriptor default on reset) without affecting other options.
 - Toggle values live in memory by default; they are not written to saves and are not synchronized in multiplayer.
+- Reopening or rebuilding the mod new-game sub-page preserves each vanilla galaxy-creation group's visibility recorded before its first hide instead of overwriting it with `false`. Closing the sub-page or exiting after a sub-page build failure restores those groups to their original states, so returning never leaves the new-game screen permanently blank.
 
 ## Boundaries
 

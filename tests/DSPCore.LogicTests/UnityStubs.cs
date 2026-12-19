@@ -39,7 +39,6 @@ public class Transform : Component
     public int GetSiblingIndex() => siblingIndex;
     private static int nextSiblingIndex;
     public void SetAsLastSibling() => siblingIndex = ++nextSiblingIndex;
-    public T? GetComponent<T>() where T : class => gameObject != null ? gameObject.GetComponent<T>() : null;
 
     public Transform? Find(string name)
     {
@@ -65,6 +64,7 @@ public class Transform : Component
 
 public class RectTransform : Transform
 {
+    public Rect rect => new(0f, 0f, sizeDelta.x, sizeDelta.y);
     public Vector2 anchoredPosition;
     public Vector2 sizeDelta;
     public Vector2 anchorMin;
@@ -301,6 +301,7 @@ public readonly struct Rect
     public float Width { get; }
 
     public float Height { get; }
+    public bool Contains(Vector2 point) => point.x >= X && point.x < X + Width && point.y >= Y && point.y < Y + Height;
 }
 
 public readonly struct Vector2

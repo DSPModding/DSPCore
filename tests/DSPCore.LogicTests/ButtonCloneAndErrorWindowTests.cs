@@ -359,6 +359,7 @@ namespace UnityEngine
         }
 
         public virtual Transform transform => gameObject.transform;
+        public T? GetComponent<T>() where T : class => gameObject.GetComponent<T>();
     }
 
     public class Behaviour : Component
@@ -379,6 +380,8 @@ namespace UnityEngine.Events
 
 namespace UnityEngine.EventSystems
 {
+    public interface IPointerEnterHandler { void OnPointerEnter(PointerEventData eventData); }
+
     public class PointerEventData
     {
         public enum InputButton

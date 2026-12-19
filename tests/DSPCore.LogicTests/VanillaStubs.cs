@@ -28,12 +28,16 @@ namespace UnityEngine
         private static readonly HashSet<KeyCode> Held = new();
         private static readonly HashSet<KeyCode> Down = new();
         private static readonly HashSet<KeyCode> Up = new();
+        public static Vector2 mouseScrollDelta;
+        public static Vector3 mousePosition;
 
         public static void Reset()
         {
             Held.Clear();
             Down.Clear();
             Up.Clear();
+            mouseScrollDelta = new Vector2(0f, 0f);
+            mousePosition = new Vector3(0f, 0f, 0f);
         }
 
         public static void ClearFrame()

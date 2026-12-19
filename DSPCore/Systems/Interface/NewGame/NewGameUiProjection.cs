@@ -118,14 +118,27 @@ internal static class NewGameUiProjection
             galaxySelect.uiCombat._Close();
         }
 
-        DestroySubPage();
-        subPageRoot = BuildSubPage(galaxySelect);
-        if (subPageRoot == null) return;
+        try
+        {
+            DestroySubPage();
+            subPageRoot = BuildSubPage(galaxySelect);
+            if (subPageRoot == null)
+            {
+                RestoreVanillaGroups();
+                return;
+            }
 
-        HideVanillaGroups(galaxySelect);
-        subPageRoot.transform.SetAsLastSibling();
-        subPageRoot.SetActive(true);
-        Sync(galaxySelect);
+            HideVanillaGroups(galaxySelect);
+            subPageRoot.transform.SetAsLastSibling();
+            subPageRoot.SetActive(true);
+            Sync(galaxySelect);
+        }
+        catch
+        {
+            RestoreVanillaGroups();
+            DestroySubPage();
+            throw;
+        }
     }
 
     internal static void CloseSubPage(UIGalaxySelect? galaxySelect)
@@ -619,7 +632,6 @@ internal static class NewGameUiProjection
 
     private static void HideVanillaGroups(UIGalaxySelect galaxySelect)
     {
-        HiddenVanillaGroups.Clear();
         HideGroup(galaxySelect.settingGroupRect != null ? galaxySelect.settingGroupRect.gameObject : null);
         HideGroup(galaxySelect.leftGroupRect != null ? galaxySelect.leftGroupRect.gameObject : null);
         HideGroup(galaxySelect.rightGroupRect != null ? galaxySelect.rightGroupRect.gameObject : null);
@@ -633,19 +645,12 @@ internal static class NewGameUiProjection
 
     private static void HideGroup(GameObject? target)
     {
-        if (target == null || HiddenVanillaGroups.ContainsKey(target)) return;
-        HiddenVanillaGroups[target] = target.activeSelf;
-        if (target.activeSelf) target.SetActive(false);
+        NewGameUiGroupVisibility.Hide(target, HiddenVanillaGroups);
     }
 
     private static void RestoreVanillaGroups()
     {
-        foreach (var pair in HiddenVanillaGroups)
-        {
-            if (pair.Key != null) pair.Key.SetActive(pair.Value);
-        }
-
-        HiddenVanillaGroups.Clear();
+        NewGameUiGroupVisibility.Restore(HiddenVanillaGroups);
     }
 
     private static void UpdateEntryButtonLabel()
