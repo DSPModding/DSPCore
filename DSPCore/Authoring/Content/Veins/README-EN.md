@@ -10,6 +10,8 @@ The Veins module lets mod authors register custom vein types (`VeinProto`) decla
 - **Automatic rock & miner coloring**: Packs each vein's `Color32` into `AnimData.state` and builds `_VeinColorTex` automatically for the Advanced Mining Machine (model `256`) and miner circle (model `59`).
 - **Safe sandbox menu integration**: Clamps vanilla `UISandboxMenu.StaticLoad` to avoid array overflow and automatically fills open `UISandboxMenu.veinProtos` slots for veins with `ShowInSandbox = true`.
 
+Register a local key or your own `modGuid:key`. Empty keys and foreign prefixes are rejected. Unqualified lookup returns `false` for ambiguous names. Returned IDs may already be stored in themes, so a fixed claim also fails on a previously allocated dynamic slot. Use `PreferredVeinId` if fallback is acceptable.
+
 ## Recolor a vanilla vein
 
 Call `Veins.SetColor(EVeinType.Fractal, new Color32(110, 190, 235, 255));` in `Awake()` or a data phase through `DataFinalFixes`. DSPCore updates the miner texture and the corresponding vanilla material color slot when rebuilding caches. Kimberlite and fractal silicon can have different colors even though they share a model.

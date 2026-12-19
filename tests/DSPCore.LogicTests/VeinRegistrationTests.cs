@@ -8,6 +8,22 @@ internal static partial class Program
 {
     private static void VeinRegistrationTests()
     {
+        var slots = new VeinRegistry();
+        int ore = slots.Register(new VeinDescriptor(" ore ", " A ", "Ore", "", 1101));
+        var theme = new ThemeProto().SetVeinDistribution(ore, 2, 1, 1).SetRareVein(ore, 1, 0, 0, 1);
+        NamedSaveExpect<ArgumentException>(() => slots.Register(new VeinDescriptor("A:ore", "B", "Fake", "", 1102)), "cannot impersonate another owner");
+        NamedSaveExpect<ArgumentException>(() => slots.Register(new VeinDescriptor("B: ", "B", "Empty", "", 1102)), "empty qualified key");
+        NamedSaveExpect<InvalidOperationException>(() => slots.Register(new VeinDescriptor("salt", "B", "Salt", "", 1102) { FixedVeinId = ore }), "fixed claim cannot move published slot");
+        True(slots.TryGetVeinId(" A ", " ore ", out int resolved) && resolved == ore && theme.VeinSpot[ore - 1] == 2 && theme.RareVeins[0] == ore, "theme keeps dynamic ID");
+        Equal(ore, slots.Register(new VeinDescriptor("A : ore", "A", "Updated", "", 1101)), "qualified fragments normalized");
+        slots.Register(new VeinDescriptor("ore", "B", "Other", "", 1103));
+        False(slots.TryGetVeinId("", "ore", out int ambiguous), "ambiguous short lookup");
+        Equal(0, ambiguous, "no arbitrary winner");
+        True(slots.TryGetVeinId("", "A:ore", out int qualified) && qualified == ore, "cross-mod qualified lookup");
+        var reverse = new VeinRegistry();
+        reverse.Register(new VeinDescriptor("salt", "B", "Salt", "", 1102) { FixedVeinId = 15 });
+        Equal(16, reverse.Register(new VeinDescriptor("ore", "A", "Ore", "", 1101)), "dynamic skips prior fixed slot");
+
         LDB.veins.dataArray = Enumerable.Range(1, 14).Select(id => new VeinProto { ID = id, Name = "V" + id }).ToArray();
 
         var fractal = new VeinData { type = EVeinType.Fractal, modelIndex = 4 };

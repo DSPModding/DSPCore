@@ -64,6 +64,9 @@ public sealed class VeinRegistry
         }
 
         string key = MakeKey(descriptor.OwnerModGuid, descriptor.Id);
+        if (descriptor.OwnerModGuid.Contains(':') || !key.StartsWith(descriptor.OwnerModGuid + ":", StringComparison.Ordinal)
+            || key.Length == descriptor.OwnerModGuid.Length + 1)
+            throw new ArgumentException("A qualified vein ID must match its owner and contain a local key.", nameof(descriptor));
         lock (sync)
         {
             if (descriptor.FixedVeinId is int claimedId && byResolvedId.TryGetValue(claimedId, out var other))
@@ -130,18 +133,19 @@ public sealed class VeinRegistry
         lock (sync)
         {
             if (resolvedIds.TryGetValue(key, out veinId)) return true;
-            if (string.IsNullOrWhiteSpace(ownerModGuid))
+            if (!string.IsNullOrWhiteSpace(ownerModGuid) || key.Contains(':')) return false;
+            string suffix = ":" + key;
+            foreach (var pair in resolvedIds)
             {
-                foreach (var pair in resolvedIds)
+                if (!pair.Key.EndsWith(suffix, StringComparison.Ordinal)) continue;
+                if (veinId != 0)
                 {
-                    if (pair.Key.EndsWith(":" + id.Trim(), StringComparison.Ordinal))
-                    {
-                        veinId = pair.Value;
-                        return true;
-                    }
+                    veinId = 0;
+                    return false;
                 }
+                veinId = pair.Value;
             }
-            return false;
+            return veinId != 0;
         }
     }
 
@@ -185,13 +189,13 @@ public sealed class VeinRegistry
 
     private static string FormatFixedConflict(int veinId, string firstKey, string secondKey)
     {
-        return $"Vein ID {veinId} is fixed by both {firstKey} and {secondKey}; fixed vein IDs are never reassigned.";
+        return $"Vein ID {veinId} is already occupied by {firstKey}; {secondKey} cannot claim it as a fixed ID.";
     }
 
     private static string MakeKey(string ownerModGuid, string id)
     {
-        return id.Contains(':') || string.IsNullOrWhiteSpace(ownerModGuid)
-            ? id
-            : ownerModGuid.Trim() + ":" + id;
+        int separator = id.IndexOf(':');
+        if (separator >= 0) return id.Substring(0, separator).Trim() + ":" + id.Substring(separator + 1).Trim();
+        return string.IsNullOrWhiteSpace(ownerModGuid) ? id : ownerModGuid.Trim() + ":" + id;
     }
 }
