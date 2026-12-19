@@ -20,6 +20,8 @@ internal static class ImportIdTranspiler
         AccessTools.Method(typeof(DeliveryPackage), nameof(DeliveryPackage.Import)),
         AccessTools.Method(typeof(ControlPanelFilter), nameof(ControlPanelFilter.Import)),
         AccessTools.Method(typeof(PowerGeneratorComponent), nameof(PowerGeneratorComponent.Import)),
+        AccessTools.Method(typeof(UnitComponent), nameof(UnitComponent.Import)),
+        AccessTools.Method(typeof(LocalDisturbingWave), nameof(LocalDisturbingWave.Import)),
         AccessTools.Method(typeof(Bomb_Liquid), nameof(Bomb_Liquid.Import)),
         AccessTools.Method(typeof(Bomb_Explosive), nameof(Bomb_Explosive.Import)),
         AccessTools.Method(typeof(Bomb_EMCapsule), nameof(Bomb_EMCapsule.Import))
@@ -138,8 +140,12 @@ internal static class ImportIdTranspiler
         else if (type == typeof(ControlPanelFilter)) ArrayField("itemsFilter", 1, "ValidateItemsFilter");
         else if (type == typeof(PowerGeneratorComponent))
         {
-            foreach (var field in new[] { "fuelId", "catalystId", "productId" }) Field(field, nameof(Item), "CheckOldVersionProductive");
+            // 旧版存档从已转换的 catalystId 推导 curCatalystId，只转换实际读取的编号。
+            foreach (var field in new[] { "curFuelId", "fuelId", "catalystId", "curCatalystId", "productId" })
+                Field(field, nameof(Item), "CheckOldVersionProductive");
         }
+        else if (type == typeof(UnitComponent)) Field(nameof(UnitComponent.protoId), nameof(Item), nameof(UnitComponent.hatred));
+        else if (type == typeof(LocalDisturbingWave)) Field(nameof(LocalDisturbingWave.protoId), nameof(Item), nameof(LocalDisturbingWave.center));
         else Field("protoId", nameof(Item), "ApplyConfigs");
 
         // 在 Read 返回值后插入，保留原指令上的标签和异常边界，其他分支跳过此转换。

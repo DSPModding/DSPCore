@@ -261,6 +261,20 @@ try {
     Assert-IL 'History resolves tech before queue' (Get-MethodIL GameHistoryData Import) 'LDB::get_techs.*::Select.*techStates.*set_currentTech.*techQueue.*totalProduction.*totalConsumption'
     Assert-IL 'Assembly recipe and both inventory comparisons' (Get-MethodIL AssemblerComponent Import) 'ReadInt16.*::recipeId.*ReadInt32.*::recipeId.*get_recipes.*::Select.*RecipeExecuteData::requires.*RecipeExecuteData::products.*RecipeExecuteData::requires.*RecipeExecuteData::products'
     Assert-IL 'Lab recipe and inventory' (Get-MethodIL LabComponent Import) '::recipeId.*::techId.*RecipeProto::recipeExecuteData.*::get_Item.*RecipeExecuteData::requires.*RecipeExecuteData::products'
+    $generatorUi = Get-MethodIL UIPowerGeneratorWindow _OnUpdate
+    foreach ($field in 'curFuelId','curCatalystId') {
+        Assert-IL "Generator $field item lookup" $generatorUi "LDB::get_items\(\)\n[^\n]*\n[^\n]*PowerGeneratorComponent::$field\n[^\n]*<ItemProto>::Select"
+    }
+    Assert-IL 'Generator pre-v8 catalyst fallback' (Get-MethodIL PowerGeneratorComponent Import) '::catalystId\n[^\n]*ldloc.0\n[^\n]*ldc.i4.8\n[^\n]*blt.s (IL_\w+).*ReadInt32\(\)\n[^\n]*::curCatalystId.*\1: ldarg.0\n[^\n]*ldc.i4.0\n[^\n]*::curCatalystId.*CheckOldVersionProductive.*CheckOldVersionCatalyst'
+    Assert-IL 'Legacy catalyst derives current ID from mapped stock' (Get-MethodIL PowerGeneratorComponent CheckOldVersionCatalyst) '::catalystId\n[^\n]*stloc.0.*ldloc.0\n[^\n]*stfld [^\n]*::curCatalystId'
+    Assert-IL 'Fighters use craft item IDs' (Get-MethodIL ItemProto InitFighterIndices) 'LDB::get_items.*Proto::ID.*PrefabDesc::isCraftUnit.*::Add'
+    foreach ($scope in 'Ground','Space') {
+        Assert-IL "$scope fighter creation" (Get-MethodIL "Combat${scope}System" NewUnitComponent) 'CraftData::protoId\n[^\n]*stfld System.Int16 UnitComponent::protoId'
+        Assert-IL "$scope fighter engagement" (Get-MethodIL UnitComponent "RunBehavior_Engage_$scope") 'UnitComponent::protoId.*ldc.i4 51\d\d'
+    }
+    Assert-IL 'Disturbing wave carries turret ammunition' (Get-MethodIL TurretComponent Shoot_Disturb) 'TurretComponent::itemId\n[^\n]*stfld System.Int32 LocalDisturbingWave::protoId'
+    Assert-IL 'Wave skips empty slots' (Get-MethodIL LocalDisturbingWave Import) '::id\n[^\n]*ldc.i4.0\n[^\n]*ble (IL_\w+).*ReadInt16\(\)\n[^\n]*::protoId.*\1: ret'
+    Assert-IL 'Wave persists ammunition on re-save' (Get-MethodIL LocalDisturbingWave Export) '::protoId\n[^\n]*conv.i2\n[^\n]*BinaryWriter::Write\(System.Int16\)'
     Assert-IL 'Storage validates items after grid read' (Get-MethodIL StorageComponent Import) '::itemId.*::filter.*LDB::get_items.*::Select'
     Assert-IL 'Delivery stack limits' (Get-MethodIL DeliveryPackage Import) '::itemId.*StorageComponent::itemStackCount.*::itemId.*ldelem.i4'
     Assert-IL 'Station child imports' (Get-MethodIL StationComponent Import) 'DroneData::Import.*LocalLogisticOrder::Import.*ShipData::Import.*RemoteLogisticOrder::Import.*StationStore::Import.*collectionIds'
@@ -285,7 +299,13 @@ Write-Output '[PASS] ModContext.Text registers Russian translations'
 $type = $runtime.GetType('DSPCore.ImportIdTranspiler', $true)
 $flags = [Reflection.BindingFlags]'Static,NonPublic,Public'
 $targets = $type.GetField('Targets', $flags).GetValue($null)
-$expected = @{ GameHistoryData=6; AssemblerComponent=10; LabComponent=6; StorageComponent=2; DeliveryPackage=1; ControlPanelFilter=1; PowerGeneratorComponent=3; Bomb_Liquid=1; Bomb_Explosive=1; Bomb_EMCapsule=1 }
+$expected = @{ GameHistoryData=6; AssemblerComponent=10; LabComponent=6; StorageComponent=2; DeliveryPackage=1; ControlPanelFilter=1; Bomb_Liquid=1; Bomb_Explosive=1; Bomb_EMCapsule=1 }
+$itemFields = @{
+    PowerGeneratorComponent = @('curFuelId','fuelId','catalystId','curCatalystId','productId')
+    UnitComponent = @('protoId')
+    LocalDisturbingWave = @('protoId')
+}
+foreach ($name in $itemFields.Keys) { $expected[$name] = $itemFields[$name].Count }
 $read = [HarmonyLib.PatchProcessor].GetMethod('GetOriginalInstructions', [type[]]@([Reflection.MethodBase],[Reflection.Emit.ILGenerator]))
 # Run the real simulation transforms and verify call counts and branch targets without patching Unity.
 $simulation = @(
@@ -449,24 +469,69 @@ foreach ($target in $targets) {
     $il = $read.Invoke($null, @($target,$null))
     $original = $il.ToArray()
     $labels = ($original | ForEach-Object { $_.labels.Count } | Measure-Object -Sum).Sum
+    if ($itemFields.ContainsKey($name)) { $before = ($original | ForEach-Object ToString) -join "`n" }
     $out = $type.GetMethod('Plan',$flags).Invoke($null,@($il,$target.DeclaringType))
     $sites = $out.Count - $original.Length
     if ($sites -ne $expected[$name]) { throw "Unexpected $name conversion count $sites" }
     $expected.Remove($name)
     $after = ($out | ForEach-Object { $_.labels.Count } | Measure-Object -Sum).Sum
     if ($labels -ne $after) { throw "Lost labels in $name" }
+    if ($itemFields.ContainsKey($name) -and $before -cne (($original | ForEach-Object ToString) -join "`n")) {
+        throw "Changed original instructions or branch targets in $name"
+    }
     # Break each individual read while leaving the other branches intact.
     $cursor = 0
+    $mappedFields = @()
     foreach ($op in $out) {
         if ($cursor -lt $original.Length -and [object]::ReferenceEquals($original[$cursor],$op)) { $cursor++; continue }
         if ($op.opcode -ne [Reflection.Emit.OpCodes]::Call -or $op.operand.DeclaringType -ne $type -or
             $original[$cursor-1].operand.DeclaringType -ne [IO.BinaryReader]) { throw "Unexpected insertion in $name" }
+        if ($itemFields.ContainsKey($name)) {
+            $store = $original[$cursor]
+            if ($op.operand.Name -cne 'Item' -or $store.opcode.Name -ne 'stfld' -or $store.operand.DeclaringType -ne $target.DeclaringType) {
+                throw "Unexpected item conversion in $name at $cursor"
+            }
+            $mappedFields += $store.operand.Name
+        }
         $broken = [Collections.Generic.List[HarmonyLib.CodeInstruction]]::new($original)
         $broken[$cursor-1] = [HarmonyLib.CodeInstruction]::new([Reflection.Emit.OpCodes]::Nop, $null)
+        if ($name -eq 'LocalDisturbingWave') { $brokenWave = $broken }
         try { [void]$type.GetMethod('Plan',$flags).Invoke($null,@($broken,$target.DeclaringType)); throw "Accepted missing $name read at $cursor" }
         catch [System.Management.Automation.MethodInvocationException] { if ($_.Exception.GetBaseException().Message -notmatch 'matched \d+, expected') { throw } }
     }
     if ($cursor -ne $original.Length) { throw "Replaced original instructions in $name" }
+    if ($itemFields.ContainsKey($name) -and ($mappedFields -join ',') -cne ($itemFields[$name] -join ',')) {
+        throw "Unexpected mapped fields in $name import: $mappedFields"
+    }
     Write-Output "[PASS] $name $sites mapped reads, $labels labels preserved, each missing read rejected"
 }
 if ($expected.Count) { throw 'Missing import transpiler' }
+
+# Exercise the same mapper across load boundaries, including a failed Harmony rebuild.
+function New-ItemSnapshot([int]$first, [int]$second) {
+    [DSPCore.ProtoIdSnapshot]::new([DSPCore.ProtoIdEntry[]]@(
+        [DSPCore.ProtoIdEntry]::new('Item','mod.a','fuel',$first,1,''),
+        [DSPCore.ProtoIdEntry]::new('Item','mod.b','ammo',$second,1,'')))
+}
+$swap = [DSPCore.ProtoIdRemapTable]::new((New-ItemSnapshot 9001 9002),(New-ItemSnapshot 9002 9001))
+$load = $runtime.GetType('DSPCore.ProtoIdLoadContext',$true)
+$begin = $load.GetMethod('Begin',$flags)
+$clear = $load.GetMethod('Clear',$flags)
+$item = $type.GetMethod('Item',$flags)
+$unavailable = $load.GetProperty('Unavailable',$flags)
+$initial = $unavailable.GetValue($null)
+try {
+    $unavailable.SetValue($null,$null)
+    $begin.Invoke($null,@($swap))
+    if ($item.Invoke($null,@(9001)) -ne 9002 -or $item.Invoke($null,@(9002)) -ne 9001 -or
+        $item.Invoke($null,@(0)) -ne 0 -or $item.Invoke($null,@(1804)) -ne 1804) { throw 'Incorrect item swap or vanilla mapping' }
+    $clear.Invoke($null,$null)
+    if ($item.Invoke($null,@(9001)) -ne 9001) { throw 'Item mapping survived load cleanup' }
+    try { $type.GetMethod('Rewrite',$flags).Invoke($null,@($brokenWave,[LocalDisturbingWave].GetMethod('Import'))); throw 'Accepted broken wave import' }
+    catch [System.Management.Automation.MethodInvocationException] { if ($_.Exception.GetBaseException().Message -notmatch 'LocalDisturbingWave.Import protoId matched 0') { throw } }
+    try { $begin.Invoke($null,@($swap)); throw 'Allowed changed load after failed wave rewrite' }
+    catch [System.Management.Automation.MethodInvocationException] { if ($_.Exception.GetBaseException() -isnot [IO.InvalidDataException]) { throw } }
+    $begin.Invoke($null,(,$null))
+    Write-Output '[PASS] Item swap and cleanup, broken wave rewrite blocks only changed loads'
+}
+finally { $clear.Invoke($null,$null); $unavailable.SetValue($null,$initial) }
