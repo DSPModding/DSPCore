@@ -1542,6 +1542,7 @@ internal static partial class Program
         {
             makeChip = data.CreateRecipe("make-quantum-chip", ERecipeType.Assemble, timeSpend: 120, nameKey: "quantum.recipe.make-chip")
                 .Input("mod.alpha:quantum-core", 2)
+                .Input(2305, 1)
                 .Output("quantum-chip", 1)
                 .UnlockByTech("quantum-tech");
 
@@ -1554,6 +1555,8 @@ internal static partial class Program
                 .UnlockRecipe("make-quantum-chip")
                 .Position(12f, -4f);
         });
+
+        DspCore.ProtoRegistration.DataUpdates("mod.balance", _ => makeChip!.Proto.ItemCounts[0] = 3);
 
         // Mod A registers the core item and clones a building + its model & prefab
         DspCore.ProtoRegistration.Data("mod.alpha", data =>
@@ -1574,7 +1577,8 @@ internal static partial class Program
         ProtoRegistrationRuntime.RebuildDerivedCaches();
 
         True(DspCore.ProtoRegistration.TryResolveId(ProtoKind.Item, "mod.alpha:quantum-core", out var coreId), "Mod A quantum-core resolved");
-        SequenceEqual(new[] { coreId }, makeChip!.Proto.Items, "forward cross-mod string input resolved on recipe");
+        SequenceEqual(new[] { coreId, 2305 }, makeChip!.Proto.Items, "forward input retains declaration order");
+        SequenceEqual(new[] { 2, 3 }, makeChip.Proto.ItemCounts, "forward reference preserves balance edits");
         SequenceEqual(new[] { quantumChip!.Id }, makeChip.Proto.Results, "local string output resolved on recipe");
         SequenceEqual(new[] { coreId }, quantumTech!.Proto.Items, "cross-mod string matrix resolved on tech");
         SequenceEqual(new[] { makeChip.Id }, quantumTech.Proto.UnlockRecipes, "string unlock recipe resolved on tech (deduplicated)");

@@ -12,9 +12,7 @@ public sealed class RecipeProtoBuilder
 {
     private readonly string ownerModGuid;
     private readonly string stableKey;
-    private readonly List<(int? FixedId, string? SymbolicKey, int Count)> inputs = new();
-    private readonly List<(int? FixedId, string? SymbolicKey, int Count)> outputs = new();
-    private bool hasDeferredSymbols;
+    private readonly List<(bool Input, int Index, string Key, int Count)> pending = new();
 
     internal RecipeProtoBuilder(string ownerModGuid, string stableKey, RecipeProto proto)
     {
@@ -47,8 +45,7 @@ public sealed class RecipeProtoBuilder
     /// </summary>
     public RecipeProtoBuilder Input(int itemId, int count)
     {
-        inputs.Add((itemId, null, count));
-        SyncResolvedArrays();
+        Insert(true, int.MaxValue, itemId, count);
         return this;
     }
 
@@ -58,16 +55,7 @@ public sealed class RecipeProtoBuilder
     /// </summary>
     public RecipeProtoBuilder Input(string itemKeyOrQualifiedKey, int count)
     {
-        if (ProtoBuilderResolutionRuntime.TryResolveSymbolicId(ProtoKind.Item, ownerModGuid, itemKeyOrQualifiedKey, out var resolved))
-        {
-            inputs.Add((resolved, itemKeyOrQualifiedKey, count));
-            SyncResolvedArrays();
-        }
-        else
-        {
-            inputs.Add((null, itemKeyOrQualifiedKey, count));
-            ScheduleDeferredSync();
-        }
+        AddSymbol(true, itemKeyOrQualifiedKey, count);
 
         return this;
     }
@@ -78,8 +66,7 @@ public sealed class RecipeProtoBuilder
     /// </summary>
     public RecipeProtoBuilder Output(int itemId, int count)
     {
-        outputs.Add((itemId, null, count));
-        SyncResolvedArrays();
+        Insert(false, int.MaxValue, itemId, count);
         return this;
     }
 
@@ -89,16 +76,7 @@ public sealed class RecipeProtoBuilder
     /// </summary>
     public RecipeProtoBuilder Output(string itemKeyOrQualifiedKey, int count)
     {
-        if (ProtoBuilderResolutionRuntime.TryResolveSymbolicId(ProtoKind.Item, ownerModGuid, itemKeyOrQualifiedKey, out var resolved))
-        {
-            outputs.Add((resolved, itemKeyOrQualifiedKey, count));
-            SyncResolvedArrays();
-        }
-        else
-        {
-            outputs.Add((null, itemKeyOrQualifiedKey, count));
-            ScheduleDeferredSync();
-        }
+        AddSymbol(false, itemKeyOrQualifiedKey, count);
 
         return this;
     }
@@ -255,65 +233,41 @@ public sealed class RecipeProtoBuilder
         return builder.Proto;
     }
 
-    private void ScheduleDeferredSync()
+    private void AddSymbol(bool input, string key, int count)
     {
-        if (hasDeferredSymbols)
+        if (ProtoBuilderResolutionRuntime.TryResolveSymbolicId(ProtoKind.Item, ownerModGuid, key, out var id))
         {
+            Insert(input, int.MaxValue, id, count);
             return;
         }
-
-        hasDeferredSymbols = true;
-        ProtoBuilderResolutionRuntime.Defer(SyncResolvedArrays);
+        if (pending.Count == 0) ProtoBuilderResolutionRuntime.Defer(ResolvePending);
+        pending.Add((input, (input ? Proto.Items : Proto.Results)?.Length ?? 0, key, count));
     }
 
-    private void SyncResolvedArrays()
+    private void ResolvePending()
     {
-        var resolvedInputs = new List<int>(inputs.Count);
-        var resolvedInputCounts = new List<int>(inputs.Count);
-        foreach (var entry in inputs)
+        // Insert backwards so adjacent forward references retain declaration order without replaying later edits.
+        for (int i = pending.Count - 1; i >= 0; i--)
         {
-            var id = entry.FixedId ?? 0;
-            if (id <= 0 && !string.IsNullOrWhiteSpace(entry.SymbolicKey))
-            {
-                if (!ProtoBuilderResolutionRuntime.TryResolveSymbolicId(ProtoKind.Item, ownerModGuid, entry.SymbolicKey!, out id))
-                {
-                    DspCore.Logger?.LogWarning($"Recipe {QualifiedKey} could not resolve input item '{entry.SymbolicKey}'.");
-                    continue;
-                }
-            }
-
-            if (id > 0)
-            {
-                resolvedInputs.Add(id);
-                resolvedInputCounts.Add(entry.Count);
-            }
+            var entry = pending[i];
+            if (ProtoBuilderResolutionRuntime.TryResolveSymbolicId(ProtoKind.Item, ownerModGuid, entry.Key, out var id))
+                Insert(entry.Input, entry.Index, id, entry.Count);
+            else
+                DspCore.Logger?.LogWarning($"Recipe {QualifiedKey} could not resolve item '{entry.Key}'.");
         }
+        pending.Clear();
+    }
 
-        var resolvedOutputs = new List<int>(outputs.Count);
-        var resolvedOutputCounts = new List<int>(outputs.Count);
-        foreach (var entry in outputs)
-        {
-            var id = entry.FixedId ?? 0;
-            if (id <= 0 && !string.IsNullOrWhiteSpace(entry.SymbolicKey))
-            {
-                if (!ProtoBuilderResolutionRuntime.TryResolveSymbolicId(ProtoKind.Item, ownerModGuid, entry.SymbolicKey!, out id))
-                {
-                    DspCore.Logger?.LogWarning($"Recipe {QualifiedKey} could not resolve output item '{entry.SymbolicKey}'.");
-                    continue;
-                }
-            }
-
-            if (id > 0)
-            {
-                resolvedOutputs.Add(id);
-                resolvedOutputCounts.Add(entry.Count);
-            }
-        }
-
-        Proto.Items = resolvedInputs.ToArray();
-        Proto.ItemCounts = resolvedInputCounts.ToArray();
-        Proto.Results = resolvedOutputs.ToArray();
-        Proto.ResultCounts = resolvedOutputCounts.ToArray();
+    private void Insert(bool input, int index, int id, int count)
+    {
+        if (id <= 0) return;
+        var ids = (input ? Proto.Items : Proto.Results) ?? Array.Empty<int>();
+        var counts = (input ? Proto.ItemCounts : Proto.ResultCounts) ?? Array.Empty<int>();
+        if (ids.Length != counts.Length) throw new InvalidOperationException($"Mismatched item counts in recipe {QualifiedKey}.");
+        ids = ProtoBuilderResolutionRuntime.Insert(ids, index, id);
+        counts = ProtoBuilderResolutionRuntime.Insert(counts, index, count);
+        if (input) { Proto.Items = ids; Proto.ItemCounts = counts; }
+        else { Proto.Results = ids; Proto.ResultCounts = counts; }
     }
 
     private void AttachToTech(int techId)

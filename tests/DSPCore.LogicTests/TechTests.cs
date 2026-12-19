@@ -135,6 +135,7 @@ internal static partial class Program
         True(tech.PreTechsMax, "max-level prerequisite");
         var edited = data.CreateTech("edited").PreTech(1303).CostItem("ore", 1).Build();
         edited.PreTechs = [1001];
+        tech.ItemPoints[0] = 7;
         var parent = other.CreateTech("parent");
         var first = data.CreateTech("base");
         var ore = data.CreateItem("ore");
@@ -150,7 +151,7 @@ internal static partial class Program
         SequenceEqual(new[] { 1001, parent.Id }, tech.PreTechsImplicit, "implicit prerequisites");
         SequenceEqual(new[] { ore.Id, 1002 }, tech.PreItem, "visibility items");
         SequenceEqual(new[] { plate.Id, 1001, ore.Id }, tech.Items, "cost order");
-        SequenceEqual(new[] { 5, 3, 2 }, tech.ItemPoints, "missing cost drops matched points");
+        SequenceEqual(new[] { 5, 7, 2 }, tech.ItemPoints, "drop missing cost and retain later point edits");
         builder.LabTech().Published().RequirePreTechsMax(false);
         True(tech.IsLabTech && tech.Published && !tech.PreTechsMax, "flags reversible");
     }

@@ -8,6 +8,16 @@ internal static class ProtoBuilderResolutionRuntime
     private static readonly List<Action> PendingFinalizers = new();
     private static readonly List<Action> PendingUnlocks = new();
 
+    internal static int[] Insert(int[]? values, int index, int value)
+    {
+        int length = values?.Length ?? 0;
+        index = Math.Min(index, length);
+        Array.Resize(ref values, length + 1);
+        if (index < length) Array.Copy(values, index, values, index + 1, length - index);
+        values[index] = value;
+        return values;
+    }
+
     internal static void DeferUnlock(Action attach) => PendingUnlocks.Add(attach);
 
     public static void Defer(Action resolver)

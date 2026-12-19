@@ -13,11 +13,11 @@ public sealed class TechProtoBuilder
 {
     private readonly string ownerModGuid;
     private readonly string stableKey;
-    private readonly References preTechs = new(ProtoKind.Tech, (tech, ids) => tech.PreTechs = ids);
-    private readonly References implicitTechs = new(ProtoKind.Tech, (tech, ids) => tech.PreTechsImplicit = ids);
-    private readonly References preItems = new(ProtoKind.Item, (tech, ids) => tech.PreItem = ids);
-    private readonly References unlockRecipes = new(ProtoKind.Recipe, (tech, ids) => tech.UnlockRecipes = ids);
-    private readonly References costs = new(ProtoKind.Item, (tech, ids) => tech.Items = ids, (tech, points) => tech.ItemPoints = points);
+    private readonly References preTechs = new(ProtoKind.Tech, tech => tech.PreTechs, (tech, ids) => tech.PreTechs = ids);
+    private readonly References implicitTechs = new(ProtoKind.Tech, tech => tech.PreTechsImplicit, (tech, ids) => tech.PreTechsImplicit = ids);
+    private readonly References preItems = new(ProtoKind.Item, tech => tech.PreItem, (tech, ids) => tech.PreItem = ids);
+    private readonly References unlockRecipes = new(ProtoKind.Recipe, tech => tech.UnlockRecipes, (tech, ids) => tech.UnlockRecipes = ids);
+    private readonly References costs = new(ProtoKind.Item, tech => tech.Items, (tech, ids) => tech.Items = ids, (tech, points) => tech.ItemPoints = points);
 
     internal TechProtoBuilder(string ownerModGuid, string stableKey, TechProto proto)
     {
@@ -227,53 +227,45 @@ public sealed class TechProtoBuilder
 
     private TechProtoBuilder Add(References field, int id, string? key, int points = 0)
     {
-        if (!string.IsNullOrWhiteSpace(key))
+        if (!string.IsNullOrWhiteSpace(key) && !ProtoBuilderResolutionRuntime.TryResolveSymbolicId(field.Kind, ownerModGuid, key!, out id))
         {
-            if (ProtoBuilderResolutionRuntime.TryResolveSymbolicId(field.Kind, ownerModGuid, key!, out id)) key = null;
-            else if (!field.Pending)
-            {
-                // 只重算含前向引用的字段，保留后续数据阶段对其他数组的修改。
-                field.Pending = true;
-                ProtoBuilderResolutionRuntime.Defer(() => field.Resolve(this));
-            }
+            field.Defer(this, key!, points);
         }
-        field.Entries.Add((id, key, points));
-        if (id > 0) field.Apply(Proto);
+        else if (id > 0) field.Insert(Proto, int.MaxValue, id, points);
         return this;
     }
 
-    private sealed class References(ProtoKind kind, Action<TechProto, int[]> writeIds, Action<TechProto, int[]>? writePoints = null)
+    private sealed class References(ProtoKind kind, Func<TechProto, int[]?> readIds, Action<TechProto, int[]> writeIds, Action<TechProto, int[]>? writePoints = null)
     {
         internal readonly ProtoKind Kind = kind;
-        internal readonly List<(int Id, string? Key, int Points)> Entries = new();
-        internal bool Pending;
+        private readonly List<(int Index, string Key, int Points)> pending = new();
 
-        internal void Resolve(TechProtoBuilder builder)
+        internal void Defer(TechProtoBuilder builder, string key, int points)
         {
-            Pending = false;
-            for (int i = 0; i < Entries.Count; i++)
-            {
-                var entry = Entries[i];
-                if (string.IsNullOrWhiteSpace(entry.Key)) continue;
-                if (!ProtoBuilderResolutionRuntime.TryResolveSymbolicId(Kind, builder.ownerModGuid, entry.Key!, out var id))
-                    DspCore.Logger?.LogWarning($"Tech {builder.QualifiedKey} could not resolve {Kind} '{entry.Key}'.");
-                Entries[i] = (id, null, entry.Points);
-            }
-            Apply(builder.Proto);
+            if (pending.Count == 0) ProtoBuilderResolutionRuntime.Defer(() => Resolve(builder));
+            pending.Add((readIds(builder.Proto)?.Length ?? 0, key, points));
         }
 
-        internal void Apply(TechProto proto)
+        private void Resolve(TechProtoBuilder builder)
         {
-            var ids = new List<int>(Entries.Count);
-            var points = writePoints == null ? null : new List<int>(Entries.Count);
-            foreach (var entry in Entries)
+            for (int i = pending.Count - 1; i >= 0; i--)
             {
-                if (entry.Id <= 0) continue;
-                ids.Add(entry.Id);
-                points?.Add(entry.Points);
+                var entry = pending[i];
+                if (ProtoBuilderResolutionRuntime.TryResolveSymbolicId(Kind, builder.ownerModGuid, entry.Key, out var id))
+                    Insert(builder.Proto, entry.Index, id, entry.Points);
+                else
+                    DspCore.Logger?.LogWarning($"Tech {builder.QualifiedKey} could not resolve {Kind} '{entry.Key}'.");
             }
-            writeIds(proto, ids.ToArray());
-            writePoints?.Invoke(proto, points!.ToArray());
+            pending.Clear();
+        }
+
+        internal void Insert(TechProto proto, int index, int id, int points)
+        {
+            var ids = readIds(proto);
+            if (writePoints != null && (ids?.Length ?? 0) != (proto.ItemPoints?.Length ?? 0))
+                throw new InvalidOperationException($"Mismatched item points in tech {proto.ID}.");
+            writeIds(proto, ProtoBuilderResolutionRuntime.Insert(ids, index, id));
+            writePoints?.Invoke(proto, ProtoBuilderResolutionRuntime.Insert(proto.ItemPoints, index, points));
         }
     }
 }
