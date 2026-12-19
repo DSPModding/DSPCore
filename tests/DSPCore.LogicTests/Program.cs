@@ -1496,6 +1496,16 @@ internal static partial class Program
         Equal(0, charges, "wrong overload has no side effect");
         True(Interop.TryInvoke<object, object>("charge", 10, out var receipt) && receipt is "ok", "boxed argument and wider result");
         Equal(10, charges, "only the valid request debited the balance");
+        Func<object, string> broad = _ => { charges++; return "bad"; };
+        Interop.RegisterCommand<string, string>("narrow", "bank", broad);
+        False(Interop.TryInvoke<Stream, object>("narrow", null!, out _), "unrelated null cannot reach a variant delegate");
+        False(Interop.TryInvoke<Stream, object>("narrow", Stream.Null, out _), "declared argument takes precedence");
+        Action<object> any = _ => charges++;
+        using var narrow = Interop.Subscribe<string>("narrow", "bank", any);
+        Equal(0, Interop.Publish<Stream>("narrow", null!), "null event must match declared type");
+        Equal(0, Interop.Publish("narrow", Stream.Null), "event variance cannot widen registration");
+        Equal(10, charges, "unrelated calls have no effect");
+        Equal(1, Interop.Publish<string>("narrow", null!), "compatible null still delivered");
     }
 
     private static void TopologicalSortForFeaturesModulesAndPhases()

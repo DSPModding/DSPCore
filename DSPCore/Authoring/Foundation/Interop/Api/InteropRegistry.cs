@@ -164,6 +164,10 @@ public sealed class InteropRegistry
         return commands.ContainsKey(commandId.Trim());
     }
 
+    private static bool Accepts<T>(Type declared, T argument) =>
+        declared == typeof(T) || declared.IsAssignableFrom(typeof(T)) ||
+        (argument != null && declared.IsInstanceOfType(argument));
+
     /// <summary>
     /// 尝试调用带参数和返回值的跨模组命名命令。
     /// Tries to invoke a cross-mod named command with an argument and a return value.
@@ -178,7 +182,7 @@ public sealed class InteropRegistry
     {
         result = default!;
         if (!TryGetCommand(commandId, out var entry) || entry.ReturnType == typeof(void) ||
-            !typeof(TResult).IsAssignableFrom(entry.ReturnType))
+            !typeof(TResult).IsAssignableFrom(entry.ReturnType) || !Accepts(entry.ArgType, arg))
         {
             return false;
         }
@@ -191,8 +195,7 @@ public sealed class InteropRegistry
                 return true;
             }
 
-            if (entry.ArgType != typeof(void) &&
-                (arg == null ? !entry.ArgType.IsValueType || Nullable.GetUnderlyingType(entry.ArgType) != null : entry.ArgType.IsInstanceOfType(arg)))
+            if (entry.ArgType != typeof(void))
             {
                 var raw = entry.Handler.DynamicInvoke(arg);
                 if (raw is TResult castResult)
@@ -228,7 +231,7 @@ public sealed class InteropRegistry
     /// <returns>命令存在且成功执行时返回 true。Returns true when the command exists and succeeds.</returns>
     public bool TryInvoke<TArg>(string commandId, TArg arg)
     {
-        if (!TryGetCommand(commandId, out var entry) || entry.ReturnType != typeof(void))
+        if (!TryGetCommand(commandId, out var entry) || entry.ReturnType != typeof(void) || !Accepts(entry.ArgType, arg))
         {
             return false;
         }
@@ -241,8 +244,7 @@ public sealed class InteropRegistry
                 return true;
             }
 
-            if (entry.ArgType != typeof(void) &&
-                (arg == null ? !entry.ArgType.IsValueType || Nullable.GetUnderlyingType(entry.ArgType) != null : entry.ArgType.IsInstanceOfType(arg)))
+            if (entry.ArgType != typeof(void))
             {
                 entry.Handler.DynamicInvoke(arg);
                 return true;
@@ -379,6 +381,7 @@ public sealed class InteropRegistry
             var entry = snapshot[i];
             try
             {
+                if (entry.PayloadType != typeof(void) && !Accepts(entry.PayloadType, payload)) continue;
                 if (entry.Handler is Action<TPayload> typed)
                 {
                     typed(payload);
@@ -389,8 +392,7 @@ public sealed class InteropRegistry
                     parameterless();
                     delivered++;
                 }
-                else if (entry.PayloadType != typeof(void) &&
-                         (payload == null ? !entry.PayloadType.IsValueType || Nullable.GetUnderlyingType(entry.PayloadType) != null : entry.PayloadType.IsInstanceOfType(payload)))
+                else if (entry.PayloadType != typeof(void))
                 {
                     entry.Handler.DynamicInvoke(payload);
                     delivered++;

@@ -25,12 +25,13 @@ public sealed class HostRequestStream
     public bool Dispatch(byte[] payload, MultiplayerPacketContext context, long room, int maxLength, Action<BinaryReader, ushort> handle)
     {
         if (handle == null) throw new ArgumentNullException(nameof(handle));
-        if (payload == null || payload.Length < 16 || payload.Length > maxLength) return false;
+        if (context == null || payload == null || payload.Length < 16 || payload.Length > maxLength) return false;
         var session = Multiplayer.Session;
         ushort player = context.SenderPlayerId;
         if (!session.IsActive || !session.IsHost || context.IsLocalEcho || context.SenderIsHost || room == 0
             || player == 0 || player == session.LocalPlayerId) return false;
         var players = session.Players;
+        if (players == null) return false;
         if (players.Count > 0)
         {
             int i = 0;
