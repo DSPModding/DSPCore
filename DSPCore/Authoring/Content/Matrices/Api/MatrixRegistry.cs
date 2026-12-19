@@ -194,11 +194,13 @@ internal sealed class MatrixRegistry
         {
             int item = techItems![i];
             int points = itemPoints != null && i < itemPoints.Length ? itemPoints[i] : 0;
-            int amount = checked((int)(hashNeeded * points / 3600));
+            // IDCNT stores an Int32. Bound the hash before multiplying even for very high tech levels.
+            int amount = points <= 0 || hashNeeded <= 0 ? 0 : hashNeeded > int.MaxValue * 3600L / points
+                ? int.MaxValue : (int)(hashNeeded * points / 3600);
             if (indexByItemId.TryGetValue(item, out int index) && index >= VanillaCount
                 && equivalents.TryGetValue(item, out List<KeyValuePair<int, int>>? list) && list.Count > 0)
             {
-                for (int k = 0; k < list.Count; k++) Accumulate(idList, countList, list[k].Key, amount * list[k].Value);
+                for (int k = 0; k < list.Count; k++) Accumulate(idList, countList, list[k].Key, (long)amount * list[k].Value);
                 continue;
             }
             Accumulate(idList, countList, item, amount);
@@ -209,15 +211,15 @@ internal sealed class MatrixRegistry
         return true;
     }
 
-    private static void Accumulate(List<int> ids, List<int> counts, int itemId, int amount)
+    private static void Accumulate(List<int> ids, List<int> counts, int itemId, long amount)
     {
         for (int i = 0; i < ids.Count; i++)
         {
             if (ids[i] != itemId) continue;
-            counts[i] += amount;
+            counts[i] = (int)Math.Min(int.MaxValue, counts[i] + amount);
             return;
         }
         ids.Add(itemId);
-        counts.Add(amount);
+        counts.Add((int)Math.Min(int.MaxValue, amount));
     }
 }

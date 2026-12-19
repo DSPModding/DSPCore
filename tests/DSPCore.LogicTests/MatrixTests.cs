@@ -74,6 +74,9 @@ internal static partial class Program
         MatrixCheck(overrideIds[1] == 6002 && overrideCounts[1] == 7200, "second equivalent base matrix receives ratio count");
         MatrixCheck(overrideIds[2] == 6280 && overrideCounts[2] == 3600, "custom matrix without equivalents keeps itself");
 
+        Matrices.Registry.TryBuildPropertyOverrideItems(techItems, itemPoints, long.MaxValue, out _, out overrideCounts);
+        Equal(int.MaxValue, overrideCounts[0], "large hashes and combined metadata ratios saturate without wrapping");
+
         // 效果立方槽位在超出立方数量时回退到元数据等价基础矩阵。
         MatrixCheck(Matrices.Registry.EffectCubeIndex(6278, 6001, 6) == 0, "effect cube index falls back to equivalent base slot");
         MatrixCheck(Matrices.Registry.EffectCubeIndex(6280, 6001, 6) == 0, "effect cube index clamps when no equivalent fits");
