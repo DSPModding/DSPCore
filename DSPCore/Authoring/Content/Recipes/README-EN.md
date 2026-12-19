@@ -2,6 +2,8 @@
 
 Recipes is the recipe proto registration entry point. It only represents the author-facing capability of registering `RecipeProto`; phase timing is owned by DataPhases, and LDB insertion/cache rebuilds are handled by `Systems/Content/ProtoPipeline/`.
 
+Sorters can retrieve ammunition for the seventh and later recipe ingredients from ejectors and silos. Vanilla filters, spray-point splitting and stock thresholds still apply: more than five units in an ejector or more than one in a silo.
+
 ## What This Block Gives You
 
 - When you already have a `RecipeProto`, configure `GridIndex`, bind an icon, and register it directly on the object; normal paths, embedded PNGs, and AssetBundle icons all have object-centric entries.

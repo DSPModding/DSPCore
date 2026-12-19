@@ -370,6 +370,43 @@ internal static class RecipeSlotRuntimePatches
         return false;
     }
 
+    [HarmonyTranspiler]
+    [HarmonyPatch(typeof(PlanetFactory), nameof(PlanetFactory.PickFrom),
+        new[] { typeof(int), typeof(int), typeof(int), typeof(int[]), typeof(byte), typeof(byte) },
+        new[] { ArgumentType.Normal, ArgumentType.Normal, ArgumentType.Normal, ArgumentType.Normal, ArgumentType.Out, ArgumentType.Out })]
+    private static IEnumerable<CodeInstruction> PickFromIntTranspiler(IEnumerable<CodeInstruction> instructions) => ExtendBulletNeeds(instructions);
+
+    [HarmonyTranspiler]
+    [HarmonyPatch(typeof(PlanetFactory), nameof(PlanetFactory.PickFrom),
+        new[] { typeof(uint), typeof(int), typeof(int), typeof(int[]), typeof(byte), typeof(byte) },
+        new[] { ArgumentType.Normal, ArgumentType.Normal, ArgumentType.Normal, ArgumentType.Normal, ArgumentType.Out, ArgumentType.Out })]
+    private static IEnumerable<CodeInstruction> PickFromUIntTranspiler(IEnumerable<CodeInstruction> instructions) => ExtendBulletNeeds(instructions);
+
+    private static IEnumerable<CodeInstruction> ExtendBulletNeeds(IEnumerable<CodeInstruction> instructions)
+    {
+        var code = new List<CodeInstruction>(instructions);
+        var tail = AccessTools.Method(typeof(RecipeSlotRuntime), nameof(RecipeSlotRuntime.MatchesBulletNeedTail));
+        int sites = 0;
+        // 仅扩展弹射器和发射井最后一次比较，保留原版锁、库存门槛、过滤及增产点分摊。
+        for (int i = 1; i + 10 < code.Count; i++)
+        {
+            if (!code[i - 1].IsLdarg(4) || code[i].opcode != OpCodes.Ldc_I4_5 || code[i + 1].opcode != OpCodes.Ldelem_I4 ||
+                code[i + 2].opcode != OpCodes.Ldloc_S || (code[i + 3].opcode != OpCodes.Bne_Un && code[i + 3].opcode != OpCodes.Bne_Un_S) ||
+                code[i + 10].operand is not MethodInfo take || take.Name != nameof(EjectorComponent.TakeOneBulletUnsafe) ||
+                (take.DeclaringType != typeof(EjectorComponent) && take.DeclaringType != typeof(SiloComponent))) continue;
+            code[i].opcode = code[i + 2].opcode;
+            code[i].operand = code[i + 2].operand;
+            code[i + 1].opcode = OpCodes.Call;
+            code[i + 1].operand = tail;
+            code[i + 2].opcode = OpCodes.Nop;
+            code[i + 2].operand = null;
+            code[i + 3].opcode = OpCodes.Brfalse;
+            sites++;
+        }
+        if (sites != 2) throw new InvalidOperationException($"Expected two PickFrom bullet checks, found {sites}.");
+        return code;
+    }
+
     [HarmonyPrefix]
     [HarmonyPatch(typeof(PlanetFactory), nameof(PlanetFactory.PickFrom),
         new[] { typeof(int), typeof(int), typeof(int), typeof(int[]), typeof(byte), typeof(byte) },

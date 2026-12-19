@@ -40,6 +40,13 @@ internal static class RecipeSlotRuntime
         return -1;
     }
 
+    internal static bool MatchesBulletNeedTail(int[] needs, int bulletId)
+    {
+        for (int i = VanillaNeedSlots - 1; i < needs.Length; i++)
+            if (needs[i] == bulletId) return true;
+        return false;
+    }
+
     internal static int HasNeedFromSlot5(int[]? needs)
     {
         if (needs == null || needs.Length <= 5) return 0;

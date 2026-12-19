@@ -423,6 +423,24 @@ foreach ($spec in $simulation) {
 }
 # Harmony rebuilds the method from its original instructions when another patch is installed.
 $slots = $runtime.GetType('DSPCore.RecipeSlotRuntimePatches',$true)
+foreach ($kind in @('Int','UInt')) {
+    $pick = @([PlanetFactory].GetMethods() | Where-Object { $_.Name -eq 'PickFrom' -and $_.GetParameters()[0].ParameterType.Name -eq "${kind}32" })
+    if ($pick.Count -ne 1) { throw "Missing $kind PickFrom overload" }
+    $inputIL = $read.Invoke($null,@($pick[0].PSObject.BaseObject,$null))
+    $patch = $slots.GetMethod("PickFrom${kind}Transpiler",$flags)
+    if (!$patch) { throw "PickFrom $kind still tests only six bullet needs" }
+    $outputIL = @($patch.Invoke($null,(,$inputIL)))
+    $sites = @(for ($i = 0; $i -lt $outputIL.Count; $i++) {
+        if ($outputIL[$i].operand.Name -eq 'MatchesBulletNeedTail') { $i }
+    })
+    if ($sites.Count -ne 2) { throw "Unexpected $kind PickFrom bullet sites" }
+    foreach ($site in $sites) {
+        $branch = $outputIL[$site + 2]
+        if ($branch.opcode.Name -notlike 'brfalse*' -or $outputIL[$site + 9].operand.Name -ne 'TakeOneBulletUnsafe' -or
+            !$outputIL[$site + 14].labels.Contains($branch.operand)) { throw "Broken $kind PickFrom bullet branch at $site" }
+    }
+    Write-Output "[PASS] PickFrom $kind extends both bullet checks and preserves failure targets"
+}
 $click = [UILabWindow].GetMethod('OnItemButtonClick',[Reflection.BindingFlags]'NonPublic,Instance')
 $clickIL = $read.Invoke($null,@($click,$null))
 $matrixReads = @($clickIL | Where-Object { $_.operand.Name -eq 'matrixProtos' }).Count

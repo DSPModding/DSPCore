@@ -31,6 +31,13 @@ internal static partial class Program
         Equal(-1, RecipeSlotRuntime.IndexOfNeed(needs, 9999), "missing item returns -1");
         Equal(1, RecipeSlotRuntime.HasNeedFromSlot5(needs), "slot 7 triggers HasNeedFromSlot5 when 0..5 are zero");
 
+        int[] bulletNeeds = { 101, 0, 0, 0, 0, 106, 107, 108 };
+        True(RecipeSlotRuntime.MatchesBulletNeedTail(bulletNeeds, 106), "last vanilla bullet slot");
+        True(RecipeSlotRuntime.MatchesBulletNeedTail(bulletNeeds, 107), "seventh bullet slot");
+        True(RecipeSlotRuntime.MatchesBulletNeedTail(bulletNeeds, 108), "last extended bullet slot");
+        False(RecipeSlotRuntime.MatchesBulletNeedTail(bulletNeeds, 109), "unrequested ammo remains in source");
+        False(RecipeSlotRuntime.MatchesBulletNeedTail(bulletNeeds[..6], 107), "vanilla six-slot rejection");
+
         var allZero = new int[10];
         Equal(0, RecipeSlotRuntime.HasNeedFromSlot5(allZero), "all-zero returns 0");
         var onlySlot5 = new[] { 0, 0, 0, 0, 0, 1006 };
