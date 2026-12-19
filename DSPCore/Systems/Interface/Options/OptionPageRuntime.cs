@@ -720,7 +720,7 @@ internal static class OptionPageRuntime
                 return;
             }
 
-            if (Option.Kind == OptionValueKind.Enum && Option.Choices is { Length: > 0 } choices)
+            if (Option.Kind == OptionValueKind.Enum && OptionRuntime.HasChoices(Option))
             {
                 var current = GetPendingValue(Option);
                 var selected = OptionRuntime.FindChoiceIndex(Option, current);
@@ -729,6 +729,7 @@ internal static class OptionPageRuntime
                     selected = Math.Max(0, OptionRuntime.FindChoiceIndex(Option, Option.DefaultValue));
                 }
 
+                var choiceCount = OptionRuntime.ResolveChoiceCount(Option);
                 var combo = UiComboBox.CreateComboBox(controlX, middleY, parent)
                     .WithItems(OptionRuntime.ResolveChoiceLabels(Option))
                     .WithIndex(selected)
@@ -739,9 +740,9 @@ internal static class OptionPageRuntime
                 {
                     combo.WithOnSelChanged(index =>
                     {
-                        if (index >= 0 && index < choices.Length)
+                        if ((uint)index < (uint)choiceCount)
                         {
-                            SetPendingValue(Option, choices[index]);
+                            SetPendingValue(Option, OptionRuntime.ResolveChoiceValue(Option, index));
                         }
                     });
                 }
@@ -776,10 +777,7 @@ internal static class OptionPageRuntime
 
         private void BuildRange(RectTransform parent, float controlX, float middleY, bool editable)
         {
-            var minimum = Option.Minimum.GetValueOrDefault();
-            var maximum = Option.Maximum.GetValueOrDefault();
-            if (!IsFinite(minimum)) minimum = 0f;
-            if (!IsFinite(maximum) || maximum < minimum) maximum = minimum;
+            NormalizeRangeBounds(Option.Minimum.GetValueOrDefault(), Option.Maximum.GetValueOrDefault(), out var minimum, out var maximum);
             var value = ReadRangeValue(Option, minimum, maximum);
             var fallbackFormat = Option.Kind == OptionValueKind.IntRange ? "F0" : "0.###";
             var labelFormat = OptionRuntime.ResolveFormat(Option, fallbackFormat);
@@ -907,8 +905,15 @@ internal static class OptionPageRuntime
         return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) && IsFinite(parsed);
     }
 
-    private static float ReadRangeValue(OptionDescriptor option, float minimum, float maximum)
+    private static void NormalizeRangeBounds(float minimum, float maximum, out float safeMinimum, out float safeMaximum)
     {
+        safeMinimum = IsFinite(minimum) ? minimum : 0f;
+        safeMaximum = IsFinite(maximum) && maximum >= safeMinimum ? maximum : safeMinimum;
+    }
+
+    private static float ReadRangeValue(OptionDescriptor option, float inputMinimum, float inputMaximum)
+    {
+        NormalizeRangeBounds(inputMinimum, inputMaximum, out var minimum, out var maximum);
         var text = GetPendingValue(option);
         if (!TryParseFiniteFloat(text))
         {
@@ -926,8 +931,9 @@ internal static class OptionPageRuntime
         return Math.Min(maximum, Math.Max(minimum, IsFinite(value) ? value : minimum));
     }
 
-    private static float ApplyStep(float value, float step, float minimum, float maximum)
+    private static float ApplyStep(float value, float step, float inputMinimum, float inputMaximum)
     {
+        NormalizeRangeBounds(inputMinimum, inputMaximum, out var minimum, out var maximum);
         if (!IsFinite(value)) value = minimum;
         if (IsFinite(step) && step > 0f)
         {

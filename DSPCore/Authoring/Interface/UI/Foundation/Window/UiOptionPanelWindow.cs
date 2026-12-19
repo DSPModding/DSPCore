@@ -262,10 +262,10 @@ public class UiOptionPanelWindow : UiWindow
             cb.SetEnable(editable);
             cb.OnChecked += () => Commit(cb.Checked.ToString());
         }
-        else if (option.Kind == OptionValueKind.Enum && option.Choices is { Length: > 0 } choices)
+        else if (option.Kind == OptionValueKind.Enum && OptionRuntime.HasChoices(option))
         {
-            int selected = Array.FindIndex(choices, c => c.Equals(currentRaw, StringComparison.OrdinalIgnoreCase));
-            if (selected < 0) selected = Math.Max(0, Array.FindIndex(choices, c => c.Equals(option.DefaultValue, StringComparison.OrdinalIgnoreCase)));
+            int selected = OptionRuntime.FindChoiceIndex(option, currentRaw);
+            if (selected < 0) selected = Math.Max(0, OptionRuntime.FindChoiceIndex(option, option.DefaultValue));
             UiComboBox.CreateComboBox(controlX, middleY, parent)
                 .WithItems(OptionRuntime.ResolveChoiceLabels(option))
                 .WithIndex(selected)
@@ -273,7 +273,7 @@ public class UiOptionPanelWindow : UiWindow
                 .WithFontSize(UiPageLayout.BodyFontSize)
                 .WithOnSelChanged(idx =>
                 {
-                    if (idx >= 0 && idx < choices.Length) Commit(choices[idx]);
+                    if ((uint)idx < (uint)OptionRuntime.ResolveChoiceCount(option)) Commit(OptionRuntime.ResolveChoiceValue(option, idx));
                 }).SetEditable(editable);
         }
         else if ((option.Kind == OptionValueKind.IntRange || option.Kind == OptionValueKind.FloatRange || option.Kind == OptionValueKind.DoubleRange)

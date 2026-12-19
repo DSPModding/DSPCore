@@ -109,7 +109,7 @@ public class UiComboBox : MonoBehaviour {
     public UiComboBox WithOptionEntry(OptionEntry<string> option) {
         if (option == null) throw new ArgumentNullException(nameof(option));
         if (!Options.TryGetOption(option.OwnerModGuid, option.Section, option.Key, out var descriptor)
-            || descriptor.Choices is not { Length: > 0 })
+            || !OptionRuntime.HasChoices(descriptor))
             throw new ArgumentException("Bind a string choice with BindChoice first.", nameof(option));
         UnbindAll();
         SetItems(OptionRuntime.ResolveChoiceLabels(descriptor));
@@ -124,16 +124,16 @@ public class UiComboBox : MonoBehaviour {
         Sync(option.Value);
         RefreshPresentation();
         _selChanged = index => {
-            var current = descriptor != null ? descriptor.Choices : null;
-            if (current != null && (uint)index < (uint)current.Length && OptionRuntime.IsEditable(descriptor) && option.Value != current[index])
-                option.Value = current[index];
+            if (descriptor == null || (uint)index >= (uint)OptionRuntime.ResolveChoiceCount(descriptor) || !OptionRuntime.IsEditable(descriptor)) return;
+            var next = OptionRuntime.ResolveChoiceValue(descriptor, index);
+            if (option.Value != next) option.Value = next;
         };
         OnSelChanged += _selChanged;
         option.Changed += Sync;
         Action<string, string, string> onPresentation = (owner, section, key) => {
             if (owner != option.OwnerModGuid || section != option.Section || key != option.Key) return;
             if (!Options.TryGetOption(option.OwnerModGuid, option.Section, option.Key, out var updated)
-                || updated.Choices is not { Length: > 0 })
+                || !OptionRuntime.HasChoices(updated))
                 return;
             descriptor = updated;
             SetItems(OptionRuntime.ResolveChoiceLabels(descriptor));

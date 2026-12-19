@@ -139,6 +139,8 @@ rate.DisplayName = "Processing ratio";
 
 A translated option description key is resolved in the current language when bound to `.cfg`, falling back to the raw key when no translation exists. The vanilla settings page and `UiOptionPanelWindow` measure wrapped tooltip lines so long hints do not overlap the following row. `Float` / `Double` writes reject `NaN`, `Infinity`, and `-Infinity`; invalid input fields revert to the current value, and slider step correction does not commit twice on synchronous reentry. `OptionEntry<T>.Changed` isolates each subscriber exception so one failing handler does not block other subscribers or cache updates.
 
+The `Enum` dropdown recognizes both `Choices` and `ChoiceOptions`: a descriptor with only `ChoiceOptions` still renders a dropdown, and when both arrays exist the same index selects both the displayed label and the raw value written back. An invalid numeric `Format` falls back to the default format instead of interrupting tab switches for every mod's settings page; range sliders normalize non-finite bounds to a finite range, and invalid input or steps never write `NaN` or `Infinity`.
+
 
 ## Boundaries
 

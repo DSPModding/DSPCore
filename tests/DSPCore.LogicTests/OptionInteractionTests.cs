@@ -11,6 +11,8 @@ internal static partial class Program
         OptionNonFiniteWritesRejected();
         OptionPresentationNotifications();
         OptionConfigDescriptionAndTooltipMeasure();
+        var malformed = new OptionDescriptor("ui", "bad-format", "1", "") { Format = "Q" };
+        Equal("1.25", OptionRuntime.FormatNumber(malformed, 1.25f, "0.##"), "invalid format does not block the settings page");
     }
 
     private static void OptionChangedSubscribersIsolated()

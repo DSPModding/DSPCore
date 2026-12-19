@@ -1,3 +1,5 @@
+using UnityEngine;
+
 namespace DSPCore;
 
 /// <summary>
@@ -25,6 +27,35 @@ internal static class MultiProductLayout
     public static int ExtraSlotCount(int resultCount)
     {
         return resultCount > VanillaResultSlots ? resultCount - VanillaResultSlots : 0;
+    }
+
+    internal enum ReplicatorCountOrigin
+    {
+        Separate,
+        IconClone,
+        ButtonClone
+    }
+
+    // 模板层级必须用原始模板判断，不能拿克隆出的按钮节点与原数量模板比较。
+    internal static ReplicatorCountOrigin ResolveReplicatorCountOrigin(
+        Transform countTemplate,
+        Transform iconTemplate,
+        Transform? buttonTemplate,
+        bool hasDistinctButtonClone)
+    {
+        if (IsDescendantOf(countTemplate, iconTemplate)) return ReplicatorCountOrigin.IconClone;
+        if (hasDistinctButtonClone && IsDescendantOf(countTemplate, buttonTemplate)) return ReplicatorCountOrigin.ButtonClone;
+        return ReplicatorCountOrigin.Separate;
+    }
+
+    private static bool IsDescendantOf(Transform? node, Transform? ancestor)
+    {
+        if (node == null || ancestor == null) return false;
+        for (var current = node; current != null; current = current.parent)
+        {
+            if (ReferenceEquals(current, ancestor)) return true;
+        }
+        return false;
     }
 
     // Replicator tree: products spread around zero at 64 px spacing once results exceed two.

@@ -16,6 +16,7 @@ The runtime only expands product slots and container sizes in vanilla UI. It doe
 
 - Recipes with one or two results keep the vanilla layout and create no extra slots.
 - Recipes with more than two results clone the vanilla slot templates on demand and fill each product's icon, count, tooltip, and progress.
+- When a replicator extra slot clones the vanilla button template and the original count text sits under that button template, the slot reuses the count text inside the cloned button instead of cloning a second copy under the original button.
 - Assembler extra slots reuse the vanilla progress ratios: main progress is `time / timeSpend`, extra progress is `extraTime / extraTimeSpend`, both clamped to zero through one.
 - Assembler extra slots are clickable only while stored items exist. A click first checks the hand item; a non-empty hand shows the vanilla "cannot place items manually" popup and stops.
 - A take-out click calls the vanilla `Player.TryAddItemToPackage(itemId, count, 0, false, 0, false)`. Vanilla moves overflow that does not fit the package into the delivery package or hand, and the return value only reports how much reached the package. The slot stack is therefore cleared as a whole, and the return value only decides whether `UIItemup.Up` is called.

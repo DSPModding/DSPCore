@@ -870,6 +870,7 @@ internal static class MultiProductRuntime
         var window = state.Window;
         var iconTemplate = window.treeMainIcon1;
         var countTemplate = window.treeMainCountText1;
+        var buttonTemplate = window.treeMainButton1;
         if (iconTemplate == null || countTemplate == null)
         {
             return null;
@@ -890,7 +891,6 @@ internal static class MultiProductRuntime
         }
         else
         {
-            var buttonTemplate = window.treeMainButton1;
             if (buttonTemplate != null)
             {
                 var buttonGo = UnityEngine.Object.Instantiate(buttonTemplate.gameObject, buttonTemplate.transform.parent);
@@ -901,13 +901,19 @@ internal static class MultiProductRuntime
             }
         }
 
-        if (countTemplate.transform.IsChildOf(iconTemplate.transform))
+        var hasDistinctButtonClone = slot.ButtonRoot != null && !ReferenceEquals(slot.ButtonRoot, iconGo);
+        var countOrigin = MultiProductLayout.ResolveReplicatorCountOrigin(
+            countTemplate.transform,
+            iconTemplate.transform,
+            buttonTemplate != null ? buttonTemplate.transform : null,
+            hasDistinctButtonClone);
+        if (countOrigin == MultiProductLayout.ReplicatorCountOrigin.IconClone)
         {
             slot.Count = ResolveClonedText(iconGo, countTemplate);
             slot.CountRoot = slot.Count != null ? slot.Count.gameObject : null;
             slot.CountFollowsIcon = true;
         }
-        else if (slot.ButtonRoot != null && !ReferenceEquals(slot.ButtonRoot, iconGo) && countTemplate.transform.IsChildOf(slot.ButtonRoot.transform))
+        else if (countOrigin == MultiProductLayout.ReplicatorCountOrigin.ButtonClone && slot.ButtonRoot != null)
         {
             slot.Count = ResolveClonedText(slot.ButtonRoot, countTemplate);
             slot.CountRoot = slot.Count != null ? slot.Count.gameObject : null;
