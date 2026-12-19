@@ -106,10 +106,13 @@ internal static partial class Program
             True(Multiplayer.OffPlanetLoadRequest(Request) && Multiplayer.OffPlanetLoadFinished(Finished), "unsubscribe");
             GameMain.data = new GameData { galaxy = new GalaxyData() };
             GameMain.localPlanet = new PlanetData { id = 12, factory = new PlanetFactory() };
-            Multiplayer.ImportPlanetData("a", 12, [6]);
-            Equal("12/6", events[^1], "factory already loaded");
             int count = events.Count;
+            Multiplayer.ImportPlanetData("a", 12, [6]);
+            Equal(count, events.Count, "factory allocation does not finish deserialization");
             Multiplayer.NotifyPlanetLoadFinished(12);
+            Equal("12/6", events[^1], "only the latest packet applies at factory readiness");
+            Multiplayer.NotifyPlanetLoadFinished(12);
+            Equal(++count, events.Count, "duplicate finish cannot replay the packet");
             Multiplayer.NotifyPlanetLoadRequest(13);
             Multiplayer.ImportPlanetData("a", 13, [7]);
             Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);

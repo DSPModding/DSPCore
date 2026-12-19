@@ -101,7 +101,7 @@ if (Multiplayer.TryExportPlanetData("com.example.planet-state", planetId, out by
 
 用 `Multiplayer.Write` 和 `Read` 编解码负载。`SendPacket`、`SendHostRelay`、`SendPacketToPlayer` 和 `SendPacketToOthers` 都能接收写入回调。`RegisterHostRelay` 的双参数回调可以读取负载和发送方信息。
 
-`RegisterPlanetData` 默认手动请求。传入 `autoSyncOnPlanetLoad: true` 后，客户端开始加载星球时会自动请求该项数据。工厂就绪前，同一星球和请求 ID 只保留最后一次响应。加载完成时，DSPCore 先应用暂存数据，再通知 `OnPlanetLoadFinished` 订阅者。工厂已加载或当前没有加载请求时会立即导入。退出游戏或会话会清空暂存数据。
+`RegisterPlanetData` 默认手动请求。传入 `autoSyncOnPlanetLoad: true` 后，客户端开始加载星球时会自动请求该项数据。工厂就绪前，同一星球和请求 ID 只保留最后一次响应。加载完成时，DSPCore 先应用暂存数据，再通知 `OnPlanetLoadFinished` 订阅者。加载期间即使工厂对象已创建，也要等到加载完成通知才导入。当前没有加载请求时立即导入。退出游戏或会话会清空暂存数据。
 
 用 `OnPlanetLoadRequest` 和 `OnPlanetLoadFinished` 订阅加载事件，卸载时向对应的 `Off` 方法传入原委托。见[联机示例](Examples/SoftPacketExample.cs)。
 

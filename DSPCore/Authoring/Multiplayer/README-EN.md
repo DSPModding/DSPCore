@@ -99,7 +99,7 @@ Both peers need the same registrations and exact versions by default. A custom `
 
 Use `Multiplayer.Write` and `Read` for binary payloads. `SendPacket`, `SendHostRelay`, `SendPacketToPlayer` and `SendPacketToOthers` also accept a writer callback. The two-argument host relay handler receives the payload and sender context.
 
-Pass `autoSyncOnPlanetLoad: true` to `RegisterPlanetData` to request data when the client starts loading a planet. Until the factory is ready, only the latest response for each request ID and planet is kept. Completion drains it before `OnPlanetLoadFinished` handlers run. An already loaded factory, a response outside a load, or the default manual mode imports immediately. Session end and game teardown discard pending data. Subscribe with `OnPlanetLoadRequest` and `OnPlanetLoadFinished`, then remove the same delegates with the matching `Off` methods. See [SoftPacketExample.cs](Examples/SoftPacketExample.cs).
+Pass `autoSyncOnPlanetLoad: true` to `RegisterPlanetData` to request data when the client starts loading a planet. Until the factory is ready, only the latest response for each request ID and planet is kept. Completion drains it before `OnPlanetLoadFinished` handlers run. Allocating a factory does not end buffering. Responses outside a load and manual registrations import immediately. Session end and game teardown discard pending data. Subscribe with `OnPlanetLoadRequest` and `OnPlanetLoadFinished`, then remove the same delegates with the matching `Off` methods. See [SoftPacketExample.cs](Examples/SoftPacketExample.cs).
 
 ## State-change relays, deferred join import, and player state queries
 

@@ -240,12 +240,9 @@ internal static class MultiplayerRuntime
             {
                 if (Loading.TryGetValue(planetId, out var pending))
                 {
-                    if (GameMain.data?.galaxy?.PlanetById(planetId)?.factory == null)
-                    {
-                        pending[requestId] = payload;
-                        return true;
-                    }
-                    pending.Remove(requestId);
+                    // Nebula allocates the factory before deserializing its pools.
+                    pending[requestId] = payload;
+                    return true;
                 }
             }
         }
