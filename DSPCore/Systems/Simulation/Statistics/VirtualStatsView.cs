@@ -312,7 +312,7 @@ internal static class VirtualStatsView
             if (filter != 0 && filter != entry.Id && filter != (entry.Source.StarIndex + 1) * 100) continue;
             var callback = cycle == UIReferenceSpeedTip.EItemCycle.Production ? entry.Source.GetReferenceSpeed : entry.Source.GetConsumeReferenceSpeed;
             float value;
-            try { value = (float)(callback?.Invoke(item) ?? 0); }
+            try { value = VirtualStatsRuntime.SanitizeReferenceSpeed(callback?.Invoke(item) ?? 0); }
             catch (Exception ex)
             {
                 DspCore.Errors.ReportException(entry.Source.OwnerModGuid, ex);

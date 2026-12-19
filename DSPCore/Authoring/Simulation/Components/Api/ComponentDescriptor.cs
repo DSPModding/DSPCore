@@ -26,6 +26,26 @@ public sealed class ComponentDescriptor
         int? modelIndex = null,
         Func<PrefabDesc, bool>? predicate = null)
     {
+        if (string.IsNullOrWhiteSpace(componentId))
+        {
+            throw new ArgumentException("Component id cannot be empty.", nameof(componentId));
+        }
+
+        if (string.IsNullOrWhiteSpace(ownerModGuid))
+        {
+            throw new ArgumentException("Component owner mod GUID cannot be empty.", nameof(ownerModGuid));
+        }
+
+        if (factory == null)
+        {
+            throw new ArgumentException("Component factory cannot be null.", nameof(factory));
+        }
+
+        if (!itemId.HasValue && !modelIndex.HasValue && predicate == null)
+        {
+            throw new ArgumentException("Component descriptors require at least one match condition: item id, model index, or predicate.");
+        }
+
         ComponentId = componentId;
         OwnerModGuid = ownerModGuid;
         Factory = factory;
@@ -85,16 +105,43 @@ public sealed class ComponentDescriptor
             return false;
         }
 
-        if (ItemId.HasValue && factory.entityPool[entityId].protoId != ItemId.Value)
+        var hasCondition = false;
+        if (ItemId.HasValue)
         {
-            return false;
+            if (factory == null || factory.entityPool == null)
+            {
+                return false;
+            }
+
+            if ((uint)entityId >= (uint)factory.entityPool.Length ||
+                factory.entityPool[entityId].protoId != ItemId.Value)
+            {
+                return false;
+            }
+
+            hasCondition = true;
         }
 
-        if (ModelIndex.HasValue && desc.modelIndex != ModelIndex.Value)
+        if (ModelIndex.HasValue)
         {
-            return false;
+            if (desc.modelIndex != ModelIndex.Value)
+            {
+                return false;
+            }
+
+            hasCondition = true;
         }
 
-        return Predicate?.Invoke(desc) ?? true;
+        if (Predicate != null)
+        {
+            if (!Predicate(desc))
+            {
+                return false;
+            }
+
+            hasCondition = true;
+        }
+
+        return hasCondition;
     }
 }

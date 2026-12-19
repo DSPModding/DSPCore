@@ -16,19 +16,41 @@ public sealed class PlanetSystemRegistry
     internal bool IsEmpty => snapshot.Length == 0;
 
     /// <summary>
-    /// 注册或替换一个星球系统描述。
-    /// Registers or replaces a planet system descriptor.
+    /// 注册或替换同一模组的星球系统描述；系统 ID 被其他模组占用时抛出异常。
+    /// Registers or replaces a planet system descriptor for the same owner; throws when another mod already owns the system ID.
     /// </summary>
     /// <param name="descriptor">系统描述。System descriptor.</param>
     public void Register(PlanetSystemDescriptor descriptor)
     {
+        if (descriptor == null)
+        {
+            throw new ArgumentNullException(nameof(descriptor));
+        }
+
         if (string.IsNullOrWhiteSpace(descriptor.SystemId))
         {
             throw new ArgumentException("System id cannot be empty.", nameof(descriptor));
         }
 
+        if (string.IsNullOrWhiteSpace(descriptor.OwnerModGuid))
+        {
+            throw new ArgumentException("System owner mod GUID cannot be empty.", nameof(descriptor));
+        }
+
+        if (descriptor.Factory == null)
+        {
+            throw new ArgumentException("System factory cannot be null.", nameof(descriptor));
+        }
+
         lock (syncRoot)
         {
+            if (descriptors.TryGetValue(descriptor.SystemId, out var existing) &&
+                !string.Equals(existing.OwnerModGuid, descriptor.OwnerModGuid, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"Planet system '{descriptor.SystemId}' belongs to '{existing.OwnerModGuid}', not '{descriptor.OwnerModGuid}'.");
+            }
+
             descriptors[descriptor.SystemId] = descriptor;
             var next = new PlanetSystemDescriptor[descriptors.Count];
             descriptors.Values.CopyTo(next, 0);
@@ -37,14 +59,20 @@ public sealed class PlanetSystemRegistry
     }
 
     /// <summary>
-    /// 尝试读取系统描述。
-    /// Tries to get a system descriptor.
+    /// 尝试读取系统描述；空 ID 返回 false。
+    /// Tries to get a system descriptor; returns false for an empty ID.
     /// </summary>
     /// <param name="systemId">系统 ID。System ID.</param>
     /// <param name="descriptor">系统描述。System descriptor.</param>
     /// <returns>找到时返回 true。Returns true when found.</returns>
     public bool TryGet(string systemId, out PlanetSystemDescriptor descriptor)
     {
+        descriptor = null!;
+        if (string.IsNullOrWhiteSpace(systemId))
+        {
+            return false;
+        }
+
         lock (syncRoot)
         {
             var found = descriptors.TryGetValue(systemId, out var value);

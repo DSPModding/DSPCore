@@ -19,6 +19,8 @@ internal static class LocalizationRuntime
     private static readonly System.Reflection.FieldInfo? CurrentStringsField = AccessTools.Field(typeof(Localization), "currentStrings");
     private static readonly System.Reflection.FieldInfo? CurrentFloatsField = AccessTools.Field(typeof(Localization), "currentFloats");
     private static bool localeOverridesLoaded;
+    private static readonly HashSet<string> dspCoreAddedKeys = new(StringComparer.Ordinal);
+    private static readonly object Sync = new();
 
     internal const string FallbackOptionSection = "Localization";
     internal const string FallbackOptionKey = "FallbackOrder";
@@ -29,6 +31,23 @@ internal static class LocalizationRuntime
     {
         LoadLocaleOverrides();
         InitializeFallbackOption();
+    }
+
+    internal static void ResetForTests()
+    {
+        lock (Sync)
+        {
+            dspCoreAddedKeys.Clear();
+            localeOverridesLoaded = false;
+        }
+    }
+
+    internal static void ResetOwnedKeys()
+    {
+        lock (Sync)
+        {
+            dspCoreAddedKeys.Clear();
+        }
     }
 
     private static void InitializeFallbackOption()
@@ -70,7 +89,7 @@ internal static class LocalizationRuntime
 
         AddKeys();
         var floats = GetFloatsArray();
-        var entries = GetAllLocalizationEntries().ToArray();
+        var entries = GetAllLocalizationEntries();
         for (var i = 0; i < strings.Length && i < languages.Length; i++)
         {
             if (strings[i] == null) continue;
@@ -92,9 +111,16 @@ internal static class LocalizationRuntime
             return;
         }
 
-        foreach (var entry in GetAllLocalizationEntries())
+        var entries = GetAllLocalizationEntries();
+        lock (Sync)
         {
-            if (!namesIndexer.ContainsKey(entry.Key)) namesIndexer.Add(entry.Key, namesIndexer.Count);
+            for (var i = 0; i < entries.Length; i++)
+            {
+                var entry = entries[i];
+                if (entry == null || string.IsNullOrWhiteSpace(entry.Key) || namesIndexer.ContainsKey(entry.Key)) continue;
+                namesIndexer.Add(entry.Key, namesIndexer.Count);
+                dspCoreAddedKeys.Add(entry.Key);
+            }
         }
     }
 
@@ -106,13 +132,14 @@ internal static class LocalizationRuntime
         if (languages == null || strings == null || names == null || (uint)index >= (uint)languages.Length
             || index >= strings.Length || strings[index] == null) return;
 
-        // All loaded languages share namesIndexer. A late key must be safe even in the active language.
+        // 所有已加载语言共用 namesIndexer。原版切回非空语言表时跳过 LoadLanguage，所以晚注册的译文必须刷新全部已加载表。
+        // All loaded languages share namesIndexer; vanilla skips LoadLanguage for non-empty tables, so refresh every loaded table.
         AddKeys();
         var floats = GetFloatsArray();
-        var entries = GetAllLocalizationEntries().ToArray();
+        var entries = GetAllLocalizationEntries();
         for (var i = 0; i < strings.Length && i < languages.Length; i++)
         {
-            if (strings[i] == null || i != index && strings[i].Length >= names.Count) continue;
+            if (strings[i] == null) continue;
             ResizeLanguage(strings, i, names.Count, CurrentStringsField);
             if (floats != null && i < floats.Length && floats[i] != null)
             {
@@ -126,8 +153,9 @@ internal static class LocalizationRuntime
     internal static void SeedLanguage(string[] table, int index)
     {
         var names = GetNamesIndexer();
-        if (names != null && (uint)index < (uint)Localization.Languages.Length)
-            FillSlots(table, names, Localization.Languages[index].lcId, GetAllLocalizationEntries());
+        var languages = Localization.Languages;
+        if (table == null || names == null || languages == null || (uint)index >= (uint)languages.Length) return;
+        FillSlots(table, names, languages[index].lcId, GetAllLocalizationEntries());
     }
 
     private static void FillSlots(string[] table, Dictionary<string, int> names, int language,
@@ -136,8 +164,21 @@ internal static class LocalizationRuntime
         var grouped = new Dictionary<string, Dictionary<int, string>>(StringComparer.Ordinal);
         var owners = new Dictionary<string, string>(StringComparer.Ordinal);
 
+        foreach (var entry in DspCore.Resources.GetLocalizations())
+        {
+            if (entry == null || string.IsNullOrWhiteSpace(entry.Key) || string.IsNullOrWhiteSpace(entry.OwnerModGuid)) continue;
+            owners[entry.Key] = entry.OwnerModGuid.Trim();
+        }
+
+        HashSet<string> ownedKeys;
+        lock (Sync)
+        {
+            ownedKeys = new HashSet<string>(dspCoreAddedKeys, StringComparer.Ordinal);
+        }
+
         foreach (var entry in entries)
         {
+            if (entry == null || string.IsNullOrWhiteSpace(entry.Key) || string.IsNullOrWhiteSpace(entry.Value)) continue;
             var lcid = LocalizationLanguages.ResolveId(entry.Language);
             if (lcid <= 0) continue;
 
@@ -148,20 +189,26 @@ internal static class LocalizationRuntime
             }
 
             byLang[lcid] = entry.Value;
-            if (!string.IsNullOrWhiteSpace(entry.OwnerModGuid) &&
-                !string.Equals(entry.OwnerModGuid, LocaleOverrideOwner, StringComparison.Ordinal))
-            {
-                owners[entry.Key] = entry.OwnerModGuid;
-            }
         }
 
         var fallbackOrder = LocalizationFallbackPolicy.GetActiveOrder();
         foreach (var pair in grouped)
         {
             if (!names.TryGetValue(pair.Key, out var slot) || (uint)slot >= (uint)table.Length) continue;
+            var byLang = pair.Value;
+            if (byLang.TryGetValue(language, out var direct) && !string.IsNullOrWhiteSpace(direct))
+            {
+                table[slot] = direct;
+                continue;
+            }
+
+            // 原版键在没有本语言显式译文时保留原版文本，不能被单语覆写的回退值覆盖。
+            // Vanilla keys without an explicit entry for this language keep their own translation.
+            if (!ownedKeys.Contains(pair.Key)) continue;
+
             var ownerGuid = owners.TryGetValue(pair.Key, out var owner) ? owner : string.Empty;
             var modDefaultLcid = DspCore.Resources.ResolveModDefaultLanguageId(ownerGuid);
-            table[slot] = LocalizationFallbackPolicy.ResolveForSlot(pair.Key, language, pair.Value, modDefaultLcid, fallbackOrder);
+            table[slot] = LocalizationFallbackPolicy.ResolveForSlot(pair.Key, language, byLang, modDefaultLcid, fallbackOrder);
         }
     }
 
@@ -223,6 +270,11 @@ internal static class LocalizationRuntime
                 }
 
                 var value = line.Substring(separator + 1).Replace("\\n", "\n");
+                if (string.IsNullOrWhiteSpace(value))
+                {
+                    DspCore.Logger?.LogWarning($"DSPCore locale override skipped empty translation on line {lineNumber} in {path}.");
+                    continue;
+                }
                 DspCore.Resources.RegisterLocalizationOverride(new LocalizationEntry(key, language, value, LocaleOverrideOwner));
             }
         }
@@ -233,9 +285,9 @@ internal static class LocalizationRuntime
         }
     }
 
-    private static IEnumerable<LocalizationEntry> GetAllLocalizationEntries()
+    private static LocalizationEntry[] GetAllLocalizationEntries()
     {
-        return DspCore.Resources.GetLocalizations().Concat(DspCore.Resources.GetLocalizationOverrides());
+        return DspCore.Resources.GetCombinedLocalizationEntries();
     }
 
     private static string GetLocaleDirectory()
@@ -273,6 +325,7 @@ internal static class LocalizationRuntimePatches
     [HarmonyPatch(typeof(Localization), "LoadSettings")]
     private static void LoadSettings()
     {
+        LocalizationRuntime.ResetOwnedKeys();
         LocalizationRuntime.AddKeys();
     }
 

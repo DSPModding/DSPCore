@@ -64,6 +64,17 @@ internal static partial class Program
             True(all[0].Evaluate(100, extra with { History = locked }).IsAvailable, "unlocked recipe");
             var fast = extra with { ProliferatorMode = ProliferatorMode.Accelerate, FactorySpeedMultiplier = 2 };
             Equal(90.0, all[0].Evaluate(100, fast).Outputs.Single().PerMinute, "speed multipliers");
+            var saturatedNormal = all[0].Evaluate(100, new ProductionEvalContext(4, ProliferatorMode.Accelerate, FactorySpeedMultiplier: 200000));
+            Equal(new ItemRate(1, 7200), saturatedNormal.Inputs.Single(), "saturated normal clock keeps inputs");
+            Equal(new ItemRate(2, 3600), saturatedNormal.Outputs.Single(), "saturated normal clock keeps outputs");
+            var saturatedExtra = all[0].Evaluate(100, extra with { FactorySpeedMultiplier = 200000 });
+            Equal(new ItemRate(1, 7200), saturatedExtra.Inputs.Single(), "saturated extra clock keeps inputs");
+            True(Math.Abs(saturatedExtra.Outputs.Single().PerMinute - 3600.0 * (1 + (double)int.MaxValue / 15_000_000_000.0)) < 1e-6,
+                "saturated extra clock keeps outputs");
+            var saturatedSpeed = all[0].Evaluate(100, new ProductionEvalContext(FactorySpeedMultiplier: 1_000_000));
+            Equal(new ItemRate(1, 7200), saturatedSpeed.Inputs.Single(), "overflowing speed multiplier keeps inputs");
+            Equal(new ItemRate(2, 3600), saturatedSpeed.Outputs.Single(), "overflowing speed multiplier keeps outputs");
+            False(all[0].Evaluate(100, new ProductionEvalContext(FactorySpeedMultiplier: double.NaN)).IsAvailable, "non-finite speed multiplier unavailable");
 
             var loop = LDB.recipes.dataArray[0];
             loop.Items = [1, 1, 3];
@@ -113,6 +124,19 @@ internal static partial class Program
         SequenceEqual(new[] { 91, 92 }, all[1].MachineItemIds, "union across declarations");
         RecipeTypes.Register("c", "owner", "C", [9]);
         SequenceEqual(new[] { 91, 92 }, Production.GetProcesses()[0].MachineItemIds, "unrestricted declaration");
+        LDB.items.dataArray = [ProductionMachine(101, ERecipeType.Assemble), ProductionMachine(102, ERecipeType.Smelt)];
+        LDB.recipes.dataArray = [ProductionRecipe(11, ERecipeType.Assemble)];
+        RecipeTypes.Register("d.restricted", "owner", "D1", [11], [101], 9);
+        RecipeTypes.Register("d.unrestricted", "owner", "D2", [11], null, 10);
+        RecipeTypeRuntime.Apply();
+        Equal((ERecipeType)10, LDB.recipes.dataArray[0].Type, "last declaration projects its enum value");
+        var mixed = Production.GetProcesses().Single();
+        Equal("d.unrestricted", mixed.Category, "last declaration names the process");
+        SequenceEqual(new[] { 101 }, mixed.MachineItemIds, "restricted machine survives an unrestricted declaration");
+        var mixedFactory = CreateFactory(planetId: 43, entityId: 6, protoId: 101, modelIndex: 0);
+        True(RecipeTypeRuntime.CanAssemblerUseRecipe(6, 11, mixedFactory), "runtime restriction admits the listed machine");
+        var unlistedFactory = CreateFactory(planetId: 43, entityId: 6, protoId: 102, modelIndex: 0);
+        False(RecipeTypeRuntime.CanAssemblerUseRecipe(6, 11, unlistedFactory), "runtime restriction rejects an unlisted machine");
     }
 
     private static void ProductionModifiers()
@@ -190,6 +214,16 @@ internal static partial class Program
         }
         Equal(vBefore + 2, Production.Version, "disposing exclusion restores version");
         SequenceEqual(new[] { 2314, 8123 }, Production.GetProcesses().Single().MachineItemIds, "restored after dispose");
+        var trimmedExclusionVersion = Production.Version;
+        var paddedExclusion = Production.ExcludeVanillaMachine(" fe ", 8123, ERecipeType.Fractionate);
+        var exactExclusion = Production.ExcludeVanillaMachine("fe", 8123, ERecipeType.Fractionate);
+        Equal(trimmedExclusionVersion + 2, Production.Version, "padded exclusion replaces the same key");
+        paddedExclusion.Dispose();
+        Equal(trimmedExclusionVersion + 2, Production.Version, "disposing padded superseded exclusion keeps replacement");
+        SequenceEqual(new[] { 2314 }, Production.GetProcesses().Single().MachineItemIds, "trimmed exclusion remains active");
+        exactExclusion.Dispose();
+        Equal(trimmedExclusionVersion + 3, Production.Version, "trimmed exclusion removal restores version");
+        SequenceEqual(new[] { 2314, 8123 }, Production.GetProcesses().Single().MachineItemIds, "trimmed exclusion removal restores machine");
     }
 
     private static void ProductionParameters()
@@ -212,6 +246,11 @@ internal static partial class Program
         Equal(2, mode.Options![0].Value, "option snapshot");
         Equal(10, custom.GetParam("count", 0), "raw override");
         Equal(7, saved.GetParam("count", 7), "raw fallback");
+        Equal(7, custom.GetParam(null!, 7), "null key falls back with parameters");
+        Equal(7, saved.GetParam(null!, 7), "null key falls back without parameters");
+        var blank = saved with { Parameters = new Dictionary<string, int> { [""] = 5, [" "] = 6 } };
+        Equal(7, blank.GetParam("", 7), "empty key falls back");
+        Equal(7, blank.GetParam(" ", 7), "whitespace key falls back");
         var flag = new ProductionParameterSpec("count", "switch", ProductionParameterKind.Bool, 0);
         Equal(1, flag.Resolve(custom), "boolean clamp");
         Reject(() => new ProductionParameterSpec(" ", "name", ProductionParameterKind.Bool, 0));
@@ -260,6 +299,30 @@ internal static partial class Program
         Equal(version + 1, Production.Version, "single removal");
         Parallel.For(0, 100, _ => Production.NotifyChanged());
         Equal(version + 101, Production.Version, "atomic change notification");
+
+        var trimmedVersion = Production.Version;
+        var paddedOld = Production.RegisterProvider(" mod ", new TestProvider(() => [first]), " provider ");
+        var paddedNew = Production.RegisterProvider("mod", new TestProvider(() => [second]), "provider");
+        Equal(trimmedVersion + 2, Production.Version, "padded provider replaces the same slot");
+        Equal(second, Production.GetProcesses(false).Single(), "padded owner and provider ID use the same slot");
+        paddedOld.Dispose();
+        Equal(second, Production.GetProcesses(false).Single(), "disposing padded superseded handle keeps replacement");
+        paddedNew.Dispose();
+        Equal(0, Production.GetProcesses(false).Count, "trimmed provider removal");
+        var paddedDefaultOld = Production.RegisterProvider(" mod ", new TestProvider(() => [first]));
+        var paddedDefaultNew = Production.RegisterProvider("mod", new TestProvider(() => [second]));
+        Equal(second, Production.GetProcesses(false).Single(), "padded default provider ID uses the trimmed owner");
+        paddedDefaultOld.Dispose();
+        paddedDefaultNew.Dispose();
+        var paddedProcessInstance = new TestProductionProcess(" padded ", []);
+        var trimmedProcessInstance = new TestProductionProcess("padded", []);
+        var paddedProcess = Production.RegisterProcess(paddedProcessInstance);
+        var trimmedProcess = Production.RegisterProcess(trimmedProcessInstance);
+        Equal(trimmedProcessInstance, Production.GetProcesses(false).Single(), "padded process ID replaces the same slot");
+        paddedProcess.Dispose();
+        Equal(trimmedProcessInstance, Production.GetProcesses(false).Single(), "disposing padded process handle keeps replacement");
+        trimmedProcess.Dispose();
+        Equal(0, Production.GetProcesses(false).Count, "trimmed process removal");
 
         IEnumerable<IProductionProcess> Broken()
         {

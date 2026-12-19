@@ -1,0 +1,297 @@
+using System;
+using System.Collections.Generic;
+using DSPCore;
+
+namespace DSPCore.LogicTests;
+
+internal static class BuildBarBoundaryTests
+{
+    internal static void Run()
+    {
+        SupportedSlotBounds();
+        RejectsOutOfRangeWithoutSideEffects();
+        IsolatesDeferredResolverExceptions();
+        DeferredResolverReentryIsSafe();
+        DeferredAndImmediateConflictOrdering();
+    }
+
+    private static void SupportedSlotBounds()
+    {
+        var registry = new BuildBarRegistry();
+        var row1Defense = new BuildBarSlot(9, 1, 1);
+        Equal(BuildBarBindStatus.Applied, registry.BindQuickBarWithResult(row1Defense, 1001).Status, "row-1 defense bar binding accepted");
+        var row1Max = new BuildBarSlot(15, 1, 12);
+        Equal(BuildBarBindStatus.Applied, registry.BindQuickBarWithResult(row1Max, 1002).Status, "row-1 maximum category and index accepted");
+        var extendedDefense = new BuildBarSlot(9, 2, 12);
+        Equal(BuildBarBindStatus.Applied, registry.BindQuickBarWithResult(extendedDefense, 1003).Status, "extended defense bar binding accepted");
+        var extendedMax = new BuildBarSlot(9, 64, 12);
+        Equal(BuildBarBindStatus.Applied, registry.BindQuickBarWithResult(extendedMax, 1004).Status, "maximum extended row accepted");
+        Equal(64, registry.GetMaxRow(), "maximum extended row is projected");
+        True(registry.SetPlayerOverride(extendedMax, 0), "player clear accepted at maximum extended row");
+        True(registry.SetPlayerOverride(new BuildBarSlot(15, 1, 12), 1005), "player override accepted at row-1 maximum");
+        True(registry.SetPlayerOverride(new BuildBarSlot(9, 1, 1), 0), "player clear accepted on row-1 defense bar");
+    }
+
+    private static void RejectsOutOfRangeWithoutSideEffects()
+    {
+        var registry = new BuildBarRegistry();
+        var existing = new BuildBarSlot(3, 1, 1);
+        Equal(BuildBarBindStatus.Applied, registry.BindQuickBarWithResult(existing, 1001).Status, "baseline binding");
+        var version = registry.Version;
+        var invalidSlots = new[]
+        {
+            new BuildBarSlot(0, 1, 1),
+            new BuildBarSlot(16, 1, 1),
+            new BuildBarSlot(3, 0, 1),
+            new BuildBarSlot(3, 1, 0),
+            new BuildBarSlot(3, 1, 13),
+            new BuildBarSlot(10, 2, 1),
+            new BuildBarSlot(3, 65, 1),
+            new BuildBarSlot(int.MaxValue, 1, 1),
+            new BuildBarSlot(3, 1, int.MaxValue)
+        };
+        foreach (var slot in invalidSlots)
+        {
+            var result = registry.BindQuickBarWithResult(slot, 2002);
+            Equal(BuildBarBindStatus.Invalid, result.Status, "out-of-range bind rejected: " + slot);
+            False(registry.BindQuickBar(slot, 2002), "bool bind rejected: " + slot);
+            False(registry.SetPlayerOverride(slot, 2002), "override rejected: " + slot);
+            var resolverCalls = 0;
+            False(registry.BindQuickBarDeferred(slot, () => { resolverCalls++; return 2002; }), "deferred bind rejected: " + slot);
+            Equal(0, resolverCalls, "invalid deferred slot does not invoke resolver: " + slot);
+        }
+
+        Equal(BuildBarBindStatus.Invalid, registry.BindQuickBarWithResult(new BuildBarSlot(3, 1, 2), 0).Status, "zero item id rejected");
+        False(registry.SetPlayerOverride(existing, -1), "negative override item id rejected");
+        Equal(version, registry.Version, "rejected requests do not bump version");
+        Equal(1, registry.GetAll().Count, "rejected requests do not write author bindings");
+        Equal(0, registry.GetPlayerOverrides().Count, "rejected requests do not write player overrides");
+        Equal(1, registry.GetEffectiveBindings().Count, "rejected requests do not change effective bindings");
+        Equal(1001, registry.GetEffectiveBindings()[existing], "baseline binding intact");
+
+        var pendingCalls = 0;
+        True(registry.BindQuickBarDeferred(new BuildBarSlot(2, 2, 1), () =>
+        {
+            pendingCalls++;
+            return pendingCalls == 1 ? 0 : 3003;
+        }), "pending deferred accepted");
+        Equal(1, pendingCalls, "registration probes resolver once");
+        Equal(BuildBarBindStatus.Invalid, registry.BindQuickBarWithResult(new BuildBarSlot(16, 1, 1), 2002).Status, "invalid bind rejected while deferred pending");
+        Equal(1, pendingCalls, "invalid bind does not materialize deferred bindings");
+        Equal(3003, registry.GetEffectiveBindings()[new BuildBarSlot(2, 2, 1)], "later valid read materializes deferred binding");
+        Equal(2, pendingCalls, "valid read resolves pending binding");
+    }
+
+    private static void IsolatesDeferredResolverExceptions()
+    {
+        var warnings = DspCore.Logger!.WarningCount;
+        var registry = new BuildBarRegistry();
+        var first = new BuildBarSlot(2, 2, 1);
+        var middle = new BuildBarSlot(2, 2, 2);
+        var last = new BuildBarSlot(2, 2, 3);
+        var phase = 0;
+        True(registry.BindQuickBarDeferred(first, () =>
+        {
+            if (phase == 0) return 0;
+            if (phase == 1) throw new InvalidOperationException("first failed");
+            return 1001;
+        }), "first deferred accepted");
+        True(registry.BindQuickBarDeferred(middle, () =>
+        {
+            if (phase == 0) return 0;
+            if (phase == 1) throw new InvalidOperationException("middle failed");
+            return 1002;
+        }), "middle deferred accepted");
+        True(registry.BindQuickBarDeferred(last, () => phase == 0 ? 0 : 1003), "last deferred accepted");
+
+        phase = 1;
+        var effective = registry.GetEffectiveBindings();
+        Equal(1003, effective[last], "entry after throwing resolvers materialized");
+        False(effective.ContainsKey(first), "throwing first resolver not applied");
+        False(effective.ContainsKey(middle), "throwing middle resolver not applied");
+        Equal(warnings + 2, DspCore.Logger.WarningCount, "each throwing resolver warns once");
+
+        var cached = registry.GetEffectiveBindingsReadOnly();
+        var version = registry.Version;
+        for (var i = 0; i < 5; i++)
+        {
+            _ = registry.Version;
+        }
+        Equal(warnings + 2, DspCore.Logger.WarningCount, "repeated retries do not repeat warnings");
+        True(ReferenceEquals(cached, registry.GetEffectiveBindingsReadOnly()), "failed retries keep cached snapshot valid");
+        Equal(version, registry.Version, "failed retries do not bump version");
+
+        phase = 2;
+        var recovered = registry.GetEffectiveBindings();
+        Equal(1001, recovered[first], "failed first binding recovers");
+        Equal(1002, recovered[middle], "failed middle binding recovers");
+        Equal(1003, recovered[last], "materialized binding survives recovery");
+        Equal(warnings + 2, DspCore.Logger.WarningCount, "recovery does not add warnings");
+        True(registry.Version > version, "recovery invalidates version");
+
+        var immediateWarnings = DspCore.Logger.WarningCount;
+        var immediateRegistry = new BuildBarRegistry();
+        var probeSlot = new BuildBarSlot(4, 2, 1);
+        var probeCalls = 0;
+        True(immediateRegistry.BindQuickBarDeferred(probeSlot, () =>
+        {
+            probeCalls++;
+            if (probeCalls == 1) throw new InvalidOperationException("probe failed");
+            return probeCalls == 2 ? 0 : 2001;
+        }), "throwing registration probe is deferred");
+        Equal(1, probeCalls, "registration probe called once");
+        Equal(immediateWarnings + 1, DspCore.Logger.WarningCount, "registration probe exception warns once");
+        False(immediateRegistry.GetAll().ContainsKey(probeSlot), "failed registration probe does not bind");
+        Equal(2, probeCalls, "failed deferred entry is retried during materialization");
+        Equal(immediateWarnings + 1, DspCore.Logger.WarningCount, "materialization retry does not repeat warning");
+        Equal(2001, immediateRegistry.GetEffectiveBindings()[probeSlot], "failed registration probe recovers when resolver succeeds");
+        Equal(3, probeCalls, "recovered deferred entry resolved once more");
+
+        var existingWarnings = DspCore.Logger.WarningCount;
+        var existingRegistry = new BuildBarRegistry();
+        var existingSlot = new BuildBarSlot(5, 1, 1);
+        Equal(BuildBarBindStatus.Applied, existingRegistry.BindQuickBarWithResult(existingSlot, 1001).Status, "existing binding before failing deferred");
+        var existingVersion = existingRegistry.Version;
+        var existingCached = existingRegistry.GetEffectiveBindingsReadOnly();
+        True(existingRegistry.BindQuickBarDeferred(existingSlot, () => throw new InvalidOperationException("existing slot failed")), "failing deferred on occupied slot accepted");
+        Equal(existingWarnings + 1, DspCore.Logger.WarningCount, "failing deferred on occupied slot warns once");
+        Equal(1001, existingRegistry.GetEffectiveBindings()[existingSlot], "failed deferred does not alter existing binding");
+        Equal(existingVersion, existingRegistry.Version, "failed deferred on occupied slot does not bump version");
+        True(ReferenceEquals(existingCached, existingRegistry.GetEffectiveBindingsReadOnly()), "failed deferred on occupied slot keeps cached snapshot");
+        Equal(existingWarnings + 1, DspCore.Logger.WarningCount, "failed deferred retry on occupied slot does not repeat warning");
+    }
+
+    private static void DeferredResolverReentryIsSafe()
+    {
+        var registry = new BuildBarRegistry();
+        var pending = new BuildBarSlot(2, 2, 1);
+        var immediate = new BuildBarSlot(2, 2, 2);
+        var cleared = new BuildBarSlot(2, 2, 3);
+        var added = new BuildBarSlot(2, 2, 4);
+        var phase = 0;
+        var addedCalls = 0;
+        var reentered = 0;
+        True(registry.BindQuickBarDeferred(pending, () =>
+        {
+            if (phase == 0) return 0;
+            reentered++;
+            _ = registry.GetEffectiveBindings();
+            _ = registry.Version;
+            _ = registry.GetAll();
+            registry.BindQuickBarWithResult(immediate, 1002);
+            registry.BindQuickBarDeferred(added, () => ++addedCalls == 1 ? 0 : 1004);
+            registry.SetPlayerOverride(cleared, 0);
+            return 1001;
+        }), "reentrant deferred binding accepted");
+
+        phase = 1;
+        var effective = registry.GetEffectiveBindings();
+        Equal(1, reentered, "resolver reentered once without recursive materialization");
+        Equal(1001, effective[pending], "reentrant deferred binding applied");
+        Equal(1002, effective[immediate], "immediate binding created by reentrant resolver preserved");
+        True(registry.GetPlayerOverrides().ContainsKey(cleared) && registry.GetPlayerOverrides()[cleared] == 0, "override created by reentrant resolver preserved");
+        Equal(1, addedCalls, "deferred binding queued during materialization probes once");
+        False(effective.ContainsKey(added), "deferred binding queued during materialization waits for next pass");
+        var next = registry.GetEffectiveBindings();
+        Equal(1004, next[added], "deferred binding queued during materialization resolves on next pass");
+        Equal(2, addedCalls, "queued deferred binding resolved once");
+
+        var sameRegistry = new BuildBarRegistry();
+        var sameSlot = new BuildBarSlot(3, 2, 1);
+        var samePhase = 0;
+        True(sameRegistry.BindQuickBarDeferred(sameSlot, () =>
+        {
+            if (samePhase == 0) return 0;
+            sameRegistry.BindQuickBarWithResult(sameSlot, 9999, BuildBarConflictPolicy.ReplaceExisting);
+            return 1001;
+        }, BuildBarConflictPolicy.KeepExisting), "same-slot reentrant deferred accepted");
+        samePhase = 1;
+        Equal(9999, sameRegistry.GetEffectiveBindings()[sameSlot], "reentrant immediate binding wins under KeepExisting");
+
+        var replaceRegistry = new BuildBarRegistry();
+        var replaceSlot = new BuildBarSlot(3, 2, 2);
+        var replacePhase = 0;
+        True(replaceRegistry.BindQuickBarDeferred(replaceSlot, () =>
+        {
+            if (replacePhase == 0) return 0;
+            replaceRegistry.BindQuickBarWithResult(replaceSlot, 8888, BuildBarConflictPolicy.ReplaceExisting);
+            return 1001;
+        }, BuildBarConflictPolicy.ReplaceExisting), "same-slot reentrant replace deferred accepted");
+        replacePhase = 1;
+        Equal(1001, replaceRegistry.GetEffectiveBindings()[replaceSlot], "outer ReplaceExisting applies after reentrant bind");
+    }
+
+    private static void DeferredAndImmediateConflictOrdering()
+    {
+        var registry = new BuildBarRegistry();
+        var keepSlot = new BuildBarSlot(3, 2, 1);
+        var replaceSlot = new BuildBarSlot(3, 2, 2);
+        var keepPhase = 0;
+        var replacePhase = 0;
+        var keepCalls = 0;
+        var replaceCalls = 0;
+        True(registry.BindQuickBarDeferred(keepSlot, () =>
+        {
+            keepCalls++;
+            return keepPhase == 0 ? 0 : 1001;
+        }, BuildBarConflictPolicy.KeepExisting), "deferred keep accepted");
+        True(registry.BindQuickBarDeferred(replaceSlot, () =>
+        {
+            replaceCalls++;
+            return replacePhase == 0 ? 0 : 1002;
+        }, BuildBarConflictPolicy.ReplaceExisting), "deferred replace accepted");
+        Equal(1, keepCalls, "keep registration probes once");
+        Equal(1, replaceCalls, "replace registration probes once");
+
+        Equal(BuildBarBindStatus.Applied, registry.BindQuickBarWithResult(keepSlot, 2001).Status, "immediate binding occupies keep slot");
+        Equal(BuildBarBindStatus.Applied, registry.BindQuickBarWithResult(replaceSlot, 2002).Status, "immediate binding occupies replace slot");
+        keepPhase = 1;
+        replacePhase = 1;
+        var effective = registry.GetEffectiveBindings();
+        Equal(2001, effective[keepSlot], "deferred KeepExisting does not replace later immediate binding");
+        Equal(1002, effective[replaceSlot], "deferred ReplaceExisting replaces later immediate binding");
+        var keepAfter = keepCalls;
+        var replaceAfter = replaceCalls;
+        _ = registry.Version;
+        _ = registry.GetAll();
+        Equal(keepAfter, keepCalls, "dropped deferred KeepExisting entry is removed from pending");
+        Equal(replaceAfter, replaceCalls, "applied deferred ReplaceExisting entry is removed from pending");
+
+        var lateSlot = new BuildBarSlot(3, 2, 3);
+        var lateCalls = 0;
+        Equal(BuildBarBindStatus.Applied, registry.BindQuickBarWithResult(lateSlot, 3001).Status, "immediate binding before deferred");
+        True(registry.BindQuickBarDeferred(lateSlot, () =>
+        {
+            lateCalls++;
+            return lateCalls == 1 ? 0 : 3002;
+        }), "deferred after immediate accepted");
+        Equal(3001, registry.GetEffectiveBindings()[lateSlot], "deferred KeepExisting does not replace earlier immediate binding");
+        var lateAfter = lateCalls;
+        _ = registry.Version;
+        Equal(lateAfter, lateCalls, "dropped late deferred entry is removed from pending");
+    }
+
+    private static void Equal<T>(T expected, T actual, string message)
+    {
+        if (!EqualityComparer<T>.Default.Equals(expected, actual))
+        {
+            throw new InvalidOperationException($"{message}: expected {expected}, got {actual}");
+        }
+    }
+
+    private static void True(bool value, string message)
+    {
+        if (!value)
+        {
+            throw new InvalidOperationException(message);
+        }
+    }
+
+    private static void False(bool value, string message)
+    {
+        if (value)
+        {
+            throw new InvalidOperationException(message);
+        }
+    }
+}

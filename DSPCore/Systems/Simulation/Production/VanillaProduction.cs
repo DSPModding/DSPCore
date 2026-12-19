@@ -45,12 +45,19 @@ internal static class VanillaProduction
             if (custom.Contains(recipe.ID))
             {
                 var types = custom[recipe.ID];
-                var allowed = types.Any(type => type.AssemblerItemIds == null || type.AssemblerItemIds.Count == 0)
-                    ? null : new HashSet<int>(types.SelectMany(type => type.AssemblerItemIds!));
+                var allowed = new HashSet<int>();
+                var unrestricted = false;
+                foreach (var declaration in types)
+                {
+                    if (declaration.AssemblerItemIds == null || declaration.AssemblerItemIds.Count == 0)
+                        unrestricted = true;
+                    else
+                        allowed.UnionWith(declaration.AssemblerItemIds!);
+                }
                 var type = (ERecipeType)(types.Last().CustomEnumValue ?? GameEnums.CustomRecipeTypeValue);
                 yield return new RecipeProcess(recipe, type, types.Last().Id, assemblers.Where(item =>
-                    !exclusions.Contains((item.ID, type)) && (allowed?.Contains(item.ID) == true ||
-                        (allowed == null && (type == (ERecipeType)GameEnums.CustomRecipeTypeValue || item.prefabDesc!.assemblerRecipeType == type)) ||
+                    !exclusions.Contains((item.ID, type)) && (allowed.Contains(item.ID) ||
+                        (unrestricted && (type == (ERecipeType)GameEnums.CustomRecipeTypeValue || item.prefabDesc!.assemblerRecipeType == type)) ||
                         RecipeTypeRuntime.AcceptsByRegisteredMatcher(item.prefabDesc!.assemblerRecipeType, type))));
                 continue;
             }

@@ -108,20 +108,21 @@ internal sealed class RecipeProcess : IProductionProcess
     {
         if (timeSpend <= 0 || batch.Length == 0) return ProductionRateResult.Unavailable;
         var baseSpeed = type == ERecipeType.Research ? machine.labAssembleSpeed : machine.assemblerSpeed;
-        var speed = (int)(baseSpeed * (context.FactorySpeedMultiplier ?? 1));
-        if (speed <= 0) return ProductionRateResult.Unavailable;
+        var scaledSpeed = baseSpeed * (context.FactorySpeedMultiplier ?? 1);
+        if (!(scaledSpeed >= 1) || double.IsInfinity(scaledSpeed)) return ProductionRateResult.Unavailable;
+        var speed = scaledSpeed >= int.MaxValue ? int.MaxValue : (int)scaledSpeed;
 
         // InternalUpdate and InternalUpdateAssemble advance separate integer clocks. Only the main clock spends inputs.
         var spray = Production.ReadBonuses(inputId == 0 ? context with { ProliferatorLevel = 0 } : context, productive);
-        var normal = (int)(speed * (1 + spray.Speed) + 0.1);
-        var extra = (int)(speed * spray.Extra * 10 + 0.1);
+        var normal = ProgressClock(speed * (1 + spray.Speed));
+        var extra = ProgressClock(speed * spray.Extra * 10);
         // Each clock completes at most once per tick. Both stop advancing while either is backed up.
         var period = Math.Max(timeSpend * 100000.0, Math.Max(normal * 10.0, extra));
         var inputs = new List<ItemRate>();
         var outputs = new List<ItemRate>();
         foreach (var item in batch)
         {
-            var net = ((item.Produced - item.Consumed) * (normal * 10.0) + item.Produced * (double)extra) * TicksPerMinute / period;
+            var net = (((double)item.Produced - item.Consumed) * (normal * 10.0) + item.Produced * (double)extra) * TicksPerMinute / period;
             if (net < 0) inputs.Add(new ItemRate(item.Id, -net));
             if (net > 0) outputs.Add(new ItemRate(item.Id, net));
         }
@@ -166,4 +167,11 @@ internal sealed class RecipeProcess : IProductionProcess
     // SetRequiredEnergy performs integer division before conversion to watts.
     private static double WorkWatts(PrefabDesc machine, double perMille) =>
         machine.workEnergyPerTick * (int)(perMille + 0.5) / 1000 * TicksPerSecond;
+    // Clamp integer progress clocks so large speed multipliers cannot wrap into reversed flows.
+    private static int ProgressClock(double scaled)
+    {
+        var value = scaled + 0.1;
+        if (!(value > 0)) return 0;
+        return value >= int.MaxValue ? int.MaxValue : (int)value;
+    }
 }

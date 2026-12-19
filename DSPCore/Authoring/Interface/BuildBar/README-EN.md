@@ -33,6 +33,12 @@ BuildBar.BindQuickBar(category: 3, row: 2, index: 5, itemId: 9554);
 
 `category`, `row`, and `index` all start from 1. `row = 1` is the vanilla build bar row; `row > 1` is a DSPCore extended row.
 
+Supported range:
+- Vanilla row 1: `category` 1-15 and `index` 1-12, including the defense bar.
+- DSPCore extended rows: `row` 2-64, `category` 1-9, and `index` 1-12, including extended rows for the defense bar.
+
+When any argument is below 1, outside the ranges above, or `itemId` is less than or equal to 0, binding and player override calls return `Invalid` / `false` without writing the registry or triggering deferred resolvers.
+
 The background grows upward to fit the current category. Press `Tab` to cycle through rows with shortcut slots. Only the selected row shows and responds to `F1`–`F10`. Changing categories or closing the menu returns to the first row. Mouse clicks work on every row.
 
 Default bindings do not silently replace existing author defaults. If you need to know whether a target slot is already occupied, use the structured result entry:
@@ -77,11 +83,12 @@ Overrides take precedence over author defaults and are saved through DSPCore's `
 
 - Registration records author default slot-to-item bindings. When another author default already occupies the same slot, the default policy keeps the existing binding and returns `Occupied` instead of silently replacing it.
 - Authors that need to replace an existing default must use `BuildBarConflictPolicy.ReplaceExisting`; the result's `ExistingItemId` tells you which old item was replaced or kept.
-- If `category`, `row`, or `index` is less than 1, or item id is less than or equal to 0, the binding is rejected and returns false.
+- If `category`, `row`, or `index` is less than 1 or outside the supported ranges above, or item id is less than or equal to 0, bindings and player overrides are rejected and return `Invalid` / `false`.
 - After `UIBuildMenu.StaticLoad`, `row = 1` bindings are written to vanilla `UIBuildMenu.protos`, and the item's `BuildIndex` is updated.
 - When the build menu opens and refreshes, `row > 1` bindings create or refresh DSPCore extended buttons.
 - When an extended button is clicked, DSPCore temporarily injects the item into the current category's vanilla slot and invokes the vanilla build bar click logic.
 - Runtime reads effective bindings after applying player overrides on top of author defaults; player overrides are imported and exported with DSPCore saves.
+- Deferred item resolvers are isolated per binding: a throwing resolver logs at most one warning, other deferred bindings still materialize, and the failed entry stays pending for a later retry instead of throwing into per-frame build bar refresh. A resolver that re-enters the registry does not recursively expand the same deferred pass; final state still follows the conflict policy.
 - After a player changes a slot through build-bar hotkeys, DSPCore immediately refreshes the current build bar projection.
 - If the current save has no DSPCore BuildBar data yet, DSPCore reads RebindBuildBar's `RebindBuildBar/CustomBarBind.cfg` and imports `[BuildBarBinds]` entries as vanilla row-1 player overrides.
 - DSPCore normally omits the BuildBar block when there are no player overrides. If the legacy config still contains valid bindings, DSPCore writes an empty block so restoring defaults does not bring those bindings back on reload. An explicit `0` clears a slot and is always saved as an override.
@@ -95,7 +102,7 @@ Legacy `BuildBarTool` / `LDBTool.SetBuildBar` shims belong in the standalone `DS
 - It does not create `ItemProto`, recipes, icons, or localization entries; those belong to ProtoRegistration, Icons, and Resources.
 - It does not decide whether an item is unlocked; extended buttons use vanilla history unlock state and sandbox instant-item state for interactivity.
 - It does not take over RebindBuildBar's rebinding UI, hotkeys, or later config writes; DSPCore only imports existing `CustomBarBind.cfg` entries into its own player override layer. Later DSPCore player edits are written by the build-bar hotkey interaction to the `.dspcore` save.
-- `row = 1` is limited by vanilla `UIBuildMenu.protos` dimensions; current runtime skips row-1 bindings outside vanilla tab/index bounds.
+- `row = 1` is limited by vanilla `UIBuildMenu.protos` dimensions, supporting `category` 1-15 and `index` 1-12; extended rows support `row` 2-64, `category` 1-9, and `index` 1-12. Out-of-range slots are rejected at registration.
 
 ## Examples
 

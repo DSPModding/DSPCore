@@ -55,7 +55,7 @@ public readonly record struct ProductionEvalContext(
     public ProductionEvalContext() : this(ProliferatorLevel: 0) { }
 
     /// <summary>读取原始覆盖值，缺失时返回指定值。 Reads a raw override or the supplied fallback.</summary>
-    public int GetParam(string key, int fallback) => Parameters != null && Parameters.TryGetValue(key, out var value) ? value : fallback;
+    public int GetParam(string key, int fallback) => !string.IsNullOrWhiteSpace(key) && Parameters != null && Parameters.TryGetValue(key, out var value) ? value : fallback;
 }
 
 /// <summary>表示每分钟净消耗或净产出的件数。 Gives net consumption or production in items per minute.</summary>

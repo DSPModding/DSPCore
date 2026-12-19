@@ -19,33 +19,66 @@ public sealed class ComponentRegistry
     internal bool IsEmpty => allSnapshot.Length == 0;
 
     /// <summary>
-    /// 注册或替换一个实体组件描述。
-    /// Registers or replaces an entity component descriptor.
+    /// 注册或替换同一模组的组件描述；组件 ID 被其他模组占用时抛出异常。
+    /// Registers or replaces a component descriptor for the same owner; throws when another mod already owns the component ID.
     /// </summary>
     /// <param name="descriptor">组件描述。Component descriptor.</param>
     public void Register(ComponentDescriptor descriptor)
     {
+        if (descriptor == null)
+        {
+            throw new ArgumentNullException(nameof(descriptor));
+        }
+
         if (string.IsNullOrWhiteSpace(descriptor.ComponentId))
         {
             throw new ArgumentException("Component id cannot be empty.", nameof(descriptor));
         }
 
+        if (string.IsNullOrWhiteSpace(descriptor.OwnerModGuid))
+        {
+            throw new ArgumentException("Component owner mod GUID cannot be empty.", nameof(descriptor));
+        }
+
+        if (descriptor.Factory == null)
+        {
+            throw new ArgumentException("Component factory cannot be null.", nameof(descriptor));
+        }
+
+        if (!descriptor.ItemId.HasValue && !descriptor.ModelIndex.HasValue && descriptor.Predicate == null)
+        {
+            throw new ArgumentException("Component descriptors require at least one match condition: item id, model index, or predicate.", nameof(descriptor));
+        }
+
         lock (syncRoot)
         {
+            if (descriptors.TryGetValue(descriptor.ComponentId, out var existing) &&
+                !string.Equals(existing.OwnerModGuid, descriptor.OwnerModGuid, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"Component '{descriptor.ComponentId}' belongs to '{existing.OwnerModGuid}', not '{descriptor.OwnerModGuid}'.");
+            }
+
             descriptors[descriptor.ComponentId] = descriptor;
             RebuildIndicesUnlocked();
         }
     }
 
     /// <summary>
-    /// 尝试读取组件描述。
-    /// Tries to get a component descriptor.
+    /// 尝试读取组件描述；空 ID 返回 false。
+    /// Tries to get a component descriptor; returns false for an empty ID.
     /// </summary>
     /// <param name="componentId">组件 ID。Component ID.</param>
     /// <param name="descriptor">组件描述。Component descriptor.</param>
     /// <returns>找到时返回 true。Returns true when found.</returns>
     public bool TryGet(string componentId, out ComponentDescriptor descriptor)
     {
+        descriptor = null!;
+        if (string.IsNullOrWhiteSpace(componentId))
+        {
+            return false;
+        }
+
         lock (syncRoot)
         {
             var found = descriptors.TryGetValue(componentId, out var value);

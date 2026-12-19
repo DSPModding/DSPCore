@@ -1,0 +1,351 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using DSPCore;
+
+namespace DSPCore.LogicTests;
+
+internal static class NewGameBoundaryTests
+{
+    internal static void Run()
+    {
+        NewGameRuntime.ResetForTests();
+        try
+        {
+            CrossModPrefixOwnershipAndOrdering();
+            NewGameRuntime.ResetForTests();
+            ProviderEvaluatesOnceOutsideLock();
+            NewGameRuntime.ResetForTests();
+            ProviderFailureFallbackAndRecovery();
+            NewGameRuntime.ResetForTests();
+            ResetReevaluatesProviderOutsideLock();
+            NewGameRuntime.ResetForTests();
+            ResetFailureIsolationAndCallbackOrder();
+            NewGameRuntime.ResetForTests();
+            ResetCallbackReentrySkipsStaleNotification();
+        }
+        finally
+        {
+            NewGameRuntime.ResetForTests();
+        }
+    }
+
+    private static void CrossModPrefixOwnershipAndOrdering()
+    {
+        const string alpha = "mod.alpha";
+        const string beta = "mod.beta";
+        var alphaToggle = NewGameRuntime.RegisterToggle(alpha, "fastStart", "Alpha Fast Start", "Tip", true);
+        var betaToggle = NewGameRuntime.RegisterToggle(beta, "fastStart", "Beta Fast Start", "Tip", false);
+
+        Equal("mod.alpha:fastStart", alphaToggle.Id, "local ID gets the owner prefix");
+        Equal("mod.beta:fastStart", betaToggle.Id, "same local ID stays isolated per mod");
+        Equal("mod.alpha:fastStart", NewGameRuntime.QualifyId(alpha, "mod.alpha:fastStart"), "own qualified ID is accepted");
+        Equal("mod.beta:flag", NewGameRuntime.QualifyId(beta, " mod.beta:flag "), "own qualified ID trims whitespace");
+        Throws<ArgumentException>(() => NewGameRuntime.QualifyId(beta, "mod.alpha:fastStart"), "foreign prefix is rejected");
+        Throws<ArgumentException>(() => NewGameRuntime.QualifyId(beta, "mod.alpha:late"), "foreign prefix is rejected before the owner registers");
+        Throws<ArgumentException>(() => NewGameRuntime.QualifyId(beta, "MOD.BETA:flag"), "prefix ownership is ordinal");
+        Throws<ArgumentException>(() => NewGameRuntime.QualifyId(beta, "mod.beta:"), "qualified ID needs a local key");
+
+        Throws<ArgumentException>(() => NewGameRuntime.RegisterToggle(beta, "mod.alpha:fastStart", "Hijack", "Tip", false),
+            "cross-mod registration cannot overwrite another mod's toggle");
+        Equal("Alpha Fast Start", NewGameRuntime.GetToggleStates()[0].Title, "rejected hijack leaves the original title intact");
+        True(NewGameRuntime.IsEnabled(alphaToggle.Id), "rejected hijack leaves the original value intact");
+        Equal(2, NewGameRuntime.GetToggleStates().Length, "rejected hijack adds no row");
+
+        var betaContext = new NewGameOptionContext(beta);
+        Throws<ArgumentException>(() => betaContext.Toggle("mod.alpha:fastStart", "Hijack", "Tip"),
+            "context rejects a foreign prefix");
+        Throws<ArgumentException>(() => betaContext.IsEnabled("mod.alpha:fastStart"),
+            "context read rejects a foreign prefix");
+        var alphaContext = new NewGameOptionContext(alpha);
+        True(alphaContext.IsEnabled("mod.alpha:fastStart"), "context accepts its own qualified ID");
+        True(alphaContext.IsEnabled("fastStart"), "context accepts a local ID");
+
+        Throws<ArgumentException>(() => NewGameRuntime.RegisterToggle("mod.delta", "mod.gamma:late", "Hijack", "Tip", false),
+            "out-of-order registration cannot squat on an unregistered mod prefix");
+        var deltaToggle = NewGameRuntime.RegisterToggle("mod.delta", "late", "Delta Late", "Tip", false);
+        var gammaToggle = NewGameRuntime.RegisterToggle("mod.gamma", "late", "Gamma Late", "Tip", false);
+        Equal("mod.delta:late", deltaToggle.Id, "later mod gets its own qualified ID");
+        Equal("mod.gamma:late", gammaToggle.Id, "earlier prefix is now owned by its mod");
+        True(NewGameRuntime.SetEnabled(deltaToggle.Id, true), "later mod toggle updates");
+        False(NewGameRuntime.IsEnabled(gammaToggle.Id), "cross-mod same local ID remains isolated");
+
+        var updated = NewGameRuntime.RegisterToggle(alpha, "mod.alpha:fastStart", "Alpha Renamed", "Tip", true);
+        Equal("mod.alpha:fastStart", updated.Id, "own qualified re-registration keeps the ID");
+        Equal(4, NewGameRuntime.GetToggleStates().Length, "qualified re-registration does not add a row");
+        Equal("Alpha Renamed", NewGameRuntime.GetToggleStates()[0].Title, "qualified re-registration updates the existing row");
+    }
+
+    private static void ProviderEvaluatesOnceOutsideLock()
+    {
+        var alpha = new NewGameOptionContext("mod.alpha");
+        var beta = new NewGameOptionContext("mod.beta");
+        var baseToggle = alpha.Toggle("base", "Base", "Tip", false);
+
+        var calls = 0;
+        var workerFinished = false;
+        var dynamicToggle = beta.Toggle("dynamic", "Dynamic", "Tip", () =>
+        {
+            calls++;
+            workerFinished = Task.Run(() => NewGameRuntime.SetEnabled(baseToggle.Id, true)).Wait(2000);
+            return true;
+        });
+
+        Equal(1, calls, "provider is evaluated once during registration");
+        True(workerFinished, "registration provider runs outside the runtime lock");
+        True(NewGameRuntime.IsEnabled(baseToggle.Id), "reentrant update from the provider succeeds");
+        True(NewGameRuntime.IsEnabled(dynamicToggle.Id), "dynamic default is applied");
+        True(dynamicToggle.DefaultValue, "descriptor default comes from the provider");
+
+        NewGameRuntime.SetEnabled(dynamicToggle.Id, false);
+        var reRegistrationCalls = 0;
+        var reRegistered = beta.Toggle("dynamic", "Dynamic Renamed", "Tip", () =>
+        {
+            reRegistrationCalls++;
+            return true;
+        });
+        Equal(1, reRegistrationCalls, "re-registration evaluates the provider once");
+        False(NewGameRuntime.IsEnabled(dynamicToggle.Id), "user-changed value survives re-registration");
+        Equal("Dynamic Renamed", reRegistered.Title, "re-registration updates the descriptor");
+        Equal(2, NewGameRuntime.GetToggleStates().Length, "re-registration keeps a single row");
+
+        var nestedToggle = beta.Toggle("nested", "Nested", "Tip", () =>
+        {
+            NewGameRuntime.RegisterToggle("mod.gamma", "inside", "Inside", "Tip", true);
+            return false;
+        });
+        False(NewGameRuntime.IsEnabled(nestedToggle.Id), "provider result applies after reentrant registration");
+        True(NewGameRuntime.IsEnabled("mod.gamma:inside"), "reentrant registration from the provider is retained");
+        Equal(4, NewGameRuntime.GetToggleStates().Length, "reentrant registration adds its own row");
+    }
+
+    private static void ProviderFailureFallbackAndRecovery()
+    {
+        var alpha = new NewGameOptionContext("mod.alpha");
+        var warnings = DspCore.Logger!.WarningCount;
+        var calls = 0;
+        var failing = alpha.Toggle("failing", "Failing", "Tip", () =>
+        {
+            calls++;
+            throw new InvalidOperationException("provider boom");
+        });
+        Equal(1, calls, "throwing provider is evaluated once");
+        Equal(warnings + 1, DspCore.Logger.WarningCount, "provider failure logs one warning");
+        False(failing.DefaultValue, "failed provider registration falls back to false");
+        False(NewGameRuntime.IsEnabled(failing.Id), "failed provider still registers the toggle");
+        Equal(1, NewGameRuntime.GetToggleStates().Length, "failed provider leaves one row");
+
+        var recovered = alpha.Toggle("failing", "Failing", "Tip", () => true);
+        True(recovered.DefaultValue, "re-registration resolves the recovered provider");
+        True(NewGameRuntime.IsEnabled(failing.Id), "untouched value follows the recovered default");
+
+        warnings = DspCore.Logger.WarningCount;
+        var direct = NewGameRuntime.RegisterToggle("mod.beta", "direct", "Direct", "Tip", true,
+            () => throw new InvalidOperationException("provider boom"));
+        Equal(warnings + 1, DspCore.Logger.WarningCount, "direct provider failure logs one warning");
+        True(direct.DefaultValue, "explicit default is the fallback for a failing provider");
+        True(NewGameRuntime.IsEnabled(direct.Id), "explicit fallback is applied");
+    }
+
+    private static void ResetReevaluatesProviderOutsideLock()
+    {
+        var alpha = new NewGameOptionContext("mod.alpha");
+        var beta = new NewGameOptionContext("mod.beta");
+        var backing = false;
+        var providerCalls = 0;
+        var callbackCount = 0;
+        var lastCallback = false;
+        var dynamicToggle = alpha.Toggle("dynamic", "Dynamic", "Tip",
+            () =>
+            {
+                providerCalls++;
+                return backing;
+            },
+            value =>
+            {
+                callbackCount++;
+                lastCallback = value;
+                backing = value;
+            });
+
+        Equal(1, providerCalls, "registration evaluates the provider once");
+        False(dynamicToggle.DefaultValue, "initial descriptor default comes from the provider");
+
+        backing = true;
+        NewGameRuntime.ResetAllToDefaults();
+        Equal(2, providerCalls, "ResetAllToDefaults re-evaluates the provider once");
+        True(NewGameRuntime.IsEnabled(dynamicToggle.Id), "ResetAllToDefaults uses the re-evaluated provider value");
+        Equal(1, callbackCount, "changed value notifies onChanged once");
+        True(lastCallback, "onChanged receives the re-evaluated default");
+        True(backing, "onChanged writes the reset value back to the backing config");
+
+        NewGameRuntime.ResetAllToDefaults();
+        Equal(3, providerCalls, "repeat reset re-evaluates the provider");
+        Equal(1, callbackCount, "unchanged reset does not notify onChanged");
+
+        backing = false;
+        NewGameRuntime.ResetForNewGalaxySelect();
+        Equal(4, providerCalls, "galaxy select reset re-evaluates the provider");
+        False(NewGameRuntime.IsEnabled(dynamicToggle.Id), "galaxy select reset applies the provider value");
+        Equal(1, callbackCount, "galaxy select reset does not notify onChanged");
+
+        var resetProviderCalls = 0;
+        var workerFinished = false;
+        var reentrantToggle = beta.Toggle("reentrant", "Reentrant", "Tip", () =>
+        {
+            resetProviderCalls++;
+            if (resetProviderCalls == 2)
+            {
+                workerFinished = Task.Run(() =>
+                {
+                    NewGameRuntime.RegisterToggle("mod.gamma", "late", "Late", "Tip", true);
+                    return NewGameRuntime.IsEnabled("mod.gamma:late");
+                }).Wait(2000);
+            }
+            return false;
+        });
+        Equal(1, resetProviderCalls, "reentrant toggle provider evaluated at registration");
+        NewGameRuntime.ResetAllToDefaults();
+        Equal(2, resetProviderCalls, "reset re-evaluates the reentrant provider");
+        True(workerFinished, "reset provider runs outside the runtime lock");
+        True(NewGameRuntime.IsEnabled("mod.gamma:late"), "registration from the reset provider is retained");
+        Equal(3, NewGameRuntime.GetToggleStates().Length, "reset provider registration adds a third row");
+        False(NewGameRuntime.IsEnabled(reentrantToggle.Id), "reentrant toggle resets to the provider value");
+
+        var callbackTarget = beta.Toggle("callbackTarget", "Callback Target", "Tip", false);
+        var callbackWorkerFinished = false;
+        var callbackSource = alpha.Toggle("callbackSource", "Callback Source", "Tip", () => false, value =>
+        {
+            if (!value) return;
+            callbackWorkerFinished = Task.Run(() => NewGameRuntime.SetEnabled(callbackTarget.Id, true)).Wait(2000);
+        });
+        NewGameRuntime.SetEnabled(callbackSource.Id, true);
+        True(callbackWorkerFinished, "onChanged callback runs outside the runtime lock");
+        True(NewGameRuntime.IsEnabled(callbackTarget.Id), "reentrant SetEnabled from the callback succeeds");
+    }
+
+    private static void ResetFailureIsolationAndCallbackOrder()
+    {
+        var alpha = new NewGameOptionContext("mod.alpha");
+        var beta = new NewGameOptionContext("mod.beta");
+        var shouldThrow = false;
+        var stateful = alpha.Toggle("stateful", "Stateful", "Tip", () =>
+        {
+            if (shouldThrow) throw new InvalidOperationException("provider boom");
+            return true;
+        });
+        True(NewGameRuntime.IsEnabled(stateful.Id), "stateful default starts true");
+        NewGameRuntime.SetEnabled(stateful.Id, false);
+
+        var normalBacking = false;
+        var normalNotified = 0;
+        var order = new List<string>();
+        var normal = beta.Toggle("normal", "Normal", "Tip", () => normalBacking, value =>
+        {
+            normalNotified++;
+            order.Add("normal:" + value);
+        });
+        NewGameRuntime.SetEnabled(normal.Id, true);
+
+        var throwingNotified = 0;
+        var throwingCallback = alpha.Toggle("throwingCallback", "Throwing Callback", "Tip", () => false, value =>
+        {
+            throwingNotified++;
+            if (!value) throw new InvalidOperationException("callback boom");
+        });
+        NewGameRuntime.SetEnabled(throwingCallback.Id, true);
+
+        var after = beta.Toggle("after", "After", "Tip", () => false, value => order.Add("after:" + value));
+        NewGameRuntime.SetEnabled(after.Id, true);
+        order.Clear();
+
+        var warnings = DspCore.Logger!.WarningCount;
+        shouldThrow = true;
+        NewGameRuntime.ResetAllToDefaults();
+        Equal(warnings + 2, DspCore.Logger.WarningCount, "provider and callback failures each log one warning");
+        True(NewGameRuntime.IsEnabled(stateful.Id), "throwing provider falls back to the descriptor default");
+        False(NewGameRuntime.IsEnabled(normal.Id), "other toggles still reset after a provider failure");
+        Equal(2, normalNotified, "normal reset callback runs once for the reset");
+        False(NewGameRuntime.IsEnabled(throwingCallback.Id), "state resets despite a callback exception");
+        Equal(2, throwingNotified, "throwing callback is invoked once for the reset");
+        False(NewGameRuntime.IsEnabled(after.Id), "later toggles still reset after a callback failure");
+        SequenceEqual(new[] { "normal:False", "after:False" }, order, "reset callbacks follow registration order across mods");
+
+        shouldThrow = false;
+        normalBacking = true;
+        NewGameRuntime.ResetAllToDefaults();
+        True(NewGameRuntime.IsEnabled(normal.Id), "provider recovery applies on the next reset");
+        True(NewGameRuntime.IsEnabled(stateful.Id), "stateful toggle stays at its default");
+    }
+
+    private static void ResetCallbackReentrySkipsStaleNotification()
+    {
+        var alpha = new NewGameOptionContext("mod.alpha");
+        var beta = new NewGameOptionContext("mod.beta");
+        var betaNotified = new List<bool>();
+        var alphaToggle = alpha.Toggle("alpha", "Alpha", "Tip", () => false, _ => NewGameRuntime.SetEnabled("mod.beta:beta", true));
+        var betaToggle = beta.Toggle("beta", "Beta", "Tip", () => false, value => betaNotified.Add(value));
+
+        NewGameRuntime.SetEnabled(alphaToggle.Id, true);
+        NewGameRuntime.SetEnabled(betaToggle.Id, true);
+        betaNotified.Clear();
+        NewGameRuntime.ResetAllToDefaults();
+
+        False(NewGameRuntime.IsEnabled(alphaToggle.Id), "source toggle resets to its default");
+        True(NewGameRuntime.IsEnabled(betaToggle.Id), "reentrant SetEnabled wins over the reset apply");
+        SequenceEqual(new[] { true }, betaNotified, "stale reset notification is skipped after a reentrant change");
+    }
+
+    private static void Equal<T>(T expected, T actual, string message)
+    {
+        if (!EqualityComparer<T>.Default.Equals(expected, actual))
+        {
+            throw new InvalidOperationException($"{message}: expected {expected}, got {actual}");
+        }
+    }
+
+    private static void True(bool value, string message)
+    {
+        if (!value) throw new InvalidOperationException(message);
+    }
+
+    private static void False(bool value, string message)
+    {
+        if (value) throw new InvalidOperationException(message);
+    }
+
+    private static void Throws<TException>(Action action, string message)
+        where TException : Exception
+    {
+        try
+        {
+            action();
+        }
+        catch (TException)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException(message + ": expected " + typeof(TException).Name);
+    }
+
+    private static void SequenceEqual<T>(IEnumerable<T> expected, IEnumerable<T> actual, string message)
+    {
+        using var expectedEnumerator = expected.GetEnumerator();
+        using var actualEnumerator = actual.GetEnumerator();
+        while (true)
+        {
+            var hasExpected = expectedEnumerator.MoveNext();
+            var hasActual = actualEnumerator.MoveNext();
+            if (hasExpected != hasActual)
+            {
+                throw new InvalidOperationException(message + ": sequence lengths differ");
+            }
+            if (!hasExpected) return;
+            if (!EqualityComparer<T>.Default.Equals(expectedEnumerator.Current, actualEnumerator.Current))
+            {
+                throw new InvalidOperationException($"{message}: expected {expectedEnumerator.Current}, got {actualEnumerator.Current}");
+            }
+        }
+    }
+}

@@ -101,7 +101,7 @@ music.RestoreVanilla(fade: 0.5f);
 
 多个音频包依次开始播放时，后启动的包接管背景音乐。卸载时调用 `Unload()` 释放音源、资源包和底层流。
 
-覆盖期间 DSPCore 通过补丁平台自行装配三个 Harmony 补丁：每 5 帧压制原版 `BGMController` 当前曲目音量、拦截覆盖期间的 `BGMController.Playback`，以及在星图视图保持音乐通带。首次进入覆盖时自动注册，无需修改启动文件。曲目索引由 `trackNames` 顺序固定，包内 AudioClip 按名称精确匹配；模板节点缺失、嵌入资源不存在或不是可加载 AssetBundle 时 `Load()` 返回 `false` 并写入日志，单个曲目缺失 AudioClip 时保留索引并跳过播放。[示例](Examples/EmbeddedAudio.md)
+覆盖期间 DSPCore 通过补丁平台自行装配三个 Harmony 补丁：每 5 帧压制原版 `BGMController` 当前曲目音量、拦截覆盖期间的 `BGMController.Playback`，以及在星图视图保持音乐通带。首次进入覆盖时自动注册。注册抛出异常时，DSPCore 记录错误并允许下次覆盖时重试。`VolumeScale` 只接受非负有限数。曲目索引由 `trackNames` 顺序固定，包内 AudioClip 按名称精确匹配；模板节点缺失、嵌入资源不存在或不是可加载 AssetBundle 时 `Load()` 返回 `false` 并写入日志，单个曲目缺失 AudioClip 时保留索引并跳过播放。[示例](Examples/EmbeddedAudio.md)
 
 
 ## 功能：登记资源描述
@@ -116,7 +116,7 @@ ModResources.Root(
     rootPath: "assets/icons");
 ```
 
-资源描述会进入统一资源索引。消费方可以用 `DspCore.Resources.ResolvePath(...)`、`TryResolvePath(...)`、`TryOpenRead(...)` 或 `TryReadBytes(...)` 按 root id、owner + keyword 或 owner 的默认资源根解析和读取文件；例如 Icons 的本地 PNG 和 AssetBundle 路径会复用这套解析规则。
+资源描述会进入统一资源索引。消费方可以用 `DspCore.Resources.ResolvePath(...)`、`TryResolvePath(...)`、`TryOpenRead(...)` 或 `TryReadBytes(...)` 按 root id、owner + keyword 或 owner 的默认资源根解析和读取文件；例如 Icons 的本地 PNG 和 AssetBundle 路径会复用这套解析规则。同一个资源 root id 只能由所属模组替换；其他模组用相同 id 登记会抛出 `InvalidOperationException`，不会覆盖原资源根。`TryGetResource(...)`、`TryResolvePath(...)` 和 `TryResolveBundlePath(...)` 传入空 id 时返回 `false`。
 
 ## 功能：登记独立本地化条目
 
@@ -128,7 +128,7 @@ ModResources.Text(
     ownerModGuid: "com.example.my-mod");
 ```
 
-语言码支持 `zh-CN`、`en-US`、`fr-FR`、`de-DE`、`es-ES`、`ja-JP`、`ko-KR` 和 `ru-RU`。解析时忽略大小写和首尾空白。可以将连字符换成下划线、去掉分隔符或只写前两位，例如 `ru_RU`、`ruRU`、`ru`。日语和韩语也接受 `ja-JA`、`ko-KO` 及对应的紧凑写法。数字 LCID 字符串同样有效，例如俄语的 `1049`。
+语言码支持 `zh-CN`、`en-US`、`fr-FR`、`de-DE`、`es-ES`、`ja-JP`、`ko-KR` 和 `ru-RU`。解析时忽略大小写和首尾空白。可以将连字符换成下划线、去掉分隔符或只写前两位，例如 `ru_RU`、`ruRU`、`ru`。日语和韩语也接受 `ja-JA`、`ko-KO` 及对应的紧凑写法。数字 LCID 字符串同样有效，例如俄语的 `1049`。词条键为 null 或空白时注册会抛出参数异常且不会留下半注册状态；译文为 null 或空白时不登记该条目。
 
 ## 功能：实时查询已注册翻译
 
@@ -184,7 +184,7 @@ ExampleMachines	示例机器
 ExampleDescription	第一行\n第二行
 ```
 
-文件名中的语言码和登记接口使用相同的解析规则。DSPCore 启动时读取这些文件，修改后请重启游戏。玩家覆盖层优先级高于模组作者注册的同 key 同语言文本，所以它可以覆盖任意模组的翻译。
+文件名中的语言码和登记接口使用相同的解析规则。DSPCore 启动时读取这些文件，修改后请重启游戏。玩家覆盖层优先级高于模组作者注册的同 key 同语言文本，所以它可以覆盖任意模组的翻译。空译文行（包括只有空白或仅换行的行）会被跳过并记录警告，不会覆盖已有译文。
 
 ## 调用后 DSPCore 会怎么处理
 
@@ -193,8 +193,8 @@ ExampleDescription	第一行\n第二行
 - Icons 读取本地 PNG 或 AssetBundle 时会先尝试原始路径，找不到时再按图标 owner 的已注册资源根解析。
 - 启动时会读取 `DSPCore/Locales/locale-*.tsv`，把玩家覆盖层登记到 DSPCore 自己的本地化索引。
 - 本地化 key 会加入 DSP `Localization.namesIndexer`。
-- 切换或应用语言时，DSPCore 会按当前语言 LCID 取出匹配条目，并写入 `Localization.strings`；如果玩家文件和作者注册了同一个 key，玩家文件优先。
-- 为已加载的语言补入新键时，DSPCore 会同步更新当前语言的数组引用。缺少译文时显示键名，已有译文和玩家覆盖值会保留。
+- 切换或应用语言时，DSPCore 会按当前语言 LCID 取出匹配条目，并写入 `Localization.strings`；如果玩家文件和作者注册了同一个 key，玩家文件优先。只覆盖原版键的某一种语言时，其余语言的原版译文保持不变。
+- 为已加载的语言补入新键或更新已有键译文时，DSPCore 会同步刷新所有已加载语言的 `strings` / `floats` 数组和当前语言数组引用。缺少译文时显示键名，已有译文和玩家覆盖值会保留。
 - `Translate(...)` / `TryTranslate(...)` 查询的是 DSPCore 自己的实时本地化索引，注册后立即可见，且同样优先返回玩家文件覆盖值。
 - 如果语言字符串数组长度不足，DSPCore 会扩容对应 strings / floats 数组。
 

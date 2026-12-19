@@ -13,10 +13,15 @@ public sealed class BuildBarRegistry
     private readonly Dictionary<BuildBarSlot, int> playerOverrides = new();
     private readonly List<DeferredBuildBarBinding> deferredBindings = new();
     private Dictionary<BuildBarSlot, int>? cachedEffectiveBindings;
-    // Bound the number of Unity buttons allocated from sparse author or save data.
+    // Match the bounds projected by BuildBarRuntime: row 1 uses the vanilla
+    // UIBuildMenu.protos table, while extended rows use the capped button pool.
+    internal const int MaxVanillaCategory = 15;
+    internal const int MaxExtendedCategory = 9;
+    internal const int MaxButtonIndex = 12;
     internal const int MaxProjectedRow = 64;
     private int cachedMaxRow = 1;
     private int version;
+    private bool materializingDeferredBindings;
 
     internal bool HasPlayerOverrides => playerOverrides.Count != 0;
 
@@ -33,11 +38,11 @@ public sealed class BuildBarRegistry
     /// 把一个物品 ID 绑定到快捷建造栏槽位。
     /// Binds an item id to a quick build bar slot.
     /// </summary>
-    /// <param name="category">建造栏分类，从 1 开始。Build bar category, starting from 1.</param>
-    /// <param name="row">建造栏行号，从 1 开始。Build bar row, starting from 1.</param>
-    /// <param name="index">按钮索引，从 1 开始。Button index, starting from 1.</param>
+    /// <param name="category">建造栏分类，从 1 开始；第 1 行支持 1–15，扩展行支持 1–9。Build bar category starting from 1; row 1 supports 1-15 and extended rows support 1-9.</param>
+    /// <param name="row">建造栏行号，从 1 开始；1 为原版行，2–64 为扩展行。Build bar row starting from 1; 1 is the vanilla row and 2-64 are extended rows.</param>
+    /// <param name="index">按钮索引，从 1 开始，最大 12。Button index starting from 1, up to 12.</param>
     /// <param name="itemId">物品 ID。Item id.</param>
-    /// <returns>绑定写入当前作者默认绑定时返回 true。Returns true when the binding becomes the current author default.</returns>
+    /// <returns>绑定写入当前作者默认绑定时返回 true；参数越界或非法时返回 false。Returns true when the binding becomes the current author default; returns false when arguments are out of range or invalid.</returns>
     public bool BindQuickBar(int category, int row, int index, int itemId)
     {
         return BindQuickBar(new BuildBarSlot(category, row, index), itemId);
@@ -47,12 +52,12 @@ public sealed class BuildBarRegistry
     /// 把一个物品 ID 绑定到快捷建造栏槽位。
     /// Binds an item id to a quick build bar slot.
     /// </summary>
-    /// <param name="tab">旧名称：建造栏分类，从 1 开始。Old name: build bar category, starting from 1.</param>
-    /// <param name="row">建造栏行号，从 1 开始。Build bar row, starting from 1.</param>
-    /// <param name="index">按钮索引，从 1 开始。Button index, starting from 1.</param>
+    /// <param name="tab">旧名称：建造栏分类，从 1 开始；第 1 行支持 1–15，扩展行支持 1–9。Old name: build bar category starting from 1; row 1 supports 1-15 and extended rows support 1-9.</param>
+    /// <param name="row">建造栏行号，从 1 开始；1 为原版行，2–64 为扩展行。Build bar row starting from 1; 1 is the vanilla row and 2-64 are extended rows.</param>
+    /// <param name="index">按钮索引，从 1 开始，最大 12。Button index starting from 1, up to 12.</param>
     /// <param name="itemId">物品 ID。Item id.</param>
     /// <param name="compat">兼容参数，请不要传入。Compatibility parameter; do not pass.</param>
-    /// <returns>绑定写入当前作者默认绑定时返回 true。Returns true when the binding becomes the current author default.</returns>
+    /// <returns>绑定写入当前作者默认绑定时返回 true；参数越界或非法时返回 false。Returns true when the binding becomes the current author default; returns false when arguments are out of range or invalid.</returns>
     [System.Obsolete("Use BindQuickBar(category, row, index, itemId) instead.")]
     public bool BindQuickBar(int tab, int row, int index, int itemId, bool compat = true)
     {
@@ -63,9 +68,9 @@ public sealed class BuildBarRegistry
     /// 把一个物品 ID 绑定到快捷建造栏槽位。
     /// Binds an item id to a quick build bar slot.
     /// </summary>
-    /// <param name="slot">建造栏槽位。Build bar slot.</param>
+    /// <param name="slot">建造栏槽位；第 1 行分类 1–15，扩展行分类 1–9、行 2–64，索引 1–12。Build bar slot; row 1 supports categories 1-15, extended rows support categories 1-9, rows 2-64, and indices 1-12.</param>
     /// <param name="itemId">物品 ID。Item id.</param>
-    /// <returns>绑定写入当前作者默认绑定时返回 true。Returns true when the binding becomes the current author default.</returns>
+    /// <returns>绑定写入当前作者默认绑定时返回 true；参数越界或非法时返回 false。Returns true when the binding becomes the current author default; returns false when arguments are out of range or invalid.</returns>
     public bool BindQuickBar(BuildBarSlot slot, int itemId)
     {
         return BindQuickBarWithResult(slot, itemId).Applied;
@@ -75,12 +80,12 @@ public sealed class BuildBarRegistry
     /// 把一个物品 ID 绑定到快捷建造栏槽位，并返回冲突与覆盖结果。
     /// Binds an item id to a quick build bar slot and returns conflict and replacement details.
     /// </summary>
-    /// <param name="category">建造栏分类，从 1 开始。Build bar category, starting from 1.</param>
-    /// <param name="row">建造栏行号，从 1 开始。Build bar row, starting from 1.</param>
-    /// <param name="index">按钮索引，从 1 开始。Button index, starting from 1.</param>
+    /// <param name="category">建造栏分类，从 1 开始；第 1 行支持 1–15，扩展行支持 1–9。Build bar category starting from 1; row 1 supports 1-15 and extended rows support 1-9.</param>
+    /// <param name="row">建造栏行号，从 1 开始；1 为原版行，2–64 为扩展行。Build bar row starting from 1; 1 is the vanilla row and 2-64 are extended rows.</param>
+    /// <param name="index">按钮索引，从 1 开始，最大 12。Button index starting from 1, up to 12.</param>
     /// <param name="itemId">物品 ID。Item id.</param>
     /// <param name="conflictPolicy">已有默认绑定时的处理策略。Policy used when another default binding already exists.</param>
-    /// <returns>结构化绑定结果。Structured binding result.</returns>
+    /// <returns>结构化绑定结果；参数越界或非法时为 Invalid。Structured binding result; Invalid when arguments are out of range or invalid.</returns>
     public BuildBarBindResult BindQuickBarWithResult(
         int category,
         int row,
@@ -95,20 +100,21 @@ public sealed class BuildBarRegistry
     /// 把一个物品 ID 绑定到快捷建造栏槽位，并返回冲突与覆盖结果。
     /// Binds an item id to a quick build bar slot and returns conflict and replacement details.
     /// </summary>
-    /// <param name="slot">建造栏槽位。Build bar slot.</param>
+    /// <param name="slot">建造栏槽位；第 1 行分类 1–15，扩展行分类 1–9、行 2–64，索引 1–12。Build bar slot; row 1 supports categories 1-15, extended rows support categories 1-9, rows 2-64, and indices 1-12.</param>
     /// <param name="itemId">物品 ID。Item id.</param>
     /// <param name="conflictPolicy">已有默认绑定时的处理策略。Policy used when another default binding already exists.</param>
-    /// <returns>结构化绑定结果。Structured binding result.</returns>
+    /// <returns>结构化绑定结果；参数越界或非法时为 Invalid。Structured binding result; Invalid when arguments are out of range or invalid.</returns>
     public BuildBarBindResult BindQuickBarWithResult(
         BuildBarSlot slot,
         int itemId,
         BuildBarConflictPolicy conflictPolicy = BuildBarConflictPolicy.KeepExisting)
     {
-        MaterializeDeferredBindings();
-        if (slot.Category < 1 || slot.Row < 1 || slot.Index < 1 || itemId <= 0)
+        if (!IsSupportedSlot(slot) || itemId <= 0)
         {
             return BuildBarBindResult.Invalid(slot, itemId);
         }
+
+        MaterializeDeferredBindings();
 
         if (!bindings.TryGetValue(slot, out var existingItemId))
         {
@@ -137,12 +143,25 @@ public sealed class BuildBarRegistry
         Func<int> itemIdResolver,
         BuildBarConflictPolicy conflictPolicy = BuildBarConflictPolicy.KeepExisting)
     {
-        if (slot.Category < 1 || slot.Row < 1 || slot.Index < 1 || itemIdResolver == null)
+        if (!IsSupportedSlot(slot) || itemIdResolver == null)
         {
             return false;
         }
 
-        var immediateId = itemIdResolver();
+        int immediateId;
+        try
+        {
+            immediateId = itemIdResolver();
+        }
+        catch (Exception ex)
+        {
+            // Keep a failing resolver from aborting deferred registration.
+            var failed = new DeferredBuildBarBinding(slot, itemIdResolver, conflictPolicy);
+            failed.Warn(ex);
+            deferredBindings.Add(failed);
+            return true;
+        }
+
         if (immediateId > 0)
         {
             return BindQuickBarWithResult(slot, immediateId, conflictPolicy).Applied;
@@ -167,12 +186,12 @@ public sealed class BuildBarRegistry
     /// 设置玩家自定义建造栏覆盖；覆盖优先于作者默认绑定。
     /// Sets a player-defined build bar override; overrides take precedence over author defaults.
     /// </summary>
-    /// <param name="slot">建造栏槽位。Build bar slot.</param>
+    /// <param name="slot">建造栏槽位；第 1 行分类 1–15，扩展行分类 1–9、行 2–64，索引 1–12。Build bar slot; row 1 supports categories 1-15, extended rows support categories 1-9, rows 2-64, and indices 1-12.</param>
     /// <param name="itemId">物品 ID；传 0 表示玩家显式清空该槽位。Item id; pass 0 to explicitly empty this slot.</param>
-    /// <returns>覆盖被接受时返回 true。Returns true when the override is accepted.</returns>
+    /// <returns>覆盖被接受时返回 true；参数越界或非法时返回 false。Returns true when the override is accepted; returns false when arguments are out of range or invalid.</returns>
     public bool SetPlayerOverride(BuildBarSlot slot, int itemId)
     {
-        if (slot.Category < 1 || slot.Row < 1 || slot.Index < 1 || itemId < 0)
+        if (!IsSupportedSlot(slot) || itemId < 0)
         {
             return false;
         }
@@ -186,11 +205,11 @@ public sealed class BuildBarRegistry
     /// 设置玩家自定义建造栏覆盖；覆盖优先于作者默认绑定。
     /// Sets a player-defined build bar override; overrides take precedence over author defaults.
     /// </summary>
-    /// <param name="category">建造栏分类，从 1 开始。Build bar category, starting from 1.</param>
-    /// <param name="row">建造栏行号，从 1 开始。Build bar row, starting from 1.</param>
-    /// <param name="index">按钮索引，从 1 开始。Button index, starting from 1.</param>
+    /// <param name="category">建造栏分类，从 1 开始；第 1 行支持 1–15，扩展行支持 1–9。Build bar category starting from 1; row 1 supports 1-15 and extended rows support 1-9.</param>
+    /// <param name="row">建造栏行号，从 1 开始；1 为原版行，2–64 为扩展行。Build bar row starting from 1; 1 is the vanilla row and 2-64 are extended rows.</param>
+    /// <param name="index">按钮索引，从 1 开始，最大 12。Button index starting from 1, up to 12.</param>
     /// <param name="itemId">物品 ID；传 0 表示玩家显式清空该槽位。Item id; pass 0 to explicitly empty this slot.</param>
-    /// <returns>覆盖被接受时返回 true。Returns true when the override is accepted.</returns>
+    /// <returns>覆盖被接受时返回 true；参数越界或非法时返回 false。Returns true when the override is accepted; returns false when arguments are out of range or invalid.</returns>
     public bool SetPlayerOverride(int category, int row, int index, int itemId)
     {
         return SetPlayerOverride(new BuildBarSlot(category, row, index), itemId);
@@ -200,12 +219,12 @@ public sealed class BuildBarRegistry
     /// 设置玩家自定义建造栏覆盖；覆盖优先于作者默认绑定。
     /// Sets a player-defined build bar override; overrides take precedence over author defaults.
     /// </summary>
-    /// <param name="tab">旧名称：建造栏分类，从 1 开始。Old name: build bar category, starting from 1.</param>
-    /// <param name="row">建造栏行号，从 1 开始。Build bar row, starting from 1.</param>
-    /// <param name="index">按钮索引，从 1 开始。Button index, starting from 1.</param>
+    /// <param name="tab">旧名称：建造栏分类，从 1 开始；第 1 行支持 1–15，扩展行支持 1–9。Old name: build bar category starting from 1; row 1 supports 1-15 and extended rows support 1-9.</param>
+    /// <param name="row">建造栏行号，从 1 开始；1 为原版行，2–64 为扩展行。Build bar row starting from 1; 1 is the vanilla row and 2-64 are extended rows.</param>
+    /// <param name="index">按钮索引，从 1 开始，最大 12。Button index starting from 1, up to 12.</param>
     /// <param name="itemId">物品 ID；传 0 表示玩家显式清空该槽位。Item id; pass 0 to explicitly empty this slot.</param>
     /// <param name="compat">兼容参数，请不要传入。Compatibility parameter; do not pass.</param>
-    /// <returns>覆盖被接受时返回 true。Returns true when the override is accepted.</returns>
+    /// <returns>覆盖被接受时返回 true；参数越界或非法时返回 false。Returns true when the override is accepted; returns false when arguments are out of range or invalid.</returns>
     [System.Obsolete("Use SetPlayerOverride(category, row, index, itemId) instead.")]
     public bool SetPlayerOverride(int tab, int row, int index, int itemId, bool compat = true)
     {
@@ -299,7 +318,7 @@ public sealed class BuildBarRegistry
         var maxRow = 1;
         foreach (var slot in effective.Keys)
         {
-            if (slot.Row > maxRow && slot.Row <= MaxProjectedRow && slot.Category <= 9 && slot.Index <= 12)
+            if (slot.Row > maxRow && IsSupportedSlot(slot))
             {
                 maxRow = slot.Row;
             }
@@ -318,43 +337,81 @@ public sealed class BuildBarRegistry
 
     private void MaterializeDeferredBindings()
     {
-        if (deferredBindings.Count == 0)
+        if (deferredBindings.Count == 0 || materializingDeferredBindings)
         {
             return;
         }
 
+        materializingDeferredBindings = true;
         var changed = false;
-        for (var i = 0; i < deferredBindings.Count; )
+        try
         {
-            var pending = deferredBindings[i];
-            var resolvedId = pending.ItemIdResolver();
-            if (resolvedId <= 0)
+            // Only drain entries present when this pass starts so a reentrant
+            // resolver that queues another binding cannot extend the pass forever.
+            var initialCount = deferredBindings.Count;
+            var index = 0;
+            for (var processed = 0; processed < initialCount && index < deferredBindings.Count; processed++)
             {
-                i++;
-                continue;
-            }
+                var pending = deferredBindings[index];
+                int resolvedId;
+                try
+                {
+                    resolvedId = pending.ItemIdResolver();
+                }
+                catch (Exception ex)
+                {
+                    pending.Warn(ex);
+                    index++;
+                    continue;
+                }
 
-            deferredBindings.RemoveAt(i);
-            if (!bindings.TryGetValue(pending.Slot, out var existingItemId))
-            {
-                bindings[pending.Slot] = resolvedId;
-                changed = true;
-            }
-            else if (existingItemId != resolvedId && pending.ConflictPolicy == BuildBarConflictPolicy.ReplaceExisting)
-            {
-                bindings[pending.Slot] = resolvedId;
-                changed = true;
+                if (resolvedId <= 0)
+                {
+                    index++;
+                    continue;
+                }
+
+                deferredBindings.RemoveAt(index);
+                if (!bindings.TryGetValue(pending.Slot, out var existingItemId))
+                {
+                    bindings[pending.Slot] = resolvedId;
+                    cachedEffectiveBindings = null;
+                    changed = true;
+                }
+                else if (existingItemId != resolvedId && pending.ConflictPolicy == BuildBarConflictPolicy.ReplaceExisting)
+                {
+                    bindings[pending.Slot] = resolvedId;
+                    cachedEffectiveBindings = null;
+                    changed = true;
+                }
             }
         }
-
-        if (changed)
+        finally
         {
-            InvalidateCache();
+            materializingDeferredBindings = false;
+            if (changed)
+            {
+                InvalidateCache();
+            }
         }
     }
 
-    private readonly struct DeferredBuildBarBinding
+    private static bool IsSupportedSlot(BuildBarSlot slot)
     {
+        if (slot.Category < 1 || slot.Row < 1 || slot.Index < 1 || slot.Index > MaxButtonIndex)
+        {
+            return false;
+        }
+
+        return slot.Row == 1
+            ? slot.Category <= MaxVanillaCategory
+            : slot.Row <= MaxProjectedRow && slot.Category <= MaxExtendedCategory;
+    }
+
+    private sealed class DeferredBuildBarBinding
+    {
+        private bool warned;
+
         public DeferredBuildBarBinding(BuildBarSlot slot, Func<int> itemIdResolver, BuildBarConflictPolicy conflictPolicy)
         {
             Slot = slot;
@@ -365,5 +422,16 @@ public sealed class BuildBarRegistry
         public BuildBarSlot Slot { get; }
         public Func<int> ItemIdResolver { get; }
         public BuildBarConflictPolicy ConflictPolicy { get; }
+
+        public void Warn(Exception error)
+        {
+            if (warned)
+            {
+                return;
+            }
+
+            warned = true;
+            DspCore.Logger?.LogWarning($"Build bar deferred item resolver for slot category {Slot.Category}, row {Slot.Row}, index {Slot.Index} failed: {error}");
+        }
     }
 }

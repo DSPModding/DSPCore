@@ -40,10 +40,11 @@ mod.NewGameOptions.Toggle(
 ## Behavior
 
 - Prefer declaring the mod's bilingual display name once via `mod.SetDisplayName("中文名", "English Name")` (or `mod.SetDisplayName(keyOrName)`) so both Mod Start Options and Mod Settings display localized friendly names instead of raw English DLL or BepInEx names. Use `mod.NewGameOptions.SetModTitle(title)` only when you need a sub-page-specific override. When omitted, DSPCore falls back to `DspCore.Options` page title, BepInEx plugin name, then mod GUID.
-- `mod.NewGameOptions.Toggle(id, title, tip, defaultValue)` registers an independent toggle and returns a `NewGameOptionDescriptor` whose `Id` is prefixed with `modGuid:`. Even when multiple mods use the same local ID (such as `fastStart`), each mod's option stays isolated.
+- `mod.NewGameOptions.Toggle(id, title, tip, defaultValue)` registers an independent toggle and returns a `NewGameOptionDescriptor` whose `Id` is prefixed with `modGuid:`. Even when multiple mods use the same local ID (such as `fastStart`), each mod's option stays isolated. When an already-prefixed ID is passed, its prefix must exactly match the owning mod GUID; a foreign prefix throws `ArgumentException` and never registers or overwrites another mod's toggle, and `IsEnabled(id)` follows the same rule.
 - `title` and `tip` accept either literal display text or a registered localization key; DSPCore translates the key first and falls back to the raw text.
 - `mod.NewGameOptions.IsEnabled(id)` returns the current value at any time; unregistered IDs return `false`.
-- Opening the galaxy select screen resets every toggle to its default value (re-evaluating `defaultValueProvider` when supplied); after a new game is created the values stay in the current process until the screen opens again.
+- Opening the galaxy select screen resets every toggle to its default value; the sub-page `Reset Defaults` button and `ResetAllToDefaults` also re-evaluate `defaultValueProvider` instead of using the registration snapshot; after a new game is created the values stay in the current process until the screen opens again or defaults are restored.
+- `defaultValueProvider` is evaluated once per registration or reset and never under a DSPCore internal lock, so it may safely read or update other new-game options; if the provider throws, DSPCore logs a warning and falls back to the default value (`false` on registration, the descriptor default on reset) without affecting other options.
 - Toggle values live in memory by default; they are not written to saves and are not synchronized in multiplayer.
 
 ## Boundaries

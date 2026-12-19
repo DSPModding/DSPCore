@@ -55,13 +55,13 @@ internal sealed class VirtualStatsRuntime : IOptionalSaveHandler
                 {
                     var speed = Source.GetReferenceSpeed(stat.itemId);
                     if (Released) return;
-                    stat.refProductSpeed = (float)speed;
+                    stat.refProductSpeed = SanitizeReferenceSpeed(speed);
                 }
                 if (Source.GetConsumeReferenceSpeed != null)
                 {
                     var speed = Source.GetConsumeReferenceSpeed(stat.itemId);
                     if (Released) return;
-                    stat.refConsumeSpeed = (float)speed;
+                    stat.refConsumeSpeed = SanitizeReferenceSpeed(speed);
                 }
                 if (Source.GetStorageCount == null) continue;
                 var count = Source.GetStorageCount(stat.itemId);
@@ -70,6 +70,14 @@ internal sealed class VirtualStatsRuntime : IOptionalSaveHandler
                 stat.detailedStorageCounts[0] = stat.storageCount;
             }
         }
+    }
+
+    // Invalid provider rates must not reach the vanilla statistics panel.
+    internal static float SanitizeReferenceSpeed(double speed)
+    {
+        if (double.IsNaN(speed) || double.IsInfinity(speed) || speed <= 0) return 0f;
+        float value = (float)speed;
+        return float.IsNaN(value) || float.IsInfinity(value) ? 0f : value;
     }
 
     internal static readonly List<VirtualStatSourceDescriptor> Sources = new();
@@ -89,11 +97,11 @@ internal sealed class VirtualStatsRuntime : IOptionalSaveHandler
     // Dynamic sources can first appear after the postload handler list has already been captured.
     internal static void Initialize() => Saves.Register("DSPCore.VirtualStats", new VirtualStatsRuntime());
 
-    internal static bool IsRegistered(string key) => keys.Contains(key);
+    internal static bool IsRegistered(string key) => !string.IsNullOrEmpty(key) && keys.Contains(key);
 
     internal static bool Unregister(string key)
     {
-        if (!keys.Remove(key)) return false;
+        if (string.IsNullOrEmpty(key) || !keys.Remove(key)) return false;
         Sources.RemoveAt(Sources.FindIndex(source => source.SourceKey == key));
         ForgetPending(key);
         if (ByKey.TryGetValue(key, out var entry))
@@ -158,9 +166,17 @@ internal sealed class VirtualStatsRuntime : IOptionalSaveHandler
             {
                 ProtoIdLoadContext.Current = pendingRemap;
                 Restore(entry, bytes);
+            }
+            catch (Exception ex)
+            {
+                // One provider's corrupt history must not block its peers or keep poisoning retries.
+                DspCore.Errors.ReportException(source.OwnerModGuid, ex);
+            }
+            finally
+            {
+                ProtoIdLoadContext.Current = previous;
                 ForgetPending(source.SourceKey);
             }
-            finally { ProtoIdLoadContext.Current = previous; }
         }
         ByKey.Add(source.SourceKey, entry);
         ById.Add(id, entry);
@@ -256,7 +272,15 @@ internal sealed class VirtualStatsRuntime : IOptionalSaveHandler
                 pendingRemap = ProtoIdLoadContext.Current;
                 continue;
             }
-            Restore(entry, bytes);
+            try
+            {
+                Restore(entry, bytes);
+            }
+            catch (Exception ex)
+            {
+                // One provider's corrupt history must not discard or block its peers.
+                DspCore.Errors.ReportException(entry.Source.OwnerModGuid, ex);
+            }
             entry.Bind(Owner!, entry.Slot);
         }
         Revision++;

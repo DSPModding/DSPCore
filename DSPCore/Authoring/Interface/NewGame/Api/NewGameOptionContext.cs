@@ -52,7 +52,7 @@ public sealed class NewGameOptionContext
     /// <param name="id">模组内选项 ID。Option ID within the mod.</param>
     /// <param name="title">标题文本或本地化键。Title text or localization key.</param>
     /// <param name="tip">提示文本或本地化键。Tooltip text or localization key.</param>
-    /// <param name="defaultValueProvider">每次打开创建存档界面时读取默认值的委托。Delegate evaluated to read the default value whenever galaxy select opens.</param>
+    /// <param name="defaultValueProvider">读取默认值的委托；注册与每次恢复默认时各求值一次，异常时回退默认值。Delegate read once per registration and once per reset; failures fall back to the default value.</param>
     /// <param name="onChanged">玩家切换该开关时触发的回调。Optional callback invoked when the player toggles the option.</param>
     /// <returns>注册后的选项描述。Registered option descriptor.</returns>
     public NewGameOptionDescriptor Toggle(
@@ -63,7 +63,7 @@ public sealed class NewGameOptionContext
         Action<bool>? onChanged = null)
     {
         if (defaultValueProvider == null) throw new ArgumentNullException(nameof(defaultValueProvider));
-        return NewGameRuntime.RegisterToggle(OwnerModGuid, id, title, tip, defaultValueProvider(), defaultValueProvider, onChanged);
+        return NewGameRuntime.RegisterToggle(OwnerModGuid, id, title, tip, false, defaultValueProvider, onChanged);
     }
 
     /// <summary>

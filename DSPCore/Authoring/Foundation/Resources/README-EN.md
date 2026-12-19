@@ -101,7 +101,7 @@ music.RestoreVanilla(fade: 0.5f);
 
 The most recent bank to start playback replaces the previous one. Call `Unload()` at shutdown to release the sources, bundle and backing stream.
 
-While overriding, DSPCore registers three Harmony patches through the patch platform on its own: muting the vanilla `BGMController` track every 5 frames, blocking `BGMController.Playback` during the override, and keeping the music pass filter open in starmap view. Registration happens automatically on the first override, with no startup file change. Track indices follow `trackNames` order, and clips match by exact name. `Load()` returns `false` and logs when template nodes are missing, the embedded resource is absent, or it is not a loadable AssetBundle; a missing clip keeps its index and is skipped by `Play`. `AudioBank` does not own selection timing, track groups, or loop rules. [Example](Examples/EmbeddedAudio.md)
+While overriding, DSPCore registers three Harmony patches through the patch platform on its own: muting the vanilla `BGMController` track every 5 frames, blocking `BGMController.Playback` during the override, and keeping the music pass filter open in starmap view. The first override registers these patches automatically. If registration throws, DSPCore reports the error and allows the next override to retry. `VolumeScale` accepts only finite, nonnegative values. Track indices follow `trackNames` order, and clips match by exact name. `Load()` returns `false` and logs when template nodes are missing, the embedded resource is absent, or it is not a loadable AssetBundle; a missing clip keeps its index and is skipped by `Play`. `AudioBank` does not own selection timing, track groups, or loop rules. [Example](Examples/EmbeddedAudio.md)
 
 
 ## Capability: Register Resource Descriptors
@@ -116,7 +116,7 @@ ModResources.Root(
     rootPath: "assets/icons");
 ```
 
-Resource descriptors enter a shared resource index. Consumers can use `DspCore.Resources.ResolvePath(...)`, `TryResolvePath(...)`, `TryOpenRead(...)`, or `TryReadBytes(...)` to resolve and read files by root id, owner + keyword, or the owner's default resource root; Icons reuses this for local PNG and AssetBundle paths.
+Resource descriptors enter a shared resource index. Consumers can use `DspCore.Resources.ResolvePath(...)`, `TryResolvePath(...)`, `TryOpenRead(...)`, or `TryReadBytes(...)` to resolve and read files by root id, owner + keyword, or the owner's default resource root; Icons reuses this for local PNG and AssetBundle paths. A resource root id can only be replaced by its owning mod; registering the same id from another mod throws `InvalidOperationException` without changing the existing root. `TryGetResource(...)`, `TryResolvePath(...)`, and `TryResolveBundlePath(...)` return `false` for a null or blank id.
 
 ## Capability: Register Independent Localization Entries
 
@@ -128,7 +128,7 @@ ModResources.Text(
     ownerModGuid: "com.example.my-mod");
 ```
 
-Language codes include `zh-CN`, `en-US`, `fr-FR`, `de-DE`, `es-ES`, `ja-JP`, `ko-KR` and `ru-RU`. Matching ignores case and surrounding whitespace. An underscore, no separator or just the language part also works, as in `ru_RU`, `ruRU` and `ru`. Japanese and Korean also accept `ja-JA`, `ko-KO` and their compact forms. Numeric LCID strings such as `1049` for Russian remain valid.
+Language codes include `zh-CN`, `en-US`, `fr-FR`, `de-DE`, `es-ES`, `ja-JP`, `ko-KR` and `ru-RU`. Matching ignores case and surrounding whitespace. An underscore, no separator or just the language part also works, as in `ru_RU`, `ruRU` and `ru`. Japanese and Korean also accept `ja-JA`, `ko-KO` and their compact forms. Numeric LCID strings such as `1049` for Russian remain valid. Registering a null or blank key throws an argument exception without leaving partial state; entries with a null or blank translation are not registered.
 
 ## Capability: Query Registered Text Immediately
 
@@ -184,7 +184,7 @@ ExampleMachines	Example Machines
 ExampleDescription	Line one\nline two
 ```
 
-File names accept the same language codes as the registration methods. DSPCore reads these files on startup, so file edits require a game restart. Player overrides have higher priority than mod-author entries for the same key and language, which lets them override translations from any mod.
+File names accept the same language codes as the registration methods. DSPCore reads these files on startup, so file edits require a game restart. Player overrides have higher priority than mod-author entries for the same key and language, which lets them override translations from any mod. Empty translation lines, including whitespace-only or newline-only values, are skipped with a warning and never overwrite existing translations.
 
 ## What DSPCore Does After The Call
 
@@ -193,8 +193,8 @@ File names accept the same language codes as the registration methods. DSPCore r
 - When Icons reads local PNG files or AssetBundles, it first tries the original path, then resolves it through registered resource roots for the icon owner.
 - At startup, DSPCore reads `DSPCore/Locales/locale-*.tsv` and registers player overrides into DSPCore's own localization index.
 - Localization keys are added to DSP `Localization.namesIndexer`.
-- When a language is applied, DSPCore selects entries matching the current language LCID and writes values into `Localization.strings`; if a player file and an author entry both define the same key, the player file wins.
-- When adding keys to loaded languages, DSPCore updates the active language's array references. Missing translations show the key, and existing translations and player overrides are preserved.
+- When a language is applied, DSPCore selects entries matching the current language LCID and writes values into `Localization.strings`; if a player file and an author entry both define the same key, the player file wins. Overriding only one language of a vanilla key leaves that key's vanilla translations in other languages unchanged.
+- When adding keys or updating existing translations for loaded languages, DSPCore refreshes every loaded language's `strings` / `floats` arrays and the current language array references. Missing translations show the key, and existing translations and player overrides are preserved.
 - `Translate(...)` / `TryTranslate(...)` read DSPCore's own live localization index, so newly registered entries are visible immediately and player file overrides are returned first.
 - If the language arrays are too short, DSPCore expands the corresponding strings / floats arrays.
 

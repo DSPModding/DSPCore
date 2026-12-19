@@ -26,6 +26,8 @@ GameEnums.RegisterRecipeType(
 
 `RecipeIds` 指定已有的配方。默认值 20 保留原有机器名单的并集规则。指定独立数值且名单为空时，机器类型须与配方类型一致。匹配器也可以放行额外的机器。
 
+配方类型的 `Id` 和 `ownerModGuid` 必填且不能为空白。同一 `Id` 只能由一个模组声明；其他模组复用同一 `Id` 会抛出 `InvalidOperationException` 并保留原声明。不同记录不能复用非预留的独立 `customEnumValue`（9 至 14、16 至 255），预留默认值 20 可由多个模组共用。
+
 已有 `RecipeTypes.Register(...)` 继续保留为旧短入口，也支持同一组参数重载并转发到 `GameEnums.RegisterRecipeType(...)`。新文档和示例仍主推 `GameEnums.RegisterRecipeType(...)`，避免把 GameEnums 能力继续收窄成单一 RecipeTypes 概念。
 
 ## 当前能力：标记自定义物品类型
@@ -53,6 +55,8 @@ GameEnums.RegisterItemType(
 
 未指定的记录继续落在预留值 `100`，与其他模组的默认声明兼容。
 
+物品类型的 `Id` 和 `ownerModGuid` 同样必填且不能为空白。不同模组不能复用同一 `Id`；非预留的独立 `customEnumValue`（12 至 255）也不能被其他记录占用。省略该值或显式使用预留值 `100` 的记录可以跨模组共存，按值查询返回最后登记的记录。
+
 也可以在已经拿到 `ItemProto` 时直接标记：
 
 ```csharp
@@ -64,7 +68,8 @@ bool isCustom = itemProto.IsCustomItemType();
 
 ## 调用后 DSPCore 会怎么处理
 
-- 直接注册同一 `Id` 会替换整份声明。同一模组用配方构建器的 `.RecipeType(...)` 为多条配方指定同一类型时，DSPCore 会合并配方 ID 并去重。类型名称和可用机器以最后一次设置为准。机器限制不同的配方请分配不同的类型 ID。
+- 同一模组直接注册同一 `Id` 会替换整份声明，并清空构建器累计的配方 ID。同一模组用配方构建器的 `.RecipeType(...)` 为多条配方指定同一类型时，DSPCore 会合并配方 ID 和 `AssemblerItemIds` 并去重；显示名称以最后一次设置为准，后一次调用未列出机器时不会清空此前列出的机器。其他模组对同一 `Id` 的注册或构建器追加会被拒绝并保留原声明。机器限制不同的配方请分配不同的类型 ID。
+- 声明校验失败、跨模组冲突或无效机器类型都会在写入前抛出异常，不改变已有声明、机器匹配器槽位或运行时 ID 分配；运行时 ID 分配在并发调用下保持稳定且不重复。
 - 派生缓存重建时，DSPCore 会给每个配方类型和物品类型分配运行时 ID，并查找 `RecipeIds` / `ItemIds` 指向的原型。
 - 找到的配方会被设置为 `customEnumValue`（默认 `20`），并建立 recipe id 到 descriptor 的映射。
 - 找到的物品会被设置为该记录的 `customEnumValue`（省略时为 `100`），并建立 item id 到 descriptor 的映射。
@@ -87,7 +92,7 @@ bool isCustom = itemProto.IsCustomItemType();
 
 ## 独立数值和复合制造台
 
-请在 9 至 14 或 16 至 255 中选用空闲数值，并与其他模组协调编号。数值直接写入已有配方，不会新增 CLR 枚举名称。下例中的 12 号机器可以额外接受 Assemble、9 和 10 三类配方。
+请在 9 至 14 或 16 至 255 中选用空闲数值；非预留数值在已登记记录间互斥，冲突注册会被拒绝。请与其他模组协调编号；数值直接写入已有配方，不会新增 CLR 枚举名称。下例中的 12 号机器可以额外接受 Assemble、9 和 10 三类配方。
 
 ```csharp
 GameEnums.RegisterRecipeType("mod.casting", "mod", "Casting", new[] { 9554 }, customEnumValue: 9);
@@ -95,7 +100,7 @@ var registration = GameEnums.RegisterRecipeTypeMatcher((ERecipeType)12,
     type => type == ERecipeType.Assemble || (int)type == 9 || (int)type == 10);
 ```
 
-选择器、生产计算与原版蓝图复制/粘贴/预建体应用（`BuildingParameters` 的 5 处配方类型比较）共用匹配器。同一机器类型的多个匹配器按注册顺序组合，任一匹配器接受即放行；某个匹配器抛异常时 DSPCore 会上报并继续评估后面的匹配器。请保留返回的句柄，卸载时调用 `Dispose()`；释放句柄只移除本次登记，其他匹配器继续生效。
+选择器、生产计算与原版蓝图复制/粘贴/预建体应用（`BuildingParameters` 的 5 处配方类型比较）共用匹配器。同一机器类型的多个匹配器按注册顺序组合，任一匹配器接受即放行；某个匹配器抛异常时 DSPCore 会上报并继续评估后面的匹配器。机器类型必须是 1 至 255 的有效字节值；`None`、负数或越界值会在登记前抛出 `ArgumentOutOfRangeException`，不会落入其他槽位。请保留返回的句柄，卸载时调用 `Dispose()`；释放句柄只移除本次登记，其他匹配器继续生效。
 
 ## 示例
 

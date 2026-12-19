@@ -27,13 +27,13 @@ itemProto
 itemProto.SetBuildBar(category: 3, row: 2, index: 5);
 ```
 
-`SetIconTag(...)` 写入新版 DSP 常用的 `ItemProto.IconTag`。`UnlockAlways()` 等解锁入口写入原版 `UnlockKey`，其中 `-1` 表示直接解锁、`-2` 表示黑雾掉落、正数表示跟随另一个物品解锁；也可以用 `SetUnlockKey(...)` 直接写原始值。`SetGridIndex(...)` 写入原版 `ItemProto.GridIndex`。`BindIcon(...)`、`BindEmbeddedIcon(...)` 和 `BindAssetBundleIcon(...)` 只注册图标 descriptor，图标仍由 Icons runtime 在缓存重建时应用。`RegisterItem(...)` 会把当前物品登记到 DSPCore 的 ProtoPipeline。
+`SetIconTag(...)` 写入新版 DSP 常用的 `ItemProto.IconTag`。`UnlockAlways()` 等解锁入口写入原版 `UnlockKey`，其中 `-1` 表示直接解锁、`-2` 表示黑雾掉落、正数表示跟随另一个物品解锁；也可以用 `SetUnlockKey(...)` 直接写原始值。`SetGridIndex(...)` 写入原版 `ItemProto.GridIndex`，行号须为 1..9、格子编号须为 1..99，越界会抛出 `ArgumentOutOfRangeException`，不会进位覆盖相邻行或相邻分类；`GridIndexes.From(...)` 使用同一范围校验。`BindIcon(...)`、`BindEmbeddedIcon(...)` 和 `BindAssetBundleIcon(...)` 只注册图标 descriptor，图标仍由 Icons runtime 在缓存重建时应用。`RegisterItem(...)` 会把当前物品登记到 DSPCore 的 ProtoPipeline。
 
 ## 自定义物品属性显示
 
-`item.SetPropertyDisplay(descField, ownerModGuid, name, value)` 和 `Items.SetPropertyDisplay(itemId, descField, ownerModGuid, name, value)` 为单个物品的自定义 `DescFields` 属性键登记物品提示里的名称与数值，属性键须不小于 80，原版 0..73 保持原样。`name` 与 `value` 各传 `null` 表示保留原版名称或数值。`ItemProto.GetPropName` 和 `ItemProto.GetPropValue` 执行后，DSPCore 只在命中已登记的物品 ID 与属性键时替换结果，其他物品与原版属性键直接沿用原版输出。
+`item.SetPropertyDisplay(descField, ownerModGuid, name, value)` 绑定当前 `ItemProto` 对象，在解析提示时读取该对象当前的 `item.ID`，因此可在 ID 分配前调用，也会跟随稳定 ID 分配或读档重映射后的编号；`Items.SetPropertyDisplay(itemId, descField, ownerModGuid, name, value)` 只按调用时给出的运行时物品 ID 登记，适合调用方只有编号的场景。两者都要求属性键不小于 80，原版 0..73 保持原样。`name` 与 `value` 各传 `null` 表示保留原版名称或数值。`ItemProto.GetPropName` 和 `ItemProto.GetPropValue` 执行后，DSPCore 只在命中已登记的物品对象或物品 ID 与属性键时替换结果，其他物品与原版属性键直接沿用原版输出。
 
-同一物品同一属性键被另一个模组占用时保留先注册者，后注册调用返回 `false` 并记录 `item.propertyDisplay.conflict` 诊断；同一模组重复注册会覆盖自己的提供器。提供器抛出异常时记录错误并回退到原版显示。对象扩展入口按当前 `item.ID` 登记，需要在 ID 确定后调用，例如 `DataFinalFixes`。没有任何模组注册时，这两处补丁不会安装。
+同一物品同一属性键被另一个模组占用时保留先注册者并记录 `item.propertyDisplay.conflict` 诊断，按 ID 入口的调用返回 `false`；对象入口与按 ID 入口当前指向同一物品同一属性键时按同一占用判定。同一模组重复注册会覆盖自己的提供器。提供器抛出异常时记录错误并回退到原版显示。没有任何模组注册时，这两处补丁不会安装。
 
 ## 功能：低层注册
 

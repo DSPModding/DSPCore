@@ -149,8 +149,8 @@ public static class ItemProtoAuthoringExtensions
     /// </summary>
     /// <param name="item">物品原型。Item proto.</param>
     /// <param name="tab">分页槽位。Tab slot.</param>
-    /// <param name="row">行编号。Row number.</param>
-    /// <param name="index">格子编号。Cell index.</param>
+    /// <param name="row">行编号，须为 1..9。Row number, in 1..9.</param>
+    /// <param name="index">格子编号，须为 1..99。Cell index, in 1..99.</param>
     /// <returns>同一个物品原型，便于继续链式调用。The same item proto for chaining.</returns>
     public static ItemProto SetGridIndex(this ItemProto item, TabSlot tab, int row, int index)
     {
@@ -163,8 +163,8 @@ public static class ItemProtoAuthoringExtensions
     /// </summary>
     /// <param name="item">物品原型。Item proto.</param>
     /// <param name="tab">游戏分类编号。Game category value.</param>
-    /// <param name="row">行编号。Row number.</param>
-    /// <param name="index">格子编号。Cell index.</param>
+    /// <param name="row">行编号，须为 1..9，避免进位到相邻分类。Row number in 1..9 so it cannot carry into another category.</param>
+    /// <param name="index">格子编号，须为 1..99，避免进位到相邻行。Cell index in 1..99 so it cannot carry into another row.</param>
     /// <returns>同一个物品原型，便于继续链式调用。The same item proto for chaining.</returns>
     public static ItemProto SetGridIndex(this ItemProto item, int tab, int row, int index)
     {
@@ -332,8 +332,8 @@ public static class ItemProtoAuthoringExtensions
     }
 
     /// <summary>
-    /// 为当前物品的自定义 DescFields 属性键注册名称和数值显示，等价于按最终物品 ID 调用 Items.SetPropertyDisplay。
-    /// Registers the name and value display for a custom DescFields property key of this item, equivalent to calling Items.SetPropertyDisplay with the final item ID.
+    /// 为当前物品的自定义 DescFields 属性键注册名称和数值显示，绑定物品对象并跟随其当前 ID，可在 ID 分配前调用。
+    /// Registers the name and value display for a custom DescFields property key of this item, bound to the item object and following its current ID, so it can be called before ID assignment.
     /// </summary>
     /// <param name="item">物品原型。Item proto.</param>
     /// <param name="descField">DescFields 中的属性键，须不小于 80。Property key stored in DescFields, at least 80.</param>
@@ -344,8 +344,7 @@ public static class ItemProtoAuthoringExtensions
     public static ItemProto SetPropertyDisplay(this ItemProto item, int descField, string ownerModGuid, Func<string>? name, Func<string>? value)
     {
         if (item == null) throw new ArgumentNullException(nameof(item));
-        if (item.ID <= 0) throw new InvalidOperationException("Item proto ID must be assigned before registering property display.");
-        ContentPresentationRuntime.RegisterItemProperty(item.ID, descField, ownerModGuid, name, value);
+        ContentPresentationRuntime.RegisterItemProperty(item, descField, ownerModGuid, name, value);
         return item;
     }
 }

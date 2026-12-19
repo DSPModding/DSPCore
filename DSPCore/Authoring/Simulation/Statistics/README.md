@@ -4,11 +4,11 @@
 
 ## 来源与生命周期
 
-在插件初始化时调用 `VirtualStats.Register(new VirtualStatSourceDescriptor("example.mod:orbit.0", "example.mod", 0, "orbit.name"))`。`ModContext.RegisterVirtualStatSource` 支持局部键。每颗星上的每个来源使用独立的 `modGuid:key`，重复注册会抛出参数异常。`StarIndex` 从 0 开始，当前星系范围外的来源保留声明，不分配统计对象。`GetAll` 返回所有声明。固定来源可在启动时登记。动态来源可在巨构的 `OnAssigned` 或模组读档回调中登记，在 `OnRemoved` 和 `OnReset` 中调用 `VirtualStats.Unregister(sourceKey)`。请在模拟线程停止写入时增删来源。
+在插件初始化时调用 `VirtualStats.Register(new VirtualStatSourceDescriptor("example.mod:orbit.0", "example.mod", 0, "orbit.name"))`。`ModContext.RegisterVirtualStatSource` 支持局部键。每颗星上的每个来源使用独立的 `modGuid:key`，重复注册会抛出参数异常。`StarIndex` 从 0 开始，当前星系范围外的来源保留声明，不分配统计对象。`GetAll` 返回所有声明的快照，遍历期间增删声明不会改变已取得的列表。固定来源可在启动时登记。动态来源可在巨构的 `OnAssigned` 或模组读档回调中登记，在 `OnRemoved` 和 `OnReset` 中调用 `VirtualStats.Unregister(sourceKey)`。请在模拟线程停止写入时增删来源。
 
-`IsRegistered(sourceKey)` 查询声明是否存在，包括当前星系中未挂载的来源。注销成功返回 `true`，释放该来源的生产和运输统计，后续槽位左移。未注册的键返回 `false`。注销后可用同一键重新登记，请重新查询统计对象，避免缓存槽位编号。固定声明会随下一份存档重新挂载，动态声明由模组在重置时注销。
+`IsRegistered(sourceKey)` 查询声明是否存在，包括当前星系中未挂载的来源；`IsRegistered`、`Unregister` 和 `TryGet*` 对 `null` 或空键返回 `false`。注销成功返回 `true`，释放该来源的生产和运输统计，后续槽位左移。未注册的键返回 `false`。注销后可用同一键重新登记，请重新查询统计对象，避免缓存槽位编号。固定声明会随下一份存档重新挂载，动态声明由模组在重置时注销。
 
-如果统计块先于来源声明读入，DSPCore 会暂存该键的历史，来源挂载时恢复一次。注销来源、卸载统计池或切换到没有该块的存档都会清除相应的暂存数据。
+如果统计块先于来源声明读入，DSPCore 会暂存该键的历史，来源挂载时恢复一次。注销来源、卸载统计池或切换到没有该块的存档都会清除相应的暂存数据。单个来源的暂存或活动历史损坏时会记入错误报告并丢弃该份历史，该来源以空统计继续挂载，不影响其他来源。
 
 `TryGetFactoryStat` 按键返回当前的 `FactoryProductionStat`。`TryGetVirtualAstroId` 和 `TryGetFactoryStatByVirtualAstroId` 用于界面关联。虚拟编号只在统计界面使用，跨存档引用请保存稳定键。`IncludeTraffic` 默认关闭，开启后可用 `TryGetTrafficStat` 取得独立运输统计。工厂与运输历史按来源键写入 DSPCore 侧车，没有活动来源时省略该块。退出游戏会释放统计对象，读档后重新查询。
 
@@ -16,4 +16,4 @@
 
 在原版 `PrepareTick` 后、统计结算前写入 `productRegister`、`consumeRegister` 或 `hashRegister`。串行和并行结算由游戏负责。每项增量只写一次，多线程生产者需协调同一物品的写入。每个来源都分配原版统计数组，按实际需要声明来源。
 
-`GetStorageCount` 返回库存件数。`GetReferenceSpeed` 与 `GetConsumeReferenceSpeed` 返回每分钟参考产量与消耗，统计刷新时读取。`ItemIds` 可列出尚未生产就有库存的物品。`FacilityItemId` 为参考速度提示指定设施图标，默认显示产品。星图跟踪指向所属恒星。真实工厂、供电网络和星系行星表保持原样。
+`GetStorageCount` 返回库存件数。`GetReferenceSpeed` 与 `GetConsumeReferenceSpeed` 返回每分钟参考产量与消耗，统计刷新时读取；`NaN`、无穷大和负值按 0 处理，不会写入原版统计面板。单个来源的回调异常会记入错误报告，其他来源继续刷新。`ItemIds` 可列出尚未生产就有库存的物品。`FacilityItemId` 为参考速度提示指定设施图标，默认显示产品。星图跟踪指向所属恒星。真实工厂、供电网络和星系行星表保持原样。

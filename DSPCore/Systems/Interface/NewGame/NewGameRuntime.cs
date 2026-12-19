@@ -46,8 +46,22 @@ internal static class NewGameRuntime
         if (string.IsNullOrWhiteSpace(ownerModGuid)) throw new ArgumentException("Owner mod GUID cannot be empty.", nameof(ownerModGuid));
         if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("New-game option ID cannot be empty.", nameof(id));
 
+        var owner = ownerModGuid.Trim();
         var trimmedId = id.Trim();
-        return trimmedId.Contains(IdSeparator) ? trimmedId : ownerModGuid.Trim() + IdSeparator + trimmedId;
+        var separatorIndex = trimmedId.IndexOf(IdSeparator, StringComparison.Ordinal);
+        if (separatorIndex < 0) return owner + IdSeparator + trimmedId;
+
+        var prefix = trimmedId.Substring(0, separatorIndex);
+        if (!string.Equals(prefix, owner, StringComparison.Ordinal))
+        {
+            throw new ArgumentException("New-game option ID prefix must match the owning mod GUID.", nameof(id));
+        }
+        if (separatorIndex == trimmedId.Length - 1)
+        {
+            throw new ArgumentException("New-game option ID cannot end with ':' after the mod prefix.", nameof(id));
+        }
+
+        return trimmedId;
     }
 
     internal static NewGameOptionDescriptor RegisterToggle(
@@ -62,7 +76,9 @@ internal static class NewGameRuntime
         var qualifiedId = QualifyId(ownerModGuid, id);
         if (title == null) throw new ArgumentNullException(nameof(title));
 
-        var descriptor = new NewGameOptionDescriptor(ownerModGuid.Trim(), qualifiedId, title, tip ?? string.Empty, defaultValue);
+        // 默认值提供方在锁外只求值一次，异常统一回退到传入的默认值。
+        var resolvedDefault = ResolveDefaultValue(qualifiedId, defaultValueProvider, defaultValue);
+        var descriptor = new NewGameOptionDescriptor(ownerModGuid.Trim(), qualifiedId, title, tip ?? string.Empty, resolvedDefault);
         lock (Sync)
         {
             if (TogglesById.TryGetValue(qualifiedId, out var existing))
@@ -71,11 +87,12 @@ internal static class NewGameRuntime
                 existing.Descriptor = descriptor;
                 existing.DefaultValueProvider = defaultValueProvider;
                 existing.OnChanged = onChanged;
-                if (!existing.UserChanged) existing.Value = ResolveDefaultValue(existing);
+                existing.Revision++;
+                if (!existing.UserChanged) existing.Value = resolvedDefault;
                 return descriptor;
             }
 
-            var entry = new NewGameToggleEntry(descriptor, nextToggleOrder++, defaultValueProvider, onChanged);
+            var entry = new NewGameToggleEntry(descriptor, nextToggleOrder++, defaultValueProvider, onChanged, resolvedDefault);
             Toggles.Add(entry);
             TogglesById.Add(qualifiedId, entry);
             return descriptor;
@@ -102,6 +119,7 @@ internal static class NewGameRuntime
             if (!TogglesById.TryGetValue(qualifiedId, out var entry)) return false;
             entry.Value = value;
             entry.UserChanged = true;
+            entry.Revision++;
             onChanged = entry.OnChanged;
         }
 
@@ -170,49 +188,78 @@ internal static class NewGameRuntime
 
     internal static void ResetForNewGalaxySelect()
     {
-        lock (Sync)
-        {
-            for (var i = 0; i < Toggles.Count; i++)
-            {
-                var entry = Toggles[i];
-                entry.Value = ResolveDefaultValue(entry);
-                entry.UserChanged = false;
-            }
-        }
+        ResetToggles(notifyOnChanged: false);
     }
 
     internal static void ResetAllToDefaults()
     {
-        List<(Action<bool> Callback, bool Value, string Id)>? notifications = null;
+        ResetToggles(notifyOnChanged: true);
+    }
+
+    private static void ResetToggles(bool notifyOnChanged)
+    {
+        ResetTarget[] snapshots;
         lock (Sync)
         {
+            if (Toggles.Count == 0) return;
+            snapshots = new ResetTarget[Toggles.Count];
             for (var i = 0; i < Toggles.Count; i++)
             {
                 var entry = Toggles[i];
-                var target = entry.Descriptor.DefaultValue;
-                if (entry.Value != target)
-                {
-                    entry.Value = target;
-                    if (entry.OnChanged != null)
-                    {
-                        notifications ??= new();
-                        notifications.Add((entry.OnChanged, target, entry.Descriptor.Id));
-                    }
-                }
+                snapshots[i] = new ResetTarget(entry, entry.Revision, entry.Descriptor.Id, entry.Descriptor.DefaultValue, entry.DefaultValueProvider);
+            }
+        }
+
+        // 提供方在锁外求值，避免持锁调用外部委托并允许重入其他新游戏选项入口。
+        for (var i = 0; i < snapshots.Length; i++)
+        {
+            var snapshot = snapshots[i];
+            snapshot.Value = ResolveDefaultValue(snapshot.Id, snapshot.Provider, snapshot.Fallback);
+        }
+
+        List<(NewGameToggleEntry Entry, int Revision, Action<bool> Callback, bool Value, string Id)>? notifications = null;
+        lock (Sync)
+        {
+            for (var i = 0; i < snapshots.Length; i++)
+            {
+                var snapshot = snapshots[i];
+                var entry = snapshot.Entry;
+                if (!TogglesById.TryGetValue(snapshot.Id, out var current) || !ReferenceEquals(current, entry) || entry.Revision != snapshot.Revision) continue;
+
+                var target = snapshot.Value;
+                var changed = entry.Value != target;
+                entry.Value = target;
                 entry.UserChanged = false;
+                entry.Revision++;
+                if (changed && notifyOnChanged && entry.OnChanged != null)
+                {
+                    notifications ??= new();
+                    notifications.Add((entry, entry.Revision, entry.OnChanged, target, snapshot.Id));
+                }
             }
         }
 
         if (notifications == null) return;
         for (var i = 0; i < notifications.Count; i++)
         {
+            var notification = notifications[i];
+            lock (Sync)
+            {
+                if (!TogglesById.TryGetValue(notification.Id, out var current)
+                    || !ReferenceEquals(current, notification.Entry)
+                    || current.Revision != notification.Revision)
+                {
+                    continue;
+                }
+            }
+
             try
             {
-                notifications[i].Callback(notifications[i].Value);
+                notification.Callback(notification.Value);
             }
             catch (Exception ex)
             {
-                DspCore.Logger?.LogWarning("New-game option reset callback failed for " + notifications[i].Id + ": " + ex.Message);
+                DspCore.Logger?.LogWarning("New-game option reset callback failed for " + notification.Id + ": " + ex.Message);
             }
         }
     }
@@ -295,21 +342,18 @@ internal static class NewGameRuntime
         ModDisplayNameRegistry.ResetForTests();
     }
 
-    private static bool ResolveDefaultValue(NewGameToggleEntry entry)
+    private static bool ResolveDefaultValue(string qualifiedId, Func<bool>? defaultValueProvider, bool fallbackDefault)
     {
-        if (entry.DefaultValueProvider != null)
+        if (defaultValueProvider == null) return fallbackDefault;
+        try
         {
-            try
-            {
-                return entry.DefaultValueProvider();
-            }
-            catch
-            {
-                // Fall back to descriptor default if provider throws.
-            }
+            return defaultValueProvider();
         }
-
-        return entry.Descriptor.DefaultValue;
+        catch (Exception ex)
+        {
+            DspCore.Logger?.LogWarning("New-game option default provider failed for " + qualifiedId + ": " + ex.Message);
+            return fallbackDefault;
+        }
     }
 
     private sealed class NewGameToggleEntry
@@ -318,18 +362,21 @@ internal static class NewGameRuntime
             NewGameOptionDescriptor descriptor,
             int order,
             Func<bool>? defaultValueProvider,
-            Action<bool>? onChanged)
+            Action<bool>? onChanged,
+            bool resolvedDefault)
         {
             Descriptor = descriptor;
             Order = order;
             DefaultValueProvider = defaultValueProvider;
             OnChanged = onChanged;
-            Value = ResolveDefaultValue(this);
+            Value = resolvedDefault;
         }
 
         internal NewGameOptionDescriptor Descriptor { get; set; }
 
         internal int Order { get; }
+
+        internal int Revision { get; set; }
 
         internal Func<bool>? DefaultValueProvider { get; set; }
 
@@ -338,6 +385,30 @@ internal static class NewGameRuntime
         internal bool Value { get; set; }
 
         internal bool UserChanged { get; set; }
+    }
+
+    private sealed class ResetTarget
+    {
+        internal ResetTarget(NewGameToggleEntry entry, int revision, string id, bool fallback, Func<bool>? provider)
+        {
+            Entry = entry;
+            Revision = revision;
+            Id = id;
+            Fallback = fallback;
+            Provider = provider;
+        }
+
+        internal NewGameToggleEntry Entry { get; }
+
+        internal int Revision { get; }
+
+        internal string Id { get; }
+
+        internal bool Fallback { get; }
+
+        internal Func<bool>? Provider { get; }
+
+        internal bool Value { get; set; }
     }
 
     private sealed class NewGameCallbackEntry

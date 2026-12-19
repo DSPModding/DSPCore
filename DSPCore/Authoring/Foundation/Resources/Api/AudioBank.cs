@@ -103,8 +103,8 @@ public sealed class AudioBank
     public float CurrentLength => runtime.CurrentLength;
 
     /// <summary>
-    /// 覆盖播放时叠加到游戏音乐音量上的倍率。
-    /// Multiplier applied on top of game music volume during override playback.
+    /// 覆盖播放时叠加到游戏音乐音量上的有限非负倍率。
+    /// Finite non-negative multiplier applied on top of game music volume during override playback.
     /// </summary>
     public float VolumeScale
     {
@@ -145,9 +145,9 @@ public sealed class AudioBank
     /// Plays the track at the given index and crossfades with the current track.
     /// </summary>
     /// <param name="index">曲目索引。Track index.</param>
-    /// <param name="fade">淡入淡出秒数，0 表示立即切换。Fade duration in seconds; 0 switches immediately.</param>
+    /// <param name="fade">淡入淡出秒数，0 表示立即切换；负数或非有限值按 0 处理。Fade duration in seconds; 0 switches immediately, and negative or non-finite values are treated as 0.</param>
     /// <param name="loop">是否循环播放。Whether to loop the track.</param>
-    /// <param name="startTime">起始播放时间。Playback start time.</param>
+    /// <param name="startTime">起始播放时间；负数或非有限值按 0 处理。Playback start time; negative or non-finite values are treated as 0.</param>
     /// <returns>曲目开始播放时返回 true。Returns true when playback starts.</returns>
     public bool Play(int index, float fade = 0f, bool loop = false, float startTime = 0f) => runtime.Play(index, fade, loop, startTime);
 
@@ -156,14 +156,14 @@ public sealed class AudioBank
     /// Plays the named track and crossfades with the current track.
     /// </summary>
     /// <param name="trackName">曲目名称。Track name.</param>
-    /// <param name="fade">淡入淡出秒数，0 表示立即切换。Fade duration in seconds; 0 switches immediately.</param>
+    /// <param name="fade">淡入淡出秒数，0 表示立即切换；负数或非有限值按 0 处理。Fade duration in seconds; 0 switches immediately, and negative or non-finite values are treated as 0.</param>
     /// <param name="loop">是否循环播放。Whether to loop the track.</param>
-    /// <param name="startTime">起始播放时间。Playback start time.</param>
+    /// <param name="startTime">起始播放时间；负数或非有限值按 0 处理。Playback start time; negative or non-finite values are treated as 0.</param>
     /// <returns>曲目开始播放时返回 true。Returns true when playback starts.</returns>
     public bool Play(string trackName, float fade = 0f, bool loop = false, float startTime = 0f) =>
         runtime.TryIndexOf(trackName, out var index) && runtime.Play(index, fade, loop, startTime);
 
-    /// <summary>用调用方的音源播放一次音效，保持背景音乐不变。Plays a one-shot clip through the caller's source without changing BGM.</summary>
+    /// <summary>用调用方的音源播放一次音效，保持背景音乐不变；音量钳制到 0 到 1，NaN 按 0 处理。Plays a one-shot clip through the caller's source without changing BGM; volume is clamped to 0..1 with NaN treated as 0.</summary>
     public bool PlayEffect(string name, UnityEngine.AudioSource source, float volume = 1f) => runtime.PlayEffect(name, source, volume);
 
     /// <summary>
@@ -177,7 +177,7 @@ public sealed class AudioBank
     /// 淡出当前曲目并恢复原版 BGM，未处于覆盖状态时不做处理。
     /// Fades out the current track and restores vanilla BGM; does nothing when not overriding.
     /// </summary>
-    /// <param name="fade">淡出秒数，0 表示立即恢复。Fade duration in seconds; 0 restores immediately.</param>
+    /// <param name="fade">淡出秒数，0 表示立即恢复；负数或非有限值按 0 处理。Fade duration in seconds; 0 restores immediately, and negative or non-finite values are treated as 0.</param>
     public void RestoreVanilla(float fade = 0f) => runtime.RestoreVanilla(fade);
 
     /// <summary>

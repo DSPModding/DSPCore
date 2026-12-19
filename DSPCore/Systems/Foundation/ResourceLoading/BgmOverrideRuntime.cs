@@ -1,3 +1,4 @@
+using System;
 using HarmonyLib;
 
 namespace DSPCore;
@@ -9,7 +10,7 @@ internal static class BgmOverrideRuntime
     private static readonly AccessTools.FieldRef<BGMController, int> PlaybackIndex = AccessTools.FieldRefAccess<BGMController, int>("playbackIndex");
     private static readonly AccessTools.FieldRef<BGMController, float[]> FadeOutTimes = AccessTools.FieldRefAccess<BGMController, float[]>("fadeOutTimes");
     private static readonly AccessTools.FieldRef<BGMController, float[]> TargetVolumes = AccessTools.FieldRefAccess<BGMController, float[]>("volsTar");
-    private static bool patchesRegistered;
+    private static readonly PatchRegistrationGate PatchGate = new();
 
     internal static bool AnyOverriding => owner != null;
 
@@ -26,17 +27,32 @@ internal static class BgmOverrideRuntime
 
     private static void EnsurePatches()
     {
-        if (patchesRegistered)
+        if (!PatchGate.TryBegin())
         {
             return;
         }
 
-        patchesRegistered = true;
-        Patches.Register(
-            PatchId,
-            DSPCorePlugin.PluginGuid,
-            ApplyPatches,
-            "Suppress vanilla BGM while a mod audio bank overrides it.");
+        try
+        {
+            Patches.Register(
+                PatchId,
+                DSPCorePlugin.PluginGuid,
+                ApplyPatches,
+                "Suppress vanilla BGM while a mod audio bank overrides it.");
+            PatchGate.Complete();
+        }
+        catch (Exception ex)
+        {
+            PatchGate.Abort();
+            DspCore.Errors.ReportException(DSPCorePlugin.PluginGuid, ex);
+            DspCore.Logger?.LogError($"DSPCore BGM override patch registration failed: {ex}");
+        }
+    }
+
+    internal static void ResetForTests()
+    {
+        owner = null;
+        PatchGate.ResetForTests();
     }
 
     private static void ApplyPatches()

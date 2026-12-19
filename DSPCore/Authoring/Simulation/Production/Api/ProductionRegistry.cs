@@ -37,7 +37,7 @@ public sealed class ProductionRegistry
     {
         if (string.IsNullOrWhiteSpace(ownerModGuid)) throw new ArgumentException("Mod GUID is required.", nameof(ownerModGuid));
         if (machineItemId <= 0) throw new ArgumentOutOfRangeException(nameof(machineItemId), "Machine item ID must be positive.");
-        var exclusion = new MachineExclusion(this, (ownerModGuid, machineItemId, recipeType));
+        var exclusion = new MachineExclusion(this, (ownerModGuid.Trim(), machineItemId, recipeType));
         lock (registrations)
         {
             exclusions[exclusion.Key] = exclusion;
@@ -73,7 +73,7 @@ public sealed class ProductionRegistry
     {
         if (string.IsNullOrWhiteSpace(owner)) throw new ArgumentException("Mod GUID is required.", nameof(owner));
         if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("Provider or process ID is required.", nameof(id));
-        var registration = new Registration(this, (owner, id, single), getProcesses);
+        var registration = new Registration(this, (owner.Trim(), id.Trim(), single), getProcesses);
         lock (registrations)
         {
             registrations[registration.Key] = registration;

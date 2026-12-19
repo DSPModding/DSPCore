@@ -50,7 +50,15 @@ internal sealed class EmbeddedAudioRuntime
     internal float VolumeScale
     {
         get => volumeScale;
-        set => volumeScale = value;
+        set
+        {
+            if (float.IsNaN(value) || float.IsInfinity(value) || value < 0f)
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), value, "VolumeScale must be a finite non-negative value.");
+            }
+
+            volumeScale = value;
+        }
     }
 
     internal bool Load()
@@ -166,8 +174,8 @@ internal sealed class EmbeddedAudioRuntime
             return false;
         }
 
-        fade = Mathf.Max(0f, fade);
-        startTime = Mathf.Max(0f, startTime);
+        fade = SanitizeSeconds(fade);
+        startTime = SanitizeSeconds(startTime);
         if (!overriding) BgmOverrideRuntime.MuteVanilla(1f);
         if (TryGetSource(previousIndex, out var old)) old.Stop();
         if (fade == 0f && TryGetSource(currentIndex, out var playing)) playing.Stop();
@@ -190,6 +198,11 @@ internal sealed class EmbeddedAudioRuntime
     internal bool PlayEffect(string name, AudioSource source, float volume)
     {
         if (source == null || !TryIndexOf(name, out var index) || !TryGetSource(index, out var track) || track.clip == null) return false;
+        if (float.IsNaN(volume))
+        {
+            volume = 0f;
+        }
+
         source.PlayOneShot(track.clip, Mathf.Clamp01(volume));
         return true;
     }
@@ -248,7 +261,7 @@ internal sealed class EmbeddedAudioRuntime
             return;
         }
 
-        fade = Mathf.Max(0f, fade);
+        fade = SanitizeSeconds(fade);
         if (fade <= 0f)
         {
             FinishRestore();
@@ -265,7 +278,14 @@ internal sealed class EmbeddedAudioRuntime
         fadeOutTime = fade;
     }
 
-    private float TargetVolume() => VFAudio.audioVolume * VFAudio.musicVolume * volumeScale;
+    private float TargetVolume()
+    {
+        var volume = VFAudio.audioVolume * VFAudio.musicVolume * volumeScale;
+        return float.IsNaN(volume) || float.IsInfinity(volume) || volume < 0f ? 0f : volume;
+    }
+
+    private static float SanitizeSeconds(float seconds) =>
+        float.IsNaN(seconds) || float.IsInfinity(seconds) || seconds < 0f ? 0f : seconds;
 
     private void FinishRestore()
     {

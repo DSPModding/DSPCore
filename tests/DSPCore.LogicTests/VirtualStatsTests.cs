@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
@@ -175,5 +176,217 @@ internal static partial class Program
         }
         Equal(0L, GC.GetAllocatedBytesForCurrentThread() - start, "allocation-free stat lookup");
         VirtualStatsRuntime.Detach(stats);
+    }
+
+    private static void VirtualEmptyQueriesAndSnapshots()
+    {
+        False(VirtualStats.IsRegistered(null!), "null key is not registered");
+        False(VirtualStats.Unregister(null!), "null key unregister");
+        False(VirtualStats.TryGetVirtualAstroId(null!, out int astroId), "null astro lookup");
+        Equal(0, astroId, "missing astro id");
+        False(VirtualStats.TryGetFactoryStat(null!, out var factoryStat), "null factory lookup");
+        True(factoryStat == null, "missing factory stat");
+        False(VirtualStats.TryGetTrafficStat(null!, out var trafficStat), "null traffic lookup");
+        True(trafficStat == null, "missing traffic stat");
+        False(VirtualStats.TryGetVirtualAstroId(string.Empty, out _), "empty astro lookup");
+        False(VirtualStats.TryGetFactoryStat(string.Empty, out _), "empty factory lookup");
+        False(VirtualStats.TryGetTrafficStat(string.Empty, out _), "empty traffic lookup");
+        False(VirtualStats.IsRegistered(string.Empty), "empty key not registered");
+        False(VirtualStats.Unregister(string.Empty), "empty key unregister");
+        Reject<ArgumentNullException>(() => VirtualStats.Register(null!));
+
+        var first = new VirtualStatSourceDescriptor("guard:a", "guard", 0, "A");
+        var second = first with { SourceKey = "guard:b", StarIndex = 1 };
+        var stats = AttachStats();
+        try
+        {
+            VirtualStats.Register(first);
+            var snapshot = VirtualStats.GetAll();
+            Equal(1, snapshot.Count, "snapshot starts with one source");
+            VirtualStats.Register(second);
+            Equal(1, snapshot.Count, "snapshot does not follow later registration");
+            Equal(first, snapshot[0], "snapshot keeps original descriptor");
+            var iterated = new List<string>();
+            foreach (var source in snapshot)
+            {
+                iterated.Add(source.SourceKey);
+                True(VirtualStats.Unregister(first.SourceKey), "unregister during snapshot iteration");
+            }
+            SequenceEqual(new[] { first.SourceKey }, iterated, "snapshot iteration sees original entries");
+            Equal(first, snapshot[0], "snapshot survives removal");
+            Equal(1, VirtualStats.GetAll().Count, "registry reflects snapshot-time removal");
+            Equal(second.SourceKey, VirtualStats.GetAll()[0].SourceKey, "remaining descriptor");
+
+            // Mutating the registry while enumerating GetAll must not throw a collection-modified error.
+            VirtualStats.Register(first);
+            var live = new List<string>();
+            foreach (var source in VirtualStats.GetAll())
+            {
+                live.Add(source.SourceKey);
+                VirtualStats.Unregister(second.SourceKey);
+            }
+            SequenceEqual(new[] { second.SourceKey, first.SourceKey }, live, "snapshot enumeration survives registry mutation");
+            Equal(1, VirtualStats.GetAll().Count, "mutation applies after enumeration");
+        }
+        finally
+        {
+            VirtualStats.Unregister(first.SourceKey);
+            VirtualStats.Unregister(second.SourceKey);
+            VirtualStatsRuntime.Detach(stats);
+        }
+    }
+
+    private static void VirtualReferenceSpeedFiltering()
+    {
+        var alpha = new VirtualStatSourceDescriptor("guard.alpha:rates", "guard.alpha", 0, "Alpha")
+        {
+            ItemIds = [6001, 6002, 6003, 6004, 6005],
+            GetReferenceSpeed = item => item switch
+            {
+                6001 => double.NaN,
+                6002 => double.PositiveInfinity,
+                6003 => double.NegativeInfinity,
+                6004 => -12.5,
+                _ => double.MaxValue
+            },
+            GetConsumeReferenceSpeed = item => item switch
+            {
+                6001 => double.NaN,
+                6002 => double.PositiveInfinity,
+                6003 => -0.25,
+                6004 => 24,
+                _ => 1e300
+            }
+        };
+        var beta = new VirtualStatSourceDescriptor("guard.beta:rates", "guard.beta", 1, "Beta")
+        {
+            ItemIds = [6001],
+            GetReferenceSpeed = _ => throw new InvalidOperationException("rate failure"),
+            GetConsumeReferenceSpeed = _ => 5,
+            GetStorageCount = _ => 4
+        };
+        var gamma = new VirtualStatSourceDescriptor("guard.gamma:rates", "guard.gamma", 2, "Gamma")
+        {
+            ItemIds = [6001],
+            GetReferenceSpeed = _ => 60,
+            GetConsumeReferenceSpeed = _ => 15,
+            GetStorageCount = _ => 7
+        };
+        var stats = AttachStats();
+        try
+        {
+            VirtualStats.Register(alpha);
+            VirtualStats.Register(beta);
+            VirtualStats.Register(gamma);
+            int reports = DspCore.Errors.Reports.Count;
+            VirtualStatsRuntime.Refresh();
+            Equal(reports + 1, DspCore.Errors.Reports.Count, "throwing provider reported once");
+            Equal("rate failure", DspCore.Errors.Reports[DspCore.Errors.Reports.Count - 1].Message, "throwing provider message");
+
+            True(VirtualStats.TryGetFactoryStat(alpha.SourceKey, out var alphaStat), "alpha stat");
+            foreach (int item in new[] { 6001, 6002, 6003, 6004, 6005 })
+            {
+                var product = alphaStat.productPool[alphaStat.productIndices[item]];
+                Equal(0f, product.refProductSpeed, "invalid production rate filtered: " + item);
+                Equal(item == 6004 ? 24f : 0f, product.refConsumeSpeed, "invalid consume rate filtered: " + item);
+            }
+
+            True(VirtualStats.TryGetFactoryStat(beta.SourceKey, out var betaStat), "beta stat");
+            var betaItem = betaStat.productPool[betaStat.productIndices[6001]];
+            Equal(0f, betaItem.refProductSpeed, "throwing provider leaves production rate clean");
+
+            True(VirtualStats.TryGetFactoryStat(gamma.SourceKey, out var gammaStat), "gamma stat");
+            var gammaItem = gammaStat.productPool[gammaStat.productIndices[6001]];
+            Equal(60f, gammaItem.refProductSpeed, "independent provider production rate");
+            Equal(15f, gammaItem.refConsumeSpeed, "independent provider consume rate");
+            Equal(7L, gammaItem.storageCount, "independent provider storage");
+            Equal(456L, stats.production.factoryStatPool[0].energyConsumption, "physical factory untouched");
+
+            VirtualStatsRuntime.Refresh();
+            Equal(reports + 2, DspCore.Errors.Reports.Count, "repeat refresh keeps isolating providers");
+            Equal(60f, gammaStat.productPool[gammaStat.productIndices[6001]].refProductSpeed, "independent provider refreshed again");
+        }
+        finally
+        {
+            VirtualStats.Unregister(alpha.SourceKey);
+            VirtualStats.Unregister(beta.SourceKey);
+            VirtualStats.Unregister(gamma.SourceKey);
+            VirtualStatsRuntime.Detach(stats);
+        }
+    }
+
+    private static void VirtualCorruptHistoryIsolation()
+    {
+        var handler = new VirtualStatsRuntime();
+        var corrupt = Multiplayer.Write(writer =>
+        {
+            writer.Write(1);
+            writer.Write(1);
+            writer.Write("guard.alpha:corrupt");
+            writer.Write(3);
+            writer.Write(new byte[] { 1, 2, 3 });
+        });
+        Multiplayer.Read(corrupt, handler.Import);
+        var bad = new VirtualStatSourceDescriptor("guard.alpha:corrupt", "guard.alpha", 0, "Corrupt")
+        {
+            ItemIds = [6031], GetReferenceSpeed = _ => 12, GetStorageCount = _ => 5
+        };
+        var peer = new VirtualStatSourceDescriptor("guard.beta:peer", "guard.beta", 1, "Peer")
+        {
+            ItemIds = [6031], GetReferenceSpeed = _ => 30, GetStorageCount = _ => 9
+        };
+        var stats = new GameStatData { gameData = Stars(5) };
+        stats.production.factoryStatPool = new FactoryProductionStat[8];
+        stats.traffic.factoryTrafficPool = new AstroTrafficStat[8];
+        try
+        {
+            VirtualStats.Register(bad);
+            VirtualStats.Register(peer);
+            int reports = DspCore.Errors.Reports.Count;
+            VirtualStatsRuntime.Attach(stats);
+            Equal(reports + 1, DspCore.Errors.Reports.Count, "corrupt pending history reported once");
+            True(VirtualStats.TryGetFactoryStat(bad.SourceKey, out var badStat), "corrupt provider still attached");
+            True(VirtualStats.TryGetFactoryStat(peer.SourceKey, out var peerStat), "peer attached after corrupt provider");
+            Equal(0L, badStat.energyConsumption, "corrupt history dropped");
+            VirtualStatsRuntime.Refresh();
+            var badItem = badStat.productPool[badStat.productIndices[6031]];
+            Equal(12f, badItem.refProductSpeed, "corrupt provider uses fresh stats");
+            Equal(5L, badItem.storageCount, "corrupt provider storage works");
+            var peerItem = peerStat.productPool[peerStat.productIndices[6031]];
+            Equal(30f, peerItem.refProductSpeed, "peer refreshed");
+            Equal(9L, peerItem.storageCount, "peer storage refreshed");
+
+            True(VirtualStats.Unregister(bad.SourceKey), "unregister corrupt provider");
+            VirtualStats.Register(bad);
+            True(VirtualStats.TryGetFactoryStat(bad.SourceKey, out var reattached), "corrupt provider re-registers");
+            Equal(0L, reattached.energyConsumption, "corrupt pending data was discarded");
+            Equal(reports + 1, DspCore.Errors.Reports.Count, "corrupt pending history reported only once");
+
+            var mixed = Multiplayer.Write(writer =>
+            {
+                writer.Write(1);
+                writer.Write(2);
+                writer.Write(bad.SourceKey);
+                writer.Write(3);
+                writer.Write(new byte[] { 1, 2, 3 });
+                writer.Write(peer.SourceKey);
+                writer.Write(9);
+                writer.Write(777L);
+                writer.Write(false);
+            });
+            Multiplayer.Read(mixed, handler.Import);
+            Equal(reports + 2, DspCore.Errors.Reports.Count, "corrupt active history reported once");
+            True(VirtualStats.TryGetFactoryStat(bad.SourceKey, out var badAfterImport), "corrupt active provider kept");
+            Equal(0L, badAfterImport.energyConsumption, "corrupt active history discarded");
+            True(VirtualStats.TryGetFactoryStat(peer.SourceKey, out var peerAfterImport), "peer restored after corrupt entry");
+            Equal(777L, peerAfterImport.energyConsumption, "peer history applied despite corrupt peer entry");
+            True(ReferenceEquals(peerAfterImport, stats.production.factoryStatPool[8]), "restored peer rebound to its slot");
+        }
+        finally
+        {
+            VirtualStatsRuntime.Detach(stats);
+            VirtualStats.Unregister(bad.SourceKey);
+            VirtualStats.Unregister(peer.SourceKey);
+        }
     }
 }

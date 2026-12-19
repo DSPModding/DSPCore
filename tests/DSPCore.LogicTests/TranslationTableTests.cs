@@ -17,6 +17,11 @@ internal static partial class Program
         DeduplicationTests();
         FileLoadTests();
         EmbeddedLoadTests();
+        SingleLanguageOverridePreservesOtherVanillaTranslations();
+        LoadedLanguageRefreshOnExistingKeyUpdate();
+        LocaleOverrideAndRegistryTests();
+        LocalizationRegistrationAtomicity();
+        ResourceRegistryOwnershipAndNullLookups();
     }
 
     private static void ParserTests()
@@ -361,5 +366,248 @@ internal static partial class Program
         var blankName = LocalizationTable.LoadEmbedded(" ", typeof(Program).Assembly, ownerModGuid: "tt-mod-h");
         False(blankName.Succeeded, "blank resource name fails");
         True(blankName.Issues.Any(issue => issue.Kind == TranslationIssueKind.MissingResource), "blank resource name issue");
+    }
+
+    private static void SingleLanguageOverridePreservesOtherVanillaTranslations()
+    {
+        DspCore.ResetForTests();
+        LocalizationRuntime.ResetForTests();
+        Localization.Languages =
+        [
+            new() { lcId = Localization.LCID_ZHCN },
+            new() { lcId = Localization.LCID_ENUS },
+            new() { lcId = Localization.LCID_RURU }
+        ];
+        Localization.namesIndexer.Add("vanilla.name", 0);
+        Localization.namesIndexer.Add("vanilla.author", 1);
+        Localization.strings = [new[] { "原版中文", "原版作者" }, new[] { "Vanilla Name", "Vanilla Author" }, new[] { "Игрок", "Автор" }];
+        Localization.floats = [new[] { 1f, 4f }, new[] { 2f, 5f }, new[] { 3f, 6f }];
+        Localization.currentStrings = Localization.strings[0];
+        Localization.currentFloats = Localization.floats[0];
+
+        DspCore.Resources.RegisterLocalizationOverride(new LocalizationEntry("vanilla.name", "zh-CN", "玩家译名", "DSPCore.LocaleOverride"));
+        DspCore.Resources.RegisterLocalization(new LocalizationEntry("vanilla.author", "zh-CN", "作者译名", "mod.b"));
+        DspCore.Resources.RegisterLocalization(new LocalizationEntry("mod.owned", "en-US", "Mod Text", "mod.a"));
+        LocalizationRuntime.ResetForTests();
+        try
+        {
+            LocalizationRuntime.AddKeys();
+            Equal(3, Localization.namesIndexer.Count, "vanilla keys kept and mod key added");
+
+            var seededEn = new string[3];
+            LocalizationRuntime.SeedLanguage(seededEn, 1);
+            True(seededEn[0] == null, "single-language override does not seed fallback into other vanilla language slot");
+            True(seededEn[1] == null, "single-language author entry does not seed fallback into other vanilla language slot");
+            Equal("Mod Text", seededEn[2], "owned mod key still seeds fallback for other languages");
+
+            var seededZh = new string[3];
+            LocalizationRuntime.SeedLanguage(seededZh, 0);
+            Equal("玩家译名", seededZh[0], "override seeds its own language");
+            Equal("作者译名", seededZh[1], "author entry seeds its own language");
+            Equal("Mod Text", seededZh[2], "owned mod key fallback seeded for Chinese");
+
+            LocalizationRuntime.ApplyLanguage(0);
+            Equal("玩家译名", Localization.strings[0][0], "override applied to its language");
+            Equal("Vanilla Name", Localization.strings[1][0], "English vanilla translation preserved");
+            Equal("Игрок", Localization.strings[2][0], "Russian vanilla translation preserved");
+            Equal("作者译名", Localization.strings[0][1], "author entry applied to its language");
+            Equal("Vanilla Author", Localization.strings[1][1], "English vanilla author translation preserved");
+            Equal("Автор", Localization.strings[2][1], "Russian vanilla author translation preserved");
+            Equal("Mod Text", Localization.strings[0][2], "mod key fallback in Chinese");
+            Equal("Mod Text", Localization.strings[1][2], "mod key direct in English");
+            Equal("Mod Text", Localization.strings[2][2], "mod key fallback in Russian");
+        }
+        finally
+        {
+            LocalizationRuntime.ResetForTests();
+        }
+    }
+
+    private static void LoadedLanguageRefreshOnExistingKeyUpdate()
+    {
+        DspCore.ResetForTests();
+        LocalizationRuntime.ResetForTests();
+        Localization.Languages =
+        [
+            new() { lcId = Localization.LCID_ZHCN },
+            new() { lcId = Localization.LCID_ENUS }
+        ];
+        Localization.namesIndexer.Add("vanilla", 0);
+        Localization.strings = [new[] { "原版" }, new[] { "Vanilla" }];
+        Localization.floats = [new[] { 1f }, new[] { 2f }];
+        Localization.currentStrings = Localization.strings[0];
+        Localization.currentFloats = Localization.floats[0];
+
+        DspCore.Resources.RegisterLocalization(new LocalizationEntry("mod.updated", "zhCN", "旧中文", "mod.a"));
+        DspCore.Resources.RegisterLocalization(new LocalizationEntry("mod.updated", "enUS", "Old", "mod.a"));
+        LocalizationRuntime.ResetForTests();
+        try
+        {
+            LocalizationRuntime.AddKeys();
+            LocalizationRuntime.ApplyLanguage(0);
+            Equal("旧中文", Localization.strings[0][1], "initial Chinese translation");
+            Equal("Old", Localization.strings[1][1], "initial English translation");
+
+            DspCore.Resources.RegisterLocalization(new LocalizationEntry("mod.updated", "zhCN", "新中文", "mod.a"));
+            DspCore.Resources.RegisterLocalization(new LocalizationEntry("mod.updated", "enUS", "New", "mod.a"));
+            Equal(2, DspCore.Resources.GetLocalizations().Count, "re-registration replaces existing entries without duplicating list items");
+            var namesBefore = Localization.namesIndexer.Count;
+            LocalizationRuntime.ApplyLanguage(1);
+            Equal(namesBefore, Localization.namesIndexer.Count, "updated translations add no key");
+            Equal("新中文", Localization.strings[0][1], "inactive loaded language refreshed when names count unchanged");
+            Equal("New", Localization.strings[1][1], "active language refreshed");
+
+            Localization.CurrentLanguageLCID = Localization.LCID_ENUS;
+            Equal("New", DspCore.Resources.Translate("mod.updated"), "current language query sees updated English");
+            Localization.CurrentLanguageLCID = Localization.LCID_ZHCN;
+            Equal("新中文", DspCore.Resources.Translate("mod.updated"), "current language query sees updated Chinese");
+
+            // 原版 set_CurrentLanguageIndex 对非空表跳过 LoadLanguage，切回只能读到缓存表。
+            Localization.currentStrings = Localization.strings[0];
+            Localization.currentFloats = Localization.floats[0];
+            Equal("新中文", Localization.currentStrings[1], "switching back to loaded language sees updated text");
+        }
+        finally
+        {
+            LocalizationRuntime.ResetForTests();
+        }
+    }
+
+    private static void LocaleOverrideAndRegistryTests()
+    {
+        DspCore.ResetForTests();
+        LocalizationRuntime.ResetForTests();
+        var localeDir = Path.Combine(BepInEx.Paths.ConfigPath, "DSPCore", "Locales");
+        Directory.CreateDirectory(localeDir);
+        File.WriteAllText(Path.Combine(localeDir, "locale-zh-CN.tsv"),
+            "empty.line\t\n" +
+            "blank.line\t   \n" +
+            "escaped.line\t\\n\n" +
+            "kept.line\t有效中文\n" +
+            "vanilla.name\t玩家译名\n", Encoding.UTF8);
+        File.WriteAllText(Path.Combine(localeDir, "locale-en-US.tsv"),
+            "empty.line\tValid English\n", Encoding.UTF8);
+
+        DspCore.Resources.RegisterLocalization(new LocalizationEntry("empty.line", "zhCN", "原本有效", "mod.a"));
+        DspCore.Resources.RegisterLocalization(new LocalizationEntry("empty.line", "enUS", "Valid English", "mod.a"));
+        DspCore.Resources.RegisterLocalization(new LocalizationEntry("blank.line", "zhCN", "原译文", "mod.a"));
+        DspCore.Resources.RegisterLocalization(new LocalizationEntry("escaped.line", "zhCN", "换行译文", "mod.a"));
+        LocalizationRuntime.ResetForTests();
+        LocalizationRuntime.Initialize();
+        try
+        {
+            True(DspCore.Resources.TryTranslate("empty.line", out var emptyZh, "zhCN"), "valid translation remains queryable");
+            Equal("原本有效", emptyZh, "empty tsv line does not override valid translation");
+            Equal("Valid English", DspCore.Resources.Translate("empty.line", "enUS"), "other language override kept");
+            var onlyOverride = DspCore.Resources.GetLocalizationOverrides().Single(entry => entry.Key == "empty.line");
+            Equal("Valid English", onlyOverride.Value, "only the nonempty English override is registered");
+            False(DspCore.Resources.GetLocalizationOverrides().Any(entry => entry.Key == "blank.line"), "blank tsv line not registered as override");
+            False(DspCore.Resources.GetLocalizationOverrides().Any(entry => entry.Key == "escaped.line"), "newline-only tsv line not registered as override");
+            True(DspCore.Resources.GetLocalizationOverrides().Any(entry => entry.Key == "kept.line"), "valid override registered");
+            Equal("有效中文", DspCore.Resources.Translate("kept.line", "zhCN"), "valid override query");
+            Equal("原译文", DspCore.Resources.Translate("blank.line", "zhCN"), "blank tsv line keeps valid translation");
+            Equal("换行译文", DspCore.Resources.Translate("escaped.line", "zhCN"), "newline-only tsv line keeps valid translation");
+
+            Localization.Languages = [new() { lcId = Localization.LCID_ZHCN }, new() { lcId = Localization.LCID_ENUS }];
+            Localization.namesIndexer.Clear();
+            Localization.strings = [new[] { "原版" }, new[] { "Vanilla" }];
+            Localization.floats = [new[] { 1f }, new[] { 2f }];
+            Localization.currentStrings = Localization.strings[0];
+            Localization.currentFloats = Localization.floats[0];
+            LocalizationRuntime.AddKeys();
+            LocalizationRuntime.ApplyLanguage(0);
+            var emptySlot = Localization.namesIndexer["empty.line"];
+            Equal("原本有效", Localization.strings[0][emptySlot], "runtime table keeps valid Chinese translation");
+            Equal("Valid English", Localization.strings[1][emptySlot], "runtime table keeps English translation");
+        }
+        finally
+        {
+            LocalizationRuntime.ResetForTests();
+            foreach (var fileName in new[] { "locale-zh-CN.tsv", "locale-en-US.tsv" })
+            {
+                try
+                {
+                    File.Delete(Path.Combine(localeDir, fileName));
+                }
+                catch (IOException)
+                {
+                }
+            }
+        }
+    }
+
+    private static void LocalizationRegistrationAtomicity()
+    {
+        DspCore.ResetForTests();
+        LocalizationRuntime.ResetForTests();
+        try
+        {
+            var entriesBefore = DspCore.Resources.GetLocalizations().Count;
+            Reject<ArgumentException>(() => DspCore.Resources.RegisterLocalization(new LocalizationEntry(null!, "enUS", "Text", "mod.a")));
+            Equal(entriesBefore, DspCore.Resources.GetLocalizations().Count, "null key regular entry leaves no partial list entry");
+            Reject<ArgumentException>(() => DspCore.Resources.RegisterLocalization(new LocalizationEntry("  ", "enUS", "Text", "mod.a")));
+            Equal(entriesBefore, DspCore.Resources.GetLocalizations().Count, "blank key regular entry rejected");
+
+            var overridesBefore = DspCore.Resources.GetLocalizationOverrides().Count;
+            Reject<ArgumentException>(() => DspCore.Resources.RegisterLocalizationOverride(new LocalizationEntry(null!, "enUS", "Text", "DSPCore.LocaleOverride")));
+            Equal(overridesBefore, DspCore.Resources.GetLocalizationOverrides().Count, "null key override leaves no partial list entry");
+
+            Localization.Languages = [new() { lcId = Localization.LCID_ENUS }];
+            Localization.namesIndexer.Clear();
+            LocalizationRuntime.AddKeys();
+            Equal(0, Localization.namesIndexer.Count, "rejected entries never reach localization key index");
+
+            DspCore.Resources.RegisterLocalization(new LocalizationEntry("null.value", "enUS", null!, "mod.a"));
+            DspCore.Resources.RegisterLocalization(new LocalizationEntry("blank.value", "enUS", "   ", "mod.a"));
+            DspCore.Resources.RegisterLocalizationOverride(new LocalizationEntry("null.value", "enUS", null!, "DSPCore.LocaleOverride"));
+            Equal(entriesBefore, DspCore.Resources.GetLocalizations().Count, "null or blank text is not registered");
+            Equal(overridesBefore, DspCore.Resources.GetLocalizationOverrides().Count, "null override text is not registered");
+            False(DspCore.Resources.TryTranslate("null.value", out _, "enUS"), "null value is not queryable");
+            Equal("null.value", DspCore.Resources.Translate("null.value", "enUS"), "Translate never returns null");
+            False(DspCore.Resources.TryTranslate("blank.value", out _, "enUS"), "blank value is not queryable");
+
+            DspCore.Resources.RegisterLocalization(new LocalizationEntry("trim.a", "zhCN", "甲", " mod.trim "));
+            DspCore.Resources.RegisterLocalization(new LocalizationEntry("trim.b", "zhCN", "乙", " mod.trim "));
+            DspCore.Resources.RegisterLocalization(new LocalizationEntry("trim.c", "enUS", "C", " mod.trim "));
+            Equal(Localization.LCID_ZHCN, DspCore.Resources.ResolveModDefaultLanguageId("mod.trim"), "owner GUID trimmed for language counts");
+            LocalizationFallbackPolicy.SetActiveOrder("mod,key");
+            try
+            {
+                True(DspCore.Resources.TryTranslateWithFallback("trim.a", Localization.LCID_RURU, out var modText) && modText == "甲", "mod fallback slot uses trimmed owner language");
+            }
+            finally
+            {
+                LocalizationFallbackPolicy.ResetForTests();
+            }
+        }
+        finally
+        {
+            LocalizationRuntime.ResetForTests();
+        }
+    }
+
+    private static void ResourceRegistryOwnershipAndNullLookups()
+    {
+        DspCore.ResetForTests();
+        DspCore.Resources.RegisterResource(new ResourceDescriptor("shared", "mod.a", "assets", "a-assets", "a.bundle"));
+        var resourcesBefore = DspCore.Resources.GetResources().Count;
+        Reject<InvalidOperationException>(() => DspCore.Resources.RegisterResource(new ResourceDescriptor("shared", "mod.b", "assets", "b-assets")));
+        Equal(resourcesBefore, DspCore.Resources.GetResources().Count, "cross-mod replacement rejected without changing registry");
+        True(DspCore.Resources.TryGetResource("shared", out var kept), "original root still present");
+        Equal("mod.a", kept.OwnerModGuid, "original owner preserved");
+        True(DspCore.Resources.TryResolvePath("mod.a", "assets", "file.txt", out var resolved) && resolved == "a-assets/file.txt", "original root still resolves");
+        True(DspCore.Resources.TryResolveBundlePath("shared", out var bundle) && bundle == "a-assets/a.bundle", "original bundle path preserved");
+
+        DspCore.Resources.RegisterResource(new ResourceDescriptor("shared", "mod.a", "assets", "a-assets-v2"));
+        True(DspCore.Resources.TryGetResource("shared", out var replaced) && replaced.RootPath == "a-assets-v2", "same owner may replace root");
+        Reject<ArgumentException>(() => DspCore.Resources.RegisterResource(new ResourceDescriptor(" ", "mod.a", "assets", "x")));
+        Reject<ArgumentNullException>(() => DspCore.Resources.RegisterResource(null!));
+
+        False(DspCore.Resources.TryGetResource(null!, out var nullDescriptor), "TryGetResource(null) returns false");
+        True(nullDescriptor == null, "null id lookup leaves out descriptor null");
+        False(DspCore.Resources.TryResolvePath((string)null!, "icons/file.txt", out var nullResolved), "TryResolvePath(null id) returns false");
+        Equal("icons/file.txt", nullResolved, "null id resolve returns normalized input");
+        False(DspCore.Resources.TryResolveBundlePath(null!, out var nullBundle), "TryResolveBundlePath(null) returns false");
+        Equal(string.Empty, nullBundle, "null id bundle path empty");
     }
 }

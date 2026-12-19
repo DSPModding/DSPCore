@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 
 namespace DSPCore.LogicTests;
 
@@ -15,7 +16,13 @@ internal static partial class Program
     private static void PagingTests()
     {
         PagerStateTests();
+        PagerStateOverflowTests();
         PagedListSelectionTests();
+        PagedListCrossPageSelectionTests();
+        PagedListSelectionFlagsTests();
+        PagedListSyncFailureTests();
+        PagedListIndependentInstancesTests();
+        PagingValidationTests();
         PagedListSlotReuseTests();
     }
 
@@ -151,6 +158,206 @@ internal static partial class Program
         True((change & UiPagingChange.Empty) != 0, "refill leaves empty state");
         Equal(reordered[0].Key, state.SelectedKey, "refill selects first item");
         Equal(UiPagingChange.None, state.Sync(reordered), "steady sync reports no change");
+    }
+
+    private static void PagerStateOverflowTests()
+    {
+        var pager = new UiPagerState(8);
+        pager.SetCount(30);
+        True(pager.SetPage(1), "overflow test starts on page one");
+        True(pager.Move(int.MaxValue), "huge forward move changes page");
+        Equal(3, pager.PageIndex, "huge forward move clamps to last page");
+        False(pager.Move(int.MaxValue), "huge forward move on last page is a no-op");
+        Equal(3, pager.PageIndex, "last page stays after repeated huge forward move");
+        True(pager.SetPage(1), "return to page one before backward overflow");
+        True(pager.Move(int.MinValue), "huge backward move changes page");
+        Equal(0, pager.PageIndex, "huge backward move clamps to first page");
+        False(pager.Move(int.MinValue), "huge backward move on first page is a no-op");
+        Equal(0, pager.PageIndex, "first page stays after repeated huge backward move");
+        True(pager.SetPage(2), "return to page two");
+        True(pager.Move(int.MaxValue - 1), "near-max forward move changes page");
+        Equal(3, pager.PageIndex, "near-max forward move lands on last page");
+
+        var empty = new UiPagerState(8);
+        False(empty.Move(int.MaxValue), "empty pager ignores huge move");
+        Equal(0, empty.PageIndex, "empty pager stays on page zero");
+    }
+
+    private static void PagedListCrossPageSelectionTests()
+    {
+        var items = new List<PagingItem>();
+        for (int i = 0; i < 10; i++)
+        {
+            items.Add(new PagingItem { Key = "k" + i, Version = 1 });
+        }
+
+        var state = new UiPagedListState<PagingItem>(4, item => item.Key);
+        state.Sync(items);
+        True(state.SelectKey("k6"), "select key on second page");
+        Equal("k6", state.SelectedKey, "cross-page key selection updates key");
+        Equal(6, state.SelectedIndex, "cross-page key selection updates index");
+        Equal(1, state.Pager.PageIndex, "cross-page key selection turns to target page");
+        Equal(2, state.Pager.SlotOfIndex(state.SelectedIndex), "selected key occupies a visible slot");
+
+        True(state.SelectIndex(9), "select index on third page");
+        Equal(2, state.Pager.PageIndex, "cross-page index selection turns to target page");
+        Equal(1, state.Pager.SlotOfIndex(state.SelectedIndex), "selected index occupies a visible slot");
+        False(state.SelectIndex(9), "reselecting current index is a no-op");
+        Equal(2, state.Pager.PageIndex, "no-op selection keeps page");
+
+        True(state.SelectKey("k0"), "select key on first page");
+        Equal(0, state.Pager.PageIndex, "cross-page key selection turns back to first page");
+        True(state.Pager.Next(), "turn away from selected page");
+        Equal(1, state.Pager.PageIndex, "page turns away while selection stays stable");
+        Equal(-1, state.Pager.SlotOfIndex(state.SelectedIndex), "selection remains off visible page after manual page turn");
+        False(state.SelectIndex(0), "reselecting off-page selected index reports no selection change");
+        Equal(0, state.Pager.PageIndex, "reselecting off-page selected item reveals its page");
+
+        True(state.Pager.Next(), "turn away again");
+        False(state.SelectKey("k0"), "reselecting off-page selected key reports no selection change");
+        Equal(0, state.Pager.PageIndex, "reselecting off-page selected key reveals its page");
+    }
+
+    private static void PagedListSelectionFlagsTests()
+    {
+        var first = new PagingItem { Key = "first", Version = 1 };
+        var second = new PagingItem { Key = "second", Version = 1 };
+        var state = new UiPagedListState<PagingItem>(2, item => item.Key);
+
+        UiPagingChange change = state.Sync(Array.Empty<PagingItem>());
+        False((change & UiPagingChange.Selection) != 0, "initial empty sync reports no selection change");
+        Equal(UiPagingChange.None, state.Sync(Array.Empty<PagingItem>()), "repeated empty sync reports no change");
+
+        change = state.Sync(new List<PagingItem> { first });
+        True((change & UiPagingChange.Selection) != 0, "empty to non-empty reports automatic selection");
+        True((change & UiPagingChange.Empty) != 0, "empty to non-empty reports empty state change");
+        Equal("first", state.SelectedKey, "empty to non-empty selects first item");
+
+        change = state.Sync(new List<PagingItem> { second });
+        True((change & UiPagingChange.Selection) != 0, "deleted selected item reports fallback selection");
+        False((change & UiPagingChange.Empty) != 0, "replacement keeps non-empty state");
+        Equal("second", state.SelectedKey, "deleted selected item falls back to first item");
+        Equal(0, state.SelectedIndex, "fallback selects index zero");
+
+        change = state.Sync(Array.Empty<PagingItem>());
+        True((change & UiPagingChange.Selection) != 0, "becoming empty reports selection cleared");
+        True((change & UiPagingChange.Empty) != 0, "becoming empty reports empty state change");
+        Equal(null, state.SelectedKey, "becoming empty clears selected key");
+        Equal(-1, state.SelectedIndex, "becoming empty clears selected index");
+    }
+
+    private static void PagedListSyncFailureTests()
+    {
+        var a = new PagingItem { Key = "a", Version = 1 };
+        var b = new PagingItem { Key = "b", Version = 1 };
+        var c = new PagingItem { Key = "c", Version = 1 };
+        bool failKey = false;
+        var state = new UiPagedListState<PagingItem>(2, item =>
+        {
+            if (failKey) throw new InvalidOperationException("selector failed");
+            return item.Key;
+        });
+        state.Sync(new List<PagingItem> { a, b });
+        True(state.SelectIndex(1), "select second item before failure");
+        failKey = true;
+        bool syncThrew = false;
+        try
+        {
+            state.Sync(new List<PagingItem> { a, b, c });
+        }
+        catch (InvalidOperationException)
+        {
+            syncThrew = true;
+        }
+        True(syncThrew, "failed sync propagates selector exception");
+        Equal(2, state.Items.Count, "failed sync keeps previous item snapshot");
+        Equal(2, state.Pager.Count, "failed sync keeps previous pager count");
+        Equal(1, state.Pager.PageCount, "failed sync keeps previous page count");
+        Equal("b", state.SelectedKey, "failed sync keeps selected key");
+        Equal(1, state.SelectedIndex, "failed sync keeps selected index");
+
+        bool selectThrew = false;
+        try
+        {
+            state.SelectIndex(1);
+        }
+        catch (InvalidOperationException)
+        {
+            selectThrew = true;
+        }
+        True(selectThrew, "failed selection propagates selector exception");
+        Equal("b", state.SelectedKey, "failed selection keeps selected key");
+        Equal(1, state.SelectedIndex, "failed selection keeps selected index");
+
+        failKey = false;
+        UiPagingChange change = state.Sync(new List<PagingItem> { a, b, c });
+        True((change & UiPagingChange.Content) != 0, "retry after selector failure reports content");
+        Equal(3, state.Items.Count, "retry after selector failure commits snapshot");
+        Equal(3, state.Pager.Count, "retry after selector failure updates pager count");
+    }
+
+    private static void PagedListIndependentInstancesTests()
+    {
+        var itemsA = new List<PagingItem>
+        {
+            new() { Key = "a1" }, new() { Key = "a2" }, new() { Key = "a3" }
+        };
+        var itemsB = new List<PagingItem> { new() { Key = "b1" }, new() { Key = "b2" } };
+        var stateA = new UiPagedListState<PagingItem>(2, item => item.Key);
+        var stateB = new UiPagedListState<PagingItem>(1, item => item.Key);
+        stateA.Sync(itemsA);
+        stateB.Sync(itemsB);
+        True(stateA.SelectKey("a3"), "first instance selects its third item");
+        Equal(1, stateA.Pager.PageIndex, "first instance turns page");
+        Equal(0, stateB.Pager.PageIndex, "second instance page stays put");
+        Equal("b1", stateB.SelectedKey, "second instance selection stays put");
+        True(stateB.Pager.Next(), "second instance turns independently");
+        Equal(1, stateB.Pager.PageIndex, "second instance page advances");
+        Equal(1, stateA.Pager.PageIndex, "first instance page is unchanged");
+        True(stateA.SelectIndex(0), "first instance returns to first page item");
+        Equal(0, stateA.Pager.PageIndex, "first instance page returns to zero");
+        Equal(1, stateB.Pager.PageIndex, "second instance page still independent");
+    }
+
+    private static void PagingValidationTests()
+    {
+        var validationType = typeof(UiPagerState).Assembly.GetType("DSPCore.UiPagingValidation");
+        if (validationType == null) throw new InvalidOperationException("paging validation helper exists");
+        const BindingFlags flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+        MethodInfo? positive = validationType.GetMethod("RequirePositiveFinite", flags);
+        MethodInfo? finite = validationType.GetMethod("RequireFinite", flags);
+        if (positive == null || finite == null) throw new InvalidOperationException("paging validation methods exist");
+        PagingExpect<ArgumentOutOfRangeException>(() => positive.Invoke(null, new object[] { float.NaN, "width" }), "positive finite rejects NaN");
+        PagingExpect<ArgumentOutOfRangeException>(() => positive.Invoke(null, new object[] { float.PositiveInfinity, "width" }), "positive finite rejects infinity");
+        PagingExpect<ArgumentOutOfRangeException>(() => positive.Invoke(null, new object[] { 0f, "width" }), "positive finite rejects zero");
+        PagingExpect<ArgumentOutOfRangeException>(() => positive.Invoke(null, new object[] { -1f, "width" }), "positive finite rejects negative");
+        positive.Invoke(null, new object[] { 0.5f, "width" });
+        PagingExpect<ArgumentOutOfRangeException>(() => finite.Invoke(null, new object[] { float.NaN, "value" }), "finite rejects NaN");
+        PagingExpect<ArgumentOutOfRangeException>(() => finite.Invoke(null, new object[] { float.NegativeInfinity, "value" }), "finite rejects infinity");
+        finite.Invoke(null, new object[] { 0f, "value" });
+        finite.Invoke(null, new object[] { -1f, "value" });
+        finite.Invoke(null, new object[] { 0.5f, "value" });
+    }
+
+    private static void PagingExpect<TException>(Action action, string message) where TException : Exception
+    {
+        try
+        {
+            action();
+        }
+        catch (TargetInvocationException ex) when (ex.InnerException is TException)
+        {
+            return;
+        }
+        catch (Exception ex) when (ex is TException)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException($"{message}: expected {typeof(TException).Name}, got {ex.GetType().Name}: {ex.Message}");
+        }
+        throw new InvalidOperationException($"{message}: expected {typeof(TException).Name}, no exception thrown");
     }
 
     private static void PagedListSlotReuseTests()

@@ -28,6 +28,29 @@ public enum UiPagingChange
 }
 
 /// <summary>
+/// 分页控件的尺寸与间隔参数校验。
+/// Parameter validation shared by paging controls.
+/// </summary>
+internal static class UiPagingValidation
+{
+    internal static void RequirePositiveFinite(float value, string paramName)
+    {
+        if (float.IsNaN(value) || float.IsInfinity(value) || value <= 0f)
+        {
+            throw new ArgumentOutOfRangeException(paramName);
+        }
+    }
+
+    internal static void RequireFinite(float value, string paramName)
+    {
+        if (float.IsNaN(value) || float.IsInfinity(value))
+        {
+            throw new ArgumentOutOfRangeException(paramName);
+        }
+    }
+}
+
+/// <summary>
 /// 分页位置状态，负责页数、越界回收和翻页计算。
 /// Page window state that owns page count, out-of-range clamping, and page turns.
 /// </summary>
@@ -121,7 +144,13 @@ public sealed class UiPagerState
     /// <returns>页下标是否改变。Whether the page index changed.</returns>
     public bool Move(int delta)
     {
-        return delta != 0 && SetPage(PageIndex + delta);
+        if (delta == 0) return false;
+        int last = PageCount - 1;
+        if (last < 0) return false;
+        long target = (long)PageIndex + delta;
+        if (target < 0) target = 0;
+        else if (target > last) target = last;
+        return SetPage((int)target);
     }
 
     /// <summary>翻到上一页。Turns to the previous page.</summary>
@@ -275,33 +304,44 @@ public sealed class UiPagedListState<T>
     /// <returns>本次同步的可见变化标记。Visible change flags for this synchronization.</returns>
     public UiPagingChange Sync(IReadOnlyList<T>? newItems)
     {
-        items = newItems ?? Array.Empty<T>();
-        int newCount = items.Count;
+        IReadOnlyList<T> snapshot = newItems ?? Array.Empty<T>();
+        int newCount = snapshot.Count;
         int oldPage = Pager.PageIndex;
         bool countChanged = newCount != Pager.Count;
         bool emptyChanged = (newCount == 0) != empty;
         string? previousKey = selectedKey;
         int previousIndex = selectedIndex;
 
-        Pager.SetCount(newCount);
+        string? nextKey;
+        int nextIndex;
+        bool resetPage = false;
         if (newCount == 0)
         {
-            selectedKey = null;
-            selectedIndex = -1;
+            nextKey = null;
+            nextIndex = -1;
         }
         else
         {
-            int found = IndexOfKey(selectedKey);
+            int found = IndexOfKey(snapshot, selectedKey);
             if (found < 0)
             {
                 // 越界兜底：选中项消失或从未选中时回到第一页首项。
-                Pager.SetPage(0);
-                found = 0;
-                selectedKey = KeyOf(items[0]);
+                resetPage = true;
+                nextIndex = 0;
+                nextKey = KeyOf(snapshot[0]);
             }
-            selectedIndex = found;
+            else
+            {
+                nextIndex = found;
+                nextKey = selectedKey;
+            }
         }
 
+        items = snapshot;
+        Pager.SetCount(newCount);
+        if (resetPage) Pager.SetPage(0);
+        selectedKey = nextKey;
+        selectedIndex = nextIndex;
         empty = newCount == 0;
         UiPagingChange change = UiPagingChange.None;
         if (countChanged) change |= UiPagingChange.Content;
@@ -324,10 +364,11 @@ public sealed class UiPagedListState<T>
     {
         int found = IndexOfKey(key);
         if (found < 0) return false;
-        if (found == selectedIndex && string.Equals(selectedKey, key, StringComparison.Ordinal)) return false;
+        bool changed = found != selectedIndex || !string.Equals(selectedKey, key, StringComparison.Ordinal);
         selectedKey = key;
         selectedIndex = found;
-        return true;
+        Pager.SetPage(found / Pager.PageSize);
+        return changed;
     }
 
     /// <summary>
@@ -340,10 +381,11 @@ public sealed class UiPagedListState<T>
     {
         if (index < 0 || index >= items.Count) return false;
         string key = KeyOf(items[index]);
-        if (index == selectedIndex && string.Equals(selectedKey, key, StringComparison.Ordinal)) return false;
+        bool changed = index != selectedIndex || !string.Equals(selectedKey, key, StringComparison.Ordinal);
         selectedIndex = index;
         selectedKey = key;
-        return true;
+        Pager.SetPage(index / Pager.PageSize);
+        return changed;
     }
 
     /// <summary>
@@ -366,8 +408,12 @@ public sealed class UiPagedListState<T>
     /// <returns>下标，找不到返回 -1。Index, or -1 when missing.</returns>
     public int IndexOfKey(string? key)
     {
+        return IndexOfKey(items, key);
+    }
+
+    private int IndexOfKey(IReadOnlyList<T> snapshot, string? key)
+    {
         if (key == null) return -1;
-        IReadOnlyList<T> snapshot = items;
         for (int i = 0; i < snapshot.Count; i++)
         {
             if (string.Equals(KeyOf(snapshot[i]), key, StringComparison.Ordinal)) return i;

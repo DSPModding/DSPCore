@@ -26,6 +26,8 @@ GameEnums.RegisterRecipeType(
 
 `RecipeIds` selects existing recipes. The default value 20 retains the existing union of allowed assembler IDs. With an empty list and a distinct value the machine type must match. A registered matcher can also admit a machine.
 
+Recipe type `Id` and `ownerModGuid` are required and cannot be blank. One `Id` can only be declared by one mod; another mod reusing the same `Id` throws `InvalidOperationException` and keeps the original declaration. Distinct non-reserved `customEnumValue` values (9 through 14, 16 through 255) cannot be shared by other records, while the reserved default value 20 may be shared across mods.
+
 Existing `RecipeTypes.Register(...)` remains as the old short entry, supports the same parameter overload, and forwards to `GameEnums.RegisterRecipeType(...)`. New documentation and examples still prefer `GameEnums.RegisterRecipeType(...)` so the GameEnums capability does not stay narrowed to the RecipeTypes concept.
 
 ## Current Capability: Mark Custom Item Type
@@ -53,6 +55,8 @@ GameEnums.RegisterItemType(
 
 Records without a distinct value keep using the reserved value `100`, staying compatible with other mods' default declarations.
 
+Item type `Id` and `ownerModGuid` are likewise required and cannot be blank. Another mod cannot reuse the same `Id`, and another record cannot occupy a distinct non-reserved `customEnumValue` (12 through 255). Records that omit the value or explicitly use the reserved value 100 may coexist across mods, and lookup by value returns the last registered record.
+
 When you already have an `ItemProto`, you can also mark it directly:
 
 ```csharp
@@ -64,7 +68,8 @@ The direct marker only sets `ItemProto.Type`; it does not register an item id ->
 
 ## What DSPCore Does After The Call
 
-- Direct registration replaces the entire descriptor for the same `Id`. When one mod uses the recipe builder's `.RecipeType(...)` for several recipes of the same type, DSPCore collects their distinct recipe IDs. The last display name and machine list apply to the whole type. Use separate type IDs for different machine restrictions.
+- Direct registration from the same mod for the same `Id` replaces the entire descriptor and clears recipe IDs collected by builders. When one mod uses the recipe builder's `.RecipeType(...)` for several recipes of the same type, DSPCore merges both recipe IDs and `AssemblerItemIds` with de-duplication; the last display name wins, and a later call that omits the machine list does not clear machines listed earlier. Registration or builder appends from another mod for the same `Id` are rejected and keep the original declaration. Use separate type IDs for different machine restrictions.
+- Failed validation, cross-mod conflicts, or invalid machine types throw before any write and leave existing declarations, matcher slots, and runtime ID allocations unchanged; runtime ID allocation stays stable and unique under concurrent calls.
 - During derived-cache rebuild, DSPCore assigns runtime ids for recipe types and item types, then looks up protos listed in `RecipeIds` / `ItemIds`.
 - Found recipes are marked `customEnumValue` (default `20`), and DSPCore maps recipe id to descriptor.
 - Found items are marked with that record's `customEnumValue` (`100` when omitted), and DSPCore maps item id to descriptor.
@@ -87,7 +92,7 @@ The direct marker only sets `ItemProto.Type`; it does not register an item id ->
 
 ## Distinct values and composite machines
 
-Choose a free byte value in 9–14 or 16–255. Coordinate values across mods. This assigns a numeric value to existing recipes without adding a named CLR member. Type 12 below accepts its own type plus Assemble, 9 and 10.
+Choose a free byte value in 9–14 or 16–255; distinct non-reserved values are exclusive among registered records, so conflicting registrations are rejected. Coordinate values across mods. This assigns a numeric value to existing recipes without adding a named CLR member. Type 12 below accepts its own type plus Assemble, 9 and 10.
 
 ```csharp
 GameEnums.RegisterRecipeType("mod.casting", "mod", "Casting", new[] { 9554 }, customEnumValue: 9);
@@ -95,7 +100,7 @@ var registration = GameEnums.RegisterRecipeTypeMatcher((ERecipeType)12,
     type => type == ERecipeType.Assemble || (int)type == 9 || (int)type == 10);
 ```
 
-The picker, production calculations, and vanilla blueprint copy/paste/prebuild parameter checks (all 5 `BuildingParameters` recipe-type comparisons) use the same matcher. Multiple matchers for one machine type combine in registration order, and any accepting matcher admits the recipe; when one matcher throws, DSPCore reports it and keeps evaluating the remaining matchers. Keep each handle until unload, then call `Dispose()`. Disposing a handle removes only that registration while other matchers stay active.
+The picker, production calculations, and vanilla blueprint copy/paste/prebuild parameter checks (all 5 `BuildingParameters` recipe-type comparisons) use the same matcher. Multiple matchers for one machine type combine in registration order, and any accepting matcher admits the recipe; when one matcher throws, DSPCore reports it and keeps evaluating the remaining matchers. Machine types must be a valid byte value from 1 through 255; `None`, negative, or out-of-range values throw `ArgumentOutOfRangeException` before registration and never fall into another slot. Keep each handle until unload, then call `Dispose()`. Disposing a handle removes only that registration while other matchers stay active.
 
 ## Examples
 

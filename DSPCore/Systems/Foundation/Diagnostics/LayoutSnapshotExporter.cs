@@ -213,12 +213,18 @@ internal static class LayoutSnapshotExporter
             uint iconIdx = iconSet?.techIconIndex != null && (uint)tech.ID < iconSet.techIconIndex.Length
                 ? iconSet.techIconIndex[tech.ID]
                 : 0u;
+            var position = tech.Position;
+            if (!IsFinite(position.x) || !IsFinite(position.y))
+            {
+                throw new InvalidOperationException($"DSPCore layout snapshot cannot export tech {tech.ID} with non-finite position ({position.x.ToString(CultureInfo.InvariantCulture)}, {position.y.ToString(CultureInfo.InvariantCulture)}).");
+            }
+
             int page = TechPageRuntime.PageForProto(tech);
             sb.Append("    {\"id\": ").Append(tech.ID)
               .Append(", \"name\": "); AppendJsonString(sb, tech.name ?? tech.Name ?? string.Empty);
             sb.Append(", \"page\": ").Append(page)
-              .Append(", \"x\": ").Append(tech.Position.x.ToString("R", CultureInfo.InvariantCulture))
-              .Append(", \"y\": ").Append(tech.Position.y.ToString("R", CultureInfo.InvariantCulture))
+              .Append(", \"x\": ").Append(position.x.ToString("R", CultureInfo.InvariantCulture))
+              .Append(", \"y\": ").Append(position.y.ToString("R", CultureInfo.InvariantCulture))
               .Append(", \"isHidden\": ").Append(tech.IsHiddenTech ? "true" : "false")
               .Append(", \"preTechs\": "); AppendIntArray(sb, tech.PreTechs);
             sb.Append(", \"preTechsImplicit\": "); AppendIntArray(sb, tech.PreTechsImplicit);
@@ -308,6 +314,8 @@ internal static class LayoutSnapshotExporter
             if (readable != null) UnityEngine.Object.Destroy(readable);
         }
     }
+
+    private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 
     private static void AppendIntArray(StringBuilder sb, int[]? values)
     {

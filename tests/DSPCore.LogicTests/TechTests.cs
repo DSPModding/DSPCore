@@ -27,7 +27,9 @@ internal static partial class Program
         Equal("20", ContentPresentationRuntime.ResolveItemPropertyValue(item, 1, ""), "custom value");
         Equal("old", ContentPresentationRuntime.ResolveItemPropertyValue(item, 0, "old"), "vanilla field");
         item.ID++;
-        Equal("old", ContentPresentationRuntime.ResolveItemPropertyValue(item, 1, "old"), "different item");
+        Equal("20", ContentPresentationRuntime.ResolveItemPropertyValue(item, 1, "old"), "same item after ID reassignment");
+        var other = new ItemProto { ID = 42, DescFields = [1, 80] };
+        Equal("old", ContentPresentationRuntime.ResolveItemPropertyValue(other, 1, "old"), "different item reusing old ID");
         Equal(1, installs, "install patches once");
         ContentPresentationRuntime.ResetForTests();
     }

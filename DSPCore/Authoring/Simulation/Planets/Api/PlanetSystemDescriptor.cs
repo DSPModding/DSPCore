@@ -17,6 +17,21 @@ public sealed class PlanetSystemDescriptor
     /// <param name="factory">系统工厂。System factory.</param>
     public PlanetSystemDescriptor(string systemId, string ownerModGuid, Func<PlanetFactory, CorePlanetSystem> factory)
     {
+        if (string.IsNullOrWhiteSpace(systemId))
+        {
+            throw new ArgumentException("System id cannot be empty.", nameof(systemId));
+        }
+
+        if (string.IsNullOrWhiteSpace(ownerModGuid))
+        {
+            throw new ArgumentException("System owner mod GUID cannot be empty.", nameof(ownerModGuid));
+        }
+
+        if (factory == null)
+        {
+            throw new ArgumentException("System factory cannot be null.", nameof(factory));
+        }
+
         SystemId = systemId;
         OwnerModGuid = ownerModGuid;
         Factory = factory;

@@ -34,7 +34,8 @@ internal static partial class Program
         True(NewGameRuntime.IsEnabled(fastStart.Id), "default value applies before any change");
         False(NewGameRuntime.IsEnabled(skipPrologue.Id), "false default applies before any change");
 
-        Equal("custom:shared", NewGameRuntime.QualifyId(modA, "custom:shared"), "already-qualified ids pass through");
+        Equal("mod.alpha:shared", NewGameRuntime.QualifyId(modA, "mod.alpha:shared"), "own qualified ids pass through");
+        Expect<ArgumentException>(() => NewGameRuntime.QualifyId(modA, "custom:shared"), "foreign prefix rejected");
         True(NewGameRuntime.SetEnabled(fastStart.Id, false), "registered toggle accepts updates");
         True(NewGameRuntime.SetEnabled(otherFastStart.Id, true), "other mod toggle accepts updates");
         False(NewGameRuntime.IsEnabled(fastStart.Id), "mod A toggle updated independently");
@@ -107,8 +108,9 @@ internal static partial class Program
         NewGameRuntime.SetEnabled(otherFastStart.Id, true);
         NewGameRuntime.ResetAllToDefaults();
         False(NewGameRuntime.IsEnabled(otherFastStart.Id), "ResetAllToDefaults restores descriptor default");
-        False(NewGameRuntime.IsEnabled(dynamicOption.Id), "ResetAllToDefaults restores dynamic descriptor default");
-        False(backingConfig, "ResetAllToDefaults notifies onChanged when value changes");
+        True(NewGameRuntime.IsEnabled(dynamicOption.Id), "reset uses the current provider value");
+        True(backingConfig, "reset preserves the provider's latest setting");
+        Equal(1, callbackCount, "unchanged dynamic value does not trigger writeback");
 
         Expect<ArgumentException>(() => NewGameRuntime.RegisterModTitle("", "Title"), "blank mod title owner GUID is rejected");
         Expect<ArgumentException>(() => NewGameRuntime.RegisterModTitle(modA, "  "), "blank mod title is rejected");

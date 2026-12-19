@@ -13,6 +13,16 @@ internal static partial class Program
 
     private static int Main()
     {
+        Run("Enum ownership and validation", EnumBoundaryTests.Run);
+        Run("System registration boundaries", SystemBoundaryTests);
+        Run("Grid and display registration", DisplayBoundaryTests);
+        Run("Build bar deferred failures", BuildBarBoundaryTests.Run);
+        Run("New game option reentry", NewGameBoundaryTests.Run);
+        Run("Patch registration and retry", PatchBoundaryTests);
+        Run("Audio overrides and recovery", AudioBankTests.Run);
+        Run("Virtual empty queries and snapshots", VirtualEmptyQueriesAndSnapshots);
+        Run("Virtual reference speed filtering", VirtualReferenceSpeedFiltering);
+        Run("Virtual corrupt history isolation", VirtualCorruptHistoryIsolation);
         Run("Power node capacity and scratch buffer reuse", () =>
         {
             var buffer = new int[2048];

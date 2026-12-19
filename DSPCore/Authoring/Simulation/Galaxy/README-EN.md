@@ -23,6 +23,8 @@ GalaxySystems.RegisterGalaxy<ExampleGalaxySystem>(
 - The current update hook is space sector tick, not UIStarmap rendering.
 - Planet factory logic belongs in the Planets module.
 - System IDs must stay stable.
+- Star and galaxy system IDs and owner mod GUIDs must be non-empty, and factories cannot be null; `StarSystemRegistry.Register` / `GalaxySystemRegistry.Register` validate these conditions, `Register(null)` throws `ArgumentNullException`, and other invalid input throws `ArgumentException`.
+- Re-registering the same system ID for the same owner replaces the old descriptor; another mod claiming that ID gets `InvalidOperationException`, keeping the original descriptor and snapshot instead of silently overwriting them.
 
 Each galaxy and star system instance initializes once in a new game. Leaving the game clears the session's system references and pending data.
 

@@ -23,6 +23,8 @@ GalaxySystems.RegisterGalaxy<ExampleGalaxySystem>(
 - 当前更新挂点是太空扇区 tick，不是 UIStarmap 绘制阶段。
 - 星球工厂级逻辑应使用 Planets 模块。
 - system ID 必须长期稳定。
+- 恒星和银河系统 ID 与所属模组 GUID 必须非空，工厂不能为 null；`StarSystemRegistry.Register` / `GalaxySystemRegistry.Register` 在注册时校验这些条件，`Register(null)` 抛出 `ArgumentNullException`，其他无效输入抛出 `ArgumentException`。
+- 同一模组重复注册相同系统 ID 会替换旧描述；其他模组占用同一 ID 会抛出 `InvalidOperationException`，原描述和快照保持不变，不会静默覆盖。
 
 新游戏中，每个银河和恒星系统实例只初始化一次。退出当前游戏时，DSPCore 会清除该局的系统引用和待恢复数据。
 

@@ -46,6 +46,7 @@ public sealed class Material : Object
 
 public sealed class GameObject : Object
 {
+    public static GameObject? Find(string path) => null;
     public Object? Component;
     public T? GetComponent<T>() where T : class => Component as T;
     public Transform transform = new();
@@ -223,7 +224,7 @@ public static class Resources
 public class Object
 {
     public static Mesh Instantiate(Mesh source) => new() { vertices = source.vertices, normals = source.normals, tangents = source.tangents, bounds = source.bounds };
-    public static GameObject Instantiate(GameObject source, Transform parent, bool keep) => new(source.name);
+    public static GameObject Instantiate(GameObject source, Transform parent, bool keep = false) => new(source.name);
     public static void DontDestroyOnLoad(Object obj) { }
     public static Object? LastDestroyed { get; private set; }
 
@@ -235,6 +236,7 @@ public class Object
 
 public sealed class AssetBundle
 {
+    public static AssetBundle? LoadFromStream(System.IO.Stream stream) => throw new System.NotSupportedException();
     public string name => Path;
     public static readonly Dictionary<string, Dictionary<string, Object>> TestAssets = new(System.StringComparer.Ordinal);
 

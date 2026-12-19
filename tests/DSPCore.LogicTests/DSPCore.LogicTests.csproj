@@ -10,6 +10,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\AudioBank.cs" Link="Linked\AudioBank.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Foundation\ResourceLoading\EmbeddedAudioRuntime.cs" Link="Linked\EmbeddedAudioRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\MatrixProjection\MatrixRuntime.cs" Link="Linked\MatrixRuntime.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Matrices\Api\Mat*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Recipes\Api\RecipeProjectionExtensions.cs" Link="Linked\%(Filename)%(Extension)" />
@@ -79,6 +81,9 @@
     <Compile Include="..\..\DSPCore\Systems\Foundation\Diagnostics\ConflictAlertRuntime.cs" Link="Linked\ConflictAlertRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Foundation\ErrorWindow\ErrorDiagnosticText.cs" Link="Linked\ErrorDiagnosticText.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Errors\Api\ErrorReport.cs" Link="Linked\ErrorReport.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\PatchRegistry.cs" Link="Linked\PatchRegistry.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\PatchConditions.cs" Link="Linked\PatchConditions.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Foundation\PatchPlatform\PatchRuntime.cs" Link="Linked\PatchRuntime.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\PatchDescriptor.cs" Link="Linked\PatchDescriptor.cs" />
     <Compile Include="..\..\DSPCore\Compatibility\LegacyPluginGuids.cs" Link="Linked\LegacyPluginGuids.cs" />
     <Compile Include="..\..\DSPCore\Compatibility\Coexistence\LegacyCoexistenceRuntime.cs" Link="Linked\LegacyCoexistenceRuntime.cs" />

@@ -21,6 +21,7 @@ public class GameEnumRegistry
     private readonly Dictionary<string, int> ammoTypeRuntimeIds = new(StringComparer.Ordinal);
     private readonly RecipeTypeMatcherRegistration[]?[] recipeTypeMatchers = new RecipeTypeMatcherRegistration[]?[256];
     private readonly object recipeTypeMatcherGate = new();
+    private readonly object runtimeIdGate = new();
 
     /// <summary>
     /// 注册一个自定义配方类型。
@@ -33,7 +34,17 @@ public class GameEnumRegistry
         {
             throw new ArgumentNullException(nameof(descriptor));
         }
+
+        ValidateTypeIdentity(descriptor.Id, descriptor.OwnerModGuid, nameof(descriptor));
         ValidateRecipeEnumValue(descriptor.CustomEnumValue, nameof(descriptor));
+        if (recipeTypes.TryGetValue(descriptor.Id, out var previous)
+            && !string.Equals(previous.OwnerModGuid, descriptor.OwnerModGuid, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                $"Recipe type {descriptor.Id} belongs to {previous.OwnerModGuid}, not {descriptor.OwnerModGuid}.");
+        }
+
+        ValidateRecipeEnumValueUnique(descriptor.Id, descriptor.OwnerModGuid, descriptor.CustomEnumValue);
         builderRecipeIds.Remove(descriptor.Id);
         recipeTypes[descriptor.Id] = descriptor;
     }
@@ -45,19 +56,38 @@ public class GameEnumRegistry
 
     internal void BindRecipe(string id, string owner, string displayName, int recipeId, int[] assemblerItemIds, int? customEnumValue)
     {
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            throw new ArgumentException("Recipe type ID cannot be empty.", nameof(id));
+        }
+
+        if (string.IsNullOrWhiteSpace(owner))
+        {
+            throw new ArgumentException("Recipe type owner mod GUID cannot be empty.", nameof(owner));
+        }
+
         ValidateRecipeEnumValue(customEnumValue, nameof(customEnumValue));
         // Builders contribute individual recipes. A direct Register still replaces the whole declaration.
         recipeTypes.TryGetValue(id, out var previous);
-        if (!builderRecipeIds.TryGetValue(id, out var ids) || previous?.OwnerModGuid != owner)
+        if (previous != null && !string.Equals(previous.OwnerModGuid, owner, StringComparison.Ordinal))
         {
-            ids = previous?.OwnerModGuid == owner && previous.RecipeIds != null
+            throw new InvalidOperationException(
+                $"Recipe type {id} belongs to {previous.OwnerModGuid}, not {owner}.");
+        }
+
+        ValidateRecipeEnumValueUnique(id, owner, customEnumValue ?? previous?.CustomEnumValue);
+
+        if (!builderRecipeIds.TryGetValue(id, out var ids) || previous == null)
+        {
+            ids = previous?.RecipeIds != null
                 ? new HashSet<int>(previous.RecipeIds)
                 : new HashSet<int>();
             builderRecipeIds[id] = ids;
         }
 
+        var mergedAssemblerItemIds = MergeAssemblerItemIds(previous?.AssemblerItemIds, assemblerItemIds);
         ids.Add(recipeId);
-        recipeTypes[id] = new RecipeTypeDescriptor(id, owner, displayName, ids, assemblerItemIds)
+        recipeTypes[id] = new RecipeTypeDescriptor(id, owner, displayName, ids, mergedAssemblerItemIds)
         {
             CustomEnumValue = customEnumValue ?? previous?.CustomEnumValue
         };
@@ -72,9 +102,13 @@ public class GameEnumRegistry
     /// <returns>注销句柄。Removal handle.</returns>
     public IDisposable RegisterRecipeTypeMatcher(ERecipeType machineType, Func<ERecipeType, bool> accepts)
     {
-        if (machineType == ERecipeType.None)
+        int machineValue = (int)machineType;
+        if (machineValue <= 0 || machineValue > byte.MaxValue)
         {
-            throw new ArgumentOutOfRangeException(nameof(machineType), "Machine recipe type must not be None.");
+            throw new ArgumentOutOfRangeException(nameof(machineType), machineType,
+                machineValue == 0
+                    ? "Machine recipe type must not be None."
+                    : "Machine recipe type must fit in a single byte (1..255).");
         }
         if (accepts == null)
         {
@@ -89,12 +123,18 @@ public class GameEnumRegistry
 
     internal RecipeTypeMatcherRegistration[]? GetRecipeTypeMatchers(ERecipeType machineType)
     {
-        return System.Threading.Volatile.Read(ref recipeTypeMatchers[(byte)machineType]);
+        int slot = (int)machineType;
+        if (slot <= 0 || slot > byte.MaxValue)
+        {
+            return null;
+        }
+
+        return System.Threading.Volatile.Read(ref recipeTypeMatchers[slot]);
     }
 
     private void AddRecipeTypeMatcher(RecipeTypeMatcherRegistration registration)
     {
-        var slot = (byte)registration.MachineType;
+        int slot = (int)registration.MachineType;
         lock (recipeTypeMatcherGate)
         {
             var current = recipeTypeMatchers[slot];
@@ -115,7 +155,7 @@ public class GameEnumRegistry
 
     private bool RemoveRecipeTypeMatcher(RecipeTypeMatcherRegistration registration)
     {
-        var slot = (byte)registration.MachineType;
+        int slot = (int)registration.MachineType;
         lock (recipeTypeMatcherGate)
         {
             var current = recipeTypeMatchers[slot];
@@ -141,6 +181,14 @@ public class GameEnumRegistry
             Array.Copy(current, index + 1, updated, index, current.Length - index - 1);
             System.Threading.Volatile.Write(ref recipeTypeMatchers[slot], updated);
             return true;
+        }
+    }
+
+    private static void ValidateTypeIdentity(string? id, string? ownerModGuid, string parameterName)
+    {
+        if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(ownerModGuid))
+        {
+            throw new ArgumentException("Game enum types require an ID and owner mod GUID.", parameterName);
         }
     }
 
@@ -199,8 +247,17 @@ public class GameEnumRegistry
             throw new ArgumentNullException(nameof(descriptor));
         }
 
+        ValidateTypeIdentity(descriptor.Id, descriptor.OwnerModGuid, nameof(descriptor));
         ValidateItemEnumValue(descriptor.CustomEnumValue, nameof(descriptor));
-        if (itemTypes.TryGetValue(descriptor.Id, out var previous))
+        itemTypes.TryGetValue(descriptor.Id, out var previous);
+        if (previous != null && !string.Equals(previous.OwnerModGuid, descriptor.OwnerModGuid, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                $"Item type {descriptor.Id} belongs to {previous.OwnerModGuid}, not {descriptor.OwnerModGuid}.");
+        }
+
+        ValidateItemEnumValueUnique(descriptor, previous);
+        if (previous != null)
         {
             itemTypeOrder.Remove(previous);
             int oldValue = previous.CustomEnumValue ?? GameEnums.CustomItemTypeValue;
@@ -370,15 +427,104 @@ public class GameEnumRegistry
         return GetOrAssignRuntimeId(ammoTypeRuntimeIds, id);
     }
 
-    private static int GetOrAssignRuntimeId(IDictionary<string, int> runtimeIds, string id)
+    private void ValidateRecipeEnumValueUnique(string id, string ownerModGuid, int? customEnumValue)
     {
-        if (runtimeIds.TryGetValue(id, out var runtimeId))
+        if (customEnumValue is not int value || value == GameEnums.CustomRecipeTypeValue)
         {
-            return runtimeId;
+            return;
         }
 
-        runtimeId = runtimeIds.Count + 1;
-        runtimeIds[id] = runtimeId;
-        return runtimeId;
+        foreach (var other in recipeTypes.Values)
+        {
+            if (other.Id == id && other.OwnerModGuid == ownerModGuid)
+            {
+                continue;
+            }
+
+            if (other.CustomEnumValue == value)
+            {
+                throw new InvalidOperationException(
+                    $"Recipe type enum value {value} is already used by {other.OwnerModGuid}/{other.Id}.");
+            }
+        }
+    }
+
+    private void ValidateItemEnumValueUnique(ItemTypeDescriptor descriptor, ItemTypeDescriptor? previous)
+    {
+        if (descriptor.CustomEnumValue is not int value || value == GameEnums.CustomItemTypeValue)
+        {
+            return;
+        }
+
+        foreach (var other in itemTypes.Values)
+        {
+            if (ReferenceEquals(other, previous))
+            {
+                continue;
+            }
+
+            if (other.CustomEnumValue == value)
+            {
+                throw new InvalidOperationException(
+                    $"Item type enum value {value} is already used by {other.OwnerModGuid}/{other.Id}.");
+            }
+        }
+    }
+
+    private static IReadOnlyCollection<int>? MergeAssemblerItemIds(
+        IReadOnlyCollection<int>? previous,
+        IReadOnlyCollection<int>? incoming)
+    {
+        bool previousEmpty = previous == null || previous.Count == 0;
+        bool incomingEmpty = incoming == null || incoming.Count == 0;
+        if (previousEmpty)
+        {
+            return incomingEmpty ? previous ?? incoming : incoming;
+        }
+
+        if (incomingEmpty)
+        {
+            return previous;
+        }
+
+        var merged = new List<int>(previous!.Count + incoming!.Count);
+        var seen = new HashSet<int>();
+        foreach (var itemId in previous!)
+        {
+            if (seen.Add(itemId))
+            {
+                merged.Add(itemId);
+            }
+        }
+
+        foreach (var itemId in incoming!)
+        {
+            if (seen.Add(itemId))
+            {
+                merged.Add(itemId);
+            }
+        }
+
+        return merged;
+    }
+
+    private int GetOrAssignRuntimeId(Dictionary<string, int> runtimeIds, string id)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            throw new ArgumentException("Game enum runtime IDs require a nonempty type ID.", nameof(id));
+        }
+
+        lock (runtimeIdGate)
+        {
+            if (runtimeIds.TryGetValue(id, out var runtimeId))
+            {
+                return runtimeId;
+            }
+
+            runtimeId = runtimeIds.Count + 1;
+            runtimeIds[id] = runtimeId;
+            return runtimeId;
+        }
     }
 }

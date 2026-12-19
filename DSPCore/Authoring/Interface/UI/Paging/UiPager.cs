@@ -26,7 +26,7 @@ public static partial class Ui
         int pageSize = UiPagerState.DefaultPageSize, string objectName = "pager")
     {
         if (parent == null) throw new ArgumentNullException(nameof(parent));
-        if (width <= 0f) throw new ArgumentOutOfRangeException(nameof(width));
+        UiPagingValidation.RequirePositiveFinite(width, nameof(width));
         if (pageSize < 1) throw new ArgumentOutOfRangeException(nameof(pageSize));
         return new UiPager(parent, objectName, left, top, width, new UiPagerState(pageSize));
     }
@@ -60,6 +60,7 @@ public sealed class UiPager
 
     internal UiPager(RectTransform parent, string objectName, float left, float top, float width, UiPagerState state)
     {
+        UiPagingValidation.RequireFinite(width, nameof(width));
         State = state;
         root = new GameObject(objectName, typeof(RectTransform)).GetComponent<RectTransform>();
         UiRectTransformUtils.NormalizeRectWithTopLeft(root, left, top, parent);

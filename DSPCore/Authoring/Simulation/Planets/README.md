@@ -25,6 +25,8 @@ PlanetSystems.Register<ExamplePlanetSystem>(
 - 星球系统只在 `PlanetFactory` 存在后初始化；未生成工厂的星球不会提前创建系统。
 - `DrawUpdate` 只在本地星球的 `FactoryModel.OnCameraPostRender` 之后转发。
 - 星球系统不替代恒星/银河级状态；跨星球状态使用 Galaxy 模块。
+- 系统 ID 和所属模组 GUID 必须非空，工厂不能为 null；无效描述会在创建 `PlanetSystemDescriptor` 或注册时抛出 `ArgumentException`，`Register(null)` 抛出 `ArgumentNullException`。
+- 同一模组重复注册相同系统 ID 会替换旧描述；其他模组占用同一 ID 会抛出 `InvalidOperationException`，原描述和快照保持不变。`PlanetSystemRegistry.TryGet(null)` 或空 ID 返回 `false`。
 
 ## 示例
 

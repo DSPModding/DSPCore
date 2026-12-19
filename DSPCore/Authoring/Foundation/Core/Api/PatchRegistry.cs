@@ -9,6 +9,7 @@ namespace DSPCore;
 /// </summary>
 public sealed class PatchRegistry
 {
+    private readonly object syncRoot = new();
     private readonly List<PatchDescriptor> patches = new();
 
     /// <summary>
@@ -18,12 +19,31 @@ public sealed class PatchRegistry
     /// <param name="descriptor">补丁描述。Patch descriptor.</param>
     public void Register(PatchDescriptor descriptor)
     {
+        if (descriptor == null)
+        {
+            throw new ArgumentNullException(nameof(descriptor));
+        }
+
         if (string.IsNullOrWhiteSpace(descriptor.Id))
         {
             throw new ArgumentException("Patch id cannot be empty.", nameof(descriptor));
         }
 
-        patches.Add(descriptor);
+        if (string.IsNullOrWhiteSpace(descriptor.OwnerModGuid))
+        {
+            throw new ArgumentException("Patch owner mod GUID cannot be empty.", nameof(descriptor));
+        }
+
+        if (descriptor.Apply == null)
+        {
+            throw new ArgumentException("Patch apply callback cannot be null.", nameof(descriptor));
+        }
+
+        lock (syncRoot)
+        {
+            patches.Add(descriptor);
+        }
+
         PatchRuntime.ApplyIfReady(descriptor);
     }
 
@@ -34,6 +54,9 @@ public sealed class PatchRegistry
     /// <returns>补丁描述快照。Snapshot of patch descriptors.</returns>
     public IReadOnlyList<PatchDescriptor> GetAll()
     {
-        return patches.ToArray();
+        lock (syncRoot)
+        {
+            return patches.ToArray();
+        }
     }
 }

@@ -21,6 +21,7 @@ public sealed class ResourceRegistry
     private readonly List<LocalizationEntry> localizationOverrides = new();
     private readonly Dictionary<string, LocalizationEntry> localizationOverrideIndex = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Dictionary<int, string>> localizationOverrideByKey = new(StringComparer.Ordinal);
+    private readonly object syncRoot = new();
 
     /// <summary>
     /// 注册一个资源根。
@@ -34,7 +35,26 @@ public sealed class ResourceRegistry
             throw new ArgumentNullException(nameof(descriptor));
         }
 
-        resources[descriptor.Id] = descriptor;
+        if (string.IsNullOrWhiteSpace(descriptor.Id))
+        {
+            throw new ArgumentException("Resource id cannot be empty.", nameof(descriptor));
+        }
+
+        if (string.IsNullOrWhiteSpace(descriptor.OwnerModGuid))
+        {
+            throw new ArgumentException("Resource root requires an owner mod GUID.", nameof(descriptor));
+        }
+
+        lock (syncRoot)
+        {
+            if (resources.TryGetValue(descriptor.Id, out var existing) &&
+                !string.Equals(existing.OwnerModGuid, descriptor.OwnerModGuid, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException($"Resource root '{descriptor.Id}' belongs to '{existing.OwnerModGuid}', not '{descriptor.OwnerModGuid}'.");
+            }
+
+            resources[descriptor.Id] = descriptor;
+        }
     }
 
     /// <summary>
@@ -46,7 +66,16 @@ public sealed class ResourceRegistry
     /// <returns>找到资源根时返回 true。Returns true when the resource root exists.</returns>
     public bool TryGetResource(string id, out ResourceDescriptor descriptor)
     {
-        return resources.TryGetValue(id, out descriptor!);
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            descriptor = null!;
+            return false;
+        }
+
+        lock (syncRoot)
+        {
+            return resources.TryGetValue(id, out descriptor!);
+        }
     }
 
     /// <summary>
@@ -59,7 +88,19 @@ public sealed class ResourceRegistry
     /// <returns>找到资源根时返回 true。Returns true when the resource root exists.</returns>
     public bool TryResolvePath(string resourceId, string relativePath, out string path)
     {
-        if (!resources.TryGetValue(resourceId, out var resource))
+        ResourceDescriptor? resource = null;
+        if (!string.IsNullOrWhiteSpace(resourceId))
+        {
+            lock (syncRoot)
+            {
+                if (resources.TryGetValue(resourceId, out var found))
+                {
+                    resource = found;
+                }
+            }
+        }
+
+        if (resource == null)
         {
             path = ResourcePaths.Normalize(relativePath);
             return false;
@@ -114,7 +155,19 @@ public sealed class ResourceRegistry
     /// <returns>资源根存在且声明了 bundleName 时返回 true。Returns true when the root exists and declares bundleName.</returns>
     public bool TryResolveBundlePath(string resourceId, out string bundlePath)
     {
-        if (!resources.TryGetValue(resourceId, out var resource) || string.IsNullOrWhiteSpace(resource.BundleName))
+        ResourceDescriptor? resource = null;
+        if (!string.IsNullOrWhiteSpace(resourceId))
+        {
+            lock (syncRoot)
+            {
+                if (resources.TryGetValue(resourceId, out var found))
+                {
+                    resource = found;
+                }
+            }
+        }
+
+        if (resource == null || string.IsNullOrWhiteSpace(resource.BundleName))
         {
             bundlePath = string.Empty;
             return false;
@@ -223,30 +276,56 @@ public sealed class ResourceRegistry
             throw new ArgumentNullException(nameof(entry));
         }
 
-        localizations.Add(entry);
-        localizationIndex[GetLocalizationIndexKey(entry.Key, entry.Language)] = entry;
+        ValidateLocalizationEntry(entry);
+        if (string.IsNullOrWhiteSpace(entry.Value))
+        {
+            return;
+        }
 
         var lcid = LocalizationLanguages.ResolveId(entry.Language);
-        if (lcid > 0)
+        var indexKey = GetLocalizationIndexKey(entry.Key, entry.Language);
+        var owner = string.IsNullOrWhiteSpace(entry.OwnerModGuid) ? string.Empty : entry.OwnerModGuid.Trim();
+
+        lock (syncRoot)
         {
-            if (!localizationByKey.TryGetValue(entry.Key, out var byLang))
+            var existingEntry = localizationIndex.TryGetValue(indexKey, out var indexed) ? indexed : null;
+            if (existingEntry != null)
             {
-                byLang = new Dictionary<int, string>();
-                localizationByKey[entry.Key] = byLang;
+                ReplaceEntry(localizations, existingEntry, entry);
+            }
+            else
+            {
+                localizations.Add(entry);
             }
 
-            byLang[lcid] = entry.Value;
+            localizationIndex[indexKey] = entry;
 
-            if (!string.IsNullOrWhiteSpace(entry.OwnerModGuid))
+            if (lcid > 0)
             {
-                localizationKeyOwners[entry.Key] = entry.OwnerModGuid;
-                if (!modLanguageCounts.TryGetValue(entry.OwnerModGuid, out var counts))
+                if (!localizationByKey.TryGetValue(entry.Key, out var byLang))
                 {
-                    counts = new Dictionary<int, int>();
-                    modLanguageCounts[entry.OwnerModGuid] = counts;
+                    byLang = new Dictionary<int, string>();
+                    localizationByKey[entry.Key] = byLang;
                 }
 
-                counts[lcid] = counts.TryGetValue(lcid, out var existing) ? existing + 1 : 1;
+                byLang[lcid] = entry.Value;
+
+                if (owner.Length > 0)
+                {
+                    var previousOwner = existingEntry == null || string.IsNullOrWhiteSpace(existingEntry.OwnerModGuid)
+                        ? string.Empty
+                        : existingEntry.OwnerModGuid.Trim();
+                    if (previousOwner.Length > 0 && !string.Equals(previousOwner, owner, StringComparison.Ordinal))
+                    {
+                        DecrementLanguageCount(previousOwner, lcid);
+                    }
+
+                    localizationKeyOwners[entry.Key] = owner;
+                    if (!string.Equals(previousOwner, owner, StringComparison.Ordinal))
+                    {
+                        IncrementLanguageCount(owner, lcid);
+                    }
+                }
             }
         }
     }
@@ -260,35 +339,41 @@ public sealed class ResourceRegistry
         if (string.IsNullOrWhiteSpace(ownerModGuid)) return;
         var lcid = LocalizationLanguages.ResolveId(language);
         if (lcid <= 0) return;
-        modDefaultLanguages[ownerModGuid.Trim()] = lcid;
+        lock (syncRoot)
+        {
+            modDefaultLanguages[ownerModGuid.Trim()] = lcid;
+        }
     }
 
     internal int ResolveModDefaultLanguageId(string? ownerModGuid)
     {
         if (string.IsNullOrWhiteSpace(ownerModGuid)) return 0;
         var guid = ownerModGuid!.Trim();
-        if (modDefaultLanguages.TryGetValue(guid, out var explicitLcid) && explicitLcid > 0)
+        lock (syncRoot)
         {
-            return explicitLcid;
-        }
-
-        if (modLanguageCounts.TryGetValue(guid, out var counts) && counts.Count > 0)
-        {
-            var bestLcid = 0;
-            var bestCount = -1;
-            foreach (var pair in counts)
+            if (modDefaultLanguages.TryGetValue(guid, out var explicitLcid) && explicitLcid > 0)
             {
-                if (pair.Value > bestCount)
-                {
-                    bestCount = pair.Value;
-                    bestLcid = pair.Key;
-                }
+                return explicitLcid;
             }
 
-            return bestLcid;
-        }
+            if (modLanguageCounts.TryGetValue(guid, out var counts) && counts.Count > 0)
+            {
+                var bestLcid = 0;
+                var bestCount = -1;
+                foreach (var pair in counts)
+                {
+                    if (pair.Value > bestCount)
+                    {
+                        bestCount = pair.Value;
+                        bestLcid = pair.Key;
+                    }
+                }
 
-        return 0;
+                return bestLcid;
+            }
+
+            return 0;
+        }
     }
 
     internal void RegisterLocalizationOverride(LocalizationEntry entry)
@@ -298,19 +383,39 @@ public sealed class ResourceRegistry
             throw new ArgumentNullException(nameof(entry));
         }
 
-        localizationOverrides.Add(entry);
-        localizationOverrideIndex[GetLocalizationIndexKey(entry.Key, entry.Language)] = entry;
+        ValidateLocalizationEntry(entry);
+        if (string.IsNullOrWhiteSpace(entry.Value))
+        {
+            return;
+        }
 
         var lcid = LocalizationLanguages.ResolveId(entry.Language);
-        if (lcid > 0)
+        var indexKey = GetLocalizationIndexKey(entry.Key, entry.Language);
+
+        lock (syncRoot)
         {
-            if (!localizationOverrideByKey.TryGetValue(entry.Key, out var byLang))
+            var existingOverride = localizationOverrideIndex.TryGetValue(indexKey, out var indexed) ? indexed : null;
+            if (existingOverride != null)
             {
-                byLang = new Dictionary<int, string>();
-                localizationOverrideByKey[entry.Key] = byLang;
+                ReplaceEntry(localizationOverrides, existingOverride, entry);
+            }
+            else
+            {
+                localizationOverrides.Add(entry);
             }
 
-            byLang[lcid] = entry.Value;
+            localizationOverrideIndex[indexKey] = entry;
+
+            if (lcid > 0)
+            {
+                if (!localizationOverrideByKey.TryGetValue(entry.Key, out var byLang))
+                {
+                    byLang = new Dictionary<int, string>();
+                    localizationOverrideByKey[entry.Key] = byLang;
+                }
+
+                byLang[lcid] = entry.Value;
+            }
         }
     }
 
@@ -359,7 +464,10 @@ public sealed class ResourceRegistry
     /// <returns>资源描述快照。Snapshot of resource descriptors.</returns>
     public IReadOnlyCollection<ResourceDescriptor> GetResources()
     {
-        return resources.Values.ToArray();
+        lock (syncRoot)
+        {
+            return resources.Values.ToArray();
+        }
     }
 
     /// <summary>
@@ -369,28 +477,53 @@ public sealed class ResourceRegistry
     /// <returns>本地化文本快照。Snapshot of localization entries.</returns>
     public IReadOnlyList<LocalizationEntry> GetLocalizations()
     {
-        return localizations.ToArray();
+        lock (syncRoot)
+        {
+            return localizations.ToArray();
+        }
     }
 
     internal IReadOnlyList<LocalizationEntry> GetLocalizationOverrides()
     {
-        return localizationOverrides.ToArray();
+        lock (syncRoot)
+        {
+            return localizationOverrides.ToArray();
+        }
+    }
+
+    internal LocalizationEntry[] GetCombinedLocalizationEntries()
+    {
+        lock (syncRoot)
+        {
+            if (localizationOverrides.Count == 0)
+            {
+                return localizations.ToArray();
+            }
+
+            var combined = new LocalizationEntry[localizations.Count + localizationOverrides.Count];
+            localizations.CopyTo(combined, 0);
+            localizationOverrides.CopyTo(combined, localizations.Count);
+            return combined;
+        }
     }
 
     private bool TryTranslateCore(string key, string? language, out string value)
     {
         if (!string.IsNullOrWhiteSpace(language))
         {
-            if (localizationOverrideIndex.TryGetValue(GetLocalizationIndexKey(key, language!), out var overrideEntry))
+            lock (syncRoot)
             {
-                value = overrideEntry.Value;
-                return true;
-            }
+                if (localizationOverrideIndex.TryGetValue(GetLocalizationIndexKey(key, language!), out var overrideEntry))
+                {
+                    value = overrideEntry.Value;
+                    return true;
+                }
 
-            if (localizationIndex.TryGetValue(GetLocalizationIndexKey(key, language!), out var entry))
-            {
-                value = entry.Value;
-                return true;
+                if (localizationIndex.TryGetValue(GetLocalizationIndexKey(key, language!), out var entry))
+                {
+                    value = entry.Value;
+                    return true;
+                }
             }
 
             value = string.Empty;
@@ -409,28 +542,33 @@ public sealed class ResourceRegistry
             return false;
         }
 
-        var hasRegular = localizationByKey.TryGetValue(key, out var regularMap);
-        var hasOverride = localizationOverrideByKey.TryGetValue(key, out var overrideMap);
-        if (!hasRegular && !hasOverride)
-        {
-            value = string.Empty;
-            return false;
-        }
-
         IReadOnlyDictionary<int, string> merged;
-        if (hasOverride && hasRegular)
+        string owner;
+        lock (syncRoot)
         {
-            var combined = new Dictionary<int, string>(regularMap!.Count + overrideMap!.Count);
-            foreach (var pair in regularMap) combined[pair.Key] = pair.Value;
-            foreach (var pair in overrideMap) combined[pair.Key] = pair.Value;
-            merged = combined;
-        }
-        else
-        {
-            merged = hasOverride ? overrideMap! : regularMap!;
+            var hasRegular = localizationByKey.TryGetValue(key, out var regularMap);
+            var hasOverride = localizationOverrideByKey.TryGetValue(key, out var overrideMap);
+            if (!hasRegular && !hasOverride)
+            {
+                value = string.Empty;
+                return false;
+            }
+
+            if (hasOverride && hasRegular)
+            {
+                var combined = new Dictionary<int, string>(regularMap!.Count + overrideMap!.Count);
+                foreach (var pair in regularMap) combined[pair.Key] = pair.Value;
+                foreach (var pair in overrideMap) combined[pair.Key] = pair.Value;
+                merged = combined;
+            }
+            else
+            {
+                merged = new Dictionary<int, string>(hasOverride ? overrideMap! : regularMap!);
+            }
+
+            owner = localizationKeyOwners.TryGetValue(key, out var ownerGuid) ? ownerGuid : string.Empty;
         }
 
-        var owner = localizationKeyOwners.TryGetValue(key, out var ownerGuid) ? ownerGuid : string.Empty;
         var modDefaultLcid = ResolveModDefaultLanguageId(owner);
         if (LocalizationFallbackPolicy.TryResolve(key, targetLanguageId, merged, modDefaultLcid, fallbackOrder, out var resolved, out _))
         {
@@ -464,9 +602,12 @@ public sealed class ResourceRegistry
 
     private ResourceDescriptor? FindResource(string ownerModGuid, string? keyword)
     {
-        return resources.Values.FirstOrDefault(item =>
-            string.Equals(item.OwnerModGuid, ownerModGuid, StringComparison.Ordinal)
-            && (string.IsNullOrWhiteSpace(keyword) || string.Equals(item.Keyword, keyword, StringComparison.Ordinal)));
+        lock (syncRoot)
+        {
+            return resources.Values.FirstOrDefault(item =>
+                string.Equals(item.OwnerModGuid, ownerModGuid, StringComparison.Ordinal)
+                && (string.IsNullOrWhiteSpace(keyword) || string.Equals(item.Keyword, keyword, StringComparison.Ordinal)));
+        }
     }
 
     private IEnumerable<string> EnumerateCandidatePaths(string ownerModGuid, string relativePath, string? keyword)
@@ -474,17 +615,76 @@ public sealed class ResourceRegistry
         var normalized = ResourcePaths.Normalize(relativePath);
         yield return normalized;
 
-        IEnumerable<ResourceDescriptor> candidates = resources.Values.Where(item =>
-            string.Equals(item.OwnerModGuid, ownerModGuid, StringComparison.Ordinal)
-            && (string.IsNullOrWhiteSpace(keyword) || string.Equals(item.Keyword, keyword, StringComparison.Ordinal)));
-
-        foreach (var resource in candidates)
+        ResourceDescriptor[] snapshot;
+        lock (syncRoot)
         {
+            snapshot = resources.Values.ToArray();
+        }
+
+        for (var i = 0; i < snapshot.Length; i++)
+        {
+            var resource = snapshot[i];
+            if (!string.Equals(resource.OwnerModGuid, ownerModGuid, StringComparison.Ordinal)) continue;
+            if (!string.IsNullOrWhiteSpace(keyword) && !string.Equals(resource.Keyword, keyword, StringComparison.Ordinal)) continue;
             var path = resource.ResolvePath(relativePath);
             if (!string.Equals(path, normalized, StringComparison.Ordinal))
             {
                 yield return path;
             }
+        }
+    }
+
+    private static void ReplaceEntry(List<LocalizationEntry> list, LocalizationEntry existing, LocalizationEntry entry)
+    {
+        for (var i = 0; i < list.Count; i++)
+        {
+            if (!ReferenceEquals(list[i], existing)) continue;
+            list[i] = entry;
+            return;
+        }
+
+        list.Add(entry);
+    }
+
+    private void IncrementLanguageCount(string owner, int lcid)
+    {
+        if (!modLanguageCounts.TryGetValue(owner, out var counts))
+        {
+            counts = new Dictionary<int, int>();
+            modLanguageCounts[owner] = counts;
+        }
+
+        counts[lcid] = counts.TryGetValue(lcid, out var existing) ? existing + 1 : 1;
+    }
+
+    private void DecrementLanguageCount(string owner, int lcid)
+    {
+        if (!modLanguageCounts.TryGetValue(owner, out var counts)) return;
+        if (!counts.TryGetValue(lcid, out var count)) return;
+        if (count <= 1)
+        {
+            counts.Remove(lcid);
+            if (counts.Count == 0)
+            {
+                modLanguageCounts.Remove(owner);
+            }
+        }
+        else
+        {
+            counts[lcid] = count - 1;
+        }
+    }
+
+    private static void ValidateLocalizationEntry(LocalizationEntry entry)
+    {
+        if (entry.Key == null)
+        {
+            throw new ArgumentNullException(nameof(entry), "Localization key cannot be null.");
+        }
+
+        if (string.IsNullOrWhiteSpace(entry.Key))
+        {
+            throw new ArgumentException("Localization key cannot be empty.", nameof(entry));
         }
     }
 

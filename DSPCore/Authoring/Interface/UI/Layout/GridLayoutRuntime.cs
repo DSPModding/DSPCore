@@ -19,10 +19,15 @@ internal static class GridLayoutRuntime {
     }
 
     public static void BuildRoot(UiWindow wnd, RectTransform parent, LayoutGrid root) {
-        LayoutRect rootRect = new(0f, 0f, parent.rect.width, parent.rect.height);
-        if (rootRect.Width <= 0f || rootRect.Height <= 0f) {
-            rootRect = new(0f, 0f, parent.sizeDelta.x, parent.sizeDelta.y);
+        float width = parent.rect.width;
+        float height = parent.rect.height;
+        if (!IsFinite(width) || width <= 0f || !IsFinite(height) || height <= 0f) {
+            width = parent.sizeDelta.x;
+            height = parent.sizeDelta.y;
         }
+        if (!IsFinite(width) || width <= 0f) width = 0f;
+        if (!IsFinite(height) || height <= 0f) height = 0f;
+        LayoutRect rootRect = new(0f, 0f, width, height);
 
         if (root.RootFactory != null) {
             root.Build(wnd, parent, rootRect);
@@ -38,14 +43,16 @@ internal static class GridLayoutRuntime {
         IReadOnlyList<LayoutTrack> cols, float rowGap, float columnGap, IReadOnlyList<LayoutNode> children) {
         IReadOnlyList<LayoutTrack> effectiveRows = rows.Count > 0 ? rows : [1];
         IReadOnlyList<LayoutTrack> effectiveCols = cols.Count > 0 ? cols : [1];
-        float[] rowHeights = ResolveTracks(rect.Height, effectiveRows, rowGap);
-        float[] colWidths = ResolveTracks(rect.Width, effectiveCols, columnGap);
+        float safeRowGap = NormalizeGap(rowGap);
+        float safeColumnGap = NormalizeGap(columnGap);
+        float[] rowHeights = ResolveTracks(rect.Height, effectiveRows, safeRowGap);
+        float[] colWidths = ResolveTracks(rect.Width, effectiveCols, safeColumnGap);
 
         for (int i = 0; i < children.Count; i++) {
             LayoutNode child = children[i];
             LayoutPlacement placement = child.ResolvePlacement();
             ValidatePlacement(placement, effectiveRows.Count, effectiveCols.Count, child.ObjectName);
-            LayoutRect childRect = ResolveChildRect(rect, placement, rowHeights, colWidths, rowGap, columnGap);
+            LayoutRect childRect = ResolveChildRect(rect, placement, rowHeights, colWidths, safeRowGap, safeColumnGap);
             child.Build(wnd, parent, childRect);
         }
     }
@@ -53,23 +60,26 @@ internal static class GridLayoutRuntime {
     private static float[] ResolveTracks(float totalSize, IReadOnlyList<LayoutTrack> tracks, float gap) {
         int count = tracks.Count;
         var resolved = new float[count];
-        float pxTotal = 0f;
-        float frTotal = 0f;
+        double pxTotal = 0d;
+        double frTotal = 0d;
         for (int i = 0; i < count; i++) {
-            if (tracks[i].Kind == LayoutTrackKind.Px) {
-                pxTotal += tracks[i].Value;
+            LayoutTrack track = tracks[i];
+            float value = NormalizeTrackValue(track.Value);
+            if (track.Kind == LayoutTrackKind.Px) {
+                pxTotal += value;
             } else {
-                frTotal += tracks[i].Value;
+                frTotal += value;
             }
         }
 
-        float gapTotal = Math.Max(0f, count - 1) * Math.Max(0f, gap);
-        float remaining = Math.Max(0f, totalSize - pxTotal - gapTotal);
+        double gapTotal = Math.Max(0, count - 1) * (double)NormalizeGap(gap);
+        double remaining = Math.Max(0d, NormalizeTotalSize(totalSize) - pxTotal - gapTotal);
         for (int i = 0; i < count; i++) {
             LayoutTrack track = tracks[i];
+            float value = NormalizeTrackValue(track.Value);
             resolved[i] = track.Kind switch {
-                LayoutTrackKind.Px => track.Value,
-                LayoutTrackKind.Fr when frTotal > 0f => remaining * track.Value / frTotal,
+                LayoutTrackKind.Px => value,
+                LayoutTrackKind.Fr when frTotal > 0d => (float)(remaining * value / frTotal),
                 _ => 0f,
             };
         }
@@ -79,33 +89,47 @@ internal static class GridLayoutRuntime {
 
     private static LayoutRect ResolveChildRect(LayoutRect parentRect, LayoutPlacement placement, float[] rowHeights,
         float[] colWidths, float rowGap, float columnGap) {
+        float safeRowGap = NormalizeGap(rowGap);
+        float safeColumnGap = NormalizeGap(columnGap);
         float left = parentRect.Left;
         for (int i = 0; i < placement.Col; i++) {
-            left += colWidths[i] + columnGap;
+            left += colWidths[i] + safeColumnGap;
         }
 
         float top = parentRect.Top;
         for (int i = 0; i < placement.Row; i++) {
-            top += rowHeights[i] + rowGap;
+            top += rowHeights[i] + safeRowGap;
         }
 
         float width = 0f;
         for (int i = 0; i < placement.ColSpan; i++) {
             width += colWidths[placement.Col + i];
         }
-        width += Math.Max(0, placement.ColSpan - 1) * columnGap;
+        width += Math.Max(0, placement.ColSpan - 1) * safeColumnGap;
 
         float height = 0f;
         for (int i = 0; i < placement.RowSpan; i++) {
             height += rowHeights[placement.Row + i];
         }
-        height += Math.Max(0, placement.RowSpan - 1) * rowGap;
+        height += Math.Max(0, placement.RowSpan - 1) * safeRowGap;
         return new(left, top, width, height);
     }
 
     private static void ValidatePlacement(LayoutPlacement placement, int rowCount, int colCount, string objectName) {
         if (placement.Row < 0 || placement.Col < 0) {
             throw new InvalidOperationException($"{objectName} 的 row/col 不能为负数。");
+        }
+
+        if (placement.RowSpan <= 0 || placement.ColSpan <= 0) {
+            throw new InvalidOperationException($"{objectName} 的 rowSpan/colSpan 必须大于 0。");
+        }
+
+        if (placement.Row >= rowCount) {
+            throw new InvalidOperationException($"{objectName} 的 row 超出 Grid 行范围。");
+        }
+
+        if (placement.Col >= colCount) {
+            throw new InvalidOperationException($"{objectName} 的 col 超出 Grid 列范围。");
         }
 
         if (placement.RowSpan > rowCount - placement.Row) {
@@ -115,5 +139,24 @@ internal static class GridLayoutRuntime {
         if (placement.ColSpan > colCount - placement.Col) {
             throw new InvalidOperationException($"{objectName} 的 colSpan 超出 Grid 列范围。");
         }
+    }
+
+    private static bool IsFinite(float value) {
+        return !float.IsNaN(value) && !float.IsInfinity(value);
+    }
+
+    private static float NormalizeTrackValue(float value) {
+        if (!IsFinite(value) || value <= 0f) return 0f;
+        return value;
+    }
+
+    private static float NormalizeGap(float gap) {
+        if (!IsFinite(gap) || gap <= 0f) return 0f;
+        return gap;
+    }
+
+    private static float NormalizeTotalSize(float value) {
+        if (!IsFinite(value) || value <= 0f) return 0f;
+        return value;
     }
 }

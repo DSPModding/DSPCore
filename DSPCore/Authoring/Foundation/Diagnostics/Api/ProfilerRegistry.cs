@@ -16,6 +16,9 @@ internal static class ProfilerRegistry
     {
         if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(owner) || string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Profiler entries require an ID, owner and display name.");
+        id = id.Trim();
+        owner = owner.Trim();
+        parentId = parentId?.Trim();
         lock (ById)
         {
             if (ById.TryGetValue(id, out var existing))
@@ -73,16 +76,27 @@ internal static class ProfilerRegistry
         }
     }
 
+    // Clamp to a power of ten below long.MaxValue so digit extraction stays in range.
+    private const double MaxUnits = 1e18;
+
     // The game's .NET Framework StringBuilder boxes numbers passed through AppendFormat.
     private static void AppendNumber(StringBuilder text, double value, int decimals)
     {
-        long units = (long)Math.Round(value * (decimals == 3 ? 1000 : 100));
-        long divisor = decimals == 3 ? 1000 : 100;
+        if (double.IsNaN(value)) { text.Append("NaN"); return; }
+        if (double.IsPositiveInfinity(value)) { text.Append("Infinity"); return; }
+        if (double.IsNegativeInfinity(value)) { text.Append("-Infinity"); return; }
+        long scale = decimals == 3 ? 1000 : 100;
+        double scaled = Math.Round(value * scale);
+        if (scaled > MaxUnits) scaled = MaxUnits;
+        else if (scaled < -MaxUnits) scaled = -MaxUnits;
+        long units = (long)scaled;
+        if (units < 0) { text.Append('-'); units = -units; }
+        long divisor = scale;
         while (units / divisor >= 10) divisor *= 10;
         while (divisor > 0)
         {
             text.Append((char)('0' + units / divisor % 10));
-            if (divisor == (decimals == 3 ? 1000 : 100)) text.Append('.');
+            if (divisor == scale) text.Append('.');
             divisor /= 10;
         }
     }
@@ -117,6 +131,7 @@ internal static class ProfilerRegistry
                 stack.Depth = 0;
                 stack.Generation = generation;
             }
+            // Count untracked nested calls so their End cannot consume an outer sample.
             int index = stack.Depth++;
             if (index >= Capacity) return;
             stack.Id[index] = id;
@@ -125,10 +140,11 @@ internal static class ProfilerRegistry
 
         internal unsafe void End()
         {
-            if (stack.Depth <= 0 || stack.Generation != generation) return;
+            if (stack.Generation != generation) return;
+            if (stack.Depth > Capacity) { stack.Depth--; return; }
             int index = stack.Depth - 1;
-            if (index >= Capacity) { stack.Depth--; return; }
-            if (stack.Id[index] != id) return;
+            while (index >= 0 && stack.Id[index] != id) index--;
+            if (index < 0) return;
             stack.Depth = index;
             Interlocked.Add(ref Ticks, Stopwatch.GetTimestamp() - stack.Start[index]);
         }

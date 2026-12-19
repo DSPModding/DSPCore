@@ -24,17 +24,27 @@ internal static class ContentPresentationRuntime
         internal Func<string>? Value;
     }
 
+    private sealed class ItemProtoReferenceComparer : IEqualityComparer<ItemProto>
+    {
+        internal static readonly ItemProtoReferenceComparer Instance = new();
+
+        public bool Equals(ItemProto? x, ItemProto? y) => ReferenceEquals(x, y);
+
+        public int GetHashCode(ItemProto obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+    }
+
     private static readonly Dictionary<int, UnlockEffectEntry> UnlockEffects = new();
-    private static readonly Dictionary<long, ItemPropertyEntry> ItemProperties = new();
+    private static readonly Dictionary<long, ItemPropertyEntry> ItemIdProperties = new();
+    private static readonly Dictionary<ItemProto, Dictionary<int, ItemPropertyEntry>> ItemObjectProperties = new(ItemProtoReferenceComparer.Instance);
     private static Action? install;
 
     internal static bool HasUnlockEffects => UnlockEffects.Count > 0;
 
-    internal static bool HasItemProperties => ItemProperties.Count > 0;
+    internal static bool HasItemProperties => ItemIdProperties.Count > 0 || ItemObjectProperties.Count > 0;
 
     internal static void OnFirstRegistration(Action installer)
     {
-        if (UnlockEffects.Count == 0 && ItemProperties.Count == 0) install = installer;
+        if (UnlockEffects.Count == 0 && ItemIdProperties.Count == 0 && ItemObjectProperties.Count == 0) install = installer;
         else installer();
     }
 
@@ -65,32 +75,116 @@ internal static class ContentPresentationRuntime
         return true;
     }
 
+    internal static bool RegisterItemProperty(ItemProto item, int descField, string ownerModGuid, Func<string>? name, Func<string>? value)
+    {
+        if (item == null) throw new ArgumentNullException(nameof(item));
+        ValidateItemProperty(descField, ownerModGuid, name, value);
+        install?.Invoke();
+        install = null;
+
+        ItemObjectProperties.TryGetValue(item, out var fields);
+        if (fields != null && fields.TryGetValue(descField, out var existing) && HasOtherOwner(existing.Owner, ownerModGuid))
+        {
+            WarnItemPropertyConflict(item.ID, descField, existing.Owner, ownerModGuid);
+            return false;
+        }
+
+        ItemPropertyEntry? idEntry = null;
+        if (item.ID > 0 && ItemIdProperties.TryGetValue(ItemPropertyKey(item.ID, descField), out var matchedId))
+        {
+            if (HasOtherOwner(matchedId.Owner, ownerModGuid))
+            {
+                WarnItemPropertyConflict(item.ID, descField, matchedId.Owner, ownerModGuid);
+                return false;
+            }
+            idEntry = matchedId;
+        }
+
+        if (fields == null)
+        {
+            fields = new Dictionary<int, ItemPropertyEntry>();
+            ItemObjectProperties[item] = fields;
+        }
+        if (!fields.TryGetValue(descField, out var entry))
+        {
+            entry = new ItemPropertyEntry { Owner = ownerModGuid };
+            fields[descField] = entry;
+        }
+        if (idEntry != null)
+        {
+            entry.Name ??= idEntry.Name;
+            entry.Value ??= idEntry.Value;
+        }
+        if (name != null) entry.Name = name;
+        if (value != null) entry.Value = value;
+        return true;
+    }
+
     internal static bool RegisterItemProperty(int itemId, int descField, string ownerModGuid, Func<string>? name, Func<string>? value)
     {
         if (itemId <= 0) throw new ArgumentOutOfRangeException(nameof(itemId));
-        if (descField < FirstCustomItemDescField) throw new ArgumentOutOfRangeException(nameof(descField));
-        if (string.IsNullOrWhiteSpace(ownerModGuid)) throw new ArgumentException("A mod GUID is required.", nameof(ownerModGuid));
-        if (name == null && value == null) throw new ArgumentException("A name or value provider is required.");
+        ValidateItemProperty(descField, ownerModGuid, name, value);
         install?.Invoke();
         install = null;
 
         long key = ItemPropertyKey(itemId, descField);
-        if (!ItemProperties.TryGetValue(key, out var entry))
+        ItemIdProperties.TryGetValue(key, out var existing);
+        if (existing != null && HasOtherOwner(existing.Owner, ownerModGuid))
         {
-            entry = new ItemPropertyEntry { Owner = ownerModGuid };
-            ItemProperties[key] = entry;
-        }
-        else if (!string.Equals(entry.Owner, ownerModGuid, StringComparison.OrdinalIgnoreCase))
-        {
-            DspCore.Diagnostics.Warn(ownerModGuid, "item.propertyDisplay.conflict",
-                $"Item {itemId} property field {descField} is already registered by {entry.Owner}.",
-                $"item.propertyDisplay/{itemId}/{descField}");
+            WarnItemPropertyConflict(itemId, descField, existing.Owner, ownerModGuid);
             return false;
         }
 
-        if (name != null) entry.Name = name;
-        if (value != null) entry.Value = value;
+        List<ItemPropertyEntry>? matchingObjects = null;
+        foreach (var pair in ItemObjectProperties)
+        {
+            if (pair.Key.ID != itemId || !pair.Value.TryGetValue(descField, out var objectEntry)) continue;
+            if (HasOtherOwner(objectEntry.Owner, ownerModGuid))
+            {
+                WarnItemPropertyConflict(itemId, descField, objectEntry.Owner, ownerModGuid);
+                return false;
+            }
+            (matchingObjects ??= new List<ItemPropertyEntry>()).Add(objectEntry);
+        }
+
+        if (existing == null)
+        {
+            existing = new ItemPropertyEntry { Owner = ownerModGuid };
+            ItemIdProperties[key] = existing;
+            if (matchingObjects != null)
+            {
+                existing.Name = matchingObjects[0].Name;
+                existing.Value = matchingObjects[0].Value;
+            }
+        }
+        if (name != null) existing.Name = name;
+        if (value != null) existing.Value = value;
+        if (matchingObjects != null)
+        {
+            foreach (var objectEntry in matchingObjects)
+            {
+                if (name != null) objectEntry.Name = name;
+                if (value != null) objectEntry.Value = value;
+            }
+        }
         return true;
+    }
+
+    private static void ValidateItemProperty(int descField, string ownerModGuid, Func<string>? name, Func<string>? value)
+    {
+        if (descField < FirstCustomItemDescField) throw new ArgumentOutOfRangeException(nameof(descField));
+        if (string.IsNullOrWhiteSpace(ownerModGuid)) throw new ArgumentException("A mod GUID is required.", nameof(ownerModGuid));
+        if (name == null && value == null) throw new ArgumentException("A name or value provider is required.");
+    }
+
+    private static bool HasOtherOwner(string existingOwner, string ownerModGuid) =>
+        !string.Equals(existingOwner, ownerModGuid, StringComparison.OrdinalIgnoreCase);
+
+    private static void WarnItemPropertyConflict(int itemId, int descField, string existingOwner, string ownerModGuid)
+    {
+        DspCore.Diagnostics.Warn(ownerModGuid, "item.propertyDisplay.conflict",
+            $"Item {itemId} property field {descField} is already registered by {existingOwner}.",
+            $"item.propertyDisplay/{itemId}/{descField}");
     }
 
     internal static void ApplyUnlockEffect(GameHistoryData history, int func, double value, int level)
@@ -145,8 +239,20 @@ internal static class ContentPresentationRuntime
     private static string ResolveProperty(ItemProto item, int index, string vanilla, bool name)
     {
         var fields = item.DescFields;
-        if (fields == null || (uint)index >= (uint)fields.Length ||
-            !ItemProperties.TryGetValue(ItemPropertyKey(item.ID, fields[index]), out var entry)) return vanilla;
+        if (fields == null || (uint)index >= (uint)fields.Length) return vanilla;
+        int descField = fields[index];
+        ItemPropertyEntry? entry = null;
+        if (ItemObjectProperties.TryGetValue(item, out var objectFields) &&
+            objectFields.TryGetValue(descField, out var objectEntry))
+        {
+            entry = objectEntry;
+        }
+        if (entry == null && item.ID > 0 &&
+            ItemIdProperties.TryGetValue(ItemPropertyKey(item.ID, descField), out var idEntry))
+        {
+            entry = idEntry;
+        }
+        if (entry == null) return vanilla;
         try
         {
             return (name ? entry.Name : entry.Value)?.Invoke() ?? vanilla;
@@ -161,7 +267,8 @@ internal static class ContentPresentationRuntime
     internal static void ResetForTests()
     {
         UnlockEffects.Clear();
-        ItemProperties.Clear();
+        ItemIdProperties.Clear();
+        ItemObjectProperties.Clear();
         install = null;
     }
 

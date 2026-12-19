@@ -49,7 +49,164 @@ namespace DSPCore.LogicTests
             True(root.Entry.Average > 0, "worker samples aggregated");
             root.Begin(); ProfilerRegistry.Reset(); root.End(); ProfilerRegistry.Slide(1);
             Equal(0d, root.Entry!.Average, "no stale sample after reset");
+            ProfilerNumberFormatting();
+            ProfilerNestingRecovery();
+            ProfilerOwnershipNormalization();
             PerformanceMonitor.CpuProfilerOn = false;
+        }
+
+        private static void ProfilerNumberFormatting()
+        {
+            var entry = Diagnostics.RegisterProfilerEntry("g06.format", "mod.a", "Format");
+            ProfilerRegistry.Reset();
+            var label = new System.Text.StringBuilder(256);
+            var time = new System.Text.StringBuilder(256);
+            var share = new System.Text.StringBuilder(256);
+            string Format(double average, double total)
+            {
+                entry.Entry!.Average = average;
+                label.Clear(); time.Clear(); share.Clear();
+                ProfilerRegistry.AppendRows(label, time, share, total);
+                return time.ToString() + "|" + share.ToString();
+            }
+            var control = Format(.001234, .01);
+            Contains(control, "1.234 ms", "positive time format unchanged");
+            Contains(control, "12.34%", "positive share format unchanged");
+            var negative = Format(-.001234, .01);
+            Contains(negative, "-1.234 ms", "negative time keeps its sign");
+            Contains(negative, "-12.34%", "negative share keeps its sign");
+            var nan = Format(double.NaN, .01);
+            Contains(nan, "NaN ms", "NaN time token");
+            Contains(nan, "NaN%", "NaN share token");
+            var positiveInfinity = Format(double.PositiveInfinity, .01);
+            Contains(positiveInfinity, "Infinity ms", "positive infinity time token");
+            Contains(positiveInfinity, "Infinity%", "positive infinity share token");
+            var negativeInfinity = Format(double.NegativeInfinity, .01);
+            Contains(negativeInfinity, "-Infinity ms", "negative infinity time token");
+            Contains(negativeInfinity, "-Infinity%", "negative infinity share token");
+            False(Format(-1e-7, .01).Contains("-"), "tiny negative rounds to unsigned zero");
+            var overflow = Format(1e300, 1e-300);
+            Contains(overflow, "1000000000000000.000 ms", "overflowing time clamps instead of wrapping");
+            Contains(overflow, "Infinity%", "overflowing share prints infinity");
+            Contains(Format(double.MaxValue, .01), "Infinity ms", "milliseconds overflow prints infinity");
+            False(Format(.001234, double.NaN).Contains("NaN"), "NaN total yields zero share");
+            False(Format(.001234, -1).Contains("-"), "negative total yields zero share");
+            foreach (double value in new[] { -.001234, double.NaN })
+            {
+                entry.Entry!.Average = value;
+                label.Clear(); time.Clear(); share.Clear();
+                ProfilerRegistry.AppendRows(label, time, share, .01);
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < 100; i++) ProfilerRegistry.AppendRows(label.Clear(), time.Clear(), share.Clear(), .01);
+                Equal(0L, GC.GetAllocatedBytesForCurrentThread() - before, "formatting negative or non-finite uses warmed builders");
+            }
+            ProfilerRegistry.Reset();
+        }
+
+        private static void ProfilerNestingRecovery()
+        {
+            var outer = Diagnostics.RegisterProfilerEntry("g06.recover.outer", "mod.a", "Outer");
+            var mid = Diagnostics.RegisterProfilerEntry("g06.recover.mid", "mod.a", "Mid", "g06.recover.outer");
+            var inner = Diagnostics.RegisterProfilerEntry("g06.recover.inner", "mod.a", "Inner", "g06.recover.outer");
+            var other = Diagnostics.RegisterProfilerEntry("g06.recover.other", "mod.b", "Other");
+            PerformanceMonitor.CpuProfilerOn = true;
+            ProfilerRegistry.Reset();
+
+            outer.Begin();
+            Thread.SpinWait(200);
+            inner.Begin();
+            Thread.SpinWait(200);
+            outer.End();
+            inner.End();
+            ProfilerRegistry.Slide(1);
+            True(outer.Entry!.Average > 0, "outer records when inner End is missing");
+            Equal(0d, inner.Entry!.Average, "unmatched inner sample is discarded");
+
+            ProfilerRegistry.Reset();
+            outer.Begin();
+            mid.Begin();
+            inner.Begin();
+            Thread.SpinWait(200);
+            inner.End();
+            mid.End();
+            outer.End();
+            other.Begin();
+            Thread.SpinWait(200);
+            other.End();
+            ProfilerRegistry.Slide(1);
+            True(outer.Entry.Average > 0, "outer recovers after missing inner End");
+            True(mid.Entry!.Average > 0, "middle sample recovers after missing inner End");
+            True(inner.Entry.Average > 0, "inner sample records after recovery");
+            True(other.Entry!.Average > 0, "second mod records after first mod recovery");
+
+            ProfilerRegistry.Reset();
+            for (int frame = 0; frame < 40; frame++)
+            {
+                outer.Begin();
+                inner.Begin();
+                Thread.SpinWait(50);
+                outer.End();
+            }
+            ProfilerRegistry.Slide(1);
+            True(outer.Entry.Average > 0, "outer records across repeated missing inner End");
+            Equal(0d, inner.Entry.Average, "inner never records across repeated missing inner End");
+            ProfilerRegistry.Reset();
+            other.Begin();
+            Thread.SpinWait(200);
+            other.End();
+            ProfilerRegistry.Slide(1);
+            True(other.Entry.Average > 0, "second mod records after repeated leaks in first mod");
+
+            ProfilerRegistry.Reset();
+            outer.Begin();
+            inner.Begin();
+            Thread.SpinWait(200);
+            outer.End();
+            inner.End();
+            other.Begin();
+            Thread.SpinWait(200);
+            other.End();
+            ProfilerRegistry.Slide(1);
+            True(outer.Entry.Average > 0, "out-of-order outer End records");
+            Equal(0d, inner.Entry.Average, "out-of-order inner End is ignored");
+            True(other.Entry.Average > 0, "frame after out-of-order End records");
+
+            ProfilerRegistry.Reset();
+            outer.Begin();
+            Thread.SpinWait(200);
+            other.End();
+            outer.End();
+            ProfilerRegistry.Slide(1);
+            True(outer.Entry.Average > 0, "stray End leaves active frame intact");
+            Equal(0d, other.Entry.Average, "stray End records nothing");
+
+            ProfilerRegistry.Reset();
+            for (int i = 0; i < 65; i++) outer.Begin();
+            Thread.SpinWait(200);
+            outer.End();
+            Equal(0L, outer.Entry.Ticks, "overflow End cannot consume a tracked recursive sample");
+            for (int i = 0; i < 64; i++) outer.End();
+            True(outer.Entry.Ticks > 0, "tracked samples survive nested overflow");
+
+            ProfilerRegistry.Reset();
+            PerformanceMonitor.CpuProfilerOn = false;
+        }
+
+        private static void ProfilerOwnershipNormalization()
+        {
+            var root = Diagnostics.RegisterProfilerEntry("  g06.trim.root  ", " mod.a ", "Trim Root");
+            var same = Diagnostics.RegisterProfilerEntry("g06.trim.root", "mod.a", "Trim Root");
+            True(root.Entry == same.Entry, "id and owner are trimmed before comparison");
+            var child = Diagnostics.RegisterProfilerEntry("g06.trim.child", "mod.a", "Trim Child", " g06.trim.root ");
+            Equal(1, child.Entry!.Depth, "parent id is trimmed for lookup");
+            True(child.Entry == Diagnostics.RegisterProfilerEntry("  g06.trim.child  ", "mod.a", "Trim Child", "g06.trim.root").Entry, "trimmed child registration reuses the handle");
+            Reject<InvalidOperationException>(() => Diagnostics.RegisterProfilerEntry("g06.trim.root", "mod.b", "Trim Root"));
+            Reject<InvalidOperationException>(() => Diagnostics.RegisterProfilerEntry("g06.trim.root", " mod.b ", "Trim Root"));
+            Reject<InvalidOperationException>(() => Diagnostics.RegisterProfilerEntry(" g06.trim.root ", "mod.a", "Trim Root", "g06.trim.child"));
+            Reject<ArgumentException>(() => Diagnostics.RegisterProfilerEntry("   ", "mod.a", "Blank Id"));
+            Reject<ArgumentException>(() => Diagnostics.RegisterProfilerEntry("g06.trim.blank", "   ", "Blank Owner"));
+            Reject<ArgumentException>(() => Diagnostics.RegisterProfilerEntry("g06.trim.orphan", "mod.a", "Orphan", "  g06.trim.missing  "));
+            Reject<ArgumentException>(() => Diagnostics.RegisterProfilerEntry("g06.trim.ws", "mod.a", "Ws", "   "));
         }
     }
 }

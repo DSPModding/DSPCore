@@ -33,6 +33,12 @@ BuildBar.BindQuickBar(category: 3, row: 2, index: 5, itemId: 9554);
 
 `category`、`row`、`index` 都从 1 开始。`row = 1` 是原版建造栏行；`row > 1` 是 DSPCore 扩展行。
 
+实际支持范围：
+- 原版第 1 行：`category` 1–15、`index` 1–12，包含防御栏。
+- DSPCore 扩展行：`row` 2–64、`category` 1–9、`index` 1–12，包含防御栏的扩展行。
+
+超出上述范围、任一参数小于 1 或 `itemId` 小于等于 0 时，绑定或玩家覆盖会返回 `Invalid` / `false`，不会写入注册表，也不会触发延迟绑定解析。
+
 背景随当前分类的行数向上扩展。按 `Tab` 在有快捷槽的行之间循环，只有当前行显示并响应 `F1`～`F10`。切换分类或关闭建造栏后回到第一行。鼠标可直接点击任意行。
 
 默认绑定不会静默覆盖已有作者默认绑定。如果你需要知道目标格是否已经被其他声明占用，使用结构化结果入口：
@@ -77,11 +83,12 @@ BuildBar.ClearPlayerOverride(new BuildBarSlot(3, 2, 5));
 
 - 注册阶段只记录槽位到 item id 的作者默认绑定；同一个槽位已有其他默认绑定时，默认保留已有绑定并返回 `Occupied`，不会静默覆盖。
 - 作者需要覆盖已有默认绑定时，必须使用 `BuildBarConflictPolicy.ReplaceExisting`；返回结果的 `ExistingItemId` 会告诉你被覆盖或阻止覆盖的旧物品。
-- 如果 `category`、`row`、`index` 小于 1，或 item id 小于等于 0，绑定会被拒绝并返回 false。
+- 如果 `category`、`row`、`index` 小于 1 或超出上述支持范围，或 item id 小于等于 0，绑定和玩家覆盖会被拒绝并返回 `Invalid` / `false`。
 - `UIBuildMenu.StaticLoad` 后，`row = 1` 的绑定会写入原版 `UIBuildMenu.protos`，并同步设置物品 `BuildIndex`。
 - 建造栏打开和刷新时，`row > 1` 的绑定会创建或刷新 DSPCore 扩展按钮。
 - 扩展按钮点击时，DSPCore 会临时把目标物品放入当前分类的原版槽位，并调用原版建造栏点击逻辑。
 - 运行时读取作者默认绑定叠加玩家覆盖后的有效绑定；玩家覆盖会随 DSPCore 存档导入和导出。
+- 延迟绑定解析回调抛异常时会按单条绑定隔离并最多警告一次，其他延迟绑定继续解析；解析失败的条目会保留并在后续读取时重试，不会把异常抛到每帧建造栏刷新。解析回调重入注册表时不会递归展开同一批延迟绑定，最终结果仍按冲突策略确定。
 - 玩家通过建造栏热键交互改动槽位后，DSPCore 会立即刷新当前建造栏投射。
 - 如果当前存档还没有 DSPCore BuildBar 数据，DSPCore 会读取 RebindBuildBar 的 `RebindBuildBar/CustomBarBind.cfg`，把 `[BuildBarBinds]` 中的原版第 1 行配置导入玩家覆盖层。
 - 没有玩家覆盖时通常省略建造栏块。若旧配置仍有可导入的绑定，DSPCore 会保存空块，避免玩家恢复默认后旧绑定在下次读档时重新出现。显式清空槽位的 `0` 是有效覆盖，不会被省略。
@@ -95,7 +102,7 @@ BuildBar.ClearPlayerOverride(new BuildBarSlot(3, 2, 5));
 - 不创建 `ItemProto`、配方、图标或本地化；这些属于 ProtoRegistration、Icons 和 Resources。
 - 不决定物品是否解锁；扩展按钮会按原版历史解锁状态和沙盒即时物品状态设置可点击性。
 - 不接管 RebindBuildBar 的重绑 UI、快捷键或后续配置写回；DSPCore 只把已有 `CustomBarBind.cfg` 配置导入自己的玩家覆盖层。后续玩家改动由 DSPCore 的建造栏热键交互写入 `.dspcore` 存档。
-- `row = 1` 受原版 `UIBuildMenu.protos` 尺寸限制；当前运行时会跳过超出原版 tab/index 范围的第 1 行绑定。
+- `row = 1` 受原版 `UIBuildMenu.protos` 尺寸限制，支持 `category` 1–15 与 `index` 1–12；扩展行支持 `row` 2–64、`category` 1–9 与 `index` 1–12。超出范围会在注册时被拒绝。
 
 ## 示例
 

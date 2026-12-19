@@ -35,8 +35,8 @@ public static partial class Ui
         if (parent == null) throw new ArgumentNullException(nameof(parent));
         if (keySelector == null) throw new ArgumentNullException(nameof(keySelector));
         if (bind == null) throw new ArgumentNullException(nameof(bind));
-        if (width <= 0f) throw new ArgumentOutOfRangeException(nameof(width));
-        if (height <= 0f) throw new ArgumentOutOfRangeException(nameof(height));
+        UiPagingValidation.RequirePositiveFinite(width, nameof(width));
+        UiPagingValidation.RequirePositiveFinite(height, nameof(height));
         if (pageSize < 1) throw new ArgumentOutOfRangeException(nameof(pageSize));
         return UiPagedList<T>.Create(parent, objectName ?? "paged-list", left, top, width, height, keySelector, bind,
             pageSize, emptyText);
@@ -158,7 +158,11 @@ public sealed class UiPagedList<T>
     private int renderedSelectedSlot = -1;
     private bool renderedEmpty = true;
     private float nextRefresh;
+    private float refreshInterval;
     private bool wheelPaging = true;
+    private bool rendering;
+    private bool renderPending;
+    private bool selectionChangedPending;
 
     private UiPagedList()
     {
@@ -217,7 +221,15 @@ public sealed class UiPagedList<T>
     public Func<IReadOnlyList<T>>? Source { get; set; }
 
     /// <summary>自动刷新间隔（秒），不大于 0 时只在调用方刷新时更新。Auto refresh interval in seconds; values at or below 0 refresh only when the caller pushes data.</summary>
-    public float RefreshInterval { get; set; }
+    public float RefreshInterval
+    {
+        get => refreshInterval;
+        set
+        {
+            UiPagingValidation.RequireFinite(value, nameof(value));
+            refreshInterval = value;
+        }
+    }
 
     /// <summary>选中变化后的回调，参数为新的稳定键。Callback raised after the selection changes; receives the new stable key.</summary>
     public Action<string?>? SelectionChanged { get; set; }
@@ -239,6 +251,8 @@ public sealed class UiPagedList<T>
     internal static UiPagedList<T> Create(RectTransform parent, string objectName, float left, float top, float width,
         float height, Func<T, string> keySelector, Action<int, T, UiPagedSlot> bind, int pageSize, string? emptyText)
     {
+        UiPagingValidation.RequirePositiveFinite(width, nameof(width));
+        UiPagingValidation.RequirePositiveFinite(height, nameof(height));
         var list = new UiPagedList<T>();
         list.state = new UiPagedListState<T>(pageSize, keySelector);
         list.bind = bind;
@@ -293,6 +307,7 @@ public sealed class UiPagedList<T>
     public UiPagingChange Refresh(IReadOnlyList<T> items)
     {
         UiPagingChange change = state.Sync(items);
+        if ((change & UiPagingChange.Selection) != 0) selectionChangedPending = true;
         Render();
         return change;
     }
@@ -305,10 +320,13 @@ public sealed class UiPagedList<T>
     /// <returns>选中是否改变。Whether the selection changed.</returns>
     public bool Select(string key)
     {
-        if (!state.SelectKey(key)) return false;
+        int previousPage = state.Pager.PageIndex;
+        bool changed = state.SelectKey(key);
+        bool pageChanged = state.Pager.PageIndex != previousPage;
+        if (!changed && !pageChanged) return false;
+        if (changed) selectionChangedPending = true;
         Render();
-        SelectionChanged?.Invoke(state.SelectedKey);
-        return true;
+        return changed;
     }
 
     /// <summary>
@@ -319,10 +337,13 @@ public sealed class UiPagedList<T>
     /// <returns>选中是否改变。Whether the selection changed.</returns>
     public bool SelectIndex(int index)
     {
-        if (!state.SelectIndex(index)) return false;
+        int previousPage = state.Pager.PageIndex;
+        bool changed = state.SelectIndex(index);
+        bool pageChanged = state.Pager.PageIndex != previousPage;
+        if (!changed && !pageChanged) return false;
+        if (changed) selectionChangedPending = true;
         Render();
-        SelectionChanged?.Invoke(state.SelectedKey);
-        return true;
+        return changed;
     }
 
     /// <summary>
@@ -333,10 +354,13 @@ public sealed class UiPagedList<T>
     /// <returns>选中是否改变。Whether the selection changed.</returns>
     public bool SelectSlot(int slot)
     {
-        if (!state.SelectSlot(slot)) return false;
+        int previousPage = state.Pager.PageIndex;
+        bool changed = state.SelectSlot(slot);
+        bool pageChanged = state.Pager.PageIndex != previousPage;
+        if (!changed && !pageChanged) return false;
+        if (changed) selectionChangedPending = true;
         Render();
-        SelectionChanged?.Invoke(state.SelectedKey);
-        return true;
+        return changed;
     }
 
     /// <summary>
@@ -356,7 +380,7 @@ public sealed class UiPagedList<T>
     {
         Func<IReadOnlyList<T>>? source = Source;
         float interval = RefreshInterval;
-        if (source == null || interval <= 0f) return;
+        if (source == null || interval <= 0f || float.IsNaN(interval) || float.IsInfinity(interval)) return;
         if (!root.gameObject.activeInHierarchy) return;
         float now = Time.unscaledTime;
         if (now < nextRefresh) return;
@@ -372,13 +396,66 @@ public sealed class UiPagedList<T>
 
     private void Render()
     {
+        if (rendering)
+        {
+            renderPending = true;
+            return;
+        }
+
+        rendering = true;
+        try
+        {
+            // Bound callbacks may request another selection or refresh. Drain without recursion.
+            const int maxPasses = 32;
+            for (int pass = 0; pass < maxPasses; pass++)
+            {
+                renderPending = false;
+                RenderOnce();
+                if (renderPending) continue;
+                if (selectionChangedPending)
+                {
+                    selectionChangedPending = false;
+                    SelectionChanged?.Invoke(state.SelectedKey);
+                }
+                if (!renderPending && !selectionChangedPending) return;
+            }
+            throw new InvalidOperationException("Paged list callbacks keep changing the selection or refreshing the list.");
+        }
+        finally
+        {
+            rendering = false;
+        }
+    }
+
+    private bool IsRenderSnapshotCurrent(IReadOnlyList<T> items, int pageIndex, int selectedIndex,
+        string? selectedKey)
+    {
+        return ReferenceEquals(state.Items, items)
+            && state.Pager.PageIndex == pageIndex
+            && state.SelectedIndex == selectedIndex
+            && string.Equals(state.SelectedKey, selectedKey, StringComparison.Ordinal);
+    }
+
+    private void RenderOnce()
+    {
         IReadOnlyList<T> items = state.Items;
+        int pageIndex = state.Pager.PageIndex;
+        int selectedIndex = state.SelectedIndex;
+        string? selectedKey = state.SelectedKey;
         bool empty = items.Count == 0;
         if (renderedEmpty != empty)
         {
             renderedEmpty = empty;
-            if (empty) OnEmpty?.Invoke();
             UiPagingWidgets.SetActive(emptyHint.gameObject, empty);
+            if (empty)
+            {
+                OnEmpty?.Invoke();
+                if (renderPending || !IsRenderSnapshotCurrent(items, pageIndex, selectedIndex, selectedKey))
+                {
+                    renderPending = true;
+                    return;
+                }
+            }
         }
 
         int pageSize = state.SlotCount;
@@ -402,7 +479,18 @@ public sealed class UiPagedList<T>
             {
                 bind(index, item, slot);
                 state.MarkBound(i, index, item);
+                if (renderPending || !IsRenderSnapshotCurrent(items, pageIndex, selectedIndex, selectedKey))
+                {
+                    renderPending = true;
+                    return;
+                }
             }
+        }
+
+        if (renderPending || !IsRenderSnapshotCurrent(items, pageIndex, selectedIndex, selectedKey))
+        {
+            renderPending = true;
+            return;
         }
 
         int selectedSlot = state.Pager.SlotOfIndex(state.SelectedIndex);
@@ -420,10 +508,14 @@ public sealed class UiPagedList<T>
         }
 
         pager.Refresh();
-        int selectedIndex = state.SelectedIndex;
-        if (selectedIndex >= 0 && selectedIndex < items.Count)
+        int selected = state.SelectedIndex;
+        if (selected >= 0 && selected < items.Count)
         {
-            AfterRender?.Invoke(selectedIndex, items[selectedIndex]);
+            AfterRender?.Invoke(selected, items[selected]);
+        }
+        if (renderPending || !IsRenderSnapshotCurrent(items, pageIndex, selectedIndex, selectedKey))
+        {
+            renderPending = true;
         }
     }
 

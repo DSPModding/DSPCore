@@ -26,6 +26,8 @@ Components.Register<ExampleCounterComponent>(
 - 组件不会自动创建游戏原生 `AssemblerComponent`、`StationComponent` 等原版组件。
 - 组件 ID 必须长期稳定；改 ID 等于创建全新存档块。
 - 当前生命周期覆盖电力阶段、工厂逻辑阶段和后置阶段，不承诺替代所有原版组件内部 tick。
+- 组件 ID 和所属模组 GUID 必须非空，工厂不能为 null，且 `itemId`、`modelIndex`、`predicate` 至少提供一项；三项全部省略会在创建 `ComponentDescriptor` 或注册时抛出 `ArgumentException`。只使用 `predicate`（包括显式 `predicate: _ => true`）仍是合法的匹配写法。
+- 同一模组重复注册相同组件 ID 会替换旧描述并重建匹配索引；其他模组占用同一 ID 会抛出 `InvalidOperationException`，原描述和快照保持不变。`ComponentRegistry.TryGet(null)` 或空 ID 返回 `false`，`Register(null)` 抛出 `ArgumentNullException`。
 
 ## 示例
 
