@@ -26,18 +26,8 @@ public sealed class HostRequestStream
     {
         if (handle == null) throw new ArgumentNullException(nameof(handle));
         if (context == null || payload == null || payload.Length < 16 || payload.Length > maxLength) return false;
-        var session = Multiplayer.Session;
+        if (room == 0 || !Multiplayer.IsConnectedRemoteClient(context)) return false;
         ushort player = context.SenderPlayerId;
-        if (!session.IsActive || !session.IsHost || context.IsLocalEcho || context.SenderIsHost || room == 0
-            || player == 0 || player == session.LocalPlayerId) return false;
-        var players = session.Players;
-        if (players == null) return false;
-        if (players.Count > 0)
-        {
-            int i = 0;
-            while (i < players.Count && players[i] != player) i++;
-            if (i == players.Count) return false;
-        }
         using var reader = new BinaryReader(new MemoryStream(payload, false));
         if (reader.ReadInt64() != room) return false;
         long sequence = reader.ReadInt64();

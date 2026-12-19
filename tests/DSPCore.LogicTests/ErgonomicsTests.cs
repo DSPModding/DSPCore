@@ -726,8 +726,15 @@ internal static partial class Program
             RelayBoth(new(0, false));
             Equal((0, 0, 0, false), (decoded, hostCommandTotal, pingActor, channel.IsDirty), "invalid client has no command side effects");
             RelayBoth(remote);
-            Equal((1, 102, 2), (decoded, hostCommandTotal, pingActor), "empty roster allows identified remote clients");
+            Equal((0, 0, 0), (decoded, hostCommandTotal, pingActor), "empty roster cannot authorize a remote command");
+            stream.Clear();
+            False(stream.Dispatch(request, remote, 42, 20, Receive), "missing membership rejects stream writes");
+            Multiplayer.NotifySessionChanged(host with { Players = null! });
+            False(stream.Dispatch(request, remote, 42, 20, Receive), "unavailable roster rejects stream writes");
             Multiplayer.NotifySessionChanged(host);
+            bool replay = true;
+            True(stream.Dispatch(request, remote, 42, 20, (_, _) => replay = stream.Dispatch(request, remote, 42, 20, Receive)), "membership restored");
+            False(replay, "reentrant replay rejected before invoking the callback");
             hostCommandTotal = pingActor = 0;
             RelayBoth(remote);
             Equal(2, pingActor, "host received parameterless command from member");
@@ -817,6 +824,17 @@ internal static partial class Program
             Reject<ArgumentOutOfRangeException>(() => Multiplayer.RegisterAutoSync("broken", "mod.other", _ => { }, _ => { }, interval));
         Reject<ArgumentOutOfRangeException>(() => Multiplayer.SyncValue("invalid", "mod.other", 0, float.NaN));
         True(broken.FlushNow(), "invalid interval cannot retire the existing channel");
+        Reject<ArgumentException>(() => Multiplayer.SyncValue(null!, "a", 0));
+        var preserved = Multiplayer.RegisterAutoSync("b.c", "a", w => w.Write(17), _ => { });
+        Reject<InvalidOperationException>(() => Multiplayer.RegisterAutoSync("c", "a.b", _ => { }, _ => { }));
+        True(preserved.FlushNow(), "owner collision keeps old channel");
+        var reserved = Multiplayer.RegisterAutoSync("val.value", "a", w => w.Write(18), _ => { });
+        Reject<InvalidOperationException>(() => Multiplayer.SyncValue("value", "a", 0));
+        True(reserved.FlushNow(), "sync value cannot retire a regular channel");
+        var codec = MultiplayerPragmaticRuntime.ResolveCodec<string>();
+        using var text = new System.IO.MemoryStream(Multiplayer.Write(w => { codec.Write(w, null!); codec.Write(w, ""); }));
+        using var reader = new BinaryReader(text);
+        True(codec.Read(reader) == null && codec.Read(reader) == "", "null is distinct from empty on the wire");
     }
 
     private static void VeinsPlanetThemesAmmoTypesAndTechHooks()

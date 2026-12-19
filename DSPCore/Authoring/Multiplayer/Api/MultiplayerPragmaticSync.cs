@@ -46,6 +46,8 @@ public sealed class AutoSyncChannel
     public bool IsDirty => dirty;
 
     internal string PacketId => packetId;
+    internal string Owner => ownerModGuid;
+    internal bool IsSyncedValue { get; init; }
     internal bool UsesJoinState { get; init; }
 
     internal void RegisterPackets()
@@ -172,11 +174,12 @@ public sealed class SyncedValue<T>
         Func<BinaryReader, T> read,
         float minIntervalSeconds)
     {
-        Id = id;
+        if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("Value id cannot be empty.", nameof(id));
+        Id = id.Trim();
         DefaultValue = defaultValue;
         currentValue = defaultValue;
         channel = MultiplayerPragmaticRuntime.RegisterChannel(
-            "val." + id,
+            "val." + Id,
             ownerModGuid,
             w => write(w, currentValue),
             r =>
@@ -185,7 +188,7 @@ public sealed class SyncedValue<T>
                 SetFromNetwork(next);
             },
             minIntervalSeconds,
-            registerJoinSync: false);
+            registerJoinSync: false, isSyncedValue: true);
     }
 
     /// <summary>同步值稳定 ID。Stable synced value ID.</summary>
@@ -282,7 +285,7 @@ public sealed class HostCommand
 
         Multiplayer.RegisterHostRelay(packetId, ownerModGuid, (_, context) =>
         {
-            if (!MultiplayerPragmaticRuntime.IsRemoteCommandSender(context)) return;
+            if (!Multiplayer.IsConnectedRemoteClient(context)) return;
             InvokeOnHost(context.SenderPlayerId);
         });
     }
@@ -341,11 +344,11 @@ public sealed class HostCommand<TArg>
 
         Multiplayer.RegisterHostRelay(packetId, ownerModGuid, (payload, context) =>
         {
-            if (!MultiplayerPragmaticRuntime.IsRemoteCommandSender(context)) return;
+            if (!Multiplayer.IsConnectedRemoteClient(context)) return;
             int generation = MultiplayerPragmaticRuntime.HostGeneration;
             TArg arg = default!;
             Multiplayer.Read(payload, r => arg = read(r));
-            if (generation == MultiplayerPragmaticRuntime.HostGeneration && MultiplayerPragmaticRuntime.IsRemoteCommandSender(context))
+            if (generation == MultiplayerPragmaticRuntime.HostGeneration && Multiplayer.IsConnectedRemoteClient(context))
                 InvokeOnHost(arg, context.SenderPlayerId);
         });
     }
@@ -390,21 +393,6 @@ internal static class MultiplayerPragmaticRuntime
     private static ushort hostPlayerId;
     internal static int HostGeneration { get; private set; }
 
-    internal static bool IsRemoteCommandSender(MultiplayerPacketContext context)
-    {
-        if (context == null) return false;
-        var session = Multiplayer.Session;
-        ushort player = context.SenderPlayerId;
-        if (!session.IsActive || !session.IsHost || context.IsLocalEcho || context.SenderIsHost ||
-            player == 0 || player == session.LocalPlayerId) return false;
-
-        var players = session.Players;
-        if (players == null) return false;
-        for (int i = 0; i < players.Count; i++)
-            if (players[i] == player) return true;
-        return players.Count == 0;
-    }
-
     internal static void Initialize()
     {
         if (initialized) return;
@@ -443,7 +431,7 @@ internal static class MultiplayerPragmaticRuntime
         Action<BinaryWriter> writeSnapshot,
         Action<BinaryReader> readSnapshot,
         float minIntervalSeconds,
-        bool registerJoinSync)
+        bool registerJoinSync, bool isSyncedValue = false)
     {
         if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("Channel id cannot be empty.", nameof(id));
         if (string.IsNullOrWhiteSpace(ownerModGuid)) throw new ArgumentException("Owner mod GUID cannot be empty.", nameof(ownerModGuid));
@@ -452,14 +440,17 @@ internal static class MultiplayerPragmaticRuntime
 
         var channel = new AutoSyncChannel(id.Trim(), ownerModGuid.Trim(), writeSnapshot, readSnapshot, minIntervalSeconds)
         {
+            IsSyncedValue = isSyncedValue,
             UsesJoinState = registerJoinSync
         };
         Initialize();
-        channel.RegisterPackets();
 
         lock (Sync)
         {
             int previous = Channels.FindIndex(c => string.Equals(c.PacketId, channel.PacketId, StringComparison.Ordinal));
+            if (previous >= 0 && (Channels[previous].Owner != channel.Owner || Channels[previous].IsSyncedValue != isSyncedValue))
+                throw new InvalidOperationException($"Sync packet ID is already in use: {channel.PacketId}.");
+            channel.RegisterPackets();
             if (previous >= 0)
             {
                 Channels[previous].Retire();
@@ -527,7 +518,17 @@ internal static class MultiplayerPragmaticRuntime
         if (t == typeof(double))
             return ((w, v) => w.Write((double)(object)v!), r => (T)(object)r.ReadDouble());
         if (t == typeof(string))
-            return ((w, v) => w.Write((string?)(object?)v ?? string.Empty), r => (T)(object)r.ReadString());
+            return ((w, v) =>
+            {
+                // Redundant zero length preserves alignment for readers that treat null as empty.
+                if (v == null) w.Write((ushort)0x0080);
+                else w.Write((string)(object)v);
+            }, r =>
+            {
+                long start = r.BaseStream.Position;
+                string value = r.ReadString();
+                return value.Length == 0 && r.BaseStream.Position - start == 2 ? default! : (T)(object)value;
+            });
         if (t == typeof(byte))
             return ((w, v) => w.Write((byte)(object)v!), r => (T)(object)r.ReadByte());
         if (t == typeof(ushort))

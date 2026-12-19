@@ -169,18 +169,17 @@ public static partial class Multiplayer
         return false;
     }
 
-    private static bool IsConnectedRemoteClient(MultiplayerPacketContext context)
+    internal static bool IsConnectedRemoteClient(MultiplayerPacketContext context)
     {
-        if (!IsHost || context.IsLocalEcho || context.SenderIsHost || context.SenderPlayerId == 0)
+        var session = Session;
+        if (!session.IsActive || !session.IsHost || context == null || context.IsLocalEcho || context.SenderIsHost ||
+            context.SenderPlayerId == 0 || context.SenderPlayerId == session.LocalPlayerId)
         {
             return false;
         }
 
-        var players = Session.Players;
-        if (players == null || players.Count == 0)
-        {
-            return true;
-        }
+        var players = session.Players;
+        if (players == null) return false;
 
         for (var i = 0; i < players.Count; i++)
         {
