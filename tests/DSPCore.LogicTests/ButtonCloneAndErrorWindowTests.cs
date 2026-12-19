@@ -458,6 +458,7 @@ namespace UnityEngine.UI
 
     public class Text : Behaviour
     {
+        public string name { get => gameObject.name; set => gameObject.name = value; }
         public bool raycastTarget;
         public string text = string.Empty;
         public int fontSize = 14;

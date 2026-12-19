@@ -24,7 +24,17 @@ internal static class UiResearchResultDialogRuntime
     private static UIResearchResultWindow? titleWindow;
     private static Text? titleText;
     private static bool titleOverridden;
+    private static Localizer? suspendedLocalizer;
     private static string originalTitle = string.Empty;
+    private static string currentWindowTitle = string.Empty;
+    private static int titleLanguageId = int.MinValue;
+    private static int titleRevision = -1;
+    private static UIResearchResultWindow? textWindow;
+    private static string currentHeading = string.Empty;
+    private static string currentConclusion = string.Empty;
+    private static bool currentHasIconRow;
+    private static int textLanguageId = int.MinValue;
+    private static int textRevision = -1;
 
     internal static bool ShowMessage(string heading, string conclusion, ItemProto[]? items, string? windowTitle)
     {
@@ -52,19 +62,36 @@ internal static class UiResearchResultDialogRuntime
 
     internal static void Tick()
     {
-        if (!titleOverridden) return;
-        if (titleWindow == null || titleText == null || !titleWindow.active || TechId(titleWindow) > 0)
+        if (titleOverridden)
         {
-            RestoreTitle();
+            if (titleWindow == null || titleText == null || !titleWindow.active || TechId(titleWindow) > 0)
+            {
+                RestoreTitle();
+            }
+            else
+            {
+                RefreshTitle();
+            }
+        }
+
+        if (textWindow != null)
+        {
+            if (!textWindow.active || TechId(textWindow) > 0)
+            {
+                ClearTextState();
+            }
+            else
+            {
+                RefreshText();
+            }
         }
     }
 
+
     internal static void Reset()
     {
-        titleWindow = null;
-        titleText = null;
-        titleOverridden = false;
-        originalTitle = string.Empty;
+        RestoreTitle();
+        ClearTextState();
     }
 
     private static UIResearchResultWindow? ResolveWindow()
@@ -102,19 +129,54 @@ internal static class UiResearchResultDialogRuntime
             titleText = FindTitleText(window);
             if (titleText == null) return;
             originalTitle = titleText.text;
+            var localizer = titleText.GetComponent<Localizer>();
+            if (localizer != null && localizer.enabled)
+            {
+                suspendedLocalizer = localizer;
+                localizer.enabled = false;
+            }
         }
 
         titleOverridden = true;
-        titleText.text = ModResources.Translate(windowTitle!, fallback: windowTitle);
+        currentWindowTitle = windowTitle!;
+        RenderTitle();
     }
 
     private static void RestoreTitle()
     {
-        if (titleOverridden && titleText != null) titleText.text = originalTitle;
+        if (titleOverridden && titleText != null)
+        {
+            var key = suspendedLocalizer != null ? suspendedLocalizer.stringKey : null;
+            if (suspendedLocalizer != null) suspendedLocalizer.enabled = true;
+            titleText.text = string.IsNullOrEmpty(key) ? originalTitle :
+                ModResources.TryTranslate(key!, out var translated) ? translated : key!.Translate();
+        }
+        suspendedLocalizer = null;
         titleWindow = null;
         titleText = null;
         titleOverridden = false;
         originalTitle = string.Empty;
+        currentWindowTitle = string.Empty;
+        titleLanguageId = int.MinValue;
+        titleRevision = -1;
+    }
+
+    private static void RefreshTitle()
+    {
+        if (!titleOverridden || titleWindow == null || titleText == null) return;
+        var language = ResourceRegistry.ResolveCurrentLanguageId();
+        var revision = DspCore.Resources.LocalizationRevision;
+        if (language == titleLanguageId && revision == titleRevision) return;
+        RenderTitle();
+    }
+
+    private static void RenderTitle()
+    {
+        if (titleText == null) return;
+        titleLanguageId = ResourceRegistry.ResolveCurrentLanguageId();
+        titleRevision = DspCore.Resources.LocalizationRevision;
+        var rendered = ModResources.Translate(currentWindowTitle, fallback: currentWindowTitle);
+        if (!string.Equals(titleText.text, rendered, System.StringComparison.Ordinal)) titleText.text = rendered;
     }
 
     private static Text? FindTitleText(UIResearchResultWindow window)
@@ -203,8 +265,41 @@ internal static class UiResearchResultDialogRuntime
 
     private static void ApplyText(UIResearchResultWindow window, string heading, string conclusion, bool hasIconRow)
     {
-        heading = ModResources.Translate(heading, fallback: heading);
-        conclusion = ModResources.Translate(conclusion, fallback: conclusion);
+        textWindow = window;
+        currentHeading = heading ?? string.Empty;
+        currentConclusion = conclusion ?? string.Empty;
+        currentHasIconRow = hasIconRow;
+        textLanguageId = ResourceRegistry.ResolveCurrentLanguageId();
+        textRevision = DspCore.Resources.LocalizationRevision;
+        RenderText(window);
+    }
+
+    private static void RefreshText()
+    {
+        if (textWindow == null) return;
+        var language = ResourceRegistry.ResolveCurrentLanguageId();
+        var revision = DspCore.Resources.LocalizationRevision;
+        if (language == textLanguageId && revision == textRevision) return;
+        textLanguageId = language;
+        textRevision = revision;
+        RenderText(textWindow);
+    }
+
+    private static void ClearTextState()
+    {
+        textWindow = null;
+        currentHeading = string.Empty;
+        currentConclusion = string.Empty;
+        currentHasIconRow = false;
+        textLanguageId = int.MinValue;
+        textRevision = -1;
+    }
+
+    private static void RenderText(UIResearchResultWindow window)
+    {
+        var heading = ModResources.Translate(currentHeading, fallback: currentHeading);
+        var conclusion = ModResources.Translate(currentConclusion, fallback: currentConclusion);
+        var hasIconRow = currentHasIconRow;
 
         var offset = hasIconRow ? IconRowHeight : 0f;
         var functionText = window.functionText;

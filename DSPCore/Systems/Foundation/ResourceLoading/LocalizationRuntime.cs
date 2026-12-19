@@ -76,6 +76,7 @@ internal static class LocalizationRuntime
         entry.Changed += value =>
         {
             LocalizationFallbackPolicy.SetActiveOrder(value);
+            DspCore.Resources.NotifyLocalizationChanged();
             ReapplyAllLoadedLanguages();
         };
     }

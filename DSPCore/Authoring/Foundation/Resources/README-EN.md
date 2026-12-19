@@ -139,7 +139,7 @@ var zh = ModResources.Translate("ExampleMachines", language: "zhCN");
 var current = ModResources.Translate("ExampleMachines", fallback: "Example Machines");
 ```
 
-`Translate(...)` reads the DSPCore registry directly. When `language` is provided, it queries that language; otherwise it uses the current game language LCID. When the key is missing, it returns `fallback`, or the key itself if no fallback is provided. This query does not depend on whether DSP `Localization.currentStrings` has already been refreshed.
+`Translate(...)` reads the DSPCore registry directly. When `language` is provided, it checks that language first. On a miss it uses an explicit `fallback` if supplied, otherwise the player's fallback order. Without `language` it uses the current game language LCID. When the current language lacks text or the language LCID is 0 during Awake, it tries the current language first and then walks the player's translation fallback order; the `mod` slot uses the default language declared through `RegisterModDefaultLanguage(...)`, or the language with the most registered translations for the owning mod with ties broken by the default fallback order. For a null or blank key, `Translate` returns `fallback` or an empty string. `TryTranslate` with an explicit language checks only that language, so authors can detect missing translations. Registration, override, default-language and fallback-order changes bump the localization revision so visible text in pagers, the profiler, research results, virtual statistics and window titles refreshes without waiting for a language switch. This query does not depend on whether DSP `Localization.currentStrings` has already been refreshed.
 
 ## Capability: Embedded JSON Translation Tables
 

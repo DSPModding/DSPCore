@@ -139,7 +139,7 @@ var zh = ModResources.Translate("ExampleMachines", language: "zhCN");
 var current = ModResources.Translate("ExampleMachines", fallback: "Example Machines");
 ```
 
-`Translate(...)` 会直接读取 DSPCore registry 中已经注册的文本。指定 `language` 时会按该语言查询；不指定时按当前游戏语言 LCID 查询。找不到时返回 `fallback`，没有 fallback 则返回 key 本身。这个查询不依赖 DSP 当前 `Localization.currentStrings` 是否已经刷新。
+`Translate(...)` 会直接读取 DSPCore registry 中已经注册的文本。指定 `language` 时优先查询该语言；缺译时优先使用显式 `fallback`，未传 `fallback` 时按玩家的语言回退顺序查找。未指定语言时按当前游戏语言查询。当前语言缺少译文或 Awake 阶段语言 LCID 为 0 时，会先尝试当前语言，再按玩家“翻译回退优先级”依次回退；`mod` 槽位使用 `RegisterModDefaultLanguage(...)` 声明的默认语言，未声明时取该 key 所属模组已登记译文最多的语言，并列时按默认回退顺序决胜。空或空白 key 返回 `fallback`，未提供则返回空字符串。要检查某种语言是否缺译，用 `TryTranslate` 指定语言，只查该语言。注册、覆盖、默认语言或回退顺序变化都会递增本地化修订号，分页、Profiler、研究结果、虚拟统计和窗口标题据此刷新已显示文本，不需要等待切换语言。这个查询不依赖 DSP 当前 `Localization.currentStrings` 是否已经刷新。
 
 ## 功能：嵌入 JSON 翻译表
 

@@ -23,11 +23,15 @@ UI 功能块提供 DSPCore 级别的通用 Unity UI 架子：窗口生命周期�
 
 双导航窗口的 `$` 指向可见面板。修改标题、锚点或尺寸会作用于面板，外层容器保持不变。重新预览时，DSPCore 会撤销上次预览并移除临时控件；新设计应用失败时尝试恢复上次预览。预览控件可能重建，业务代码应在正式应用后绑定事件。
 
+标题本地化刷新只更新可见面板的标题文本，不改变 `LayoutTitle`、`HasLayoutSize` 和 `$` 指向可见面板的布局约定。
+
 同一程序集有多个插件时，DSPCore 从创建窗口的调用栈识别插件，无法识别时使用程序集名称。用 `ApplyPanel` 显式指定模组和面板编号可避免歧义。
 
 ## 功能：窗口生命周期
 
 `UiWindow` 默认居中，和原版储液罐窗口同层，随游戏界面隐藏。创建时会自动准备模板。小窗只需在 `_OnCreate()` 中设置一次尺寸，例如 `GetComponent<RectTransform>().sizeDelta = new Vector2(480f, 190f);`。重新打开时保留尺寸和拖动后的位置。调用 `ApplyFixedWindowSize()` 可恢复默认尺寸并居中。
+
+窗口标题会按 DSPCore 本地化键解析并在语言或本地化修订变化时刷新；`LayoutTitle` 始终保留调用方传入的原始标题，双导航窗口仍以可见面板作为标题查找根。
 
 `UiWindowManager.CreateWindow<T>(name, title)` 会创建并登记窗口。DSPCore 在运行时通过 `UiWindowRuntimePatches` 接入 `UIRoot`：
 
@@ -57,13 +61,14 @@ DSPCore 提供五套可直接继承或开箱呼出的窗口风格：
 
 `UiResearchResultDialog` 直接复用游戏原版研究结果窗口实例展示模组图文提示，模组不需要自己补丁 `UIResearchResultWindow.SetTechId`，也不占用负数科技 ID 或维护弹窗字典。
 
-- `Show(heading, conclusion, items, windowTitle)`：正文标题、结论和可选物品图标行；`windowTitle` 为空时保留当前窗口标题。
+- `Show(heading, conclusion, items, windowTitle)`：正文标题、结论和可选物品图标行；`windowTitle` 为空时恢复打开前的原版标题。
 - `ShowSprite(windowTitle, sprite, conclusion)`：窗口标题、图标区中央的单张大图和可选结论。
 
 运行时行为：
 
 - 直接驱动原版窗口实例：写入图标、物品提示、正文和窗口高度后调用窗口自己的 `_Open()`，沿用原版展开延迟和淡入。
 - 窗口标题由调用方给出；弹窗关闭后自动恢复为打开前的原版标题，之后原版科技解锁提示仍显示原版标题。
+- 标题、正文标题和结论在语言切换、本地化修订变化或窗口重新激活时刷新；空标题或原版科技 ID 恢复原版标题文本。
 - 每次显示都会整体重写图标和物品提示；原版窗口下次展示科技时按原版逻辑重新填充，不残留上一次的图标。
 - 文本参数先按 DSPCore 已注册的本地化查找，找不到时按原样显示，因此既可以直接传本地化键，也可以传已经翻译好的文本。
 - 游戏界面未就绪（`UIRoot`、`UIGame` 或窗口尚未初始化）时返回 `false` 且不抛异常，调用方自行决定延后或忽略。
@@ -166,6 +171,7 @@ var button = new UiNodeFactory().Button(
 三个入口共享同一套分页状态，解决列表页重复手写页码、槽位重建和详情滚动复位的问题：
 
 - `Ui.Pager(parent, left, top, width, pageSize, objectName)`：上一页、下一页按钮加页码文本，绑定一个 `UiPagerState`。`SetCount(count)` 写入总数并回收越界页下标；`Step(delta)`、`SetPage(page)`、`Previous()`、`Next()` 翻页并触发 `PageChanged`；`AttachWheel(area)` 把滚轮翻页绑到任意矩形。
+- 上一页、下一页默认使用 `DSPCore.UI.Pager.Previous` / `DSPCore.UI.Pager.Next` 本地化键（`zh-CN` 为“上一页”/“下一页”，`en-US` 为“Previous”/“Next”）；`PreviousLabel` / `NextLabel` 接受本地化键或原文，语言或本地化修订变化时在原有控件上刷新文本；空值清空对应按钮文本。
 - `Ui.PagedList<T>(parent, objectName, left, top, width, height, keySelector, bind, pageSize, emptyText)`：创建固定数量的槽位，只渲染当前页。`bind(index, item, slot)` 把条目写入 `UiPagedSlot`（`Title`、`Subtitle`、`Status`、`Icon`、`Progress`）。`Refresh(items)` 推入快照，返回 `UiPagingChange` 标记。
 - `Ui.CardBrowser<T>(parent, objectName, left, top, width, height, keySelector, bindList, bindDetail, pageSize, listWidth, emptyText)`：左侧分页列表加右侧滚动详情，`bindDetail(item, detail)` 写入 `detail.Title` 与 `detail.Body`，选中键变化时自动重排高度并把详情滚回顶部。
 

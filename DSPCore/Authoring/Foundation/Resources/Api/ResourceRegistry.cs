@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 
 namespace DSPCore;
 
@@ -22,6 +23,11 @@ public sealed class ResourceRegistry
     private readonly Dictionary<string, LocalizationEntry> localizationOverrideIndex = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Dictionary<int, string>> localizationOverrideByKey = new(StringComparer.Ordinal);
     private readonly object syncRoot = new();
+    private int localizationRevision;
+
+    internal int LocalizationRevision => Volatile.Read(ref localizationRevision);
+
+    internal void NotifyLocalizationChanged() => BumpLocalizationRevision();
 
     /// <summary>
     /// 注册一个资源根。
@@ -327,6 +333,7 @@ public sealed class ResourceRegistry
                     }
                 }
             }
+            BumpLocalizationRevision();
         }
     }
 
@@ -341,7 +348,14 @@ public sealed class ResourceRegistry
         if (lcid <= 0) return;
         lock (syncRoot)
         {
-            modDefaultLanguages[ownerModGuid.Trim()] = lcid;
+            var guid = ownerModGuid.Trim();
+            if (modDefaultLanguages.TryGetValue(guid, out var existing) && existing == lcid)
+            {
+                return;
+            }
+
+            modDefaultLanguages[guid] = lcid;
+            BumpLocalizationRevision();
         }
     }
 
@@ -359,17 +373,20 @@ public sealed class ResourceRegistry
             if (modLanguageCounts.TryGetValue(guid, out var counts) && counts.Count > 0)
             {
                 var bestLcid = 0;
-                var bestCount = -1;
+                var bestCount = 0;
+                var bestRank = int.MaxValue;
                 foreach (var pair in counts)
                 {
-                    if (pair.Value > bestCount)
+                    var rank = GetFallbackLanguageRank(pair.Key);
+                    if (pair.Value > bestCount || (pair.Value == bestCount && rank < bestRank))
                     {
                         bestCount = pair.Value;
                         bestLcid = pair.Key;
+                        bestRank = rank;
                     }
                 }
 
-                return bestLcid;
+                return bestCount > 0 ? bestLcid : 0;
             }
 
             return 0;
@@ -416,6 +433,7 @@ public sealed class ResourceRegistry
 
                 byLang[lcid] = entry.Value;
             }
+            BumpLocalizationRevision();
         }
     }
 
@@ -445,8 +463,8 @@ public sealed class ResourceRegistry
     }
 
     /// <summary>
-    /// 立即查询已注册的本地化文本，找不到时返回 fallback 或 key。
-    /// Immediately queries a registered localization text and returns fallback or key when missing.
+    /// 查询已注册的文本，指定语言缺失时优先使用显式备用文本，否则遵循语言回退顺序。
+    /// Looks up registered text, preferring an explicit fallback on a requested-language miss and otherwise using the language fallback order.
     /// </summary>
     /// <param name="key">本地化键。Localization key.</param>
     /// <param name="language">语言标识；为空时使用当前游戏语言。Language id; current game language is used when omitted.</param>
@@ -454,7 +472,11 @@ public sealed class ResourceRegistry
     /// <returns>翻译文本、fallback 或 key。Translated text, fallback, or key.</returns>
     public string Translate(string key, string? language = null, string? fallback = null)
     {
-        return TryTranslate(key, out var value, language) ? value : fallback ?? key;
+        if (string.IsNullOrWhiteSpace(key)) return fallback ?? string.Empty;
+        if (TryTranslate(key, out var value, language)) return value;
+        if (fallback != null) return fallback;
+        int lcid = LocalizationLanguages.ResolveId(language);
+        return lcid > 0 && TryTranslateWithFallback(key, lcid, out value) ? value : key;
     }
 
     /// <summary>
@@ -509,29 +531,18 @@ public sealed class ResourceRegistry
 
     private bool TryTranslateCore(string key, string? language, out string value)
     {
-        if (!string.IsNullOrWhiteSpace(language))
+        if (string.IsNullOrWhiteSpace(language)) return TryTranslateWithFallback(key, ResolveCurrentLanguageId(), out value);
+        var index = GetLocalizationIndexKey(key, language!);
+        lock (syncRoot)
         {
-            lock (syncRoot)
+            if (localizationOverrideIndex.TryGetValue(index, out var entry) || localizationIndex.TryGetValue(index, out entry))
             {
-                if (localizationOverrideIndex.TryGetValue(GetLocalizationIndexKey(key, language!), out var overrideEntry))
-                {
-                    value = overrideEntry.Value;
-                    return true;
-                }
-
-                if (localizationIndex.TryGetValue(GetLocalizationIndexKey(key, language!), out var entry))
-                {
-                    value = entry.Value;
-                    return true;
-                }
+                value = entry.Value;
+                return true;
             }
-
-            value = string.Empty;
-            return false;
         }
-
-        var currentLcid = ResolveCurrentLanguageId();
-        return TryTranslateWithFallback(key, currentLcid, out value);
+        value = string.Empty;
+        return false;
     }
 
     internal bool TryTranslateWithFallback(string key, int targetLanguageId, out string value, IReadOnlyList<string>? fallbackOrder = null)
@@ -580,7 +591,7 @@ public sealed class ResourceRegistry
         return false;
     }
 
-    private static int ResolveCurrentLanguageId()
+    internal static int ResolveCurrentLanguageId()
     {
         if (Localization.CurrentLanguage != null && Localization.CurrentLanguage.lcId > 0)
         {
@@ -673,6 +684,20 @@ public sealed class ResourceRegistry
         {
             counts[lcid] = count - 1;
         }
+    }
+
+    private void BumpLocalizationRevision() => Interlocked.Increment(ref localizationRevision);
+
+    private static int GetFallbackLanguageRank(int lcid)
+    {
+        if (!LocalizationLanguages.TryGetCanonicalCode(lcid, out var code)) return int.MaxValue;
+        var order = LocalizationFallbackPolicy.DefaultOrder;
+        for (var i = 0; i < order.Length; i++)
+        {
+            if (string.Equals(order[i], code, StringComparison.OrdinalIgnoreCase)) return i;
+        }
+
+        return int.MaxValue;
     }
 
     private static void ValidateLocalizationEntry(LocalizationEntry entry)

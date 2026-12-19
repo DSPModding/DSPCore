@@ -476,6 +476,9 @@ public sealed class PlanetData
     public StarData star = null!;
     public int id;
     public PlanetFactory? factory;
+    public string name = string.Empty;
+    public string displayName => name;
+    public int factoryIndex;
 }
 
 public sealed class StarData
@@ -484,6 +487,9 @@ public sealed class StarData
     public int index;
     public EStarType type;
     public int id;
+    public string displayName = string.Empty;
+    public PlanetData[] planets = Array.Empty<PlanetData>();
+    public int planetCount;
 }
 
 public sealed class GalaxyData

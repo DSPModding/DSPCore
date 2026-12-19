@@ -88,6 +88,8 @@ After loading, DSPCore flags multiple transpiler owners on one method or a `bool
 
 Register a stable entry once with `Diagnostics.RegisterProfilerEntry(id, ownerModGuid, displayName, parentId)`. Register the parent first. Surrounding whitespace is trimmed from `id`, `ownerModGuid` and `parentId` before comparing. Identical registrations reuse the handle. Reusing an ID with different metadata or referencing a missing parent raises an exception.
 
+`displayName` is also resolved as a DSPCore localization key and otherwise shown as passed; language switches or localization revision changes refresh profile labels while preserving indentation and timing data.
+
 Keep the returned `ProfilerSampleHandle`. Wrap the measured work in `Begin()` and a matching `End()` in `finally`. End nested samples in reverse order on the same thread. Each thread records up to 64 nested samples. When an inner sample misses its `End()`, the outer `End()` discards the unmatched inner frames, records its own time and later samples recover; calling `End()` on a handle that never began records nothing and does not pop another handle's active frame. With CPU profiling disabled both calls return immediately. The panel shows inclusive time and percentage using the game's averaging window; negative, `NaN` and `Infinity` values display as signed or symbolic text. Reset clears measurements and preserves registrations. [Example](Examples/DeclarationDiagnosticsExample.cs)
 
 Use `using var scope = child.Sample(root)` to time both entries on the same thread. Omit `root` when it is already being timed. The scope is a value type.

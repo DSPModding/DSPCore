@@ -94,6 +94,11 @@ internal static partial class Program
         Run("Loot tabs and wide grids", GridUpgradeTests);
         Run("Composite recipe machines", CompositeTests);
         Run("Profiler samples and reset", ProfilerTests);
+        Run("Localization awake and explicit fallback", LocalizationAwakeAndExplicitFallback);
+        Run("Profiler localized labels", ProfilerLocalizedLabels);
+        Run("Pager localized labels", PagerLocalizedLabels);
+        Run("Research result localization refresh", ResearchResultLocalizationRefresh);
+        Run("Virtual stats localization refresh", VirtualStatsLocalizationRefresh);
         Run("Session Subscriptions", SessionSubscriptions);
         Run("Multiplayer Context Dispatch", MultiplayerContextDispatch);
         Run("Nebula envelope routing before role publication", EnvelopeRouting);

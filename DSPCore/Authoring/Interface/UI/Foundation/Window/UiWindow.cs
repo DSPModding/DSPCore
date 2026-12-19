@@ -90,6 +90,7 @@ public partial class UiWindow : ManualBehaviour {
     }
 
     public void Open() {
+        RefreshTitle();
         _Open();
         transform.SetAsLastSibling();
     }
@@ -99,7 +100,8 @@ public partial class UiWindow : ManualBehaviour {
     internal string LayoutTitle { get; private set; } = string.Empty;
     internal bool HasLayoutSize { get; set; }
     private Text titleText;
-    private int titleLanguage;
+    private int titleLanguageId = int.MinValue;
+    private int titleRevision = -1;
 
     public void SetTitle(string title) {
         LayoutTitle = title ?? string.Empty;
@@ -109,17 +111,24 @@ public partial class UiWindow : ManualBehaviour {
         var localizer = titleText.GetComponent<Localizer>();
         if (localizer) localizer.enabled = false;
         if (this is UiDualNavWindow) titleText.gameObject.SetActive(LayoutTitle.Length != 0);
-        RefreshTitle();
+        RefreshTitle(true);
     }
 
-    private void RefreshTitle() {
-        titleLanguage = Localization.CurrentLanguageLCID;
-        titleText.text = LayoutTitle.Length == 0 ? string.Empty : LayoutTitle.Translate();
+    private void RefreshTitle(bool force = false) {
+        if (!titleText) return;
+        var language = ResourceRegistry.ResolveCurrentLanguageId();
+        var revision = DspCore.Resources.LocalizationRevision;
+        if (!force && language == titleLanguageId && revision == titleRevision) return;
+        titleLanguageId = language;
+        titleRevision = revision;
+        var rendered = LayoutTitle.Length == 0 ? string.Empty :
+            ModResources.TryTranslate(LayoutTitle, out var value) ? value : LayoutTitle.Translate();
+        if (!string.Equals(titleText.text, rendered, StringComparison.Ordinal)) titleText.text = rendered;
     }
 
     protected override void _OnUpdate() {
         base._OnUpdate();
-        if (titleText && titleLanguage != Localization.CurrentLanguageLCID) RefreshTitle();
+        RefreshTitle();
     }
 
     public void ApplyFixedWindowSize() {

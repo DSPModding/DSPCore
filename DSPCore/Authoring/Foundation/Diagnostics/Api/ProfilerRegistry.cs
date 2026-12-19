@@ -68,6 +68,7 @@ internal static class ProfilerRegistry
     {
         foreach (var row in Rows)
         {
+            row.RefreshLabel();
             label.AppendLine(row.Label);
             AppendNumber(time, row.Average * 1000, 3);
             time.AppendLine(" ms");
@@ -107,9 +108,22 @@ internal static class ProfilerRegistry
         internal readonly string Name = name;
         internal readonly string? ParentId = parentId;
         internal readonly int Depth = depth;
-        internal readonly string Label = new string(' ', depth * 2) + name;
+        internal string Label = new string(' ', depth * 2) + name;
+        private int labelLanguage = int.MinValue;
+        private int labelRevision = -1;
         internal long Ticks;
         internal double Average;
+
+        internal void RefreshLabel()
+        {
+            var language = ResourceRegistry.ResolveCurrentLanguageId();
+            var revision = DspCore.Resources.LocalizationRevision;
+            if (language == labelLanguage && revision == labelRevision) return;
+            labelLanguage = language;
+            labelRevision = revision;
+            var text = ModResources.Translate(Name, fallback: Name);
+            Label = Depth == 0 ? text : new string(' ', Depth * 2) + text;
+        }
 
         // A sample belongs to the calling thread. Reuse a bounded per-thread stack across all handles.
         [ThreadStatic] private static SampleStack stack;

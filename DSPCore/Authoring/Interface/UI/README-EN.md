@@ -23,11 +23,15 @@ Windows registered through `UiWindowManager` appear in the [designer snapshot](.
 
 For dual-navigation windows, `$` targets the visible panel. Title, anchor and size changes leave the outer wrapper intact. Reloading undoes the previous preview and removes its temporary controls. If the new design fails, DSPCore attempts to restore the previous preview. Preview controls can be recreated, so bind application events after a non-preview apply.
 
+Title localization refreshes only update the visible panel's title text and do not change `LayoutTitle`, `HasLayoutSize`, or the `$` visible-panel layout contract.
+
 When multiple plugins share an assembly, DSPCore checks the creation call stack for the plugin and falls back to the assembly name. Use `ApplyPanel` to specify the mod and panel explicitly.
 
 ## Capability: Window Lifecycle
 
 `UiWindow` starts centered on the same layer as the vanilla storage tank window and hides with the in-game UI. Creation initializes the template automatically. For a small window, set `GetComponent<RectTransform>().sizeDelta = new Vector2(480f, 190f);` once in `_OnCreate()`. Reopening preserves its size and dragged position. Call `ApplyFixedWindowSize()` to restore the default size and center it.
+
+Window titles are resolved as DSPCore localization keys and refresh when the language or localization revision changes; `LayoutTitle` keeps the caller-supplied title, and dual-navigation windows still locate the title under the visible panel.
 
 `UiWindowManager.CreateWindow<T>(name, title)` creates and registers a window. At runtime, DSPCore wires `UiWindowRuntimePatches` into `UIRoot`:
 
@@ -57,13 +61,14 @@ These handle generic in-window navigation and are separate from item/recipe/repl
 
 `UiResearchResultDialog` reuses the vanilla research result window instance to show mod text and image prompts. Mods no longer patch `UIResearchResultWindow.SetTechId` themselves, reserve negative tech ids, or keep a dialog dictionary.
 
-- `Show(heading, conclusion, items, windowTitle)`: body heading, conclusion, and optional item icon row; an empty `windowTitle` keeps the current window title.
+- `Show(heading, conclusion, items, windowTitle)`: body heading, conclusion, and optional item icon row; an empty `windowTitle` restores the vanilla title captured before opening.
 - `ShowSprite(windowTitle, sprite, conclusion)`: window title, a single large sprite centered in the icon row, and an optional conclusion.
 
 Runtime behavior:
 
 - It drives the vanilla window instance directly: after writing icons, item tooltips, body text, and window height it calls the window's own `_Open()`, so the vanilla expand delay and fade-in stay in effect.
 - The window title comes from the caller; after the dialog closes, the title returns to the vanilla title captured before opening, so later vanilla tech unlock results keep their original title.
+- Title, body heading and conclusion refresh on language switches, localization revision changes or window reactivation; an empty title or a vanilla tech id restores the vanilla title text.
 - Icons and item tooltips are rewritten on every show; the next vanilla tech result refills them with vanilla logic, so no earlier icons remain.
 - Text arguments are resolved against localizations registered in DSPCore and otherwise shown as passed, so callers may pass either localization keys or already translated text.
 - When the game UI is not ready (`UIRoot`, `UIGame`, or the window is not initialized yet), it returns `false` without throwing, and the caller decides whether to delay or ignore.
@@ -166,6 +171,7 @@ Pass this descriptor to `UiNodeFactory.CloneButton(template, parent, button, onC
 The three entries share one paging state so pages no longer hand-roll page labels, slot rebuilds, and detail scroll resets:
 
 - `Ui.Pager(parent, left, top, width, pageSize, objectName)`: previous and next buttons plus a page label, bound to a `UiPagerState`. `SetCount(count)` writes the item count and clamps an out-of-range page; `Step(delta)`, `SetPage(page)`, `Previous()`, and `Next()` turn pages and raise `PageChanged`; `AttachWheel(area)` binds wheel paging to any rectangle.
+- Previous and next buttons default to the `DSPCore.UI.Pager.Previous` / `DSPCore.UI.Pager.Next` localization keys (`zh-CN`: “上一页”/“下一页”, `en-US`: “Previous”/“Next”); `PreviousLabel` / `NextLabel` accept either keys or literal text, custom text refreshes on the existing controls when the language or localization revision changes, and a null or empty value clears that button label.
 - `Ui.PagedList<T>(parent, objectName, left, top, width, height, keySelector, bind, pageSize, emptyText)`: creates a fixed number of slots and renders only the current page. `bind(index, item, slot)` writes an item into a `UiPagedSlot` (`Title`, `Subtitle`, `Status`, `Icon`, `Progress`). `Refresh(items)` pushes a snapshot and returns `UiPagingChange` flags.
 - `Ui.CardBrowser<T>(parent, objectName, left, top, width, height, keySelector, bindList, bindDetail, pageSize, listWidth, emptyText)`: paged list on the left plus scrolling detail on the right; `bindDetail(item, detail)` writes `detail.Title` and `detail.Body`, and the detail remeasures and scrolls back to top when the selected key changes.
 

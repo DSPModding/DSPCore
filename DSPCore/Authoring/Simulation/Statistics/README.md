@@ -17,3 +17,5 @@
 在原版 `PrepareTick` 后、统计结算前写入 `productRegister`、`consumeRegister` 或 `hashRegister`。串行和并行结算由游戏负责。每项增量只写一次，多线程生产者需协调同一物品的写入。每个来源都分配原版统计数组，按实际需要声明来源。
 
 `GetStorageCount` 返回库存件数。`GetReferenceSpeed` 与 `GetConsumeReferenceSpeed` 返回每分钟参考产量与消耗，统计刷新时读取；`NaN`、无穷大和负值按 0 处理，不会写入原版统计面板。单个来源的回调异常会记入错误报告，其他来源继续刷新。`ItemIds` 可列出尚未生产就有库存的物品。`FacilityItemId` 为参考速度提示指定设施图标，默认显示产品。星图跟踪指向所属恒星。真实工厂、供电网络和星系行星表保持原样。
+
+虚拟来源的 `DisplayNameKey` 按 DSPCore 本地化实时解析并用于统计页面的行星筛选选项；切换语言或本地化修订变化时刷新已有选项文本，不重复添加虚拟选项，也不改变稳定编号和统计曲线。

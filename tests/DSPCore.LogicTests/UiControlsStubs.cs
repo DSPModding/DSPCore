@@ -241,6 +241,7 @@ namespace DSPCore
         public RectTransform m_DropDownList = null!;
         public bool isDroppedDown;
         public List<string> Items { get; set; } = new();
+        public List<int> ItemsData { get; set; } = new();
         public int StartItemIndex;
         public int DropDownCount;
         public int itemIndex;

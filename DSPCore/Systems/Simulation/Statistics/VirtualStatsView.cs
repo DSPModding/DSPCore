@@ -10,15 +10,29 @@ namespace DSPCore;
 internal static class VirtualStatsView
 {
     private const string NebulaPluginGuid = "dsp.nebula-multiplayer";
+    private static readonly HashSet<int> projectedIds = new();
     private static readonly Dictionary<int, PlanetData> planets = new();
     private static readonly Dictionary<StarData, PlanetData[]> byStar = new();
     private static int revision = -1, realCount;
+    private static int projectionLanguageId = int.MinValue;
+    private static int projectionRevision = -1;
+    private static UIComboBox? optionCombo;
+    private static int optionLanguageId = int.MinValue;
+    private static int optionRevision = -1;
+    private static int optionStatsRevision = -1;
     private static FactoryProductionStat[] dense = Array.Empty<FactoryProductionStat>();
     private static Func<int>? externalFactoryCount;
 
     internal static void Clear()
     {
         revision = -1;
+        projectionLanguageId = int.MinValue;
+        projectionRevision = -1;
+        optionCombo = null;
+        projectedIds.Clear();
+        optionLanguageId = int.MinValue;
+        optionRevision = -1;
+        optionStatsRevision = -1;
         planets.Clear();
         byStar.Clear();
         dense = Array.Empty<FactoryProductionStat>();
@@ -42,8 +56,14 @@ internal static class VirtualStatsView
         }
         var data = owner.gameData;
         int currentRealCount = RealCount(data);
-        if (revision == VirtualStatsRuntime.Revision && realCount == currentRealCount) return;
-        Clear();
+        var language = ResourceRegistry.ResolveCurrentLanguageId();
+        var localizationRevision = DspCore.Resources.LocalizationRevision;
+        if (revision == VirtualStatsRuntime.Revision && realCount == currentRealCount &&
+            projectionLanguageId == language && projectionRevision == localizationRevision) return;
+        planets.Clear();
+        byStar.Clear();
+        projectionLanguageId = language;
+        projectionRevision = localizationRevision;
         realCount = currentRealCount;
         var pool = owner.production.factoryStatPool;
         int copyCount = Math.Min(realCount, pool.Length);
@@ -52,10 +72,11 @@ internal static class VirtualStatsView
         var lists = new Dictionary<StarData, List<PlanetData>>();
         foreach (var entry in VirtualStatsRuntime.Active)
         {
-            var star = data.galaxy.stars[entry.Source.StarIndex];
+            var star = data.galaxy!.stars![entry.Source.StarIndex];
             if (!lists.TryGetValue(star, out var list)) lists.Add(star, list = new List<PlanetData>(star.planets));
             int index = realCount + planets.Count;
-            var planet = new PlanetData { id = entry.Id, star = star, name = entry.Source.DisplayNameKey.Translate(), factoryIndex = index };
+            var displayName = ModResources.Translate(entry.Source.DisplayNameKey, fallback: entry.Source.DisplayNameKey);
+            var planet = new PlanetData { id = entry.Id, star = star, name = displayName, factoryIndex = index };
             dense[index] = entry.Production;
             planets.Add(entry.Id, planet);
             list.Add(planet);
@@ -72,7 +93,7 @@ internal static class VirtualStatsView
 
     private static PlanetData Planet(GalaxyData galaxy, int id)
     {
-        if (id < 1000000000) return galaxy.PlanetById(id);
+        if (id < 1000000000) return galaxy.PlanetById(id)!;
         Ensure();
         return planets.TryGetValue(id, out var planet) ? planet : null!;
     }
@@ -122,6 +143,7 @@ internal static class VirtualStatsView
     [HarmonyPrefix, HarmonyPatch(typeof(UIStatisticsWindow), nameof(UIStatisticsWindow.RefreshAstroBox))]
     private static void Filter(UIStatisticsWindow __instance)
     {
+        if (Supports(__instance) && VirtualStatsRuntime.Active.Count > 0) Ensure();
         if (__instance.astroFilter >= 1000000000 && (!Supports(__instance) || !VirtualStatsRuntime.ById.ContainsKey(__instance.astroFilter)))
             __instance.astroFilter = -1;
     }
@@ -131,12 +153,43 @@ internal static class VirtualStatsView
     {
         if (!Supports(__instance) || VirtualStatsRuntime.Active.Count == 0) return;
         Ensure();
-        if (___astroBox.ItemsData.Count > 0 && planets.ContainsKey(___astroBox.ItemsData[___astroBox.ItemsData.Count - 1])) return;
+        var items = ___astroBox.Items;
+        var itemsData = ___astroBox.ItemsData;
+        var language = ResourceRegistry.ResolveCurrentLanguageId();
+        var localizationRevision = DspCore.Resources.LocalizationRevision;
+        var statsRevision = VirtualStatsRuntime.Revision;
+        if (items.Count != itemsData.Count) return;
+        if (ReferenceEquals(optionCombo, ___astroBox) && optionLanguageId == language &&
+            optionRevision == localizationRevision && optionStatsRevision == statsRevision &&
+            itemsData.Count > 0 && planets.ContainsKey(itemsData[itemsData.Count - 1])) return;
+
+        // Other mods can append their own filters, including high IDs. Only replace our entries.
+        for (int i = itemsData.Count - 1; i >= 0; i--)
+        {
+            if (!planets.ContainsKey(itemsData[i]) &&
+                (!ReferenceEquals(optionCombo, ___astroBox) || !projectedIds.Contains(itemsData[i]))) continue;
+            itemsData.RemoveAt(i);
+            items.RemoveAt(i);
+        }
+        projectedIds.Clear();
         foreach (var pair in planets)
         {
-            ___astroBox.Items.Add(pair.Value.star.displayName + " · " + pair.Value.displayName);
-            ___astroBox.ItemsData.Add(pair.Key);
+            projectedIds.Add(pair.Key);
+            items.Add(FormatPlanetLabel(pair.Value));
+            itemsData.Add(pair.Key);
         }
+        MarkOptionProjection(___astroBox, language, localizationRevision, statsRevision);
+    }
+
+    private static string FormatPlanetLabel(PlanetData planet) =>
+        planet.star.displayName + " · " + planet.displayName;
+
+    private static void MarkOptionProjection(UIComboBox combo, int language, int localizationRevision, int statsRevision)
+    {
+        optionCombo = combo;
+        optionLanguageId = language;
+        optionRevision = localizationRevision;
+        optionStatsRevision = statsRevision;
     }
 
     [HarmonyPostfix, HarmonyPatch(typeof(AstroItemProductionStatPlan), nameof(AstroItemProductionStatPlan.Import))]
@@ -196,16 +249,16 @@ internal static class VirtualStatsView
     {
         internal static IEnumerable<MethodBase> TargetMethods()
         {
-            yield return AccessTools.Method(typeof(UIStatisticsWindow), nameof(UIStatisticsWindow.DetermineProductEntryList));
-            yield return AccessTools.Method(typeof(UIProductEntry), nameof(UIProductEntry.UpdateExtraProductTexts));
-            yield return AccessTools.Method(typeof(UIStorageCountTip), nameof(UIStorageCountTip.Refresh));
-            yield return AccessTools.Method(typeof(AstroStorageStatPlan), nameof(AstroStorageStatPlan.GetDetailedStorageCount));
-            yield return AccessTools.Method(typeof(UIChartAstroItemProduction), nameof(UIChartAstroItemProduction.SetTipFormatString));
-            yield return AccessTools.Method(typeof(UIChartAstroStorage), nameof(UIChartAstroStorage.SetTipFormatString));
+            yield return AccessTools.Method(typeof(UIStatisticsWindow), nameof(UIStatisticsWindow.DetermineProductEntryList)) ?? throw new MissingMethodException();
+            yield return AccessTools.Method(typeof(UIProductEntry), nameof(UIProductEntry.UpdateExtraProductTexts)) ?? throw new MissingMethodException();
+            yield return AccessTools.Method(typeof(UIStorageCountTip), nameof(UIStorageCountTip.Refresh)) ?? throw new MissingMethodException();
+            yield return AccessTools.Method(typeof(AstroStorageStatPlan), nameof(AstroStorageStatPlan.GetDetailedStorageCount)) ?? throw new MissingMethodException();
+            yield return AccessTools.Method(typeof(UIChartAstroItemProduction), nameof(UIChartAstroItemProduction.SetTipFormatString)) ?? throw new MissingMethodException();
+            yield return AccessTools.Method(typeof(UIChartAstroStorage), nameof(UIChartAstroStorage.SetTipFormatString)) ?? throw new MissingMethodException();
             foreach (var name in new[] { "CalculateFactoryStatGroup", nameof(AstroItemProductionStatPlan.GetItemsCyclicRefSpeed),
                 nameof(AstroItemProductionStatPlan.GetGalacticTransportStorageCount), nameof(AstroItemProductionStatPlan.GetItemsStorageGroupCount),
                 nameof(AstroItemProductionStatPlan.CalculateImportAndExport), nameof(AstroItemProductionStatPlan.CalculateTrafficDetail) })
-                yield return AccessTools.Method(typeof(AstroItemProductionStatPlan), name);
+                yield return AccessTools.Method(typeof(AstroItemProductionStatPlan), name) ?? throw new MissingMethodException();
         }
 
         [HarmonyAfter(NebulaPluginGuid)]
@@ -284,7 +337,7 @@ internal static class VirtualStatsView
     }
 
     private delegate void AddSpeed(UIReferenceSpeedTip tip, int proto, float speed, bool inc, bool acc, bool offline);
-    private static readonly AddSpeed addSpeed = (AddSpeed)Delegate.CreateDelegate(typeof(AddSpeed), AccessTools.Method(typeof(UIReferenceSpeedTip), "AddEntryData"));
+    private static readonly AddSpeed addSpeed = (AddSpeed)Delegate.CreateDelegate(typeof(AddSpeed), AccessTools.Method(typeof(UIReferenceSpeedTip), "AddEntryData") ?? throw new MissingMethodException("UIReferenceSpeedTip.AddEntryData"));
 
     [HarmonyTranspiler, HarmonyPatch(typeof(UIReferenceSpeedTip), nameof(UIReferenceSpeedTip.SetTip))]
     private static IEnumerable<CodeInstruction> Tip(IEnumerable<CodeInstruction> instructions)

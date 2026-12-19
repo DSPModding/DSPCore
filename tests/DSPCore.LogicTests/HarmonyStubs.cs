@@ -69,6 +69,20 @@ public sealed class HarmonyPriorityAttribute : Attribute
 public static class AccessTools
 {
     private const BindingFlags AllFlags = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+    public delegate ref F FieldRef<T, F>(T instance);
+
+    public static FieldRef<T, F> FieldRefAccess<T, F>(string fieldName)
+    {
+        var field = typeof(T).GetField(fieldName, AllFlags)
+            ?? throw new MissingFieldException(typeof(T).FullName, fieldName);
+        var method = new DynamicMethod("DSPCoreFieldRef", typeof(F).MakeByRefType(), new[] { typeof(T) }, typeof(AccessTools).Module, true);
+        var il = method.GetILGenerator();
+        il.Emit(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Ldflda, field);
+        il.Emit(OpCodes.Ret);
+        return (FieldRef<T, F>)method.CreateDelegate(typeof(FieldRef<T, F>));
+    }
+
 
     public static FieldInfo? Field(Type type, string name)
     {
@@ -112,6 +126,13 @@ public sealed class CodeInstruction(OpCode code, object? value = null)
     public List<Label> labels = new();
     public bool LoadsConstant(int number) => opcode == OpCodes.Ldc_I4 && Equals(operand, number);
     public bool LoadsField(FieldInfo? field) => field != null && opcode == OpCodes.Ldfld && ReferenceEquals(operand, field);
+    public static CodeInstruction Call(Type type, string methodName) =>
+        new(OpCodes.Call, AccessTools.Method(type, methodName));
+    public CodeInstruction MoveLabelsFrom(CodeInstruction source)
+    {
+        if (source != null) labels.AddRange(source.labels);
+        return this;
+    }
 }
 
 public sealed class CodeMatch

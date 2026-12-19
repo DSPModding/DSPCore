@@ -41,17 +41,21 @@ public sealed class UiPager
     private const float ControlHeight = 36f;
     private const float ButtonWidth = 80f;
     private const float LabelWidth = 90f;
-    private const string DefaultPreviousLabel = "上一页";
-    private const string DefaultNextLabel = "下一页";
+    private const string DefaultPreviousLabelKey = "DSPCore.UI.Pager.Previous";
+    private const string DefaultNextLabelKey = "DSPCore.UI.Pager.Next";
 
     private readonly RectTransform root;
     private readonly UiPagingWidgets.ButtonRefs previous;
     private readonly UiPagingWidgets.ButtonRefs next;
     private readonly Text label;
-    private string previousLabel = DefaultPreviousLabel;
-    private string nextLabel = DefaultNextLabel;
-    private string renderedPreviousLabel = string.Empty;
-    private string renderedNextLabel = string.Empty;
+    private string previousLabel = DefaultPreviousLabelKey;
+    private string nextLabel = DefaultNextLabelKey;
+    private string? renderedPreviousLabel;
+    private string? renderedNextLabel;
+    private int renderedPreviousLanguageId = int.MinValue;
+    private int renderedNextLanguageId = int.MinValue;
+    private int renderedPreviousRevision = -1;
+    private int renderedNextRevision = -1;
     private int renderedPage = -1;
     private int renderedPageCount = -1;
     private bool renderedCanPrevious = true;
@@ -61,6 +65,7 @@ public sealed class UiPager
     internal UiPager(RectTransform parent, string objectName, float left, float top, float width, UiPagerState state)
     {
         UiPagingValidation.RequireFinite(width, nameof(width));
+        RegisterDefaultLabels();
         State = state;
         root = (RectTransform)new GameObject(objectName, typeof(RectTransform)).transform;
         UiRectTransformUtils.NormalizeRectWithTopLeft(root, left, top, parent);
@@ -75,6 +80,9 @@ public sealed class UiPager
         label = UiPageLayout.AddCenteredText(root, string.Empty, UiPageLayout.BodyFontSize, UiTextTone.Body,
             TextAnchor.MiddleCenter, labelLeft, 0f, labelWidth, ControlHeight, objectName + "-label");
         Refresh();
+        var watcher = root.gameObject.AddComponent<UiPagerLocalizationWatcher>();
+        watcher.OnLocalizationChanged = Refresh;
+        watcher.Sync();
     }
 
     /// <summary>绑定的分页位置状态。Bound page window state.</summary>
@@ -87,14 +95,26 @@ public sealed class UiPager
     public string PreviousLabel
     {
         get => previousLabel;
-        set => previousLabel = value ?? string.Empty;
+        set
+        {
+            var next = value ?? string.Empty;
+            if (string.Equals(previousLabel, next, StringComparison.Ordinal)) return;
+            previousLabel = next;
+            Refresh();
+        }
     }
 
     /// <summary>下一页按钮文案。Next-page button label.</summary>
     public string NextLabel
     {
         get => nextLabel;
-        set => nextLabel = value ?? string.Empty;
+        set
+        {
+            var next = value ?? string.Empty;
+            if (string.Equals(nextLabel, next, StringComparison.Ordinal)) return;
+            nextLabel = next;
+            Refresh();
+        }
     }
 
     /// <summary>翻页后触发，回调参数为当前分页条。Raised after a page turn; the callback receives this pager.</summary>
@@ -193,13 +213,21 @@ public sealed class UiPager
             renderedPageCount = State.PageCount;
             UiPagingWidgets.SetText(label, State.ToString());
         }
-        if (!string.Equals(renderedPreviousLabel, previousLabel, StringComparison.Ordinal))
+        var language = ResourceRegistry.ResolveCurrentLanguageId();
+        var revision = DspCore.Resources.LocalizationRevision;
+        if (renderedPreviousLanguageId != language || renderedPreviousRevision != revision ||
+            !string.Equals(renderedPreviousLabel, previousLabel, StringComparison.Ordinal))
         {
+            renderedPreviousLanguageId = language;
+            renderedPreviousRevision = revision;
             renderedPreviousLabel = previousLabel;
             UiPagingWidgets.SetText(previous.Label, ModResources.Translate(previousLabel, fallback: previousLabel));
         }
-        if (!string.Equals(renderedNextLabel, nextLabel, StringComparison.Ordinal))
+        if (renderedNextLanguageId != language || renderedNextRevision != revision ||
+            !string.Equals(renderedNextLabel, nextLabel, StringComparison.Ordinal))
         {
+            renderedNextLanguageId = language;
+            renderedNextRevision = revision;
             renderedNextLabel = nextLabel;
             UiPagingWidgets.SetText(next.Label, ModResources.Translate(nextLabel, fallback: nextLabel));
         }
@@ -215,5 +243,47 @@ public sealed class UiPager
             renderedCanNext = canNext;
             UiPagingWidgets.SetInteractable(next.Button, canNext);
         }
+    }
+
+    private static void RegisterDefaultLabels()
+    {
+        RegisterDefaultLabel(DefaultPreviousLabelKey, "zhCN", "上一页");
+        RegisterDefaultLabel(DefaultPreviousLabelKey, "enUS", "Previous");
+        RegisterDefaultLabel(DefaultNextLabelKey, "zhCN", "下一页");
+        RegisterDefaultLabel(DefaultNextLabelKey, "enUS", "Next");
+    }
+
+    private static void RegisterDefaultLabel(string key, string language, string value)
+    {
+        if (DspCore.Resources.TryTranslate(key, out _, language)) return;
+        DspCore.Resources.RegisterLocalization(new LocalizationEntry(key, language, value, DSPCorePlugin.PluginGuid));
+    }
+}
+
+internal sealed class UiPagerLocalizationWatcher : MonoBehaviour
+{
+    internal Action? OnLocalizationChanged;
+    private int languageId = int.MinValue;
+    private int revision = -1;
+
+    internal void Sync()
+    {
+        languageId = ResourceRegistry.ResolveCurrentLanguageId();
+        revision = DspCore.Resources.LocalizationRevision;
+    }
+
+    private void Update()
+    {
+        var language = ResourceRegistry.ResolveCurrentLanguageId();
+        var currentRevision = DspCore.Resources.LocalizationRevision;
+        if (language == languageId && currentRevision == revision) return;
+        languageId = language;
+        revision = currentRevision;
+        OnLocalizationChanged?.Invoke();
+    }
+
+    private void OnDestroy()
+    {
+        OnLocalizationChanged = null;
     }
 }
