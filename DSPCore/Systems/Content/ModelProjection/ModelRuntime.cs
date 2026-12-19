@@ -35,6 +35,19 @@ internal static class ModelRuntime
         }
 
         applied = true;
+        // Existing LDB models never pass through registered-proto preload.
+        if (Configurations.Count != 0 && LDB.models.dataArray is { } existing)
+        {
+            foreach (var model in existing)
+            {
+                if (model?.prefabDesc == null) continue;
+                try { ConfigurePrefab(model); }
+                catch (Exception ex)
+                {
+                    DspCore.Errors.ReportException("DSPCore.ModelRuntime", ex, new ErrorDiagnosticContext(ProtoId: model.ID));
+                }
+            }
+        }
         var descriptors = DspCore.Models.GetAll();
         if (descriptors.Count == 0) return;
 
@@ -88,12 +101,18 @@ internal static class ModelRuntime
                 DspCore.Logger?.LogWarning($"DSPCore model source {descriptor.SourceModelIndex} was not found.");
                 return false;
             }
-            clone = CloneModel(list[sourceIndex], descriptor.ModelIndex);
+            var source = list[sourceIndex];
+            if (source.prefabDesc == null && !string.IsNullOrEmpty(source.PrefabPath)) source.Preload();
+            ConfigurePrefab(source);
+            if (ReferenceEquals(source.prefabDesc, PrefabDesc.none) || source.prefabDesc == null && !string.IsNullOrEmpty(source.PrefabPath))
+                throw new InvalidOperationException($"Missing source prefab for model {source.ID} ({source.PrefabPath}).");
+            clone = CloneModel(source, descriptor.ModelIndex);
             descriptor.ConfigureModel?.Invoke(clone);
         }
         if (clone.ID != descriptor.ModelIndex) throw new InvalidOperationException("Model configuration changed the assigned ID.");
         if (clone.prefabDesc != null)
         {
+            ConfigurePrefab(clone);
             descriptor.ConfigurePrefab?.Invoke(clone.prefabDesc);
             if (descriptor.MaterialOverrides.Count != 0)
             {

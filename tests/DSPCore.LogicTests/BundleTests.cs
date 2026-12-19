@@ -88,7 +88,11 @@ internal static partial class Program
                     lodBlueprintMaterials = new[] { new[] { replaceMe } }
                 }
             };
-            LDB.models.dataArray = new[] { source };
+            var pending = new ModelProto { ID = 101, PrefabPath = prefix + "machine" };
+            LDB.models.dataArray = new[] { source, pending };
+            source.OverridePrefabMaterials(new PrefabMaterialOverride(0, hidden));
+            ModelRuntime.OnPrefab(pending, desc => desc.customValue = 17);
+            Models.CloneModel(101, 202, owner);
             Models.CloneModel(
                 sourceModelIndex: 100,
                 modelIndex: 200,
@@ -113,7 +117,8 @@ internal static partial class Program
             Equal(200, clone.ID, "clone id");
             Equal(9, clone.prefabDesc!.customValue, "clone callback");
             True(ReferenceEquals(glow, clone.prefabDesc.materials![1]), "cloned model base material override resolves from mounted bundle");
-            True(ReferenceEquals(baseMaterial, clone.prefabDesc.materials[0]), "untouched base material slot remains");
+            True(ReferenceEquals(hidden, clone.prefabDesc.materials[0]), "existing model override applies before cloning");
+            Equal(17, LDB.models.Select(202)!.prefabDesc!.customValue, "clone sees pending source preload and configuration");
             True(ReferenceEquals(lodReplacement, clone.prefabDesc.lodMaterials![0]![0]), "LOD material override uses supplied instance");
             True(ReferenceEquals(glow, clone.prefabDesc.lodBlueprintMaterials![0]![0]), "blueprint LOD material override resolves from mounted bundle");
             True(ReferenceEquals(replaceMe, source.prefabDesc!.materials![1]), "source prefab base materials are not mutated");
