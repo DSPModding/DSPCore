@@ -222,10 +222,47 @@ internal static partial class Program
         });
         buffer.Position = 0;
         var collection = new CollectionSaveState();
-        new AutoSaveHandler<CollectionSaveState>("test", collection, 1, null, null).Import(reader);
+        int migrated = 0;
+        new AutoSaveHandler<CollectionSaveState>("test", collection, 1, (_, _) => migrated++, null).Import(reader);
+        Equal(0, migrated, "partially recovered fields must not enter migration");
         Equal("ok", collection.Names.Single(), "bad array count does not hide next field");
         True(collection.Scores != null, "only -1 represents a null dictionary; corrupt counts preserve defaults");
         Equal(2, DspCore.Errors.Reports.OfType<InvalidDataException>().Count(), "invalid array and dictionary counts rejected");
+    }
+
+    private sealed class TextSchema
+    {
+        [CoreSaveField("names")] public List<string?> Names = new();
+        [CoreSaveField("seen")] public HashSet<string> Seen = new(StringComparer.OrdinalIgnoreCase);
+        [CoreSaveField("map")] public Dictionary<string, int> Map = new(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static void AutoTextRoundTrip()
+    {
+        var state = new TextSchema();
+        state.Seen.Add("Alice");
+        state.Map.Add("Bob", 1);
+        int migrations = 0;
+        var handler = new AutoSaveHandler<TextSchema>("text", state, 1, (_, _) => migrations++, null);
+        state.Names = [null, "", new string('界', 128), null, "end"];
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream, Encoding.UTF8, true);
+        handler.Export(writer);
+        stream.Position = 0;
+        using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+        handler.Import(reader);
+        Equal(1, migrations, "valid data migrates once");
+        True(state.Names[0] == null && state.Names[1] == "" && state.Names[2]?.Length == 128 && state.Names[3] == null && state.Names[4] == "end", "null and empty must round trip separately");
+        True(state.Seen.Contains("ALICE") && state.Map["bob"] == 1, "import keeps comparers");
+        handler.IntoOtherSave();
+        True(state.Seen.Contains("alice") && state.Map.ContainsKey("BOB"), "default restore keeps comparers");
+        stream.SetLength(0);
+        writer.Write(0);
+        SaveBlockFormat.WriteBlocks(writer, new[] { new SaveBlock("names", w => { w.Write(2); w.Write(""); w.Write("old"); }, _ => { }) });
+        stream.Position = 0;
+        handler.Import(reader);
+        True(state.Names[0] == "" && state.Names[1] == "old", "legacy strings remain readable");
+        Equal(2, migrations, "missing fields in older versions still migrate");
     }
 
     private sealed class RecursiveState

@@ -60,8 +60,13 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
     {
         RestoreDefaults();
         int savedVersion = reader.ReadInt32();
-        SaveBlockFormat.ReadBlocks(reader, CreateBlocks(), ReportBlockError);
-        migrate?.Invoke(savedVersion, state);
+        bool complete = true;
+        SaveBlockFormat.ReadBlocks(reader, CreateBlocks(), (tag, error) =>
+        {
+            complete = false;
+            ReportBlockError(tag, error);
+        });
+        if (complete) migrate?.Invoke(savedVersion, state);
     }
 
     public void IntoOtherSave()
@@ -77,7 +82,7 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
             yield return new SaveBlock(
                 member.Tag,
                 writer => WriteValue(writer, member.ValueType, member.GetValue(state)),
-                reader => member.SetValue(state, ReadValue(reader, member.ValueType)));
+                reader => member.SetValue(state, ReadValue(reader, member.ValueType, defaults[member.Tag])));
         }
     }
 
@@ -258,6 +263,13 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
                type.GetProperties(MemberFlags).Any(prop => prop.GetCustomAttribute<CoreSaveFieldAttribute>() != null);
     }
 
+    private static object CreateKeyedCollection(Type type, object? template)
+    {
+        if (template == null) return Activator.CreateInstance(type)!;
+        var comparer = type.GetProperty("Comparer")!;
+        return type.GetConstructor(new[] { comparer.PropertyType })!.Invoke(new[] { comparer.GetValue(template) });
+    }
+
     private static object? CloneValue(Type type, object? value)
     {
         if (value == null || IsScalarType(type))
@@ -290,7 +302,7 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
 
         if (TryGetGenericCollectionElement(type, typeof(HashSet<>), out var setElement) && value is IEnumerable sourceSet)
         {
-            var cloned = Activator.CreateInstance(type)!;
+            var cloned = CreateKeyedCollection(type, value);
             var addMethod = type.GetMethod("Add", new[] { setElement })!;
             foreach (var item in sourceSet)
             {
@@ -302,7 +314,7 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
 
         if (TryGetDictionaryTypes(type, out var keyType, out var valueType) && value is IDictionary sourceDict)
         {
-            var cloned = (IDictionary)Activator.CreateInstance(type)!;
+            var cloned = (IDictionary)CreateKeyedCollection(type, value);
             foreach (DictionaryEntry entry in sourceDict)
             {
                 cloned.Add(CloneValue(keyType, entry.Key)!, CloneValue(valueType, entry.Value));
@@ -382,7 +394,9 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
 
         if (valueType == typeof(string))
         {
-            writer.Write((string?)value ?? string.Empty);
+            // A redundant zero length is never emitted by BinaryWriter. Older readers see an empty string.
+            if (value == null) writer.Write((ushort)0x0080);
+            else writer.Write((string)value);
             return;
         }
 
@@ -500,7 +514,7 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
         return count;
     }
 
-    private static object? ReadValue(BinaryReader reader, Type type)
+    private static object? ReadValue(BinaryReader reader, Type type, object? template = null)
     {
         var valueType = Nullable.GetUnderlyingType(type) ?? type;
         bool isNullable = Nullable.GetUnderlyingType(type) != null;
@@ -546,7 +560,9 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
 
         if (valueType == typeof(string))
         {
-            return reader.ReadString();
+            long start = reader.BaseStream.Position;
+            var text = reader.ReadString();
+            return text.Length == 0 && reader.BaseStream.Position - start == 2 ? null : text;
         }
 
         if (valueType.IsEnum)
@@ -590,7 +606,7 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
             var count = ReadCollectionCount(reader);
             if (count == -1) return null;
 
-            var set = Activator.CreateInstance(valueType)!;
+            var set = CreateKeyedCollection(valueType, template);
             var addMethod = valueType.GetMethod("Add", new[] { setElement })!;
             for (var i = 0; i < count; i++)
             {
@@ -605,7 +621,7 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
             var count = ReadCollectionCount(reader, 2);
             if (count == -1) return null;
 
-            var dictionary = (IDictionary)Activator.CreateInstance(valueType)!;
+            var dictionary = (IDictionary)CreateKeyedCollection(valueType, template);
             for (var i = 0; i < count; i++)
             {
                 var key = ReadValue(reader, dictKeyType)!;
@@ -629,7 +645,8 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
                 new SaveBlock(
                     member.Tag,
                     _ => { },
-                    blockReader => member.SetValue(instance, ReadValue(blockReader, member.ValueType)))));
+                    blockReader => member.SetValue(instance, ReadValue(blockReader, member.ValueType, member.GetValue(template ?? instance))))),
+                (tag, error) => throw new InvalidDataException($"Invalid nested save field: {tag}.", error));
             return instance;
         }
 

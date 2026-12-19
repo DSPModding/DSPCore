@@ -36,6 +36,7 @@ internal static partial class Program
         Run("Custom item types and matcher composition", GameEnumCompositionTests);
         Run("Translation tables", TranslationTableTests);
         Run("Named save recovery", NamedSaveTests);
+        Run("Automatic text and comparer compatibility", AutoTextRoundTrip);
         Run("Picker lifetime", PickerLifetimeTests);
         Run("Paging and selection", PagingTests);
         Run("Option metadata", OptionMetadataTests);

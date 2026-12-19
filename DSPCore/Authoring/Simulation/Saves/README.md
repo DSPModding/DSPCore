@@ -29,7 +29,9 @@ private sealed class ExampleState
 private static readonly ExampleState State = Saves.Auto<ExampleState>("com.example.my-mod");
 ```
 
-`Saves.Auto<TState>(...)` 会用无参构造函数创建状态对象，并注册成存档处理器。导出时写入 schema version 和每个 `[CoreSaveField]` 成员；导入时先恢复注册时的默认值，再按 tag 读取已有字段，缺失字段保持默认值。需要迁移旧版本时传入 `migrate: (version, state) => { ... }`。
+`Saves.Auto<TState>(...)` 会用无参构造函数创建状态对象，并注册成存档处理器。导出时写入 schema version 和每个 `[CoreSaveField]` 成员；导入时先恢复注册时的默认值，再按 tag 读取已有字段，缺失字段保持默认值。需要迁移旧版本时传入 `migrate: (version, state) => { ... }`。已知字段读取失败时仍恢复其他可读字段，但跳过迁移。缺少字段不影响旧档迁移。
+
+字符串保留 `null` 和空串的区别，旧档已写成空串的值仍读为空串。`HashSet` 和 `Dictionary` 字段沿用注册时默认实例的比较器，比较器本身不写入存档。
 
 如果状态对象需要构造参数、依赖注入或注册前先填充默认值，使用实例重载：`Saves.Auto("com.example.my-mod", state)`。
 

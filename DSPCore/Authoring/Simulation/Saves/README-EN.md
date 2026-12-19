@@ -29,7 +29,9 @@ private sealed class ExampleState
 private static readonly ExampleState State = Saves.Auto<ExampleState>("com.example.my-mod");
 ```
 
-`Saves.Auto<TState>(...)` creates the state object with a parameterless constructor and registers it as a save handler. Export writes the schema version and each `[CoreSaveField]` member. Import restores the defaults captured during registration first, then reads existing fields by tag; missing fields keep their defaults. Pass `migrate: (version, state) => { ... }` when older versions need migration.
+`Saves.Auto<TState>(...)` creates the state object with a parameterless constructor and registers it as a save handler. Export writes the schema version and each `[CoreSaveField]` member. Import restores the defaults captured during registration first, then reads existing fields by tag; missing fields keep their defaults. Pass `migrate: (version, state) => { ... }` when older versions need migration. A failed known field skips migration but other readable fields still recover. Missing fields do not block migration.
+
+Strings preserve null separately from empty. Legacy empty strings remain empty. `HashSet` and `Dictionary` fields reuse comparers from the registered defaults; the comparer itself is not serialized.
 
 If the state object needs constructor arguments, dependency injection, or prepared defaults before registration, use the instance overload: `Saves.Auto("com.example.my-mod", state)`.
 
