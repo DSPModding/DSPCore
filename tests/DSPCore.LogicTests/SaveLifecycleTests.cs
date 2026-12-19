@@ -29,10 +29,13 @@ internal static partial class Program
             events.Add("finished:" + success);
         });
 
+        static void FinalizeAttempt(object? attempt, bool result, Exception? error = null) =>
+            SaveRuntimePatches.FinalizeLoadCurrentGame(attempt, ref result, error);
+
         bool result = true;
         False(SaveRuntimePatches.PreLoadCurrentGame("denied", ref result, out var denied), "inspection blocks vanilla");
         False(loading, "preflight rejection releases loading flag immediately");
-        SaveRuntimePatches.FinalizeLoadCurrentGame(denied, true, null);
+        FinalizeAttempt(denied, true);
         SequenceEqual(new[] { "before", "finished:False" }, events, "no success on rejected preflight");
         foreach (var exception in new Exception?[] { null, new IOException("vanilla or another patch failed") })
         {
@@ -40,10 +43,10 @@ internal static partial class Program
             True(SaveRuntimePatches.PreLoadCurrentGame("slot", ref result, out var attempt), "preflight runs");
             True(loading, "before runs");
             False(SaveRuntimePatches.PreLoadCurrentGame("nested", ref result, out var nested), "nested load cannot steal context");
-            SaveRuntimePatches.FinalizeLoadCurrentGame(nested, false, null);
+            FinalizeAttempt(nested, false);
             True(loading, "nested finalizer preserves active load");
-            SaveRuntimePatches.FinalizeLoadCurrentGame(attempt, exception != null, exception);
-            SaveRuntimePatches.FinalizeLoadCurrentGame(attempt, true, null);
+            FinalizeAttempt(attempt, exception != null, exception);
+            FinalizeAttempt(attempt, true);
             False(loading, "false return or exception releases loading flag");
             SequenceEqual(new[] { "before", "finished:False" }, events, "failure cleanup exactly once without success refresh");
             Equal(0, post.Imports, "failure skips postload import");
@@ -59,11 +62,11 @@ internal static partial class Program
             SaveRuntimePatches.PreLoadCurrentGame("slot", ref result, out next);
         });
         True(SaveRuntimePatches.PreLoadCurrentGame("slot", ref result, out var old), "load to cancel");
-        SaveRuntimePatches.FinalizeLoadCurrentGame(old, false, null);
-        SaveRuntimePatches.FinalizeLoadCurrentGame(old, false, null);
+        FinalizeAttempt(old, false);
+        FinalizeAttempt(old, false);
         True(next != null && loading, "cleanup can start another load without stale finalizer interference");
-        SaveRuntimePatches.FinalizeLoadCurrentGame(next, true, null);
-        SaveRuntimePatches.FinalizeLoadCurrentGame(next, true, null);
+        FinalizeAttempt(next, true);
+        FinalizeAttempt(next, true);
         SequenceEqual(new[] { "before", "finished:False", "before", "refresh:42", "finished:True" }, events, "success after postload then cleanup");
         Equal(1, post.Imports, "successful postload runs once");
         False(loading, "success releases loading flag");

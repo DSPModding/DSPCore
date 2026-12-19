@@ -118,7 +118,7 @@ public static class SaveBlockFormat
                 using var blockReader = new BinaryReader(stream, Encoding.UTF8);
                 read(blockReader);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (SaveImportRejectedException.Find(ex) == null)
             {
                 onBlockError?.Invoke(tag, ex);
             }
@@ -266,7 +266,7 @@ public static class SaveBlockFormat
                 using var blockReader = new BinaryReader(stream, Encoding.UTF8, true);
                 readItem(blockReader);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (SaveImportRejectedException.Find(ex) == null)
             {
                 ReportBlockError(tag, ex, null);
             }
@@ -418,7 +418,7 @@ public static class SaveBlockFormat
                 ranks[match.Index] = match.Rank;
             }
         }
-        catch (Exception ex) when (IsRecoverableBlockException(ex))
+        catch (Exception ex) when (IsRecoverableBlockException(ex) && SaveImportRejectedException.Find(ex) == null)
         {
             listComplete = false;
             DspCore.Logger?.LogWarning($"当前存档块列表未能完整读取，保留已恢复的数据：{ex.Message}");
@@ -441,7 +441,7 @@ public static class SaveBlockFormat
                 fields[i].Import(blockReader);
                 applied++;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (SaveImportRejectedException.Find(ex) == null)
             {
                 failed++;
                 ReportBlockError(fields[i].Name, ex, onBlockError);
@@ -467,7 +467,7 @@ public static class SaveBlockFormat
         {
             onBlockError?.Invoke(tag, exception);
         }
-        catch (Exception callbackException)
+        catch (Exception callbackException) when (SaveImportRejectedException.Find(callbackException) == null)
         {
             DspCore.Logger?.LogError($"存档块 [{tag}] 错误回调失败：{callbackException.Message}");
         }

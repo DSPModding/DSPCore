@@ -102,6 +102,23 @@ Saves.Register("com.example.my-mod", handler, CoreLoadOrder.Postload);
 - 每个 `.dspcore` 文件先写入同目录的临时文件，写完后再替换目标。全局存档会保留暂未注册或本次导出失败的模组上次保存的数据。
 - 普通存档中导出失败的模组按缺块处理。读取时，文件头损坏或数据区间无效会触发相应处理器的 `IntoOtherSave()`。
 
+## 强校验：拒绝不兼容的读档
+
+默认情况下，字段损坏只跳过该字段，整块导入抛出 `InvalidDataException` 等普通异常则只重置该模组。只有继续载入会破坏数据时，才显式抛出 `SaveImportRejectedException`。例如，在 Preload 的 `Import` 中读取必需的格式版本：
+
+```csharp
+int version;
+try { version = reader.ReadInt32(); }
+catch (EndOfStreamException ex) { throw new SaveImportRejectedException("缺少格式版本。", ex); }
+if (version != 1)
+    throw new SaveImportRejectedException("当前模组只支持版本 1，请恢复写入存档的模组版本。");
+```
+
+- `ReadBlocks`（含 `SaveField`、`SaveBlock`）、`ReadList` 和 `Saves.Auto` 不会把这种拒绝降级为局部恢复。可在字段、列表元素、属性 setter、迁移或 `onBlockError` 中抛出；用 `(message, innerException)` 保留原始错误。缺失字段不会调用字段回调，必填项需在读取后自行检查。
+- `Lifecycle.OnBeforeLoad` 的订阅者仍会全部收到通知。在此阶段、旧档 `BeforeGameImport` 预读或 Preload 导入时拒绝，都会阻止原版导入。原生或旧档正式导入时显式拒绝，DSPCore 会先调用该处理器的 `IntoOtherSave()` 清理部分状态，再停止剩余导入；预检拒绝不做这种重置。
+- Postload 拒绝同样使 `GameSave.LoadCurrentGame` 返回 `false`。拒绝后跳过 `OnProtoIdsRemapped` 和 `OnAfterLoad`，释放读档上下文后调用一次 `OnLoadFinished(false)`。不会回滚已经发生的原版或其他模组副作用，请尽早校验。
+- `OnProtoIdsRemapped` 是事后通知，订阅者异常仍逐个隔离，不能否决读档。全局存档不参与游戏读档的拒绝机制。
+
 ## 功能：使用 tagged block 保存可演进字段
 
 如果你的存档字段未来可能增加、删除或改为可选，优先在 `Export` / `Import` 内使用：
@@ -127,7 +144,7 @@ SaveRecoveryStatus status = reader.ReadBlocks(
 - 同一字段出现多个匹配块时只应用一次，重复的同名块只保留优先级最高的那一块。
 - 字段回调按声明顺序执行，不按文件里的块顺序执行。
 - 未知块按自身长度跳过，属于正常版本差异；缺失的声明字段保持调用方当前值。
-- 单个块载荷损坏或字段回调抛异常只影响该字段，其他字段继续读取；错误可通过 `onBlockError` 回调观察。
+- 单个块载荷损坏或字段回调抛普通异常只影响该字段，其他字段继续读取；错误可通过 `onBlockError` 回调观察。
 - 返回的 `SaveRecoveryStatus` 为 `Complete`（列表结构完整且没有字段失败）、`Partial`（列表被截断或个别字段失败，但仍有字段恢复成功）或 `Failed`（数量无效、列表头损坏或没有任何字段恢复成功）。
 
 ### 列表与字节兼容
@@ -149,7 +166,7 @@ List<Entry> restored = reader.ReadList(r =>
 });
 ```
 
-- 每个元素有独立长度边界；单个元素回调失败只跳过该元素，后续元素继续读取；非 `Item` 标签按长度跳过。
+- 每个元素有独立长度边界；元素回调抛普通异常只跳过该元素，后续元素继续读取；非 `Item` 标签按长度跳过。
 - `maximumCount` 默认 1000000；负数或超过上限的元素数量会抛出 `InvalidDataException`，不会按声明数量预分配。
 - 可寻址流写入时原位回填每个块的长度；不可寻址流回退到临时缓冲后写出相同字节。
 - 所有块统一使用 `Int32 数量 + String tag + Int32 载荷长度 + 载荷字节` 布局，可与 FE3.x 已有存档互相读取。
@@ -190,7 +207,7 @@ Saves.Register(
 
 - 旧文件头损坏、版本不支持、键重复或条目超过 4096 时跳过整个旧文件。区间越界只跳过对应块。原生目录损坏时停用旧档导入。
 - 单个块默认上限 8 MB，可用 `MaxBlockBytes` 调整，最大 64 MB；超限只跳过该模组并记录警告。
-- 旧块回调抛异常只影响该模组：记录到 Errors 后回落到 `IntoOtherSave()`。
+- 旧块导入回调抛普通异常只影响该模组：记录到 Errors 后回落到 `IntoOtherSave()`。显式拒绝会阻止整次读档。
 - 旧键名默认等于注册的模组 GUID；改过 GUID 的模组用 `FileKey` 指定旧键名。
 
 ## 这个模块不负责什么
@@ -215,7 +232,7 @@ DSPCore 先读 `.dsv` 尾块，缺少尾块才读取 `.dspcore` 的身份记录�
 1. 读档前，DSPCore 按存档身份建立映射。没有编号变化时，当前表为 `null`，本次跳过迁移回调。存档列表读取也看不到映射。
 2. 原版导入后，DSPCore 依次执行 Postload 处理器、每个已注册模组的一次迁移回调和 `AfterLoad`，随后清理映射。相同 `modGuid` 再次注册会替换上次的回调。即使模组没有私有块，也可能收到回调，请在 `IntoOtherSave` 中清空旧状态。
 3. 对于没有快照的旧格式，先在数据阶段声明历史规则。只在 `DspModSaveImport.BeforeGameImport` 或 `Lifecycle.OnBeforeLoad` 确认来源版本后调用 `Saves.ActivateLegacyProtoIds(modGuid, migration)`。规则仅对本次读档生效。没有快照或已启用的规则时，DSPCore 沿用原版编号。
-4. 如果同一个回调在激活规则后抛出异常，包括重复激活同一规则，DSPCore 会在原版导入前阻止读档。`OnBeforeLoad` 没有注册者 GUID，只有该回调自己的激活操作会让它的异常阻止读档。
+4. 如果同一个回调在激活规则后抛出异常，包括重复激活同一规则，DSPCore 会在原版导入前阻止读档。`OnBeforeLoad` 没有注册者 GUID，除显式拒绝外，只有该回调自己的激活操作会让它的异常阻止读档。
 
 ## 示例
 

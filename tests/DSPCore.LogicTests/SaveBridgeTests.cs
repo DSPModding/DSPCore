@@ -28,7 +28,7 @@ internal static partial class Program
         bool result = false;
         True(SaveRuntimePatches.PreLoadCurrentGame("slot", ref result, out var attempt), "valid sidecar accepted");
         Equal(12, pre.Value, "preload imports first");
-        SaveRuntimePatches.FinalizeLoadCurrentGame(attempt, result, null);
+        SaveRuntimePatches.FinalizeLoadCurrentGame(attempt, ref result, null);
         using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
         Equal(-1, post.Value, "failed load skips postload");
         Equal(0, completions, "failed load never raises after-load");

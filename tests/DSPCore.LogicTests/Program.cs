@@ -134,6 +134,9 @@ internal static partial class Program
         Run("Reactive OptionEntry and AutoSave collections", ReactiveOptionsAndAutoSaveCollections);
         Run("Sidecar load failure, range isolation, and deletion", SidecarLoadFailures);
         Run("Load completion after BeforeLoad", LoadCompletion);
+        Run("SaveImportRejectedException through nested fields and list items", StrictSaveFields);
+        Run("SaveImportRejectedException through native and legacy loads", StrictSaveImports);
+        Run("SaveImportRejectedException in reflected auto-save setter", StrictAutoSave);
         Run("New game reset precedes author callbacks", NewGameReset);
         Run("Early birth factory survives new game", BirthFactory);
         Run("Save rotation and atomic file replacement", SaveFileRecovery);

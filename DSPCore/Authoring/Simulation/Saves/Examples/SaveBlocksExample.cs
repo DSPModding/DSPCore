@@ -47,7 +47,14 @@ public static class SaveBlocksExample
         entries.Clear();
         SaveRecoveryStatus status = reader.ReadBlocks(
             SaveField.Read("Settings", r => enabled = r.ReadBoolean()),
-            SaveField.Read("Counter", r => counter = r.ReadInt32(), "LegacyCounter"),
+            SaveField.Read("Counter", r =>
+            {
+                // 负数表示不兼容的计数方式，不允许继续载入。
+                // A negative value signals an incompatible counter format.
+                int value = r.ReadInt32();
+                if (value < 0) throw new SaveImportRejectedException("Unsupported counter format.");
+                counter = value;
+            }, "LegacyCounter"),
             SaveField.Read("Entries", r => entries.AddRange(r.ReadList(itemReader =>
             {
                 int id = 0;

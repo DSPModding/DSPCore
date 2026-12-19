@@ -102,6 +102,23 @@ If the same `modGuid` registers more than once, the later registration replaces 
 - DSPCore writes each `.dspcore` file to a temporary file in the same directory before replacing the target. Global saves retain previous blocks for absent mods and handlers whose export failed.
 - A failed export in an ordinary save leaves the block missing. A corrupt header or invalid data range triggers `IntoOtherSave()` for the affected handlers on load.
 
+## Strict validation: rejecting an incompatible save
+
+By default, a damaged field is skipped and an ordinary exception such as `InvalidDataException` during a whole-block import resets only the affected mod. Throw `SaveImportRejectedException` only when continuing would be unsafe. For example, check a required format version in a Preload `Import`:
+
+```csharp
+int version;
+try { version = reader.ReadInt32(); }
+catch (EndOfStreamException ex) { throw new SaveImportRejectedException("Missing format version.", ex); }
+if (version != 1)
+    throw new SaveImportRejectedException("Only format 1 is supported. Restore the mod version that wrote this save.");
+```
+
+- `ReadBlocks` (both `SaveField` and `SaveBlock`), `ReadList` and `Saves.Auto` propagate a rejection instead of treating it as partial recovery. You can throw from a field, list item, property setter, migration or `onBlockError`. Use `(message, innerException)` to preserve the cause. Missing fields do not run callbacks, so check for required fields after reading.
+- All `Lifecycle.OnBeforeLoad` subscribers still run. Rejection there, in legacy `BeforeGameImport` inspection or in Preload prevents vanilla import. Rejection during regular native or legacy import calls the failing handler's `IntoOtherSave()` to clear partial state and stops remaining imports. Preflight rejection does not reset the handler.
+- A Postload rejection also makes `GameSave.LoadCurrentGame` return `false`. Rejection skips `OnProtoIdsRemapped` and `OnAfterLoad`, releases the load context and calls `OnLoadFinished(false)` once. Validate early: DSPCore cannot roll back side effects already performed by vanilla or other mods.
+- `OnProtoIdsRemapped` is a notification, not a veto. Subscriber exceptions remain isolated. Global saves do not participate in game-load rejection.
+
 ## Capability: Use Tagged Blocks For Evolving Fields
 
 If your save fields may be added, removed, or made optional later, prefer these inside `Export` / `Import`:
@@ -127,7 +144,7 @@ SaveRecoveryStatus status = reader.ReadBlocks(
 - A field applies at most once even when several matching blocks exist; duplicate tags keep only the highest-priority block.
 - Field callbacks run in declaration order rather than file block order.
 - Unknown blocks are skipped by their own length as a normal version difference; missing declared fields leave the caller's current value unchanged.
-- A corrupt payload or throwing field callback affects only that field while other fields still import; observe failures through `onBlockError`.
+- A corrupt payload or ordinary field callback exception affects only that field while other fields still import; observe failures through `onBlockError`.
 - The returned `SaveRecoveryStatus` is `Complete` (structurally intact list with no field failure), `Partial` (truncated list or some field failures with recovered data) or `Failed` (invalid count, corrupt header or no field recovered).
 
 ### Lists And Byte Compatibility
@@ -149,7 +166,7 @@ List<Entry> restored = reader.ReadList(r =>
 });
 ```
 
-- Every element has its own length boundary; a failing element callback skips only that element and later elements still import, while non-`Item` tags are skipped by length.
+- Every element has its own length boundary; an ordinary callback exception skips only that element and later elements still import, while non-`Item` tags are skipped by length.
 - `maximumCount` defaults to 1000000; a negative count or a count above the limit throws `InvalidDataException` without preallocating by the declared count.
 - Writes backfill each block length in place on seekable streams and fall back to a temporary buffer with identical bytes on non-seekable streams.
 - All blocks share the `Int32 count + String tag + Int32 payload length + payload bytes` layout and interoperate with existing FE3.x saves.
@@ -190,7 +207,7 @@ Isolation and limits:
 
 - Invalid headers, unsupported versions, duplicate keys or more than 4096 entries invalidate the directory. Invalid ranges skip only the affected block. A damaged native directory disables legacy import.
 - One block is limited to 8 MB by default, adjustable through `MaxBlockBytes`, capped at 64 MB; larger blocks only skip that mod with a warning.
-- An exception from the legacy block callback affects only that mod: it is reported to Errors and falls back to `IntoOtherSave()`.
+- An ordinary legacy import exception affects only that mod: DSPCore reports it to Errors and calls `IntoOtherSave()`. Explicit rejection blocks the entire load.
 - The legacy key defaults to the registered mod GUID; mods that changed their GUID set the old key through `FileKey`.
 
 ## What This Block Does Not Own
@@ -215,7 +232,7 @@ Read `Saves.CurrentProtoIdRemap` during `Import` or register `Saves.OnProtoIdsRe
 1. DSPCore prepares the table before game import. Unchanged IDs leave the table null and skip the callback. Save list previews also see a null table.
 2. After vanilla import, DSPCore runs Postload handlers, calls each registered mod once for a changed load, runs `AfterLoad` and clears the table. Registering again with the same GUID replaces the callback. Reset old state in `IntoOtherSave` because the callback can run even when your private block is absent.
 3. For legacy formats without snapshots, declare rules in the data phase. Verify the format in `DspModSaveImport.BeforeGameImport` or `Lifecycle.OnBeforeLoad` before calling `Saves.ActivateLegacyProtoIds(modGuid, migration)`. The rules expire after this load. Without a snapshot or activated rules, the game uses the original IDs.
-4. If a callback activates rules and then throws, DSPCore blocks the load before vanilla import. This includes repeated activation of the same rules. `OnBeforeLoad` has no registered owner GUID, so only that callback's own activation makes its exception block the load.
+4. If a callback activates rules and then throws, DSPCore blocks the load before vanilla import. This includes repeated activation of the same rules. `OnBeforeLoad` has no registered owner GUID, so apart from explicit rejection, only that callback's own activation makes its exception block the load.
 
 ## Examples
 

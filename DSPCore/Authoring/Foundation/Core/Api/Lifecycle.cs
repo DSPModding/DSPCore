@@ -200,8 +200,13 @@ public static class Lifecycle
 
     internal static void RaiseBeforeLoad(string saveName)
     {
+        SaveImportRejectedException? rejection = null;
         foreach (var handler in BeforeLoadHandlers.ToArray())
-            InvokeSafely(() => ProtoIdRemapPlanner.Inspect(null, handler, saveName));
+        {
+            var error = InvokeSafely(() => ProtoIdRemapPlanner.Inspect(null, handler, saveName));
+            rejection ??= SaveImportRejectedException.Find(error);
+        }
+        if (rejection != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(rejection).Throw();
     }
 
     internal static void RaiseAfterLoad()
@@ -247,16 +252,18 @@ public static class Lifecycle
         }
     }
 
-    private static void InvokeSafely(Action handler)
+    private static Exception? InvokeSafely(Action handler)
     {
         try
         {
             handler();
+            return null;
         }
         catch (Exception ex)
         {
             DspCore.Errors.ReportException("DSPCore.Lifecycle", ex);
             DspCore.Logger?.LogError($"DSPCore lifecycle handler failed: {ex}");
+            return ex;
         }
     }
 

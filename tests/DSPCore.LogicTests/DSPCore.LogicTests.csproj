@@ -185,6 +185,7 @@
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Saves\Api\ICoreSaveHandler.cs" Link="Linked\ICoreSaveHandler.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Saves\Api\SaveBlock.cs" Link="Linked\SaveBlock.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Saves\Api\SaveBlockFormat.cs" Link="Linked\SaveBlockFormat.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Simulation\Saves\Api\SaveImportRejectedException.cs" Link="Linked\SaveImportRejectedException.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Saves\Api\SaveRegistration.cs" Link="Linked\SaveRegistration.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Saves\Api\DspModSaveImport.cs" Link="Linked\DspModSaveImport.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Saves\Api\SaveRegistry.cs" Link="Linked\SaveRegistry.cs" />

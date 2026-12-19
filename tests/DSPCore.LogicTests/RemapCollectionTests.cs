@@ -212,7 +212,8 @@ internal static partial class Program
                 if (!run) True(ProtoIdSaveRuntime.Pending == null && Saves.CurrentProtoIdRemap == null, "failed load cleanup");
                 else if (name is "early" or "late" or "unrelated") Equal(9100, Saves.CurrentProtoIdRemap?.MapItem(8061) ?? 0, "active owner mapping");
                 else if (name == "plain") True(Saves.CurrentProtoIdRemap == null, "next load isolated");
-                SaveRuntimePatches.FinalizeLoadCurrentGame(attempt, false, null);
+                result = false;
+                SaveRuntimePatches.FinalizeLoadCurrentGame(attempt, ref result, null);
                 return run;
             }
             SequenceEqual(new[] { true, true, false, false, false, false, true, true },

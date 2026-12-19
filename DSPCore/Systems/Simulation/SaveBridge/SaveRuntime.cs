@@ -218,7 +218,7 @@ internal static class SaveRuntime
             Lifecycle.RaiseBeforeLoad(saveName);
             if (activeLoad != attempt) return false;
             try { if (headerError == null) PrepareLegacyBlocks(saveName); }
-            catch (Exception ex) { ReportFileError($"legacy preload {saveName}", ex); }
+            catch (Exception ex) when (SaveImportRejectedException.Find(ex) == null) { ReportFileError($"legacy preload {saveName}", ex); }
             if (activeLoad != attempt) return false;
             ProtoIdSaveRuntime.Pending = ProtoIdRemapPlanner.Finish(ProtoIdSaveRuntime.Pending);
             ProtoIdLoadContext.Begin(ProtoIdSaveRuntime.Pending);
@@ -228,9 +228,10 @@ internal static class SaveRuntime
         catch (Exception ex)
         {
             if (activeLoad == attempt) CloseLoadStream();
-            string message = $"已阻止载入存档 {saveName}。{ex.Message}";
+            var rejection = SaveImportRejectedException.Find(ex);
+            string message = $"已阻止载入存档 {saveName}。{rejection?.Message ?? ex.Message}";
             DspCore.Logger?.LogError(message);
-            DspCore.Diagnostics.Error("DSPCore", "proto.stableId.loadBlocked", message, saveName);
+            DspCore.Diagnostics.Error("DSPCore", rejection == null ? "proto.stableId.loadBlocked" : "save.importRejected", message, saveName);
             return false;
         }
     }
@@ -247,11 +248,16 @@ internal static class SaveRuntime
         return ProtoIdSaveRuntime.ReadSidecar(reader);
     }
 
-    public static void OnPostLoad() => FinishLoad(activeLoad, true);
+    public static void OnPostLoad()
+    {
+        bool result = true;
+        FinishLoad(activeLoad, ref result, null);
+    }
 
-    internal static void FinishLoad(object? attempt, bool success)
+    internal static void FinishLoad(object? attempt, ref bool result, Exception? exception)
     {
         if (attempt == null || activeLoad != attempt) return;
+        bool success = result && exception == null;
         try
         {
             if (!success) return;
@@ -265,7 +271,12 @@ internal static class SaveRuntime
         catch (Exception ex)
         {
             success = false;
-            ReportFileError("postload", ex);
+            if (SaveImportRejectedException.Find(ex) is { } rejection)
+            {
+                result = false;
+                DspCore.Diagnostics.Error("DSPCore", "save.importRejected", $"已阻止载入存档。{rejection.Message}");
+            }
+            else ReportFileError("postload", ex);
         }
         finally
         {
@@ -352,26 +363,22 @@ internal static class SaveRuntime
         foreach (var registration in OrderedRegistrations().Where(item => item.LoadOrder == loadOrder))
         {
             if (activeLoad != attempt) return;
-            if (currentLoadStream == null || !SaveEntries.TryGetValue(registration.ModGuid, out var entry))
-            {
-                // 原生 .dspcore 没有该模块时，才允许旧 DSPModSave 侧车兜底。
-                if (!TryImportLegacy(registration) && activeLoad == attempt)
-                {
-                    SafeIntoOtherSave(registration);
-                }
-
-                continue;
-            }
-
-            // 原生导出失败时保留目录占位，阻止更早的旧档覆盖本次状态。
-            if (entry.Begin == 0 && entry.End == 0)
-            {
-                SafeIntoOtherSave(registration);
-                continue;
-            }
-
             try
             {
+                if (currentLoadStream == null || !SaveEntries.TryGetValue(registration.ModGuid, out var entry))
+                {
+                    // 原生 .dspcore 没有该模块时，才允许旧 DSPModSave 侧车兜底。
+                    if (!TryImportLegacy(registration) && activeLoad == attempt) SafeIntoOtherSave(registration);
+                    continue;
+                }
+
+                // 原生导出失败时保留目录占位，阻止更早的旧档覆盖本次状态。
+                if (entry.Begin == 0 && entry.End == 0)
+                {
+                    SafeIntoOtherSave(registration);
+                    continue;
+                }
+
                 if (entry.Begin < headerEnd || entry.End < entry.Begin || entry.End > currentLoadStream.Length
                     || entry.End - entry.Begin > int.MaxValue)
                 {
@@ -390,6 +397,7 @@ internal static class SaveRuntime
                 DspCore.Errors.ReportException(registration.ModGuid, ex);
                 DspCore.Logger?.LogError($"{registration.ModGuid} save import failed: {ex}");
                 if (activeLoad == attempt) SafeIntoOtherSave(registration);
+                if (SaveImportRejectedException.Find(ex) != null) throw;
             }
         }
     }
@@ -472,6 +480,7 @@ internal static class SaveRuntime
             {
                 DspCore.Errors.ReportException(registration.ModGuid, ex);
                 DspCore.Logger?.LogError($"{registration.ModGuid} legacy save inspection failed: {ex}");
+                if (SaveImportRejectedException.Find(ex) != null) throw;
                 if (activeLoad != attempt) return;
             }
         }
@@ -482,20 +491,11 @@ internal static class SaveRuntime
         var options = registration.LegacyDspModSaveImport;
         if (options == null || !PendingLegacyBlocks.TryGetValue(registration.ModGuid, out var data)) return false;
         PendingLegacyBlocks.Remove(registration.ModGuid);
-        try
-        {
-            using var stream = new MemoryStream(data, false);
-            using var reader = new BinaryReader(stream, Utf8);
-            options.Import(reader);
-            DspCore.Logger?.LogInfo($"{registration.ModGuid} imported its missing save block from the legacy DSPModSave file.");
-            return true;
-        }
-        catch (Exception ex)
-        {
-            DspCore.Errors.ReportException(registration.ModGuid, ex);
-            DspCore.Logger?.LogError($"{registration.ModGuid} legacy DSPModSave import failed: {ex}");
-            return false;
-        }
+        using var stream = new MemoryStream(data, false);
+        using var reader = new BinaryReader(stream, Utf8);
+        options.Import(reader);
+        DspCore.Logger?.LogInfo($"{registration.ModGuid} imported its missing save block from the legacy DSPModSave file.");
+        return true;
     }
 
     private readonly struct SaveEntry
@@ -590,9 +590,9 @@ internal static class SaveRuntimePatches
 
     [HarmonyFinalizer]
     [HarmonyPatch(typeof(GameSave), nameof(GameSave.LoadCurrentGame))]
-    internal static void FinalizeLoadCurrentGame(object? __state, bool __result, Exception? __exception)
+    internal static void FinalizeLoadCurrentGame(object? __state, ref bool __result, Exception? __exception)
     {
-        SaveRuntime.FinishLoad(__state, __result && __exception == null);
+        SaveRuntime.FinishLoad(__state, ref __result, __exception);
     }
 
     [HarmonyPrefix]
