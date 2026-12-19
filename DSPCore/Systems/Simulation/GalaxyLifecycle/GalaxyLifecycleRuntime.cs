@@ -333,8 +333,23 @@ internal static class GalaxyLifecycleRuntime
         }
     }
 
-    private sealed class SaveHandler : INewGameSystemHandler
+    private sealed class SaveHandler : INewGameSystemHandler, IOptionalSaveHandler
     {
+        public bool HasData
+        {
+            get
+            {
+                lock (SyncRoot)
+                {
+                    if (GalaxySystems.Count != 0 || PendingGalaxy.Count != 0 || PendingStars.Count != 0) return true;
+                    // EnsureGalaxy also creates empty buckets for stars with no systems.
+                    foreach (var systems in StarSystemsByStar.Values)
+                        if (systems.Count != 0) return true;
+                    return false;
+                }
+            }
+        }
+
         public void Export(BinaryWriter writer)
         {
             List<(int OwnerId, string SystemId, byte[] Data)> galaxyRecords;

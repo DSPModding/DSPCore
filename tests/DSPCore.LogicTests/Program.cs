@@ -122,7 +122,7 @@ internal static partial class Program
         Run("Legacy plugin takeover policy validation", LegacyPluginTakeoverPolicyValidation);
         Run("Registered proto preload and post-load diagnostics", RegisteredProtoPreloadAndPostLoadDiagnostics);
         Run("Model clone deep copies arrays and rebuilds modelArray", ModelCloneDeepCopiesArraysAndRebuildsModelArray);
-        Run("Entity and planet pending save preserved on export", EntityAndPlanetPendingStatePreservedOnExport);
+        Run("Unloaded lifecycle records survive sidecar saves", LifecycleSidecarRecords);
         Run("Recipe type cross-planet resolution via signPool", RecipeTypeCrossPlanetResolutionViaSignPool);
         Run("Sparse entity lookup without EntityData bloat", SparseEntityLookupWithoutEntityDataBloat);
         Run("Hot-path caches and batch proto scaling", HotPathCachesAndBatchProtoScaling);
@@ -137,6 +137,8 @@ internal static partial class Program
         Run("New game reset precedes author callbacks", NewGameReset);
         Run("Early birth factory survives new game", BirthFactory);
         Run("Save rotation and atomic file replacement", SaveFileRecovery);
+        Run("BuildBar optional save and legacy fallback", BuildBarOptionalSave);
+        Run("Optional built-in saves and third-party empty blocks", OptionalSidecarBlocks);
         Run("Global save retention across missing and failing handlers", GlobalSaveRetention);
         Run("Auto save recursive schemas and invalid block lengths", SaveSchemaValidation);
         Run("Pending components and game teardown", SessionCleanup);
@@ -1206,83 +1208,64 @@ internal static partial class Program
         True(LDB.models.modelArray.Length > 205 && ReferenceEquals(clone, LDB.models.modelArray[205]), "LDB.models.modelArray rebuilt with cloned model");
     }
 
-    private static void EntityAndPlanetPendingStatePreservedOnExport()
+    private static void LifecycleSidecarRecords()
     {
+        Directory.CreateDirectory(GameConfig.gameSaveFolder);
         EntityLifecycleRuntime.Initialize();
         PlanetLifecycleRuntime.Initialize();
-        var entityHandler = (ICoreSaveHandler)Activator.CreateInstance(typeof(EntityLifecycleRuntime).GetNestedType("SaveHandler", BindingFlags.NonPublic)!)!;
-        var planetHandler = (ICoreSaveHandler)Activator.CreateInstance(typeof(PlanetLifecycleRuntime).GetNestedType("SaveHandler", BindingFlags.NonPublic)!)!;
-
-        byte[] initialEntitySave;
-        using (var ms = new MemoryStream())
+        GalaxyLifecycleRuntime.Initialize();
+        var handlers = DspCore.Saves.GetAll().ToDictionary(r => r.ModGuid, r => r.Handler);
+        void RoundTrip(string id, Action<BinaryWriter> write)
         {
-            using (var writer = new BinaryWriter(ms, Encoding.UTF8, true))
+            var handler = handlers[id];
+            var bytes = NamedSaveBuild(write);
+            using (var reader = new BinaryReader(new MemoryStream(bytes))) handler.Import(reader);
+            SequenceEqual(bytes, NamedSaveBuild(handler.Export), id + " pending record bytes");
+            SaveRuntime.OnSave("pending");
+            handler.IntoOtherSave();
+            True(SaveRuntime.OnPreLoad("pending"), id + " reload");
+            SaveRuntime.OnPostLoad();
+            SequenceEqual(bytes, NamedSaveBuild(handler.Export), id + " survives sidecar filtering");
+            handler.IntoOtherSave();
+        }
+
+        RoundTrip("DSPCore.EntityLifecycle", w =>
+        {
+            w.Write(1); w.Write(1); w.Write(701); w.Write(12); w.Write("mod.unloaded.comp");
+            w.Write(4); w.Write(new byte[] { 1, 2, 3, 4 });
+        });
+        RoundTrip("DSPCore.PlanetLifecycle", w =>
+        {
+            w.Write(1); w.Write(1); w.Write(702); w.Write("mod.unloaded.sys");
+            w.Write(3); w.Write(new byte[] { 7, 8, 9 });
+        });
+        foreach (var star in new[] { false, true })
+        {
+            RoundTrip("DSPCore.GalaxyLifecycle", w =>
             {
-                writer.Write(1);
-                writer.Write(1);
-                writer.Write(701);
-                writer.Write(12);
-                writer.Write("mod.unloaded.comp");
-                writer.Write(4);
-                writer.Write(new byte[] { 1, 2, 3, 4 });
-            }
-
-            initialEntitySave = ms.ToArray();
+                w.Write(1);
+                if (star) w.Write(0); // No galaxy records.
+                w.Write(1); w.Write(star ? 7 : 0); w.Write("mod.unloaded.world");
+                w.Write(4); w.Write(42);
+                if (!star) w.Write(0); // No star records.
+            });
         }
 
-        using (var ms = new MemoryStream(initialEntitySave))
-        using (var reader = new BinaryReader(ms, Encoding.UTF8))
-        {
-            entityHandler.Import(reader);
-        }
-
-        byte[] reexportedEntitySave;
-        using (var ms = new MemoryStream())
-        {
-            using (var writer = new BinaryWriter(ms, Encoding.UTF8, true))
-            {
-                entityHandler.Export(writer);
-            }
-
-            reexportedEntitySave = ms.ToArray();
-        }
-
-        SequenceEqual(initialEntitySave, reexportedEntitySave, "unloaded planet pending entity component bytes survive re-export");
-
-        byte[] initialPlanetSave;
-        using (var ms = new MemoryStream())
-        {
-            using (var writer = new BinaryWriter(ms, Encoding.UTF8, true))
-            {
-                writer.Write(1);
-                writer.Write(1);
-                writer.Write(702);
-                writer.Write("mod.unloaded.sys");
-                writer.Write(3);
-                writer.Write(new byte[] { 7, 8, 9 });
-            }
-
-            initialPlanetSave = ms.ToArray();
-        }
-
-        using (var ms = new MemoryStream(initialPlanetSave))
-        using (var reader = new BinaryReader(ms, Encoding.UTF8))
-        {
-            planetHandler.Import(reader);
-        }
-
-        byte[] reexportedPlanetSave;
-        using (var ms = new MemoryStream())
-        {
-            using (var writer = new BinaryWriter(ms, Encoding.UTF8, true))
-            {
-                planetHandler.Export(writer);
-            }
-
-            reexportedPlanetSave = ms.ToArray();
-        }
-
-        SequenceEqual(initialPlanetSave, reexportedPlanetSave, "unloaded planet pending planet system bytes survive re-export");
+        var factory = CreateFactory(701, 12, 1001, 2001);
+        Components.Register(new ComponentDescriptor("comp", "mod.a", (_, _, _, _) => new TestComponent(), itemId: 1001));
+        EntityLifecycleRuntime.AttachComponents(factory, 12, new PrefabDesc { modelIndex = 2001 }, 0);
+        PlanetSystems.Register<TestPlanetSystem>("planet", "mod.b");
+        PlanetLifecycleRuntime.EnsureFactory(factory);
+        GalaxySystems.RegisterStar<TestStarSystem>("star", "mod.c");
+        GalaxyLifecycleRuntime.EnsureGalaxy(new GalaxyData { stars = [new StarData { id = 7 }] });
+        SaveRuntime.OnSave("live");
+        var path = Path.ChangeExtension(GameSave.SavePath("live"), ".dspcore");
+        Equal(3, BitConverter.ToInt32(File.ReadAllBytes(path), 8), "live records count even with empty payloads or only star systems");
+        EntityLifecycleRuntime.RemoveComponents(factory, 12);
+        PlanetLifecycleRuntime.ClearAllState();
+        GalaxyLifecycleRuntime.ClearAllState();
+        SaveRuntime.OnSave("live");
+        False(File.Exists(path), "empty former entity buckets are not data");
     }
 
     private static void RecipeTypeCrossPlanetResolutionViaSignPool()

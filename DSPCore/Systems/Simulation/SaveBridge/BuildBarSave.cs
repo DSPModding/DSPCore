@@ -1,5 +1,8 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using BepInEx;
 
 namespace DSPCore;
 
@@ -40,5 +43,87 @@ internal static class BuildBarSave
         var map = ProtoIdLoadContext.Current;
         DspCore.BuildBar.ClearPlayerOverrides();
         foreach (var pair in overrides) DspCore.BuildBar.SetPlayerOverride(pair.Key, map?.MapItem(pair.Value) ?? pair.Value);
+    }
+}
+
+internal sealed class BuildBarSaveHandler : IOptionalSaveHandler
+{
+    private const int RebindBuildBarMaxCategory = 8;
+    private const int RebindBuildBarMaxIndex = 10;
+    private const string RebindBuildBarSection = "BuildBarBinds";
+    private const string RebindBuildBarConfigRelativePath = "RebindBuildBar/CustomBarBind.cfg";
+
+    public bool HasData
+    {
+        get
+        {
+            if (DspCore.BuildBar.HasPlayerOverrides) return true;
+            // An absent block would re-import legacy bindings after the player restored defaults.
+            try { return ReadRebindBuildBarConfig().Any(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                DspCore.Errors.ReportException("DSPCore.BuildBar", ex);
+                return true; // Preserve the reset even if another process temporarily locks the config.
+            }
+        }
+    }
+
+    public void Export(BinaryWriter writer) => BuildBarSave.Write(writer, DspCore.BuildBar.GetPlayerOverrides());
+
+    public void Import(BinaryReader reader)
+    {
+        BuildBarSave.Apply(BuildBarSave.Read(reader));
+        BuildBarRuntime.Apply();
+    }
+
+    public void IntoOtherSave()
+    {
+        if (ProtoIdSaveRuntime.Overrides is { } overrides) BuildBarSave.Apply(overrides);
+        else
+        {
+            DspCore.BuildBar.ClearPlayerOverrides();
+            ImportRebindBuildBarConfig();
+        }
+        BuildBarRuntime.Apply();
+    }
+
+    private static void ImportRebindBuildBarConfig()
+    {
+        var imported = 0;
+        foreach (var binding in ReadRebindBuildBarConfig())
+            if (DspCore.BuildBar.SetPlayerOverride(binding.Slot, binding.ItemId)) imported++;
+        if (imported > 0)
+            DspCore.Logger?.LogInfo($"Imported {imported} RebindBuildBar build bar overrides from {RebindBuildBarConfigRelativePath}.");
+    }
+
+    private static IEnumerable<(BuildBarSlot Slot, int ItemId)> ReadRebindBuildBarConfig()
+    {
+        var path = Path.Combine(Paths.ConfigPath, RebindBuildBarConfigRelativePath);
+        if (!File.Exists(path)) yield break;
+        var inBuildBarSection = false;
+        foreach (var rawLine in File.ReadLines(path))
+        {
+            var line = rawLine.Trim();
+            if (line.Length == 0 || line.StartsWith("#", StringComparison.Ordinal)) continue;
+            if (line.StartsWith("[", StringComparison.Ordinal) && line.EndsWith("]", StringComparison.Ordinal))
+            {
+                var section = line.Substring(1, line.Length - 2);
+                inBuildBarSection = string.Equals(section, RebindBuildBarSection, StringComparison.Ordinal);
+                continue;
+            }
+
+            if (!inBuildBarSection) continue;
+            var separator = line.IndexOf('=');
+            if (separator <= 0) continue;
+            if (!int.TryParse(line.Substring(0, separator).Trim(), out var buildIndex) ||
+                !int.TryParse(line.Substring(separator + 1).Trim(), out var itemId)) continue;
+
+            var category = buildIndex / 100;
+            var index = buildIndex % 100;
+            if (category < 1 || category > RebindBuildBarMaxCategory ||
+                index < 1 || index > RebindBuildBarMaxIndex || itemId < 0) continue;
+
+            yield return (new BuildBarSlot(category, 1, index), itemId);
+        }
     }
 }

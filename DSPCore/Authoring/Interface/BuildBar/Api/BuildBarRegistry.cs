@@ -18,6 +18,8 @@ public sealed class BuildBarRegistry
     private int cachedMaxRow = 1;
     private int version;
 
+    internal bool HasPlayerOverrides => playerOverrides.Count != 0;
+
     internal int Version
     {
         get

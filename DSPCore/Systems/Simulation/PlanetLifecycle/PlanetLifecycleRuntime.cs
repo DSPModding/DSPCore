@@ -450,8 +450,10 @@ internal static class PlanetLifecycleRuntime
         return method != null && method.DeclaringType != typeof(CorePlanetSystem);
     }
 
-    private sealed class SaveHandler : INewGameSystemHandler
+    private sealed class SaveHandler : INewGameSystemHandler, IOptionalSaveHandler
     {
+        public bool HasData => Volatile.Read(ref totalSystemCount) != 0 || !PendingByPlanet.IsEmpty;
+
         public void Export(BinaryWriter writer)
         {
             var records = new List<(int PlanetId, string SystemId, byte[] Data)>();

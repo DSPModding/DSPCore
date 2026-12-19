@@ -89,7 +89,8 @@ Saves.Register("com.example.my-mod", handler, CoreLoadOrder.Postload);
 
 ## 调用后 DSPCore 会怎么处理
 
-- 保存成功后，DSPCore 会写入同名 `.dspcore` 文件，文件内按注册的 `modGuid` 保存每个处理器的数据区间。
+- 原版保存成功后，DSPCore 按当前注册的 `modGuid` 重建同名 `.dspcore`，不从被覆盖的旧文件合并未注册模组的独立块。模组成功导出零字节也算有效块，读档时调用 `Import` 而非 `IntoOtherSave`。
+- 内置处理器没有数据时省略对应块。未加载工厂的组件、星球系统及尚未匹配的银河和恒星系统记录仍会保存。若没有任何块，DSPCore 不创建侧车，并清除同名旧侧车，自动存档临时槽也遵循此规则。
 - 全局保存使用 `DSPCore/GlobalSaves.dspcore`，按 `modGuid` 保存每个全局处理器的数据块；DSPCore 不提供读取或展示二进制内容的玩家 UI。
 - 读档前会打开 `.dspcore` 文件并读取 header，然后按 `CoreLoadOrder` 调用对应处理器的 `Import`。
 - 如果当前存档没有该模组的数据，DSPCore 会调用该处理器的 `IntoOtherSave()`。

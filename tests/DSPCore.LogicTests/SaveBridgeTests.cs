@@ -107,12 +107,117 @@ internal static partial class Program
         Equal("new", File.ReadAllText(Slot(GameSave.AutoSave0)), "latest autosave");
         Equal("first", File.ReadAllText(Slot(GameSave.AutoSave1)), "previous autosave");
         False(File.Exists(Slot(GameSave.AutoSave3)), "missing predecessor clears stale sidecar");
+
+        SaveRuntimePatches.SaveCurrentGame(false, "old");
+        Equal((byte)9, File.ReadAllBytes(path).Single(), "failed vanilla overwrite leaves the old sidecar untouched");
+        SaveRuntimePatches.SaveCurrentGame(true, "old");
+        File.WriteAllText(Slot(GameSave.AutoSaveTmp), "stale");
+        SaveRuntimePatches.SaveCurrentGame(false, GameSave.AutoSaveTmp);
+        SaveRuntimePatches.AutoSave(false);
+        Equal("stale", File.ReadAllText(Slot(GameSave.AutoSaveTmp)), "failed autosave preserves temporary slot");
+        Equal("new", File.ReadAllText(Slot(GameSave.AutoSave0)), "failed autosave never rotates");
+        SaveRuntimePatches.SaveCurrentGame(true, GameSave.AutoSaveTmp);
+        SaveRuntimePatches.AutoSave(true);
+        False(File.Exists(path) || File.Exists(Slot(GameSave.AutoSave0)), "empty saves discard old manual and temporary sidecars");
+        Equal("new", File.ReadAllText(Slot(GameSave.AutoSave1)), "non-empty autosave still shifts down");
         File.WriteAllText(Slot(GameSave.AutoSave3), "locked");
         using (File.Open(Slot(GameSave.AutoSave3), FileMode.Open, FileAccess.Read, FileShare.None))
         {
             SaveRuntime.OnAutoSave();
             True(DspCore.Errors.Reports.Any(error => error is IOException), "rotation I/O error is isolated");
         }
+    }
+
+    private static void OptionalSidecarBlocks()
+    {
+        Directory.CreateDirectory(GameConfig.gameSaveFolder);
+        var path = Path.ChangeExtension(GameSave.SavePath("slot"), ".dspcore");
+        StableProtoIdRuntime.Initialize();
+        EntityLifecycleRuntime.Initialize();
+        PlanetLifecycleRuntime.Initialize();
+        GalaxyLifecycleRuntime.Initialize();
+        var delivery = new MultiplayerInventoryRuntime.PendingDeliverySaveHandler();
+        Saves.Register("DSPCore.PendingPlayerDeliveries", delivery);
+        Saves.Register("DSPCore.BuildBar", new BuildBarSaveHandler());
+        GalaxyLifecycleRuntime.EnsureGalaxy(new GalaxyData { stars = [new StarData { id = 1 }] });
+        StableProtoIdRuntime.ResolveForRegistration(ProtoKind.Item, "mod.a", ProtoStableId.Of("pending", 9031), 0, []);
+        SaveRuntime.OnSave("slot");
+        False(File.Exists(path), "inactive IDs and empty star buckets must not create a sidecar");
+
+        var exports = 0;
+        long imported = -1;
+        var resets = 0;
+        Saves.Register("mod.a", _ => exports++, r => imported = r.BaseStream.Length, () => resets++);
+        var neighbor = new CounterHandler { Value = 31 };
+        Saves.Register("mod.b", neighbor);
+        SaveRuntime.OnSave("slot");
+        Equal(1, exports, "zero-byte exporter runs once");
+        Equal(2, BitConverter.ToInt32(File.ReadAllBytes(path), 8), "only third-party handlers occupy directory slots");
+        neighbor.Value = 0;
+        True(SaveRuntime.OnPreLoad("slot"), "empty payload accepted");
+        SaveRuntime.OnPostLoad();
+        Equal(0L, imported, "successful empty export gets an import, not a reset");
+        Equal(0, resets, "no missing-block fallback");
+        Equal(31, neighbor.Value, "neighbor still imports");
+        DspCore.Saves.Remove("mod.a");
+        DspCore.Saves.Remove("mod.b");
+        SaveRuntime.OnSave("slot");
+        False(File.Exists(path), "overwrites do not revive old registrations");
+
+        var queued = NamedSaveBuild(w =>
+        {
+            w.Write(1); w.Write(1); w.Write("player"); w.Write(1101); w.Write(30); w.Write(12);
+        });
+        using (var reader = new BinaryReader(new MemoryStream(queued))) delivery.Import(reader);
+        SaveRuntime.OnSave(GameSave.AutoSaveTmp);
+        SaveRuntime.OnAutoSave();
+        delivery.IntoOtherSave();
+        SaveRuntime.OnSave(GameSave.AutoSaveTmp);
+        SaveRuntime.OnAutoSave();
+        False(File.Exists(Path.ChangeExtension(GameSave.SavePath(GameSave.AutoSave0), ".dspcore")), "drained queue leaves newest slot empty");
+        True(SaveRuntime.OnPreLoad(GameSave.AutoSave1), "previous autosave loads");
+        SaveRuntime.OnPostLoad();
+        SequenceEqual(queued, NamedSaveBuild(delivery.Export), "rotated delivery retains key, item, count and spray");
+        delivery.IntoOtherSave();
+    }
+
+    private static void BuildBarOptionalSave()
+    {
+        Saves.Register("DSPCore.BuildBar", new BuildBarSaveHandler());
+        var dir = Directory.CreateDirectory(Path.Combine(GameConfig.gameSaveFolder, "RebindBuildBar"));
+        var config = Path.Combine(dir.FullName, "CustomBarBind.cfg");
+        var path = Path.ChangeExtension(GameSave.SavePath("slot"), ".dspcore");
+        var slot = new BuildBarSlot(1, 1, 1);
+        void Load()
+        {
+            True(SaveRuntime.OnPreLoad("slot"), "BuildBar slot loads");
+            SaveRuntime.OnPostLoad();
+        }
+
+        File.WriteAllText(config, "[BuildBarBinds]\n101 = 1001");
+        Load();
+        Equal(1001, DspCore.BuildBar.GetPlayerOverrides()[slot], "missing block imports legacy binding");
+        True(BuildBar.ClearPlayerOverride(slot), "player returns to default");
+        SaveRuntime.OnSave("slot");
+        Load();
+        Equal(0, DspCore.BuildBar.GetPlayerOverrides().Count, "valid empty block prevents legacy resurrection");
+        var neighbor = new CounterHandler { Value = 17 };
+        Saves.Register("mod.neighbor", neighbor);
+        using (File.Open(config, FileMode.Open, FileAccess.Read, FileShare.None)) SaveRuntime.OnSave("slot");
+        neighbor.Value = 0;
+        Load();
+        Equal(17, neighbor.Value, "locked legacy configuration cannot prevent neighbor saves");
+        Equal(0, DspCore.BuildBar.GetPlayerOverrides().Count, "locked config cannot undo reset");
+        DspCore.Saves.Remove("mod.neighbor");
+        File.WriteAllText(config, "[other]\n101 = 1001\n[BuildBarBinds]\n100 = 1001\n101 = -1");
+        True(BuildBar.SetPlayerOverride(slot, 0), "player explicitly empties slot");
+        SaveRuntime.OnSave("slot");
+        DspCore.BuildBar.ClearPlayerOverrides();
+        Load();
+        Equal(0, DspCore.BuildBar.GetPlayerOverrides()[slot], "zero is an override even without legacy bindings");
+        BuildBar.ClearPlayerOverride(slot);
+        SaveRuntime.OnSave("slot");
+        False(File.Exists(path), "invalid or unrelated config does not force an empty sidecar");
     }
 
     private static void GlobalSaveRetention()

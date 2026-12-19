@@ -89,7 +89,8 @@ If the same `modGuid` registers more than once, the later registration replaces 
 
 ## What DSPCore Does After The Call
 
-- After a successful save, DSPCore writes a matching `.dspcore` file and stores each handler's data range by registered `modGuid`.
+- After a successful vanilla save, DSPCore rebuilds the matching `.dspcore` from currently registered `modGuid` entries. It does not copy unregistered mods' standalone blocks from the overwritten file. A successful zero-byte export is a valid block and calls `Import` rather than `IntoOtherSave` on load.
+- Built-in handlers omit empty blocks. Pending components and planet systems for unloaded factories and unmatched galaxy and star records are still saved. If no blocks remain, DSPCore creates no sidecar and removes any old one for that slot, including the temporary autosave slot.
 - Global saves use `DSPCore/GlobalSaves.dspcore` and store one data block per registered global handler `modGuid`; DSPCore does not show those blocks in a player-facing window.
 - Before loading a save, DSPCore opens the `.dspcore` file and reads its header, then calls `Import` by `CoreLoadOrder`.
 - If the current save has no data for a registered mod, DSPCore calls that handler's `IntoOtherSave()`.

@@ -61,16 +61,13 @@ internal static class SaveRuntime
 
     public static void OnSave(string saveName)
     {
-        var registrations = OrderedRegistrations().Where(r => r.Handler is not IOptionalSaveHandler optional || optional.HasData).ToArray();
-        if (registrations.Length == 0)
-        {
-            return;
-        }
-
-        var path = GetSavePath(saveName);
         try
         {
-            WriteAtomically(path, stream => WriteSidecar(stream, registrations));
+            var registrations = OrderedRegistrations().Where(r => r.Handler is not IOptionalSaveHandler optional || optional.HasData).ToArray();
+            var path = GetSavePath(saveName);
+            // Vanilla has replaced this slot, including AutoSaveTmp. Never pair it with the previous sidecar.
+            if (registrations.Length == 0) File.Delete(path);
+            else WriteAtomically(path, stream => WriteSidecar(stream, registrations));
         }
         catch (Exception ex)
         {
@@ -548,7 +545,7 @@ internal static class SaveRuntimePatches
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(GameSave), nameof(GameSave.SaveCurrentGame))]
-    private static void SaveCurrentGame(bool __result, string saveName)
+    internal static void SaveCurrentGame(bool __result, string saveName)
     {
         if (__result)
         {
@@ -558,7 +555,7 @@ internal static class SaveRuntimePatches
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(GameSave), nameof(GameSave.AutoSave))]
-    private static void AutoSave(bool __result)
+    internal static void AutoSave(bool __result)
     {
         if (__result)
         {

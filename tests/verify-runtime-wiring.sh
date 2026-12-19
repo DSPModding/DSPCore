@@ -149,7 +149,7 @@ require "RefreshExtendedRows(__instance);" "$buildbar" "BuildBar row > 1 UI butt
 require "[HarmonyPatch(typeof(UIBuildMenu), nameof(UIBuildMenu.StaticLoad))]" "$buildbar" "BuildBar must patch vanilla static loading."
 require "[HarmonyPatch(typeof(UIBuildMenu), \"_OnOpen\")]" "$buildbar" "BuildBar must patch menu open."
 require "[HarmonyPatch(typeof(UIBuildMenu), \"_OnUpdate\")]" "$buildbar" "BuildBar must patch menu update."
-require "ImportRebindBuildBarConfig();" "$buildbar" "BuildBar must keep the one-time RebindBuildBar import path."
+require "ImportRebindBuildBarConfig();" "DSPCore/Systems/Simulation/SaveBridge/BuildBarSave.cs" "BuildBar must keep the one-time RebindBuildBar import path."
 if [[ -e "$repo_root/DSPCore/Systems/Interface/QuickBarProjection/BuildBarOverrideWindow.cs" ]]; then
     echo "BuildBar must not keep the old self-owned override editor window." >&2
     exit 1

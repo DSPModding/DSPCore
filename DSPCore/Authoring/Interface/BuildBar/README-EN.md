@@ -84,6 +84,7 @@ Overrides take precedence over author defaults and are saved through DSPCore's `
 - Runtime reads effective bindings after applying player overrides on top of author defaults; player overrides are imported and exported with DSPCore saves.
 - After a player changes a slot through build-bar hotkeys, DSPCore immediately refreshes the current build bar projection.
 - If the current save has no DSPCore BuildBar data yet, DSPCore reads RebindBuildBar's `RebindBuildBar/CustomBarBind.cfg` and imports `[BuildBarBinds]` entries as vanilla row-1 player overrides.
+- DSPCore normally omits the BuildBar block when there are no player overrides. If the legacy config still contains valid bindings, DSPCore writes an empty block so restoring defaults does not bring those bindings back on reload. An explicit `0` clears a slot and is always saved as an override.
 
 ## Migration Note
 

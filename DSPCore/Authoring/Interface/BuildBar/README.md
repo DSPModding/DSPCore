@@ -84,6 +84,7 @@ BuildBar.ClearPlayerOverride(new BuildBarSlot(3, 2, 5));
 - 运行时读取作者默认绑定叠加玩家覆盖后的有效绑定；玩家覆盖会随 DSPCore 存档导入和导出。
 - 玩家通过建造栏热键交互改动槽位后，DSPCore 会立即刷新当前建造栏投射。
 - 如果当前存档还没有 DSPCore BuildBar 数据，DSPCore 会读取 RebindBuildBar 的 `RebindBuildBar/CustomBarBind.cfg`，把 `[BuildBarBinds]` 中的原版第 1 行配置导入玩家覆盖层。
+- 没有玩家覆盖时通常省略建造栏块。若旧配置仍有可导入的绑定，DSPCore 会保存空块，避免玩家恢复默认后旧绑定在下次读档时重新出现。显式清空槽位的 `0` 是有效覆盖，不会被省略。
 
 ## 迁移说明
 

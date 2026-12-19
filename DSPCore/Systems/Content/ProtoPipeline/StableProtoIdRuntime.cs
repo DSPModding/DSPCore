@@ -271,8 +271,10 @@ internal static class StableProtoIdRuntime
         }
     }
 
-    private sealed class StableProtoIdSaveHandler : ICoreSaveHandler
+    private sealed class StableProtoIdSaveHandler : IOptionalSaveHandler
     {
+        public bool HasData { get { lock (SyncRoot) return Active.Count != 0; } }
+
         public void Export(BinaryWriter writer)
         {
             writer.Write(2);

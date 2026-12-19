@@ -565,8 +565,10 @@ internal static class EntityLifecycleRuntime
         return method != null && method.DeclaringType != typeof(CoreFactoryComponent);
     }
 
-    private sealed class SaveHandler : ICoreSaveHandler
+    private sealed class SaveHandler : IOptionalSaveHandler
     {
+        public bool HasData => Volatile.Read(ref totalComponentCount) != 0 || hasPending;
+
         public void Export(BinaryWriter writer)
         {
             var records = new List<(int PlanetId, int EntityId, string ComponentId, byte[] Data)>();

@@ -834,8 +834,10 @@ internal static class MultiplayerInventoryRuntime
         }
     }
 
-    private sealed class PendingDeliverySaveHandler : ICoreSaveHandler
+    internal sealed class PendingDeliverySaveHandler : IOptionalSaveHandler
     {
+        public bool HasData => GetPendingOfflineDeliveryCount() != 0;
+
         public void Export(BinaryWriter writer)
         {
             (string DeliveryKey, int ItemId, int Count, int Inc)[] snapshot;
