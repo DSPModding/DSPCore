@@ -41,7 +41,7 @@ techProto
 
 ## 前置条件覆盖与节点 UI 装饰
 
-- `tech.PrerequisiteWhen(history => ...)`：按需覆盖 `UITechNode.HasPrerequisite` 与 `DeterminePrerequisiteSuffice`（仅在有模组声明时懒安装补丁）。
+- `tech.PrerequisiteWhen(history => ...)`：返回 `false` 时，科技节点的研究和元数据购买按钮按前置条件未满足处理。自定义科技沿用原版布局，不显示原版专属的元数据产量面板。该条件只作用于节点 UI。
 - `tech.OnNodeRefresh(node => ...)` 与 `Techs.OnNodeRefresh(node => ...)`：在 `UITechNode.UpdateInfoDynamic`、切换科技页和解锁科技后回调，方便模组装饰图标/文本/颜色而无需手写 Harmony 补丁（同样懒安装）。
 
 ## 自定义科技解锁效果

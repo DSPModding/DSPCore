@@ -75,6 +75,9 @@ internal static partial class Program
         Equal(2047, data.AddBuildingModel(target, 2047, "prefab", []).ID, "maximum valid model");
         Equal(11999, data.AddRecipe(11999, ERecipeType.Assemble, 60, [1], [1], [2], [1], "", 0, "x").ID, "maximum recipe");
         True(data.AddTech(11999, "x", "", "", "", [], [6001], [1], 1, [], default).IsLabTech, "matrix cost selects lab");
+        Matrices.Register("mod", 8801, 0);
+        True(data.AddTech(11998, "x", "", "", "", [], [8801], [1], 1, [], default).IsLabTech, "matrix before lab projection");
+        Matrices.ResetForTests();
     }
 
     private static void CargoColorProjection()

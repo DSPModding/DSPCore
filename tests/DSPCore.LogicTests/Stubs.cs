@@ -962,6 +962,7 @@ public sealed class UITechNode
 {
     public TechProto techProto = new();
     public bool active;
+    public void UpdateInfoDynamic(bool forceReset) { }
     public bool DetermineTechVisible() => !techProto.IsHiddenTech;
     public void _Open() => active = true;
     public void _Close() => active = false;

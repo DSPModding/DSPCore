@@ -33,7 +33,7 @@ public static class TechProtoAuthoringExtensions
     }
 
     /// <summary>
-    /// 自定义该科技节点的前置条件满足判定（覆盖 UITechNode.HasPrerequisite 与 DeterminePrerequisiteSuffice）。
+    /// 自定义科技节点按钮的前置条件满足判定。
     /// Overrides prerequisite satisfaction checks for this tech node on UITechNode.
     /// </summary>
     public static TechProto PrerequisiteWhen(this TechProto tech, Func<GameHistoryData, bool> predicate)

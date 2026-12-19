@@ -73,7 +73,8 @@ public static class FixedProtoExtensions
         return data.RegisterTech(new TechProto
         {
             ID = id, Name = name, Desc = description, Conclusion = conclusion, IconPath = iconPath,
-            Published = true, IsLabTech = Array.Exists(items, item => Array.IndexOf(LabComponent.matrixIds, item) >= 0),
+            Published = true, IsLabTech = Array.Exists(items, item => Matrices.TryGetIndex(item, out _) ||
+                (LabComponent.matrixIds != null && Array.IndexOf(LabComponent.matrixIds, item) >= 0)),
             PreTechs = prerequisites, Items = items, ItemPoints = points, HashNeeded = hashes,
             UnlockRecipes = recipes, Position = position, PreTechsImplicit = [], PreItem = [],
             UnlockFunctions = [], UnlockValues = [], AddItems = [], AddItemCounts = [],

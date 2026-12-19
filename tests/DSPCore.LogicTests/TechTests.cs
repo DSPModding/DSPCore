@@ -118,6 +118,15 @@ internal static partial class Program
         True(TechVisibilityPatch.Prefix(node, ref result), "failed predicate falls back");
         True(TechVisibilityPatch.Prefix(node, ref result), "failed predicate disabled");
         Equal(1, DspCore.Errors.Reports.Count, "reported once");
+
+        node.techProto.PrerequisiteWhen(_ => false);
+        True(TechPrerequisitePatch.HasRequirement(false, node), "unmet requirement must not skip the check");
+        int hits = 0;
+        node.techProto.OnNodeRefresh(_ => Techs.OnNodeRefresh(_ => hits++));
+        TechPageRuntime.NotifyNodeRefresh(node);
+        Equal(0, hits, "new callbacks start next refresh");
+        TechPageRuntime.NotifyNodeRefresh(node);
+        Equal(1, hits, "previous registration runs once");
     }
 
     private static void TechRequirements()

@@ -56,10 +56,10 @@ internal static class TechPageRuntime
         Predicates[tech] = predicate;
     }
 
-    internal static bool TryGetVisibility(TechProto tech, out bool visible)
+    internal static bool TryGetVisibility(TechProto? tech, out bool visible)
     {
         visible = false;
-        if (!Predicates.TryGetValue(tech, out var predicate)) return false;
+        if (tech == null || !Predicates.TryGetValue(tech, out var predicate)) return false;
         var history = GameMain.history;
         if (history == null) return false;
         try
@@ -70,7 +70,8 @@ internal static class TechPageRuntime
         catch (Exception ex)
         {
             // 避免故障谓词在每帧重复抛错，恢复该节点的原版判断。
-            Predicates.Remove(tech);
+            if (Predicates.TryGetValue(tech, out var current) && ReferenceEquals(current, predicate))
+                Predicates.Remove(tech);
             DspCore.Errors.ReportException("DSPCore.TechPageRuntime", ex, new ErrorDiagnosticContext(ProtoId: tech.ID));
             return false;
         }
@@ -102,6 +103,9 @@ internal static class TechPageRuntime
         PrerequisiteOverrides[tech] = predicate;
     }
 
+    internal static bool HasPrerequisiteOverride(TechProto? tech) =>
+        tech != null && GameMain.history != null && PrerequisiteOverrides.ContainsKey(tech);
+
     internal static bool TryGetPrerequisiteSuffice(TechProto? tech, out bool suffices)
     {
         suffices = false;
@@ -115,7 +119,8 @@ internal static class TechPageRuntime
         }
         catch (Exception ex)
         {
-            PrerequisiteOverrides.Remove(tech);
+            if (PrerequisiteOverrides.TryGetValue(tech, out var current) && ReferenceEquals(current, predicate))
+                PrerequisiteOverrides.Remove(tech);
             DspCore.Errors.ReportException("DSPCore.TechPageRuntime", ex, new ErrorDiagnosticContext(ProtoId: tech.ID));
             return false;
         }
@@ -149,16 +154,18 @@ internal static class TechPageRuntime
     internal static void NotifyNodeRefresh(UITechNode? node)
     {
         if (node == null) return;
-        if (node.techProto != null && NodeRefreshByTech.TryGetValue(node.techProto, out var list))
+        var tech = node.techProto;
+        int globalCount = GlobalNodeRefresh.Count;
+        if (tech != null && NodeRefreshByTech.TryGetValue(tech, out var list))
         {
-            for (int i = 0; i < list.Count; i++)
+            for (int i = 0, count = list.Count; i < count; i++)
             {
                 try { list[i](node); }
-                catch (Exception ex) { DspCore.Errors.ReportException("DSPCore.TechPageRuntime", ex, new ErrorDiagnosticContext(ProtoId: node.techProto.ID)); }
+                catch (Exception ex) { DspCore.Errors.ReportException("DSPCore.TechPageRuntime", ex, new ErrorDiagnosticContext(ProtoId: tech.ID)); }
             }
         }
 
-        for (int i = 0; i < GlobalNodeRefresh.Count; i++)
+        for (int i = 0; i < globalCount; i++)
         {
             try { GlobalNodeRefresh[i](node); }
             catch (Exception ex) { DspCore.Errors.ReportException("DSPCore.TechPageRuntime", ex); }

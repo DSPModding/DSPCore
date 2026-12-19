@@ -41,7 +41,7 @@ The active page checks visibility every frame. Keep the callback cheap and avoid
 
 ## Prerequisite Overrides And Node UI Decoration
 
-- `tech.PrerequisiteWhen(history => ...)`: lazily overrides `UITechNode.HasPrerequisite` and `DeterminePrerequisiteSuffice`.
+- `tech.PrerequisiteWhen(history => ...)`: return `false` to mark the requirement as unmet for the node’s research and metadata purchase buttons. Custom techs do not show the vanilla metadata production panel. This check affects the node UI only.
 - `tech.OnNodeRefresh(node => ...)` and `Techs.OnNodeRefresh(node => ...)`: lazily hooks `UITechNode.UpdateInfoDynamic`, `UITechTree.OnPageChanged`, and `UITechTree.OnTechUnlocked` so mods can decorate tech tree nodes without writing Harmony patches.
 
 ## Custom tech unlock effects

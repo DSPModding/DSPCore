@@ -84,8 +84,28 @@ internal static class TechVisibilityPatch
 
 internal static class TechPrerequisitePatch
 {
+    // 仅扩展按钮判定。缩放时的原版条件面板按科技等级索引元数据数组，只适用于 2701..2706。
+    [HarmonyTranspiler]
+    [HarmonyPatch(typeof(UITechNode), nameof(UITechNode.UpdateInfoDynamic))]
+    private static IEnumerable<CodeInstruction> IncludeCustomRequirement(IEnumerable<CodeInstruction> instructions)
+    {
+        var has = AccessTools.Method(typeof(UITechNode), "HasPrerequisite");
+        int matched = 0;
+        foreach (var instruction in instructions)
+        {
+            yield return instruction;
+            if ((instruction.opcode != OpCodes.Call && instruction.opcode != OpCodes.Callvirt) || !Equals(instruction.operand, has)) continue;
+            matched++;
+            yield return new CodeInstruction(OpCodes.Ldarg_0);
+            yield return new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(TechPrerequisitePatch), nameof(HasRequirement)));
+        }
+        if (matched != 1) throw new InvalidOperationException($"HasPrerequisite matched {matched}, expected 1.");
+    }
+
+    internal static bool HasRequirement(bool vanilla, UITechNode node) =>
+        vanilla || TechPageRuntime.HasPrerequisiteOverride(node.techProto);
+
     [HarmonyPrefix]
-    [HarmonyPatch(typeof(UITechNode), "HasPrerequisite")]
     [HarmonyPatch(typeof(UITechNode), "DeterminePrerequisiteSuffice")]
     private static bool OverridePrerequisite(UITechNode __instance, ref bool __result)
     {
@@ -102,7 +122,7 @@ internal static class TechPrerequisitePatch
 internal static class TechNodeRefreshPatch
 {
     [HarmonyPostfix]
-    [HarmonyPatch(typeof(UITechNode), "UpdateInfoDynamic")]
+    [HarmonyPatch(typeof(UITechNode), nameof(UITechNode.UpdateInfoDynamic))]
     private static void OnNodeUpdated(UITechNode __instance)
     {
         TechPageRuntime.NotifyNodeRefresh(__instance);
