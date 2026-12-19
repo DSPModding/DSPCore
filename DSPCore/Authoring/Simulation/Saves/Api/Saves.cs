@@ -110,7 +110,6 @@ public static class Saves
         where TState : class
     {
         DspCore.GlobalSaves.Register(modGuid, new AutoSaveHandler<TState>(modGuid, state, version, migrate, initialize), CoreLoadOrder.Postload);
-        GlobalSaveRuntime.BindIfReady(modGuid);
         return state;
     }
 
@@ -150,7 +149,6 @@ public static class Saves
         Action? initialize = null)
     {
         DspCore.GlobalSaves.Register(modGuid, new DelegateSaveHandler(export, import, initialize), CoreLoadOrder.Postload);
-        GlobalSaveRuntime.BindIfReady(modGuid);
     }
 
     /// <summary>
@@ -162,7 +160,6 @@ public static class Saves
     public static void GlobalRegister(string modGuid, ICoreSaveHandler handler)
     {
         DspCore.GlobalSaves.Register(modGuid, handler, CoreLoadOrder.Postload);
-        GlobalSaveRuntime.BindIfReady(modGuid);
     }
 
     /// <summary>

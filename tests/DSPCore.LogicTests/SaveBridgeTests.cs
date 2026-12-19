@@ -117,16 +117,35 @@ internal static partial class Program
     private static void GlobalSaveRetention()
     {
         GlobalSaveRuntime.Initialize();
-        var first = new CounterHandler { Value = 9 };
-        var second = new CounterHandler { Value = 22 };
+        var first = new CounterHandler();
+        var second = new CounterHandler();
         DspCore.GlobalSaves.Register("first", first);
         DspCore.GlobalSaves.Register("second", second);
+        first.Value = 9;
+        second.Value = 22;
+        GlobalSaveRuntime.Save();
+        second.Value = 0;
+        first.AfterImport = () => { first.Value = 14; Saves.SaveGlobal(); Saves.SaveGlobal(); };
+        GlobalSaveRuntime.Initialize();
+        Equal(22, second.Value, "saving during first import cannot overwrite second block");
+        first.AfterImport = null;
+        second.Value = -1;
+        GlobalSaveRuntime.Initialize();
+        Equal(22, second.Value, "second block survives disk reload");
+        Equal(14, first.Value, "deferred save actually persisted changes made during import");
+        first.Value = 9;
         GlobalSaveRuntime.Save();
         DspCore.GlobalSaves.Remove("first");
         second.FailExport = true;
         first.Value = second.Value = 0;
         GlobalSaveRuntime.Save();
-        DspCore.GlobalSaves.Register("first", first);
+        int imports = first.Imports;
+        DspCore.GlobalSaves.Register(" first ", first);
+        Equal(9, first.Value, "direct late registration restores stored data immediately");
+        Equal(imports + 1, first.Imports, "direct registration binds once");
+        Saves.GlobalRegister("first", first);
+        Equal(imports + 2, first.Imports, "short registration also binds once");
+        False(DspCore.GlobalSaves.Remove(null!), "null removal is a miss");
         GlobalSaveRuntime.Initialize();
         Equal(9, first.Value, "temporarily missing mod retains last good block");
         Equal(22, second.Value, "failed exporter retains last good block");
@@ -285,6 +304,7 @@ internal static partial class Program
         public int Imports;
         public bool FailExport;
         public bool FailImport;
+        public Action? AfterImport;
 
         public void Export(BinaryWriter writer)
         {
@@ -297,6 +317,7 @@ internal static partial class Program
             Imports++;
             Value = reader.ReadInt32();
             if (FailImport) throw new InvalidOperationException("Import interrupted");
+            AfterImport?.Invoke();
         }
 
         public void IntoOtherSave() => Value = 0;

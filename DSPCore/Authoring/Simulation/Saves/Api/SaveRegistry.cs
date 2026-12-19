@@ -28,6 +28,9 @@ public sealed class SaveRegistry
 
     private readonly Dictionary<string, SaveRegistration> handlers = new(StringComparer.Ordinal);
 
+    internal bool IsCurrent(SaveRegistration registration) =>
+        handlers.TryGetValue(registration.ModGuid, out var current) && ReferenceEquals(current, registration);
+
     /// <summary>
     /// 注册一个存档处理器。
     /// Registers a save handler.
@@ -50,6 +53,7 @@ public sealed class SaveRegistry
             throw new ArgumentException("Mod GUID cannot be empty.", nameof(modGuid));
         }
 
+        modGuid = modGuid.Trim();
         if (ReferenceEquals(this, DspCore.Saves) && System.Text.Encoding.UTF8.GetByteCount(modGuid) > SaveRuntime.MaxModGuidBytes)
         {
             throw new ArgumentException($"Save GUID exceeds {SaveRuntime.MaxModGuidBytes} UTF-8 bytes.", nameof(modGuid));
@@ -71,7 +75,9 @@ public sealed class SaveRegistry
             }
         }
 
-        handlers[modGuid] = new SaveRegistration(modGuid, handler, loadOrder, legacyDspModSaveImport);
+        var registration = new SaveRegistration(modGuid, handler, loadOrder, legacyDspModSaveImport);
+        handlers[modGuid] = registration;
+        if (ReferenceEquals(this, DspCore.GlobalSaves)) GlobalSaveRuntime.BindIfReady(registration);
     }
 
     /// <summary>
@@ -82,7 +88,7 @@ public sealed class SaveRegistry
     /// <returns>存在并移除时返回 true。Returns true when an existing registration was removed.</returns>
     public bool Remove(string modGuid)
     {
-        return handlers.Remove(modGuid);
+        return !string.IsNullOrWhiteSpace(modGuid) && handlers.Remove(modGuid.Trim());
     }
 
     /// <summary>

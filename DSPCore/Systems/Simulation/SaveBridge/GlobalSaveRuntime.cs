@@ -17,35 +17,55 @@ internal static class GlobalSaveRuntime
     private static bool loadFailed;
     private static readonly HashSet<string> FailedImports = new(StringComparer.Ordinal);
 
+    private static int importDepth;
+    private static bool saveRequested;
+    private static bool saving;
+
     public static void Initialize()
     {
-        Load();
-        foreach (var registration in OrderedRegistrations())
+        if (importDepth != 0 || saving) return;
+        importDepth++;
+        try
         {
-            ImportOrInitialize(registration);
-        }
-    }
-
-    public static void BindIfReady(string modGuid)
-    {
-        if (!loaded)
-        {
-            return;
-        }
-
-        foreach (var registration in DspCore.GlobalSaves.GetAll())
-        {
-            if (registration.ModGuid == modGuid)
+            Load();
+            foreach (var registration in OrderedRegistrations())
             {
-                ImportOrInitialize(registration);
-                return;
+                if (DspCore.GlobalSaves.IsCurrent(registration)) ImportOrInitialize(registration);
             }
         }
+        finally { FinishImport(); }
+    }
+
+    internal static void BindIfReady(SaveRegistration registration)
+    {
+        if (!loaded) return;
+        importDepth++;
+        try { ImportOrInitialize(registration); }
+        finally { FinishImport(); }
+    }
+
+    private static void FinishImport()
+    {
+        if (--importDepth != 0 || !saveRequested) return;
+        saveRequested = false;
+        Save();
     }
 
     public static void Save()
     {
-        if (!loaded || loadFailed) return;
+        if (!loaded || loadFailed || saving) return;
+        if (importDepth != 0)
+        {
+            saveRequested = true;
+            return;
+        }
+        saving = true;
+        try { SaveLoadedBlocks(); }
+        finally { saving = false; }
+    }
+
+    private static void SaveLoadedBlocks()
+    {
         var registrations = OrderedRegistrations().ToArray();
         var path = GetPath();
         try
@@ -54,7 +74,7 @@ internal static class GlobalSaveRuntime
             var writtenBlocks = new Dictionary<string, byte[]>(Blocks, StringComparer.Ordinal);
             foreach (var registration in registrations)
             {
-                if (FailedImports.Contains(registration.ModGuid)) continue;
+                if (!DspCore.GlobalSaves.IsCurrent(registration) || FailedImports.Contains(registration.ModGuid)) continue;
                 try
                 {
                     using var buffer = new MemoryStream();
@@ -63,7 +83,7 @@ internal static class GlobalSaveRuntime
                         registration.Handler.Export(blockWriter);
                     }
 
-                    writtenBlocks[registration.ModGuid] = buffer.ToArray();
+                    if (DspCore.GlobalSaves.IsCurrent(registration)) writtenBlocks[registration.ModGuid] = buffer.ToArray();
                 }
                 catch (Exception ex)
                 {
@@ -198,11 +218,11 @@ internal static class GlobalSaveRuntime
             using var stream = new MemoryStream(data);
             using var reader = new BinaryReader(stream, Utf8);
             registration.Handler.Import(reader);
-            FailedImports.Remove(registration.ModGuid);
+            if (DspCore.GlobalSaves.IsCurrent(registration)) FailedImports.Remove(registration.ModGuid);
         }
         catch (Exception ex)
         {
-            FailedImports.Add(registration.ModGuid);
+            if (DspCore.GlobalSaves.IsCurrent(registration)) FailedImports.Add(registration.ModGuid);
             DspCore.Errors.ReportException(registration.ModGuid, ex);
             DspCore.Logger?.LogError($"{registration.ModGuid} global save import failed: {ex}");
             SafeInitialize(registration);

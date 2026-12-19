@@ -63,7 +63,7 @@ Saves.GlobalRegister(
     initialize: () => totalRuns = 0);
 ```
 
-全局数据会在 DSPCore 启动时导入；如果某个模组稍后才注册 global handler，DSPCore 会立刻对该 handler 导入已有数据或调用初始化。插件销毁时会自动保存一次；需要立即落盘时可以调用 `Saves.SaveGlobal()`。GlobalSaves 不提供玩家窗口，查看和排查应通过模组日志、DSPCore 日志或作者 API 完成。
+全局数据会在 DSPCore 启动时导入；如果某个模组稍后才注册 global handler，DSPCore 会立刻对该 handler 导入已有数据或调用初始化。直接调用 `DspCore.GlobalSaves.Register` 也遵守这一规则。插件销毁时会自动保存一次；需要立即落盘时可以调用 `Saves.SaveGlobal()`。导入或初始化回调中的保存请求会合并到整批导入结束后执行，导出期间重复调用会被忽略。GlobalSaves 不提供玩家窗口，查看和排查应通过模组日志、DSPCore 日志或作者 API 完成。
 
 ## 功能：注册存档处理器
 

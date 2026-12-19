@@ -63,7 +63,7 @@ Saves.GlobalRegister(
     initialize: () => totalRuns = 0);
 ```
 
-Global data is imported when DSPCore starts. If a mod registers a global handler later, DSPCore immediately imports existing data for that handler or calls its initializer. DSPCore saves global data once during plugin shutdown; call `Saves.SaveGlobal()` when data must be flushed immediately. GlobalSaves does not provide a player-facing window; inspection and troubleshooting should go through mod logs, DSPCore logs, or author APIs.
+Global data is imported when DSPCore starts. If a mod registers a global handler later, DSPCore immediately imports existing data for that handler or calls its initializer. This also applies to direct `DspCore.GlobalSaves.Register` calls. Save requests during import or initialization are coalesced until all handlers finish. Recursive requests during export are ignored. DSPCore saves global data once during plugin shutdown; call `Saves.SaveGlobal()` when data must be flushed immediately. GlobalSaves does not provide a player-facing window; inspection and troubleshooting should go through mod logs, DSPCore logs, or author APIs.
 
 ## Capability: Register A Save Handler
 
