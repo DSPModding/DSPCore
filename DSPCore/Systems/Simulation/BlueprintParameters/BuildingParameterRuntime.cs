@@ -302,8 +302,9 @@ internal static class BuildingParameterRuntimePatches
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.CanPasteToFactoryObject))]
-    private static void CanPasteToFactoryObject(BuildingParameters __instance, ref bool __result, int objectId, PlanetFactory factory)
+    internal static void CanPasteToFactoryObject(BuildingParameters __instance, ref bool __result, int objectId, PlanetFactory factory)
     {
+        if (objectId <= 0) return;
         if (__result || MegaStructureSync.CanPasteTagged(__instance.parameters, factory, objectId))
         {
             __result = BuildingParameterRuntime.CanPaste(__instance, objectId, factory);
@@ -330,6 +331,7 @@ internal static class BuildingParameterRuntimePatches
     internal static void PasteToFactoryObject(ref BuildingParameters __instance, ref bool __result, int objectId, PlanetFactory factory, int[]? __state)
     {
         if (__state != null) __instance.parameters = __state;
+        if (objectId <= 0) return;
         // Vanilla only accepts the prefab's product. A validated tagged receiver may select a different one.
         if (!__result && MegaStructureSync.CanPasteTagged(__instance.parameters, factory, objectId))
             __result = BuildingParameterRuntime.CanPaste(__instance, objectId, factory);
@@ -357,6 +359,6 @@ internal static class BuildingParameterRuntimePatches
     [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.ApplyPrebuildParametersToEntity))]
     internal static void ApplyPrebuildParametersToEntity(int entityId, int[]? __state, PlanetFactory factory)
     {
-        if (__state != null) BuildingParameterRuntime.ApplyPrebuild(entityId, __state, factory);
+        if (entityId > 0 && __state != null) BuildingParameterRuntime.ApplyPrebuild(entityId, __state, factory);
     }
 }

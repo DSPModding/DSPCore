@@ -21,7 +21,7 @@ Blueprints.Register(
     });
 ```
 
-The short entry wraps the `int[]` returned by `copy` into a `BuildingParameterBlock` with `blockId`, and paste/prebuild callbacks receive only the payload array. Use `Blueprints.Register(new BuildingParameterDescriptor(...))` when you need to construct blocks manually, reuse advanced checks, or extend non-standard transfer semantics.
+The short entry wraps the `int[]` returned by `copy` into a `BuildingParameterBlock` with `blockId`, and paste/prebuild callbacks receive only the payload array. `canPaste` and `paste` run only for positive entity IDs. Pasting onto a prebuild preserves the blocks for `applyPrebuild` with the new entity ID after construction. Use `Blueprints.Register(new BuildingParameterDescriptor(...))` when you need to construct blocks manually, reuse advanced checks, or extend non-standard transfer semantics.
 
 ## Boundaries
 

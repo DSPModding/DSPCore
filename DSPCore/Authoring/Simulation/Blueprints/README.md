@@ -21,7 +21,7 @@ Blueprints.Register(
     });
 ```
 
-短入口会把 `copy` 返回的 `int[]` 自动包装成带 `blockId` 的 `BuildingParameterBlock`，粘贴和预建筑落地回调只接收负载数组。需要手动构造 block、复用高级检查或扩展非标准搬运语义时，使用 `Blueprints.Register(new BuildingParameterDescriptor(...))`。
+短入口会把 `copy` 返回的 `int[]` 自动包装成带 `blockId` 的 `BuildingParameterBlock`，粘贴和预建筑落地回调只接收负载数组。`canPaste` 和 `paste` 只针对正实体 ID。向预建筑粘贴时保留参数块，建成后用 `applyPrebuild` 接收新实体 ID。需要手动构造 block、复用高级检查或扩展非标准搬运语义时，使用 `Blueprints.Register(new BuildingParameterDescriptor(...))`。
 
 ## 边界
 

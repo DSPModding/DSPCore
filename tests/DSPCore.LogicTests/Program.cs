@@ -822,9 +822,28 @@ internal static partial class Program
         Equal(1, pastedPayloads.Count, "paste callback count");
         SequenceEqual(new[] { 77, 42, 7, 9 }, pastedPayloads[0], "paste payload");
 
+        foreach (int id in new[] { -1, 0, int.MinValue })
+        {
+            foreach (bool vanilla in new[] { false, true })
+            {
+                BuildingParameterRuntimePatches.BeforePaste(ref belt, id, out var ghostState);
+                True(ghostState == null && ReferenceEquals(original, belt.parameters), "ghost keeps clipboard blocks");
+                bool result = vanilla;
+                BuildingParameterRuntimePatches.CanPasteToFactoryObject(belt, ref result, id, factory);
+                Equal(vanilla, result, "ghost validation keeps vanilla decision");
+                BuildingParameterRuntimePatches.PasteToFactoryObject(ref belt, ref result, id, factory, ghostState);
+                Equal(vanilla, result, "nonentity keeps vanilla decision");
+                Equal(1, pastedPayloads.Count, "ghost never invokes entity paste");
+                Equal(2, canPasteCalls, "ghost never invokes entity validation");
+            }
+        }
+
         var oldBelt = original.Skip(2).ToArray();
         BuildingParameterRuntimePatches.BeforeApplyPrebuild(ref oldBelt, out var prebuildState);
         Equal(0, oldBelt.Length, "legacy tag-only prebuild cannot set a belt signal");
+        BuildingParameterRuntimePatches.ApplyPrebuildParametersToEntity(0, prebuildState, factory);
+        BuildingParameterRuntimePatches.ApplyPrebuildParametersToEntity(-88, prebuildState, factory);
+        Equal(0, prebuildPayloads.Count, "failed construction has no entity callback");
         BuildingParameterRuntimePatches.ApplyPrebuildParametersToEntity(88, prebuildState, factory);
         Equal(1, prebuildPayloads.Count, "prebuild callback count");
         SequenceEqual(new[] { 88, 42, 7, 9 }, prebuildPayloads[0], "prebuild payload");
