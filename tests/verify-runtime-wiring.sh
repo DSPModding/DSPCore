@@ -38,7 +38,7 @@ for hook in PickerSessionRuntime.Tick OverlayPortalRuntime.OnComboBoxStateChange
     require "$hook" 'DSPCore/Systems/Interface/PickerSurfaces/PickerRuntime.cs' "Wire $hook to the vanilla UI."
 done
 require 'ref int[] ___tmp_state' 'DSPCore/Systems/Simulation/Power/PowerNodeCapacityPatches.cs' 'Use the original power scratch buffer.'
-require 'NewGameRuntime.RunNewGameCallbacks(__instance, IsDemoGame(), IsLoadingSave()' 'DSPCore/Systems/Interface/NewGame/NewGamePatches.cs' 'Exclude demos and loaded saves from new-game callbacks.'
+require 'RunNewGameCallbacks(game, demo, !string.IsNullOrEmpty(DSPGame.LoadFile)' 'DSPCore/Systems/Interface/NewGame/NewGameRuntime.cs' 'Exclude demos and loaded saves from new-game callbacks.'
 require 'TryAddItemToPackage(itemId, count, 0, false' 'DSPCore/Systems/Interface/RecipeSurfaces/MultiProductRuntime.cs' 'Transfer the whole stack using vanilla overflow handling.'
 require 'harmony.PatchAll(typeof(CombatPatches))' "$plugin" 'Register the host combat bridge.'
 require 'ContentPresentationRuntime.OnFirstRegistration(() => harmony.PatchAll(typeof(ContentPresentationPatches)))' "$plugin" 'Install custom tech and item callbacks on demand.'
@@ -200,7 +200,7 @@ require_regex '\[HarmonyPatch\(typeof\(FactorySystem\), nameof\(FactorySystem\.G
 
 galaxy="DSPCore/Systems/Simulation/GalaxyLifecycle/GalaxyLifecycleRuntime.cs"
 require "DspCore.Saves.Register(SaveKey, new SaveHandler(), CoreLoadOrder.Postload);" "$galaxy" "Galaxy systems must be saved through DSPCore saves."
-require_regex '\[HarmonyPatch\(typeof\(GameData\), nameof\(GameData\.SetForNewGame\)\)\]' "$galaxy" "Galaxy systems must initialize for new games."
+require "class SaveHandler : INewGameSystemHandler" "$galaxy" "Galaxy systems must initialize after mod resets on successful new games."
 require_regex '\[HarmonyPatch\(typeof\(SpaceSector\), nameof\(SpaceSector\.GameTick\)\)\]' "$galaxy" "Galaxy systems must tick with the space sector."
 
 blueprints="DSPCore/Systems/Simulation/BlueprintParameters/BuildingParameterRuntime.cs"
@@ -228,6 +228,8 @@ require 'SpaceSector.InitPrefabDescArray();' "$model" 'Model projection must ref
 require 'RaycastLogic.LoadStatic' "$proto" 'Model projection must refresh raycast colliders.'
 
 save="DSPCore/Systems/Simulation/SaveBridge/SaveRuntime.cs"
+require 'if (__result) SaveRuntime.OnNewGame(__instance);' "$save" 'Failed new games must preserve the previous state.'
+require 'NewGameRuntime.OnNewGame(game);' "$save" 'Author callbacks must run through the successful new game path.'
 require 'ProtoIdSaveRuntime.InsertFooter(instructions)' "$save" 'Disk saves must embed the active snapshot.'
 require 'ProtoIdSaveRuntime.Validate(saved ?? ReadIdentityBlock())' "$save" 'Save identity must be validated before import.'
 require_regex '\[HarmonyPatch\(typeof\(GameData\), nameof\(GameData\.NewGame\)\)\]' "$save" "Save bridge must handle new games."

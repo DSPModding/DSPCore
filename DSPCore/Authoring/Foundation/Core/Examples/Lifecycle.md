@@ -18,6 +18,7 @@
 - `OnBeforeSave(Action<string>)`：保存当前游戏前调用，参数是存档名。
 - `OnBeforeLoad(Action<string>)`：读取当前游戏前调用，参数是存档名。
 - `OnAfterLoad(Action)`：读取当前游戏并完成 DSPCore postload 存档导入后调用。
+- `OnLoadFinished(Action<bool>)`：每次 `OnBeforeLoad` 后收尾一次。成功时在 `OnAfterLoad` 后传 true，失败传 false。把清除 loading 标记的逻辑放在这里。
 - `OnSaveDeleted(Action<string>)`：删除存档后调用，参数是存档名。
 
 ## 运行时前提

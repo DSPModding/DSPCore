@@ -7,6 +7,7 @@ The Planets module lets mods create one system per loaded `PlanetFactory`. Autho
 - Mods do not need to maintain their own `planetId -> system` dictionaries and delayed load restore logic.
 - Data for unloaded planet factories is kept pending during import and restored when the factory loads.
 - If planet system data is missing on load, DSPCore creates fresh systems for loaded factories. Each detached system receives one `Free()` call.
+- A new game keeps the system and initial values of an already created birth factory. If the factory loads later, its system initializes then. Reusing a planet ID with a different factory does not carry over state.
 - Planet systems are suitable for planet-wide caches, projection state, building scan indices, and cross-entity scheduling.
 
 ## Capability: Short Planet System Registration

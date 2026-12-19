@@ -82,12 +82,16 @@ Lifecycle.OnStarted(InitializeAfterDspCore);
 Lifecycle.OnUpdate(PollSmallRuntimeState);
 Lifecycle.OnDestroyed(DisposeState);
 Lifecycle.OnBeforeSave(saveName => FlushRuntimeCache(saveName));
+Lifecycle.OnBeforeLoad(_ => loading = true);
 Lifecycle.OnAfterLoad(RebuildRuntimeCache);
+Lifecycle.OnLoadFinished(_ => loading = false);
 ```
 
 `OnStarted` runs after the DSPCore plugin entry finishes runtime bridge assembly; if registered after DSPCore has already started, it runs immediately once. `OnUpdate` follows the DSPCore plugin update loop, and `OnDestroyed` runs when the DSPCore plugin is destroyed.
 
 Save-chain events include `OnNewGame`, `OnBeforeSave(saveName)`, `OnBeforeLoad(saveName)`, `OnAfterLoad`, and `OnSaveDeleted(saveName)`. They are forwarded from DSPCore's existing `GameData` / `GameSave` / save-delete bridge and are intended for cache refresh, temporary index cleanup, or non-persistent state coordination. Complex persistence should still use `Saves`.
+
+Each `OnBeforeLoad` has one matching `OnLoadFinished(bool success)` after DSPCore releases the sidecar and remap context. Success runs `OnAfterLoad` first. A rejected preflight after `OnBeforeLoad`, a false result or an exception skips Postload and `OnAfterLoad` and finishes with `false`. Rejection before `OnBeforeLoad` raises neither event. Move loading-flag cleanup from `OnAfterLoad` to `OnLoadFinished`. Keep success-only work such as recalculating bonuses in `OnAfterLoad`.
 
 Framework started/destroyed events do not mean a specific game save, planet, factory, or UI surface exists.
 

@@ -112,7 +112,7 @@ internal static partial class Program
         Equal(0, limited.Value, "oversized block resets state");
         Equal(0, limited.Imports, "oversized block never reaches callback");
         SaveRuntime.OnPreLoad("old");
-        SaveRuntimePatches.FinalizeLoadCurrentGame();
+        SaveRuntime.CloseLoadStream();
         LoadSlot("absent");
         Equal(1, handler.Imports, "aborted import cannot leak to next slot");
         Equal(0, handler.Value, "missing file resets state");

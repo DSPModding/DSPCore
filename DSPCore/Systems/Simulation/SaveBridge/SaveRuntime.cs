@@ -12,6 +12,12 @@ internal interface IOptionalSaveHandler : ICoreSaveHandler
     bool HasData { get; }
 }
 
+// World systems initialize only after mod save handlers have reset their previous state.
+internal interface INewGameSystemHandler : ICoreSaveHandler
+{
+    void InitializeNewGame(GameData game);
+}
+
 internal static class SaveRuntime
 {
     private const int SaveFileVersion = 1;
@@ -20,26 +26,29 @@ internal static class SaveRuntime
     internal const int MaxModGuidBytes = 1024;
     private static readonly Encoding Utf8 = new UTF8Encoding();
     private static FileStream? currentLoadStream;
+    private static object? activeLoad;
     private static readonly Dictionary<string, SaveEntry> SaveEntries = new(StringComparer.Ordinal);
     private static long headerEnd;
     private static readonly Dictionary<string, byte[]> PendingLegacyBlocks = new(StringComparer.Ordinal);
 
-    public static void OnNewGame()
+    public static void OnNewGame(GameData game)
     {
         CloseLoadStream();
-        Lifecycle.RaiseNewGame();
-        foreach (var registration in OrderedRegistrations())
+        foreach (var registration in OrderedRegistrations().OrderBy(item => item.Handler is INewGameSystemHandler))
         {
             if (Multiplayer.IsClient && MultiplayerRuntime.ShouldSkipIntoOtherSaveOnClient(registration.ModGuid))
             {
                 continue;
             }
 
-            SafeIntoOtherSave(registration);
+            SafeIntoOtherSave(registration, game);
         }
 
+        NewGameRuntime.OnNewGame(game);
+        Lifecycle.RaiseNewGame();
         if (Multiplayer.IsClient)
         {
+            // Apply the host's deferred snapshot after local new-game defaults.
             MultiplayerRuntime.FlushPendingJoinStates();
         }
         else
@@ -175,8 +184,13 @@ internal static class SaveRuntime
         }
     }
 
-    public static bool OnPreLoad(string saveName)
+    public static bool OnPreLoad(string saveName) => OnPreLoad(saveName, out _);
+
+    internal static bool OnPreLoad(string saveName, out object? attempt)
     {
+        attempt = null;
+        // A nested load cannot share the outer world's stream or remap context.
+        if (activeLoad != null) return false;
         CloseLoadStream();
         Exception? headerError = null;
         try
@@ -203,23 +217,25 @@ internal static class SaveRuntime
                 throw new InvalidDataException("无法读取原型身份侧车。", headerError);
             ProtoIdSaveRuntime.Validate(saved ?? ReadIdentityBlock());
             ProtoIdRemapPlanner.Start();
+            activeLoad = attempt = new object();
             Lifecycle.RaiseBeforeLoad(saveName);
+            if (activeLoad != attempt) return false;
             try { if (headerError == null) PrepareLegacyBlocks(saveName); }
             catch (Exception ex) { ReportFileError($"legacy preload {saveName}", ex); }
+            if (activeLoad != attempt) return false;
             ProtoIdSaveRuntime.Pending = ProtoIdRemapPlanner.Finish(ProtoIdSaveRuntime.Pending);
             ProtoIdLoadContext.Begin(ProtoIdSaveRuntime.Pending);
+            CallImports(CoreLoadOrder.Preload);
+            return activeLoad == attempt;
         }
         catch (Exception ex)
         {
-            CloseLoadStream();
+            if (activeLoad == attempt) CloseLoadStream();
             string message = $"已阻止载入存档 {saveName}。{ex.Message}";
             DspCore.Logger?.LogError(message);
             DspCore.Diagnostics.Error("DSPCore", "proto.stableId.loadBlocked", message, saveName);
             return false;
         }
-
-        CallImports(CoreLoadOrder.Preload);
-        return true;
     }
 
     private static ProtoIdSnapshot? ReadIdentityBlock()
@@ -234,22 +250,29 @@ internal static class SaveRuntime
         return ProtoIdSaveRuntime.ReadSidecar(reader);
     }
 
-    public static void OnPostLoad()
+    public static void OnPostLoad() => FinishLoad(activeLoad, true);
+
+    internal static void FinishLoad(object? attempt, bool success)
     {
+        if (attempt == null || activeLoad != attempt) return;
         try
         {
+            if (!success) return;
             CallImports(CoreLoadOrder.Postload);
+            if (activeLoad != attempt) return;
             ProtoIdLoadContext.Notify();
+            if (activeLoad != attempt) return;
+            Lifecycle.RaiseAfterLoad();
+            RefreshSimulationModifiers();
         }
         catch (Exception ex)
         {
-            DspCore.Errors.ReportException("DSPCore.SaveRuntime", ex);
-            DspCore.Logger?.LogError($"DSPCore sidecar postload failed: {ex}");
+            success = false;
+            ReportFileError("postload", ex);
         }
         finally
         {
-            try { Lifecycle.RaiseAfterLoad(); RefreshSimulationModifiers(); }
-            finally { CloseLoadStream(); }
+            if (activeLoad == attempt) CloseLoadStream(success);
         }
     }
 
@@ -328,12 +351,14 @@ internal static class SaveRuntime
 
     private static void CallImports(CoreLoadOrder loadOrder)
     {
+        var attempt = activeLoad;
         foreach (var registration in OrderedRegistrations().Where(item => item.LoadOrder == loadOrder))
         {
+            if (activeLoad != attempt) return;
             if (currentLoadStream == null || !SaveEntries.TryGetValue(registration.ModGuid, out var entry))
             {
                 // 原生 .dspcore 没有该模块时，才允许旧 DSPModSave 侧车兜底。
-                if (!TryImportLegacy(registration))
+                if (!TryImportLegacy(registration) && activeLoad == attempt)
                 {
                     SafeIntoOtherSave(registration);
                 }
@@ -367,16 +392,17 @@ internal static class SaveRuntime
             {
                 DspCore.Errors.ReportException(registration.ModGuid, ex);
                 DspCore.Logger?.LogError($"{registration.ModGuid} save import failed: {ex}");
-                SafeIntoOtherSave(registration);
+                if (activeLoad == attempt) SafeIntoOtherSave(registration);
             }
         }
     }
 
-    private static void SafeIntoOtherSave(SaveRegistration registration)
+    private static void SafeIntoOtherSave(SaveRegistration registration, GameData? newGame = null)
     {
         try
         {
-            registration.Handler.IntoOtherSave();
+            if (newGame != null && registration.Handler is INewGameSystemHandler systems) systems.InitializeNewGame(newGame);
+            else registration.Handler.IntoOtherSave();
         }
         catch (Exception ex)
         {
@@ -402,8 +428,12 @@ internal static class SaveRuntime
         }
     }
 
-    internal static void CloseLoadStream()
+    internal static void CloseLoadStream() => CloseLoadStream(false);
+
+    private static void CloseLoadStream(bool success)
     {
+        var notify = activeLoad != null;
+        activeLoad = null;
         ProtoIdLoadContext.Clear();
         ProtoIdSaveRuntime.Pending = null;
         ProtoIdSaveRuntime.Overrides = null;
@@ -411,8 +441,9 @@ internal static class SaveRuntime
         currentLoadStream = null;
         SaveEntries.Clear();
         headerEnd = 0;
-        stream?.Dispose();
         PendingLegacyBlocks.Clear();
+        try { stream?.Dispose(); }
+        finally { if (notify) Lifecycle.RaiseLoadFinished(success); }
     }
 
     private static void PrepareLegacyBlocks(string saveName)
@@ -423,6 +454,7 @@ internal static class SaveRuntime
         using var legacy = LegacyModSaveReader.TryOpen(GetLegacySavePath(saveName));
         if (legacy == null) return;
 
+        var attempt = activeLoad;
         foreach (var registration in missing)
         {
             var options = registration.LegacyDspModSaveImport!;
@@ -436,12 +468,14 @@ internal static class SaveRuntime
                     using var reader = new BinaryReader(stream, Utf8);
                     ProtoIdRemapPlanner.Inspect(registration.ModGuid, options.BeforeGameImport, reader);
                 }
+                if (activeLoad != attempt) return;
                 PendingLegacyBlocks[registration.ModGuid] = data;
             }
             catch (Exception ex)
             {
                 DspCore.Errors.ReportException(registration.ModGuid, ex);
                 DspCore.Logger?.LogError($"{registration.ModGuid} legacy save inspection failed: {ex}");
+                if (activeLoad != attempt) return;
             }
         }
     }
@@ -485,9 +519,9 @@ internal static class SaveRuntimePatches
 {
     [HarmonyPostfix]
     [HarmonyPatch(typeof(GameData), nameof(GameData.NewGame))]
-    internal static void GameDataNewGame(bool __result)
+    internal static void GameDataNewGame(GameData __instance, bool __result)
     {
-        if (__result) SaveRuntime.OnNewGame();
+        if (__result) SaveRuntime.OnNewGame(__instance);
     }
 
     [HarmonyPrefix]
@@ -534,9 +568,9 @@ internal static class SaveRuntimePatches
 
     [HarmonyPrefix]
     [HarmonyPatch(typeof(GameSave), nameof(GameSave.LoadCurrentGame))]
-    internal static bool PreLoadCurrentGame(string saveName, ref bool __result)
+    internal static bool PreLoadCurrentGame(string saveName, ref bool __result, out object? __state)
     {
-        if (SaveRuntime.OnPreLoad(saveName)) return true;
+        if (SaveRuntime.OnPreLoad(saveName, out __state)) return true;
         __result = false;
         return false;
     }
@@ -557,22 +591,11 @@ internal static class SaveRuntimePatches
     [HarmonyPatch(typeof(GameSave), nameof(GameSave.SaveCurrentGame))]
     private static IEnumerable<CodeInstruction> WriteProtoIds(IEnumerable<CodeInstruction> instructions) => ProtoIdSaveRuntime.InsertFooter(instructions);
 
-    [HarmonyPostfix]
-    [HarmonyPatch(typeof(GameSave), nameof(GameSave.LoadCurrentGame))]
-    private static void PostLoadCurrentGame(bool __result)
-    {
-        if (__result)
-        {
-            SaveRuntime.OnPostLoad();
-        }
-    }
-
     [HarmonyFinalizer]
     [HarmonyPatch(typeof(GameSave), nameof(GameSave.LoadCurrentGame))]
-    internal static void FinalizeLoadCurrentGame()
+    internal static void FinalizeLoadCurrentGame(object? __state, bool __result, Exception? __exception)
     {
-        // Postload only runs on success. A false result or an exception must release the same handle.
-        SaveRuntime.CloseLoadStream();
+        SaveRuntime.FinishLoad(__state, __result && __exception == null);
     }
 
     [HarmonyPrefix]

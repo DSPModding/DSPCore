@@ -17,6 +17,7 @@ namespace ExampleMod;
 public static class LifecycleExample
 {
     private static bool started;
+    private static bool loading;
 
     public static void Register()
     {
@@ -25,14 +26,15 @@ public static class LifecycleExample
         Lifecycle.OnDestroyed(() => started = false);
         Lifecycle.OnNewGame(ClearTransientCache);
         Lifecycle.OnBeforeSave(FlushTransientCache);
-        Lifecycle.OnBeforeLoad(_ => ClearTransientCache());
+        Lifecycle.OnBeforeLoad(_ => { loading = true; ClearTransientCache(); });
         Lifecycle.OnAfterLoad(RebuildTransientCache);
+        Lifecycle.OnLoadFinished(_ => loading = false);
         Lifecycle.OnSaveDeleted(RemoveExternalIndexForSave);
     }
 
     private static void UpdateIfStarted()
     {
-        if (!started)
+        if (!started || loading)
         {
             return;
         }

@@ -93,7 +93,8 @@ Saves.Register("com.example.my-mod", handler, CoreLoadOrder.Postload);
 - 全局保存使用 `DSPCore/GlobalSaves.dspcore`，按 `modGuid` 保存每个全局处理器的数据块；DSPCore 不提供读取或展示二进制内容的玩家 UI。
 - 读档前会打开 `.dspcore` 文件并读取 header，然后按 `CoreLoadOrder` 调用对应处理器的 `Import`。
 - 如果当前存档没有该模组的数据，DSPCore 会调用该处理器的 `IntoOtherSave()`。
-- 新游戏会对所有处理器调用 `IntoOtherSave()`。
+- `GameData.NewGame` 成功后，DSPCore 先执行 `IntoOtherSave()`，再调用 `mod.OnNewGame` 和 `Lifecycle.OnNewGame`。创建失败保留旧存档状态。客机对受保护的握手导入跳过一次重置，主机的延迟数据在本地初始化后应用。
+- Preload 处理器在原版导入前执行。原版返回 false 或抛错时跳过 Postload 和 `Lifecycle.OnAfterLoad`。在 `OnBeforeLoad` 中获取的临时状态请在 `Lifecycle.OnLoadFinished` 中释放。单个块的可恢复错误仍按处理器单独回退。
 - 自动存档会同步轮换 `_autosave_0`、`_autosave_1`、`_autosave_2`、`_autosave_3` 的 `.dspcore` 文件。
 - 删除原版存档时，DSPCore 会删除对应 `.dspcore` 文件。
 

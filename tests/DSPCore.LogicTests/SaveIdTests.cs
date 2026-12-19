@@ -49,16 +49,21 @@ internal static partial class Program
         True(Saves.CurrentProtoIdRemap == null, "no-op context");
         Equal(1001, ProtoIdSaveRuntime.Overrides![new(3, 2, 1)], "embedded BuildBar");
         Equal(2, ProtoIdSaveRuntime.Pending!.Saved.Entries.Single().Count, "model span preserved");
-        SaveRuntimePatches.FinalizeLoadCurrentGame();
+        SaveRuntime.CloseLoadStream();
         True(ProtoIdSaveRuntime.Pending == null, "per-load lifetime");
         var imports = pre.Imports;
         var corrupted = (byte[])bytes.Clone(); corrupted[19] ^= 1;
+        int before = 0, finished = 0;
+        Lifecycle.OnBeforeLoad(_ => before++);
+        Lifecycle.OnLoadFinished(_ => finished++);
         File.WriteAllBytes(path, corrupted);
         False(SaveRuntime.OnPreLoad("ids"), "corruption cannot use valid sidecar");
+        Equal(0, before, "invalid footer never enters BeforeLoad");
+        Equal(0, finished, "no completion without BeforeLoad");
         File.WriteAllBytes(path, bytes);
         StableProtoIdRuntime.ResetForTests();
         bool result = true;
-        False(SaveRuntimePatches.PreLoadCurrentGame("ids", ref result), "missing owner blocks vanilla import");
+        False(SaveRuntimePatches.PreLoadCurrentGame("ids", ref result, out _), "missing owner blocks vanilla import");
         False(result, "failed game load");
         Activate(1201);
         False(SaveRuntime.OnPreLoad("ids"), "incomplete patches block changed assignments");
@@ -68,16 +73,17 @@ internal static partial class Program
         ProtoIdLoadContext.Unavailable = null;
         True(SaveRuntime.OnPreLoad("ids"), "sidecar recovery with complete patches");
         Equal(1202, Saves.CurrentProtoIdRemap!.MapModel(1102), "variant moved");
-        SaveRuntimePatches.FinalizeLoadCurrentGame();
+        SaveRuntime.CloseLoadStream();
         True(Saves.CurrentProtoIdRemap == null, "failed load cleanup");
         SaveRuntime.OnSave("ids");
         True(SaveRuntime.OnPreLoad("ids"), "matching sidecar");
-        SaveRuntimePatches.FinalizeLoadCurrentGame();
+        SaveRuntime.CloseLoadStream();
         File.WriteAllBytes(path, bytes);
         True(SaveRuntime.OnPreLoad("ids"), "embedded data wins over unrelated sidecar");
         Equal(1201, Saves.CurrentProtoIdRemap!.MapModel(1101), "embedded source selected");
-        SaveRuntimePatches.FinalizeLoadCurrentGame();
+        SaveRuntime.CloseLoadStream();
         ProtoIdLoadContext.Unavailable = "test guard";
+        True(before > 0 && before == finished, "all started loads paired including failed mapping checks");
         True(DspCore.Diagnostics.GetIssues().Any(i => i.Code == "proto.stableId.loadBlocked"), "diagnostic");
     }
 }

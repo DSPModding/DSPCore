@@ -133,6 +133,9 @@ internal static partial class Program
         Run("Fluent Proto builders with cross-mod string references", FluentBuildersWithCrossModStringReferences);
         Run("Reactive OptionEntry and AutoSave collections", ReactiveOptionsAndAutoSaveCollections);
         Run("Sidecar load failure, range isolation, and deletion", SidecarLoadFailures);
+        Run("Load completion after BeforeLoad", LoadCompletion);
+        Run("New game reset precedes author callbacks", NewGameReset);
+        Run("Early birth factory survives new game", BirthFactory);
         Run("Save rotation and atomic file replacement", SaveFileRecovery);
         Run("Global save retention across missing and failing handlers", GlobalSaveRetention);
         Run("Auto save recursive schemas and invalid block lengths", SaveSchemaValidation);
@@ -1064,8 +1067,7 @@ internal static partial class Program
 
         var game = new GameData { galaxy = new GalaxyData { stars = new[] { new StarData { id = 1 } } } };
         GameMain.data = game;
-        GalaxyLifecycleRuntimePatches.SetForNewGame(game);
-        SaveRuntimePatches.GameDataNewGame(true);
+        SaveRuntimePatches.GameDataNewGame(game, true);
         Equal(2, createdGalaxySystems.Count, "new game initializes the new galaxy only once");
         Equal(3, createdStarSystems.Count, "new game initializes each new star only once");
     }

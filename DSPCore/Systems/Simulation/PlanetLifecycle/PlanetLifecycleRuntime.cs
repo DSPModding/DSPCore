@@ -309,7 +309,9 @@ internal static class PlanetLifecycleRuntime
         if (addedFlags.HasPost) Interlocked.Increment(ref activePostCount);
     }
 
-    internal static void ClearAllState()
+    internal static void ClearAllState() => ClearExcept(null);
+
+    private static void ClearExcept(HashSet<PlanetFactory>? retained)
     {
         var previous = BucketsByPlanet.Values;
         BucketsByPlanet.Clear();
@@ -330,11 +332,28 @@ internal static class PlanetLifecycleRuntime
         Volatile.Write(ref activeUpdateCount, 0);
         Volatile.Write(ref activePostCount, 0);
 
+        // Mods can create the birth factory before GameData.NewGame returns. Retain only
+        // systems belonging to the exact new factories, never a previous game's planet IDs.
+        if (retained != null)
+        {
+            foreach (var bucket in previous)
+            {
+                foreach (var system in bucket.GetAllForExport())
+                {
+                    if (system.Factory == null || !retained.Contains(system.Factory)) continue;
+                    var current = GetOrCreateBucket(system.Factory, bucket.PlanetId);
+                    var flags = GetHookFlags(system.GetType());
+                    UpdateHookCounters(current.Add(system.SystemId, system, flags), flags);
+                }
+            }
+        }
+
         // Detach the old fast tables before invoking mod code, outside the bucket locks.
         foreach (var bucket in previous)
         {
             foreach (var system in bucket.GetAllForExport())
             {
+                if (system.Factory != null && retained?.Contains(system.Factory) == true) continue;
                 try
                 {
                     system.Free();
@@ -431,7 +450,7 @@ internal static class PlanetLifecycleRuntime
         return method != null && method.DeclaringType != typeof(CorePlanetSystem);
     }
 
-    private sealed class SaveHandler : ICoreSaveHandler
+    private sealed class SaveHandler : INewGameSystemHandler
     {
         public void Export(BinaryWriter writer)
         {
@@ -493,25 +512,31 @@ internal static class PlanetLifecycleRuntime
                 }
             }
 
-            foreach (var factory in LoadedFactories())
+            foreach (var factory in LoadedFactories(GameMain.data))
             {
                 EnsureFactory(factory);
             }
         }
 
+        public void InitializeNewGame(GameData game)
+        {
+            var factories = new HashSet<PlanetFactory>(LoadedFactories(game));
+            ClearExcept(factories);
+            foreach (var factory in factories) EnsureFactory(factory);
+        }
+
         public void IntoOtherSave()
         {
             ClearAllState();
-            foreach (var factory in LoadedFactories())
+            foreach (var factory in LoadedFactories(GameMain.data))
             {
                 EnsureFactory(factory);
             }
         }
     }
 
-    private static IEnumerable<PlanetFactory> LoadedFactories()
+    private static IEnumerable<PlanetFactory> LoadedFactories(GameData? data)
     {
-        var data = GameMain.data;
         if (data?.factories == null)
         {
             yield break;

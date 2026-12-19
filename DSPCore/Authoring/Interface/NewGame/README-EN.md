@@ -6,7 +6,7 @@ The NewGame module lets mods register independent new-game toggle options for ga
 
 - **Single entry button on galaxy select**: When no mod registers new-game options, `UIGalaxySelect` stays completely vanilla. When at least one mod registers options, DSPCore adds **only one** clean row below `sandbox-mode` (`Mod Start Options → Mod Options >>`, matching the vanilla `darkFogDetailBtn` style) so installing many mods never clutters the main creation panel.
 - **Scrollable per-mod sub-page**: Clicking the entry button opens a dedicated full-screen sub-page inside `UIGalaxySelect` listing each mod in registration order with its own mod header card, toggles, wrapped tips, vertical scrollbar, `Reset Defaults`, and `Back` (pressing `Esc` returns to galaxy creation instead of exiting to the main menu).
-- **Automatic new-game hook**: Callbacks registered through `mod.OnNewGame(...)` run after `GameData.SetForNewGame` completes, when `gameData.galaxy` already exists and planets, player, or history data can be adjusted directly.
+- **Automatic new-game hook**: Callbacks registered through `mod.OnNewGame(...)` run after `GameData.NewGame` completes, when `gameData.galaxy` already exists and planets, player, or history data can be adjusted directly.
 - **Demo and save loading excluded**: Demo starts (`DSPGame.LoadDemoIndex > 0`, `DSPGame.IsMenuDemo`, `DSPGame.IsCombatCutscene`) and save loading (non-empty `DSPGame.LoadFile`) never invoke new-game callbacks.
 - **Safe repeated registration**: Registering the same ID again from the same mod keeps one item in its original order, and a value the player already changed is not reset by re-registration.
 - **Isolated callback failures**: When one mod callback throws, DSPCore reports it through error diagnostics and the remaining callbacks still run.
@@ -49,5 +49,5 @@ mod.NewGameOptions.Toggle(
 ## Boundaries
 
 - The main entry row clones the vanilla `sandbox-mode` row and `darkFogDetailBtn`; when those templates are missing DSPCore logs a warning and new-game callbacks still run.
-- New-game callbacks run synchronously after the vanilla body of `GameData.SetForNewGame`, so they suit data adjustments rather than long-running asynchronous work.
+- New-game callbacks run synchronously after `GameData.NewGame` succeeds and save handlers reset, before `Lifecycle.OnNewGame`, so they suit data adjustments rather than long-running asynchronous work.
 - Save loading, demos, and the combat cutscene never trigger new-game callbacks; a mod that needs to know whether the current save came from a new game should record that state in its own save data.

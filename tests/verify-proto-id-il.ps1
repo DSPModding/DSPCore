@@ -115,6 +115,11 @@ try {
     $header = Get-MethodIL GameSave ReadHeaderAndDescAndProperty
     Assert-IL 'Header checks length then reads metadata' $header 'Stream::get_Length.*BinaryReader::ReadInt64.*GameData::ImportGameDesc.*GameData::ImportGamePropertyData'
     if (($header -split 'GameData::ImportGamePropertyData')[-1] -match 'get_Length|get_Position|BinaryReader::Read') { throw 'Re-audit header EOF check' }
+    Assert-IL 'New game rejects invalid settings or player before final setup' (Get-MethodIL GameData NewGame) 'GameDesc::starCount.*ldc.i4.0\n[^\n]*ret.*Player::Create.*get_mainPlayer.*ldc.i4.0\n[^\n]*ret.*GameData::SetForNewGame\(\)\n[^\n]*ldc.i4.1\n[^\n]*ret$'
+    Assert-IL 'New game starts planet arrival' (Get-MethodIL GameData SetForNewGame) 'GameData::ArrivePlanet'
+    Assert-IL 'Loaded planet requests factory' (Get-MethodIL GameData OnActivePlanetLoaded) 'PlanetData::LoadFactory'
+    Assert-IL 'Factory creation in planet loading' (Get-MethodIL PlanetModelingManager LoadingPlanetFactoryMain) 'GameData::GetOrCreateFactory'
+    Assert-IL 'Load returns false on missing file or import failure' (Get-MethodIL GameSave LoadCurrentGame) 'File::Exists.*ldc.i4.0\n[^\n]*ret.*GameData::Import\(.*ldc.i4.1\n[^\n]*stloc.s (V_\d+).*Debug::LogException.*ldc.i4.0\n[^\n]*stloc.s \1.*ldloc.s \1\n[^\n]*ret$'
     Assert-IL 'Load path precedes world import' (Get-MethodIL GameSave LoadCurrentGame) 'ValidPathedFileName.*ValidFileName.*get_gameSaveFolder.*GameSave::saveExt.*GameData::Import\('
     $fields = @($game.GetType('IconToolNew/IconDesc').Fields | Where-Object { $_.FieldType.FullName -in 'UnityEngine.Color','System.Single' } | ForEach-Object Name)
     $order = 'faceColor sideColor faceEmission sideEmission iconEmission reserved0 reserved1 metallic smoothness solidAlpha iconAlpha iconVari liquidity prop0 prop1 prop2 prop3 prop4 prop5'

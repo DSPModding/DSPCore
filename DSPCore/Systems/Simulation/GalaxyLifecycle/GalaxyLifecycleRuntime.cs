@@ -333,7 +333,7 @@ internal static class GalaxyLifecycleRuntime
         }
     }
 
-    private sealed class SaveHandler : ICoreSaveHandler
+    private sealed class SaveHandler : INewGameSystemHandler
     {
         public void Export(BinaryWriter writer)
         {
@@ -424,10 +424,12 @@ internal static class GalaxyLifecycleRuntime
             }
         }
 
-        public void IntoOtherSave()
+        public void InitializeNewGame(GameData game) => InitializeGalaxy(game.galaxy);
+
+        public void IntoOtherSave() => InitializeGalaxy(GameMain.data?.galaxy);
+
+        private static void InitializeGalaxy(GalaxyData? galaxy)
         {
-            // GameData.NewGame calls SetForNewGame before the save bridge notifies handlers.
-            var galaxy = GameMain.data?.galaxy;
             if (galaxy != null && ReferenceEquals(galaxy, ensuredGalaxy)) return;
             ClearAllState();
             if (galaxy != null) EnsureGalaxy(galaxy);
@@ -452,18 +454,6 @@ internal static class GalaxyLifecycleRuntime
 
 internal static class GalaxyLifecycleRuntimePatches
 {
-    [HarmonyPostfix]
-    [HarmonyPatch(typeof(GameData), nameof(GameData.SetForNewGame))]
-    internal static void SetForNewGame(GameData __instance)
-    {
-        if (__instance.galaxy == null)
-        {
-            return;
-        }
-
-        GalaxyLifecycleRuntime.EnsureGalaxy(__instance.galaxy);
-    }
-
     [HarmonyPostfix]
     [HarmonyPatch(typeof(SpaceSector), nameof(SpaceSector.GameTick))]
     private static void SpaceSectorGameTick(SpaceSector __instance, long time)

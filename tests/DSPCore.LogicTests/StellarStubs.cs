@@ -4,7 +4,13 @@ namespace DSPCore;
 
 public sealed class StationComponent { public int workShipCount; }
 public enum EStarType { MainSeqStar, GiantStar }
-public static class DSPGame { public static bool IsMenuDemo; }
+public static class DSPGame
+{
+    public static int LoadDemoIndex;
+    public static bool IsMenuDemo;
+    public static bool IsCombatCutscene;
+    public static string LoadFile = string.Empty;
+}
 public sealed class GameDesc { public bool isSandboxMode; }
 public sealed class DysonSphere
 {

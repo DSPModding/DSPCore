@@ -16,6 +16,7 @@ public static class Lifecycle
     private static readonly List<Action<string>> BeforeSaveHandlers = new();
     private static readonly List<Action<string>> BeforeLoadHandlers = new();
     private static readonly List<Action> AfterLoadHandlers = new();
+    private static readonly List<Action<bool>> LoadFinishedHandlers = new();
     private static readonly List<Action<string>> SaveDeletedHandlers = new();
     private static volatile Action[] updateSnapshot = Array.Empty<Action>();
     private static bool started;
@@ -133,6 +134,15 @@ public static class Lifecycle
     }
 
     /// <summary>
+    /// 注册读档收尾回调，每次发出 OnBeforeLoad 后调用一次，参数表示是否成功。
+    /// Registers a callback that runs once after each OnBeforeLoad and receives the load outcome.
+    /// </summary>
+    public static void OnLoadFinished(Action<bool> handler)
+    {
+        LoadFinishedHandlers.Add(handler ?? throw new ArgumentNullException(nameof(handler)));
+    }
+
+    /// <summary>
     /// 注册删除存档后的回调。
     /// Registers a callback that runs after a save is deleted.
     /// </summary>
@@ -173,6 +183,7 @@ public static class Lifecycle
         BeforeSaveHandlers.Clear();
         BeforeLoadHandlers.Clear();
         AfterLoadHandlers.Clear();
+        LoadFinishedHandlers.Clear();
         SaveDeletedHandlers.Clear();
         started = false;
     }
@@ -196,6 +207,11 @@ public static class Lifecycle
     internal static void RaiseAfterLoad()
     {
         InvokeAll(AfterLoadHandlers);
+    }
+
+    internal static void RaiseLoadFinished(bool success)
+    {
+        InvokeAll(LoadFinishedHandlers, success);
     }
 
     internal static void RaiseSaveDeleted(string saveName)

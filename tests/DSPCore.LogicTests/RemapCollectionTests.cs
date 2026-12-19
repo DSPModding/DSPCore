@@ -119,7 +119,7 @@ internal static partial class Program
         True(Saves.CurrentProtoIdRemap == null, "finalized");
         Reject<InvalidOperationException>(() => Saves.ActivateLegacyProtoIds("owner", "old"));
         True(SaveRuntime.OnPreLoad("different") && Saves.CurrentProtoIdRemap == null, "legacy does not leak");
-        SaveRuntimePatches.FinalizeLoadCurrentGame();
+        SaveRuntime.CloseLoadStream();
         ProtoIdLoadContext.Unavailable = "test guard";
     }
 
@@ -207,12 +207,12 @@ internal static partial class Program
             bool Load(string name)
             {
                 bool result = true;
-                bool run = SaveRuntimePatches.PreLoadCurrentGame(name, ref result);
+                bool run = SaveRuntimePatches.PreLoadCurrentGame(name, ref result, out var attempt);
                 Equal(run, result, "blocked load returns false");
                 if (!run) True(ProtoIdSaveRuntime.Pending == null && Saves.CurrentProtoIdRemap == null, "failed load cleanup");
                 else if (name is "early" or "late" or "unrelated") Equal(9100, Saves.CurrentProtoIdRemap?.MapItem(8061) ?? 0, "active owner mapping");
                 else if (name == "plain") True(Saves.CurrentProtoIdRemap == null, "next load isolated");
-                SaveRuntimePatches.FinalizeLoadCurrentGame();
+                SaveRuntimePatches.FinalizeLoadCurrentGame(attempt, false, null);
                 return run;
             }
             SequenceEqual(new[] { true, true, false, false, false, false, true, true },

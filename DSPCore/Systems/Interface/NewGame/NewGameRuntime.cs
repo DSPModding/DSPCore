@@ -131,6 +131,13 @@ internal static class NewGameRuntime
         }
     }
 
+    internal static void OnNewGame(GameData game)
+    {
+        var demo = DSPGame.LoadDemoIndex > 0 || DSPGame.IsMenuDemo || DSPGame.IsCombatCutscene;
+        RunNewGameCallbacks(game, demo, !string.IsNullOrEmpty(DSPGame.LoadFile),
+            (owner, ex) => DspCore.Errors.ReportException(owner, ex, new ErrorDiagnosticContext(Note: "New-game callback failed.")));
+    }
+
     internal static int RunNewGameCallbacks(GameData gameData, bool isDemo, bool isLoading, Action<string, Exception>? onError = null)
     {
         if (gameData == null) throw new ArgumentNullException(nameof(gameData));

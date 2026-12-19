@@ -93,7 +93,8 @@ If the same `modGuid` registers more than once, the later registration replaces 
 - Global saves use `DSPCore/GlobalSaves.dspcore` and store one data block per registered global handler `modGuid`; DSPCore does not show those blocks in a player-facing window.
 - Before loading a save, DSPCore opens the `.dspcore` file and reads its header, then calls `Import` by `CoreLoadOrder`.
 - If the current save has no data for a registered mod, DSPCore calls that handler's `IntoOtherSave()`.
-- New games call `IntoOtherSave()` for every handler.
+- After `GameData.NewGame` succeeds, DSPCore runs `IntoOtherSave()` before `mod.OnNewGame` and `Lifecycle.OnNewGame`. A failed start leaves the old save state intact. Clients skip the reset once for protected handshake imports and apply deferred host data after local initialization.
+- Preload handlers run before vanilla import. A false result or exception skips Postload and `Lifecycle.OnAfterLoad`. Use `Lifecycle.OnLoadFinished` to release temporary state acquired in `OnBeforeLoad`. A recoverable error in one block still uses the per-handler fallback.
 - Autosaves rotate matching `.dspcore` files for `_autosave_0`, `_autosave_1`, `_autosave_2`, and `_autosave_3`.
 - Deleting a vanilla save deletes the matching `.dspcore` file.
 

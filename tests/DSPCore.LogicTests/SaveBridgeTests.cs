@@ -25,13 +25,14 @@ internal static partial class Program
         Lifecycle.OnAfterLoad(() => completions++);
         SaveRuntime.OnSave("slot");
         pre.Value = post.Value = -1;
-        SaveRuntime.OnPreLoad("slot");
+        bool result = false;
+        True(SaveRuntimePatches.PreLoadCurrentGame("slot", ref result, out var attempt), "valid sidecar accepted");
         Equal(12, pre.Value, "preload imports first");
-        SaveRuntimePatches.FinalizeLoadCurrentGame();
+        SaveRuntimePatches.FinalizeLoadCurrentGame(attempt, result, null);
         using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
         Equal(-1, post.Value, "failed load skips postload");
         Equal(0, completions, "failed load never raises after-load");
-        SaveRuntimePatches.GameDataNewGame(false);
+        SaveRuntimePatches.GameDataNewGame(new GameData(), false);
         Equal(12, pre.Value, "failed new game preserves previous state");
 
         using (var stream = File.Open(path, FileMode.Open, FileAccess.ReadWrite))

@@ -82,12 +82,16 @@ Lifecycle.OnStarted(InitializeAfterDspCore);
 Lifecycle.OnUpdate(PollSmallRuntimeState);
 Lifecycle.OnDestroyed(DisposeState);
 Lifecycle.OnBeforeSave(saveName => FlushRuntimeCache(saveName));
+Lifecycle.OnBeforeLoad(_ => loading = true);
 Lifecycle.OnAfterLoad(RebuildRuntimeCache);
+Lifecycle.OnLoadFinished(_ => loading = false);
 ```
 
 `OnStarted` 会在 DSPCore 插件入口完成运行时桥接装配后触发；如果注册时 DSPCore 已经启动，会立即执行一次。`OnUpdate` 跟随 DSPCore 插件每帧更新；`OnDestroyed` 在 DSPCore 插件销毁时触发。
 
 存档链路事件包括 `OnNewGame`、`OnBeforeSave(saveName)`、`OnBeforeLoad(saveName)`、`OnAfterLoad` 和 `OnSaveDeleted(saveName)`。这些事件来自 DSPCore 已经接入的 `GameData` / `GameSave` / 存档删除桥，适合刷新缓存、释放临时索引或同步非持久状态；复杂持久化仍应使用 `Saves`。
+
+每次 `OnBeforeLoad` 都对应一次 `OnLoadFinished(bool success)`，调用时已释放侧车文件和编号映射上下文。成功时先调用 `OnAfterLoad`。发出 `OnBeforeLoad` 后预检拒绝、原版返回 false 或抛错时，跳过 Postload 和 `OnAfterLoad`，以 `false` 收尾。在 `OnBeforeLoad` 前拒绝时两者都不触发。旧代码请把清除 loading 标记的逻辑从 `OnAfterLoad` 移到 `OnLoadFinished`，仅限成功的倍率刷新等逻辑仍放在 `OnAfterLoad`。
 
 框架启动/销毁事件不表示某个具体游戏存档、星球、工厂或 UI surface 已经存在。
 

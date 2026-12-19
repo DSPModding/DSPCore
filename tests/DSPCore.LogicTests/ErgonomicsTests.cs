@@ -230,15 +230,18 @@ internal static partial class Program
         Multiplayer.Read(frame, r => NebulaProtoIdHandshake.Import(r, snapshot));
         SequenceEqual(new[] { "immediate:import=11" }, events, "immediate ran during handshake; deferred waited for world");
 
-        SaveRuntime.OnNewGame();
-        SequenceEqual(new[] { "immediate:import=11", "deferred:intoOtherSave", "deferred:worldReady=22" }, events,
+        Lifecycle.OnNewGame(() => events.Add("author"));
+        SaveRuntimePatches.GameDataNewGame(new GameData(), false);
+        SequenceEqual(new[] { "immediate:import=11" }, events, "failed new game preserves both join paths");
+        SaveRuntimePatches.GameDataNewGame(new GameData(), true);
+        SequenceEqual(new[] { "immediate:import=11", "deferred:intoOtherSave", "author", "deferred:worldReady=22" }, events,
             "client OnNewGame skipped IntoOtherSave for immediate sync and flushed deferred sync after IntoOtherSave");
 
         // Subsequent offline new game runs IntoOtherSave for both mods
         events.Clear();
         Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
-        SaveRuntime.OnNewGame();
-        SequenceEqual(new[] { "deferred:intoOtherSave", "immediate:intoOtherSave" }, events, "offline NewGame runs IntoOtherSave normally");
+        SaveRuntimePatches.GameDataNewGame(new GameData(), true);
+        SequenceEqual(new[] { "deferred:intoOtherSave", "immediate:intoOtherSave", "author" }, events, "offline NewGame runs IntoOtherSave normally");
     }
 
     private static void MultiplayerPlayerStateQuery()
