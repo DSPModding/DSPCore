@@ -75,6 +75,7 @@
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\LocalizationTable.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Content\IconProjection\CargoIconColors.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore.NebulaAdapter\NebulaMultiplayerTransport.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore.NebulaAdapter\DSPCoreEnvelopePacketProcessor.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore.NebulaAdapter\DSPCoreEnvelopeKind.cs" Link="Linked\%(Filename)%(Extension)" />
     <ProjectReference Include="Fixtures\DSPCore.IconFixture.csproj" ReferenceOutputAssembly="false" OutputItemType="IconFixture" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Stacks\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />

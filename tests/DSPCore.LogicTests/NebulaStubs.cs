@@ -118,6 +118,7 @@ namespace DSPCore.NebulaAdapter
 {
     internal static class NebulaPlayerRoster
     {
+        public static ushort GetPlayerId(NebulaAPI.Networking.INebulaConnection connection) => connection?.PlayerId ?? 0;
         public static Roster? Players { get; set; }
         internal sealed record ConnectionKey(int Id, bool IsAlive = true)
         {
@@ -130,5 +131,5 @@ namespace DSPCore.NebulaAdapter
         }
     }
 
-    internal sealed record DSPCoreEnvelopePacket(DSPCoreEnvelopeKind Kind, string Id, byte[] Payload, int PlanetId = 0);
+    public sealed record DSPCoreEnvelopePacket(DSPCoreEnvelopeKind Kind, string Id, byte[] Payload, int PlanetId = 0);
 }

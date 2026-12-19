@@ -96,6 +96,7 @@ internal static partial class Program
         Run("Profiler samples and reset", ProfilerTests);
         Run("Session Subscriptions", SessionSubscriptions);
         Run("Multiplayer Context Dispatch", MultiplayerContextDispatch);
+        Run("Nebula envelope routing before role publication", EnvelopeRouting);
         Run("Nebula Routing", NebulaRouting);
         Run("Nebula strict identity handshake", NebulaIdentity);
         Run("Sorted mod sync digest and isolated join state", ModSyncHandshake);
