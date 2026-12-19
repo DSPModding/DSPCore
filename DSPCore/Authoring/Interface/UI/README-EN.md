@@ -21,6 +21,10 @@ Windows registered through `UiWindowManager` appear in the [designer snapshot](.
 - Declared window: call `mod.RegisterPanel("production", json)` with a matching owner and panel ID. Registering again replaces the design for the next `window.ApplyPanel(mod, "production")`. Snapshots prefer a live window over its declaration.
 - Both application methods return a map of control IDs to `RectTransform` instances. Applying again reuses generated controls. Bind events once. Recreate the window after removing controls from a shipped design. See the [production panel example](Examples/PanelDesignExample.cs).
 
+For dual-navigation windows, `$` targets the visible panel. Title, anchor and size changes leave the outer wrapper intact. Reloading undoes the previous preview and removes its temporary controls. If the new design fails, DSPCore attempts to restore the previous preview. Preview controls can be recreated, so bind application events after a non-preview apply.
+
+When multiple plugins share an assembly, DSPCore checks the creation call stack for the plugin and falls back to the assembly name. Use `ApplyPanel` to specify the mod and panel explicitly.
+
 ## Capability: Window Lifecycle
 
 `UiWindow` starts centered on the same layer as the vanilla storage tank window and hides with the in-game UI. Creation initializes the template automatically. For a small window, set `GetComponent<RectTransform>().sizeDelta = new Vector2(480f, 190f);` once in `_OnCreate()`. Reopening preserves its size and dragged position. Call `ApplyFixedWindowSize()` to restore the default size and center it.

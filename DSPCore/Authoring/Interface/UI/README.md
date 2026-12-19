@@ -21,6 +21,10 @@ UI 功能块提供 DSPCore 级别的通用 Unity UI 架子：窗口生命周期�
 - 声明窗口：用 `mod.RegisterPanel("production", json)` 登记单面板设计，文件中的来源和编号须与参数一致。同一面板重复登记会替换设计，已有窗口在下次 `window.ApplyPanel(mod, "production")` 时更新。导出优先取已创建的窗口，尚未创建时取声明。
 - 两种应用方式都返回以控件 ID 为键的 `RectTransform` 表。同编号新控件重复应用时复用实例，业务事件只绑定一次。删除设计中的控件后，正式加载时重新创建窗口。示例见[生产面板](Examples/PanelDesign.md)。
 
+双导航窗口的 `$` 指向可见面板。修改标题、锚点或尺寸会作用于面板，外层容器保持不变。重新预览时，DSPCore 会撤销上次预览并移除临时控件；新设计应用失败时尝试恢复上次预览。预览控件可能重建，业务代码应在正式应用后绑定事件。
+
+同一程序集有多个插件时，DSPCore 从创建窗口的调用栈识别插件，无法识别时使用程序集名称。用 `ApplyPanel` 显式指定模组和面板编号可避免歧义。
+
 ## 功能：窗口生命周期
 
 `UiWindow` 默认居中，和原版储液罐窗口同层，随游戏界面隐藏。创建时会自动准备模板。小窗只需在 `_OnCreate()` 中设置一次尺寸，例如 `GetComponent<RectTransform>().sizeDelta = new Vector2(480f, 190f);`。重新打开时保留尺寸和拖动后的位置。调用 `ApplyFixedWindowSize()` 可恢复默认尺寸并居中。

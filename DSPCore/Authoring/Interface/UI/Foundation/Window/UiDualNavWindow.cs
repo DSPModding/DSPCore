@@ -285,6 +285,8 @@ public abstract class UiDualNavWindow : UiWindow
         }
     }
 
+    internal RectTransform VisiblePanelRoot => windowTrans != null ? windowTrans : (RectTransform)transform;
+
     protected override void _OnCreate()
     {
         RectTransform host = GetComponent<RectTransform>();
@@ -308,6 +310,7 @@ public abstract class UiDualNavWindow : UiWindow
 
             HideNativeElements(stat);
             DestroyImmediate(stat);
+            SetTitle(LayoutTitle);
             windowTrans.gameObject.SetActive(true);
         }
 
@@ -326,7 +329,7 @@ public abstract class UiDualNavWindow : UiWindow
     protected override bool _OnInit()
     {
         if (!base._OnInit()) return false;
-        if (windowTrans != null)
+        if (windowTrans != null && !HasLayoutSize)
         {
             windowTrans.anchorMin = new Vector2(0.5f, 0.5f);
             windowTrans.anchorMax = new Vector2(0.5f, 0.5f);
@@ -338,7 +341,7 @@ public abstract class UiDualNavWindow : UiWindow
 
     protected override void _OnOpen()
     {
-        ApplyDualNavWindowSize();
+        if (!HasLayoutSize) ApplyDualNavWindowSize();
         ConfigureTopCategoryButtons();
         if (selectedTopCategoryIndex == -1 && topCategoryButtons.Count > 0)
         {
@@ -474,7 +477,7 @@ public abstract class UiDualNavWindow : UiWindow
         Transform panelBg = stat.transform.Find("panel-bg");
         if (panelBg != null)
         {
-            string[] toHide = ["name-text", "inf-text", "tab-line", "tab-line-v", "title-text", "dashboard-text"];
+            string[] toHide = ["name-text", "inf-text", "tab-line", "tab-line-v", "dashboard-text"];
             foreach (var name in toHide)
             {
                 panelBg.Find(name)?.gameObject.SetActive(false);

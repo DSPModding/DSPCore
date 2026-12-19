@@ -67,6 +67,7 @@ public partial class UiWindow : ManualBehaviour {
         var btn = go.transform.Find("panel-bg")?.gameObject.GetComponentInChildren<Button>(true);
         if (btn) btn.onClick.AddListener(win._Close);
 
+        UiLayoutRuntime.AssignOwner(win);
         win.SetTitle(title);
         win.ApplyFixedWindowSize();
         win._Create();
@@ -95,14 +96,30 @@ public partial class UiWindow : ManualBehaviour {
 
     public void Close() => _Close();
 
+    internal string LayoutTitle { get; private set; } = string.Empty;
+    internal bool HasLayoutSize { get; set; }
+    private Text titleText;
+    private int titleLanguage;
+
     public void SetTitle(string title) {
-        //todo: 英文会超出左边界
-        var txt = gameObject.transform.Find("panel-bg/title-text")?.gameObject.GetComponent<Text>();
-        if (txt) {
-            var localizer = txt.GetComponent<Localizer>();
-            if (localizer) localizer.enabled = false;
-            txt.text = title.Translate();
-        }
+        LayoutTitle = title ?? string.Empty;
+        var root = this is UiDualNavWindow dual ? dual.VisiblePanelRoot : (RectTransform)transform;
+        titleText = root.Find("panel-bg/title-text")?.GetComponent<Text>();
+        if (!titleText) return;
+        var localizer = titleText.GetComponent<Localizer>();
+        if (localizer) localizer.enabled = false;
+        if (this is UiDualNavWindow) titleText.gameObject.SetActive(LayoutTitle.Length != 0);
+        RefreshTitle();
+    }
+
+    private void RefreshTitle() {
+        titleLanguage = Localization.CurrentLanguageLCID;
+        titleText.text = LayoutTitle.Length == 0 ? string.Empty : LayoutTitle.Translate();
+    }
+
+    protected override void _OnUpdate() {
+        base._OnUpdate();
+        if (titleText && titleLanguage != Localization.CurrentLanguageLCID) RefreshTitle();
     }
 
     public void ApplyFixedWindowSize() {

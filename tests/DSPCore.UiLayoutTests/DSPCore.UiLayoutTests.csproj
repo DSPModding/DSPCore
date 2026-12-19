@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>DSPCore.UiLayoutTests</AssemblyName>
+    <RootNamespace>DSPCore.UiLayoutTests</RootNamespace>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\DSPCore\Systems\Interface\UiRuntime\UiLayoutRuntime.cs" Link="Linked\UiLayoutRuntime.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Api\UiLayouts.cs" Link="Linked\UiLayouts.cs" />
+  </ItemGroup>
+</Project>

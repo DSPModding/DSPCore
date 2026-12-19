@@ -52,7 +52,7 @@ internal static class UiLayoutRuntime
     private const int MaxBytes = 8 * 1024 * 1024;
     private static readonly Dictionary<(string, string), UiPanelDesign> Designs = new();
     private static readonly ConditionalWeakTable<RectTransform, Identity> Ids = new();
-    private static readonly ConditionalWeakTable<UiWindow, List<Action>> PreviewUndo = new();
+    private static readonly ConditionalWeakTable<UiWindow, PreviewState> Previews = new();
     private static OptionEntry<bool>? preview;
     internal static bool PreviewEnabled => preview?.Value == true;
 
@@ -60,6 +60,18 @@ internal static class UiLayoutRuntime
     {
         public bool Applying;
         public string Owner = "", Id = "", CreatedKind = "", TranslationKey = "", InitialText = "";
+    }
+
+    private sealed class PreviewState
+    {
+        public PreviewState(UiPanelDesign panel, List<Action> undo)
+        {
+            Panel = panel;
+            Undo = undo;
+        }
+
+        public UiPanelDesign Panel;
+        public List<Action> Undo;
     }
 
     internal static void Initialize(OptionSection developer)
@@ -135,11 +147,69 @@ internal static class UiLayoutRuntime
 
     private static (string owner, string id) PanelKey(UiWindow window)
     {
-        if (Ids.TryGetValue((RectTransform)window.transform, out var identity) && identity.Owner.Length != 0)
-            return (identity.Owner, identity.Id);
-        var assembly = window.GetType().Assembly;
-        var plugin = Chainloader.PluginInfos.Values.FirstOrDefault(p => p.Instance && p.Instance.GetType().Assembly == assembly);
-        return (plugin?.Metadata.GUID ?? assembly.GetName().Name, string.IsNullOrEmpty(identity?.Id) ? window.name : identity!.Id);
+        Ids.TryGetValue((RectTransform)window.transform, out var identity);
+        var owner = identity != null && identity.Owner.Length != 0
+            ? identity.Owner
+            : ResolveOwner(window.GetType().Assembly, useStack: false);
+        return (owner, string.IsNullOrEmpty(identity?.Id) ? window.name : identity!.Id);
+    }
+
+    internal static void AssignOwner(UiWindow window)
+    {
+        if (!window) return;
+        var identity = Ids.GetOrCreateValue((RectTransform)window.transform);
+        if (identity.Owner.Length != 0) return;
+        identity.Owner = ResolveOwner(window.GetType().Assembly, useStack: true);
+    }
+
+    private static string ResolveOwner(System.Reflection.Assembly assembly, bool useStack)
+    {
+        var plugins = new List<PluginInfo>();
+        var infos = Chainloader.PluginInfos;
+        if (infos != null)
+        {
+            foreach (var info in infos.Values)
+            {
+                if (info?.Instance == null || info.Instance.GetType().Assembly != assembly) continue;
+                plugins.Add(info);
+            }
+        }
+        if (plugins.Count == 1) return PluginGuid(plugins[0], assembly);
+        if (plugins.Count > 1 && useStack)
+        {
+            var matched = MatchPluginFromStack(plugins);
+            if (matched != null) return PluginGuid(matched, assembly);
+        }
+        return assembly.GetName().Name ?? string.Empty;
+    }
+
+    private static string PluginGuid(PluginInfo plugin, System.Reflection.Assembly assembly)
+    {
+        var guid = plugin.Metadata?.GUID;
+        return string.IsNullOrWhiteSpace(guid) ? assembly.GetName().Name ?? string.Empty : guid!;
+    }
+
+    private static PluginInfo? MatchPluginFromStack(List<PluginInfo> plugins)
+    {
+        try
+        {
+            var trace = new System.Diagnostics.StackTrace(false);
+            for (int i = 0; i < trace.FrameCount; i++)
+            {
+                var declaring = trace.GetFrame(i)?.GetMethod()?.DeclaringType;
+                if (declaring == null) continue;
+                for (int j = 0; j < plugins.Count; j++)
+                {
+                    var pluginType = plugins[j].Instance?.GetType();
+                    if (pluginType != null && (declaring == pluginType || declaring.DeclaringType == pluginType)) return plugins[j];
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            DspCore.Logger?.LogWarning($"Cannot identify the plugin creating the window: {ex.Message}");
+        }
+        return null;
     }
 
     internal static void Export(string directory)
@@ -218,6 +288,13 @@ internal static class UiLayoutRuntime
         }
     }
 
+    private static RectTransform LayoutRoot(UiWindow window)
+    {
+        if (window is UiDualNavWindow dualNav && dualNav.VisiblePanelRoot is RectTransform visible)
+            return visible;
+        return (RectTransform)window.transform;
+    }
+
     private static Dictionary<string, RectTransform> Index(UiWindow window, List<UiControlDesign>? capture = null)
     {
         var map = new Dictionary<string, RectTransform>();
@@ -240,7 +317,7 @@ internal static class UiLayoutRuntime
                 Visit(child, childId, id, depth + 1);
             }
         }
-        Visit((RectTransform)window.transform, "$", "", 0);
+        Visit(LayoutRoot(window), "$", "", 0);
         return map;
     }
 
@@ -302,6 +379,38 @@ internal static class UiLayoutRuntime
 
     private static Dictionary<string, RectTransform> ApplyControls(UiWindow window, UiPanelDesign panel, bool isPreview)
     {
+        PreviewState? previous = null;
+        if (Previews.TryGetValue(window, out previous))
+        {
+            Previews.Remove(window);
+            RunUndo(previous.Undo);
+        }
+        try { return ApplyFresh(window, panel, isPreview); }
+        catch
+        {
+            if (previous != null) RestorePreview(window, previous.Panel);
+            throw;
+        }
+    }
+
+    private static void RestorePreview(UiWindow window, UiPanelDesign panel)
+    {
+        try { ApplyFresh(window, panel, isPreview: true); }
+        catch (Exception ex) { DspCore.Logger?.LogWarning($"UI preview rollback could not restore the previous design: {ex.Message}"); }
+    }
+
+    private static void RunUndo(List<Action> undo)
+    {
+        for (int i = undo.Count - 1; i >= 0; i--)
+        {
+            try { undo[i](); }
+            catch (Exception ex) { DspCore.Logger?.LogWarning($"UI layout rollback failed: {ex.Message}"); }
+        }
+        undo.Clear();
+    }
+
+    private static Dictionary<string, RectTransform> ApplyFresh(UiWindow window, UiPanelDesign panel, bool isPreview)
+    {
         var map = Index(window);
         int count = map.Count;
         var available = new HashSet<string>(map.Keys);
@@ -323,91 +432,119 @@ internal static class UiLayoutRuntime
                 throw new InvalidDataException("Changed UI parent: " + n.id);
             if (n.created && (!Ids.TryGetValue(rt, out var tag) || tag.CreatedKind != n.kind)) throw new InvalidDataException("UI ID collision: " + n.id);
         }
-        // Revert only properties touched by the previous preview. Keep existing controls and event bindings.
-        if (PreviewUndo.TryGetValue(window, out var previous))
+        var undo = new List<Action>();
+        try
         {
-            PreviewUndo.Remove(window);
-            foreach (var restore in previous) restore();
-        }
-        var undo = isPreview ? PreviewUndo.GetOrCreateValue(window) : null;
-        foreach (var n in panel.nodes)
-        {
-            if (!n.created && n.fields.Length == 0) continue;
-            bool create = !map.TryGetValue(n.id, out var rt);
-            if (create) map.Add(n.id, rt = Create(map[n.parent], n));
-            if (undo != null)
+            foreach (var n in panel.nodes)
             {
-                var target = rt!;
-                if (create) undo.Add(() => { if (target) target.gameObject.SetActive(false); });
+                if (!n.created && n.fields.Length == 0) continue;
+                bool create = !map.TryGetValue(n.id, out var rt);
+                if (create)
+                {
+                    rt = Create(map[n.parent], n);
+                    map.Add(n.id, rt);
+                    var created = rt;
+                    undo.Add(() =>
+                    {
+                        Ids.Remove(created);
+                        if (!created) return;
+                        created.SetParent(null, false);
+                        UnityEngine.Object.DestroyImmediate(created.gameObject);
+                    });
+                }
                 else
                 {
+                    var target = rt!;
                     var original = Describe(target, n.id, n.parent, n.created ? n.kind : "");
                     original.fields = n.fields;
+                    bool hadLayoutSize = window.HasLayoutSize;
+                    if (n.id == "$") original.text = window.LayoutTitle;
                     var previousParent = target.parent;
                     undo.Add(() =>
                     {
                         if (!target) return;
                         if (n.created && previousParent && target.parent != previousParent) target.SetParent(previousParent, false);
-                        ApplyFields(target, original, false);
+                        ApplyFields(window, target, original, false);
+                        if (n.id == "$") window.HasLayoutSize = hadLayoutSize;
                     });
                 }
+                if (n.created && rt!.parent != map[n.parent]) rt.SetParent(map[n.parent], false);
+                ApplyFields(window, rt!, n, create);
             }
-            if (n.created && rt!.parent != map[n.parent]) rt.SetParent(map[n.parent], false);
-            ApplyFields(rt!, n, create);
+            if (isPreview)
+            {
+                Previews.Remove(window);
+                Previews.Add(window, new PreviewState(panel, undo));
+            }
+            return map;
         }
-        return map;
+        catch
+        {
+            RunUndo(undo);
+            throw;
+        }
     }
 
     private static RectTransform Create(RectTransform parent, UiControlDesign n)
     {
         var go = new GameObject(n.id, typeof(RectTransform));
         var rt = (RectTransform)go.transform;
-        rt.SetParent(parent, false);
-        Identify(rt, n.id);
-        Ids.GetOrCreateValue(rt).CreatedKind = n.kind;
-        Text Label(RectTransform target)
+        try
         {
-            var text = target.gameObject.AddComponent<Text>();
-            text.font = UIRoot.instance.uiGame.assemblerWindow.stateText.font;
-            text.raycastTarget = false;
-            text.supportRichText = false;
-            text.fontSize = 16;
-            text.alignment = TextAnchor.MiddleCenter;
-            return text;
-        }
-        Text Child(string name)
-        {
-            var child = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
-            child.SetParent(rt, false);
-            child.anchorMin = Vector2.zero;
-            child.anchorMax = Vector2.one;
-            child.offsetMin = new Vector2(3f, 0);
-            child.offsetMax = new Vector2(-3f, 0);
-            return Label(child);
-        }
-        if (n.kind == "label") Label(rt);
-        else
-        {
-            var background = go.AddComponent<Image>();
-            background.color = new Color(0.12f, 0.25f, 0.34f, 0.95f);
-            background.raycastTarget = n.kind != "panel";
-            if (n.kind == "button")
+            rt.SetParent(parent, false);
+            Identify(rt, n.id);
+            Ids.GetOrCreateValue(rt).CreatedKind = n.kind;
+            Text Label(RectTransform target)
             {
-                go.AddComponent<Button>().targetGraphic = background;
-                Child("label");
+                var text = target.gameObject.AddComponent<Text>();
+                text.font = UIRoot.instance.uiGame.assemblerWindow.stateText.font;
+                text.raycastTarget = false;
+                text.supportRichText = false;
+                text.fontSize = 16;
+                text.alignment = TextAnchor.MiddleCenter;
+                return text;
             }
-            if (n.kind == "input")
+            Text Child(string name)
             {
-                var field = go.AddComponent<InputField>();
-                field.targetGraphic = background;
-                field.textComponent = Child("value");
-                field.placeholder = Child("placeholder");
+                var child = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
+                child.SetParent(rt, false);
+                child.anchorMin = Vector2.zero;
+                child.anchorMax = Vector2.one;
+                child.offsetMin = new Vector2(3f, 0);
+                child.offsetMax = new Vector2(-3f, 0);
+                return Label(child);
             }
+            if (n.kind == "label") Label(rt);
+            else
+            {
+                var background = go.AddComponent<Image>();
+                background.color = new Color(0.12f, 0.25f, 0.34f, 0.95f);
+                background.raycastTarget = n.kind != "panel";
+                if (n.kind == "button")
+                {
+                    go.AddComponent<Button>().targetGraphic = background;
+                    Child("label");
+                }
+                if (n.kind == "input")
+                {
+                    var field = go.AddComponent<InputField>();
+                    field.targetGraphic = background;
+                    field.textComponent = Child("value");
+                    field.placeholder = Child("placeholder");
+                }
+            }
+            return rt;
         }
-        return rt;
+        catch
+        {
+            Ids.Remove(rt);
+            rt.SetParent(null, false);
+            UnityEngine.Object.DestroyImmediate(go);
+            throw;
+        }
     }
 
-    private static void ApplyFields(RectTransform rt, UiControlDesign n, bool create)
+    private static void ApplyFields(UiWindow window, RectTransform rt, UiControlDesign n, bool create)
     {
         bool Set(string field) => n.created || n.fields.Contains(field);
         if (!Driven(rt) && (Set("rect") || Set("anchors")))
@@ -420,9 +557,10 @@ internal static class UiLayoutRuntime
             }
             rt.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, n.w);
             rt.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, n.h);
-            if (n.id != "$")
+            if (n.id == "$") window.HasLayoutSize = true;
+            else
             {
-                var parent = ((RectTransform)rt.parent).rect;
+                var parent = ((RectTransform)rt.parent!).rect;
                 rt.localPosition = new Vector3(parent.xMin + n.x - rt.rect.xMin, parent.yMax - n.y - rt.rect.yMax, rt.localPosition.z);
             }
         }
@@ -436,15 +574,15 @@ internal static class UiLayoutRuntime
             }
             else if (group is HorizontalOrVerticalLayoutGroup line) line.spacing = n.gapX;
         }
-        if (n.id == "$" && Set("text")) rt.GetComponent<UiWindow>().SetTitle(n.text ?? "");
+        if (n.id == "$" && Set("text")) window.SetTitle(n.text ?? "");
         var text = n.created && n.kind == "button" ? rt.GetComponentInChildren<Text>(true) : rt.GetComponent<Text>();
         if (text)
         {
-            if (Set("text") && !rt.GetComponentsInParent<InputField>(true).Any(field => field.textComponent == text))
+            if (Set("text") && n.id != "$" && !rt.GetComponentsInParent<InputField>(true).Any(field => field.textComponent == text))
             {
                 var identity = Ids.GetOrCreateValue(rt);
                 identity.TranslationKey = n.key ?? "";
-                text.text = identity.TranslationKey.Length == 0 ? n.text : ModResources.Translate(identity.TranslationKey, fallback: n.text);
+                text.text = identity.TranslationKey.Length == 0 ? n.text ?? "" : ModResources.Translate(identity.TranslationKey, fallback: n.text ?? "");
             }
             if (Set("font") && n.font > 0) text.fontSize = n.font;
             if (Set("align")) text.alignment = (TextAnchor)n.align;
