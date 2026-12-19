@@ -1,6 +1,7 @@
 #nullable disable
 using System;
 using System.Collections.Generic;
+using BepInEx.Configuration;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
@@ -94,12 +95,104 @@ namespace DSPCore
         public void Close() => _Close();
         public void SetTitle(string title) { }
 
+        public static Text AddText(float x, float y, RectTransform parent, string label, int fontSize = 15,
+            string objName = "label")
+        {
+            var text = new Text { text = label ?? string.Empty, fontSize = fontSize };
+            text.rectTransform.sizeDelta = new Vector2(text.preferredWidth + 8f, text.preferredHeight + 8f);
+            return text;
+        }
+
+        public Text AddText2(float x, float y, RectTransform parent, string label, int fontSize = 15,
+            string objName = "label")
+        {
+            return AddText(x, y, parent, label, fontSize, objName);
+        }
 
         public UIButton AddButton(float x, float y, float width, RectTransform parent, string text, int fontSize,
             string objName, UnityAction onClick = null)
         {
             if (onClick != null) RecordedActions[objName] = onClick;
             return new UIButton();
+        }
+
+
+        public UIButton AddTipsButton2(float x, float y, RectTransform parent, string tipTitle, string tipContent,
+            string objName = "tips-button")
+        {
+            return new UIButton();
+        }
+
+        public UiComboBox AddComboBox(float x, float y, RectTransform parent, int fontSize = 15)
+        {
+            return UiComboBox.CreateComboBox(x, y, parent);
+        }
+
+        public UiImageButton AddImageButton(float x, float y, RectTransform parent, Proto proto = null,
+            string objName = "image-button")
+        {
+            return new UiImageButton();
+        }
+
+        public UiCheckBox AddCheckBox(float x, float y, RectTransform parent, ConfigEntry<bool> config,
+            string label = "", int fontSize = 15)
+        {
+            return MakeCheckBox();
+        }
+
+        public UiCheckBox AddCheckBox(float x, float y, RectTransform parent, OptionEntry<bool> option,
+            string label = "", int fontSize = 15, Action<bool> onChanged = null)
+        {
+            return MakeCheckBox();
+        }
+
+        public UiSlider AddSlider<T>(float x, float y, RectTransform parent, ConfigEntry<T> config,
+            ValueMapper<T> valueMapper, string format = "G", float width = 0f)
+        {
+            return MakeSlider(width);
+        }
+
+        public UiSlider AddSlider<T>(float x, float y, RectTransform parent, ConfigEntry<T> config, T[] valueList,
+            string format = "G", float width = 0f)
+        {
+            return MakeSlider(width);
+        }
+
+        public UiSlider AddSlider<T>(float x, float y, RectTransform parent, OptionEntry<T> option,
+            ValueMapper<T> mapper, string format = "G", float width = 0f, Action<T> onChanged = null)
+        {
+            return MakeSlider(width);
+        }
+
+        public UiSlider AddSlider<T>(float x, float y, RectTransform parent, OptionEntry<T> option, T[] valueList,
+            string format = "G", float width = 0f, Action<T> onChanged = null)
+        {
+            return MakeSlider(width);
+        }
+
+        private static UiCheckBox MakeCheckBox()
+        {
+            var checkbox = new UiCheckBox
+            {
+                rectTrans = new RectTransform(),
+                labelText = new Text()
+            };
+            return checkbox;
+        }
+
+        private static UiSlider MakeSlider(float width)
+        {
+            var slider = new UiSlider
+            {
+                rectTrans = new RectTransform(),
+                labelText = new Text()
+            };
+            slider.rectTrans.sizeDelta = new Vector2(width, 20f);
+            return slider;
+        }
+
+        public class ValueMapper<T>
+        {
         }
 
         public InputField AddInputField(float x, float y, RectTransform parent, string text = "",
@@ -109,26 +202,6 @@ namespace DSPCore
         }
 
         public readonly Dictionary<string, UnityAction> RecordedActions = new();
-    }
-
-    public class UiComboBox
-    {
-        public static void InitBaseObject() { }
-    }
-
-    public class UiCornerComboBox
-    {
-        public static void InitBaseObject() { }
-    }
-
-    public class UiFlatButton
-    {
-        public static void InitBaseObject() { }
-    }
-
-    public class UiImageButton
-    {
-        public static void InitBaseObject() { }
     }
 }
 

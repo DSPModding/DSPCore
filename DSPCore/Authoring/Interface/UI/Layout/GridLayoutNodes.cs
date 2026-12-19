@@ -28,13 +28,13 @@ public abstract class LayoutNode {
         if (useCompactSyntax) {
             (int row, int col) pos = Pos ?? throw new InvalidOperationException($"{ObjectName} 缺少 pos。");
             (int rows, int cols) span = Span ?? (1, 1);
-            return new(pos.row, pos.col, Math.Max(1, span.rows), Math.Max(1, span.cols));
+            return new(pos.row, pos.col, span.rows, span.cols);
         }
 
         if (useExplicitSyntax) {
             int row = Row ?? throw new InvalidOperationException($"{ObjectName} 缺少 row。");
             int col = Col ?? throw new InvalidOperationException($"{ObjectName} 缺少 col。");
-            return new(row, col, Math.Max(1, RowSpan ?? 1), Math.Max(1, ColSpan ?? 1));
+            return new(row, col, RowSpan ?? 1, ColSpan ?? 1);
         }
 
         if (allowDefault) {

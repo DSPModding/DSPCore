@@ -305,6 +305,18 @@ namespace DSPCore.LogicTests
                     foreach (var listener in button.onClick.Listeners) clone.onClick.AddListener(listener);
                     return clone;
                 }
+                case Slider slider:
+                {
+                    var clone = new Slider
+                    {
+                        enabled = slider.enabled,
+                        interactable = slider.interactable
+                    };
+                    clone.maxValue = slider.maxValue;
+                    clone.minValue = slider.minValue;
+                    clone.SetValueWithoutNotify(slider.value);
+                    return clone;
+                }
                 case UIButton uiButton:
                 {
                     var clone = new UIButton
@@ -317,6 +329,18 @@ namespace DSPCore.LogicTests
                         highlighted = uiButton.highlighted
                     };
                     uiButton.CopyListenersTo(clone);
+                    return clone;
+                }
+                case UIComboBox comboBox:
+                {
+                    var clone = new UIComboBox
+                    {
+                        Items = new List<string>(comboBox.Items),
+                        StartItemIndex = comboBox.StartItemIndex,
+                        DropDownCount = comboBox.DropDownCount,
+                        itemIndex = comboBox.itemIndex,
+                        InitItemIndexSelf = comboBox.InitItemIndexSelf
+                    };
                     return clone;
                 }
                 case Text text:
@@ -359,7 +383,12 @@ namespace UnityEngine
         }
 
         public virtual Transform transform => gameObject.transform;
-        public T? GetComponent<T>() where T : class => gameObject.GetComponent<T>();
+        public T? GetComponent<T>() where T : class => gameObject != null ? gameObject.GetComponent<T>() : null;
+
+        public T[] GetComponentsInChildren<T>(bool includeInactive) where T : class
+        {
+            return gameObject?.GetComponentsInChildren<T>(includeInactive) ?? System.Array.Empty<T>();
+        }
     }
 
     public class Behaviour : Component
@@ -381,6 +410,7 @@ namespace UnityEngine.Events
 namespace UnityEngine.EventSystems
 {
     public interface IPointerEnterHandler { void OnPointerEnter(PointerEventData eventData); }
+    public interface IPointerExitHandler { void OnPointerExit(PointerEventData eventData); }
 
     public class PointerEventData
     {
@@ -428,9 +458,11 @@ namespace UnityEngine.UI
 
     public class Text : Behaviour
     {
+        public bool raycastTarget;
         public string text = string.Empty;
         public int fontSize = 14;
         public FontStyle fontStyle;
+        public Font? font;
         public TextAnchor alignment;
         public bool supportRichText = true;
         public bool resizeTextForBestFit;
@@ -488,7 +520,10 @@ namespace DSPCore
     {
         public enum ItemTipType
         {
-            Other
+            None,
+            Other,
+            Item,
+            Recipe
         }
 
         public struct Transition
@@ -509,6 +544,7 @@ namespace DSPCore
             public string? tipText;
             public float delay;
             public int corner;
+            public Vector2 offset;
         }
 
         public Button? button = new();

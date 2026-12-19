@@ -87,11 +87,14 @@ public class UiComboBox : MonoBehaviour {
     }
 
     public void SetItems(params string[] items) {
-        _comboBox.Items = [.. items.Select(s => s.Translate())];
+        string[] source = items ?? Array.Empty<string>();
+        _comboBox.Items = [.. source.Select(s => (s ?? string.Empty).Translate())];
         _comboBox.StartItemIndex = 0;
-        _comboBox.DropDownCount = Math.Min(items.Length, 8);
+        int count = _comboBox.Items.Count;
+        _comboBox.DropDownCount = Math.Min(count, 8);
         int selected = _comboBox.itemIndex;
         if (selected < 0) return;
+        selected = count == 0 ? 0 : Math.Min(selected, count - 1);
         bool previous = _refreshingItems;
         _refreshingItems = true;
         try { _comboBox.itemIndex = selected; }
@@ -180,11 +183,9 @@ public class UiComboBox : MonoBehaviour {
             OnSelChanged -= _selChanged;
             _selChanged = null;
         }
-        if (_config != null && _configChanged != null) {
-            _config.SettingChanged -= _configChanged;
-            _config = null;
-            _configChanged = null;
-        }
+        if (_config != null && _configChanged != null) _config.SettingChanged -= _configChanged;
+        _config = null;
+        _configChanged = null;
         if (_unbindOption != null) {
             _unbindOption();
             _unbindOption = null;
@@ -193,6 +194,7 @@ public class UiComboBox : MonoBehaviour {
 
     public void SetConfigEntry(ConfigEntry<int> config) {
         UnbindAll();
+        if (config == null) return;
         SetIndex(config.Value);
         _config = config;
         _selChanged = value => config.Value = value;

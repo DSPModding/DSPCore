@@ -1,0 +1,370 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using DSPCore;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace DSPCore.LogicTests;
+
+internal static partial class Program
+{
+    private static void ControlsBoundaryTests()
+    {
+        SideSliderContractAndReentry();
+        SliderHandleBounds();
+        ProgressBarRejectsNonFinite();
+        ComboBoxNullAndShrink();
+        ButtonNullLabelMetrics();
+        ImageButtonGroupNullAndMembership();
+        GridLayoutTrackAndPlacementBounds();
+        PagedListWidgetSelectionAndValidation();
+        ReentrantVersionedBinding();
+    }
+
+    private static UiSideSlider CreateTestSideSlider()
+    {
+        var ui = new UiSideSlider
+        {
+            slider = new Slider(),
+            labelText = new Text(),
+            labelFormat = "G"
+        };
+        ui.slider.minValue = 0f;
+        ui.slider.maxValue = 10f;
+        ui.slider.onValueChanged.AddListener(ui.SliderChanged);
+        ui.Value = 0f;
+        return ui;
+    }
+
+    private static void SideSliderContractAndReentry()
+    {
+        var ui = CreateTestSideSlider();
+        Equal("0", ui.labelText.text, "side slider initial label");
+        int events = 0;
+        ui.OnValueChanged += () => events++;
+
+        ui.Value = 4f;
+        Equal(0, events, "side slider programmatic Value is silent");
+        Equal("4", ui.labelText.text, "side slider programmatic Value updates label");
+        ui.slider.value = 6f;
+        Equal(1, events, "side slider user change raises callback");
+        Equal("6", ui.labelText.text, "side slider user change updates label");
+
+        ui.WithMinMaxValue(100f, 200f);
+        Equal(100f, ui.Value, "side slider crossing range clamps value");
+        Equal(1, events, "side slider range clamp is silent");
+        ThrowsUi<ArgumentOutOfRangeException>(() => ui.WithMinMaxValue(8f, 2f), "side slider reversed range rejected");
+        ThrowsUi<ArgumentOutOfRangeException>(() => ui.WithMinMaxValue(float.NaN, 10f), "side slider NaN min rejected");
+        ThrowsUi<ArgumentOutOfRangeException>(() => ui.WithValue(float.NaN), "side slider NaN value rejected");
+        var uninitialized = new UiSideSlider();
+        ThrowsUi<InvalidOperationException>(() => uninitialized.WithMinMaxValue(0f, 1f), "side slider requires initialized slider");
+
+        ui.WithLabelFormat("F1");
+        Equal("100.0", ui.labelText.text, "side slider format updates label");
+        ThrowsUi<FormatException>(() => ui.WithLabelFormat("Q"), "side slider invalid format rejected");
+        Equal("F1", ui.labelFormat, "side slider invalid format keeps old format");
+        Equal("100.0", ui.labelText.text, "side slider invalid format keeps label");
+
+        var reentrant = CreateTestSideSlider();
+        int calls = 0;
+        bool nested = false;
+        reentrant.OnValueChanged += () =>
+        {
+            calls++;
+            if (!nested)
+            {
+                nested = true;
+                reentrant.Value = 7f;
+            }
+        };
+        reentrant.slider.value = 4f;
+        Equal(1, calls, "programmatic write inside side slider callback does not reenter");
+        Equal(7f, reentrant.Value, "side slider callback write applies");
+        Equal("7", reentrant.labelText.text, "side slider callback write updates label");
+
+        ThrowsUi<ArgumentOutOfRangeException>(() => UiSideSlider.CreateSlider(0f, 0f, new RectTransform(), -1f),
+            "negative side slider width rejected");
+        ThrowsUi<ArgumentOutOfRangeException>(() => UiSideSlider.CreateSlider(0f, 0f, new RectTransform(), 0f, float.NaN),
+            "NaN side slider text width rejected");
+        ThrowsUi<ArgumentOutOfRangeException>(() => UiSideSlider.CreateSlider(0f, 0f, new RectTransform(), 5f, 10f, 0f),
+            "reversed side slider range rejected before creation");
+        ThrowsUi<ArgumentOutOfRangeException>(() => UiSideSlider.CreateSlider(0f, 0f, new RectTransform(), float.NaN, 0f, 10f),
+            "NaN side slider value rejected before creation");
+    }
+
+    private static void SliderHandleBounds()
+    {
+        var ui = CreateTestSlider();
+        ui.slider.handleRect = new RectTransform { sizeDelta = new Vector2(20f, 10f) };
+        ui.handleSlideArea = new RectTransform
+        {
+            offsetMin = new Vector2(0f, 0f),
+            offsetMax = new Vector2(10f, 0f)
+        };
+
+        ThrowsUi<ArgumentOutOfRangeException>(() => ui.WithSmallerHandle(-1f), "negative handle reduction rejected");
+        ThrowsUi<ArgumentOutOfRangeException>(() => ui.WithSmallerHandle(float.NaN), "NaN handle reduction rejected");
+        ThrowsUi<ArgumentOutOfRangeException>(() => ui.WithSmallerHandle(1f, -1f), "negative vertical handle reduction rejected");
+        Equal(20f, ui.slider.handleRect.sizeDelta.x, "rejected handle reduction keeps width");
+        Equal(10f, ui.slider.handleRect.sizeDelta.y, "rejected handle reduction keeps height");
+        Equal(0f, ui.handleSlideArea.offsetMin.x, "rejected handle reduction keeps area min");
+
+        ui.WithSmallerHandle(50f, 50f);
+        Equal(0f, ui.slider.handleRect.sizeDelta.x, "handle reduction clamps width at zero");
+        Equal(0f, ui.slider.handleRect.sizeDelta.y, "handle reduction clamps height at zero");
+        Equal(-10f, ui.handleSlideArea.offsetMin.x, "handle reduction expands slide area min by half shrink");
+        Equal(20f, ui.handleSlideArea.offsetMax.x, "handle reduction expands slide area max by half shrink");
+
+        var withoutHandle = CreateTestSlider();
+        withoutHandle.slider.handleRect = null!;
+        withoutHandle.WithSmallerHandle(5f);
+        True(withoutHandle.slider.handleRect == null, "missing handle rect is not recreated");
+    }
+
+    private static void ProgressBarRejectsNonFinite()
+    {
+        var bar = UiProgressBar.CreateProgressBar(new RectTransform(), "test-progress", 0f, 0f, 120f, 6f);
+        bar.SetProgress(0.5f);
+        Equal(0.5f, bar.Progress, "finite progress is applied");
+        float before = bar.FillImage.rectTransform.anchorMax.x;
+        ThrowsUi<ArgumentOutOfRangeException>(() => bar.SetProgress(float.NaN), "NaN progress rejected");
+        ThrowsUi<ArgumentOutOfRangeException>(() => bar.SetProgress(float.PositiveInfinity), "infinite progress rejected");
+        Equal(before, bar.FillImage.rectTransform.anchorMax.x, "rejected progress leaves anchorMax untouched");
+        bar.SetProgress(2f);
+        Equal(1f, bar.Progress, "progress clamps above one");
+        bar.SetProgress(-1f);
+        Equal(0f, bar.Progress, "progress clamps below zero");
+    }
+
+    private static UIComboBox ReadRawCombo(UiComboBox control)
+    {
+        return (UIComboBox)typeof(UiComboBox)
+            .GetField("_comboBox", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(control)!;
+    }
+
+    private static UIComboBox ReadRawCornerCombo(UiCornerComboBox control)
+    {
+        return (UIComboBox)typeof(UiCornerComboBox)
+            .GetField("_comboBox", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(control)!;
+    }
+
+    private static void ComboBoxNullAndShrink()
+    {
+        var combo = UiComboBox.CreateComboBox(0f, 0f, new RectTransform());
+        combo.SetItems("a", "b", "c");
+        combo.SetIndex(2);
+        UIComboBox raw = ReadRawCombo(combo);
+        Equal(2, raw.itemIndex, "combo index set before shrink");
+        combo.SetItems("x");
+        Equal(0, raw.itemIndex, "shrink clamps combo index to the last item");
+        Equal(1, raw.DropDownCount, "combo dropdown count follows item count");
+        combo.SetItems(null!);
+        Equal(0, raw.Items.Count, "null item array clears combo items");
+        Equal(0, raw.itemIndex, "empty combo resets index to zero");
+        combo.SetConfigEntry(null!);
+
+        var corner = UiCornerComboBox.CreateComboBox(0f, 0f, new RectTransform());
+        corner.SetItems("a", "b", "c");
+        corner.SetIndex(2);
+        UIComboBox rawCorner = ReadRawCornerCombo(corner);
+        Equal(2, rawCorner.itemIndex, "corner combo index set before shrink");
+        corner.SetItems("x");
+        Equal(0, rawCorner.itemIndex, "shrink clamps corner combo index to the last item");
+        Equal(1, rawCorner.DropDownCount, "corner dropdown count follows item count");
+        corner.SetItems(null!);
+        Equal(0, rawCorner.Items.Count, "null item array clears corner combo items");
+        Equal(0, rawCorner.itemIndex, "empty corner combo resets index to zero");
+        corner.SetConfigEntry(null!);
+    }
+
+    private static void ButtonNullLabelMetrics()
+    {
+        var flat = new UiFlatButton
+        {
+            rectTrans = new RectTransform { sizeDelta = new Vector2(100f, 20f) }
+        };
+        Equal(100f, flat.Width, "flat button missing label keeps rect width");
+        Equal(20f, flat.Height, "flat button missing label keeps rect height");
+        flat.WithLabelText("label");
+        flat.WithSize(80f, 18f);
+        Equal(80f, flat.Width, "flat button size updates width");
+
+        var check = new UiCheckButton
+        {
+            rectTrans = new RectTransform { sizeDelta = new Vector2(100f, 20f) }
+        };
+        check.WithSize(80f, 16f);
+        Equal(80f, check.Width, "check button missing label keeps rect width");
+        Equal(16f, check.Height, "check button missing label keeps rect height");
+    }
+
+    private static void ImageButtonGroupNullAndMembership()
+    {
+        var group = new UiImageButtonGroup();
+        group.AddButton(null!);
+        group.RemoveButton(null!);
+        group.OnButtonSelected(null!);
+        group.ToggleButton(null!);
+        group.SelectButton(null!);
+        Equal(0, group.GetSelectedButtons().Count, "null operations keep empty group clean");
+
+        var first = new UiImageButton();
+        var second = new UiImageButton();
+        var outsider = new UiImageButton();
+        group.AddButton(first);
+        group.AddButton(second);
+        group.AddButton(first);
+        True(group.GetSelectedButton() == null, "duplicate add leaves group without initial selection");
+        first.Selected = true;
+        second.Selected = true;
+        False(first.Selected, "single-selection group deselects previous button");
+        True(second.Selected, "single-selection group keeps latest button selected");
+        True(ReferenceEquals(second, group.GetSelectedButton()), "group reports selected button");
+        Equal(1, group.GetSelectedButtons().Count, "single-selection group reports one selected button after duplicate add");
+
+        group.ToggleButton(outsider);
+        False(outsider.Selected, "toggle ignores non-member button");
+        group.SelectButton(outsider);
+        False(outsider.Selected, "select ignores non-member button");
+        group.RemoveButton(second);
+        True(second.Group == null, "removing member clears its group");
+
+        var multi = new UiImageButtonGroup(false);
+        var m1 = new UiImageButton();
+        var m2 = new UiImageButton();
+        multi.AddButton(m1);
+        multi.AddButton(m2);
+        multi.ToggleButton(m1);
+        multi.ToggleButton(m2);
+        Equal(2, multi.GetSelectedButtons().Count, "multi-selection group allows multiple selected buttons");
+        multi.ClearSelection();
+        Equal(0, multi.GetSelectedButtons().Count, "clear selection clears multi-selection group");
+    }
+
+    private static void GridLayoutTrackAndPlacementBounds()
+    {
+        ThrowsUi<ArgumentOutOfRangeException>(() => GridDsl.Fr(float.NaN), "NaN fr track rejected");
+        ThrowsUi<ArgumentOutOfRangeException>(() => GridDsl.Px(float.PositiveInfinity), "infinite px track rejected");
+        ThrowsUi<ArgumentOutOfRangeException>(() => GridDsl.Px(-5f), "negative track rejected");
+        Equal(2f, GridDsl.Fr(2f).Value, "valid fr track keeps value");
+
+        var parent = new GameObject("layout-parent", typeof(RectTransform)).GetComponent<RectTransform>()!;
+        parent.sizeDelta = new Vector2(240f, 120f);
+        int built = 0;
+        var valid = GridDsl.Grid(
+            rows: new[] { GridDsl.Px(60f), GridDsl.Fr(1f) },
+            cols: new[] { GridDsl.Fr(1f), GridDsl.Px(80f) },
+            rowGap: 4f,
+            columnGap: 4f,
+            children: new[]
+            {
+                GridDsl.Node(row: 0, col: 0, build: (_, _) => built++),
+                GridDsl.Node(row: 1, col: 1, build: (_, _) => built++)
+            });
+        GridLayoutRuntime.BuildRoot(null!, parent, valid);
+        Equal(2, built, "valid grid builds each child once");
+
+        var zeroSpan = GridDsl.Grid(rows: new[] { GridDsl.Px(50f) }, cols: new[] { GridDsl.Px(50f) },
+            children: new[] { GridDsl.Node(row: 0, col: 0, rowSpan: 0, build: (_, _) => built++) });
+        ThrowsUi<InvalidOperationException>(() => GridLayoutRuntime.BuildRoot(null!, parent, zeroSpan),
+            "zero row span is rejected before indexing");
+
+        var rowOverflow = GridDsl.Grid(rows: new[] { GridDsl.Px(50f) }, cols: new[] { GridDsl.Px(50f) },
+            children: new[] { GridDsl.Node(row: 1, col: 0, build: (_, _) => built++) });
+        ThrowsUi<InvalidOperationException>(() => GridLayoutRuntime.BuildRoot(null!, parent, rowOverflow),
+            "row beyond track count is rejected");
+
+        var colSpanOverflow = GridDsl.Grid(rows: new[] { GridDsl.Px(50f) }, cols: new[] { GridDsl.Px(50f) },
+            children: new[] { GridDsl.Node(row: 0, col: 0, colSpan: 2, build: (_, _) => built++) });
+        ThrowsUi<InvalidOperationException>(() => GridLayoutRuntime.BuildRoot(null!, parent, colSpanOverflow),
+            "col span beyond track count is rejected");
+
+        var invalidGaps = GridDsl.Grid(
+            rows: new[] { GridDsl.Px(10f), GridDsl.Fr(1f) },
+            cols: new[] { GridDsl.Px(10f) },
+            rowGap: float.NaN,
+            columnGap: -3f,
+            children: new[] { GridDsl.Node(row: 0, col: 0, build: (_, _) => built++) });
+        GridLayoutRuntime.BuildRoot(null!, parent, invalidGaps);
+        Equal(3, built, "non-finite or negative gaps no longer corrupt layout construction");
+    }
+
+    private static void ReentrantVersionedBinding()
+    {
+        var items = new[] { new PagingItem { Key = "a", Version = 1 } };
+        var rendered = new List<int>();
+        UiPagedList<PagingItem>? list = null;
+        list = Ui.PagedList(new RectTransform(), "versioned", 0, 0, 300, 300,
+            (PagingItem item) => item.Key, (_, item, _) =>
+            {
+                rendered.Add(item.Version);
+                if (item.Version != 1) return;
+                item.Version++;
+                list!.Refresh(items);
+            }, 2, "empty");
+        list.VersionSelector = item => item.Version;
+        list.Refresh(items);
+        list.Refresh(items);
+        SequenceEqual(new[] { 1, 2 }, rendered, "a reentrant update must render before the new version is cached");
+    }
+
+    private static void PagedListWidgetSelectionAndValidation()
+    {
+        var parent = new GameObject("paged-list-parent", typeof(RectTransform)).GetComponent<RectTransform>()!;
+        parent.sizeDelta = new Vector2(320f, 300f);
+        var list = Ui.PagedList(parent, "test-list", 0f, 0f, 280f, 300f,
+            (PagingItem item) => item.Key, (_, _, _) => { }, 2, "empty");
+        var seen = new List<string?>();
+        list.SelectionChanged = key => seen.Add(key);
+        var items = new List<PagingItem>
+        {
+            new() { Key = "a" },
+            new() { Key = "b" },
+            new() { Key = "c" }
+        };
+        list.Refresh(items);
+        Equal("a", list.SelectedKey, "initial paged list selects first key");
+        Equal(1, seen.Count, "initial refresh raises selection callback");
+        Equal("a", seen[0], "initial selection callback key");
+
+        list.Refresh(items);
+        Equal(1, seen.Count, "steady refresh does not re-raise selection");
+
+        list.Select("c");
+        Equal("c", list.SelectedKey, "cross-page select updates selected key");
+        Equal(1, list.PageIndex, "cross-page select turns to target page");
+        Equal(2, seen.Count, "cross-page select raises selection callback");
+
+        list.SelectIndex(0);
+        Equal("a", list.SelectedKey, "cross-page index selection updates key");
+        Equal(0, list.PageIndex, "cross-page index selection turns back to target page");
+        Equal(3, seen.Count, "cross-page index selection raises selection callback");
+
+        list.Refresh(new List<PagingItem> { new() { Key = "b" } });
+        Equal("b", list.SelectedKey, "removed selection falls back during widget refresh");
+        Equal(4, seen.Count, "removed selection fallback raises selection callback");
+        Equal("b", seen[3], "fallback selection callback key");
+
+        list.Refresh(Array.Empty<PagingItem>());
+        True(list.IsEmpty, "empty refresh marks list empty");
+        Equal(null, list.SelectedKey, "empty refresh clears selected key");
+        Equal(5, seen.Count, "becoming empty raises selection callback");
+        Equal(null, seen[4], "becoming empty callback carries null key");
+
+        list.Refresh(new List<PagingItem> { new() { Key = "z" } });
+        Equal("z", list.SelectedKey, "empty-to-nonempty refresh selects first key");
+        Equal(6, seen.Count, "empty-to-nonempty raises selection callback");
+        Equal("z", seen[5], "empty-to-nonempty callback key");
+
+        ThrowsUi<ArgumentOutOfRangeException>(() => Ui.PagedList(parent, "bad-width", 0f, 0f, float.NaN, 100f,
+            (PagingItem item) => item.Key, (_, _, _) => { }), "paged list rejects NaN width");
+        ThrowsUi<ArgumentOutOfRangeException>(() => Ui.PagedList(parent, "bad-height", 0f, 0f, 100f, float.PositiveInfinity,
+            (PagingItem item) => item.Key, (_, _, _) => { }), "paged list rejects non-finite height");
+        ThrowsUi<ArgumentOutOfRangeException>(() => list.RefreshInterval = float.NaN, "paged list rejects NaN refresh interval");
+        ThrowsUi<ArgumentOutOfRangeException>(() => list.RefreshInterval = float.NegativeInfinity,
+            "paged list rejects infinite refresh interval");
+    }
+}

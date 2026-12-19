@@ -12,7 +12,7 @@ namespace DSPCore;
 /// 贴合原版戴森球计划视觉语言的页面布局骨架：直角半透明底板、1px 细分割线、扁平导航行与细滚动条。
 /// Vanilla-DSP-styled page layout scaffold featuring sharp rectilinear translucent surfaces, 1px hairline dividers, flat nav rows, and slim scrollbars.
 /// </summary>
-public static class UiPageLayout {
+public static partial class UiPageLayout {
     public const float DesignWidth = 1082f;
     public const float DesignHeight = 767f;
     public const float HeaderHeight = 64f;
@@ -325,19 +325,6 @@ public static class UiPageLayout {
         return UiProgressBar.CreateProgressBar(parent, objectName, left, top, width, height, fillColor, trackColor).FillImage;
     }
 
-    /// <summary>
-    /// 更新进度条填充图像的填充比例（0 到 1）。
-    /// Updates the fill ratio (0 to 1) of a progress bar fill Image.
-    /// </summary>
-    public static void SetProgress(Image fillImage, float progress) {
-        if (fillImage == null) {
-            return;
-        }
-        RectTransform fillRect = fillImage.rectTransform;
-        fillRect.anchorMax = new Vector2(Mathf.Clamp01(progress), 1f);
-        fillRect.offsetMin = Vector2.zero;
-        fillRect.offsetMax = Vector2.zero;
-    }
 
     /// <summary>
     /// 构造一张贴合原版风格的直角平面区块：半透明深蓝灰底板 + 1px 细线框，可选左侧强调竖条。
@@ -396,22 +383,6 @@ public static class UiPageLayout {
         image.raycastTarget = false;
     }
 
-    /// <summary>
-    /// 约定区块顶部 28px 为标题带：标题文字 + 底部 1px 分隔线。
-    /// Adds a 28px section title header with a bottom 1px separator line.
-    /// </summary>
-    public static Text AddCardHeader(UiWindow wnd, RectTransform parent, string title,
-        string objectName = "card-header",
-        float left = CardPaddingLeft, float right = CardPaddingRight) {
-        Text text = UiWindow.AddText(left, 4f, parent, title, CardTitleFontSize, $"{objectName}-title");
-        text.supportRichText = true;
-        text.color = Orange;
-
-        AddHorizontalDivider(parent, left, CardHeaderHeight - 1f, parent.sizeDelta.x - left - right,
-            CardHeaderSeparatorColor, 1f, $"{objectName}-separator");
-
-        return text;
-    }
 
     public static Text AddCardTitle(UiWindow wnd, RectTransform parent, float left, float top, string title,
         int fontSize = CardTitleFontSize, string objectName = "card-title") {
@@ -674,19 +645,6 @@ public static class UiPageLayout {
         return scrollbar;
     }
 
-    private sealed class NavRowHoverTint : MonoBehaviour, UnityEngine.EventSystems.IPointerEnterHandler, UnityEngine.EventSystems.IPointerExitHandler {
-        public Image Target;
-        public Color NormalColor;
-        public Color HoverColor;
-
-        public void OnPointerEnter(UnityEngine.EventSystems.PointerEventData eventData) {
-            if (Target != null) Target.color = HoverColor;
-        }
-
-        public void OnPointerExit(UnityEngine.EventSystems.PointerEventData eventData) {
-            if (Target != null) Target.color = NormalColor;
-        }
-    }
 }
 
 /// <summary>

@@ -305,6 +305,8 @@ public sealed class UiCardBrowser<T>
         int token = ++renderGeneration;
         renderedEmpty = false;
         bindDetail(item, detail);
+        if (token != renderGeneration) return;
+        if (!string.Equals(state.SelectedKey, key, StringComparison.Ordinal)) return;
         MeasureDetail();
         if (token != renderGeneration) return;
         renderedKey = key;

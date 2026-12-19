@@ -1,4 +1,4 @@
-#nullable disable
+﻿#nullable disable
 using System;
 using UnityEngine;
 using UnityEngine.UI;
@@ -15,16 +15,26 @@ public class UiSideSlider : MonoBehaviour {
     public Slider slider;
     public Text labelText;
     public string labelFormat;
+    private bool _suppressValueChanged;
     public event Action OnValueChanged;
 
     public static UiSideSlider CreateSlider(float x, float y, RectTransform parent, float value, float minValue,
         float maxValue, string format = "G", float width = 0f, float textWidth = 0f) {
+        ValidateRange(minValue, maxValue);
+        ValidateValue(value);
+        ValidateFormat(format);
         return CreateSlider(x, y, parent, width, textWidth).WithLabelFormat(format).WithMinMaxValue(minValue, maxValue)
             .WithValue(value);
     }
 
     public static UiSideSlider CreateSlider(float x, float y, RectTransform parent, float width = 0f,
         float textWidth = 0f) {
+        if (!IsFinite(width) || width < 0f) {
+            throw new ArgumentOutOfRangeException(nameof(width), "Side slider width must be finite and non-negative.");
+        }
+        if (!IsFinite(textWidth)) {
+            throw new ArgumentOutOfRangeException(nameof(textWidth), "Side slider text width must be finite.");
+        }
         var go = Instantiate(UIRoot.instance.uiGame.stationWindow.maxMiningSpeedGroup.gameObject, parent, false);
         //sizeDelta = 240, 20
         go.name = "dspcore-side-slider";
@@ -40,7 +50,7 @@ public class UiSideSlider : MonoBehaviour {
         sl.slider.maxValue = 100f;
         sl.slider.onValueChanged.RemoveAllListeners();
         sl.slider.onValueChanged.AddListener(sl.SliderChanged);
-        if (width == 0) width = 160f;
+        if (width == 0f) width = 160f;
         if (sl.slider.transform is RectTransform rectTrans) {
             rectTrans.localPosition = new(width, rectTrans.localPosition.y, rectTrans.localPosition.z);
             rectTrans.sizeDelta = new(width, rectTrans.sizeDelta.y);
@@ -78,23 +88,24 @@ public class UiSideSlider : MonoBehaviour {
     }
 
     public void SetEnable(bool on) {
-        lock (this) {
-            if (slider) slider.interactable = on;
-        }
+        if (slider) slider.interactable = on;
     }
 
     public float Value {
-        get => slider.value;
+        get => slider != null ? slider.value : 0f;
         set {
-            var sliderVal = value;
-            if (sliderVal.Equals(slider.value)) return;
-            if (sliderVal > slider.maxValue) {
-                sliderVal = slider.maxValue;
-            } else if (sliderVal < slider.minValue) {
-                sliderVal = slider.minValue;
+            if (slider == null) return;
+            ValidateValue(value);
+            float sliderVal = Clamp(value, slider.minValue, slider.maxValue);
+            if (!sliderVal.Equals(slider.value)) {
+                bool previous = _suppressValueChanged;
+                _suppressValueChanged = true;
+                try {
+                    slider.SetValueWithoutNotify(sliderVal);
+                } finally {
+                    _suppressValueChanged = previous;
+                }
             }
-
-            slider.value = sliderVal;
             UpdateLabel();
         }
     }
@@ -105,20 +116,40 @@ public class UiSideSlider : MonoBehaviour {
     }
 
     public UiSideSlider WithMinMaxValue(float min, float max) {
-        slider.minValue = min;
-        slider.maxValue = max;
+        ValidateRange(min, max);
+        if (slider == null) throw new InvalidOperationException("Slider has not been initialized.");
+        bool previous = _suppressValueChanged;
+        _suppressValueChanged = true;
+        try {
+            if (min > slider.maxValue) {
+                slider.maxValue = max;
+                slider.minValue = min;
+            } else {
+                slider.minValue = min;
+                slider.maxValue = max;
+            }
+            float clamped = Clamp(slider.value, min, max);
+            if (!clamped.Equals(slider.value)) {
+                slider.SetValueWithoutNotify(clamped);
+            }
+        } finally {
+            _suppressValueChanged = previous;
+        }
+        UpdateLabel();
         return this;
     }
 
     public UiSideSlider WithLabelFormat(string format) {
-        if (format == labelFormat) return this;
-        labelFormat = format;
+        string normalized = NormalizeFormat(format);
+        ValidateFormat(normalized);
+        if (normalized == labelFormat) return this;
+        labelFormat = normalized;
         UpdateLabel();
         return this;
     }
 
     public UiSideSlider WithFontSize(int fontSize) {
-        labelText.fontSize = fontSize;
+        if (labelText != null) labelText.fontSize = fontSize;
         return this;
     }
 
@@ -128,8 +159,8 @@ public class UiSideSlider : MonoBehaviour {
     }
 
     public void UpdateLabel() {
-        if (labelText != null) {
-            labelText.text = slider.value.ToString(labelFormat);
+        if (labelText != null && slider != null) {
+            labelText.text = slider.value.ToString(NormalizeFormat(labelFormat));
         }
     }
 
@@ -140,9 +171,39 @@ public class UiSideSlider : MonoBehaviour {
     }
 
     public void SliderChanged(float val) {
-        lock (this) {
-            UpdateLabel();
-            OnValueChanged?.Invoke();
+        if (_suppressValueChanged) return;
+        UpdateLabel();
+        OnValueChanged?.Invoke();
+    }
+
+    private static string NormalizeFormat(string format) {
+        return string.IsNullOrEmpty(format) ? "G" : format;
+    }
+
+    private static void ValidateFormat(string format) {
+        (0f).ToString(NormalizeFormat(format));
+    }
+
+    private static bool IsFinite(float value) {
+        return !float.IsNaN(value) && !float.IsInfinity(value);
+    }
+
+    private static void ValidateValue(float value) {
+        if (!IsFinite(value)) {
+            throw new ArgumentOutOfRangeException(nameof(value), "Slider value must be finite.");
         }
+    }
+
+    private static void ValidateRange(float min, float max) {
+        if (!IsFinite(min) || !IsFinite(max)) {
+            throw new ArgumentOutOfRangeException(nameof(min), "Slider range must be finite.");
+        }
+        if (min > max) {
+            throw new ArgumentOutOfRangeException(nameof(min), "Slider minimum must not exceed maximum.");
+        }
+    }
+
+    private static float Clamp(float value, float min, float max) {
+        return value < min ? min : value > max ? max : value;
     }
 }

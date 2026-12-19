@@ -156,10 +156,11 @@ public static partial class GridDsl
             ObjectName = objectName,
             BuildAction = (wnd, root) =>
             {
-                float cellW = root.sizeDelta.x;
+                float cellW = SafeExtent(root.sizeDelta.x);
                 float cellH = root.sizeDelta.y;
+                float sliderW = width > 0f ? Math.Min(SafeExtent(width), cellW) : cellW;
                 var slider = wnd.AddSlider(0f, cellH / 2f, root, option, mapper, format,
-                    width > 0f ? Math.Min(width, cellW) : cellW, onChanged);
+                    sliderW, onChanged);
                 onBuilt?.Invoke(slider);
             },
         };
@@ -185,10 +186,11 @@ public static partial class GridDsl
             ObjectName = objectName,
             BuildAction = (wnd, root) =>
             {
-                float cellW = root.sizeDelta.x;
+                float cellW = SafeExtent(root.sizeDelta.x);
                 float cellH = root.sizeDelta.y;
+                float sliderW = width > 0f ? Math.Min(SafeExtent(width), cellW) : cellW;
                 var slider = wnd.AddSlider(0f, cellH / 2f, root, option, valueList, format,
-                    width > 0f ? Math.Min(width, cellW) : cellW, onChanged);
+                    sliderW, onChanged);
                 onBuilt?.Invoke(slider);
             },
         };
@@ -216,14 +218,13 @@ public static partial class GridDsl
             ObjectName = objectName,
             BuildAction = (wnd, root) =>
             {
-                float cellW = root.sizeDelta.x;
+                float cellW = SafeExtent(root.sizeDelta.x);
                 float cellH = root.sizeDelta.y;
                 float cy = cellH / 2f;
                 const float gap = 10f;
                 Text txt = wnd.AddText2(0f, cy, root, label, fontSize);
-                float labelW = txt.preferredWidth + 8f;
-                float sliderW = cellW - labelW - gap;
-                if (tipTitle != null) sliderW -= 30f;
+                float labelW = FitLabel(txt, cellW - gap - (tipTitle != null ? 30f : 0f));
+                float sliderW = SafeExtent(cellW - labelW - gap - (tipTitle != null ? 30f : 0f));
                 var slider = wnd.AddSlider(labelW + gap, cy, root, option, mapper, format, sliderW, onChanged);
                 onSliderBuilt?.Invoke(slider);
                 if (tipTitle != null)
@@ -256,14 +257,13 @@ public static partial class GridDsl
             ObjectName = objectName,
             BuildAction = (wnd, root) =>
             {
-                float cellW = root.sizeDelta.x;
+                float cellW = SafeExtent(root.sizeDelta.x);
                 float cellH = root.sizeDelta.y;
                 float cy = cellH / 2f;
                 const float gap = 10f;
                 Text txt = wnd.AddText2(0f, cy, root, label, fontSize);
-                float labelW = txt.preferredWidth + 8f;
-                float comboW = cellW - labelW - gap;
-                if (tipTitle != null) comboW -= 30f;
+                float labelW = FitLabel(txt, cellW - gap - (tipTitle != null ? 30f : 0f));
+                float comboW = SafeExtent(cellW - labelW - gap - (tipTitle != null ? 30f : 0f));
                 var combo = wnd.AddComboBox(labelW + gap, cy, root, fontSize)
                     .WithItems(items).WithSize(comboW, 0).WithOptionEntry(option, onChanged);
                 wnd.OnFree += () =>
@@ -302,14 +302,13 @@ public static partial class GridDsl
             ObjectName = objectName,
             BuildAction = (wnd, root) =>
             {
-                float cellW = root.sizeDelta.x;
+                float cellW = SafeExtent(root.sizeDelta.x);
                 float cellH = root.sizeDelta.y;
                 float cy = cellH / 2f;
                 const float gap = 10f;
                 Text txt = wnd.AddText2(0f, cy, root, label, fontSize);
-                float labelW = txt.preferredWidth + 8f;
-                float comboW = cellW - labelW - gap;
-                if (tipTitle != null) comboW -= 30f;
+                float labelW = FitLabel(txt, cellW - gap - (tipTitle != null ? 30f : 0f));
+                float comboW = SafeExtent(cellW - labelW - gap - (tipTitle != null ? 30f : 0f));
                 var combo = wnd.AddComboBox(labelW + gap, cy, root, fontSize)
                     .WithItems(items).WithSize(comboW, 0).WithOptionEntry(option, onChanged);
                 wnd.OnFree += () =>

@@ -89,6 +89,9 @@ DSPCore 提供五套可直接继承或开箱呼出的窗口风格：
 
 - `UiSlider`：`WithMinMaxValue` 拒绝 NaN、Infinity 和 `min > max`，非法调用不改变原范围或标签；设置新范围后按新范围钳制当前值，不触发 `OnValueChanged`。`WithValue` 拒绝非有限数并把有限值钳到当前范围；程序写入使用静默更新，不触发 `OnValueChanged`，只有用户拖动或直接调用 `SliderChanged` 才回调。回调可重入设置值。Unity 控件操作请留在主线程。`WithLabelFormat` 先验证格式；空值或 null 归一为 `G`，非法格式保留原格式和标签。
 - `UiCheckBox` / `UiCheckButton`：`SetConfigEntry(null)`、`WithConfigEntry(null)`（`UiCheckBox` 还包括 `SetOptionEntry(null)` / `WithOptionEntry(null)`）会解绑旧来源且不抛异常。绑定后，外部配置或选项变化同步 `Checked` 和勾选图像（`UiCheckButton` 同时刷新颜色）；点击或代码设置 `Checked` 会写回已绑定来源，但只有点击触发 `OnChecked`。同步写回不会递归触发自身，销毁时自动退订；重新绑定前会先解除旧委托，旧来源不再影响控件。
+- `UiSideSlider`、`UiProgressBar`、`UiComboBox` / `UiCornerComboBox`：侧栏滑条与 `UiSlider` 保持一致的范围、值、格式校验、静默写入和回调外触发，创建前先校验宽度、文本宽度、范围和值；`UiProgressBar.SetProgress` 拒绝 NaN / Infinity，避免破坏填充 `anchorMax.x`；下拉框允许 `SetItems(null)`、`SetConfigEntry(null)`，条目缩减时把下标钳制到最后一个条目，空列表回到 0。
+- `UiFlatButton` / `UiCheckButton`：缺少 `labelText` 时宽高计算和 `UpdateSize` 不再抛空引用；`UiCheckButton` 仍按 `rectTrans` 尺寸计算。
+- `UiImageButtonGroup`：空按钮、非成员按钮和已销毁按钮会被忽略或清理；重复添加不产生重复成员，移除成员时清空其 `Group`。
 
 ## 功能：声明式网格布局
 
@@ -107,6 +110,8 @@ var root = GridDsl.Grid(
 ```
 
 `GridLayoutRuntime.BuildRoot(window, parent, root)` 会把布局节点构造成 `RectTransform` 层级。
+
+`GridDsl` 卡片工厂会拒绝空表单行、空列表项或空详情描述（抛出 `ArgumentNullException`），并将长标签下的下拉框与滑条宽度钳制为有限非负数；`LabeledValueNode` 会把负的 `labelWidth` 归零。`LayoutTrack`、`LayoutInsets` 与 `LayoutRect` 只接受有限非负数，负值、`NaN` 或 `Infinity` 会抛出 `ArgumentOutOfRangeException`；`GridLayoutRuntime` 会把负值或非有限 `rowGap` / `columnGap` 按 0 处理，并在索引轨道前拒绝 `row` / `col` 为负或越界、`rowSpan` / `colSpan` 不大于 0 或超出剩余轨道数的子节点，不再把非法跨度静默钳成 1。
 
 ## 功能：表单、列表和详情脚手架
 
@@ -132,6 +137,8 @@ GridDsl.StatusFooter("Ready", "Close", Close, row: 2, col: 0);
 - **页面骨架**：`CreatePageHeader`（无框页头带 + 1px 青蓝底线）、`CreateFooterCard`（无框页脚带 + 1px 顶线）、`CreateContentCard` / `CreateScrollableContentCard`（直角 1px 细框区块）、`AddEmptyStateHint` 与 `SetCardState`。
 
 `UiRoundedSpriteFactory` 保留公开供旧调用方按需复用，但 DSPCore 内置界面（设置页、模组开局设定、弹窗、进度条与滚动条）均已统一使用原版直角风格。
+
+`UiPageLayout.SetProgress` 忽略 `NaN` 比例，保持现有 `anchorMax` 不变；`AddCardHeader` 优先按父节点实际 `rect.width`（必要时回退 `sizeDelta.x`）计算分隔线宽度，兼容横向拉伸的滚动容器；导航行悬停着色在组件禁用时恢复普通颜色。
 
 ## 功能：描述对象
 
@@ -161,6 +168,7 @@ var button = new UiNodeFactory().Button(
 运行时行为：
 
 - 稳定键选中：选中态记录条目 `keySelector` 返回的键。刷新后条目重排仍跟随原条目；选中键消失或越界时回到第一页首项；空列表清空选中并显示空态。
+- 控件回调与校验：`UiPagedList<T>.Refresh` 自动改选（空到非空、选中项消失、变为空）以及跨页 `Select` / `SelectIndex` / `SelectSlot` 都会在渲染后触发 `SelectionChanged`；创建列表时 `width`、`height` 必须为有限正数，`RefreshInterval` 拒绝 `NaN` / `Infinity`，零或负间隔仅停止自动拉取，不影响手动刷新。
 - 越界回收：条目减少时页下标自动收回最后一页；`UiPagerState.IndexOfSlot` 与 `SlotOfIndex` 对越界槽位返回 `-1`，控件据此隐藏多余槽位而不销毁节点。
 - 槽位复用：槽位节点只在创建时建立一次，翻页只改绑可见槽位；隐藏槽位重新出现时按完整下标重绑。
 - 可选增量刷新：设置 `Source` 与 `RefreshInterval`（秒）后，控件按间隔拉取快照；提供 `VersionSelector` 时，键和版本都未变化的槽位与详情跳过绑定。未提供版本选择器时每次刷新保守重绑，文本写入仍按字符串比较去重。

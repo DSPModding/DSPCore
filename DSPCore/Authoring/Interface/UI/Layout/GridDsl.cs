@@ -22,6 +22,17 @@ public static partial class GridDsl {
         return LayoutTrack.Fr(value);
     }
 
+    private static float FitLabel(Text label, float available) {
+        // Zero means “use prefab width” for both controls, so reserve space before sizing the label.
+        float width = Math.Min(SafeExtent(label.preferredWidth) + 8f, SafeExtent(available - 80f));
+        label.rectTransform.sizeDelta = new Vector2(width, label.rectTransform.sizeDelta.y);
+        return width;
+    }
+
+    private static float SafeExtent(float value) {
+        return float.IsNaN(value) || float.IsInfinity(value) || value < 0f ? 0f : value;
+    }
+
     public static LayoutInsets Inset(float all) {
         return new(all);
     }
@@ -275,13 +286,14 @@ public static partial class GridDsl {
             ObjectName = objectName,
             BuildAction = (_, root) => {
                 float h = root.sizeDelta.y;
-                float effectiveLabelWidth = Math.Min(labelWidth, root.sizeDelta.x * 0.45f);
+                float cellW = SafeExtent(root.sizeDelta.x);
+                float effectiveLabelWidth = Math.Min(SafeExtent(labelWidth), cellW * 0.45f);
                 UiPageLayout.AddCenteredText(root, label, fontSize,
                     MutedWhite, TextAnchor.MiddleLeft, 0f, 0f, effectiveLabelWidth, h,
                     $"{objectName}-label");
                 Text valueText = UiPageLayout.AddCenteredText(root, value, fontSize,
                     White, TextAnchor.MiddleLeft, effectiveLabelWidth + 10f, 0f,
-                    Math.Max(80f, root.sizeDelta.x - effectiveLabelWidth - 10f), h,
+                    Math.Max(80f, cellW - effectiveLabelWidth - 10f), h,
                     $"{objectName}-value", true);
                 onValueBuilt?.Invoke(valueText);
             },
@@ -296,6 +308,9 @@ public static partial class GridDsl {
         (int, int)? pos = null, (int, int)? span = null, int? row = null, int? col = null,
         int? rowSpan = null, int? colSpan = null, bool strong = false, string objectName = "form-card") {
         IReadOnlyList<UiFormRowDescriptor> effectiveRows = rows ?? Array.Empty<UiFormRowDescriptor>();
+        for (int i = 0; i < effectiveRows.Count; i++) {
+            if (effectiveRows[i] == null) throw new ArgumentNullException(nameof(rows), "Form rows must not contain null entries.");
+        }
         var tracks = new List<LayoutTrack> { Px(UiPageLayout.CardHeaderHeight) };
         tracks.AddRange(effectiveRows.Select(_ => Px(rowHeight)));
         var children = new List<LayoutNode> { CardTitleNode(title, row: 0, col: 0) };
@@ -317,6 +332,9 @@ public static partial class GridDsl {
         (int, int)? pos = null, (int, int)? span = null, int? row = null, int? col = null,
         int? rowSpan = null, int? colSpan = null, bool strong = false, string objectName = "list-card") {
         IReadOnlyList<UiListItemDescriptor> effectiveItems = items ?? Array.Empty<UiListItemDescriptor>();
+        for (int i = 0; i < effectiveItems.Count; i++) {
+            if (effectiveItems[i] == null) throw new ArgumentNullException(nameof(items), "List items must not contain null entries.");
+        }
         var tracks = new List<LayoutTrack> { Px(UiPageLayout.CardHeaderHeight) };
         tracks.AddRange(effectiveItems.Select(_ => Px(rowHeight)));
         var children = new List<LayoutNode> { CardTitleNode(title, row: 0, col: 0) };
@@ -336,7 +354,11 @@ public static partial class GridDsl {
     public static LayoutGrid DetailCard(UiDetailDescriptor detail, float rowHeight = 32f,
         (int, int)? pos = null, (int, int)? span = null, int? row = null, int? col = null,
         int? rowSpan = null, int? colSpan = null, bool strong = false, string objectName = "detail-card") {
+        if (detail == null) throw new ArgumentNullException(nameof(detail));
         IReadOnlyList<UiFormRowDescriptor> properties = detail.Properties ?? Array.Empty<UiFormRowDescriptor>();
+        for (int i = 0; i < properties.Count; i++) {
+            if (properties[i] == null) throw new ArgumentNullException(nameof(detail), "Detail properties must not contain null entries.");
+        }
         var tracks = new List<LayoutTrack> { Px(UiPageLayout.CardHeaderHeight), Px(44f) };
         tracks.AddRange(properties.Select(_ => Px(rowHeight)));
         var children = new List<LayoutNode> {
@@ -401,14 +423,13 @@ public static partial class GridDsl {
             Pos = pos, Span = span, Row = row, Col = col, RowSpan = rowSpan, ColSpan = colSpan,
             ObjectName = objectName,
             BuildAction = (wnd, root) => {
-                float cellW = root.sizeDelta.x;
+                float cellW = SafeExtent(root.sizeDelta.x);
                 float cellH = root.sizeDelta.y;
                 float cy = cellH / 2f;
                 const float gap = 10f;
                 Text txt = wnd.AddText2(0f, cy, root, label, fontSize);
-                float labelW = txt.preferredWidth + 8f;
-                float comboW = cellW - labelW - gap;
-                if (tipTitle != null) comboW -= 30f;
+                float labelW = FitLabel(txt, cellW - gap - (tipTitle != null ? 30f : 0f));
+                float comboW = SafeExtent(cellW - labelW - gap - (tipTitle != null ? 30f : 0f));
                 var combo = wnd.AddComboBox(labelW + gap, cy, root, fontSize)
                     .WithItems(items).WithSize(comboW, 0).WithConfigEntry(config);
                 onBuilt?.Invoke(combo);
@@ -429,14 +450,13 @@ public static partial class GridDsl {
             Pos = pos, Span = span, Row = row, Col = col, RowSpan = rowSpan, ColSpan = colSpan,
             ObjectName = objectName,
             BuildAction = (wnd, root) => {
-                float cellW = root.sizeDelta.x;
+                float cellW = SafeExtent(root.sizeDelta.x);
                 float cellH = root.sizeDelta.y;
                 float cy = cellH / 2f;
                 const float gap = 10f;
                 Text txt = wnd.AddText2(0f, cy, root, label, fontSize);
-                float labelW = txt.preferredWidth + 8f;
-                float comboW = cellW - labelW - gap;
-                if (tipTitle != null) comboW -= 30f;
+                float labelW = FitLabel(txt, cellW - gap - (tipTitle != null ? 30f : 0f));
+                float comboW = SafeExtent(cellW - labelW - gap - (tipTitle != null ? 30f : 0f));
                 var combo = wnd.AddComboBox(labelW + gap, cy, root, fontSize)
                     .WithItems(items).WithSize(comboW, 0).WithIndex(selectedIndex);
                 if (onSelChanged != null) {
@@ -514,14 +534,13 @@ public static partial class GridDsl {
             Pos = pos, Span = span, Row = row, Col = col, RowSpan = rowSpan, ColSpan = colSpan,
             ObjectName = objectName,
             BuildAction = (wnd, root) => {
-                float cellW = root.sizeDelta.x;
+                float cellW = SafeExtent(root.sizeDelta.x);
                 float cellH = root.sizeDelta.y;
                 float cy = cellH / 2f;
                 const float gap = 10f;
                 Text txt = wnd.AddText2(0f, cy, root, label, fontSize);
-                float labelW = txt.preferredWidth + 8f;
-                float sliderW = cellW - labelW - gap;
-                if (tipTitle != null) sliderW -= 30f;
+                float labelW = FitLabel(txt, cellW - gap - (tipTitle != null ? 30f : 0f));
+                float sliderW = SafeExtent(cellW - labelW - gap - (tipTitle != null ? 30f : 0f));
                 var slider = wnd.AddSlider(labelW + gap, cy, root, config, mapper, format, sliderW);
                 onSliderBuilt?.Invoke(slider);
                 if (tipTitle != null) {

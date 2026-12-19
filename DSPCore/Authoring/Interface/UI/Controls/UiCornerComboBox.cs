@@ -50,8 +50,7 @@ public class UiCornerComboBox : MonoBehaviour {
     }
 
     protected void OnDestroy() {
-        if (_config != null && _configChanged != null)
-            _config.SettingChanged -= _configChanged;
+        UnbindAll();
     }
 
     public void SetFontSize(int size) {
@@ -65,11 +64,14 @@ public class UiCornerComboBox : MonoBehaviour {
     }
 
     public void SetItems(params string[] items) {
-        _comboBox.Items = [.. items.Select(s => s.Translate())];
+        string[] source = items ?? Array.Empty<string>();
+        _comboBox.Items = [.. source.Select(s => (s ?? string.Empty).Translate())];
         _comboBox.StartItemIndex = 0;
-        _comboBox.DropDownCount = items.Length;
+        int count = _comboBox.Items.Count;
+        _comboBox.DropDownCount = count;
         int selected = _comboBox.itemIndex;
         if (selected < 0) return;
+        selected = count == 0 ? 0 : Math.Min(selected, count - 1);
         bool previous = _refreshingItems;
         _refreshingItems = true;
         try { _comboBox.itemIndex = selected; }
@@ -107,10 +109,19 @@ public class UiCornerComboBox : MonoBehaviour {
     private Action<int> _selChanged;
     private ConfigEntry<int> _config;
 
-    public void SetConfigEntry(ConfigEntry<int> config) {
-        if (_selChanged != null) OnSelChanged -= _selChanged;
-        if (_configChanged != null) _config.SettingChanged -= _configChanged;
+    private void UnbindAll() {
+        if (_selChanged != null) {
+            OnSelChanged -= _selChanged;
+            _selChanged = null;
+        }
+        if (_config != null && _configChanged != null) _config.SettingChanged -= _configChanged;
+        _config = null;
+        _configChanged = null;
+    }
 
+    public void SetConfigEntry(ConfigEntry<int> config) {
+        UnbindAll();
+        if (config == null) return;
         SetIndex(config.Value);
         _config = config;
         _selChanged = value => config.Value = value;

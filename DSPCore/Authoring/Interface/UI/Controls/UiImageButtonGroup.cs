@@ -1,4 +1,4 @@
-#nullable disable
+﻿#nullable disable
 using System.Collections.Generic;
 
 namespace DSPCore;
@@ -11,34 +11,42 @@ public class UiImageButtonGroup(bool singleSelection = true) {
     // true: 单选组，false: 多选组
 
     public void AddButton(UiImageButton button) {
+        PruneDestroyed();
         if (button == null || button.Group == this) return;
         button.Group?.RemoveButton(button);
         button.Group = this;
-        _buttons.Add(button);
+        if (!_buttons.Contains(button)) _buttons.Add(button);
         if (button.Selected) OnButtonSelected(button);
     }
 
     public void RemoveButton(UiImageButton button) {
-        if (_buttons.Remove(button)) button.Group = null;
+        if (button == null) {
+            PruneDestroyed();
+            return;
+        }
+        if (!_buttons.Remove(button)) return;
+        if (button != null) button.Group = null;
     }
 
     public void OnButtonSelected(UiImageButton selectedButton) {
-        if (singleSelection) {
-            // 单选组：取消其他按钮的选中状态
-            foreach (var button in _buttons) {
-                if (button != selectedButton && button.Selected) {
-                    button.Selected = false;
-                }
+        PruneDestroyed();
+        if (selectedButton == null || !_buttons.Contains(selectedButton)) return;
+        if (!singleSelection) return;
+        // 单选组：取消其他按钮的选中状态
+        for (int i = _buttons.Count - 1; i >= 0; i--) {
+            UiImageButton button = _buttons[i];
+            if (button != null && button != selectedButton && button.Selected) {
+                button.Selected = false;
             }
         }
     }
 
     public void ToggleButton(UiImageButton button) {
+        PruneDestroyed();
+        if (button == null || !_buttons.Contains(button)) return;
         if (singleSelection) {
-            if (button.Selected) {
-                // 单选组中，如果当前按钮已选中，不允许取消选中（保证至少有一个选中）
-                return;
-            } else {
+            if (!button.Selected) {
+                // 单选组中，已选中的按钮不允许取消选中（保证至少有一个选中）
                 button.Selected = true;
             }
         } else {
@@ -48,22 +56,32 @@ public class UiImageButtonGroup(bool singleSelection = true) {
     }
 
     public List<UiImageButton> GetSelectedButtons() {
-        return _buttons.FindAll(b => b.Selected);
+        PruneDestroyed();
+        return _buttons.FindAll(b => b != null && b.Selected);
     }
 
     public UiImageButton GetSelectedButton() {
-        return _buttons.Find(b => b.Selected);
+        PruneDestroyed();
+        return _buttons.Find(b => b != null && b.Selected);
     }
 
     public void ClearSelection() {
-        foreach (var button in _buttons) {
-            button.Selected = false;
+        PruneDestroyed();
+        for (int i = 0; i < _buttons.Count; i++) {
+            UiImageButton button = _buttons[i];
+            if (button != null) button.Selected = false;
         }
     }
 
     public void SelectButton(UiImageButton button) {
-        if (_buttons.Contains(button)) {
-            button.Selected = true;
+        PruneDestroyed();
+        if (button == null || !_buttons.Contains(button)) return;
+        button.Selected = true;
+    }
+
+    private void PruneDestroyed() {
+        for (int i = _buttons.Count - 1; i >= 0; i--) {
+            if (_buttons[i] == null) _buttons.RemoveAt(i);
         }
     }
 }

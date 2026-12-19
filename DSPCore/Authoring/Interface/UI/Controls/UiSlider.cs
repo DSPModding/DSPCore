@@ -154,10 +154,26 @@ public class UiSlider : MonoBehaviour {
     }
 
     public UiSlider WithSmallerHandle(float deltaX = 10f, float deltaY = 0f) {
-        var oldSize = slider.handleRect.sizeDelta;
-        slider.handleRect.sizeDelta = new(oldSize.x - deltaX, oldSize.y - deltaY);
-        handleSlideArea.offsetMin = new(handleSlideArea.offsetMin.x - deltaX / 2, handleSlideArea.offsetMin.y);
-        handleSlideArea.offsetMax = new(handleSlideArea.offsetMax.x + deltaX / 2, handleSlideArea.offsetMax.y);
+        if (!IsFinite(deltaX) || deltaX < 0f) {
+            throw new ArgumentOutOfRangeException(nameof(deltaX), "Handle reduction must be finite and non-negative.");
+        }
+        if (!IsFinite(deltaY) || deltaY < 0f) {
+            throw new ArgumentOutOfRangeException(nameof(deltaY), "Handle reduction must be finite and non-negative.");
+        }
+        if (slider == null) return this;
+        RectTransform handleRect = slider.handleRect;
+        if (handleRect == null) return this;
+        Vector2 oldSize = handleRect.sizeDelta;
+        float oldWidth = IsFinite(oldSize.x) && oldSize.x > 0f ? oldSize.x : 0f;
+        float oldHeight = IsFinite(oldSize.y) && oldSize.y > 0f ? oldSize.y : 0f;
+        float shrinkX = Math.Min(deltaX, oldWidth);
+        float shrinkY = Math.Min(deltaY, oldHeight);
+        handleRect.sizeDelta = new Vector2(oldWidth - shrinkX, oldHeight - shrinkY);
+        RectTransform area = handleSlideArea;
+        if (area != null) {
+            area.offsetMin = new Vector2(area.offsetMin.x - shrinkX / 2f, area.offsetMin.y);
+            area.offsetMax = new Vector2(area.offsetMax.x + shrinkX / 2f, area.offsetMax.y);
+        }
         return this;
     }
 

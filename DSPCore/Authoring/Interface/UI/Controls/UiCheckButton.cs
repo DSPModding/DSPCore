@@ -161,8 +161,10 @@ public class UiCheckButton : MonoBehaviour {
     private void UpdateSize() {
         var width = rectTrans.sizeDelta.x;
         var height = rectTrans.sizeDelta.y;
-        labelText.rectTransform.localPosition = new(icon != null ? _iconWidth : 0f, 0f, 0f);
-        labelText.rectTransform.sizeDelta = new(icon != null ? width - _iconWidth : width, height);
+        if (labelText != null) {
+            labelText.rectTransform.localPosition = new(icon != null ? _iconWidth : 0f, 0f, 0f);
+            labelText.rectTransform.sizeDelta = new(icon != null ? width - _iconWidth : width, height);
+        }
         if (icon != null) {
             icon.rectTransform.sizeDelta = new(_iconWidth, _iconWidth);
             icon.rectTransform.localPosition = new(0f, -height * 0.5f, 0f);
@@ -245,7 +247,7 @@ public class UiCheckButton : MonoBehaviour {
     }
 
     public float Width => rectTrans.sizeDelta.x;
-    public float Height => Math.Max(rectTrans.sizeDelta.y, labelText.rectTransform.sizeDelta.y);
+    public float Height => labelText != null ? Math.Max(rectTrans.sizeDelta.y, labelText.rectTransform.sizeDelta.y) : rectTrans.sizeDelta.y;
 
     private void UpdateCheckColor() {
         if (uiButton == null) return;

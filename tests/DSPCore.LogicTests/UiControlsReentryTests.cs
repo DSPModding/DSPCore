@@ -507,7 +507,8 @@ internal static partial class Program
         browser.Refresh(items);
         Equal(1, detailBinds, "refresh binds built-in detail");
         Equal("A", browser.Detail.Title.text, "refresh detail title");
-        Equal<string?>(null, observedKey, "refresh does not invoke external SelectionChanged");
+        Equal("a", observedKey, "initial automatic selection notifies the browser");
+        Equal("A", observedTitle, "initial detail is ready before the notification");
         True(browser.Select("b"), "selecting another key succeeds");
         Equal("b", observedKey, "selection callback receives new key");
         Equal("B", observedTitle, "built-in detail binds before external selection callback");
@@ -523,6 +524,7 @@ internal static partial class Program
         UiPageLayout.ScrollToTopCalls = 0;
         browser.Refresh(Array.Empty<CardItem>());
         True(browser.IsEmpty, "empty refresh marks empty");
+        Equal(1, callbacks, "clearing the selection notifies once");
         Equal<string?>(null, browser.SelectedKey, "empty clears selected key");
         Equal(string.Empty, browser.Detail.Title.text, "empty clears detail title");
         Equal("empty", browser.Detail.Body.text, "empty shows empty text");
@@ -530,6 +532,7 @@ internal static partial class Program
         UiPageLayout.ScrollToTopCalls = 0;
         browser.Refresh(items);
         False(browser.IsEmpty, "refill marks non-empty");
+        Equal(2, callbacks, "refilling the list notifies once");
         Equal("a", browser.SelectedKey, "refill selects first item");
         Equal("A", browser.Detail.Title.text, "refill binds detail");
         True(UiPageLayout.ScrollToTopCalls >= 1, "refill scrolls detail to top");

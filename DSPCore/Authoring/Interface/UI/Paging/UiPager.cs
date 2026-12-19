@@ -62,7 +62,7 @@ public sealed class UiPager
     {
         UiPagingValidation.RequireFinite(width, nameof(width));
         State = state;
-        root = new GameObject(objectName, typeof(RectTransform)).GetComponent<RectTransform>();
+        root = (RectTransform)new GameObject(objectName, typeof(RectTransform)).transform;
         UiRectTransformUtils.NormalizeRectWithTopLeft(root, left, top, parent);
         root.sizeDelta = new Vector2(width, ControlHeight);
         float labelWidth = Mathf.Min(LabelWidth, width * 0.36f);

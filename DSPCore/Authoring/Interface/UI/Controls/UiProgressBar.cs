@@ -1,4 +1,5 @@
 #nullable disable
+using System;
 using UnityEngine;
 using UnityEngine.UI;
 using static DSPCore.UiRectTransformUtils;
@@ -80,11 +81,16 @@ public sealed class UiProgressBar : MonoBehaviour
     }
 
     /// <summary>
-    /// 更新进度条填充比例（自动钳制在 0 到 1）。
-    /// Sets the fill ratio clamped to [0, 1].
+    /// 更新进度条填充比例，非有限数会抛出参数越界异常。
+    /// Sets the fill ratio; non-finite values throw an argument out-of-range exception.
     /// </summary>
     public void SetProgress(float progress)
     {
+        if (float.IsNaN(progress) || float.IsInfinity(progress))
+        {
+            throw new ArgumentOutOfRangeException(nameof(progress), "Progress must be finite.");
+        }
+
         _progress = Mathf.Clamp01(progress);
         if (FillImage == null)
         {

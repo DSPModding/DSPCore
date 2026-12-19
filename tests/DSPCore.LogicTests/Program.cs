@@ -213,6 +213,10 @@ internal static partial class Program
         Run("Inventory partial, rejected and not-ready deliveries preserve remainders", InventoryNotReadyAndPartialRetries);
         Run("Nebula client All broadcast forwarding and zero-match targeting", NebulaClientAllBroadcastAndZeroMatches);
         Run("MegaStructure join snapshot ordering and targeted rejections", MegaStructureJoinOrderingAndRejections);
+        Run("Control reentry, paging and placement boundaries", ControlsBoundaryTests);
+        Run("Layout value limits", LayoutPrimitiveBoundaries);
+        Run("Grid descriptor boundaries", GridDslBoundaryCases);
+        Run("Page layout metrics and hover cleanup", PageLayoutMetricBoundaries);
         Run("Tooltip binding failure boundaries", TooltipBindingFailureBoundaries);
         Run("Paging wheel threshold boundaries", PagingWheelThresholdBoundaries);
         Run("New game vanilla group reentry", NewGameGroupVisibilityReentry);

@@ -125,18 +125,19 @@ namespace DSPCore
 {
     public sealed partial class UIRoot
     {
+        public UIOptionWindow optionWindow { get; } = new UIOptionWindow();
+
         public static bool ScreenPointIntoRect(Vector3 screenPoint, RectTransform rect, out Vector2 localPoint)
         {
             localPoint = new Vector2(screenPoint.x, screenPoint.y);
             return true;
         }
-
-        public UIOptionWindow optionWindow { get; } = new UIOptionWindow();
     }
 
     public sealed partial class UIOptionWindow
     {
         public Slider audioVolumeComp { get; } = new Slider();
+        public UIComboBox resolutionComp { get; } = new UIComboBox();
     }
 
     public sealed partial class UIGame
@@ -144,6 +145,9 @@ namespace DSPCore
         public UIBuildMenu buildMenu { get; } = new UIBuildMenu();
         public UITankWindow tankWindow { get; } = new UITankWindow();
         public UIBeltWindow beltWindow { get; } = new UIBeltWindow();
+        public UIStationWindow stationWindow { get; } = new UIStationWindow();
+        public UIStarDetail starDetail { get; } = new UIStarDetail();
+        public UIDysonEditor dysonEditor { get; } = new UIDysonEditor();
     }
 
     public sealed partial class UIBuildMenu
@@ -166,14 +170,172 @@ namespace DSPCore
         public UIButton reverseButton { get; } = new UIButton();
     }
 
+    public sealed partial class UIStationWindow
+    {
+        public UIButton maxMiningSpeedGroup { get; } = new UIButton();
+
+        public UIStationWindow()
+        {
+            GameObject root = maxMiningSpeedGroup.gameObject;
+            new GameObject("label", typeof(RectTransform)).transform.SetParent(root.transform);
+            var sliderObject = new GameObject("slider", typeof(RectTransform), typeof(Slider));
+            sliderObject.transform.SetParent(root.transform);
+            var valueObject = new GameObject("value", typeof(RectTransform), typeof(Text));
+            valueObject.transform.SetParent(root.transform);
+        }
+    }
+
+    public sealed class UIStarDetail
+    {
+        public UIComboBox displayCombo { get; } = new UIComboBox();
+    }
+
+    public sealed class UIDysonEditor
+    {
+        public UIControlPanel controlPanel { get; } = new UIControlPanel();
+    }
+
+    public sealed class UIControlPanel
+    {
+        public UIHierarchy hierarchy { get; } = new UIHierarchy();
+    }
+
+    public sealed class UIHierarchy
+    {
+        public UILayerPanel layerPanel { get; } = new UILayerPanel();
+    }
+
+    public sealed class UILayerPanel
+    {
+        public UIButton[] layerButtons { get; } = { new UIButton() };
+        public Sprite? buttonDefaultSprite;
+
+        public UILayerPanel()
+        {
+            GameObject root = layerButtons[0].gameObject;
+            layerButtons[0].button = root.AddComponent<Button>();
+        }
+    }
+
+    public sealed class UIComboBoxEvent
+    {
+        private readonly List<Action> listeners = new();
+
+        public void AddListener(Action call)
+        {
+            if (call != null) listeners.Add(call);
+        }
+
+        public void RemoveAllListeners() => listeners.Clear();
+
+        public void Invoke()
+        {
+            var snapshot = listeners.ToArray();
+            for (int i = 0; i < snapshot.Length; i++) snapshot[i]();
+        }
+    }
+
+    public sealed class UIComboBox : MonoBehaviour
+    {
+        public List<string> Items { get; set; } = new();
+        public int StartItemIndex;
+        public int DropDownCount;
+        public int itemIndex;
+        public bool InitItemIndexSelf;
+        public UIComboBoxEvent onSubmit { get; } = new UIComboBoxEvent();
+        public UIComboBoxEvent onItemIndexChange { get; } = new UIComboBoxEvent();
+        public GameObject m_ListItemRes { get; } = new GameObject("item-res");
+        public GameObject m_DropDownContent { get; } = new GameObject("dropdown");
+
+        public void UpdateItems()
+        {
+        }
+    }
+
+    public class UiImageButton : MonoBehaviour
+    {
+        private bool _selected;
+        public static void InitBaseObject() { }
+        internal UiImageButtonGroup? Group { get; set; }
+
+        public bool Selected
+        {
+            get => _selected;
+            set
+            {
+                _selected = value;
+                if (Group != null && value) Group.OnButtonSelected(this);
+            }
+        }
+
+        public UiImageButton WithSize(float width, float height) => this;
+    }
+
+
     internal static class UiPagingWidgets
     {
+        internal readonly struct ButtonRefs
+        {
+            internal ButtonRefs(RectTransform root, UiFlatButton button, Text label)
+            {
+                Root = root;
+                Button = button;
+                Label = label;
+            }
+
+            internal RectTransform Root { get; }
+            internal UiFlatButton Button { get; }
+            internal Text Label { get; }
+        }
+
+        internal static ButtonRefs CreateButton(RectTransform parent, string objectName, float left, float top,
+            float width, float height, Action onClick)
+        {
+            var rootObject = new GameObject(objectName, typeof(RectTransform));
+            RectTransform root = rootObject.GetComponent<RectTransform>()!;
+            root.sizeDelta = new Vector2(width, height);
+            var label = new Text();
+            var button = new UiFlatButton { rectTrans = root, uiButton = new UIButton(), labelText = label };
+            if (onClick != null) button.uiButton.onClick += _ => onClick();
+            return new ButtonRefs(root, button, label);
+        }
+
+        internal static Image CreateIcon(RectTransform parent, string objectName, float left, float top, float size)
+        {
+            var obj = new GameObject(objectName, typeof(RectTransform), typeof(Image));
+            RectTransform rect = obj.GetComponent<RectTransform>()!;
+            rect.sizeDelta = new Vector2(size, size);
+            Image image = obj.GetComponent<Image>()!;
+            image.preserveAspect = true;
+            image.raycastTarget = false;
+            image.enabled = false;
+            return image;
+        }
+
         internal static void SetText(Text? text, string? value)
         {
             if (text == null) return;
             string next = value ?? string.Empty;
             if (text.text != next) text.text = next;
         }
+
+        internal static void SetActive(GameObject? target, bool active)
+        {
+            if (target != null && target.activeSelf != active) target.SetActive(active);
+        }
+
+        internal static void SetInteractable(UiFlatButton? button, bool interactable)
+        {
+            if (button == null || button.uiButton == null) return;
+            Button? target = button.uiButton.button;
+            if (target != null && target.interactable != interactable) target.interactable = interactable;
+        }
+    }
+
+    public enum UiTextMaterialMode
+    {
+        Default,
+        VanillaGlow5x
     }
 
     public enum UiTextTone
@@ -183,16 +345,53 @@ namespace DSPCore
         Muted
     }
 
-    public static class UiPageLayout
+    public enum CardVisualState
+    {
+        Normal,
+        Selected
+    }
+
+    public static partial class UiPageLayout
     {
         public const int CardTitleFontSize = 15;
         public const int BodyFontSize = 13;
+        public const int HintFontSize = 13;
+        public const float CardPaddingLeft = 16f;
+        public const float CardPaddingRight = 16f;
+        public const float CardPaddingTop = 12f;
+        public const float CardPaddingBottom = 14f;
+        public const float CardInnerPadding = 10f;
+        public const float CardHeaderHeight = 28f;
+        public const float StrongAccentWidth = 3f;
+        public static readonly Color CardHeaderSeparatorColor = new(1f, 1f, 1f, 0.15f);
+
+        public readonly struct HeaderRefs
+        {
+            public readonly RectTransform Root;
+            public readonly Text Title;
+            public readonly Text Summary;
+
+            public HeaderRefs(RectTransform root, Text title, Text summary)
+            {
+                Root = root;
+                Title = title;
+                Summary = summary;
+            }
+        }
+        public static Color ProgressTrackColor { get; } = new(0.12f, 0.16f, 0.2f, 1f);
+        public static Color ProgressFillColor { get; } = new(0.2f, 0.7f, 0.9f, 1f);
+
+        public static void SetCardState(RectTransform card, CardVisualState state)
+        {
+        }
 
         public static float LastCardLeft;
         public static float LastCardTop;
         public static float LastCardWidth;
         public static float LastCardHeight;
         public static int ScrollToTopCalls;
+        public static float LastDividerWidth;
+        public static readonly List<(string ObjectName, float Width, float Height)> TextRequests = new();
 
         public static void ResetObservations()
         {
@@ -200,11 +399,13 @@ namespace DSPCore
             LastCardTop = 0f;
             LastCardWidth = 0f;
             LastCardHeight = 0f;
+            LastDividerWidth = 0f;
+            TextRequests.Clear();
             ScrollToTopCalls = 0;
         }
 
         public static RectTransform CreateContentCard(RectTransform parent, string objectName, float left, float top,
-            float width, float height)
+            float width, float height, bool strong = false)
         {
             LastCardLeft = left;
             LastCardTop = top;
@@ -215,6 +416,36 @@ namespace DSPCore
             return rect;
         }
 
+        public static RectTransform CreateScrollableContentCard(RectTransform parent, string objectName, float left,
+            float top, float width, float height, float contentHeight, bool strong = false)
+        {
+            var rect = new RectTransform();
+            rect.sizeDelta = new Vector2(width, height);
+            return rect;
+        }
+
+        public static RectTransform CreateFooterCard(RectTransform parent, string objectName, float top,
+            float width, float height)
+        {
+            var rect = new RectTransform();
+            rect.sizeDelta = new Vector2(width, height);
+            return rect;
+        }
+
+        public static HeaderRefs CreatePageHeader(UiWindow wnd, RectTransform parent, string title,
+            string summary = "", string objectName = "page-header", float width = 0f, float height = 0f)
+        {
+            return new HeaderRefs(new RectTransform(), new Text(), new Text());
+        }
+
+        public static RectTransform AddHorizontalDivider(RectTransform parent, float left, float top, float width,
+            Color? color = null, float thickness = 1f, string objectName = "h-divider")
+        {
+            LastDividerWidth = width;
+            var rect = new RectTransform();
+            rect.sizeDelta = new Vector2(Math.Max(1f, width), Math.Max(1f, thickness));
+            return rect;
+        }
         public static RectTransform CreateScrollableArea(RectTransform parent, string objectName, float left, float top,
             float width, float height, float contentHeight)
         {
@@ -223,9 +454,28 @@ namespace DSPCore
             return rect;
         }
 
-        public static Text AddCenteredText(RectTransform parent, string label, int fontSize, UiTextTone tone,
+        public static Text AddCenteredText(RectTransform parent, string label, int fontSize, Color color,
             TextAnchor anchor, float left, float top, float width, float height, string objectName, bool wrap = false)
         {
+            TextRequests.Add((objectName, width, height));
+            var text = new Text
+            {
+                text = label ?? string.Empty,
+                fontSize = fontSize,
+                color = color,
+                alignment = anchor,
+                supportRichText = true,
+                resizeTextForBestFit = false
+            };
+            text.rectTransform.sizeDelta = new Vector2(width, height);
+            return text;
+        }
+
+        public static Text AddCenteredText(RectTransform parent, string label, int fontSize, UiTextTone tone,
+            TextAnchor anchor, float left, float top, float width, float height, string objectName, bool wrap = false,
+            UiTextMaterialMode materialMode = UiTextMaterialMode.Default)
+        {
+            TextRequests.Add((objectName, width, height));
             var text = new Text
             {
                 text = label ?? string.Empty,
@@ -244,128 +494,4 @@ namespace DSPCore
         }
     }
 
-    public sealed class UiPagedSlot
-    {
-        public int Index { get; internal set; } = -1;
-    }
-
-    public sealed class UiPagedList<T>
-    {
-        internal const string DefaultEmptyText = "暂无内容";
-
-        private readonly Action<int, T, UiPagedSlot> bind;
-        private readonly UiPagedSlot[] slots;
-        private bool renderedEmpty = true;
-
-        private UiPagedList(int pageSize, Func<T, string> keySelector, Action<int, T, UiPagedSlot> bind, string emptyText)
-        {
-            State = new UiPagedListState<T>(pageSize, keySelector);
-            this.bind = bind;
-            EmptyText = emptyText;
-            slots = new UiPagedSlot[pageSize];
-            for (int i = 0; i < pageSize; i++)
-            {
-                slots[i] = new UiPagedSlot();
-            }
-        }
-
-        public UiPagedListState<T> State { get; }
-        public string EmptyText { get; set; }
-
-        public Func<T, int>? VersionSelector
-        {
-            get => State.VersionSelector;
-            set
-            {
-                State.VersionSelector = value;
-                State.InvalidateSlots();
-            }
-        }
-
-        public Func<IReadOnlyList<T>>? Source { get; set; }
-        public float RefreshInterval { get; set; }
-        public Action<string?>? SelectionChanged { get; set; }
-        public bool WheelPaging { get; set; }
-
-        internal Action? OnEmpty { get; set; }
-        internal Action<int, T>? AfterRender { get; set; }
-
-        internal static UiPagedList<T> Create(RectTransform parent, string objectName, float left, float top, float width,
-            float height, Func<T, string> keySelector, Action<int, T, UiPagedSlot> bind, int pageSize, string? emptyText)
-        {
-            string resolved = string.IsNullOrEmpty(emptyText) ? DefaultEmptyText : emptyText!;
-            return new UiPagedList<T>(pageSize, keySelector, bind, resolved);
-        }
-
-        public UiPagingChange Refresh(IReadOnlyList<T> items)
-        {
-            UiPagingChange change = State.Sync(items);
-            Render();
-            return change;
-        }
-
-        public bool Select(string key)
-        {
-            if (!State.SelectKey(key)) return false;
-            Render();
-            SelectionChanged?.Invoke(State.SelectedKey);
-            return true;
-        }
-
-        public bool SelectIndex(int index)
-        {
-            if (!State.SelectIndex(index)) return false;
-            Render();
-            SelectionChanged?.Invoke(State.SelectedKey);
-            return true;
-        }
-
-        public bool SelectSlot(int slot)
-        {
-            if (!State.SelectSlot(slot)) return false;
-            Render();
-            SelectionChanged?.Invoke(State.SelectedKey);
-            return true;
-        }
-
-        public void Invalidate()
-        {
-            State.InvalidateSlots();
-        }
-
-        private void Render()
-        {
-            IReadOnlyList<T> items = State.Items;
-            bool empty = items.Count == 0;
-            if (renderedEmpty != empty)
-            {
-                renderedEmpty = empty;
-                if (empty) OnEmpty?.Invoke();
-            }
-
-            int pageSize = State.SlotCount;
-            for (int i = 0; i < pageSize; i++)
-            {
-                int index = State.Pager.IndexOfSlot(i);
-                if (index < 0)
-                {
-                    slots[i].Index = -1;
-                    continue;
-                }
-                T item = items[index];
-                slots[i].Index = index;
-                if (State.NeedsBind(i, index, item))
-                {
-                    bind(index, item, slots[i]);
-                    State.MarkBound(i, index, item);
-                }
-            }
-
-            int selectedIndex = State.SelectedIndex;
-            if (selectedIndex >= 0 && selectedIndex < items.Count)
-            {
-                AfterRender?.Invoke(selectedIndex, items[selectedIndex]);
-            }
-        }
-    }
 }

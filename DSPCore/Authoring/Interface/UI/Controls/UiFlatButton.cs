@@ -100,6 +100,6 @@ public class UiFlatButton : MonoBehaviour {
         return this;
     }
 
-    public float Width => rectTrans.sizeDelta.x + labelText.rectTransform.sizeDelta.x;
-    public float Height => Math.Max(rectTrans.sizeDelta.y, labelText.rectTransform.sizeDelta.y);
+    public float Width => rectTrans.sizeDelta.x + (labelText != null ? labelText.rectTransform.sizeDelta.x : 0f);
+    public float Height => labelText != null ? Math.Max(rectTrans.sizeDelta.y, labelText.rectTransform.sizeDelta.y) : rectTrans.sizeDelta.y;
 }

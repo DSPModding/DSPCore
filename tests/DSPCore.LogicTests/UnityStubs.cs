@@ -40,6 +40,9 @@ public class Transform : Component
     private static int nextSiblingIndex;
     public void SetAsLastSibling() => siblingIndex = ++nextSiblingIndex;
 
+    public T? GetComponentInChildren<T>() where T : class => gameObject?.GetComponentInChildren<T>(false);
+    public T? GetComponentInChildren<T>(bool includeInactive) where T : class => gameObject?.GetComponentInChildren<T>(includeInactive);
+
     public Transform? Find(string name)
     {
         for (var i = 0; i < children.Count; i++)
@@ -64,7 +67,13 @@ public class Transform : Component
 
 public class RectTransform : Transform
 {
-    public Rect rect => new(0f, 0f, sizeDelta.x, sizeDelta.y);
+    private Rect? rectOverride;
+
+    public Rect rect
+    {
+        get => rectOverride ?? new Rect(0f, 0f, sizeDelta.x, sizeDelta.y);
+        set => rectOverride = value;
+    }
     public Vector2 anchoredPosition;
     public Vector2 sizeDelta;
     public Vector2 anchorMin;
@@ -145,9 +154,9 @@ public sealed class GameObject : Object
         return results.Length > 0 ? results[0] : null;
     }
 
-    public T AddComponent<T>() where T : class, new()
+    public T AddComponent<T>() where T : class
     {
-        var instance = new T();
+        var instance = (T)(System.Activator.CreateInstance(typeof(T), true) ?? throw new System.InvalidOperationException($"Cannot create {typeof(T).Name}."));
         if (instance is UnityEngine.Component componentValue) componentValue.gameObject = this;
         extraComponents.Add(instance);
         Object.InvokeLifecycle(instance, "OnEnable");
@@ -301,6 +310,10 @@ public readonly struct Rect
     public float Width { get; }
 
     public float Height { get; }
+    public float x => X;
+    public float y => Y;
+    public float width => Width;
+    public float height => Height;
     public bool Contains(Vector2 point) => point.x >= X && point.x < X + Width && point.y >= Y && point.y < Y + Height;
 }
 
@@ -506,4 +519,8 @@ public sealed class AssetBundle
 
         return null;
     }
+}
+
+public class Font : Object
+{
 }

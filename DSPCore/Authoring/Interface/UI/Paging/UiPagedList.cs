@@ -478,12 +478,12 @@ public sealed class UiPagedList<T>
             if (state.NeedsBind(i, index, item))
             {
                 bind(index, item, slot);
-                state.MarkBound(i, index, item);
                 if (renderPending || !IsRenderSnapshotCurrent(items, pageIndex, selectedIndex, selectedKey))
                 {
                     renderPending = true;
                     return;
                 }
+                state.MarkBound(i, index, item);
             }
         }
 

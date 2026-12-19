@@ -89,6 +89,9 @@ Control boundary contract:
 
 - `UiSlider`: `WithMinMaxValue` rejects NaN, Infinity, and `min > max`; rejected calls leave the previous range and label unchanged. After applying a new range, the current value clamps into that range without raising `OnValueChanged`. `WithValue` rejects non-finite values and clamps finite values into the current range; programmatic writes are silent and do not raise `OnValueChanged`, while user drags or direct `SliderChanged` calls raise the callback. Callbacks may reenter value updates. Keep Unity control operations on the main thread. `WithLabelFormat` validates the format before mutating state; null or empty falls back to `G`, and an invalid format keeps the previous format and label.
 - `UiCheckBox` / `UiCheckButton`: `SetConfigEntry(null)` and `WithConfigEntry(null)` (plus `SetOptionEntry(null)` / `WithOptionEntry(null)` on `UiCheckBox`) unbind the previous source without throwing. While bound, external config or option changes synchronize `Checked` and the check image (`UiCheckButton` also refreshes its colors); clicking or setting `Checked` in code writes back to the bound source, but only clicks raise `OnChecked`. Synchronizing writes do not recursively trigger themselves, destroy automatically unsubscribes, and rebinding detaches old delegates so the old source no longer affects the control.
+- `UiSideSlider`, `UiProgressBar`, `UiComboBox` / `UiCornerComboBox`: side sliders share `UiSlider` range, value, and format validation, silent programmatic writes, and callback dispatch outside the lock, validating width, text width, range, and value before creation; `UiProgressBar.SetProgress` rejects NaN and Infinity so the fill `anchorMax.x` is never corrupted; dropdowns accept `SetItems(null)` and `SetConfigEntry(null)`, clamp the selected index to the last item on shrink, and reset to 0 when emptied.
+- `UiFlatButton` / `UiCheckButton`: missing `labelText` no longer throws during width/height calculation or `UpdateSize`; `UiCheckButton` still measures from `rectTrans`.
+- `UiImageButtonGroup`: null, non-member, and destroyed buttons are ignored or pruned; duplicate adds do not create duplicate members, and removing a member clears its `Group`.
 
 ## Capability: Declarative Grid Layout
 
@@ -107,6 +110,8 @@ var root = GridDsl.Grid(
 ```
 
 `GridLayoutRuntime.BuildRoot(window, parent, root)` builds the layout nodes into a `RectTransform` hierarchy.
+
+`GridDsl` card factories reject null form rows, list items, or detail descriptors with `ArgumentNullException`, clamp long-label combo and slider widths to finite non-negative values, and make negative `labelWidth` values collapse to zero in `LabeledValueNode`. `LayoutTrack`, `LayoutInsets`, and `LayoutRect` accept only finite non-negative values; negative, `NaN`, or infinite values throw `ArgumentOutOfRangeException`. `GridLayoutRuntime` treats negative or non-finite `rowGap` / `columnGap` as 0 and rejects negative or out-of-range `row` / `col`, non-positive `rowSpan` / `colSpan`, and spans beyond remaining tracks before indexing track arrays instead of silently clamping invalid spans to 1.
 
 ## Capability: Form, List, And Detail Scaffolds
 
@@ -132,6 +137,8 @@ These helpers only generate layout nodes. Form rows use `UiFormRowDescriptor`, l
 - **Page scaffolds**: `CreatePageHeader` (frameless header band + 1px cyan bottom rule), `CreateFooterCard` (frameless footer band + 1px top rule), `CreateContentCard` / `CreateScrollableContentCard` (sharp 1px hairline surfaces), `AddEmptyStateHint`, and `SetCardState`.
 
 `UiRoundedSpriteFactory` remains public for backwards compatibility, while all built-in DSPCore surfaces (Mod Settings tab, New-Game Mod Options sub-page, option popups, progress bars, and scrollbars) use the sharp vanilla style.
+
+`UiPageLayout.SetProgress` ignores a `NaN` progress value and leaves the current `anchorMax` untouched. `AddCardHeader` prefers the parent's resolved `rect.width` (falling back to `sizeDelta.x`) for its separator width so horizontally stretched scroll containers do not collapse. A nav row hover tint restores its normal color when disabled.
 
 ## Capability: Descriptors
 
@@ -161,6 +168,7 @@ The three entries share one paging state so pages no longer hand-roll page label
 Runtime behavior:
 
 - Stable-key selection: selection records the key returned by `keySelector`. After a refresh the selection follows its item through reordering; when the key disappears or goes out of range the selection returns to the first item on the first page; an empty list clears the selection and shows the empty state.
+- Widget callbacks and validation: automatic selection changes during `UiPagedList<T>.Refresh` (empty-to-non-empty, removed selection, becoming empty) and cross-page `Select` / `SelectIndex` / `SelectSlot` all raise `SelectionChanged` after rendering; created lists require finite positive `width` and `height`, `RefreshInterval` rejects NaN and Infinity, and a zero or negative interval only stops automatic pulling without affecting manual refresh.
 - Out-of-range recovery: when items shrink, the page index clamps to the last page; `UiPagerState.IndexOfSlot` and `SlotOfIndex` return `-1` for out-of-range slots, so the control hides surplus slots instead of destroying nodes.
 - Slot reuse: slot nodes are built once and page turns only rebind visible slots; a hidden slot rebinds by full index when it reappears.
 - Optional incremental refresh: setting `Source` and `RefreshInterval` (seconds) makes the control pull snapshots on that interval; with `VersionSelector` provided, slots and detail whose key and version are unchanged skip binding. Without a version selector every refresh rebinds conservatively, while text writes still deduplicate by string comparison.
