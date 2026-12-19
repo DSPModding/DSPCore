@@ -17,6 +17,12 @@ internal static partial class Program
         try
         {
             Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, true, false, 1, new ushort[] { 1, 12 }));
+            foreach (float invalid in new[] { float.NaN, float.NegativeInfinity, float.PositiveInfinity, 1e15f })
+            {
+                Reject<ArgumentOutOfRangeException>(() => MultiplayerInventoryRuntime.RequestGivePlayerItem(12, 1101, 1, 0, null, "ClientBob", invalid));
+                Reject<ArgumentOutOfRangeException>(() => MultiplayerInventoryRuntime.RequestTakePlayerItem(12, 1101, 1, null, invalid));
+            }
+            Equal(0, transport.TargetedSends.Count, "invalid inventory timeouts send nothing");
             PlayerInventoryResult result = default;
             Multiplayer.RequestGivePlayerItem(12, 1101, 5, 2, r => result = r, "ClientBob");
             Equal(1, transport.TargetedSends.Count, "initial give request sent to connected player");

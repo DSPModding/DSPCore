@@ -734,12 +734,11 @@ internal static partial class Program
             RelayBoth(new(2, false, true));
             Equal((0, 0, 0, false), (decoded, hostCommandTotal, pingActor, channel.IsDirty), "invalid client has no command side effects");
             RelayBoth(remote);
-            Equal((1, 102, 2), (decoded, hostCommandTotal, pingActor), "empty roster accepts valid remote identity");
-            True(channel.IsDirty, "empty roster command marks associated channel dirty");
+            Equal((0, 0, 0, false), (decoded, hostCommandTotal, pingActor, channel.IsDirty), "empty roster fails before command decoding");
             stream.Clear();
-            True(stream.Dispatch(request, remote, 42, 20, Receive), "empty roster accepts valid stream identity");
-            Equal(15, result, "empty roster stream body applied");
-            False(stream.Dispatch(request, remote, 42, 20, Receive), "empty roster still rejects duplicate sequence");
+            int beforeUnverified = result;
+            False(stream.Dispatch(request, remote, 42, 20, Receive), "empty roster rejects stream writes");
+            Equal(beforeUnverified, result, "unverified stream body was not applied");
             Multiplayer.NotifySessionChanged(host with { Players = null! });
             False(stream.Dispatch(request, remote, 43, 20, Receive), "unavailable roster rejects stream writes");
             Multiplayer.NotifySessionChanged(host);

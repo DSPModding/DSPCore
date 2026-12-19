@@ -165,9 +165,12 @@ internal static partial class Program
             Equal(123, value, "binary payload");
             Equal(new MultiplayerPacketContext(12, true, true), sender, "sender context");
             True(Multiplayer.SendPacket("a", w => w.Write("中")), "packet writer");
+            var roster = NebulaPlayerRoster.Players = new NebulaPlayerRoster.Roster();
+            roster.Connected[3] = new NebulaAPI.Player { Id = 3 };
+            roster.Connected[7] = new NebulaAPI.Player { Id = 7 };
             True(Multiplayer.SendPacketToPlayer(3, "b", w => w.Write(1)), "player writer");
             True(Multiplayer.SendPacketToOthers(7, "c", w => w.Write(2)), "others writer");
         }
-        finally { Multiplayer.UnregisterTransport(adapter); NebulaModAPI.MultiplayerSession = null!; }
+        finally { Multiplayer.UnregisterTransport(adapter); NebulaModAPI.MultiplayerSession = null!; NebulaPlayerRoster.Players = null; }
     }
 }

@@ -4,7 +4,7 @@ Nebula 提前导入入房设置时，回调所在的线程可通过 `Multiplayer
 
 实现 `IMultiplayerSessionTransport` 的适配器提供 `Multiplayer.Session`、`SendPacketToPlayer` 和 `SendPacketToOthers`。通过 `OnSessionChanged`、`OnPlayerJoined`、`OnPlayerLeft` 监听会话与主机侧成员变化。`RegisterPacket` 的双参数回调接收负载与 `MultiplayerPacketContext`。无连接身份时玩家编号为 0。处理主机快照前检查客户端角色与 `SenderIsHost`。
 
-Nebula 仅允许活动主机调用 `SendPacketToPlayer` 和 `SendPacketToOthers`。客户端调用时记录警告并返回 `false`。客户端调用 `SendPacket(..., MultiplayerSendTarget.All)` 时会经主机转发给其余客户端（不包含原发送者），转发结果保留原 `SenderPlayerId` 且 `SenderIsHost` 为 `false`。目标玩家编号为 0、不在已连接名单或排除后没有匹配玩家时，定向发送返回 `false`。主机本地调用 `SendHostRelay` 时直接派发，回调收到本机玩家 ID，`SenderIsHost` 和 `IsLocalEcho` 均为 `true`。找不到处理器时本地派发返回 `false`。
+Nebula 仅允许活动主机调用 `SendPacketToPlayer` 和 `SendPacketToOthers`。客户端调用时记录警告并返回 `false`。客户端调用 `SendPacket(..., MultiplayerSendTarget.All)` 时会经主机转发给其余客户端（不包含原发送者），转发结果保留原 `SenderPlayerId` 且 `SenderIsHost` 为 `false`。目标玩家编号为 0、主机自身、名单缺失或没有匹配的在线远端玩家时，定向发送返回 `false`。主机本地调用 `SendHostRelay` 时直接派发，回调收到本机玩家 ID，`SenderIsHost` 和 `IsLocalEcho` 均为 `true`。找不到处理器时本地派发返回 `false`。
 
 卸载时用原委托调用 `OffSessionChanged`、`OffPlayerJoined` 或 `OffPlayerLeft`。每次移除一个匹配订阅，成功返回 `true`。通知开始时已取得的回调快照仍执行完毕。跨线程读取角色和玩家编号时，先保存一份 `Multiplayer.Session` 快照。
 
@@ -132,11 +132,11 @@ if (Multiplayer.TryExportPlanetData("com.example.planet-state", planetId, out by
 
 `Changed` 在本地改值或客户端收到主机新值时触发。单个监听器抛异常不会阻止后续监听器；监听器再次改值时，剩余监听器只收到新值。主机在通知前标脏，监听器内立即发送不会让同一次赋值重复排队。
 
-有参和无参 `HostCommand` 都会在主机端先核对远端身份，再解码或执行。与 `RegisterStateChange`、`HostRequestStream` 一样，只接受已连接的远端成员：成员表非空时只接受名单内成员；成员表为空时接受编号非零、非本机、非回显且未标记为主机发送的有效远端身份，用于握手与 `Connected` 之间的窗口；成员表缺失时拒绝写请求。编号 0、本机、回显及标记为主机的发送方同样会被拒绝。
+有参和无参 `HostCommand` 都会在主机端先核对远端身份，再解码或执行。与 `RegisterStateChange`、`HostRequestStream` 一样，只接受已连接的远端成员：握手期间成员表为空或缺失时拒绝写请求，等发送者出现在名单后再发。编号 0、本机、回显及标记为主机的发送方同样会被拒绝。
 
 ## 有序请求与批量扣物
 
-同一组请求共用一个 `HostRequestStream`。正文前写两个 Int64，分别是非零房间号和从 1 开始递增的序号。主机确认世界就绪后，在转发回调里调用 `requests.Dispatch(bytes, context, room, maxLength, handle)`。长度上限包含 16 字节包头。框架拒绝回显、错误角色、错误房间和重复序号；发送者须通过远端身份校验：成员表非空时须在表中，为空时接受有效远端身份，缺失时拒绝。序号按玩家分别记录，在执行处理器前消耗。离开时调用 Remove，切档时调用 Clear。
+同一组请求共用一个 `HostRequestStream`。正文前写两个 Int64，分别是非零房间号和从 1 开始递增的序号。主机确认世界就绪后，在转发回调里调用 `requests.Dispatch(bytes, context, room, maxLength, handle)`。长度上限包含 16 字节包头。框架拒绝回显、错误角色、错误房间和重复序号；发送者须通过远端身份校验：发送者必须在已连接名单中，名单为空或缺失时拒绝。序号按玩家分别记录，在执行处理器前消耗。离开时调用 Remove，切档时调用 Clear。
 
 `Multiplayer.RequestTakePlayerItems(player, costs, complete)` 接受物品编号和数量的键值对列表。全部回执到达后，回调收到是否付清以及按请求顺序排列的实际扣款。部分扣款也会保留，模组须复核报价并按需退款。本地请求可以同步回调。
 

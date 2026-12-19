@@ -61,11 +61,11 @@ internal static partial class Program
             RelayCommands(new MultiplayerPacketContext(2, false, true));
             Equal((0, 0, false), (typedTotal, pingActor, channel.IsDirty), "invalid identities have no command side effects");
             RelayCommands(remote);
-            Equal((9, 2), (typedTotal, pingActor), "empty roster accepts valid remote command identity");
-            True(channel.IsDirty, "empty roster command marks associated channel dirty");
+            Equal((0, 0, false), (typedTotal, pingActor, channel.IsDirty), "empty roster rejects unverified command identity");
 
             Multiplayer.NotifySessionChanged(host with { Players = new ushort[] { 1, 2 } });
-            True(channel.IsDirty, "roster refresh preserves pending dirty state");
+            RelayCommands(remote);
+            True(channel.IsDirty, "verified member can mark the channel dirty");
             RelayCommands(new MultiplayerPacketContext(3, false));
             Equal((9, 2), (typedTotal, pingActor), "populated roster rejects non-member commands");
             RelayCommands(remote);

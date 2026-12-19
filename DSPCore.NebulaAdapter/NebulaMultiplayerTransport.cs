@@ -184,35 +184,18 @@ internal sealed class NebulaMultiplayerTransport : IMultiplayerSessionTransport,
             logger.LogWarning($"Cannot send targeted DSPCore packet {packetId}: an active Nebula host is required.");
             return false;
         }
-        if (!exclude && playerId == 0)
-        {
-            logger.LogWarning($"Cannot send targeted DSPCore packet {packetId}: target player id is zero.");
-            return false;
-        }
-
+        ushort localId = session.LocalPlayer?.Data?.PlayerId ?? 0;
+        bool Matches(ushort id) => id != 0 && id != localId && (exclude ? id != playerId : id == playerId);
         var roster = NebulaPlayerRoster.Players;
-        if (roster != null)
+        if (roster == null) return false;
+        foreach (var pair in roster.Connected)
         {
-            int matches = 0;
-            foreach (var pair in roster.Connected)
-            {
-                var id = pair.Value?.Data?.PlayerId ?? 0;
-                if (id != 0 && (exclude ? id != playerId : id == playerId)) matches++;
-            }
-            if (matches == 0)
-            {
-                logger.LogWarning($"Cannot send DSPCore packet {packetId}: no matching connected player.");
-                return false;
-            }
+            if (pair.Key?.IsAlive != true || !Matches(pair.Value?.Data?.PlayerId ?? 0)) continue;
+            var packet = new DSPCoreEnvelopePacket(DSPCoreEnvelopeKind.Packet, packetId, payload);
+            network.SendToMatching(packet, player => Matches(player?.Data?.PlayerId ?? 0));
+            return true;
         }
-
-        var packet = new DSPCoreEnvelopePacket(DSPCoreEnvelopeKind.Packet, packetId, payload);
-        network.SendToMatching(packet, player =>
-        {
-            var id = player?.Data?.PlayerId ?? 0;
-            return id != 0 && (exclude ? id != playerId : id == playerId);
-        });
-        return true;
+        return false;
     }
 
     public bool SendHostRelay(string packetId, byte[] payload)
@@ -261,7 +244,7 @@ internal sealed class NebulaMultiplayerTransport : IMultiplayerSessionTransport,
         foreach (var pair in players.Connected)
         {
             var id = pair.Value?.Data?.PlayerId ?? 0;
-            if (id != 0)
+            if (id != 0 && pair.Key?.IsAlive == true)
             {
                 ids.Add(id);
             }

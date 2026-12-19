@@ -130,6 +130,17 @@ internal static partial class Program
             Equal(sender, recipient, "host packet uses local host identity");
             Equal(1, network.Broadcasts, "host-only sends stay local");
             False(Multiplayer.SendHostRelay("missing", []), "unknown local relay");
+            NebulaPlayerRoster.Players = null;
+            False(Multiplayer.SendPacketToPlayer(3, "p", []), "missing roster cannot confirm a target");
+            var roster = NebulaPlayerRoster.Players = new NebulaPlayerRoster.Roster();
+            roster.Connected[45] = session.LocalPlayer;
+            roster.Connected[new NebulaPlayerRoster.ConnectionKey(3, false)] = new NebulaAPI.Player { Id = 3 };
+            False(Multiplayer.SendPacketToPlayer(45, "p", []), "host cannot target itself through remote transport");
+            False(Multiplayer.SendPacketToPlayer(3, "p", []), "dead connection is not a target");
+            Equal(0, network.MatchingCalls, "invalid targets do not invoke the network");
+            roster.Connected.Clear();
+            roster.Connected[3] = new NebulaAPI.Player { Id = 3 };
+            roster.Connected[7] = new NebulaAPI.Player { Id = 7 };
             True(Multiplayer.SendPacketToPlayer(3, "p", []), "host targeted send");
             Equal((ushort)3, network.Recipient, "matching player only");
             True(Multiplayer.SendPacketToOthers(3, "p", []), "host exclude send");
@@ -143,6 +154,7 @@ internal static partial class Program
         finally
         {
             Multiplayer.UnregisterTransport(adapter);
+            NebulaPlayerRoster.Players = null;
             NebulaModAPI.MultiplayerSession = null!;
         }
         False(Multiplayer.HasTransport || Multiplayer.IsMultiplayerActive || Multiplayer.IsHandlingRemoteRequest, "transport released");
