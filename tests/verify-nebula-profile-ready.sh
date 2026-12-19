@@ -35,17 +35,6 @@ require_dir() {
     fi
 }
 
-require_glob() {
-    local pattern="$1"
-    local message="$2"
-
-    if ! compgen -G "$pattern" >/dev/null; then
-        echo "$message" >&2
-        echo "Missing pattern: $pattern" >&2
-        exit 1
-    fi
-}
-
 require_no_disabled_dlls() {
     local directory="$1"
     local message="$2"
@@ -66,4 +55,6 @@ require_file "$profile/BepInEx/plugins/DSPCore.SmokeMod/DSPCore.SmokeMod.dll" "D
 require_file "$profile/BepInEx/plugins/nebula-NebulaMultiplayerModApi/NebulaAPI.dll" "Nebula Multiplayer Mod API must be enabled."
 require_dir "$nebula_mod_dir" "Nebula Multiplayer Mod plugin directory must exist."
 require_no_disabled_dlls "$nebula_mod_dir" "Nebula Multiplayer Mod still has disabled DLLs; enable the mod before running room smoke tests."
-require_glob "$nebula_mod_dir/Nebula*.dll" "Nebula Multiplayer Mod must be enabled, not only present as .old files."
+for assembly in NebulaPatcher NebulaModel NebulaNetwork NebulaWorld; do
+    require_file "$nebula_mod_dir/$assembly.dll" "Nebula Multiplayer Mod installation is incomplete."
+done
