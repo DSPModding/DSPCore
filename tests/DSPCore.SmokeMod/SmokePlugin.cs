@@ -206,6 +206,12 @@ public sealed class SmokePlugin : BaseUnityPlugin
 
     private static void RegisterContentSmoke()
     {
+        // Exercise plugin-defined JSON types in Unity, without creating a window during Awake.
+        DspCore.Mod(PluginGuid).RegisterPanel("smoke", """
+            {"format":"dspcore-ui-v1","panels":[{"owner":"org.dspmodding.dspcore.smoke","id":"smoke","nodes":[
+              {"id":"$","kind":"window","fields":["rect"],"x":0,"y":0,"w":480,"h":190,
+               "left":0,"bottom":1,"right":0,"top":1,"pivotX":0,"pivotY":1}]}]}
+            """);
         var iconPath = EnsureSmokeIconFile();
         Icons.BindToProto(
             SmokeIconId,

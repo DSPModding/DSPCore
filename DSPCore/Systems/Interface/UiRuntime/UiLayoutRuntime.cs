@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
 using BepInEx;
 using BepInEx.Bootstrap;
 using UnityEngine;
@@ -16,7 +18,7 @@ internal sealed class UiDesign
 {
     public string format = "dspcore-ui-v1";
     public UiPanelDesign[] panels = Array.Empty<UiPanelDesign>();
-    public UiPreviewAsset[] assets = Array.Empty<UiPreviewAsset>();
+    [OptionalField] public UiPreviewAsset[] assets = Array.Empty<UiPreviewAsset>();
 }
 
 [Serializable]
@@ -35,12 +37,12 @@ internal sealed class UiPanelDesign
 [Serializable]
 internal sealed class UiControlDesign
 {
-    public string id = "", parent = "", name = "", kind = "", text = "", key = "", color = "", placeholder = "";
+    [OptionalField] public string id = "", parent = "", name = "", kind = "", text = "", key = "", color = "", placeholder = "";
     public float x, y, w, h, left, bottom, right, top, pivotX, pivotY;
-    public int font, align, padLeft, padTop, padRight, padBottom;
-    public float gapX, gapY, cellW, cellH;
-    public string layout = "", sprite = "", asset = "";
-    public bool visible, created, driven;
+    [OptionalField] public int font, align, padLeft, padTop, padRight, padBottom;
+    [OptionalField] public float gapX, gapY, cellW, cellH;
+    [OptionalField] public string layout = "", sprite = "", asset = "";
+    [OptionalField] public bool visible, created, driven;
     public string[] fields = Array.Empty<string>();
 }
 
@@ -91,7 +93,9 @@ internal static class UiLayoutRuntime
     {
         if (string.IsNullOrWhiteSpace(json) || System.Text.Encoding.UTF8.GetByteCount(json) > MaxBytes)
             throw new InvalidDataException("Expected UI JSON up to 8 MiB.");
-        var file = JsonUtility.FromJson<UiDesign>(json);
+        // Unity's player serializer can discard fields on types loaded by BepInEx.
+        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json), writable: false);
+        var file = new DataContractJsonSerializer(typeof(UiDesign)).ReadObject(stream) as UiDesign;
         if (file == null || file.format != "dspcore-ui-v1" || file.panels?.Length != 1 || file.panels[0] == null)
             throw new InvalidDataException("Expected one dspcore-ui-v1 panel.");
         var panel = file.panels[0];
@@ -177,7 +181,9 @@ internal static class UiLayoutRuntime
                 if (keys.Contains(entry.Key)) assets.Add(new UiPreviewAsset { key = entry.Key, language = entry.Language, value = entry.Value });
         }
         var file = new UiDesign { panels = panels.Values.ToArray(), assets = assets.ToArray() };
-        File.WriteAllText(Path.Combine(directory, "dspcore-ui-snapshot.json"), JsonUtility.ToJson(file), new System.Text.UTF8Encoding(false));
+        using var stream = new MemoryStream();
+        new DataContractJsonSerializer(typeof(UiDesign)).WriteObject(stream, file);
+        File.WriteAllBytes(Path.Combine(directory, "dspcore-ui-snapshot.json"), stream.ToArray());
     }
 
     private static string? Thumbnail(Sprite sprite)
