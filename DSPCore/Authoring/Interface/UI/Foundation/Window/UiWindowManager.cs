@@ -1,4 +1,5 @@
 #nullable disable
+using System;
 using System.Collections.Generic;
 
 namespace DSPCore;
@@ -11,7 +12,7 @@ public abstract class UiWindowManager
 {
     private static readonly List<ManualBehaviour> Windows = new(4);
     // Window callbacks may create or destroy windows during iteration.
-    private static ManualBehaviour[] snapshot = System.Array.Empty<ManualBehaviour>();
+    private static ManualBehaviour[] snapshot = Array.Empty<ManualBehaviour>();
 
     /// <summary>
     /// 指示当前窗口集合是否已接入 UIRoot 生命周期。
@@ -62,8 +63,10 @@ public abstract class UiWindowManager
         }
 
         if (Windows.Remove(win)) snapshot = Windows.ToArray();
-        win._Free();
-        win._Destroy();
+        try { win._Free(); }
+        catch (Exception ex) { LogWindowFailure(win, "free", ex); }
+        try { win._Destroy(); }
+        catch (Exception ex) { LogWindowFailure(win, "destroy", ex); }
     }
 
     internal static IEnumerable<UiWindow> LiveWindows()
@@ -81,9 +84,13 @@ public abstract class UiWindowManager
 
         InitBaseObjects();
         Initialized = true;
-        foreach (var win in snapshot)
+        var windows = snapshot;
+        for (int i = 0; i < windows.Length; i++)
         {
-            if (win != null && !win.destroyed) win._Init(win.data);
+            var win = windows[i];
+            if (win == null || win.destroyed) continue;
+            try { win._Init(win.data); }
+            catch (Exception ex) { LogWindowFailure(win, "initialization", ex); }
         }
     }
 
@@ -92,36 +99,103 @@ public abstract class UiWindowManager
         Initialized = false;
         var closing = snapshot;
         Windows.Clear();
-        snapshot = System.Array.Empty<ManualBehaviour>();
-        foreach (var win in closing)
+        snapshot = Array.Empty<ManualBehaviour>();
+        for (int i = 0; i < closing.Length; i++)
         {
+            var win = closing[i];
             if (win == null || win.destroyed) continue;
-            win._Free();
-            win._Destroy();
+            try { win._Free(); }
+            catch (Exception ex) { LogWindowFailure(win, "free", ex); }
+            try { win._Destroy(); }
+            catch (Exception ex) { LogWindowFailure(win, "destroy", ex); }
         }
     }
 
     internal static void UpdateAllWindows()
     {
-        if (GameMain.isPaused || !GameMain.isRunning)
+        if (!GameMain.isRunning)
         {
             return;
         }
 
-        foreach (var win in snapshot)
+        var windows = snapshot;
+        for (int i = 0; i < windows.Length; i++)
         {
-            if (win != null && !win.destroyed) win._Update();
+            var win = windows[i];
+            if (win == null || win.destroyed) continue;
+            try { win._Update(); }
+            catch (Exception ex) { LogWindowFailure(win, "update", ex); }
         }
     }
 
     internal static void CloseFunctionalWindows()
     {
-        foreach (var win in snapshot)
+        var windows = snapshot;
+        for (int i = 0; i < windows.Length; i++)
         {
-            if (win != null && !win.destroyed && win is UiWindow theWin && theWin.IsWindowFunctional())
+            var win = windows[i];
+            if (win == null || win.destroyed || !(win is UiWindow theWin)) continue;
+            try
             {
+                if (!theWin.IsWindowFunctional()) continue;
                 theWin.TryClose();
             }
+            catch (Exception ex)
+            {
+                LogWindowFailure(win, "close", ex);
+            }
         }
+    }
+
+    internal static bool TryCloseTopWindowForEscape()
+    {
+        UiWindow top = null;
+        int topOrder = int.MinValue;
+        var windows = snapshot;
+        for (int i = 0; i < windows.Length; i++)
+        {
+            var win = windows[i];
+            if (win == null || win.destroyed || !win.active || !(win is UiWindow theWin)) continue;
+            int order;
+            try
+            {
+                if (!theWin.IsWindowFunctional()) continue;
+                order = win.transform != null ? win.transform.GetSiblingIndex() : i;
+            }
+            catch (Exception ex)
+            {
+                LogWindowFailure(win, "escape check", ex);
+                continue;
+            }
+
+            if (top == null || order >= topOrder)
+            {
+                top = theWin;
+                topOrder = order;
+            }
+        }
+
+        if (top == null)
+        {
+            return false;
+        }
+
+        try { top.TryClose(); }
+        catch (Exception ex) { LogWindowFailure(top, "escape close", ex); }
+        return true;
+    }
+
+    private static void LogWindowFailure(ManualBehaviour win, string stage, Exception ex)
+    {
+        string label = "(unknown window)";
+        try
+        {
+            if (win != null && !string.IsNullOrEmpty(win.name)) label = win.name;
+        }
+        catch (Exception)
+        {
+        }
+
+        DspCore.Logger?.LogError($"DSPCore window '{label}' {stage} failed: {ex}");
     }
 }

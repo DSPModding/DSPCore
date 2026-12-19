@@ -48,4 +48,18 @@ internal static class UiWindowRuntimePatches
     {
         UiWindowManager.CloseFunctionalWindows();
     }
+
+    // 原版消息框与游戏窗口先处理本帧输入，未消费的 Esc 才交给模组窗口。
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(UIGame), "_OnUpdate")]
+    private static void AfterGameInput(UIGame __instance)
+    {
+        if (!VFInput.escape || VFInput.delayedEscape || !__instance.active) return;
+        bool vanillaActive = UiWindowRules.HasVanillaEscapePriority(
+            __instance.isAnyFunctionWindowActive,
+            __instance.escMenu != null && __instance.escMenu.active,
+            VFInput.inFullscreenGUI);
+        if (UiWindowRules.ShouldConsumeWindowEscape(VFInput.escape, VFInput.delayedEscape, GameMain.isRunning, vanillaActive)
+            && UiWindowManager.TryCloseTopWindowForEscape()) VFInput.UseEscape();
+    }
 }

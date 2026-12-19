@@ -59,6 +59,9 @@ try {
         if (!$field -or $field.IsStatic -or $field.FieldType.FullName -cne $fieldType) { throw "Changed instance field $member" }
         Write-Output "[PASS] $member field"
     }
+    Assert-IL 'Root handles modal input before updating game UI' (Get-MethodIL UIRoot _OnUpdate) 'UIRoot::UpdateInput.*UIRoot::uiGame.*ManualBehaviour::_Update'
+    Assert-IL 'Vanilla game consumes function-window Escape' (Get-MethodIL UIGame _OnUpdate) 'get_isAnyFunctionWindowActive.*VFInput::escape.*VFInput::UseEscape.*ShutAllFunctionWindow'
+    Assert-IL 'Escape consumption clears both frames' (Get-MethodIL VFInput UseEscape) 'stsfld .*VFInput::escape.*stsfld .*VFInput::delayedEscape'
     Assert-IL 'Model cleanup delegates to prefab' (Get-MethodIL ModelProto Free) 'PrefabDesc::Free\(\)'
     Assert-IL 'Prefab cleanup owns LOD meshes, LOD buffers and starmap buffer' (Get-MethodIL PrefabDesc Free) '::lodMeshes.*Object::Destroy.*::lodVertas.*VertaBuffer::Free.*::starmapVerta.*VertaBuffer::Free'
     Assert-IL 'Power node scratch buffer' (Get-MethodIL PowerSystem line_arragement_for_add_node) 'System.Int32\[\] PowerSystem::tmp_state.*ldc.i4 2048.*Array::Clear.*Node::conns'

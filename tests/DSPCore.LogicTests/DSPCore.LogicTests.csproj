@@ -19,6 +19,9 @@
     <Compile Include="..\..\DSPCore\Authoring\Interface\NewGame\Api\New*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Paging\UiPagingModel.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Controls\UiSlider.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Foundation\Window\UiWindowRules.cs" Link="Linked\UiWindowRules.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Foundation\Window\UiWindowManager.cs" Link="Linked\UiWindowManager.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Foundation\Window\UiDialogWindow.cs" Link="Linked\UiDialogWindow.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Controls\UiCheckBox.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Controls\UiCheckButton.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Paging\UiCardBrowser.cs" Link="Linked\%(Filename)%(Extension)" />

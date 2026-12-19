@@ -28,9 +28,12 @@ UI 功能块提供 DSPCore 级别的通用 Unity UI 架子：窗口生命周期�
 `UiWindowManager.CreateWindow<T>(name, title)` 会创建并登记窗口。DSPCore 在运行时通过 `UiWindowRuntimePatches` 接入 `UIRoot`：
 
 - `UIRoot._OnOpen` 后初始化已登记窗口。
-- `UIRoot._OnUpdate` 后转发窗口更新。
+- `UIRoot._OnUpdate` 后转发窗口更新；游戏暂停时仍刷新窗口。
+- 原版消息框和游戏窗口优先处理 Esc。`UIGame._OnUpdate` 结束时，游戏正在运行且无原版功能窗口、暂停菜单或全屏界面时，剩余的当帧 Esc 只关闭最上层已激活的 DSPCore 功能窗口。
 - `UIGame.ShutAllFunctionWindow` 后关闭功能窗口。
 - `UIRoot._OnDestroy` 后释放并销毁窗口。
+
+初始化、更新、功能关闭、Esc 顶层关闭和释放都逐窗口隔离异常；单个窗口抛错会记录日志，不再阻断同批其他窗口。`UiSidebarWindow.JumpToPage` 与 `UiDualNavWindow.JumpToPage` 先完整匹配分组和子页，找不到时不切换页面或展开分组。`UiDialogWindow` 在右上角关闭、Esc 或再次弹窗替换当前弹窗时只触发一次取消回调；确认不触发取消，确认后再次关闭也不重复回调。
 
 模组仍需要自己决定什么时候创建窗口、打开窗口，以及窗口内部显示什么内容。
 

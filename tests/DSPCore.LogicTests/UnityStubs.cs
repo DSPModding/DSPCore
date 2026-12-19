@@ -31,10 +31,14 @@ public class Transform : Component
     public Vector3 localPosition;
     public Transform? parent { get; private set; }
     public int childCount => children.Count;
+    public int siblingIndex;
     internal IReadOnlyList<Transform> Children => children;
 
 
     public Transform GetChild(int index) => children[index];
+    public int GetSiblingIndex() => siblingIndex;
+    private static int nextSiblingIndex;
+    public void SetAsLastSibling() => siblingIndex = ++nextSiblingIndex;
     public T? GetComponent<T>() where T : class => gameObject != null ? gameObject.GetComponent<T>() : null;
 
     public Transform? Find(string name)

@@ -246,20 +246,23 @@ public abstract class UiDualNavWindow : UiWindow
     {
         if (string.IsNullOrEmpty(categoryName) || string.IsNullOrEmpty(subpageName)) return false;
         var categories = GetCategories() ?? Array.Empty<UiDualNavCategory>();
-        for (int i = 0; i < categories.Count; i++)
+        if (!UiWindowRules.TryFindGroupSubpage(
+                categories.Count,
+                i => categories[i].CategoryName,
+                _ => 0,
+                i => categories[i].Pages.Count,
+                (i, p) => categories[i].Pages[p].SubpageName,
+                categoryName,
+                subpageName,
+                out int categoryIndex,
+                out int pageIndex))
         {
-            if (categories[i].CategoryName != categoryName) continue;
-            OnTopCategoryClick(i);
-            var pages = categories[i].Pages;
-            for (int pageIndex = 0; pageIndex < pages.Count; pageIndex++)
-            {
-                if (pages[pageIndex].SubpageName != subpageName) continue;
-                OnSubpageClick(pageIndex);
-                return true;
-            }
             return false;
         }
-        return false;
+
+        OnTopCategoryClick(categoryIndex);
+        OnSubpageClick(pageIndex);
+        return true;
     }
 
     /// <summary>

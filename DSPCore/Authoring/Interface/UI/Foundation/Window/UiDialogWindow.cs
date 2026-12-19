@@ -26,6 +26,7 @@ public class UiDialogWindow : UiWindow
     private Action<string> onConfirmAction;
     private Action onCancelAction;
     private InputField activeInput;
+    private int revision;
 
     /// <summary>
     /// 弹出单按钮提示框。
@@ -35,7 +36,6 @@ public class UiDialogWindow : UiWindow
     {
         var dialog = GetOrCreateShared();
         dialog.Configure(title, message, confirmText, string.Empty, false, string.Empty, _ => onConfirm?.Invoke(), null);
-        dialog.Open();
         return dialog;
     }
 
@@ -48,7 +48,6 @@ public class UiDialogWindow : UiWindow
     {
         var dialog = GetOrCreateShared();
         dialog.Configure(title, message, confirmText, cancelText, false, string.Empty, _ => onConfirm?.Invoke(), onCancel);
-        dialog.Open();
         return dialog;
     }
 
@@ -61,7 +60,6 @@ public class UiDialogWindow : UiWindow
     {
         var dialog = GetOrCreateShared();
         dialog.Configure(title, message, confirmText, cancelText, true, initialValue ?? string.Empty, onConfirm, onCancel);
-        dialog.Open();
         return dialog;
     }
 
@@ -75,7 +73,9 @@ public class UiDialogWindow : UiWindow
     private void Configure(string title, string message, string confirmText, string cancelText, bool hasInput,
         string inputValue, Action<string> onConfirm, Action onCancel)
     {
+        int request = ++revision;
         if (active) Close();
+        if (request != revision || destroyed) return;
         SetTitle(title ?? string.Empty);
         messageText = message ?? string.Empty;
         confirmLabel = string.IsNullOrWhiteSpace(confirmText) ? "OK" : confirmText;
@@ -84,6 +84,7 @@ public class UiDialogWindow : UiWindow
         initialInput = inputValue ?? string.Empty;
         onConfirmAction = onConfirm;
         onCancelAction = onCancel;
+        Open();
     }
 
     protected override void _OnCreate()
@@ -116,14 +117,20 @@ public class UiDialogWindow : UiWindow
 
     protected override void _OnClose()
     {
+        var cancel = onCancelAction;
         onConfirmAction = null;
         onCancelAction = null;
         base._OnClose();
+        if (cancel == null) return;
+        try { cancel(); }
+        catch (Exception ex) { DspCore.Logger?.LogError("DSPCore dialog cancel callback failed: " + ex); }
     }
 
     protected override void _OnDestroy()
     {
         if (sharedInstance == this) sharedInstance = null;
+        onConfirmAction = null;
+        onCancelAction = null;
         base._OnDestroy();
     }
 
@@ -155,6 +162,7 @@ public class UiDialogWindow : UiWindow
             }
         }
 
+        int shown = revision;
         float buttonY = height - 22f;
         const float btnWidth = 112f;
         bool hasCancel = !string.IsNullOrWhiteSpace(cancelLabel);
@@ -162,16 +170,17 @@ public class UiDialogWindow : UiWindow
         {
             AddButton(width - btnWidth * 2f - 12f, buttonY, btnWidth, bodyRoot, cancelLabel, UiPageLayout.BodyFontSize, "dialog-cancel", () =>
             {
-                var callback = onCancelAction;
-                Close();
-                callback?.Invoke();
+                if (shown == revision && active) Close();
             });
         }
 
         AddButton(width - btnWidth, buttonY, btnWidth, bodyRoot, confirmLabel, UiPageLayout.BodyFontSize, "dialog-confirm", () =>
         {
+            if (shown != revision || !active) return;
             string value = activeInput != null ? activeInput.text : string.Empty;
             var callback = onConfirmAction;
+            onConfirmAction = null;
+            onCancelAction = null;
             Close();
             callback?.Invoke(value);
         });

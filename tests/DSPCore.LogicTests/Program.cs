@@ -225,6 +225,7 @@ internal static partial class Program
         Run("Proliferator and stack restoration boundaries", ProliferatorStackBoundaryTests.Run);
 
         Run("Option choice metadata, formatting and replicator counts", OptionChoiceRegressionTests.Run);
+        Run("Window lifecycle, escape routing and dialog cancellation", WindowLifecycleTests);
         Run("Foundation registry ownership and retries", FoundationRegistryBoundaryTests.Run);
         Run("Stellar mapping input validation and readable mesh guard", StellarMappingValidationTests);
         Run("Galaxy lifecycle null stars, reentry and save counts", GalaxyLifecycleBoundaryTests);

@@ -239,37 +239,22 @@ public class UiSidebarWindow : UiWindow
     /// </summary>
     public bool JumpToPage(string groupLabel, string subpageLabel)
     {
-        if (string.IsNullOrEmpty(groupLabel) || string.IsNullOrEmpty(subpageLabel))
+        if (!UiWindowRules.TryFindGroupSubpage(
+                _groups.Count,
+                g => _groups[g].Label,
+                g => _groups[g].StartPageIndex,
+                g => GetGroupEndPageIndex(g) - _groups[g].StartPageIndex + 1,
+                (g, p) => _pages[_groups[g].StartPageIndex + p].Label,
+                groupLabel,
+                subpageLabel,
+                out _,
+                out int pageIndex))
         {
             return false;
         }
 
-        for (int i = 0; i < _groups.Count; i++)
-        {
-            if (_groups[i].Label != groupLabel)
-            {
-                continue;
-            }
-
-            CollapseAllGroupsExcept(i);
-            _groups[i].Collapsed = false;
-            RefreshSidebarLayout();
-            int end = GetGroupEndPageIndex(i);
-            for (int pageIndex = _groups[i].StartPageIndex; pageIndex <= end; pageIndex++)
-            {
-                if (_pages[pageIndex].Label != subpageLabel)
-                {
-                    continue;
-                }
-
-                SetCurrentPage(pageIndex);
-                return true;
-            }
-
-            return false;
-        }
-
-        return false;
+        SetCurrentPage(pageIndex);
+        return true;
     }
 
     /// <summary>

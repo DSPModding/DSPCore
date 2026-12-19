@@ -28,9 +28,12 @@ Windows registered through `UiWindowManager` appear in the [designer snapshot](.
 `UiWindowManager.CreateWindow<T>(name, title)` creates and registers a window. At runtime, DSPCore wires `UiWindowRuntimePatches` into `UIRoot`:
 
 - After `UIRoot._OnOpen`, registered windows are initialized.
-- After `UIRoot._OnUpdate`, window updates are forwarded.
+- After `UIRoot._OnUpdate`, window updates are forwarded; windows still update while the game is paused.
+- Vanilla dialogs and windows handle Esc first. After `UIGame._OnUpdate`, an unconsumed current-frame Esc closes only the topmost active functional DSPCore window if the game is running and no vanilla function window, pause menu or fullscreen UI is active.
 - After `UIGame.ShutAllFunctionWindow`, functional windows are closed.
 - After `UIRoot._OnDestroy`, windows are freed and destroyed.
+
+Initialization, updates, functional-window closing, top-window Esc closing, and freeing isolate failures per window; one window throwing is logged and no longer blocks the rest of the batch. `UiSidebarWindow.JumpToPage` and `UiDualNavWindow.JumpToPage` resolve the full group and subpage match before switching or expanding anything, so a missing subpage leaves navigation unchanged. `UiDialogWindow` invokes the cancel callback once when closed through its corner close, Esc, or replacement by another dialog; confirming does not invoke cancel and closing again after confirmation does not repeat it.
 
 Mods still decide when to create a window, when to open it, and what the window displays.
 
