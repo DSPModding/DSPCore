@@ -178,6 +178,7 @@ internal static class TranslationJsonParser
         int start = i;
         while (i < json.Length && json[i] != '"' && json[i] != '\\')
         {
+            if (json[i] < ' ') throw Error(TranslationIssueKind.InvalidJson, i, "unescaped control character");
             i++;
         }
 
@@ -200,6 +201,7 @@ internal static class TranslationJsonParser
 
             if (current != '\\')
             {
+                if (current < ' ') throw Error(TranslationIssueKind.InvalidJson, i - 1, "unescaped control character");
                 builder.Append(current);
                 continue;
             }

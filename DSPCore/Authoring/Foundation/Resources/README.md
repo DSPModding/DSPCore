@@ -10,7 +10,7 @@ Resources 模块记录模组共享资源声明，并把本地化条目写入 DSP
 
 - 你可以把资源归属、路径和关键字集中登记，并通过同一套解析/读取入口消费这些资源，避免每个功能块各自维护散落路径。
 - 同一模组可以先创建 `ModResources.Pack(...)`，之后注册文本、图标和 Proto 图标绑定时不再重复传 `ownerModGuid` 和根路径。
-- 已知目标 Proto 类型时，可以直接用 `pack.ItemIcon(...)`、`RecipeIcon(...)`、`TechIcon(...)`、`TutorialIcon(...)` 或 `SignalIcon(...)`，不用再手写 `ProtoKind`。
+- 已知目标 Proto 类型时，可以直接用 `pack.ItemIcon(...)`、`RecipeIcon(...)`、`TechIcon(...)` 或 `SignalIcon(...)`。挂载的虚拟路径按原文查找，未命中时再查资源包路径。原版 `TutorialProto` 没有图标字段。
 - 本地化条目会统一写入 DSP 的 key 索引和语言字符串数组，不需要每个模组自己反射 `Localization`。
 - 本地化条目注册后可以立刻通过 `ModResources.Translate(...)` 或 `pack.Translate(...)` 查询，不需要等待 DSP `Localization.LoadLanguage`。
 - 玩家或翻译者可以在 BepInEx config 下维护 `DSPCore/Locales/locale-<language>.tsv` 覆盖任意模组的翻译；覆盖层会同时影响实时查询和原版语言数组。
@@ -164,7 +164,7 @@ var report = mod.Localization.LoadEmbedded(
 - 词条没有可登记译文、键为空或 JSON 解析失败时记错误；JSON 重复键和重复语言键在解析阶段报错，错误信息带偏移量。
 - 每个词条登记前检查格式花括号：`{{` 和 `}}` 视为转义文本，`{0}`、`{0,5}`、`{0:N2}` 视为占位符；花括号配对不合法记 `MalformedFormat` 警告，占位符集合与参考语言（回退语言，没有时取第一个译文）不一致记 `PlaceholderMismatch` 警告。
 - `TranslationTableReport` 返回 `EntryCount`、`RegisteredEntryCount`、`RegisteredTextCount`、`FallbackTextCount`、`SkippedEntryCount`、`WarningCount`、`ErrorCount`、`Succeeded` 和 `Issues` 明细；每条 `TranslationTableIssue` 带级别、类别、键、语言和说明。
-- 同一来源（同程序集的同名嵌入资源、同一文件路径，或 `LoadTable` 的相同内容 / 相同 `source` 标识）重复调用只登记一次，第二次返回 `AlreadyLoaded = true` 且不重复登记；去重按所属模组 GUID 区分。
+- 加载成功后，同一来源（同程序集的同名嵌入资源、同一文件路径，或 `LoadTable` 的相同内容 / 相同 `source` 标识）重复调用只登记一次，第二次返回 `AlreadyLoaded = true` 且不重复登记；去重按所属模组 GUID 区分。加载报错时保留已登记的有效条目，修正后可重试。
 - 文件读取和字典加载与嵌入资源共用同一套校验和回退规则；`mod.Localization.LoadFile` 的相对路径按模组资源根解析。见 [嵌入翻译示例](Examples/EmbeddedTranslation.md)。
 
 ## 功能：玩家 locale 文件覆盖

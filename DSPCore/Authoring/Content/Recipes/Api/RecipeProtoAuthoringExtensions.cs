@@ -167,6 +167,7 @@ public static class RecipeProtoAuthoringExtensions
 
         Icons.Register(new IconDescriptor(id, pack.OwnerModGuid, pack.ResolvePath(assetPath), fallbackIconId, ProtoKind.Recipe, recipe.ID)
         {
+            VirtualPath = assetPath,
             TargetProtoIdResolver = () => recipe.ID
         });
         return recipe;

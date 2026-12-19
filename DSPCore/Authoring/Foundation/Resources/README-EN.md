@@ -10,7 +10,7 @@ The Resources block records shared resource declarations and applies localizatio
 
 - You can centralize resource ownership, paths, and keywords and consume those resources through one resolve/read surface instead of scattering paths across capabilities.
 - One mod can create `ModResources.Pack(...)` first, then register text, icons, and proto icon bindings without repeating `ownerModGuid` and root paths.
-- When the target proto kind is already clear, use `pack.ItemIcon(...)`, `RecipeIcon(...)`, `TechIcon(...)`, `TutorialIcon(...)`, or `SignalIcon(...)` without writing `ProtoKind` manually.
+- When the target proto kind is already clear, use `pack.ItemIcon(...)`, `RecipeIcon(...)`, `TechIcon(...)`, or `SignalIcon(...)`. Mounted virtual paths are checked as supplied before trying the pack path. Vanilla `TutorialProto` has no icon field.
 - Localization entries are applied to DSP key indices and language string arrays, so each mod does not need to reflect into `Localization` itself.
 - After registration, localization entries can be queried immediately through `ModResources.Translate(...)` or `pack.Translate(...)` without waiting for DSP `Localization.LoadLanguage`.
 - Players or translators can maintain `DSPCore/Locales/locale-<language>.tsv` under the BepInEx config directory to override translations from any mod. The override layer affects both live queries and vanilla language arrays.
@@ -164,7 +164,7 @@ var report = mod.Localization.LoadEmbedded(
 - An entry without usable text, an empty key, or unparsable JSON records errors; duplicate JSON keys and duplicate language keys fail during parsing with the offset in the message.
 - Each entry is checked for format braces before registration: `{{` and `}}` are escaped text, while `{0}`, `{0,5}`, and `{0:N2}` are placeholders; malformed braces record a `MalformedFormat` warning, and a placeholder set that differs from the reference language (the fallback text, or the first text when no fallback exists) records a `PlaceholderMismatch` warning.
 - `TranslationTableReport` exposes `EntryCount`, `RegisteredEntryCount`, `RegisteredTextCount`, `FallbackTextCount`, `SkippedEntryCount`, `WarningCount`, `ErrorCount`, `Succeeded`, and `Issues`; each `TranslationTableIssue` carries severity, kind, key, language, and message.
-- Repeated calls for the same source (the same embedded resource in the same assembly, the same file path, or identical content / the same `source` label for `LoadTable`) register only once; the second call returns `AlreadyLoaded = true` without registering again, and deduplication is scoped per owning mod GUID.
+- After a successful load, repeated calls for the same source (the same embedded resource in the same assembly, the same file path, or identical content / the same `source` label for `LoadTable`) register only once; the second call returns `AlreadyLoaded = true` without registering again, and deduplication is scoped per owning mod GUID. A failed load preserves valid entries and allows a retry after correction.
 - File and dictionary loads share the same validation and fallback rules as embedded resources; relative paths passed to `mod.Localization.LoadFile` resolve against the mod asset root. See the [embedded translation example](Examples/EmbeddedTranslation.md).
 
 ## Capability: Player Locale File Overrides

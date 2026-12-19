@@ -85,7 +85,8 @@ internal static class MountedIconTests
             Equal(true, ReferenceEquals(sprite, item.IconSprite));
             Equal(true, recipe.Proto.IconSprite != null && tech.Proto.IconSprite != null && LDB.items.dataArray[1].IconSprite != null);
 
-            var descriptor = new IconDescriptor("mounted", owner, virtualPath);
+            pack.IconFromFile("mounted", virtualPath);
+            Equal(true, Icons.TryGet("mounted", out var descriptor));
             Equal(true, ReferenceEquals(sprite, IconRuntime.ResolveSprite(descriptor)));
             pack.MountResourceAssembly(assembly, resourcePrefix, assemblyPrefix);
             Equal(true, VirtualIcons.TryGet(virtualPath, out var replacement));

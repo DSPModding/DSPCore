@@ -266,6 +266,7 @@ public static class ItemProtoAuthoringExtensions
 
         Icons.Register(new IconDescriptor(id, pack.OwnerModGuid, pack.ResolvePath(assetPath), fallbackIconId, ProtoKind.Item, item.ID)
         {
+            VirtualPath = assetPath,
             TargetProtoIdResolver = () => item.ID
         });
         return item;

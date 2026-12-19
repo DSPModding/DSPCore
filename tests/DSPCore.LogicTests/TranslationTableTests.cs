@@ -297,6 +297,14 @@ internal static partial class Program
         Equal(0, fileReport.FallbackTextCount, "file load needs no fallback");
         Equal("文件文本 {0}", ModResources.Translate("tt.file", "zhCN"), "file text registered with BOM");
 
+        var retryPath = Path.Combine(root, "retry.json");
+        File.WriteAllText(retryPath, "{\"tt.retry\":{\"en\":\"bad\nline\"}}");
+        False(LocalizationTable.LoadFile(retryPath).Succeeded, "unescaped newline rejected");
+        File.WriteAllText(retryPath, "{\"tt.retry\":{}}");
+        False(LocalizationTable.LoadFile(retryPath).Succeeded, "no usable text");
+        File.WriteAllText(retryPath, "{\"tt.retry\":{\"en\":\"fixed\"}}");
+        Equal(1, LocalizationTable.LoadFile(retryPath).RegisteredTextCount, "corrected source can be retried");
+
         var fileAgain = LocalizationTable.LoadFile(filePath, ownerModGuid: "tt-mod-g");
         True(fileAgain.AlreadyLoaded, "same file path is deduplicated");
         Equal(0, fileAgain.RegisteredTextCount, "deduplicated file load registers nothing");

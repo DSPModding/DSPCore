@@ -101,7 +101,7 @@ public sealed partial class ModResourcePack
     /// </summary>
     public void IconFromResources(string id, string resourcesPath, string? fallbackIconId = null)
     {
-        Icons.FromResources(id, OwnerModGuid, ResolvePath(resourcesPath), fallbackIconId);
+        Icons.Register(new IconDescriptor(id, OwnerModGuid, ResolvePath(resourcesPath), fallbackIconId) { VirtualPath = resourcesPath });
     }
 
     /// <summary>
@@ -110,7 +110,7 @@ public sealed partial class ModResourcePack
     /// </summary>
     public void IconFromFile(string id, string filePath, string? fallbackIconId = null)
     {
-        Icons.FromFile(id, OwnerModGuid, ResolvePath(filePath), fallbackIconId);
+        Icons.Register(new IconDescriptor(id, OwnerModGuid, ResolvePath(filePath), fallbackIconId) { VirtualPath = filePath });
     }
 
     /// <summary>
@@ -221,7 +221,10 @@ public sealed partial class ModResourcePack
         int targetProtoId,
         string? fallbackIconId = null)
     {
-        Icons.BindToProto(id, OwnerModGuid, ResolvePath(assetPath), targetKind, targetProtoId, fallbackIconId);
+        Icons.Register(new IconDescriptor(id, OwnerModGuid, ResolvePath(assetPath), fallbackIconId, targetKind, targetProtoId)
+        {
+            VirtualPath = assetPath
+        });
     }
 
     /// <summary>

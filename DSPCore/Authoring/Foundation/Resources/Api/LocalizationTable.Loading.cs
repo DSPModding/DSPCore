@@ -119,7 +119,7 @@ public static partial class LocalizationTable
                 return report;
             }
 
-            if (ApplyJson(report, json, owner, fallback, requiredLanguages))
+            if (ApplyJson(report, json, owner, fallback, requiredLanguages) && report.Succeeded)
             {
                 LoadedSources.Add(BuildDedupKey(owner, identity));
             }
@@ -237,11 +237,11 @@ public static partial class LocalizationTable
             {
                 report.AddIssue(TranslationIssueSeverity.Warning, TranslationIssueKind.EmptyTable, string.Empty, string.Empty,
                     "translation table is empty");
-                LoadedSources.Add(BuildDedupKey(owner, identity));
+                if (report.Succeeded) LoadedSources.Add(BuildDedupKey(owner, identity));
                 return report;
             }
 
-            if (ApplyTable(report, merged, owner, defaultLanguage, requiredLanguages))
+            if (ApplyTable(report, merged, owner, defaultLanguage, requiredLanguages) && report.Succeeded)
             {
                 LoadedSources.Add(BuildDedupKey(owner, identity));
             }
@@ -292,7 +292,14 @@ public static partial class LocalizationTable
                 return report;
             }
 
-            var files = Directory.GetFiles(fullPath, "*.json", SearchOption.TopDirectoryOnly);
+            string[] files;
+            try { files = Directory.GetFiles(fullPath, "*.json", SearchOption.TopDirectoryOnly); }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                report.AddIssue(TranslationIssueSeverity.Error, TranslationIssueKind.MissingFile, string.Empty, string.Empty,
+                    "cannot enumerate translation directory '" + fullPath + "': " + ex.Message);
+                return report;
+            }
             Array.Sort(files, StringComparer.OrdinalIgnoreCase);
 
             var merged = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
@@ -341,11 +348,11 @@ public static partial class LocalizationTable
             {
                 report.AddIssue(TranslationIssueSeverity.Warning, TranslationIssueKind.EmptyTable, string.Empty, string.Empty,
                     "translation table is empty");
-                LoadedSources.Add(BuildDedupKey(owner, identity));
+                if (report.Succeeded) LoadedSources.Add(BuildDedupKey(owner, identity));
                 return report;
             }
 
-            if (ApplyTable(report, merged, owner, defaultLanguage, requiredLanguages))
+            if (ApplyTable(report, merged, owner, defaultLanguage, requiredLanguages) && report.Succeeded)
             {
                 LoadedSources.Add(BuildDedupKey(owner, identity));
             }
@@ -406,7 +413,7 @@ public static partial class LocalizationTable
                 return report;
             }
 
-            if (ApplyJson(report, json, owner, fallback, requiredLanguages))
+            if (ApplyJson(report, json, owner, fallback, requiredLanguages) && report.Succeeded)
             {
                 LoadedSources.Add(BuildDedupKey(owner, identity));
             }
@@ -451,7 +458,7 @@ public static partial class LocalizationTable
                 return report;
             }
 
-            if (ApplyTable(report, items, owner, fallback, requiredLanguages))
+            if (ApplyTable(report, items, owner, fallback, requiredLanguages) && report.Succeeded)
             {
                 LoadedSources.Add(BuildDedupKey(owner, identity));
             }
