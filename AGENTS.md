@@ -30,6 +30,9 @@ DSPCore 是戴森球计划模组的新通用底层标准。它不是个人命名
 Apply these checks to every feature, fix and refactor before committing. A later audit is no substitute for self-review.
 每次开发、修复和重构都必须在提交前完成以下适用检查，日常自审由实现者负责，不留到专项审计。
 
+**When feedback covers only part of a proposed task, treat the other items in that proposal as accepted. Implement and verify independent, undisputed items first without asking again. Then investigate and discuss only the points the user raised. Pause only work that actually depends on an unresolved decision.**
+**多项任务中，用户只纠正或质疑其中几项时，原方案里未提异议的其余事项视为已同意。先直接修改并验证无争议、可独立完成的部分，无需重复确认；完成后再查证、讨论用户指出的问题。只有确实依赖未决事项的部分才暂停。**
+
 1. **Define the contract.** Before coding, identify input limits, call order, state ownership, lifecycle, failure behavior and observable acceptance criteria. Include existing behavior that must survive the change.
    **编写前明确契约。** 确定输入范围、调用顺序、状态归属、生命周期、失败时的行为和可观察的验收结果，列清需要保留的既有行为。
 2. **Enforce invariants.** Make each public entry initialize what it needs or explicitly enforce its prerequisites. Validate declarations and imports before values drive allocation, iteration or indexing. Keep valid values distinct from lookup failure codes.
