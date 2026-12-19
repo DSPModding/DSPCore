@@ -28,7 +28,8 @@ internal static class PatchRuntime
 
     private static void Apply(PatchDescriptor descriptor)
     {
-        if (AppliedPatchIds.Contains(descriptor.Id))
+        // 条件和安装回调都可能再次注册同一补丁，先占用 ID，仅在条件不满足时释放。
+        if (!AppliedPatchIds.Add(descriptor.Id))
         {
             return;
         }
@@ -41,6 +42,7 @@ internal static class PatchRuntime
             {
                 var reason = PatchConditions.GetPluginRequirementReason(requiredPluginGuid!, descriptor.MinimumPluginVersion);
                 DspCore.Logger?.LogInfo($"DSPCore patch {descriptor.Id} disabled: {reason}");
+                AppliedPatchIds.Remove(descriptor.Id);
                 return;
             }
 
@@ -48,16 +50,15 @@ internal static class PatchRuntime
             {
                 var reason = descriptor.GetDisabledReason?.Invoke() ?? "condition returned false";
                 DspCore.Logger?.LogInfo($"DSPCore patch {descriptor.Id} disabled: {reason}");
+                AppliedPatchIds.Remove(descriptor.Id);
                 return;
             }
 
             descriptor.Apply();
-            AppliedPatchIds.Add(descriptor.Id);
             DspCore.Logger?.LogInfo($"DSPCore patch {descriptor.Id} applied.");
         }
         catch (System.Exception ex)
         {
-            AppliedPatchIds.Add(descriptor.Id);
             DspCore.Errors.ReportException(descriptor.OwnerModGuid, ex);
             DspCore.Logger?.LogError($"DSPCore patch {descriptor.Id} failed: {ex}");
         }
