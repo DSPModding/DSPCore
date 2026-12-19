@@ -491,6 +491,15 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
         throw new InvalidOperationException($"Unsupported auto save value type {type.FullName}.");
     }
 
+    private static int ReadCollectionCount(BinaryReader reader, int minimumBytes = 1)
+    {
+        int count = reader.ReadInt32();
+        // Only -1 encodes null. Each element has at least one byte, including nullable values.
+        if (count < -1 || count > (reader.BaseStream.Length - reader.BaseStream.Position) / minimumBytes)
+            throw new InvalidDataException($"Invalid auto save collection count {count}.");
+        return count;
+    }
+
     private static object? ReadValue(BinaryReader reader, Type type)
     {
         var valueType = Nullable.GetUnderlyingType(type) ?? type;
@@ -549,17 +558,8 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
 
         if (valueType.IsArray && valueType.GetArrayRank() == 1)
         {
-            var length = reader.ReadInt32();
-            if (length < 0)
-            {
-                return null;
-            }
-
-            // Every supported element consumes at least one byte in its enclosing tagged block.
-            if (length > reader.BaseStream.Length - reader.BaseStream.Position)
-            {
-                throw new InvalidDataException($"Invalid auto save array length {length}.");
-            }
+            var length = ReadCollectionCount(reader);
+            if (length == -1) return null;
 
             var elementType = valueType.GetElementType()!;
             var array = Array.CreateInstance(elementType, length);
@@ -573,11 +573,8 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
 
         if (TryGetGenericCollectionElement(valueType, typeof(List<>), out var listElement))
         {
-            var count = reader.ReadInt32();
-            if (count < 0)
-            {
-                return null;
-            }
+            var count = ReadCollectionCount(reader);
+            if (count == -1) return null;
 
             var list = (IList)Activator.CreateInstance(valueType)!;
             for (var i = 0; i < count; i++)
@@ -590,11 +587,8 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
 
         if (TryGetGenericCollectionElement(valueType, typeof(HashSet<>), out var setElement))
         {
-            var count = reader.ReadInt32();
-            if (count < 0)
-            {
-                return null;
-            }
+            var count = ReadCollectionCount(reader);
+            if (count == -1) return null;
 
             var set = Activator.CreateInstance(valueType)!;
             var addMethod = valueType.GetMethod("Add", new[] { setElement })!;
@@ -608,11 +602,8 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
 
         if (TryGetDictionaryTypes(valueType, out var dictKeyType, out var dictValueType))
         {
-            var count = reader.ReadInt32();
-            if (count < 0)
-            {
-                return null;
-            }
+            var count = ReadCollectionCount(reader, 2);
+            if (count == -1) return null;
 
             var dictionary = (IDictionary)Activator.CreateInstance(valueType)!;
             for (var i = 0; i < count; i++)

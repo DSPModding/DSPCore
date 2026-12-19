@@ -217,13 +217,15 @@ internal static partial class Program
         SaveBlockFormat.WriteBlocks(writer, new[]
         {
             new SaveBlock("ids", w => w.Write(int.MaxValue), _ => { }),
+            new SaveBlock("scores", w => w.Write(-2), _ => { }),
             new SaveBlock("names", w => { w.Write(1); w.Write("ok"); }, _ => { })
         });
         buffer.Position = 0;
         var collection = new CollectionSaveState();
         new AutoSaveHandler<CollectionSaveState>("test", collection, 1, null, null).Import(reader);
         Equal("ok", collection.Names.Single(), "bad array count does not hide next field");
-        True(DspCore.Errors.Reports.Single() is InvalidDataException, "invalid array count rejected before allocation");
+        True(collection.Scores != null, "only -1 represents a null dictionary; corrupt counts preserve defaults");
+        Equal(2, DspCore.Errors.Reports.OfType<InvalidDataException>().Count(), "invalid array and dictionary counts rejected");
     }
 
     private sealed class RecursiveState

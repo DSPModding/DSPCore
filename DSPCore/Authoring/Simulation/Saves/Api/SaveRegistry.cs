@@ -42,6 +42,9 @@ public sealed class SaveRegistry
         CoreLoadOrder loadOrder = CoreLoadOrder.Postload,
         DspModSaveImport? legacyDspModSaveImport = null)
     {
+        if (handler == null) throw new ArgumentNullException(nameof(handler));
+        if (loadOrder is not (CoreLoadOrder.Preload or CoreLoadOrder.Postload))
+            throw new ArgumentOutOfRangeException(nameof(loadOrder));
         if (string.IsNullOrWhiteSpace(modGuid))
         {
             throw new ArgumentException("Mod GUID cannot be empty.", nameof(modGuid));
