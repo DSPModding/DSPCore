@@ -46,6 +46,17 @@ Apply these checks to every feature, fix and refactor before committing. A later
 6. **Verify the evidence.** Run the applicable checks under Build Commands. Confirm regression cases reach the faulty path and would fail on the original defect; check observable results and side effects. Report the counterexample and outcome, separating static review, build, logic tests, IL checks and in-game verification. List missing or failed required checks as pending or blocked.
    **核实验证证据。** 按下文构建命令执行适用检查。确认回归用例走到故障分支，断言能在原缺陷下失败，并检查实际结果和副作用。交付时简述关键反例和核对结果，区分静态自审、编译、逻辑测试、IL 核对和实机验证。必验项缺失或失败时单列待验收项或阻塞原因。
 
+## Cross-module regression gates / 跨模块回归验收
+
+- Derive assertions from the caller's contract. Audit existing expectations first. For fixes, reproduce the failure before editing production code, then rerun the same case. Record blocked checks separately.
+- 从调用方需要的结果推导断言，先核对旧测试的预期。修复前先复现，修复后重跑同一用例；受阻项单列。
+- Exercise sequences across public APIs, runtime hooks and cleanup. Include two independent mods and an unaffected vanilla control where applicable. Check final state, callback order and counts, data conservation and resource release under cancellation, exception, reentry, duplicate, late and out-of-order calls.
+- 测试贯穿公开入口、运行时挂点和清理。适用时组合两个独立模组并保留原版对照；故意取消、抛错、重入、重复、延迟和乱序调用，核对最终状态、回调顺序与次数、数据守恒和资源释放。
+- Identify one authority per state and pair every acquisition with all release paths. Inspect every implementer of shared mechanisms and every producer and consumer of expanded vanilla limits. Verify game ordering and unmodified branches against installed IL; stubs alone cover only simulated behavior.
+- 每项状态明确权威来源，逐一核对资源获取和全部释放路径。统一机制查全体实现，扩展原版上限查全部生产者与消费者。游戏调用顺序与保留分支核对本机 IL，桩测试只证明模拟行为。
+- For audits, track each issue in a task draft by scenario, counterexample, result and evidence. Append new findings. Check off only after the applicable checks pass; distinguish disproved reports from fixes.
+- 审计用任务草稿逐项记录场景、反例、结果和证据。新问题追加，适用验证通过才勾选；证伪与修复分开记录。
+
 ## Architecture Rules / 架构规则
 
 - New code uses `namespace DSPCore;`. Directory moves preserve existing public namespaces and signatures.
