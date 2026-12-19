@@ -177,7 +177,8 @@ public sealed class InteropRegistry
     public bool TryInvoke<TArg, TResult>(string commandId, TArg arg, out TResult result)
     {
         result = default!;
-        if (!TryGetCommand(commandId, out var entry) || entry.ReturnType == typeof(void))
+        if (!TryGetCommand(commandId, out var entry) || entry.ReturnType == typeof(void) ||
+            !typeof(TResult).IsAssignableFrom(entry.ReturnType))
         {
             return false;
         }
@@ -227,7 +228,7 @@ public sealed class InteropRegistry
     /// <returns>命令存在且成功执行时返回 true。Returns true when the command exists and succeeds.</returns>
     public bool TryInvoke<TArg>(string commandId, TArg arg)
     {
-        if (!TryGetCommand(commandId, out var entry))
+        if (!TryGetCommand(commandId, out var entry) || entry.ReturnType != typeof(void))
         {
             return false;
         }

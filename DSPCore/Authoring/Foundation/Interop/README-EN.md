@@ -8,6 +8,8 @@
 - **Avoids tight DLL coupling**: Two mods can agree on string command IDs, event topic names, and primitive/tuple payloads without referencing each other's assemblies.
 - **Isolates subscriber failures**: Exceptions thrown inside one event subscriber are recorded in `Errors` and never break the publisher or other healthy subscribers.
 
+`TryInvoke` checks the declared result type before execution. The void overload accepts actions only. A result request must accept the command's declared return type. Signature mismatches return `false` without invoking the handler.
+
 ## Public APIs
 
 ### 1. Named Commands (Zero-Reference RPC)

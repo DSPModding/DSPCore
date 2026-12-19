@@ -1488,6 +1488,14 @@ internal static partial class Program
         Interop.RegisterCommand<int>("void", "mod", _ => { invoked = true; });
         False(Interop.TryInvoke<int, string>("void", 1, out _), "void command has no result");
         False(invoked, "mismatched call has no side effects");
+        int charges = 0;
+        Interop.RegisterCommand<int, string>("charge", "bank", amount => { charges += amount; return "ok"; });
+        False(Interop.TryInvoke<int, int>("charge", 10, out _), "wrong result type");
+        Equal(0, charges, "incompatible result must not debit balance");
+        False(Interop.TryInvoke<int>("charge", 10), "void request cannot discard a result");
+        Equal(0, charges, "wrong overload has no side effect");
+        True(Interop.TryInvoke<object, object>("charge", 10, out var receipt) && receipt is "ok", "boxed argument and wider result");
+        Equal(10, charges, "only the valid request debited the balance");
     }
 
     private static void TopologicalSortForFeaturesModulesAndPhases()
