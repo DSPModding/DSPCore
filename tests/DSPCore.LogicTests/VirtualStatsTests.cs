@@ -22,7 +22,7 @@ internal static partial class Program
         var first = new VirtualStatSourceDescriptor("dynamic:a", "dynamic", 0, "A");
         var middle = first with { SourceKey = "dynamic:b", StarIndex = 1, IncludeTraffic = true };
         var last = middle with { SourceKey = "dynamic:c", StarIndex = 2 };
-        VirtualStats.Register(first);
+        VirtualStats.Register(first with { ItemIds = [6006], GetStorageCount = _ => { VirtualStats.Unregister(first.SourceKey); return 1; } });
         VirtualStats.Register(middle);
         VirtualStats.Register(last);
         var pool = stats.production.factoryStatPool;
@@ -51,7 +51,8 @@ internal static partial class Program
         True(pool[10] != null && !ReferenceEquals(pool[10], removed) && traffic[10] == null, "fresh registration");
         True(VirtualStats.Unregister(last.SourceKey), "unregister moved source by new slot");
         True(traffic[9] == null && moved.Freed && movedTraffic.Freed, "nullable traffic shifted");
-        VirtualStats.Unregister(first.SourceKey);
+        VirtualStatsRuntime.Refresh();
+        False(VirtualStats.IsRegistered(first.SourceKey), "storage callback can retire its own source");
         VirtualStats.Unregister(middle.SourceKey);
         Equal(0, VirtualStats.GetAll().Count, "empty declaration list");
         Equal(8, VirtualStatsRuntime.ExportLength(traffic), "empty virtual tail stays out of vanilla saves");

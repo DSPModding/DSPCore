@@ -306,11 +306,19 @@ internal static class VirtualStatsView
 
     private static void AddSpeeds(UIReferenceSpeedTip tip, int item, int filter, UIReferenceSpeedTip.EItemCycle cycle)
     {
-        foreach (var entry in VirtualStatsRuntime.Active)
+        foreach (var entry in VirtualStatsRuntime.CallbackEntries)
         {
+            if (entry.Released) continue;
             if (filter != 0 && filter != entry.Id && filter != (entry.Source.StarIndex + 1) * 100) continue;
             var callback = cycle == UIReferenceSpeedTip.EItemCycle.Production ? entry.Source.GetReferenceSpeed : entry.Source.GetConsumeReferenceSpeed;
-            float value = (float)(callback?.Invoke(item) ?? 0);
+            float value;
+            try { value = (float)(callback?.Invoke(item) ?? 0); }
+            catch (Exception ex)
+            {
+                DspCore.Errors.ReportException(entry.Source.OwnerModGuid, ex);
+                continue;
+            }
+            if (entry.Released) continue;
             int facility = entry.Source.FacilityItemId > 0 ? entry.Source.FacilityItemId : item;
             if (value > 0 && (uint)facility < 12000) addSpeed(tip, facility, value, false, false, false);
         }

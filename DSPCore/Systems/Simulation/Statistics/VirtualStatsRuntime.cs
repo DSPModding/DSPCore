@@ -13,6 +13,7 @@ internal sealed class VirtualStatsRuntime : IOptionalSaveHandler
         internal int Slot;
         internal FactoryProductionStat Production;
         internal AstroTrafficStat? Traffic;
+        internal bool Released { get; private set; }
 
         internal Entry(VirtualStatSourceDescriptor source, int id, int slot)
         {
@@ -35,6 +36,7 @@ internal sealed class VirtualStatsRuntime : IOptionalSaveHandler
 
         internal void Free()
         {
+            Released = true;
             Production.Free();
             Traffic?.Free();
         }
@@ -49,10 +51,22 @@ internal sealed class VirtualStatsRuntime : IOptionalSaveHandler
             for (int i = 1; i < Production.productCursor; i++)
             {
                 var stat = Production.productPool[i];
-                if (Source.GetReferenceSpeed != null) stat.refProductSpeed = (float)Source.GetReferenceSpeed(stat.itemId);
-                if (Source.GetConsumeReferenceSpeed != null) stat.refConsumeSpeed = (float)Source.GetConsumeReferenceSpeed(stat.itemId);
+                if (Source.GetReferenceSpeed != null)
+                {
+                    var speed = Source.GetReferenceSpeed(stat.itemId);
+                    if (Released) return;
+                    stat.refProductSpeed = (float)speed;
+                }
+                if (Source.GetConsumeReferenceSpeed != null)
+                {
+                    var speed = Source.GetConsumeReferenceSpeed(stat.itemId);
+                    if (Released) return;
+                    stat.refConsumeSpeed = (float)speed;
+                }
                 if (Source.GetStorageCount == null) continue;
-                stat.storageCount = Math.Max(0L, Source.GetStorageCount(stat.itemId));
+                var count = Source.GetStorageCount(stat.itemId);
+                if (Released) return;
+                stat.storageCount = Math.Max(0L, count);
                 stat.detailedStorageCounts[0] = stat.storageCount;
             }
         }
@@ -65,6 +79,8 @@ internal sealed class VirtualStatsRuntime : IOptionalSaveHandler
     internal static readonly Dictionary<string, Entry> ByKey = new(StringComparer.Ordinal);
     internal static readonly Dictionary<int, Entry> ById = new();
     internal static readonly List<Entry> Active = new();
+    private static Entry[]? callbackEntries;
+    internal static Entry[] CallbackEntries => callbackEntries ??= Active.ToArray();
     internal static GameStatData? Owner { get; private set; }
     internal static int Start { get; private set; }
     internal static int Revision { get; private set; }
@@ -87,6 +103,7 @@ internal sealed class VirtualStatsRuntime : IOptionalSaveHandler
             ByKey.Remove(key);
             ById.Remove(entry.Id);
             Active.RemoveAt(first);
+            callbackEntries = null;
             for (int i = first; i < Active.Count; i++) Active[i].Bind(stats, Start + i);
             stats.production.factoryStatPool[Start + Active.Count] = null!;
             stats.traffic.factoryTrafficPool[Start + Active.Count] = null!;
@@ -149,6 +166,7 @@ internal sealed class VirtualStatsRuntime : IOptionalSaveHandler
         ById.Add(id, entry);
         int slot = Start + Active.Count;
         Active.Add(entry);
+        callbackEntries = null;
         if (stats.production.factoryStatPool.Length <= slot)
         {
             int length = Start + Math.Max(Active.Count, (slot - Start) * 2);
@@ -180,6 +198,7 @@ internal sealed class VirtualStatsRuntime : IOptionalSaveHandler
         ById.Clear();
         ByKey.Clear();
         Active.Clear();
+        callbackEntries = null;
         Owner = null;
         Revision++;
     }
@@ -193,7 +212,12 @@ internal sealed class VirtualStatsRuntime : IOptionalSaveHandler
 
     internal static void Refresh()
     {
-        foreach (var entry in Active) entry.Refresh();
+        foreach (var entry in CallbackEntries)
+        {
+            if (entry.Released) continue;
+            try { entry.Refresh(); }
+            catch (Exception ex) { DspCore.Errors.ReportException(entry.Source.OwnerModGuid, ex); }
+        }
     }
 
     public void Export(BinaryWriter writer)
