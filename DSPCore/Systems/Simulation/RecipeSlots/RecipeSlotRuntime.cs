@@ -100,23 +100,31 @@ internal static class RecipeSlotRuntime
         }
     }
 
-    internal static void FillLabAssembleNeeds(
+    internal static bool FillLabAssembleNeeds(
         int[] requires,
         int[] requireCounts,
         int[] served,
         int[] needs,
         int speedOverride,
-        int timeSpend)
+        int timeSpend,
+        bool hasNextLab = false)
     {
         int n = requires.Length;
         int buffer = timeSpend > 5400000 ? 6 : 3 * ((speedOverride + 5001) / 10000) + 3;
+        // UpdateOutputToNext keeps a batch plus a reserve and only transfers the excess.
+        int headroom = hasNextLab ? (timeSpend > 5400000 ? 2 : 2 + speedOverride / 20000) : 0;
+        if (n <= VanillaNeedSlots)
+        {
+            int i = 0;
+            while (i < n && i < requireCounts.Length && requireCounts[i] <= buffer - headroom) i++;
+            if (i == n) return false;
+        }
 
         int cap = needs.Length;
         int limit = n < cap ? n : cap;
         for (int i = 0; i < limit; i++)
         {
-            // 单次消耗超过原版缓存时，至少要能攒够一次生产。
-            needs[i] = i < served.Length && i < requireCounts.Length && served[i] < Math.Max(buffer, requireCounts[i])
+            needs[i] = i < served.Length && i < requireCounts.Length && served[i] < Math.Max(buffer, (long)requireCounts[i] + headroom)
                 ? requires[i]
                 : 0;
         }
@@ -124,6 +132,7 @@ internal static class RecipeSlotRuntime
         {
             needs[i] = 0;
         }
+        return true;
     }
 
     internal static int TryInsertIntoServed(

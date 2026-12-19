@@ -115,17 +115,12 @@ internal static class RecipeSlotRuntimePatches
     {
         var data = __instance.recipeExecuteData;
         var requires = data?.requires;
-        if (requires == null || requires.Length <= RecipeSlotRuntime.VanillaNeedSlots)
-        {
-            return true;
-        }
-
         var served = __instance.served;
-        if (served == null) return true;
+        if (requires == null || served == null || data!.requireCounts == null) return true;
 
         RecipeSlotRuntime.EnsureNeedsLength(ref __instance.needs, requires.Length);
-        RecipeSlotRuntime.FillLabAssembleNeeds(requires, data!.requireCounts, served, __instance.needs!, __instance.speedOverride, data.timeSpend);
-        return false;
+        return !RecipeSlotRuntime.FillLabAssembleNeeds(requires, data.requireCounts, served, __instance.needs!,
+            __instance.speedOverride, data.timeSpend, __instance.nextLabId > 0);
     }
 
     // ──────────────────── 2. 分拣器抓取匹配（传送带 / 箱子 / 物流站 / 机器直连） ────────────────────

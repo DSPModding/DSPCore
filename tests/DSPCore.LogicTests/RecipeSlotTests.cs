@@ -62,6 +62,9 @@ internal static partial class Program
         RecipeSlotRuntime.FillLabAssembleNeeds(req8, cnt8, labServed, labNeeds, 10000, 6000000);
         Equal(0, labNeeds[6], "stop requesting at one full batch above the normal buffer");
 
+        RecipeSlotRuntime.FillLabAssembleNeeds([101], [8], [9], labNeeds, 10000, 6000000, hasNextLab: true);
+        Equal(101, labNeeds[0], "one more item must reach the upper lab above the nine reserved");
+
         // 5. TryInsertIntoServed hits slots >= 6 and preserves inc / remainInc
         int[] insServed = new int[8];
         int[] insInc = new int[8];
