@@ -62,7 +62,7 @@ public static partial class Multiplayer
                 return;
             }
 
-            Read(payload, reader => apply(reader));
+            ApplyRemoteChange(payload, apply);
         });
         RegisterHostRelay(packetId, ownerModGuid, (payload, context) =>
         {
@@ -71,13 +71,22 @@ public static partial class Multiplayer
                 return;
             }
 
-            var accepted = false;
-            Read(payload, reader => accepted = apply(reader));
-            if (accepted)
+            var session = Session;
+            if (ApplyRemoteChange(payload, apply) && ReferenceEquals(session, Session))
             {
                 SendPacketToOthers(context.SenderPlayerId, packetId, payload);
             }
         });
+    }
+
+    [ThreadStatic] private static int applyingRemoteChange;
+
+    private static bool ApplyRemoteChange(byte[] payload, Func<BinaryReader, bool> apply)
+    {
+        using var reader = new BinaryReader(new MemoryStream(payload, false));
+        applyingRemoteChange++;
+        try { return apply(reader); }
+        finally { applyingRemoteChange--; }
     }
 
     /// <summary>
@@ -100,7 +109,7 @@ public static partial class Multiplayer
     /// </summary>
     public static bool SendStateChange(string packetId, Action<BinaryWriter> write)
     {
-        if (!IsMultiplayerActive || IsHandlingRemoteRequest)
+        if (applyingRemoteChange != 0 || !IsMultiplayerActive || IsHandlingRemoteRequest)
         {
             return false;
         }
@@ -114,7 +123,7 @@ public static partial class Multiplayer
     /// </summary>
     public static bool SendStateChange(string packetId, byte[] payload)
     {
-        if (!IsMultiplayerActive || IsHandlingRemoteRequest)
+        if (applyingRemoteChange != 0 || !IsMultiplayerActive || IsHandlingRemoteRequest)
         {
             return false;
         }

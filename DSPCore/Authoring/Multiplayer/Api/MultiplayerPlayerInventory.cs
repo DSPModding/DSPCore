@@ -676,7 +676,8 @@ internal static class MultiplayerInventoryRuntime
 
     internal static void DeliverPendingForKey(ushort playerId, string deliveryKey)
     {
-        if (string.IsNullOrWhiteSpace(deliveryKey)) return;
+        if (!Multiplayer.IsHost || playerId == 0 || playerId == Multiplayer.LocalPlayerId || string.IsNullOrWhiteSpace(deliveryKey)) return;
+        deliveryKey = deliveryKey.Trim();
 
         List<QueuedDelivery>? toDeliver = null;
         lock (Sync)
@@ -697,6 +698,11 @@ internal static class MultiplayerInventoryRuntime
         for (int i = 0; i < toDeliver.Count; i++)
         {
             var entry = toDeliver[i];
+            if (!Multiplayer.IsHost || playerId == Multiplayer.LocalPlayerId)
+            {
+                EnqueueOfflineDelivery(entry.DeliveryKey, entry.ItemId, entry.Count, entry.Inc);
+                continue;
+            }
             RequestGivePlayerItem(
                 playerId,
                 entry.ItemId,
@@ -717,7 +723,7 @@ internal static class MultiplayerInventoryRuntime
 
     private static void HandleSessionChanged(MultiplayerSessionState state)
     {
-        if (state.IsActive) return;
+        if (state.IsActive && state.IsHost) return;
 
         PendingRequest[] active;
         lock (Sync)
@@ -832,10 +838,10 @@ internal static class MultiplayerInventoryRuntime
     {
         public void Export(BinaryWriter writer)
         {
-            QueuedDelivery[] snapshot;
+            (string DeliveryKey, int ItemId, int Count, int Inc)[] snapshot;
             lock (Sync)
             {
-                snapshot = OfflineDeliveries.ToArray();
+                snapshot = OfflineDeliveries.Select(d => (d.DeliveryKey, d.ItemId, d.Count, d.Inc)).ToArray();
             }
 
             writer.Write(PendingSaveVersion);

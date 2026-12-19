@@ -164,6 +164,7 @@ internal static partial class Program
                 int value = reader.ReadInt32();
                 if (value < 0) return false;
                 applied.Add(value);
+                Multiplayer.SendStateChange("mod.sync/value", w => w.Write(value));
                 return true;
             });
 
@@ -178,6 +179,8 @@ internal static partial class Program
             Equal(0, applied.Count, "client ignores non-host broadcast");
             Multiplayer.DispatchPacket("mod.sync/value", payload42, new MultiplayerPacketContext(1, true));
             SequenceEqual(new[] { 42 }, applied, "client applies host broadcast");
+
+            Equal(1, transport.HostRelays.Count, "applying a host broadcast does not echo it back");
 
             // Host receives remote client change -> validates, applies, relays to others
             Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, true, false, 1, new ushort[] { 1, 5, 7 }));
@@ -504,6 +507,11 @@ internal static partial class Program
             Equal(PlayerInventoryResultStatus.QueuedForReconnect, queued.Status, "offline player give queues for reconnect");
             Equal(1, MultiplayerInventoryRuntime.GetPendingOfflineDeliveryCount("ClientBob"), "1 pending delivery queued");
 
+            Multiplayer.RequestTakePlayerItem(0, 1101, 30);
+            Multiplayer.DeliverPendingPlayerItems(0, "ClientBob");
+            Equal(370, localPkg.GetItemCount(1101), "pending delivery never credits host");
+            Equal(1, MultiplayerInventoryRuntime.GetPendingOfflineDeliveryCount("ClientBob"), "unknown player cannot claim remote items locally");
+
             // Verify save handler roundtrip preserves pending delivery queue
             var handler = DspCore.Saves.GetAll().Single(r => r.ModGuid == "DSPCore.PendingPlayerDeliveries").Handler;
             using var ms = new MemoryStream();
@@ -577,9 +585,11 @@ internal static partial class Program
 
             int value = 1, sends = 0;
             byte[]? sent = null;
-            var publisher = new SnapshotPublisher(w => w.Write(value), body =>
+            SnapshotPublisher? publisher = null;
+            publisher = new SnapshotPublisher(w => w.Write(value), body =>
             {
                 sent = Multiplayer.Write(body);
+                if (sends == 3) publisher!.Invalidate();
                 return ++sends != 2;
             });
             True(publisher.Publish(), "first snapshot");
@@ -594,6 +604,7 @@ internal static partial class Program
             publisher.Invalidate();
             True(publisher.Publish(), "forced baseline");
             Equal(4, sends, "only changed or invalidated snapshots sent");
+            True(publisher.Publish(), "invalidation during send survives completion");
 
             int hostScore = 10;
             int clientScore = 0;
@@ -679,6 +690,8 @@ internal static partial class Program
                 new MultiplayerPacketContext(2, SenderIsHost: false, IsLocalEcho: false)), "host executes relayed HostCommand");
             Equal(102, hostCommandTotal, "host command received arg=100 and actor=2");
             True(channel.IsDirty, "HostCommand automatically marked associated AutoSyncChannel dirty");
+            Multiplayer.RegisterAutoSync("score", "mod.pragmatic", _ => { }, _ => { });
+            False(channel.IsDirty || channel.FlushNow() || channel.SyncToPlayer(2), "old channel cannot send under the replacement ID");
         }
         finally
         {

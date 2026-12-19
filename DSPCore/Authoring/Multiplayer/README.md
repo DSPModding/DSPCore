@@ -112,7 +112,7 @@ if (Multiplayer.TryExportPlanetData("com.example.planet-state", planetId, out by
 - **只读玩家位置与状态查询**：使用 `Multiplayer.TryGetPlayerState(playerId, out MultiplayerPlayerState state)` 或 `Multiplayer.TryGetPlayerLocation(playerId, out planetId, out uPosition)` 查询已连接玩家的星球 ID、星系 ID、宇宙坐标与名称（由适配器实现 `IMultiplayerPlayerStateProvider` 提供，模组无需反射 Nebula 内部类）。
 - **主机侧远程玩家背包读写与离线待领队列**：
   - `Multiplayer.TryGetPlayerInventory(playerId, out PlayerInventorySnapshot snapshot)` 读取本地或远程玩家的背包、配送栏与连接存活态；
-  - `Multiplayer.RequestGivePlayerItem(playerId, itemId, count, inc, onResult, reconnectDeliveryKey)` 发起带客户端回执的发物事务；若提供 `reconnectDeliveryKey` 且玩家离线或在途断线，未送达物品自动写入主机存档待领队列并在该玩家下次重连时自动补发；
+  - `Multiplayer.RequestGivePlayerItem(playerId, itemId, count, inc, onResult, reconnectDeliveryKey)` 发起带客户端回执的发物事务；若提供 `reconnectDeliveryKey` 且玩家离线或在途断线，未送达物品进入主机存档待领队列。键与玩家名一致时重连自动补发；自定义键由主机确认远端玩家身份后调用 `Multiplayer.DeliverPendingPlayerItems(playerId, key)`。玩家编号为 0 或本机编号时保留队列；
   - `Multiplayer.RequestTakePlayerItem(playerId, itemId, count, onResult)` 发起带回执的远程扣物事务。
 - **低代码务实联机同步层（允许适度误差、极少样板代码）**：
   - `mod.RegisterAutoSync(saveHandler, minIntervalSeconds: 1.0f)` 或 `mod.RegisterAutoSync(id, write, read, minIntervalSeconds)`：主机侧调用 `sync.MarkDirty()` 后按最小间隔节流推送快照，新玩家进房自动同步，单机零开销；
@@ -125,6 +125,6 @@ if (Multiplayer.TryExportPlanetData("com.example.planet-state", planetId, out by
 
 `Multiplayer.RequestTakePlayerItems(player, costs, complete)` 接受物品编号和数量的键值对列表。全部回执到达后，回调收到是否付清以及按请求顺序排列的实际扣款。部分扣款也会保留，模组须复核报价并按需退款。本地请求可以同步回调。
 
-开启入房同步后，每个通道以自己的包 ID 交换快照，与模组版本声明独立。主客机请同时更新。关闭 registerJoinSync 时，主机仍会在玩家加入时定向补发。广播遭拒后按原间隔重试，退出主机角色时清空待发标记。
+重复注册相同模组、相同 ID 的自动同步通道时，旧通道停止发送，改用新返回的通道。开启入房同步后，每个通道以自己的包 ID 交换快照，与模组版本声明独立。主客机请同时更新。关闭 registerJoinSync 时，主机仍会在玩家加入时定向补发。广播遭拒后按原间隔重试，退出主机角色时清空待发标记。
 
 定期比较完整状态时，创建 `new SnapshotPublisher(write, body => Send(name, body))`，在同一线程调用 `Publish()`。发送函数须在返回前写完正文。缓冲区重复利用，内容相同就跳过发送，发送失败保留旧基准。切档时调用 `Invalidate()`。

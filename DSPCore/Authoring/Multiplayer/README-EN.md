@@ -108,10 +108,10 @@ Pass `autoSyncOnPlanetLoad: true` to `RegisterPlanetData` to request data when t
 - **Read-only player location queries**: Use `Multiplayer.TryGetPlayerState(playerId, out MultiplayerPlayerState state)` or `Multiplayer.TryGetPlayerLocation(playerId, out planetId, out uPosition)` when the active transport implements `IMultiplayerPlayerStateProvider` (implemented by `DSPCore.NebulaAdapter`), removing the need to reflect into Nebula internals.
 - **Host-side remote player inventory & reconnect pending delivery queue**:
   - `Multiplayer.TryGetPlayerInventory(playerId, out PlayerInventorySnapshot snapshot)` reads local or remote player inventory, delivery package, and live connection status;
-  - `Multiplayer.RequestGivePlayerItem(playerId, itemId, count, inc, onResult, reconnectDeliveryKey)` performs an acknowledged item delivery to a remote client, persisting undelivered items into the host save queue when `reconnectDeliveryKey` is provided and delivering automatically upon reconnect;
+  - `Multiplayer.RequestGivePlayerItem(playerId, itemId, count, inc, onResult, reconnectDeliveryKey)` performs an acknowledged item delivery to a remote client, persisting undelivered items into the host save queue when `reconnectDeliveryKey` is provided and delivering automatically on reconnect when the key matches the username. For custom keys the host verifies the remote player and calls `Multiplayer.DeliverPendingPlayerItems(playerId, key)`. Zero and local IDs leave the queue intact;
   - `Multiplayer.RequestTakePlayerItem(playerId, itemId, count, onResult)` performs an acknowledged item take from a remote client.
 - **Pragmatic low-code sync layer (small-tolerance, minimal boilerplate)**:
-  - `mod.RegisterAutoSync(saveHandler, minIntervalSeconds)` / `mod.RegisterAutoSync(id, write, read, minIntervalSeconds)` for throttled host-authoritative snapshot broadcasts and automatic join sync;
+  - `mod.RegisterAutoSync(saveHandler, minIntervalSeconds)` / `mod.RegisterAutoSync(id, write, read, minIntervalSeconds)` for throttled host-authoritative snapshot broadcasts and automatic join sync. Re-registering with the same owner and ID retires the previous sender. Use the newly returned channel;
   - `mod.SyncValue<T>(id, defaultValue)` for reactive host-authoritative values with client `Changed` events;
   - `mod.RegisterHostCommand(id, executeOnHost, dirtyChannel)` for one-line client-to-host command relay that marks the associated sync channel dirty automatically.
 

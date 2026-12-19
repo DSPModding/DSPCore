@@ -18,6 +18,7 @@ public sealed class AutoSyncChannel
     private readonly long minIntervalTicks;
     private long lastSentTicks;
     private volatile bool dirty;
+    private volatile bool retired;
 
     internal AutoSyncChannel(
         string id,
@@ -65,7 +66,7 @@ public sealed class AutoSyncChannel
     /// </summary>
     public void MarkDirty()
     {
-        if (!Multiplayer.IsHost) return;
+        if (retired || !Multiplayer.IsHost) return;
         if (!dirty)
         {
             dirty = true;
@@ -79,8 +80,14 @@ public sealed class AutoSyncChannel
     /// </summary>
     public bool FlushNow()
     {
-        if (!Multiplayer.IsHost) return false;
+        if (retired || !Multiplayer.IsHost) return false;
         return Broadcast(Stopwatch.GetTimestamp());
+    }
+
+    internal void Retire()
+    {
+        retired = true;
+        ResetPending();
     }
 
     internal void ResetPending()
@@ -96,7 +103,9 @@ public sealed class AutoSyncChannel
         lastSentTicks = nowTicks;
         try
         {
-            if (Multiplayer.SendPacket(packetId, Multiplayer.Write(writeSnapshot))) return true;
+            var payload = Multiplayer.Write(writeSnapshot);
+            if (retired || !Multiplayer.IsHost) return false;
+            if (Multiplayer.SendPacket(packetId, payload)) return true;
         }
         catch (Exception ex)
         {
@@ -112,9 +121,9 @@ public sealed class AutoSyncChannel
     /// </summary>
     public bool SyncToPlayer(ushort playerId)
     {
-        if (!Multiplayer.IsHost || playerId == 0 || playerId == Multiplayer.Session.LocalPlayerId) return false;
+        if (retired || !Multiplayer.IsHost || playerId == 0 || playerId == Multiplayer.Session.LocalPlayerId) return false;
         byte[] payload = Multiplayer.Write(writeSnapshot);
-        return Multiplayer.SendPacketToPlayer(playerId, packetId, payload);
+        return !retired && Multiplayer.IsHost && Multiplayer.SendPacketToPlayer(playerId, packetId, payload);
     }
 
     internal bool TryFlushIfDue(long nowTicks)
@@ -392,7 +401,12 @@ internal static class MultiplayerPragmaticRuntime
 
         lock (Sync)
         {
-            Channels.RemoveAll(c => string.Equals(c.PacketId, channel.PacketId, StringComparison.Ordinal));
+            int previous = Channels.FindIndex(c => string.Equals(c.PacketId, channel.PacketId, StringComparison.Ordinal));
+            if (previous >= 0)
+            {
+                Channels[previous].Retire();
+                Channels.RemoveAt(previous);
+            }
             Channels.Add(channel);
             snapshot = Channels.ToArray();
         }

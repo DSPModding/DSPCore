@@ -17,6 +17,7 @@ public sealed class SnapshotPublisher
     private byte[] previous = Array.Empty<byte>();
     private int previousLength = -1;
     private bool publishing;
+    private bool invalidatedDuringPublish;
 
     /// <summary>
     /// 绑定正文写入器和发送函数。发送函数须在返回前同步写入正文，成功提交后返回 true。
@@ -31,13 +32,18 @@ public sealed class SnapshotPublisher
     }
 
     /// <summary>清除对比基准，使下一次发布发送完整正文。Invalidates the baseline to force the next publication.</summary>
-    public void Invalidate() => previousLength = -1;
+    public void Invalidate()
+    {
+        previousLength = -1;
+        invalidatedDuringPublish = publishing;
+    }
 
     /// <summary>有变化且发送成功时返回 true，失败时保留上次成功的基准。Returns true for an accepted change and retains the previous baseline on failure.</summary>
     public bool Publish()
     {
         if (publishing) throw new InvalidOperationException("Snapshot publication cannot be nested.");
         publishing = true;
+        invalidatedDuringPublish = false;
         try
         {
             buffer.SetLength(0);
@@ -52,6 +58,7 @@ public sealed class SnapshotPublisher
                 if (i == length) return false;
             }
             if (!send(copyPayload)) return false;
+            if (invalidatedDuringPublish) return true;
             if (previous.Length < length) previous = new byte[buffer.Capacity];
             Buffer.BlockCopy(bytes, 0, previous, 0, length);
             previousLength = length;
