@@ -26,6 +26,8 @@ Custom structures count shell power by default. `CountSwarmEnergy` affects gener
 
 The first registration enables DSPCore save and network bridges. Only non-vanilla assignments occupy a sidecar block. Joining transfers the full table and planet loading synchronizes receiver modes. Once a client session activates, the join snapshot applies first, live state packets received before or while the snapshot is pending replay in arrival order, and later live states apply immediately. When the host rejects an assignment or receiver request it sends a targeted `DSPCore.MegaStructures.state` rejection notice with a reason to the requester, and the client records the latest rejection reason and logs it. Multiplayer needs matching gameplay mods, Nebula and DSPCore.NebulaAdapter on both ends. Offline play needs no adapter.
 
+During join, the client queues up to 1,024 live updates. It drops further packets and warns once. A fresh snapshot then replaces the incomplete queue. Without a fresh snapshot, the client still processes accepted updates, but dropped changes require resynchronization. Switching worlds stops replay of the old snapshot.
+
 ## Per-vertex mapping
 
 DSP compresses depth beyond 10,000 metres from the camera. Applying the centre's scale to the whole mesh can push an inner ring through an outer shell because each vertex has a different distance. Subdivide long strips along their length to reduce interpolation error between vertices.

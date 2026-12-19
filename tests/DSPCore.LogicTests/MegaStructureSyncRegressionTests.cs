@@ -1,0 +1,266 @@
+namespace DSPCore.LogicTests;
+
+internal static partial class Program
+{
+    private sealed class S43SyncTransport : IMultiplayerSessionTransport
+    {
+        public MultiplayerSessionState Session => Multiplayer.Session;
+        public bool IsHandlingRemoteRequest => false;
+        public ushort RemoteRequestAuthor => 0;
+        public bool SendPacket(string packetId, byte[] payload, MultiplayerSendTarget target, int targetId) => true;
+        public bool SendHostRelay(string packetId, byte[] payload) => true;
+        public bool RequestPlanetData(string requestId, int planetId) => true;
+        public bool SendPacketToPlayer(string packetId, byte[] payload, ushort playerId) => true;
+        public bool SendPacketToOthers(string packetId, byte[] payload, ushort excludedPlayerId) => true;
+    }
+
+    private static void MegaStructureSyncReentrantJoinReplay()
+    {
+        MegaStructureSync.Initialize();
+        var transport = new S43SyncTransport();
+        Multiplayer.RegisterTransport(transport);
+        try
+        {
+            Stars(2);
+            bool reenter = true;
+            MegaStructures.Register(new MegaStructureDescriptor("s43:replay-old", "s43", "Old")
+            {
+                OnAssigned = sphere =>
+                {
+                    if (!reenter || sphere.starData.index != 0) return;
+                    reenter = false;
+                    var replacement = Multiplayer.Write(w =>
+                    {
+                        w.Write(2);
+                        w.Write(0);
+                        w.Write("s43:replay-new");
+                        w.Write(1);
+                        w.Write("s43:replay-new");
+                    });
+                    Multiplayer.Read(replacement, MegaStructureSync.Join);
+                }
+            });
+            MegaStructures.Register(new("s43:replay-new", "s43", "New"));
+            Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, false, true, 8, new ushort[] { 8 }));
+            var first = Multiplayer.Write(w =>
+            {
+                w.Write(2);
+                w.Write(0);
+                w.Write("s43:replay-old");
+                w.Write(1);
+                w.Write("s43:replay-old");
+            });
+            Multiplayer.Read(first, MegaStructureSync.Join);
+            False(reenter, "nested join delivered while replaying");
+            Equal("s43:replay-new", MegaStructures.GetAssignedKey(0), "new snapshot wins first star");
+            Equal("s43:replay-new", MegaStructures.GetAssignedKey(1), "new snapshot wins second star");
+            int version = MegaStructureRuntime.Version;
+            MegaStructureSync.ApplyPending();
+            Equal(version, MegaStructureRuntime.Version, "replacement snapshot is not replayed again");
+        }
+        finally
+        {
+            Multiplayer.UnregisterTransport(transport);
+            Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
+            MegaStructureSync.Teardown();
+            GameMain.data = null;
+        }
+    }
+
+    private static void MegaStructureSyncSceneSwitchReplay()
+    {
+        MegaStructureSync.Initialize();
+        var transport = new S43SyncTransport();
+        Multiplayer.RegisterTransport(transport);
+        try
+        {
+            var oldGame = Stars(2);
+            bool switched = false;
+            DysonSphere? firstSphere = null;
+            MegaStructures.Register(new MegaStructureDescriptor("s43:scene", "s43", "Scene")
+            {
+                OnAssigned = sphere =>
+                {
+                    if (switched) return;
+                    switched = true;
+                    firstSphere = sphere;
+                    SaveRuntimePatches.GameDataDestroy(oldGame);
+                    Stars(2);
+                }
+            });
+            Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, false, true, 9, new ushort[] { 9 }));
+            var join = Multiplayer.Write(w =>
+            {
+                w.Write(2);
+                w.Write(0);
+                w.Write("s43:scene");
+                w.Write(1);
+                w.Write("s43:scene");
+            });
+            Multiplayer.Read(join, MegaStructureSync.Join);
+            True(switched, "scene switch reached during replay");
+            True(firstSphere != null, "old snapshot started applying");
+            Equal(MegaStructures.VanillaDysonSphereKey, MegaStructures.GetAssignedKey(0), "replacement world first star untouched");
+            Equal(MegaStructures.VanillaDysonSphereKey, MegaStructures.GetAssignedKey(1), "old remaining entries do not leak");
+            int version = MegaStructureRuntime.Version;
+            MegaStructureSync.ApplyPending();
+            Equal(version, MegaStructureRuntime.Version, "aborted snapshot is dropped");
+            var fresh = Multiplayer.Write(w =>
+            {
+                w.Write(1);
+                w.Write(1);
+                w.Write("s43:scene");
+            });
+            Multiplayer.Read(fresh, MegaStructureSync.Join);
+            Equal("s43:scene", MegaStructures.GetAssignedKey(1), "fresh join applies to replacement world");
+            Equal(MegaStructures.VanillaDysonSphereKey, MegaStructures.GetAssignedKey(0), "fresh join keeps other stars vanilla");
+        }
+        finally
+        {
+            Multiplayer.UnregisterTransport(transport);
+            Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
+            MegaStructureSync.Teardown();
+            GameMain.data = null;
+        }
+    }
+
+    private static void MegaStructureSyncOverflowRecovery()
+    {
+        MegaStructureSync.Initialize();
+        var transport = new S43SyncTransport();
+        Multiplayer.RegisterTransport(transport);
+        try
+        {
+            var world = Stars(2);
+            MegaStructures.Register(new("s43:overflow", "s43", "Overflow"));
+            MegaStructures.Register(new("s43:drop", "s43", "Drop"));
+            Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, false, true, 10, new ushort[] { 10 }));
+            GameMain.data = null;
+            Multiplayer.Read(Multiplayer.Write(w => { w.Write(1); w.Write(0); w.Write("s43:overflow"); }), MegaStructureSync.Join);
+            int warnings = DspCore.Logger!.WarningCount;
+            byte[] overflow = Multiplayer.Write(w => { w.Write((byte)0); w.Write(0); w.Write("s43:overflow"); });
+            for (int i = 0; i < 1024 + 6; i++)
+                Multiplayer.DispatchPacket("DSPCore.MegaStructures.state", overflow, new MultiplayerPacketContext(11, true));
+            Equal(warnings + 1, DspCore.Logger.WarningCount, "join queue overflow logs once");
+            var fresh = Multiplayer.Write(w => { w.Write(1); w.Write(0); w.Write("s43:drop"); });
+            Multiplayer.Read(fresh, MegaStructureSync.Join);
+            GameMain.data = world;
+            MegaStructureSync.ApplyPending();
+            Equal("s43:drop", MegaStructures.GetAssignedKey(0), "fresh snapshot replaces incomplete overflow queue");
+            byte[] live = Multiplayer.Write(w => { w.Write((byte)0); w.Write(1); w.Write("s43:drop"); });
+            Multiplayer.DispatchPacket("DSPCore.MegaStructures.state", live, new MultiplayerPacketContext(11, true));
+            Equal("s43:drop", MegaStructures.GetAssignedKey(1), "live state applies after recovered snapshot");
+
+            MegaStructureSync.Teardown();
+            GameMain.data = null;
+            warnings = DspCore.Logger.WarningCount;
+            Multiplayer.Read(Multiplayer.Write(w => { w.Write(1); w.Write(0); w.Write("s43:overflow"); }), MegaStructureSync.Join);
+            for (int i = 0; i < 1024; i++)
+                Multiplayer.DispatchPacket("DSPCore.MegaStructures.state", overflow, new MultiplayerPacketContext(11, true));
+            byte[] dropped = Multiplayer.Write(w => { w.Write((byte)0); w.Write(1); w.Write("s43:drop"); });
+            Multiplayer.DispatchPacket("DSPCore.MegaStructures.state", dropped, new MultiplayerPacketContext(11, true));
+            Multiplayer.DispatchPacket("DSPCore.MegaStructures.state", dropped, new MultiplayerPacketContext(11, true));
+            Equal(warnings + 1, DspCore.Logger.WarningCount, "capped drain recovery warns once");
+            GameMain.data = world;
+            MegaStructureSync.ApplyPending();
+            Equal("s43:overflow", MegaStructures.GetAssignedKey(0), "capped queue replays accepted states in order");
+            Equal(MegaStructures.VanillaDysonSphereKey, MegaStructures.GetAssignedKey(1), "states past the cap stay dropped");
+            Multiplayer.DispatchPacket("DSPCore.MegaStructures.state", dropped, new MultiplayerPacketContext(11, true));
+            Equal("s43:drop", MegaStructures.GetAssignedKey(1), "live state resumes immediately after drain");
+        }
+        finally
+        {
+            Multiplayer.UnregisterTransport(transport);
+            Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
+            MegaStructureSync.Teardown();
+            GameMain.data = null;
+        }
+    }
+
+    private static void MegaStructureSyncDeferredJoinOrder()
+    {
+        MegaStructureSync.Initialize();
+        var transport = new S43SyncTransport();
+        Multiplayer.RegisterTransport(transport);
+        try
+        {
+            var world = Stars(2);
+            bool reentered = false;
+            MegaStructures.Register(new MegaStructureDescriptor("s43:drain-a", "s43", "DrainA")
+            {
+                OnAssigned = sphere =>
+                {
+                    if (reentered || sphere.starData.index != 1) return;
+                    reentered = true;
+                    var next = Multiplayer.Write(w =>
+                    {
+                        w.Write(2);
+                        w.Write(0);
+                        w.Write("s43:drain-b");
+                        w.Write(1);
+                        w.Write("s43:drain-b");
+                    });
+                    Multiplayer.Read(next, MegaStructureSync.Join);
+                }
+            });
+            MegaStructures.Register(new("s43:drain-b", "s43", "DrainB"));
+            MegaStructures.Register(new("s43:drain-c", "s43", "DrainC"));
+            Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, false, true, 12, new ushort[] { 12 }));
+            GameMain.data = null;
+            Multiplayer.Read(Multiplayer.Write(w => { w.Write(1); w.Write(0); w.Write("s43:drain-a"); }), MegaStructureSync.Join);
+            byte[] first = Multiplayer.Write(w => { w.Write((byte)0); w.Write(1); w.Write("s43:drain-a"); });
+            byte[] second = Multiplayer.Write(w => { w.Write((byte)0); w.Write(0); w.Write("s43:drain-c"); });
+            Multiplayer.DispatchPacket("DSPCore.MegaStructures.state", first, new MultiplayerPacketContext(13, true));
+            Multiplayer.DispatchPacket("DSPCore.MegaStructures.state", second, new MultiplayerPacketContext(13, true));
+            GameMain.data = world;
+            MegaStructureSync.ApplyPending();
+            MegaStructureSync.ApplyPending();
+            True(reentered, "deferred state triggered a new snapshot during drain");
+            Equal("s43:drain-c", MegaStructures.GetAssignedKey(0), "remaining pre-snapshot state replays after new snapshot");
+            Equal("s43:drain-b", MegaStructures.GetAssignedKey(1), "new snapshot stays applied for its stars");
+        }
+        finally
+        {
+            Multiplayer.UnregisterTransport(transport);
+            Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
+            MegaStructureSync.Teardown();
+            GameMain.data = null;
+        }
+    }
+
+    private static void MegaStructureSyncCrossModuleRecovery()
+    {
+        MegaStructureSync.Initialize();
+        var transport = new S43SyncTransport();
+        Multiplayer.RegisterTransport(transport);
+        try
+        {
+            var world = Stars(2);
+            MegaStructures.Register(new("s43:cross", "s43", "Cross"));
+            Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, false, true, 14, new ushort[] { 14 }));
+            GameMain.data = null;
+            Multiplayer.Read(Multiplayer.Write(w => { w.Write(1); w.Write(1); w.Write("s43:cross"); }), MegaStructureSync.Join);
+            GameMain.data = world;
+            MegaStructureSync.ApplyPending();
+            SequenceEqual(new[] { 1 }, MegaStructures.GetStarsWith("s43:cross"), "recovered snapshot refreshes star query");
+            True(DspCore.Blueprints.TryGet("DSPCore.MegaStructures", out _), "blueprint bridge remains registered");
+            Multiplayer.UnregisterTransport(transport);
+            Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
+            var save = new MegaStructureSync();
+            byte[] exported = Multiplayer.Write(save.Export);
+            True(exported.Length > 0, "assignment exported after replay recovery");
+            save.IntoOtherSave();
+            Equal(MegaStructures.VanillaDysonSphereKey, MegaStructures.GetAssignedKey(1), "save teardown clears runtime");
+            Multiplayer.Read(exported, save.Import);
+            Equal("s43:cross", MegaStructures.GetAssignedKey(1), "save import restores recovered assignment");
+            SequenceEqual(new[] { 1 }, MegaStructures.GetStarsWith("s43:cross"), "save import refreshes star query");
+        }
+        finally
+        {
+            Multiplayer.UnregisterTransport(transport);
+            Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
+            MegaStructureSync.Teardown();
+            GameMain.data = null;
+        }
+    }
+}

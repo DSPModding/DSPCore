@@ -521,14 +521,27 @@ internal static class SaveRuntimePatches
         if (__result) SaveRuntime.OnNewGame(__instance);
     }
 
+    // StartGame clears IsMenuDemo before Unity delivers the old GameMain.OnDestroy.
+    private static WeakReference<GameData>? endingDemo;
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(DSPGame), nameof(DSPGame.EndGame))]
+    internal static void BeforeEndGame()
+    {
+        if (DSPGame.IsMenuDemo && GameMain.data is { } demo) endingDemo = new WeakReference<GameData>(demo);
+    }
+
     [HarmonyPrefix]
     [HarmonyPatch(typeof(GameData), nameof(GameData.Destroy))]
     internal static void GameDataDestroy(GameData __instance)
     {
         if (!ReferenceEquals(__instance, GameMain.data)) return;
-        MegaStructureSync.Teardown();
+        bool wasDemo = endingDemo != null && endingDemo.TryGetTarget(out var demo) && ReferenceEquals(demo, __instance);
+        if (wasDemo) endingDemo = null;
+        bool preserveJoin = wasDemo || DSPGame.IsMenuDemo;
+        MegaStructureSync.Teardown(preserveJoin);
         MultiplayerRuntime.ClearPlanetLoads();
-        MultiplayerRuntime.ClearJoinStates();
+        if (!preserveJoin) MultiplayerRuntime.ClearJoinStates();
         SaveRuntime.CloseLoadStream();
         EntityLifecycleRuntime.ClearAllState();
         PlanetLifecycleRuntime.ClearAllState();

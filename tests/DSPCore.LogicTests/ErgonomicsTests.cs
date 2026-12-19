@@ -232,6 +232,19 @@ internal static partial class Program
         Multiplayer.Read(frame, r => NebulaProtoIdHandshake.Import(r, snapshot));
         SequenceEqual(new[] { "immediate:import=11" }, events, "immediate ran during handshake; deferred waited for world");
 
+        var demo = GameMain.data = new GameData();
+        DSPGame.IsMenuDemo = true;
+        try
+        {
+            SaveRuntimePatches.BeforeEndGame();
+            DSPGame.IsMenuDemo = false; // StartGame clears this before Unity runs OnDestroy.
+            SaveRuntimePatches.GameDataDestroy(demo);
+        }
+        finally
+        {
+            DSPGame.IsMenuDemo = false;
+            GameMain.data = null;
+        }
         Lifecycle.OnNewGame(() => events.Add("author"));
         SaveRuntimePatches.GameDataNewGame(new GameData(), false);
         SequenceEqual(new[] { "immediate:import=11" }, events, "failed new game preserves both join paths");

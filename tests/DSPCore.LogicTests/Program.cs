@@ -213,6 +213,11 @@ internal static partial class Program
         Run("Inventory partial, rejected and not-ready deliveries preserve remainders", InventoryNotReadyAndPartialRetries);
         Run("Nebula client All broadcast forwarding and zero-match targeting", NebulaClientAllBroadcastAndZeroMatches);
         Run("MegaStructure join snapshot ordering and targeted rejections", MegaStructureJoinOrderingAndRejections);
+        Run("Replacement snapshot during assignment", MegaStructureSyncReentrantJoinReplay);
+        Run("World replacement during snapshot replay", MegaStructureSyncSceneSwitchReplay);
+        Run("Bounded join queue recovery", MegaStructureSyncOverflowRecovery);
+        Run("Replacement snapshot during live queue drain", MegaStructureSyncDeferredJoinOrder);
+        Run("Recovered assignments survive save and restore", MegaStructureSyncCrossModuleRecovery);
         Run("Lifecycle binary contracts, reentry and unsubscribe", LifecycleSubscriptions);
         Run("Combat callbacks and authority", CombatCallbacks);
         Run("Custom tech effects and item property display", ContentPresentation);

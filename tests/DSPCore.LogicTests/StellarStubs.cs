@@ -6,6 +6,7 @@ public sealed class StationComponent { public int workShipCount; }
 public enum EStarType { MainSeqStar, GiantStar }
 public static class DSPGame
 {
+    public static void EndGame() { }
     public static int LoadDemoIndex;
     public static bool IsMenuDemo;
     public static bool IsCombatCutscene;

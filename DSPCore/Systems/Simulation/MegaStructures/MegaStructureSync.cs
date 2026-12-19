@@ -9,11 +9,16 @@ internal sealed class MegaStructureSync : IOptionalSaveHandler
     private const string Id = "DSPCore.MegaStructures";
     private const string Relay = Id + ".request";
     private const string State = Id + ".state";
+    private const int MaxDeferredStates = 1024;
     private static Dictionary<int, string>? pending;
-    private static List<byte[]>? deferredStates;
+    private static readonly Queue<byte[]> deferredStates = new();
+    private static bool deferredOverflowed;
+    private static GameData? drainingWorld;
     private static bool clientSnapshotReady = true;
     private static ushort? clientSessionOwner;
+    private static IMultiplayerTransport? clientTransport;
     private static bool applyingSnapshot;
+    private static int resetGeneration;
     internal static string? LastRejectionReason { get; private set; }
 
     internal static void Initialize()
@@ -27,31 +32,29 @@ internal sealed class MegaStructureSync : IOptionalSaveHandler
         });
         Multiplayer.RegisterPacket(State, Id, (bytes, context) =>
         {
-            if (Multiplayer.IsClient && context.SenderIsHost) Receive(bytes, true);
+            if (Multiplayer.IsClient && context != null && context.SenderIsHost && !context.IsLocalEcho) Receive(bytes, true);
         });
         Multiplayer.RegisterPlanetData(Id + ".receivers", Id, ExportReceivers, ImportReceivers, autoSyncOnPlanetLoad: true);
         Multiplayer.OnSessionChanged(session =>
         {
             if (!session.IsActive || session.IsHost)
             {
-                pending = null;
-                deferredStates = null;
-                clientSnapshotReady = true;
+                ResetSnapshotState(true);
                 clientSessionOwner = null;
-                applyingSnapshot = false;
-                LastRejectionReason = null;
+                clientTransport = null;
             }
-            else if (session.IsClient && clientSessionOwner != session.LocalPlayerId)
+            else if (session.IsClient)
             {
-                bool assigningIdentity = clientSessionOwner == 0 && session.LocalPlayerId != 0;
+                var transport = MultiplayerRuntime.Transport;
+                bool transportChanged = clientTransport != null && !ReferenceEquals(clientTransport, transport);
+                if (clientSessionOwner == session.LocalPlayerId && !transportChanged) return;
+                bool assigningIdentity = !transportChanged && clientSessionOwner == 0 && session.LocalPlayerId != 0;
                 clientSessionOwner = session.LocalPlayerId;
+                clientTransport = transport;
                 if (assigningIdentity) return;
                 // A transport may attach to an already initialized world without a join snapshot.
-                clientSnapshotReady = !DSPGame.IsMenuDemo && GameMain.data != null && MegaStructureRuntime.IsCurrent;
-                pending = null;
-                deferredStates = null;
-                applyingSnapshot = false;
-                LastRejectionReason = null;
+                bool ready = !DSPGame.IsMenuDemo && GameMain.data != null && MegaStructureRuntime.IsCurrent;
+                ResetSnapshotState(ready);
             }
         });
         Blueprints.Register(new BuildingParameterDescriptor(Id, Id, Copy,
@@ -103,8 +106,10 @@ internal sealed class MegaStructureSync : IOptionalSaveHandler
     internal static void ImportReceivers(int planet, byte[] bytes)
     {
         var factory = GameMain.data?.galaxy?.PlanetById(planet)?.factory;
-        if (!Multiplayer.IsClient || factory == null || bytes.Length % 8 != 0) return;
+        if (!Multiplayer.IsClient || factory == null || bytes == null || bytes.Length % 8 != 0) return;
+        int generation = resetGeneration;
         ApplyPending();
+        if (generation != resetGeneration || !ReferenceEquals(GameMain.data?.galaxy?.PlanetById(planet)?.factory, factory)) return;
         Multiplayer.Read(bytes, reader =>
         {
             while (reader.BaseStream.Position < bytes.Length)
@@ -132,13 +137,16 @@ internal sealed class MegaStructureSync : IOptionalSaveHandler
         {
             if (Multiplayer.IsClient && (!clientSnapshotReady || applyingSnapshot))
             {
-                deferredStates ??= new List<byte[]>();
-                if (deferredStates.Count >= 1024)
+                if (deferredStates.Count >= MaxDeferredStates)
                 {
-                    DspCore.Logger?.LogWarning("MegaStructure join queue full; ignored incoming state.");
+                    if (!deferredOverflowed)
+                    {
+                        deferredOverflowed = true;
+                        DspCore.Logger?.LogWarning("MegaStructure join queue full; ignored incoming state.");
+                    }
                     return;
                 }
-                deferredStates.Add((byte[])bytes.Clone());
+                deferredStates.Enqueue((byte[])bytes.Clone());
                 return;
             }
             ApplyLiveState(bytes);
@@ -222,20 +230,6 @@ internal sealed class MegaStructureSync : IOptionalSaveHandler
         });
     }
 
-    private static void DrainDeferredStates()
-    {
-        while (deferredStates != null && deferredStates.Count > 0)
-        {
-            byte[][] batch = deferredStates.ToArray();
-            deferredStates.Clear();
-            for (int i = 0; i < batch.Length; i++)
-            {
-                try { ApplyLiveState(batch[i]); }
-                catch (Exception ex) { DspCore.Errors.ReportException(Id, ex); }
-            }
-        }
-    }
-
     internal static bool CanPasteTagged(int[]? parameters, PlanetFactory factory, int entity)
     {
         if (entity <= 0 || MegaStructures.Ordered.Length == 1) return false;
@@ -314,25 +308,91 @@ internal sealed class MegaStructureSync : IOptionalSaveHandler
         foreach (var pair in table) MegaStructureRuntime.Set(pair.Key, pair.Value, true, true);
     }
 
+    private static void ResetSnapshotState(bool ready)
+    {
+        pending = null;
+        ClearDeferredStates();
+        clientSnapshotReady = ready;
+        drainingWorld = null;
+        LastRejectionReason = null;
+        resetGeneration++;
+    }
+
+    private static void ClearDeferredStates()
+    {
+        deferredStates.Clear();
+        deferredOverflowed = false;
+    }
+
+    private static bool IsWorldReady =>
+        !DSPGame.IsMenuDemo && GameMain.data?.dysonSpheres != null && MegaStructureRuntime.Count != 0;
+
+    private static bool CanContinueReplayWorld(int generation, GameData world) =>
+        generation == resetGeneration && !DSPGame.IsMenuDemo && ReferenceEquals(GameMain.data, world);
+
+    private static bool RestoreSnapshot(Dictionary<int, string> table, int generation, GameData world)
+    {
+        MegaStructureRuntime.Clear();
+        if (!CanContinueReplayWorld(generation, world) || pending != null) return false;
+        foreach (var pair in table)
+        {
+            if (!CanContinueReplayWorld(generation, world) || pending != null) return false;
+            MegaStructureRuntime.Set(pair.Key, pair.Value, true, true);
+        }
+        return true;
+    }
+
     internal static void Join(BinaryReader reader)
     {
-        pending = ReadTable(reader);
+        var table = ReadTable(reader);
+        if (deferredOverflowed) ClearDeferredStates();
+        pending = table;
         clientSessionOwner ??= Multiplayer.LocalPlayerId;
+        clientTransport ??= MultiplayerRuntime.Transport;
         clientSnapshotReady = false;
         ApplyPending();
     }
 
     internal static void ApplyPending()
     {
-        if (applyingSnapshot || pending == null || DSPGame.IsMenuDemo || GameMain.data?.dysonSpheres == null || MegaStructureRuntime.Count == 0) return;
+        if (applyingSnapshot || (pending == null && drainingWorld == null) || !IsWorldReady) return;
+        var world = GameMain.data!;
+        if (drainingWorld != null && !ReferenceEquals(world, drainingWorld))
+        {
+            ClearDeferredStates();
+            drainingWorld = null;
+            if (pending == null) return;
+        }
+        int generation = resetGeneration;
         applyingSnapshot = true;
         try
         {
-            try { Restore(pending); }
-            catch (Exception ex) { DspCore.Errors.ReportException(Id, ex); }
-            pending = null;
+            // Bound reentrant snapshot replacements and packet processing per update.
+            int remaining = MaxDeferredStates;
+            for (int pass = 0; pass < 2 && CanContinueReplayWorld(generation, world); pass++)
+            {
+                if (pending is { } snapshot)
+                {
+                    pending = null;
+                    drainingWorld = world;
+                    if (!RestoreSnapshot(snapshot, generation, world)) continue;
+                }
+                while (CanContinueReplayWorld(generation, world) && pending == null &&
+                       deferredStates.Count > 0 && remaining-- > 0)
+                {
+                    try { ApplyLiveState(deferredStates.Dequeue()); }
+                    catch (Exception ex) { DspCore.Errors.ReportException(Id, ex); }
+                }
+                if (pending == null) break;
+            }
+            if (!CanContinueReplayWorld(generation, world) || pending != null || deferredStates.Count != 0) return;
+            drainingWorld = null;
+            deferredOverflowed = false;
             clientSnapshotReady = true;
-            DrainDeferredStates();
+        }
+        catch (Exception ex)
+        {
+            DspCore.Errors.ReportException(Id, ex);
         }
         finally
         {
@@ -340,16 +400,15 @@ internal sealed class MegaStructureSync : IOptionalSaveHandler
         }
     }
 
-    internal static void Teardown()
+    internal static void Teardown() => Teardown(DSPGame.IsMenuDemo);
+
+    internal static void Teardown(bool preserveJoin)
     {
-        if (!DSPGame.IsMenuDemo)
+        if (!preserveJoin || applyingSnapshot)
         {
-            pending = null;
-            deferredStates = null;
-            clientSnapshotReady = true;
+            ResetSnapshotState(true);
             clientSessionOwner = null;
-            applyingSnapshot = false;
-            LastRejectionReason = null;
+            clientTransport = null;
         }
         MegaStructureRuntime.Clear();
     }
