@@ -483,8 +483,12 @@ public sealed class PlanetFactory
     }
 }
 
+public enum BuildingType { None, Belt }
+
 public struct BuildingParameters
 {
+    public BuildingType type;
+    public static void SimpleParamFromParamsArray(BuildingType type, int[] _parameters, ref int recipeId, ref int filterId, ref int mode0, ref int mode1) { }
     public int[] parameters;
     public ERecipeType recipeType;
 

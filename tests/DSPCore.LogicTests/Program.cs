@@ -805,11 +805,22 @@ internal static partial class Program
         True(BuildingParameterRuntime.CanPaste(imported, objectId: 77, factory), "can paste accepts matching entity");
         Equal(2, canPasteCalls, "can paste accept call count");
 
-        BuildingParameterRuntime.Paste(imported, objectId: 77, factory);
+        var belt = new BuildingParameters { type = BuildingType.Belt };
+        BuildingParameterRuntime.AddCopiedBlocks(ref belt, 42, factory);
+        SequenceEqual(new[] { 0, 0 }, belt.parameters.Take(2).ToArray(), "tagged belt has no signal or number");
+        var original = belt.parameters;
+        BuildingParameterRuntimePatches.BeforePaste(ref belt, 77, out var pasteState);
+        Equal(2, belt.parameters.Length, "entity paste excludes block header");
+        var accepted = true;
+        BuildingParameterRuntimePatches.PasteToFactoryObject(ref belt, ref accepted, 77, factory, pasteState);
+        True(ReferenceEquals(original, belt.parameters), "paste restores clipboard");
         Equal(1, pastedPayloads.Count, "paste callback count");
         SequenceEqual(new[] { 77, 42, 7, 9 }, pastedPayloads[0], "paste payload");
 
-        BuildingParameterRuntime.ApplyPrebuild(entityId: 88, imported.parameters, factory);
+        var oldBelt = original.Skip(2).ToArray();
+        BuildingParameterRuntimePatches.BeforeApplyPrebuild(ref oldBelt, out var prebuildState);
+        Equal(0, oldBelt.Length, "legacy tag-only prebuild cannot set a belt signal");
+        BuildingParameterRuntimePatches.ApplyPrebuildParametersToEntity(88, prebuildState, factory);
         Equal(1, prebuildPayloads.Count, "prebuild callback count");
         SequenceEqual(new[] { 88, 42, 7, 9 }, prebuildPayloads[0], "prebuild payload");
 

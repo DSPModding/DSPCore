@@ -26,6 +26,8 @@ public static class Blueprints
         Func<PlanetFactory, int, int[], bool>? canPaste = null,
         Action<PlanetFactory, int, int[]>? applyPrebuild = null)
     {
+        if (copy == null) throw new ArgumentNullException(nameof(copy));
+        if (paste == null) throw new ArgumentNullException(nameof(paste));
         Register(new BuildingParameterDescriptor(
             blockId,
             ownerModGuid,

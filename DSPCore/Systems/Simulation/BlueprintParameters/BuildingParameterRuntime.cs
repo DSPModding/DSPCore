@@ -27,6 +27,8 @@ internal static class BuildingParameterRuntime
                 var block = descriptor.Copy(factory, objectId);
                 if (block != null)
                 {
+                    if (block.BlockId != descriptor.BlockId)
+                        throw new InvalidOperationException($"Copied block must use the registered id '{descriptor.BlockId}'.");
                     blocks ??= new List<BuildingParameterBlock>(2);
                     blocks.Add(block);
                 }
@@ -39,6 +41,9 @@ internal static class BuildingParameterRuntime
 
         if (blocks != null && blocks.Count > 0)
         {
+            // A belt without a signal has no vanilla array. Its tips and previews still read slots 0 and 1.
+            if (parameters.type == BuildingType.Belt && (parameters.parameters == null || parameters.parameters.Length < 2))
+                Array.Resize(ref parameters.parameters, 2);
             parameters.parameters = AppendBlocks(parameters.parameters, blocks);
         }
     }
@@ -305,10 +310,26 @@ internal static class BuildingParameterRuntimePatches
         }
     }
 
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.PasteToFactoryObject))]
+    internal static void BeforePaste(ref BuildingParameters __instance, int objectId, out int[]? __state)
+    {
+        // Negative IDs serialize through ToParamsArray, which needs the original blocks.
+        __state = objectId > 0 ? BuildingParameterRuntime.DetachBlocks(ref __instance.parameters) : null;
+    }
+
+    [HarmonyFinalizer]
+    [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.PasteToFactoryObject))]
+    private static void RestoreAfterPasteFailure(ref BuildingParameters __instance, int[]? __state, Exception? __exception)
+    {
+        RestoreAfterFailure(ref __instance, __state, __exception);
+    }
+
     [HarmonyPostfix]
     [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.PasteToFactoryObject))]
-    private static void PasteToFactoryObject(BuildingParameters __instance, ref bool __result, int objectId, PlanetFactory factory)
+    internal static void PasteToFactoryObject(ref BuildingParameters __instance, ref bool __result, int objectId, PlanetFactory factory, int[]? __state)
     {
+        if (__state != null) __instance.parameters = __state;
         // Vanilla only accepts the prefab's product. A validated tagged receiver may select a different one.
         if (!__result && MegaStructureSync.CanPasteTagged(__instance.parameters, factory, objectId))
             __result = BuildingParameterRuntime.CanPaste(__instance, objectId, factory);
@@ -318,10 +339,24 @@ internal static class BuildingParameterRuntimePatches
         }
     }
 
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.SimpleParamFromParamsArray))]
+    private static void BeforeSimpleParams(ref int[] _parameters)
+    {
+        BuildingParameterRuntime.DetachBlocks(ref _parameters);
+    }
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.ApplyPrebuildParametersToEntity))]
+    internal static void BeforeApplyPrebuild(ref int[] parameters, out int[]? __state)
+    {
+        __state = BuildingParameterRuntime.DetachBlocks(ref parameters);
+    }
+
     [HarmonyPostfix]
     [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.ApplyPrebuildParametersToEntity))]
-    private static void ApplyPrebuildParametersToEntity(int entityId, int[] parameters, PlanetFactory factory)
+    internal static void ApplyPrebuildParametersToEntity(int entityId, int[]? __state, PlanetFactory factory)
     {
-        BuildingParameterRuntime.ApplyPrebuild(entityId, parameters, factory);
+        if (__state != null) BuildingParameterRuntime.ApplyPrebuild(entityId, __state, factory);
     }
 }

@@ -22,6 +22,9 @@ public sealed class BuildingParameterRegistry
     /// <param name="descriptor">参数块描述。Parameter block descriptor.</param>
     public void Register(BuildingParameterDescriptor descriptor)
     {
+        if (descriptor == null) throw new ArgumentNullException(nameof(descriptor));
+        if (descriptor.Copy == null || descriptor.Paste == null)
+            throw new ArgumentException("Building parameter blocks require copy and paste callbacks.", nameof(descriptor));
         if (string.IsNullOrWhiteSpace(descriptor.BlockId))
         {
             throw new ArgumentException("Building parameter block id cannot be empty.", nameof(descriptor));
