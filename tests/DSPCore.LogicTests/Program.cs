@@ -88,6 +88,8 @@ internal static partial class Program
         Run("Save identity footer and preflight gate", SaveIdGate);
         Run("Remap cycles, features and indexed statistics", RemapCollectionTests);
         Run("Scoped legacy buildings and remap callback order", LegacyRemapScope);
+        Run("Legacy building aliases, variants and overlapping rules", LegacyBuildingRules);
+        Run("Legacy inspection failures by owner and activation", LegacyInspectionFailures);
         Run("Hash allocation and model ranges", AllocationPolicy);
         Run("Stable buildings, signals and tutorials", StableContent);
         Run("Snapshot and one-step remap", SnapshotAndRemap);

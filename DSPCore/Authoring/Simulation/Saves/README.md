@@ -176,7 +176,7 @@ Saves.Register(
 
 `DspModSaveImport` 的回调收到旧 `.moddsv` 里该模组的原始字节，相当于旧 `IModCanSave.Import` 的入参：旧格式仍由模组自己解析，DSPCore 只负责定位和读取字节。`Saves.Auto<TState>(...)` 同样接受 `legacyDspModSaveImport`。
 
-需要转换原版实体时，可设置 `BeforeGameImport`，在原版导入实体前预读已选中的旧块。正式回调从同一块开头重新读取。预读抛出异常时跳过该块。
+需要转换原版实体时，可设置 `BeforeGameImport`，在原版导入实体前预读已选中的旧块。正式回调从同一块开头重新读取。预读抛出异常时通常只跳过该块。如果注册存档的模组声明了历史编号规则，即使预读在激活前抛错，DSPCore 也会阻止本次读档。判断依据是注册时的 `modGuid`，与旧块的 `FileKey` 和预读顺序无关。
 
 - 只有当前 `.dspcore` 没有该 `modGuid` 的数据块时，才读取同目录同名 `.moddsv`；原生数据存在时永远以原生为准。
 - 原生数据块存在但读取或导入失败时，不会改用旧文件，仍和以前一样记录错误并调用 `IntoOtherSave()`。
@@ -213,6 +213,7 @@ DSPCore 先读 `.dsv` 尾块，缺少尾块才读取 `.dspcore` 的身份记录�
 1. 读档前，DSPCore 按存档身份建立映射。没有编号变化时，当前表为 `null`，本次跳过迁移回调。存档列表读取也看不到映射。
 2. 原版导入后，DSPCore 依次执行 Postload 处理器、每个已注册模组的一次迁移回调和 `AfterLoad`，随后清理映射。相同 `modGuid` 再次注册会替换上次的回调。即使模组没有私有块，也可能收到回调，请在 `IntoOtherSave` 中清空旧状态。
 3. 对于没有快照的旧格式，先在数据阶段声明历史规则。只在 `DspModSaveImport.BeforeGameImport` 或 `Lifecycle.OnBeforeLoad` 确认来源版本后调用 `Saves.ActivateLegacyProtoIds(modGuid, migration)`。规则仅对本次读档生效。没有快照或已启用的规则时，DSPCore 沿用原版编号。
+4. 如果同一个回调在激活规则后抛出异常，包括重复激活同一规则，DSPCore 会在原版导入前阻止读档。`OnBeforeLoad` 没有注册者 GUID，只有该回调自己的激活操作会让它的异常阻止读档。
 
 ## 示例
 

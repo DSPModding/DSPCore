@@ -59,6 +59,8 @@ Items, techs and tutorials use `9000..11999`. Recipes prefer `9000..9999` becaus
 
 `ProtoIds.GetSnapshot()` contains applied canonical identities and new fixed IDs. `ProtoIds.Compare(remote)` compares assignments. `ProtoIds.Resolve(saved)` builds a single-step mapping. `TryMap` returns false for missing identities. `data.RegisterLegacyId(kind, key, savedId, migration)` and `RegisterLegacyBuildingModel(itemKey, modelKey, savedModelIndex, migration)` declare rules for identified legacy formats. After identifying the format, call [`Saves.ActivateLegacyProtoIds`](../../Simulation/Saves/README-EN.md#translating-ids-in-private-data) for this load. If an old model number now belongs to a vehicle, use a building-specific rule. Pass both original IDs to `TryMapBuildingModel`. Only the matching item and model pair uses that rule.
 
+Building rules recover the saved item ID through its primary key or a declared alias. `savedModelIndex` starts the old range. Each variant maps by offset over the length of the current model range. A matching building rule takes precedence over global model mappings even when the model ID stays the same. Activated rules that map a pair to the same target apply once. Conflicting targets or an old range outside 1–2047 block the load.
+
 ```csharp
 ProtoRegistration.Data("com.example.my-mod", data =>
 {

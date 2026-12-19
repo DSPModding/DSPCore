@@ -176,7 +176,7 @@ Saves.Register(
 
 The `DspModSaveImport` callback receives the raw bytes that belonged to this mod in the legacy `.moddsv` file, matching what the old `IModCanSave.Import` was given: the legacy format stays the mod's own responsibility, and DSPCore only locates and reads the bytes. `Saves.Auto<TState>(...)` accepts `legacyDspModSaveImport` too.
 
-For entity migrations, set `BeforeGameImport` to inspect the selected legacy block before vanilla imports entities. The regular callback reads the same bytes from the start. A failed inspection skips that block.
+For entity migrations, set `BeforeGameImport` to inspect the selected legacy block before vanilla imports entities. The regular callback reads the same bytes from the start. A failed inspection usually skips only that block. If the mod that registered the save handler declared legacy ID rules, an inspection exception blocks the load even before activation. DSPCore checks the registered `modGuid` regardless of the legacy `FileKey` or inspection order.
 
 - The `.moddsv` file with the same save name is read only when the current `.dspcore` file has no block for that `modGuid`; native data always wins when it exists.
 - A native block that exists but fails to read or import is never replaced by the legacy file; it still reports the error and calls `IntoOtherSave()` as before.
@@ -213,6 +213,7 @@ Read `Saves.CurrentProtoIdRemap` during `Import` or register `Saves.OnProtoIdsRe
 1. DSPCore prepares the table before game import. Unchanged IDs leave the table null and skip the callback. Save list previews also see a null table.
 2. After vanilla import, DSPCore runs Postload handlers, calls each registered mod once for a changed load, runs `AfterLoad` and clears the table. Registering again with the same GUID replaces the callback. Reset old state in `IntoOtherSave` because the callback can run even when your private block is absent.
 3. For legacy formats without snapshots, declare rules in the data phase. Verify the format in `DspModSaveImport.BeforeGameImport` or `Lifecycle.OnBeforeLoad` before calling `Saves.ActivateLegacyProtoIds(modGuid, migration)`. The rules expire after this load. Without a snapshot or activated rules, the game uses the original IDs.
+4. If a callback activates rules and then throws, DSPCore blocks the load before vanilla import. This includes repeated activation of the same rules. `OnBeforeLoad` has no registered owner GUID, so only that callback's own activation makes its exception block the load.
 
 ## Examples
 

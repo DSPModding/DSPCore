@@ -122,4 +122,104 @@ internal static partial class Program
         SaveRuntimePatches.FinalizeLoadCurrentGame();
         ProtoIdLoadContext.Unavailable = "test guard";
     }
+
+    private static void LegacyBuildingRules()
+    {
+        DspCore.ProtoRegistration.Data("owner", data =>
+        {
+            data.RegisterItem(new ItemProto(), ProtoStableId.Of("tower", 9100, "old-tower"));
+            data.RegisterModel(new ModelProto(), new ProtoStableId("tower", 1100) { RangeLength = 2 });
+            data.RegisterModel(new ModelProto(), ProtoStableId.Of("vehicle", 1200));
+            data.RegisterLegacyBuildingModel("tower", "tower", 1100, "same");
+            data.RegisterLegacyId(ProtoKind.Model, "vehicle", 1100, "global");
+            data.RegisterLegacyBuildingModel("tower", "tower", 651, "moved");
+            data.RegisterLegacyBuildingModel("old-tower", "tower", 651, "repeat");
+            data.RegisterLegacyId(ProtoKind.Item, "tower", 8061, "old-item");
+            data.RegisterLegacyBuildingModel("tower", "vehicle", 652, "conflict");
+            data.RegisterLegacyBuildingModel("tower", "tower", 2047, "overflow");
+        });
+        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
+        False(DspCore.Errors.Reports.Any(), "legacy rule setup");
+        var alias = ProtoIds.Resolve(new ProtoIdSnapshot([new(ProtoKind.Item, "owner", "old-tower", 8061)]));
+        Equal(9100, alias.MapItem(8061), "old item resolves before planning");
+        static ProtoIdRemapTable Plan(ProtoIdRemapTable? initial, params string[] migrations)
+        {
+            ProtoIdRemapPlanner.Start();
+            foreach (var migration in migrations) Saves.ActivateLegacyProtoIds("owner", migration);
+            return ProtoIdRemapPlanner.Finish(initial)!;
+        }
+        static int Building(ProtoIdRemapTable map, int item, int model) =>
+            map.TryMapBuildingModel(item, model, out int result) ? result : -1;
+
+        False(Plan(null, "same").HasChanges, "identity-only rules do not trigger remap hooks");
+        var shield = Plan(null, "global", "same");
+        var moved = Plan(null, "moved");
+        var renamed = Plan(alias, "moved");
+        Reject<InvalidDataException>(() => Plan(null, "moved", "conflict"));
+        Equal(1100, Building(Plan(null, "repeat", "moved"), 9100, 651), "same target across migrations");
+        Equal((1100, 1200, 1200, 1101, 1100, 651),
+            (Building(shield, 9100, 1100), Building(shield, 1001, 1100), shield.MapModel(1100),
+             Building(moved, 9100, 652), Building(renamed, 8061, 651), Building(renamed, 9100, 651)),
+            "scoped precedence, vanilla control, variant and original item ID");
+        var merged = Plan(alias, "old-item", "moved", "repeat");
+        Equal(1101, Building(merged, 8061, 652), "identical targets merge across aliases and migrations");
+        Equal("old-tower", merged.Saved.Entries.Single().StableKey, "preserve source snapshot");
+        Reject<InvalidDataException>(() => Plan(null, "overflow"));
+    }
+
+    private static void LegacyInspectionFailures()
+    {
+        DspCore.ProtoRegistration.Data("owner", data =>
+        {
+            data.CreateItem("machine", preferredId: 9100);
+            data.RegisterLegacyId(ProtoKind.Item, "machine", 8061, "old");
+        });
+        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
+        WriteLegacy("early", ("a", 1), ("old-key", 72));
+        WriteLegacy("late", ("z", 1), ("old-key", 72));
+        WriteLegacy("before", ("old-key", 0));
+        WriteLegacy("after", ("old-key", 1));
+        var owner = new CounterHandler { Value = 42 };
+        Saves.Register("owner", owner, CoreLoadOrder.Preload, new(owner.Import)
+        {
+            FileKey = "old-key",
+            BeforeGameImport = reader =>
+            {
+                int version = reader.ReadInt32();
+                if (version != 0) Saves.ActivateLegacyProtoIds("owner", "old");
+                if (version != 72) throw new InvalidDataException();
+            }
+        });
+        foreach (string id in new[] { "a", "z" })
+            Saves.Register(id, new CounterHandler(), CoreLoadOrder.Preload, new(_ => throw new InvalidOperationException())
+            { BeforeGameImport = _ => throw new InvalidDataException() });
+        Lifecycle.OnBeforeLoad(name => { if (name == "duplicate") Saves.ActivateLegacyProtoIds("owner", "old"); });
+        Lifecycle.OnBeforeLoad(name =>
+        {
+            if (name is "duplicate" or "lifecycle" or "unrelated") Saves.ActivateLegacyProtoIds("owner", "old");
+            if (name is "duplicate" or "lifecycle") throw new InvalidDataException();
+        });
+        Lifecycle.OnBeforeLoad(name => { if (name == "unrelated") throw new InvalidDataException(); });
+        var guard = ProtoIdLoadContext.Unavailable;
+        ProtoIdLoadContext.Unavailable = null;
+        try
+        {
+            bool Load(string name)
+            {
+                bool result = true;
+                bool run = SaveRuntimePatches.PreLoadCurrentGame(name, ref result);
+                Equal(run, result, "blocked load returns false");
+                if (!run) True(ProtoIdSaveRuntime.Pending == null && Saves.CurrentProtoIdRemap == null, "failed load cleanup");
+                else if (name is "early" or "late" or "unrelated") Equal(9100, Saves.CurrentProtoIdRemap?.MapItem(8061) ?? 0, "active owner mapping");
+                else if (name == "plain") True(Saves.CurrentProtoIdRemap == null, "next load isolated");
+                SaveRuntimePatches.FinalizeLoadCurrentGame();
+                return run;
+            }
+            SequenceEqual(new[] { true, true, false, false, false, false, true, true },
+                new[] { Load("early"), Load("late"), Load("before"), Load("after"), Load("lifecycle"), Load("duplicate"), Load("unrelated"), Load("plain") },
+                "unrelated order, owner before/after activation, lifecycle and next load");
+            Equal(2, owner.Imports, "only successful inspections reach preload");
+        }
+        finally { ProtoIdLoadContext.Unavailable = guard; }
+    }
 }

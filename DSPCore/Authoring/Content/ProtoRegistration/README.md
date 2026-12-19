@@ -59,6 +59,8 @@ ProtoRegistration.Register(typeof(ItemProto), itemProto, "com.example.my-mod", C
 
 `ProtoIds.GetSnapshot()` 只包含已写入的主身份和新增固定编号。`ProtoIds.Compare(remote)` 比较双方分配，`ProtoIds.Resolve(saved)` 建立一次性转换表。`TryMap` 对缺失身份返回 false。`data.RegisterLegacyId(kind, key, savedId, migration)` 和 `RegisterLegacyBuildingModel(itemKey, modelKey, savedModelIndex, migration)` 声明旧格式规则，供识别来源后使用。确认来源格式后，调用 [`Saves.ActivateLegacyProtoIds`](../../Simulation/Saves/README.md#转换私有数据中的编号) 启用本次读档的规则。旧模型可能与新载具同号时使用建筑专属规则，向 `TryMapBuildingModel` 传入存档里的物品和模型原值。只有组合匹配时才应用该规则。
 
+建筑规则按物品的主键或已声明的旧别名找回存档编号。`savedModelIndex` 是旧模型段的起点，变体按当前模型段的长度逐个对应。即使模型编号没变，匹配的建筑规则也优先于全局模型转换。多个已启用的规则对同一组合给出相同目标时只生效一次，目标冲突或旧模型段超出 1 到 2047 时阻止读档。
+
 ```csharp
 ProtoRegistration.Data("com.example.my-mod", data =>
 {

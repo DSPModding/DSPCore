@@ -205,7 +205,7 @@ internal static class SaveRuntime
             ProtoIdRemapPlanner.Start();
             Lifecycle.RaiseBeforeLoad(saveName);
             try { if (headerError == null) PrepareLegacyBlocks(saveName); }
-            catch (Exception ex) { ProtoIdRemapPlanner.InspectionFailed(ex); ReportFileError($"legacy preload {saveName}", ex); }
+            catch (Exception ex) { ReportFileError($"legacy preload {saveName}", ex); }
             ProtoIdSaveRuntime.Pending = ProtoIdRemapPlanner.Finish(ProtoIdSaveRuntime.Pending);
             ProtoIdLoadContext.Begin(ProtoIdSaveRuntime.Pending);
         }
@@ -434,14 +434,13 @@ internal static class SaveRuntime
                 {
                     using var stream = new MemoryStream(data, false);
                     using var reader = new BinaryReader(stream, Utf8);
-                    options.BeforeGameImport(reader);
+                    ProtoIdRemapPlanner.Inspect(registration.ModGuid, options.BeforeGameImport, reader);
                 }
                 PendingLegacyBlocks[registration.ModGuid] = data;
             }
             catch (Exception ex)
             {
                 DspCore.Errors.ReportException(registration.ModGuid, ex);
-                ProtoIdRemapPlanner.InspectionFailed(ex);
                 DspCore.Logger?.LogError($"{registration.ModGuid} legacy save inspection failed: {ex}");
             }
         }

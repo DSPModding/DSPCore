@@ -189,7 +189,8 @@ public static class Lifecycle
 
     internal static void RaiseBeforeLoad(string saveName)
     {
-        InvokeAll(BeforeLoadHandlers, saveName);
+        foreach (var handler in BeforeLoadHandlers.ToArray())
+            InvokeSafely(() => ProtoIdRemapPlanner.Inspect(null, handler, saveName));
     }
 
     internal static void RaiseAfterLoad()

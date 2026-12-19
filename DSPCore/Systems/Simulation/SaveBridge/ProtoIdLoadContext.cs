@@ -38,9 +38,10 @@ internal static class ProtoIdRemapPlanner
 {
     [ThreadStatic] private static HashSet<(string Owner, string Format)>? formats;
     [ThreadStatic] private static Exception? failure;
+    [ThreadStatic] private static int activationCount;
 
     internal static void Start() => formats = new();
-    internal static void End() { formats = null; failure = null; }
+    internal static void End() { formats = null; failure = null; activationCount = 0; }
 
     internal static void Activate(string owner, string format)
     {
@@ -51,11 +52,19 @@ internal static class ProtoIdRemapPlanner
             throw failure;
         }
         formats.Add((owner, format));
+        activationCount++; // Repeating an activation still identifies this callback as an inspector.
     }
 
-    internal static void InspectionFailed(Exception ex)
+    internal static void Inspect<T>(string? owner, Action<T> inspect, T value)
     {
-        if (formats?.Count > 0) failure = ex;
+        int before = activationCount;
+        try { inspect(value); }
+        catch (Exception ex)
+        {
+            if (activationCount != before || (owner != null && StableProtoIdRuntime.Legacy.Any(e => e.OwnerModGuid == owner)))
+                failure ??= ex;
+            throw;
+        }
     }
 
     internal static ProtoIdRemapTable? Finish(ProtoIdRemapTable? initial)
@@ -70,11 +79,17 @@ internal static class ProtoIdRemapPlanner
             ProtoIdEntry Target(ProtoKind kind, string owner, string key) => current.Find((kind, owner, key)) ??
                 StableProtoIdRuntime.ResolveAlias(new ProtoIdEntry(kind, owner, key, 1)) ??
                 throw new InvalidDataException($"Missing legacy target {kind} {owner}:{key}.");
+            // Index by current identity, retaining the original names and numbers in the saved snapshot.
+            var savedIds = entries.ToDictionary(e => Target(e.Kind, e.OwnerModGuid, e.StableKey).Identity, e => e.RuntimeId);
             foreach (var rule in rules.Where(e => e.ItemKey == null))
             {
                 var target = Target(rule.Kind, rule.OwnerModGuid, rule.StableKey);
-                var existing = entries.FirstOrDefault(e => e.Identity == target.Identity);
-                if (existing != null && existing.RuntimeId == rule.SavedId) continue;
+                if (savedIds.TryGetValue(target.Identity, out int existing))
+                {
+                    if (existing == rule.SavedId) continue;
+                    throw new InvalidDataException($"Conflicting legacy IDs for {target.Identity}: {existing} and {rule.SavedId}.");
+                }
+                savedIds.Add(target.Identity, rule.SavedId);
                 entries.Add(target with { RuntimeId = rule.SavedId });
             }
             var saved = new ProtoIdSnapshot(entries);
@@ -83,10 +98,22 @@ internal static class ProtoIdRemapPlanner
             {
                 var item = Target(ProtoKind.Item, rule.OwnerModGuid, rule.ItemKey!);
                 var model = Target(ProtoKind.Model, rule.OwnerModGuid, rule.StableKey);
-                int oldItem = entries.FirstOrDefault(e => e.Identity == item.Identity)?.RuntimeId ?? item.RuntimeId;
-                if (saved.Find(ProtoKind.Item, oldItem) is { } occupant && occupant.Identity != item.Identity)
-                    throw new InvalidDataException($"Conflicting legacy building item {oldItem}.");
-                if (rule.SavedId != model.RuntimeId) models.Add((oldItem, rule.SavedId), model.RuntimeId);
+                if (!savedIds.TryGetValue(item.Identity, out int oldItem))
+                {
+                    oldItem = item.RuntimeId;
+                    if (saved.Find(ProtoKind.Item, oldItem) != null)
+                        throw new InvalidDataException($"Conflicting legacy building item {oldItem}.");
+                }
+                if (rule.SavedId > ProtoIdAllocationPolicy.Maximum(ProtoKind.Model) - model.Count + 1)
+                    throw new InvalidDataException($"Invalid legacy model range {rule.SavedId} + {model.Count}.");
+                for (int i = 0; i < model.Count; i++)
+                {
+                    var key = (oldItem, rule.SavedId + i);
+                    int target = model.RuntimeId + i;
+                    if (models.TryGetValue(key, out int existing) && existing != target)
+                        throw new InvalidDataException($"Conflicting legacy building models for {key}: {existing} and {target}.");
+                    models[key] = target;
+                }
             }
             return new ProtoIdRemapTable(saved, current, StableProtoIdRuntime.ResolveAlias, models);
         }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 namespace DSPCore;
 
@@ -33,7 +34,7 @@ public sealed class ProtoIdRemapTable
     /// <summary>获取无法安全解析的身份。Gets the identities that could not be resolved safely.</summary>
     public IReadOnlyList<ProtoIdEntry> Unresolved { get; }
     /// <summary>是否有已知编号发生变化。Indicates whether any known ID moved.</summary>
-    public bool HasChanges => changes.Count != 0 || buildingModels.Count != 0;
+    public bool HasChanges { get; }
     /// <summary>是否有缺失或不兼容的记录。Indicates whether entries are missing or incompatible.</summary>
     public bool HasUnresolvedEntries => missing.Count != 0;
     /// <summary>获取本次转换的来源快照。Gets the source snapshot for this conversion.</summary>
@@ -65,6 +66,7 @@ public sealed class ProtoIdRemapTable
             for (int i = 0; i < e.Count; i++) changes.Add((e.Kind, e.RuntimeId + i), target.RuntimeId + i);
         }
         Unresolved = unresolved.AsReadOnly();
+        HasChanges = changes.Count != 0 || buildingModels.Any(pair => pair.Key.Model != pair.Value);
     }
 
     /// <summary>缺失时返回 false，未受管的编号原样返回。Returns false for missing identities and preserves unmanaged IDs.</summary>
