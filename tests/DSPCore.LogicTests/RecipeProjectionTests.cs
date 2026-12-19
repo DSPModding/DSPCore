@@ -99,6 +99,11 @@ internal static partial class Program
             Equal(2, produced[1], "other product still produces");
             Equal(2, register[101], "other product still registers");
 
+            produced = [0, 19];
+            True(RecipeProjectionRuntime.TryProduceProducts(ERecipeType.Assemble, RecipeOverflowMasks.SecondProduct, products, counts, produced, register), "partial batch overflows");
+            Equal(19, produced[1], "overflow after taking one item must not refill the slot");
+            Equal(2, register[101], "skipped batch adds no production");
+
             produced = new[] { 10, 20 };
             register = new int[300];
             False(RecipeProjectionRuntime.TryProduceProducts(ERecipeType.Assemble, RecipeOverflowMasks.All, products, counts, produced, register), "all products full stops");

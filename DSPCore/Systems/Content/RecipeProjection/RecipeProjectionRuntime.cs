@@ -163,7 +163,7 @@ internal static class RecipeProjectionRuntime
         switch (recipeType)
         {
             case ERecipeType.Smelt:
-                return productCount * (100 / productCount);
+                return 100;
             case ERecipeType.Assemble:
                 return productCount * 10;
             default:
@@ -238,7 +238,8 @@ internal static class RecipeProjectionRuntime
             var count = productCounts[i];
             if (IsProductAllowed(overflowMask, i) && IsProductFull(recipeType, produced[i], count))
             {
-                produced[i] = ProductLimit(recipeType, count);
+                // 分拣器可能只取走一件；放不下整批时不能凭空补齐库存。
+                produced[i] = Math.Min(produced[i], ProductLimit(recipeType, count));
                 continue;
             }
 
@@ -295,7 +296,7 @@ internal static class RecipeProjectionRuntime
             builder.Append('\n')
                 .Append(HintColorStart)
                 .Append(zh ? "配方额外耗电提示 " : "Extra recipe power ")
-                .Append(factor * 100)
+                .Append(factor * 100L)
                 .Append('%')
                 .Append(HintColorEnd);
         }
