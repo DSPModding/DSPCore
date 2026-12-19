@@ -80,11 +80,7 @@ internal static class UILabWindowMatrixPatches
         SwapPositions(window, 4, 5);
     }
 
-    private static Vector2 SlotPosition(int index, int count) => count <= 9
-        ? new Vector2((index % 3 - 1) * 105f, (1 - index / 3) * 105f)
-        : new Vector2((index % 3 - 1) * 105f, (1.5f - index / 3) * 86f);
-
-    private static void PositionMatrixSlots(UILabWindow window, int count)
+    internal static void PositionMatrixSlots(UILabWindow window, int count)
     {
         UIButton[]? buttons = window.itemButtons;
         if (buttons == null) return;
@@ -95,7 +91,9 @@ internal static class UILabWindowMatrixPatches
             if (button == null) continue;
             RectTransform? rect = button.gameObject.GetComponent<RectTransform>();
             if (rect == null) continue;
-            rect.anchoredPosition = SlotPosition(i, count);
+            var slot = RecipeSlotRuntime.LabSlot(i, count);
+            rect.anchoredPosition = new Vector2(slot.X, slot.Y);
+            rect.localScale = new Vector3(slot.Scale, slot.Scale, 1f);
         }
     }
 
@@ -133,10 +131,6 @@ internal static class UILabWindowMatrixPatches
                 continue;
             }
             if (!button.gameObject.activeSelf) button.gameObject.SetActive(true);
-            RectTransform? rect = button.gameObject.GetComponent<RectTransform>();
-            if (rect == null) continue;
-            var target = SlotPosition(i, MatrixRuntime.Count);
-            if (rect.anchoredPosition != target) rect.anchoredPosition = target;
         }
     }
 

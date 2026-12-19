@@ -48,6 +48,10 @@ internal static partial class Program
         RecipeSlotRuntime.FillAssemblerNeeds(req8, cnt8, served8, asmNeeds, speedOverride: 1, timeSpend: 180);
         SequenceEqual(new[] { 0, 102, 0, 0, 0, 0, 107, 0, 0, 0 }, asmNeeds, "request two batches and clear stale slots");
 
+        var last = RecipeSlotRuntime.LabSlot(11, 12);
+        var above = RecipeSlotRuntime.LabSlot(8, 12);
+        True(above.Y - last.Y >= 96f * last.Scale, "fourth row clears the third row hit area");
+
         // 4. FillLabAssembleNeeds for 8 ingredients
         int[] labServed = { 6, 6, 6, 6, 6, 6, 5, 2 };
         int[] labNeeds = new int[8];

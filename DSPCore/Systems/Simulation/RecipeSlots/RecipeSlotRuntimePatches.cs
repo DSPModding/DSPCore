@@ -579,6 +579,7 @@ internal static class RecipeSlotRuntimePatches
     {
         internal readonly UIButton[] Buttons;
         internal readonly Vector2[] Positions;
+        internal readonly Vector3[] Scales;
         internal readonly Vector2 Size;
         internal readonly Transform? Lines;
         internal readonly bool LinesVisible;
@@ -590,8 +591,12 @@ internal static class RecipeSlotRuntimePatches
         {
             Buttons = Expanded = window.itemButtons;
             Positions = new Vector2[Buttons.Length];
+            Scales = new Vector3[Buttons.Length];
             for (int i = 0; i < Buttons.Length; i++)
+            {
                 Positions[i] = ((RectTransform)Buttons[i].transform).anchoredPosition;
+                Scales[i] = Buttons[i].transform.localScale;
+            }
             Size = ((RectTransform)window.transform).sizeDelta;
             Lines = window.transform.Find("matrix-group/matrix/lines");
             LinesVisible = Lines != null && Lines.gameObject.activeSelf;
@@ -609,7 +614,10 @@ internal static class RecipeSlotRuntimePatches
         if (!LabLayouts.TryGetValue(__instance, out var layout) || layout.Visible == 0) return;
         __instance.itemButtons = layout.Buttons;
         for (int i = 0; i < layout.Buttons.Length; i++)
+        {
             ((RectTransform)layout.Buttons[i].transform).anchoredPosition = layout.Positions[i];
+            layout.Buttons[i].transform.localScale = layout.Scales[i];
+        }
         for (int i = layout.Buttons.Length; i < layout.Visible; i++)
         {
             layout.Expanded[i].onClick -= layout.OnClick;
@@ -634,6 +642,39 @@ internal static class RecipeSlotRuntimePatches
             break;
         }
         return code;
+    }
+
+    // 原版按白矩阵是否解锁隐藏中心按钮。生产模式的第六种原料与白矩阵无关。
+    [HarmonyTranspiler]
+    [HarmonyPatch(typeof(UILabWindow), "_OnUpdate")]
+    private static IEnumerable<CodeInstruction> LabCenterSlot(IEnumerable<CodeInstruction> instructions)
+    {
+        var code = new List<CodeInstruction>(instructions);
+        int center = code.FindIndex(op => op.LoadsField(AccessTools.Field(typeof(UILabWindow), nameof(UILabWindow.centerObjs))));
+        var setActive = AccessTools.Method(typeof(GameObject), nameof(GameObject.SetActive));
+        for (int i = center + 1; center >= 0 && i < code.Count; i++)
+        {
+            if (code[i].LoadsField(AccessTools.Field(typeof(UILabWindow), nameof(UILabWindow.backButton)))) break;
+            if (!code[i].Calls(setActive)) continue;
+            var window = new CodeInstruction(OpCodes.Ldarg_0);
+            window.labels.AddRange(code[i].labels);
+            code[i].labels.Clear();
+            code[i].opcode = OpCodes.Call;
+            code[i].operand = AccessTools.Method(typeof(RecipeSlotRuntimePatches), nameof(SetCenterActive));
+            code.Insert(i, window);
+            return code;
+        }
+        throw new InvalidOperationException("Missing UILabWindow center button visibility check.");
+    }
+
+    private static void SetCenterActive(GameObject target, bool unlocked, UILabWindow window)
+    {
+        if (!unlocked && window.itemButtons.Length >= 6 && target == window.itemButtons[5].gameObject)
+        {
+            ref var lab = ref LabWindowFactorySystem(window)!.labPool[window.labId];
+            unlocked = lab.matrixMode && lab.served?.Length >= 6;
+        }
+        target.SetActive(unlocked);
     }
 
     [HarmonyPrefix]
@@ -716,15 +757,7 @@ internal static class RecipeSlotRuntimePatches
     {
         var winRect = (RectTransform)window.transform;
         winRect.sizeDelta = new Vector2(Mathf.Max(winRect.sizeDelta.x, 640f), Mathf.Max(winRect.sizeDelta.y, 430f));
-        int cols = targetCount <= 9 ? 3 : 4;
-        float spacing = cols <= 3 ? 105f : 86f;
-        float xCenter = (cols - 1) * 0.5f;
-        for (int i = 0; i < targetCount; i++)
-        {
-            var btn = window.itemButtons[i];
-            if (btn == null || !(btn.transform is RectTransform rt)) continue;
-            rt.anchoredPosition = new Vector2(((i % cols) - xCenter) * spacing, (i / cols) * -spacing + spacing);
-        }
+        UILabWindowMatrixPatches.PositionMatrixSlots(window, targetCount);
     }
 
     // ──────────────────── 6. 科技树节点与提示框 >6 消耗物品槽位自动扩容（按真实层级单次克隆） ────────────────────

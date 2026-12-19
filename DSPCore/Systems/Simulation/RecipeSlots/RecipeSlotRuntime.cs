@@ -12,6 +12,14 @@ internal static class RecipeSlotRuntime
     private const float ServingCellWidth = 50f;
     private const float ServingRightPadding = 28f;
 
+    // 研究和生产共用左侧区域。原版按钮的命中框为 96×96，右下方还要留出提示文字。
+    internal static (float X, float Y, float Scale) LabSlot(int index, int count)
+    {
+        int rows = Math.Max(3, (count - 1) / 3 + 1);
+        float pitch = Math.Min(105f, 344f / rows);
+        return ((index % 3 - 1) * 96f - 18f, ((rows - 1) * 0.5f - index / 3) * pitch, Math.Min(0.95f, pitch / 105f));
+    }
+
     internal static bool ContainsNeed(int[]? needs, int itemId)
     {
         if (needs == null || itemId == 0) return false;
