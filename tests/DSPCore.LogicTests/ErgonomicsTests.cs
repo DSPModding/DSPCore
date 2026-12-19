@@ -646,6 +646,9 @@ internal static partial class Program
             var remote = new MultiplayerPacketContext(2, false);
             int result = 0;
             void Receive(BinaryReader r, ushort player) => result += player + r.ReadInt32();
+            False(stream.Dispatch(null!, remote, 42, 20, Receive), "null packet rejected before sequence consumption");
+            for (int length = 0; length < 16; length++)
+                False(stream.Dispatch(request[..length], remote, 42, 20, Receive), "truncated packet header");
             False(stream.Dispatch(request, remote, 42, 19, Receive), "size limit");
             False(stream.Dispatch(request, remote, 43, 20, Receive), "stale room");
             False(stream.Dispatch(request, new(3, false), 42, 20, Receive), "nonmember");
