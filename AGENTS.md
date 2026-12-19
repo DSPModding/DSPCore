@@ -25,6 +25,24 @@ DSPCore 是戴森球计划模组的新通用底层标准。它不是个人命名
 - Code projects: `DSPCore`, `DSPCore.Preloader`, `DSPCore.NebulaAdapter`, and `DSPCore.Packaging`.
 - 代码项目：`DSPCore`、`DSPCore.Preloader`、`DSPCore.NebulaAdapter` 和 `DSPCore.Packaging`。
 
+## Mandatory self-review and audits / 强制自审与审计
+
+Apply these checks to every feature, fix and refactor before committing. A later audit is no substitute for self-review.
+每次开发、修复和重构都必须在提交前完成以下适用检查，日常自审由实现者负责，不留到专项审计。
+
+1. **Define the contract.** Before coding, identify input limits, call order, state ownership, lifecycle, failure behavior and observable acceptance criteria. Include existing behavior that must survive the change.
+   **编写前明确契约。** 确定输入范围、调用顺序、状态归属、生命周期、失败时的行为和可观察的验收结果，列清需要保留的既有行为。
+2. **Enforce invariants.** Make each public entry initialize what it needs or explicitly enforce its prerequisites. Validate declarations and imports before values drive allocation, iteration or indexing. Keep valid values distinct from lookup failure codes.
+   **实现时消除非法状态。** 每个公开入口自行完成必要初始化，或显式校验前置条件。作者声明和导入数据用于分配、循环或索引前先校验范围。区分合法值与查找失败码，避免依赖隐含的调用顺序。
+3. **Challenge the implementation.** Reread the final diff, complete affected routines and direct call chains. For each affected public entry, trace a normal call and a concrete counterexample. Check direct, repeated and out-of-order calls, empty or extreme inputs and interactions with other mods as applicable.
+   **写完主动找反例。** 重读最终 diff、受影响的完整实现及直接调用链。逐个从受影响的公开入口推演正常用法和具体反例，按场景检查直接调用、重复或乱序调用、空值、极端值及多模组组合。
+4. **Trace state across modules.** In self-review and audits, follow data from entry to final use and cleanup, including Harmony and vanilla execution order. Check open/close/destruction, registration/override/removal, save/load/migration, failure exits and callback reentry. Verify old cleanup preserves new state. File checklists track reading coverage only.
+   **跨模块追踪状态。** 自审和审计都要沿业务链从入口追到数据最终使用和清理，核对 Harmony 与原版执行顺序。按场景检查创建、打开、关闭、销毁，注册、覆盖、删除、恢复，存档、读档、迁移，以及异常退出和回调重入。确认旧会话清理保留新状态。逐文件清单只记录阅读覆盖范围。
+5. **Fix the cause.** Identify the broken invariant, inspect all overloads, equivalent implementations and affected callers, then recheck the original failure and adjacent boundaries. Report out-of-scope findings with location and impact.
+   **修复追到根因。** 找出被破坏的约束，排查全部重载、同类实现和受影响的调用方。修复后重新核对原故障和相邻边界，检查有无新回归。范围外问题记录位置和影响。
+6. **Verify the evidence.** Run the applicable checks under Build Commands. Confirm regression cases reach the faulty path and would fail on the original defect; check observable results and side effects. Report the counterexample and outcome, separating static review, build, logic tests, IL checks and in-game verification. List missing or failed required checks as pending or blocked.
+   **核实验证证据。** 按下文构建命令执行适用检查。确认回归用例走到故障分支，断言能在原缺陷下失败，并检查实际结果和副作用。交付时简述关键反例和核对结果，区分静态自审、编译、逻辑测试、IL 核对和实机验证。必验项缺失或失败时单列待验收项或阻塞原因。
+
 ## Architecture Rules / 架构规则
 
 - New code uses `namespace DSPCore;`. Directory moves preserve existing public namespaces and signatures.
