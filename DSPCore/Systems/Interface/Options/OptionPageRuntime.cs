@@ -34,10 +34,11 @@ internal static class OptionPageRuntime
 
     public static int TabIndex { get; private set; } = -1;
 
-    private static readonly System.Reflection.FieldInfo TabIndexField = AccessTools.Field(typeof(UIOptionWindow), "tabIndex");
+    private static readonly Action<UIOptionWindow, int, bool> SelectTab = (Action<UIOptionWindow, int, bool>)
+        AccessTools.Method(typeof(UIOptionWindow), "SetTabIndex", new[] { typeof(int), typeof(bool) })
+            ?.CreateDelegate(typeof(Action<UIOptionWindow, int, bool>));
     private static readonly Dictionary<(string Owner, string Section, string Key), string> PendingValues = new();
     private static string selectedModKey = string.Empty;
-    private static bool isCustomTabActive;
     private static Text customTabText;
     private static float activePageWidth = DefaultPageWidth;
     private static float activePageHeight = DefaultPageHeight;
@@ -176,6 +177,20 @@ internal static class OptionPageRuntime
         else
         {
             var obj = new GameObject(PageObjectName, typeof(RectTransform), typeof(UiOptionPageHost));
+            obj.SetActive(false);
+            if (referenceRect != null)
+            {
+                var source = window.tabTweeners[0];
+                var tween = obj.AddComponent<NGPT.Tweener>();
+                tween.duration = source.duration;
+                tween.startDelay = source.startDelay;
+                tween.timeMode = source.timeMode;
+                tween._interpolator = source._interpolator;
+                var fade = obj.AddComponent<NGPT.TweenCanvasGroupAlpha>();
+                fade.from = 0f;
+                fade.to = 1f;
+                fade.tweener = tween;
+            }
             rect = obj.GetComponent<RectTransform>();
             rect.SetParent(hostParent, false);
         }
@@ -243,19 +258,29 @@ internal static class OptionPageRuntime
             return;
         }
 
-        isCustomTabActive = active;
-        var page = EnsurePageRoot(window);
-        if (page != null)
+        var tabButtons = window.tabButtons ?? Array.Empty<UIButton>();
+        if (active && (SelectTab == null || TabIndex != tabButtons.Length || TabIndex <= 0))
         {
-            if (active)
-            {
-                RebuildPage(page);
-            }
-            page.gameObject.SetActive(active);
+            DspCore.Logger?.LogWarning("Could not select Mod Settings: vanilla tab controller unavailable or tabs changed.");
+            return;
         }
 
-        var tabButtons = window.tabButtons ?? Array.Empty<UIButton>();
-        var tabTexts = window.tabTexts ?? Array.Empty<Text>();
+        var page = EnsurePageRoot(window);
+        if (active && !page.gameObject.activeSelf)
+        {
+            RebuildPage(page);
+            // 原版只遍历已有按钮，额外索引让所有原版页退场，滑块仍由原版每帧插值。
+            SelectTab(window, TabIndex, false);
+            foreach (var button in tabButtons)
+                if (button) button.highlighted = false;
+            page.gameObject.SetActive(true);
+            page.GetComponent<NGPT.Tweener>()?.Play0To1();
+        }
+        else if (!active)
+        {
+            page.gameObject.SetActive(false);
+        }
+
         var tabParent = tabButtons.Length > 0 ? tabButtons[tabButtons.Length - 1]?.transform.parent : null;
         var customTab = tabParent?.Find(TabObjectName)?.GetComponent<UIButton>();
         if (customTab != null)
@@ -267,73 +292,7 @@ internal static class OptionPageRuntime
             }
         }
 
-        var tweeners = window.tabTweeners;
-        if (active)
-        {
-            for (int i = 0; i < tabButtons.Length; i++)
-            {
-                if (tabButtons[i] != null) tabButtons[i].highlighted = false;
-            }
-            for (int i = 0; i < tabTexts.Length; i++)
-            {
-                if (tabTexts[i] != null) tabTexts[i].color = InactiveTabTextColor;
-            }
-            if (customTabText != null)
-            {
-                customTabText.color = Color.white;
-            }
-            if (tweeners != null)
-            {
-                for (int i = 0; i < tweeners.Length; i++)
-                {
-                    if (tweeners[i] != null) tweeners[i].gameObject.SetActive(false);
-                }
-            }
-            SyncTabSlider(window, immediate: true);
-        }
-        else
-        {
-            if (customTabText != null)
-            {
-                customTabText.color = InactiveTabTextColor;
-            }
-            if (tweeners != null)
-            {
-                int activeTab = TabIndexField?.GetValue(window) is int index ? index : 0;
-                if (activeTab >= 0 && activeTab < tweeners.Length && tweeners[activeTab] != null)
-                {
-                    tweeners[activeTab].gameObject.SetActive(true);
-                }
-                for (int i = 0; i < tabTexts.Length; i++)
-                {
-                    if (tabTexts[i] != null) tabTexts[i].color = i == activeTab ? Color.white : InactiveTabTextColor;
-                }
-            }
-        }
-    }
-
-    internal static void MaintainActiveTabVisuals(UIOptionWindow window)
-    {
-        if (!isCustomTabActive || !window)
-        {
-            return;
-        }
-
-        SyncTabSlider(window, immediate: true);
-    }
-
-    private static void SyncTabSlider(UIOptionWindow window, bool immediate)
-    {
-        if (window.tabSlider == null || TabIndex < 0)
-        {
-            return;
-        }
-
-        var sliderRect = window.tabSlider.rectTransform;
-        var targetPos = new Vector2(TabWidth * TabIndex, sliderRect.anchoredPosition.y);
-        sliderRect.anchoredPosition = immediate
-            ? targetPos
-            : Vector2.Lerp(sliderRect.anchoredPosition, targetPos, 0.2f);
+        if (customTabText != null) customTabText.color = active ? Color.white : InactiveTabTextColor;
     }
 
     private static void ClearButtonCallbacks(UIButton button)
@@ -944,13 +903,6 @@ internal static class OptionPageRuntimePatches
     {
         KeyBindRuntime.EnsureRuntimeArrays();
         OptionPageRuntime.EnsurePage(__instance);
-    }
-
-    [HarmonyPostfix]
-    [HarmonyPatch(typeof(UIOptionWindow), "_OnUpdate")]
-    private static void OnUpdate(UIOptionWindow __instance)
-    {
-        OptionPageRuntime.MaintainActiveTabVisuals(__instance);
     }
 
     [HarmonyPostfix]
