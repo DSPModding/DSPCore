@@ -56,6 +56,28 @@ internal static partial class Program
         Equal(1029001, Feature(1029001), "pinned planet");
         True(RemapCollections.Set(new HashSet<int> { 1609002 }, Feature).Contains(1609003), "featureKeys");
         Equal(42, RemapCollections.Keys(new Dictionary<int, int> { [2149001] = 42 }, Feature)[2149099], "featureValues");
+
+        var before = new ProtoIdSnapshot([new(ProtoKind.Item, "mine", "ore", 9001),
+            new(ProtoKind.Recipe, "a", "one", 9001), new(ProtoKind.Recipe, "b", "two", 9002),
+            new(ProtoKind.Recipe, "c", "three", 9003), new(ProtoKind.Recipe, "d", "four", 9004)]);
+        var after = new ProtoIdSnapshot([new(ProtoKind.Item, "mine", "ore", 1),
+            new(ProtoKind.Recipe, "a", "one", 10001), new(ProtoKind.Recipe, "b", "two", 9001),
+            new(ProtoKind.Recipe, "c", "three", 9002), new(ProtoKind.Recipe, "d", "four", 9104)]);
+        var chain = new ProtoIdRemapTable(before, after);
+        Equal(2159001, RemapCollections.Feature(2159001, chain), "target snapshot identifies ambiguous mining key");
+        foreach (bool reverse in new[] { false, true })
+        {
+            int[] ids = [2149001, 2149002, 2149003, 2149004];
+            if (reverse) Array.Reverse(ids);
+            var counts = ids.ToDictionary(id => id, id => id % 10);
+            var (flags, mapped) = RemapCollections.Features(new HashSet<int>(ids), counts, chain);
+            True(flags.SetEquals([2149001, 2149002, 2149003, 2149104]), "history keys share collision decisions");
+            counts.Remove(2149001);
+            var split = RemapCollections.Features([2149001], counts, chain);
+            Equal(2, split.Values[2149002], "flag-only reservation blocks a counter move");
+            Equal(4, counts[2149004], "source untouched");
+            Equal((1, 2, 3, 4), (mapped[2149001], mapped[2149002], mapped[2149003], mapped[2149104]), "collision chain preserves independent counters");
+        }
     }
 
     private static void LegacyRemapScope()

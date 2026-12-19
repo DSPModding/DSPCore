@@ -38,6 +38,7 @@ public sealed class ProtoIdRemapTable
     public bool HasUnresolvedEntries => missing.Count != 0;
     /// <summary>获取本次转换的来源快照。Gets the source snapshot for this conversion.</summary>
     public ProtoIdSnapshot Saved { get; }
+    internal ProtoIdSnapshot Current { get; }
 
     /// <summary>按两个快照中的主身份建立映射。Builds a mapping from canonical identities in two snapshots.</summary>
     public ProtoIdRemapTable(ProtoIdSnapshot saved, ProtoIdSnapshot current) : this(saved, current, _ => null) { }
@@ -46,7 +47,8 @@ public sealed class ProtoIdRemapTable
         Dictionary<(int Item, int Model), int>? scopedModels = null)
     {
         buildingModels = scopedModels == null ? new() : new(scopedModels);
-        Saved = saved;
+        Saved = saved ?? throw new ArgumentNullException(nameof(saved));
+        Current = current ?? throw new ArgumentNullException(nameof(current));
         var unresolved = new List<ProtoIdEntry>();
         var targets = new HashSet<(ProtoKind, int)>();
         foreach (var e in saved.Entries)

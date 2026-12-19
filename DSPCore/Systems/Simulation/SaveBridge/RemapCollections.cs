@@ -45,6 +45,42 @@ internal static class RemapCollections
     internal static long DropKey(long key, ProtoIdRemapTable map) =>
         (key & ~0xffffffffL) | (uint)map.MapItem(unchecked((int)key));
 
+    internal static (HashSet<int> Keys, Dictionary<int, T> Values) Features<T>(HashSet<int> keys,
+        Dictionary<int, T> values, ProtoIdRemapTable map)
+    {
+        var sources = new HashSet<int>(keys);
+        sources.UnionWith(values.Keys);
+        var moves = new Dictionary<int, int>();
+        var incoming = new Dictionary<int, int>();
+        var blocked = new Queue<int>();
+        foreach (int source in sources)
+        {
+            int target = Feature(source, map);
+            if (target == source) blocked.Enqueue(source);
+            else if (incoming.TryGetValue(target, out int previous))
+            {
+                blocked.Enqueue(previous);
+                blocked.Enqueue(source);
+            }
+            else incoming.Add(target, source);
+            moves.Add(source, target);
+        }
+
+        // A retained key also blocks the move into that slot, all the way up the chain.
+        while (blocked.Count > 0)
+        {
+            int key = blocked.Dequeue();
+            moves[key] = key;
+            if (incoming.TryGetValue(key, out int predecessor))
+            {
+                incoming.Remove(key);
+                blocked.Enqueue(predecessor);
+            }
+        }
+        int Resolve(int key) => moves[key];
+        return (Set(keys, Resolve), Keys(values, Resolve));
+    }
+
     internal static int Feature(int key, ProtoIdRemapTable map)
     {
         // GameHistoryData.MarkItemBuilt 直接以裸 itemId 记录已建造建筑。仅转换存档快照中受管的物品编号。
@@ -69,7 +105,7 @@ internal static class RemapCollections
         };
         if (offset == 0) return key;
         int item = map.MapItem(key - offset);
-        if (offset == 2150000 && item < 2000 && ProtoIds.GetSnapshot().Find(ProtoKind.Recipe, 10000 + item) != null)
+        if (offset == 2150000 && item < 2000 && map.Current.Find(ProtoKind.Recipe, 10000 + item) != null)
             return Ambiguous(key);
         return offset + item;
     }

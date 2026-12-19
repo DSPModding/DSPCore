@@ -10,9 +10,7 @@ internal static class StatisticIdPatches
     {
         var map = ProtoIdLoadContext.Current;
         if (map == null) return;
-        int Feature(int key) => RemapCollections.Feature(key, map);
-        __instance.featureKeys = RemapCollections.Set(__instance.featureKeys, Feature);
-        __instance.featureValues = RemapCollections.Keys(__instance.featureValues, Feature);
+        (__instance.featureKeys, __instance.featureValues) = RemapCollections.Features(__instance.featureKeys, __instance.featureValues, map);
         var property = __instance.propertyData;
         if (property == null) return;
         void Items(List<IDCNT> entries)
