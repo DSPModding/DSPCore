@@ -50,7 +50,6 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
         harmony = new Harmony(PluginGuid);
         harmony.PatchAll(typeof(ProtoRegistrationRuntimePatches));
         harmony.PatchAll(typeof(PowerNodeCapacityPatches));
-        harmony.PatchAll(typeof(FuelCostPatch));
         harmony.PatchAll(typeof(RecipeProjectionPatches));
         harmony.PatchAll(typeof(MatrixRuntimePatches));
         harmony.PatchAll(typeof(UILabWindowMatrixPatches));

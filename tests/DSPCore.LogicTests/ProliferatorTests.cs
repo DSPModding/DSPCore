@@ -43,10 +43,10 @@ internal static class ProliferatorTests
         Equal(1, Diagnostics.GetIssues().Count(issue => issue.Code == "proliferator.base-conflict"));
 
         OptionRuntime.SetString("Simulation", "ProliferatorAggregationPolicy", "MaxOnly");
-        Equal(438, Cargo.incTable[level]); // (.25 + .10) × 1.25
+        Equal(450, Cargo.incTable[level]);
         Equal(false, Diagnostics.GetIssues().Any(issue => issue.Code == "proliferator.active" && issue.Subject == "add-a"));
         OptionRuntime.SetString("Simulation", "ProliferatorAggregationPolicy", "Multiplicative");
-        Equal(610, Cargo.incTable[level]); // (1.25 × 1.05 × 1.10 - 1) × 1.25 × 1.10
+        Equal(600, Cargo.incTable[level]);
 
         enabled = false;
         Proliferators.Refresh();
@@ -73,7 +73,7 @@ internal static class ProliferatorTests
         Equal(520, Cargo.accTable[10]);
         for (var i = 0; i < 11; i++)
         {
-            Equal(40 + (int)Math.Round(Cargo.incTable[i] / 25.0), Cargo.incFastDivisionNumerator[i]);
+            Equal((Cargo.incFastDivisionNumerator[i] - 40) * 25, Cargo.incTable[i]);
             Equal(Cargo.incTable[i] / 1000.0, Cargo.incTableMilli[i]);
             Equal(Cargo.accTable[i] / 1000.0, Cargo.accTableMilli[i]);
             Equal(1 + Cargo.powerTable[i] / 1000.0, Cargo.powerTableRatio[i]);

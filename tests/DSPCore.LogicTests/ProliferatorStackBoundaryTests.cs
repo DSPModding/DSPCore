@@ -33,7 +33,6 @@ internal static class ProliferatorStackBoundaryTests
         Proliferators.Register("half-up", "mod.a", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.AddBonus, .05, 4);
         Proliferators.Register("neg-base", "mod.a", ProliferatorMetric.SpeedUp, ProliferatorModifierKind.SetLevelBase, .5, 2);
 
-        Proliferators.Register("tiny", "mod.b", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.SetLevelBase, .001, 5);
         var pending = DspCore.Proliferators.Describe();
         True(pending.Any(line => line.Contains("Proliferator aggregation: Multiplicative")), "pending describe includes policy");
         True(pending.Any(line => line.Contains("mod.a/half-step") && line.Contains("pending refresh")), "pending describe lists unrefreshed modifier");
@@ -57,25 +56,21 @@ internal static class ProliferatorStackBoundaryTests
 
         Proliferators.Refresh();
         Equal(41, Cargo.incFastDivisionNumerator[1], "multiplicative negative bonus snaps half step upward");
-        Equal(1, Cargo.incTable[5], "one per mille must survive refresh");
-        Equal(1000L, ProliferatorRuntime.FuelCost(1001, 1, 5), "fuel honors one per mille");
-        Equal(1000L, ProliferatorRuntime.FuelCost(1001L * 10000000000000L, 10000000000000L, 5), "fuel scale does not overflow");
-        Equal(1000L, ProliferatorRuntime.FuelCost(1013, 1, 1), "fuel matches rounded production");
-        Equal(13, Cargo.incTable[1], "half per mille rounds up");
-        Equal(.013, Cargo.incTableMilli[1], "milli matches production");
+        Equal(25, Cargo.incTable[1], "half step persists as 1/40 table step");
+        Equal(.025, Cargo.incTableMilli[1], "milli matches quantized table");
         Equal(40, Cargo.incFastDivisionNumerator[0], "negative bonus floor clamps at zero");
         Equal(0, Cargo.incTable[0], "clamped negative bonus has no product step");
         Equal(40, Cargo.incFastDivisionNumerator[2], "AddBonus -1 reaches zero extra product");
         Equal(0, Cargo.incTable[2], "AddBonus -1 produces no extra product table value");
         Equal(40, Cargo.incFastDivisionNumerator[3], "Multiply 0 zeroes extra product");
         Equal(53, Cargo.incFastDivisionNumerator[4], "positive half step rounds away from zero");
-        Equal(313, Cargo.incTable[4], "positive half step rounds to nearest per mille");
+        Equal(325, Cargo.incTable[4], "positive half step keeps 25 per step");
         Equal(500, Cargo.accTable[2], "rejected negative base leaves existing speed base");
         Equal(.5, Cargo.accTableMilli[2], "speed milli follows integer table");
         True(DspCore.Proliferators.Describe().Any(line => line.Contains("mod.a/half-step") && line.Contains("enabled")), "refreshed describe reports enabled state");
         for (var i = 0; i < 11; i++)
         {
-            Equal(40 + (int)Math.Round(Cargo.incTable[i] / 25.0), Cargo.incFastDivisionNumerator[i], "legacy numerator stays at nearest representable ratio");
+            Equal((Cargo.incFastDivisionNumerator[i] - 40) * 25, Cargo.incTable[i], "extra product numerator and table agree");
             Equal(Cargo.incTable[i] / 1000.0, Cargo.incTableMilli[i], "extra product milli agrees");
             Equal(Cargo.accTable[i] / 1000.0, Cargo.accTableMilli[i], "speed milli agrees");
             Equal(1 + Cargo.powerTable[i] / 1000.0, Cargo.powerTableRatio[i], "power ratio agrees");
