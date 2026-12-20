@@ -20,6 +20,16 @@ internal static partial class Program
         False(slots.TryGetVeinId("", "ore", out int ambiguous), "ambiguous short lookup");
         Equal(0, ambiguous, "no arbitrary winner");
         True(slots.TryGetVeinId("", "A:ore", out int qualified) && qualified == ore, "cross-mod qualified lookup");
+        var planned = new VeinRegistry();
+        planned.ReserveFixed(" B ", " salt ", 15);
+        planned.ReserveFixed("B", "B:salt", 15);
+        Equal(15, planned.VeinTypeCount, "reservation does not publish a phantom vein");
+        False(planned.TryGetVeinId("B", "salt", out _), "reserved slot is not registered");
+        Reject<InvalidOperationException>(() => planned.ReserveFixed("A", "ore", 15));
+        Reject<InvalidOperationException>(() => planned.ReserveFixed("B", "salt", 16));
+        Equal(16, planned.Register(new VeinDescriptor("ore", "A", "Ore", "", 1101) { PreferredVeinId = 15 }), "preferred skips reservation");
+        Equal(15, planned.Register(new VeinDescriptor("salt", "B", "Salt", "", 1102) { FixedVeinId = 15 }), "fixed registration can run last");
+        Reject<InvalidOperationException>(() => planned.ReserveFixed("C", "metal", 16));
         var reverse = new VeinRegistry();
         reverse.Register(new VeinDescriptor("salt", "B", "Salt", "", 1102) { FixedVeinId = 15 });
         Equal(16, reverse.Register(new VeinDescriptor("ore", "A", "Ore", "", 1101)), "dynamic skips prior fixed slot");

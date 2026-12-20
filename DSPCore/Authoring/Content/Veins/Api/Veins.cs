@@ -10,6 +10,9 @@ namespace DSPCore;
 /// </summary>
 public static class Veins
 {
+    /// <summary>在 Awake 预留固定槽位，供后续数据阶段注册。Reserves a fixed slot in Awake for registration during a later data phase.</summary>
+    public static void ReserveFixed(string ownerModGuid, string id, int veinId) => DspCore.Veins.ReserveFixed(ownerModGuid, id, veinId);
+
     /// <summary>
     /// 在数据加载阶段覆盖原版矿脉的矿石与采矿机颜色，同一类型以最后一次设置为准。
     /// Overrides a vanilla vein's rock and miner tint during data loading. The last call for each type wins.

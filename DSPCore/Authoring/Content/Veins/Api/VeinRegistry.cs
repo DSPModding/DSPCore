@@ -44,6 +44,36 @@ public sealed class VeinRegistry
     private readonly Dictionary<string, int> resolvedIds = new(StringComparer.Ordinal);
     private readonly Dictionary<int, VeinDescriptor> byResolvedId = new();
     private volatile int publishedTypeCount = VanillaVeinTypeCount;
+    private readonly Dictionary<string, int> reserved = new(StringComparer.Ordinal);
+    private readonly string?[] reservedOwners = new string?[MaxVeinId + 1];
+
+    /// <summary>在动态分配前预留固定编号，实际注册后才对查询可见。Reserves an ID before dynamic allocation and publishes it only on registration.</summary>
+    public void ReserveFixed(string ownerModGuid, string id, int veinId)
+    {
+        if (veinId is < VanillaVeinTypeCount or > MaxVeinId) throw new ArgumentOutOfRangeException(nameof(veinId));
+        if (string.IsNullOrWhiteSpace(ownerModGuid) || ownerModGuid.Contains(':') ||
+            !TryNormalizeKey(ownerModGuid, id, true, out string key)) throw new ArgumentException("Expected a vein key matching its owner.", nameof(id));
+        lock (sync)
+        {
+            if (resolvedIds.TryGetValue(key, out int existing) || reserved.TryGetValue(key, out existing))
+            {
+                if (existing != veinId) throw new InvalidOperationException($"Vein {key} already has ID {existing}.");
+                return;
+            }
+            CheckSlot(key, veinId);
+            reserved.Add(key, veinId);
+            reservedOwners[veinId] = key;
+        }
+    }
+
+    private void CheckSlot(string key, int id)
+    {
+        string? owner = reservedOwners[id];
+        if (byResolvedId.TryGetValue(id, out var other)) owner = MakeKey(other.OwnerModGuid, other.Id);
+        if (owner != null && owner != key) throw new InvalidOperationException(FormatFixedConflict(id, owner, key));
+    }
+
+    private bool Occupied(int id) => reservedOwners[id] != null || byResolvedId.ContainsKey(id);
 
     /// <summary>
     /// 注册或替换一个自定义矿脉声明，并返回分配的矿脉 ID（15..63）。
@@ -69,27 +99,21 @@ public sealed class VeinRegistry
             throw new ArgumentException("A qualified vein ID must match its owner and contain a local key.", nameof(descriptor));
         lock (sync)
         {
-            if (descriptor.FixedVeinId is int claimedId && byResolvedId.TryGetValue(claimedId, out var other))
-            {
-                string otherKey = MakeKey(other.OwnerModGuid, other.Id);
-                if (!string.Equals(otherKey, key, StringComparison.Ordinal))
-                    throw new InvalidOperationException(FormatFixedConflict(claimedId, otherKey, key));
-            }
-
-            // 已返回的编号可能已写入星球主题。后来的期望编号只从空槽中选择。
-            resolvedIds.TryGetValue(key, out int previous);
+            if (descriptor.FixedVeinId is int claimedId) CheckSlot(key, claimedId);
+            if (!resolvedIds.TryGetValue(key, out int previous)) reserved.TryGetValue(key, out previous);
             if (previous != 0 && descriptor.FixedVeinId is int requested && requested != previous)
                 throw new InvalidOperationException($"Vein {key} already has ID {previous}; cannot move it to {requested}.");
             int slot = descriptor.FixedVeinId ?? previous;
-            if (slot == 0 && descriptor.PreferredVeinId is int preferred && !byResolvedId.ContainsKey(preferred))
+            if (slot == 0 && descriptor.PreferredVeinId is int preferred && !Occupied(preferred))
                 slot = preferred;
             if (slot == 0)
             {
                 slot = VanillaVeinTypeCount;
-                while (slot <= MaxVeinId && byResolvedId.ContainsKey(slot)) slot++;
+                while (slot <= MaxVeinId && Occupied(slot)) slot++;
                 if (slot > MaxVeinId) throw new InvalidOperationException($"No available vein slot for {key}.");
             }
 
+            if (reserved.Remove(key)) reservedOwners[slot] = null;
             resolvedIds[key] = slot;
             byResolvedId[slot] = descriptor;
             publishedTypeCount = byResolvedId.Keys.Max() + 1;
@@ -187,6 +211,8 @@ public sealed class VeinRegistry
     {
         lock (sync)
         {
+            reserved.Clear();
+            Array.Clear(reservedOwners, 0, reservedOwners.Length);
             resolvedIds.Clear();
             byResolvedId.Clear();
             colorOverrides.Clear();

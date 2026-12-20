@@ -39,6 +39,8 @@ int fixedSlotId = mod.AddVein("sulfur", "Sulfur Vein", "", 1102, new Color32(240
 
 ## Boundaries
 
+Call `Veins.ReserveFixed("mod.b", "salt", 15)` in `Awake` and register veins in `Data`. Dynamic allocations then skip 15 even when another mod registers first. Identical reservations are idempotent and conflicts throw. Reservations occupy a slot until registration makes the vein visible. Published IDs stay stable so existing theme references keep their meaning.
+
 - Custom vein IDs use slots `15..63` (vanilla `1..14` remain intact).
 - Re-registering the same `(OwnerModGuid, Id)` replaces the descriptor but keeps the original ID. Later `PreferredVeinId` values are ignored, and a different `FixedVeinId` throws `InvalidOperationException`. If `Configure` changes the ID, DSPCore restores the allocated ID and reports the error.
 - `FixedVeinId` (or `AddVein(..., fixedVeinId: ...)`) is mandatory: a clash with any allocated vein throws `InvalidOperationException` immediately, naming both `ownerModGuid:id` owners; DSPCore never reassigns either side.
