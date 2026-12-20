@@ -5,6 +5,7 @@ namespace DSPCore;
 internal static class ProliferatorRuntime
 {
     private static double[,]? baseline;
+    private static int[]? preciseFuel;
 
     internal static void Initialize()
     {
@@ -58,13 +59,12 @@ internal static class ProliferatorRuntime
         var power = new int[length];
         var powerRatio = new double[length];
         const int denominator = Cargo.incFastDivisionDenominator;
+        var fuel = new int[length];
         for (var i = 0; i < length; i++)
         {
-            // Fuel consumption divides by the integer numerator with a literal denominator of 40.
-            // Quantize all three product representations to the same multiple of 1/40.
-            var steps = Round(values[(int)ProliferatorMetric.ExtraProduct, i] * denominator);
-            numerator[i] = denominator + steps;
-            inc[i] = steps * (1000 / denominator);
+            inc[i] = Round(values[(int)ProliferatorMetric.ExtraProduct, i] * 1000);
+            numerator[i] = denominator + Round(inc[i] * denominator / 1000.0);
+            if (inc[i] % (1000 / denominator) != 0) fuel[i] = 1000 + inc[i];
             incMilli[i] = inc[i] / 1000.0;
             acc[i] = Round(values[(int)ProliferatorMetric.SpeedUp, i] * 1000);
             accMilli[i] = acc[i] / 1000.0;
@@ -80,6 +80,7 @@ internal static class ProliferatorRuntime
         Array.Copy(accMilli, accMilliTarget, length);
         Array.Copy(power, powerTarget, length);
         Array.Copy(powerRatio, powerRatioTarget, length);
+        preciseFuel = fuel;
         Production.NotifyChanged();
         DspCore.Diagnostics.SetProliferatorIssues(activeIssues);
     }
@@ -119,5 +120,18 @@ internal static class ProliferatorRuntime
         if (snapped <= int.MinValue) return int.MinValue;
         return (int)Math.Round(snapped, MidpointRounding.AwayFromZero);
     }
-    internal static void ResetForTests() => baseline = null;
+    internal static long FuelCost(long demand, long generation, byte level)
+    {
+        int ratio = preciseFuel?[level] ?? 0;
+        if (ratio == 0) return demand * Cargo.incFastDivisionDenominator / (generation * Cargo.incFastDivisionNumerator[level]);
+        if (demand <= long.MaxValue / 1000 && generation <= long.MaxValue / ratio)
+            return demand * 1000 / (generation * ratio);
+        return (long)((decimal)demand * 1000 / ((decimal)generation * ratio));
+    }
+
+    internal static void ResetForTests()
+    {
+        baseline = null;
+        preciseFuel = null;
+    }
 }
