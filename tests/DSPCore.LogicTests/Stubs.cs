@@ -1073,7 +1073,7 @@ public struct LabComponent
     public static float[] matrixShaderStates = new float[10];
     public int[]? needs, matrixServed, matrixIncServed;
     public bool replicating;
-    public int id;
+    public int id, entityId;
     public int nextLabId;
 }
 

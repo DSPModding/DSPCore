@@ -29,6 +29,13 @@ public sealed class MatrixRegistration
     /// <summary>矩阵显示颜色（RGBA 打包值）。Matrix display color as packed RGBA.</summary>
     public uint ColorRgba { get; }
 
+    /// <summary>为自定义矩阵指定生产动画的着色状态。Specifies the production shader state of this custom matrix.</summary>
+    public MatrixRegistration SetShaderState(float value)
+    {
+        registry.SetShaderState(Index, ItemId, value);
+        return this;
+    }
+
     /// <summary>
     /// 声明该矩阵在科技元数据中按倍率等价于某个基础矩阵；多次调用可累加多个基础矩阵。
     /// Declares that this matrix counts as a base matrix at a ratio in tech metadata; call repeatedly to add more base matrices.

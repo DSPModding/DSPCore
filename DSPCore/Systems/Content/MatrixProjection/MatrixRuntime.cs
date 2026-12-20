@@ -87,19 +87,11 @@ internal static class MatrixRuntime
             LabComponent.matrixPoints = resizedPoints;
         }
 
-        float[]? shader = LabComponent.matrixShaderStates;
-        if (shader == null || shader.Length < count + 1)
-        {
-            var resized = new float[count + 1];
-            if (shader != null) Array.Copy(shader, resized, Math.Min(shader.Length, resized.Length));
-            LabComponent.matrixShaderStates = resized;
-            shader = resized;
-        }
-
-        for (int i = 7; i <= count; i++)
-        {
-            if (shader[i] == 0f) shader[i] = shader[MatrixRegistry.VanillaCount];
-        }
+        var source = LabComponent.matrixShaderStates;
+        var shader = new float[Math.Max(source?.Length ?? 0, count + 1)];
+        if (source != null) Array.Copy(source, shader, source.Length);
+        registry.ApplyShaderStates(shader, count);
+        LabComponent.matrixShaderStates = shader;
 
         ReconcileLabTechs();
         RefreshGeneratedPropertyOverrides();

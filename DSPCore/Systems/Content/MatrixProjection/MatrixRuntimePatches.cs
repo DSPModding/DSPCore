@@ -225,6 +225,18 @@ internal static class MatrixRuntimePatches
     private static IEnumerable<CodeInstruction> GameTickLabResearchModeTranspiler(IEnumerable<CodeInstruction> instructions)
     {
         var code = new List<CodeInstruction>(instructions);
+        var research = AccessTools.Method(typeof(LabComponent), nameof(LabComponent.InternalUpdateResearch));
+        int site = code.FindIndex(i => Equals(i.operand, research));
+        if (site < 8 || code.FindLastIndex(i => Equals(i.operand, research)) != site ||
+            !IsLoadLocal(code[site - 8], 30) || !IsLoadLocal(code[site - 6], 15))
+            throw new InvalidOperationException("Unexpected lab research arguments.");
+        var lab = code[site - 8];
+        code.InsertRange(site - 5, new[]
+        {
+            new CodeInstruction(OpCodes.Ldarg_0),
+            new CodeInstruction(lab.opcode, lab.operand),
+            new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(Matrices), nameof(Matrices.ResearchSpeed)))
+        });
         ReplaceMatrixDeltaSub(code, ShaderDeltaMethod, allowDirectSub: true);
         ReplaceMatrixDeltaSub(code, IndexOrDeltaMethod, allowDirectSub: false);
         return code;

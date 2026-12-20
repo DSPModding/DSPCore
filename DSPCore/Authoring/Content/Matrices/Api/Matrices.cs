@@ -1,3 +1,5 @@
+using System;
+
 namespace DSPCore;
 
 /// <summary>
@@ -13,6 +15,37 @@ public static class Matrices
     public const int MaxCount = MatrixRegistry.MaxCount;
 
     internal static readonly MatrixRegistry Registry = new MatrixRegistry();
+
+    private static volatile float[]? researchRates;
+
+    /// <summary>设置指定研究站模型的研究速度倍率，不改变矩阵生产速度。Sets the research speed factor for a lab model without changing matrix production.</summary>
+    public static void SetResearchSpeedMultiplier(int modelIndex, float multiplier)
+    {
+        if (modelIndex is < 1 or > 2047) throw new ArgumentOutOfRangeException(nameof(modelIndex));
+        if (!(multiplier > 0) || float.IsInfinity(multiplier)) throw new ArgumentOutOfRangeException(nameof(multiplier));
+        lock (Registry)
+        {
+            var rates = researchRates == null ? new float[2048] : (float[])researchRates.Clone();
+            if (rates[modelIndex] != 0 && rates[modelIndex] != multiplier)
+                throw new InvalidOperationException($"Research speed already declared for model {modelIndex}.");
+            rates[modelIndex] = multiplier;
+            researchRates = rates;
+        }
+    }
+
+    internal static float ResearchSpeed(float speed, FactorySystem system, ref LabComponent lab)
+    {
+        var rates = researchRates;
+        if (rates == null) return speed;
+        var entities = system.factory?.entityPool;
+        int id = lab.entityId;
+        if (entities == null || id <= 0 || id >= entities.Length || entities[id].id != id || entities[id].labId != lab.id) return speed;
+        int model = entities[id].modelIndex;
+        if ((uint)model >= (uint)rates.Length || rates[model] == 0) return speed;
+        // The game scales by 10000 and adds the result to an Int32 hash accumulator.
+        float scaled = speed * rates[model];
+        return scaled <= 100000f ? scaled : speed;
+    }
 
     internal static int Version => Registry.Version;
 
@@ -38,6 +71,7 @@ public static class Matrices
     /// <summary>清空自定义注册状态，仅供逻辑测试使用。Clears custom registrations for logic tests only.</summary>
     internal static void ResetForTests()
     {
+        researchRates = null;
         Registry.Reset();
         MatrixRuntime.ResetForTests();
     }

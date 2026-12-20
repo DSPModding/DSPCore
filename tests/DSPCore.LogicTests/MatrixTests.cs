@@ -81,7 +81,20 @@ internal static partial class Program
         MatrixCheck(Matrices.Registry.EffectCubeIndex(6278, 6001, 6) == 0, "effect cube index falls back to equivalent base slot");
         MatrixCheck(Matrices.Registry.EffectCubeIndex(6280, 6001, 6) == 0, "effect cube index clamps when no equivalent fits");
 
+        Reject<ArgumentOutOfRangeException>(() => bose.SetShaderState(float.NaN));
+        bose.SetShaderState(0.75f).SetShaderState(0.75f);
+        Reject<InvalidOperationException>(() => duplicate.SetShaderState(0.5f));
+        dissipate.SetShaderState(0f);
         MatrixLabStocks();
+        var factory = new FactorySystem { factory = new PlanetFactory { entityPool = [default, new() { id = 1, labId = 2, modelIndex = 1001 }] } };
+        var lab = new LabComponent { id = 2, entityId = 1 };
+        Reject<ArgumentOutOfRangeException>(() => Matrices.SetResearchSpeedMultiplier(2048, 2));
+        Reject<ArgumentOutOfRangeException>(() => Matrices.SetResearchSpeedMultiplier(1001, float.NaN));
+        Matrices.SetResearchSpeedMultiplier(1001, 1.5f);
+        Reject<InvalidOperationException>(() => Matrices.SetResearchSpeedMultiplier(1001, 2f));
+        Equal(6f, Matrices.ResearchSpeed(4f, factory, ref lab), "model scales research before stock limit");
+        lab.id = 3;
+        Equal(4f, Matrices.ResearchSpeed(4f, factory, ref lab), "stale lab id leaves speed unchanged");
 
         // 上限与非法输入。
         Matrices.Register("test.mod", 7001, 0xFFFFFFFFu);
@@ -111,11 +124,16 @@ internal static partial class Program
     {
         var ids = LabComponent.matrixIds;
         var points = LabComponent.matrixPoints;
-        var shader = (float[])LabComponent.matrixShaderStates.Clone();
+        var originalShader = LabComponent.matrixShaderStates;
+        var shader = (float[])originalShader.Clone();
         try
         {
             MatrixRuntime.EnsureInitialized();
+            False(ReferenceEquals(ids, LabComponent.matrixIds), "matrix projection owns its item table");
             Equal(9, LabComponent.matrixIds.Length, "lab slots");
+            Equal(0.75f, LabComponent.matrixShaderStates[7], "declared shader state");
+            Equal(0f, LabComponent.matrixShaderStates[8], "explicit zero state");
+            False(ReferenceEquals(originalShader, LabComponent.matrixShaderStates), "custom shader slots must not overwrite the original table");
             Equal(1, MatrixRuntime.ProductShaderSlot(6001), "vanilla product shader");
             Equal(9, MatrixRuntime.ProductShaderSlot(6280), "sparse product shader");
             Equal(0, MatrixRuntime.ProductShaderSlot(1001), "non-matrix product below base ID");

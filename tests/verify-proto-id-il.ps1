@@ -235,12 +235,10 @@ try {
     foreach ($class in 'UiCheckButton','UiCheckBox','UiCornerComboBox') {
         $bind = $plugin.GetType("DSPCore.$class").Methods | Where-Object Name -eq 'SetConfigEntry'
         $ops = ($bind.Body.Instructions | ForEach-Object ToString) -join "`n"
-        if ($class -ne 'UiCornerComboBox') {
-            Assert-IL "$class detaches before binding" $ops '::UnbindAll\(\).*stfld [^\n]+::_config\n.*add_SettingChanged'
-            $unbind = $plugin.GetType("DSPCore.$class").Methods | Where-Object Name -eq 'UnbindAll'
-            $ops = ($unbind.Body.Instructions | ForEach-Object ToString) -join "`n"
-            Assert-IL "$class clears the old delegate" $ops 'remove_SettingChanged.*ldnull\n[^\n]+stfld [^\n]+::_configChanged'
-        }
+        Assert-IL "$class detaches before binding" $ops '::UnbindAll\(\).*stfld [^\n]+::_config\n.*add_SettingChanged'
+        $unbind = $plugin.GetType("DSPCore.$class").Methods | Where-Object Name -eq 'UnbindAll'
+        $ops = ($unbind.Body.Instructions | ForEach-Object ToString) -join "`n"
+        Assert-IL "$class clears the old delegate" $ops 'remove_SettingChanged.*ldnull\n[^\n]+stfld [^\n]+::_configChanged'
         Assert-IL "$class unbinds the previous entry" $ops 'ldfld [^\n]+::_config\n.*remove_SettingChanged.*stfld [^\n]+::_config\n'
     }
     foreach ($spec in 'UiWindowManager UpdateAllWindows','MegaStructureUi Editor Receiver Starmap','LogisticsRuntime BeginShip ClampStepSpeed ResolveTripEnergy',
@@ -357,6 +355,7 @@ $simulation = @(
     'LabComponent InternalUpdateResearch MatrixRuntimePatches InternalUpdateResearchTranspiler ResearchSpeedLimit 1',
     'LabComponent UpdateOutputToNext MatrixRuntimePatches UpdateOutputToNextTranspiler TransferMatrixToNext 1',
     'LabComponent InternalUpdateAssemble MatrixRuntimePatches InternalUpdateAssembleTranspiler ProductShaderSlot 1',
+    'FactorySystem GameTickLabResearchMode MatrixRuntimePatches GameTickLabResearchModeTranspiler ResearchSpeed 1',
     'FactorySystem GameTickLabResearchMode MatrixRuntimePatches GameTickLabResearchModeTranspiler ShaderDelta 1',
     'FactorySystem GameTickLabResearchMode MatrixRuntimePatches GameTickLabResearchModeTranspiler MatrixIndexOrDelta 1',
     'GameHistoryData Import MatrixRuntimePatches HistoryImportTranspiler MatrixIndexOrDelta 1',

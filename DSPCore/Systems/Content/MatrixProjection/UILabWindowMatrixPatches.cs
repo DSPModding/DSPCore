@@ -19,6 +19,8 @@ internal static class UILabWindowMatrixPatches
     {
         internal int Version = -1;
         internal int Count = -1;
+        internal readonly UIButton?[] ChangedButtons = new UIButton?[MatrixRegistry.MaxCount];
+        internal readonly bool[] PreviousVisibility = new bool[MatrixRegistry.MaxCount];
         internal Action<int>? LateClickHandler;
         internal List<UIButton>? LateButtons;
     }
@@ -279,22 +281,27 @@ internal static class UILabWindowMatrixPatches
         int labId = window.labId;
         if (factorySystem == null || labId <= 0 || factorySystem.labPool == null || labId >= factorySystem.labPool.Length) return;
         bool matrixMode = factorySystem.labPool[labId].matrixMode;
-        int matrixCount = MatrixRuntime.Count;
-
-        for (int i = MatrixRegistry.VanillaCount; i < buttons.Length; i++)
+        var state = GetWindowState(window);
+        int end = Math.Min(buttons.Length, MatrixRuntime.Count);
+        for (int i = MatrixRegistry.VanillaCount; i < end; i++)
         {
             UIButton button = buttons[i];
             if (button == null) continue;
-            if (matrixMode)
+            if (!matrixMode)
             {
-                bool enabled = i < icons.Length && icons[i] != null && icons[i].enabled;
-                if (button.gameObject.activeSelf != enabled) button.gameObject.SetActive(enabled);
+                if (state.ChangedButtons[i] == button && button.gameObject.activeSelf != state.PreviousVisibility[i])
+                    button.gameObject.SetActive(state.PreviousVisibility[i]);
+                state.ChangedButtons[i] = null;
                 continue;
             }
-            if (i < matrixCount)
+            bool enabled = i < icons.Length && icons[i] != null && icons[i].enabled;
+            if (button.gameObject.activeSelf == enabled) continue;
+            if (state.ChangedButtons[i] != button)
             {
-                if (!button.gameObject.activeSelf) button.gameObject.SetActive(true);
+                state.ChangedButtons[i] = button;
+                state.PreviousVisibility[i] = button.gameObject.activeSelf;
             }
+            button.gameObject.SetActive(enabled);
         }
     }
 

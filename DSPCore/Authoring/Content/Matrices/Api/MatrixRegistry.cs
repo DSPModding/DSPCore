@@ -35,6 +35,27 @@ internal sealed class MatrixRegistry
 
     private readonly object syncRoot = new object();
     private volatile State state;
+    private readonly float?[] shaderStates = new float?[MaxCount];
+
+    internal void SetShaderState(int index, int itemId, float value)
+    {
+        if (float.IsNaN(value) || float.IsInfinity(value)) throw new ArgumentOutOfRangeException(nameof(value));
+        lock (syncRoot)
+        {
+            if (index < VanillaCount || GetItemId(index) != itemId) throw new InvalidOperationException("Expected an active custom matrix.");
+            if (shaderStates[index] == value) return;
+            if (shaderStates[index].HasValue) throw new InvalidOperationException($"Shader state already declared for matrix {itemId}.");
+            shaderStates[index] = value;
+            State current = state;
+            state = new State(current.ItemIds, current.Colors, current.IndexByItemId, current.Equivalents, current.Version + 1);
+        }
+    }
+
+    internal void ApplyShaderStates(float[] table, int count)
+    {
+        lock (syncRoot)
+            for (int i = VanillaCount; i < count; i++) table[i + 1] = shaderStates[i] ?? table[VanillaCount];
+    }
 
     internal MatrixRegistry()
     {
@@ -65,6 +86,7 @@ internal sealed class MatrixRegistry
     {
         lock (syncRoot)
         {
+            Array.Clear(shaderStates, 0, shaderStates.Length);
             state = CreateVanillaState(state.Version + 1);
         }
     }
