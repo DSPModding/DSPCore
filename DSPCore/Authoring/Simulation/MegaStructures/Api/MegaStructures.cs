@@ -34,6 +34,12 @@ public static class MegaStructures
             descriptor.LegacyTypeId.HasValue && Ordered.Any(d => d.LegacyTypeId == descriptor.LegacyTypeId) ||
             descriptor.ReceiverProducts == null || descriptor.ReceiverProducts.Any(p => p == null || p.ProductHeat <= 0 || (p.ItemId is <= 0 or >= 12000) && p.ResolveItemId == null))
             throw new ArgumentException("Invalid or duplicate structure key, legacy ID, limit or receiver product.", nameof(descriptor));
+        if (!ReferenceEquals(descriptor.RocketItemIds, Array.Empty<int>()) || !ReferenceEquals(descriptor.SailItemIds, Array.Empty<int>()))
+            descriptor = descriptor with
+            {
+                RocketItemIds = SnapshotAmmo(descriptor.RocketItemIds, nameof(descriptor.RocketItemIds)),
+                SailItemIds = SnapshotAmmo(descriptor.SailItemIds, nameof(descriptor.SailItemIds))
+            };
         MegaStructureSync.Initialize();
         Types.Add(descriptor.Key, descriptor);
         Ordered = Types.Values.OrderBy(x => x.Order).ThenBy(x => x.Key, StringComparer.Ordinal).ToArray();
@@ -150,6 +156,27 @@ public static class MegaStructures
     /// <summary>按球体、星球编号和实体编号选择弹射器物品。Selects ejector items by sphere, planet ID and entity ID.</summary>
     public static void RegisterEjectorAmmoOverride(string id, Func<DysonSphere, int, int, int> resolve, int priority = 0) =>
         MegaStructureRuntime.Ejectors.Register(id, resolve, priority);
+
+    private static IReadOnlyList<int> SnapshotAmmo(IReadOnlyList<int> items, string name)
+    {
+        if (items == null) throw new ArgumentException("An ammunition list cannot be null.", name);
+        int count = items.Count;
+        if (count is < 0 or > 6) throw new ArgumentException("A launcher accepts at most six ammunition IDs.", name);
+        if (count == 0) return Array.Empty<int>();
+        var snapshot = new int[count];
+        for (int i = 0; i < count; i++)
+        {
+            int item = items[i];
+            if (item is <= 0 or >= 12000 || Array.IndexOf(snapshot, item, 0, i) >= 0)
+                throw new ArgumentException("Ammunition IDs must be distinct and between 1 and 11999.", name);
+            snapshot[i] = item;
+        }
+        return Array.AsReadOnly(snapshot);
+    }
+
+    /// <summary>查询发射井首选弹药，不修改库存。Resolves the preferred silo ammunition without changing inventory.</summary>
+    public static int ResolveSiloAmmo(DysonSphere sphere, int planetId, int entityId, int currentItemId) =>
+        MegaStructureRuntime.Silos.Resolve(sphere ?? throw new ArgumentNullException(nameof(sphere)), entityId, currentItemId, planetId);
 
     /// <summary>查询弹射器弹药，规则均未命中时返回传入的当前物品，不修改库存。Resolves ejector ammunition without changing inventory, returning the current item if no rule matches.</summary>
     public static int ResolveEjectorAmmo(DysonSphere sphere, int planetId, int entityId, int currentItemId) =>

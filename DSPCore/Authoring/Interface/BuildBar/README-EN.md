@@ -1,12 +1,30 @@
 # BuildBar
 
-Inventory mods can call `InventoryDisplay.Register(ownerModGuid, count, owns)`. Extended rows show the total count and allow owned items, as does the item picker. Queries must be read-only. Consumption stays with the mod. The same owner may update callbacks. A second owner gets `false`.
+## Automatic placement by vanilla category
 
-Each provider returns a complete total. DSPCore accepts one provider at a time to avoid double counting the backpack. Registration survives save changes. Call `InventoryDisplay.Unregister(ownerModGuid)` on unload with the same GUID. It returns `true` on removal.
+Use your bound `mod` and an existing item before loading finishes. DSPCore finds free slots for you.
+
+```csharp
+mod.AddToBuildBar(category: 3, item: itemProto);
+```
+
+A null item, a category outside 1–9 or a late declaration returns `false`. A `true` result accepts the declaration. IDs may be assigned later. At placement time DSPCore skips IDs outside 1–11999 or absent from LDB and logs a warning.
+
+- Placement runs once after load callbacks finish and the vanilla table is ready. Within each category and mod, DSPCore sorts by final item ID and splits every ten items into a group, keeping the remainder together. Each ID appears once per category. Vanilla and explicit placements take priority. For duplicate declarations across mods, the first GUID in ordinal order wins.
+- Longer groups go first, with ties ordered by GUID. Each group takes the first contiguous space that fits, scanning slots 1–10 left to right from the bottom row up. On an empty bar, 5+2 share a row, 8+8 use two rows and 12+8 form rows of 10 and 8+2. Groups that cannot fit by row 64 are skipped with a warning.
+- Placement skips vanilla slots, explicit bindings including pending ones, existing player overrides including clears, and category 9 migration slots 2 and 3 on row 1. Locked items keep their positions. Unlocking, switching saves and reopening the menu leave the layout intact. Later player changes mask individual slots until the override is removed.
+
+## Inventory display
+
+Inventory mods can call `mod.RegisterInventoryDisplay(count, owns)`. Extended rows show the total count and allow owned items, as does the item picker. Queries must be read-only. Consumption stays with the mod. The same owner may update callbacks. A second owner gets `false`.
+
+Each provider returns a complete total. DSPCore accepts one provider at a time to avoid double counting the backpack. Registration survives save changes. Call `mod.UnregisterInventoryDisplay()` on unload. It returns `true` on removal.
 
 If `owns` throws, the item is treated as unowned. If `count` throws, the build bar uses the vanilla backpack count. Each callback logs at most one warning per registration. Queries continue so transient failures can recover.
 
-The BuildBar block lets a mod place an existing item on a quick build bar slot. It does not create items; it maps an existing `ItemProto` or item id to a `category`, `row`, and `index` slot, then projects those bindings to the game build menu.
+## Fixed slots
+
+The BuildBar block also lets a mod place an existing item on a quick build bar slot. It does not create items; it maps an existing `ItemProto` or item id to a `category`, `row`, and `index` slot, then projects those bindings to the game build menu.
 
 ## What This Block Gives You
 

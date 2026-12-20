@@ -23,6 +23,15 @@ public readonly record struct MegaStructurePowerLabels(
 /// <summary>按稳定键声明一种恒星巨构。Declares a stellar structure by stable key.</summary>
 public sealed record MegaStructureDescriptor(string Key, string OwnerModGuid, string DisplayNameKey)
 {
+    /// <summary>用局部键创建由 mod.RegisterMegaStructure 绑定的描述对象。Creates a local descriptor for mod.RegisterMegaStructure to bind.</summary>
+    public MegaStructureDescriptor(string key, string displayNameKey) : this(key, string.Empty, displayNameKey) { }
+
+    /// <summary>发射井可装入的有序火箭编号，最多六项。Ordered rocket IDs accepted by an empty silo, up to six.</summary>
+    public IReadOnlyList<int> RocketItemIds { get; init; } = Array.Empty<int>();
+
+    /// <summary>弹射器可装入的有序太阳帆编号，最多六项。Ordered sail IDs accepted by an empty ejector, up to six.</summary>
+    public IReadOnlyList<int> SailItemIds { get; init; } = Array.Empty<int>();
+
     /// <summary>旧存档类型号。Legacy type ID.</summary>
     public int? LegacyTypeId { get; init; }
 

@@ -6,6 +6,13 @@ namespace DSPCore;
 /// <summary>为扩展建造栏与物品选择器提供库存视图。Provides an inventory view for extra build rows and the item picker.</summary>
 public static class InventoryDisplay
 {
+    /// <summary>以当前模组身份登记库存查询。Registers inventory queries for the bound mod.</summary>
+    public static bool RegisterInventoryDisplay(this ModContext mod, Func<int, int> count, Func<int, bool> owns) =>
+        Register(mod.Guid, count, owns);
+
+    /// <summary>释放当前模组登记的库存查询。Removes inventory queries owned by the bound mod.</summary>
+    public static bool UnregisterInventoryDisplay(this ModContext mod) => Unregister(mod.Guid);
+
     private sealed class Provider(string owner, Func<int, int> count, Func<int, bool> owns)
     {
         internal readonly string Owner = owner;

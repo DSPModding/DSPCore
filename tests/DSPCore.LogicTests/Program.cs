@@ -19,6 +19,8 @@ internal static partial class Program
         Run("Grid and display registration", DisplayBoundaryTests);
         Run("Build bar deferred failures", BuildBarBoundaryTests.Run);
         Run("Key bind and build bar category 9", KeyBindBuildBarOrderTests);
+        Run("Grouped build bar layout", GroupedBuildBarTests);
+        Run("MegaStructures multi-ammo routing", MultiAmmoTests);
         Run("New game option reentry", NewGameBoundaryTests.Run);
         Run("Patch registration and retry", PatchBoundaryTests);
         Run("Audio overrides and recovery", AudioBankTests.Run);

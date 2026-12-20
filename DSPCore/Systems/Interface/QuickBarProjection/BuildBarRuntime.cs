@@ -128,6 +128,25 @@ internal static class BuildBarRuntime
         }
     }
 
+    internal static void CompleteLoading()
+    {
+        if (DspCore.BuildBar.CloseDeclarations()) Apply();
+    }
+
+    private static void PlaceGroups(ItemProto[,] protos)
+    {
+        var vanilla = new Dictionary<BuildBarSlot, int>();
+        for (var category = 1; category <= BuildBarRegistry.MaxExtendedCategory; category++)
+        for (var index = 1; index <= BuildBarRegistry.MaxButtonIndex; index++)
+        {
+            var slot = new BuildBarSlot(category, 1, index);
+            if (!IsInVanillaBounds(protos, category, index)) vanilla[slot] = 0;
+            else if (protos[category, index] is ItemProto item) vanilla[slot] = item.ID;
+            else if (IsCategory9MigrationSlot(slot)) vanilla[slot] = 0;
+        }
+        DspCore.BuildBar.PlaceGroups(vanilla);
+    }
+
     public static void Apply() => ApplyProjection(retryFailed: true);
 
     private static void ApplyProjection(bool retryFailed)
@@ -142,6 +161,7 @@ internal static class BuildBarRuntime
         if (StaticLoadedField?.GetValue(null) is false) return;
         if (retryFailed) DspCore.BuildBar.RetryFailedDeferredBindings();
         RestoreProjectedOverrides(protos);
+        if (DspCore.BuildBar.NeedsLayout) PlaceGroups(protos);
 
         var overrides = DspCore.BuildBar.GetPlayerOverrides();
         var activeCategory9Index = GetCategory9ActiveIndex();

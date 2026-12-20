@@ -289,37 +289,118 @@ internal static class MegaStructureRuntime
     internal sealed class AmmoRoute
     {
         private (string Id, int Priority, Func<DysonSphere, int, int, int> Resolve)[] rules = Array.Empty<(string, int, Func<DysonSphere, int, int, int>)>();
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<(int Planet, int Entity), (int Original, int Applied)> overrides = new();
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<(int Planet, int Entity), Launcher> overrides = new();
         private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> reported = new(StringComparer.Ordinal);
         internal bool Active => rules.Length != 0 || MegaStructures.Ordered.Length > 1;
 
         internal void Clear()
         {
+            foreach (var pair in overrides) pair.Value.Withdraw();
             overrides.Clear();
             reported.Clear();
         }
 
-        internal void Forget(int planet, int entity) => overrides.TryRemove((planet, entity), out _);
-
-        // 只恢复本路由亲自改写的弹药，第三方后来接管时立即放弃旧记录。
-        internal int Select(DysonSphere sphere, int planet, int entity, int currentItem, int count)
+        internal void Forget(int planet, int entity)
         {
-            int requested = Resolve(sphere, entity, 0, planet);
-            var key = (planet, entity);
-            var owned = overrides.TryGetValue(key, out var previous);
-            if (owned && previous.Applied != currentItem)
+            if (overrides.TryRemove((planet, entity), out var launcher)) launcher.Withdraw();
+        }
+
+        internal sealed class Launcher
+        {
+            internal int Original, Applied, Star;
+            internal IReadOnlyList<int>? Candidates;
+            private int[]? needs;
+            private int[]? written;
+
+            internal void Withdraw()
             {
-                overrides.TryRemove(key, out _);
-                owned = false;
+                if (needs == null || written == null) return;
+                for (int i = 1; i < written.Length && i < needs.Length; i++)
+                {
+                    if (written[i] != 0 && needs[i] == written[i]) needs[i] = 0;
+                    written[i] = 0;
+                }
+                needs = null;
+            }
+
+            internal void Publish(int[]? slots, int bullet, int count)
+            {
+                if (count != 0 || slots == null || slots.Length < 2 || slots[0] != Applied || bullet != Applied || Candidates == null) return;
+                needs = slots;
+                written ??= new int[6];
+                int slot = 1;
+                for (int i = 0; i < Candidates.Count; i++)
+                {
+                    int id = Candidates[i];
+                    if (id == bullet) continue;
+                    while (slot < slots.Length && slot < written.Length && slots[slot] != 0) slot++;
+                    if (slot >= slots.Length || slot >= written.Length) break;
+                    written[slot] = slots[slot] = id;
+                    slot++;
+                }
+            }
+
+            internal bool Owns(int[] slots, int bullet) => needs == slots && bullet == Applied && slots[0] == Applied;
+
+            internal void Accept(int[] slots, ref int bullet, int item)
+            {
+                if (written == null) return;
+                if (item != bullet)
+                {
+                    int slot = Array.IndexOf(written, item);
+                    if (slot <= 0 || slots[slot] != item) return;
+                    Applied = bullet = slots[0] = item;
+                }
+                Withdraw();
+            }
+        }
+
+        // Called under the vanilla entity mutex before both the needs and bullet checks.
+        internal int PrepareInsert(int planet, int entity, int[] needs, ref int bullet, int count, int item, int amount)
+        {
+            if (count != 0 || amount <= 0 || item <= 0 || !overrides.TryGetValue((planet, entity), out var launcher) ||
+                !launcher.Owns(needs, bullet)) return needs[0];
+            var type = At(launcher.Star);
+            if (!ReferenceEquals(launcher.Candidates, this == Silos ? type.RocketItemIds : type.SailItemIds)) return 0;
+            launcher.Accept(needs, ref bullet, item);
+            return needs[0];
+        }
+
+        internal int Select(DysonSphere sphere, int planet, int entity, int currentItem, int count) =>
+            Select(sphere, planet, entity, currentItem, count, out _);
+
+        internal int Select(DysonSphere sphere, int planet, int entity, int currentItem, int count, out Launcher? offer)
+        {
+            offer = null;
+            int requested = Request(sphere, entity, currentItem, planet, out var candidates);
+            var key = (planet, entity);
+            if (overrides.TryGetValue(key, out var previous))
+            {
+                previous.Withdraw();
+                if (previous.Applied != currentItem)
+                {
+                    overrides.TryRemove(key, out _);
+                    previous = null;
+                }
             }
             if (requested == 0)
             {
-                if (!owned) return currentItem;
+                if (previous == null) return currentItem;
                 if (count == 0) overrides.TryRemove(key, out _);
                 return previous.Original;
             }
-            if (count == 0 && requested != currentItem)
-                overrides[key] = (owned ? previous.Original : currentItem, requested);
+            // InternalUpdate can consume the last loaded item before the postfix publishes demand.
+            if (count == 0 && requested != currentItem || candidates != null && (count == 0 || requested == currentItem))
+            {
+                if (previous == null) overrides[key] = previous = new Launcher { Original = currentItem };
+                previous.Applied = requested;
+                previous.Candidates = candidates;
+                if (candidates != null)
+                {
+                    previous.Star = sphere.starData.index;
+                    offer = previous;
+                }
+            }
             return requested;
         }
 
@@ -331,6 +412,13 @@ internal static class MegaStructureRuntime
         }
         internal int Resolve(DysonSphere sphere, int entity, int fallback, int planetId = 0)
         {
+            int requested = Request(sphere, entity, fallback, planetId, out _);
+            return requested == 0 ? fallback : requested;
+        }
+
+        private int Request(DysonSphere sphere, int entity, int currentItem, int planetId, out IReadOnlyList<int>? candidates)
+        {
+            candidates = null;
             foreach (var rule in rules)
             {
                 try
@@ -344,17 +432,22 @@ internal static class MegaStructureRuntime
                 }
             }
             var type = At(sphere.starData.index);
-            if (type == MegaStructures.Vanilla) return fallback;
+            if (ReferenceEquals(type, MegaStructures.Vanilla)) return 0;
             try
             {
                 int requested = (this == Silos ? type.ResolveRocketItemId : type.ResolveSailItemId)?.Invoke() ?? 0;
-                return requested is > 0 and < 12000 ? requested : fallback;
+                if (requested is > 0 and < 12000) return requested;
             }
             catch (Exception ex)
             {
                 if (reported.TryAdd(type.Key, 0)) DspCore.Errors.ReportException(type.OwnerModGuid, ex);
-                return fallback;
             }
+            var items = this == Silos ? type.RocketItemIds : type.SailItemIds;
+            if (items.Count == 0) return 0;
+            if (items.Count > 1) candidates = items;
+            for (int i = 0; i < items.Count; i++)
+                if (items[i] == currentItem) return currentItem;
+            return items[0];
         }
     }
 }

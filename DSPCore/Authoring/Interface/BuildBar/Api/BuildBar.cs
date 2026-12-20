@@ -9,6 +9,13 @@ namespace DSPCore;
 public static class BuildBar
 {
     /// <summary>
+    /// 按原版分类（1–9）声明已有物品，加载结束时按模组分组排布。
+    /// Declares an existing item in vanilla category 1–9 for grouped placement at the end of loading.
+    /// </summary>
+    public static bool AddToBuildBar(this ModContext mod, int category, ItemProto item) =>
+        mod != null && DspCore.BuildBar.DeclareItem(mod.Guid, category, item);
+
+    /// <summary>
     /// 兼容旧按钮入口；建造栏绑定现在通过原版建造栏交互完成。
     /// Compatibility entry for old buttons; build bar binding now uses vanilla build bar interactions.
     /// </summary>

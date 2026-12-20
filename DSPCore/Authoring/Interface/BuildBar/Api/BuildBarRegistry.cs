@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace DSPCore;
 
 /// <summary>
-/// 管理建造栏按钮绑定，只负责把物品绑定到指定 category/row/index 槽位。
-/// Manages build bar button bindings and only maps items to category/row/index slots.
+/// 管理按分类排布的物品、固定槽位绑定和玩家覆盖。
+/// Manages grouped items, fixed build bar bindings and player overrides.
 /// </summary>
 public sealed class BuildBarRegistry
 {
@@ -23,6 +24,93 @@ public sealed class BuildBarRegistry
     private int cachedMaxRow = 1;
     private int version;
     private bool materializingDeferredBindings;
+
+    private List<(string Owner, int Category, ItemProto Item)>? declarations = new();
+    private bool declarationsClosed;
+    private const int GroupWidth = 10;
+
+    internal bool DeclareItem(string owner, int category, ItemProto item)
+    {
+        if (declarationsClosed || declarations == null || item == null || category < 1 || category > MaxExtendedCategory)
+            return false;
+        declarations.Add((owner, category, item));
+        return true;
+    }
+
+    internal bool CloseDeclarations()
+    {
+        if (declarationsClosed) return false;
+        declarationsClosed = true;
+        if (declarations?.Count == 0) declarations = null;
+        return NeedsLayout;
+    }
+
+    internal bool NeedsLayout => declarationsClosed && declarations != null;
+
+    internal void PlaceGroups(Dictionary<BuildBarSlot, int> vanilla)
+    {
+        if (!NeedsLayout || materializingDeferredBindings) return;
+        var pending = declarations!;
+        declarations = null;
+        MaterializeDeferredBindings();
+        var occupied = new bool[MaxExtendedCategory + 1, MaxProjectedRow + 1, GroupWidth + 1];
+        foreach (var slot in vanilla.Keys.Concat(bindings.Keys).Concat(playerOverrides.Keys).Concat(deferredBindings.Select(x => x.Slot)))
+        {
+            if (slot.Category <= MaxExtendedCategory && slot.Index <= GroupWidth)
+                occupied[slot.Category, slot.Row, slot.Index] = true;
+        }
+        var placed = new HashSet<(int Category, int Id)>();
+        foreach (var pair in vanilla.Concat(bindings)) placed.Add((pair.Key.Category, pair.Value));
+
+        var groups = new List<(int Category, string Owner, List<int> Items)>();
+        foreach (var author in pending.GroupBy(x => (x.Category, x.Owner)).OrderBy(x => x.Key.Owner, StringComparer.Ordinal))
+        {
+            var (category, owner) = author.Key;
+            var items = new List<int>(GroupWidth);
+            foreach (var id in author.Select(x => x.Item.ID).OrderBy(id => id))
+            {
+                if (id <= 0 || id >= 12000 || LDB.items.Select(id) == null)
+                {
+                    DspCore.Logger?.LogWarning($"Build bar item {id} from {owner} is missing in category {category}.");
+                    continue;
+                }
+                if (!placed.Add((category, id))) continue;
+                if (items.Count == GroupWidth) items = new List<int>(GroupWidth);
+                if (items.Count == 0) groups.Add((category, owner, items));
+                items.Add(id);
+            }
+        }
+
+        // Stable sorting keeps full groups in ID order and resolves ties by owner.
+        var before = bindings.Count;
+        foreach (var group in groups.OrderByDescending(x => x.Items.Count))
+        {
+            if (!TryPlaceGroup(group.Category, group.Items, occupied))
+                DspCore.Logger?.LogWarning($"No contiguous build bar space for {group.Owner} in category {group.Category} ({group.Items.Count} items).");
+        }
+        if (bindings.Count != before) InvalidateCache();
+    }
+
+    private bool TryPlaceGroup(int category, List<int> items, bool[,,] occupied)
+    {
+        for (var row = 1; row <= MaxProjectedRow; row++)
+        {
+            var length = 0;
+            for (var index = 1; index <= GroupWidth; index++)
+            {
+                length = occupied[category, row, index] ? 0 : length + 1;
+                if (length != items.Count) continue;
+                for (var i = 0; i < length; i++)
+                {
+                    var slot = new BuildBarSlot(category, row, index - length + 1 + i);
+                    occupied[category, row, slot.Index] = true;
+                    bindings.Add(slot, items[i]);
+                }
+                return true;
+            }
+        }
+        return false;
+    }
 
     internal bool HasPlayerOverrides => playerOverrides.Count != 0;
 

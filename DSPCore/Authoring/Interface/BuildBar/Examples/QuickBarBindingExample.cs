@@ -21,6 +21,10 @@ namespace ExampleMod;
 // - Use SetBuildBarWithResult / BindQuickBarWithResult when you need conflict details.
 public static class QuickBarBindingExample
 {
+    // 加载完成前按分类声明。Declare the category before loading finishes.
+    public static bool RegisterGrouped(ModContext mod, ItemProto item) =>
+        mod.AddToBuildBar(category: 3, item: item);
+
     public static void Register(ItemProto myItemProto)
     {
         // 首选写法：刚创建 ItemProto 后，直接把它绑定到快捷建造栏。

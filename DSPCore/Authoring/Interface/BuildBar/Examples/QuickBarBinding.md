@@ -5,7 +5,8 @@
 ## 适用时机
 
 - 你的功能已经创建或拿到了 `ItemProto`。
-- 只需要声明物品在建造栏的 `tab`、`row`、`index` 位置。
+- 仅需选择原版分类时，在加载结束前调用 `mod.AddToBuildBar(category: 3, item: itemProto)`。同分类同模组每 10 件拆组，余数连续，加载完成后不因解锁重排。
+- 需要固定位置时，另选 `ItemProto.SetBuildBar(...)` 指定分类、行和列。
 
 ## 关键参数
 
@@ -15,7 +16,7 @@
 - `itemId` 或 `ItemProto`：要绑定的物品。
 - `conflictPolicy`：遇到已有作者默认绑定时的策略；默认保留已有绑定，只有传 `BuildBarConflictPolicy.ReplaceExisting` 才覆盖。
 
-玩家覆盖接口使用同一套 `tab`、`row`、`index` 槽位模型。DSPCore 自带的“建造栏绑定”编辑器会写入这层覆盖；`itemId = 0` 表示玩家显式清空该槽位；`ClearPlayerOverride(...)` 才会删除覆盖，让槽位回到作者默认绑定。
+玩家覆盖接口使用同一套 `tab`、`row`、`index` 槽位模型。原版建造栏的重绑交互会写入这层覆盖；`itemId = 0` 表示玩家显式清空该槽位；`ClearPlayerOverride(...)` 才会删除覆盖，让槽位回到作者默认绑定。
 
 ## 运行时前提
 
@@ -26,8 +27,8 @@
 ## 常见误用
 
 - 不要把 Proto 创建逻辑放进 BuildBar。
-- 调用方已经持有 `ItemProto` 时，优先使用 `ItemProto.SetBuildBar(...)`。
+- 指定固定位置且调用方已经持有 `ItemProto` 时，优先使用 `ItemProto.SetBuildBar(...)`。
 - 不要假定 bool 入口会覆盖已有作者默认绑定；需要知道占用情况时使用 `SetBuildBarWithResult(...)` 或 `BindQuickBarWithResult(...)`。
-- 不要把 `SetPlayerOverride(...)` 当作作者默认布局；它用于玩家从 DSPCore 编辑器或其他 UI 重绑槽位后的覆盖数据。
+- 不要把 `SetPlayerOverride(...)` 当作作者默认布局；它用于玩家从原版建造栏或其他 UI 重绑槽位后的覆盖数据。
 
 代码示例见 `QuickBarBindingExample.cs`。
