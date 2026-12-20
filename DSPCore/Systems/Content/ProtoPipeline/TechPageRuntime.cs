@@ -10,6 +10,9 @@ internal static class TechPageRuntime
     private static readonly Dictionary<TechProto, Func<GameHistoryData, bool>> PrerequisiteOverrides = new();
     private static readonly Dictionary<TechProto, List<Action<UITechNode>>> NodeRefreshByTech = new();
     private static readonly List<Action<UITechNode>> GlobalNodeRefresh = new();
+    internal static readonly Func<GameHistoryData, bool> NoRequirement = _ => true;
+    private static readonly List<Action<UITechNode, TechNodeUpdate>> Updates = new();
+    private static readonly List<Action<int, int, bool>> Unlocks = new();
     private static byte[] byId = Array.Empty<byte>();
     private static Action? installVisibility;
     private static Action? installPrerequisite;
@@ -85,6 +88,8 @@ internal static class TechPageRuntime
         PrerequisiteOverrides.Clear();
         NodeRefreshByTech.Clear();
         GlobalNodeRefresh.Clear();
+        Updates.Clear();
+        Unlocks.Clear();
         byId = Array.Empty<byte>();
         installVisibility = null;
         installPrerequisite = null;
@@ -106,6 +111,10 @@ internal static class TechPageRuntime
 
     internal static bool HasPrerequisiteOverride(TechProto? tech) =>
         tech != null && GameMain.history != null && PrerequisiteOverrides.ContainsKey(tech);
+
+    internal static bool RequiresCheck(TechProto? tech, bool vanilla) =>
+        tech != null && GameMain.history != null && PrerequisiteOverrides.TryGetValue(tech, out var check)
+            ? !ReferenceEquals(check, NoRequirement) : vanilla;
 
     internal static bool TryGetPrerequisiteSuffice(TechProto? tech, out bool suffices)
     {
@@ -129,7 +138,7 @@ internal static class TechPageRuntime
 
     internal static void OnFirstNodeRefresh(Action install)
     {
-        if (NodeRefreshByTech.Count == 0 && GlobalNodeRefresh.Count == 0) installNodeRefresh = install;
+        if (NodeRefreshByTech.Count == 0 && GlobalNodeRefresh.Count == 0 && Updates.Count == 0 && Unlocks.Count == 0) installNodeRefresh = install;
         else install();
     }
 
@@ -150,6 +159,38 @@ internal static class TechPageRuntime
         installNodeRefresh?.Invoke();
         installNodeRefresh = null;
         GlobalNodeRefresh.Add(callback);
+    }
+
+    internal static void RegisterUpdate(Action<UITechNode, TechNodeUpdate> callback)
+    {
+        installNodeRefresh?.Invoke();
+        installNodeRefresh = null;
+        Updates.Add(callback);
+    }
+
+    internal static void RegisterUnlock(Action<int, int, bool> callback)
+    {
+        installNodeRefresh?.Invoke();
+        installNodeRefresh = null;
+        Unlocks.Add(callback);
+    }
+
+    internal static void NotifyUpdate(UITechNode node, TechNodeUpdate phase)
+    {
+        for (int i = 0, count = Updates.Count; i < count; i++)
+        {
+            try { Updates[i](node, phase); }
+            catch (Exception ex) { DspCore.Errors.ReportException("DSPCore.TechPageRuntime", ex); }
+        }
+    }
+
+    internal static void NotifyUnlock(int techId, int level, bool direct)
+    {
+        for (int i = 0, count = Unlocks.Count; i < count; i++)
+        {
+            try { Unlocks[i](techId, level, direct); }
+            catch (Exception ex) { DspCore.Errors.ReportException("DSPCore.TechPageRuntime", ex); }
+        }
     }
 
     internal static void NotifyNodeRefresh(UITechNode? node)

@@ -43,6 +43,10 @@ The active page checks visibility every frame. Keep the callback cheap and avoid
 
 ## Prerequisite Overrides And Node UI Decoration
 
+`tech.WithoutPrerequisite()` disables the extra node check, including the production requirement on 2701–2706. The last call to this method or `PrerequisiteWhen` wins. Both hide the vanilla production panel and leave tech dependencies intact.
+
+`Techs.OnNodeUpdate((node, step) => ...)` receives `Info`, `Layout` or `Connections` after each respective update. `Techs.OnUnlocked((id, level, direct) => ...)` follows game history notifications even with the tree closed. Callbacks run in registration order, skip over failures and defer new subscriptions until the next notification.
+
 - `tech.PrerequisiteWhen(history => ...)`: return `false` to mark the requirement as unmet for the node’s research and metadata purchase buttons. Custom techs do not show the vanilla metadata production panel. This check affects the node UI only.
 - `tech.OnNodeRefresh(node => ...)` and `Techs.OnNodeRefresh(node => ...)`: lazily hooks `UITechNode.UpdateInfoDynamic`, `UITechTree.OnPageChanged`, and `UITechTree.OnTechUnlocked` so mods can decorate tech tree nodes without writing Harmony patches.
 

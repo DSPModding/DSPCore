@@ -84,10 +84,23 @@ internal static class TechVisibilityPatch
 
 internal static class TechPrerequisitePatch
 {
-    // 仅扩展按钮判定。缩放时的原版条件面板按科技等级索引元数据数组，只适用于 2701..2706。
+    // 缩放面板按等级索引原版产量数组。自定义判定只接管按钮，绝不引导它访问这组数组。
+    [HarmonyPrefix, HarmonyPatch(typeof(UITechNode), "SetTechPrerequisite")]
+    internal static void FilterMetadataText(ref TechProto? __0)
+    {
+        if (TechPageRuntime.HasPrerequisiteOverride(__0)) __0 = null;
+    }
+
+    [HarmonyTranspiler, HarmonyPatch(typeof(UITechNode), "UpdateLayoutDynamic")]
+    private static IEnumerable<CodeInstruction> FilterLayout(IEnumerable<CodeInstruction> instructions) =>
+        RewriteRequirement(instructions, nameof(FilterMetadataPanel));
+
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(UITechNode), nameof(UITechNode.UpdateInfoDynamic))]
-    private static IEnumerable<CodeInstruction> IncludeCustomRequirement(IEnumerable<CodeInstruction> instructions)
+    private static IEnumerable<CodeInstruction> IncludeCustomRequirement(IEnumerable<CodeInstruction> instructions) =>
+        RewriteRequirement(instructions, nameof(HasRequirement));
+
+    private static IEnumerable<CodeInstruction> RewriteRequirement(IEnumerable<CodeInstruction> instructions, string filter)
     {
         var has = AccessTools.Method(typeof(UITechNode), "HasPrerequisite");
         int matched = 0;
@@ -97,13 +110,16 @@ internal static class TechPrerequisitePatch
             if ((instruction.opcode != OpCodes.Call && instruction.opcode != OpCodes.Callvirt) || !Equals(instruction.operand, has)) continue;
             matched++;
             yield return new CodeInstruction(OpCodes.Ldarg_0);
-            yield return new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(TechPrerequisitePatch), nameof(HasRequirement)));
+            yield return new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(TechPrerequisitePatch), filter));
         }
         if (matched != 1) throw new InvalidOperationException($"HasPrerequisite matched {matched}, expected 1.");
     }
 
     internal static bool HasRequirement(bool vanilla, UITechNode node) =>
-        vanilla || TechPageRuntime.HasPrerequisiteOverride(node.techProto);
+        TechPageRuntime.RequiresCheck(node.techProto, vanilla);
+
+    internal static bool FilterMetadataPanel(bool vanilla, UITechNode node) =>
+        vanilla && !TechPageRuntime.HasPrerequisiteOverride(node.techProto);
 
     [HarmonyPrefix]
     [HarmonyPatch(typeof(UITechNode), "DeterminePrerequisiteSuffice")]
@@ -121,6 +137,18 @@ internal static class TechPrerequisitePatch
 
 internal static class TechNodeRefreshPatch
 {
+    [HarmonyPostfix, HarmonyPatch(typeof(UITechNode), "UpdateInfoComplete")]
+    private static void Info(UITechNode __instance) => TechPageRuntime.NotifyUpdate(__instance, TechNodeUpdate.Info);
+
+    [HarmonyPostfix, HarmonyPatch(typeof(UITechNode), "UpdateLayoutDynamic")]
+    private static void Layout(UITechNode __instance) => TechPageRuntime.NotifyUpdate(__instance, TechNodeUpdate.Layout);
+
+    [HarmonyPostfix, HarmonyPatch(typeof(UITechNode), "UpdateConnDynamic")]
+    private static void Connections(UITechNode __instance) => TechPageRuntime.NotifyUpdate(__instance, TechNodeUpdate.Connections);
+
+    [HarmonyPostfix, HarmonyPatch(typeof(GameHistoryData), "NotifyTechUnlock")]
+    private static void Unlocked(int __0, int __1, bool __2) => TechPageRuntime.NotifyUnlock(__0, __1, __2);
+
     [HarmonyPostfix]
     [HarmonyPatch(typeof(UITechNode), nameof(UITechNode.UpdateInfoDynamic))]
     private static void OnNodeUpdated(UITechNode __instance)

@@ -43,6 +43,10 @@ techProto
 
 ## 前置条件覆盖与节点 UI 装饰
 
+`tech.WithoutPrerequisite()` 关闭额外的节点条件，包括 2701–2706 的原版产量门槛。它和 `PrerequisiteWhen` 以后一次调用为准，两者都隐藏原产量面板，保留前置科技关系。
+
+`Techs.OnNodeUpdate((node, step) => ...)` 在完整信息、布局和连线更新后分别收到 `Info`、`Layout`、`Connections`。`Techs.OnUnlocked((id, level, direct) => ...)` 跟随游戏历史的解锁通知，无需打开科技树。回调按登记顺序执行，单个回调抛错后继续通知，执行期间新加的回调从下次开始生效。
+
 - `tech.PrerequisiteWhen(history => ...)`：返回 `false` 时，科技节点的研究和元数据购买按钮按前置条件未满足处理。自定义科技沿用原版布局，不显示原版专属的元数据产量面板。该条件只作用于节点 UI。
 - `tech.OnNodeRefresh(node => ...)` 与 `Techs.OnNodeRefresh(node => ...)`：在 `UITechNode.UpdateInfoDynamic`、切换科技页和解锁科技后回调，方便模组装饰图标/文本/颜色而无需手写 Harmony 补丁（同样懒安装）。
 

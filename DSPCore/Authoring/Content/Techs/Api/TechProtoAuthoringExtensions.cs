@@ -45,6 +45,17 @@ public static class TechProtoAuthoringExtensions
     }
 
     /// <summary>
+    /// 关闭节点的额外前置判定和元数据面板，保留前置科技关系。
+    /// Disables the extra node requirement and metadata panel without changing prerequisite techs.
+    /// </summary>
+    public static TechProto WithoutPrerequisite(this TechProto tech)
+    {
+        if (tech == null) throw new ArgumentNullException(nameof(tech));
+        TechPageRuntime.SetPrerequisiteOverride(tech, TechPageRuntime.NoRequirement);
+        return tech;
+    }
+
+    /// <summary>
     /// 注册该科技节点在科技树刷新或解锁事件后的 UI 装饰回调。
     /// Registers a UI decoration callback invoked whenever this tech node refreshes or the tech tree updates.
     /// </summary>

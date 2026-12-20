@@ -123,6 +123,27 @@ internal static partial class Program
 
         node.techProto.PrerequisiteWhen(_ => false);
         True(TechPrerequisitePatch.HasRequirement(false, node), "unmet requirement must not skip the check");
+        var vanilla = new UITechNode { techProto = new TechProto { ID = 2701 } };
+        vanilla.techProto.PrerequisiteWhen(_ => true);
+        False(TechPrerequisitePatch.FilterMetadataPanel(true, vanilla), "replaced vanilla prerequisite hides production panel");
+        TechProto? text = vanilla.techProto;
+        TechPrerequisitePatch.FilterMetadataText(ref text);
+        True(text == null, "use native clear-text branch");
+        vanilla.techProto.WithoutPrerequisite();
+        False(TechPrerequisitePatch.HasRequirement(true, vanilla), "disable vanilla check");
+        vanilla.techProto.PrerequisiteWhen(_ => false);
+        True(TechPrerequisitePatch.HasRequirement(true, vanilla), "later predicate re-enables check");
+        var untouched = new UITechNode { techProto = new TechProto { ID = 2706 } };
+        True(TechPrerequisitePatch.FilterMetadataPanel(true, untouched), "vanilla sibling retains metadata");
+        int updates = 0, unlocks = 0;
+        Techs.OnNodeUpdate((_, _) => throw new InvalidOperationException());
+        Techs.OnNodeUpdate((n, step) => { if (n == vanilla && step == TechNodeUpdate.Layout) updates++; });
+        Techs.OnUnlocked((_, _, _) => Techs.OnUnlocked((_, _, _) => unlocks += 100));
+        Techs.OnUnlocked((id, level, direct) => { if (id == 2701 && level == 1 && direct) unlocks++; });
+        TechPageRuntime.NotifyUpdate(vanilla, TechNodeUpdate.Layout);
+        TechPageRuntime.NotifyUnlock(2701, 1, true);
+        Equal(1, updates, "throwing decorator does not block next mod");
+        Equal(1, unlocks, "reentrant registration waits for next unlock");
         int hits = 0;
         node.techProto.OnNodeRefresh(_ => Techs.OnNodeRefresh(_ => hits++));
         TechPageRuntime.NotifyNodeRefresh(node);

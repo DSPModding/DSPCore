@@ -2,12 +2,31 @@ using System;
 
 namespace DSPCore;
 
+/// <summary>科技节点完成的更新步骤。The completed tech node update step.</summary>
+public enum TechNodeUpdate
+{
+    /// <summary>完整信息。Full information.</summary>
+    Info,
+    /// <summary>动态布局。Dynamic layout.</summary>
+    Layout,
+    /// <summary>动态连线。Dynamic connections.</summary>
+    Connections
+}
+
 /// <summary>
 /// 科技原型注册入口。
 /// Author-facing tech proto registration entry point.
 /// </summary>
 public static class Techs
 {
+    /// <summary>节点信息、布局或连线更新后调用。Runs after node information, layout or connections update.</summary>
+    public static void OnNodeUpdate(Action<UITechNode, TechNodeUpdate> callback) =>
+        TechPageRuntime.RegisterUpdate(callback ?? throw new ArgumentNullException(nameof(callback)));
+
+    /// <summary>科技解锁通知后接收科技编号、等级及是否直接解锁。Receives the tech ID, level and direct unlock flag after the game reports an unlock.</summary>
+    public static void OnUnlocked(Action<int, int, bool> callback) =>
+        TechPageRuntime.RegisterUnlock(callback ?? throw new ArgumentNullException(nameof(callback)));
+
     /// <summary>
     /// 注册一个科技原型并返回原对象。
     /// Registers a tech proto and returns the same object.
