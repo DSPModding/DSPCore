@@ -6,7 +6,7 @@ Each star has one structure type. DSPCore supplies selection, validation, receiv
 
 In `Awake`, call `MegaStructures.Register(new MegaStructureDescriptor("example.mod:hub", "example.mod", "hub.name"))`. `DspCore.Bind(this).RegisterMegaStructure` qualifies local keys with the mod GUID. The editor translates the name and `DescriptionKey`, prefers `IconPath` over the item `IconId`, and sorts by `Order` and stable key.
 
-The vanilla key is `dsp:dyson_sphere` with legacy ID 0. Duplicate keys and duplicate non-null `LegacyTypeId` values throw. Once the galaxy exists, pass an array decoded by your legacy save reader to `ImportLegacyTypes`. It uses zero-based `star.index`, skips unknown numbers and ignores entries outside the galaxy. The owning mod decodes its old file format.
+The vanilla key is `dsp:dyson_sphere` with legacy ID 0. Duplicate keys and duplicate non-null `LegacyTypeId` values throw. Once the galaxy exists, pass an array decoded by your legacy save reader to `ImportLegacyTypes`. It uses zero-based `star.index`, skips unknown numbers and ignores entries outside the galaxy. Offline and host imports use load semantics without individual broadcasts. Clients use the host snapshot.
 
 ## Assignment and lifecycle
 
@@ -18,7 +18,7 @@ Use `RequestAssign` for player actions. It runs immediately offline. On a client
 
 Custom structures count shell power by default. `CountSwarmEnergy` affects generation, hive losses and editor readings. `RegisterSiloAmmoOverride` and `RegisterEjectorAmmoOverride` run in descending priority and ordinal ID order. Reusing an ID replaces the rule. Callbacks receive the sphere and entity ID. The three-argument overload also supplies the planet ID to distinguish identical entity indices on different planets. Return zero to pass. DSPCore then consults `ResolveRocketItemId` or `ResolveSailItemId` and otherwise keeps the current item. Failed rules are reported and skipped. Existing stacks drain before switching. When a rule stops matching, DSPCore only restores items it changed this session and still controls. `MegaStructures.ResolveEjectorAmmo(sphere, planetId, entityId, currentItemId)` queries the result without changing inventory.
 
-`AllowPowerMode` defaults to true. Each `ReceiverProducts` entry needs a positive `ProductHeat`. Dynamic `ResolveItemId` takes precedence. Incompatible modes request no power. `AllowAutoPile` limits belt output to available units, station piling level and four layers. The panel uses `RequestReceiverProduct(planetId, generatorId, itemId)`. Generator zero selects the entire planet and item zero selects direct power. Empty existing whole products before switching. Copy, paste and blueprints carry tagged settings and use the currently registered heat on restore.
+`AllowPowerMode` defaults to true. Each `ReceiverProducts` entry needs a positive `ProductHeat`. Dynamic `ResolveItemId` takes precedence. Incompatible modes request no power. `AllowAutoPile` limits belt output to available units, station piling level and four layers. The panel uses `RequestReceiverProduct(planetId, generatorId, itemId)`. Generator zero selects the entire planet and item zero selects direct power. Switching one receiver offline returns whole products to your inventory first. Excess stays in the original receiver until you retry. Bulk, multiplayer and blueprint changes skip receivers with whole products left. Copy, paste and blueprints carry tagged settings and use the currently registered heat on restore.
 
 ## Editor, map and saves
 

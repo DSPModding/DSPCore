@@ -167,51 +167,120 @@ internal static class MegaStructureRuntime
 
     internal static MegaStructureReceiverProduct? Product(MegaStructureDescriptor type, int item)
     {
+        if (item is <= 0 or >= 12000) return null;
         var products = type.ReceiverProducts;
+        if (products == null) return null;
         for (int i = 0; i < products.Count; i++)
-            if (item is > 0 and < 12000 && products[i].Id == item) return products[i];
+        {
+            var product = products[i];
+            if (product == null || product.ProductHeat <= 0) continue;
+            if (product.Id == item) return product;
+        }
         return null;
     }
 
-    internal static bool CanReceive(MegaStructureDescriptor type, ref PowerGeneratorComponent generator)
+    internal static bool CanReceive(MegaStructureDescriptor type, ref PowerGeneratorComponent generator, PlanetFactory? factory = null)
     {
         if (generator.productId == 0) return type.AllowPowerMode;
-        if (ReferenceEquals(type, MegaStructures.Vanilla)) return true;
+        if (ReferenceEquals(type, MegaStructures.Vanilla)) return ValidVanillaReceiver(factory, ref generator);
         var product = Product(type, generator.productId);
         if (product == null) return false;
         generator.productHeat = product.ProductHeat;
         return true;
     }
 
+    internal static bool ValidVanillaReceiver(PlanetFactory? factory, ref PowerGeneratorComponent generator)
+    {
+        if (generator.productId == 0) return true;
+        if (generator.productId is < 0 or >= 12000) return false;
+        if (factory?.entityPool is not { } entities) return false;
+        int entity = generator.entityId;
+        if (entity <= 0 || (uint)entity >= (uint)entities.Length || entities[entity].id != entity) return false;
+        var prefabs = PlanetFactory.PrefabDescByModelIndex;
+        if (prefabs == null) return false;
+        int model = entities[entity].modelIndex;
+        if ((uint)model >= (uint)prefabs.Length) return false;
+        var prefab = prefabs[model];
+        if (prefab == null || prefab.powerProductId != generator.productId || prefab.powerProductHeat <= 0) return false;
+        generator.productHeat = prefab.powerProductHeat;
+        return true;
+    }
+
     internal static bool ValidDestination(PlanetFactory factory, int entity, int item)
     {
-        if (entity <= 0 || entity >= factory.entityPool.Length || factory.entityPool[entity].id != entity) return false;
-        int id = factory.entityPool[entity].powerGenId;
-        if (id <= 0 || id >= factory.powerSystem.genCursor) return false;
-        ref var gen = ref factory.powerSystem.genPool[id];
+        if (factory == null || factory.entityPool == null || factory.planet?.star == null) return false;
+        var system = factory.powerSystem;
+        if (system == null || system.genPool == null) return false;
+        var entities = factory.entityPool;
+        if (entity <= 0 || entity >= entities.Length || entities[entity].id != entity) return false;
+        int id = entities[entity].powerGenId;
+        if (id <= 0 || id >= system.genCursor || id >= system.genPool.Length) return false;
+        ref var gen = ref system.genPool[id];
         if (!gen.gamma || gen.id != id || (gen.productId != item && gen.productCount >= 1)) return false;
         var type = At(factory.planet!.star.index);
         return !ReferenceEquals(type, MegaStructures.Vanilla) && (item == 0 ? type.AllowPowerMode : Product(type, item) != null);
     }
 
-    internal static int Pile(float stock, int level, bool enabled) => enabled ? Math.Max(1, Math.Min(Math.Min(4, level), (int)stock)) : 1;
-
-    internal static bool Apply(PlanetFactory factory, int generator, int item)
+    internal static int Pile(float stock, int level, bool enabled)
     {
-        var system = factory.powerSystem;
-        if (system == null || generator < 0 || generator >= system.genCursor || item < 0) return false;
-        var type = At(factory.planet!.star.index);
+        if (!enabled || !(stock >= 1f)) return 1;
+        int limit = Math.Min(4, level);
+        if (limit < 1) return 1;
+        int units = stock >= 4f ? 4 : (int)stock;
+        return Math.Max(1, Math.Min(limit, units));
+    }
+
+    internal static int InsertReceiverOutput(PlanetFactory factory, int target, int slot, int item, byte count, byte inc, out byte remainInc, ref PowerGeneratorComponent gen)
+    {
+        remainInc = inc;
+        if (factory == null || factory.entityPool == null || target <= 0 || target >= factory.entityPool.Length) return 0;
+        var entities = factory.entityPool;
+        if (MegaStructures.Ordered.Length > 1 && entities[target].beltId > 0 && factory.planet?.star != null)
+        {
+            var product = Product(At(factory.planet!.star.index), item);
+            if (product?.AllowAutoPile == true)
+            {
+                count = (byte)Pile(gen.productCount, GameMain.history?.stationPilerLevel ?? 0, true);
+            }
+        }
+        int inserted = factory.InsertInto(target, slot, item, count, inc, out remainInc);
+        if (inserted <= 0)
+        {
+            remainInc = inc;
+            return 0;
+        }
+        // Vanilla subtracts the first item after a return value of 1; account for the rest of a pile here.
+        gen.productCount -= inserted - 1;
+        return 1;
+    }
+
+    internal static bool Apply(PlanetFactory factory, int generator, int item, Player? recipient = null)
+    {
+        var system = factory?.powerSystem;
+        if (system == null || system.genPool == null || factory!.planet?.star == null || generator < 0 || generator >= system.genCursor || generator >= system.genPool.Length || item < 0) return false;
+        var type = At(factory!.planet!.star.index);
         var product = Product(type, item);
         if (type == MegaStructures.Vanilla || (item == 0 ? !type.AllowPowerMode : product == null)) return false;
         bool changed = false;
         int end = generator == 0 ? system.genCursor : generator + 1;
+        if (end > system.genPool.Length) end = system.genPool.Length;
         for (int i = generator == 0 ? 1 : generator; i < end; i++)
         {
             ref var gen = ref system.genPool[i];
-            if (gen.id != i || !gen.gamma || gen.productId != item && gen.productCount >= 1) continue;
+            if (gen.id != i || !gen.gamma) continue;
+            if (gen.productId != item && gen.productCount >= 1)
+            {
+                if (recipient?.package == null || gen.productId is <= 0 or >= 12000 || gen.productCount >= int.MaxValue) continue;
+                int oldItem = gen.productId;
+                int added = recipient.package.AddItemStacked(oldItem, (int)gen.productCount, 0, out _);
+                if (added <= 0) continue;
+                gen.productCount -= added;
+                recipient.NotifyPackageAddItem(oldItem, added, 0);
+                if (gen.id != i || gen.productId != oldItem || gen.productCount >= 1) continue;
+            }
             if (gen.productId != item) gen.productCount = 0;
             gen.productId = item;
-            if (product != null) gen.productHeat = product.ProductHeat;
+            gen.productHeat = product?.ProductHeat ?? 0;
             changed = true;
         }
         return changed;

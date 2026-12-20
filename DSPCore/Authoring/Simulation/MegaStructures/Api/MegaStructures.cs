@@ -122,13 +122,14 @@ public static class MegaStructures
     /// <summary>向主机请求切换，单机直接执行。Requests a host change or executes it offline.</summary>
     public static MegaStructureValidationResult RequestAssign(int starIndex, string key) => MegaStructureSync.Assign(starIndex, key, false, true);
 
-    /// <summary>按恒星下标迁移旧类型，跳过未知编号。Migrates legacy types by star index, skipping unknown IDs.</summary>
+    /// <summary>按恒星下标以读档加载语义迁移旧类型，跳过未知编号。Migrates legacy types by star index with loading semantics, skipping unknown IDs.</summary>
     public static void ImportLegacyTypes(int[] legacyTypes)
     {
         if (legacyTypes == null) throw new ArgumentNullException(nameof(legacyTypes));
+        if (Multiplayer.IsClient) return;
         var map = Ordered.Where(x => x.LegacyTypeId.HasValue).ToDictionary(x => x.LegacyTypeId!.Value);
         for (int i = 0; i < Math.Min(legacyTypes.Length, MegaStructureRuntime.Count); i++)
-            if (map.TryGetValue(legacyTypes[i], out var type)) Assign(i, type.Key, true);
+            if (map.TryGetValue(legacyTypes[i], out var type)) MegaStructureRuntime.Set(i, type.Key, true, true);
     }
 
     /// <summary>选择接收器产品，编号零表示发电，生成器编号零表示全星球。Selects a receiver product, using zero for power or generator zero for the planet.</summary>

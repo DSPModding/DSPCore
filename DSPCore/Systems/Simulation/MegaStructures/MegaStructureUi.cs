@@ -8,10 +8,13 @@ namespace DSPCore;
 
 internal static class MegaStructureUi
 {
+    private const string Owner = "DSPCore.MegaStructures";
+
     private static Panel? editor, receiver, map;
     private static StarData? star, hover;
     private static bool visible;
     private static int editorRevision = -1, mapRevision = -1, editorVersion = -1, receiverVersion = -1;
+    private static int editorLanguage = -1, receiverLanguage = -1, mapLanguage = -1;
     private static int generator, product;
     private static PlanetFactory? factory;
     private static UIPowerGeneratorWindow? receiverWindow;
@@ -22,64 +25,206 @@ internal static class MegaStructureUi
     private static Text? powerLabel2, powerLabel3, powerLabel4, powerCircleLabel;
     private static GameObject? powerLegend4;
     private static string? vanillaLabel2, vanillaLabel3, vanillaLabel4, vanillaCircleLabel;
+    private static string? appliedLabel2, appliedLabel3, appliedLabel4, appliedCircleLabel;
+    private static bool overridden2, overridden3, overridden4, overriddenCircle, overriddenLegend;
     private static bool vanillaLegend4Active = true;
-    private static bool powerLabelsApplied;
+    private static ResourceRegistry? localizedRegistry;
+    private static Text? editorStatus, editorDescription, editorOverview, editorSphereInfo, editorPowerDesc;
+    private static readonly List<EditorOptionRow> editorOptions = new();
+    private static string? editorRejection;
+    private static int editorRemoteRejectionSeen;
+    private static bool editorRequestFailed;
+    private static Text? receiverStatus;
+    private static string? receiverRejection;
+    private static int receiverRemoteRejectionSeen;
+    private static bool receiverFailed;
+    private static bool mapHoverErrorReported;
+
+    private sealed class EditorOptionRow
+    {
+        internal MegaStructureDescriptor Option = null!;
+        internal Text Label = null!;
+    }
 
     [HarmonyPostfix, HarmonyPatch(typeof(UIDysonEditor), "_OnUpdate")]
     private static void Editor(UIDysonEditor __instance)
     {
-        var selected = __instance.selection.viewStar;
-        bool shown = __instance.controlPanel.gameObject.activeInHierarchy;
-        if (selected == star && visible == shown && editorRevision == MegaStructures.Revision && editorVersion == MegaStructureRuntime.Version) return;
-        bool changed = selected != star || visible != shown;
+        EnsureLocalized();
+        var window = __instance;
+        var selection = window != null ? window.selection : null;
+        var selected = selection != null ? selection.viewStar : null;
+        var controlPanel = window != null ? window.controlPanel : null;
+        bool shown = controlPanel != null && controlPanel.gameObject != null && controlPanel.gameObject.activeInHierarchy;
+        int language = CurrentLanguageId();
+        bool sameTarget = selected == star && visible == shown;
+        bool shouldShow = shown && selected != null && MegaStructures.Ordered.Length > 1;
+        bool remoteChanged = MegaStructureSync.ReadRejection(ref editorRemoteRejectionSeen, 0, selected?.index ?? -1, 0, out var reason);
+        if (remoteChanged)
+        {
+            editorRejection = reason;
+            editorRequestFailed = false;
+        }
+        bool panelAlive = shouldShow ? editor != null && editor.Alive : editor == null;
+        bool contentChanged = editorRevision != MegaStructures.Revision || editorVersion != MegaStructureRuntime.Version;
+        bool languageChanged = editorLanguage != language;
+        bool refresh = MegaStructureUiState.NeedsRefresh(sameTarget, panelAlive, contentChanged, languageChanged);
+        if (!refresh && !remoteChanged) return;
+
+        bool changed = !sameTarget;
         star = selected;
         visible = shown;
         editorRevision = MegaStructures.Revision;
         editorVersion = MegaStructureRuntime.Version;
-        if (changed) NotifyEditor(star, shown);
-        Panel.Remove(ref editor);
-        if (!shown || selected == null || MegaStructures.Ordered.Length == 1)
+        editorLanguage = language;
+        if (changed) NotifyEditor(selected, shown);
+        if (!shouldShow)
         {
-            RestorePowerLabels();
+            editorRejection = null;
+            editorRequestFailed = false;
+            CloseEditorPanel();
             return;
         }
-        BuildEditor(__instance, selected);
-    }
-
-    private static void BuildEditor(UIDysonEditor window, StarData selected)
-    {
-        var type = MegaStructureRuntime.At(selected.index);
-        var panel = editor = new Panel(window.transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), 0.36f);
-        var status = panel.Row(type.DisplayNameKey.Translate());
-        if (!string.IsNullOrEmpty(type.DescriptionKey)) panel.Row(type.DescriptionKey!.Translate());
-        var sphere = window.selection.viewDysonSphere;
-        if (sphere != null)
+        if (changed)
         {
-            panel.Info(type.FormatOverview?.Invoke(sphere));
-            panel.Info(type.FormatSphereInfo?.Invoke(sphere));
-            panel.Info(type.FormatPowerDesc?.Invoke(sphere));
-            ApplyPowerLabels(window, type.FormatPowerLabels?.Invoke(sphere));
+            editorRejection = null;
+            editorRequestFailed = false;
+        }
+        bool structural = changed || editor == null || !editor.Alive || !CanReuseEditorOptions();
+        float scroll = sameTarget && editor != null && editor.Alive ? editor.ScrollOffset : 0f;
+        if (structural)
+        {
+            Panel.Remove(ref editor);
+            editorOptions.Clear();
+            editorStatus = editorDescription = editorOverview = editorSphereInfo = editorPowerDesc = null;
+            BuildEditor(window!, selected!, scroll);
         }
         else
         {
-            RestorePowerLabels();
+            var ordered = MegaStructures.Ordered;
+            for (int i = 0; i < editorOptions.Count && i < ordered.Length; i++)
+                editorOptions[i].Option = ordered[i];
+            RefreshEditorPanel(window!, selected!);
         }
-        foreach (var option in MegaStructures.Ordered)
+    }
+
+    private static bool CanReuseEditorOptions()
+    {
+        var ordered = MegaStructures.Ordered;
+        if (editorOptions.Count != ordered.Length) return false;
+        for (int i = 0; i < ordered.Length; i++)
+            if (!string.Equals(editorOptions[i].Option.Key, ordered[i].Key, StringComparison.Ordinal)) return false;
+        return true;
+    }
+
+    private static void BuildEditor(UIDysonEditor window, StarData selected, float scroll)
+    {
+        if (window == null || window.transform == null) return;
+        var panel = editor = new Panel(window.transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), 0.36f);
+        if (!panel.Alive)
         {
-            var sprite = !string.IsNullOrEmpty(option.IconPath) ? Resources.Load<Sprite>(option.IconPath) :
-                option.IconId > 0 ? LDB.items.Select(option.IconId)?.iconSprite : null;
-            panel.Row((option == type ? "✓  " : "") + option.DisplayNameKey.Translate(), () =>
-            {
-                var result = MegaStructures.RequestAssign(selected.index, option.Key);
-                if (!result.Allowed) status.text = result.Reason ?? "请求失败 / Request failed";
-            }, sprite);
+            Panel.Remove(ref editor);
+            return;
         }
+        editorStatus = panel.Row(string.Empty);
+        editorDescription = panel.Row(string.Empty);
+        editorOverview = panel.Row(string.Empty);
+        editorSphereInfo = panel.Row(string.Empty);
+        editorPowerDesc = panel.Row(string.Empty);
+        var ordered = MegaStructures.Ordered;
+        for (int i = 0; i < ordered.Length; i++)
+        {
+            var option = ordered[i];
+            var sprite = LoadIcon(option);
+            int starIndex = selected.index;
+            string key = option.Key;
+            var label = panel.Row(string.Empty, () => SelectEditorOption(starIndex, key), sprite);
+            editorOptions.Add(new EditorOptionRow { Option = option, Label = label });
+        }
+        RefreshEditorPanel(window, selected);
+        if (scroll > 0f) panel.RestoreScroll(scroll);
+    }
+
+    private static void RefreshEditorPanel(UIDysonEditor window, StarData selected)
+    {
+        if (editor == null || !editor.Alive) return;
+        var type = MegaStructureRuntime.At(selected.index);
+        string status = editorRejection ?? (editorRequestFailed ? MegaStructureUiText.RequestFailed : TypeLabel(type));
+        editor.SetText(editorStatus, status);
+        string description = string.IsNullOrEmpty(type.DescriptionKey) ? string.Empty : TranslateKey(type.DescriptionKey);
+        editor.SetText(editorDescription, description, true);
+        DysonSphere? sphere = null;
+        var selection = window != null ? window.selection : null;
+        if (selection != null) sphere = selection.viewDysonSphere;
+        string overview = sphere != null ? FormatText(type.FormatOverview, sphere, type.OwnerModGuid) : string.Empty;
+        string sphereInfo = sphere != null ? FormatText(type.FormatSphereInfo, sphere, type.OwnerModGuid) : string.Empty;
+        string powerDesc = sphere != null ? FormatText(type.FormatPowerDesc, sphere, type.OwnerModGuid) : string.Empty;
+        editor.SetText(editorOverview, overview, true);
+        editor.SetText(editorSphereInfo, sphereInfo, true);
+        editor.SetText(editorPowerDesc, powerDesc, true);
+        MegaStructurePowerLabels? labels = null;
+        if (sphere != null) labels = FormatPowerLabels(type.FormatPowerLabels, sphere, type.OwnerModGuid);
+        ApplyPowerLabels(window, labels);
+        for (int i = 0; i < editorOptions.Count; i++)
+        {
+            var row = editorOptions[i];
+            bool selectedOption = string.Equals(row.Option.Key, type.Key, StringComparison.Ordinal);
+            editor.SetText(row.Label, MegaStructureUiState.ToggleLabel(selectedOption, TypeLabel(row.Option)));
+        }
+    }
+
+    private static void SelectEditorOption(int starIndex, string key)
+    {
+        MegaStructureValidationResult result;
+        try { result = MegaStructures.RequestAssign(starIndex, key); }
+        catch (Exception ex)
+        {
+            Report(MegaStructureRuntime.At(starIndex).OwnerModGuid, ex);
+            editorRejection = null;
+            editorRequestFailed = true;
+            UpdateEditorStatus();
+            return;
+        }
+        if (result.Allowed)
+        {
+            editorRejection = null;
+            editorRequestFailed = false;
+        }
+        else
+        {
+            string reason = MegaStructureUiState.ResolveFailure(result.Reason, string.Empty);
+            if (reason.Length == 0)
+            {
+                editorRejection = null;
+                editorRequestFailed = true;
+            }
+            else
+            {
+                editorRejection = reason;
+                editorRequestFailed = false;
+            }
+        }
+        UpdateEditorStatus();
+    }
+
+    private static void UpdateEditorStatus()
+    {
+        if (editor == null || !editor.Alive || editorStatus == null) return;
+        var type = MegaStructureRuntime.At(star != null ? star.index : -1);
+        string text = editorRejection ?? (editorRequestFailed ? MegaStructureUiText.RequestFailed : TypeLabel(type));
+        editor.SetText(editorStatus, text);
     }
 
     private static void NotifyEditor(StarData? selected, bool shown)
     {
-        MegaStructures.EditorStarChanged(selected, shown);
-        foreach (var type in MegaStructures.Ordered) type.OnEditorStarChanged?.Invoke(selected, shown);
+        try { MegaStructures.EditorStarChanged(selected, shown); }
+        catch (Exception ex) { Report(Owner, ex); }
+        var ordered = MegaStructures.Ordered;
+        for (int i = 0; i < ordered.Length; i++)
+        {
+            var type = ordered[i];
+            try { type.OnEditorStarChanged?.Invoke(selected, shown); }
+            catch (Exception ex) { Report(type.OwnerModGuid, ex); }
+        }
     }
 
     [HarmonyPostfix, HarmonyPatch(typeof(UIDysonEditor), "_OnClose")]
@@ -89,117 +234,284 @@ internal static class MegaStructureUi
         visible = false;
         star = null;
         editorRevision = -1;
-        RestorePowerLabels();
-        Panel.Remove(ref editor);
+        editorVersion = -1;
+        editorLanguage = -1;
+        editorRejection = null;
+        editorRequestFailed = false;
+        CloseEditorPanel();
     }
 
-    private static void ApplyPowerLabels(UIDysonEditor window, MegaStructurePowerLabels? labels)
+    private static void CloseEditorPanel()
     {
-        if (!labels.HasValue)
-        {
-            RestorePowerLabels();
-            return;
-        }
+        RestorePowerLabels();
+        ResetPowerDescRefs();
+        Panel.Remove(ref editor);
+        editorStatus = editorDescription = editorOverview = editorSphereInfo = editorPowerDesc = null;
+        editorOptions.Clear();
+    }
 
-        if (!EnsurePowerDescRefs(window))
-        {
-            return;
-        }
-
+    private static void ApplyPowerLabels(UIDysonEditor? window, MegaStructurePowerLabels? labels)
+    {
+        RestorePowerLabels();
+        if (!labels.HasValue) return;
+        if (!EnsurePowerDescRefs(window)) return;
         var value = labels.Value;
-        if (powerLabel2 != null) powerLabel2.text = value.Label2 ?? vanillaLabel2 ?? powerLabel2.text;
-        if (powerLabel3 != null) powerLabel3.text = value.Label3 ?? vanillaLabel3 ?? powerLabel3.text;
-        if (powerLabel4 != null) powerLabel4.text = value.Label4 ?? vanillaLabel4 ?? powerLabel4.text;
-        if (powerCircleLabel != null) powerCircleLabel.text = value.CircleLabel ?? vanillaCircleLabel ?? powerCircleLabel.text;
-        if (powerLegend4 != null) powerLegend4.SetActive(value.ShowLegend4 ?? vanillaLegend4Active);
-        powerLabelsApplied = true;
+        ApplyPowerLabel(powerLabel2, value.Label2, ref vanillaLabel2, ref appliedLabel2, ref overridden2);
+        ApplyPowerLabel(powerLabel3, value.Label3, ref vanillaLabel3, ref appliedLabel3, ref overridden3);
+        ApplyPowerLabel(powerLabel4, value.Label4, ref vanillaLabel4, ref appliedLabel4, ref overridden4);
+        ApplyPowerLabel(powerCircleLabel, value.CircleLabel, ref vanillaCircleLabel, ref appliedCircleLabel, ref overriddenCircle);
+        if (powerLegend4 != null && value.ShowLegend4.HasValue)
+        {
+            vanillaLegend4Active = powerLegend4.activeSelf;
+            powerLegend4.SetActive(value.ShowLegend4.Value);
+            overriddenLegend = true;
+        }
+    }
+
+    private static void ApplyPowerLabel(Text? label, string? value, ref string? vanilla, ref string? applied, ref bool overridden)
+    {
+        if (label == null || value == null)
+        {
+            overridden = false;
+            applied = null;
+            return;
+        }
+        vanilla = label.text ?? string.Empty;
+        label.text = value;
+        applied = value;
+        overridden = true;
     }
 
     private static void RestorePowerLabels()
     {
-        if (!powerLabelsApplied) return;
-        powerLabelsApplied = false;
-        if (powerLabel2 != null && vanillaLabel2 != null) powerLabel2.text = vanillaLabel2;
-        if (powerLabel3 != null && vanillaLabel3 != null) powerLabel3.text = vanillaLabel3;
-        if (powerLabel4 != null && vanillaLabel4 != null) powerLabel4.text = vanillaLabel4;
-        if (powerCircleLabel != null && vanillaCircleLabel != null) powerCircleLabel.text = vanillaCircleLabel;
-        if (powerLegend4 != null) powerLegend4.SetActive(vanillaLegend4Active);
+        RestorePowerLabel(powerLabel2, ref vanillaLabel2, ref appliedLabel2, ref overridden2);
+        RestorePowerLabel(powerLabel3, ref vanillaLabel3, ref appliedLabel3, ref overridden3);
+        RestorePowerLabel(powerLabel4, ref vanillaLabel4, ref appliedLabel4, ref overridden4);
+        RestorePowerLabel(powerCircleLabel, ref vanillaCircleLabel, ref appliedCircleLabel, ref overriddenCircle);
+        if (overriddenLegend)
+        {
+            if (powerLegend4 != null) powerLegend4.SetActive(vanillaLegend4Active);
+            overriddenLegend = false;
+        }
     }
 
-    private static bool EnsurePowerDescRefs(UIDysonEditor window)
+    private static void RestorePowerLabel(Text? label, ref string? vanilla, ref string? applied, ref bool overridden)
     {
-        var panelRoot = window?.controlPanel?.transform;
+        if (!overridden)
+        {
+            applied = null;
+            return;
+        }
+        if (label != null && label.text == applied) label.text = vanilla;
+        overridden = false;
+        applied = null;
+    }
+
+    private static bool EnsurePowerDescRefs(UIDysonEditor? window)
+    {
+        var controlPanel = window != null ? window.controlPanel : null;
+        var panelRoot = controlPanel != null ? controlPanel.transform : null;
         if (panelRoot == null) return false;
         var root = panelRoot.Find("inspector/sphere-group/power-desc");
         if (root == null) return false;
         if (ReferenceEquals(cachedPowerDescRoot, root)) return true;
-
+        RestorePowerLabels();
         cachedPowerDescRoot = root;
         powerLabel2 = root.Find("label-2")?.GetComponent<Text>();
         powerLabel3 = root.Find("label-3")?.GetComponent<Text>();
         powerLabel4 = root.Find("label-4")?.GetComponent<Text>();
         powerCircleLabel = root.Find("Graph/cons-circle/label-c")?.GetComponent<Text>();
         powerLegend4 = root.Find("label-4/legend-4")?.gameObject;
-        vanillaLabel2 = powerLabel2?.text;
-        vanillaLabel3 = powerLabel3?.text;
-        vanillaLabel4 = powerLabel4?.text;
-        vanillaCircleLabel = powerCircleLabel?.text;
+        vanillaLabel2 = vanillaLabel3 = vanillaLabel4 = vanillaCircleLabel = null;
+        appliedLabel2 = appliedLabel3 = appliedLabel4 = appliedCircleLabel = null;
+        overridden2 = overridden3 = overridden4 = overriddenCircle = overriddenLegend = false;
         vanillaLegend4Active = powerLegend4 == null || powerLegend4.activeSelf;
         return true;
+    }
+
+    private static void ResetPowerDescRefs()
+    {
+        cachedPowerDescRoot = null;
+        powerLabel2 = powerLabel3 = powerLabel4 = powerCircleLabel = null;
+        powerLegend4 = null;
+        vanillaLabel2 = vanillaLabel3 = vanillaLabel4 = vanillaCircleLabel = null;
+        appliedLabel2 = appliedLabel3 = appliedLabel4 = appliedCircleLabel = null;
+        overridden2 = overridden3 = overridden4 = overriddenCircle = overriddenLegend = false;
+        vanillaLegend4Active = true;
     }
 
     [HarmonyPostfix, HarmonyPatch(typeof(UIPowerGeneratorWindow), "_OnUpdate")]
     private static void Receiver(UIPowerGeneratorWindow __instance)
     {
+        EnsureLocalized();
         var window = __instance;
+        if (window == null) { CloseReceiver(); return; }
         int id = window.generatorId;
-        if (id <= 0 || window.factory == null || window.powerSystem == null || id >= window.powerSystem.genCursor) { CloseReceiver(); return; }
-        ref var gen = ref window.powerSystem.genPool[id];
-        var type = MegaStructureRuntime.At(window.factory.planet.star.index);
-        if (!gen.gamma || gen.id != id || type == MegaStructures.Vanilla) { CloseReceiver(); return; }
-        if (receiverWindow != window)
+        var planetFactory = window.factory;
+        var system = window.powerSystem;
+        var planet = planetFactory != null ? planetFactory.planet : null;
+        var planetStar = planet != null ? planet.star : null;
+        if (id <= 0 || planetFactory == null || system == null || planet == null || planetStar == null ||
+            id >= system.genCursor || system.genPool == null || id >= system.genPool.Length)
+        {
+            CloseReceiver();
+            return;
+        }
+        ref var gen = ref system.genPool[id];
+        var type = MegaStructureRuntime.At(planetStar.index);
+        if (!gen.gamma || gen.id != id || type == MegaStructures.Vanilla)
+        {
+            CloseReceiver();
+            return;
+        }
+        int language = CurrentLanguageId();
+        bool windowChanged = receiverWindow != window;
+        if (windowChanged)
         {
             CloseReceiver();
             receiverWindow = window;
-            originalPowerButton = window.gammaMode1Button.button.interactable;
-            originalProductButton = window.gammaMode2Button.button.interactable;
+            originalPowerButton = ModeButtonInteractable(window, true);
+            originalProductButton = ModeButtonInteractable(window, false);
         }
-        window.gammaMode1Button.button.interactable = false;
-        window.gammaMode2Button.button.interactable = false;
-        if (gen.productId > 0)
+        SetModeButtonInteractable(window, true, false);
+        SetModeButtonInteractable(window, false, false);
+        UpdateReceiverProductUi(window, gen.productId);
+
+        bool sameTarget = !windowChanged && ReferenceEquals(factory, planetFactory) && generator == id && product == gen.productId;
+        bool remoteChanged = MegaStructureSync.ReadRejection(ref receiverRemoteRejectionSeen, 1, planet.id, id, out var reason);
+        if (remoteChanged)
         {
-            var proto = LDB.items.Select(gen.productId);
-            window.productIcon.sprite = proto?.iconSprite;
-            window.productIcon.enabled = proto != null;
-            window.productUIButton.tips.itemId = gen.productId;
-            window.productButton.interactable = proto != null && GameMain.history.ItemUnlocked(gen.productId);
+            receiverRejection = reason;
+            receiverFailed = false;
         }
-        if (factory == window.factory && generator == id && product == gen.productId && receiverVersion == MegaStructureRuntime.Version) return;
+        bool contentChanged = receiverVersion != MegaStructureRuntime.Version;
+        bool languageChanged = receiverLanguage != language;
+        bool panelAlive = receiver != null && receiver.Alive;
+        bool refresh = MegaStructureUiState.NeedsRefresh(sameTarget, panelAlive, contentChanged, languageChanged);
+        if (!refresh && !remoteChanged) return;
+        if (!refresh)
+        {
+            UpdateReceiverStatus(type, IsProductAllowed(type, product));
+            return;
+        }
+        float scroll = !windowChanged && ReferenceEquals(factory, planetFactory) && generator == id &&
+            receiver != null && receiver.Alive ? receiver.ScrollOffset : 0f;
+        if (!sameTarget)
+        {
+            receiverFailed = false;
+            receiverRejection = null;
+        }
+        receiverVersion = MegaStructureRuntime.Version;
+        receiverLanguage = language;
         Panel.Remove(ref receiver);
-        factory = window.factory;
+        factory = planetFactory;
         generator = id;
         product = gen.productId;
-        receiverVersion = MegaStructureRuntime.Version;
-        BuildReceiver(window, type, id, factory.planet.id);
+        BuildReceiver(window, type, id, planet.id, scroll);
     }
 
-    private static void BuildReceiver(UIPowerGeneratorWindow window, MegaStructureDescriptor type, int id, int planet)
+    private static void UpdateReceiverProductUi(UIPowerGeneratorWindow window, int productId)
     {
+        var icon = window.productIcon;
+        var productButton = window.productUIButton;
+        var unlockButton = window.productButton;
+        if (productId > 0)
+        {
+            var proto = LDB.items != null ? LDB.items.Select(productId) : null;
+            bool enabled = proto != null;
+            var sprite = enabled ? proto!.iconSprite : null;
+            bool unlocked = enabled && GameMain.history != null && GameMain.history.ItemUnlocked(productId);
+            if (icon != null)
+            {
+                if (!ReferenceEquals(icon.sprite, sprite)) icon.sprite = sprite;
+                if (icon.enabled != enabled) icon.enabled = enabled;
+            }
+            if (productButton != null && productButton.tips.itemId != productId)
+                productButton.tips.itemId = productId;
+            if (unlockButton != null && unlockButton.interactable != unlocked)
+                unlockButton.interactable = unlocked;
+        }
+        else
+        {
+            if (icon != null && icon.enabled) icon.enabled = false;
+            if (productButton != null && productButton.tips.itemId != 0)
+                productButton.tips.itemId = 0;
+            if (unlockButton != null && unlockButton.interactable)
+                unlockButton.interactable = false;
+        }
+    }
+
+    private static bool ModeButtonInteractable(UIPowerGeneratorWindow window, bool power)
+    {
+        var mode = power ? window.gammaMode1Button : window.gammaMode2Button;
+        return mode == null || mode.button == null || mode.button.interactable;
+    }
+
+    private static void SetModeButtonInteractable(UIPowerGeneratorWindow window, bool power, bool value)
+    {
+        var mode = power ? window.gammaMode1Button : window.gammaMode2Button;
+        if (mode != null && mode.button != null && mode.button.interactable != value)
+            mode.button.interactable = value;
+    }
+
+    private static bool IsProductAllowed(MegaStructureDescriptor type, int item)
+    {
+        if (item == 0) return type.AllowPowerMode;
+        try { return MegaStructureRuntime.Product(type, item) != null; }
+        catch (Exception ex) { Report(type.OwnerModGuid, ex); return false; }
+    }
+
+    private static void BuildReceiver(UIPowerGeneratorWindow window, MegaStructureDescriptor type, int id, int planetId, float scroll)
+    {
+        if (window == null || window.transform == null) return;
         var panel = receiver = new Panel(window.transform, new Vector2(1, 1), new Vector2(0, 1), 0.8f);
-        bool allowed = product == 0 ? type.AllowPowerMode : MegaStructureRuntime.Product(type, product) != null;
-        var status = panel.Row(allowed ? type.DisplayNameKey.Translate() : "模式不匹配 / Incompatible mode");
+        if (!panel.Alive)
+        {
+            Panel.Remove(ref receiver);
+            return;
+        }
+        receiverStatus = panel.Row(string.Empty);
+        bool allowed = IsProductAllowed(type, product);
         void Select(int target, int item)
         {
-            if (!MegaStructures.RequestReceiverProduct(planet, target, item)) status.text = "请先清空产物 / Empty output first";
+            bool ok;
+            try { ok = MegaStructures.RequestReceiverProduct(planetId, target, item); }
+            catch (Exception ex) { Report(type.OwnerModGuid, ex); ok = false; }
+            receiverFailed = !ok;
+            receiverRejection = null;
+            UpdateReceiverStatus(type, IsProductAllowed(type, item));
         }
-        if (type.AllowPowerMode) panel.Row((product == 0 ? "✓  " : "") + "直接发电 / Power", () => Select(id, 0));
-        foreach (var choice in type.ReceiverProducts)
+        if (type.AllowPowerMode)
+            panel.Row(MegaStructureUiState.ToggleLabel(product == 0, MegaStructureUiText.PowerMode), () => Select(id, 0));
+        var products = type.ReceiverProducts;
+        if (products != null)
         {
-            int item = choice.Id;
-            var proto = LDB.items.Select(item);
-            if (proto != null) panel.Row((product == item ? "✓  " : "") + proto.name, () => Select(id, item), proto.iconSprite);
+            for (int i = 0; i < products.Count; i++)
+            {
+                var choice = products[i];
+                if (choice == null) continue;
+                int item;
+                try { item = choice.Id; }
+                catch (Exception ex) { Report(type.OwnerModGuid, ex); continue; }
+                var proto = LDB.items != null ? LDB.items.Select(item) : null;
+                if (proto == null) continue;
+                int captured = item;
+                string productLabel = string.IsNullOrEmpty(proto.name) ? captured.ToString() : proto.name;
+                panel.Row(MegaStructureUiState.ToggleLabel(product == captured, productLabel), () => Select(id, captured), proto.iconSprite);
+            }
         }
-        if (allowed) panel.Row("应用至全星球 / Apply to whole planet", () => Select(0, product));
+        UpdateReceiverStatus(type, allowed);
+        if (allowed) panel.Row(MegaStructureUiText.ApplyPlanet, () => Select(0, product));
+        if (scroll > 0f) panel.RestoreScroll(scroll);
+    }
+
+    private static void UpdateReceiverStatus(MegaStructureDescriptor type, bool allowed)
+    {
+        if (receiver == null || !receiver.Alive || receiverStatus == null) return;
+        string text = !string.IsNullOrEmpty(receiverRejection) ? receiverRejection! :
+            receiverFailed ? MegaStructureUiText.RequestFailed :
+            !allowed ? MegaStructureUiText.IncompatibleMode : TypeLabel(type);
+        receiver.SetText(receiverStatus, text);
     }
 
     [HarmonyPostfix, HarmonyPatch(typeof(UIPowerGeneratorWindow), "_OnClose")]
@@ -208,52 +520,123 @@ internal static class MegaStructureUi
         Panel.Remove(ref receiver);
         if (receiverWindow != null)
         {
-            receiverWindow.gammaMode1Button.button.interactable = originalPowerButton;
-            receiverWindow.gammaMode2Button.button.interactable = originalProductButton;
+            SetModeButtonInteractable(receiverWindow, true, originalPowerButton);
+            SetModeButtonInteractable(receiverWindow, false, originalProductButton);
         }
         receiverWindow = null;
+        originalPowerButton = false;
+        originalProductButton = false;
+        receiverStatus = null;
+        receiverRejection = null;
+        receiverFailed = false;
+        receiverLanguage = -1;
+        receiverVersion = -1;
         factory = null;
+        generator = 0;
+        product = 0;
     }
 
     [HarmonyPostfix, HarmonyPatch(typeof(UIStarmap), "_OnUpdate")]
     private static void Starmap(UIStarmap __instance)
     {
-        if (MegaStructures.Toggles.Count == 0 && MegaStructures.Cursor.Count == 0) return;
-        if (mapRevision != MegaStructures.Revision)
+        EnsureLocalized();
+        var window = __instance;
+        if (window == null) { CloseMap(); return; }
+        if (MegaStructures.Toggles.Count == 0 && MegaStructures.Cursor.Count == 0)
         {
-            BuildMap(__instance);
+            if (map != null) CloseMap();
+            return;
         }
-        var target = __instance.mouseHoverStar?.star ?? __instance.mouseHoverPlanet?.planet?.star;
+        int language = CurrentLanguageId();
+        bool panelAlive = map != null && map.Alive;
+        bool contentChanged = mapRevision != MegaStructures.Revision;
+        bool languageChanged = mapLanguage != language;
+        if (!panelAlive || contentChanged || languageChanged)
+        {
+            float scroll = panelAlive ? map!.ScrollOffset : 0f;
+            BuildMap(window);
+            if (panelAlive && map != null) map.RestoreScroll(scroll);
+        }
+        if (map == null || !map.Alive || cursor == null)
+        {
+            if (map != null) CloseMap();
+            return;
+        }
+        StarData? target = null;
+        try
+        {
+            var hoverStar = window.mouseHoverStar;
+            if (hoverStar != null) target = hoverStar.star;
+            if (target == null)
+            {
+                var hoverPlanet = window.mouseHoverPlanet;
+                if (hoverPlanet != null && hoverPlanet.planet != null) target = hoverPlanet.planet.star;
+            }
+            mapHoverErrorReported = false;
+        }
+        catch (Exception ex)
+        {
+            if (!mapHoverErrorReported)
+            {
+                mapHoverErrorReported = true;
+                Report(Owner, ex);
+            }
+            target = null;
+        }
         if (target == hover) return;
         hover = target;
-        cursor!.text = "";
-        if (target == null) return;
-        foreach (var format in MegaStructures.Cursor.Values)
+        string text = string.Empty;
+        if (target != null)
         {
-            var line = format(target);
-            if (!string.IsNullOrEmpty(line)) cursor.text += (cursor.text.Length == 0 ? "" : "\n") + line;
+            try
+            {
+                var formats = MegaStructures.Cursor.Values;
+                foreach (var format in formats)
+                {
+                    string? line;
+                    try { line = format(target); }
+                    catch (Exception ex) { Report(Owner, ex); continue; }
+                    if (!string.IsNullOrEmpty(line)) text += (text.Length == 0 ? string.Empty : "\n") + line;
+                }
+            }
+            catch (Exception ex)
+            {
+                Report(Owner, ex);
+            }
         }
-        map!.Resize(cursor);
+        map.SetText(cursor, text);
     }
 
     private static void BuildMap(UIStarmap window)
     {
         CloseMap();
+        if (window == null || window.transform == null) return;
         mapRevision = MegaStructures.Revision;
+        mapLanguage = CurrentLanguageId();
         var panel = map = new Panel(window.transform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), 0.5f);
+        if (!panel.Alive)
+        {
+            Panel.Remove(ref map);
+            return;
+        }
         foreach (var pair in MegaStructures.Toggles)
         {
-            string label = pair.Value.Label.Translate();
-            switches.TryGetValue(pair.Key, out bool on);
+            string key = pair.Key;
+            string label = TranslateKey(string.IsNullOrEmpty(pair.Value.Label) ? key : pair.Value.Label);
+            switches.TryGetValue(key, out bool on);
+            bool state = on;
             Text text = null!;
-            text = panel.Row((on ? "✓  " : "") + label, () =>
+            text = panel.Row(MegaStructureUiState.ToggleLabel(state, label), () =>
             {
-                switches[pair.Key] = on = !on;
-                text.text = (on ? "✓  " : "") + label;
-                pair.Value.Change(on);
+                bool next = !state;
+                try { pair.Value.Change(next); }
+                catch (Exception ex) { Report(Owner, ex); return; }
+                state = next;
+                switches[key] = state;
+                if (text != null) panel.SetText(text, MegaStructureUiState.ToggleLabel(state, label));
             });
         }
-        cursor = panel.Row("");
+        cursor = panel.Row(string.Empty);
     }
 
     [HarmonyPostfix, HarmonyPatch(typeof(UIStarmap), "_OnClose")]
@@ -263,14 +646,108 @@ internal static class MegaStructureUi
         cursor = null;
         hover = null;
         mapRevision = -1;
+        mapLanguage = -1;
+        mapHoverErrorReported = false;
+    }
+
+    private static Sprite? LoadIcon(MegaStructureDescriptor option)
+    {
+        try
+        {
+            if (!string.IsNullOrEmpty(option.IconPath))
+            {
+                var loaded = UnityEngine.Resources.Load<Sprite>(option.IconPath);
+                if (loaded != null) return loaded;
+            }
+            if (option.IconId > 0)
+            {
+                var items = LDB.items;
+                return items != null ? items.Select(option.IconId)?.iconSprite : null;
+            }
+        }
+        catch (Exception ex)
+        {
+            Report(option.OwnerModGuid, ex);
+        }
+        return null;
+    }
+
+    private static string FormatText(Func<DysonSphere, string>? format, DysonSphere sphere, string owner)
+    {
+        if (format == null) return string.Empty;
+        try { return format(sphere) ?? string.Empty; }
+        catch (Exception ex) { Report(owner, ex); return string.Empty; }
+    }
+
+    private static MegaStructurePowerLabels? FormatPowerLabels(Func<DysonSphere, MegaStructurePowerLabels?>? format, DysonSphere sphere, string owner)
+    {
+        if (format == null) return null;
+        try { return format(sphere); }
+        catch (Exception ex) { Report(owner, ex); return null; }
+    }
+
+    private static string TypeLabel(MegaStructureDescriptor type) =>
+        ReferenceEquals(type, MegaStructures.Vanilla)
+            ? MegaStructureUiText.Vanilla
+            : TranslateKey(string.IsNullOrEmpty(type.DisplayNameKey) ? type.Key : type.DisplayNameKey);
+
+    private static string TranslateKey(string? key)
+    {
+        if (string.IsNullOrEmpty(key)) return string.Empty;
+        try { return key!.Translate(); }
+        catch (Exception ex) { Report(Owner, ex); return key!; }
+    }
+
+    private static int CurrentLanguageId()
+    {
+        try
+        {
+            var current = Localization.CurrentLanguage;
+            if (current != null && current.lcId > 0) return current.lcId;
+            return Localization.CurrentLanguageLCID;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
+    private static void EnsureLocalized()
+    {
+        try
+        {
+            var registry = DspCore.Resources;
+            if (ReferenceEquals(localizedRegistry, registry)) return;
+            MegaStructureUiText.RegisterBuiltInLocalizations();
+            localizedRegistry = registry;
+        }
+        catch (Exception ex)
+        {
+            Report(Owner, ex);
+        }
+    }
+
+    private static void Report(string? owner, Exception ex)
+    {
+        try { DspCore.Errors.ReportException(string.IsNullOrWhiteSpace(owner) ? Owner : owner!, ex); }
+        catch { }
     }
 
     private sealed class Panel
     {
+        private sealed class RowEntry
+        {
+            internal RectTransform Row = null!;
+            internal Text Label = null!;
+            internal bool Visible = true;
+        }
+
         private readonly RectTransform root, content;
-        private readonly Font font;
+        private readonly Font? font;
         private readonly float maxHeight;
+        private readonly List<RowEntry> rows = new();
         private float height;
+
         private static RectTransform Child(string name, Transform parent)
         {
             var node = new GameObject(name, typeof(RectTransform));
@@ -279,11 +756,16 @@ internal static class MegaStructureUi
             return (RectTransform)node.transform;
         }
 
+        internal bool Alive => root != null;
+        internal float ScrollOffset => content != null ? content.anchoredPosition.y : 0f;
+
         internal Panel(Transform parent, Vector2 anchor, Vector2 pivot, float fraction)
         {
-            var bounds = ((RectTransform)parent).rect;
+            if (parent == null) throw new ArgumentNullException(nameof(parent));
+            var bounds = parent is RectTransform rect ? rect.rect : new Rect(0, 0, 360, 400);
             maxHeight = Mathf.Max(80, bounds.height * fraction);
-            font = parent.GetComponentInChildren<Text>(true).font;
+            var sample = parent.GetComponentInChildren<Text>(true);
+            font = sample != null ? sample.font : null;
             root = Child("DSPCore.MegaStructures", parent);
             root.anchorMin = root.anchorMax = anchor;
             root.pivot = pivot;
@@ -295,6 +777,7 @@ internal static class MegaStructureUi
             content.anchorMax = new Vector2(1, 1);
             content.pivot = new Vector2(0.5f, 1);
             content.sizeDelta = Vector2.zero;
+            content.anchoredPosition = Vector2.zero;
             var scroll = root.gameObject.AddComponent<ScrollRect>();
             scroll.viewport = root;
             scroll.content = content;
@@ -303,15 +786,12 @@ internal static class MegaStructureUi
             scroll.scrollSensitivity = 32;
         }
 
-        internal void Info(string? text) { if (!string.IsNullOrEmpty(text)) Row(text!); }
-
         internal Text Row(string label, Action? click = null, Sprite? icon = null)
         {
             var row = Child("Row", content);
             row.anchorMin = new Vector2(0, 1);
             row.anchorMax = new Vector2(1, 1);
             row.pivot = new Vector2(0.5f, 1);
-            row.anchoredPosition = new Vector2(0, -height);
             if (click != null)
             {
                 var bg = row.gameObject.AddComponent<Image>();
@@ -326,7 +806,9 @@ internal static class MegaStructureUi
                 image.anchorMin = image.anchorMax = new Vector2(0, 0.5f);
                 image.anchoredPosition = new Vector2(18, 0);
                 image.sizeDelta = new Vector2(26, 26);
-                image.gameObject.AddComponent<Image>().sprite = icon;
+                var imageGraphic = image.gameObject.AddComponent<Image>();
+                imageGraphic.sprite = icon;
+                imageGraphic.raycastTarget = false;
             }
             var rect = Child("Label", row);
             rect.anchorMin = Vector2.zero;
@@ -334,27 +816,91 @@ internal static class MegaStructureUi
             rect.offsetMin = new Vector2(icon == null ? 10 : 36, 0);
             rect.offsetMax = new Vector2(-8, 0);
             var text = rect.gameObject.AddComponent<Text>();
-            text.font = font;
+            if (font != null) text.font = font;
             text.fontSize = 14;
             text.alignment = TextAnchor.MiddleLeft;
             text.raycastTarget = false;
-            text.text = label;
-            Resize(text);
+            text.text = label ?? string.Empty;
+            rows.Add(new RowEntry { Row = row, Label = text });
+            Layout();
             return text;
         }
 
-        internal void Resize(Text text)
+        internal void SetText(Text? text, string? value, bool hideWhenEmpty = false)
         {
-            var row = (RectTransform)text.transform.parent;
-            row.sizeDelta = new Vector2(-4, Mathf.Max(32, text.preferredHeight + 10));
-            height = -row.anchoredPosition.y + row.sizeDelta.y + 2;
-            root.sizeDelta = new Vector2(root.sizeDelta.x, Mathf.Min(maxHeight, height));
-            content.sizeDelta = new Vector2(0, height);
+            if (text == null) return;
+            RowEntry? entry = null;
+            for (int i = 0; i < rows.Count; i++)
+                if (ReferenceEquals(rows[i].Label, text)) { entry = rows[i]; break; }
+            string next = value ?? string.Empty;
+            if (entry == null)
+            {
+                if (text.text != next) text.text = next;
+                return;
+            }
+            bool visible = !hideWhenEmpty || next.Length != 0;
+            bool changed = false;
+            if (entry.Visible != visible)
+            {
+                entry.Visible = visible;
+                if (entry.Row != null) entry.Row.gameObject.SetActive(visible);
+                changed = true;
+            }
+            if (visible && entry.Label != null && entry.Label.text != next)
+            {
+                entry.Label.text = next;
+                changed = true;
+            }
+            if (changed) Layout();
+        }
+
+        internal void RestoreScroll(float offset)
+        {
+            if (content == null) return;
+            float viewport = Mathf.Min(maxHeight, height);
+            float clamped = MegaStructureUiState.ClampScroll(offset, height, viewport);
+            if (!Mathf.Approximately(content.anchoredPosition.y, clamped))
+                content.anchoredPosition = new Vector2(content.anchoredPosition.x, clamped);
+        }
+
+        private void Layout()
+        {
+            float y = 0f;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var entry = rows[i];
+                if (!entry.Visible || entry.Row == null || entry.Label == null) continue;
+                float rowHeight = Mathf.Max(32f, entry.Label.preferredHeight + 10f);
+                var size = new Vector2(-4f, rowHeight);
+                if (entry.Row.sizeDelta != size) entry.Row.sizeDelta = size;
+                var position = new Vector2(0f, -y);
+                if (entry.Row.anchoredPosition != position) entry.Row.anchoredPosition = position;
+                y += rowHeight + 2f;
+            }
+            height = y;
+            float viewport = Mathf.Min(maxHeight, height);
+            if (root != null)
+            {
+                var rootSize = new Vector2(root.sizeDelta.x, viewport);
+                if (root.sizeDelta != rootSize) root.sizeDelta = rootSize;
+            }
+            if (content != null)
+            {
+                var contentSize = new Vector2(0f, height);
+                if (content.sizeDelta != contentSize) content.sizeDelta = contentSize;
+                float clamped = MegaStructureUiState.ClampScroll(content.anchoredPosition.y, height, viewport);
+                if (!Mathf.Approximately(content.anchoredPosition.y, clamped))
+                    content.anchoredPosition = new Vector2(content.anchoredPosition.x, clamped);
+            }
         }
 
         internal static void Remove(ref Panel? panel)
         {
-            if (panel != null && panel.root != null) UnityEngine.Object.Destroy(panel.root.gameObject);
+            if (panel != null && panel.root != null)
+            {
+                panel.root.gameObject.SetActive(false);
+                UnityEngine.Object.Destroy(panel.root.gameObject);
+            }
             panel = null;
         }
     }

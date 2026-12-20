@@ -71,6 +71,10 @@ internal static partial class Program
         Run("Stellar assignments, constraints and legacy migration", StellarAssignments);
         Run("Silo and ejector priorities and steady allocation", StellarRoutes);
         Run("Receiver product, heat, piling and blueprint blocks", ReceiverProducts);
+        Run("MegaStructure editor refresh and localization", MegaStructureUiTests.Run);
+        Run("Receiver output validation, leftover and full pile", ReceiverOutputRegression);
+        Run("Legacy structure import uses loading semantics without sync", LegacyImportLoading);
+        Run("Client receiver requests do not write local or host state", ReceiverClientRequestDoesNotWriteHost);
         Run("Host authority, join table and receiver broadcasts", StellarNetwork);
         Run("Receiver snapshot applies pending assignments before the first tick", EarlyReceiverSnapshot);
         Run("Dynamic virtual source removal and compact slots", VirtualRemoval);

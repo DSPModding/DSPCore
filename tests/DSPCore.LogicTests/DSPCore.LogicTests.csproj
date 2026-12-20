@@ -70,6 +70,8 @@
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Statistics\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\Logistics\LogisticsRuntime.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\MegaStructures\MegaStructureRuntime.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Systems\Simulation\MegaStructures\MegaStructureUiState.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Systems\Simulation\MegaStructures\MegaStructureUiText.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\MegaStructures\MegaStructureSync.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\Statistics\VirtualStatsRuntime.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\Statistics\VirtualStatsView.cs" Link="Linked\VirtualStatsView.cs" />

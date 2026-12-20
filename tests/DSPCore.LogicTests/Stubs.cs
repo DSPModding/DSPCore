@@ -452,6 +452,7 @@ public struct SignData
 public struct EntityData
 {
     public int powerGenId;
+    public int beltId;
     public int id;
     public int protoId;
     public int modelIndex;
@@ -499,11 +500,14 @@ public sealed class GalaxyData
     public StarData[]? stars;
 }
 
+public delegate int PlanetFactoryInsertIntoHandler(PlanetFactory factory, int entityId, int offset, int itemId, byte itemCount, byte itemInc, out byte remainInc);
+
 public sealed class PlanetFactory
 {
     public PowerSystem powerSystem = null!;
     public FactorySystem? factorySystem;
     public static PrefabDesc[]? PrefabDescByModelIndex;
+    public static PlanetFactoryInsertIntoHandler? InsertIntoHandler;
     public static int InitPrefabDescArrayCalls;
 
     public int index { get; set; } = -1;
@@ -542,6 +546,13 @@ public sealed class PlanetFactory
 
     public void RemoveEntityWithComponents(int id)
     {
+    }
+
+    public int InsertInto(int entityId, int offset, int itemId, byte itemCount, byte itemInc, out byte remainInc)
+    {
+        if (InsertIntoHandler != null) return InsertIntoHandler(this, entityId, offset, itemId, itemCount, itemInc, out remainInc);
+        remainInc = itemInc;
+        return 0;
     }
 }
 
@@ -1016,6 +1027,7 @@ public sealed class GameData
 public sealed class GameHistoryData
 {
     public int currentTech;
+    public int stationPilerLevel;
     public HashSet<int> recipeUnlocked = new();
     public HashSet<int> unlockedItems = new();
     public HashSet<int> featureKeys = new();

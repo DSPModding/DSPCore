@@ -34,13 +34,13 @@ internal static class ReceiverPatches
 
     private static long Request(ref PowerGeneratorComponent gen, float x, float y, float z, float increase, float eta, PowerSystem system)
     {
-        var type = MegaStructureRuntime.At(system.planet.star.index);
-        bool allowed = MegaStructureRuntime.CanReceive(type, ref gen);
-        if (gen.productId != 0 && MegaStructures.Ordered.Length > 1 && ReferenceEquals(type, MegaStructures.Vanilla))
+        var factory = system?.factory;
+        var planet = system?.planet;
+        bool allowed = false;
+        if (factory != null && planet?.star != null)
         {
-            var prefab = PlanetFactory.PrefabDescByModelIndex[system.factory.entityPool[gen.entityId].modelIndex];
-            if (prefab != null && gen.productId == prefab.powerProductId) gen.productHeat = prefab.powerProductHeat;
-            else allowed = false;
+            var type = MegaStructureRuntime.At(planet!.star.index);
+            allowed = MegaStructureRuntime.CanReceive(type, ref gen, factory);
         }
         if (allowed)
             return gen.EnergyCap_Gamma_Req(x, y, z, increase, eta);
@@ -49,17 +49,6 @@ internal static class ReceiverPatches
         return 0;
     }
 
-    private static int Insert(PlanetFactory factory, int target, int slot, int item, byte count, byte inc, out byte remainInc, ref PowerGeneratorComponent gen)
-    {
-        if (MegaStructures.Ordered.Length > 1 && target > 0 && factory.entityPool[target].beltId > 0)
-        {
-            var product = MegaStructureRuntime.Product(MegaStructureRuntime.At(factory.planet.star.index), item);
-            if (product?.AllowAutoPile == true) count = (byte)MegaStructureRuntime.Pile(gen.productCount, GameMain.history.stationPilerLevel, true);
-        }
-        int inserted = factory.InsertInto(target, slot, item, count, inc, out remainInc);
-        // Vanilla subtracts the first item and selects the next output port on failure.
-        if (inserted <= 0) return 0;
-        gen.productCount -= inserted - 1;
-        return 1;
-    }
+    private static int Insert(PlanetFactory factory, int target, int slot, int item, byte count, byte inc, out byte remainInc, ref PowerGeneratorComponent gen) =>
+        MegaStructureRuntime.InsertReceiverOutput(factory, target, slot, item, count, inc, out remainInc, ref gen);
 }

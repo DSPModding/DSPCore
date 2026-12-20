@@ -6,7 +6,7 @@
 
 在插件 `Awake` 调用 `MegaStructures.Register(new MegaStructureDescriptor("example.mod:hub", "example.mod", "hub.name"))`。也可以用 `DspCore.Bind(this)` 返回的上下文调用 `RegisterMegaStructure`，传局部键时会自动补齐 GUID。显示名与 `DescriptionKey` 走本地化，`IconPath` 优先于物品 `IconId`。选择器按 `Order` 和稳定键排序。
 
-原版戴森球的键是 `dsp:dyson_sphere`，旧编号为 0。键和非空 `LegacyTypeId` 在所有模组中唯一，冲突会抛出参数异常。迁移旧存档时，在星系载入完成后把已从旧模块读取的数组交给 `ImportLegacyTypes`。数组下标对应 `star.index`，未知编号跳过，数组超出当前星系的部分忽略。旧文件的解析仍由了解格式的模组负责。
+原版戴森球的键是 `dsp:dyson_sphere`，旧编号为 0。键和非空 `LegacyTypeId` 在所有模组中唯一，冲突会抛出参数异常。迁移旧存档时，在星系载入完成后把已从旧模块读取的数组交给 `ImportLegacyTypes`。数组下标对应 `star.index`，未知编号跳过，数组超出当前星系的部分忽略。单机和主机按读档语义迁移，不逐星广播；客机以主机快照为准。
 
 ## 分配与更新
 
@@ -18,7 +18,7 @@
 
 自定义巨构默认只计球壳发电。`CountSwarmEnergy` 控制帆群贡献，发电总量、黑雾扣减和编辑器读数共用此规则。`RegisterSiloAmmoOverride` 与 `RegisterEjectorAmmoOverride` 按优先级从高到低尝试，同级按 ID 排序。同 ID 再登记会替换。回调接收球体和实体编号。需要区分同一恒星下不同星球的同号实体时，使用额外接收星球编号的重载。返回 0 表示继续。随后查询描述对象的 `ResolveRocketItemId` 或 `ResolveSailItemId`，都未命中时保留当前弹药。规则报错会记录并继续尝试下一条。已有库存用完后才切换；规则退出时只恢复本局由 DSPCore 改写且仍由它管理的物品。用 `MegaStructures.ResolveEjectorAmmo(sphere, planetId, entityId, currentItemId)` 查询选择结果，不改库存。
 
-`AllowPowerMode` 默认开启。`ReceiverProducts` 中每个产品指定物品和正数 `ProductHeat`，动态 `ResolveItemId` 优先。产品不匹配时停止申请功率。`AllowAutoPile` 只影响传送带，按库存、物流站集装等级和四层上限出料。接收器面板和 `RequestReceiverProduct(planetId, generatorId, itemId)` 共用同一路径，生成器编号 0 表示全星球，物品编号 0 表示发电。已有整件库存的接收器会跳过换品，请先取走产物。复制粘贴与蓝图使用带标签的参数块，恢复时按当前注册的产品热值校验。
+`AllowPowerMode` 默认开启。`ReceiverProducts` 中每个产品指定物品和正数 `ProductHeat`，动态 `ResolveItemId` 优先。产品不匹配时停止申请功率。`AllowAutoPile` 只影响传送带，按库存、物流站集装等级和四层上限出料。接收器面板和 `RequestReceiverProduct(planetId, generatorId, itemId)` 共用同一路径，生成器编号 0 表示全星球，物品编号 0 表示发电。单机切换单台接收器时，整件产物先退回背包，放不下的留在原机，腾出空间后可重试。批量切换、联机和蓝图粘贴会跳过仍有整件库存的接收器。复制粘贴与蓝图使用带标签的参数块，恢复时按当前注册的产品热值校验。
 
 ## 编辑器、星图与保存
 
@@ -57,5 +57,5 @@ o.pos = mul(UNITY_MATRIX_VP, float4(worldPos, 1.0));
 ## 编辑器面板事件、功率栏标题覆写与跨模组接收器调整
 
 - 监听戴森球编辑器恒星切换或面板显隐时，优先订阅静态事件 `MegaStructures.OnEditorStarChanged`（每次变化只触发一次）；描述符上的 `OnEditorStarChanged` 仍保留兼容但会按描述符逐个触发。
-- 如需在编辑器功率详情栏替换原版标题（如恒星炮阶段与充能标签），在 `MegaStructureDescriptor.FormatPowerLabels` 返回 `MegaStructurePowerLabels` 即可，切回其他巨构或关闭编辑器时自动恢复原版文案。
+- 如需在编辑器功率详情栏替换原版标题，在 `MegaStructureDescriptor.FormatPowerLabels` 返回 `MegaStructurePowerLabels` 即可，切回其他巨构或关闭编辑器时自动恢复原版文案。
 - 跨模组调整已注册巨构的接收器产品或热值时，使用 `MegaStructures.UpdateReceiverProducts(key, transform)` 安全替换列表并刷新界面，避免直接强转和原地改写内部集合。

@@ -20,6 +20,18 @@ internal sealed class MegaStructureSync : IOptionalSaveHandler
     private static bool applyingSnapshot;
     private static int resetGeneration;
     internal static string? LastRejectionReason { get; private set; }
+    private static int rejectionVersion, rejectedTarget, rejectedGenerator;
+    private static byte rejectedKind;
+
+    internal static bool ReadRejection(ref int seen, byte kind, int target, int generator, out string? reason)
+    {
+        reason = null;
+        if (seen == rejectionVersion) return false;
+        seen = rejectionVersion;
+        if (kind != rejectedKind || target != rejectedTarget || (kind == 1 && rejectedGenerator != 0 && generator != rejectedGenerator)) return false;
+        reason = LastRejectionReason;
+        return reason != null;
+    }
 
     internal static void Initialize()
     {
@@ -80,7 +92,9 @@ internal sealed class MegaStructureSync : IOptionalSaveHandler
     {
         if (Multiplayer.IsClient) return Multiplayer.SendHostRelay(Relay, w => WriteReceiver(w, planet, generator, item));
         var factory = GameMain.data?.galaxy?.PlanetById(planet)?.factory;
-        if (factory == null || !MegaStructureRuntime.Apply(factory, generator, item)) return false;
+        // A remote request must never deposit its stock into the host's inventory.
+        var recipient = generator > 0 && !Multiplayer.IsHost ? GameMain.mainPlayer : null;
+        if (factory == null || !MegaStructureRuntime.Apply(factory, generator, item, recipient)) return false;
         if (Multiplayer.IsHost) Multiplayer.SendPacket(State, w => WriteReceiver(w, planet, generator, item));
         return true;
     }
@@ -210,6 +224,10 @@ internal sealed class MegaStructureSync : IOptionalSaveHandler
                 byte requestKind = r.ReadByte();
                 int a = r.ReadInt32(), b = r.ReadInt32(), c = r.ReadInt32();
                 string reason = r.ReadString();
+                rejectedKind = requestKind;
+                rejectedTarget = a;
+                rejectedGenerator = b;
+                rejectionVersion++;
                 LastRejectionReason = string.IsNullOrWhiteSpace(reason) ? "Request rejected" : reason;
                 DspCore.Logger?.LogWarning($"MegaStructure request rejected ({requestKind}, {a}, {b}, {c}): {LastRejectionReason}");
             }

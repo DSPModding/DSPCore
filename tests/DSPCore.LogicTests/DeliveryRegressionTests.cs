@@ -341,7 +341,13 @@ internal static partial class Program
             Multiplayer.Read(emptyJoin, MegaStructureSync.Join);
             MegaStructureSync.ApplyPending();
             Multiplayer.DispatchPacket("DSPCore.MegaStructures.state", receiverReject.Payload, new MultiplayerPacketContext(1, true));
-            True(!string.IsNullOrWhiteSpace(MegaStructureSync.LastRejectionReason), "client records targeted rejection notice");
+            int editor = 0, receiver = 0, other = 0;
+            False(MegaStructureSync.ReadRejection(ref editor, 0, 0, 0, out _), "receiver rejection does not leak to editor");
+            False(MegaStructureSync.ReadRejection(ref other, 1, 0, 2, out _), "other generator unaffected");
+            True(MegaStructureSync.ReadRejection(ref receiver, 1, 0, 1, out var message) && !string.IsNullOrWhiteSpace(message), "client records targeted rejection notice");
+            False(MegaStructureSync.ReadRejection(ref receiver, 1, 0, 1, out _), "notice consumed only once");
+            Multiplayer.DispatchPacket("DSPCore.MegaStructures.state", receiverReject.Payload, new MultiplayerPacketContext(1, true));
+            True(MegaStructureSync.ReadRejection(ref receiver, 1, 0, 1, out _), "identical later rejection still displayed");
         }
         finally
         {

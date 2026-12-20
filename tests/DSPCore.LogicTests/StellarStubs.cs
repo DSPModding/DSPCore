@@ -24,7 +24,7 @@ public sealed class DysonSphere
 
 public struct PowerGeneratorComponent
 {
-    public int id, productId;
+    public int id, productId, entityId;
     public long productHeat;
     public float productCount;
     public bool gamma;
