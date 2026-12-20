@@ -6,7 +6,7 @@ namespace DSPCore;
 /// 复用原版研究结果窗口展示模组图文提示的通用弹窗入口。
 /// Common entry point that reuses the vanilla research result window to show mod text and image prompts.
 /// </summary>
-public static class UiResearchResultDialog
+public static partial class Ui
 {
     /// <summary>
     /// 用原版研究结果窗口展示正文标题、结论和可选物品图标行。
@@ -17,7 +17,7 @@ public static class UiResearchResultDialog
     /// <param name="items">可选的物品图标行；图标与物品提示取自这些原型。Optional item icon row; icons and item tooltips come from these protos.</param>
     /// <param name="windowTitle">可选的窗口标题；为空时保留当前标题。Optional window title; empty keeps the current title.</param>
     /// <returns>成功显示时返回 true；游戏界面未就绪时返回 false。Returns true when shown; false when the game UI is not ready.</returns>
-    public static bool Show(string heading, string conclusion, ItemProto[]? items = null, string? windowTitle = null) =>
+    public static bool ShowResearchResult(string heading, string conclusion, ItemProto[]? items = null, string? windowTitle = null) =>
         UiResearchResultDialogRuntime.ShowMessage(heading ?? string.Empty, conclusion ?? string.Empty, items, windowTitle);
 
     /// <summary>
@@ -28,6 +28,6 @@ public static class UiResearchResultDialog
     /// <param name="sprite">显示在图标区中央的大图；为空时不显示图标。Large sprite centered in the icon row; empty hides the icon.</param>
     /// <param name="conclusion">可选的正文结论。Optional body conclusion.</param>
     /// <returns>成功显示时返回 true；游戏界面未就绪时返回 false。Returns true when shown; false when the game UI is not ready.</returns>
-    public static bool ShowSprite(string windowTitle, Sprite? sprite, string? conclusion = null) =>
+    public static bool ShowResearchSprite(string windowTitle, Sprite? sprite, string? conclusion = null) =>
         UiResearchResultDialogRuntime.ShowSprite(windowTitle ?? string.Empty, sprite, conclusion ?? string.Empty);
 }

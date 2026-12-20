@@ -6,7 +6,7 @@ namespace DSPCore;
 /// 描述一个由 DSPCore 托管的实体组件类型。
 /// Describes an entity component type managed by DSPCore.
 /// </summary>
-public sealed class ComponentDescriptor
+internal sealed class ComponentDescriptor
 {
     /// <summary>
     /// 创建实体组件描述。
@@ -18,7 +18,7 @@ public sealed class ComponentDescriptor
     /// <param name="itemId">可选物品 ID 匹配。Optional item ID match.</param>
     /// <param name="modelIndex">可选模型索引匹配。Optional model index match.</param>
     /// <param name="predicate">可选自定义匹配。Optional custom match.</param>
-    public ComponentDescriptor(
+    internal ComponentDescriptor(
         string componentId,
         string ownerModGuid,
         Func<PlanetFactory, int, PrefabDesc, int, CoreFactoryComponent> factory,

@@ -12,8 +12,8 @@ internal static partial class Program
         ContentPresentationRuntime.ResetForTests();
         try
         {
-            var a = DspCore.Mod("scope.a", ModKind.Standard, "alpha");
-            var b = DspCore.Mod("scope.b", ModKind.Standard, "beta");
+            var a = DspCore.Bind("scope.a", ModKind.Standard, "alpha");
+            var b = DspCore.Bind("scope.b", ModKind.Standard, "beta");
             var item = new ItemProto { ID = 9501, DescFields = [80] };
             var recipe = new RecipeProto { ID = 9502 };
             True(ReferenceEquals(item, a.RegisterItem(item, ProtoStableId.Of("machine", 9501))), "same item returned");

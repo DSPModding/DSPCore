@@ -1,6 +1,6 @@
 # 恒星和银河系统
 
-Galaxy 模块提供恒星级和银河级生命周期。作者可用 `mod.StarSystem<TSystem>(...)` 或 `mod.GalaxySystem<TSystem>(...)` 注册带无参构造函数的系统；需要构造时直接使用 `StarData` 或 `GalaxyData` 时再声明 descriptor。DSPCore 会在银河数据存在后创建系统，并在 `SpaceSector.GameTick` 转发更新和 sidecar 存档。
+Galaxy 模块提供恒星级和银河级生命周期。作者可用 `mod.StarSystem<TSystem>(...)` 或 `mod.GalaxySystem<TSystem>(...)` 注册带无参构造函数的系统；也可提供接收 `StarData` 或 `GalaxyData` 的工厂回调。DSPCore 会在银河数据存在后创建系统，并在 `SpaceSector.GameTick` 转发更新和 sidecar 存档。
 
 ## 这个模块带来什么便利
 
@@ -15,16 +15,18 @@ mod.GalaxySystem<ExampleGalaxySystem>(
     systemId: "com.example.galaxy");
 ```
 
-`mod.StarSystem<TSystem>(...)` 和 `mod.GalaxySystem<TSystem>(...)` 会用无参构造函数创建系统，并把 `systemId` 与 `StarData` / `GalaxyData` 写入系统上下文。需要在构造阶段立即读取 `StarData` 或 `GalaxyData` 时，使用对应 descriptor。
+`mod.StarSystem<TSystem>(...)` 和 `mod.GalaxySystem<TSystem>(...)` 会用无参构造函数创建系统，并把 `systemId` 与 `StarData` / `GalaxyData` 写入系统上下文。需要在构造阶段立即读取 `StarData` 或 `GalaxyData` 时，使用 `mod.StarSystem(systemId, factory)` 或 `mod.GalaxySystem(systemId, factory)`。
+
+用 `GalaxySystems.TryGetStar<T>(star, systemId, out var system)` 或 `GalaxySystems.TryGetGalaxy<T>(galaxy, systemId, out var system)` 查询已有实例。查询不会触发创建。对象为空、ID 为空、类型不匹配、尚未创建或已清理时返回 `false`。切换存档后请传入新对象，即使恒星编号相同也不能复用旧引用。
 
 ## 边界
 
 - 当前更新挂点是太空扇区 tick，不是 UIStarmap 绘制阶段。
 - 星球工厂级逻辑应使用 Planets 模块。
 - system ID 必须长期稳定。
-- 恒星和银河系统 ID 与所属模组 GUID 必须非空，工厂不能为 null；`StarSystemRegistry.Register` / `GalaxySystemRegistry.Register` 在注册时校验这些条件，`Register(null)` 抛出 `ArgumentNullException`，其他无效输入抛出 `ArgumentException`。
+- 系统 ID 不能为空，工厂不能为 null，否则注册时会抛出 `ArgumentException`。
 - 同一模组重复注册相同系统 ID 会替换旧描述；其他模组占用同一 ID 会抛出 `InvalidOperationException`，原描述和快照保持不变，不会静默覆盖。
-- `GetAll()` 返回只读快照。银河或恒星工厂返回 null 时本次跳过且不记录错误，后续 tick/检查会继续重试；工厂抛出的异常会记录一次并在同一描述快照内跳过，避免每帧错误风暴。
+- 银河或恒星工厂返回 null 时本次跳过且不记录错误，后续 tick/检查会继续重试；工厂抛出的异常会记录一次并在同一描述快照内跳过，避免每帧错误风暴。
 - `stars` 数组中的 null 槽位不会阻止其他恒星初始化，也不会写入已完成的缓存；槽位稍后填入恒星数据时，下一次 tick 或 `EnsureGalaxy` 会补建对应系统。
 - 系统 `Init()` 中重入 `GalaxyLifecycleRuntime.ClearAllState()` 会立即中止当前外层确保流程且不写回缓存；在回调中注册的新系统描述会在同一次确保流程内继续初始化，并限制重试轮数避免无限注册。
 - 存档导入拒绝负的银河或恒星记录数并抛出 `InvalidDataException`，且不会留下部分导入记录或破坏已有状态。

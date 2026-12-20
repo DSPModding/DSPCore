@@ -214,7 +214,6 @@ internal static class ProtoRegistrationRuntime
         RunCacheStep("Recipe items", RecipeProto.InitRecipeItems);
         RunCacheStep("Fractionator needs", RecipeProto.InitFractionatorNeeds);
         RunCacheStep("Custom item types", ItemTypeRuntime.Apply);
-        RunCacheStep("Custom ammo types", AmmoTypeRuntime.Apply);
         RunCacheStep("Recipe extensions", RecipeProjectionRuntime.Rebuild);
         RunCacheStep("Custom recipe types", RecipeTypeRuntime.Apply);
         RunCacheStep("Custom veins", VeinRuntime.Apply);

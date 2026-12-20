@@ -36,7 +36,7 @@ Thunderstore 安装包解压时会把 zip 内所有文件**扁平平铺**到插�
 把编译产物 `MyMod.Icons.dll` 与主插件 `MyMod.dll` 放在同一个发布包内即可（无论扁平平铺在同一目录，还是放到子目录）：
 
 - 不含 `[BepInPlugin]` 的纯资源 DLL 不会被 BepInEx 报错加载；
-- DSPCore 调用 `MountResourceAssembly("MyMod.Icons.dll", ...)` 时会自动按以下顺序查找文件：
+- DSPCore 调用 `mod.Resources.MountResourceAssembly("MyMod.Icons.dll", ...)` 时会自动按以下顺序查找文件：
   1. 模组登记的资源根路径；
   2. 插件 DLL 所在目录（含 Thunderstore 平铺目录）；
   3. 已加载到当前 `AppDomain` 的同名程序集。
@@ -61,7 +61,7 @@ public sealed class MyModPlugin : BaseUnityPlugin
         // 参数1：资源 DLL 文件名（同目录自动查找）或直接传已加载的 Assembly
         // 参数2：DLL 内嵌入资源名前缀（须包含末尾点号，如 "MyMod.Icons."）
         // 参数3：映射成的 Unity Resources.Load 虚拟路径前缀（必须以 / 结尾）
-        mod.MountResourceAssembly("MyMod.Icons.dll", "MyMod.Icons.", "Assets/mymod/icons/");
+        mod.Resources.MountResourceAssembly("MyMod.Icons.dll", "MyMod.Icons.", "Assets/mymod/icons/");
 
         // 在数据阶段直接引用虚拟路径（去掉 .png 后缀）：
         mod.Data(data =>

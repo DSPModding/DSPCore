@@ -12,7 +12,6 @@ internal static class NewGameRuntime
     private static readonly Dictionary<string, string> ModTitles = new(StringComparer.Ordinal);
     private static readonly List<NewGameCallbackEntry> Callbacks = new();
     private static int nextToggleOrder;
-    private static int nextCallbackOrder;
 
     internal static void RegisterModTitle(string ownerModGuid, string title)
     {
@@ -138,14 +137,16 @@ internal static class NewGameRuntime
         return true;
     }
 
-    internal static void RegisterCallback(string ownerModGuid, Action<GameData> callback)
+    internal static IDisposable RegisterCallback(string ownerModGuid, Action<GameData> callback)
     {
         if (string.IsNullOrWhiteSpace(ownerModGuid)) throw new ArgumentException("Owner mod GUID cannot be empty.", nameof(ownerModGuid));
         if (callback == null) throw new ArgumentNullException(nameof(callback));
 
         lock (Sync)
         {
-            Callbacks.Add(new NewGameCallbackEntry(ownerModGuid.Trim(), callback, nextCallbackOrder++));
+            var entry = new NewGameCallbackEntry(ownerModGuid.Trim(), callback);
+            Callbacks.Add(entry);
+            return entry;
         }
     }
 
@@ -337,7 +338,6 @@ internal static class NewGameRuntime
             ModTitles.Clear();
             Callbacks.Clear();
             nextToggleOrder = 0;
-            nextCallbackOrder = 0;
         }
         ModDisplayNameRegistry.ResetForTests();
     }
@@ -411,19 +411,21 @@ internal static class NewGameRuntime
         internal bool Value { get; set; }
     }
 
-    private sealed class NewGameCallbackEntry
+    private sealed class NewGameCallbackEntry : IDisposable
     {
-        internal NewGameCallbackEntry(string ownerModGuid, Action<GameData> callback, int order)
+        internal NewGameCallbackEntry(string ownerModGuid, Action<GameData> callback)
         {
             OwnerModGuid = ownerModGuid;
             Callback = callback;
-            Order = order;
         }
 
         internal string OwnerModGuid { get; }
 
         internal Action<GameData> Callback { get; }
 
-        internal int Order { get; }
+        public void Dispose()
+        {
+            lock (Sync) Callbacks.Remove(this);
+        }
     }
 }

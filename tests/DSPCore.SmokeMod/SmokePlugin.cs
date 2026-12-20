@@ -18,11 +18,11 @@ public sealed class SmokePlugin : BaseUnityPlugin
 
     private const string PageId = "dspcore.smoke";
     private const string Section = "DSPCore.Smoke";
-    private const string PacketId = PluginGuid + ".packet";
-    private const string HostRelayId = PluginGuid + ".host-relay";
-    private const string PlanetDataId = PluginGuid + ".planet-data";
-    private const string SmokeIconId = PluginGuid + ".iron-icon";
-    private const string SmokeRecipeTypeId = PluginGuid + ".recipe-type";
+    private const string PacketId = "packet";
+    private const string HostRelayId = "host-relay";
+    private const string PlanetDataId = "planet-data";
+    private const string SmokeIconId = "iron-icon";
+    private const string SmokeRecipeTypeId = "recipe-type";
     private const string SmokeRecipeStableKey = "smoke-recipe-type-projection-v2";
     private const int IronIngotItemId = 1101;
     private const int CopperIngotItemId = 1104;
@@ -32,13 +32,8 @@ public sealed class SmokePlugin : BaseUnityPlugin
     private static string autoNebulaAddress = "127.0.0.1:8469";
     private static int autoNebulaActionDelaySeconds = 20;
 
-    private static readonly SmokeGlobalState GlobalState = Saves.GlobalAuto<SmokeGlobalState>(
-        PluginGuid,
-        initialize: state =>
-        {
-            state.OpenWindowCount = 0;
-            state.ErrorReportCount = 0;
-        });
+    private ModContext mod = null!;
+    private static SmokeGlobalState GlobalState = null!;
 
     private bool openedFromKey;
     private int pendingContentSmokeChecks;
@@ -52,11 +47,12 @@ public sealed class SmokePlugin : BaseUnityPlugin
 
     private void Awake()
     {
-        var mod = DspCore.Bind(this, ModKind.Standard);
-        RegisterLocalization();
-        RegisterOptions();
+        mod = DspCore.Bind(this, ModKind.Standard);
+        GlobalState = mod.GlobalSaveAuto<SmokeGlobalState>();
+        RegisterLocalization(mod);
+        RegisterOptions(mod);
         RegisterBuildBarSmoke();
-        ProtoRegistration.DataFinalFixes(PluginGuid, _ => protosFinalized = true);
+        mod.DataFinalFixes(_ => protosFinalized = true);
         if (contentProjectionEnabled)
         {
             RegisterContentSmoke(mod);
@@ -69,135 +65,93 @@ public sealed class SmokePlugin : BaseUnityPlugin
         Logger.LogInfo("DSPCore smoke declarations registered.");
     }
 
-    private static void RegisterLocalization()
+    private static void RegisterLocalization(ModContext mod)
     {
-        ModResources.Text("DSPCore.Smoke.Page", "zhCN", "DSPCore Smoke 验证", PluginGuid);
-        ModResources.Text("DSPCore.Smoke.Page", "enUS", "DSPCore Smoke Checks", PluginGuid);
-        ModResources.Text("DSPCore.Smoke.Enabled", "zhCN", "启用 Smoke 标记", PluginGuid);
-        ModResources.Text("DSPCore.Smoke.Enabled", "enUS", "Enable smoke marker", PluginGuid);
-        ModResources.Text("DSPCore.Smoke.Mode", "zhCN", "Smoke 模式", PluginGuid);
-        ModResources.Text("DSPCore.Smoke.Mode", "enUS", "Smoke mode", PluginGuid);
-        ModResources.Text("DSPCore.Smoke.Level", "zhCN", "Smoke 等级", PluginGuid);
-        ModResources.Text("DSPCore.Smoke.Level", "enUS", "Smoke level", PluginGuid);
-        ModResources.Text("DSPCore.Smoke.ContentProjection", "zhCN", "启用内容投射 Smoke", PluginGuid);
-        ModResources.Text("DSPCore.Smoke.ContentProjection", "enUS", "Enable content projection smoke", PluginGuid);
-        ModResources.Text("DSPCore.Smoke.AutoNebulaMode", "zhCN", "自动 Nebula Smoke 模式", PluginGuid);
-        ModResources.Text("DSPCore.Smoke.AutoNebulaMode", "enUS", "Auto Nebula smoke mode", PluginGuid);
-        ModResources.Text("DSPCore.Smoke.AutoNebulaAddress", "zhCN", "自动 Nebula 连接地址", PluginGuid);
-        ModResources.Text("DSPCore.Smoke.AutoNebulaAddress", "enUS", "Auto Nebula join address", PluginGuid);
-        ModResources.Text("DSPCore.Smoke.AutoNebulaDelay", "zhCN", "自动 Nebula 发送延迟", PluginGuid);
-        ModResources.Text("DSPCore.Smoke.AutoNebulaDelay", "enUS", "Auto Nebula send delay", PluginGuid);
-        ModResources.Text("DSPCore.Smoke.OpenGlobalSaves", "zhCN", "打开 DSPCore 全局数据", PluginGuid);
-        ModResources.Text("DSPCore.Smoke.OpenGlobalSaves", "enUS", "Open DSPCore global data", PluginGuid);
-        ModResources.Text("DSPCore.Smoke.OpenBuildBar", "zhCN", "打开 DSPCore 建造栏绑定", PluginGuid);
-        ModResources.Text("DSPCore.Smoke.OpenBuildBar", "enUS", "Open DSPCore build bar bindings", PluginGuid);
-        ModResources.Text("DSPCore.Smoke.OpenSettings", "zhCN", "打开 DSPCore Smoke 设置", PluginGuid);
-        ModResources.Text("DSPCore.Smoke.OpenSettings", "enUS", "Open DSPCore smoke settings", PluginGuid);
-        ModResources.Text("DSPCore.Smoke.ReportError", "zhCN", "生成 DSPCore Smoke 错误报告", PluginGuid);
-        ModResources.Text("DSPCore.Smoke.ReportError", "enUS", "Create DSPCore smoke error report", PluginGuid);
-        ModResources.Text("DSPCore.Smoke.SendPacket", "zhCN", "发送 DSPCore Smoke 联机包", PluginGuid);
-        ModResources.Text("DSPCore.Smoke.SendPacket", "enUS", "Send DSPCore smoke packet", PluginGuid);
-        ModResources.Text("DSPCore.Smoke.SendHostRelay", "zhCN", "发送 DSPCore Smoke 主机转发", PluginGuid);
-        ModResources.Text("DSPCore.Smoke.SendHostRelay", "enUS", "Send DSPCore smoke host relay", PluginGuid);
-        ModResources.Text("DSPCore.Smoke.RequestPlanetData", "zhCN", "请求 DSPCore Smoke 星球数据", PluginGuid);
-        ModResources.Text("DSPCore.Smoke.RequestPlanetData", "enUS", "Request DSPCore smoke planet data", PluginGuid);
+        mod.Resources.Text("DSPCore.Smoke.Page", "zhCN", "DSPCore Smoke 验证");
+        mod.Resources.Text("DSPCore.Smoke.Page", "enUS", "DSPCore Smoke Checks");
+        mod.Resources.Text("DSPCore.Smoke.Enabled", "zhCN", "启用 Smoke 标记");
+        mod.Resources.Text("DSPCore.Smoke.Enabled", "enUS", "Enable smoke marker");
+        mod.Resources.Text("DSPCore.Smoke.Mode", "zhCN", "Smoke 模式");
+        mod.Resources.Text("DSPCore.Smoke.Mode", "enUS", "Smoke mode");
+        mod.Resources.Text("DSPCore.Smoke.Level", "zhCN", "Smoke 等级");
+        mod.Resources.Text("DSPCore.Smoke.Level", "enUS", "Smoke level");
+        mod.Resources.Text("DSPCore.Smoke.ContentProjection", "zhCN", "启用内容投射 Smoke");
+        mod.Resources.Text("DSPCore.Smoke.ContentProjection", "enUS", "Enable content projection smoke");
+        mod.Resources.Text("DSPCore.Smoke.AutoNebulaMode", "zhCN", "自动 Nebula Smoke 模式");
+        mod.Resources.Text("DSPCore.Smoke.AutoNebulaMode", "enUS", "Auto Nebula smoke mode");
+        mod.Resources.Text("DSPCore.Smoke.AutoNebulaAddress", "zhCN", "自动 Nebula 连接地址");
+        mod.Resources.Text("DSPCore.Smoke.AutoNebulaAddress", "enUS", "Auto Nebula join address");
+        mod.Resources.Text("DSPCore.Smoke.AutoNebulaDelay", "zhCN", "自动 Nebula 发送延迟");
+        mod.Resources.Text("DSPCore.Smoke.AutoNebulaDelay", "enUS", "Auto Nebula send delay");
+        mod.Resources.Text("DSPCore.Smoke.OpenGlobalSaves", "zhCN", "打开 DSPCore 全局数据");
+        mod.Resources.Text("DSPCore.Smoke.OpenGlobalSaves", "enUS", "Open DSPCore global data");
+        mod.Resources.Text("DSPCore.Smoke.OpenBuildBar", "zhCN", "打开 DSPCore 建造栏绑定");
+        mod.Resources.Text("DSPCore.Smoke.OpenBuildBar", "enUS", "Open DSPCore build bar bindings");
+        mod.Resources.Text("DSPCore.Smoke.OpenSettings", "zhCN", "打开 DSPCore Smoke 设置");
+        mod.Resources.Text("DSPCore.Smoke.OpenSettings", "enUS", "Open DSPCore smoke settings");
+        mod.Resources.Text("DSPCore.Smoke.ReportError", "zhCN", "生成 DSPCore Smoke 错误报告");
+        mod.Resources.Text("DSPCore.Smoke.ReportError", "enUS", "Create DSPCore smoke error report");
+        mod.Resources.Text("DSPCore.Smoke.SendPacket", "zhCN", "发送 DSPCore Smoke 联机包");
+        mod.Resources.Text("DSPCore.Smoke.SendPacket", "enUS", "Send DSPCore smoke packet");
+        mod.Resources.Text("DSPCore.Smoke.SendHostRelay", "zhCN", "发送 DSPCore Smoke 主机转发");
+        mod.Resources.Text("DSPCore.Smoke.SendHostRelay", "enUS", "Send DSPCore smoke host relay");
+        mod.Resources.Text("DSPCore.Smoke.RequestPlanetData", "zhCN", "请求 DSPCore Smoke 星球数据");
+        mod.Resources.Text("DSPCore.Smoke.RequestPlanetData", "enUS", "Request DSPCore smoke planet data");
     }
 
-    private static void RegisterOptions()
+    private static void RegisterOptions(ModContext mod)
     {
-        Options.RegisterPage(PageId, PluginGuid, "DSPCore.Smoke.Page", order: -900);
-        Options.Bool(
-            Section,
+        var options = mod.OptionsSection(Section, "DSPCore.Smoke.Page", -900, PageId);
+        options.BindBool(
             "Enabled",
             true,
-            "Smoke bool option; verify checkbox and reset.",
-            new OptionUi(PageId, "DSPCore.Smoke.Enabled")
-            {
-                Order = 10,
-                CanReset = true,
-                ShowInSettingsPage = true
-            });
-        Options.Enum(
-            Section,
+            "Smoke bool option; verify checkbox and reset.")
+            .DisplayName("DSPCore.Smoke.Enabled").Order(10).CanReset(true).ShowInSettings();
+        options.BindEnum(
             "Mode",
             SmokeMode.Basic,
-            "Smoke enum option; verify combo box.",
-            new OptionUi(PageId, "DSPCore.Smoke.Mode")
-            {
-                Order = 20,
-                CanReset = true,
-                ShowInSettingsPage = true
-            });
-        Options.IntRange(
-            Section,
+            "Smoke enum option; verify combo box.")
+            .DisplayName("DSPCore.Smoke.Mode").Order(20).CanReset(true).ShowInSettings();
+        options.BindIntRange(
             "Level",
             3,
             "Smoke range option; verify slider and reset.",
             0,
-            10,
-            new OptionUi(PageId, "DSPCore.Smoke.Level")
-            {
-                Order = 30,
-                CanReset = true,
-                ShowInSettingsPage = true
-            });
-        contentProjectionEnabled = Options.Bool(
-            Section,
+            10)
+            .DisplayName("DSPCore.Smoke.Level").Order(30).CanReset(true).ShowInSettings();
+        contentProjectionEnabled = options.BindBool(
             "EnableContentProjection",
             false,
-            "Registers a smoke recipe and icon binding; enable only in dedicated smoke profiles.",
-            new OptionUi(PageId, "DSPCore.Smoke.ContentProjection")
-            {
-                Order = 40,
-                CanReset = true,
-                ShowInSettingsPage = true
-            });
-        autoNebulaMode = Options.Enum(
-            Section,
+            "Registers a smoke recipe and icon binding; enable only in dedicated smoke profiles.")
+            .DisplayName("DSPCore.Smoke.ContentProjection").Order(40).CanReset(true).ShowInSettings();
+        autoNebulaMode = options.BindEnum(
             "AutoNebulaMode",
             AutoNebulaMode.Off,
-            "Optional smoke automation for Nebula room verification; Off by default.",
-            new OptionUi(PageId, "DSPCore.Smoke.AutoNebulaMode")
-            {
-                Order = 50,
-                CanReset = true,
-                ShowInSettingsPage = true
-            });
-        autoNebulaAddress = Options.String(
-            Section,
+            "Optional smoke automation for Nebula room verification; Off by default.")
+            .DisplayName("DSPCore.Smoke.AutoNebulaMode").Order(50).CanReset(true).ShowInSettings();
+        autoNebulaAddress = options.BindString(
             "AutoNebulaAddress",
             "127.0.0.1:8469",
-            "Address used by AutoNebulaMode=Client.",
-            new OptionUi(PageId, "DSPCore.Smoke.AutoNebulaAddress")
-            {
-                Order = 60,
-                CanReset = true,
-                ShowInSettingsPage = true
-            });
-        autoNebulaActionDelaySeconds = Options.IntRange(
-            Section,
+            "Address used by AutoNebulaMode=Client.")
+            .DisplayName("DSPCore.Smoke.AutoNebulaAddress").Order(60).CanReset(true).ShowInSettings();
+        autoNebulaActionDelaySeconds = options.BindIntRange(
             "AutoNebulaActionDelaySeconds",
             20,
             "Delay after load before the client sends packet, host relay, and planet data smoke requests.",
             minimum: 5,
-            maximum: 120,
-            ui: new OptionUi(PageId, "DSPCore.Smoke.AutoNebulaDelay")
-            {
-                Order = 70,
-                CanReset = true,
-                ShowInSettingsPage = true
-            });
+            maximum: 120)
+            .DisplayName("DSPCore.Smoke.AutoNebulaDelay").Order(70).CanReset(true).ShowInSettings();
     }
 
-    private static void RegisterBuildBarSmoke()
+    private void RegisterBuildBarSmoke()
     {
-        BuildBar.BindQuickBarWithResult(
+        mod.BindQuickBarWithResult(
             category: 3,
             row: 1,
             index: 11,
             itemId: IronIngotItemId,
             conflictPolicy: BuildBarConflictPolicy.KeepExisting);
-        BuildBar.BindQuickBarWithResult(
+        mod.BindQuickBarWithResult(
             category: 3,
             row: 2,
             index: 11,
@@ -214,13 +168,8 @@ public sealed class SmokePlugin : BaseUnityPlugin
                "left":0,"bottom":1,"right":0,"top":1,"pivotX":0,"pivotY":1}]}]}
             """);
         var iconPath = EnsureSmokeIconFile();
-        Icons.BindToProto(
-            SmokeIconId,
-            PluginGuid,
-            iconPath,
-            ProtoKind.Item,
-            IronIngotItemId);
-        ProtoRegistration.DataUpdates(PluginGuid, data =>
+        mod.Resources.ItemIcon(SmokeIconId, iconPath, IronIngotItemId);
+        mod.DataUpdates(data =>
         {
             var recipe = new RecipeProto
             {
@@ -242,9 +191,8 @@ public sealed class SmokePlugin : BaseUnityPlugin
                 ProtoStableId.Of(SmokeRecipeStableKey, SmokeRecipePreferredId),
                 "Declare DSPCore smoke recipe type projection target");
             GlobalState.SmokeRecipeId = recipe.ID;
-            GameEnums.RegisterRecipeType(
+            mod.RegisterRecipeType(
                 SmokeRecipeTypeId,
-                PluginGuid,
                 "DSPCore Smoke Recipe Type",
                 new[] { recipe.ID },
                 new[] { CopperIngotItemId });
@@ -253,23 +201,22 @@ public sealed class SmokePlugin : BaseUnityPlugin
 
     private void RegisterMultiplayerSmoke()
     {
-        Multiplayer.RegisterPacket(PacketId, PluginGuid, payload =>
+        mod.RegisterPacket(PacketId, payload =>
         {
             GlobalState.PacketReceiveCount++;
             GlobalState.LastMultiplayerUtc = DateTime.UtcNow.ToString("O");
             Logger.LogInfo("DSPCore smoke received packet: " + DecodePayload(payload));
             Saves.SaveGlobal();
         });
-        Multiplayer.RegisterHostRelay(HostRelayId, PluginGuid, payload =>
+        mod.RegisterHostRelay(HostRelayId, payload =>
         {
             GlobalState.HostRelayReceiveCount++;
             GlobalState.LastMultiplayerUtc = DateTime.UtcNow.ToString("O");
             Logger.LogInfo("DSPCore smoke host handled relay: " + DecodePayload(payload));
             Saves.SaveGlobal();
         });
-        Multiplayer.RegisterPlanetData(
+        mod.RegisterPlanetData(
             PlanetDataId,
-            PluginGuid,
             planetId =>
             {
                 GlobalState.PlanetDataExportCount++;
@@ -285,7 +232,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
                 Logger.LogInfo("DSPCore smoke imported planet data for planet " + planetId + ": " + DecodePayload(payload));
                 Saves.SaveGlobal();
             });
-        Multiplayer.RegisterClientIntoOtherSave(PluginGuid, () =>
+        mod.RegisterClientIntoOtherSave(() =>
         {
             GlobalState.ClientIntoOtherSaveCount++;
             GlobalState.LastMultiplayerUtc = DateTime.UtcNow.ToString("O");
@@ -296,62 +243,48 @@ public sealed class SmokePlugin : BaseUnityPlugin
 
     private void RegisterKeyBinds()
     {
-        KeyBinds.Register(
+        mod.KeyBind(
             id: "open-global-saves",
-            ownerModGuid: PluginGuid,
             displayName: "DSPCore.Smoke.OpenGlobalSaves",
             defaultKey: "Ctrl+F6",
             callback: OpenGlobalSaves,
-            conflictGroup: 8801,
-            displayPageId: PageId);
-        KeyBinds.Register(
+            conflictGroup: 8801);
+        mod.KeyBind(
             id: "open-buildbar-editor",
-            ownerModGuid: PluginGuid,
             displayName: "DSPCore.Smoke.OpenBuildBar",
             defaultKey: "Ctrl+F7",
             callback: OpenBuildBarEditor,
-            conflictGroup: 8801,
-            displayPageId: PageId);
-        KeyBinds.Register(
+            conflictGroup: 8801);
+        mod.KeyBind(
             id: "open-smoke-settings",
-            ownerModGuid: PluginGuid,
             displayName: "DSPCore.Smoke.OpenSettings",
             defaultKey: "Ctrl+F8",
             callback: OpenSmokeSettings,
-            conflictGroup: 8801,
-            displayPageId: PageId);
-        KeyBinds.Register(
+            conflictGroup: 8801);
+        mod.KeyBind(
             id: "report-smoke-error",
-            ownerModGuid: PluginGuid,
             displayName: "DSPCore.Smoke.ReportError",
             defaultKey: "Ctrl+F9",
             callback: ReportSmokeError,
-            conflictGroup: 8801,
-            displayPageId: PageId);
-        KeyBinds.Register(
+            conflictGroup: 8801);
+        mod.KeyBind(
             id: "send-smoke-packet",
-            ownerModGuid: PluginGuid,
             displayName: "DSPCore.Smoke.SendPacket",
             defaultKey: "Ctrl+F10",
             callback: SendSmokePacket,
-            conflictGroup: 8802,
-            displayPageId: PageId);
-        KeyBinds.Register(
+            conflictGroup: 8802);
+        mod.KeyBind(
             id: "send-smoke-host-relay",
-            ownerModGuid: PluginGuid,
             displayName: "DSPCore.Smoke.SendHostRelay",
             defaultKey: "Ctrl+F11",
             callback: SendSmokeHostRelay,
-            conflictGroup: 8802,
-            displayPageId: PageId);
-        KeyBinds.Register(
+            conflictGroup: 8802);
+        mod.KeyBind(
             id: "request-smoke-planet-data",
-            ownerModGuid: PluginGuid,
             displayName: "DSPCore.Smoke.RequestPlanetData",
             defaultKey: "Ctrl+F12",
             callback: RequestSmokePlanetData,
-            conflictGroup: 8802,
-            displayPageId: PageId);
+            conflictGroup: 8802);
     }
 
     private void RegisterLifecycleLogs()
@@ -451,8 +384,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
             PlanetId: GameMain.localPlanet?.id,
             EntityId: null,
             Note: "DSPCore smoke error report triggered by key bind. openedFromKey=" + openedFromKey);
-        Errors.Report(
-            PluginGuid,
+        mod.ReportError(
             "SmokeManualReport",
             "Manual DSPCore smoke report.",
             Environment.StackTrace,

@@ -46,7 +46,7 @@ internal static partial class Program
             False(VirtualIconRuntimePatches.TryResolveVirtualAsset("Assets/test/bundle/machine", typeof(Material), out _), "wrong requested type does not alias another asset");
             False(VirtualIconRegistry.TryResolveAsset("Assets/test/bundle/hidden", typeof(Material), out _), "source prefix filters assets outside the mount");
 
-            BundleThrows<InvalidOperationException>(() => ModResources.MountAssetBundle("mod.other", bundlePath, prefix, "assets/models/"));
+            BundleThrows<InvalidOperationException>(() => ModResources.Pack("mod.other").MountAssetBundle(bundlePath, prefix, "assets/models/"));
             Equal(1, VirtualIcons.GetMounts().Count, "conflicting owner does not replace the mount");
             pack.MountAssetBundle("models.bundle", prefix, "assets/models/");
             Equal(1, VirtualIcons.GetMounts().Count, "same owner can replace its mount");
@@ -67,7 +67,7 @@ internal static partial class Program
 
             Equal(0L, GC.GetAllocatedBytesForCurrentThread() - allocatedBefore, "mounted bundle misses allocate nothing");
 
-            ModResources.MountAssetBundle(owner, bundlePath, "Assets/file/", "assets/models/", [glow]);
+            ModResources.Pack(owner).MountAssetBundle(bundlePath, "Assets/file/", "assets/models/", [glow]);
             True(VirtualIconRegistry.TryResolveAsset("Assets/file/machine", typeof(GameObject), out var fromFile)
                 && ((GameObject)fromFile).renderer.sharedMaterials[0] == glow, "file overload applies materials");
             var loaded = AssetBundle.LoadFromFile(bundlePath)!;
@@ -92,8 +92,8 @@ internal static partial class Program
             LDB.models.dataArray = new[] { source, pending };
             source.OverridePrefabMaterials(new PrefabMaterialOverride(0, hidden));
             ModelRuntime.OnPrefab(pending, desc => desc.customValue = 17);
-            Models.CloneModel(101, 202, owner);
-            Models.CloneModel(
+            DspCore.Models.Register(new ModelDescriptor(owner, 101, 202));
+            DspCore.Models.Register(new ModelDescriptor(
                 sourceModelIndex: 100,
                 modelIndex: 200,
                 ownerModGuid: owner,
@@ -104,10 +104,10 @@ internal static partial class Program
                     new PrefabMaterialOverride(1, "Assets/test/bundle/glow"),
                     new PrefabMaterialOverride(0, lodReplacement, lod: 0),
                     new PrefabMaterialOverride(0, "Assets/test/bundle/glow", lod: 0, blueprint: true)
-                });
+                }));
 
             var overrides = new[] { glow };
-            Models.FromAssetBundle(201, owner, prefix + "machine", overrides, configurePrefab: desc => desc.customValue = 42);
+            DspCore.Models.Register(new ModelDescriptor(owner, 201, prefix + "machine", overrides, configurePrefab: desc => desc.customValue = 42));
             overrides[0] = hidden;
             ModelRuntime.Apply();
             var model = LDB.models.Select(201)!;

@@ -11,7 +11,7 @@ namespace DSPCore;
 /// <param name="PageId">可选设置页面 ID。Optional settings page ID.</param>
 /// <param name="Kind">基础控件类型。Basic control type.</param>
 /// <param name="DisplayName">可选显示名称。Optional display name.</param>
-/// <param name="Choices">可选候选值。Optional selectable choices.</param>
+/// <param name="Choices">可选候选项及显示名称。Optional selectable choices with display names.</param>
 /// <param name="Minimum">可选最小值。Optional minimum value.</param>
 /// <param name="Maximum">可选最大值。Optional maximum value.</param>
 /// <param name="Step">可选步进值。Optional step value.</param>
@@ -23,7 +23,7 @@ public sealed record OptionDescriptor(
     string? PageId = null,
     OptionValueKind Kind = OptionValueKind.String,
     string? DisplayName = null,
-    string[]? Choices = null,
+    OptionChoice[]? Choices = null,
     float? Minimum = null,
     float? Maximum = null,
     float? Step = null)
@@ -44,7 +44,7 @@ public sealed record OptionDescriptor(
     /// 是否显示在游戏原版设置窗口的「模组设置」分页中；默认为 false，仅作者显式开启时展示。
     /// Whether this option is displayed in the vanilla option window's Mod Settings tab; defaults to false unless explicitly opted in.
     /// </summary>
-    public bool ShowInSettingsPage { get; init; }
+    public bool ShowInSettings { get; init; }
 
     internal bool ApplyImmediately { get; init; }
 
@@ -59,12 +59,6 @@ public sealed record OptionDescriptor(
     /// Optional numeric display format such as the percent format "P0".
     /// </summary>
     public string? Format { get; init; }
-
-    /// <summary>
-    /// 可选离散候选项及显示名称；为空时界面按 Choices 原始值显示。
-    /// Optional discrete choices with display names; surfaces fall back to raw Choices values when empty.
-    /// </summary>
-    public OptionChoice[]? ChoiceOptions { get; init; }
 
     /// <summary>
     /// 可选可用条件；返回 false 时控件不可编辑，异常时按可用处理。
@@ -90,9 +84,5 @@ public sealed record OptionDescriptor(
     /// </summary>
     public string? RenderPageId { get; init; }
 
-    /// <summary>
-    /// 所属模组 GUID；为空表示旧版全局配置项。
-    /// Owning mod GUID; empty for legacy global options.
-    /// </summary>
-    public string OwnerModGuid { get; init; } = string.Empty;
+    internal string OwnerModGuid { get; init; } = string.Empty;
 }

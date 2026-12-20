@@ -8,7 +8,7 @@ namespace DSPCore;
 /// 管理按分类排布的物品、固定槽位绑定和玩家覆盖。
 /// Manages grouped items, fixed build bar bindings and player overrides.
 /// </summary>
-public sealed class BuildBarRegistry
+internal sealed class BuildBarRegistry
 {
     private readonly Dictionary<BuildBarSlot, int> bindings = new();
     private readonly Dictionary<BuildBarSlot, int> playerOverrides = new();
@@ -135,22 +135,6 @@ public sealed class BuildBarRegistry
     public bool BindQuickBar(int category, int row, int index, int itemId)
     {
         return BindQuickBar(new BuildBarSlot(category, row, index), itemId);
-    }
-
-    /// <summary>
-    /// 把一个物品 ID 绑定到快捷建造栏槽位。
-    /// Binds an item id to a quick build bar slot.
-    /// </summary>
-    /// <param name="tab">旧名称：建造栏分类，从 1 开始；第 1 行支持 1–15，扩展行支持 1–9。Old name: build bar category starting from 1; row 1 supports 1-15 and extended rows support 1-9.</param>
-    /// <param name="row">建造栏行号，从 1 开始；1 为原版行，2–64 为扩展行。Build bar row starting from 1; 1 is the vanilla row and 2-64 are extended rows.</param>
-    /// <param name="index">按钮索引，从 1 开始，最大 12。Button index starting from 1, up to 12.</param>
-    /// <param name="itemId">物品 ID。Item id.</param>
-    /// <param name="compat">兼容参数，请不要传入。Compatibility parameter; do not pass.</param>
-    /// <returns>绑定写入当前作者默认绑定时返回 true；参数越界或非法时返回 false。Returns true when the binding becomes the current author default; returns false when arguments are out of range or invalid.</returns>
-    [System.Obsolete("Use BindQuickBar(category, row, index, itemId) instead.")]
-    public bool BindQuickBar(int tab, int row, int index, int itemId, bool compat = true)
-    {
-        return BindQuickBar(tab, row, index, itemId);
     }
 
     /// <summary>
@@ -303,22 +287,6 @@ public sealed class BuildBarRegistry
     public bool SetPlayerOverride(int category, int row, int index, int itemId)
     {
         return SetPlayerOverride(new BuildBarSlot(category, row, index), itemId);
-    }
-
-    /// <summary>
-    /// 设置玩家自定义建造栏覆盖；覆盖优先于作者默认绑定。
-    /// Sets a player-defined build bar override; overrides take precedence over author defaults.
-    /// </summary>
-    /// <param name="tab">旧名称：建造栏分类，从 1 开始；第 1 行支持 1–15，扩展行支持 1–9。Old name: build bar category starting from 1; row 1 supports 1-15 and extended rows support 1-9.</param>
-    /// <param name="row">建造栏行号，从 1 开始；1 为原版行，2–64 为扩展行。Build bar row starting from 1; 1 is the vanilla row and 2-64 are extended rows.</param>
-    /// <param name="index">按钮索引，从 1 开始，最大 12。Button index starting from 1, up to 12.</param>
-    /// <param name="itemId">物品 ID；传 0 表示玩家显式清空该槽位。Item id; pass 0 to explicitly empty this slot.</param>
-    /// <param name="compat">兼容参数，请不要传入。Compatibility parameter; do not pass.</param>
-    /// <returns>覆盖被接受时返回 true；参数越界或非法时返回 false。Returns true when the override is accepted; returns false when arguments are out of range or invalid.</returns>
-    [System.Obsolete("Use SetPlayerOverride(category, row, index, itemId) instead.")]
-    public bool SetPlayerOverride(int tab, int row, int index, int itemId, bool compat = true)
-    {
-        return SetPlayerOverride(tab, row, index, itemId);
     }
 
     /// <summary>

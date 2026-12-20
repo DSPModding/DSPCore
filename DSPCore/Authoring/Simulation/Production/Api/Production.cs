@@ -13,15 +13,19 @@ public static class Production
     public static void NotifyChanged() => DspCore.Production.NotifyChanged();
 
     /// <summary>注册提供器，默认每个模组一个，释放返回值可注销。 Registers a provider, one per mod by default, and returns a removal handle.</summary>
-    public static IDisposable RegisterProvider(string ownerModGuid, IProductionProcessProvider provider, string? providerId = null) =>
-        DspCore.Production.RegisterProvider(ownerModGuid, provider, providerId);
+    public static IDisposable RegisterProductionProvider(this ModContext mod, IProductionProcessProvider provider, string? providerId = null) =>
+        DspCore.Production.RegisterProvider(mod?.Guid ?? throw new ArgumentNullException(nameof(mod)), provider, providerId);
 
     /// <summary>按模组和过程 ID 注册或替换单个过程。 Registers or replaces a single process by mod and process ID.</summary>
-    public static IDisposable RegisterProcess(IProductionProcess process) => DspCore.Production.RegisterProcess(process);
+    public static IDisposable RegisterProductionProcess(this ModContext mod, IProductionProcess process)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        return DspCore.Production.RegisterProcess(mod.Guid, process);
+    }
 
     /// <summary>从原版 LDB 适配器排除指定建筑物品（可选限定配方类型），释放返回值可恢复。 Excludes a machine item from the vanilla LDB adapter (optionally scoped to one recipe type) and returns a removal handle.</summary>
-    public static IDisposable ExcludeVanillaMachine(string ownerModGuid, int machineItemId, ERecipeType? recipeType = null) =>
-        DspCore.Production.ExcludeVanillaMachine(ownerModGuid, machineItemId, recipeType);
+    public static IDisposable ExcludeVanillaProductionMachine(this ModContext mod, int machineItemId, ERecipeType? recipeType = null) =>
+        DspCore.Production.ExcludeVanillaMachine(mod?.Guid ?? throw new ArgumentNullException(nameof(mod)), machineItemId, recipeType);
 
     /// <summary>获取全部过程快照，可排除 LDB 适配器。 Gets a snapshot of all processes, optionally excluding the LDB adapter.</summary>
     public static IReadOnlyList<IProductionProcess> GetProcesses(bool includeVanilla = true) => DspCore.Production.GetProcesses(includeVanilla);

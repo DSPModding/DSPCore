@@ -1,7 +1,7 @@
 namespace DSPCore;
 
 /// <summary>控制同时生效的堆叠修饰器如何聚合。 Controls how active stack modifiers combine.</summary>
-public enum StackAggregationPolicy
+internal enum StackAggregationPolicy
 {
     /// <summary>平加和比例增量各自求和，再应用乘数。 Sums flat amounts and ratio bonuses before applying multipliers.</summary>
     Additive,

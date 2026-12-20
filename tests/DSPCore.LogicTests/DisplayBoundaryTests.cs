@@ -53,7 +53,7 @@ internal static partial class Program
             ContentPresentationRuntime.OnFirstRegistration(() => installs++);
 
             var item = new ItemProto { ID = 0, DescFields = [1, 80] };
-            item.SetPropertyDisplay(80, "mod.alpha", () => "Alpha Name", () => "Alpha Value");
+            DspCore.Bind("mod.alpha", ModKind.Standard).SetPropertyDisplay(item, 80, () => "Alpha Name", () => "Alpha Value");
             Equal(1, installs, "first registration installs the patch hook");
             Equal("Alpha Name", ContentPresentationRuntime.ResolveItemPropertyName(item, 1, ""), "object binding works before ID assignment");
             Equal("Alpha Value", ContentPresentationRuntime.ResolveItemPropertyValue(item, 1, ""), "value binding works before ID assignment");
@@ -68,20 +68,20 @@ internal static partial class Program
             Equal("old", ContentPresentationRuntime.ResolveItemPropertyName(oldIdItem, 1, "old"), "old ID does not inherit the object row");
             Equal("old", ContentPresentationRuntime.ResolveItemPropertyValue(oldIdItem, 1, "old"), "old ID does not inherit the object value");
 
-            False(Items.SetPropertyDisplay(9001, 80, "mod.beta", () => "Beta", () => "Beta Value"), "static entry cannot replace an object entry");
+            False(DspCore.Bind("mod.beta", ModKind.Standard).SetPropertyDisplay(9001, 80, () => "Beta", () => "Beta Value"), "static entry cannot replace an object entry");
             Equal(1, DspCore.Diagnostics.GetIssues().Count(issue => issue.Code == "item.propertyDisplay.conflict" && issue.Subject == "item.propertyDisplay/9001/80"), "conflict diagnostic recorded");
             Equal("Alpha Name", ContentPresentationRuntime.ResolveItemPropertyName(item, 1, ""), "first object owner remains");
-            False(Items.SetPropertyDisplay(9001, 80, "mod.beta", () => "Beta", null), "duplicate conflict is still rejected");
+            False(DspCore.Bind("mod.beta", ModKind.Standard).SetPropertyDisplay(9001, 80, () => "Beta", null), "duplicate conflict is still rejected");
             Equal(2, DspCore.Diagnostics.GetIssues().Count(issue => issue.Code == "item.propertyDisplay.conflict" && issue.Subject == "item.propertyDisplay/9001/80"), "repeated conflict diagnostics recorded");
 
-            True(Items.SetPropertyDisplay(9001, 80, "mod.alpha", () => "Alpha Updated", null), "same owner static update is accepted");
+            True(DspCore.Bind("mod.alpha", ModKind.Standard).SetPropertyDisplay(9001, 80, () => "Alpha Updated", null), "same owner static update is accepted");
             Equal("Alpha Updated", ContentPresentationRuntime.ResolveItemPropertyName(item, 1, ""), "object name follows same-owner update");
             Equal("Alpha Value", ContentPresentationRuntime.ResolveItemPropertyValue(item, 1, ""), "object value is preserved by partial update");
             Equal(1, installs, "patch hook installs only once");
 
             var staticFirst = new ItemProto { ID = 42, DescFields = [80] };
-            True(Items.SetPropertyDisplay(42, 80, "mod.beta", () => "Static Name", () => "Static Value"), "static registration accepted");
-            staticFirst.SetPropertyDisplay(80, "mod.gamma", () => "Gamma", () => "Gamma Value");
+            True(DspCore.Bind("mod.beta", ModKind.Standard).SetPropertyDisplay(42, 80, () => "Static Name", () => "Static Value"), "static registration accepted");
+            DspCore.Bind("mod.gamma", ModKind.Standard).SetPropertyDisplay(staticFirst, 80, () => "Gamma", () => "Gamma Value");
             Equal("Static Name", ContentPresentationRuntime.ResolveItemPropertyName(staticFirst, 0, ""), "object conflict keeps the static owner");
             Equal("Static Value", ContentPresentationRuntime.ResolveItemPropertyValue(staticFirst, 0, ""), "static value is kept");
             Equal(1, DspCore.Diagnostics.GetIssues().Count(issue => issue.Code == "item.propertyDisplay.conflict" && issue.Subject == "item.propertyDisplay/42/80"), "object conflict diagnostic recorded");
@@ -92,12 +92,12 @@ internal static partial class Program
             Equal("Static Name", ContentPresentationRuntime.ResolveItemPropertyName(staticTarget, 0, ""), "static entry stays at the original ID");
 
             var deferred = new ItemProto { ID = 0, DescFields = [81, 82] };
-            deferred.SetPropertyDisplay(81, "mod.delta", () => "Delta", null);
-            deferred.SetPropertyDisplay(82, "mod.delta", null, () => "Second");
+            DspCore.Bind("mod.delta", ModKind.Standard).SetPropertyDisplay(deferred, 81, () => "Delta", null);
+            DspCore.Bind("mod.delta", ModKind.Standard).SetPropertyDisplay(deferred, 82, null, () => "Second");
             deferred.ID = 9502;
-            False(Items.SetPropertyDisplay(9502, 81, "mod.beta", () => "Wrong", null), "assigned ID conflicts with a deferred object entry");
-            False(Items.SetPropertyDisplay(9502, 82, "mod.beta", () => "Beta Label", null), "value-only object entry still owns its key");
-            True(Items.SetPropertyDisplay(9502, 82, "mod.delta", () => "Delta Label", null), "same owner fills the missing name");
+            False(DspCore.Bind("mod.beta", ModKind.Standard).SetPropertyDisplay(9502, 81, () => "Wrong", null), "assigned ID conflicts with a deferred object entry");
+            False(DspCore.Bind("mod.beta", ModKind.Standard).SetPropertyDisplay(9502, 82, () => "Beta Label", null), "value-only object entry still owns its key");
+            True(DspCore.Bind("mod.delta", ModKind.Standard).SetPropertyDisplay(9502, 82, () => "Delta Label", null), "same owner fills the missing name");
             Equal("Delta Label", ContentPresentationRuntime.ResolveItemPropertyName(deferred, 1, ""), "same owner partial update keeps value");
             Equal("Second", ContentPresentationRuntime.ResolveItemPropertyValue(deferred, 1, ""), "same owner partial update preserves object value");
 
@@ -105,7 +105,7 @@ internal static partial class Program
             Equal("old", ContentPresentationRuntime.ResolveItemPropertyName(item, 99, "old"), "out-of-range field index falls back");
 
             var throwing = new ItemProto { ID = 9503, DescFields = [83] };
-            throwing.SetPropertyDisplay(83, "mod.epsilon", () => throw new InvalidOperationException("boom"), () => "Fallback Value");
+            DspCore.Bind("mod.epsilon", ModKind.Standard).SetPropertyDisplay(throwing, 83, () => throw new InvalidOperationException("boom"), () => "Fallback Value");
             Equal("vanilla", ContentPresentationRuntime.ResolveItemPropertyName(throwing, 0, "vanilla"), "throwing name falls back to vanilla");
             Equal("Fallback Value", ContentPresentationRuntime.ResolveItemPropertyValue(throwing, 0, "vanilla"), "value provider still runs after name failure");
 
@@ -113,16 +113,16 @@ internal static partial class Program
             ContentPresentationRuntime.OnFirstRegistration(() => lateInstalls++);
             Equal(1, lateInstalls, "late installer runs immediately when registrations exist");
 
-            Reject<ArgumentNullException>(() => ((ItemProto)null!).SetPropertyDisplay(80, "mod.alpha", () => "x", null));
-            Reject<ArgumentOutOfRangeException>(() => item.SetPropertyDisplay(79, "mod.alpha", () => "x", null));
-            Reject<ArgumentOutOfRangeException>(() => Items.SetPropertyDisplay(0, 80, "mod.alpha", () => "x", null));
-            Reject<ArgumentException>(() => item.SetPropertyDisplay(80, " ", () => "x", null));
-            Reject<ArgumentException>(() => item.SetPropertyDisplay(80, "mod.alpha", null, null));
+            Reject<ArgumentNullException>(() => DspCore.Bind("mod.alpha", ModKind.Standard).SetPropertyDisplay(((ItemProto)null!), 80, () => "x", null));
+            Reject<ArgumentOutOfRangeException>(() => DspCore.Bind("mod.alpha", ModKind.Standard).SetPropertyDisplay(item, 79, () => "x", null));
+            Reject<ArgumentOutOfRangeException>(() => DspCore.Bind("mod.alpha", ModKind.Standard).SetPropertyDisplay(0, 80, () => "x", null));
+            Reject<ArgumentException>(() => DspCore.Bind(" ", ModKind.Standard).SetPropertyDisplay(item, 80, () => "x", null));
+            Reject<ArgumentException>(() => DspCore.Bind("mod.alpha", ModKind.Standard).SetPropertyDisplay(item, 80, null, null));
 
             ResetStableProtoIds();
             LDB.items.dataArray = [new ItemProto { ID = 1001 }];
             var stable = new ItemProto { ID = 0, DescFields = [1, 80] };
-            stable.SetPropertyDisplay(80, "mod.zeta", () => "Stable", () => "7");
+            DspCore.Bind("mod.zeta", ModKind.Standard).SetPropertyDisplay(stable, 80, () => "Stable", () => "7");
             int assigned = StableProtoIdRuntime.ResolveForRegistration(
                 ProtoKind.Item, "mod.zeta", ProtoStableId.Of("stable-item", preferredId: 9501), stable.ID, Array.Empty<int>());
             Equal(9501, assigned, "preferred stable ID assigned");

@@ -1,11 +1,11 @@
 using System;
-using System.Globalization;
+using System.Collections.Generic;
 
 namespace DSPCore;
 
 /// <summary>
-/// 表示一个响应式配置项句柄，支持实时读取、写回、重置以及变更通知。
-/// Represents a reactive option handle supporting live reads, writes, reset, and change notifications.
+/// 表示一个响应式配置项句柄，支持实时读取、写回、重置、流式元数据配置以及变更通知。
+/// Represents a reactive option handle supporting live reads, writes, reset, fluent metadata configuration, and change notifications.
 /// </summary>
 /// <typeparam name="T">配置值类型。Option value type.</typeparam>
 public sealed class OptionEntry<T>
@@ -14,16 +14,6 @@ public sealed class OptionEntry<T>
     private readonly Func<T, string> formatter;
     private readonly string ownerModGuid;
     private T cachedValue;
-
-    internal OptionEntry(
-        string section,
-        string key,
-        T defaultValue,
-        Func<string, T> parser,
-        Func<T, string> formatter)
-        : this(string.Empty, section, key, defaultValue, parser, formatter)
-    {
-    }
 
     internal OptionEntry(
         string ownerModGuid,
@@ -93,102 +83,103 @@ public sealed class OptionEntry<T>
     public event Action<T>? Changed;
 
     /// <summary>
-    /// 可选离散候选项及其显示名称；原版模组设置页与作者自定义控件按同一份元数据显示。
-    /// Optional discrete choices with display names; the vanilla Mod Settings tab and author custom controls render the same metadata.
+    /// 流式设置显示名称或本地化键；为空时两个设置界面回退到配置键。
+    /// Fluent setter for the display name or localization key; both settings surfaces fall back to the config key when empty.
     /// </summary>
-    public OptionChoice[]? Choices
+    /// <param name="displayName">显示名称或本地化键。Display name or localization key.</param>
+    /// <returns>当前配置句柄，便于链式调用。The same option handle for fluent chaining.</returns>
+    public OptionEntry<T> DisplayName(string? displayName)
     {
-        get => Options.TryGetOption(ownerModGuid, Section, Key, out var descriptor) ? descriptor.ChoiceOptions : null;
-        set => UpdateMetadata(existing => existing with
-        {
-            Choices = ToValues(value),
-            ChoiceOptions = value
-        });
+        return UpdateMetadata(existing => existing with { DisplayName = displayName });
     }
 
     /// <summary>
-    /// 可选显示名称或本地化键；为空时两个设置界面都回退到配置键。
-    /// Optional display name or localization key; both settings surfaces fall back to the config key when empty.
+    /// 流式设置悬停提示文本或本地化键。
+    /// Fluent setter for the hover tooltip text or localization key.
     /// </summary>
-    public string? DisplayName
+    /// <param name="tooltip">提示文本或本地化键。Tooltip text or localization key.</param>
+    /// <returns>当前配置句柄，便于链式调用。The same option handle for fluent chaining.</returns>
+    public OptionEntry<T> Tooltip(string? tooltip)
     {
-        get => Options.TryGetOption(ownerModGuid, Section, Key, out var descriptor) ? descriptor.DisplayName : null;
-        set => UpdateMetadata(existing => existing with { DisplayName = value });
+        return UpdateMetadata(existing => existing with { Tooltip = tooltip });
     }
 
     /// <summary>
-    /// 可选悬停提示文本或本地化键。
-    /// Optional hover tooltip text or localization key.
+    /// 流式设置数值显示格式，例如百分比 "P0"。
+    /// Fluent setter for the numeric display format such as the percent format "P0".
     /// </summary>
-    public string? Tooltip
+    /// <param name="format">数值显示格式。Numeric display format.</param>
+    /// <returns>当前配置句柄，便于链式调用。The same option handle for fluent chaining.</returns>
+    public OptionEntry<T> Format(string? format)
     {
-        get => Options.TryGetOption(ownerModGuid, Section, Key, out var descriptor) ? descriptor.Tooltip : null;
-        set => UpdateMetadata(existing => existing with { Tooltip = value });
+        return UpdateMetadata(existing => existing with { Format = format });
     }
 
     /// <summary>
-    /// 可选数值显示格式，例如百分比 "P0"。
-    /// Optional numeric display format such as the percent format "P0".
+    /// 流式设置离散候选项及其显示名称，顺序即下拉列表与滑条顺序。
+    /// Fluent setter for discrete choices with display names; the order defines dropdown and slider order.
     /// </summary>
-    public string? Format
+    /// <param name="choices">候选项列表。Discrete choices.</param>
+    /// <returns>当前配置句柄，便于链式调用。The same option handle for fluent chaining.</returns>
+    public OptionEntry<T> Choices(params OptionChoice[] choices)
     {
-        get => Options.TryGetOption(ownerModGuid, Section, Key, out var descriptor) ? descriptor.Format : null;
-        set => UpdateMetadata(existing => existing with { Format = value });
+        OptionChoice[]? stored = choices == null || choices.Length == 0 ? null : (OptionChoice[])choices.Clone();
+        return UpdateMetadata(existing => existing with { Choices = stored });
     }
 
     /// <summary>
-    /// 可选可用条件；返回 false 时两个设置界面的控件都不可编辑，例如联机时禁用。
-    /// Optional availability predicate; returning false disables the control in both settings surfaces, such as disabling during multiplayer.
+    /// 流式设置可用条件；返回 false 时两个设置界面的控件都不可编辑。
+    /// Fluent setter for the availability predicate; returning false disables the control in both settings surfaces.
     /// </summary>
-    public Func<bool>? EnabledWhen
+    /// <param name="predicate">可用条件。Availability predicate.</param>
+    /// <returns>当前配置句柄，便于链式调用。The same option handle for fluent chaining.</returns>
+    public OptionEntry<T> EnabledWhen(Func<bool>? predicate)
     {
-        get => Options.TryGetOption(ownerModGuid, Section, Key, out var descriptor) ? descriptor.EnabledWhen : null;
-        set => UpdateMetadata(existing => existing with { EnabledWhen = value });
+        return UpdateMetadata(existing => existing with { EnabledWhen = predicate });
     }
 
     /// <summary>
-    /// 可选可见条件；返回 false 时两个设置界面都隐藏该配置项。
-    /// Optional visibility predicate; returning false hides the option in both settings surfaces.
+    /// 流式设置可见条件；返回 false 时两个设置界面都隐藏该配置项。
+    /// Fluent setter for the visibility predicate; returning false hides the option in both settings surfaces.
     /// </summary>
-    public Func<bool>? VisibleWhen
+    /// <param name="predicate">可见条件。Visibility predicate.</param>
+    /// <returns>当前配置句柄，便于链式调用。The same option handle for fluent chaining.</returns>
+    public OptionEntry<T> VisibleWhen(Func<bool>? predicate)
     {
-        get => Options.TryGetOption(ownerModGuid, Section, Key, out var descriptor) ? descriptor.VisibleWhen : null;
-        set => UpdateMetadata(existing => existing with { VisibleWhen = value });
+        return UpdateMetadata(existing => existing with { VisibleWhen = predicate });
     }
 
     /// <summary>
-    /// 可选只读条件；返回 true 时两个设置界面都显示但禁止编辑。
-    /// Optional read-only predicate; returning true keeps the option visible but blocks editing in both settings surfaces.
+    /// 流式设置只读条件；返回 true 时两个设置界面都显示但禁止编辑。
+    /// Fluent setter for the read-only predicate; returning true keeps the option visible but blocks editing in both settings surfaces.
     /// </summary>
-    public Func<bool>? ReadOnlyWhen
+    /// <param name="predicate">只读条件。Read-only predicate.</param>
+    /// <returns>当前配置句柄，便于链式调用。The same option handle for fluent chaining.</returns>
+    public OptionEntry<T> ReadOnlyWhen(Func<bool>? predicate)
     {
-        get => Options.TryGetOption(ownerModGuid, Section, Key, out var descriptor) ? descriptor.ReadOnlyWhen : null;
-        set => UpdateMetadata(existing => existing with { ReadOnlyWhen = value });
-    }
-
-    private static string[]? ToValues(OptionChoice[]? choices)
-    {
-        if (choices == null)
-        {
-            return null;
-        }
-
-        var values = new string[choices.Length];
-        for (int i = 0; i < choices.Length; i++)
-        {
-            values[i] = choices[i]?.Value ?? string.Empty;
-        }
-
-        return values;
+        return UpdateMetadata(existing => existing with { ReadOnlyWhen = predicate });
     }
 
     /// <summary>
-    /// 将该配置项重置为默认值。
-    /// Resets this option back to its default value.
+    /// 流式设置同页内排序值，数值越小越靠前。
+    /// Fluent setter for the sort order within the page; lower values appear earlier.
     /// </summary>
-    public void Reset()
+    /// <param name="order">排序值。Sort order.</param>
+    /// <returns>当前配置句柄，便于链式调用。The same option handle for fluent chaining.</returns>
+    public OptionEntry<T> Order(int order)
     {
-        Value = DefaultValue;
+        return UpdateMetadata(existing => existing with { Order = order });
+    }
+
+    /// <summary>
+    /// 流式设置是否在原版设置窗口的 DSPCore 分页显示重置按钮。
+    /// Fluent setter for whether the DSPCore page inside the vanilla option window shows a reset button.
+    /// </summary>
+    /// <param name="canReset">是否显示重置按钮。Whether to show a reset button.</param>
+    /// <returns>当前配置句柄，便于链式调用。The same option handle for fluent chaining.</returns>
+    public OptionEntry<T> CanReset(bool canReset = true)
+    {
+        return UpdateMetadata(existing => existing with { CanReset = canReset });
     }
 
     /// <summary>
@@ -201,19 +192,49 @@ public sealed class OptionEntry<T>
     /// <returns>当前配置句柄，便于链式调用。The same option handle for fluent chaining.</returns>
     public OptionEntry<T> ShowInSettings(string? displayName = null, int? order = null, bool? canReset = null)
     {
-        DspCore.Options.UpdateSettingsPagePresentation(ownerModGuid, Section, Key, showInSettingsPage: true, displayName, order, canReset);
-        return this;
+        return UpdateMetadata(existing => existing with
+        {
+            ShowInSettings = true,
+            DisplayName = displayName ?? existing.DisplayName,
+            Order = order ?? existing.Order,
+            CanReset = canReset ?? existing.CanReset
+        });
     }
 
     /// <summary>
-    /// 将该配置项从游戏原版设置窗口的「模组设置」分页中隐藏（仍可绑定到自定义面板与持久化读写）。
-    /// Hides this option from the vanilla option window's Mod Settings tab while keeping config persistence and custom-window binding intact.
+    /// 将该配置项从游戏原版设置窗口的「模组设置」分页中隐藏，仍保留持久化读写与自定义面板绑定。
+    /// Hides this option from the vanilla option window's Mod Settings tab while keeping persistence and custom-window binding intact.
     /// </summary>
     /// <returns>当前配置句柄，便于链式调用。The same option handle for fluent chaining.</returns>
     public OptionEntry<T> HideFromSettings()
     {
-        DspCore.Options.UpdateSettingsPagePresentation(ownerModGuid, Section, Key, showInSettingsPage: false);
+        return UpdateMetadata(existing => existing with { ShowInSettings = false });
+    }
+
+    /// <summary>
+    /// 订阅该配置句柄的值变更回调，并返回当前句柄以便链式调用。
+    /// Subscribes a value-change callback on this option handle and returns the same handle for fluent chaining.
+    /// </summary>
+    /// <param name="handler">值变更回调。Value-change callback.</param>
+    /// <returns>当前配置句柄，便于链式调用。The same option handle for fluent chaining.</returns>
+    public OptionEntry<T> OnChanged(Action<T> handler)
+    {
+        if (handler == null)
+        {
+            throw new ArgumentNullException(nameof(handler));
+        }
+
+        Changed += handler;
         return this;
+    }
+
+    /// <summary>
+    /// 将该配置项重置为默认值。
+    /// Resets this option back to its default value.
+    /// </summary>
+    public void Reset()
+    {
+        Value = DefaultValue;
     }
 
     /// <summary>
@@ -225,10 +246,11 @@ public sealed class OptionEntry<T>
         return entry == null ? default! : entry.Value;
     }
 
-    private void UpdateMetadata(Func<OptionDescriptor, OptionDescriptor> update)
+    private OptionEntry<T> UpdateMetadata(Func<OptionDescriptor, OptionDescriptor> update)
     {
         Options.UpdateOptionMetadata(ownerModGuid, Section, Key, update);
         OptionRuntime.NotifyPresentationChanged(ownerModGuid, Section, Key);
+        return this;
     }
 
     private static bool IsFiniteValue(T value)
@@ -261,7 +283,7 @@ public sealed class OptionEntry<T>
             return;
         }
 
-        if (System.Collections.Generic.EqualityComparer<T>.Default.Equals(cachedValue, next))
+        if (EqualityComparer<T>.Default.Equals(cachedValue, next))
         {
             return;
         }
@@ -286,15 +308,5 @@ public sealed class OptionEntry<T>
                 DspCore.Logger?.LogError($"DSPCore option Changed handler failed for {Section}/{Key}: {ex}");
             }
         }
-    }
-
-    internal static string FormatInvariant(object? value)
-    {
-        return value switch
-        {
-            null => string.Empty,
-            IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
-            _ => value.ToString() ?? string.Empty
-        };
     }
 }

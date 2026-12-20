@@ -1,3 +1,4 @@
+using System;
 using BepInEx;
 using DSPCore;
 
@@ -7,31 +8,30 @@ namespace ExampleMod;
 [BepInDependency(DSPCorePlugin.PluginGuid)]
 public sealed class NewGameOptionsExamplePlugin : BaseUnityPlugin
 {
-    private ModContext mod = null!;
+    private NewGameOptionDescriptor fastStart = null!;
+    private IDisposable? subscription;
 
     private void Awake()
     {
-        mod = DspCore.Bind(this, ModKind.Standard);
+        var mod = DspCore.Bind(this, ModKind.Standard);
 
-        mod.NewGameOptions.Toggle(
+        fastStart = mod.NewGameOptions.Toggle(
             "fastStart",
             "快速开局",
             "开局解锁基础科技并补给第一批建材。",
             defaultValue: false);
 
-        mod.OnNewGame(ApplyNewGameOptions);
+        subscription = mod.OnNewGame(ApplyNewGameOptions);
     }
+
+    private void OnDestroy() => subscription?.Dispose();
 
     private void ApplyNewGameOptions(GameData game)
     {
-        if (!mod.NewGameOptions.IsEnabled("fastStart")) return;
+        if (!fastStart.Value) return;
         if (game.galaxy == null) return;
 
-        // 回调执行时星系已经生成，可以直接调整初始状态。
-        foreach (var planet in game.galaxy.stars)
-        {
-            if (planet == null) continue;
-            // 在这里按需修改星球或玩家初始数据。
-        }
+        // 在这里应用开局奖励。Apply the starting bonus here.
+        Logger.LogInfo($"Fast start enabled for a galaxy with {game.galaxy.starCount} stars.");
     }
 }

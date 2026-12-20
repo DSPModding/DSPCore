@@ -137,8 +137,8 @@ internal static partial class Program
         PlanetLifecycleRuntime.Initialize();
         GalaxyLifecycleRuntime.Initialize();
         var delivery = new MultiplayerInventoryRuntime.PendingDeliverySaveHandler();
-        Saves.Register("DSPCore.PendingPlayerDeliveries", delivery);
-        Saves.Register("DSPCore.BuildBar", new BuildBarSaveHandler());
+        DspCore.Bind("DSPCore.PendingPlayerDeliveries", ModKind.Standard).Save(delivery);
+        DspCore.Bind("DSPCore.BuildBar", ModKind.Standard).Save(new BuildBarSaveHandler());
         GalaxyLifecycleRuntime.EnsureGalaxy(new GalaxyData { stars = [new StarData { id = 1 }] });
         StableProtoIdRuntime.ResolveForRegistration(ProtoKind.Item, "mod.a", ProtoStableId.Of("pending", 9031), 0, []);
         SaveRuntime.OnSave("slot");
@@ -147,9 +147,9 @@ internal static partial class Program
         var exports = 0;
         long imported = -1;
         var resets = 0;
-        Saves.Register("mod.a", _ => exports++, r => imported = r.BaseStream.Length, () => resets++);
+        DspCore.Bind("mod.a", ModKind.Standard).Save(_ => exports++, r => imported = r.BaseStream.Length, () => resets++);
         var neighbor = new CounterHandler { Value = 31 };
-        Saves.Register("mod.b", neighbor);
+        DspCore.Bind("mod.b", ModKind.Standard).Save(neighbor);
         SaveRuntime.OnSave("slot");
         Equal(1, exports, "zero-byte exporter runs once");
         Equal(2, BitConverter.ToInt32(File.ReadAllBytes(path), 8), "only third-party handlers occupy directory slots");
@@ -187,7 +187,7 @@ internal static partial class Program
 
     private static void BuildBarOptionalSave()
     {
-        Saves.Register("DSPCore.BuildBar", new BuildBarSaveHandler());
+        DspCore.Bind("DSPCore.BuildBar", ModKind.Standard).Save(new BuildBarSaveHandler());
         var dir = Directory.CreateDirectory(Path.Combine(GameConfig.gameSaveFolder, "RebindBuildBar"));
         var config = Path.Combine(dir.FullName, "CustomBarBind.cfg");
         var path = Path.ChangeExtension(GameSave.SavePath("slot"), ".dspcore");
@@ -206,7 +206,7 @@ internal static partial class Program
         Load();
         Equal(0, DspCore.BuildBar.GetPlayerOverrides().Count, "valid empty block prevents legacy resurrection");
         var neighbor = new CounterHandler { Value = 17 };
-        Saves.Register("mod.neighbor", neighbor);
+        DspCore.Bind("mod.neighbor", ModKind.Standard).Save(neighbor);
         using (File.Open(config, FileMode.Open, FileAccess.Read, FileShare.None)) SaveRuntime.OnSave("slot");
         neighbor.Value = 0;
         Load();
@@ -253,7 +253,7 @@ internal static partial class Program
         DspCore.GlobalSaves.Register(" first ", first);
         Equal(9, first.Value, "direct late registration restores stored data immediately");
         Equal(imports + 1, first.Imports, "direct registration binds once");
-        Saves.GlobalRegister("first", first);
+        DspCore.Bind("first", ModKind.Standard).GlobalSave(first);
         Equal(imports + 2, first.Imports, "short registration also binds once");
         False(DspCore.GlobalSaves.Remove(null!), "null removal is a miss");
         GlobalSaveRuntime.Initialize();

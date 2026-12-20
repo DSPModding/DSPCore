@@ -1,7 +1,6 @@
 #nullable disable
 using UnityEngine;
 using UnityEngine.UI;
-using static DSPCore.UiStyle;
 
 namespace DSPCore;
 
@@ -32,7 +31,7 @@ public static partial class UiPageLayout
     public static Text AddCardHeader(UiWindow wnd, RectTransform parent, string title,
         string objectName = "card-header",
         float left = CardPaddingLeft, float right = CardPaddingRight) {
-        Text text = UiWindow.AddText(left, 4f, parent, title, CardTitleFontSize, $"{objectName}-title");
+        Text text = UiWindow.CreateLabel(left, 4f, parent, title, CardTitleFontSize, $"{objectName}-title");
         text.supportRichText = true;
         text.color = Orange;
 

@@ -32,6 +32,8 @@
 - `mod.PublishService<TService>(service, serviceId)`：发布接口或共享服务实例。
 - `Interop.TryGetService<TService>(out service, serviceId)`：按类型或可选 `serviceId` 检索服务。
 
+`Interop.GetServices()` 和 `Interop.GetCommands()` 返回带提供方 GUID 的快照。省略 `serviceId` 时使用类型全名。
+
 ## 默认值、冲突与边界
 
 - 用 `mod.InteropId("name")` 一次生成自己的命令 ID 和主题。名称会去除首尾空白，拒绝空白名称或冒号。注册和发布沿用传入的 ID，访问对端时写完整的 `other.mod:name`。

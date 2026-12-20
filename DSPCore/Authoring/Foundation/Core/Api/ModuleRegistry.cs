@@ -8,7 +8,7 @@ namespace DSPCore;
 /// 管理 DSPCore 模块的声明、依赖和初始化状态。
 /// Manages DSPCore module declarations, dependencies, and initialization state.
 /// </summary>
-public sealed class ModuleRegistry
+internal sealed class ModuleRegistry
 {
     private readonly object syncRoot = new();
     private readonly Dictionary<string, ModuleDescriptor> modules = new(StringComparer.Ordinal);
@@ -53,9 +53,13 @@ public sealed class ModuleRegistry
 
     internal void InitializeAll()
     {
-        foreach (var module in GetAll())
+        var ordered = GetAll();
+        // A dependency later in the sorted batch is part of the cycle fallback. Recursing into it would reverse that order.
+        var remaining = new HashSet<string>(ordered.Select(module => module.Id), StringComparer.Ordinal);
+        foreach (var module in ordered)
         {
-            TryInitialize(module.Id, new HashSet<string>(StringComparer.Ordinal));
+            remaining.Remove(module.Id);
+            TryInitialize(module.Id, remaining);
         }
 
         DrainPending();
@@ -83,8 +87,8 @@ public sealed class ModuleRegistry
     }
 
     /// <summary>
-    /// 获取所有已注册模块，按依赖拓扑顺序与 ID 排序。
-    /// Gets all registered modules ordered by dependency topology and id.
+    /// 获取所有已注册模块，按依赖拓扑、优先级和 ID 排序。
+    /// Gets all registered modules ordered by dependency topology, priority, and ID.
     /// </summary>
     /// <returns>模块描述快照。Snapshot of module descriptors.</returns>
     public IReadOnlyCollection<ModuleDescriptor> GetAll()
@@ -136,35 +140,52 @@ public sealed class ModuleRegistry
 
         var ready = items.Where(item => indegree[item.Id] == 0).ToList();
         var ordered = new List<ModuleDescriptor>(items.Count);
-        while (ready.Count > 0)
+        while (ordered.Count < items.Count)
         {
-            ready.Sort(static (left, right) => string.CompareOrdinal(left.Id, right.Id));
+            if (ready.Count == 0)
+            {
+                // Only relax cycles. An ordinary dependent must still wait for the cycle members it uses.
+                ready.AddRange(items.Where(item => indegree[item.Id] > 0 && InCycle(item.Id)));
+                ready.Sort(CompareDescriptors);
+                var cycleIds = string.Join(", ", ready.Select(item => item.Id));
+                DspCore.Logger?.LogWarning($"Detected circular module dependency ({cycleIds}), falling back to priority and ID order for cyclic entries.");
+                DspCore.Diagnostics.Warn(DSPCorePlugin.PluginGuid, "core.module.cycle", "Circular module dependency detected.", cycleIds);
+                foreach (var item in ready) indegree[item.Id] = 0;
+            }
+            else
+            {
+                ready.Sort(CompareDescriptors);
+            }
             var next = ready[0];
             ready.RemoveAt(0);
             ordered.Add(next);
 
             foreach (var dep in dependents[next.Id])
             {
-                indegree[dep]--;
-                if (indegree[dep] == 0)
+                if (indegree[dep] > 0 && --indegree[dep] == 0)
                 {
                     ready.Add(byId[dep]);
                 }
             }
         }
 
-        if (ordered.Count < items.Count)
-        {
-            var emitted = new HashSet<string>(ordered.Select(item => item.Id), StringComparer.Ordinal);
-            var remaining = items.Where(item => !emitted.Contains(item.Id)).ToList();
-            remaining.Sort(static (left, right) => string.CompareOrdinal(left.Id, right.Id));
-            var cycleIds = string.Join(", ", remaining.Select(item => item.Id));
-            DspCore.Logger?.LogWarning($"Detected circular module dependency ({cycleIds}); falling back to id order for cyclic entries.");
-            DspCore.Diagnostics.Warn(DSPCorePlugin.PluginGuid, "core.module.cycle", "Circular module dependency detected.", cycleIds);
-            ordered.AddRange(remaining);
-        }
-
         return ordered.ToArray();
+
+        bool InCycle(string id)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var stack = new Stack<string>();
+            stack.Push(id);
+            while (stack.Count > 0)
+            {
+                foreach (var dependent in dependents[stack.Pop()])
+                {
+                    if (dependent == id) return true;
+                    if (seen.Add(dependent)) stack.Push(dependent);
+                }
+            }
+            return false;
+        }
     }
 
     private void InitializeLate(string id)
@@ -338,7 +359,7 @@ public sealed class ModuleRegistry
                             continue;
                         }
 
-                        if (bestIndex < 0 || string.CompareOrdinal(descriptor.Id, modules[pending[bestIndex]].Id) < 0)
+                        if (bestIndex < 0 || CompareDescriptors(descriptor, modules[pending[bestIndex]]) < 0)
                         {
                             bestIndex = i;
                         }
@@ -404,6 +425,12 @@ public sealed class ModuleRegistry
         }
 
         return false;
+    }
+
+    private static int CompareDescriptors(ModuleDescriptor left, ModuleDescriptor right)
+    {
+        var priority = left.Priority.CompareTo(right.Priority);
+        return priority != 0 ? priority : string.CompareOrdinal(left.Id, right.Id);
     }
 
     private static void InvokeInitialize(ModuleDescriptor descriptor)

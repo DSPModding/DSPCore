@@ -209,7 +209,7 @@ internal static partial class Program
             Equal("レーザードリル MK2 (120)", "jp.drill.name".Translate("MK2", 120), "parameterized Translate(arg0, arg1) formats translated template");
 
             // 损坏格式串安全回退，不抛出 FormatException。
-            ModResources.Text("tt.bad.fmt", "zh-CN", "损坏 {0", "tt-mod-jp");
+            DspCore.Resources.RegisterLocalization(new LocalizationEntry("tt.bad.fmt", "zh-CN", "损坏 {0", "tt-mod-jp"));
             Equal("损坏 {0", "tt.bad.fmt".Translate(42), "malformed format string falls back safely without throwing");
 
             // 按语言分文件目录加载测试（8 国语言扁平 JSON）。

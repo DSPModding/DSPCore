@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace DSPCore;
@@ -8,56 +9,6 @@ namespace DSPCore;
 /// </summary>
 public static class Tabs
 {
-    /// <summary>
-    /// 注册一个分页。
-    /// Registers a tab.
-    /// </summary>
-    /// <param name="id">分页 ID。Tab id.</param>
-    /// <param name="ownerModGuid">声明方模组 GUID。Declaring mod GUID.</param>
-    /// <param name="title">分页标题本地化键或文本。Tab title localization key or text.</param>
-    /// <param name="iconId">分页图标 ID。Tab icon id.</param>
-    /// <param name="order">排序值。Sort order.</param>
-    /// <returns>分配给该分页的槽位。Slot assigned to this tab.</returns>
-    public static TabSlot AddTab(string id, string ownerModGuid, string title, string iconId, int order = 0)
-    {
-        return AddTab(new CoreTabDescriptor(id, ownerModGuid, title, iconId, order));
-    }
-
-    /// <summary>
-    /// 注册一个分页。
-    /// Registers a tab.
-    /// </summary>
-    /// <returns>分配给该分页的槽位。Slot assigned to this tab.</returns>
-    public static TabSlot AddTab(CoreTabDescriptor descriptor)
-    {
-        return DspCore.Tabs.AddTab(descriptor);
-    }
-
-    /// <summary>
-    /// 注册一个分页。
-    /// Registers a tab.
-    /// </summary>
-    /// <param name="id">分页 ID。Tab id.</param>
-    /// <param name="ownerModGuid">声明方模组 GUID。Declaring mod GUID.</param>
-    /// <param name="title">分页标题本地化键或文本。Tab title localization key or text.</param>
-    /// <param name="iconId">分页图标 ID。Tab icon id.</param>
-    /// <param name="order">排序值。Sort order.</param>
-    /// <returns>分配给该分页的槽位。Slot assigned to this tab.</returns>
-    public static TabSlot Add(string id, string ownerModGuid, string title, string iconId, int order = 0)
-    {
-        return AddTab(id, ownerModGuid, title, iconId, order);
-    }
-
-    /// <summary>
-    /// 注册一个分页。
-    /// Registers a tab.
-    /// </summary>
-    /// <returns>分配给该分页的槽位。Slot assigned to this tab.</returns>
-    public static TabSlot Add(CoreTabDescriptor descriptor)
-    {
-        return AddTab(descriptor);
-    }
-
     /// <summary>
     /// 尝试获取已注册分页的槽位；短 ID 仅在唯一匹配时成功，跨模组重名时使用 <c>ownerModGuid:id</c> 唯一标识。
     /// Tries to get the slot assigned to a registered tab; a short id succeeds only when unique, and duplicated ids use the <c>ownerModGuid:id</c> unique identifier.
@@ -75,4 +26,73 @@ public static class Tabs
     {
         return DspCore.Tabs.GetAll();
     }
+}
+
+/// <summary>为绑定的模组声明分页。Declares tabs for a bound mod.</summary>
+public static class TabExtensions
+{
+    /// <summary>
+    /// 注册一个自定义分页并返回 TabSlot；<paramref name="titleKey"/> 走翻译表，<paramref name="iconIdOrAssetPath"/> 可为已注册图标 ID、虚拟资源路径（如 <c>Assets/...</c>）或图片文件路径，标题与图标参数反序时会按图标引用自动纠正。
+    /// Registers a custom tab and returns its TabSlot using a localization key and either a registered icon ID, a virtual asset path such as <c>Assets/...</c>, or an image file path; swapped title and icon arguments are corrected when one side is an icon reference.
+    /// </summary>
+    public static TabSlot AddTab(this ModContext mod, string id, string titleKey, string iconIdOrAssetPath, int order = 0)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            throw new ArgumentException("Tab id cannot be empty.", nameof(id));
+        }
+
+        if (titleKey == null)
+        {
+            throw new ArgumentNullException(nameof(titleKey));
+        }
+
+        if (iconIdOrAssetPath == null)
+        {
+            throw new ArgumentNullException(nameof(iconIdOrAssetPath));
+        }
+
+        var normalizedId = id.Trim();
+        var title = titleKey;
+        var iconOrPath = string.IsNullOrWhiteSpace(iconIdOrAssetPath) ? string.Empty : iconIdOrAssetPath.Trim();
+        if (IsIconReference(title) && !IsIconReference(iconOrPath))
+        {
+            (title, iconOrPath) = (iconOrPath, title);
+        }
+
+        var iconId = iconOrPath;
+        if (!string.IsNullOrWhiteSpace(iconOrPath) && !DspCore.Icons.TryGet(iconOrPath, out _))
+        {
+            if (IsVirtualIconPath(iconOrPath))
+            {
+                iconId = mod.Guid + ".icon.tab." + normalizedId;
+                DspCore.Icons.Register(new IconDescriptor(iconId, mod.Guid, iconOrPath) { VirtualPath = iconOrPath });
+            }
+            else if (IsFileIconPath(iconOrPath))
+            {
+                iconId = mod.Guid + ".icon.tab." + normalizedId;
+                mod.Resources.IconFromFile(iconId, iconOrPath);
+            }
+        }
+
+        return DspCore.Tabs.AddTab(new CoreTabDescriptor(normalizedId, mod.Guid, title, iconId, order));
+    }
+
+    private static bool IsIconReference(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        var text = value!;
+        return DspCore.Icons.TryGet(text, out _) || IsVirtualIconPath(text) || IsFileIconPath(text);
+    }
+
+    private static bool IsVirtualIconPath(string value) =>
+        value.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase) || VirtualIcons.TryGet(value, out _);
+
+    private static bool IsFileIconPath(string value) =>
+        value.IndexOf('/') >= 0 || value.IndexOf('\\') >= 0 || value.EndsWith(".png", StringComparison.OrdinalIgnoreCase);
 }

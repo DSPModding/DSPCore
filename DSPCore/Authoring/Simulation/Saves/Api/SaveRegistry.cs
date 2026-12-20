@@ -7,7 +7,7 @@ namespace DSPCore;
 /// 管理 DSPCore 模块化存档处理器。
 /// Manages modular save handlers for DSPCore.
 /// </summary>
-public sealed class SaveRegistry
+internal sealed class SaveRegistry
 {
     private readonly Dictionary<string, Action<ProtoIdRemapTable>> remappers = new(StringComparer.Ordinal);
 

@@ -30,7 +30,7 @@ internal static partial class Program
             Equal(8f, Matrices.ResearchSpeed(4, system, ref lab), "same model, different mod and item");
             entity.protoId = 2901;
             Equal(4f, Matrices.ResearchSpeed(4, system, ref lab), "unconfigured vanilla lab");
-            Matrices.SetResearchSpeedMultiplier(1001, 3f);
+            DspCore.Bind("research", ModKind.Standard).SetResearchSpeedMultiplier(1001, 3f);
             Equal(12f, Matrices.ResearchSpeed(4, system, ref lab), "legacy model fallback");
             entity.protoId = first.Id;
             var matrix = Matrices.Register("research.b", 8801, 0x102030FFu);

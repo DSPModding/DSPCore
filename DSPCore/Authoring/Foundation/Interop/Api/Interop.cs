@@ -22,10 +22,10 @@ public static class Interop
     /// 发布一个可供其他模组查询的服务实例。
     /// Publishes a service instance that other mods can query.
     /// </summary>
-    public static void PublishService<TService>(string ownerModGuid, TService service, string? serviceId = null)
+    public static void PublishService<TService>(this ModContext mod, TService service, string? serviceId = null)
         where TService : class
     {
-        DspCore.Interop.PublishService(ownerModGuid, service, serviceId);
+        DspCore.Interop.PublishService((mod ?? throw new ArgumentNullException(nameof(mod))).Guid, service, serviceId);
     }
 
     /// <summary>
@@ -42,27 +42,27 @@ public static class Interop
     /// 注册一个带参数和返回值的零引用命名命令。
     /// Registers a zero-reference named command with an argument and a return value.
     /// </summary>
-    public static void RegisterCommand<TArg, TResult>(string commandId, string ownerModGuid, Func<TArg, TResult> handler, string? description = null)
+    public static void RegisterCommand<TArg, TResult>(this ModContext mod, string commandId, Func<TArg, TResult> handler, string? description = null)
     {
-        DspCore.Interop.RegisterCommand(commandId, ownerModGuid, handler, description);
+        DspCore.Interop.RegisterCommand(commandId, (mod ?? throw new ArgumentNullException(nameof(mod))).Guid, handler, description);
     }
 
     /// <summary>
     /// 注册一个带参数无返回值的零引用命名命令。
     /// Registers a zero-reference named command with an argument and no return value.
     /// </summary>
-    public static void RegisterCommand<TArg>(string commandId, string ownerModGuid, Action<TArg> handler, string? description = null)
+    public static void RegisterCommand<TArg>(this ModContext mod, string commandId, Action<TArg> handler, string? description = null)
     {
-        DspCore.Interop.RegisterCommand(commandId, ownerModGuid, handler, description);
+        DspCore.Interop.RegisterCommand(commandId, (mod ?? throw new ArgumentNullException(nameof(mod))).Guid, handler, description);
     }
 
     /// <summary>
     /// 注册一个无参数的零引用命名命令。
     /// Registers a parameterless zero-reference named command.
     /// </summary>
-    public static void RegisterCommand(string commandId, string ownerModGuid, Action handler, string? description = null)
+    public static void RegisterCommand(this ModContext mod, string commandId, Action handler, string? description = null)
     {
-        DspCore.Interop.RegisterCommand(commandId, ownerModGuid, handler, description);
+        DspCore.Interop.RegisterCommand(commandId, (mod ?? throw new ArgumentNullException(nameof(mod))).Guid, handler, description);
     }
 
     /// <summary>
@@ -105,18 +105,18 @@ public static class Interop
     /// 订阅带负载的跨模组事件主题。
     /// Subscribes to a cross-mod event topic with a typed payload.
     /// </summary>
-    public static IDisposable Subscribe<TPayload>(string topic, string ownerModGuid, Action<TPayload> handler)
+    public static IDisposable Subscribe<TPayload>(this ModContext mod, string topic, Action<TPayload> handler)
     {
-        return DspCore.Interop.Subscribe(topic, ownerModGuid, handler);
+        return DspCore.Interop.Subscribe(topic, (mod ?? throw new ArgumentNullException(nameof(mod))).Guid, handler);
     }
 
     /// <summary>
     /// 订阅无负载的跨模组事件主题。
     /// Subscribes to a cross-mod event topic without a payload.
     /// </summary>
-    public static IDisposable Subscribe(string topic, string ownerModGuid, Action handler)
+    public static IDisposable Subscribe(this ModContext mod, string topic, Action handler)
     {
-        return DspCore.Interop.Subscribe(topic, ownerModGuid, handler);
+        return DspCore.Interop.Subscribe(topic, (mod ?? throw new ArgumentNullException(nameof(mod))).Guid, handler);
     }
 
     /// <summary>

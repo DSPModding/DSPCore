@@ -9,7 +9,7 @@ internal static partial class Program
 {
     private static void ReceiverOutputRegression()
     {
-        var factory = ReceiverFactory("test:output");
+        var factory = ReceiverFactory("output");
         var previousPrefabs = PlanetFactory.PrefabDescByModelIndex;
         var previousInsert = PlanetFactory.InsertIntoHandler;
         var history = GameMain.history;
@@ -34,9 +34,12 @@ internal static partial class Program
             True(MegaStructureRuntime.Product(type, 6006) != null, "registered product resolves");
             True(MegaStructureRuntime.Product(type, 0) == null, "item zero is not a product");
             True(MegaStructureRuntime.Product(type, 12000) == null, "item above range is rejected");
-            var invalid = new MegaStructureDescriptor("test:invalid", "test", "Invalid") { ReceiverProducts = [new(6006, 0)] };
+            var mod = DspCore.Bind("test", ModKind.Standard);
+            Reject<System.ArgumentOutOfRangeException>(() => mod.CreateMegaStructure("invalid", "Invalid").AddReceiverProduct(6006, 0));
+            Reject<System.ArgumentOutOfRangeException>(() => mod.CreateMegaStructure("invalid", "Invalid").AddReceiverProduct(12000, 10));
+            var invalid = type with { ReceiverProducts = [new(6006, 0)] };
             True(MegaStructureRuntime.Product(invalid, 6006) == null, "non-positive heat product rejected");
-            var noProducts = new MegaStructureDescriptor("test:empty", "test", "Empty") { ReceiverProducts = null! };
+            var noProducts = type with { ReceiverProducts = null! };
             True(MegaStructureRuntime.Product(noProducts, 6006) == null, "missing product list rejected");
 
             gen.productId = 1208;
@@ -169,11 +172,7 @@ internal static partial class Program
             Equal(2f, gen.productCount, "other product count preserved");
             Equal(555L, gen.productHeat, "other product heat preserved");
 
-            MegaStructures.Register(new("test:power", "test", "Power")
-            {
-                AllowPowerMode = true,
-                ReceiverProducts = [new(6006, 123)]
-            });
+            mod.CreateMegaStructure("power", "Power").AllowPowerMode().AddReceiverProduct(6006, 123).Register();
             True(MegaStructures.Assign(0, "test:power", true).Allowed, "power type assigned");
             gen.productId = 6006;
             gen.productHeat = 123;
@@ -193,7 +192,7 @@ internal static partial class Program
     private static void LegacyImportLoading()
     {
         Stars(3);
-        MegaStructures.Register(new("test:legacy", "test", "Legacy") { LegacyTypeId = 5 });
+        DspCore.Bind("test", ModKind.Standard).CreateMegaStructure("legacy", "Legacy").LegacyTypeId(5).Register();
         var previousState = Multiplayer.Session;
         var adapter = new NebulaMultiplayerTransport(new BepInEx.Logging.ManualLogSource());
         var session = NebulaModAPI.MultiplayerSession = new Session();
@@ -226,7 +225,7 @@ internal static partial class Program
 
     private static void ReceiverClientRequestDoesNotWriteHost()
     {
-        var factory = ReceiverFactory("test:output-client");
+        var factory = ReceiverFactory("output-client");
         var adapter = new NebulaMultiplayerTransport(new BepInEx.Logging.ManualLogSource());
         var session = NebulaModAPI.MultiplayerSession = new Session();
         Multiplayer.RegisterTransport(adapter);

@@ -3,8 +3,12 @@ using System;
 namespace DSPCore;
 
 /// <summary>按模组注册单机和主机的战斗前置处理器，返回 false 时停止后续处理并跳过原版。Registers single-player and host combat prefixes by mod. Returning false stops dispatch and skips vanilla processing.</summary>
-public sealed record CombatHooks(string OwnerModGuid)
+public sealed record CombatHooks
 {
+    internal CombatHooks(string ownerModGuid) => OwnerModGuid = ownerModGuid;
+
+    internal string OwnerModGuid { get; private init; }
+
     /// <summary>处理通用伤害入口，返回 true 继续。Handles general damage and returns true to continue.</summary>
     public delegate bool DamageHandler(ref SkillSystem system, ref int damage, ref int slice, ref SkillTarget target, ref SkillTarget caster);
 
@@ -61,7 +65,7 @@ public sealed record CombatHooks(string OwnerModGuid)
     }
 
     /// <summary>在主线程登记，重复登记同一 GUID 时原位替换整组回调。Registers on the main thread and replaces the entire group in place for the same GUID.</summary>
-    public static void Register(CombatHooks hooks)
+    internal static void Register(CombatHooks hooks)
     {
         if (hooks == null || string.IsNullOrWhiteSpace(hooks.OwnerModGuid)) throw new ArgumentException("A mod GUID is required.", nameof(hooks));
         if (hooks.BeforeDamage == null && hooks.BeforeLocalDamage == null && hooks.BeforeRemoteDamage == null &&
@@ -88,7 +92,7 @@ public sealed record CombatHooks(string OwnerModGuid)
     }
 
     /// <summary>在主线程移除该模组的所有战斗回调。Removes all combat callbacks for a mod on the main thread.</summary>
-    public static void Remove(string ownerModGuid)
+    internal static void Remove(string ownerModGuid)
     {
         if (string.IsNullOrWhiteSpace(ownerModGuid)) return;
         var owner = ownerModGuid.Trim();

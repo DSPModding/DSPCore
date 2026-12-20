@@ -39,23 +39,23 @@ internal static class UiPagingWidgets
         float height, Action onClick)
     {
         RectTransform card = UiPageLayout.CreateContentCard(parent, objectName, left, top, width, height);
-        UiFlatButton button = UiFlatButton.CreateFlatButton(0f, 0f, card, string.Empty, onClick: _ => onClick());
+        UiFlatButton button = UiFlatButton.CreateFlatButton(0f, 0f, card, string.Empty, onClick: onClick);
         UiRectTransformUtils.NormalizeRectWithMargin(button, 0f, 0f, 0f, 0f);
         // 卡片负责圆角与选中描边，扁平按钮只保留点击与文字。
-        button.uiButton.transitions = [];
+        button.UiButton.transitions = [];
         Image fill = button.GetComponent<Image>();
         if (fill == null) fill = button.gameObject.AddComponent<Image>();
         fill.color = Color.clear;
         fill.raycastTarget = true;
-        button.uiButton.button.targetGraphic = card.GetComponent<Image>();
-        button.uiButton.button.transition = Selectable.Transition.ColorTint;
+        button.UiButton.button.targetGraphic = card.GetComponent<Image>();
+        button.UiButton.button.transition = Selectable.Transition.ColorTint;
         Transform? frame = button.transform.Find("frame");
         if (frame != null) frame.gameObject.SetActive(false);
 
-        Text text = button.labelText != null ? button.labelText : UiWindow.AddText(0f, 0f, button.rectTrans, string.Empty);
-        button.labelText = text;
+        Text text = button.LabelText != null ? button.LabelText : UiWindow.CreateLabel(0f, 0f, button.RectTrans, string.Empty);
+        button.LabelText = text;
         UiRectTransformUtils.NormalizeRectWithMargin(text, 0f, 0f, 0f, 0f);
-        UiTextStyle.Apply(text);
+        UiPageLayout.Apply(text);
         text.alignment = TextAnchor.MiddleCenter;
         text.supportRichText = true;
         text.raycastTarget = false;
@@ -105,8 +105,8 @@ internal static class UiPagingWidgets
     /// </summary>
     internal static void SetInteractable(UiFlatButton? button, bool interactable)
     {
-        if (button == null || button.uiButton == null) return;
-        Button? target = button.uiButton.button;
+        if (button == null || button.UiButton == null) return;
+        Button? target = button.UiButton.button;
         if (target != null && target.interactable != interactable) target.interactable = interactable;
     }
 }

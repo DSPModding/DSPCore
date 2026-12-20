@@ -6,7 +6,7 @@ namespace DSPCore;
 /// 管理模型和预制体扩展声明。
 /// Manages model and prefab augmentation declarations.
 /// </summary>
-public sealed class ModelRegistry
+internal sealed class ModelRegistry
 {
     private readonly Dictionary<int, ModelDescriptor> descriptors = new();
     private readonly List<int> order = new();

@@ -7,7 +7,7 @@ namespace DSPCore;
 /// 描述一个从原版或其他模型克隆出的模型扩展。
 /// Describes a model extension cloned from a vanilla or modded model.
 /// </summary>
-public sealed class ModelDescriptor
+internal sealed class ModelDescriptor
 {
     /// <summary>从挂载的预制体创建模型描述。Describes a model backed by a mounted prefab.</summary>
     public ModelDescriptor(string ownerModGuid, int modelIndex, string prefabPath, UnityEngine.Material[]? materialOverrides = null,

@@ -4,14 +4,33 @@ namespace DSPCore;
 /// 描述一个作者声明诊断项。
 /// Describes an author declaration diagnostic issue.
 /// </summary>
-/// <param name="Severity">严重级别。Severity.</param>
-/// <param name="OwnerModGuid">所属模组 GUID。Owner mod GUID.</param>
-/// <param name="Code">稳定诊断代码。Stable diagnostic code.</param>
-/// <param name="Message">诊断消息。Diagnostic message.</param>
-/// <param name="Subject">相关声明对象。Related declaration subject.</param>
-public sealed record DiagnosticIssue(
-    DiagnosticSeverity Severity,
-    string OwnerModGuid,
-    string Code,
-    string Message,
-    string? Subject = null);
+public sealed record DiagnosticIssue
+{
+    internal DiagnosticIssue(DiagnosticSeverity Severity,
+        string OwnerModGuid,
+        string Code,
+        string Message,
+        string? Subject = null)
+    {
+        this.Severity = Severity;
+        this.OwnerModGuid = OwnerModGuid;
+        this.Code = Code;
+        this.Message = Message;
+        this.Subject = Subject;
+    }
+
+    /// <summary>严重级别。Severity.</summary>
+    public DiagnosticSeverity Severity { get; }
+
+    /// <summary>所属模组 GUID。Owner mod GUID.</summary>
+    public string OwnerModGuid { get; }
+
+    /// <summary>稳定诊断代码。Stable diagnostic code.</summary>
+    public string Code { get; }
+
+    /// <summary>诊断消息。Diagnostic message.</summary>
+    public string Message { get; }
+
+    /// <summary>相关声明对象。Related declaration subject.</summary>
+    public string? Subject { get; }
+}

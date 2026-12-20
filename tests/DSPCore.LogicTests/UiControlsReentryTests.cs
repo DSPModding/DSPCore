@@ -41,17 +41,31 @@ internal static partial class Program
         CardBrowserReentrantDetailSelection();
     }
 
+    private static Action<T> PrivateHandler<T>(object control, string name)
+    {
+        var type = control.GetType();
+        while (type != null)
+        {
+            var method = type.GetMethod(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            if (method != null) return method.CreateDelegate<Action<T>>(control);
+            type = type.BaseType;
+        }
+        throw new MissingMethodException(name);
+    }
+
+    private static void ClickToggle(object control) => PrivateHandler<int>(control, "OnClick")(0);
+
     private static UiSlider CreateTestSlider()
     {
         var ui = new UiSlider
         {
-            slider = new Slider(),
-            labelText = new Text(),
-            labelFormat = "G"
+            Slider = new Slider(),
+            LabelText = new Text(),
+            LabelFormat = "G"
         };
-        ui.slider.minValue = 0f;
-        ui.slider.maxValue = 10f;
-        ui.slider.onValueChanged.AddListener(ui.SliderChanged);
+        ui.Slider.minValue = 0f;
+        ui.Slider.maxValue = 10f;
+        ui.Slider.onValueChanged.AddListener(PrivateHandler<float>(ui, "SliderChanged"));
         ui.Value = 0f;
         return ui;
     }
@@ -59,64 +73,66 @@ internal static partial class Program
     private static void SliderContractAndReentry()
     {
         var ui = CreateTestSlider();
-        Equal("0", ui.labelText.text, "initial slider label");
+        Equal("0", ui.LabelText.text, "initial slider label");
         int events = 0;
-        ui.OnValueChanged += () => events++;
+        float reportedValue = -1f;
+        ui.OnValueChanged += value => { reportedValue = value; events++; };
 
         ui.Value = 4f;
         Equal(0, events, "programmatic Value is silent");
-        Equal("4", ui.labelText.text, "programmatic Value updates label");
-        ui.slider.value = 6f;
+        Equal("4", ui.LabelText.text, "programmatic Value updates label");
+        ui.Slider.value = 6f;
         Equal(1, events, "user slider change raises callback");
-        Equal("6", ui.labelText.text, "user slider change updates label");
+        Equal(6f, reportedValue, "drag event carries current value");
+        Equal("6", ui.LabelText.text, "user slider change updates label");
 
         ui.Value = 5f;
         ui.WithMinMaxValue(100f, 200f);
         Equal(100f, ui.Value, "crossing range clamps value");
-        Equal("100", ui.labelText.text, "crossing range updates label");
+        Equal("100", ui.LabelText.text, "crossing range updates label");
         Equal(1, events, "range clamp is silent");
         ui.WithMinMaxValue(-200f, -100f);
         Equal(-100f, ui.Value, "negative crossing range clamps value");
-        Equal("-100", ui.labelText.text, "negative range updates label");
+        Equal("-100", ui.LabelText.text, "negative range updates label");
         Equal(1, events, "negative range clamp is silent");
 
         var fresh = CreateTestSlider();
         fresh.WithValue(50f);
         Equal(10f, fresh.Value, "value before range clamps to max");
-        Equal("10", fresh.labelText.text, "value before range label");
+        Equal("10", fresh.LabelText.text, "value before range label");
 
         var guarded = CreateTestSlider();
         guarded.WithValue(5f);
         int guardedEvents = 0;
-        guarded.OnValueChanged += () => guardedEvents++;
+        guarded.OnValueChanged += _ => guardedEvents++;
         ThrowsUi<ArgumentOutOfRangeException>(() => guarded.WithMinMaxValue(8f, 2f), "reversed range rejected");
-        Equal(0f, guarded.slider.minValue, "reversed range keeps min");
-        Equal(10f, guarded.slider.maxValue, "reversed range keeps max");
+        Equal(0f, guarded.Slider.minValue, "reversed range keeps min");
+        Equal(10f, guarded.Slider.maxValue, "reversed range keeps max");
         Equal(5f, guarded.Value, "reversed range keeps value");
-        Equal("5", guarded.labelText.text, "reversed range keeps label");
+        Equal("5", guarded.LabelText.text, "reversed range keeps label");
         ThrowsUi<ArgumentOutOfRangeException>(() => guarded.WithMinMaxValue(float.NaN, 10f), "NaN min rejected");
         ThrowsUi<ArgumentOutOfRangeException>(() => guarded.WithMinMaxValue(0f, float.PositiveInfinity), "infinite max rejected");
         ThrowsUi<ArgumentOutOfRangeException>(() => guarded.WithValue(float.NaN), "NaN value rejected");
         ThrowsUi<ArgumentOutOfRangeException>(() => guarded.WithValue(float.NegativeInfinity), "infinite value rejected");
         Equal(5f, guarded.Value, "invalid value keeps current");
-        Equal("5", guarded.labelText.text, "invalid value keeps label");
+        Equal("5", guarded.LabelText.text, "invalid value keeps label");
         Equal(0, guardedEvents, "rejected inputs do not raise callbacks");
 
         guarded.WithLabelFormat("F1");
-        Equal("5.0", guarded.labelText.text, "format updates label");
+        Equal("5.0", guarded.LabelText.text, "format updates label");
         ThrowsUi<FormatException>(() => guarded.WithLabelFormat("Q"), "invalid format rejected");
-        Equal("F1", guarded.labelFormat, "invalid format keeps old format");
-        Equal("5.0", guarded.labelText.text, "invalid format keeps label");
+        Equal("F1", guarded.LabelFormat, "invalid format keeps old format");
+        Equal("5.0", guarded.LabelText.text, "invalid format keeps label");
         guarded.WithValue(6f);
-        Equal("6.0", guarded.labelText.text, "old format remains usable");
+        Equal("6.0", guarded.LabelText.text, "old format remains usable");
         guarded.WithLabelFormat(null!);
-        Equal("G", guarded.labelFormat, "null format falls back to G");
-        Equal("6", guarded.labelText.text, "null format updates label");
+        Equal("G", guarded.LabelFormat, "null format falls back to G");
+        Equal("6", guarded.LabelText.text, "null format updates label");
 
         var reentrant = CreateTestSlider();
         int calls = 0;
         bool nested = false;
-        reentrant.OnValueChanged += () =>
+        reentrant.OnValueChanged += _ =>
         {
             calls++;
             if (!nested)
@@ -125,14 +141,14 @@ internal static partial class Program
                 reentrant.Value = 7f;
             }
         };
-        reentrant.slider.value = 4f;
+        reentrant.Slider.value = 4f;
         Equal(1, calls, "programmatic write inside callback does not reenter SliderChanged");
         Equal(7f, reentrant.Value, "callback write applies");
-        Equal("7", reentrant.labelText.text, "callback write updates label");
+        Equal("7", reentrant.LabelText.text, "callback write updates label");
 
         var threaded = CreateTestSlider();
         bool workerCompleted = false;
-        threaded.OnValueChanged += () =>
+        threaded.OnValueChanged += _ =>
         {
             var worker = new Thread(() =>
             {
@@ -142,9 +158,9 @@ internal static partial class Program
             worker.Start();
             workerCompleted = worker.Join(2000);
         };
-        threaded.slider.value = 5f;
+        threaded.Slider.value = 5f;
         True(workerCompleted, "OnValueChanged must run outside the instance lock");
-        False(threaded.slider.interactable, "worker can update slider state");
+        False(threaded.Slider.interactable, "worker can update slider state");
     }
 
     private static void CheckBoxBindingAndReentry()
@@ -154,28 +170,28 @@ internal static partial class Program
         var configB = file.Bind("ui", "b", true);
         var checkbox = new TestUiCheckBox
         {
-            checkImage = new Image(),
-            uiButton = new UIButton(),
-            boxImage = new Image(),
-            labelText = new Text()
+            CheckImage = new Image(),
+            UiButton = new UIButton(),
+            BoxImage = new Image(),
+            LabelText = new Text()
         };
         int checkedEvents = 0;
-        checkbox.OnChecked += () => checkedEvents++;
+        checkbox.OnChecked += _ => checkedEvents++;
 
         checkbox.SetConfigEntry(configA);
         False(checkbox.Checked, "config binding reads initial value");
-        False(checkbox.checkImage.enabled, "config binding syncs visual");
+        False(checkbox.CheckImage.enabled, "config binding syncs visual");
         configA.Value = true;
         True(checkbox.Checked, "external config change updates checked");
-        True(checkbox.checkImage.enabled, "external config change updates visual");
+        True(checkbox.CheckImage.enabled, "external config change updates visual");
         checkbox.Checked = false;
         False(configA.Value, "programmatic Checked writes bound config");
-        False(checkbox.checkImage.enabled, "programmatic Checked updates visual");
+        False(checkbox.CheckImage.enabled, "programmatic Checked updates visual");
         Equal(0, checkedEvents, "programmatic Checked does not raise OnChecked");
-        checkbox.OnClick(0);
+        ClickToggle(checkbox);
         True(checkbox.Checked, "click toggles checked");
         True(configA.Value, "click writes config");
-        True(checkbox.checkImage.enabled, "click updates visual");
+        True(checkbox.CheckImage.enabled, "click updates visual");
         Equal(1, checkedEvents, "click raises OnChecked once");
         configA.Value = true;
         True(checkbox.Checked, "repeated config event stays in sync");
@@ -185,7 +201,7 @@ internal static partial class Program
         True(checkbox.Checked, "unbinding keeps current checked");
         configA.Value = false;
         True(checkbox.Checked, "old config no longer updates checkbox");
-        checkbox.OnClick(0);
+        ClickToggle(checkbox);
         False(checkbox.Checked, "click still toggles after unbind");
         False(configA.Value, "click does not write unbound old config");
         Equal(2, checkedEvents, "click raises OnChecked after unbind");
@@ -208,17 +224,17 @@ internal static partial class Program
         var bare = new TestUiCheckBox();
         bare.Checked = true;
         True(bare.Checked, "bare checkbox toggles without image");
-        bare.OnClick(0);
+        ClickToggle(bare);
         False(bare.Checked, "bare click toggles without image");
         bare.SetConfigEntry(configA);
         True(bare.Checked, "bare checkbox binds config without image");
 
-        var option = Options.BindBool("UiControlsReentry", "Flag", false, "Flag");
-        var optionCheckBox = new TestUiCheckBox { checkImage = new Image() };
+        var option = DspCore.Bind("ui.checkbox", ModKind.Standard).OptionsSection("UiControlsReentry").BindBool("Flag", false, "Flag");
+        var optionCheckBox = new TestUiCheckBox { CheckImage = new Image() };
         int optionCallbacks = 0;
         optionCheckBox.SetOptionEntry(option, _ => optionCallbacks++);
         False(optionCheckBox.Checked, "option binding reads initial value");
-        optionCheckBox.OnClick(0);
+        ClickToggle(optionCheckBox);
         True(optionCheckBox.Checked, "click sets checked");
         True(option.Value, "click writes reactive option");
         True(optionCallbacks >= 1, "option callback fires on click");
@@ -234,14 +250,14 @@ internal static partial class Program
         option.Value = false;
         True(optionCheckBox.Checked, "unbinding option ignores later changes");
 
-        var destroyed = new TestUiCheckBox { checkImage = new Image() };
+        var destroyed = new TestUiCheckBox { CheckImage = new Image() };
         destroyed.SetConfigEntry(configB);
         bool beforeDestroy = destroyed.Checked;
         destroyed.DestroyNow();
         configB.Value = !beforeDestroy;
         Equal(beforeDestroy, destroyed.Checked, "destroy unsubscribes config");
 
-        var destroyedOption = new TestUiCheckBox { checkImage = new Image() };
+        var destroyedOption = new TestUiCheckBox { CheckImage = new Image() };
         destroyedOption.SetOptionEntry(option);
         bool optionBeforeDestroy = destroyedOption.Checked;
         destroyedOption.DestroyNow();
@@ -258,23 +274,23 @@ internal static partial class Program
         var configB = file.Bind("ui", "buttonB", true);
         var button = new TestUiCheckButton
         {
-            uiButton = new UIButton(),
-            labelText = new Text(),
-            rectTrans = new RectTransform()
+            UiButton = new UIButton(),
+            LabelText = new Text(),
+            RectTrans = new RectTransform()
         };
         int checkedEvents = 0;
-        button.OnChecked += () => checkedEvents++;
+        button.OnChecked += _ => checkedEvents++;
 
         button.SetConfigEntry(configA);
         False(button.Checked, "button config reads initial value");
-        Equal(tank.closeMouseOverColor, button.uiButton.transitions[0].mouseoverColor, "button unchecked color");
+        Equal(tank.closeMouseOverColor, button.UiButton.transitions[0].mouseoverColor, "button unchecked color");
         configA.Value = true;
         True(button.Checked, "button external config change updates checked");
-        Equal(tank.openNormalColor, button.uiButton.transitions[0].normalColor, "button checked color");
+        Equal(tank.openNormalColor, button.UiButton.transitions[0].normalColor, "button checked color");
         button.Checked = false;
         False(configA.Value, "button programmatic Checked writes config");
         Equal(0, checkedEvents, "button programmatic Checked is silent");
-        button.OnClick(0);
+        ClickToggle(button);
         True(button.Checked, "button click toggles");
         True(configA.Value, "button click writes config");
         Equal(1, checkedEvents, "button click raises OnChecked once");
@@ -283,7 +299,7 @@ internal static partial class Program
         True(button.Checked, "button unbind keeps state");
         configA.Value = false;
         True(button.Checked, "button old config ignored");
-        button.OnClick(0);
+        ClickToggle(button);
         False(button.Checked, "button click after unbind toggles");
         False(configA.Value, "button click after unbind does not write old config");
         Equal(2, checkedEvents, "button OnChecked after unbind");
@@ -300,23 +316,39 @@ internal static partial class Program
         var bare = new TestUiCheckButton();
         bare.Checked = true;
         True(bare.Checked, "bare button toggles without uiButton");
-        bare.OnClick(0);
+        ClickToggle(bare);
         False(bare.Checked, "bare click toggles");
         var noTransitions = new TestUiCheckButton
         {
-            uiButton = new UIButton { transitions = Array.Empty<UIButton.Transition>() }
+            UiButton = new UIButton { transitions = Array.Empty<UIButton.Transition>() }
         };
         noTransitions.Checked = true;
         True(noTransitions.Checked, "button without transitions toggles");
 
-        var destroyed = new TestUiCheckButton { uiButton = new UIButton(), labelText = new Text() };
+        var destroyed = new TestUiCheckButton { UiButton = new UIButton(), LabelText = new Text() };
         destroyed.SetConfigEntry(configB);
         bool beforeDestroy = destroyed.Checked;
         destroyed.DestroyNow();
         configB.Value = !beforeDestroy;
         Equal(beforeDestroy, destroyed.Checked, "destroy unsubscribes button config");
 
-        var unbound = new TestUiCheckButton { uiButton = new UIButton() };
+        var option = DspCore.Bind("ui.toggle", ModKind.Standard).OptionsSection("UiControlsReentry").BindBool("Flag", false, "Flag");
+        bool clicked = false;
+        int changes = 0;
+        button.OnChecked += value => clicked = value;
+        button.WithOptionEntry(option, _ => changes++);
+        ClickToggle(button);
+        True(clicked && option.Value, "toggle publishes the selected value and updates its option");
+        Equal(1, changes, "toggle writes once");
+        option.Value = false;
+        False(button.Checked, "external change updates toggle");
+        True(clicked, "external changes do not raise click events");
+        button.DestroyNow();
+        option.Value = true;
+        False(button.Checked, "destroy releases reactive binding");
+        Equal(2, changes, "destroy releases the option callback");
+
+        var unbound = new TestUiCheckButton { UiButton = new UIButton() };
         unbound.SetConfigEntry(null);
         unbound.DestroyNow();
         True(true, "unbound button destroy is safe");
@@ -499,7 +531,7 @@ internal static partial class Program
             detail.SetTitle(item.Title);
             detail.SetBody(item.Body);
         });
-        browser.SelectionChanged = key =>
+        browser.SelectionChanged += key =>
         {
             observedKey = key;
             observedTitle = browser!.Detail.Title.text;
@@ -515,7 +547,7 @@ internal static partial class Program
         Equal(2, detailBinds, "select rebinds built-in detail once");
 
         int callbacks = 0;
-        browser.SelectionChanged = _ => callbacks++;
+        browser.SelectionChanged += _ => callbacks++;
         False(browser.Select("b"), "reselecting same key is a no-op");
         Equal(0, callbacks, "no-op selection does not raise callback");
         False(browser.Select("missing"), "missing key selection fails");

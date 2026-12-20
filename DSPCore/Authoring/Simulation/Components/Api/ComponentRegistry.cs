@@ -7,7 +7,7 @@ namespace DSPCore;
 /// 管理作者注册的实体组件描述。
 /// Manages author-registered entity component descriptors.
 /// </summary>
-public sealed class ComponentRegistry
+internal sealed class ComponentRegistry
 {
     private readonly object syncRoot = new();
     private readonly Dictionary<string, ComponentDescriptor> descriptors = new(StringComparer.Ordinal);

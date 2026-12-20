@@ -49,8 +49,8 @@ public sealed class ProtoAccessView
     /// <returns>物品原型；找不到时返回 null。Item proto, or null when missing.</returns>
     public ItemProto? FindItem(string qualifiedKey)
     {
-        return ProtoStableId.TryParseQualified(qualifiedKey, out var ownerModGuid, out var stableKey)
-            ? FindItem(ownerModGuid, stableKey)
+        return ProtoStableId.TryParseQualified(qualifiedKey, out var targetModGuid, out var stableKey)
+            ? FindItem(targetModGuid, stableKey)
             : null;
     }
 
@@ -58,13 +58,13 @@ public sealed class ProtoAccessView
     /// 按模组 GUID 和稳定键查找可见物品原型。
     /// Finds a visible item proto by owner mod GUID and stable key.
     /// </summary>
-    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
+    /// <param name="targetModGuid">目标原型所属模组的 GUID。GUID of the mod providing the target proto.</param>
     /// <param name="stableKey">稳定键。Stable key.</param>
     /// <returns>物品原型；找不到时返回 null。Item proto, or null when missing.</returns>
-    public ItemProto? FindItem(string ownerModGuid, string stableKey)
+    public ItemProto? FindItem(string targetModGuid, string stableKey)
     {
-        return FindRegisteredByStableKey<ItemProto>(ProtoKind.Item, ownerModGuid, stableKey)
-            ?? (StableProtoIdRuntime.TryResolveId(ProtoKind.Item, ownerModGuid, stableKey, out var id) ? FindItem(id) : null);
+        return FindRegisteredByStableKey<ItemProto>(ProtoKind.Item, targetModGuid, stableKey)
+            ?? (StableProtoIdRuntime.TryResolveId(ProtoKind.Item, targetModGuid, stableKey, out var id) ? FindItem(id) : null);
     }
 
     /// <summary>
@@ -122,8 +122,8 @@ public sealed class ProtoAccessView
     /// <returns>配方原型；找不到时返回 null。Recipe proto, or null when missing.</returns>
     public RecipeProto? FindRecipe(string qualifiedKey)
     {
-        return ProtoStableId.TryParseQualified(qualifiedKey, out var ownerModGuid, out var stableKey)
-            ? FindRecipe(ownerModGuid, stableKey)
+        return ProtoStableId.TryParseQualified(qualifiedKey, out var targetModGuid, out var stableKey)
+            ? FindRecipe(targetModGuid, stableKey)
             : null;
     }
 
@@ -131,13 +131,13 @@ public sealed class ProtoAccessView
     /// 按模组 GUID 和稳定键查找可见配方原型。
     /// Finds a visible recipe proto by owner mod GUID and stable key.
     /// </summary>
-    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
+    /// <param name="targetModGuid">目标原型所属模组的 GUID。GUID of the mod providing the target proto.</param>
     /// <param name="stableKey">稳定键。Stable key.</param>
     /// <returns>配方原型；找不到时返回 null。Recipe proto, or null when missing.</returns>
-    public RecipeProto? FindRecipe(string ownerModGuid, string stableKey)
+    public RecipeProto? FindRecipe(string targetModGuid, string stableKey)
     {
-        return FindRegisteredByStableKey<RecipeProto>(ProtoKind.Recipe, ownerModGuid, stableKey)
-            ?? (StableProtoIdRuntime.TryResolveId(ProtoKind.Recipe, ownerModGuid, stableKey, out var id) ? FindRecipe(id) : null);
+        return FindRegisteredByStableKey<RecipeProto>(ProtoKind.Recipe, targetModGuid, stableKey)
+            ?? (StableProtoIdRuntime.TryResolveId(ProtoKind.Recipe, targetModGuid, stableKey, out var id) ? FindRecipe(id) : null);
     }
 
     /// <summary>
@@ -195,8 +195,8 @@ public sealed class ProtoAccessView
     /// <returns>科技原型；找不到时返回 null。Tech proto, or null when missing.</returns>
     public TechProto? FindTech(string qualifiedKey)
     {
-        return ProtoStableId.TryParseQualified(qualifiedKey, out var ownerModGuid, out var stableKey)
-            ? FindTech(ownerModGuid, stableKey)
+        return ProtoStableId.TryParseQualified(qualifiedKey, out var targetModGuid, out var stableKey)
+            ? FindTech(targetModGuid, stableKey)
             : null;
     }
 
@@ -204,13 +204,13 @@ public sealed class ProtoAccessView
     /// 按模组 GUID 和稳定键查找可见科技原型。
     /// Finds a visible tech proto by owner mod GUID and stable key.
     /// </summary>
-    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
+    /// <param name="targetModGuid">目标原型所属模组的 GUID。GUID of the mod providing the target proto.</param>
     /// <param name="stableKey">稳定键。Stable key.</param>
     /// <returns>科技原型；找不到时返回 null。Tech proto, or null when missing.</returns>
-    public TechProto? FindTech(string ownerModGuid, string stableKey)
+    public TechProto? FindTech(string targetModGuid, string stableKey)
     {
-        return FindRegisteredByStableKey<TechProto>(ProtoKind.Tech, ownerModGuid, stableKey)
-            ?? (StableProtoIdRuntime.TryResolveId(ProtoKind.Tech, ownerModGuid, stableKey, out var id) ? FindTech(id) : null);
+        return FindRegisteredByStableKey<TechProto>(ProtoKind.Tech, targetModGuid, stableKey)
+            ?? (StableProtoIdRuntime.TryResolveId(ProtoKind.Tech, targetModGuid, stableKey, out var id) ? FindTech(id) : null);
     }
 
     /// <summary>
@@ -268,8 +268,8 @@ public sealed class ProtoAccessView
     /// <returns>教程原型；找不到时返回 null。Tutorial proto, or null when missing.</returns>
     public TutorialProto? FindTutorial(string qualifiedKey)
     {
-        return ProtoStableId.TryParseQualified(qualifiedKey, out var ownerModGuid, out var stableKey)
-            ? FindTutorial(ownerModGuid, stableKey)
+        return ProtoStableId.TryParseQualified(qualifiedKey, out var targetModGuid, out var stableKey)
+            ? FindTutorial(targetModGuid, stableKey)
             : null;
     }
 
@@ -277,13 +277,13 @@ public sealed class ProtoAccessView
     /// 按模组 GUID 和稳定键查找可见教程原型。
     /// Finds a visible tutorial proto by owner mod GUID and stable key.
     /// </summary>
-    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
+    /// <param name="targetModGuid">目标原型所属模组的 GUID。GUID of the mod providing the target proto.</param>
     /// <param name="stableKey">稳定键。Stable key.</param>
     /// <returns>教程原型；找不到时返回 null。Tutorial proto, or null when missing.</returns>
-    public TutorialProto? FindTutorial(string ownerModGuid, string stableKey)
+    public TutorialProto? FindTutorial(string targetModGuid, string stableKey)
     {
-        return FindRegisteredByStableKey<TutorialProto>(ProtoKind.Tutorial, ownerModGuid, stableKey)
-            ?? (StableProtoIdRuntime.TryResolveId(ProtoKind.Tutorial, ownerModGuid, stableKey, out var id) ? FindTutorial(id) : null);
+        return FindRegisteredByStableKey<TutorialProto>(ProtoKind.Tutorial, targetModGuid, stableKey)
+            ?? (StableProtoIdRuntime.TryResolveId(ProtoKind.Tutorial, targetModGuid, stableKey, out var id) ? FindTutorial(id) : null);
     }
 
     /// <summary>
@@ -332,13 +332,13 @@ public sealed class ProtoAccessView
     /// <returns>找到时返回 true。Returns true when found.</returns>
     public bool TryResolveId(ProtoKind kind, string qualifiedKey, out int runtimeId)
     {
-        if (!ProtoStableId.TryParseQualified(qualifiedKey, out var ownerModGuid, out var stableKey))
+        if (!ProtoStableId.TryParseQualified(qualifiedKey, out var targetModGuid, out var stableKey))
         {
             runtimeId = 0;
             return false;
         }
 
-        return TryResolveId(kind, ownerModGuid, stableKey, out runtimeId);
+        return TryResolveId(kind, targetModGuid, stableKey, out runtimeId);
     }
 
     /// <summary>
@@ -346,20 +346,20 @@ public sealed class ProtoAccessView
     /// Tries to resolve an owner mod GUID and stable key into a runtime integer ID.
     /// </summary>
     /// <param name="kind">原型种类。Proto kind.</param>
-    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
+    /// <param name="targetModGuid">目标原型所属模组的 GUID。GUID of the mod providing the target proto.</param>
     /// <param name="stableKey">稳定键。Stable key.</param>
     /// <param name="runtimeId">解析出的运行时整数 ID。Resolved runtime integer ID.</param>
     /// <returns>找到时返回 true。Returns true when found.</returns>
-    public bool TryResolveId(ProtoKind kind, string ownerModGuid, string stableKey, out int runtimeId)
+    public bool TryResolveId(ProtoKind kind, string targetModGuid, string stableKey, out int runtimeId)
     {
-        var visible = FindRegisteredByStableKey<Proto>(kind, ownerModGuid, stableKey);
+        var visible = FindRegisteredByStableKey<Proto>(kind, targetModGuid, stableKey);
         if (visible != null && visible.ID > 0)
         {
             runtimeId = visible.ID;
             return true;
         }
 
-        return StableProtoIdRuntime.TryResolveId(kind, ownerModGuid, stableKey, out runtimeId);
+        return StableProtoIdRuntime.TryResolveId(kind, targetModGuid, stableKey, out runtimeId);
     }
 
     /// <summary>
@@ -372,9 +372,9 @@ public sealed class ProtoAccessView
     /// <returns>存在映射时返回 true。Returns true when a mapping exists.</returns>
     public bool TryGetStableKey(ProtoKind kind, int runtimeId, out string qualifiedKey)
     {
-        if (StableProtoIdRuntime.TryGetStableKey(kind, runtimeId, out var ownerModGuid, out var stableKey))
+        if (StableProtoIdRuntime.TryGetStableKey(kind, runtimeId, out var targetModGuid, out var stableKey))
         {
-            qualifiedKey = ProtoStableId.Qualify(ownerModGuid, stableKey);
+            qualifiedKey = ProtoStableId.Qualify(targetModGuid, stableKey);
             return true;
         }
 
@@ -395,15 +395,15 @@ public sealed class ProtoAccessView
             .LastOrDefault(proto => proto.ID == id);
     }
 
-    private T? FindRegisteredByStableKey<T>(ProtoKind kind, string ownerModGuid, string stableKey)
+    private T? FindRegisteredByStableKey<T>(ProtoKind kind, string targetModGuid, string stableKey)
         where T : Proto
     {
-        if (string.IsNullOrWhiteSpace(ownerModGuid) || string.IsNullOrWhiteSpace(stableKey))
+        if (string.IsNullOrWhiteSpace(targetModGuid) || string.IsNullOrWhiteSpace(stableKey))
         {
             return null;
         }
 
-        var normalizedOwner = ownerModGuid.Trim();
+        var normalizedOwner = targetModGuid.Trim();
         var normalizedKey = stableKey.Trim();
         var visible = registry.GetVisibleEntries(Phase);
         for (var i = visible.Count - 1; i >= 0; i--)

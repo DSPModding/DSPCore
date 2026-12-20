@@ -800,58 +800,56 @@ public static class Localization
 public static partial class DspCore
 {
     public const string Version = "test";
-    public static TestPatchRegistry Patches { get; } = new();
-    public static BuildBarRegistry BuildBar { get; } = new();
-    public static KeyBindRegistry KeyBinds { get; } = new();
+    internal static TestPatchRegistry Patches { get; } = new();
+    internal static BuildBarRegistry BuildBar { get; } = new();
+    internal static KeyBindRegistry KeyBinds { get; } = new();
 
-    public static OptionRegistry Options { get; } = new();
+    internal static OptionRegistry Options { get; } = new();
 
-    public static ResourceRegistry Resources { get; } = new();
+    internal static ResourceRegistry Resources { get; } = new();
 
-    public static IconSetRegistry Icons { get; } = new();
+    internal static IconSetRegistry Icons { get; } = new();
 
-    public static ProtoRegistryFacade ProtoRegistration { get; } = new();
-    public static VeinRegistry Veins { get; } = new();
-    public static PlanetThemeRegistry PlanetThemes { get; } = new();
+    internal static ProtoRegistryFacade ProtoRegistration { get; } = new();
+    internal static VeinRegistry Veins { get; } = new();
+    internal static PlanetThemeRegistry PlanetThemes { get; } = new();
 
-    public static RecipeTypeRegistry GameEnums { get; } = new();
+    internal static GameEnumRegistry GameEnums { get; } = new();
 
-    public static BuildingParameterRegistry Blueprints { get; } = new();
+    internal static BuildingParameterRegistry Blueprints { get; } = new();
 
-    public static ComponentRegistry Components { get; } = new();
+    internal static ComponentRegistry Components { get; } = new();
 
-    public static ModelRegistry Models { get; } = new();
+    internal static ModelRegistry Models { get; } = new();
 
-    public static PlanetSystemRegistry PlanetSystems { get; } = new();
+    internal static PlanetSystemRegistry PlanetSystems { get; } = new();
 
-    public static StarSystemRegistry StarSystems { get; } = new();
+    internal static StarSystemRegistry StarSystems { get; } = new();
 
-    public static GalaxySystemRegistry GalaxySystems { get; } = new();
+    internal static GalaxySystemRegistry GalaxySystems { get; } = new();
 
-    public static SaveRegistry Saves { get; } = new();
+    internal static SaveRegistry Saves { get; } = new();
 
-    public static MultiplayerRegistry Multiplayer { get; } = new();
+    internal static MultiplayerRegistry Multiplayer { get; } = new();
 
-    public static SaveRegistry GlobalSaves { get; } = new();
+    internal static SaveRegistry GlobalSaves { get; } = new();
 
-    public static TabRegistry Tabs { get; } = new();
+    internal static TabRegistry Tabs { get; } = new();
 
-    public static PickerRegistry Pickers { get; } = new();
-    public static AchievementPolicyRegistry Achievements { get; } = new();
-    public static DiagnosticRegistry Diagnostics { get; } = new();
-    public static StackRegistry Stacks { get; } = new();
-    public static ProliferatorRegistry Proliferators { get; } = new();
-    public static ProductionRegistry Production { get; } = new();
+    internal static PickerRegistry Pickers { get; } = new();
+    internal static AchievementPolicyRegistry Achievements { get; } = new();
+    internal static DiagnosticRegistry Diagnostics { get; } = new();
+    internal static StackRegistry Stacks { get; } = new();
+    internal static ProliferatorRegistry Proliferators { get; } = new();
+    internal static ProductionRegistry Production { get; } = new();
 
-    public static InteropRegistry Interop { get; } = new();
+    internal static InteropRegistry Interop { get; } = new();
 
-    public static FeatureRegistry Features { get; } = new();
-
-    public static ModuleRegistry Modules { get; } = new();
+    internal static ModuleRegistry Modules { get; } = new();
 
     public static bool IsInitialized { get; set; }
 
-    public static ErrorReporter Errors { get; } = new();
+    internal static ErrorReporter Errors { get; } = new();
 
     internal static TestLogger? Logger { get; } = new();
 
@@ -863,7 +861,7 @@ public static partial class DspCore
         Reset(Resources, new ResourceRegistry());
         Reset(Icons, new IconSetRegistry());
         Reset(ProtoRegistration, new ProtoRegistryFacade());
-        Reset(GameEnums, new RecipeTypeRegistry());
+        Reset(GameEnums, new GameEnumRegistry());
         Reset(Blueprints, new BuildingParameterRegistry());
         Reset(Components, new ComponentRegistry());
         Reset(Models, new ModelRegistry());
@@ -891,7 +889,6 @@ public static partial class DspCore
         StorageComponent.itemIsFuel = StorageComponent.itemIsAmmo = StorageComponent.itemIsBomb = StorageComponent.itemIsFighter = null!;
         Cargo.Reset();
         Reset(Interop, new InteropRegistry());
-        Reset(Features, new FeatureRegistry());
         Reset(Modules, new ModuleRegistry());
         IsInitialized = false;
         BepInEx.Bootstrap.Chainloader.PluginInfos.Clear();
@@ -1047,7 +1044,6 @@ public sealed class UITechTree
     public void OnPageChanged() { }
     public void OnTechUnlocked(int techId, int level, bool completed) { }
 }
-public sealed class UISignalPicker { }
 public sealed class UISignalTagPicker { }
 public sealed class GD_GroupUpgrade { }
 public sealed class UITechNode

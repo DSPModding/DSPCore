@@ -9,7 +9,7 @@ The ProtoRegistration block lets a mod register DSP protos such as `ItemProto`, 
 - After applying protos, DSPCore rebuilds key item, model, recipe, signal, icon, and index caches, reducing cases where data exists but UI or derived indices are stale.
 - New content can declare a stable identity with `ProtoStableId`. Authors provide a stable key and an optional preferred int; DSPCore resolves it to the actual runtime int ID and persists that mapping, reducing cross-mod ID conflicts and future rename migration breaks.
 - Legacy LDBTool `PreAddProto` / `PostAddProto` calls bridge to ProtoRegistration for migration.
-- `Protos` remains as a compatibility/short alias; the examples use the `ModContext` returned by `DspCore.Bind` as `mod`.
+- Bind your plugin once. All declarations inherit ownership from `mod` or its phase context.
 
 ## Capability: Register Data Phase Callbacks
 
@@ -38,20 +38,16 @@ Register callbacks before their phase starts. During a callback you can still de
 
 ## Capability: Directly Register New Proto Objects
 
-Typed direct entries remain available for compatibility and simple declarations. New code that needs data lifecycle semantics should prefer the callback pattern above.
+Register a prepared proto on the bound mod. Use the phase callbacks above when you need to inspect other declarations.
 
 ```csharp
 mod.RegisterItem(itemProto);
 mod.RegisterRecipe(recipeProto, CoreDataPhase.DataUpdates);
-mod.Data(data => data.RegisterTech(techProto));
+mod.RegisterTech(techProto);
 mod.RegisterTutorial(tutorialProto);
 ```
 
-Use the generic direct entry when you need to specify the type or record a purpose:
-
-```csharp
-mod.RegisterProto(typeof(ItemProto), itemProto, CoreDataPhase.Data, ProtoKind.Item, "new building item");
-```
+In a phase, `data.TryResolveItemId("part", out var id)` uses the bound owner. Outside phases use `ProtoIds.TryResolveItemId("other.mod:part", out var id)` for another mod. `ProtoIds.TryResolveRecipeId`, `TryResolveTechId` and `TryResolveId` follow the same convention. `ProtoIds.TryGetStableKey` returns the qualified key for a runtime ID.
 
 ## Capability: Use Stable Proto Identity
 
@@ -61,7 +57,7 @@ The owner GUID must be nonempty and contain no control characters. GUIDs, stable
 
 Items, techs and tutorials use `9000..11999`. Recipes prefer `9000..9999` because vanilla crafting counters above this range can overlap collection counters. The fallback is `10000..11999`. Standalone signals use free, unreserved slots in `1..999`. Encoded icons reach `59999` and use `ProtoIdRemapTable.MapEncodedSignal`. Models prefer `1000..1499` and can extend through `2047`.
 
-`ProtoIds.GetSnapshot()` contains applied canonical identities and new fixed IDs. `ProtoIds.Compare(remote)` compares assignments. `ProtoIds.Resolve(saved)` builds a single-step mapping. `TryMap` returns false for missing identities. `data.RegisterLegacyId(kind, key, savedId, migration)` and `RegisterLegacyBuildingModel(itemKey, modelKey, savedModelIndex, migration)` declare rules for identified legacy formats. After identifying the format, call [`Saves.ActivateLegacyProtoIds`](../../Simulation/Saves/README-EN.md#translating-ids-in-private-data) for this load. If an old model number now belongs to a vehicle, use a building-specific rule. Pass both original IDs to `TryMapBuildingModel`. Only the matching item and model pair uses that rule.
+`ProtoIds.GetSnapshot()` contains applied canonical identities and new fixed IDs. `ProtoIds.Compare(remote)` compares assignments. `ProtoIds.Resolve(saved)` builds a single-step mapping. `TryMap` returns false for missing identities. `data.RegisterLegacyId(kind, key, savedId, migration)` and `RegisterLegacyBuildingModel(itemKey, modelKey, savedModelIndex, migration)` declare rules for identified legacy formats. After identifying the format, call [`mod.ActivateLegacyProtoIds`](../../Simulation/Saves/README-EN.md#translating-ids-in-private-data) for this load. If an old model number now belongs to a vehicle, use a building-specific rule. Pass both original IDs to `TryMapBuildingModel`. Only the matching item and model pair uses that rule.
 `ProtoIds.GetLegacyIds()` returns an immutable snapshot taken at call time. `savedId` must be within the valid ID range for its proto kind; declaring a different `savedId` for the same mod, migration and identity, or mapping one source ID to another stable key, throws without adding a rule. Public snapshot and remap entries reject `null` inputs, and snapshot construction also rejects sequences containing `null` elements.
 
 Building rules recover the saved item ID through its primary key or a declared alias. `savedModelIndex` starts the old range. Each variant maps by offset over the length of the current model range. A matching building rule takes precedence over global model mappings even when the model ID stays the same. Activated rules that map a pair to the same target apply once. Conflicting targets or an old range outside 1–2047 block the load.
@@ -69,11 +65,8 @@ Building rules recover the saved item ID through its primary key or a declared a
 ```csharp
 mod.Data(data =>
 {
-    data.RegisterItem(
-            itemProto,
-            ProtoStableId.Of("example-machine", preferredId: 9501),
-            "Declare stable machine item")
-        .SetBuildBar(category: 3, row: 1, index: 5);
+    data.RegisterItem(itemProto, ProtoStableId.Of("example-machine", preferredId: 9501));
+    mod.AddToBuildBar(3, itemProto);
 });
 ```
 
@@ -109,14 +102,14 @@ TabSlot machinesTab = mod.AddTab(
     titleKey: "ExampleMachines",
     iconIdOrAssetPath: "example-machines-icon");
 
-itemProto.GridIndex = ProtoRegistration.GetGridIndex(machinesTab, row: 1, index: 5);
-recipeProto.GridIndex = ProtoRegistration.GetGridIndex(machinesTab, row: 1, index: 5);
+itemProto.GridIndex = GridIndexes.From(machinesTab, row: 1, index: 5);
+recipeProto.GridIndex = GridIndexes.From(machinesTab, row: 1, index: 5);
 ```
 
 If the item or recipe should stay on a vanilla page, use the vanilla tab category value directly:
 
 ```csharp
-itemProto.GridIndex = ProtoRegistration.GetGridIndex(tab: 1, row: 2, index: 3);
+itemProto.GridIndex = GridIndexes.From(tab: 1, row: 2, index: 3);
 ```
 
 `TabSlot` is the page slot. `GridIndex` is the item or recipe cell field. Do not treat them as the same concept.
@@ -141,9 +134,7 @@ Do not put everything into `DataFinalFixes`. Use it only for work that truly dep
 - Each phase is applied only once, so repeated runtime triggers do not reinsert the same phase.
 - After final fixes, DSPCore rebuilds LDB indices, item derived caches, model derived caches, recipe derived caches, custom recipe types, signal indices, and icon caches.
 
-## Capability: Describe Vanilla Data Reads
-
-`DspCore.Vanilla.GetItem(...)`, `GetRecipe(...)`, and `GetTech(...)` return the older read descriptors. New direct phase lookup and mutation should use `ProtoPhaseContext.FindItem(...)` / `FindRecipe(...)` or `data.Access`. See [ProtoAccess](../ProtoAccess/README-EN.md).
+Use `data.FindItem`, `data.FindRecipe` or `data.Access` to inspect visible protos. See [ProtoAccess](../ProtoAccess/README-EN.md).
 
 ## What This Block Does Not Own
 

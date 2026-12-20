@@ -6,7 +6,7 @@ namespace DSPCore;
 /// 描述一个由 DSPCore 托管的星球系统。
 /// Describes a planet system managed by DSPCore.
 /// </summary>
-public sealed class PlanetSystemDescriptor
+internal sealed class PlanetSystemDescriptor
 {
     /// <summary>
     /// 创建星球系统描述。
@@ -15,7 +15,7 @@ public sealed class PlanetSystemDescriptor
     /// <param name="systemId">系统稳定 ID。Stable system ID.</param>
     /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
     /// <param name="factory">系统工厂。System factory.</param>
-    public PlanetSystemDescriptor(string systemId, string ownerModGuid, Func<PlanetFactory, CorePlanetSystem> factory)
+    internal PlanetSystemDescriptor(string systemId, string ownerModGuid, Func<PlanetFactory, CorePlanetSystem> factory)
     {
         if (string.IsNullOrWhiteSpace(systemId))
         {

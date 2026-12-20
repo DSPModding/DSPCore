@@ -64,10 +64,8 @@ public static class Lifecycle
     /// Registers a callback that runs after the DSPCore runtime has started.
     /// </summary>
     /// <param name="handler">启动后回调。Post-start callback.</param>
-    public static void OnStarted(Action handler) => SubscribeStarted(handler);
-
-    /// <summary>订阅启动事件，已启动时立即执行。Subscribes to startup, invoking immediately if already started.</summary>
-    public static IDisposable SubscribeStarted(Action handler)
+    /// <returns>已启动时立即调用，否则释放句柄可取消回调。Invokes immediately after startup, otherwise dispose to cancel the callback.</returns>
+    public static IDisposable OnStarted(Action handler)
     {
         if (handler == null) throw new ArgumentNullException(nameof(handler));
         lock (Gate)
@@ -89,79 +87,63 @@ public static class Lifecycle
     /// Registers a callback that runs on every DSPCore update.
     /// </summary>
     /// <param name="handler">每帧回调。Update callback.</param>
-    public static void OnUpdate(Action handler) => SubscribeUpdate(handler);
-
-    /// <summary>订阅 OnUpdate，释放句柄可退订本次登记。Subscribes to OnUpdate until the registration is disposed.</summary>
-    public static IDisposable SubscribeUpdate(Action handler) => UpdateHandlers.Add(handler);
+    /// <returns>释放句柄可取消本次订阅。Dispose to remove this subscription.</returns>
+    public static IDisposable OnUpdate(Action handler) => UpdateHandlers.Add(handler);
 
     /// <summary>
     /// 注册 DSPCore 运行时销毁回调。
     /// Registers a callback that runs when the DSPCore runtime is destroyed.
     /// </summary>
     /// <param name="handler">销毁回调。Destroy callback.</param>
-    public static void OnDestroyed(Action handler) => SubscribeDestroyed(handler);
-
-    /// <summary>订阅 OnDestroyed，释放句柄可退订本次登记。Subscribes to OnDestroyed until the registration is disposed.</summary>
-    public static IDisposable SubscribeDestroyed(Action handler) => DestroyedHandlers.Add(handler);
+    /// <returns>释放句柄可取消本次订阅。Dispose to remove this subscription.</returns>
+    public static IDisposable OnDestroyed(Action handler) => DestroyedHandlers.Add(handler);
 
     /// <summary>
     /// 注册新游戏开始后的回调。
     /// Registers a callback that runs after a new game starts.
     /// </summary>
     /// <param name="handler">新游戏回调。New-game callback.</param>
-    public static void OnNewGame(Action handler) => SubscribeNewGame(handler);
-
-    /// <summary>订阅 OnNewGame，释放句柄可退订本次登记。Subscribes to OnNewGame until the registration is disposed.</summary>
-    public static IDisposable SubscribeNewGame(Action handler) => NewGameHandlers.Add(handler);
+    /// <returns>释放句柄可取消本次订阅。Dispose to remove this subscription.</returns>
+    public static IDisposable OnNewGame(Action handler) => NewGameHandlers.Add(handler);
 
     /// <summary>
     /// 注册保存当前游戏前的回调。
     /// Registers a callback that runs before the current game is saved.
     /// </summary>
     /// <param name="handler">保存前回调，参数是存档名。Before-save callback with the save name.</param>
-    public static void OnBeforeSave(Action<string> handler) => SubscribeBeforeSave(handler);
-
-    /// <summary>订阅 OnBeforeSave，释放句柄可退订本次登记。Subscribes to OnBeforeSave until the registration is disposed.</summary>
-    public static IDisposable SubscribeBeforeSave(Action<string> handler) => BeforeSaveHandlers.Add(handler);
+    /// <returns>释放句柄可取消本次订阅。Dispose to remove this subscription.</returns>
+    public static IDisposable OnBeforeSave(Action<string> handler) => BeforeSaveHandlers.Add(handler);
 
     /// <summary>
     /// 注册读取当前游戏前的回调。
     /// Registers a callback that runs before the current game is loaded.
     /// </summary>
     /// <param name="handler">读取前回调，参数是存档名。Before-load callback with the save name.</param>
-    public static void OnBeforeLoad(Action<string> handler) => SubscribeBeforeLoad(handler);
-
-    /// <summary>订阅 OnBeforeLoad，释放句柄可退订本次登记。Subscribes to OnBeforeLoad until the registration is disposed.</summary>
-    public static IDisposable SubscribeBeforeLoad(Action<string> handler) => BeforeLoadHandlers.Add(handler);
+    /// <returns>释放句柄可取消本次订阅。Dispose to remove this subscription.</returns>
+    public static IDisposable OnBeforeLoad(Action<string> handler) => BeforeLoadHandlers.Add(handler);
 
     /// <summary>
     /// 注册读取当前游戏后的回调。
     /// Registers a callback that runs after the current game has loaded.
     /// </summary>
     /// <param name="handler">读取后回调。After-load callback.</param>
-    public static void OnAfterLoad(Action handler) => SubscribeAfterLoad(handler);
-
-    /// <summary>订阅 OnAfterLoad，释放句柄可退订本次登记。Subscribes to OnAfterLoad until the registration is disposed.</summary>
-    public static IDisposable SubscribeAfterLoad(Action handler) => AfterLoadHandlers.Add(handler);
+    /// <returns>释放句柄可取消本次订阅。Dispose to remove this subscription.</returns>
+    public static IDisposable OnAfterLoad(Action handler) => AfterLoadHandlers.Add(handler);
 
     /// <summary>
     /// 注册读档收尾回调，每次发出 OnBeforeLoad 后调用一次，参数表示是否成功。
     /// Registers a callback that runs once after each OnBeforeLoad and receives the load outcome.
     /// </summary>
-    public static void OnLoadFinished(Action<bool> handler) => SubscribeLoadFinished(handler);
-
-    /// <summary>订阅 OnLoadFinished，释放句柄可退订本次登记。Subscribes to OnLoadFinished until the registration is disposed.</summary>
-    public static IDisposable SubscribeLoadFinished(Action<bool> handler) => LoadFinishedHandlers.Add(handler);
+    /// <returns>释放句柄可取消本次订阅。Dispose to remove this subscription.</returns>
+    public static IDisposable OnLoadFinished(Action<bool> handler) => LoadFinishedHandlers.Add(handler);
 
     /// <summary>
     /// 注册删除存档后的回调。
     /// Registers a callback that runs after a save is deleted.
     /// </summary>
     /// <param name="handler">删除后回调，参数是存档名。After-delete callback with the save name.</param>
-    public static void OnSaveDeleted(Action<string> handler) => SubscribeSaveDeleted(handler);
-
-    /// <summary>订阅 OnSaveDeleted，释放句柄可退订本次登记。Subscribes to OnSaveDeleted until the registration is disposed.</summary>
-    public static IDisposable SubscribeSaveDeleted(Action<string> handler) => SaveDeletedHandlers.Add(handler);
+    /// <returns>释放句柄可取消本次订阅。Dispose to remove this subscription.</returns>
+    public static IDisposable OnSaveDeleted(Action<string> handler) => SaveDeletedHandlers.Add(handler);
 
     internal static void RaiseStarted()
     {

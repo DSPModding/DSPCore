@@ -56,7 +56,8 @@ internal static class OverlayPortalRuntime
 
         if (comboBox.isDroppedDown)
         {
-            if (comboBox.GetComponent<UiComboBox>() != null) MoveToOverlay(comboBox, dropdown);
+            if (comboBox.GetComponent<UiComboBox>() != null || comboBox.GetComponent<UiCornerComboBox>() != null)
+                MoveToOverlay(comboBox, dropdown);
         }
         else
         {

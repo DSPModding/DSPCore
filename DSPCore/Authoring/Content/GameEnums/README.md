@@ -27,7 +27,7 @@ mod.RegisterRecipeType(
 
 配方类型的 `Id` 必填且不能为空白。同一 `Id` 只能由一个模组声明；其他模组复用同一 `Id` 会抛出 `InvalidOperationException` 并保留原声明。不同记录不能复用非预留的独立 `customEnumValue`（9 至 14、16 至 255），预留默认值 20 可由多个模组共用。
 
-旧入口 `RecipeTypes.Register(...)` 和 `GameEnums.RegisterRecipeType(...)` 继续保留。新代码复用 `DspCore.Bind(this, ModKind.Standard)` 返回的 `ModContext`。
+用 `DspCore.Bind(this, ModKind.Standard)` 返回的 `ModContext` 登记，查询返回只读描述。
 
 ## 当前能力：标记自定义物品类型
 
@@ -95,7 +95,7 @@ bool isCustom = itemProto.IsCustomItemType();
 
 ```csharp
 mod.RegisterRecipeType("casting", "Casting", new[] { 9554 }, customEnumValue: 9);
-var registration = GameEnums.RegisterRecipeTypeMatcher((ERecipeType)12,
+var registration = mod.RegisterRecipeTypeMatcher((ERecipeType)12,
     type => type == ERecipeType.Assemble || (int)type == 9 || (int)type == 10);
 ```
 
@@ -105,7 +105,3 @@ var registration = GameEnums.RegisterRecipeTypeMatcher((ERecipeType)12,
 
 - `Examples/RecipeTypeRegistration.md`
 - `Examples/RecipeTypeRegistrationExample.cs`
-
-## 弹药类型归属
-
-`mod.RegisterAmmoType` 保存物品编号快照。同一作者重复登记同一类型会替换原声明。不同作者抢占类型、物品归属重叠、独立枚举值重复都会在写入前抛出异常。不同物品组可以共用预留值 100。缓存重建后用 `GameEnums.TryGetAmmoTypeForItem` 查询。

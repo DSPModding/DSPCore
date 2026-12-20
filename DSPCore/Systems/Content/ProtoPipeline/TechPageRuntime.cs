@@ -9,14 +9,54 @@ internal static class TechPageRuntime
     private static readonly Dictionary<TechProto, Func<GameHistoryData, bool>> Predicates = new();
     private static readonly Dictionary<TechProto, Func<GameHistoryData, bool>> PrerequisiteOverrides = new();
     private static readonly Dictionary<TechProto, List<Action<UITechNode>>> NodeRefreshByTech = new();
-    private static readonly List<Action<UITechNode>> GlobalNodeRefresh = new();
+    private static readonly Subscriptions<Action<UITechNode>> GlobalNodeRefresh = new();
     internal static readonly Func<GameHistoryData, bool> NoRequirement = _ => true;
-    private static readonly List<Action<UITechNode, TechNodeUpdate>> Updates = new();
-    private static readonly List<Action<int, int, bool>> Unlocks = new();
+    private static readonly Subscriptions<Action<UITechNode, TechNodeUpdate>> Updates = new();
+    private static readonly Subscriptions<Action<int, int, bool>> Unlocks = new();
     private static byte[] byId = Array.Empty<byte>();
     private static Action? installVisibility;
     private static Action? installPrerequisite;
     private static Action? installNodeRefresh;
+
+    // Capture one immutable array per dispatch. Each handle identifies one registration, even for duplicate delegates.
+    private sealed class Subscriptions<T> where T : Delegate
+    {
+        internal volatile Entry[] Snapshot = Array.Empty<Entry>();
+
+        internal IDisposable Add(T callback)
+        {
+            var entry = new Entry(this, callback);
+            lock (this)
+            {
+                var next = new Entry[Snapshot.Length + 1];
+                Array.Copy(Snapshot, next, Snapshot.Length);
+                next[Snapshot.Length] = entry;
+                Snapshot = next;
+            }
+            return entry;
+        }
+
+        internal void Clear() => Snapshot = Array.Empty<Entry>();
+
+        internal sealed class Entry(Subscriptions<T> owner, T callback) : IDisposable
+        {
+            internal readonly T Callback = callback;
+
+            public void Dispose()
+            {
+                lock (owner)
+                {
+                    var current = owner.Snapshot;
+                    int index = Array.IndexOf(current, this);
+                    if (index < 0) return;
+                    var next = new Entry[current.Length - 1];
+                    Array.Copy(current, next, index);
+                    Array.Copy(current, index + 1, next, index, next.Length - index);
+                    owner.Snapshot = next;
+                }
+            }
+        }
+    }
 
     internal static TechPage DefaultPage(int id) => id >= 2000 ? TechPage.Upgrade : TechPage.Technology;
 
@@ -143,7 +183,7 @@ internal static class TechPageRuntime
 
     internal static void OnFirstNodeRefresh(Action install)
     {
-        if (NodeRefreshByTech.Count == 0 && GlobalNodeRefresh.Count == 0 && Updates.Count == 0 && Unlocks.Count == 0) installNodeRefresh = install;
+        if (NodeRefreshByTech.Count == 0 && GlobalNodeRefresh.Snapshot.Length == 0 && Updates.Snapshot.Length == 0 && Unlocks.Snapshot.Length == 0) installNodeRefresh = install;
         else install();
     }
 
@@ -159,41 +199,41 @@ internal static class TechPageRuntime
         list.Add(callback);
     }
 
-    internal static void RegisterGlobalNodeRefresh(Action<UITechNode> callback)
+    internal static IDisposable RegisterGlobalNodeRefresh(Action<UITechNode> callback)
     {
         installNodeRefresh?.Invoke();
         installNodeRefresh = null;
-        GlobalNodeRefresh.Add(callback);
+        return GlobalNodeRefresh.Add(callback);
     }
 
-    internal static void RegisterUpdate(Action<UITechNode, TechNodeUpdate> callback)
+    internal static IDisposable RegisterUpdate(Action<UITechNode, TechNodeUpdate> callback)
     {
         installNodeRefresh?.Invoke();
         installNodeRefresh = null;
-        Updates.Add(callback);
+        return Updates.Add(callback);
     }
 
-    internal static void RegisterUnlock(Action<int, int, bool> callback)
+    internal static IDisposable RegisterUnlock(Action<int, int, bool> callback)
     {
         installNodeRefresh?.Invoke();
         installNodeRefresh = null;
-        Unlocks.Add(callback);
+        return Unlocks.Add(callback);
     }
 
     internal static void NotifyUpdate(UITechNode node, TechNodeUpdate phase)
     {
-        for (int i = 0, count = Updates.Count; i < count; i++)
+        foreach (var entry in Updates.Snapshot)
         {
-            try { Updates[i](node, phase); }
+            try { entry.Callback(node, phase); }
             catch (Exception ex) { DspCore.Errors.ReportException("DSPCore.TechPageRuntime", ex); }
         }
     }
 
     internal static void NotifyUnlock(int techId, int level, bool direct)
     {
-        for (int i = 0, count = Unlocks.Count; i < count; i++)
+        foreach (var entry in Unlocks.Snapshot)
         {
-            try { Unlocks[i](techId, level, direct); }
+            try { entry.Callback(techId, level, direct); }
             catch (Exception ex) { DspCore.Errors.ReportException("DSPCore.TechPageRuntime", ex); }
         }
     }
@@ -202,7 +242,7 @@ internal static class TechPageRuntime
     {
         if (node == null) return;
         var tech = node.techProto;
-        int globalCount = GlobalNodeRefresh.Count;
+        var global = GlobalNodeRefresh.Snapshot;
         if (tech != null && NodeRefreshByTech.TryGetValue(tech, out var list))
         {
             for (int i = 0, count = list.Count; i < count; i++)
@@ -212,9 +252,9 @@ internal static class TechPageRuntime
             }
         }
 
-        for (int i = 0; i < globalCount; i++)
+        foreach (var entry in global)
         {
-            try { GlobalNodeRefresh[i](node); }
+            try { entry.Callback(node); }
             catch (Exception ex) { DspCore.Errors.ReportException("DSPCore.TechPageRuntime", ex); }
         }
     }

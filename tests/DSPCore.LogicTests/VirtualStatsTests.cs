@@ -23,9 +23,9 @@ internal static partial class Program
         var first = new VirtualStatSourceDescriptor("dynamic:a", "dynamic", 0, "A");
         var middle = first with { SourceKey = "dynamic:b", StarIndex = 1, IncludeTraffic = true };
         var last = middle with { SourceKey = "dynamic:c", StarIndex = 2 };
-        VirtualStats.Register(first with { ItemIds = [6006], GetStorageCount = _ => { VirtualStats.Unregister(first.SourceKey); return 1; } });
-        VirtualStats.Register(middle);
-        VirtualStats.Register(last);
+        VirtualStatsRuntime.Register(first with { ItemIds = [6006], GetStorageCount = _ => { VirtualStatsRuntime.Unregister(first.SourceKey); return 1; } });
+        VirtualStatsRuntime.Register(middle);
+        VirtualStatsRuntime.Register(last);
         var pool = stats.production.factoryStatPool;
         var traffic = stats.traffic.factoryTrafficPool;
         var removed = pool[9];
@@ -36,9 +36,9 @@ internal static partial class Program
         True(VirtualStats.TryGetVirtualAstroId(middle.SourceKey, out int oldId), "middle ID");
         True(VirtualStats.TryGetVirtualAstroId(last.SourceKey, out int movedId), "tail ID");
         int revision = VirtualStatsRuntime.Revision;
-        True(VirtualStats.Unregister(middle.SourceKey), "remove middle");
+        True(VirtualStatsRuntime.Unregister(middle.SourceKey), "remove middle");
         True(VirtualStatsRuntime.Revision > revision, "view invalidated");
-        False(VirtualStats.Unregister(middle.SourceKey), "repeat removal");
+        False(VirtualStatsRuntime.Unregister(middle.SourceKey), "repeat removal");
         False(VirtualStats.IsRegistered(middle.SourceKey), "key released");
         False(VirtualStats.TryGetFactoryStat(middle.SourceKey, out _), "lookup released");
         False(VirtualStats.TryGetFactoryStatByVirtualAstroId(oldId, out _), "ID released");
@@ -48,13 +48,13 @@ internal static partial class Program
         Equal(9, VirtualStatsRuntime.ById[movedId].Slot, "slot follows surviving ID");
         Equal(9, VirtualStatsRuntime.Physical(stats.gameData.factoryCount + 1), "dense simulation range");
         Equal(456L, pool[0].energyConsumption, "physical factory untouched");
-        VirtualStats.Register(middle with { IncludeTraffic = false });
+        VirtualStatsRuntime.Register(middle with { IncludeTraffic = false });
         True(pool[10] != null && !ReferenceEquals(pool[10], removed) && traffic[10] == null, "fresh registration");
-        True(VirtualStats.Unregister(last.SourceKey), "unregister moved source by new slot");
+        True(VirtualStatsRuntime.Unregister(last.SourceKey), "unregister moved source by new slot");
         True(traffic[9] == null && moved.Freed && movedTraffic.Freed, "nullable traffic shifted");
         VirtualStatsRuntime.Refresh();
         False(VirtualStats.IsRegistered(first.SourceKey), "storage callback can retire its own source");
-        VirtualStats.Unregister(middle.SourceKey);
+        VirtualStatsRuntime.Unregister(middle.SourceKey);
         Equal(0, VirtualStats.GetAll().Count, "empty declaration list");
         Equal(8, VirtualStatsRuntime.ExportLength(traffic), "empty virtual tail stays out of vanilla saves");
         Equal(11, VirtualStatsRuntime.ExportLength(new AstroTrafficStat[11]), "foreign pool retains its length");
@@ -71,43 +71,43 @@ internal static partial class Program
         var handler = DspCore.Saves.GetAll().Single(r => r.ModGuid == "DSPCore.VirtualStats").Handler;
         var source = new VirtualStatSourceDescriptor("later:hub", "later", 1, "Hub") { IncludeTraffic = true };
         var stats = AttachStats();
-        VirtualStats.Register(source);
+        VirtualStatsRuntime.Register(source);
         stats.production.factoryStatPool[8].energyConsumption = 12345678901L;
         stats.traffic.factoryTrafficPool[8].count = 27;
         var bytes = Multiplayer.Write(handler.Export);
-        VirtualStats.Unregister(source.SourceKey);
+        VirtualStatsRuntime.Unregister(source.SourceKey);
         VirtualStatsRuntime.Detach(stats);
         stats = AttachStats();
         Multiplayer.Read(bytes, handler.Import);
         False(VirtualStats.IsRegistered(source.SourceKey), "pending history does not declare a factory");
-        VirtualStats.Register(source);
+        VirtualStatsRuntime.Register(source);
         Equal(12345678901L, stats.production.factoryStatPool[8].energyConsumption, "production restored after registration");
         Equal(27, stats.traffic.factoryTrafficPool[8].count, "traffic restored after registration");
-        VirtualStats.Unregister(source.SourceKey);
-        VirtualStats.Register(source);
+        VirtualStatsRuntime.Unregister(source.SourceKey);
+        VirtualStatsRuntime.Register(source);
         Equal(0L, stats.production.factoryStatPool[8].energyConsumption, "pending history consumed once");
-        VirtualStats.Unregister(source.SourceKey);
+        VirtualStatsRuntime.Unregister(source.SourceKey);
 
-        VirtualStats.Register(source with { StarIndex = 7 });
+        VirtualStatsRuntime.Register(source with { StarIndex = 7 });
         True(VirtualStats.IsRegistered(source.SourceKey), "inactive source still registered");
         Multiplayer.Read(bytes, handler.Import);
-        True(VirtualStats.Unregister(source.SourceKey), "remove inactive declaration and pending payload");
-        VirtualStats.Register(source);
+        True(VirtualStatsRuntime.Unregister(source.SourceKey), "remove inactive declaration and pending payload");
+        VirtualStatsRuntime.Register(source);
         Equal(0, stats.traffic.factoryTrafficPool[8].count, "unregister discarded pending traffic");
-        VirtualStats.Unregister(source.SourceKey);
+        VirtualStatsRuntime.Unregister(source.SourceKey);
 
         Multiplayer.Read(bytes, handler.Import);
         handler.IntoOtherSave();
-        VirtualStats.Register(source);
+        VirtualStatsRuntime.Register(source);
         Equal(0L, stats.production.factoryStatPool[8].energyConsumption, "missing block clears pending history");
-        VirtualStats.Unregister(source.SourceKey);
+        VirtualStatsRuntime.Unregister(source.SourceKey);
         Multiplayer.Read(bytes, handler.Import);
         VirtualStatsRuntime.Detach(stats);
         stats = AttachStats();
-        VirtualStats.Register(source);
+        VirtualStatsRuntime.Register(source);
         Equal(0, stats.traffic.factoryTrafficPool[8].count, "detached world's pending traffic discarded");
         VirtualStatsRuntime.Detach(stats);
-        True(VirtualStats.Unregister(source.SourceKey), "unregister without owner");
+        True(VirtualStatsRuntime.Unregister(source.SourceKey), "unregister without owner");
     }
 
     private static void VirtualFactories()
@@ -119,9 +119,9 @@ internal static partial class Program
             IncludeTraffic = true, ItemIds = [6006], GetStorageCount = _ => 5000000000L,
             GetReferenceSpeed = _ => 120.5, GetConsumeReferenceSpeed = _ => 30.25
         };
-        VirtualStats.Register(source);
-        Reject<ArgumentException>(() => VirtualStats.Register(source));
-        VirtualStats.Register(new("v:outside", "v", 8, "Outside"));
+        VirtualStatsRuntime.Register(source);
+        Reject<ArgumentException>(() => VirtualStatsRuntime.Register(source));
+        VirtualStatsRuntime.Register(new("v:outside", "v", 8, "Outside"));
         var stats = AttachStats();
         False(VirtualStats.TryGetFactoryStat("v:outside", out _), "inactive outside galaxy");
         True(VirtualStats.TryGetFactoryStat(source.SourceKey, out var stat), "active");
@@ -152,7 +152,7 @@ internal static partial class Program
     private static void VirtualPartition()
     {
         var stats = AttachStats();
-        for (int i = 0; i < 31; i++) VirtualStats.Register(new("p:" + i, "p", 0, "Planet"));
+        for (int i = 0; i < 31; i++) VirtualStatsRuntime.Register(new("p:" + i, "p", 0, "Planet"));
         int count = VirtualStatsRuntime.Active.Count;
         Equal(count, VirtualStatsRuntime.ById.Keys.Distinct().Count(), "unique IDs");
         foreach (int workers in new[] { 1, 2, 4, 12 })
@@ -181,7 +181,7 @@ internal static partial class Program
     private static void VirtualEmptyQueriesAndSnapshots()
     {
         False(VirtualStats.IsRegistered(null!), "null key is not registered");
-        False(VirtualStats.Unregister(null!), "null key unregister");
+        False(VirtualStatsRuntime.Unregister(null!), "null key unregister");
         False(VirtualStats.TryGetVirtualAstroId(null!, out int astroId), "null astro lookup");
         Equal(0, astroId, "missing astro id");
         False(VirtualStats.TryGetFactoryStat(null!, out var factoryStat), "null factory lookup");
@@ -192,25 +192,25 @@ internal static partial class Program
         False(VirtualStats.TryGetFactoryStat(string.Empty, out _), "empty factory lookup");
         False(VirtualStats.TryGetTrafficStat(string.Empty, out _), "empty traffic lookup");
         False(VirtualStats.IsRegistered(string.Empty), "empty key not registered");
-        False(VirtualStats.Unregister(string.Empty), "empty key unregister");
-        Reject<ArgumentNullException>(() => VirtualStats.Register(null!));
+        False(VirtualStatsRuntime.Unregister(string.Empty), "empty key unregister");
+        Reject<ArgumentNullException>(() => VirtualStatsRuntime.Register(null!));
 
         var first = new VirtualStatSourceDescriptor("guard:a", "guard", 0, "A");
         var second = first with { SourceKey = "guard:b", StarIndex = 1 };
         var stats = AttachStats();
         try
         {
-            VirtualStats.Register(first);
+            VirtualStatsRuntime.Register(first);
             var snapshot = VirtualStats.GetAll();
             Equal(1, snapshot.Count, "snapshot starts with one source");
-            VirtualStats.Register(second);
+            VirtualStatsRuntime.Register(second);
             Equal(1, snapshot.Count, "snapshot does not follow later registration");
             Equal(first, snapshot[0], "snapshot keeps original descriptor");
             var iterated = new List<string>();
             foreach (var source in snapshot)
             {
                 iterated.Add(source.SourceKey);
-                True(VirtualStats.Unregister(first.SourceKey), "unregister during snapshot iteration");
+                True(VirtualStatsRuntime.Unregister(first.SourceKey), "unregister during snapshot iteration");
             }
             SequenceEqual(new[] { first.SourceKey }, iterated, "snapshot iteration sees original entries");
             Equal(first, snapshot[0], "snapshot survives removal");
@@ -218,20 +218,20 @@ internal static partial class Program
             Equal(second.SourceKey, VirtualStats.GetAll()[0].SourceKey, "remaining descriptor");
 
             // Mutating the registry while enumerating GetAll must not throw a collection-modified error.
-            VirtualStats.Register(first);
+            VirtualStatsRuntime.Register(first);
             var live = new List<string>();
             foreach (var source in VirtualStats.GetAll())
             {
                 live.Add(source.SourceKey);
-                VirtualStats.Unregister(second.SourceKey);
+                VirtualStatsRuntime.Unregister(second.SourceKey);
             }
             SequenceEqual(new[] { second.SourceKey, first.SourceKey }, live, "snapshot enumeration survives registry mutation");
             Equal(1, VirtualStats.GetAll().Count, "mutation applies after enumeration");
         }
         finally
         {
-            VirtualStats.Unregister(first.SourceKey);
-            VirtualStats.Unregister(second.SourceKey);
+            VirtualStatsRuntime.Unregister(first.SourceKey);
+            VirtualStatsRuntime.Unregister(second.SourceKey);
             VirtualStatsRuntime.Detach(stats);
         }
     }
@@ -275,9 +275,9 @@ internal static partial class Program
         var stats = AttachStats();
         try
         {
-            VirtualStats.Register(alpha);
-            VirtualStats.Register(beta);
-            VirtualStats.Register(gamma);
+            VirtualStatsRuntime.Register(alpha);
+            VirtualStatsRuntime.Register(beta);
+            VirtualStatsRuntime.Register(gamma);
             int reports = DspCore.Errors.Reports.Count;
             VirtualStatsRuntime.Refresh();
             Equal(reports + 1, DspCore.Errors.Reports.Count, "throwing provider reported once");
@@ -308,9 +308,9 @@ internal static partial class Program
         }
         finally
         {
-            VirtualStats.Unregister(alpha.SourceKey);
-            VirtualStats.Unregister(beta.SourceKey);
-            VirtualStats.Unregister(gamma.SourceKey);
+            VirtualStatsRuntime.Unregister(alpha.SourceKey);
+            VirtualStatsRuntime.Unregister(beta.SourceKey);
+            VirtualStatsRuntime.Unregister(gamma.SourceKey);
             VirtualStatsRuntime.Detach(stats);
         }
     }
@@ -340,8 +340,8 @@ internal static partial class Program
         stats.traffic.factoryTrafficPool = new AstroTrafficStat[8];
         try
         {
-            VirtualStats.Register(bad);
-            VirtualStats.Register(peer);
+            VirtualStatsRuntime.Register(bad);
+            VirtualStatsRuntime.Register(peer);
             int reports = DspCore.Errors.Reports.Count;
             VirtualStatsRuntime.Attach(stats);
             Equal(reports + 1, DspCore.Errors.Reports.Count, "corrupt pending history reported once");
@@ -356,8 +356,8 @@ internal static partial class Program
             Equal(30f, peerItem.refProductSpeed, "peer refreshed");
             Equal(9L, peerItem.storageCount, "peer storage refreshed");
 
-            True(VirtualStats.Unregister(bad.SourceKey), "unregister corrupt provider");
-            VirtualStats.Register(bad);
+            True(VirtualStatsRuntime.Unregister(bad.SourceKey), "unregister corrupt provider");
+            VirtualStatsRuntime.Register(bad);
             True(VirtualStats.TryGetFactoryStat(bad.SourceKey, out var reattached), "corrupt provider re-registers");
             Equal(0L, reattached.energyConsumption, "corrupt pending data was discarded");
             Equal(reports + 1, DspCore.Errors.Reports.Count, "corrupt pending history reported only once");
@@ -385,8 +385,8 @@ internal static partial class Program
         finally
         {
             VirtualStatsRuntime.Detach(stats);
-            VirtualStats.Unregister(bad.SourceKey);
-            VirtualStats.Unregister(peer.SourceKey);
+            VirtualStatsRuntime.Unregister(bad.SourceKey);
+            VirtualStatsRuntime.Unregister(peer.SourceKey);
         }
     }
 }

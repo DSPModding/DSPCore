@@ -19,7 +19,7 @@ public class UiDialogWindow : UiWindow
 
     private RectTransform bodyRoot;
     private string messageText = string.Empty;
-    private string confirmLabel = "OK";
+    private string confirmLabel = string.Empty;
     private string cancelLabel = string.Empty;
     private bool showInputField;
     private string initialInput = string.Empty;
@@ -32,7 +32,7 @@ public class UiDialogWindow : UiWindow
     /// 弹出单按钮提示框。
     /// Shows a single-button message dialog.
     /// </summary>
-    public static UiDialogWindow ShowMessage(string title, string message, string confirmText = "OK", Action onConfirm = null)
+    public static UiDialogWindow ShowMessage(string title, string message, string confirmText = null, Action onConfirm = null)
     {
         var dialog = GetOrCreateShared();
         dialog.Configure(title, message, confirmText, string.Empty, false, string.Empty, _ => onConfirm?.Invoke(), null);
@@ -44,10 +44,10 @@ public class UiDialogWindow : UiWindow
     /// Shows a two-button confirmation dialog.
     /// </summary>
     public static UiDialogWindow ShowConfirm(string title, string message, Action onConfirm, Action onCancel = null,
-        string confirmText = "OK", string cancelText = "Cancel")
+        string confirmText = null, string cancelText = null)
     {
         var dialog = GetOrCreateShared();
-        dialog.Configure(title, message, confirmText, cancelText, false, string.Empty, _ => onConfirm?.Invoke(), onCancel);
+        dialog.Configure(title, message, confirmText, cancelText ?? UiLabels.Cancel, false, string.Empty, _ => onConfirm?.Invoke(), onCancel);
         return dialog;
     }
 
@@ -56,10 +56,10 @@ public class UiDialogWindow : UiWindow
     /// Shows a text-input prompt dialog with confirm and cancel buttons.
     /// </summary>
     public static UiDialogWindow ShowInput(string title, string message, string initialValue, Action<string> onConfirm,
-        Action onCancel = null, string confirmText = "OK", string cancelText = "Cancel")
+        Action onCancel = null, string confirmText = null, string cancelText = null)
     {
         var dialog = GetOrCreateShared();
-        dialog.Configure(title, message, confirmText, cancelText, true, initialValue ?? string.Empty, onConfirm, onCancel);
+        dialog.Configure(title, message, confirmText, cancelText ?? UiLabels.Cancel, true, initialValue ?? string.Empty, onConfirm, onCancel);
         return dialog;
     }
 
@@ -78,7 +78,7 @@ public class UiDialogWindow : UiWindow
         if (request != revision || destroyed) return;
         SetTitle(title ?? string.Empty);
         messageText = message ?? string.Empty;
-        confirmLabel = string.IsNullOrWhiteSpace(confirmText) ? "OK" : confirmText;
+        confirmLabel = string.IsNullOrWhiteSpace(confirmText) ? UiLabels.Confirm : confirmText;
         cancelLabel = cancelText ?? string.Empty;
         showInputField = hasInput;
         initialInput = inputValue ?? string.Empty;
@@ -87,6 +87,7 @@ public class UiDialogWindow : UiWindow
         Open();
     }
 
+    /// <summary>创建窗口使用的界面节点。Creates the window's UI nodes.</summary>
     protected override void _OnCreate()
     {
         base._OnCreate();
@@ -99,6 +100,7 @@ public class UiDialogWindow : UiWindow
         bodyRoot.anchoredPosition = new Vector2(24f, -54f);
     }
 
+    /// <summary>打开窗口时刷新内容。Refreshes the contents when the window opens.</summary>
     protected override void _OnOpen()
     {
         float height = showInputField ? InputHeight : MessageHeight;
@@ -115,6 +117,7 @@ public class UiDialogWindow : UiWindow
         RebuildBody();
     }
 
+    /// <summary>关闭窗口时清理当前会话。Ends the active session when the window closes.</summary>
     protected override void _OnClose()
     {
         var cancel = onCancelAction;
@@ -126,6 +129,7 @@ public class UiDialogWindow : UiWindow
         catch (Exception ex) { DspCore.Logger?.LogError("DSPCore dialog cancel callback failed: " + ex); }
     }
 
+    /// <summary>销毁窗口时清理引用。Releases references when the window is destroyed.</summary>
     protected override void _OnDestroy()
     {
         if (sharedInstance == this) sharedInstance = null;

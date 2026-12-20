@@ -30,7 +30,7 @@ public readonly record struct MultiplayerPlayerState(
 /// 由联机适配器可选实现的只读玩家位置与状态查询能力。
 /// Optional read-only player state query capability implemented by multiplayer transports.
 /// </summary>
-public interface IMultiplayerPlayerStateProvider
+internal interface IMultiplayerPlayerStateProvider
 {
     /// <summary>
     /// 尝试查询指定联机玩家的当前只读位置与身份状态。

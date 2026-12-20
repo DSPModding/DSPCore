@@ -8,8 +8,8 @@ using UnityEngine;
 namespace DSPCore;
 
 /// <summary>
-/// 开箱即用的独立模组设置窗口模板：直接传入 OptionSection / OptionPage 或模组 GUID，自动渲染滚动配置项列表，无需手写布局代码。
-/// Ready-to-use standalone mod settings window template that renders an OptionSection, OptionPage, or mod scope automatically with zero layout code.
+/// 开箱即用的独立模组设置窗口模板：直接传入 OptionSection 或 ModContext，自动渲染滚动配置项列表，无需手写布局代码。
+/// Ready-to-use standalone mod settings window template that renders an option section or a bound mod’s options automatically with zero layout code.
 /// </summary>
 public class UiOptionPanelWindow : UiWindow
 {
@@ -46,14 +46,14 @@ public class UiOptionPanelWindow : UiWindow
     }
 
     /// <summary>
-    /// 绑定指定模组 GUID 下的全部配置项（或按自定义谓词筛选）。
-    /// Binds all options registered by the specified mod GUID, optionally filtered by a predicate.
+    /// 绑定当前上下文所属模组的配置项（或按自定义谓词筛选）。
+    /// Binds all options registered by the bound mod, optionally filtered by a predicate.
     /// </summary>
-    public void BindMod(string ownerModGuid, Func<OptionDescriptor, bool> filter = null, string summaryText = "")
+    public void BindMod(ModContext mod, Func<OptionDescriptor, bool> filter = null, string summaryText = "")
     {
-        if (string.IsNullOrWhiteSpace(ownerModGuid)) throw new ArgumentException("Mod GUID cannot be empty.", nameof(ownerModGuid));
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
         subtitle = summaryText ?? string.Empty;
-        var owner = OptionRegistry.NormalizeOwner(ownerModGuid);
+        var owner = OptionRegistry.NormalizeOwner(mod.Guid);
         optionSource = () => DspCore.Options.GetAll()
             .Where(opt => opt.Kind != OptionValueKind.KeyBinding
                           && string.Equals(opt.OwnerModGuid, owner, StringComparison.Ordinal)
@@ -88,6 +88,7 @@ public class UiOptionPanelWindow : UiWindow
         return window;
     }
 
+    /// <summary>创建窗口使用的界面节点。Creates the window's UI nodes.</summary>
     protected override void _OnCreate()
     {
         base._OnCreate();
@@ -101,6 +102,7 @@ public class UiOptionPanelWindow : UiWindow
         contentHost.sizeDelta = new Vector2(PanelWidth - 40f, PanelHeight - 74f);
     }
 
+    /// <summary>打开窗口时刷新内容。Refreshes the contents when the window opens.</summary>
     protected override void _OnOpen()
     {
         var trans = GetComponent<RectTransform>();
@@ -118,6 +120,7 @@ public class UiOptionPanelWindow : UiWindow
         RebuildOptions();
     }
 
+    /// <summary>关闭窗口时清理当前会话。Ends the active session when the window closes.</summary>
     protected override void _OnClose()
     {
         OptionRuntime.PresentationChanged -= OnPresentationChanged;
@@ -125,6 +128,7 @@ public class UiOptionPanelWindow : UiWindow
         base._OnClose();
     }
 
+    /// <summary>更新已打开窗口的显示状态。Updates the open window's presentation.</summary>
     protected override void _OnUpdate()
     {
         base._OnUpdate();
@@ -133,6 +137,7 @@ public class UiOptionPanelWindow : UiWindow
         RebuildOptions();
     }
 
+    /// <summary>释放窗口订阅并通知清理回调。Releases window subscriptions and notifies cleanup handlers.</summary>
     protected override void _OnFree()
     {
         OptionRuntime.PresentationChanged -= OnPresentationChanged;
@@ -260,7 +265,7 @@ public class UiOptionPanelWindow : UiWindow
             bool current = bool.TryParse(currentRaw, out var parsed) ? parsed : bool.TryParse(option.DefaultValue, out parsed) && parsed;
             var cb = UiCheckBox.CreateCheckBox(controlX, middleY, parent, current, string.Empty, UiPageLayout.BodyFontSize);
             cb.SetEnable(editable);
-            cb.OnChecked += () => Commit(cb.Checked.ToString());
+            cb.OnChecked += value => Commit(value.ToString());
         }
         else if (option.Kind == OptionValueKind.Enum && OptionRuntime.HasChoices(option))
         {
@@ -297,14 +302,14 @@ public class UiOptionPanelWindow : UiWindow
             slider.SetLabelText(OptionRuntime.FormatNumber(option, val, format));
             slider.SetEnable(editable);
             bool syncingSlider = false;
-            slider.OnValueChanged += () =>
+            slider.OnValueChanged += value =>
             {
                 if (syncingSlider) return;
                 syncingSlider = true;
                 try
                 {
                     float step = option.Step.GetValueOrDefault();
-                    float stepped = ApplyPanelStep(slider.Value, step, min, max);
+                    float stepped = ApplyPanelStep(value, step, min, max);
                     if (!Mathf.Approximately(stepped, slider.Value)) slider.Value = stepped;
                     string formatted = option.Kind == OptionValueKind.IntRange
                         ? Mathf.RoundToInt(stepped).ToString(CultureInfo.InvariantCulture)

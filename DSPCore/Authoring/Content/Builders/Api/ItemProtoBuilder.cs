@@ -115,6 +115,13 @@ public sealed class ItemProtoBuilder
         return this;
     }
 
+    /// <summary>按模组分组，将物品自动排入指定建造栏分类。Queues the item for grouped placement in the specified build bar category.</summary>
+    public ItemProtoBuilder BuildBar(int category)
+    {
+        DspCore.BuildBar.DeclareItem(ownerModGuid, category, Proto);
+        return this;
+    }
+
     /// <summary>
     /// 将物品绑定到建造栏快捷槽位。
     /// Binds the item to a quick build bar slot.
@@ -178,11 +185,53 @@ public sealed class ItemProtoBuilder
     private ItemProtoBuilder BindIcon(string owner, string path, string? fallbackIconId, string? virtualPath = null)
     {
         VirtualIcons.AssignIconPath(Proto, virtualPath);
-        Icons.Register(new IconDescriptor(ownerModGuid + ".icon.item." + stableKey, owner, path, fallbackIconId, ProtoKind.Item, Proto.ID)
+        DspCore.Icons.Register(new IconDescriptor(ownerModGuid + ".icon.item." + stableKey, owner, path, fallbackIconId, ProtoKind.Item, Proto.ID)
         {
             TargetProtoIdResolver = () => Proto.ID,
             VirtualPath = virtualPath
         });
+        return this;
+    }
+
+    /// <summary>允许战斗机仓位接收该物品。Allows fighter storage slots to accept this item.</summary>
+    public ItemProtoBuilder AsStorageFighter()
+    {
+        Proto.AsStorageFighter();
+        return this;
+    }
+
+    /// <summary>设置物品通过黑雾掉落解锁。Unlocks the item through enemy drops.</summary>
+    public ItemProtoBuilder UnlockByEnemyDrop()
+    {
+        Proto.UnlockByEnemyDrop();
+        return this;
+    }
+
+    /// <summary>直接设置原版解锁键。Sets the vanilla unlock key directly.</summary>
+    public ItemProtoBuilder UnlockKey(int unlockKey)
+    {
+        Proto.SetUnlockKey(unlockKey);
+        return this;
+    }
+
+    /// <summary>指定前置科技编号，传入零清除覆盖。Overrides the prerequisite tech ID or clears the override with zero.</summary>
+    public ItemProtoBuilder PreTechOverride(int techId)
+    {
+        Proto.SetPreTechOverride(techId);
+        return this;
+    }
+
+    /// <summary>设置物品图标标签。Sets the item's icon tag.</summary>
+    public ItemProtoBuilder IconTag(string iconTag)
+    {
+        Proto.SetIconTag(iconTag);
+        return this;
+    }
+
+    /// <summary>为物品已有的自定义属性键登记显示名称和值。Registers a label and value for an existing custom item description field.</summary>
+    public ItemProtoBuilder PropertyDisplay(int descField, Func<string> name, Func<string> value)
+    {
+        ContentPresentationRuntime.RegisterItemProperty(Proto, descField, ownerModGuid, name, value);
         return this;
     }
 

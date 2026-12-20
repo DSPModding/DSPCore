@@ -70,14 +70,14 @@ public sealed class ProtoStableId
     /// 组合模组 GUID 与稳定键，生成跨模组标准标识符（格式：modGuid:key）。
     /// Combines a mod GUID and a stable key into a canonical cross-mod identifier (format: modGuid:key).
     /// </summary>
-    /// <param name="ownerModGuid">模组 GUID。Owner mod GUID.</param>
+    /// <param name="targetModGuid">模组 GUID。Owner mod GUID.</param>
     /// <param name="stableKey">模组内稳定键。Stable key inside the mod.</param>
     /// <returns>规范化的跨模组稳定标识符。Canonical cross-mod stable identifier.</returns>
-    public static string Qualify(string ownerModGuid, string stableKey)
+    public static string Qualify(string targetModGuid, string stableKey)
     {
-        if (string.IsNullOrWhiteSpace(ownerModGuid))
+        if (string.IsNullOrWhiteSpace(targetModGuid))
         {
-            throw new ArgumentException("Owner mod GUID cannot be empty.", nameof(ownerModGuid));
+            throw new ArgumentException("Owner mod GUID cannot be empty.", nameof(targetModGuid));
         }
 
         if (string.IsNullOrWhiteSpace(stableKey))
@@ -85,7 +85,7 @@ public sealed class ProtoStableId
             throw new ArgumentException("Stable proto key cannot be empty.", nameof(stableKey));
         }
 
-        return ownerModGuid.Trim() + ":" + stableKey.Trim();
+        return targetModGuid.Trim() + ":" + stableKey.Trim();
     }
 
     /// <summary>

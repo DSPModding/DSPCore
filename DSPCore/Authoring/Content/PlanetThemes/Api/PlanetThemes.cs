@@ -12,7 +12,7 @@ namespace DSPCore;
 /// <param name="ThemeId">目标主题 ID；为 null 时作用于所有主题。Target theme ID, or null to target all themes.</param>
 /// <param name="Modifier">主题修改回调。Theme modification callback.</param>
 /// <param name="Priority">执行优先级（数值越小越先执行）。Execution priority (lower runs earlier).</param>
-public sealed record PlanetThemeModifierDescriptor(
+internal sealed record PlanetThemeModifierDescriptor(
     string OwnerModGuid,
     int? ThemeId,
     Action<ThemeProto> Modifier,
@@ -22,7 +22,7 @@ public sealed record PlanetThemeModifierDescriptor(
 /// 管理星球主题与矿脉分布修改器声明。
 /// Manages planet theme and vein distribution modifier declarations.
 /// </summary>
-public sealed class PlanetThemeRegistry
+internal sealed class PlanetThemeRegistry
 {
     private readonly object sync = new();
     private readonly List<(int Order, PlanetThemeModifierDescriptor Descriptor)> modifiers = new();
@@ -74,23 +74,25 @@ public sealed class PlanetThemeRegistry
 /// 星球主题与矿脉分布修改入口；在自定义矿脉加载完成后按优先级自动执行。
 /// Author-facing entry point for modifying planet themes and vein distributions after custom veins are applied.
 /// </summary>
-public static class PlanetThemes
+public static class ModPlanetThemeExtensions
 {
     /// <summary>
-    /// 注册针对指定星球主题 ID 的修改回调。
+    /// 注册针对指定星球主题 ID 的矿脉分布或环境参数修改回调。
     /// Registers a modifier callback targeting a specific planet theme ID.
     /// </summary>
-    public static void ModifyTheme(int themeId, string ownerModGuid, Action<ThemeProto> modifier, int priority = 0)
+    public static void ModifyPlanetTheme(this ModContext mod, int themeId, Action<ThemeProto> modifier, int priority = 0)
     {
-        DspCore.PlanetThemes.Register(new PlanetThemeModifierDescriptor(ownerModGuid, themeId, modifier, priority));
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        DspCore.PlanetThemes.Register(new PlanetThemeModifierDescriptor(mod.Guid, themeId, modifier, priority));
     }
 
     /// <summary>
-    /// 注册作用于所有星球主题的修改回调。
-    /// Registers a modifier callback applied to every planet theme.
+    /// 注册作用于所有星球主题的矿脉分布或环境参数修改回调。
+    /// Registers a modifier callback applied to all planet themes.
     /// </summary>
-    public static void ModifyAllThemes(string ownerModGuid, Action<ThemeProto> modifier, int priority = 0)
+    public static void ModifyAllPlanetThemes(this ModContext mod, Action<ThemeProto> modifier, int priority = 0)
     {
-        DspCore.PlanetThemes.Register(new PlanetThemeModifierDescriptor(ownerModGuid, null, modifier, priority));
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        DspCore.PlanetThemes.Register(new PlanetThemeModifierDescriptor(mod.Guid, null, modifier, priority));
     }
 }

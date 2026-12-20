@@ -6,7 +6,7 @@ namespace ExampleMod;
 // This file is a documentation example and is excluded from DSPCore compilation.
 //
 // 用途：
-// - 已经拿到 RecipeProto 时，用对象扩展方法完成 GridIndex、图标绑定和注册。
+// - 已经拿到 RecipeProto 时，用对象扩展方法完成 GridIndex、图标绑定，再用 mod 注册。
 // - 配方通常依赖已声明物品，因此常放在 DataUpdates。
 //
 // Usage:
@@ -20,7 +20,7 @@ public static class RecipeAuthoringChainExample
 
         recipeProto
             .SetIconTag("example-recipe")
-            .SetNonProductive()
+            .SetProductive(false)
             .SetGridIndex(tab, row: 1, index: 6)
             .BindIcon(pack, "example-recipe", "example-recipe.png");
         mod.RegisterRecipe(recipeProto, CoreDataPhase.DataUpdates, "Attach example recipe");

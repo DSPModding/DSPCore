@@ -4,9 +4,8 @@ Tutorials 是指引或教程原型注册入口。它只表达“注册 TutorialP
 
 ## 这个模块带来什么便利
 
-- 已经拿到 `TutorialProto` 时，可以通过已绑定的 `mod.RegisterTutorial(...)` 注册，避免反复跳到 ProtoRegistration 聚合入口。
+- 使用 `mod.RegisterTutorial(proto, ProtoStableId.Of("key"))` 分配稳定编号，或在当前阶段调用 `data.RegisterTutorial(proto)`。两者都返回原对象。
 - `mod.RegisterTutorial(tutorialProto, ...)` 会注册指引并返回同一个对象，适合和相邻字段配置串起来。
-- `Tutorials.Register(object, ...)` 仍保留为低层入口，用于兼容旧代码或批量注册。
 
 ## 功能：对象链式注册
 

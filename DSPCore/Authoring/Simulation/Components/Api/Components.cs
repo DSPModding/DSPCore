@@ -8,41 +8,35 @@ namespace DSPCore;
 /// </summary>
 public static class Components
 {
-    /// <summary>
-    /// 注册一个带无参构造函数的实体组件类型。
-    /// Registers an entity component type with a parameterless constructor.
-    /// </summary>
-    /// <typeparam name="TComponent">组件类型。Component type.</typeparam>
-    /// <param name="componentId">组件稳定 ID。Stable component ID.</param>
-    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
-    /// <param name="itemId">可选物品 ID 匹配。Optional item ID match.</param>
-    /// <param name="modelIndex">可选模型索引匹配。Optional model index match.</param>
-    /// <param name="predicate">可选自定义匹配。Optional custom match.</param>
-    public static void Register<TComponent>(
-        string componentId,
-        string ownerModGuid,
-        int? itemId = null,
-        int? modelIndex = null,
-        Func<PrefabDesc, bool>? predicate = null)
+    /// <summary>使用无参构造函数注册实体组件。Registers a component with a parameterless constructor.</summary>
+    public static void Component<TComponent>(this ModContext mod, string componentId, int? itemId = null,
+        int? modelIndex = null, Func<PrefabDesc, bool>? predicate = null)
+        where TComponent : CoreFactoryComponent, new() =>
+        mod.Component(componentId, static (_, _, _, _) => new TComponent(), itemId, modelIndex, predicate);
+
+    /// <summary>用实体和预建筑上下文创建匹配的组件。Creates matching components with entity and prebuild context.</summary>
+    public static void Component(this ModContext mod, string componentId,
+        Func<PlanetFactory, int, PrefabDesc, int, CoreFactoryComponent> factory,
+        int? itemId = null, int? modelIndex = null, Func<PrefabDesc, bool>? predicate = null) =>
+        DspCore.Components.Register(new ComponentDescriptor(componentId, mod?.Guid ?? throw new ArgumentNullException(nameof(mod)),
+            factory, itemId, modelIndex, predicate));
+
+    /// <summary>按物品稳定键延迟匹配实体组件。Defers component matching until the stable item key resolves.</summary>
+    public static void ComponentForItem<TComponent>(this ModContext mod, string componentId, string itemKeyOrQualifiedKey)
         where TComponent : CoreFactoryComponent, new()
     {
-        Register(new ComponentDescriptor(
-            componentId,
-            ownerModGuid,
-            static (factory, entityId, desc, prebuildId) => new TComponent(),
-            itemId,
-            modelIndex,
-            predicate));
-    }
-
-    /// <summary>
-    /// 注册实体组件描述。
-    /// Registers an entity component descriptor.
-    /// </summary>
-    /// <param name="descriptor">组件描述。Component descriptor.</param>
-    public static void Register(ComponentDescriptor descriptor)
-    {
-        DspCore.Components.Register(descriptor);
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        ProtoBuilderResolutionRuntime.Defer(() =>
+        {
+            if (ProtoBuilderResolutionRuntime.TryResolveSymbolicId(ProtoKind.Item, mod.Guid, itemKeyOrQualifiedKey, out var itemId))
+            {
+                mod.Component<TComponent>(componentId, itemId: itemId);
+            }
+            else
+            {
+                DspCore.Logger?.LogWarning($"Component {componentId} could not resolve target item '{itemKeyOrQualifiedKey}'.");
+            }
+        });
     }
 
     /// <summary>

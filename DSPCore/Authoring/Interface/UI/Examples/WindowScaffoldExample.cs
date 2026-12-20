@@ -1,4 +1,3 @@
-using BepInEx.Configuration;
 using UnityEngine;
 
 namespace DSPCore.Examples;
@@ -9,10 +8,10 @@ namespace DSPCore.Examples;
 /// </summary>
 public sealed class WindowScaffoldExample
 {
-    private readonly ConfigEntry<bool> enableFeatureConfig;
+    private readonly OptionEntry<bool> enableFeatureConfig;
     private ExampleWindow? window;
 
-    public WindowScaffoldExample(ConfigEntry<bool> enableFeatureConfig)
+    public WindowScaffoldExample(OptionEntry<bool> enableFeatureConfig)
     {
         this.enableFeatureConfig = enableFeatureConfig;
     }
@@ -38,7 +37,7 @@ public sealed class WindowScaffoldExample
 
     private sealed class ExampleWindow : UiWindow
     {
-        public void Configure(ConfigEntry<bool> config)
+        public void Configure(OptionEntry<bool> config)
         {
             RectTransform root = GetComponent<RectTransform>();
             var statusRows = new[]
@@ -53,9 +52,14 @@ public sealed class WindowScaffoldExample
                 rowGap: UiPageLayout.Gap,
                 children:
                 [
-                    GridDsl.Header("Example", "DSPCore UI scaffold", row: 0, col: 0),
-                    GridDsl.FormCard("Settings", statusRows, row: 1, col: 0),
-                    GridDsl.StatusFooter("Concrete behavior remains in the owning mod.", "Close", Close, row: 2, col: 0)
+                    GridDsl.Header("Example", "DSPCore UI scaffold").At(0, 0),
+                    GridDsl.ContentCard(rows: [GridDsl.Px(40f), GridDsl.Fr(1f)], children:
+                    [
+                        GridDsl.CheckBoxNode(config, "Enable").At(0, 0).Name("enable")
+                            .OnBuilt(box => box.OnChecked += value => Debug.Log(value)),
+                        GridDsl.FormCard("Initial settings", statusRows).At(1, 0).Margin(4f)
+                    ]).At(1, 0).Padding(12f),
+                    GridDsl.StatusFooter("Concrete behavior remains in the owning mod.", "Close", Close).At(2, 0)
                 ]);
 
             GridDsl.BuildLayout(this, root, layout);

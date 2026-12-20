@@ -76,14 +76,4 @@ public sealed class NewGameOptionContext
     {
         return NewGameRuntime.IsEnabled(NewGameRuntime.QualifyId(OwnerModGuid, id));
     }
-
-    /// <summary>
-    /// 注册当前模组的新游戏创建完成回调。
-    /// Registers a new-game-created callback for this mod.
-    /// </summary>
-    /// <param name="callback">新游戏回调。New-game callback.</param>
-    public void OnNewGame(Action<GameData> callback)
-    {
-        NewGameRuntime.RegisterCallback(OwnerModGuid, callback);
-    }
 }

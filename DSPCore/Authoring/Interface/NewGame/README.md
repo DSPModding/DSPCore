@@ -15,16 +15,18 @@ NewGame 模块让模组在星系选择界面注册独立的新存档开局选项
 
 ```csharp
 var mod = DspCore.Bind(this, ModKind.Standard)
-    .SetDisplayName("我的模组", "My Mod");
+    .SetDisplayName("我的模组");
 
 mod.NewGameOptions.Toggle("fastStart", "快速开局", "开局直接解锁基础科技并补给建材。", defaultValue: false);
 
-mod.OnNewGame(game =>
+var subscription = mod.OnNewGame(game =>
 {
     if (!mod.NewGameOptions.IsEnabled("fastStart")) return;
     // 在这里修改 game.galaxy、game.history 或玩家状态。
 });
 ```
+
+保存返回的 `IDisposable`，卸载时调用 `subscription.Dispose()`。每次登记都按顺序独立执行。退订对后续分发生效，可重复调用。
 
 如果选项需要与 `ConfigEntry<bool>` 双向联动（记住玩家上次勾选状态），可使用动态默认值与变更回调重载：
 
@@ -39,11 +41,11 @@ mod.NewGameOptions.Toggle(
 
 ## 行为说明
 
-- 推荐在 `DspCore.Bind(this, ModKind.Standard)` 时通过 `mod.SetDisplayName("中文名", "English Name")`（或 `mod.SetDisplayName(keyOrName)`）统一声明模组的中英文友好显示名，同时复用于「模组开局设定」「模组设置」等所有 DSPCore 界面，避免直接暴露英文 DLL 名或与商店名称不一致。如需仅覆盖开局子页面标题，也可额外调用 `mod.NewGameOptions.SetModTitle(title)`。若均未指定，则依次回退到 `DspCore.Options` 页面标题、BepInEx 插件名与模组 GUID。
-- `mod.NewGameOptions.Toggle(id, title, tip, defaultValue)` 注册一个独立开关并返回 `NewGameOptionDescriptor`，其中 `Id` 自动加上 `模组 GUID:` 前缀；不同模组即使使用相同的本地 ID（例如都叫 `fastStart`）也彼此完全独立，互不覆盖。传入已带前缀的 ID 时，前缀必须与当前模组 GUID 完全一致；使用其他模组前缀会抛出 `ArgumentException`，不会注册或覆盖其他模组的开关，`IsEnabled(id)` 遵循同一规则。
+- 推荐在 `DspCore.Bind(this, ModKind.Standard)` 时通过 `mod.SetDisplayName(keyOrName)`统一声明模组的中英文友好显示名，同时复用于「模组开局设定」「模组设置」等所有 DSPCore 界面，避免直接暴露英文 DLL 名或与商店名称不一致。如需仅覆盖开局子页面标题，也可额外调用 `mod.NewGameOptions.SetModTitle(title)`。若均未指定，则依次回退到 模组设置 页面标题、BepInEx 插件名与模组 GUID。
+- `mod.NewGameOptions.Toggle(id, title, tip, defaultValue)` 注册一个独立开关并返回 只读的 `NewGameOptionDescriptor`，可用 `.Value` 读取当前选择。其中 `Id` 自动加上 `模组 GUID:` 前缀；不同模组即使使用相同的本地 ID（例如都叫 `fastStart`）也彼此完全独立，互不覆盖。传入已带前缀的 ID 时，前缀必须与当前模组 GUID 完全一致；使用其他模组前缀会抛出 `ArgumentException`，不会注册或覆盖其他模组的开关，`IsEnabled(id)` 遵循同一规则。
 - `title` 与 `tip` 既可以直接写显示文本，也可以写已注册的本地化键；DSPCore 先按本地化键翻译，找不到时回退为原文。
 - `mod.NewGameOptions.IsEnabled(id)` 在任意时刻返回当前取值，未注册的 ID 返回 `false`。
-- 每次打开星系选择界面时，全部开关恢复默认值；子页面底部的`恢复默认`按钮与 `ResetAllToDefaults` 同样重新调用 `defaultValueProvider`，不会使用注册时的旧快照；新游戏创建后取值保留在当前进程内，直到下次打开星系选择界面或恢复默认。
+- 每次打开星系选择界面时，全部开关恢复默认值；子页面底部的`恢复默认`按钮 同样重新调用 `defaultValueProvider`，不会使用注册时的旧快照；新游戏创建后取值保留在当前进程内，直到下次打开星系选择界面或恢复默认。
 - `defaultValueProvider` 每次注册或重置只求值一次，且不在 DSPCore 内部锁内执行，可在回调中安全读取或更新其他新游戏选项；若提供方抛出异常，DSPCore 记录警告并回退到默认值（注册时为 `false`，重置时为描述对象记录的默认值），不影响其他选项。
 - 开关取值默认只保存在内存中，不写入存档，也不参与联机同步。
 - 重复打开或重建模组开局子页面时，DSPCore 会保留每个原版星系创建分组在首次隐藏前的可见状态，不再二次覆盖为 `false`；关闭子页面或子页面构建失败退出时按原始状态恢复这些分组，避免返回后新游戏界面永久空白。

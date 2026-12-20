@@ -1,6 +1,6 @@
 # 存档
 
-Saves 模块让模组把自己的状态保存到 DSPCore 独立的 `.dspcore` 旁路存档里，并在新游戏、读档、删档和自动存档轮换时跟随原版流程处理。它也提供 `Saves.Global...` 入口保存跨存档数据。
+Saves 模块让模组把自己的状态保存到 DSPCore 独立的 `.dspcore` 旁路存档里，并在新游戏、读档、删档和自动存档轮换时跟随原版流程处理。它也提供 `mod.GlobalSave(...)` 和 `mod.GlobalSaveAuto(...)` 入口保存跨存档数据。
 
 ## 这个模块带来什么便利
 
@@ -61,7 +61,7 @@ mod.GlobalSave(
     initialize: () => totalRuns = 0);
 ```
 
-全局数据会在 DSPCore 启动时导入；如果某个模组稍后才注册 global handler，DSPCore 会立刻对该 handler 导入已有数据或调用初始化。直接调用 `DspCore.GlobalSaves.Register` 也遵守这一规则。插件销毁时会自动保存一次；需要立即落盘时可以调用 `Saves.SaveGlobal()`。导入或初始化回调中的保存请求会合并到整批导入结束后执行，导出期间重复调用会被忽略。GlobalSaves 不提供玩家窗口，查看和排查应通过模组日志、DSPCore 日志或作者 API 完成。
+全局数据会在 DSPCore 启动时导入；如果某个模组稍后才注册 global handler，DSPCore 会立刻对该 handler 导入已有数据或调用初始化。已有 `ICoreSaveHandler` 时，直接调用 `mod.GlobalSave(handler)` 即可。插件销毁时会自动保存一次；需要立即落盘时可以调用 `Saves.SaveGlobal()`。导入或初始化回调中的保存请求会合并到整批导入结束后执行，导出期间重复调用会被忽略。GlobalSaves 不提供玩家窗口，查看和排查应通过模组日志、DSPCore 日志或作者 API 完成。
 
 ## 功能：注册存档处理器
 
@@ -82,7 +82,7 @@ mod.Save(handler, CoreLoadOrder.Postload);
 
 `CoreLoadOrder.Preload` 会在游戏主要加载流程前导入，`CoreLoadOrder.Postload` 会在主要加载流程后导入。多数普通模组状态使用 `Postload`。
 
-同一个 `modGuid` 后一次注册会覆盖前一次注册。`modGuid` 不能为空，注册和移除都会先 Trim 首尾空白；移除 `null`、空字符串或缺失项返回 `false`。
+绑定模组的每存档处理器和全局处理器分别只能注册一个，同类再注册会替换旧处理器。`mod.RemoveSave()` 只注销本模组的每存档处理器，成功返回 `true`，重复移除返回 `false`。全局处理器和 `mod.OnProtoIdsRemapped(...)` 回调保持有效。
 
 ## 调用后 DSPCore 会怎么处理
 
@@ -214,7 +214,7 @@ mod.Save(
 - 只读取旧 `.moddsv` 文件，不会写回、迁移后清理或删除它。
 - 如果 `Import` 抛出异常，DSPCore 会记录错误并调用 `IntoOtherSave()`。请在该回调中清除已写入的部分状态。
 - 模组私有数据留在 `.dspcore`。生效的受管原型非空时，DSPCore 把身份快照和 SHA-256 校验值追加到 `.dsv`，原版随后回填包含尾块的总长度。
-- `Saves.Global...` 不等于 Config：它不暴露可编辑 UI，玩家不应直接修改全局二进制文件。
+- 跨存档数据没有配置编辑界面，玩家不应直接修改全局二进制文件。
 
 ## 读档前的身份检查
 

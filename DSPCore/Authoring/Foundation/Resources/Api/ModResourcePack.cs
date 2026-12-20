@@ -48,7 +48,7 @@ public sealed partial class ModResourcePack
     /// <param name="bundleName">可选资源包名称。Optional asset bundle name.</param>
     public void Root(string id, string keyword, string? bundleName = null)
     {
-        ModResources.Root(id, OwnerModGuid, keyword, RootPath, bundleName);
+        DspCore.Resources.RegisterResource(new ResourceDescriptor(id, OwnerModGuid, keyword, RootPath, bundleName));
     }
 
     /// <summary>
@@ -60,7 +60,7 @@ public sealed partial class ModResourcePack
     /// <param name="value">翻译文本。Translated text.</param>
     public void Text(string key, string language, string value)
     {
-        ModResources.Text(key, language, value, OwnerModGuid);
+        DspCore.Resources.RegisterLocalization(new LocalizationEntry(key, language, value, OwnerModGuid));
     }
 
     /// <summary>
@@ -120,7 +120,7 @@ public sealed partial class ModResourcePack
     /// </summary>
     public void IconFromEmbedded(string id, string resourceName, string? fallbackIconId = null)
     {
-        Icons.FromEmbedded(id, OwnerModGuid, defaultAssembly, resourceName, fallbackIconId);
+        Icons.Register(new IconDescriptor(id, OwnerModGuid, IconAssetPaths.Embedded(defaultAssembly, resourceName), fallbackIconId));
     }
 
     /// <summary>
@@ -129,7 +129,7 @@ public sealed partial class ModResourcePack
     /// </summary>
     public void IconFromEmbedded(string id, Assembly assembly, string resourceName, string? fallbackIconId = null)
     {
-        Icons.FromEmbedded(id, OwnerModGuid, assembly, resourceName, fallbackIconId);
+        Icons.Register(new IconDescriptor(id, OwnerModGuid, IconAssetPaths.Embedded(assembly, resourceName), fallbackIconId));
     }
 
     /// <summary>
@@ -138,7 +138,11 @@ public sealed partial class ModResourcePack
     /// </summary>
     public void IconFromAssetBundle(string id, string bundlePath, string assetName, string? fallbackIconId = null)
     {
-        Icons.FromAssetBundle(id, OwnerModGuid, ResolvePath(bundlePath), assetName, fallbackIconId);
+        Icons.Register(new IconDescriptor(
+            id,
+            OwnerModGuid,
+            IconAssetPaths.AssetBundle(ResolvePath(bundlePath), assetName),
+            fallbackIconId));
     }
 
     /// <summary>加载本模组目录下的附属资源 DLL（如 <c>MyMod.Resource.dll</c>）并返回程序集实例。Loads a companion resource DLL under this mod pack and returns its Assembly.</summary>
@@ -166,11 +170,8 @@ public sealed partial class ModResourcePack
             () => VirtualIconLoader.LoadAssembly(assembly, resourcePrefix, virtualPathPrefix));
     }
 
-    /// <summary>将 AB 包中匹配的精灵和纹理挂载到虚拟前缀。 Mounts matching AssetBundle sprites and textures under a virtual prefix.</summary>
-    public VirtualIconMount MountAssetBundle(string bundlePath, string virtualPathPrefix, string? assetNamePrefix) =>
-        MountAssetBundle(bundlePath, virtualPathPrefix, assetNamePrefix, null);
-
     /// <summary>挂载资源包文件，可覆盖预制体渲染器的共享材质。Mounts a bundle file with optional prefab renderer materials.</summary>
+
     public VirtualIconMount MountAssetBundle(string bundlePath, string virtualPathPrefix, string? assetNamePrefix = null,
         UnityEngine.Material[]? materialOverrides = null)
     {
@@ -304,7 +305,13 @@ public sealed partial class ModResourcePack
         int targetProtoId,
         string? fallbackIconId = null)
     {
-        Icons.BindEmbeddedToProto(id, OwnerModGuid, defaultAssembly, resourceName, targetKind, targetProtoId, fallbackIconId);
+        Icons.Register(new IconDescriptor(
+            id,
+            OwnerModGuid,
+            IconAssetPaths.Embedded(defaultAssembly, resourceName),
+            fallbackIconId,
+            targetKind,
+            targetProtoId));
     }
 
     /// <summary>
@@ -319,7 +326,13 @@ public sealed partial class ModResourcePack
         int targetProtoId,
         string? fallbackIconId = null)
     {
-        Icons.BindEmbeddedToProto(id, OwnerModGuid, assembly, resourceName, targetKind, targetProtoId, fallbackIconId);
+        Icons.Register(new IconDescriptor(
+            id,
+            OwnerModGuid,
+            IconAssetPaths.Embedded(assembly, resourceName),
+            fallbackIconId,
+            targetKind,
+            targetProtoId));
     }
 
     /// <summary>
@@ -334,14 +347,13 @@ public sealed partial class ModResourcePack
         int targetProtoId,
         string? fallbackIconId = null)
     {
-        Icons.BindAssetBundleToProto(
+        Icons.Register(new IconDescriptor(
             id,
             OwnerModGuid,
-            ResolvePath(bundlePath),
-            assetName,
+            IconAssetPaths.AssetBundle(ResolvePath(bundlePath), assetName),
+            fallbackIconId,
             targetKind,
-            targetProtoId,
-            fallbackIconId);
+            targetProtoId));
     }
 
     /// <summary>

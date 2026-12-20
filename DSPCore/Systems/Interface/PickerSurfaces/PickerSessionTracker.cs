@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace DSPCore;
@@ -35,6 +36,14 @@ internal sealed class PickerSessionState
 {
     internal bool Active { get; private set; }
 
+    internal bool Closing { get; set; }
+
+    internal ManualBehaviour? Picker { get; private set; }
+
+    internal bool ShowLocked { get; private set; }
+
+    internal Func<object, bool>? Filter { get; private set; }
+
     internal PickerKind Kind { get; private set; }
 
     internal object? Owner { get; private set; }
@@ -48,11 +57,14 @@ internal sealed class PickerSessionState
     internal PickerHandle? Handle { get; private set; }
 
     internal PickerSessionEnd Begin(PickerKind kind, object? owner, object? anchor, string? tabId, int page,
-        PickerHandle? handle = null)
+        PickerHandle? handle = null, ManualBehaviour? picker = null, bool showLocked = false, Func<object, bool>? filter = null)
     {
         var previous = Active ? PickerSessionEnd.Superseded : PickerSessionEnd.None;
         Handle?.Release();
         Handle = handle;
+        Picker = picker;
+        ShowLocked = showLocked;
+        Filter = filter;
         Active = true;
         Kind = kind;
         Owner = owner;
@@ -92,6 +104,9 @@ internal sealed class PickerSessionState
     {
         Handle?.Release();
         Handle = null;
+        Picker = null;
+        ShowLocked = false;
+        Filter = null;
         Active = false;
         Kind = default;
         Owner = null;
@@ -139,6 +154,7 @@ internal sealed class PickerSessionTracker
 
     internal void Reset()
     {
+        Item.Closing = Recipe.Closing = Signal.Closing = false;
         Item.Clear();
         Recipe.Clear();
         Signal.Clear();

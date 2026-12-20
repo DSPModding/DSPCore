@@ -80,24 +80,22 @@ internal static partial class Program
             DspCore.ProtoRegistration.Data("mod.alpha", data =>
             {
                 data.RegisterItem(new ItemProto { ID = 8801, Name = "matrix-one" });
-                firstTech = data.AddTech(9300, "first", "", "", "", Array.Empty<int>(), new[] { 8801 },
-                    new[] { 3600 }, 3600, Array.Empty<int>(), default);
+                firstTech = data.CreateTech("first", preferredId: 9300).Matrix(8801, 3600).Proto;
             });
             ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
             True(firstTech != null, "first tech registered");
-            False(firstTech!.IsLabTech, "matrix declared later is not visible when AddTech runs");
+            True(firstTech!.IsLabTech, "matrix tech uses a lab before matrix registration");
 
             // Mod B 在 DataUpdates 阶段先登记科技、再登记矩阵，制造同阶段错序。
             DspCore.ProtoRegistration.DataUpdates("mod.beta", data =>
             {
-                secondTech = data.AddTech(9301, "second", "", "", "", Array.Empty<int>(), new[] { 8802 },
-                    new[] { 3600 }, 3600, Array.Empty<int>(), default);
+                secondTech = data.CreateTech("second", preferredId: 9301).Matrix(8802, 3600).Proto;
                 Matrices.Register("mod.beta", 8801, 0x112233FFu).SetMetadataEquivalent(6001, 2);
                 Matrices.Register("mod.beta", 8802, 0x445566FFu);
             });
             ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
             True(secondTech != null, "second tech registered");
-            False(secondTech!.IsLabTech, "matrix declared after AddTech in same phase is not visible yet");
+            True(secondTech!.IsLabTech, "same-phase matrix registration order does not affect lab selection");
 
             ProtoRegistrationRuntime.RebuildDerivedCaches();
 
@@ -171,8 +169,8 @@ internal static partial class Program
             False(Matrices.HasCustom, "reset clears custom matrix flag");
             Equal(6, LabComponent.matrixIds.Length, "reset restores vanilla lab table");
             Equal(6, TechProto.matrixIds.Length, "reset restores vanilla tech table");
-            False(firstTech.IsLabTech, "reset restores tracked lab-tech flag");
-            False(secondTech.IsLabTech, "reset restores tracked second lab-tech flag");
+            True(firstTech.IsLabTech, "reset preserves the builder lab setting");
+            True(secondTech.IsLabTech, "reset preserves lab setting on later declarations");
         }
         finally
         {

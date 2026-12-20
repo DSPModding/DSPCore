@@ -10,7 +10,7 @@ namespace DSPCore;
 /// 管理资源、图标和本地化声明。
 /// Manages resource, icon, and localization declarations.
 /// </summary>
-public sealed class ResourceRegistry
+internal sealed class ResourceRegistry
 {
     private readonly Dictionary<string, ResourceDescriptor> resources = new(StringComparer.Ordinal);
     private readonly List<LocalizationEntry> localizations = new();

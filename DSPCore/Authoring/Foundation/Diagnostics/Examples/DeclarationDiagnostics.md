@@ -1,5 +1,7 @@
 # Declaration Diagnostics Example
 
+在绑定后调用 `mod.Warn(...)` 或 `mod.Error(...)`，用稳定代码和具体对象标记本模组的声明问题。用 `mod.RegisterProfilerEntry` 注册 CPU 采样项，父项先于子项登记，计时范围结束时释放 `Sample()` 返回的句柄。
+
 Use this when a mod has author-side invariants that DSPCore cannot infer from shared registries.
 
 DSPCore runs built-in checks during startup for registered proto IDs, GridIndex reuse, missing custom tabs, tab icons, option pages, and basic localization language pairs. Use `mod.Warn(...)` or `mod.Error(...)` for mod-specific rules such as unreachable recipes, missing machine unlocks, unsupported config combinations, or required third-party adapter state.

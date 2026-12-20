@@ -12,17 +12,16 @@ namespace ExampleMod;
 // - Register a custom effect key so the tech runs mod logic on unlock and shows its own panel text.
 public static class TechUnlockEffectExample
 {
-    private const string Owner = "com.example.my-mod";
     private const int SlotEffectKey = 1701;
 
-    public static void Register(TechProto slotTech)
+    public static void Register(ModContext mod, TechProto slotTech)
     {
-        Techs.OnUnlockEffect(SlotEffectKey, Owner, (history, value, level) =>
+        mod.OnTechUnlockEffect(SlotEffectKey, (history, value, level) =>
         {
             // 科技解锁生效后调用，效果键与 level 来自 UnlockTechFunction。
             // Runs after the tech unlock applies, with the effect key and level from UnlockTechFunction.
         });
-        Techs.SetUnlockEffectText(SlotEffectKey, Owner, (tech, value) =>
+        mod.SetTechUnlockEffectText(SlotEffectKey, (tech, value) =>
             "自定义栏位数量".Translate() + " +" + (int)(value > 0.0 ? value + 0.5 : value - 0.5));
 
         slotTech.UnlockFunctions = new[] { SlotEffectKey };

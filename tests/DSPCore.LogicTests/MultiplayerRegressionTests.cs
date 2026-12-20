@@ -12,17 +12,18 @@ internal static partial class Program
         var events = new List<string>();
         var host = new MultiplayerSessionState(true, true, false, 42, [7]);
         void Changed(MultiplayerSessionState state) => events.Add("session:" + state.LocalPlayerId);
+        IDisposable? joinedSub = null;
         void Joined(ushort id)
         {
             events.Add("join:" + id);
-            Multiplayer.OffPlayerJoined(Joined);
+            joinedSub!.Dispose();
         }
         void Left(ushort id) => events.Add("leave:" + id);
         void Broken(ushort id) => throw new InvalidOperationException("bad subscriber");
-        Multiplayer.OnSessionChanged(Changed);
-        Multiplayer.OnPlayerJoined(Broken);
-        Multiplayer.OnPlayerJoined(Joined);
-        Multiplayer.OnPlayerLeft(Left);
+        var sessionSub = Multiplayer.OnSessionChanged(Changed);
+        var brokenSub = Multiplayer.OnPlayerJoined(Broken);
+        joinedSub = Multiplayer.OnPlayerJoined(Joined);
+        var leftSub = Multiplayer.OnPlayerLeft(Left);
         try
         {
             Multiplayer.NotifySessionChanged(host);
@@ -30,12 +31,12 @@ internal static partial class Program
             Equal((ushort)42, Multiplayer.LocalPlayerId, "published local id");
             Multiplayer.NotifyPlayerJoined(7);
             Equal(1, DspCore.Errors.Reports.Count, "failed subscriber isolated");
-            True(Multiplayer.OffPlayerJoined(Broken), "remove failing subscriber");
-            False(Multiplayer.OffPlayerJoined(Joined), "already removed inside callback");
+            brokenSub.Dispose();
+            joinedSub.Dispose();
             Multiplayer.NotifyPlayerJoined(8);
             Multiplayer.NotifyPlayerLeft(7);
-            True(Multiplayer.OffPlayerLeft(Left), "unsubscribe leave");
-            True(Multiplayer.OffSessionChanged(Changed), "unsubscribe session");
+            leftSub.Dispose();
+            sessionSub.Dispose();
             Multiplayer.NotifyPlayerLeft(8);
             Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
             False(Multiplayer.IsMultiplayerActive, "reset role");
@@ -43,10 +44,10 @@ internal static partial class Program
         }
         finally
         {
-            Multiplayer.OffSessionChanged(Changed);
-            Multiplayer.OffPlayerJoined(Joined);
-            Multiplayer.OffPlayerJoined(Broken);
-            Multiplayer.OffPlayerLeft(Left);
+            sessionSub.Dispose();
+            brokenSub.Dispose();
+            joinedSub.Dispose();
+            leftSub.Dispose();
             Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
         }
     }
@@ -91,7 +92,7 @@ internal static partial class Program
             True(Multiplayer.IsClient, "client session published");
             int changes = 0;
             void Changed(MultiplayerSessionState state) => changes++;
-            Multiplayer.OnSessionChanged(Changed);
+            var subscription = Multiplayer.OnSessionChanged(Changed);
             try
             {
                 MultiplayerRuntime.Update();
@@ -110,7 +111,7 @@ internal static partial class Program
                 MultiplayerRuntime.Update();
                 Equal((ushort)46, Multiplayer.LocalPlayerId, "reconnect refreshes identity");
             }
-            finally { Multiplayer.OffSessionChanged(Changed); }
+            finally { subscription.Dispose(); }
             session.LocalPlayer.Id = 45;
             False(Multiplayer.SendPacketToPlayer(3, "p", []), "client cannot target");
             False(Multiplayer.SendPacketToOthers(3, "p", []), "client cannot exclude");

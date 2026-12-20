@@ -18,6 +18,7 @@ internal static class Program
         new PackageFile("manifest.json", "manifest.json", required: true),
         new PackageFile("LICENSE", "LICENSE", required: false),
         new PackageFile("DSPCore/bin/" + configuration + "/DSPCore.dll", "plugins/DSPCore/DSPCore.dll", required: true),
+        new PackageFile("DSPCore/bin/" + configuration + "/DSPCore.xml", "plugins/DSPCore/DSPCore.xml", required: true),
         new PackageFile("DSPCore.NebulaAdapter/bin/" + configuration + "/DSPCore.NebulaAdapter.dll", "plugins/DSPCore/bridges/DSPCore.NebulaAdapter.bridge", required: true),
         new PackageFile("DSPCore.Preloader/bin/" + configuration + "/DSPCore.Preloader.dll", "patchers/DSPCore.Preloader.dll", required: true)
     };

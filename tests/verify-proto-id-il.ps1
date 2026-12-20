@@ -314,20 +314,25 @@ finally { $plugin.Dispose(); $game.Dispose() }
 foreach ($lib in 'MonoMod.Utils','MonoMod.RuntimeDetour','0Harmony','BepInEx') { [void][Reflection.Assembly]::LoadFrom("$core/$lib.dll") }
 foreach ($lib in 'UnityEngine.CoreModule','UnityEngine.AssetBundleModule','UnityEngine','UnityEngine.UI','Assembly-CSharp') { [void][Reflection.Assembly]::LoadFrom("$managed/$lib.dll") }
 $runtime = [Reflection.Assembly]::LoadFrom($dll)
-# Exercise the shipped binding entry and verify that every overload requires an explicit kind.
+# Only a plugin can bind publicly. The internal entry lets the guard run without a Unity instance.
 $bindMethods = @([DSPCore.DspCore].GetMethods() | Where-Object { $_.Name -in 'Bind','Mod' })
-if ($bindMethods.Count -ne 3) { throw 'Unexpected binding entry points' }
-foreach ($method in $bindMethods) {
-    $kind = $method.GetParameters()[1]
-    if ($kind.IsOptional -or $kind.ParameterType -ne [DSPCore.ModKind]) { throw "Missing mandatory mod kind on $method" }
+if ($bindMethods.Count -ne 1 -or $bindMethods[0].Name -ne 'Bind') { throw 'Expected only the plugin Bind entry point' }
+$params = $bindMethods[0].GetParameters()
+if ($params.Count -ne 4 -or $params[0].ParameterType -ne [BepInEx.BaseUnityPlugin] -or
+    $params[1].IsOptional -or $params[1].ParameterType -ne [DSPCore.ModKind] -or
+    $params[2].ParameterType -ne [string] -or !$params[2].IsOptional -or
+    $params[3].ParameterType -ne [string[]] -or !$params[3].IsDefined([ParamArrayAttribute], $false)) {
+    throw 'Bind must require a plugin and mod kind, with optional assets and exclusive domains'
 }
-$context = [DSPCore.DspCore]::Mod('locale.guard', [DSPCore.ModKind]::Standard, '', $runtime, $null, [string[]]@())
+$bind = [DSPCore.DspCore].GetMethod('Bind', [Reflection.BindingFlags]'Static,NonPublic')
+if (!$bind.IsAssembly -or $bind.GetParameters()[0].ParameterType -ne [string]) { throw 'Missing internal binding helper' }
+$context = $bind.Invoke($null, @('locale.guard', [DSPCore.ModKind]::Standard, '', $runtime, $null, [string[]]@()))
 $translations = [Collections.Generic.Dictionary[string,string]]::new()
 $translations.Add('guard.key', 'sample')
-if ($context.Text('ru-RU', $translations) -ne 1 -or $context.Resources.Translate('guard.key','1049',$null) -ne 'sample') {
-    throw 'ModContext.Text did not register Russian translations'
+if ($context.Resources.Text('ru-RU', $translations) -ne 1 -or $context.Resources.Translate('guard.key','1049',$null) -ne 'sample') {
+    throw 'ModResourcePack.Text did not register Russian translations'
 }
-Write-Output '[PASS] ModContext.Text registers Russian translations'
+Write-Output '[PASS] ModResourcePack.Text registers Russian translations'
 $type = $runtime.GetType('DSPCore.ImportIdTranspiler', $true)
 $flags = [Reflection.BindingFlags]'Static,NonPublic,Public'
 $abnormal = $runtime.GetType('DSPCore.AchievementRuntimePatches', $true)
@@ -580,9 +585,12 @@ if ($expected.Count) { throw 'Missing import transpiler' }
 
 # Exercise the same mapper across load boundaries, including a failed Harmony rebuild.
 function New-ItemSnapshot([int]$first, [int]$second) {
+    $ctor = [DSPCore.ProtoIdEntry].GetConstructor([Reflection.BindingFlags]'Instance,NonPublic', $null,
+        [type[]]@([DSPCore.ProtoKind],[string],[string],[int],[int],[string]), $null)
+    if (!$ctor.IsAssembly) { throw 'Expected internal proto entry construction' }
     [DSPCore.ProtoIdSnapshot]::new([DSPCore.ProtoIdEntry[]]@(
-        [DSPCore.ProtoIdEntry]::new('Item','mod.a','fuel',$first,1,''),
-        [DSPCore.ProtoIdEntry]::new('Item','mod.b','ammo',$second,1,'')))
+        $ctor.Invoke(@([DSPCore.ProtoKind]::Item,'mod.a','fuel',$first,1,'')),
+        $ctor.Invoke(@([DSPCore.ProtoKind]::Item,'mod.b','ammo',$second,1,''))))
 }
 $swap = [DSPCore.ProtoIdRemapTable]::new((New-ItemSnapshot 9001 9002),(New-ItemSnapshot 9002 9001))
 $load = $runtime.GetType('DSPCore.ProtoIdLoadContext',$true)

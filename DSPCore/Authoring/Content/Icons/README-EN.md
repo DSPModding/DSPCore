@@ -118,9 +118,9 @@ pack.BindIconToProto(
 - Registration only stores the icon descriptor; within the same mod, registering the same `Id` again replaces the earlier one, another mod claiming that `Id` throws `InvalidOperationException`, and empty `Id` values are rejected.
 - Single-icon entries on `ModResourcePack` supply the owner and relative paths and register a regular `IconDescriptor`.
 - Icon resolution recognizes internal `embedded://` and `assetbundle://` paths. Normal paths first try `Resources.Load<Sprite>`, then `Resources.Load<Texture2D>` wrapped in a `Sprite`, and finally read a PNG file path.
-- Local PNG and AssetBundle paths resolve through `DspCore.Resources`: runtime tries the original path first, then checks resource roots registered by the icon owner.
-- `FromEmbedded` uses an internal `embedded://` path convention. Runtime reads the manifest resource stream from an assembly already loaded into the current AppDomain.
-- `FromAssetBundle` uses an internal `assetbundle://` path convention. Runtime caches the AssetBundle, loads a `Sprite` by asset name, and falls back to a `Texture2D` wrapped in a `Sprite`.
+- Local PNG and AssetBundle paths try the original path first, then check resource roots registered by the icon owner.
+- Embedded icons use the internal `embedded://` path convention. Runtime reads the manifest resource stream from an assembly already loaded into the current AppDomain.
+- AssetBundle icons use the internal `assetbundle://` path convention. Runtime caches the AssetBundle, loads a `Sprite` by asset name, and falls back to a `Texture2D` wrapped in a `Sprite`.
 - If the primary icon fails to load, DSPCore follows `FallbackIconId` until it finds an icon or detects a cycle. A cycle stops the search and logs a warning.
 - Replacing a descriptor or remounting a virtual path takes effect on the next lookup. Bind the icon again to update an existing `Sprite` reference.
 - During proto derived-cache rebuild, DSPCore applies icons that declare target protos and writes the target `_iconSprite`.

@@ -109,8 +109,9 @@ internal static partial class Program
         LDB.items.dataArray = [ProductionMachine(91, ERecipeType.Assemble), ProductionMachine(92, ERecipeType.Smelt),
             ProductionMachine(93, ERecipeType.Research)];
         LDB.recipes.dataArray = [ProductionRecipe(9, ERecipeType.Assemble), ProductionRecipe(10, ERecipeType.Assemble)];
-        RecipeTypes.Register("a", "owner", "A", [9, 10], [92, 93, 94]);
-        RecipeTypes.Register("b", "owner", "B", [10], [91]);
+        var owner = DspCore.Bind("owner", ModKind.Standard);
+        owner.RegisterRecipeType("a", "A", [9, 10], [92, 93, 94]);
+        owner.RegisterRecipeType("b", "B", [10], [91]);
         LDB.recipes.dataArray[0].SetPowerFactor(2);
         var version = Production.Version;
         ProtoRegistrationRuntime.RebuildDerivedCaches();
@@ -122,12 +123,12 @@ internal static partial class Program
         Equal(30.0, all[0].Evaluate(92, default).Outputs.Single().PerMinute, "custom machine speed");
         Equal((1001 + 10000) * 60.0, all[0].Evaluate(92, default).WorkEnergyWatts, "recipe power surcharge");
         SequenceEqual(new[] { 91, 92 }, all[1].MachineItemIds, "union across declarations");
-        RecipeTypes.Register("c", "owner", "C", [9]);
+        owner.RegisterRecipeType("c", "C", [9]);
         SequenceEqual(new[] { 91, 92 }, Production.GetProcesses()[0].MachineItemIds, "unrestricted declaration");
         LDB.items.dataArray = [ProductionMachine(101, ERecipeType.Assemble), ProductionMachine(102, ERecipeType.Smelt)];
         LDB.recipes.dataArray = [ProductionRecipe(11, ERecipeType.Assemble)];
-        RecipeTypes.Register("d.restricted", "owner", "D1", [11], [101], 9);
-        RecipeTypes.Register("d.unrestricted", "owner", "D2", [11], null, 10);
+        owner.RegisterRecipeType("d.restricted", "D1", [11], [101], 9);
+        owner.RegisterRecipeType("d.unrestricted", "D2", [11], null, 10);
         RecipeTypeRuntime.Apply();
         Equal((ERecipeType)10, LDB.recipes.dataArray[0].Type, "last declaration projects its enum value");
         var mixed = Production.GetProcesses().Single();
@@ -150,9 +151,10 @@ internal static partial class Program
         Equal((2.0, 1.0, 2.5), Production.ApplyStandardProliferator(extra, false), "forced acceleration");
         Equal((3.5, 1.0, 4.9), Production.ApplyStandardProliferator(fast with { ProliferatorLevel = 500 }), "maximum level");
         Equal((1.0, 1.0, 1.0), Production.ApplyStandardProliferator(fast with { ProliferatorLevel = -1 }), "negative level");
-        Proliferators.Register("yield", "mod", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.SetLevelBase, .5, 4);
-        Proliferators.Register("speed", "mod", ProliferatorMetric.SpeedUp, ProliferatorModifierKind.SetLevelBase, .55, 4);
-        Proliferators.Register("power", "mod", ProliferatorMetric.PowerUsage, ProliferatorModifierKind.SetLevelBase, .75, 4);
+        var mod = DspCore.Bind("mod", ModKind.Standard);
+        mod.ProliferatorModifier("yield", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.SetLevelBase, .5, 4);
+        mod.ProliferatorModifier("speed", ProliferatorMetric.SpeedUp, ProliferatorModifierKind.SetLevelBase, .55, 4);
+        mod.ProliferatorModifier("power", ProliferatorMetric.PowerUsage, ProliferatorModifierKind.SetLevelBase, .75, 4);
         var version = Production.Version;
         Proliferators.Refresh();
         Equal(version + 1, Production.Version, "table publication invalidates calculators");
@@ -196,7 +198,7 @@ internal static partial class Program
         Equal(0, process.Evaluate(2314, new ProductionEvalContext(BeltItemsPerMinute: 0)).Inputs.Count, "empty belt");
         var slow = new ProductionEvalContext(1, BeltItemsPerMinute: 360);
         Equal(360.0 * (double).01f * 1.25, process.Evaluate(2314, slow).Outputs.Single().PerMinute, "slow belt");
-        Proliferators.Register("tower", "owner", ProliferatorMetric.SpeedUp, ProliferatorModifierKind.SetLevelBase, .75, 1);
+        DspCore.Bind("owner", ModKind.Standard).ProliferatorModifier("tower", ProliferatorMetric.SpeedUp, ProliferatorModifierKind.SetLevelBase, .75, 1);
         Proliferators.Refresh();
         Equal(360.0 * (double).01f * 1.75, process.Evaluate(2314, slow).Outputs.Single().PerMinute, "tower reads refreshed speed table");
         recipe.ItemCounts = [4];
@@ -207,7 +209,8 @@ internal static partial class Program
         LDB.items.dataArray = [ProductionMachine(2314, ERecipeType.Fractionate), ProductionMachine(8123, ERecipeType.Fractionate)];
         SequenceEqual(new[] { 2314, 8123 }, Production.GetProcesses().Single().MachineItemIds, "both fractionators before exclusion");
         var vBefore = Production.Version;
-        using (var excluded = Production.ExcludeVanillaMachine("fe", 8123, ERecipeType.Fractionate))
+        var fe = DspCore.Bind("fe", ModKind.Standard);
+        using (var excluded = fe.ExcludeVanillaProductionMachine(8123, ERecipeType.Fractionate))
         {
             Equal(vBefore + 1, Production.Version, "exclusion invalidates calculators");
             SequenceEqual(new[] { 2314 }, Production.GetProcesses().Single().MachineItemIds, "excluded custom tower omitted from vanilla fractionation");
@@ -215,8 +218,8 @@ internal static partial class Program
         Equal(vBefore + 2, Production.Version, "disposing exclusion restores version");
         SequenceEqual(new[] { 2314, 8123 }, Production.GetProcesses().Single().MachineItemIds, "restored after dispose");
         var trimmedExclusionVersion = Production.Version;
-        var paddedExclusion = Production.ExcludeVanillaMachine(" fe ", 8123, ERecipeType.Fractionate);
-        var exactExclusion = Production.ExcludeVanillaMachine("fe", 8123, ERecipeType.Fractionate);
+        var paddedExclusion = DspCore.Bind(" fe ", ModKind.Standard).ExcludeVanillaProductionMachine(8123, ERecipeType.Fractionate);
+        var exactExclusion = fe.ExcludeVanillaProductionMachine(8123, ERecipeType.Fractionate);
         Equal(trimmedExclusionVersion + 2, Production.Version, "padded exclusion replaces the same key");
         paddedExclusion.Dispose();
         Equal(trimmedExclusionVersion + 2, Production.Version, "disposing padded superseded exclusion keeps replacement");
@@ -234,8 +237,9 @@ internal static partial class Program
         var options = new[] { new ProductionEnumOption(2, "low"), new ProductionEnumOption(5, "high") };
         var mode = new ProductionParameterSpec("mode", "mode.name", ProductionParameterKind.Enum, 2, Options: options);
         options[0] = new ProductionEnumOption(3, "changed");
-        var process = new TestProductionProcess("knobs", [count, mode]);
-        using var registration = Production.RegisterProcess(process);
+        var owner = DspCore.Bind("owner", ModKind.Standard);
+        var process = new TestProductionProcess(owner, "knobs", [count, mode]);
+        using var registration = owner.RegisterProductionProcess(process);
         var saved = new ProductionEvalContext(History: new GameHistoryData { currentTech = 3 });
         var custom = saved with { Parameters = new Dictionary<string, int> { ["count"] = 10, ["mode"] = 5 } };
         Equal(40.0, Production.EvaluateSafe(process, 1, custom).Outputs.Single().PerMinute, "override and clamp");
@@ -269,12 +273,14 @@ internal static partial class Program
 
     private static void ProductionProviders()
     {
-        var first = new TestProductionProcess("first", []);
-        var second = new TestProductionProcess("second", []);
+        var owner = DspCore.Bind("owner", ModKind.Standard);
+        var other = DspCore.Bind("other", ModKind.Standard);
+        var first = new TestProductionProcess(owner, "first", []);
+        var second = new TestProductionProcess(owner, "second", []);
         var version = Production.Version;
-        var old = Production.RegisterProvider("owner", new TestProvider(() => [first]), "same");
+        var old = owner.RegisterProductionProvider(new TestProvider(() => [first]), "same");
         var snapshot = Production.GetProcesses(false);
-        var replacement = Production.RegisterProvider("owner", new TestProvider(() => [second]), "same");
+        var replacement = owner.RegisterProductionProvider(new TestProvider(() => [second]), "same");
         old.Dispose();
         Equal(version + 2, Production.Version, "superseded handle");
         Equal(first, snapshot.Single(), "stable snapshot");
@@ -282,10 +288,11 @@ internal static partial class Program
         replacement.Dispose();
         replacement.Dispose();
         Equal(version + 3, Production.Version, "idempotent unregister");
-        using var failed = Production.RegisterProvider("owner", new TestProvider(() => throw new InvalidOperationException("early")));
-        using var partial = Production.RegisterProvider("other", new TestProvider(Broken), "same");
-        var stale = Production.RegisterProcess(new TestProductionProcess("second", []));
-        var single = Production.RegisterProcess(second);
+        using var failed = owner.RegisterProductionProvider(new TestProvider(() => throw new InvalidOperationException("early")));
+        using var partial = other.RegisterProductionProvider(new TestProvider(Broken), "same");
+        Reject<ArgumentException>(() => other.RegisterProductionProcess(second));
+        var stale = owner.RegisterProductionProcess(new TestProductionProcess(owner, "second", []));
+        var single = owner.RegisterProductionProcess(second);
         stale.Dispose();
         Equal(second, Production.GetProcesses().Single(), "discard partial enumeration and continue");
         Equal(2, DspCore.Errors.Reports.Count, "reported providers");
@@ -300,24 +307,34 @@ internal static partial class Program
         Parallel.For(0, 100, _ => Production.NotifyChanged());
         Equal(version + 101, Production.Version, "atomic change notification");
 
+        failed.Dispose();
+        partial.Dispose();
+        using (var mismatch = other.RegisterProductionProvider(new TestProvider(() => [first])))
+        using (var valid = owner.RegisterProductionProcess(second))
+            Equal(second, Production.GetProcesses(false).Single(), "a mismatched provider leaves other sources available");
+
+        var padded = DspCore.Bind(" mod ", ModKind.Standard);
+        var mod = DspCore.Bind("mod", ModKind.Standard);
+        first = new TestProductionProcess(padded, "first", []);
+        second = new TestProductionProcess(mod, "second", []);
         var trimmedVersion = Production.Version;
-        var paddedOld = Production.RegisterProvider(" mod ", new TestProvider(() => [first]), " provider ");
-        var paddedNew = Production.RegisterProvider("mod", new TestProvider(() => [second]), "provider");
+        var paddedOld = padded.RegisterProductionProvider(new TestProvider(() => [first]), " provider ");
+        var paddedNew = mod.RegisterProductionProvider(new TestProvider(() => [second]), "provider");
         Equal(trimmedVersion + 2, Production.Version, "padded provider replaces the same slot");
         Equal(second, Production.GetProcesses(false).Single(), "padded owner and provider ID use the same slot");
         paddedOld.Dispose();
         Equal(second, Production.GetProcesses(false).Single(), "disposing padded superseded handle keeps replacement");
         paddedNew.Dispose();
         Equal(0, Production.GetProcesses(false).Count, "trimmed provider removal");
-        var paddedDefaultOld = Production.RegisterProvider(" mod ", new TestProvider(() => [first]));
-        var paddedDefaultNew = Production.RegisterProvider("mod", new TestProvider(() => [second]));
+        var paddedDefaultOld = padded.RegisterProductionProvider(new TestProvider(() => [first]));
+        var paddedDefaultNew = mod.RegisterProductionProvider(new TestProvider(() => [second]));
         Equal(second, Production.GetProcesses(false).Single(), "padded default provider ID uses the trimmed owner");
         paddedDefaultOld.Dispose();
         paddedDefaultNew.Dispose();
-        var paddedProcessInstance = new TestProductionProcess(" padded ", []);
-        var trimmedProcessInstance = new TestProductionProcess("padded", []);
-        var paddedProcess = Production.RegisterProcess(paddedProcessInstance);
-        var trimmedProcess = Production.RegisterProcess(trimmedProcessInstance);
+        var paddedProcessInstance = new TestProductionProcess(padded, " padded ", []);
+        var trimmedProcessInstance = new TestProductionProcess(mod, "padded", []);
+        var paddedProcess = padded.RegisterProductionProcess(paddedProcessInstance);
+        var trimmedProcess = mod.RegisterProductionProcess(trimmedProcessInstance);
         Equal(trimmedProcessInstance, Production.GetProcesses(false).Single(), "padded process ID replaces the same slot");
         paddedProcess.Dispose();
         Equal(trimmedProcessInstance, Production.GetProcesses(false).Single(), "disposing padded process handle keeps replacement");
@@ -326,7 +343,7 @@ internal static partial class Program
 
         IEnumerable<IProductionProcess> Broken()
         {
-            yield return first;
+            yield return new TestProductionProcess(other, "partial", []);
             throw new InvalidOperationException("late");
         }
     }
@@ -336,10 +353,10 @@ internal static partial class Program
         public IEnumerable<IProductionProcess> GetProcesses() => get();
     }
 
-    private sealed class TestProductionProcess(string id, IReadOnlyList<ProductionParameterSpec> parameters) : IProductionProcess
+    private sealed class TestProductionProcess(ModContext mod, string id, IReadOnlyList<ProductionParameterSpec> parameters)
+        : ModProductionProcess(mod), IProductionProcess
     {
         public string ProcessId => id;
-        public string OwnerModGuid => "owner";
         public string Category => "test";
         public string DisplayNameKey => id;
         public string? IconPath => null;

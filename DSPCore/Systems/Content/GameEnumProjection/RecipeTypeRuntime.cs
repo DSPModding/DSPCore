@@ -19,7 +19,7 @@ internal static class RecipeTypeRuntime
         RecipeToTypes.Clear();
         foreach (var descriptor in DspCore.GameEnums.GetRecipeTypes())
         {
-            DspCore.GameEnums.GetOrAssignRuntimeId(descriptor.Id);
+            DspCore.GameEnums.GetOrAssignRecipeTypeRuntimeId(descriptor.Id);
             if (descriptor.RecipeIds == null)
             {
                 continue;

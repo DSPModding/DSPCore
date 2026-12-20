@@ -49,7 +49,7 @@ internal static partial class Program
             facade.Register(typeof(ModelProto), proto, "a", CoreDataPhase.Data, ProtoKind.Model, null, stable);
         var original = new ModelProto();
         Register(first, original, ProtoStableId.Of("tower", 1001, "old"));
-        Models.CloneModel(100, 1001, "b");
+        DspCore.Models.Register(new ModelDescriptor("b", 100, 1001));
         var before = File.ReadAllText(MappingPath);
         var next = new ModelProto { ID = 44 };
         Reject<InvalidOperationException>(() => Register(second, next, ProtoStableId.Of("tower", 1002, "new-alias")));

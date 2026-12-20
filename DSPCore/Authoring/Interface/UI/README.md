@@ -11,7 +11,7 @@ UI 功能块提供 DSPCore 级别的通用 Unity UI 架子：窗口生命周期�
 - 用 `GridDsl`、`LayoutGrid`、`LayoutTrack` 和 `LayoutInsets` 描述固定尺寸 UI 布局，避免每个页面手写坐标计算。
 - 用 `GridDsl.FormCard(...)`、`ListCard(...)`、`DetailCard(...)` 和 `StatusFooter(...)` 快速搭出常见工具页骨架。
 - 用 `UiPageLayout` 创建贴合原版风格的直角半透明底板、1px 横纵细分割线、无框分区标题、扁平侧栏导航行、细滚动条与状态边框（不再使用突兀的圆角大框）。
-- 继续保留轻量描述对象，例如 `UiButtonDescriptor` 和 `UiNodeFactory`，供跨功能块共享 UI 元数据。
+- 用 `button.Clone(parent, id, titleKey, tooltipKey, onClick)` 创建独立的原版按钮副本。
 
 ## 可视化布局与业务绑定
 
@@ -52,17 +52,17 @@ DSPCore 提供五套可直接继承或开箱呼出的窗口风格：
 - `UiWindow`：通用单页窗口壳。
 - `UiSidebarWindow`：左侧可折叠分组导航的多页窗口壳（`AddGroup` / `AddPage` / `JumpToPage` / `TryGetCurrentPageRoute`）。
 - `UiDualNavWindow`：原版统计面板（P 面板）风格的双轴导航窗口壳（`UiDualNavCategory` / `UiDualNavPage`），内置顶部一级分类栏（支持拖拽防误触）、左侧二级子页栏、原生点击音效与高亮状态机、懒加载页面构建与每帧刷新，以及 `JumpToPage` / `JumpToCategory` / `TryGetCurrentPageRoute` 路由接口。
-- `UiOptionPanelWindow`：开箱即用的独立模组配置弹窗，直接绑定 `OptionSection` 或模组 GUID 即可自动渲染全部配置项（包括未放入原版设置页的配置项），零手写布局代码。
-- `UiDialogWindow`：开箱即用的紧凑型提示、确认与文本输入弹窗（`ShowMessage` / `ShowConfirm` / `ShowInput`）。
+- `UiOptionPanelWindow` 可用 `window.BindMod(mod, filter)` 显示当前 `ModContext` 的配置，或用 `window.BindSection(section)` 限定一个分区。重复绑定会替换来源。面板排除按键项，遵守可见性、只读和启用条件，也会显示未调用 `ShowInSettings()` 的选项。
+- `UiDialogWindow.ShowMessage`、`ShowConfirm` 和 `ShowInput` 共用一个弹窗。默认按钮文案使用 `DSPCore.UI.Confirm` 与 `DSPCore.UI.Cancel`，空态提示使用 `DSPCore.UI.Empty`，列表操作使用 `DSPCore.UI.Open`。
 
 它们只处理窗口内的通用导航交互，不等同于游戏物品/配方/制造器分页（后者归属 `Tabs` 功能块）。
 
-## 功能：研究结果图文弹窗（`UiResearchResultDialog`）
+## 功能：研究结果图文弹窗（`Ui`）
 
-`UiResearchResultDialog` 直接复用游戏原版研究结果窗口实例展示模组图文提示，模组不需要自己补丁 `UIResearchResultWindow.SetTechId`，也不占用负数科技 ID 或维护弹窗字典。
+`Ui` 直接复用游戏原版研究结果窗口实例展示模组图文提示，模组不需要自己补丁 `UIResearchResultWindow.SetTechId`，也不占用负数科技 ID 或维护弹窗字典。
 
-- `Show(heading, conclusion, items, windowTitle)`：正文标题、结论和可选物品图标行；`windowTitle` 为空时恢复打开前的原版标题。
-- `ShowSprite(windowTitle, sprite, conclusion)`：窗口标题、图标区中央的单张大图和可选结论。
+- `Ui.ShowResearchResult(heading, conclusion, items, windowTitle)`：正文标题、结论和可选物品图标行；`windowTitle` 为空时恢复打开前的原版标题。
+- `Ui.ShowResearchSprite(windowTitle, sprite, conclusion)`：窗口标题、图标区中央的单张大图和可选结论。
 
 运行时行为：
 
@@ -79,32 +79,32 @@ DSPCore 提供五套可直接继承或开箱呼出的窗口风格：
 
 当前控件封装包括：
 
-- `UiCheckButton`
-- `UiCheckBox`（支持 `ConfigEntry<bool>` 与 `OptionEntry<bool>` 双向绑定）
-- `UiComboBox`（支持 `ConfigEntry<int>`、`OptionEntry<int>` 与 `OptionEntry<TEnum>` 双向绑定）
-- `UiCornerComboBox`
+- `UiCheckButton` 和 `UiCheckBox` 支持 `ConfigEntry<bool>` 与 `OptionEntry<bool>`。
+- `UiComboBox` 和 `UiCornerComboBox` 支持 `ConfigEntry<int>`、`OptionEntry<int>`、`OptionEntry<TEnum>` 与带 `OptionChoice[]` 的 `OptionEntry<string>`。
+- 两类下拉框都可用 `WithOptionEntry(entry, onChanged)` 链式绑定，用 `SetOptionEntry(entry, onChanged)` 重新绑定。字符串选项显示本地化名称，回写原始值。重绑和销毁会解除旧订阅。
+- 用 `+=` 和 `-=` 订阅和退订控件事件。`OnChecked` 提供 `bool`，`OnValueChanged` 提供 `float`，`OnSelChanged` 提供从零开始的下标，按钮的 `OnClick` 使用 `Action`。
 - `UiFlatButton`
 - `UiImageButton`
 - `UiImageButtonGroup`
-- `UiProgressBar`（贴合原版的直角横向进度条，配合 `GridDsl.ProgressBarNode` / `UiPageLayout.CreateProgressBar`）
+- `UiProgressBar`（贴合原版的直角横向进度条，配合 `GridDsl.ProgressBarNode` / `UiProgressBar.CreateProgressBar`）
 - `UiSideSlider`
 - `UiSlider`
 
-`UiWindow` 与 `GridDsl` 提供直接绑定 `OptionEntry<T>` 的控件入口（`CheckBoxNode`、`SliderNode`、`LabeledSliderNode`、`LabeledComboBoxNode`、`AddInputField`），窗口释放时自动退订；`UiTextStyle` 提供语义色板（`UiTextTone`）与无倍增/原版 5x HDR 材质模式（`UiTextMaterialMode`）避免文本过曝；`UiPageLayout.CreateScrollableArea` / `GridDsl.ScrollableArea` 提供带自动隐藏滚动条的无边框滚动区；`UiRoundedSpriteFactory` 已公开供模组复用圆角九宫格 Sprite。
+`window.AddText(...)` 与 `window.AddTipsButton(...)` 会记录自动调整窗口大小所需的尺寸。`UiWindow` 与 `GridDsl` 可以直接绑定 `OptionEntry<T>`，例如 `CheckBoxNode`、`SliderNode`、`LabeledSliderNode`、`LabeledComboBoxNode` 和 `AddInputField`。离散值版 `AddSideSlider` 的 `textWidth` 默认为 0，正值让标签右对齐。`UiPageLayout` 统一提供配色、文字材质与布局工具，`UiRectTransformUtils` 提供定位与按钮扩展。
 
 `AddCheckBox`、`AddSlider`、`AddSideSlider` 和 `AddInputField` 需要非空的 `OptionEntry`。选项值或元数据变更时，控件会刷新可见性、可用性和文案，销毁时退订。下拉框通过 `SetIndex` 或 `SetItems` 同步外部值时不触发 `OnSelChanged`，用户选择仍会触发回调。
 
 控件边界约定：
 
-- `UiSlider`：`WithMinMaxValue` 拒绝 NaN、Infinity 和 `min > max`，非法调用不改变原范围或标签；设置新范围后按新范围钳制当前值，不触发 `OnValueChanged`。`WithValue` 拒绝非有限数并把有限值钳到当前范围；程序写入使用静默更新，不触发 `OnValueChanged`，只有用户拖动或直接调用 `SliderChanged` 才回调。回调可重入设置值。Unity 控件操作请留在主线程。`WithLabelFormat` 先验证格式；空值或 null 归一为 `G`，非法格式保留原格式和标签。
-- `UiCheckBox` / `UiCheckButton`：`SetConfigEntry(null)`、`WithConfigEntry(null)`（`UiCheckBox` 还包括 `SetOptionEntry(null)` / `WithOptionEntry(null)`）会解绑旧来源且不抛异常。绑定后，外部配置或选项变化同步 `Checked` 和勾选图像（`UiCheckButton` 同时刷新颜色）；点击或代码设置 `Checked` 会写回已绑定来源，但只有点击触发 `OnChecked`。同步写回不会递归触发自身，销毁时自动退订；重新绑定前会先解除旧委托，旧来源不再影响控件。
+- `UiSlider`：`WithMinMaxValue` 拒绝 NaN、Infinity 和 `min > max`，非法调用不改变原范围或标签；设置新范围后按新范围钳制当前值，不触发 `OnValueChanged`。`WithValue` 拒绝非有限数并把有限值钳到当前范围；程序写入使用静默更新，不触发 `OnValueChanged`，只有用户拖动才回调。回调可重入设置值。Unity 控件操作请留在主线程。`WithLabelFormat` 先验证格式；空值或 null 归一为 `G`，非法格式保留原格式和标签。
+- `UiCheckBox` / `UiCheckButton`：`SetConfigEntry(null)`、`WithConfigEntry(null)`（还包括 `SetOptionEntry(null)` / `WithOptionEntry(null)`）会解绑旧来源且不抛异常。绑定后，外部配置或选项变化同步 `Checked` 和勾选图像（`UiCheckButton` 同时刷新颜色）；点击或代码设置 `Checked` 会写回已绑定来源，但只有点击触发 `OnChecked`。同步写回不会递归触发自身，销毁时自动退订；重新绑定前会先解除旧委托，旧来源不再影响控件。
 - `UiSideSlider`、`UiProgressBar`、`UiComboBox` / `UiCornerComboBox`：侧栏滑条与 `UiSlider` 保持一致的范围、值、格式校验、静默写入和回调外触发，创建前先校验宽度、文本宽度、范围和值；`UiProgressBar.SetProgress` 拒绝 NaN / Infinity，避免破坏填充 `anchorMax.x`；下拉框允许 `SetItems(null)`、`SetConfigEntry(null)`，条目缩减时把下标钳制到最后一个条目，空列表回到 0。
-- `UiFlatButton` / `UiCheckButton`：缺少 `labelText` 时宽高计算和 `UpdateSize` 不再抛空引用；`UiCheckButton` 仍按 `rectTrans` 尺寸计算。
+- `UiFlatButton` / `UiCheckButton`：缺少 `LabelText` 时宽高计算和 `UpdateSize` 不再抛空引用；`UiCheckButton` 仍按 `RectTrans` 尺寸计算。
 - `UiImageButtonGroup`：空按钮、非成员按钮和已销毁按钮会被忽略或清理；重复添加不产生重复成员，移除成员时清空其 `Group`。
 
 ## 功能：声明式网格布局
 
-`GridDsl` 提供短工厂方法：
+每个子节点都要用 `.At(row, col)` 指定从零开始的位置。`.Span(rowSpan, colSpan)` 默认占一个格子。`.Margin(...)` 设置外边距，`.Padding(...)` 设置内边距，均可传单个数值或 `GridDsl.Inset(...)`。重复设置取最后一次。`.Name(...)` 指定构建时使用的名称。`.OnBuilt(...)` 可多次订阅，网格在子节点构建前传入容器，控件节点创建后传入对应类型的控件。
 
 ```csharp
 var root = GridDsl.Grid(
@@ -113,24 +113,24 @@ var root = GridDsl.Grid(
     rowGap: 16f,
     children:
     [
-        GridDsl.Header("Title", "Summary", row: 0, col: 0),
-        GridDsl.ContentCard(row: 1, col: 0)
+        GridDsl.Header("Title", "Summary").At(0, 0),
+        GridDsl.ContentCard().At(1, 0).Span(1, 1).Margin(4f).Padding(8f).Name("body")
     ]);
 ```
 
-`GridLayoutRuntime.BuildRoot(window, parent, root)` 会把布局节点构造成 `RectTransform` 层级。
+`GridDsl.BuildLayout(window, parent, root)` 会把布局节点构造成 `RectTransform` 层级。
 
-`GridDsl` 卡片工厂会拒绝空表单行、空列表项或空详情描述（抛出 `ArgumentNullException`），并将长标签下的下拉框与滑条宽度钳制为有限非负数；`LabeledValueNode` 会把负的 `labelWidth` 归零。`LayoutTrack`、`LayoutInsets` 与 `LayoutRect` 只接受有限非负数，负值、`NaN` 或 `Infinity` 会抛出 `ArgumentOutOfRangeException`；`GridLayoutRuntime` 会把负值或非有限 `rowGap` / `columnGap` 按 0 处理，并在索引轨道前拒绝 `row` / `col` 为负或越界、`rowSpan` / `colSpan` 不大于 0 或超出剩余轨道数的子节点，不再把非法跨度静默钳成 1。
+`GridDsl` 卡片工厂会拒绝空表单行、空列表项或空详情描述（抛出 `ArgumentNullException`），并将长标签下的下拉框与滑条宽度钳制为有限非负数；`LabeledValueNode` 会把负的 `labelWidth` 归零。`LayoutTrack`、`LayoutInsets` 与 `LayoutRect` 只接受有限非负数，负值、`NaN` 或 `Infinity` 会抛出 `ArgumentOutOfRangeException`；`GridDsl.BuildLayout` 会把负值或非有限 `rowGap` / `columnGap` 按 0 处理，并在索引轨道前拒绝 `row` / `col` 为负或越界、`rowSpan` / `colSpan` 不大于 0 或超出剩余轨道数的子节点，不再把非法跨度静默钳成 1。
 
 ## 功能：表单、列表和详情脚手架
 
 常见工具页可以直接使用标准卡片 helper：
 
 ```csharp
-GridDsl.FormCard("Status", rows, row: 1, col: 0);
-GridDsl.ListCard("Items", items, item => SelectItem(item), row: 1, col: 0);
-GridDsl.DetailCard(detail, row: 1, col: 1);
-GridDsl.StatusFooter("Ready", "Close", Close, row: 2, col: 0);
+GridDsl.FormCard("Status", rows).At(1, 0);
+GridDsl.ListCard("Items", items, item => SelectItem(item)).At(1, 0);
+GridDsl.DetailCard(detail).At(1, 1);
+GridDsl.StatusFooter("Ready", "Close", Close).At(2, 0);
 ```
 
 这些 helper 只生成布局节点：表单行使用 `UiFormRowDescriptor`，列表项使用 `UiListItemDescriptor`，详情区使用 `UiDetailDescriptor`。选择项回调和具体业务状态仍由调用方持有。
@@ -145,32 +145,29 @@ GridDsl.StatusFooter("Ready", "Close", Close, row: 2, col: 0);
 - **无边框滚动区**：`CreateScrollableArea`（带自动隐藏 5px 细滚动条与 `RectMask2D` 裁剪）。
 - **页面骨架**：`CreatePageHeader`（无框页头带 + 1px 青蓝底线）、`CreateFooterCard`（无框页脚带 + 1px 顶线）、`CreateContentCard` / `CreateScrollableContentCard`（直角 1px 细框区块）、`AddEmptyStateHint` 与 `SetCardState`。
 
-`UiRoundedSpriteFactory` 保留公开供旧调用方按需复用，但 DSPCore 内置界面（设置页、模组开局设定、弹窗、进度条与滚动条）均已统一使用原版直角风格。
+`UiPageLayout.Apply(text, UiTextTone.Body)` 应用默认文字材质和语义色。使用 `UiTextMaterialMode.VanillaGlow5x` 时会自动降低颜色亮度，避免文字过曝。
 
 `UiPageLayout.SetProgress` 忽略 `NaN` 比例，保持现有 `anchorMax` 不变；`AddCardHeader` 优先按父节点实际 `rect.width`（必要时回退 `sizeDelta.x`）计算分隔线宽度，兼容横向拉伸的滚动容器；导航行悬停着色在组件禁用时恢复普通颜色。
 
-## 功能：描述对象
+## 克隆原版按钮
 
-`UiNodeFactory` 仍可创建轻量描述对象：
+模板必须同时带有 `UIButton` 和 `UnityEngine.UI.Button`。
 
 ```csharp
-var button = new UiNodeFactory().Button(
-    id: "example.copy",
-    title: "Copy",
-    tooltip: "Copy error text");
+var button = template.Clone(parent, "example.copy", "example.title", "example.tooltip", Copy);
+button.SetText("example.copy.label");
 ```
 
-将描述传给 `UiNodeFactory.CloneButton(template, parent, button, onClick)` 即可克隆同时带有 `Button` 和 `UIButton` 的原版节点。副本会先清空模板复制的 `Button` 持久监听、`UIButton` 的 `onClick` / `onDoubleClick` / `onRightClick` / `onClickEnable` / `onMouseDown` 事件、`eventReceiver`、`data` 和 `Localizer`，再绑定新的独立点击事件和提示标题、正文；模板自身的事件、数据和本地化组件保持不变。副本标签由调用方直接写入，不保留会随语言切换刷新或重新订阅的 `Localizer`。调用方设置按钮文字、位置及显隐，并随面板销毁副本。
+`Clone` 清理副本中继承的点击监听、事件接收器、数据和 `Localizer`，保留模板状态。`titleKey`、`tooltipKey` 仅用于提示，标签保留模板原文。`SetText(textKey)` 翻译标签并更新已有的 `Localizer`，找不到翻译时回退到原文。副本不再自动刷新标签，调用方负责重新设值、定位和销毁。
 
 用 `button.BindTooltip(refresh, richTitle: true)` 在绑定和鼠标移入时更新该按钮的 `tips.tipTitle` 与 `tips.tipText`。首次刷新成功后才替换回调；刷新抛错时保留旧绑定。富文本标题在测量前生效，复用普通提示时恢复原设置。按钮销毁时一同释放。
 
-`UiPagingWheel` 只在鼠标悬停且滚动量达到阈值时翻页。阈值为非正数或非有限数时暂停翻页。
 
 ## 功能：分页控件（`Ui.Pager` / `Ui.PagedList<T>` / `Ui.CardBrowser<T>`）
 
 三个入口共享同一套分页状态，解决列表页重复手写页码、槽位重建和详情滚动复位的问题：
 
-- `Ui.Pager(parent, left, top, width, pageSize, objectName)`：上一页、下一页按钮加页码文本，绑定一个 `UiPagerState`。`SetCount(count)` 写入总数并回收越界页下标；`Step(delta)`、`SetPage(page)`、`Previous()`、`Next()` 翻页并触发 `PageChanged`；`AttachWheel(area)` 把滚轮翻页绑到任意矩形。
+- `Ui.Pager(parent, left, top, width, pageSize, objectName)`：上一页、下一页按钮加页码文本，通过 `PageIndex`、`PageCount` 和 `PageSize` 读取分页位置与大小。`SetCount(count)` 写入总数并回收越界页下标；`Step(delta)`、`SetPage(page)`、`Previous()`、`Next()` 翻页并触发 `PageChanged`；`AttachWheel(area)` 把滚轮翻页绑到任意矩形。
 - 上一页、下一页默认使用 `DSPCore.UI.Pager.Previous` / `DSPCore.UI.Pager.Next` 本地化键（`zh-CN` 为“上一页”/“下一页”，`en-US` 为“Previous”/“Next”）；`PreviousLabel` / `NextLabel` 接受本地化键或原文，语言或本地化修订变化时在原有控件上刷新文本；空值清空对应按钮文本。
 - `Ui.PagedList<T>(parent, objectName, left, top, width, height, keySelector, bind, pageSize, emptyText)`：创建固定数量的槽位，只渲染当前页。`bind(index, item, slot)` 把条目写入 `UiPagedSlot`（`Title`、`Subtitle`、`Status`、`Icon`、`Progress`）。`Refresh(items)` 推入快照，返回 `UiPagingChange` 标记。
 - `Ui.CardBrowser<T>(parent, objectName, left, top, width, height, keySelector, bindList, bindDetail, pageSize, listWidth, emptyText)`：左侧分页列表加右侧滚动详情，`bindDetail(item, detail)` 写入 `detail.Title` 与 `detail.Body`，选中键变化时自动重排高度并把详情滚回顶部。
@@ -179,7 +176,7 @@ var button = new UiNodeFactory().Button(
 
 - 稳定键选中：选中态记录条目 `keySelector` 返回的键。刷新后条目重排仍跟随原条目；选中键消失或越界时回到第一页首项；空列表清空选中并显示空态。
 - 控件回调与校验：`UiPagedList<T>.Refresh` 自动改选（空到非空、选中项消失、变为空）以及跨页 `Select` / `SelectIndex` / `SelectSlot` 都会在渲染后触发 `SelectionChanged`；创建列表时 `width`、`height` 必须为有限正数，`RefreshInterval` 拒绝 `NaN` / `Infinity`，零或负间隔仅停止自动拉取，不影响手动刷新。
-- 越界回收：条目减少时页下标自动收回最后一页；`UiPagerState.IndexOfSlot` 与 `SlotOfIndex` 对越界槽位返回 `-1`，控件据此隐藏多余槽位而不销毁节点。
+- 条目减少时，控件将越界页码收回到最后一页并隐藏多余槽位。
 - 槽位复用：槽位节点只在创建时建立一次，翻页只改绑可见槽位；隐藏槽位重新出现时按完整下标重绑。
 - 可选增量刷新：设置 `Source` 与 `RefreshInterval`（秒）后，控件按间隔拉取快照；提供 `VersionSelector` 时，键和版本都未变化的槽位与详情跳过绑定。未提供版本选择器时每次刷新保守重绑，文本写入仍按字符串比较去重。
 - 滚轮翻页：鼠标悬停在列表或通过 `AttachWheel` 绑定的区域上滚动滚轮即翻页，`WheelPaging` 可关闭。
@@ -187,7 +184,7 @@ var button = new UiNodeFactory().Button(
 - 卡片边界：`Ui.CardBrowser<T>` 要求 `left`、`top`、`width`、`height`、`listWidth` 为有限数且尺寸为正，并要求 `listWidth + 16 < width`；详情卡片从 `listWidth + 16` 开始，宽度为 `width - listWidth - 16`。`Invalidate` 或替换 `VersionSelector` 会强制重绑详情，但同一选中键保持滚动位置；同键版本更新也只重排高度。`bindDetail` 抛错时不提交本次详情状态，下一次刷新会在同一版本重试；`bindDetail` 内重入切换选中项时以较新的选中为准，外层绑定不会覆盖新状态或重复回顶。空态下修改 `EmptyText` 会立即重新测量空态正文高度。内建详情由列表渲染后的 `AfterRender` 钩子驱动，与外部 `SelectionChanged` 回调分开核对。
 - 热路径：每帧检查只读 `Time.unscaledTime`、`Input.mouseScrollDelta` 与布尔状态，不产生字符串拼接、LINQ 或新集合；页码文本、按钮状态、文本内容和描边都在值变化时才写入。
 
-`UiPagedListState<T>` 与 `UiPagerState` 是不依赖 Unity 的纯状态对象，可在无界面环境验证分页、选中与重绑判定。示例见 `Examples/PagedCardBrowser.md`。
+用 `pager.PageChanged += current => ...` 和 `browser.SelectionChanged += key => ...` 监听翻页与选中变化。完整示例见 [分页卡片浏览](Examples/PagedCardBrowser.md)。
 
 ## 这个模块不负责什么
 

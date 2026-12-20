@@ -21,7 +21,7 @@ public static class RecipeTypeRegistrationExample
     public static System.IDisposable RegisterComposite(ModContext mod)
     {
         mod.RegisterRecipeType("casting", "Casting", new[] { 9554 }, customEnumValue: 9);
-        return GameEnums.RegisterRecipeTypeMatcher((ERecipeType)12,
+        return mod.RegisterRecipeTypeMatcher((ERecipeType)12,
             type => type == ERecipeType.Assemble || (int)type == 9 || (int)type == 10);
     }
 

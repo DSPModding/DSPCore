@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using UnityEngine;
 
@@ -8,51 +9,35 @@ internal static partial class Program
 {
     private static void VeinSlotOrderAndNormalizationRegression()
     {
-        var slots = new VeinRegistry();
-        var descriptor = new VeinDescriptor(" ore ", " A ", null!, null!, 1101);
+        var a = DspCore.Bind(" A ", ModKind.Standard);
+        var b = DspCore.Bind("B", ModKind.Standard);
+        Reject<ArgumentException>(() => a.CreateVein(" ", "x", 1, default));
+        Reject<ArgumentException>(() => a.CreateVein("B:ore", "x", 1, default));
+        Reject<ArgumentException>(() => a.CreateVein("A: ", "x", 1, default));
+        Reject<ArgumentException>(() => a.CreateVein("ore", " ", 1, default));
+        Reject<ArgumentOutOfRangeException>(() => a.CreateVein("ore", "x", 0, default));
+        Reject<ArgumentOutOfRangeException>(() => a.CreateVein("ore", "x", 12000, default));
+        var draft = a.CreateVein(" ore ", " Ore ", 1101, default);
+        Reject<ArgumentOutOfRangeException>(() => draft.Model(ModelProto.MAX_ARRAY_SIZE - 1, 2));
+        Reject<ArgumentOutOfRangeException>(() => draft.Model(1, int.MaxValue));
+        Reject<ArgumentOutOfRangeException>(() => draft.MiningTime(0));
+        Reject<ArgumentOutOfRangeException>(() => draft.CircleRadius(float.NaN));
+        Reject<ArgumentNullException>(() => draft.Configure(null!));
+        Equal(0, Veins.GetAll().Count, "invalid declarations leave no allocation behind");
+        int ore = draft.Build();
+        Equal(15, ore, "first dynamic vein uses slot 15");
+        var descriptor = Veins.GetAll().Single().Descriptor;
         Equal("ore", descriptor.Id, "descriptor id is trimmed");
         Equal("A", descriptor.OwnerModGuid, "descriptor owner is trimmed");
-        Equal("ore", descriptor.Name, "name falls back to the trimmed id");
-        int ore = slots.Register(descriptor);
-        Equal(VeinRegistry.VanillaVeinTypeCount, ore, "first dynamic vein uses slot 15");
-
-        NamedSaveExpect<ArgumentException>(() => slots.Register(new VeinDescriptor(" ", "A", "x", "", 1)), "blank id rejected");
-        NamedSaveExpect<ArgumentException>(() => slots.Register(new VeinDescriptor("B: ore ", "A", "x", "", 1)), "foreign owner prefix rejected");
-        NamedSaveExpect<ArgumentException>(() => slots.Register(new VeinDescriptor("A:   ", "A", "x", "", 1)), "empty local key rejected");
-        True(slots.TryGetVeinId(" A ", " ore ", out int lookup) && lookup == ore, "lookup trims owner and key");
-        True(slots.TryGetVeinId("A", "A: ore ", out int qualified) && qualified == ore, "qualified lookup normalizes fragments");
-        True(slots.TryGetVeinId(null!, " ore ", out int unique) && unique == ore, "unique unqualified lookup after trim");
-        False(slots.TryGetVeinId("B", "A:ore", out int foreignOwner) && foreignOwner != 0, "owner-qualified lookup rejects foreign prefix");
-
-        slots.Register(new VeinDescriptor("ore", "B", "Other", "", 1102));
-        False(slots.TryGetVeinId("", "ore", out int ambiguous), "ambiguous short lookup fails");
-        Equal(0, ambiguous, "ambiguous lookup clears id");
-        True(slots.TryGetVeinId("A", "ore", out int ownerA) && ownerA == ore, "explicit owner resolves ambiguity");
-
-        var fixedFirst = new VeinRegistry();
-        Equal(15, fixedFirst.Register(new VeinDescriptor("early", "M", "Early", "", 1103) { FixedVeinId = 15 }), "fixed declaration claims requested slot");
-        Equal(16, fixedFirst.Register(new VeinDescriptor("dynamic", "M", "Dynamic", "", 1104)), "dynamic allocation skips prior fixed slot");
-
-        var returned = new VeinRegistry();
-        returned.Register(new VeinDescriptor("fixed", "M", "Fixed", "", 1105) { FixedVeinId = 20 });
-        Equal(15, returned.Register(new VeinDescriptor("dynamic", "M", "Dynamic", "", 1106)), "dynamic allocation starts at 15 before a higher fixed slot");
-        Equal(15, returned.Register(new VeinDescriptor("dynamic", "M", "Dynamic", "", 1106) { PreferredVeinId = 20 }),
-            "re-registration keeps the already returned dynamic id");
-        bool rejected = false;
-        try
-        {
-            returned.Register(new VeinDescriptor("late", "N", "Late", "", 1107) { FixedVeinId = 15 });
-        }
-        catch (InvalidOperationException ex)
-        {
-            rejected = true;
-            Contains(ex.Message, "M:dynamic", "fixed conflict names the earlier dynamic owner");
-            Contains(ex.Message, "N:late", "fixed conflict names the late claimant");
-        }
-        True(rejected, "fixed claim cannot take an already returned dynamic slot");
-        True(returned.TryGetVeinId("M", "dynamic", out int kept) && kept == 15, "returned dynamic id remains stable");
-        True(returned.TryGetVeinId("M", "fixed", out int fixedId) && fixedId == 20, "unrelated fixed slot remains stable");
-        False(returned.TryGetVeinId("N", "late", out _), "rejected fixed declaration leaves no mapping behind");
+        Equal("Ore", descriptor.Name, "name key is trimmed");
+        True(a.TryGetVeinId(" ore ", out int lookup) && lookup == ore, "lookup trims local key");
+        True(Veins.TryGetVeinId(" A : ore ", out int qualified) && qualified == ore, "qualified lookup normalizes fragments");
+        True(Veins.TryGetVeinId(" ore ", out int unique) && unique == ore, "unique short lookup");
+        False(b.TryGetVeinId("A:ore", out _), "scoped lookup rejects a foreign prefix");
+        var theme = new ThemeProto().SetVeinDistribution(ore, 2, 1, 1).SetRareVein(ore, 1, 0, 0, 1);
+        Equal(16, b.CreateVein("ore", "Other", 1102, default).Build(), "other owner has its own slot");
+        Equal(ore, a.CreateVein("ore", "Updated", 1103, default).Build(), "replacing a declaration preserves its ID");
+        True(theme.VeinSpot[ore - 1] == 2 && theme.RareVeins[0] == ore, "theme keeps dynamic ID");
     }
 
     private static void VeinAnimationVanillaIsolationRegression()
@@ -61,8 +46,8 @@ internal static partial class Program
         DspCore.Veins.ResetForTests();
         LDB.veins.dataArray = Enumerable.Range(1, 14).Select(id => new VeinProto { ID = id, Name = "V" + id }).ToArray();
 
-        int customId = Veins.AddVein("aluminum", "mod.test", "Aluminum", "Al", 1101,
-            new Color32(140, 155, 170, 255), modelIndex: 1);
+        int customId = DspCore.Bind("mod.test", ModKind.Standard)
+            .CreateVein("aluminum", "Aluminum", 1101, new Color32(140, 155, 170, 255)).Description("Al").Model(1).Build();
         VeinRuntime.Apply();
 
         var iron = new VeinData { type = EVeinType.Iron, modelIndex = 1 };
@@ -90,9 +75,11 @@ internal static partial class Program
         DspCore.Veins.ResetForTests();
         DspCore.PlanetThemes.ResetForTests();
         LDB.veins.dataArray = Enumerable.Range(1, 14).Select(id => new VeinProto { ID = id, Name = "V" + id }).ToArray();
-        int fixedVein = Veins.AddVein("rare63", "mod.test", "Rare63", "", 1102,
-            new Color32(1, 2, 3, 255), fixedVeinId: VeinRegistry.MaxVeinId);
-        Equal(VeinRegistry.MaxVeinId, fixedVein, "fixed rare vein reaches the maximum custom slot");
+        Directory.CreateDirectory(Path.GetDirectoryName(MappingPath)!);
+        File.WriteAllText(MappingPath, "Vein\tmod.test\trare63\t63\n");
+        var mod = DspCore.Bind("mod.test", ModKind.Standard);
+        int rareVein = mod.CreateVein("rare63", "Rare63", 1102, new Color32(1, 2, 3, 255)).Build();
+        Equal(VeinRegistry.MaxVeinId, rareVein, "saved rare vein reaches the maximum custom slot");
         VeinRuntime.Apply();
 
         var projected = new ThemeProto { ID = 1, VeinSpot = new int[14], VeinCount = new float[14], VeinOpacity = new float[14] };
@@ -100,9 +87,9 @@ internal static partial class Program
         var padded = new ThemeProto { ID = 3, VeinSpot = new int[14], VeinCount = new float[14], VeinOpacity = new float[14] };
         LDB.themes.dataArray = new[] { projected, unprojected, padded };
 
-        PlanetThemes.ModifyTheme(1, "mod.test", theme => theme.SetRareVein(63, 0.5f, 1f, 2f, 1.5f));
-        PlanetThemes.ModifyTheme(2, "mod.test", theme => theme.SetRareVein(62, 0.4f, 1f, 2f, 1f));
-        PlanetThemes.ModifyTheme(3, "mod.test", theme =>
+        mod.ModifyPlanetTheme(1, theme => theme.SetRareVein(63, 0.5f, 1f, 2f, 1.5f));
+        mod.ModifyPlanetTheme(2, theme => theme.SetRareVein(62, 0.4f, 1f, 2f, 1f));
+        mod.ModifyPlanetTheme(3, theme =>
         {
             theme.RareVeins = new[] { 1, 62, 2 };
             theme.RareSettings = new[] { 0.1f, 0.2f, 0.3f, 0.4f };
@@ -186,8 +173,9 @@ internal static partial class Program
         recipe.Results = new[] { newResult.ID };
         tech.Items = new[] { newMatrix.ID };
         vein.MiningItem = newMine.ID;
-        Veins.AddVein("added", "mod.test", "Added", "", addedMine.ID, new Color32(10, 20, 30, 255), fixedVeinId: 20);
-        PlanetThemes.ModifyTheme(1, "mod.test", themeProto =>
+        var mod = DspCore.Bind("mod.test", ModKind.Standard);
+        mod.CreateVein("added", "Added", addedMine.ID, new Color32(10, 20, 30, 255)).Build();
+        mod.ModifyPlanetTheme(1, themeProto =>
         {
             themeProto.SetGasGiantResources(new[] { newGas.ID }, new[] { 1f });
             themeProto.WaterItemId = newWater.ID;

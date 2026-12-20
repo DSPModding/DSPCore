@@ -22,16 +22,7 @@ internal static class MatrixRuntime
     private static int[]? vanillaMatrixPoints;
     private static float[]? vanillaMatrixShaderStates;
 
-    private sealed class TrackedLabTech
-    {
-        internal TechProto Proto = null!;
-        internal bool OriginalIsLabTech;
-        internal bool LastAppliedIsLabTech;
-        internal bool Manual;
-    }
-
     private static readonly object TrackedTechSync = new object();
-    private static readonly List<TrackedLabTech> TrackedLabTechs = new List<TrackedLabTech>();
     private static readonly List<TechProto> GeneratedPropertyOverrides = new List<TechProto>();
 
     internal static bool HasCustom => hasCustom;
@@ -117,7 +108,6 @@ internal static class MatrixRuntime
         registry.ApplyShaderStates(shader, count);
         LabComponent.matrixShaderStates = shader;
 
-        ReconcileLabTechs();
         RefreshGeneratedPropertyOverrides();
     }
 
@@ -324,44 +314,6 @@ internal static class MatrixRuntime
         RefreshPropertyOverrideItems(proto);
     }
 
-    internal static void TrackLabTech(TechProto proto)
-    {
-        if (proto == null) return;
-        lock (TrackedTechSync)
-        {
-            for (int i = 0; i < TrackedLabTechs.Count; i++)
-            {
-                if (ReferenceEquals(TrackedLabTechs[i].Proto, proto)) return;
-            }
-            TrackedLabTechs.Add(new TrackedLabTech
-            {
-                Proto = proto,
-                OriginalIsLabTech = proto.IsLabTech,
-                LastAppliedIsLabTech = proto.IsLabTech
-            });
-        }
-    }
-
-    private static void ReconcileLabTechs()
-    {
-        lock (TrackedTechSync)
-        {
-            for (int i = 0; i < TrackedLabTechs.Count; i++)
-            {
-                TrackedLabTech entry = TrackedLabTechs[i];
-                if (entry.Manual) continue;
-                if (entry.Proto.IsLabTech != entry.LastAppliedIsLabTech)
-                {
-                    entry.Manual = true;
-                    continue;
-                }
-                bool desired = entry.Proto.Items != null && Array.Exists(entry.Proto.Items, item => Matrices.TryGetIndex(item, out _));
-                if (entry.Proto.IsLabTech != desired) entry.Proto.IsLabTech = desired;
-                entry.LastAppliedIsLabTech = desired;
-            }
-        }
-    }
-
     private static void RefreshPropertyOverrideItems(TechProto? proto)
     {
         if (proto == null || proto.Items == null || proto.ItemPoints == null) return;
@@ -418,14 +370,13 @@ internal static class MatrixRuntime
     }
 
     /// <summary>
-    /// 在派生缓存重建阶段同步矩阵静态表、实验室科技标记与元数据覆盖物品缓存。
-    /// Synchronizes matrix static tables, lab-tech flags, and metadata override caches during derived-cache rebuilds.
+    /// 在派生缓存重建阶段同步矩阵静态表与元数据覆盖物品缓存。
+    /// Synchronizes matrix static tables and metadata override caches during derived-cache rebuilds.
     /// </summary>
     internal static void RefreshDerivedCaches()
     {
         RebuildResearchSpeeds();
         EnsureInitialized();
-        ReconcileLabTechs();
         RefreshAllPropertyOverrides();
     }
 
@@ -435,12 +386,6 @@ internal static class MatrixRuntime
         ItemResearchSpeeds = null;
         lock (TrackedTechSync)
         {
-            for (int i = 0; i < TrackedLabTechs.Count; i++)
-            {
-                TrackedLabTech entry = TrackedLabTechs[i];
-                if (!entry.Manual) entry.Proto.IsLabTech = entry.OriginalIsLabTech;
-            }
-            TrackedLabTechs.Clear();
             for (int i = 0; i < GeneratedPropertyOverrides.Count; i++)
             {
                 GeneratedPropertyOverrides[i].PropertyOverrideItemArray = Array.Empty<IDCNT>();

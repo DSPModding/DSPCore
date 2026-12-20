@@ -3,7 +3,6 @@ using System;
 using System.Collections.Generic;
 using BepInEx.Configuration;
 using UnityEngine;
-using UnityEngine.Events;
 using UnityEngine.UI;
 
 namespace DSPCore
@@ -68,9 +67,9 @@ namespace DSPCore
     {
         public event Action OnFree;
 
-        public static void InitBaseObject() { }
+        internal static void InitBaseObject() { }
 
-        public static T Create<T>(string name, string title = "") where T : UiWindow
+        internal static T InstantiateWindow<T>(string name, string title = "") where T : UiWindow
         {
             var win = (T)Activator.CreateInstance(typeof(T), true);
             win.gameObject.name = name;
@@ -95,7 +94,7 @@ namespace DSPCore
         public void Close() => _Close();
         public void SetTitle(string title) { }
 
-        public static Text AddText(float x, float y, RectTransform parent, string label, int fontSize = 15,
+        internal static Text CreateLabel(float x, float y, RectTransform parent, string label, int fontSize = 15,
             string objName = "label")
         {
             var text = new Text { text = label ?? string.Empty, fontSize = fontSize };
@@ -103,21 +102,21 @@ namespace DSPCore
             return text;
         }
 
-        public Text AddText2(float x, float y, RectTransform parent, string label, int fontSize = 15,
+        public Text AddText(float x, float y, RectTransform parent, string label, int fontSize = 15,
             string objName = "label")
         {
-            return AddText(x, y, parent, label, fontSize, objName);
+            return CreateLabel(x, y, parent, label, fontSize, objName);
         }
 
         public UIButton AddButton(float x, float y, float width, RectTransform parent, string text, int fontSize,
-            string objName, UnityAction onClick = null)
+            string objName, Action onClick = null)
         {
             if (onClick != null) RecordedActions[objName] = onClick;
             return new UIButton();
         }
 
 
-        public UIButton AddTipsButton2(float x, float y, RectTransform parent, string tipTitle, string tipContent,
+        public UIButton AddTipsButton(float x, float y, RectTransform parent, string tipTitle, string tipContent,
             string objName = "tips-button")
         {
             return new UIButton();
@@ -174,8 +173,8 @@ namespace DSPCore
         {
             var checkbox = new UiCheckBox
             {
-                rectTrans = new RectTransform(),
-                labelText = new Text()
+                RectTrans = new RectTransform(),
+                LabelText = new Text()
             };
             return checkbox;
         }
@@ -184,10 +183,10 @@ namespace DSPCore
         {
             var slider = new UiSlider
             {
-                rectTrans = new RectTransform(),
-                labelText = new Text()
+                RectTrans = new RectTransform(),
+                LabelText = new Text()
             };
-            slider.rectTrans.sizeDelta = new Vector2(width, 20f);
+            slider.RectTrans.sizeDelta = new Vector2(width, 20f);
             return slider;
         }
 
@@ -201,7 +200,7 @@ namespace DSPCore
             return null;
         }
 
-        public readonly Dictionary<string, UnityAction> RecordedActions = new();
+        public readonly Dictionary<string, Action> RecordedActions = new();
     }
 }
 

@@ -1,6 +1,6 @@
 # Planet Systems
 
-The Planets module lets mods create one system per loaded `PlanetFactory`. Authors can use `mod.PlanetSystem<TSystem>(...)` for systems with parameterless constructors, and use `PlanetSystemDescriptor` when construction needs the `PlanetFactory` immediately. DSPCore forwards factory creation, local planet rendering, factory ticks, and sidecar save lifecycle calls.
+The Planets module lets mods create one system per loaded `PlanetFactory`. Authors can use `mod.PlanetSystem<TSystem>(...)` for systems with parameterless constructors, and pass a factory when construction needs the `PlanetFactory` immediately. DSPCore forwards factory creation, local planet rendering, factory ticks, and sidecar save lifecycle calls.
 
 ## What This Module Provides
 
@@ -17,15 +17,15 @@ mod.PlanetSystem<ExamplePlanetSystem>(
     systemId: "com.example.planet-cache");
 ```
 
-`mod.PlanetSystem<TSystem>(...)` creates the system with a parameterless constructor and writes `systemId` and `PlanetFactory` into the system context. Use `PlanetSystems.Register(new PlanetSystemDescriptor(...))` when construction needs to read `PlanetFactory` immediately.
+`mod.PlanetSystem<TSystem>(...)` creates the system with a parameterless constructor and writes `systemId` and `PlanetFactory` into the system context. Use `mod.PlanetSystem(systemId, factory => new MySystem(factory))` when construction needs to read `PlanetFactory` immediately. Look up an instance with `PlanetSystems.TryGet<MySystem>(factory, systemId, out var system)`.
 
 ## Boundaries
 
 - A planet system is initialized only after a `PlanetFactory` exists.
 - `DrawUpdate` is forwarded after local planet `FactoryModel.OnCameraPostRender`.
 - Planet systems do not replace star or galaxy state; use the Galaxy module for cross-planet state.
-- System IDs and owner mod GUIDs must be non-empty, and the factory cannot be null; invalid descriptors throw `ArgumentException` when constructing `PlanetSystemDescriptor` or registering them, and `Register(null)` throws `ArgumentNullException`.
-- Re-registering the same system ID for the same owner replaces the old descriptor; another mod claiming that ID gets `InvalidOperationException` and the original descriptor and snapshot stay intact. `PlanetSystemRegistry.TryGet(null)` or an empty ID returns `false`. `GetAll()` returns a read-only snapshot; a factory returning null skips that attempt without recording an error and is retried on the next factory creation/load check.
+- An empty system ID or a null factory throws `ArgumentException` at registration.
+- Re-registering the same system ID for the same owner replaces the old descriptor; another mod claiming that ID gets `InvalidOperationException` and the original descriptor and snapshot stay intact. A factory returning null skips that attempt without recording an error and is retried on the next factory creation/load check.
 
 ## Examples
 

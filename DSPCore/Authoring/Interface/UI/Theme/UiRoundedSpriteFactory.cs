@@ -7,7 +7,7 @@ namespace DSPCore;
 /// 运行时程序化生成圆角九宫格 Sprite（Fill 与 1px Border），支持 Sliced 任意尺寸拉伸不变形。
 /// Procedurally generates 9-sliced rounded fill and 1px border sprites at runtime without external art assets.
 /// </summary>
-public static class UiRoundedSpriteFactory {
+internal static class UiRoundedSpriteFactory {
     private const int Radius = 8;
     private const int Size = Radius * 2 + 1;
 

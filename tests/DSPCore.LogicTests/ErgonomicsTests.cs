@@ -135,7 +135,7 @@ internal static partial class Program
 
     private static void MegaStructureReceiverProductUpdateAndPowerLabels()
     {
-        var descriptor = new MegaStructureDescriptor("mod.ergo:decompressor", "mod.ergo", "Decompressor")
+        var descriptor = new MegaStructureDescriptor(DspCore.Bind("mod.ergo", ModKind.Standard), "mod.ergo:decompressor", "Decompressor")
         {
             ReceiverProducts = new[] { new MegaStructureReceiverProduct(1101, 6000000L, true) },
             FormatPowerLabels = _ => new MegaStructurePowerLabels(Label2: "Power", ShowLegend4: false)
@@ -223,8 +223,8 @@ internal static partial class Program
         var frame = Multiplayer.Write(w => NebulaProtoIdHandshake.Export(w, snapshot));
 
         DspCore.ResetForTests();
-        Saves.Register("mod.immediate", _ => { }, _ => { }, () => events.Add("immediate:intoOtherSave"));
-        Saves.Register("mod.deferred", _ => { }, _ => { }, () => events.Add("deferred:intoOtherSave"));
+        DspCore.Bind("mod.immediate", ModKind.Standard).Save(_ => { }, _ => { }, () => events.Add("immediate:intoOtherSave"));
+        DspCore.Bind("mod.deferred", ModKind.Standard).Save(_ => { }, _ => { }, () => events.Add("deferred:intoOtherSave"));
         Multiplayer.RegisterModSync("mod.immediate", "1.0", importJoinState: r => events.Add("immediate:import=" + r.ReadInt32()));
         Multiplayer.RegisterModSyncWhenWorldReady("mod.deferred", "1.0", importWhenWorldReady: r => events.Add("deferred:worldReady=" + r.ReadInt32()));
 
@@ -327,9 +327,7 @@ internal static partial class Program
         var modConfig = new BepInEx.Configuration.ConfigFile();
         OptionRuntime.BindForTests();
         const string owner = "mod.typed";
-        Options.UseConfigFile(owner, "config", modConfig);
-        var page = Options.Page("settings", owner, "Typed Mod");
-        var section = page.Section("config");
+        var section = DspCore.Bind(owner, ModKind.Standard, config: modConfig).OptionsSection("config", "Typed Mod", pageId: "settings");
 
         // 1. Pre-existing strongly-typed BepInEx ConfigEntry<double> hosted via BindExisting
         var rawSpeed = modConfig.Bind("config", "SpeedFactor", 0.25d, "Assembly speed factor");
@@ -381,7 +379,7 @@ internal static partial class Program
 
         // 3. Range BindExisting on int and double
         var rawLevel = modConfig.Bind("config", "Level", 2, "Level");
-        var levelOpt = section.BindExisting(rawLevel, 1, 5, new OptionUi(DisplayName: "Level"));
+        var levelOpt = section.BindExisting(rawLevel, 1, 5, ui: new OptionUi(DisplayName: "Level"));
         var levelDesc = DspCore.Options.GetAll().Single(d => d.OwnerModGuid == owner && d.Key == "Level");
         Equal(OptionValueKind.IntRange, levelDesc.Kind, "int range BindExisting registers IntRange descriptor");
         levelOpt.Value = 99;
@@ -393,38 +391,36 @@ internal static partial class Program
         var modConfig = new BepInEx.Configuration.ConfigFile();
         OptionRuntime.BindForTests();
         const string owner = "mod.optin";
-        Options.UseConfigFile(owner, "General", modConfig);
-        var page = Options.Page("main", owner, "Opt-In Mod");
-        var section = page.Section("General");
+        var section = DspCore.Bind(owner, ModKind.Standard, config: modConfig).OptionsSection("General", "Opt-In Mod", pageId: "main");
 
-        // Default: ShowInSettingsPage is false!
+        // Default: ShowInSettings is false!
         var hiddenByDefault = section.BindBool("HiddenByDefault", true, "Should stay out of vanilla settings");
         var descDefault = DspCore.Options.GetAll().Single(d => d.OwnerModGuid == owner && d.Key == "HiddenByDefault");
-        False(descDefault.ShowInSettingsPage, "OptionSection binds keep ShowInSettingsPage=false by default");
+        False(descDefault.ShowInSettings, "OptionSection binds keep ShowInSettings=false by default");
 
         // Fluent opt-in via .ShowInSettings(...)
         hiddenByDefault.ShowInSettings("展示名称", order: 15, canReset: true);
         var descOptedIn = DspCore.Options.GetAll().Single(d => d.OwnerModGuid == owner && d.Key == "HiddenByDefault");
-        True(descOptedIn.ShowInSettingsPage, "ShowInSettings enables ShowInSettingsPage");
+        True(descOptedIn.ShowInSettings, "ShowInSettings enables ShowInSettings");
         Equal("展示名称", descOptedIn.DisplayName, "ShowInSettings updates display name");
         Equal(15, descOptedIn.Order, "ShowInSettings updates order");
         True(descOptedIn.CanReset, "ShowInSettings updates CanReset");
 
         // Fluent opt-out via .HideFromSettings()
         hiddenByDefault.HideFromSettings();
-        False(DspCore.Options.GetAll().Single(d => d.OwnerModGuid == owner && d.Key == "HiddenByDefault").ShowInSettingsPage,
+        False(DspCore.Options.GetAll().Single(d => d.OwnerModGuid == owner && d.Key == "HiddenByDefault").ShowInSettings,
             "HideFromSettings hides option from vanilla settings page");
 
-        // Explicit ForSettingsPage() view opts in all items registered through it
-        var settingsSection = section.ForSettingsPage();
+        // Explicit ShowInSettings() view opts in all items registered through it
+        var settingsSection = section.ShowInSettings();
         settingsSection.BindInt("VisibleInt", 7, "Shown in settings");
-        True(DspCore.Options.GetAll().Single(d => d.OwnerModGuid == owner && d.Key == "VisibleInt").ShowInSettingsPage,
-            "ForSettingsPage sets ShowInSettingsPage=true");
+        True(DspCore.Options.GetAll().Single(d => d.OwnerModGuid == owner && d.Key == "VisibleInt").ShowInSettings,
+            "ShowInSettings sets ShowInSettings=true");
 
-        // Explicit OptionUi { ShowInSettingsPage = true }
-        section.BindBool("ExplicitFlag", false, "Explicitly shown", new OptionUi(DisplayName: "Flag") { ShowInSettingsPage = true });
-        True(DspCore.Options.GetAll().Single(d => d.OwnerModGuid == owner && d.Key == "ExplicitFlag").ShowInSettingsPage,
-            "Explicit OptionUi ShowInSettingsPage=true is preserved");
+        // Explicit OptionUi { ShowInSettings = true }
+        section.BindBool("ExplicitFlag", false, "Explicitly shown", new OptionUi(DisplayName: "Flag") { ShowInSettings = true });
+        True(DspCore.Options.GetAll().Single(d => d.OwnerModGuid == owner && d.Key == "ExplicitFlag").ShowInSettings,
+            "Explicit OptionUi ShowInSettings=true is preserved");
     }
 
     private static void MultiplayerRemoteInventoryAndPendingDeliveries()
@@ -861,7 +857,7 @@ internal static partial class Program
         True(codec.Read(reader) == null && codec.Read(reader) == "", "null is distinct from empty on the wire");
     }
 
-    private static void VeinsPlanetThemesAmmoTypesAndTechHooks()
+    private static void VeinsPlanetThemesAndTechHooks()
     {
         DspCore.Veins.ResetForTests();
         VeinRuntime.ResetForTests();
@@ -870,9 +866,10 @@ internal static partial class Program
 
         // 1. Custom Veins contiguous IDs & LDB.veins expansion
         LDB.veins.dataArray = Enumerable.Range(1, 14).Select(id => new VeinProto { ID = id, Name = "V" + id }).ToArray();
-        int aluminumId = Veins.AddVein("aluminum", "mod.vein", "Aluminum", "Al", 1101, new Color32(140, 155, 170, 255), preferredVeinId: 15);
-        int sulfurId = Veins.AddVein("sulfur", "mod.vein", "Sulfur", "S", 1102, new Color32(240, 220, 60, 255));
-        Equal(15, aluminumId, "preferred vein ID 15 honored");
+        var veins = DspCore.Bind("mod.vein", ModKind.Standard);
+        int aluminumId = veins.CreateVein("aluminum", "Aluminum", 1101, new Color32(140, 155, 170, 255)).Description("Al").Build();
+        int sulfurId = veins.CreateVein("sulfur", "Sulfur", 1102, new Color32(240, 220, 60, 255)).Description("S").Build();
+        Equal(15, aluminumId, "first custom vein follows vanilla");
         Equal(16, sulfurId, "next vein auto-assigned contiguous ID 16");
         Equal(17, Veins.GetVeinTypeCount(), "vein type count expanded to 17");
 
@@ -885,7 +882,7 @@ internal static partial class Program
         // 2. PlanetThemes distribution auto-resizing & rare veins
         var theme1 = new ThemeProto { ID = 1, Name = "Mediterranean", VeinSpot = new int[14], VeinCount = new float[14], VeinOpacity = new float[14] };
         LDB.themes.dataArray = new[] { theme1 };
-        PlanetThemes.ModifyTheme(1, "mod.vein", t =>
+        veins.ModifyPlanetTheme(1, t =>
         {
             t.SetVeinDistribution(aluminumId, spotCount: 3, veinCount: 1.2f, opacity: 0.9f)
              .SetRareVein(sulfurId, spawnChance: 0.5f, minSpots: 1f, maxSpots: 2f, countMultiplier: 1.5f)
@@ -903,19 +900,7 @@ internal static partial class Program
         Equal(0, theme1.RareVeins.Length, "RemoveRareVein removes entry");
         Equal(0, theme1.RareSettings.Length, "RemoveRareVein removes 4-tuple");
 
-        // 3. GameEnums EAmmoType
-        var plasmaItem = new ItemProto { ID = 1699, Name = "LocalPlasma" };
-        LDB.items.dataArray = new[] { plasmaItem };
-        GameEnums.RegisterAmmoType("local-plasma", "mod.ammo", "Local Plasma", new[] { 1699 }, customEnumValue: 7);
-        Reject<InvalidOperationException>(() => GameEnums.RegisterAmmoType("other", "other", "Other", [1700], 7));
-        Reject<InvalidOperationException>(() => GameEnums.RegisterAmmoType("other", "other", "Other", [1699]));
-        Reject<InvalidOperationException>(() => GameEnums.RegisterAmmoType("local-plasma", "other", "Other"));
-        AmmoTypeRuntime.Apply();
-        Equal((EAmmoType)7, plasmaItem.AmmoType, "AmmoTypeRuntime applied custom EAmmoType 7");
-        True(GameEnums.TryGetAmmoTypeForItem(1699, out var ammoDesc), "TryGetAmmoTypeForItem resolves registered ammo type");
-        Equal("local-plasma", ammoDesc.Id, "resolved ammo descriptor matches");
-
-        // 4. TechTree prerequisite override & node refresh hook
+        // 3. TechTree prerequisite override & node refresh hook
         var customTech = new TechProto { ID = 1990, Name = "CustomTech" };
         GameMain.history = new GameHistoryData();
         bool allowUnlock = false;

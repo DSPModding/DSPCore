@@ -216,15 +216,6 @@ public sealed partial class ProtoPhaseContext
     }
 
     /// <summary>
-    /// 在当前阶段注册一个原型对象。
-    /// Registers a proto object in the current phase.
-    /// </summary>
-    public void Register(Type protoType, object proto, ProtoKind kind = ProtoKind.Unknown, string? purpose = null)
-    {
-        registryFacade.Register(protoType, proto, OwnerModGuid, Phase, kind, purpose);
-    }
-
-    /// <summary>
     /// 在当前阶段注册一个物品原型。
     /// Registers an item proto in the current phase.
     /// </summary>
@@ -238,7 +229,7 @@ public sealed partial class ProtoPhaseContext
             throw new ArgumentNullException(nameof(proto));
         }
 
-        RegisterItem((object)proto, purpose);
+        registryFacade.RegisterItem(proto, OwnerModGuid, Phase, purpose);
         return proto;
     }
 
@@ -262,17 +253,6 @@ public sealed partial class ProtoPhaseContext
     }
 
     /// <summary>
-    /// 在当前阶段注册一个物品原型对象。
-    /// Registers an item proto object in the current phase.
-    /// </summary>
-    /// <param name="proto">物品原型对象。Item proto object.</param>
-    /// <param name="purpose">注册目的说明。Registration purpose.</param>
-    public void RegisterItem(object proto, string? purpose = null)
-    {
-        registryFacade.RegisterItem(proto, OwnerModGuid, Phase, purpose);
-    }
-
-    /// <summary>
     /// 在当前阶段注册一个配方原型。
     /// Registers a recipe proto in the current phase.
     /// </summary>
@@ -286,7 +266,7 @@ public sealed partial class ProtoPhaseContext
             throw new ArgumentNullException(nameof(proto));
         }
 
-        RegisterRecipe((object)proto, purpose);
+        registryFacade.RegisterRecipe(proto, OwnerModGuid, Phase, purpose);
         return proto;
     }
 
@@ -310,17 +290,6 @@ public sealed partial class ProtoPhaseContext
     }
 
     /// <summary>
-    /// 在当前阶段注册一个配方原型对象。
-    /// Registers a recipe proto object in the current phase.
-    /// </summary>
-    /// <param name="proto">配方原型对象。Recipe proto object.</param>
-    /// <param name="purpose">注册目的说明。Registration purpose.</param>
-    public void RegisterRecipe(object proto, string? purpose = null)
-    {
-        registryFacade.RegisterRecipe(proto, OwnerModGuid, Phase, purpose);
-    }
-
-    /// <summary>
     /// 在当前阶段注册一个科技原型。
     /// Registers a tech proto in the current phase.
     /// </summary>
@@ -334,7 +303,7 @@ public sealed partial class ProtoPhaseContext
             throw new ArgumentNullException(nameof(proto));
         }
 
-        RegisterTech((object)proto, purpose);
+        registryFacade.RegisterTech(proto, OwnerModGuid, Phase, purpose);
         return proto;
     }
 
@@ -358,17 +327,6 @@ public sealed partial class ProtoPhaseContext
     }
 
     /// <summary>
-    /// 在当前阶段注册一个科技原型对象。
-    /// Registers a tech proto object in the current phase.
-    /// </summary>
-    /// <param name="proto">科技原型对象。Tech proto object.</param>
-    /// <param name="purpose">注册目的说明。Registration purpose.</param>
-    public void RegisterTech(object proto, string? purpose = null)
-    {
-        registryFacade.RegisterTech(proto, OwnerModGuid, Phase, purpose);
-    }
-
-    /// <summary>
     /// 在当前阶段注册一个指引或教程原型。
     /// Registers a guide or tutorial proto in the current phase.
     /// </summary>
@@ -382,7 +340,7 @@ public sealed partial class ProtoPhaseContext
             throw new ArgumentNullException(nameof(proto));
         }
 
-        RegisterTutorial((object)proto, purpose);
+        registryFacade.RegisterTutorial(proto, OwnerModGuid, Phase, purpose);
         return proto;
     }
 
@@ -403,17 +361,6 @@ public sealed partial class ProtoPhaseContext
 
         registryFacade.RegisterTutorial(proto, OwnerModGuid, stableId, Phase, purpose);
         return proto;
-    }
-
-    /// <summary>
-    /// 在当前阶段注册一个指引或教程原型对象。
-    /// Registers a guide or tutorial proto object in the current phase.
-    /// </summary>
-    /// <param name="proto">教程原型对象。Tutorial proto object.</param>
-    /// <param name="purpose">注册目的说明。Registration purpose.</param>
-    public void RegisterTutorial(object proto, string? purpose = null)
-    {
-        registryFacade.RegisterTutorial(proto, OwnerModGuid, Phase, purpose);
     }
 
     /// <summary>
@@ -458,16 +405,7 @@ public sealed partial class ProtoPhaseContext
     {
         var source = FindItem(sourceItemId)
             ?? throw new InvalidOperationException($"Source item {sourceItemId} was not found when cloning '{stableKey}'.");
-        var clone = ItemProtoBuilder.CloneItemFields(source);
-        if (!string.IsNullOrWhiteSpace(nameKey))
-        {
-            clone.Name = nameKey!;
-            clone.name = nameKey!;
-        }
-
-        clone.ID = 0;
-        RegisterItem(clone, ProtoStableId.Of(stableKey, preferredId));
-        return new ItemProtoBuilder(OwnerModGuid, stableKey, clone);
+        return CloneFrom(stableKey, source, nameKey, preferredId, null);
     }
 
     /// <summary>
@@ -489,6 +427,11 @@ public sealed partial class ProtoPhaseContext
     {
         var source = FindItem(sourceItemId)
             ?? throw new InvalidOperationException($"Source building item {sourceItemId} was not found when cloning '{stableKey}'.");
+        return CloneFrom(stableKey, source, nameKey, preferredId, modelIndex);
+    }
+
+    private ItemProtoBuilder CloneFrom(string stableKey, ItemProto source, string? nameKey, int preferredId, int? modelIndex)
+    {
         var clone = ItemProtoBuilder.CloneItemFields(source);
         if (!string.IsNullOrWhiteSpace(nameKey))
         {
@@ -497,7 +440,7 @@ public sealed partial class ProtoPhaseContext
         }
 
         clone.ID = 0;
-        var models = CloneModels(source, stableKey, modelIndex);
+        var models = modelIndex.HasValue ? CloneModels(source, stableKey, modelIndex.Value) : Array.Empty<ModelProto>();
         if (models.Length != 0)
         {
             clone.ModelIndex = models[0].ID;

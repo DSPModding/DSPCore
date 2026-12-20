@@ -10,7 +10,7 @@ namespace DSPCore;
 /// <param name="OwnerModGuid">所属模组 GUID。Owner mod GUID.</param>
 /// <param name="ExportPlanetData">主机导出星球数据。Host-side planet data export.</param>
 /// <param name="ImportPlanetData">客户端导入星球数据。Client-side planet data import.</param>
-public sealed record MultiplayerPlanetDataDescriptor(
+internal sealed record MultiplayerPlanetDataDescriptor(
     string RequestId,
     string OwnerModGuid,
     Func<int, byte[]> ExportPlanetData,

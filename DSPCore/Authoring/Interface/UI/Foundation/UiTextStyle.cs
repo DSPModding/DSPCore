@@ -49,7 +49,7 @@ public enum UiTextMaterialMode
 /// 统一应用 UI 文字材质、语义色板与 HDR 亮度校准的工具。
 /// Helper for consistently applying UI text materials, semantic colors, and HDR brightness calibration.
 /// </summary>
-public static class UiTextStyle
+public static partial class UiPageLayout
 {
     private static readonly Color DefaultBody = new(0xE0 / 255f, 0xE0 / 255f, 0xE0 / 255f, 0xEB / 255f);
     private static readonly Color DefaultTitle = new(0xFD / 255f, 0x96 / 255f, 0x5E / 255f, 0xF2 / 255f);
@@ -131,19 +131,19 @@ public static class UiTextStyle
 
         foreach (Text text in root.GetComponentsInChildren<Text>(true))
         {
-            if (text.color == UiStyle.Orange)
+            if (text.color == Orange)
             {
                 Apply(text, UiTextTone.Title, materialMode);
             }
-            else if (text.color == UiStyle.MutedWhite)
+            else if (text.color == MutedWhite)
             {
                 Apply(text, UiTextTone.Muted, materialMode);
             }
-            else if (text.color == UiStyle.Blue)
+            else if (text.color == Blue)
             {
                 Apply(text, UiTextTone.Accent, materialMode);
             }
-            else if (text.color == UiStyle.White || text.name == "label" || text.name == "button-text")
+            else if (text.color == White || text.name == "label" || text.name == "button-text")
             {
                 Apply(text, UiTextTone.Body, materialMode);
             }

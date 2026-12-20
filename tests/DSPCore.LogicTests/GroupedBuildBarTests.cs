@@ -32,7 +32,7 @@ internal static partial class Program
         var second = LDB.items.Select(1002)!;
         var vanilla = LDB.items.Select(2001)!;
         UIBuildMenu.protos[3, 1] = vanilla;
-        True(BuildBar.BindQuickBar(3, 1, 3, 1131), "fixed slot");
+        True(mod.BindQuickBarWithResult(3, 1, 3, 1131).Applied, "fixed slot");
         True(BuildBar.SetPlayerOverride(3, 1, 4, 0), "explicit empty");
         True(BuildBar.SetPlayerOverride(3, 1, 5, 1132), "player slot");
         var deferred = new ItemProto();

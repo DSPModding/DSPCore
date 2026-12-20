@@ -1,57 +1,35 @@
-# Custom Veins
+# Custom veins
 
-The Veins module lets mod authors register custom vein types (`VeinProto`) declaratively without shipping a custom Preloader or hand-patching planet vein generation loops, Advanced Mining Machine color textures, or the sandbox menu.
+DSPCore allocates vein IDs from the bound mod and local key, expands `LDB.veins` and planet modeling caches, and handles generation loops, planet and star details, miner colors and sandbox brushes. Declare the vein and set its distribution in the target themes. DSPCore handles the vanilla limits and patches.
 
-## What This Module Provides
+## Declaration and distribution
 
-- **No manual vein-limit Transpilers**: DSPCore patches the hardcoded `15` vein-type loop limit across `PlanetAlgorithm` and its subclasses; vanilla `15` behavior is preserved whenever no custom veins are registered.
-- **Planet and star detail vein lists follow custom veins**: DSPCore replaces the hardcoded `15` inside `UIPlanetDetail.OnPlanetDataSet` and `UIStarDetail.OnStarDataSet` with the lock-free runtime limit, so custom veins appear in the detail panel resource lists.
-- **Automatic `LDB.veins` expansion**. `mod.AddVein` allocates a free slot in `15..63` using the bound mod and local key. No manual selection or reservation is needed.
-- **Automatic rock & miner coloring**: Packs each vein's `Color32` into `AnimData.state` and builds `_VeinColorTex` automatically for the Advanced Mining Machine (model `256`) and miner circle (model `59`).
-- **Safe sandbox menu integration**: Clamps vanilla `UISandboxMenu.StaticLoad` to avoid array overflow and automatically fills open `UISandboxMenu.veinProtos` slots for veins with `ShowInSandbox = true`.
-
-Register a local key and look it up with `mod.TryGetVeinId("aluminum", out var id)`. Empty keys and foreign prefixes are rejected. Unqualified lookup returns `false` for ambiguous names. Returned IDs may already be stored in themes, so a fixed claim also fails on a previously allocated dynamic slot. Use `PreferredVeinId` if fallback is acceptable.
-
-## Saves and registration order
-
-DSPCore stores assignments in `DSPCore/StableProtoIds.tsv` under the profile configuration directory. Changing registration order within the same profile reuses existing IDs. Historical rows keep their slots reserved, with room for 49 custom identities. Keep local keys stable and copy this file when moving profiles.
-
-Save snapshots include projected veins. Before loading, DSPCore lists missing identities or changed slots and refuses unsafe loads. Adding a new vein alone leaves existing identities intact. Older saves without vein identities still use raw IDs. Keep the original mods and registration order on the first upgrade.
-
-The main menu reports competing changes to the same vanilla vein with both owners. Starting, continuing or loading a game repeats the warning and blocks entry.
-
-## Recolor a vanilla vein
-
-Call `mod.SetVeinColor(EVeinType.Fractal, new Color32(110, 190, 235, 255));` in `Awake()` or a data phase through `DataFinalFixes`. DSPCore updates the miner texture and the corresponding vanilla material color slot when rebuilding caches. Kimberlite and fractal silicon can have different colors even though they share a model.
-
-Vanilla IDs 1–14 are valid. Repeated calls by one mod use the last tint. Competing owners of a vanilla vein block game entry. A color override leaves products, distribution and IDs intact and works without registering any new veins. For new veins, pass `color` to `AddVein`.
-
-## Quick Start
+Register once the product ID is known in `Awake` or a data phase, by the end of `DataFinalFixes`. The sample uses the aluminum ore item ID as `oreItemId`. See the [complete example](Examples/AluminumVein.md).
 
 ```csharp
 var mod = DspCore.Bind(this, ModKind.Standard);
+int veinId = mod.CreateVein("aluminum", "vein.aluminum.name", oreItemId, new Color32(140, 155, 170, 255))
+    .Description("vein.aluminum.desc")
+    .Icon("Assets/mymod/icons/vein-aluminum")
+    .MiningTime(60)
+    .Model(modelIndex: 1, modelCount: 1)
+    .ShowInSandbox(true)
+    .Build();
 
-int aluminumVeinId = mod.AddVein(
-    id: "aluminum",
-    name: "Aluminum Vein",
-    description: "Surface aluminum vein",
-    miningItemId: aluminumOreItemId,
-    color: new Color32(140, 155, 170, 255),
-    iconPath: "Assets/mymod/icons/vein-aluminum");
-
-mod.ModifyPlanetTheme(1, theme => theme.SetVeinDistribution(aluminumVeinId, spotCount: 2, veinCount: 1.0f, opacity: 1.0f));
-
+mod.ModifyPlanetTheme(1, theme => theme.SetVeinDistribution(veinId, spotCount: 2, veinCount: 1f, opacity: 1f));
 ```
 
-## Boundaries
+- `CreateVein` starts a draft. Supply a nonempty local key without a colon, a name key, a product item ID from 1 to 11999 and a color. `Build()` publishes a snapshot and returns the ID. Building the same key for the same mod replaces the declaration and retains the ID. Draft edits leave earlier snapshots intact. Use the returned ID for both ordinary and rare vein distribution.
+- `Description` and `Icon(path, tag)` default to empty text, path and tag. Virtual icon paths are supported. `MiningTime` takes positive ticks and defaults to 60. `MiningEffect` and `MiningAudio` default to 1 and 122. `Model` takes a contiguous range within 1 through 2047 and defaults to one model starting at 1. `MinerModels` defaults to base 58 and circle 59. `CircleRadius` defaults to 1. `ShowInSandbox(false)` disables automatic placement in open sandbox slots.
+- The last call for each setting wins. `Configure(v => ...)` runs on each projection before proto preload. If the callback throws, changes the ID or supplies an invalid product, duration or model range, DSPCore logs an error and restores the ID and these mining and model fields. Cache rebuilds refresh production masks after vein and theme changes.
+- Rock models 1 and 2 use packed colors. Crystal models keep their vanilla type state. The Advanced Mining Machine and miner circle use the generated `_VeinColorTex`. The preloader also supplies missing `PlanetData.birthResourcePoint2..4` fields.
 
-Use the ID returned by `mod.AddVein(...)` for theme configuration and the local key for later lookups.
+## Queries and saves
 
-- Custom vein IDs use slots `15..63` (vanilla `1..14` remain intact).
-- Re-registering the same `(OwnerModGuid, Id)` replaces the descriptor but keeps the original ID. Later `PreferredVeinId` values are ignored, and a different `FixedVeinId` throws `InvalidOperationException`. If `Configure` changes the ID, DSPCore restores the allocated ID and reports the error.
-- Existing callers can still supply `FixedVeinId` or `PreferredVeinId`. A conflicting fixed claim throws `InvalidOperationException`. Initial allocation uses a fixed ID first, then an available preference, then the first free slot. Saved assignments take precedence over preferences.
-- `Veins.GetActiveVeinTypeCount()` reads the active vein type limit without locking (vanilla `15` when no custom vein is registered), safe for per-frame and UI hot paths; `Veins.GetVeinTypeCount()` matches the registry snapshot.
-- Registration and lookup trim owner and key fragments; blank keys, missing local keys, and foreign owner prefixes are rejected, and qualified lookups never resolve across owners. Unqualified short keys return `false` when multiple mods share the local key.
-- Vanilla veins retain their `AnimData.state` type and highlighting by default. Custom veins with model indices 1 or 2 can use packed colors. Crystal models retain their type state. Planet and star details skip empty slots when reading `MiningItem`.
-- Derived cache rebuilds recompute the production mask after vein and theme modifiers run, so new vein products receive the mining production bit.
-- `DSPCore.Preloader` idempotently ensures `PlanetData.birthResourcePoint2..4` exist for overhaul mods customizing starting-planet resource points.
+Use `mod.TryGetVeinId("aluminum", out var id)` locally and `Veins.TryGetVeinId("other.mod:aluminum", out var id)` across mods. Global lookup of an ambiguous short key returns `false` and ID zero. `Veins.GetAll()` returns a snapshot sorted by ID. `Veins.GetVeinTypeCount()` reads the enumeration bound without locking. It defaults to 15 and follows the highest registered ID plus one until the first custom projection, then follows the active bound. IDs can have gaps.
+
+The profile configuration file `DSPCore/StableProtoIds.tsv` reserves historical assignments so changing registration order reuses existing IDs. Vanilla uses 1 through 14. Registration fails once all 49 custom slots from 15 through 63 are taken. Keep local keys stable and copy the file when moving profiles. Saves record projected veins. DSPCore reports missing or moved identities and blocks unsafe loads. Adding a new vein alone preserves existing identities. Older saves without vein identities use raw IDs, so keep the original mods and registration order on the first upgrade.
+
+## Recolor a vanilla vein
+
+Call `mod.SetVeinColor(EVeinType.Fractal, new Color32(110, 190, 235, 255))` during the same registration window. This only changes the tint for a vanilla ID from 1 to 14, preserving products and distribution. Kimberlite and fractal silicon can have separate colors even though they share a model. Repeated calls by one mod use the last tint. Competing owners of a vanilla vein trigger a warning naming both mods and block starting, continuing or loading a game.

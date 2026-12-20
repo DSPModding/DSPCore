@@ -17,7 +17,8 @@ internal static partial class Program
 
     private static void OptionChangedSubscribersIsolated()
     {
-        var section = Options.Page("interactions", "mod.interactions", "Interactions").Section("general");
+        var mod = new ModContext("mod.interactions", ModKind.Standard, "", typeof(Program).Assembly, null);
+        var section = mod.OptionsPage("Interactions", pageId: "interactions").Section("general");
         var flag = section.BindBool("Flag", false, "Flag description");
         int calls = 0;
         flag.Changed += _ => throw new InvalidOperationException("subscriber failure");
@@ -30,11 +31,19 @@ internal static partial class Program
         flag.Value = false;
         False(flag.Value, "option value updates back");
         Equal(2, calls, "each change reaches later subscribers");
+
+        int fluentCalls = 0;
+        var fluent = section.BindInt("Fluent", 1, "Fluent description");
+        var subscribed = fluent.OnChanged(value => fluentCalls += value);
+        True(ReferenceEquals(fluent, subscribed), "OnChanged returns the same handle for fluent chaining");
+        fluent.Value = 4;
+        Equal(4, fluentCalls, "OnChanged subscribes a value callback");
     }
 
     private static void OptionNonFiniteWritesRejected()
     {
-        var section = Options.Page("numbers", "mod.interactions", "Numbers").Section("numbers");
+        var mod = new ModContext("mod.interactions", ModKind.Standard, "", typeof(Program).Assembly, null);
+        var section = mod.OptionsPage("Numbers", pageId: "numbers").Section("numbers");
         var ratio = section.BindFloat("Ratio", 0.5f, "Ratio description");
         var wide = section.BindDouble("Wide", 1.25d, "Wide description");
         int changes = 0;
@@ -69,7 +78,8 @@ internal static partial class Program
 
     private static void OptionPresentationNotifications()
     {
-        var section = Options.Page("presentation", "mod.interactions", "Presentation").Section("presentation");
+        var mod = new ModContext("mod.interactions", ModKind.Standard, "", typeof(Program).Assembly, null);
+        var section = mod.OptionsPage("Presentation", pageId: "presentation").Section("presentation");
         var toggle = section.BindBool("Toggle", false, "Toggle description");
         int events = 0;
         Action<string, string, string> listener = (owner, sectionName, key) =>
@@ -79,12 +89,12 @@ internal static partial class Program
         OptionRuntime.PresentationChanged += listener;
         try
         {
-            toggle.DisplayName = "Shown";
-            toggle.Tooltip = "Tip";
-            toggle.EnabledWhen = () => true;
-            toggle.VisibleWhen = () => true;
-            toggle.ReadOnlyWhen = () => false;
-            True(events >= 5, "metadata setters notify presentation listeners");
+            toggle.DisplayName("Shown");
+            toggle.Tooltip("Tip");
+            toggle.EnabledWhen(() => true);
+            toggle.VisibleWhen(() => true);
+            toggle.ReadOnlyWhen(() => false);
+            True(events >= 5, "fluent metadata methods notify presentation listeners");
             int beforeValue = events;
             toggle.Value = true;
             True(events > beforeValue, "value changes notify presentation listeners");
@@ -101,7 +111,7 @@ internal static partial class Program
         OptionRuntime.PresentationChanged += counted;
         try
         {
-            toggle.Tooltip = "Tip 2";
+            toggle.Tooltip("Tip 2");
             Equal(1, isolatedCalls, "presentation listener failures are isolated");
         }
         finally
@@ -119,8 +129,8 @@ internal static partial class Program
         Localization.CurrentLanguageLCID = Localization.LCID_ENUS;
 
         var configFile = new BepInEx.Configuration.ConfigFile();
-        Options.UseConfigFile("mod.cfg", "cfg", configFile);
-        var section = Options.Page("cfg", "mod.cfg", "Config").Section("cfg");
+        var mod = new ModContext("mod.cfg", ModKind.Standard, "", typeof(Program).Assembly, configFile);
+        var section = mod.OptionsSection("cfg", "Config", pageId: "cfg");
         section.BindBool("TranslatedFlag", true, "desc.translated", new OptionUi { Tooltip = "tip.short" });
         section.BindBool("RawFlag", true, "raw.description", new OptionUi { Tooltip = "tip.long" });
         section.BindBool("NoTipFlag", true, "raw.description");

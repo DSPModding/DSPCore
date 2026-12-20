@@ -11,7 +11,7 @@ namespace DSPCore;
 /// <param name="Relays">主机转发声明。Host relay declarations.</param>
 /// <param name="PlanetDataRequests">星球数据请求声明。Planet data request declarations.</param>
 /// <param name="ClientSaveInitializers">客户端缺失存档初始化声明。Client missing-save initializer declarations.</param>
-public sealed record MultiplayerBridgeSnapshot(
+internal sealed record MultiplayerBridgeSnapshot(
     bool IsNebulaAvailable,
     IReadOnlyCollection<MultiplayerPacketDescriptor> Packets,
     IReadOnlyCollection<MultiplayerRelayDescriptor> Relays,

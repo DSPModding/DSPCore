@@ -13,3 +13,5 @@
 
 - 不要在未判断 `TryInvoke` 返回值的情况下假设目标模组一定已安装。
 - 在窗口或组件销毁时记得 `Dispose()` 由 `Subscribe` 返回的句柄，避免悬挂订阅。
+
+The provider uses `mod.InteropId` to qualify local command and topic names. The consumer uses the provider’s full IDs. Keep the handle returned by `mod.Subscribe` and dispose it in `OnDestroy`. A failed `TryInvoke` means the caller cannot rely on the command result.

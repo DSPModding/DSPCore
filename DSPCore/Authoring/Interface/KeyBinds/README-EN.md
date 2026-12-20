@@ -2,7 +2,7 @@
 
 Register translations before passing the key as `displayName`. The control page uses all registered languages. Plain text remains the fallback for Chinese and English.
 
-The KeyBinds block lets a mod declare a default key binding, trigger timing, and callback. DSPCore polls the binding at runtime and invokes your logic. Ordinary bindings use `mod.KeyBind(id, displayName, defaultKey, callback, ...)`; use `KeyBindDescriptor` when code needs to pass full descriptor objects around.
+The KeyBinds block lets a mod declare a default key binding, trigger timing, and callback. DSPCore polls the binding at runtime and invokes your logic. Ordinary bindings use `mod.KeyBind(id, displayName, defaultKey, callback, ...)`. Read the current declarations with `KeyBinds.GetAll()`.
 
 ## What This Block Gives You
 
@@ -27,11 +27,11 @@ mod.KeyBind(
     conflictGroup: 100);
 ```
 
-`DefaultKey` uses Unity `KeyCode` names and may include simple `Ctrl`, `Alt`, or `Shift` modifiers. `Action` can be `Press`, `Hold`, or `Release`. `ConflictGroup` is written to the vanilla `BuiltinKey.conflictGroup`, so conflict checking belongs to the vanilla key-binding page. `displayPageId` remains as an old source-compatibility parameter and no longer controls player UI placement. Use `KeyBinds.Register(new KeyBindDescriptor(...))` when code needs to construct or cache the full declaration first.
+`DefaultKey` uses Unity `KeyCode` names and may include simple `Ctrl`, `Alt`, or `Shift` modifiers. `Action` can be `Press`, `Hold`, or `Release`. `ConflictGroup` is written to the vanilla `BuiltinKey.conflictGroup`, so conflict checking belongs to the vanilla key-binding page.
 
 ## What DSPCore Does After The Call
 
-- Registration stores descriptors by `OwnerModGuid` + `Id`; for the same mod and `Id`, a later registration replaces the earlier one, while different mods with the same `Id` are kept separate. A null descriptor, blank `Id`, or blank owner GUID throws an argument exception at the registry entry without changing the version or snapshot.
+- Registration stores descriptors by `OwnerModGuid` + `Id`; for the same mod and `Id`, a later registration replaces the earlier one, while different mods with the same `Id` are kept separate. A blank `id` or null `callback` throws an argument exception and leaves existing registrations intact.
 - When `CanOverride=true`, DSPCore appends a `BuiltinKey` to the vanilla key list and expands `GameOption.overrideKeys` / `VFInput.override_keys`.
 - The vanilla key-binding page creates the matching `UIKeyEntry`. Player overrides are saved to `BepInEx/config/DSPCore/keybinds.dat`, outside the vanilla options.xml 256-key export area.
 - Each update, DSPCore prefers the player override from the vanilla override array; missing overrides fall back to `DefaultKey`.
@@ -45,7 +45,6 @@ mod.KeyBind(
 ## What This Block Does Not Own
 
 - `ConflictGroup` is handled by the vanilla UI; DSPCore does not automatically rebind keys, disable callbacks, or choose mod priority.
-- `displayPageId` no longer affects player UI; key bindings are displayed on the vanilla key-binding page.
 - Keep callbacks small. Expensive scans or complex state machines should be handled by your mod's later update flow.
 - Invalid player config logs one warning and falls back to the default key; if the default key is invalid too, the binding is skipped.
 

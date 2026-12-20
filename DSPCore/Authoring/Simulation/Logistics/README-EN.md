@@ -2,7 +2,7 @@
 
 This capability lets mods adjust sail speed and warp speed per logistics ship during the station ship tick and compose a multiplier onto the trip energy cost.
 
-See the [ship example](Examples/LogisticsTuningExample.cs) for registration and disposal. `ModContext.RegisterLogisticsShipModifier` supplies the current mod GUID. Callbacks can run on simulation workers. Avoid allocations, UI calls and registry mutations. `ShipIndex` indexes the station's current `workShipDatas` array and may change as ships return.
+See the [ship example](Examples/LogisticsTuningExample.cs) for registration and disposal. `mod.RegisterLogisticsShipModifier(...)` and `mod.RegisterLogisticsTripEnergyModifier(...)` register speed and energy callbacks for the bound mod. Callbacks can run on simulation workers. Avoid allocations, UI calls and registry mutations. `ShipIndex` indexes the station's current `workShipDatas` array and may change as ships return.
 
 ## When to use
 
@@ -12,7 +12,7 @@ Enable predicates run outside the registry lock. Registrations, replacements and
 
 ## Key parameters
 
-- `id`: the same owner and ID overwrites the old entry, and disposing the handle removes the current entry.
+- `id`: registering the same ID again replaces this mod’s entry. Disposing the previous handle leaves its replacement active.
 - `priority`: higher values run first; equal priorities order by `ownerModGuid` then `id`.
 - `clampBoundaryOvershoot`: when enabled, per-tick displacement is limited to the remaining boundary distance before integration so high speed cannot cross the destination boundary.
 - `isEnabled`: evaluated on register, removal, or `Logistics.Refresh()`; modifiers returning false are excluded from the effective order.

@@ -1,60 +1,30 @@
+using System;
 using DSPCore;
 
 namespace ExampleMod;
 
-// 本文件是文档示例，不参与 DSPCore 编译。
-// This file is a documentation example and is excluded from DSPCore compilation.
-//
-// 用途：
-// - Lifecycle.OnStarted 在 DSPCore runtime bridge 装配后触发。
-// - Lifecycle.OnUpdate 跟随 DSPCore 插件每帧更新。
-// - Lifecycle.OnDestroyed 用于清理挂到 DSPCore 生命周期上的临时状态。
-// - Lifecycle 的存档链路事件用于刷新非持久缓存，不替代 Saves 持久化。
-//
-// Usage:
-// - Use this for framework-level setup and cleanup.
-// - Use game-specific authoring capabilities for save, proto, planet, factory, or UI lifecycle.
-public static class LifecycleExample
+// 窗口打开时创建，关闭时释放。Create on window open and dispose on close.
+internal sealed class LifecycleExample : IDisposable
 {
-    private static bool started;
-    private static bool loading;
+    private readonly IDisposable[] subscriptions;
+    private bool loading;
 
-    public static void Register()
+    internal LifecycleExample(Action update, Action rebuild)
     {
-        Lifecycle.OnStarted(() => started = true);
-        Lifecycle.OnUpdate(UpdateIfStarted);
-        Lifecycle.OnDestroyed(() => started = false);
-        Lifecycle.OnNewGame(ClearTransientCache);
-        Lifecycle.OnBeforeSave(FlushTransientCache);
-        Lifecycle.OnBeforeLoad(_ => { loading = true; ClearTransientCache(); });
-        Lifecycle.OnAfterLoad(RebuildTransientCache);
-        Lifecycle.OnLoadFinished(_ => loading = false);
-        Lifecycle.OnSaveDeleted(RemoveExternalIndexForSave);
-    }
-
-    private static void UpdateIfStarted()
-    {
-        if (!started || loading)
+        subscriptions = new[]
         {
-            return;
-        }
-
-        // Keep per-frame work small. Use specific DSPCore capabilities for game object lifecycles.
+            Lifecycle.OnBeforeLoad(_ => loading = true),
+            Lifecycle.OnAfterLoad(rebuild),
+            Lifecycle.OnLoadFinished(_ => loading = false),
+            Lifecycle.OnUpdate(() =>
+            {
+                if (!loading) update();
+            })
+        };
     }
 
-    private static void ClearTransientCache()
+    public void Dispose()
     {
-    }
-
-    private static void FlushTransientCache(string saveName)
-    {
-    }
-
-    private static void RebuildTransientCache()
-    {
-    }
-
-    private static void RemoveExternalIndexForSave(string saveName)
-    {
+        foreach (var subscription in subscriptions) subscription.Dispose();
     }
 }

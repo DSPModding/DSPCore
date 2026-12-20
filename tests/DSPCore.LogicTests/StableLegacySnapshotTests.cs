@@ -75,8 +75,8 @@ internal static partial class Program
         ProtoIdRemapPlanner.Start();
         try
         {
-            Saves.ActivateLegacyProtoIds("mod.a", "v1");
-            Saves.ActivateLegacyProtoIds("mod.b", "v1");
+            DspCore.Bind("mod.a", ModKind.Standard).ActivateLegacyProtoIds("v1");
+            DspCore.Bind("mod.b", ModKind.Standard).ActivateLegacyProtoIds("v1");
             var map = ProtoIdRemapPlanner.Finish(null)!;
             Equal(9100, map.MapItem(8061), "mod.a legacy id remapped");
             Equal(9200, map.MapItem(8062), "mod.b legacy id remapped");

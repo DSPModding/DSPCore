@@ -15,7 +15,7 @@ public abstract class CoreFactoryComponent
     /// <param name="componentId">组件 ID。Component ID.</param>
     /// <param name="factory">星球工厂。Planet factory.</param>
     /// <param name="entityId">实体 ID。Entity ID.</param>
-    public void InitializeContext(string componentId, PlanetFactory factory, int entityId)
+    internal void InitializeContext(string componentId, PlanetFactory factory, int entityId)
     {
         ComponentId = componentId;
         Factory = factory;

@@ -19,8 +19,8 @@ internal static partial class Program
         EntityLifecycleRuntime.Initialize();
         PlanetLifecycleRuntime.Initialize();
         GalaxyLifecycleRuntime.Initialize();
-        PlanetSystems.Register<ReleasableSystem>("planet", "owner");
-        GalaxySystems.RegisterGalaxy<TestGalaxySystem>("galaxy", "owner");
+        DspCore.Bind("owner", ModKind.Standard).PlanetSystem<ReleasableSystem>("planet");
+        DspCore.Bind("owner", ModKind.Standard).GalaxySystem<TestGalaxySystem>("galaxy");
         SaveRuntime.OnPreLoad("no-sidecar");
         SaveRuntime.OnPostLoad();
         True(PlanetSystems.TryGet<ReleasableSystem>(factory, "planet", out var system), "missing sidecar initializes loaded planets");
@@ -38,7 +38,7 @@ internal static partial class Program
             writer.Write(sizeof(int));
             writer.Write(74);
         }
-        Components.Register<CounterComponent>("saved", "owner", itemId: 102);
+        DspCore.Bind("owner", ModKind.Standard).Component<CounterComponent>("saved", itemId: 102);
         bytes.Position = 0;
         using (var reader = new BinaryReader(bytes, Encoding.UTF8, true)) entities.Import(reader);
         False(Components.TryGet<CounterComponent>(factory, 2, out _), "wrong item never receives pending state");
@@ -52,16 +52,16 @@ internal static partial class Program
         using (var reader = new BinaryReader(bytes)) entities.Import(reader);
         EntityLifecycleRuntime.RemoveComponents(factory, 2);
         factory.entityPool[2].protoId = 102;
-        Components.Register<TestComponent>("throws", "other", itemId: 102, predicate: _ => throw new InvalidOperationException("predicate"));
-        Components.Register<SecondaryTestEntityComponent>("next", "owner", itemId: 102);
+        DspCore.Bind("other", ModKind.Standard).Component<TestComponent>("throws", itemId: 102, predicate: _ => throw new InvalidOperationException("predicate"));
+        DspCore.Bind("owner", ModKind.Standard).Component<SecondaryTestEntityComponent>("next", itemId: 102);
         EntityLifecycleRuntime.AttachComponents(factory, 2, desc, 0);
         True(Components.TryGet<CounterComponent>(factory, 2, out component), "recycled id can attach");
         Equal(0, component.Value, "recycled id has no stale data");
         True(Components.TryGet<SecondaryTestEntityComponent>(factory, 2, out _), "throwing predicate isolated");
         Equal(1, DspCore.Errors.Reports.Count, "predicate reported once");
 
-        Components.Register<CleanupProbe>("first", "one", itemId: 103);
-        Components.Register<CleanupPeer>("second", "two", itemId: 103);
+        DspCore.Bind("one", ModKind.Standard).Component<CleanupProbe>("first", itemId: 103);
+        DspCore.Bind("two", ModKind.Standard).Component<CleanupPeer>("second", itemId: 103);
         var other = CreateFactory(32, 2, 103, 501);
         EntityLifecycleRuntime.AttachComponents(other, 2, desc, 0);
         True(Components.TryGet<CleanupProbe>(other, 2, out var first), "first mod attached");
@@ -262,8 +262,8 @@ internal static partial class Program
     private static void SharedContentDeclarations()
     {
         LDB.models.dataArray = new[] { new ModelProto { ID = 1, prefabDesc = new PrefabDesc { modelIndex = 1 } } };
-        Models.CloneModel(1, 2, "owner", configurePrefab: prefab => prefab.customValue = 25);
-        Models.CloneModel(2, 3, "owner");
+        DspCore.Models.Register(new ModelDescriptor("owner", 1, 2, configurePrefab: prefab => prefab.customValue = 25));
+        DspCore.Models.Register(new ModelDescriptor("owner", 2, 3));
         ModelRuntime.Apply();
         Equal(25, LDB.models.modelArray[3].prefabDesc!.customValue, "second clone sees earlier clone configuration");
         Equal(3, LDB.models.modelArray[3].prefabDesc!.modelIndex, "chained prefab has its own ID");
@@ -282,7 +282,7 @@ internal static partial class Program
             Equal(GameEnums.CustomRecipeTypeValue, (int)recipe.Type, "recipe uses numeric preloader slot");
             False(RecipeTypeRuntime.CanAssemblerUseRecipe(1, recipe.ID, factory), "machine restriction applies to both recipes");
         }
-        GameEnums.RegisterRecipeType("forge", "owner", "Replacement", new[] { 32 }, new[] { 2303 });
+        DspCore.Bind("owner", ModKind.Standard).RegisterRecipeType("forge", "Replacement", new[] { 32 }, new[] { 2303 });
         Equal(1, GameEnums.GetRecipeTypes().Single().RecipeIds!.Count, "direct declaration replaces whole type");
         Equal(2, types.Single().RecipeIds!.Count, "previous declaration snapshot preserved");
     }
@@ -314,7 +314,7 @@ internal static partial class Program
         OptionRuntime.BindForTests();
         Cargo.incTableMilli = Array.Empty<double>();
         ProliferatorRuntime.Initialize();
-        Proliferators.Register("bonus", "owner", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.AddBonus, .1, 1);
+        DspCore.Proliferators.Register("bonus", "owner", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.AddBonus, .1, 1);
         Proliferators.Refresh();
         Equal(125, Cargo.incTable[1], "incomplete baseline does not change any table");
         Cargo.Reset();

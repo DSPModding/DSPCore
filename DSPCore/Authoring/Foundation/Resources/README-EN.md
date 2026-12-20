@@ -1,6 +1,6 @@
 # Resources
 
-Use `mod.Text(language, translations)` or `pack.Text(language, translations)` for one file per language. Both skip blank keys, blank translations and unknown language codes and return the number of registered entries.
+Use `mod.Resources.Text(language, translations)` or `pack.Text(language, translations)` for one file per language. Both skip blank keys, blank translations and unknown language codes and return the number of registered entries.
 
 For translations grouped by key, use `mod.Resources.RegisterTranslations(key, translations)` for one key or `mod.Resources.RegisterTranslations(table)` for the whole table. `mod.Resources.RegisterTranslations(table)` counts keys with at least one valid translation. The mod reads its own files as shown in the [JSON example](Examples/JsonLocalization.md).
 
@@ -34,12 +34,12 @@ pack.ItemIcon("example-machine-icon", "icons/example-machine.png", itemId: 9554)
 
 ## Virtual Icon Paths
 
-Mount icons through `ModResourcePack` or `ModContext` in your plugin's `Awake`. Each source has its own prefix and uses the same path format as Unity `Resources.Load`.
+Mount icons through `mod.Resources` or a child resource pack in your plugin's `Awake`. Each source has its own prefix and uses the same path format as Unity `Resources.Load`.
 
 ```csharp
-mod.MountResourceAssembly("Example.Icons.dll", "Example.Icons.", "Assets/example/dll/");
-mod.MountAssetBundle("example-icons", "Assets/example/bundle/", "assets/icons/");
-mod.MountIconDirectory("icons", "Assets/example/png/");
+mod.Resources.MountResourceAssembly("Example.Icons.dll", "Example.Icons.", "Assets/example/dll/");
+mod.Resources.MountAssetBundle("example-icons", "Assets/example/bundle/", "assets/icons/");
+mod.Resources.MountIconDirectory("icons", "Assets/example/png/");
 ```
 
 | Source | Example virtual path |
@@ -108,12 +108,12 @@ Use `mod.ResourcePack("icons")` for a subdirectory of the bound root. It inherit
 mod.ResourcePack("icons").Root("example-icons", "icons");
 ```
 
-Use `pack.TryResolvePath(keyword, relativePath, out path)` to select a registered root for this mod. `pack.TryResolveExistingFile`, `pack.TryOpenRead` and `pack.TryReadBytes` accept an optional keyword. Dispose the stream after reading. Use `DspCore.Resources.TryResolvePath` to look up an external root by ID. A resource root id can only be replaced by its owning mod; registering the same id from another mod throws `InvalidOperationException` without changing the existing root. `TryGetResource(...)`, `TryResolvePath(...)`, and `TryResolveBundlePath(...)` return `false` for a null or blank id.
+Use `pack.TryResolvePath(keyword, relativePath, out path)` to select a registered root for this mod. `pack.TryResolveExistingFile`, `pack.TryOpenRead` and `pack.TryReadBytes` accept an optional keyword. Dispose the stream after reading. A resource root id can only be replaced by its owning mod; registering the same id from another mod throws `InvalidOperationException` without changing the existing root.
 
 ## Capability: Register Independent Localization Entries
 
 ```csharp
-mod.Text(
+mod.Resources.Text(
     key: "ExampleMachines",
     language: "zhCN",
     value: "示例机器");
@@ -124,7 +124,7 @@ Language codes include `zh-CN`, `en-US`, `fr-FR`, `de-DE`, `es-ES`, `ja-JP`, `ko
 ## Capability: Query Registered Text Immediately
 
 ```csharp
-mod.Text("ExampleMachines", "zhCN", "示例机器");
+mod.Resources.Text("ExampleMachines", "zhCN", "示例机器");
 
 var zh = ModResources.Translate("ExampleMachines", language: "zhCN");
 var current = ModResources.Translate("ExampleMachines", fallback: "Example Machines");
@@ -196,9 +196,9 @@ File names accept the same language codes as the registration methods. DSPCore r
 - `ItemIcon` typed helpers only register icon descriptors and target bindings; they do not create target protos.
 - It does not automatically resolve same-key conflicts between mods. Inside the author-entry layer, the last value written for the same key and language still wins, but player locale files always have priority.
 - It does not validate resource paths at registration time; consuming capabilities or systems must handle load failures, and `TryOpenRead(...)` / `TryReadBytes(...)` report success through their return value.
-- It does not actively load resource DLLs; `Pack(..., assembly: ...)` only records the default assembly, and resource DLLs must already be loaded into the current AppDomain.
+- It does not actively load resource DLLs; `mod.ResourcePack(..., assembly: ...)` only records the default assembly, and resource DLLs must already be loaded into the current AppDomain.
 - It does not hot-reload player locale files. Restart the game after editing translation files.
-- `AssetBundle` instances mounted via `MountAssetBundle(...)` are exposed directly on the returned `VirtualIconMount.Bundle` and can be retrieved later with `ModResources.TryGetAssetBundle(nameOrPath, out bundle)` or `mod.TryGetAssetBundle(...)` by file name, full path, bundle name, or virtual prefix, avoiding duplicate `AssetBundle.LoadFromFile` calls or scanning `AssetBundle.GetAllLoadedAssetBundles()`. Bare file-name and bundle-name aliases stay with the first owner instead of being silently overwritten by another mod, and names containing invalid path characters return `false`.
+- `AssetBundle` instances mounted via `MountAssetBundle(...)` are exposed directly on the returned `VirtualIconMount.Bundle` and can be retrieved later with `ModResources.TryGetAssetBundle(nameOrPath, out bundle)` or `mod.Resources.TryGetAssetBundle(...)` by file name, full path, bundle name, or virtual prefix, avoiding duplicate `AssetBundle.LoadFromFile` calls or scanning `AssetBundle.GetAllLoadedAssetBundles()`. Bare file-name and bundle-name aliases stay with the first owner instead of being silently overwritten by another mod, and names containing invalid path characters return `false`.
 - It does not decide gameplay selection timing, track groups, or bar alignment; `AudioBank` only provides embedded audio loading, AudioSource lifetime, crossfades, and vanilla BGM restoration.
 
 ## Examples

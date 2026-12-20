@@ -19,8 +19,6 @@ public static class KeyBindRegistrationExample
 {
     public static void Register(ModContext mod)
     {
-        var page = mod.OptionsPage("Example Settings", pageId: "settings");
-
         mod.KeyBind(
             // 使用稳定的本地 ID。Use a stable local ID.
             id: "toggle-panel",
@@ -32,8 +30,7 @@ public static class KeyBindRegistrationExample
             callback: ToggleExamplePanel,
             action: CoreKeyAction.Press,
             conflictGroup: 2,
-            canOverride: true,
-            displayPageId: page.PageId);
+            canOverride: true);
     }
 
     private static void ToggleExamplePanel()

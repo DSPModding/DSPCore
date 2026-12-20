@@ -166,7 +166,7 @@ internal static partial class Program
         True(mixedKinds.Any(conflict => conflict.ProtoKind == ProtoKind.Recipe && conflict.FieldName == "GridIndex"), "recipe grid conflict");
 
         ResetVanillaMutationScenario();
-        Diagnostics.DeclareDomainCompatibleWith("MOD.B", ExclusiveDomains.TechTreeOverhaul, "mod.a");
+        DspCore.Diagnostics.DeclareDomainCompatibleWith("MOD.B", ExclusiveDomains.TechTreeOverhaul, "mod.a");
         DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.FindItem(1001)!.StackSize++);
         DspCore.ProtoRegistration.DataUpdates("mod.b", data => data.FindItem(1001)!.StackSize++);
         DspCore.ProtoRegistration.DataFinalFixes("mod.c", data => data.FindItem(1001)!.StackSize++, after: ["mod.a", "mod.b"]);

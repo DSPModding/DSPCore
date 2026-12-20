@@ -9,4 +9,4 @@ namespace DSPCore;
 /// <param name="SystemId">系统稳定 ID。Stable system ID.</param>
 /// <param name="OwnerModGuid">所属模组 GUID。Owner mod GUID.</param>
 /// <param name="Factory">系统工厂。System factory.</param>
-public sealed record StarSystemDescriptor(string SystemId, string OwnerModGuid, Func<StarData, CoreStarSystem> Factory);
+internal sealed record StarSystemDescriptor(string SystemId, string OwnerModGuid, Func<StarData, CoreStarSystem> Factory);

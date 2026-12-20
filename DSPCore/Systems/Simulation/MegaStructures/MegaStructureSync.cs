@@ -35,18 +35,27 @@ internal sealed class MegaStructureSync : IOptionalSaveHandler
 
     internal static void Initialize()
     {
-        if (Multiplayer.TryGetPacket(State, out _)) return;
-        Saves.Register(Id, new MegaStructureSync());
-        Multiplayer.RegisterModSync(Id, "1", WriteTable, Join);
-        Multiplayer.RegisterHostRelay(Relay, Id, (bytes, context) =>
+        var network = DspCore.Multiplayer;
+        if (network.TryGetPacket(State, out _)) return;
+        DspCore.Saves.Register(Id, new MegaStructureSync());
+        network.RegisterModSync(new ModSyncDescriptor(Id, "1", WriteTable, Join));
+        network.RegisterRelay(new MultiplayerRelayDescriptor(Relay, Id,
+            bytes => OnRequest(bytes, MultiplayerPacketContext.Local), OnRequest));
+        network.RegisterPacket(new MultiplayerPacketDescriptor(State, Id,
+            bytes => OnState(bytes, MultiplayerPacketContext.Local), OnState));
+        network.RegisterPlanetData(new MultiplayerPlanetDataDescriptor(Id + ".receivers", Id, ExportReceivers, ImportReceivers)
+            { AutoSyncOnPlanetLoad = true });
+
+        static void OnRequest(byte[] bytes, MultiplayerPacketContext context)
         {
             if (Multiplayer.IsHost && !context.IsLocalEcho) HandleHostRequest(bytes, context.SenderPlayerId);
-        });
-        Multiplayer.RegisterPacket(State, Id, (bytes, context) =>
+        }
+
+        static void OnState(byte[] bytes, MultiplayerPacketContext context)
         {
             if (Multiplayer.IsClient && context != null && context.SenderIsHost && !context.IsLocalEcho) Receive(bytes, true);
-        });
-        Multiplayer.RegisterPlanetData(Id + ".receivers", Id, ExportReceivers, ImportReceivers, autoSyncOnPlanetLoad: true);
+        }
+
         Multiplayer.OnSessionChanged(session =>
         {
             if (!session.IsActive || session.IsHost)
@@ -69,7 +78,7 @@ internal sealed class MegaStructureSync : IOptionalSaveHandler
                 ResetSnapshotState(ready);
             }
         });
-        Blueprints.Register(new BuildingParameterDescriptor(Id, Id, Copy,
+        DspCore.Blueprints.Register(new BuildingParameterDescriptor(Id, Id, Copy,
             (f, e, b) => Paste(f, e, b.Data),
             (f, e, b) => e < 0 || b.Data.Length == 3 && MegaStructureRuntime.ValidDestination(f, e, b.Data[0]),
             (f, e, b) => Paste(f, e, b.Data))

@@ -58,7 +58,7 @@ internal static class LocalizationRuntime
         DspCore.Resources.RegisterLocalization(new LocalizationEntry(FallbackOptionTipKey, "zh-CN", "当前游戏语言永远最优先；缺翻时按此顺序依次回退，遇到「原始 Key」时立即停止。", DSPCorePlugin.PluginGuid));
         DspCore.Resources.RegisterLocalization(new LocalizationEntry(FallbackOptionTipKey, "en-US", "Current game language is always first. Missing keys follow this order and stop immediately at Raw Key.", DSPCorePlugin.PluginGuid));
 
-        var entry = Options.Page("dspcore.settings", DSPCorePlugin.PluginGuid, "DSPCore", -1000)
+        var entry = Options.CorePage()
             .Section(FallbackOptionSection)
             .BindString(
                 FallbackOptionKey,
@@ -67,7 +67,7 @@ internal static class LocalizationRuntime
                 new OptionUi(DisplayName: FallbackOptionTitleKey)
                 {
                     Tooltip = FallbackOptionTipKey,
-                    ShowInSettingsPage = true,
+                    ShowInSettings = true,
                     ApplyImmediately = true,
                     CanReset = true
                 });

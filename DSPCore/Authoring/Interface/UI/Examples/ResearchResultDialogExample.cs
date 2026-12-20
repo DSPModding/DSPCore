@@ -25,7 +25,7 @@ public static class ResearchResultDialogExample
     /// </summary>
     public static void ShowUnlockNotice(ItemProto unlockedItem)
     {
-        UiResearchResultDialog.Show(
+        Ui.ShowResearchResult(
             heading: "ExampleMod.UnlockHeading".Translate(),
             conclusion: "ExampleMod.UnlockConclusion".Translate(),
             items: [unlockedItem],
@@ -38,7 +38,7 @@ public static class ResearchResultDialogExample
     /// </summary>
     public static void ShowRankBadge(string rankTitle, Sprite badge)
     {
-        UiResearchResultDialog.ShowSprite(
+        Ui.ShowResearchSprite(
             windowTitle: rankTitle,
             sprite: badge,
             conclusion: "ExampleMod.RankConclusion".Translate());

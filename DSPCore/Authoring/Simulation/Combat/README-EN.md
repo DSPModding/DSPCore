@@ -1,6 +1,6 @@
 # Combat hooks
 
-Use `mod.RegisterCombatHooks(beforeZeroHp: Record)` to observe vanilla combat. DSPCore installs shared patches on the first nonempty registration. Registration and removal trim the GUID. An empty group removes that mod’s previous callbacks without installing patches. See the [counter example](Examples/CombatEvents.md).
+Use `mod.RegisterCombatHooks(beforeZeroHp: Record)` to observe vanilla combat. DSPCore installs shared patches on the first nonempty registration. The bound `mod` supplies the callback owner. An empty group removes that mod’s previous callbacks without installing patches. See the [counter example](Examples/CombatEvents.md).
 
 | Callback | Vanilla entry |
 | --- | --- |

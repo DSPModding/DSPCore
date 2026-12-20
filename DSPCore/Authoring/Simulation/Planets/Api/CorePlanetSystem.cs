@@ -14,7 +14,7 @@ public abstract class CorePlanetSystem
     /// </summary>
     /// <param name="systemId">系统 ID。System ID.</param>
     /// <param name="factory">星球工厂。Planet factory.</param>
-    public void InitializeContext(string systemId, PlanetFactory factory)
+    internal void InitializeContext(string systemId, PlanetFactory factory)
     {
         SystemId = systemId;
         Factory = factory;

@@ -47,14 +47,13 @@ namespace DSPCore.LogicTests
                 templateData.ui.tips.tipTitle = "Reset";
                 templateData.ui.tips.tipText = "Reset tip";
 
-                var descriptor = new UiButtonDescriptor("clone", "Copy", "Copy text");
-                var clone = UiNodeFactory.CloneButton(template, parent.transform, descriptor, () => newClick++);
+                var clone = templateData.ui.Clone(parent.transform, "clone", "Copy", "Copy text", () => newClick++);
                 var cloneObject = clone.gameObject;
                 var cloneButton = cloneObject.GetComponent<Button>();
                 var cloneLabel = cloneObject.GetComponentInChildren<Text>();
 
                 True(cloneObject != template, "clone is a separate object");
-                Equal("clone", cloneObject.name, "clone uses descriptor id");
+                Equal("clone", cloneObject.name, "clone uses requested id");
                 Equal(0, clone.data, "old data cleared");
                 True(clone.eventReceiver == null, "old event receiver cleared");
                 True(clone.button == cloneButton, "clone button points at its own Unity Button");
@@ -66,7 +65,8 @@ namespace DSPCore.LogicTests
                 Equal(0, cloneObject.GetComponentsInChildren<Localizer>(true).Length, "old localizers stripped from clone");
                 Equal(1, Localizer.ActiveSubscriptions, "clone localizer unsubscribed from language changes");
 
-                cloneLabel.text = "Copy";
+                clone.SetText("Copy");
+                Equal("Copy", cloneLabel.text, "missing localization falls back to the supplied text");
                 templateData.label.text = "stale";
                 Localizer.NotifyLanguageChanged();
                 Equal("Reset", templateData.label.text, "template localizer stays subscribed");

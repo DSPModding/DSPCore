@@ -8,4 +8,4 @@ namespace DSPCore;
 /// <param name="OwnerModGuid">所属模组 GUID。Owner mod GUID.</param>
 /// <param name="Title">页面标题。Page title.</param>
 /// <param name="Order">排序值。Sort order.</param>
-public sealed record OptionPageDescriptor(string PageId, string OwnerModGuid, string Title, int Order = 0);
+internal sealed record OptionPageDescriptor(string PageId, string OwnerModGuid, string Title, int Order = 0);

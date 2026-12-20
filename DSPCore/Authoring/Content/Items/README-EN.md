@@ -8,10 +8,9 @@ Call `item.AsStorageFighter()` during a data phase to allow the item in fighter 
 
 ## What This Block Gives You
 
-- When you already have an `ItemProto`, configure `GridIndex`, bind an icon, and register it directly on the object instead of jumping through registry-style calls.
+- Configure the grid and icon on an existing `ItemProto` before calling `mod.RegisterItem`.
 - Common vanilla fields have semantic entries: `SetIconTag(...)`, `UnlockAlways()`, `UnlockByEnemyDrop()`, `UnlockLike(...)`, `UnlockByRecipe()`, `SetPreTechOverride(...)`, and `SetProductive(...)`.
 - Icon binding can use `ModResourcePack`, reusing owner and resource root metadata; normal paths, embedded PNGs, and AssetBundle icons all have object-centric entries.
-- `Items.Register(...)` remains available as the lower-level entry for batch registration or code that does not use extension methods.
 
 ## Capability: Object-Centric Registration
 
@@ -27,7 +26,7 @@ itemProto
     .BindIcon(pack, "example-machine", "example-machine.png");
 mod.RegisterItem(itemProto, purpose: "Declare example machine");
 
-itemProto.SetBuildBar(category: 3, row: 2, index: 5);
+mod.AddToBuildBar(3, itemProto);
 ```
 
 `SetIconTag(...)` writes the newer DSP `ItemProto.IconTag` field. `UnlockAlways()` and related unlock helpers write the vanilla `UnlockKey`: `-1` means always unlocked, `-2` means enemy-drop unlock, and a positive value follows another item; `SetUnlockKey(...)` remains available when the raw value is needed. `SetGridIndex(...)` writes the native `ItemProto.GridIndex`; rows must be in 1..9 and cell indexes in 1..99, and out-of-range values throw `ArgumentOutOfRangeException` instead of carrying into an adjacent row or category. `GridIndexes.From(...)` uses the same validation. `BindIcon(...)`, `BindEmbeddedIcon(...)`, and `BindAssetBundleIcon(...)` only register icon descriptors; the Icons runtime still applies them during cache rebuilds. `RegisterItem(...)` sends the current item to DSPCore's ProtoPipeline.
@@ -44,13 +43,13 @@ When another mod already owns the same item and property key, the first registra
 mod.RegisterItem(itemProto, CoreDataPhase.Data, "Declare example machine");
 ```
 
-Pass a local `ProtoStableId` as the second argument to `mod.RegisterItem` for stable allocation. Inside a data callback use `data.RegisterItem(proto)`. Both return the original object. `Items.Register(...)` remains a thin entry over `ProtoRegistration.RegisterItem(...)` so item registration is no longer hidden inside the broad ProtoRegistration bucket. Existing `ProtoRegistration.RegisterItem(...)` remains available.
+Pass a local `ProtoStableId` as the second argument to `mod.RegisterItem` for stable allocation. Inside a data callback use `data.RegisterItem(proto)`. Both return the original object.
 
 ## What This Block Does Not Own
 
 - It does not create `ItemProto` automatically; authors still prepare item fields according to DSP semantics.
 - It does not own recipes, techs, or unlock chains; those belong to Recipes, Techs, or the owning mod.
-- It does not replace BuildBar; build bar placement still uses `ItemProto.SetBuildBar(...)` or `BuildBar.BindQuickBar(...)`.
+- Use `mod.AddToBuildBar(category, item)` to group buildings by mod during loading.
 
 ## Examples
 

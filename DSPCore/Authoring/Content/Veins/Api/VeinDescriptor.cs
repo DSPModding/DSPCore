@@ -9,29 +9,20 @@ namespace DSPCore;
 /// </summary>
 public sealed class VeinDescriptor
 {
-    /// <summary>
-    /// 创建自定义矿脉描述。
-    /// Creates a custom vein descriptor.
-    /// </summary>
-    public VeinDescriptor(
-        string id,
-        string ownerModGuid,
-        string name,
-        string description,
-        int miningItemId,
-        string iconPath = "",
-        string iconTag = "")
+    internal VeinDescriptor(ModContext mod, string key, string nameKey, int miningItemId, Color32 color)
     {
-        if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("Vein id cannot be empty.", nameof(id));
-        if (string.IsNullOrWhiteSpace(ownerModGuid)) throw new ArgumentException("Owner mod GUID cannot be empty.", nameof(ownerModGuid));
-        Id = id.Trim();
-        OwnerModGuid = ownerModGuid.Trim();
-        Name = name ?? Id;
-        Description = description ?? string.Empty;
+        if (mod.Guid.IndexOf(':') >= 0) throw new ArgumentException("A vein owner cannot contain a colon.", nameof(mod));
+        if (string.IsNullOrWhiteSpace(key) || key.IndexOf(':') >= 0) throw new ArgumentException("Expected a local vein key.", nameof(key));
+        if (string.IsNullOrWhiteSpace(nameKey)) throw new ArgumentException("Expected a vein name.", nameof(nameKey));
+        if (miningItemId is <= 0 or >= 12000) throw new ArgumentOutOfRangeException(nameof(miningItemId));
+        Id = key.Trim();
+        OwnerModGuid = mod.Guid;
+        Name = nameKey.Trim();
         MiningItemId = miningItemId;
-        IconPath = iconPath ?? string.Empty;
-        IconTag = iconTag ?? string.Empty;
+        Color = color;
     }
+
+    internal VeinDescriptor Snapshot() => (VeinDescriptor)MemberwiseClone();
 
     /// <summary>矿脉稳定键。Stable vein key.</summary>
     public string Id { get; }
@@ -40,56 +31,50 @@ public sealed class VeinDescriptor
     public string OwnerModGuid { get; }
 
     /// <summary>矿脉名称或本地化键。Vein name or localization key.</summary>
-    public string Name { get; set; }
+    public string Name { get; }
 
     /// <summary>矿脉说明或本地化键。Vein description or localization key.</summary>
-    public string Description { get; set; }
+    public string Description { get; internal set; } = string.Empty;
 
     /// <summary>产出物品 ID。Item ID yielded when mining this vein.</summary>
-    public int MiningItemId { get; set; }
+    public int MiningItemId { get; }
 
     /// <summary>图标路径（支持 DSPCore 虚拟图标路径）。Icon path (supports DSPCore virtual icon paths).</summary>
-    public string IconPath { get; set; }
+    public string IconPath { get; internal set; } = string.Empty;
 
     /// <summary>图标标签。Icon tag.</summary>
-    public string IconTag { get; set; }
-
-    /// <summary>期望矿脉 ID，已占用时自动分配空槽。Preferred vein ID with automatic fallback to a free slot.</summary>
-    public int? PreferredVeinId { get; set; }
-
-    /// <summary>固定矿脉 ID（15..63），已占用时立即报错。Fixed vein ID (15..63) that fails immediately if occupied.</summary>
-    public int? FixedVeinId { get; set; }
+    public string IconTag { get; internal set; } = string.Empty;
 
     /// <summary>单次开采耗时（Tick，默认 60）。Mining duration in ticks (default 60).</summary>
-    public int MiningTime { get; set; } = 60;
+    public int MiningTime { get; internal set; } = 60;
 
     /// <summary>开采特效编号（默认 1）。Mining visual effect ID (default 1).</summary>
-    public int MiningEffect { get; set; } = 1;
+    public int MiningEffect { get; internal set; } = 1;
 
     /// <summary>矿脉模型索引（默认 1）。Vein rock model index (default 1).</summary>
-    public int ModelIndex { get; set; } = 1;
+    public int ModelIndex { get; internal set; } = 1;
 
     /// <summary>矿脉模型变体数量（默认 1）。Number of vein rock model variants (default 1).</summary>
-    public int ModelCount { get; set; } = 1;
+    public int ModelCount { get; internal set; } = 1;
 
     /// <summary>开采音效编号（默认 122）。Mining audio ID (default 122).</summary>
-    public int MiningAudio { get; set; } = 122;
+    public int MiningAudio { get; internal set; } = 122;
 
     /// <summary>矿脉判定半径（默认 1）。Vein circle radius (default 1).</summary>
-    public float CircleRadius { get; set; } = 1f;
+    public float CircleRadius { get; internal set; } = 1f;
 
     /// <summary>矿机底座模型索引（默认 58）。Miner base model index (default 58).</summary>
-    public int MinerBaseModelIndex { get; set; } = 58;
+    public int MinerBaseModelIndex { get; internal set; } = 58;
 
     /// <summary>矿机采集圈模型索引（默认 59）。Miner circle model index (default 59).</summary>
-    public int MinerCircleModelIndex { get; set; } = 59;
+    public int MinerCircleModelIndex { get; internal set; } = 59;
 
     /// <summary>矿脉与大型采矿机着色（自动写入 AnimData 与 _VeinColorTex）。Vein and Advanced Mining Machine tint color.</summary>
-    public Color32 Color { get; set; } = new Color32(180, 180, 180, 255);
+    public Color32 Color { get; }
 
     /// <summary>是否自动加入沙盒工具矿脉笔刷空位（默认 true）。Whether to add this vein to open sandbox menu slots (default true).</summary>
-    public bool ShowInSandbox { get; set; } = true;
+    public bool ShowInSandbox { get; internal set; } = true;
 
     /// <summary>可选后置回调，用于在生成 VeinProto 后做细粒度调整。Optional callback invoked after creating the VeinProto for custom tweaks.</summary>
-    public Action<VeinProto>? Configure { get; set; }
+    internal Action<VeinProto>? Configure { get; set; }
 }

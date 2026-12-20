@@ -1,26 +1,29 @@
 #nullable disable
 using UnityEngine;
-using UnityEngine.Events;
+using System;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using static DSPCore.UiRectTransformUtils;
-using static DSPCore.UiStyle;
+using static DSPCore.UiPageLayout;
 
 namespace DSPCore;
 
-/// <summary>
-/// 带图片的按钮，默认大小为80x80
-/// </summary>
+/// <summary>显示原型图标和数量的可选按钮。A selectable button showing a proto icon and count.</summary>
 public class UiImageButton : MonoBehaviour {
     private const float ProtoTipDelay = 0.4f;
     private const int ProtoTipAnchor = 7;
     private static readonly Vector2 ProtoTipOffset = new(15f, -50f);
     private static GameObject _baseObject;
-    public RectTransform rectTrans;
-    public UIButton uiButton;
-    public Image backgroundImage;
-    public Image spriteImage;
-    public Text countText;
+    /// <summary>控件的根矩形。Gets the control's root rectangle.</summary>
+    public RectTransform RectTrans { get; internal set; }
+    /// <summary>处理点击和提示的原版按钮。Gets the vanilla button handling clicks and tooltips.</summary>
+    public UIButton UiButton { get; internal set; }
+    /// <summary>获取按钮底图。Gets the button background.</summary>
+    public Image BackgroundImage { get; internal set; }
+    /// <summary>获取显示原型图标的图像。Gets the image displaying the proto icon.</summary>
+    public Image SpriteImage { get; internal set; }
+    /// <summary>获取右下角的数量文本。Gets the count label in the lower right corner.</summary>
+    public Text CountText { get; internal set; }
     //背景图在不同状态下的颜色
     private static Color normalColor = Color.clear;
     private static Color mouseOverColor;
@@ -30,12 +33,18 @@ public class UiImageButton : MonoBehaviour {
     internal UiImageButtonGroup Group;
     private bool _selected = false;
     private bool _deselectOnHover = false;
-    private UnityAction _onDeselectCallback = null;
+    /// <summary>用户左键点击时触发。Raised on a left click.</summary>
+    public event Action OnClick;
+    /// <summary>用户右键点击时触发。Raised on a right click.</summary>
+    public event Action OnRightClick;
+    /// <summary>鼠标悬停导致取消选中时触发。Raised when hovering clears selection.</summary>
+    public event Action OnDeselect;
+    /// <summary>读取或更改选中状态，并通知所属按钮组。Gets or changes selection and notifies the button group.</summary>
     public bool Selected {
         get => _selected;
         set {
             _selected = value;
-            backgroundImage.color = _selected ? selectedColor : normalColor;
+            BackgroundImage.color = _selected ? selectedColor : normalColor;
             // 通知按钮组
             if (Group != null && _selected) {
                 Group.OnButtonSelected(this);
@@ -44,31 +53,33 @@ public class UiImageButton : MonoBehaviour {
     }
     //配方与图片
     private Proto _proto = null;
+    /// <summary>设置或获取用于显示图标与提示的原型。Gets or sets the proto used for the icon and tooltip.</summary>
     public Proto Proto {
         get => _proto;
         set {
             if (value is ItemProto item) {
                 _proto = value;
                 Sprite sprite = item.iconSprite;
-                spriteImage.sprite = sprite;
+                SpriteImage.sprite = sprite;
             } else if (value is RecipeProto recipe) {
                 _proto = value;
                 Sprite sprite = recipe.iconSprite;
-                spriteImage.sprite = sprite;
+                SpriteImage.sprite = sprite;
             } else if (value is TechProto tech) {
                 _proto = value;
                 Sprite sprite = tech.iconSprite;
-                spriteImage.sprite = sprite;
+                SpriteImage.sprite = sprite;
             } else {
                 _proto = null;
-                spriteImage.sprite = null;
+                SpriteImage.sprite = null;
             }
             ApplyProtoTip();
         }
     }
+    /// <summary>获取当前原型编号，未绑定时为零。Gets the current proto ID or zero when unbound.</summary>
     public int ProtoID => _proto?.ID ?? 0;
 
-    public static void InitBaseObject() {
+    internal static void InitBaseObject() {
         if (_baseObject) return;
 
         // 使用tankWindow中的颜色作为鼠标悬停效果的颜色
@@ -109,7 +120,7 @@ public class UiImageButton : MonoBehaviour {
         var spriteImage = spriteObj.AddComponent<Image>();
         spriteImage.color = Color.white;
 
-        // 直接复用 AddText2 的文本来源，保持亮度、材质和描边表现一致
+        // 直接复用 AddText 的文本来源，保持亮度、材质和描边表现一致
         var countText = Instantiate(UIRoot.instance.uiGame.assemblerWindow.stateText, _baseObject.transform, false);
         var countObj = countText.gameObject;
         countObj.name = "countText";
@@ -144,6 +155,7 @@ public class UiImageButton : MonoBehaviour {
         _baseObject.SetActive(false);
     }
 
+    /// <summary>创建显示原型图标及提示的按钮。Creates a button with a proto icon and tooltip.</summary>
     public static UiImageButton CreateImageButton(float x, float y, RectTransform parent,
         Proto proto, float width = 40f, float height = 40f,
         string tipTitle = "", string tipContent = "") {
@@ -155,11 +167,13 @@ public class UiImageButton : MonoBehaviour {
         var ibtn = go.AddComponent<UiImageButton>();
         var rect = NormalizeRectWithMidLeft(ibtn, x, y, parent, height);
 
-        ibtn.rectTrans = rect;
-        ibtn.uiButton = go.GetComponent<UIButton>();
-        ibtn.backgroundImage = go.transform.Find("backgroundImage").GetComponent<Image>();
-        ibtn.spriteImage = go.transform.Find("spriteImage").GetComponent<Image>();
-        ibtn.countText = go.transform.Find("countText").GetComponent<Text>();
+        ibtn.RectTrans = rect;
+        ibtn.UiButton = go.GetComponent<UIButton>();
+        ibtn.UiButton.onClick += _ => ibtn.OnClick?.Invoke();
+        ibtn.UiButton.onRightClick += _ => ibtn.OnRightClick?.Invoke();
+        ibtn.BackgroundImage = go.transform.Find("backgroundImage").GetComponent<Image>();
+        ibtn.SpriteImage = go.transform.Find("spriteImage").GetComponent<Image>();
+        ibtn.CountText = go.transform.Find("countText").GetComponent<Text>();
 
         // 添加EventTrigger监听鼠标进入事件
         var eventTrigger = go.AddComponent<EventTrigger>();
@@ -167,7 +181,7 @@ public class UiImageButton : MonoBehaviour {
         pointerEnter.callback.AddListener(_ => {
             if (ibtn._deselectOnHover && ibtn.Selected) {
                 ibtn.Selected = false;
-                ibtn._onDeselectCallback?.Invoke();
+                ibtn.OnDeselect?.Invoke();
             }
         });
         eventTrigger.triggers.Add(pointerEnter);
@@ -178,120 +192,130 @@ public class UiImageButton : MonoBehaviour {
         //添加按钮悬浮提示
         bool isItemOrRecipeProto = proto is ItemProto or RecipeProto;
         if (!isItemOrRecipeProto && (!string.IsNullOrEmpty(tipTitle) || !string.IsNullOrEmpty(tipContent))) {
-            ibtn.uiButton.tips.type = UIButton.ItemTipType.Other;
-            ibtn.uiButton.tips.itemId = 0;
-            ibtn.uiButton.tips.topLevel = true;
-            ibtn.uiButton.tips.delay = 1f;
-            ibtn.uiButton.tips.corner = 2;
-            ibtn.uiButton.tips.tipTitle = tipTitle;
-            ibtn.uiButton.tips.tipText = tipContent;
-            ibtn.uiButton.UpdateTip();
+            ibtn.UiButton.tips.type = UIButton.ItemTipType.Other;
+            ibtn.UiButton.tips.itemId = 0;
+            ibtn.UiButton.tips.topLevel = true;
+            ibtn.UiButton.tips.delay = 1f;
+            ibtn.UiButton.tips.corner = 2;
+            ibtn.UiButton.tips.tipTitle = tipTitle;
+            ibtn.UiButton.tips.tipText = tipContent;
+            ibtn.UiButton.UpdateTip();
         }
 
         return ibtn;
     }
 
-    public UiImageButton WithClickEvent(UnityAction onLeftClick, UnityAction onRightClick) {
-        uiButton.onClick += _ => onLeftClick?.Invoke();
-        uiButton.onRightClick += _ => onRightClick?.Invoke();
+    /// <summary>添加左右键点击监听。Subscribes to left and right clicks.</summary>
+    public UiImageButton WithClickEvent(Action onLeftClick, Action onRightClick) {
+        OnClick += onLeftClick;
+        OnRightClick += onRightClick;
         return this;
     }
 
+    /// <summary>设置控件尺寸并返回当前控件。Sets the dimensions and returns this control.</summary>
     public UiImageButton WithSize(float width, float height) {
-        rectTrans.sizeDelta = new(width, height);
+        RectTrans.sizeDelta = new(width, height);
         return this;
     }
 
+    /// <summary>设置悬停提示和显示延时。Sets the hover tooltip and its delay.</summary>
     public UiImageButton WithTip(string tip, float delay = 1f) {
-        if (uiButton == null) return this;
-        uiButton.tips.type = UIButton.ItemTipType.Other;
-        uiButton.tips.topLevel = true;
-        uiButton.tips.tipTitle = tip;
-        uiButton.tips.tipText = null;
-        uiButton.tips.delay = delay;
-        uiButton.tips.corner = 2;
-        uiButton.UpdateTip();
+        if (UiButton == null) return this;
+        UiButton.tips.type = UIButton.ItemTipType.Other;
+        UiButton.tips.topLevel = true;
+        UiButton.tips.tipTitle = tip;
+        UiButton.tips.tipText = null;
+        UiButton.tips.delay = delay;
+        UiButton.tips.corner = 2;
+        UiButton.UpdateTip();
         return this;
     }
 
     private void SetCountText(string countStr) {
-        if (countText == null) {
+        if (CountText == null) {
             return;
         }
         bool visible = !string.IsNullOrEmpty(countStr);
-        countText.text = visible ? countStr : string.Empty;
-        countText.gameObject.SetActive(visible);
+        CountText.text = visible ? countStr : string.Empty;
+        CountText.gameObject.SetActive(visible);
     }
 
+    /// <summary>更新右下角的数量文本。Updates the count label in the lower right corner.</summary>
     public void SetCount(long count) {
         SetCountText(FormatCompact(count));
     }
 
+    /// <summary>更新右下角的数量文本。Updates the count label in the lower right corner.</summary>
     public void SetCount(float count) {
         SetCountText(count.ToString("0.##"));
     }
 
+    /// <summary>更新右下角的数量文本。Updates the count label in the lower right corner.</summary>
     public void SetCount(double count) {
         SetCountText(count.ToString("0.##"));
     }
 
+    /// <summary>清空并隐藏数量标签。Clears and hides the count label.</summary>
     public void ClearCountText() {
         SetCountText(null);
     }
 
+    /// <summary>设置数量并返回当前按钮。Sets the count and returns this button.</summary>
     public UiImageButton WithCount(long count) {
         SetCount(count);
         return this;
     }
 
     private void ApplyProtoTip() {
-        if (uiButton == null) {
+        if (UiButton == null) {
             return;
         }
 
         if (_proto is ItemProto itemProto) {
-            uiButton.tips.type = UIButton.ItemTipType.Item;
-            uiButton.tips.itemId = itemProto.ID;
-            uiButton.tips.itemCount = 0;
-            uiButton.tips.itemInc = 0;
-            uiButton.tips.topLevel = true;
-            uiButton.tips.delay = ProtoTipDelay;
-            uiButton.tips.corner = ProtoTipAnchor;
-            uiButton.tips.offset = ProtoTipOffset;
-            uiButton.tips.tipTitle = null;
-            uiButton.tips.tipText = null;
-            uiButton.UpdateTip();
+            UiButton.tips.type = UIButton.ItemTipType.Item;
+            UiButton.tips.itemId = itemProto.ID;
+            UiButton.tips.itemCount = 0;
+            UiButton.tips.itemInc = 0;
+            UiButton.tips.topLevel = true;
+            UiButton.tips.delay = ProtoTipDelay;
+            UiButton.tips.corner = ProtoTipAnchor;
+            UiButton.tips.offset = ProtoTipOffset;
+            UiButton.tips.tipTitle = null;
+            UiButton.tips.tipText = null;
+            UiButton.UpdateTip();
             return;
         }
 
         if (_proto is RecipeProto recipeProto) {
-            uiButton.tips.type = UIButton.ItemTipType.Recipe;
-            uiButton.tips.itemId = -recipeProto.ID;
-            uiButton.tips.itemCount = 0;
-            uiButton.tips.itemInc = 0;
-            uiButton.tips.topLevel = true;
-            uiButton.tips.delay = ProtoTipDelay;
-            uiButton.tips.corner = ProtoTipAnchor;
-            uiButton.tips.offset = ProtoTipOffset;
-            uiButton.tips.tipTitle = null;
-            uiButton.tips.tipText = null;
-            uiButton.UpdateTip();
+            UiButton.tips.type = UIButton.ItemTipType.Recipe;
+            UiButton.tips.itemId = -recipeProto.ID;
+            UiButton.tips.itemCount = 0;
+            UiButton.tips.itemInc = 0;
+            UiButton.tips.topLevel = true;
+            UiButton.tips.delay = ProtoTipDelay;
+            UiButton.tips.corner = ProtoTipAnchor;
+            UiButton.tips.offset = ProtoTipOffset;
+            UiButton.tips.tipTitle = null;
+            UiButton.tips.tipText = null;
+            UiButton.UpdateTip();
             return;
         }
 
-        uiButton.tips.type = UIButton.ItemTipType.None;
-        uiButton.tips.itemId = 0;
-        uiButton.tips.offset = Vector2.zero;
-        uiButton.tips.tipTitle = null;
-        uiButton.tips.tipText = null;
-        uiButton.UpdateTip();
+        UiButton.tips.type = UIButton.ItemTipType.None;
+        UiButton.tips.itemId = 0;
+        UiButton.tips.offset = Vector2.zero;
+        UiButton.tips.tipTitle = null;
+        UiButton.tips.tipText = null;
+        UiButton.UpdateTip();
     }
 
+    /// <summary>设置选中状态并返回当前按钮。Sets selection and returns this button.</summary>
     public UiImageButton WithSelected(bool selected) {
         Selected = selected;
         return this;
     }
 
+    /// <summary>更换按钮组，传空值离开原组。Switches groups or detaches from the current group when null.</summary>
     public UiImageButton WithGroup(UiImageButtonGroup group) {
         if (Group == group) return this;
         Group?.RemoveButton(this);
@@ -301,12 +325,14 @@ public class UiImageButton : MonoBehaviour {
 
     private void OnDestroy() => Group?.RemoveButton(this);
 
-    public UiImageButton WithDeselectOnHover(bool enable = true, UnityAction onDeselect = null) {
+    /// <summary>设置鼠标移入时是否取消选中。Configures whether hovering clears selection.</summary>
+    public UiImageButton WithDeselectOnHover(bool enable = true) {
         _deselectOnHover = enable;
-        _onDeselectCallback = onDeselect;
         return this;
     }
 
-    public float Width => rectTrans.sizeDelta.x;
-    public float Height => rectTrans.sizeDelta.y;
+    /// <summary>获取控件宽度。Gets the control width.</summary>
+    public float Width => RectTrans.sizeDelta.x;
+    /// <summary>获取控件高度。Gets the control height.</summary>
+    public float Height => RectTrans.sizeDelta.y;
 }

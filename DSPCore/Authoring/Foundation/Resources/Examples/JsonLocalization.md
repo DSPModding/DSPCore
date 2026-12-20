@@ -10,9 +10,9 @@ Call `JsonLocalizationExample.Register(DspCore.Bind(this, ModKind.Standard, "ass
 { "example.machine": "Машина", "example.start": "Запуск" }
 ```
 
-`mod.Text("ru-RU", russian)` 登记词条键到译文的字典。
+`mod.Resources.Text("ru-RU", russian)` 登记词条键到译文的字典。
 
-`mod.Text("ru-RU", russian)` registers keys mapped to Russian text.
+`mod.Resources.Text("ru-RU", russian)` registers keys mapped to Russian text.
 
 ## `labels.json`
 

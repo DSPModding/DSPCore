@@ -142,7 +142,7 @@ public sealed class UiPagedSlot
 /// <typeparam name="T">条目类型。Item type.</typeparam>
 public sealed class UiPagedList<T>
 {
-    internal const string DefaultEmptyText = "暂无内容";
+    internal static string DefaultEmptyText => UiLabels.Empty;
     private const float CardPadding = 8f;
     private const float FooterHeight = 44f;
     private const float SlotGap = 4f;
@@ -172,7 +172,7 @@ public sealed class UiPagedList<T>
     public RectTransform Root => root;
 
     /// <summary>分页列表状态。Paged list state.</summary>
-    public UiPagedListState<T> State => state;
+    internal UiPagedListState<T> State => state;
 
     /// <summary>当前选中条目的稳定键，空态为 null。Stable key of the selected item; null when empty.</summary>
     public string? SelectedKey => state.SelectedKey;
@@ -239,7 +239,7 @@ public sealed class UiPagedList<T>
     }
 
     /// <summary>选中变化后的回调，参数为新的稳定键。Callback raised after the selection changes; receives the new stable key.</summary>
-    public Action<string?>? SelectionChanged { get; set; }
+    public event Action<string?>? SelectionChanged;
 
     /// <summary>是否允许鼠标悬停时滚轮翻页。Whether the mouse wheel turns pages while hovering the list.</summary>
     public bool WheelPaging
@@ -290,7 +290,7 @@ public sealed class UiPagedList<T>
 
         float footerTop = height - CardPadding - 36f;
         list.pager = new UiPager(list.root, objectName + "-pager", CardPadding, footerTop, innerWidth, list.state.Pager);
-        list.pager.PageChanged = _ => list.Render();
+        list.pager.PageChanged += _ => list.Render();
 
         if (list.root.gameObject.AddComponent<UiPagingTicker>() is UiPagingTicker ticker)
         {

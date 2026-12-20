@@ -53,7 +53,7 @@ internal static class MountedIconTests
             var assembly = AppDomain.CurrentDomain.GetAssemblies().Single(candidate => candidate.GetName().Name == fixture);
             var nested = pack.MountResourceAssembly(assembly, resourcePrefix, assemblyPrefix + "nested/");
             Equal(assemblyPrefix + "nested/sample", nested.IconPaths.Single());
-            Throws<InvalidOperationException>(() => ModResources.MountResourceAssembly("mod.other", assembly, resourcePrefix, assemblyPrefix));
+            Throws<InvalidOperationException>(() => ModResources.Pack("mod.other", root, typeof(MountedIconTests).Assembly).MountResourceAssembly(assembly, resourcePrefix, assemblyPrefix));
             Throws<InvalidDataException>(() => pack.MountResourceAssembly(assembly, "NoIcons.", assemblyPrefix));
             Equal(true, VirtualIcons.TryGet(virtualPath, out cached) && ReferenceEquals(sprite, cached));
             Throws<ArgumentException>(() => pack.MountResourceAssembly(assembly, resourcePrefix, "Assets/no-trailing-slash"));
@@ -68,7 +68,7 @@ internal static class MountedIconTests
             Equal(true, VirtualIcons.TryGet("Assets/test/bundle/texture", out _));
             Equal(false, VirtualIcons.TryGet("Assets/test/bundle/hidden", out _));
 
-            Icons.FromAssemblyFile("fixture-single", owner, fixturePath, resourcePrefix + "sample.png");
+            pack.IconFromAssemblyFile("fixture-single", fixturePath, resourcePrefix + "sample.png");
             Equal(true, Icons.TryGet("fixture-single", out var single) && IconRuntime.ResolveSprite(single) != null);
             var item = new ItemProto { ID = 3001 };
             var itemBuilder = new ItemProtoBuilder(owner, "virtual", item).Icon(virtualPath);
@@ -80,7 +80,7 @@ internal static class MountedIconTests
             LDB.items.dataArray = new[] { item, new ItemProto { ID = 3004 } };
             LDB.recipes.dataArray = new[] { recipe.Proto };
             LDB.techs.dataArray = new[] { tech.Proto };
-            Icons.BindAssemblyFileToProto("fixture-binding", owner, fixturePath, resourcePrefix + "sample.png", ProtoKind.Item, 3004);
+            pack.BindAssemblyIconToProto("fixture-binding", fixturePath, resourcePrefix + "sample.png", ProtoKind.Item, 3004);
             IconRuntime.ApplyIcons();
             Equal(true, ReferenceEquals(sprite, item.IconSprite));
             Equal(true, recipe.Proto.IconSprite != null && tech.Proto.IconSprite != null && LDB.items.dataArray[1].IconSprite != null);

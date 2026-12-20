@@ -7,7 +7,7 @@ namespace DSPCore;
 /// 管理作者注册的星球系统描述。
 /// Manages author-registered planet system descriptors.
 /// </summary>
-public sealed class PlanetSystemRegistry
+internal sealed class PlanetSystemRegistry
 {
     private readonly object syncRoot = new();
     private readonly Dictionary<string, PlanetSystemDescriptor> descriptors = new(StringComparer.Ordinal);

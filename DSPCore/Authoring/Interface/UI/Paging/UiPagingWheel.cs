@@ -8,7 +8,7 @@ namespace DSPCore;
 /// 指针悬停在指定矩形上滚动滚轮时上报翻页方向。
 /// Reports a page step when the mouse wheel turns while the pointer is inside the area.
 /// </summary>
-public sealed class UiPagingWheel : MonoBehaviour
+internal sealed class UiPagingWheel : MonoBehaviour
 {
     private const float DefaultThreshold = 0.1f;
 

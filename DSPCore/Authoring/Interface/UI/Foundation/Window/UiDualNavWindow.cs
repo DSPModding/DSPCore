@@ -287,6 +287,7 @@ public abstract class UiDualNavWindow : UiWindow
 
     internal RectTransform VisiblePanelRoot => windowTrans != null ? windowTrans : (RectTransform)transform;
 
+    /// <summary>创建窗口使用的界面节点。Creates the window's UI nodes.</summary>
     protected override void _OnCreate()
     {
         RectTransform host = GetComponent<RectTransform>();
@@ -326,6 +327,7 @@ public abstract class UiDualNavWindow : UiWindow
         gameObject.SetActive(false);
     }
 
+    /// <summary>初始化窗口状态。Initializes the window state.</summary>
     protected override bool _OnInit()
     {
         if (!base._OnInit()) return false;
@@ -339,6 +341,7 @@ public abstract class UiDualNavWindow : UiWindow
         return true;
     }
 
+    /// <summary>打开窗口时刷新内容。Refreshes the contents when the window opens.</summary>
     protected override void _OnOpen()
     {
         if (!HasLayoutSize) ApplyDualNavWindowSize();
@@ -353,6 +356,7 @@ public abstract class UiDualNavWindow : UiWindow
         }
     }
 
+    /// <summary>更新已打开窗口的显示状态。Updates the open window's presentation.</summary>
     protected override void _OnUpdate()
     {
         base._OnUpdate();
@@ -362,6 +366,7 @@ public abstract class UiDualNavWindow : UiWindow
         }
     }
 
+    /// <summary>销毁窗口时清理引用。Releases references when the window is destroyed.</summary>
     protected override void _OnDestroy()
     {
         topCategoryButtons.Clear();

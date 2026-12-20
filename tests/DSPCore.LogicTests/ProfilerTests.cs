@@ -12,12 +12,12 @@ namespace DSPCore.LogicTests
     {
         private static void ProfilerTests()
         {
-            var root = Diagnostics.RegisterProfilerEntry("mod.root", "mod", "Root");
-            var child = Diagnostics.RegisterProfilerEntry("mod.child", "mod", "Child", "mod.root");
+            var root = ProfilerRegistry.Register("mod.root", "mod", "Root", null);
+            var child = ProfilerRegistry.Register("mod.child", "mod", "Child", "mod.root");
             Equal(1, child.Entry!.Depth, "parent depth");
-            True(root.Entry == Diagnostics.RegisterProfilerEntry("mod.root", "mod", "Root").Entry, "stable handle");
-            Reject<InvalidOperationException>(() => Diagnostics.RegisterProfilerEntry("mod.root", "other", "Root"));
-            Reject<ArgumentException>(() => Diagnostics.RegisterProfilerEntry("bad", "mod", "Bad", "unknown"));
+            True(root.Entry == ProfilerRegistry.Register("mod.root", "mod", "Root", null).Entry, "stable handle");
+            Reject<InvalidOperationException>(() => ProfilerRegistry.Register("mod.root", "other", "Root", null));
+            Reject<ArgumentException>(() => ProfilerRegistry.Register("bad", "mod", "Bad", "unknown"));
             foreach (bool active in new[] { false, true })
             {
                 PerformanceMonitor.CpuProfilerOn = active;
@@ -57,7 +57,7 @@ namespace DSPCore.LogicTests
 
         private static void ProfilerNumberFormatting()
         {
-            var entry = Diagnostics.RegisterProfilerEntry("g06.format", "mod.a", "Format");
+            var entry = ProfilerRegistry.Register("g06.format", "mod.a", "Format", null);
             ProfilerRegistry.Reset();
             var label = new System.Text.StringBuilder(256);
             var time = new System.Text.StringBuilder(256);
@@ -105,10 +105,10 @@ namespace DSPCore.LogicTests
 
         private static void ProfilerNestingRecovery()
         {
-            var outer = Diagnostics.RegisterProfilerEntry("g06.recover.outer", "mod.a", "Outer");
-            var mid = Diagnostics.RegisterProfilerEntry("g06.recover.mid", "mod.a", "Mid", "g06.recover.outer");
-            var inner = Diagnostics.RegisterProfilerEntry("g06.recover.inner", "mod.a", "Inner", "g06.recover.outer");
-            var other = Diagnostics.RegisterProfilerEntry("g06.recover.other", "mod.b", "Other");
+            var outer = ProfilerRegistry.Register("g06.recover.outer", "mod.a", "Outer", null);
+            var mid = ProfilerRegistry.Register("g06.recover.mid", "mod.a", "Mid", "g06.recover.outer");
+            var inner = ProfilerRegistry.Register("g06.recover.inner", "mod.a", "Inner", "g06.recover.outer");
+            var other = ProfilerRegistry.Register("g06.recover.other", "mod.b", "Other", null);
             PerformanceMonitor.CpuProfilerOn = true;
             ProfilerRegistry.Reset();
 
@@ -194,19 +194,19 @@ namespace DSPCore.LogicTests
 
         private static void ProfilerOwnershipNormalization()
         {
-            var root = Diagnostics.RegisterProfilerEntry("  g06.trim.root  ", " mod.a ", "Trim Root");
-            var same = Diagnostics.RegisterProfilerEntry("g06.trim.root", "mod.a", "Trim Root");
+            var root = ProfilerRegistry.Register("  g06.trim.root  ", " mod.a ", "Trim Root", null);
+            var same = ProfilerRegistry.Register("g06.trim.root", "mod.a", "Trim Root", null);
             True(root.Entry == same.Entry, "id and owner are trimmed before comparison");
-            var child = Diagnostics.RegisterProfilerEntry("g06.trim.child", "mod.a", "Trim Child", " g06.trim.root ");
+            var child = ProfilerRegistry.Register("g06.trim.child", "mod.a", "Trim Child", " g06.trim.root ");
             Equal(1, child.Entry!.Depth, "parent id is trimmed for lookup");
-            True(child.Entry == Diagnostics.RegisterProfilerEntry("  g06.trim.child  ", "mod.a", "Trim Child", "g06.trim.root").Entry, "trimmed child registration reuses the handle");
-            Reject<InvalidOperationException>(() => Diagnostics.RegisterProfilerEntry("g06.trim.root", "mod.b", "Trim Root"));
-            Reject<InvalidOperationException>(() => Diagnostics.RegisterProfilerEntry("g06.trim.root", " mod.b ", "Trim Root"));
-            Reject<InvalidOperationException>(() => Diagnostics.RegisterProfilerEntry(" g06.trim.root ", "mod.a", "Trim Root", "g06.trim.child"));
-            Reject<ArgumentException>(() => Diagnostics.RegisterProfilerEntry("   ", "mod.a", "Blank Id"));
-            Reject<ArgumentException>(() => Diagnostics.RegisterProfilerEntry("g06.trim.blank", "   ", "Blank Owner"));
-            Reject<ArgumentException>(() => Diagnostics.RegisterProfilerEntry("g06.trim.orphan", "mod.a", "Orphan", "  g06.trim.missing  "));
-            Reject<ArgumentException>(() => Diagnostics.RegisterProfilerEntry("g06.trim.ws", "mod.a", "Ws", "   "));
+            True(child.Entry == ProfilerRegistry.Register("  g06.trim.child  ", "mod.a", "Trim Child", "g06.trim.root").Entry, "trimmed child registration reuses the handle");
+            Reject<InvalidOperationException>(() => ProfilerRegistry.Register("g06.trim.root", "mod.b", "Trim Root", null));
+            Reject<InvalidOperationException>(() => ProfilerRegistry.Register("g06.trim.root", " mod.b ", "Trim Root", null));
+            Reject<InvalidOperationException>(() => ProfilerRegistry.Register(" g06.trim.root ", "mod.a", "Trim Root", "g06.trim.child"));
+            Reject<ArgumentException>(() => ProfilerRegistry.Register("   ", "mod.a", "Blank Id", null));
+            Reject<ArgumentException>(() => ProfilerRegistry.Register("g06.trim.blank", "   ", "Blank Owner", null));
+            Reject<ArgumentException>(() => ProfilerRegistry.Register("g06.trim.orphan", "mod.a", "Orphan", "  g06.trim.missing  "));
+            Reject<ArgumentException>(() => ProfilerRegistry.Register("g06.trim.ws", "mod.a", "Ws", "   "));
         }
     }
 }

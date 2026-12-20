@@ -5,268 +5,205 @@ using UnityEngine;
 
 namespace DSPCore;
 
-/// <summary>
-/// 选择器会话的归属与生命周期运行时。
-/// Runtime that tracks picker session ownership and lifetime.
-/// </summary>
 internal static class PickerSessionRuntime
 {
-    private static readonly PickerSessionTracker Tracker = new();
+    internal static readonly PickerSessionTracker Tracker = new();
     private static readonly Action<UIItemPicker, int>? ItemTypeClick = CreateClick<UIItemPicker>();
     private static readonly Action<UIRecipePicker, int>? RecipeTypeClick = CreateClick<UIRecipePicker>();
-
+    private static readonly Action<UISignalPicker, int>? SignalTypeClick = CreateClick<UISignalPicker>();
     private static readonly HashSet<PickerHandle> Deferred = new();
 
-    internal static PickerHandle Open<T>(ModContext context, PickerKind kind, Component? anchor, string? tabId,
-        int vanillaPage, bool showAll, bool draggable, Func<T, bool>? filter, Action<T?>? onSelected) where T : class
+    internal static PickerHandle Open<T>(string ownerModGuid, PickerKind kind, Component? anchor, Vector2? position,
+        string? tabId, int vanillaPage, bool showLocked, bool draggable, Func<T, bool>? filter, Action<T?>? onSelected)
     {
         var handle = new PickerHandle();
         var session = Tracker.For(kind);
-        bool isItem = kind == PickerKind.Item;
-        bool Closing() => isItem ? PickerRuntime.ClosingItem : PickerRuntime.ClosingRecipe;
 
-        void Complete(T? value)
+        bool Matches(object value)
+        {
+            if (value is not T candidate) return false;
+            try { return filter == null || filter(candidate); }
+            catch (Exception ex)
+            {
+                DspCore.Errors.ReportException(ownerModGuid, ex);
+                return false;
+            }
+        }
+
+        void Notify(T? value)
+        {
+            try { onSelected?.Invoke(value); }
+            catch (Exception ex) { DspCore.Errors.ReportException(ownerModGuid, ex); }
+        }
+
+        void Complete(object? value)
         {
             if (!handle.IsPending || session.Handle != handle) return;
             session.Complete(value != null);
-            if (value != null && filter != null && !Matches(context, filter, value)) value = null;
-            Notify(context, onSelected, value);
+            Notify(value != null && Matches(value) ? (T)value : default);
         }
 
         void Show()
         {
             Deferred.Remove(handle);
             if (!handle.IsPending) return;
-            if (Closing())
+            // ManualBehaviour hides the old popup after the vanilla callback returns.
+            if (session.Closing)
             {
                 Deferred.Add(handle);
-                PickerRuntime.Reopen.Enqueue(Show);
+                DspCore.Pickers.Enqueue(Show);
                 return;
             }
 
-            var game = UIRoot.instance?.uiGame;
-            var item = game?.itemPicker;
-            var recipe = game?.recipePicker;
-            if (!IsAlive(anchor) || (isItem ? item == null || !item.inited || item.active
-                                           : recipe == null || !recipe.inited || recipe.active))
-            {
-                handle.Cancel();
-                return;
-            }
-
-            var root = isItem ? item!.pickerTrans : recipe!.pickerTrans;
-            var page = vanillaPage != 0 ? vanillaPage : ResolvePage(context.Guid, tabId);
-            var position = ResolvePosition(anchor, root);
-            var request = new PickerRequest(kind, context.Guid,
-                filter == null ? null : value => value is T candidate && Matches(context, filter, candidate),
-                ShowAll: showAll);
-            session.Begin(kind, PickerSessionTracker.ResolveOwnerRoot(anchor), anchor, tabId, page, handle);
-            bool OwnsRequest() => ReferenceEquals(request, isItem ? PickerRuntime.ActiveItemRequest : PickerRuntime.ActiveRecipeRequest);
-            handle.OnCancel = () =>
-            {
-                if (session.Handle != handle) return;
-                session.Clear();
-                try
-                {
-                    // A different scene may already own the global picker.
-                    if (!Closing() && OwnsRequest() && (isItem ? UIRoot.instance?.uiGame?.itemPicker == item
-                                              : UIRoot.instance?.uiGame?.recipePicker == recipe))
-                        ClosePicker(kind);
-                }
-                finally
-                {
-                    if (OwnsRequest())
-                    {
-                        PickerRuntime.ClearActiveRequest(kind);
-                        if (isItem) UIItemPicker.showAll = false;
-                    }
-                    Notify(context, onSelected, null);
-                }
-            };
             try
             {
-                if (isItem) PickerRuntime.OpenItem(position, value => Complete(value as T), showAll, request);
-                else PickerRuntime.OpenRecipe(position, value => Complete(value as T), request);
+                var picker = CurrentPicker(kind);
+                if (!IsAlive(anchor) || picker == null || picker.active || session.Active)
+                {
+                    handle.Cancel();
+                    return;
+                }
+
+                var root = picker switch
+                {
+                    UIItemPicker item => item.pickerTrans,
+                    UIRecipePicker recipe => recipe.pickerTrans,
+                    UISignalPicker signal => signal.pickerTrans,
+                    _ => throw new InvalidOperationException("Unsupported picker.")
+                };
+                var page = vanillaPage != 0 ? vanillaPage : ResolvePage(ownerModGuid, tabId);
+                var popupPosition = position ?? PickerRuntime.ResolvePosition(anchor, root);
+                session.Begin(kind, PickerSessionTracker.ResolveOwnerRoot(anchor), anchor, tabId, page,
+                    handle, picker, showLocked, filter == null ? null : Matches);
+                handle.OnCancel = () =>
+                {
+                    if (session.Handle != handle) return;
+                    session.Clear();
+                    try
+                    {
+                        if (!session.Closing && picker != null && picker == CurrentPicker(kind))
+                        {
+                            if (kind == PickerKind.Item) UIItemPicker.showAll = false;
+                            if (picker.active) ClosePicker(kind);
+                        }
+                    }
+                    finally { Notify(default); }
+                };
+                switch (kind)
+                {
+                    case PickerKind.Item:
+                        UIItemPicker.showAll = showLocked;
+                        UIItemPicker.Popup(popupPosition, Complete);
+                        break;
+                    case PickerKind.Recipe:
+                        UIRecipePicker.Popup(popupPosition, Complete);
+                        break;
+                    case PickerKind.Signal:
+                        UISignalPicker.Popup(popupPosition, id => Complete(id == 0 ? null : id));
+                        break;
+                }
                 if (!handle.IsPending) return;
-                if (isItem ? !item!.active : !recipe!.active) handle.Cancel();
+                if (!picker.active) handle.Cancel();
                 else if (draggable && root != null) PickerDrag.Attach(root, handle);
             }
             catch (Exception ex)
             {
-                DspCore.Errors.ReportException(context.Guid, ex);
+                DspCore.Errors.ReportException(ownerModGuid, ex);
                 handle.Cancel();
             }
         }
 
-        handle.OnCancel = () => Notify(context, onSelected, null);
+        handle.OnCancel = () => Notify(default);
         Show();
         return handle;
     }
 
-    internal static void ApplyInitialTab(PickerKind kind, UIItemPicker? picker)
+    private static ManualBehaviour? CurrentPicker(PickerKind kind)
     {
-        var session = Tracker.Item;
-        if (picker == null || ItemTypeClick == null || !session.Active || session.InitialPage <= 0)
+        var game = UIRoot.instance?.uiGame;
+        return kind switch
         {
-            return;
-        }
-
-        ItemTypeClick(picker, session.InitialPage);
+            PickerKind.Item => game?.itemPicker is { inited: true } itemPicker ? itemPicker : null,
+            PickerKind.Recipe => game?.recipePicker is { inited: true } recipePicker ? recipePicker : null,
+            PickerKind.Signal => game?.signalPicker is { inited: true } signalPicker ? signalPicker : null,
+            _ => null
+        };
     }
 
-    internal static void ApplyInitialTab(PickerKind kind, UIRecipePicker? picker)
+    internal static void ApplyInitialTab(PickerKind kind, ManualBehaviour picker)
     {
-        var session = Tracker.Recipe;
-        if (picker == null || RecipeTypeClick == null || !session.Active || session.InitialPage <= 0)
+        var session = Tracker.For(kind);
+        if (!session.Active || session.Picker != picker || session.InitialPage <= 0) return;
+        switch (picker)
         {
-            return;
+            case UIItemPicker item: ItemTypeClick?.Invoke(item, session.InitialPage); break;
+            case UIRecipePicker recipe: RecipeTypeClick?.Invoke(recipe, session.InitialPage); break;
+            case UISignalPicker signal: SignalTypeClick?.Invoke(signal, PickerTabRouting.SignalType(session.InitialPage)); break;
         }
-
-        RecipeTypeClick(picker, session.InitialPage);
     }
 
-    private static Action<TPicker, int>? CreateClick<TPicker>()
-        where TPicker : Component
+    private static Action<TPicker, int>? CreateClick<TPicker>() where TPicker : Component
     {
         var method = AccessTools.Method(typeof(TPicker), "OnTypeButtonClick");
-        if (method == null)
-        {
-            return null;
-        }
-
-        try
-        {
-            return (Action<TPicker, int>)Delegate.CreateDelegate(typeof(Action<TPicker, int>), method);
-        }
-        catch (Exception)
-        {
-            return null;
-        }
+        if (method == null) return null;
+        try { return (Action<TPicker, int>)Delegate.CreateDelegate(typeof(Action<TPicker, int>), method); }
+        catch (Exception) { return null; }
     }
 
-    internal static void OnPickerClosed(PickerKind kind)
+    internal static void OnPickerClosed(PickerKind kind, ManualBehaviour picker)
     {
-        // Recipe pickers do not invoke their vanilla callback on cancellation.
-        Tracker.For(kind).Handle?.Cancel();
+        var session = Tracker.For(kind);
+        try
+        {
+            if (kind == PickerKind.Item && picker == CurrentPicker(kind)) UIItemPicker.showAll = false;
+            // Vanilla recipe cancellation skips onReturn entirely.
+            if (session.Picker == picker) session.Handle?.Cancel();
+        }
+        finally { session.Closing = false; }
     }
 
     internal static void Tick()
     {
-        if (!Tracker.AnyActive)
+        foreach (var open in DspCore.Pickers.ConsumeAll())
         {
-            return;
+            try { open(); }
+            catch (Exception ex) { DspCore.Errors.ReportException("DSPCore.Pickers", ex); }
         }
-
+        if (!Tracker.AnyActive) return;
         Evaluate(Tracker.Item);
         Evaluate(Tracker.Recipe);
+        Evaluate(Tracker.Signal);
     }
 
     internal static void Reset()
     {
+        DspCore.Pickers.ConsumeAll();
         foreach (var handle in Deferred) handle.Release();
         Deferred.Clear();
+        if (Tracker.Item.Active) UIItemPicker.showAll = false;
         Tracker.Reset();
     }
 
     private static void Evaluate(PickerSessionState session)
     {
-        if (session.Active) session.Observe(IsAlive(session.Owner), IsAlive(session.Anchor));
+        if (!session.Active) return;
+        if (session.Picker == null || session.Picker != CurrentPicker(session.Kind)) session.Handle?.Cancel();
+        else session.Observe(IsAlive(session.Owner), IsAlive(session.Anchor));
     }
 
-    private static bool IsAlive(object? token)
-    {
-        if (token == null)
-        {
-            return true;
-        }
+    private static bool IsAlive(object? token) => token == null ||
+        token is Component component && component != null && component.gameObject.activeInHierarchy;
 
-        if (token is Component component)
-        {
-            return component != null && component.gameObject.activeInHierarchy;
-        }
-
-        return false;
-    }
-
-    private static int ResolvePage(string? ownerModGuid, string? tabId)
-    {
-        if (string.IsNullOrWhiteSpace(tabId))
-        {
-            return 0;
-        }
-
-        if (!string.IsNullOrWhiteSpace(ownerModGuid) && DspCore.Tabs.TryGetSlot(ownerModGuid!, tabId!, out var ownerSlot))
-        {
-            return ownerSlot.Value;
-        }
-
-        return Tabs.TryGetSlot(tabId!, out var slot) ? slot.Value : 0;
-    }
-
-    private static Vector2 ResolvePosition(Component? anchor, RectTransform? pickerParent)
-    {
-        if (anchor == null || pickerParent == null)
-        {
-            return Vector2.zero;
-        }
-
-        if (!(pickerParent.parent is RectTransform parent)) return Vector2.zero;
-        var canvas = parent.GetComponentInParent<Canvas>();
-        var camera = canvas == null || canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
-        var screen = RectTransformUtility.WorldToScreenPoint(camera, anchor.transform.position);
-        return RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, screen, camera, out var local)
-            ? local
-            : Vector2.zero;
-    }
+    private static int ResolvePage(string ownerModGuid, string? tabId) =>
+        !string.IsNullOrWhiteSpace(tabId) && DspCore.Tabs.TryGetSlot(ownerModGuid, tabId!, out var slot) ? slot.Value : 0;
 
     private static void ClosePicker(PickerKind kind)
     {
         switch (kind)
         {
-            case PickerKind.Item:
-                var itemPicker = UIRoot.instance?.uiGame?.itemPicker;
-                if (itemPicker != null && itemPicker.active)
-                {
-                    UIItemPicker.Close();
-                }
-                break;
-            case PickerKind.Recipe:
-                var recipePicker = UIRoot.instance?.uiGame?.recipePicker;
-                if (recipePicker != null && recipePicker.active)
-                {
-                    UIRecipePicker.Close();
-                }
-                break;
-        }
-    }
-
-    private static bool Matches<T>(ModContext context, Func<T, bool> filter, T value)
-    {
-        try
-        {
-            return filter(value);
-        }
-        catch (Exception ex)
-        {
-            DspCore.Errors.ReportException(context.Guid, ex);
-            return false;
-        }
-    }
-
-    private static void Notify<T>(ModContext context, Action<T?>? onSelected, T? value)
-    {
-        if (onSelected == null)
-        {
-            return;
-        }
-
-        try
-        {
-            onSelected(value);
-        }
-        catch (Exception ex)
-        {
-            DspCore.Errors.ReportException(context.Guid, ex);
+            case PickerKind.Item: UIItemPicker.Close(); break;
+            case PickerKind.Recipe: UIRecipePicker.Close(); break;
+            case PickerKind.Signal: UISignalPicker.Close(); break;
         }
     }
 }

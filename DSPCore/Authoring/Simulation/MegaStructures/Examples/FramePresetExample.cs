@@ -8,11 +8,10 @@ internal static class FramePresetExample
         Func<DysonSphere, (float Radius, float Speed, Vector3 A, Vector3 B)> plan,
         Action<DysonSphere> draw, Action<DysonSphere> open)
     {
-        mod.RegisterMegaStructure(new MegaStructureDescriptor("frame", "frame.name")
-        {
-            RocketItemIds = new[] { 1503 },
-            SailItemIds = new[] { 1501 },
-            BuildPreset = sphere =>
+        mod.CreateMegaStructure("frame", "frame.name")
+            .Rockets(1503)
+            .Sails(1501)
+            .BuildPreset(sphere =>
             {
                 var shape = plan(sphere);
                 var layer = sphere.AddLayer(shape.Radius, Quaternion.identity, shape.Speed)
@@ -21,11 +20,11 @@ internal static class FramePresetExample
                 int b = layer.NewDysonNode(nodeProto, shape.B);
                 if (a <= 0 || b <= 0 || a == b || layer.NewDysonFrame(frameProto, a, b, false) <= 0)
                     throw new InvalidOperationException("Frame construction plan failed");
-            },
-            OnDraw = draw,
-            OpenEditor = open,
-            FormatPowerLabels = _ => new MegaStructurePowerLabels { Label1 = "Nodes" },
-            FormatPowerValues = sphere => new MegaStructurePowerValues(Value1: sphere.totalNodeCount.ToString())
-        });
+            })
+            .OnDraw(draw)
+            .OpenEditor(open)
+            .FormatPowerLabels(_ => new MegaStructurePowerLabels { Label1 = "Nodes" })
+            .FormatPowerValues(sphere => new MegaStructurePowerValues(Value1: sphere.totalNodeCount.ToString()))
+            .Register();
     }
 }

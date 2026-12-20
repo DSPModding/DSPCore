@@ -6,7 +6,7 @@ namespace ExampleMod;
 // This file is a documentation example and is excluded from DSPCore compilation.
 //
 // 用途：
-// - ProtoRegistration 负责注册三段数据回调：Data、DataUpdates、DataFinalFixes。
+// - 用已绑定的模组注册三段数据回调：Data、DataUpdates、DataFinalFixes。
 // - DSPCore 执行阶段时会传入 ProtoPhaseContext。
 // - 作者在回调里注册 ItemProto、RecipeProto、TechProto、TutorialProto 等，让它们进入当前阶段。
 //
@@ -27,10 +27,10 @@ public static class ProtoPhasesExample
         mod.Data(data =>
         {
             data.RegisterItem(
-                    itemProto.SetGridIndex(tab: 3, row: 1, index: 5),
-                    ProtoStableId.Of("example-item", preferredId: itemProto.ID),
-                    "Declare the base item")
-                .SetBuildBar(category: 3, row: 1, index: 5);
+                itemProto.SetGridIndex(tab: 1, row: 1, index: 5),
+                ProtoStableId.Of("example-item", preferredId: itemProto.ID),
+                "Declare the base item");
+            mod.AddToBuildBar(3, itemProto);
         });
 
         // 配方依赖物品 ID，因此放在 DataUpdates 更直观。
@@ -38,7 +38,7 @@ public static class ProtoPhasesExample
         mod.DataUpdates(data =>
         {
             data.RegisterRecipe(
-                recipeProto.SetGridIndex(tab: 3, row: 1, index: 6),
+                recipeProto.SetGridIndex(tab: 1, row: 1, index: 6),
                 ProtoStableId.Of("example-recipe", preferredId: recipeProto.ID),
                 "Attach recipe after item declarations");
         });

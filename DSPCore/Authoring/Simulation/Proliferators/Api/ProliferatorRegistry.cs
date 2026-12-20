@@ -5,7 +5,7 @@ using System.Linq;
 namespace DSPCore;
 
 /// <summary>收集各模组的增产修饰器并解析基础曲线冲突。 Collects proliferator modifiers and resolves base curve conflicts.</summary>
-public sealed class ProliferatorRegistry
+internal sealed class ProliferatorRegistry
 {
     internal const int LevelCount = 11;
     internal const int MetricCount = 3;
@@ -213,7 +213,7 @@ public sealed class ProliferatorRegistry
 
         if (added)
         {
-            Diagnostics.Warn(other.Owner, ConflictCode, message, subject);
+            DspCore.Diagnostics.Warn(other.Owner, ConflictCode, message, subject);
             DspCore.Logger?.LogWarning(message);
         }
     }

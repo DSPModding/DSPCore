@@ -2,13 +2,13 @@
 
 Nebula 提前导入入房设置时，回调所在的线程可通过 `Multiplayer.IsClient` 判断客机身份，玩家编号尚未分配时为 0。所有即时导入成功后才登记延迟导入和跳过清理的标记。模组自行写入的数据由模组负责回滚。
 
-实现 `IMultiplayerSessionTransport` 的适配器提供 `Multiplayer.Session`、`SendPacketToPlayer` 和 `SendPacketToOthers`。通过 `OnSessionChanged`、`OnPlayerJoined`、`OnPlayerLeft` 监听会话与主机侧成员变化。`RegisterPacket` 的双参数回调接收负载与 `MultiplayerPacketContext`。无连接身份时玩家编号为 0。处理主机快照前检查客户端角色与 `SenderIsHost`。
+联机 transport 由 DSPCore 内置适配器在检测到 Nebula 并按需加载后接入，普通模组不实现内部传输接口。通过 `OnSessionChanged`、`OnPlayerJoined`、`OnPlayerLeft` 监听会话与主机侧成员变化，返回值 `IDisposable` 用于退订。`mod.RegisterPacket` 的双参数回调接收负载与 `MultiplayerPacketContext`。无连接身份时玩家编号为 0。处理主机快照前检查客户端角色与 `SenderIsHost`。
 
 Nebula 仅允许活动主机调用 `SendPacketToPlayer` 和 `SendPacketToOthers`。客户端调用时记录警告并返回 `false`。客户端调用 `SendPacket(..., MultiplayerSendTarget.All)` 时会经主机转发给其余客户端（不包含原发送者），转发结果保留原 `SenderPlayerId` 且 `SenderIsHost` 为 `false`。目标玩家编号为 0、主机自身、名单缺失或没有匹配的在线远端玩家时，定向发送返回 `false`。主机本地调用 `SendHostRelay` 时直接派发，回调收到本机玩家 ID，`SenderIsHost` 和 `IsLocalEcho` 均为 `true`。找不到处理器时本地派发返回 `false`。
 
-卸载时用原委托调用 `OffSessionChanged`、`OffPlayerJoined` 或 `OffPlayerLeft`。每次移除一个匹配订阅，成功返回 `true`。通知开始时已取得的回调快照仍执行完毕。跨线程读取角色和玩家编号时，先保存一份 `Multiplayer.Session` 快照。
+订阅句柄释放后即退订，可在回调内重复释放；通知开始时已取得的回调快照仍执行完毕。跨线程读取角色和玩家编号时，先保存一份 `Multiplayer.Session` 快照。
 
-Multiplayer 模块提供软联机声明和发送抽象，不让 DSPCore 主程序集硬依赖 Nebula。运行时会检测已加载的 Nebula，并按需条件懒加载 DSPCore 包内自带的 `bridges/DSPCore.NebulaAdapter.bridge`（由 `DSPCore.NebulaAdapter` 项目构建），无 Nebula 时零加载、零依赖。注册或注销 transport 会拒绝 null 并刷新 `IsNebulaAvailable`；已有自定义 transport 时不会占用懒加载状态，注销后可再次激活桥接；桥接重试或注销后重新激活会复用已载入的程序集，不重复调用 `Assembly.Load`。
+Multiplayer 模块提供面向作者的软联机声明和发送抽象，不让 DSPCore 主程序集硬依赖 Nebula。运行时会检测已加载的 Nebula，并按需条件懒加载 DSPCore 包内自带的 `bridges/DSPCore.NebulaAdapter.bridge`（由 `DSPCore.NebulaAdapter` 项目构建），无 Nebula 时零加载、零依赖。内部 transport 生命周期由框架管理，已有自定义 transport 时不会占用懒加载状态，桥接重试或重新激活会复用已载入的程序集。
 
 ## 这个模块带来什么便利
 
@@ -16,13 +16,12 @@ Multiplayer 模块提供软联机声明和发送抽象，不让 DSPCore 主程�
 - 联机适配可以先声明 packet ID 和处理边界，再由专门适配器接入 Nebula API。
 - `Multiplayer.IsNebulaAvailable` 可用于运行时分支。
 - `Multiplayer.HasTransport` 可判断是否已有真实联机 transport 接入；没有 transport 时发送方法返回 `false`。
-- `RegisterHostRelay(...)` 描述需要主机处理并转发的 packet。
-- `RegisterPlanetData(...)` 描述客户端向主机请求某个星球数据的导出/导入边界。
-- `RegisterClientIntoOtherSave(...)` 描述客户端缺失联机存档数据时的初始化回调。
-- `GetAdapterSnapshot()`、`TryGetPacket(...)`、`TryGetHostRelay(...)`、`TryGetPlanetDataRequest(...)` 和 `TryGetClientSaveInitializer(...)` 让独立联机适配器不用直接读取内部 registry 细节。
-- `DispatchPacket(...)`、`DispatchHostRelay(...)`、`TryExportPlanetData(...)` 和 `ImportPlanetData(...)` 让适配器把收到的数据交回 DSPCore 统一调用作者处理器，异常会进入 Errors。
-- `ApplyClientIntoOtherSaveInitializers()` 可由适配器在客户端缺失联机存档数据时调用。
-- `SendPacket(...)`、`SendHostRelay(...)` 和 `RequestPlanetData(...)` 通过当前 transport 发出请求；主项目不直接引用 Nebula 类型。
+- `mod.RegisterHostRelay(...)` 描述需要主机处理并转发的 packet。
+- `mod.RegisterPlanetData(...)` 描述客户端向主机请求某个星球数据的导出/导入边界。
+- `mod.RegisterClientIntoOtherSave(...)` 描述客户端缺失联机存档数据时的初始化回调。
+- `mod.RegisterAutoSync(...)`、`mod.SyncValue<T>(...)` 和 `mod.RegisterHostCommand(...)` 提供主机权威同步与命令入口。
+- `Multiplayer.OnSessionChanged`、`OnPlayerJoined`、`OnPlayerLeft`、`OnPlanetLoadRequest`、`OnPlanetLoadFinished` 返回 `IDisposable`，释放即可退订。
+- `Multiplayer.SendPacket(...)`、`SendHostRelay(...)` 和 `RequestPlanetData(...)` 通过当前 transport 发出请求；主项目不直接引用 Nebula 类型。
 
 ## 功能：声明联机边界
 
@@ -44,42 +43,32 @@ if (Multiplayer.HasTransport)
 }
 ```
 
-星球请求和缺档初始化分别用 `mod.RegisterPlanetData(...)` 和 `mod.RegisterClientIntoOtherSave(...)`。原有描述对象重载保留兼容。
+星球请求和缺档初始化分别用 `mod.RegisterPlanetData(...)` 和 `mod.RegisterClientIntoOtherSave(...)`。所有 `mod.*` 注册都会自动继承绑定模组的归属。
 
-## 功能：适配器读取并消费声明
+## 功能：运行时查询、发送与事件订阅
 
 ```csharp
-MultiplayerBridgeSnapshot snapshot = Multiplayer.GetAdapterSnapshot();
-foreach (MultiplayerPacketDescriptor packet in snapshot.Packets)
+if (Multiplayer.HasTransport)
 {
-    // Adapter maps packet.PacketId to its own network transport.
+    Multiplayer.SendPacket("com.example.sync-mode", payload, MultiplayerSendTarget.LocalPlanet);
+    Multiplayer.SendHostRelay("com.example.sync-mode", payload);
+    Multiplayer.RequestPlanetData("com.example.planet-state", planetId);
 }
 
-// 收到 transport packet 后，把稳定 ID 和 payload 交回 DSPCore。
-Multiplayer.DispatchPacket("com.example.sync-mode", payload);
-
-// 主机收到需要主机处理的 packet 后调用。
-Multiplayer.DispatchHostRelay("com.example.sync-mode", payload);
-
-// 主机导出星球数据，客户端收到后导入。
-if (Multiplayer.TryExportPlanetData("com.example.planet-state", planetId, out byte[] data))
-{
-    Multiplayer.ImportPlanetData("com.example.planet-state", planetId, data);
-}
+using var finished = Multiplayer.OnPlanetLoadFinished(planetId =>
+    changes.Invalidate());
 ```
 
-适配器也可以用 `TryGetPacket(...)`、`TryGetHostRelay(...)`、`TryGetPlanetDataRequest(...)` 按稳定 ID 查询单个声明，或用 `TryGetClientSaveInitializer(...)` 按 owner GUID 查询客户端缺失存档初始化声明。
+联机适配器的声明快照、dispatch 和 transport 注册属于 DSPCore 内部集成，不是模组作者公开 API。模组通过 `Multiplayer.Write` / `Read` 编解码负载，使用 `Multiplayer.IsNebulaAvailable`、`HasTransport`、`IsHost`、`IsClient` 和 `Session` 判断运行环境。事件返回值释放后再次释放是安全的；回调内可以安全退订或注册其他处理器。
 
-`TryExportPlanetData(...)` 在导出异常时返回 `false`，适配器应跳过回复。成功导出允许空负载。客户端缺档初始化按本次调用开始时的快照执行，回调中新注册的处理器下次生效。
-
-声明校验与并发：`Register...` 拒绝空描述、空稳定 ID、空所属模组 GUID 及必需回调为空的描述。同一 ID 或请求 ID 已属于其他模组时抛出 `InvalidOperationException` 并保留原声明，同一模组重复注册则替换自己的声明。`dspcore.mp.` 前缀为 DSPCore 内置通道保留，其他模组不能注册或覆盖，DSPCore 仍可替换自己的内置处理器。注册表内部加锁，快照返回副本，派发在锁外调用处理器，因此回调内可安全重入注册、查询、嵌套派发及框架内部的自动同步声明清理。`TryGet...` 和 `Dispatch...` 对 null 或空白 ID 返回 `false`；`Dispatch...` 会把 null 负载转为空数组、null 上下文转为本机上下文，避免内置处理器空引用，未知 ID 返回 `false`。
+声明校验与并发：同一 ID 或请求 ID 已属于其他模组时抛出 `InvalidOperationException` 并保留原声明，同一模组重复注册则替换自己的声明。`dspcore.mp.` 前缀为 DSPCore 内置通道保留，其他模组不能注册或覆盖。注册与派发在锁外调用处理器，回调内可安全重入注册、查询、发送、退订及框架内部的自动同步声明清理。
 
 ## 边界
 
 - `DSPCore` 主项目不直接引用 Nebula；真实 Nebula packet 发送和接收由 `DSPCore.NebulaAdapter` 完成。
 - 未安装或未启用 transport 时，发送方法返回 `false`，调用方应按单机逻辑降级。
-- 适配器入口只暴露声明、dispatch 和初始化边界，不把 Nebula 类型带入 DSPCore 主项目。
-- `Dispatch...` 和星球数据导入导出只负责调用作者处理器，不负责网络传输、权限判断、主客机判断或可靠性策略。
+- 适配器内部入口不对外公开，不把 Nebula 类型带入 DSPCore 主项目。
+- 发送方法和星球数据导入导出只负责调用作者处理器，不负责网络权限、主客机判断或可靠性策略。
 - 使用 Nebula 时，`MultiplayerSendTarget.Host` 只发给主机。主机自己发送时会在本地同步调用普通 packet 处理器，`SenderIsHost` 和 `IsLocalEcho` 均为 `true`。
 - packet ID 必须稳定，避免联机协议不兼容。
 
@@ -102,17 +91,17 @@ if (Multiplayer.TryExportPlanetData("com.example.planet-state", planetId, out by
 
 客户端校验完全部声明后才按 GUID 顺序执行导入回调。每个回调只能读取自己的负载。如果回调抛出异常，适配器会报告模组并中止加入。已经执行的回调不会自动回滚，建议先读完并校验数据再写入状态。
 
-用 `Multiplayer.Write` 和 `Read` 编解码负载。`SendPacket`、`SendHostRelay`、`SendPacketToPlayer` 和 `SendPacketToOthers` 都能接收写入回调。`RegisterHostRelay` 的双参数回调可以读取负载和发送方信息。
+用 `Multiplayer.Write` 和 `Read` 编解码负载。`SendPacket`、`SendHostRelay`、`SendPacketToPlayer` 和 `SendPacketToOthers` 都能接收写入回调。`mod.RegisterHostRelay` 的双参数回调可以读取负载和发送方信息。
 
 `RegisterPlanetData` 默认手动请求。传入 `autoSyncOnPlanetLoad: true` 后，客户端开始加载星球时会自动请求该项数据。工厂就绪前，同一星球和请求 ID 只保留最后一次响应。加载完成时，DSPCore 先应用暂存数据，再通知 `OnPlanetLoadFinished` 订阅者。加载期间即使工厂对象已创建，也要等到加载完成通知才导入。当前没有加载请求时立即导入。退出游戏或会话会清空暂存数据。
 
-用 `OnPlanetLoadRequest` 和 `OnPlanetLoadFinished` 订阅加载事件，卸载时向对应的 `Off` 方法传入原委托。见[联机示例](Examples/SoftPacketExample.cs)。
+用 `OnPlanetLoadRequest` 和 `OnPlanetLoadFinished` 订阅加载事件，保存返回的 `IDisposable` 并在卸载或不再需要时释放。见[联机示例](Examples/SoftPacketExample.cs)。
 
 ## 双向状态变更、延迟入房导入与玩家状态查询
 
 - **双向状态变更原语**：使用 `mod.RegisterStateChange(packetId, apply)`与 `Multiplayer.SendStateChange(packetId, write)`。客户端自动经主机中继，主机校验远端客户端身份并应用，回调返回 `true` 时自动转发给其余客户端，并内置防回环保护（处理远端请求期间 `SendStateChange` 自动跳过）。客户端会话尚未发布时收到的状态变更会按到达顺序暂存，客户端会话激活后依次应用；暂存上限为 1024 条或 4 MiB，超出时丢弃新项并记录一次警告；单个回调抛异常只报告该模组并继续后续项；切换为主机或退出会话会丢弃暂存，应用过程中即使仍为客户端但切换了会话或更换了 transport，也会中止旧队列的剩余项，避免旧状态覆盖新会话。
-- **入房同步与 `IntoOtherSave` 保护**：默认情况下（`ModSyncDescriptor.SkipIntoOtherSaveOnClient = true`），若客户端在握手阶段已通过 `ImportJoinState` 导入数据，随后客户端触发 `GameData.NewGame` 时会自动跳过该模组本次的 `IntoOtherSave`，避免刚导入的联机数据被清空。若需要等星系创建完成后再应用主机数据，改用 `mod.RegisterModSyncWhenWorldReady(...)`：DSPCore 会在客户端先执行 `IntoOtherSave` 清理旧状态，再在星系就绪后立即触发 `ImportWhenWorldReady`，无需手写 `Update()` 轮询。
-- **只读玩家位置与状态查询**：使用 `Multiplayer.TryGetPlayerState(playerId, out MultiplayerPlayerState state)` 或 `Multiplayer.TryGetPlayerLocation(playerId, out planetId, out uPosition)` 查询已连接玩家的星球 ID、星系 ID、宇宙坐标与名称（由适配器实现 `IMultiplayerPlayerStateProvider` 提供，模组无需反射 Nebula 内部类）。
+- **入房同步与 `IntoOtherSave` 保护**：默认情况下，若客户端在握手阶段已通过 `ImportJoinState` 导入数据，随后客户端触发 `GameData.NewGame` 时会自动跳过该模组本次的 `IntoOtherSave`，避免刚导入的联机数据被清空。若需要等星系创建完成后再应用主机数据，改用 `mod.RegisterModSyncWhenWorldReady(...)`：DSPCore 会在客户端先执行 `IntoOtherSave` 清理旧状态，再在星系就绪后立即触发延迟导入，无需手写 `Update()` 轮询。
+- **只读玩家位置与状态查询**：使用 `Multiplayer.TryGetPlayerState(playerId, out MultiplayerPlayerState state)` 或 `Multiplayer.TryGetPlayerLocation(playerId, out planetId, out uPosition)` 查询活动适配器提供的已连接玩家星球 ID、星系 ID、宇宙坐标与名称，模组无需反射 Nebula 内部类。
 - **主机侧远程玩家背包读写与离线待领队列**：
   - `Multiplayer.TryGetPlayerInventory(playerId, out PlayerInventorySnapshot snapshot)` 读取本地或远程玩家的背包、配送栏与连接存活态；
   - `Multiplayer.RequestGivePlayerItem(playerId, itemId, count, inc, onResult, reconnectDeliveryKey)` 发物时传入补发键，主机会把待发和在途物品一起存档。键与玩家名一致时，重连或读档后已在线的玩家会自动收到补发。自定义键由主机确认玩家身份后调用 `Multiplayer.DeliverPendingPlayerItems(playerId, key)`。编号为 0 或本机编号时保留队列。超时、掉线、背包未就绪或已满时保留未到账数量和增产点，重试沿用投递令牌。部分到账后仅给余量分配新令牌。

@@ -13,25 +13,21 @@ internal static partial class Program
         bool nested = true;
         MegaStructureRuntime.Set(1, "preset.a:ring", true, true);
         MegaStructureRuntime.Set(2, "preset.b:late", true, true);
-        b.RegisterMegaStructure(new MegaStructureDescriptor("ring", "B")
-        {
-            BuildPreset = _ => other++, OnDraw = _ => draws++, OpenEditor = _ => opens++
-        });
-        a.RegisterMegaStructure(new MegaStructureDescriptor("ring", "A")
-        {
-            BuildPreset = sphere =>
+        b.CreateMegaStructure("ring", "B")
+            .BuildPreset(_ => other++).OnDraw(_ => draws++).OpenEditor(_ => opens++).Register();
+        a.CreateMegaStructure("ring", "A")
+            .BuildPreset(sphere =>
             {
                 builds++;
-                b.RegisterMegaStructure(new MegaStructureDescriptor("late", "Late") { BuildPreset = _ => other++ });
+                b.CreateMegaStructure("late", "Late").BuildPreset(_ => other++).Register();
                 nested = MegaStructures.Assign(sphere.starData.index, "preset.b:ring", true).Allowed;
                 sphere.totalNodeCount = 3;
-            },
-            OnAssigned = sphere => assignedNodes = sphere.totalNodeCount,
-            OnDraw = _ => draws++, OpenEditor = _ => opens++,
-            FormatPowerValues = sphere => new MegaStructurePowerValues(Value1: sphere.totalNodeCount.ToString()),
-            FormatPowerLabels = _ => new MegaStructurePowerLabels(Label2: "Swarm") { Label1 = "Nodes" },
-            RocketItemIds = [8101], SailItemIds = [8201]
-        });
+            })
+            .OnAssigned(sphere => assignedNodes = sphere.totalNodeCount)
+            .OnDraw(_ => draws++).OpenEditor(_ => opens++)
+            .FormatPowerValues(sphere => new MegaStructurePowerValues(Value1: sphere.totalNodeCount.ToString()))
+            .FormatPowerLabels(_ => new MegaStructurePowerLabels(Label2: "Swarm") { Label1 = "Nodes" })
+            .Rockets(8101).Sails(8201).Register();
         Equal(0, builds, "late registration restores a key without constructing");
         Equal("preset.a:ring", MegaStructures.GetAssigned(1).Key, "late type restored");
         True(MegaStructures.Assign(0, "preset.a:ring").Allowed, "fresh assignment builds");
@@ -81,15 +77,13 @@ internal static partial class Program
             MegaStructureSync.Teardown();
         }
         Stars(2);
-        a.RegisterMegaStructure(new MegaStructureDescriptor("broken", "Broken")
-        {
-            BuildPreset = s => { s.totalNodeCount = 1; throw new InvalidOperationException(); }
-        });
+        a.CreateMegaStructure("broken", "Broken")
+            .BuildPreset(s => { s.totalNodeCount = 1; throw new InvalidOperationException(); }).Register();
         False(MegaStructures.Assign(0, "preset.a:broken").Allowed, "partial build rejected");
         Equal(MegaStructures.VanillaDysonSphereKey, MegaStructures.GetAssignedKey(0), "failed assignment kept old key");
         True(MegaStructures.Assign(1, "preset.b:ring").Allowed, "another star can build after failure");
         Equal(1, other, "second owner builds independently");
-        a.RegisterMegaStructure(new MegaStructureDescriptor("exit", "Exit") { BuildPreset = _ => Stars(2) });
+        a.CreateMegaStructure("exit", "Exit").BuildPreset(_ => Stars(2)).Register();
         False(MegaStructures.Assign(1, "preset.a:exit").Allowed, "world switch cancels assignment");
         Equal(MegaStructures.VanillaDysonSphereKey, MegaStructures.GetAssignedKey(1), "new world unchanged");
         MegaStructureSync.Teardown();

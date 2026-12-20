@@ -2,6 +2,9 @@ namespace DSPCore;
 
 internal static class PickerTabRouting
 {
+    // Signal type 1 is the standalone grid and types 4–8 are other vanilla pages.
+    internal static int SignalType(int tabSlot) => tabSlot < TabSlot.FirstCustomValue ? tabSlot + 1 : tabSlot + 6;
+
     internal static int LootPage(int type) => type < 0 ? -type : type + 1;
 
     internal static int Columns()

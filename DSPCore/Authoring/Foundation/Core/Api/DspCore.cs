@@ -3,8 +3,8 @@ namespace DSPCore;
 using BepInEx.Logging;
 
 /// <summary>
-/// DSPCore 的全局入口，提供框架版本、服务注册表和一次性初始化入口。
-/// Global entry point for DSPCore, providing framework version, service registries, and one-time initialization.
+/// 提供 DSPCore 版本和模组绑定入口。
+/// Provides the DSPCore version and mod binding entry point.
 /// </summary>
 public static partial class DspCore
 {
@@ -15,199 +15,175 @@ public static partial class DspCore
     public const string Version = "0.2.0";
 
     /// <summary>
-    /// 全局功能块注册表。
-    /// Global feature block registry.
-    /// </summary>
-    public static FeatureRegistry Features { get; } = new();
-
-    /// <summary>
     /// 全局模块注册表。
     /// Global module registry.
     /// </summary>
-    public static ModuleRegistry Modules { get; } = new();
+    internal static ModuleRegistry Modules { get; } = new();
 
     /// <summary>
     /// 全局补丁注册表。
     /// Global patch registry.
     /// </summary>
-    public static PatchRegistry Patches { get; } = new();
+    internal static PatchRegistry Patches { get; } = new();
 
     /// <summary>
     /// 全局跨模组互操作与事件总线注册表。
     /// Global cross-mod interop and event bus registry.
     /// </summary>
-    public static InteropRegistry Interop { get; } = new();
+    internal static InteropRegistry Interop { get; } = new();
 
     /// <summary>
     /// 全局存档注册表。
     /// Global save registry.
     /// </summary>
-    public static SaveRegistry Saves { get; } = new();
+    internal static SaveRegistry Saves { get; } = new();
 
     /// <summary>
     /// 全局跨存档注册表。
     /// Global cross-save state registry.
     /// </summary>
-    public static SaveRegistry GlobalSaves { get; } = new();
+    internal static SaveRegistry GlobalSaves { get; } = new();
 
     /// <summary>
     /// 全局原型注册门面。
     /// Global proto registration facade.
     /// </summary>
-    public static ProtoRegistryFacade ProtoRegistration { get; } = new();
-
-    /// <summary>
-    /// 全局原型注册门面的短别名。
-    /// Short alias for the global proto registration facade.
-    /// </summary>
-    public static ProtoRegistryFacade Protos => ProtoRegistration;
-
-    /// <summary>
-    /// 全局原版数据读取视图。
-    /// Global vanilla data read view.
-    /// </summary>
-    public static VanillaDataView Vanilla { get; } = new();
+    internal static ProtoRegistryFacade ProtoRegistration { get; } = new();
 
     /// <summary>
     /// 全局建造栏注册表。
     /// Global build bar registry.
     /// </summary>
-    public static BuildBarRegistry BuildBar { get; } = new();
+    internal static BuildBarRegistry BuildBar { get; } = new();
 
     /// <summary>
     /// 全局资源和本地化注册表。
     /// Global resource and localization registry.
     /// </summary>
-    public static ResourceRegistry Resources { get; } = new();
+    internal static ResourceRegistry Resources { get; } = new();
 
     /// <summary>
     /// 全局图标注册表。
     /// Global icon set registry.
     /// </summary>
-    public static IconSetRegistry Icons { get; } = new();
+    internal static IconSetRegistry Icons { get; } = new();
 
     /// <summary>全局堆叠修饰器注册表。 Holds the global stack modifier registry.</summary>
-    public static StackRegistry Stacks { get; } = new();
+    internal static StackRegistry Stacks { get; } = new();
 
     /// <summary>全局增产修饰器注册表。 Holds the global proliferator modifier registry.</summary>
-    public static ProliferatorRegistry Proliferators { get; } = new();
+    internal static ProliferatorRegistry Proliferators { get; } = new();
 
     /// <summary>全局生产过程注册表。 Holds the global production process registry.</summary>
-    public static ProductionRegistry Production { get; } = new();
+    internal static ProductionRegistry Production { get; } = new();
 
     /// <summary>
     /// 全局分页注册表。
     /// Global tab registry.
     /// </summary>
-    public static TabRegistry Tabs { get; } = new();
+    internal static TabRegistry Tabs { get; } = new();
 
     /// <summary>
     /// 全局选择器注册表。
     /// Global picker registry.
     /// </summary>
-    public static PickerRegistry Pickers { get; } = new();
+    internal static PickerRegistry Pickers { get; } = new();
 
     /// <summary>
     /// 全局游戏枚举扩展注册表。
     /// Global game enum extension registry.
     /// </summary>
-    public static RecipeTypeRegistry GameEnums { get; } = new();
-
-    /// <summary>
-    /// 全局自定义配方类型注册表旧别名。
-    /// Legacy alias for the global custom recipe type registry.
-    /// </summary>
-    public static RecipeTypeRegistry RecipeTypes => GameEnums;
+    internal static GameEnumRegistry GameEnums { get; } = new();
 
     /// <summary>
     /// 全局按键注册表。
     /// Global key binding registry.
     /// </summary>
-    public static KeyBindRegistry KeyBinds { get; } = new();
+    internal static KeyBindRegistry KeyBinds { get; } = new();
 
     /// <summary>
     /// 全局成就策略注册表。
     /// Global achievement policy registry.
     /// </summary>
-    public static AchievementPolicyRegistry Achievements { get; } = new();
+    internal static AchievementPolicyRegistry Achievements { get; } = new();
 
     /// <summary>
     /// 全局错误报告器。
     /// Global error reporter.
     /// </summary>
-    public static ErrorReporter Errors { get; } = new();
+    internal static ErrorReporter Errors { get; } = new();
 
     /// <summary>
     /// 全局作者声明诊断注册表。
     /// Global author declaration diagnostic registry.
     /// </summary>
-    public static DiagnosticRegistry Diagnostics { get; } = new();
+    internal static DiagnosticRegistry Diagnostics { get; } = new();
 
     /// <summary>
     /// 全局实体组件注册表。
     /// Global entity component registry.
     /// </summary>
-    public static ComponentRegistry Components { get; } = new();
+    internal static ComponentRegistry Components { get; } = new();
 
     /// <summary>
     /// 全局星球系统注册表。
     /// Global planet system registry.
     /// </summary>
-    public static PlanetSystemRegistry PlanetSystems { get; } = new();
+    internal static PlanetSystemRegistry PlanetSystems { get; } = new();
 
     /// <summary>
     /// 全局建筑参数和蓝图参数注册表。
     /// Global building and blueprint parameter registry.
     /// </summary>
-    public static BuildingParameterRegistry Blueprints { get; } = new();
+    internal static BuildingParameterRegistry Blueprints { get; } = new();
 
     /// <summary>
     /// 全局模型和预制体注册表。
     /// Global model and prefab registry.
     /// </summary>
-    public static ModelRegistry Models { get; } = new();
+    internal static ModelRegistry Models { get; } = new();
 
     /// <summary>
     /// 全局自定义矿脉注册表。
     /// Global custom vein registry.
     /// </summary>
-    public static VeinRegistry Veins { get; } = new();
+    internal static VeinRegistry Veins { get; } = new();
 
     /// <summary>
     /// 全局星球主题与矿脉分布修改器注册表。
     /// Global planet theme and vein distribution modifier registry.
     /// </summary>
-    public static PlanetThemeRegistry PlanetThemes { get; } = new();
+    internal static PlanetThemeRegistry PlanetThemes { get; } = new();
 
     /// <summary>
     /// 全局配置项注册表。
     /// Global option registry.
     /// </summary>
-    public static OptionRegistry Options { get; } = new();
+    internal static OptionRegistry Options { get; } = new();
 
     /// <summary>
     /// 全局可选联机桥注册表。
     /// Global optional multiplayer bridge registry.
     /// </summary>
-    public static MultiplayerRegistry Multiplayer { get; } = new();
+    internal static MultiplayerRegistry Multiplayer { get; } = new();
 
     /// <summary>
     /// 全局恒星系统注册表。
     /// Global star system registry.
     /// </summary>
-    public static StarSystemRegistry StarSystems { get; } = new();
+    internal static StarSystemRegistry StarSystems { get; } = new();
 
     /// <summary>
     /// 全局银河系统注册表。
     /// Global galaxy system registry.
     /// </summary>
-    public static GalaxySystemRegistry GalaxySystems { get; } = new();
+    internal static GalaxySystemRegistry GalaxySystems { get; } = new();
 
     /// <summary>
-    /// 初始化 DSPCore 的功能块和模块注册表。
-    /// Initializes DSPCore feature blocks and module registries.
+    /// 初始化 DSPCore 的模块注册表。
+    /// Initializes the DSPCore module registry.
     /// </summary>
-    public static void Initialize()
+    internal static void Initialize()
     {
         InitializeRuntime(null);
     }
@@ -216,7 +192,7 @@ public static partial class DspCore
     /// 指示 DSPCore 是否已经初始化。
     /// Indicates whether DSPCore has been initialized.
     /// </summary>
-    public static bool IsInitialized { get; private set; }
+    internal static bool IsInitialized { get; private set; }
 
     internal static ManualLogSource? Logger { get; private set; }
 
@@ -229,51 +205,46 @@ public static partial class DspCore
         }
 
         Logger = logger;
-        RegisterBuiltInFeatures();
+        RegisterBuiltInModules();
         OptionText.RegisterBuiltInLocalizations();
-        RegisterBuiltInOptions();
+        Options.RegisterPage(BuiltInSettings.Descriptor);
         IsInitialized = true;
-        Features.InitializeAll();
         Modules.InitializeAll();
     }
 
-    private static void RegisterBuiltInFeatures()
+    private static void RegisterBuiltInModules()
     {
-        RegisterFeature("core.lifecycle", "Module lifecycle / 模块生命周期", 0);
-        RegisterFeature("core.proto-registration", "Proto registration runtime bridge / 原型注册运行时桥接", 10);
-        RegisterFeature("core.resources", "Resource registry / 资源注册", 20);
-        RegisterFeature("core.build-bar", "Build bar placement / 建造栏位置", 30);
-        RegisterFeature("core.saves", "Save sidecar bridge / 存档桥接", 40);
-        RegisterFeature("core.achievements", "Achievement policy / 成就策略", 50);
-        RegisterFeature("core.errors", "Error diagnostics / 错误诊断", 60);
-        RegisterFeature("core.diagnostics", "Author declaration diagnostics / 作者声明诊断", 65);
-        RegisterFeature("core.components", "Entity component lifecycle / 实体组件生命周期", 70);
-        RegisterFeature("core.planet-systems", "Planet system lifecycle / 星球系统生命周期", 80);
-        RegisterFeature("core.blueprint-parameters", "Blueprint parameter blocks / 蓝图参数块", 90);
-        RegisterFeature("core.models", "Model and prefab augmentation / 模型和预制体扩展", 95);
-        RegisterFeature("core.options", "Config and option descriptors / 配置项描述", 96);
-        RegisterFeature("core.multiplayer", "Optional multiplayer bridge / 可选联机桥", 97);
-        RegisterFeature("core.networks", "Factory network queries / 工厂网络查询", 98);
-        RegisterFeature("core.galaxy-systems", "Star and galaxy lifecycle / 恒星和银河生命周期", 99);
-        RegisterFeature("core.stacks", "Stack capacity modifiers / 堆叠修饰器", 99);
-        RegisterFeature("core.proliferators", "Proliferator modifiers / 增产修饰器", 99);
-        RegisterFeature("core.production", "Production rates / 量化生产过程", 99);
-        RegisterFeature("core.interop", "Cross-mod interop and event bus / 跨模组互操作与事件总线", 99);
-        RegisterFeature("core.compat", "Feature compatibility shims / 功能块兼容", 100);
+        RegisterModule("core.lifecycle", "Module lifecycle / 模块生命周期", 0);
+        RegisterModule("core.proto-registration", "Proto registration runtime bridge / 原型注册运行时桥接", 10);
+        RegisterModule("core.resources", "Resource registry / 资源注册", 20);
+        RegisterModule("core.build-bar", "Build bar placement / 建造栏位置", 30);
+        RegisterModule("core.saves", "Save sidecar bridge / 存档桥接", 40);
+        RegisterModule("core.achievements", "Achievement policy / 成就策略", 50);
+        RegisterModule("core.errors", "Error diagnostics / 错误诊断", 60);
+        RegisterModule("core.diagnostics", "Author declaration diagnostics / 作者声明诊断", 65);
+        RegisterModule("core.components", "Entity component lifecycle / 实体组件生命周期", 70);
+        RegisterModule("core.planet-systems", "Planet system lifecycle / 星球系统生命周期", 80);
+        RegisterModule("core.blueprint-parameters", "Blueprint parameter blocks / 蓝图参数块", 90);
+        RegisterModule("core.models", "Model and prefab augmentation / 模型和预制体扩展", 95);
+        RegisterModule("core.options", "Config and option descriptors / 配置项描述", 96);
+        RegisterModule("core.multiplayer", "Optional multiplayer bridge / 可选联机桥", 97);
+        RegisterModule("core.networks", "Factory network queries / 工厂网络查询", 98);
+        RegisterModule("core.galaxy-systems", "Star and galaxy lifecycle / 恒星和银河生命周期", 99);
+        RegisterModule("core.stacks", "Stack capacity modifiers / 堆叠修饰器", 99);
+        RegisterModule("core.proliferators", "Proliferator modifiers / 增产修饰器", 99);
+        RegisterModule("core.production", "Production rates / 量化生产过程", 99);
+        RegisterModule("core.interop", "Cross-mod interop and event bus / 跨模组互操作与事件总线", 99);
+        RegisterModule("core.compat", "Compatibility / 兼容性", 100);
     }
 
-    private static void RegisterFeature(string id, string displayName, int priority)
+    private static void RegisterModule(string id, string displayName, int priority)
     {
-        if (!Features.TryGet(id, out _))
+        if (!Modules.TryGet(id, out _))
         {
-            Features.Register(new FeatureDescriptor(id, displayName, priority, static () => { }));
+            Modules.Register(new ModuleDescriptor(id, displayName, null, priority));
         }
     }
 
-    private static void RegisterBuiltInOptions()
-    {
-        global::DSPCore.Options.RegisterPage("dspcore.settings", PluginGuidFallback, "DSPCore", -1000);
-    }
-
-    private const string PluginGuidFallback = "org.dspmodding.dspcore";
+    internal static OptionPage BuiltInSettings { get; } =
+        new(new OptionPageDescriptor("dspcore.settings", DSPCorePlugin.PluginGuid, "DSPCore", -1000));
 }

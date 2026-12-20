@@ -4,7 +4,7 @@ namespace DSPCore;
 /// 在基础发送桥之上提供会话状态和定向发送的联机 transport。
 /// Multiplayer transport that adds session state and targeted sends on top of the send bridge.
 /// </summary>
-public interface IMultiplayerSessionTransport : IMultiplayerTransport
+internal interface IMultiplayerSessionTransport : IMultiplayerTransport
 {
     /// <summary>
     /// 当前会话状态。

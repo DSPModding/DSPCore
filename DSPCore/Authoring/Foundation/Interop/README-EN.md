@@ -32,6 +32,8 @@ Bind once with `var mod = DspCore.Bind(this, ModKind.Standard);`. Commands, subs
 - `mod.PublishService<TService>(service, serviceId)`
 - `Interop.TryGetService<TService>(out service, serviceId)`
 
+`Interop.GetServices()` and `Interop.GetCommands()` return snapshots with the provider GUID. Omit `serviceId` to use the full type name.
+
 ## Defaults, Conflicts, and Boundaries
 
 - Generate your own command IDs and topics once with `mod.InteropId("name")`. It trims the name and rejects blank names or colons. Registration and publishing use IDs unchanged. Use the full `other.mod:name` for external targets.

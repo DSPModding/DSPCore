@@ -123,7 +123,7 @@ public sealed class RecipeProtoBuilder
     /// </summary>
     public RecipeProtoBuilder Productive(bool productive = true)
     {
-        Proto.NonProductive = !productive;
+        Proto.SetProductive(productive);
         return this;
     }
 
@@ -157,7 +157,7 @@ public sealed class RecipeProtoBuilder
     private RecipeProtoBuilder BindIcon(string path, string? fallbackIconId, string? virtualPath = null)
     {
         VirtualIcons.AssignIconPath(Proto, virtualPath);
-        Icons.Register(new IconDescriptor(ownerModGuid + ".icon.recipe." + stableKey, ownerModGuid, path, fallbackIconId, ProtoKind.Recipe, Proto.ID)
+        DspCore.Icons.Register(new IconDescriptor(ownerModGuid + ".icon.recipe." + stableKey, ownerModGuid, path, fallbackIconId, ProtoKind.Recipe, Proto.ID)
         {
             TargetProtoIdResolver = () => Proto.ID,
             VirtualPath = virtualPath

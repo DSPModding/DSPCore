@@ -35,10 +35,10 @@ internal static partial class Program
         Equal(0, ProtoIds.GetSnapshot().Entries.Count, "TSV is not active");
         Equal(model, Reserve(2047), "range persists");
         Equal(2047, policy.Assign(ProtoKind.Model, "mod", "max", 1, i => i == 2047), "model overflow");
-        Reject<ArgumentOutOfRangeException>(() => Models.CloneModel(100, 2048, "a"));
-        Models.CloneModel(100, 200, "a");
-        Models.CloneModel(100, 200, "a");
-        Reject<InvalidOperationException>(() => Models.CloneModel(100, 200, "b"));
+        Reject<ArgumentOutOfRangeException>(() => DspCore.Models.Register(new ModelDescriptor("a", 100, 2048)));
+        DspCore.Models.Register(new ModelDescriptor("a", 100, 200));
+        DspCore.Models.Register(new ModelDescriptor("a", 100, 200));
+        Reject<InvalidOperationException>(() => DspCore.Models.Register(new ModelDescriptor("b", 100, 200)));
     }
 
     private static void StableContent()

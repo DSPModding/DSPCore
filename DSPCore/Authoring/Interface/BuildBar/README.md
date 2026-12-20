@@ -8,6 +8,8 @@
 mod.AddToBuildBar(category: 3, item: itemProto);
 ```
 
+创建物品时可在 `ItemProtoBuilder` 的 `.Build()` 前调用 `.BuildBar(3)`，两种入口共用下述分类排布规则。查询已排布的槽位时用 `BuildBarSlot.Category`。
+
 只接受原版分类 1–9。空物品、分类越界或加载结束后声明返回 `false`。`true` 表示接受声明。物品可稍后取得 ID，排布时最终 ID 应在 1–11999 且已写入 LDB，否则跳过并警告。
 
 - 加载回调结束且原版静态表就绪后只排一次。按分类和模组分组，组内按最终 ID 升序每 10 件拆一组，余数保持连续。同分类同 ID 只排一次，原版和明确绑定已有的物品优先，重复声明跨模组时按 GUID 字典序取首个。
@@ -18,11 +20,11 @@ mod.AddToBuildBar(category: 3, item: itemProto);
 
 ## 库存显示
 
-库存模组可调用 `mod.RegisterInventoryDisplay(count, owns)`。扩展行显示总数，持有的物品也可在扩展行和物品选择器中使用。回调只查询库存，实际取物仍由模组处理。同一作者可更新回调，其他作者重复注册返回 `false`。
+库存模组可调用 `mod.RegisterInventoryDisplay(getItemCount, hasAnyItem)`。省略 `hasAnyItem` 时按 `getItemCount(id) > 0` 判断持有。扩展行显示总数，持有的物品也可在扩展行和物品选择器中使用。回调只查询库存，实际取物仍由模组处理。同一作者可更新回调，其他作者重复注册返回 `false`。
 
 每个提供方都返回完整库存总数。为避免重复计算背包，DSPCore 同时只接受一个提供方。切档时保留注册，模组卸载时调用 `mod.UnregisterInventoryDisplay()`。成功释放返回 `true`。
 
-`owns` 抛异常时按未持有处理，`count` 抛异常时回退到原版背包数量。每次注册后两个回调各自最多警告一次，后续查询继续调用，库存就绪后可自行恢复。
+`hasAnyItem` 抛异常时按未持有处理，`getItemCount` 抛异常时回退到原版背包数量。每次注册后两个回调各自最多警告一次，后续查询继续调用，库存就绪后可自行恢复。
 
 ## 固定槽位
 
@@ -48,7 +50,7 @@ itemProto.SetBuildBar(category: 3, row: 2, index: 5);
 如果你只有 item id，可以使用短入口：
 
 ```csharp
-BuildBar.BindQuickBar(category: 3, row: 2, index: 5, itemId: 9554);
+mod.BindQuickBarWithResult(category: 3, row: 2, index: 5, itemId: 9554);
 ```
 
 `category`、`row`、`index` 都从 1 开始。`row = 1` 是原版建造栏行；`row > 1` 是 DSPCore 扩展行。
@@ -57,7 +59,7 @@ BuildBar.BindQuickBar(category: 3, row: 2, index: 5, itemId: 9554);
 - 原版第 1 行：`category` 1–15、`index` 1–12，包含防御栏。
 - DSPCore 扩展行：`row` 2–64、`category` 1–9、`index` 1–12，包含防御栏的扩展行。
 
-超出上述范围、任一参数小于 1 或 `itemId` 小于等于 0 时，绑定或玩家覆盖会返回 `Invalid` / `false`，不会写入注册表，也不会触发延迟绑定解析。
+槽位越界或作者绑定的 `itemId` 非正数会返回 `Invalid` / `false`，不会写入注册表，也不会触发延迟绑定解析。玩家覆盖允许传 0 清空槽位，负数无效。
 
 背景随当前分类的行数向上扩展。按 `Tab` 在有快捷槽的行之间循环，只有当前行显示并响应 `F1`～`F10`。切换分类或关闭建造栏后回到第一行。鼠标可直接点击任意行。
 
@@ -81,7 +83,7 @@ itemProto.SetBuildBarWithResult(
     conflictPolicy: BuildBarConflictPolicy.ReplaceExisting);
 ```
 
-`BuildBarBindStatus.Applied` 表示写入空槽位；`AlreadyBound` 表示槽位已经是同一物品；`Occupied` 表示已有其他作者默认绑定且本次没有覆盖；`Replaced` 表示按显式策略覆盖；`Invalid` 表示参数非法。旧的 bool 入口只返回本次请求是否成为当前作者默认绑定。
+`BuildBarBindStatus.Applied` 表示写入空槽位；`AlreadyBound` 表示槽位已经是同一物品；`Occupied` 表示已有其他作者默认绑定且本次没有覆盖；`Replaced` 表示按显式策略覆盖；`Invalid` 表示参数非法。bool 入口只返回本次请求是否成为当前作者默认绑定。
 
 ## 功能：玩家覆盖槽位
 
@@ -99,13 +101,11 @@ BuildBar.ClearPlayerOverride(new BuildBarSlot(3, 2, 5));
 ```
 
 覆盖层优先于作者默认绑定，并通过 DSPCore 自有 `.dspcore` 存档保存。传入 `itemId = 0` 表示玩家显式清空该槽位；调用 `ClearPlayerOverride(...)` 才会删除覆盖并回到作者默认绑定。
-`BuildBar.OpenEditor()` 只保留为旧源码兼容入口，不再打开独立窗口。
 
 ## 调用后 DSPCore 会怎么处理
 
 - 注册阶段只记录槽位到 item id 的作者默认绑定；同一个槽位已有其他默认绑定时，默认保留已有绑定并返回 `Occupied`，不会静默覆盖。
 - 作者需要覆盖已有默认绑定时，必须使用 `BuildBarConflictPolicy.ReplaceExisting`；返回结果的 `ExistingItemId` 会告诉你被覆盖或阻止覆盖的旧物品。
-- 如果 `category`、`row`、`index` 小于 1 或超出上述支持范围，或 item id 小于等于 0，绑定和玩家覆盖会被拒绝并返回 `Invalid` / `false`。
 - `UIBuildMenu.StaticLoad` 后，`row = 1` 的绑定会写入原版 `UIBuildMenu.protos`，并同步设置物品 `BuildIndex`。
 - 第 9 类原版第 1 行槽位 2/3 按沙盒状态迁移到生效槽位（沙盒为槽位 2，非沙盒为槽位 3）；投射和清除时保留原版地基/植树物品，并在覆盖移除后还原。
 - 建造栏打开和刷新时，`row > 1` 的绑定会创建或刷新 DSPCore 扩展按钮。
@@ -119,11 +119,11 @@ BuildBar.ClearPlayerOverride(new BuildBarSlot(3, 2, 5));
 
 ## 迁移说明
 
-旧版 `BuildBarTool` / `LDBTool.SetBuildBar` 兼容转发层已归属独立兼容项目 `DSPModCompat`。使用 DSPCore 时请直接使用 `ItemProto.SetBuildBar(...)` 或 `BuildBar.BindQuickBar(...)`。
+旧版 `BuildBarTool` / `LDBTool.SetBuildBar` 兼容转发层已归属独立兼容项目 `DSPModCompat`。新模组优先用 `mod.AddToBuildBar(category, item)` 或构建器的 `.BuildBar(category)`。需要固定槽位时再用 `item.SetBuildBar(...)`。
 
 ## 这个模块不负责什么
 
-- 不创建 `ItemProto`、配方、图标或本地化；这些属于 ProtoRegistration、Icons 和 Resources。
+- 不创建 `ItemProto`、配方、图标或本地化；这些属于 `mod.Data(...)`、Icons 和 Resources。
 - 不决定物品是否解锁；扩展按钮会按原版历史解锁状态和沙盒即时物品状态设置可点击性。
 - 不接管 RebindBuildBar 的重绑 UI、快捷键或后续配置写回；DSPCore 只把已有 `CustomBarBind.cfg` 配置导入自己的玩家覆盖层。后续玩家改动由 DSPCore 的建造栏热键交互写入 `.dspcore` 存档。
 - `row = 1` 受原版 `UIBuildMenu.protos` 尺寸限制，支持 `category` 1–15 与 `index` 1–12；扩展行支持 `row` 2–64、`category` 1–9 与 `index` 1–12。超出范围会在注册、玩家覆盖、建造栏投射和存档块读取时按同一上限拒绝。

@@ -1,105 +1,85 @@
 #nullable disable
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
 namespace DSPCore;
 
-/// <summary>
-/// 声明式网格布局节点的公共约束。
-/// </summary>
+/// <summary>描述网格中的一个节点。Describes a node in a grid.</summary>
 public abstract class LayoutNode {
-    public (int row, int col)? Pos { get; set; }
-    public (int rows, int cols)? Span { get; set; }
-    public int? Row { get; set; }
-    public int? Col { get; set; }
-    public int? RowSpan { get; set; }
-    public int? ColSpan { get; set; }
-    public LayoutInsets Margin { get; set; } = LayoutInsets.Zero;
-    public string ObjectName { get; set; } = "layout-node";
+    internal LayoutNode(string name) => ObjectName = name;
+    internal (int row, int col)? Position { get; set; }
+    internal (int rows, int cols) Extent { get; set; } = (1, 1);
+    internal LayoutInsets OuterInsets { get; set; }
+    internal LayoutInsets InnerInsets { get; set; }
+    internal string ObjectName { get; set; }
 
-    internal LayoutPlacement ResolvePlacement(bool allowDefault = false) {
-        bool useCompactSyntax = Pos != null || Span != null;
-        bool useExplicitSyntax = Row != null || Col != null || RowSpan != null || ColSpan != null;
-        if (useCompactSyntax && useExplicitSyntax) {
-            throw new InvalidOperationException($"{ObjectName} 同时使用了 pos/span 与 row/col/rowSpan/colSpan。");
-        }
-
-        if (useCompactSyntax) {
-            (int row, int col) pos = Pos ?? throw new InvalidOperationException($"{ObjectName} 缺少 pos。");
-            (int rows, int cols) span = Span ?? (1, 1);
-            return new(pos.row, pos.col, span.rows, span.cols);
-        }
-
-        if (useExplicitSyntax) {
-            int row = Row ?? throw new InvalidOperationException($"{ObjectName} 缺少 row。");
-            int col = Col ?? throw new InvalidOperationException($"{ObjectName} 缺少 col。");
-            return new(row, col, RowSpan ?? 1, ColSpan ?? 1);
-        }
-
-        if (allowDefault) {
-            return new(0, 0, 1, 1);
-        }
-
-        throw new InvalidOperationException($"{ObjectName} 缺少布局定位信息。");
+    internal LayoutPlacement ResolvePlacement() {
+        var position = Position ?? throw new InvalidOperationException($"{ObjectName} requires At(row, col).");
+        return new(position.row, position.col, Extent.rows, Extent.cols);
     }
 
     internal abstract RectTransform Build(UiWindow wnd, RectTransform parent, LayoutRect rect);
 }
 
-/// <summary>
-/// 包含行列轨道和子节点的网格容器。
-/// </summary>
-public class LayoutGrid : LayoutNode {
-    public IReadOnlyList<LayoutTrack> Rows { get; set; } = Array.Empty<LayoutTrack>();
-    public IReadOnlyList<LayoutTrack> Cols { get; set; } = Array.Empty<LayoutTrack>();
-    public LayoutInsets Padding { get; set; } = LayoutInsets.Zero;
-    public float RowGap { get; set; }
-    public float ColumnGap { get; set; }
-    public IReadOnlyList<LayoutNode> Children { get; set; } = Array.Empty<LayoutNode>();
+/// <summary>按行列轨道排布子节点的网格。Arranges child nodes along row and column tracks.</summary>
+public sealed class LayoutGrid : LayoutNode {
+    internal LayoutGrid(string name) : base(name) { }
+    internal IReadOnlyList<LayoutTrack> Rows { get; set; } = Array.Empty<LayoutTrack>();
+    internal IReadOnlyList<LayoutTrack> Cols { get; set; } = Array.Empty<LayoutTrack>();
+    internal float RowGap { get; set; }
+    internal float ColumnGap { get; set; }
+    internal IReadOnlyList<LayoutNode> Children { get; set; } = Array.Empty<LayoutNode>();
+    internal float ContentHeight { get; set; }
+    internal float AccentInset { get; set; }
+    internal Func<RectTransform, LayoutRect, string, RectTransform> RootFactory { get; set; }
+    private Action<RectTransform> built;
 
-    /// <summary>
-    /// 可选：子节点排布使用的逻辑高度。为 0 时与外层卡片物理高度一致；
-    /// 大于物理高度时，需要 <see cref="RootFactory"/> 返回一个受裁剪的内部 Content RectTransform，
-    /// 从而把溢出部分放入滚动视口内（见 ScrollableContentCard）。
-    /// </summary>
-    public float ContentHeight { get; set; }
+    /// <summary>在网格容器就绪、子节点构建前依次调用回调。Calls each registered handler once the container is ready, before building children.</summary>
+    public LayoutGrid OnBuilt(Action<RectTransform> callback) {
+        built += callback ?? throw new ArgumentNullException(nameof(callback));
+        return this;
+    }
 
-    internal Func<RectTransform, LayoutRect, RectTransform> RootFactory { get; set; }
-    internal Action<RectTransform> OnBuilt { get; set; }
+    internal void BuildContent(UiWindow wnd, RectTransform root, LayoutRect rect) {
+        built?.Invoke(root);
+        var padding = InnerInsets;
+        if (AccentInset > 0f) padding = new(padding.Left + AccentInset, padding.Top, padding.Right, padding.Bottom);
+        GridLayoutRuntime.BuildChildren(wnd, root, rect.Inset(padding), Rows, Cols, RowGap, ColumnGap, Children);
+    }
 
     internal override RectTransform Build(UiWindow wnd, RectTransform parent, LayoutRect rect) {
-        LayoutRect outerRect = rect.Inset(Margin);
-        float logicalHeight = ContentHeight > 0f ? ContentHeight : outerRect.Height;
-        LayoutRect factoryRect = new(outerRect.Left, outerRect.Top, outerRect.Width, outerRect.Height);
-        RectTransform root = RootFactory != null
-            ? RootFactory(parent, factoryRect)
-            : GridLayoutRuntime.CreateContainerRect(ObjectName, parent, outerRect);
-        OnBuilt?.Invoke(root);
-        LayoutRect contentRect = new LayoutRect(0f, 0f, root.rect.width, logicalHeight).Inset(Padding);
-        GridLayoutRuntime.BuildChildren(wnd, root, contentRect, Rows, Cols, RowGap, ColumnGap, Children);
+        var outer = rect.Inset(OuterInsets);
+        var root = RootFactory != null
+            ? RootFactory(parent, outer, ObjectName)
+            : GridLayoutRuntime.CreateContainerRect(ObjectName, parent, outer);
+        BuildContent(wnd, root, new LayoutRect(0f, 0f, root.rect.width, ContentHeight > 0f ? ContentHeight : outer.Height));
         return root;
     }
 }
 
-/// <summary>
-/// 执行具体 UI 构建动作的网格叶子节点。
-/// </summary>
-public sealed class LayoutLeaf : LayoutNode {
-    public LayoutInsets Padding { get; set; } = LayoutInsets.Zero;
-    public Action<UiWindow, RectTransform> BuildAction { get; set; }
-    internal Func<RectTransform, LayoutRect, RectTransform> RootFactory { get; set; }
+/// <summary>构建单个控件并向回调提供对应类型。Builds a control and passes its typed result to registered handlers.</summary>
+public sealed class LayoutLeaf<T> : LayoutNode {
+    private readonly Func<UiWindow, RectTransform, string, T> build;
+    private Action<T> built;
+
+    internal LayoutLeaf(string name, Func<UiWindow, RectTransform, string, T> build) : base(name) => this.build = build;
+
+    /// <summary>控件创建后依次调用已登记的回调。Invokes registered handlers in order after creating the control.</summary>
+    public LayoutLeaf<T> OnBuilt(Action<T> callback) {
+        built += callback ?? throw new ArgumentNullException(nameof(callback));
+        return this;
+    }
 
     internal override RectTransform Build(UiWindow wnd, RectTransform parent, LayoutRect rect) {
-        LayoutRect outerRect = rect.Inset(Margin);
-        RectTransform root = RootFactory != null
-            ? RootFactory(parent, outerRect)
-            : GridLayoutRuntime.CreateContainerRect(ObjectName, parent, outerRect);
-        RectTransform contentRoot = Padding.Equals(LayoutInsets.Zero)
+        var outer = rect.Inset(OuterInsets);
+        var root = GridLayoutRuntime.CreateContainerRect(ObjectName, parent, outer);
+        var content = InnerInsets.Equals(LayoutInsets.Zero)
             ? root
             : GridLayoutRuntime.CreateContainerRect($"{ObjectName}-content", root,
-                new LayoutRect(0f, 0f, outerRect.Width, outerRect.Height).Inset(Padding));
-        BuildAction?.Invoke(wnd, contentRoot);
+                new LayoutRect(0f, 0f, outer.Width, outer.Height).Inset(InnerInsets));
+        var control = build(wnd, content, ObjectName);
+        built?.Invoke(control);
         return root;
     }
 }

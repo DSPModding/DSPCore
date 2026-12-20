@@ -14,12 +14,13 @@
 - `Action`：触发动作，例如按下。
 - `ConflictGroup`：冲突分组；写入原版 `BuiltinKey.conflictGroup` 后交给原版按键页提示。
 - `CanOverride`：为 true 时注入原版按键页。
-- `DisplayPageId`：旧兼容参数；当前不再控制玩家 UI 位置。
 - `Callback`：触发后的回调。
 
 ## 运行时前提
 
-在启动阶段注册一次。普通场景使用 `mod.KeyBind(...)` 参数重载；只有需要完整声明对象时再使用 `KeyBindDescriptor`。回调应保持短小，重逻辑应交给模组自己的状态机或后续 update 处理。原版按键页在打开时会读取 DSPCore 注入的 `BuiltinKey` 条目。
+在启动阶段注册一次。使用 `mod.KeyBind(...)` 登记，使用 `KeyBinds.GetAll()` 读取声明快照。回调应保持短小，重逻辑应交给模组自己的状态机或后续 update 处理。原版按键页在打开时会读取 DSPCore 注入的 `BuiltinKey` 条目。
+
+Register with `mod.KeyBind(...)` at startup. The same local ID replaces this mod’s declaration and leaves other mods’ keys unchanged. Players rebind on the vanilla controls page.
 
 ## 常见误用
 

@@ -97,22 +97,31 @@ internal static class VeinRuntime
             proto.MiningItem = desc.MiningItemId;
             proto.MiningEffect = desc.MiningEffect;
             proto.ModelIndex = desc.ModelIndex;
-            proto.ModelCount = Math.Max(1, desc.ModelCount);
-            proto.MiningTime = Math.Max(1, desc.MiningTime);
+            proto.ModelCount = desc.ModelCount;
+            proto.MiningTime = desc.MiningTime;
             proto.MiningAudio = desc.MiningAudio;
             proto.CircleRadius = desc.CircleRadius;
             proto.MinerBaseModelIndex = desc.MinerBaseModelIndex;
             proto.MinerCircleModelIndex = desc.MinerCircleModelIndex;
 
+            if (desc.Configure == null) continue;
             try
             {
-                desc.Configure?.Invoke(proto);
+                desc.Configure(proto);
+                if (proto.MiningItem is <= 0 or >= 12000 || proto.MiningTime <= 0 ||
+                    proto.ModelIndex <= 0 || proto.ModelIndex >= ModelProto.MAX_ARRAY_SIZE ||
+                    proto.ModelCount <= 0 || proto.ModelCount > ModelProto.MAX_ARRAY_SIZE - proto.ModelIndex)
+                    throw new InvalidOperationException($"Vein {desc.Id} has invalid mining or model settings.");
                 if (proto.ID != veinId)
                     throw new InvalidOperationException($"Vein {desc.Id} must retain its allocated ID {veinId}.");
             }
             catch (Exception ex)
             {
                 proto.ID = veinId;
+                proto.MiningItem = desc.MiningItemId;
+                proto.MiningTime = desc.MiningTime;
+                proto.ModelIndex = desc.ModelIndex;
+                proto.ModelCount = desc.ModelCount;
                 DspCore.Errors.ReportException(desc.OwnerModGuid, ex, new ErrorDiagnosticContext(ProtoId: veinId, Note: $"Vein Configure failed: {desc.Id}"));
             }
         }

@@ -11,13 +11,19 @@ namespace DSPCore;
 /// Lightweight flat text button control.
 /// </summary>
 public class UiFlatButton : MonoBehaviour {
-    public RectTransform rectTrans;
-    public UIButton uiButton;
-    public Text labelText;
+    /// <summary>控件的根矩形。Gets the control's root rectangle.</summary>
+    public RectTransform RectTrans { get; internal set; }
+    /// <summary>处理点击和提示的原版按钮。Gets the vanilla button handling clicks and tooltips.</summary>
+    public UIButton UiButton { get; internal set; }
+    /// <summary>显示当前标签的文本组件。Gets the text component displaying the label.</summary>
+    public Text LabelText { get; internal set; }
+
+    /// <summary>用户左键点击时触发。Raised on a left click.</summary>
+    public event Action OnClick;
 
     private static GameObject _baseObject;
 
-    public static void InitBaseObject() {
+    internal static void InitBaseObject() {
         if (_baseObject) return;
         var panel = UIRoot.instance.uiGame.dysonEditor.controlPanel.hierarchy.layerPanel;
         var go = Instantiate(panel.layerButtons[0].gameObject);
@@ -45,7 +51,7 @@ public class UiFlatButton : MonoBehaviour {
     /// Creates a lightweight flat button with an optional label.
     /// </summary>
     public static UiFlatButton CreateFlatButton(float x, float y, RectTransform parent, string label = "",
-        int fontSize = 15, Action<int> onClick = null) {
+        int fontSize = 15, Action onClick = null) {
         return CreateFlatButton(x, y, parent, fontSize, onClick).WithLabelText(label);
     }
 
@@ -54,7 +60,7 @@ public class UiFlatButton : MonoBehaviour {
     /// Creates a lightweight flat button with an explicit font size and no initial label.
     /// </summary>
     public static UiFlatButton CreateFlatButton(float x, float y, RectTransform parent, int fontSize,
-        Action<int> onClick = null) {
+        Action onClick = null) {
         InitBaseObject();
         var go = Instantiate(_baseObject, parent, false);
         go.name = "dspcore-flat-button";
@@ -62,44 +68,51 @@ public class UiFlatButton : MonoBehaviour {
         var cb = go.AddComponent<UiFlatButton>();
         var rect = NormalizeRectWithMidLeft(cb, x, y, parent);
 
-        cb.rectTrans = rect;
-        cb.uiButton = go.GetComponent<UIButton>();
+        cb.RectTrans = rect;
+        cb.UiButton = go.GetComponent<UIButton>();
 
-        cb.labelText = go.transform.Find("Text")?.GetComponent<Text>();
-        if (cb.labelText != null) {
-            cb.labelText.fontSize = Math.Max(15, fontSize);
+        cb.LabelText = go.transform.Find("Text")?.GetComponent<Text>();
+        if (cb.LabelText != null) {
+            cb.LabelText.fontSize = Math.Max(15, fontSize);
         }
-        cb.uiButton.onClick += onClick;
+        cb.OnClick += onClick;
+        cb.UiButton.onClick += _ => cb.OnClick?.Invoke();
         return cb;
     }
 
+    /// <summary>设置控件的标签文本。Sets the control label.</summary>
     public void SetLabelText(string val) {
-        if (labelText != null) {
-            labelText.text = val.Translate();
+        if (LabelText != null) {
+            LabelText.text = val.Translate();
         }
     }
 
+    /// <summary>设置标签并返回当前控件。Sets the label and returns this control.</summary>
     public UiFlatButton WithLabelText(string val) {
         SetLabelText(val);
         return this;
     }
 
+    /// <summary>设置控件尺寸并返回当前控件。Sets the dimensions and returns this control.</summary>
     public UiFlatButton WithSize(float width, float height) {
-        rectTrans.sizeDelta = new(width, height);
+        RectTrans.sizeDelta = new(width, height);
         return this;
     }
 
+    /// <summary>设置悬停提示和显示延时。Sets the hover tooltip and its delay.</summary>
     public UiFlatButton WithTip(string tip, float delay = 1f) {
-        uiButton.tips.type = UIButton.ItemTipType.Other;
-        uiButton.tips.topLevel = true;
-        uiButton.tips.tipTitle = tip;
-        uiButton.tips.tipText = null;
-        uiButton.tips.delay = delay;
-        uiButton.tips.corner = 2;
-        uiButton.UpdateTip();
+        UiButton.tips.type = UIButton.ItemTipType.Other;
+        UiButton.tips.topLevel = true;
+        UiButton.tips.tipTitle = tip;
+        UiButton.tips.tipText = null;
+        UiButton.tips.delay = delay;
+        UiButton.tips.corner = 2;
+        UiButton.UpdateTip();
         return this;
     }
 
-    public float Width => rectTrans.sizeDelta.x + (labelText != null ? labelText.rectTransform.sizeDelta.x : 0f);
-    public float Height => labelText != null ? Math.Max(rectTrans.sizeDelta.y, labelText.rectTransform.sizeDelta.y) : rectTrans.sizeDelta.y;
+    /// <summary>获取控件宽度。Gets the control width.</summary>
+    public float Width => RectTrans.sizeDelta.x + (LabelText != null ? LabelText.rectTransform.sizeDelta.x : 0f);
+    /// <summary>获取控件高度。Gets the control height.</summary>
+    public float Height => LabelText != null ? Math.Max(RectTrans.sizeDelta.y, LabelText.rectTransform.sizeDelta.y) : RectTrans.sizeDelta.y;
 }

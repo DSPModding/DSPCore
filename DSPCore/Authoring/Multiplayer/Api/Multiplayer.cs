@@ -28,13 +28,13 @@ public static partial class Multiplayer
     /// <param name="packetId">packet ID。Packet ID.</param>
     /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
     /// <param name="handler">处理回调。Handler callback.</param>
-    public static void RegisterPacket(string packetId, string ownerModGuid, Action<byte[]> handler)
+    internal static void RegisterPacket(string packetId, string ownerModGuid, Action<byte[]> handler)
     {
         RegisterPacket(new MultiplayerPacketDescriptor(packetId, ownerModGuid, handler));
     }
 
     /// <summary>登记需要发送方信息的收包回调。Registers a packet callback that receives sender context.</summary>
-    public static void RegisterPacket(string packetId, string ownerModGuid, Action<byte[], MultiplayerPacketContext> handler)
+    internal static void RegisterPacket(string packetId, string ownerModGuid, Action<byte[], MultiplayerPacketContext> handler)
     {
         if (handler == null) throw new ArgumentNullException(nameof(handler));
         RegisterPacket(new MultiplayerPacketDescriptor(packetId, ownerModGuid, data => handler(data, MultiplayerPacketContext.Local), handler));
@@ -45,7 +45,7 @@ public static partial class Multiplayer
     /// Registers a soft packet descriptor.
     /// </summary>
     /// <param name="descriptor">packet 描述。Packet descriptor.</param>
-    public static void RegisterPacket(MultiplayerPacketDescriptor descriptor)
+    internal static void RegisterPacket(MultiplayerPacketDescriptor descriptor)
     {
         DspCore.Multiplayer.RegisterPacket(descriptor);
     }
@@ -75,7 +75,7 @@ public static partial class Multiplayer
     /// <param name="packetId">packet ID。Packet ID.</param>
     /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
     /// <param name="handleOnHost">主机处理回调。Host handler callback.</param>
-    public static void RegisterHostRelay(string packetId, string ownerModGuid, Action<byte[]> handleOnHost)
+    internal static void RegisterHostRelay(string packetId, string ownerModGuid, Action<byte[]> handleOnHost)
     {
         RegisterHostRelay(new MultiplayerRelayDescriptor(packetId, ownerModGuid, handleOnHost));
     }
@@ -85,7 +85,7 @@ public static partial class Multiplayer
     /// Registers a host relay packet descriptor.
     /// </summary>
     /// <param name="descriptor">转发描述。Relay descriptor.</param>
-    public static void RegisterHostRelay(MultiplayerRelayDescriptor descriptor)
+    internal static void RegisterHostRelay(MultiplayerRelayDescriptor descriptor)
     {
         DspCore.Multiplayer.RegisterRelay(descriptor);
     }
@@ -110,7 +110,7 @@ public static partial class Multiplayer
     /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
     /// <param name="exportPlanetData">主机导出星球数据。Host-side planet data export.</param>
     /// <param name="importPlanetData">客户端导入星球数据。Client-side planet data import.</param>
-    public static void RegisterPlanetData(
+    internal static void RegisterPlanetData(
         string requestId,
         string ownerModGuid,
         Func<int, byte[]> exportPlanetData,
@@ -124,7 +124,7 @@ public static partial class Multiplayer
     /// Registers a planet data request descriptor.
     /// </summary>
     /// <param name="descriptor">星球数据描述。Planet data descriptor.</param>
-    public static void RegisterPlanetData(MultiplayerPlanetDataDescriptor descriptor)
+    internal static void RegisterPlanetData(MultiplayerPlanetDataDescriptor descriptor)
     {
         DspCore.Multiplayer.RegisterPlanetData(descriptor);
     }
@@ -147,7 +147,7 @@ public static partial class Multiplayer
     /// </summary>
     /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
     /// <param name="intoOtherSave">初始化回调。Initialization callback.</param>
-    public static void RegisterClientIntoOtherSave(string ownerModGuid, Action intoOtherSave)
+    internal static void RegisterClientIntoOtherSave(string ownerModGuid, Action intoOtherSave)
     {
         RegisterClientIntoOtherSave(new MultiplayerClientSaveDescriptor(ownerModGuid, intoOtherSave));
     }
@@ -157,7 +157,7 @@ public static partial class Multiplayer
     /// Registers a client missing-save initialization descriptor.
     /// </summary>
     /// <param name="descriptor">客户端存档描述。Client save descriptor.</param>
-    public static void RegisterClientIntoOtherSave(MultiplayerClientSaveDescriptor descriptor)
+    internal static void RegisterClientIntoOtherSave(MultiplayerClientSaveDescriptor descriptor)
     {
         DspCore.Multiplayer.RegisterClientIntoOtherSave(descriptor);
     }
@@ -167,7 +167,7 @@ public static partial class Multiplayer
     /// Gets a declaration snapshot for multiplayer adapters.
     /// </summary>
     /// <returns>联机桥快照。Multiplayer bridge snapshot.</returns>
-    public static MultiplayerBridgeSnapshot GetAdapterSnapshot()
+    internal static MultiplayerBridgeSnapshot GetAdapterSnapshot()
     {
         return new MultiplayerBridgeSnapshot(
             IsNebulaAvailable,
@@ -248,50 +248,38 @@ public static partial class Multiplayer
     }
 
     /// <summary>
-    /// 订阅联机会话状态变化。
-    /// Subscribes to multiplayer session state changes.
+    /// 订阅联机会话状态变化；释放返回值可退订本次登记。
+    /// Subscribes to multiplayer session state changes; dispose the returned handle to remove this registration.
     /// </summary>
     /// <param name="handler">状态变化回调。State change callback.</param>
-    public static void OnSessionChanged(Action<MultiplayerSessionState> handler)
-    {
+    /// <returns>取消本次订阅的句柄。Handle that removes this registration.</returns>
+    public static IDisposable OnSessionChanged(Action<MultiplayerSessionState> handler) =>
         MultiplayerSessionRegistry.OnSessionChanged(handler);
-    }
-
-    /// <summary>移除一次会话变化订阅，找到回调时返回 true。Removes one SessionChanged subscription and returns true if found.</summary>
-    public static bool OffSessionChanged(Action<MultiplayerSessionState> handler) => MultiplayerSessionRegistry.OffSessionChanged(handler);
 
     /// <summary>
-    /// 订阅玩家加入事件。
-    /// Subscribes to player join events.
+    /// 订阅玩家加入事件；释放返回值可退订本次登记。
+    /// Subscribes to player join events; dispose the returned handle to remove this registration.
     /// </summary>
     /// <param name="handler">加入回调，参数为玩家 ID。Join callback with the player id.</param>
-    public static void OnPlayerJoined(Action<ushort> handler)
-    {
+    /// <returns>取消本次订阅的句柄。Handle that removes this registration.</returns>
+    public static IDisposable OnPlayerJoined(Action<ushort> handler) =>
         MultiplayerSessionRegistry.OnPlayerJoined(handler);
-    }
-
-    /// <summary>移除一次玩家加入订阅，找到回调时返回 true。Removes one PlayerJoined subscription and returns true if found.</summary>
-    public static bool OffPlayerJoined(Action<ushort> handler) => MultiplayerSessionRegistry.OffPlayerJoined(handler);
 
     /// <summary>
-    /// 订阅玩家离开事件。
-    /// Subscribes to player leave events.
+    /// 订阅玩家离开事件；释放返回值可退订本次登记。
+    /// Subscribes to player leave events; dispose the returned handle to remove this registration.
     /// </summary>
     /// <param name="handler">离开回调，参数为玩家 ID。Leave callback with the player id.</param>
-    public static void OnPlayerLeft(Action<ushort> handler)
-    {
+    /// <returns>取消本次订阅的句柄。Handle that removes this registration.</returns>
+    public static IDisposable OnPlayerLeft(Action<ushort> handler) =>
         MultiplayerSessionRegistry.OnPlayerLeft(handler);
-    }
-
-    /// <summary>移除一次玩家离开订阅，找到回调时返回 true。Removes one PlayerLeft subscription and returns true if found.</summary>
-    public static bool OffPlayerLeft(Action<ushort> handler) => MultiplayerSessionRegistry.OffPlayerLeft(handler);
 
     /// <summary>
     /// 由联机适配器上报新的会话状态。
     /// Reports a new session state from a multiplayer adapter.
     /// </summary>
     /// <param name="state">会话状态。Session state.</param>
-    public static void NotifySessionChanged(MultiplayerSessionState state)
+    internal static void NotifySessionChanged(MultiplayerSessionState state)
     {
         MultiplayerSessionRegistry.NotifySessionChanged(state);
     }
@@ -301,7 +289,7 @@ public static partial class Multiplayer
     /// Reports a player join from a multiplayer adapter.
     /// </summary>
     /// <param name="playerId">玩家 ID。Player id.</param>
-    public static void NotifyPlayerJoined(ushort playerId)
+    internal static void NotifyPlayerJoined(ushort playerId)
     {
         MultiplayerSessionRegistry.NotifyPlayerJoined(playerId);
     }
@@ -311,7 +299,7 @@ public static partial class Multiplayer
     /// Reports a player leave from a multiplayer adapter.
     /// </summary>
     /// <param name="playerId">玩家 ID。Player id.</param>
-    public static void NotifyPlayerLeft(ushort playerId)
+    internal static void NotifyPlayerLeft(ushort playerId)
     {
         MultiplayerSessionRegistry.NotifyPlayerLeft(playerId);
     }
@@ -324,7 +312,7 @@ public static partial class Multiplayer
     /// <param name="payload">packet 负载。Packet payload.</param>
     /// <param name="context">发送方上下文。Sender context.</param>
     /// <returns>找到声明时返回 true。Returns true when a declaration was found.</returns>
-    public static bool DispatchPacket(string packetId, byte[] payload, MultiplayerPacketContext context)
+    internal static bool DispatchPacket(string packetId, byte[] payload, MultiplayerPacketContext context)
     {
         return DspCore.Multiplayer.DispatchPacket(packetId, payload, context);
     }
@@ -334,7 +322,7 @@ public static partial class Multiplayer
     /// Registers the real transport from an optional multiplayer adapter.
     /// </summary>
     /// <param name="transport">联机 transport。Multiplayer transport.</param>
-    public static void RegisterTransport(IMultiplayerTransport transport)
+    internal static void RegisterTransport(IMultiplayerTransport transport)
     {
         MultiplayerRuntime.RegisterTransport(transport);
         var sessionTransport = transport as IMultiplayerSessionTransport;
@@ -346,7 +334,7 @@ public static partial class Multiplayer
     /// Unregisters the real transport from an optional multiplayer adapter.
     /// </summary>
     /// <param name="transport">联机 transport。Multiplayer transport.</param>
-    public static void UnregisterTransport(IMultiplayerTransport transport)
+    internal static void UnregisterTransport(IMultiplayerTransport transport)
     {
         if (MultiplayerRuntime.UnregisterTransport(transport))
         {
@@ -358,7 +346,7 @@ public static partial class Multiplayer
     /// 尝试获取指定 packet 描述。
     /// Tries to get a packet descriptor by id.
     /// </summary>
-    public static bool TryGetPacket(string packetId, out MultiplayerPacketDescriptor descriptor)
+    internal static bool TryGetPacket(string packetId, out MultiplayerPacketDescriptor descriptor)
     {
         return DspCore.Multiplayer.TryGetPacket(packetId, out descriptor);
     }
@@ -367,7 +355,7 @@ public static partial class Multiplayer
     /// 尝试获取指定主机转发描述。
     /// Tries to get a host relay descriptor by packet id.
     /// </summary>
-    public static bool TryGetHostRelay(string packetId, out MultiplayerRelayDescriptor descriptor)
+    internal static bool TryGetHostRelay(string packetId, out MultiplayerRelayDescriptor descriptor)
     {
         return DspCore.Multiplayer.TryGetRelay(packetId, out descriptor);
     }
@@ -376,7 +364,7 @@ public static partial class Multiplayer
     /// 尝试获取指定星球数据请求描述。
     /// Tries to get a planet data request descriptor by id.
     /// </summary>
-    public static bool TryGetPlanetDataRequest(string requestId, out MultiplayerPlanetDataDescriptor descriptor)
+    internal static bool TryGetPlanetDataRequest(string requestId, out MultiplayerPlanetDataDescriptor descriptor)
     {
         return DspCore.Multiplayer.TryGetPlanetDataRequest(requestId, out descriptor);
     }
@@ -385,7 +373,7 @@ public static partial class Multiplayer
     /// 尝试获取指定客户端存档初始化描述。
     /// Tries to get a client save initializer descriptor by owner mod GUID.
     /// </summary>
-    public static bool TryGetClientSaveInitializer(string ownerModGuid, out MultiplayerClientSaveDescriptor descriptor)
+    internal static bool TryGetClientSaveInitializer(string ownerModGuid, out MultiplayerClientSaveDescriptor descriptor)
     {
         return DspCore.Multiplayer.TryGetClientSaveInitializer(ownerModGuid, out descriptor);
     }
@@ -397,7 +385,7 @@ public static partial class Multiplayer
     /// <param name="packetId">packet ID。Packet ID.</param>
     /// <param name="payload">packet 负载。Packet payload.</param>
     /// <returns>找到声明时返回 true。Returns true when a declaration was found.</returns>
-    public static bool DispatchPacket(string packetId, byte[] payload)
+    internal static bool DispatchPacket(string packetId, byte[] payload)
     {
         return MultiplayerRuntime.DispatchPacket(packetId, payload);
     }
@@ -409,7 +397,7 @@ public static partial class Multiplayer
     /// <param name="packetId">packet ID。Packet ID.</param>
     /// <param name="payload">packet 负载。Packet payload.</param>
     /// <returns>找到声明时返回 true。Returns true when a declaration was found.</returns>
-    public static bool DispatchHostRelay(string packetId, byte[] payload)
+    internal static bool DispatchHostRelay(string packetId, byte[] payload)
     {
         return MultiplayerRuntime.DispatchHostRelay(packetId, payload);
     }
@@ -422,7 +410,7 @@ public static partial class Multiplayer
     /// <param name="payload">packet 负载。Packet payload.</param>
     /// <param name="context">发送方上下文。Sender context.</param>
     /// <returns>找到声明时返回 true。Returns true when a declaration was found.</returns>
-    public static bool DispatchHostRelay(string packetId, byte[] payload, MultiplayerPacketContext context)
+    internal static bool DispatchHostRelay(string packetId, byte[] payload, MultiplayerPacketContext context)
     {
         return DspCore.Multiplayer.DispatchHostRelay(packetId, payload, context);
     }
@@ -435,7 +423,7 @@ public static partial class Multiplayer
     /// <param name="planetId">星球 ID。Planet ID.</param>
     /// <param name="payload">导出的负载。Exported payload.</param>
     /// <returns>找到声明并成功导出时返回 true。Returns true when the declaration exists and export succeeds.</returns>
-    public static bool TryExportPlanetData(string requestId, int planetId, out byte[] payload)
+    internal static bool TryExportPlanetData(string requestId, int planetId, out byte[] payload)
     {
         return MultiplayerRuntime.TryExportPlanetData(requestId, planetId, out payload);
     }
@@ -448,7 +436,7 @@ public static partial class Multiplayer
     /// <param name="planetId">星球 ID。Planet ID.</param>
     /// <param name="payload">导入的负载。Imported payload.</param>
     /// <returns>找到声明时返回 true。Returns true when a declaration was found.</returns>
-    public static bool ImportPlanetData(string requestId, int planetId, byte[] payload)
+    internal static bool ImportPlanetData(string requestId, int planetId, byte[] payload)
     {
         return MultiplayerRuntime.ImportPlanetData(requestId, planetId, payload);
     }
@@ -457,7 +445,7 @@ public static partial class Multiplayer
     /// 执行所有客户端缺失联机存档数据时的初始化回调。
     /// Runs all client missing-save initialization callbacks.
     /// </summary>
-    public static void ApplyClientIntoOtherSaveInitializers()
+    internal static void ApplyClientIntoOtherSaveInitializers()
     {
         MultiplayerRuntime.ApplyClientIntoOtherSave();
     }
@@ -514,7 +502,7 @@ public static partial class Multiplayer
     /// 注册低代码主机权威自动快照同步通道：主机标脏后按最小间隔节流推送给客户端，新玩家进房自动同步。
     /// Registers a low-code host-authoritative snapshot sync channel with throttled dirty broadcasts and automatic join sync.
     /// </summary>
-    public static AutoSyncChannel RegisterAutoSync(
+    internal static AutoSyncChannel RegisterAutoSync(
         string id,
         string ownerModGuid,
         Action<BinaryWriter> writeSnapshot,
@@ -529,7 +517,7 @@ public static partial class Multiplayer
     /// 直接复用已有存档处理器注册自动联机同步通道（5 行代码即可获得允许适度延迟的主机权威联机同步）。
     /// Registers an auto-sync channel directly from an existing ICoreSaveHandler for minimal-boilerplate host-authoritative multiplayer.
     /// </summary>
-    public static AutoSyncChannel RegisterAutoSync(
+    internal static AutoSyncChannel RegisterAutoSync(
         string ownerModGuid,
         ICoreSaveHandler saveHandler,
         float minIntervalSeconds = 1.0f,
@@ -544,7 +532,7 @@ public static partial class Multiplayer
     /// 创建并注册一个基础类型或枚举的主机权威托管同步值。
     /// Creates and registers a host-authoritative synced value for primitive, string, or enum types.
     /// </summary>
-    public static SyncedValue<T> SyncValue<T>(string id, string ownerModGuid, T defaultValue, float minIntervalSeconds = 0.25f)
+    internal static SyncedValue<T> SyncValue<T>(string id, string ownerModGuid, T defaultValue, float minIntervalSeconds = 0.25f)
     {
         var (write, read) = MultiplayerPragmaticRuntime.ResolveCodec<T>();
         return new SyncedValue<T>(id, ownerModGuid, defaultValue, write, read, minIntervalSeconds);
@@ -554,7 +542,7 @@ public static partial class Multiplayer
     /// 使用自定义序列化器创建并注册一个主机权威托管同步值。
     /// Creates and registers a host-authoritative synced value using custom binary serialization delegates.
     /// </summary>
-    public static SyncedValue<T> SyncValue<T>(
+    internal static SyncedValue<T> SyncValue<T>(
         string id,
         string ownerModGuid,
         T defaultValue,
@@ -571,7 +559,7 @@ public static partial class Multiplayer
     /// 注册无参数主机权威操作命令；客户端调用时自动发往主机执行并可选触发指定同步通道标脏。
     /// Registers a parameterless host-authoritative command that relays client invocations to the host and optionally marks an AutoSyncChannel dirty.
     /// </summary>
-    public static HostCommand RegisterHostCommand(
+    internal static HostCommand RegisterHostCommand(
         string id,
         string ownerModGuid,
         Action<ushort> executeOnHost,
@@ -585,7 +573,7 @@ public static partial class Multiplayer
     /// 注册带参数主机权威操作命令（自动支持基础类型与枚举）。
     /// Registers a typed host-authoritative command for primitive, string, or enum arguments.
     /// </summary>
-    public static HostCommand<TArg> RegisterHostCommand<TArg>(
+    internal static HostCommand<TArg> RegisterHostCommand<TArg>(
         string id,
         string ownerModGuid,
         Action<TArg, ushort> executeOnHost,
@@ -600,7 +588,7 @@ public static partial class Multiplayer
     /// 使用自定义序列化器注册带参数主机权威操作命令。
     /// Registers a typed host-authoritative command with custom binary serialization delegates.
     /// </summary>
-    public static HostCommand<TArg> RegisterHostCommand<TArg>(
+    internal static HostCommand<TArg> RegisterHostCommand<TArg>(
         string id,
         string ownerModGuid,
         Action<BinaryWriter, TArg> write,
@@ -613,12 +601,4 @@ public static partial class Multiplayer
         if (executeOnHost == null) throw new ArgumentNullException(nameof(executeOnHost));
         return new HostCommand<TArg>(id, ownerModGuid, write, read, executeOnHost, dirtyChannel);
     }
-}
-
-/// <summary>提供本模组的联机注册入口。Provides multiplayer registration for the bound mod.</summary>
-public static class ModContextMultiplayer
-{
-    /// <summary>登记本模组的客户端缺档初始化回调。Registers this mod's client initializer for missing save data.</summary>
-    public static void RegisterClientIntoOtherSave(this ModContext mod, Action intoOtherSave) =>
-        Multiplayer.RegisterClientIntoOtherSave((mod ?? throw new ArgumentNullException(nameof(mod))).Guid, intoOtherSave);
 }

@@ -39,6 +39,75 @@ internal static partial class Program
         True(list.parent == control.transform, "disabled owner recovers its list on the next update");
     }
 
+    private static void PickerSelectionTests(ModContext a, ModContext b)
+    {
+        var previous = UIRoot.instance;
+        UIRoot.instance = new UIRoot();
+        var ui = UIRoot.instance.uiGame;
+        try
+        {
+            var slot = a.AddTab("shared", "A", "");
+            b.AddTab("shared", "B", "");
+            False(Tabs.TryGetSlot("shared", out _), "shared short ID is ambiguous");
+            var anchor = new GameObject("anchor");
+            var position = new Vector2(12, -40);
+            int calls = 0;
+            int? selected = null;
+            PickerHandle? next = null;
+            var handle = a.PickSignal().Position(position).Anchor(anchor.transform).Draggable().InitialTab("shared")
+                .Filter(id => id == 51042).OnSelected(id =>
+                {
+                    calls++;
+                    selected = id;
+                    next = b.PickSignal().InitialTab(2).OnSelected(value => { calls++; selected = value; }).OpenCancelable();
+                }).OpenCancelable();
+            Equal(slot.Value + 6, ui.signalPicker.InitialType, "signal tab uses the caller's registered slot");
+            True(PickerDrag.Root == ui.signalPicker.pickerTrans, "drag targets the signal popup");
+            Equal(position, ui.signalPicker.pickerTrans.anchoredPosition, "explicit position wins over the anchor");
+            True(PickerSessionRuntime.Tracker.Signal.Filter!(51042), "signal grid accepts matching encoded ID");
+            False(PickerSessionRuntime.Tracker.Signal.Filter!(51043), "signal grid rejects a different ID");
+            var busy = 0;
+            b.PickSignal().OnSelected(value => { if (value == null) busy++; }).Open();
+            Equal(1, busy, "a busy picker reports one null to the second caller");
+            ui.signalPicker.Select(51042);
+            True(PickerDrag.Root == null, "completion detaches signal dragging");
+            Equal<int?>(51042, selected, "encoded signal ID survives the callback");
+            True(!handle.IsPending && next?.IsPending == true && !ui.signalPicker.active, "reentrant open waits until update");
+            PickerSessionRuntime.Tick();
+            handle.Cancel();
+            True(ui.signalPicker.active && ui.signalPicker.InitialType == 3, "stale handle leaves the new vanilla page active");
+            UISignalPicker.Close();
+            Equal<int?>(null, selected, "vanilla zero becomes null");
+            Equal(2, calls, "one result per open");
+            a.PickSignal().Filter(_ => false).OnSelected(id => { calls++; selected = id; }).Open();
+            ui.signalPicker.Select(51042);
+            Equal<int?>(null, selected, "final result respects the filter");
+            a.PickSignal().Anchor(anchor.transform).OnSelected(id => { if (id == null) calls++; }).Open();
+            anchor.SetActive(false);
+            PickerSessionRuntime.Tick();
+            False(ui.signalPicker.active, "inactive anchor closes signal picker");
+            Equal(4, calls, "filter rejection and anchor loss each return once");
+
+            a.PickItem().ShowLocked().Open();
+            b.PickRecipe().ShowLocked().ShowLocked(false).OnSelected(recipe => { if (recipe == null) calls++; }).Open();
+            True(UIItemPicker.showAll && !PickerSessionRuntime.Tracker.Recipe.ShowLocked, "lock visibility is scoped per picker");
+            UIRecipePicker.Close();
+            Equal(5, calls, "recipe cancellation without a vanilla callback returns null once");
+            UIItemPicker.Close();
+            False(UIItemPicker.showAll || PickerSessionRuntime.Tracker.AnyActive, "closing releases filters and flags");
+            ui.signalPicker.inited = false;
+            var unavailable = a.PickSignal().OnSelected(id => { if (id == null) calls++; }).OpenCancelable();
+            False(unavailable.IsPending, "uninitialized picker retires the call");
+            Equal(6, calls, "uninitialized signal picker returns one null");
+            Expect<ArgumentOutOfRangeException>(() => a.PickItem().Position(new Vector2(float.NaN, 0)), "nonfinite popup position");
+        }
+        finally
+        {
+            PickerSessionRuntime.Reset();
+            UIRoot.instance = previous;
+        }
+    }
+
     private static void PickerLifetimeTests()
     {
         DropdownOutsideScrollView();

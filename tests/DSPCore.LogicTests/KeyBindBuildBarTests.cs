@@ -32,12 +32,13 @@ internal static partial class Program
         var modifierPressHits = 0;
         var zetaHits = 0;
 
-        KeyBinds.Register(new KeyBindDescriptor("activate", "mod.alpha", "Alpha Activate", "Ctrl+K", CoreKeyAction.Press, Callback: () => alphaHits++));
-        KeyBinds.Register(new KeyBindDescriptor("release", "mod.beta", "Beta Release", "K", CoreKeyAction.Release, Callback: () => betaHits++));
-        KeyBinds.Register(new KeyBindDescriptor("combo-release", "mod.gamma", "Gamma Combo Release", "Ctrl+J", CoreKeyAction.Release, Callback: () => comboReleaseHits++));
-        KeyBinds.Register(new KeyBindDescriptor("modifier-release", "mod.delta", "Delta Modifier Release", "LeftAlt", CoreKeyAction.Release, Callback: () => modifierReleaseHits++));
-        KeyBinds.Register(new KeyBindDescriptor("modifier-press", "mod.epsilon", "Epsilon Modifier Press", "LeftAlt", CoreKeyAction.Press, Callback: () => modifierPressHits++));
-        KeyBinds.Register(new KeyBindDescriptor("modifier-hold", "mod.zeta", "Zeta Modifier Hold", "LeftControl", CoreKeyAction.Hold, Callback: null));
+        DspCore.Bind("mod.alpha", ModKind.Standard).KeyBind("activate", "Alpha Activate", "Ctrl+K", () => alphaHits++, CoreKeyAction.Press);
+        DspCore.Bind("mod.beta", ModKind.Standard).KeyBind("release", "Beta Release", "K", () => betaHits++, CoreKeyAction.Release);
+        DspCore.Bind("mod.gamma", ModKind.Standard).KeyBind("combo-release", "Gamma Combo Release", "Ctrl+J", () => comboReleaseHits++, CoreKeyAction.Release);
+        DspCore.Bind("mod.delta", ModKind.Standard).KeyBind("modifier-release", "Delta Modifier Release", "LeftAlt", () => modifierReleaseHits++, CoreKeyAction.Release);
+        DspCore.Bind("mod.epsilon", ModKind.Standard).KeyBind("modifier-press", "Epsilon Modifier Press", "LeftAlt", () => modifierPressHits++, CoreKeyAction.Press);
+        DspCore.KeyBinds.Register(new KeyBindDescriptor("modifier-hold", "mod.zeta", "Zeta Modifier Hold", "LeftControl", CoreKeyAction.Hold));
+        KeyBindRuntime.EnsureRegisteredToVanilla();
         KeyBindRuntime.EnsureRuntimeArrays();
 
         Input.Reset();
@@ -123,7 +124,7 @@ internal static partial class Program
         False(KeyBindRuntime.IsHeld("modifier-hold", KeyCode.LeftControl), "modifier-key hold rejects extra modifiers");
 
         DSPGame.IsMenuDemo = true;
-        KeyBinds.Register(new KeyBindDescriptor("menu-key", "mod.menu", "Menu Key", "F8", CoreKeyAction.Press, Callback: () => zetaHits++));
+        DspCore.Bind("mod.menu", ModKind.Standard).KeyBind("menu-key", "Menu Key", "F8", () => zetaHits++, CoreKeyAction.Press);
         True(DSPGame.key.builtinKeys.Any(key => key.name == "DSPCore.mod.menu.menu-key"), "menu still registers builtin key");
 
         Input.Reset();
@@ -195,8 +196,8 @@ internal static partial class Program
 
         var alphaHits = 0;
         var betaHits = 0;
-        KeyBinds.Register(new KeyBindDescriptor("activate", "mod.alpha", "Alpha", "Ctrl+K", CoreKeyAction.Press, Callback: () => alphaHits++));
-        KeyBinds.Register(new KeyBindDescriptor("release", "mod.beta", "Beta", "K", CoreKeyAction.Release, Callback: () => betaHits++));
+        DspCore.Bind("mod.alpha", ModKind.Standard).KeyBind("activate", "Alpha", "Ctrl+K", () => alphaHits++, CoreKeyAction.Press);
+        DspCore.Bind("mod.beta", ModKind.Standard).KeyBind("release", "Beta", "K", () => betaHits++, CoreKeyAction.Release);
         KeyBindRuntime.EnsureRuntimeArrays();
         var alphaId = FindBuiltinKeyId("DSPCore.mod.alpha.activate");
         var betaId = FindBuiltinKeyId("DSPCore.mod.beta.release");
@@ -209,8 +210,8 @@ internal static partial class Program
         ResetKeyBindTestState();
         var reverseAlphaHits = 0;
         var reverseBetaHits = 0;
-        KeyBinds.Register(new KeyBindDescriptor("release", "mod.beta", "Beta", "K", CoreKeyAction.Release, Callback: () => reverseBetaHits++));
-        KeyBinds.Register(new KeyBindDescriptor("activate", "mod.alpha", "Alpha", "Ctrl+K", CoreKeyAction.Press, Callback: () => reverseAlphaHits++));
+        DspCore.Bind("mod.beta", ModKind.Standard).KeyBind("release", "Beta", "K", () => reverseBetaHits++, CoreKeyAction.Release);
+        DspCore.Bind("mod.alpha", ModKind.Standard).KeyBind("activate", "Alpha", "Ctrl+K", () => reverseAlphaHits++, CoreKeyAction.Press);
         KeyBindRuntime.EnsureRuntimeArrays();
         var reverseAlphaId = FindBuiltinKeyId("DSPCore.mod.alpha.activate");
         var reverseBetaId = FindBuiltinKeyId("DSPCore.mod.beta.release");
@@ -412,7 +413,15 @@ internal static partial class Program
         var doubleClick = 0;
         DspCore.Pickers.ConsumeAll();
         False(BuildBarRuntime.BeforeClick(menu, 4, ref doubleClick), "category 9 reassign consumes click");
-        True(Pickers.GetAll() is [{ Kind: PickerKind.Item }], "category 9 reassign opens item picker");
+        PickerSessionRuntime.Tick();
+        True(UIRoot.instance.uiGame.itemPicker.active && UIItemPicker.showAll, "category 9 reassign opens the item picker with locked items");
+        UIItemPicker.Close();
+        False(UIItemPicker.showAll, "reassign cancellation restores picker defaults");
+        False(DspCore.BuildBar.GetPlayerOverrides().ContainsKey(new BuildBarSlot(9, 1, 4)), "cancel preserves the slot");
+        False(BuildBarRuntime.BeforeClick(menu, 4, ref doubleClick), "a second reassign opens a fresh picker");
+        PickerSessionRuntime.Tick();
+        UIRoot.instance.uiGame.itemPicker.Select(LDB.items.Select(1002)!);
+        Equal(1002, DspCore.BuildBar.GetPlayerOverrides()[new BuildBarSlot(9, 1, 4)], "selection updates the requested slot");
         True(ReferenceEquals(foundation, UIBuildMenu.protos[9, 1]), "reassign interaction preserves foundation");
         True(ReferenceEquals(sandboxItem, UIBuildMenu.protos[9, 3]), "reassign interaction preserves non-sandbox slot");
 

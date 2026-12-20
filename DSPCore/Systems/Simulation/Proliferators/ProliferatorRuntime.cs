@@ -11,11 +11,11 @@ internal static class ProliferatorRuntime
         // Snapshot Cargo before downstream mods register or publish changes.
         baseline ??= CaptureBaseline();
         const string title = "dspcore.simulation.proliferator-policy";
-        ModResources.Text(title, "zh-CN", "增产修饰器聚合策略", DSPCorePlugin.PluginGuid);
-        ModResources.Text(title, "en-US", "Proliferator modifier aggregation", DSPCorePlugin.PluginGuid);
-        var entry = Options.Page("dspcore.settings", DSPCorePlugin.PluginGuid, "DSPCore", -1000)
+        DspCore.Resources.RegisterLocalization(new LocalizationEntry(title, "zh-CN", "增产修饰器聚合策略", DSPCorePlugin.PluginGuid));
+        DspCore.Resources.RegisterLocalization(new LocalizationEntry(title, "en-US", "Proliferator modifier aggregation", DSPCorePlugin.PluginGuid));
+        var entry = Options.CorePage()
             .Section("Simulation").BindEnum("ProliferatorAggregationPolicy", ProliferatorAggregationPolicy.Additive, title,
-                new OptionUi(DisplayName: title) { ShowInSettingsPage = true, ApplyImmediately = true });
+                new OptionUi(DisplayName: title) { ShowInSettings = true, ApplyImmediately = true });
         DspCore.Proliferators.Policy = entry.Value;
         entry.Changed += value =>
         {

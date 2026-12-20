@@ -9,21 +9,21 @@ namespace DSPCore;
 /// </summary>
 /// <typeparam name="T">选择结果类型。Selection result type.</typeparam>
 public sealed class PickerSelection<T>
-    where T : class
 {
-    private readonly ModContext context;
+    private readonly string ownerModGuid;
     private readonly PickerKind kind;
     private Component? anchor;
+    private Vector2? position;
     private string? tabId;
     private int vanillaPage;
-    private bool showAll;
+    private bool showLocked;
     private bool draggable;
     private Func<T, bool>? filter;
     private Action<T?>? onSelected;
 
-    internal PickerSelection(ModContext context, PickerKind kind)
+    internal PickerSelection(string ownerModGuid, PickerKind kind)
     {
-        this.context = context;
+        this.ownerModGuid = ownerModGuid;
         this.kind = kind;
     }
 
@@ -33,6 +33,15 @@ public sealed class PickerSelection<T>
     public PickerSelection<T> Anchor(Component anchor)
     {
         this.anchor = anchor ?? throw new ArgumentNullException(nameof(anchor));
+        return this;
+    }
+
+    /// <summary>指定弹窗在父节点中的位置，锚点仍用于跟踪窗口。Overrides popup position in the parent while retaining anchor lifetime tracking.</summary>
+    public PickerSelection<T> Position(Vector2 position)
+    {
+        if (float.IsNaN(position.x) || float.IsInfinity(position.x) || float.IsNaN(position.y) || float.IsInfinity(position.y))
+            throw new ArgumentOutOfRangeException(nameof(position));
+        this.position = position;
         return this;
     }
 
@@ -56,9 +65,9 @@ public sealed class PickerSelection<T>
     }
 
     /// <summary>显示未解锁项，仍应用作者筛选和配方限制。Includes locked entries while retaining author filters and recipe restrictions.</summary>
-    public PickerSelection<T> ShowAll(bool enabled = true)
+    public PickerSelection<T> ShowLocked(bool enabled = true)
     {
-        showAll = enabled;
+        showLocked = enabled;
         return this;
     }
 
@@ -91,6 +100,6 @@ public sealed class PickerSelection<T>
     public void Open() => OpenCancelable();
 
     /// <summary>打开选择器并返回仅能取消本次调用的句柄。Opens the picker and returns a handle that can cancel only this call.</summary>
-    public PickerHandle OpenCancelable() => PickerSessionRuntime.Open(context, kind, anchor, tabId, vanillaPage,
-        showAll, draggable, filter, onSelected);
+    public PickerHandle OpenCancelable() => PickerSessionRuntime.Open(ownerModGuid, kind, anchor, position, tabId, vanillaPage,
+        showLocked, draggable, filter, onSelected);
 }

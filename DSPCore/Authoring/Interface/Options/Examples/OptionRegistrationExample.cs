@@ -7,69 +7,64 @@ internal static class OptionRegistrationExample
     public static void BindExisting<TMode>(ModContext mod, ConfigEntry<int> rows, ConfigEntry<TMode> mode)
         where TMode : struct, System.Enum
     {
-        var settings = mod.OptionsSection("Display").ForSettingsPage();
+        var settings = mod.OptionsSection("Display").ShowInSettings();
         settings.BindExisting(rows, new OptionUi { Tooltip = "Display.Rows.Help" });
         settings.BindExisting(mode);
     }
 
     public static void Register(ModContext mod)
     {
-        var settings = mod.OptionsSection("Example").ForSettingsPage();
+        var settings = mod.OptionsSection("Example").ShowInSettings();
 
-        // Short entries register the descriptor and return the current BepInEx config value.
-        // Use them for ordinary bool, int, float, and string settings.
-        bool enabled = settings.Bool(
-            key: "Enabled",
-            defaultValue: true,
-            description: "Enable example behavior.",
-            ui: new OptionUi(
-                DisplayName: "Enable Example")
-            {
-                Order = 10,
-                CanReset = true
-            });
+        // Every Bind* method registers the descriptor and returns a fluent handle.
+        // The handle converts implicitly to the current typed value.
+        bool enabled = settings.BindBool("Enabled", true, "Enable example behavior.")
+            .DisplayName("Enable Example")
+            .Tooltip("Example toggle tooltip.")
+            .Order(10)
+            .CanReset();
 
-        OptionEntry<int> rowCount = settings.BindInt(
-            key: "Rows",
-            defaultValue: 2,
-            description: "Example row count.",
-            ui: new OptionUi { Tooltip = "Display.Rows.Help" });
+        OptionEntry<int> rowCount = settings.BindInt("Rows", 2, "Example row count.")
+            .Tooltip("Display.Rows.Help");
 
-        float uiScale = settings.Float(
-            key: "UiScale",
-            defaultValue: 1.0f,
-            description: "Example UI scale.");
+        float uiScale = settings.BindFloat("UiScale", 1.0f, "Example UI scale.");
 
         OptionEntry<ExampleDisplayMode> displayMode = settings.BindEnum(
-            key: "DisplayMode",
-            defaultValue: ExampleDisplayMode.Normal,
-            description: "Example display mode.");
+            "DisplayMode",
+            ExampleDisplayMode.Normal,
+            "Example display mode.");
 
-        int maxRows = settings.IntRange(
-            key: "MaxRows",
-            defaultValue: 3,
-            description: "Maximum example rows shown in the UI.",
-            minimum: 1,
-            maximum: 6,
-            ui: new OptionUi(
-                DisplayName: "Maximum Rows")
+        int maxRows = settings.BindIntRange(
+                "MaxRows",
+                3,
+                "Maximum example rows shown in the UI.",
+                1,
+                6)
+            .DisplayName("Maximum Rows")
+            .Order(20)
+            .CanReset();
+
+        float opacity = settings.BindFloatRange(
+            "Opacity",
+            0.8f,
+            "Example panel opacity.",
+            0.2f,
+            1.0f,
+            0.05f);
+
+        string mode = settings.BindString("Mode", "Normal", "Example mode.");
+
+        var pattern = settings.BindChoice("Pattern", "auto", new[]
             {
-                Order = 20,
-                CanReset = true
-            });
+                new OptionChoice("auto", "Automatic"),
+                new OptionChoice("manual", "Manual")
+            }, "Example processing pattern.")
+            .EnabledWhen(() => !Multiplayer.IsMultiplayerActive)
+            .VisibleWhen(() => true)
+            .ReadOnlyWhen(() => false)
+            .ShowInSettings(displayName: "Processing Pattern", order: 30, canReset: true);
 
-        float opacity = settings.FloatRange(
-            key: "Opacity",
-            defaultValue: 0.8f,
-            description: "Example panel opacity.",
-            minimum: 0.2f,
-            maximum: 1.0f,
-            step: 0.05f);
-
-        string mode = settings.String(
-            key: "Mode",
-            defaultValue: "Normal",
-            description: "Example mode.");
+        pattern.OnChanged(value => rowCount.Value = value == "manual" ? 2 : 1);
     }
 
     public static void OpenFromButtonOrKey()
@@ -81,7 +76,7 @@ internal static class OptionRegistrationExample
 
     public static string ExportForClipboard()
     {
-        // ExportText returns a stable machine-readable text block that can be stored,
+        // ExportText returns a machine-readable text block that can be stored,
         // copied, or passed back to Options.ImportText later.
         return Options.ExportText();
     }

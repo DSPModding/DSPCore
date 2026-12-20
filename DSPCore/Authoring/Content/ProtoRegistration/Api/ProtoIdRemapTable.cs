@@ -6,11 +6,85 @@ using System.Linq;
 namespace DSPCore;
 
 /// <summary>描述经来源版本确认后才可使用的旧编号。Describes an old ID scoped to a verified source format.</summary>
-public sealed record LegacyProtoId(ProtoKind Kind, string OwnerModGuid, string StableKey, int SavedId, string Migration, string? ItemKey = null);
+public sealed record LegacyProtoId
+{
+    internal LegacyProtoId(ProtoKind Kind, string OwnerModGuid, string StableKey, int SavedId, string Migration, string? ItemKey = null)
+    {
+        this.Kind = Kind;
+        this.OwnerModGuid = OwnerModGuid;
+        this.StableKey = StableKey;
+        this.SavedId = SavedId;
+        this.Migration = Migration;
+        this.ItemKey = ItemKey;
+    }
+
+    /// <summary>原型类别。Gets the proto kind.</summary>
+    public ProtoKind Kind { get; internal init; }
+
+    /// <summary>所属模组的 GUID。Gets the owning mod GUID.</summary>
+    public string OwnerModGuid { get; internal init; }
+
+    /// <summary>模组内的稳定键。Gets the local stable key.</summary>
+    public string StableKey { get; internal init; }
+
+    /// <summary>历史存档中的编号。Gets the historical saved ID.</summary>
+    public int SavedId { get; internal init; }
+
+    /// <summary>来源格式标识。Gets the source format identifier.</summary>
+    public string Migration { get; internal init; }
+
+    /// <summary>限定建筑的稳定键。Gets the optional building item key.</summary>
+    public string? ItemKey { get; internal init; }
+}
 
 /// <summary>查询当前实际注册的原型身份。Queries the identities installed in the current database.</summary>
 public static class ProtoIds
 {
+    /// <summary>
+    /// 尝试把跨模组稳定标识符（modGuid:key）解析为运行时整数 ID。
+    /// Tries to resolve a cross-mod stable identifier (modGuid:key) into a runtime integer ID.
+    /// </summary>
+    public static bool TryResolveId(ProtoKind kind, string qualifiedKey, out int runtimeId)
+    {
+        return DspCore.ProtoRegistration.TryResolveId(kind, qualifiedKey, out runtimeId);
+    }
+
+    /// <summary>
+    /// 尝试把跨模组稳定标识符解析为物品运行时整数 ID。
+    /// Tries to resolve a cross-mod stable identifier into a runtime item ID.
+    /// </summary>
+    public static bool TryResolveItemId(string qualifiedKey, out int itemId)
+    {
+        return DspCore.ProtoRegistration.TryResolveId(ProtoKind.Item, qualifiedKey, out itemId);
+    }
+
+    /// <summary>
+    /// 尝试把跨模组稳定标识符解析为配方运行时整数 ID。
+    /// Tries to resolve a cross-mod stable identifier into a runtime recipe ID.
+    /// </summary>
+    public static bool TryResolveRecipeId(string qualifiedKey, out int recipeId)
+    {
+        return DspCore.ProtoRegistration.TryResolveId(ProtoKind.Recipe, qualifiedKey, out recipeId);
+    }
+
+    /// <summary>
+    /// 尝试把跨模组稳定标识符解析为科技运行时整数 ID。
+    /// Tries to resolve a cross-mod stable identifier into a runtime tech ID.
+    /// </summary>
+    public static bool TryResolveTechId(string qualifiedKey, out int techId)
+    {
+        return DspCore.ProtoRegistration.TryResolveId(ProtoKind.Tech, qualifiedKey, out techId);
+    }
+
+    /// <summary>
+    /// 尝试从运行时整数 ID 反查跨模组稳定标识符（modGuid:key）。
+    /// Tries to look up the cross-mod stable identifier (modGuid:key) from a runtime integer ID.
+    /// </summary>
+    public static bool TryGetStableKey(ProtoKind kind, int runtimeId, out string qualifiedKey)
+    {
+        return DspCore.ProtoRegistration.TryGetStableKey(kind, runtimeId, out qualifiedKey);
+    }
+
     /// <summary>取得当前生效的不可变快照。Gets the immutable active snapshot.</summary>
     public static ProtoIdSnapshot GetSnapshot() => StableProtoIdRuntime.Snapshot;
 

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace DSPCore;
@@ -15,37 +16,9 @@ public static class Achievements
     public static void SetVanillaAchievementsEnabled(this ModContext mod, bool enabled, string? reason = null) =>
         DspCore.Achievements.SetVanillaAchievementsEnabled(mod, enabled, reason);
 
-    /// <summary>
-    /// 声明一个模组是否要求阻止竞争性上传。
-    /// Declares whether a mod requests competitive uploads to be blocked.
-    /// </summary>
-    /// <param name="declaration">成就策略声明。Achievement policy declaration.</param>
-    public static void Declare(AchievementPolicyDeclaration declaration)
-    {
-        DspCore.Achievements.Declare(declaration);
-    }
-
-    /// <summary>
-    /// 声明一个模组是否要求阻止竞争性上传。
-    /// Declares whether a mod requests competitive uploads to be blocked.
-    /// </summary>
-    /// <param name="modGuid">模组 GUID。Mod GUID.</param>
-    /// <param name="disableAchievements">兼容参数：是否阻止竞争性上传。Compatibility parameter: whether competitive uploads should be blocked.</param>
-    public static void Declare(string modGuid, bool disableAchievements)
-    {
-        DspCore.Achievements.Declare(modGuid, disableAchievements);
-    }
-
-    /// <summary>
-    /// 声明一个模组是否要求阻止 Milky Way 和排行榜上传。
-    /// Declares whether a mod requests Milky Way and leaderboard uploads to be blocked.
-    /// </summary>
-    /// <param name="modGuid">模组 GUID。Mod GUID.</param>
-    /// <param name="blockUpload">是否阻止上传。Whether uploads should be blocked.</param>
-    public static void BlockCompetitiveUpload(string modGuid, bool blockUpload = true)
-    {
-        DspCore.Achievements.BlockCompetitiveUpload(modGuid, blockUpload);
-    }
+    /// <summary>仅阻止竞争性上传，传入 false 可撤销当前模组的请求。Blocks competitive uploads only, passing false withdraws this mod's request.</summary>
+    public static void BlockCompetitiveUpload(this ModContext mod, bool block = true) =>
+        DspCore.Achievements.BlockCompetitiveUpload((mod ?? throw new ArgumentNullException(nameof(mod))).Guid, block);
 
     /// <summary>
     /// 获取最终是否应阻止 Milky Way 和排行榜上传。
@@ -55,16 +28,6 @@ public static class Achievements
     public static bool ShouldBlockCompetitiveUpload()
     {
         return DspCore.Achievements.ShouldBlockCompetitiveUpload();
-    }
-
-    /// <summary>
-    /// 获取兼容旧入口的阻断状态。
-    /// Gets the compatibility blocking state for the old entry point.
-    /// </summary>
-    /// <returns>兼容返回：任意模组声明阻止上传时返回 true。Compatibility return: true when any mod declares upload blocking.</returns>
-    public static bool ShouldDisableAchievements()
-    {
-        return DspCore.Achievements.ShouldDisableAchievements();
     }
 
     /// <summary>

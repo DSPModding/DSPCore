@@ -18,5 +18,5 @@ Quantum Engineering appears on the technology page after tech 1303 and costs 20 
 
 ## 常见误用 / Common Mistakes
 
-- `ConfigurePrefab` 和 `ConfigureModel` 仅适用于 `CloneBuilding` 返回的构建器（因为只有 `CloneBuilding` 会自动分配独立 `ModelProto` 克隆）。
+- 对建筑模型使用 `CreateBuilding` 或 `CloneBuilding`，再调用 `ConfigurePrefab` 或 `ConfigureModel`。普通 `CloneItem` 只复制物品字段。
 - 在 `DataUpdates` 中修改其他模组的数据时，可通过 `after: new[] { "com.other.mod" }` 声明显式先后顺序。

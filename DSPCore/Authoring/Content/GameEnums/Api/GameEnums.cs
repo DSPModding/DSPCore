@@ -21,48 +21,6 @@ public static class GameEnums
     public const int CustomItemTypeValue = 100;
 
     /// <summary>
-    /// DSPCore 预留的自定义弹药类型枚举值。
-    /// Reserved custom ammo type enum value injected by DSPCore.
-    /// </summary>
-    public const int CustomAmmoTypeValue = 100;
-
-    /// <summary>
-    /// 注册一个自定义配方类型。
-    /// Registers a custom recipe type.
-    /// </summary>
-    /// <param name="id">配方类型 ID。Recipe type ID.</param>
-    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
-    /// <param name="displayName">显示名称。Display name.</param>
-    /// <param name="recipeIds">归属此类型的配方 ID。Recipe IDs that belong to this type.</param>
-    /// <param name="assemblerItemIds">支持此类型的制作器物品 ID。Assembler item IDs that support this type.</param>
-    public static void RegisterRecipeType(
-        string id,
-        string ownerModGuid,
-        string displayName,
-        IReadOnlyCollection<int>? recipeIds,
-        IReadOnlyCollection<int>? assemblerItemIds)
-    {
-        RegisterRecipeType(new RecipeTypeDescriptor(id, ownerModGuid, displayName, recipeIds, assemblerItemIds));
-    }
-
-    /// <summary>登记可指定独立数值的配方类型，默认使用 20。Registers a distinct recipe type value, defaulting to 20.</summary>
-    public static void RegisterRecipeType(string id, string ownerModGuid, string displayName,
-        IReadOnlyCollection<int>? recipeIds = null, IReadOnlyCollection<int>? assemblerItemIds = null, int? customEnumValue = null) =>
-        RegisterRecipeType(new RecipeTypeDescriptor(id, ownerModGuid, displayName, recipeIds, assemblerItemIds, customEnumValue));
-
-    /// <summary>
-    /// 注册一个机器配方类型匹配器，让指定机器类型接受额外的配方枚举值；返回的句柄释放后可注销。
-    /// Registers a machine recipe type matcher so a machine type accepts extra recipe enum values; dispose the returned handle to remove it.
-    /// </summary>
-    /// <param name="machineType">机器自身的配方类型值。Machine recipe type value.</param>
-    /// <param name="accepts">判断机器是否接受给定配方类型。Decides whether the machine accepts a recipe type.</param>
-    /// <returns>注销句柄。Removal handle.</returns>
-    public static System.IDisposable RegisterRecipeTypeMatcher(ERecipeType machineType, System.Func<ERecipeType, bool> accepts)
-    {
-        return DspCore.GameEnums.RegisterRecipeTypeMatcher(machineType, accepts);
-    }
-
-    /// <summary>
     /// 检查机器配方类型是否接受指定配方类型，包含精确匹配和已注册匹配器。
     /// Checks whether a machine recipe type accepts a recipe type, including exact matches and registered matchers.
     /// </summary>
@@ -72,45 +30,6 @@ public static class GameEnums
     public static bool CanMachineTypeUseRecipeType(ERecipeType machineType, ERecipeType recipeType)
     {
         return RecipeTypeRuntime.CanMachineTypeUseRecipeType(machineType, recipeType);
-    }
-
-    /// <summary>
-    /// 注册一个自定义配方类型。
-    /// Registers a custom recipe type.
-    /// </summary>
-    /// <param name="descriptor">配方类型描述。Recipe type descriptor.</param>
-    public static void RegisterRecipeType(RecipeTypeDescriptor descriptor)
-    {
-        DspCore.GameEnums.Register(descriptor);
-    }
-
-    /// <summary>
-    /// 注册一个自定义物品类型，可指定独立的 EItemType 数值（12..255），省略时使用 100。
-    /// Registers a custom item type with an optional distinct EItemType value (12..255), defaulting to 100.
-    /// </summary>
-    /// <param name="id">物品类型 ID。Item type ID.</param>
-    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
-    /// <param name="displayName">显示名称。Display name.</param>
-    /// <param name="itemIds">归属此类型的物品 ID。Item IDs that belong to this type.</param>
-    /// <param name="customEnumValue">自定义 EItemType 值（12..255）；留空使用 100。Custom EItemType value (12..255); defaults to 100 when omitted.</param>
-    public static void RegisterItemType(
-        string id,
-        string ownerModGuid,
-        string displayName,
-        IReadOnlyCollection<int>? itemIds = null,
-        int? customEnumValue = null)
-    {
-        RegisterItemType(new ItemTypeDescriptor(id, ownerModGuid, displayName, itemIds, customEnumValue));
-    }
-
-    /// <summary>
-    /// 注册一个自定义物品类型。
-    /// Registers a custom item type.
-    /// </summary>
-    /// <param name="descriptor">物品类型描述。Item type descriptor.</param>
-    public static void RegisterItemType(ItemTypeDescriptor descriptor)
-    {
-        DspCore.GameEnums.Register(descriptor);
     }
 
     /// <summary>
@@ -239,58 +158,31 @@ public static class GameEnums
     {
         return RecipeTypeRuntime.TryGetRecipeType(recipeId, out descriptor);
     }
-
-    /// <summary>
-    /// 注册一个自定义弹药类型，可选指定独立 EAmmoType 枚举字节值（7..255）。
-    /// Registers a custom ammo type with an optional distinct EAmmoType byte value (7..255).
-    /// </summary>
-    public static void RegisterAmmoType(
-        string id,
-        string ownerModGuid,
-        string displayName,
-        IReadOnlyCollection<int>? itemIds = null,
-        int? customEnumValue = null)
-    {
-        DspCore.GameEnums.Register(new AmmoTypeDescriptor(id, ownerModGuid, displayName, itemIds, customEnumValue));
-    }
-
-    /// <summary>
-    /// 注册一个自定义弹药类型描述。
-    /// Registers a custom ammo type descriptor.
-    /// </summary>
-    public static void RegisterAmmoType(AmmoTypeDescriptor descriptor)
-    {
-        DspCore.GameEnums.Register(descriptor);
-    }
-
-    /// <summary>
-    /// 获取所有自定义弹药类型。
-    /// Gets all custom ammo types.
-    /// </summary>
-    public static IReadOnlyCollection<AmmoTypeDescriptor> GetAmmoTypes()
-    {
-        return DspCore.GameEnums.GetAmmoTypes();
-    }
-
-    /// <summary>
-    /// 尝试获取物品所属的自定义弹药类型。
-    /// Tries to get the custom ammo type that owns an item.
-    /// </summary>
-    public static bool TryGetAmmoTypeForItem(int itemId, out AmmoTypeDescriptor descriptor)
-    {
-        return AmmoTypeRuntime.TryGetAmmoType(itemId, out descriptor);
-    }
 }
 
 /// <summary>为绑定的模组声明游戏类型。Declares game types for the bound mod.</summary>
 public static class ModGameEnumExtensions
 {
+    /// <summary>
+    /// 注册一个机器配方类型匹配器，让指定机器类型接受额外的配方枚举值；返回的句柄释放后可注销。
+    /// Registers a machine recipe type matcher so a machine type accepts extra recipe enum values; dispose the returned handle to remove it.
+    /// </summary>
+    /// <param name="mod">已绑定的模组。The bound mod.</param>
+    /// <param name="machineType">机器自身的配方类型值。Machine recipe type value.</param>
+    /// <param name="accepts">判断机器是否接受给定配方类型。Decides whether the machine accepts a recipe type.</param>
+    /// <returns>注销句柄。Removal handle.</returns>
+    public static System.IDisposable RegisterRecipeTypeMatcher(this ModContext mod, ERecipeType machineType, System.Func<ERecipeType, bool> accepts)
+    {
+        if (mod == null) throw new System.ArgumentNullException(nameof(mod));
+        return DspCore.GameEnums.RegisterRecipeTypeMatcher(machineType, accepts);
+    }
+
     /// <summary>登记本模组的配方类型及适用机器。Registers a recipe type and its allowed machines for this mod.</summary>
     public static void RegisterRecipeType(this ModContext mod, string id, string displayName,
         IReadOnlyCollection<int>? recipeIds = null, IReadOnlyCollection<int>? assemblerItemIds = null, int? customEnumValue = null)
     {
         if (mod == null) throw new System.ArgumentNullException(nameof(mod));
-        GameEnums.RegisterRecipeType(id, mod.Guid, displayName, recipeIds, assemblerItemIds, customEnumValue);
+        DspCore.GameEnums.Register(new RecipeTypeDescriptor(id, mod.Guid, displayName, recipeIds, assemblerItemIds, customEnumValue));
     }
 
     /// <summary>登记本模组的物品类型。Registers an item type for this mod.</summary>
@@ -298,6 +190,6 @@ public static class ModGameEnumExtensions
         IReadOnlyCollection<int>? itemIds = null, int? customEnumValue = null)
     {
         if (mod == null) throw new System.ArgumentNullException(nameof(mod));
-        GameEnums.RegisterItemType(id, mod.Guid, displayName, itemIds, customEnumValue);
+        DspCore.GameEnums.Register(new ItemTypeDescriptor(id, mod.Guid, displayName, itemIds, customEnumValue));
     }
 }

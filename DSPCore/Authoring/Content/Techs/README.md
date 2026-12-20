@@ -1,13 +1,11 @@
 # 科技注册
 
-已有 `TechProto` 时，可以用对象扩展方法指定页面、控制节点显隐并注册科技。要从稳定键创建科技，请用 [CreateTech 构建器](../Builders/README.md)。
+已有 `TechProto` 时，先用对象扩展配置，再用 `mod.RegisterTech` 或 `data.RegisterTech` 注册。创建新科技请用 [CreateTech 构建器](../Builders/README.md)。
 
 ## 这个模块带来什么便利
 
-- 已经拿到 `TechProto` 时，可以直接调用对象扩展方法注册，避免回到大的 ProtoRegistration 聚合入口。
+- 使用 `mod.RegisterTech(proto, ProtoStableId.Of("key"))` 分配稳定编号，或在当前阶段调用 `data.RegisterTech(proto)`。两者都返回原对象。
 - 常见科技字段有链式入口：`SetIconTag(...)`、`SetHidden(...)`、`SetPreTechsImplicit(...)`、`AddPreTechsImplicit(...)`、`GrantItems(...)` 和 `SetPropertyOverrideItems(...)`。
-- `Techs.Register(TechProto, ...)` 会注册科技并返回同一个对象，适合和其他作者侧配置代码串起来。
-- `Techs.Register(object, ...)` 仍保留为低层入口，用于兼容旧代码或批量注册。
 
 ## 功能：对象链式注册
 
@@ -51,9 +49,11 @@ mod.DataUpdates(data =>
 - `tech.PrerequisiteWhen(history => ...)`：返回 `false` 时，科技节点的研究和元数据购买按钮按前置条件未满足处理。自定义科技沿用原版布局，不显示原版专属的元数据产量面板。该条件只作用于节点 UI。
 - `tech.OnNodeRefresh(node => ...)` 与 `Techs.OnNodeRefresh(node => ...)`：在 `UITechNode.UpdateInfoDynamic`、切换科技页和解锁科技后回调，方便模组装饰图标/文本/颜色而无需手写 Harmony 补丁（同样懒安装）。
 
+`Techs.OnNodeRefresh`、`Techs.OnNodeUpdate` 和 `Techs.OnUnlocked` 都返回 `IDisposable`。请保存句柄并在卸载时调用 `Dispose()`。同一回调登记两次时，每个句柄只移除对应的一次。通知按开始时的快照执行，增删从下次通知生效。构建器的 `.OnNodeRefresh` 则跟随单个科技的生命周期。
+
 ## 自定义科技解锁效果
 
-`Techs.OnUnlockEffect(effectKey, ownerModGuid, callback)` 为不小于 100 的自定义效果键登记 `GameHistoryData.UnlockTechFunction` 之后的回调，参数为游戏历史、`UnlockValues` 数值和科技等级。`Techs.SetUnlockEffectText(effectKey, ownerModGuid, text)` 为同一效果键登记科技面板文本：`TechProto.UnlockFunctionText` 执行后保留原版文本在前，自定义行按 `UnlockFunctions` 顺序追加到末尾，原版文本为空时直接作为结果。
+`mod.OnTechUnlockEffect(effectKey, callback)` 为不小于 100 的自定义效果键登记 `GameHistoryData.UnlockTechFunction` 之后的回调，参数为游戏历史、`UnlockValues` 数值和科技等级。`mod.SetTechUnlockEffectText(effectKey, text)` 为同一效果键登记科技面板文本：`TechProto.UnlockFunctionText` 执行后保留原版文本在前，自定义行按 `UnlockFunctions` 顺序追加到末尾，原版文本为空时直接作为结果。
 
 效果键被另一个模组占用时保留先注册者，后注册调用返回 `false` 并记录 `tech.unlockEffect.conflict` 诊断；同一模组重复注册会覆盖自己的回调或文本。回调或文本提供器抛出异常时记录错误，本次解锁或该行文本被跳过。没有任何模组注册时，这两处补丁不会安装，回调与文本提供器只在对应入口调用，不在每帧路径上。
 

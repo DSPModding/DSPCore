@@ -299,8 +299,8 @@ namespace DSPCore
             RectTransform root = rootObject.GetComponent<RectTransform>()!;
             root.sizeDelta = new Vector2(width, height);
             var label = new Text();
-            var button = new UiFlatButton { rectTrans = root, uiButton = new UIButton(), labelText = label };
-            if (onClick != null) button.uiButton.onClick += _ => onClick();
+            var button = new UiFlatButton { RectTrans = root, UiButton = new UIButton(), LabelText = label };
+            if (onClick != null) button.UiButton.onClick += _ => onClick();
             return new ButtonRefs(root, button, label);
         }
 
@@ -330,8 +330,8 @@ namespace DSPCore
 
         internal static void SetInteractable(UiFlatButton? button, bool interactable)
         {
-            if (button == null || button.uiButton == null) return;
-            Button? target = button.uiButton.button;
+            if (button == null || button.UiButton == null) return;
+            Button? target = button.UiButton.button;
             if (target != null && target.interactable != interactable) target.interactable = interactable;
         }
     }

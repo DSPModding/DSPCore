@@ -1,4 +1,4 @@
-using UnityEngine.Events;
+using System;
 using UnityEngine.UI;
 
 namespace DSPCore.Examples;
@@ -10,11 +10,11 @@ public sealed class PanelDesignExample : UiWindow
     public static void Register(ModContext mod, string json) => mod.RegisterPanel("production", json);
 
     /// <summary>在游戏 UI 就绪后创建并绑定按钮。Creates the window and binds its button when the game UI is ready.</summary>
-    public static PanelDesignExample CreatePanel(ModContext mod, UnityAction apply)
+    public static PanelDesignExample CreatePanel(ModContext mod, Action apply)
     {
         var window = UiWindowManager.CreateWindow<PanelDesignExample>("production", "Production");
         var controls = window.ApplyPanel(mod, "production");
-        controls["apply"].GetComponent<Button>().onClick.AddListener(apply);
+        controls["apply"].GetComponent<Button>().onClick.AddListener(apply.Invoke);
         return window;
     }
 }

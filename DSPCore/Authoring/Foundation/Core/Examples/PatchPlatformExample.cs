@@ -8,7 +8,6 @@ namespace ExampleMod;
 // 用途：
 // - mod.Patch 声明普通条件补丁。
 // - mod.PatchForPlugin 声明依赖其他插件的补丁。
-// - descriptor 路径仍保留给批量注册或高级配置。
 //
 // Usage:
 // - Use mod.Patch for normal conditional patches.

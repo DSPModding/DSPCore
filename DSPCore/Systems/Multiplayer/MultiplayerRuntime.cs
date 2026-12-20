@@ -18,11 +18,11 @@ internal static class MultiplayerRuntime
 
     internal static IMultiplayerSessionTransport? SessionTransport => transport as IMultiplayerSessionTransport;
 
-    public static bool IsNebulaAvailable { get; private set; }
+    internal static bool IsNebulaAvailable { get; private set; }
 
-    public static bool HasTransport => transport != null;
+    internal static bool HasTransport => transport != null;
 
-    public static void Initialize()
+    internal static void Initialize()
     {
         RefreshNebulaAvailability();
         MultiplayerInventoryRuntime.Initialize();
@@ -49,7 +49,7 @@ internal static class MultiplayerRuntime
         MultiplayerPragmaticRuntime.Update();
     }
 
-    public static void RegisterTransport(IMultiplayerTransport newTransport)
+    internal static void RegisterTransport(IMultiplayerTransport newTransport)
     {
         if (newTransport == null) throw new ArgumentNullException(nameof(newTransport));
         transport = newTransport;
@@ -57,7 +57,7 @@ internal static class MultiplayerRuntime
         DspCore.Logger?.LogInfo($"DSPCore multiplayer transport registered: {newTransport.GetType().FullName}");
     }
 
-    public static bool UnregisterTransport(IMultiplayerTransport oldTransport)
+    internal static bool UnregisterTransport(IMultiplayerTransport oldTransport)
     {
         if (oldTransport == null) return false;
         if (ReferenceEquals(System.Threading.Interlocked.CompareExchange(ref transport, null, oldTransport), oldTransport))
@@ -69,22 +69,22 @@ internal static class MultiplayerRuntime
         return false;
     }
 
-    public static bool SendPacket(string packetId, byte[] payload, MultiplayerSendTarget target, int targetId)
+    internal static bool SendPacket(string packetId, byte[] payload, MultiplayerSendTarget target, int targetId)
     {
         return transport?.SendPacket(packetId, payload ?? System.Array.Empty<byte>(), target, targetId) == true;
     }
 
-    public static bool SendHostRelay(string packetId, byte[] payload)
+    internal static bool SendHostRelay(string packetId, byte[] payload)
     {
         return transport?.SendHostRelay(packetId, payload ?? System.Array.Empty<byte>()) == true;
     }
 
-    public static bool RequestPlanetData(string requestId, int planetId)
+    internal static bool RequestPlanetData(string requestId, int planetId)
     {
         return transport?.RequestPlanetData(requestId, planetId) == true;
     }
 
-    public static void ApplyClientIntoOtherSave()
+    internal static void ApplyClientIntoOtherSave()
     {
         foreach (var descriptor in DspCore.Multiplayer.GetClientSaveInitializers())
         {
@@ -99,13 +99,13 @@ internal static class MultiplayerRuntime
         }
     }
 
-    public static bool DispatchPacket(string packetId, byte[] payload) =>
+    internal static bool DispatchPacket(string packetId, byte[] payload) =>
         DspCore.Multiplayer.DispatchPacket(packetId, payload, MultiplayerPacketContext.Local);
 
-    public static bool DispatchHostRelay(string packetId, byte[] payload) =>
+    internal static bool DispatchHostRelay(string packetId, byte[] payload) =>
         DspCore.Multiplayer.DispatchHostRelay(packetId, payload, MultiplayerPacketContext.Local);
 
-    public static bool TryExportPlanetData(string requestId, int planetId, out byte[] payload)
+    internal static bool TryExportPlanetData(string requestId, int planetId, out byte[] payload)
     {
         payload = System.Array.Empty<byte>();
         if (!DspCore.Multiplayer.TryGetPlanetDataRequest(requestId, out var descriptor))
@@ -277,7 +277,7 @@ internal static class MultiplayerRuntime
                 ApplyPlanetData(descriptor, planetId, pair.Value);
     }
 
-    public static bool ImportPlanetData(string requestId, int planetId, byte[] payload)
+    internal static bool ImportPlanetData(string requestId, int planetId, byte[] payload)
     {
         if (!DspCore.Multiplayer.TryGetPlanetDataRequest(requestId, out var descriptor))
         {

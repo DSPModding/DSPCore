@@ -23,17 +23,17 @@ internal static partial class Program
         var legacy = new ItemTypeDescriptor("composition.legacy", "mod.composition", "Legacy", new[] { 7303 });
         Equal<int?>(null, legacy.CustomEnumValue, "item descriptor keeps optional custom enum value unset");
 
-        GameEnums.RegisterItemType("composition.item-12", "mod.composition", "Item 12", new[] { 7301 }, customEnumValue: 12);
-        GameEnums.RegisterItemType("composition.item-14", "mod.composition", "Item 14", new[] { 7302 }, customEnumValue: 14);
-        GameEnums.RegisterItemType(legacy);
+        DspCore.Bind("mod.composition", ModKind.Standard).RegisterItemType("composition.item-12", "Item 12", new[] { 7301 }, customEnumValue: 12);
+        DspCore.Bind("mod.composition", ModKind.Standard).RegisterItemType("composition.item-14", "Item 14", new[] { 7302 }, customEnumValue: 14);
+        DspCore.GameEnums.Register(legacy);
         Equal<int?>(12, GameEnums.GetItemTypes().Single(type => type.Id == "composition.item-12").CustomEnumValue,
             "item custom enum value 12 is kept");
         Equal<int?>(14, GameEnums.GetItemTypes().Single(type => type.Id == "composition.item-14").CustomEnumValue,
             "item custom enum value 14 is kept");
 
-        RejectItemValue(() => GameEnums.RegisterItemType("composition.bad-low", "mod.composition", "Bad", customEnumValue: 11));
-        RejectItemValue(() => GameEnums.RegisterItemType("composition.bad-zero", "mod.composition", "Bad", customEnumValue: 0));
-        RejectItemValue(() => GameEnums.RegisterItemType("composition.bad-high", "mod.composition", "Bad", customEnumValue: 256));
+        RejectItemValue(() => DspCore.Bind("mod.composition", ModKind.Standard).RegisterItemType("composition.bad-low", "Bad", customEnumValue: 11));
+        RejectItemValue(() => DspCore.Bind("mod.composition", ModKind.Standard).RegisterItemType("composition.bad-zero", "Bad", customEnumValue: 0));
+        RejectItemValue(() => DspCore.Bind("mod.composition", ModKind.Standard).RegisterItemType("composition.bad-high", "Bad", customEnumValue: 256));
         RejectItemValue(() => new ItemTypeDescriptor("composition.bad-descriptor", "mod.composition", "Bad", new[] { 7301 }, 11));
 
         True(GameEnums.TryGetItemType("composition.item-12", out var byId), "item type record lookup by id succeeds");
@@ -89,21 +89,21 @@ internal static partial class Program
         var order = new List<string>();
         var version = Production.Version;
 
-        var first = GameEnums.RegisterRecipeTypeMatcher((ERecipeType)12, type =>
+        var first = DspCore.Bind("mod.matcher", ModKind.Standard).RegisterRecipeTypeMatcher((ERecipeType)12, type =>
         {
             order.Add("first");
             return (int)type == 9;
         });
         Equal(version + 1, Production.Version, "first matcher registration invalidates production cache");
 
-        var failing = GameEnums.RegisterRecipeTypeMatcher((ERecipeType)12, type =>
+        var failing = DspCore.Bind("mod.matcher", ModKind.Standard).RegisterRecipeTypeMatcher((ERecipeType)12, type =>
         {
             order.Add("failing");
             throw new InvalidOperationException("matcher failure");
         });
         Equal(version + 2, Production.Version, "second matcher registration invalidates production cache");
 
-        var last = GameEnums.RegisterRecipeTypeMatcher((ERecipeType)12, type =>
+        var last = DspCore.Bind("mod.matcher", ModKind.Standard).RegisterRecipeTypeMatcher((ERecipeType)12, type =>
         {
             order.Add("last");
             return (int)type == 10;
@@ -149,7 +149,7 @@ internal static partial class Program
             "no matcher accepts type 10 after the failing and last matchers are gone");
         Equal(0, DspCore.Errors.Reports.Count, "removed failing matcher no longer reports");
 
-        var replacement = GameEnums.RegisterRecipeTypeMatcher((ERecipeType)12, type => (int)type == 10);
+        var replacement = DspCore.Bind("mod.matcher", ModKind.Standard).RegisterRecipeTypeMatcher((ERecipeType)12, type => (int)type == 10);
         Equal(version + 6, Production.Version, "new matcher registration invalidates production cache");
         first.Dispose();
         Equal(version + 7, Production.Version, "disposing the first matcher invalidates production cache");
@@ -166,7 +166,7 @@ internal static partial class Program
             "no matcher remains after every handle is disposed");
 
         var matcherAllocatedBefore = GC.GetAllocatedBytesForCurrentThread();
-        using (GameEnums.RegisterRecipeTypeMatcher((ERecipeType)12, type => (int)type == 9))
+        using (DspCore.Bind("mod.matcher", ModKind.Standard).RegisterRecipeTypeMatcher((ERecipeType)12, type => (int)type == 9))
         {
             True(GameEnums.CanMachineTypeUseRecipeType((ERecipeType)12, (ERecipeType)9), "matcher warmup accepts");
             matcherAllocatedBefore = GC.GetAllocatedBytesForCurrentThread();

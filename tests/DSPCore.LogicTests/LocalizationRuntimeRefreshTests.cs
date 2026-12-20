@@ -68,8 +68,8 @@ internal static partial class Program
             DspCore.Resources.RegisterModDefaultLanguage("mod.prof", "zh-CN");
             DspCore.Resources.RegisterLocalization(new LocalizationEntry("p08a.prof.cpu", "zh-CN", "处理器", "mod.prof"));
             DspCore.Resources.RegisterLocalization(new LocalizationEntry("p08a.prof.cpu", "en-US", "CPU", "mod.prof"));
-            var root = Diagnostics.RegisterProfilerEntry("p08a.prof.root", "mod.prof", "p08a.prof.cpu");
-            Diagnostics.RegisterProfilerEntry("p08a.prof.child", "mod.prof", "Raw Child", "p08a.prof.root");
+            var root = ProfilerRegistry.Register("p08a.prof.root", "mod.prof", "p08a.prof.cpu", null);
+            ProfilerRegistry.Register("p08a.prof.child", "mod.prof", "Raw Child", "p08a.prof.root");
             var label = new StringBuilder(256);
             var time = new StringBuilder(256);
             var share = new StringBuilder(256);
@@ -296,7 +296,7 @@ internal static partial class Program
             DspCore.Resources.RegisterModDefaultLanguage("mod.vs", "zh-CN");
             DspCore.Resources.RegisterLocalization(new LocalizationEntry("p08a.vs.planet", "zh-CN", "虚拟星", "mod.vs"));
             DspCore.Resources.RegisterLocalization(new LocalizationEntry("p08a.vs.planet", "en-US", "Virtual Planet", "mod.vs"));
-            VirtualStats.Register(new VirtualStatSourceDescriptor(sourceKey, "mod.vs", 0, "p08a.vs.planet"));
+            VirtualStatsRuntime.Register(new VirtualStatSourceDescriptor(sourceKey, "mod.vs", 0, "p08a.vs.planet"));
 
             var window = new UIStatisticsWindow { isProductionTab = true };
             var combo = new UIComboBox();
@@ -330,7 +330,7 @@ internal static partial class Program
         }
         finally
         {
-            VirtualStats.Unregister(sourceKey);
+            VirtualStatsRuntime.Unregister(sourceKey);
             if (stats != null) VirtualStatsRuntime.Detach(stats);
             VirtualStatsView.Clear();
             LocalizationFallbackPolicy.ResetForTests();

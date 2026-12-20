@@ -8,7 +8,7 @@ namespace DSPCore;
 /// 提供新标准 Proto 注册入口，并作为旧 LDBTool/CommonAPI API 的内部目标。
 /// Provides the new-standard Proto registration entry point and acts as the internal target for legacy LDBTool/CommonAPI APIs.
 /// </summary>
-public sealed class ProtoRegistryFacade
+internal sealed class ProtoRegistryFacade
 {
     private readonly List<ProtoRegistrationEntry> registrations = new();
     private readonly List<ProtoPhaseAction> phaseActions = new();
@@ -472,32 +472,6 @@ public sealed class ProtoRegistryFacade
     public void RegisterTutorial(object proto, string ownerModGuid, ProtoStableId stableId, CoreDataPhase phase = CoreDataPhase.Data, string? purpose = null)
     {
         Register(GetProtoType(proto), proto, ownerModGuid, phase, ProtoKind.Tutorial, purpose, stableId ?? throw new ArgumentNullException(nameof(stableId)));
-    }
-
-    /// <summary>
-    /// 旧 PreAdd 兼容入口，后续可能无法等价映射到 DSPCore 新阶段。
-    /// Legacy PreAdd bridge; it may not map exactly to DSPCore's new phases later.
-    /// </summary>
-    /// <param name="protoType">Proto 类型。Proto type.</param>
-    /// <param name="proto">Proto 对象。Proto object.</param>
-    /// <param name="ownerModGuid">声明方模组 GUID。Declaring mod GUID.</param>
-    [Obsolete("Use Register(..., CoreDataPhase.Data, ...) or a typed RegisterItem/RegisterRecipe/RegisterTech method instead.")]
-    public void RegisterPreload(Type protoType, object proto, string ownerModGuid)
-    {
-        Register(protoType, proto, ownerModGuid, CoreDataPhase.Data, ProtoKind.Unknown, "Legacy PreAddProto bridge");
-    }
-
-    /// <summary>
-    /// 旧 PostAdd 兼容入口，后续可能无法等价映射到 DSPCore 新阶段。
-    /// Legacy PostAdd bridge; it may not map exactly to DSPCore's new phases later.
-    /// </summary>
-    /// <param name="protoType">Proto 类型。Proto type.</param>
-    /// <param name="proto">Proto 对象。Proto object.</param>
-    /// <param name="ownerModGuid">声明方模组 GUID。Declaring mod GUID.</param>
-    [Obsolete("Use Register(..., CoreDataPhase.DataFinalFixes, ...) or a typed RegisterItem/RegisterRecipe/RegisterTech method instead.")]
-    public void RegisterPostload(Type protoType, object proto, string ownerModGuid)
-    {
-        Register(protoType, proto, ownerModGuid, CoreDataPhase.DataFinalFixes, ProtoKind.Unknown, "Legacy PostAddProto bridge");
     }
 
     /// <summary>

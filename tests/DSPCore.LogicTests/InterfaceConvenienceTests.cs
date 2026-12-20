@@ -13,10 +13,10 @@ internal static partial class Program
         var raw = file.Bind("Display", "Rows", 3, "cfg only");
         var mode = file.Bind("Display", "Mode", TestMode.First, "mode cfg");
         mode.Value = TestMode.Second;
-        var section = Options.Page("display", "test.interface.a", "Display").Section("Display");
+        var section = DspCore.Bind("test.interface.a", ModKind.Standard).OptionsPage("Display", pageId: "display").Section("Display");
         var typed = section.BindExisting(mode);
         var rows = section.BindExisting(raw, new OptionUi { Tooltip = "UI only" });
-        var other = Options.Page("display", "test.interface.b", "Display").Section("Display");
+        var other = DspCore.Bind("test.interface.b", ModKind.Standard).OptionsPage("Display", pageId: "display").Section("Display");
         var otherRows = other.BindInt("Rows", 9, "other");
         var otherMode = other.BindEnum("Mode", TestMode.First, "other");
         True(Options.TryGetOption("test.interface.a", "Display", "Mode", out var modeDescriptor), "enum descriptor");
@@ -31,8 +31,9 @@ internal static partial class Program
         Equal(9, otherRows.Value, "other integer unchanged");
         rows.Value = 6;
         Equal(6, raw.Value, "integer writes to the original entry");
-        Equal("UI only", rows.Tooltip, "explicit tooltip");
-        rows.Tooltip = null;
+        True(Options.TryGetOption("test.interface.a", "Display", "Rows", out var initial), "initial descriptor");
+        Equal("UI only", OptionRuntime.ResolveTooltip(initial), "explicit tooltip");
+        rows.Tooltip(null);
         True(Options.TryGetOption("test.interface.a", "Display", "Rows", out var descriptor), "scoped descriptor");
         True(OptionRuntime.ResolveTooltip(descriptor) == null, "clearing the tooltip never reveals cfg text");
         Equal("cfg only", raw.Description.Description, "UI edits leave cfg untouched");

@@ -7,23 +7,25 @@ internal static partial class Program
 {
     private static void LifecycleSubscriptions()
     {
+        int events = 0;
         foreach (var method in typeof(Lifecycle).GetMethods())
-            if (method.Name.StartsWith("On", StringComparison.Ordinal))
-                Equal(typeof(void), method.ReturnType, "keep the existing binary signature for " + method.Name);
-
-        var subscribe = typeof(Lifecycle).GetMethod("SubscribeUpdate");
-        True(subscribe != null, "a scoped update subscription is available");
-        var add = (Func<Action, IDisposable>)subscribe!.CreateDelegate(typeof(Func<Action, IDisposable>));
+        {
+            False(method.Name.StartsWith("Subscribe", StringComparison.Ordinal), "no duplicate registration path");
+            if (!method.Name.StartsWith("On", StringComparison.Ordinal)) continue;
+            Equal(typeof(IDisposable), method.ReturnType, "removable subscription for " + method.Name);
+            events++;
+        }
+        Equal(9, events, "all lifecycle events covered");
         int calls = 0;
         Action handler = () => calls++;
-        var first = add(handler);
-        using var second = add(handler);
+        var first = Lifecycle.OnUpdate(handler);
+        using var second = Lifecycle.OnUpdate(handler);
         Parallel.Invoke(first.Dispose, first.Dispose);
         Lifecycle.RaiseUpdate();
         Equal(1, calls, "concurrent disposal removes only one registration");
         second.Dispose();
         IDisposable? self = null;
-        self = add(() => { self!.Dispose(); Lifecycle.OnUpdate(handler); });
+        self = Lifecycle.OnUpdate(() => { self!.Dispose(); Lifecycle.OnUpdate(handler); });
         Lifecycle.RaiseUpdate();
         Equal(1, calls, "a callback registered during dispatch waits for the next frame");
         Lifecycle.RaiseUpdate();

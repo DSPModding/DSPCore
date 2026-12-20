@@ -353,9 +353,4 @@ namespace DSPCore
         public UIGame uiGame = new();
     }
 
-    internal static class PickerRuntime
-    {
-        public static void OpenItem(UnityEngine.Vector2 position, Action<ItemProto> callback, bool showLocked, PickerRequest? request) => throw new NotSupportedException();
-        public static void OpenRecipe(UnityEngine.Vector2 position, Action<RecipeProto> callback, PickerRequest request) => throw new NotSupportedException();
-    }
 }

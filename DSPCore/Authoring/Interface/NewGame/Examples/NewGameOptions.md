@@ -10,7 +10,9 @@
 ## 关键参数
 
 - `mod.NewGameOptions.Toggle(id, title, tip, defaultValue)`：`id` 为模组内唯一键，`title` 与 `tip` 可以写文本或本地化键，`defaultValue` 是每次打开星系选择界面时的初始状态。
-- `mod.OnNewGame(Action<GameData>)`：新游戏创建完成后执行，演示与读档不会触发。
+- `mod.OnNewGame(Action<GameData>)`：新游戏创建完成后执行，演示与读档不会触发。保存返回的订阅，模组卸载时调用 `Dispose()`。
+
+Register a toggle with `mod.NewGameOptions.Toggle(...)` and read it from `mod.OnNewGame(...)` after galaxy creation. Dispose the subscription on unload.
 
 ## 运行时前提
 

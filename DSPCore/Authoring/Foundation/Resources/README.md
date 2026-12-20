@@ -1,6 +1,6 @@
 # 资源与本地化
 
-每种语言单独存文件时，用 `mod.Text(language, translations)` 或 `pack.Text(language, translations)` 登记整份词典。两者都跳过空白键、空白译文和未知语言码，返回实际登记的条目数。
+每种语言单独存文件时，用 `mod.Resources.Text(language, translations)` 或 `pack.Text(language, translations)` 登记整份词典。两者都跳过空白键、空白译文和未知语言码，返回实际登记的条目数。
 
 多种语言按词条放在一起时，用 `mod.Resources.RegisterTranslations(key, translations)` 登记一个词条的多种译文，或用 `mod.Resources.RegisterTranslations(table)` 导入整张表。`mod.Resources.RegisterTranslations(table)` 返回至少有一种有效译文的词条数。模组自行读取文件，见 [JSON 示例](Examples/JsonLocalization.md)。
 
@@ -34,12 +34,12 @@ pack.ItemIcon("example-machine-icon", "icons/example-machine.png", itemId: 9554)
 
 ## 虚拟图标路径
 
-在插件 `Awake` 中通过 `ModResourcePack` 或 `ModContext` 挂载图标。下面的三个来源共用 Unity `Resources.Load` 的路径格式，每个来源使用一个独立前缀。
+在插件 `Awake` 中通过 `mod.Resources` 或子资源包挂载图标。下面的三个来源共用 Unity `Resources.Load` 的路径格式，每个来源使用一个独立前缀。
 
 ```csharp
-mod.MountResourceAssembly("Example.Icons.dll", "Example.Icons.", "Assets/example/dll/");
-mod.MountAssetBundle("example-icons", "Assets/example/bundle/", "assets/icons/");
-mod.MountIconDirectory("icons", "Assets/example/png/");
+mod.Resources.MountResourceAssembly("Example.Icons.dll", "Example.Icons.", "Assets/example/dll/");
+mod.Resources.MountAssetBundle("example-icons", "Assets/example/bundle/", "assets/icons/");
+mod.Resources.MountIconDirectory("icons", "Assets/example/png/");
 ```
 
 | 来源 | 虚拟路径示例 |
@@ -108,12 +108,12 @@ music.RestoreVanilla(fade: 0.5f);
 mod.ResourcePack("icons").Root("example-icons", "icons");
 ```
 
-用 `pack.TryResolvePath(keyword, relativePath, out path)` 选择本模组已登记的根目录。`pack.TryResolveExistingFile`、`pack.TryOpenRead` 和 `pack.TryReadBytes` 可选传入关键字。读取后请关闭流。按外部资源根 ID 查询时用 `DspCore.Resources.TryResolvePath`。同一个资源 root id 只能由所属模组替换；其他模组用相同 id 登记会抛出 `InvalidOperationException`，不会覆盖原资源根。`TryGetResource(...)`、`TryResolvePath(...)` 和 `TryResolveBundlePath(...)` 传入空 id 时返回 `false`。
+用 `pack.TryResolvePath(keyword, relativePath, out path)` 选择本模组已登记的根目录。`pack.TryResolveExistingFile`、`pack.TryOpenRead` 和 `pack.TryReadBytes` 可选传入关键字。读取后请关闭流。同一个资源 root id 只能由所属模组替换；其他模组用相同 id 登记会抛出 `InvalidOperationException`，不会覆盖原资源根。
 
 ## 功能：登记独立本地化条目
 
 ```csharp
-mod.Text(
+mod.Resources.Text(
     key: "ExampleMachines",
     language: "zhCN",
     value: "示例机器");
@@ -124,7 +124,7 @@ mod.Text(
 ## 功能：实时查询已注册翻译
 
 ```csharp
-mod.Text("ExampleMachines", "zhCN", "示例机器");
+mod.Resources.Text("ExampleMachines", "zhCN", "示例机器");
 
 var zh = ModResources.Translate("ExampleMachines", language: "zhCN");
 var current = ModResources.Translate("ExampleMachines", fallback: "Example Machines");
@@ -196,9 +196,9 @@ ExampleDescription	第一行\n第二行
 - `ItemIcon` 等 typed helper 只登记图标和目标绑定，不创建目标 Proto。
 - 不自动处理同一个 key 的多模组冲突；作者注册层仍然后写入同语言同 key 的值覆盖先前文本，但玩家 locale 文件始终优先。
 - 不在注册时验证资源路径是否真的存在；使用资源的功能块需要处理加载失败，`TryOpenRead(...)` / `TryReadBytes(...)` 会用返回值表示是否成功。
-- 不会主动加载资源 DLL；`Pack(..., assembly: ...)` 只记录默认 assembly，资源 DLL 仍必须已经加载到当前 AppDomain。
+- 不会主动加载资源 DLL；`mod.ResourcePack(..., assembly: ...)` 只记录默认 assembly，资源 DLL 仍必须已经加载到当前 AppDomain。
 - 不热重载玩家 locale 文件；修改翻译文件后需要重启游戏。
-- 通过 `MountAssetBundle(...)` 挂载的 `AssetBundle` 可直接从返回的 `VirtualIconMount.Bundle` 获取句柄，或随时调用 `ModResources.TryGetAssetBundle(nameOrPath, out bundle)` / `mod.TryGetAssetBundle(...)` 按文件名、路径、包名或虚拟前缀复取，避免二次 `AssetBundle.LoadFromFile` 或遍历全局已加载包。按裸文件名或包名查找时，先挂载的模组保留该别名，其他模组不会静默覆盖它；包含非法路径字符的名称直接返回 `false`。
+- 通过 `MountAssetBundle(...)` 挂载的 `AssetBundle` 可直接从返回的 `VirtualIconMount.Bundle` 获取句柄，或随时调用 `ModResources.TryGetAssetBundle(nameOrPath, out bundle)` / `mod.Resources.TryGetAssetBundle(...)` 按文件名、路径、包名或虚拟前缀复取，避免二次 `AssetBundle.LoadFromFile` 或遍历全局已加载包。按裸文件名或包名查找时，先挂载的模组保留该别名，其他模组不会静默覆盖它；包含非法路径字符的名称直接返回 `false`。
 - 不决定玩法选曲时机、曲目分组或小节对齐；`AudioBank` 只提供嵌入音频加载、AudioSource 生命周期、淡入淡出和原版 BGM 恢复。
 
 ## 示例

@@ -10,7 +10,8 @@
 
 ## 关键点
 
-- `UiWindowManager.CreateWindow<T>()` 只创建并登记窗口，不自动决定打开时机。
+- `UiWindowManager.CreateWindow<T>(name, title)` 只创建并登记窗口，不自动决定打开时机。
+- 先用 `mod.OptionsSection("General").BindBool("Enable", true, "Enable feature")` 创建句柄，再传给示例构造函数。子节点用 `.At(row, col)` 定位，`.OnBuilt(...)` 在控件生成后收到实际控件。
 - 窗口内容通常在 `_OnCreate` 或模组自己的初始化流程中创建。
 - `GridDsl.BuildLayout(...)` 只负责把布局节点投射成 Unity `RectTransform`。
 - `GridDsl.FormCard(...)`、`ListCard(...)`、`DetailCard(...)` 和 `StatusFooter(...)` 可以减少常见工具页的重复布局代码。
@@ -18,6 +19,6 @@
 
 ## 常见误用
 
-- 不要把 `UiTabbedWindow` 和游戏原版 `Tabs` 功能块混用。前者是自定义窗口内部页签，后者是物品/配方/制造器分页。
+- 不要把 `UiSidebarWindow` 和游戏原版 `Tabs` 功能块混用。前者是自定义窗口内部页签，后者是物品/配方/制造器分页。
 - 不要在 UI 功能块里注册具体业务页面；UI 只提供框架和控件。
 - 不要假设 `CreateWindow` 会打开窗口；需要调用窗口实例的 `Open()`。

@@ -164,7 +164,7 @@ internal static partial class Program
 
         UiPageLayout.ResetObservations();
         var valueRoot = new RectTransform { sizeDelta = new Vector2(200f, 30f) };
-        LayoutLeaf valueNode = GridDsl.LabeledValueNode("label", "value", labelWidth: -40);
+        var valueNode = GridDsl.LabeledValueNode("label", "value", labelWidth: -40);
         valueNode.Build(null!, valueRoot, new LayoutRect(0f, 0f, 200f, 30f));
 
         float labelWidth = -1f;
@@ -181,8 +181,8 @@ internal static partial class Program
         var comboConfig = new ConfigFile().Bind("layout", "combo", 0);
         var comboRoot = new RectTransform { sizeDelta = new Vector2(200f, 30f) };
         UiComboBox? builtCombo = null;
-        LayoutLeaf comboNode = GridDsl.LabeledComboBoxNode(new string('W', 1000), new[] { "A", "B" }, comboConfig,
-            onBuilt: combo => builtCombo = combo);
+        var comboNode = GridDsl.LabeledComboBoxNode(new string('W', 1000), new[] { "A", "B" }, comboConfig)
+            .OnBuilt(combo => builtCombo = combo);
         comboNode.Build(new UiWindow(), comboRoot, new LayoutRect(0f, 0f, 200f, 30f));
         True(builtCombo != null, "combo node built");
         True(!float.IsNaN(builtCombo!.Width) && !float.IsInfinity(builtCombo.Width) && builtCombo.Width >= 0f,
@@ -192,11 +192,11 @@ internal static partial class Program
         var sliderConfig = new ConfigFile().Bind("layout", "slider", 0L);
         var sliderRoot = new RectTransform { sizeDelta = new Vector2(200f, 30f) };
         UiSlider? builtSlider = null;
-        LayoutLeaf sliderNode = GridDsl.LabeledSliderNode<long>(new string('W', 1000), sliderConfig, null!,
-            onSliderBuilt: slider => builtSlider = slider);
+        var sliderNode = GridDsl.LabeledSliderNode<long>(new string('W', 1000), sliderConfig, null!)
+            .OnBuilt(slider => builtSlider = slider);
         sliderNode.Build(new UiWindow(), sliderRoot, new LayoutRect(0f, 0f, 200f, 30f));
         True(builtSlider != null, "slider node built");
-        float sliderWidth = builtSlider!.rectTrans.sizeDelta.x;
+        float sliderWidth = builtSlider!.RectTrans.sizeDelta.x;
         True(!float.IsNaN(sliderWidth) && !float.IsInfinity(sliderWidth) && sliderWidth >= 0f,
             "long label slider width stays non-negative and finite");
         Equal(80f, sliderWidth, "long label reserves a usable slider width");

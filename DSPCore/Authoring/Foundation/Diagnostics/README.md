@@ -73,7 +73,7 @@ DSPCore 在 `Data` 前保留已有原型的引用，逐个比较 `Data`、`DataU
 
 - 普通诊断只提示。缺失或冲突的模组绑定、未解决的独占域和原版字段冲突会阻止进入游戏。
 - 内置检查只使用当前已经注册到 DSPCore 的声明快照；如果模组在更晚阶段才注册声明，应在注册后自行调用 `Diagnostics.RunBuiltInChecks()` 或手动报告。
-- 诊断集合和内置检查结果可并发读写；内置检查运行期间其他线程调用 `Report(...)` 会保留在手动列表中，不会被并入本次内置结果或被清空。
+- 诊断集合和内置检查结果可并发读写；内置检查运行期间其他线程调用 `mod.Info(...)`、`mod.Warn(...)` 或 `mod.Error(...)` 会保留在手动列表中，不会被并入本次内置结果或被清空。
 - `GridIndex` 重复占格检查只覆盖通过 DSPCore 注册的物品和配方。原版对象的字段审计仅覆盖上述三个阶段的回调。
 - 本地化检查只要求常见中文/英文基础条目，不判断文本质量或所有语言覆盖率。
 - 运行时错误报告仍由 ErrorWindow / Errors 负责；Diagnostics 负责作者声明质量。
@@ -85,7 +85,7 @@ DSPCore 在 `Data` 前保留已有原型的引用，逐个比较 `Data`、`DataU
 
 ## CPU 采样
 
-启动时用 `mod.RegisterProfilerEntry(id, displayName, parentId)` 登记计时项。请先登记父项。`id`、绑定的 GUID 和 `parentId` 会先去掉首尾空白再比较。重复登记相同内容会复用句柄。如果同一 ID 的声明不同，或找不到父项，注册会抛出异常。
+启动时用 `mod.RegisterProfilerEntry(id, displayName, parentId)` 登记计时项。请先登记父项。`id` 和同模组的 `parentId` 使用本地名称，例如先登记 `factory`，再以 `parentId: "factory"` 登记 `tick`。引用其他模组的父项时使用 `other.mod:factory`。`id`、绑定的 GUID 和 `parentId` 会先去掉首尾空白再比较。重复登记相同内容会复用句柄。如果同一 ID 的声明不同，或找不到父项，注册会抛出异常。
 
 `displayName` 同时按 DSPCore 本地化键解析，找不到时显示原字符串；切换语言或本地化修订变化时性能面板会刷新标签，保留现有层级缩进和计时数据。
 

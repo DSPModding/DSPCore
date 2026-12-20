@@ -1,12 +1,10 @@
 # Option Registration Example
 
-在绑定模组后，新增设置调用 `Register(mod)`。已有整数和枚举配置可单独使用 `BindExisting(mod, rows, mode)`，传入同一模组 Display 分区的原始条目。文件说明与界面提示独立，清空提示不会显示文件说明。
+在绑定模组后，调用 `mod.OptionsSection(...)` 取得设置分区，再使用对称的 `Bind*` 方法注册配置项；全部返回可链式配置的 `OptionEntry<T>`。已有整数和枚举配置可单独使用 `BindExisting(rows, ...)`、`BindExisting(mode)` 托管。显示名、提示、排序、条件和设置页可见性通过句柄的 `.DisplayName(...)`、`.Tooltip(...)`、`.Order(...)`、`.EnabledWhen(...)`、`.ShowInSettings(...)` 等流式方法配置，不需要为普通元数据手造 `OptionUi`；批量场景仍可传入 `OptionUi`。清空界面提示不会显示文件说明。
 
-After binding the mod, call `Register(mod)` for new keys. For existing entries in the mod's Display section, call `BindExisting(mod, rows, mode)` with the original integer and enum entries. Clearing the UI tooltip leaves the file comment private.
+After binding the mod, call `mod.OptionsSection(...)` to get a settings section and use the symmetric `Bind*` methods to register options; every method returns a fluent `OptionEntry<T>`. Existing integer and enum entries can be hosted separately with `BindExisting(rows, ...)` and `BindExisting(mode)`. Configure display names, tooltips, ordering, conditions, and settings-page visibility through handle methods such as `.DisplayName(...)`, `.Tooltip(...)`, `.Order(...)`, `.EnabledWhen(...)`, and `.ShowInSettings(...)`; ordinary metadata no longer requires hand-building `OptionUi`, while `OptionUi` remains available for batch scenarios. Clearing the UI tooltip leaves the file comment private.
 
-Use the same method name with `OptionUi` when the row needs a display name, in-page order, or Reset button. Page contexts carry the page id automatically. This keeps simple settings short while avoiding a fall back to low-level `Register(...)` for ordinary presentation and row behavior metadata.
-
-`OptionUi.Order` only changes row order inside the same page. `OptionUi.CanReset` only shows a Reset button that writes the descriptor default value back to the DSPCore BepInEx config file.
+`section.ShowInSettings()` opts every option bound through that section into the vanilla Mod Settings tab; `OptionEntry<T>.ShowInSettings(...)` opts in a single handle, and `OptionUi.ShowInSettings = true` does the same through metadata. `OptionEntry<T>` converts implicitly to its typed value, so simple settings can stay concise while reactive code keeps the handle.
 
 Use `Options.ExportValues()` / `Options.ImportValues(...)` when another system wants structured snapshots. Use `Options.ExportText()` / `Options.ImportText(...)` when the snapshot needs to be copied, stored, or sent as text. The text format is machine-readable and should be round-tripped through DSPCore instead of parsed by mods.
 

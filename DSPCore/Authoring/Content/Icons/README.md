@@ -118,9 +118,9 @@ pack.BindIconToProto(
 - 注册阶段只保存图标 descriptor；同一模组重复注册同一个 `Id` 会覆盖前一次，其他模组占用同一 `Id` 会抛出 `InvalidOperationException`，空 `Id` 会被拒绝。
 - `ModResourcePack` 的单图标入口会补齐 owner 和相对路径，并注册普通 `IconDescriptor`。
 - 图标解析会识别 `embedded://` 和 `assetbundle://` 内部路径；普通路径先尝试 `Resources.Load<Sprite>`，再尝试 `Resources.Load<Texture2D>` 并包装成 `Sprite`，最后按文件路径读取 PNG。
-- 本地 PNG 和 AssetBundle 路径会通过 `DspCore.Resources` 解析：先尝试原路径，找不到时再按图标 owner 已登记的资源根查找。
-- `FromEmbedded` 使用内部 `embedded://` 路径约定，运行时会在当前 AppDomain 已加载 assembly 中读取 manifest resource stream。
-- `FromAssetBundle` 使用内部 `assetbundle://` 路径约定，运行时会缓存 AssetBundle，并按资源名加载 `Sprite`，找不到时尝试 `Texture2D` 并包装成 `Sprite`。
+- 本地 PNG 和 AssetBundle 路径先尝试原路径，找不到时再按图标 owner 已登记的资源根查找。
+- 嵌入图标使用内部 `embedded://` 路径约定，运行时会在当前 AppDomain 已加载 assembly 中读取 manifest resource stream。
+- AssetBundle 图标使用内部 `assetbundle://` 路径约定，运行时会缓存 AssetBundle，并按资源名加载 `Sprite`，找不到时尝试 `Texture2D` 并包装成 `Sprite`。
 - 主图标加载失败时，DSPCore 会沿 `FallbackIconId` 查找可用图标。遇到循环引用时停止查找并记录警告。
 - 替换图标声明或重新挂载虚拟路径后，下次解析会使用新来源。已绑定的 `Sprite` 需重新绑定才会更新。
 - Proto 派生缓存重建时，DSPCore 会处理带目标 Proto 的图标并写入目标 `_iconSprite`。

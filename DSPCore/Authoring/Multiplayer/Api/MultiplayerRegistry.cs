@@ -8,7 +8,7 @@ namespace DSPCore;
 /// 管理可选联机桥声明。
 /// Manages optional multiplayer bridge declarations.
 /// </summary>
-public sealed class MultiplayerRegistry
+internal sealed class MultiplayerRegistry
 {
     private const string BuiltInPacketPrefix = "dspcore.mp.";
     private readonly object syncRoot = new();
@@ -51,7 +51,7 @@ public sealed class MultiplayerRegistry
     /// Registers a packet handler.
     /// </summary>
     /// <param name="descriptor">packet 描述。Packet descriptor.</param>
-    public void RegisterPacket(MultiplayerPacketDescriptor descriptor)
+    internal void RegisterPacket(MultiplayerPacketDescriptor descriptor)
     {
         if (descriptor == null) throw new ArgumentNullException(nameof(descriptor));
         if (string.IsNullOrWhiteSpace(descriptor.PacketId))
@@ -80,7 +80,7 @@ public sealed class MultiplayerRegistry
     /// Registers a host relay boundary.
     /// </summary>
     /// <param name="descriptor">转发描述。Relay descriptor.</param>
-    public void RegisterRelay(MultiplayerRelayDescriptor descriptor)
+    internal void RegisterRelay(MultiplayerRelayDescriptor descriptor)
     {
         if (descriptor == null) throw new ArgumentNullException(nameof(descriptor));
         if (string.IsNullOrWhiteSpace(descriptor.PacketId))
@@ -109,7 +109,7 @@ public sealed class MultiplayerRegistry
     /// Registers a planet data request boundary.
     /// </summary>
     /// <param name="descriptor">星球数据描述。Planet data descriptor.</param>
-    public void RegisterPlanetData(MultiplayerPlanetDataDescriptor descriptor)
+    internal void RegisterPlanetData(MultiplayerPlanetDataDescriptor descriptor)
     {
         if (descriptor == null) throw new ArgumentNullException(nameof(descriptor));
         if (string.IsNullOrWhiteSpace(descriptor.RequestId))
@@ -140,7 +140,7 @@ public sealed class MultiplayerRegistry
     /// Registers a client initialization callback used when multiplayer save data is absent.
     /// </summary>
     /// <param name="descriptor">客户端存档描述。Client save descriptor.</param>
-    public void RegisterClientIntoOtherSave(MultiplayerClientSaveDescriptor descriptor)
+    internal void RegisterClientIntoOtherSave(MultiplayerClientSaveDescriptor descriptor)
     {
         if (descriptor == null) throw new ArgumentNullException(nameof(descriptor));
         if (string.IsNullOrWhiteSpace(descriptor.OwnerModGuid))
@@ -162,7 +162,7 @@ public sealed class MultiplayerRegistry
     /// <param name="payload">packet 负载。Packet payload.</param>
     /// <param name="context">发送方上下文。Sender context.</param>
     /// <returns>找到声明时返回 true。Returns true when a declaration was found.</returns>
-    public bool DispatchPacket(string packetId, byte[] payload, MultiplayerPacketContext context)
+    internal bool DispatchPacket(string packetId, byte[] payload, MultiplayerPacketContext context)
     {
         if (!TryGetPacket(packetId, out var descriptor))
         {
@@ -197,7 +197,7 @@ public sealed class MultiplayerRegistry
     /// Gets a snapshot of all packet descriptors.
     /// </summary>
     /// <returns>packet 描述集合。Packet descriptor collection.</returns>
-    public IReadOnlyCollection<MultiplayerPacketDescriptor> GetAll()
+    internal IReadOnlyCollection<MultiplayerPacketDescriptor> GetAll()
     {
         lock (syncRoot)
         {
@@ -212,7 +212,7 @@ public sealed class MultiplayerRegistry
     /// <param name="packetId">packet ID。Packet ID.</param>
     /// <param name="descriptor">返回的 packet 描述。Returned packet descriptor.</param>
     /// <returns>找到时返回 true。Returns true when found.</returns>
-    public bool TryGetPacket(string packetId, out MultiplayerPacketDescriptor descriptor)
+    internal bool TryGetPacket(string packetId, out MultiplayerPacketDescriptor descriptor)
     {
         descriptor = null!;
         if (string.IsNullOrWhiteSpace(packetId))
@@ -234,7 +234,7 @@ public sealed class MultiplayerRegistry
     /// <param name="payload">packet 负载。Packet payload.</param>
     /// <param name="context">发送方上下文。Sender context.</param>
     /// <returns>找到声明时返回 true。Returns true when a declaration was found.</returns>
-    public bool DispatchHostRelay(string packetId, byte[] payload, MultiplayerPacketContext context)
+    internal bool DispatchHostRelay(string packetId, byte[] payload, MultiplayerPacketContext context)
     {
         if (!TryGetRelay(packetId, out var descriptor))
         {
@@ -269,7 +269,7 @@ public sealed class MultiplayerRegistry
     /// Gets a snapshot of all host relay descriptors.
     /// </summary>
     /// <returns>转发描述集合。Relay descriptor collection.</returns>
-    public IReadOnlyCollection<MultiplayerRelayDescriptor> GetRelays()
+    internal IReadOnlyCollection<MultiplayerRelayDescriptor> GetRelays()
     {
         lock (syncRoot)
         {
@@ -284,7 +284,7 @@ public sealed class MultiplayerRegistry
     /// <param name="packetId">packet ID。Packet ID.</param>
     /// <param name="descriptor">返回的转发描述。Returned relay descriptor.</param>
     /// <returns>找到时返回 true。Returns true when found.</returns>
-    public bool TryGetRelay(string packetId, out MultiplayerRelayDescriptor descriptor)
+    internal bool TryGetRelay(string packetId, out MultiplayerRelayDescriptor descriptor)
     {
         descriptor = null!;
         if (string.IsNullOrWhiteSpace(packetId))
@@ -303,7 +303,7 @@ public sealed class MultiplayerRegistry
     /// Gets a snapshot of all planet data descriptors.
     /// </summary>
     /// <returns>星球数据描述集合。Planet data descriptor collection.</returns>
-    public IReadOnlyCollection<MultiplayerPlanetDataDescriptor> GetPlanetDataRequests()
+    internal IReadOnlyCollection<MultiplayerPlanetDataDescriptor> GetPlanetDataRequests()
     {
         lock (syncRoot)
         {
@@ -318,7 +318,7 @@ public sealed class MultiplayerRegistry
     /// <param name="requestId">请求 ID。Request ID.</param>
     /// <param name="descriptor">返回的星球数据描述。Returned planet data descriptor.</param>
     /// <returns>找到时返回 true。Returns true when found.</returns>
-    public bool TryGetPlanetDataRequest(string requestId, out MultiplayerPlanetDataDescriptor descriptor)
+    internal bool TryGetPlanetDataRequest(string requestId, out MultiplayerPlanetDataDescriptor descriptor)
     {
         descriptor = null!;
         if (string.IsNullOrWhiteSpace(requestId))
@@ -337,7 +337,7 @@ public sealed class MultiplayerRegistry
     /// Gets a snapshot of all client save initialization descriptors.
     /// </summary>
     /// <returns>客户端存档描述集合。Client save descriptor collection.</returns>
-    public IReadOnlyCollection<MultiplayerClientSaveDescriptor> GetClientSaveInitializers()
+    internal IReadOnlyCollection<MultiplayerClientSaveDescriptor> GetClientSaveInitializers()
     {
         lock (syncRoot)
         {
@@ -352,7 +352,7 @@ public sealed class MultiplayerRegistry
     /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
     /// <param name="descriptor">返回的客户端存档描述。Returned client save descriptor.</param>
     /// <returns>找到时返回 true。Returns true when found.</returns>
-    public bool TryGetClientSaveInitializer(string ownerModGuid, out MultiplayerClientSaveDescriptor descriptor)
+    internal bool TryGetClientSaveInitializer(string ownerModGuid, out MultiplayerClientSaveDescriptor descriptor)
     {
         descriptor = null!;
         if (string.IsNullOrWhiteSpace(ownerModGuid))

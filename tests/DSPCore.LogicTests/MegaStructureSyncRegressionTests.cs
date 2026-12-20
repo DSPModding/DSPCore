@@ -17,15 +17,15 @@ internal static partial class Program
     private static void MegaStructureSyncReentrantJoinReplay()
     {
         MegaStructureSync.Initialize();
+        var mod = DspCore.Bind("s43", ModKind.Standard);
         var transport = new S43SyncTransport();
         Multiplayer.RegisterTransport(transport);
         try
         {
             Stars(2);
             bool reenter = true;
-            MegaStructures.Register(new MegaStructureDescriptor("s43:replay-old", "s43", "Old")
-            {
-                OnAssigned = sphere =>
+            mod.CreateMegaStructure("replay-old", "Old")
+                .OnAssigned(sphere =>
                 {
                     if (!reenter || sphere.starData.index != 0) return;
                     reenter = false;
@@ -38,9 +38,8 @@ internal static partial class Program
                         w.Write("s43:replay-new");
                     });
                     Multiplayer.Read(replacement, MegaStructureSync.Join);
-                }
-            });
-            MegaStructures.Register(new("s43:replay-new", "s43", "New"));
+                }).Register();
+            mod.CreateMegaStructure("replay-new", "New").Register();
             Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, false, true, 8, new ushort[] { 8 }));
             var first = Multiplayer.Write(w =>
             {
@@ -70,6 +69,7 @@ internal static partial class Program
     private static void MegaStructureSyncSceneSwitchReplay()
     {
         MegaStructureSync.Initialize();
+        var mod = DspCore.Bind("s43", ModKind.Standard);
         var transport = new S43SyncTransport();
         Multiplayer.RegisterTransport(transport);
         try
@@ -77,17 +77,15 @@ internal static partial class Program
             var oldGame = Stars(2);
             bool switched = false;
             DysonSphere? firstSphere = null;
-            MegaStructures.Register(new MegaStructureDescriptor("s43:scene", "s43", "Scene")
-            {
-                OnAssigned = sphere =>
+            mod.CreateMegaStructure("scene", "Scene")
+                .OnAssigned(sphere =>
                 {
                     if (switched) return;
                     switched = true;
                     firstSphere = sphere;
                     SaveRuntimePatches.GameDataDestroy(oldGame);
                     Stars(2);
-                }
-            });
+                }).Register();
             Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, false, true, 9, new ushort[] { 9 }));
             var join = Multiplayer.Write(w =>
             {
@@ -127,13 +125,14 @@ internal static partial class Program
     private static void MegaStructureSyncOverflowRecovery()
     {
         MegaStructureSync.Initialize();
+        var mod = DspCore.Bind("s43", ModKind.Standard);
         var transport = new S43SyncTransport();
         Multiplayer.RegisterTransport(transport);
         try
         {
             var world = Stars(2);
-            MegaStructures.Register(new("s43:overflow", "s43", "Overflow"));
-            MegaStructures.Register(new("s43:drop", "s43", "Drop"));
+            mod.CreateMegaStructure("overflow", "Overflow").Register();
+            mod.CreateMegaStructure("drop", "Drop").Register();
             Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, false, true, 10, new ushort[] { 10 }));
             GameMain.data = null;
             Multiplayer.Read(Multiplayer.Write(w => { w.Write(1); w.Write(0); w.Write("s43:overflow"); }), MegaStructureSync.Join);
@@ -180,15 +179,15 @@ internal static partial class Program
     private static void MegaStructureSyncDeferredJoinOrder()
     {
         MegaStructureSync.Initialize();
+        var mod = DspCore.Bind("s43", ModKind.Standard);
         var transport = new S43SyncTransport();
         Multiplayer.RegisterTransport(transport);
         try
         {
             var world = Stars(2);
             bool reentered = false;
-            MegaStructures.Register(new MegaStructureDescriptor("s43:drain-a", "s43", "DrainA")
-            {
-                OnAssigned = sphere =>
+            mod.CreateMegaStructure("drain-a", "DrainA")
+                .OnAssigned(sphere =>
                 {
                     if (reentered || sphere.starData.index != 1) return;
                     reentered = true;
@@ -201,10 +200,9 @@ internal static partial class Program
                         w.Write("s43:drain-b");
                     });
                     Multiplayer.Read(next, MegaStructureSync.Join);
-                }
-            });
-            MegaStructures.Register(new("s43:drain-b", "s43", "DrainB"));
-            MegaStructures.Register(new("s43:drain-c", "s43", "DrainC"));
+                }).Register();
+            mod.CreateMegaStructure("drain-b", "DrainB").Register();
+            mod.CreateMegaStructure("drain-c", "DrainC").Register();
             Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, false, true, 12, new ushort[] { 12 }));
             GameMain.data = null;
             Multiplayer.Read(Multiplayer.Write(w => { w.Write(1); w.Write(0); w.Write("s43:drain-a"); }), MegaStructureSync.Join);
@@ -231,12 +229,13 @@ internal static partial class Program
     private static void MegaStructureSyncCrossModuleRecovery()
     {
         MegaStructureSync.Initialize();
+        var mod = DspCore.Bind("s43", ModKind.Standard);
         var transport = new S43SyncTransport();
         Multiplayer.RegisterTransport(transport);
         try
         {
             var world = Stars(2);
-            MegaStructures.Register(new("s43:cross", "s43", "Cross"));
+            mod.CreateMegaStructure("cross", "Cross").Register();
             Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, false, true, 14, new ushort[] { 14 }));
             GameMain.data = null;
             Multiplayer.Read(Multiplayer.Write(w => { w.Write(1); w.Write(1); w.Write("s43:cross"); }), MegaStructureSync.Join);

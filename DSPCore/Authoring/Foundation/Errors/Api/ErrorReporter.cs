@@ -7,7 +7,7 @@ namespace DSPCore;
 /// 收集并格式化错误报告，后续运行时可接入 DSP 错误窗口。
 /// Collects and formats error reports; runtime adapters can later attach it to the DSP fatal error window.
 /// </summary>
-public sealed class ErrorReporter
+internal sealed class ErrorReporter
 {
     private const int MaxRetainedReports = 2000;
     private readonly object syncRoot = new();

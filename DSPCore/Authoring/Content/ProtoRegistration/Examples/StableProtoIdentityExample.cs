@@ -17,10 +17,10 @@ public static class StableProtoIdentityExample
 {
     public static void RegisterBuilding(ModContext mod, string prefabPath, string iconPath, int gridIndex)
     {
-        mod.Text("example.tower", "zhCN", "观测塔");
-        mod.Text("example.tower", "enUS", "Observation tower");
-        mod.Text("example.tower2", "zhCN", "观测塔二型");
-        mod.Text("example.tower2", "enUS", "Observation tower II");
+        mod.Resources.Text("example.tower", "zhCN", "观测塔");
+        mod.Resources.Text("example.tower", "enUS", "Observation tower");
+        mod.Resources.Text("example.tower2", "zhCN", "观测塔二型");
+        mod.Resources.Text("example.tower2", "enUS", "Observation tower II");
         mod.Data(data =>
         {
             data.CreateBuilding("tower", prefabPath, "example.tower");
@@ -35,10 +35,10 @@ public static class StableProtoIdentityExample
         mod.Data(data =>
         {
             data.RegisterItem(
-                    itemProto.SetGridIndex(tab, row: 1, index: 5),
-                    ProtoStableId.Of("example-machine", 9501, "example-machine-old"),
-                    purpose: "Declare stable example machine")
-                .SetBuildBar(category: 3, row: 1, index: 5);
+                itemProto.SetGridIndex(tab, row: 1, index: 5),
+                ProtoStableId.Of("example-machine", 9501, "example-machine-old"),
+                purpose: "Declare stable example machine");
+            mod.AddToBuildBar(3, itemProto);
         });
 
         mod.DataUpdates(data =>

@@ -7,15 +7,18 @@ using static DSPCore.UiRectTransformUtils;
 
 namespace DSPCore;
 
-/// <summary>
-///
-/// </summary>
+/// <summary>支持布尔配置双向绑定的开关按钮。A toggle button with two-way boolean configuration binding.</summary>
 public class UiCheckButton : MonoBehaviour {
-    public RectTransform rectTrans;
-    public UIButton uiButton;
-    public Image icon;
-    public Text labelText;
-    public event Action OnChecked;
+    /// <summary>控件的根矩形。Gets the control's root rectangle.</summary>
+    public RectTransform RectTrans { get; internal set; }
+    /// <summary>处理点击和提示的原版按钮。Gets the vanilla button handling clicks and tooltips.</summary>
+    public UIButton UiButton { get; internal set; }
+    /// <summary>获取可选的按钮图标。Gets the optional button icon.</summary>
+    public Image Icon { get; internal set; }
+    /// <summary>显示当前标签的文本组件。Gets the text component displaying the label.</summary>
+    public Text LabelText { get; internal set; }
+    /// <summary>用户点击后报告当前勾选状态。Reports the resulting checked state after a user click.</summary>
+    public event Action<bool> OnChecked;
     private bool _checked;
     private int _syncDepth;
     private float _iconWidth = 28f;
@@ -29,7 +32,7 @@ public class UiCheckButton : MonoBehaviour {
     private static Color closePressColor;
     private static Color closeNormalColor;
 
-    public static void InitBaseObject() {
+    internal static void InitBaseObject() {
         if (_baseObject) return;
         var tankWindow = UIRoot.instance.uiGame.tankWindow;
         openMouseOverColor = tankWindow.openMouseOverColor;
@@ -59,21 +62,35 @@ public class UiCheckButton : MonoBehaviour {
         _baseObject = go;
     }
 
+    /// <summary>销毁时解除配置订阅。Removes configuration subscriptions on destruction.</summary>
     protected void OnDestroy() {
         UnbindAll();
     }
 
+    /// <summary>在指定位置创建开关按钮。Creates a toggle button at the given position.</summary>
     public static UiCheckButton CreateCheckButton(float x, float y, RectTransform parent, ConfigEntry<bool> config,
         string label = "", int fontSize = 15) {
         if (config == null) return CreateCheckButton(x, y, parent, false, label, fontSize).WithConfigEntry(null);
         return CreateCheckButton(x, y, parent, config.Value, label, fontSize).WithConfigEntry(config);
     }
 
+    /// <summary>
+    /// 创建并双向绑定到 DSPCore 响应式布尔配置项的开关按钮。
+    /// Creates a toggle button two-way bound to a reactive DSPCore boolean option entry.
+    /// </summary>
+    public static UiCheckButton CreateCheckButton(float x, float y, RectTransform parent, OptionEntry<bool> option,
+        string label = "", int fontSize = 15, Action<bool> onChanged = null) {
+        if (option == null) return CreateCheckButton(x, y, parent, false, label, fontSize).WithOptionEntry(null, onChanged);
+        return CreateCheckButton(x, y, parent, option.Value, label, fontSize).WithOptionEntry(option, onChanged);
+    }
+
+    /// <summary>在指定位置创建开关按钮。Creates a toggle button at the given position.</summary>
     public static UiCheckButton CreateCheckButton(float x, float y, RectTransform parent, bool check, string label = "",
         int fontSize = 15) {
         return CreateCheckButton(x, y, parent, fontSize).WithCheck(check).WithLabelText(label);
     }
 
+    /// <summary>在指定位置创建开关按钮。Creates a toggle button at the given position.</summary>
     public static UiCheckButton CreateCheckButton(float x, float y, RectTransform parent, int fontSize = 15) {
         InitBaseObject();
         var go = Instantiate(_baseObject, parent, false);
@@ -82,25 +99,26 @@ public class UiCheckButton : MonoBehaviour {
         var cb = go.AddComponent<UiCheckButton>();
         var rect = NormalizeRectWithMidLeft(cb, x, y, parent);
 
-        cb.rectTrans = rect;
-        cb.uiButton = go.GetComponent<UIButton>();
+        cb.RectTrans = rect;
+        cb.UiButton = go.GetComponent<UIButton>();
 
         var child = go.transform.Find("text");
         if (child != null) {
-            cb.labelText = child.GetComponent<Text>();
-            if (cb.labelText) {
-                cb.labelText.text = "";
-                cb.labelText.fontSize = fontSize;
+            cb.LabelText = child.GetComponent<Text>();
+            if (cb.LabelText) {
+                cb.LabelText.text = "";
+                cb.LabelText.fontSize = fontSize;
             }
         }
 
         cb._iconWidth = Mathf.Min(cb._iconWidth > 0f ? cb._iconWidth : 32f, rect.sizeDelta.y);
         cb.UpdateCheckColor();
-        cb.uiButton.onClick += cb.OnClick;
+        cb.UiButton.onClick += cb.OnClick;
         cb.UpdateSize();
         return cb;
     }
 
+    /// <summary>读取或写入勾选状态，写入会同步绑定的配置。Gets or sets the checked state and synchronizes the bound setting.</summary>
     public bool Checked {
         get => _checked;
         set {
@@ -111,15 +129,19 @@ public class UiCheckButton : MonoBehaviour {
         }
     }
 
+    /// <summary>设置控件的标签文本。Sets the control label.</summary>
     public void SetLabelText(string val) {
-        if (labelText != null) {
-            labelText.text = val.Translate();
+        if (LabelText != null) {
+            LabelText.text = val.Translate();
         }
     }
 
     private EventHandler _configChanged;
     private ConfigEntry<bool> _config;
+    private OptionEntry<bool> _option;
+    private Action<bool> _optionChanged;
 
+    /// <summary>双向绑定配置项，传空值解除原绑定。Binds a configuration entry in both directions or unbinds it when null.</summary>
     public void SetConfigEntry(ConfigEntry<bool> config) {
         UnbindAll();
         if (config == null) return;
@@ -132,16 +154,40 @@ public class UiCheckButton : MonoBehaviour {
         config.SettingChanged += _configChanged;
     }
 
+    /// <summary>
+    /// 将开关按钮双向绑定到 DSPCore 响应式布尔配置项，并在控件销毁时自动退订。
+    /// Two-way binds this toggle button to a DSPCore reactive boolean option entry and unsubscribes on destroy.
+    /// </summary>
+    public void SetOptionEntry(OptionEntry<bool> option, Action<bool> onChanged = null) {
+        UnbindAll();
+        if (option == null) return;
+        _option = option;
+        RunSync(() => Checked = option.Value);
+        _optionChanged = value => {
+            if (_option != option) return;
+            RunSync(() => Checked = value);
+            onChanged?.Invoke(value);
+        };
+        option.Changed += _optionChanged;
+    }
+
     private void UnbindAll() {
         if (_config != null && _configChanged != null) _config.SettingChanged -= _configChanged;
         _config = null;
         _configChanged = null;
+        if (_option != null && _optionChanged != null) _option.Changed -= _optionChanged;
+        _option = null;
+        _optionChanged = null;
     }
 
     private void SyncBoundValue() {
-        if (_config == null) return;
-        var config = _config;
-        RunSync(() => config.Value = _checked);
+        if (_config != null) {
+            var config = _config;
+            RunSync(() => config.Value = _checked);
+        } else if (_option != null) {
+            var option = _option;
+            RunSync(() => option.Value = _checked);
+        }
     }
 
     private void RunSync(Action action) {
@@ -153,55 +199,59 @@ public class UiCheckButton : MonoBehaviour {
         }
     }
 
+    /// <summary>设置标签并返回当前控件。Sets the label and returns this control.</summary>
     public UiCheckButton WithLabelText(string val) {
         SetLabelText(val);
         return this;
     }
 
     private void UpdateSize() {
-        var width = rectTrans.sizeDelta.x;
-        var height = rectTrans.sizeDelta.y;
-        if (labelText != null) {
-            labelText.rectTransform.localPosition = new(icon != null ? _iconWidth : 0f, 0f, 0f);
-            labelText.rectTransform.sizeDelta = new(icon != null ? width - _iconWidth : width, height);
+        var width = RectTrans.sizeDelta.x;
+        var height = RectTrans.sizeDelta.y;
+        if (LabelText != null) {
+            LabelText.rectTransform.localPosition = new(Icon != null ? _iconWidth : 0f, 0f, 0f);
+            LabelText.rectTransform.sizeDelta = new(Icon != null ? width - _iconWidth : width, height);
         }
-        if (icon != null) {
-            icon.rectTransform.sizeDelta = new(_iconWidth, _iconWidth);
-            icon.rectTransform.localPosition = new(0f, -height * 0.5f, 0f);
+        if (Icon != null) {
+            Icon.rectTransform.sizeDelta = new(_iconWidth, _iconWidth);
+            Icon.rectTransform.localPosition = new(0f, -height * 0.5f, 0f);
         }
     }
 
+    /// <summary>设置控件尺寸并返回当前控件。Sets the dimensions and returns this control.</summary>
     public UiCheckButton WithSize(float width, float height) {
-        rectTrans.sizeDelta = new(width, height);
+        RectTrans.sizeDelta = new(width, height);
         if (height < _iconWidth) _iconWidth = height;
         UpdateSize();
         return this;
     }
 
+    /// <summary>调整图标宽度，最大为按钮高度。Sets the icon width up to the button height.</summary>
     public UiCheckButton WithIconWidth(float width) {
         if (_iconWidth == width) return this;
-        var height = rectTrans.sizeDelta.y;
+        var height = RectTrans.sizeDelta.y;
         if (width > height) {
             width = height;
             if (_iconWidth == width) return this;
         }
         _iconWidth = width;
-        if (icon != null) UpdateSize();
+        if (Icon != null) UpdateSize();
         return this;
     }
 
+    /// <summary>设置按钮图标，传空值隐藏图标。Sets the button icon or hides it when null.</summary>
     public UiCheckButton WithIcon(Sprite sprite = null) {
-        if (icon == null) {
+        if (Icon == null) {
             var iconGo = new GameObject("icon");
             var rect = iconGo.AddComponent<RectTransform>();
-            (icon = iconGo.AddComponent<Image>()).sprite = sprite;
-            iconGo.transform.SetParent(rectTrans);
+            (Icon = iconGo.AddComponent<Image>()).sprite = sprite;
+            iconGo.transform.SetParent(RectTrans);
             rect.sizeDelta = new(_iconWidth, _iconWidth);
             rect.localScale = new(1f, 1f, 1f);
             rect.anchorMax = new(0f, 1f);
             rect.anchorMin = new(0f, 1f);
             rect.pivot = new(0f, 0.5f);
-            var height = rectTrans.sizeDelta.y;
+            var height = RectTrans.sizeDelta.y;
             rect.localPosition = new(0f, -height * 0.5f, 0f);
             iconGo.SetActive(sprite != null);
             UpdateSize();
@@ -211,49 +261,64 @@ public class UiCheckButton : MonoBehaviour {
         return this;
     }
 
+    /// <summary>设置悬停提示和显示延时。Sets the hover tooltip and its delay.</summary>
     public UiCheckButton WithTip(string tip, float delay = 1f) {
-        uiButton.tips.type = UIButton.ItemTipType.Other;
-        uiButton.tips.topLevel = true;
-        uiButton.tips.tipTitle = tip;
-        uiButton.tips.tipText = null;
-        uiButton.tips.delay = delay;
-        uiButton.tips.corner = 2;
-        uiButton.UpdateTip();
+        UiButton.tips.type = UIButton.ItemTipType.Other;
+        UiButton.tips.topLevel = true;
+        UiButton.tips.tipTitle = tip;
+        UiButton.tips.tipText = null;
+        UiButton.tips.delay = delay;
+        UiButton.tips.corner = 2;
+        UiButton.UpdateTip();
         return this;
     }
 
+    /// <summary>更新图标，传空值隐藏图标。Updates the icon or hides it when null.</summary>
     public void SetIcon(Sprite sprite = null) {
-        if (icon == null) {
+        if (Icon == null) {
             if (sprite != null) WithIcon(sprite);
             return;
         }
-        icon.sprite = sprite;
-        icon.gameObject.SetActive(sprite != null);
+        Icon.sprite = sprite;
+        Icon.gameObject.SetActive(sprite != null);
     }
 
+    /// <summary>设置勾选状态并返回当前控件。Sets the checked state and returns this control.</summary>
     public UiCheckButton WithCheck(bool check) {
         Checked = check;
         return this;
     }
 
+    /// <summary>绑定配置项并返回当前控件。Binds a configuration entry and returns this control.</summary>
     public UiCheckButton WithConfigEntry(ConfigEntry<bool> config) {
         SetConfigEntry(config);
         return this;
     }
 
-    public void OnClick(int obj) {
-        Checked = !Checked;
-        OnChecked?.Invoke();
+    /// <summary>
+    /// 链式绑定到 DSPCore 响应式布尔配置项。
+    /// Fluently two-way binds this toggle button to a DSPCore reactive boolean option entry.
+    /// </summary>
+    public UiCheckButton WithOptionEntry(OptionEntry<bool> option, Action<bool> onChanged = null) {
+        SetOptionEntry(option, onChanged);
+        return this;
     }
 
-    public float Width => rectTrans.sizeDelta.x;
-    public float Height => labelText != null ? Math.Max(rectTrans.sizeDelta.y, labelText.rectTransform.sizeDelta.y) : rectTrans.sizeDelta.y;
+    private void OnClick(int obj) {
+        Checked = !Checked;
+        OnChecked?.Invoke(Checked);
+    }
+
+    /// <summary>获取控件宽度。Gets the control width.</summary>
+    public float Width => RectTrans.sizeDelta.x;
+    /// <summary>获取控件高度。Gets the control height.</summary>
+    public float Height => LabelText != null ? Math.Max(RectTrans.sizeDelta.y, LabelText.rectTransform.sizeDelta.y) : RectTrans.sizeDelta.y;
 
     private void UpdateCheckColor() {
-        if (uiButton == null) return;
-        var transitions = uiButton.transitions;
+        if (UiButton == null) return;
+        var transitions = UiButton.transitions;
         if (transitions == null || transitions.Length == 0) {
-            uiButton.RefreshTransitionsImmediately();
+            UiButton.RefreshTransitionsImmediately();
             return;
         }
         if (_checked) {
@@ -265,6 +330,6 @@ public class UiCheckButton : MonoBehaviour {
             transitions[0].pressedColor = closePressColor;
             transitions[0].normalColor = new(0.6557f, 0.9145f, 1f, 0.0627f);
         }
-        uiButton.RefreshTransitionsImmediately();
+        UiButton.RefreshTransitionsImmediately();
     }
 }

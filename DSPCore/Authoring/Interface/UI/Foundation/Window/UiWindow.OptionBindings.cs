@@ -20,13 +20,13 @@ public partial class UiWindow
         if (string.IsNullOrEmpty(label) && !string.IsNullOrEmpty(descriptor?.DisplayName)) label = descriptor.DisplayName;
         var cb = UiCheckBox.CreateCheckBox(x, y, parent, option, label, Math.Max(MinFontSize, fontSize), onChanged);
         ApplyOptionState(descriptor, cb.gameObject, cb.SetEnable);
-        ApplyOptionTooltip(descriptor, cb.uiButton);
+        ApplyOptionTooltip(descriptor, cb.UiButton);
         Action<string, string, string> onPresentation = (owner, section, key) =>
         {
             if (cb == null || !MatchesOption(option, owner, section, key)) return;
             var current = ResolveOptionDescriptor(option);
             ApplyOptionState(current, cb.gameObject, cb.SetEnable);
-            ApplyOptionTooltip(current, cb.uiButton);
+            ApplyOptionTooltip(current, cb.UiButton);
         };
         OptionRuntime.PresentationChanged += onPresentation;
         var cleanup = AttachCleanup(cb.gameObject, () =>
@@ -62,7 +62,7 @@ public partial class UiWindow
             updating = true;
             try
             {
-                slider.slider.SetValueWithoutNotify(SliderIndex(valueMapper, value));
+                slider.Slider.SetValueWithoutNotify(SliderIndex(valueMapper, value));
                 slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, value));
                 onChanged?.Invoke(value);
             }
@@ -77,7 +77,7 @@ public partial class UiWindow
             descriptor = ResolveOptionDescriptor(option);
             format = OptionRuntime.ResolveFormat(descriptor, baseFormat);
             var current = option.Value;
-            slider.slider.SetValueWithoutNotify(SliderIndex(valueMapper, current));
+            slider.Slider.SetValueWithoutNotify(SliderIndex(valueMapper, current));
             slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, current));
             ApplyOptionState(descriptor, slider.gameObject, slider.SetEnable);
         };
@@ -89,16 +89,16 @@ public partial class UiWindow
             OptionRuntime.PresentationChanged -= onPresentation;
         });
         OnFree += () => cleanup?.Dispose();
-        slider.OnValueChanged += () =>
+        slider.OnValueChanged += value =>
         {
             if (updating || slider == null) return;
             updating = true;
             try
             {
-                var index = Mathf.RoundToInt(slider.Value);
+                var index = Mathf.RoundToInt(value);
                 var next = SnapOptionStep(descriptor, valueMapper, valueMapper.IndexToValue(index));
                 option.Value = next;
-                slider.slider.SetValueWithoutNotify(SliderIndex(valueMapper, option.Value));
+                slider.Slider.SetValueWithoutNotify(SliderIndex(valueMapper, option.Value));
                 slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, option.Value));
                 onChanged?.Invoke(option.Value);
             }
@@ -108,7 +108,7 @@ public partial class UiWindow
             }
         };
 
-        var rect = slider.rectTrans;
+        var rect = slider.RectTrans;
         if (rect != null)
         {
             _maxX = Math.Max(_maxX, x + rect.sizeDelta.x);
@@ -150,7 +150,7 @@ public partial class UiWindow
             updating = true;
             try
             {
-                slider.slider.SetValueWithoutNotify(SliderIndex(valueMapper, value));
+                slider.Slider.SetValueWithoutNotify(SliderIndex(valueMapper, value));
                 slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, value));
                 onChanged?.Invoke(value);
             }
@@ -165,7 +165,7 @@ public partial class UiWindow
             descriptor = ResolveOptionDescriptor(option);
             format = OptionRuntime.ResolveFormat(descriptor, baseFormat);
             var current = option.Value;
-            slider.slider.SetValueWithoutNotify(SliderIndex(valueMapper, current));
+            slider.Slider.SetValueWithoutNotify(SliderIndex(valueMapper, current));
             slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, current));
             ApplyOptionState(descriptor, slider.gameObject, slider.SetEnable);
         };
@@ -177,16 +177,16 @@ public partial class UiWindow
             OptionRuntime.PresentationChanged -= onPresentation;
         });
         OnFree += () => cleanup?.Dispose();
-        slider.OnValueChanged += () =>
+        slider.OnValueChanged += value =>
         {
             if (updating || slider == null) return;
             updating = true;
             try
             {
-                var index = Mathf.RoundToInt(slider.Value);
+                var index = Mathf.RoundToInt(value);
                 var next = SnapOptionStep(descriptor, valueMapper, valueMapper.IndexToValue(index));
                 option.Value = next;
-                slider.slider.SetValueWithoutNotify(SliderIndex(valueMapper, option.Value));
+                slider.Slider.SetValueWithoutNotify(SliderIndex(valueMapper, option.Value));
                 slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, option.Value));
                 onChanged?.Invoke(option.Value);
             }
@@ -196,7 +196,7 @@ public partial class UiWindow
             }
         };
 
-        var rect = slider.rectTrans;
+        var rect = slider.RectTrans;
         if (rect != null)
         {
             _maxX = Math.Max(_maxX, x + rect.sizeDelta.x);
@@ -211,9 +211,9 @@ public partial class UiWindow
     /// Adds a side-labeled slider two-way bound to a reactive DSPCore option entry using an ordered value array.
     /// </summary>
     public UiSideSlider AddSideSlider<T>(float x, float y, RectTransform parent, OptionEntry<T> option, T[] valueList,
-        string format = "G", float width = 0f, Action<T> onChanged = null)
+        string format = "G", float width = 0f, float textWidth = 0f, Action<T> onChanged = null)
     {
-        return AddSideSlider(x, y, parent, option, new ArrayMapper<T>(valueList), format, width, onChanged: onChanged);
+        return AddSideSlider(x, y, parent, option, new ArrayMapper<T>(valueList), format, width, textWidth, onChanged);
     }
 
     /// <summary>
@@ -287,14 +287,14 @@ public partial class UiWindow
     private static OptionDescriptor ResolveOptionDescriptor<T>(OptionEntry<T> option)
     {
         if (option == null) return null;
-        return Options.TryGetOption(option.OwnerModGuid, option.Section, option.Key, out var descriptor) ? descriptor : null;
+        return DspCore.Options.TryGetDescriptor(option.OwnerModGuid, option.Section, option.Key, out var descriptor) ? descriptor : null;
     }
 
     // Author custom controls read the same option descriptor metadata as the vanilla Mod Settings tab:
     // choice display names, numeric formats, step snapping, visibility and editability.
     private static string FormatOptionLabel<T>(OptionDescriptor descriptor, ValueMapper<T> mapper, string format, T value)
     {
-        if (descriptor != null && typeof(T) == typeof(string) && descriptor.ChoiceOptions is { Length: > 0 })
+        if (descriptor != null && typeof(T) == typeof(string) && descriptor.Choices is { Length: > 0 })
         {
             var label = OptionRuntime.ResolveChoiceLabel(descriptor, value as string ?? string.Empty);
             return ModResources.Translate(label, fallback: label);

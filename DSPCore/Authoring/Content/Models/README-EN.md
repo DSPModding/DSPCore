@@ -5,7 +5,7 @@ Use a bound `mod` and local stable keys to reuse a vanilla appearance or import 
 ## Clone and recolor
 
 ```csharp
-mod.CloneModel("tower-copy", 230);
+mod.CloneModel("tower-copy", sourceModelIndex: 230);
 mod.RecolorModel("blue-tower", 230, new Color32(60, 130, 210, 255));
 ```
 
@@ -16,7 +16,7 @@ Cloning copies model paths, public prefab arrays and the materials in those arra
 ## Import from a bundle
 
 ```csharp
-pack.MountAssetBundle("models.bundle", "Assets/example/models/", "assets/models/");
+mod.Resources.MountAssetBundle("models.bundle", "Assets/example/models/", "assets/models/");
 mod.ImportModel("machine", "Assets/example/models/machine", materials);
 ```
 
@@ -26,14 +26,15 @@ Mount the path before `Data` runs. It must resolve to a `GameObject` and fit wit
 
 ```csharp
 mod.Data(data => {
-    var model = data.ImportModel("press", "Assets/example/models/press");
+    var model = data.ImportModel("press", "Assets/example/models/press")
+        .OverridePrefabMaterials(new PrefabMaterialOverride(0, material));
     item.ModelIndex = model.ID;
 });
 ```
 
-In `Data`, `DataUpdates` or `DataFinalFixes`, use `data.CloneModel`, `data.RecolorModel` and `data.ImportModel` to get a `ModelProto` with its ID immediately. Prefab configuration runs once during the final cache rebuild. An imported model awaiting preload cannot serve as a clone source. Look up keys with `data.FindModel("press")` or `data.TryResolveModelId`. Use `other.mod:press` across mods. Declare each model key once per mod. Duplicate declarations, closed phases and `PostLoad` registrations fail. Legacy fixed-ID clones can still replace the specified target. Use stable keys for new models.
+In `Data`, `DataUpdates` or `DataFinalFixes`, use `data.CloneModel`, `data.RecolorModel` and `data.ImportModel` to get a `ModelProto` with its ID immediately. Prefab configuration runs once during the final cache rebuild. An imported model awaiting preload cannot serve as a clone source. Look up keys with `data.FindModel("press")` or `data.TryResolveModelId`. Use `other.mod:press` across mods. Declare each model key once per mod. Duplicate declarations, closed phases and `PostLoad` registrations fail.
 
-`data.AddBuildingModel(item, "tower", prefabPath, descFields)` binds a building to a game-loadable prefab and also accepts a fixed ID. It preserves explicit item types and defaults only `Unknown` to `Production`. `data.RegisterModel` and `data.RegisterSignal` accept a proto and `ProtoStableId`.
+`data.AddBuildingModel(item, "tower", prefabPath, descFields)` binds a building to a game-loadable prefab. It preserves explicit item types and defaults only `Unknown` to `Production`. `data.RegisterModel` and `data.RegisterSignal` accept a proto and `ProtoStableId`.
 
 ## Replace individual materials
 

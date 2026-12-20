@@ -1,5 +1,5 @@
 #nullable disable
-﻿using System;
+using System;
 using UnityEngine;
 using UnityEngine.UI;
 using static DSPCore.UiRectTransformUtils;
@@ -7,18 +7,23 @@ using static DSPCore.UiRectTransformUtils;
 namespace DSPCore;
 
 // UiSlider modified from LSTM: https://github.com/hetima/DSP_LSTM/blob/main/LSTM/UiSlider.cs
-/// <summary>
-/// 带文本标签和值映射的横向滑条控件。
-/// </summary>
+/// <summary>在滑块上显示数值的水平滑条。A horizontal slider with a value label on its handle.</summary>
 public class UiSlider : MonoBehaviour {
-    public RectTransform rectTrans;
-    public Slider slider;
-    public RectTransform handleSlideArea;
-    public Text labelText;
-    public string labelFormat;
+    /// <summary>控件的根矩形。Gets the control's root rectangle.</summary>
+    public RectTransform RectTrans { get; internal set; }
+    /// <summary>获取底层 Unity 滑条。Gets the underlying Unity slider.</summary>
+    public Slider Slider { get; internal set; }
+    /// <summary>获取滑块的可移动区域。Gets the handle travel area.</summary>
+    public RectTransform HandleSlideArea { get; internal set; }
+    /// <summary>显示当前标签的文本组件。Gets the text component displaying the label.</summary>
+    public Text LabelText { get; internal set; }
+    /// <summary>获取数值标签使用的格式。Gets the format used for the numeric label.</summary>
+    public string LabelFormat { get; internal set; }
     private bool _suppressValueChanged;
-    public event Action OnValueChanged;
+    /// <summary>用户拖动时报告滑条数值。Reports the slider value during a user drag.</summary>
+    public event Action<float> OnValueChanged;
 
+    /// <summary>在指定位置创建带数值标签的滑条。Creates a slider with a value label at the given position.</summary>
     public static UiSlider CreateSlider(float x, float y, RectTransform parent, float value, float minValue,
         float maxValue, string format = "G", float width = 0f) {
         ValidateRange(minValue, maxValue);
@@ -28,6 +33,7 @@ public class UiSlider : MonoBehaviour {
             .WithValue(value);
     }
 
+    /// <summary>在指定位置创建带数值标签的滑条。Creates a slider with a value label at the given position.</summary>
     public static UiSlider CreateSlider(float x, float y, RectTransform parent, float width = 0f) {
         var optionWindow = UIRoot.instance.optionWindow;
         var src = optionWindow.audioVolumeComp;
@@ -38,33 +44,33 @@ public class UiSlider : MonoBehaviour {
         go.SetActive(true);
         var sl = go.AddComponent<UiSlider>();
         var rect = NormalizeRectWithMidLeft(sl, x, y, parent);
-        sl.rectTrans = rect;
+        sl.RectTrans = rect;
         if (width > 0) {
             rect.sizeDelta = new(width, rect.sizeDelta.y);
         }
 
-        sl.slider = go.GetComponent<Slider>();
-        sl.slider.minValue = 0f;
-        sl.slider.maxValue = 100f;
-        sl.slider.onValueChanged.RemoveAllListeners();
-        sl.slider.onValueChanged.AddListener(sl.SliderChanged);
+        sl.Slider = go.GetComponent<Slider>();
+        sl.Slider.minValue = 0f;
+        sl.Slider.maxValue = 100f;
+        sl.Slider.onValueChanged.RemoveAllListeners();
+        sl.Slider.onValueChanged.AddListener(sl.SliderChanged);
         sl.Value = 0f;
-        sl.labelText = sl.slider.handleRect.Find("Text")?.GetComponent<Text>();
-        if (sl.labelText) {
-            sl.labelText.fontSize = 14;
-            if (sl.labelText.transform is RectTransform rectTrans) {
-                rectTrans.sizeDelta = new(22f, 22f);
+        sl.LabelText = sl.Slider.handleRect.Find("Text")?.GetComponent<Text>();
+        if (sl.LabelText) {
+            sl.LabelText.fontSize = 14;
+            if (sl.LabelText.transform is RectTransform controlRect) {
+                controlRect.sizeDelta = new(22f, 22f);
             }
         }
-        sl.labelFormat = "G";
+        sl.LabelFormat = "G";
 
-        sl.handleSlideArea = sl.transform.Find("Handle Slide Area")?.GetComponent<RectTransform>();
+        sl.HandleSlideArea = sl.transform.Find("Handle Slide Area")?.GetComponent<RectTransform>();
 
-        var bg = sl.slider.transform.Find("Background")?.GetComponent<Image>();
+        var bg = sl.Slider.transform.Find("Background")?.GetComponent<Image>();
         if (bg != null) {
             bg.color = new(0.5f, 0.5f, 0.5f, 0.5f);
         }
-        var fill = sl.slider.fillRect.GetComponent<Image>();
+        var fill = sl.Slider.fillRect.GetComponent<Image>();
         if (fill != null) {
             fill.color = new(1f, 1f, 1f, 0.28f);
         }
@@ -73,23 +79,25 @@ public class UiSlider : MonoBehaviour {
         return sl;
     }
 
+    /// <summary>设置控件能否交互。Sets whether the control accepts input.</summary>
     public void SetEnable(bool on) {
         lock (this) {
-            if (slider) slider.interactable = on;
+            if (Slider) Slider.interactable = on;
         }
     }
 
+    /// <summary>设置或获取当前值，写入时静默限制在有效范围。Gets the current value or silently clamps an assignment to the active range.</summary>
     public float Value {
-        get => slider != null ? slider.value : 0f;
+        get => Slider != null ? Slider.value : 0f;
         set {
-            if (slider == null) return;
+            if (Slider == null) return;
             ValidateValue(value);
-            float sliderVal = Clamp(value, slider.minValue, slider.maxValue);
-            if (!sliderVal.Equals(slider.value)) {
+            float sliderVal = Clamp(value, Slider.minValue, Slider.maxValue);
+            if (!sliderVal.Equals(Slider.value)) {
                 bool previous = _suppressValueChanged;
                 _suppressValueChanged = true;
                 try {
-                    slider.SetValueWithoutNotify(sliderVal);
+                    Slider.SetValueWithoutNotify(sliderVal);
                 } finally {
                     _suppressValueChanged = previous;
                 }
@@ -98,27 +106,29 @@ public class UiSlider : MonoBehaviour {
         }
     }
 
+    /// <summary>静默设置滑条数值并返回当前控件。Sets the value silently and returns this slider.</summary>
     public UiSlider WithValue(float value) {
         Value = value;
         return this;
     }
 
+    /// <summary>更新最小值和最大值并静默限制当前值。Updates the bounds and silently clamps the current value.</summary>
     public UiSlider WithMinMaxValue(float min, float max) {
         ValidateRange(min, max);
-        if (slider == null) throw new InvalidOperationException("Slider has not been initialized.");
+        if (Slider == null) throw new InvalidOperationException("Slider has not been initialized.");
         bool previous = _suppressValueChanged;
         _suppressValueChanged = true;
         try {
-            if (min > slider.maxValue) {
-                slider.maxValue = max;
-                slider.minValue = min;
+            if (min > Slider.maxValue) {
+                Slider.maxValue = max;
+                Slider.minValue = min;
             } else {
-                slider.minValue = min;
-                slider.maxValue = max;
+                Slider.minValue = min;
+                Slider.maxValue = max;
             }
-            float clamped = Clamp(slider.value, min, max);
-            if (!clamped.Equals(slider.value)) {
-                slider.SetValueWithoutNotify(clamped);
+            float clamped = Clamp(Slider.value, min, max);
+            if (!clamped.Equals(Slider.value)) {
+                Slider.SetValueWithoutNotify(clamped);
             }
         } finally {
             _suppressValueChanged = previous;
@@ -127,32 +137,37 @@ public class UiSlider : MonoBehaviour {
         return this;
     }
 
+    /// <summary>验证数值格式并刷新标签。Validates the numeric format and refreshes the label.</summary>
     public UiSlider WithLabelFormat(string format) {
         string normalized = NormalizeFormat(format);
         ValidateFormat(normalized);
-        if (normalized == labelFormat) return this;
-        labelFormat = normalized;
+        if (normalized == LabelFormat) return this;
+        LabelFormat = normalized;
         UpdateLabel();
         return this;
     }
 
+    /// <summary>设置控件能否交互并返回当前控件。Configures interaction and returns this control.</summary>
     public UiSlider WithEnable(bool on) {
         SetEnable(on);
         return this;
     }
 
+    /// <summary>按当前格式刷新数值标签。Refreshes the numeric label using the current format.</summary>
     public void UpdateLabel() {
-        if (labelText != null && slider != null) {
-            labelText.text = slider.value.ToString(NormalizeFormat(labelFormat));
+        if (LabelText != null && Slider != null) {
+            LabelText.text = Slider.value.ToString(NormalizeFormat(LabelFormat));
         }
     }
 
+    /// <summary>设置控件的标签文本。Sets the control label.</summary>
     public void SetLabelText(string text) {
-        if (labelText != null) {
-            labelText.text = text;
+        if (LabelText != null) {
+            LabelText.text = text;
         }
     }
 
+    /// <summary>缩小滑块并调整滑动区域。Shrinks the handle and adjusts its travel area.</summary>
     public UiSlider WithSmallerHandle(float deltaX = 10f, float deltaY = 0f) {
         if (!IsFinite(deltaX) || deltaX < 0f) {
             throw new ArgumentOutOfRangeException(nameof(deltaX), "Handle reduction must be finite and non-negative.");
@@ -160,8 +175,8 @@ public class UiSlider : MonoBehaviour {
         if (!IsFinite(deltaY) || deltaY < 0f) {
             throw new ArgumentOutOfRangeException(nameof(deltaY), "Handle reduction must be finite and non-negative.");
         }
-        if (slider == null) return this;
-        RectTransform handleRect = slider.handleRect;
+        if (Slider == null) return this;
+        RectTransform handleRect = Slider.handleRect;
         if (handleRect == null) return this;
         Vector2 oldSize = handleRect.sizeDelta;
         float oldWidth = IsFinite(oldSize.x) && oldSize.x > 0f ? oldSize.x : 0f;
@@ -169,7 +184,7 @@ public class UiSlider : MonoBehaviour {
         float shrinkX = Math.Min(deltaX, oldWidth);
         float shrinkY = Math.Min(deltaY, oldHeight);
         handleRect.sizeDelta = new Vector2(oldWidth - shrinkX, oldHeight - shrinkY);
-        RectTransform area = handleSlideArea;
+        RectTransform area = HandleSlideArea;
         if (area != null) {
             area.offsetMin = new Vector2(area.offsetMin.x - shrinkX / 2f, area.offsetMin.y);
             area.offsetMax = new Vector2(area.offsetMax.x + shrinkX / 2f, area.offsetMax.y);
@@ -177,14 +192,14 @@ public class UiSlider : MonoBehaviour {
         return this;
     }
 
-    public void SliderChanged(float val) {
+    private void SliderChanged(float val) {
         if (_suppressValueChanged) return;
-        Action handler;
+        Action<float> handler;
         lock (this) {
             UpdateLabel();
             handler = OnValueChanged;
         }
-        handler?.Invoke();
+        handler?.Invoke(val);
     }
 
     private static string NormalizeFormat(string format) {

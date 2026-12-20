@@ -69,15 +69,13 @@ internal static class EnumBoundaryTests
         Equal(0, registry.GetItemTypes().Count, "failed item declarations leave the registry empty");
 
         var runtimeRegistry = new GameEnumRegistry();
-        Throws<ArgumentException>(() => runtimeRegistry.GetOrAssignRuntimeId(null!), "null recipe runtime id is rejected");
+        Throws<ArgumentException>(() => runtimeRegistry.GetOrAssignRecipeTypeRuntimeId(null!), "null recipe runtime id is rejected");
         Throws<ArgumentException>(() => runtimeRegistry.GetOrAssignRecipeTypeRuntimeId(" "), "blank recipe runtime id is rejected");
         Throws<ArgumentException>(() => runtimeRegistry.GetOrAssignItemTypeRuntimeId(""), "empty item runtime id is rejected");
-        Throws<ArgumentException>(() => runtimeRegistry.GetOrAssignAmmoTypeRuntimeId("\t"), "blank ammo runtime id is rejected");
-        Equal(1, runtimeRegistry.GetOrAssignRuntimeId("alpha.first"), "first valid recipe runtime id starts at one");
+        Equal(1, runtimeRegistry.GetOrAssignRecipeTypeRuntimeId("alpha.first"), "first valid recipe runtime id starts at one");
         Equal(1, runtimeRegistry.GetOrAssignRecipeTypeRuntimeId("alpha.first"), "recipe runtime id is stable");
         Equal(2, runtimeRegistry.GetOrAssignRecipeTypeRuntimeId("alpha.second"), "second recipe runtime id is contiguous");
         Equal(1, runtimeRegistry.GetOrAssignItemTypeRuntimeId("alpha.item"), "item runtime ids are independent");
-        Equal(1, runtimeRegistry.GetOrAssignAmmoTypeRuntimeId("alpha.ammo"), "ammo runtime ids are independent");
     }
 
     private static void CrossModOwnershipAndValueConflicts()
@@ -162,14 +160,6 @@ internal static class EnumBoundaryTests
         True(
             registry.TryGetItemTypeByValue(12, out var reusedValue) && reusedValue.Id == "gamma.items",
             "released item enum value can be claimed after same-owner replacement");
-
-        registry.Register(new AmmoTypeDescriptor("alpha.ammo", "mod.alpha", "Alpha Ammo", new[] { 501 }, 7));
-        Throws<InvalidOperationException>(
-            () => registry.Register(new AmmoTypeDescriptor("beta.ammo", "mod.beta", "Beta Ammo", new[] { 502 }, 7)),
-            "duplicate ammo enum value is rejected");
-        var ammo = registry.GetAmmoTypes().Single();
-        Equal("alpha.ammo", ammo.Id, "failed ammo registration keeps the original id");
-        SequenceEqual(new[] { 501 }, ammo.ItemIds!, "failed ammo registration keeps the original item ids");
     }
 
     private static void BindRecipeOrderingAndOwnership()
@@ -269,13 +259,13 @@ internal static class EnumBoundaryTests
     {
         var version = Production.Version;
         Throws<ArgumentOutOfRangeException>(
-            () => GameEnums.RegisterRecipeTypeMatcher(ERecipeType.None, _ => true),
+            () => DspCore.Bind("mod.matcher", ModKind.Standard).RegisterRecipeTypeMatcher(ERecipeType.None, _ => true),
             "None machine type is rejected");
         Throws<ArgumentOutOfRangeException>(
-            () => GameEnums.RegisterRecipeTypeMatcher((ERecipeType)(-1), _ => true),
+            () => DspCore.Bind("mod.matcher", ModKind.Standard).RegisterRecipeTypeMatcher((ERecipeType)(-1), _ => true),
             "negative machine type is rejected");
         Throws<ArgumentOutOfRangeException>(
-            () => GameEnums.RegisterRecipeTypeMatcher((ERecipeType)256, _ => true),
+            () => DspCore.Bind("mod.matcher", ModKind.Standard).RegisterRecipeTypeMatcher((ERecipeType)256, _ => true),
             "out-of-range machine type is rejected");
         Equal(version, Production.Version, "invalid matcher registrations do not invalidate the production cache");
         False(
@@ -288,21 +278,21 @@ internal static class EnumBoundaryTests
             GameEnums.CanMachineTypeUseRecipeType(ERecipeType.None, (ERecipeType)9),
             "invalid registrations do not populate the None slot");
 
-        using (GameEnums.RegisterRecipeTypeMatcher((ERecipeType)12, type => (int)type == 9))
+        using (DspCore.Bind("mod.matcher", ModKind.Standard).RegisterRecipeTypeMatcher((ERecipeType)12, type => (int)type == 9))
         {
             Equal(version + 1, Production.Version, "valid matcher registration invalidates the production cache");
             True(GameEnums.CanMachineTypeUseRecipeType((ERecipeType)12, (ERecipeType)9), "valid matcher accepts its recipe type");
             False(GameEnums.CanMachineTypeUseRecipeType((ERecipeType)256, (ERecipeType)9), "out-of-range machine type does not reuse a valid slot");
             var afterValid = Production.Version;
             Throws<ArgumentOutOfRangeException>(
-                () => GameEnums.RegisterRecipeTypeMatcher((ERecipeType)256, _ => true),
+                () => DspCore.Bind("mod.matcher", ModKind.Standard).RegisterRecipeTypeMatcher((ERecipeType)256, _ => true),
                 "out-of-range machine type is rejected after a valid registration");
             Equal(afterValid, Production.Version, "failed matcher registration leaves the production version unchanged");
             True(GameEnums.CanMachineTypeUseRecipeType((ERecipeType)12, (ERecipeType)9), "valid matcher remains after a failed registration");
             False(GameEnums.CanMachineTypeUseRecipeType(ERecipeType.None, (ERecipeType)9), "failed 256 registration does not wrap into the None slot");
         }
 
-        using (GameEnums.RegisterRecipeTypeMatcher((ERecipeType)255, type => (int)type == 10))
+        using (DspCore.Bind("mod.matcher", ModKind.Standard).RegisterRecipeTypeMatcher((ERecipeType)255, type => (int)type == 10))
         {
             True(GameEnums.CanMachineTypeUseRecipeType((ERecipeType)255, (ERecipeType)10), "maximum byte machine type works");
             False(GameEnums.CanMachineTypeUseRecipeType((ERecipeType)255, (ERecipeType)9), "maximum byte machine type stays scoped to its matcher");
@@ -328,7 +318,7 @@ internal static class EnumBoundaryTests
         SequenceEqual(new[] { 31, 32 }, forge.RecipeIds!.OrderBy(id => id), "deferred builders merge recipe ids out of registration order");
         SequenceEqual(new[] { 2305, 2306 }, forge.AssemblerItemIds!.OrderBy(id => id), "deferred builders merge machine ids");
 
-        GameEnums.RegisterRecipeType("forge", "owner", "Replacement", new[] { 32 }, new[] { 2303 });
+        DspCore.Bind("owner", ModKind.Standard).RegisterRecipeType("forge", "Replacement", new[] { 32 }, new[] { 2303 });
         var replaced = GameEnums.GetRecipeTypes().Single(type => type.Id == "forge");
         Equal("Replacement", replaced.DisplayName, "direct declaration replaces the deferred type");
         SequenceEqual(new[] { 32 }, replaced.RecipeIds!, "direct declaration replaces deferred recipe ids");

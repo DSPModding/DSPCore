@@ -9,15 +9,16 @@ internal static partial class Program
 {
     private static void InventoryDisplayLifecycle()
     {
-        const string owner = "warehouse";
+        var owner = DspCore.Bind("warehouse", ModKind.Standard);
+        var other = DspCore.Bind("other", ModKind.Standard);
         int warnings = DspCore.Logger!.WarningCount;
         bool ready = false;
         try
         {
-            True(InventoryDisplay.Register(owner, id => ready ? id : throw new InvalidOperationException(),
+            True(owner.RegisterInventoryDisplay(id => ready ? id : throw new InvalidOperationException(),
                 id => ready ? id == 7 : throw new InvalidOperationException()), "register provider");
-            False(InventoryDisplay.Register("other", _ => 1, _ => true), "second total would double count");
-            False(InventoryDisplay.Unregister("other"), "foreign owner cannot release provider");
+            False(other.RegisterInventoryDisplay(_ => 1, _ => true), "second total would double count");
+            False(other.UnregisterInventoryDisplay(), "foreign owner cannot release provider");
             for (int i = 0; i < 8; i++)
             {
                 False(InventoryDisplay.HasItem(i), "ownership failure falls back");
@@ -27,57 +28,47 @@ internal static partial class Program
             ready = true;
             True(InventoryDisplay.HasItem(7), "transient failure recovers");
             Equal<int?>(7, InventoryDisplay.Count(7), "count recovers");
-            True(InventoryDisplay.Register(owner, _ => 0, _ => false), "owner can replace queries");
+            True(owner.RegisterInventoryDisplay(_ => 0, _ => false), "owner can replace queries");
             Equal<int?>(0, InventoryDisplay.Count(7), "zero is a valid override");
-            True(InventoryDisplay.Unregister(owner), "owner releases queries");
-            False(InventoryDisplay.Unregister(owner), "duplicate removal");
+            True(owner.UnregisterInventoryDisplay(), "owner releases queries");
+            False(owner.UnregisterInventoryDisplay(), "duplicate removal");
             False(InventoryDisplay.HasItem(7), "no owner");
             Equal<int?>(null, InventoryDisplay.Count(7), "no count override");
-            True(InventoryDisplay.Register("other", _ => 1, _ => true), "next provider can register");
+            True(other.RegisterInventoryDisplay(id => id == 7 ? 1 : 0), "next provider can register without an ownership callback");
+            True(InventoryDisplay.HasItem(7), "default ownership uses a positive count");
+            False(InventoryDisplay.HasItem(8), "zero count is unowned");
         }
         finally
         {
-            InventoryDisplay.Unregister(owner);
-            InventoryDisplay.Unregister("other");
+            owner.UnregisterInventoryDisplay();
+            other.UnregisterInventoryDisplay();
         }
     }
 
-    private static void FixedProtoDeclarations()
+    private static void StableBuilderDeclarations()
     {
         var data = new ProtoPhaseContext("mod", CoreDataPhase.Data, DspCore.ProtoRegistration);
         int id = 10;
         foreach (var type in new[] { EItemType.Unknown, EItemType.Logistics, EItemType.Defense, EItemType.Production })
         {
-            var item = data.AddItem(id, "item" + id, "desc", "icon", 1101, 10, type, default, default);
-            var model = data.AddBuildingModel(item, id, "prefab", [1], 302);
+            var item = data.CreateItem("item" + id).Type(type).Proto;
+            var model = data.AddBuildingModel(item, "model" + id, "prefab", [1], 302);
             Equal(type == EItemType.Unknown ? EItemType.Production : type, item.Type, "preserve explicit type");
             Equal(model.ID, item.ModelIndex, "model binding");
             True(item.CanBuild && item.IsEntity && item.BuildMode == 1 && item.ModelCount == 1 && item.BuildIndex == 302, "building fields");
             id++;
         }
-        static void Invalid(Action action)
-        {
-            try { action(); }
-            catch (ArgumentOutOfRangeException ex) when (ex.ParamName == "id") { return; }
-            throw new InvalidOperationException("Expected invalid ID rejection");
-        }
         var count = DspCore.ProtoRegistration.GetAll().Count;
-        foreach (int bad in new[] { -1, 0, 12000 })
-        {
-            Invalid(() => data.AddItem(bad, "x", "", "", 0, 1, EItemType.Material, default, default));
-            Invalid(() => data.AddRecipe(bad, ERecipeType.Assemble, 60, [1], [1], [2], [1], "", 0, "x"));
-            Invalid(() => data.AddTech(bad, "x", "", "", "", [], [], [], 1, [], default));
-        }
         var target = new ItemProto();
-        foreach (int bad in new[] { -1, 0, 2048 }) Invalid(() => data.AddBuildingModel(target, bad, "x", []));
+        Reject<ArgumentException>(() => data.CreateItem(" "));
+        Reject<ArgumentException>(() => data.CreateRecipe(" "));
+        Reject<ArgumentException>(() => data.CreateTech(" "));
+        Reject<ArgumentException>(() => data.AddBuildingModel(target, "invalid", " ", []));
         Equal(count, DspCore.ProtoRegistration.GetAll().Count, "failed declarations leave registry unchanged");
         Equal(EItemType.Unknown, target.Type, "failed binding leaves target unchanged");
-        Equal(2047, data.AddBuildingModel(target, 2047, "prefab", []).ID, "maximum valid model");
-        Equal(11999, data.AddRecipe(11999, ERecipeType.Assemble, 60, [1], [1], [2], [1], "", 0, "x").ID, "maximum recipe");
-        True(data.AddTech(11999, "x", "", "", "", [], [6001], [1], 1, [], default).IsLabTech, "matrix cost selects lab");
-        Matrices.Register("mod", 8801, 0);
-        True(data.AddTech(11998, "x", "", "", "", [], [8801], [1], 1, [], default).IsLabTech, "matrix before lab projection");
-        Matrices.ResetForTests();
+        Equal(11999, data.CreateRecipe("last", preferredId: 11999).Proto.ID, "maximum recipe");
+        True(data.CreateTech("matrix").Matrix(6001, 1).Proto.IsLabTech, "matrix cost selects lab");
+        True(data.CreateTech("custom").Matrix(8801, 1).Proto.IsLabTech, "matrix before lab projection");
     }
 
     private static void CargoColorProjection()
@@ -85,7 +76,7 @@ internal static partial class Program
         var data = new ProtoPhaseContext("mod", CoreDataPhase.Data, DspCore.ProtoRegistration);
         var face = new Color(0.1f, 0.2f, 0.3f, 0.4f);
         var side = new Color(0.5f, 0.6f, 0.7f, 0.8f);
-        var fixedItem = data.AddItem(11999, "fixed", "", "", 0, 1, EItemType.Material, face, side);
+        var fixedItem = data.CreateItem("cargo", preferredId: 11999).Type(EItemType.Material).StackSize(1).CargoColors(face, side).Proto;
         var builder = data.CreateItem("stable");
         True(ReferenceEquals(builder, builder.CargoColors(side, face)), "fluent return");
         var direct = new ItemProto();

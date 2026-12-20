@@ -14,7 +14,7 @@ public abstract class CoreGalaxySystem
     /// </summary>
     /// <param name="systemId">系统 ID。System ID.</param>
     /// <param name="galaxy">银河数据。Galaxy data.</param>
-    public void InitializeContext(string systemId, GalaxyData galaxy)
+    internal void InitializeContext(string systemId, GalaxyData galaxy)
     {
         SystemId = systemId;
         Galaxy = galaxy;

@@ -15,8 +15,8 @@ internal static partial class Program
     private static void ScopedSimulationTests()
     {
         DspCore.ResetForTests();
-        var a = DspCore.Mod("sim.a", ModKind.Standard, "alpha");
-        var b = DspCore.Mod("sim.b", ModKind.Standard, "beta");
+        var a = DspCore.Bind("sim.a", ModKind.Standard, "alpha");
+        var b = DspCore.Bind("sim.b", ModKind.Standard, "beta");
         try
         {
             static bool Record(ref CombatStat stat, GameData game, SkillSystem skills) => true;

@@ -21,16 +21,10 @@ internal static partial class Program
             LDB.recipes.dataArray = new[] { smelt, assemble, restricted };
             LDB.items.dataArray = new[] { mk1, mk2 };
 
-            GameEnums.RegisterRecipeType(
-                "logic.recipe-projection.smelt",
-                "logic.recipe-projection",
-                "Custom Smelt",
+            DspCore.Bind("logic.recipe-projection", ModKind.Standard).RegisterRecipeType("logic.recipe-projection.smelt", "Custom Smelt",
                 new[] { smelt.ID });
 
-            GameEnums.RegisterRecipeType(
-                "logic.recipe-projection.restricted",
-                "logic.recipe-projection",
-                "Restricted",
+            DspCore.Bind("logic.recipe-projection", ModKind.Standard).RegisterRecipeType("logic.recipe-projection.restricted", "Restricted",
                 new[] { restricted.ID },
                 new[] { mk2.ID },
                 customEnumValue: 9);

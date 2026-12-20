@@ -27,7 +27,7 @@ mod.RegisterRecipeType(
 
 Recipe type `Id` is required and cannot be blank. One `Id` can only be declared by one mod; another mod reusing the same `Id` throws `InvalidOperationException` and keeps the original declaration. Distinct non-reserved `customEnumValue` values (9 through 14, 16 through 255) cannot be shared by other records, while the reserved default value 20 may be shared across mods.
 
-`RecipeTypes.Register(...)` and `GameEnums.RegisterRecipeType(...)` remain available for compatibility. Use the `ModContext` returned by `DspCore.Bind(this, ModKind.Standard)` for new registrations.
+Register through the `ModContext` returned by `DspCore.Bind(this, ModKind.Standard)`. Queries return read-only descriptions.
 
 ## Current Capability: Mark Custom Item Type
 
@@ -95,7 +95,7 @@ Choose a free byte value in 9–14 or 16–255; distinct non-reserved values are
 
 ```csharp
 mod.RegisterRecipeType("casting", "Casting", new[] { 9554 }, customEnumValue: 9);
-var registration = GameEnums.RegisterRecipeTypeMatcher((ERecipeType)12,
+var registration = mod.RegisterRecipeTypeMatcher((ERecipeType)12,
     type => type == ERecipeType.Assemble || (int)type == 9 || (int)type == 10);
 ```
 
@@ -105,7 +105,3 @@ The picker, production calculations, and vanilla blueprint copy/paste/prebuild p
 
 - `Examples/RecipeTypeRegistration.md`
 - `Examples/RecipeTypeRegistrationExample.cs`
-
-## Ammo type ownership
-
-`mod.RegisterAmmoType` snapshots the item IDs. A repeated ID from the same owner replaces its declaration. Conflicting owners, overlapping items or duplicate independent enum values throw before registration. The shared value 100 supports distinct item sets. Query `GameEnums.TryGetAmmoTypeForItem` after cache rebuild.

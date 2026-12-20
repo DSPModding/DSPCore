@@ -73,7 +73,7 @@ After loading, DSPCore flags multiple transpiler owners on one method or a `bool
 
 - Ordinary diagnostics are advisory. Missing or inconsistent bindings, unresolved exclusive domains and conflicting vanilla field writes block game entry.
 - Built-in checks only inspect declarations currently registered with DSPCore. If a mod registers declarations later, call `Diagnostics.RunBuiltInChecks()` after that registration or report issues manually.
-- Diagnostic collections and built-in results are safe for concurrent reads and writes; while built-in checks run, `Report(...)` calls from other threads stay in the manual list instead of being merged into that built-in result or cleared.
+- Diagnostic collections and built-in results are safe for concurrent reads and writes; while built-in checks run, calls to `mod.Info(...)`, `mod.Warn(...)` or `mod.Error(...)` from other threads stay in the manual list instead of being merged into that built-in result or cleared.
 - Duplicate `GridIndex` checks cover items and recipes registered through DSPCore. The vanilla field audit covers edits within the three callback phases above.
 - Localization checks only require common Chinese/English base entries. They do not judge text quality or full language coverage.
 - Runtime error reporting remains owned by ErrorWindow / Errors. Diagnostics owns author declaration quality.
@@ -85,7 +85,7 @@ After loading, DSPCore flags multiple transpiler owners on one method or a `bool
 
 ## CPU samples
 
-Register a stable entry once with `mod.RegisterProfilerEntry(id, displayName, parentId)`. Register the parent first. Surrounding whitespace is trimmed from `id`, the bound GUID and `parentId` before comparing. Identical registrations reuse the handle. Reusing an ID with different metadata or referencing a missing parent raises an exception.
+Register a stable entry once with `mod.RegisterProfilerEntry(id, displayName, parentId)`. Register the parent first. Use local names for `id` and a parent in the same mod. For example, register `factory`, then `tick` with `parentId: "factory"`. Use `other.mod:factory` for an external parent. Surrounding whitespace is trimmed from `id`, the bound GUID and `parentId` before comparing. Identical registrations reuse the handle. Reusing an ID with different metadata or referencing a missing parent raises an exception.
 
 `displayName` is also resolved as a DSPCore localization key and otherwise shown as passed; language switches or localization revision changes refresh profile labels while preserving indentation and timing data.
 

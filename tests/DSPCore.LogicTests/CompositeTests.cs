@@ -19,21 +19,19 @@ internal static partial class Program
             ProductionRecipe(4, ERecipeType.Assemble)
         ];
 
-        GameEnums.RegisterRecipeType(
-            "example.type-9", "mod.example", "Type 9",
+        DspCore.Bind("mod.example", ModKind.Standard).RegisterRecipeType("example.type-9", "Type 9",
             new[] { 1 }, new[] { 999 }, customEnumValue: 9);
-        GameEnums.RegisterRecipeType(
-            "example.type-10", "mod.example", "Type 10",
+        DspCore.Bind("mod.example", ModKind.Standard).RegisterRecipeType("example.type-10", "Type 10",
             customEnumValue: 10, recipeIds: new[] { 2 });
         var legacy = new RecipeTypeDescriptor("example.legacy", "mod.example", "Legacy", new[] { 4 }, null);
         Equal<int?>(null, legacy.CustomEnumValue, "legacy descriptor keeps optional custom enum value unset");
-        GameEnums.RegisterRecipeType(legacy);
-        RecipeTypes.Register("example.type-11", "mod.example", "Type 11", new[] { 99 }, null, 11);
-        Equal<int?>(11, GameEnums.GetRecipeTypes().Single(type => type.Id == "example.type-11").CustomEnumValue, "legacy entry forwards custom enum value");
+        DspCore.GameEnums.Register(legacy);
+        DspCore.Bind("mod.example", ModKind.Standard).RegisterRecipeType("example.type-11", "Type 11", new[] { 99 }, null, 11);
+        Equal<int?>(11, GameEnums.GetRecipeTypes().Single(type => type.Id == "example.type-11").CustomEnumValue, "bound entry forwards custom enum value");
 
-        RejectRange(() => GameEnums.RegisterRecipeType("bad.a", "mod.example", "Bad", customEnumValue: 8));
-        RejectRange(() => GameEnums.RegisterRecipeType("bad.b", "mod.example", "Bad", customEnumValue: 15));
-        RejectRange(() => GameEnums.RegisterRecipeType("bad.c", "mod.example", "Bad", customEnumValue: 256));
+        RejectRange(() => DspCore.Bind("mod.example", ModKind.Standard).RegisterRecipeType("bad.a", "Bad", customEnumValue: 8));
+        RejectRange(() => DspCore.Bind("mod.example", ModKind.Standard).RegisterRecipeType("bad.b", "Bad", customEnumValue: 15));
+        RejectRange(() => DspCore.Bind("mod.example", ModKind.Standard).RegisterRecipeType("bad.c", "Bad", customEnumValue: 256));
         RejectRange(() => new RecipeTypeDescriptor("bad.d", "mod.example", "Bad", new[] { 1 }, null, 15));
 
         RecipeTypeRuntime.Apply();
@@ -49,7 +47,7 @@ internal static partial class Program
         GameMain.localPlanet = factory.planet;
         False(RecipeTypeRuntime.CanAssemblerUseRecipe(5, 1, factory), "restricted custom type rejects unlisted machine before matcher");
         var version = Production.Version;
-        using (var first = GameEnums.RegisterRecipeTypeMatcher(
+        using (var first = DspCore.Bind("mod.matcher", ModKind.Standard).RegisterRecipeTypeMatcher(
             (ERecipeType)12,
             type => type == ERecipeType.Assemble || (int)type == 9 || (int)type == 10))
         {
@@ -76,7 +74,7 @@ internal static partial class Program
             SequenceEqual(new[] { 101, 112 }, vanilla.MachineItemIds, "matcher adds machine to vanilla Assemble process");
             True(Production.EvaluateSafe(vanilla, 112, default).IsAvailable, "matcher-added vanilla machine evaluates");
 
-            var second = GameEnums.RegisterRecipeTypeMatcher((ERecipeType)12, type => (int)type == 9);
+            var second = DspCore.Bind("mod.matcher", ModKind.Standard).RegisterRecipeTypeMatcher((ERecipeType)12, type => (int)type == 9);
             var replacementVersion = Production.Version;
             first.Dispose();
             Equal(replacementVersion + 1, Production.Version, "disposing the first matcher invalidates its cached matches");
@@ -92,8 +90,8 @@ internal static partial class Program
             .Single(process => process.Category == ERecipeType.Assemble.ToString()).MachineItemIds,
             "vanilla process drops matcher machine after disposal");
 
-        RejectRange(() => GameEnums.RegisterRecipeTypeMatcher(ERecipeType.None, _ => true));
-        RejectNull(() => GameEnums.RegisterRecipeTypeMatcher((ERecipeType)12, null!));
+        RejectRange(() => DspCore.Bind("mod.matcher", ModKind.Standard).RegisterRecipeTypeMatcher(ERecipeType.None, _ => true));
+        RejectNull(() => DspCore.Bind("mod.matcher", ModKind.Standard).RegisterRecipeTypeMatcher((ERecipeType)12, null!));
 
         static void RejectRange(Action action)
         {

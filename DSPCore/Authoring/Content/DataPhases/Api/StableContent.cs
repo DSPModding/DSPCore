@@ -4,11 +4,18 @@ namespace DSPCore;
 
 public sealed partial class ProtoPhaseContext
 {
+    /// <summary>按本模组或限定的物品键克隆物品。Clones an item from a local or qualified item key.</summary>
+    public ItemProtoBuilder CloneItem(string stableKey, string sourceItemKey, string? nameKey = null, int preferredId = 0)
+    {
+        var source = FindItem(sourceItemKey) ?? throw new InvalidOperationException($"Unknown item {sourceItemKey}.");
+        return CloneFrom(stableKey, source, nameKey, preferredId, null);
+    }
+
     /// <summary>按本模组或限定的物品键克隆建筑。Clones a building from a local or qualified item key.</summary>
     public ItemProtoBuilder CloneBuilding(string stableKey, string sourceItemKey, string? nameKey = null, int preferredId = 0, int modelIndex = 0)
     {
         var source = FindItem(sourceItemKey) ?? throw new InvalidOperationException($"Unknown building {sourceItemKey}.");
-        return CloneBuilding(stableKey, source.ID, nameKey, preferredId, modelIndex);
+        return CloneFrom(stableKey, source, nameKey, preferredId, modelIndex);
     }
 
     private ModelProto[] CloneModels(ItemProto source, string key, int preferred)
@@ -34,7 +41,7 @@ public sealed partial class ProtoPhaseContext
                 var model = models[i];
                 model.ID = models[0].ID + i;
                 if (model.prefabDesc != null) model.prefabDesc.modelIndex = model.ID;
-                if (i > 0) Register(typeof(ModelProto), model, ProtoKind.Model);
+                if (i > 0) registryFacade.Register(typeof(ModelProto), model, OwnerModGuid, Phase, ProtoKind.Model);
             }
         }
         return models;
@@ -56,7 +63,22 @@ public sealed partial class ProtoPhaseContext
         if (string.IsNullOrWhiteSpace(prefabPath)) throw new ArgumentException("A prefab path is required.", nameof(prefabPath));
         if (descFields == null) throw new ArgumentNullException(nameof(descFields));
         var model = RegisterModel(new ModelProto { Name = stableKey, PrefabPath = prefabPath }, ProtoStableId.Of(stableKey));
-        return FixedProtoExtensions.BindBuilding(item, model, descFields, buildIndex);
+        return BindBuilding(item, model, descFields, buildIndex);
+    }
+
+    internal static ModelProto BindBuilding(ItemProto item, ModelProto model, int[] descFields, int buildIndex)
+    {
+        if (item == null) throw new ArgumentNullException(nameof(item));
+        if (descFields == null) throw new ArgumentNullException(nameof(descFields));
+        if (item.Type == EItemType.Unknown) item.Type = EItemType.Production;
+        item.ModelIndex = model.ID;
+        item.ModelCount = 1;
+        item.BuildIndex = buildIndex;
+        item.BuildMode = 1;
+        item.IsEntity = item.CanBuild = true;
+        item.DescFields = descFields;
+        item.Upgrades ??= Array.Empty<int>();
+        return model;
     }
 
     /// <summary>注册稳定模型并立即分配编号。Registers a stable model and assigns its ID immediately.</summary>

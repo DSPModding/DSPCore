@@ -5,7 +5,7 @@ using System.IO;
 namespace DSPCore;
 
 /// <summary>描述模组加入房间时的版本检查与设置交换。Describes version checks and settings exchanged when joining a game.</summary>
-public sealed record ModSyncDescriptor(string ModGuid, string Version, Action<BinaryWriter>? ExportJoinState = null,
+internal sealed record ModSyncDescriptor(string ModGuid, string Version, Action<BinaryWriter>? ExportJoinState = null,
     Action<BinaryReader>? ImportJoinState = null, Func<string, string, bool>? CheckVersion = null)
 {
     /// <summary>
@@ -24,7 +24,7 @@ public sealed record ModSyncDescriptor(string ModGuid, string Version, Action<Bi
 public static partial class Multiplayer
 {
     /// <summary>登记加入设置，版本检查依次接收主机和本机版本。Registers join settings with a host-version, local-version check.</summary>
-    public static void RegisterModSync(string modGuid, string version, Action<BinaryWriter>? exportJoinState = null,
+    internal static void RegisterModSync(string modGuid, string version, Action<BinaryWriter>? exportJoinState = null,
         Action<BinaryReader>? importJoinState = null, Func<string, string, bool>? checkVersion = null) =>
         RegisterModSync(new ModSyncDescriptor(modGuid, version, exportJoinState, importJoinState, checkVersion));
 
@@ -32,7 +32,7 @@ public static partial class Multiplayer
     /// 登记加入设置，并将客户端状态导入延迟到星系创建就绪后执行，避免在握手阶段过早读取星系或手写 Update 轮询。
     /// Registers join settings whose client import is deferred until the galaxy is ready, avoiding early handshake reads or manual Update polling.
     /// </summary>
-    public static void RegisterModSyncWhenWorldReady(
+    internal static void RegisterModSyncWhenWorldReady(
         string modGuid,
         string version,
         Action<BinaryWriter>? exportJoinState = null,
@@ -44,7 +44,7 @@ public static partial class Multiplayer
         });
 
     /// <summary>按 GUID 登记或替换联机声明。Registers or replaces a sync declaration by GUID.</summary>
-    public static void RegisterModSync(ModSyncDescriptor descriptor) => DspCore.Multiplayer.RegisterModSync(descriptor);
+    internal static void RegisterModSync(ModSyncDescriptor descriptor) => DspCore.Multiplayer.RegisterModSync(descriptor);
 
     /// <summary>
     /// 注册双向状态变更同步：客户端只接收主机广播，主机验证远端客户端请求并通过后自动转发给其他客户端。
@@ -53,7 +53,7 @@ public static partial class Multiplayer
     /// <param name="packetId">状态变更 packet 稳定 ID。Stable state-change packet ID.</param>
     /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
     /// <param name="apply">应用变更的回调；在主机端返回 true 时自动转发给其余客户端。Callback that applies the change; returning true on the host relays it to other clients.</param>
-    public static void RegisterStateChange(string packetId, string ownerModGuid, Func<BinaryReader, bool> apply)
+    internal static void RegisterStateChange(string packetId, string ownerModGuid, Func<BinaryReader, bool> apply)
     {
         if (apply == null) throw new ArgumentNullException(nameof(apply));
         RegisterPacket(packetId, ownerModGuid, (payload, context) =>
@@ -100,7 +100,7 @@ public static partial class Multiplayer
             if (!stateChangeSessionHookInstalled)
             {
                 stateChangeSessionHookInstalled = true;
-                OnSessionChanged(OnStateChangeSessionChanged);
+                _ = OnSessionChanged(OnStateChangeSessionChanged);
             }
             var bytes = payload ?? Array.Empty<byte>();
             if (PendingStateChanges.Count >= MaxPendingStateChanges ||
@@ -170,7 +170,7 @@ public static partial class Multiplayer
     /// 注册无条件转发的双向状态变更同步：客户端接收主机广播，主机应用远端客户端变更后自动转发给其他客户端。
     /// Registers bidirectional state-change sync that always relays host-applied remote client changes to other clients.
     /// </summary>
-    public static void RegisterStateChange(string packetId, string ownerModGuid, Action<BinaryReader> apply)
+    internal static void RegisterStateChange(string packetId, string ownerModGuid, Action<BinaryReader> apply)
     {
         if (apply == null) throw new ArgumentNullException(nameof(apply));
         RegisterStateChange(packetId, ownerModGuid, reader =>
@@ -287,7 +287,7 @@ public static partial class Multiplayer
     }
 
     /// <summary>注册能读取发送方信息的主机处理器。Registers a sender-aware host relay handler.</summary>
-    public static void RegisterHostRelay(string packetId, string ownerModGuid, Action<byte[], MultiplayerPacketContext> handleOnHost)
+    internal static void RegisterHostRelay(string packetId, string ownerModGuid, Action<byte[], MultiplayerPacketContext> handleOnHost)
     {
         if (handleOnHost == null) throw new ArgumentNullException(nameof(handleOnHost));
         RegisterHostRelay(new MultiplayerRelayDescriptor(packetId, ownerModGuid,
@@ -310,50 +310,40 @@ public static partial class Multiplayer
         SendPacketToOthers(excludedPlayerId, packetId, Write(write));
 
     /// <summary>登记星球数据，可在客户端加载星球时自动请求。Registers planet data with optional automatic requests on client load.</summary>
-    public static void RegisterPlanetData(string requestId, string ownerModGuid, Func<int, byte[]> exportPlanetData,
+    internal static void RegisterPlanetData(string requestId, string ownerModGuid, Func<int, byte[]> exportPlanetData,
         Action<int, byte[]> importPlanetData, bool autoSyncOnPlanetLoad = false) =>
         RegisterPlanetData(new MultiplayerPlanetDataDescriptor(requestId, ownerModGuid, exportPlanetData, importPlanetData)
             { AutoSyncOnPlanetLoad = autoSyncOnPlanetLoad });
 
-    /// <summary>订阅星球加载请求。Subscribes to planet load requests.</summary>
-    public static void OnPlanetLoadRequest(Action<int> handler)
-    {
-        var list = MultiplayerSessionRegistry.PlanetRequested;
-        lock (list) list.Add(handler ?? throw new ArgumentNullException(nameof(handler)));
-    }
+    /// <summary>
+    /// 订阅星球加载请求；释放返回值可退订本次登记。
+    /// Subscribes to planet load requests; dispose the returned handle to remove this registration.
+    /// </summary>
+    /// <param name="handler">开始加载回调，参数为星球 ID。Load-start callback with the planet id.</param>
+    /// <returns>取消本次订阅的句柄。Handle that removes this registration.</returns>
+    public static IDisposable OnPlanetLoadRequest(Action<int> handler) =>
+        MultiplayerSessionRegistry.OnPlanetLoadRequest(handler);
 
-    /// <summary>移除一次请求订阅。Removes one load request subscription.</summary>
-    public static bool OffPlanetLoadRequest(Action<int> handler)
-    {
-        var list = MultiplayerSessionRegistry.PlanetRequested;
-        lock (list) return list.Remove(handler);
-    }
-
-    /// <summary>订阅星球数据就绪事件。Subscribes to planet load completion.</summary>
-    public static void OnPlanetLoadFinished(Action<int> handler)
-    {
-        var list = MultiplayerSessionRegistry.PlanetFinished;
-        lock (list) list.Add(handler ?? throw new ArgumentNullException(nameof(handler)));
-    }
-
-    /// <summary>移除一次完成订阅。Removes one load completion subscription.</summary>
-    public static bool OffPlanetLoadFinished(Action<int> handler)
-    {
-        var list = MultiplayerSessionRegistry.PlanetFinished;
-        lock (list) return list.Remove(handler);
-    }
+    /// <summary>
+    /// 订阅星球数据就绪事件；释放返回值可退订本次登记。
+    /// Subscribes to planet load completion; dispose the returned handle to remove this registration.
+    /// </summary>
+    /// <param name="handler">完成回调，参数为星球 ID。Load-completion callback with the planet id.</param>
+    /// <returns>取消本次订阅的句柄。Handle that removes this registration.</returns>
+    public static IDisposable OnPlanetLoadFinished(Action<int> handler) =>
+        MultiplayerSessionRegistry.OnPlanetLoadFinished(handler);
 
     /// <summary>由适配器报告星球开始加载。Reports a planet load request from an adapter.</summary>
-    public static void NotifyPlanetLoadRequest(int planetId)
+    internal static void NotifyPlanetLoadRequest(int planetId)
     {
         MultiplayerRuntime.BeginPlanetLoad(planetId);
-        MultiplayerSessionRegistry.Invoke(MultiplayerSessionRegistry.PlanetRequested, planetId, "planet load request");
+        MultiplayerSessionRegistry.NotifyPlanetLoadRequest(planetId);
     }
 
     /// <summary>由适配器报告星球加载完成，先应用暂存数据。Applies buffered data before reporting load completion.</summary>
-    public static void NotifyPlanetLoadFinished(int planetId)
+    internal static void NotifyPlanetLoadFinished(int planetId)
     {
         MultiplayerRuntime.FinishPlanetLoad(planetId);
-        MultiplayerSessionRegistry.Invoke(MultiplayerSessionRegistry.PlanetFinished, planetId, "planet load finished");
+        MultiplayerSessionRegistry.NotifyPlanetLoadFinished(planetId);
     }
 }

@@ -9,8 +9,7 @@ public static class MegaStructures
 {
     /// <summary>原版戴森球的稳定键。Stable vanilla Dyson sphere key.</summary>
     public const string VanillaDysonSphereKey = "dsp:dyson_sphere";
-    internal static readonly MegaStructureDescriptor Vanilla = new(VanillaDysonSphereKey, "dsp", "戴森球")
-        { LegacyTypeId = 0, CountSwarmEnergy = true, Order = int.MinValue };
+    internal static readonly MegaStructureDescriptor Vanilla = new();
     internal static readonly Dictionary<string, MegaStructureDescriptor> Types = new(StringComparer.Ordinal) { [VanillaDysonSphereKey] = Vanilla };
     internal static MegaStructureDescriptor[] Ordered = { Vanilla };
     internal static readonly Dictionary<string, (string Label, Action<bool> Change)> Toggles = new();
@@ -25,7 +24,7 @@ public static class MegaStructures
     public static void RefreshEditor() => MegaStructureRuntime.RefreshEditor();
 
     /// <summary>注册巨构，键和旧编号须唯一。Registers a structure with a unique key and legacy ID.</summary>
-    public static void Register(MegaStructureDescriptor descriptor)
+    internal static void Register(MegaStructureDescriptor descriptor)
     {
         if (descriptor == null) throw new ArgumentNullException(nameof(descriptor));
         if (string.IsNullOrWhiteSpace(descriptor.OwnerModGuid) || string.IsNullOrWhiteSpace(descriptor.Key) ||
@@ -34,12 +33,6 @@ public static class MegaStructures
             descriptor.LegacyTypeId.HasValue && Ordered.Any(d => d.LegacyTypeId == descriptor.LegacyTypeId) ||
             descriptor.ReceiverProducts == null || descriptor.ReceiverProducts.Any(p => p == null || p.ProductHeat <= 0 || (p.ItemId is <= 0 or >= 12000) && p.ResolveItemId == null))
             throw new ArgumentException("Invalid or duplicate structure key, legacy ID, limit or receiver product.", nameof(descriptor));
-        if (!ReferenceEquals(descriptor.RocketItemIds, Array.Empty<int>()) || !ReferenceEquals(descriptor.SailItemIds, Array.Empty<int>()))
-            descriptor = descriptor with
-            {
-                RocketItemIds = SnapshotAmmo(descriptor.RocketItemIds, nameof(descriptor.RocketItemIds)),
-                SailItemIds = SnapshotAmmo(descriptor.SailItemIds, nameof(descriptor.SailItemIds))
-            };
         MegaStructureSync.Initialize();
         Types.Add(descriptor.Key, descriptor);
         Ordered = Types.Values.OrderBy(x => x.Order).ThenBy(x => x.Key, StringComparer.Ordinal).ToArray();
@@ -61,14 +54,13 @@ public static class MegaStructures
             return false;
         }
 
-        var updatedProducts = transform(existing.ReceiverProducts) ?? Array.Empty<MegaStructureReceiverProduct>();
+        var updatedProducts = transform(existing.ReceiverProducts)?.ToArray() ?? Array.Empty<MegaStructureReceiverProduct>();
         if (updatedProducts.Any(p => p == null || p.ProductHeat <= 0 || (p.ItemId is <= 0 or >= 12000) && p.ResolveItemId == null))
         {
             throw new ArgumentException("Updated receiver products contain an invalid item ID or heat value.", nameof(transform));
         }
 
-        var copy = updatedProducts.ToArray();
-        var updated = existing with { ReceiverProducts = copy };
+        var updated = existing with { ReceiverProducts = Array.AsReadOnly(updatedProducts) };
         Types[key] = updated;
         Ordered = Types.Values.OrderBy(x => x.Order).ThenBy(x => x.Key, StringComparer.Ordinal).ToArray();
         Revision++;
@@ -141,39 +133,6 @@ public static class MegaStructures
     /// <summary>选择接收器产品，编号零表示发电，生成器编号零表示全星球。Selects a receiver product, using zero for power or generator zero for the planet.</summary>
     public static bool RequestReceiverProduct(int planetId, int generatorId, int itemId) => MegaStructureSync.Receiver(planetId, generatorId, itemId);
 
-    /// <summary>按优先级登记发射井物品选择，返回零表示跳过。Registers a prioritized silo item selector, returning zero to pass.</summary>
-    public static void RegisterSiloAmmoOverride(string id, Func<DysonSphere, int, int> resolve, int priority = 0) =>
-        MegaStructureRuntime.Silos.Register(id, WithEntity(resolve), priority);
-
-    /// <summary>按优先级登记弹射器物品选择，返回零表示跳过。Registers a prioritized ejector item selector, returning zero to pass.</summary>
-    public static void RegisterEjectorAmmoOverride(string id, Func<DysonSphere, int, int> resolve, int priority = 0) =>
-        MegaStructureRuntime.Ejectors.Register(id, WithEntity(resolve), priority);
-
-    /// <summary>按球体、星球编号和实体编号选择发射井物品。Selects silo items by sphere, planet ID and entity ID.</summary>
-    public static void RegisterSiloAmmoOverride(string id, Func<DysonSphere, int, int, int> resolve, int priority = 0) =>
-        MegaStructureRuntime.Silos.Register(id, resolve, priority);
-
-    /// <summary>按球体、星球编号和实体编号选择弹射器物品。Selects ejector items by sphere, planet ID and entity ID.</summary>
-    public static void RegisterEjectorAmmoOverride(string id, Func<DysonSphere, int, int, int> resolve, int priority = 0) =>
-        MegaStructureRuntime.Ejectors.Register(id, resolve, priority);
-
-    private static IReadOnlyList<int> SnapshotAmmo(IReadOnlyList<int> items, string name)
-    {
-        if (items == null) throw new ArgumentException("An ammunition list cannot be null.", name);
-        int count = items.Count;
-        if (count is < 0 or > 6) throw new ArgumentException("A launcher accepts at most six ammunition IDs.", name);
-        if (count == 0) return Array.Empty<int>();
-        var snapshot = new int[count];
-        for (int i = 0; i < count; i++)
-        {
-            int item = items[i];
-            if (item is <= 0 or >= 12000 || Array.IndexOf(snapshot, item, 0, i) >= 0)
-                throw new ArgumentException("Ammunition IDs must be distinct and between 1 and 11999.", name);
-            snapshot[i] = item;
-        }
-        return Array.AsReadOnly(snapshot);
-    }
-
     /// <summary>查询发射井首选弹药，不修改库存。Resolves the preferred silo ammunition without changing inventory.</summary>
     public static int ResolveSiloAmmo(DysonSphere sphere, int planetId, int entityId, int currentItemId) =>
         MegaStructureRuntime.Silos.Resolve(sphere ?? throw new ArgumentNullException(nameof(sphere)), entityId, currentItemId, planetId);
@@ -182,21 +141,15 @@ public static class MegaStructures
     public static int ResolveEjectorAmmo(DysonSphere sphere, int planetId, int entityId, int currentItemId) =>
         MegaStructureRuntime.Ejectors.Resolve(sphere ?? throw new ArgumentNullException(nameof(sphere)), entityId, currentItemId, planetId);
 
-    private static Func<DysonSphere, int, int, int> WithEntity(Func<DysonSphere, int, int> resolve)
-    {
-        if (resolve == null) throw new ArgumentNullException(nameof(resolve));
-        return (sphere, _, entity) => resolve(sphere, entity);
-    }
-
     /// <summary>在共享星图面板添加开关。Adds a toggle to the shared starmap panel.</summary>
-    public static void RegisterStarmapToggle(string id, string labelKey, Action<bool> change)
+    internal static void RegisterStarmapToggle(string id, string labelKey, Action<bool> change)
     {
         Toggles.Add(id, (labelKey, change ?? throw new ArgumentNullException(nameof(change))));
         Revision++;
     }
 
     /// <summary>登记星图悬停信息。Registers starmap hover text.</summary>
-    public static void RegisterStarmapCursorInfo(string id, Func<StarData, string> format)
+    internal static void RegisterStarmapCursorInfo(string id, Func<StarData, string> format)
     {
         Cursor.Add(id, format ?? throw new ArgumentNullException(nameof(format)));
         Revision++;

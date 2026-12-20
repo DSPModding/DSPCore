@@ -4,9 +4,8 @@ Tutorials is the guide/tutorial proto registration entry point. It only represen
 
 ## What This Module Provides
 
-- When code already has a `TutorialProto`, it can call `mod.RegisterTutorial(...)` on the bound context instead of going back through the ProtoRegistration aggregate entry.
+- Use `mod.RegisterTutorial(proto, ProtoStableId.Of("key"))` for stable allocation or `data.RegisterTutorial(proto)` in the current phase. Both return the same object.
 - `mod.RegisterTutorial(tutorialProto, ...)` registers the guide and returns the same object, so it can be chained with nearby field configuration.
-- `Tutorials.Register(object, ...)` remains as the low-level entry for compatibility or batch registration.
 
 ## Capability: Object-Centric Registration
 

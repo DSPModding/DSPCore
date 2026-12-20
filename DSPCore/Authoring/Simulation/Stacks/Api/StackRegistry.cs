@@ -5,7 +5,7 @@ using System.Linq;
 namespace DSPCore;
 
 /// <summary>收集各模组的堆叠修饰器并按当前策略计算容量。 Collects stack modifiers and calculates capacity under the current policy.</summary>
-public sealed class StackRegistry
+internal sealed class StackRegistry
 {
     internal const int MaxStackCount = 100_000_000;
     private readonly object sync = new();

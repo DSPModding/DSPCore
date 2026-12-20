@@ -6,14 +6,14 @@ namespace DSPCore;
 public static class Proliferators
 {
     /// <summary>为单个点数注册增产修饰器。 Registers a proliferator modifier for one level.</summary>
-    public static void Register(string id, string ownerModGuid, ProliferatorMetric metric, ProliferatorModifierKind kind,
+    public static void ProliferatorModifier(this ModContext mod, string id, ProliferatorMetric metric, ProliferatorModifierKind kind,
         double value, int level, int priority = 0, Func<bool>? isEnabled = null) =>
-        DspCore.Proliferators.Register(id, ownerModGuid, metric, kind, value, level, priority, isEnabled);
+        DspCore.Proliferators.Register(id, mod?.Guid ?? throw new ArgumentNullException(nameof(mod)), metric, kind, value, level, priority, isEnabled);
 
     /// <summary>为一段点数注册增产修饰器。 Registers a proliferator modifier for an inclusive level range.</summary>
-    public static void RegisterRange(string id, string ownerModGuid, ProliferatorMetric metric, ProliferatorModifierKind kind,
+    public static void ProliferatorModifierRange(this ModContext mod, string id, ProliferatorMetric metric, ProliferatorModifierKind kind,
         double value, int minLevel, int maxLevel, int priority = 0, Func<bool>? isEnabled = null) =>
-        DspCore.Proliferators.RegisterRange(id, ownerModGuid, metric, kind, value, minLevel, maxLevel, priority, isEnabled);
+        DspCore.Proliferators.RegisterRange(id, mod?.Guid ?? throw new ArgumentNullException(nameof(mod)), metric, kind, value, minLevel, maxLevel, priority, isEnabled);
 
     /// <summary>从启动时的基准重算并应用七张增产表。 Recomputes and applies the seven proliferator tables from their startup baseline.</summary>
     public static void Refresh() => DspCore.Proliferators.Refresh();

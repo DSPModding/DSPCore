@@ -27,30 +27,30 @@ internal static class ProliferatorStackBoundaryTests
         ProliferatorRuntime.Initialize();
         DspCore.Proliferators.Policy = ProliferatorAggregationPolicy.Multiplicative;
         var enabled = true;
-        Proliferators.Register("half-step", "mod.a", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.AddBonus, -.1, 1, isEnabled: () => enabled);
-        Proliferators.Register("floor", "mod.a", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.AddBonus, -1, 2);
-        Proliferators.Register("zero-scale", "mod.a", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.Multiply, 0, 3);
-        Proliferators.Register("half-up", "mod.a", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.AddBonus, .05, 4);
-        Proliferators.Register("neg-base", "mod.a", ProliferatorMetric.SpeedUp, ProliferatorModifierKind.SetLevelBase, .5, 2);
+        DspCore.Proliferators.Register("half-step", "mod.a", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.AddBonus, -.1, 1, isEnabled: () => enabled);
+        DspCore.Proliferators.Register("floor", "mod.a", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.AddBonus, -1, 2);
+        DspCore.Proliferators.Register("zero-scale", "mod.a", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.Multiply, 0, 3);
+        DspCore.Proliferators.Register("half-up", "mod.a", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.AddBonus, .05, 4);
+        DspCore.Proliferators.Register("neg-base", "mod.a", ProliferatorMetric.SpeedUp, ProliferatorModifierKind.SetLevelBase, .5, 2);
 
         var pending = DspCore.Proliferators.Describe();
         True(pending.Any(line => line.Contains("Proliferator aggregation: Multiplicative")), "pending describe includes policy");
         True(pending.Any(line => line.Contains("mod.a/half-step") && line.Contains("pending refresh")), "pending describe lists unrefreshed modifier");
 
         Throws<ArgumentOutOfRangeException>(
-            () => Proliferators.Register("neg-base", "mod.a", ProliferatorMetric.SpeedUp, ProliferatorModifierKind.SetLevelBase, -.001, 2),
+            () => DspCore.Proliferators.Register("neg-base", "mod.a", ProliferatorMetric.SpeedUp, ProliferatorModifierKind.SetLevelBase, -.001, 2),
             "negative SetLevelBase is rejected before replacing");
         Throws<ArgumentOutOfRangeException>(
-            () => Proliferators.Register("reject-bonus", "mod.a", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.AddBonus, -1.0001, 5),
+            () => DspCore.Proliferators.Register("reject-bonus", "mod.a", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.AddBonus, -1.0001, 5),
             "AddBonus below -1 is rejected");
         Throws<ArgumentOutOfRangeException>(
-            () => Proliferators.Register("reject-scale", "mod.a", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.Multiply, -.0001, 5),
+            () => DspCore.Proliferators.Register("reject-scale", "mod.a", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.Multiply, -.0001, 5),
             "negative Multiply is rejected");
         Throws<ArgumentOutOfRangeException>(
-            () => Proliferators.Register("reject-nan", "mod.a", ProliferatorMetric.PowerUsage, ProliferatorModifierKind.AddBonus, double.NaN, 5),
+            () => DspCore.Proliferators.Register("reject-nan", "mod.a", ProliferatorMetric.PowerUsage, ProliferatorModifierKind.AddBonus, double.NaN, 5),
             "NaN is rejected");
         Throws<ArgumentOutOfRangeException>(
-            () => Proliferators.Register("reject-inf", "mod.a", ProliferatorMetric.PowerUsage, ProliferatorModifierKind.Multiply, double.PositiveInfinity, 5),
+            () => DspCore.Proliferators.Register("reject-inf", "mod.a", ProliferatorMetric.PowerUsage, ProliferatorModifierKind.Multiply, double.PositiveInfinity, 5),
             "Infinity is rejected");
         True(!DspCore.Proliferators.Describe().Any(line => line.Contains("reject-")), "failed declarations are not listed");
 
@@ -176,8 +176,8 @@ internal static class ProliferatorStackBoundaryTests
         Equal(50, inventory.grids[1].stackSize, "no-declaration restore follows changed baseline");
 
         var enabled = true;
-        Stacks.Register("all", "mod.a", StackScope.All, StackModifierKind.FlatAdd, 100, itemId: itemId, isEnabled: () => enabled);
-        Stacks.Register("player", "mod.b", StackScope.PlayerInventory, StackModifierKind.Multiply, 2, itemId: itemId, isEnabled: () => enabled);
+        DspCore.Stacks.Register("all", "mod.a", StackScope.All, StackModifierKind.FlatAdd, 100, itemId: itemId, isEnabled: () => enabled);
+        DspCore.Stacks.Register("player", "mod.b", StackScope.PlayerInventory, StackModifierKind.Multiply, 2, itemId: itemId, isEnabled: () => enabled);
         True(DspCore.Stacks.Describe().Any(line => line.Contains("mod.a/all") && line.Contains("pending refresh")), "stack pending state is listed before refresh");
         StackRuntime.Refresh();
         Equal(400, inventory.grids[0].stackSize, "player modifiers apply");

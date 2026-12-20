@@ -8,7 +8,7 @@ namespace DSPCore;
 /// 管理作者声明的分页，并由运行时适配到多个游戏界面。
 /// Manages author-declared tabs and lets runtime adapters project them into game UIs.
 /// </summary>
-public sealed class TabRegistry
+internal sealed class TabRegistry
 {
     private readonly Dictionary<(string Owner, string Id), TabRegistration> tabs = new();
     private int nextCustomSlot = TabSlot.FirstCustomValue;

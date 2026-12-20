@@ -8,7 +8,7 @@ namespace DSPCore;
 /// 分别汇总原版成就和竞争性上传限制。
 /// Aggregates vanilla achievement and competitive upload restrictions independently.
 /// </summary>
-public sealed class AchievementPolicyRegistry
+internal sealed class AchievementPolicyRegistry
 {
     private readonly Dictionary<string, bool> declarations = new(StringComparer.Ordinal);
     private volatile bool blockCompetitiveUpload;
@@ -41,52 +41,14 @@ public sealed class AchievementPolicyRegistry
     internal string GetDisabledReason(bool isVanilla, bool unlocked) =>
         isVanilla && !unlocked ? vanillaBlockReason : string.Empty;
 
-    /// <summary>
-    /// 声明一个模组是否要求阻止竞争性上传。
-    /// Declares whether a mod requests competitive uploads to be blocked.
-    /// </summary>
-    /// <param name="declaration">成就策略声明。Achievement policy declaration.</param>
-    public void Declare(AchievementPolicyDeclaration declaration)
+    internal void BlockCompetitiveUpload(string modGuid, bool blockUpload = true)
     {
-        if (string.IsNullOrWhiteSpace(declaration.ModGuid))
+        if (string.IsNullOrWhiteSpace(modGuid)) throw new ArgumentException("Mod GUID cannot be empty.", nameof(modGuid));
+        lock (declarations)
         {
-            throw new ArgumentException("Mod GUID cannot be empty.", nameof(declaration));
+            declarations[modGuid] = blockUpload;
+            blockCompetitiveUpload = declarations.ContainsValue(true);
         }
-
-        declarations[declaration.ModGuid] = declaration.DisableAchievements;
-        var blocked = false;
-        foreach (var value in declarations.Values)
-        {
-            if (value)
-            {
-                blocked = true;
-                break;
-            }
-        }
-
-        blockCompetitiveUpload = blocked;
-    }
-
-    /// <summary>
-    /// 声明一个模组是否要求阻止竞争性上传。
-    /// Declares whether a mod requests competitive uploads to be blocked.
-    /// </summary>
-    /// <param name="modGuid">模组 GUID。Mod GUID.</param>
-    /// <param name="disableAchievements">兼容参数：是否阻止竞争性上传。Compatibility parameter: whether competitive uploads should be blocked.</param>
-    public void Declare(string modGuid, bool disableAchievements)
-    {
-        Declare(new AchievementPolicyDeclaration(modGuid, disableAchievements));
-    }
-
-    /// <summary>
-    /// 声明一个模组是否要求阻止 Milky Way 和排行榜上传。
-    /// Declares whether a mod requests Milky Way and leaderboard uploads to be blocked.
-    /// </summary>
-    /// <param name="modGuid">模组 GUID。Mod GUID.</param>
-    /// <param name="blockUpload">是否阻止上传。Whether uploads should be blocked.</param>
-    public void BlockCompetitiveUpload(string modGuid, bool blockUpload = true)
-    {
-        Declare(modGuid, blockUpload);
     }
 
     /// <summary>
@@ -97,16 +59,6 @@ public sealed class AchievementPolicyRegistry
     public bool ShouldBlockCompetitiveUpload()
     {
         return blockCompetitiveUpload;
-    }
-
-    /// <summary>
-    /// 获取兼容旧入口的阻断状态。
-    /// Gets the compatibility blocking state for the old entry point.
-    /// </summary>
-    /// <returns>兼容返回：任意模组声明阻止上传时返回 true。Compatibility return: true when any mod declares upload blocking.</returns>
-    public bool ShouldDisableAchievements()
-    {
-        return ShouldBlockCompetitiveUpload();
     }
 
     /// <summary>
@@ -154,8 +106,9 @@ public sealed class AchievementPolicyRegistry
     /// <returns>声明快照。Snapshot of declarations.</returns>
     public IReadOnlyCollection<AchievementPolicyDeclaration> GetDeclarations()
     {
-        return declarations
-            .Select(item => new AchievementPolicyDeclaration(item.Key, item.Value))
-            .ToArray();
+        lock (declarations)
+        {
+            return declarations.Select(item => new AchievementPolicyDeclaration(item.Key, item.Value)).ToArray();
+        }
     }
 }

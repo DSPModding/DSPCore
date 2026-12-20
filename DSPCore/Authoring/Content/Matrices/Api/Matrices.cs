@@ -19,8 +19,9 @@ public static class Matrices
     private static volatile float[]? researchRates;
 
     /// <summary>设置指定研究站模型的研究速度倍率，不改变矩阵生产速度。Sets the research speed factor for a lab model without changing matrix production.</summary>
-    public static void SetResearchSpeedMultiplier(int modelIndex, float multiplier)
+    public static void SetResearchSpeedMultiplier(this ModContext mod, int modelIndex, float multiplier)
     {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
         if (modelIndex is < 1 or > 2047) throw new ArgumentOutOfRangeException(nameof(modelIndex));
         if (!(multiplier > 0) || float.IsInfinity(multiplier)) throw new ArgumentOutOfRangeException(nameof(multiplier));
         lock (Registry)

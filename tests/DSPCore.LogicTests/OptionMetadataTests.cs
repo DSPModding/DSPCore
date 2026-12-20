@@ -7,18 +7,19 @@ internal static partial class Program
     private static void OptionMetadataTests()
     {
         OptionRuntime.BindForTests();
-        const string mod = "mod.metadata";
+        const string modGuid = "mod.metadata";
         const string sectionName = "general";
-        var page = Options.Page("metadata", mod, "Metadata Settings");
+        var mod = new ModContext(modGuid, ModKind.Standard, "", typeof(Program).Assembly, null);
+        var page = mod.OptionsPage("Metadata Settings", pageId: "metadata");
         var section = page.Section(sectionName);
 
         OptionDescriptor Current(string key)
         {
-            True(Options.TryGetOption(mod, sectionName, key, out var descriptor), $"descriptor {key} is registered");
+            True(Options.TryGetOption(modGuid, sectionName, key, out var descriptor), $"descriptor {key} is registered");
             return descriptor;
         }
 
-        var mode = section.BindChoice("Mode", "auto", new[]
+        var mode = section.BindChoice("Mode", "auto", new OptionChoice[]
         {
             new OptionChoice("auto", "Automatic"),
             new OptionChoice("manual", "Manual"),
@@ -26,9 +27,9 @@ internal static partial class Program
         }, "Mode choice.");
         var modeDescriptor = Current("Mode");
         Equal(OptionValueKind.Enum, modeDescriptor.Kind, "choice option uses the dropdown kind");
-        Equal(3, modeDescriptor.Choices!.Length, "choice option keeps raw values for the shared dropdown");
-        Equal("auto", modeDescriptor.Choices![0], "first raw choice value");
-        Equal("Manual", modeDescriptor.ChoiceOptions![1].DisplayName, "choice display name is stored");
+        Equal(3, modeDescriptor.Choices!.Length, "choice option keeps choices for the shared dropdown");
+        Equal("auto", modeDescriptor.Choices![0].Value, "first raw choice value");
+        Equal("Manual", modeDescriptor.Choices![1].DisplayName, "choice display name is stored");
         Equal("legacy", OptionRuntime.ResolveChoiceLabel(modeDescriptor, "legacy"), "choice without display name falls back to its raw value");
         Equal("Automatic", OptionRuntime.ResolveChoiceLabel(modeDescriptor, "AUTO"), "choice label lookup is case-insensitive");
         Equal("unknown", OptionRuntime.ResolveChoiceLabel(modeDescriptor, "unknown"), "unknown choice value falls back to the raw text");
@@ -38,8 +39,12 @@ internal static partial class Program
         Equal("auto", mode.Value, "choice default value");
         mode.Value = "manual";
         Equal("manual", mode.Value, "choice value writes through");
-        Equal(3, mode.Choices!.Length, "entry exposes the same choice metadata as the descriptor");
-        Equal("Automatic", mode.Choices![0].DisplayName, "entry choice display name");
+        var updatedChoices = mode.Choices(new OptionChoice("auto"), new OptionChoice("manual"), new OptionChoice("legacy"));
+        True(ReferenceEquals(mode, updatedChoices), "fluent Choices returns the same handle");
+        Equal(3, Current("Mode").Choices!.Length, "fluent Choices replaces choice metadata");
+        True(Current("Mode").Choices![1].DisplayName == null, "legacy string choice has no display name");
+        True(ReferenceEquals(mode, mode.Choices(new OptionChoice("auto", "Automatic"), new OptionChoice("manual", "Manual"), new OptionChoice("legacy"))), "fluent Choices keeps explicit metadata");
+        Equal("Manual", Current("Mode").Choices![1].DisplayName, "explicit choice display name survives fluent update");
 
         var percent = section.BindPercent("Rate", 0.25f, "Rate percent.");
         var rateDescriptor = Current("Rate");
@@ -59,22 +64,38 @@ internal static partial class Program
         Equal(0.1f, Current("CustomRate").Step ?? 0f, "percent step override is stored");
         Equal(0.5f.ToString("P0", System.Globalization.CultureInfo.InvariantCulture), OptionRuntime.FormatNumber(Current("CustomRate"), customPercent.Value, "0.###"), "custom percent label");
 
+        var orderedIntRange = section.BindIntRange("OrderedIntRange", 2, "Ordered int range.", 0, 4, 1, new OptionUi { Tooltip = "Range tip" });
+        Equal(2, orderedIntRange.Value, "int range option value");
+        Equal(1f, Current("OrderedIntRange").Step ?? 0f, "range overload accepts step before ui");
+        Equal("Range tip", Current("OrderedIntRange").Tooltip, "range overload keeps ui metadata after step");
+        var orderedFloatRange = section.BindFloatRange("OrderedFloatRange", 0.5f, "Ordered float range.", 0f, 1f, 0.1f, new OptionUi { Tooltip = "Float tip" });
+        Equal(0.5f, orderedFloatRange.Value, "float range option value");
+        Equal(0.1f, Current("OrderedFloatRange").Step ?? 0f, "float range step order");
+        Equal("Float tip", Current("OrderedFloatRange").Tooltip, "float range ui order");
+        var orderedDoubleRange = section.BindDoubleRange("OrderedDoubleRange", 0.5d, "Ordered double range.", 0d, 1d, 0.1d, new OptionUi { Tooltip = "Double tip" });
+        Equal(0.5d, orderedDoubleRange.Value, "double range option value");
+        Equal(0.1f, Current("OrderedDoubleRange").Step ?? 0f, "double range step order");
+        Equal("Double tip", Current("OrderedDoubleRange").Tooltip, "double range ui order");
+        var pageRange = page.BindIntRange(sectionName, "PageRange", 1, "Page int range.", 0, 3, 1, new OptionUi { Tooltip = "Page tip" });
+        Equal(1, pageRange.Value, "page direct range option value");
+        Equal(1f, Current("PageRange").Step ?? 0f, "page direct range step order");
+        Equal("Page tip", Current("PageRange").Tooltip, "page direct range ui order");
+
         bool multiplayerActive = false;
-        mode.DisplayName = "Mode Label";
-        mode.Tooltip = "Choose the operating mode.";
-        mode.Format = "0.###";
-        mode.EnabledWhen = () => !multiplayerActive;
-        mode.VisibleWhen = () => true;
-        mode.ReadOnlyWhen = () => false;
+        Func<bool> enabledPredicate = () => !multiplayerActive;
+        var fluentMode = mode.DisplayName("Mode Label")
+            .Tooltip("Choose the operating mode.")
+            .Format("0.###")
+            .EnabledWhen(enabledPredicate)
+            .VisibleWhen(() => true)
+            .ReadOnlyWhen(() => false);
+        True(ReferenceEquals(mode, fluentMode), "fluent metadata methods return the same handle");
         var configured = Current("Mode");
         Equal("Mode Label", configured.DisplayName, "entry DisplayName writes the shared descriptor");
         Equal("Choose the operating mode.", configured.Tooltip, "entry Tooltip writes the shared descriptor");
         Equal("Choose the operating mode.", OptionRuntime.ResolveTooltip(configured), "shared tooltip resolution");
         Equal("0.###", configured.Format, "entry Format writes the shared descriptor");
-        Equal("Mode Label", mode.DisplayName, "entry DisplayName reads the shared descriptor");
-        Equal("Choose the operating mode.", mode.Tooltip, "entry Tooltip reads the shared descriptor");
-        Equal("0.###", mode.Format, "entry Format reads the shared descriptor");
-        True(ReferenceEquals(mode.EnabledWhen, configured.EnabledWhen), "entry exposes the stored EnabledWhen predicate");
+        True(ReferenceEquals(enabledPredicate, configured.EnabledWhen), "entry EnabledWhen stores the predicate");
 
         True(OptionRuntime.IsEnabled(configured), "option stays enabled outside multiplayer");
         True(OptionRuntime.IsVisible(configured), "option stays visible by default");
@@ -86,25 +107,35 @@ internal static partial class Program
         multiplayerActive = false;
         True(OptionRuntime.IsEditable(configured), "leaving multiplayer re-enables the option");
 
-        mode.VisibleWhen = () => false;
+        mode.VisibleWhen(() => false);
         False(OptionRuntime.IsVisible(Current("Mode")), "VisibleWhen false hides the option");
-        mode.VisibleWhen = () => true;
+        mode.VisibleWhen(() => true);
         True(OptionRuntime.IsVisible(Current("Mode")), "VisibleWhen true shows the option");
-        mode.ReadOnlyWhen = () => true;
+        mode.ReadOnlyWhen(() => true);
         True(OptionRuntime.IsReadOnly(Current("Mode")), "ReadOnlyWhen true marks the option read-only");
         False(OptionRuntime.IsEditable(Current("Mode")), "read-only option blocks editing while staying enabled");
         True(OptionRuntime.IsEnabled(Current("Mode")), "read-only option remains enabled for display");
-        mode.ReadOnlyWhen = () => false;
+        mode.ReadOnlyWhen(() => false);
         True(OptionRuntime.IsEditable(Current("Mode")), "clearing ReadOnlyWhen restores editing");
 
-        mode.EnabledWhen = () => throw new InvalidOperationException("enabled predicate failure");
+        mode.EnabledWhen(() => throw new InvalidOperationException("enabled predicate failure"));
         True(OptionRuntime.IsEnabled(Current("Mode")), "throwing EnabledWhen falls back to enabled");
-        mode.VisibleWhen = () => throw new InvalidOperationException("visible predicate failure");
+        mode.VisibleWhen(() => throw new InvalidOperationException("visible predicate failure"));
         True(OptionRuntime.IsVisible(Current("Mode")), "throwing VisibleWhen falls back to visible");
-        mode.ReadOnlyWhen = () => throw new InvalidOperationException("readonly predicate failure");
+        mode.ReadOnlyWhen(() => throw new InvalidOperationException("readonly predicate failure"));
         False(OptionRuntime.IsReadOnly(Current("Mode")), "throwing ReadOnlyWhen falls back to editable");
 
-        section.ForSettingsPage().Bool("UiMeta", true, "Bool option with metadata.", new OptionUi(DisplayName: "Ui Label")
+        mode.Order(42).CanReset(true).ShowInSettings("Mode Shown", order: 7, canReset: false);
+        var shown = Current("Mode");
+        True(shown.ShowInSettings, "fluent ShowInSettings opts the option into the vanilla settings page");
+        Equal("Mode Shown", shown.DisplayName, "fluent ShowInSettings updates the display name");
+        Equal(7, shown.Order, "fluent ShowInSettings updates order");
+        False(shown.CanReset, "fluent ShowInSettings updates reset metadata");
+        mode.HideFromSettings();
+        False(Current("Mode").ShowInSettings, "fluent HideFromSettings opts the option out");
+
+        var uiSection = section.ShowInSettings();
+        var uiEntry = uiSection.BindBool("UiMeta", true, "Bool option with metadata.", new OptionUi(DisplayName: "Ui Label")
         {
             Tooltip = "Ui tooltip",
             Format = "P0",
@@ -113,7 +144,9 @@ internal static partial class Program
             VisibleWhen = () => false,
             ReadOnlyWhen = () => true
         });
+        True(uiEntry.Value, "section ShowInSettings registers the option without changing its value");
         var uiDescriptor = Current("UiMeta");
+        True(uiDescriptor.ShowInSettings, "section ShowInSettings opts options into the vanilla settings page");
         Equal("Ui Label", uiDescriptor.DisplayName, "OptionUi display name reaches the descriptor");
         Equal("Ui tooltip", OptionRuntime.ResolveTooltip(uiDescriptor), "OptionUi tooltip reaches the descriptor");
         Equal("P0", uiDescriptor.Format, "OptionUi format reaches the descriptor");
@@ -121,10 +154,12 @@ internal static partial class Program
         False(OptionRuntime.IsEnabled(uiDescriptor), "OptionUi EnabledWhen reaches the shared evaluation");
         False(OptionRuntime.IsVisible(uiDescriptor), "OptionUi VisibleWhen reaches the shared evaluation");
         True(OptionRuntime.IsReadOnly(uiDescriptor), "OptionUi ReadOnlyWhen reaches the shared evaluation");
+        section.BindString("UiOptIn", "value", "Opt-in option.", new OptionUi { ShowInSettings = true });
+        True(Current("UiOptIn").ShowInSettings, "OptionUi.ShowInSettings opts an option into the vanilla settings page");
 
-        mode.EnabledWhen = () => !multiplayerActive;
-        mode.VisibleWhen = () => true;
-        mode.ReadOnlyWhen = () => false;
+        mode.EnabledWhen(() => !multiplayerActive);
+        mode.VisibleWhen(() => true);
+        mode.ReadOnlyWhen(() => false);
         var hot = Current("Mode");
         long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 1000; i++)
@@ -133,7 +168,7 @@ internal static partial class Program
             OptionRuntime.IsVisible(hot);
             OptionRuntime.ResolveChoiceLabel(hot, "auto");
             OptionRuntime.FindChoiceIndex(hot, "auto");
-            Options.TryGetOption(mod, sectionName, "Mode", out _);
+            Options.TryGetOption(modGuid, sectionName, "Mode", out _);
         }
 
         Equal(0L, GC.GetAllocatedBytesForCurrentThread() - allocatedBefore, "shared metadata evaluation allocates nothing on the steady path");

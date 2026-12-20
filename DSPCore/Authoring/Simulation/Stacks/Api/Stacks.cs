@@ -13,8 +13,8 @@ public static class Stacks
     /// 注册一个堆叠修饰器，在下一次刷新时生效。
     /// Registers a stack modifier that takes effect on the next refresh.
     /// </summary>
+    /// <param name="mod">已绑定的模组。Bound mod.</param>
     /// <param name="id">模组内唯一 ID。Mod-unique ID.</param>
-    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
     /// <param name="scope">生效容器范围。Effective container scope.</param>
     /// <param name="kind">计算方式。Calculation kind.</param>
     /// <param name="value">计算数值。Numeric value.</param>
@@ -22,9 +22,9 @@ public static class Stacks
     /// <param name="itemType">可选物品类型限定。Optional item type restriction.</param>
     /// <param name="predicate">可选物品自定义条件。Optional custom item condition.</param>
     /// <param name="isEnabled">可选启用条件，刷新时求值。Optional enabled condition evaluated on refresh.</param>
-    public static void Register(
+    public static void StackModifier(
+        this ModContext mod,
         string id,
-        string ownerModGuid,
         StackScope scope,
         StackModifierKind kind,
         double value,
@@ -33,7 +33,7 @@ public static class Stacks
         Func<ItemProto, bool>? predicate = null,
         Func<bool>? isEnabled = null)
     {
-        DspCore.Stacks.Register(id, ownerModGuid, scope, kind, value, itemId, itemType, predicate, isEnabled);
+        DspCore.Stacks.Register(id, mod?.Guid ?? throw new ArgumentNullException(nameof(mod)), scope, kind, value, itemId, itemType, predicate, isEnabled);
     }
 
     /// <summary>

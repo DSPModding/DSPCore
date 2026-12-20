@@ -6,7 +6,7 @@ namespace DSPCore;
 /// 描述一个参与建筑复制粘贴和蓝图恢复的参数适配器。
 /// Describes a parameter adapter participating in building copy-paste and blueprint restore.
 /// </summary>
-public sealed class BuildingParameterDescriptor
+internal sealed class BuildingParameterDescriptor
 {
     /// <summary>在参数副本上逐个转换原型引用，导出时只收集身份。Maps references on a payload copy and collects identities during export.</summary>
     public Action<int[], Func<ProtoKind, int, int>>? RemapIds { get; init; }
@@ -21,7 +21,7 @@ public sealed class BuildingParameterDescriptor
     /// <param name="paste">把参数粘贴到实体。Pastes parameters to an entity.</param>
     /// <param name="canPaste">可选粘贴检查。Optional paste check.</param>
     /// <param name="applyPrebuild">可选预建筑落地回调。Optional prebuild apply callback.</param>
-    public BuildingParameterDescriptor(
+    internal BuildingParameterDescriptor(
         string blockId,
         string ownerModGuid,
         Func<PlanetFactory, int, BuildingParameterBlock?> copy,

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 
 namespace DSPCore;
 
@@ -185,21 +184,6 @@ public sealed class AudioBank
     /// Advances fades and pending vanilla BGM restore each frame; call it every frame while playing.
     /// </summary>
     public void Update() => runtime.Update();
-}
-
-public static partial class ModResources
-{
-    /// <summary>
-    /// 使用调用程序集创建嵌入音频包。
-    /// Creates an embedded audio bank using the calling assembly.
-    /// </summary>
-    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
-    /// <param name="embeddedResourceName">嵌入 AssetBundle 的 manifest 资源名。Manifest resource name of the embedded AssetBundle.</param>
-    /// <param name="trackNames">包内 AudioClip 名称，顺序决定曲目索引。AudioClip names inside the bundle; their order defines track indices.</param>
-    /// <returns>音频包播放器。Audio bank player.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    public static AudioBank AudioBank(string ownerModGuid, string embeddedResourceName, params string[] trackNames) =>
-        Pack(ownerModGuid, assembly: Assembly.GetCallingAssembly()).AudioBank(embeddedResourceName, trackNames);
 }
 
 public sealed partial class ModResourcePack

@@ -22,7 +22,7 @@ internal static partial class Program
         try
         {
             AssetBundle.RegisterTestAssets(file, new() { ["assets/models/tower.prefab"] = new GameObject("tower") });
-            ModResources.MountAssetBundle("models.b", file, "Assets/test/pipeline/", "assets/models/");
+            ModResources.Pack("models.b").MountAssetBundle(file, "Assets/test/pipeline/", "assets/models/");
             int configured = 0;
             a.RecolorModel("tower", 100, new Color32(12, 34, 56, 255));
             b.ImportModel("tower", "Assets/test/pipeline/tower", configurePrefab: prefab =>

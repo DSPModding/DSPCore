@@ -25,6 +25,7 @@ for asset in $(grep -oE '(js/[a-z-]+\.js|styles\.css)' "$repo_root/tools/DSPCore
 done
 
 grep -qx "plugins/DSPCore/DSPCore.dll" <<<"$core_listing"
+grep -Fxq "plugins/DSPCore/DSPCore.xml" <<<"$core_listing"
 grep -qx "plugins/DSPCore/bridges/DSPCore.NebulaAdapter.bridge" <<<"$core_listing"
 grep -qx "patchers/DSPCore.Preloader.dll" <<<"$core_listing"
 

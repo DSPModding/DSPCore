@@ -5,7 +5,7 @@
 ## 复制和改色
 
 ```csharp
-mod.CloneModel("tower-copy", 230);
+mod.CloneModel("tower-copy", sourceModelIndex: 230);
 mod.RecolorModel("blue-tower", 230, new Color32(60, 130, 210, 255));
 ```
 
@@ -16,7 +16,7 @@ mod.RecolorModel("blue-tower", 230, new Color32(60, 130, 210, 255));
 ## 从资源包导入
 
 ```csharp
-pack.MountAssetBundle("models.bundle", "Assets/example/models/", "assets/models/");
+mod.Resources.MountAssetBundle("models.bundle", "Assets/example/models/", "assets/models/");
 mod.ImportModel("machine", "Assets/example/models/machine", materials);
 ```
 
@@ -26,14 +26,15 @@ mod.ImportModel("machine", "Assets/example/models/machine", materials);
 
 ```csharp
 mod.Data(data => {
-    var model = data.ImportModel("press", "Assets/example/models/press");
+    var model = data.ImportModel("press", "Assets/example/models/press")
+        .OverridePrefabMaterials(new PrefabMaterialOverride(0, material));
     item.ModelIndex = model.ID;
 });
 ```
 
-`Data`、`DataUpdates` 和 `DataFinalFixes` 内直接使用 `data.CloneModel`、`data.RecolorModel`、`data.ImportModel`，立即取得带编号的 `ModelProto`。预制体配置在最终缓存重建时执行一次。不要在同一阶段复制尚未预加载的导入模型。使用 `data.FindModel("press")` 或 `data.TryResolveModelId` 查询，跨模组用 `other.mod:press`。每个模组只声明一次同一模型键，重复声明、阶段关闭或 `PostLoad` 注册会失败。旧版固定编号克隆仍可替换指定目标，新增模型请使用稳定键入口。
+`Data`、`DataUpdates` 和 `DataFinalFixes` 内直接使用 `data.CloneModel`、`data.RecolorModel`、`data.ImportModel`，立即取得带编号的 `ModelProto`。预制体配置在最终缓存重建时执行一次。不要在同一阶段复制尚未预加载的导入模型。使用 `data.FindModel("press")` 或 `data.TryResolveModelId` 查询，跨模组用 `other.mod:press`。每个模组只声明一次同一模型键，重复声明、阶段关闭或 `PostLoad` 注册会失败。
 
-`data.AddBuildingModel(item, "tower", prefabPath, descFields)` 直接绑定建筑和游戏可加载的预制体，也可传固定编号。它保留显式物品分类，仅将 `Unknown` 补为 `Production`。`data.RegisterModel` 和 `data.RegisterSignal` 接受原型与 `ProtoStableId`。
+`data.AddBuildingModel(item, "tower", prefabPath, descFields)` 直接绑定建筑和游戏可加载的预制体。它保留显式物品分类，仅将 `Unknown` 补为 `Production`。`data.RegisterModel` 和 `data.RegisterSignal` 接受原型与 `ProtoStableId`。
 
 ## 单独替换材质
 

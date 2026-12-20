@@ -95,8 +95,8 @@ internal static partial class Program
         var events = new List<string>();
         void Request(int id) => events.Add("request" + id);
         void Finished(int id) => events.Add("done" + id);
-        Multiplayer.OnPlanetLoadRequest(Request);
-        Multiplayer.OnPlanetLoadFinished(Finished);
+        var requestSubscription = Multiplayer.OnPlanetLoadRequest(Request);
+        var finishedSubscription = Multiplayer.OnPlanetLoadFinished(Finished);
         try
         {
             Multiplayer.RegisterPlanetData("a", "mod", _ => [], (id, bytes) => events.Add($"{id}/{bytes[0]}"), true);
@@ -114,7 +114,8 @@ internal static partial class Program
             Multiplayer.NotifyPlanetLoadFinished(11);
             Multiplayer.ImportPlanetData("a", 11, [5]);
             SequenceEqual(new[] { "request11", "request12", "legacy", "11/3", "b11/4", "done11", "done11", "11/5" }, events, "latest retry applied once before finished");
-            True(Multiplayer.OffPlanetLoadRequest(Request) && Multiplayer.OffPlanetLoadFinished(Finished), "unsubscribe");
+            requestSubscription.Dispose();
+            finishedSubscription.Dispose();
             GameMain.data = new GameData { galaxy = new GalaxyData() };
             GameMain.localPlanet = new PlanetData { id = 12, factory = new PlanetFactory() };
             int count = events.Count;
@@ -140,8 +141,8 @@ internal static partial class Program
         }
         finally
         {
-            Multiplayer.OffPlanetLoadRequest(Request);
-            Multiplayer.OffPlanetLoadFinished(Finished);
+            requestSubscription.Dispose();
+            finishedSubscription.Dispose();
             Multiplayer.UnregisterTransport(adapter);
             NebulaModAPI.MultiplayerSession = null!;
         }

@@ -64,10 +64,10 @@ internal static class TabContextBoundaryTests
         Throws<ArgumentException>(() => ModContext.QualifySimulationKey("mod.a", "bad::key"), "empty segment rejected");
         Throws<ArgumentException>(() => ModContext.QualifySimulationKey("mod.a", "mod.a:"), "prefix-only key rejected");
 
-        Throws<ArgumentNullException>(() => context.RegisterMegaStructure((MegaStructureDescriptor)null!), "null structure descriptor rejected");
+        Throws<ArgumentNullException>(() => MegaStructureExtensions.CreateMegaStructure(null!, "key", "name"), "missing owner rejected");
         Throws<ArgumentNullException>(() => context.RegisterVirtualStatSource((VirtualStatSourceDescriptor)null!), "null virtual source descriptor rejected");
-        Throws<ArgumentException>(() => context.RegisterMegaStructure(" ", "name"), "blank structure key rejected");
-        Throws<ArgumentException>(() => context.RegisterMegaStructure("key", " "), "blank structure display name rejected");
+        Throws<ArgumentException>(() => context.CreateMegaStructure(" ", "name"), "blank structure key rejected");
+        Throws<ArgumentException>(() => context.CreateMegaStructure("key", " "), "blank structure display name rejected");
         Throws<ArgumentNullException>(() => context.RegisterLogisticsShipModifier("id", null!), "null ship modifier rejected");
         Throws<ArgumentNullException>(() => context.RegisterSiloAmmoOverride("id", null!), "null silo resolver rejected");
         Throws<ArgumentNullException>(() => context.RegisterStarmapToggle("id", "label", null!), "null starmap callback rejected");

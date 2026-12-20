@@ -8,7 +8,7 @@ namespace DSPCore;
 /// DSPCore UI 窗口的创建、释放与 Unity 生命周期转发管理器。
 /// Manager for creating, freeing, and forwarding Unity lifecycle events to DSPCore UI windows.
 /// </summary>
-public abstract class UiWindowManager
+public static class UiWindowManager
 {
     private static readonly List<ManualBehaviour> Windows = new(4);
     // Window callbacks may create or destroy windows during iteration.
@@ -24,7 +24,7 @@ public abstract class UiWindowManager
     /// 初始化 DSPCore UI 控件和窗口模板对象。
     /// Initializes DSPCore UI control and window template objects.
     /// </summary>
-    public static void InitBaseObjects()
+    internal static void InitBaseObjects()
     {
         UiWindow.InitBaseObject();
         UiCheckButton.InitBaseObject();
@@ -41,7 +41,7 @@ public abstract class UiWindowManager
     /// </summary>
     public static T CreateWindow<T>(string name, string title = "") where T : UiWindow
     {
-        var win = UiWindow.Create<T>(name, title);
+        var win = UiWindow.InstantiateWindow<T>(name, title);
         if (win)
         {
             Windows.Add(win);

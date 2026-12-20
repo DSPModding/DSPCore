@@ -1,13 +1,11 @@
 # Tech Registration
 
-Use the extensions on an existing `TechProto` to choose its page, control node visibility and register it. To create a tech from a stable key, use the [CreateTech builder](../Builders/README-EN.md).
+Configure an existing `TechProto` with object extensions, then call `mod.RegisterTech` or `data.RegisterTech`. For new techs, use the [CreateTech builder](../Builders/README-EN.md).
 
 ## What This Module Provides
 
-- When code already has a `TechProto`, it can register directly from the object instead of going back through the large ProtoRegistration aggregate entry.
+- Use `mod.RegisterTech(proto, ProtoStableId.Of("key"))` for stable allocation or `data.RegisterTech(proto)` in the current phase. Both return the same object.
 - Common tech fields have chainable entries: `SetIconTag(...)`, `SetHidden(...)`, `SetPreTechsImplicit(...)`, `AddPreTechsImplicit(...)`, `GrantItems(...)`, and `SetPropertyOverrideItems(...)`.
-- `Techs.Register(TechProto, ...)` registers the tech and returns the same object, so it can be chained with nearby authoring code.
-- `Techs.Register(object, ...)` remains as the low-level entry for compatibility or batch registration.
 
 ## Capability: Object-Centric Registration
 
@@ -51,9 +49,11 @@ The active page checks visibility every frame. Keep the callback cheap and avoid
 - `tech.PrerequisiteWhen(history => ...)`: return `false` to mark the requirement as unmet for the node’s research and metadata purchase buttons. Custom techs do not show the vanilla metadata production panel. This check affects the node UI only.
 - `tech.OnNodeRefresh(node => ...)` and `Techs.OnNodeRefresh(node => ...)`: lazily hooks `UITechNode.UpdateInfoDynamic`, `UITechTree.OnPageChanged`, and `UITechTree.OnTechUnlocked` so mods can decorate tech tree nodes without writing Harmony patches.
 
+`Techs.OnNodeRefresh`, `Techs.OnNodeUpdate` and `Techs.OnUnlocked` return `IDisposable`. Keep each handle and call `Dispose()` on unload. Each handle removes one registration, even when the same callback is registered twice. Dispatch uses a snapshot, so changes take effect on the next notification. The builder’s `.OnNodeRefresh` follows the lifetime of its tech.
+
 ## Custom tech unlock effects
 
-`Techs.OnUnlockEffect(effectKey, ownerModGuid, callback)` registers a post-`GameHistoryData.UnlockTechFunction` callback for a custom effect key of at least 100, receiving the game history, the `UnlockValues` number, and the tech level. `Techs.SetUnlockEffectText(effectKey, ownerModGuid, text)` registers the tech panel text for the same key: after `TechProto.UnlockFunctionText` runs, vanilla text stays in front and custom lines append in `UnlockFunctions` order, or become the whole result when vanilla text is empty.
+`mod.OnTechUnlockEffect(effectKey, callback)` registers a post-`GameHistoryData.UnlockTechFunction` callback for a custom effect key of at least 100, receiving the game history, the `UnlockValues` number, and the tech level. `mod.SetTechUnlockEffectText(effectKey, text)` registers the tech panel text for the same key: after `TechProto.UnlockFunctionText` runs, vanilla text stays in front and custom lines append in `UnlockFunctions` order, or become the whole result when vanilla text is empty.
 
 When another mod already owns the effect key, the first registration stays and the later call returns `false` with a `tech.unlockEffect.conflict` diagnostic; the same mod re-registering replaces its own callback or text. A throwing callback or text provider is reported and that unlock step or line is skipped. Neither patch installs until a mod registers something, and callbacks and providers run only from those entry points rather than on a per-frame path.
 

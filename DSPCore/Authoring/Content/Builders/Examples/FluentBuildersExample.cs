@@ -15,12 +15,12 @@ public sealed class QuantumPlugin : BaseUnityPlugin
 
         var settings = mod.OptionsSection("Quantum", "Quantum Machines");
         speedMultiplier = settings.BindIntRange("SpeedMultiplier", 4, "Assembler speed multiplier", 1, 10);
-        speedMultiplier.Changed += value => Logger.LogInfo($"Quantum speed updated to {value}x");
+        speedMultiplier.OnChanged(value => Logger.LogInfo($"Quantum speed updated to {value}x"));
 
         string Name(string key, string zh, string en)
         {
-            mod.Text(key, "zhCN", zh);
-            mod.Text(key, "enUS", en);
+            mod.Resources.Text(key, "zhCN", zh);
+            mod.Resources.Text(key, "enUS", en);
             return key;
         }
 
@@ -32,11 +32,11 @@ public sealed class QuantumPlugin : BaseUnityPlugin
             data.CreateItem("quantum-chip", nameKey: chip)
                 .StackSize(200)
                 .Grid(tab, row: 1, index: 1)
-                .Icon("chip.png");
+                .IconTag("chip").Icon("chip.png");
 
             data.CloneBuilding("quantum-assembler", sourceItemId: 2305, nameKey: Name("quantum.assembler", "量子制造台", "Quantum Assembler"))
                 .Grid(tab, row: 1, index: 2)
-                .BuildBar(category: 3, row: 2, index: 1)
+                .BuildBar(category: 3)
                 .Icon("assembler.png")
                 .ConfigurePrefab(prefab => prefab.assemblerSpeed = 10000 * speedMultiplier!.Value);
 
@@ -48,14 +48,15 @@ public sealed class QuantumPlugin : BaseUnityPlugin
 
             data.CreateTech("quantum-tech", nameKey: Name("quantum.tech", "量子工程", "Quantum Engineering"), hashNeeded: 7200)
                 .AsTechnology()
-                .LabTech().CostItem(6005, 10)
+                .LabTech().Matrix(6005, 10)
+                .GrantItems(new[] { 1305 }, new[] { 1 })
                 .PreTech(1303)
                 .VisibleWhen(history => history.TechUnlocked(1303))
                 .Position(40f, -15f);
 
             data.CreateTech("quantum-upgrade", Name("quantum.upgrade", "量子强化", "Quantum Upgrade"))
                 .AsUpgrade().Published()
-                .ItemUnlock().CostItem("quantum-chip", 5)
+                .ItemUnlock().Matrix("quantum-chip", 5)
                 .PreTechImplicit("quantum-tech").RequirePreTechsMax()
                 .Hidden().PreItem("quantum-chip")
                 .Position(40f, -15f);

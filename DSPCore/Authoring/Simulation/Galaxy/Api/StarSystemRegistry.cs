@@ -7,7 +7,7 @@ namespace DSPCore;
 /// 管理恒星级系统描述。
 /// Manages star-level system descriptors.
 /// </summary>
-public sealed class StarSystemRegistry
+internal sealed class StarSystemRegistry
 {
     private readonly Dictionary<string, StarSystemDescriptor> descriptors = new(StringComparer.Ordinal);
     private volatile IReadOnlyCollection<StarSystemDescriptor> snapshot = Array.Empty<StarSystemDescriptor>();

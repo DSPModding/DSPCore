@@ -11,12 +11,12 @@ mod.SetVanillaAchievementsEnabled(false, "沙盒模式允许免费建造");
 
 `false` 同时禁用两端。未取得的原版成就图标变暗，说明区显示禁用原因及来源 GUID。原因留空时显示默认提示。已取得的成就、已有进度及平台已获记录的拉取保留。DSPCore 继续屏蔽原版异常检查并清理导入的异常记录。
 
-同一模组重复声明会更新原因。`mod.SetVanillaAchievementsEnabled(true)` 只撤销自己的限制，最后一方撤销后恢复。`DspCore.Achievements.VanillaAchievementBlockReason` 按 GUID 排列当前限制，启用时为空字符串。
+同一模组重复声明会更新原因。`mod.SetVanillaAchievementsEnabled(true)` 只撤销自己的限制，最后一方撤销后恢复。
 
 DSPCore 以挂接后 `LDB.achievements` 首次返回的非空原型表确定原版 ID 和平台标识。此后加入的独立 ID 和独立平台标识不受影响。提前插入该表或复用原版标识的成就可能被视为原版。模组自行维护的成就系统独立运行。
 
 ## 竞争性上传
 
-`mod.BlockCompetitiveUpload()` 单独阻止银河系和 Steam 排行榜上传。传入 `false` 仅撤销自身请求。`Achievements.ShouldBlockCompetitiveUpload()` 查询汇总结果。旧 `Declare` 的 `disableAchievements`、`ShouldDisableAchievements()` 和 `GetDeclarations()` 仍只涉及竞争性上传。
+`mod.BlockCompetitiveUpload()` 单独阻止银河系和 Steam 排行榜上传。传入 `false` 仅撤销自身请求。`Achievements.ShouldBlockCompetitiveUpload()` 查询汇总结果。`Achievements.GetDeclarations()` 提供每个模组的 `ModGuid` 和最近一次声明的 `BlockCompetitiveUpload` 值。
 
 参见[场景说明](Examples/AchievementPolicy.md)和[代码](Examples/AchievementPolicyExample.cs)。

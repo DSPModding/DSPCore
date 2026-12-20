@@ -82,6 +82,8 @@ internal sealed class VirtualStatsRuntime : IOptionalSaveHandler
 
     internal static readonly List<VirtualStatSourceDescriptor> Sources = new();
     private static readonly HashSet<string> keys = new(StringComparer.Ordinal);
+    // Keep local lookups allocation-free and separate owners even when their GUIDs share a colon-delimited prefix.
+    private static readonly Dictionary<(string Owner, string LocalKey), string> scopedKeys = new();
     private static readonly Dictionary<string, byte[]> pendingImport = new(StringComparer.Ordinal);
     private static ProtoIdRemapTable? pendingRemap;
     internal static readonly Dictionary<string, Entry> ByKey = new(StringComparer.Ordinal);
@@ -95,14 +97,28 @@ internal sealed class VirtualStatsRuntime : IOptionalSaveHandler
     public bool HasData => Active.Count != 0;
 
     // Dynamic sources can first appear after the postload handler list has already been captured.
-    internal static void Initialize() => Saves.Register("DSPCore.VirtualStats", new VirtualStatsRuntime());
+    internal static void Initialize() => DspCore.Saves.Register("DSPCore.VirtualStats", new VirtualStatsRuntime());
 
     internal static bool IsRegistered(string key) => !string.IsNullOrEmpty(key) && keys.Contains(key);
+
+    private static (string Owner, string LocalKey) Scope(VirtualStatSourceDescriptor source) =>
+        (source.OwnerModGuid, source.SourceKey.Substring(source.OwnerModGuid.Length + 1));
+
+    internal static string ResolveSourceKey(string owner, string key)
+    {
+        if (string.IsNullOrWhiteSpace(key)) return string.Empty;
+        key = key.Trim();
+        if (key.Length > owner.Length && key[owner.Length] == ':' && key.StartsWith(owner, StringComparison.Ordinal))
+            key = key.Substring(owner.Length + 1);
+        return scopedKeys.TryGetValue((owner, key), out var qualified) ? qualified : string.Empty;
+    }
 
     internal static bool Unregister(string key)
     {
         if (string.IsNullOrEmpty(key) || !keys.Remove(key)) return false;
-        Sources.RemoveAt(Sources.FindIndex(source => source.SourceKey == key));
+        int index = Sources.FindIndex(source => source.SourceKey == key);
+        scopedKeys.Remove(Scope(Sources[index]));
+        Sources.RemoveAt(index);
         ForgetPending(key);
         if (ByKey.TryGetValue(key, out var entry))
         {
@@ -127,13 +143,16 @@ internal sealed class VirtualStatsRuntime : IOptionalSaveHandler
         if (source.StarIndex < 0 || string.IsNullOrWhiteSpace(source.OwnerModGuid) || string.IsNullOrWhiteSpace(source.SourceKey)
             || !source.SourceKey.StartsWith(source.OwnerModGuid + ":", StringComparison.Ordinal) || source.SourceKey.EndsWith(":", StringComparison.Ordinal)
             || !keys.Add(source.SourceKey)) throw new ArgumentException("Invalid or duplicate virtual source key or star index.", nameof(source));
+        var scope = Scope(source);
         try
         {
+            scopedKeys.Add(scope, source.SourceKey);
             if (Owner != null) Append(Owner, source);
             Sources.Add(source);
         }
         catch
         {
+            scopedKeys.Remove(scope);
             keys.Remove(source.SourceKey);
             throw;
         }

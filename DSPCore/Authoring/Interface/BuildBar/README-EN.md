@@ -8,6 +8,8 @@ Use your bound `mod` and an existing item before loading finishes. DSPCore finds
 mod.AddToBuildBar(category: 3, item: itemProto);
 ```
 
+For a new item, call `.BuildBar(3)` on its `ItemProtoBuilder` before `.Build()`. Both paths use the same category placement rules. Use `BuildBarSlot.Category` when inspecting a placed item.
+
 A null item, a category outside 1–9 or a late declaration returns `false`. A `true` result accepts the declaration. IDs may be assigned later. At placement time DSPCore skips IDs outside 1–11999 or absent from LDB and logs a warning.
 
 - Placement runs once after load callbacks finish and the vanilla table is ready. Within each category and mod, DSPCore sorts by final item ID and splits every ten items into a group, keeping the remainder together. Each ID appears once per category. Vanilla and explicit placements take priority. For duplicate declarations across mods, the first GUID in ordinal order wins.
@@ -18,11 +20,11 @@ An item can appear in multiple categories. Each slot works independently. The na
 
 ## Inventory display
 
-Inventory mods can call `mod.RegisterInventoryDisplay(count, owns)`. Extended rows show the total count and allow owned items, as does the item picker. Queries must be read-only. Consumption stays with the mod. The same owner may update callbacks. A second owner gets `false`.
+Inventory mods can call `mod.RegisterInventoryDisplay(getItemCount, hasAnyItem)`. Omitting `hasAnyItem` uses `getItemCount(id) > 0`. Extended rows show the total count and allow owned items, as does the item picker. Queries must be read-only. Consumption stays with the mod. The same owner may update callbacks. A second owner gets `false`.
 
 Each provider returns a complete total. DSPCore accepts one provider at a time to avoid double counting the backpack. Registration survives save changes. Call `mod.UnregisterInventoryDisplay()` on unload. It returns `true` on removal.
 
-If `owns` throws, the item is treated as unowned. If `count` throws, the build bar uses the vanilla backpack count. Each callback logs at most one warning per registration. Queries continue so transient failures can recover.
+If `hasAnyItem` throws, the item is treated as unowned. If `getItemCount` throws, the build bar uses the vanilla backpack count. Each callback logs at most one warning per registration. Queries continue so transient failures can recover.
 
 ## Fixed slots
 
@@ -48,7 +50,7 @@ itemProto.SetBuildBar(category: 3, row: 2, index: 5);
 If you only have an item id, use the short entry point:
 
 ```csharp
-BuildBar.BindQuickBar(category: 3, row: 2, index: 5, itemId: 9554);
+mod.BindQuickBarWithResult(category: 3, row: 2, index: 5, itemId: 9554);
 ```
 
 `category`, `row`, and `index` all start from 1. `row = 1` is the vanilla build bar row; `row > 1` is a DSPCore extended row.
@@ -57,7 +59,7 @@ Supported range:
 - Vanilla row 1: `category` 1-15 and `index` 1-12, including the defense bar.
 - DSPCore extended rows: `row` 2-64, `category` 1-9, and `index` 1-12, including extended rows for the defense bar.
 
-When any argument is below 1, outside the ranges above, or `itemId` is less than or equal to 0, binding and player override calls return `Invalid` / `false` without writing the registry or triggering deferred resolvers.
+Invalid slots or nonpositive default item IDs return `Invalid` / `false` before registration or deferred resolution. Player overrides accept zero to clear a slot and reject negative IDs.
 
 The background grows upward to fit the current category. Press `Tab` to cycle through rows with shortcut slots. Only the selected row shows and responds to `F1`–`F10`. Changing categories or closing the menu returns to the first row. Mouse clicks work on every row.
 
@@ -81,7 +83,7 @@ itemProto.SetBuildBarWithResult(
     conflictPolicy: BuildBarConflictPolicy.ReplaceExisting);
 ```
 
-`BuildBarBindStatus.Applied` means an empty slot was written; `AlreadyBound` means the slot already contains the same item; `Occupied` means another author default exists and was kept; `Replaced` means the explicit policy replaced it; `Invalid` means invalid arguments. The old bool entry only reports whether the requested item became the current author default.
+`BuildBarBindStatus.Applied` means an empty slot was written; `AlreadyBound` means the slot already contains the same item; `Occupied` means another author default exists and was kept; `Replaced` means the explicit policy replaced it; `Invalid` means invalid arguments. The bool entry only reports whether the requested item became the current author default.
 
 ## Capability: Player Slot Overrides
 
@@ -99,13 +101,11 @@ BuildBar.ClearPlayerOverride(new BuildBarSlot(3, 2, 5));
 ```
 
 Overrides take precedence over author defaults and are saved through DSPCore's `.dspcore` sidecar. Passing `itemId = 0` explicitly empties the slot; call `ClearPlayerOverride(...)` to remove the override and return to the author default.
-`BuildBar.OpenEditor()` remains only as an obsolete source-compatibility entry and no longer opens a separate window.
 
 ## What DSPCore Does After The Call
 
 - Registration records author default slot-to-item bindings. When another author default already occupies the same slot, the default policy keeps the existing binding and returns `Occupied` instead of silently replacing it.
 - Authors that need to replace an existing default must use `BuildBarConflictPolicy.ReplaceExisting`; the result's `ExistingItemId` tells you which old item was replaced or kept.
-- If `category`, `row`, or `index` is less than 1 or outside the supported ranges above, or item id is less than or equal to 0, bindings and player overrides are rejected and return `Invalid` / `false`.
 - After `UIBuildMenu.StaticLoad`, `row = 1` bindings are written to vanilla `UIBuildMenu.protos`, and the item's `BuildIndex` is updated.
 - Category 9 vanilla row-1 slots 2/3 migrate to the active slot based on sandbox mode (slot 2 in sandbox, slot 3 outside sandbox); projection and clearing preserve the original vanilla foundation/planting item and restore it when the override is removed.
 - When the build menu opens and refreshes, `row > 1` bindings create or refresh DSPCore extended buttons.
@@ -119,11 +119,11 @@ Overrides take precedence over author defaults and are saved through DSPCore's `
 
 ## Migration Note
 
-Legacy `BuildBarTool` / `LDBTool.SetBuildBar` shims belong in the standalone `DSPModCompat` project. Mods targeting DSPCore should use `ItemProto.SetBuildBar(...)` or `BuildBar.BindQuickBar(...)` directly.
+Legacy `BuildBarTool` / `LDBTool.SetBuildBar` shims belong in the standalone `DSPModCompat` project. Start with `mod.AddToBuildBar(category, item)` or the builder’s `.BuildBar(category)`. Use `item.SetBuildBar(...)` when the layout requires a fixed slot.
 
 ## What This Block Does Not Own
 
-- It does not create `ItemProto`, recipes, icons, or localization entries; those belong to ProtoRegistration, Icons, and Resources.
+- It does not create `ItemProto`, recipes, icons, or localization entries; those belong to `mod.Data(...)`, Icons, and Resources.
 - It does not decide whether an item is unlocked; extended buttons use vanilla history unlock state and sandbox instant-item state for interactivity.
 - It does not take over RebindBuildBar's rebinding UI, hotkeys, or later config writes; DSPCore only imports existing `CustomBarBind.cfg` entries into its own player override layer. Later DSPCore player edits are written by the build-bar hotkey interaction to the `.dspcore` save.
 - `row = 1` is limited by vanilla `UIBuildMenu.protos` dimensions, supporting `category` 1-15 and `index` 1-12; extended rows support `row` 2-64, `category` 1-9, and `index` 1-12. Out-of-range slots are rejected against the same bounds at registration, player overrides, build bar projection, and save block reads.

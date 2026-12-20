@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 
 namespace DSPCore;
 
@@ -9,17 +10,16 @@ namespace DSPCore;
 /// </summary>
 internal static class MultiplayerSessionRegistry
 {
-    private static readonly List<Action<MultiplayerSessionState>> SessionChangedHandlers = new();
-    private static readonly List<Action<ushort>> PlayerJoinedHandlers = new();
-    private static readonly List<Action<ushort>> PlayerLeftHandlers = new();
-
-    internal static readonly List<Action<int>> PlanetRequested = new();
-    internal static readonly List<Action<int>> PlanetFinished = new();
+    private static readonly MultiplayerEventHandlers<MultiplayerSessionState> SessionChanged = new();
+    private static readonly MultiplayerEventHandlers<ushort> PlayerJoined = new();
+    private static readonly MultiplayerEventHandlers<ushort> PlayerLeft = new();
+    private static readonly MultiplayerEventHandlers<int> PlanetRequested = new();
+    private static readonly MultiplayerEventHandlers<int> PlanetFinished = new();
 
     private static volatile MultiplayerSessionState session = MultiplayerSessionState.Inactive;
     private static readonly MultiplayerSessionState JoiningClient = new(true, false, true, 0, Array.Empty<ushort>());
     [ThreadStatic] private static bool importingJoin;
-    public static MultiplayerSessionState Session => importingJoin && session is { IsActive: false } ? JoiningClient : session;
+    internal static MultiplayerSessionState Session => importingJoin && session is { IsActive: false } ? JoiningClient : session;
 
     internal static void ImportAsClient(Action import)
     {
@@ -28,94 +28,97 @@ internal static class MultiplayerSessionRegistry
         try { import(); }
         finally { importingJoin = false; }
     }
-    public static IMultiplayerSessionTransport? SessionTransport => MultiplayerRuntime.SessionTransport;
+    internal static IMultiplayerSessionTransport? SessionTransport => MultiplayerRuntime.SessionTransport;
 
-    public static bool IsHandlingRemoteRequest => SessionTransport?.IsHandlingRemoteRequest == true;
+    internal static bool IsHandlingRemoteRequest => SessionTransport?.IsHandlingRemoteRequest == true;
 
-    public static ushort RemoteRequestAuthor => SessionTransport?.RemoteRequestAuthor ?? 0;
+    internal static ushort RemoteRequestAuthor => SessionTransport?.RemoteRequestAuthor ?? 0;
 
-    public static void OnSessionChanged(Action<MultiplayerSessionState> handler)
-    {
-        if (handler != null)
-        {
-            lock (SessionChangedHandlers) SessionChangedHandlers.Add(handler);
-        }
-    }
+    internal static IDisposable OnSessionChanged(Action<MultiplayerSessionState> handler) => SessionChanged.Add(handler);
 
-    public static bool OffSessionChanged(Action<MultiplayerSessionState> handler)
-    {
-        lock (SessionChangedHandlers) return SessionChangedHandlers.Remove(handler);
-    }
+    internal static IDisposable OnPlayerJoined(Action<ushort> handler) => PlayerJoined.Add(handler);
 
-    public static void OnPlayerJoined(Action<ushort> handler)
-    {
-        if (handler != null)
-        {
-            lock (PlayerJoinedHandlers) PlayerJoinedHandlers.Add(handler);
-        }
-    }
+    internal static IDisposable OnPlayerLeft(Action<ushort> handler) => PlayerLeft.Add(handler);
 
-    public static bool OffPlayerJoined(Action<ushort> handler)
-    {
-        lock (PlayerJoinedHandlers) return PlayerJoinedHandlers.Remove(handler);
-    }
+    internal static IDisposable OnPlanetLoadRequest(Action<int> handler) => PlanetRequested.Add(handler);
 
-    public static void OnPlayerLeft(Action<ushort> handler)
-    {
-        if (handler != null)
-        {
-            lock (PlayerLeftHandlers) PlayerLeftHandlers.Add(handler);
-        }
-    }
+    internal static IDisposable OnPlanetLoadFinished(Action<int> handler) => PlanetFinished.Add(handler);
 
-    public static bool OffPlayerLeft(Action<ushort> handler)
-    {
-        lock (PlayerLeftHandlers) return PlayerLeftHandlers.Remove(handler);
-    }
-
-    public static void NotifySessionChanged(MultiplayerSessionState state)
+    internal static void NotifySessionChanged(MultiplayerSessionState state)
     {
         state ??= MultiplayerSessionState.Inactive;
         session = state;
         if (!state.IsActive || !state.IsClient) MultiplayerRuntime.ClearPlanetLoads();
         if (!state.IsActive) MultiplayerRuntime.ClearJoinStates();
-        Invoke(SessionChangedHandlers, state, "session");
+        SessionChanged.Invoke(state, "session");
     }
 
-    public static void NotifyPlayerJoined(ushort playerId)
-    {
-        Invoke(PlayerJoinedHandlers, playerId, $"player {playerId} joined");
-    }
+    internal static void NotifyPlayerJoined(ushort playerId) => PlayerJoined.Invoke(playerId, $"player {playerId} joined");
 
-    public static void NotifyPlayerLeft(ushort playerId)
-    {
-        Invoke(PlayerLeftHandlers, playerId, $"player {playerId} left");
-    }
+    internal static void NotifyPlayerLeft(ushort playerId) => PlayerLeft.Invoke(playerId, $"player {playerId} left");
 
-    internal static void Invoke<T>(List<Action<T>> handlers, T value, string context)
+    internal static void NotifyPlanetLoadRequest(int planetId) => PlanetRequested.Invoke(planetId, "planet load request");
+
+    internal static void NotifyPlanetLoadFinished(int planetId) => PlanetFinished.Invoke(planetId, "planet load finished");
+}
+
+internal sealed class MultiplayerEventHandlers<T>
+{
+    private readonly object gate = new();
+    private readonly List<Entry> entries = new();
+    private volatile Action<T>[] snapshot = Array.Empty<Action<T>>();
+
+    internal IDisposable Add(Action<T> handler)
     {
-        Action<T>[] snapshot;
-        lock (handlers)
+        if (handler == null) throw new ArgumentNullException(nameof(handler));
+        var entry = new Entry(this, handler);
+        lock (gate)
         {
-            if (handlers.Count == 0)
-            {
-                return;
-            }
-
-            snapshot = handlers.ToArray();
+            entries.Add(entry);
+            snapshot = entries.ConvertAll(item => item.Handler).ToArray();
         }
+        return entry;
+    }
 
-        foreach (var handler in snapshot)
+    internal void Invoke(T value, string context)
+    {
+        var handlers = snapshot;
+        for (var i = 0; i < handlers.Length; i++)
         {
-            try
-            {
-                handler(value);
-            }
+            try { handlers[i](value); }
             catch (Exception ex)
             {
                 DspCore.Errors.ReportException("DSPCore.Multiplayer", ex);
                 DspCore.Logger?.LogError($"DSPCore multiplayer {context} handler failed: {ex}");
             }
+        }
+    }
+
+    private void Remove(Entry entry)
+    {
+        lock (gate)
+        {
+            if (entries.Remove(entry))
+                snapshot = entries.ConvertAll(item => item.Handler).ToArray();
+        }
+    }
+
+    private sealed class Entry : IDisposable
+    {
+        private readonly MultiplayerEventHandlers<T> owner;
+        private int disposed;
+        internal Action<T> Handler { get; }
+
+        internal Entry(MultiplayerEventHandlers<T> owner, Action<T> handler)
+        {
+            this.owner = owner;
+            Handler = handler;
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref disposed, 1) != 0) return;
+            owner.Remove(this);
         }
     }
 }

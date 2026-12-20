@@ -250,10 +250,10 @@ public sealed class UiCardBrowser<T>
     }
 
     /// <summary>选中变化后的回调，参数为新的稳定键。Callback raised after the selection changes; receives the new stable key.</summary>
-    public Action<string?>? SelectionChanged
+    public event Action<string?>? SelectionChanged
     {
-        get => list.SelectionChanged;
-        set => list.SelectionChanged = value;
+        add => list.SelectionChanged += value;
+        remove => list.SelectionChanged -= value;
     }
 
     /// <summary>是否允许鼠标悬停时滚轮翻页。Whether the mouse wheel turns pages while hovering the list.</summary>

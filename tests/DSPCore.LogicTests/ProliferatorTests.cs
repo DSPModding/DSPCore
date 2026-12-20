@@ -14,14 +14,14 @@ internal static class ProliferatorTests
         var incTable = Cargo.incTable;
         var pristine = Cargo.incTable.ToArray();
         var enabled = true;
-        Proliferators.RegisterRange("winning-base", "mod.a", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.SetLevelBase, .25, 5, 10, priority: 10, isEnabled: () => enabled);
-        Proliferators.Register("losing-base", "mod.b", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.SetLevelBase, .2, level, priority: 9, isEnabled: () => enabled);
-        Proliferators.Register("add-a", "mod.a", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.AddBonus, .05, level, isEnabled: () => enabled);
-        Proliferators.Register("add-b", "mod.b", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.AddBonus, .1, level, isEnabled: () => enabled);
-        Proliferators.Register("scale-a", "mod.a", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.Multiply, 1.25, level, isEnabled: () => enabled);
-        Proliferators.Register("scale-b", "mod.b", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.Multiply, 1.1, level, isEnabled: () => enabled);
-        Proliferators.RegisterRange("speed", "mod.a", ProliferatorMetric.SpeedUp, ProliferatorModifierKind.AddBonus, .1, 0, 5, isEnabled: () => enabled);
-        Proliferators.Register("power", "mod.a", ProliferatorMetric.PowerUsage, ProliferatorModifierKind.SetLevelBase, .875, level, isEnabled: () => enabled);
+        DspCore.Proliferators.RegisterRange("winning-base", "mod.a", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.SetLevelBase, .25, 5, 10, priority: 10, isEnabled: () => enabled);
+        DspCore.Proliferators.Register("losing-base", "mod.b", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.SetLevelBase, .2, level, priority: 9, isEnabled: () => enabled);
+        DspCore.Proliferators.Register("add-a", "mod.a", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.AddBonus, .05, level, isEnabled: () => enabled);
+        DspCore.Proliferators.Register("add-b", "mod.b", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.AddBonus, .1, level, isEnabled: () => enabled);
+        DspCore.Proliferators.Register("scale-a", "mod.a", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.Multiply, 1.25, level, isEnabled: () => enabled);
+        DspCore.Proliferators.Register("scale-b", "mod.b", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.Multiply, 1.1, level, isEnabled: () => enabled);
+        DspCore.Proliferators.RegisterRange("speed", "mod.a", ProliferatorMetric.SpeedUp, ProliferatorModifierKind.AddBonus, .1, 0, 5, isEnabled: () => enabled);
+        DspCore.Proliferators.Register("power", "mod.a", ProliferatorMetric.PowerUsage, ProliferatorModifierKind.SetLevelBase, .875, level, isEnabled: () => enabled);
         Proliferators.Refresh();
 
         Equal(true, ReferenceEquals(incTable, Cargo.incTable));
@@ -56,16 +56,16 @@ internal static class ProliferatorTests
         Equal(false, DspCore.Proliferators.Describe().Any(line => line.Contains("overrides")));
         Equal(false, Diagnostics.GetIssues().Any(issue => issue.Code == "proliferator.active"));
 
-        Proliferators.Register("huge", "mod.a", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.SetLevelBase, double.MaxValue, 10);
+        DspCore.Proliferators.Register("huge", "mod.a", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.SetLevelBase, double.MaxValue, 10);
         try
         {
-            Proliferators.Register("negative", "mod.a", ProliferatorMetric.PowerUsage, ProliferatorModifierKind.SetLevelBase, -5, 10);
+            DspCore.Proliferators.Register("negative", "mod.a", ProliferatorMetric.PowerUsage, ProliferatorModifierKind.SetLevelBase, -5, 10);
             throw new InvalidOperationException("Negative level base was accepted.");
         }
         catch (ArgumentOutOfRangeException) { }
-        Proliferators.Register("zero", "mod.a", ProliferatorMetric.PowerUsage, ProliferatorModifierKind.SetLevelBase, 0, 10);
-        Proliferators.Register("tie-a", "mod.a", ProliferatorMetric.SpeedUp, ProliferatorModifierKind.SetLevelBase, .52, 10);
-        Proliferators.Register("tie-b", "mod.b", ProliferatorMetric.SpeedUp, ProliferatorModifierKind.SetLevelBase, .69, 10);
+        DspCore.Proliferators.Register("zero", "mod.a", ProliferatorMetric.PowerUsage, ProliferatorModifierKind.SetLevelBase, 0, 10);
+        DspCore.Proliferators.Register("tie-a", "mod.a", ProliferatorMetric.SpeedUp, ProliferatorModifierKind.SetLevelBase, .52, 10);
+        DspCore.Proliferators.Register("tie-b", "mod.b", ProliferatorMetric.SpeedUp, ProliferatorModifierKind.SetLevelBase, .69, 10);
         Proliferators.Refresh();
         Equal(80, Cargo.incFastDivisionNumerator[10]);
         Equal(0, Cargo.powerTable[10]);

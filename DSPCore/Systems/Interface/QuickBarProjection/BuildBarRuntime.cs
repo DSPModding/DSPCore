@@ -39,7 +39,7 @@ internal static class BuildBarRuntime
     public static void Initialize()
     {
         DspCore.Saves.Register("DSPCore.BuildBar", new BuildBarSaveHandler(), CoreLoadOrder.Postload);
-        KeyBinds.Register(new KeyBindDescriptor(
+        DspCore.KeyBinds.Register(new KeyBindDescriptor(
             "ReassignBuildBar",
             DSPCorePlugin.PluginGuid,
             "DSPCore Build Bar Reassign",
@@ -47,7 +47,7 @@ internal static class BuildBarRuntime
             CoreKeyAction.Hold,
             CanOverride: true,
             Callback: null));
-        KeyBinds.Register(new KeyBindDescriptor(
+        DspCore.KeyBinds.Register(new KeyBindDescriptor(
             "ClearBuildBar",
             DSPCorePlugin.PluginGuid,
             "DSPCore Build Bar Clear",
@@ -55,11 +55,7 @@ internal static class BuildBarRuntime
             CoreKeyAction.Hold,
             CanOverride: true,
             Callback: null));
-    }
-
-    public static void OpenOverrideWindow()
-    {
-        DspCore.Logger?.LogInfo("DSPCore build bar binding uses the vanilla build bar interaction: hold the reassign key and click a slot, or hold the clear key over a slot.");
+        KeyBindRuntime.EnsureRegisteredToVanilla();
     }
 
     internal static void ResetForTests()
@@ -85,18 +81,13 @@ internal static class BuildBarRuntime
 
     public static void OpenSlotEditor(BuildBarSlot slot)
     {
-        Pickers.Open(new PickerRequest(
-            Kind: PickerKind.Item,
-            OwnerModGuid: DSPCorePlugin.PluginGuid,
-            ShowLocked: true,
-            ShowAll: true,
-            OnReturn: selected =>
+        DspCore.Pickers.Enqueue(() => new PickerSelection<ItemProto>(DSPCorePlugin.PluginGuid, PickerKind.Item)
+            .ShowLocked()
+            .OnSelected(item =>
             {
-                if (selected is ItemProto item && item.ID > 0)
-                {
-                    SetPlayerOverrideAndRefresh(slot, item.ID);
-                }
-            }));
+                if (item != null && item.ID > 0) SetPlayerOverrideAndRefresh(slot, item.ID);
+            })
+            .Open());
     }
 
     public static void ClearSlot(BuildBarSlot slot)

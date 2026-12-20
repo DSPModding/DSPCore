@@ -7,10 +7,11 @@ namespace DSPCore;
 /// 管理可重绑定按键声明。
 /// Manages rebindable key binding declarations.
 /// </summary>
-public sealed class KeyBindRegistry
+internal sealed class KeyBindRegistry
 {
     private readonly Dictionary<string, KeyBindDescriptor> keyBinds = new(StringComparer.Ordinal);
     private KeyBindDescriptor[] snapshot = Array.Empty<KeyBindDescriptor>();
+    private IReadOnlyCollection<KeyBindDescriptor> declarations = Array.Empty<KeyBindDescriptor>();
     private int version;
 
     internal int Version => version;
@@ -34,6 +35,7 @@ public sealed class KeyBindRegistry
 
         keyBinds[KeyOf(descriptor)] = descriptor;
         snapshot = CopyValues();
+        declarations = Array.AsReadOnly(snapshot);
         version++;
     }
 
@@ -44,7 +46,7 @@ public sealed class KeyBindRegistry
     /// <returns>按键描述快照。Snapshot of key binding descriptors.</returns>
     public IReadOnlyCollection<KeyBindDescriptor> GetAll()
     {
-        return snapshot;
+        return declarations;
     }
 
     internal KeyBindDescriptor[] GetSnapshot()

@@ -31,7 +31,7 @@ mod.ReportException(
     ErrorDiagnosticContext.ForEntity(factory, entityId, "copy parameter failed"));
 ```
 
-You can also construct an `ErrorReport` directly and call `Errors.Report(report)`, or use the `mod.ReportError(errorType, message, stackTrace, context)` parameter short entry.
+To report a failure without an exception, call `mod.ReportError(errorType, message, stackTrace, context)`. Both methods return the recorded `ErrorReport` with the bound owner.
 
 ## Capability: Build Or Copy Diagnostic Text
 
@@ -40,7 +40,7 @@ string text = Errors.BuildDiagnosticText("current error text");
 Errors.CopyDiagnosticText("current error text");
 ```
 
-The diagnostic text includes the current error text, current game state, recent error reports, text-hit candidate plugins, registered feature/module/patch declarations, and a Harmony patched-method owner overview. Candidate plugins are based only on GUID / name text hits and are not a root-cause verdict.
+The diagnostic text includes the current error text, current game state, recent error reports, text-hit candidate plugins, registered module and patch declarations, and a Harmony patched-method owner overview. Candidate plugins are based only on GUID / name text hits and are not a root-cause verdict.
 
 The `Legacy Plugin Takeover` section lists each target GUID, whether BepInEx detects the plugin, and its policy status. `Disabled` means the policy is off. `PluginMissing` means the policy is enabled and the target is absent. `Pending` means the policy is enabled and the detected target is awaiting a takeover implementation.
 
@@ -56,9 +56,9 @@ This writes `PlanetId`, `PlanetName`, `EntityId`, `ProtoId`, `ModelIndex`, and t
 
 ## What DSPCore Does After The Call
 
-- `Report(...)` appends the report to the in-memory list; the parameter short entry creates an `ErrorReport` first. Passing a null report throws `ArgumentNullException` and does not store an empty entry.
-- `ReportException(...)` creates an `ErrorReport` from exception type, message, stack trace, and optional context, then appends it; passing a null exception throws `ArgumentNullException`.
-- `GetReports()` returns the current report snapshot.
+- `mod.ReportError(...)` appends the report to memory. DSPCore keeps the most recent 2,000 reports.
+- `mod.ReportException(...)` creates an `ErrorReport` from exception type, message, stack trace, and optional context, then appends it; passing a null exception throws `ArgumentNullException`.
+- `Errors.GetReports()` returns the current report snapshot.
 - `BuildDiagnosticText(...)` returns diagnostic text. Recent error reports include their stored context; passing `ErrorDiagnosticContext` also appends explicit planet/entity context for this copied snapshot. `CopyDiagnosticText(...)` writes the same text to the system clipboard and returns it.
 - When Unity receives error / exception / assert logs on the log thread, DSPCore records them under `UnityLog`.
 - When `UIFatalErrorTip` shows an error or assertion failed message, DSPCore records a `DSPCore.FatalWindow` report and ensures Copy / Close buttons exist. Each button is cloned from the vanilla Reset button, then cleared of old listeners, `UIButton` events, `eventReceiver`, `data`, and `Localizer` before binding its own Copy / Close callback (the vanilla Reset callback is empty, so clones do not inherit it). Labels use Chinese or English based on `Localization.isZHCN`; reopening reuses existing buttons, refreshes labels, and cleans them again without duplicate creation, stacked callbacks, or resubscribed localizers. Copy uses `BuildDiagnosticText(...)` to generate enhanced text.

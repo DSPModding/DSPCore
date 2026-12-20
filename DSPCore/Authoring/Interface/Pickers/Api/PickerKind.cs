@@ -4,7 +4,7 @@ namespace DSPCore;
 /// 定义 DSPCore 支持的选择器类型。
 /// Defines picker kinds supported by DSPCore.
 /// </summary>
-public enum PickerKind
+internal enum PickerKind
 {
     /// <summary>
     /// 物品选择器。

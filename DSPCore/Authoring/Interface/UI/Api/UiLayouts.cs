@@ -4,7 +4,7 @@ using UnityEngine;
 namespace DSPCore;
 
 /// <summary>向布局编辑器声明面板并应用设计。Declares panels for the layout editor and applies designs.</summary>
-public static class UiLayouts
+public static partial class Ui
 {
     /// <summary>登记尚未创建的面板，同一模组和面板编号重复登记时替换设计。Registers an unbuilt panel, replacing the design for the same owner and ID.</summary>
     public static void RegisterPanel(this ModContext mod, string panelId, string json)

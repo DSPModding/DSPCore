@@ -43,12 +43,12 @@ internal static class StackTests
         OptionRuntime.BindForTests();
         StackRuntime.Initialize();
         var enabled = true;
-        Stacks.Register("flat", "mod.a", StackScope.All, StackModifierKind.FlatAdd, 10, itemId);
-        Stacks.Register("bonus", "mod.b", StackScope.All, StackModifierKind.AddBonus, .5, itemId, item.Type);
-        Stacks.Register("bonus", "mod.a", StackScope.All, StackModifierKind.AddBonus, .25, predicate: proto => proto.ID == itemId);
-        Stacks.Register("factor", "mod.a", StackScope.PlayerInventory, StackModifierKind.Multiply, 2, itemId);
-        Stacks.Register("factor", "mod.b", StackScope.PlayerInventory, StackModifierKind.Multiply, 1.5, itemId, isEnabled: () => enabled);
-        Stacks.Register("delivery", "mod.a", StackScope.DeliveryPackage, StackModifierKind.FlatAdd, 90, itemId);
+        DspCore.Stacks.Register("flat", "mod.a", StackScope.All, StackModifierKind.FlatAdd, 10, itemId);
+        DspCore.Stacks.Register("bonus", "mod.b", StackScope.All, StackModifierKind.AddBonus, .5, itemId, item.Type);
+        DspCore.Stacks.Register("bonus", "mod.a", StackScope.All, StackModifierKind.AddBonus, .25, predicate: proto => proto.ID == itemId);
+        DspCore.Stacks.Register("factor", "mod.a", StackScope.PlayerInventory, StackModifierKind.Multiply, 2, itemId);
+        DspCore.Stacks.Register("factor", "mod.b", StackScope.PlayerInventory, StackModifierKind.Multiply, 1.5, itemId, isEnabled: () => enabled);
+        DspCore.Stacks.Register("delivery", "mod.a", StackScope.DeliveryPackage, StackModifierKind.FlatAdd, 90, itemId);
         StorageComponent.itemStackCount = (int[])StorageComponent.itemStackCount.Clone();
         StorageComponent.itemIsFighter = new bool[12000];
         StackRuntime.OnLoadStatic();
@@ -91,13 +91,13 @@ internal static class StackTests
         Equal(413, inventory.grids[0].stackSize);
         Equal(true, DspCore.Stacks.Describe().Any(line => line.Contains("mod.b/factor") && line.Contains("disabled")));
 
-        Stacks.Register("huge", "mod.a", StackScope.All, StackModifierKind.Multiply, double.MaxValue);
+        DspCore.Stacks.Register("huge", "mod.a", StackScope.All, StackModifierKind.Multiply, double.MaxValue);
         Stacks.Refresh();
         Equal(100_000_000, inventory.grids[0].stackSize);
         Equal(50_000_000, delivery.grids[0].stackSize);
         Equal(true, StackRuntime.CanSort(box));
         Equal(int.MaxValue, StackRuntime.SumCapacity(int.MaxValue, 1));
-        Stacks.Register("huge", "mod.a", StackScope.All, StackModifierKind.Multiply, 0);
+        DspCore.Stacks.Register("huge", "mod.a", StackScope.All, StackModifierKind.Multiply, 0);
         Stacks.Refresh();
         Equal(1, box.grids[0].stackSize);
         Equal(400, box.grids[0].count);

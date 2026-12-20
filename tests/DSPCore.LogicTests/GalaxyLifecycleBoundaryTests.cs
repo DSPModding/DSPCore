@@ -31,7 +31,7 @@ internal static partial class Program
 
         DspCore.ResetForTests();
         int factoryCalls = 0;
-        GalaxySystems.RegisterGalaxy(new GalaxySystemDescriptor("factory.reentry", "mod.test", current =>
+        DspCore.GalaxySystems.Register(new GalaxySystemDescriptor("factory.reentry", "mod.test", current =>
         {
             if (++factoryCalls == 1) GalaxyLifecycleRuntime.EnsureGalaxy(current);
             return new CallbackGalaxySystem();
@@ -41,7 +41,7 @@ internal static partial class Program
 
         DspCore.ResetForTests();
         var starAttempts = new List<int>();
-        GalaxySystems.RegisterStar(new StarSystemDescriptor("retry.star", "mod.test", star =>
+        DspCore.StarSystems.Register(new StarSystemDescriptor("retry.star", "mod.test", star =>
         {
             starAttempts.Add(star.id);
             return new CallbackStarSystem();
@@ -55,12 +55,12 @@ internal static partial class Program
 
         DspCore.ResetForTests();
         var galaxyCreated = new List<GalaxyData>();
-        GalaxySystems.RegisterGalaxy(new GalaxySystemDescriptor("switch.galaxy", "mod.test", galaxy =>
+        DspCore.GalaxySystems.Register(new GalaxySystemDescriptor("switch.galaxy", "mod.test", galaxy =>
         {
             galaxyCreated.Add(galaxy);
             return new CallbackGalaxySystem();
         }));
-        GalaxySystems.RegisterStar(new StarSystemDescriptor("switch.star", "mod.test", _ => new CallbackStarSystem()));
+        DspCore.StarSystems.Register(new StarSystemDescriptor("switch.star", "mod.test", _ => new CallbackStarSystem()));
         var incompleteGalaxy = new GalaxyData { stars = new StarData[] { null! } };
         GalaxyLifecycleRuntime.EnsureGalaxy(incompleteGalaxy);
         var nextGalaxy = new GalaxyData { stars = new StarData[] { new StarData { id = 5 } } };
@@ -69,7 +69,7 @@ internal static partial class Program
 
         DspCore.ResetForTests();
         var clearCreated = 0;
-        GalaxySystems.RegisterGalaxy(new GalaxySystemDescriptor("reentrant.clear", "mod.test", _ =>
+        DspCore.GalaxySystems.Register(new GalaxySystemDescriptor("reentrant.clear", "mod.test", _ =>
         {
             clearCreated++;
             return new CallbackGalaxySystem
@@ -91,14 +91,14 @@ internal static partial class Program
         DspCore.ResetForTests();
         var secondCreated = 0;
         var registered = false;
-        GalaxySystems.RegisterGalaxy(new GalaxySystemDescriptor("reentrant.first", "mod.test", _ =>
+        DspCore.GalaxySystems.Register(new GalaxySystemDescriptor("reentrant.first", "mod.test", _ =>
             new CallbackGalaxySystem
             {
                 DuringInit = () =>
                 {
                     if (registered) return;
                     registered = true;
-                    GalaxySystems.RegisterGalaxy(new GalaxySystemDescriptor("reentrant.second", "mod.test", _ =>
+                    DspCore.GalaxySystems.Register(new GalaxySystemDescriptor("reentrant.second", "mod.test", _ =>
                     {
                         secondCreated++;
                         return new CallbackGalaxySystem();

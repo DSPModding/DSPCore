@@ -98,7 +98,8 @@ internal static partial class Program
         Run("Key capacity preserves branch targets", KeyCapacityTargets);
         Run("Translations before vanilla validation", LanguageValidation);
         Run("Inventory Display Lifecycle", InventoryDisplayLifecycle);
-        Run("Fixed Proto Declarations", FixedProtoDeclarations);
+        Run("Stable builder declarations", StableBuilderDeclarations);
+        Run("Bound simulation operations", SimulationContextTests);
         Run("Cargo Color Projection", CargoColorProjection);
         Run("Localization Tables", LocalizationTables);
         Run("Tech page defaults, overrides and remapped IDs", TechPages);
@@ -196,8 +197,8 @@ internal static partial class Program
         Run("Hot-path caches and batch proto scaling", HotPathCachesAndBatchProtoScaling);
         Run("Cross-mod StableId lookup and save mismatch diagnostics", CrossModStableIdLookupAndSaveSnapshot);
         Run("Cross-mod Interop services, commands, and events", CrossModInteropServicesCommandsAndEvents);
-        Run("Topological sort for Features, Modules, and DataPhases", TopologicalSortForFeaturesModulesAndPhases);
-        Run("Feature and module declaration ordering, reentry, failure and late registration", FeatureAndModuleRegistries);
+        Run("Topological sort for Modules and DataPhases", TopologicalSortForModulesAndPhases);
+        Run("Module declaration ordering, reentry, failure and late registration", ModuleDeclarationRegistry);
         Run("Deferred chaining order for Icons and BuildBar", DeferredChainingForIconsAndBuildBar);
         Run("Fluent Proto builders with cross-mod string references", FluentBuildersWithCrossModStringReferences);
         Run("Option entry isolation, non-finite guards and presentation", OptionInteractionTests);
@@ -230,7 +231,7 @@ internal static partial class Program
         Run("Multiplayer join-sync deferral and client IntoOtherSave guard", MultiplayerJoinSyncAndClientIntoOtherSave);
         Run("Multiplayer read-only player state and location query", MultiplayerPlayerStateQuery);
         Run("Options typed ConfigEntry coexistence, BindExisting and Double precision", OptionTypedCoexistenceAndBindExisting);
-        Run("Options opt-in ShowInSettingsPage default-false and fluent toggles", OptionOptInSettingsVisibility);
+        Run("Options opt-in ShowInSettings default-false and fluent toggles", OptionOptInSettingsVisibility);
         Run("Multiplayer remote player inventory, snapshots and reconnect pending deliveries", MultiplayerRemoteInventoryAndPendingDeliveries);
         Run("Inventory delivery retries keep stable tokens across fresh request ids", InventoryRetryIdempotency);
         Run("Delivery saves retain in-flight grants", () => DeliveryWorldBoundary(0));
@@ -262,7 +263,7 @@ internal static partial class Program
         Run("Custom tech effects and item property display", ContentPresentation);
         Run("Multiplayer pragmatic low-code AutoSync, SyncValue and HostCommand", MultiplayerPragmaticLowCodeSync);
         Run("Multiplayer sync ordering, handshake buffering and stale-send cutoffs", MultiplayerSyncOrderingAndFailures);
-        Run("Veins, PlanetThemes, EAmmoType and TechTree prerequisite/refresh hooks", VeinsPlanetThemesAmmoTypesAndTechHooks);
+        Run("Veins, PlanetThemes and TechTree prerequisite/refresh hooks", VeinsPlanetThemesAndTechHooks);
         Run("IconSet dynamic atlas expansion, LZ4 codec, DXBC patcher and UnityFS builder", IconSetAtlasExpansionAndDxbcPatching);
         Run("Button clone cleanup and fatal window buttons", ButtonCloneAndErrorWindowTests);
         Run("Tab identity, ModContext guards and key bind validation", TabContextBoundaryTests.Run);
@@ -451,11 +452,11 @@ internal static partial class Program
 
     private static void OptionsImportAndExport()
     {
-        Options.Register("Alpha", "Text", "default", "description");
-        Options.Register("Alpha", "Number", "2", "description", kind: OptionValueKind.Int);
-
-        Equal("default", Options.GetString("Alpha", "Text"), "unbound default value");
-        Equal(2, Options.GetInt("Alpha", "Number"), "unbound int default");
+        var section = DspCore.Bind("options", ModKind.Standard).OptionsSection("Alpha");
+        var entry = section.BindString("Text", "default", "description");
+        var number = section.BindInt("Number", 2, "description");
+        Equal("default", entry.Value, "unbound default value");
+        Equal(2, number.Value, "unbound int default");
 
         OptionRuntime.BindForTests();
         var report = Options.ImportValues(new[]
@@ -465,7 +466,7 @@ internal static partial class Program
         });
         Equal(1, report.AppliedCount, "applied import count");
         Equal(1, report.SkippedCount, "skipped import count");
-        Equal("changed", Options.GetString("Alpha", "Text"), "imported value");
+        Equal("changed", entry.Value, "imported value");
 
         var text = Options.ExportText();
         Contains(text, Convert.ToBase64String(Encoding.UTF8.GetBytes("Alpha")), "export contains encoded section");
@@ -525,9 +526,7 @@ internal static partial class Program
     private static void GlobalSaveOverview()
     {
         var savedState = new TestState { Count = 11, Name = "global", Mode = TestMode.Second };
-        DspCore.GlobalSaves.Register(
-            "mod.saved",
-            new AutoSaveHandler<TestState>("mod.saved", savedState, version: 1, migrate: null, intoOtherSave: null),
+        DspCore.GlobalSaves.Register("mod.saved", new AutoSaveHandler<TestState>("mod.saved", savedState, version: 1, migrate: null, intoOtherSave: null),
             CoreLoadOrder.Postload);
 
         GlobalSaveRuntime.Initialize();
@@ -558,9 +557,7 @@ internal static partial class Program
             writer.Write(new byte[] { 1, 2, 3 });
         }
 
-        DspCore.GlobalSaves.Register(
-            "mod.initialized",
-            new AutoSaveHandler<TestState>("mod.initialized", new TestState(), version: 1, migrate: null, intoOtherSave: null),
+        DspCore.GlobalSaves.Register("mod.initialized", new AutoSaveHandler<TestState>("mod.initialized", new TestState(), version: 1, migrate: null, intoOtherSave: null),
             CoreLoadOrder.Postload);
 
         GlobalSaveRuntime.Initialize();
@@ -710,10 +707,7 @@ internal static partial class Program
             new ItemProto { ID = 1002, Name = "item-b" }
         };
 
-        GameEnums.RegisterItemType(
-            id: "example.custom-items",
-            ownerModGuid: "mod.example",
-            displayName: "Example Items",
+        DspCore.Bind("mod.example", ModKind.Standard).RegisterItemType("example.custom-items", displayName: "Example Items",
             itemIds: new[] { 1001, 9999 });
         Equal(1, GameEnums.GetItemTypes().Count, "registered item type count");
         Equal(1, GameEnums.GetOrAssignItemTypeRuntimeId("example.custom-items"), "item type runtime id");
@@ -730,10 +724,7 @@ internal static partial class Program
         True(direct.SetCustomItemType(), "direct item marker succeeds");
         True(direct.IsCustomItemType(), "direct item marker query");
 
-        GameEnums.RegisterRecipeType(
-            id: "example.custom-recipes",
-            ownerModGuid: "mod.example",
-            displayName: "Example Recipes",
+        DspCore.Bind("mod.example", ModKind.Standard).RegisterRecipeType("example.custom-recipes", displayName: "Example Recipes",
             recipeIds: new[] { 3001, 3999 },
             assemblerItemIds: new[] { 1001 });
         Equal(1, GameEnums.GetRecipeTypes().Count, "registered recipe type count");
@@ -896,9 +887,8 @@ internal static partial class Program
         var prebuildPayloads = new List<int[]>();
         var canPasteCalls = 0;
 
-        Blueprints.Register(
+        DspCore.Bind("mod.logic", ModKind.Standard).Blueprint(
             blockId: "logic.block",
-            ownerModGuid: "mod.logic",
             copy: (_, objectId) =>
             {
                 copiedObjectIds.Add(objectId);
@@ -1018,7 +1008,7 @@ internal static partial class Program
         var desc = new PrefabDesc { modelIndex = 2001 };
         var createdComponents = new List<TestComponent>();
 
-        Components.Register(new ComponentDescriptor(
+        DspCore.Components.Register(new ComponentDescriptor(
             componentId: "logic.component",
             ownerModGuid: "mod.logic",
             factory: (planetFactory, entityId, prefabDesc, prebuildId) =>
@@ -1051,7 +1041,7 @@ internal static partial class Program
         Contains(string.Join(",", component.Events), "post:12", "component post update");
 
         var sibling = new TestComponent();
-        Components.Register(new ComponentDescriptor("other", "mod.other", (_, _, _, _) => sibling, itemId: 1001));
+        DspCore.Components.Register(new ComponentDescriptor("other", "mod.other", (_, _, _, _) => sibling, itemId: 1001));
         EntityLifecycleRuntime.AttachComponents(factory, 2, desc, 0);
         component.DuringUpdate = () => EntityLifecycleRuntime.RemoveComponents(factory, 2);
         EntityLifecycleRuntime.Update(factory, 13, true);
@@ -1064,7 +1054,7 @@ internal static partial class Program
         Equal(1, createdComponents.Count, "non-matching item does not create component");
 
         var createdPlanetSystems = new List<TestPlanetSystem>();
-        PlanetSystems.Register(new PlanetSystemDescriptor(
+        DspCore.PlanetSystems.Register(new PlanetSystemDescriptor(
             systemId: "logic.planet",
             ownerModGuid: "mod.logic",
             factory: planetFactory =>
@@ -1114,7 +1104,7 @@ internal static partial class Program
         var createdGalaxySystems = new List<TestGalaxySystem>();
         var createdStarSystems = new List<TestStarSystem>();
 
-        GalaxySystems.RegisterGalaxy(new GalaxySystemDescriptor(
+        DspCore.GalaxySystems.Register(new GalaxySystemDescriptor(
             SystemId: "logic.galaxy",
             OwnerModGuid: "mod.logic",
             Factory: input =>
@@ -1124,7 +1114,7 @@ internal static partial class Program
                 createdGalaxySystems.Add(system);
                 return system;
             }));
-        GalaxySystems.RegisterStar(new StarSystemDescriptor(
+        DspCore.StarSystems.Register(new StarSystemDescriptor(
             SystemId: "logic.star",
             OwnerModGuid: "mod.logic",
             Factory: star =>
@@ -1158,7 +1148,7 @@ internal static partial class Program
         Equal(1, createdGalaxySystems.Count, "ensure galaxy is idempotent for galaxy systems");
         Equal(2, createdStarSystems.Count, "ensure galaxy is idempotent for star systems");
 
-        GalaxySystems.RegisterGalaxy<BrokenExportSystem>("broken", "other");
+        DspCore.Bind("other", ModKind.Standard).GalaxySystem<BrokenExportSystem>("broken");
         GalaxyLifecycleRuntime.EnsureGalaxy(galaxy);
         galaxySystem.ExportValue = 101;
         createdStarSystems[0].ExportValue = 201;
@@ -1220,7 +1210,7 @@ internal static partial class Program
         };
         LDB.models.dataArray = new[] { source, existingTarget };
 
-        Models.Register(new ModelDescriptor(
+        DspCore.Models.Register(new ModelDescriptor(
             ownerModGuid: "mod.logic",
             sourceModelIndex: 100,
             modelIndex: 200,
@@ -1275,7 +1265,7 @@ internal static partial class Program
             data.RegisterRecipe(recipe, ProtoStableId.Of("custom-recipe"));
             data.RegisterTech(tech, ProtoStableId.Of("custom-tech"));
             data.RegisterTutorial(tutorial, ProtoStableId.Of("custom-tutorial"));
-            data.Register(typeof(SignalProto), signal, ProtoKind.Signal);
+            data.RegisterSignal(signal, ProtoStableId.Of("custom-signal", signal.ID));
         });
         signal.ID = 901;
 
@@ -1310,7 +1300,7 @@ internal static partial class Program
             }
         };
         LDB.models.dataArray = new[] { source };
-        Models.Register(new ModelDescriptor(
+        DspCore.Models.Register(new ModelDescriptor(
             ownerModGuid: "mod.logic",
             sourceModelIndex: 100,
             modelIndex: 205,
@@ -1370,11 +1360,11 @@ internal static partial class Program
         }
 
         var factory = CreateFactory(701, 12, 1001, 2001);
-        Components.Register(new ComponentDescriptor("comp", "mod.a", (_, _, _, _) => new TestComponent(), itemId: 1001));
+        DspCore.Components.Register(new ComponentDescriptor("comp", "mod.a", (_, _, _, _) => new TestComponent(), itemId: 1001));
         EntityLifecycleRuntime.AttachComponents(factory, 12, new PrefabDesc { modelIndex = 2001 }, 0);
-        PlanetSystems.Register<TestPlanetSystem>("planet", "mod.b");
+        DspCore.Bind("mod.b", ModKind.Standard).PlanetSystem<TestPlanetSystem>("planet");
         PlanetLifecycleRuntime.EnsureFactory(factory);
-        GalaxySystems.RegisterStar<TestStarSystem>("star", "mod.c");
+        DspCore.Bind("mod.c", ModKind.Standard).StarSystem<TestStarSystem>("star");
         GalaxyLifecycleRuntime.EnsureGalaxy(new GalaxyData { stars = [new StarData { id = 7 }] });
         SaveRuntime.OnSave("live");
         var path = Path.ChangeExtension(GameSave.SavePath("live"), ".dspcore");
@@ -1390,7 +1380,7 @@ internal static partial class Program
     {
         var recipe = new RecipeProto { ID = 505, Name = "QuantumForgeRecipe", Type = ERecipeType.Assemble };
         LDB.recipes.dataArray = new[] { recipe };
-        GameEnums.RegisterRecipeType("mod.quantum-forge", "mod.logic", "Quantum Forge", new[] { 505 }, new[] { 2305 });
+        DspCore.Bind("mod.logic", ModKind.Standard).RegisterRecipeType("mod.quantum-forge", "Quantum Forge", new[] { 505 }, new[] { 2305 });
         RecipeTypeRuntime.Apply();
 
         var localFactory = CreateFactory(planetId: 101, entityId: 5, protoId: 2303, modelIndex: 10);
@@ -1554,23 +1544,23 @@ internal static partial class Program
     private static void CrossModInteropServicesCommandsAndEvents()
     {
         var serviceInstance = new List<string> { "megastructure-v1" };
-        Interop.PublishService("mod.mega", serviceInstance);
+        DspCore.Bind("mod.mega", ModKind.Standard).PublishService( serviceInstance);
         True(Interop.TryGetService<List<string>>(out var fetchedService), "published service can be retrieved");
         True(ReferenceEquals(serviceInstance, fetchedService), "fetched service matches published instance");
 
-        Interop.RegisterCommand<(int a, int b), int>("mod.math:add", "mod.math", pair => pair.a + pair.b, "Adds two integers");
+        DspCore.Bind("mod.math", ModKind.Standard).RegisterCommand<(int a, int b), int>("mod.math:add", pair => pair.a + pair.b, "Adds two integers");
         True(Interop.HasCommand("mod.math:add"), "registered command is discoverable");
         True(Interop.TryInvoke<(int, int), int>("mod.math:add", (19, 23), out var sum), "command invocation succeeds");
         Equal(42, sum, "command return value matches");
 
         var received = new List<string>();
         var brokenCalled = false;
-        using var sub1 = Interop.Subscribe<string>("mod.gb:planet-liberated", "mod.listener.bad", _ =>
+        using var sub1 = DspCore.Bind("mod.listener.bad", ModKind.Standard).Subscribe<string>("mod.gb:planet-liberated", _ =>
         {
             brokenCalled = true;
             throw new InvalidOperationException("listener boom");
         });
-        using var sub2 = Interop.Subscribe<string>("mod.gb:planet-liberated", "mod.listener.good", msg => received.Add(msg));
+        using var sub2 = DspCore.Bind("mod.listener.good", ModKind.Standard).Subscribe<string>("mod.gb:planet-liberated", msg => received.Add(msg));
 
         var delivered = Interop.Publish("mod.gb:planet-liberated", "planet-101");
         True(brokenCalled, "broken subscriber ran");
@@ -1582,19 +1572,19 @@ internal static partial class Program
 
         received.Clear();
         Action listener = () => received.Add("A");
-        using var first = Interop.Subscribe("order", "mod", listener);
-        using var middle = Interop.Subscribe("order", "mod", () => received.Add("B"));
-        var last = Interop.Subscribe("order", "mod", listener);
+        using var first = DspCore.Bind("mod", ModKind.Standard).Subscribe("order", listener);
+        using var middle = DspCore.Bind("mod", ModKind.Standard).Subscribe("order", () => received.Add("B"));
+        var last = DspCore.Bind("mod", ModKind.Standard).Subscribe("order", listener);
         System.Threading.Tasks.Parallel.Invoke(last.Dispose, last.Dispose);
         Interop.Publish("order");
         SequenceEqual(new[] { "A", "B" }, received, "each handle removes only its own registration once");
 
         var invoked = false;
-        Interop.RegisterCommand<int>("void", "mod", _ => { invoked = true; });
+        DspCore.Bind("mod", ModKind.Standard).RegisterCommand<int>("void", _ => { invoked = true; });
         False(Interop.TryInvoke<int, string>("void", 1, out _), "void command has no result");
         False(invoked, "mismatched call has no side effects");
         int charges = 0;
-        Interop.RegisterCommand<int, string>("charge", "bank", amount => { charges += amount; return "ok"; });
+        DspCore.Bind("bank", ModKind.Standard).RegisterCommand<int, string>("charge", amount => { charges += amount; return "ok"; });
         False(Interop.TryInvoke<int, int>("charge", 10, out _), "wrong result type");
         Equal(0, charges, "incompatible result must not debit balance");
         False(Interop.TryInvoke<int>("charge", 10), "void request cannot discard a result");
@@ -1602,24 +1592,25 @@ internal static partial class Program
         True(Interop.TryInvoke<object, object>("charge", 10, out var receipt) && receipt is "ok", "boxed argument and wider result");
         Equal(10, charges, "only the valid request debited the balance");
         Func<object, string> broad = _ => { charges++; return "bad"; };
-        Interop.RegisterCommand<string, string>("narrow", "bank", broad);
+        DspCore.Bind("bank", ModKind.Standard).RegisterCommand<string, string>("narrow", broad);
         False(Interop.TryInvoke<Stream, object>("narrow", null!, out _), "unrelated null cannot reach a variant delegate");
         False(Interop.TryInvoke<Stream, object>("narrow", Stream.Null, out _), "declared argument takes precedence");
         Action<object> any = _ => charges++;
-        using var narrow = Interop.Subscribe<string>("narrow", "bank", any);
+        using var narrow = DspCore.Bind("bank", ModKind.Standard).Subscribe<string>("narrow", any);
         Equal(0, Interop.Publish<Stream>("narrow", null!), "null event must match declared type");
         Equal(0, Interop.Publish("narrow", Stream.Null), "event variance cannot widen registration");
         Equal(10, charges, "unrelated calls have no effect");
         Equal(1, Interop.Publish<string>("narrow", null!), "compatible null still delivered");
     }
 
-    private static void TopologicalSortForFeaturesModulesAndPhases()
+    private static void TopologicalSortForModulesAndPhases()
     {
-        var featureOrder = new List<string>();
-        DspCore.Features.Register(new FeatureDescriptor("feat.c", "C", 0, () => featureOrder.Add("C"), new[] { "feat.b" }));
-        DspCore.Features.Register(new FeatureDescriptor("feat.b", "B", 10, () => featureOrder.Add("B"), new[] { "feat.a" }));
-        DspCore.Features.Register(new FeatureDescriptor("feat.a", "A", 20, () => featureOrder.Add("A")));
-        SequenceEqual(new[] { "feat.a", "feat.b", "feat.c" }, DspCore.Features.GetAll().Select(f => f.Id), "features sorted by dependency topology over priority");
+        var mod = DspCore.Bind("topology", ModKind.Standard);
+        var order = new List<string>();
+        string a = mod.RegisterModule("a", "A", () => order.Add("A"), priority: 20);
+        string b = mod.RegisterModule("b", "B", () => order.Add("B"), priority: 10, dependencies: [a]);
+        string c = mod.RegisterModule("c", "C", () => order.Add("C"), dependencies: [b]);
+        SequenceEqual(new[] { a, b, c }, DspCore.Modules.GetAll().Select(m => m.Id), "dependency topology wins over priority");
 
         var phaseOrder = new List<string>();
         DspCore.ProtoRegistration.DataUpdates("mod.consumer", _ => phaseOrder.Add("consumer"), after: new[] { "mod.provider" }, priority: -100);
@@ -1640,11 +1631,11 @@ internal static partial class Program
         {
             var item = new ItemProto { Name = "DeferredItem", prefabDesc = PrefabDesc.none };
             // Intentionally bind icon & build bar BEFORE registering with ProtoStableId (while item.ID == 0)
-            item.BindIcon("deferred-icon", "mod.defer", pngPath);
+            var mod = DspCore.Bind("mod.defer", ModKind.Standard);
+            item.BindIcon(mod.Resources, "deferred-icon", pngPath);
             True(item.SetBuildBar(category: 3, row: 2, index: 6), "deferred SetBuildBar accepted while item.ID is 0");
-            item.RegisterItem("mod.defer", ProtoStableId.Of("deferred-item"));
-            var remapped = new ItemProto { ID = item.ID }.BindIcon("remapped", "mod.defer", pngPath)
-                .RegisterItem("mod.defer", ProtoStableId.Of("remapped-item"));
+            mod.RegisterItem(item, ProtoStableId.Of("deferred-item"));
+            var remapped = mod.RegisterItem(new ItemProto { ID = item.ID }.BindIcon(mod.Resources, "remapped", pngPath), ProtoStableId.Of("remapped-item"));
 
             True(item.ID >= StableProtoIdRuntime.SafeCustomIdStart && item.ID < 12000, "item received safe ID on register");
             Equal(item.ID, DspCore.BuildBar.GetEffectiveBindings()[new BuildBarSlot(3, 2, 6)], "deferred build bar materialized to final item ID");
@@ -1747,8 +1738,8 @@ internal static partial class Program
     private static void ReactiveOptionsAndAutoSaveCollections()
     {
         OptionRuntime.BindForTests();
-        var enabled = Options.BindBool("Mod.Reactive", "Enabled", true, "Reactive toggle");
-        var speed = Options.BindIntRange("Mod.Reactive", "Speed", 3, "Speed slider", minimum: 1, maximum: 10);
+        var enabled = DspCore.Bind("reactive", ModKind.Standard).OptionsSection("Mod.Reactive").BindBool( "Enabled", true, "Reactive toggle");
+        var speed = DspCore.Bind("reactive", ModKind.Standard).OptionsSection("Mod.Reactive").BindIntRange( "Speed", 3, "Speed slider", minimum: 1, maximum: 10);
 
         bool observedBool = enabled;
         int observedSpeed = speed;

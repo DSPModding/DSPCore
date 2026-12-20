@@ -8,7 +8,7 @@ namespace DSPCore;
 /// DSPCore UI 框架的通用颜色和格式化工具。
 /// Common colors and formatting helpers for the DSPCore UI framework.
 /// </summary>
-public static class UiStyle
+public static partial class UiPageLayout
 {
     /// <summary>
     /// 页面强调色，适合标题、强调条和选中态。
@@ -57,5 +57,22 @@ public static class UiStyle
     public static Color MultiplyRgb(Color color, float multiplier)
     {
         return new Color(color.r * multiplier, color.g * multiplier, color.b * multiplier, color.a);
+    }
+}
+
+internal static class UiLabels
+{
+    internal static string Confirm => Localize("DSPCore.UI.Confirm", "确定", "OK");
+    internal static string Cancel => Localize("DSPCore.UI.Cancel", "取消", "Cancel");
+    internal static string Empty => Localize("DSPCore.UI.Empty", "暂无内容", "No content");
+    internal static string Open => Localize("DSPCore.UI.Open", "打开", "Open");
+
+    private static string Localize(string key, string chinese, string english)
+    {
+        if (!DspCore.Resources.TryTranslate(key, out _, "zhCN"))
+            DspCore.Resources.RegisterLocalization(new LocalizationEntry(key, "zhCN", chinese, DSPCorePlugin.PluginGuid));
+        if (!DspCore.Resources.TryTranslate(key, out _, "enUS"))
+            DspCore.Resources.RegisterLocalization(new LocalizationEntry(key, "enUS", english, DSPCorePlugin.PluginGuid));
+        return ModResources.Translate(key, fallback: english);
     }
 }

@@ -6,13 +6,6 @@ namespace DSPCore;
 /// <summary>为扩展建造栏与物品选择器提供库存视图。Provides an inventory view for extra build rows and the item picker.</summary>
 public static class InventoryDisplay
 {
-    /// <summary>以当前模组身份登记库存查询。Registers inventory queries for the bound mod.</summary>
-    public static bool RegisterInventoryDisplay(this ModContext mod, Func<int, int> count, Func<int, bool> owns) =>
-        Register(mod.Guid, count, owns);
-
-    /// <summary>释放当前模组登记的库存查询。Removes inventory queries owned by the bound mod.</summary>
-    public static bool UnregisterInventoryDisplay(this ModContext mod) => Unregister(mod.Guid);
-
     private sealed class Provider(string owner, Func<int, int> count, Func<int, bool> owns)
     {
         internal readonly string Owner = owner;
@@ -32,26 +25,26 @@ public static class InventoryDisplay
     private static readonly object Gate = new();
     private static volatile Provider? provider;
 
-    /// <summary>登记总数和持有判断，同一作者可更新，已有其他提供方时返回 false。Registers count and ownership queries. The same owner may update them, while a different owner gets false.</summary>
-    public static bool Register(string ownerModGuid, Func<int, int> count, Func<int, bool> owns)
+    /// <summary>为本模组登记库存查询，默认按数量大于零判断持有。Registers this mod's inventory queries, defaulting to a positive count for ownership.</summary>
+    public static bool RegisterInventoryDisplay(this ModContext mod, Func<int, int> getItemCount, Func<int, bool>? hasAnyItem = null)
     {
-        if (string.IsNullOrWhiteSpace(ownerModGuid)) throw new ArgumentException(nameof(ownerModGuid));
-        if (count == null) throw new ArgumentNullException(nameof(count));
-        if (owns == null) throw new ArgumentNullException(nameof(owns));
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        if (getItemCount == null) throw new ArgumentNullException(nameof(getItemCount));
         lock (Gate)
         {
-            if (provider != null && provider.Owner != ownerModGuid) return false;
-            provider = new Provider(ownerModGuid, count, owns);
+            if (provider != null && provider.Owner != mod.Guid) return false;
+            provider = new Provider(mod.Guid, getItemCount, hasAnyItem ?? (id => getItemCount(id) > 0));
             return true;
         }
     }
 
-    /// <summary>仅允许当前提供方释放库存视图。Only the current owner can release the inventory view.</summary>
-    public static bool Unregister(string ownerModGuid)
+    /// <summary>仅释放本模组登记的库存查询。Removes inventory queries owned by this mod only.</summary>
+    public static bool UnregisterInventoryDisplay(this ModContext mod)
     {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
         lock (Gate)
         {
-            if (provider == null || provider.Owner != ownerModGuid) return false;
+            if (provider == null || provider.Owner != mod.Guid) return false;
             provider = null;
             return true;
         }

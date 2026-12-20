@@ -11,24 +11,24 @@ internal static partial class Program
     {
         const string domain = ExclusiveDomains.GalaxyGeneration;
         string[] compatible = [" mod.c ", "MOD.C"];
-        Diagnostics.ClaimExclusiveDomain(" mod.a ", "  vanilla:galaxy-gen ", "first", compatible);
+        DspCore.Diagnostics.ClaimExclusiveDomain(" mod.a ", "  vanilla:galaxy-gen ", "first", compatible);
         compatible[0] = "mod.b";
         var first = Diagnostics.GetExclusiveDomainClaims().Single();
-        Diagnostics.ClaimExclusiveDomain("MOD.A", domain.ToUpperInvariant(), "new", "mod.d", "mod.c");
-        Diagnostics.ClaimExclusiveDomain("mod.a", domain, "  ", "MOD.D");
+        DspCore.Diagnostics.ClaimExclusiveDomain("MOD.A", domain.ToUpperInvariant(), "new", "mod.d", "mod.c");
+        DspCore.Diagnostics.ClaimExclusiveDomain("mod.a", domain, "  ", "MOD.D");
         var updated = Diagnostics.GetExclusiveDomainClaims().Single();
         Equal("first", first.Reason, "claim snapshot");
         Equal("new", updated.Reason, "last nonempty reason");
         Equal("mod.a", updated.OwnerModGuid, "trimmed owner");
         Equal(domain, updated.DomainId, "trimmed domain");
         True(updated.CompatibleModGuids.SequenceEqual(["mod.c", "mod.d"]), "idempotent union");
-        Diagnostics.DeclareDomainCompatibleWith("helper", domain, "mod.a");
+        DspCore.Diagnostics.DeclareDomainCompatibleWith("helper", domain, "mod.a");
         Equal(1, Diagnostics.GetExclusiveDomainClaims().Count, "compatibility alone does not claim a domain");
-        Diagnostics.DeclareDomainCompatibleWith("MOD.C", domain, "helper");
-        Diagnostics.ClaimExclusiveDomain("MOD.C", domain);
+        DspCore.Diagnostics.DeclareDomainCompatibleWith("MOD.C", domain, "helper");
+        DspCore.Diagnostics.ClaimExclusiveDomain("MOD.C", domain);
         Equal("helper", Diagnostics.GetExclusiveDomainClaims()[1].CompatibleModGuids.Single(), "compatibility before claim");
-        Diagnostics.ClaimExclusiveDomain("mod.b", domain, "second", "mod.c");
-        Diagnostics.ClaimExclusiveDomain("mod.a", ExclusiveDomains.VanillaOverhaul);
+        DspCore.Diagnostics.ClaimExclusiveDomain("mod.b", domain, "second", "mod.c");
+        DspCore.Diagnostics.ClaimExclusiveDomain("mod.a", ExclusiveDomains.VanillaOverhaul);
         Equal(1, Diagnostics.GetExclusiveDomainConflicts().Count, "one unordered pair");
         for (int i = 0; i < 2; i++)
             Equal(DiagnosticSeverity.Error, Diagnostics.RunBuiltInChecks().Single(x => x.Code == "mod.conflict.exclusiveDomain").Severity, "stable domain error");
@@ -56,16 +56,16 @@ internal static partial class Program
         Resources.MessageBox = null;
         UIDialogGroup.Instance = null;
 
-        Diagnostics.DeclareDomainCompatibleWith("mod.b", domain, " MOD.A ");
+        DspCore.Diagnostics.DeclareDomainCompatibleWith("mod.b", domain, " MOD.A ");
         Equal(0, Diagnostics.GetExclusiveDomainConflicts().Count, "unilateral compatibility");
-        Diagnostics.DeclareDomainCompatibleWith("mod.a", domain, "mod.b");
+        DspCore.Diagnostics.DeclareDomainCompatibleWith("mod.a", domain, "mod.b");
         Equal(0, Diagnostics.RunBuiltInChecks().Count(i => i.Code == "mod.conflict.exclusiveDomain"), "bilateral resolution removes stale errors");
-        Diagnostics.ClaimExclusiveDomain("mod.b", ExclusiveDomains.VanillaOverhaul);
+        DspCore.Diagnostics.ClaimExclusiveDomain("mod.b", ExclusiveDomains.VanillaOverhaul);
         Equal(ExclusiveDomains.VanillaOverhaul, Diagnostics.GetExclusiveDomainConflicts().Single().DomainId, "compatibility scoped to domain");
-        Diagnostics.DeclareDomainCompatibleWith("mod.a", ExclusiveDomains.VanillaOverhaul, "mod.b");
+        DspCore.Diagnostics.DeclareDomainCompatibleWith("mod.a", ExclusiveDomains.VanillaOverhaul, "mod.b");
         Equal(1, Diagnostics.GetExclusiveDomainConflicts().Count, "overhauls cannot waive exclusivity");
-        Reject<ArgumentException>(() => Diagnostics.ClaimExclusiveDomain(" ", domain));
-        Reject<ArgumentException>(() => Diagnostics.ClaimExclusiveDomain("mod.a", " "));
+        Reject<ArgumentException>(() => DspCore.Diagnostics.ClaimExclusiveDomain(" ", domain));
+        Reject<ArgumentException>(() => DspCore.Diagnostics.ClaimExclusiveDomain("mod.a", " "));
     }
 
     private static void RequiredModKindAndConflictGate()
@@ -83,7 +83,7 @@ internal static partial class Program
         var bound = DspCore.Bind(plugin, ModKind.VanillaOverhaul, exclusiveDomains: [ExclusiveDomains.GalaxyGeneration]);
         Equal("a", bound.Guid, "plugin identity comes from metadata");
         DspCore.Bind("A", ModKind.VanillaOverhaul);
-        DspCore.Mod("normal", ModKind.Standard);
+        DspCore.Bind("normal", ModKind.Standard);
         Equal(2, Diagnostics.GetExclusiveDomainClaims().Count, "automatic and extra domains bound once");
         True(ConflictAlertRuntime.CheckEntry(), "one overhaul and one regular mod coexist");
         DspCore.Bind("b", ModKind.VanillaOverhaul);
@@ -113,7 +113,7 @@ internal static partial class Program
             first.Warn("test.owner", "first");
             second.Warn("test.owner", "second");
             SequenceEqual(order, Diagnostics.GetIssues().Where(i => i.Code == "test.owner").Select(i => i.OwnerModGuid), "each report keeps its bound owner");
-            int allocated = first.AddVein("ore", "Ore", "", 1001, default);
+            int allocated = first.CreateVein("ore", "Ore", 1001, default).Build();
             True(first.TryGetVeinId("ore", out int id) && id == allocated, "local lookup inherits owner");
             False(second.TryGetVeinId("ore", out _), "second mod cannot resolve the first mod's local key");
             first.SetVeinColor(EVeinType.Copper, default);

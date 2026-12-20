@@ -124,16 +124,18 @@ internal static partial class Program
         NewGameRuntime.ResetForTests();
         try
         {
-            var toggle = NewGameRuntime.RegisterToggle("mod.alpha", "fastStart", "Fast Start", "Tip", true);
+            var alpha = DspCore.Bind("mod.alpha", ModKind.Standard);
+            var beta = DspCore.Bind("mod.beta", ModKind.Standard);
+            var toggle = alpha.NewGameOptions.Toggle("fastStart", "Fast Start", "Tip", true);
             var order = new System.Collections.Generic.List<string>();
             var observed = false;
 
-            NewGameRuntime.RegisterCallback("mod.alpha", _ =>
+            var subscription = alpha.OnNewGame(_ =>
             {
                 order.Add("alpha");
-                observed = NewGameRuntime.IsEnabled(toggle.Id);
+                observed = toggle.Value;
             });
-            NewGameRuntime.RegisterCallback("mod.beta", _ => order.Add("beta"));
+            using var betaSubscription = beta.OnNewGame(_ => order.Add("beta"));
 
             var data = new GameData();
             Equal(0, NewGameRuntime.RunNewGameCallbacks(data, isDemo: true, isLoading: false), "demo start skips new-game callbacks");
@@ -153,7 +155,12 @@ internal static partial class Program
             Equal("mod.throwing", string.Join(",", errors), "failing callback is reported with its owner GUID");
             Equal("alpha,beta,gamma", string.Join(",", order), "later callbacks still run after a failure");
 
-            Expect<ArgumentNullException>(() => NewGameRuntime.RegisterCallback("mod.alpha", null!), "null callback is rejected");
+            subscription.Dispose();
+            subscription.Dispose();
+            order.Clear();
+            Equal(2, NewGameRuntime.RunNewGameCallbacks(data, false, false), "only the disposed subscription is removed");
+            Equal("beta,gamma", string.Join(",", order), "other mod callbacks survive duplicate disposal");
+            Expect<ArgumentNullException>(() => alpha.OnNewGame(null!), "null callback is rejected");
             Expect<ArgumentException>(() => NewGameRuntime.RegisterCallback("", _ => { }), "blank callback owner GUID is rejected");
             Expect<ArgumentNullException>(() => NewGameRuntime.RunNewGameCallbacks(null!, isDemo: false, isLoading: false), "null game data is rejected");
         }

@@ -1,10 +1,8 @@
 #nullable disable
 using System;
 using UnityEngine;
-using UnityEngine.Events;
 using UnityEngine.UI;
 using static DSPCore.UiRectTransformUtils;
-using static DSPCore.UiStyle;
 
 namespace DSPCore;
 
@@ -13,34 +11,47 @@ namespace DSPCore;
 /// Vanilla-DSP-styled page layout scaffold featuring sharp rectilinear translucent surfaces, 1px hairline dividers, flat nav rows, and slim scrollbars.
 /// </summary>
 public static partial class UiPageLayout {
+    /// <summary>页面设计宽度。Gets the design width of a page.</summary>
     public const float DesignWidth = 1082f;
+    /// <summary>页面设计高度。Gets the design height of a page.</summary>
     public const float DesignHeight = 767f;
+    /// <summary>默认页眉高度。Gets the default header height.</summary>
     public const float HeaderHeight = 64f;
+    /// <summary>默认页脚高度。Gets the default footer height.</summary>
     public const float FooterHeight = 52f;
+    /// <summary>页面区块间距。Gets the spacing between page sections.</summary>
     public const float Gap = 14f;
+    /// <summary>区块内间距。Gets the spacing inside a section.</summary>
     public const float InnerGap = 12f;
 
-    /// <summary>字号四档：页标题 / 分区标题 / 正文 / 辅助说明。</summary>
+    /// <summary>页标题字号。Gets the page title font size.</summary>
     public const int PageTitleFontSize = 20;
+    /// <summary>卡片标题字号。Gets the card title font size.</summary>
     public const int CardTitleFontSize = 15;
+    /// <summary>正文字号。Gets the body font size.</summary>
     public const int BodyFontSize = 13;
+    /// <summary>提示字号。Gets the hint font size.</summary>
     public const int HintFontSize = 12;
 
-    /// <summary>区块默认内边距 (左,上,右,下)。</summary>
+    /// <summary>卡片左内边距。Gets the left card padding.</summary>
     public const float CardPaddingLeft = 16f;
+    /// <summary>卡片上内边距。Gets the top card padding.</summary>
     public const float CardPaddingTop = 12f;
+    /// <summary>卡片右内边距。Gets the right card padding.</summary>
     public const float CardPaddingRight = 16f;
+    /// <summary>卡片下内边距。Gets the bottom card padding.</summary>
     public const float CardPaddingBottom = 14f;
 
-    /// <summary>区块内统一边距：DSL 底层容器默认内边距。</summary>
+    /// <summary>内容卡片默认内边距。Gets the default content card padding.</summary>
     public const float CardInnerPadding = 10f;
 
-    /// <summary>区块顶部标题带高度。</summary>
+    /// <summary>卡片标题区域高度。Gets the card header height.</summary>
     public const float CardHeaderHeight = 28f;
 
-    /// <summary>强调条 / 导航选中条宽度。</summary>
+    /// <summary>卡片强调条宽度。Gets the width of the card accent strip.</summary>
     public const float StrongAccentWidth = 3f;
 
+    /// <summary>完全透明的颜色。Provides a fully transparent color.</summary>
     public static readonly Color TransparentColor = new(0f, 0f, 0f, 0f);
 
     /// <summary>原版风格面板底色：深蓝灰半透明直角底板。Vanilla-style translucent deep blue-slate panel fill.</summary>
@@ -66,8 +77,11 @@ public static partial class UiPageLayout {
 
     /// <summary>页头/强调分隔线颜色（原版青蓝）。Vanilla cyan accent divider color.</summary>
     public static readonly Color HeaderBorderColor = new(0.38f, 0.78f, 1f, 0.36f);
+    /// <summary>普通卡片边框颜色。Gets the normal card border color.</summary>
     public static readonly Color CardBorderColor = new(0.68f, 0.84f, 0.96f, 0.16f);
+    /// <summary>强调卡片边框颜色。Gets the emphasized card border color.</summary>
     public static readonly Color CardBorderColorStrong = new(0.45f, 0.80f, 1f, 0.34f);
+    /// <summary>页脚分隔线颜色。Gets the footer divider color.</summary>
     public static readonly Color FooterBorderColor = DividerColor;
 
     /// <summary>强调条颜色：原版琥珀橙。Amber accent strip color.</summary>
@@ -111,10 +125,14 @@ public static partial class UiPageLayout {
     /// Root RectTransform and title/summary text references for a page header.
     /// </summary>
     public readonly struct HeaderRefs {
+        /// <summary>获取页眉根节点。Gets the header root.</summary>
         public readonly RectTransform Root;
+        /// <summary>获取页眉标题。Gets the header title.</summary>
         public readonly Text Title;
+        /// <summary>获取页眉摘要。Gets the header summary.</summary>
         public readonly Text Summary;
 
+        /// <summary>保存页眉根节点、标题和摘要的引用。Holds references to the header root, title and summary.</summary>
         public HeaderRefs(RectTransform root, Text title, Text summary) {
             Root = root;
             Title = title;
@@ -227,7 +245,7 @@ public static partial class UiPageLayout {
     /// Creates a vanilla-style flat sidebar navigation row with a sharp 3px cyan active bar and subtle selection fill.
     /// </summary>
     public static Button CreateNavRow(RectTransform parent, float left, float top, float width, float height,
-        string label, bool selected, UnityAction onClick, string objectName = "nav-row", string badgeText = null) {
+        string label, bool selected, Action onClick, string objectName = "nav-row", string badgeText = null) {
         var rowObj = new GameObject(objectName, typeof(RectTransform), typeof(Image), typeof(Button));
         RectTransform rect = rowObj.GetComponent<RectTransform>();
         NormalizeRectWithTopLeft(rect, left, top, parent);
@@ -255,7 +273,7 @@ public static partial class UiPageLayout {
             hover.HoverColor = NavHoverFillColor;
         }
         if (onClick != null) {
-            button.onClick.AddListener(onClick);
+            button.onClick.AddListener(onClick.Invoke);
         }
 
         if (selected) {
@@ -287,7 +305,7 @@ public static partial class UiPageLayout {
     /// </summary>
     public static Text AddCenteredText(RectTransform parent, string label, int fontSize, Color color,
         TextAnchor anchor, float left, float top, float width, float height, string objectName, bool wrap = false) {
-        Text text = UiWindow.AddText(0f, 0f, parent, label, fontSize, objectName);
+        Text text = UiWindow.CreateLabel(0f, 0f, parent, label, fontSize, objectName);
         if (fontSize > 0) text.fontSize = fontSize;
         text.supportRichText = true;
         text.color = color;
@@ -309,22 +327,12 @@ public static partial class UiPageLayout {
     public static Text AddCenteredText(RectTransform parent, string label, int fontSize, UiTextTone tone,
         TextAnchor anchor, float left, float top, float width, float height, string objectName, bool wrap = false,
         UiTextMaterialMode materialMode = UiTextMaterialMode.Default) {
-        Text text = AddCenteredText(parent, label, fontSize, UiTextStyle.ResolveColor(tone, materialMode),
+        Text text = AddCenteredText(parent, label, fontSize, UiPageLayout.ResolveColor(tone, materialMode),
             anchor, left, top, width, height, objectName, wrap);
-        UiTextStyle.Apply(text, tone, materialMode);
+        UiPageLayout.Apply(text, tone, materialMode);
         text.raycastTarget = false;
         return text;
     }
-
-    /// <summary>
-    /// 创建一条可动态更新的直角横向进度条，并返回填充图像。
-    /// Creates a sharp vanilla-style horizontal progress bar and returns its fill Image.
-    /// </summary>
-    public static Image CreateProgressBar(RectTransform parent, string objectName, float left, float top,
-        float width, float height, Color? fillColor = null, Color? trackColor = null) {
-        return UiProgressBar.CreateProgressBar(parent, objectName, left, top, width, height, fillColor, trackColor).FillImage;
-    }
-
 
     /// <summary>
     /// 构造一张贴合原版风格的直角平面区块：半透明深蓝灰底板 + 1px 细线框，可选左侧强调竖条。
@@ -384,23 +392,26 @@ public static partial class UiPageLayout {
     }
 
 
+    /// <summary>添加卡片标题。Adds a card title.</summary>
     public static Text AddCardTitle(UiWindow wnd, RectTransform parent, float left, float top, string title,
         int fontSize = CardTitleFontSize, string objectName = "card-title") {
-        Text text = UiWindow.AddText(left, top, parent, title, fontSize, objectName);
+        Text text = UiWindow.CreateLabel(left, top, parent, title, fontSize, objectName);
         text.supportRichText = true;
         text.color = Orange;
         return text;
     }
 
+    /// <summary>添加卡片摘要。Adds a card summary.</summary>
     public static Text AddCardSummary(UiWindow wnd, RectTransform parent, float left, float top, string textValue = "",
         float width = 360f, int fontSize = BodyFontSize, string objectName = "card-summary") {
-        Text text = UiWindow.AddText(left, top, parent, textValue, fontSize, objectName);
+        Text text = UiWindow.CreateLabel(left, top, parent, textValue, fontSize, objectName);
         text.supportRichText = true;
         text.color = White;
         text.rectTransform.sizeDelta = new Vector2(width, 24f);
         return text;
     }
 
+    /// <summary>创建带可选强调条的内容卡片。Creates a content card with an optional accent strip.</summary>
     public static RectTransform CreateContentCard(RectTransform parent, string objectName, float left, float top,
         float width, float height, bool strong = false) {
         return CreateCard(parent, objectName, left, top, width, height, CardFillColor,
@@ -419,12 +430,12 @@ public static partial class UiPageLayout {
     }
 
     /// <summary>
-    /// 添加一个居中的"暂无内容"空态提示。与常规正文文本共用容器父节点。
+    /// 添加一个居中的本地化空态提示。与常规正文文本共用容器父节点。
     /// Adds a centered empty-state hint label.
     /// </summary>
     public static Text AddEmptyStateHint(UiWindow wnd, RectTransform parent, float left, float top, float width,
-        float height, string textValue = "暂无内容", string objectName = "empty-state-hint") {
-        Text text = UiWindow.AddText(left, top, parent, textValue, BodyFontSize, objectName);
+        float height, string textValue = null, string objectName = "empty-state-hint") {
+        Text text = UiWindow.CreateLabel(left, top, parent, textValue ?? UiLabels.Empty, BodyFontSize, objectName);
         text.supportRichText = true;
         text.color = EmptyStateTextColor;
         text.alignment = TextAnchor.MiddleCenter;
@@ -652,8 +663,12 @@ public static partial class UiPageLayout {
 /// Visual states for page surface borders.
 /// </summary>
 public enum CardVisualState {
+    /// <summary>普通边框。Uses a normal border.</summary>
     Normal,
+    /// <summary>悬停边框。Uses a hover border.</summary>
     Hover,
+    /// <summary>选中边框。Uses a selection border.</summary>
     Selected,
+    /// <summary>强调边框。Uses an emphasized border.</summary>
     Strong,
 }

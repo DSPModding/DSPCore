@@ -8,4 +8,4 @@ namespace DSPCore;
 /// </summary>
 /// <param name="OwnerModGuid">所属模组 GUID。Owner mod GUID.</param>
 /// <param name="IntoOtherSave">初始化回调。Initialization callback.</param>
-public sealed record MultiplayerClientSaveDescriptor(string OwnerModGuid, Action IntoOtherSave);
+internal sealed record MultiplayerClientSaveDescriptor(string OwnerModGuid, Action IntoOtherSave);

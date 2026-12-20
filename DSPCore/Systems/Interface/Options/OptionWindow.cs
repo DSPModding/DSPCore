@@ -18,10 +18,6 @@ internal static partial class OptionRuntime
         OptionPageRuntime.SetTabIndex(optionWindow);
     }
 
-    public static void OpenGlobalSavesWindow()
-    {
-        DspCore.Logger?.LogInfo("DSPCore GlobalSaves has no player-facing window; global data remains available through the Saves API.");
-    }
 
     private static void AccessOpen(UIOptionWindow optionWindow)
     {

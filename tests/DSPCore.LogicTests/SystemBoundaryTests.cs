@@ -21,10 +21,10 @@ internal static partial class Program
             () => DspCore.Components.Register(null!),
             "component registry rejects null descriptor");
         ExpectSystemBoundary<ArgumentNullException>(
-            () => Components.Register((ComponentDescriptor)null!),
+            () => DspCore.Components.Register((ComponentDescriptor)null!),
             "short component entry rejects null descriptor");
         ExpectSystemBoundary<ArgumentException>(
-            () => Components.Register<BoundaryComponent>("id", "mod.a"),
+            () => DspCore.Bind("mod.a", ModKind.Standard).Component<BoundaryComponent>("id"),
             "short component entry requires a match condition");
         False(DspCore.Components.TryGet(null!, out _), "component lookup rejects null id");
         False(DspCore.Components.TryGet(" ", out _), "component lookup rejects empty id");
@@ -45,7 +45,7 @@ internal static partial class Program
         Equal(0, DspCore.Components.GetAll().Count, "rejected component descriptors leave registry empty");
 
         var created = new List<BoundaryComponent>();
-        Components.Register(new ComponentDescriptor(
+        DspCore.Components.Register(new ComponentDescriptor(
             "shared.component",
             "mod.a",
             (_, _, _, _) =>
@@ -57,7 +57,7 @@ internal static partial class Program
             itemId: 1001));
 
         ExpectSystemBoundary<InvalidOperationException>(
-            () => Components.Register(new ComponentDescriptor(
+            () => DspCore.Components.Register(new ComponentDescriptor(
                 "shared.component",
                 "mod.b",
                 (_, _, _, _) => new BoundaryComponent(),
@@ -81,7 +81,7 @@ internal static partial class Program
         Equal(1, created.Count, "rejected foreign component factory never runs");
 
         var replacement = new BoundaryComponent();
-        Components.Register(new ComponentDescriptor("shared.component", "mod.a", (_, _, _, _) => replacement, itemId: 1002));
+        DspCore.Components.Register(new ComponentDescriptor("shared.component", "mod.a", (_, _, _, _) => replacement, itemId: 1002));
         var oldItemFactory = CreateFactory(planetId: 503, entityId: 2, protoId: 1001, modelIndex: 2001);
         EntityLifecycleRuntime.AttachComponents(oldItemFactory, 2, desc, 0);
         False(Components.TryGet<BoundaryComponent>(oldItemFactory, 2, out _), "same owner replacement removes old item index");
@@ -103,7 +103,7 @@ internal static partial class Program
             "model mismatch stays rejected");
 
         DspCore.ResetForTests();
-        Components.Register(new ComponentDescriptor(
+        DspCore.Components.Register(new ComponentDescriptor(
             "predicate.component",
             "mod.c",
             (_, _, _, _) => new BoundaryComponent(),
@@ -120,7 +120,7 @@ internal static partial class Program
             () => DspCore.PlanetSystems.Register(null!),
             "planet registry rejects null descriptor");
         ExpectSystemBoundary<ArgumentNullException>(
-            () => PlanetSystems.Register((PlanetSystemDescriptor)null!),
+            () => DspCore.PlanetSystems.Register((PlanetSystemDescriptor)null!),
             "short planet entry rejects null descriptor");
         False(DspCore.PlanetSystems.TryGet(null!, out _), "planet lookup rejects null id");
         False(DspCore.PlanetSystems.TryGet("", out _), "planet lookup rejects empty id");
@@ -138,13 +138,13 @@ internal static partial class Program
         Equal(0, DspCore.PlanetSystems.GetAll().Count, "rejected planet descriptors leave registry empty");
 
         var firstCreated = 0;
-        PlanetSystems.Register(new PlanetSystemDescriptor("shared.planet", "mod.a", _ =>
+        DspCore.PlanetSystems.Register(new PlanetSystemDescriptor("shared.planet", "mod.a", _ =>
         {
             firstCreated++;
             return new BoundaryPlanetSystem();
         }));
         ExpectSystemBoundary<InvalidOperationException>(
-            () => PlanetSystems.Register(new PlanetSystemDescriptor("shared.planet", "mod.b", _ => new BoundaryPlanetSystem())),
+            () => DspCore.PlanetSystems.Register(new PlanetSystemDescriptor("shared.planet", "mod.b", _ => new BoundaryPlanetSystem())),
             "another mod cannot overwrite a planet system id");
         True(
             DspCore.PlanetSystems.TryGet("shared.planet", out var stored) && stored.OwnerModGuid == "mod.a",
@@ -159,7 +159,7 @@ internal static partial class Program
 
         var replacementCreated = 0;
         var replacement = new BoundaryPlanetSystem();
-        PlanetSystems.Register(new PlanetSystemDescriptor("shared.planet", "mod.a", _ =>
+        DspCore.PlanetSystems.Register(new PlanetSystemDescriptor("shared.planet", "mod.a", _ =>
         {
             replacementCreated++;
             return replacement;
@@ -180,52 +180,52 @@ internal static partial class Program
             () => DspCore.GalaxySystems.Register(null!),
             "galaxy registry rejects null descriptor");
         ExpectSystemBoundary<ArgumentNullException>(
-            () => GalaxySystems.RegisterGalaxy((GalaxySystemDescriptor)null!),
+            () => DspCore.GalaxySystems.Register((GalaxySystemDescriptor)null!),
             "short galaxy entry rejects null descriptor");
         ExpectSystemBoundary<ArgumentNullException>(
             () => DspCore.StarSystems.Register(null!),
             "star registry rejects null descriptor");
         ExpectSystemBoundary<ArgumentNullException>(
-            () => GalaxySystems.RegisterStar((StarSystemDescriptor)null!),
+            () => DspCore.StarSystems.Register((StarSystemDescriptor)null!),
             "short star entry rejects null descriptor");
         ExpectSystemBoundary<ArgumentException>(
-            () => GalaxySystems.RegisterGalaxy(new GalaxySystemDescriptor(" ", "mod.a", _ => new BoundaryGalaxySystem())),
+            () => DspCore.GalaxySystems.Register(new GalaxySystemDescriptor(" ", "mod.a", _ => new BoundaryGalaxySystem())),
             "galaxy system id is required");
         ExpectSystemBoundary<ArgumentException>(
-            () => GalaxySystems.RegisterGalaxy(new GalaxySystemDescriptor("id", " ", _ => new BoundaryGalaxySystem())),
+            () => DspCore.GalaxySystems.Register(new GalaxySystemDescriptor("id", " ", _ => new BoundaryGalaxySystem())),
             "galaxy system owner is required");
         ExpectSystemBoundary<ArgumentException>(
-            () => GalaxySystems.RegisterGalaxy(new GalaxySystemDescriptor("id", "mod.a", null!)),
+            () => DspCore.GalaxySystems.Register(new GalaxySystemDescriptor("id", "mod.a", null!)),
             "galaxy system factory is required");
         ExpectSystemBoundary<ArgumentException>(
-            () => GalaxySystems.RegisterStar(new StarSystemDescriptor(" ", "mod.a", _ => new BoundaryStarSystem())),
+            () => DspCore.StarSystems.Register(new StarSystemDescriptor(" ", "mod.a", _ => new BoundaryStarSystem())),
             "star system id is required");
         ExpectSystemBoundary<ArgumentException>(
-            () => GalaxySystems.RegisterStar(new StarSystemDescriptor("id", " ", _ => new BoundaryStarSystem())),
+            () => DspCore.StarSystems.Register(new StarSystemDescriptor("id", " ", _ => new BoundaryStarSystem())),
             "star system owner is required");
         ExpectSystemBoundary<ArgumentException>(
-            () => GalaxySystems.RegisterStar(new StarSystemDescriptor("id", "mod.a", null!)),
+            () => DspCore.StarSystems.Register(new StarSystemDescriptor("id", "mod.a", null!)),
             "star system factory is required");
         Equal(0, DspCore.GalaxySystems.GetAll().Count, "invalid galaxy descriptors leave registry empty");
         Equal(0, DspCore.StarSystems.GetAll().Count, "invalid star descriptors leave registry empty");
 
         var galaxyCreated = 0;
         var starCreated = 0;
-        GalaxySystems.RegisterGalaxy(new GalaxySystemDescriptor("shared.galaxy", "mod.a", _ =>
+        DspCore.GalaxySystems.Register(new GalaxySystemDescriptor("shared.galaxy", "mod.a", _ =>
         {
             galaxyCreated++;
             return new BoundaryGalaxySystem();
         }));
-        GalaxySystems.RegisterStar(new StarSystemDescriptor("shared.star", "mod.a", _ =>
+        DspCore.StarSystems.Register(new StarSystemDescriptor("shared.star", "mod.a", _ =>
         {
             starCreated++;
             return new BoundaryStarSystem();
         }));
         ExpectSystemBoundary<InvalidOperationException>(
-            () => GalaxySystems.RegisterGalaxy(new GalaxySystemDescriptor("shared.galaxy", "mod.b", _ => new BoundaryGalaxySystem())),
+            () => DspCore.GalaxySystems.Register(new GalaxySystemDescriptor("shared.galaxy", "mod.b", _ => new BoundaryGalaxySystem())),
             "another mod cannot overwrite a galaxy system id");
         ExpectSystemBoundary<InvalidOperationException>(
-            () => GalaxySystems.RegisterStar(new StarSystemDescriptor("shared.star", "mod.b", _ => new BoundaryStarSystem())),
+            () => DspCore.StarSystems.Register(new StarSystemDescriptor("shared.star", "mod.b", _ => new BoundaryStarSystem())),
             "another mod cannot overwrite a star system id");
         True(DspCore.GalaxySystems.GetAll().Single().OwnerModGuid == "mod.a", "first galaxy owner retained");
         True(DspCore.StarSystems.GetAll().Single().OwnerModGuid == "mod.a", "first star owner retained");
@@ -241,8 +241,8 @@ internal static partial class Program
         DspCore.ResetForTests();
         var replacementGalaxy = new BoundaryGalaxySystem();
         var replacementStar = new BoundaryStarSystem();
-        GalaxySystems.RegisterGalaxy(new GalaxySystemDescriptor("shared.galaxy", "mod.a", _ => replacementGalaxy));
-        GalaxySystems.RegisterStar(new StarSystemDescriptor("shared.star", "mod.a", _ => replacementStar));
+        DspCore.GalaxySystems.Register(new GalaxySystemDescriptor("shared.galaxy", "mod.a", _ => replacementGalaxy));
+        DspCore.StarSystems.Register(new StarSystemDescriptor("shared.star", "mod.a", _ => replacementStar));
         var nextGalaxy = new GalaxyData { stars = new[] { new StarData { id = 1 } } };
         GalaxyLifecycleRuntime.EnsureGalaxy(nextGalaxy);
         GalaxyLifecycleRuntime.Update(nextGalaxy, 1);
@@ -257,7 +257,7 @@ internal static partial class Program
         var planetCreations = 0;
         var galaxyCreations = 0;
         var starCreations = 0;
-        Components.Register(new ComponentDescriptor(
+        DspCore.Components.Register(new ComponentDescriptor(
             "mod.a.component",
             "mod.a",
             (_, _, _, _) =>
@@ -266,40 +266,40 @@ internal static partial class Program
                 return new BoundaryComponent();
             },
             itemId: 1001));
-        PlanetSystems.Register(new PlanetSystemDescriptor("mod.a.planet", "mod.a", _ =>
+        DspCore.PlanetSystems.Register(new PlanetSystemDescriptor("mod.a.planet", "mod.a", _ =>
         {
             planetCreations++;
             return new BoundaryPlanetSystem();
         }));
-        GalaxySystems.RegisterGalaxy(new GalaxySystemDescriptor("mod.a.galaxy", "mod.a", _ =>
+        DspCore.GalaxySystems.Register(new GalaxySystemDescriptor("mod.a.galaxy", "mod.a", _ =>
         {
             galaxyCreations++;
             return new BoundaryGalaxySystem();
         }));
-        GalaxySystems.RegisterStar(new StarSystemDescriptor("mod.a.star", "mod.a", _ =>
+        DspCore.StarSystems.Register(new StarSystemDescriptor("mod.a.star", "mod.a", _ =>
         {
             starCreations++;
             return new BoundaryStarSystem();
         }));
 
         ExpectSystemBoundary<InvalidOperationException>(
-            () => Components.Register(new ComponentDescriptor(
+            () => DspCore.Components.Register(new ComponentDescriptor(
                 "mod.a.component",
                 "mod.b",
                 (_, _, _, _) => new BoundaryComponent(),
                 itemId: 1001)),
             "foreign component overwrite fails");
         ExpectSystemBoundary<InvalidOperationException>(
-            () => PlanetSystems.Register(new PlanetSystemDescriptor("mod.a.planet", "mod.b", _ => new BoundaryPlanetSystem())),
+            () => DspCore.PlanetSystems.Register(new PlanetSystemDescriptor("mod.a.planet", "mod.b", _ => new BoundaryPlanetSystem())),
             "foreign planet overwrite fails");
         ExpectSystemBoundary<InvalidOperationException>(
-            () => GalaxySystems.RegisterGalaxy(new GalaxySystemDescriptor("mod.a.galaxy", "mod.b", _ => new BoundaryGalaxySystem())),
+            () => DspCore.GalaxySystems.Register(new GalaxySystemDescriptor("mod.a.galaxy", "mod.b", _ => new BoundaryGalaxySystem())),
             "foreign galaxy overwrite fails");
         ExpectSystemBoundary<InvalidOperationException>(
-            () => GalaxySystems.RegisterStar(new StarSystemDescriptor("mod.a.star", "mod.b", _ => new BoundaryStarSystem())),
+            () => DspCore.StarSystems.Register(new StarSystemDescriptor("mod.a.star", "mod.b", _ => new BoundaryStarSystem())),
             "foreign star overwrite fails");
         ExpectSystemBoundary<ArgumentException>(
-            () => GalaxySystems.RegisterGalaxy(new GalaxySystemDescriptor("mod.b.invalid", " ", _ => new BoundaryGalaxySystem())),
+            () => DspCore.GalaxySystems.Register(new GalaxySystemDescriptor("mod.b.invalid", " ", _ => new BoundaryGalaxySystem())),
             "invalid galaxy registration fails");
         ExpectSystemBoundary<ArgumentNullException>(
             () => DspCore.PlanetSystems.Register(null!),

@@ -88,11 +88,11 @@ internal static partial class Program
 
     private static void BlueprintParameterDescriptorFailureIsolation()
     {
-        Blueprints.Register(new BuildingParameterDescriptor("mod.a", "mod.a", (_, _) => null, (_, _, _) => { })
+        DspCore.Blueprints.Register(new BuildingParameterDescriptor("mod.a", "mod.a", (_, _) => null, (_, _, _) => { })
         {
             RemapIds = (p, map) => p[0] = map(ProtoKind.Item, p[0])
         });
-        Blueprints.Register(new BuildingParameterDescriptor("mod.b", "mod.b", (_, _) => null, (_, _, _) => { })
+        DspCore.Blueprints.Register(new BuildingParameterDescriptor("mod.b", "mod.b", (_, _) => null, (_, _, _) => { })
         {
             RemapIds = (p, _) =>
             {
@@ -100,7 +100,7 @@ internal static partial class Program
                 throw new InvalidOperationException("mod.b remap failed");
             }
         });
-        Blueprints.Register(new BuildingParameterDescriptor("mod.c", "mod.c", (_, _) => null, (_, _, _) => { })
+        DspCore.Blueprints.Register(new BuildingParameterDescriptor("mod.c", "mod.c", (_, _) => null, (_, _, _) => { })
         {
             RemapIds = (p, map) => p[0] = map(ProtoKind.Tech, p[0])
         });
@@ -155,7 +155,7 @@ internal static partial class Program
     private static void BlueprintParameterPrebuildCopyMerge()
     {
         var copiedIds = new List<int>();
-        Blueprints.Register(new BuildingParameterDescriptor(
+        DspCore.Blueprints.Register(new BuildingParameterDescriptor(
             "mod.a",
             "mod.a",
             (_, objectId) =>
@@ -164,7 +164,7 @@ internal static partial class Program
                 return new BuildingParameterBlock("mod.a", [objectId, 2]);
             },
             (_, _, _) => { }));
-        Blueprints.Register(new BuildingParameterDescriptor("mod.b", "mod.b", (_, _) => null, (_, _, _) => { }));
+        DspCore.Blueprints.Register(new BuildingParameterDescriptor("mod.b", "mod.b", (_, _) => null, (_, _, _) => { }));
 
         var prebuild = BuildingParameterRuntime.AppendBlocks(new[] { 11, 12 }, new[]
         {
@@ -201,7 +201,7 @@ internal static partial class Program
         factory.entityPool[7] = new EntityData { id = 7, protoId = 1001 };
 
         int canPasteCalls = 0, pasteCalls = 0, applyCalls = 0;
-        Blueprints.Register(new BuildingParameterDescriptor(
+        DspCore.Blueprints.Register(new BuildingParameterDescriptor(
             "mod.guard",
             "mod.guard",
             (_, _) => new BuildingParameterBlock("mod.guard", [1]),
@@ -286,13 +286,13 @@ internal static partial class Program
         factory.entityPool[9] = new EntityData { id = 9, protoId = 1002 };
 
         var applied = new List<(int EntityId, int[] Data)>();
-        Blueprints.Register(new BuildingParameterDescriptor(
+        DspCore.Blueprints.Register(new BuildingParameterDescriptor(
             "mod.prebuild",
             "mod.prebuild",
             (_, _) => new BuildingParameterBlock("mod.prebuild", [77, 88]),
             (_, _, _) => { },
             applyPrebuild: (_, entityId, block) => applied.Add((entityId, block.Data))));
-        Blueprints.Register(new BuildingParameterDescriptor(
+        DspCore.Blueprints.Register(new BuildingParameterDescriptor(
             "mod.fail",
             "mod.fail",
             (_, _) => null,

@@ -1,43 +1,24 @@
+using System;
 using DSPCore;
 
 namespace ExampleMod;
 
-// 本文件是文档示例，不参与 DSPCore 编译。
-// This file is a documentation example and is excluded from DSPCore compilation.
-//
-// 用途：
-// - Features.Register 声明功能块级能力。
-// - Modules.Register 声明模组内部或跨模组可查询模块。
-// - descriptor 路径仍保留给批量注册或配置驱动注册。
-// - 依赖只对已注册的声明排序，缺失依赖不会被等待；初始化回调中依赖正在初始化的声明会延后执行。
-//
-// Usage:
-// - Register once during startup.
-// - Use stable ids so other mods can query the declaration.
-// - Dependencies order declarations that are already registered; missing dependencies are not waited for.
-// - Keep strict initialization ordering inside your own initialization logic when needed.
-public static class ModuleDeclarationExample
+internal static class ModuleDeclarationExample
 {
-    public static void Register(ModContext mod)
+    // 在 Awake 绑定后调用。Call after binding in Awake.
+    internal static void Register(ModContext mod, Action initializeMachines, Action initializeCompatibility)
     {
-        var machines = mod.RegisterFeature(
+        var machines = mod.RegisterModule(
             id: "machines",
-            displayName: "Example Machines",
-            initialize: InitializeMachines,
+            displayNameKey: "example.module.machines",
+            initialize: initializeMachines,
             priority: 100);
 
+        // 直接复用返回的完整 ID。Reuse the full ID returned by registration.
         mod.RegisterModule(
             id: "compat.target-plugin",
-            displayName: "Target Plugin Compatibility",
-            initialize: InitializeCompatibility,
+            displayNameKey: "example.module.compat",
+            initialize: initializeCompatibility,
             dependencies: new[] { machines });
-    }
-
-    private static void InitializeMachines()
-    {
-    }
-
-    private static void InitializeCompatibility()
-    {
     }
 }

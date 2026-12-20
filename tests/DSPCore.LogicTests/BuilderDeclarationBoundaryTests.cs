@@ -13,7 +13,7 @@ internal static class BuilderDeclarationBoundaryTests
         ValidateRecipeBuilder();
         ValidateTechBuilder();
         ValidateBuilderNullConversions();
-        ValidateFixedDeclarations();
+        ValidateStableClones();
         ValidateStableBuildingValidationBeforeAllocation();
         ValidatePendingVirtualIconPaths();
     }
@@ -32,6 +32,10 @@ internal static class BuilderDeclarationBoundaryTests
         Equal(0, item.UnlockKey, "invalid unlock source leaves the proto unchanged");
         Equal(42, builder.UnlockLike(42).Proto.UnlockKey, "valid unlock source applies");
         Equal(-1, builder.UnlockAlways().Proto.UnlockKey, "unlock always remains valid");
+        Equal(-2, builder.UnlockByEnemyDrop().Proto.UnlockKey, "enemy drop unlock");
+        Equal(43, builder.UnlockKey(43).Proto.UnlockKey, "raw unlock key");
+        Equal(5, builder.PreTechOverride(5).Proto.PreTechOverride, "tech override");
+        Throws<ArgumentOutOfRangeException>(() => builder.PreTechOverride(-1), "techId");
         Equal(0, builder.UnlockByRecipe().Proto.UnlockKey, "unlock by recipe remains valid");
     }
 
@@ -47,6 +51,8 @@ internal static class BuilderDeclarationBoundaryTests
         Throws<ArgumentException>(() => builder.Output("", 1), "itemKeyOrQualifiedKey");
         True(recipe.Items.Length == 0 && recipe.Results.Length == 0, "invalid recipe inputs and outputs do not mutate the proto");
 
+        True(builder.Productive(false).Proto.NonProductive, "disabling productivity sets the vanilla flag");
+        True(!recipe.SetProductive().NonProductive, "default productivity clears the vanilla flag");
         builder.Input(1, 2).Input(3, 4).Output(4, 5);
         SequenceEqual(new[] { 1, 3 }, recipe.Items, "valid recipe inputs still apply");
         SequenceEqual(new[] { 2, 4 }, recipe.ItemCounts, "valid recipe counts still apply");
@@ -58,11 +64,10 @@ internal static class BuilderDeclarationBoundaryTests
     {
         var tech = new TechProto { ID = 1203 };
         var builder = new TechProtoBuilder("mod.builder.tech", "tech", tech);
-        Throws<ArgumentOutOfRangeException>(() => builder.CostItem(0, 1), "itemId");
-        Throws<ArgumentOutOfRangeException>(() => builder.CostItem(1, 0), "itemPoints");
-        Throws<ArgumentException>(() => builder.CostItem(" ", 1), "itemKeyOrQualifiedKey");
+        Throws<ArgumentOutOfRangeException>(() => builder.Matrix(1, 0), "points");
+        Throws<ArgumentException>(() => builder.Matrix(" ", 1), "itemKeyOrQualifiedKey");
         Throws<ArgumentOutOfRangeException>(() => builder.Matrix(0, 1), "itemId");
-        Throws<ArgumentOutOfRangeException>(() => builder.Matrix(1, -3), "itemPoints");
+        Throws<ArgumentOutOfRangeException>(() => builder.Matrix(1, -3), "points");
         Throws<ArgumentOutOfRangeException>(() => builder.PreTech(0), "techId");
         Throws<ArgumentException>(() => builder.PreTech(""), "techKeyOrQualifiedKey");
         Throws<ArgumentOutOfRangeException>(() => builder.PreTechImplicit(0), "techId");
@@ -70,7 +75,14 @@ internal static class BuilderDeclarationBoundaryTests
         Throws<ArgumentOutOfRangeException>(() => builder.UnlockRecipe(0), "recipeId");
         True(tech.Items.Length == 0 && tech.ItemPoints.Length == 0 && tech.PreTechs.Length == 0, "invalid tech references and costs do not mutate the proto");
 
-        builder.CostItem(10, 30).Matrix(11, 5).PreTech(100).UnlockRecipe(200);
+        int[] rewards = { 1 }, counts = { 3 };
+        builder.GrantItems(rewards, counts).PropertyOverrideItems(rewards, counts);
+        rewards[0] = counts[0] = 99;
+        Equal(1, tech.AddItems[0], "reward IDs are copied");
+        Equal(3, tech.PropertyItemCounts[0], "override counts are copied");
+        Throws<ArgumentException>(() => builder.GrantItems(rewards, Array.Empty<int>()), "counts");
+        Equal(3, tech.AddItemCounts[0], "invalid rewards preserve previous values");
+        builder.Matrix(10, 30).Matrix(11, 5).PreTech(100).UnlockRecipe(200);
         SequenceEqual(new[] { 10, 11 }, tech.Items, "valid tech costs still apply");
         SequenceEqual(new[] { 30, 5 }, tech.ItemPoints, "valid tech points still apply");
         SequenceEqual(new[] { 100 }, tech.PreTechs, "valid tech prerequisite still applies");
@@ -84,142 +96,23 @@ internal static class BuilderDeclarationBoundaryTests
         True((TechProto)(TechProtoBuilder)null! == null, "null tech builder converts to null proto");
     }
 
-    private static void ValidateFixedDeclarations()
+    private static void ValidateStableClones()
     {
-        var data = new ProtoPhaseContext("mod.fixed.boundaries", CoreDataPhase.Data, DspCore.ProtoRegistration);
-        var registryCount = DspCore.ProtoRegistration.GetAll().Count;
-        Throws<ArgumentNullException>(
-            () => FixedProtoExtensions.AddItem(null!, 1301, "name", "desc", "icon", 0, 1, EItemType.Material, default, default),
-            "data");
-        Throws<ArgumentOutOfRangeException>(
-            () => data.AddItem(1301, "name", "desc", "icon", 0, 0, EItemType.Material, default, default),
-            "stackSize");
-        Throws<ArgumentOutOfRangeException>(
-            () => data.AddItem(1301, "name", "desc", "icon", 0, -4, EItemType.Material, default, default),
-            "stackSize");
-        Equal(registryCount, DspCore.ProtoRegistration.GetAll().Count, "invalid AddItem calls leave the registry unchanged");
-
-        var building = new ItemProto { ID = 1302 };
-        Throws<ArgumentNullException>(
-            () => FixedProtoExtensions.AddBuildingModel(null!, building, 302, "prefab", new[] { 1 }),
-            "data");
-        Throws<ArgumentNullException>(
-            () => data.AddBuildingModel(null!, 302, "prefab", new[] { 1 }),
-            "item");
-        Throws<ArgumentException>(
-            () => data.AddBuildingModel(building, 302, " ", new[] { 1 }),
-            "prefabPath");
-        Throws<ArgumentNullException>(
-            () => data.AddBuildingModel(building, 302, "prefab", null!),
-            "descFields");
-        Equal(registryCount, DspCore.ProtoRegistration.GetAll().Count, "invalid AddBuildingModel calls leave the registry unchanged");
-        Equal(0, building.ModelIndex, "invalid AddBuildingModel calls leave the target unchanged");
-
-        Throws<ArgumentNullException>(
-            () => FixedProtoExtensions.AddRecipe(null!, 1303, ERecipeType.Assemble, 60, new[] { 1 }, new[] { 1 }, new[] { 2 }, new[] { 1 }, "", 0, "name"),
-            "data");
-        Throws<ArgumentNullException>(
-            () => data.AddRecipe(1303, ERecipeType.Assemble, 60, null!, new[] { 1 }, new[] { 2 }, new[] { 1 }, "", 0, "name"),
-            "inputs");
-        Throws<ArgumentNullException>(
-            () => data.AddRecipe(1303, ERecipeType.Assemble, 60, new[] { 1 }, null!, new[] { 2 }, new[] { 1 }, "", 0, "name"),
-            "counts");
-        Throws<ArgumentNullException>(
-            () => data.AddRecipe(1303, ERecipeType.Assemble, 60, new[] { 1 }, new[] { 1 }, null!, new[] { 1 }, "", 0, "name"),
-            "outputs");
-        Throws<ArgumentNullException>(
-            () => data.AddRecipe(1303, ERecipeType.Assemble, 60, new[] { 1 }, new[] { 1 }, new[] { 2 }, null!, "", 0, "name"),
-            "amounts");
-        Throws<ArgumentException>(
-            () => data.AddRecipe(1303, ERecipeType.Assemble, 60, Array.Empty<int>(), Array.Empty<int>(), new[] { 2 }, new[] { 1 }, "", 0, "name"));
-        Throws<ArgumentException>(
-            () => data.AddRecipe(1303, ERecipeType.Assemble, 60, new[] { 1 }, new[] { 1 }, Array.Empty<int>(), Array.Empty<int>(), "", 0, "name"));
-        Throws<ArgumentException>(
-            () => data.AddRecipe(1303, ERecipeType.Assemble, 60, new[] { 1 }, new[] { 1, 2 }, new[] { 2 }, new[] { 1 }, "", 0, "name"));
-        Throws<ArgumentException>(
-            () => data.AddRecipe(1303, ERecipeType.Assemble, 60, new[] { 1 }, new[] { 1 }, new[] { 2 }, new[] { 1, 2 }, "", 0, "name"));
-        Throws<ArgumentException>(
-            () => data.AddRecipe(1303, ERecipeType.Assemble, 0, new[] { 1 }, new[] { 1 }, new[] { 2 }, new[] { 1 }, "", 0, "name"));
-        Throws<ArgumentOutOfRangeException>(
-            () => data.AddRecipe(1303, ERecipeType.Assemble, 60, new[] { 0 }, new[] { 1 }, new[] { 2 }, new[] { 1 }, "", 0, "name"),
-            "inputs");
-        Throws<ArgumentOutOfRangeException>(
-            () => data.AddRecipe(1303, ERecipeType.Assemble, 60, new[] { 1 }, new[] { 0 }, new[] { 2 }, new[] { 1 }, "", 0, "name"),
-            "counts");
-        Throws<ArgumentOutOfRangeException>(
-            () => data.AddRecipe(1303, ERecipeType.Assemble, 60, new[] { 1 }, new[] { 1 }, new[] { 0 }, new[] { 1 }, "", 0, "name"),
-            "outputs");
-        Throws<ArgumentOutOfRangeException>(
-            () => data.AddRecipe(1303, ERecipeType.Assemble, 60, new[] { 1 }, new[] { 1 }, new[] { 2 }, new[] { 0 }, "", 0, "name"),
-            "amounts");
-        Equal(registryCount, DspCore.ProtoRegistration.GetAll().Count, "invalid AddRecipe calls leave the registry unchanged");
-
-        var inputs = new[] { 1 };
-        var counts = new[] { 2 };
-        var outputs = new[] { 3 };
-        var amounts = new[] { 4 };
-        var recipe = data.AddRecipe(1304, ERecipeType.Assemble, 60, inputs, counts, outputs, amounts, "desc", 0, "name");
-        inputs[0] = 90;
-        counts[0] = 90;
-        outputs[0] = 90;
-        amounts[0] = 90;
-        SequenceEqual(new[] { 1 }, recipe.Items, "AddRecipe copies the input array");
-        SequenceEqual(new[] { 2 }, recipe.ItemCounts, "AddRecipe copies the counts array");
-        SequenceEqual(new[] { 3 }, recipe.Results, "AddRecipe copies the output array");
-        SequenceEqual(new[] { 4 }, recipe.ResultCounts, "AddRecipe copies the amounts array");
-
-        registryCount = DspCore.ProtoRegistration.GetAll().Count;
-        Throws<ArgumentNullException>(
-            () => FixedProtoExtensions.AddTech(null!, 1305, "n", "d", "c", "i", Array.Empty<int>(), new[] { 6001 }, new[] { 1 }, 1, Array.Empty<int>(), default),
-            "data");
-        Throws<ArgumentNullException>(
-            () => data.AddTech(1305, "n", "d", "c", "i", null!, new[] { 6001 }, new[] { 1 }, 1, Array.Empty<int>(), default),
-            "prerequisites");
-        Throws<ArgumentNullException>(
-            () => data.AddTech(1305, "n", "d", "c", "i", Array.Empty<int>(), null!, new[] { 1 }, 1, Array.Empty<int>(), default),
-            "items");
-        Throws<ArgumentNullException>(
-            () => data.AddTech(1305, "n", "d", "c", "i", Array.Empty<int>(), new[] { 6001 }, null!, 1, Array.Empty<int>(), default),
-            "points");
-        Throws<ArgumentNullException>(
-            () => data.AddTech(1305, "n", "d", "c", "i", Array.Empty<int>(), new[] { 6001 }, new[] { 1 }, 1, null!, default),
-            "recipes");
-        Throws<ArgumentException>(
-            () => data.AddTech(1305, "n", "d", "c", "i", Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>(), 1, Array.Empty<int>(), default));
-        Throws<ArgumentException>(
-            () => data.AddTech(1305, "n", "d", "c", "i", Array.Empty<int>(), new[] { 6001, 6002 }, new[] { 1 }, 1, Array.Empty<int>(), default));
-        Throws<ArgumentOutOfRangeException>(
-            () => data.AddTech(1305, "n", "d", "c", "i", Array.Empty<int>(), new[] { 6001 }, new[] { 1 }, -1, Array.Empty<int>(), default),
-            "hashes");
-        Throws<ArgumentOutOfRangeException>(
-            () => data.AddTech(1305, "n", "d", "c", "i", Array.Empty<int>(), new[] { 0 }, new[] { 1 }, 1, Array.Empty<int>(), default),
-            "items");
-        Throws<ArgumentOutOfRangeException>(
-            () => data.AddTech(1305, "n", "d", "c", "i", Array.Empty<int>(), new[] { 6001 }, new[] { 0 }, 1, Array.Empty<int>(), default),
-            "points");
-        Throws<ArgumentOutOfRangeException>(
-            () => data.AddTech(1305, "n", "d", "c", "i", new[] { 0 }, new[] { 6001 }, new[] { 1 }, 1, Array.Empty<int>(), default),
-            "prerequisites");
-        Throws<ArgumentOutOfRangeException>(
-            () => data.AddTech(1305, "n", "d", "c", "i", Array.Empty<int>(), new[] { 6001 }, new[] { 1 }, 1, new[] { 0 }, default),
-            "recipes");
-        Equal(registryCount, DspCore.ProtoRegistration.GetAll().Count, "invalid AddTech calls leave the registry unchanged");
-
-        var prerequisites = new[] { 1101 };
-        var items = new[] { 6001 };
-        var points = new[] { 10 };
-        var recipes = new[] { 1201 };
-        var tech = data.AddTech(1306, "n", "d", "c", "i", prerequisites, items, points, 0, recipes, default);
-        prerequisites[0] = 90;
-        items[0] = 90;
-        points[0] = 90;
-        recipes[0] = 90;
-        SequenceEqual(new[] { 1101 }, tech.PreTechs, "AddTech copies the prerequisite array");
-        SequenceEqual(new[] { 6001 }, tech.Items, "AddTech copies the item array");
-        SequenceEqual(new[] { 10 }, tech.ItemPoints, "AddTech copies the points array");
-        SequenceEqual(new[] { 1201 }, tech.UnlockRecipes, "AddTech copies the recipe array");
-        Equal(0L, tech.HashNeeded, "zero hash cost remains valid");
-        True(tech.IsLabTech, "valid matrix item still marks the tech as a lab tech");
+        var a = new ProtoPhaseContext("clone.a", CoreDataPhase.Data, DspCore.ProtoRegistration);
+        var b = new ProtoPhaseContext("clone.b", CoreDataPhase.Data, DspCore.ProtoRegistration);
+        var source = a.CreateItem("part").StackSize(17).IconTag("part-icon").Proto;
+        b.CreateItem("part").StackSize(31);
+        var local = b.CloneItem("local", "part");
+        var other = b.CloneItem("other", "clone.a:part", "other-name");
+        Equal(31, local.Proto.StackSize, "local clone uses its own mod");
+        Equal(17, other.Proto.StackSize, "qualified clone uses the specified mod");
+        Equal("part-icon", other.Proto.IconTag, "clone preserves icon tag");
+        Equal("other-name", other.Proto.Name, "clone can override the name");
+        True(other.Id != source.ID && other.Id != local.Id, "clone has an independent ID");
+        Equal("clone.b:other", other.QualifiedKey, "clone belongs to the calling mod");
+        int count = DspCore.ProtoRegistration.GetAll().Count;
+        Throws<InvalidOperationException>(() => b.CloneItem("bad", "clone.a:missing"));
+        Equal(count, DspCore.ProtoRegistration.GetAll().Count, "missing clone source does not register a proto");
     }
 
     private static void ValidateStableBuildingValidationBeforeAllocation()
@@ -259,8 +152,7 @@ internal static class BuilderDeclarationBoundaryTests
             var firstPath = firstPrefix + "sample";
             var secondPath = secondPrefix + "sample";
             var fixturePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "DSPCore.IconFixture.dll");
-            var pack = ModResources.Pack(owner, root, typeof(BuilderDeclarationBoundaryTests).Assembly);
-            pack.Root(owner, owner);
+            var pack = new ModContext(owner, ModKind.Standard, root, typeof(BuilderDeclarationBoundaryTests).Assembly, null).Resources;
 
             var item = new ItemProto { ID = 1501 };
             var recipe = new RecipeProto { ID = 1502 };

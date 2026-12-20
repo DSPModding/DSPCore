@@ -7,7 +7,7 @@ namespace DSPCore;
 /// 管理蓝图和复制粘贴参数块适配器。
 /// Manages blueprint and copy-paste parameter block adapters.
 /// </summary>
-public sealed class BuildingParameterRegistry
+internal sealed class BuildingParameterRegistry
 {
     private readonly object syncRoot = new();
     private readonly Dictionary<string, BuildingParameterDescriptor> descriptors = new(StringComparer.Ordinal);

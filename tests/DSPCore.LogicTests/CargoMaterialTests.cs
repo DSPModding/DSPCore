@@ -10,7 +10,7 @@ namespace DSPCore.LogicTests
             var data = new ProtoPhaseContext("mod", CoreDataPhase.Data, DspCore.ProtoRegistration);
             var face = new Color(0.1f, 0.2f, 0.3f, 0.4f);
             var side = new Color(0.5f, 0.6f, 0.7f, 0.8f);
-            var fixedItem = data.AddItem(11997, "fixed", "", "", 0, 1, EItemType.Material, face, side);
+            var fixedItem = data.CreateItem("cargo", preferredId: 11997).Type(EItemType.Material).StackSize(1).CargoColors(face, side).Proto;
 
             var builder = data.CreateItem("cargo-builder", preferredId: 501);
             var registered = CreateRichCargoIconDesc();

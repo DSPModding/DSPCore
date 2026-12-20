@@ -1,44 +1,34 @@
+using System;
 using DSPCore;
+using UnityEngine;
 
 namespace ExampleMod;
 
-// 本文件是文档示例，不参与 DSPCore 编译。
-// This file is a documentation example and is excluded from DSPCore compilation.
-//
-// 用途：
-// - ModContext.PickItem()/PickRecipe() 链式配置一次选择器调用。
-// - Anchor 负责定位与归属窗口识别，父窗口关闭销毁会话，切页取消会话。
-//
-// Usage:
-// - Call PickItem from your window button callback.
-// - The callback receives null when the picker is closed or cancelled.
+// 从主线程按钮回调打开，每次调用拥有独立的取消句柄。
+// Open from a UI button callback. Each call has its own cancellation handle.
 public static class PickerSelectionExample
 {
-    public static PickerHandle OpenItemPicker(ModContext context, UnityEngine.Component triggerButton)
-    {
-        return context.PickItem()
-            .Anchor(triggerButton)
+    public static PickerHandle ChooseItem(ModContext mod, Component button, Action<int> saveItem) =>
+        mod.PickItem()
+            .Anchor(button)
             .InitialTab("items")
-            .ShowAll()
+            .ShowLocked()
             .Draggable()
             .Filter(item => item.ID >= 9000)
-            .OnSelected(OnItemSelected)
+            .OnSelected(item => { if (item != null) saveItem(item.ID); })
             .OpenCancelable();
-    }
 
-    public static void OpenRecipePicker(ModContext context, UnityEngine.Component triggerButton)
-    {
-        context.PickRecipe()
+    public static void ChooseRecipe(ModContext mod, Component button, Action<int> saveRecipe) =>
+        mod.PickRecipe()
+            .Anchor(button)
             .InitialTab(2)
-            .Anchor(triggerButton)
-            .Filter(recipe => recipe.ID > 0)
-            .OnSelected(recipe => { /* 取消时 recipe 为 null。null when cancelled. */ })
+            .OnSelected(recipe => { if (recipe != null) saveRecipe(recipe.ID); })
             .Open();
-    }
 
-    private static void OnItemSelected(ItemProto? item)
-    {
-        // 把 item?.ID 保存到你的配置、UI 状态或功能声明中。
-        // Store item?.ID in your config, UI state, or feature declaration.
-    }
+    public static void ChooseSignal(ModContext mod, Component button, Action<int> saveSignal) =>
+        mod.PickSignal()
+            .Anchor(button)
+            .Position(new Vector2(50f, 350f))
+            .OnSelected(id => { if (id.HasValue) saveSignal(id.Value); })
+            .Open();
 }

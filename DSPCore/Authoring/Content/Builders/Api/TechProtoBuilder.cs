@@ -79,6 +79,41 @@ public sealed class TechProtoBuilder
         return this;
     }
 
+    /// <summary>用当前游戏历史替换节点的前置判定。Overrides the node prerequisite check using current game history.</summary>
+    public TechProtoBuilder PrerequisiteWhen(Func<GameHistoryData, bool> predicate)
+    {
+        Proto.PrerequisiteWhen(predicate);
+        return this;
+    }
+
+    /// <summary>关闭额外判定并保留科技树前置关系。Disables the extra check while preserving prerequisite links.</summary>
+    public TechProtoBuilder WithoutPrerequisite()
+    {
+        Proto.WithoutPrerequisite();
+        return this;
+    }
+
+    /// <summary>为此科技登记节点刷新回调。Registers a node refresh callback for this technology.</summary>
+    public TechProtoBuilder OnNodeRefresh(Action<UITechNode> callback)
+    {
+        Proto.OnNodeRefresh(callback);
+        return this;
+    }
+
+    /// <summary>设置科技完成后发放的物品及数量。Sets the item rewards and counts granted on completion.</summary>
+    public TechProtoBuilder GrantItems(int[] itemIds, int[] counts)
+    {
+        Proto.GrantItems(itemIds, counts);
+        return this;
+    }
+
+    /// <summary>设置科技元数据计算使用的替代物品和数量。Sets the substitute item costs for tech metadata.</summary>
+    public TechProtoBuilder PropertyOverrideItems(int[] itemIds, int[] counts)
+    {
+        Proto.SetPropertyOverrideItems(itemIds, counts);
+        return this;
+    }
+
     /// <summary>设置 IsLabTech，启用时可在研究站研究，关闭时用物品解锁。Sets IsLabTech for lab research when enabled or item unlocks when disabled.</summary>
     public TechProtoBuilder LabTech(bool enabled = true)
     {
@@ -122,26 +157,20 @@ public sealed class TechProtoBuilder
     public TechProtoBuilder PreItem(string itemKeyOrQualifiedKey) => Add(preItems, 0, ValidateKey(itemKeyOrQualifiedKey, nameof(itemKeyOrQualifiedKey)));
 
     /// <summary>按编号追加消耗，基础数量为 HashNeeded * ItemPoints / 3600。Adds a cost by ID with base quantity HashNeeded * ItemPoints / 3600.</summary>
-    public TechProtoBuilder CostItem(int itemId, int itemPoints)
+    public TechProtoBuilder Matrix(int itemId, int points)
     {
         ValidateId(itemId, nameof(itemId));
-        ValidatePositive(itemPoints, nameof(itemPoints));
-        return Add(costs, itemId, null, itemPoints);
+        ValidatePositive(points, nameof(points));
+        return Add(costs, itemId, null, points);
     }
 
     /// <summary>按稳定键追加消耗，基础数量为 HashNeeded * ItemPoints / 3600。Adds a cost by stable key with base quantity HashNeeded * ItemPoints / 3600.</summary>
-    public TechProtoBuilder CostItem(string itemKeyOrQualifiedKey, int itemPoints)
+    public TechProtoBuilder Matrix(string itemKeyOrQualifiedKey, int points)
     {
         ValidateKey(itemKeyOrQualifiedKey, nameof(itemKeyOrQualifiedKey));
-        ValidatePositive(itemPoints, nameof(itemPoints));
-        return Add(costs, 0, itemKeyOrQualifiedKey, itemPoints);
+        ValidatePositive(points, nameof(points));
+        return Add(costs, 0, itemKeyOrQualifiedKey, points);
     }
-
-    /// <summary>按编号追加矩阵消耗。Adds a matrix cost by ID.</summary>
-    public TechProtoBuilder Matrix(int itemId, int points) => CostItem(itemId, points);
-
-    /// <summary>按稳定键追加矩阵消耗。Adds a matrix cost by stable key.</summary>
-    public TechProtoBuilder Matrix(string itemKeyOrQualifiedKey, int points) => CostItem(itemKeyOrQualifiedKey, points);
 
     /// <summary>按编号追加解锁配方。Adds an unlocked recipe by ID.</summary>
     public TechProtoBuilder UnlockRecipe(int recipeId) => Add(unlockRecipes, ValidateId(recipeId, nameof(recipeId)), null);
@@ -199,7 +228,7 @@ public sealed class TechProtoBuilder
     private TechProtoBuilder BindIcon(string path, string? fallbackIconId, string? virtualPath = null)
     {
         VirtualIcons.AssignIconPath(Proto, virtualPath);
-        Icons.Register(new IconDescriptor(ownerModGuid + ".icon.tech." + stableKey, ownerModGuid, path, fallbackIconId, ProtoKind.Tech, Proto.ID)
+        DspCore.Icons.Register(new IconDescriptor(ownerModGuid + ".icon.tech." + stableKey, ownerModGuid, path, fallbackIconId, ProtoKind.Tech, Proto.ID)
         {
             TargetProtoIdResolver = () => Proto.ID,
             VirtualPath = virtualPath

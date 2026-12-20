@@ -4,7 +4,7 @@ using BepInEx.Configuration;
 using UnityEngine;
 using UnityEngine.UI;
 using static DSPCore.UiRectTransformUtils;
-using static DSPCore.UiStyle;
+using static DSPCore.UiPageLayout;
 
 namespace DSPCore;
 
@@ -14,12 +14,18 @@ namespace DSPCore;
 /// Checkbox control with optional ConfigEntry or OptionEntry two-way binding.
 /// </summary>
 public class UiCheckBox : MonoBehaviour {
-    public RectTransform rectTrans;
-    public UIButton uiButton;
-    public Image boxImage;
-    public Image checkImage;
-    public Text labelText;
-    public event Action OnChecked;
+    /// <summary>控件的根矩形。Gets the control's root rectangle.</summary>
+    public RectTransform RectTrans { get; internal set; }
+    /// <summary>处理点击和提示的原版按钮。Gets the vanilla button handling clicks and tooltips.</summary>
+    public UIButton UiButton { get; internal set; }
+    /// <summary>勾选框底图。Gets the checkbox background.</summary>
+    public Image BoxImage { get; internal set; }
+    /// <summary>表示选中状态的勾号图像。Gets the check mark image.</summary>
+    public Image CheckImage { get; internal set; }
+    /// <summary>显示当前标签的文本组件。Gets the text component displaying the label.</summary>
+    public Text LabelText { get; internal set; }
+    /// <summary>用户点击后报告当前勾选状态。Reports the resulting checked state after a user click.</summary>
+    public event Action<bool> OnChecked;
     private bool _checked;
     private int _syncDepth;
 
@@ -29,7 +35,7 @@ public class UiCheckBox : MonoBehaviour {
     private static readonly Color CheckColor = new(1f, 1f, 1f, 1f);
     private static readonly Color TextColor = new(178f / 255f, 178f / 255f, 178f / 255f, 168f / 255f);
 
-    public static void InitBaseObject() {
+    internal static void InitBaseObject() {
         if (_baseObject) return;
         var go = Instantiate(UIRoot.instance.uiGame.buildMenu.uxFacilityCheck.gameObject);
         go.name = "dspcore-check-box";
@@ -44,10 +50,12 @@ public class UiCheckBox : MonoBehaviour {
         _baseObject = go;
     }
 
+    /// <summary>销毁时解除配置订阅。Removes configuration subscriptions on destruction.</summary>
     protected void OnDestroy() {
         UnbindAll();
     }
 
+    /// <summary>在指定位置创建勾选框。Creates a checkbox at the given position.</summary>
     public static UiCheckBox CreateCheckBox(float x, float y, RectTransform parent, ConfigEntry<bool> config,
         string label = "", int fontSize = 15) {
         if (config == null) return CreateCheckBox(x, y, parent, false, label, fontSize).WithConfigEntry(null);
@@ -64,11 +72,13 @@ public class UiCheckBox : MonoBehaviour {
         return CreateCheckBox(x, y, parent, option.Value, label, fontSize).WithOptionEntry(option, onChanged);
     }
 
+    /// <summary>在指定位置创建勾选框。Creates a checkbox at the given position.</summary>
     public static UiCheckBox CreateCheckBox(float x, float y, RectTransform parent, bool check, string label = "",
         int fontSize = 15) {
         return CreateCheckBox(x, y, parent, fontSize).WithCheck(check).WithLabelText(label);
     }
 
+    /// <summary>在指定位置创建勾选框。Creates a checkbox at the given position.</summary>
     public static UiCheckBox CreateCheckBox(float x, float y, RectTransform parent, int fontSize = 15) {
         InitBaseObject();
         var go = Instantiate(_baseObject, parent, false);
@@ -77,59 +87,62 @@ public class UiCheckBox : MonoBehaviour {
         var cb = go.AddComponent<UiCheckBox>();
         var rect = NormalizeRectWithMidLeft(cb, x, y, parent);
 
-        cb.rectTrans = rect;
-        cb.uiButton = go.GetComponent<UIButton>();
-        cb.boxImage = go.transform.GetComponent<Image>();
-        cb.checkImage = go.transform.Find("checked")?.GetComponent<Image>();
-        NormalizeRectWithTopLeft(cb.checkImage, 0f, 0f);
+        cb.RectTrans = rect;
+        cb.UiButton = go.GetComponent<UIButton>();
+        cb.BoxImage = go.transform.GetComponent<Image>();
+        cb.CheckImage = go.transform.Find("checked")?.GetComponent<Image>();
+        NormalizeRectWithTopLeft(cb.CheckImage, 0f, 0f);
 
         var child = go.transform.Find("text");
         if (child != null) {
-            cb.labelText = child.GetComponent<Text>();
-            if (cb.labelText) {
-                cb.labelText.text = "";
-                cb.labelText.fontSize = fontSize;
+            cb.LabelText = child.GetComponent<Text>();
+            if (cb.LabelText) {
+                cb.LabelText.text = "";
+                cb.LabelText.fontSize = fontSize;
                 cb.UpdateLabelTextWidth();
             }
         }
 
-        cb.uiButton.onClick += cb.OnClick;
+        cb.UiButton.onClick += cb.OnClick;
         return cb;
     }
 
     private void UpdateLabelTextWidth() {
-        if (labelText)
-            labelText.rectTransform.sizeDelta =
-                new(labelText.preferredWidth, labelText.rectTransform.sizeDelta.y);
+        if (LabelText)
+            LabelText.rectTransform.sizeDelta =
+                new(LabelText.preferredWidth, LabelText.rectTransform.sizeDelta.y);
     }
 
+    /// <summary>读取或写入勾选状态，写入会同步绑定的配置。Gets or sets the checked state and synchronizes the bound setting.</summary>
     public bool Checked {
         get => _checked;
         set {
             bool changed = _checked != value;
             _checked = value;
-            if (checkImage != null) checkImage.enabled = value;
+            if (CheckImage != null) CheckImage.enabled = value;
             if (changed && _syncDepth == 0) SyncBoundValue();
         }
     }
 
+    /// <summary>设置控件的标签文本。Sets the control label.</summary>
     public void SetLabelText(string val) {
-        if (labelText != null) {
-            labelText.text = val.Translate();
+        if (LabelText != null) {
+            LabelText.text = val.Translate();
             UpdateLabelTextWidth();
         }
     }
 
+    /// <summary>设置控件能否交互。Sets whether the control accepts input.</summary>
     public void SetEnable(bool on) {
-        if (uiButton) uiButton.enabled = on;
+        if (UiButton) UiButton.enabled = on;
         if (on) {
-            if (boxImage) boxImage.color = BoxColor;
-            if (checkImage) checkImage.color = CheckColor;
-            if (labelText) labelText.color = TextColor;
+            if (BoxImage) BoxImage.color = BoxColor;
+            if (CheckImage) CheckImage.color = CheckColor;
+            if (LabelText) LabelText.color = TextColor;
         } else {
-            if (boxImage) boxImage.color = MultiplyRgb(BoxColor, 0.5f);
-            if (checkImage) checkImage.color = MultiplyRgb(CheckColor, 0.5f);
-            if (labelText) labelText.color = MultiplyRgb(TextColor, 0.5f);
+            if (BoxImage) BoxImage.color = MultiplyRgb(BoxColor, 0.5f);
+            if (CheckImage) CheckImage.color = MultiplyRgb(CheckColor, 0.5f);
+            if (LabelText) LabelText.color = MultiplyRgb(TextColor, 0.5f);
         }
     }
 
@@ -138,6 +151,7 @@ public class UiCheckBox : MonoBehaviour {
     private OptionEntry<bool> _option;
     private Action<bool> _optionChanged;
 
+    /// <summary>双向绑定配置项，传空值解除原绑定。Binds a configuration entry in both directions or unbinds it when null.</summary>
     public void SetConfigEntry(ConfigEntry<bool> config) {
         UnbindAll();
         if (config == null) return;
@@ -195,32 +209,37 @@ public class UiCheckBox : MonoBehaviour {
         }
     }
 
+    /// <summary>设置标签并返回当前控件。Sets the label and returns this control.</summary>
     public UiCheckBox WithLabelText(string val) {
         SetLabelText(val);
         return this;
     }
 
+    /// <summary>设置勾选状态并返回当前控件。Sets the checked state and returns this control.</summary>
     public UiCheckBox WithCheck(bool check) {
         Checked = check;
         return this;
     }
 
+    /// <summary>调整勾选框大小并移动文字。Resizes the checkbox and repositions the label.</summary>
     public UiCheckBox WithSmallerBox(float boxSize = 20f) {
-        var oldWidth = rectTrans.sizeDelta.x;
-        rectTrans.sizeDelta = new(boxSize, boxSize);
-        checkImage.rectTransform.sizeDelta = new(boxSize, boxSize);
-        labelText.rectTransform.sizeDelta = new(labelText.rectTransform.sizeDelta.x, boxSize);
-        labelText.rectTransform.localPosition =
-            new(labelText.rectTransform.localPosition.x + boxSize - oldWidth,
-                labelText.rectTransform.localPosition.y, labelText.rectTransform.localPosition.z);
+        var oldWidth = RectTrans.sizeDelta.x;
+        RectTrans.sizeDelta = new(boxSize, boxSize);
+        CheckImage.rectTransform.sizeDelta = new(boxSize, boxSize);
+        LabelText.rectTransform.sizeDelta = new(LabelText.rectTransform.sizeDelta.x, boxSize);
+        LabelText.rectTransform.localPosition =
+            new(LabelText.rectTransform.localPosition.x + boxSize - oldWidth,
+                LabelText.rectTransform.localPosition.y, LabelText.rectTransform.localPosition.z);
         return this;
     }
 
+    /// <summary>设置控件能否交互并返回当前控件。Configures interaction and returns this control.</summary>
     public UiCheckBox WithEnable(bool on) {
         SetEnable(on);
         return this;
     }
 
+    /// <summary>绑定配置项并返回当前控件。Binds a configuration entry and returns this control.</summary>
     public UiCheckBox WithConfigEntry(ConfigEntry<bool> config) {
         SetConfigEntry(config);
         return this;
@@ -235,11 +254,13 @@ public class UiCheckBox : MonoBehaviour {
         return this;
     }
 
-    public void OnClick(int obj) {
+    private void OnClick(int obj) {
         Checked = !Checked;
-        OnChecked?.Invoke();
+        OnChecked?.Invoke(Checked);
     }
 
-    public float Width => rectTrans.sizeDelta.x + labelText.rectTransform.sizeDelta.x;
-    public float Height => Math.Max(rectTrans.sizeDelta.y, labelText.rectTransform.sizeDelta.y);
+    /// <summary>获取控件宽度。Gets the control width.</summary>
+    public float Width => RectTrans.sizeDelta.x + (LabelText != null ? LabelText.rectTransform.sizeDelta.x : 0f);
+    /// <summary>获取控件高度。Gets the control height.</summary>
+    public float Height => LabelText != null ? Math.Max(RectTrans.sizeDelta.y, LabelText.rectTransform.sizeDelta.y) : RectTrans.sizeDelta.y;
 }

@@ -442,7 +442,7 @@ internal static partial class Program
     private static void MegaStructureJoinOrderingAndRejections()
     {
         var game = Stars(2);
-        MegaStructures.Register(new MegaStructureDescriptor("test:sync", "test", "Sync"));
+        MegaStructures.Register(new MegaStructureDescriptor(DspCore.Bind("test", ModKind.Standard), "test:sync", "Sync"));
         var transport = new StateChangeTransport();
         Multiplayer.RegisterTransport(transport);
         try

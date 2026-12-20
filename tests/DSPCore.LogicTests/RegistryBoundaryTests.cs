@@ -121,13 +121,6 @@ internal static class RegistryBoundaryTests
         var listedItem = registry.GetItemTypes().Single(type => type.Id == "stable.item");
         SequenceEqual(new[] { 601 }, listedItem.ItemIds!, "item type listing keeps the snapshot");
 
-        var ammoIds = new List<int> { 701 };
-        registry.Register(new AmmoTypeDescriptor("stable.ammo", "mod.stable", "Stable", ammoIds, 7));
-        ammoIds.Add(999);
-        var ammo = registry.GetAmmoTypes().Single();
-        SequenceEqual(new[] { 701 }, ammo.ItemIds!, "ammo registration snapshots item ids");
-        Throws<NotSupportedException>(() => ((IList<int>)ammo.ItemIds!)[0] = 999);
-
         RuntimeCollectionsDriveMatching();
     }
 
@@ -267,7 +260,7 @@ internal static class RegistryBoundaryTests
         var starAttempts = 0;
         StubGalaxySystem? createdGalaxy = null;
         StubStarSystem? createdStar = null;
-        GalaxySystems.RegisterGalaxy(new GalaxySystemDescriptor(
+        DspCore.GalaxySystems.Register(new GalaxySystemDescriptor(
             "retry.galaxy",
             "mod.retry",
             _ =>
@@ -277,7 +270,7 @@ internal static class RegistryBoundaryTests
                 createdGalaxy = new StubGalaxySystem();
                 return createdGalaxy;
             }));
-        GalaxySystems.RegisterStar(new StarSystemDescriptor(
+        DspCore.StarSystems.Register(new StarSystemDescriptor(
             "retry.star",
             "mod.retry",
             _ =>
@@ -311,7 +304,7 @@ internal static class RegistryBoundaryTests
         DspCore.Errors.Clear();
         var throwingAttempts = 0;
         var nullAttempts = 0;
-        GalaxySystems.RegisterGalaxy(new GalaxySystemDescriptor(
+        DspCore.GalaxySystems.Register(new GalaxySystemDescriptor(
             "storm.throw",
             "mod.storm",
             _ =>
@@ -319,7 +312,7 @@ internal static class RegistryBoundaryTests
                 throwingAttempts++;
                 throw new InvalidOperationException("factory failed");
             }));
-        GalaxySystems.RegisterGalaxy(new GalaxySystemDescriptor(
+        DspCore.GalaxySystems.Register(new GalaxySystemDescriptor(
             "storm.null",
             "mod.storm",
             _ =>

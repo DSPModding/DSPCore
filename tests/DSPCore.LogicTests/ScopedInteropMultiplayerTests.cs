@@ -9,8 +9,8 @@ internal static partial class Program
         DspCore.ResetForTests();
         try
         {
-            var a = DspCore.Mod("scope.a", ModKind.Standard, "alpha");
-            var b = DspCore.Mod("scope.b", ModKind.Standard, "beta");
+            var a = DspCore.Bind("scope.a", ModKind.Standard, "alpha");
+            var b = DspCore.Bind("scope.b", ModKind.Standard, "beta");
             var calls = 0;
             a.RegisterClientIntoOtherSave(() => calls += 100);
             b.RegisterClientIntoOtherSave(() => calls += 10);

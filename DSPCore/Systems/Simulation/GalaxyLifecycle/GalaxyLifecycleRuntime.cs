@@ -40,6 +40,33 @@ internal static class GalaxyLifecycleRuntime
         DspCore.Saves.Register(SaveKey, new SaveHandler(), CoreLoadOrder.Postload);
     }
 
+    internal static bool TryGetStar<T>(StarData star, string systemId, out T system) where T : CoreStarSystem
+    {
+        system = null!;
+        if (star == null || string.IsNullOrWhiteSpace(systemId)) return false;
+        lock (SyncRoot)
+        {
+            if (!StarSystemsByStar.TryGetValue(star.id, out var systems) ||
+                !systems.TryGetValue(systemId, out var found) || found is not T typed || !ReferenceEquals(typed.Star, star))
+                return false;
+            system = typed;
+            return true;
+        }
+    }
+
+    internal static bool TryGetGalaxy<T>(GalaxyData galaxy, string systemId, out T system) where T : CoreGalaxySystem
+    {
+        system = null!;
+        if (galaxy == null || string.IsNullOrWhiteSpace(systemId)) return false;
+        lock (SyncRoot)
+        {
+            if (!GalaxySystems.TryGetValue(systemId, out var found) || found is not T typed || !ReferenceEquals(typed.Galaxy, galaxy))
+                return false;
+            system = typed;
+            return true;
+        }
+    }
+
     public static void EnsureGalaxy(GalaxyData galaxy)
     {
         if (galaxy == null || ReferenceEquals(initializingGalaxy, galaxy)) return;

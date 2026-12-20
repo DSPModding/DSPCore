@@ -16,7 +16,7 @@
 - `RecipeIds`：属于该类型的配方 ID。
 - `AssemblerItemIds`：允许使用这些配方的机器物品 ID。
 - `ItemIds`：属于某个自定义物品类型的物品 ID。
-- `mod.RegisterRecipeType(...)`：新示例主推入口；`RecipeTypes.Register(...)` 仍保留为旧短入口。
+- `mod.RegisterRecipeType(...)` 从绑定上下文取得归属。
 - `mod.RegisterItemType(...)`：声明 item id -> item type descriptor 的稳定映射。
 - `ItemProto.SetCustomItemType()`：已有物品原型时的短入口；只改 `ItemProto.Type`，不创建物品、descriptor 或 UI 分类。
 

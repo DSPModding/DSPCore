@@ -7,7 +7,7 @@ namespace DSPCore;
 /// 管理框架级补丁声明，后续由运行时适配层转换为 Harmony 补丁。
 /// Manages framework-level patch declarations that runtime adapters can later apply through Harmony.
 /// </summary>
-public sealed class PatchRegistry
+internal sealed class PatchRegistry
 {
     private readonly object syncRoot = new();
     private readonly List<PatchDescriptor> patches = new();

@@ -6,7 +6,7 @@ Tabs 模块让模组声明自定义页面，并取得可用于物品/配方 `Gri
 
 - 你不需要自己分配自定义 tab 编号，也不需要协调多个模组之间的页面编号冲突。
 - 你不需要自己 clone 原版分类按钮、计算按钮位置或 hook 每个窗口的创建流程。
-- 多个模组可以把分页声明交给同一个 `TabRegistry`；分页身份由 `OwnerModGuid` 和 `Id` 共同确定，不同模组的同名 `Id` 会得到独立槽位，同一个模组重复声明同一 `Id` 才会替换描述并保留原 `TabSlot`。
+- 多个模组可以把分页声明交给同一个分页注册表；分页身份由 `OwnerModGuid` 和 `Id` 共同确定，不同模组的同名 `Id` 会得到独立槽位，同一个模组重复声明同一 `Id` 才会替换描述并保留原 `TabSlot`。
 - 分页图标可以引用 Icons 模块的图标 ID，标题可以使用 DSP 本地化 key。
 - DSPCore 会把分页点击转回原版 `OnTypeButtonClick` 流程，让按钮状态和原版分类逻辑保持一致。
 
@@ -22,11 +22,11 @@ TabSlot machinesTab = mod.AddTab(
 
 `Id` 应保持稳定；`mod` 自动提供 `OwnerModGuid`；`Title` 通常写本地化 key；`IconId` 指向 Icons 中已注册的图标；`Order` 用于表达按钮显示排序。返回的 `TabSlot` 是页面槽位，不是物品/配方 `GridIndex`。
 
-`CoreTabDescriptor` 仍可直接传给 `Tabs.AddTab(...)`，适合批量构造、配置驱动注册或需要先保存 descriptor 对象的高级路径。
+`Tabs.GetAll()` 按顺序值、本地 ID 和归属返回只读的 `CoreTabDescriptor` 列表。`Tabs.TryGetSlot(id, out var slot)` 可查询唯一短 ID 或其他模组的限定 ID。
 
 ## 功能：通过 ModContext 注册分页
 
-`ModContext.AddTab(id, titleKey, iconIdOrAssetPath, order)` 会把当前上下文 `Guid` 作为分页归属。第三个参数可以是已注册图标 ID、虚拟资源路径（如 `Assets/...`）或本地图片路径；标题与图标参数反序时会按图标引用自动纠正。虚拟资源路径会直接注册带 `VirtualPath` 的图标，不会按本地 PNG 文件解析；只有本地图片路径才调用资源包的文件图标入口。空 `id`、null 标题或 null 图标参数会抛参数异常，而不是在运行时出现空引用。
+`mod.AddTab(id, titleKey, iconIdOrAssetPath, order)` 会把当前上下文 `Guid` 作为分页归属。第三个参数可以是已注册图标 ID、虚拟资源路径（如 `Assets/...`）或本地图片路径；标题与图标参数反序时会按图标引用自动纠正。虚拟资源路径会直接注册带 `VirtualPath` 的图标，不会按本地 PNG 文件解析；只有本地图片路径才调用资源包的文件图标入口。空 `id`、null 标题或 null 图标参数会抛参数异常，而不是在运行时出现空引用。
 
 ```csharp
 mod.AddTab("example-machines", "ExampleMachines", "Assets/Icons/example-machines.png", order: 100);
@@ -37,14 +37,14 @@ mod.AddTab("example-machines", "ExampleMachines", "Assets/Icons/example-machines
 `GridIndex` 是 `ItemProto` / `RecipeProto` 自己的游戏原生格子字段。创建物品或配方时，用 `TabSlot`、行号和格子号生成 `GridIndex`：
 
 ```csharp
-itemProto.GridIndex = ProtoRegistration.GetGridIndex(machinesTab, row: 1, index: 5);
-recipeProto.GridIndex = ProtoRegistration.GetGridIndex(machinesTab, row: 1, index: 5);
+itemProto.GridIndex = GridIndexes.From(machinesTab, row: 1, index: 5);
+recipeProto.GridIndex = GridIndexes.From(machinesTab, row: 1, index: 5);
 ```
 
 如果不注册新页面，也可以继续用游戏原本的 tab 分类编号生成 `GridIndex`：
 
 ```csharp
-itemProto.GridIndex = ProtoRegistration.GetGridIndex(tab: 1, row: 2, index: 3);
+itemProto.GridIndex = GridIndexes.From(tab: 1, row: 2, index: 3);
 ```
 
 ## 调用后 DSPCore 会怎么处理
@@ -59,7 +59,7 @@ itemProto.GridIndex = ProtoRegistration.GetGridIndex(tab: 1, row: 2, index: 3);
 
 ## 这个模块不负责什么
 
-- 不直接注册物品或配方；物品/配方仍通过 ProtoRegistration 注册，并用自己的 `GridIndex` 指向页面里的格子。
+- 不直接注册物品或配方；物品/配方仍通过 `mod.Data(...)` 注册，并用自己的 `GridIndex` 指向页面里的格子。
 - 不支持所有 DSP UI 表面；当前覆盖原版物品选择器、配方选择器、制造器窗口、信号选择器和标签图标选择器。
 - 蓝图图标、描述图标和智能输入框图标等复用原版 signal/tag picker 的界面会受益。DSPCore 不按 GenesisBook、OrbitalRing、FE 等插件 GUID 跳过分页按钮注入；真正自建且不复用原版 picker 的第三方界面需要专门适配。
 - 不创建图标或本地化；需要图标和文本时分别使用 Icons 与 Resources。

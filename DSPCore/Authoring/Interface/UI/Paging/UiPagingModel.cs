@@ -54,7 +54,7 @@ internal static class UiPagingValidation
 /// 分页位置状态，负责页数、越界回收和翻页计算。
 /// Page window state that owns page count, out-of-range clamping, and page turns.
 /// </summary>
-public sealed class UiPagerState
+internal sealed class UiPagerState
 {
     /// <summary>默认每页条目数。Default items per page.</summary>
     public const int DefaultPageSize = 8;
@@ -220,7 +220,7 @@ public sealed class UiPagerState
 /// Paged list state that owns stable-key selection, out-of-range recovery, empty state, slot reuse, and incremental bind decisions.
 /// </summary>
 /// <typeparam name="T">条目类型。Item type.</typeparam>
-public sealed class UiPagedListState<T>
+internal sealed class UiPagedListState<T>
 {
     private readonly string?[] boundKeys;
     private readonly int[] boundIndices;

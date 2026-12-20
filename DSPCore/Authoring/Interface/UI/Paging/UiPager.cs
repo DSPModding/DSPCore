@@ -87,7 +87,16 @@ public sealed class UiPager
     }
 
     /// <summary>绑定的分页位置状态。Bound page window state.</summary>
-    public UiPagerState State { get; }
+    internal UiPagerState State { get; }
+
+    /// <summary>当前页下标，从零开始。Gets the zero-based page index.</summary>
+    public int PageIndex => State.PageIndex;
+
+    /// <summary>总页数，空列表为零。Gets the page count, or zero for an empty list.</summary>
+    public int PageCount => State.PageCount;
+
+    /// <summary>每页条目数。Gets the number of items per page.</summary>
+    public int PageSize => State.PageSize;
 
     /// <summary>控件根节点。Control root node.</summary>
     public RectTransform Root => root;
@@ -150,7 +159,7 @@ public sealed class UiPager
     }
 
     /// <summary>翻页后触发，回调参数为当前分页条。Raised after a page turn; the callback receives this pager.</summary>
-    public Action<UiPager>? PageChanged { get; set; }
+    public event Action<UiPager>? PageChanged;
 
     /// <summary>
     /// 更新条目总数并按需刷新页码与按钮状态。

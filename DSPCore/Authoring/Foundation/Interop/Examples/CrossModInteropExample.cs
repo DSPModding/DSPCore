@@ -1,8 +1,10 @@
+using System;
 using BepInEx;
 using DSPCore;
 
 namespace ExampleMod;
 
+[BepInPlugin("com.example.fractionate", "Fractionate", "1.0.0")]
 public sealed class InteropProviderPlugin : BaseUnityPlugin
 {
     private void Awake()
@@ -19,18 +21,24 @@ public sealed class InteropProviderPlugin : BaseUnityPlugin
 
     private static bool RegisterInternalRecipe(string topic, int inputItemId, int outputItemId, float rate)
     {
+        if (inputItemId <= 0 || outputItemId <= 0 || !(rate > 0f)) return false;
         Interop.Publish(topic, (inputItemId, outputItemId));
-        return inputItemId > 0 && outputItemId > 0 && rate > 0f;
+        return true;
     }
 }
 
+[BepInPlugin("com.example.consumer", "Consumer", "1.0.0")]
 public sealed class InteropConsumerPlugin : BaseUnityPlugin
 {
+    private IDisposable? subscription;
+
+    private void OnDestroy() => subscription?.Dispose();
+
     private void Awake()
     {
         var mod = DspCore.Bind(this, ModKind.Standard);
 
-        mod.Subscribe<(int input, int output)>(
+        subscription = mod.Subscribe<(int input, int output)>(
             "com.example.fractionate:recipe-added",
             payload => Logger.LogInfo($"Observed recipe {payload.input} -> {payload.output}"));
 

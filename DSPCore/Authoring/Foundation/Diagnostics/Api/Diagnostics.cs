@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace DSPCore;
@@ -10,23 +11,15 @@ public static class Diagnostics
 {
     /// <summary>以已绑定模组身份报告信息。Reports information under the bound mod.</summary>
     public static void Info(this ModContext mod, string code, string message, string? subject = null) =>
-        Info((mod ?? throw new System.ArgumentNullException(nameof(mod))).Guid, code, message, subject);
+        DspCore.Diagnostics.Info((mod ?? throw new ArgumentNullException(nameof(mod))).Guid, code, message, subject);
 
     /// <summary>以已绑定模组身份报告警告。Reports a warning under the bound mod.</summary>
     public static void Warn(this ModContext mod, string code, string message, string? subject = null) =>
-        Warn((mod ?? throw new System.ArgumentNullException(nameof(mod))).Guid, code, message, subject);
+        DspCore.Diagnostics.Warn((mod ?? throw new ArgumentNullException(nameof(mod))).Guid, code, message, subject);
 
     /// <summary>以已绑定模组身份报告错误。Reports an error under the bound mod.</summary>
     public static void Error(this ModContext mod, string code, string message, string? subject = null) =>
-        Error((mod ?? throw new System.ArgumentNullException(nameof(mod))).Guid, code, message, subject);
-
-    /// <summary>声明独占域和兼容模组。Claims an exclusive domain and lists compatible mods.</summary>
-    public static void ClaimExclusiveDomain(string ownerModGuid, string domainId, string? reason = null, params string[] compatibleModGuids) =>
-        DspCore.Diagnostics.ClaimExclusiveDomain(ownerModGuid, domainId, reason, compatibleModGuids);
-
-    /// <summary>为指定独占域追加兼容模组。Adds compatible mods to a domain claim.</summary>
-    public static void DeclareDomainCompatibleWith(string ownerModGuid, string domainId, params string[] compatibleModGuids) =>
-        DspCore.Diagnostics.DeclareDomainCompatibleWith(ownerModGuid, domainId, compatibleModGuids);
+        DspCore.Diagnostics.Error((mod ?? throw new ArgumentNullException(nameof(mod))).Guid, code, message, subject);
 
     /// <summary>获取独占域声明快照。Gets a snapshot of exclusive domain claims.</summary>
     public static IReadOnlyList<ExclusiveDomainClaim> GetExclusiveDomainClaims() => DspCore.Diagnostics.GetExclusiveDomainClaims();
@@ -40,57 +33,14 @@ public static class Diagnostics
     /// <summary>获取加载后发现的 Harmony 补丁冲突。Gets Harmony patch collisions detected after loading.</summary>
     public static IReadOnlyList<HarmonyPatchCollision> GetHarmonyPatchCollisions() => DspCore.Diagnostics.GetHarmonyPatchCollisions();
 
-    /// <summary>注册 CPU 性能面板中的计时项，父项须先注册。Registers a CPU panel sample under an optional previously registered parent.</summary>
-    public static ProfilerSampleHandle RegisterProfilerEntry(string id, string ownerModGuid, string displayName, string? parentId = null) =>
-        ProfilerRegistry.Register(id, ownerModGuid, displayName, parentId);
-
-    /// <summary>
-    /// 记录一个诊断项。
-    /// Records a diagnostic issue.
-    /// </summary>
-    /// <param name="issue">诊断项。Diagnostic issue.</param>
-    public static void Report(DiagnosticIssue issue)
+    /// <summary>为当前模组登记 CPU 计时项，父项须先注册。Registers a CPU sample for this mod under an optional previously registered parent.</summary>
+    public static ProfilerSampleHandle RegisterProfilerEntry(this ModContext mod, string id, string displayName, string? parentId = null)
     {
-        DspCore.Diagnostics.Report(issue);
-    }
-
-    /// <summary>
-    /// 记录一个信息诊断项。
-    /// Records an informational diagnostic issue.
-    /// </summary>
-    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
-    /// <param name="code">稳定诊断代码。Stable diagnostic code.</param>
-    /// <param name="message">诊断消息。Diagnostic message.</param>
-    /// <param name="subject">相关声明对象。Related declaration subject.</param>
-    public static void Info(string ownerModGuid, string code, string message, string? subject = null)
-    {
-        DspCore.Diagnostics.Info(ownerModGuid, code, message, subject);
-    }
-
-    /// <summary>
-    /// 记录一个警告诊断项。
-    /// Records a warning diagnostic issue.
-    /// </summary>
-    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
-    /// <param name="code">稳定诊断代码。Stable diagnostic code.</param>
-    /// <param name="message">诊断消息。Diagnostic message.</param>
-    /// <param name="subject">相关声明对象。Related declaration subject.</param>
-    public static void Warn(string ownerModGuid, string code, string message, string? subject = null)
-    {
-        DspCore.Diagnostics.Warn(ownerModGuid, code, message, subject);
-    }
-
-    /// <summary>
-    /// 记录一个错误诊断项。
-    /// Records an error diagnostic issue.
-    /// </summary>
-    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
-    /// <param name="code">稳定诊断代码。Stable diagnostic code.</param>
-    /// <param name="message">诊断消息。Diagnostic message.</param>
-    /// <param name="subject">相关声明对象。Related declaration subject.</param>
-    public static void Error(string ownerModGuid, string code, string message, string? subject = null)
-    {
-        DspCore.Diagnostics.Error(ownerModGuid, code, message, subject);
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        if (parentId != null && parentId.IndexOf(':') < 0)
+            parentId = ModContext.QualifySimulationKey(mod.Guid, parentId);
+        return ProfilerRegistry.Register(ModContext.QualifySimulationKey(mod.Guid, id), mod.Guid,
+            ModContext.RequireText(displayName, nameof(displayName)), parentId);
     }
 
     /// <summary>

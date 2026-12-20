@@ -44,11 +44,11 @@ internal static class StackRuntime
     internal static void Initialize()
     {
         const string title = "dspcore.simulation.stack-policy";
-        ModResources.Text(title, "zh-CN", "堆叠修饰器聚合策略", DSPCorePlugin.PluginGuid);
-        ModResources.Text(title, "en-US", "Stack modifier aggregation", DSPCorePlugin.PluginGuid);
-        var entry = Options.Page("dspcore.settings", DSPCorePlugin.PluginGuid, "DSPCore", -1000)
+        DspCore.Resources.RegisterLocalization(new LocalizationEntry(title, "zh-CN", "堆叠修饰器聚合策略", DSPCorePlugin.PluginGuid));
+        DspCore.Resources.RegisterLocalization(new LocalizationEntry(title, "en-US", "Stack modifier aggregation", DSPCorePlugin.PluginGuid));
+        var entry = Options.CorePage()
             .Section("Simulation").BindEnum("StackAggregationPolicy", StackAggregationPolicy.Additive, title,
-                new OptionUi(DisplayName: title) { ShowInSettingsPage = true, ApplyImmediately = true });
+                new OptionUi(DisplayName: title) { ShowInSettings = true, ApplyImmediately = true });
         DspCore.Stacks.Policy = entry.Value;
         entry.Changed += value =>
         {

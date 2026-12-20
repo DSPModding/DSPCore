@@ -6,7 +6,7 @@ The Tabs block lets a mod declare custom pages and receive a `TabSlot` that can 
 
 - You do not need to allocate custom tab values yourself or coordinate page-number conflicts across mods.
 - You do not need to clone vanilla category buttons, calculate button positions, or hook each window creation flow yourself.
-- Multiple mods can send tab declarations to one `TabRegistry`; tab identity is the pair of `OwnerModGuid` and `Id`, so different mods using the same `Id` receive separate slots, while a repeated declaration from the same mod and `Id` replaces the descriptor and keeps its `TabSlot`.
+- Multiple mods can send tab declarations to one registry; tab identity is the pair of `OwnerModGuid` and `Id`, so different mods using the same `Id` receive separate slots, while a repeated declaration from the same mod and `Id` replaces the descriptor and keeps its `TabSlot`.
 - Tab icons can reference Icons by icon id, and tab titles can use DSP localization keys.
 - DSPCore routes tab clicks back through the vanilla `OnTypeButtonClick` flow so button state and vanilla category behavior stay aligned.
 
@@ -22,11 +22,11 @@ TabSlot machinesTab = mod.AddTab(
 
 Keep `Id` stable. `mod` supplies `OwnerModGuid`. `Title` is normally a localization key. `IconId` points to an icon registered in Icons. `Order` expresses button display ordering. The returned `TabSlot` is a page slot, not an item or recipe `GridIndex`.
 
-`CoreTabDescriptor` can still be passed directly to `Tabs.AddTab(...)` for batch construction, configuration-driven registration, or advanced flows that need to keep descriptor objects.
+`Tabs.GetAll()` returns read-only `CoreTabDescriptor` entries sorted by order, local ID and owner. `Tabs.TryGetSlot(id, out var slot)` resolves a unique short ID or another mod’s qualified ID.
 
 ## Capability: Register A Tab Through ModContext
 
-`ModContext.AddTab(id, titleKey, iconIdOrAssetPath, order)` uses the context `Guid` as the tab owner. The third argument may be a registered icon id, a virtual asset path such as `Assets/...`, or a local image file path; swapped title and icon arguments are corrected when one side is an icon reference. Virtual asset paths register an icon with `VirtualPath` directly and are not resolved as local PNG files; only local image paths use the resource pack file-icon entry. A blank `id`, null title, or null icon argument throws an argument exception instead of causing a runtime null reference.
+`mod.AddTab(id, titleKey, iconIdOrAssetPath, order)` uses the context `Guid` as the tab owner. The third argument may be a registered icon id, a virtual asset path such as `Assets/...`, or a local image file path; swapped title and icon arguments are corrected when one side is an icon reference. Virtual asset paths register an icon with `VirtualPath` directly and are not resolved as local PNG files; only local image paths use the resource pack file-icon entry. A blank `id`, null title, or null icon argument throws an argument exception instead of causing a runtime null reference.
 
 ```csharp
 mod.AddTab("example-machines", "ExampleMachines", "Assets/Icons/example-machines.png", order: 100);
@@ -37,14 +37,14 @@ mod.AddTab("example-machines", "ExampleMachines", "Assets/Icons/example-machines
 `GridIndex` is the native game cell field on `ItemProto` and `RecipeProto`. When creating an item or recipe, generate the `GridIndex` from a `TabSlot`, row, and cell index:
 
 ```csharp
-itemProto.GridIndex = ProtoRegistration.GetGridIndex(machinesTab, row: 1, index: 5);
-recipeProto.GridIndex = ProtoRegistration.GetGridIndex(machinesTab, row: 1, index: 5);
+itemProto.GridIndex = GridIndexes.From(machinesTab, row: 1, index: 5);
+recipeProto.GridIndex = GridIndexes.From(machinesTab, row: 1, index: 5);
 ```
 
 If you do not register a new page, you can still generate a `GridIndex` from one of the game's vanilla tab category values:
 
 ```csharp
-itemProto.GridIndex = ProtoRegistration.GetGridIndex(tab: 1, row: 2, index: 3);
+itemProto.GridIndex = GridIndexes.From(tab: 1, row: 2, index: 3);
 ```
 
 ## What DSPCore Does After The Call
@@ -59,7 +59,7 @@ itemProto.GridIndex = ProtoRegistration.GetGridIndex(tab: 1, row: 2, index: 3);
 
 ## What This Block Does Not Own
 
-- It does not register items or recipes directly. Items and recipes still go through ProtoRegistration and use their own `GridIndex` to point at a cell inside a page.
+- It does not register items or recipes directly. Items and recipes still go through `mod.Data(...)` and use their own `GridIndex` to point at a cell inside a page.
 - It does not support every DSP UI surface. Current coverage is vanilla item picker, recipe picker, replicator window, signal picker, and tag-icon picker.
 - Blueprint icons, description icons, smart-input icons, and other vanilla surfaces that reuse signal/tag pickers benefit from this. DSPCore does not skip tab-button injection based on GenesisBook, OrbitalRing, FE, or similar plugin GUIDs. Truly rebuilt third-party picker surfaces that do not reuse vanilla pickers need dedicated adapters.
 - It does not create icons or localization; use Icons and Resources for those.

@@ -58,119 +58,31 @@ internal static class PickerRuntime
     private static readonly Dictionary<object, PickerGridMetrics> BaselineMetrics = new();
     private static readonly Dictionary<object, PickerGridMetrics> LayoutMetrics = new();
 
-    private static PickerRequest? activeItemRequest;
-    private static PickerRequest? activeRecipeRequest;
-    private static PickerRequest? activeSignalRequest;
-
-    // ManualBehaviour hides the GameObject after _OnClose returns. Reopening inside
-    // the old callback would lose both the new callback and the new selection.
-    internal static bool ClosingItem, ClosingRecipe;
-    internal static readonly Queue<Action> Reopen = new();
-
     internal static void Reset()
     {
-        Reopen.Clear();
-        ClosingItem = ClosingRecipe = false;
         BaselineMetrics.Clear();
         LayoutMetrics.Clear();
-        if (activeItemRequest?.ShowAll == true) UIItemPicker.showAll = false;
-        activeItemRequest = activeRecipeRequest = activeSignalRequest = null;
         PickerSessionRuntime.Reset();
         OverlayPortalRuntime.Reset();
         PickerSurfaceUpgrade.Reset();
     }
 
-    internal static void OpenItem(Vector2 position, Action<ItemProto> onReturn, bool showLocked, PickerRequest? request)
-    {
-        if (ClosingItem)
-        {
-            Reopen.Enqueue(() => OpenItem(position, onReturn, showLocked, request));
-            return;
-        }
-        var picker = UIRoot.instance?.uiGame?.itemPicker;
-        if (picker != null && picker.inited && !picker.active)
-        {
-            UIItemPicker.showAll = showLocked;
-            activeItemRequest = request;
-        }
-        UIItemPicker.Popup(position, onReturn);
-    }
-
-    internal static void OpenRecipe(Vector2 position, Action<RecipeProto> onReturn, PickerRequest request)
-    {
-        if (ClosingRecipe)
-        {
-            Reopen.Enqueue(() => OpenRecipe(position, onReturn, request));
-            return;
-        }
-        var picker = UIRoot.instance?.uiGame?.recipePicker;
-        if (picker != null && picker.inited && !picker.active) activeRecipeRequest = request;
-        UIRecipePicker.Popup(position, onReturn);
-    }
-
     public static void Update()
     {
-        for (int i = Reopen.Count; i > 0 && Reopen.Count > 0; i--)
-        {
-            try { Reopen.Dequeue()(); }
-            catch (Exception ex) { DspCore.Errors.ReportException("DSPCore.Pickers", ex); }
-        }
         OverlayPortalRuntime.FlushDisabled();
         PickerSessionRuntime.Tick();
-        if (!DspCore.Pickers.HasPending)
-        {
-            return;
-        }
-
-        var pending = DspCore.Pickers.ConsumeAll();
-        for (var i = 0; i < pending.Count; i++)
-        {
-            Open(pending[i]);
-        }
     }
 
-    private static void Open(PickerRequest request)
+    internal static Vector2 ResolvePosition(Component? anchor, RectTransform? pickerRoot)
     {
-        var position = new Vector2(0f, 0f);
-        try
-        {
-            switch (request.Kind)
-            {
-                case PickerKind.Item:
-                    OpenItem(position, item => Return(request, item), request.ShowAll || request.ShowLocked, request);
-                    break;
-                case PickerKind.Recipe:
-                    OpenRecipe(position, recipe => Return(request, recipe), request);
-                    break;
-                case PickerKind.Signal:
-                    var picker = UIRoot.instance?.uiGame?.signalPicker;
-                    if (picker != null && picker.inited && !picker.active) activeSignalRequest = request;
-                    UISignalPicker.Popup(position, id => Return(request, id == 0 ? null : id));
-                    break;
-            }
-        }
-        catch (Exception ex)
-        {
-            ClearActiveRequest(request.Kind);
-            DspCore.Errors.ReportException(request.OwnerModGuid, ex);
-            DspCore.Logger?.LogError($"Picker request {request.Kind} from {request.OwnerModGuid} failed: {ex}");
-            Return(request, null);
-        }
+        if (anchor == null || pickerRoot == null || pickerRoot.parent is not RectTransform parent) return Vector2.zero;
+        var canvas = parent.GetComponentInParent<Canvas>();
+        var camera = canvas == null || canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+        var screen = RectTransformUtility.WorldToScreenPoint(camera, anchor.transform.position);
+        return RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, screen, camera, out var local)
+            ? local
+            : Vector2.zero;
     }
-
-    internal static void Return(PickerRequest request, object? value)
-    {
-        try
-        {
-            request.OnReturn?.Invoke(value == null || MatchesActiveFilter(request, value) ? value : null);
-        }
-        catch (Exception ex)
-        {
-            DspCore.Errors.ReportException(request.OwnerModGuid, ex);
-        }
-    }
-
-    internal static PickerRequest? ActiveRecipeRequest => activeRecipeRequest;
 
     public static void RefreshItemPicker(UIItemPicker picker)
     {
@@ -193,7 +105,7 @@ internal static class PickerRuntime
                 continue;
             }
 
-            if (!MatchesActiveFilter(activeItemRequest, item))
+            if (PickerSessionRuntime.Tracker.Item.Filter?.Invoke(item) == false)
             {
                 continue;
             }
@@ -236,7 +148,7 @@ internal static class PickerRuntime
                 continue;
             }
 
-            if (!MatchesActiveFilter(activeRecipeRequest, recipe))
+            if (PickerSessionRuntime.Tracker.Recipe.Filter?.Invoke(recipe) == false)
             {
                 continue;
             }
@@ -277,7 +189,7 @@ internal static class PickerRuntime
         var itemPage = GetSignalPickerItemPage(currentType);
         if (currentType == 1)
         {
-            var signals = PlanStandaloneSignals(picker, picker.iconImage, LargePickerGridSize, activeSignalRequest);
+            var signals = PlanStandaloneSignals(picker, picker.iconImage, LargePickerGridSize, PickerSessionRuntime.Tracker.Signal.Filter);
             EnsureSignalPickerCapacity(picker, signals.Metrics.Capacity, ref indexArray, ref signalArray);
             ClearPickerArrays(indexArray, signalArray);
             FillSignalLayout(signals, indexArray, signalArray);
@@ -288,7 +200,7 @@ internal static class PickerRuntime
         {
             var metrics = MeasureSignalGridMetrics(GetOrCaptureBaselineMetrics(picker, picker.iconImage, DefaultSignalPickerColumns, DefaultSignalPickerRows, LargePickerGridSize));
             EnsureSignalPickerCapacity(picker, metrics.Capacity, ref indexArray, ref signalArray);
-            ApplySignalRequestFilter(indexArray, signalArray);
+            ApplySignalFilter(indexArray, signalArray);
             ApplySignalPickerLayout(picker, metrics);
             return;
         }
@@ -303,7 +215,7 @@ internal static class PickerRuntime
             }
 
             var signalId = SignalProtoSet.SignalId(ESignalType.Item, item.ID);
-            if (!MatchesActiveFilter(activeSignalRequest, signalId))
+            if (PickerSessionRuntime.Tracker.Signal.Filter?.Invoke(signalId) == false)
             {
                 continue;
             }
@@ -382,44 +294,7 @@ internal static class PickerRuntime
         ApplySignalTagPickerLayout(picker, layout.Metrics);
     }
 
-    public static void ClearActiveRequest(PickerKind kind)
-    {
-        switch (kind)
-        {
-            case PickerKind.Item:
-                activeItemRequest = null;
-                break;
-            case PickerKind.Recipe:
-                activeRecipeRequest = null;
-                break;
-            case PickerKind.Signal:
-                activeSignalRequest = null;
-                break;
-        }
-    }
-
-    internal static PickerRequest? ActiveItemRequest => activeItemRequest;
-
-    internal static bool MatchesActiveFilter(PickerRequest? request, object value)
-    {
-        var filter = request?.Filter;
-        if (filter == null)
-        {
-            return true;
-        }
-
-        try
-        {
-            return filter(value);
-        }
-        catch (Exception ex)
-        {
-            DspCore.Errors.ReportException(string.IsNullOrEmpty(request!.OwnerModGuid) ? "DSPCore.Pickers" : request.OwnerModGuid, ex);
-            return false;
-        }
-    }
-
-    private static PickerLayoutResult<int> PlanStandaloneSignals(object picker, RawImage image, float cellSize, PickerRequest? request)
+    private static PickerLayoutResult<int> PlanStandaloneSignals(object picker, RawImage image, float cellSize, Func<object, bool>? filter)
     {
         var metrics = MeasureSignalGridMetrics(GetOrCaptureBaselineMetrics(picker, image, DefaultSignalPickerColumns, DefaultSignalPickerRows, cellSize));
         var entries = new List<PickerLayoutEntry<int>>();
@@ -427,15 +302,16 @@ internal static class PickerRuntime
         {
             if (signal == null || !PickerLayoutPlanner.IsOnPage(signal.GridIndex, 3)) continue;
             int id = SignalProtoSet.SignalId(ESignalType.None, signal.ID);
-            if (MatchesActiveFilter(request, id))
+            if (filter?.Invoke(id) != false)
                 entries.Add(new PickerLayoutEntry<int>(signal.GridIndex, GameMain.iconSet.signalIconIndex[id], id));
         }
         return PickerLayoutPlanner.Plan(entries, metrics.Columns, metrics.Rows);
     }
 
-    private static void ApplySignalRequestFilter(uint[] indexArray, int[] signalArray)
+    private static void ApplySignalFilter(uint[] indexArray, int[] signalArray)
     {
-        if (activeSignalRequest?.Filter == null)
+        var filter = PickerSessionRuntime.Tracker.Signal.Filter;
+        if (filter == null)
         {
             return;
         }
@@ -443,7 +319,7 @@ internal static class PickerRuntime
         for (var i = 0; i < signalArray.Length; i++)
         {
             var signalId = signalArray[i];
-            if (signalId != 0 && !MatchesActiveFilter(activeSignalRequest, signalId))
+            if (signalId != 0 && !filter(signalId))
             {
                 signalArray[i] = 0;
                 if (i < indexArray.Length)
@@ -462,7 +338,7 @@ internal static class PickerRuntime
             return false;
         }
 
-        if (UIItemPicker.showAll || activeItemRequest?.ShowAll == true)
+        if (UIItemPicker.showAll || PickerSessionRuntime.Tracker.Item.ShowLocked)
         {
             return true;
         }
@@ -483,7 +359,7 @@ internal static class PickerRuntime
             return false;
         }
 
-        if (activeRecipeRequest is { ShowAll: true } or { ShowLocked: true })
+        if (PickerSessionRuntime.Tracker.Recipe.ShowLocked)
         {
             return true;
         }
@@ -1138,15 +1014,27 @@ internal static class PickerRuntimePatches
 {
     [HarmonyPrefix]
     [HarmonyPatch(typeof(UIItemPicker), "_OnClose")]
-    private static void BeginItemClose() => PickerRuntime.ClosingItem = true;
+    private static void BeginItemClose() => PickerSessionRuntime.Tracker.Item.Closing = true;
 
     [HarmonyFinalizer]
     [HarmonyPatch(typeof(UIItemPicker), "_OnClose")]
-    private static void EndItemClose() => PickerRuntime.ClosingItem = false;
+    private static void EndItemClose(UIItemPicker __instance) => PickerSessionRuntime.OnPickerClosed(PickerKind.Item, __instance);
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(UIRecipePicker), "_OnClose")]
+    private static void BeginRecipeClose() => PickerSessionRuntime.Tracker.Recipe.Closing = true;
 
     [HarmonyFinalizer]
     [HarmonyPatch(typeof(UIRecipePicker), "_OnClose")]
-    private static void EndRecipeClose() => PickerRuntime.ClosingRecipe = false;
+    private static void EndRecipeClose(UIRecipePicker __instance) => PickerSessionRuntime.OnPickerClosed(PickerKind.Recipe, __instance);
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(UISignalPicker), "_OnClose")]
+    private static void BeginSignalClose() => PickerSessionRuntime.Tracker.Signal.Closing = true;
+
+    [HarmonyFinalizer]
+    [HarmonyPatch(typeof(UISignalPicker), "_OnClose")]
+    private static void EndSignalClose(UISignalPicker __instance) => PickerSessionRuntime.OnPickerClosed(PickerKind.Signal, __instance);
 
     [HarmonyPostfix]
     [HarmonyPriority(Priority.Last)]
@@ -1182,16 +1070,6 @@ internal static class PickerRuntimePatches
 
     [HarmonyPostfix]
     [HarmonyPriority(Priority.Last)]
-    [HarmonyPatch(typeof(UIItemPicker), "_OnClose")]
-    private static void ItemPickerClose()
-    {
-        UIItemPicker.showAll = false;
-        PickerRuntime.ClearActiveRequest(PickerKind.Item);
-        PickerSessionRuntime.OnPickerClosed(PickerKind.Item);
-    }
-
-    [HarmonyPostfix]
-    [HarmonyPriority(Priority.Last)]
     [HarmonyPatch(typeof(UIRecipePicker), "RefreshIcons")]
     private static void RecipePickerRefresh(UIRecipePicker __instance)
     {
@@ -1222,25 +1100,10 @@ internal static class PickerRuntimePatches
         return PickerRuntime.ReplaceUpdateColumnConstants(instructions);
     }
 
-    // 原版仅在选中配方时回调，关闭后 selectedProto 和 onReturn 都已清空。
-    [HarmonyPrefix]
-    [HarmonyPatch(typeof(UIRecipePicker), "_OnClose")]
-    private static void CaptureRecipeCancellation(RecipeProto? ___selectedProto, out PickerRequest? __state)
-    {
-        PickerRuntime.ClosingRecipe = true;
-        __state = ___selectedProto == null ? PickerRuntime.ActiveRecipeRequest : null;
-    }
-
     [HarmonyPostfix]
     [HarmonyPriority(Priority.Last)]
     [HarmonyPatch(typeof(UIRecipePicker), "_OnClose")]
-    private static void RecipePickerClose(PickerRequest? __state)
-    {
-        PickerRuntime.ClearActiveRequest(PickerKind.Recipe);
-        RecipeTypeRuntime.ClearCurrentAssembler();
-        PickerSessionRuntime.OnPickerClosed(PickerKind.Recipe);
-        if (__state != null) PickerRuntime.Return(__state, null);
-    }
+    private static void RecipePickerClose() => RecipeTypeRuntime.ClearCurrentAssembler();
 
     [HarmonyPostfix]
     [HarmonyPriority(Priority.Last)]
@@ -1272,14 +1135,6 @@ internal static class PickerRuntimePatches
     private static IEnumerable<CodeInstruction> SignalPickerUpdate(IEnumerable<CodeInstruction> instructions)
     {
         return PickerRuntime.ReplaceSignalTipType(PickerRuntime.ReplaceUpdateColumnConstants(instructions));
-    }
-
-    [HarmonyPostfix]
-    [HarmonyPriority(Priority.Last)]
-    [HarmonyPatch(typeof(UISignalPicker), "_OnClose")]
-    private static void SignalPickerClose()
-    {
-        PickerRuntime.ClearActiveRequest(PickerKind.Signal);
     }
 
     [HarmonyPostfix]
@@ -1328,6 +1183,14 @@ internal static class PickerRuntimePatches
     private static void RecipePickerOpen(UIRecipePicker __instance)
     {
         PickerSessionRuntime.ApplyInitialTab(PickerKind.Recipe, __instance);
+    }
+
+    [HarmonyPostfix]
+    [HarmonyPriority(Priority.Last)]
+    [HarmonyPatch(typeof(UISignalPicker), "_OnOpen")]
+    private static void SignalPickerOpen(UISignalPicker __instance)
+    {
+        PickerSessionRuntime.ApplyInitialTab(PickerKind.Signal, __instance);
     }
 
     [HarmonyPostfix]

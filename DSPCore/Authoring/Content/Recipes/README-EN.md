@@ -1,15 +1,14 @@
 # Recipe Registration
 
-Recipes is the recipe proto registration entry point. It only represents the author-facing capability of registering `RecipeProto`; phase timing is owned by DataPhases, and LDB insertion/cache rebuilds are handled by `Systems/Content/ProtoPipeline/`.
+Create recipes with `data.CreateRecipe` or register an existing `RecipeProto` on the bound mod or data phase. DSPCore handles LDB insertion and cache rebuilds.
 
 Sorters can retrieve ammunition for the seventh and later recipe ingredients from ejectors and silos. Vanilla filters, spray-point splitting and stock thresholds still apply: more than five units in an ejector or more than one in a silo.
 
 ## What This Block Gives You
 
-- When you already have a `RecipeProto`, configure `GridIndex`, bind an icon, and register it directly on the object; normal paths, embedded PNGs, and AssetBundle icons all have object-centric entries.
-- Common recipe fields have chainable entries: `SetIconTag(...)` and `SetNonProductive(...)`.
+- Configure the grid and icon on an existing `RecipeProto` before calling `mod.RegisterRecipe`.
+- Common recipe fields have chainable entries: `SetIconTag(...)` and `SetProductive(...)`.
 - If the recipe depends on item ids, use `CoreDataPhase.DataUpdates` to express "declare items first, attach recipes later".
-- `Recipes.Register(...)` remains available as the lower-level entry.
 
 ## Capability: Object-Centric Registration
 
@@ -19,13 +18,13 @@ var pack = mod.Resources;
 
 recipeProto
     .SetIconTag("example-recipe")
-    .SetNonProductive()
+    .SetProductive(false)
     .SetGridIndex(tab, row: 1, index: 6)
     .BindIcon(pack, "example-recipe", "example-recipe.png");
 mod.RegisterRecipe(recipeProto, CoreDataPhase.DataUpdates, "Attach example recipe");
 ```
 
-`SetIconTag(...)` writes the newer DSP `RecipeProto.IconTag` field, and `SetNonProductive(...)` writes vanilla `RecipeProto.NonProductive`. `SetGridIndex(...)` writes the native `RecipeProto.GridIndex`. `BindIcon(...)`, `BindEmbeddedIcon(...)`, and `BindAssetBundleIcon(...)` only register icon descriptors; the Icons runtime still applies them during cache rebuilds. `RegisterRecipe(...)` sends the current recipe to DSPCore's ProtoPipeline.
+`SetIconTag(...)` writes the newer DSP `RecipeProto.IconTag` field, and `SetProductive()` enables productivity. Passing `false` sets `RecipeProto.NonProductive` to `true`. `SetGridIndex(...)` writes the native `RecipeProto.GridIndex`. `BindIcon(...)`, `BindEmbeddedIcon(...)`, and `BindAssetBundleIcon(...)` only register icon descriptors; the Icons runtime still applies them during cache rebuilds. `RegisterRecipe(...)` sends the current recipe to DSPCore's ProtoPipeline.
 
 ## Capability: Recipe Power Factor and Product Overflow
 
@@ -56,7 +55,7 @@ Authors can populate `RecipeProto.Items` with more than 6 ingredients, `RecipePr
 mod.RegisterRecipe(recipeProto, CoreDataPhase.DataUpdates, "Attach example recipe");
 ```
 
-Pass a local `ProtoStableId` as the second argument to `mod.RegisterRecipe` for stable allocation. Inside a data callback use `data.RegisterRecipe(proto)`. Both return the original object. `Recipes.Register(...)` remains a thin entry over `ProtoRegistration.RegisterRecipe(...)`. Recipe type or machine-use restrictions are not owned here; they belong to GameEnums.
+Pass a local `ProtoStableId` as the second argument to `mod.RegisterRecipe` for stable allocation. Inside a data callback use `data.RegisterRecipe(proto)`. Both return the original object.
 
 ## What This Block Does Not Own
 

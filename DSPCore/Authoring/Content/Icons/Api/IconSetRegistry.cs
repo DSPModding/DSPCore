@@ -7,7 +7,7 @@ namespace DSPCore;
 /// 管理图标资源注册、查找和 fallback。
 /// Manages icon resource registration, lookup, and fallback.
 /// </summary>
-public sealed class IconSetRegistry
+internal sealed class IconSetRegistry
 {
     private readonly object syncRoot = new();
     private readonly Dictionary<string, IconDescriptor> icons = new(StringComparer.Ordinal);
@@ -17,7 +17,7 @@ public sealed class IconSetRegistry
     /// Registers an icon descriptor; the same mod replaces its existing ID while another mod owning the ID throws.
     /// </summary>
     /// <param name="descriptor">图标描述。Icon descriptor.</param>
-    public void Register(IconDescriptor descriptor)
+    internal void Register(IconDescriptor descriptor)
     {
         if (descriptor == null)
         {
@@ -54,7 +54,7 @@ public sealed class IconSetRegistry
     /// <param name="id">图标 ID。Icon id.</param>
     /// <param name="descriptor">返回的图标描述。Returned icon descriptor.</param>
     /// <returns>找到图标时返回 true。Returns true when the icon exists.</returns>
-    public bool TryGet(string id, out IconDescriptor descriptor)
+    internal bool TryGet(string id, out IconDescriptor descriptor)
     {
         descriptor = null!;
         if (string.IsNullOrWhiteSpace(id))
@@ -75,7 +75,7 @@ public sealed class IconSetRegistry
     /// Gets all icon descriptors.
     /// </summary>
     /// <returns>图标描述快照。Snapshot of icon descriptors.</returns>
-    public IReadOnlyCollection<IconDescriptor> GetAll()
+    internal IReadOnlyCollection<IconDescriptor> GetAll()
     {
         lock (syncRoot)
         {

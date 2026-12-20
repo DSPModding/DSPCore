@@ -69,7 +69,7 @@ internal static class IconMountIntegrityTests
             var replacedTrim = trimPack2.MountAssetBundle("dirA/same.bundle", "Assets/Test/Trim/", "assets/icons/");
             Equal("mod.trim", replacedTrim.OwnerModGuid);
             Equal(1, VirtualIcons.GetMounts().Count(m => string.Equals(m.PathPrefix, "Assets/Test/Trim/", StringComparison.OrdinalIgnoreCase)));
-            Throws<ArgumentException>(() => ModResources.MountAssetBundle("   ", pathA, "Assets/Test/Whitespace/", "assets/icons/"));
+            Throws<ArgumentException>(() => ModResources.Pack("   ").MountAssetBundle(pathA, "Assets/Test/Whitespace/", "assets/icons/"));
 
             var remountPack = ModResources.Pack("mod.remount", root);
             remountPack.MountIconDirectory("png", "Assets/Test/Remount/");
@@ -108,12 +108,12 @@ internal static class IconMountIntegrityTests
 
             var resourcesTexture = new Texture2D(4, 4, TextureFormat.RGBA32, false);
             UnityEngine.Resources.TestAssets["Icons/PureTexture"] = resourcesTexture;
-            Icons.FromResources("pure-resource", "mod.res", "Icons/PureTexture");
+            ModResources.Pack("mod.res").IconFromResources("pure-resource", "Icons/PureTexture");
             True(Icons.TryGet("pure-resource", out var resourceDescriptor));
             var resourceSprite = IconRuntime.ResolveSprite(resourceDescriptor);
             True(resourceSprite != null);
             True(ReferenceEquals(resourcesTexture, resourceSprite!.texture));
-            Icons.FromAssetBundle("pure-bundle", "mod.res", pathA, "assets/icons/Pure.png");
+            ModResources.Pack("mod.res").IconFromAssetBundle("pure-bundle", pathA, "assets/icons/Pure.png");
             True(Icons.TryGet("pure-bundle", out var bundleDescriptor));
             var bundleSprite = IconRuntime.ResolveSprite(bundleDescriptor);
             True(bundleSprite != null);

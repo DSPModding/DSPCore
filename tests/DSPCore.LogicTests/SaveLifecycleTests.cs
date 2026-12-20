@@ -19,7 +19,7 @@ internal static partial class Program
         {
             events.Add("before");
             loading = true;
-            if (name == "denied") Saves.ActivateLegacyProtoIds("mod.a", "unknown");
+            if (name == "denied") DspCore.Bind("mod.a", ModKind.Standard).ActivateLegacyProtoIds("unknown");
         });
         Lifecycle.OnAfterLoad(() => events.Add("refresh:" + post.Value));
         Lifecycle.OnLoadFinished(_ => throw new IOException("mod.a cleanup failed"));
@@ -82,12 +82,12 @@ internal static partial class Program
         var events = new List<string>();
         GalaxyLifecycleRuntime.Initialize();
         PlanetLifecycleRuntime.Initialize();
-        GalaxySystems.RegisterGalaxy(new GalaxySystemDescriptor("galaxy", "mod.b", galaxy =>
+        DspCore.GalaxySystems.Register(new GalaxySystemDescriptor("galaxy", "mod.b", galaxy =>
         {
             events.Add(ReferenceEquals(galaxy, game.galaxy) ? "galaxy:" + handler.Value : "wrong galaxy");
             return new TestGalaxySystem();
         }));
-        PlanetSystems.Register(new PlanetSystemDescriptor("planet", "mod.b", factory =>
+        DspCore.PlanetSystems.Register(new PlanetSystemDescriptor("planet", "mod.b", factory =>
         {
             events.Add(ReferenceEquals(factory, game.factories[0]) ? "planet:" + handler.Value : "wrong factory");
             return new BirthSystem();
@@ -116,7 +116,7 @@ internal static partial class Program
         var game = GameMain.data = new GameData { factories = [factory], factoryCount = 1, galaxy = new GalaxyData() };
         PlanetLifecycleRuntime.Initialize();
         var created = new List<BirthSystem>();
-        PlanetSystems.Register(new PlanetSystemDescriptor("birth", "mod.a", _ =>
+        DspCore.PlanetSystems.Register(new PlanetSystemDescriptor("birth", "mod.a", _ =>
         {
             var system = new BirthSystem();
             created.Add(system);

@@ -2,13 +2,13 @@
 
 During early Nebula join imports, `Multiplayer.IsClient` identifies the client on the callback thread. The player ID is zero until assigned. DSPCore commits deferred imports and cleanup exemptions only after all immediate callbacks succeed. Mods own rollback of their own changes.
 
-Adapters implementing `IMultiplayerSessionTransport` supply `Multiplayer.Session`, `SendPacketToPlayer` and `SendPacketToOthers`. Use `OnSessionChanged`, `OnPlayerJoined` and `OnPlayerLeft` for session and host roster changes. The two-argument `RegisterPacket` callback receives payload and `MultiplayerPacketContext`. Unknown sender IDs are zero. Check the client role and `SenderIsHost` before applying host snapshots.
+DSPCore's bundled adapter attaches the multiplayer transport when Nebula is detected and loaded; mods do not implement internal transport interfaces. Use `OnSessionChanged`, `OnPlayerJoined` and `OnPlayerLeft` for session and host roster changes; each returns an `IDisposable` that removes the subscription. The two-argument `mod.RegisterPacket` callback receives payload and `MultiplayerPacketContext`. Unknown sender IDs are zero. Check the client role and `SenderIsHost` before applying host snapshots.
 
 Only an active Nebula host can call `SendPacketToPlayer` and `SendPacketToOthers`. Client calls log a warning and return `false`. A client `SendPacket(..., MultiplayerSendTarget.All)` call is relayed through the host to the remaining clients (excluding the original sender) while preserving the original `SenderPlayerId` with `SenderIsHost` set to `false`. Targeted sends return `false` for player ID zero, the host itself, an unavailable roster or no matching live remote player. A local host call to `SendHostRelay` dispatches with the local player ID and both `SenderIsHost` and `IsLocalEcho` set to `true`. Local dispatch returns `false` if there is no handler.
 
-On unload, pass the original delegate to `OffSessionChanged`, `OffPlayerJoined` or `OffPlayerLeft`. Each call removes one matching subscription and returns `true` on success. An in-progress notification finishes its existing snapshot. Read `Multiplayer.Session` once when checking role and player ID across threads.
+Dispose the returned subscription handle to unsubscribe; repeated disposal is safe, and an in-progress notification finishes its existing snapshot. Read `Multiplayer.Session` once when checking role and player ID across threads.
 
-The Multiplayer module provides the soft multiplayer declarations and send abstractions without making the DSPCore main project depend on Nebula. Runtime detects loaded Nebula and lazily loads DSPCore's bundled `bridges/DSPCore.NebulaAdapter.bridge` (built by `DSPCore.NebulaAdapter`) only when needed, with zero loading and zero dependency without Nebula. Registering or unregistering a transport rejects null and refreshes `IsNebulaAvailable`; an existing custom transport no longer latches the lazy bridge state, so the bridge can activate after it is removed. Bridge retries and reactivation after deactivation reuse the loaded bridge assembly instead of calling `Assembly.Load` again.
+The Multiplayer module provides author-facing soft multiplayer declarations and send abstractions without making the DSPCore main project depend on Nebula. Runtime detects loaded Nebula and lazily loads DSPCore's bundled `bridges/DSPCore.NebulaAdapter.bridge` (built by `DSPCore.NebulaAdapter`) only when needed, with zero loading and zero dependency without Nebula. The framework owns internal transport lifecycle; an existing custom transport no longer latches the lazy bridge state, and bridge retries or reactivation reuse the loaded bridge assembly.
 
 ## What This Module Provides
 
@@ -16,13 +16,12 @@ The Multiplayer module provides the soft multiplayer declarations and send abstr
 - Multiplayer adapters can declare packet IDs and handling boundaries first, then a dedicated adapter can connect them to Nebula APIs.
 - `Multiplayer.IsNebulaAvailable` is available for runtime branching.
 - `Multiplayer.HasTransport` indicates whether a real multiplayer transport is attached; send methods return `false` without one.
-- `RegisterHostRelay(...)` describes packets that should be handled and relayed by the host.
-- `RegisterPlanetData(...)` describes export/import boundaries for client planet data requests.
-- `RegisterClientIntoOtherSave(...)` describes initialization when a client has no multiplayer save data.
-- `GetAdapterSnapshot()`, `TryGetPacket(...)`, `TryGetHostRelay(...)`, `TryGetPlanetDataRequest(...)`, and `TryGetClientSaveInitializer(...)` let standalone multiplayer adapters read declarations without depending on registry internals.
-- `DispatchPacket(...)`, `DispatchHostRelay(...)`, `TryExportPlanetData(...)`, and `ImportPlanetData(...)` let adapters hand received data back to DSPCore so author handlers are invoked through one error-reporting path.
-- `ApplyClientIntoOtherSaveInitializers()` can be called by adapters when a client has no multiplayer save data.
-- `SendPacket(...)`, `SendHostRelay(...)`, and `RequestPlanetData(...)` send through the current transport without exposing Nebula types from the main project.
+- `mod.RegisterHostRelay(...)` describes packets that should be handled and relayed by the host.
+- `mod.RegisterPlanetData(...)` describes export/import boundaries for client planet data requests.
+- `mod.RegisterClientIntoOtherSave(...)` describes initialization when a client has no multiplayer save data.
+- `mod.RegisterAutoSync(...)`, `mod.SyncValue<T>(...)`, and `mod.RegisterHostCommand(...)` provide host-authoritative sync channels, values, and commands.
+- `Multiplayer.OnSessionChanged`, `OnPlayerJoined`, `OnPlayerLeft`, `OnPlanetLoadRequest`, and `OnPlanetLoadFinished` return `IDisposable` handles that unsubscribe when disposed.
+- `Multiplayer.SendPacket(...)`, `SendHostRelay(...)`, and `RequestPlanetData(...)` send through the current transport without exposing Nebula types from the main project.
 
 ## Capability: Declare Multiplayer Boundaries
 
@@ -44,42 +43,32 @@ if (Multiplayer.HasTransport)
 }
 ```
 
-Use `mod.RegisterPlanetData(...)` and `mod.RegisterClientIntoOtherSave(...)` for planet requests and missing saves. Existing descriptor overloads remain available for compatibility.
+Use `mod.RegisterPlanetData(...)` and `mod.RegisterClientIntoOtherSave(...)` for planet requests and missing saves. Every `mod.*` registration inherits ownership from the bound mod.
 
-## Capability: Adapter Declaration Reads And Dispatch
+## Capability: Runtime Queries, Sends And Event Subscriptions
 
 ```csharp
-MultiplayerBridgeSnapshot snapshot = Multiplayer.GetAdapterSnapshot();
-foreach (MultiplayerPacketDescriptor packet in snapshot.Packets)
+if (Multiplayer.HasTransport)
 {
-    // Adapter maps packet.PacketId to its own network transport.
+    Multiplayer.SendPacket("com.example.sync-mode", payload, MultiplayerSendTarget.LocalPlanet);
+    Multiplayer.SendHostRelay("com.example.sync-mode", payload);
+    Multiplayer.RequestPlanetData("com.example.planet-state", planetId);
 }
 
-// After the transport receives a packet, hand the stable id and payload back to DSPCore.
-Multiplayer.DispatchPacket("com.example.sync-mode", payload);
-
-// Call this when the host receives a packet that should be handled by the host.
-Multiplayer.DispatchHostRelay("com.example.sync-mode", payload);
-
-// Host exports planet data; the client imports it after receiving it.
-if (Multiplayer.TryExportPlanetData("com.example.planet-state", planetId, out byte[] data))
-{
-    Multiplayer.ImportPlanetData("com.example.planet-state", planetId, data);
-}
+using var finished = Multiplayer.OnPlanetLoadFinished(planetId =>
+    changes.Invalidate());
 ```
 
-Adapters can also use `TryGetPacket(...)`, `TryGetHostRelay(...)`, and `TryGetPlanetDataRequest(...)` to query one declaration by stable id, or `TryGetClientSaveInitializer(...)` to query a client missing-save initializer by owner GUID.
+Adapter declaration snapshots, dispatch, and transport registration are DSPCore internal integration rather than author-facing APIs. Mods use `Multiplayer.Write` / `Read` for payloads and `Multiplayer.IsNebulaAvailable`, `HasTransport`, `IsHost`, `IsClient`, and `Session` for runtime checks. Disposing an event handle more than once is safe, and handlers may safely unsubscribe or register other handlers from inside a callback.
 
-`TryExportPlanetData(...)` returns `false` if export throws. Adapters should skip the reply in that case. A successful export may have an empty payload. Client missing-save initialization uses a snapshot, so handlers registered during a callback take effect on the next invocation.
-
-Declaration validation and concurrency: `Register...` rejects null descriptors, empty stable IDs, empty owner mod GUIDs, and descriptors with required callbacks set to null. Registering an ID or request ID already owned by another mod throws `InvalidOperationException` and preserves the existing declaration, while the same mod replaces its own declaration. The `dspcore.mp.` prefix is reserved for DSPCore built-in channels: other mods cannot register or overwrite them, while DSPCore can still replace its own built-in handlers. The registry locks internally, returns snapshot copies, and invokes dispatch handlers outside the lock, so callbacks may safely reenter registration, lookups, nested dispatch, and internal auto-sync declaration removal. `TryGet...` and `Dispatch...` return `false` for null or whitespace IDs; `Dispatch...` converts a null payload to an empty array and a null context to the local context so built-in handlers do not hit null references, and unknown IDs return `false`.
+Declaration validation and concurrency: registering an ID or request ID already owned by another mod throws `InvalidOperationException` and preserves the existing declaration, while the same mod replaces its own declaration. The `dspcore.mp.` prefix is reserved for DSPCore built-in channels: other mods cannot register or overwrite them. Registration and dispatch invoke handlers outside the lock, so callbacks may safely reenter registration, queries, sends, unsubscription, and internal auto-sync cleanup.
 
 ## Boundaries
 
 - The main `DSPCore` project does not reference Nebula directly. Real Nebula packet send/receive behavior is implemented by `DSPCore.NebulaAdapter`.
 - Send methods return `false` when no transport is installed or active; callers should fall back to single-player behavior.
-- Adapter entries expose declarations, dispatch, and initialization boundaries only; Nebula types stay out of the main DSPCore project.
-- `Dispatch...` and planet-data import/export only invoke author handlers. They do not own network transport, permission checks, host/client role checks, or reliability policy.
+- Adapter internals stay private to DSPCore; Nebula types stay out of the main DSPCore project.
+- Send methods and planet-data import/export only invoke author handlers. They do not own network transport, permission checks, host/client role checks, or reliability policy.
 - With Nebula, `MultiplayerSendTarget.Host` sends only to the host. When the host sends to itself, it invokes the regular packet handler synchronously with both `SenderIsHost` and `IsLocalEcho` set to `true`.
 - Packet IDs must stay stable to avoid protocol incompatibility.
 
@@ -100,15 +89,15 @@ Register during startup with `mod.RegisterModSync(version, exportJoinState, impo
 
 Both peers need the same registrations and exact versions by default. A custom `checkVersion(host, local)` can defer a mod digest mismatch to per-mod validation. The client checks every entry before invoking import callbacks in GUID order. Each callback reads only its payload. An exception stops the join and identifies the mod. Earlier callbacks may already have run, so validate your payload before applying it.
 
-Use `Multiplayer.Write` and `Read` for binary payloads. `SendPacket`, `SendHostRelay`, `SendPacketToPlayer` and `SendPacketToOthers` also accept a writer callback. The two-argument host relay handler receives the payload and sender context.
+Use `Multiplayer.Write` and `Read` for binary payloads. `SendPacket`, `SendHostRelay`, `SendPacketToPlayer` and `SendPacketToOthers` also accept a writer callback. The two-argument `mod.RegisterHostRelay` handler receives the payload and sender context.
 
-Pass `autoSyncOnPlanetLoad: true` to `RegisterPlanetData` to request data when the client starts loading a planet. Until the factory is ready, only the latest response for each request ID and planet is kept. Completion drains it before `OnPlanetLoadFinished` handlers run. Allocating a factory does not end buffering. Responses outside a load and manual registrations import immediately. Session end and game teardown discard pending data. Subscribe with `OnPlanetLoadRequest` and `OnPlanetLoadFinished`, then remove the same delegates with the matching `Off` methods. See [SoftPacketExample.cs](Examples/SoftPacketExample.cs).
+Pass `autoSyncOnPlanetLoad: true` to `mod.RegisterPlanetData` to request data when the client starts loading a planet. Until the factory is ready, only the latest response for each request ID and planet is kept. Completion drains it before `OnPlanetLoadFinished` handlers run. Allocating a factory does not end buffering. Responses outside a load and manual registrations import immediately. Session end and game teardown discard pending data. Subscribe with `OnPlanetLoadRequest` and `OnPlanetLoadFinished`, save the returned `IDisposable` handles, and dispose them when no longer needed. See [SoftPacketExample.cs](Examples/SoftPacketExample.cs).
 
 ## State-change relays, deferred join import, and player state queries
 
 - **Bidirectional state changes**: Use `mod.RegisterStateChange(packetId, apply)` with `Multiplayer.SendStateChange(packetId, write)`. Clients automatically send through host relay, the host verifies the remote client sender and relays accepted (`true`) changes to all other clients, and remote-request echo loops are blocked automatically. State changes received before the client session is published are buffered in arrival order and applied when the client session activates; the buffer is capped at 1024 entries or 4 MiB, dropping new arrivals with one warning. A throwing callback is reported for its mod without stopping later entries. Switching to host or leaving the session discards the buffer, and switching to another session (even while still a client) or replacing the transport during application aborts the remaining old entries so stale state cannot overwrite the new session.
-- **Join-sync and `IntoOtherSave` protection**: By default (`ModSyncDescriptor.SkipIntoOtherSaveOnClient = true`), when a client imports join state via `ImportJoinState` during handshake, the immediately following client `GameData.NewGame` skips `IntoOtherSave` once for that mod so freshly imported state is not wiped. When a mod needs `GameMain.galaxy` to exist before applying join state, register via `mod.RegisterModSyncWhenWorldReady(...)`: DSPCore runs `IntoOtherSave` first to clear stale state, then flushes `ImportWhenWorldReady` as soon as the client world is created—no `Update()` polling needed.
-- **Read-only player location queries**: Use `Multiplayer.TryGetPlayerState(playerId, out MultiplayerPlayerState state)` or `Multiplayer.TryGetPlayerLocation(playerId, out planetId, out uPosition)` when the active transport implements `IMultiplayerPlayerStateProvider` (implemented by `DSPCore.NebulaAdapter`), removing the need to reflect into Nebula internals.
+- **Join-sync and `IntoOtherSave` protection**: By default, when a client imports join state during handshake, the immediately following client `GameData.NewGame` skips `IntoOtherSave` once for that mod so freshly imported state is not wiped. When a mod needs `GameMain.galaxy` to exist before applying join state, register via `mod.RegisterModSyncWhenWorldReady(...)`: DSPCore runs `IntoOtherSave` first to clear stale state, then flushes the deferred import as soon as the client world is created—no `Update()` polling needed.
+- **Read-only player location queries**: Use `Multiplayer.TryGetPlayerState(playerId, out MultiplayerPlayerState state)` or `Multiplayer.TryGetPlayerLocation(playerId, out planetId, out uPosition)` to query state supplied by the active adapter without reflecting into Nebula internals.
 - **Host-side remote player inventory & reconnect pending delivery queue**:
   - `Multiplayer.TryGetPlayerInventory(playerId, out PlayerInventorySnapshot snapshot)` reads local or remote player inventory, delivery package, and live connection status;
   - Pass a reconnect key to `Multiplayer.RequestGivePlayerItem(playerId, itemId, count, inc, onResult, reconnectDeliveryKey)` to save queued and in-flight grants on the host. Username keys retry automatically on reconnect and for players already online after loading. For custom keys, verify the recipient and call `Multiplayer.DeliverPendingPlayerItems(playerId, key)`. Zero and local IDs leave the queue intact. Timeouts, disconnects and unavailable or full bags preserve outstanding counts and spray points. Retries reuse the delivery token. Only the remainder of a partial delivery gets a new token.

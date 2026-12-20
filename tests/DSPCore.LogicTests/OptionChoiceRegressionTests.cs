@@ -16,41 +16,31 @@ internal static class OptionChoiceRegressionTests
 
     private static void ChoiceMetadataResolution()
     {
-        var pureChoiceOptions = new OptionDescriptor("h15", "pure", "auto", "desc", null, OptionValueKind.Enum)
+        var choiceOptions = new OptionDescriptor("h15", "pure", "auto", "desc", null, OptionValueKind.Enum)
         {
-            ChoiceOptions = new[]
+            Choices = new[]
             {
                 new OptionChoice("auto", "Automatic"),
                 new OptionChoice("manual", "Manual")
             }
         };
-        True(OptionRuntime.HasChoices(pureChoiceOptions), "ChoiceOptions-only descriptor renders a dropdown");
-        Equal(2, OptionRuntime.ResolveChoiceCount(pureChoiceOptions), "ChoiceOptions-only count");
-        SequenceEqual(new[] { "Automatic", "Manual" }, OptionRuntime.ResolveChoiceLabels(pureChoiceOptions), "ChoiceOptions-only labels");
-        Equal(1, OptionRuntime.FindChoiceIndex(pureChoiceOptions, "MANUAL"), "ChoiceOptions-only index lookup is case-insensitive");
-        Equal("manual", OptionRuntime.ResolveChoiceValue(pureChoiceOptions, 1), "ChoiceOptions-only writeback value");
-        Equal(string.Empty, OptionRuntime.ResolveChoiceValue(pureChoiceOptions, 2), "out-of-range choice index has no writeback value");
-        Equal(string.Empty, OptionRuntime.ResolveChoiceValue(pureChoiceOptions, -1), "negative choice index has no writeback value");
+        True(OptionRuntime.HasChoices(choiceOptions), "choice descriptor renders a dropdown");
+        Equal(2, OptionRuntime.ResolveChoiceCount(choiceOptions), "choice count");
+        SequenceEqual(new[] { "Automatic", "Manual" }, OptionRuntime.ResolveChoiceLabels(choiceOptions), "choice labels");
+        Equal(1, OptionRuntime.FindChoiceIndex(choiceOptions, "MANUAL"), "choice index lookup is case-insensitive");
+        Equal("manual", OptionRuntime.ResolveChoiceValue(choiceOptions, 1), "choice writeback value");
+        Equal("Manual", OptionRuntime.ResolveChoiceLabel(choiceOptions, "MANUAL"), "choice label lookup is case-insensitive");
+        Equal(string.Empty, OptionRuntime.ResolveChoiceValue(choiceOptions, 2), "out-of-range choice index has no writeback value");
+        Equal(string.Empty, OptionRuntime.ResolveChoiceValue(choiceOptions, -1), "negative choice index has no writeback value");
 
-        var mixed = new OptionDescriptor("h15", "mixed", "x", "desc", null, OptionValueKind.Enum, null, new[] { "a", "b" })
+        var rawChoices = new OptionDescriptor("h15", "raw", "red", "desc", null, OptionValueKind.Enum)
         {
-            ChoiceOptions = new[]
-            {
-                new OptionChoice("x", "X"),
-                new OptionChoice("y", "Y")
-            }
+            Choices = new OptionChoice[] { "red", "blue" }
         };
-        True(OptionRuntime.HasChoices(mixed), "mixed descriptor renders a dropdown");
-        SequenceEqual(new[] { "X", "Y" }, OptionRuntime.ResolveChoiceLabels(mixed), "ChoiceOptions labels win when both arrays exist");
-        Equal(1, OptionRuntime.FindChoiceIndex(mixed, "y"), "mixed index follows ChoiceOptions order");
-        Equal(-1, OptionRuntime.FindChoiceIndex(mixed, "b"), "Choices value is not selectable while ChoiceOptions exists");
-        Equal("y", OptionRuntime.ResolveChoiceValue(mixed, 1), "writeback uses the same ChoiceOptions entry as the label");
-        Equal("X", OptionRuntime.ResolveChoiceLabel(mixed, "x"), "label lookup follows ChoiceOptions");
-
-        var rawChoices = new OptionDescriptor("h15", "raw", "red", "desc", null, OptionValueKind.Enum, null, new[] { "red", "blue" });
         True(OptionRuntime.HasChoices(rawChoices), "raw Choices descriptor renders a dropdown");
         SequenceEqual(new[] { "red", "blue" }, OptionRuntime.ResolveChoiceLabels(rawChoices), "raw Choices labels");
         Equal("blue", OptionRuntime.ResolveChoiceValue(rawChoices, 1), "raw Choices writeback value");
+        Equal("red", OptionRuntime.ResolveChoiceLabel(rawChoices, "red"), "raw Choices label falls back to value");
 
         var empty = new OptionDescriptor("h15", "empty", "value", "desc", null, OptionValueKind.Enum);
         False(OptionRuntime.HasChoices(empty), "empty enum descriptor has no dropdown choices");

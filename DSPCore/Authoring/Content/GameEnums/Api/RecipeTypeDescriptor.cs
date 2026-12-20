@@ -6,27 +6,36 @@ using System.Collections.Generic;
 /// 描述一个自定义配方类型。
 /// Describes a custom recipe type.
 /// </summary>
-/// <param name="Id">配方类型 ID。Recipe type id.</param>
-/// <param name="OwnerModGuid">声明方模组 GUID。Declaring mod GUID.</param>
-/// <param name="DisplayName">显示名称。Display name.</param>
-/// <param name="RecipeIds">归属此类型的配方 ID。Recipe ids that belong to this type.</param>
-/// <param name="AssemblerItemIds">支持此类型的制作器物品 ID。Assembler item ids that support this type.</param>
-public sealed record RecipeTypeDescriptor(
-    string Id,
-    string OwnerModGuid,
-    string DisplayName,
-    IReadOnlyCollection<int>? RecipeIds,
-    IReadOnlyCollection<int>? AssemblerItemIds)
+public sealed record RecipeTypeDescriptor
 {
-    /// <summary>指定独立的配方数值，省略时使用 20。Selects a distinct recipe value, defaulting to 20.</summary>
-    public RecipeTypeDescriptor(string Id, string OwnerModGuid, string DisplayName, IReadOnlyCollection<int>? RecipeIds = null,
+    internal RecipeTypeDescriptor(string Id, string OwnerModGuid, string DisplayName,
+        IReadOnlyCollection<int>? RecipeIds = null,
         IReadOnlyCollection<int>? AssemblerItemIds = null, int? customEnumValue = null)
-        : this(Id, OwnerModGuid, DisplayName, RecipeIds, AssemblerItemIds)
     {
         GameEnumRegistry.ValidateRecipeEnumValue(customEnumValue, nameof(customEnumValue));
+        this.Id = Id;
+        this.OwnerModGuid = OwnerModGuid;
+        this.DisplayName = DisplayName;
+        this.RecipeIds = RecipeIds;
+        this.AssemblerItemIds = AssemblerItemIds;
         CustomEnumValue = customEnumValue;
     }
 
-    /// <summary>获取可选的游戏配方类型数值。Gets the optional numeric recipe type.</summary>
-    public int? CustomEnumValue { get; init; }
+    /// <summary>类型标识。Gets the type ID.</summary>
+    public string Id { get; internal init; }
+
+    /// <summary>所属模组的 GUID。Gets the owning mod GUID.</summary>
+    public string OwnerModGuid { get; internal init; }
+
+    /// <summary>类型显示名称。Gets the type display name.</summary>
+    public string DisplayName { get; internal init; }
+
+    /// <summary>关联配方编号。Gets the assigned recipe IDs.</summary>
+    public IReadOnlyCollection<int>? RecipeIds { get; internal init; }
+
+    /// <summary>可用的制作器物品编号。Gets the supported assembler item IDs.</summary>
+    public IReadOnlyCollection<int>? AssemblerItemIds { get; internal init; }
+
+    /// <summary>指定的游戏枚举值。Gets the optional game enum value.</summary>
+    public int? CustomEnumValue { get; internal init; }
 }

@@ -22,13 +22,13 @@ internal static class LayoutSnapshotExporter
     {
         exportedThisSession = false;
         // 默认关闭且不暴露到游戏内设置页，仅在 BepInEx .cfg 中由模组作者按需开启。
-        var developer = Options.Page("dspcore.settings", DSPCorePlugin.PluginGuid, "DSPCore", -1000).Section(Section);
+        var developer = DspCore.BuiltInSettings.Section(Section);
         UiLayoutRuntime.Initialize(developer);
         exportEnabled = developer.BindBool(
             ExportKey,
             defaultValue: false,
             description: "Export prototypes, icon atlas and available UI panels after DataPostLoad for DSPCore.LayoutEditor.");
-        ProtoRegistration.DataPostLoad(DSPCorePlugin.PluginGuid, _ => TryExportAfterPostLoad(), priority: int.MaxValue);
+        DspCore.ProtoRegistration.DataPostLoad(DSPCorePlugin.PluginGuid, _ => TryExportAfterPostLoad(), priority: int.MaxValue);
     }
 
     internal static void TryExportAfterPostLoad()

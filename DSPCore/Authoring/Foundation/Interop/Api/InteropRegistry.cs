@@ -10,25 +10,53 @@ namespace DSPCore;
 /// 描述一条跨模组注册的服务元信息。
 /// Describes metadata for a registered cross-mod service.
 /// </summary>
-/// <param name="ServiceId">服务标识。Service identifier.</param>
-/// <param name="OwnerModGuid">提供方模组 GUID。Provider mod GUID.</param>
-/// <param name="ServiceType">服务接口或实例类型。Service interface or instance type.</param>
-public sealed record InteropServiceInfo(string ServiceId, string OwnerModGuid, Type ServiceType);
+public sealed record InteropServiceInfo
+{
+    internal InteropServiceInfo(string ServiceId, string OwnerModGuid, Type ServiceType)
+    {
+        this.ServiceId = ServiceId;
+        this.OwnerModGuid = OwnerModGuid;
+        this.ServiceType = ServiceType;
+    }
+
+    /// <summary>服务标识。Service identifier.</summary>
+    public string ServiceId { get; }
+
+    /// <summary>提供方模组 GUID。Provider mod GUID.</summary>
+    public string OwnerModGuid { get; }
+
+    /// <summary>服务接口或实例类型。Service interface or instance type.</summary>
+    public Type ServiceType { get; }
+}
 
 /// <summary>
 /// 描述一条跨模组命名命令元信息。
 /// Describes metadata for a registered cross-mod named command.
 /// </summary>
-/// <param name="CommandId">命令标识。Command identifier.</param>
-/// <param name="OwnerModGuid">提供方模组 GUID。Provider mod GUID.</param>
-/// <param name="Description">可选说明。Optional description.</param>
-public sealed record InteropCommandInfo(string CommandId, string OwnerModGuid, string? Description);
+public sealed record InteropCommandInfo
+{
+    internal InteropCommandInfo(string CommandId, string OwnerModGuid, string? Description)
+    {
+        this.CommandId = CommandId;
+        this.OwnerModGuid = OwnerModGuid;
+        this.Description = Description;
+    }
+
+    /// <summary>命令标识。Command identifier.</summary>
+    public string CommandId { get; }
+
+    /// <summary>提供方模组 GUID。Provider mod GUID.</summary>
+    public string OwnerModGuid { get; }
+
+    /// <summary>可选说明。Optional description.</summary>
+    public string? Description { get; }
+}
 
 /// <summary>
 /// 管理跨模组零 DLL 引用互操作：服务发现、命名命令（RPC）与主题事件总线。
 /// Manages zero-DLL-reference cross-mod interop: service discovery, named commands (RPC), and topic event bus.
 /// </summary>
-public sealed class InteropRegistry
+internal sealed class InteropRegistry
 {
     private readonly object subscriptionWriteLock = new();
     private readonly ConcurrentDictionary<string, ServiceEntry> services = new(StringComparer.Ordinal);

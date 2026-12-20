@@ -8,8 +8,36 @@ using System.Text;
 namespace DSPCore;
 
 /// <summary>记录一个生效的原型身份与连续编号段。Records an active identity and its contiguous ID range.</summary>
-public sealed record ProtoIdEntry(ProtoKind Kind, string OwnerModGuid, string StableKey, int RuntimeId, int Count = 1, string Binding = "")
+public sealed record ProtoIdEntry
 {
+    internal ProtoIdEntry(ProtoKind Kind, string OwnerModGuid, string StableKey, int RuntimeId, int Count = 1, string Binding = "")
+    {
+        this.Kind = Kind;
+        this.OwnerModGuid = OwnerModGuid;
+        this.StableKey = StableKey;
+        this.RuntimeId = RuntimeId;
+        this.Count = Count;
+        this.Binding = Binding;
+    }
+
+    /// <summary>原型类别。Gets the proto kind.</summary>
+    public ProtoKind Kind { get; internal init; }
+
+    /// <summary>所属模组的 GUID。Gets the owning mod GUID.</summary>
+    public string OwnerModGuid { get; internal init; }
+
+    /// <summary>模组内的稳定键。Gets the local stable key.</summary>
+    public string StableKey { get; internal init; }
+
+    /// <summary>当前编号段的首个编号。Gets the first runtime ID in the range.</summary>
+    public int RuntimeId { get; internal init; }
+
+    /// <summary>连续编号数量。Gets the length of the ID range.</summary>
+    public int Count { get; internal init; }
+
+    /// <summary>与身份绑定的资源路径。Gets the resource path bound to this identity.</summary>
+    public string Binding { get; internal init; }
+
     internal (ProtoKind, string, string) Identity => (Kind, OwnerModGuid, StableKey);
 }
 

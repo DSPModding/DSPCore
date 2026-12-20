@@ -29,7 +29,7 @@ mod.DataUpdates(data =>
 - `Data` is still mainly for declaring new protos. Cross-mod mutation belongs in `DataUpdates` or `DataFinalFixes`.
 - `CanMutate` expresses phase semantics only; it does not freeze returned objects. Authors still need to follow phase rules.
 - `Items()` / `Recipes()` / `Techs()` / `Tutorials()` merge current LDB objects and visible registrations by ID; later registered objects with the same ID win.
-- `VanillaDataView` remains a descriptive read request model and is not the recommended direct LDB query API.
+- Pass the vanilla ID to `data.FindItem(1001)` or use a local or qualified stable key for mod content. Missing targets return `null`.
 
 ## Examples
 

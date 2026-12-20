@@ -1,5 +1,5 @@
 #nullable disable
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using static DSPCore.UiRectTransformUtils;
@@ -33,9 +33,7 @@ internal static class GridLayoutRuntime {
             root.Build(wnd, parent, rootRect);
             return;
         }
-        root.OnBuilt?.Invoke(parent);
-        BuildChildren(wnd, parent, rootRect.Inset(root.Margin).Inset(root.Padding),
-            root.Rows, root.Cols, root.RowGap, root.ColumnGap, root.Children);
+        root.BuildContent(wnd, parent, rootRect.Inset(root.OuterInsets));
     }
 
     public static void BuildChildren(UiWindow wnd, RectTransform parent, LayoutRect rect,
@@ -49,7 +47,7 @@ internal static class GridLayoutRuntime {
         float[] colWidths = ResolveTracks(rect.Width, effectiveCols, safeColumnGap);
 
         for (int i = 0; i < children.Count; i++) {
-            LayoutNode child = children[i];
+            LayoutNode child = children[i] ?? throw new ArgumentException("Grid children cannot be null.", nameof(children));
             LayoutPlacement placement = child.ResolvePlacement();
             ValidatePlacement(placement, effectiveRows.Count, effectiveCols.Count, child.ObjectName);
             LayoutRect childRect = ResolveChildRect(rect, placement, rowHeights, colWidths, safeRowGap, safeColumnGap);

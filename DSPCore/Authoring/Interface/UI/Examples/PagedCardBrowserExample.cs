@@ -53,7 +53,7 @@ public sealed class PagedCardBrowserExample
         browser.VersionSelector = entry => entry.Revision;
         browser.Source = () => entries;
         browser.RefreshInterval = 0.5f;
-        browser.SelectionChanged = key => Debug.Log($"selected {key}");
+        browser.SelectionChanged += key => Debug.Log($"selected {key}");
         browser.Refresh(entries);
     }
 
@@ -67,7 +67,7 @@ public sealed class PagedCardBrowserExample
     {
         UiPager pager = Ui.Pager(root, 0f, 0f, 270f, pageSize: 8, objectName: "example-pager");
         pager.AttachWheel(root);
-        pager.PageChanged = changed => Debug.Log($"page {changed.State.PageIndex + 1}");
+        pager.PageChanged += changed => Debug.Log($"page {changed.PageIndex + 1}");
         pager.SetCount(entries.Count);
         return pager;
     }

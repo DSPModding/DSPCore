@@ -235,8 +235,8 @@ internal static partial class OptionRuntime
 
     internal static string ResolveChoiceLabel(OptionDescriptor option, string value)
     {
-        if (option?.ChoiceOptions == null) return value ?? string.Empty;
-        var choices = option.ChoiceOptions;
+        var choices = option?.Choices;
+        if (choices == null) return value ?? string.Empty;
         for (int i = 0; i < choices.Length; i++)
         {
             if (choices[i] == null || !string.Equals(choices[i].Value, value, StringComparison.OrdinalIgnoreCase)) continue;
@@ -253,55 +253,36 @@ internal static partial class OptionRuntime
 
     internal static int ResolveChoiceCount(OptionDescriptor? option)
     {
-        if (option?.ChoiceOptions is { Length: > 0 } choiceOptions) return choiceOptions.Length;
-        if (option?.Choices is { Length: > 0 } choices) return choices.Length;
-        return 0;
+        return option?.Choices?.Length ?? 0;
     }
 
     internal static string ResolveChoiceValue(OptionDescriptor? option, int index)
     {
-        if (index < 0 || option == null) return string.Empty;
-        if (option.ChoiceOptions is { Length: > 0 } choiceOptions)
-        {
-            return (uint)index < (uint)choiceOptions.Length ? choiceOptions[index]?.Value ?? string.Empty : string.Empty;
-        }
-        if (option.Choices is { Length: > 0 } choices && (uint)index < (uint)choices.Length)
-        {
-            return choices[index] ?? string.Empty;
-        }
-        return string.Empty;
+        var choices = option?.Choices;
+        if (choices == null || (uint)index >= (uint)choices.Length) return string.Empty;
+        return choices[index]?.Value ?? string.Empty;
     }
 
     internal static string[] ResolveChoiceLabels(OptionDescriptor option)
     {
-        if (option == null) return Array.Empty<string>();
-        if (option.ChoiceOptions is { Length: > 0 } choiceOptions)
+        var choices = option?.Choices;
+        if (choices == null || choices.Length == 0) return Array.Empty<string>();
+        var labels = new string[choices.Length];
+        for (int i = 0; i < labels.Length; i++)
         {
-            var labels = new string[choiceOptions.Length];
-            for (int i = 0; i < labels.Length; i++)
-            {
-                var choice = choiceOptions[i];
-                labels[i] = choice == null || string.IsNullOrEmpty(choice.DisplayName) ? choice?.Value ?? string.Empty : choice.DisplayName!;
-            }
-            return labels;
+            var choice = choices[i];
+            labels[i] = choice == null || string.IsNullOrEmpty(choice.DisplayName) ? choice?.Value ?? string.Empty : choice.DisplayName!;
         }
-        return option.Choices ?? Array.Empty<string>();
+        return labels;
     }
 
     internal static int FindChoiceIndex(OptionDescriptor option, string value)
     {
-        if (option?.ChoiceOptions is { Length: > 0 } choiceOptions)
-        {
-            for (int i = 0; i < choiceOptions.Length; i++)
-            {
-                if (choiceOptions[i] != null && string.Equals(choiceOptions[i].Value, value, StringComparison.OrdinalIgnoreCase)) return i;
-            }
-            return -1;
-        }
-        if (option?.Choices is not { Length: > 0 } choices) return -1;
+        var choices = option?.Choices;
+        if (choices == null) return -1;
         for (int i = 0; i < choices.Length; i++)
         {
-            if (string.Equals(choices[i], value, StringComparison.OrdinalIgnoreCase)) return i;
+            if (choices[i] != null && string.Equals(choices[i].Value, value, StringComparison.OrdinalIgnoreCase)) return i;
         }
         return -1;
     }

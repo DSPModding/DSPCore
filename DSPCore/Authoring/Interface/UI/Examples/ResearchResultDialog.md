@@ -1,6 +1,6 @@
 # 研究结果图文弹窗示例
 
-这个示例展示如何用 `UiResearchResultDialog` 直接复用原版研究结果窗口，弹出模组自己的图文提示。
+这个示例展示如何用 `Ui` 直接复用原版研究结果窗口，弹出模组自己的图文提示。
 
 ## 适用场景
 
@@ -10,8 +10,8 @@
 
 ## 关键点
 
-- `UiResearchResultDialog.Show(heading, conclusion, items, windowTitle)` 显示正文标题、结论和可选物品图标行；`windowTitle` 为空时保留当前窗口标题。
-- `UiResearchResultDialog.ShowSprite(windowTitle, sprite, conclusion)` 显示窗口标题、图标区中央的大图和可选结论。
+- `Ui.ShowResearchResult(heading, conclusion, items, windowTitle)` 显示正文标题、结论和可选物品图标行；`windowTitle` 为空时保留当前窗口标题。
+- `Ui.ShowResearchSprite(windowTitle, sprite, conclusion)` 显示窗口标题、图标区中央的大图和可选结论。
 - 文本参数会先按 DSPCore 已注册的本地化查找，找不到时按原样显示；传本地化键或已翻译文本都可以。
 - 弹窗关闭后，窗口标题会自动恢复为打开前的原版标题，后续原版科技解锁提示不受影响。
 - 返回值表示是否成功显示；游戏界面未就绪时返回 `false`，不会抛异常。

@@ -34,11 +34,11 @@ internal static class BgmOverrideRuntime
 
         try
         {
-            Patches.Register(
+            DspCore.Patches.Register(new PatchDescriptor(
                 PatchId,
                 DSPCorePlugin.PluginGuid,
                 ApplyPatches,
-                "Suppress vanilla BGM while a mod audio bank overrides it.");
+                "Suppress vanilla BGM while a mod audio bank overrides it."));
             PatchGate.Complete();
         }
         catch (Exception ex)

@@ -1,18 +1,19 @@
+using System;
+
 namespace DSPCore;
 
-public sealed partial class ModContext
+/// <summary>为当前模组配置原版选择器。Configures vanilla pickers for the bound mod.</summary>
+public static class PickerExtensions
 {
-    /// <summary>开始配置一次物品选择器调用。Starts configuring an item picker call.</summary>
-    /// <returns>物品选择配置对象。Item selection builder.</returns>
-    public PickerSelection<ItemProto> PickItem()
-    {
-        return new PickerSelection<ItemProto>(this, PickerKind.Item);
-    }
+    /// <summary>开始配置一次物品选择。Starts configuring an item selection.</summary>
+    public static PickerSelection<ItemProto> PickItem(this ModContext mod) =>
+        new(mod?.Guid ?? throw new ArgumentNullException(nameof(mod)), PickerKind.Item);
 
-    /// <summary>开始配置一次配方选择器调用。Starts configuring a recipe picker call.</summary>
-    /// <returns>配方选择配置对象。Recipe selection builder.</returns>
-    public PickerSelection<RecipeProto> PickRecipe()
-    {
-        return new PickerSelection<RecipeProto>(this, PickerKind.Recipe);
-    }
+    /// <summary>开始配置一次配方选择。Starts configuring a recipe selection.</summary>
+    public static PickerSelection<RecipeProto> PickRecipe(this ModContext mod) =>
+        new(mod?.Guid ?? throw new ArgumentNullException(nameof(mod)), PickerKind.Recipe);
+
+    /// <summary>选择原版编码的信号 ID，取消时返回空值。Selects an encoded vanilla signal ID, returning null on cancellation.</summary>
+    public static PickerSelection<int?> PickSignal(this ModContext mod) =>
+        new(mod?.Guid ?? throw new ArgumentNullException(nameof(mod)), PickerKind.Signal);
 }

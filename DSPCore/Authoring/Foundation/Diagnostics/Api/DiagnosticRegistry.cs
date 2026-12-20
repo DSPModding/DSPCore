@@ -8,7 +8,7 @@ namespace DSPCore;
 /// 收集作者声明诊断项并运行内置声明检查。
 /// Collects author declaration diagnostics and runs built-in declaration checks.
 /// </summary>
-public sealed class DiagnosticRegistry
+internal sealed class DiagnosticRegistry
 {
     private readonly object syncRoot = new();
     private readonly List<(ExclusiveDomainClaim Claim, bool Exclusive)> declarations = new();

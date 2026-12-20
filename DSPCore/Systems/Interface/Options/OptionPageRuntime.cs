@@ -371,7 +371,7 @@ internal static class OptionPageRuntime
 
         public static bool IsRenderableOption(OptionDescriptor option)
         {
-            return option.Kind != OptionValueKind.KeyBinding && option.ShowInSettingsPage;
+            return option.Kind != OptionValueKind.KeyBinding && option.ShowInSettings;
         }
 
         private static void BuildRoot(RectTransform root)
@@ -714,7 +714,7 @@ internal static class OptionPageRuntime
                 checkBox.SetEnable(editable);
                 if (editable)
                 {
-                    checkBox.OnChecked += () => SetPendingValue(Option, checkBox.Checked.ToString());
+                    checkBox.OnChecked += value => SetPendingValue(Option, value.ToString());
                 }
 
                 return;
@@ -790,13 +790,13 @@ internal static class OptionPageRuntime
             }
 
             bool updatingRange = false;
-            slider.OnValueChanged += () =>
+            slider.OnValueChanged += current =>
             {
                 if (updatingRange) return;
                 updatingRange = true;
                 try
                 {
-                    var stepped = ApplyStep(slider.Value, Option.Step.GetValueOrDefault(), minimum, maximum);
+                    var stepped = ApplyStep(current, Option.Step.GetValueOrDefault(), minimum, maximum);
                     if (!Mathf.Approximately(stepped, slider.Value))
                     {
                         slider.Value = stepped;

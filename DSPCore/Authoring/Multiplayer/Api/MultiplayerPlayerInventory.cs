@@ -132,7 +132,7 @@ public readonly record struct PlayerInventoryResult(
 /// 由联机适配器可选实现的远程玩家只读背包快照提供器。
 /// Optional remote player read-only inventory snapshot capability implemented by multiplayer transports.
 /// </summary>
-public interface IMultiplayerPlayerInventoryProvider
+internal interface IMultiplayerPlayerInventoryProvider
 {
     /// <summary>
     /// 尝试读取指定联机玩家的最新只读背包快照与连接存活状态。

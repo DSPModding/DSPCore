@@ -141,7 +141,7 @@ internal static class StableProtoIdRuntime
     }
 
     public static int ResolveForRegistration(ProtoKind kind, string ownerModGuid, ProtoStableId stableId,
-        int currentId, IReadOnlyCollection<int> registeredIds, int count = 1, int? fixedVeinId = null)
+        int currentId, IReadOnlyCollection<int> registeredIds, int count = 1)
     {
         lock (SyncRoot)
         {
@@ -187,16 +187,6 @@ internal static class StableProtoIdRuntime
                 return true;
             }
 
-            if (fixedVeinId is int required)
-            {
-                if (Persisted.TryGetValue(key, out int saved) && saved != required)
-                    throw new InvalidOperationException($"Vein {owner}:{stableId.Key} already has saved ID {saved}, cannot claim {required}.");
-                if (!Available(required))
-                {
-                    string source = Reserved.TryGetValue((kind, required), out var holder) ? holder.Replace('\t', ':') : "LDB";
-                    throw new InvalidOperationException($"Vein {required} is occupied by {source}, cannot assign to {owner}:{stableId.Key}.");
-                }
-            }
             int id = 0;
             foreach (string name in new[] { stableId.Key }.Concat(stableId.Aliases))
             {
@@ -206,7 +196,7 @@ internal static class StableProtoIdRuntime
                     throw new InvalidOperationException($"Saved vein ID {old} for {owner}:{name} is invalid or occupied. Restore StableProtoIds.tsv.");
                 DspCore.Logger?.LogWarning($"Reallocating occupied or invalid {kind} {owner}:{name} ({old}).");
             }
-            int preferred = fixedVeinId ?? (stableId.PreferredId > 0 ? stableId.PreferredId : currentId);
+            int preferred = stableId.PreferredId > 0 ? stableId.PreferredId : currentId;
             if (id == 0 && Available(preferred)) id = preferred;
             if (id == 0)
             {

@@ -1,30 +1,9 @@
-# ModuleDeclaration
+# 模块注册与依赖 / Module registration and dependencies
 
-本场景用于声明可被其他模组查询的功能块或模块元数据。
+在插件 `Awake` 中把绑定后的上下文和两个初始化回调传给 [ModuleDeclarationExample.Register](ModuleDeclarationExample.cs)。`mod.RegisterModule(id, displayNameKey, initialize, priority: 0, dependencies: null)` 自动为本地 ID 加上模组前缀。直接把返回值传给依赖方，也可以用 `Modules.TryGet` 查询它。传入 `null` 回调可仅登记元数据。
 
-## 适用时机
+已登记的依赖先执行。批量初始化时，就绪模块按优先级从小到大排列，同优先级按 ID 排列。示例中 `machines` 的优先级为 100，但依赖它的兼容模块仍在它之后初始化。启动后注册会立即尝试初始化，缺失的依赖不会被等待，因此先登记提供方。初始化开始后重复登记同一 ID 会抛出异常。
 
-- 模组需要向其他模组暴露“我已经启用某个能力”。
-- 模组内部有可选模块，需要让兼容代码或其他模组查询是否存在。
-- 需要在 DSPCore 初始化时按功能块优先级执行少量注册逻辑。
+In `Awake`, pass the bound context and both callbacks to [ModuleDeclarationExample.Register](ModuleDeclarationExample.cs). Use a local ID and reuse the full ID returned by `mod.RegisterModule` as a dependency or a lookup key for `Modules.TryGet`. Pass a null callback for metadata alone.
 
-## 关键参数
-
-- `mod.RegisterFeature(id, displayName, initialize, priority, dependencies)`：声明功能块级能力。
-- `mod.RegisterModule(id, displayName, initialize, dependencies)`：声明模组内部或跨模组可查询模块。
-- `id`：本地稳定 ID，注册时自动添加模组前缀。
-- `displayName`：人类可读名称，用于诊断和兼容报告。
-- `initialize`：初始化回调。
-- `dependencies`：依赖项的完整 ID，本地声明可使用注册返回值，外部 ID 原样传入。
-
-## 运行时前提
-
-在启动阶段注册一次。DSPCore 初始化时会按 priority 和 ID 初始化 feature；module 当前按 registry 枚举顺序初始化，不会自动解析依赖图。
-
-## 常见误用
-
-- 不要把 `Features` / `Modules` 当成大型服务容器；它们主要是声明和查询入口。
-- 不要依赖 `dependencies` 自动决定初始化顺序；需要严格顺序时自己在初始化逻辑里处理。
-- 不要用模块声明替代具体能力 API；物品、分页、存档、按键等仍应使用对应 Authoring 能力。
-
-代码示例见 `ModuleDeclarationExample.cs`。
+Registered dependencies run first. Among ready modules, lower priorities run first and IDs break ties. The compatibility module therefore runs after `machines` even though its default priority is lower. Late registration initializes immediately without waiting for missing dependencies, so declare providers first. Repeating an ID after initialization begins throws an exception.

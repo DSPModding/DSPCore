@@ -1,6 +1,6 @@
 # Saves
 
-The Saves block lets a mod store its own state in DSPCore `.dspcore` sidecar save files and follow vanilla new-game, load, save, delete-save, and autosave rotation flows. It also provides `Saves.Global...` entries for cross-save state.
+The Saves block lets a mod store its own state in DSPCore `.dspcore` sidecar save files and follow vanilla new-game, load, save, delete-save, and autosave rotation flows. It also provides `mod.GlobalSave(...)` and `mod.GlobalSaveAuto(...)` for cross-save state.
 
 ## What This Block Gives You
 
@@ -61,7 +61,7 @@ mod.GlobalSave(
     initialize: () => totalRuns = 0);
 ```
 
-Global data is imported when DSPCore starts. If a mod registers a global handler later, DSPCore immediately imports existing data for that handler or calls its initializer. This also applies to direct `DspCore.GlobalSaves.Register` calls. Save requests during import or initialization are coalesced until all handlers finish. Recursive requests during export are ignored. DSPCore saves global data once during plugin shutdown; call `Saves.SaveGlobal()` when data must be flushed immediately. GlobalSaves does not provide a player-facing window; inspection and troubleshooting should go through mod logs, DSPCore logs, or author APIs.
+Global data is imported when DSPCore starts. If a mod registers a global handler later, DSPCore immediately imports existing data for that handler or calls its initializer. Use `mod.GlobalSave(handler)` with an existing `ICoreSaveHandler`. Save requests during import or initialization are coalesced until all handlers finish. Recursive requests during export are ignored. DSPCore saves global data once during plugin shutdown; call `Saves.SaveGlobal()` when data must be flushed immediately. GlobalSaves does not provide a player-facing window; inspection and troubleshooting should go through mod logs, DSPCore logs, or author APIs.
 
 ## Capability: Register A Save Handler
 
@@ -82,7 +82,7 @@ mod.Save(handler, CoreLoadOrder.Postload);
 
 `CoreLoadOrder.Preload` imports before the main game load flow, and `CoreLoadOrder.Postload` imports after it. Most ordinary mod state should use `Postload`.
 
-If the same `modGuid` registers more than once, the later registration replaces the earlier one. `modGuid` cannot be empty, and registration and removal trim surrounding whitespace; removing null, an empty string, or a missing entry returns `false`.
+Each mod can register one per-save handler and one global handler. A new registration of the same kind replaces the previous one. `mod.RemoveSave()` removes only the bound mod’s per-save handler. It returns `true` on removal and `false` on repeated calls. The global handler and `mod.OnProtoIdsRemapped(...)` callback remain active.
 
 ## What DSPCore Does After The Call
 
@@ -214,7 +214,7 @@ Isolation and limits:
 - It only reads the legacy `.moddsv` file; it never writes back to it, cleans it up after migration, or deletes it.
 - If `Import` throws, DSPCore logs the error and calls `IntoOtherSave()`. Use this callback to clear partially imported state.
 - Private mod data stays in `.dspcore`. When managed protos are active, DSPCore appends their snapshot and SHA-256 checksum to `.dsv` before vanilla writes the total length.
-- `Saves.Global...` is not Config: it does not expose editable UI, and players should not hand-edit the global binary file.
+- Global data has no configuration editor. Players should avoid editing the binary file by hand.
 
 ## Identity checks before loading
 

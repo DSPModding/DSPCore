@@ -14,7 +14,7 @@ public abstract class CoreStarSystem
     /// </summary>
     /// <param name="systemId">系统 ID。System ID.</param>
     /// <param name="star">恒星数据。Star data.</param>
-    public void InitializeContext(string systemId, StarData star)
+    internal void InitializeContext(string systemId, StarData star)
     {
         SystemId = systemId;
         Star = star;

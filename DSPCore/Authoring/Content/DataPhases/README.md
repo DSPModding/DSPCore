@@ -1,18 +1,16 @@
 # 数据阶段
 
-已有存档绑定数字 ID 时，在 `Data` 回调内用 `data.AddItem`、`AddRecipe`、`AddTech` 传入原编号与翻译键。编号范围为 1 到 11999。`AddItem` 的两种颜色用于传送带货物的正面和侧面。配方图标留空时由原版预加载解析首个产物。编号冲突会在批量合并时报告。
+在阶段开始前用绑定后的模组登记回调。DSPCore 传入的 `ProtoPhaseContext` 自带模组归属和当前阶段。用 `after` 和 `before` 指定其他模组的 GUID。可执行的回调中优先级数值小的先执行，相同优先级按登记顺序执行。
 
-DataPhases 负责作者侧四阶段生命周期：`Data`、`DataUpdates`、`DataFinalFixes`、`PostLoad`。
+- `mod.Data(...)` 用[流式构建器](../Builders/README.md)声明基础内容。
+- `mod.DataUpdates(...)` 用 `data.FindItem(...)`、`data.FindRecipe(...)` 或 `data.Access` 读取和调整前面阶段声明的数据。
+- `mod.DataFinalFixes(...)` 做最终调整。原地修改原版原型后，可调用 `data.RefreshVanillaProtos()` 重新预加载未由 DSPCore 注册的原版原型。
+- `mod.DataPostLoad(...)` 在模型挂载和 LDB 派生缓存重建完成后执行，可读取最终预制体。模型注册须在最终修正结束前完成。
 
-- `Data`：初始声明，通常注册自己的物品、配方、科技、指引等 proto。
-- `DataUpdates`：跨模组调整，可以通过 `ProtoPhaseContext.FindItem(...)` / `FindRecipe(...)` 或 `data.Access` 读取和修改前面阶段已注册的数据。
-- `DataFinalFixes`：最终修正，在系统写入和缓存重建前做收口；若原地修改了原版原型，可调用 `data.RefreshVanillaProtos()`（或 `Protos.RefreshVanillaProtos()`）统一重跑未由 DSPCore 注册的原版原型预加载。
-- `PostLoad`（通过 `mod.DataPostLoad(...)` / `Protos.DataPostLoad(...)` 注册，同样支持 `after`/`before` 与 `priority`）：在 DSPCore 完成 AssetBundle 模型挂载与全部 LDB 派生缓存重建后触发，适合读取最终 `prefabDesc`、调整材质或刷新最终缓存，无需手写 `VFPreload.InvokeOnLoadWorkEnded` 的 `HarmonyAfter` 补丁。
+已有原型可用 `data.RegisterItem`、`data.RegisterRecipe`、`data.RegisterTech` 或 `data.RegisterTutorial`。每个方法接收对应类型的原型并返回原对象。向已开始的阶段追加回调，或向已关闭的阶段声明原型，会抛出 `InvalidOperationException`。
 
-`ProtoPhaseContext.RegisterItem(ItemProto)`、`RegisterRecipe(RecipeProto)`、`RegisterTech(TechProto)` 和 `RegisterTutorial(TutorialProto)` 会返回传入的原对象，便于在阶段回调内继续链式设置图标、建造栏或其他作者侧元数据。`object` 版本继续作为低层兼容入口保留。
+## 迁移已有存档
 
-固定编号声明会在登记前校验参数，失败时不登记原型、不占用稳定模型编号：`data` 不能为 `null`；`AddItem` 要求 `stackSize` 大于 0；`AddBuildingModel` 要求 `item`、非空 `prefabPath` 和 `descFields` 均有效，并在分配模型前完成校验；`AddRecipe` 要求输入与产物数组非 null、非空、长度匹配，`ticks` 以及全部物品 ID 和数量均为正，并复制传入数组；`AddTech` 要求数组非 null、`items` 与 `points` 非空且长度一致、`hashes` 非负、全部点数与引用 ID 为正，并复制传入数组。
+创建物品、配方或科技时使用稳定的本地键和 `preferredId`。编号被占用时可能另行分配。用 `data.RegisterLegacyId` 为已识别的来源格式声明旧编号。特定建筑的旧模型编号用 `data.RegisterLegacyBuildingModel`。参见[稳定身份](../ProtoRegistration/README.md)和[建筑示例](Examples/BuildingMigrationExample.cs)。
 
-`StableContent.AddBuildingModel(item, stableKey, prefabPath, descFields, buildIndex)`（按稳定键给建筑绑定独立模型）同样要求 `item` 非 null、非空 `prefabPath` 和 `descFields` 非 null。
-
-具体 proto 类型注册应优先看 Items、Recipes、Techs、Tutorials；跨模组读取和修改看 ProtoAccess；底层兼容和聚合入口仍保留在 ProtoRegistration。
+`data.AddBuildingModel(item, stableKey, prefabPath, descFields, buildIndex)` 在分配模型前检查物品、非空白路径和非 null 的属性数组。新建建筑可直接使用 `data.CreateBuilding`。

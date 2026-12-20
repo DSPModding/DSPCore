@@ -17,32 +17,32 @@ internal static partial class Program
     {
         LDB.models.dataArray = [new ModelProto { ID = 100, prefabDesc = new PrefabDesc { modelIndex = 100 } }];
 
-        Reject<ArgumentNullException>(() => Models.Register(null!));
-        Reject<ArgumentNullException>(() => Models.Register(new ModelDescriptor(null!, 100, 200)));
-        Reject<InvalidDataException>(() => Models.CloneModel(100, 200, " "));
-        Reject<InvalidDataException>(() => Models.CloneModel(100, 200, "bad\u0001mod"));
-        Reject<ArgumentOutOfRangeException>(() => Models.CloneModel(100, 0, "mod.a"));
-        Reject<ArgumentOutOfRangeException>(() => Models.CloneModel(100, 2048, "mod.a"));
-        Reject<ArgumentOutOfRangeException>(() => Models.CloneModel(0, 200, "mod.a"));
-        Reject<ArgumentOutOfRangeException>(() => Models.CloneModel(-1, 200, "mod.a"));
-        Reject<ArgumentOutOfRangeException>(() => Models.CloneModel(2048, 200, "mod.a"));
-        Reject<InvalidOperationException>(() => Models.CloneModel(200, 200, "mod.a"));
-        Reject<InvalidDataException>(() => Models.FromAssetBundle(200, "mod.a", new string('x', 1025)));
+        Reject<ArgumentNullException>(() => DspCore.Models.Register(null!));
+        Reject<ArgumentNullException>(() => DspCore.Models.Register(new ModelDescriptor(null!, 100, 200)));
+        Reject<InvalidDataException>(() => DspCore.Models.Register(new ModelDescriptor(" ", 100, 200)));
+        Reject<InvalidDataException>(() => DspCore.Models.Register(new ModelDescriptor("bad\u0001mod", 100, 200)));
+        Reject<ArgumentOutOfRangeException>(() => DspCore.Models.Register(new ModelDescriptor("mod.a", 100, 0)));
+        Reject<ArgumentOutOfRangeException>(() => DspCore.Models.Register(new ModelDescriptor("mod.a", 100, 2048)));
+        Reject<ArgumentOutOfRangeException>(() => DspCore.Models.Register(new ModelDescriptor("mod.a", 0, 200)));
+        Reject<ArgumentOutOfRangeException>(() => DspCore.Models.Register(new ModelDescriptor("mod.a", -1, 200)));
+        Reject<ArgumentOutOfRangeException>(() => DspCore.Models.Register(new ModelDescriptor("mod.a", 2048, 200)));
+        Reject<InvalidOperationException>(() => DspCore.Models.Register(new ModelDescriptor("mod.a", 200, 200)));
+        Reject<InvalidDataException>(() => DspCore.Models.Register(new ModelDescriptor("mod.a", 200, new string('x', 1025))));
         Equal(0, DspCore.Models.GetAll().Count, "invalid model declarations are not recorded");
 
-        Models.CloneModel(100, 201, "mod.a", configurePrefab: prefab => prefab.customValue = 11);
-        Reject<InvalidOperationException>(() => Models.CloneModel(100, 201, "mod.b", configurePrefab: prefab => prefab.customValue = 22));
-        Reject<InvalidOperationException>(() => Models.CloneModel(101, 201, "mod.a", configurePrefab: prefab => prefab.customValue = 33));
+        DspCore.Models.Register(new ModelDescriptor("mod.a", 100, 201, configurePrefab: prefab => prefab.customValue = 11));
+        Reject<InvalidOperationException>(() => DspCore.Models.Register(new ModelDescriptor("mod.b", 100, 201, configurePrefab: prefab => prefab.customValue = 22)));
+        Reject<InvalidOperationException>(() => DspCore.Models.Register(new ModelDescriptor("mod.a", 101, 201, configurePrefab: prefab => prefab.customValue = 33)));
         Equal(1, DspCore.Models.GetAll().Count, "conflicting cross-mod claims leave the first descriptor only");
         Equal("mod.a", DspCore.Models.GetAll()[0].OwnerModGuid, "original owner keeps the model index");
         Equal(100, DspCore.Models.GetAll()[0].SourceModelIndex, "original source stays on the descriptor");
 
-        Models.CloneModel(100, 202, "mod.b", configurePrefab: prefab => prefab.customValue = 22);
+        DspCore.Models.Register(new ModelDescriptor("mod.b", 100, 202, configurePrefab: prefab => prefab.customValue = 22));
         ModelRuntime.Apply();
         Equal(11, LDB.models.Select(201)!.prefabDesc!.customValue, "first mod model applies");
         Equal(22, LDB.models.Select(202)!.prefabDesc!.customValue, "second mod model applies on a free index");
 
-        Reject<InvalidOperationException>(() => Models.CloneModel(100, 203, "mod.b"));
+        Reject<InvalidOperationException>(() => DspCore.Models.Register(new ModelDescriptor("mod.b", 100, 203)));
         Equal(2, DspCore.Models.GetAll().Count, "late model declaration is rejected without changing the registry");
         True(LDB.models.Select(203) == null, "late model declaration is not applied");
     }
@@ -98,18 +98,18 @@ internal static partial class Program
         LDB.models.dataArray = new[] { source, overrideSource };
 
         var directOverride = new Material("direct");
-        Models.CloneModel(100, 200, "mod.a", configurePrefab: prefab =>
+        DspCore.Models.Register(new ModelDescriptor("mod.a", 100, 200, configurePrefab: prefab =>
         {
             prefab.materials![0].name = "mutated";
             prefab.materials[0].Animated = false;
             prefab.lodMaterials![0]![0]!.name = "mutated-lod";
             prefab.lodBlueprintMaterials![0]![0]!.name = "mutated-blueprint";
             prefab.portIds![0] = 9;
-        });
-        Models.CloneModel(101, 201, "mod.a", configurePrefab: prefab => prefab.customValue = 6);
-        Models.CloneModel(100, 202, "mod.a", configureModel: null,
+        }));
+        DspCore.Models.Register(new ModelDescriptor("mod.a", 101, 201, configurePrefab: prefab => prefab.customValue = 6));
+        DspCore.Models.Register(new ModelDescriptor("mod.a", 100, 202, configureModel: null,
             configurePrefab: prefab => prefab.customValue = 7,
-            materialOverrides: new[] { new PrefabMaterialOverride(0, directOverride) });
+            materialOverrides: new[] { new PrefabMaterialOverride(0, directOverride) }));
 
         ModelRuntime.Apply();
 
@@ -163,8 +163,8 @@ internal static partial class Program
     private static void ModelCloneFailureAndLateRegistration()
     {
         LDB.models.dataArray = [new ModelProto { ID = 100, prefabDesc = new PrefabDesc { modelIndex = 100, materials = new[] { new Material("base") } } }];
-        Models.CloneModel(100, 201, "mod.failing", configurePrefab: _ => throw new InvalidOperationException("configure failure"));
-        Models.CloneModel(100, 202, "mod.valid", configurePrefab: prefab => prefab.customValue = 42);
+        DspCore.Models.Register(new ModelDescriptor("mod.failing", 100, 201, configurePrefab: _ => throw new InvalidOperationException("configure failure")));
+        DspCore.Models.Register(new ModelDescriptor("mod.valid", 100, 202, configurePrefab: prefab => prefab.customValue = 42));
 
         ModelRuntime.Apply();
         Equal(1, DspCore.Errors.Reports.Count, "failing descriptor reports once");
@@ -174,7 +174,7 @@ internal static partial class Program
         Equal(2, LDB.models.dataArray.Length, "source plus one valid clone remain");
         Equal(2, DspCore.Models.GetAll().Count, "declarations remain recorded for diagnostics");
 
-        Reject<InvalidOperationException>(() => Models.CloneModel(100, 203, "mod.late"));
+        Reject<InvalidOperationException>(() => DspCore.Models.Register(new ModelDescriptor("mod.late", 100, 203)));
         Equal(2, DspCore.Models.GetAll().Count, "late declaration leaves count unchanged");
         True(LDB.models.Select(203) == null, "late declaration not visible");
 

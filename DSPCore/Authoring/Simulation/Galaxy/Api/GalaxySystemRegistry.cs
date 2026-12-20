@@ -7,7 +7,7 @@ namespace DSPCore;
 /// 管理银河级系统描述。
 /// Manages galaxy-level system descriptors.
 /// </summary>
-public sealed class GalaxySystemRegistry
+internal sealed class GalaxySystemRegistry
 {
     private readonly Dictionary<string, GalaxySystemDescriptor> descriptors = new(StringComparer.Ordinal);
     private volatile IReadOnlyCollection<GalaxySystemDescriptor> snapshot = Array.Empty<GalaxySystemDescriptor>();

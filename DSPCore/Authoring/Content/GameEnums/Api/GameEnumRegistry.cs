@@ -8,17 +8,15 @@ namespace DSPCore;
 /// 管理游戏枚举扩展声明。
 /// Manages game enum extension declarations.
 /// </summary>
-public class GameEnumRegistry
+internal sealed class GameEnumRegistry
 {
     private readonly Dictionary<string, RecipeTypeDescriptor> recipeTypes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<int>> builderRecipeIds = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ItemTypeDescriptor> itemTypes = new(StringComparer.Ordinal);
     private readonly Dictionary<int, ItemTypeDescriptor> itemTypesByValue = new();
     private readonly List<ItemTypeDescriptor> itemTypeOrder = new();
-    private readonly Dictionary<string, AmmoTypeDescriptor> ammoTypes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> recipeTypeRuntimeIds = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> itemTypeRuntimeIds = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, int> ammoTypeRuntimeIds = new(StringComparer.Ordinal);
     private readonly RecipeTypeMatcherRegistration[]?[] recipeTypeMatchers = new RecipeTypeMatcherRegistration[]?[256];
     private readonly object recipeTypeMatcherGate = new();
     private readonly object runtimeIdGate = new();
@@ -315,48 +313,6 @@ public class GameEnumRegistry
     }
 
     /// <summary>
-    /// 注册一个自定义弹药类型。
-    /// Registers a custom ammo type.
-    /// </summary>
-    /// <param name="descriptor">弹药类型描述。Ammo type descriptor.</param>
-    public void Register(AmmoTypeDescriptor descriptor)
-    {
-        if (descriptor == null)
-        {
-            throw new ArgumentNullException(nameof(descriptor));
-        }
-
-        if (descriptor.CustomEnumValue is int value && (value < 7 || value > byte.MaxValue))
-        {
-            throw new ArgumentOutOfRangeException(nameof(descriptor), value,
-                "Custom ammo enum value must use an unused EAmmoType byte slot: 7..255.");
-        }
-
-        if (string.IsNullOrWhiteSpace(descriptor.Id) || string.IsNullOrWhiteSpace(descriptor.OwnerModGuid))
-            throw new ArgumentException("Ammo types require an ID and owner.", nameof(descriptor));
-        var items = descriptor.ItemIds == null ? null : new HashSet<int>(descriptor.ItemIds);
-        if (items != null && items.Any(id => id <= 0)) throw new ArgumentOutOfRangeException(nameof(descriptor));
-        foreach (var other in ammoTypes.Values)
-        {
-            if (other.Id == descriptor.Id && other.OwnerModGuid == descriptor.OwnerModGuid) continue;
-            if (other.Id == descriptor.Id || (descriptor.CustomEnumValue.HasValue && descriptor.CustomEnumValue != GameEnums.CustomAmmoTypeValue &&
-                descriptor.CustomEnumValue == other.CustomEnumValue) || (items != null && other.ItemIds != null && items.Overlaps(other.ItemIds)))
-                throw new InvalidOperationException($"Ammo type {descriptor.Id} conflicts with {other.OwnerModGuid}/{other.Id}.");
-        }
-        ammoTypes[descriptor.Id] = descriptor with { ItemIds = items == null ? null : Array.AsReadOnly(items.ToArray()) };
-    }
-
-    /// <summary>
-    /// 获取所有自定义配方类型。
-    /// Gets all custom recipe types.
-    /// </summary>
-    /// <returns>配方类型描述快照。Snapshot of recipe type descriptors.</returns>
-    public IReadOnlyCollection<RecipeTypeDescriptor> GetAll()
-    {
-        return GetRecipeTypes();
-    }
-
-    /// <summary>
     /// 获取所有自定义配方类型。
     /// Gets all custom recipe types.
     /// </summary>
@@ -379,27 +335,6 @@ public class GameEnumRegistry
     }
 
     /// <summary>
-    /// 获取所有自定义弹药类型。
-    /// Gets all custom ammo types.
-    /// </summary>
-    /// <returns>弹药类型描述快照。Snapshot of ammo type descriptors.</returns>
-    public IReadOnlyCollection<AmmoTypeDescriptor> GetAmmoTypes()
-    {
-        return ammoTypes.Values.ToArray();
-    }
-
-    /// <summary>
-    /// 获取或分配配方类型运行时 ID。
-    /// Gets or assigns a runtime id for a recipe type.
-    /// </summary>
-    /// <param name="id">配方类型 ID。Recipe type id.</param>
-    /// <returns>运行时 ID。Runtime id.</returns>
-    public int GetOrAssignRuntimeId(string id)
-    {
-        return GetOrAssignRecipeTypeRuntimeId(id);
-    }
-
-    /// <summary>
     /// 获取或分配配方类型运行时 ID。
     /// Gets or assigns a runtime id for a recipe type.
     /// </summary>
@@ -419,17 +354,6 @@ public class GameEnumRegistry
     public int GetOrAssignItemTypeRuntimeId(string id)
     {
         return GetOrAssignRuntimeId(itemTypeRuntimeIds, id);
-    }
-
-    /// <summary>
-    /// 获取或分配弹药类型运行时 ID。
-    /// Gets or assigns a runtime id for an ammo type.
-    /// </summary>
-    /// <param name="id">弹药类型 ID。Ammo type id.</param>
-    /// <returns>运行时 ID。Runtime id.</returns>
-    public int GetOrAssignAmmoTypeRuntimeId(string id)
-    {
-        return GetOrAssignRuntimeId(ammoTypeRuntimeIds, id);
     }
 
     private void ValidateRecipeEnumValueUnique(string id, string ownerModGuid, int? customEnumValue)

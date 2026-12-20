@@ -11,18 +11,20 @@ internal static partial class Program
     private static void ContentPresentation()
     {
         ContentPresentationRuntime.ResetForTests();
+        var owner = DspCore.Bind("owner", ModKind.Standard);
+        var second = DspCore.Bind("other", ModKind.Standard);
         int installs = 0, total = 0;
         ContentPresentationRuntime.OnFirstRegistration(() => installs++);
-        True(Techs.OnUnlockEffect(771, "owner", (_, value, level) => total += (int)value * level), "register effect");
-        False(Techs.OnUnlockEffect(771, "other", (_, _, _) => total = -1), "another owner cannot replace effect");
+        True(owner.OnTechUnlockEffect(771, (_, value, level) => total += (int)value * level), "register effect");
+        False(second.OnTechUnlockEffect(771, (_, _, _) => total = -1), "another owner cannot replace effect");
         ContentPresentationRuntime.ApplyUnlockEffect(new GameHistoryData(), 771, 2, 3);
         Equal(6, total, "effect applied");
-        Techs.SetUnlockEffectText(771, "owner", (_, value) => $"Slots +{value}");
+        owner.SetTechUnlockEffectText(771, (_, value) => $"Slots +{value}");
         var tech = new TechProto { UnlockFunctions = [1, 771], UnlockValues = [1, 2] };
         Equal("original\r\nSlots +2", ContentPresentationRuntime.AppendUnlockEffectText(tech, "original"), "preserve vanilla text");
         var item = new ItemProto { ID = 42, DescFields = [1, 80] };
-        item.SetPropertyDisplay(80, "owner", () => "Capacity", () => "20");
-        False(Items.SetPropertyDisplay(42, 80, "other", () => "Wrong", null), "another owner cannot replace property");
+        new ItemProtoBuilder(owner.Guid, "item", item).PropertyDisplay(80, () => "Capacity", () => "20");
+        False(second.SetPropertyDisplay(42, 80, () => "Wrong", null), "another owner cannot replace property");
         Equal("Capacity", ContentPresentationRuntime.ResolveItemPropertyName(item, 1, ""), "custom label");
         Equal("20", ContentPresentationRuntime.ResolveItemPropertyValue(item, 1, ""), "custom value");
         Equal("old", ContentPresentationRuntime.ResolveItemPropertyValue(item, 0, "old"), "vanilla field");
@@ -121,7 +123,7 @@ internal static partial class Program
         True(TechVisibilityPatch.Prefix(node, ref result), "failed predicate disabled");
         Equal(1, DspCore.Errors.Reports.Count, "reported once");
 
-        node.techProto.PrerequisiteWhen(_ => false);
+        builder.WithoutPrerequisite().PrerequisiteWhen(_ => false);
         True(TechPrerequisitePatch.HasRequirement(false, node), "unmet requirement must not skip the check");
         var vanilla = new UITechNode { techProto = new TechProto { ID = 2701 } };
         vanilla.techProto.PrerequisiteWhen(_ => true);
@@ -145,11 +147,35 @@ internal static partial class Program
         Equal(1, updates, "throwing decorator does not block next mod");
         Equal(1, unlocks, "reentrant registration waits for next unlock");
         int hits = 0;
-        node.techProto.OnNodeRefresh(_ => Techs.OnNodeRefresh(_ => hits++));
+        builder.OnNodeRefresh(_ => Techs.OnNodeRefresh(_ => hits++));
         TechPageRuntime.NotifyNodeRefresh(node);
         Equal(0, hits, "new callbacks start next refresh");
         TechPageRuntime.NotifyNodeRefresh(node);
         Equal(1, hits, "previous registration runs once");
+
+        TechPageRuntime.ResetForTests();
+        int duplicateHits = 0;
+        Action<UITechNode> callback = _ => duplicateHits++;
+        var first = Techs.OnNodeRefresh(callback);
+        using var duplicate = Techs.OnNodeRefresh(callback);
+        first.Dispose();
+        first.Dispose();
+        TechPageRuntime.NotifyNodeRefresh(node);
+        Equal(1, duplicateHits, "disposing a duplicate only removes its own registration");
+        duplicate.Dispose();
+        TechPageRuntime.NotifyNodeRefresh(node);
+        Equal(1, duplicateHits, "no refresh after disposal");
+
+        IDisposable? self = null;
+        self = Techs.OnNodeUpdate((_, _) => { updates++; self!.Dispose(); });
+        using var following = Techs.OnNodeUpdate((_, _) => updates += 10);
+        TechPageRuntime.NotifyUpdate(node, TechNodeUpdate.Layout);
+        TechPageRuntime.NotifyUpdate(node, TechNodeUpdate.Layout);
+        Equal(22, updates, "self-disposal preserves the next listener and affects the next notification");
+        var unlock = Techs.OnUnlocked((_, _, _) => unlocks++);
+        unlock.Dispose();
+        TechPageRuntime.NotifyUnlock(2701, 1, true);
+        Equal(1, unlocks, "no unlock notification after disposal");
     }
 
     private static void TechRequirements()
@@ -160,12 +186,12 @@ internal static partial class Program
         True(builder.Proto.Published && builder.Proto.IsLabTech, "builder defaults");
         builder.ItemUnlock().Published(false).RequirePreTechsMax()
             .PreTech("base").PreTech(1303).PreTechImplicit(1001).PreTechImplicit("other:parent")
-            .PreItem("ore").PreItem(1002).CostItem("other:plate", 5).CostItem("missing", 90)
-            .CostItem(1001, 3).Matrix("ore", 2);
+            .PreItem("ore").PreItem(1002).Matrix("other:plate", 5).Matrix("missing", 90)
+            .Matrix(1001, 3).Matrix("ore", 2);
         var tech = builder.Proto;
         False(tech.IsLabTech || tech.Published, "item unlock and unpublished");
         True(tech.PreTechsMax, "max-level prerequisite");
-        var edited = data.CreateTech("edited").PreTech(1303).CostItem("ore", 1).Build();
+        var edited = data.CreateTech("edited").PreTech(1303).Matrix("ore", 1).Build();
         edited.PreTechs = [1001];
         tech.ItemPoints[0] = 7;
         var parent = other.CreateTech("parent");

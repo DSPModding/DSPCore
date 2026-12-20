@@ -8,12 +8,20 @@ internal static class MegaStructureUiTests
     internal static void Run()
     {
         const string key = "mod.ui-tests:structure";
-        var descriptor = new MegaStructureDescriptor(key, "mod.ui-tests", "UI Test")
-        {
-            ReceiverProducts = new[] { new MegaStructureReceiverProduct(1101, 1000L) },
-            FormatPowerLabels = _ => new MegaStructurePowerLabels(Label2: "Power", ShowLegend4: false)
-        };
-        MegaStructures.Register(descriptor);
+        bool visible = false;
+        var builder = DspCore.Bind("mod.ui-tests", ModKind.Standard).CreateMegaStructure("structure", "UI Test")
+            .Description("ui.description").Icon("icons/ui").Icon(1101).Order(2).CountSwarmEnergy()
+            .RequireEmptySphere(false).AddReceiverProduct(1101, 1000L)
+            .OnEditorStarChanged((_, shown) => visible = shown)
+            .FormatOverview(_ => "overview").FormatSphereInfo(_ => "sphere").FormatPowerDesc(_ => "power")
+            .FormatPowerLabels(_ => new MegaStructurePowerLabels(Label2: "Power", ShowLegend4: false));
+        False(MegaStructures.GetAll().Any(d => d.Key == key), "builder is not visible before registration");
+        var descriptor = builder.Register();
+        builder.Order(9).AddReceiverProduct(1102, 2000L);
+        True(descriptor.Key == key && descriptor.OwnerModGuid == "mod.ui-tests", "mod supplies owner and key");
+        True(descriptor.DescriptionKey == "ui.description" && descriptor.IconPath == "icons/ui" && descriptor.IconId == 1101, "display options");
+        True(descriptor.CountSwarmEnergy && !descriptor.RequireEmptySphere, "power and assignment options");
+        True(descriptor.Order == 2 && descriptor.ReceiverProducts.Count == 1, "builder edits leave registration unchanged");
 
         int versionBeforeRefresh = MegaStructureRuntime.Version;
         MegaStructures.RefreshEditor();
@@ -27,6 +35,13 @@ internal static class MegaStructureUiTests
         True(MegaStructures.Revision > revisionBeforeUpdate, "receiver update bumps the structure revision");
         True(MegaStructureRuntime.Version > versionBeforeUpdate, "receiver update bumps the local refresh version");
         var updated = MegaStructures.GetAll().Single(d => d.Key == key);
+        True(descriptor.ReceiverProducts[0].ProductHeat == 1000L && updated.ReceiverProducts[0].ProductHeat == 2000L,
+            "receiver updates create a new read-only view");
+        True(updated.ReceiverProducts is System.Collections.Generic.IList<MegaStructureReceiverProduct> { IsReadOnly: true },
+            "updated products cannot be changed through a collection cast");
+        updated.OnEditorStarChanged?.Invoke(null, true);
+        True(visible && updated.FormatOverview?.Invoke(null!) == "overview" && updated.FormatSphereInfo?.Invoke(null!) == "sphere"
+            && updated.FormatPowerDesc?.Invoke(null!) == "power", "editor callbacks survive receiver product updates");
         True(
             updated.FormatPowerLabels?.Invoke(null!) is { Label2: "Power", ShowLegend4: false },
             "power label override survives receiver product updates");

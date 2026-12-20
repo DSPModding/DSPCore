@@ -1,6 +1,6 @@
 # Entity Components
 
-The Components module lets mods attach custom logic to concrete entities inside a planet factory. Authors can use `mod.Component<TComponent>(...)` for components with parameterless constructors, and use `ComponentDescriptor` when construction needs full context. DSPCore creates components when matching entities are built, then forwards removal, factory ticks, and save import/export lifecycle calls.
+The Components module lets mods attach custom logic to concrete entities inside a planet factory. Authors can use `mod.Component<TComponent>(...)` for components with parameterless constructors, and pass a factory when construction needs full context. DSPCore creates components when matching entities are built, then forwards removal, factory ticks, and save import/export lifecycle calls.
 
 ## What This Module Provides
 
@@ -18,15 +18,15 @@ mod.Component<ExampleCounterComponent>(
     itemId: 9554);
 ```
 
-`mod.Component<TComponent>(...)` creates the component with a parameterless constructor and writes `componentId`, `PlanetFactory`, and entity id into the component context. Use `Components.Register(new ComponentDescriptor(...))` when construction needs `PlanetFactory`, entity id, `PrefabDesc`, or prebuild id directly.
+`mod.Component<TComponent>(...)` creates the component with a parameterless constructor and writes `componentId`, `PlanetFactory`, and entity id into the component context. Use `mod.Component(componentId, factory, itemId: 9554)` when construction needs `PlanetFactory`, entity id, `PrefabDesc`, or prebuild id directly. `mod.ComponentForItem<TComponent>(componentId, itemKeyOrQualifiedKey)` defers registration until prototype resolution and logs a warning if the key is unknown. Use `Components.TryGet<TComponent>(factory, entityId, out var component)` to look up an attached instance.
 
 ## Boundaries
 
 - Components do not create vanilla `AssemblerComponent`, `StationComponent`, or other native components automatically.
 - Component IDs must stay stable. Changing an ID creates a new save block.
 - The current lifecycle covers power, factory logic, and post phases; it is not a replacement for every vanilla component internal tick.
-- Component IDs and owner mod GUIDs must be non-empty, the factory cannot be null, and at least one of `itemId`, `modelIndex`, or `predicate` is required; omitting all three throws `ArgumentException` when constructing `ComponentDescriptor` or registering it. A predicate-only descriptor such as an explicit `predicate: _ => true` remains legal.
-- Re-registering the same component ID for the same owner replaces the old descriptor and rebuilds match indices; another mod claiming that ID gets `InvalidOperationException` and the original descriptor and snapshot stay intact. `ComponentRegistry.TryGet(null)` or an empty ID returns `false`, and `Register(null)` throws `ArgumentNullException`. `GetAll()` returns a read-only snapshot that cannot be mutated through an array cast; a factory returning null skips creation without recording an error and is retried on later matching entities.
+- Supply a nonempty component ID, a valid factory and at least one of `itemId`, `modelIndex` or `predicate`. All supplied conditions must match. Omitting all three throws `ArgumentException`.
+- Re-registering the same component ID for the same owner replaces the old descriptor and rebuilds match indices; another mod claiming that ID gets `InvalidOperationException` and the original descriptor and snapshot stay intact. A factory returning null skips creation without recording an error and is retried on later matching entities.
 
 ## Examples
 

@@ -186,71 +186,6 @@ public static class ItemProtoAuthoringExtensions
     }
 
     /// <summary>
-    /// 注册当前物品原型。
-    /// Registers the current item proto.
-    /// </summary>
-    /// <param name="item">物品原型。Item proto.</param>
-    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
-    /// <param name="phase">数据阶段。Data phase.</param>
-    /// <param name="purpose">注册目的说明。Registration purpose.</param>
-    /// <returns>同一个物品原型，便于继续链式调用。The same item proto for chaining.</returns>
-    public static ItemProto RegisterItem(this ItemProto item, string ownerModGuid, CoreDataPhase phase = CoreDataPhase.Data, string? purpose = null)
-    {
-        if (item == null)
-        {
-            throw new ArgumentNullException(nameof(item));
-        }
-
-        Items.Register(item, ownerModGuid, phase, purpose);
-        return item;
-    }
-
-    /// <summary>
-    /// 使用稳定身份注册当前物品原型。
-    /// Registers the current item proto with a stable identity.
-    /// </summary>
-    /// <param name="item">物品原型。Item proto.</param>
-    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
-    /// <param name="stableId">稳定 Proto 身份。Stable proto identity.</param>
-    /// <param name="phase">数据阶段。Data phase.</param>
-    /// <param name="purpose">注册目的说明。Registration purpose.</param>
-    /// <returns>同一个物品原型，便于继续链式调用。The same item proto for chaining.</returns>
-    public static ItemProto RegisterItem(this ItemProto item, string ownerModGuid, ProtoStableId stableId, CoreDataPhase phase = CoreDataPhase.Data, string? purpose = null)
-    {
-        if (item == null)
-        {
-            throw new ArgumentNullException(nameof(item));
-        }
-
-        Items.Register(item, ownerModGuid, stableId, phase, purpose);
-        return item;
-    }
-
-    /// <summary>
-    /// 注册一个图标并绑定到当前物品。
-    /// Registers an icon and binds it to the current item.
-    /// </summary>
-    /// <param name="item">物品原型。Item proto.</param>
-    /// <param name="id">图标 ID。Icon id.</param>
-    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
-    /// <param name="assetPath">资源路径。Asset path.</param>
-    /// <param name="fallbackIconId">可选 fallback 图标 ID。Optional fallback icon id.</param>
-    /// <returns>同一个物品原型，便于继续链式调用。The same item proto for chaining.</returns>
-    public static ItemProto BindIcon(this ItemProto item, string id, string ownerModGuid, string assetPath, string? fallbackIconId = null)
-    {
-        if (item == null)
-        {
-            throw new ArgumentNullException(nameof(item));
-        }
-
-        Icons.Register(new IconDescriptor(id, ownerModGuid, assetPath, fallbackIconId, ProtoKind.Item, item.ID)
-        {
-            TargetProtoIdResolver = () => item.ID
-        });
-        return item;
-    }
-
-    /// <summary>
     /// 通过资源包注册一个图标并绑定到当前物品。
     /// Registers an icon through a resource pack and binds it to the current item.
     /// </summary>
@@ -272,7 +207,7 @@ public static class ItemProtoAuthoringExtensions
             throw new ArgumentNullException(nameof(pack));
         }
 
-        Icons.Register(new IconDescriptor(id, pack.OwnerModGuid, pack.ResolvePath(assetPath), fallbackIconId, ProtoKind.Item, item.ID)
+        DspCore.Icons.Register(new IconDescriptor(id, pack.OwnerModGuid, pack.ResolvePath(assetPath), fallbackIconId, ProtoKind.Item, item.ID)
         {
             VirtualPath = assetPath,
             TargetProtoIdResolver = () => item.ID
@@ -302,7 +237,7 @@ public static class ItemProtoAuthoringExtensions
             throw new ArgumentNullException(nameof(pack));
         }
 
-        Icons.Register(new IconDescriptor(id, pack.OwnerModGuid, IconAssetPaths.Embedded(pack.Assembly, resourceName), fallbackIconId, ProtoKind.Item, item.ID)
+        DspCore.Icons.Register(new IconDescriptor(id, pack.OwnerModGuid, IconAssetPaths.Embedded(pack.Assembly, resourceName), fallbackIconId, ProtoKind.Item, item.ID)
         {
             TargetProtoIdResolver = () => item.ID
         });
@@ -332,27 +267,10 @@ public static class ItemProtoAuthoringExtensions
             throw new ArgumentNullException(nameof(pack));
         }
 
-        Icons.Register(new IconDescriptor(id, pack.OwnerModGuid, IconAssetPaths.AssetBundle(pack.ResolvePath(bundlePath), assetName), fallbackIconId, ProtoKind.Item, item.ID)
+        DspCore.Icons.Register(new IconDescriptor(id, pack.OwnerModGuid, IconAssetPaths.AssetBundle(pack.ResolvePath(bundlePath), assetName), fallbackIconId, ProtoKind.Item, item.ID)
         {
             TargetProtoIdResolver = () => item.ID
         });
-        return item;
-    }
-
-    /// <summary>
-    /// 为当前物品的自定义 DescFields 属性键注册名称和数值显示，绑定物品对象并跟随其当前 ID，可在 ID 分配前调用。
-    /// Registers the name and value display for a custom DescFields property key of this item, bound to the item object and following its current ID, so it can be called before ID assignment.
-    /// </summary>
-    /// <param name="item">物品原型。Item proto.</param>
-    /// <param name="descField">DescFields 中的属性键，须不小于 80。Property key stored in DescFields, at least 80.</param>
-    /// <param name="ownerModGuid">所属模组 GUID。Owner mod GUID.</param>
-    /// <param name="name">属性名称提供器，null 表示保留原版名称。Property name provider; null keeps the vanilla name.</param>
-    /// <param name="value">属性数值提供器，null 表示保留原版数值。Property value provider; null keeps the vanilla value.</param>
-    /// <returns>同一个物品原型，便于继续链式调用。The same item proto for chaining.</returns>
-    public static ItemProto SetPropertyDisplay(this ItemProto item, int descField, string ownerModGuid, Func<string>? name, Func<string>? value)
-    {
-        if (item == null) throw new ArgumentNullException(nameof(item));
-        ContentPresentationRuntime.RegisterItemProperty(item, descField, ownerModGuid, name, value);
         return item;
     }
 }

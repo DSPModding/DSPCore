@@ -4,7 +4,7 @@ namespace DSPCore;
 /// 可选联机适配器实现的发送桥。
 /// Send bridge implemented by an optional multiplayer adapter.
 /// </summary>
-public interface IMultiplayerTransport
+internal interface IMultiplayerTransport
 {
     /// <summary>
     /// 发送普通 DSPCore packet。

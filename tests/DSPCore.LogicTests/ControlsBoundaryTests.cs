@@ -15,6 +15,7 @@ internal static partial class Program
         SliderHandleBounds();
         ProgressBarRejectsNonFinite();
         ComboBoxNullAndShrink();
+        ComboOptionBindings();
         ButtonNullLabelMetrics();
         ImageButtonGroupNullAndMembership();
         GridLayoutTrackAndPlacementBounds();
@@ -26,13 +27,13 @@ internal static partial class Program
     {
         var ui = new UiSideSlider
         {
-            slider = new Slider(),
-            labelText = new Text(),
-            labelFormat = "G"
+            Slider = new Slider(),
+            LabelText = new Text(),
+            LabelFormat = "G"
         };
-        ui.slider.minValue = 0f;
-        ui.slider.maxValue = 10f;
-        ui.slider.onValueChanged.AddListener(ui.SliderChanged);
+        ui.Slider.minValue = 0f;
+        ui.Slider.maxValue = 10f;
+        ui.Slider.onValueChanged.AddListener(PrivateHandler<float>(ui, "SliderChanged"));
         ui.Value = 0f;
         return ui;
     }
@@ -40,16 +41,16 @@ internal static partial class Program
     private static void SideSliderContractAndReentry()
     {
         var ui = CreateTestSideSlider();
-        Equal("0", ui.labelText.text, "side slider initial label");
+        Equal("0", ui.LabelText.text, "side slider initial label");
         int events = 0;
-        ui.OnValueChanged += () => events++;
+        ui.OnValueChanged += _ => events++;
 
         ui.Value = 4f;
         Equal(0, events, "side slider programmatic Value is silent");
-        Equal("4", ui.labelText.text, "side slider programmatic Value updates label");
-        ui.slider.value = 6f;
+        Equal("4", ui.LabelText.text, "side slider programmatic Value updates label");
+        ui.Slider.value = 6f;
         Equal(1, events, "side slider user change raises callback");
-        Equal("6", ui.labelText.text, "side slider user change updates label");
+        Equal("6", ui.LabelText.text, "side slider user change updates label");
 
         ui.WithMinMaxValue(100f, 200f);
         Equal(100f, ui.Value, "side slider crossing range clamps value");
@@ -61,15 +62,15 @@ internal static partial class Program
         ThrowsUi<InvalidOperationException>(() => uninitialized.WithMinMaxValue(0f, 1f), "side slider requires initialized slider");
 
         ui.WithLabelFormat("F1");
-        Equal("100.0", ui.labelText.text, "side slider format updates label");
+        Equal("100.0", ui.LabelText.text, "side slider format updates label");
         ThrowsUi<FormatException>(() => ui.WithLabelFormat("Q"), "side slider invalid format rejected");
-        Equal("F1", ui.labelFormat, "side slider invalid format keeps old format");
-        Equal("100.0", ui.labelText.text, "side slider invalid format keeps label");
+        Equal("F1", ui.LabelFormat, "side slider invalid format keeps old format");
+        Equal("100.0", ui.LabelText.text, "side slider invalid format keeps label");
 
         var reentrant = CreateTestSideSlider();
         int calls = 0;
         bool nested = false;
-        reentrant.OnValueChanged += () =>
+        reentrant.OnValueChanged += _ =>
         {
             calls++;
             if (!nested)
@@ -78,10 +79,10 @@ internal static partial class Program
                 reentrant.Value = 7f;
             }
         };
-        reentrant.slider.value = 4f;
+        reentrant.Slider.value = 4f;
         Equal(1, calls, "programmatic write inside side slider callback does not reenter");
         Equal(7f, reentrant.Value, "side slider callback write applies");
-        Equal("7", reentrant.labelText.text, "side slider callback write updates label");
+        Equal("7", reentrant.LabelText.text, "side slider callback write updates label");
 
         ThrowsUi<ArgumentOutOfRangeException>(() => UiSideSlider.CreateSlider(0f, 0f, new RectTransform(), -1f),
             "negative side slider width rejected");
@@ -96,8 +97,8 @@ internal static partial class Program
     private static void SliderHandleBounds()
     {
         var ui = CreateTestSlider();
-        ui.slider.handleRect = new RectTransform { sizeDelta = new Vector2(20f, 10f) };
-        ui.handleSlideArea = new RectTransform
+        ui.Slider.handleRect = new RectTransform { sizeDelta = new Vector2(20f, 10f) };
+        ui.HandleSlideArea = new RectTransform
         {
             offsetMin = new Vector2(0f, 0f),
             offsetMax = new Vector2(10f, 0f)
@@ -106,20 +107,20 @@ internal static partial class Program
         ThrowsUi<ArgumentOutOfRangeException>(() => ui.WithSmallerHandle(-1f), "negative handle reduction rejected");
         ThrowsUi<ArgumentOutOfRangeException>(() => ui.WithSmallerHandle(float.NaN), "NaN handle reduction rejected");
         ThrowsUi<ArgumentOutOfRangeException>(() => ui.WithSmallerHandle(1f, -1f), "negative vertical handle reduction rejected");
-        Equal(20f, ui.slider.handleRect.sizeDelta.x, "rejected handle reduction keeps width");
-        Equal(10f, ui.slider.handleRect.sizeDelta.y, "rejected handle reduction keeps height");
-        Equal(0f, ui.handleSlideArea.offsetMin.x, "rejected handle reduction keeps area min");
+        Equal(20f, ui.Slider.handleRect.sizeDelta.x, "rejected handle reduction keeps width");
+        Equal(10f, ui.Slider.handleRect.sizeDelta.y, "rejected handle reduction keeps height");
+        Equal(0f, ui.HandleSlideArea.offsetMin.x, "rejected handle reduction keeps area min");
 
         ui.WithSmallerHandle(50f, 50f);
-        Equal(0f, ui.slider.handleRect.sizeDelta.x, "handle reduction clamps width at zero");
-        Equal(0f, ui.slider.handleRect.sizeDelta.y, "handle reduction clamps height at zero");
-        Equal(-10f, ui.handleSlideArea.offsetMin.x, "handle reduction expands slide area min by half shrink");
-        Equal(20f, ui.handleSlideArea.offsetMax.x, "handle reduction expands slide area max by half shrink");
+        Equal(0f, ui.Slider.handleRect.sizeDelta.x, "handle reduction clamps width at zero");
+        Equal(0f, ui.Slider.handleRect.sizeDelta.y, "handle reduction clamps height at zero");
+        Equal(-10f, ui.HandleSlideArea.offsetMin.x, "handle reduction expands slide area min by half shrink");
+        Equal(20f, ui.HandleSlideArea.offsetMax.x, "handle reduction expands slide area max by half shrink");
 
         var withoutHandle = CreateTestSlider();
-        withoutHandle.slider.handleRect = null!;
+        withoutHandle.Slider.handleRect = null!;
         withoutHandle.WithSmallerHandle(5f);
-        True(withoutHandle.slider.handleRect == null, "missing handle rect is not recreated");
+        True(withoutHandle.Slider.handleRect == null, "missing handle rect is not recreated");
     }
 
     private static void ProgressBarRejectsNonFinite()
@@ -180,11 +181,56 @@ internal static partial class Program
         corner.SetConfigEntry(null!);
     }
 
+    private static void ComboOptionBindings()
+    {
+        var first = DspCore.Bind("ui.combo.first", ModKind.Standard).OptionsSection("Display");
+        var second = DspCore.Bind("ui.combo.second", ModKind.Standard).OptionsSection("Display");
+        var choices = new[] { new OptionChoice("a", "First"), new OptionChoice("b", "Second") };
+        var mode = first.BindChoice("Mode", "a", choices, "Mode");
+        var other = second.BindChoice("Mode", "a", choices, "Mode");
+        var combo = UiComboBox.CreateComboBox(0f, 0f, new RectTransform());
+        var corner = UiCornerComboBox.CreateComboBox(0f, 0f, new RectTransform());
+        var raw = ReadRawCombo(combo);
+        var rawCorner = ReadRawCornerCombo(corner);
+        var changes = new List<string>();
+        int selections = 0;
+        combo.WithOptionEntry(mode, changes.Add);
+        corner.SetOptionEntry(mode);
+        corner.OnSelChanged += _ => selections++;
+        Equal("Second", rawCorner.Items[1], "corner dropdown uses the display name");
+        rawCorner.itemIndex = 1;
+        rawCorner.onItemIndexChange.Invoke();
+        Equal("b", mode.Value, "corner dropdown writes the raw value");
+        Equal("a", other.Value, "same key in a different mod stays isolated");
+        Equal(1, raw.itemIndex, "the other control follows the shared option");
+        Equal(1, changes.Count, "binding fires only for actual changes");
+        Equal("b", changes[0], "option callback receives the raw value");
+        var index = first.BindInt("Index", 0, "Index");
+        corner.WithOptionEntry(index);
+        rawCorner.itemIndex = 1;
+        rawCorner.onItemIndexChange.Invoke();
+        Equal(1, index.Value, "integer binding writes an index");
+        var entry = first.BindEnum("Enum", TestMode.Second, "Enum");
+        corner.WithOptionEntry(entry);
+        Equal(1, rawCorner.itemIndex, "enum value maps to a zero-based index");
+        rawCorner.itemIndex = 0;
+        rawCorner.onItemIndexChange.Invoke();
+        Equal(TestMode.First, entry.Value, "enum binding writes the enum value");
+        Equal(1, index.Value, "rebinding removes the previous integer listener");
+        Equal(3, selections, "only user selection raises dropdown events");
+        combo.SetOptionEntry((OptionEntry<string>)null!);
+        mode.Value = "a";
+        Equal(1, changes.Count, "unbound string callback stays detached");
+        typeof(UiCornerComboBox).GetMethod("OnDestroy", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(corner, null);
+        entry.Value = TestMode.Second;
+        Equal(0, rawCorner.itemIndex, "destroy removes enum listener");
+    }
+
     private static void ButtonNullLabelMetrics()
     {
         var flat = new UiFlatButton
         {
-            rectTrans = new RectTransform { sizeDelta = new Vector2(100f, 20f) }
+            RectTrans = new RectTransform { sizeDelta = new Vector2(100f, 20f) }
         };
         Equal(100f, flat.Width, "flat button missing label keeps rect width");
         Equal(20f, flat.Height, "flat button missing label keeps rect height");
@@ -194,7 +240,7 @@ internal static partial class Program
 
         var check = new UiCheckButton
         {
-            rectTrans = new RectTransform { sizeDelta = new Vector2(100f, 20f) }
+            RectTrans = new RectTransform { sizeDelta = new Vector2(100f, 20f) }
         };
         check.WithSize(80f, 16f);
         Equal(80f, check.Width, "check button missing label keeps rect width");
@@ -261,24 +307,37 @@ internal static partial class Program
             columnGap: 4f,
             children: new[]
             {
-                GridDsl.Node(row: 0, col: 0, build: (_, _) => built++),
-                GridDsl.Node(row: 1, col: 1, build: (_, _) => built++)
+                GridDsl.Node((_, _) => built++).At(0, 0),
+                GridDsl.Node((_, _) => built++).At(1, 1)
             });
         GridLayoutRuntime.BuildRoot(null!, parent, valid);
         Equal(2, built, "valid grid builds each child once");
 
+        int callbacks = 0;
+        RectTransform? content = null;
+        var leaf = GridDsl.Node().Name("full").Span(1, 2).At(0, 0).Margin(2f).Padding(GridDsl.Inset(3f, 1f))
+            .OnBuilt(rect => { content = rect; callbacks++; });
+        var full = GridDsl.Grid(cols: new[] { GridDsl.Px(60), GridDsl.Fr(1) }, children: new[] { leaf })
+            .OnBuilt(root => { True(ReferenceEquals(root, parent), "plain grid uses supplied root"); callbacks++; });
+        GridDsl.BuildLayout(new UiWindow(), parent, full);
+        Equal(2, callbacks, "grid and typed leaf callbacks each run once");
+        Equal(230f, content!.sizeDelta.x, "span applies margin and padding once");
+        Equal(114f, content.sizeDelta.y, "vertical margins and padding are independent");
+        var missing = GridDsl.Grid(children: new[] { GridDsl.Node().Span(1, 1) });
+        ThrowsUi<InvalidOperationException>(() => GridLayoutRuntime.BuildRoot(null!, parent, missing), "span requires a position");
+
         var zeroSpan = GridDsl.Grid(rows: new[] { GridDsl.Px(50f) }, cols: new[] { GridDsl.Px(50f) },
-            children: new[] { GridDsl.Node(row: 0, col: 0, rowSpan: 0, build: (_, _) => built++) });
+            children: new[] { GridDsl.Node((_, _) => built++).At(0, 0).Span(0, 1) });
         ThrowsUi<InvalidOperationException>(() => GridLayoutRuntime.BuildRoot(null!, parent, zeroSpan),
             "zero row span is rejected before indexing");
 
         var rowOverflow = GridDsl.Grid(rows: new[] { GridDsl.Px(50f) }, cols: new[] { GridDsl.Px(50f) },
-            children: new[] { GridDsl.Node(row: 1, col: 0, build: (_, _) => built++) });
+            children: new[] { GridDsl.Node((_, _) => built++).At(1, 0) });
         ThrowsUi<InvalidOperationException>(() => GridLayoutRuntime.BuildRoot(null!, parent, rowOverflow),
             "row beyond track count is rejected");
 
         var colSpanOverflow = GridDsl.Grid(rows: new[] { GridDsl.Px(50f) }, cols: new[] { GridDsl.Px(50f) },
-            children: new[] { GridDsl.Node(row: 0, col: 0, colSpan: 2, build: (_, _) => built++) });
+            children: new[] { GridDsl.Node((_, _) => built++).At(0, 0).Span(1, 2) });
         ThrowsUi<InvalidOperationException>(() => GridLayoutRuntime.BuildRoot(null!, parent, colSpanOverflow),
             "col span beyond track count is rejected");
 
@@ -287,7 +346,7 @@ internal static partial class Program
             cols: new[] { GridDsl.Px(10f) },
             rowGap: float.NaN,
             columnGap: -3f,
-            children: new[] { GridDsl.Node(row: 0, col: 0, build: (_, _) => built++) });
+            children: new[] { GridDsl.Node((_, _) => built++).At(0, 0) });
         GridLayoutRuntime.BuildRoot(null!, parent, invalidGaps);
         Equal(3, built, "non-finite or negative gaps no longer corrupt layout construction");
     }
@@ -318,7 +377,7 @@ internal static partial class Program
         var list = Ui.PagedList(parent, "test-list", 0f, 0f, 280f, 300f,
             (PagingItem item) => item.Key, (_, _, _) => { }, 2, "empty");
         var seen = new List<string?>();
-        list.SelectionChanged = key => seen.Add(key);
+        list.SelectionChanged += key => seen.Add(key);
         var items = new List<PagingItem>
         {
             new() { Key = "a" },

@@ -25,7 +25,7 @@ public static partial class LocalizationTable
     /// Loads a two-level translation table from an embedded assembly resource, registers it, and returns statistics and issues; repeated loads of the same resource are skipped.
     /// </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public static TranslationTableReport LoadEmbedded(string resourceName, Assembly? assembly = null, string? fallback = null,
+    internal static TranslationTableReport LoadEmbedded(string resourceName, Assembly? assembly = null, string? fallback = null,
         IEnumerable<string>? requiredLanguages = null, string ownerModGuid = "")
     {
         return LoadEmbeddedCore(resourceName, assembly ?? Assembly.GetCallingAssembly(), fallback, requiredLanguages, ownerModGuid);
@@ -36,7 +36,7 @@ public static partial class LocalizationTable
     /// Loads per-language flat JSON files (such as <c>MyMod.Resource.Locale.zh-CN.json</c>) from embedded assembly resources and registers them.
     /// </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public static TranslationTableReport LoadEmbeddedByLanguage(string resourcePrefix, Assembly? assembly = null,
+    internal static TranslationTableReport LoadEmbeddedByLanguage(string resourcePrefix, Assembly? assembly = null,
         string? defaultLanguage = null, IEnumerable<string>? requiredLanguages = null, string ownerModGuid = "")
     {
         return LoadEmbeddedByLanguageCore(resourcePrefix, assembly ?? Assembly.GetCallingAssembly(), defaultLanguage, requiredLanguages, ownerModGuid);
@@ -47,7 +47,7 @@ public static partial class LocalizationTable
     /// Loads per-language flat JSON translation files embedded in a companion resource DLL such as <c>MyMod.Resource.dll</c>.
     /// </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public static TranslationTableReport LoadResourceAssemblyByLanguage(string dllPathOrFileName, string resourcePrefix,
+    internal static TranslationTableReport LoadResourceAssemblyByLanguage(string dllPathOrFileName, string resourcePrefix,
         string? defaultLanguage = null, IEnumerable<string>? requiredLanguages = null, string ownerModGuid = "", string rootPath = "")
     {
         return LoadResourceAssemblyByLanguageCore(dllPathOrFileName, resourcePrefix, Assembly.GetCallingAssembly(), rootPath,
@@ -58,7 +58,7 @@ public static partial class LocalizationTable
     /// 从本地目录按语言加载扁平单语 JSON 文件（例如 <c>zh-CN.json</c>、<c>en-US.json</c>）并登记。
     /// Loads per-language flat JSON files (such as <c>zh-CN.json</c>, <c>en-US.json</c>) from a local directory and registers them.
     /// </summary>
-    public static TranslationTableReport LoadDirectoryByLanguage(string directoryPath, string? defaultLanguage = null,
+    internal static TranslationTableReport LoadDirectoryByLanguage(string directoryPath, string? defaultLanguage = null,
         IEnumerable<string>? requiredLanguages = null, string ownerModGuid = "")
     {
         return LoadDirectoryByLanguageCore(directoryPath, defaultLanguage, requiredLanguages, ownerModGuid);
@@ -68,7 +68,7 @@ public static partial class LocalizationTable
     /// 从翻译文件读取两层级翻译表并登记，返回统计与问题明细；重复加载同一路径会直接跳过。
     /// Loads a two-level translation table from a file, registers it, and returns statistics and issues; repeated loads of the same path are skipped.
     /// </summary>
-    public static TranslationTableReport LoadFile(string path, string? fallback = null, IEnumerable<string>? requiredLanguages = null,
+    internal static TranslationTableReport LoadFile(string path, string? fallback = null, IEnumerable<string>? requiredLanguages = null,
         string ownerModGuid = "")
     {
         return LoadFileCore(path, fallback, requiredLanguages, ownerModGuid);
@@ -78,7 +78,7 @@ public static partial class LocalizationTable
     /// 从内存字典读取两层级翻译表并登记，返回统计与问题明细；内容相同或来源相同的重复调用会跳过。
     /// Loads a two-level translation table from an in-memory dictionary, registers it, and returns statistics and issues; repeated calls with identical content or source are skipped.
     /// </summary>
-    public static TranslationTableReport LoadTable<TTranslations>(IEnumerable<KeyValuePair<string, TTranslations>> table,
+    internal static TranslationTableReport LoadTable<TTranslations>(IEnumerable<KeyValuePair<string, TTranslations>> table,
         string? fallback = null, IEnumerable<string>? requiredLanguages = null, string ownerModGuid = "", string? source = null)
         where TTranslations : IReadOnlyDictionary<string, string>
     {

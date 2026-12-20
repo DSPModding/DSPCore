@@ -6,7 +6,7 @@ using System.Threading;
 namespace DSPCore;
 
 /// <summary>管理生产过程来源和计算器缓存版本。 Manages process sources and the calculator cache version.</summary>
-public sealed class ProductionRegistry
+internal sealed class ProductionRegistry
 {
     private readonly Dictionary<(string Owner, string Id, bool Single), Registration> registrations = new();
     private readonly Dictionary<(string Owner, int MachineItemId, ERecipeType? RecipeType), MachineExclusion> exclusions = new();
@@ -26,10 +26,11 @@ public sealed class ProductionRegistry
     }
 
     /// <summary>按所属模组和过程 ID 注册单个过程。 Registers one process by owner and process ID.</summary>
-    public IDisposable RegisterProcess(IProductionProcess process)
+    public IDisposable RegisterProcess(string ownerModGuid, IProductionProcess process)
     {
         if (process == null) throw new ArgumentNullException(nameof(process));
-        return Register(process.OwnerModGuid, process.ProcessId, true, () => new[] { process });
+        if (process.OwnerModGuid != ownerModGuid) throw new ArgumentException("Process owner must match the bound mod GUID.", nameof(process));
+        return Register(ownerModGuid, process.ProcessId, true, () => new[] { process });
     }
 
     /// <summary>将指定建筑物品从原版 LDB 生产适配器排除（可选限定配方类型），释放返回值可恢复。 Excludes a machine item from the vanilla LDB adapter (optionally scoped to one recipe type) and returns a removal handle.</summary>
@@ -100,7 +101,11 @@ public sealed class ProductionRegistry
             try
             {
                 foreach (var process in getProcesses())
-                    processes.Add(process ?? throw new InvalidOperationException("Production provider returned a null process."));
+                {
+                    if (process == null) throw new InvalidOperationException("Production provider returned a null process.");
+                    if (process.OwnerModGuid != owner) throw new InvalidOperationException("Production process owner must match its provider.");
+                    processes.Add(process);
+                }
             }
             catch (Exception ex)
             {

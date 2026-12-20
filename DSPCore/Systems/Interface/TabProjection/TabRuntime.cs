@@ -10,7 +10,6 @@ namespace DSPCore;
 
 internal static class TabRuntime
 {
-    private const int SignalPickerCustomTypeOffset = 6;
     private static readonly Dictionary<object, List<TabButtonBinding>> Bindings = new();
     private static readonly Dictionary<object, TabAttachment> Attachments = new();
     private static int attachedTabsVersion = -1;
@@ -84,15 +83,15 @@ internal static class TabRuntime
         var anchor1 = picker.typeButton7 != null ? picker.typeButton7 : picker.typeButton1;
         var anchor2 = picker.typeButton8 != null ? picker.typeButton8 : picker.typeButton2;
         var template = picker.typeButton2 != null ? picker.typeButton2 : anchor2;
-        Attach(picker, anchor1, anchor2, template, type => InvokeTypeClick(picker, ToSignalPickerType(type)),
-            new Vector2(70f, 0f), ToSignalPickerType);
+        Attach(picker, anchor1, anchor2, template, type => InvokeTypeClick(picker, PickerTabRouting.SignalType(type)),
+            new Vector2(70f, 0f), PickerTabRouting.SignalType);
     }
 
     public static void AttachToSignalTagPicker(UISignalTagPicker picker)
     {
         if (picker == null) return;
         Attach(picker, picker.upgradeTab1Btn, picker.upgradeTab2Btn, picker.upgradeTab2Btn,
-            type => InvokeTypeClick(picker, ToSignalPickerType(type)), new Vector2(48f, 0f), ToSignalPickerType);
+            type => InvokeTypeClick(picker, PickerTabRouting.SignalType(type)), new Vector2(48f, 0f), PickerTabRouting.SignalType);
     }
 
     public static void Select(object owner, int type)
@@ -361,11 +360,6 @@ internal static class TabRuntime
                name.IndexOf("sel", StringComparison.OrdinalIgnoreCase) >= 0 ||
                name.IndexOf("high", StringComparison.OrdinalIgnoreCase) >= 0 ||
                name.IndexOf("glow", StringComparison.OrdinalIgnoreCase) >= 0;
-    }
-
-    private static int ToSignalPickerType(int tabSlot)
-    {
-        return tabSlot + SignalPickerCustomTypeOffset;
     }
 
     private static void InvokeTypeClick(object owner, int type)

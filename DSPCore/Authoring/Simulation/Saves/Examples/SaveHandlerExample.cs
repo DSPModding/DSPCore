@@ -44,6 +44,8 @@ public sealed class SaveHandlerExample : ICoreSaveHandler
 
     public static void RegisterHandler(ModContext mod) => mod.Save(new SaveHandlerExample());
 
+    public static bool UnregisterHandler(ModContext mod) => mod.RemoveSave();
+
     public static void RecordProfileEvent()
     {
         if (global == null) throw new System.InvalidOperationException("Call RegisterGlobal first.");

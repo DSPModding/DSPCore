@@ -10,18 +10,19 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\DSPCore\Authoring\Content\DataPhases\Api\ModDataPhaseExtensions.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Authoring\Content\Recipes\Api\RecipeProtoAuthoringExtensions.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Api\UiTooltipExtensions.cs" Link="Linked\UiTooltipExtensions.cs" />
     <Compile Include="..\..\DSPCore\Systems\Interface\UiRuntime\UiTooltipBinding.cs" Link="Linked\UiTooltipBinding.cs" />
     <Compile Include="..\..\DSPCore\Systems\Interface\NewGame\NewGameUiGroupVisibility.cs" Link="Linked\NewGameUiGroupVisibility.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Paging\UiPagingWheel.cs" Link="Linked\UiPagingWheel.cs" />
-    <Compile Include="..\..\DSPCore\Authoring\Interface\Pickers\Api\PickerRegistry.cs;..\..\DSPCore\Authoring\Interface\Pickers\Api\PickerRequest.cs;..\..\DSPCore\Authoring\Interface\Pickers\Api\Pickers.cs" Link="Linked\%(Filename)%(Extension)" />
-    <Compile Include="..\..\DSPCore\Authoring\Content\DataPhases\Api\ProtoRegistration.cs" Link="Linked\ProtoRegistration.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\Pickers\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Systems\Interface\PickerSurfaces\PickerSessionRuntime.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\NewGame\Api\ModContext.NewGame.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Tutorials\Api\Tutorials.cs" Link="Linked\Tutorials.cs" />
-    <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\Features.cs" Link="Linked\Features.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\Modules.cs" Link="Linked\Modules.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Errors\Api\Errors.cs" Link="Linked\Errors.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Saves\Api\ModContextSaves.cs" Link="Linked\ModContextSaves.cs" />
-    <Compile Include="..\..\DSPCore\Authoring\Interface\Pickers\Api\PickerHandle.cs" Link="Linked\PickerHandle.cs" />
     <Compile Include="..\..\DSPCore\Systems\Foundation\AchievementPolicy\VanillaAchievementIndex.cs" Link="Linked\VanillaAchievementIndex.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Achievements\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\AudioBank.cs" Link="Linked\AudioBank.cs" />
@@ -57,7 +58,6 @@
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Api\UiScaffoldDescriptors.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Theme\UiPageLayout.Metrics.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Theme\NavRowHoverTint.cs" Link="Linked\%(Filename)%(Extension)" />
-    <Compile Include="..\..\DSPCore\Authoring\Interface\Pickers\Api\PickerKind.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\Translation*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\LocalizationTable.Loading.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Foundation\ResourceLoading\LocalizationFallbackPolicy.cs" Link="Linked\%(Filename)%(Extension)" />
@@ -106,7 +106,6 @@
     <Compile Include="..\..\DSPCore\Systems\Simulation\SaveBridge\RemapCollections.cs" Link="Linked\RemapCollections.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Saves\Api\Saves.cs" Link="Linked\Saves.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\BuildBar\Api\InventoryDisplay.cs" Link="Linked\%(Filename)%(Extension)" />
-    <Compile Include="..\..\DSPCore\Authoring\Content\DataPhases\Api\FixedProtoExtensions.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\LocalizationTable.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Content\IconProjection\CargoIconColors.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore.NebulaAdapter\NebulaMultiplayerTransport.cs" Link="Linked\%(Filename)%(Extension)" />
@@ -117,7 +116,6 @@
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Stacks\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Production\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\Production\*.cs" Link="Linked\%(Filename)%(Extension)" />
-    <Compile Include="..\..\DSPCore\Authoring\Content\GameEnums\Api\RecipeTypes.cs" Link="Linked\RecipeTypes.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Proliferators\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\Stacks\StackRuntime.cs" Link="Linked\StackRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\Proliferators\ProliferatorRuntime.cs" Link="Linked\ProliferatorRuntime.cs" />
@@ -130,8 +128,6 @@
     <Compile Include="..\..\DSPCore\Systems\Foundation\Diagnostics\ConflictAlertRuntime.cs" Link="Linked\ConflictAlertRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Foundation\ErrorWindow\ErrorDiagnosticText.cs" Link="Linked\ErrorDiagnosticText.cs" />
     <Compile Include="..\..\DSPCore\Systems\Foundation\ErrorWindow\ErrorRuntime.cs" Link="Linked\ErrorRuntime.cs" />
-    <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Api\UiButtonDescriptor.cs" Link="Linked\UiButtonDescriptor.cs" />
-    <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Api\UiNodeFactory.cs" Link="Linked\UiNodeFactory.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Foundation\UiButtonCloneCleanup.cs" Link="Linked\UiButtonCloneCleanup.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Errors\Api\ErrorReport.cs" Link="Linked\ErrorReport.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\PatchRegistry.cs" Link="Linked\PatchRegistry.cs" />
@@ -180,7 +176,6 @@
     <Compile Include="..\..\DSPCore\Authoring\Interface\Options\Api\OptionUi.cs" Link="Linked\OptionUi.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\Options\Api\OptionValueKind.cs" Link="Linked\OptionValueKind.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\Options\Api\OptionValueSnapshot.cs" Link="Linked\OptionValueSnapshot.cs" />
-    <Compile Include="..\..\DSPCore\Authoring\Interface\Options\Api\OptionVersionDescriptor.cs" Link="Linked\OptionVersionDescriptor.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\Options\Api\Options.cs" Link="Linked\Options.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Planets\Api\CorePlanetSystem.cs" Link="Linked\CorePlanetSystem.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Planets\Api\PlanetSystemDescriptor.cs" Link="Linked\PlanetSystemDescriptor.cs" />
@@ -202,11 +197,9 @@
     <Compile Include="..\..\DSPCore\Authoring\Content\GameEnums\Api\GameEnums.cs" Link="Linked\GameEnums.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\GameEnums\Api\ItemProtoGameEnumExtensions.cs" Link="Linked\ItemProtoGameEnumExtensions.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\GameEnums\Api\ItemTypeDescriptor.cs" Link="Linked\ItemTypeDescriptor.cs" />
-    <Compile Include="..\..\DSPCore\Authoring\Content\GameEnums\Api\AmmoTypeDescriptor.cs" Link="Linked\AmmoTypeDescriptor.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Veins\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Content\PlanetThemes\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Content\GameEnums\Api\RecipeTypeDescriptor.cs" Link="Linked\RecipeTypeDescriptor.cs" />
-    <Compile Include="..\..\DSPCore\Authoring\Content\GameEnums\Api\RecipeTypeRegistry.cs" Link="Linked\RecipeTypeRegistry.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Icons\Api\IconAssetPaths.cs" Link="Linked\IconAssetPaths.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Icons\Api\IconDescriptor.cs" Link="Linked\IconDescriptor.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Icons\Api\IconSetRegistry.cs" Link="Linked\IconSetRegistry.cs" />
@@ -223,8 +216,6 @@
     <Compile Include="..\..\DSPCore\Authoring\Content\ProtoRegistration\Api\ProtoStableId.cs" Link="Linked\ProtoStableId.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\DataPhases\Api\ProtoPhaseContext.cs" Link="Linked\ProtoPhaseContext.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\ProtoAccess\Api\ProtoAccessView.cs" Link="Linked\ProtoAccessView.cs" />
-    <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\FeatureDescriptor.cs" Link="Linked\FeatureDescriptor.cs" />
-    <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\FeatureRegistry.cs" Link="Linked\FeatureRegistry.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\ModuleDescriptor.cs" Link="Linked\ModuleDescriptor.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\ModuleRegistry.cs" Link="Linked\ModuleRegistry.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Interop\Api\Interop.cs" Link="Linked\Interop.cs" />
@@ -275,7 +266,6 @@
     <Compile Include="..\..\DSPCore\Systems\Multiplayer\MultiplayerRuntime.cs" Link="Linked\MultiplayerRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Multiplayer\NebulaBridgeLoader.cs" Link="Linked\NebulaBridgeLoader.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\GameEnumProjection\ItemTypeRuntime.cs" Link="Linked\ItemTypeRuntime.cs" />
-    <Compile Include="..\..\DSPCore\Systems\Content\GameEnumProjection\AmmoTypeRuntime.cs" Link="Linked\AmmoTypeRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\VeinProjection\VeinRuntime.cs" Link="Linked\VeinRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\VeinProjection\PlanetThemeRuntime.cs" Link="Linked\PlanetThemeRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\GameEnumProjection\RecipeTypeRuntime.cs" Link="Linked\RecipeTypeRuntime.cs" />

@@ -1,6 +1,6 @@
 # 蓝图参数
 
-Blueprints 模块为建筑复制粘贴、蓝图和预建筑落地提供 tagged 参数块。模组不需要抢原版 `int[] parameters` 的固定槽位，而是注册稳定 `BlockId`，由 DSPCore 编码到参数数组尾部并在粘贴或预建筑落地时回调。简单场景用 `mod.Blueprint(blockId, copy, paste, ...)` 直接处理 `int[]` 负载；需要完整 block 对象时再使用 `BuildingParameterDescriptor`。
+Blueprints 模块为建筑复制粘贴、蓝图和预建筑落地提供 tagged 参数块。模组不需要抢原版 `int[] parameters` 的固定槽位，而是注册稳定 `BlockId`，由 DSPCore 编码到参数数组尾部并在粘贴或预建筑落地时回调。简单场景用 `mod.Blueprint(blockId, copy, paste, ...)` 直接处理 `int[]` 负载；需要完整参数块时使用 `mod.BlueprintBlock(...)`。
 
 ## 这个模块带来什么便利
 
@@ -21,7 +21,7 @@ mod.Blueprint(
     });
 ```
 
-短入口会把 `copy` 返回的 `int[]` 自动包装成带 `blockId` 的 `BuildingParameterBlock`，粘贴和预建筑落地回调只接收负载数组。`canPaste` 和 `paste` 只针对正实体 ID。向预建筑粘贴时保留参数块，建成后用 `applyPrebuild` 接收新实体 ID。需要手动构造 block、复用高级检查或扩展非标准搬运语义时，使用 `Blueprints.Register(new BuildingParameterDescriptor(...))`。
+短入口会把 `copy` 返回的 `int[]` 自动包装成带 `blockId` 的 `BuildingParameterBlock`，粘贴和预建筑落地回调只接收负载数组。`canPaste` 和 `paste` 只针对正实体 ID。向预建筑粘贴时保留参数块，建成后用 `applyPrebuild` 接收新实体 ID。需要手动构造 block、复用高级检查或扩展非标准搬运语义时，使用 `mod.BlueprintBlock(blockId, copy, paste, ...)`，其中回调直接处理 `BuildingParameterBlock`。
 
 预建筑落地前，DSPCore 会先从 `prebuildPool` 参数中分离扩展块，再交给原版 `CreateEntityLogicComponents`，避免大型矿机、分拣器和地热建筑把块整数当成原版参数读取；实体建成并校验 prefab 后，在原版 `ApplyPrebuildParametersToEntity` 阶段执行 `applyPrebuild`，并在该阶段恢复预建筑原始参数。
 
@@ -42,4 +42,4 @@ mod.Blueprint(
 
 两个分享字符串入口都会生成临时副本。只含原版内容时沿用原版格式。引用受管原型或带有私有块时，原版主体省略模组建筑、断开相关连接，并清空受影响的图标、配方和过滤项。GZip 内的扩展记录只带用到的身份、被省略建筑、发生变化的参数和连接。完整分享字符串交给装有对应模组的 DSPCore 后会按本机编号恢复。身份缺失、校验失败或回调抛错时保留原版主体并记日志。用原版重新导出会丢失扩展。
 
-私有块里含有原型编号时，在 `BuildingParameterDescriptor` 上设置 `RemapIds = (data, map) => data[0] = map(ProtoKind.Item, data[0])`。请只转换已知编号字段。导出时回调在副本上收集引用，导入时写回转换结果。回调应保持数组长度和字段布局，不操作外部状态。没有回调的私有块按原值保留。单个模组的 `RemapIds` 抛错时，DSPCore 会报告错误并保留该块原始数据，其他模组的块和自定义建筑仍会继续导出或导入。
+私有块里含有原型编号时，可向两个注册入口传入 `remapIds: (data, map) => data[0] = map(ProtoKind.Item, data[0])`（假设首项始终是物品编号）。请只转换已知编号字段。导出时回调在副本上收集引用，导入时写回转换结果。回调应保持数组长度和字段布局，不操作外部状态。没有回调的私有块按原值保留。单个模组的 `remapIds` 抛错时，DSPCore 会报告错误并保留该块原始数据，其他模组的块和自定义建筑仍会继续导出或导入。

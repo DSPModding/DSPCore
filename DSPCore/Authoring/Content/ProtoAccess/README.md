@@ -29,7 +29,7 @@ mod.DataUpdates(data =>
 - `Data` 阶段仍以声明新 Proto 为主；跨模组修改应放在 `DataUpdates` 或 `DataFinalFixes`。
 - `CanMutate` 只表达阶段语义，不会冻结返回对象；作者仍需要按阶段约定使用。
 - `Items()` / `Recipes()` / `Techs()` / `Tutorials()` 会把当前 LDB 和可见注册项按 ID 合并；同 ID 的后注册对象覆盖前者。
-- `VanillaDataView` 仍保留为描述式读取请求，不作为直接 LDB 查询 API 主推。
+- 查询原版物品用 `data.FindItem(1001)`，模组物品可传本地稳定键或跨模组限定键。缺失时返回 `null`。
 
 ## 示例
 

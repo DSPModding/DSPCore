@@ -5,6 +5,8 @@
     <AssemblyName>DSPCore</AssemblyName>
     <RootNamespace>DSPCore</RootNamespace>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn.Replace(';1591', ''))</NoWarn>
     <Version>0.2.0</Version>
     <PackageId>DSPCore</PackageId>
     <Description>Common framework and compatibility standard for Dyson Sphere Program mods.</Description>

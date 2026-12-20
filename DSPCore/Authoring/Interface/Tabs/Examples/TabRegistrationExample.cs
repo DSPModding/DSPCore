@@ -25,9 +25,9 @@ public static class TabRegistrationExample
             id: "example-machines",
             titleKey: "Example Machines",
 
-            // IconId 应指向 Icons.Register 中注册过的图标。
-            // IconId should point to an icon registered through Icons.Register.
-            iconIdOrAssetPath: "example-tab-icon",
+            // 图标可使用虚拟资源路径。
+            // Use a virtual asset path for the icon.
+            iconIdOrAssetPath: "Assets/Icons/example-tab.png",
 
             // Order 用于多个自定义分页之间排序。
             // Order sorts this tab button among other custom tab buttons.
@@ -35,7 +35,7 @@ public static class TabRegistrationExample
 
         // GridIndex 是物品/配方自己的游戏原生格子字段。
         // GridIndex is the native game cell field on items and recipes.
-        itemProto.GridIndex = ProtoRegistration.GetGridIndex(machinesTab, row: 1, index: 5);
-        recipeProto.GridIndex = ProtoRegistration.GetGridIndex(machinesTab, row: 1, index: 5);
+        itemProto.GridIndex = GridIndexes.From(machinesTab, row: 1, index: 5);
+        recipeProto.GridIndex = GridIndexes.From(machinesTab, row: 1, index: 5);
     }
 }

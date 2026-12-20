@@ -88,10 +88,11 @@ internal static partial class Program
         MatrixLabStocks();
         var factory = new FactorySystem { factory = new PlanetFactory { entityPool = [default, new() { id = 1, labId = 2, modelIndex = 1001 }] } };
         var lab = new LabComponent { id = 2, entityId = 1 };
-        Reject<ArgumentOutOfRangeException>(() => Matrices.SetResearchSpeedMultiplier(2048, 2));
-        Reject<ArgumentOutOfRangeException>(() => Matrices.SetResearchSpeedMultiplier(1001, float.NaN));
-        Matrices.SetResearchSpeedMultiplier(1001, 1.5f);
-        Reject<InvalidOperationException>(() => Matrices.SetResearchSpeedMultiplier(1001, 2f));
+        var mod = DspCore.Bind("test.mod", ModKind.Standard);
+        Reject<ArgumentOutOfRangeException>(() => mod.SetResearchSpeedMultiplier(2048, 2));
+        Reject<ArgumentOutOfRangeException>(() => mod.SetResearchSpeedMultiplier(1001, float.NaN));
+        mod.SetResearchSpeedMultiplier(1001, 1.5f);
+        Reject<InvalidOperationException>(() => mod.SetResearchSpeedMultiplier(1001, 2f));
         Equal(6f, Matrices.ResearchSpeed(4f, factory, ref lab), "model scales research before stock limit");
         lab.id = 3;
         Equal(4f, Matrices.ResearchSpeed(4f, factory, ref lab), "stale lab id leaves speed unchanged");
