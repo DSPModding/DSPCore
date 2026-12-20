@@ -19,6 +19,21 @@ internal static partial class Program
             return descriptor;
         }
 
+        var visible = page.ShowInSettings();
+        True(ReferenceEquals(visible, visible.ShowInSettings()), "repeated page opt-in reuses the view");
+        visible.BindBool(sectionName, "Direct", true, "Direct binding");
+        var nested = visible.Section(sectionName).BindInt("Nested", 2, "Section binding");
+        section.BindBool("Original", true, "Original section");
+        page.BindInt(sectionName, "Later", 3, "Original page");
+        True(Current("Direct").ShowInSettings && Current("Nested").ShowInSettings, "page and child section share visibility");
+        False(Current("Original").ShowInSettings || Current("Later").ShowInSettings, "original page and existing section remain unchanged");
+        var (sectionId, keyId, _, _, pageId, kind, _, _, _, _, _) = Current("Direct");
+        True(sectionId == sectionName && keyId == "Direct" && pageId == "metadata" && kind == Current("Direct").Kind,
+            "option descriptors retain positional deconstruction");
+        nested.HideFromSettings();
+        False(Current("Nested").ShowInSettings, "entry can opt out of a visible page");
+        True(Current("Direct").ShowInSettings, "other page entries stay visible");
+
         var mode = section.BindChoice("Mode", "auto", new OptionChoice[]
         {
             new OptionChoice("auto", "Automatic"),

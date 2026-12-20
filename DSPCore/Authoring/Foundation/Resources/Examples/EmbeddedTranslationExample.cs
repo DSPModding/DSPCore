@@ -12,7 +12,7 @@ public static class EmbeddedTranslationExample
         TranslationTableReport report = mod.Localization.LoadEmbedded(
             "ExampleMod.Locale.translations.json",
             fallback: "enUS",
-            requiredLanguages: new[] { "enUS", "zhCN", "frFR" });
+            requiredLanguages: ModLocalization.OfficialLanguages);
 
         if (!report.Succeeded)
         {

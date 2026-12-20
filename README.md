@@ -200,7 +200,7 @@ mod.Blueprint(
 
 ## 能力全景与文档导航
 
-总改模组可直接声明[研究矩阵](DSPCore/Authoring/Content/Matrices/README.md)、[配方耗电与溢出](DSPCore/Authoring/Content/Recipes/README.md)、[固定矿脉编号](DSPCore/Authoring/Content/Veins/README.md)和[新游戏选项](DSPCore/Authoring/Interface/NewGame/README.md)。[多产物配方界面](DSPCore/Systems/Interface/RecipeSurfaces/README.md)自动扩展。电网节点连接数超过原版 2048 个槽位时，DSPCore 会按需扩容并复用临时数组。
+总改模组可直接声明[研究矩阵](DSPCore/Authoring/Content/Matrices/README.md)、[配方耗电与溢出](DSPCore/Authoring/Content/Recipes/README.md)、[自定义矿脉](DSPCore/Authoring/Content/Veins/README.md)和[新游戏选项](DSPCore/Authoring/Interface/NewGame/README.md)。[多产物配方界面](DSPCore/Systems/Interface/RecipeSurfaces/README.md)自动扩展。电网节点连接数超过原版 2048 个槽位时，DSPCore 会按需扩容并复用临时数组。
 
 跨模组迁移可从[嵌入翻译表](DSPCore/Authoring/Foundation/Resources/README.md)、[具名存档块](DSPCore/Authoring/Simulation/Saves/README.md)、[选择器](DSPCore/Authoring/Interface/Pickers/README.md)、[分页与卡片](DSPCore/Authoring/Interface/UI/README.md)和[配置元数据](DSPCore/Authoring/Interface/Options/README.md)入手。
 
@@ -226,7 +226,7 @@ mod.Blueprint(
 | 三阶段数据管线 | `mod.Data` / `mod.DataUpdates` / `mod.DataFinalFixes` | Factorio 风格三阶段回调，支持 `after` / `before` 模组依赖拓扑排序 | [DataPhases](DSPCore/Authoring/Content/DataPhases/README.md) |
 | 原型查询与修改 | `data.FindItem` / `FindRecipe` / `FindTech` / `TryResolveItemId` | 阶段感知查询（支持整数 ID 与 `"modGuid:key"` 跨模组字符串键） | [ProtoAccess](DSPCore/Authoring/Content/ProtoAccess/README.md) |
 | 底层原型注册 | `data.RegisterItem` / `ProtoStableId` / `ProtoIds` | 聚合注册、稳定 ID 分配与别名迁移（`< 12000` 安全区间） | [ProtoRegistration](DSPCore/Authoring/Content/ProtoRegistration/README.md) |
-| 物品 / 配方 / 科技 / 指引 | `ItemProto` / `RecipeProto` / `TechProto` / `TutorialProto` 扩展方法 | 对象链式短入口设置 `GridIndex`、图标绑定与直接注册 | [Items](DSPCore/Authoring/Content/Items/README.md) · [Recipes](DSPCore/Authoring/Content/Recipes/README.md) · [Techs](DSPCore/Authoring/Content/Techs/README.md) · [Tutorials](DSPCore/Authoring/Content/Tutorials/README.md) |
+| 物品 / 配方 / 科技 / 指引 | `ItemProto` / `RecipeProto` / `TechProto` 扩展方法，`mod.RegisterTutorial` / `data.CreateTutorial` | 链式配置原型，用已有对象注册指引或按稳定键创建指引 | [Items](DSPCore/Authoring/Content/Items/README.md) · [Recipes](DSPCore/Authoring/Content/Recipes/README.md) · [Techs](DSPCore/Authoring/Content/Techs/README.md) · [Tutorials](DSPCore/Authoring/Content/Tutorials/README.md) |
 | 游戏枚举扩展 | `mod.RegisterRecipeType` / `mod.RegisterItemType`、`SetCustomItemType` | 自定义配方类型过滤（跨星球安全）与预留自定义物品类型槽位 | [GameEnums](DSPCore/Authoring/Content/GameEnums/README.md) |
 | 模型与预制体 | `mod.CloneModel(...)`、`mod.RecolorModel(...)`、`mod.ImportModel(...)` | 深拷贝数组字段的 `ModelProto`/`PrefabDesc` 克隆并自动重建 `modelArray` 与 `PrefabDescByModelIndex` | [Models](DSPCore/Authoring/Content/Models/README.md) |
 | 图标加载与绑定 | `mod.Resources.MountResourceAssembly` / `mod.Resources.MountAssetBundle` / `mod.Resources.MountIconDirectory` | 资源 DLL、AB 包和 PNG 目录共用虚拟路径，构建器可直接绑定图标 | [Icons](DSPCore/Authoring/Content/Icons/README.md) |

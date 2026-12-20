@@ -36,7 +36,7 @@ Save imports, legacy migration, late registration, join snapshots and live updat
 
 `OnDraw` runs after the current sphere's `DrawModel`. Use the mesh tools below, filter by `DysonSphere.renderPlace`, and release resources in `OnRemoved` and `OnReset`. Only descriptors with `OpenEditor` add a type name marked ↗ to the selector. Clicking it invokes your own UI callback.
 
-After each `UIDEPowerDesc.UpdateUI`, `FormatPowerValues` can return `MegaStructurePowerValues` for the upper-right power display. `Value1` through `Value4` correspond to demand, swarm, layers and hive losses. `SupplyRatio` replaces the supply percentage. Include units and leave fields null for vanilla text. Generation, charts and row visibility remain unchanged. Set `Label1` on `MegaStructurePowerLabels` with an object initializer. You can also set `Label2` through `Label4`, `CircleLabel` and `ShowLegend4`. Call `RefreshEditor()` after changing titles.
+After each `UIDEPowerDesc.UpdateUI`, `FormatPowerValues` can return `MegaStructurePowerValues` for the upper-right power display. `Value1` through `Value4` correspond to demand, swarm, layers and hive losses. `SupplyRatio` replaces the supply percentage. Include units and leave fields null for vanilla text. Generation, charts and row visibility remain unchanged. `MegaStructurePowerLabels` accepts `Label1`, `Label2`, `Label3`, `Label4`, `CircleLabel` and `ShowLegend4` in that order. Omitted arguments keep the vanilla settings. Call `RefreshEditor()` after changing titles.
 
 ## Generation, launch items and receivers
 

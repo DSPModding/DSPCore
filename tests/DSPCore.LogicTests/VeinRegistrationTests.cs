@@ -36,16 +36,16 @@ internal static partial class Program
             .Configure(proto => { callbacks++; proto.ID = 19; });
         False(a.TryGetVeinId("aluminum", out _), "draft is invisible");
         Equal(15, Veins.GetVeinTypeCount(), "draft does not expand the published bound");
-        Equal(20, builder.Build(), "saved slot is reused without requesting an ID");
+        Equal(20, builder.Register(), "saved slot is reused without requesting an ID");
         Equal(0, callbacks, "configuration waits for projection");
         Equal(21, Veins.GetVeinTypeCount(), "published bound includes saved slots before projection");
         var snapshot = Veins.GetAll().Single().Descriptor;
         builder.Description("updated");
         Equal("Al", Veins.GetAll().Single().Descriptor.Description, "editing the builder leaves published values intact");
-        Equal(20, builder.Build(), "replacement retains published theme ID");
+        Equal(20, builder.Register(), "replacement retains published theme ID");
         Equal("Al", snapshot.Description, "previous snapshot survives replacement");
         False(snapshot.ShowInSandbox, "sandbox visibility is captured");
-        Equal(15, b.CreateVein("aluminum", "Other", 1102, default).Build(), "other owner takes first free slot");
+        Equal(15, b.CreateVein("aluminum", "Other", 1102, default).Register(), "other owner takes first free slot");
         True(a.TryGetVeinId("aluminum", out int original) && original == 20, "other mod cannot displace a returned ID");
         False(Veins.TryGetVeinId("aluminum", out int ambiguous), "no arbitrary winner for a shared short key");
         Equal(0, ambiguous, "ambiguous lookup clears id");
@@ -69,7 +69,7 @@ internal static partial class Program
         Equal(0, VeinRuntime.GetMiningItem(LDB.veins.Select(19)), "detail panels skip sparse vein ID");
         Equal(1101, VeinRuntime.GetMiningItem(proto), "detail panels retain the next occupied slot");
 
-        builder.Configure(vein => { vein.ModelCount = int.MaxValue; vein.MiningItem = 12000; }).Build();
+        builder.Configure(vein => { vein.ModelCount = int.MaxValue; vein.MiningItem = 12000; }).Register();
         VeinRuntime.Apply();
         Equal(2, PlanetModelingManager.veinModelCounts![20], "invalid callback cannot publish an overflowing model span");
         Equal(1101, PlanetModelingManager.veinProducts![20], "invalid callback cannot publish an out-of-range product");

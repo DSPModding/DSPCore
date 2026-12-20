@@ -14,12 +14,12 @@ int veinId = mod.CreateVein("aluminum", "vein.aluminum.name", oreItemId, new Col
     .MiningTime(60)
     .Model(modelIndex: 1, modelCount: 1)
     .ShowInSandbox(true)
-    .Build();
+    .Register();
 
 mod.ModifyPlanetTheme(1, theme => theme.SetVeinDistribution(veinId, spotCount: 2, veinCount: 1f, opacity: 1f));
 ```
 
-- `CreateVein` 只创建草稿。请传非空本地键、名称翻译键、1 到 11999 的物品编号和颜色。本地键不能含冒号。`Build()` 发布配置快照并返回编号，同一模组再次发布同键会替换声明并保留编号。只改草稿不会影响已发布的快照。主题的常规分布和珍奇分布都应使用返回值。
+- `CreateVein` 只创建草稿。请传非空本地键、名称翻译键、1 到 11999 的物品编号和颜色。本地键不能含冒号。`Register()` 发布配置快照并返回编号，同一模组再次发布同键会替换声明并保留编号。只改草稿不会影响已发布的快照。主题的常规分布和珍奇分布都应使用返回值。
 - `Description`、`Icon(path, tag)` 的文本与标签默认留空，支持虚拟图标路径。`MiningTime` 必须为正，默认 60 个游戏刻。`MiningEffect`、`MiningAudio` 默认分别为 1、122。`Model` 的连续模型范围必须在 1 到 2047 内，默认从 1 开始使用一个模型。`MinerModels` 默认使用底座 58 和采集圈 59，`CircleRadius` 默认 1。`ShowInSandbox(false)` 可关闭默认的沙盒空位填充。
 - 同一选项以最后一次设置为准。`Configure(v => ...)` 在每次投射时、原型预加载前运行。若回调抛错、改写编号或写入无效产物、耗时、模型范围，框架记录错误并恢复编号和上述采矿与模型字段。缓存重建会在矿脉与主题修改后刷新物品生产掩码。
 - 矿石模型 1、2 使用打包颜色，晶体模型保留原版类型值。大型采矿机和采集圈使用框架生成的 `_VeinColorTex`。预加载器还会补齐 `PlanetData.birthResourcePoint2..4` 字段。

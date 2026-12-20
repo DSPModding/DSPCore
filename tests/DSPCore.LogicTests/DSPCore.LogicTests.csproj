@@ -59,7 +59,7 @@
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Theme\UiPageLayout.Metrics.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Theme\NavRowHoverTint.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\Translation*.cs" Link="Linked\%(Filename)%(Extension)" />
-    <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\LocalizationTable.Loading.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\ModContextLocalization.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Foundation\ResourceLoading\LocalizationFallbackPolicy.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Foundation\Lifecycle\ModDisplayNameRegistry.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Interface\NewGame\NewGameRuntime.cs" Link="Linked\%(Filename)%(Extension)" />
@@ -106,7 +106,6 @@
     <Compile Include="..\..\DSPCore\Systems\Simulation\SaveBridge\RemapCollections.cs" Link="Linked\RemapCollections.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Saves\Api\Saves.cs" Link="Linked\Saves.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\BuildBar\Api\InventoryDisplay.cs" Link="Linked\%(Filename)%(Extension)" />
-    <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\LocalizationTable.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Content\IconProjection\CargoIconColors.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore.NebulaAdapter\NebulaMultiplayerTransport.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore.NebulaAdapter\DSPCoreNebulaAdapterPlugin.cs" Link="Linked\DSPCoreNebulaAdapterPlugin.cs" />

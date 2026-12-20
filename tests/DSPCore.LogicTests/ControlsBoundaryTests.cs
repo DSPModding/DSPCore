@@ -156,14 +156,16 @@ internal static partial class Program
     {
         var combo = UiComboBox.CreateComboBox(0f, 0f, new RectTransform());
         combo.SetItems("a", "b", "c");
+        Equal("c", combo.Items[2], "dropdown exposes labels in display order");
         combo.SetIndex(2);
         UIComboBox raw = ReadRawCombo(combo);
         Equal(2, raw.itemIndex, "combo index set before shrink");
         combo.SetItems("x");
+        Equal("x", combo.Items[0], "items follows the replacement list");
         Equal(0, raw.itemIndex, "shrink clamps combo index to the last item");
         Equal(1, raw.DropDownCount, "combo dropdown count follows item count");
         combo.SetItems(null!);
-        Equal(0, raw.Items.Count, "null item array clears combo items");
+        Equal(0, combo.Items.Count, "null item array clears combo items");
         Equal(0, raw.itemIndex, "empty combo resets index to zero");
         combo.SetConfigEntry(null!);
 

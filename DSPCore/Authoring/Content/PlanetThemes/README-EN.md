@@ -23,7 +23,7 @@ mod.ModifyPlanetTheme(1, theme =>
 
 `SetRareVein` retains its original parameter names. The game uses `spawnChance` for the starting star system and `minSpots` for other systems. `maxSpots` gives the chance of adding another vein group, up to 12 groups. `countMultiplier` affects both vein count and richness. Use values between 0 and 1 for all four parameters.
 
-Use the ID returned by `mod.CreateVein(...).Build()` for custom veins. Repeated `SetRareVein` calls keep the first position and use the latest four values. `RemoveRareVein` removes all occurrences. When modifiers write duplicate IDs directly, final projection keeps the first tuple and zero-fills missing values.
+Use the ID returned by `mod.CreateVein(...).Register()` for custom veins. Repeated `SetRareVein` calls keep the first position and use the latest four values. `RemoveRareVein` removes all occurrences. When modifiers write duplicate IDs directly, final projection keeps the first tuple and zero-fills missing values.
 
 ## Planet Birth Resource Point Accessors
 

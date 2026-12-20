@@ -1,5 +1,7 @@
 # UI 通用框架
 
+绑定 `OptionEntry<T>` 时，`CheckBoxNode`、`LabeledSliderNode` 和 `LabeledComboBoxNode` 的最后四个可选参数依次为 `onChanged`、`tipTitle`、`tipContent`、`onTipBuilt`。用 `UiComboBox.Items` 或 `UiCornerComboBox.Items` 读取当前显示的条目。
+
 UI 功能块提供 DSPCore 级别的通用 Unity UI 架子：窗口生命周期、标签页窗口、基础控件、声明式网格布局、主题卡片和少量描述对象。
 
 它不提供具体业务页面。模组自己的页面、导航、解锁条件、存档状态和业务按钮仍由模组或对应功能块负责。

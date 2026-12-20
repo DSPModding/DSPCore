@@ -103,9 +103,9 @@ internal static partial class Program
     private static void LocalizationTables()
     {
         var labels = new Dictionary<string, string> { ["zhCN"] = "机器", ["1031"] = "Maschine", ["frFR"] = " ", ["invalid"] = "?" };
-        Equal(2, LocalizationTable.Register("machine", labels, "mod"), "valid languages");
-        Equal(0, LocalizationTable.Register(" ", labels, "mod"), "blank key");
-        Equal(1, LocalizationTable.RegisterAll(new Dictionary<string, Dictionary<string, string>>
+        Equal(2, TranslationTableLoader.Register("machine", labels, "mod"), "valid languages");
+        Equal(0, TranslationTableLoader.Register(" ", labels, "mod"), "blank key");
+        Equal(1, TranslationTableLoader.RegisterAll(new Dictionary<string, Dictionary<string, string>>
         {
             ["second"] = labels, ["empty"] = new(), ["unknown"] = new() { ["xx"] = "?" }
         }, "mod"), "count keys with at least one translation");
@@ -123,9 +123,9 @@ internal static partial class Program
             foreach (var code in codes.Split(' ')) Equal(id, LocalizationLanguages.ResolveId(" " + code.ToUpperInvariant() + " "), code);
 
         var texts = new Dictionary<string, string> { ["a"] = "А", ["b"] = "Б", [" "] = "?", ["blank"] = "\t" };
-        Equal(0, LocalizationTable.RegisterLanguage("r-uRU", texts, "mod"), "invalid separator");
-        Equal(0, LocalizationTable.RegisterLanguage("xx", texts, "mod"), "unknown language");
-        Equal(2, LocalizationTable.RegisterLanguage("ru-RU", texts, "mod"), "valid single-language entries");
+        Equal(0, TranslationTableLoader.RegisterLanguage("r-uRU", texts, "mod"), "invalid separator");
+        Equal(0, TranslationTableLoader.RegisterLanguage("xx", texts, "mod"), "unknown language");
+        Equal(2, TranslationTableLoader.RegisterLanguage("ru-RU", texts, "mod"), "valid single-language entries");
         Equal("А", ModResources.Translate("a", "1049"), "Russian numeric lookup");
         var pack = ModResources.Pack("pack", "", typeof(Program).Assembly);
         Equal(2, pack.Text("zh_CN", texts), "scoped registration");
@@ -141,9 +141,9 @@ internal static partial class Program
         LocalizationRuntime.ApplyLanguage(0);
         Equal("Игрок", Localization.strings[0][Localization.namesIndexer["a"]], "Russian override injected");
 
-        LocalizationTable.Register("bilingual-lcid", new Dictionary<string, string> { ["2052"] = "中", ["1033"] = "En" }, "diag-mod");
-        LocalizationTable.Register("bilingual-alias", new Dictionary<string, string> { ["zh_CN"] = "中", ["en-US"] = "En" }, "diag-mod");
-        LocalizationTable.Register("only-zh", new Dictionary<string, string> { ["zhCN"] = "仅中" }, "diag-mod");
+        TranslationTableLoader.Register("bilingual-lcid", new Dictionary<string, string> { ["2052"] = "中", ["1033"] = "En" }, "diag-mod");
+        TranslationTableLoader.Register("bilingual-alias", new Dictionary<string, string> { ["zh_CN"] = "中", ["en-US"] = "En" }, "diag-mod");
+        TranslationTableLoader.Register("only-zh", new Dictionary<string, string> { ["zhCN"] = "仅中" }, "diag-mod");
         var incompleteSubjects = new List<string>();
         foreach (var issue in DspCore.Diagnostics.RunBuiltInChecks())
             if (issue.Code == "localization.language.incomplete" && issue.OwnerModGuid == "diag-mod")

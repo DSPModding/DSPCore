@@ -1,5 +1,7 @@
 # Resources
 
+Pass `ModLocalization.OfficialLanguages` as `requiredLanguages` to check translations against all official game locales.
+
 Use `mod.Resources.Text(language, translations)` or `pack.Text(language, translations)` for one file per language. Both skip blank keys, blank translations and unknown language codes and return the number of registered entries.
 
 For translations grouped by key, use `mod.Resources.RegisterTranslations(key, translations)` for one key or `mod.Resources.RegisterTranslations(table)` for the whole table. `mod.Resources.RegisterTranslations(table)` counts keys with at least one valid translation. The mod reads its own files as shown in the [JSON example](Examples/JsonLocalization.md).

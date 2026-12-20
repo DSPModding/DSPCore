@@ -47,6 +47,27 @@ function Check-Type($type) {
 }
 try {
     foreach ($type in $module.Types) { if ($type.IsPublic) { Check-Type $type } }
+    $nodes = @($module.GetType('DSPCore.GridDsl').Methods | Where-Object {
+        $_.Name -in 'CheckBoxNode','LabeledSliderNode','LabeledComboBoxNode' -and $_.IsPublic -and
+        ($_.Parameters | Where-Object { $_.ParameterType.Name -eq 'OptionEntry`1' })
+    })
+    if ($nodes.Count -ne 4) { $errors.Add('Expected four option-bound grid overloads') }
+    foreach ($node in $nodes) {
+        $tail = @($node.Parameters)[-4..-1]
+        if (($tail.Name -join ',') -cne 'onChanged,tipTitle,tipContent,onTipBuilt' -or
+            ($tail | Where-Object { !$_.IsOptional -or $null -ne $_.Constant })) { $errors.Add("Grid parameters: $node") }
+    }
+    $labels = $module.GetType('DSPCore.MegaStructurePowerLabels').Methods | Where-Object { $_.IsConstructor -and $_.IsPublic }
+    if (($labels.Parameters.Name -join ',') -cne 'Label1,Label2,Label3,Label4,CircleLabel,ShowLegend4' -or
+        ($labels.Parameters | Where-Object { !$_.IsOptional -or $null -ne $_.Constant })) { $errors.Add('Power label order or defaults') }
+    $ctor = @($module.GetType('DSPCore.OptionDescriptor').Methods | Where-Object { $_.IsConstructor -and $_.Parameters.Count -eq 11 })
+    if ($ctor.Count -ne 1 -or !$ctor[0].IsAssembly) { $errors.Add('Expected an internal option descriptor constructor') }
+    if ($module.GetType('DSPCore.LocalizationTable')) { $errors.Add('Retired LocalizationTable type') }
+    foreach ($pair in 'TechProtoAuthoringExtensions SetAddItems GrantItems','VeinBuilder Build Register') {
+        $class,$retired,$replacement = $pair.Split(' ')
+        $methods = $module.GetType("DSPCore.$class").Methods | Where-Object IsPublic
+        if ($retired -in $methods.Name -or $replacement -notin $methods.Name) { $errors.Add("Expected $class.$replacement only") }
+    }
     $xml = [xml](Get-Content -Raw -Encoding UTF8 "$bin/DSPCore.xml")
     if ($xml.doc.assembly.name -ne 'DSPCore' -or !$xml.doc.members.member) { throw 'Missing DSPCore documentation' }
     foreach ($member in $xml.doc.members.member) {

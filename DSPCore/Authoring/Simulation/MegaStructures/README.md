@@ -36,7 +36,7 @@ var hub = mod.CreateMegaStructure("hub", "hub.name")
 
 `OnDraw` 在当前球体的 `DrawModel` 后调用，可配合下文网格工具。按 `DysonSphere.renderPlace` 筛选渲染场景，在 `OnRemoved` 和 `OnReset` 释放资源。只有配置 `OpenEditor` 才在选择器显示带 ↗ 的类型名，点击后由作者打开界面。
 
-右上角功率栏每次执行 `UIDEPowerDesc.UpdateUI` 后，`FormatPowerValues` 可返回 `MegaStructurePowerValues`，`Value1` 至 `Value4` 对应需求、帆群、球壳、黑雾扣减，`SupplyRatio` 对应供电比例。传入含单位的显示文本，空引用保留原值。它只改文字，原版计算、图形和行可见性不变。`FormatPowerLabels` 的 `Label1` 用对象初始化器设置，也可设置 `Label2` 至 `Label4`、`CircleLabel` 和 `ShowLegend4`。标题变化后调用 `RefreshEditor()`。
+右上角功率栏每次执行 `UIDEPowerDesc.UpdateUI` 后，`FormatPowerValues` 可返回 `MegaStructurePowerValues`，`Value1` 至 `Value4` 对应需求、帆群、球壳、黑雾扣减，`SupplyRatio` 对应供电比例。传入含单位的显示文本，空引用保留原值。它只改文字，原版计算、图形和行可见性不变。`MegaStructurePowerLabels` 的参数顺序为 `Label1`、`Label2`、`Label3`、`Label4`、`CircleLabel`、`ShowLegend4`。省略的参数沿用原版设置。标题变化后调用 `RefreshEditor()`。
 
 ## 能量、发射物与接收器
 

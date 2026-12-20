@@ -8,17 +8,69 @@ using System.Text;
 
 namespace DSPCore;
 
-public static partial class LocalizationTable
+internal static class TranslationTableLoader
 {
     private const string DefaultTableSource = "table";
     private static readonly object LoadSync = new object();
     private static readonly HashSet<string> LoadedSources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// 戴森球计划官方支持的全部 8 种标准语言代码（与游戏根目录 Locale/Header.txt 一致）。
-    /// All 8 official Dyson Sphere Program language codes matching Locale/Header.txt.
-    /// </summary>
-    public static IReadOnlyList<string> OfficialLanguages => LocalizationLanguages.OfficialCodes;
+    internal static int Register(string key, IReadOnlyDictionary<string, string> translations, string ownerModGuid)
+    {
+        if (string.IsNullOrWhiteSpace(key) || translations == null)
+        {
+            return 0;
+        }
+
+        int registered = 0;
+        foreach (KeyValuePair<string, string> pair in translations)
+        {
+            if (string.IsNullOrWhiteSpace(pair.Value) || LocalizationLanguages.ResolveId(pair.Key) <= 0)
+            {
+                continue;
+            }
+
+            DspCore.Resources.RegisterLocalization(new LocalizationEntry(key, pair.Key, pair.Value, ownerModGuid));
+            registered++;
+        }
+
+        return registered;
+    }
+
+    internal static int RegisterLanguage(string language, IReadOnlyDictionary<string, string> translations, string ownerModGuid)
+    {
+        if (translations == null || LocalizationLanguages.ResolveId(language) <= 0) return 0;
+
+        int registered = 0;
+        foreach (var pair in translations)
+        {
+            if (string.IsNullOrWhiteSpace(pair.Key) || string.IsNullOrWhiteSpace(pair.Value)) continue;
+            DspCore.Resources.RegisterLocalization(new LocalizationEntry(pair.Key, language, pair.Value, ownerModGuid));
+            registered++;
+        }
+
+        return registered;
+    }
+
+    internal static int RegisterAll<TTranslations>(
+        IEnumerable<KeyValuePair<string, TTranslations>> table,
+        string ownerModGuid) where TTranslations : IReadOnlyDictionary<string, string>
+    {
+        if (table == null)
+        {
+            return 0;
+        }
+
+        int registered = 0;
+        foreach (var entry in table)
+        {
+            if (Register(entry.Key, entry.Value, ownerModGuid) > 0)
+            {
+                registered++;
+            }
+        }
+
+        return registered;
+    }
 
     /// <summary>
     /// 从程序集嵌入资源读取两层级翻译表并登记，返回统计与问题明细；重复加载同一资源会直接跳过。

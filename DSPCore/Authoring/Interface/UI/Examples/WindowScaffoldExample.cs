@@ -55,8 +55,8 @@ public sealed class WindowScaffoldExample
                     GridDsl.Header("Example", "DSPCore UI scaffold").At(0, 0),
                     GridDsl.ContentCard(rows: [GridDsl.Px(40f), GridDsl.Fr(1f)], children:
                     [
-                        GridDsl.CheckBoxNode(config, "Enable").At(0, 0).Name("enable")
-                            .OnBuilt(box => box.OnChecked += value => Debug.Log(value)),
+                        GridDsl.CheckBoxNode(config, "Enable", onChanged: value => Debug.Log(value),
+                            tipTitle: "Enable", tipContent: "Enable this feature.").At(0, 0).Name("enable"),
                         GridDsl.FormCard("Initial settings", statusRows).At(1, 0).Margin(4f)
                     ]).At(1, 0).Padding(12f),
                     GridDsl.StatusFooter("Concrete behavior remains in the owning mod.", "Close", Close).At(2, 0)

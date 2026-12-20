@@ -68,7 +68,7 @@ public sealed partial class ModResourcePack
     /// Registers a dictionary for one language under this pack and returns the entry count.
     /// </summary>
     public int Text(string language, IReadOnlyDictionary<string, string> translations) =>
-        LocalizationTable.RegisterLanguage(language, translations, OwnerModGuid);
+        TranslationTableLoader.RegisterLanguage(language, translations, OwnerModGuid);
 
     /// <summary>
     /// 立即查询已注册的本地化文本。
@@ -371,12 +371,12 @@ public sealed partial class ModResourcePack
 
     /// <summary>登记一个词条的多种译文并返回有效译文数。Registers translations for one key and returns the valid translation count.</summary>
     public int RegisterTranslations(string key, IReadOnlyDictionary<string, string> translations) =>
-        LocalizationTable.Register(key, translations, OwnerModGuid);
+        TranslationTableLoader.Register(key, translations, OwnerModGuid);
 
     /// <summary>登记多语词表并返回至少有一种有效译文的词条数。Registers a table and counts keys with at least one valid translation.</summary>
     public int RegisterTranslations<TTranslations>(IEnumerable<KeyValuePair<string, TTranslations>> table)
         where TTranslations : IReadOnlyDictionary<string, string> =>
-        LocalizationTable.RegisterAll(table, OwnerModGuid);
+        TranslationTableLoader.RegisterAll(table, OwnerModGuid);
 
     /// <summary>按本模组的资源关键字解析路径。Resolves a path by this mod's resource keyword.</summary>
     public bool TryResolvePath(string keyword, string relativePath, out string path) =>

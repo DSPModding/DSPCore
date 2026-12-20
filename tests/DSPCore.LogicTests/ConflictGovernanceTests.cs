@@ -113,7 +113,7 @@ internal static partial class Program
             first.Warn("test.owner", "first");
             second.Warn("test.owner", "second");
             SequenceEqual(order, Diagnostics.GetIssues().Where(i => i.Code == "test.owner").Select(i => i.OwnerModGuid), "each report keeps its bound owner");
-            int allocated = first.CreateVein("ore", "Ore", 1001, default).Build();
+            int allocated = first.CreateVein("ore", "Ore", 1001, default).Register();
             True(first.TryGetVeinId("ore", out int id) && id == allocated, "local lookup inherits owner");
             False(second.TryGetVeinId("ore", out _), "second mod cannot resolve the first mod's local key");
             first.SetVeinColor(EVeinType.Copper, default);

@@ -1,5 +1,6 @@
 #nullable disable
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using BepInEx.Configuration;
 using UnityEngine;
@@ -89,6 +90,9 @@ public class UiComboBox : MonoBehaviour {
         if (txtComp) txtComp.fontSize = size;
         UpdateComboBoxPosition();
     }
+
+    /// <summary>获取当前下拉框中已翻译的条目。Gets the translated items currently shown in the dropdown.</summary>
+    public IReadOnlyList<string> Items => _comboBox.Items;
 
     /// <summary>翻译并替换条目，静默收回越界下标。Translates and replaces items and silently clamps the selection.</summary>
     public void SetItems(params string[] items) {

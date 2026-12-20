@@ -42,9 +42,8 @@ public static partial class GridDsl
     /// Checkbox node two-way bound to a reactive DSPCore boolean option entry with automatic cleanup on window free.
     /// </summary>
     public static LayoutLeaf<UiCheckBox> CheckBoxNode(OptionEntry<bool> option, string label,
-        int fontSize = UiPageLayout.BodyFontSize,
-        string tipTitle = null, string tipContent = null,
-        Action<UIButton> onTipBuilt = null, Action<bool> onChanged = null) {
+        int fontSize = UiPageLayout.BodyFontSize, Action<bool> onChanged = null,
+        string tipTitle = null, string tipContent = null, Action<UIButton> onTipBuilt = null) {
         return new("checkbox-node", (wnd, root, objectName) => {
             float cy = root.sizeDelta.y / 2f;
             var cb = wnd.AddCheckBox(0f, cy, root, option, label, fontSize, onChanged);
@@ -94,9 +93,8 @@ public static partial class GridDsl
     /// Labeled slider node two-way bound to a reactive DSPCore option entry.
     /// </summary>
     public static LayoutLeaf<UiSlider> LabeledSliderNode<T>(string label, OptionEntry<T> option, UiWindow.ValueMapper<T> mapper,
-        string format = "G", int fontSize = UiPageLayout.BodyFontSize,
-        string tipTitle = null, string tipContent = null,
-        Action<UIButton> onTipBuilt = null, Action<T> onChanged = null) {
+        string format = "G", int fontSize = UiPageLayout.BodyFontSize, Action<T> onChanged = null,
+        string tipTitle = null, string tipContent = null, Action<UIButton> onTipBuilt = null) {
         return new("labeled-slider-node", (wnd, root, objectName) => {
             float cellW = SafeExtent(root.sizeDelta.x);
             float cellH = root.sizeDelta.y;

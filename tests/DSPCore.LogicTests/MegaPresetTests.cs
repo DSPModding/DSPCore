@@ -26,7 +26,7 @@ internal static partial class Program
             .OnAssigned(sphere => assignedNodes = sphere.totalNodeCount)
             .OnDraw(_ => draws++).OpenEditor(_ => opens++)
             .FormatPowerValues(sphere => new MegaStructurePowerValues(Value1: sphere.totalNodeCount.ToString()))
-            .FormatPowerLabels(_ => new MegaStructurePowerLabels(Label2: "Swarm") { Label1 = "Nodes" })
+            .FormatPowerLabels(_ => new MegaStructurePowerLabels("Nodes", "Swarm", "Shell", "Output", "Total", false))
             .Rockets(8101).Sails(8201).Register();
         Equal(0, builds, "late registration restores a key without constructing");
         Equal("preset.a:ring", MegaStructures.GetAssigned(1).Key, "late type restored");
@@ -47,7 +47,7 @@ internal static partial class Program
         Equal(8201, MegaStructures.ResolveEjectorAmmo(sphere, 101, 75, 1501), "preset sail route");
         var type = MegaStructures.GetAssigned(0);
         True(type.FormatPowerValues!(sphere) is { Value1: "3", Value2: null }, "custom value and vanilla fallback");
-        True(type.FormatPowerLabels!(sphere) is { Label1: "Nodes", Label2: "Swarm" }, "old and new labels coexist");
+        True(type.FormatPowerLabels!(sphere) is { Label1: "Nodes", Label2: "Swarm", Label3: "Shell", Label4: "Output", CircleLabel: "Total", ShowLegend4: false }, "power labels follow display order");
         var save = new MegaStructureSync();
         var bytes = Multiplayer.Write(save.Export);
         save.IntoOtherSave();

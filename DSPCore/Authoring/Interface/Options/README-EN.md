@@ -1,5 +1,7 @@
 # Options
 
+`page.ShowInSettings()` returns a view. Options bound directly on that view or through its sections appear in Mod Settings. The original page stays unchanged. Call `entry.HideFromSettings()` to hide a single entry.
+
 The Options module lets mods declare strongly-typed options on `ModContext`; DSPCore binds them to BepInEx `ConfigFile` and renders a DSPCore tab inside the vanilla option window. Author entry points live on `mod.OptionsPage(...)`, `mod.OptionsSection(...)`, and the symmetric `Bind*` methods on pages and sections; every binding returns a fluent `OptionEntry<T>`. The public static `Options` class keeps only `OpenWindow()` plus global snapshot import/export tools.
 
 ## Live integers and enums
@@ -23,7 +25,7 @@ var mode = section.BindEnum("Mode", DisplayMode.Normal, "Layout mode.").DisplayN
 - Options are isolated by owning mod GUID: different mods can reuse the same config section, key, and page ID without overwriting values, page descriptors, change listeners, or metadata.
 - `mod.OptionsSection(...)` binds the section to the plugin's own `.cfg` file when a BepInEx `ConfigFile` is available.
 - `OptionPage` and `OptionSection` expose symmetric `Bind*` methods; all return `OptionEntry<T>` for fluent display-name, tooltip, condition, order, reset, and settings-page visibility configuration, and convert implicitly for direct conditions and expressions.
-- **Opt-in settings visibility by default**: `OptionDescriptor.ShowInSettings` and `OptionUi.ShowInSettings` default to `false`. An option only appears in the vanilla Mod Settings tab when explicitly opted in via `section.ShowInSettings()`, `entry.ShowInSettings(...)`, or `new OptionUi { ShowInSettings = true }`; opted-out options still enjoy typed `.cfg` persistence, import/export, `Changed` notifications, and custom-window binding.
+- **Opt-in settings visibility by default**: `OptionDescriptor.ShowInSettings` and `OptionUi.ShowInSettings` default to `false`. An option only appears in the vanilla Mod Settings tab when explicitly opted in via `page.ShowInSettings()`, `section.ShowInSettings()`, `entry.ShowInSettings(...)`, or `new OptionUi { ShowInSettings = true }`; opted-out options still enjoy typed `.cfg` persistence, import/export, `Changed` notifications, and custom-window binding.
 - Backing BepInEx entries use native typed `ConfigEntryBase` (`bool`/`int`/`float`/`double`/`string`), and `BindExisting(ConfigEntry<T>, ...)` hosts existing strongly-typed public config entries directly.
 - When settings need to be copied, stored, or passed across systems, export a structured snapshot or text snapshot and import it back into currently registered and bound options.
 

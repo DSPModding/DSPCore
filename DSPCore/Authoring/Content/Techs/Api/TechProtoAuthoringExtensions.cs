@@ -147,7 +147,7 @@ public static class TechProtoAuthoringExtensions
     /// <param name="itemIds">物品 ID。Item ids.</param>
     /// <param name="counts">物品数量。Item counts.</param>
     /// <returns>同一个科技原型，便于继续链式调用。The same tech proto for chaining.</returns>
-    public static TechProto SetAddItems(this TechProto tech, int[] itemIds, int[] counts)
+    public static TechProto GrantItems(this TechProto tech, int[] itemIds, int[] counts)
     {
         if (tech == null)
         {
@@ -158,19 +158,6 @@ public static class TechProtoAuthoringExtensions
         tech.AddItems = CopyOrEmpty(itemIds);
         tech.AddItemCounts = CopyOrEmpty(counts);
         return tech;
-    }
-
-    /// <summary>
-    /// 设置科技完成后发放的物品奖励。
-    /// Sets item awards granted when the tech completes.
-    /// </summary>
-    /// <param name="tech">科技原型。Tech proto.</param>
-    /// <param name="itemIds">物品 ID。Item ids.</param>
-    /// <param name="counts">物品数量。Item counts.</param>
-    /// <returns>同一个科技原型，便于继续链式调用。The same tech proto for chaining.</returns>
-    public static TechProto GrantItems(this TechProto tech, int[] itemIds, int[] counts)
-    {
-        return tech.SetAddItems(itemIds, counts);
     }
 
     /// <summary>

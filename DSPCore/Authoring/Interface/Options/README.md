@@ -1,5 +1,7 @@
 # 配置项
 
+`page.ShowInSettings()` 返回一个新视图。通过这个视图直接绑定的选项及其分区中的选项都会显示在模组设置中，原页面保持不变。单项可用 `entry.HideFromSettings()` 隐藏。
+
 Options 模块让模组在 `ModContext` 上声明强类型配置项，由 DSPCore 统一绑定到 BepInEx `ConfigFile`，并提供原版设置窗口内的 DSPCore 分页。作者入口集中在 `mod.OptionsPage(...)`、`mod.OptionsSection(...)` 以及页面/分区上的 `Bind*` 方法；全部返回可链式配置的 `OptionEntry<T>`。公开静态 `Options` 只保留 `OpenWindow()` 和全局快照导入导出工具。
 
 ## 整数与枚举直绑
@@ -23,7 +25,7 @@ var mode = section.BindEnum("Mode", DisplayMode.Normal, "Layout mode.").DisplayN
 - 配置项按所属模组 GUID 隔离：不同模组可以复用相同的配置分区、配置键和页面 ID，值、页面描述、变更监听与元数据互不覆盖。
 - `mod.OptionsSection(...)` 在插件提供 BepInEx `ConfigFile` 时自动将该分区绑定到模组独立 `.cfg` 文件。
 - `OptionPage` 与 `OptionSection` 提供完全对称的 `Bind*` 方法；全部返回 `OptionEntry<T>`，可直接流式配置显示名、提示、条件、排序、重置与设置页可见性，并通过隐式转换直接参与条件判断。
-- **默认不侵入原版设置页**：`OptionDescriptor.ShowInSettings` / `OptionUi.ShowInSettings` 默认为 `false`。只有显式调用 `section.ShowInSettings()`、句柄 `.ShowInSettings(...)`，或传入 `new OptionUi { ShowInSettings = true }`，该项才会出现在原版「模组设置」分页中；未开启的配置项仍享受强类型 `.cfg` 持久化、导入导出、`Changed` 通知和自定义面板绑定。
+- **默认不侵入原版设置页**：`OptionDescriptor.ShowInSettings` / `OptionUi.ShowInSettings` 默认为 `false`。只有显式调用 `page.ShowInSettings()`、`section.ShowInSettings()`、句柄 `.ShowInSettings(...)`，或传入 `new OptionUi { ShowInSettings = true }`，该项才会出现在原版「模组设置」分页中；未开启的配置项仍享受强类型 `.cfg` 持久化、导入导出、`Changed` 通知和自定义面板绑定。
 - 底层按真实强类型（`bool`/`int`/`float`/`double`/`string`）绑定 BepInEx `ConfigEntryBase`，并可通过 `BindExisting(ConfigEntry<T>, ...)` 直接托管模组已有的公开强类型配置项。
 - 需要复制、保存或跨系统传递设置时，可导出结构化快照或文本快照，再导回当前已注册且已绑定的配置项。
 

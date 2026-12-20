@@ -20,6 +20,14 @@ internal static partial class Program
         ContentPresentationRuntime.ApplyUnlockEffect(new GameHistoryData(), 771, 2, 3);
         Equal(6, total, "effect applied");
         owner.SetTechUnlockEffectText(771, (_, value) => $"Slots +{value}");
+        int[] gifts = [1101], quantities = [2];
+        var reward = new TechProto();
+        True(ReferenceEquals(reward, reward.GrantItems(gifts, quantities)), "grant returns the same tech");
+        gifts[0] = 1102;
+        quantities[0] = 3;
+        Reject<ArgumentException>(() => reward.GrantItems(gifts, []));
+        Equal(1101, reward.AddItems[0], "failed replacement and source edits preserve item");
+        Equal(2, reward.AddItemCounts[0], "grant snapshots quantities");
         var tech = new TechProto { UnlockFunctions = [1, 771], UnlockValues = [1, 2] };
         Equal("original\r\nSlots +2", ContentPresentationRuntime.AppendUnlockEffectText(tech, "original"), "preserve vanilla text");
         var item = new ItemProto { ID = 42, DescFields = [1, 80] };

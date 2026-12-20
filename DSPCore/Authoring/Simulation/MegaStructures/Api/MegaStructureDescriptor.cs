@@ -14,15 +14,12 @@ public sealed record MegaStructureReceiverProduct(int ItemId, long ProductHeat, 
 
 /// <summary>戴森球编辑器功率栏标题可留空以保留原文。Leave power panel labels null to keep the vanilla text.</summary>
 public readonly record struct MegaStructurePowerLabels(
+    string? Label1 = null,
     string? Label2 = null,
     string? Label3 = null,
     string? Label4 = null,
     string? CircleLabel = null,
-    bool? ShowLegend4 = null)
-{
-    /// <summary>第一行标题，空值保留原文。First row title, or null to retain the original.</summary>
-    public string? Label1 { get; init; }
-}
+    bool? ShowLegend4 = null);
 
 /// <summary>功率栏四行数值和供电比例的显示文本，空值保留原版结果。Display text for four power rows and the supply ratio, with null preserving each vanilla value.</summary>
 public readonly record struct MegaStructurePowerValues(

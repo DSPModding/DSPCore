@@ -2,7 +2,7 @@ using System;
 
 namespace DSPCore;
 
-/// <summary>配置一条矿脉声明，直到调用 Build 才会登记。Configures a vein declaration for registration on Build.</summary>
+/// <summary>配置一条矿脉声明，直到调用 Register 才会登记。Configures a vein declaration for registration on Register.</summary>
 public sealed class VeinBuilder
 {
     private readonly VeinDescriptor draft;
@@ -92,5 +92,5 @@ public sealed class VeinBuilder
     }
 
     /// <summary>登记当前配置并返回稳定编号，同键再次登记会沿用编号。Registers a snapshot and returns the stable ID, reusing it on replacement.</summary>
-    public int Build() => DspCore.Veins.Register(draft.Snapshot());
+    public int Register() => DspCore.Veins.Register(draft.Snapshot());
 }

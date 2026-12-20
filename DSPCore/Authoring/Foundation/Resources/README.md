@@ -1,5 +1,7 @@
 # 资源与本地化
 
+将只读列表 `ModLocalization.OfficialLanguages` 传给 `requiredLanguages`，可检查翻译是否覆盖游戏的全部官方语言。
+
 每种语言单独存文件时，用 `mod.Resources.Text(language, translations)` 或 `pack.Text(language, translations)` 登记整份词典。两者都跳过空白键、空白译文和未知语言码，返回实际登记的条目数。
 
 多种语言按词条放在一起时，用 `mod.Resources.RegisterTranslations(key, translations)` 登记一个词条的多种译文，或用 `mod.Resources.RegisterTranslations(table)` 导入整张表。`mod.Resources.RegisterTranslations(table)` 返回至少有一种有效译文的词条数。模组自行读取文件，见 [JSON 示例](Examples/JsonLocalization.md)。

@@ -12,6 +12,7 @@ internal static class ResearchHubExample
             .Icon(6006)
             .AllowPowerMode(false)
             .AddReceiverProduct(6006, 1200000000L, allowAutoPile: true)
+            .FormatPowerLabels(_ => new MegaStructurePowerLabels(Label1: "hub.research".Translate()))
             .FormatOverview(sphere => sphere.starData.displayName)
             .Register();
     }

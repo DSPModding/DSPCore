@@ -1,5 +1,7 @@
 # UI Common Framework
 
+For `OptionEntry<T>` bindings, `CheckBoxNode`, `LabeledSliderNode` and `LabeledComboBoxNode` end with `onChanged`, `tipTitle`, `tipContent`, `onTipBuilt`, all optional. Read the current labels through `UiComboBox.Items` or `UiCornerComboBox.Items`.
+
 The UI block provides common Unity UI scaffolding for DSPCore: window lifecycle helpers, tabbed windows, base controls, declarative grid layout, themed cards, and small descriptor objects.
 
 It does not provide concrete business pages. A mod's own pages, navigation, unlock rules, save state, and business buttons remain owned by that mod or by the relevant authoring capability.

@@ -14,7 +14,8 @@ internal static class OptionRegistrationExample
 
     public static void Register(ModContext mod)
     {
-        var settings = mod.OptionsSection("Example").ShowInSettings();
+        var page = mod.OptionsPage("Example").ShowInSettings();
+        var settings = page.Section("Example");
 
         // Every Bind* method registers the descriptor and returns a fluent handle.
         // The handle converts implicitly to the current typed value.

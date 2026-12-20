@@ -10,6 +10,10 @@ internal static partial class Program
 {
     private static void TranslationTableTests()
     {
+        var codes = ModLocalization.OfficialLanguages;
+        Equal(8, codes.Distinct().Count(), "official languages are unique");
+        True(codes.Contains("zh-CN") && codes.Contains("en-US"), "official locale codes");
+        Reject<NotSupportedException>(() => ((IList<string>)codes)[0] = "invalid");
         ParserTests();
         TableLoadTests();
         FallbackAndFormatTests();
@@ -59,7 +63,7 @@ internal static partial class Program
             ["tt.blank-zh"] = new() { ["enUS"] = "Fallback text", ["zhCN"] = "   " }
         };
 
-        var report = LocalizationTable.LoadTable(table, fallback: "enUS", requiredLanguages: new[] { "enUS", "zhCN", "frFR", "1049" },
+        var report = TranslationTableLoader.LoadTable(table, fallback: "enUS", requiredLanguages: new[] { "enUS", "zhCN", "frFR", "1049" },
             ownerModGuid: "tt-mod-a");
         True(report.Succeeded, "table load succeeds without errors");
         False(report.AlreadyLoaded, "first table load is not deduplicated");
@@ -91,7 +95,7 @@ internal static partial class Program
 
     private static void FallbackAndFormatTests()
     {
-        var report = LocalizationTable.LoadTable(new Dictionary<string, Dictionary<string, string>>
+        var report = TranslationTableLoader.LoadTable(new Dictionary<string, Dictionary<string, string>>
         {
             ["tt.mismatch"] = new() { ["enUS"] = "{0} and {1}", ["zhCN"] = "{0}" },
             ["tt.malformed"] = new() { ["enUS"] = "{0", ["zhCN"] = "{0}" },
@@ -149,19 +153,19 @@ internal static partial class Program
     private static void InvalidFallbackTests()
     {
         var table = new Dictionary<string, Dictionary<string, string>> { ["tt.fb"] = new() { ["enUS"] = "Text" } };
-        var invalid = LocalizationTable.LoadTable(table, fallback: "xx", ownerModGuid: "tt-mod-d");
+        var invalid = TranslationTableLoader.LoadTable(table, fallback: "xx", ownerModGuid: "tt-mod-d");
         False(invalid.Succeeded, "invalid fallback fails");
         True(invalid.Issues.Any(issue => issue.Kind == TranslationIssueKind.InvalidFallback && issue.Severity == TranslationIssueSeverity.Error),
             "invalid fallback error issue");
         Equal(0, invalid.RegisteredTextCount, "invalid fallback registers nothing");
         False(ModResources.TryTranslate("tt.fb", out _, "enUS"), "invalid fallback never registers");
 
-        var valid = LocalizationTable.LoadTable(table, fallback: "enUS", ownerModGuid: "tt-mod-d");
+        var valid = TranslationTableLoader.LoadTable(table, fallback: "enUS", ownerModGuid: "tt-mod-d");
         False(valid.AlreadyLoaded, "failed load is not cached for deduplication");
         True(valid.Succeeded, "same table loads with a valid fallback");
         Equal(1, valid.RegisteredTextCount, "valid fallback registers the text");
 
-        var missingFallback = LocalizationTable.LoadTable(new Dictionary<string, Dictionary<string, string>>
+        var missingFallback = TranslationTableLoader.LoadTable(new Dictionary<string, Dictionary<string, string>>
         {
             ["tt.only-zh"] = new() { ["zhCN"] = "仅中文" },
             ["tt.blank-fallback"] = new() { ["enUS"] = " ", ["zhCN"] = "中文" }
@@ -178,7 +182,7 @@ internal static partial class Program
         Equal("中文", ModResources.Translate("tt.blank-fallback", "zhCN"), "other language kept when fallback is blank");
 
         // 日语单语模组：测试玩家自定义回退顺序（mod / 语言顺序 / key 提前截断）与参数化 Translate(args)。
-        var jpOnly = LocalizationTable.LoadTable(new Dictionary<string, Dictionary<string, string>>
+        var jpOnly = TranslationTableLoader.LoadTable(new Dictionary<string, Dictionary<string, string>>
         {
             ["jp.drill.name"] = new() { ["ja-JA"] = "レーザードリル {0} ({1})" }
         }, fallback: "ja-JA", ownerModGuid: "tt-mod-jp");
@@ -220,8 +224,8 @@ internal static partial class Program
                 File.WriteAllText(Path.Combine(langDir, "zh-CN.json"), "{ \"dir.hello\": \"你好 {0}\" }", Encoding.UTF8);
                 File.WriteAllText(Path.Combine(langDir, "en-US.json"), "{ \"dir.hello\": \"Hello {0}\" }", Encoding.UTF8);
                 File.WriteAllText(Path.Combine(langDir, "ja-JA.json"), "{ \"dir.hello\": \"こんにちは {0}\" }", Encoding.UTF8);
-                var dirReport = LocalizationTable.LoadDirectoryByLanguage(langDir, defaultLanguage: "zh-CN",
-                    requiredLanguages: LocalizationTable.OfficialLanguages, ownerModGuid: "tt-mod-dir");
+                var dirReport = TranslationTableLoader.LoadDirectoryByLanguage(langDir, defaultLanguage: "zh-CN",
+                    requiredLanguages: ModLocalization.OfficialLanguages, ownerModGuid: "tt-mod-dir");
                 True(dirReport.Succeeded, "per-language flat JSON directory loads without errors");
                 Equal(1, dirReport.RegisteredEntryCount, "directory entry count");
                 Equal(3, dirReport.RegisteredTextCount, "directory registered 3 languages");
@@ -245,38 +249,38 @@ internal static partial class Program
         {
             ["tt.dedup"] = new() { ["enUS"] = "Once", ["zhCN"] = "一次" }
         };
-        var firstLoad = LocalizationTable.LoadTable(table, ownerModGuid: "tt-mod-e");
+        var firstLoad = TranslationTableLoader.LoadTable(table, ownerModGuid: "tt-mod-e");
         True(firstLoad.Succeeded && !firstLoad.AlreadyLoaded, "first table load");
         Equal(2, firstLoad.RegisteredTextCount, "first load registers both languages");
 
-        var secondLoad = LocalizationTable.LoadTable(table, ownerModGuid: "tt-mod-e");
+        var secondLoad = TranslationTableLoader.LoadTable(table, ownerModGuid: "tt-mod-e");
         True(secondLoad.AlreadyLoaded, "identical table content is deduplicated");
         Equal(0, secondLoad.RegisteredTextCount, "deduplicated call registers nothing");
         Equal(0, secondLoad.Issues.Count, "deduplicated call has no issues");
         True(secondLoad.Succeeded, "deduplicated call succeeds");
 
-        var otherOwner = LocalizationTable.LoadTable(table, ownerModGuid: "tt-mod-f");
+        var otherOwner = TranslationTableLoader.LoadTable(table, ownerModGuid: "tt-mod-f");
         False(otherOwner.AlreadyLoaded, "deduplication is scoped per owner");
         Equal(2, otherOwner.RegisteredTextCount, "other owner registers the same content");
 
-        var labeledFirst = LocalizationTable.LoadTable(
+        var labeledFirst = TranslationTableLoader.LoadTable(
             new Dictionary<string, Dictionary<string, string>> { ["tt.labeled"] = new() { ["enUS"] = "A" } },
             ownerModGuid: "tt-mod-e", source: "labels");
         Equal("labels", labeledFirst.Source, "explicit source label reported");
         Equal(1, labeledFirst.RegisteredTextCount, "labeled load registers");
 
-        var labeledSecond = LocalizationTable.LoadTable(
+        var labeledSecond = TranslationTableLoader.LoadTable(
             new Dictionary<string, Dictionary<string, string>> { ["tt.labeled2"] = new() { ["enUS"] = "B" } },
             ownerModGuid: "tt-mod-e", source: "labels");
         True(labeledSecond.AlreadyLoaded, "same source label is deduplicated");
         False(ModResources.TryTranslate("tt.labeled2", out _, "enUS"), "deduplicated labeled table is skipped");
 
-        var empty = LocalizationTable.LoadTable(new Dictionary<string, Dictionary<string, string>>(), ownerModGuid: "tt-mod-i");
+        var empty = TranslationTableLoader.LoadTable(new Dictionary<string, Dictionary<string, string>>(), ownerModGuid: "tt-mod-i");
         True(empty.Succeeded, "empty table is not an error");
         True(empty.Issues.Any(issue => issue.Kind == TranslationIssueKind.EmptyTable && issue.Severity == TranslationIssueSeverity.Warning),
             "empty table warning");
 
-        var unknownRequired = LocalizationTable.LoadTable(
+        var unknownRequired = TranslationTableLoader.LoadTable(
             new Dictionary<string, Dictionary<string, string>> { ["tt.req"] = new() { ["enUS"] = "Text" } },
             requiredLanguages: new[] { "enUS", "xx" }, ownerModGuid: "tt-mod-i");
         True(unknownRequired.Succeeded, "unknown required language is a warning");
@@ -293,7 +297,7 @@ internal static partial class Program
         var filePath = Path.Combine(root, "translations.json");
         File.WriteAllText(filePath,
             "{\"tt.file\":{\"enUS\":\"File text {0}\",\"zhCN\":\"文件文本 {0}\"}}", new UTF8Encoding(true));
-        var fileReport = LocalizationTable.LoadFile(filePath, requiredLanguages: new[] { "enUS", "zhCN" }, ownerModGuid: "tt-mod-g");
+        var fileReport = TranslationTableLoader.LoadFile(filePath, requiredLanguages: new[] { "enUS", "zhCN" }, ownerModGuid: "tt-mod-g");
         True(fileReport.Succeeded, "file load succeeds");
         False(fileReport.AlreadyLoaded, "first file load is not deduplicated");
         Equal(Path.GetFullPath(filePath), fileReport.Source, "file report source path");
@@ -304,27 +308,27 @@ internal static partial class Program
 
         var retryPath = Path.Combine(root, "retry.json");
         File.WriteAllText(retryPath, "{\"tt.retry\":{\"en\":\"bad\nline\"}}");
-        False(LocalizationTable.LoadFile(retryPath).Succeeded, "unescaped newline rejected");
+        False(TranslationTableLoader.LoadFile(retryPath).Succeeded, "unescaped newline rejected");
         File.WriteAllText(retryPath, "{\"tt.retry\":{}}");
-        False(LocalizationTable.LoadFile(retryPath).Succeeded, "no usable text");
+        False(TranslationTableLoader.LoadFile(retryPath).Succeeded, "no usable text");
         File.WriteAllText(retryPath, "{\"tt.retry\":{\"en\":\"fixed\"}}");
-        Equal(1, LocalizationTable.LoadFile(retryPath).RegisteredTextCount, "corrected source can be retried");
+        Equal(1, TranslationTableLoader.LoadFile(retryPath).RegisteredTextCount, "corrected source can be retried");
 
-        var fileAgain = LocalizationTable.LoadFile(filePath, ownerModGuid: "tt-mod-g");
+        var fileAgain = TranslationTableLoader.LoadFile(filePath, ownerModGuid: "tt-mod-g");
         True(fileAgain.AlreadyLoaded, "same file path is deduplicated");
         Equal(0, fileAgain.RegisteredTextCount, "deduplicated file load registers nothing");
 
-        var missingFile = LocalizationTable.LoadFile(Path.Combine(root, "missing.json"), ownerModGuid: "tt-mod-g");
+        var missingFile = TranslationTableLoader.LoadFile(Path.Combine(root, "missing.json"), ownerModGuid: "tt-mod-g");
         False(missingFile.Succeeded, "missing file fails");
         True(missingFile.Issues.Any(issue => issue.Kind == TranslationIssueKind.MissingFile && issue.Severity == TranslationIssueSeverity.Error),
             "missing file error issue");
-        var emptyPath = LocalizationTable.LoadFile(" ", ownerModGuid: "tt-mod-g");
+        var emptyPath = TranslationTableLoader.LoadFile(" ", ownerModGuid: "tt-mod-g");
         False(emptyPath.Succeeded, "blank file path fails");
         True(emptyPath.Issues.Any(issue => issue.Kind == TranslationIssueKind.MissingFile), "blank file path issue");
 
         var brokenPath = Path.Combine(root, "broken.json");
         File.WriteAllText(brokenPath, "{\"tt.broken\":{\"enUS\":\"x\"},\"tt.broken\":{\"enUS\":\"y\"}}");
-        var broken = LocalizationTable.LoadFile(brokenPath, ownerModGuid: "tt-mod-g");
+        var broken = TranslationTableLoader.LoadFile(brokenPath, ownerModGuid: "tt-mod-g");
         False(broken.Succeeded, "duplicate key file fails");
         True(broken.Issues.Any(issue => issue.Kind == TranslationIssueKind.DuplicateKey && issue.Severity == TranslationIssueSeverity.Error),
             "duplicate key issue kind");
@@ -336,34 +340,34 @@ internal static partial class Program
     private static void EmbeddedLoadTests()
     {
         const string resource = "DSPCore.LogicTests.Fixtures.translations.json";
-        var loaded = LocalizationTable.LoadEmbedded(resource, requiredLanguages: new[] { "deDE" });
+        var loaded = TranslationTableLoader.LoadEmbedded(resource, requiredLanguages: new[] { "deDE" });
         True(loaded.Succeeded, "embedded UTF-8 table loads from calling assembly");
         Equal("配方 {0}", ModResources.Translate("tt.embedded", "zhCN"), "embedded language alias");
         False(ModResources.TryTranslate("tt.embedded", out _, "deDE"), "embedded missing language is not baked at load time");
         True(DspCore.Resources.TryTranslateWithFallback("tt.embedded", Localization.LCID_DEDE, out var deEmbedded) && deEmbedded == "Recipe {0}",
             "embedded missing language resolves through runtime fallback chain");
-        True(LocalizationTable.LoadEmbedded(resource).AlreadyLoaded, "embedded table deduplicated");
+        True(TranslationTableLoader.LoadEmbedded(resource).AlreadyLoaded, "embedded table deduplicated");
 
-        var missing = LocalizationTable.LoadEmbedded("DSPCore.LogicTests.NoSuchTranslations.json", typeof(Program).Assembly,
+        var missing = TranslationTableLoader.LoadEmbedded("DSPCore.LogicTests.NoSuchTranslations.json", typeof(Program).Assembly,
             ownerModGuid: "tt-mod-h");
         False(missing.Succeeded, "missing embedded resource fails");
         True(missing.Issues.Any(issue => issue.Kind == TranslationIssueKind.MissingResource
             && issue.Severity == TranslationIssueSeverity.Error), "missing resource error issue");
         Equal(0, missing.RegisteredTextCount, "missing resource registers nothing");
 
-        var defaultAssembly = LocalizationTable.LoadEmbedded("DSPCore.LogicTests.Fixtures.missing.json", ownerModGuid: "tt-mod-h");
+        var defaultAssembly = TranslationTableLoader.LoadEmbedded("DSPCore.LogicTests.Fixtures.missing.json", ownerModGuid: "tt-mod-h");
         False(defaultAssembly.Succeeded, "default calling assembly is used");
         True(defaultAssembly.Issues.Any(issue => issue.Kind == TranslationIssueKind.MissingResource), "default assembly missing resource issue");
         Contains(defaultAssembly.Issues[0].Message, "DSPCore.LogicTests", "calling assembly name in message");
 
-        var invalid = LocalizationTable.LoadEmbedded("DSPCore.LogicTests.Fixtures.embedded-icon.bytes", typeof(Program).Assembly,
+        var invalid = TranslationTableLoader.LoadEmbedded("DSPCore.LogicTests.Fixtures.embedded-icon.bytes", typeof(Program).Assembly,
             ownerModGuid: "tt-mod-h");
         False(invalid.Succeeded, "non-json embedded resource fails");
         True(invalid.Issues.Any(issue => issue.Kind == TranslationIssueKind.InvalidJson
             && issue.Severity == TranslationIssueSeverity.Error), "invalid json issue for embedded resource");
         Equal(0, invalid.RegisteredTextCount, "invalid embedded resource registers nothing");
 
-        var blankName = LocalizationTable.LoadEmbedded(" ", typeof(Program).Assembly, ownerModGuid: "tt-mod-h");
+        var blankName = TranslationTableLoader.LoadEmbedded(" ", typeof(Program).Assembly, ownerModGuid: "tt-mod-h");
         False(blankName.Succeeded, "blank resource name fails");
         True(blankName.Issues.Any(issue => issue.Kind == TranslationIssueKind.MissingResource), "blank resource name issue");
     }

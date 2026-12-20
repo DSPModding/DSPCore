@@ -867,8 +867,8 @@ internal static partial class Program
         // 1. Custom Veins contiguous IDs & LDB.veins expansion
         LDB.veins.dataArray = Enumerable.Range(1, 14).Select(id => new VeinProto { ID = id, Name = "V" + id }).ToArray();
         var veins = DspCore.Bind("mod.vein", ModKind.Standard);
-        int aluminumId = veins.CreateVein("aluminum", "Aluminum", 1101, new Color32(140, 155, 170, 255)).Description("Al").Build();
-        int sulfurId = veins.CreateVein("sulfur", "Sulfur", 1102, new Color32(240, 220, 60, 255)).Description("S").Build();
+        int aluminumId = veins.CreateVein("aluminum", "Aluminum", 1101, new Color32(140, 155, 170, 255)).Description("Al").Register();
+        int sulfurId = veins.CreateVein("sulfur", "Sulfur", 1102, new Color32(240, 220, 60, 255)).Description("S").Register();
         Equal(15, aluminumId, "first custom vein follows vanilla");
         Equal(16, sulfurId, "next vein auto-assigned contiguous ID 16");
         Equal(17, Veins.GetVeinTypeCount(), "vein type count expanded to 17");

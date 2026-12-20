@@ -11,7 +11,7 @@ internal static class AluminumVeinExample
             .MiningTime(60)
             .Model(modelIndex: 1, modelCount: 1)
             .ShowInSandbox(true)
-            .Build();
+            .Register();
 
         mod.ModifyPlanetTheme(1, theme => theme.SetVeinDistribution(veinId, spotCount: 2, veinCount: 1f, opacity: 1f));
         return veinId;

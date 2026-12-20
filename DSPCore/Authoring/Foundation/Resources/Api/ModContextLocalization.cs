@@ -21,6 +21,9 @@ public sealed partial class ModContext
 /// </summary>
 public sealed class ModLocalization
 {
+    /// <summary>获取游戏官方支持的语言代码。Gets the language codes officially supported by the game.</summary>
+    public static IReadOnlyList<string> OfficialLanguages { get; } = System.Array.AsReadOnly(LocalizationLanguages.OfficialCodes);
+
     private readonly ModContext mod;
 
     internal ModLocalization(ModContext mod)
@@ -54,7 +57,7 @@ public sealed class ModLocalization
         string? defaultLanguage = null,
         IEnumerable<string>? requiredLanguages = null)
     {
-        return LocalizationTable.LoadResourceAssemblyByLanguageCore(
+        return TranslationTableLoader.LoadResourceAssemblyByLanguageCore(
             dllPathOrFileName,
             resourcePrefix,
             mod.Assembly,
@@ -74,7 +77,7 @@ public sealed class ModLocalization
         string? defaultLanguage = null,
         IEnumerable<string>? requiredLanguages = null)
     {
-        return LocalizationTable.LoadEmbeddedByLanguageCore(
+        return TranslationTableLoader.LoadEmbeddedByLanguageCore(
             resourcePrefix,
             assembly ?? mod.Assembly,
             defaultLanguage,
@@ -97,7 +100,7 @@ public sealed class ModLocalization
             resolved = Path.Combine(mod.RootPath, directoryPath);
         }
 
-        return LocalizationTable.LoadDirectoryByLanguageCore(resolved, defaultLanguage, requiredLanguages, mod.Guid);
+        return TranslationTableLoader.LoadDirectoryByLanguageCore(resolved, defaultLanguage, requiredLanguages, mod.Guid);
     }
 
     /// <summary>
@@ -107,7 +110,7 @@ public sealed class ModLocalization
     public TranslationTableReport LoadEmbedded(string resourceName, Assembly? assembly = null, string? fallback = null,
         IEnumerable<string>? requiredLanguages = null)
     {
-        return LocalizationTable.LoadEmbeddedCore(resourceName, assembly ?? mod.Assembly, fallback, requiredLanguages, mod.Guid);
+        return TranslationTableLoader.LoadEmbeddedCore(resourceName, assembly ?? mod.Assembly, fallback, requiredLanguages, mod.Guid);
     }
 
     /// <summary>
@@ -122,7 +125,7 @@ public sealed class ModLocalization
             resolved = Path.Combine(mod.RootPath, path);
         }
 
-        return LocalizationTable.LoadFileCore(resolved, fallback, requiredLanguages, mod.Guid);
+        return TranslationTableLoader.LoadFileCore(resolved, fallback, requiredLanguages, mod.Guid);
     }
 
     /// <summary>
@@ -133,6 +136,6 @@ public sealed class ModLocalization
         string? fallback = null, IEnumerable<string>? requiredLanguages = null, string? source = null)
         where TTranslations : IReadOnlyDictionary<string, string>
     {
-        return LocalizationTable.LoadTableCore(table, fallback, requiredLanguages, mod.Guid, source);
+        return TranslationTableLoader.LoadTableCore(table, fallback, requiredLanguages, mod.Guid, source);
     }
 }
