@@ -4,6 +4,8 @@ Use Items to register item protos, customize cargo colors and supply dynamic too
 
 Use `item.SetCargoColors(face, side)` to set cargo face and side colors. The method returns the same item and works before ID allocation. Atlas creation uses the final ID and the last colors assigned to the item.
 
+Call `item.AsStorageFighter()` during a data phase to allow the item in fighter slots. You may call it repeatedly or before ID allocation. DSPCore sets `StorageComponent.itemIsFighter` only for the object that reaches the item database. Your mod supplies flight and combat behavior. If storage initialized early, DSPCore refreshes registered items’ stack sizes and fuel, ammo, bomb and fighter flags after proto loading.
+
 ## What This Block Gives You
 
 - When you already have an `ItemProto`, configure `GridIndex`, bind an icon, and register it directly on the object instead of jumping through registry-style calls.

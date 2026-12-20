@@ -50,6 +50,7 @@ public sealed class ItemProto : Proto
     public EAmmoType AmmoType { get; set; }
     public int StackSize;
     public int FuelType, SubID;
+    public bool isAmmo, isBomb, isFighter;
     public long HeatValue;
     public RecipeProto? maincraft;
     public int ModelIndex;
@@ -883,6 +884,7 @@ public static class DspCore
         MountedBundleRuntime.ResetForTests();
         NebulaAdapter.NebulaPlayerRoster.Players = null;
         StorageComponent.itemStackCount = null!;
+        StorageComponent.itemIsFuel = StorageComponent.itemIsAmmo = StorageComponent.itemIsBomb = StorageComponent.itemIsFighter = null!;
         Cargo.Reset();
         Reset(Interop, new InteropRegistry());
         Reset(Features, new FeatureRegistry());

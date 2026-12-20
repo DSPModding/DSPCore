@@ -5,7 +5,40 @@ namespace DSPCore;
 
 internal static class StackRuntime
 {
+    private static readonly HashSet<ItemProto> Fighters = new();
     private static int[]? vanillaStackCounts;
+
+    internal static void RegisterFighter(ItemProto item) => Fighters.Add(item);
+
+    internal static void RefreshItemTables()
+    {
+        var items = LDB.items;
+        var stacks = StorageComponent.itemStackCount;
+        if (items == null || stacks == null) return;
+        // LoadStatic may already have run before Data. Update only the entries actually owned by this pipeline.
+        foreach (var entry in DspCore.ProtoRegistration.GetAll())
+        {
+            if (entry.Proto is not ItemProto item || item.ID is <= 0 or >= 12000 || !ReferenceEquals(items.Select(item.ID), item)) continue;
+            int id = item.ID;
+            if (id < stacks.Length && item.StackSize > 0) stacks[id] = item.StackSize;
+            if (StorageComponent.itemIsFuel is { } fuel && id < fuel.Length) fuel[id] = item.HeatValue > 0;
+            if (StorageComponent.itemIsAmmo is { } ammo && id < ammo.Length) ammo[id] = item.isAmmo;
+            if (StorageComponent.itemIsBomb is { } bombs && id < bombs.Length) bombs[id] = item.isBomb;
+            if (StorageComponent.itemIsFighter is { } fighters && id < fighters.Length) fighters[id] = item.isFighter;
+        }
+        ApplyFighters();
+    }
+
+    private static void ApplyFighters()
+    {
+        var flags = StorageComponent.itemIsFighter;
+        if (flags == null || LDB.items == null) return;
+        foreach (var item in Fighters)
+        {
+            int id = item.ID;
+            if (id is > 0 and < 12000 && id < flags.Length && ReferenceEquals(LDB.items.Select(id), item)) flags[id] = true;
+        }
+    }
     private static volatile StackTables? tables;
 
     internal static void Initialize()
@@ -31,6 +64,7 @@ internal static class StackRuntime
         if (source != null && !ReferenceEquals(vanillaStackCounts, source))
         {
             vanillaStackCounts = source;
+            ApplyFighters();
             RefreshTables();
         }
     }
@@ -192,6 +226,7 @@ internal static class StackRuntime
 
     internal static void ResetForTests()
     {
+        Fighters.Clear();
         vanillaStackCounts = null;
         tables = null;
     }

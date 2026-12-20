@@ -8,6 +8,14 @@ namespace DSPCore;
 /// </summary>
 public static class ItemProtoAuthoringExtensions
 {
+    /// <summary>允许战斗机仓位接收这个物品，按最终物品编号写入仓储表。Allows fighter storage slots to accept this item using its final ID.</summary>
+    public static ItemProto AsStorageFighter(this ItemProto item)
+    {
+        if (item == null) throw new ArgumentNullException(nameof(item));
+        StackRuntime.RegisterFighter(item);
+        return item;
+    }
+
     /// <summary>设置传送带货物正面和侧面颜色，图集创建时按最终编号应用。Sets cargo face and side colors using the final item ID at atlas creation.</summary>
     public static ItemProto SetCargoColors(this ItemProto item, UnityEngine.Color face, UnityEngine.Color side)
     {

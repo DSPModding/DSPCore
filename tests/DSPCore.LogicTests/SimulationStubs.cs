@@ -14,6 +14,7 @@ public sealed class StorageComponent
     }
 
     public static int[] itemStackCount = null!;
+    public static bool[] itemIsFuel = null!, itemIsAmmo = null!, itemIsBomb = null!, itemIsFighter = null!;
     public int id;
     public int size;
     public bool isPlayerInventory;

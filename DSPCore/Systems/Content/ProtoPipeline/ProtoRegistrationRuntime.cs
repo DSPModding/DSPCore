@@ -223,6 +223,7 @@ internal static class ProtoRegistrationRuntime
         RunCacheStep("Recipe execute data", RebuildRecipeExecuteData);
         RunCacheStep("Signal key-id pairs", SignalProtoSet.InitSignalKeyIdPairs);
         RunCacheStep("Registered proto post-preload", PostPreloadRegisteredProtos);
+        RunCacheStep("Storage item tables", StackRuntime.RefreshItemTables);
         RunCacheStep("Tech dependencies", RebuildTechDependencies);
         RunCacheStep("Icon bindings", IconRuntime.ApplyIcons);
         RunCacheStep("Game icon set", RebuildGameIconSet);
