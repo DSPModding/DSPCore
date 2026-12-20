@@ -932,8 +932,14 @@ internal static partial class Program
         Equal(11, refreshHits, "both per-tech and global OnNodeRefresh callbacks fired");
     }
 
-    private sealed class StateChangeTransport : IMultiplayerSessionTransport
+    private sealed class StateChangeTransport : IMultiplayerSessionTransport, IMultiplayerPlayerStateProvider
     {
+        public string? DeliveryUser;
+        public bool TryGetPlayerState(ushort playerId, out MultiplayerPlayerState state)
+        {
+            state = new(playerId, 0, 0, 0, 0, 0, 0, 0, 0, DeliveryUser ?? "");
+            return DeliveryUser != null;
+        }
         public bool RejectPackets;
         public Action? BeforeReject;
         public bool ThrowOnTarget;

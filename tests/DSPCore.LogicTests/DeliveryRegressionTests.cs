@@ -8,6 +8,184 @@ namespace DSPCore.LogicTests;
 
 internal static partial class Program
 {
+    private static void DeliveryWorldBoundary(int scenario)
+    {
+        MultiplayerInventoryRuntime.ResetForTests();
+        MultiplayerInventoryRuntime.Initialize();
+        var transport = new StateChangeTransport { DeliveryUser = "Bob" };
+        Multiplayer.RegisterTransport(transport);
+        var save = new MultiplayerInventoryRuntime.PendingDeliverySaveHandler();
+        try
+        {
+            Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, true, false, 1, new ushort[] { 1, 12 }));
+            long future = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 60;
+            if (scenario == 1)
+            {
+                Multiplayer.RequestGivePlayerItem(99, 1101, 5, 2, null, "Bob");
+                Multiplayer.Read(Multiplayer.Write(save.Export), save.Import);
+                MultiplayerInventoryRuntime.UpdateAt(future);
+                Equal(1, transport.TargetedSends.Count, "already connected user receives restored queue");
+                return;
+            }
+            if (scenario is 2 or 5 or 6)
+            {
+                int callbacks = 0;
+                void Switch(PlayerInventoryResult _) { if (++callbacks == 1) save.IntoOtherSave(); }
+                Multiplayer.RequestGivePlayerItem(12, 1101, 1, 0, Switch, "Bob");
+                Multiplayer.RequestGivePlayerItem(12, 1101, 2, 0, Switch, "Bob");
+                if (scenario == 5) Multiplayer.NotifyPlayerLeft(12);
+                else if (scenario == 6) Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
+                else MultiplayerInventoryRuntime.UpdateAt(future);
+                Equal(2, callbacks, "all old requests receive one terminal callback");
+                False(save.HasData, "old batch cannot enqueue after world replacement");
+                return;
+            }
+            Multiplayer.RequestGivePlayerItem(12, 1101, 5, 2, null, "Bob");
+            var payload = transport.TargetedSends[0].Payload;
+            if (scenario == 0)
+            {
+                True(save.HasData, "keyed request must survive save before ACK");
+                var bytes = Multiplayer.Write(save.Export);
+                Multiplayer.Read(bytes, save.Import);
+                Multiplayer.DeliverPendingPlayerItems(12, "Bob");
+                Equal(2, transport.TargetedSends.Count, "one restored grant");
+                SequenceEqual(payload[8..], transport.TargetedSends[1].Payload[8..], "preserve token and contents");
+                return;
+            }
+            Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, false, true, 12, new ushort[] { 12 }));
+            StorageComponent.itemStackCount = new int[2000];
+            StorageComponent.itemStackCount[1101] = 1000;
+            StorageComponent Bag() => new() { size = 4, isPlayerInventory = true, grids = new StorageComponent.GRID[4] };
+            GameMain.data = new GameData { mainPlayer = new Player { package = Bag() } };
+            void Receive(byte[] data) => Multiplayer.DispatchPacket("dspcore.mp.inv.give.req", data, new MultiplayerPacketContext(1, true));
+            Receive(payload);
+            if (scenario == 3)
+            {
+                for (int i = 1; i <= 256; i++)
+                {
+                    var next = (byte[])payload.Clone();
+                    BitConverter.GetBytes(-1L * i).CopyTo(next, 20);
+                    Receive(next);
+                }
+                Receive(payload);
+                Equal(257 * 5, GameMain.mainPlayer!.package!.GetItemCount(1101), "unconfirmed receipt must not be evicted");
+            }
+            else
+            {
+                GameMain.mainPlayer!.package = Bag();
+                Receive(payload);
+                Equal(5, GameMain.mainPlayer!.package.GetItemCount(1101), "pre-delivery inventory cannot replay rolled-back receipt");
+            }
+        }
+        finally
+        {
+            Multiplayer.UnregisterTransport(transport);
+            MultiplayerInventoryRuntime.ResetForTests();
+            GameMain.data = null;
+        }
+    }
+
+    private static void DeliverySendFailures()
+    {
+        MultiplayerInventoryRuntime.ResetForTests();
+        MultiplayerInventoryRuntime.Initialize();
+        var transport = new StateChangeTransport();
+        Multiplayer.RegisterTransport(transport);
+        try
+        {
+            Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, true, false, 1, new ushort[] { 1, 12 }));
+            var save = new MultiplayerInventoryRuntime.PendingDeliverySaveHandler();
+            int calls = 0;
+            transport.ThrowOnTarget = true;
+            Multiplayer.RequestGivePlayerItem(12, 1101, 2, 0, _ => calls++, "Bob");
+            Equal(1, calls, "send failure completes request once");
+            True(save.HasData, "send failure leaves keyed grant recoverable");
+            transport.ThrowOnTarget = false;
+            Multiplayer.DeliverPendingPlayerItems(12, "Bob");
+            Equal(1, transport.TargetedSends.Count, "failed request releases in-flight marker");
+            Multiplayer.RequestGivePlayerItem(12, 1101, 1, 0, _ => calls++, "Bob");
+            var ack = Multiplayer.Write(w =>
+            {
+                w.Write(BitConverter.ToInt64(transport.TargetedSends[1].Payload, 0));
+                w.Write((byte)PlayerInventoryResultStatus.Succeeded);
+                w.Write(1); w.Write(0); w.Write(0);
+            });
+            transport.ThrowOnTarget = true;
+            Multiplayer.DispatchHostRelay("dspcore.mp.inv.give.ack", ack, new MultiplayerPacketContext(12, false));
+            Equal(2, calls, "confirmation failure cannot suppress the terminal callback");
+            Equal(1, BitConverter.ToInt32(Multiplayer.Write(save.Export), 4), "only the first grant remains");
+        }
+        finally
+        {
+            Multiplayer.UnregisterTransport(transport);
+            MultiplayerInventoryRuntime.ResetForTests();
+        }
+    }
+
+    private static void DeliverySnapshotRoundTrip()
+    {
+        MultiplayerInventoryRuntime.ResetForTests();
+        MultiplayerInventoryRuntime.Initialize();
+        var session = new Session { IsServer = true };
+        session.LocalPlayer.Id = 1;
+        session.LocalPlayer.IsHost = true;
+        NebulaModAPI.MultiplayerSession = session;
+        var mecha = new NebulaAPI.DataStructures.MechaDataStub();
+        var roster = new NebulaPlayerRoster.Roster();
+        roster.Connected[7] = new NebulaAPI.Player { Data = new PlayerData { PlayerId = 7, Username = "Bob", Mecha = mecha } };
+        NebulaPlayerRoster.Players = roster;
+        var adapter = new NebulaMultiplayerTransport(new ManualLogSource());
+        Multiplayer.RegisterTransport(adapter);
+        try
+        {
+            Multiplayer.NotifySessionChanged(adapter.Session);
+            var save = new MultiplayerInventoryRuntime.PendingDeliverySaveHandler();
+            int calls = 0;
+            Multiplayer.RequestGivePlayerItem(7, 1101, 10, 4, _ => calls++, "Bob");
+            var request = ((DSPCoreEnvelopePacket)session.Network.LastMatchingPacket!).Payload;
+            long token = BitConverter.ToInt64(request, 20);
+            byte[] before = Multiplayer.Write(save.Export);
+            var bag = new StorageComponent();
+            Equal(0, Multiplayer.Write(w => DeliveryReceipts.Write(w, bag)).Length, "ordinary mecha bytes unchanged");
+            DeliveryReceipts.Apply(bag, token, 1101, 10, () => new(PlayerInventoryResultStatus.Partial, 7, 1101, 10, 4, 1, 6));
+            var bytes = Multiplayer.Write(w => DeliveryReceipts.Write(w, bag));
+            DeliveryReceipts.ResetForTests();
+            var restored = new StorageComponent();
+            Reject<System.IO.InvalidDataException>(() => Multiplayer.Read(bytes[..^1], r => DeliveryReceipts.Read(r, restored)));
+            Multiplayer.Read(bytes, r => DeliveryReceipts.Read(r, restored));
+            var replay = DeliveryReceipts.Apply(restored, token, 1101, 10, () => throw new Exception("duplicate delivery after restart"));
+            Equal(4, replay.ActualCount, "partial receipt survives restart");
+            var ack = Multiplayer.Write(w =>
+            {
+                w.Write(BitConverter.ToInt64(request, 0)); w.Write((byte)replay.Status);
+                w.Write(replay.ActualCount); w.Write(replay.ActualInc); w.Write(replay.RemainingCount);
+            });
+            void Ack() => Multiplayer.DispatchHostRelay("dspcore.mp.inv.give.ack", ack, new MultiplayerPacketContext(7, false));
+            Ack();
+            SequenceEqual(before, Multiplayer.Write(save.Export), "ack without corresponding inventory must not consume grant");
+            Equal(0, calls, "no speculative credit");
+            mecha.Inventory = restored;
+            Ack(); Ack();
+            Equal(1, calls, "exactly one verified completion");
+            byte[] after = Multiplayer.Write(save.Export);
+            Multiplayer.Read(after, save.Import);
+            Multiplayer.DeliverPendingPlayerItems(7, "Bob");
+            var remainder = ((DSPCoreEnvelopePacket)session.Network.LastMatchingPacket!).Payload;
+            Equal(6, BitConverter.ToInt32(remainder, 12), "only missing items after reload");
+            Equal(3, BitConverter.ToInt32(remainder, 16), "spray conserved after reload");
+            True(BitConverter.ToInt64(remainder, 20) != token, "remainder has independent identity");
+            DeliveryReceipts.Confirm(restored, token);
+            Equal(0, Multiplayer.Write(w => DeliveryReceipts.Write(w, restored)).Length, "settled receipts no longer exported");
+        }
+        finally
+        {
+            Multiplayer.UnregisterTransport(adapter);
+            MultiplayerInventoryRuntime.ResetForTests();
+            NebulaModAPI.MultiplayerSession = null!;
+            NebulaPlayerRoster.Players = null;
+        }
+    }
+
     private static void InventoryRetryIdempotency()
     {
         MultiplayerInventoryRuntime.ResetForTests();

@@ -233,6 +233,15 @@ internal static partial class Program
         Run("Options opt-in ShowInSettingsPage default-false and fluent toggles", OptionOptInSettingsVisibility);
         Run("Multiplayer remote player inventory, snapshots and reconnect pending deliveries", MultiplayerRemoteInventoryAndPendingDeliveries);
         Run("Inventory delivery retries keep stable tokens across fresh request ids", InventoryRetryIdempotency);
+        Run("Delivery saves retain in-flight grants", () => DeliveryWorldBoundary(0));
+        Run("Online delivery after import", () => DeliveryWorldBoundary(1));
+        Run("Delivery timeout reentry cannot cross worlds", () => DeliveryWorldBoundary(2));
+        Run("Delivery receipt survives unrelated traffic", () => DeliveryWorldBoundary(3));
+        Run("Delivery receipt follows restored inventory", () => DeliveryWorldBoundary(4));
+        Run("Delivery disconnect reentry", () => DeliveryWorldBoundary(5));
+        Run("Delivery session end reentry", () => DeliveryWorldBoundary(6));
+        Run("Delivery receipt and Nebula inventory snapshot", DeliverySnapshotRoundTrip);
+        Run("Delivery send and confirmation failure isolation", DeliverySendFailures);
         Run("Inventory partial, rejected and not-ready deliveries preserve remainders", InventoryNotReadyAndPartialRetries);
         Run("Nebula client All broadcast forwarding and zero-match targeting", NebulaClientAllBroadcastAndZeroMatches);
         Run("MegaStructure join snapshot ordering and targeted rejections", MegaStructureJoinOrderingAndRejections);

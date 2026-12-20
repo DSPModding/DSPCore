@@ -54,6 +54,7 @@ public sealed class DSPCoreNebulaAdapterPlugin
                 ReleaseHandshake();
                 return false;
             }
+            DeliverySnapshotBridge.Install();
             ActivateTransport(logger);
             logger.LogInfo("DSPCore Nebula bridge is initialized.");
             return true;
@@ -99,6 +100,7 @@ public sealed class DSPCoreNebulaAdapterPlugin
     private static void ReleaseBridge()
     {
         ReleaseHandshake();
+        DeliverySnapshotBridge.Uninstall();
         var transport = activeTransport;
         activeTransport = null;
         if (transport == null) return;
@@ -220,7 +222,7 @@ public sealed class DSPCoreNebulaAdapterPlugin
 
     private sealed class BridgeHandshakeMod(ManualLogSource logger) : IMultiplayerModWithSettings
     {
-        public string Version => NebulaProtoIdHandshake.Version(DspCore.Version, ProtoIds.GetSnapshot());
+        public string Version => NebulaProtoIdHandshake.Version(DspCore.Version + "-inv1", ProtoIds.GetSnapshot());
         public bool CheckVersion(string hostVersion, string clientVersion) =>
             CheckVersionCore(logger, Version, hostVersion, clientVersion);
         public void Export(BinaryWriter w) => NebulaProtoIdHandshake.Export(w, ProtoIds.GetSnapshot());

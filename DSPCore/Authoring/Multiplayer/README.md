@@ -115,7 +115,9 @@ if (Multiplayer.TryExportPlanetData("com.example.planet-state", planetId, out by
 - **只读玩家位置与状态查询**：使用 `Multiplayer.TryGetPlayerState(playerId, out MultiplayerPlayerState state)` 或 `Multiplayer.TryGetPlayerLocation(playerId, out planetId, out uPosition)` 查询已连接玩家的星球 ID、星系 ID、宇宙坐标与名称（由适配器实现 `IMultiplayerPlayerStateProvider` 提供，模组无需反射 Nebula 内部类）。
 - **主机侧远程玩家背包读写与离线待领队列**：
   - `Multiplayer.TryGetPlayerInventory(playerId, out PlayerInventorySnapshot snapshot)` 读取本地或远程玩家的背包、配送栏与连接存活态；
-  - `Multiplayer.RequestGivePlayerItem(playerId, itemId, count, inc, onResult, reconnectDeliveryKey)` 发起带客户端回执的发物事务；若提供 `reconnectDeliveryKey` 且玩家离线或在途断线，未送达物品进入主机存档待领队列。键与玩家名一致时重连自动补发；自定义键由主机确认远端玩家身份后调用 `Multiplayer.DeliverPendingPlayerItems(playerId, key)`。玩家编号为 0 或本机编号时保留队列；超时、断线或入房未就绪会定时重试并使用新的请求编号，同时以稳定的投递令牌在客户端缓存回执，客机仍持有回执时重发只回 ACK，不重复入包（最近 256 条，退出进程会丢失）；部分入包或满包拒绝会保留剩余数量与未计入的增产点数继续排队；
+  - `Multiplayer.RequestGivePlayerItem(playerId, itemId, count, inc, onResult, reconnectDeliveryKey)` 发物时传入补发键，主机会把待发和在途物品一起存档。键与玩家名一致时，重连或读档后已在线的玩家会自动收到补发。自定义键由主机确认玩家身份后调用 `Multiplayer.DeliverPendingPlayerItems(playerId, key)`。编号为 0 或本机编号时保留队列。超时、掉线、背包未就绪或已满时保留未到账数量和增产点，重试沿用投递令牌。部分到账后仅给余量分配新令牌。
+  - 使用 Nebula 时，客机每次确认带键物品到账前会额外同步一次机甲快照。主机核对快照里的回执后才扣减待发数量。每个背包最多保留 16384 条未确认回执，达到上限时暂停接收新投递，重试仍可查询已有回执。已确认和无键回执共用最近 256 条内存缓存。无键发物和扣物请求不写入补发队列。
+  - **主客机需一起更新 DSPCore**，握手版本包含 `-inv1` 协议标记。恢复时使用同一次保存的游戏存档、Nebula `.server` 和 DSPCore `.dspcore` 文件（如有）。旧版机甲快照缺少历史回执，升级无法追溯旧版已到账但未确认的物品。
   - 切档时仍未确认的背包请求会以 `Disconnected` 收尾，旧回执和超时不再向新世界补发。读档时先检查全部待领记录的数量、物品、增产点和令牌，重复令牌或截断数据会使整个待领块导入失败。
   - `Multiplayer.RequestTakePlayerItem(playerId, itemId, count, onResult)` 发起带回执的远程扣物事务。
 - **低代码务实联机同步层（允许适度误差、极少样板代码）**：

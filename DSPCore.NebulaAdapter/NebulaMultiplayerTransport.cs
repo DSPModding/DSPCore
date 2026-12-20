@@ -5,8 +5,13 @@ using NebulaAPI;
 
 namespace DSPCore.NebulaAdapter;
 
-internal sealed class NebulaMultiplayerTransport : IMultiplayerSessionTransport, IMultiplayerPlayerStateProvider, IMultiplayerPlayerInventoryProvider, IClientIdentityProvider
+internal sealed class NebulaMultiplayerTransport : IMultiplayerSessionTransport, IMultiplayerPlayerStateProvider, IMultiplayerPlayerInventoryProvider, IClientIdentityProvider, IDeliverySnapshotTransport
 {
+    bool IDeliverySnapshotTransport.Ready => DeliverySnapshotBridge.Ready;
+    void IDeliverySnapshotTransport.SendInventorySnapshot() => DeliverySnapshotBridge.Send();
+    bool IDeliverySnapshotTransport.HasInventoryReceipt(ushort player, long token, int actual, int inc, int remaining) =>
+        TryGetPlayerInventory(player, out var snapshot) && DeliveryReceipts.Matches(snapshot.Inventory, token, actual, inc, remaining);
+
     private const string ClientBroadcastRelayId = "dspcore.mp.nebula.client-all";
     private const string ClientBroadcastForwardId = "dspcore.mp.nebula.client-all.forward";
     private readonly ManualLogSource logger;

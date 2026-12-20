@@ -17,6 +17,17 @@ namespace BepInEx.Logging
     }
 }
 
+namespace DSPCore.NebulaAdapter
+{
+    internal static class DeliverySnapshotBridge
+    {
+        internal static bool Ready => true;
+        internal static void Send() { }
+        internal static void Install() { }
+        internal static void Uninstall() { }
+    }
+}
+
 namespace NebulaAPI.DataStructures
 {
     internal readonly record struct Double3(double x, double y, double z);
