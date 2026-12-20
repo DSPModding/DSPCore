@@ -63,6 +63,7 @@ internal static partial class Program
         Run("UI controls, paging detail and reentry", UiControlsReentryTests);
         Run("Option metadata", OptionMetadataTests);
         Run("Exclusive domains, diagnostics and headless alert guard", ExclusiveDomainsTests);
+        Run("Required mod type and conflict gates", RequiredModKindAndConflictGate);
         Run("Vanilla proto field mutation audit and adapter ordering", VanillaMutationTests);
         Run("Harmony collision classification and diagnostic snapshot", HarmonyCollisionTests);
         Run("Stellar depth, rotation, sphere indexing and steady draws", StellarMappingTests);

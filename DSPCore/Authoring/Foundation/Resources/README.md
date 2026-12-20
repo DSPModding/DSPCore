@@ -20,10 +20,7 @@ Resources 模块记录模组共享资源声明，并把本地化条目写入 DSP
 ## 功能：用资源包短入口登记资源和文本
 
 ```csharp
-var pack = ModResources.Pack(
-    ownerModGuid: "com.example.my-mod",
-    rootPath: "assets",
-    assembly: typeof(MyPlugin).Assembly);
+var pack = mod.Resources;
 
 pack.Root(id: "example-assets", keyword: "assets");
 pack.Text("ExampleMachines", "zhCN", "示例机器");
@@ -39,7 +36,7 @@ pack.ItemIcon("example-machine-icon", "icons/example-machine.png", itemId: 9554)
 在插件 `Awake` 中通过 `ModResourcePack` 或 `ModContext` 挂载图标。下面的三个来源共用 Unity `Resources.Load` 的路径格式，每个来源使用一个独立前缀。
 
 ```csharp
-var mod = DspCore.Bind(this, "assets");
+var mod = DspCore.Bind(this, ModKind.Standard, "assets");
 mod.MountResourceAssembly("Example.Icons.dll", "Example.Icons.", "Assets/example/dll/");
 mod.MountAssetBundle("example-icons", "Assets/example/bundle/", "assets/icons/");
 mod.MountIconDirectory("icons", "Assets/example/png/");
@@ -75,8 +72,7 @@ var material = Resources.Load<Material>("Assets/example/models/glow");
 `AudioBank` 把插件程序集里的嵌入 AssetBundle 加载为一组 `AudioSource`，负责播放、交叉淡入淡出、音量跟随游戏音乐设置，以及覆盖期间压制并恢复原版 `BGMController`。模组只保留玩法选曲判断。
 
 ```csharp
-var music = ModResources.AudioBank(
-    ownerModGuid: "com.example.my-mod",
+var music = mod.Resources.AudioBank(
     embeddedResourceName: "ExampleMod.battlebgm",
     trackNames: new[] { "pre_1", "loop_1", "fin_1" });
 
@@ -109,11 +105,7 @@ music.RestoreVanilla(fade: 0.5f);
 如果只需要登记一个独立资源根，仍可使用低层短入口：
 
 ```csharp
-ModResources.Root(
-    id: "example-icons",
-    ownerModGuid: "com.example.my-mod",
-    keyword: "icons",
-    rootPath: "assets/icons");
+mod.Resources.Root("example-icons", "icons");
 ```
 
 资源描述会进入统一资源索引。消费方可以用 `DspCore.Resources.ResolvePath(...)`、`TryResolvePath(...)`、`TryOpenRead(...)` 或 `TryReadBytes(...)` 按 root id、owner + keyword 或 owner 的默认资源根解析和读取文件；例如 Icons 的本地 PNG 和 AssetBundle 路径会复用这套解析规则。同一个资源 root id 只能由所属模组替换；其他模组用相同 id 登记会抛出 `InvalidOperationException`，不会覆盖原资源根。`TryGetResource(...)`、`TryResolvePath(...)` 和 `TryResolveBundlePath(...)` 传入空 id 时返回 `false`。
@@ -121,11 +113,10 @@ ModResources.Root(
 ## 功能：登记独立本地化条目
 
 ```csharp
-ModResources.Text(
+mod.Text(
     key: "ExampleMachines",
     language: "zhCN",
-    value: "示例机器",
-    ownerModGuid: "com.example.my-mod");
+    value: "示例机器");
 ```
 
 语言码支持 `zh-CN`、`en-US`、`fr-FR`、`de-DE`、`es-ES`、`ja-JP`、`ko-KR` 和 `ru-RU`。解析时忽略大小写和首尾空白。可以将连字符换成下划线、去掉分隔符或只写前两位，例如 `ru_RU`、`ruRU`、`ru`。日语和韩语也接受 `ja-JA`、`ko-KO` 及对应的紧凑写法。数字 LCID 字符串同样有效，例如俄语的 `1049`。词条键为 null 或空白时注册会抛出参数异常且不会留下半注册状态；译文为 null 或空白时不登记该条目。

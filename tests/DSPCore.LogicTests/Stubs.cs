@@ -797,7 +797,7 @@ public static class Localization
     }
 }
 
-public static class DspCore
+public static partial class DspCore
 {
     public const string Version = "test";
     public static TestPatchRegistry Patches { get; } = new();

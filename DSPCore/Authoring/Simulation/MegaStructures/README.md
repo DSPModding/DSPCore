@@ -4,7 +4,7 @@
 
 ## 注册与迁移
 
-在插件 `Awake` 调用 `MegaStructures.Register(new MegaStructureDescriptor("example.mod:hub", "example.mod", "hub.name"))`。也可以用 `DspCore.Bind(this)` 返回的上下文调用 `RegisterMegaStructure`，传局部键时会自动补齐 GUID。显示名与 `DescriptionKey` 走本地化，`IconPath` 优先于物品 `IconId`。选择器按 `Order` 和稳定键排序。
+在插件 `Awake` 调用 `MegaStructures.Register(new MegaStructureDescriptor("example.mod:hub", "example.mod", "hub.name"))`。也可以用 `DspCore.Bind(this, ModKind.Standard)` 返回的上下文调用 `RegisterMegaStructure`，传局部键时会自动补齐 GUID。显示名与 `DescriptionKey` 走本地化，`IconPath` 优先于物品 `IconId`。选择器按 `Order` 和稳定键排序。
 
 原版戴森球的键是 `dsp:dyson_sphere`，旧编号为 0。键和非空 `LegacyTypeId` 在所有模组中唯一，冲突会抛出参数异常。迁移旧存档时，在星系载入完成后把已从旧模块读取的数组交给 `ImportLegacyTypes`。数组下标对应 `star.index`，未知编号跳过，数组超出当前星系的部分忽略。单机和主机按读档语义迁移，不逐星广播；客机以主机快照为准。
 

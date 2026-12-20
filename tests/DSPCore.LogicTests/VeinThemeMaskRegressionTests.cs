@@ -76,7 +76,7 @@ internal static partial class Program
         Equal((255u << 24) | (170u << 16) | (155u << 8) | 140u, VeinRuntime.VeinDataToAnimDataState(custom),
             "custom vein still packs its own color");
 
-        Veins.SetColor(EVeinType.Copper, new Color32(1, 2, 3, 255));
+        DspCore.Bind("test.tint", ModKind.Standard).SetVeinColor(EVeinType.Copper, new Color32(1, 2, 3, 255));
         VeinRuntime.Apply();
         Equal((uint)EVeinType.Iron, VeinRuntime.VeinDataToAnimDataState(iron), "tinting one vanilla ore does not affect others");
         Equal(0xff030201u, VeinRuntime.VeinDataToAnimDataState(copper), "explicitly tinted vanilla ore uses its override color");

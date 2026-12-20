@@ -14,10 +14,21 @@ public static class Veins
     public static void ReserveFixed(string ownerModGuid, string id, int veinId) => DspCore.Veins.ReserveFixed(ownerModGuid, id, veinId);
 
     /// <summary>
-    /// 在数据加载阶段覆盖原版矿脉的矿石与采矿机颜色，同一类型以最后一次设置为准。
-    /// Overrides a vanilla vein's rock and miner tint during data loading. The last call for each type wins.
+    /// 同一模组可重复设置原版矿脉颜色，不同模组修改同一矿脉将阻止进入游戏。
+    /// Repeated tint changes by one owner are allowed. Competing owners block entry into the game.
     /// </summary>
-    public static void SetColor(EVeinType type, Color32 color) => DspCore.Veins.SetColor(type, color);
+    public static void SetVeinColor(this ModContext mod, EVeinType type, Color32 color)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        DspCore.Veins.SetColor(mod.Guid, type, color);
+    }
+
+    /// <summary>按当前模组的本地键查询矿脉编号。Looks up a vein ID by its local key within this mod.</summary>
+    public static bool TryGetVeinId(this ModContext mod, string id, out int veinId)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        return DspCore.Veins.TryGetVeinId(mod.Guid, id, out veinId);
+    }
 
     /// <summary>
     /// 注册一个自定义矿脉描述并返回其分配的矿脉类型 ID（15..63）。

@@ -1,38 +1,71 @@
+using System;
+using System.Linq;
 using System.Text;
+using BepInEx.Bootstrap;
 using HarmonyLib;
 using UnityEngine;
 
 namespace DSPCore;
 
-// UIMainMenu overrides a protected lifecycle hook.
-[HarmonyPatch(typeof(UIMainMenu), "_OnOpen")]
+[HarmonyPatch]
 internal static class ConflictAlertRuntime
 {
     private static bool shown;
 
     internal static void ResetForTests() => shown = false;
 
-    [HarmonyPostfix]
+    [HarmonyPostfix, HarmonyPatch(typeof(UIMainMenu), "_OnOpen")]
     internal static void Postfix()
     {
         if (Application.isBatchMode) return;
-        if (shown || UIDialogGroup.Instance == null) return;
-        var conflicts = DspCore.Diagnostics.GetExclusiveDomainConflicts();
-        if (conflicts.Count == 0) return;
+        if (!shown) CheckEntry();
+    }
 
-        // UIMessageBox.Show dereferences the component created from this prefab without checking it.
-        var prefab = Resources.Load<GameObject>("Prefabs/MessageBox VE");
-        if (prefab == null || prefab.GetComponent<UIMessageBox>() == null) return;
-        bool zh = Localization.isZHCN;
-        var text = new StringBuilder(zh
-            ? "以下模组声明了相同的独占域。请确认兼容性，或只启用其中一个模组。"
-            : "These mods claim the same exclusive domain. Check compatibility or enable only one mod in each pair.");
-        foreach (var pair in conflicts)
+    // Stop the UI before it locks its buttons. Direct callers also go through the game entry points.
+    [HarmonyPrefix, HarmonyPatch(typeof(UIMainMenu), "OnNewGameButtonClick")]
+    [HarmonyPatch(typeof(UIMainMenu), "OnContinueButtonClick")]
+    [HarmonyPatch(typeof(UILoadGameWindow), "DoLoadSelectedGame")]
+    [HarmonyPatch(typeof(DSPGame), nameof(DSPGame.StartGame), new[] { typeof(GameDesc) })]
+    [HarmonyPatch(typeof(DSPGame), nameof(DSPGame.StartGame), new[] { typeof(string) })]
+    [HarmonyPatch(typeof(DSPGame), nameof(DSPGame.StartGameSkipPrologue))]
+    internal static bool CheckEntry()
+    {
+        bool zh = !Application.isBatchMode && Localization.isZHCN;
+        var details = new StringBuilder();
+        var registry = DspCore.Diagnostics;
+        foreach (var plugin in Chainloader.PluginInfos.Values)
         {
-            text.Append("\n\n").Append(pair.DomainId).Append("\n• ").Append(pair.First.Describe())
-                .Append("\n• ").Append(pair.Second.Describe());
+            string guid = plugin.Metadata.GUID;
+            if (guid == DSPCorePlugin.PluginGuid) continue;
+            var assembly = plugin.Instance?.GetType().Assembly;
+            if (registry.HasBinding(guid, assembly)) continue;
+            if (plugin.Dependencies.Any(d => d.DependencyGUID == DSPCorePlugin.PluginGuid) ||
+                assembly?.GetReferencedAssemblies().Any(a => a.Name == "DSPCore") == true)
+                details.AppendLine().Append(plugin.Metadata.Name).Append(" (").Append(guid).Append(zh
+                    ? ") 未声明模组类型，请更新该模组。" : ") missing DSPCore mod kind. Update this mod.");
         }
+        foreach (var owner in registry.InconsistentBindings())
+            details.AppendLine().Append(owner).Append(zh ? " 重复绑定时类型或程序集不一致。" : " has conflicting DSPCore bindings.");
+        foreach (var pair in registry.GetExclusiveDomainConflicts())
+        {
+            string domain = pair.DomainId;
+            if (zh && domain.Equals(ExclusiveDomains.VanillaOverhaul, StringComparison.OrdinalIgnoreCase)) domain = "原版整体重制";
+            if (zh && domain.StartsWith("resource:vein:", StringComparison.Ordinal)) domain = "原版矿脉 #" + domain.Substring(14);
+            details.Append("\n\n").Append(domain).Append("\n• ").Append(pair.First.Describe()).Append("\n• ").Append(pair.Second.Describe());
+        }
+        foreach (var change in registry.GetVanillaMutationConflicts())
+            details.Append("\n\n").Append(change.ProtoKind).Append(' ').Append(change.ProtoId).Append('.').Append(change.FieldName)
+                .Append("\n• ").Append(change.FirstModGuid).Append("\n• ").Append(change.SecondModGuid);
+        if (details.Length == 0) return true;
+
+        string text = (zh ? "无法进入游戏。请更新缺少声明的模组，或每组冲突只保留一个模组后重启。" :
+            "Cannot enter the game. Update undeclared mods or enable only one mod in each conflicting pair, then restart.") + details;
+        DspCore.Logger?.LogError(text);
+        if (Application.isBatchMode || UIDialogGroup.Instance == null) return false;
+        var prefab = Resources.Load<GameObject>("Prefabs/MessageBox VE");
+        if (prefab == null || prefab.GetComponent<UIMessageBox>() == null) return false;
+        UIMessageBox.Show(zh ? "DSPCore 模组冲突" : "DSPCore mod conflicts", text, zh ? "确定" : "OK", UIMessageBox.WARNING);
         shown = true;
-        UIMessageBox.Show(zh ? "DSPCore 模组冲突" : "DSPCore mod conflicts", text.ToString(), zh ? "确定" : "OK", UIMessageBox.WARNING);
+        return false;
     }
 }

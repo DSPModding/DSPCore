@@ -52,13 +52,14 @@ public sealed class SmokePlugin : BaseUnityPlugin
 
     private void Awake()
     {
+        var mod = DspCore.Bind(this, ModKind.Standard);
         RegisterLocalization();
         RegisterOptions();
         RegisterBuildBarSmoke();
         ProtoRegistration.DataFinalFixes(PluginGuid, _ => protosFinalized = true);
         if (contentProjectionEnabled)
         {
-            RegisterContentSmoke();
+            RegisterContentSmoke(mod);
         }
 
         RegisterMultiplayerSmoke();
@@ -204,10 +205,10 @@ public sealed class SmokePlugin : BaseUnityPlugin
             conflictPolicy: BuildBarConflictPolicy.KeepExisting);
     }
 
-    private static void RegisterContentSmoke()
+    private static void RegisterContentSmoke(ModContext mod)
     {
         // Exercise plugin-defined JSON types in Unity, without creating a window during Awake.
-        DspCore.Mod(PluginGuid).RegisterPanel("smoke", """
+        mod.RegisterPanel("smoke", """
             {"format":"dspcore-ui-v1","panels":[{"owner":"org.dspmodding.dspcore.smoke","id":"smoke","nodes":[
               {"id":"$","kind":"window","fields":["rect"],"x":0,"y":0,"w":480,"h":190,
                "left":0,"bottom":1,"right":0,"top":1,"pivotX":0,"pivotY":1}]}]}

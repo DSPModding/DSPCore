@@ -62,8 +62,76 @@ internal static partial class Program
         Equal(0, Diagnostics.RunBuiltInChecks().Count(i => i.Code == "mod.conflict.exclusiveDomain"), "bilateral resolution removes stale errors");
         Diagnostics.ClaimExclusiveDomain("mod.b", ExclusiveDomains.VanillaOverhaul);
         Equal(ExclusiveDomains.VanillaOverhaul, Diagnostics.GetExclusiveDomainConflicts().Single().DomainId, "compatibility scoped to domain");
+        Diagnostics.DeclareDomainCompatibleWith("mod.a", ExclusiveDomains.VanillaOverhaul, "mod.b");
+        Equal(1, Diagnostics.GetExclusiveDomainConflicts().Count, "overhauls cannot waive exclusivity");
         Reject<ArgumentException>(() => Diagnostics.ClaimExclusiveDomain(" ", domain));
         Reject<ArgumentException>(() => Diagnostics.ClaimExclusiveDomain("mod.a", " "));
+    }
+
+    private static void RequiredModKindAndConflictGate()
+    {
+        True(typeof(DspCore).GetMethods().Where(m => m.Name is "Bind" or "Mod").All(m => m.GetParameters()[1].ParameterType == typeof(ModKind) && !m.GetParameters()[1].IsOptional), "every binding requires an explicit kind");
+        False(typeof(Veins).GetMethods().Any(m => m.Name == "SetColor" && m.GetParameters()[0].ParameterType == typeof(string)), "vein color must take its owner from mod");
+        var plugins = BepInEx.Bootstrap.Chainloader.PluginInfos;
+        plugins["a"] = new BepInEx.PluginInfo { Metadata = new() { GUID = "a" }, Instance = new(), Dependencies = [new(DSPCorePlugin.PluginGuid)] };
+        False(ConflictAlertRuntime.CheckEntry(), "missing kind blocks even without a dialog");
+        var plugin = plugins["a"].Instance!;
+        plugin.Info.Metadata.GUID = "a";
+        Reject<ArgumentOutOfRangeException>(() => DspCore.Bind(plugin, default));
+        Reject<ArgumentException>(() => DspCore.Bind(plugin, ModKind.VanillaOverhaul, exclusiveDomains: ["valid", " "]));
+        Equal(0, Diagnostics.GetExclusiveDomainClaims().Count, "failed binding leaves no partial claims");
+        var bound = DspCore.Bind(plugin, ModKind.VanillaOverhaul, exclusiveDomains: [ExclusiveDomains.GalaxyGeneration]);
+        Equal("a", bound.Guid, "plugin identity comes from metadata");
+        DspCore.Bind("A", ModKind.VanillaOverhaul);
+        DspCore.Mod("normal", ModKind.Standard);
+        Equal(2, Diagnostics.GetExclusiveDomainClaims().Count, "automatic and extra domains bound once");
+        True(ConflictAlertRuntime.CheckEntry(), "one overhaul and one regular mod coexist");
+        DspCore.Bind("b", ModKind.VanillaOverhaul);
+        Application.isBatchMode = true;
+        False(ConflictAlertRuntime.CheckEntry(), "headless conflict is fatal");
+        Application.isBatchMode = false;
+        UIDialogGroup.Instance = new();
+        Resources.MessageBox = new GameObject { Component = new UIMessageBox() };
+        UIMessageBox.Messages.Clear();
+        bool result = true;
+        DSPGame.IsMenuDemo = false;
+        False(SaveRuntimePatches.AllowNewGame(), "new game blocked");
+        False(SaveRuntimePatches.PreLoadCurrentGame("test", ref result, out var state), "load blocked before callbacks");
+        True(!result && state == null, "no stale save context");
+        Equal(2, UIMessageBox.Messages.Count, "each attempt alerts again");
+        DSPGame.IsMenuDemo = true;
+        True(SaveRuntimePatches.AllowNewGame(), "menu demo still loads");
+        DSPGame.IsMenuDemo = false;
+        UIMessageBox.Messages.Clear();
+        UIDialogGroup.Instance = null;
+        Resources.MessageBox = null;
+        foreach (var order in new[] { new[] { "a", "b" }, new[] { "b", "a" } })
+        {
+            DspCore.ResetForTests();
+            var first = DspCore.Bind(order[0], ModKind.Standard);
+            var second = DspCore.Bind(order[1], ModKind.Standard);
+            first.Warn("test.owner", "first");
+            second.Warn("test.owner", "second");
+            SequenceEqual(order, Diagnostics.GetIssues().Where(i => i.Code == "test.owner").Select(i => i.OwnerModGuid), "each report keeps its bound owner");
+            int allocated = first.AddVein("ore", "Ore", "", 1001, default);
+            True(first.TryGetVeinId("ore", out int id) && id == allocated, "local lookup inherits owner");
+            False(second.TryGetVeinId("ore", out _), "second mod cannot resolve the first mod's local key");
+            first.SetVeinColor(EVeinType.Copper, default);
+            first.SetVeinColor(EVeinType.Copper, default);
+            second.SetVeinColor(EVeinType.Iron, default);
+            True(ConflictAlertRuntime.CheckEntry(), "different veins and repeated owner are allowed");
+            second.SetVeinColor(EVeinType.Copper, default);
+            False(ConflictAlertRuntime.CheckEntry(), "same vein blocks regardless of order");
+            True(Diagnostics.GetExclusiveDomainConflicts().Single().DomainId.StartsWith("resource:vein:"), "vein identity visible");
+        }
+        DspCore.ResetForTests();
+        var vein = new VeinProto { ID = (int)EVeinType.Copper };
+        LDB.veins.dataArray = [vein];
+        DspCore.ProtoRegistration.Data("a", _ => vein.MiningTime++);
+        DspCore.ProtoRegistration.DataFinalFixes("b", _ => vein.MiningItem++);
+        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
+        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataFinalFixes);
+        False(ConflictAlertRuntime.CheckEntry(), "vanilla vein audit across phases and fields");
     }
 
     private static void HarmonyCollisionTests()

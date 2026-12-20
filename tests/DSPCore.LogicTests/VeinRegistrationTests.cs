@@ -37,7 +37,7 @@ internal static partial class Program
         LDB.veins.dataArray = Enumerable.Range(1, 14).Select(id => new VeinProto { ID = id, Name = "V" + id }).ToArray();
 
         var fractal = new VeinData { type = EVeinType.Fractal, modelIndex = 4 };
-        Veins.SetColor(fractal.type, new Color32(1, 2, 3, 255));
+        DspCore.Bind("test.tint", ModKind.Standard).SetVeinColor(fractal.type, new Color32(1, 2, 3, 255));
         VeinRuntime.Apply();
         Equal(10u, VeinRuntime.VeinDataToAnimDataState(fractal), "crystal shader indexes its own color slot");
         var crystal = new Material();

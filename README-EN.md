@@ -68,11 +68,11 @@ DSPCore separates **required conventions** from **opt-in capabilities** so new m
 | Level | Item | Purpose |
 | --- | --- | --- |
 | **Required** | `[BepInPlugin]` + `[BepInDependency(DSPCorePlugin.PluginGuid)]` | Declares your unique GUID and guarantees loading after `DSPCore` |
-| **Required** | `var mod = DspCore.Bind(this);` | Binds your scoped `ModContext` (GUID, asset root, assembly, `.cfg`) in `Awake()`. All DSPCore registrations attach to `mod`—no `using (StartModLoad(...))` scope block is needed |
+| **Required** | `var mod = DspCore.Bind(this, ModKind.Standard);` | Binds your scoped `ModContext` (GUID, asset root, assembly, `.cfg`) in `Awake()`. All DSPCore registrations attach to `mod`—no `using (StartModLoad(...))` scope block is needed |
 | **Recommended** | `mod.SetDisplayName(key)` + `xxx.Resource.dll` | All author APIs take **localization keys only**. Pack per-language JSON files (`Locale/zh-CN.json` … `ru-RU.json`) and PNG icons into a companion resource DLL (`MyMod.Resource.dll`) so your main DLL stays code-only and lightweight for other mods to reference. Falls back to plugin name / GUID if omitted |
 | **Recommended (JSON)** | Reuse game-bundled `Newtonsoft.Json.dll` | DSP already ships `Newtonsoft.Json.dll` `13.0.2` (`AssemblyVersion=13.0.0.0`) under `DSPGAME_Data\Managed\`. Reference it with `<Private>false</Private>` or `ExcludeAssets="runtime"` and **never ship `Newtonsoft.Json.dll` in your Thunderstore ZIP**. Translation JSON loading uses DSPCore's built-in zero-dependency parser |
 | **Recommended (by mod type)** | `mod.BlockCompetitiveUpload()` | Recommended for gameplay/balance/content mods: blocks Milky Way / leaderboard uploads while **keeping local and Steam achievements enabled**. Pure UI / utility mods can omit it |
-| **Optional** | `mod.ClaimExclusiveDomain(...)` | For total-overhaul mods that conflict with other overhauls; surfaces a main-menu conflict alert |
+| **Optional** | `exclusiveDomains: new[] { ExclusiveDomains.TechTreeOverhaul }` | Declare additional exclusive domains at binding. Total conversions must select `ModKind.VanillaOverhaul`. Unresolved conflicts block new games, continuation and loading. |
 | **Optional** | `OptionsSection` / `NewGameOptions` / `Data` / `SaveAuto` / `KeyBind` / `Multiplayer` | Enable only what you need; config entries write to `.cfg` silently by default and only appear in vanilla Mod Settings when opted in via `.ForSettingsPage()` or `.ShowInSettingsPage()` |
 
 This plugin adds a numeric option to Mod Settings without a companion resource DLL. Replace the sample GUID with your own.
@@ -87,7 +87,7 @@ public sealed class QuantumModPlugin : BaseUnityPlugin
 {
     private void Awake()
     {
-        var mod = DspCore.Bind(this);
+        var mod = DspCore.Bind(this, ModKind.Standard);
         var settings = mod.OptionsSection("General").ForSettingsPage();
         var speedMul = settings.BindIntRange("SpeedMultiplier", 4, "Speed multiplier", 1, 10);
         Logger.LogInfo(speedMul.Value);
@@ -210,7 +210,7 @@ All author-facing APIs live in `namespace DSPCore;`. Every capability directory 
 
 | Capability | Recommended Entry Points | Overview | Docs |
 | --- | --- | --- | --- |
-| Core & Lifecycle | `DspCore.Bind(this)`, `Features`, `Modules`, `Lifecycle`, `Patches` | Scoped `ModContext`, topological feature/module init, lifecycle/save hooks, conditional patch platform | [Core](DSPCore/Authoring/Foundation/Core/README-EN.md) |
+| Core & Lifecycle | `DspCore.Bind(this, ModKind.Standard)`, `Features`, `Modules`, `Lifecycle`, `Patches` | Scoped `ModContext`, topological feature/module init, lifecycle/save hooks, conditional patch platform | [Core](DSPCore/Authoring/Foundation/Core/README-EN.md) |
 | Cross-Mod Interop | `Interop.RegisterCommand` / `TryInvoke` / `Subscribe` / `Publish` / `PublishService` | Zero-DLL-reference service registry, named RPC commands, and lock-free isolated event bus | [Interop](DSPCore/Authoring/Foundation/Interop/README-EN.md) |
 | Resources & Localization | `ModResources.Pack(...)`, `mod.Text(...)`, `ModResources.Translate(...)` | Resource roots, virtual icon mounts, bilingual localization, and player TSV overrides | [Resources](DSPCore/Authoring/Foundation/Resources/README-EN.md) |
 | Diagnostics | `Diagnostics.Warn(...)` / `Error(...)` | Post-`VFPreload` author declaration checks (IDs, GridIndex, tab icons, options, language pairs) | [Diagnostics](DSPCore/Authoring/Foundation/Diagnostics/README-EN.md) |

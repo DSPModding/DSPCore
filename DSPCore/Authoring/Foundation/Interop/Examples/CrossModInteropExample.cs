@@ -7,7 +7,7 @@ public sealed class InteropProviderPlugin : BaseUnityPlugin
 {
     private void Awake()
     {
-        var mod = DspCore.Bind(this);
+        var mod = DspCore.Bind(this, ModKind.Standard);
 
         // Expose a zero-reference RPC command without requiring consumers to reference this DLL.
         mod.RegisterCommand<(int inputItemId, int outputItemId, float rate), bool>(
@@ -27,7 +27,7 @@ public sealed class InteropConsumerPlugin : BaseUnityPlugin
 {
     private void Awake()
     {
-        var mod = DspCore.Bind(this);
+        var mod = DspCore.Bind(this, ModKind.Standard);
 
         mod.Subscribe<(int input, int output)>(
             "com.example.fractionate:recipe-added",

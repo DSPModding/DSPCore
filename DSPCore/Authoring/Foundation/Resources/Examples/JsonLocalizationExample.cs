@@ -12,10 +12,12 @@ public static class JsonLocalizationExample
     public static void Register(ModContext mod)
     {
         var russian = Read<Dictionary<string, string>>(Path.Combine(mod.RootPath, "ru-RU.json"));
-        LocalizationTable.RegisterLanguage("ru-RU", russian, mod.Guid);
+        mod.Text("ru-RU", russian);
 
         var table = Read<Dictionary<string, Dictionary<string, string>>>(Path.Combine(mod.RootPath, "labels.json"));
-        LocalizationTable.RegisterAll(table, mod.Guid);
+        foreach (var entry in table)
+            foreach (var translation in entry.Value)
+                mod.Text(entry.Key, translation.Key, translation.Value);
     }
 
     private static T Read<T>(string path) where T : class =>

@@ -105,20 +105,20 @@ internal static partial class Program
         DspCore.ProtoRegistration.DataUpdates("mod.b", data => data.FindItem(1001)!.StackSize = 6);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
-        Equal(0, Diagnostics.GetVanillaMutationConflicts().Count, "Data phase mutations are snapshot before Updates");
+        Equal(1, Diagnostics.GetVanillaMutationConflicts().Count, "Data writes remain visible during Updates");
 
         ResetVanillaMutationScenario();
         DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.FindItem(1001)!.StackSize = 5);
         DspCore.ProtoRegistration.DataUpdates("mod.b", data => data.FindItem(1001)!.StackSize = 6, new[] { "mod.a" });
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
-        Equal(0, Diagnostics.GetVanillaMutationConflicts().Count, "direct after ordering suppresses conflicts");
+        Equal(1, Diagnostics.GetVanillaMutationConflicts().Count, "direct ordering does not waive conflicts");
 
         ResetVanillaMutationScenario();
         DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.FindItem(1001)!.StackSize = 5);
         DspCore.ProtoRegistration.DataUpdates("mod.b", data => { }, new[] { "mod.a" });
         DspCore.ProtoRegistration.DataUpdates("mod.c", data => data.FindItem(1001)!.StackSize = 6, new[] { "mod.b" });
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
-        Equal(0, Diagnostics.GetVanillaMutationConflicts().Count, "transitive after ordering suppresses conflicts");
+        Equal(1, Diagnostics.GetVanillaMutationConflicts().Count, "transitive ordering does not waive conflicts");
 
         ResetVanillaMutationScenario();
         DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.FindItem(1001)!.StackSize = 5);
@@ -172,7 +172,7 @@ internal static partial class Program
         DspCore.ProtoRegistration.DataFinalFixes("mod.c", data => data.FindItem(1001)!.StackSize++, after: ["mod.a", "mod.b"]);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataFinalFixes);
-        Equal(0, Diagnostics.GetVanillaMutationConflicts().Count, "compatibility and explicit cross-phase dependencies");
+        Equal(3, Diagnostics.GetVanillaMutationConflicts().Count, "unrelated domain compatibility cannot waive field conflicts");
 
         ResetVanillaMutationScenario();
         LDB.techs.dataArray[0].UnlockRecipes = [2001];
@@ -183,7 +183,7 @@ internal static partial class Program
                 data.FindTech(3001)!.UnlockRecipes[0]++;
             });
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
-        Equal(2, Diagnostics.GetIssues().Count(i => i.Code == "proto.vanilla.writeConflict" && i.Severity == DiagnosticSeverity.Warning), "in-place array warnings");
+        Equal(2, Diagnostics.GetIssues().Count(i => i.Code == "proto.vanilla.writeConflict" && i.Severity == DiagnosticSeverity.Error), "in-place array conflicts block entry");
         True(ErrorDiagnosticText.Build("", 1, 0).Contains("Tech 3001.UnlockRecipes"), "mutation details in error report");
 
         ResetVanillaMutationScenario();

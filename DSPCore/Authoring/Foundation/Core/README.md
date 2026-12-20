@@ -2,6 +2,12 @@
 
 Core 模块提供 DSPCore 的全局入口、内置功能块注册、模块/功能声明表、运行时启动装配，以及 CommonAPI 旧模块查询的兼容外壳。它是其他功能块的协调层，不承载具体建造栏、存档、图标、成就等业务行为。
 
+## 绑定一次，后续使用 `mod`
+
+在 `Awake` 调用 `var mod = DspCore.Bind(this, ModKind.Standard);`。原版整体重制选 `ModKind.VanillaOverhaul`，同一局只允许一个。额外独占范围可在同一次调用中传 `exclusiveDomains: new[] { ExclusiveDomains.GalaxyGeneration }`。插件实例提供 GUID、配置和程序集。没有插件实例时可用 `DspCore.Bind(PluginGuid, ModKind.Standard)`。把返回的 `ModContext` 传给各功能模块，直接调用 `mod.AddTab(...)`、`mod.Data(...)`、`mod.SetVeinColor(...)`。
+
+旧版调用需补上类型并重新编译。直接依赖或引用 DSPCore 的插件缺少绑定、同一 GUID 绑定到不同类型或程序集、出现未解决的独占冲突时，主菜单提示原因，开局和读档都会被拦截。见[冲突检查](../Diagnostics/README.md#模组冲突)。
+
 ## 这个模块带来什么便利
 
 - 你可以通过 `using DSPCore;` 使用短入口，也可以通过 `DspCore` 访问所有全局 registry。
@@ -27,7 +33,7 @@ Core 模块提供 DSPCore 的全局入口、内置功能块注册、模块/功�
 - `DspCore.Achievements`
 - `DspCore.Patches`
 
-日常示例优先使用短入口，例如 `ProtoRegistration.RegisterItem(...)`、`Saves.Register(...)`、`BuildBar.BindQuickBar(...)`、`Patches.Register(...)`。需要访问 registry 快照或聚合服务时再使用 `DspCore`。
+日常示例优先使用短入口，例如 `ProtoRegistration.RegisterItem(...)`、`Saves.Register(...)`、`BuildBar.BindQuickBar(...)`、`mod.Patch(...)`。需要访问 registry 快照或聚合服务时再使用 `DspCore`。
 
 ## 功能：声明功能块和模块
 
@@ -54,24 +60,22 @@ Modules.Register(
 ## 功能：声明条件补丁
 
 ```csharp
-Patches.Register(
+mod.Patch(
     id: "example.core-patch",
-    ownerModGuid: "com.example.my-mod",
     apply: ApplyCorePatch,
     description: "Apply example runtime patch.",
     isEnabled: IsFeatureEnabled,
     getDisabledReason: () => "example feature is disabled");
 
-Patches.RegisterForPlugin(
+mod.PatchForPlugin(
     id: "example.target-plugin-integration",
-    ownerModGuid: "com.example.my-mod",
     requiredPluginGuid: "com.example.target-plugin",
     apply: ApplyTargetPluginIntegration,
     description: "Enable integration when the target plugin is loaded.",
     minimumPluginVersion: "1.2.0");
 ```
 
-`Patches.Register(...)` 是普通作者入口；`Patches.RegisterForPlugin(...)` 适合依赖目标插件的集成补丁。DSPCore 会在 `DSPCorePlugin.Awake()` 装配内置运行时补丁后应用已注册声明；如果其他模组在 DSPCore 启动后才注册补丁，DSPCore 会立即用已经创建的 Harmony 实例尝试应用。补丁身份由所属模组 GUID 和 patch ID 共同确定，不同模组可以使用相同 ID 而互不吞并。目标插件缺失、版本不足、`isEnabled` 返回 false，或 `isEnabled` / `getDisabledReason` 抛错（会记录到 Errors）时会记录原因并跳过 `apply`，且不占用补丁身份，后续同 ID 注册仍可再次尝试。同一个模组同一 ID 成功应用或 `apply` 回调失败后不会再次执行，避免重复 patch 和重复副作用。
+`mod.Patch(...)` 是普通作者入口；`mod.PatchForPlugin(...)` 适合依赖目标插件的集成补丁。DSPCore 会在 `DSPCorePlugin.Awake()` 装配内置运行时补丁后应用已注册声明；如果其他模组在 DSPCore 启动后才注册补丁，DSPCore 会立即用已经创建的 Harmony 实例尝试应用。补丁身份由所属模组 GUID 和 patch ID 共同确定，不同模组可以使用相同 ID 而互不吞并。目标插件缺失、版本不足、`isEnabled` 返回 false，或 `isEnabled` / `getDisabledReason` 抛错（会记录到 Errors）时会记录原因并跳过 `apply`，且不占用补丁身份，后续同 ID 注册仍可再次尝试。同一个模组同一 ID 成功应用或 `apply` 回调失败后不会再次执行，避免重复 patch 和重复副作用。
 
 `DspCore.Patches.Register(new PatchDescriptor(...))` 仍保留为低层 registry 路径，适合批量注册或已有 descriptor 流程；它要求补丁 ID、所属模组 GUID 和 `apply` 回调非空，并可在并发注册时安全读取快照。立即应用阶段抛出异常时，本次声明会从 registry 回滚，不会留下半注册项。具体 Harmony patch 代码仍应留在所属系统或模组自己的运行时代码中。
 

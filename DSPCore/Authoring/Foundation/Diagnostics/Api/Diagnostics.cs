@@ -8,6 +8,18 @@ namespace DSPCore;
 /// </summary>
 public static class Diagnostics
 {
+    /// <summary>以已绑定模组身份报告信息。Reports information under the bound mod.</summary>
+    public static void Info(this ModContext mod, string code, string message, string? subject = null) =>
+        Info((mod ?? throw new System.ArgumentNullException(nameof(mod))).Guid, code, message, subject);
+
+    /// <summary>以已绑定模组身份报告警告。Reports a warning under the bound mod.</summary>
+    public static void Warn(this ModContext mod, string code, string message, string? subject = null) =>
+        Warn((mod ?? throw new System.ArgumentNullException(nameof(mod))).Guid, code, message, subject);
+
+    /// <summary>以已绑定模组身份报告错误。Reports an error under the bound mod.</summary>
+    public static void Error(this ModContext mod, string code, string message, string? subject = null) =>
+        Error((mod ?? throw new System.ArgumentNullException(nameof(mod))).Guid, code, message, subject);
+
     /// <summary>声明独占域和兼容模组。Claims an exclusive domain and lists compatible mods.</summary>
     public static void ClaimExclusiveDomain(string ownerModGuid, string domainId, string? reason = null, params string[] compatibleModGuids) =>
         DspCore.Diagnostics.ClaimExclusiveDomain(ownerModGuid, domainId, reason, compatibleModGuids);

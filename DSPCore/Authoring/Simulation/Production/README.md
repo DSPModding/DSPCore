@@ -33,7 +33,7 @@ foreach (var machine in process.MachineItemIds)
 
 ## 发布过程与刷新缓存
 
-在 `DspCore.Bind(this)` 返回的 `ModContext` 上调用 `mod.RegisterProductionProcess(process)` 即可发布一个过程。`OwnerModGuid` 应与 `mod.Guid` 一致。多条过程可通过 `mod.RegisterProductionProvider(provider, providerId)` 按需列出。直接入口是 `Production.RegisterProcess(process)` 和 `Production.RegisterProvider(ownerModGuid, provider, providerId)`。
+在 `DspCore.Bind(this, ModKind.Standard)` 返回的 `ModContext` 上调用 `mod.RegisterProductionProcess(process)` 即可发布一个过程。`OwnerModGuid` 应与 `mod.Guid` 一致。多条过程可通过 `mod.RegisterProductionProvider(provider, providerId)` 按需列出。直接入口是 `Production.RegisterProcess(process)` 和 `Production.RegisterProvider(ownerModGuid, provider, providerId)`。
 
 提供器 ID 默认取模组 GUID。同一模组重复注册同名提供器会替换旧实例。单过程按 `ProcessId` 单独替换。请在同一模组内为各来源的过程分配不同的 ID，工具会收到各来源返回的全部过程。释放注册句柄会注销当前实例，重复释放或释放已被替换的句柄都不会移除新实例。
 

@@ -13,7 +13,6 @@ internal sealed class VanillaMutationAuditor
     private readonly List<Action> snapshots = new();
     private readonly Dictionary<(ProtoKind Kind, int Id, string Field), List<Writer>> writers = new();
     private readonly HashSet<(ProtoKind Kind, int Id, string Field, string First, string Second)> reported = new();
-    private readonly Dictionary<int, HashSet<string>> predecessors = new();
     private PhaseAction? current;
     internal readonly Dictionary<(ProtoKind Kind, int Id), HashSet<string>> ModifiedBy = new();
 
@@ -24,6 +23,19 @@ internal sealed class VanillaMutationAuditor
     {
         this.diagnostics = diagnostics;
         var added = new HashSet<object>(registrations.Select(entry => entry.Proto));
+        foreach (var vein in LDB.veins?.dataArray ?? Array.Empty<VeinProto>())
+        {
+            if (vein == null || vein.ID is <= 0 or >= VeinRegistry.VanillaVeinTypeCount) continue;
+            int id = vein.ID;
+            var previous = VeinState(vein);
+            snapshots.Add(() =>
+            {
+                var next = VeinState(vein);
+                if (current != null && !previous.Equals(next))
+                    diagnostics.ClaimResource(current.OwnerModGuid, "vein:" + id, ((EVeinType)id).ToString());
+                previous = next;
+            });
+        }
         foreach (var item in items)
         {
             if (item == null || added.Contains(item)) continue;
@@ -87,27 +99,14 @@ internal sealed class VanillaMutationAuditor
         }
     }
 
-    internal void BeginPhase(IReadOnlyList<PhaseAction> actions)
+    private static (string, string, string, string, int, int, int, int, int, int, float, int, int) VeinState(VeinProto vein) =>
+        (vein.Name, vein.Description, vein.IconPath, vein.IconTag, vein.MiningItem, vein.MiningEffect, vein.ModelIndex,
+            vein.ModelCount, vein.MiningTime, vein.MiningAudio, vein.CircleRadius, vein.MinerBaseModelIndex, vein.MinerCircleModelIndex);
+
+    internal void BeginPhase()
     {
-        // Vanilla preload runs between the two phases. Refresh values without attributing that work to a mod.
         current = null;
         foreach (var snapshot in snapshots) snapshot();
-        predecessors.Clear();
-        var byOwner = actions.ToLookup(a => a.OwnerModGuid, ModIds);
-        var before = actions.SelectMany(a => a.BeforeMods.Select(target => (target, action: a)))
-            .ToLookup(edge => edge.target, edge => edge.action, ModIds);
-        foreach (var action in actions)
-        {
-            // Only inherit edges of this callback, never those of an unrelated callback from the same mod.
-            var ordered = new HashSet<string>(action.AfterMods, ModIds);
-            foreach (var earlier in action.AfterMods.SelectMany(id => byOwner[id]).Concat(before[action.OwnerModGuid]))
-            {
-                if (!predecessors.TryGetValue(earlier.Order, out var ancestors)) continue;
-                ordered.Add(earlier.OwnerModGuid);
-                ordered.UnionWith(ancestors);
-            }
-            predecessors.Add(action.Order, ordered);
-        }
     }
 
     internal void AfterCallback(PhaseAction action)
@@ -152,7 +151,6 @@ internal sealed class VanillaMutationAuditor
                 prior.RemoveAt(i);
                 continue;
             }
-            if (predecessors[action.Order].Contains(writer.Owner) || diagnostics.AreCompatible(writer.Owner, owner)) continue;
             string first = writer.Owner.ToUpperInvariant(), second = owner.ToUpperInvariant();
             if (string.CompareOrdinal(first, second) > 0) (first, second) = (second, first);
             if (reported.Add((kind, id, field, first, second)))

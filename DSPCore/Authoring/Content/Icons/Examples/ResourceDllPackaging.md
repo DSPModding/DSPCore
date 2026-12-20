@@ -56,7 +56,7 @@ public sealed class MyModPlugin : BaseUnityPlugin
 
     private void Awake()
     {
-        var mod = DspCore.Bind(this);
+        var mod = DspCore.Bind(this, ModKind.Standard);
 
         // 参数1：资源 DLL 文件名（同目录自动查找）或直接传已加载的 Assembly
         // 参数2：DLL 内嵌入资源名前缀（须包含末尾点号，如 "MyMod.Icons."）

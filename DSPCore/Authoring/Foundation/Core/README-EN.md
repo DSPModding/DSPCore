@@ -2,6 +2,12 @@
 
 The Core block provides the DSPCore global entry point, built-in feature registration, module/feature declaration registries, runtime startup assembly, and a CommonAPI legacy module-query shim. It coordinates other authoring capabilities and systems; it does not own concrete behavior such as build bar, saves, icons, or achievements.
 
+## Bind once and use `mod`
+
+Call `var mod = DspCore.Bind(this, ModKind.Standard);` in `Awake`. Total conversions select `ModKind.VanillaOverhaul`, which is exclusive. Pass additional domains with `exclusiveDomains: new[] { ExclusiveDomains.GalaxyGeneration }` in the same call. The plugin supplies its GUID, configuration and assembly. Without the plugin instance, use `DspCore.Bind(PluginGuid, ModKind.Standard)`. Pass the returned `ModContext` to your modules and call `mod.AddTab(...)`, `mod.Data(...)` or `mod.SetVeinColor(...)`.
+
+Older callers must supply the kind and recompile. Plugins directly depending on or referencing DSPCore must bind. Missing bindings, conflicting kinds or assemblies for the same GUID, and unresolved exclusive conflicts block game entry. See [conflict governance](../Diagnostics/README-EN.md#conflict-governance).
+
 ## What This Block Gives You
 
 - You can use short entries through `using DSPCore;`, or use `DspCore` to access all global registries.
@@ -27,7 +33,7 @@ The Core block provides the DSPCore global entry point, built-in feature registr
 - `DspCore.Achievements`
 - `DspCore.Patches`
 
-Examples should usually use short entries such as `ProtoRegistration.RegisterItem(...)`, `Saves.Register(...)`, `BuildBar.BindQuickBar(...)`, and `Patches.Register(...)`. Use `DspCore` when you need registry snapshots or aggregate services.
+Examples should usually use short entries such as `ProtoRegistration.RegisterItem(...)`, `Saves.Register(...)`, `BuildBar.BindQuickBar(...)`, and `mod.Patch(...)`. Use `DspCore` when you need registry snapshots or aggregate services.
 
 ## Capability: Declare Features And Modules
 
@@ -54,24 +60,22 @@ During initialization, DSPCore orders both features and modules by dependency to
 ## Capability: Declare Conditional Patches
 
 ```csharp
-Patches.Register(
+mod.Patch(
     id: "example.core-patch",
-    ownerModGuid: "com.example.my-mod",
     apply: ApplyCorePatch,
     description: "Apply example runtime patch.",
     isEnabled: IsFeatureEnabled,
     getDisabledReason: () => "example feature is disabled");
 
-Patches.RegisterForPlugin(
+mod.PatchForPlugin(
     id: "example.target-plugin-integration",
-    ownerModGuid: "com.example.my-mod",
     requiredPluginGuid: "com.example.target-plugin",
     apply: ApplyTargetPluginIntegration,
     description: "Enable integration when the target plugin is loaded.",
     minimumPluginVersion: "1.2.0");
 ```
 
-`Patches.Register(...)` is the normal author entry. `Patches.RegisterForPlugin(...)` is for integration patches that depend on another plugin. DSPCore applies registered declarations after `DSPCorePlugin.Awake()` assembles built-in runtime patches; if another mod registers a patch after DSPCore has started, DSPCore immediately tries to apply it with the existing Harmony instance. Patch identity combines the declaring mod GUID and the patch ID, so different mods can use the same ID without suppressing each other. If the target plugin is missing, the version is too old, `isEnabled` returns false, or `isEnabled` / `getDisabledReason` throws (reported to Errors), DSPCore logs the reason and skips `apply` without reserving the patch identity, so a later registration with the same ID can retry. For the same mod and ID, a patch that has applied or whose `apply` callback failed will not run again, avoiding duplicate patches and repeated side effects.
+`mod.Patch(...)` is the normal author entry. `mod.PatchForPlugin(...)` is for integration patches that depend on another plugin. DSPCore applies registered declarations after `DSPCorePlugin.Awake()` assembles built-in runtime patches; if another mod registers a patch after DSPCore has started, DSPCore immediately tries to apply it with the existing Harmony instance. Patch identity combines the declaring mod GUID and the patch ID, so different mods can use the same ID without suppressing each other. If the target plugin is missing, the version is too old, `isEnabled` returns false, or `isEnabled` / `getDisabledReason` throws (reported to Errors), DSPCore logs the reason and skips `apply` without reserving the patch identity, so a later registration with the same ID can retry. For the same mod and ID, a patch that has applied or whose `apply` callback failed will not run again, avoiding duplicate patches and repeated side effects.
 
 `DspCore.Patches.Register(new PatchDescriptor(...))` remains as the low-level registry path for batch registration or existing descriptor flows; it requires a non-empty patch ID, a non-empty owner mod GUID, and a non-null `apply` callback, and returns snapshots that are safe to read during concurrent registrations. If immediate application throws, the declaration is rolled back out of the registry instead of leaving a half-registered entry. Concrete Harmony patch code should still live in the owning system or your mod runtime code.
 

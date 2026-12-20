@@ -79,8 +79,8 @@ internal static class ProtoRegistrationRuntime
                 DspCore.ProtoRegistration.GetAll());
         }
 
-        var audit = phase is CoreDataPhase.DataUpdates or CoreDataPhase.DataFinalFixes ? auditor : null;
-        if (actions.Count > 0) audit?.BeginPhase(actions);
+        var audit = auditor;
+        if (actions.Count > 0) audit?.BeginPhase();
         foreach (var action in actions)
         {
             try

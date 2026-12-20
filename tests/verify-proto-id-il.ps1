@@ -129,6 +129,9 @@ try {
     Assert-IL 'Factory creation in planet loading' (Get-MethodIL PlanetModelingManager LoadingPlanetFactoryMain) 'GameData::GetOrCreateFactory'
     Assert-IL 'Load returns false on missing file or import failure' (Get-MethodIL GameSave LoadCurrentGame) 'File::Exists.*ldc.i4.0\n[^\n]*ret.*GameData::Import\(.*ldc.i4.1\n[^\n]*stloc.s (V_\d+).*Debug::LogException.*ldc.i4.0\n[^\n]*stloc.s \1.*ldloc.s \1\n[^\n]*ret$'
     Assert-IL 'Rejected load skips world startup and destroys GameMain' (Get-MethodIL GameMain Start) 'System.Boolean GameSave::LoadCurrentGame\(System.String\)\n[^\n]*stloc.0\n[^\n]*br.s (IL_\w+).*\1: ldloc.0\n[^\n]*brfalse.s (IL_\w+).*GameMain::CreateUniverseSimulator.*\2: ldc.i4.1\n[^\n]*GameMain::errored.*GameMain::_loadErrored.*UnityEngine.Object::Destroy'
+    Assert-IL 'New game enters galaxy selection before menu lock' (Get-MethodIL UIMainMenu OnNewGameButtonClick) 'galaxySelect.*::_Open.*::locked'
+    Assert-IL 'Continue starts a saved game' (Get-MethodIL UIMainMenu OnContinueButtonClick) 'DSPGame::StartGame\(System.String\)'
+    Assert-IL 'Load selection starts game before disabling controls' (Get-MethodIL UILoadGameWindow DoLoadSelectedGame) 'DSPGame::StartGame\(System.String\).*set_interactable'
     Assert-IL 'Load path precedes world import' (Get-MethodIL GameSave LoadCurrentGame) 'ValidPathedFileName.*ValidFileName.*get_gameSaveFolder.*GameSave::saveExt.*GameData::Import\('
     $fields = @($game.GetType('IconToolNew/IconDesc').Fields | Where-Object { $_.FieldType.FullName -in 'UnityEngine.Color','System.Single' } | ForEach-Object Name)
     $order = 'faceColor sideColor faceEmission sideEmission iconEmission reserved0 reserved1 metallic smoothness solidAlpha iconAlpha iconVari liquidity prop0 prop1 prop2 prop3 prop4 prop5'
@@ -311,8 +314,14 @@ finally { $plugin.Dispose(); $game.Dispose() }
 foreach ($lib in 'MonoMod.Utils','MonoMod.RuntimeDetour','0Harmony','BepInEx') { [void][Reflection.Assembly]::LoadFrom("$core/$lib.dll") }
 foreach ($lib in 'UnityEngine.CoreModule','UnityEngine.AssetBundleModule','UnityEngine','UnityEngine.UI','Assembly-CSharp') { [void][Reflection.Assembly]::LoadFrom("$managed/$lib.dll") }
 $runtime = [Reflection.Assembly]::LoadFrom($dll)
-# LogicTests links the resource pack but not the full BepInEx ModContext.
-$context = [DSPCore.DspCore]::Mod('locale.guard', '', $runtime, $null)
+# Exercise the shipped binding entry and verify that every overload requires an explicit kind.
+$bindMethods = @([DSPCore.DspCore].GetMethods() | Where-Object { $_.Name -in 'Bind','Mod' })
+if ($bindMethods.Count -ne 3) { throw 'Unexpected binding entry points' }
+foreach ($method in $bindMethods) {
+    $kind = $method.GetParameters()[1]
+    if ($kind.IsOptional -or $kind.ParameterType -ne [DSPCore.ModKind]) { throw "Missing mandatory mod kind on $method" }
+}
+$context = [DSPCore.DspCore]::Mod('locale.guard', [DSPCore.ModKind]::Standard, '', $runtime, $null, [string[]]@())
 $translations = [Collections.Generic.Dictionary[string,string]]::new()
 $translations.Add('guard.key', 'sample')
 if ($context.Text('ru-RU', $translations) -ne 1 -or $context.Resources.Translate('guard.key','1049',$null) -ne 'sample') {

@@ -12,8 +12,12 @@ namespace BepInEx
         public System.Version Version { get; set; } = new(1, 0, 0, 0);
     }
 
+    public sealed record PluginDependency(string DependencyGUID);
+
     public sealed class PluginInfo
     {
+        public BaseUnityPlugin? Instance { get; set; }
+        public PluginDependency[] Dependencies { get; set; } = [];
         public PluginMetadata Metadata { get; set; } = new();
         public string Location { get; set; } = string.Empty;
     }

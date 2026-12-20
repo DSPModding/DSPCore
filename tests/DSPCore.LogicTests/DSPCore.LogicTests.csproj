@@ -143,6 +143,7 @@
     <Compile Include="..\..\DSPCore\Authoring\Interface\KeyBinds\Api\KeyBindRegistry.cs" Link="Linked\KeyBindRegistry.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\KeyBinds\Api\KeyBinds.cs" Link="Linked\KeyBinds.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\Tabs\Api\Tabs.cs" Link="Linked\Tabs.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\DspCore.Binding.cs" Link="Linked\DspCore.Binding.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\ModContext.cs" Link="Linked\ModContext.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Blueprints\Api\Blueprints.cs" Link="Linked\Blueprints.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Blueprints\Api\BuildingParameterBlock.cs" Link="Linked\BuildingParameterBlock.cs" />

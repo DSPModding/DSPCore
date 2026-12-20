@@ -11,7 +11,7 @@ public sealed class QuantumPlugin : BaseUnityPlugin
 
     private void Awake()
     {
-        var mod = DspCore.Bind(this, assetsSubdir: "assets");
+        var mod = DspCore.Bind(this, ModKind.Standard, assetsSubdir: "assets");
 
         var settings = mod.OptionsSection("Quantum", "Quantum Machines");
         speedMultiplier = settings.BindIntRange("SpeedMultiplier", 4, "Assembler speed multiplier", 1, 10);

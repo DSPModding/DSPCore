@@ -20,7 +20,7 @@
 - `Interop.HasCommand(commandId)`
 - `Interop.TryInvoke<TArg, TResult>(commandId, arg, out result)` / `TryInvoke<TArg>(...)` / `TryInvoke(...)`
 
-With `ModContext` (`var mod = DspCore.Bind(this);`), call `mod.RegisterCommand(...)` directly without repeating `ownerModGuid`.
+With `ModContext` (`var mod = DspCore.Bind(this, ModKind.Standard);`), call `mod.RegisterCommand(...)` directly without repeating `ownerModGuid`.
 
 ### 2. Topic Event Bus (Pub / Sub)
 

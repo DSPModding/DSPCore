@@ -14,7 +14,7 @@ The NewGame module lets mods register independent new-game toggle options for ga
 ## Quick Start
 
 ```csharp
-var mod = DspCore.Bind(this)
+var mod = DspCore.Bind(this, ModKind.Standard)
     .SetDisplayName("我的模组", "My Mod");
 
 mod.NewGameOptions.Toggle("fastStart", "Fast Start", "Unlock early techs and supply building materials at start.", defaultValue: false);

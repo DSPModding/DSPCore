@@ -68,11 +68,11 @@
 | 级别 | 项 | 说明 |
 | --- | --- | --- |
 | **必选** | `[BepInPlugin]` + `[BepInDependency(DSPCorePlugin.PluginGuid)]` | 声明模组唯一 GUID，并保证插件在 `DSPCore` 之后加载 |
-| **必选** | `var mod = DspCore.Bind(this);` | 在 `Awake()` 中绑定模组上下文（复用 GUID、资源根、程序集与独立 `.cfg`），后续所有 DSPCore 注册都挂在 `mod` 上；**不需要**再像 CommonAPI 那样用 `using (StartModLoad(...))` 包裹作用域 |
+| **必选** | `var mod = DspCore.Bind(this, ModKind.Standard);` | 在 `Awake()` 中绑定模组上下文（复用 GUID、资源根、程序集与独立 `.cfg`），后续所有 DSPCore 注册都挂在 `mod` 上；**不需要**再像 CommonAPI 那样用 `using (StartModLoad(...))` 包裹作用域 |
 | **推荐** | `mod.SetDisplayName(key)` + `xxx.Resource.dll` | 全部公开接口统一**只传本地化 Key**；翻译（8 国语言 `Locale/zh-CN.json` … `ru-RU.json`）与图片统一嵌入附属资源 DLL（`MyMod.Resource.dll`），保持主 DLL 仅含代码、体积最小，方便其他模组直接引用写兼容；`SetDisplayName` 不填时自动回退到插件名/GUID |
 | **推荐（JSON 依赖）** | 复用游戏自带 `Newtonsoft.Json.dll` | 戴森球本体已在 `DSPGAME_Data\Managed\Newtonsoft.Json.dll` 内置 `13.0.2`（`AssemblyVersion=13.0.0.0`）。模组如需使用 `Newtonsoft.Json`，请直接引用游戏目录该 DLL（`<Private>false</Private>`）或 NuGet 加 `ExcludeAssets="runtime"`，**切勿打包进 Thunderstore ZIP**（避免审核拦截）；翻译 JSON 加载则由 DSPCore 零依赖内置解析器完成 |
 | **推荐（按性质）** | `mod.BlockCompetitiveUpload()` | 涉及数值改动或新内容的模组建议调用：仅阻断银河系/排行榜竞争上传，同时**保留本地与 Steam 成就正常解锁**；纯 UI/信息类模组可不调用 |
-| **可选（按需）** | `mod.ClaimExclusiveDomain(...)` | 仅大型总改模组需要声明独占域，冲突时在主菜单直接提示玩家 |
+| **按需** | `exclusiveDomains: new[] { ExclusiveDomains.TechTreeOverhaul }` | 绑定时声明额外的独占范围。原版整体重制直接选 `ModKind.VanillaOverhaul` |
 | **可选（按需）** | `OptionsSection` / `NewGameOptions` / `Data` / `SaveAuto` / `KeyBind` / `Multiplayer` | 完全按需接入；配置项默认仅写入 `.cfg` 不占设置页，需要显示在原版「模组设置」页时显式加 `.ForSettingsPage()` 或 `.ShowInSettingsPage()` |
 
 下面的插件会在模组设置页显示一个数值选项，无需额外的资源 DLL。把示例 GUID 换成自己的模组标识。
@@ -87,7 +87,7 @@ public sealed class QuantumModPlugin : BaseUnityPlugin
 {
     private void Awake()
     {
-        var mod = DspCore.Bind(this);
+        var mod = DspCore.Bind(this, ModKind.Standard); // 整体重制选 ModKind.VanillaOverhaul
         var settings = mod.OptionsSection("General").ForSettingsPage();
         var speedMul = settings.BindIntRange("SpeedMultiplier", 4, "速度倍率", 1, 10);
         Logger.LogInfo(speedMul.Value);
@@ -210,11 +210,11 @@ mod.Blueprint(
 
 | 能力 | 推荐入口 | 说明 | 文档 |
 | --- | --- | --- | --- |
-| 核心生命周期与上下文 | `DspCore.Bind(this)`、`Features`、`Modules`、`Lifecycle`、`Patches` | 模组上下文、功能/模块拓扑初始化、启动/更新/存读档回调、条件补丁平台 | [Core](DSPCore/Authoring/Foundation/Core/README.md) |
+| 核心生命周期与上下文 | `DspCore.Bind(this, ModKind.Standard)`、`Features`、`Modules`、`Lifecycle`、`Patches` | 模组上下文、功能/模块拓扑初始化、启动/更新/存读档回调、条件补丁平台 | [Core](DSPCore/Authoring/Foundation/Core/README.md) |
 | 跨模组互操作 | `Interop.RegisterCommand` / `TryInvoke` / `Subscribe` / `Publish` / `PublishService` | 零 DLL 引用跨模组服务、RPC 与无锁隔离事件总线 | [Interop](DSPCore/Authoring/Foundation/Interop/README.md) |
 | 资源与本地化 | `ModResources.Pack(...)`、`mod.Text(...)`、`ModResources.Translate(...)` | 资源根解析、虚拟图标挂载、双语本地化与玩家 TSV 翻译覆盖 | [Resources](DSPCore/Authoring/Foundation/Resources/README.md) |
 | 声明诊断 | `Diagnostics.Warn(...)` / `Error(...)` | `VFPreload` 后自动检查 Proto ID、GridIndex、分页图标、配置页与语言配对 | [Diagnostics](DSPCore/Authoring/Foundation/Diagnostics/README.md) |
-| 模组冲突 | `mod.ClaimExclusiveDomain(...)`、`Diagnostics.GetExclusiveDomainConflicts()` | 主菜单提示独占域冲突，诊断报告列出原版字段覆盖和 Harmony 补丁冲突 | [冲突诊断](DSPCore/Authoring/Foundation/Diagnostics/README.md#模组冲突) |
+| 模组冲突 | `mod.ClaimExclusiveDomain(...)`、`Diagnostics.GetExclusiveDomainConflicts()` | 主菜单提示冲突，未解决时阻止新游戏、继续和读档，诊断报告列出原版字段覆盖和 Harmony 补丁冲突 | [冲突诊断](DSPCore/Authoring/Foundation/Diagnostics/README.md#模组冲突) |
 | 错误与诊断报告 | `Errors.ReportException(...)`、`Errors.BuildDiagnosticText(...)` | 致命报错窗口复制/关闭按钮、带星球/实体上下文的错误报告与 Harmony 补丁图 | [Errors](DSPCore/Authoring/Foundation/Errors/README.md) |
 | 成就策略 | `Achievements.BlockCompetitiveUpload(...)` | 默认保留本地/平台成就并屏蔽异常检测，按需聚合阻断银河系/排行榜上传 | [Achievements](DSPCore/Authoring/Foundation/Achievements/README.md) |
 

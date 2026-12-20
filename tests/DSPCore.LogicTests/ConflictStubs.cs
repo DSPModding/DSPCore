@@ -20,7 +20,12 @@ namespace DSPCore
     {
         public IReadOnlyList<PatchDescriptor> GetAll() => [];
     }
-    internal sealed class UIMainMenu { }
+    internal sealed class UIMainMenu
+    {
+        public void OnNewGameButtonClick() { }
+        public void OnContinueButtonClick() { }
+    }
+    internal sealed class UILoadGameWindow { }
     internal sealed class UIDialogGroup { internal static UIDialogGroup? Instance; }
     internal sealed class UIMessageBox : UnityEngine.Object
     {

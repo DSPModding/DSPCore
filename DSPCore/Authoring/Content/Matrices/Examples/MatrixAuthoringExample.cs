@@ -18,7 +18,7 @@ public static class MatrixAuthoringExample
 {
     public static void DeclareMatrixItems(BaseUnityPlugin plugin, int boseMatrixItemId, int dissipateMatrixItemId)
     {
-        ModContext mod = DspCore.Bind(plugin);
+        ModContext mod = DspCore.Bind(plugin, ModKind.Standard);
 
         mod.AddMatrix(boseMatrixItemId, new Color32(51, 102, 204, 255))
             .SetMetadataEquivalent(6001, 2)

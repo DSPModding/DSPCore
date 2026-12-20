@@ -6,31 +6,27 @@ namespace ExampleMod;
 // This file is a documentation example and is excluded from DSPCore compilation.
 //
 // 用途：
-// - Patches.Register 声明普通条件补丁。
-// - Patches.RegisterForPlugin 声明依赖其他插件的补丁。
+// - mod.Patch 声明普通条件补丁。
+// - mod.PatchForPlugin 声明依赖其他插件的补丁。
 // - descriptor 路径仍保留给批量注册或高级配置。
 //
 // Usage:
-// - Use Patches.Register for normal conditional patches.
-// - Use Patches.RegisterForPlugin for integration patches that require another plugin.
+// - Use mod.Patch for normal conditional patches.
+// - Use mod.PatchForPlugin for integration patches that require another plugin.
 // - Keep concrete Harmony patch code in your mod runtime or owning DSPCore system.
 public static class PatchPlatformExample
 {
-    private const string Owner = "com.example.my-mod";
-
-    public static void Register()
+    public static void Register(ModContext mod)
     {
-        Patches.Register(
+        mod.Patch(
             id: "example.core-patch",
-            ownerModGuid: Owner,
             apply: ApplyCorePatch,
             description: "Apply example runtime patch.",
             isEnabled: IsFeatureEnabled,
             getDisabledReason: GetDisabledReason);
 
-        Patches.RegisterForPlugin(
+        mod.PatchForPlugin(
             id: "example.target-plugin-integration",
-            ownerModGuid: Owner,
             requiredPluginGuid: "com.example.target-plugin",
             apply: ApplyTargetPluginIntegration,
             description: "Enable integration when the target plugin is loaded.",

@@ -2,6 +2,15 @@ using System.Collections.Generic;
 
 namespace DSPCore;
 
+/// <summary>绑定时必选的模组类型。Required mod classification at binding time.</summary>
+public enum ModKind
+{
+    /// <summary>普通模组，仍参与资源冲突检查。A regular mod subject to resource conflict checks.</summary>
+    Standard = 1,
+    /// <summary>独占原版整体重制域。Claims exclusive ownership of the vanilla overhaul domain.</summary>
+    VanillaOverhaul = 2
+}
+
 /// <summary>提供模组共用的独占域标识。Provides shared identifiers for exclusive mod domains.</summary>
 public static class ExclusiveDomains
 {

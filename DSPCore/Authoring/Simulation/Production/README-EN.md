@@ -33,7 +33,7 @@ Each `GetProcesses()` call combines `LDB.recipes` with the registered providers.
 
 ## Publishing and invalidation
 
-Call `mod.RegisterProductionProcess(process)` on the `ModContext` returned by `DspCore.Bind(this)`. The process's `OwnerModGuid` must match `mod.Guid`. Use `mod.RegisterProductionProvider(provider, providerId)` to enumerate multiple processes on demand. The direct calls are `Production.RegisterProcess(process)` and `Production.RegisterProvider(ownerModGuid, provider, providerId)`.
+Call `mod.RegisterProductionProcess(process)` on the `ModContext` returned by `DspCore.Bind(this, ModKind.Standard)`. The process's `OwnerModGuid` must match `mod.Guid`. Use `mod.RegisterProductionProvider(provider, providerId)` to enumerate multiple processes on demand. The direct calls are `Production.RegisterProcess(process)` and `Production.RegisterProvider(ownerModGuid, provider, providerId)`.
 
 The provider ID defaults to the mod GUID. Registering the same provider ID within one mod replaces its previous registration. Single processes are replaced separately by `ProcessId`. Use distinct process IDs across a mod's sources because consumers receive every source's entries. Dispose the registration handle to unregister its current instance. Repeated disposal and stale handles leave replacements intact.
 

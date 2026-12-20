@@ -12,8 +12,7 @@ The Diagnostics module lets DSPCore check author-registered declarations during 
 ## Capability: Report Author Declaration Issues
 
 ```csharp
-Diagnostics.Warn(
-    ownerModGuid: "com.example.my-mod",
+mod.Warn(
     code: "example.recipe.unreachable",
     message: "Recipe is registered but no machine can craft it.",
     subject: "recipe=9554");
@@ -40,23 +39,23 @@ Current built-in checks cover:
 
 ## Conflict governance
 
-In `Awake`, obtain `mod` from `DspCore.Bind(this)` and call `mod.ClaimExclusiveDomain(ExclusiveDomains.GalaxyGeneration, "Replaces galaxy generation")`. Use `VanillaOverhaul` for a total conversion or `TechTreeOverhaul` for a tech tree rewrite. Agree on a common ID for custom domains. The static `Diagnostics.ClaimExclusiveDomain` and `Diagnostics.DeclareDomainCompatibleWith` entries take the declaring GUID first.
+Call `DspCore.Bind(this, ModKind.Standard, exclusiveDomains: new[] { ExclusiveDomains.GalaxyGeneration })` in `Awake` to claim additional domains. Total conversions must select `ModKind.VanillaOverhaul`. Two total conversions conflict even when they touch separate resources.
 
 | Check | Query on `Diagnostics` | Result |
 | --- | --- | --- |
-| Exclusive domains | `GetExclusiveDomainClaims()`, `GetExclusiveDomainConflicts()` | One `mod.conflict.exclusiveDomain` error per unresolved pair. The main menu displays at most one alert per startup. Batch mode skips the dialog. |
-| Vanilla field writes | `GetVanillaMutationConflicts()` | A `proto.vanilla.writeConflict` warning identifies the proto, field, both GUIDs and phases. |
+| Exclusive domains | `GetExclusiveDomainClaims()`, `GetExclusiveDomainConflicts()` | One `mod.conflict.exclusiveDomain` error per unresolved pair. The menu alerts once. Each new game, continuation and load checks again. Batch mode logs and blocks without a dialog. |
+| Vanilla field writes | `GetVanillaMutationConflicts()` | A `proto.vanilla.writeConflict` error identifies the proto, field, both GUIDs and phases. |
 | Harmony patches | `GetHarmonyPatchCollisions()` | `harmony.patch.collision` is informational. `IsOrdered` means every conflicting pair has an explicit `before` or `after` edge. |
 
 The copied error report lists all three under `== Conflict Governance ==`. See the [adapter scenario](Examples/ConflictGovernance.md) and [code](Examples/ConflictGovernanceExample.cs).
 
 ### Claims and compatibility
 
-IDs and GUIDs are trimmed and compared case-insensitively. Repeating a claim merges compatible GUIDs and replaces the reason only when nonblank. Either owner can call `mod.DeclareDomainCompatibleWith(domainId, otherGuid)` to resolve the pair in that domain. Compatibility can precede a claim and never creates one by itself.
+IDs and GUIDs are trimmed and compared case-insensitively. Repeating a claim merges compatible GUIDs and replaces the reason only when nonblank. Compatibility cannot waive total conversion or automatic resource conflicts. For other domains either owner can call `mod.DeclareDomainCompatibleWith(domainId, otherGuid)` to resolve the pair in that domain. Compatibility can precede a claim and never creates one by itself.
 
 ### Field audit
 
-DSPCore retains references to protos present before `Data` and compares values around each `DataUpdates` and `DataFinalFixes` callback. It detects in-place array edits by content and refreshes the baseline between phases. New protos, repeated writes by the same mod, different fields and unchanged values are excluded.
+DSPCore retains references to protos present before `Data` and compares values around each `Data`, `DataUpdates` and `DataFinalFixes` callback. It detects in-place array edits by content and refreshes the baseline between phases. New protos, repeated writes by the same mod, different fields and unchanged values are excluded.
 
 | Proto | Tracked fields |
 | --- | --- |
@@ -64,7 +63,7 @@ DSPCore retains references to protos present before `Data` and compares values a
 | Recipe | `GridIndex`, `Type`, `TimeSpend`, `Items`, `ItemCounts`, `Results`, `ResultCounts`, `Explicit`, `Handcraft` |
 | Tech | `PreTechs`, `Items`, `ItemPoints`, `HashNeeded`, `UnlockRecipes`, `Position`, `IsHiddenTech` |
 
-Declare dependencies with `after: new[] { otherGuid }`. The audit follows direct and transitive phase dependencies. Priority alone leaves the warning in place. Fields have no domain ID, so compatibility declared in any domain exempts the pair from field warnings. Register it before callbacks run.
+`before` and `after` control order only. Conflicting writes to the same audited field block entry. Vanilla veins use one claim per vein, shared by `mod.SetVeinColor` and changes to mining, model and icon fields in callbacks.
 
 ### Patch scan
 
@@ -72,10 +71,10 @@ After loading, DSPCore flags multiple transpiler owners on one method or a `bool
 
 ## Boundaries
 
-- Diagnostics are author hints, not hard validation. DSPCore does not stop the game from loading because of these diagnostics.
+- Ordinary diagnostics are advisory. Missing or inconsistent bindings, unresolved exclusive domains and conflicting vanilla field writes block game entry.
 - Built-in checks only inspect declarations currently registered with DSPCore. If a mod registers declarations later, call `Diagnostics.RunBuiltInChecks()` after that registration or report issues manually.
 - Diagnostic collections and built-in results are safe for concurrent reads and writes; while built-in checks run, `Report(...)` calls from other threads stay in the manual list instead of being merged into that built-in result or cleared.
-- Duplicate `GridIndex` checks cover items and recipes registered through DSPCore. The vanilla field audit covers edits within the two callback phases above.
+- Duplicate `GridIndex` checks cover items and recipes registered through DSPCore. The vanilla field audit covers edits within the three callback phases above.
 - Localization checks only require common Chinese/English base entries. They do not judge text quality or full language coverage.
 - Runtime error reporting remains owned by ErrorWindow / Errors. Diagnostics owns author declaration quality.
 

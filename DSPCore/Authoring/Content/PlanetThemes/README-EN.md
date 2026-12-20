@@ -12,7 +12,7 @@ The PlanetThemes module lets mods modify vanilla or custom planet themes (`Theme
 ## Quick Start
 
 ```csharp
-var mod = DspCore.Bind(this);
+var mod = DspCore.Bind(this, ModKind.Standard);
 
 mod.ModifyPlanetTheme(1, theme =>
 {

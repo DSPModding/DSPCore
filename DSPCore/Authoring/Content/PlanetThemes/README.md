@@ -12,7 +12,7 @@ PlanetThemes 模块让模组作者以确定顺序修改原版或自定义星球�
 ## 快速上手
 
 ```csharp
-var mod = DspCore.Bind(this);
+var mod = DspCore.Bind(this, ModKind.Standard);
 
 // 修改地中海主题（ID=1）的矿脉分布与珍奇矿
 mod.ModifyPlanetTheme(1, theme =>

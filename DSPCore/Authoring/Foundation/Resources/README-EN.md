@@ -20,10 +20,7 @@ The Resources block records shared resource declarations and applies localizatio
 ## Capability: Use A Resource-Pack Short Entry
 
 ```csharp
-var pack = ModResources.Pack(
-    ownerModGuid: "com.example.my-mod",
-    rootPath: "assets",
-    assembly: typeof(MyPlugin).Assembly);
+var pack = mod.Resources;
 
 pack.Root(id: "example-assets", keyword: "assets");
 pack.Text("ExampleMachines", "zhCN", "示例机器");
@@ -39,7 +36,7 @@ pack.ItemIcon("example-machine-icon", "icons/example-machine.png", itemId: 9554)
 Mount icons through `ModResourcePack` or `ModContext` in your plugin's `Awake`. Each source has its own prefix and uses the same path format as Unity `Resources.Load`.
 
 ```csharp
-var mod = DspCore.Bind(this, "assets");
+var mod = DspCore.Bind(this, ModKind.Standard, "assets");
 mod.MountResourceAssembly("Example.Icons.dll", "Example.Icons.", "Assets/example/dll/");
 mod.MountAssetBundle("example-icons", "Assets/example/bundle/", "assets/icons/");
 mod.MountIconDirectory("icons", "Assets/example/png/");
@@ -75,8 +72,7 @@ Mount before preload and keep the bundle loaded. The same owner may replace a pr
 `AudioBank` loads an embedded AssetBundle from the plugin assembly into a set of `AudioSource` instances and owns playback, crossfades, game music volume scaling, and suppression/restoration of the vanilla `BGMController`. The mod keeps only gameplay selection decisions.
 
 ```csharp
-var music = ModResources.AudioBank(
-    ownerModGuid: "com.example.my-mod",
+var music = mod.Resources.AudioBank(
     embeddedResourceName: "ExampleMod.battlebgm",
     trackNames: new[] { "pre_1", "loop_1", "fin_1" });
 
@@ -109,11 +105,7 @@ While overriding, DSPCore registers three Harmony patches through the patch plat
 If you only need one independent resource root, the lower-level short entry remains available:
 
 ```csharp
-ModResources.Root(
-    id: "example-icons",
-    ownerModGuid: "com.example.my-mod",
-    keyword: "icons",
-    rootPath: "assets/icons");
+mod.Resources.Root("example-icons", "icons");
 ```
 
 Resource descriptors enter a shared resource index. Consumers can use `DspCore.Resources.ResolvePath(...)`, `TryResolvePath(...)`, `TryOpenRead(...)`, or `TryReadBytes(...)` to resolve and read files by root id, owner + keyword, or the owner's default resource root; Icons reuses this for local PNG and AssetBundle paths. A resource root id can only be replaced by its owning mod; registering the same id from another mod throws `InvalidOperationException` without changing the existing root. `TryGetResource(...)`, `TryResolvePath(...)`, and `TryResolveBundlePath(...)` return `false` for a null or blank id.
@@ -121,11 +113,10 @@ Resource descriptors enter a shared resource index. Consumers can use `DspCore.R
 ## Capability: Register Independent Localization Entries
 
 ```csharp
-ModResources.Text(
+mod.Text(
     key: "ExampleMachines",
     language: "zhCN",
-    value: "示例机器",
-    ownerModGuid: "com.example.my-mod");
+    value: "示例机器");
 ```
 
 Language codes include `zh-CN`, `en-US`, `fr-FR`, `de-DE`, `es-ES`, `ja-JP`, `ko-KR` and `ru-RU`. Matching ignores case and surrounding whitespace. An underscore, no separator or just the language part also works, as in `ru_RU`, `ruRU` and `ru`. Japanese and Korean also accept `ja-JA`, `ko-KO` and their compact forms. Numeric LCID strings such as `1049` for Russian remain valid. Registering a null or blank key throws an argument exception without leaving partial state; entries with a null or blank translation are not registered.

@@ -13,7 +13,7 @@ namespace DSPCore;
 /// </summary>
 public sealed partial class ModContext
 {
-    internal ModContext(string modGuid, string rootPath, Assembly assembly, ConfigFile? configFile)
+    internal ModContext(string modGuid, ModKind kind, string rootPath, Assembly assembly, ConfigFile? configFile, params string[] exclusiveDomains)
     {
         if (string.IsNullOrWhiteSpace(modGuid))
         {
@@ -23,6 +23,8 @@ public sealed partial class ModContext
         Guid = modGuid.Trim();
         RootPath = ResourcePaths.Normalize(rootPath);
         Assembly = assembly ?? throw new ArgumentNullException(nameof(assembly));
+        DspCore.Diagnostics.Bind(Guid, kind, Assembly, exclusiveDomains);
+        Kind = kind;
         Config = configFile;
         Resources = ModResources.Pack(Guid, RootPath, Assembly);
 
@@ -37,6 +39,9 @@ public sealed partial class ModContext
     /// Owning mod GUID.
     /// </summary>
     public string Guid { get; }
+
+    /// <summary>绑定时声明的模组类型。The mod kind declared at binding.</summary>
+    public ModKind Kind { get; }
 
     /// <summary>
     /// 指定当前模组在 DSPCore 界面（如「模组开局设定」「模组设置」）中显示的本地化键或显示名。
@@ -876,7 +881,7 @@ public sealed partial class ModContext
         GameEnums.RegisterAmmoType(id, Guid, displayName, itemIds, customEnumValue);
     }
 
-    internal static ModContext FromPlugin(BaseUnityPlugin plugin, string? assetsSubdir)
+    internal static ModContext FromPlugin(BaseUnityPlugin plugin, ModKind kind, string? assetsSubdir, string[] exclusiveDomains)
     {
         if (plugin == null)
         {
@@ -897,6 +902,6 @@ public sealed partial class ModContext
             : string.IsNullOrWhiteSpace(pluginDirectory)
                 ? assetsSubdir!
                 : Path.Combine(pluginDirectory, assetsSubdir!);
-        return new ModContext(guid!, rootPath, plugin.GetType().Assembly, plugin.Config);
+        return new ModContext(guid!, kind, rootPath, plugin.GetType().Assembly, plugin.Config, exclusiveDomains);
     }
 }

@@ -13,6 +13,50 @@ public sealed class DiagnosticRegistry
     private readonly object syncRoot = new();
     private readonly List<(ExclusiveDomainClaim Claim, bool Exclusive)> declarations = new();
     private readonly List<VanillaMutationConflict> mutations = new();
+    private readonly Dictionary<string, (ModKind Kind, System.Reflection.Assembly Assembly)> bindings = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> inconsistent = new(StringComparer.OrdinalIgnoreCase);
+
+    internal void Bind(string owner, ModKind kind, System.Reflection.Assembly assembly, params string[] domains)
+    {
+        if (string.IsNullOrWhiteSpace(owner)) throw new ArgumentException("A mod GUID is required.", nameof(owner));
+        if (kind is not (ModKind.Standard or ModKind.VanillaOverhaul)) throw new ArgumentOutOfRangeException(nameof(kind));
+        if (domains == null) throw new ArgumentNullException(nameof(domains));
+        foreach (string domain in domains)
+            if (string.IsNullOrWhiteSpace(domain) || domain.Trim().StartsWith("resource:", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("An exclusive domain must be nonempty and cannot use the resource prefix.", nameof(domains));
+        owner = owner.Trim();
+        lock (syncRoot)
+        {
+            if (bindings.TryGetValue(owner, out var existing) && (existing.Kind != kind || existing.Assembly != assembly))
+            {
+                inconsistent.Add(owner);
+                throw new InvalidOperationException($"Conflicting DSPCore bindings for {owner}.");
+            }
+            bindings[owner] = (kind, assembly);
+            foreach (string domain in domains) ClaimExclusiveDomain(owner, domain);
+            if (kind == ModKind.VanillaOverhaul) ClaimExclusiveDomain(owner, ExclusiveDomains.VanillaOverhaul);
+        }
+    }
+
+    internal bool HasBinding(string owner, System.Reflection.Assembly? assembly)
+    {
+        lock (syncRoot) return bindings.TryGetValue(owner, out var entry) && entry.Assembly == assembly;
+    }
+
+    internal string[] InconsistentBindings()
+    {
+        lock (syncRoot) return inconsistent.ToArray();
+    }
+
+    internal bool ClaimResource(string owner, string resource, string? name = null)
+    {
+        string domain = "resource:" + resource;
+        lock (syncRoot)
+        {
+            ClaimExclusiveDomain(owner, domain, name);
+            return !declarations.Any(d => d.Exclusive && IdComparer.Equals(domain, d.Claim.DomainId) && !IdComparer.Equals(owner.Trim(), d.Claim.OwnerModGuid));
+        }
+    }
     private IReadOnlyList<HarmonyPatchCollision> collisions = Array.Empty<HarmonyPatchCollision>();
     private static readonly StringComparer IdComparer = StringComparer.OrdinalIgnoreCase;
 
@@ -64,25 +108,13 @@ public sealed class DiagnosticRegistry
             {
                 var first = members[i];
                 var second = members[j];
-                if (!first.CompatibleModGuids.Contains(second.OwnerModGuid, IdComparer) &&
-                    !second.CompatibleModGuids.Contains(first.OwnerModGuid, IdComparer))
+                if (IdComparer.Equals(group.Key, ExclusiveDomains.VanillaOverhaul) || group.Key.StartsWith("resource:", StringComparison.OrdinalIgnoreCase) ||
+                    (!first.CompatibleModGuids.Contains(second.OwnerModGuid, IdComparer) &&
+                     !second.CompatibleModGuids.Contains(first.OwnerModGuid, IdComparer)))
                     result.Add(new ExclusiveDomainConflict(first, second));
             }
         }
         return result;
-    }
-
-    internal bool AreCompatible(string first, string second)
-    {
-        lock (syncRoot)
-        {
-            foreach (var (claim, _) in declarations)
-            {
-                if (IdComparer.Equals(claim.OwnerModGuid, first) && claim.CompatibleModGuids.Contains(second, IdComparer)) return true;
-                if (IdComparer.Equals(claim.OwnerModGuid, second) && claim.CompatibleModGuids.Contains(first, IdComparer)) return true;
-            }
-            return false;
-        }
     }
 
     /// <summary>获取加载期间的原版字段写入冲突。Gets vanilla field write conflicts observed during loading.</summary>
@@ -101,7 +133,7 @@ public sealed class DiagnosticRegistry
             mutations.Add(conflict);
         }
 
-        Warn(conflict.SecondModGuid, "proto.vanilla.writeConflict",
+        Error(conflict.SecondModGuid, "proto.vanilla.writeConflict",
             $"{conflict.FirstModGuid} ({conflict.FirstPhase}) and {conflict.SecondModGuid} ({conflict.SecondPhase}) changed the same vanilla field.",
             $"{conflict.ProtoKind} {conflict.ProtoId}.{conflict.FieldName}");
     }

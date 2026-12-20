@@ -20,10 +20,11 @@ public sealed class VeinRegistry
     private readonly object sync = new();
     private readonly Dictionary<int, Color32> colorOverrides = new();
 
-    internal void SetColor(EVeinType type, Color32 color)
+    internal void SetColor(string ownerModGuid, EVeinType type, Color32 color)
     {
         int id = (int)type;
         if (id <= 0 || id >= VanillaVeinTypeCount) throw new ArgumentOutOfRangeException(nameof(type));
+        if (!DspCore.Diagnostics.ClaimResource(ownerModGuid, "vein:" + id, type.ToString())) return;
         lock (sync) colorOverrides[id] = color;
     }
 

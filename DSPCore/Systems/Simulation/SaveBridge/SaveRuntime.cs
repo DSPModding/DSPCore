@@ -514,6 +514,10 @@ internal static class SaveRuntime
 
 internal static class SaveRuntimePatches
 {
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(GameData), nameof(GameData.NewGame))]
+    internal static bool AllowNewGame() => DSPGame.IsMenuDemo || ConflictAlertRuntime.CheckEntry();
+
     [HarmonyPostfix]
     [HarmonyPatch(typeof(GameData), nameof(GameData.NewGame))]
     internal static void GameDataNewGame(GameData __instance, bool __result)
@@ -580,7 +584,8 @@ internal static class SaveRuntimePatches
     [HarmonyPatch(typeof(GameSave), nameof(GameSave.LoadCurrentGame))]
     internal static bool PreLoadCurrentGame(string saveName, ref bool __result, out object? __state)
     {
-        if (SaveRuntime.OnPreLoad(saveName, out __state)) return true;
+        __state = null;
+        if ((DSPGame.IsMenuDemo || ConflictAlertRuntime.CheckEntry()) && SaveRuntime.OnPreLoad(saveName, out __state)) return true;
         __result = false;
         return false;
     }

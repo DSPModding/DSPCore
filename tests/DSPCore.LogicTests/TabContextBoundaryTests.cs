@@ -19,7 +19,7 @@ internal static class TabContextBoundaryTests
     private static void ModContextTabAndKeyGuards()
     {
         var root = Path.Combine(Path.GetTempPath(), "dspcore-tab-tests");
-        var context = new ModContext("mod.a", root, typeof(TabContextBoundaryTests).Assembly, null);
+        var context = new ModContext("mod.a", ModKind.Standard, root, typeof(TabContextBoundaryTests).Assembly, null);
 
         var virtualSlot = context.AddTab("machines", "tab.title", "Assets/icons/tab.png");
         var virtualTab = DspCore.Tabs.GetAll().Single(tab => tab.Id == "machines");

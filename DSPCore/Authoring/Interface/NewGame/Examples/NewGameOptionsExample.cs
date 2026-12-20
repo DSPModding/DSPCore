@@ -11,7 +11,7 @@ public sealed class NewGameOptionsExamplePlugin : BaseUnityPlugin
 
     private void Awake()
     {
-        mod = DspCore.Bind(this);
+        mod = DspCore.Bind(this, ModKind.Standard);
 
         mod.NewGameOptions.Toggle(
             "fastStart",

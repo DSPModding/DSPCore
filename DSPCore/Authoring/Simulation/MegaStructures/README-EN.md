@@ -4,7 +4,7 @@ Each star has one structure type. DSPCore supplies selection, validation, receiv
 
 ## Registration and migration
 
-In `Awake`, call `MegaStructures.Register(new MegaStructureDescriptor("example.mod:hub", "example.mod", "hub.name"))`. `DspCore.Bind(this).RegisterMegaStructure` qualifies local keys with the mod GUID. The editor translates the name and `DescriptionKey`, prefers `IconPath` over the item `IconId`, and sorts by `Order` and stable key.
+In `Awake`, call `MegaStructures.Register(new MegaStructureDescriptor("example.mod:hub", "example.mod", "hub.name"))`. `DspCore.Bind(this, ModKind.Standard).RegisterMegaStructure` qualifies local keys with the mod GUID. The editor translates the name and `DescriptionKey`, prefers `IconPath` over the item `IconId`, and sorts by `Order` and stable key.
 
 The vanilla key is `dsp:dyson_sphere` with legacy ID 0. Duplicate keys and duplicate non-null `LegacyTypeId` values throw. Once the galaxy exists, pass an array decoded by your legacy save reader to `ImportLegacyTypes`. It uses zero-based `star.index`, skips unknown numbers and ignores entries outside the galaxy. Offline and host imports use load semantics without individual broadcasts. Clients use the host snapshot.
 

@@ -1,16 +1,12 @@
 namespace DSPCore;
 
-using System.Reflection;
-using System.Runtime.CompilerServices;
-using BepInEx;
-using BepInEx.Configuration;
 using BepInEx.Logging;
 
 /// <summary>
 /// DSPCore 的全局入口，提供框架版本、服务注册表和一次性初始化入口。
 /// Global entry point for DSPCore, providing framework version, service registries, and one-time initialization.
 /// </summary>
-public static class DspCore
+public static partial class DspCore
 {
     /// <summary>
     /// 当前 DSPCore 标准版本。
@@ -206,33 +202,6 @@ public static class DspCore
     /// Global galaxy system registry.
     /// </summary>
     public static GalaxySystemRegistry GalaxySystems { get; } = new();
-
-    /// <summary>
-    /// 绑定一个 BepInEx 插件实例并返回作用域上下文，自动复用 GUID、插件目录资源根、程序集和 ConfigFile。
-    /// Binds a BepInEx plugin instance and returns a scoped authoring context reusing its GUID, asset root, assembly, and ConfigFile.
-    /// </summary>
-    /// <param name="plugin">当前模组的 BaseUnityPlugin 实例。The mod's BaseUnityPlugin instance.</param>
-    /// <param name="assetsSubdir">可选资源子目录（相对于插件 DLL 目录）。Optional asset subdirectory relative to the plugin DLL folder.</param>
-    /// <returns>模组作用域上下文。Scoped mod context.</returns>
-    public static ModContext Bind(BaseUnityPlugin plugin, string? assetsSubdir = null)
-    {
-        return ModContext.FromPlugin(plugin, assetsSubdir);
-    }
-
-    /// <summary>
-    /// 按模组 GUID 创建作用域上下文，适合在无法直接传入 BaseUnityPlugin 时使用。
-    /// Creates a scoped authoring context from a mod GUID when a BaseUnityPlugin instance is not directly available.
-    /// </summary>
-    /// <param name="modGuid">模组 GUID。Mod GUID.</param>
-    /// <param name="rootPath">可选资源根路径。Optional asset root path.</param>
-    /// <param name="assembly">可选程序集；省略时使用调用方程序集。Optional assembly; defaults to calling assembly.</param>
-    /// <param name="config">可选模组 BepInEx ConfigFile。Optional mod BepInEx ConfigFile.</param>
-    /// <returns>模组作用域上下文。Scoped mod context.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    public static ModContext Mod(string modGuid, string? rootPath = null, Assembly? assembly = null, ConfigFile? config = null)
-    {
-        return new ModContext(modGuid, rootPath ?? string.Empty, assembly ?? Assembly.GetCallingAssembly(), config);
-    }
 
     /// <summary>
     /// 初始化 DSPCore 的功能块和模块注册表。
