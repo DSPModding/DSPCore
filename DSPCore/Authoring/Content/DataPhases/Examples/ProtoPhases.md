@@ -10,7 +10,7 @@
 
 ## 关键参数
 
-- `ownerModGuid`：归属模组 GUID。
+- `mod`：首次绑定返回的 `ModContext`，阶段回调和声明沿用其归属。
 - `configure`：阶段回调，DSPCore 在对应阶段执行并传入 `ProtoPhaseContext`。
 - `priority`：同一阶段内的执行顺序，数值越小越早；相同 priority 保持注册顺序。
 - `ProtoPhaseContext`：当前阶段上下文，提供 `RegisterItem`、`RegisterRecipe`、`RegisterTech`、`RegisterTutorial` 和通用 `Register`；类型化注册会返回原 proto，便于链式继续配置。

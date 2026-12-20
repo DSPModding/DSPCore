@@ -4,7 +4,7 @@
 
 ## 来源与生命周期
 
-在插件初始化时调用 `VirtualStats.Register(new VirtualStatSourceDescriptor("example.mod:orbit.0", "example.mod", 0, "orbit.name"))`。`ModContext.RegisterVirtualStatSource` 支持局部键。每颗星上的每个来源使用独立的 `modGuid:key`，重复注册会抛出参数异常。`StarIndex` 从 0 开始，当前星系范围外的来源保留声明，不分配统计对象。`GetAll` 返回所有声明的快照，遍历期间增删声明不会改变已取得的列表。固定来源可在启动时登记。动态来源可在巨构的 `OnAssigned` 或模组读档回调中登记，在 `OnRemoved` 和 `OnReset` 中调用 `VirtualStats.Unregister(sourceKey)`。请在模拟线程停止写入时增删来源。
+在插件初始化时调用 `mod.RegisterVirtualStatSource("orbit.0", 0, "orbit.name")`。每个来源使用独立的局部键。需要查询或移除时，先用 `mod.CreateVirtualStatSource(...)` 创建描述并保留 `SourceKey`，再用 `mod.RegisterVirtualStatSource(source)` 登记，重复注册会抛出参数异常。`StarIndex` 从 0 开始，当前星系范围外的来源保留声明，不分配统计对象。`GetAll` 返回所有声明的快照，遍历期间增删声明不会改变已取得的列表。固定来源可在启动时登记。动态来源可在巨构的 `OnAssigned` 或模组读档回调中登记，在 `OnRemoved` 和 `OnReset` 中调用 `VirtualStats.Unregister(sourceKey)`。请在模拟线程停止写入时增删来源。
 
 `IsRegistered(sourceKey)` 查询声明是否存在，包括当前星系中未挂载的来源；`IsRegistered`、`Unregister` 和 `TryGet*` 对 `null` 或空键返回 `false`。注销成功返回 `true`，释放该来源的生产和运输统计，后续槽位左移。未注册的键返回 `false`。注销后可用同一键重新登记，请重新查询统计对象，避免缓存槽位编号。固定声明会随下一份存档重新挂载，动态声明由模组在重置时注销。
 

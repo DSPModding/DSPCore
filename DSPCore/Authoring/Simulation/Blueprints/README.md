@@ -1,6 +1,6 @@
 # 蓝图参数
 
-Blueprints 模块为建筑复制粘贴、蓝图和预建筑落地提供 tagged 参数块。模组不需要抢原版 `int[] parameters` 的固定槽位，而是注册稳定 `BlockId`，由 DSPCore 编码到参数数组尾部并在粘贴或预建筑落地时回调。简单场景用 `Blueprints.Register(blockId, ownerModGuid, copy, paste, ...)` 直接处理 `int[]` 负载；需要完整 block 对象时再使用 `BuildingParameterDescriptor`。
+Blueprints 模块为建筑复制粘贴、蓝图和预建筑落地提供 tagged 参数块。模组不需要抢原版 `int[] parameters` 的固定槽位，而是注册稳定 `BlockId`，由 DSPCore 编码到参数数组尾部并在粘贴或预建筑落地时回调。简单场景用 `mod.Blueprint(blockId, copy, paste, ...)` 直接处理 `int[]` 负载；需要完整 block 对象时再使用 `BuildingParameterDescriptor`。
 
 ## 这个模块带来什么便利
 
@@ -12,9 +12,8 @@ Blueprints 模块为建筑复制粘贴、蓝图和预建筑落地提供 tagged �
 ## 功能：短入口注册整数参数块
 
 ```csharp
-Blueprints.Register(
+mod.Blueprint(
     blockId: "com.example.mode",
-    ownerModGuid: "com.example.my-mod",
     copy: static (factory, objectId) => new[] { 1 },
     paste: static (factory, entityId, data) =>
     {

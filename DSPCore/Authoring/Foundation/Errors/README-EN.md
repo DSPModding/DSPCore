@@ -19,20 +19,19 @@ try
 }
 catch (Exception ex)
 {
-    Errors.ReportException("com.example.my-mod", ex);
+    mod.ReportException(ex);
 }
 ```
 
 If failing code already has a clear planet factory or entity ID, report the exception with context in the same call:
 
 ```csharp
-Errors.ReportException(
-    "com.example.my-mod",
+mod.ReportException(
     ex,
     ErrorDiagnosticContext.ForEntity(factory, entityId, "copy parameter failed"));
 ```
 
-You can also construct an `ErrorReport` directly and call `Errors.Report(report)`, or use the `Errors.Report(ownerModGuid, errorType, message, stackTrace, context)` parameter short entry.
+You can also construct an `ErrorReport` directly and call `Errors.Report(report)`, or use the `mod.ReportError(errorType, message, stackTrace, context)` parameter short entry.
 
 ## Capability: Build Or Copy Diagnostic Text
 

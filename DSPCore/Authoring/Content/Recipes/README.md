@@ -14,14 +14,15 @@ Recipes 是配方原型注册入口。它只表达“注册 RecipeProto”这一
 ## 功能：对象链式注册
 
 ```csharp
-var pack = ModResources.Pack("com.example.my-mod", "assets/icons", typeof(MyPlugin).Assembly);
+var mod = DspCore.Bind(this, ModKind.Standard, "assets/icons");
+var pack = mod.Resources;
 
 recipeProto
     .SetIconTag("example-recipe")
     .SetNonProductive()
     .SetGridIndex(tab, row: 1, index: 6)
-    .BindIcon(pack, "example-recipe", "example-recipe.png")
-    .RegisterRecipe("com.example.my-mod", CoreDataPhase.DataUpdates, "Attach example recipe");
+    .BindIcon(pack, "example-recipe", "example-recipe.png");
+mod.RegisterRecipe(recipeProto, CoreDataPhase.DataUpdates, "Attach example recipe");
 ```
 
 `SetIconTag(...)` 写入新版 DSP 常用的 `RecipeProto.IconTag`，`SetNonProductive(...)` 写入原版 `RecipeProto.NonProductive`。`SetGridIndex(...)` 写入原版 `RecipeProto.GridIndex`。`BindIcon(...)`、`BindEmbeddedIcon(...)` 和 `BindAssetBundleIcon(...)` 只注册图标 descriptor，图标仍由 Icons runtime 在缓存重建时应用。`RegisterRecipe(...)` 会把当前配方登记到 DSPCore 的 ProtoPipeline。
@@ -52,10 +53,10 @@ recipeProto
 ## 功能：低层注册
 
 ```csharp
-Recipes.Register(recipeProto, "com.example.my-mod", CoreDataPhase.DataUpdates, "Attach example recipe");
+mod.RegisterRecipe(recipeProto, CoreDataPhase.DataUpdates, "Attach example recipe");
 ```
 
-当前 `Recipes.Register(...)` 仍是 `ProtoRegistration.RegisterRecipe(...)` 的薄入口。配方类型或机器可用性限制不属于这里，放在 GameEnums。
+需要稳定分配编号时，将本地键对应的 `ProtoStableId` 作为 `mod.RegisterRecipe` 的第二个参数。阶段回调内使用 `data.RegisterRecipe(proto)`。两者都返回原对象。当前 `Recipes.Register(...)` 仍是 `ProtoRegistration.RegisterRecipe(...)` 的薄入口。配方类型或机器可用性限制不属于这里，放在 GameEnums。
 
 ## 这个模块不负责什么
 

@@ -16,15 +16,16 @@ Items 提供物品注册、货物颜色和动态提示属性。
 ## 功能：对象链式注册
 
 ```csharp
-var pack = ModResources.Pack("com.example.my-mod", "assets/icons", typeof(MyPlugin).Assembly);
+var mod = DspCore.Bind(this, ModKind.Standard, "assets/icons");
+var pack = mod.Resources;
 
 itemProto
     .SetIconTag("example-machine")
     .UnlockAlways()
     .SetProductive()
     .SetGridIndex(tab, row: 1, index: 5)
-    .BindIcon(pack, "example-machine", "example-machine.png")
-    .RegisterItem("com.example.my-mod", purpose: "Declare example machine");
+    .BindIcon(pack, "example-machine", "example-machine.png");
+mod.RegisterItem(itemProto, purpose: "Declare example machine");
 
 itemProto.SetBuildBar(category: 3, row: 2, index: 5);
 ```
@@ -33,17 +34,17 @@ itemProto.SetBuildBar(category: 3, row: 2, index: 5);
 
 ## 自定义物品属性显示
 
-`item.SetPropertyDisplay(descField, ownerModGuid, name, value)` 绑定当前 `ItemProto` 对象，在解析提示时读取该对象当前的 `item.ID`，因此可在 ID 分配前调用，也会跟随稳定 ID 分配或读档重映射后的编号；`Items.SetPropertyDisplay(itemId, descField, ownerModGuid, name, value)` 只按调用时给出的运行时物品 ID 登记，适合调用方只有编号的场景。两者都要求属性键不小于 80，原版 0..73 保持原样。`name` 与 `value` 各传 `null` 表示保留原版名称或数值。`ItemProto.GetPropName` 和 `ItemProto.GetPropValue` 执行后，DSPCore 只在命中已登记的物品对象或物品 ID 与属性键时替换结果，其他物品与原版属性键直接沿用原版输出。
+`mod.SetPropertyDisplay(item, descField, name, value)` 绑定当前 `ItemProto` 对象，在解析提示时读取该对象当前的 `item.ID`，因此可在 ID 分配前调用，也会跟随稳定 ID 分配或读档重映射后的编号；`mod.SetPropertyDisplay(itemId, descField, name, value)` 只按调用时给出的运行时物品 ID 登记，适合调用方只有编号的场景。两者都要求属性键不小于 80，原版 0..73 保持原样。`name` 与 `value` 各传 `null` 表示保留原版名称或数值。`ItemProto.GetPropName` 和 `ItemProto.GetPropValue` 执行后，DSPCore 只在命中已登记的物品对象或物品 ID 与属性键时替换结果，其他物品与原版属性键直接沿用原版输出。
 
 同一物品同一属性键被另一个模组占用时保留先注册者并记录 `item.propertyDisplay.conflict` 诊断，按 ID 入口的调用返回 `false`；对象入口与按 ID 入口当前指向同一物品同一属性键时按同一占用判定。同一模组重复注册会覆盖自己的提供器。提供器抛出异常时记录错误并回退到原版显示。没有任何模组注册时，这两处补丁不会安装。
 
 ## 功能：低层注册
 
 ```csharp
-Items.Register(itemProto, "com.example.my-mod", CoreDataPhase.Data, "Declare example machine");
+mod.RegisterItem(itemProto, CoreDataPhase.Data, "Declare example machine");
 ```
 
-当前 `Items.Register(...)` 仍是 `ProtoRegistration.RegisterItem(...)` 的薄入口，用于把物品注册从大的 ProtoRegistration 概念中拆出来。已有 `ProtoRegistration.RegisterItem(...)` 继续保留。
+需要稳定分配编号时，将本地键对应的 `ProtoStableId` 作为 `mod.RegisterItem` 的第二个参数。阶段回调内使用 `data.RegisterItem(proto)`。两者都返回原对象。当前 `Items.Register(...)` 仍是 `ProtoRegistration.RegisterItem(...)` 的薄入口，用于把物品注册从大的 ProtoRegistration 概念中拆出来。已有 `ProtoRegistration.RegisterItem(...)` 继续保留。
 
 ## 这个模块不负责什么
 

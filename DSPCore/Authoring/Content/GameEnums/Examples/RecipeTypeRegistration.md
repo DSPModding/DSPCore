@@ -1,7 +1,7 @@
 # RecipeTypeRegistration
 
 本场景用于声明自定义配方类型及其允许使用的机器。
-同一能力也提供 `GameEnums.RegisterItemType(...)` 和 `ItemProto.SetCustomItemType()`，用于把已有物品映射到 DSPCore 预留的自定义物品类型。
+同一能力也提供 `mod.RegisterItemType(...)` 和 `ItemProto.SetCustomItemType()`，用于把已有物品映射到 DSPCore 预留的自定义物品类型。
 
 ## 适用时机
 
@@ -12,13 +12,12 @@
 ## 关键参数
 
 - `Id`：配方类型稳定 ID。
-- `OwnerModGuid`：归属模组。
 - `DisplayName`：显示名。
 - `RecipeIds`：属于该类型的配方 ID。
 - `AssemblerItemIds`：允许使用这些配方的机器物品 ID。
 - `ItemIds`：属于某个自定义物品类型的物品 ID。
-- `GameEnums.RegisterRecipeType(...)`：新示例主推入口；`RecipeTypes.Register(...)` 仍保留为旧短入口。
-- `GameEnums.RegisterItemType(...)`：声明 item id -> item type descriptor 的稳定映射。
+- `mod.RegisterRecipeType(...)`：新示例主推入口；`RecipeTypes.Register(...)` 仍保留为旧短入口。
+- `mod.RegisterItemType(...)`：声明 item id -> item type descriptor 的稳定映射。
 - `ItemProto.SetCustomItemType()`：已有物品原型时的短入口；只改 `ItemProto.Type`，不创建物品、descriptor 或 UI 分类。
 
 ## 运行时前提

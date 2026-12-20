@@ -105,3 +105,15 @@ public static class Errors
         return text;
     }
 }
+
+/// <summary>提供已绑定模组的错误报告入口。Provides error reporting for bound mods.</summary>
+public static class ModContextErrors
+{
+    /// <summary>以已绑定模组身份记录错误。Records an error for the bound mod.</summary>
+    public static ErrorReport ReportError(this ModContext mod, string errorType, string message, string stackTrace, ErrorDiagnosticContext? context = null) =>
+        Errors.Report((mod ?? throw new ArgumentNullException(nameof(mod))).Guid, errorType, message, stackTrace, context);
+
+    /// <summary>以已绑定模组身份记录异常。Records an exception for the bound mod.</summary>
+    public static ErrorReport ReportException(this ModContext mod, Exception exception, ErrorDiagnosticContext? context = null) =>
+        Errors.ReportException((mod ?? throw new ArgumentNullException(nameof(mod))).Guid, exception, context);
+}

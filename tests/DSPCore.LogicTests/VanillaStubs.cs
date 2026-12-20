@@ -353,20 +353,9 @@ namespace DSPCore
         public UIGame uiGame = new();
     }
 
-    public sealed record PickerRequest(
-        PickerKind Kind,
-        string OwnerModGuid,
-        Func<object, bool>? Filter = null,
-        bool ShowLocked = false,
-        bool ShowAll = false,
-        Action<object?>? OnReturn = null);
-
-    internal static class Pickers
+    internal static class PickerRuntime
     {
-        public static PickerRequest? LastRequest;
-
-        public static void Open(PickerRequest request) => LastRequest = request;
-
-        public static void ResetForTests() => LastRequest = null;
+        public static void OpenItem(UnityEngine.Vector2 position, Action<ItemProto> callback, bool showLocked, PickerRequest? request) => throw new NotSupportedException();
+        public static void OpenRecipe(UnityEngine.Vector2 position, Action<RecipeProto> callback, PickerRequest request) => throw new NotSupportedException();
     }
 }

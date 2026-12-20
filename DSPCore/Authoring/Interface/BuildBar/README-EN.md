@@ -14,6 +14,8 @@ A null item, a category outside 1–9 or a late declaration returns `false`. A `
 - Longer groups go first, with ties ordered by GUID. Each group takes the first contiguous space that fits, scanning slots 1–10 left to right from the bottom row up. On an empty bar, 5+2 share a row, 8+8 use two rows and 12+8 form rows of 10 and 8+2. Groups that cannot fit by row 64 are skipped with a warning.
 - Placement skips vanilla slots, explicit bindings including pending ones, existing player overrides including clears, and category 9 migration slots 2 and 3 on row 1. Locked items keep their positions. Unlocking, switching saves and reopening the menu leave the layout intact. Later player changes mask individual slots until the override is removed.
 
+An item can appear in multiple categories. Each slot works independently. The native `ItemProto.BuildIndex` holds one position, so DSPCore writes the lowest index among the first-row defaults projected in this pass. Player overrides do not participate in this choice.
+
 ## Inventory display
 
 Inventory mods can call `mod.RegisterInventoryDisplay(count, owns)`. Extended rows show the total count and allow owned items, as does the item picker. Queries must be read-only. Consumption stays with the mod. The same owner may update callbacks. A second owner gets `false`.

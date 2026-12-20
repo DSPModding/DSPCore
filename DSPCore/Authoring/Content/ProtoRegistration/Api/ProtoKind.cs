@@ -46,5 +46,8 @@ public enum ProtoKind
     /// 信号原型。
     /// Signal proto.
     /// </summary>
-    Signal = 6
+    Signal = 6,
+
+    /// <summary>自定义矿脉原型。Custom vein proto.</summary>
+    Vein = 7
 }

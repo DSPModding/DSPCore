@@ -10,8 +10,8 @@ Saves 模块让模组把自己的状态保存到 DSPCore 独立的 `.dspcore` �
 - `IntoOtherSave()` 会在新游戏或当前存档没有本模组数据时调用，减少“上一份存档状态泄漏到另一份存档”的风险。
 - 已覆盖的旧 DSPModSave 处理器会桥接进同一套 SaveRegistry，便于迁移。
 - 需要让旧的 DSPModSave `.moddsv` 数据在升级后继续可用时，可以按模组选择开启缺失块兜底；`.dspcore` 里已有的数据始终优先。
-- `Saves.Auto<TState>(...)` 可以直接创建并保存带 `[CoreSaveField]` 标记的简单状态对象；需要先填默认值或注入依赖时，也可以传入已有实例。
-- `Saves.GlobalAuto<TState>(...)` / `GlobalRegister(...)` 保存跨存档数据，适合成就统计、全局解锁记录或玩家 profile 级状态；它不是 Config，DSPCore 不提供玩家窗口或编辑 UI。
+- `mod.SaveAuto<TState>(...)` 可以直接创建并保存带 `[CoreSaveField]` 标记的简单状态对象；需要先填默认值或注入依赖时，也可以传入已有实例。
+- `mod.GlobalSaveAuto<TState>(...)` / `mod.GlobalSave(...)` 保存跨存档数据，适合成就统计、全局解锁记录或玩家 profile 级状态；它不是 Config，DSPCore 不提供玩家窗口或编辑 UI。
 - tagged block 工具可以让可演进字段按标签读写，未知字段会跳过，降低版本升级成本。
 
 ## 功能：自动 schema 保存简单状态
@@ -26,14 +26,14 @@ private sealed class ExampleState
     public bool Enabled = true;
 }
 
-private static readonly ExampleState State = Saves.Auto<ExampleState>("com.example.my-mod");
+private static ExampleState Register(ModContext mod) => mod.SaveAuto<ExampleState>();
 ```
 
-`Saves.Auto<TState>(...)` 会用无参构造函数创建状态对象，并注册成存档处理器。导出时写入 schema version 和每个 `[CoreSaveField]` 成员；导入时先恢复注册时的默认值，再按 tag 读取已有字段，缺失字段保持默认值。需要迁移旧版本时传入 `migrate: (version, state) => { ... }`。已知字段读取失败时仍恢复其他可读字段，但跳过迁移。缺少字段不影响旧档迁移。
+`mod.SaveAuto<TState>(...)` 会用无参构造函数创建状态对象，并注册成存档处理器。导出时写入 schema version 和每个 `[CoreSaveField]` 成员；导入时先恢复注册时的默认值，再按 tag 读取已有字段，缺失字段保持默认值。需要迁移旧版本时传入 `migrate: (version, state) => { ... }`。已知字段读取失败时仍恢复其他可读字段，但跳过迁移。缺少字段不影响旧档迁移。
 
 字符串保留 `null` 和空串的区别，旧档已写成空串的值仍读为空串。`HashSet` 和 `Dictionary` 字段沿用注册时默认实例的比较器，比较器本身不写入存档。
 
-如果状态对象需要构造参数、依赖注入或注册前先填充默认值，使用实例重载：`Saves.Auto("com.example.my-mod", state)`。
+如果状态对象需要构造参数、依赖注入或注册前先填充默认值，使用实例重载：`mod.SaveAuto(state)`。
 
 自动存档支持 `bool`、`byte`、`short`、`int`、`long`、`float`、`double`、`string`、枚举，以及由受支持类型组成的一维数组、`List`、`HashSet`、`Dictionary` 和带字段标记的嵌套对象。注册时会拒绝循环引用的类型定义。
 
@@ -48,16 +48,14 @@ private sealed class GlobalState
     public int TotalRuns { get; set; }
 }
 
-private static readonly GlobalState Global = Saves.GlobalAuto<GlobalState>(
-    "com.example.my-mod",
+private static GlobalState RegisterGlobal(ModContext mod) => mod.GlobalSaveAuto<GlobalState>(
     initialize: state => state.TotalRuns = 0);
 ```
 
 委托写法：
 
 ```csharp
-Saves.GlobalRegister(
-    modGuid: "com.example.my-mod",
+mod.GlobalSave(
     export: writer => writer.Write(totalRuns),
     import: reader => totalRuns = reader.ReadInt32(),
     initialize: () => totalRuns = 0);
@@ -70,8 +68,7 @@ Saves.GlobalRegister(
 简单状态可以直接用委托注册，不必单独声明一个 handler class：
 
 ```csharp
-Saves.Register(
-    modGuid: "com.example.my-mod",
+mod.Save(
     export: writer => writer.Write(counter),
     import: reader => counter = reader.ReadInt32(),
     intoOtherSave: () => counter = 0);
@@ -80,7 +77,7 @@ Saves.Register(
 复杂状态可以实现 `ICoreSaveHandler`，然后在启动或功能注册阶段调用：
 
 ```csharp
-Saves.Register("com.example.my-mod", handler, CoreLoadOrder.Postload);
+mod.Save(handler, CoreLoadOrder.Postload);
 ```
 
 `CoreLoadOrder.Preload` 会在游戏主要加载流程前导入，`CoreLoadOrder.Postload` 会在主要加载流程后导入。多数普通模组状态使用 `Postload`。
@@ -114,7 +111,7 @@ if (version != 1)
     throw new SaveImportRejectedException("当前模组只支持版本 1，请恢复写入存档的模组版本。");
 ```
 
-- `ReadBlocks`（含 `SaveField`、`SaveBlock`）、`ReadList` 和 `Saves.Auto` 不会把这种拒绝降级为局部恢复。可在字段、列表元素、属性 setter、迁移或 `onBlockError` 中抛出；用 `(message, innerException)` 保留原始错误。缺失字段不会调用字段回调，必填项需在读取后自行检查。
+- `ReadBlocks`（含 `SaveField`、`SaveBlock`）、`ReadList` 和 `mod.SaveAuto` 不会把这种拒绝降级为局部恢复。可在字段、列表元素、属性 setter、迁移或 `onBlockError` 中抛出；用 `(message, innerException)` 保留原始错误。缺失字段不会调用字段回调，必填项需在读取后自行检查。
 - `Lifecycle.OnBeforeLoad` 的订阅者仍会全部收到通知。在此阶段、旧档 `BeforeGameImport` 预读或 Preload 导入时拒绝，都会阻止原版导入。原生或旧档正式导入时显式拒绝，DSPCore 会先调用该处理器的 `IntoOtherSave()` 清理部分状态，再停止剩余导入；预检拒绝不做这种重置。
 - Postload 拒绝同样使 `GameSave.LoadCurrentGame` 返回 `false`。拒绝后跳过 `OnProtoIdsRemapped` 和 `OnAfterLoad`，释放读档上下文后调用一次 `OnLoadFinished(false)`。不会回滚已经发生的原版或其他模组副作用，请尽早校验。
 - `OnProtoIdsRemapped` 是事后通知，订阅者异常仍逐个隔离，不能否决读档。全局存档不参与游戏读档的拒绝机制。
@@ -175,25 +172,25 @@ List<Entry> restored = reader.ReadList(r =>
 
 旧 `crecheng.DSPModSave.IModCanSave`、`ModSaveSettingsAttribute` 和 `DSPModSavePlugin.AddModSaveManually(...)` 仍保留为 obsolete 兼容入口。DSPCore 会把已覆盖的旧处理器适配成 `ICoreSaveHandler`。
 
-新代码应直接使用 `DSPCore.ICoreSaveHandler` 和 `Saves.Register(...)`。
+新代码应直接使用 `DSPCore.ICoreSaveHandler` 和 `mod.Save(...)`。
 
 ## 功能：从旧 DSPModSave 文件兜底导入缺失存档块
 
 这是严格选择性开启的能力，只对显式传入 `DspModSaveImport` 的处理器生效。
 
 ```csharp
-Saves.Register(
-    modGuid: "com.example.my-mod",
+mod.Save(
     export: writer => writer.Write(counter),
     import: reader => counter = reader.ReadInt32(),
     intoOtherSave: () => counter = 0,
+    loadOrder: CoreLoadOrder.Postload,
     legacyDspModSaveImport: new DspModSaveImport(reader => counter = reader.ReadInt32())
     {
         FileKey = "com.example.old-mod-guid"
     });
 ```
 
-`DspModSaveImport` 的回调收到旧 `.moddsv` 里该模组的原始字节，相当于旧 `IModCanSave.Import` 的入参：旧格式仍由模组自己解析，DSPCore 只负责定位和读取字节。`Saves.Auto<TState>(...)` 同样接受 `legacyDspModSaveImport`。
+`DspModSaveImport` 的回调收到旧 `.moddsv` 里该模组的原始字节，相当于旧 `IModCanSave.Import` 的入参：旧格式仍由模组自己解析，DSPCore 只负责定位和读取字节。`mod.SaveAuto(state, ...)` 同样接受 `legacyDspModSaveImport`。
 
 需要转换原版实体时，可设置 `BeforeGameImport`，在原版导入实体前预读已选中的旧块。正式回调从同一块开头重新读取。预读抛出异常时通常只跳过该块。如果注册存档的模组声明了历史编号规则，即使预读在激活前抛错，DSPCore 也会阻止本次读档。判断依据是注册时的 `modGuid`，与旧块的 `FileKey` 和预读顺序无关。
 
@@ -227,11 +224,11 @@ DSPCore 先读 `.dsv` 尾块，缺少尾块才读取 `.dspcore` 的身份记录�
 
 ### 转换私有数据中的编号
 
-模组可以在 `Import` 中读取 `Saves.CurrentProtoIdRemap`，也可以在启动时注册 `Saves.OnProtoIdsRemapped(modGuid, callback)` 集中处理。每个字段只选一种方式，始终传入从存档读出的原值。交换编号时二次转换会恢复成旧值。实例编号、数量和增产点数保持原值。
+模组可以在 `Import` 中读取 `Saves.CurrentProtoIdRemap`，也可以在启动时注册 `mod.OnProtoIdsRemapped(callback)` 集中处理。每个字段只选一种方式，始终传入从存档读出的原值。交换编号时二次转换会恢复成旧值。实例编号、数量和增产点数保持原值。
 
 1. 读档前，DSPCore 按存档身份建立映射。没有编号变化时，当前表为 `null`，本次跳过迁移回调。存档列表读取也看不到映射。
 2. 原版导入后，DSPCore 依次执行 Postload 处理器、每个已注册模组的一次迁移回调和 `AfterLoad`，随后清理映射。相同 `modGuid` 再次注册会替换上次的回调。即使模组没有私有块，也可能收到回调，请在 `IntoOtherSave` 中清空旧状态。
-3. 对于没有快照的旧格式，先在数据阶段声明历史规则。只在 `DspModSaveImport.BeforeGameImport` 或 `Lifecycle.OnBeforeLoad` 确认来源版本后调用 `Saves.ActivateLegacyProtoIds(modGuid, migration)`。规则仅对本次读档生效。没有快照或已启用的规则时，DSPCore 沿用原版编号。
+3. 对于没有快照的旧格式，先在数据阶段声明历史规则。只在 `DspModSaveImport.BeforeGameImport` 或 `Lifecycle.OnBeforeLoad` 确认来源版本后调用 `mod.ActivateLegacyProtoIds(migration)`。规则仅对本次读档生效。没有快照或已启用的规则时，DSPCore 沿用原版编号。
 4. 如果同一个回调在激活规则后抛出异常，包括重复激活同一规则，DSPCore 会在原版导入前阻止读档。`OnBeforeLoad` 没有注册者 GUID，除显式拒绝外，只有该回调自己的激活操作会让它的异常阻止读档。
 
 ## 示例

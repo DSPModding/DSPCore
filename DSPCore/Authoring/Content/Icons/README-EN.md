@@ -36,7 +36,7 @@ Fields are copied when called, so mutating the passed object later does not chan
 ## What This Block Gives You
 
 - You do not need to repeat PNG loading, Unity Resources / AssetBundle loading, sprite caching, and fallback logic in every capability.
-- If one mod has a shared resource root, `ModResources.Pack(...)` can register icons without repeating `ownerModGuid` and path prefixes.
+- `mod.Resources` supplies the bound owner, root and assembly for icon registration.
 - When the target kind is clear, use `pack.ItemIcon(...)`, `RecipeIcon(...)`, `TechIcon(...)`, or `SignalIcon(...)` without repeating `ProtoKind`. The current game has no icon field on `TutorialProto`, so `TutorialIcon(...)` registers a resource without changing the tutorial display.
 - Other modules can reference a stable `IconId` instead of depending directly on file paths.
 - Icons can declare a target Proto, and DSPCore resolves the target and writes `_iconSprite` at runtime.
@@ -45,10 +45,8 @@ Fields are copied when called, so mutating the passed object later does not chan
 ## Capability: Register Shared Icons Through A Resource Pack
 
 ```csharp
-var pack = ModResources.Pack(
-    ownerModGuid: "com.example.my-mod",
-    rootPath: "assets/icons",
-    assembly: typeof(MyPlugin).Assembly);
+var mod = DspCore.Bind(this, ModKind.Standard, "assets/icons");
+var pack = mod.Resources;
 
 pack.IconFromFile("example-file-icon", "example-icon.png", fallbackIconId: "default-machine");
 pack.IconFromEmbedded("example-embedded-icon", "ExampleMod.Assets.example-icon.png");
@@ -61,39 +59,34 @@ The pack resolves relative paths under `RootPath` through the shared Resources p
 ## Capability: Register Independent Shared Icons
 
 ```csharp
-Icons.FromResources(
+pack.IconFromResources(
     id: "example-icon",
-    ownerModGuid: "com.example.my-mod",
     resourcesPath: "icons/example-icon");
 
-Icons.FromFile(
+pack.IconFromFile(
     id: "example-file-icon",
-    ownerModGuid: "com.example.my-mod",
-    filePath: "assets/example-icon.png",
+    filePath: "example-icon.png",
     fallbackIconId: "example-icon");
 
-Icons.FromEmbedded(
+pack.IconFromEmbedded(
     id: "example-embedded-icon",
-    ownerModGuid: "com.example.my-mod",
-    assembly: typeof(MyPlugin).Assembly,
     resourceName: "ExampleMod.Assets.example-icon.png");
 
-Icons.FromAssetBundle(
+pack.IconFromAssetBundle(
     id: "example-bundle-icon",
-    ownerModGuid: "com.example.my-mod",
-    bundlePath: "assets/example-icons",
+    bundlePath: "example-icons",
     assetName: "example-machine");
 ```
 
 The pack typed helpers are short forms of this advanced entry. `pack.ItemIcon(...)` reuses the pack owner/root and fixes `targetKind` to `ProtoKind.Item`.
 
-`AssetPath` can be a Unity `Resources` sprite path, a local PNG file path, an embedded PNG in a loaded assembly through `FromEmbedded`, or a `Sprite` / `Texture2D` inside an AssetBundle through `FromAssetBundle`. Keep `Id` stable so Tabs, ProtoRegistration, or your own module code can reference it.
+`AssetPath` can be a Unity `Resources` sprite path, a local PNG file path, an embedded PNG in a loaded assembly through `IconFromEmbedded`, or a `Sprite` / `Texture2D` inside an AssetBundle through `IconFromAssetBundle`. Keep `Id` stable so Tabs, ProtoRegistration, or your own module code can reference it.
 
 ## Virtual Paths and Standalone Resource DLLs
 
 Mount a resource DLL, an AssetBundle, or a local PNG directory under a virtual `Resources` path such as `Assets/example/icons/machine`. Set a proto's `IconPath` to that path or pass it to `.Icon(...)` on an item, recipe, or tech builder. If `.Icon(...)` is called before the matching virtual icon is mounted, the mount writes the path back to the proto's `IconPath`. Virtual paths and mount prefixes match case-insensitively; a texture-only icon is wrapped in a cached `Sprite` when resolved. [Mounting and path rules](../../Foundation/Resources/README-EN.md#virtual-icon-paths)
 
-Use `Icons.FromAssemblyFile(...)` to share a single icon from a standalone DLL, or `Icons.BindAssemblyFileToProto(...)` to bind it to a proto. Each of the three builders also has `.IconFromAssetBundle(bundlePath, assetName)` and `.IconFromEmbedded(assembly, resourceName)` for individual assets.
+Use `pack.IconFromAssemblyFile(...)` to share a single icon from a standalone DLL, or `pack.BindAssemblyIconToProto(...)` to bind it to a proto. DSPCore looks up the DLL using the icon owner when resolving the icon. Each of the three builders also has `.IconFromAssetBundle(bundlePath, assetName)` and `.IconFromEmbedded(assembly, resourceName)` for individual assets.
 
 PNG images become mipmapped `ARGB32` textures with bilinear filtering and Clamp wrapping. AssetBundle textures use their imported dimensions and formats.
 
@@ -112,10 +105,9 @@ DSPCore takes over `IconSet.Create()` automatically:
 If a descriptor specifies `TargetKind` and `TargetProtoId`, DSPCore tries to write the resolved sprite to that target Proto:
 
 ```csharp
-Icons.BindToProto(
+pack.BindIconToProto(
     id: "example-item-icon",
-    ownerModGuid: "com.example.my-mod",
-    assetPath: "assets/example-item.png",
+    assetPath: "example-item.png",
     targetKind: ProtoKind.Item,
     targetProtoId: 9554,
     fallbackIconId: "example-icon");
@@ -123,7 +115,7 @@ Icons.BindToProto(
 
 ## What DSPCore Does After The Call
 
-- Registration only stores the icon descriptor; within the same mod, registering the same `Id` again replaces the earlier one, another mod claiming that `Id` throws `InvalidOperationException`, and empty `Id` or `OwnerModGuid` values are rejected.
+- Registration only stores the icon descriptor; within the same mod, registering the same `Id` again replaces the earlier one, another mod claiming that `Id` throws `InvalidOperationException`, and empty `Id` values are rejected.
 - Single-icon entries on `ModResourcePack` supply the owner and relative paths and register a regular `IconDescriptor`.
 - Icon resolution recognizes internal `embedded://` and `assetbundle://` paths. Normal paths first try `Resources.Load<Sprite>`, then `Resources.Load<Texture2D>` wrapped in a `Sprite`, and finally read a PNG file path.
 - Local PNG and AssetBundle paths resolve through `DspCore.Resources`: runtime tries the original path first, then checks resource roots registered by the icon owner.
@@ -137,7 +129,7 @@ Icons.BindToProto(
 
 - It does not create protos; target items, recipes, techs, and other protos must already exist.
 - It does not own localization text; use Resources for text.
-- It does not make external PNG paths stable across machines unless a resource root is registered. Published mods should use deterministic paths or register a root through `ModResources.Root(...)` / `ModResources.Pack(...)`.
+- It does not make external PNG paths stable across machines unless a resource root is registered. Published mods should use deterministic paths or register a root through `mod.Resources.Root(...)`.
 - Typed bindings for embedded resources and AssetBundles are not expanded separately yet. Use `BindEmbeddedIconToProto(...)` or `BindAssetBundleIconToProto(...)` for complex sources.
 - AssetBundle unloading is not owned here; mods that need finer lifecycle control should manage separate bundles themselves.
 - It does not handle icon art quality, dimensions, or transparent edges for you.

@@ -410,9 +410,9 @@ internal static partial class Program
         BuildBarRuntime.RefreshExtendedRows(menu);
         True(menu.childButtons[4].gameObject.activeSelf, "category 9 reassign reveals hidden vanilla slot");
         var doubleClick = 0;
-        Pickers.ResetForTests();
+        DspCore.Pickers.ConsumeAll();
         False(BuildBarRuntime.BeforeClick(menu, 4, ref doubleClick), "category 9 reassign consumes click");
-        True(Pickers.LastRequest != null && Pickers.LastRequest.Kind == PickerKind.Item, "category 9 reassign opens item picker");
+        True(Pickers.GetAll() is [{ Kind: PickerKind.Item }], "category 9 reassign opens item picker");
         True(ReferenceEquals(foundation, UIBuildMenu.protos[9, 1]), "reassign interaction preserves foundation");
         True(ReferenceEquals(sandboxItem, UIBuildMenu.protos[9, 3]), "reassign interaction preserves non-sandbox slot");
 
@@ -481,7 +481,7 @@ internal static partial class Program
             UIBuildMenu.protos[9, 3] = sandboxItem;
         }
 
-        Pickers.ResetForTests();
+        DspCore.Pickers.ConsumeAll();
         BuildBarRuntime.Initialize();
     }
 

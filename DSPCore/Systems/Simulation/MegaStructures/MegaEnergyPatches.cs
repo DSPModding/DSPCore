@@ -7,6 +7,14 @@ namespace DSPCore;
 
 internal static class MegaEnergyPatches
 {
+    [HarmonyPostfix, HarmonyPatch(typeof(DysonSphere), nameof(DysonSphere.DrawModel))]
+    private static void Draw(DysonSphere __instance)
+    {
+        if (DSPGame.IsMenuDemo || GameCamera.sceneIndex == 2 ||
+            (DysonSphere.renderPlace == ERenderPlace.Starmap && UIStarmap.isChangingToMilkyWay)) return;
+        MegaStructureRuntime.Draw(__instance);
+    }
+
     [HarmonyPrefix, HarmonyPatch(typeof(DysonSphere), nameof(DysonSphere.BeforeGameTick))]
     private static void Before(DysonSphere __instance)
     {

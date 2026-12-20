@@ -13,10 +13,9 @@ Use this scenario to ship a two-level JSON translation table as an embedded reso
 ## 关键参数
 
 - `resourceName`：嵌入资源的 manifest 名称，例如 `ExampleMod.Locale.translations.json`，不是文件路径。
-- `assembly`：提供资源的程序集；`mod.Localization.LoadEmbedded` 默认使用模组程序集，`LocalizationTable.LoadEmbedded` 默认使用调用方程序集。
+- `assembly`：提供资源的程序集；`mod.Localization.LoadEmbedded` 默认使用模组程序集。
 - `fallback`：缺失译文时使用的语言代码，默认 `enUS`。
 - `requiredLanguages`：必须提供的语言代码集合；缺失或为空的译文用 `fallback` 文本补齐，并记 `MissingTranslation` 警告。
-- `ownerModGuid`：`LocalizationTable` 静态重载的所属模组 GUID；`mod.Localization` 自动带入模组 GUID。
 - `source`：`LoadTable` 的可选来源标识，用于报告 `Source` 和重复调用去重。
 
 ## JSON 结构

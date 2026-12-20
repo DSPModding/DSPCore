@@ -12,20 +12,21 @@ namespace ExampleMod;
 // - Provide the name and value display for a custom DescFields property key of one item.
 public static class ItemPropertyDisplayExample
 {
-    private const string Owner = "com.example.my-mod";
     private const int CustomDamageField = 80;
 
-    public static void Register(ItemProto item)
+    public static void Register(ModContext mod, ItemProto item)
     {
         item.DescFields = new[] { CustomDamageField, 1 };
-        item.SetPropertyDisplay(
-            CustomDamageField,
-            Owner,
+        mod.SetPropertyDisplay(
+            item, CustomDamageField,
             () => "伤害".Translate(),
             () => "100 hp");
+    }
 
-        // 只有物品 ID 时使用静态入口。
-        // Use the static entry when only the item ID is available.
-        Items.SetPropertyDisplay(item.ID, 81, Owner, () => "最大耐久度".Translate(), () => "∞");
+    public static void RegisterDurability(ModContext mod, int itemId)
+    {
+        // 只有物品 ID 时使用编号重载。
+        // Use the numeric overload when only the item ID is available.
+        mod.SetPropertyDisplay(itemId, 81, () => "最大耐久度".Translate(), () => "∞");
     }
 }

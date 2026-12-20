@@ -16,18 +16,17 @@ namespace ExampleMod;
 // - OnReturn receives the selected object; always null-check and type-check.
 public static class PickerRequestExample
 {
-    public static void OpenItemPicker()
+    public static void OpenItemPicker(ModContext mod)
     {
-        Pickers.Open(new PickerRequest(
-            Kind: PickerKind.Item,
-            OwnerModGuid: "com.example.my-mod",
+        mod.QueuePicker(
+            kind: PickerKind.Item,
 
             // 这里限制只能选 ID >= 9000 的物品。
             // This keeps only item protos whose id is at least 9000.
-            Filter: value => value is ItemProto item && item.ID >= 9000,
-            ShowLocked: true,
-            ShowAll: true,
-            OnReturn: OnItemSelected));
+            filter: value => value is ItemProto item && item.ID >= 9000,
+            showLocked: true,
+            showAll: true,
+            onReturn: OnItemSelected);
     }
 
     private static void OnItemSelected(object? value)

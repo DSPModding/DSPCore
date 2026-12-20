@@ -15,9 +15,7 @@ public static class JsonLocalizationExample
         mod.Text("ru-RU", russian);
 
         var table = Read<Dictionary<string, Dictionary<string, string>>>(Path.Combine(mod.RootPath, "labels.json"));
-        foreach (var entry in table)
-            foreach (var translation in entry.Value)
-                mod.Text(entry.Key, translation.Key, translation.Value);
+        mod.Resources.RegisterTranslations(table);
     }
 
     private static T Read<T>(string path) where T : class =>

@@ -1,4 +1,3 @@
-using System.Reflection;
 using DSPCore;
 
 namespace ExampleMod;
@@ -23,12 +22,9 @@ public static class IconSetRegistrationExample
         item.SetCargoIconDesc(desc);
     }
 
-    public static void Register()
+    public static void Register(ModContext mod)
     {
-        var pack = ModResources.Pack(
-            ownerModGuid: "com.example.my-mod",
-            rootPath: "assets/icons",
-            assembly: Assembly.GetExecutingAssembly());
+        var pack = mod.Resources;
 
         // Id 是 DSPCore 内部查找图标的稳定键。
         // Id is the stable key used by DSPCore and other capabilities.

@@ -15,6 +15,9 @@ public sealed class PickerSelection<T>
     private readonly PickerKind kind;
     private Component? anchor;
     private string? tabId;
+    private int vanillaPage;
+    private bool showAll;
+    private bool draggable;
     private Func<T, bool>? filter;
     private Action<T?>? onSelected;
 
@@ -39,6 +42,30 @@ public sealed class PickerSelection<T>
     public PickerSelection<T> InitialTab(string tabId)
     {
         this.tabId = tabId;
+        vanillaPage = 0;
+        return this;
+    }
+
+    /// <summary>选择原版第 1 或第 2 页，最后一次设置生效。Selects vanilla page 1 or 2, replacing any earlier initial tab.</summary>
+    public PickerSelection<T> InitialTab(int page)
+    {
+        if (page != 1 && page != 2) throw new ArgumentOutOfRangeException(nameof(page));
+        tabId = null;
+        vanillaPage = page;
+        return this;
+    }
+
+    /// <summary>显示未解锁项，仍应用作者筛选和配方限制。Includes locked entries while retaining author filters and recipe restrictions.</summary>
+    public PickerSelection<T> ShowAll(bool enabled = true)
+    {
+        showAll = enabled;
+        return this;
+    }
+
+    /// <summary>允许拖动本次弹窗，默认关闭。Enables dragging for this popup only, off by default.</summary>
+    public PickerSelection<T> Draggable(bool enabled = true)
+    {
+        draggable = enabled;
         return this;
     }
 
@@ -61,27 +88,9 @@ public sealed class PickerSelection<T>
     }
 
     /// <summary>按当前配置打开选择器，归属窗口关闭时销毁会话，切换分页时取消会话。Opens the picker with the current configuration; an owner window close tears the session down and a tab switch cancels it.</summary>
-    public void Open()
-    {
-        if (kind == PickerKind.Item)
-        {
-            PickerSessionRuntime.OpenItem(
-                context,
-                anchor,
-                tabId,
-                filter == null ? null : (Func<ItemProto, bool>)(object)filter,
-                onSelected == null ? null : (Action<ItemProto?>)(object)onSelected);
-            return;
-        }
+    public void Open() => OpenCancelable();
 
-        if (kind == PickerKind.Recipe)
-        {
-            PickerSessionRuntime.OpenRecipe(
-                context,
-                anchor,
-                tabId,
-                filter == null ? null : (Func<RecipeProto, bool>)(object)filter,
-                onSelected == null ? null : (Action<RecipeProto?>)(object)onSelected);
-        }
-    }
+    /// <summary>打开选择器并返回仅能取消本次调用的句柄。Opens the picker and returns a handle that can cancel only this call.</summary>
+    public PickerHandle OpenCancelable() => PickerSessionRuntime.Open(context, kind, anchor, tabId, vanillaPage,
+        showAll, draggable, filter, onSelected);
 }

@@ -14,6 +14,18 @@ Use `RequestAssign` for player actions. It runs immediately offline. On a client
 
 `GetAssigned` falls back to vanilla. `TryGetAssigned` detects invalid indices and missing types. `GetAssignedKey` preserves unavailable keys. `GetAll` returns a read-only snapshot of every type. `GetStarsWith` returns a read-only snapshot of the star indices using a key, rebuilt only after assignments, save imports, resets or network updates change the result; repeated calls return the same instance while the result is unchanged. Use `HasStarsWith` in per-frame or periodic code to test whether a key is in use without allocating; it reads the cached snapshot when valid. Iterate snapshots with an index-based `for` loop because `foreach` over `IReadOnlyList<int>` boxes the enumerator. The first assignment sizes a flat table to the current galaxy. Removal precedes assignment. Release per-star state in `OnReset`. Descriptor hooks and global events expose sphere updates. `OnGalaxyTick` runs once per registered type per tick. Keep simulation callbacks allocation-free and away from Unity UI.
 
+## Preset construction, rendering and optional editor entry
+
+Set `BuildPreset` on the descriptor to let players select a type and submit a vanilla construction plan without drawing it. See the [two-node preset](Examples/FramePreset.md). Offline or on the host, DSPCore calls it once after validation and before removing the old assignment. It receives the target `DysonSphere`. Queries still return the previous type. Check orbit radius, positions, unlocks and prototype IDs for the star before adding layers, nodes, frames and shells. `RocketItemIds` and `SailItemIds` use the supply rules below. The game manages construction progress, rocket consumption and sail absorption.
+
+Presets require zero nodes even in sandbox, with `force` or with `RequireEmptySphere = false`. Nested assignments during construction are rejected. Throw on failure to keep the previous assignment and log the error. DSPCore does not retry automatically. The author must clean up any partial geometry. Success triggers the usual removal and assignment notifications. Reselecting the same key skips construction. Switching away and back starts a new assignment.
+
+Save imports, legacy migration, late registration, join snapshots and live updates restore the key without replaying the preset. Existing saves receive no automatic geometry. Vanilla saves the plan and progress. Multiplayer relies on Nebula for sphere replication, so verify the specific construction calls you use. DSPCore synchronizes the assignment key and receiver state.
+
+`OnDraw` runs after the current sphere's `DrawModel`. Use the mesh tools below, filter by `DysonSphere.renderPlace`, and release resources in `OnRemoved` and `OnReset`. Only descriptors with `OpenEditor` add a type name marked ↗ to the selector. Clicking it invokes your own UI callback.
+
+After each `UIDEPowerDesc.UpdateUI`, `FormatPowerValues` can return `MegaStructurePowerValues` for the upper-right power display. `Value1` through `Value4` correspond to demand, swarm, layers and hive losses. `SupplyRatio` replaces the supply percentage. Include units and leave fields null for vanilla text. Generation, charts and row visibility remain unchanged. Set `Label1` on `MegaStructurePowerLabels` with an object initializer. Existing `Label2` through `Label4`, `CircleLabel` and `ShowLegend4` remain compatible. Call `RefreshEditor()` after changing titles.
+
 ## Generation, launch items and receivers
 
 Custom structures count shell power by default. `CountSwarmEnergy` affects generation, hive losses and editor readings.

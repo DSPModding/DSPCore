@@ -4,7 +4,7 @@ Use `Proliferators` to change extra products (`ExtraProduct`), production speed 
 
 ## Registration and Refresh
 
-In the plugin's `Awake`, use `mod.ProliferatorModifier(...)` for one level or `mod.ProliferatorModifierRange(...)` for an inclusive range. Call `Proliferators.Register(...)` or `RegisterRange(...)` when you have the mod GUID directly. A declaration replaces an earlier one with the same owner GUID and ID.
+In the plugin's `Awake`, use `mod.ProliferatorModifier(...)` for one level or `mod.ProliferatorModifierRange(...)` for an inclusive range. A declaration replaces an earlier one with the same owner GUID and ID.
 
 `SetLevelBase` assigns a base bonus for each matching level and metric. When multiple enabled definitions overlap, the highest priority wins. Ties resolve in ascending ordinal order of the mod GUID and declaration ID. Diagnostics record the winner and the overridden definition. `AddBonus` adds percentage points, where `0.05` adds five points. `Multiply` scales the combined bonus. Declared values must be finite: `SetLevelBase` must be at least 0, `AddBonus` must be at least `-1`, and `Multiply` must not be negative. Invalid declarations are rejected before they can replace an earlier one.
 

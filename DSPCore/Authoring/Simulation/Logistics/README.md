@@ -12,7 +12,7 @@
 
 ## 关键参数
 
-- `id`、`ownerModGuid`：同一模组内同 ID 的注册会覆盖旧条目，句柄释放后移除当前条目。
+- `id`：同一模组内同 ID 的注册会覆盖旧条目，句柄释放后移除当前条目。
 - `priority`：数值越大越先执行，相同优先级按 `ownerModGuid`、`id` 排序。
 - `clampBoundaryOvershoot`：开启后，在位移积分前按剩余边界距离限制单 Tick 位移，避免高速度直接越过目标边界。
 - `isEnabled`：在注册、移除或调用 `Logistics.Refresh()` 时求值，返回 false 的修饰器不参与生效顺序。

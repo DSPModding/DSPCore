@@ -57,4 +57,14 @@ public static class Tutorials
     {
         DspCore.ProtoRegistration.RegisterTutorial(proto, ownerModGuid, phase, purpose);
     }
+
+    /// <summary>为已绑定模组注册教程并返回原对象。Registers a tutorial for the bound mod and returns the same object.</summary>
+    public static TutorialProto RegisterTutorial(this ModContext mod, TutorialProto proto,
+        CoreDataPhase phase = CoreDataPhase.Data, string? purpose = null) =>
+        Register(proto, (mod ?? throw new ArgumentNullException(nameof(mod))).Guid, phase, purpose);
+
+    /// <summary>为已绑定模组注册带稳定身份的教程。Registers a tutorial with a stable identity for the bound mod.</summary>
+    public static TutorialProto RegisterTutorial(this ModContext mod, TutorialProto proto, ProtoStableId stableId,
+        CoreDataPhase phase = CoreDataPhase.Data, string? purpose = null) =>
+        Register(proto, (mod ?? throw new ArgumentNullException(nameof(mod))).Guid, stableId, phase, purpose);
 }

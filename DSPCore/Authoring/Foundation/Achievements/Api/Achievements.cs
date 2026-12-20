@@ -8,6 +8,13 @@ namespace DSPCore;
 /// </summary>
 public static class Achievements
 {
+    /// <summary>同时控制原版本地和平台成就，启用仅撤销本模组的限制。Controls local and platform vanilla achievements together, with enabling withdrawing only this mod's restriction.</summary>
+    /// <param name="mod">绑定的模组。The bound mod.</param>
+    /// <param name="enabled">是否允许原版成就。Whether this mod allows vanilla achievements.</param>
+    /// <param name="reason">禁用时向玩家显示的原因。Reason shown to players when disabled.</param>
+    public static void SetVanillaAchievementsEnabled(this ModContext mod, bool enabled, string? reason = null) =>
+        DspCore.Achievements.SetVanillaAchievementsEnabled(mod, enabled, reason);
+
     /// <summary>
     /// 声明一个模组是否要求阻止竞争性上传。
     /// Declares whether a mod requests competitive uploads to be blocked.

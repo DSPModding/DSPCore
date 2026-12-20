@@ -33,25 +33,25 @@ Older callers must supply the kind and recompile. Plugins directly depending on 
 - `DspCore.Achievements`
 - `DspCore.Patches`
 
-Examples should usually use short entries such as `ProtoRegistration.RegisterItem(...)`, `Saves.Register(...)`, `BuildBar.BindQuickBar(...)`, and `mod.Patch(...)`. Use `DspCore` when you need registry snapshots or aggregate services.
+Examples should usually use short entries such as `mod.RegisterItem(...)`, `mod.Save(...)`, `BuildBar.BindQuickBar(...)`, and `mod.Patch(...)`. Use `DspCore` when you need registry snapshots or aggregate services.
 
 ## Capability: Declare Features And Modules
 
 ```csharp
-Features.Register(
-    id: "com.example.my-mod.machines",
+var machines = mod.RegisterFeature(
+    id: "machines",
     displayName: "Example Machines",
     initialize: InitializeMachines,
     priority: 100);
 
-Modules.Register(
-    id: "com.example.my-mod.compat.target-plugin",
+mod.RegisterModule(
+    id: "compat.target-plugin",
     displayName: "Target Plugin Compatibility",
     initialize: InitializeCompatibility,
-    dependencies: new[] { "com.example.my-mod.machines" });
+    dependencies: new[] { machines });
 ```
 
-`Features.Register(...)` is for feature-block-level capabilities. `Modules.Register(...)` is for internal or cross-mod module metadata. Registering the same ID again before its initialization starts replaces the earlier descriptor; re-registering an ID whose initialization has started or completed throws `InvalidOperationException`, because the initialization callback never runs twice.
+Pass local IDs. Both calls return full IDs for dependencies. External dependency IDs pass through unchanged. `mod.RegisterFeature(...)` is for feature-block-level capabilities. `mod.RegisterModule(...)` is for internal or cross-mod module metadata. Registering the same ID again before its initialization starts replaces the earlier descriptor; re-registering an ID whose initialization has started or completed throws `InvalidOperationException`, because the initialization callback never runs twice.
 
 `FeatureDescriptor` and `ModuleDescriptor` can still be passed directly to the corresponding `Register(...)` methods for batch construction, configuration-driven registration, or advanced flows that need to keep descriptor objects.
 

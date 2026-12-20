@@ -43,6 +43,13 @@ public sealed class ItemProtoBuilder
     /// </summary>
     public int Id => Proto.ID;
 
+    /// <summary>设置该物品建成的研究站的科研速度倍率，保留矩阵生产速度。Sets research speed for labs built from this item while preserving matrix production speed.</summary>
+    public ItemProtoBuilder ResearchSpeedMultiplier(float multiplier)
+    {
+        MatrixRuntime.DeclareResearchSpeed(Proto, multiplier);
+        return this;
+    }
+
     /// <summary>设置传送带货物正面和侧面颜色。Sets the cargo face and side colors.</summary>
     public ItemProtoBuilder CargoColors(UnityEngine.Color face, UnityEngine.Color side)
     {

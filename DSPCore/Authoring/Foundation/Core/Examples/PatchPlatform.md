@@ -10,8 +10,8 @@
 
 ## 关键参数
 
-- `Patches.Register(id, ownerModGuid, apply, description)`：注册普通补丁声明。
-- `Patches.RegisterForPlugin(id, ownerModGuid, requiredPluginGuid, apply, ...)`：注册依赖其他插件的补丁声明。
+- `mod.Patch(id, apply, description)`：注册普通补丁声明。
+- `mod.PatchForPlugin(id, requiredPluginGuid, apply, ...)`：注册依赖其他插件的补丁声明。
 - `isEnabled`：返回 `false` 时 DSPCore 跳过 `apply`。
 - `getDisabledReason`：当 `isEnabled` 返回 `false` 时提供日志说明。
 - `minimumPluginVersion`：配合 `RegisterForPlugin` 检查目标插件最低版本。

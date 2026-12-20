@@ -34,6 +34,15 @@ public static partial class Ui
         float height, Func<T, string> keySelector, Action<int, T, UiPagedSlot> bindList, Action<T, UiCardDetail> bindDetail,
         int pageSize = UiPagerState.DefaultPageSize, float listWidth = 270f, string? emptyText = null)
     {
+        return CardBrowser(parent, objectName, left, top, width, height, 0f, 0f, keySelector, bindList, bindDetail,
+            pageSize, listWidth, emptyText);
+    }
+
+    /// <summary>在列表和详情上下预留固定高度的通栏插槽，零高度省略对应节点。Reserves fixed full-width slots above and below the list and detail, omitting zero-height slots.</summary>
+    public static UiCardBrowser<T> CardBrowser<T>(RectTransform parent, string objectName, float left, float top, float width,
+        float height, float headerHeight, float footerHeight, Func<T, string> keySelector, Action<int, T, UiPagedSlot> bindList,
+        Action<T, UiCardDetail> bindDetail, int pageSize = UiPagerState.DefaultPageSize, float listWidth = 270f, string? emptyText = null)
+    {
         if (parent == null) throw new ArgumentNullException(nameof(parent));
         if (keySelector == null) throw new ArgumentNullException(nameof(keySelector));
         if (bindList == null) throw new ArgumentNullException(nameof(bindList));
@@ -42,12 +51,14 @@ public static partial class Ui
         if (!IsFinite(top)) throw new ArgumentOutOfRangeException(nameof(top));
         if (!IsFinite(width) || width <= 0f) throw new ArgumentOutOfRangeException(nameof(width));
         if (!IsFinite(height) || height <= 0f) throw new ArgumentOutOfRangeException(nameof(height));
+        if (!IsFinite(headerHeight) || headerHeight < 0f || headerHeight >= height) throw new ArgumentOutOfRangeException(nameof(headerHeight));
+        if (!IsFinite(footerHeight) || footerHeight < 0f || headerHeight + footerHeight >= height) throw new ArgumentOutOfRangeException(nameof(footerHeight));
         if (pageSize < 1) throw new ArgumentOutOfRangeException(nameof(pageSize));
         if (!IsFinite(listWidth) || listWidth <= 0f || listWidth + UiCardBrowser<T>.Gap >= width) {
             throw new ArgumentOutOfRangeException(nameof(listWidth));
         }
         return new UiCardBrowser<T>(parent, objectName ?? "card-browser", left, top, width, height, keySelector, bindList,
-            bindDetail, pageSize, listWidth, emptyText);
+            bindDetail, pageSize, listWidth, emptyText, headerHeight, footerHeight);
     }
 
     private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
@@ -125,7 +136,7 @@ public sealed class UiCardBrowser<T>
 
     internal UiCardBrowser(RectTransform parent, string objectName, float left, float top, float width, float height,
         Func<T, string> keySelector, Action<int, T, UiPagedSlot> bindList, Action<T, UiCardDetail> bindDetail,
-        int pageSize, float listWidth, string? emptyText)
+        int pageSize, float listWidth, string? emptyText, float headerHeight, float footerHeight)
     {
         this.bindDetail = bindDetail;
         this.emptyText = string.IsNullOrEmpty(emptyText) ? UiPagedList<T>.DefaultEmptyText : emptyText!;
@@ -133,13 +144,23 @@ public sealed class UiCardBrowser<T>
         UiRectTransformUtils.NormalizeRectWithTopLeft(root, left, top, parent);
         root.sizeDelta = new Vector2(width, height);
 
-        list = UiPagedList<T>.Create(root, objectName + "-list", 0f, 0f, listWidth, height, keySelector, bindList,
+        RectTransform CreateSlot(string suffix, float offset, float slotHeight)
+        {
+            var slot = new GameObject(objectName + suffix, typeof(RectTransform)).GetComponent<RectTransform>()!;
+            UiRectTransformUtils.NormalizeRectWithTopLeft(slot, 0f, offset, root);
+            slot.sizeDelta = new Vector2(width, slotHeight);
+            return slot;
+        }
+
+        if (headerHeight > 0f) Header = CreateSlot("-header", 0f, headerHeight);
+        if (footerHeight > 0f) Footer = CreateSlot("-footer", height - footerHeight, footerHeight);
+        float detailHeight = height - (headerHeight + footerHeight);
+        list = UiPagedList<T>.Create(root, objectName + "-list", 0f, headerHeight, listWidth, detailHeight, keySelector, bindList,
             pageSize, this.emptyText);
         state = list.State;
 
         float detailWidth = width - listWidth - Gap;
-        float detailHeight = height;
-        RectTransform detailCard = UiPageLayout.CreateContentCard(root, objectName + "-detail", listWidth + Gap, 0f,
+        RectTransform detailCard = UiPageLayout.CreateContentCard(root, objectName + "-detail", listWidth + Gap, headerHeight,
             detailWidth, detailHeight);
         viewportHeight = detailHeight - DetailPadding * 2f;
         if (viewportHeight < 1f) viewportHeight = 1f;
@@ -165,6 +186,12 @@ public sealed class UiCardBrowser<T>
 
     /// <summary>控件根节点。Control root node.</summary>
     public RectTransform Root => root;
+
+    /// <summary>固定头部插槽，未预留时为空。Fixed header slot or null when omitted.</summary>
+    public RectTransform? Header { get; }
+
+    /// <summary>固定底部插槽，未预留时为空。Fixed footer slot or null when omitted.</summary>
+    public RectTransform? Footer { get; }
 
     /// <summary>左侧分页列表。Left paged list.</summary>
     public UiPagedList<T> List => list;

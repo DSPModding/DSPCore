@@ -1,6 +1,6 @@
 # Planet Systems
 
-The Planets module lets mods create one system per loaded `PlanetFactory`. Authors can use `PlanetSystems.Register<TSystem>(...)` for systems with parameterless constructors, and use `PlanetSystemDescriptor` when construction needs the `PlanetFactory` immediately. DSPCore forwards factory creation, local planet rendering, factory ticks, and sidecar save lifecycle calls.
+The Planets module lets mods create one system per loaded `PlanetFactory`. Authors can use `mod.PlanetSystem<TSystem>(...)` for systems with parameterless constructors, and use `PlanetSystemDescriptor` when construction needs the `PlanetFactory` immediately. DSPCore forwards factory creation, local planet rendering, factory ticks, and sidecar save lifecycle calls.
 
 ## What This Module Provides
 
@@ -13,12 +13,11 @@ The Planets module lets mods create one system per loaded `PlanetFactory`. Autho
 ## Capability: Short Planet System Registration
 
 ```csharp
-PlanetSystems.Register<ExamplePlanetSystem>(
-    systemId: "com.example.planet-cache",
-    ownerModGuid: "com.example.my-mod");
+mod.PlanetSystem<ExamplePlanetSystem>(
+    systemId: "com.example.planet-cache");
 ```
 
-`Register<TSystem>(...)` creates the system with a parameterless constructor and writes `systemId` and `PlanetFactory` into the system context. Use `PlanetSystems.Register(new PlanetSystemDescriptor(...))` when construction needs to read `PlanetFactory` immediately.
+`mod.PlanetSystem<TSystem>(...)` creates the system with a parameterless constructor and writes `systemId` and `PlanetFactory` into the system context. Use `PlanetSystems.Register(new PlanetSystemDescriptor(...))` when construction needs to read `PlanetFactory` immediately.
 
 ## Boundaries
 

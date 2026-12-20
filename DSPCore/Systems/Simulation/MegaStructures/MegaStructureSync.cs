@@ -80,11 +80,13 @@ internal sealed class MegaStructureSync : IOptionalSaveHandler
 
     internal static MegaStructureValidationResult Assign(int star, string key, bool force, bool request)
     {
+        if (string.IsNullOrWhiteSpace(key)) return new(false, "无效的巨构键 / Invalid structure key");
         if (Multiplayer.IsClient)
             return new(request && Multiplayer.SendHostRelay(Relay, w => WriteAssignment(w, star, key)));
-        int before = MegaStructureRuntime.Version;
+        int before = MegaStructureRuntime.StateVersion;
         var result = MegaStructureRuntime.Set(star, key, force);
-        if (result.Allowed && before != MegaStructureRuntime.Version && Multiplayer.IsHost) Multiplayer.SendPacket(State, w => WriteAssignment(w, star, key));
+        if (result.Allowed && before != MegaStructureRuntime.StateVersion && Multiplayer.IsHost && MegaStructureRuntime.Key(star) == key)
+            Multiplayer.SendPacket(State, w => WriteAssignment(w, star, key));
         return result;
     }
 
@@ -322,8 +324,14 @@ internal sealed class MegaStructureSync : IOptionalSaveHandler
 
     private static void Restore(Dictionary<int, string> table)
     {
+        var world = GameMain.data;
+        int generation = resetGeneration;
         MegaStructureRuntime.Clear();
-        foreach (var pair in table) MegaStructureRuntime.Set(pair.Key, pair.Value, true, true);
+        foreach (var pair in table)
+        {
+            if (generation != resetGeneration || !ReferenceEquals(world, GameMain.data)) return;
+            MegaStructureRuntime.Set(pair.Key, pair.Value, true, true);
+        }
     }
 
     private static void ResetSnapshotState(bool ready)

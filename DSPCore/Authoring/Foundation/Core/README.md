@@ -33,25 +33,25 @@ Core 模块提供 DSPCore 的全局入口、内置功能块注册、模块/功�
 - `DspCore.Achievements`
 - `DspCore.Patches`
 
-日常示例优先使用短入口，例如 `ProtoRegistration.RegisterItem(...)`、`Saves.Register(...)`、`BuildBar.BindQuickBar(...)`、`mod.Patch(...)`。需要访问 registry 快照或聚合服务时再使用 `DspCore`。
+日常示例优先使用短入口，例如 `mod.RegisterItem(...)`、`mod.Save(...)`、`BuildBar.BindQuickBar(...)`、`mod.Patch(...)`。需要访问 registry 快照或聚合服务时再使用 `DspCore`。
 
 ## 功能：声明功能块和模块
 
 ```csharp
-Features.Register(
-    id: "com.example.my-mod.machines",
+var machines = mod.RegisterFeature(
+    id: "machines",
     displayName: "Example Machines",
     initialize: InitializeMachines,
     priority: 100);
 
-Modules.Register(
-    id: "com.example.my-mod.compat.target-plugin",
+mod.RegisterModule(
+    id: "compat.target-plugin",
     displayName: "Target Plugin Compatibility",
     initialize: InitializeCompatibility,
-    dependencies: new[] { "com.example.my-mod.machines" });
+    dependencies: new[] { machines });
 ```
 
-`Features.Register(...)` 适合声明功能块级能力；`Modules.Register(...)` 适合声明模组内部或跨模组可查询模块。初始化开始前，同一个 ID 再次注册会替换前一次描述；初始化已开始或完成后再次注册同一个 ID 会抛出 `InvalidOperationException`，因为初始化回调不会执行第二次。
+传入本地 ID，两种注册都返回可用作依赖的完整 ID。外部依赖 ID 原样传入。`mod.RegisterFeature(...)` 适合声明功能块级能力；`mod.RegisterModule(...)` 适合声明模组内部或跨模组可查询模块。初始化开始前，同一个 ID 再次注册会替换前一次描述；初始化已开始或完成后再次注册同一个 ID 会抛出 `InvalidOperationException`，因为初始化回调不会执行第二次。
 
 `FeatureDescriptor` 和 `ModuleDescriptor` 仍可直接传给对应 `Register(...)`，适合批量构造、配置驱动注册或需要先保存 descriptor 对象的高级路径。
 

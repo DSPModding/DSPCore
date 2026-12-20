@@ -14,19 +14,22 @@ namespace ExampleMod;
 // - The callback receives null when the picker is closed or cancelled.
 public static class PickerSelectionExample
 {
-    public static void OpenItemPicker(ModContext context, UnityEngine.Component triggerButton)
+    public static PickerHandle OpenItemPicker(ModContext context, UnityEngine.Component triggerButton)
     {
-        context.PickItem()
+        return context.PickItem()
             .Anchor(triggerButton)
             .InitialTab("items")
+            .ShowAll()
+            .Draggable()
             .Filter(item => item.ID >= 9000)
             .OnSelected(OnItemSelected)
-            .Open();
+            .OpenCancelable();
     }
 
     public static void OpenRecipePicker(ModContext context, UnityEngine.Component triggerButton)
     {
         context.PickRecipe()
+            .InitialTab(2)
             .Anchor(triggerButton)
             .Filter(recipe => recipe.ID > 0)
             .OnSelected(recipe => { /* 取消时 recipe 为 null。null when cancelled. */ })

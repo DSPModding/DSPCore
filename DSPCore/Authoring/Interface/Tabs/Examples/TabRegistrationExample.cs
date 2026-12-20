@@ -18,18 +18,16 @@ namespace ExampleMod;
 // - Use the returned TabSlot when assigning ItemProto.GridIndex or RecipeProto.GridIndex.
 public static class TabRegistrationExample
 {
-    public static void Register(ItemProto itemProto, RecipeProto recipeProto)
+    public static void Register(ModContext mod, ItemProto itemProto, RecipeProto recipeProto)
     {
-        TabSlot machinesTab = Tabs.AddTab(
-            // id 建议包含 mod 前缀，避免不同模组冲突。
-            // Prefix the id with your mod id to avoid cross-mod conflicts.
+        TabSlot machinesTab = mod.AddTab(
+            // 使用稳定的本地 ID。Use a stable local ID.
             id: "example-machines",
-            ownerModGuid: "com.example.my-mod",
-            title: "Example Machines",
+            titleKey: "Example Machines",
 
             // IconId 应指向 Icons.Register 中注册过的图标。
             // IconId should point to an icon registered through Icons.Register.
-            iconId: "example-tab-icon",
+            iconIdOrAssetPath: "example-tab-icon",
 
             // Order 用于多个自定义分页之间排序。
             // Order sorts this tab button among other custom tab buttons.

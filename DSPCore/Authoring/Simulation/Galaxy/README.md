@@ -1,6 +1,6 @@
 # 恒星和银河系统
 
-Galaxy 模块提供恒星级和银河级生命周期。作者可用 `GalaxySystems.RegisterStar<TSystem>(...)` 或 `GalaxySystems.RegisterGalaxy<TSystem>(...)` 注册带无参构造函数的系统；需要构造时直接使用 `StarData` 或 `GalaxyData` 时再声明 descriptor。DSPCore 会在银河数据存在后创建系统，并在 `SpaceSector.GameTick` 转发更新和 sidecar 存档。
+Galaxy 模块提供恒星级和银河级生命周期。作者可用 `mod.StarSystem<TSystem>(...)` 或 `mod.GalaxySystem<TSystem>(...)` 注册带无参构造函数的系统；需要构造时直接使用 `StarData` 或 `GalaxyData` 时再声明 descriptor。DSPCore 会在银河数据存在后创建系统，并在 `SpaceSector.GameTick` 转发更新和 sidecar 存档。
 
 ## 这个模块带来什么便利
 
@@ -11,12 +11,11 @@ Galaxy 模块提供恒星级和银河级生命周期。作者可用 `GalaxySyste
 ## 功能：短入口注册恒星/银河系统
 
 ```csharp
-GalaxySystems.RegisterGalaxy<ExampleGalaxySystem>(
-    systemId: "com.example.galaxy",
-    ownerModGuid: "com.example.my-mod");
+mod.GalaxySystem<ExampleGalaxySystem>(
+    systemId: "com.example.galaxy");
 ```
 
-`RegisterStar<TSystem>(...)` 和 `RegisterGalaxy<TSystem>(...)` 会用无参构造函数创建系统，并把 `systemId` 与 `StarData` / `GalaxyData` 写入系统上下文。需要在构造阶段立即读取 `StarData` 或 `GalaxyData` 时，使用对应 descriptor。
+`mod.StarSystem<TSystem>(...)` 和 `mod.GalaxySystem<TSystem>(...)` 会用无参构造函数创建系统，并把 `systemId` 与 `StarData` / `GalaxyData` 写入系统上下文。需要在构造阶段立即读取 `StarData` 或 `GalaxyData` 时，使用对应 descriptor。
 
 ## 边界
 

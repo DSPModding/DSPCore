@@ -17,14 +17,14 @@ namespace ExampleMod;
 //
 // Usage:
 // - Register callbacks during startup before DSPCore applies proto phases.
-// - Use ownerModGuid to make conflicts and reports traceable.
+// - The bound context supplies ownership for conflicts and reports.
 public static class ProtoPhasesExample
 {
-    public static void Register(ItemProto itemProto, RecipeProto recipeProto, TutorialProto tutorialProto)
+    public static void Register(ModContext mod, ItemProto itemProto, RecipeProto recipeProto, TutorialProto tutorialProto)
     {
         // 基础物品通常放在 Data 阶段。
         // Base item declarations usually belong in Data.
-        ProtoRegistration.Data("com.example.my-mod", data =>
+        mod.Data(data =>
         {
             data.RegisterItem(
                     itemProto.SetGridIndex(tab: 3, row: 1, index: 5),
@@ -35,7 +35,7 @@ public static class ProtoPhasesExample
 
         // 配方依赖物品 ID，因此放在 DataUpdates 更直观。
         // Recipe proto objects depend on item ids, so DataUpdates is clearer.
-        ProtoRegistration.DataUpdates("com.example.my-mod", data =>
+        mod.DataUpdates(data =>
         {
             data.RegisterRecipe(
                 recipeProto.SetGridIndex(tab: 3, row: 1, index: 6),
@@ -45,7 +45,7 @@ public static class ProtoPhasesExample
 
         // Tutorial 或跨模组最终链路修正适合 DataFinalFixes。
         // Tutorial and final cross-mod chain fixes fit DataFinalFixes.
-        ProtoRegistration.DataFinalFixes("com.example.my-mod", data =>
+        mod.DataFinalFixes(data =>
         {
             data.RegisterTutorial(tutorialProto, "Final tutorial chain fix");
         });

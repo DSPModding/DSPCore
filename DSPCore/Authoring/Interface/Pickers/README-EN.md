@@ -1,6 +1,6 @@
 # Picker Requests
 
-For immediate positioning on the main thread use `Pickers.OpenItem(position, onReturn, showLocked)` or `Pickers.OpenRecipe(position, onReturn, filter, ownerModGuid)`. Recipe filtering follows unlock checks and preserves callback identity. An already open window causes a null result.
+For immediate positioning on the main thread use `mod.OpenItemPicker(position, onReturn, showLocked: showLocked)` or `mod.OpenRecipePicker(position, onReturn, filter)`. Recipe filtering follows unlock checks and preserves callback identity. An already open window causes a null result.
 
 The Pickers block lets a mod request a vanilla item, recipe, or signal picker from its own UI or flow, then receive the player's selection through a callback.
 
@@ -18,13 +18,12 @@ It does not own the item or recipe registration-position model. Authors still se
 ## Capability: Open One Picker
 
 ```csharp
-Pickers.Open(new PickerRequest(
-    Kind: PickerKind.Item,
-    OwnerModGuid: "com.example.my-mod",
-    Filter: value => value is ItemProto item && item.ID > 0,
-    ShowLocked: false,
-    ShowAll: false,
-    OnReturn: value => { /* handle item, recipe, signal id, or null */ }));
+mod.QueuePicker(
+    kind: PickerKind.Item,
+    filter: value => value is ItemProto item && item.ID > 0,
+    showLocked: false,
+    showAll: false,
+    onReturn: value => { /* handle item, recipe, signal id, or null */ });
 ```
 
 `Kind` chooses the item, recipe, or signal picker. `OnReturn` may receive an `ItemProto`, a `RecipeProto`, a signal id, or `null`.
@@ -60,29 +59,33 @@ Pickers.Open(new PickerRequest(
 - Custom loot filter pages scan items by their `GridIndex` page, keep unlock and `UILootFilter.showAll` filtering, and expand `indexArray`, `stateArray`, `protoArray`, both `ComputeBuffer`s, icon size, `_Grid`/`_Rect` material parameters, and mouse hit cells together.
 - Custom `UIReplicatorWindow` recipe pages use positive `TabSlot.Value` as `currentType`, scan unlocked recipes by `GridIndex` (sandbox direct-obtain ignores unlock), and expand recipe index/state arrays, `ComputeBuffer`s, material parameters, selection positioning, mouse hit testing, and selected recipe positioning together.
 - The replicator recipe grid and loot filter use 14 to 17 columns based on item and recipe `GridIndex` values. The crafting queue stays at 14 slots. Item, recipe, signal and signal-tag pickers measure their own content.
-- `Pickers.OpenItem(position, onReturn, filter, ownerModGuid, showLocked)` accepts a custom `Func<ItemProto, bool>` filter predicate that automatically filters `UIItemPicker.RefreshIcons` and clears when the picker closes, removing the need for separate `UIItemPicker` Harmony patches.
+- `mod.OpenItemPicker(position, onReturn, filter, showLocked)` accepts a custom `Func<ItemProto, bool>` filter predicate that automatically filters `UIItemPicker.RefreshIcons` and clears when the picker closes, removing the need for separate `UIItemPicker` Harmony patches.
 
 ## Mod-Context Picker
 
 `ModContext.PickItem()` and `PickRecipe()` configure one picker call fluently, so authors no longer wrap positions, filters, and callbacks by hand.
 
 ```csharp
-context.PickItem()
+var handle = context.PickItem()
     .Anchor(triggerButton)
+    .ShowAll()
+    .Draggable()
     .InitialTab("items")
     .Filter(item => item.ID >= 9000)
     .OnSelected(item => { /* receives null on cancel or failure */ })
-    .Open();
+    .OpenCancelable();
 ```
 
 ### What DSPCore Does After The Call
 
-- `Anchor(Component)` records the anchor control: DSPCore uses its screen position to place the vanilla picker and records the control's canvas child as the owning window.
+- `Anchor(Component)` provides the popup position and identifies the owner described below.
 - `InitialTab(string)` resolves the registered tab id to `TabSlot.Value` and uses it as the initial picker page; an unregistered id opens the default page without reporting an error.
 - `Filter(Func<T, bool>)` filters during grid refresh like the older entry points and re-checks the returned result once.
 - `OnSelected(Action<T?>)` receives exactly one callback for selection, close, cancel, owner loss, or failure; cancel cases receive `null`.
-- `Open()` calls the vanilla picker immediately; if the picker is already open or not initialized yet, vanilla passes an empty result to the callback.
-- Each picker kind keeps one session: opening a new picker of the same kind supersedes the previous session.
+- `InitialTab(1)` and `InitialTab(2)` target vanilla tabs. Other numbers throw. The last initial tab wins. A string ID resolves against the calling mod first, then a unique registered ID.
+- `ShowAll()` includes locked entries on the chosen tab. It preserves grid validity, filters and machine restrictions. `Draggable()` enables left-button dragging for this call. Both are off by default and accept `false` to turn them off again.
+- `Open()` opens immediately. `OpenCancelable()` also returns a handle. On the UI thread, call `handle.Cancel()` to receive one null result. An old or completed handle has no effect. A call made during close waits for the next update and can be cancelled before then.
+- An uninitialized or busy picker returns null to the new caller and leaves the existing session intact.
 
 ### Ownership And Lifetime
 
@@ -93,7 +96,7 @@ context.PickItem()
 
 ### What It Does Not Own
 
-- It does not allocate tabs or cells; `InitialTab` only reads slots already registered in `Tabs`.
+- It does not allocate tabs or cells; `InitialTab(string)` only reads slots already registered in `Tabs`.
 - It does not replace vanilla picker interactions such as Esc or outside clicks; those behave as a normal close and the callback receives `null`.
 - The older entries `Pickers.OpenItem`, `Pickers.OpenRecipe`, `Pickers.Open(PickerRequest)`, and `Pickers.GetAll()` keep their previous behavior.
 

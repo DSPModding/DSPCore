@@ -33,7 +33,7 @@ foreach (var machine in process.MachineItemIds)
 
 ## 发布过程与刷新缓存
 
-在 `DspCore.Bind(this, ModKind.Standard)` 返回的 `ModContext` 上调用 `mod.RegisterProductionProcess(process)` 即可发布一个过程。`OwnerModGuid` 应与 `mod.Guid` 一致。多条过程可通过 `mod.RegisterProductionProvider(provider, providerId)` 按需列出。直接入口是 `Production.RegisterProcess(process)` 和 `Production.RegisterProvider(ownerModGuid, provider, providerId)`。
+在 `DspCore.Bind(this, ModKind.Standard)` 返回的 `ModContext` 上调用 `mod.RegisterProductionProcess(process)` 即可发布一个过程。实现 `IProductionProcess` 时可继承 `ModProductionProcess(mod)` 自动取得 `OwnerModGuid`。多条过程可通过 `mod.RegisterProductionProvider(provider, providerId)` 按需列出。
 
 提供器 ID 默认取模组 GUID。同一模组重复注册同名提供器会替换旧实例。单过程按 `ProcessId` 单独替换。请在同一模组内为各来源的过程分配不同的 ID，工具会收到各来源返回的全部过程。释放注册句柄会注销当前实例，重复释放或释放已被替换的句柄都不会移除新实例。
 
@@ -61,7 +61,7 @@ foreach (var machine in process.MachineItemIds)
 - 可增产配方选择 `ExtraProducts` 时，额外进度按 `速度 × incTableMilli[点数] × 10` 计算。若 `recipe.productive` 为假，选择增产也会走加速分支，按 `速度 × (1 + accTableMilli[点数])` 同时提高消耗和产出。两条分支都按游戏规则加 0.1 后截断为整数，并在极大速度倍率下封顶，避免溢出反转投入产出。
 - [自定义配方类型](../../Content/GameEnums/README.md) 按配方 ID 合并各项声明允许的制作器。受限声明的机器列表始终保留；未限制声明只对默认自定义类型或机器自身 `assemblerRecipeType` 等于投影类型的制作器放开其余机器，注册的匹配器仍可追加制作器。
 - 分馏按每秒最多 30 个货物、原版每个货物最多 4 件计算。`BeltItemsPerMinute` 包含堆叠和回流。每次成功只消耗一件并产出一件。成功率为 `min(1, ResultCounts[0] / (float)ItemCounts[0] × (1 + accTableMilli[点数]))`。分馏直接使用原料点数，切换制造台模式不会改变成功率。每秒处理 `q` 件时，工作功率的千分比为 `(1000 + 50 × max(0, q - 30)) × powerTableRatio[点数]`，先四舍五入再计算整 Tick 能耗。
-- 若自定义建筑复用了原版预制体标记（如 `isFractionator`）但走模组自有生产逻辑，可调用 `Production.ExcludeVanillaMachine(ownerModGuid, machineItemId, ERecipeType.Fractionate)`（或 `mod.ExcludeVanillaProductionMachine(...)`）将其从原版 LDB 适配器候选建筑中排除，避免计算器把原版配方错配到自定义建筑。
+- 若自定义建筑复用了原版预制体标记（如 `isFractionator`）但走模组自有生产逻辑，可调用 `mod.ExcludeVanillaProductionMachine(machineItemId, ERecipeType.Fractionate)`将其从原版 LDB 适配器候选建筑中排除，避免计算器把原版配方错配到自定义建筑。
 - 能量交换按满负载计算充放电速率，功率栏只列消耗。光子生成按射线接收站预热完成、满额接收且无透镜计算。稳态速率假设供电充足、进出料畅通，不模拟启动、堵塞或随机序列。
 
 ### 复合制造台

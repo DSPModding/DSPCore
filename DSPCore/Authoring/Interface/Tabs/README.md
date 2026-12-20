@@ -13,15 +13,14 @@ Tabs 模块让模组声明自定义页面，并取得可用于物品/配方 `Gri
 ## 功能：声明自定义页面
 
 ```csharp
-TabSlot machinesTab = Tabs.AddTab(
+TabSlot machinesTab = mod.AddTab(
     id: "example-machines",
-    ownerModGuid: "com.example.my-mod",
-    title: "ExampleMachines",
-    iconId: "example-machines-icon",
+    titleKey: "ExampleMachines",
+    iconIdOrAssetPath: "example-machines-icon",
     order: 100);
 ```
 
-`Id` 应保持稳定；`OwnerModGuid` 用于归属；`Title` 通常写本地化 key；`IconId` 指向 Icons 中已注册的图标；`Order` 用于表达按钮显示排序。返回的 `TabSlot` 是页面槽位，不是物品/配方 `GridIndex`。
+`Id` 应保持稳定；`mod` 自动提供 `OwnerModGuid`；`Title` 通常写本地化 key；`IconId` 指向 Icons 中已注册的图标；`Order` 用于表达按钮显示排序。返回的 `TabSlot` 是页面槽位，不是物品/配方 `GridIndex`。
 
 `CoreTabDescriptor` 仍可直接传给 `Tabs.AddTab(...)`，适合批量构造、配置驱动注册或需要先保存 descriptor 对象的高级路径。
 
@@ -51,7 +50,7 @@ itemProto.GridIndex = ProtoRegistration.GetGridIndex(tab: 1, row: 2, index: 3);
 ## 调用后 DSPCore 会怎么处理
 
 - 注册阶段按 `OwnerModGuid` + `Id` 保存 descriptor；同一模组的同一 `Id` 后一次声明会替换前一次并保留已分配的 `TabSlot`，不同模组可以使用同名 `Id` 并各自获得槽位。无效描述（null 或空 `Id`/归属 GUID）会在 registry 入口抛参数异常且不修改已有快照。
-- 新 `OwnerModGuid` + `Id` 会从 DSPCore 自定义页面范围分配新的 `TabSlot`。`TryGetSlot` 的短 `Id` 仅在唯一匹配时成功；出现跨模组重名时请使用 `ownerModGuid:id` 唯一标识查询。
+- 新 `OwnerModGuid` + `Id` 会从 DSPCore 自定义页面范围分配新的 `TabSlot`。`TryGetSlot` 的短 `Id` 仅在唯一匹配时成功；本模组保留返回的槽位，查询其他模组的同名分页时使用 `ownerModGuid:id`。
 - 创建按钮时，DSPCore 会按 `Order`、`Id` 和所属模组 GUID 排序；显示顺序不改变已分配的 `TabSlot` 值。
 - `UIItemPicker`、`UIRecipePicker`、`UIReplicatorWindow`、`UISignalPicker` 和 `UISignalTagPicker` 创建时，DSPCore 会 clone 原版 type button，并为每个声明创建一个额外按钮。
 - 分页注册表带有版本号；已创建的选择器在分页晚注册或替换后会在下一帧刷新按钮、标题和图标，无需重新打开窗口。

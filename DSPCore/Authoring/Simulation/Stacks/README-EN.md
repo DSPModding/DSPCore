@@ -4,7 +4,7 @@ Mods can use `Stacks` to set different capacities for the player inventory, ordi
 
 ## Registration and Refresh
 
-Call `mod.StackModifier(...)` in the plugin's `Awake` or during a proto data phase. Use `Stacks.Register(...)` when you have a mod GUID directly. A declaration replaces the previous one with the same owner GUID and ID. Select one container with `StackScope.PlayerInventory`, `StorageBox`, or `DeliveryPackage`, or use `All` for all three. Items must match every supplied filter, including `itemId`, `itemType`, and `predicate`.
+Call `mod.StackModifier(...)` in the plugin's `Awake` or during a proto data phase. A declaration replaces the previous one with the same owner GUID and ID. Select one container with `StackScope.PlayerInventory`, `StorageBox`, or `DeliveryPackage`, or use `All` for all three. Items must match every supplied filter, including `itemId`, `itemType`, and `predicate`.
 
 DSPCore refreshes after proto loading and after a save loads. Call `Stacks.Refresh()` on the main thread when a technology or setting changes an `isEnabled` condition. A refresh evaluates the conditions and updates the player inventory, delivery package, and storage on loaded planets. `Stacks.GetCapacity(itemProto, scope)` reports the nominal capacity for the selected item and container. Before a refresh, diagnostic entries are marked as pending; the diagnostic snapshot shows the policy, owning mods, and enabled states from the latest refresh.
 

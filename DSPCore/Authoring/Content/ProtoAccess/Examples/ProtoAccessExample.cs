@@ -16,9 +16,9 @@ namespace ExampleMod;
 // - Use DataFinalFixes only for final cleanup before derived caches are rebuilt.
 public static class ProtoAccessExample
 {
-    public static void Register()
+    public static void Register(ModContext mod)
     {
-        ProtoRegistration.DataUpdates("com.example.my-mod", data =>
+        mod.DataUpdates(data =>
         {
             ItemProto? item = data.FindItem(1001);
             if (item != null)
@@ -33,7 +33,7 @@ public static class ProtoAccessExample
             }
         });
 
-        ProtoRegistration.DataFinalFixes("com.example.my-mod", data =>
+        mod.DataFinalFixes(data =>
         {
             if (!data.Access.CanMutate)
             {
@@ -46,7 +46,7 @@ public static class ProtoAccessExample
                 // that the view can inspect registered and current LDB items together.
                 if (item.ID == 1001)
                 {
-                    item.Description = "Adjusted by com.example.my-mod.";
+                    item.Description = "Adjusted during final fixes.";
                 }
             }
         });

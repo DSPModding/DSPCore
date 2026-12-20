@@ -2,20 +2,24 @@ using DSPCore;
 
 internal static class OrbitalFactoryExample
 {
-    private const string Owner = "example.orbit";
-    private const string Key = Owner + ":orbit.0";
+    private static string sourceKey = string.Empty;
     private static long stored;
 
-    internal static void Register() => VirtualStats.Register(new VirtualStatSourceDescriptor(Key, Owner, 0, "orbit.name")
+    internal static void Register(ModContext mod)
     {
-        ItemIds = new[] { 1101 },
-        GetStorageCount = item => item == 1101 ? stored : 0,
-        GetReferenceSpeed = item => item == 1101 ? 60 : 0
-    });
+        var source = mod.CreateVirtualStatSource("orbit.0", 0, "orbit.name") with
+        {
+            ItemIds = new[] { 1101 },
+            GetStorageCount = item => item == 1101 ? stored : 0,
+            GetReferenceSpeed = item => item == 1101 ? 60 : 0
+        };
+        mod.RegisterVirtualStatSource(source);
+        sourceKey = source.SourceKey;
+    }
 
     internal static void Produced(int count)
     {
-        if (!VirtualStats.TryGetFactoryStat(Key, out var stat)) return;
+        if (!VirtualStats.TryGetFactoryStat(sourceKey, out var stat)) return;
         stored += count;
         stat.productRegister[1101] += count;
     }

@@ -4,7 +4,7 @@ Shows how to register a prioritized speed modifier and an energy multiplier modi
 
 ## Key points
 
-- Keep the handle returned by `Logistics.RegisterShipModifier` and dispose it on unload.
+- Keep the handle returned by `mod.RegisterLogisticsShipModifier` and dispose it on unload.
 - Scale `SailSpeed` and `WarpSpeed` to preserve changes from earlier callbacks. Each ship starts with the current tick’s vanilla speeds.
 - `clampBoundaryOvershoot: true` limits per-tick displacement at high speed so ships do not cross the destination boundary.
 - Call `Logistics.Refresh()` after changing state used by `isEnabled`.

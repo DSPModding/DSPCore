@@ -12,20 +12,19 @@ Use the extensions on an existing `TechProto` to choose its page, control node v
 ## Capability: Object-Centric Registration
 
 ```csharp
-techProto
-    .SetIconTag("example-tech")
-    .SetPage(TechPage.Technology)
-    .VisibleWhen(history => history.TechUnlocked(1001))
-    .SetPreTechsImplicit(1001)
-    .GrantItems(new[] { 9554 }, new[] { 1 })
-    .SetPropertyOverrideItems(new[] { 6001 }, new[] { 200 })
-    .RegisterTech(
-        ownerModGuid: "com.example.my-mod",
-        phase: CoreDataPhase.DataUpdates,
-        purpose: "Unlock example machine");
+mod.DataUpdates(data =>
+{
+    techProto.PreTechs = new[] { 1001 };
+    data.RegisterTech(techProto
+        .SetIconTag("example-tech")
+        .SetPage(TechPage.Technology)
+        .VisibleWhen(history => history.TechUnlocked(1001))
+        .GrantItems(new[] { 9554 }, new[] { 1 })
+        .SetPropertyOverrideItems(new[] { 6001 }, new[] { 200 }));
+});
 ```
 
-`SetHidden(...)` writes vanilla `TechProto.IsHiddenTech`. `SetPreTechsImplicit(...)` replaces the implicit prerequisite array, while `AddPreTechsImplicit(...)` appends to it. `GrantItems(...)` writes `AddItems` / `AddItemCounts`, and `SetPropertyOverrideItems(...)` writes `PropertyOverrideItems` / `PropertyItemCounts`. `RegisterTech(...)` only registers the current tech with DSPCore's ProtoPipeline; fields that are not covered by helpers can still be set directly by the author.
+`SetHidden(...)` writes vanilla `TechProto.IsHiddenTech`. `SetPreTechsImplicit(...)` replaces the implicit prerequisite array, while `AddPreTechsImplicit(...)` appends to it. `GrantItems(...)` writes `AddItems` / `AddItemCounts`, and `SetPropertyOverrideItems(...)` writes `PropertyOverrideItems` / `PropertyItemCounts`. `data.RegisterTech(...)` only registers the current tech with DSPCore's ProtoPipeline; fields that are not covered by helpers can still be set directly by the author.
 
 ## Tech tree pages and connections
 
@@ -38,6 +37,8 @@ Edit `PreTechs` on existing techs in `DataUpdates` or `DataFinalFixes`. Once the
 ## Dynamic visibility
 
 `VisibleWhen(history => history.TechUnlocked(1001))` reads the current save when the tree checks visibility. Returning `true` opens the node and `false` closes it. This replaces vanilla visibility checks. The game still manages research eligibility, publication status and unlock progress. The last predicate wins. If it throws, DSPCore reports the error and restores vanilla checks for that node.
+
+The same predicate controls the explicit arrows from prerequisites to this node, including their layout and the shared line when all branches are hidden. A visible sibling keeps the shared line. Implicit prerequisites have no arrow. Visibility leaves the research requirements intact. The predicate may run more than once per frame, so keep it free of side effects.
 
 The active page checks visibility every frame. Keep the callback cheap and avoid allocations. DSPCore skips the visibility patch when no mod registers a predicate.
 
@@ -55,14 +56,6 @@ The active page checks visibility every frame. Keep the callback cheap and avoid
 `Techs.OnUnlockEffect(effectKey, ownerModGuid, callback)` registers a post-`GameHistoryData.UnlockTechFunction` callback for a custom effect key of at least 100, receiving the game history, the `UnlockValues` number, and the tech level. `Techs.SetUnlockEffectText(effectKey, ownerModGuid, text)` registers the tech panel text for the same key: after `TechProto.UnlockFunctionText` runs, vanilla text stays in front and custom lines append in `UnlockFunctions` order, or become the whole result when vanilla text is empty.
 
 When another mod already owns the effect key, the first registration stays and the later call returns `false` with a `tech.unlockEffect.conflict` diagnostic; the same mod re-registering replaces its own callback or text. A throwing callback or text provider is reported and that unlock step or line is skipped. Neither patch installs until a mod registers something, and callbacks and providers run only from those entry points rather than on a per-frame path.
-
-## Capability: Low-Level Registration
-
-```csharp
-Techs.Register(techProto, "com.example.my-mod", CoreDataPhase.DataUpdates, "Unlock example machine");
-```
-
-When a data phase callback declares several protos together, `ProtoPhaseContext.RegisterTech(...)` also remains available.
 
 ## Boundaries
 

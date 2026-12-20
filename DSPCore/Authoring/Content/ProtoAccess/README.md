@@ -12,7 +12,7 @@ ProtoAccess 承接“在第二层/第三层获取和修改他人注册数据”�
 ## 功能：在 DataUpdates / DataFinalFixes 中调整数据
 
 ```csharp
-ProtoRegistration.DataUpdates("com.example.my-mod", data =>
+mod.DataUpdates(data =>
 {
     ItemProto item = data.FindItem(1001);
     if (item != null)

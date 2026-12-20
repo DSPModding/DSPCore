@@ -19,20 +19,19 @@ try
 }
 catch (Exception ex)
 {
-    Errors.ReportException("com.example.my-mod", ex);
+    mod.ReportException(ex);
 }
 ```
 
 如果错误发生时已经有明确的星球工厂或实体 ID，可以在上报异常时直接带上上下文：
 
 ```csharp
-Errors.ReportException(
-    "com.example.my-mod",
+mod.ReportException(
     ex,
     ErrorDiagnosticContext.ForEntity(factory, entityId, "copy parameter failed"));
 ```
 
-也可以直接构造 `ErrorReport` 并调用 `Errors.Report(report)`，或使用 `Errors.Report(ownerModGuid, errorType, message, stackTrace, context)` 参数短入口。
+也可以直接构造 `ErrorReport` 并调用 `Errors.Report(report)`，或使用 `mod.ReportError(errorType, message, stackTrace, context)` 参数短入口。
 
 ## 功能：生成或复制诊断文本
 

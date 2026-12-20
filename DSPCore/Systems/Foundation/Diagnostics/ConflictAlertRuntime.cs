@@ -50,7 +50,10 @@ internal static class ConflictAlertRuntime
         {
             string domain = pair.DomainId;
             if (zh && domain.Equals(ExclusiveDomains.VanillaOverhaul, StringComparison.OrdinalIgnoreCase)) domain = "原版整体重制";
-            if (zh && domain.StartsWith("resource:vein:", StringComparison.Ordinal)) domain = "原版矿脉 #" + domain.Substring(14);
+            const string veinPrefix = "resource:vein:";
+            if (domain.StartsWith(veinPrefix, StringComparison.OrdinalIgnoreCase) &&
+                int.TryParse(domain.Substring(veinPrefix.Length), out int id) && id is > 0 and < VeinRegistry.VanillaVeinTypeCount)
+                domain = (zh ? "原版矿脉 " : "Vanilla vein ") + VeinRuntime.GetVanillaVeinName(id) + $" (#{id})";
             details.Append("\n\n").Append(domain).Append("\n• ").Append(pair.First.Describe()).Append("\n• ").Append(pair.Second.Describe());
         }
         foreach (var change in registry.GetVanillaMutationConflicts())

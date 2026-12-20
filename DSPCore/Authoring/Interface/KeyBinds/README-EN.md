@@ -2,7 +2,7 @@
 
 Register translations before passing the key as `displayName`. The control page uses all registered languages. Plain text remains the fallback for Chinese and English.
 
-The KeyBinds block lets a mod declare a default key binding, trigger timing, and callback. DSPCore polls the binding at runtime and invokes your logic. Ordinary bindings use `KeyBinds.Register(id, ownerModGuid, displayName, defaultKey, callback, ...)`; use `KeyBindDescriptor` when code needs to pass full descriptor objects around.
+The KeyBinds block lets a mod declare a default key binding, trigger timing, and callback. DSPCore polls the binding at runtime and invokes your logic. Ordinary bindings use `mod.KeyBind(id, displayName, defaultKey, callback, ...)`; use `KeyBindDescriptor` when code needs to pass full descriptor objects around.
 
 ## What This Block Gives You
 
@@ -18,15 +18,13 @@ The KeyBinds block lets a mod declare a default key binding, trigger timing, and
 ## Capability: Register Key Bindings
 
 ```csharp
-KeyBinds.Register(
+mod.KeyBind(
     id: "example-toggle",
-    ownerModGuid: "com.example.my-mod",
     displayName: "ExampleToggle",
     defaultKey: "Ctrl+K",
     callback: TogglePanel,
     action: CoreKeyAction.Press,
-    conflictGroup: 100,
-    displayPageId: "com.example.settings");
+    conflictGroup: 100);
 ```
 
 `DefaultKey` uses Unity `KeyCode` names and may include simple `Ctrl`, `Alt`, or `Shift` modifiers. `Action` can be `Press`, `Hold`, or `Release`. `ConflictGroup` is written to the vanilla `BuiltinKey.conflictGroup`, so conflict checking belongs to the vanilla key-binding page. `displayPageId` remains as an old source-compatibility parameter and no longer controls player UI placement. Use `KeyBinds.Register(new KeyBindDescriptor(...))` when code needs to construct or cache the full declaration first.

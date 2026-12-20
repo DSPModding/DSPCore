@@ -10,6 +10,13 @@ namespace DSPCore;
 /// </summary>
 public static partial class ModResources
 {
+    /// <summary>从模组资源根创建子资源包，默认沿用绑定程序集。Creates a pack relative to the mod root using the bound assembly by default.</summary>
+    public static ModResourcePack ResourcePack(this ModContext mod, string rootPath, Assembly? assembly = null)
+    {
+        if (mod == null) throw new System.ArgumentNullException(nameof(mod));
+        return Pack(mod.Guid, mod.Resources.ResolvePath(rootPath), assembly ?? mod.Assembly);
+    }
+
     /// <summary>
     /// 创建一个复用模组 GUID、资源根和程序集的资源包短入口。
     /// Creates a resource-pack short entry that reuses the mod GUID, root path, and assembly.

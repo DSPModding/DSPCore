@@ -1,22 +1,20 @@
+using BepInEx.Configuration;
 using DSPCore;
 
 internal static class OptionRegistrationExample
 {
-    public static void Register()
+    // 对已有配置保留原生类型。Keep the original types for existing entries.
+    public static void BindExisting<TMode>(ModContext mod, ConfigEntry<int> rows, ConfigEntry<TMode> mode)
+        where TMode : struct, System.Enum
     {
-        // Page registers a DSPCore page inside the vanilla option window and returns a context. The page id must stay
-        // stable because each option stores it as its grouping key.
-        OptionSection settings = Options.Page(
-            pageId: "com.example.settings",
-            ownerModGuid: "com.example.my-mod",
-            title: "Example Settings")
-            .Section("Example");
+        var settings = mod.OptionsSection("Display").ForSettingsPage();
+        settings.BindExisting(rows, new OptionUi { Tooltip = "Display.Rows.Help" });
+        settings.BindExisting(mode);
+    }
 
-        // RegisterVersion lets save or multiplayer compatibility checks compare settings
-        // schemas without reading every individual option.
-        Options.RegisterVersion(
-            ownerModGuid: "com.example.my-mod",
-            version: "1");
+    public static void Register(ModContext mod)
+    {
+        var settings = mod.OptionsSection("Example").ForSettingsPage();
 
         // Short entries register the descriptor and return the current BepInEx config value.
         // Use them for ordinary bool, int, float, and string settings.
@@ -31,17 +29,18 @@ internal static class OptionRegistrationExample
                 CanReset = true
             });
 
-        int rowCount = settings.Int(
+        OptionEntry<int> rowCount = settings.BindInt(
             key: "Rows",
             defaultValue: 2,
-            description: "Example row count.");
+            description: "Example row count.",
+            ui: new OptionUi { Tooltip = "Display.Rows.Help" });
 
         float uiScale = settings.Float(
             key: "UiScale",
             defaultValue: 1.0f,
             description: "Example UI scale.");
 
-        ExampleDisplayMode displayMode = settings.Enum(
+        OptionEntry<ExampleDisplayMode> displayMode = settings.BindEnum(
             key: "DisplayMode",
             defaultValue: ExampleDisplayMode.Normal,
             description: "Example display mode.");
@@ -70,7 +69,7 @@ internal static class OptionRegistrationExample
         string mode = settings.String(
             key: "Mode",
             defaultValue: "Normal",
-            description: "Example mode used by com.example.my-mod.");
+            description: "Example mode.");
     }
 
     public static void OpenFromButtonOrKey()

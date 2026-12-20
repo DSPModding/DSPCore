@@ -9,6 +9,15 @@ namespace DSPCore;
 /// </summary>
 public static class Interop
 {
+    /// <summary>用本模组的 GUID 限定本地命令名或主题名。Qualifies a local command or topic name with this mod's GUID.</summary>
+    public static string InteropId(this ModContext mod, string localName)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        if (string.IsNullOrWhiteSpace(localName) || localName.IndexOf(':') >= 0)
+            throw new ArgumentException("Expected a local interop name without a GUID prefix.", nameof(localName));
+        return mod.Guid + ":" + localName.Trim();
+    }
+
     /// <summary>
     /// 发布一个可供其他模组查询的服务实例。
     /// Publishes a service instance that other mods can query.

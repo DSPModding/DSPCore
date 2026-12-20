@@ -9,24 +9,24 @@ ProtoRegistration 模块让模组把 `ItemProto`、`RecipeProto`、`TechProto`�
 - DSPCore 会在应用 Proto 后重建物品、模型、配方、信号、图标等关键派生缓存，减少“数据写进去了但 UI/索引没更新”的问题。
 - 新内容可以用 `ProtoStableId` 声明稳定身份。作者给稳定 key 和可选 preferred int；DSPCore 会把它解析为实际运行时 int ID，并持久化映射，避免跨模组 ID 冲突和未来重命名迁移断裂。
 - 旧 LDBTool 的 `PreAddProto` / `PostAddProto` 会桥接到 ProtoRegistration，便于已有代码迁移。
-- `Protos` 仍保留为兼容/短别名；新文档和示例主推 `ProtoRegistration`。
+- `Protos` 仍保留为兼容/短别名；示例中的 `mod` 是 `DspCore.Bind` 返回的 `ModContext`。
 
 ## 功能：注册数据阶段回调
 
 推荐写法是在启动阶段注册三个数据阶段回调。DSPCore 到对应阶段时会传入 `ProtoPhaseContext`，你在回调里注册物品、配方、科技或最终修正。
 
 ```csharp
-ProtoRegistration.Data("com.example.my-mod", data =>
+mod.Data(data =>
 {
     data.RegisterItem(itemProto, "Declare base item");
 });
 
-ProtoRegistration.DataUpdates("com.example.my-mod", data =>
+mod.DataUpdates(data =>
 {
     data.RegisterRecipe(recipeProto, "Attach recipe after item declarations");
 });
 
-ProtoRegistration.DataFinalFixes("com.example.my-mod", data =>
+mod.DataFinalFixes(data =>
 {
     data.RegisterTutorial(tutorialProto, "Final tutorial chain fix");
 });
@@ -41,16 +41,16 @@ ProtoRegistration.DataFinalFixes("com.example.my-mod", data =>
 直接类型化入口仍然保留，适合兼容旧代码或简单声明。新代码需要表达阶段逻辑时优先使用上面的回调写法。
 
 ```csharp
-ProtoRegistration.RegisterItem(itemProto, "com.example.my-mod");
-ProtoRegistration.RegisterRecipe(recipeProto, "com.example.my-mod", CoreDataPhase.DataUpdates);
-ProtoRegistration.RegisterTech(techProto, "com.example.my-mod");
-ProtoRegistration.RegisterTutorial(tutorialProto, "com.example.my-mod");
+mod.RegisterItem(itemProto);
+mod.RegisterRecipe(recipeProto, CoreDataPhase.DataUpdates);
+mod.Data(data => data.RegisterTech(techProto));
+mod.RegisterTutorial(tutorialProto);
 ```
 
 需要指定类型或记录用途时，可以使用通用直接入口：
 
 ```csharp
-ProtoRegistration.Register(typeof(ItemProto), itemProto, "com.example.my-mod", CoreDataPhase.Data, ProtoKind.Item, "new building item");
+mod.RegisterProto(typeof(ItemProto), itemProto, CoreDataPhase.Data, ProtoKind.Item, "new building item");
 ```
 
 ## 功能：使用稳定 Proto 身份
@@ -67,7 +67,7 @@ ProtoRegistration.Register(typeof(ItemProto), itemProto, "com.example.my-mod", C
 建筑规则按物品的主键或已声明的旧别名找回存档编号。`savedModelIndex` 是旧模型段的起点，变体按当前模型段的长度逐个对应。即使模型编号没变，匹配的建筑规则也优先于全局模型转换。多个已启用的规则对同一组合给出相同目标时只生效一次，目标冲突或旧模型段超出 1 到 2047 时阻止读档。
 
 ```csharp
-ProtoRegistration.Data("com.example.my-mod", data =>
+mod.Data(data =>
 {
     data.RegisterItem(
             itemProto,
@@ -86,9 +86,8 @@ ProtoStableId.Of("example-machine-v2", preferredId: 9501, "example-machine");
 直接入口也支持稳定身份：
 
 ```csharp
-ProtoRegistration.RegisterRecipe(
+mod.RegisterRecipe(
     recipeProto,
-    "com.example.my-mod",
     ProtoStableId.Of("example-machine-recipe", preferredId: 9502));
 ```
 
@@ -105,11 +104,10 @@ ProtoRegistration.RegisterRecipe(
 如果物品或配方要放到 DSPCore 自定义页面，先用 Tabs 注册页面并取得 `TabSlot`，再生成 `GridIndex`：
 
 ```csharp
-TabSlot machinesTab = Tabs.AddTab(
+TabSlot machinesTab = mod.AddTab(
     id: "example-machines",
-    ownerModGuid: "com.example.my-mod",
-    title: "ExampleMachines",
-    iconId: "example-machines-icon");
+    titleKey: "ExampleMachines",
+    iconIdOrAssetPath: "example-machines-icon");
 
 itemProto.GridIndex = ProtoRegistration.GetGridIndex(machinesTab, row: 1, index: 5);
 recipeProto.GridIndex = ProtoRegistration.GetGridIndex(machinesTab, row: 1, index: 5);
@@ -125,9 +123,9 @@ itemProto.GridIndex = ProtoRegistration.GetGridIndex(tab: 1, row: 2, index: 3);
 
 ## 功能：选择数据阶段
 
-- `CoreDataPhase.Data` / `ProtoRegistration.Data(...)`：初始数据声明，适合新增 Proto 和基础字段。
-- `CoreDataPhase.DataUpdates` / `ProtoRegistration.DataUpdates(...)`：跨模组数据调整，适合依赖其他模组声明后的修改。
-- `CoreDataPhase.DataFinalFixes` / `ProtoRegistration.DataFinalFixes(...)`：最终修正，适合在派生缓存重建前收口。
+- `CoreDataPhase.Data` / `mod.Data(...)`：初始数据声明，适合新增 Proto 和基础字段。
+- `CoreDataPhase.DataUpdates` / `mod.DataUpdates(...)`：跨模组数据调整，适合依赖其他模组声明后的修改。
+- `CoreDataPhase.DataFinalFixes` / `mod.DataFinalFixes(...)`：最终修正，适合在派生缓存重建前收口。
 
 不要把所有逻辑都塞进 `DataFinalFixes`。只有确实依赖其他声明完成后的收口逻辑才放到最终修正阶段。
 

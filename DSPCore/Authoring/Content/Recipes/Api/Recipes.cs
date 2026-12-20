@@ -59,3 +59,23 @@ public static class Recipes
         DspCore.ProtoRegistration.RegisterRecipe(proto, ownerModGuid, phase, purpose);
     }
 }
+
+/// <summary>使用绑定的模组身份登记配方。Registers recipes for the bound mod.</summary>
+public static class ModRecipeExtensions
+{
+    /// <summary>登记配方并返回原对象。Registers a recipe and returns the original object.</summary>
+    public static RecipeProto RegisterRecipe(this ModContext mod, RecipeProto proto,
+        CoreDataPhase phase = CoreDataPhase.Data, string? purpose = null)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        return Recipes.Register(proto, mod.Guid, phase, purpose);
+    }
+
+    /// <summary>登记带稳定键的配方并返回原对象。Registers a recipe with a stable key and returns the original object.</summary>
+    public static RecipeProto RegisterRecipe(this ModContext mod, RecipeProto proto, ProtoStableId stableId,
+        CoreDataPhase phase = CoreDataPhase.Data, string? purpose = null)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        return Recipes.Register(proto, mod.Guid, stableId, phase, purpose);
+    }
+}

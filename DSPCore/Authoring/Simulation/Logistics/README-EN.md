@@ -12,7 +12,7 @@ Enable predicates run outside the registry lock. Registrations, replacements and
 
 ## Key parameters
 
-- `id`, `ownerModGuid`: the same owner and ID overwrites the old entry, and disposing the handle removes the current entry.
+- `id`: the same owner and ID overwrites the old entry, and disposing the handle removes the current entry.
 - `priority`: higher values run first; equal priorities order by `ownerModGuid` then `id`.
 - `clampBoundaryOvershoot`: when enabled, per-tick displacement is limited to the remaining boundary distance before integration so high speed cannot cross the destination boundary.
 - `isEnabled`: evaluated on register, removal, or `Logistics.Refresh()`; modifiers returning false are excluded from the effective order.

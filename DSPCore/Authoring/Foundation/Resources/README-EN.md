@@ -1,25 +1,26 @@
 # Resources
 
-For one file per language, pass a dictionary of keys and translated text to `LocalizationTable.RegisterLanguage(language, translations, ownerModGuid)`. Both `pack.Text(language, translations)` and `mod.Text(language, translations)` supply the owner GUID automatically. All three skip blank keys, blank translations and unknown language codes and return the number of registered entries.
+Use `mod.Text(language, translations)` or `pack.Text(language, translations)` for one file per language. Both skip blank keys, blank translations and unknown language codes and return the number of registered entries.
 
-For translations grouped by key, use `LocalizationTable.Register(key, translations, ownerModGuid)` for one key or `RegisterAll(table, ownerModGuid)` for the whole table. `RegisterAll` counts keys with at least one valid translation. The mod reads its own files as shown in the [JSON example](Examples/JsonLocalization.md).
+For translations grouped by key, use `mod.Resources.RegisterTranslations(key, translations)` for one key or `mod.Resources.RegisterTranslations(table)` for the whole table. `mod.Resources.RegisterTranslations(table)` counts keys with at least one valid translation. The mod reads its own files as shown in the [JSON example](Examples/JsonLocalization.md).
 
 The Resources block records shared resource declarations and applies localization entries to DSP `Localization` data. It is for resource metadata and multilingual text that other authoring capabilities or systems consume, not for feature-specific runtime behavior.
 
 ## What This Block Gives You
 
 - You can centralize resource ownership, paths, and keywords and consume those resources through one resolve/read surface instead of scattering paths across capabilities.
-- One mod can create `ModResources.Pack(...)` first, then register text, icons, and proto icon bindings without repeating `ownerModGuid` and root paths.
+- `mod.Resources` shares the bound owner, root and assembly across text and icon registrations.
 - When the target proto kind is already clear, use `pack.ItemIcon(...)`, `RecipeIcon(...)`, `TechIcon(...)`, or `SignalIcon(...)`. Mounted virtual paths are checked as supplied before trying the pack path. Vanilla `TutorialProto` has no icon field.
 - Localization entries are applied to DSP key indices and language string arrays, so each mod does not need to reflect into `Localization` itself.
 - After registration, localization entries can be queried immediately through `ModResources.Translate(...)` or `pack.Translate(...)` without waiting for DSP `Localization.LoadLanguage`.
 - Players or translators can maintain `DSPCore/Locales/locale-<language>.tsv` under the BepInEx config directory to override translations from any mod. The override layer affects both live queries and vanilla language arrays.
 - Multilingual text can be maintained separately from UI, Proto, and Tabs declarations, reducing hardcoded strings.
-- Translation tables can ship as two-level JSON embedded in the plugin DLL; `LocalizationTable.LoadEmbedded(...)` and `mod.Localization.LoadEmbedded(...)` provide built-in parsing, language-alias resolution, missing-text fallback, placeholder validation, and statistics without an extra JSON library.
+- Translation tables can ship as two-level JSON embedded in the plugin DLL; `mod.Localization.LoadEmbedded(...)` provides built-in parsing, language-alias resolution, missing-text fallback, placeholder validation, and statistics without an extra JSON library.
 
 ## Capability: Use A Resource-Pack Short Entry
 
 ```csharp
+var mod = DspCore.Bind(this, ModKind.Standard, "assets");
 var pack = mod.Resources;
 
 pack.Root(id: "example-assets", keyword: "assets");
@@ -36,7 +37,6 @@ pack.ItemIcon("example-machine-icon", "icons/example-machine.png", itemId: 9554)
 Mount icons through `ModResourcePack` or `ModContext` in your plugin's `Awake`. Each source has its own prefix and uses the same path format as Unity `Resources.Load`.
 
 ```csharp
-var mod = DspCore.Bind(this, ModKind.Standard, "assets");
 mod.MountResourceAssembly("Example.Icons.dll", "Example.Icons.", "Assets/example/dll/");
 mod.MountAssetBundle("example-icons", "Assets/example/bundle/", "assets/icons/");
 mod.MountIconDirectory("icons", "Assets/example/png/");
@@ -48,7 +48,7 @@ mod.MountIconDirectory("icons", "Assets/example/png/");
 | AssetBundle | `assets/icons/machine.png` becomes `Assets/example/bundle/machine`. Set `assetNamePrefix` to strip a shared folder from the asset names. The bundle must contain `Sprite` or `Texture2D` assets. |
 | Local directory | `icons/sub/machine.png` becomes `Assets/example/png/sub/machine`, preserving subdirectories. |
 
-Relative paths resolve from the pack root, registered resource roots, or the plugin assembly's directory. Ship a resource-only DLL next to the plugin or under its resource root and DSPCore loads it by path. Use `Icons.FromAssemblyFile(...)` for a single resource in a standalone DLL.
+Relative paths resolve from the pack root, registered resource roots, or the plugin assembly's directory. Ship a resource-only DLL next to the plugin or under its resource root and DSPCore loads it by path. Use `mod.Resources.IconFromAssemblyFile(...)` for a single resource in a standalone DLL.
 
 Virtual prefixes use forward slashes and end in `/`. Virtual paths match case-insensitively to mirror Unity `Resources.Load`; prefixes that differ only by case count as the same prefix, and if nested prefixes both supply the same path the more specific mount supplies the icon. A mod can replace its own mount, and replacing destroys the `Sprite` and `Texture2D` objects created by the old mount. Two owners claiming the same prefix get a conflict error. Missing sources, empty matches, and PNG decode failures raise an exception and leave earlier mounts usable.
 
@@ -56,7 +56,7 @@ Mount before proto preloading. Images are cached for the game process. `Resource
 
 ## Capability: Mount Prefabs, Materials, And Other Bundle Assets
 
-`ModResources.MountAssetBundle` and `pack.MountAssetBundle` accept a file path or an already loaded bundle. Virtual paths omit the source folder and file extension. `Resources.Load` resolves sprites, textures, shaders, materials and prefabs by type. Prefix misses allocate nothing. The returned `VirtualIconMount` counts only icons, so a prefab-only mount can report zero.
+`pack.MountAssetBundle` accepts a file path or an already loaded bundle. Virtual paths omit the source folder and file extension. `Resources.Load` resolves sprites, textures, shaders, materials and prefabs by type. Prefix misses allocate nothing. The returned `VirtualIconMount` counts only icons, so a prefab-only mount can report zero.
 
 ```csharp
 pack.MountAssetBundle("models.bundle", "Assets/example/models/", "assets/models/");
@@ -102,13 +102,13 @@ While overriding, DSPCore registers three Harmony patches through the patch plat
 
 ## Capability: Register Resource Descriptors
 
-If you only need one independent resource root, the lower-level short entry remains available:
+Use `mod.ResourcePack("icons")` for a subdirectory of the bound root. It inherits the mod identity and defaults to the bound assembly. Call `Root` to register it for keyword lookup.
 
 ```csharp
-mod.Resources.Root("example-icons", "icons");
+mod.ResourcePack("icons").Root("example-icons", "icons");
 ```
 
-Resource descriptors enter a shared resource index. Consumers can use `DspCore.Resources.ResolvePath(...)`, `TryResolvePath(...)`, `TryOpenRead(...)`, or `TryReadBytes(...)` to resolve and read files by root id, owner + keyword, or the owner's default resource root; Icons reuses this for local PNG and AssetBundle paths. A resource root id can only be replaced by its owning mod; registering the same id from another mod throws `InvalidOperationException` without changing the existing root. `TryGetResource(...)`, `TryResolvePath(...)`, and `TryResolveBundlePath(...)` return `false` for a null or blank id.
+Use `pack.TryResolvePath(keyword, relativePath, out path)` to select a registered root for this mod. `pack.TryResolveExistingFile`, `pack.TryOpenRead` and `pack.TryReadBytes` accept an optional keyword. Dispose the stream after reading. Use `DspCore.Resources.TryResolvePath` to look up an external root by ID. A resource root id can only be replaced by its owning mod; registering the same id from another mod throws `InvalidOperationException` without changing the existing root. `TryGetResource(...)`, `TryResolvePath(...)`, and `TryResolveBundlePath(...)` return `false` for a null or blank id.
 
 ## Capability: Register Independent Localization Entries
 
@@ -124,17 +124,17 @@ Language codes include `zh-CN`, `en-US`, `fr-FR`, `de-DE`, `es-ES`, `ja-JP`, `ko
 ## Capability: Query Registered Text Immediately
 
 ```csharp
-ModResources.Text("ExampleMachines", "zhCN", "示例机器", "com.example.my-mod");
+mod.Text("ExampleMachines", "zhCN", "示例机器");
 
 var zh = ModResources.Translate("ExampleMachines", language: "zhCN");
 var current = ModResources.Translate("ExampleMachines", fallback: "Example Machines");
 ```
 
-`Translate(...)` reads the DSPCore registry directly. When `language` is provided, it checks that language first. On a miss it uses an explicit `fallback` if supplied, otherwise the player's fallback order. Without `language` it uses the current game language LCID. When the current language lacks text or the language LCID is 0 during Awake, it tries the current language first and then walks the player's translation fallback order; the `mod` slot uses the default language declared through `RegisterModDefaultLanguage(...)`, or the language with the most registered translations for the owning mod with ties broken by the default fallback order. For a null or blank key, `Translate` returns `fallback` or an empty string. `TryTranslate` with an explicit language checks only that language, so authors can detect missing translations. Registration, override, default-language and fallback-order changes bump the localization revision so visible text in pagers, the profiler, research results, virtual statistics and window titles refreshes without waiting for a language switch. This query does not depend on whether DSP `Localization.currentStrings` has already been refreshed.
+`Translate(...)` reads the DSPCore registry directly. When `language` is provided, it checks that language first. On a miss it uses an explicit `fallback` if supplied, otherwise the player's fallback order. Without `language` it uses the current game language LCID. When the current language lacks text or the language LCID is 0 during Awake, it tries the current language first and then walks the player's translation fallback order; the `mod` slot uses the default language declared through `mod.Localization.SetDefaultLanguage(...)`, or the language with the most registered translations for the owning mod with ties broken by the default fallback order. For a null or blank key, `Translate` returns `fallback` or an empty string. `TryTranslate` with an explicit language checks only that language, so authors can detect missing translations. Registration, override, default-language and fallback-order changes bump the localization revision so visible text in pagers, the profiler, research results, virtual statistics and window titles refreshes without waiting for a language switch. This query does not depend on whether DSP `Localization.currentStrings` has already been refreshed.
 
 ## Capability: Embedded JSON Translation Tables
 
-When a translation table ships with the plugin DLL, load and register the two-level JSON in one call with `mod.Localization.LoadEmbedded(...)`, `LocalizationTable.LoadEmbedded(...)`, `LoadFile(...)`, or `LoadTable(...)`: outer keys are entry keys and inner keys are language codes mapped to text. The parser is built into DSPCore and needs no extra JSON library.
+When a translation table ships with the plugin DLL, load and register the two-level JSON in one call with `mod.Localization.LoadEmbedded(...)`, `LoadFile(...)`, or `LoadTable(...)`: outer keys are entry keys and inner keys are language codes mapped to text. The parser is built into DSPCore and needs no extra JSON library.
 
 ```json
 {

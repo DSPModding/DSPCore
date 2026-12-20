@@ -54,6 +54,7 @@ internal static class PlanetThemeRuntime
             var keptVeins = new List<int>(rareVeins.Length);
             var keptSettings = new List<float>(rareVeins.Length * 4);
             bool removed = false;
+            ulong seen = 0;
             for (int i = 0; i < rareVeins.Length; i++)
             {
                 int id = rareVeins[i];
@@ -64,6 +65,14 @@ internal static class PlanetThemeRuntime
                         $"Theme {theme.ID} dropped rare vein {id}: no registered or visible vein proto exists.", id.ToString());
                     continue;
                 }
+                // SetRareVein updates the first tuple. Keep that tuple when mods append duplicates.
+                ulong bit = 1UL << id;
+                if ((seen & bit) != 0)
+                {
+                    removed = true;
+                    continue;
+                }
+                seen |= bit;
                 if (id > requiredLength) requiredLength = id;
                 keptVeins.Add(id);
                 int offset = i * 4;

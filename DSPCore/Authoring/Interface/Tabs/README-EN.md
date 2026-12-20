@@ -13,15 +13,14 @@ The Tabs block lets a mod declare custom pages and receive a `TabSlot` that can 
 ## Capability: Declare Custom Pages
 
 ```csharp
-TabSlot machinesTab = Tabs.AddTab(
+TabSlot machinesTab = mod.AddTab(
     id: "example-machines",
-    ownerModGuid: "com.example.my-mod",
-    title: "ExampleMachines",
-    iconId: "example-machines-icon",
+    titleKey: "ExampleMachines",
+    iconIdOrAssetPath: "example-machines-icon",
     order: 100);
 ```
 
-Keep `Id` stable. `OwnerModGuid` identifies ownership. `Title` is normally a localization key. `IconId` points to an icon registered in Icons. `Order` expresses button display ordering. The returned `TabSlot` is a page slot, not an item or recipe `GridIndex`.
+Keep `Id` stable. `mod` supplies `OwnerModGuid`. `Title` is normally a localization key. `IconId` points to an icon registered in Icons. `Order` expresses button display ordering. The returned `TabSlot` is a page slot, not an item or recipe `GridIndex`.
 
 `CoreTabDescriptor` can still be passed directly to `Tabs.AddTab(...)` for batch construction, configuration-driven registration, or advanced flows that need to keep descriptor objects.
 
@@ -51,7 +50,7 @@ itemProto.GridIndex = ProtoRegistration.GetGridIndex(tab: 1, row: 2, index: 3);
 ## What DSPCore Does After The Call
 
 - Registration stores descriptors by `OwnerModGuid` + `Id`; a later declaration from the same mod and `Id` replaces the earlier descriptor while keeping its `TabSlot`, and different mods may reuse the same `Id` with separate slots. Invalid descriptors (null, blank `Id`, or blank owner GUID) throw an argument exception at the registry entry without changing the existing snapshot.
-- A new `OwnerModGuid` + `Id` receives the next DSPCore custom `TabSlot`. A short `TryGetSlot` id succeeds only when unique; when mods share a short id, query it with the `ownerModGuid:id` unique identifier.
+- A new `OwnerModGuid` + `Id` receives the next DSPCore custom `TabSlot`. A short `TryGetSlot` id succeeds only when unique; keep the returned slot for your own tab and use `ownerModGuid:id` for another mod’s matching tab.
 - When creating buttons, DSPCore orders tabs by `Order`, `Id`, and owner mod GUID; display order does not change the assigned `TabSlot` value.
 - When `UIItemPicker`, `UIRecipePicker`, `UIReplicatorWindow`, `UISignalPicker`, or `UISignalTagPicker` is created, DSPCore clones the vanilla type button and creates one extra button for each declaration.
 - The tab registry exposes a version; already created pickers refresh their buttons, titles, and icons on the next frame after a late tab registration or replacement, without reopening the window.

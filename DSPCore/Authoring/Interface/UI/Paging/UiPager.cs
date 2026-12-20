@@ -56,6 +56,7 @@ public sealed class UiPager
     private int renderedNextLanguageId = int.MinValue;
     private int renderedPreviousRevision = -1;
     private int renderedNextRevision = -1;
+    private string? pageFormat;
     private int renderedPage = -1;
     private int renderedPageCount = -1;
     private bool renderedCanPrevious = true;
@@ -114,6 +115,37 @@ public sealed class UiPager
             if (string.Equals(nextLabel, next, StringComparison.Ordinal)) return;
             nextLabel = next;
             Refresh();
+        }
+    }
+
+    /// <summary>页码格式或本地化键，{0} 为当前页，{1} 为总页数。Page format or translation key with current page {0} and total pages {1}.</summary>
+    public string? PageFormat
+    {
+        get => pageFormat;
+        set
+        {
+            if (pageFormat == value) return;
+            pageFormat = value;
+            renderedPage = -1;
+            Refresh();
+        }
+    }
+
+    /// <summary>当前显示的页码文本。Gets the displayed page label.</summary>
+    public string PageLabel => label.text;
+
+    private string FormatPage()
+    {
+        if (string.IsNullOrWhiteSpace(pageFormat)) return State.ToString();
+        var format = ModResources.Translate(pageFormat!, fallback: pageFormat!);
+        if (string.IsNullOrWhiteSpace(format)) return State.ToString();
+        try
+        {
+            return string.Format(format, State.IsEmpty ? 0 : State.PageIndex + 1, State.PageCount);
+        }
+        catch (FormatException)
+        {
+            return State.ToString();
         }
     }
 
@@ -207,14 +239,15 @@ public sealed class UiPager
     /// </summary>
     public void Refresh()
     {
-        if (renderedPage != State.PageIndex || renderedPageCount != State.PageCount)
+        var language = ResourceRegistry.ResolveCurrentLanguageId();
+        var revision = DspCore.Resources.LocalizationRevision;
+        if (renderedPage != State.PageIndex || renderedPageCount != State.PageCount ||
+            renderedPreviousLanguageId != language || renderedPreviousRevision != revision)
         {
             renderedPage = State.PageIndex;
             renderedPageCount = State.PageCount;
-            UiPagingWidgets.SetText(label, State.ToString());
+            UiPagingWidgets.SetText(label, FormatPage());
         }
-        var language = ResourceRegistry.ResolveCurrentLanguageId();
-        var revision = DspCore.Resources.LocalizationRevision;
         if (renderedPreviousLanguageId != language || renderedPreviousRevision != revision ||
             !string.Equals(renderedPreviousLabel, previousLabel, StringComparison.Ordinal))
         {

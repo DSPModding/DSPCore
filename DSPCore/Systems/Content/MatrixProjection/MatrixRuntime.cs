@@ -38,6 +38,30 @@ internal static class MatrixRuntime
 
     internal static int Count => count;
 
+    private static readonly Dictionary<ItemProto, float> ResearchSpeeds = new();
+    internal static float[]? ItemResearchSpeeds { get; private set; }
+
+    internal static void DeclareResearchSpeed(ItemProto item, float multiplier)
+    {
+        if (!(multiplier > 0) || float.IsInfinity(multiplier)) throw new ArgumentOutOfRangeException(nameof(multiplier));
+        if (ResearchSpeeds.TryGetValue(item, out float previous) && previous != multiplier)
+            throw new InvalidOperationException($"Research speed already declared for item {item.ID}.");
+        ResearchSpeeds[item] = multiplier;
+    }
+
+    // Only the registered object can claim the final ID, even if another mod reused its preferred ID.
+    private static void RebuildResearchSpeeds()
+    {
+        if (ResearchSpeeds.Count == 0) return;
+        var rates = new float[StableProtoIdRuntime.MaxVanillaProtoId + 1];
+        foreach (var entry in ResearchSpeeds)
+        {
+            int id = entry.Key.ID;
+            if (id > 0 && id < rates.Length && LDB.items?.Select(id) == entry.Key) rates[id] = entry.Value;
+        }
+        ItemResearchSpeeds = rates;
+    }
+
     /// <summary>
     /// 确保运行时静态表与注册表一致；注册表版本未变化时只做一次整数比较。
     /// Ensures runtime static tables match the registry; performs a single integer compare when the registry version is unchanged.
@@ -399,6 +423,7 @@ internal static class MatrixRuntime
     /// </summary>
     internal static void RefreshDerivedCaches()
     {
+        RebuildResearchSpeeds();
         EnsureInitialized();
         ReconcileLabTechs();
         RefreshAllPropertyOverrides();
@@ -406,6 +431,8 @@ internal static class MatrixRuntime
 
     internal static void ResetForTests()
     {
+        ResearchSpeeds.Clear();
+        ItemResearchSpeeds = null;
         lock (TrackedTechSync)
         {
             for (int i = 0; i < TrackedLabTechs.Count; i++)

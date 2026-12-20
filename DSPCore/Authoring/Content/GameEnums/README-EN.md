@@ -9,16 +9,15 @@ GameEnums owns the author-facing capability of extending vanilla game enum-like 
 - A set of custom items can declare one type id, display name, and item ids.
 - DSPCore marks target recipes as `customEnumValue` (default `20`) after proto cache rebuilds.
 - DSPCore Preloader injects `ERecipeType.Custom = 20` and `EItemType.Custom = 100` when they are missing. Runtime code should use `GameEnums.CustomRecipeTypeValue` / `CustomItemTypeValue` instead of compiling directly against injected enum members.
-- Items can be declared in batches through `GameEnums.RegisterItemType(...)`, or marked one by one through `ItemProto.SetCustomItemType()`.
+- Items can be declared in batches through `mod.RegisterItemType(...)`, or marked one by one through `ItemProto.SetCustomItemType()`.
 - When an assembler opens or refreshes the recipe picker, DSPCore hides custom recipes that the current machine cannot use.
 - The `SetRecipe` stage still keeps a final guard, reducing bad assignments if external patches or non-standard UI bypass picker filtering.
 
 ## Current Capability: Declare Custom Recipe Types
 
 ```csharp
-GameEnums.RegisterRecipeType(
+mod.RegisterRecipeType(
     id: "example-smelting",
-    ownerModGuid: "com.example.my-mod",
     displayName: "ExampleSmelting",
     recipeIds: new[] { 9501, 9502 },
     assemblerItemIds: new[] { 2303 });
@@ -26,16 +25,15 @@ GameEnums.RegisterRecipeType(
 
 `RecipeIds` selects existing recipes. The default value 20 retains the existing union of allowed assembler IDs. With an empty list and a distinct value the machine type must match. A registered matcher can also admit a machine.
 
-Recipe type `Id` and `ownerModGuid` are required and cannot be blank. One `Id` can only be declared by one mod; another mod reusing the same `Id` throws `InvalidOperationException` and keeps the original declaration. Distinct non-reserved `customEnumValue` values (9 through 14, 16 through 255) cannot be shared by other records, while the reserved default value 20 may be shared across mods.
+Recipe type `Id` is required and cannot be blank. One `Id` can only be declared by one mod; another mod reusing the same `Id` throws `InvalidOperationException` and keeps the original declaration. Distinct non-reserved `customEnumValue` values (9 through 14, 16 through 255) cannot be shared by other records, while the reserved default value 20 may be shared across mods.
 
-Existing `RecipeTypes.Register(...)` remains as the old short entry, supports the same parameter overload, and forwards to `GameEnums.RegisterRecipeType(...)`. New documentation and examples still prefer `GameEnums.RegisterRecipeType(...)` so the GameEnums capability does not stay narrowed to the RecipeTypes concept.
+`RecipeTypes.Register(...)` and `GameEnums.RegisterRecipeType(...)` remain available for compatibility. Use the `ModContext` returned by `DspCore.Bind(this, ModKind.Standard)` for new registrations.
 
 ## Current Capability: Mark Custom Item Type
 
 ```csharp
-GameEnums.RegisterItemType(
+mod.RegisterItemType(
     id: "example-items",
-    ownerModGuid: "com.example.my-mod",
     displayName: "Example Items",
     itemIds: new[] { 9501, 9502 });
 ```
@@ -45,9 +43,8 @@ GameEnums.RegisterItemType(
 When a record needs to stay distinct from other item types, give it its own `EItemType` value. Vanilla occupies 0 through 11, so 12 through 255 are free slots; the example below uses 12 and 14:
 
 ```csharp
-GameEnums.RegisterItemType(
+mod.RegisterItemType(
     id: "example-star-ring-items",
-    ownerModGuid: "com.example.my-mod",
     displayName: "Star Ring Items",
     itemIds: new[] { 9601 },
     customEnumValue: 12);
@@ -55,7 +52,7 @@ GameEnums.RegisterItemType(
 
 Records without a distinct value keep using the reserved value `100`, staying compatible with other mods' default declarations.
 
-Item type `Id` and `ownerModGuid` are likewise required and cannot be blank. Another mod cannot reuse the same `Id`, and another record cannot occupy a distinct non-reserved `customEnumValue` (12 through 255). Records that omit the value or explicitly use the reserved value 100 may coexist across mods, and lookup by value returns the last registered record.
+Item type `Id` is likewise required and cannot be blank. Another mod cannot reuse the same `Id`, and another record cannot occupy a distinct non-reserved `customEnumValue` (12 through 255). Records that omit the value or explicitly use the reserved value 100 may coexist across mods, and lookup by value returns the last registered record.
 
 When you already have an `ItemProto`, you can also mark it directly:
 
@@ -97,7 +94,7 @@ The direct marker only sets `ItemProto.Type`; it does not register an item id ->
 Choose a free byte value in 9–14 or 16–255; distinct non-reserved values are exclusive among registered records, so conflicting registrations are rejected. Coordinate values across mods. This assigns a numeric value to existing recipes without adding a named CLR member. Type 12 below accepts its own type plus Assemble, 9 and 10.
 
 ```csharp
-GameEnums.RegisterRecipeType("mod.casting", "mod", "Casting", new[] { 9554 }, customEnumValue: 9);
+mod.RegisterRecipeType("casting", "Casting", new[] { 9554 }, customEnumValue: 9);
 var registration = GameEnums.RegisterRecipeTypeMatcher((ERecipeType)12,
     type => type == ERecipeType.Assemble || (int)type == 9 || (int)type == 10);
 ```
@@ -111,4 +108,4 @@ The picker, production calculations, and vanilla blueprint copy/paste/prebuild p
 
 ## Ammo type ownership
 
-`GameEnums.RegisterAmmoType` snapshots the item IDs. A repeated ID from the same owner replaces its declaration. Conflicting owners, overlapping items or duplicate independent enum values throw before registration. The shared value 100 supports distinct item sets. Query `GameEnums.TryGetAmmoTypeForItem` after cache rebuild.
+`mod.RegisterAmmoType` snapshots the item IDs. A repeated ID from the same owner replaces its declaration. Conflicting owners, overlapping items or duplicate independent enum values throw before registration. The shared value 100 supports distinct item sets. Query `GameEnums.TryGetAmmoTypeForItem` after cache rebuild.

@@ -836,6 +836,8 @@ public static partial class DspCore
 
     public static TabRegistry Tabs { get; } = new();
 
+    public static PickerRegistry Pickers { get; } = new();
+    public static AchievementPolicyRegistry Achievements { get; } = new();
     public static DiagnosticRegistry Diagnostics { get; } = new();
     public static StackRegistry Stacks { get; } = new();
     public static ProliferatorRegistry Proliferators { get; } = new();
@@ -871,6 +873,8 @@ public static partial class DspCore
         Reset(Saves, new SaveRegistry());
         Reset(GlobalSaves, new SaveRegistry());
         Reset(Tabs, new TabRegistry());
+        Pickers.ConsumeAll();
+        Reset(Achievements, new AchievementPolicyRegistry());
         Reset(Diagnostics, new DiagnosticRegistry());
         Reset(Multiplayer, new MultiplayerRegistry());
         Reset(Stacks, new StackRegistry());
@@ -1048,6 +1052,8 @@ public sealed class UISignalTagPicker { }
 public sealed class GD_GroupUpgrade { }
 public sealed class UITechNode
 {
+    public UnityEngine.RectTransform connGroup = new();
+    public void UpdateConnDynamic() { }
     public TechProto techProto = new();
     public bool active;
     public void UpdateInfoDynamic(bool forceReset) { }
@@ -1204,29 +1210,34 @@ public sealed class ErrorReporter
 
     public IReadOnlyList<Exception> Reports => reports;
     public int DiagnosticBuildCount { get; private set; }
-    public IReadOnlyList<ErrorReport> GetReports() => reports.ConvertAll(e => new ErrorReport("test", e.GetType().Name, e.Message, ""));
+    private readonly List<ErrorReport> details = new();
+    public IReadOnlyList<ErrorReport> GetReports() => details.ToArray();
 
     public void Report(ErrorReport report)
     {
+        details.Add(report);
         reports.Add(new InvalidOperationException(report.ErrorType + ": " + report.Message));
     }
 
-    public void Report(string ownerModGuid, string errorType, string message, string stackTrace, ErrorDiagnosticContext? context = null)
+    public ErrorReport Report(string ownerModGuid, string errorType, string message, string stackTrace, ErrorDiagnosticContext? context = null)
     {
-        reports.Add(new InvalidOperationException(errorType + ": " + message));
+        var report = new ErrorReport(ownerModGuid, errorType, message, stackTrace, context);
+        Report(report);
+        return report;
     }
 
-    public void ReportException(string ownerModGuid, Exception exception)
-    {
-        reports.Add(exception);
-    }
-
-    public void ReportException(string ownerModGuid, Exception exception, ErrorDiagnosticContext? context)
+    public ErrorReport ReportException(string ownerModGuid, Exception exception, ErrorDiagnosticContext? context = null)
     {
         reports.Add(exception);
+        var report = new ErrorReport(ownerModGuid, exception.GetType().Name, exception.Message, exception.StackTrace ?? "", context);
+        details.Add(report);
+        return report;
     }
 
-    public string BuildDiagnosticText(string? focalText = null, ErrorDiagnosticContext? context = null, int maxReports = 20, int maxPatchedMethods = 80)
+    public string BuildDiagnosticText(string? focalText = null, int maxReports = 20, int maxPatchedMethods = 80) =>
+        BuildDiagnosticText(focalText, null, maxReports, maxPatchedMethods);
+
+    public string BuildDiagnosticText(string? focalText, ErrorDiagnosticContext? context, int maxReports = 20, int maxPatchedMethods = 80)
     {
         DiagnosticBuildCount++;
         return "DIAG:" + (focalText ?? string.Empty) + "#" + DiagnosticBuildCount;
@@ -1235,6 +1246,7 @@ public sealed class ErrorReporter
     public void Clear()
     {
         reports.Clear();
+        details.Clear();
         DiagnosticBuildCount = 0;
     }
 }
@@ -1263,21 +1275,9 @@ internal static partial class OptionRuntime
     {
     }
 }
-public static class ProtoRegistration
-{
-    public static void Data(string ownerModGuid, Action<ProtoPhaseContext> configure, IEnumerable<string>? after = null, IEnumerable<string>? before = null, int priority = 0, string? purpose = null) { }
-    public static void DataUpdates(string ownerModGuid, Action<ProtoPhaseContext> configure, IEnumerable<string>? after = null, IEnumerable<string>? before = null, int priority = 0, string? purpose = null) { }
-    public static void DataFinalFixes(string ownerModGuid, Action<ProtoPhaseContext> configure, IEnumerable<string>? after = null, IEnumerable<string>? before = null, int priority = 0, string? purpose = null) { }
-    public static void DataPostLoad(string ownerModGuid, Action<ProtoPhaseContext> configure, IEnumerable<string>? after = null, IEnumerable<string>? before = null, int priority = 0, string? purpose = null) { }
-}
 
 public static class Patches
 {
     public static void Register(string id, string ownerModGuid, Action apply, string description = "", Func<bool>? isEnabled = null, Func<string?>? getDisabledReason = null, string? requiredPluginGuid = null, string? minimumPluginVersion = null) { }
     public static void RegisterForPlugin(string id, string ownerModGuid, string requiredPluginGuid, Action apply, string description = "", string? minimumPluginVersion = null, Func<bool>? isEnabled = null, Func<string?>? getDisabledReason = null) { }
-}
-
-public static class Achievements
-{
-    public static void BlockCompetitiveUpload(string modGuid, bool blockUpload = true) { }
 }

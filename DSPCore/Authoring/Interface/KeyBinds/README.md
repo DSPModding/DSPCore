@@ -2,7 +2,7 @@
 
 先登记多语词条，再将词条键传给 `displayName`。按键页会复用该键的所有语言。找不到词条时，中文和英文均显示传入的文字。
 
-KeyBinds 模块让模组声明默认快捷键、触发时机和回调，由 DSPCore 在运行时轮询并调用你的逻辑。普通快捷键用 `KeyBinds.Register(id, ownerModGuid, displayName, defaultKey, callback, ...)`；需要传递完整描述对象时再使用 `KeyBindDescriptor`。
+KeyBinds 模块让模组声明默认快捷键、触发时机和回调，由 DSPCore 在运行时轮询并调用你的逻辑。普通快捷键用 `mod.KeyBind(id, displayName, defaultKey, callback, ...)`；需要传递完整描述对象时再使用 `KeyBindDescriptor`。
 
 ## 这个模块带来什么便利
 
@@ -18,15 +18,13 @@ KeyBinds 模块让模组声明默认快捷键、触发时机和回调，由 DSPC
 ## 功能：注册按键绑定
 
 ```csharp
-KeyBinds.Register(
+mod.KeyBind(
     id: "example-toggle",
-    ownerModGuid: "com.example.my-mod",
     displayName: "ExampleToggle",
     defaultKey: "Ctrl+K",
     callback: TogglePanel,
     action: CoreKeyAction.Press,
-    conflictGroup: 100,
-    displayPageId: "com.example.settings");
+    conflictGroup: 100);
 ```
 
 `DefaultKey` 使用 Unity `KeyCode` 名称，可带简单 `Ctrl`、`Alt`、`Shift` 修饰。`Action` 可以是 `Press`、`Hold` 或 `Release`。`ConflictGroup` 会写入原版 `BuiltinKey.conflictGroup`，冲突判断交给原版按键页。`displayPageId` 只作为旧 API 兼容参数保留，不再控制显示位置。需要先构造或缓存完整声明时，仍可使用 `KeyBinds.Register(new KeyBindDescriptor(...))`。

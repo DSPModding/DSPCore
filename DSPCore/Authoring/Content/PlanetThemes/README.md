@@ -33,6 +33,8 @@ mod.ModifyAllPlanetThemes(theme =>
 
 `SetRareVein` 沿用早期参数名。原版用 `spawnChance` 和 `minSpots` 分别计算出生星系和其他星系的生成概率。`maxSpots` 是每次追加一组矿脉的概率，最多生成 12 组。`countMultiplier` 同时影响矿脉数量和丰度。四项都建议填 0 到 1 之间的值。
 
+用 `mod.AddVein(...)` 的返回值配置自定义矿脉。重复调用 `SetRareVein` 保留该矿首次出现的位置，四项参数以最后一次调用为准。`RemoveRareVein` 删除该矿的所有记录。修改器直接写入重复编号时，最终投射仅保留首组参数，缺少的值补零。
+
 ## 星球出生资源点访问器
 
 `PlanetData` 扩展方法提供出生矿点槽位读写，统一封装原版槽位 0..1 与 `DSPCore.Preloader` 注入的 `birthResourcePoint2..4`：

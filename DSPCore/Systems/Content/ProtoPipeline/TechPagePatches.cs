@@ -68,9 +68,9 @@ internal static class TechPagePatches
     }
 }
 
-[HarmonyPatch(typeof(UITechNode), nameof(UITechNode.DetermineTechVisible))]
 internal static class TechVisibilityPatch
 {
+    [HarmonyPrefix, HarmonyPatch(typeof(UITechNode), nameof(UITechNode.DetermineTechVisible))]
     internal static bool Prefix(UITechNode __instance, ref bool __result)
     {
         if (!TechPageRuntime.TryGetVisibility(__instance.techProto, out var visible)) return true;
@@ -79,6 +79,74 @@ internal static class TechVisibilityPatch
         else __instance._Close();
         __result = visible;
         return false;
+    }
+
+    [HarmonyTranspiler, HarmonyPatch(typeof(UITechNode), nameof(UITechNode.UpdateConnDynamic))]
+    internal static List<CodeInstruction> RewriteConnections(IEnumerable<CodeInstruction> instructions)
+    {
+        var code = new List<CodeInstruction>(instructions);
+        static bool Local(CodeInstruction instruction, OpCode opcode, int index) =>
+            instruction.opcode == opcode && (instruction.operand is System.Reflection.LocalVariableInfo local
+                ? local.LocalIndex == index : Convert.ToInt32(instruction.operand) == index);
+
+        // UpdateConnDynamic checks each child twice. V_18 also controls the selected-node layout.
+        int layout = code.FindIndex(i => Local(i, OpCodes.Stloc_S, 18));
+        int arrow = code.FindIndex(i => Local(i, OpCodes.Stloc_S, 35));
+        int first = code.FindIndex(i => Local(i, OpCodes.Stloc_S, 16));
+        int second = code.FindIndex(i => Local(i, OpCodes.Stloc_S, 33));
+        if (first < 0 || layout <= first || layout + 4 >= second || arrow <= second ||
+            !Local(code[layout + 1], OpCodes.Ldloc_S, 17) || code[layout + 2].opcode != OpCodes.Brtrue_S ||
+            !Local(code[layout + 3], OpCodes.Ldloc_S, 18) || code[layout + 4].opcode != OpCodes.Brfalse)
+            throw new InvalidOperationException("Unexpected tech connection layout gate.");
+        int active = code.FindIndex(arrow + 1, i => Local(i, OpCodes.Ldloc_S, 34));
+        if (active < 0 || active + 2 >= code.Count || !Local(code[active + 1], OpCodes.Ldloc_S, 35) ||
+            code[active + 2].opcode != OpCodes.Or)
+            throw new InvalidOperationException("Unexpected tech connection activation gate.");
+
+        var check = AccessTools.Method(typeof(TechPageRuntime), nameof(TechPageRuntime.ConnectionVisible));
+        // V_34 and V_35 are used only as a disjunction for the arrow and the single-child output line.
+        code.InsertRange(arrow + 1, new[]
+        {
+            new CodeInstruction(OpCodes.Ldloc_S, code[second].operand),
+            new CodeInstruction(OpCodes.Ldloc_S, code[active].operand),
+            new CodeInstruction(OpCodes.Ldloc_S, code[arrow].operand),
+            new CodeInstruction(OpCodes.Or), new CodeInstruction(OpCodes.Call, check),
+            new CodeInstruction(OpCodes.Stloc_S, code[active].operand),
+            new CodeInstruction(OpCodes.Ldc_I4_0), new CodeInstruction(OpCodes.Stloc_S, code[arrow].operand)
+        });
+        code[layout + 2].opcode = OpCodes.Ldloc_S;
+        code[layout + 2].operand = code[layout].operand;
+        code[layout + 3].opcode = OpCodes.Or;
+        code[layout + 3].operand = null;
+        code.Insert(layout + 4, new CodeInstruction(OpCodes.Call, check));
+        code.Insert(layout + 1, new CodeInstruction(OpCodes.Ldloc_S, code[first].operand));
+        return code;
+    }
+
+    // Vanilla hides the shared stem only for a single child. Track just the groups we closed.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UITechNode, object> HiddenGroups = new();
+
+    [HarmonyPostfix, HarmonyPatch(typeof(UITechNode), nameof(UITechNode.UpdateConnDynamic))]
+    internal static void RefreshGroup(UITechNode __instance, UnityEngine.RectTransform[] ___arrows)
+    {
+        var children = __instance.techProto.postTechArray;
+        if (children.Length < 2 || children.Length != ___arrows.Length) return;
+        bool controlled = false, visible = false;
+        for (int i = 0; i < children.Length; i++)
+        {
+            controlled |= TechPageRuntime.HasVisibility(children[i]);
+            visible |= ___arrows[i].gameObject.activeSelf;
+        }
+        var group = __instance.connGroup.gameObject;
+        if (!controlled || visible)
+        {
+            if (HiddenGroups.Remove(__instance)) group.SetActive(true);
+        }
+        else if (group.activeSelf)
+        {
+            HiddenGroups.GetOrCreateValue(__instance);
+            group.SetActive(false);
+        }
     }
 }
 
@@ -143,7 +211,7 @@ internal static class TechNodeRefreshPatch
     [HarmonyPostfix, HarmonyPatch(typeof(UITechNode), "UpdateLayoutDynamic")]
     private static void Layout(UITechNode __instance) => TechPageRuntime.NotifyUpdate(__instance, TechNodeUpdate.Layout);
 
-    [HarmonyPostfix, HarmonyPatch(typeof(UITechNode), "UpdateConnDynamic")]
+    [HarmonyPostfix, HarmonyPatch(typeof(UITechNode), nameof(UITechNode.UpdateConnDynamic))]
     private static void Connections(UITechNode __instance) => TechPageRuntime.NotifyUpdate(__instance, TechNodeUpdate.Connections);
 
     [HarmonyPostfix, HarmonyPatch(typeof(GameHistoryData), "NotifyTechUnlock")]

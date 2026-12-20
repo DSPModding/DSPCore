@@ -47,6 +47,7 @@ internal static class StableProtoIdRuntime
     internal static void RegisterLegacy(LegacyProtoId entry)
     {
         if (entry == null) throw new ArgumentNullException(nameof(entry));
+        if (entry.Kind == ProtoKind.Vein) throw new NotSupportedException("Legacy vein IDs cannot be remapped safely.");
         ProtoIdSnapshot.CheckName(entry.Migration);
         ProtoIdSnapshot.CheckName(entry.StableKey);
         if (entry.ItemKey != null) ProtoIdSnapshot.CheckName(entry.ItemKey);
@@ -126,7 +127,8 @@ internal static class StableProtoIdRuntime
     }
 
     internal static int GetMaxSafeId(ProtoKind kind) => ProtoIdAllocationPolicy.Maximum(kind);
-    internal static bool IsValidRuntimeId(ProtoKind kind, int id) => id > 0 && id <= GetMaxSafeId(kind);
+    internal static bool IsValidRuntimeId(ProtoKind kind, int id) => id > 0 && id <= GetMaxSafeId(kind) &&
+        (kind != ProtoKind.Vein || id >= VeinRegistry.VanillaVeinTypeCount);
     private static string Key(ProtoKind kind, string owner, string key) => kind + "\t" + owner.Trim() + "\t" + key.Trim();
 
     internal static string ValidateOwner(string ownerModGuid)
@@ -139,7 +141,7 @@ internal static class StableProtoIdRuntime
     }
 
     public static int ResolveForRegistration(ProtoKind kind, string ownerModGuid, ProtoStableId stableId,
-        int currentId, IReadOnlyCollection<int> registeredIds, int count = 1)
+        int currentId, IReadOnlyCollection<int> registeredIds, int count = 1, int? fixedVeinId = null)
     {
         lock (SyncRoot)
         {
@@ -185,14 +187,26 @@ internal static class StableProtoIdRuntime
                 return true;
             }
 
+            if (fixedVeinId is int required)
+            {
+                if (Persisted.TryGetValue(key, out int saved) && saved != required)
+                    throw new InvalidOperationException($"Vein {owner}:{stableId.Key} already has saved ID {saved}, cannot claim {required}.");
+                if (!Available(required))
+                {
+                    string source = Reserved.TryGetValue((kind, required), out var holder) ? holder.Replace('\t', ':') : "LDB";
+                    throw new InvalidOperationException($"Vein {required} is occupied by {source}, cannot assign to {owner}:{stableId.Key}.");
+                }
+            }
             int id = 0;
             foreach (string name in new[] { stableId.Key }.Concat(stableId.Aliases))
             {
                 if (!Persisted.TryGetValue(Key(kind, owner, name), out int old)) continue;
                 if (Available(old)) { id = old; break; }
+                if (kind == ProtoKind.Vein)
+                    throw new InvalidOperationException($"Saved vein ID {old} for {owner}:{name} is invalid or occupied. Restore StableProtoIds.tsv.");
                 DspCore.Logger?.LogWarning($"Reallocating occupied or invalid {kind} {owner}:{name} ({old}).");
             }
-            int preferred = stableId.PreferredId > 0 ? stableId.PreferredId : currentId;
+            int preferred = fixedVeinId ?? (stableId.PreferredId > 0 ? stableId.PreferredId : currentId);
             if (id == 0 && Available(preferred)) id = preferred;
             if (id == 0)
             {
@@ -280,6 +294,7 @@ internal static class StableProtoIdRuntime
             ProtoKind.Tech => LDB.techs?.dataArray,
             ProtoKind.Tutorial => LDB.tutorial?.dataArray,
             ProtoKind.Signal => LDB.signals?.dataArray,
+            ProtoKind.Vein => LDB.veins?.dataArray,
             ProtoKind.Model => LDB.models?.dataArray,
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };

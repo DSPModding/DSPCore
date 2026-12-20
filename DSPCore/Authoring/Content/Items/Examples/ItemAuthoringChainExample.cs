@@ -14,17 +14,14 @@ namespace ExampleMod;
 // - Register before DSPCore applies proto phases.
 public static class ItemAuthoringChainExample
 {
-    public static void Register(ItemProto itemProto, TabSlot tab)
+    public static void Register(ModContext mod, ItemProto itemProto, TabSlot tab)
     {
-        var pack = ModResources.Pack(
-            ownerModGuid: "com.example.my-mod",
-            rootPath: "assets/icons",
-            assembly: typeof(ItemAuthoringChainExample).Assembly);
+        var pack = mod.Resources;
 
         itemProto
             .SetGridIndex(tab, row: 1, index: 5)
-            .BindIcon(pack, "example-machine", "example-machine.png")
-            .RegisterItem("com.example.my-mod", purpose: "Declare example machine");
+            .BindIcon(pack, "example-machine", "example-machine.png");
+        mod.RegisterItem(itemProto, purpose: "Declare example machine");
 
         itemProto.SetBuildBar(category: 3, row: 2, index: 5);
     }

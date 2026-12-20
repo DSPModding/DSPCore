@@ -11,7 +11,7 @@ internal static class CustomProductionProcessExample
         mod.Text("demo.tower", "循环分馏", "Recirculating fractionation");
         mod.Text("demo.stages", "分离级数", "Separation stages");
         mod.Text("demo.boost", "强化分离", "Enhanced separation");
-        var tower = new Tower(mod.Guid, towerId, inputId, outputId, upgradeRecipeId);
+        var tower = new Tower(mod, towerId, inputId, outputId, upgradeRecipeId);
         return mod.RegisterProductionProvider(new Provider(tower), "towers");
     }
 
@@ -23,14 +23,13 @@ internal static class CustomProductionProcessExample
         }
     }
 
-    private sealed class Tower(string owner, int towerId, int inputId, int outputId, int upgradeRecipeId) : IProductionProcess
+    private sealed class Tower(ModContext mod, int towerId, int inputId, int outputId, int upgradeRecipeId) : ModProductionProcess(mod), IProductionProcess
     {
         private readonly ProductionParameterSpec stages = new("stages", "demo.stages", ProductionParameterKind.IntRange, 1, 1, 4);
         private readonly ProductionParameterSpec boost = new("boost", "demo.boost", ProductionParameterKind.Bool, 0,
             GetCurrentValue: history => history?.RecipeUnlocked(upgradeRecipeId) == true ? 1 : 0);
 
         public string ProcessId => "tower.separation";
-        public string OwnerModGuid => owner;
         public string Category => "fractionation";
         public string DisplayNameKey => "demo.tower";
         public string? IconPath => null;

@@ -17,15 +17,13 @@ namespace ExampleMod;
 // - Keep callbacks short; expensive work should be deferred to your own update logic.
 public static class KeyBindRegistrationExample
 {
-    public static void Register()
+    public static void Register(ModContext mod)
     {
-        Options.Page("com.example.settings", "com.example.my-mod", "Example Settings");
+        var page = mod.OptionsPage("Example Settings", pageId: "settings");
 
-        KeyBinds.Register(
-            // Id 应稳定，通常使用 mod 前缀。
-            // Use a stable id, normally prefixed by your mod id.
-            id: "example.toggle-panel",
-            ownerModGuid: "com.example.my-mod",
+        mod.KeyBind(
+            // 使用稳定的本地 ID。Use a stable local ID.
+            id: "toggle-panel",
             displayName: "Toggle Example Panel",
 
             // 当前格式支持类似 Ctrl+E、Alt+E、Shift+E 或单键 E。
@@ -35,7 +33,7 @@ public static class KeyBindRegistrationExample
             action: CoreKeyAction.Press,
             conflictGroup: 2,
             canOverride: true,
-            displayPageId: "com.example.settings");
+            displayPageId: page.PageId);
     }
 
     private static void ToggleExamplePanel()

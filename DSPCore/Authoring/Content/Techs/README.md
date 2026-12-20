@@ -12,20 +12,19 @@
 ## 功能：对象链式注册
 
 ```csharp
-techProto
-    .SetIconTag("example-tech")
-    .SetPage(TechPage.Technology)
-    .VisibleWhen(history => history.TechUnlocked(1001))
-    .SetPreTechsImplicit(1001)
-    .GrantItems(new[] { 9554 }, new[] { 1 })
-    .SetPropertyOverrideItems(new[] { 6001 }, new[] { 200 })
-    .RegisterTech(
-        ownerModGuid: "com.example.my-mod",
-        phase: CoreDataPhase.DataUpdates,
-        purpose: "Unlock example machine");
+mod.DataUpdates(data =>
+{
+    techProto.PreTechs = new[] { 1001 };
+    data.RegisterTech(techProto
+        .SetIconTag("example-tech")
+        .SetPage(TechPage.Technology)
+        .VisibleWhen(history => history.TechUnlocked(1001))
+        .GrantItems(new[] { 9554 }, new[] { 1 })
+        .SetPropertyOverrideItems(new[] { 6001 }, new[] { 200 }));
+});
 ```
 
-`SetHidden(...)` 写入原版 `TechProto.IsHiddenTech`。`SetPreTechsImplicit(...)` 会替换隐式前置科技数组，`AddPreTechsImplicit(...)` 会追加。`GrantItems(...)` 写入 `AddItems` / `AddItemCounts`，`SetPropertyOverrideItems(...)` 写入 `PropertyOverrideItems` / `PropertyItemCounts`。`RegisterTech(...)` 只把当前科技登记到 DSPCore 的 ProtoPipeline，其他未覆盖字段仍可由作者直接设置。
+`SetHidden(...)` 写入原版 `TechProto.IsHiddenTech`。`SetPreTechsImplicit(...)` 会替换隐式前置科技数组，`AddPreTechsImplicit(...)` 会追加。`GrantItems(...)` 写入 `AddItems` / `AddItemCounts`，`SetPropertyOverrideItems(...)` 写入 `PropertyOverrideItems` / `PropertyItemCounts`。`data.RegisterTech(...)` 只把当前科技登记到 DSPCore 的 ProtoPipeline，其他未覆盖字段仍可由作者直接设置。
 
 ## 科技树页面与连线
 
@@ -38,6 +37,8 @@ techProto
 ## 动态显隐
 
 `VisibleWhen(history => history.TechUnlocked(1001))` 会在科技树检查节点时读取当前存档。返回 `true` 时打开节点，返回 `false` 时关闭节点。该条件替换原版显隐判断，研究资格、发布状态和解锁进度仍由游戏管理。重复设置时使用最后一个条件。条件抛出异常时，DSPCore 记录错误并恢复该节点的原版判断。
+
+同一条件也控制各显式前置科技指向该节点的箭头和布局。分支全部隐藏时收起公共连线，仍有其他可见分支时保留。隐式前置不画线，研究条件保持原样。每帧可能多次调用条件，请避免副作用。
 
 当前页每帧都会检查显隐，请在回调里只做轻量查询，避免分配对象。所有模组都未设置条件时，DSPCore 跳过显隐补丁。
 
@@ -55,14 +56,6 @@ techProto
 `Techs.OnUnlockEffect(effectKey, ownerModGuid, callback)` 为不小于 100 的自定义效果键登记 `GameHistoryData.UnlockTechFunction` 之后的回调，参数为游戏历史、`UnlockValues` 数值和科技等级。`Techs.SetUnlockEffectText(effectKey, ownerModGuid, text)` 为同一效果键登记科技面板文本：`TechProto.UnlockFunctionText` 执行后保留原版文本在前，自定义行按 `UnlockFunctions` 顺序追加到末尾，原版文本为空时直接作为结果。
 
 效果键被另一个模组占用时保留先注册者，后注册调用返回 `false` 并记录 `tech.unlockEffect.conflict` 诊断；同一模组重复注册会覆盖自己的回调或文本。回调或文本提供器抛出异常时记录错误，本次解锁或该行文本被跳过。没有任何模组注册时，这两处补丁不会安装，回调与文本提供器只在对应入口调用，不在每帧路径上。
-
-## 功能：低层注册
-
-```csharp
-Techs.Register(techProto, "com.example.my-mod", CoreDataPhase.DataUpdates, "Unlock example machine");
-```
-
-需要在数据阶段回调里和其他 Proto 一起声明时，也可以继续使用 `ProtoPhaseContext.RegisterTech(...)`。
 
 ## 这个模块不负责什么
 

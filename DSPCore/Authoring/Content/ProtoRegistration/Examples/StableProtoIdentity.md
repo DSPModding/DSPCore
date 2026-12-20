@@ -18,7 +18,7 @@
 
 ## 运行时前提
 
-在 DSPCore 应用 Proto 阶段前注册。推荐在 `ProtoRegistration.Data(...)` 里声明基础 Proto，在 `DataUpdates` 或 `DataFinalFixes` 中处理跨模组调整。
+在 DSPCore 应用 Proto 阶段前注册。推荐在 `mod.Data(...)` 里声明基础 Proto，在 `DataUpdates` 或 `DataFinalFixes` 中处理跨模组调整。
 
 稳定 key 到最终 int ID 的映射写入 BepInEx config 下的 `DSPCore/StableProtoIds.tsv`。游戏运行时、LDB、数组索引和原版存档仍使用最终 int ID。
 

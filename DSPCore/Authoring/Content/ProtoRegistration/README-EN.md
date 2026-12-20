@@ -9,24 +9,24 @@ The ProtoRegistration block lets a mod register DSP protos such as `ItemProto`, 
 - After applying protos, DSPCore rebuilds key item, model, recipe, signal, icon, and index caches, reducing cases where data exists but UI or derived indices are stale.
 - New content can declare a stable identity with `ProtoStableId`. Authors provide a stable key and an optional preferred int; DSPCore resolves it to the actual runtime int ID and persists that mapping, reducing cross-mod ID conflicts and future rename migration breaks.
 - Legacy LDBTool `PreAddProto` / `PostAddProto` calls bridge to ProtoRegistration for migration.
-- `Protos` remains as a compatibility/short alias; new documentation and examples prefer `ProtoRegistration`.
+- `Protos` remains as a compatibility/short alias; the examples use the `ModContext` returned by `DspCore.Bind` as `mod`.
 
 ## Capability: Register Data Phase Callbacks
 
 The recommended pattern is to register data phase callbacks during startup. DSPCore passes a `ProtoPhaseContext` when the phase runs, and you register items, recipes, techs, or final fixes inside that callback.
 
 ```csharp
-ProtoRegistration.Data("com.example.my-mod", data =>
+mod.Data(data =>
 {
     data.RegisterItem(itemProto, "Declare base item");
 });
 
-ProtoRegistration.DataUpdates("com.example.my-mod", data =>
+mod.DataUpdates(data =>
 {
     data.RegisterRecipe(recipeProto, "Attach recipe after item declarations");
 });
 
-ProtoRegistration.DataFinalFixes("com.example.my-mod", data =>
+mod.DataFinalFixes(data =>
 {
     data.RegisterTutorial(tutorialProto, "Final tutorial chain fix");
 });
@@ -41,16 +41,16 @@ Register callbacks before their phase starts. During a callback you can still de
 Typed direct entries remain available for compatibility and simple declarations. New code that needs data lifecycle semantics should prefer the callback pattern above.
 
 ```csharp
-ProtoRegistration.RegisterItem(itemProto, "com.example.my-mod");
-ProtoRegistration.RegisterRecipe(recipeProto, "com.example.my-mod", CoreDataPhase.DataUpdates);
-ProtoRegistration.RegisterTech(techProto, "com.example.my-mod");
-ProtoRegistration.RegisterTutorial(tutorialProto, "com.example.my-mod");
+mod.RegisterItem(itemProto);
+mod.RegisterRecipe(recipeProto, CoreDataPhase.DataUpdates);
+mod.Data(data => data.RegisterTech(techProto));
+mod.RegisterTutorial(tutorialProto);
 ```
 
 Use the generic direct entry when you need to specify the type or record a purpose:
 
 ```csharp
-ProtoRegistration.Register(typeof(ItemProto), itemProto, "com.example.my-mod", CoreDataPhase.Data, ProtoKind.Item, "new building item");
+mod.RegisterProto(typeof(ItemProto), itemProto, CoreDataPhase.Data, ProtoKind.Item, "new building item");
 ```
 
 ## Capability: Use Stable Proto Identity
@@ -67,7 +67,7 @@ Items, techs and tutorials use `9000..11999`. Recipes prefer `9000..9999` becaus
 Building rules recover the saved item ID through its primary key or a declared alias. `savedModelIndex` starts the old range. Each variant maps by offset over the length of the current model range. A matching building rule takes precedence over global model mappings even when the model ID stays the same. Activated rules that map a pair to the same target apply once. Conflicting targets or an old range outside 1–2047 block the load.
 
 ```csharp
-ProtoRegistration.Data("com.example.my-mod", data =>
+mod.Data(data =>
 {
     data.RegisterItem(
             itemProto,
@@ -86,9 +86,8 @@ ProtoStableId.Of("example-machine-v2", preferredId: 9501, "example-machine");
 Direct entries also support stable identity:
 
 ```csharp
-ProtoRegistration.RegisterRecipe(
+mod.RegisterRecipe(
     recipeProto,
-    "com.example.my-mod",
     ProtoStableId.Of("example-machine-recipe", preferredId: 9502));
 ```
 
@@ -105,11 +104,10 @@ Multi-variant models are validated as a contiguous range. An invalid ID or path 
 If the item or recipe should appear on a DSPCore custom page, register the page through Tabs first, then generate the `GridIndex` from the returned `TabSlot`:
 
 ```csharp
-TabSlot machinesTab = Tabs.AddTab(
+TabSlot machinesTab = mod.AddTab(
     id: "example-machines",
-    ownerModGuid: "com.example.my-mod",
-    title: "ExampleMachines",
-    iconId: "example-machines-icon");
+    titleKey: "ExampleMachines",
+    iconIdOrAssetPath: "example-machines-icon");
 
 itemProto.GridIndex = ProtoRegistration.GetGridIndex(machinesTab, row: 1, index: 5);
 recipeProto.GridIndex = ProtoRegistration.GetGridIndex(machinesTab, row: 1, index: 5);
@@ -125,9 +123,9 @@ itemProto.GridIndex = ProtoRegistration.GetGridIndex(tab: 1, row: 2, index: 3);
 
 ## Capability: Choose A Data Phase
 
-- `CoreDataPhase.Data` / `ProtoRegistration.Data(...)`: initial declarations, suitable for new protos and base fields.
-- `CoreDataPhase.DataUpdates` / `ProtoRegistration.DataUpdates(...)`: cross-mod data updates, suitable for changes that depend on other declarations.
-- `CoreDataPhase.DataFinalFixes` / `ProtoRegistration.DataFinalFixes(...)`: final fixes before derived caches are rebuilt.
+- `CoreDataPhase.Data` / `mod.Data(...)`: initial declarations, suitable for new protos and base fields.
+- `CoreDataPhase.DataUpdates` / `mod.DataUpdates(...)`: cross-mod data updates, suitable for changes that depend on other declarations.
+- `CoreDataPhase.DataFinalFixes` / `mod.DataFinalFixes(...)`: final fixes before derived caches are rebuilt.
 
 Do not put everything into `DataFinalFixes`. Use it only for work that truly depends on earlier declarations being complete.
 

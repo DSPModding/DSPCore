@@ -1,6 +1,6 @@
 # Blueprint Parameters
 
-The Blueprints module provides tagged parameter blocks for building copy-paste, blueprints, and prebuild restore. Mods do not compete for fixed slots inside vanilla `int[] parameters`; they register stable `BlockId` values, and DSPCore encodes blocks at the end of the parameter array. Simple cases use `Blueprints.Register(blockId, ownerModGuid, copy, paste, ...)` with direct `int[]` payloads; use `BuildingParameterDescriptor` when full block objects are needed.
+The Blueprints module provides tagged parameter blocks for building copy-paste, blueprints, and prebuild restore. Mods do not compete for fixed slots inside vanilla `int[] parameters`; they register stable `BlockId` values, and DSPCore encodes blocks at the end of the parameter array. Simple cases use `mod.Blueprint(blockId, copy, paste, ...)` with direct `int[]` payloads; use `BuildingParameterDescriptor` when full block objects are needed.
 
 ## What This Module Provides
 
@@ -13,9 +13,8 @@ The Blueprints module provides tagged parameter blocks for building copy-paste, 
 ## Capability: Short Integer Parameter Blocks
 
 ```csharp
-Blueprints.Register(
+mod.Blueprint(
     blockId: "com.example.mode",
-    ownerModGuid: "com.example.my-mod",
     copy: static (factory, objectId) => new[] { 1 },
     paste: static (factory, entityId, data) =>
     {

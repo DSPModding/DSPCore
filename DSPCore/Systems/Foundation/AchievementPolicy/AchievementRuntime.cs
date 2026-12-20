@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using HarmonyLib;
 using ABN;
 
@@ -5,15 +6,26 @@ namespace DSPCore;
 
 internal static class AchievementRuntime
 {
-    public static bool AllowAchievementMutation()
-    {
-        var blocked = DspCore.Achievements.ShouldBlockAchievementAccess();
-        if (blocked)
-        {
-            DspCore.Logger?.LogDebug("Achievement mutation was blocked by DSPCore aggregated achievement policy.");
-        }
+    private static volatile VanillaAchievementIndex? vanilla;
 
-        return !blocked;
+    internal static void Capture(AchievementProtoSet set)
+    {
+        if (vanilla != null || set?.dataArray == null || set.dataArray.Length == 0) return;
+        var index = new VanillaAchievementIndex();
+        foreach (var proto in set.dataArray)
+        {
+            if (proto != null) index.Add(proto.ID, proto.PlatformSID, proto.SteamStatSID, proto.XGPSID);
+        }
+        if (index.Count != 0) vanilla = index;
+    }
+
+    internal static VanillaAchievementIndex? Vanilla
+    {
+        get
+        {
+            if (vanilla == null) _ = LDB.achievements;
+            return vanilla;
+        }
     }
 
     public static bool AllowAbnormalityCheck()
@@ -24,11 +36,6 @@ internal static class AchievementRuntime
     public static bool AllowLeaderboardUpload()
     {
         return !DspCore.Achievements.ShouldBlockLeaderboardUpload();
-    }
-
-    public static bool AllowPlatformMetadata()
-    {
-        return !DspCore.Achievements.ShouldBlockPlatformMetadata();
     }
 
     public static void ClearAbnormalityRuntimeData(ref AbnormalityRuntimeData data)
@@ -109,67 +116,83 @@ internal static class AchievementRuntimePatches
         return AchievementRuntime.AllowLeaderboardUpload();
     }
 
+    [HarmonyPostfix, HarmonyPriority(Priority.First)]
+    [HarmonyPatch(typeof(LDB), nameof(LDB.achievements), MethodType.Getter)]
+    private static void CaptureVanillaAchievements(AchievementProtoSet __result) => AchievementRuntime.Capture(__result);
+
     [HarmonyPrefix]
     [HarmonyPatch(typeof(AchievementSystem), nameof(AchievementSystem.UnlockAchievement))]
-    private static bool UnlockAchievement()
-    {
-        return AchievementRuntime.AllowAchievementMutation();
-    }
-
-    [HarmonyPrefix]
     [HarmonyPatch(typeof(AchievementSystem), nameof(AchievementSystem.SetAchievementProgress))]
-    private static bool SetAchievementProgress()
-    {
-        return AchievementRuntime.AllowAchievementMutation();
-    }
+    private static bool AllowLocalWrite(int __0) =>
+        !DspCore.Achievements.ShouldBlockAchievementAccess() || AchievementRuntime.Vanilla?.Contains(__0) != true;
 
-    [HarmonyPrefix]
-    [HarmonyPatch(typeof(AchievementSystem), nameof(AchievementSystem.PullAchievementsFromPlatform))]
-    private static bool PullAchievementsFromPlatform()
-    {
-        return AchievementRuntime.AllowPlatformMetadata();
-    }
-
-    [HarmonyPrefix]
-    [HarmonyPatch(typeof(AchievementSystem), nameof(AchievementSystem.SyncAchievementsToPlatform))]
-    private static bool SyncAchievementsToPlatform()
-    {
-        return AchievementRuntime.AllowPlatformMetadata();
-    }
-
-    [HarmonyPrefix]
-    [HarmonyPatch(typeof(AchievementSystem), "UnlockPlatformAchievement")]
-    private static bool UnlockPlatformAchievement()
-    {
-        return AchievementRuntime.AllowPlatformMetadata();
-    }
-
-    [HarmonyPrefix]
-    [HarmonyPatch(typeof(AchievementSystem), "SetPlatformAchievementProgress")]
-    private static bool SetPlatformAchievementProgress()
-    {
-        return AchievementRuntime.AllowPlatformMetadata();
-    }
-
+    // Sync writes directly to platform APIs. Keep the pull path and shared manager lifecycle running.
     [HarmonyPrefix]
     [HarmonyPatch(typeof(STEAMX), nameof(STEAMX.UnlockAchievement))]
     [HarmonyPatch(typeof(STEAMX), nameof(STEAMX.SetAchievementProgress))]
     [HarmonyPatch(typeof(SteamAchievementManager), nameof(SteamAchievementManager.UnlockAchievement))]
     [HarmonyPatch(typeof(SteamAchievementManager), nameof(SteamAchievementManager.SetAchievementProgress))]
-    [HarmonyPatch(typeof(SteamAchievementManager), "Update")]
-    [HarmonyPatch(typeof(SteamAchievementManager), "Start")]
     [HarmonyPatch(typeof(RAILX), nameof(RAILX.UnlockAchievement))]
     [HarmonyPatch(typeof(RAILX), nameof(RAILX.SetAchievementProgress))]
     [HarmonyPatch(typeof(RailAchievementManager), nameof(RailAchievementManager.UnlockAchievement))]
     [HarmonyPatch(typeof(RailAchievementManager), nameof(RailAchievementManager.SetAchievementProgress))]
-    [HarmonyPatch(typeof(RailAchievementManager), "Update")]
-    [HarmonyPatch(typeof(RailAchievementManager), "Start")]
+    private static bool AllowPlatformWrite(string __0) =>
+        !DspCore.Achievements.ShouldBlockPlatformMetadata() || AchievementRuntime.Vanilla?.ContainsPlatform(__0) != true;
+
+    [HarmonyPrefix]
     [HarmonyPatch(typeof(XGPX), nameof(XGPX.AddTask))]
-    [HarmonyPatch(typeof(XGPX), nameof(XGPX.BeginStoreStats))]
     [HarmonyPatch(typeof(XGPX), nameof(XGPX.UnlockAchievement))]
     [HarmonyPatch(typeof(XGPX), nameof(XGPX.SetAchievementProgress))]
-    private static bool PlatformAchievement()
+    [HarmonyPatch(typeof(XGPAchievementManager), nameof(XGPAchievementManager.AddTask))]
+    [HarmonyPatch(typeof(XGPAchievementManager), nameof(XGPAchievementManager.UnlockAchievementAsync))]
+    [HarmonyPatch(typeof(XGPAchievementManager), nameof(XGPAchievementManager.SetAchievementProgress))]
+    private static bool AllowXgpWrite(string __0) =>
+        !DspCore.Achievements.ShouldBlockPlatformMetadata() || AchievementRuntime.Vanilla?.ContainsXgp(__0) != true;
+
+    private sealed class EntryState
     {
-        return AchievementRuntime.AllowPlatformMetadata();
+        internal string Reason = string.Empty;
+        internal bool Chinese;
+    }
+
+    private static readonly ConditionalWeakTable<UIAchievementEntry, EntryState> Entries = new();
+
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(UIAchievementEntry), nameof(UIAchievementEntry.Refresh))]
+    private static void ShowRestriction(UIAchievementEntry __instance)
+    {
+        int id = __instance.achievementId;
+        bool vanilla = AchievementRuntime.Vanilla?.Contains(id) == true;
+        bool unlocked = DSPGame.achievementSystem.IsLocalAchievementUnlocked(id);
+        if (!vanilla || unlocked)
+        {
+            Entries.Remove(__instance);
+            return;
+        }
+
+        var state = Entries.GetOrCreateValue(__instance);
+        state.Reason = DspCore.Achievements.GetDisabledReason(vanilla, unlocked);
+        if (state.Reason.Length == 0) return;
+        state.Chinese = Localization.isZHCN;
+
+        // Refresh rebuilds the description and alpha values for every branch, including pooled rows.
+        var icon = __instance.icon.color;
+        icon.a *= 0.5f;
+        __instance.icon.color = icon;
+        var text = __instance.descText;
+        text.text = (state.Chinese ? "原版成就已禁用\n" : "Vanilla achievements disabled\n") + state.Reason;
+        var color = text.color;
+        color.a = 1f;
+        text.color = color;
+    }
+
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(UIAchievementEntry), "_OnUpdate")]
+    private static void RefreshChangedPolicy(UIAchievementEntry __instance)
+    {
+        if (__instance.achievementId != 0 && Entries.TryGetValue(__instance, out var state) &&
+            (!ReferenceEquals(state.Reason, DspCore.Achievements.VanillaAchievementBlockReason) ||
+             state.Reason.Length != 0 && state.Chinese != Localization.isZHCN))
+            __instance.Refresh();
     }
 }

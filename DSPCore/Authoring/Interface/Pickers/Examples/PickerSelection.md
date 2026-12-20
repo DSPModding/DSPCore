@@ -16,7 +16,9 @@
 
 ## 运行时前提
 
-调用发生在主线程 UI 回调中；`InitialTab` 需要对应分页已通过 `Tabs` 或 `ModContext.AddTab` 注册，未注册时按默认分页打开。同类选择器只保留一个会话，后打开的选择器会顶替前一个。
+在主线程 UI 回调中调用。字符串分页名优先查本模组注册表，查不到时尝试全局唯一匹配，再回退到默认页。数字只接受原版页 1 和 2。已有同类选择器打开时，新请求收到空结果。物品示例显式允许拖动和显示未解锁项，仍按 ID 过滤。保存返回的句柄，在取消按钮中调用 `handle.Cancel()`。
+
+Call from a UI callback. The item example opens a registered tab, allows dragging and includes locked items while keeping its ID filter. Store the returned handle and call `handle.Cancel()` from a cancel button. A busy picker returns null to the new caller. The recipe example uses vanilla page 2 with default unlock rules.
 
 ## 常见误用
 

@@ -19,7 +19,7 @@
 
 ## 运行时前提
 
-在启动阶段注册一次。普通场景使用 `KeyBinds.Register(...)` 参数重载；只有需要完整声明对象时再使用 `KeyBindDescriptor`。回调应保持短小，重逻辑应交给模组自己的状态机或后续 update 处理。原版按键页在打开时会读取 DSPCore 注入的 `BuiltinKey` 条目。
+在启动阶段注册一次。普通场景使用 `mod.KeyBind(...)` 参数重载；只有需要完整声明对象时再使用 `KeyBindDescriptor`。回调应保持短小，重逻辑应交给模组自己的状态机或后续 update 处理。原版按键页在打开时会读取 DSPCore 注入的 `BuiltinKey` 条目。
 
 ## 常见误用
 

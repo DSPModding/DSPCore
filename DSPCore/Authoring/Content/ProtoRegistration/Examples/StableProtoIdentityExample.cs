@@ -15,14 +15,13 @@ namespace ExampleMod;
 // - Keep stable keys machine-readable and independent from localization text.
 public static class StableProtoIdentityExample
 {
-    public static void RegisterBuilding(string prefabPath, string iconPath, int gridIndex)
+    public static void RegisterBuilding(ModContext mod, string prefabPath, string iconPath, int gridIndex)
     {
-        const string owner = "com.example.my-mod";
-        ModResources.Text("example.tower", "zhCN", "观测塔", owner);
-        ModResources.Text("example.tower", "enUS", "Observation tower", owner);
-        ModResources.Text("example.tower2", "zhCN", "观测塔二型", owner);
-        ModResources.Text("example.tower2", "enUS", "Observation tower II", owner);
-        ProtoRegistration.Data(owner, data =>
+        mod.Text("example.tower", "zhCN", "观测塔");
+        mod.Text("example.tower", "enUS", "Observation tower");
+        mod.Text("example.tower2", "zhCN", "观测塔二型");
+        mod.Text("example.tower2", "enUS", "Observation tower II");
+        mod.Data(data =>
         {
             data.CreateBuilding("tower", prefabPath, "example.tower");
             data.CloneBuilding("tower-mk2", "tower", "example.tower2");
@@ -31,9 +30,9 @@ public static class StableProtoIdentityExample
         });
     }
 
-    public static void Register(ItemProto itemProto, RecipeProto recipeProto, TabSlot tab)
+    public static void Register(ModContext mod, ItemProto itemProto, RecipeProto recipeProto, TabSlot tab)
     {
-        ProtoRegistration.Data("com.example.my-mod", data =>
+        mod.Data(data =>
         {
             data.RegisterItem(
                     itemProto.SetGridIndex(tab, row: 1, index: 5),
@@ -42,7 +41,7 @@ public static class StableProtoIdentityExample
                 .SetBuildBar(category: 3, row: 1, index: 5);
         });
 
-        ProtoRegistration.DataUpdates("com.example.my-mod", data =>
+        mod.DataUpdates(data =>
         {
             data.RegisterRecipe(
                 recipeProto.SetGridIndex(tab, row: 1, index: 6),

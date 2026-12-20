@@ -13,7 +13,7 @@
 
 ## 公开 API
 
-在 `mod.Data(data => ...)`、`mod.DataUpdates(data => ...)` 或 `ProtoRegistration.Data(...)` 回调内使用：
+在 `mod.Data(data => ...)`、`mod.DataUpdates(data => ...)` 或 `mod.DataFinalFixes(data => ...)` 回调内使用：
 
 - `data.CreateItem(stableKey, zh, en, preferredId)` -> `ItemProtoBuilder`
 - `data.CloneItem(stableKey, sourceItemId, zh, en, preferredId)` -> `ItemProtoBuilder`

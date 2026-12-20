@@ -1,6 +1,6 @@
 # 作者声明诊断
 
-Diagnostics 模块让 DSPCore 在启动期检查作者已经注册的声明，并把可疑项写入日志和可复制诊断文本。公开表面包含 `Diagnostics.Info(...)`、`Diagnostics.Warn(...)`、`Diagnostics.Error(...)`、`Diagnostics.RunBuiltInChecks()` 和 `Diagnostics.GetIssues()`。
+Diagnostics 模块让 DSPCore 在启动期检查作者已经注册的声明，并把可疑项写入日志和可复制诊断文本。公开表面包含 `mod.Info(...)`、`mod.Warn(...)`、`mod.Error(...)`、`Diagnostics.RunBuiltInChecks()` 和 `Diagnostics.GetIssues()`。
 
 ## 这个模块带来什么便利
 
@@ -85,7 +85,7 @@ DSPCore 在 `Data` 前保留已有原型的引用，逐个比较 `Data`、`DataU
 
 ## CPU 采样
 
-启动时用 `Diagnostics.RegisterProfilerEntry(id, ownerModGuid, displayName, parentId)` 登记计时项。请先登记父项。`id`、`ownerModGuid` 和 `parentId` 会先去掉首尾空白再比较。重复登记相同内容会复用句柄。如果同一 ID 的声明不同，或找不到父项，注册会抛出异常。
+启动时用 `mod.RegisterProfilerEntry(id, displayName, parentId)` 登记计时项。请先登记父项。`id`、绑定的 GUID 和 `parentId` 会先去掉首尾空白再比较。重复登记相同内容会复用句柄。如果同一 ID 的声明不同，或找不到父项，注册会抛出异常。
 
 `displayName` 同时按 DSPCore 本地化键解析，找不到时显示原字符串；切换语言或本地化修订变化时性能面板会刷新标签，保留现有层级缩进和计时数据。
 

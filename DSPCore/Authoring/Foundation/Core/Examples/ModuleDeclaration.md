@@ -10,12 +10,12 @@
 
 ## 关键参数
 
-- `Features.Register(id, displayName, initialize, priority, dependencies)`：声明功能块级能力。
-- `Modules.Register(id, displayName, initialize, dependencies)`：声明模组内部或跨模组可查询模块。
-- `id`：稳定 ID，建议带模组前缀。
+- `mod.RegisterFeature(id, displayName, initialize, priority, dependencies)`：声明功能块级能力。
+- `mod.RegisterModule(id, displayName, initialize, dependencies)`：声明模组内部或跨模组可查询模块。
+- `id`：本地稳定 ID，注册时自动添加模组前缀。
 - `displayName`：人类可读名称，用于诊断和兼容报告。
 - `initialize`：初始化回调。
-- `dependencies`：描述性依赖 ID；当前不会做依赖拓扑排序。
+- `dependencies`：依赖项的完整 ID，本地声明可使用注册返回值，外部 ID 原样传入。
 
 ## 运行时前提
 

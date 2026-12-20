@@ -111,12 +111,7 @@ internal static class ModelRuntime
             clone.Preload();
             if (clone.prefabDesc == null || ReferenceEquals(clone.prefabDesc, PrefabDesc.none))
                 throw new InvalidOperationException($"Model {clone.ID} cannot load {clone.PrefabPath}.");
-            if (descriptor.Materials is { Length: > 0 } materials)
-            {
-                clone.prefabDesc.materials = (UnityEngine.Material[])materials.Clone();
-                for (var i = 0; i < clone.prefabDesc.materials.Length; i++) MarkSharedMaterial(clone.prefabDesc.materials[i]);
-                if (clone.prefabDesc.lodMaterials is { Length: > 0 } layers) layers[0] = clone.prefabDesc.materials;
-            }
+            ApplyImportedMaterials(clone.prefabDesc, descriptor.Materials);
         }
         else
         {
@@ -151,14 +146,58 @@ internal static class ModelRuntime
         if (indices.TryGetValue(descriptor.ModelIndex, out var index))
         {
             list[index] = clone;
+            return true;
         }
-        else
-        {
-            StableProtoIdRuntime.Activate(ProtoKind.Model, clone.ID, descriptor.OwnerModGuid, clone.PrefabPath ?? string.Empty, useAssignment: false);
-            indices.Add(descriptor.ModelIndex, list.Count);
-            list.Add(clone);
-        }
+        StableProtoIdRuntime.Activate(ProtoKind.Model, clone.ID, descriptor.OwnerModGuid, clone.PrefabPath ?? string.Empty, useAssignment: false);
+        indices.Add(descriptor.ModelIndex, list.Count);
+        list.Add(clone);
         return true;
+    }
+
+    internal static void ApplyImportedMaterials(PrefabDesc prefab, UnityEngine.Material[]? materials)
+    {
+        if (materials == null || materials.Length == 0) return;
+        prefab.materials = (UnityEngine.Material[])materials.Clone();
+        foreach (var material in prefab.materials) MarkSharedMaterial(material);
+        if (prefab.lodMaterials is { Length: > 0 } layers) layers[0] = prefab.materials;
+    }
+
+    internal static void Recolor(PrefabDesc prefab, UnityEngine.Color32 color, int slot)
+    {
+        int property = UnityEngine.Shader.PropertyToID("_Color");
+        // A material can also be referenced by an untouched slot, a blueprint or a mounted bundle.
+        var tinted = new Dictionary<UnityEngine.Material, UnityEngine.Material>(MaterialReferenceComparer.Instance);
+        var untouched = new HashSet<UnityEngine.Material>(MaterialReferenceComparer.Instance);
+        void Preserve(UnityEngine.Material[]? row, int except)
+        {
+            if (row == null) return;
+            for (int i = 0; i < row.Length; i++)
+                if (i != except && row[i] != null) untouched.Add(row[i]);
+        }
+        Preserve(prefab.materials, slot);
+        if (prefab.lodMaterials != null)
+            foreach (var row in prefab.lodMaterials) Preserve(row, slot);
+        if (prefab.lodBlueprintMaterials != null)
+            foreach (var row in prefab.lodBlueprintMaterials) Preserve(row, -1);
+
+        void Tint(UnityEngine.Material[]? row)
+        {
+            if (row == null || slot >= row.Length || row[slot] == null || !row[slot].HasProperty(property)) return;
+            var original = row[slot];
+            if (!tinted.TryGetValue(original, out var replacement))
+            {
+                replacement = IsSharedMaterial(original) || untouched.Contains(original)
+                    ? new UnityEngine.Material(original) : original;
+                replacement.SetColor(property, color);
+                tinted.Add(original, replacement);
+            }
+            row[slot] = replacement;
+        }
+
+        Tint(prefab.materials);
+        if (prefab.lodMaterials != null)
+            foreach (var row in prefab.lodMaterials) Tint(row);
+        if (tinted.Count == 0) throw new InvalidOperationException($"No _Color material at slot {slot}.");
     }
 
     internal static ModelProto CloneModel(ModelProto source, int id)

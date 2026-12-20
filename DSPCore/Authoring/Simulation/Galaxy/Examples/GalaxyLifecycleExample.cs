@@ -10,10 +10,9 @@ internal sealed class ExampleGalaxySystem : CoreGalaxySystem
 
 internal static class GalaxyLifecycleExample
 {
-    public static void Register()
+    public static void Register(ModContext mod)
     {
-        GalaxySystems.RegisterGalaxy<ExampleGalaxySystem>(
-            systemId: "com.example.galaxy",
-            ownerModGuid: "com.example.my-mod");
+        mod.GalaxySystem<ExampleGalaxySystem>(
+            systemId: "com.example.galaxy");
     }
 }

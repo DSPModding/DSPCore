@@ -1,6 +1,6 @@
 # Star And Galaxy Systems
 
-The Galaxy module provides star-level and galaxy-level lifecycle. Authors can use `GalaxySystems.RegisterStar<TSystem>(...)` or `GalaxySystems.RegisterGalaxy<TSystem>(...)` for systems with parameterless constructors, and use descriptors when construction needs `StarData` or `GalaxyData` immediately. DSPCore creates systems after galaxy data exists, then forwards `SpaceSector.GameTick` updates and sidecar saves.
+The Galaxy module provides star-level and galaxy-level lifecycle. Authors can use `mod.StarSystem<TSystem>(...)` or `mod.GalaxySystem<TSystem>(...)` for systems with parameterless constructors, and use descriptors when construction needs `StarData` or `GalaxyData` immediately. DSPCore creates systems after galaxy data exists, then forwards `SpaceSector.GameTick` updates and sidecar saves.
 
 ## What This Module Provides
 
@@ -11,12 +11,11 @@ The Galaxy module provides star-level and galaxy-level lifecycle. Authors can us
 ## Capability: Short Star / Galaxy System Registration
 
 ```csharp
-GalaxySystems.RegisterGalaxy<ExampleGalaxySystem>(
-    systemId: "com.example.galaxy",
-    ownerModGuid: "com.example.my-mod");
+mod.GalaxySystem<ExampleGalaxySystem>(
+    systemId: "com.example.galaxy");
 ```
 
-`RegisterStar<TSystem>(...)` and `RegisterGalaxy<TSystem>(...)` create systems with parameterless constructors and write `systemId` plus `StarData` / `GalaxyData` into the system context. Use the matching descriptor when construction needs to read `StarData` or `GalaxyData` immediately.
+`mod.StarSystem<TSystem>(...)` and `mod.GalaxySystem<TSystem>(...)` create systems with parameterless constructors and write `systemId` plus `StarData` / `GalaxyData` into the system context. Use the matching descriptor when construction needs to read `StarData` or `GalaxyData` immediately.
 
 ## Boundaries
 

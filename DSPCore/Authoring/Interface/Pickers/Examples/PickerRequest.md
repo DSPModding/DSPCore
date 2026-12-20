@@ -11,7 +11,7 @@
 ## 关键参数
 
 - `Kind`：选择器类型。
-- `OwnerModGuid`：请求归属模组。
+- `mod.QueuePicker(...)` 从已绑定的模组上下文取得请求归属。
 - `Filter`：结果过滤器。
 - `ShowLocked` / `ShowAll`：是否展示锁定项或全部项。
 - `OnReturn`：选择完成后的回调。

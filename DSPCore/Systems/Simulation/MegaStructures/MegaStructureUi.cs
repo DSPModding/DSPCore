@@ -22,6 +22,10 @@ internal static class MegaStructureUi
     private static Text? cursor;
     private static readonly Dictionary<string, bool> switches = new();
     private static Transform? cachedPowerDescRoot;
+    private static Text? powerLabel1;
+    private static string? vanillaLabel1, appliedLabel1;
+    private static bool overridden1, appliedLegend4;
+    private static MegaStructureDescriptor? editorEntry;
     private static Text? powerLabel2, powerLabel3, powerLabel4, powerCircleLabel;
     private static GameObject? powerLegend4;
     private static string? vanillaLabel2, vanillaLabel3, vanillaLabel4, vanillaCircleLabel;
@@ -89,7 +93,11 @@ internal static class MegaStructureUi
             editorRejection = null;
             editorRequestFailed = false;
         }
-        bool structural = changed || editor == null || !editor.Alive || !CanReuseEditorOptions();
+        var selectedType = MegaStructureRuntime.At(selected!.index);
+        var entry = selectedType.OpenEditor == null ? null : selectedType;
+        bool structural = changed || editor == null || !editor.Alive || !CanReuseEditorOptions() ||
+            !ReferenceEquals(editorEntry, entry) || (entry != null && languageChanged);
+        editorEntry = entry;
         float scroll = sameTarget && editor != null && editor.Alive ? editor.ScrollOffset : 0f;
         if (structural)
         {
@@ -130,6 +138,16 @@ internal static class MegaStructureUi
         editorOverview = panel.Row(string.Empty);
         editorSphereInfo = panel.Row(string.Empty);
         editorPowerDesc = panel.Row(string.Empty);
+        if (editorEntry is { } entry)
+        {
+            panel.Row(TypeLabel(entry) + " ↗", () =>
+            {
+                if (!ReferenceEquals(panel, editor) || !ReferenceEquals(star, selected) ||
+                    window == null || window.selection == null || window.selection.viewDysonSphere is not { } target ||
+                    !ReferenceEquals(target.starData, selected) || !ReferenceEquals(entry, MegaStructureRuntime.ForSphere(target))) return;
+                MegaStructureRuntime.OpenEditor(target);
+            });
+        }
         var ordered = MegaStructures.Ordered;
         for (int i = 0; i < ordered.Length; i++)
         {
@@ -137,7 +155,13 @@ internal static class MegaStructureUi
             var sprite = LoadIcon(option);
             int starIndex = selected.index;
             string key = option.Key;
-            var label = panel.Row(string.Empty, () => SelectEditorOption(starIndex, key), sprite);
+            var label = panel.Row(string.Empty, () =>
+            {
+                if (!ReferenceEquals(panel, editor) || window == null || window.selection == null ||
+                    !ReferenceEquals(window.selection.viewStar, selected) || GameMain.data?.galaxy?.stars is not { } stars ||
+                    (uint)starIndex >= stars.Length || !ReferenceEquals(stars[starIndex], selected)) return;
+                SelectEditorOption(starIndex, key);
+            }, sprite);
             editorOptions.Add(new EditorOptionRow { Option = option, Label = label });
         }
         RefreshEditorPanel(window, selected);
@@ -155,6 +179,7 @@ internal static class MegaStructureUi
         DysonSphere? sphere = null;
         var selection = window != null ? window.selection : null;
         if (selection != null) sphere = selection.viewDysonSphere;
+        if (sphere != null && !ReferenceEquals(sphere.starData, selected)) sphere = null;
         string overview = sphere != null ? FormatText(type.FormatOverview, sphere, type.OwnerModGuid) : string.Empty;
         string sphereInfo = sphere != null ? FormatText(type.FormatSphereInfo, sphere, type.OwnerModGuid) : string.Empty;
         string powerDesc = sphere != null ? FormatText(type.FormatPowerDesc, sphere, type.OwnerModGuid) : string.Empty;
@@ -250,12 +275,37 @@ internal static class MegaStructureUi
         editorOptions.Clear();
     }
 
+    [HarmonyPostfix, HarmonyPatch(typeof(UIDEPowerDesc), nameof(UIDEPowerDesc.UpdateUI))]
+    private static void PowerValues(UIDEPowerDesc __instance, DysonSphere? ___dysonSphere)
+    {
+        if (DSPGame.IsMenuDemo || ___dysonSphere == null) return;
+        var type = MegaStructureRuntime.ForSphere(___dysonSphere);
+        if (type.FormatPowerValues == null) return;
+        try
+        {
+            if (type.FormatPowerValues(___dysonSphere) is not { } values ||
+                !ReferenceEquals(type, MegaStructureRuntime.ForSphere(___dysonSphere))) return;
+            SetValue(__instance.valueText1, values.Value1);
+            SetValue(__instance.valueText2, values.Value2);
+            SetValue(__instance.valueText3, values.Value3);
+            SetValue(__instance.valueText4, values.Value4);
+            SetValue(__instance.supplyRatioText, values.SupplyRatio);
+        }
+        catch (Exception ex) { Report(type.OwnerModGuid, ex); }
+    }
+
+    private static void SetValue(Text? text, string? value)
+    {
+        if (text != null && value != null && text.text != value) text.text = value;
+    }
+
     private static void ApplyPowerLabels(UIDysonEditor? window, MegaStructurePowerLabels? labels)
     {
         RestorePowerLabels();
         if (!labels.HasValue) return;
         if (!EnsurePowerDescRefs(window)) return;
         var value = labels.Value;
+        ApplyPowerLabel(powerLabel1, value.Label1, ref vanillaLabel1, ref appliedLabel1, ref overridden1);
         ApplyPowerLabel(powerLabel2, value.Label2, ref vanillaLabel2, ref appliedLabel2, ref overridden2);
         ApplyPowerLabel(powerLabel3, value.Label3, ref vanillaLabel3, ref appliedLabel3, ref overridden3);
         ApplyPowerLabel(powerLabel4, value.Label4, ref vanillaLabel4, ref appliedLabel4, ref overridden4);
@@ -263,7 +313,8 @@ internal static class MegaStructureUi
         if (powerLegend4 != null && value.ShowLegend4.HasValue)
         {
             vanillaLegend4Active = powerLegend4.activeSelf;
-            powerLegend4.SetActive(value.ShowLegend4.Value);
+            appliedLegend4 = value.ShowLegend4.Value;
+            powerLegend4.SetActive(appliedLegend4);
             overriddenLegend = true;
         }
     }
@@ -284,13 +335,14 @@ internal static class MegaStructureUi
 
     private static void RestorePowerLabels()
     {
+        RestorePowerLabel(powerLabel1, ref vanillaLabel1, ref appliedLabel1, ref overridden1);
         RestorePowerLabel(powerLabel2, ref vanillaLabel2, ref appliedLabel2, ref overridden2);
         RestorePowerLabel(powerLabel3, ref vanillaLabel3, ref appliedLabel3, ref overridden3);
         RestorePowerLabel(powerLabel4, ref vanillaLabel4, ref appliedLabel4, ref overridden4);
         RestorePowerLabel(powerCircleLabel, ref vanillaCircleLabel, ref appliedCircleLabel, ref overriddenCircle);
         if (overriddenLegend)
         {
-            if (powerLegend4 != null) powerLegend4.SetActive(vanillaLegend4Active);
+            if (powerLegend4 != null && powerLegend4.activeSelf == appliedLegend4) powerLegend4.SetActive(vanillaLegend4Active);
             overriddenLegend = false;
         }
     }
@@ -317,6 +369,7 @@ internal static class MegaStructureUi
         if (ReferenceEquals(cachedPowerDescRoot, root)) return true;
         RestorePowerLabels();
         cachedPowerDescRoot = root;
+        powerLabel1 = root.Find("label-1")?.GetComponent<Text>();
         powerLabel2 = root.Find("label-2")?.GetComponent<Text>();
         powerLabel3 = root.Find("label-3")?.GetComponent<Text>();
         powerLabel4 = root.Find("label-4")?.GetComponent<Text>();
@@ -332,7 +385,10 @@ internal static class MegaStructureUi
     private static void ResetPowerDescRefs()
     {
         cachedPowerDescRoot = null;
-        powerLabel2 = powerLabel3 = powerLabel4 = powerCircleLabel = null;
+        editorEntry = null;
+        powerLabel1 = powerLabel2 = powerLabel3 = powerLabel4 = powerCircleLabel = null;
+        vanillaLabel1 = appliedLabel1 = null;
+        overridden1 = false;
         powerLegend4 = null;
         vanillaLabel2 = vanillaLabel3 = vanillaLabel4 = vanillaCircleLabel = null;
         appliedLabel2 = appliedLabel3 = appliedLabel4 = appliedCircleLabel = null;

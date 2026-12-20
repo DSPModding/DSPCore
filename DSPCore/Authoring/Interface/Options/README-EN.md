@@ -1,14 +1,27 @@
 # Options
 
-The Options module lets mods declare simple options that DSPCore binds to the BepInEx `ConfigFile`, and provides a DSPCore tab inside the vanilla option window. The public surface includes the `Options.Page(...).Section(...)` page context entry, mod-scoped registries through `Options.Scope(...)`, `String`, `Bool`, `Int`, `Float`, `Enum`, `IntRange`, and `FloatRange` short entries, lower-level string registration, option page descriptors, settings version descriptors, option import/export, and `Options.OpenWindow()`.
+The Options module lets mods declare simple options that DSPCore binds to the BepInEx `ConfigFile`, and provides a DSPCore tab inside the vanilla option window. The public surface includes the `mod.OptionsPage(...).Section(...)` page context entry, mod-scoped registries through `mod.OptionsScope()`, `String`, `Bool`, `Int`, `Float`, `Enum`, `IntRange`, and `FloatRange` short entries, lower-level string registration, option page descriptors, settings version descriptors, option import/export, and `Options.OpenWindow()`.
+
+## Live integers and enums
+
+Use the bound mod context to share a page and config file. Call `BindExisting` for an existing BepInEx integer or enum entry to retain its type, current value, section, key and file description. For new keys, `BindInt` and `BindEnum` return live handles. New enum entries store names as strings for compatibility.
+
+```csharp
+var section = mod.OptionsSection("Display").ForSettingsPage();
+var rows = section.BindInt("Rows", 3, "Number of rows in the panel.",
+    new OptionUi { Tooltip = "Display.Rows.Help" });
+var mode = section.BindEnum("Mode", DisplayMode.Normal, "Layout mode.");
+```
+
+`description` supplies the `.cfg` comment at binding. `OptionUi.Tooltip` or `rows.Tooltip` supplies UI help. Clearing the tooltip hides the help and preserves the file comment. See [the example](Examples/OptionRegistrationExample.cs).
 
 ## What This Module Provides
 
 - Mods can declare options from authoring code without holding the DSPCore plugin instance.
 - Options are isolated by owning mod GUID: different mods can reuse the same config section, config key, and page ID without overwriting values, page descriptors, versions, or change listeners.
-- Registering through `Options.Page(...)`, `OptionSection`, or `ModContext` automatically carries the page owner mod GUID. Direct registry code can use `Options.Scope(ownerModGuid)` for a stable mod-scoped view.
-- A mod can bind its config section to its own BepInEx `ConfigFile` through `Options.UseConfigFile(ownerModGuid, section, config)`.
-- Simple options can use short entries such as `Options.Bool(...)`, `Options.IntRange(...)`, and `Options.Enum(...)` to register and read in one call. When several rows belong to one settings page, use `Options.Page(...).Section(...)` first to fix the page and section, then call the same short entries on `OptionSection`.
+- Registering through `mod.OptionsPage(...)`, `OptionSection`, or `ModContext` automatically carries the page owner mod GUID. Direct registry code can use `mod.OptionsScope()` for a stable mod-scoped view.
+- `mod.OptionsSection(...)` uses the bound plugin’s BepInEx `ConfigFile` when available.
+- Simple options can use short entries such as `Options.Bool(...)`, `Options.IntRange(...)`, and `Options.Enum(...)` to register and read in one call. When several rows belong to one settings page, use `mod.OptionsPage(...).Section(...)` first to fix the page and section, then call the same short entries on `OptionSection`.
 - When display names, order, or reset buttons are needed, pass `OptionUi` to the same method name. Page contexts carry `PageId` automatically.
 - DSPCore binds options registered before startup, and also binds options registered after startup.
 - If the DSPCore runtime has not bound the config file yet, short entries return the descriptor default instead of an empty string.
@@ -36,8 +49,8 @@ These methods register the option first, then return the current value. Use them
 When several rows belong to the same settings page, prefer a page context so each row does not repeat `pageId` and `section`:
 
 ```csharp
-OptionSection settings = Options
-    .Page("com.example.settings", "com.example.my-mod", "Example Settings")
+OptionSection settings = mod
+    .OptionsPage("Example Settings", pageId: "settings")
     .Section("Example");
 
 bool enabled = settings.Bool("Enabled", true, "Enable example feature.");
@@ -49,12 +62,11 @@ If one page occasionally needs rows from different config sections, call the sam
 When the row needs presentation metadata, keep the same short entry and pass `OptionUi`:
 
 ```csharp
-bool enabled = Options.Bool(
-    "Example",
+bool enabled = settings.Bool(
     "Enabled",
     true,
     "Enable example feature.",
-    new OptionUi(PageId: "com.example.settings", DisplayName: "Enable Example")
+    new OptionUi(DisplayName: "Enable Example")
     {
         Order = 10,
         CanReset = true
@@ -66,23 +78,24 @@ bool enabled = Options.Bool(
 ## Capability: Mod-Scoped Options
 
 ```csharp
-OptionSection alpha = Options
-    .Page("settings", "mod.alpha", "Alpha Settings")
+// Each plugin supplies its own bound ModContext.
+OptionSection alpha = alphaMod
+    .OptionsPage("Alpha Settings", pageId: "settings")
     .Section("config");
-OptionSection beta = Options
-    .Page("settings", "mod.beta", "Beta Settings")
+OptionSection beta = betaMod
+    .OptionsPage("Beta Settings", pageId: "settings")
     .Section("config");
 
 var alphaMessage = alpha.BindBool("ShowMessageBox", true, "Alpha message toggle.");
 var betaMessage = beta.BindBool("ShowMessageBox", false, "Beta message toggle.");
 
-OptionRegistry alphaScope = Options.Scope("mod.alpha");
+OptionRegistry alphaScope = alphaMod.OptionsScope();
 bool alphaValue = alphaScope.GetBool("config", "ShowMessageBox", true);
 ```
 
-`Options.Page(...)`, `OptionPage`, and `OptionSection` write the page owner `OwnerModGuid` onto registered option descriptors. `OptionRegistry` indexes options by `(OwnerModGuid, Section, Key)`, pages by `(OwnerModGuid, PageId)`, and versions by `OwnerModGuid`. `Options.Scope(ownerModGuid)` returns a filtered snapshot and lookup view; export and import through that view only affect that mod's registered options.
+`mod.OptionsPage(...)`, `OptionPage`, and `OptionSection` write the page owner `OwnerModGuid` onto registered option descriptors. `OptionRegistry` indexes options by `(OwnerModGuid, Section, Key)`, pages by `(OwnerModGuid, PageId)`, and versions by `OwnerModGuid`. `mod.OptionsScope()` returns a filtered snapshot and lookup view; export and import through that view only affect that mod's registered options.
 
-Call `Options.UseConfigFile(ownerModGuid, section, config)` before binding to preserve the section name in the mod’s own file. `mod.OptionsSection(...)` does this automatically. Sections in a shared DSPCore file use `guid.section`. The legacy section-only lookup prefers an unowned entry, then the first registered owner. Use a scope for colliding keys.
+`mod.OptionsSection(...)` preserves the section name in the plugin’s own config file. Sections in a shared DSPCore file use `guid.section`. The legacy section-only lookup prefers an unowned entry, then the first registered owner. Use a scope for colliding keys.
 
 ## Capability: Import And Export Options
 
@@ -148,13 +161,13 @@ The `Enum` dropdown recognizes both `Choices` and `ChoiceOptions`: a descriptor 
 - Options are displayed as a page inside the vanilla option window; DSPCore does not create a separate settings window.
 - Key bindings are not option rows. `CanOverride=true` key bindings are injected into the vanilla `BuiltinKey` / `overrideKeys` data model and handled by the vanilla key-binding page.
 - Invalid `Int` / `Float` input is reverted to the current config value; range sliders write back according to their minimum, maximum, and step values.
-- `Options.Page(...)` registers the page and returns a context. `Options.RegisterPage(...)` remains available for old calls that only want to register the page descriptor.
+- `mod.OptionsPage(...)` registers the page and returns a context. `Options.RegisterPage(...)` remains available for old calls that only want to register the page descriptor.
 - `OptionUi.Order` only changes in-window ordering inside the same page; it does not change config load order.
 - The Reset button only writes the descriptor default value; it does not run migrations, restart logic, or custom side effects.
 - The text export format is for DSPCore's own `ImportText(...)` round trip, not a promised hand-editing format.
 - Imports only overwrite registered options; they do not create new option descriptors.
 - Config keys should stay stable so player configuration remains valid.
-- Options with the same `Section` and `Key` in different mods stay isolated. Legacy unowned entries such as `Options.GetString(...)` remain compatible and resolve a unique matching scoped option; when multiple mods reuse the same `Section` and `Key`, query through `Options.Scope(ownerModGuid)` or the owning page/section context.
+- Options with the same `Section` and `Key` in different mods stay isolated. Legacy unowned entries such as `Options.GetString(...)` remain compatible and resolve a unique matching scoped option; when multiple mods reuse the same `Section` and `Key`, query through `mod.OptionsScope()` or the owning page/section context.
 - `OptionRegistry.GetAll()`, `GetPages()`, and `GetVersions()` return snapshots; the global registry returns all entries while a scoped registry returns only that mod's entries.
 - `OptionRegistry.Register` and the `Options` registration shortcuts reject null or whitespace `Section` / `Key` before replacing an existing descriptor. Owner mod GUIDs are trimmed on registration and lookup; querying an empty section, empty key, or missing entry returns an empty string or default value, and `SetString` returns `false` instead of throwing.
 

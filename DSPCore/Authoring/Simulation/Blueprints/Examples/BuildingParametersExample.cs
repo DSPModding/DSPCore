@@ -2,11 +2,10 @@ using DSPCore;
 
 internal static class BuildingParametersExample
 {
-    public static void Register()
+    public static void Register(ModContext mod)
     {
-        Blueprints.Register(
+        mod.Blueprint(
             blockId: "com.example.mode",
-            ownerModGuid: "com.example.my-mod",
             copy: static (factory, objectId) => new[] { 1 },
             paste: static (factory, entityId, data) =>
             {

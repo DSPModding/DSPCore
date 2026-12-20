@@ -9,13 +9,14 @@ public sealed class LogisticsExamplePlugin : BaseUnityPlugin
 
     private void Awake()
     {
-        speed = Logistics.RegisterShipModifier("fast-ships", Info.Metadata.GUID, (ref LogisticsShipSpeedContext context) =>
+        var mod = DspCore.Bind(this, ModKind.Standard);
+        speed = mod.RegisterLogisticsShipModifier("fast-ships", (ref LogisticsShipSpeedContext context) =>
         {
             context.SailSpeed = context.SailSpeed * 1.5f;
             context.WarpSpeed = context.WarpSpeed * 1.25f;
         }, priority: 10, clampBoundaryOvershoot: true);
 
-        energy = Logistics.RegisterTripEnergyModifier("cheap-trips", Info.Metadata.GUID, (ref LogisticsTripEnergyContext context) =>
+        energy = mod.RegisterLogisticsTripEnergyModifier("cheap-trips", (ref LogisticsTripEnergyContext context) =>
         {
             context.EnergyMultiplier *= 0.8;
         }, priority: 0);

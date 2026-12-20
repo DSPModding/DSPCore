@@ -27,14 +27,13 @@ The Multiplayer module provides the soft multiplayer declarations and send abstr
 ## Capability: Declare Multiplayer Boundaries
 
 ```csharp
-Multiplayer.RegisterPacket(
+var mod = DspCore.Bind(this, ModKind.Standard);
+mod.RegisterPacket(
     packetId: "com.example.sync-mode",
-    ownerModGuid: "com.example.my-mod",
     handler: HandlePacket);
 
-Multiplayer.RegisterHostRelay(
+mod.RegisterHostRelay(
     packetId: "com.example.sync-mode",
-    ownerModGuid: "com.example.my-mod",
     handleOnHost: HandleOnHost);
 
 if (Multiplayer.HasTransport)
@@ -45,7 +44,7 @@ if (Multiplayer.HasTransport)
 }
 ```
 
-Mods should prefer the parameter short entries for ordinary declarations. `MultiplayerPacketDescriptor`, `MultiplayerRelayDescriptor`, `MultiplayerPlanetDataDescriptor`, and `MultiplayerClientSaveDescriptor` can also be passed directly to the corresponding `Register...(...)` method for configuration-driven or batch construction.
+Use `mod.RegisterPlanetData(...)` and `mod.RegisterClientIntoOtherSave(...)` for planet requests and missing saves. Existing descriptor overloads remain available for compatibility.
 
 ## Capability: Adapter Declaration Reads And Dispatch
 
@@ -97,7 +96,7 @@ After version negotiation the adapter writes a 32-bit byte length followed by th
 
 ## Join settings and planet loads
 
-Register during startup with `Multiplayer.RegisterModSync(guid, version, exportJoinState, importJoinState, checkVersion)` or `mod.RegisterModSync(version, ...)`. Reusing a GUID replaces its declaration. Without registrations the adapter keeps the previous version and snapshot format. Otherwise it hashes ordinally sorted GUID/version pairs and follows the snapshot with a length-prefixed settings block of up to 16 MiB. Each entry has a GUID, version and length-prefixed payload.
+Register during startup with `mod.RegisterModSync(version, exportJoinState, importJoinState, checkVersion)`. Reusing a GUID replaces its declaration. Without registrations the adapter keeps the previous version and snapshot format. Otherwise it hashes ordinally sorted GUID/version pairs and follows the snapshot with a length-prefixed settings block of up to 16 MiB. Each entry has a GUID, version and length-prefixed payload.
 
 Both peers need the same registrations and exact versions by default. A custom `checkVersion(host, local)` can defer a mod digest mismatch to per-mod validation. The client checks every entry before invoking import callbacks in GUID order. Each callback reads only its payload. An exception stops the join and identifies the mod. Earlier callbacks may already have run, so validate your payload before applying it.
 
@@ -107,8 +106,8 @@ Pass `autoSyncOnPlanetLoad: true` to `RegisterPlanetData` to request data when t
 
 ## State-change relays, deferred join import, and player state queries
 
-- **Bidirectional state changes**: Use `Multiplayer.RegisterStateChange(packetId, guid, Func<BinaryReader, bool> apply)` (or `mod.RegisterStateChange`) with `Multiplayer.SendStateChange(packetId, write)`. Clients automatically send through host relay, the host verifies the remote client sender and relays accepted (`true`) changes to all other clients, and remote-request echo loops are blocked automatically. State changes received before the client session is published are buffered in arrival order and applied when the client session activates; the buffer is capped at 1024 entries or 4 MiB, dropping new arrivals with one warning. A throwing callback is reported for its mod without stopping later entries. Switching to host or leaving the session discards the buffer, and switching to another session (even while still a client) or replacing the transport during application aborts the remaining old entries so stale state cannot overwrite the new session.
-- **Join-sync and `IntoOtherSave` protection**: By default (`ModSyncDescriptor.SkipIntoOtherSaveOnClient = true`), when a client imports join state via `ImportJoinState` during handshake, the immediately following client `GameData.NewGame` skips `IntoOtherSave` once for that mod so freshly imported state is not wiped. When a mod needs `GameMain.galaxy` to exist before applying join state, register via `Multiplayer.RegisterModSyncWhenWorldReady(...)` (or `mod.RegisterModSyncWhenWorldReady(...)`): DSPCore runs `IntoOtherSave` first to clear stale state, then flushes `ImportWhenWorldReady` as soon as the client world is created—no `Update()` polling needed.
+- **Bidirectional state changes**: Use `mod.RegisterStateChange(packetId, apply)` with `Multiplayer.SendStateChange(packetId, write)`. Clients automatically send through host relay, the host verifies the remote client sender and relays accepted (`true`) changes to all other clients, and remote-request echo loops are blocked automatically. State changes received before the client session is published are buffered in arrival order and applied when the client session activates; the buffer is capped at 1024 entries or 4 MiB, dropping new arrivals with one warning. A throwing callback is reported for its mod without stopping later entries. Switching to host or leaving the session discards the buffer, and switching to another session (even while still a client) or replacing the transport during application aborts the remaining old entries so stale state cannot overwrite the new session.
+- **Join-sync and `IntoOtherSave` protection**: By default (`ModSyncDescriptor.SkipIntoOtherSaveOnClient = true`), when a client imports join state via `ImportJoinState` during handshake, the immediately following client `GameData.NewGame` skips `IntoOtherSave` once for that mod so freshly imported state is not wiped. When a mod needs `GameMain.galaxy` to exist before applying join state, register via `mod.RegisterModSyncWhenWorldReady(...)`: DSPCore runs `IntoOtherSave` first to clear stale state, then flushes `ImportWhenWorldReady` as soon as the client world is created—no `Update()` polling needed.
 - **Read-only player location queries**: Use `Multiplayer.TryGetPlayerState(playerId, out MultiplayerPlayerState state)` or `Multiplayer.TryGetPlayerLocation(playerId, out planetId, out uPosition)` when the active transport implements `IMultiplayerPlayerStateProvider` (implemented by `DSPCore.NebulaAdapter`), removing the need to reflect into Nebula internals.
 - **Host-side remote player inventory & reconnect pending delivery queue**:
   - `Multiplayer.TryGetPlayerInventory(playerId, out PlayerInventorySnapshot snapshot)` reads local or remote player inventory, delivery package, and live connection status;

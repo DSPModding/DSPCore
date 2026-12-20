@@ -54,4 +54,15 @@ public static class Features
     {
         return DspCore.Features.GetAll();
     }
+
+    /// <summary>用本地 ID 注册功能块并返回完整 ID。Registers a feature by local ID and returns its full ID.</summary>
+    public static string RegisterFeature(this ModContext mod, string id, string displayName, Action? initialize,
+        int priority = 0, IReadOnlyList<string>? dependencies = null)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("A local feature ID is required.", nameof(id));
+        var fullId = mod.Guid + "." + id;
+        Register(fullId, displayName, initialize, priority, dependencies);
+        return fullId;
+    }
 }

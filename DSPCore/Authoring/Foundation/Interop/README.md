@@ -14,27 +14,27 @@
 
 ### 1. 命名命令（零 DLL 引用 RPC）
 
-- `Interop.RegisterCommand<TArg, TResult>(commandId, ownerModGuid, handler, description)`：注册带参数与返回值的命令。
-- `Interop.RegisterCommand<TArg>(commandId, ownerModGuid, handler, description)`：注册带参数无返回值的命令。
-- `Interop.RegisterCommand(commandId, ownerModGuid, handler, description)`：注册无参数命令。
+- `mod.RegisterCommand<TArg, TResult>(commandId, handler, description)`：注册带参数与返回值的命令。
+- `mod.RegisterCommand<TArg>(commandId, handler, description)`：注册带参数无返回值的命令。
+- `mod.RegisterCommand(commandId, handler, description)`：注册无参数命令。
 - `Interop.HasCommand(commandId)`：查询命令是否存在。
 - `Interop.TryInvoke<TArg, TResult>(commandId, arg, out result)` / `TryInvoke<TArg>(...)` / `TryInvoke(...)`：安全调用命令；目标模组未安装或签名不匹配时返回 `false`，不抛异常。
 
-通过 `ModContext`（`var mod = DspCore.Bind(this, ModKind.Standard);`）可直接调用 `mod.RegisterCommand(...)`，无需重复传 `ownerModGuid`。
+通过 `var mod = DspCore.Bind(this, ModKind.Standard);` 绑定一次，命令、订阅和服务沿用绑定身份。
 
 ### 2. 主题事件总线（Pub / Sub）
 
-- `Interop.Subscribe<TPayload>(topic, ownerModGuid, handler)` / `Subscribe(topic, ownerModGuid, handler)`：订阅事件并返回 `IDisposable` 取消订阅句柄。
+- `mod.Subscribe<TPayload>(topic, handler)` / `mod.Subscribe(topic, handler)`：订阅事件并返回 `IDisposable` 取消订阅句柄。
 - `Interop.Publish<TPayload>(topic, payload)` / `Publish(topic)`：发布事件并返回成功送达的订阅者数量。
 
 ### 3. 服务发布与发现（共享契约场景）
 
-- `Interop.PublishService<TService>(ownerModGuid, service, serviceId)`：发布接口或共享服务实例。
+- `mod.PublishService<TService>(service, serviceId)`：发布接口或共享服务实例。
 - `Interop.TryGetService<TService>(out service, serviceId)`：按类型或可选 `serviceId` 检索服务。
 
 ## 默认值、冲突与边界
 
-- **推荐命名规范**：`commandId` 与 `topic` 建议使用 `"{modGuid}:{action}"` 格式，避免不同模组重名。
+- 用 `mod.InteropId("name")` 一次生成自己的命令 ID 和主题。名称会去除首尾空白，拒绝空白名称或冒号。注册和发布沿用传入的 ID，访问对端时写完整的 `other.mod:name`。
 - **重复注册行为**：同一个 `commandId` 或 `serviceId` 重复注册时会覆盖旧条目；同一 `topic` 支持多个独立订阅者按注册顺序接收。
 - `Publish` 按发布时的订阅快照分发。重复订阅同一回调时，每个句柄只取消自己的那一次订阅，重复释放同一句柄安全。
 - `TryInvoke<TArg, TResult>` 遇到无返回值的命令会直接返回 `false`，跳过命令执行。服务和命令可在 `Errors.BuildDiagnosticText(...)` 的 `Interop` 段查看。

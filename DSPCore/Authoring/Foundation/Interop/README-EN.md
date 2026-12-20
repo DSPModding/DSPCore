@@ -14,27 +14,27 @@
 
 ### 1. Named Commands (Zero-Reference RPC)
 
-- `Interop.RegisterCommand<TArg, TResult>(commandId, ownerModGuid, handler, description)`
-- `Interop.RegisterCommand<TArg>(commandId, ownerModGuid, handler, description)`
-- `Interop.RegisterCommand(commandId, ownerModGuid, handler, description)`
+- `mod.RegisterCommand<TArg, TResult>(commandId, handler, description)`
+- `mod.RegisterCommand<TArg>(commandId, handler, description)`
+- `mod.RegisterCommand(commandId, handler, description)`
 - `Interop.HasCommand(commandId)`
 - `Interop.TryInvoke<TArg, TResult>(commandId, arg, out result)` / `TryInvoke<TArg>(...)` / `TryInvoke(...)`
 
-With `ModContext` (`var mod = DspCore.Bind(this, ModKind.Standard);`), call `mod.RegisterCommand(...)` directly without repeating `ownerModGuid`.
+Bind once with `var mod = DspCore.Bind(this, ModKind.Standard);`. Commands, subscriptions and services inherit the bound owner.
 
 ### 2. Topic Event Bus (Pub / Sub)
 
-- `Interop.Subscribe<TPayload>(topic, ownerModGuid, handler)` / `Subscribe(topic, ownerModGuid, handler)` returns an `IDisposable` handle to unsubscribe cleanly.
+- `mod.Subscribe<TPayload>(topic, handler)` / `mod.Subscribe(topic, handler)` returns an `IDisposable` handle to unsubscribe cleanly.
 - `Interop.Publish<TPayload>(topic, payload)` / `Publish(topic)` delivers to matching subscribers and returns the delivered count.
 
 ### 3. Service Directory
 
-- `Interop.PublishService<TService>(ownerModGuid, service, serviceId)`
+- `mod.PublishService<TService>(service, serviceId)`
 - `Interop.TryGetService<TService>(out service, serviceId)`
 
 ## Defaults, Conflicts, and Boundaries
 
-- **Naming convention**: Prefer `"{modGuid}:{action}"` for command IDs and topics to avoid collisions across mods.
+- Generate your own command IDs and topics once with `mod.InteropId("name")`. It trims the name and rejects blank names or colons. Registration and publishing use IDs unchanged. Use the full `other.mod:name` for external targets.
 - **Repeated registration**: Re-registering the same `commandId` or `serviceId` replaces the prior entry; subscribing to a topic appends listeners in order.
 - `Publish` uses a snapshot of the current subscriptions. Each handle removes only its own registration, even for duplicate callbacks. Disposing a handle repeatedly is safe.
 - `TryInvoke<TArg, TResult>` returns `false` without invoking a command that returns `void`. The `Interop` section of `Errors.BuildDiagnosticText(...)` lists registered services and commands.

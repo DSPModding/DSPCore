@@ -14,22 +14,21 @@ namespace ExampleMod;
 // Usage:
 // - Register after recipe ids and machine item ids are known.
 // - Keep RecipeIds and AssemblerItemIds stable across versions when possible.
-// - Use GameEnums.RegisterItemType(...) when you need a stable item type descriptor.
+// - Use mod.RegisterItemType(...) when you need a stable item type descriptor.
 // - Use ItemProto.SetCustomItemType() when you only need a direct marker.
 public static class RecipeTypeRegistrationExample
 {
-    public static System.IDisposable RegisterComposite()
+    public static System.IDisposable RegisterComposite(ModContext mod)
     {
-        GameEnums.RegisterRecipeType("mod.casting", "mod", "Casting", new[] { 9554 }, customEnumValue: 9);
+        mod.RegisterRecipeType("casting", "Casting", new[] { 9554 }, customEnumValue: 9);
         return GameEnums.RegisterRecipeTypeMatcher((ERecipeType)12,
             type => type == ERecipeType.Assemble || (int)type == 9 || (int)type == 10);
     }
 
-    public static void Register()
+    public static void Register(ModContext mod)
     {
-        GameEnums.RegisterRecipeType(
+        mod.RegisterRecipeType(
             id: "example.special-smelting",
-            ownerModGuid: "com.example.my-mod",
             displayName: "Special Smelting",
 
             // 这些配方会被标记为自定义类型。
@@ -40,9 +39,8 @@ public static class RecipeTypeRegistrationExample
             // Only these assembler or machine item ids can use those recipes.
             assemblerItemIds: new[] { 9554 });
 
-        GameEnums.RegisterItemType(
+        mod.RegisterItemType(
             id: "example.special-items",
-            ownerModGuid: "com.example.my-mod",
             displayName: "Special Items",
 
             // 这些物品会映射到 DSPCore 预留的 EItemType.Custom 槽位。

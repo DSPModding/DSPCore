@@ -13,7 +13,7 @@ namespace ExampleMod;
 // Usage:
 // - Register soft multiplayer declarations once during startup.
 // - Keep packet and request ids stable across versions.
-// - Use descriptor overloads only for batch or configuration-driven declarations.
+// - Pass the bound ModContext to Register. The adapter looks up the target mod by GUID.
 internal static class SoftPacketExample
 {
     private static int mode;
@@ -26,42 +26,38 @@ internal static class SoftPacketExample
     }
     private static readonly System.Collections.Generic.Dictionary<int, int> Levels = new();
 
-    public static void Register()
+    public static void Register(ModContext mod)
     {
-        Multiplayer.RegisterModSync("com.example.my-mod", "1.0.0",
+        mod.RegisterModSync("1.0.0",
             writer => writer.Write(mode), reader => mode = reader.ReadInt32());
-        Multiplayer.RegisterPacket(
+        mod.RegisterPacket(
             packetId: "com.example.sync-mode",
-            ownerModGuid: "com.example.my-mod",
             handler: static (payload, context) =>
             {
                 if (Multiplayer.IsClient && context.SenderIsHost && payload.Length == sizeof(int))
                     mode = System.BitConverter.ToInt32(payload, 0);
             });
 
-        Multiplayer.RegisterHostRelay(
+        mod.RegisterHostRelay(
             packetId: "com.example.sync-mode",
-            ownerModGuid: "com.example.my-mod",
             handleOnHost: static (payload, context) =>
             {
                 if (context.SenderIsHost) Multiplayer.Read(payload, reader => mode = reader.ReadInt32());
             });
 
-        Multiplayer.RegisterPlanetData(
+        mod.RegisterPlanetData(
             requestId: "com.example.planet-state",
-            ownerModGuid: "com.example.my-mod",
             exportPlanetData: static id => Multiplayer.Write(w => w.Write(Levels.TryGetValue(id, out var value) ? value : 0)),
             importPlanetData: static (id, payload) => Multiplayer.Read(payload, r => Levels[id] = r.ReadInt32()),
             autoSyncOnPlanetLoad: true);
 
-        Multiplayer.RegisterClientIntoOtherSave(
-            ownerModGuid: "com.example.my-mod",
+        mod.RegisterClientIntoOtherSave(
             intoOtherSave: static () =>
             {
             });
     }
 
-    public static void AdapterRead()
+    public static void AdapterRead(string targetModGuid)
     {
         MultiplayerBridgeSnapshot snapshot = Multiplayer.GetAdapterSnapshot();
         foreach (MultiplayerPacketDescriptor packet in snapshot.Packets)
@@ -74,7 +70,7 @@ internal static class SoftPacketExample
             string requestId = request.RequestId;
         }
 
-        if (Multiplayer.TryGetClientSaveInitializer("com.example.my-mod", out var initializer))
+        if (Multiplayer.TryGetClientSaveInitializer(targetModGuid, out var initializer))
         {
             string ownerModGuid = initializer.OwnerModGuid;
         }

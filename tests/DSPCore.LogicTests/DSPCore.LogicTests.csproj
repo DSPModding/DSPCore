@@ -14,6 +14,16 @@
     <Compile Include="..\..\DSPCore\Systems\Interface\UiRuntime\UiTooltipBinding.cs" Link="Linked\UiTooltipBinding.cs" />
     <Compile Include="..\..\DSPCore\Systems\Interface\NewGame\NewGameUiGroupVisibility.cs" Link="Linked\NewGameUiGroupVisibility.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Paging\UiPagingWheel.cs" Link="Linked\UiPagingWheel.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\Pickers\Api\PickerRegistry.cs;..\..\DSPCore\Authoring\Interface\Pickers\Api\PickerRequest.cs;..\..\DSPCore\Authoring\Interface\Pickers\Api\Pickers.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Authoring\Content\DataPhases\Api\ProtoRegistration.cs" Link="Linked\ProtoRegistration.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Content\Tutorials\Api\Tutorials.cs" Link="Linked\Tutorials.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\Features.cs" Link="Linked\Features.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\Modules.cs" Link="Linked\Modules.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Errors\Api\Errors.cs" Link="Linked\Errors.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Simulation\Saves\Api\ModContextSaves.cs" Link="Linked\ModContextSaves.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\Pickers\Api\PickerHandle.cs" Link="Linked\PickerHandle.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Foundation\AchievementPolicy\VanillaAchievementIndex.cs" Link="Linked\VanillaAchievementIndex.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Achievements\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\AudioBank.cs" Link="Linked\AudioBank.cs" />
     <Compile Include="..\..\DSPCore\Systems\Foundation\ResourceLoading\EmbeddedAudioRuntime.cs" Link="Linked\EmbeddedAudioRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\MatrixProjection\MatrixRuntime.cs" Link="Linked\MatrixRuntime.cs" />

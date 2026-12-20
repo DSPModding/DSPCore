@@ -1,6 +1,6 @@
 # 实体组件
 
-Components 模块让模组把自定义逻辑挂到星球工厂里的具体实体上。作者可用 `Components.Register<TComponent>(...)` 注册带无参构造函数的组件；需要完整上下文构造时再声明 `ComponentDescriptor`。DSPCore 会在实体创建时按 item id、model index 或 `PrefabDesc` 条件创建组件，并在实体移除、工厂 tick 和存档导入导出时转发生命周期。
+Components 模块让模组把自定义逻辑挂到星球工厂里的具体实体上。作者可用 `mod.Component<TComponent>(...)` 注册带无参构造函数的组件；需要完整上下文构造时再声明 `ComponentDescriptor`。DSPCore 会在实体创建时按 item id、model index 或 `PrefabDesc` 条件创建组件，并在实体移除、工厂 tick 和存档导入导出时转发生命周期。
 
 ## 这个模块带来什么便利
 
@@ -13,13 +13,12 @@ Components 模块让模组把自定义逻辑挂到星球工厂里的具体实体
 ## 功能：短入口注册组件
 
 ```csharp
-Components.Register<ExampleCounterComponent>(
+mod.Component<ExampleCounterComponent>(
     componentId: "com.example.counter",
-    ownerModGuid: "com.example.my-mod",
     itemId: 9554);
 ```
 
-`Register<TComponent>(...)` 会用无参构造函数创建组件，并把 `componentId`、`PlanetFactory` 和实体 ID 写入组件上下文。需要根据 `PlanetFactory`、entity id、`PrefabDesc` 或 prebuild id 自定义构造对象时，使用 `Components.Register(new ComponentDescriptor(...))`。
+`mod.Component<TComponent>(...)` 会用无参构造函数创建组件，并把 `componentId`、`PlanetFactory` 和实体 ID 写入组件上下文。需要根据 `PlanetFactory`、entity id、`PrefabDesc` 或 prebuild id 自定义构造对象时，使用 `Components.Register(new ComponentDescriptor(...))`。
 
 ## 边界
 

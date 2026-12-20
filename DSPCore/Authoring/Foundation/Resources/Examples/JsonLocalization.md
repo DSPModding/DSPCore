@@ -10,9 +10,9 @@ Call `JsonLocalizationExample.Register(DspCore.Bind(this, ModKind.Standard, "ass
 { "example.machine": "Машина", "example.start": "Запуск" }
 ```
 
-`RegisterLanguage` 读取键到译文的字典。已有 `ModContext` 时，也可以用 `mod.Text("ru-RU", russian)` 登记同一份字典。
+`mod.Text("ru-RU", russian)` 登记词条键到译文的字典。
 
-`RegisterLanguage` accepts keys mapped to translated text. With a `ModContext`, `mod.Text("ru-RU", russian)` registers the same dictionary.
+`mod.Text("ru-RU", russian)` registers keys mapped to Russian text.
 
 ## `labels.json`
 
@@ -20,8 +20,8 @@ Call `JsonLocalizationExample.Register(DspCore.Bind(this, ModKind.Standard, "ass
 { "example.machine": { "zh-CN": "机器", "en-US": "Machine" } }
 ```
 
-`RegisterAll` 的外层键是词条名。相同词条和语言以后登记的译文为准，玩家 TSV 覆盖优先。文件缺失或 JSON 格式错误会在示例的读取步骤抛出异常。
+`mod.Resources.RegisterTranslations(table)` 的外层键是词条名。相同词条和语言以后登记的译文为准，玩家 TSV 覆盖优先。文件缺失或 JSON 格式错误会在示例的读取步骤抛出异常。
 
-`RegisterAll` expects translation keys at the outer level. Later entries replace earlier values for the same key and language. Player TSV overrides take precedence. Missing files or malformed JSON throw during the example's read step.
+`mod.Resources.RegisterTranslations(table)` expects translation keys at the outer level. Later entries replace earlier values for the same key and language. Player TSV overrides take precedence. Missing files or malformed JSON throw during the example's read step.
 
 [JsonLocalizationExample.cs](JsonLocalizationExample.cs)

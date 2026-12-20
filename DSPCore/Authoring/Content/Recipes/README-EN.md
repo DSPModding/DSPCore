@@ -14,14 +14,15 @@ Sorters can retrieve ammunition for the seventh and later recipe ingredients fro
 ## Capability: Object-Centric Registration
 
 ```csharp
-var pack = ModResources.Pack("com.example.my-mod", "assets/icons", typeof(MyPlugin).Assembly);
+var mod = DspCore.Bind(this, ModKind.Standard, "assets/icons");
+var pack = mod.Resources;
 
 recipeProto
     .SetIconTag("example-recipe")
     .SetNonProductive()
     .SetGridIndex(tab, row: 1, index: 6)
-    .BindIcon(pack, "example-recipe", "example-recipe.png")
-    .RegisterRecipe("com.example.my-mod", CoreDataPhase.DataUpdates, "Attach example recipe");
+    .BindIcon(pack, "example-recipe", "example-recipe.png");
+mod.RegisterRecipe(recipeProto, CoreDataPhase.DataUpdates, "Attach example recipe");
 ```
 
 `SetIconTag(...)` writes the newer DSP `RecipeProto.IconTag` field, and `SetNonProductive(...)` writes vanilla `RecipeProto.NonProductive`. `SetGridIndex(...)` writes the native `RecipeProto.GridIndex`. `BindIcon(...)`, `BindEmbeddedIcon(...)`, and `BindAssetBundleIcon(...)` only register icon descriptors; the Icons runtime still applies them during cache rebuilds. `RegisterRecipe(...)` sends the current recipe to DSPCore's ProtoPipeline.
@@ -52,10 +53,10 @@ Authors can populate `RecipeProto.Items` with more than 6 ingredients, `RecipePr
 ## Capability: Low-Level Registration
 
 ```csharp
-Recipes.Register(recipeProto, "com.example.my-mod", CoreDataPhase.DataUpdates, "Attach example recipe");
+mod.RegisterRecipe(recipeProto, CoreDataPhase.DataUpdates, "Attach example recipe");
 ```
 
-`Recipes.Register(...)` remains a thin entry over `ProtoRegistration.RegisterRecipe(...)`. Recipe type or machine-use restrictions are not owned here; they belong to GameEnums.
+Pass a local `ProtoStableId` as the second argument to `mod.RegisterRecipe` for stable allocation. Inside a data callback use `data.RegisterRecipe(proto)`. Both return the original object. `Recipes.Register(...)` remains a thin entry over `ProtoRegistration.RegisterRecipe(...)`. Recipe type or machine-use restrictions are not owned here; they belong to GameEnums.
 
 ## What This Block Does Not Own
 

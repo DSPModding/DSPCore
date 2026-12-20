@@ -27,14 +27,13 @@ Multiplayer 模块提供软联机声明和发送抽象，不让 DSPCore 主程�
 ## 功能：声明联机边界
 
 ```csharp
-Multiplayer.RegisterPacket(
+var mod = DspCore.Bind(this, ModKind.Standard);
+mod.RegisterPacket(
     packetId: "com.example.sync-mode",
-    ownerModGuid: "com.example.my-mod",
     handler: HandlePacket);
 
-Multiplayer.RegisterHostRelay(
+mod.RegisterHostRelay(
     packetId: "com.example.sync-mode",
-    ownerModGuid: "com.example.my-mod",
     handleOnHost: HandleOnHost);
 
 if (Multiplayer.HasTransport)
@@ -45,7 +44,7 @@ if (Multiplayer.HasTransport)
 }
 ```
 
-普通模组应优先使用参数短入口。`MultiplayerPacketDescriptor`、`MultiplayerRelayDescriptor`、`MultiplayerPlanetDataDescriptor` 和 `MultiplayerClientSaveDescriptor` 也可以直接传给对应 `Register...(...)`，适合配置驱动或批量构造。
+星球请求和缺档初始化分别用 `mod.RegisterPlanetData(...)` 和 `mod.RegisterClientIntoOtherSave(...)`。原有描述对象重载保留兼容。
 
 ## 功能：适配器读取并消费声明
 
@@ -97,7 +96,7 @@ if (Multiplayer.TryExportPlanetData("com.example.planet-state", planetId, out by
 
 ## 入房设置与星球加载
 
-启动时调用 `Multiplayer.RegisterModSync(guid, version, exportJoinState, importJoinState, checkVersion)`，也可以用 `mod.RegisterModSync(version, ...)` 复用模组 GUID。同一 GUID 以最后一次登记为准。没有模组登记时，适配器沿用原来的版本号和快照格式。
+启动时调用 `mod.RegisterModSync(version, exportJoinState, importJoinState, checkVersion)` 复用模组 GUID。同一 GUID 以最后一次登记为准。没有模组登记时，适配器沿用原来的版本号和快照格式。
 
 适配器按 GUID 排序后计算模组和版本摘要，并在原型快照后写入带长度前缀的设置块，整块上限为 16 MiB。每项都带有 GUID、版本和独立的负载长度。默认要求两端登记相同的模组和版本。提供 `checkVersion(主机版本, 本机版本)` 后，适配器可以把模组摘要差异留到逐项校验时处理。
 
@@ -111,8 +110,8 @@ if (Multiplayer.TryExportPlanetData("com.example.planet-state", planetId, out by
 
 ## 双向状态变更、延迟入房导入与玩家状态查询
 
-- **双向状态变更原语**：使用 `Multiplayer.RegisterStateChange(packetId, guid, Func<BinaryReader, bool> apply)`（或 `mod.RegisterStateChange`）与 `Multiplayer.SendStateChange(packetId, write)`。客户端自动经主机中继，主机校验远端客户端身份并应用，回调返回 `true` 时自动转发给其余客户端，并内置防回环保护（处理远端请求期间 `SendStateChange` 自动跳过）。客户端会话尚未发布时收到的状态变更会按到达顺序暂存，客户端会话激活后依次应用；暂存上限为 1024 条或 4 MiB，超出时丢弃新项并记录一次警告；单个回调抛异常只报告该模组并继续后续项；切换为主机或退出会话会丢弃暂存，应用过程中即使仍为客户端但切换了会话或更换了 transport，也会中止旧队列的剩余项，避免旧状态覆盖新会话。
-- **入房同步与 `IntoOtherSave` 保护**：默认情况下（`ModSyncDescriptor.SkipIntoOtherSaveOnClient = true`），若客户端在握手阶段已通过 `ImportJoinState` 导入数据，随后客户端触发 `GameData.NewGame` 时会自动跳过该模组本次的 `IntoOtherSave`，避免刚导入的联机数据被清空。若需要等星系创建完成后再应用主机数据，改用 `Multiplayer.RegisterModSyncWhenWorldReady(...)`（或 `mod.RegisterModSyncWhenWorldReady(...)`）：DSPCore 会在客户端先执行 `IntoOtherSave` 清理旧状态，再在星系就绪后立即触发 `ImportWhenWorldReady`，无需手写 `Update()` 轮询。
+- **双向状态变更原语**：使用 `mod.RegisterStateChange(packetId, apply)`与 `Multiplayer.SendStateChange(packetId, write)`。客户端自动经主机中继，主机校验远端客户端身份并应用，回调返回 `true` 时自动转发给其余客户端，并内置防回环保护（处理远端请求期间 `SendStateChange` 自动跳过）。客户端会话尚未发布时收到的状态变更会按到达顺序暂存，客户端会话激活后依次应用；暂存上限为 1024 条或 4 MiB，超出时丢弃新项并记录一次警告；单个回调抛异常只报告该模组并继续后续项；切换为主机或退出会话会丢弃暂存，应用过程中即使仍为客户端但切换了会话或更换了 transport，也会中止旧队列的剩余项，避免旧状态覆盖新会话。
+- **入房同步与 `IntoOtherSave` 保护**：默认情况下（`ModSyncDescriptor.SkipIntoOtherSaveOnClient = true`），若客户端在握手阶段已通过 `ImportJoinState` 导入数据，随后客户端触发 `GameData.NewGame` 时会自动跳过该模组本次的 `IntoOtherSave`，避免刚导入的联机数据被清空。若需要等星系创建完成后再应用主机数据，改用 `mod.RegisterModSyncWhenWorldReady(...)`：DSPCore 会在客户端先执行 `IntoOtherSave` 清理旧状态，再在星系就绪后立即触发 `ImportWhenWorldReady`，无需手写 `Update()` 轮询。
 - **只读玩家位置与状态查询**：使用 `Multiplayer.TryGetPlayerState(playerId, out MultiplayerPlayerState state)` 或 `Multiplayer.TryGetPlayerLocation(playerId, out planetId, out uPosition)` 查询已连接玩家的星球 ID、星系 ID、宇宙坐标与名称（由适配器实现 `IMultiplayerPlayerStateProvider` 提供，模组无需反射 Nebula 内部类）。
 - **主机侧远程玩家背包读写与离线待领队列**：
   - `Multiplayer.TryGetPlayerInventory(playerId, out PlayerInventorySnapshot snapshot)` 读取本地或远程玩家的背包、配送栏与连接存活态；

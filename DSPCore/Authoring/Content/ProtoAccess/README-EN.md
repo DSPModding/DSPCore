@@ -12,7 +12,7 @@ ProtoAccess owns the author-facing capability of inspecting and modifying data r
 ## Capability: Adjust Data In DataUpdates / DataFinalFixes
 
 ```csharp
-ProtoRegistration.DataUpdates("com.example.my-mod", data =>
+mod.DataUpdates(data =>
 {
     ItemProto item = data.FindItem(1001);
     if (item != null)

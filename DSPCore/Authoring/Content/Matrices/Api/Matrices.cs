@@ -36,14 +36,21 @@ public static class Matrices
     internal static float ResearchSpeed(float speed, FactorySystem system, ref LabComponent lab)
     {
         var rates = researchRates;
-        if (rates == null) return speed;
+        var items = MatrixRuntime.ItemResearchSpeeds;
+        if (items == null && rates == null) return speed;
         var entities = system.factory?.entityPool;
         int id = lab.entityId;
-        if (entities == null || id <= 0 || id >= entities.Length || entities[id].id != id || entities[id].labId != lab.id) return speed;
-        int model = entities[id].modelIndex;
-        if ((uint)model >= (uint)rates.Length || rates[model] == 0) return speed;
+        if (entities == null || id <= 0 || id >= entities.Length || lab.id <= 0 || entities[id].id != id || entities[id].labId != lab.id) return speed;
+        int item = entities[id].protoId;
+        float multiplier = items != null && (uint)item < (uint)items.Length ? items[item] : 0;
+        if (multiplier == 0)
+        {
+            int model = entities[id].modelIndex;
+            if (rates == null || (uint)model >= (uint)rates.Length || rates[model] == 0) return speed;
+            multiplier = rates[model];
+        }
         // The game scales by 10000 and adds the result to an Int32 hash accumulator.
-        float scaled = speed * rates[model];
+        float scaled = speed * multiplier;
         return scaled <= 100000f ? scaled : speed;
     }
 

@@ -1,6 +1,6 @@
 # 选择器请求
 
-需要立即定位窗口时，在主线程用 `Pickers.OpenItem(position, onReturn, showLocked)` 或 `Pickers.OpenRecipe(position, onReturn, filter, ownerModGuid)`。配方过滤在解锁判断之后执行，原始回调可用于识别自己的窗口。窗口已打开时新请求收到空结果。
+需要立即定位窗口时，在主线程用 `mod.OpenItemPicker(position, onReturn, showLocked: showLocked)` 或 `mod.OpenRecipePicker(position, onReturn, filter)`。配方过滤在解锁判断之后执行，原始回调可用于识别自己的窗口。窗口已打开时新请求收到空结果。
 
 Pickers 模块让模组从自己的 UI 或流程中请求打开原版物品、配方或信号选择器，并通过回调拿到玩家选择结果。
 
@@ -18,13 +18,12 @@ Pickers 模块让模组从自己的 UI 或流程中请求打开原版物品、�
 ## 功能：打开一次选择器
 
 ```csharp
-Pickers.Open(new PickerRequest(
-    Kind: PickerKind.Item,
-    OwnerModGuid: "com.example.my-mod",
-    Filter: value => value is ItemProto item && item.ID > 0,
-    ShowLocked: false,
-    ShowAll: false,
-    OnReturn: value => { /* handle item, recipe, signal id, or null */ }));
+mod.QueuePicker(
+    kind: PickerKind.Item,
+    filter: value => value is ItemProto item && item.ID > 0,
+    showLocked: false,
+    showAll: false,
+    onReturn: value => { /* handle item, recipe, signal id, or null */ });
 ```
 
 `Kind` 决定打开物品、配方或信号选择器。`OnReturn` 可能收到 `ItemProto`、`RecipeProto`、信号 ID，或者 `null`。
@@ -60,29 +59,33 @@ Pickers.Open(new PickerRequest(
 - 自定义战利品页面按 `GridIndex` 所在页面扫描物品，沿用解锁与 `UILootFilter.showAll` 过滤，并同步扩容 `indexArray`、`stateArray`、`protoArray`、对应 `ComputeBuffer`、图标尺寸、`_Grid`/`_Rect` 材质参数和鼠标命中格。
 - `UIReplicatorWindow` 的自定义配方页面使用正数 `TabSlot.Value` 作为 `currentType`，刷新时按 `GridIndex` 扫描已解锁配方（沙盒直取模式忽略解锁），并同步扩容配方索引/状态数组、`ComputeBuffer`、材质参数、选区定位、鼠标命中和选中配方定位。
 - 制造器配方区和拾取筛选器会根据物品和配方的 `GridIndex` 扩展到 15 至 17 列。制造队列保留原来的 14 格。物品、配方、信号和信号标签选择器按各自内容计算列数。
-- `Pickers.OpenItem(position, onReturn, filter, ownerModGuid, showLocked)` 支持传入自定义物品过滤谓词 `Func<ItemProto, bool>`，会在 `UIItemPicker.RefreshIcons` 中自动过滤并在选择器关闭时清理，无需再为筛选物品单独挂接 `UIItemPicker` 补丁。
+- `mod.OpenItemPicker(position, onReturn, filter, showLocked)` 支持传入自定义物品过滤谓词 `Func<ItemProto, bool>`，会在 `UIItemPicker.RefreshIcons` 中自动过滤并在选择器关闭时清理，无需再为筛选物品单独挂接 `UIItemPicker` 补丁。
 
 ## 模组上下文选择器
 
 在 `ModContext` 上使用 `PickItem()` 或 `PickRecipe()` 可以链式配置一次选择器调用，不再手写位置、过滤和回调包装。
 
 ```csharp
-context.PickItem()
+var handle = context.PickItem()
     .Anchor(triggerButton)
+    .ShowAll()
+    .Draggable()
     .InitialTab("items")
     .Filter(item => item.ID >= 9000)
     .OnSelected(item => { /* 取消或失败时收到 null */ })
-    .Open();
+    .OpenCancelable();
 ```
 
 ### 调用后 DSPCore 会怎么处理
 
-- `Anchor(Component)` 记录锚定控件：DSPCore 用它的屏幕位置定位原版 picker，并把控件所在画布层根节点记为归属窗口。
+- `Anchor(Component)` 提供弹窗位置，归属窗口的判定见下文。
 - `InitialTab(string)` 通过已注册分页 ID 解析 `TabSlot.Value` 作为 picker 初始分页；未注册的 ID 按默认分页打开，不报错。
 - `Filter(Func<T, bool>)` 与旧入口一样在网格刷新时过滤，并在结果返回时再兜底检查一次。
 - `OnSelected(Action<T?>)` 在选择完成、关闭、取消、归属失效或异常时都会收到一次回调，取消类情况收到 `null`。
-- `Open()` 立即调用原版 picker；如果 picker 已打开或尚未初始化，原版会把空结果交给回调。
-- 每个选择器类型只保留一个会话：同类 picker 已有会话时，新会话顶替旧会话。
+- `InitialTab(1)` 和 `InitialTab(2)` 指向原版页，其他数字抛出异常。多次设置以最后一次为准。字符串 ID 优先匹配本模组，再按全局唯一 ID 查找。
+- `ShowAll()` 在当前页包含未解锁项，仍检查格子有效性、作者筛选和机器限制。`Draggable()` 允许左键拖动本次弹窗。两项默认关闭，可传 `false` 关闭。
+- `Open()` 立即打开，`OpenCancelable()` 还返回本次调用的句柄。UI 线程调用 `handle.Cancel()` 会收到一次空结果。已结束或过期的句柄无效。在关闭回调中请求重开会延迟至下一次更新，在此之前也可取消。
+- 选择器未初始化或已被占用时，新调用收到空结果，原会话保持不变。
 
 ### 归属与生命周期
 
@@ -93,7 +96,7 @@ context.PickItem()
 
 ### 不负责什么
 
-- 不分配分页或格子；`InitialTab` 只读取 `Tabs` 已注册的槽位。
+- 不分配分页或格子；`InitialTab(string)` 只读取 `Tabs` 已注册的槽位。
 - 不接管原版 picker 的 Esc、点击外部关闭等既有交互；这些情况按普通关闭处理，回调收到 `null`。
 - 旧入口 `Pickers.OpenItem`、`Pickers.OpenRecipe`、`Pickers.Open(PickerRequest)` 与 `Pickers.GetAll()` 保持原有行为。
 

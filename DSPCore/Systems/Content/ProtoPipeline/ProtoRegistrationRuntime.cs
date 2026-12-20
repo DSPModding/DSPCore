@@ -187,6 +187,7 @@ internal static class ProtoRegistrationRuntime
     {
         ProtoBuilderResolutionRuntime.ResolvePendingReferences();
         StableProtoIdRuntime.FlushIfDirty();
+        // GameMain.Awake creates both GPU instance sets. Finish model projection here without creating them again.
         RunCacheStep("Model descriptors", ModelRuntime.Apply);
         RunCacheStep("LDB data indices", RebuildAllDataIndices);
         RunCacheStep("Tech pages", TechPageRuntime.Rebuild);
@@ -223,6 +224,7 @@ internal static class ProtoRegistrationRuntime
         RunCacheStep("Recipe execute data", RebuildRecipeExecuteData);
         RunCacheStep("Signal key-id pairs", SignalProtoSet.InitSignalKeyIdPairs);
         RunCacheStep("Registered proto post-preload", PostPreloadRegisteredProtos);
+        // StorageComponent constructors own LoadStatic. Only refresh registered entries if the tables already exist.
         RunCacheStep("Storage item tables", StackRuntime.RefreshItemTables);
         RunCacheStep("Tech dependencies", RebuildTechDependencies);
         RunCacheStep("Icon bindings", IconRuntime.ApplyIcons);
@@ -827,8 +829,10 @@ internal static class ProtoRegistrationRuntime
             }
             catch (Exception ex)
             {
-                if (length > 1)
-                    for (int i = start; i < end; i++) ModelRuntime.DiscardPrefabConfiguration((ModelProto)entries[i].Proto);
+                for (int i = start; i < end; i++)
+                    if (entries[i].Proto is ModelProto rejected &&
+                        (!indices.TryGetValue(rejected.ID, out var acceptedIndex) || !ReferenceEquals(list[acceptedIndex], rejected)))
+                        ModelRuntime.DiscardPrefabConfiguration(rejected);
                 DspCore.Errors.ReportException(first.OwnerModGuid, ex);
                 DspCore.Logger?.LogError($"Rejected {phase} proto {DescribeEntry(first)}: {ex}");
                 continue;

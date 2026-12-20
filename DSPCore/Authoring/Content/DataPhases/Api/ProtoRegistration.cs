@@ -304,4 +304,9 @@ public static class ProtoRegistration
     {
         return DspCore.ProtoRegistration.GetAll();
     }
+
+    /// <summary>按指定类型为已绑定模组注册原型。Registers a proto of the specified type for the bound mod.</summary>
+    public static void RegisterProto(this ModContext mod, Type protoType, object proto,
+        CoreDataPhase phase = CoreDataPhase.Data, ProtoKind kind = ProtoKind.Unknown, string? purpose = null) =>
+        Register(protoType, proto, (mod ?? throw new ArgumentNullException(nameof(mod))).Guid, phase, kind, purpose);
 }

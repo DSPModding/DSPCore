@@ -69,6 +69,12 @@ public static class ThemeProtoAuthoringExtensions
         int existingIndex = Array.IndexOf(veins, veinTypeId);
         if (existingIndex >= 0)
         {
+            if (Array.LastIndexOf(veins, veinTypeId) != existingIndex)
+            {
+                RemoveRareEntries(theme, veins, veinTypeId, existingIndex + 1);
+                veins = theme.RareVeins!;
+                settings = theme.RareSettings;
+            }
             settings = EnsureLength(settings, veins.Length * 4);
             settings[existingIndex * 4] = spawnChance;
             settings[existingIndex * 4 + 1] = minSpots;
@@ -103,18 +109,28 @@ public static class ThemeProtoAuthoringExtensions
         int index = Array.IndexOf(veins, veinTypeId);
         if (index < 0) return theme;
 
-        var newVeins = new int[veins.Length - 1];
+        RemoveRareEntries(theme, veins, veinTypeId, index);
+        return theme;
+    }
+
+    private static void RemoveRareEntries(ThemeProto theme, int[] veins, int id, int start)
+    {
+        int remaining = veins.Length;
+        for (int i = start; i < veins.Length; i++)
+            if (veins[i] == id) remaining--;
+        var kept = new int[remaining];
+        var tuples = new float[checked(remaining * 4)];
+        var settings = theme.RareSettings ?? Array.Empty<float>();
         for (int i = 0, j = 0; i < veins.Length; i++)
         {
-            if (i != index) newVeins[j++] = veins[i];
+            if (i >= start && veins[i] == id) continue;
+            kept[j] = veins[i];
+            int offset = checked(i * 4);
+            if (offset < settings.Length) Array.Copy(settings, offset, tuples, j * 4, Math.Min(4, settings.Length - offset));
+            j++;
         }
-        var settings = EnsureLength(theme.RareSettings, veins.Length * 4);
-        var newSettings = new float[newVeins.Length * 4];
-        Array.Copy(settings, newSettings, index * 4);
-        Array.Copy(settings, (index + 1) * 4, newSettings, index * 4, (newVeins.Length - index) * 4);
-        theme.RareVeins = newVeins;
-        theme.RareSettings = newSettings;
-        return theme;
+        theme.RareVeins = kept;
+        theme.RareSettings = tuples;
     }
 
     /// <summary>

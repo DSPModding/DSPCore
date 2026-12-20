@@ -3,7 +3,7 @@ using DSPCore;
 
 internal static class ErrorDiagnosticsExample
 {
-    public static void Run()
+    public static void Run(ModContext mod)
     {
         try
         {
@@ -16,14 +16,13 @@ internal static class ErrorDiagnosticsExample
             PlanetFactory? factory = GameMain.localPlanet?.factory;
             if (factory != null)
             {
-                Errors.ReportException(
-                    "com.example.my-mod",
+                mod.ReportException(
                     ex,
                     ErrorDiagnosticContext.ForEntity(factory, entityId: 1, note: "Example entity context"));
             }
             else
             {
-                Errors.ReportException("com.example.my-mod", ex);
+                mod.ReportException(ex);
             }
 
             // BuildDiagnosticText adds game context, recent reports, text-hit plugin candidates,

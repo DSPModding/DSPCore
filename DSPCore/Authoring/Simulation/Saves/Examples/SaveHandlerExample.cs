@@ -7,9 +7,9 @@ namespace ExampleMod;
 // This file is a documentation example and is excluded from DSPCore compilation.
 //
 // 用途：
-// - Saves.Auto 是简单状态对象的最短入口。
+// - mod.SaveAuto 是简单状态对象的最短入口。
 // - ICoreSaveHandler 是 DSPCore 的完整模组存档处理器接口。
-// - Saves.Register 会把某个 modGuid 和处理器实例绑定到 DSPCore 存档系统。
+// - 每个模组三种注册方式只选一种。
 // - 简单存档可以直接使用 BinaryReader/BinaryWriter；可变字段建议结合 SaveBlockFormat。
 //
 // Usage:
@@ -18,34 +18,36 @@ namespace ExampleMod;
 // - IntoOtherSave 用于“加载了其他存档但没有本模组数据”的初始化。
 public sealed class SaveHandlerExample : ICoreSaveHandler
 {
-    private static readonly ExampleState State = Saves.Auto<ExampleState>("com.example.auto-mod");
-    private static readonly GlobalState Global = Saves.GlobalAuto<GlobalState>("com.example.auto-mod");
+    private static GlobalState? global;
     private static int counter;
 
-    public static void Register()
+    public static void Register(ModContext mod)
     {
-        // modGuid 建议使用你的 BepInEx GUID。
-        // Use your BepInEx plugin GUID as modGuid.
-        Saves.Register(
-            modGuid: "com.example.simple-mod",
+        var state = mod.SaveAuto<ExampleState>();
+        mod.OnProtoIdsRemapped(map => state.SelectedItemId = map.MapItem(state.SelectedItemId));
+    }
+
+    public static void RegisterGlobal(ModContext mod)
+    {
+        global = mod.GlobalSaveAuto<GlobalState>();
+    }
+
+    public static void RegisterDelegates(ModContext mod)
+    {
+        mod.Save(
             export: writer => writer.Write(counter),
             import: reader => counter = reader.ReadInt32(),
             intoOtherSave: () => counter = 0,
+            loadOrder: CoreLoadOrder.Postload,
             legacyDspModSaveImport: new DspModSaveImport(reader => counter = reader.ReadInt32()));
-
-        // 复杂状态仍可以用完整 handler class。
-        // Complex state can still use a full handler class.
-        Saves.Register("com.example.my-mod", new SaveHandlerExample());
-        Saves.OnProtoIdsRemapped("com.example.auto-mod", map =>
-            State.SelectedItemId = map.MapItem(State.SelectedItemId));
-
-        // Global 是跨存档状态，不会随某个游戏存档删除；在实际业务事件里修改它。
-        // Global is cross-save state and is not deleted with one game save; mutate it from real gameplay events.
     }
+
+    public static void RegisterHandler(ModContext mod) => mod.Save(new SaveHandlerExample());
 
     public static void RecordProfileEvent()
     {
-        Global.TotalRuns++;
+        if (global == null) throw new System.InvalidOperationException("Call RegisterGlobal first.");
+        global.TotalRuns++;
         Saves.SaveGlobal();
     }
 

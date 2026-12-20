@@ -11,7 +11,7 @@
 ## 关键参数
 
 - `TutorialProto`：要注册的指引或教程原型。
-- `ownerModGuid`：所属模组 GUID，用于诊断和声明归属。
+- `mod`：首次绑定返回的 `ModContext`，阶段回调和声明沿用其归属。
 - `CoreDataPhase.DataFinalFixes`：常用于依赖其他声明完成后的最终挂接。
 - `purpose`：可读的注册目的，方便诊断文本定位。
 

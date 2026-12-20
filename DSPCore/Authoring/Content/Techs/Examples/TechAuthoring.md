@@ -11,15 +11,14 @@
 ## 关键参数
 
 - `TechProto`：要注册的科技原型。
-- `ownerModGuid`：所属模组 GUID，用于诊断和声明归属。
+- `mod` 来自插件首次绑定，`mod.DataUpdates` 将模组归属传给 `data.RegisterTech`。
 - `CoreDataPhase.DataUpdates`：常用于依赖已声明物品或配方的科技。
-- `purpose`：可读的注册目的，方便诊断文本定位。
 
 ## 运行时前提
 
-在 DSPCore 应用数据阶段前完成注册。示例把原型放到科技页，并在玩家解锁 1001 后显示节点。`SetPreTechsImplicit(1001)` 单独设置研究前置，界面不会为它画线。要显示连线，请将 1001 放入 `PreTechs`，DSPCore 会在数据阶段后刷新父节点。
+在数据阶段前登记回调。示例在科技 1001 解锁后显示节点和显式前置连线。`Techs.OnUnlocked` 在科技树关闭时也会接收通知。使用 `SetPreTechsImplicit` 可让前置条件生效且不绘制连线。
 
-Register before the data phases run. The example places the node on the technology page and shows it after tech 1001 is unlocked. `SetPreTechsImplicit(1001)` separately requires that tech without drawing a line. Use `PreTechs` for a visible connection.
+Register before the data phases. The node and its incoming arrow appear after tech 1001 unlocks. `Techs.OnUnlocked` also runs with the tree closed. Use `SetPreTechsImplicit` for prerequisites without arrows.
 
 ## 常见误用
 

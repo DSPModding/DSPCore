@@ -13,6 +13,9 @@ namespace DSPCore;
 /// </summary>
 public static class Options
 {
+    /// <summary>获取当前模组的配置项注册表。Gets the option registry scoped to this mod.</summary>
+    public static OptionRegistry OptionsScope(this ModContext mod) => Scope(mod.Guid);
+
     private const string ExportHeader = "# DSPCore options export v1";
 
     /// <summary>

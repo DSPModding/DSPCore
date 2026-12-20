@@ -36,7 +36,7 @@ data.CreateItem("chip").CargoIconDesc(cargo).StackSize(100);
 ## 这个模块带来什么便利
 
 - 你不需要在每个功能块里重复写 PNG 加载、Unity Resources / AssetBundle 加载、sprite 缓存和 fallback 逻辑。
-- 如果同一模组有统一资源根，可以通过 `ModResources.Pack(...)` 注册图标，避免每次重复传 `ownerModGuid` 和路径前缀。
+- `mod.Resources` 自动沿用绑定时的身份、资源根和程序集。
 - 目标类型明确时，可以用 `pack.ItemIcon(...)`、`RecipeIcon(...)`、`TechIcon(...)` 或 `SignalIcon(...)`，不再重复写 `ProtoKind`。当前游戏的 `TutorialProto` 没有图标字段，`TutorialIcon(...)` 可登记资源，但不会修改教程显示。
 - 其他模块可以用稳定 `IconId` 引用图标，而不是直接依赖文件路径。
 - 图标可以声明目标 Proto，DSPCore 会在运行时解析目标并写入 `_iconSprite`。
@@ -45,10 +45,8 @@ data.CreateItem("chip").CargoIconDesc(cargo).StackSize(100);
 ## 功能：用资源包注册共享图标
 
 ```csharp
-var pack = ModResources.Pack(
-    ownerModGuid: "com.example.my-mod",
-    rootPath: "assets/icons",
-    assembly: typeof(MyPlugin).Assembly);
+var mod = DspCore.Bind(this, ModKind.Standard, "assets/icons");
+var pack = mod.Resources;
 
 pack.IconFromFile("example-file-icon", "example-icon.png", fallbackIconId: "default-machine");
 pack.IconFromEmbedded("example-embedded-icon", "ExampleMod.Assets.example-icon.png");
@@ -61,37 +59,32 @@ pack.ItemIcon("example-machine", "example-machine.png", itemId: 9554);
 ## 功能：注册独立共享图标
 
 ```csharp
-Icons.FromResources(
+pack.IconFromResources(
     id: "example-icon",
-    ownerModGuid: "com.example.my-mod",
     resourcesPath: "icons/example-icon");
 
-Icons.FromFile(
+pack.IconFromFile(
     id: "example-file-icon",
-    ownerModGuid: "com.example.my-mod",
-    filePath: "assets/example-icon.png",
+    filePath: "example-icon.png",
     fallbackIconId: "example-icon");
 
-Icons.FromEmbedded(
+pack.IconFromEmbedded(
     id: "example-embedded-icon",
-    ownerModGuid: "com.example.my-mod",
-    assembly: typeof(MyPlugin).Assembly,
     resourceName: "ExampleMod.Assets.example-icon.png");
 
-Icons.FromAssetBundle(
+pack.IconFromAssetBundle(
     id: "example-bundle-icon",
-    ownerModGuid: "com.example.my-mod",
-    bundlePath: "assets/example-icons",
+    bundlePath: "example-icons",
     assetName: "example-machine");
 ```
 
-`AssetPath` 可以是 Unity `Resources` sprite 路径、本地 PNG 文件路径，也可以通过 `FromEmbedded` 指向已加载程序集里的嵌入 PNG，或通过 `FromAssetBundle` 指向 AssetBundle 内的 `Sprite` / `Texture2D`。`Id` 应保持稳定，供 Tabs、ProtoRegistration 或你的模块代码引用。
+`AssetPath` 可以是 Unity `Resources` sprite 路径、本地 PNG 文件路径，也可以通过 `IconFromEmbedded` 指向已加载程序集里的嵌入 PNG，或通过 `IconFromAssetBundle` 指向 AssetBundle 内的 `Sprite` / `Texture2D`。`Id` 应保持稳定，供 Tabs、ProtoRegistration 或你的模块代码引用。
 
 ## 虚拟路径与独立资源 DLL
 
 资源 DLL、AssetBundle 和本地 PNG 目录都能挂载成虚拟 `Resources` 路径，例如 `Assets/example/icons/machine`。挂载后可以直接设置原型的 `IconPath`，也可以把同样的路径传给物品、配方或科技构建器的 `.Icon(...)`。若先调用 `.Icon(...)` 再挂载对应虚拟图标，挂载完成后会回写到原型的 `IconPath`。虚拟路径和挂载前缀按大小写不敏感匹配；只提供 `Texture2D` 的图标在查找时会包装成缓存的 `Sprite`。[挂载方法与路径规则](../../Foundation/Resources/README.md#虚拟图标路径)
 
-只用 DLL 里的一张图时，可以用 `Icons.FromAssemblyFile(...)` 注册共享图标，或用 `Icons.BindAssemblyFileToProto(...)` 直接绑定目标。对单个 AssetBundle 或已加载程序集的图标，三个构建器都提供 `.IconFromAssetBundle(bundlePath, assetName)` 和 `.IconFromEmbedded(assembly, resourceName)`。
+只用 DLL 里的一张图时，可以用 `pack.IconFromAssemblyFile(...)` 注册共享图标，或用 `pack.BindAssemblyIconToProto(...)` 直接绑定目标。解析图标时，DSPCore 按图标所属模组查找 DLL。对单个 AssetBundle 或已加载程序集的图标，三个构建器都提供 `.IconFromAssetBundle(bundlePath, assetName)` 和 `.IconFromEmbedded(assembly, resourceName)`。
 
 PNG 会转换成带 mipmap 的 `ARGB32` 纹理，使用双线性过滤和 Clamp 边界。AB 包使用导入时的纹理格式和尺寸。
 
@@ -110,10 +103,9 @@ DSPCore 在底层接管 `IconSet.Create()` 并提供全自动扩容：
 如果 descriptor 指定了 `TargetKind` 和 `TargetProtoId`，DSPCore 会尝试把解析出的 sprite 写到目标 Proto：
 
 ```csharp
-Icons.BindToProto(
+pack.BindIconToProto(
     id: "example-item-icon",
-    ownerModGuid: "com.example.my-mod",
-    assetPath: "assets/example-item.png",
+    assetPath: "example-item.png",
     targetKind: ProtoKind.Item,
     targetProtoId: 9554,
     fallbackIconId: "example-icon");
@@ -123,7 +115,7 @@ Icons.BindToProto(
 
 ## 调用后 DSPCore 会怎么处理
 
-- 注册阶段只保存图标 descriptor；同一模组重复注册同一个 `Id` 会覆盖前一次，其他模组占用同一 `Id` 会抛出 `InvalidOperationException`，空 `Id` 或空 `OwnerModGuid` 会被拒绝。
+- 注册阶段只保存图标 descriptor；同一模组重复注册同一个 `Id` 会覆盖前一次，其他模组占用同一 `Id` 会抛出 `InvalidOperationException`，空 `Id` 会被拒绝。
 - `ModResourcePack` 的单图标入口会补齐 owner 和相对路径，并注册普通 `IconDescriptor`。
 - 图标解析会识别 `embedded://` 和 `assetbundle://` 内部路径；普通路径先尝试 `Resources.Load<Sprite>`，再尝试 `Resources.Load<Texture2D>` 并包装成 `Sprite`，最后按文件路径读取 PNG。
 - 本地 PNG 和 AssetBundle 路径会通过 `DspCore.Resources` 解析：先尝试原路径，找不到时再按图标 owner 已登记的资源根查找。
@@ -137,7 +129,7 @@ Icons.BindToProto(
 
 - 不创建 Proto；目标物品、配方、科技等必须已经存在。
 - 不负责本地化文本；文本属于 Resources。
-- 不保证未登记资源根的外部 PNG 路径跨机器稳定；发布模组时应使用确定的资源路径或先通过 `ModResources.Root(...)` / `ModResources.Pack(...)` 登记资源根。
+- 不保证未登记资源根的外部 PNG 路径跨机器稳定；发布模组时应使用确定的资源路径或先通过 `mod.Resources.Root(...)` 登记资源根。
 - 嵌入资源和 AssetBundle 的 typed 绑定暂未单独展开；复杂来源继续使用 `BindEmbeddedIconToProto(...)` 或 `BindAssetBundleIconToProto(...)`。
 - 不负责卸载 AssetBundle；如果需要更细的生命周期控制，模组应自己管理独立 bundle。
 - 不替你处理图标尺寸、美术风格或透明边缘。

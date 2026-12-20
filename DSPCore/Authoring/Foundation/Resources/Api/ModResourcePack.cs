@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 
@@ -355,6 +356,31 @@ public sealed partial class ModResourcePack
                 && string.Equals(Normalize(item.RootPath), RootPath, StringComparison.Ordinal));
         return registered?.ResolvePath(relativePath) ?? ResourcePaths.Combine(RootPath, relativePath);
     }
+
+    /// <summary>登记一个词条的多种译文并返回有效译文数。Registers translations for one key and returns the valid translation count.</summary>
+    public int RegisterTranslations(string key, IReadOnlyDictionary<string, string> translations) =>
+        LocalizationTable.Register(key, translations, OwnerModGuid);
+
+    /// <summary>登记多语词表并返回至少有一种有效译文的词条数。Registers a table and counts keys with at least one valid translation.</summary>
+    public int RegisterTranslations<TTranslations>(IEnumerable<KeyValuePair<string, TTranslations>> table)
+        where TTranslations : IReadOnlyDictionary<string, string> =>
+        LocalizationTable.RegisterAll(table, OwnerModGuid);
+
+    /// <summary>按本模组的资源关键字解析路径。Resolves a path by this mod's resource keyword.</summary>
+    public bool TryResolvePath(string keyword, string relativePath, out string path) =>
+        DspCore.Resources.TryResolvePath(OwnerModGuid, keyword, relativePath, out path);
+
+    /// <summary>查找本模组已存在的资源文件。Locates an existing resource file for this mod.</summary>
+    public bool TryResolveExistingFile(string relativePath, out string resolvedPath, string? keyword = null) =>
+        DspCore.Resources.TryResolveExistingFile(OwnerModGuid, relativePath, out resolvedPath, keyword);
+
+    /// <summary>打开本模组的资源文件，调用方负责关闭流。Opens a resource file for this mod and leaves disposal to the caller.</summary>
+    public bool TryOpenRead(string relativePath, out Stream stream, out string resolvedPath, string? keyword = null) =>
+        DspCore.Resources.TryOpenRead(OwnerModGuid, relativePath, out stream, out resolvedPath, keyword);
+
+    /// <summary>读取本模组资源文件的字节。Reads the bytes of a resource file for this mod.</summary>
+    public bool TryReadBytes(string relativePath, out byte[] data, out string resolvedPath, string? keyword = null) =>
+        DspCore.Resources.TryReadBytes(OwnerModGuid, relativePath, out data, out resolvedPath, keyword);
 
     private static string Normalize(string path)
     {

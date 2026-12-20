@@ -13,7 +13,7 @@
 
 ## Public APIs
 
-Inside `mod.Data(data => ...)`, `mod.DataUpdates(data => ...)`, or `ProtoRegistration.Data(...)`:
+Inside `mod.Data(data => ...)`, `mod.DataUpdates(data => ...)`, or `mod.DataFinalFixes(data => ...)`:
 
 - `data.CreateItem(stableKey, zh, en, preferredId)` -> `ItemProtoBuilder`
 - `data.CloneItem(stableKey, sourceItemId, zh, en, preferredId)` -> `ItemProtoBuilder`

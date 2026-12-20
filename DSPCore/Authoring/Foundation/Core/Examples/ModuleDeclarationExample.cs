@@ -18,21 +18,19 @@ namespace ExampleMod;
 // - Keep strict initialization ordering inside your own initialization logic when needed.
 public static class ModuleDeclarationExample
 {
-    private const string Owner = "com.example.my-mod";
-
-    public static void Register()
+    public static void Register(ModContext mod)
     {
-        Features.Register(
-            id: Owner + ".machines",
+        var machines = mod.RegisterFeature(
+            id: "machines",
             displayName: "Example Machines",
             initialize: InitializeMachines,
             priority: 100);
 
-        Modules.Register(
-            id: Owner + ".compat.target-plugin",
+        mod.RegisterModule(
+            id: "compat.target-plugin",
             displayName: "Target Plugin Compatibility",
             initialize: InitializeCompatibility,
-            dependencies: new[] { Owner + ".machines" });
+            dependencies: new[] { machines });
     }
 
     private static void InitializeMachines()

@@ -281,3 +281,23 @@ public static class GameEnums
         return AmmoTypeRuntime.TryGetAmmoType(itemId, out descriptor);
     }
 }
+
+/// <summary>为绑定的模组声明游戏类型。Declares game types for the bound mod.</summary>
+public static class ModGameEnumExtensions
+{
+    /// <summary>登记本模组的配方类型及适用机器。Registers a recipe type and its allowed machines for this mod.</summary>
+    public static void RegisterRecipeType(this ModContext mod, string id, string displayName,
+        IReadOnlyCollection<int>? recipeIds = null, IReadOnlyCollection<int>? assemblerItemIds = null, int? customEnumValue = null)
+    {
+        if (mod == null) throw new System.ArgumentNullException(nameof(mod));
+        GameEnums.RegisterRecipeType(id, mod.Guid, displayName, recipeIds, assemblerItemIds, customEnumValue);
+    }
+
+    /// <summary>登记本模组的物品类型。Registers an item type for this mod.</summary>
+    public static void RegisterItemType(this ModContext mod, string id, string displayName,
+        IReadOnlyCollection<int>? itemIds = null, int? customEnumValue = null)
+    {
+        if (mod == null) throw new System.ArgumentNullException(nameof(mod));
+        GameEnums.RegisterItemType(id, mod.Guid, displayName, itemIds, customEnumValue);
+    }
+}

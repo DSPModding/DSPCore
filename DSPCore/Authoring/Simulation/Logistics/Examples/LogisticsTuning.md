@@ -4,7 +4,7 @@
 
 ## 关键点
 
-- `Logistics.RegisterShipModifier` 返回的句柄用 `using` 或字段保存后释放。
+- `mod.RegisterLogisticsShipModifier` 返回的句柄用 `using` 或字段保存后释放。
 - 在 `SailSpeed` 与 `WarpSpeed` 上叠加倍率，保留先执行的修饰器效果。每艘船从本步的原版基准速度开始计算。
 - `clampBoundaryOvershoot: true` 会在高速时限制单 Tick 位移，防止越过目标边界。
 - 动态开关变化后调用 `Logistics.Refresh()`。

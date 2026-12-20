@@ -26,11 +26,10 @@ internal sealed class ExampleCounterComponent : CoreFactoryComponent
 
 internal static class EntityComponentExample
 {
-    public static void Register()
+    public static void Register(ModContext mod)
     {
-        Components.Register<ExampleCounterComponent>(
+        mod.Component<ExampleCounterComponent>(
             componentId: "com.example.counter",
-            ownerModGuid: "com.example.my-mod",
             itemId: 9554);
     }
 }

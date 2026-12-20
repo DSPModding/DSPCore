@@ -614,3 +614,11 @@ public static partial class Multiplayer
         return new HostCommand<TArg>(id, ownerModGuid, write, read, executeOnHost, dirtyChannel);
     }
 }
+
+/// <summary>提供本模组的联机注册入口。Provides multiplayer registration for the bound mod.</summary>
+public static class ModContextMultiplayer
+{
+    /// <summary>登记本模组的客户端缺档初始化回调。Registers this mod's client initializer for missing save data.</summary>
+    public static void RegisterClientIntoOtherSave(this ModContext mod, Action intoOtherSave) =>
+        Multiplayer.RegisterClientIntoOtherSave((mod ?? throw new ArgumentNullException(nameof(mod))).Guid, intoOtherSave);
+}

@@ -6,7 +6,7 @@
 
 ## 关键参数 / Key Parameters
 
-- `commandId` / `topic`：建议使用 `"{ownerModGuid}:{name}"` 格式。
+- 提供方用 `mod.InteropId("register-recipe")` 和 `mod.InteropId("recipe-added")` 生成命令 ID 和主题。消费方按提供方的完整 ID 调用和订阅，查询自己的物品只写 `quantum-core`。
 - 负载类型：零引用场景推荐使用基础类型、值元组（如 `(int inputItemId, int outputItemId, float rate)`）或标准集合。
 
 ## 常见误用 / Common Mistakes

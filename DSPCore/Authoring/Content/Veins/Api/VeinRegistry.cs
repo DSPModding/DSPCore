@@ -105,6 +105,15 @@ public sealed class VeinRegistry
             if (previous != 0 && descriptor.FixedVeinId is int requested && requested != previous)
                 throw new InvalidOperationException($"Vein {key} already has ID {previous}; cannot move it to {requested}.");
             int slot = descriptor.FixedVeinId ?? previous;
+            // Only the game registry owns the profile. Independent registries allocate locally.
+            if (ReferenceEquals(this, DspCore.Veins) && !resolvedIds.ContainsKey(key))
+            {
+                string local = key.Substring(descriptor.OwnerModGuid.Length + 1);
+                int? required = slot == 0 ? null : slot;
+                var unavailable = reserved.Where(p => p.Key != key).Select(p => p.Value).ToArray();
+                slot = StableProtoIdRuntime.ResolveForRegistration(ProtoKind.Vein, descriptor.OwnerModGuid,
+                    ProtoStableId.Of(local, required ?? descriptor.PreferredVeinId ?? 0), 0, unavailable, fixedVeinId: required);
+            }
             if (slot == 0 && descriptor.PreferredVeinId is int preferred && !Occupied(preferred))
                 slot = preferred;
             if (slot == 0)

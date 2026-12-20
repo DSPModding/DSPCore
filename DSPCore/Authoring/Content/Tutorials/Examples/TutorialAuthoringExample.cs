@@ -6,7 +6,7 @@ namespace ExampleMod;
 // This file is a documentation example and is excluded from DSPCore compilation.
 //
 // 用途：
-// - 已经拿到 TutorialProto 时，用对象扩展方法完成注册。
+// - 已经拿到 TutorialProto 时，用已绑定的 mod 完成注册。
 // - 指引依赖其他 Proto 全部声明完成时，通常放在 DataFinalFixes。
 //
 // Usage:
@@ -14,10 +14,10 @@ namespace ExampleMod;
 // - Register before DSPCore applies proto phases.
 public static class TutorialAuthoringExample
 {
-    public static void Register(TutorialProto tutorialProto)
+    public static void Register(ModContext mod, TutorialProto tutorialProto)
     {
-        tutorialProto.RegisterTutorial(
-            ownerModGuid: "com.example.my-mod",
+        mod.RegisterTutorial(
+            tutorialProto,
             phase: CoreDataPhase.DataFinalFixes,
             purpose: "Show example machine guide");
     }

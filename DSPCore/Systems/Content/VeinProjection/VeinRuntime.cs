@@ -40,6 +40,14 @@ internal static class VeinRuntime
     /// <summary>无锁读取当前生效的矿脉枚举上限，供 UI 枚举循环使用。Reads the currently active vein enum bound without locking for UI enum loops.</summary>
     public static int GetActiveVeinTypeCount() => customVeinsApplied ? activeVeinTypeCount : DspCore.Veins.PublishedTypeCount;
 
+    internal static string GetVanillaVeinName(int id)
+    {
+        var vein = LDB.veins?.Select(id);
+        if (!string.IsNullOrWhiteSpace(vein?.name)) return vein!.name;
+        if (!string.IsNullOrWhiteSpace(vein?.Name)) return vein!.Name;
+        return ((EVeinType)id).ToString();
+    }
+
     internal static int GetMiningItem(VeinProto? vein) => vein?.MiningItem ?? 0;
 
     public static void Apply()
@@ -142,6 +150,7 @@ internal static class VeinRuntime
             if (veinId >= 0 && veinId < colors.Length)
             {
                 colors[veinId] = desc.Color;
+                StableProtoIdRuntime.Activate(ProtoKind.Vein, veinId, desc.OwnerModGuid);
             }
         }
 

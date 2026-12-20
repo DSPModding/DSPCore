@@ -1,10 +1,8 @@
 # Option Registration Example
 
-Use this for small mod settings that should live in the DSPCore BepInEx config file.
+在绑定模组后，新增设置调用 `Register(mod)`。已有整数和枚举配置可单独使用 `BindExisting(mod, rows, mode)`，传入同一模组 Display 分区的原始条目。文件说明与界面提示独立，清空提示不会显示文件说明。
 
-Prefer `Options.Page(...).Section(...)` when several settings belong to one DSPCore page inside the vanilla option window. The returned `OptionSection` keeps the page id and config section, so each row only names its key, default value, and description.
-
-Use `Options.Bool(...)`, `Options.Int(...)`, `Options.Float(...)`, `Options.String(...)`, `Options.Enum(...)`, `Options.IntRange(...)`, and `Options.FloatRange(...)` directly for one-off settings or settings that do not need a page. They register the descriptor and return the current value in one call.
+After binding the mod, call `Register(mod)` for new keys. For existing entries in the mod's Display section, call `BindExisting(mod, rows, mode)` with the original integer and enum entries. Clearing the UI tooltip leaves the file comment private.
 
 Use the same method name with `OptionUi` when the row needs a display name, in-page order, or Reset button. Page contexts carry the page id automatically. This keeps simple settings short while avoiding a fall back to low-level `Register(...)` for ordinary presentation and row behavior metadata.
 

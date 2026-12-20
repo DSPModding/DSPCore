@@ -16,16 +16,25 @@ internal sealed class ProtoIdAllocationPolicy : IProtoIdAssignmentPolicy
     {
         ProtoKind.Model => ModelProto.MAX_ARRAY_SIZE - 1,
         ProtoKind.Signal => 999,
+        ProtoKind.Vein => VeinRegistry.MaxVeinId,
         ProtoKind.Item or ProtoKind.Recipe or ProtoKind.Tech or ProtoKind.Tutorial => 11999,
         _ => 0
     };
 
     // 原版使用 500 + signType 生成警报，其他内置信号由 LDB 占用表排除。
-    internal static bool Reserved(ProtoKind kind, int id) => kind == ProtoKind.Signal &&
+    internal static bool Reserved(ProtoKind kind, int id) =>
+        kind == ProtoKind.Vein && id < VeinRegistry.VanillaVeinTypeCount ||
+        kind == ProtoKind.Signal &&
         (id is >= 500 and <= 519 or 402 or >= 701 and <= 704 or 801 or 802);
 
     public int Assign(ProtoKind kind, string owner, string key, int count, Func<int, bool> available)
     {
+        if (kind == ProtoKind.Vein)
+        {
+            for (int slot = VeinRegistry.VanillaVeinTypeCount; slot <= VeinRegistry.MaxVeinId; slot++)
+                if (available(slot)) return slot;
+            throw new InvalidOperationException($"No free vein slot for {owner}:{key}.");
+        }
         ulong hash = Hash(kind, owner, key);
         int Probe(int min, int max)
         {

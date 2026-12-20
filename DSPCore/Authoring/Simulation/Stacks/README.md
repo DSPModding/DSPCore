@@ -4,7 +4,7 @@
 
 ## 注册与刷新
 
-在插件 `Awake` 或原型数据阶段用 `mod.StackModifier(...)` 注册。手上只有模组 GUID 时可以用 `Stacks.Register(...)`，同一模组 GUID 和 ID 的新声明会替换旧声明。用 `StackScope.PlayerInventory`、`StorageBox` 或 `DeliveryPackage` 指定单个容器，或者用 `All` 覆盖这三处。`itemId`、`itemType` 和 `predicate` 可以合用，物品须同时满足声明中的筛选条件。
+在插件 `Awake` 或原型数据阶段用 `mod.StackModifier(...)` 注册。同一模组 GUID 和 ID 的新声明会替换旧声明。用 `StackScope.PlayerInventory`、`StorageBox` 或 `DeliveryPackage` 指定单个容器，或者用 `All` 覆盖这三处。`itemId`、`itemType` 和 `predicate` 可以合用，物品须同时满足声明中的筛选条件。
 
 DSPCore 在原型加载完成及存档载入之后刷新。游戏过程中如果科技或配置改变了 `isEnabled` 的结果，就在主线程调用 `Stacks.Refresh()`。刷新会重新求值启用条件并更新已加载的仓储格子、玩家背包与配送栏。`Stacks.GetCapacity(itemProto, scope)` 可以查询指定物品的名义单格容量。刷新前列出待刷新状态；诊断文本会列出刷新时的策略、声明来源和启用状态。
 

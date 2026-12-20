@@ -6,8 +6,8 @@ namespace ExampleMod;
 // This file is a documentation example and is excluded from DSPCore compilation.
 //
 // 用途：
-// - ModResources.Root 只登记资源归属和根路径。
-// - ModResources.Text 会把本地化 key/value 交给 DSPCore 的本地化桥接。
+// - pack.Root 只登记资源归属和根路径。
+// - pack.Text 会把本地化 key/value 交给 DSPCore 的本地化桥接。
 // - pack.Translate 可以在注册后立即读取 DSPCore 自己的翻译索引。
 // - ModResourcePack 的 ItemIcon/RecipeIcon 等 typed helpers 会复用 owner 和 rootPath。
 //
@@ -18,12 +18,9 @@ namespace ExampleMod;
 // - Use typed icon helpers when the target proto kind is already known from the method name.
 public static class ResourceRegistrationExample
 {
-    public static void Register()
+    public static void Register(ModContext mod)
     {
-        var pack = ModResources.Pack(
-            ownerModGuid: "com.example.my-mod",
-            rootPath: "assets",
-            assembly: typeof(ResourceRegistrationExample).Assembly);
+        var pack = mod.Resources;
 
         pack.Root(id: "example-assets", keyword: "assets");
 
@@ -31,6 +28,8 @@ public static class ResourceRegistrationExample
         pack.Text("ExampleMachines", "enUS", "Example Machines");
         string zhTitle = pack.Translate("ExampleMachines", language: "zhCN");
 
-        pack.ItemIcon("example-machine-icon", "icons/example-machine.png", itemId: 9554);
+        var icons = mod.ResourcePack("icons");
+        icons.Root("example-icons", "icons");
+        icons.ItemIcon("example-machine-icon", "example-machine.png", itemId: 9554);
     }
 }

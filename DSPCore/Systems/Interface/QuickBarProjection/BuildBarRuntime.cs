@@ -18,6 +18,7 @@ internal static class BuildBarRuntime
     private static readonly FieldInfo? StaticLoadedField = AccessTools.Field(typeof(UIBuildMenu), "staticLoaded");
     private static readonly FieldInfo? CurrentCategoryField = AccessTools.Field(typeof(UIBuildMenu), "currentCategory");
     private static readonly Dictionary<BuildBarSlot, (ItemProto? Original, ItemProto? Applied)> ProjectedOverrides = new();
+    private static readonly HashSet<int> IndexedItems = new();
     private static int appliedVersion = -1;
     private static readonly FieldInfo? ButtonPointerEnterField = AccessTools.Field(typeof(UIButton), "isPointerEnter");
     private static readonly Func<UIBuildMenu, int> CurrentCategoryGetter = BuildIntFieldGetter<UIBuildMenu>(CurrentCategoryField);
@@ -78,6 +79,7 @@ internal static class BuildBarRuntime
         panel = null;
         backgroundHeight = 0f;
         sandboxHeight = 0f;
+        IndexedItems.Clear();
         foreach (var items in ExtraItems) items?.Clear();
     }
 
@@ -185,6 +187,7 @@ internal static class BuildBarRuntime
             ClearCategory9MigrationSlots(protos);
         }
 
+        IndexedItems.Clear();
         foreach (var items in ExtraItems) items?.Clear();
         var effectiveBindings = DspCore.BuildBar.GetEffectiveBindings();
         foreach (var binding in effectiveBindings)
@@ -215,13 +218,19 @@ internal static class BuildBarRuntime
             if (overrides.ContainsKey(slot))
                 ProjectedOverrides[slot] = (protos[slot.Category, slot.Index], item);
             else
-                item.BuildIndex = slot.Category * 100 + slot.Index;
+                ProjectBuildIndex(item, slot.Category * 100 + slot.Index);
             protos[slot.Category, slot.Index] = item;
             DspCore.Logger?.LogInfo($"Applied build bar slot category {slot.Category}, row {slot.Row}, index {slot.Index} -> item {itemId}.");
         }
 
         ApplyCategory9MigrationBinding(protos, effectiveBindings, overrides, activeCategory9Index, category9Override);
         appliedVersion = DspCore.BuildBar.Version;
+    }
+
+    // The native field can represent only one of the projected first-row defaults.
+    private static void ProjectBuildIndex(ItemProto item, int index)
+    {
+        if (IndexedItems.Add(item.ID) || index < item.BuildIndex) item.BuildIndex = index;
     }
 
     private static void RestoreProjectedOverrides(ItemProto[,] protos)
@@ -295,7 +304,7 @@ internal static class BuildBarRuntime
         // Category 9 slots migrate between indices in vanilla when sandbox mode changes, so both author bindings and player overrides track the original item for restoration.
         ProjectedOverrides[activeSlot] = (GetCategory9MigrationOriginal(protos), item);
         ClearCategory9MigrationSlots(protos);
-        if (!hasOverride) item.BuildIndex = Category9MigrationCategory * 100 + activeIndex;
+        if (!hasOverride) ProjectBuildIndex(item, Category9MigrationCategory * 100 + activeIndex);
         protos[Category9MigrationCategory, activeIndex] = item;
         DspCore.Logger?.LogInfo($"Applied build bar slot category {Category9MigrationCategory}, row 1, index {activeIndex} -> item {itemId}.");
     }

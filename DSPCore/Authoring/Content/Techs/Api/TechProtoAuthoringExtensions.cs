@@ -21,8 +21,8 @@ public static class TechProtoAuthoringExtensions
     }
 
     /// <summary>
-    /// 用当前游戏历史判断节点显隐，替换原版显隐条件，不改变研究资格。
-    /// Replaces vanilla node visibility with a predicate on current game history without changing research eligibility.
+    /// 用当前游戏历史判断节点及指向它的显式前置连线的显隐，替换原版显隐条件，不改变研究资格。
+    /// Replaces vanilla node and incoming connection visibility with a predicate on current game history without changing research eligibility.
     /// </summary>
     public static TechProto VisibleWhen(this TechProto tech, Func<GameHistoryData, bool> predicate)
     {

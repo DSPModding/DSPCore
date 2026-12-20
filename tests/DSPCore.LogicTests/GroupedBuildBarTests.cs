@@ -58,6 +58,7 @@ internal static partial class Program
         Equal(first.ID, UIBuildMenu.protos[3, 7].ID, "pair after reserved slot");
         Equal(second.ID, UIBuildMenu.protos[3, 8].ID, "locked item holds position");
         Equal(first.ID, UIBuildMenu.protos[9, 4].ID, "both migration slots reserved");
+        Equal(307, first.BuildIndex, "the lowest first-row slot is the stable native index across categories");
         Equal(4, BuildBar.GetAll().Count, "no duplicate fixed or vanilla items");
         GameMain.history!.unlockedItems.Add(second.ID);
         deferred.ID = 1132;
@@ -69,6 +70,7 @@ internal static partial class Program
         Equal(second.ID, UIBuildMenu.protos[3, 8].ID, "unlock does not reflow");
         BuildBarRuntime.UseDefault(new BuildBarSlot(3, 1, 7));
         Equal(first.ID, UIBuildMenu.protos[3, 7].ID, "restored grouped default");
+        Equal(307, first.BuildIndex, "restoring the default also restores its native index");
         ResetBuildBarTestState(sandbox: false);
     }
 

@@ -73,8 +73,9 @@ internal static class PickerRuntime
         ClosingItem = ClosingRecipe = false;
         BaselineMetrics.Clear();
         LayoutMetrics.Clear();
+        if (activeItemRequest?.ShowAll == true) UIItemPicker.showAll = false;
         activeItemRequest = activeRecipeRequest = activeSignalRequest = null;
-        PickerSessionRuntime.Sessions.Reset();
+        PickerSessionRuntime.Reset();
         OverlayPortalRuntime.Reset();
         PickerSurfaceUpgrade.Reset();
     }
@@ -455,12 +456,13 @@ internal static class PickerRuntime
 
     private static bool ShouldShowItem(ItemProto? item, int currentPage)
     {
-        if (item == null || !PickerLayoutPlanner.IsOnPage(item.GridIndex, currentPage))
+        if (item == null || item.ID <= 0 || item.ID >= GameMain.iconSet.itemIconIndex.Length ||
+            !PickerLayoutPlanner.IsOnPage(item.GridIndex, currentPage))
         {
             return false;
         }
 
-        if (UIItemPicker.showAll)
+        if (UIItemPicker.showAll || activeItemRequest?.ShowAll == true)
         {
             return true;
         }
@@ -470,7 +472,8 @@ internal static class PickerRuntime
 
     private static bool ShouldShowRecipe(RecipeProto? recipe, int currentPage, ERecipeType filter)
     {
-        if (recipe == null || !PickerLayoutPlanner.IsOnPage(recipe.GridIndex, currentPage))
+        if (recipe == null || recipe.ID <= 0 || recipe.ID >= GameMain.iconSet.recipeIconIndex.Length ||
+            !PickerLayoutPlanner.IsOnPage(recipe.GridIndex, currentPage))
         {
             return false;
         }

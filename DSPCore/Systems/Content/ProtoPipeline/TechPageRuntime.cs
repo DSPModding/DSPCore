@@ -60,6 +60,11 @@ internal static class TechPageRuntime
         Predicates[tech] = predicate;
     }
 
+    internal static bool ConnectionVisible(TechProto target, bool vanilla) =>
+        TryGetVisibility(target, out bool visible) ? visible : vanilla;
+
+    internal static bool HasVisibility(TechProto tech) => Predicates.ContainsKey(tech);
+
     internal static bool TryGetVisibility(TechProto? tech, out bool visible)
     {
         visible = false;

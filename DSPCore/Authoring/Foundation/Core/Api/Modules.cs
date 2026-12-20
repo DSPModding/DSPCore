@@ -52,4 +52,15 @@ public static class Modules
     {
         return DspCore.Modules.GetAll();
     }
+
+    /// <summary>用本地 ID 注册模块并返回完整 ID。Registers a module by local ID and returns its full ID.</summary>
+    public static string RegisterModule(this ModContext mod, string id, string displayName, Action? initialize,
+        IReadOnlyList<string>? dependencies = null)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("A local module ID is required.", nameof(id));
+        var fullId = mod.Guid + "." + id;
+        Register(fullId, displayName, initialize, dependencies);
+        return fullId;
+    }
 }

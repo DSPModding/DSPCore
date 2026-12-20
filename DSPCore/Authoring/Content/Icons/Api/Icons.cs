@@ -213,3 +213,15 @@ public static class Icons
         return DspCore.Icons.GetAll();
     }
 }
+
+public sealed partial class ModResourcePack
+{
+    /// <summary>为本模组登记资源 DLL 中的单个图标。Registers one icon from a resource DLL for this mod.</summary>
+    public void IconFromAssemblyFile(string id, string dllPathOrFileName, string resourceName, string? fallbackIconId = null) =>
+        Icons.FromAssemblyFile(id, OwnerModGuid, dllPathOrFileName, resourceName, fallbackIconId);
+
+    /// <summary>将资源 DLL 中的图标绑定到目标原型。Binds an icon from a resource DLL to a target proto.</summary>
+    public void BindAssemblyIconToProto(string id, string dllPathOrFileName, string resourceName,
+        ProtoKind targetKind, int targetProtoId, string? fallbackIconId = null) =>
+        Icons.BindAssemblyFileToProto(id, OwnerModGuid, dllPathOrFileName, resourceName, targetKind, targetProtoId, fallbackIconId);
+}

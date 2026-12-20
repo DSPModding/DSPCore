@@ -41,6 +41,8 @@ public sealed class ProtoIdSnapshot
         {
             CheckName(e.OwnerModGuid);
             CheckName(e.StableKey);
+            if (e.Kind == ProtoKind.Vein && e.RuntimeId < VeinRegistry.VanillaVeinTypeCount)
+                throw new InvalidDataException($"Invalid custom vein ID {e.RuntimeId}.");
             if (e.Binding == null || e.Count < 1 || (e.Kind != ProtoKind.Model && e.Count != 1) || e.RuntimeId <= 0 ||
                 e.RuntimeId > ProtoIdAllocationPolicy.Maximum(e.Kind) - e.Count + 1 || byKey.ContainsKey(e.Identity))
                 throw new InvalidDataException($"Invalid or duplicate {e.Kind} identity {e.OwnerModGuid}:{e.StableKey} at {e.RuntimeId}.");
@@ -115,7 +117,8 @@ public sealed class ProtoIdSnapshot
         }
         if (reader.ReadInt32() != ProtocolVersion) throw new InvalidDataException("Unsupported proto snapshot protocol.");
         int count = reader.ReadInt32();
-        if (count < 0 || count > 51042) throw new InvalidDataException("Invalid proto count.");
+        const int maxEntries = 51042 + VeinRegistry.MaxVeinId - VeinRegistry.VanillaVeinTypeCount + 1;
+        if (count < 0 || count > maxEntries) throw new InvalidDataException("Invalid proto count.");
         var entries = new ProtoIdEntry[count];
         for (int i = 0; i < count; i++)
         {

@@ -14,6 +14,18 @@
 
 `GetAssigned` 缺省返回原版类型。`TryGetAssigned` 可分辨越界或缺失的类型，`GetAssignedKey` 会保留缺失模组的键。`GetAll` 返回全部类型的只读快照。`GetStarsWith` 返回使用指定键的恒星下标只读快照，只有分配、读档导入、重置或联机同步改变结果后才重建，结果未变时重复调用返回同一实例。逐帧或定期逻辑里判断某键是否存在用 `HasStarsWith`，它不分配内存，缓存有效时直接读取快照。遍历快照用下标 `for` 循环，通过 `IReadOnlyList<int>` 做 `foreach` 会为枚举器装箱。首次分配会按当前星系大小建立索引表。移除旧类型后再通知新类型，清理存档时通过 `OnReset` 释放每颗星的状态。描述对象和全局事件都能收到球体更新。`OnGalaxyTick` 每种登记类型每步调用一次。逐帧回调应避免分配和访问 Unity 界面。
 
+## 预设建造、渲染与可选入口
+
+在描述对象上设置 `BuildPreset`，玩家选中该类型即可提交原版建造计划，见[两节点预设](Examples/FramePreset.md)。单机或主机在分配条件通过后、旧类型移除前调用一次，回调收到目标 `DysonSphere`，此时查询仍返回旧类型。作者根据恒星校验半径、位置、解锁条件和原型号，创建层、节点、框架和需要的球壳。`RocketItemIds` 和 `SailItemIds` 复用下方补给规则，实际施工进度、火箭消耗和吸帆由游戏管理。
+
+预设要求球体没有节点，沙盒、`force` 和 `RequireEmptySphere = false` 也不能覆盖已有节点。回调内不能再次分配。建造函数失败请抛错，框架拒绝切换并记录异常，不自动重试。原版几何可能已部分写入，作者负责清理。成功后按原有顺序触发移除和分配事件。同键重选不重建，切走后再分配属于新一轮建造。
+
+存档、旧编号迁移、延迟注册、入房和实时状态都用分配键恢复类型，不重放预设。旧存档也不会自动补画。原版保存几何和施工进度，联机依赖 Nebula 同步球体，作者须验证具体建造入口支持同步。DSPCore 只同步分配键和接收器状态。
+
+`OnDraw` 在当前球体的 `DrawModel` 后调用，可配合下文网格工具。按 `DysonSphere.renderPlace` 筛选渲染场景，在 `OnRemoved` 和 `OnReset` 释放资源。只有配置 `OpenEditor` 才在选择器显示带 ↗ 的类型名，点击后由作者打开界面。
+
+右上角功率栏每次执行 `UIDEPowerDesc.UpdateUI` 后，`FormatPowerValues` 可返回 `MegaStructurePowerValues`，`Value1` 至 `Value4` 对应需求、帆群、球壳、黑雾扣减，`SupplyRatio` 对应供电比例。传入含单位的显示文本，空引用保留原值。它只改文字，原版计算、图形和行可见性不变。`FormatPowerLabels` 的 `Label1` 用对象初始化器设置，原有 `Label2` 至 `Label4`、`CircleLabel` 和 `ShowLegend4` 保持兼容。标题变化后调用 `RefreshEditor()`。
+
 ## 能量、发射物与接收器
 
 自定义巨构默认只计球壳发电。`CountSwarmEnergy` 控制帆群贡献，发电总量、黑雾扣减和编辑器读数共用此规则。

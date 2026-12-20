@@ -1,80 +1,44 @@
 # 模型和预制体
 
-克隆模型借用源模型的 LOD 网格、LOD 顶点缓冲和星图顶点缓冲。释放克隆时，DSPCore 会先移除这些借用引用，让原版只释放克隆自己替换的资源。源模型需在克隆使用期间保持有效。
+为新建筑复用原版外观或导入自己的预制体时，使用绑定后的 `mod` 和模组内稳定键。DSPCore 分配 1 到 2047 内的模型编号、登记存档身份、写入 LDB 并重建索引，无需自行挑空号或重复初始化渲染器。
 
-`data.AddBuildingModel(item, "tower", prefabPath, descFields)` 根据稳定键分配编号。预制体须能通过游戏的资源路径加载。`data.RegisterModel` 和 `data.RegisterSignal` 接受原型与 `ProtoStableId`。可用 `FindModel`、`FindSignal` 或 `TryResolveModelId`、`TryResolveSignalId` 按键查找。模型完成加载后同时刷新星球、太空和射线碰撞缓存。
+## 复制和改色
 
-需要固定编号时，调用 `data.AddBuildingModel(item, id, prefabPath, descFields)` 绑定物品与独立模型。编号范围为 1 到 2047。DSPCore 重建模型索引，预加载后再生成星球工厂的预制体缓存。
+```csharp
+mod.CloneModel("tower-copy", 230);
+mod.RecolorModel("blue-tower", 230, new Color32(60, 130, 210, 255));
+```
 
-`AddBuildingModel` 保留物品已有的分类，包括物流和防御。只有 `EItemType.Unknown` 会补成 `EItemType.Production`。
+`mod` 入口在 `Data` 开始前调用，届时才读取来源模型。已有来源对象时传入 `source.ID`。来源必须已有有效的 `PrefabDesc`。改色仅作用于副本基础材质和普通 LOD 中支持 `_Color` 的指定槽位，默认 `slot = 0`。跳过不匹配的层，全部不匹配时拒绝登记。即使多个槽位共用材质，也保留其他槽、蓝图材质和原模型的颜色。
 
-Models 模块让模组声明从已有 `ModelProto` 克隆出新模型，并在最终 Proto 缓存重建前修改 `ModelProto` 和 `PrefabDesc`。
+普通克隆复制模型路径、预制体公开数组和其中的材质。显式替换的材质、标量材质、贴图和预制体仍共享引用。克隆借用来源的 LOD 网格、顶点缓冲和星图顶点缓冲。释放克隆时框架先分离借用项，来源模型须保持有效。
 
-## 这个模块带来什么便利
-
-- 不需要每个模组都手动扩容 `LDB.models.dataArray`。
-- DSPCore 会在 `DataFinalFixes` 后应用模型克隆，并重建 `ModelProto` 派生缓存和 `PlanetFactory.PrefabDescByModelIndex`。
-- 克隆会复制 `ModelProto` 的私有路径字段和 `PrefabDesc` 的公开数组字段；来源预制体的材质实例会深拷贝为独立 `Material`，配置回调修改克隆材质不会污染来源模型。
-- 调用方已经持有 `ModelProto` 时，可以直接使用 `sourceModel.CloneAsModel(...)`；只有手上只有 model index 时再使用 `Models.CloneModel(...)`。
-
-## 从资源包注册模型
-
-挂载资源包后，选一个空闲的模型编号。DSPCore 先执行 `configureModel`，再由原版预加载预制体并查找同名的 `-cl` 碰撞体。如果提供了材质数组，框架会先替换基础材质和第一级 LOD 材质，再调用 `configurePrefab`。找不到预制体或编号已占用时，框架会报告错误并跳过该模型。
+## 从资源包导入
 
 ```csharp
 pack.MountAssetBundle("models.bundle", "Assets/example/models/", "assets/models/");
-Models.FromAssetBundle(1455, pack.OwnerModGuid, "Assets/example/models/machine", materials);
+mod.ImportModel("machine", "Assets/example/models/machine", materials);
 ```
 
-## 功能：声明模型克隆
+路径须在 `Data` 执行时已挂载且能解析为 `GameObject`，最长 1024 个 UTF-8 字节。路径缺失时不分配编号。原版预加载会查找同名的 `-cl` 碰撞体。非空材质数组会替换基础材质和第一级 LOD，然后调用可选的 `configurePrefab`。数组会复制，材质对象仍共享。回调异常会记录诊断，已入库的模型仍保留。
+
+## 在阶段内引用模型
 
 ```csharp
-sourceModel.CloneAsModel(
-    modelIndex: 1454,
-    ownerModGuid: "com.example.my-mod",
-    configureModel: static model => model.Name = "Example Cloned Model",
-    configurePrefab: static prefab => prefab.modelIndex = 1454);
-```
-
-`CloneAsModel(...)` 使用当前 `ModelProto.ID` 作为来源模型索引。运行时会从 LDB 重新读取来源模型并创建 clone，因此这个调用只登记声明，不会立刻返回新模型实例。
-
-如果只有来源模型索引，可以使用：
-
-```csharp
-Models.CloneModel(
-    sourceModelIndex: 230,
-    modelIndex: 1454,
-    ownerModGuid: "com.example.my-mod");
-```
-
-`Models.Register(new ModelDescriptor(...))` 保留为配置驱动或批量构造的高级路径。
-
-模型编号范围为 1 到 2047；克隆声明的来源模型编号也必须在 1 到 2047 内且不能等于目标编号。所属模组 GUID 必须非空且不含控制字符，预制体路径最多 1024 个 UTF-8 字节。无效声明或已被其他模组占用的目标编号会被拒绝，且不覆盖已有声明。所有模型声明必须在最终 Proto 缓存重建应用模型之前登记（且不晚于 `DataFinalFixes` 阶段）；应用后再调用注册入口会抛出 `InvalidOperationException`，不会留下未应用的声明。单个模型在应用配置回调时失败只记录错误并跳过该模型，不影响其他模组的模型。
-
-## 功能：替换预制体材质
-
-`PrefabMaterialOverride` 指定材质槽位及替换材质，可传现成 `Material` 或由已挂载资产包/Unity 资源路径解析。`lod: -1` 替换基础 `materials` 槽位；`lod: 0..` 替换对应 `lodMaterials`，配合 `blueprint: true` 替换 `lodBlueprintMaterials`。
-
-```csharp
-sourceModel.CloneAsModel(1454, ownerModGuid, null, null, materialOverrides: new[]
-{
-    new PrefabMaterialOverride(0, "Assets/example/models/glow"),
-    new PrefabMaterialOverride(1, replacementMaterial, lod: 0)
+mod.Data(data => {
+    var model = data.ImportModel("press", "Assets/example/models/press");
+    item.ModelIndex = model.ID;
 });
-
-newModel.OverridePrefabMaterials(new PrefabMaterialOverride(0, "Assets/example/models/glow"));
-itemBuilder.OverridePrefabMaterials(new PrefabMaterialOverride(0, "Assets/example/models/glow"));
 ```
 
-克隆模型的材质替换在 `ConfigurePrefab` 之后执行，并且只修改克隆出的材质数组，不修改来源模型；新的 `ModelProto` 需配合 `MountAssetBundle(...)` 提供预制体和材质资源。材质路径找不到、目标槽位或 LOD 层不存在时会报出带模型编号的异常。
+`Data`、`DataUpdates` 和 `DataFinalFixes` 内直接使用 `data.CloneModel`、`data.RecolorModel`、`data.ImportModel`，立即取得带编号的 `ModelProto`。预制体配置在最终缓存重建时执行一次。不要在同一阶段复制尚未预加载的导入模型。使用 `data.FindModel("press")` 或 `data.TryResolveModelId` 查询，跨模组用 `other.mod:press`。每个模组只声明一次同一模型键，重复声明、阶段关闭或 `PostLoad` 注册会失败。旧版固定编号克隆仍可替换指定目标，新增模型请使用稳定键入口。
 
-## 边界
+`data.AddBuildingModel(item, "tower", prefabPath, descFields)` 直接绑定建筑和游戏可加载的预制体，也可传固定编号。它保留显式物品分类，仅将 `Unknown` 补为 `Production`。`data.RegisterModel` 和 `data.RegisterSignal` 接受原型与 `ProtoStableId`。
 
-- 同一批次中，后注册的模型可以克隆先前已生成的模型。DSPCore 会复制公开数组字段并深拷贝克隆预制体的材质实例；网格、预制体、贴图和标量材质引用仍保持 Unity 引用身份，显式传入的材质替换实例也保持原引用。
-- 新 `modelIndex` 必须由作者保持唯一；冲突的声明会被拒绝，不会覆盖其他模组的描述。
-- 该模块不负责创建物品或配方；通常配合 Items/Recipes 使用。
+## 单独替换材质
 
-## 示例
+`model.OverridePrefabMaterials(new PrefabMaterialOverride(0, material))` 可用于新模型，建筑构建器也支持 `OverridePrefabMaterials`。传入材质或资源路径，默认 `lod = -1` 为基础材质，非负值选择 LOD，蓝图需同时指定 `blueprint: true` 和非负 LOD。缺失材质或槽位会报错。
 
-- `Examples/CloneModel.md`
-- `Examples/CloneModelExample.cs`
+物品预加载前完成模型预加载，随后刷新星球、太空和射线碰撞缓存。GPU 和蓝图 GPU 实例仍由 `GameMain.Awake` 创建。仓储表已存在时仅同步已入库物品，矿脉和主题应用后再重算生产掩码。
+
+参见[场景说明](Examples/CloneModel.md)和[代码示例](Examples/CloneModelExample.cs)。

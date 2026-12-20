@@ -16,15 +16,16 @@ Call `item.AsStorageFighter()` during a data phase to allow the item in fighter 
 ## Capability: Object-Centric Registration
 
 ```csharp
-var pack = ModResources.Pack("com.example.my-mod", "assets/icons", typeof(MyPlugin).Assembly);
+var mod = DspCore.Bind(this, ModKind.Standard, "assets/icons");
+var pack = mod.Resources;
 
 itemProto
     .SetIconTag("example-machine")
     .UnlockAlways()
     .SetProductive()
     .SetGridIndex(tab, row: 1, index: 5)
-    .BindIcon(pack, "example-machine", "example-machine.png")
-    .RegisterItem("com.example.my-mod", purpose: "Declare example machine");
+    .BindIcon(pack, "example-machine", "example-machine.png");
+mod.RegisterItem(itemProto, purpose: "Declare example machine");
 
 itemProto.SetBuildBar(category: 3, row: 2, index: 5);
 ```
@@ -33,17 +34,17 @@ itemProto.SetBuildBar(category: 3, row: 2, index: 5);
 
 ## Custom item property display
 
-`item.SetPropertyDisplay(descField, ownerModGuid, name, value)` binds the `ItemProto` object and reads its current `item.ID` when the tooltip is resolved, so it can be called before ID assignment and follows the ID after stable allocation or load remapping; `Items.SetPropertyDisplay(itemId, descField, ownerModGuid, name, value)` registers only against the numeric runtime item ID passed at call time, for callers that only have an ID. Both require property keys of at least 80 and leave vanilla 0..73 unchanged. Passing `null` for `name` or `value` keeps the vanilla name or value. After `ItemProto.GetPropName` and `ItemProto.GetPropValue` run, DSPCore replaces the result only when the item object or item ID and property key are registered; other items and vanilla property keys keep the vanilla output.
+`mod.SetPropertyDisplay(item, descField, name, value)` binds the `ItemProto` object and reads its current `item.ID` when the tooltip is resolved, so it can be called before ID assignment and follows the ID after stable allocation or load remapping; `mod.SetPropertyDisplay(itemId, descField, name, value)` registers only against the numeric runtime item ID passed at call time, for callers that only have an ID. Both require property keys of at least 80 and leave vanilla 0..73 unchanged. Passing `null` for `name` or `value` keeps the vanilla name or value. After `ItemProto.GetPropName` and `ItemProto.GetPropValue` run, DSPCore replaces the result only when the item object or item ID and property key are registered; other items and vanilla property keys keep the vanilla output.
 
 When another mod already owns the same item and property key, the first registration stays and records an `item.propertyDisplay.conflict` diagnostic; the numeric-ID entry returns `false`, while the object entry records the same diagnostic and keeps the first owner. An object entry and an ID entry that currently point at the same item and key count as the same slot. The same mod re-registering replaces its own providers. A throwing provider is reported and falls back to the vanilla display. Neither patch installs until a mod registers something.
 
 ## Capability: Low-Level Registration
 
 ```csharp
-Items.Register(itemProto, "com.example.my-mod", CoreDataPhase.Data, "Declare example machine");
+mod.RegisterItem(itemProto, CoreDataPhase.Data, "Declare example machine");
 ```
 
-`Items.Register(...)` remains a thin entry over `ProtoRegistration.RegisterItem(...)` so item registration is no longer hidden inside the broad ProtoRegistration bucket. Existing `ProtoRegistration.RegisterItem(...)` remains available.
+Pass a local `ProtoStableId` as the second argument to `mod.RegisterItem` for stable allocation. Inside a data callback use `data.RegisterItem(proto)`. Both return the original object. `Items.Register(...)` remains a thin entry over `ProtoRegistration.RegisterItem(...)` so item registration is no longer hidden inside the broad ProtoRegistration bucket. Existing `ProtoRegistration.RegisterItem(...)` remains available.
 
 ## What This Block Does Not Own
 

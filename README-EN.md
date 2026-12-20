@@ -39,7 +39,7 @@ Install `DSPModding-DSPCore` and its dependencies through r2modman or Thundersto
 - **Dedicated Mod New-Game Settings Sub-Page**: When installed mods register new-game toggles, galaxy creation adds a single **Mod Start Options → Mod Options >>** entry row below sandbox mode; clicking it opens a scrollable full-screen sub-page grouped by mod display name, with `Esc` returning cleanly to galaxy creation.
 - **Dynamic Icon Atlas Expansion**: When combined mods exceed the vanilla `25×25` (625-slot) `IconSet` limit, DSPCore dynamically expands the atlas to `32×32` / `40×40` / `50×50` / `64×64` (up to 4,096 slots) and patches 3D world shaders at runtime to eliminate atlas overflow warnings.
 - **Multi-row build bar** supports additional rows. When no DSPCore BuildBar save exists yet, row-1 slots are imported once from `RebindBuildBar`'s `CustomBarBind.cfg`.
-- **Achievements Preserved**: Vanilla abnormality checks are blocked so local and platform achievements stay available. Milky Way and leaderboard uploads are blocked only when an installed mod explicitly requests competitive-upload blocking.
+- **Vanilla achievements** are enabled by default. Mods can disable them locally and on the platform together. Locked entries show the source and reason. Milky Way and leaderboard uploads have a separate switch.
 - Choose how installed mods' stack and proliferator bonuses combine in the vanilla Options window's DSPCore tab. The choice applies immediately.
 - **Player-Sortable Translation Fallback Order & Overrides**: Reorder missing-key fallback priority live inside **Mod Settings → DSPCore** (current game language always comes first; freely reorder `Mod Native Language`, all 8 official languages, and `Raw Key (Stop Fallback)` with Up/Down buttons). You can also override any translation key via `BepInEx/config/DSPCore/Locales/locale-<language>.tsv` (`key<Tab>text` per line).
 
@@ -212,23 +212,23 @@ All author-facing APIs live in `namespace DSPCore;`. Every capability directory 
 | --- | --- | --- | --- |
 | Core & Lifecycle | `DspCore.Bind(this, ModKind.Standard)`, `Features`, `Modules`, `Lifecycle`, `Patches` | Scoped `ModContext`, topological feature/module init, lifecycle/save hooks, conditional patch platform | [Core](DSPCore/Authoring/Foundation/Core/README-EN.md) |
 | Cross-Mod Interop | `Interop.RegisterCommand` / `TryInvoke` / `Subscribe` / `Publish` / `PublishService` | Zero-DLL-reference service registry, named RPC commands, and lock-free isolated event bus | [Interop](DSPCore/Authoring/Foundation/Interop/README-EN.md) |
-| Resources & Localization | `ModResources.Pack(...)`, `mod.Text(...)`, `ModResources.Translate(...)` | Resource roots, virtual icon mounts, bilingual localization, and player TSV overrides | [Resources](DSPCore/Authoring/Foundation/Resources/README-EN.md) |
-| Diagnostics | `Diagnostics.Warn(...)` / `Error(...)` | Post-`VFPreload` author declaration checks (IDs, GridIndex, tab icons, options, language pairs) | [Diagnostics](DSPCore/Authoring/Foundation/Diagnostics/README-EN.md) |
+| Resources & Localization | `mod.Resources`, `mod.Text(...)`, `ModResources.Translate(...)` | Resource roots, virtual icon mounts, bilingual localization, and player TSV overrides | [Resources](DSPCore/Authoring/Foundation/Resources/README-EN.md) |
+| Diagnostics | `mod.Warn(...)` / `mod.Error(...)` | Post-`VFPreload` author declaration checks (IDs, GridIndex, tab icons, options, language pairs) | [Diagnostics](DSPCore/Authoring/Foundation/Diagnostics/README-EN.md) |
 | Mod conflicts | `mod.ClaimExclusiveDomain(...)`, `Diagnostics.GetExclusiveDomainConflicts()` | Main menu alerts for exclusive claims, diagnostic reports for vanilla field writes and Harmony collisions | [Conflict governance](DSPCore/Authoring/Foundation/Diagnostics/README-EN.md#conflict-governance) |
-| Errors & Reports | `Errors.ReportException(...)`, `Errors.BuildDiagnosticText(...)` | Fatal error Copy/Close buttons, planet/entity context reports, and Harmony patch map | [Errors](DSPCore/Authoring/Foundation/Errors/README-EN.md) |
-| Achievements | `Achievements.BlockCompetitiveUpload(...)` | Keeps local/platform achievements working while aggregating competitive-upload blocking | [Achievements](DSPCore/Authoring/Foundation/Achievements/README-EN.md) |
+| Errors & Reports | `mod.ReportException(...)`, `Errors.BuildDiagnosticText(...)` | Fatal error Copy/Close buttons, planet/entity context reports, and Harmony patch map | [Errors](DSPCore/Authoring/Foundation/Errors/README-EN.md) |
+| Achievements | `mod.SetVanillaAchievementsEnabled(...)`, `mod.BlockCompetitiveUpload()` | Controls local and platform vanilla achievements together, independently of competitive uploads | [Achievements](DSPCore/Authoring/Foundation/Achievements/README-EN.md) |
 
 ### Content
 
 | Capability | Recommended Entry Points | Overview | Docs |
 | --- | --- | --- | --- |
 | Fluent Builders | `data.CreateItem` / `CloneItem` / `CloneBuilding` / `CreateRecipe` / `CreateTech` | String stable IDs, deferred symbolic resolution, building+model cloning, automatic derived cache rebuilds | [Builders](DSPCore/Authoring/Content/Builders/README-EN.md) |
-| Data Phases | `ProtoRegistration.Data` / `DataUpdates` / `DataFinalFixes` | Factorio-style 3-phase callbacks with `after`/`before` topological ordering | [DataPhases](DSPCore/Authoring/Content/DataPhases/README-EN.md) |
+| Data Phases | `mod.Data` / `mod.DataUpdates` / `mod.DataFinalFixes` | Factorio-style 3-phase callbacks with `after`/`before` topological ordering | [DataPhases](DSPCore/Authoring/Content/DataPhases/README-EN.md) |
 | Proto Access | `data.FindItem` / `FindRecipe` / `FindTech` / `TryResolveItemId` | Phase-aware lookup and mutation by integer ID or cross-mod `"modGuid:key"` | [ProtoAccess](DSPCore/Authoring/Content/ProtoAccess/README-EN.md) |
 | Proto Registration | `ProtoRegistration`, `ProtoStableId` | Low-level registration, `< 12000` safe ID allocation, and alias migration | [ProtoRegistration](DSPCore/Authoring/Content/ProtoRegistration/README-EN.md) |
 | Items / Recipes / Techs / Tutorials | `ItemProto` / `RecipeProto` / `TechProto` / `TutorialProto` extensions | Object-centric chaining helpers for `GridIndex`, icons, and direct registration | [Items](DSPCore/Authoring/Content/Items/README-EN.md) · [Recipes](DSPCore/Authoring/Content/Recipes/README-EN.md) · [Techs](DSPCore/Authoring/Content/Techs/README-EN.md) · [Tutorials](DSPCore/Authoring/Content/Tutorials/README-EN.md) |
-| Game Enums | `GameEnums.RegisterRecipeType` / `RegisterItemType`, `SetCustomItemType` | Cross-planet-safe custom recipe type filtering and reserved custom item type slot | [GameEnums](DSPCore/Authoring/Content/GameEnums/README-EN.md) |
-| Models & Prefabs | `ModelProto.CloneAsModel(...)`, `Models.CloneModel(...)` | Deep-cloned `ModelProto`/`PrefabDesc` array fields with `modelArray` and `PrefabDescByModelIndex` rebuild | [Models](DSPCore/Authoring/Content/Models/README-EN.md) |
+| Game Enums | `mod.RegisterRecipeType` / `mod.RegisterItemType`, `SetCustomItemType` | Cross-planet-safe custom recipe type filtering and reserved custom item type slot | [GameEnums](DSPCore/Authoring/Content/GameEnums/README-EN.md) |
+| Models & Prefabs | `mod.CloneModel(...)`, `mod.RecolorModel(...)`, `mod.ImportModel(...)` | Deep-cloned `ModelProto`/`PrefabDesc` array fields with `modelArray` and `PrefabDescByModelIndex` rebuild | [Models](DSPCore/Authoring/Content/Models/README-EN.md) |
 | Icons | `mod.MountResourceAssembly`, `MountAssetBundle`, `MountIconDirectory`, `Icons.FromAssemblyFile` | Virtual paths for resource DLLs, AssetBundles, and PNG directories, plus direct icon binding from builders | [Icons](DSPCore/Authoring/Content/Icons/README-EN.md) |
 
 ### Simulation
@@ -243,7 +243,7 @@ All author-facing APIs live in `namespace DSPCore;`. Every capability directory 
 | Proliferator Modifiers | `Proliferators.Register(...)`, `RegisterRange(...)` | Extra product, speed, and power modifiers by spray level | [Proliferators](DSPCore/Authoring/Simulation/Proliferators/README-EN.md) |
 | Production rates | `mod.RegisterProductionProvider(...)`, `Production.GetProcesses()`, `Production.EvaluateSafe(...)` | Net flows, power and optional controls per machine for calculators and exporters across vanilla and custom processes | [Production](DSPCore/Authoring/Simulation/Production/README-EN.md) |
 | Combat hooks | `CombatHooks.Register(...)` | Host-side damage, zero HP and reload callbacks | [Combat](DSPCore/Authoring/Simulation/Combat/README-EN.md) |
-| Stellar megastructures | `MegaStructures.Register(...)`, `MegaStructures.RequestAssign(...)` | Assign types per star and share receiver, editor, save and multiplayer handling | [MegaStructures](DSPCore/Authoring/Simulation/MegaStructures/README-EN.md) |
+| Stellar megastructures | `mod.RegisterMegaStructure(...)`, `MegaStructures.RequestAssign(...)` | Assign types per star and share receiver, editor, save and multiplayer handling | [MegaStructures](DSPCore/Authoring/Simulation/MegaStructures/README-EN.md) |
 | Stellar rendering | `StellarVirtualMapping`, `VirtualMappedMesh.Draw(...)` | Map vertices relative to the camera to preserve depth ordering with Dyson shells | [Per-vertex mapping](DSPCore/Authoring/Simulation/MegaStructures/README-EN.md#per-vertex-mapping) |
 | Virtual factory statistics | `VirtualStats.Register(...)`, `VirtualStats.TryGetFactoryStat(...)` | Include orbital production and research in vanilla statistics, charts and tips | [Statistics](DSPCore/Authoring/Simulation/Statistics/README-EN.md) |
 | Logistics ships | `Logistics.RegisterShipModifier(...)`, `Logistics.RegisterTripEnergyModifier(...)` | Compose per-ship sail and warp speeds and adjust trip energy costs | [Logistics](DSPCore/Authoring/Simulation/Logistics/README-EN.md) |
@@ -255,8 +255,8 @@ All author-facing APIs live in `namespace DSPCore;`. Every capability directory 
 | Capability | Recommended Entry Points | Overview | Docs |
 | --- | --- | --- | --- |
 | Custom Tabs | `Tabs.AddTab(...)`, `mod.AddTab(...)` | Allocates `TabSlot` and projects tabs to item, recipe, replicator, signal, and tag-icon pickers | [Tabs](DSPCore/Authoring/Interface/Tabs/README-EN.md) |
-| Picker Surfaces | `Pickers.Open(...)` | Live filtering, duplicate `GridIndex` fallback, and dynamic row/column expansion | [Pickers](DSPCore/Authoring/Interface/Pickers/README-EN.md) |
-| Multi-Row Build Bar | `ItemProto.SetBuildBar(...)`, `BuildBar.BindQuickBar(...)` | Explicit conflict policies, row 2+ buttons, player hotkey overrides, and `RebindBuildBar` import | [BuildBar](DSPCore/Authoring/Interface/BuildBar/README-EN.md) |
+| Picker Surfaces | `mod.PickItem()`, `mod.PickRecipe()`, `mod.QueuePicker(...)` | Live filtering, duplicate `GridIndex` fallback, and dynamic row/column expansion | [Pickers](DSPCore/Authoring/Interface/Pickers/README-EN.md) |
+| Multi-Row Build Bar | `mod.AddToBuildBar(...)`, `ItemProto.SetBuildBar(...)` | Explicit conflict policies, row 2+ buttons, player hotkey overrides, and `RebindBuildBar` import | [BuildBar](DSPCore/Authoring/Interface/BuildBar/README-EN.md) |
 | Key Binds | `KeyBinds.Register(...)`, `mod.KeyBind(...)` | Modifier key polling, vanilla `BuiltinKey` Controls-page injection, and `keybinds.dat` persistence | [KeyBinds](DSPCore/Authoring/Interface/KeyBinds/README-EN.md) |
 | Options | `mod.OptionsSection(...)`, `.ForSettingsPage()`, `BindBool` / `BindIntRange` / `OptionEntry<T>` | Reactive config entries, per-mod `.cfg`, opt-in vanilla Options Mod Settings tab, and snapshot import/export | [Options](DSPCore/Authoring/Interface/Options/README-EN.md) |
 | New Game Options | `mod.NewGameOptions.Toggle(...)`, `mod.OnNewGame(...)` | Single galaxy-select entry button + scrollable per-mod sub-page, independent toggles, and new-game callbacks | [NewGame](DSPCore/Authoring/Interface/NewGame/README-EN.md) |
@@ -266,7 +266,7 @@ All author-facing APIs live in `namespace DSPCore;`. Every capability directory 
 
 | Capability | Recommended Entry Points | Overview | Docs |
 | --- | --- | --- | --- |
-| Optional Multiplayer Bridge | `Multiplayer.RegisterPacket` / `RegisterHostRelay` / `RegisterPlanetData` | Zero Nebula reference in main package; DSPCore loads the bundled adapter when it detects Nebula | [Multiplayer](DSPCore/Authoring/Multiplayer/README-EN.md) |
+| Optional Multiplayer Bridge | `mod.RegisterPacket` / `mod.RegisterHostRelay` / `mod.RegisterPlanetData` | Zero Nebula reference in main package; DSPCore loads the bundled adapter when it detects Nebula | [Multiplayer](DSPCore/Authoring/Multiplayer/README-EN.md) |
 
 ---
 
@@ -277,7 +277,7 @@ During the transition period, players can keep legacy libraries enabled alongsid
 | Legacy Library | Runtime Coexistence | Recommended DSPCore API |
 | --- | --- | --- |
 | `CommonAPI` | Coordinates external `TabSystem` slots/offsets, `CustomKeyBindSystem` max key IDs, `CommonAPIPreloader.dll` field deferral, and patch ordering | `ModContext`, `Builders`, `Tabs`, `KeyBinds`, `GameEnums`, `Components`, `PlanetSystems` |
-| `LDBTool` | `VFPreload` phase patches run after `LDBTool` and rebuild derived caches safely | `ProtoRegistration.Data` / `DataUpdates` / `DataFinalFixes` & fluent builders |
+| `LDBTool` | `VFPreload` phase patches run after `LDBTool` and rebuild derived caches safely | `mod.Data` / `mod.DataUpdates` / `mod.DataFinalFixes` & fluent builders |
 | `DSPModSave` | Separate `.dspcore` sidecar plus bridging for legacy `.moddsv` migration imports | `Saves.Auto<TState>`, `Saves.GlobalAuto<TState>`, `Saves.Register` |
 | `BuildBarTool` | `UIBuildMenu.StaticLoad` patch runs after `BuildBarTool` while preserving author defaults and player overrides | `ItemProto.SetBuildBar(...)`, `BuildBar.BindQuickBarWithResult(...)` |
 | `RebindBuildBar` | Imports row-1 `BuildBarBinds` from `CustomBarBind.cfg` when no DSPCore BuildBar save exists; does not take over its UI | Players can use DSPCore's built-in build-bar hotkeys directly |

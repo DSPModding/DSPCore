@@ -12,6 +12,8 @@
 
 - `itemId`：已通过 `ProtoRegistration` 注册的矩阵物品 ID，必须为正数。
 - `color`：矩阵进度条显示颜色（`Color32`）。
+- `SetShaderState(0.75f)` 设置生产动画状态。`ResearchSpeedMultiplier(1.5f)` 单独作用于新研究站物品，示例里的 `mod.Data(...)` 可独立使用。
+- `SetShaderState` controls production animation. The `mod.Data(...)` example scales research for the cloned lab even without custom matrices.
 - `SetMetadataEquivalent(baseItemId, ratio)`：在科技属性覆盖物品中，该矩阵每个等价于 `ratio` 个 `baseItemId`；可多次调用累加多个基础矩阵，重复声明同一基础矩阵会替换倍率。
 
 ## 运行时前提

@@ -14,18 +14,15 @@ namespace ExampleMod;
 // - Register before DSPCore applies proto phases.
 public static class RecipeAuthoringChainExample
 {
-    public static void Register(RecipeProto recipeProto, TabSlot tab)
+    public static void Register(ModContext mod, RecipeProto recipeProto, TabSlot tab)
     {
-        var pack = ModResources.Pack(
-            ownerModGuid: "com.example.my-mod",
-            rootPath: "assets/icons",
-            assembly: typeof(RecipeAuthoringChainExample).Assembly);
+        var pack = mod.Resources;
 
         recipeProto
             .SetIconTag("example-recipe")
             .SetNonProductive()
             .SetGridIndex(tab, row: 1, index: 6)
-            .BindIcon(pack, "example-recipe", "example-recipe.png")
-            .RegisterRecipe("com.example.my-mod", CoreDataPhase.DataUpdates, "Attach example recipe");
+            .BindIcon(pack, "example-recipe", "example-recipe.png");
+        mod.RegisterRecipe(recipeProto, CoreDataPhase.DataUpdates, "Attach example recipe");
     }
 }

@@ -45,9 +45,14 @@ internal sealed class PickerSessionState
 
     internal int InitialPage { get; private set; }
 
-    internal PickerSessionEnd Begin(PickerKind kind, object? owner, object? anchor, string? tabId, int page)
+    internal PickerHandle? Handle { get; private set; }
+
+    internal PickerSessionEnd Begin(PickerKind kind, object? owner, object? anchor, string? tabId, int page,
+        PickerHandle? handle = null)
     {
         var previous = Active ? PickerSessionEnd.Superseded : PickerSessionEnd.None;
+        Handle?.Release();
+        Handle = handle;
         Active = true;
         Kind = kind;
         Owner = owner;
@@ -64,19 +69,12 @@ internal sealed class PickerSessionState
             return PickerSessionEnd.None;
         }
 
-        if (!ownerAlive)
-        {
-            Clear();
-            return PickerSessionEnd.OwnerClosed;
-        }
-
-        if (Anchor != null && !anchorAlive)
-        {
-            Clear();
-            return PickerSessionEnd.TabSwitched;
-        }
-
-        return PickerSessionEnd.None;
+        if (ownerAlive && (Anchor == null || anchorAlive)) return PickerSessionEnd.None;
+        var reason = ownerAlive ? PickerSessionEnd.TabSwitched : PickerSessionEnd.OwnerClosed;
+        // Cancellation can open a replacement, so do not clear this slot after the callback.
+        if (Handle != null) Handle.Cancel();
+        else Clear();
+        return reason;
     }
 
     internal PickerSessionEnd Complete(bool selected)
@@ -92,6 +90,8 @@ internal sealed class PickerSessionState
 
     internal void Clear()
     {
+        Handle?.Release();
+        Handle = null;
         Active = false;
         Kind = default;
         Owner = null;

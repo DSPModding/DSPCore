@@ -1,0 +1,63 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace DSPCore.LogicTests;
+
+internal static partial class Program
+{
+    private static void ScopedAuthoringTests()
+    {
+        DspCore.ResetForTests();
+        ContentPresentationRuntime.ResetForTests();
+        try
+        {
+            var a = DspCore.Mod("scope.a", ModKind.Standard, "alpha");
+            var b = DspCore.Mod("scope.b", ModKind.Standard, "beta");
+            var item = new ItemProto { ID = 9501, DescFields = [80] };
+            var recipe = new RecipeProto { ID = 9502 };
+            True(ReferenceEquals(item, a.RegisterItem(item, ProtoStableId.Of("machine", 9501))), "same item returned");
+            True(ReferenceEquals(recipe, b.RegisterRecipe(recipe, CoreDataPhase.DataUpdates)), "same recipe returned");
+            var entries = DspCore.ProtoRegistration.GetAll();
+            Equal("scope.a", entries.Single(x => x.Proto == item).OwnerModGuid, "item owner");
+            Equal("scope.b", entries.Single(x => x.Proto == recipe).OwnerModGuid, "recipe owner");
+            Equal(CoreDataPhase.DataUpdates, entries.Single(x => x.Proto == recipe).Phase, "recipe phase");
+
+            a.RegisterItemType("machines", "Machines", [item.ID]);
+            b.RegisterRecipeType("casting", "Casting", [recipe.ID], [item.ID], customEnumValue: 9);
+            Reject<InvalidOperationException>(() => b.RegisterItemType("machines", "Other"));
+            Equal("scope.a", GameEnums.GetItemTypes().Single().OwnerModGuid, "foreign registration cannot replace item type");
+            var casting = GameEnums.GetRecipeTypes().Single();
+            Equal("scope.b", casting.OwnerModGuid, "recipe type owner");
+            Equal(item.ID, casting.AssemblerItemIds!.Single(), "another mod's machine remains the target");
+
+            a.SetPropertyDisplay(item, 80, () => "Power", null);
+            False(b.SetPropertyDisplay(item.ID, 80, () => "Other", null), "numeric and object displays share ownership");
+            Equal("Power", ContentPresentationRuntime.ResolveItemPropertyName(item, 0, ""), "first property preserved");
+            a.ResourcePack("icons").Root("first-root", "art");
+            b.ResourcePack("icons").Root("second-root", "art");
+            True(a.Resources.TryResolvePath("art", "x.png", out var first), "first root registered");
+            True(b.Resources.TryResolvePath("art", "x.png", out var second), "second root registered");
+            Equal("alpha/icons/x.png", first, "first owner resolves its own keyword");
+            Equal("beta/icons/x.png", second, "second owner resolves its own keyword");
+            a.Resources.IconFromAssemblyFile("base", "Art.dll", "Art.Base.png");
+            b.Resources.BindAssemblyIconToProto("overlay", "Art.dll", "Art.Overlay.png", ProtoKind.Item, item.ID, "base");
+            Reject<InvalidOperationException>(() => b.Resources.IconFromFile("base", "other.png"));
+            var overlay = Icons.GetAll().Single(x => x.Id == "overlay");
+            Equal("scope.b", overlay.OwnerModGuid, "icon owner independent of proto owner");
+            Equal(item.ID, overlay.TargetProtoId, "external item retained");
+            Equal("base", overlay.FallbackIconId, "external icon ID preserved");
+
+            var translations = new Dictionary<string, string> { ["en-US"] = "Power" };
+            Equal(1, a.Resources.RegisterTranslations("power", translations), "translation count");
+            Equal(1, b.Resources.RegisterTranslations(new Dictionary<string, Dictionary<string, string>> { ["output"] = translations }), "translated key count");
+            Equal("scope.a", ModResources.GetLocalizations().Single(x => x.Key == "power").OwnerModGuid, "single key owner");
+            Equal("scope.b", ModResources.GetLocalizations().Single(x => x.Key == "output").OwnerModGuid, "table owner");
+        }
+        finally
+        {
+            ContentPresentationRuntime.ResetForTests();
+            DspCore.ResetForTests();
+        }
+    }
+}

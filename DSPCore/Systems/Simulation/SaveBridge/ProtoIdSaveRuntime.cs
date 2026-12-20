@@ -99,6 +99,17 @@ internal static class ProtoIdSaveRuntime
         Pending = null;
         if (saved == null) return;
         var map = ProtoIds.Resolve(saved);
+        // Vanilla vein types cannot be converted safely by the item and model import patches.
+        var veinIssues = new List<string>();
+        foreach (var entry in saved.Entries)
+        {
+            if (entry.Kind != ProtoKind.Vein) continue;
+            string name = $"{entry.OwnerModGuid}:{entry.StableKey} ({entry.RuntimeId})";
+            if (!map.TryMap(entry.Kind, entry.RuntimeId, out int target)) veinIssues.Add($"{name} 缺失或绑定不兼容");
+            else if (target != entry.RuntimeId) veinIssues.Add($"{name} 当前编号为 {target}");
+        }
+        if (veinIssues.Count != 0)
+            throw new InvalidDataException($"矿脉编号无法安全转换。{string.Join("，", veinIssues)}。请恢复原模组和 StableProtoIds.tsv。");
         if (map.HasUnresolvedEntries)
         {
             var issues = new List<string>();

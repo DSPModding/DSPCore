@@ -9,16 +9,17 @@ public sealed class InteropProviderPlugin : BaseUnityPlugin
     {
         var mod = DspCore.Bind(this, ModKind.Standard);
 
+        var topic = mod.InteropId("recipe-added");
         // Expose a zero-reference RPC command without requiring consumers to reference this DLL.
         mod.RegisterCommand<(int inputItemId, int outputItemId, float rate), bool>(
-            "com.example.fractionate:register-recipe",
-            args => RegisterInternalRecipe(args.inputItemId, args.outputItemId, args.rate),
+            mod.InteropId("register-recipe"),
+            args => RegisterInternalRecipe(topic, args.inputItemId, args.outputItemId, args.rate),
             "Registers a custom fractionator recipe.");
     }
 
-    private static bool RegisterInternalRecipe(int inputItemId, int outputItemId, float rate)
+    private static bool RegisterInternalRecipe(string topic, int inputItemId, int outputItemId, float rate)
     {
-        Interop.Publish("com.example.fractionate:recipe-added", (inputItemId, outputItemId));
+        Interop.Publish(topic, (inputItemId, outputItemId));
         return inputItemId > 0 && outputItemId > 0 && rate > 0f;
     }
 }
@@ -35,7 +36,7 @@ public sealed class InteropConsumerPlugin : BaseUnityPlugin
 
         mod.DataUpdates(data =>
         {
-            if (data.TryResolveItemId("com.example.my-mod:quantum-core", out var coreId))
+            if (data.TryResolveItemId("quantum-core", out var coreId))
             {
                 Interop.TryInvoke<(int, int, float), bool>(
                     "com.example.fractionate:register-recipe",

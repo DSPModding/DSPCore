@@ -1,6 +1,6 @@
 # Author Declaration Diagnostics
 
-The Diagnostics module lets DSPCore check author-registered declarations during startup and write suspicious declarations to the log and copyable diagnostic text. The public surface includes `Diagnostics.Info(...)`, `Diagnostics.Warn(...)`, `Diagnostics.Error(...)`, `Diagnostics.RunBuiltInChecks()`, and `Diagnostics.GetIssues()`.
+The Diagnostics module lets DSPCore check author-registered declarations during startup and write suspicious declarations to the log and copyable diagnostic text. The public surface includes `mod.Info(...)`, `mod.Warn(...)`, `mod.Error(...)`, `Diagnostics.RunBuiltInChecks()`, and `Diagnostics.GetIssues()`.
 
 ## What This Module Provides
 
@@ -85,7 +85,7 @@ After loading, DSPCore flags multiple transpiler owners on one method or a `bool
 
 ## CPU samples
 
-Register a stable entry once with `Diagnostics.RegisterProfilerEntry(id, ownerModGuid, displayName, parentId)`. Register the parent first. Surrounding whitespace is trimmed from `id`, `ownerModGuid` and `parentId` before comparing. Identical registrations reuse the handle. Reusing an ID with different metadata or referencing a missing parent raises an exception.
+Register a stable entry once with `mod.RegisterProfilerEntry(id, displayName, parentId)`. Register the parent first. Surrounding whitespace is trimmed from `id`, the bound GUID and `parentId` before comparing. Identical registrations reuse the handle. Reusing an ID with different metadata or referencing a missing parent raises an exception.
 
 `displayName` is also resolved as a DSPCore localization key and otherwise shown as passed; language switches or localization revision changes refresh profile labels while preserving indentation and timing data.
 

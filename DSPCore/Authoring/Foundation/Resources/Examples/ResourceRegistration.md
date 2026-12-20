@@ -11,10 +11,9 @@
 ## 关键参数
 
 - `id`：资源根稳定 ID。
-- `ownerModGuid`：资源或文本归属模组。
 - `keyword`：资源分类关键字，例如 `icons` 或 `ui`。
-- `rootPath`：资源根路径。
-- `ModResources.Pack(...)`：创建复用 owner、资源根和默认 assembly 的资源包短入口。
+- `mod.ResourcePack("icons")`：从绑定的资源根进入图标子目录。调用 `Root` 后可用 `mod.Resources.TryResolvePath("icons", "example-machine.png", out var path)` 查找。
+- `mod.Resources`：复用绑定时的模组身份、资源根和程序集。
 - `key` / `language` / `value`：本地化 key、语言和文本。
 - `ItemIcon` / `RecipeIcon` / `TechIcon` / `TutorialIcon` / `SignalIcon`：把资源包内图标绑定到对应 Proto 类型。
 

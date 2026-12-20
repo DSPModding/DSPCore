@@ -192,6 +192,13 @@ public sealed class UiPagedList<T>
     /// <summary>总页数。Total page count.</summary>
     public int PageCount => state.Pager.PageCount;
 
+    /// <summary>内置分页条的页码格式或本地化键。Page format or localization key for the built-in pager.</summary>
+    public string? PageFormat
+    {
+        get => pager.PageFormat;
+        set => pager.PageFormat = value;
+    }
+
     /// <summary>空态文案。Empty-state text.</summary>
     public string EmptyText
     {

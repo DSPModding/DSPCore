@@ -1,25 +1,26 @@
 # 资源与本地化
 
-每种语言单独存文件时，用 `LocalizationTable.RegisterLanguage(language, translations, ownerModGuid)` 登记整份“词条键 → 译文”字典。`pack.Text(language, translations)` 和 `mod.Text(language, translations)` 会自动带入所属模组 GUID。三个入口都跳过空白键、空白译文和未知语言码，返回实际登记的条目数。
+每种语言单独存文件时，用 `mod.Text(language, translations)` 或 `pack.Text(language, translations)` 登记整份词典。两者都跳过空白键、空白译文和未知语言码，返回实际登记的条目数。
 
-多种语言按词条放在一起时，用 `LocalizationTable.Register(key, translations, ownerModGuid)` 登记一个词条的多种译文，或用 `RegisterAll(table, ownerModGuid)` 导入整张表。`RegisterAll` 返回至少有一种有效译文的词条数。模组自行读取文件，见 [JSON 示例](Examples/JsonLocalization.md)。
+多种语言按词条放在一起时，用 `mod.Resources.RegisterTranslations(key, translations)` 登记一个词条的多种译文，或用 `mod.Resources.RegisterTranslations(table)` 导入整张表。`mod.Resources.RegisterTranslations(table)` 返回至少有一种有效译文的词条数。模组自行读取文件，见 [JSON 示例](Examples/JsonLocalization.md)。
 
 Resources 模块记录模组共享资源声明，并把本地化条目写入 DSP 的 `Localization` 数据。它适合放“其他功能块会引用的资源信息”和“多语言文本”，不是具体功能逻辑的运行时。
 
 ## 这个模块带来什么便利
 
 - 你可以把资源归属、路径和关键字集中登记，并通过同一套解析/读取入口消费这些资源，避免每个功能块各自维护散落路径。
-- 同一模组可以先创建 `ModResources.Pack(...)`，之后注册文本、图标和 Proto 图标绑定时不再重复传 `ownerModGuid` 和根路径。
+- 用 `mod.Resources` 注册文本和图标时，自动沿用绑定时的身份、资源根和程序集。
 - 已知目标 Proto 类型时，可以直接用 `pack.ItemIcon(...)`、`RecipeIcon(...)`、`TechIcon(...)` 或 `SignalIcon(...)`。挂载的虚拟路径按原文查找，未命中时再查资源包路径。原版 `TutorialProto` 没有图标字段。
 - 本地化条目会统一写入 DSP 的 key 索引和语言字符串数组，不需要每个模组自己反射 `Localization`。
 - 本地化条目注册后可以立刻通过 `ModResources.Translate(...)` 或 `pack.Translate(...)` 查询，不需要等待 DSP `Localization.LoadLanguage`。
 - 玩家或翻译者可以在 BepInEx config 下维护 `DSPCore/Locales/locale-<language>.tsv` 覆盖任意模组的翻译；覆盖层会同时影响实时查询和原版语言数组。
 - 中英文或多语言文本可以和功能声明分开维护，减少 UI、Proto、Tabs 里硬编码字符串。
-- 翻译表可以两层级 JSON 形式随插件 DLL 嵌入分发，`LocalizationTable.LoadEmbedded(...)` 和 `mod.Localization.LoadEmbedded(...)` 内建解析、语言别名解析、缺失回退、占位符校验和统计明细，不需要额外 JSON 库。
+- 翻译表可以两层级 JSON 形式随插件 DLL 嵌入分发，`mod.Localization.LoadEmbedded(...)` 内建解析、语言别名解析、缺失回退、占位符校验和统计明细，不需要额外 JSON 库。
 
 ## 功能：用资源包短入口登记资源和文本
 
 ```csharp
+var mod = DspCore.Bind(this, ModKind.Standard, "assets");
 var pack = mod.Resources;
 
 pack.Root(id: "example-assets", keyword: "assets");
@@ -36,7 +37,6 @@ pack.ItemIcon("example-machine-icon", "icons/example-machine.png", itemId: 9554)
 在插件 `Awake` 中通过 `ModResourcePack` 或 `ModContext` 挂载图标。下面的三个来源共用 Unity `Resources.Load` 的路径格式，每个来源使用一个独立前缀。
 
 ```csharp
-var mod = DspCore.Bind(this, ModKind.Standard, "assets");
 mod.MountResourceAssembly("Example.Icons.dll", "Example.Icons.", "Assets/example/dll/");
 mod.MountAssetBundle("example-icons", "Assets/example/bundle/", "assets/icons/");
 mod.MountIconDirectory("icons", "Assets/example/png/");
@@ -48,7 +48,7 @@ mod.MountIconDirectory("icons", "Assets/example/png/");
 | AssetBundle | `assets/icons/machine.png` 挂载为 `Assets/example/bundle/machine`。可用 `assetNamePrefix` 去掉共享目录前缀，包内须包含 `Sprite` 或 `Texture2D`。 |
 | 本地目录 | `icons/sub/machine.png` 挂载为 `Assets/example/png/sub/machine`，保留子目录。 |
 
-相对路径优先从资源包或模组登记的资源根解析，也可从插件 DLL 所在的目录查找。把纯资源 DLL 放在插件旁边或资源根内，DSPCore 会按路径加载它。独立 DLL 中的单个图标可以通过 `Icons.FromAssemblyFile(...)` 访问。
+相对路径优先从资源包或模组登记的资源根解析，也可从插件 DLL 所在的目录查找。把纯资源 DLL 放在插件旁边或资源根内，DSPCore 会按路径加载它。独立 DLL 中的单个图标可以通过 `mod.Resources.IconFromAssemblyFile(...)` 访问。
 
 虚拟前缀用正斜杠，须以 `/` 结尾。虚拟路径按大小写不敏感匹配，与 Unity `Resources.Load` 一致；仅大小写不同的前缀视为同一前缀，嵌套前缀同时匹配时使用更具体的图标。同一模组可以替换自己的挂载，替换时会销毁旧挂载创建的 `Sprite` 和 `Texture2D`；其他模组重复占用同一前缀会报错。找不到来源、匹配不到图标或 PNG 解码失败时，挂载会抛出异常，已有挂载仍可使用。
 
@@ -56,7 +56,7 @@ mod.MountIconDirectory("icons", "Assets/example/png/");
 
 ## 功能：挂载资产包中的预制体、材质和其他资源
 
-`ModResources.MountAssetBundle` 和 `pack.MountAssetBundle` 可以接收文件路径或已加载的资源包。虚拟路径省去指定的包内目录和扩展名。`Resources.Load` 按类型解析精灵、纹理、着色器、材质和预制体。前缀未命中时零分配。返回的 `VirtualIconMount` 只统计图标，所以纯预制体包的图标数为零。
+`pack.MountAssetBundle` 可以接收文件路径或已加载的资源包。虚拟路径省去指定的包内目录和扩展名。`Resources.Load` 按类型解析精灵、纹理、着色器、材质和预制体。前缀未命中时零分配。返回的 `VirtualIconMount` 只统计图标，所以纯预制体包的图标数为零。
 
 ```csharp
 pack.MountAssetBundle("models.bundle", "Assets/example/models/", "assets/models/");
@@ -102,13 +102,13 @@ music.RestoreVanilla(fade: 0.5f);
 
 ## 功能：登记资源描述
 
-如果只需要登记一个独立资源根，仍可使用低层短入口：
+用 `mod.ResourcePack("icons")` 创建绑定资源根下的子资源包。它沿用模组身份，默认使用绑定的程序集。调用 `Root` 后即可按关键字查找。
 
 ```csharp
-mod.Resources.Root("example-icons", "icons");
+mod.ResourcePack("icons").Root("example-icons", "icons");
 ```
 
-资源描述会进入统一资源索引。消费方可以用 `DspCore.Resources.ResolvePath(...)`、`TryResolvePath(...)`、`TryOpenRead(...)` 或 `TryReadBytes(...)` 按 root id、owner + keyword 或 owner 的默认资源根解析和读取文件；例如 Icons 的本地 PNG 和 AssetBundle 路径会复用这套解析规则。同一个资源 root id 只能由所属模组替换；其他模组用相同 id 登记会抛出 `InvalidOperationException`，不会覆盖原资源根。`TryGetResource(...)`、`TryResolvePath(...)` 和 `TryResolveBundlePath(...)` 传入空 id 时返回 `false`。
+用 `pack.TryResolvePath(keyword, relativePath, out path)` 选择本模组已登记的根目录。`pack.TryResolveExistingFile`、`pack.TryOpenRead` 和 `pack.TryReadBytes` 可选传入关键字。读取后请关闭流。按外部资源根 ID 查询时用 `DspCore.Resources.TryResolvePath`。同一个资源 root id 只能由所属模组替换；其他模组用相同 id 登记会抛出 `InvalidOperationException`，不会覆盖原资源根。`TryGetResource(...)`、`TryResolvePath(...)` 和 `TryResolveBundlePath(...)` 传入空 id 时返回 `false`。
 
 ## 功能：登记独立本地化条目
 
@@ -124,17 +124,17 @@ mod.Text(
 ## 功能：实时查询已注册翻译
 
 ```csharp
-ModResources.Text("ExampleMachines", "zhCN", "示例机器", "com.example.my-mod");
+mod.Text("ExampleMachines", "zhCN", "示例机器");
 
 var zh = ModResources.Translate("ExampleMachines", language: "zhCN");
 var current = ModResources.Translate("ExampleMachines", fallback: "Example Machines");
 ```
 
-`Translate(...)` 会直接读取 DSPCore registry 中已经注册的文本。指定 `language` 时优先查询该语言；缺译时优先使用显式 `fallback`，未传 `fallback` 时按玩家的语言回退顺序查找。未指定语言时按当前游戏语言查询。当前语言缺少译文或 Awake 阶段语言 LCID 为 0 时，会先尝试当前语言，再按玩家“翻译回退优先级”依次回退；`mod` 槽位使用 `RegisterModDefaultLanguage(...)` 声明的默认语言，未声明时取该 key 所属模组已登记译文最多的语言，并列时按默认回退顺序决胜。空或空白 key 返回 `fallback`，未提供则返回空字符串。要检查某种语言是否缺译，用 `TryTranslate` 指定语言，只查该语言。注册、覆盖、默认语言或回退顺序变化都会递增本地化修订号，分页、Profiler、研究结果、虚拟统计和窗口标题据此刷新已显示文本，不需要等待切换语言。这个查询不依赖 DSP 当前 `Localization.currentStrings` 是否已经刷新。
+`Translate(...)` 会直接读取 DSPCore registry 中已经注册的文本。指定 `language` 时优先查询该语言；缺译时优先使用显式 `fallback`，未传 `fallback` 时按玩家的语言回退顺序查找。未指定语言时按当前游戏语言查询。当前语言缺少译文或 Awake 阶段语言 LCID 为 0 时，会先尝试当前语言，再按玩家“翻译回退优先级”依次回退；`mod` 槽位使用 `mod.Localization.SetDefaultLanguage(...)` 声明的默认语言，未声明时取该 key 所属模组已登记译文最多的语言，并列时按默认回退顺序决胜。空或空白 key 返回 `fallback`，未提供则返回空字符串。要检查某种语言是否缺译，用 `TryTranslate` 指定语言，只查该语言。注册、覆盖、默认语言或回退顺序变化都会递增本地化修订号，分页、Profiler、研究结果、虚拟统计和窗口标题据此刷新已显示文本，不需要等待切换语言。这个查询不依赖 DSP 当前 `Localization.currentStrings` 是否已经刷新。
 
 ## 功能：嵌入 JSON 翻译表
 
-翻译表和插件 DLL 一起分发时，用 `mod.Localization.LoadEmbedded(...)`、`LocalizationTable.LoadEmbedded(...)`、`LoadFile(...)` 或 `LoadTable(...)` 一次读取并登记两层级 JSON：外层是词条键，内层是语言码到译文的映射。解析器内建在 DSPCore 里，不需要额外 JSON 库。
+翻译表和插件 DLL 一起分发时，用 `mod.Localization.LoadEmbedded(...)`、`LoadFile(...)` 或 `LoadTable(...)` 一次读取并登记两层级 JSON：外层是词条键，内层是语言码到译文的映射。解析器内建在 DSPCore 里，不需要额外 JSON 库。
 
 ```json
 {

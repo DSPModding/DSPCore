@@ -17,6 +17,7 @@ var mod = DspCore.Bind(this, ModKind.Standard);
 int boseMatrix = 6278; // 换成已分配给矩阵物品的最终编号
 
 mod.AddMatrix(boseMatrix, new Color32(51, 102, 204, 255))
+   .SetShaderState(0.75f)
    .SetMetadataEquivalent(6001, 2)   // 等价于 2 个电磁矩阵
    .SetMetadataEquivalent(6002, 1);  // 等价于 1 个能量矩阵
 
@@ -29,9 +30,19 @@ int total = Matrices.Count; // 原版 6，注册 2 个为 8，注册 3 个为 9
 
 ## 运行时行为
 
-`AddMatrix` 返回后即可在 `Data` 中用 `Matrices.TryGetIndex` 查询。用 `mod.AddMatrix(id, color).SetShaderState(0.75f)` 指定生产动画状态，允许零，未指定时使用第六种矩阵的状态。`Matrices.SetResearchSpeedMultiplier(1001, 1.5f)` 将模型 1001 的科研速度乘以 1.5，再按库存限制；不影响生产。倍率须为有限正数，换算后超过 100000 时沿用原速。两项声明都允许相同值重复登记，冲突值会抛出异常。
+`AddMatrix` 返回后可立即查询下标。`Color32` 用于研究站窗口的进度条，`SetShaderState` 指定生产动画的有限浮点状态，允许零，默认沿用第六种矩阵的状态。相同值可重复登记，冲突值会抛出异常。
 
-- 未注册任何自定义矩阵时，`Matrices.Count` 为 `6`，DSPCore 不修改原版 `LabComponent.matrixIds`、`matrixPoints`、`matrixShaderStates`，所有补丁走原版路径。
+## 研究站科研倍率
+
+```csharp
+mod.Data(data => data.CloneBuilding("fast-lab", 2901).ResearchSpeedMultiplier(1.5f));
+```
+
+在数据阶段创建物品或克隆建筑时声明倍率。DSPCore 在数据阶段结束后按最终入库的物品建立索引，使用相同模型的其他物品互不影响。无需注册自定义矩阵。研究站先将科研速度乘以倍率，再受库存限制，生产速度保持原值。倍率须为有限正数。相同物品重复声明相同值有效，冲突值抛出异常。换算后超过 100000 时沿用原速。仅当物品没有指定倍率时，才使用兼容入口 `Matrices.SetResearchSpeedMultiplier(modelIndex, multiplier)` 设置的模型倍率。
+
+## 矩阵投射
+
+- 未注册任何自定义矩阵时，`Matrices.Count` 为 `6`，DSPCore 不修改原版 `LabComponent.matrixIds`、`matrixPoints`、`matrixShaderStates`，矩阵槽位保持原样。
 - 注册后，`LabComponent.matrixIds` 扩展为 `6001..6006` 加自定义物品 ID；`matrixPoints` 与 `matrixShaderStates` 同步扩容，`matrixServed` / `matrixIncServed` 在 `LabComponent.SetFunction` 时补齐长度并保留已有库存。
 - 研究速度上限、需求矩阵、库存插入、连廊传输与元数据覆盖物品都按实际矩阵下标遍历，热路径只做整数比较与查表，无装箱与分配。旧存档或旧实验室的 6 槽库存数组会在研究速度计算、需求刷新、库存插入、连廊传输和窗口更新前自动扩容并保留已有库存；任一矩阵库存为负或不足时停止研究，不会返回负速率。
 - 矩阵静态表、实验室科技标记与元数据覆盖物品缓存会在 `ProtoRegistrationRuntime.RebuildDerivedCaches()` 的预载和科技依赖重建前统一刷新；在 Data 阶段用 `AddTech` 登记、随后才在后续阶段注册矩阵的科技会重新判定 `IsLabTech`，后续矩阵或等价关系变更也会按版本刷新已有缓存。

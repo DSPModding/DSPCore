@@ -12,9 +12,8 @@
 ## 关键参数
 
 - `Id`：图标稳定 ID。
-- `OwnerModGuid`：图标归属模组。
 - `AssetPath`：PNG 或资源路径。
-- `ModResources.Pack(...)`：创建复用 owner、资源根和默认 assembly 的图标短入口。
+- `mod.Resources`：复用绑定时的模组身份、资源根和程序集。
 - `assembly` / `resourceName`：嵌入 PNG 所在程序集和 manifest resource name。
 - `bundlePath` / `assetName`：AssetBundle 文件路径和其中的 Sprite / Texture2D 资源名。
 - `FallbackIconId`：加载失败时使用的备用图标。
@@ -23,7 +22,7 @@
 
 ## 运行时前提
 
-在图标运行时桥接应用资源前完成注册。图标功能块不创建 Proto；需要目标 Proto 时先通过 ProtoRegistration 注册。使用资源 DLL 时，该 assembly 必须已经加载到当前 AppDomain。使用 AssetBundle 时，文件路径必须在运行时可访问。
+在图标运行时桥接应用资源前完成注册。图标功能块不创建 Proto；需要目标 Proto 时先通过 ProtoRegistration 注册。用 `pack.IconFromAssemblyFile(...)` 或 `pack.BindAssemblyIconToProto(...)` 时，DSPCore 在解析图标时按所属模组查找资源 DLL。使用 AssetBundle 时，文件路径必须在运行时可访问。
 
 ## 常见误用
 

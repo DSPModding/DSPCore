@@ -5,13 +5,41 @@ using System.Linq;
 namespace DSPCore;
 
 /// <summary>
-/// 汇总所有模组的成就上传策略声明，并给出最终成就策略。
-/// Aggregates achievement upload-policy declarations from all mods and produces the final achievement policy.
+/// 分别汇总原版成就和竞争性上传限制。
+/// Aggregates vanilla achievement and competitive upload restrictions independently.
 /// </summary>
 public sealed class AchievementPolicyRegistry
 {
     private readonly Dictionary<string, bool> declarations = new(StringComparer.Ordinal);
     private volatile bool blockCompetitiveUpload;
+    private readonly SortedDictionary<string, string> vanillaBlocks = new(StringComparer.Ordinal);
+    private volatile string vanillaBlockReason = string.Empty;
+
+    /// <summary>列出禁用原版成就的模组及原因，启用时为空。Lists blocking mods and reasons, or an empty string when vanilla achievements are enabled.</summary>
+    public string VanillaAchievementBlockReason => vanillaBlockReason;
+
+    internal void SetVanillaAchievementsEnabled(ModContext mod, bool enabled, string? reason)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        lock (vanillaBlocks)
+        {
+            if (enabled)
+            {
+                if (!vanillaBlocks.Remove(mod.Guid)) return;
+            }
+            else
+            {
+                string message = string.IsNullOrWhiteSpace(reason) ? "模组禁用了原版成就 / Vanilla achievements disabled by mod" : reason!.Trim();
+                if (vanillaBlocks.TryGetValue(mod.Guid, out var old) && old == message) return;
+                vanillaBlocks[mod.Guid] = message;
+            }
+
+            vanillaBlockReason = string.Join("\n", vanillaBlocks.Select(pair => pair.Key + ": " + pair.Value));
+        }
+    }
+
+    internal string GetDisabledReason(bool isVanilla, bool unlocked) =>
+        isVanilla && !unlocked ? vanillaBlockReason : string.Empty;
 
     /// <summary>
     /// 声明一个模组是否要求阻止竞争性上传。
@@ -92,13 +120,12 @@ public sealed class AchievementPolicyRegistry
     }
 
     /// <summary>
-    /// 获取是否应阻止本地成就获取。
-    /// Gets whether local achievement access should be blocked.
+    /// 获取是否应阻止原版本地成就解锁和进度写入。
+    /// Gets whether vanilla local unlocks and progress writes are blocked.
     /// </summary>
-    /// <returns>总是返回 false，保留本地成就获取。Always returns false so local achievements remain available.</returns>
     public bool ShouldBlockAchievementAccess()
     {
-        return false;
+        return vanillaBlockReason.Length != 0;
     }
 
     /// <summary>
@@ -112,13 +139,12 @@ public sealed class AchievementPolicyRegistry
     }
 
     /// <summary>
-    /// 获取是否应阻止平台成就和元数据调用。
-    /// Gets whether platform achievement and metadata calls should be blocked.
+    /// 获取是否应阻止原版平台成就写入。
+    /// Gets whether vanilla platform achievement writes are blocked.
     /// </summary>
-    /// <returns>总是返回 false，保留平台成就和元数据调用。Always returns false so platform achievement and metadata calls remain available.</returns>
     public bool ShouldBlockPlatformMetadata()
     {
-        return false;
+        return ShouldBlockAchievementAccess();
     }
 
     /// <summary>

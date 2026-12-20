@@ -16,10 +16,9 @@ internal sealed class ExamplePlanetSystem : CorePlanetSystem
 
 internal static class PlanetSystemExample
 {
-    public static void Register()
+    public static void Register(ModContext mod)
     {
-        PlanetSystems.Register<ExamplePlanetSystem>(
-            systemId: "com.example.planet-cache",
-            ownerModGuid: "com.example.my-mod");
+        mod.PlanetSystem<ExamplePlanetSystem>(
+            systemId: "com.example.planet-cache");
     }
 }
