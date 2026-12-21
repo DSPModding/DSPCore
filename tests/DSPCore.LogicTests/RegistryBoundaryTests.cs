@@ -27,7 +27,8 @@ internal static class RegistryBoundaryTests
 
     private static void OptionRegistryValidationTrimAndEmptyQueries()
     {
-        var options = new OptionRegistry();
+        OptionRuntime.BindForTests();
+        var options = DspCore.Options;
         Throws<ArgumentNullException>(() => options.Register(null!));
         Throws<ArgumentException>(() => options.Register(new OptionDescriptor("", "key", "value", "desc")));
         Throws<ArgumentException>(() => options.Register(new OptionDescriptor("   ", "key", "value", "desc")));
@@ -43,6 +44,11 @@ internal static class RegistryBoundaryTests
         Equal("mod.owner", options.GetAll().Single().OwnerModGuid, "scoped registration uses the trimmed owner");
         Equal("scoped-default", options.Scope("mod.owner").GetString("sec", "key"), "trimmed scope reads its option");
 
+        var neighbor = options.Scope("other.mod");
+        neighbor.Register(new OptionDescriptor("sec", "key", "other", "desc"));
+        True(scope.SetString("sec", "key", "saved"), "scoped write succeeds");
+        Equal("other", neighbor.GetString("sec", "key"), "same section and key in the other mod are not overwritten");
+        Equal("saved", options.Scope("mod.owner").GetString("sec", "key"), "second lookup sees committed value");
         Equal(string.Empty, options.GetString("", ""), "empty option query returns empty string");
         Equal(string.Empty, scope.GetString(null!, null!), "null option query returns empty string");
         Equal(string.Empty, options.GetString("missing", "key"), "missing option returns empty string");

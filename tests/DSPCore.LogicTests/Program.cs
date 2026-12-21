@@ -11,8 +11,18 @@ internal static partial class Program
 {
     private static readonly List<string> Failures = new();
 
-    private static int Main()
+    private static int Main(string[] args)
     {
+        if (args.Length == 2 && args[0] == "--installed-content")
+        {
+            InstalledContent(Path.GetFullPath(args[1]));
+            Console.WriteLine("[PASS] Installed game translations and icon tags");
+            return 0;
+        }
+        var cases = new List<(string Name, Action Test)>();
+        void Run(string name, Action test) => cases.Add((name, test));
+        Run("Building, components, recipes and research through LDB projection", ContentWorkflow);
+        Run("Invalid declarations cannot consume IDs or alter existing content", InvalidContent);
         Run("Entity upgrade reconciliation", EntityUpgrades);
         Run("Entity upgrade notifications", EntityUpgradeLifecycle);
         Run("Scoped building windows and inspector ownership", BuildingWindowTests);
@@ -292,6 +302,10 @@ internal static partial class Program
         Run("Stellar mapping input validation and readable mesh guard", StellarMappingValidationTests);
         Run("Galaxy lifecycle null stars, reentry and save counts", GalaxyLifecycleBoundaryTests);
 
+        // Expose leaked static state by exercising the same entry points in reverse registration order.
+        if (args is ["--reverse"]) cases.Reverse();
+        else if (args.Length != 0) throw new ArgumentException("Expected --reverse or --installed-content <managed directory>.");
+        foreach (var scenario in cases) Execute(scenario.Name, scenario.Test);
         if (Failures.Count == 0)
         {
             Console.WriteLine("DSPCore logic tests passed.");
@@ -307,7 +321,7 @@ internal static partial class Program
         return 1;
     }
 
-    private static void Run(string name, Action test)
+    private static void Execute(string name, Action test)
     {
         var directory = Path.Combine(AppContext.BaseDirectory, "logic-" + Guid.NewGuid().ToString("N"));
         BepInEx.Paths.ConfigPath = directory;
@@ -319,7 +333,7 @@ internal static partial class Program
         }
         catch (Exception ex)
         {
-            Failures.Add(name + ": " + ex.Message);
+            Failures.Add(name + ": " + ex);
         }
         finally
         {
@@ -1702,18 +1716,15 @@ internal static partial class Program
         // Mod B declares a recipe referencing Mod A's item BEFORE Mod A registers it!
         DspCore.ProtoRegistration.Data("mod.beta", data =>
         {
-            makeChip = data.CreateRecipe("make-quantum-chip", ERecipeType.Assemble).TimeSpend(120).Name("quantum.recipe.make-chip")
-                .Input("mod.alpha:quantum-core", 2)
-                .Input(2305, 1)
-                .Output("quantum-chip", 1)
-                .UnlockByTech("quantum-tech");
+            makeChip = data.CreateRecipe("make-quantum-chip",
+                [new("mod.alpha:quantum-core", 2), new(2305)], [new("quantum-chip")])
+                .TimeSeconds(2).Name("quantum.recipe.make-chip").UnlockByTech("quantum-tech");
 
-            quantumChip = data.CreateItem("quantum-chip").Name("quantum.item.chip")
-                .StackSize(200)
-                .Grid(tab: 3, row: 1, index: 2);
+            quantumChip = data.CreateItem("quantum-chip", EItemType.Material, 200, "chip.png", "qchip", 3102)
+                .Name("quantum.item.chip");
 
-            quantumTech = data.CreateTech("quantum-tech").Name("quantum.tech.main").HashNeeded(7200)
-                .Matrix("mod.alpha:quantum-core", 10)
+            quantumTech = data.CreateTech("quantum-tech", ResearchCost.Seconds(120, new ItemAmount("mod.alpha:quantum-core", 20)))
+                .Name("quantum.tech.main")
                 .UnlockRecipe("make-quantum-chip")
                 .Position(12f, -4f);
         });
@@ -1723,7 +1734,7 @@ internal static partial class Program
         // Mod A registers the core item and clones a building + its model & prefab
         DspCore.ProtoRegistration.Data("mod.alpha", data =>
         {
-            data.CreateItem("quantum-core").Name("quantum.item.core");
+            data.CreateItem("quantum-core", EItemType.Material, 100, "core.png", "qcore", 3101).Name("quantum.item.core");
             quantumAssembler = data.CloneBuilding("quantum-assembler", sourceItemId: 2305).Name("quantum.item.assembler")
                 .BuildBar(3, 2, 1)
                 .ConfigurePrefab(prefab =>
@@ -1745,7 +1756,7 @@ internal static partial class Program
         SequenceEqual(new[] { coreId }, quantumTech!.Proto.Items, "cross-mod string matrix resolved on tech");
         SequenceEqual(new[] { makeChip.Id }, quantumTech.Proto.UnlockRecipes, "string unlock recipe resolved on tech (deduplicated)");
 
-        True(quantumAssembler!.Proto.ModelIndex >= 600, "CloneBuilding auto-allocated free ModelIndex");
+        True(quantumAssembler!.Proto.ModelIndex != 65 && LDB.models.Select(65) == sourceModel, "new building leaves the vanilla model addressable");
         var clonedModel = LDB.models.Select(quantumAssembler.Proto.ModelIndex);
         True(clonedModel != null, "CloneBuilding created cloned ModelProto");
         Equal(40000, clonedModel!.prefabDesc!.customValue, "CloneBuilding ConfigurePrefab applied");

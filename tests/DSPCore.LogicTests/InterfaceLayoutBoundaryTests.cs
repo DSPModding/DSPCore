@@ -15,7 +15,7 @@ internal static partial class Program
         var buttonObject = new GameObject("tip-button");
         var button = buttonObject.AddComponent<UIButton>();
         int calls = 0;
-        UiTooltipExtensions.BindTooltip(button, _ => calls++, richTitle: true);
+        button.BindTooltip(target => target.tips.tipTitle = $"stock {++calls}", richTitle: true);
         UiTooltipBinding? binding = button.GetComponent<UiTooltipBinding>();
         True(binding != null, "binding installed");
         True(binding!.RichTitle, "rich title flag stored");
@@ -29,6 +29,15 @@ internal static partial class Program
         True(binding.RichTitle, "failed rebind keeps existing rich title flag");
         ((IPointerEnterHandler)binding).OnPointerEnter(new PointerEventData());
         Equal(3, calls, "failed rebind keeps existing callback");
+        Equal("stock 3", button.tips.tipTitle, "hover still updates the original button after a failed replacement");
+        int replacements = 0;
+        button.BindTooltip(target => target.tips.tipTitle = $"demand {++replacements}", richTitle: false);
+        var current = button.GetComponent<UiTooltipBinding>()!;
+        ((IPointerEnterHandler)current).OnPointerEnter(new PointerEventData());
+        Equal(2, replacements, "retry installs the new refresh for subsequent hovers");
+        Equal("demand 2", button.tips.tipTitle, "next hover displays the replacement's current data");
+        Equal(3, calls, "old refresh retires after successful retry");
+        False(current.RichTitle, "plain tooltip clears rich title mode");
 
         var freshObject = new GameObject("fresh-tip-button");
         var fresh = freshObject.AddComponent<UIButton>();
@@ -48,16 +57,21 @@ internal static partial class Program
         wheel.Area = area;
         var steps = new List<int>();
         wheel.OnStep = step => steps.Add(step);
-        void Scroll(float delta) => wheel.OnScroll(new PointerEventData
+        bool Scroll(float delta)
         {
-            pointerCurrentRaycast = new RaycastResult { gameObject = wheelObject },
-            scrollDelta = new Vector2(0f, delta)
-        });
+            var input = new PointerEventData
+            {
+                pointerCurrentRaycast = new RaycastResult { gameObject = wheelObject },
+                scrollDelta = new Vector2(0f, delta)
+            };
+            wheel.OnScroll(input);
+            return input.used;
+        }
 
         foreach (float threshold in new[] { 0f, -0.1f, float.NaN, float.PositiveInfinity })
         {
             wheel.Threshold = threshold;
-            Scroll(1f);
+            False(Scroll(1f), "invalid wheel configuration leaves input available to the game");
             Equal(0, steps.Count, "invalid threshold ignores wheel");
         }
         wheel.Threshold = 0.1f;
@@ -67,11 +81,11 @@ internal static partial class Program
             Equal(0, steps.Count, "invalid or below-threshold delta ignores wheel");
         }
 
-        Scroll(-1f);
+        True(Scroll(-0.1f), "exact downward threshold consumes input");
         Equal(1, steps.Count, "wheel down steps");
         Equal(1, steps[0], "wheel down advances");
 
-        Scroll(1f);
+        True(Scroll(0.1f), "exact upward threshold consumes input");
         Equal(2, steps.Count, "wheel up steps");
         Equal(-1, steps[1], "wheel up retreats");
 
@@ -102,6 +116,13 @@ internal static partial class Program
         Equal(0, hidden.Count, "restore clears tracking");
         NewGameUiGroupVisibility.Restore(hidden);
         True(activeGroup.activeSelf, "repeated restore leaves active group visible");
+        activeGroup.SetActive(false);
+        inactiveGroup.SetActive(true);
+        NewGameUiGroupVisibility.Hide(inactiveGroup, hidden);
+        NewGameUiGroupVisibility.Hide(activeGroup, hidden);
+        False(inactiveGroup.activeSelf, "second entry hides the newly visible vanilla group");
+        NewGameUiGroupVisibility.Restore(hidden);
+        True(inactiveGroup.activeSelf && !activeGroup.activeSelf, "second exit restores this entry's vanilla choices");
     }
 
     private static void LayoutPrimitiveBoundaries()

@@ -74,42 +74,27 @@ internal static partial class Program
             var time = new StringBuilder(256);
             var share = new StringBuilder(256);
 
-            Localization.CurrentLanguageLCID = Localization.LCID_ZHCN;
-            ProfilerRegistry.AppendRows(label, time, share, .01);
-            Contains(label.ToString(), "处理器", "profiler resolves localized display key");
-            Contains(label.ToString(), "  Raw Child", "profiler keeps child indentation");
-
-            Localization.CurrentLanguageLCID = Localization.LCID_ENUS;
-            label.Clear();
-            time.Clear();
-            share.Clear();
-            ProfilerRegistry.AppendRows(label, time, share, .01);
-            Contains(label.ToString(), "CPU", "profiler refreshes label after language switch");
-            Contains(label.ToString(), "  Raw Child", "raw display name remains unchanged");
-
-            Localization.CurrentLanguageLCID = Localization.LCID_ZHCN;
-            label.Clear();
-            time.Clear();
-            share.Clear();
-            ProfilerRegistry.AppendRows(label, time, share, .01);
-            Contains(label.ToString(), "处理器", "profiler refreshes label when switching back");
-
-            Localization.CurrentLanguageLCID = Localization.LCID_FRFR;
-            label.Clear();
-            time.Clear();
-            share.Clear();
-            ProfilerRegistry.AppendRows(label, time, share, .01);
-            Contains(label.ToString(), "处理器", "language-less current language falls back to mod default");
+            void CheckRows(int language, string expected)
+            {
+                Localization.CurrentLanguageLCID = language;
+                ProfilerRegistry.AppendRows(label.Clear(), time.Clear(), share.Clear(), .01);
+                var rows = label.ToString().Split(Environment.NewLine);
+                int child = Array.IndexOf(rows, "  Raw Child");
+                True(child > 0 && child == Array.LastIndexOf(rows, "  Raw Child"), "one indented child remains attached");
+                Equal(expected, rows[child - 1], "parent label follows the active translation");
+            }
+            CheckRows(Localization.LCID_ZHCN, "处理器");
+            CheckRows(Localization.LCID_ENUS, "CPU");
+            CheckRows(Localization.LCID_ZHCN, "处理器");
+            CheckRows(Localization.LCID_FRFR, "处理器");
 
             LocalizationFallbackPolicy.SetActiveOrder("en-US,mod,zh-CN,key");
             var revision = DspCore.Resources.LocalizationRevision;
             DspCore.Resources.NotifyLocalizationChanged();
             True(DspCore.Resources.LocalizationRevision > revision, "fallback order changes invalidate localization revision");
-            label.Clear();
-            time.Clear();
-            share.Clear();
-            ProfilerRegistry.AppendRows(label, time, share, .01);
-            Contains(label.ToString(), "CPU", "fallback order revision refreshes labels without a language change");
+            CheckRows(Localization.LCID_FRFR, "CPU");
+            DspCore.Resources.RegisterLocalization(new LocalizationEntry("p08a.prof.cpu", "fr-FR", "Processeur", "mod.prof"));
+            CheckRows(Localization.LCID_FRFR, "Processeur");
             True(root.Entry != null, "profiler handle remains valid");
         }
         finally
@@ -177,6 +162,10 @@ internal static partial class Program
             Equal(string.Empty, PagerButtonText(pager, "next"), "null pager label clears text");
             pager.NextLabel = string.Empty;
             Equal(string.Empty, PagerButtonText(pager, "next"), "empty pager label keeps empty text");
+            DspCore.Resources.RegisterLocalization(new LocalizationEntry("p08a.pager.custom", "fr-FR", "Précédent", "mod.pager"));
+            UpdateLocalizationWatcher(watcher!);
+            Equal("Précédent", PagerButtonText(pager, "previous"), "late language pack replaces fallback without reopening");
+            Equal(string.Empty, PagerButtonText(pager, "next"), "refresh cannot resurrect a cleared label");
         }
         finally
         {
@@ -238,6 +227,12 @@ internal static partial class Program
             UiResearchResultDialogRuntime.Tick();
             True(localizer.enabled, "vanilla title localization resumes after the override");
             Equal("Vanilla title", title.text, "vanilla tech id restores the title in the new language");
+            window.functionText.text = "vanilla effect";
+            window.conclusionText.text = "vanilla unlock";
+            Localization.CurrentLanguageLCID = Localization.LCID_ZHCN;
+            UiResearchResultDialogRuntime.Tick();
+            Equal("vanilla effect", window.functionText.text, "old message cannot refresh over a vanilla result");
+            Equal("vanilla unlock", window.conclusionText.text, "vanilla conclusion remains owned by the game");
             window.TechIdForTests = 0;
 
             Localization.CurrentLanguageLCID = Localization.LCID_ZHCN;
@@ -308,6 +303,7 @@ internal static partial class Program
             Refresh();
             True(VirtualStats.TryGetVirtualAstroId(sourceKey, out int id), "test source received an astro id");
             int count = VirtualStatsRuntime.Active.Count;
+            True(combo.ItemsData.Contains(id), "the registered source is offered in the filter");
             Equal(count, combo.ItemsData.Count, "each virtual source appended once");
             combo.ItemsData.Add(int.MaxValue);
             combo.Items.Add("other mod");
@@ -327,6 +323,12 @@ internal static partial class Program
             Refresh();
             Equal(count + 1, combo.ItemsData.Count, "fallback revision keeps all filters");
             Equal("Star 0 · Virtual Planet", combo.Items[combo.ItemsData.IndexOf(id)], "fallback revision refreshes virtual dropdown label");
+            DspCore.Resources.RegisterLocalization(new LocalizationEntry("p08a.vs.planet", "fr-FR", "Planète", "mod.vs"));
+            Refresh();
+            Refresh();
+            Equal("Star 0 · Planète", combo.Items[combo.ItemsData.IndexOf(id)], "direct translation replaces the fallback in place");
+            Equal(count + 1, combo.Items.Count, "repeated refresh does not append stale labels");
+            Equal("other mod", combo.Items[combo.ItemsData.IndexOf(int.MaxValue)], "peer filter survives a live translation update");
         }
         finally
         {

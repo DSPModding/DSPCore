@@ -128,12 +128,13 @@ internal static partial class Program
             var beta = DspCore.Bind("mod.beta", ModKind.Standard);
             var toggle = alpha.NewGameOptions.Toggle("fastStart", "Fast Start", true, "Tip");
             var order = new System.Collections.Generic.List<string>();
-            var observed = false;
+            var observed = new System.Collections.Generic.List<(GameData, bool)>();
+            True(NewGameRuntime.SetEnabled(toggle.Id, false), "player opts out before creating galaxy");
 
-            var subscription = alpha.OnNewGame(_ =>
+            var subscription = alpha.OnNewGame(game =>
             {
                 order.Add("alpha");
-                observed = toggle.Value;
+                observed.Add((game, toggle.Value));
             });
             using var betaSubscription = beta.OnNewGame(_ => order.Add("beta"));
 
@@ -144,7 +145,11 @@ internal static partial class Program
 
             Equal(2, NewGameRuntime.RunNewGameCallbacks(data, isDemo: false, isLoading: false), "new game invokes every callback");
             Equal("alpha,beta", string.Join(",", order), "callbacks run in registration order");
-            True(observed, "callback reads the selected toggle value");
+            Equal(1, observed.Count, "exactly one real start");
+            Equal((data, false), observed[0], "callback receives selected galaxy and non-default choice");
+            False(toggle.Value, "creation does not reset the choice");
+            NewGameRuntime.ResetForNewGalaxySelect();
+            data = new GameData();
 
             var errors = new System.Collections.Generic.List<string>();
             NewGameRuntime.RegisterCallback("mod.throwing", _ => throw new InvalidOperationException("boom"));
@@ -154,11 +159,13 @@ internal static partial class Program
                 "callback failures are isolated from the remaining callbacks");
             Equal("mod.throwing", string.Join(",", errors), "failing callback is reported with its owner GUID");
             Equal("alpha,beta,gamma", string.Join(",", order), "later callbacks still run after a failure");
+            Equal((data, true), observed[1], "next creation delivers new GameData and reset selection");
 
             subscription.Dispose();
             subscription.Dispose();
             order.Clear();
             Equal(2, NewGameRuntime.RunNewGameCallbacks(data, false, false), "only the disposed subscription is removed");
+            Equal(2, observed.Count, "disposed callback cannot edit a future game");
             Equal("beta,gamma", string.Join(",", order), "other mod callbacks survive duplicate disposal");
             Expect<ArgumentNullException>(() => alpha.OnNewGame(null!), "null callback is rejected");
             Expect<ArgumentException>(() => NewGameRuntime.RegisterCallback("", _ => { }), "blank callback owner GUID is rejected");
@@ -180,7 +187,10 @@ internal static partial class Program
 
         var full = new NewGameBirthProbeFull();
         var expected = new UnityEngine.Vector3(0.25f, 0.5f, 0.75f);
+        full.birthResourcePoint1 = new UnityEngine.Vector3(1f, 0f, 0f);
         True(BirthResourcePointFields.TryWrite(fullFields, full, 2, expected), "slot 2 writes through the injected field");
+        Equal(expected, full.birthResourcePoint2, "game reads injected slot directly");
+        Equal(1f, full.birthResourcePoint1.x, "injected write preserves vanilla neighbor");
         True(BirthResourcePointFields.TryRead(fullFields, full, 2, out var readBack), "slot 2 reads through the injected field");
         Equal(expected, readBack, "slot 2 round-trips the position");
         True(BirthResourcePointFields.TryWrite(fullFields, full, 4, new UnityEngine.Vector3(0.1f, 0.2f, 0.3f)), "slot 4 writes through the injected field");
@@ -202,6 +212,9 @@ internal static partial class Program
         var gapFields = BirthResourcePointFields.Resolve(typeof(NewGameBirthProbeGap));
         Equal(2, BirthResourcePointFields.CountSupported(gapFields), "slot availability stays contiguous");
         False(BirthResourcePointFields.IsSupported(gapFields, 3), "a gap makes later slots unavailable");
+        var gap = new NewGameBirthProbeGap();
+        False(BirthResourcePointFields.TryWrite(gapFields, gap, 3, expected), "orphan field cannot be written through a gap");
+        Equal(default(UnityEngine.Vector3), gap.birthResourcePoint3, "unsupported write has no side effects");
 
         var wrongTypeFields = BirthResourcePointFields.Resolve(typeof(NewGameBirthProbeWrongType));
         Equal(0, BirthResourcePointFields.CountSupported(wrongTypeFields), "fields with a non-Vector3 type are ignored");

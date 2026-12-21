@@ -49,11 +49,18 @@ internal static partial class Program
             ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataFinalFixes);
             ProtoRegistrationRuntime.RebuildDerivedCaches();
             ProtoRegistrationRuntime.RebuildDerivedCaches();
+            foreach (var model in new[] { tinted, imported, source, control })
+            {
+                True(ReferenceEquals(model, LDB.models.Select(model.ID)), "identity survives failed duplicate and rebuild");
+                True(ReferenceEquals(model.prefabDesc, PlanetFactory.PrefabDescByModelIndex![model.ID]), "factory resolves the LDB variant");
+                True(ReferenceEquals(model.prefabDesc, SpaceSector.PrefabDescByModelIndex![model.ID]), "space resolves the same variant");
+            }
+            Equal(4, LDB.models.dataArray.Length, "failed imports and repeated rebuilds create no ghost models");
             Equal(1, configured, "one configuration across cache rebuilds");
             Equal(1, imported.PreloadCalls, "one preload per mounted model");
             Equal(73, PlanetFactory.PrefabDescByModelIndex![imported.ID].customValue, "factory sees configured prefab");
-            True(ReferenceEquals(imported.prefabDesc, SpaceSector.PrefabDescByModelIndex![imported.ID]), "space cache shares final prefab");
-            True(ReferenceEquals(control, LDB.models.Select(101)), "stable registration preserves unrelated vanilla model");
+            Equal(73, SpaceSector.PrefabDescByModelIndex![imported.ID].customValue, "space sees imported configuration");
+            Equal(0, PlanetFactory.PrefabDescByModelIndex![101].customValue, "vanilla control retains original configuration");
             Equal("models.a", ProtoIds.GetSnapshot().Find(ProtoKind.Model, tinted.ID)!.OwnerModGuid, "clone snapshot owner");
             Equal("models.b", ProtoIds.GetSnapshot().Find(ProtoKind.Model, imported.ID)!.OwnerModGuid, "import snapshot owner");
             int color = Shader.PropertyToID("_Color");

@@ -31,6 +31,16 @@ internal static partial class Program
             Input.Press(KeyCode.K);
             False(first.IsPressed, "override replaces the default before runtime update");
             Input.Reset();
+            DSPGame.IsCombatCutscene = true;
+            Input.Hold(KeyCode.LeftControl);
+            Input.Press(KeyCode.P);
+            KeyBindRuntime.Update();
+            False(first.WasPressed || first.IsPressed, "cutscene suppresses the overridden chord");
+            Equal(0, hits, "callback shares polling gate");
+            Equal((int)KeyCode.P, first.CurrentKey.keyCode, "controls page can still show the override");
+            DSPGame.IsCombatCutscene = false;
+            Input.Reset();
+            Input.Reset();
             Input.Hold(KeyCode.LeftControl);
             Input.Press(KeyCode.P);
             True(first.WasPressed && first.IsPressed && !first.WasReleased, "press and hold read live input");
@@ -74,10 +84,10 @@ internal static partial class Program
             var alpha = new ModContext("mod.action.a", ModKind.Standard, "", typeof(Program).Assembly, config);
             var a = alpha.OptionsSection("actions", "A");
             var b = DspCore.Bind("mod.action.b", ModKind.Standard).OptionsSection("actions", "B");
-            var hits = 0;
-            a.AddButton("run", "Old", () => hits += 100);
-            a.AddButton("run", "Run", () => hits++);
-            b.AddButton("run", "Run", () => hits += 10);
+            var actions = new System.Collections.Generic.List<string>();
+            a.AddButton("run", "Old", () => actions.Add("retired"));
+            a.AddButton("run", "Run", () => actions.Add("alpha"));
+            b.AddButton("run", "Run", () => actions.Add("beta"));
             Reject<ArgumentNullException>(() => a.AddButton("run", "Broken", null!));
             Reject<ArgumentException>(() => a.AddButton(" ", "Broken", () => { }));
             Reject<ArgumentException>(() => a.AddButton("run", " ", () => { }));
@@ -91,12 +101,12 @@ internal static partial class Program
             Equal(0, Options.ExportValues().Count, "actions never enter snapshots");
             var report = Options.ImportValues([new OptionValueSnapshot("actions", "run", "true") { OwnerModGuid = "mod.action.a" }]);
             Equal(1, report.SkippedCount, "action import is skipped");
-            Equal(0, hits, "registration, import and export do not run actions");
+            Equal(0, actions.Count, "registration, import and export do not run actions");
             DspCore.Options.InvokeButton(row);
-            Equal(1, hits, "one click invokes the latest callback once");
+            Equal("alpha", actions.Single(), "one click invokes the latest callback once");
             var value = a.BindBool("run", false, "Value with independent identity");
             DspCore.Options.InvokeButton(rows.Single(item => item.OwnerModGuid == "mod.action.b"));
-            Equal(11, hits, "other owner remains independent");
+            Equal("alpha,beta", string.Join(",", actions), "button identity includes owner even when a config value shares the key");
             False(value.Value, "same-key config value remains untouched");
             Equal(1, Options.ExportValues().Count, "ordinary option still exports");
             Localization.namesIndexer["Run"] = 0;
@@ -111,6 +121,11 @@ internal static partial class Program
             a.AddButton("run", "Fail", () => throw new InvalidOperationException("button failure"));
             DspCore.Options.InvokeButton(row);
             Equal(before + 1, DspCore.Errors.Reports.Count, "existing row resolves latest action and reports failures");
+            a.AddButton("run", "Retry", () => value.Value = true);
+            DspCore.Options.InvokeButton(row);
+            True(value.Value, "retained button row dispatches recovered action");
+            Equal("True", Options.ExportValues().Single().Value, "only the action's config edit persists");
+            Equal(before + 1, DspCore.Errors.Reports.Count, "failed callback retired after replacement");
         }
         finally
         {

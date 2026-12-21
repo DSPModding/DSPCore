@@ -311,12 +311,19 @@ internal static partial class Program
         False(TranslationTableLoader.LoadFile(retryPath).Succeeded, "unescaped newline rejected");
         File.WriteAllText(retryPath, "{\"tt.retry\":{}}");
         False(TranslationTableLoader.LoadFile(retryPath).Succeeded, "no usable text");
+        False(ModResources.TryTranslate("tt.retry", out _, "enUS"), "failed attempts publish no text");
         File.WriteAllText(retryPath, "{\"tt.retry\":{\"en\":\"fixed\"}}");
         Equal(1, TranslationTableLoader.LoadFile(retryPath).RegisteredTextCount, "corrected source can be retried");
+        Equal("fixed", ModResources.Translate("tt.retry", "enUS"), "the corrected text reaches callers");
 
+        File.WriteAllText(filePath, "{\"tt.peer\":{\"enUS\":\"Peer\"}}");
         var fileAgain = TranslationTableLoader.LoadFile(filePath, ownerModGuid: "tt-mod-g");
         True(fileAgain.AlreadyLoaded, "same file path is deduplicated");
         Equal(0, fileAgain.RegisteredTextCount, "deduplicated file load registers nothing");
+        False(ModResources.TryTranslate("tt.peer", out _, "enUS"), "a skipped file cannot leak new entries");
+        True(TranslationTableLoader.LoadFile(filePath, ownerModGuid: "tt-peer").Succeeded, "a second owner can load the same path");
+        Equal("Peer", ModResources.Translate("tt.peer", "enUS"), "second owner sees current file contents");
+        Equal("File text {0}", ModResources.Translate("tt.file", "enUS"), "second owner keeps earlier keys intact");
 
         var missingFile = TranslationTableLoader.LoadFile(Path.Combine(root, "missing.json"), ownerModGuid: "tt-mod-g");
         False(missingFile.Succeeded, "missing file fails");
@@ -391,6 +398,7 @@ internal static partial class Program
 
         DspCore.Resources.RegisterLocalizationOverride(new LocalizationEntry("vanilla.name", "zh-CN", "玩家译名", "DSPCore.LocaleOverride"));
         DspCore.Resources.RegisterLocalization(new LocalizationEntry("vanilla.author", "zh-CN", "作者译名", "mod.b"));
+        DspCore.Resources.RegisterModDefaultLanguage("mod.a", "en-US");
         DspCore.Resources.RegisterLocalization(new LocalizationEntry("mod.owned", "en-US", "Mod Text", "mod.a"));
         LocalizationRuntime.ResetForTests();
         try
@@ -420,6 +428,12 @@ internal static partial class Program
             Equal("Mod Text", Localization.strings[0][2], "mod key fallback in Chinese");
             Equal("Mod Text", Localization.strings[1][2], "mod key direct in English");
             Equal("Mod Text", Localization.strings[2][2], "mod key fallback in Russian");
+            DspCore.Resources.RegisterLocalization(new LocalizationEntry("mod.owned", "ru-RU", "Текст", "mod.a"));
+            LocalizationRuntime.ApplyLanguage(2);
+            Equal("Текст", Localization.strings[2][2], "late Russian translation supersedes the cached English fallback");
+            Equal("Mod Text", Localization.strings[0][2], "unrelated language keeps its English fallback");
+            Equal("Автор", Localization.strings[2][1], "refresh preserves adjacent vanilla text");
+            Equal(6f, Localization.floats[2][1], "expanding localization tables preserves vanilla numeric data");
         }
         finally
         {
@@ -493,7 +507,7 @@ internal static partial class Program
             "empty.line\tValid English\n", Encoding.UTF8);
 
         DspCore.Resources.RegisterLocalization(new LocalizationEntry("empty.line", "zhCN", "原本有效", "mod.a"));
-        DspCore.Resources.RegisterLocalization(new LocalizationEntry("empty.line", "enUS", "Valid English", "mod.a"));
+        DspCore.Resources.RegisterLocalization(new LocalizationEntry("empty.line", "enUS", "Author English", "mod.a"));
         DspCore.Resources.RegisterLocalization(new LocalizationEntry("blank.line", "zhCN", "原译文", "mod.a"));
         DspCore.Resources.RegisterLocalization(new LocalizationEntry("escaped.line", "zhCN", "换行译文", "mod.a"));
         LocalizationRuntime.ResetForTests();

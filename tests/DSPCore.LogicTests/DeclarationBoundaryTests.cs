@@ -15,6 +15,8 @@ internal static partial class Program
             NamedSaveExpect<ArgumentOutOfRangeException>(write, "invalid resource declaration");
             True(original == (theme.VeinSpot, theme.VeinCount, theme.VeinOpacity, theme.RareVeins, theme.RareSettings, theme.GasItems, theme.GasSpeeds), "no array replacement on failure");
             SequenceEqual(new[] { 1f, 2f, 3f, 4f }, theme.RareSettings, "existing rare tuple intact");
+            SequenceEqual(new[] { 1, 11999 }, theme.GasItems, "failed second entry did not mutate the first ID in place");
+            SequenceEqual(new[] { 0f, 1f }, theme.GasSpeeds, "failed second entry cannot alter a valid zero yield");
         }
         Reject(() => theme.SetVeinDistribution(63, -1, 0, 0));
         foreach (int id in new[] { int.MinValue, 0, 12000, int.MaxValue }) Reject(() => theme.SetGasGiantResources([1, id], [1, 1]));
@@ -45,6 +47,11 @@ internal static partial class Program
         BuildingParameterRuntime.AddCopiedBlocks(ref parameters, 1, factory);
         BuildingParameterRuntime.Paste(parameters, 2, factory);
         Equal(2, value, "same owner replacement survives conflicting registration");
+        value = 0;
+        BuildingParameterRuntime.Paste(parameters, -2, factory);
+        Equal(0, value, "preview placement never calls a live entity handler");
+        BuildingParameterRuntime.Paste(parameters, 3, factory);
+        Equal(2, value, "preview did not consume the block");
     }
 
     private static void LogisticsReentry()

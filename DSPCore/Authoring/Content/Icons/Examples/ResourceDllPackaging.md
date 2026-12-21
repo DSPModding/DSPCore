@@ -68,8 +68,8 @@ public sealed class MyModPlugin : BaseUnityPlugin
         mod.Resources.Text("super-coil", "enUS", "Super Coil");
         mod.Data(data =>
         {
-            data.CreateItem("super-coil")
-                .Icon("Assets/mymod/icons/super-coil");
+            data.CreateItem("super-coil", EItemType.Component, 100,
+                "Assets/mymod/icons/super-coil", "scoil", GridIndexes.From(1, 8, 1));
         });
     }
 

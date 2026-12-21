@@ -61,6 +61,19 @@ Install `DSPModding-DSPCore` and its dependencies through r2modman or Thundersto
 
 In a BepInEx project targeting .NET Framework 4.7.2, reference `plugins/DSPCore/DSPCore.dll` and add `using DSPCore;`. The examples below walk through plugin startup and content registration.
 
+### Unlock a set of items with one technology
+
+[Precision assembly](DSPCore/Authoring/Content/Builders/Examples/PrecisionAssemblyExample.cs) adds two components, an assembler and three recipes on the first page. The building is the third item and has one model. The example reuses vanilla icons and a prefab.
+
+| Task | Call inside `mod.Data` | Defaults and overrides |
+| --- | --- | --- |
+| Add an item | `data.CreateItem(key, type, stackSize, iconPath, iconTag, gridIndex)` | The stable key doubles as the name key. Use `.Name(...)` to override it. Text icons use 1–6 ASCII letters or digits. |
+| Add a building | `data.CreateBuilding(key, prefabPath, stackSize, iconPath, iconTag, gridIndex)` | Links one model. Use `.BuildBar(4)` for automatic placement in category 4. |
+| Add a recipe | `data.CreateRecipe("core", [new(plate, 2)], [new(core)])` | Inputs precede outputs. A known first product supplies its name, tag and grid cell. The game handles the icon. |
+| Unlock a recipe | `data.CreateTech(key, cost).UnlockRecipe(recipe.Id)` | Chain more unlocks as needed. Use `ResearchCost.Seconds` for base duration and total quantities or `ResearchCost.Hash` for total hashes and points per hash. |
+
+Use `GridIndexes.From(tab, row, index)` for visible cells and 0 to hide an item. Preview technology positions in the layout editor and export C#. See [Builders](DSPCore/Authoring/Content/Builders/README-EN.md) and the [AI development guide](DSPCore/Authoring/AI.md).
+
 ### 1. New Mod Starter Template (Required vs. Recommended vs. Optional)
 
 DSPCore separates **required conventions** from **opt-in capabilities** so new mods only write what they actually use:
@@ -115,11 +128,9 @@ TabSlot tab = mod.RegisterTab("quantum", "tab.quantum.title", "Assets/quantum/ta
 // Data phase: string stable keys, automatic safe IDs (< 12000), model cloning, and symbolic refs
 mod.Data(data =>
 {
-    data.CreateItem("quantum-chip").Name("item.quantum_chip.name")
-        .Description("item.quantum_chip.desc")
-        .StackSize(200)
-        .Grid(tab, row: 1, index: 1)
-        .Icon("Assets/quantum/chip");
+    var chip = data.CreateItem("quantum-chip", EItemType.Component, 200,
+        "Assets/quantum/chip", "qchip", GridIndexes.From(tab, 1, 1))
+        .Name("item.quantum_chip.name").Description("item.quantum_chip.desc");
 
     data.CloneBuilding("quantum-assembler", sourceItemId: 2305).Name("item.quantum_assembler.name")
         .Grid(tab, row: 1, index: 2)
@@ -127,15 +138,12 @@ mod.Data(data =>
         .Icon("Assets/quantum/assembler")
         .ConfigurePrefab(prefab => prefab.assemblerSpeed = 10000 * speedMul.Value);
 
-    data.CreateRecipe("make-quantum-chip").Name("recipe.make_quantum_chip.name").TimeSeconds(2)
-        .Input(1305, 1)                 // Vanilla item ID
-        .Output("quantum-chip", 1)      // Local string stable key
-        .Grid(tab, row: 1, index: 1);
+    data.CreateRecipe("make-quantum-chip", [new(1305)], [new(chip)])
+        .Name("recipe.make_quantum_chip.name").TimeSeconds(2);
 
-    data.CreateTech("quantum-tech").Name("tech.quantum_crafting.name")
+    data.CreateTech("quantum-tech", ResearchCost.Seconds(60, new ItemAmount(6004, 10))).Name("tech.quantum_crafting.name")
         .Description("tech.quantum_crafting.desc", "tech.quantum_crafting.conclusion")
         .PreTech(1312)
-        .Matrix(6004, 10)
         .UnlockRecipe("make-quantum-chip");
 });
 ```
@@ -152,11 +160,10 @@ mod.Publish("reactor-overloaded", planetId);
 // Mod B: integrate with Mod A without referencing Mod A's DLL
 mod.DataUpdates(data =>
 {
-    if (data.TryGetItemId("com.example.quantum:quantum-chip", out var chipId))
+    if (data.TryGetItemId("com.example.quantum:quantum-chip", out var chipId) &&
+        data.TryGetItemId("super-core-item", out var coreId))
     {
-        data.CreateRecipe("super-core").TimeSeconds(3)
-            .Input("com.example.quantum:quantum-chip", 2)
-            .Output("super-core-item", 1);
+        data.CreateRecipe("super-core", [new(chipId, 2)], [new(coreId)]).TimeSeconds(3);
     }
 }, o => o.After("com.example.quantum"));
 

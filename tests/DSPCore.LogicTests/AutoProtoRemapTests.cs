@@ -14,6 +14,8 @@ internal static partial class Program
         var handler = new AutoSaveHandler<TextSchema>("text", text, 1, (_, _) => migrations++, null);
         void CheckDamagedField(string tag, Action<BinaryWriter> write)
         {
+            text.Map["stale"] = 5;
+            text.Seen.Add("stale");
             var bytes = NamedSaveBuild(w =>
             {
                 w.Write(1);
@@ -55,6 +57,7 @@ internal static partial class Program
         state.Recipes.Add("Line", [9100]);
         state.Recipes.Add("", [9100]);
         state.Pairs.Add(9100, 9100);
+        state.Pairs.Add(9101, 1001);
         state.Children.Add(new AutoProtoChild { Item = 9100 });
         byte[] original = NamedSaveBuild(localHandler.Export);
         static void Load(ICoreSaveHandler target, byte[] bytes)
@@ -80,10 +83,17 @@ internal static partial class Program
             True(ReferenceEquals(comparer, state.Seen.Comparer) && state.Seen.Single() == 9101, "set keeps its comparer");
             Equal((9100, 11), (state.Counts[9101], state.Counts[9100]), "keys swap without changing quantities");
             Equal((9200, 9200), (state.Recipes["LINE"].Single(), state.Recipes[""].Single()), "value-only lists retain case folding and empty keys");
-            Equal(9200, state.Pairs[9101], "key and value use independent kinds");
+            Equal((9200, 1001), (state.Pairs[9101], state.Pairs[9100]), "swap keys while moving only the managed recipe");
+            var migrated = NamedSaveBuild(localHandler.Export);
             Load(globalHandler, original);
             Equal((9100, 9100), (global.Item, global.Children.Single().Item), "global state ignores an active world mapping");
 
+            Equal((9100, 1001), (global.Pairs[9100], global.Pairs[9101]), "global dictionary stays raw");
+            ProtoIdLoadContext.Current = null;
+            Load(localHandler, migrated);
+            Equal((2, 9101, 9101), observed.Last(), "reopening in the new profile retains converted IDs");
+            Equal((9200, 1001), (state.Pairs[9101], state.Pairs[9100]), "converted keys survive the next save");
+            ProtoIdLoadContext.Current = new ProtoIdRemapTable(Snapshot(9100, 9101, 9100), Snapshot(9101, 9100, 9200));
             var old = NamedSaveBuild(w =>
             {
                 w.Write(1);
@@ -92,6 +102,7 @@ internal static partial class Program
             Load(localHandler, old);
             Equal((1, 9100, 0), observed.Last(), "absent ID keeps its local default during old-format migration");
             Equal((9100, 9101), (state.Count, state.Ids.Single()), "old-format bytes map only the marked field");
+            Equal((0, 0, 0), (state.Children.Count, state.Pairs.Count, state.Recipes.Count), "old save inherits no previous world collections");
             var collision = NamedSaveBuild(w =>
             {
                 w.Write(1);
@@ -115,7 +126,7 @@ internal static partial class Program
             ProtoIdLoadContext.Current = new ProtoIdRemapTable(Snapshot(9100, 9101, 9100),
                 new ProtoIdSnapshot(new[] { new ProtoIdEntry(ProtoKind.Item, "b", "second", 9200) }));
             NamedSaveExpect<SaveImportRejectedException>(() => Load(localHandler, old), "missing managed ID cannot be silently zeroed");
-            Equal(2, observed.Count, "collisions and missing managed IDs skip migration");
+            Equal(3, observed.Count, "collisions and missing managed IDs skip migration");
             ProtoIdLoadContext.Current = null;
             Load(localHandler, original);
             Equal((2, 9100, 9100), observed.Last(), "retry without a mapping reads raw IDs");

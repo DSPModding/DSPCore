@@ -77,6 +77,9 @@ internal static class ProliferatorStackBoundaryTests
         }
 
         enabled = false;
+        Proliferators.Refresh();
+        Equal(125, Cargo.incTable[1], "disabling just the negative modifier restores its baseline");
+        Equal(325, Cargo.incTable[4], "other levels stay on the multiplicative policy");
         DspCore.Proliferators.Policy = ProliferatorAggregationPolicy.Additive;
         Proliferators.Refresh();
         Equal(45, Cargo.incFastDivisionNumerator[1], "disabled modifier restores baseline numerator");
@@ -177,31 +180,35 @@ internal static class ProliferatorStackBoundaryTests
 
         var enabled = true;
         DspCore.Stacks.Register("all", "mod.a", StackScope.All, StackModifierKind.FlatAdd, 100, itemId: itemId, isEnabled: () => enabled);
-        DspCore.Stacks.Register("player", "mod.b", StackScope.PlayerInventory, StackModifierKind.Multiply, 2, itemId: itemId, isEnabled: () => enabled);
+        bool playerEnabled = true;
+        DspCore.Stacks.Register("player", "mod.b", StackScope.PlayerInventory, StackModifierKind.Multiply, 2, itemId: itemId, isEnabled: () => playerEnabled);
         True(DspCore.Stacks.Describe().Any(line => line.Contains("mod.a/all") && line.Contains("pending refresh")), "stack pending state is listed before refresh");
         StackRuntime.Refresh();
         Equal(400, inventory.grids[0].stackSize, "player modifiers apply");
         Equal(200, box.grids[0].stackSize, "storage modifiers apply");
         Equal(200, delivery.grids[0].stackSize, "delivery modifiers apply");
-        Equal(150, inventory.grids[0].count, "inventory count survives higher capacity");
-        Equal(333, inventory.grids[0].inc, "inventory points survive higher capacity");
-        Equal(450, box.grids[0].count, "box count survives higher capacity");
-        Equal(700, box.grids[0].inc, "box points survive higher capacity");
-        Equal(600, delivery.grids[0].count, "delivery count survives higher capacity");
-        Equal(800, delivery.grids[0].inc, "delivery points survive higher capacity");
-
+        void CheckStock()
+        {
+            Equal((150, 333), ((int)inventory.grids[0].count, (int)inventory.grids[0].inc), "inventory items and points survive policy changes");
+            Equal((450, 700), ((int)box.grids[0].count, (int)box.grids[0].inc), "warehouse items and points survive policy changes");
+            Equal((600, 800), ((int)delivery.grids[0].count, (int)delivery.grids[0].inc), "delivery items and points survive policy changes");
+        }
+        CheckStock();
         enabled = false;
         StackRuntime.Refresh();
+        Equal(200, inventory.grids[0].stackSize, "player multiplier continues from the vanilla baseline after the other owner disables");
+        Equal(100, box.grids[0].stackSize, "inventory-only modifier cannot keep old box capacity alive");
+        Equal(100, delivery.grids[0].stackSize, "delivery capacity follows the removed global modifier");
+        Equal(50, StackRuntime.FreeSpace(inventory.grids[0].stackSize, inventory.grids[0].count), "only genuinely free slots can be filled");
+        CheckStock();
+        playerEnabled = false;
+        StackRuntime.Refresh();
+        Equal(0, StackRuntime.FreeSpace(inventory.grids[0].stackSize, inventory.grids[0].count), "overflow has no usable free space");
         Equal(100, inventory.grids[0].stackSize, "all disabled restores inventory baseline");
         Equal(50, inventory.grids[1].stackSize, "all disabled keeps base table item capacity");
         Equal(100, box.grids[0].stackSize, "all disabled restores box baseline");
         Equal(100, delivery.grids[0].stackSize, "all disabled restores delivery baseline");
-        Equal(150, inventory.grids[0].count, "disabled restore keeps inventory count");
-        Equal(333, inventory.grids[0].inc, "disabled restore keeps inventory points");
-        Equal(450, box.grids[0].count, "disabled restore keeps box count");
-        Equal(700, box.grids[0].inc, "disabled restore keeps box points");
-        Equal(600, delivery.grids[0].count, "disabled restore keeps delivery count");
-        Equal(800, delivery.grids[0].inc, "disabled restore keeps delivery points");
+        CheckStock();
         Equal(1000, fuel.grids[0].stackSize, "disabled restore leaves third-party storage alone");
         True(DspCore.Stacks.Describe().Any(line => line.Contains("mod.a/all") && line.Contains("disabled")), "stack disabled state is described");
 

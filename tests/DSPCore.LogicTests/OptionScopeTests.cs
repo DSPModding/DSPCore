@@ -33,21 +33,17 @@ internal static partial class Program
         True(messageA.Value, "mod A ShowMessageBox default");
         False(messageB.Value, "mod B ShowMessageBox default");
 
-        int changedA = 0;
-        int changedB = 0;
-        messageA.Changed += _ => changedA++;
-        messageB.Changed += _ => changedB++;
+        var notifications = new System.Collections.Generic.List<string>();
+        messageA.Changed += value => notifications.Add("A=" + value);
+        messageB.Changed += value => notifications.Add("B=" + value);
         configA.Value = false;
         configB.Value = true;
-        messageA.Value = false;
+        Equal(0, notifications.Count, "unrelated keys never trigger message handlers");
         messageB.Value = true;
-
-        False(configA.Value, "mod A config updated independently");
-        True(configB.Value, "mod B config updated independently");
-        False(messageA.Value, "mod A ShowMessageBox updated independently");
-        True(messageB.Value, "mod B ShowMessageBox updated independently");
-        Equal(1, changedA, "mod A ShowMessageBox change handler fired once");
-        Equal(1, changedB, "mod B ShowMessageBox change handler fired once");
+        True(messageA.Value, "beta edit leaves alpha untouched");
+        messageA.Value = false;
+        Equal("B=True,A=False", string.Join(",", notifications), "each file delivers its own change exactly once");
+        True(!configA.Value && configB.Value && !messageA.Value && messageB.Value, "opposite edits survive together");
 
         False(fileA.Bind("config", "ShowMessageBox", true, "").Value, "dedicated file A");
         True(fileB.Bind("config", "ShowMessageBox", false, "").Value, "dedicated file B");
@@ -107,9 +103,18 @@ internal static partial class Program
         Equal("Second", DspCore.Options.GetString(sharedSection, "Mode"), "root lookup finds scoped enum");
         var first = sectionA.BindInt("Count", 12, "Dedicated key");
         var other = sectionB.BindInt("Count", 23, "Different dedicated key");
-        scopeA.ImportValues(scopeB.ExportValues());
+        var foreign = scopeA.ImportValues(scopeB.ExportValues());
+        Equal(0, foreign.AppliedCount, "no foreign rows applied");
         Equal(12, first.Value, "scope import ignores values owned by another mod");
         Equal(23, other.Value, "cross-scope import leaves source intact");
+        var mixed = scopeA.ImportValues([
+            new OptionValueSnapshot(sharedSection, "Count", "45") { OwnerModGuid = modBId },
+            new OptionValueSnapshot(sharedSection, "Count", "17") { OwnerModGuid = modAId },
+            new OptionValueSnapshot(sharedSection, "Count", "bad") { OwnerModGuid = modAId }]);
+        Equal(1, mixed.AppliedCount, "only valid local row applies");
+        Equal(2, mixed.SkippedCount, "report accounts for foreign and malformed rows");
+        Equal(17, first.Value, "malformed tail cannot undo a successful write");
+        Equal(23, other.Value, "rejected foreign row cannot edit source");
         var sharedA = pageA.Section("common").BindBool("ShowMessageBox", true, "Shared file A");
         var sharedB = pageB.Section("common").BindBool("ShowMessageBox", false, "Shared file B");
         sharedA.Value = false;
@@ -119,6 +124,14 @@ internal static partial class Program
         replacement.Bind("config", "Count", 91, "");
         OptionRuntime.RegisterSectionConfig(modAId, sharedSection, replacement);
         Equal(91, first.Value, "existing handles follow a new config file");
+        var detached = fileA.Bind(sharedSection, "Count", 0, "");
+        Equal(17, detached.Value, "old file retains last imported value");
+        detached.Value = 37;
+        Equal(91, first.Value, "late edits from old file cannot update live handle");
+        first.Value = 88;
+        Equal(88, replacement.Bind(sharedSection, "Count", 0, "").Value, "handle writes to replacement file");
+        Equal(37, detached.Value, "writing live handle cannot change detached file");
+        first.Value = 91;
         long before = GC.GetAllocatedBytesForCurrentThread();
         int sum = 0;
         for (int i = 0; i < 10000; i++) sum += first.Value;

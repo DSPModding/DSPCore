@@ -2,7 +2,11 @@
 
 `Builders` 在 `ProtoPhaseContext` 上提供类似异星工厂（Factorio）的**字符串 ID 优先**流式构建体验，大幅减少创建物品、克隆建筑（联动模型与预制体）、配方和科技时的模板代码与隐式空字段坑。
 
-`data.CreateItem("chip").CargoColors(face, side).StackSize(100)` 可为稳定 ID 物品设置传送带货物配色；`.CargoIconDesc(material)` 可传入完整 `IconToolNew.IconDesc` 材质参数。两个方法都返回同一构建器，并分别和 `ItemProto.SetCargoColors`、`ItemProto.SetCargoIconDesc` 共用设置。
+`data.CreateItem("chip", EItemType.Component, 100, "chip.png", "chip", GridIndexes.From(1, 8, 1)).CargoColors(face, side)` 可为稳定 ID 物品设置传送带货物配色；`.CargoIconDesc(material)` 可传入完整 `IconToolNew.IconDesc` 材质参数。两个方法都返回同一构建器，并分别和 `ItemProto.SetCargoColors`、`ItemProto.SetCargoIconDesc` 共用设置。
+
+`ResearchCost.Seconds(300, new ItemAmount(6001, 200))` 表示每秒 60 哈希的基准下五分钟消耗 200 个蓝矩阵，等同于 `ResearchCost.Hash(18000, new ItemAmount(6001, 40))`。点数不能整除时拒绝。实际时间受电力、研究站和升级影响。
+
+配方默认沿用可查到的首产物名称、描述、标签和格位。图标留空由原版继承。仅隐藏物品传格位 0。文本图标标签为 1 至 6 位英文字母或数字，不区分大小写。
 
 ## 图标、耗时与建造栏
 
@@ -23,14 +27,14 @@
 
 在 `mod.Data(data => ...)`、`mod.DataUpdates(data => ...)` 或 `mod.DataFinalFixes(data => ...)` 回调内使用：
 
-- `data.CreateItem("chip").Name("chip.name")`
-- `data.CreateBuilding("mill", prefabPath).Configure(item => item.DescFields = new[] { 1, 40 })`
+- `data.CreateItem("chip", EItemType.Component, 100, "chip.png", "chip", GridIndexes.From(1, 8, 1)).Name("chip.name")`
+- `data.CreateBuilding("mill", prefabPath, 50, "mill.png", "mill", GridIndexes.From(2, 8, 1)).Configure(item => item.DescFields = new[] { 1, 40 })`
 - `data.CloneItem("new-chip", "chip")`
 - `data.CloneBuilding("fast-mill", "mill", modelIndex: 1100)`
-- `data.CreateRecipe("make-chip").TimeSpend(120).Input(1101).Output("chip")`
-- `data.CreateTech(new ProtoStableId("research", preferredId: 1201)).HashNeeded(7200)`
+- `data.CreateRecipe("make-chip", [new(1101)], [new("chip")]).TimeSeconds(2)`
+- `data.CreateTech(new ProtoStableId("research", preferredId: 1201), ResearchCost.Hash(7200, new ItemAmount(6001, 10)))`
 
-调用时立即登记。第一个参数可传本地键，指定优先编号或旧键时用 `new ProtoStableId(key, preferredId, aliases)`。新原型默认以稳定键为名，克隆默认沿用源名称，`.Name(...)` 同步设置两个名称字段。克隆接受可见编号、本地键或限定键，找不到来源会抛错。只有 `CloneBuilding` 复制模型。配方默认使用 Assemble，耗时 60 帧，输入输出数量默认各为 1。科技默认需要 3600 哈希。
+调用时立即登记。第一个参数可传本地键，指定优先编号或旧键时用 `new ProtoStableId(key, preferredId, aliases)`。新原型默认以稳定键为名，克隆默认沿用源名称，`.Name(...)` 只更改翻译键 `Name`，原版翻译刷新时再写入 `name`。克隆接受可见编号、本地键或限定键，找不到来源会抛错。只有 `CloneBuilding` 复制模型。配方默认使用 Assemble，耗时 60 帧，输入输出数量默认各为 1。
 
 ## 物品字段和排布
 
@@ -38,7 +42,7 @@
 
 ## 科技页面、消耗和前置条件
 
-`data.CreateTech("quantum-tech")` 自动分配 `9000..11999` 的编号，默认显示在科技页。传入 `preferredId >= 2000` 时默认显示在升级页，即使该编号被占用后另行分配也保留选择。用 `.Page(TechPage.Technology)` 或 `.Page(TechPage.Upgrade)` 覆盖默认值，最后一次调用生效。
+`data.CreateTech("quantum-tech", ResearchCost.Seconds(300, new ItemAmount(6001, 200)))` 自动分配 `9000..11999` 的编号，默认显示在科技页。传入 `preferredId >= 2000` 时默认显示在升级页，即使该编号被占用后另行分配也保留选择。用 `.Page(TechPage.Technology)` 或 `.Page(TechPage.Upgrade)` 覆盖默认值，最后一次调用生效。
 
 | 入口 | 游戏行为 |
 | --- | --- |
@@ -57,7 +61,7 @@
 ## 默认值、冲突与边界
 
 - **本地 vs 跨模组字符串键**：不带冒号的字符串键（如 `"quantum-chip"`）自动解析为当前模组；带冒号的字符串键（如 `"com.other.mod:super-alloy"`）按 `modGuid:key` 跨模组解析。
-- `CreateBuilding(key, prefabPath)` 创建新建筑，`CloneBuilding(key, sourceItemKey)` 从当前阶段可见的来源克隆全部模型变体。`CreateSignal(key, iconPath, gridIndex)` 和 `CreateTutorial(key, layoutFileName, determinatorName)` 直接返回原型。编号范围见[稳定身份](../ProtoRegistration/README.md)。
+- `CreateBuilding(key, prefabPath, stackSize, iconPath, iconTag, gridIndex)` 创建新建筑，`CloneBuilding(key, sourceItemKey)` 从当前阶段可见的来源克隆全部模型变体。`CreateSignal(key, iconPath, gridIndex)` 和 `CreateTutorial(key, layoutFileName, determinatorName)` 直接返回原型。编号范围见[稳定身份](../ProtoRegistration/README.md)。
 - **缺失跨模组目标**：当引用的可选联动模组未安装时，无法解析的符号项会记录警告日志而不抛出未处理异常。
 - **声明校验**：`.StackSize(...)` 必须为正数；`.Input(...)`、`.Output(...)` 和 `.Matrix(...)` 的整数 ID、数量与点数必须为正，字符串键不能为空白；`.UnlockLike(sourceItemId)` 要求正数来源物品 ID。非法参数立即抛出 `ArgumentException` 或 `ArgumentOutOfRangeException`，不会进入延迟解析。
 - **虚拟图标顺序**：`.Icon(...)` 传入尚未挂载的虚拟路径时先记录待写 `IconPath`，对应虚拟图标挂载完成后自动回写到 `Proto.IconPath`；挂载顺序不影响最终路径。

@@ -14,9 +14,11 @@ internal static partial class Program
         var path = new CargoPath();
         False(path.TryPutAtHead(12000, 1, 0), "reject invalid item");
         True(path.TryPutAtHead(1001, 3, 7), "insert one stack");
-        False(path.TryPutAtHead(1001, 3, 7), "occupied head preserves old stack");
+        False(path.TryPutAtHead(1001, 3, 7), "repeated insert cannot merge into occupied head");
+        False(path.TryPutAtHead(1002, 1, 2), "occupied head rejects a different payload");
         Equal(0, path.TakeAtRear(out byte amount, out byte points, 1002), "filter mismatch");
-        Equal(0, (int)amount + points, "no phantom pickup");
+        Equal(0, (int)amount + points, "failed filter transfers neither items nor spray");
+        False(path.TryPutAtHead(1002, 1, 2), "failed filter cannot release occupied head");
         Equal(1001, path.TakeAtRear(out amount, out points), "valid pickup");
         Equal((3,7), ((int)amount,(int)points), "stack and spray points preserved");
         Equal(0, path.TakeAtRear(out _, out _), "cargo removed exactly once");
@@ -93,36 +95,34 @@ internal static partial class Program
         RecipeSlotRuntime.FillLabAssembleNeeds([101], [8], [9], labNeeds, 10000, 6000000, hasNextLab: true);
         Equal(101, labNeeds[0], "one more item must reach the upper lab above the nine reserved");
 
-        // 5. TryInsertIntoServed hits slots >= 6 and preserves inc / remainInc
-        int[] insServed = new int[8];
-        int[] insInc = new int[8];
-        int inserted = RecipeSlotRuntime.TryInsertIntoServed(req8, insServed, insInc, 108, 4, 16, out byte remainInc);
-        Equal(4, inserted, "inserted 4 of slot 7 item");
-        Equal(0, remainInc, "remainInc consumed");
-        Equal(4, insServed[7], "served[7] incremented");
-        Equal(16, insInc[7], "incServed[7] incremented");
+        // A sorter must leave rejected products untouched and supply the eighth ingredient.
+        int[] products = [501, 108, 503];
+        int[] produced = [3, 2, 1];
+        int[] deliveryNeeds = new int[8];
+        RecipeSlotRuntime.FillLabAssembleNeeds(req8, cnt8, [6, 6, 6, 6, 6, 6, 8, 0], deliveryNeeds, 10000, 6000000);
+        SequenceEqual(new[] { 0, 0, 0, 0, 0, 0, 0, 108 }, deliveryNeeds, "only final ingredient is missing");
+        Equal(0, RecipeSlotRuntime.TryPickFromProduced(products, produced, 501, deliveryNeeds), "filter cannot bypass a missing need");
+        SequenceEqual(new[] { 3, 2, 1 }, produced, "failed selection consumes nothing");
+        int picked = RecipeSlotRuntime.TryPickFromProduced(products, produced, 0, deliveryNeeds);
+        Equal(108, picked, "sorter finds eighth ingredient");
+        Equal(0, RecipeSlotRuntime.TryPickFromProduced(products, produced, 501, deliveryNeeds), "next filtered pickup still rejects unrelated cargo");
+        SequenceEqual(new[] { 3, 1, 1 }, produced, "only matching product decremented");
+        int[] insServed = new int[8], insInc = new int[8];
+        int carried = 3 + (2 - produced[1]); // The sorter had three before picking one more.
+        Equal(0, RecipeSlotRuntime.TryInsertIntoServed(req8, insServed, insInc, 999, 2, 8, out var rejected), "unmatched stack rejected");
+        Equal(8, rejected, "rejected cargo retains all spray");
+        Equal(4, RecipeSlotRuntime.TryInsertIntoServed(req8, insServed, insInc, picked, (byte)carried, 16, out var remaining), "stack accepted");
+        Equal(5, produced[1] + insServed[7], "combined sorter and machine stock is conserved");
+        Equal(0, remaining, "accepted stack transfers all spray");
+        SequenceEqual(new[] { 0, 0, 0, 0, 0, 0, 0, 4 }, insServed, "only eighth slot receives cargo");
+        SequenceEqual(new[] { 0, 0, 0, 0, 0, 0, 0, 16 }, insInc, "spray follows cargo");
 
-        int missed = RecipeSlotRuntime.TryInsertIntoServed(req8, insServed, insInc, 999, 2, 8, out byte remainMiss);
-        Equal(0, missed, "unmatched item rejected");
-        Equal(8, remainMiss, "unmatched remainInc preserved");
-
-        // 6. TryPickFromProduced matches against needs slot 7
-        int[] products = { 501, 108, 503 };
-        int[] produced = { 3, 2, 1 };
-        int picked = RecipeSlotRuntime.TryPickFromProduced(products, produced, filter: 0, new[] { 0, 0, 0, 0, 0, 0, 0, 108 });
-        Equal(108, picked, "picked product matching slot 7 need");
-        Equal(1, produced[1], "produced count decremented");
-        int filteredOut = RecipeSlotRuntime.TryPickFromProduced(products, produced, filter: 501, new[] { 0, 0, 0, 0, 0, 0, 0, 108 });
-        Equal(0, filteredOut, "filter excludes unmatched product");
-
-        // 7. SplitInc matches vanilla integer division + remainder distribution
         int n = 4, m = 10;
         int incTaken = RecipeSlotRuntime.SplitInc(ref n, ref m, 1);
         Equal(3, n, "remaining count after split");
         Equal(2, incTaken, "split inc taken for 1/4 of 10");
         Equal(8, m, "remaining inc after split");
 
-        // 8. AssemblerWindowRequiredWidth expands above baseWidth for >6 inputs
         float wVanilla = RecipeSlotRuntime.AssemblerWindowRequiredWidth(500f, 160f, 6);
         True(wVanilla >= 492f && wVanilla <= 500.1f, "6 inputs fit in 500px vanilla window");
         float w8 = RecipeSlotRuntime.AssemblerWindowRequiredWidth(500f, 160f, 8);

@@ -15,6 +15,7 @@ internal static partial class Program
         string Version() => NebulaProtoIdHandshake.Version("1.0.0", snapshot);
         var empty = Version();
         Equal("1.0.0+ids1." + snapshot.Digest.Substring(0, 16), empty, "legacy version");
+        var protoFrame = Multiplayer.Write(w => NebulaProtoIdHandshake.Export(w, snapshot));
         var events = new List<string>();
         var longVersion = new string('中', 256);
         Multiplayer.RegisterModSync("z", longVersion, w => w.Write("settings"));
@@ -43,6 +44,24 @@ internal static partial class Program
         Multiplayer.Read(frame, r => { NebulaProtoIdHandshake.Import(r, snapshot); Equal(456, r.ReadInt32(), "next mod preserved"); });
         SequenceEqual(new[] { "A", "settings" }, events, "all callbacks in ordinal order");
         False(Multiplayer.Session.IsActive, "handshake does not publish a started session");
+
+        // A peer using a different enumeration order still supplies complete, individually framed settings.
+        var reversed = Multiplayer.Write(w =>
+        {
+            var settings = Multiplayer.Write(block =>
+            {
+                block.Write(2);
+                block.Write("z"); block.Write(longVersion);
+                var text = Multiplayer.Write(payload => payload.Write("settings"));
+                block.Write(text.Length); block.Write(text);
+                block.Write("A"); block.Write("1"); block.Write(sizeof(int)); block.Write(123);
+            });
+            w.Write(protoFrame); w.Write(settings.Length); w.Write(settings);
+        });
+        Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
+        events.Clear();
+        Multiplayer.Read(reversed, r => NebulaProtoIdHandshake.Import(r, snapshot));
+        SequenceEqual(new[] { "A", "settings" }, events, "import order follows ordinal GUIDs even when wire records arrive reversed");
     }
 
     private static void ModSyncErrors()
@@ -54,7 +73,13 @@ internal static partial class Program
         void Import(byte[] bytes) => Multiplayer.Read(bytes, r => NebulaProtoIdHandshake.Import(r, snapshot));
         DspCore.ResetForTests();
         int calls = 0;
-        Multiplayer.RegisterModSync("a", "1", importJoinState: _ => calls++);
+        int preflightRollbacks = 0;
+        var owner = DspCore.Bind("a", ModKind.Standard);
+        owner.RegisterModSync("1", options =>
+        {
+            options.ImportJoinState = _ => calls++;
+            options.OnJoinAborted = () => preflightRollbacks++;
+        });
         Reject<InvalidDataException>(() => Import(data));
         Multiplayer.RegisterModSync("z", "2");
         try { Import(data); throw new Exception("missing version rejection"); }
@@ -72,9 +97,10 @@ internal static partial class Program
         var corrupt = (byte[])data.Clone();
         BitConverter.GetBytes(int.MaxValue).CopyTo(corrupt, corrupt.Length - 4);
         Reject<InvalidDataException>(() => Import(corrupt));
-        Equal(0, calls, "no partial settings on failed preflight");
+        Equal((0, 0), (calls, preflightRollbacks), "failed preflight never enters either import or rollback");
+        False(Multiplayer.IsClient || Multiplayer.Session.IsActive, "preflight releases the temporary role");
         string cancelled = "";
-        DspCore.Bind("a", ModKind.Standard).RegisterModSync("1", o => { o.ImportJoinState = _ => calls++; o.OnJoinAborted = () => cancelled += "a"; });
+        owner.RegisterModSync("1", o => { o.ImportJoinState = _ => calls++; o.OnJoinAborted = () => cancelled += "a"; });
         DspCore.Bind("z", ModKind.Standard).RegisterModSync("1", o => { o.ImportJoinState = r => r.ReadByte(); o.OnJoinAborted = () => cancelled += "z"; });
         Reject<InvalidDataException>(() => Import(data));
         Equal("za", cancelled, "started imports cancelled in reverse order including failing importer");
@@ -88,11 +114,21 @@ internal static partial class Program
         MultiplayerRuntime.FlushPendingJoinStates();
         Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
         Equal(0, deferred, "rejected join leaves no deferred settings");
+        Multiplayer.RegisterModSync("z", "1");
+        Import(data);
+        Equal(0, deferred, "successful retry still waits for world readiness");
+        Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, false, true, 2, [1, 2]));
+        MultiplayerRuntime.FlushPendingJoinStates();
+        MultiplayerRuntime.FlushPendingJoinStates();
+        Equal(1, deferred, "only the successful attempt imports and only once");
+        Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
     }
 
     private static void PlanetSync()
     {
         var adapter = new NebulaMultiplayerTransport(new BepInEx.Logging.ManualLogSource());
+        var previousData = GameMain.data;
+        var previousPlanet = GameMain.localPlanet;
         var session = NebulaModAPI.MultiplayerSession = new Session();
         Multiplayer.RegisterTransport(adapter);
         var events = new List<string>();
@@ -102,9 +138,11 @@ internal static partial class Program
         var finishedSubscription = Multiplayer.OnPlanetLoadFinished(Finished);
         try
         {
-            Multiplayer.RegisterPlanetData("a", "mod", _ => [], (id, bytes) => events.Add($"{id}/{bytes[0]}"), true);
-            Multiplayer.RegisterPlanetData("b", "mod", _ => [], (id, bytes) => events.Add($"b{id}/{bytes[0]}"), true);
-            Multiplayer.RegisterPlanetData("legacy", "mod", _ => [], (_, _) => events.Add("legacy"));
+            var a = DspCore.Bind("planet.a", ModKind.Standard);
+            var b = DspCore.Bind("planet.b", ModKind.Standard);
+            a.RegisterPlanetData("a", _ => [], (id, bytes) => events.Add($"{id}/{bytes[0]}"), true);
+            b.RegisterPlanetData("b", _ => [], (id, bytes) => events.Add($"b{id}/{bytes[0]}"), true);
+            a.RegisterPlanetData("legacy", _ => [], (_, _) => events.Add("legacy"));
             Multiplayer.NotifyPlanetLoadRequest(11);
             Multiplayer.NotifyPlanetLoadRequest(12);
             Equal(4, session.Network.Broadcasts, "only auto registrations requested");
@@ -113,6 +151,7 @@ internal static partial class Program
             Multiplayer.ImportPlanetData("a", 11, [3]);
             Multiplayer.ImportPlanetData("b", 11, [4]);
             Multiplayer.ImportPlanetData("legacy", 11, []);
+            SequenceEqual(new[] { "request11", "request12", "legacy" }, events, "manual route applies immediately while both automatic imports wait");
             Multiplayer.NotifyPlanetLoadFinished(11);
             Multiplayer.NotifyPlanetLoadFinished(11);
             Multiplayer.ImportPlanetData("a", 11, [5]);
@@ -122,12 +161,14 @@ internal static partial class Program
             GameMain.data = new GameData { galaxy = new GalaxyData() };
             GameMain.localPlanet = new PlanetData { id = 12, factory = new PlanetFactory() };
             int count = events.Count;
+            Multiplayer.ImportPlanetData("b", 12, [9]);
             Multiplayer.ImportPlanetData("a", 12, [6]);
             Equal(count, events.Count, "factory allocation does not finish deserialization");
             Multiplayer.NotifyPlanetLoadFinished(12);
-            Equal("12/6", events[^1], "only the latest packet applies at factory readiness");
+            True(events.Count == count + 2 && events.Contains("12/6") && events.Contains("b12/9"), "second planet drains both mods with their latest independent values");
             Multiplayer.NotifyPlanetLoadFinished(12);
-            Equal(++count, events.Count, "duplicate finish cannot replay the packet");
+            count += 2;
+            Equal(count, events.Count, "duplicate finish cannot replay the packet");
             Multiplayer.NotifyPlanetLoadRequest(13);
             Multiplayer.ImportPlanetData("a", 13, [7]);
             Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
@@ -141,6 +182,10 @@ internal static partial class Program
             Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, true, false, 1, []));
             Multiplayer.NotifyPlanetLoadRequest(15);
             Equal(8, session.Network.Broadcasts, "host never auto requests");
+            Multiplayer.NotifySessionChanged(adapter.Session);
+            Multiplayer.ImportPlanetData("a", 13, [10]);
+            Multiplayer.ImportPlanetData("b", 14, [11]);
+            Equal(("13/10", "b14/11"), (events[^2], events[^1]), "old loading flags cannot block new world imports");
         }
         finally
         {
@@ -148,6 +193,8 @@ internal static partial class Program
             finishedSubscription.Dispose();
             Multiplayer.UnregisterTransport(adapter);
             NebulaModAPI.MultiplayerSession = null!;
+            GameMain.data = previousData;
+            GameMain.localPlanet = previousPlanet;
         }
     }
 
@@ -168,12 +215,21 @@ internal static partial class Program
             True(Multiplayer.SendHostRelay("r", w => w.Write(123)), "local relay");
             Equal(123, value, "binary payload");
             Equal(new MultiplayerPacketContext(12, true, true), sender, "sender context");
+            var network = NebulaModAPI.MultiplayerSession.Network;
+            Equal(0, network.Broadcasts, "local relay stays local");
             True(Multiplayer.SendPacket("a", w => w.Write("中")), "packet writer");
+            var broadcast = (DSPCoreEnvelopePacket)network.LastPacket!;
+            Equal((DSPCoreEnvelopeKind.Packet, "a"), (broadcast.Kind, broadcast.Id), "ordinary packet channel");
+            Multiplayer.Read(broadcast.Payload, reader => Equal("中", reader.ReadString(), "UTF-8 packet round trip"));
             var roster = NebulaPlayerRoster.Players = new NebulaPlayerRoster.Roster();
             roster.Connected[3] = new NebulaAPI.Player { Id = 3 };
             roster.Connected[7] = new NebulaAPI.Player { Id = 7 };
             True(Multiplayer.SendPacketToPlayer(3, "b", w => w.Write(1)), "player writer");
-            True(Multiplayer.SendPacketToOthers(7, "c", w => w.Write(2)), "others writer");
+            var direct = (DSPCoreEnvelopePacket)network.LastMatchingPacket!;
+            Equal(("b", 1, (ushort)3), (direct.Id, BitConverter.ToInt32(direct.Payload, 0), network.Recipient), "direct writer reaches player 3");
+            True(Multiplayer.SendPacketToOthers(3, "c", w => w.Write(2)), "others writer");
+            var others = (DSPCoreEnvelopePacket)network.LastMatchingPacket!;
+            Equal(("c", 2, (ushort)7), (others.Id, BitConverter.ToInt32(others.Payload, 0), network.Recipient), "excluded player does not receive the second payload");
         }
         finally { Multiplayer.UnregisterTransport(adapter); NebulaModAPI.MultiplayerSession = null!; NebulaPlayerRoster.Players = null; }
     }

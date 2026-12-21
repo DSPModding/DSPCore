@@ -257,7 +257,7 @@ internal static partial class Program
         AccessTools.Field(typeof(TechProto), "_iconSprite")!.SetValue(parent, icon);
         var mod = DspCore.Bind("mod", ModKind.Standard);
         mod.DataUpdates(d => d.GetTech(2501)!.PreTechs = [2500, 11000]);
-        mod.DataFinalFixes(d => d.GetTech(2501)!.SetPreTechsImplicit(1303));
+        DspCore.Bind("mod.balance", ModKind.Standard).DataFinalFixes(d => d.GetTech(2501)!.SetPreTechsImplicit(1303));
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataFinalFixes);
         ProtoRegistrationRuntime.RebuildDerivedCaches();
@@ -275,6 +275,11 @@ internal static partial class Program
         True(ReferenceEquals(unchanged, other.postTechArray), "unchanged connection arrays preserved");
         Equal(0, parent.Preload2Calls, "no vanilla preload replay");
         True(ReferenceEquals(icon, parent.IconSprite) && parent.IconPath == "custom", "custom icon preserved");
+        ProtoRegistrationRuntime.RebuildDerivedCaches();
+        SequenceEqual(new[] { child }, other.postTechArray, "rebuild never duplicates peer's explicit branch");
+        SequenceEqual(new[] { added }, parent.postTechArray, "implicit costs never create a second visible arrow");
+        SequenceEqual(new[] { 1 }, descendant.unlockNeedItemArray, "rebuild does not accumulate inherited cost");
+        SequenceEqual(new[] { 2500, 11000 }, child.PreTechs, "unresolved declared dependency survives cache refresh");
         False(DspCore.Errors.Reports.Any(), "dependency refresh succeeded");
     }
 

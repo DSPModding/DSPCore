@@ -16,20 +16,36 @@ internal static partial class Program
         var first = DspCore.Bind("one", ModKind.Standard);
         var second = DspCore.Bind("two", ModKind.Standard);
         var old = new UpgradeProbe(events);
+        int sharedCreations = 0;
         var shared = new UpgradeProbe(events);
         var added = new UpgradeProbe(events);
         first.RegisterComponent("lower", m => m.ItemId = 101, (_, _, _, _) => old);
         first.RegisterComponent("shared", m => m.Predicate = desc => desc.modelIndex == 501 || desc.modelIndex == 502,
-            (_, _, _, _) => shared);
+            (_, _, _, _) =>
+            {
+                sharedCreations++;
+                return shared;
+            });
         second.RegisterComponent("higher", m => m.ModelIndex = 502, (_, _, _, _) => added);
         EntityLifecycleRuntime.AttachComponents(factory, 2, lower.prefabDesc!, 9);
+        True(events.Contains("add lower 9") && events.Contains("add shared 9"), "initial build forwards its prebuild identity");
         events.Clear();
         SimulateUpgrade(factory, higher);
+        SimulateUpgrade(factory, higher);
+        Equal("remove lower,add higher 0", string.Join(",", events), "repeat upgrade cannot recreate retained components");
         EntityLifecycleRuntime.Update(factory, 1, true);
         Equal(1, old.Removed, "in-place upgrade must detach the old item component");
         Equal(0, old.Ticks, "retired component no longer ticks");
+        Equal(1, sharedCreations, "a retained component never needs another factory call");
         Equal(1, shared.Ticks, "matching component keeps its original instance");
         Equal(1, added.Ticks, "new model component ticks once");
+        EntityLifecycleRuntime.RemoveComponents(factory, 2);
+        EntityLifecycleRuntime.RemoveComponents(factory, 2);
+        EntityLifecycleRuntime.Update(factory, 2, true);
+        Equal(1, old.Removed, "demolition cannot retire the previous generation again");
+        Equal(1, shared.Removed, "retained component released once");
+        Equal(1, added.Removed, "second owner released once");
+        Equal(2, shared.Ticks + added.Ticks, "demolished entity leaves the tick list");
     }
 
     private static ItemProto UpgradeItem(int item, int model) => new()

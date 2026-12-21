@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
+using UnityEngine;
 
 namespace DSPCore.LogicTests;
 
@@ -178,6 +178,14 @@ internal static partial class Program
         True(pager.Move(int.MaxValue - 1), "near-max forward move changes page");
         Equal(3, pager.PageIndex, "near-max forward move lands on last page");
 
+        pager.SetCount(int.MaxValue);
+        pager.SetPage(int.MaxValue);
+        Equal(268435456, pager.PageCount, "maximum count includes the partial page");
+        Equal(7, pager.VisibleCount, "last page has seven valid slots");
+        Equal(int.MaxValue - 1, pager.IndexOfSlot(6), "last addressable item");
+        Equal(-1, pager.IndexOfSlot(7), "unused slot has no item");
+        True(pager.SetCount(int.MinValue), "negative result count clears the last page");
+        Equal("0 / 0", pager.ToString(), "clear leaves no phantom pages");
         var empty = new UiPagerState(8);
         False(empty.Move(int.MaxValue), "empty pager ignores huge move");
         Equal(0, empty.PageIndex, "empty pager stays on page zero");
@@ -224,26 +232,17 @@ internal static partial class Program
         var second = new PagingItem { Key = "second", Version = 1 };
         var state = new UiPagedListState<PagingItem>(2, item => item.Key);
 
-        UiPagingChange change = state.Sync(Array.Empty<PagingItem>());
-        False((change & UiPagingChange.Selection) != 0, "initial empty sync reports no selection change");
-        Equal(UiPagingChange.None, state.Sync(Array.Empty<PagingItem>()), "repeated empty sync reports no change");
-
-        change = state.Sync(new List<PagingItem> { first });
-        True((change & UiPagingChange.Selection) != 0, "empty to non-empty reports automatic selection");
-        True((change & UiPagingChange.Empty) != 0, "empty to non-empty reports empty state change");
-        Equal("first", state.SelectedKey, "empty to non-empty selects first item");
-
-        change = state.Sync(new List<PagingItem> { second });
-        True((change & UiPagingChange.Selection) != 0, "deleted selected item reports fallback selection");
-        False((change & UiPagingChange.Empty) != 0, "replacement keeps non-empty state");
-        Equal("second", state.SelectedKey, "deleted selected item falls back to first item");
-        Equal(0, state.SelectedIndex, "fallback selects index zero");
-
-        change = state.Sync(Array.Empty<PagingItem>());
-        True((change & UiPagingChange.Selection) != 0, "becoming empty reports selection cleared");
-        True((change & UiPagingChange.Empty) != 0, "becoming empty reports empty state change");
-        Equal(null, state.SelectedKey, "becoming empty clears selected key");
-        Equal(-1, state.SelectedIndex, "becoming empty clears selected index");
+        const UiPagingChange transition = UiPagingChange.Content | UiPagingChange.Empty | UiPagingChange.Selection;
+        Equal(UiPagingChange.None, state.Sync(null), "missing source starts empty");
+        Equal(UiPagingChange.None, state.Sync(Array.Empty<PagingItem>()), "empty source stays empty");
+        Equal(transition, state.Sync(new[] { first }), "first row enables list and detail together");
+        Equal("first", state.SelectedKey, "first row selected");
+        Equal(UiPagingChange.Selection, state.Sync(new[] { second }), "same-size replacement changes selection at the same index");
+        Equal("second", state.SelectedKey, "replacement owns detail");
+        Equal(0, state.SelectedIndex, "replacement stays at index zero");
+        Equal(transition, state.Sync(null), "disconnected source clears detail and count together");
+        Equal(null, state.SelectedKey, "no stale key after disconnect");
+        Equal(-1, state.SelectedIndex, "no stale index after disconnect");
     }
 
     private static void PagedListSyncFailureTests()
@@ -251,49 +250,31 @@ internal static partial class Program
         var a = new PagingItem { Key = "a", Version = 1 };
         var b = new PagingItem { Key = "b", Version = 1 };
         var c = new PagingItem { Key = "c", Version = 1 };
-        bool failKey = false;
+        var rejected = new PagingItem { Key = "bad" };
+        PagingItem? failing = rejected;
         var state = new UiPagedListState<PagingItem>(2, item =>
-        {
-            if (failKey) throw new InvalidOperationException("selector failed");
-            return item.Key;
-        });
-        state.Sync(new List<PagingItem> { a, b });
-        True(state.SelectIndex(1), "select second item before failure");
-        failKey = true;
-        bool syncThrew = false;
-        try
-        {
-            state.Sync(new List<PagingItem> { a, b, c });
-        }
-        catch (InvalidOperationException)
-        {
-            syncThrew = true;
-        }
-        True(syncThrew, "failed sync propagates selector exception");
-        Equal(2, state.Items.Count, "failed sync keeps previous item snapshot");
-        Equal(2, state.Pager.Count, "failed sync keeps previous pager count");
-        Equal(1, state.Pager.PageCount, "failed sync keeps previous page count");
-        Equal("b", state.SelectedKey, "failed sync keeps selected key");
-        Equal(1, state.SelectedIndex, "failed sync keeps selected index");
-
-        bool selectThrew = false;
-        try
-        {
-            state.SelectIndex(1);
-        }
-        catch (InvalidOperationException)
-        {
-            selectThrew = true;
-        }
-        True(selectThrew, "failed selection propagates selector exception");
-        Equal("b", state.SelectedKey, "failed selection keeps selected key");
-        Equal(1, state.SelectedIndex, "failed selection keeps selected index");
-
-        failKey = false;
-        UiPagingChange change = state.Sync(new List<PagingItem> { a, b, c });
-        True((change & UiPagingChange.Content) != 0, "retry after selector failure reports content");
-        Equal(3, state.Items.Count, "retry after selector failure commits snapshot");
-        Equal(3, state.Pager.Count, "retry after selector failure updates pager count");
+            item == failing ? throw new InvalidOperationException("selector failed") : item.Key);
+        state.Sync(new[] { a, b, c });
+        True(state.SelectKey("c"), "open detail on the partial last page");
+        var filtered = new[] { b, rejected };
+        ThrowsUi<InvalidOperationException>(() => state.Sync(filtered), "failure after scanning the first candidate");
+        Equal(3, state.Items.Count, "failed filtering preserves rows");
+        Equal(3, state.Pager.Count, "failed filtering preserves count");
+        Equal(2, state.Pager.PageCount, "failed filtering preserves navigation");
+        Equal(1, state.Pager.PageIndex, "failed filtering cannot clamp the visible page");
+        True(ReferenceEquals(c, state.Items[state.Pager.IndexOfSlot(0)]), "old visible slot still opens C");
+        failing = a;
+        ThrowsUi<InvalidOperationException>(() => state.SelectIndex(0), "failed jump across pages");
+        Equal(1, state.Pager.PageIndex, "failed jump leaves visible page intact");
+        Equal("c", state.SelectedKey, "detail still belongs to C");
+        Equal(2, state.SelectedIndex, "C remains selected at its old index");
+        failing = null;
+        Equal(UiPagingChange.Content | UiPagingChange.Page | UiPagingChange.Selection, state.Sync(filtered),
+            "retry commits filtering, page clamp and replacement together");
+        Equal(2, state.Pager.Count, "retry commits filtered count");
+        Equal("b", state.SelectedKey, "first surviving row replaces C");
+        True(state.SelectSlot(1) && ReferenceEquals(rejected, state.Items[state.SelectedIndex]), "recovered row is selectable");
+        Equal(UiPagingChange.None, state.Sync(filtered), "no deferred changes after retry");
     }
 
     private static void PagedListIndependentInstancesTests()
@@ -321,43 +302,24 @@ internal static partial class Program
 
     private static void PagingValidationTests()
     {
-        var validationType = typeof(UiPagerState).Assembly.GetType("DSPCore.UiPagingValidation");
-        if (validationType == null) throw new InvalidOperationException("paging validation helper exists");
-        const BindingFlags flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
-        MethodInfo? positive = validationType.GetMethod("RequirePositiveFinite", flags);
-        MethodInfo? finite = validationType.GetMethod("RequireFinite", flags);
-        if (positive == null || finite == null) throw new InvalidOperationException("paging validation methods exist");
-        PagingExpect<ArgumentOutOfRangeException>(() => positive.Invoke(null, new object[] { float.NaN, "width" }), "positive finite rejects NaN");
-        PagingExpect<ArgumentOutOfRangeException>(() => positive.Invoke(null, new object[] { float.PositiveInfinity, "width" }), "positive finite rejects infinity");
-        PagingExpect<ArgumentOutOfRangeException>(() => positive.Invoke(null, new object[] { 0f, "width" }), "positive finite rejects zero");
-        PagingExpect<ArgumentOutOfRangeException>(() => positive.Invoke(null, new object[] { -1f, "width" }), "positive finite rejects negative");
-        positive.Invoke(null, new object[] { 0.5f, "width" });
-        PagingExpect<ArgumentOutOfRangeException>(() => finite.Invoke(null, new object[] { float.NaN, "value" }), "finite rejects NaN");
-        PagingExpect<ArgumentOutOfRangeException>(() => finite.Invoke(null, new object[] { float.NegativeInfinity, "value" }), "finite rejects infinity");
-        finite.Invoke(null, new object[] { 0f, "value" });
-        finite.Invoke(null, new object[] { -1f, "value" });
-        finite.Invoke(null, new object[] { 0.5f, "value" });
-    }
-
-    private static void PagingExpect<TException>(Action action, string message) where TException : Exception
-    {
-        try
+        var parent = (RectTransform)new GameObject("pager-host").transform;
+        foreach (var width in new[] { float.NaN, float.PositiveInfinity, 0f, -1f })
+            ThrowsUi<ArgumentOutOfRangeException>(() => Ui.Pager(parent, 0, 0, width), "invalid pager width");
+        Equal(0, parent.childCount, "invalid requests cannot leave orphaned controls");
+        var pager = Ui.Pager(parent, 0, 0, 0.5f);
+        pager.SetCount(1);
+        Equal("1 / 1", pager.PageLabel, "finite positive width creates a usable pager after rejection");
+        var list = Ui.PagedList(parent, 0, 0, 300, 300, (PagingItem item) => item.Key, (_, _, _) => { });
+        list.RefreshInterval = 0.5f;
+        foreach (var invalid in new[] { float.NaN, float.NegativeInfinity })
         {
-            action();
+            ThrowsUi<ArgumentOutOfRangeException>(() => list.RefreshInterval = invalid, "invalid update interval");
+            Equal(0.5f, list.RefreshInterval, "rejection preserves the existing refresh schedule");
         }
-        catch (TargetInvocationException ex) when (ex.InnerException is TException)
-        {
-            return;
-        }
-        catch (Exception ex) when (ex is TException)
-        {
-            return;
-        }
-        catch (Exception ex)
-        {
-            throw new InvalidOperationException($"{message}: expected {typeof(TException).Name}, got {ex.GetType().Name}: {ex.Message}");
-        }
-        throw new InvalidOperationException($"{message}: expected {typeof(TException).Name}, no exception thrown");
+        list.RefreshInterval = 0f;
+        list.RefreshInterval = -1f;
+        list.Refresh(new[] { new PagingItem { Key = "manual" } });
+        Equal("manual", list.SelectedKey, "manual refresh remains available without a positive timer");
     }
 
     private static void PagedListSlotReuseTests()
@@ -395,6 +357,8 @@ internal static partial class Program
         state.Sync(second);
         True(state.NeedsBind(0, 0, a), "returning page rebinds slot zero");
 
+        state.MarkBound(0, 0, a);
+        False(state.NeedsBind(0, 0, a), "cache is warm before invalidation");
         state.InvalidateSlots();
         True(state.NeedsBind(0, 0, a), "invalidated slots rebind");
 

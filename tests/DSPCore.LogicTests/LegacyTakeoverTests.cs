@@ -47,6 +47,9 @@ internal static partial class Program
             LocalizationRuntime.ApplyLanguage(0);
             LocalizationRuntime.ApplyLanguage(1);
             Equal(3, Localization.namesIndexer.Count, "one native slot per registered key across refreshes");
+            int slot = Localization.namesIndexer["legacy.item"];
+            Equal("物品", Localization.strings[0][slot], "Chinese survives switching away");
+            Equal("Item", Localization.strings[1][slot], "the English row uses the same slot");
             Equal("Objet", Localization.strings[2][Localization.namesIndexer["legacy.item"]], "French projected");
             Equal("Vanilla", Localization.strings[1][0], "vanilla untouched");
             True(LegacyTranslations.RegisterEnglish(" ", "bad"), "invalid registration falls back");
@@ -81,8 +84,11 @@ internal static partial class Program
             False(LegacyBuildBar.SetBuildBar(3, 2, 1002, true), "immediate call bypasses original after projection");
             Equal(1002, UIBuildMenu.protos[3, 2].ID, "immediate native effect");
             True(LegacyBuildBar.SetBuildBar(13, 1, 1001, true), "LDBTool category bounds retained");
+            var untouched = UIBuildMenu.protos[3, 5];
             var conflict = new Dictionary<int, Dictionary<int, int>> { [3] = new() { [5] = 2001, [1] = 1002 } };
             LegacyBuildBar.Flush(conflict);
+            True(ReferenceEquals(untouched, UIBuildMenu.protos[3, 5]), "rejected batch cannot leave a phantom button");
+            Equal(1001, UIBuildMenu.protos[3, 1].ID, "failed replacement cannot change the displayed item");
             Equal(2, conflict[3].Count, "failed batch stays in the original queue");
             False(BuildBar.GetAll().ContainsKey(new BuildBarSlot(3, 1, 5)), "failed batch rolls back its own additions");
             Equal(1001, BuildBar.GetAll()[new BuildBarSlot(3, 1, 1)], "existing default survives failure");
@@ -120,8 +126,9 @@ internal static partial class Program
 
     private sealed class DualHandler : ICoreSaveHandler, ILegacyHandler
     {
-        public int Imports, Exports, Resets;
-        public void Import(BinaryReader reader) { reader.ReadInt32(); Imports++; }
+        public int Exports, Resets;
+        public readonly List<int> Values = new();
+        public void Import(BinaryReader reader) { Values.Add(reader.ReadInt32()); }
         public void Export(BinaryWriter writer) { writer.Write(7); Exports++; }
         public void IntoOtherSave() => Resets++;
     }
@@ -151,14 +158,15 @@ internal static partial class Program
             True(ReferenceEquals(entries["b"].mod, other), "unrelated legacy handler retained");
             WriteLegacy("shared", ("a", 6), ("b", 8));
             LoadSlot("shared");
-            Equal(1, shared.Imports, "legacy fallback once");
+            SequenceEqual(new[] { 6 }, shared.Values, "first load imports the opted-in file key exactly once");
             SaveRuntime.OnSave("shared");
             using var writer = new BinaryWriter(new MemoryStream());
             foreach (var entry in entries.Values) entry.mod.Export(writer);
             Equal(1, shared.Exports, "one export across both registries");
             Equal(1, other.Exports, "legacy owner still exports");
             LoadSlot("shared");
-            Equal(2, shared.Imports, "native precedence once");
+            SequenceEqual(new[] { 6, 7 }, shared.Values, "the native export supersedes the still-present legacy payload");
+            Equal(0, other.Values.Count, "the core loader never consumes another legacy handler's block");
             LoadSlot("empty");
             foreach (var entry in entries.Values) entry.mod.IntoOtherSave();
             Equal(1, shared.Resets, "missing block resets the shared handler once");

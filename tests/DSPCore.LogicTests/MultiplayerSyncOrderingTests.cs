@@ -18,9 +18,7 @@ internal static partial class Program
             var host = new MultiplayerSessionState(true, true, false, 1, new ushort[] { 1, 2 });
             Multiplayer.NotifySessionChanged(host);
 
-            // Empty roster during the handshake window accepts a valid remote identity, while a populated roster
-            // rejects non-members. Roster refreshes must not reset pending sync state.
-            int hostState = 0;
+            int hostState = 0, decodes = 0;
             var channel = Multiplayer.RegisterAutoSync(
                 "ordering-state",
                 "mod.ordering",
@@ -33,8 +31,8 @@ internal static partial class Program
                 "ordering-add",
                 "mod.ordering",
                 (w, delta) => w.Write(delta),
-                r => r.ReadInt32(),
-                (delta, actor) => typedTotal += delta + actor,
+                r => { decodes++; return r.ReadInt32(); },
+                (delta, actor) => { typedTotal += delta + actor; hostState += delta; },
                 channel);
             var ping = Multiplayer.RegisterHostCommand(
                 "ordering-ping",
@@ -64,6 +62,10 @@ internal static partial class Program
             Equal((0, 0, false), (typedTotal, pingActor, channel.IsDirty), "empty roster rejects unverified command identity");
 
             Multiplayer.NotifySessionChanged(host with { Players = new ushort[] { 1, 2 } });
+            RelayCommands(new MultiplayerPacketContext(1, false));
+            RelayCommands(new MultiplayerPacketContext(2, true));
+            RelayCommands(new MultiplayerPacketContext(2, false, true));
+            Equal((0, 0, 0, false), (decodes, typedTotal, pingActor, channel.IsDirty), "even listed players cannot bypass identity checks before decoding");
             RelayCommands(remote);
             True(channel.IsDirty, "verified member can mark the channel dirty");
             RelayCommands(new MultiplayerPacketContext(3, false));
@@ -74,7 +76,7 @@ internal static partial class Program
 
             Multiplayer.NotifySessionChanged(host with { Players = null! });
             RelayCommands(remote);
-            Equal((18, 4), (typedTotal, pingActor), "unavailable roster rejects commands");
+            Equal((2, 18, 4), (decodes, typedTotal, pingActor), "only two verified requests reached the decoder and handlers");
             True(channel.IsDirty, "unavailable roster refresh preserves pending dirty state");
 
             Multiplayer.NotifySessionChanged(host);
@@ -83,6 +85,9 @@ internal static partial class Program
             True(channel.FlushNow(), "host flushes pending snapshot after roster refreshes");
             Equal(sendsBeforeFlush + 1, transport.PacketSends.Count, "one snapshot sent");
             False(channel.IsDirty, "flush clears pending state");
+            var committed = transport.PacketSends[^1];
+            Equal(channel.PacketId, committed.Id, "commands dirty their bound channel");
+            Equal(14, BitConverter.ToInt32(committed.Payload, 0), "snapshot includes only accepted production deltas");
 
             // Invalid sync intervals are rejected without retiring an existing channel.
             var interval = Multiplayer.RegisterAutoSync("ordering-interval", "mod.ordering", w => w.Write(1), _ => { }, 0.05f, registerJoinSync: false);
@@ -93,121 +98,41 @@ internal static partial class Program
             }
             True(interval.FlushNow(), "invalid interval keeps existing channel usable");
 
-            // Role switch, transport replacement and identity loss during export cut off the stale send.
-            bool switchIdentity = true;
-            AutoSyncChannel? identityChannel = null;
-            identityChannel = Multiplayer.RegisterAutoSync(
-                "ordering-identity",
-                "mod.ordering",
-                w =>
+            void ExportAcross(string id, Action transition, bool shouldSend)
+            {
+                bool first = true;
+                var sync = Multiplayer.RegisterAutoSync(id, "mod.ordering", writer =>
                 {
-                    w.Write(1);
-                    if (switchIdentity)
-                    {
-                        switchIdentity = false;
-                        Multiplayer.NotifySessionChanged(Multiplayer.Session with { LocalPlayerId = 0 });
-                    }
-                },
-                _ => { },
-                0.05f,
-                registerJoinSync: false);
-            int sendsBeforeIdentity = transport.PacketSends.Count;
-            False(identityChannel.FlushNow(), "identity loss during export aborts send");
-            Equal(sendsBeforeIdentity, transport.PacketSends.Count, "no packet after identity loss");
-            Multiplayer.NotifySessionChanged(host);
-
-            bool switchRole = true;
-            var roleChannel = Multiplayer.RegisterAutoSync(
-                "ordering-role",
-                "mod.ordering",
-                w =>
-                {
-                    w.Write(1);
-                    if (switchRole)
-                    {
-                        switchRole = false;
-                        Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, false, true, 2, new ushort[] { 1, 2 }));
-                    }
-                },
-                _ => { },
-                0.05f,
-                registerJoinSync: false);
-            int sendsBeforeRole = transport.PacketSends.Count;
-            False(roleChannel.FlushNow(), "role switch during export aborts send");
-            Equal(sendsBeforeRole, transport.PacketSends.Count, "no packet after role switch");
-            Multiplayer.NotifySessionChanged(host);
-
-            bool replaceTransport = true;
-            var transportChannel = Multiplayer.RegisterAutoSync(
-                "ordering-transport",
-                "mod.ordering",
-                w =>
-                {
-                    w.Write(1);
-                    if (replaceTransport)
-                    {
-                        replaceTransport = false;
-                        Multiplayer.RegisterTransport(replacement);
-                    }
-                },
-                _ => { },
-                0.05f,
-                registerJoinSync: false);
-            int sendsBeforeTransport = transport.PacketSends.Count;
-            False(transportChannel.FlushNow(), "transport replacement during export aborts send");
-            Equal(sendsBeforeTransport, transport.PacketSends.Count, "no packet on old transport");
-            Equal(0, replacement.PacketSends.Count, "no packet on replacement transport");
-            Multiplayer.RegisterTransport(transport);
-            Multiplayer.NotifySessionChanged(host);
-
-            bool refreshRoster = true;
-            var rosterChannel = Multiplayer.RegisterAutoSync(
-                "ordering-roster",
-                "mod.ordering",
-                w =>
-                {
-                    w.Write(1);
-                    if (refreshRoster)
-                    {
-                        refreshRoster = false;
-                        Multiplayer.NotifySessionChanged(Multiplayer.Session with { Players = new ushort[] { 1, 2, 3 } });
-                    }
-                },
-                _ => { },
-                0.05f,
-                registerJoinSync: false);
-            int sendsBeforeRoster = transport.PacketSends.Count;
-            True(rosterChannel.FlushNow(), "roster refresh during export preserves send");
-            Equal(sendsBeforeRoster + 1, transport.PacketSends.Count, "packet sent after roster refresh");
-            Multiplayer.NotifySessionChanged(host);
-
-            bool changeHostId = true;
-            var idChangeChannel = Multiplayer.RegisterAutoSync(
-                "ordering-id-change",
-                "mod.ordering",
-                w =>
-                {
-                    w.Write(1);
-                    if (changeHostId)
-                    {
-                        changeHostId = false;
-                        Multiplayer.NotifySessionChanged(Multiplayer.Session with { LocalPlayerId = 2 });
-                    }
-                },
-                _ => { },
-                0.05f,
-                registerJoinSync: false);
-            int sendsBeforeIdChange = transport.PacketSends.Count;
-            False(idChangeChannel.FlushNow(), "host identity change during export aborts send");
-            Equal(sendsBeforeIdChange, transport.PacketSends.Count, "no packet after host identity change");
-            Multiplayer.NotifySessionChanged(host);
+                    writer.Write(first ? 11 : 22);
+                    if (!first) return;
+                    first = false;
+                    transition();
+                }, _ => { }, 0.05f, registerJoinSync: false);
+                int before = transport.PacketSends.Count;
+                Equal(shouldSend, sync.FlushNow(), id + " export result");
+                Equal(before + (shouldSend ? 1 : 0), transport.PacketSends.Count, id + " sends on original transport");
+                Equal(0, replacement.PacketSends.Count, id + " never leaks to replacement");
+                if (shouldSend) Equal(11, BitConverter.ToInt32(transport.PacketSends[^1].Payload, 0), "roster refresh preserves current export");
+                if (MultiplayerRuntime.Transport != transport) Multiplayer.RegisterTransport(transport);
+                Multiplayer.NotifySessionChanged(host);
+                True(sync.FlushNow(), id + " channel recovers on a fresh export");
+                var retry = transport.PacketSends[^1];
+                Equal((sync.PacketId, 22), (retry.Id, BitConverter.ToInt32(retry.Payload, 0)), id + " retry sends fresh state");
+            }
+            ExportAcross("identity-loss", () => Multiplayer.NotifySessionChanged(host with { LocalPlayerId = 0 }), false);
+            ExportAcross("role", () => Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, false, true, 2, [1, 2])), false);
+            ExportAcross("transport", () => Multiplayer.RegisterTransport(replacement), false);
+            ExportAcross("roster", () => Multiplayer.NotifySessionChanged(host with { Players = [1, 2, 3] }), true);
+            ExportAcross("identity-switch", () => Multiplayer.NotifySessionChanged(host with { LocalPlayerId = 2 }), false);
 
             // Host snapshots that arrive before the adapter publishes the client session are buffered and applied once.
             var synced = Multiplayer.SyncValue("ordering-signal", "mod.ordering", 0, minIntervalSeconds: 0.05f);
             var observed = new List<int>();
             using var observer = synced.OnChanged(observed.Add);
             synced.Value = 7;
+            int beforeSnapshot = transport.PacketSends.Count;
             synced.FlushNow();
+            Equal(beforeSnapshot + 1, transport.PacketSends.Count, "capture a real host snapshot for client replay");
             var hostSnapshot = transport.PacketSends[^1];
             synced.Value = 0;
             observed.Clear();
@@ -276,6 +201,14 @@ internal static partial class Program
             Equal(7, joinValue, "deferred join snapshot cannot overwrite buffered live snapshot");
             SequenceEqual(new[] { 2, 3, 5, 7 }, joinEvents, "buffered live snapshot superseded deferred join state");
 
+            Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
+            Multiplayer.DispatchPacket(hostSnapshot.Id, Multiplayer.Write(w => w.Write(12)), new MultiplayerPacketContext(1, true));
+            Multiplayer.RegisterTransport(replacement);
+            Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, false, true, 2, [1, 2]));
+            SequenceEqual(new[] { 7, 9 }, observed, "replacing transport discards old handshake snapshots");
+            Multiplayer.DispatchPacket(hostSnapshot.Id, Multiplayer.Write(w => w.Write(13)), new MultiplayerPacketContext(1, true));
+            SequenceEqual(new[] { 7, 9, 13 }, observed, "new transport still accepts live state");
+            Multiplayer.RegisterTransport(transport);
             int reentrantValue = 0;
             var reentrantChannel = Multiplayer.RegisterAutoSync(
                 "ordering-join-reentrant",
@@ -328,6 +261,7 @@ internal static partial class Program
         }
         finally
         {
+            Multiplayer.UnregisterTransport(replacement);
             Multiplayer.UnregisterTransport(transport);
             MultiplayerPragmaticRuntime.ResetForTests();
         }

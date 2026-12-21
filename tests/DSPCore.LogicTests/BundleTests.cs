@@ -38,18 +38,31 @@ internal static partial class Program
             Equal(owner, mount.OwnerModGuid, "bundle owner");
             Equal(1, VirtualIcons.GetMounts().Count, "bundle prefix");
 
-            True(VirtualIconRuntimePatches.TryResolveVirtualAsset("Assets/test/bundle/machine", typeof(GameObject), out var resolvedPrefab), "mounted prefab resolves through resource hook");
-            True(ReferenceEquals(prefab, resolvedPrefab), "mounted prefab returns the bundle asset");
-            True(VirtualIconRegistry.TryResolveAsset("Assets/test/bundle/glow", typeof(Material), out var resolvedMaterial), "mounted material resolves by path and type");
+            void CheckOriginalMount()
+            {
+                True(VirtualIconRuntimePatches.TryResolveVirtualAsset(prefix + "machine", typeof(GameObject), out var instance)
+                    && ReferenceEquals(prefab, instance), "the original prefab is reachable through the game hook");
+                True(VirtualIconRegistry.TryResolveAsset(prefix + "glow", typeof(Material), out var material)
+                    && ReferenceEquals(glow, material), "mounted material comes from the selected folder");
+                False(VirtualIconRegistry.TryResolveAsset(prefix + "hidden", typeof(Material), out _), "assets outside the source folder are hidden");
+            }
+            CheckOriginalMount();
             True(VirtualIconRuntimePatches.TryResolveVirtualAsset(prefix + "lit", typeof(Shader), out _), "mounted shader");
-            True(ReferenceEquals(glow, resolvedMaterial), "mounted material returns the bundle asset");
-            False(VirtualIconRuntimePatches.TryResolveVirtualAsset("Assets/test/bundle/machine", typeof(Material), out _), "wrong requested type does not alias another asset");
-            False(VirtualIconRegistry.TryResolveAsset("Assets/test/bundle/hidden", typeof(Material), out _), "source prefix filters assets outside the mount");
-
+            False(VirtualIconRuntimePatches.TryResolveVirtualAsset(prefix + "machine", typeof(Material), out _), "wrong requested type does not alias another asset");
             BundleThrows<InvalidOperationException>(() => ModResources.Pack("mod.other").MountAssetBundle(bundlePath, prefix, "assets/models/"));
             Equal(1, VirtualIcons.GetMounts().Count, "conflicting owner does not replace the mount");
+            CheckOriginalMount();
+            pack.MountAssetBundle("models.bundle", prefix, "assets/other/");
+            True(VirtualIconRuntimePatches.TryResolveVirtualAsset(prefix + "hidden", typeof(Material), out var revealed)
+                && ReferenceEquals(hidden, revealed), "remount invalidates a cached miss");
+            False(VirtualIconRuntimePatches.TryResolveVirtualAsset(prefix + "machine", typeof(GameObject), out _),
+                "a previously cached prefab outside the new source folder disappears");
+            BundleThrows<InvalidDataException>(() => pack.MountAssetBundle("models.bundle", prefix, "missing/"));
+            True(VirtualIconRegistry.TryResolveAsset(prefix + "hidden", typeof(Material), out var kept)
+                && ReferenceEquals(hidden, kept), "failed replacement preserves the working mount");
             pack.MountAssetBundle("models.bundle", prefix, "assets/models/");
             Equal(1, VirtualIcons.GetMounts().Count, "same owner can replace its mount");
+            CheckOriginalMount();
             BundleThrows<ArgumentException>(() => pack.MountAssetBundle("models.bundle", "Assets/no-trailing"));
             BundleThrows<InvalidDataException>(() => pack.MountAssetBundle("models.bundle", "Assets/test/none/", "missing/"));
             BundleThrows<FileNotFoundException>(() => pack.MountAssetBundle("missing.bundle", "Assets/test/missing/"));
@@ -74,6 +87,8 @@ internal static partial class Program
             pack.MountAssetBundle(loaded, "Assets/overrides/", "assets/models", [glow]);
             True(VirtualIconRegistry.TryResolveAsset("Assets/overrides/Machine", typeof(GameObject), out var copy), "mounted in-memory prefab");
             True(((GameObject)copy).renderer.sharedMaterials[0] == glow && prefab.renderer.sharedMaterials.Length == 0, "override isolated from bundle");
+            True(VirtualIconRuntimePatches.TryResolveVirtualAsset("Assets/overrides/machine", typeof(GameObject), out var repeated)
+                && ReferenceEquals(copy, repeated) && !ReferenceEquals(copy, prefab), "prefab consumers share the isolated override copy");
             var source = new ModelProto
             {
                 ID = 100,

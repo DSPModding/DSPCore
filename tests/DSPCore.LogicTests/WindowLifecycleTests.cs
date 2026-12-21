@@ -55,6 +55,17 @@ namespace DSPCore.LogicTests
                 Equal(1, goodDestroy.Frees, "later window frees after failures");
                 Equal(1, goodDestroy.Destroys, "later window destroys after failures");
                 False(UiWindowManager.Initialized, "free clears initialized state");
+                UiWindowManager.FreeAllWindows();
+                var reopened = UiWindowManager.CreateWindow<CountingWindow>("good-destroy");
+                Equal(0, reopened.Inits, "replacement waits for the new UI root");
+                UiWindowManager.InitAllWindows();
+                UiWindowManager.InitAllWindows();
+                UiWindowManager.UpdateAllWindows();
+                Equal(1, reopened.Inits, "duplicate root initialization initializes replacement once");
+                Equal(1, reopened.Updates, "new instance runs after restart");
+                Equal(0, goodDestroy.Updates, "old registration stays retired");
+                Equal(1, goodDestroy.Frees, "repeated teardown does not free twice");
+                Equal(1, badDestroy.DestroyCalls, "failed destruction cannot leave a live registration");
             }
             finally
             {
@@ -102,7 +113,9 @@ namespace DSPCore.LogicTests
                 Equal(0, nonFunctional.CloseCalls, "non-functional window is skipped");
                 Equal(0, inactiveTop.CloseCalls, "inactive window is skipped");
 
-                lower.Close();
+                True(UiWindowManager.TryCloseTopWindowForEscape(), "next escape targets the next eligible window");
+                Equal(1, lower.CloseCalls, "lower window receives exactly the second escape");
+                Equal(1, top.CloseCalls, "closed top window cannot intercept a second escape");
                 nonFunctional.Close();
                 False(UiWindowManager.TryCloseTopWindowForEscape(), "no active functional window leaves escape to vanilla");
 
@@ -142,15 +155,20 @@ namespace DSPCore.LogicTests
                 dialog.Close();
                 Equal(1, cancel, "repeated close does not invoke cancel again");
 
+                int confirmA = 0;
                 int confirmB = 0;
                 int cancelA = 0;
                 int cancelB = 0;
-                UiDialogWindow.ShowConfirm("A", "message", () => confirmB++, () => cancelA++, "OK", "Cancel");
+                var original = UiDialogWindow.ShowConfirm("A", "message", () => confirmA++, () => cancelA++, "OK", "Cancel");
+                var staleCancel = original.RecordedActions["dialog-cancel"];
                 var second = UiDialogWindow.ShowConfirm("B", "message", () => confirmB++, () => cancelB++, "OK", "Cancel");
                 Equal(1, cancelA, "replacement dialog cancels the previous dialog");
+                staleCancel();
+                Equal(1, cancelA, "queued click cannot cancel A twice");
                 True(second.active, "replacement dialog opens");
                 second.RecordedActions["dialog-confirm"].Invoke();
                 Equal(1, confirmB, "confirm button invokes confirm");
+                Equal(0, confirmA, "confirming B cannot submit A");
                 Equal(0, cancelB, "confirm button does not invoke cancel");
                 False(second.active, "dialog closes after confirmation");
 
@@ -182,88 +200,27 @@ namespace DSPCore.LogicTests
 
         private static void GroupedRouteLookupIsAtomic()
         {
-            string[] groups = { "group-a", "group-b" };
-            int[] starts = { 0, 2 };
-            int[] counts = { 2, 1 };
-            string[] pages = { "a1", "a2", "b1" };
+            string[] groups = { "factory", "planet" };
+            string[][] pages = { new[] { "overview", "power" }, new[] { "overview", "mining" } };
+            void Resolve(string group, string page, int expectedGroup, int expectedPage,
+                int start = 2, int count = 2, bool missingSelector = false)
+            {
+                bool found = UiWindowRules.TryFindGroupSubpage(2, missingSelector ? null! : i => groups[i],
+                    i => i == 0 ? 0 : start, i => i == 0 ? 2 : count, (g, p) => pages[g][p],
+                    group, page, out int actualGroup, out int actualPage);
+                Equal(expectedGroup >= 0, found, $"route {group}/{page}");
+                Equal(expectedGroup, actualGroup, "group commits only with a valid page");
+                Equal(expectedPage, actualPage, "page is a flat index or the failure sentinel");
+            }
 
-            True(UiWindowRules.TryFindGroupSubpage(
-                    2,
-                    i => groups[i],
-                    i => starts[i],
-                    i => counts[i],
-                    (g, p) => pages[starts[g] + p],
-                    "group-b",
-                    "b1",
-                    out int groupIndex,
-                    out int pageIndex),
-                "existing group and subpage resolve");
-            Equal(1, groupIndex, "resolved group index");
-            Equal(2, pageIndex, "resolved flat page index");
-
-            int missingGroup = 0;
-            int missingPage = 0;
-            False(UiWindowRules.TryFindGroupSubpage(
-                    2,
-                    i => groups[i],
-                    i => starts[i],
-                    i => counts[i],
-                    (g, p) => pages[starts[g] + p],
-                    "group-a",
-                    "missing",
-                    out missingGroup,
-                    out missingPage),
-                "missing subpage inside an existing group fails");
-            Equal(-1, missingGroup, "failed lookup clears group output");
-            Equal(-1, missingPage, "failed lookup clears page output");
-
-            False(UiWindowRules.TryFindGroupSubpage(
-                    2,
-                    i => groups[i],
-                    i => starts[i],
-                    i => counts[i],
-                    (g, p) => pages[starts[g] + p],
-                    "missing-group",
-                    "a1",
-                    out missingGroup,
-                    out missingPage),
-                "missing group fails");
-            Equal(-1, missingGroup, "missing group keeps group output cleared");
-            Equal(-1, missingPage, "missing group keeps page output cleared");
-
-            False(UiWindowRules.TryFindGroupSubpage(
-                    2,
-                    i => groups[i],
-                    _ => -1,
-                    i => counts[i],
-                    (g, p) => pages[starts[g] + p],
-                    "group-a",
-                    "a1",
-                    out missingGroup,
-                    out missingPage),
-                "invalid group start fails");
-            False(UiWindowRules.TryFindGroupSubpage(
-                    2,
-                    i => groups[i],
-                    i => starts[i],
-                    i => i == 1 ? 0 : counts[i],
-                    (g, p) => pages[starts[g] + p],
-                    "group-b",
-                    "b1",
-                    out missingGroup,
-                    out missingPage),
-                "zero page count fails");
-            False(UiWindowRules.TryFindGroupSubpage(
-                    2,
-                    null!,
-                    i => starts[i],
-                    i => counts[i],
-                    (g, p) => pages[starts[g] + p],
-                    "group-a",
-                    "a1",
-                    out missingGroup,
-                    out missingPage),
-                "null group selector fails");
+            Resolve("planet", "overview", 1, 2);
+            Resolve("planet", "mining", 1, 3);
+            Resolve("factory", "mining", -1, -1);
+            Resolve("missing", "overview", -1, -1);
+            Resolve("planet", "overview", -1, -1, start: -1);
+            Resolve("planet", "overview", -1, -1, count: 0);
+            Resolve("factory", "overview", -1, -1, missingSelector: true);
+            Resolve("factory", "overview", 0, 0);
         }
 
         private sealed class CountingWindow : UiWindow

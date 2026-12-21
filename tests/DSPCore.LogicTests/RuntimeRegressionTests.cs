@@ -158,6 +158,8 @@ internal static partial class Program
         False(DspCore.ProtoRegistration.TryGetStableKey(ProtoKind.Item, 12000, out _), "invalid persisted ID is not indexed");
         True(DspCore.ProtoRegistration.TryGetStableKey(ProtoKind.Item, plate.ID, out var qualified), "new ID resolves");
         Equal("moved:plate", qualified, "new owner/key");
+        var reopened = File.ReadAllLines(Path.Combine(root.FullName, "StableProtoIds.tsv"));
+        True(reopened.Any(line => line.StartsWith($"Item\tmoved\tplate\t{plate.ID}", StringComparison.Ordinal)), "fresh startup can recover the reallocated ID from disk");
         ProtoRegistrationRuntime.RebuildDerivedCaches();
         Equal(Array.IndexOf(LDB.items.dataArray, plate), plate.PreloadIndex, "preload uses the applied index");
     }
@@ -175,11 +177,12 @@ internal static partial class Program
         True(IconRuntime.ResolveSprite(Icons.GetAll().Single(icon => icon.Id == "a")) == null, "self fallback stops");
         var path = IconAssetPaths.Embedded(typeof(Program).Assembly, "DSPCore.LogicTests.Fixtures.embedded-icon.bytes");
         Icons.Register(new IconDescriptor("a", "owner", path));
-        True(IconRuntime.ResolveSprite(b) != null, "replacement repairs fallback chain");
+        var recovered = IconRuntime.ResolveSprite(b);
+        True(recovered != null, "replacement repairs fallback chain");
         Reject<InvalidOperationException>(() => Icons.Register(new IconDescriptor("a", "other", "")));
         var retained = Icons.GetAll().Single(icon => icon.Id == "a");
         True(retained.OwnerModGuid == "owner" && retained.AssetPath == path, "cross-mod icon overwrite keeps the original owner descriptor");
-        True(IconRuntime.ResolveSprite(b) != null, "rejected cross-mod overwrite keeps the existing fallback chain");
+        True(ReferenceEquals(recovered, IconRuntime.ResolveSprite(b)), "rejected cross-mod overwrite keeps the resolved asset alive");
         Icons.Register(new IconDescriptor("a", "owner", ""));
         True(IconRuntime.ResolveSprite(b) == null, "same-owner replacement cannot reuse the previous sprite");
     }
@@ -249,6 +252,9 @@ internal static partial class Program
         Equal("后加", Localization.strings[1][2], "default fallback chain resolves Chinese entry when English is missing");
         Equal("后加", Localization.currentStrings[2], "active language kept in sync when loading another language");
         Equal("原版", Localization.currentStrings[0], "vanilla text preserved");
+        LocalizationRuntime.ApplyLanguage(0);
+        Equal(3, Localization.namesIndexer.Count, "reloading the original language does not duplicate keys");
+        Equal("后加", Localization.currentStrings[Localization.namesIndexer["later"]], "late key survives the return trip");
         Equal(3f, Localization.currentFloats[0], "vanilla number preserved");
 
         LocalizationFallbackPolicy.SetActiveOrder("key,mod,en-US,zh-CN");

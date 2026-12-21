@@ -51,18 +51,21 @@ internal static partial class Program
             Equal(ERecipeType.Smelt, RecipeProjectionRuntime.GetEffectiveRecipeType(1999, ERecipeType.Smelt), "sparse table keeps fallback");
             Equal(1, RecipeProjectionRuntime.GetPowerFactor(2002), "old id resets after remap");
             Equal(3, RecipeProjectionRuntime.GetPowerFactor(2102), "remapped final id power factor");
+            Equal(0, RecipeProjectionRuntime.GetOverflowMask(2002), "old ID loses permission to discard products");
+            Equal(5, RecipeProjectionRuntime.GetOverflowMask(2102), "only first and third products may overflow after move");
+            False(RecipeProjectionRuntime.TryComputeRequiredEnergy(2002, true, 10000, 0, 270000, out _), "old ID returns to vanilla power");
             powered.ID = 2002;
             RecipeProjectionRuntime.Rebuild();
 
             True(RecipeProjectionRuntime.TryComputeRequiredEnergy(2002, true, 10000, 0, 270000, out var energy), "powered recipe overrides energy");
-            Equal((10000L * 3 / 2 + 270000L) * 1000 / 1000, energy, "extra energy formula");
+            Equal(285000L, energy, "270 kJ base plus 15 kJ per tick");
             True(RecipeProjectionRuntime.TryComputeRequiredEnergy(2002, true, 10000, 500, 270000, out var scaled), "powered recipe scales ratio");
-            Equal((10000L * 3 / 2 + 270000L) * 1500 / 1000, scaled, "extra power ratio formula");
+            Equal(427500L, scaled, "50 percent bonus scales base and extra draw");
             False(RecipeProjectionRuntime.TryComputeRequiredEnergy(2001, true, 10000, 0, 270000, out _), "plain recipe keeps vanilla");
             False(RecipeProjectionRuntime.TryComputeRequiredEnergy(2002, false, 10000, 0, 270000, out _), "idle keeps vanilla");
             Equal(0L, RecipeProjectionRuntime.ComputeExtraPowerWatts(2001, 10000, 0), "no extra watts for plain recipe");
-            Equal(10000L * 3 / 2 * 1000 / 100 * 6, RecipeProjectionRuntime.ComputeExtraPowerWatts(2002, 10000, 0), "extra watts display formula");
-            Equal(10000L * 3 / 2 * 1500 / 100 * 6, RecipeProjectionRuntime.ComputeExtraPowerWatts(2002, 10000, 500), "extra watts with ratio");
+            Equal(900000L, RecipeProjectionRuntime.ComputeExtraPowerWatts(2002, 10000, 0), "documented 900 kW at factor three");
+            Equal((scaled - 405000L) * 60, RecipeProjectionRuntime.ComputeExtraPowerWatts(2002, 10000, 500), "display matches 60 ticks of extra consumption");
 
             True(RecipeProjectionRuntime.IsProductAllowed(RecipeOverflowMasks.All, 7), "all flag covers any product index");
             True(RecipeProjectionRuntime.IsProductAllowed(RecipeOverflowMasks.FifthProduct, 4), "fifth product bit");

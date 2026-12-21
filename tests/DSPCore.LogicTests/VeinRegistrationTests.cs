@@ -69,10 +69,20 @@ internal static partial class Program
         Equal(0, VeinRuntime.GetMiningItem(LDB.veins.Select(19)), "detail panels skip sparse vein ID");
         Equal(1101, VeinRuntime.GetMiningItem(proto), "detail panels retain the next occupied slot");
 
+        void CheckProjection()
+        {
+            Equal(2, PlanetModelingManager.veinModelCounts![20], "invalid callback cannot publish an overflowing model span");
+            foreach (var (id, product) in new[] { (15, 1102), (19, 0), (20, 1101) })
+            {
+                Equal(product, VeinRuntime.GetMiningItem(LDB.veins.Select(id)), "deposit details retain product by slot");
+                Equal(product, PlanetModelingManager.veinProducts![id], "planet generation agrees with displayed product");
+            }
+            True(b.TryGetVeinId("aluminum", out var peer) && peer == 15, "reapplying A preserves B's binding");
+        }
+        CheckProjection();
         builder.Configure(vein => { vein.ModelCount = int.MaxValue; vein.MiningItem = 12000; }).Register();
         VeinRuntime.Apply();
-        Equal(2, PlanetModelingManager.veinModelCounts![20], "invalid callback cannot publish an overflowing model span");
-        Equal(1101, PlanetModelingManager.veinProducts![20], "invalid callback cannot publish an out-of-range product");
+        CheckProjection();
 
         int sink = Veins.GetVeinTypeCount();
         long before = GC.GetAllocatedBytesForCurrentThread();
@@ -82,6 +92,6 @@ internal static partial class Program
         }
         long after = GC.GetAllocatedBytesForCurrentThread();
         Equal(before, after, "GetVeinTypeCount allocates nothing on the hot path");
-        True(sink > 0, "hot-path counter stayed usable");
+        Equal(21 * 1025, sink, "published sparse bound stays stable on every read");
     }
 }

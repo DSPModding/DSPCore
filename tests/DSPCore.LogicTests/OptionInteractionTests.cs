@@ -20,17 +20,17 @@ internal static partial class Program
         var mod = new ModContext("mod.interactions", ModKind.Standard, "", typeof(Program).Assembly, null);
         var section = mod.OptionsPage("Interactions", pageId: "interactions").Section("general");
         var flag = section.BindBool("Flag", false, "Flag description");
-        int calls = 0;
+        var deliveries = new System.Collections.Generic.List<(bool sent, bool current)>();
         flag.Changed += _ => throw new InvalidOperationException("subscriber failure");
-        flag.Changed += _ => calls++;
-
+        flag.Changed += value => deliveries.Add((value, flag.Value));
+        var failures = DspCore.Errors.Reports.Count;
         flag.Value = true;
-        True(flag.Value, "option value still updates when one subscriber throws");
-        Equal(1, calls, "later Changed subscribers still run");
-
-        flag.Value = false;
-        False(flag.Value, "option value updates back");
-        Equal(2, calls, "each change reaches later subscribers");
+        Equal(failures + 1, DspCore.Errors.Reports.Count, "subscriber exception reported once");
+        Equal((true, true), deliveries[0], "next listener reads the committed edit");
+        flag.Reset();
+        Equal((false, false), deliveries[1], "reset still delivers the committed default");
+        Equal(2, deliveries.Count, "one surviving delivery per change");
+        False(flag.Value, "throwing listener cannot roll back reset");
 
         int fluentCalls = 0;
         var fluent = section.BindInt("Fluent", 1, "Fluent description");
@@ -38,8 +38,17 @@ internal static partial class Program
         fluent.Value = 4;
         Equal(4, fluentCalls, "OnChanged subscribes a value callback");
         subscribed.Dispose();
+        var observed = new System.Collections.Generic.List<int>();
+        using var replacement = fluent.OnChanged(value => observed.Add(value));
+        subscribed.Dispose();
         fluent.Value = 5;
         Equal(4, fluentCalls, "disposing the subscription stops callbacks");
+        var snapshot = mod.OptionsScope().ExportValues();
+        fluent.Reset();
+        mod.OptionsScope().ImportValues(snapshot);
+        Equal("5,1,5", string.Join(",", observed), "new subscriber sees edit, reset and restore after stale disposal");
+        Equal(4, fluentCalls, "retired listener stays detached across import");
+        Equal(5, fluent.Value, "import restores typed value");
     }
 
     private static void OptionNonFiniteWritesRejected()

@@ -108,19 +108,26 @@ internal static class BuilderDeclarationBoundaryTests
     {
         var a = DspCore.Bind("clone.a", ModKind.Standard).GetData();
         var b = DspCore.Bind("clone.b", ModKind.Standard).GetData();
-        var source = a.CreateItem("part").StackSize(17).IconTag("part-icon").Proto;
+        var source = a.CreateItem("part").StackSize(17).IconTag("part1").Proto;
         b.CreateItem("part").StackSize(31);
         var local = b.CloneItem("local", "part");
         var other = b.CloneItem("other", "clone.a:part").Name("other-name");
         Equal(31, local.Proto.StackSize, "local clone uses its own mod");
         Equal(17, other.Proto.StackSize, "qualified clone uses the specified mod");
-        Equal("part-icon", other.Proto.IconTag, "clone preserves icon tag");
+        Equal("part1", other.Proto.IconTag, "clone preserves icon tag");
         Equal("other-name", other.Proto.Name, "clone can override the name");
         True(other.Id != source.ID && other.Id != local.Id, "clone has an independent ID");
         Equal("clone.b:other", other.QualifiedKey, "clone belongs to the calling mod");
         int count = DspCore.ProtoRegistration.GetAll().Count;
         Throws<InvalidOperationException>(() => b.CloneItem("bad", "clone.a:missing"));
         Equal(count, DspCore.ProtoRegistration.GetAll().Count, "missing clone source does not register a proto");
+        var retry = b.CloneItem("bad", "clone.a:part").StackSize(42);
+        source.StackSize = 19;
+        Equal(17, other.Proto.StackSize, "earlier clone is a snapshot of A's original part");
+        Equal(42, b.GetItem("bad")!.StackSize, "same key can be retried and configured after lookup failure");
+        Equal(31, b.GetItem("part")!.StackSize, "retry leaves B's own source intact");
+        True(ReferenceEquals(retry.Proto, b.GetItem(retry.Id)), "numeric and scoped lookups select the retried object");
+        Equal(count + 1, DspCore.ProtoRegistration.GetAll().Count, "retry publishes exactly one clone");
     }
 
     private static void ValidateStableBuildingValidationBeforeAllocation()

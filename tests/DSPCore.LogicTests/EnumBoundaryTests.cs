@@ -323,11 +323,20 @@ internal static class EnumBoundaryTests
             options.RecipeIds = [32];
             options.AssemblerItemIds = [2303];
         });
+        ProtoBuilderResolutionRuntime.ResolvePendingReferences();
+        Throws<InvalidOperationException>(() => DspCore.Bind("peer", ModKind.Standard).RegisterRecipeType("forge", "Hijack", options =>
+        {
+            options.RecipeIds = [31];
+            options.AssemblerItemIds = [2306];
+        }), "different owner cannot reclaim a replaced type");
+        ProtoBuilderResolutionRuntime.ResolvePendingReferences();
         var replaced = GameEnums.GetRecipeTypes().Single(type => type.Id == "forge");
         Equal("Replacement", replaced.DisplayName, "direct declaration replaces the deferred type");
         SequenceEqual(new[] { 32 }, replaced.RecipeIds!, "direct declaration replaces deferred recipe ids");
         SequenceEqual(new[] { 2303 }, replaced.AssemblerItemIds!, "direct declaration replaces deferred machine ids");
-        Equal(2, types.Single(type => type.Id == "forge").RecipeIds!.Count, "previous deferred declaration snapshot is preserved");
+        Equal("owner", replaced.OwnerModGuid, "failed takeover leaves replacement with the author");
+        SequenceEqual(new[] { 31, 32 }, forge.RecipeIds!.OrderBy(id => id), "old snapshot still lists original recipes");
+        SequenceEqual(new[] { 2305, 2306 }, forge.AssemblerItemIds!.OrderBy(id => id), "old snapshot stays isolated from new machines");
     }
 
     private static void True(bool value, string message)

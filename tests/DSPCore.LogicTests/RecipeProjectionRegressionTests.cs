@@ -65,18 +65,18 @@ internal static partial class Program
             };
             var mk1Factory = CreateRecipeTestFactory(planetId: 71, entityId: 1, protoId: mk1.ID);
             var mk2Factory = CreateRecipeTestFactory(planetId: 71, entityId: 1, protoId: mk2.ID);
-            False(
-                RecipeTypeRuntimePatches.BeforePasteToFactoryObjectRecipe(ref restrictedParameters, 1, mk1Factory),
-                "restricted recipe paste to unlisted machine is rejected before clearing items");
-            False(
-                RecipeTypeRuntimePatches.BeforeCanPasteToFactoryObjectRecipe(ref restrictedParameters, 1, mk1Factory),
-                "restricted recipe paste availability is rejected on unlisted machine");
-            True(
-                RecipeTypeRuntimePatches.BeforePasteToFactoryObjectRecipe(ref restrictedParameters, 1, mk2Factory),
-                "restricted recipe paste is allowed on listed machine");
-            True(
-                RecipeTypeRuntimePatches.BeforeCanPasteToFactoryObjectRecipe(ref restrictedParameters, 1, mk2Factory),
-                "restricted recipe paste availability is allowed on listed machine");
+            False(RecipeTypeRuntimePatches.BeforePasteToFactoryObjectRecipe(ref restrictedParameters, 1, mk1Factory),
+                "direct paste without prior preview must reject an incompatible machine");
+            foreach (var (factory, eligible) in new[] { (mk1Factory, false), (mk2Factory, true), (mk1Factory, false) })
+            {
+                Equal(eligible, RecipeTypeRuntimePatches.BeforeCanPasteToFactoryObjectRecipe(ref restrictedParameters, 1, factory),
+                    "preview checks machine on current factory despite reused planet and entity IDs");
+                Equal(eligible, RecipeTypeRuntimePatches.BeforePasteToFactoryObjectRecipe(ref restrictedParameters, 1, factory),
+                    "paste checks same eligibility before inventory can be cleared");
+                Equal(restricted.ID, restrictedParameters.recipeId, "preview and paste preserve clipboard recipe");
+                Equal(restricted.Type, restrictedParameters.recipeType, "clipboard retains custom type");
+                SequenceEqual(new[] { 1 }, restrictedParameters.parameters, "clipboard payload remains reusable");
+            }
 
             var clearParameters = restrictedParameters;
             clearParameters.recipeId = 0;

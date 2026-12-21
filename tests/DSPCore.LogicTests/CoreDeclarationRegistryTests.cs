@@ -54,8 +54,12 @@ internal static partial class Program
         lateModules.Register(new ModuleDescriptor("late.provider", "Provider", () => lateOrder.Add("provider"), 100));
         DspCore.IsInitialized = true;
         lateModules.Register(new ModuleDescriptor("late.consumer", "Consumer", () => lateOrder.Add("consumer"),
-            Dependencies: new[] { "late.provider" }));
-        SequenceEqual(new[] { "provider", "consumer" }, lateOrder, "late registration initializes registered dependencies first");
+            Dependencies: new[] { "late.provider", "late.provider" }));
+        lateModules.Register(new ModuleDescriptor("late.ui", "UI", () => lateOrder.Add("ui"),
+            int.MinValue, new[] { "late.provider", "late.consumer" }));
+        lateModules.InitializeAll();
+        SequenceEqual(new[] { "provider", "consumer", "ui" }, lateOrder,
+            "shared dependencies run once across late registration and the next startup sweep");
 
         var missingOrder = new List<string>();
         var missingModules = new ModuleRegistry();
@@ -111,13 +115,15 @@ internal static partial class Program
         {
             failureOrder.Add("failing:start");
             failureModules.Register(new ModuleDescriptor("modB.after", "After", () => failureOrder.Add("after:init"), Dependencies: new[] { "modA.failing" }));
+            failureModules.Register(new ModuleDescriptor("modB.ui", "UI", () => failureOrder.Add("ui:init"),
+                int.MinValue, new[] { "modB.after", "modA.failing" }));
             failureOrder.Add("failing:throw");
             throw new InvalidOperationException("boom");
         }));
         Equal(1, DspCore.Errors.Reports.Count - errorsBefore, "module initialization failure is reported once");
         failureModules.Register(new ModuleDescriptor("modC.dependent", "Dependent", () => failureOrder.Add("dependent:init"), Dependencies: new[] { "modA.failing" }));
         SequenceEqual(
-            new[] { "failing:start", "failing:throw", "after:init", "dependent:init" },
+            new[] { "failing:start", "failing:throw", "after:init", "ui:init", "dependent:init" },
             failureOrder,
             "deferred dependents initialize after a failed dependency returns");
         True(failureModules.TryGet("modA.failing", out _), "failed module remains registered");
@@ -135,9 +141,8 @@ internal static partial class Program
             {
                 threadModules.Register(new ModuleDescriptor("modB.late", "Late", () => threadOrder.Add("late:init"), Dependencies: new[] { "modA.outer" }));
                 threadModules.Register(new ModuleDescriptor("modB.free", "Free", () => threadOrder.Add("free:init")));
-                _ = threadModules.GetAll();
-                _ = threadModules.TryGet("modB.late", out _);
-                workerDone = true;
+                workerDone = threadModules.TryGet("modB.late", out var pending) &&
+                    threadModules.GetAll().Count(m => ReferenceEquals(m, pending)) == 1;
             });
             True(worker.Wait(2000), "worker thread can query and register during initialization");
             threadOrder.Add("outer:end");

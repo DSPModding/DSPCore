@@ -25,6 +25,10 @@ internal static partial class Program
         True(tagSource == null, "tag-only source detaches to null for vanilla default branches");
 
         var parameters = new BuildingParameters { type = BuildingType.BattleBase, parameters = (int[])onlyTags.Clone() };
+        var originalClipboard = parameters.parameters;
+        BuildingParameterRuntimePatches.BeforeToParamsArray(ref parameters, out var interrupted);
+        BuildingParameterRuntimePatches.RestoreAfterFailure(ref parameters, interrupted, new IOException("vanilla export failed"));
+        True(ReferenceEquals(originalClipboard, parameters.parameters), "failed export restores clipboard before retry");
         BuildingParameterRuntimePatches.BeforeToParamsArray(ref parameters, out var saved);
         True(parameters.parameters == null, "ToParamsArray exposes null to vanilla BattleBase defaults");
         True(saved != null && saved.Length == onlyTags.Length, "ToParamsArray saves the tagged source");
@@ -52,6 +56,8 @@ internal static partial class Program
         True(ReferenceEquals(returned, prefixedOriginal), "prefixed detach returns the original tagged array");
         SequenceEqual(new[] { 11, 12 }, prefixedSource, "prefixed detach copies only vanilla parameters");
         Equal(0, BuildingParameterRuntime.ReadBlocks(prefixedSource).Count, "detached vanilla prefix has no blocks");
+        prefixedSource[0] = 27;
+        SequenceEqual(prefixed, prefixedOriginal, "vanilla prefix edits cannot change the tagged clipboard");
 
         int[] nullSource = null!;
         True(BuildingParameterRuntime.DetachBlocks(ref nullSource) == null && nullSource == null, "null parameters stay null");
@@ -79,11 +85,12 @@ internal static partial class Program
         var beltTagged = BuildingParameterRuntime.AppendBlocks(new[] { 3, 4 }, [block]);
         var belt = new BuildingParameters { type = BuildingType.Belt, parameters = (int[])beltTagged.Clone() };
         BuildingParameterRuntimePatches.BeforeToParamsArray(ref belt, out var beltSaved);
-        var beltRaw = new[] { 3, 4 };
-        var beltCount = beltRaw.Length;
+        var beltRaw = new[] { 3, 4, 777, 777 };
+        var beltCount = 2;
         BuildingParameterRuntimePatches.ToParamsArray(ref belt, ref beltRaw, ref beltCount, beltSaved);
         SequenceEqual(new[] { 3, 4 }, beltRaw.Take(2).ToArray(), "non-miner keeps vanilla prefix");
         Equal(beltTagged.Length, beltCount, "non-miner appends after vanilla prefix");
+        SequenceEqual(beltTagged, beltRaw.Take(beltCount), "only the live prefix can precede a block in a reused buffer");
     }
 
     private static void BlueprintParameterDescriptorFailureIsolation()
@@ -129,20 +136,27 @@ internal static partial class Program
                     itemId = 2001,
                     modelIndex = 35,
                     parameters = (int[])tagged.Clone()
-                }
+                },
+                new BlueprintBuilding { index = 1, itemId = 9001, modelIndex = 35, parameters = [7] }
             ]
         };
 
+        source.buildings[0].outputObj = source.buildings[1];
+        source.buildings[1].inputObj = source.buildings[0];
         var body = BlueprintIdentity.Project(source, active);
         Equal(1, DspCore.Errors.Reports.Count, "failing remap reported once during sharing");
         True(DspCore.Errors.Reports[0].Message.Contains("mod.b remap failed"), "failing descriptor reported");
-        Equal(1, body.buildings.Length, "custom building survives failing remap during sharing");
+        Equal(1, body.buildings.Length, "only the vanilla belt remains visible without the mod");
+        True(body.buildings[0].outputObj == null, "projected belt cannot point into an omitted building");
         SequenceEqual(new[] { 7 }, body.buildings[0].parameters, "projected body keeps vanilla parameters");
         var tail = BlueprintParameterTail(body);
         True(tail.Length > 0, "share tail is still produced");
 
         BlueprintIdentity.Restore(body, new BinaryReader(new MemoryStream(tail)), saved => new(saved, shifted));
         Equal(2, DspCore.Errors.Reports.Count, "failing remap reported once during import");
+        Equal(2, body.buildings.Length, "one failed private block does not discard a managed building");
+        Equal(9002, (int)body.buildings[1].itemId, "omitted building restored with its current item");
+        True(body.buildings[0].outputObj == body.buildings[1] && body.buildings[1].inputObj == body.buildings[0], "restored graph reconnects both directions");
         var restored = BuildingParameterRuntime.ReadBlocks(body.buildings[0].parameters);
         Equal(3, restored.Count, "all blocks survive failing import");
         SequenceEqual(new[] { 7 }, body.buildings[0].parameters.Take(1).ToArray(), "restored vanilla prefix");
@@ -185,6 +199,12 @@ internal static partial class Program
         SequenceEqual(new[] { -7, 2 }, blocks.Single(b => b.BlockId == "mod.a").Data, "updated block replaces existing block");
         SequenceEqual(new[] { 9, 8 }, blocks.Single(b => b.BlockId == "mod.b").Data, "null-copy block keeps existing payload");
         SequenceEqual(new[] { 5 }, blocks.Single(b => b.BlockId == "mod.c").Data, "unregistered block kept");
+        BuildingParameterRuntime.AddCopiedBlocks(ref copy, -8, new PlanetFactory());
+        var updated = BuildingParameterRuntime.ReadBlocks(copy.parameters);
+        SequenceEqual(new[] { -7, -8 }, copiedIds, "one copy per target");
+        Equal(3, updated.Count, "repeated copy replaces the previous block without duplicates");
+        SequenceEqual(new[] { -8, 2 }, updated.Single(b => b.BlockId == "mod.a").Data, "new target wins");
+        SequenceEqual(new[] { 1 }, BuildingParameterRuntime.ReadBlocks(prebuild).Single(b => b.BlockId == "mod.a").Data, "copy never changes the source prebuild");
     }
 
     private static void BlueprintParameterTargetValidation()
@@ -215,6 +235,12 @@ internal static partial class Program
         var tagged = BuildingParameterRuntime.AppendBlocks(new[] { 9 }, [new BuildingParameterBlock("mod.guard", [1])]);
 
         var clipboard = new BuildingParameters { parameters = (int[])tagged.Clone() };
+        BuildingParameterRuntimePatches.BeforePaste(ref clipboard, 3, out var refused);
+        var vanilla = false;
+        BuildingParameterRuntimePatches.PasteToFactoryObject(ref clipboard, ref vanilla, 3, factory, refused);
+        False(vanilla, "a valid target cannot override vanilla rejection");
+        Equal(0, pasteCalls, "failed vanilla action must not apply private settings");
+        SequenceEqual(tagged, clipboard.parameters, "failed vanilla action restores clipboard for retry");
         BuildingParameterRuntimePatches.BeforePaste(ref clipboard, 7, out var pasteState);
         var result = true;
         BuildingParameterRuntimePatches.PasteToFactoryObject(ref clipboard, ref result, 7, factory, pasteState);
@@ -230,7 +256,7 @@ internal static partial class Program
         Equal(1, pasteCalls, "valid paste invokes paste once");
         Equal(2, canPasteCalls, "valid paste checked descriptor once");
 
-        foreach (var id in new[] { 9, 5 })
+        foreach (var id in new[] { 9, 5, factory.entityPool.Length, int.MaxValue })
         {
             BuildingParameterRuntimePatches.BeforePaste(ref clipboard, id, out pasteState);
             result = true;
@@ -391,6 +417,8 @@ internal static partial class Program
             True(ReferenceEquals(duration, converted), "vanilla sees the converted inserter duration");
             BuildingParameterRuntimePatches.ApplyPrebuildParametersToEntity(7, convertedBlocks, factory);
             Equal(4, applied.Count, "converted inserter still receives its extension block");
+            SequenceEqual(new[] { 7, 7, 7, 7 }, applied.Select(a => a.EntityId), "callbacks receive the completed entity, never the prebuild ID");
+            Equal(4, DspCore.Errors.Reports.Count, "one failure per construction with no cross-owner suppression");
         }
         finally
         {

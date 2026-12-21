@@ -25,9 +25,17 @@ internal static partial class Program
         Equal(17, layout.Metrics.Columns, "dynamic picker columns reach 17");
         Equal(8, layout.Metrics.Rows, "dynamic picker rows");
         Equal(17 * 8, layout.Metrics.Capacity, "dynamic capacity covers 15..17 columns");
-        Equal(14, layout.Entries[0].Slot, "column 15 slot under 17 columns");
-        Equal(15, layout.Entries[1].Slot, "column 16 slot under 17 columns");
-        Equal(33, layout.Entries[2].Slot, "column 17 slot on row 2 under 17 columns");
+        int[] nativeCells = [15115, 15116, 15217];
+        int[] slots = [14, 15, 33];
+        for (int i = 0; i < nativeCells.Length; i++)
+        {
+            True(PickerTabRouting.TryResolveRecipeSelection(nativeCells[i], PickerTabRouting.Columns(), out var page, out var slot), "select displayed recipe");
+            Equal(15, page, "two-digit custom page survives selection");
+            Equal(slots[i], slot, "row stride follows the widest page");
+            Equal(slot, layout.Entries[i].Slot, "selection focuses the drawn cell");
+        }
+        foreach (int invalid in new[] { 3100, 3017, 3218 })
+            False(PickerTabRouting.TryResolveRecipeSelection(invalid, 17, out _, out _), "invalid cell cannot alias adjacent row");
         Equal(34, layout.Entries[3].Slot, "duplicate advances under 17 columns");
         True(PickerLayoutPlanner.TryGetCell(GridIndexes.From(15, 2, 17), out var row, out var column), "grid cell 17 parsed");
         Equal(1, row, "row zero-based");

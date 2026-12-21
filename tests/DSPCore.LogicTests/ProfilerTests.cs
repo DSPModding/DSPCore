@@ -43,10 +43,14 @@ namespace DSPCore.LogicTests
             for (int i = 0; i < 100; i++) ProfilerRegistry.AppendRows(label.Clear(), time.Clear(), share.Clear(), .01);
             Equal(0L, GC.GetAllocatedBytesForCurrentThread() - start, "formatting uses warmed builders");
             ProfilerRegistry.Reset();
-            root.Begin(); child.Begin(); child.End(); root.End();
+            root.Begin(); child.Begin(); Thread.SpinWait(200); child.End(); root.End();
+            ProfilerRegistry.Slide(1);
+            True(child.Entry!.Average > 0 && root.Entry.Average >= child.Entry.Average, "parent includes nested work");
+            ProfilerRegistry.Reset();
             System.Threading.Tasks.Parallel.For(0, 100, _ => { root.Begin(); Thread.SpinWait(100); root.End(); });
             ProfilerRegistry.Slide(1);
-            True(root.Entry.Average > 0, "worker samples aggregated");
+            True(root.Entry.Average > 0, "worker samples aggregated without a main-thread warmup sample");
+            Equal(0d, child.Entry.Average, "reset drops the previous child sample");
             root.Begin(); ProfilerRegistry.Reset(); root.End(); ProfilerRegistry.Slide(1);
             Equal(0d, root.Entry!.Average, "no stale sample after reset");
             ProfilerNumberFormatting();
@@ -67,7 +71,11 @@ namespace DSPCore.LogicTests
                 entry.Entry!.Average = average;
                 label.Clear(); time.Clear(); share.Clear();
                 ProfilerRegistry.AppendRows(label, time, share, total);
-                return time.ToString() + "|" + share.ToString();
+                // Read the two cells belonging to this row. Other mods also contribute numbers.
+                var labels = label.ToString().Split(Environment.NewLine);
+                int row = Array.IndexOf(labels, "Format");
+                True(row >= 0 && row == Array.LastIndexOf(labels, "Format"), "format row appears exactly once");
+                return time.ToString().Split(Environment.NewLine)[row] + "|" + share.ToString().Split(Environment.NewLine)[row];
             }
             var control = Format(.001234, .01);
             Contains(control, "1.234 ms", "positive time format unchanged");
@@ -89,8 +97,8 @@ namespace DSPCore.LogicTests
             Contains(overflow, "1000000000000000.000 ms", "overflowing time clamps instead of wrapping");
             Contains(overflow, "Infinity%", "overflowing share prints infinity");
             Contains(Format(double.MaxValue, .01), "Infinity ms", "milliseconds overflow prints infinity");
-            False(Format(.001234, double.NaN).Contains("NaN"), "NaN total yields zero share");
-            False(Format(.001234, -1).Contains("-"), "negative total yields zero share");
+            foreach (double unavailable in new[] { 0d, -1d, double.NaN })
+                Equal("1.234 ms|0.00%", Format(.001234, unavailable), "missing CPU budget keeps time and clears this row's share");
             foreach (double value in new[] { -.001234, double.NaN })
             {
                 entry.Entry!.Average = value;

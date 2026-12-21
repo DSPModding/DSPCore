@@ -57,6 +57,10 @@ internal static partial class Program
             if (next != bullet) needs[0] = 0;
             offer?.Publish(needs, bullet, count);
         }
+        int[] foreignNeeds = new int[6];
+        int foreignBullet = route.Select(other, 301, 42, 1503, 0, out var foreignOffer);
+        foreignNeeds[0] = foreignBullet;
+        foreignOffer?.Publish(foreignNeeds, foreignBullet, 0);
         Tick(2);
         Equal(7111, bullet, "old loaded stack drains");
         Equal(0, needs[0], "draining suppresses refill");
@@ -68,6 +72,8 @@ internal static partial class Program
         Equal(8102, bullet, "only second candidate supplied");
         SequenceEqual(new[] { 8102, 7777, 0, 0, 0, 0 }, needs, "first insertion locks demand");
         route.PrepareInsert(201, 42, needs, ref bullet, 1, 8101, 1);
+        Equal(8102, bullet, "belt insertion cannot change a loaded stack before the next tick");
+        SequenceEqual(new[] { 8401, 8402, 0, 0, 0, 0 }, foreignNeeds, "same entity id on a second planet retains its own offers");
         Tick(1);
         Equal(8102, bullet, "loaded item never mixes");
         Tick(0);
@@ -82,6 +88,8 @@ internal static partial class Program
         Equal(8102, bullet, "late insertion cannot claim stale offer");
         Tick(0);
         SequenceEqual(new[] { 7111, 7777, 0, 7778, 0, 0 }, needs, "restore original and preserve external edits");
+        Equal(8402, route.PrepareInsert(301, 42, foreignNeeds, ref foreignBullet, 0, 8402, 1), "unassigning the first star leaves the second planet routable");
+        Equal(8402, foreignBullet, "second silo accepts its alternate rocket");
         Equal(7123, route.Select(sphere, 201, 99, 7123, 0), "ordinary third party silo unaffected");
         MegaStructureSync.Teardown();
     }

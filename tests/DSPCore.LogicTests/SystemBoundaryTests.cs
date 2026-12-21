@@ -110,7 +110,11 @@ internal static partial class Program
             predicate: _ => true));
         var predicateFactory = CreateFactory(planetId: 505, entityId: 2, protoId: 9999, modelIndex: 3001);
         EntityLifecycleRuntime.AttachComponents(predicateFactory, 2, new PrefabDesc { modelIndex = 3001 }, 0);
-        True(predicateFactory.TryGetComponent<BoundaryComponent>(2, out _), "predicate-only component attaches to arbitrary entity");
+        True(predicateFactory.TryGetComponent<BoundaryComponent>(2, out var original), "predicate-only component attaches to arbitrary entity");
+        EntityLifecycleRuntime.RemoveComponents(predicateFactory, 2);
+        False(predicateFactory.TryGetComponent<BoundaryComponent>(2, out _), "removed entity no longer resolves");
+        EntityLifecycleRuntime.AttachComponents(predicateFactory, 2, new PrefabDesc { modelIndex = 3001 }, 0);
+        True(predicateFactory.TryGetComponent<BoundaryComponent>(2, out var fresh) && !ReferenceEquals(original, fresh), "recycling the entity creates independent state");
     }
 
     private static void PlanetRegistryBoundaries()
@@ -153,7 +157,7 @@ internal static partial class Program
 
         var factory = CreateFactory(planetId: 601, entityId: 2, protoId: 1001, modelIndex: 2001);
         PlanetLifecycleRuntime.EnsureFactory(factory);
-        True(factory.TryGetPlanetSystem<BoundaryPlanetSystem>("shared.planet", out _), "first owner planet system attaches");
+        True(factory.TryGetPlanetSystem<BoundaryPlanetSystem>("shared.planet", out var original), "first owner planet system attaches");
         Equal(1, firstCreated, "first owner planet factory runs once");
         Equal(0, DspCore.Errors.Reports.Count, "valid planet registration reports no runtime errors");
 
@@ -170,7 +174,10 @@ internal static partial class Program
             otherFactory.TryGetPlanetSystem<BoundaryPlanetSystem>("shared.planet", out var replaced) &&
             ReferenceEquals(replacement, replaced),
             "same owner planet replacement uses the new factory");
+        PlanetLifecycleRuntime.EnsureFactory(otherFactory);
         Equal(1, replacementCreated, "replacement planet factory runs once");
+        True(factory.TryGetPlanetSystem<BoundaryPlanetSystem>("shared.planet", out var existing) && ReferenceEquals(original, existing),
+            "creating a new planet preserves the original planet's state");
     }
 
     private static void GalaxyRegistryBoundaries()
@@ -238,14 +245,16 @@ internal static partial class Program
         Equal(2, starCreated, "first owner star factory runs for each star");
         Equal(0, DspCore.Errors.Reports.Count, "valid galaxy registration reports no runtime errors");
 
-        DspCore.ResetForTests();
+        True(galaxy.stars![0].TryGetStarSystem<BoundaryStarSystem>("shared.star", out var original), "old star resolves before switching");
         var replacementGalaxy = new BoundaryGalaxySystem();
         var replacementStar = new BoundaryStarSystem();
         DspCore.GalaxySystems.Register(new GalaxySystemDescriptor("shared.galaxy", "mod.a", _ => replacementGalaxy));
         DspCore.StarSystems.Register(new StarSystemDescriptor("shared.star", "mod.a", _ => replacementStar));
         var nextGalaxy = new GalaxyData { stars = new[] { new StarData { id = 1 } } };
         GalaxyLifecycleRuntime.EnsureGalaxy(nextGalaxy);
+        False(galaxy.stars![0].TryGetStarSystem<BoundaryStarSystem>("shared.star", out _), "old star cannot resolve the same ID in the replacement world");
         GalaxyLifecycleRuntime.Update(nextGalaxy, 1);
+        Equal(0, original!.Updates, "retired star no longer ticks");
         Equal(1, replacementGalaxy.Updates, "same owner galaxy replacement is used");
         Equal(1, replacementStar.Updates, "same owner star replacement is used");
     }
@@ -308,7 +317,13 @@ internal static partial class Program
         var factory = CreateFactory(planetId: 701, entityId: 2, protoId: 1001, modelIndex: 2001);
         EntityLifecycleRuntime.AttachComponents(factory, 2, new PrefabDesc { modelIndex = 2001 }, 0);
         PlanetLifecycleRuntime.EnsureFactory(factory);
-        GalaxyLifecycleRuntime.EnsureGalaxy(new GalaxyData { stars = new[] { new StarData { id = 1 } } });
+        var star = new StarData { id = 1 };
+        var current = new GalaxyData { stars = [star] };
+        GalaxyLifecycleRuntime.EnsureGalaxy(current);
+        True(current.TryGetGalaxySystem<BoundaryGalaxySystem>("mod.a.galaxy", out var galaxySystem), "original galaxy remains addressable after rejected registrations");
+        True(star.TryGetStarSystem<BoundaryStarSystem>("mod.a.star", out var starSystem), "original star remains addressable");
+        PlanetLifecycleRuntime.EnsureFactory(factory);
+        GalaxyLifecycleRuntime.EnsureGalaxy(current);
 
         Equal(1, componentCreations, "foreign failures do not replace component factory");
         Equal(1, planetCreations, "foreign failures do not replace planet factory");
@@ -321,6 +336,17 @@ internal static partial class Program
         Equal(1, DspCore.PlanetSystems.GetAll().Count, "planet registry retains only mod.a");
         Equal(1, DspCore.GalaxySystems.GetAll().Count, "galaxy registry retains only mod.a");
         Equal(1, DspCore.StarSystems.GetAll().Count, "star registry retains only mod.a");
+
+        var peer = DspCore.Bind("mod.b", ModKind.Standard);
+        peer.RegisterStarSystem("mod.b.star", _ => new BoundaryStarSystem());
+        GalaxyLifecycleRuntime.EnsureGalaxy(current);
+        True(star.TryGetStarSystem<BoundaryStarSystem>("mod.b.star", out var independent) && !ReferenceEquals(independent, starSystem),
+            "a rejected owner can recover by choosing a distinct identity");
+        True(star.TryGetStarSystem<BoundaryStarSystem>("mod.a.star", out var retained) && ReferenceEquals(starSystem, retained), "late peer preserves original state");
+        True(current.TryGetGalaxySystem<BoundaryGalaxySystem>("mod.a.galaxy", out var existing) && ReferenceEquals(galaxySystem, existing), "peer registration preserves galaxy state");
+        GalaxyLifecycleRuntime.ClearAllState();
+        False(star.TryGetStarSystem<BoundaryStarSystem>("mod.b.star", out _), "cleanup releases the recovered owner");
+        False(star.TryGetStarSystem<BoundaryStarSystem>("mod.a.star", out _), "cleanup releases the original owner");
     }
 
     private static void ExpectSystemBoundary<TException>(Action action, string message)

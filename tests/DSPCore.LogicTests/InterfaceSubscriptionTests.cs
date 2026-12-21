@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace DSPCore.LogicTests;
 
@@ -11,24 +12,36 @@ internal static partial class Program
             .OptionsPage("Display").Section("Display").BindIntRange("Rows", 1, (1, 5));
         var second = DspCore.Bind("interface.subscription.b", ModKind.Standard)
             .OptionsSection("Display").BindIntRange("Rows", 1, (1, 5));
-        int calls = 0;
-        Action<int> handler = value => calls += value;
+        var log = new List<string>();
+        Action<int> redraw = rows => log.Add($"draw {rows}");
         IDisposable? pending = null;
-        using var cancel = first.OnChanged(_ => pending?.Dispose());
-        pending = first.OnChanged(handler);
-        using var surviving = first.OnChanged(handler);
-        using var other = second.OnChanged(handler);
+        using var cancel = first.OnChanged(rows =>
+        {
+            log.Add($"A {rows}/{first.Value}/{second.Value}");
+            pending!.Dispose();
+        });
+        pending = first.OnChanged(redraw);
+        using var surviving = first.OnChanged(redraw);
+        using var other = second.OnChanged(redraw);
 
         first.Value = 10;
-        Equal(5, calls, "disposed duplicate is skipped even in the current notification");
-        Equal(1, second.Value, "same local section and key stay isolated");
+        first.Value = 6;
+        Equal("A 5/5/1,draw 5", string.Join(",", log), "one committed change, one surviving draw after clamping twice");
+        log.Clear();
         pending.Dispose();
+        second.Value = 4;
         first.Value = 3;
-        Equal(8, calls, "repeated disposal leaves the surviving subscription registered");
+        Equal("draw 4,A 3/3/4,draw 3", string.Join(",", log), "duplicate disposal preserves both independent subscriptions");
+        log.Clear();
         surviving.Dispose();
         first.Value = 2;
-        Equal(8, calls, "unsubscribing the remaining listener stops delivery");
-        second.Value = 4;
-        Equal(12, calls, "another owner can still notify the same handler");
+        cancel.Dispose();
+        first.Value = 1;
+        second.Value = 3;
+        other.Dispose();
+        second.Value = 2;
+        Equal("A 2/2/4,draw 3", string.Join(",", log), "each owner detaches only its own listeners");
+        Equal(1, first.Value, "A still accepts writes after teardown");
+        Equal(2, second.Value, "B still accepts writes after teardown");
     }
 }

@@ -18,12 +18,12 @@ namespace DSPCore.LogicTests
         private static void CombatCallbacks()
         {
             var system = new SkillSystem();
-            int damage = 0, slice = 0;
+            int damage = 7, slice = 2;
             SkillTarget target = default, caster = default;
             bool Invoke() => CombatPatches.DamageObject(ref system, ref damage, ref slice, ref target, ref caster);
             static bool Add(ref SkillSystem system, ref int damage, ref int slice, ref SkillTarget target, ref SkillTarget caster)
             {
-                damage++;
+                damage += slice;
                 return true;
             }
             static bool Cancel(ref SkillSystem system, ref int damage, ref int slice, ref SkillTarget target, ref SkillTarget caster) => false;
@@ -37,10 +37,17 @@ namespace DSPCore.LogicTests
                 Equal(1, installed, "first actual handler installs once");
                 CombatHooks.Register(new("second") { BeforeDamage = Add });
                 False(Invoke(), "veto skips later callbacks");
-                Equal(0, damage, "cancelled before second callback");
-                CombatHooks.Register(new("first") { BeforeDamage = Add });
+                Equal(7, damage, "cancelled before second callback");
+                CombatHooks.Register(new("first") { BeforeDamage = Amplify });
+                static bool Amplify(ref SkillSystem system, ref int damage, ref int slice, ref SkillTarget target, ref SkillTarget caster)
+                {
+                    damage *= 3;
+                    slice++;
+                    return true;
+                }
                 True(Invoke(), "replace by owner");
-                Equal(2, damage, "changes compose");
+                Equal(24, damage, "replacement keeps first position and passes the changed slice to the second mod");
+                Equal(3, slice, "vanilla receives the modified slice");
                 CombatHooks.Register(new(" first "));
                 Equal(1, CombatHooks.Snapshot.Length, "empty group removes only its normalized owner");
                 long start = GC.GetAllocatedBytesForCurrentThread();
@@ -48,7 +55,13 @@ namespace DSPCore.LogicTests
                 Equal(0L, GC.GetAllocatedBytesForCurrentThread() - start, "combat dispatch allocation");
                 Multiplayer.NotifySessionChanged(new(true, false, true, 2, [1, 2]));
                 True(Invoke(), "client runs vanilla");
-                Equal(10002, damage, "client skipped callbacks");
+                Equal(30024, damage, "client skipped callbacks");
+                Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
+                True(Invoke(), "offline dispatch resumes");
+                Equal(30027, damage, "only the surviving mod runs after disconnect");
+                CombatHooks.Remove("second");
+                True(Invoke(), "vanilla resumes after last removal");
+                Equal(30027, damage, "removed handlers cannot affect damage");
             }
             finally
             {

@@ -76,7 +76,16 @@ internal static class FoundationRegistryBoundaryTests
                 throw new InvalidOperationException("parallel icon registration was not visible to lookup.");
             }
         });
-        Equal(10, icons.GetAll().Count, "parallel registrations keep one descriptor per id");
+        var published = icons.GetAll();
+        Equal(10, published.Count, "parallel registrations keep one descriptor per id");
+        for (int slot = 0; slot < 8; slot++)
+        {
+            string key = "parallel." + slot;
+            True(icons.TryGet(key, out var current) && ReferenceEquals(current, published.Single(d => d.Id == key)),
+                "enumeration and lookup agree after concurrent replacements");
+            True(Enumerable.Range(0, 8).Any(batch => current.AssetPath == $"p{batch * 8 + slot}.png"),
+                "concurrent updates cannot publish a path registered for a different icon");
+        }
     }
 
     private static void DiagnosticConcurrentReportStaysManual()
@@ -121,11 +130,16 @@ internal static class FoundationRegistryBoundaryTests
         start.Set();
         Task.WaitAll(reportTask, checkTask);
 
+        var beforeRefresh = diagnostics.GetIssues();
+        diagnostics.RunBuiltInChecks();
         var issues = diagnostics.GetIssues();
+        Equal(beforeRefresh.Count, issues.Count, "repeated scans replace derived issues without accumulating or losing reports");
         for (int i = 0; i < manualReports; i++)
         {
             var code = "manual." + i;
-            Equal(1, issues.Count(issue => issue.Code == code), "manual diagnostic " + i + " is retained exactly once");
+            var retained = issues.Single(issue => issue.Code == code);
+            Equal("mod.manual", retained.OwnerModGuid, "a refresh must preserve report attribution");
+            Equal(DiagnosticSeverity.Info, retained.Severity, "grid conflicts cannot promote an advisory report");
         }
 
         True(issues.Any(issue => issue.Code == "proto.gridIndex.duplicate"), "built-in check still records duplicate GridIndex issues");
@@ -166,6 +180,12 @@ internal static class FoundationRegistryBoundaryTests
         BgmOverrideRuntime.Owner = null;
         True(bank.Play(0), "repeated BGM play on the current override succeeds");
         True(BgmOverrideRuntime.Owner == runtime, "repeated BGM play retries registration for the current override");
+        True(sources[0].IsPlaying, "reacquiring ownership still starts the requested track");
+        bank.RestoreVanilla(0f);
+        False(sources[0].IsPlaying, "restoring the recovered bank stops its source");
+        Equal(1, BgmOverrideRuntime.RestoreCalls, "recovery has one matching restore");
+        bank.Unload();
+        Equal(1, BgmOverrideRuntime.RestoreCalls, "teardown cannot restore twice");
     }
 
     private static void Equal<T>(T expected, T actual, string message)

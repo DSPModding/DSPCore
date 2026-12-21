@@ -88,6 +88,7 @@ internal static partial class Program
         {
             writer.Write(7);
             writer.WriteBlocks(("Alpha", blockWriter => blockWriter.Write(123456)));
+            writer.WriteBlocks(("Beta", blockWriter => blockWriter.Write(91)));
         }
         using (var reader = new BinaryReader(new MemoryStream(offsetProbe.ToArray()), Encoding.UTF8, true))
         {
@@ -96,6 +97,9 @@ internal static partial class Program
             SaveRecoveryStatus status = reader.ReadBlocks(SaveField.Read("Alpha", r => alpha = r.ReadInt32()));
             Equal(SaveRecoveryStatus.Complete, status, "block list after prefix reads completely");
             Equal(123456, alpha, "block payload after prefix is intact");
+            int beta = 0;
+            Equal(SaveRecoveryStatus.Complete, reader.ReadBlocks(SaveField.Read("Beta", r => beta = r.ReadInt32())), "next record starts at the correct offset");
+            Equal(91, beta, "adjacent record intact");
         }
 
         int readAlpha = 0;
@@ -148,82 +152,35 @@ internal static partial class Program
 
     private static void NamedSaveAliasesAndOrder()
     {
-        int value = -1;
-        int applications = 0;
-        byte[] oldOnly = NamedSaveBuild(w => w.WriteBlocks(("LegacyCounter", bw => bw.Write(5))));
-        using (var reader = new BinaryReader(new MemoryStream(oldOnly), Encoding.UTF8, true))
+        // The same declaration is reused across worlds, including old saves missing the field.
+        var applications = new List<int>();
+        var counter = SaveField.Read("Counter", r => applications.Add(r.ReadInt32()), "V1", "V2");
+        void Restore(int[] expected, params (string Tag, int Value)[] fields)
         {
-            SaveRecoveryStatus status = reader.ReadBlocks(
-                SaveField.Read("Counter", r =>
-                {
-                    value = r.ReadInt32();
-                    applications++;
-                }, "LegacyCounter"));
-            Equal(SaveRecoveryStatus.Complete, status, "alias-only save is complete");
-        }
-        Equal(5, value, "alias-only block populates current field");
-        Equal(1, applications, "alias field applies once");
-
-        foreach (bool currentFirst in new[] { true, false })
-        {
-            value = -1;
-            applications = 0;
-            byte[] both = NamedSaveBuild(w =>
+            applications.Clear();
+            byte[] bytes = NamedSaveBuild(w =>
             {
-                if (currentFirst)
+                w.Write(fields.Length);
+                foreach (var (tag, value) in fields)
                 {
-                    w.WriteBlocks(("Counter", bw => bw.Write(7)), ("LegacyCounter", bw => bw.Write(5)));
+                    w.Write(tag);
+                    w.Write(sizeof(int));
+                    w.Write(value);
                 }
-                else
-                {
-                    w.WriteBlocks(("LegacyCounter", bw => bw.Write(5)), ("Counter", bw => bw.Write(7)));
-                }
+                w.Write(0x12345678);
             });
-            using (var reader = new BinaryReader(new MemoryStream(both), Encoding.UTF8, true))
-            {
-                SaveRecoveryStatus status = reader.ReadBlocks(
-                    SaveField.Read("Counter", r =>
-                    {
-                        value = r.ReadInt32();
-                        applications++;
-                    }, "LegacyCounter"));
-                Equal(SaveRecoveryStatus.Complete, status, "current and alias status complete");
-            }
-            Equal(7, value, currentFirst ? "current name wins when written first" : "current name wins when written last");
-            Equal(1, applications, "current and alias apply once");
+            using var reader = new BinaryReader(new MemoryStream(bytes));
+            Equal(SaveRecoveryStatus.Complete, reader.ReadBlocks(counter), "compatible counter version");
+            SequenceEqual(expected, applications, "highest priority field applies once per world");
+            Equal(0x12345678, reader.ReadInt32(), "unselected duplicates cannot shift the next record");
         }
-
-        value = -1;
-        applications = 0;
-        byte[] aliasOrder = NamedSaveBuild(w => w.WriteBlocks(("V2", bw => bw.Write(2)), ("V1", bw => bw.Write(1))));
-        using (var reader = new BinaryReader(new MemoryStream(aliasOrder), Encoding.UTF8, true))
-        {
-            SaveRecoveryStatus status = reader.ReadBlocks(
-                SaveField.Read("Value", r =>
-                {
-                    value = r.ReadInt32();
-                    applications++;
-                }, "V1", "V2"));
-            Equal(SaveRecoveryStatus.Complete, status, "alias priority status complete");
-        }
-        Equal(1, value, "earlier declared alias wins regardless of file order");
-        Equal(1, applications, "alias priority applies once");
-
-        value = -1;
-        applications = 0;
-        byte[] duplicates = NamedSaveBuild(w => w.WriteBlocks(("Value", bw => bw.Write(3)), ("Value", bw => bw.Write(4))));
-        using (var reader = new BinaryReader(new MemoryStream(duplicates), Encoding.UTF8, true))
-        {
-            SaveRecoveryStatus status = reader.ReadBlocks(
-                SaveField.Read("Value", r =>
-                {
-                    value = r.ReadInt32();
-                    applications++;
-                }));
-            Equal(SaveRecoveryStatus.Complete, status, "duplicate tag status complete");
-        }
-        Equal(3, value, "duplicate tag keeps first block");
-        Equal(1, applications, "duplicate tag applies once");
+        Restore([5], ("V1", 5));
+        Restore([7], ("Counter", 7), ("V1", 5));
+        Restore([7], ("V1", 5), ("Counter", 7));
+        Restore([1], ("V2", 2), ("V1", 1));
+        Restore([3], ("V1", 1), ("Counter", 3), ("Counter", 4), ("V2", 2));
+        Restore([], ("Other", 17));
+        Restore([8], ("V2", 8));
 
         var order = new List<string>();
         byte[] reversed = NamedSaveBuild(w => w.WriteBlocks(
@@ -284,6 +241,17 @@ internal static partial class Program
         Equal(1, errors.Count, "corrupt block reported once");
         Equal("Broken", errors[0].Tag, "corrupt block tag reported");
         True(errors[0].Error is EndOfStreamException, "truncated payload reported as end of stream");
+        var renamed = NamedSaveBuild(w => w.WriteBlocks(
+            ("Legacy", r => r.Write(17)), ("Counter", r => r.Write((byte)1)), ("Next", r => r.Write(99))));
+        using (var reader = new BinaryReader(new MemoryStream(renamed)))
+        {
+            int counter = 41, next = 0, calls = 0;
+            var status = reader.ReadBlocks(
+                SaveField.Read("Counter", r => { calls++; counter = r.ReadInt32(); }, "Legacy"),
+                SaveField.Read("Next", r => next = r.ReadInt32()));
+            Equal((SaveRecoveryStatus.Partial, 1, 41, 99), (status, calls, counter, next),
+                "corrupt current field cannot resurrect an obsolete alias or consume its neighbor");
+        }
 
         a = -1;
         c = -1;
@@ -517,6 +485,7 @@ internal static partial class Program
             writer.Write((byte)0);
             writer.Write((byte)0);
             writer.Write((byte)0);
+            writer.Write(701);
             mixed = stream.ToArray();
         }
 
@@ -524,12 +493,14 @@ internal static partial class Program
         {
             List<int> values = reader.ReadList<int>(r => r.ReadInt32());
             SequenceEqual(new[] { 1, 3 }, values, "list isolates element failure, skips unknown tags and preserves element boundaries");
+            Equal(701, reader.ReadInt32(), "short read of the last element skips trailing bytes only inside its boundary");
         }
 
         var seen = new List<int>();
         using (var reader = new BinaryReader(new MemoryStream(mixed), Encoding.UTF8, true))
         {
             reader.ReadList(r => seen.Add(r.ReadInt32()));
+            Equal(701, reader.ReadInt32(), "action reader also leaves the next record untouched");
         }
         SequenceEqual(new[] { 1, 3 }, seen, "action ReadList isolates element failures");
 

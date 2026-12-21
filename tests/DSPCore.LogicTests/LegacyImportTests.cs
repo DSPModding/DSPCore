@@ -37,7 +37,7 @@ internal static partial class Program
 
     private static void LoadSlot(string slot)
     {
-        SaveRuntime.OnPreLoad(slot);
+        True(SaveRuntime.OnPreLoad(slot), $"{slot} must enter vanilla loading");
         SaveRuntime.OnPostLoad();
     }
 
@@ -51,7 +51,7 @@ internal static partial class Program
         {
             BeforeGameImport = _ => inspections++
         });
-        SaveRuntime.OnSave("slot");
+        True(SaveRuntime.OnSave("slot"), "native baseline written");
         var neighbor = new CounterHandler();
         DspCore.Saves.Register("b", neighbor, legacyDspModSaveImport: new(neighbor.Import));
         handler.Value = 0;
@@ -61,9 +61,10 @@ internal static partial class Program
         handler.FailImport = true;
         LoadSlot("slot");
         Equal(0, handler.Value, "native import failure resets state");
+        Equal((2, 2, 2), (handler.Imports, neighbor.Imports, neighbor.Value), "no second chance for failed native data, neighbor still imports");
         handler.FailImport = false;
         handler.FailExport = true;
-        SaveRuntime.OnSave("slot");
+        False(SaveRuntime.OnSave("slot"), "broken native export reports failure to game");
         handler.Value = 9;
         LoadSlot("slot");
         Equal(71, handler.Value, "failed native save preserves previous block");
@@ -98,7 +99,7 @@ internal static partial class Program
         DspCore.Saves.Register("small", limited, legacyDspModSaveImport: new(limited.Import) { MaxBlockBytes = 3 });
         var early = new CounterHandler();
         DspCore.Saves.Register("other", early, CoreLoadOrder.Preload, new(early.Import));
-        SaveRuntime.OnPreLoad("old");
+        True(SaveRuntime.OnPreLoad("old"), "inspection permits vanilla import");
         Equal(123, inspected, "renamed legacy block inspected before vanilla load");
         Equal(789, early.Value, "preload imports its own block");
         Equal(0, handler.Imports, "postload still pending");
@@ -111,11 +112,15 @@ internal static partial class Program
         Equal(123, handler.Value, "exact limit accepted");
         Equal(0, limited.Value, "oversized block resets state");
         Equal(0, limited.Imports, "oversized block never reaches callback");
-        SaveRuntime.OnPreLoad("old");
+        True(SaveRuntime.OnPreLoad("old"), "inspection permits vanilla import");
         SaveRuntime.CloseLoadStream();
         LoadSlot("absent");
         Equal(1, handler.Imports, "aborted import cannot leak to next slot");
         Equal(0, handler.Value, "missing file resets state");
+        Equal((2, 0), (early.Imports, early.Value), "missing slot also clears already imported preload data");
+        WriteLegacy("old", ("旧名称", 321), ("other", 987));
+        LoadSlot("old");
+        Equal((321, 321, 987, 2, 3), (inspected, handler.Value, early.Value, handler.Imports, early.Imports), "retry reads replacement file from both phases");
     }
 
     private static void LegacyMalformedFiles()
@@ -151,5 +156,9 @@ internal static partial class Program
         File.WriteAllBytes(path, mixed);
         LoadSlot("bad");
         Equal(2, handler.Value, "invalid neighbor range stays isolated");
+        var truncated = File.ReadAllBytes(WriteLegacy("bad", ("a", 81), ("b", 82)));
+        File.WriteAllBytes(path, truncated[..^1]);
+        LoadSlot("bad");
+        Equal((81, 2, 2), (handler.Value, inspections, handler.Imports), "later truncated range cannot discard a valid earlier block");
     }
 }

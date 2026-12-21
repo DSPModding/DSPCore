@@ -46,11 +46,17 @@ internal static partial class Program
             True(star.TryGetStarSystem<LookupStarSystem>("star", out var s) && ReferenceEquals(s.Star, star), "star context");
             False(star.TryGetStarSystem<OtherStarSystem>("star", out _), "type mismatch");
             False(galaxy.TryGetGalaxySystem<LookupGalaxySystem>(null!, out _), "missing ID");
+            GalaxyLifecycleRuntime.EnsureGalaxy(galaxy);
+            True(star.TryGetStarSystem<LookupStarSystem>("star", out var retained) && ReferenceEquals(s, retained), "repeat ensure keeps live history");
             var nextStar = new StarData { id = star.id };
-            GalaxyLifecycleRuntime.EnsureGalaxy(new GalaxyData { stars = [nextStar] });
+            var nextGalaxy = new GalaxyData { stars = [nextStar] };
+            False(nextStar.TryGetStarSystem<LookupStarSystem>("star", out _), "unattached object cannot borrow the current star by id");
+            GalaxyLifecycleRuntime.EnsureGalaxy(nextGalaxy);
             False(star.TryGetStarSystem<LookupStarSystem>("star", out _), "stale star with reused ID");
             False(galaxy.TryGetGalaxySystem<LookupGalaxySystem>("galaxy", out _), "previous galaxy");
-            True(nextStar.TryGetStarSystem<LookupStarSystem>("star", out _), "current star still resolves");
+            True(nextStar.TryGetStarSystem<LookupStarSystem>("star", out var replacement) && !ReferenceEquals(s, replacement)
+                && ReferenceEquals(nextStar, replacement.Star), "reused id binds to the new star and a fresh system");
+            True(nextGalaxy.TryGetGalaxySystem<LookupGalaxySystem>("galaxy", out var next) && !ReferenceEquals(g, next), "galaxy owner changes with the star");
             GalaxyLifecycleRuntime.ClearAllState();
             False(nextStar.TryGetStarSystem<LookupStarSystem>("star", out _), "teardown clears lookup");
         }

@@ -100,14 +100,24 @@ internal static partial class Program
             True(DspCore.Bind("mod.delta", ModKind.Standard).SetPropertyDisplay(9502, 82, name: () => "Delta Label"), "same owner fills the missing name");
             Equal("Delta Label", ContentPresentationRuntime.ResolveItemPropertyName(deferred, 1, ""), "same owner partial update keeps value");
             Equal("Second", ContentPresentationRuntime.ResolveItemPropertyValue(deferred, 1, ""), "same owner partial update preserves object value");
+            deferred.DescFields = [82, 1, 81];
+            Equal("Delta Label", ContentPresentationRuntime.ResolveItemPropertyName(deferred, 0, "old"), "row follows property when layout changes");
+            Equal("Second", ContentPresentationRuntime.ResolveItemPropertyValue(deferred, 0, "old"), "value moves with its label");
+            Equal("old", ContentPresentationRuntime.ResolveItemPropertyValue(deferred, 1, "old"), "vanilla replacement row cannot inherit the moved value");
+            Equal("Delta", ContentPresentationRuntime.ResolveItemPropertyName(deferred, 2, "old"), "other field survives reorder");
+            Equal("old", ContentPresentationRuntime.ResolveItemPropertyValue(deferred, 2, "old"), "name-only field retains vanilla value");
 
             Equal("old", ContentPresentationRuntime.ResolveItemPropertyValue(item, 0, "old"), "vanilla property field unchanged");
             Equal("old", ContentPresentationRuntime.ResolveItemPropertyName(item, 99, "old"), "out-of-range field index falls back");
 
             var throwing = new ItemProto { ID = 9503, DescFields = [83] };
-            DspCore.Bind("mod.epsilon", ModKind.Standard).SetPropertyDisplay(throwing, 83, () => throw new InvalidOperationException("boom"), () => "Fallback Value");
+            int attempts = 0;
+            DspCore.Bind("mod.epsilon", ModKind.Standard).SetPropertyDisplay(throwing, 83,
+                () => ++attempts == 1 ? throw new InvalidOperationException("boom") : "Recovered", () => "Fallback Value");
             Equal("vanilla", ContentPresentationRuntime.ResolveItemPropertyName(throwing, 0, "vanilla"), "throwing name falls back to vanilla");
             Equal("Fallback Value", ContentPresentationRuntime.ResolveItemPropertyValue(throwing, 0, "vanilla"), "value provider still runs after name failure");
+            Equal("Recovered", ContentPresentationRuntime.ResolveItemPropertyName(throwing, 0, "vanilla"), "reopening tooltip retries failed provider");
+            Equal(2, attempts, "value lookup never reenters name callback");
 
             int lateInstalls = 0;
             ContentPresentationRuntime.OnFirstRegistration(() => lateInstalls++);

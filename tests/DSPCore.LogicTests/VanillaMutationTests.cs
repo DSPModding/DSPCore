@@ -126,6 +126,7 @@ internal static partial class Program
         DspCore.ProtoRegistration.DataUpdates("mod.c", data => data.GetItem(1001)!.StackSize = 7);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         var threeWay = Diagnostics.GetVanillaMutationConflicts();
+        False(ConflictAlertRuntime.CheckEntry(), "confirmed competing writes block game entry");
         Equal(3, threeWay.Count, "each later writer conflicts with every incompatible prior writer");
         True(threeWay.Any(conflict => conflict.FirstModGuid == "mod.a" && conflict.SecondModGuid == "mod.b"), "a conflicts with b");
         True(threeWay.Any(conflict => conflict.FirstModGuid == "mod.a" && conflict.SecondModGuid == "mod.c"), "a conflicts with c");
@@ -164,6 +165,22 @@ internal static partial class Program
         Equal(2, mixedKinds.Count, "item and recipe mutations are tracked separately");
         True(mixedKinds.Any(conflict => conflict.ProtoKind == ProtoKind.Item && conflict.FieldName == "GridIndex"), "item grid conflict");
         True(mixedKinds.Any(conflict => conflict.ProtoKind == ProtoKind.Recipe && conflict.FieldName == "GridIndex"), "recipe grid conflict");
+
+        ResetVanillaMutationScenario();
+        True(ConflictAlertRuntime.CheckEntry(), "previous conflicts cannot block a clean profile");
+        var supplier = DspCore.Bind("mod.supplier", ModKind.Standard);
+        var balance = DspCore.Bind("mod.balance", ModKind.Standard);
+        supplier.DataUpdates(data => data.GetRecipe(2001)!.ItemCounts[0] = 2);
+        balance.DataFinalFixes(data => data.GetRecipe(2001)!.ItemCounts[0] = 3);
+        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
+        True(ConflictAlertRuntime.CheckEntry(), "one in-place writer is allowed");
+        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataFinalFixes);
+        var inPlace = Diagnostics.GetVanillaMutationConflicts().Single();
+        Equal("ItemCounts", inPlace.FieldName, "array identity alone cannot hide a changed ingredient count");
+        Equal("mod.supplier", inPlace.FirstModGuid, "first array writer retained across phases");
+        Equal("mod.balance", inPlace.SecondModGuid, "final fixes writer identified");
+        Equal(CoreDataPhase.DataFinalFixes, inPlace.SecondPhase, "conflict records actual phase");
+        False(ConflictAlertRuntime.CheckEntry(), "in-place conflict blocks entry");
 
         ResetVanillaMutationScenario();
         DspCore.Diagnostics.DeclareDomainCompatibleWith("MOD.B", ExclusiveDomains.TechTreeOverhaul, "mod.a");

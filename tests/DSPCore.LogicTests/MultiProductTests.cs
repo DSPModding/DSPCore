@@ -101,14 +101,26 @@ internal static partial class Program
         Equal(160f, MultiProductLayout.RecipeArrowX(4), "arrow follows four results");
         Equal(400f, MultiProductLayout.RecipeIconX(4, 9), "last input icon x for four results and six inputs");
 
-        True(MultiProductLayout.TryRecipeEntryCell(3, 6, 0, out var isResult, out var slotIndex), "cell 0 exists");
-        True(isResult && slotIndex == 0, "cell 0 is the first result");
-        True(MultiProductLayout.TryRecipeEntryCell(3, 6, 2, out isResult, out slotIndex), "cell 2 exists");
-        True(isResult && slotIndex == 2, "cell 2 is the third result");
-        True(MultiProductLayout.TryRecipeEntryCell(3, 6, 3, out isResult, out slotIndex), "cell 3 exists");
-        True(!isResult && slotIndex == 0, "cell 3 is the first input");
-        True(MultiProductLayout.TryRecipeEntryCell(3, 6, 8, out isResult, out slotIndex), "cell 8 exists");
-        True(!isResult && slotIndex == 5, "cell 8 is the sixth input");
+        // The compact icon array omits the arrow. Verify the item shown at every clickable position.
+        int[] results = [4101, 4301, 4201];
+        int[] inputs = [1001, 1003, 1005, 1002, 1006, 1004];
+        int[] display = [4101, 4301, 4201, 0, 1001, 1003, 1005, 1002, 1006, 1004];
+        for (int cell = 0; cell < MultiProductLayout.RecipeIconCount(inputs.Length, results.Length); cell++)
+        {
+            True(MultiProductLayout.TryRecipeEntryCell(3, 6, cell, out var isResult, out var slot), "recipe cell maps to an item");
+            int item = (isResult ? results : inputs)[slot];
+            int column = Array.IndexOf(display, item);
+            Equal(40f * column, MultiProductLayout.RecipeIconX(3, cell), "shown icon agrees with the selected product or ingredient");
+            Equal(display[cell < 3 ? cell : cell + 1], item, "array order survives the arrow gap");
+        }
+        False(MultiProductLayout.TryRecipeEntryCell(1, 2, 3, out _, out _), "shrinking the row invalidates a previously clickable icon");
+        False(MultiProductLayout.CanTakeProduct(2, 2, 3, 7), "stale output stock cannot authorize pickup after a recipe change");
+        for (int slot = 0; slot < 6; slot++)
+        {
+            float x = MultiProductLayout.ReplicatorSlotX(6, slot);
+            Equal(-x, MultiProductLayout.ReplicatorSlotX(6, 5 - slot), "even output rows center between the middle pair");
+            Equal(x - 24, MultiProductLayout.ReplicatorCountX(6, slot), "each count follows its own output");
+        }
         False(MultiProductLayout.TryRecipeEntryCell(3, 6, 9, out _, out _), "cell 9 is outside the recipe row");
         False(MultiProductLayout.TryRecipeEntryCell(3, 6, -1, out _, out _), "negative cell is outside the recipe row");
     }

@@ -62,6 +62,9 @@ internal static partial class Program
             False(all[0].Evaluate(100, extra with { History = locked }).IsAvailable, "locked recipe");
             locked.recipeUnlocked.Add(1);
             True(all[0].Evaluate(100, extra with { History = locked }).IsAvailable, "unlocked recipe");
+            locked.recipeUnlocked.Clear();
+            False(all[0].Evaluate(100, extra with { History = locked }).IsAvailable, "same process respects a subsequent locked history");
+            True(all[0].Evaluate(100, extra).IsAvailable, "a caller without history still gets an offline estimate");
             var fast = extra with { ProliferatorMode = ProliferatorMode.Accelerate, FactorySpeedMultiplier = 2 };
             Equal(90.0, all[0].Evaluate(100, fast).Outputs.Single().PerMinute, "speed multipliers");
             var saturatedNormal = all[0].Evaluate(100, new ProductionEvalContext(4, ProliferatorMode.Accelerate) { FactorySpeedMultiplier = 200000 });
@@ -139,6 +142,8 @@ internal static partial class Program
         var mixed = Production.GetProcesses().Single();
         Equal("d.unrestricted", mixed.Category, "last declaration names the process");
         SequenceEqual(new[] { 101 }, mixed.MachineItemIds, "restricted machine survives an unrestricted declaration");
+        True(mixed.Evaluate(101, default).IsAvailable, "listed machine has a usable estimate");
+        False(mixed.Evaluate(102, default).IsAvailable, "direct evaluation cannot bypass the machine list");
         var mixedFactory = CreateFactory(planetId: 43, entityId: 6, protoId: 101, modelIndex: 0);
         True(RecipeTypeRuntime.CanAssemblerUseRecipe(6, 11, mixedFactory), "runtime restriction admits the listed machine");
         var unlistedFactory = CreateFactory(planetId: 43, entityId: 6, protoId: 102, modelIndex: 0);
@@ -167,6 +172,8 @@ internal static partial class Program
         True(Math.Abs(rate.Outputs.Single().PerMinute - 45.0045) < 1e-10, "live extra product clock");
         Equal(1751 * 60.0, rate.WorkEnergyWatts, "live power");
         True(Math.Abs(process.Evaluate(12, fast).Outputs.Single().PerMinute - 46.503) < 1e-10, "integer speed override");
+        True(Math.Abs(rate.Inputs.Single().PerMinute - 60.006) < 1e-10, "extra yield consumes only the base ingredients");
+        True(Math.Abs(process.Evaluate(12, fast).Inputs.Single().PerMinute - 93.006) < 1e-10, "acceleration consumes two ingredients for every finished item");
         Cargo.powerTableRatio[4] = 1.25;
         Equal(1.25, extra.ApplyStandardProliferator().PowerMultiplier, "public helper uses ratio table");
         Equal(1751 * 60.0, process.Evaluate(12, extra).WorkEnergyWatts, "assembler reads the integer power table");
@@ -197,6 +204,7 @@ internal static partial class Program
         {
             var rate = process.Evaluate(2314, new ProductionEvalContext(4, mode) { BeltItemsPerMinute = 7200 });
             Equal(7200.0 * (double).01f * 2, rate.Outputs.Single().PerMinute, "points raise conversion probability");
+            Equal(rate.Outputs.Single().PerMinute, rate.Inputs.Single().PerMinute, "unsuccessful items recirculate on the stacked belt");
             Equal(13763 * 60.0, rate.WorkEnergyWatts, "stack and spray power per tick");
             Equal(600.0, rate.IdleEnergyWatts, "idle power");
         }
@@ -251,6 +259,9 @@ internal static partial class Program
         Equal(40.0, process.EvaluateSafe(1, custom).Outputs.Single().PerMinute, "override and clamp");
         Equal(0, calls, "override bypasses reader");
         Equal(6.0, process.EvaluateSafe(1, saved).Outputs.Single().PerMinute, "history and default");
+        var modeOnly = saved with { Parameters = new Dictionary<string, int> { ["mode"] = 5 } };
+        Equal(15.0, process.EvaluateSafe(1, modeOnly).Outputs.Single().PerMinute, "one overridden field leaves the other history-backed");
+        Equal(2, calls, "exactly one history lookup per evaluation missing a count");
         Equal(4.0, process.EvaluateSafe(1, default).Outputs.Single().PerMinute, "offline defaults");
         Equal(2, mode.Resolve(new ProductionEvalContext { Parameters = new Dictionary<string, int> { ["mode"] = 3 } }), "unknown enum");
         Equal(2, mode.Options![0].Value, "option snapshot");
@@ -319,6 +330,16 @@ internal static partial class Program
         using (var valid = owner.RegisterProductionProcess(second))
             Equal(second, Production.GetProcesses(false).Single(), "a mismatched provider leaves other sources available");
 
+        var peer = new TestProductionProcess(other, "second", []);
+        using (var peerHandle = other.RegisterProductionProvider(new TestProvider(() => [peer]), "same"))
+        {
+            using (owner.RegisterProductionProvider(new TestProvider(() => [second]), "same"))
+            {
+                var both = Production.GetProcesses(false);
+                True(both.Count == 2 && both.Contains(peer) && both.Contains(second), "both owners contribute matching local provider and process IDs");
+            }
+            Equal(peer, Production.GetProcesses(false).Single(), "unloading one provider keeps the other owner's process");
+        }
         var padded = DspCore.Bind(" mod ", ModKind.Standard);
         var mod = DspCore.Bind("mod", ModKind.Standard);
         first = new TestProductionProcess(padded, "first", []);

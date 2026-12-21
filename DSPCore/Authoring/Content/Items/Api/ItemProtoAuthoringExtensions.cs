@@ -29,7 +29,7 @@ public static class ItemProtoAuthoringExtensions
     /// Sets the item's icon tag.
     /// </summary>
     /// <param name="item">物品原型。Item proto.</param>
-    /// <param name="iconTag">图标标签。Icon tag.</param>
+    /// <param name="iconTag">1 至 6 位英文字母或数字。One to six ASCII letters or digits.</param>
     /// <returns>同一个物品原型，便于继续链式调用。The same item proto for chaining.</returns>
     public static ItemProto SetIconTag(this ItemProto item, string iconTag)
     {
@@ -38,7 +38,7 @@ public static class ItemProtoAuthoringExtensions
             throw new ArgumentNullException(nameof(item));
         }
 
-        item.IconTag = iconTag;
+        item.IconTag = TextIconTag.Require(iconTag);
         return item;
     }
 

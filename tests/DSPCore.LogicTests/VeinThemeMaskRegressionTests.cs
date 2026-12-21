@@ -196,16 +196,24 @@ internal static partial class Program
         Equal(128, newGas.productionMask, "theme-modified gas item gets gas bit after theme projection");
         Equal(0x40000, hidden.productionMask, "third-party production bits survive mask rebuild");
         Equal(0x80000, hidden.consumptionMask, "third-party consumption bits survive mask rebuild");
-        recipe.Type = ERecipeType.Fractionate;
+        foreach (var (type, bit) in new[] { (ERecipeType.Fractionate, 8), (ERecipeType.Research, 2), ((ERecipeType)GameEnums.CustomRecipeTypeValue, 2) })
+        {
+            recipe.Type = type;
+            ProtoRegistrationRuntime.RebuildDerivedCaches();
+            Equal(bit, newResult.productionMask, "type change replaces output source, projected type retains research");
+            Equal(bit, newMatrix.consumptionMask, "input demand follows the same recipe change");
+            Equal(type, recipe.Type, "mask rebuild restores the displayed type");
+        }
+
+        // A gas giant and a recipe can supply the same item. Removing one source keeps the other.
+        recipe.Results = [newGas.ID];
         ProtoRegistrationRuntime.RebuildDerivedCaches();
-        Equal(8, newResult.productionMask, "fractionation replaces ordinary production");
-        recipe.Type = ERecipeType.Research;
+        Equal(130, newGas.productionMask, "gas harvesting and research production coexist");
+        Equal(0, newResult.productionMask, "former research output loses its last source");
+        LDB.recipes.dataArray = [];
         ProtoRegistrationRuntime.RebuildDerivedCaches();
-        Equal(2, newResult.productionMask, "research replaces fractionation production");
-        Equal(2, newMatrix.consumptionMask, "research replaces fractionation consumption");
-        recipe.Type = (ERecipeType)GameEnums.CustomRecipeTypeValue;
-        ProtoRegistrationRuntime.RebuildDerivedCaches();
-        Equal(2, newResult.productionMask, "projected recipe keeps base production bit");
-        Equal(GameEnums.CustomRecipeTypeValue, (int)recipe.Type, "custom projection survives mask rebuild");
+        Equal(128, newGas.productionMask, "removing recipe preserves gas harvesting");
+        Equal(0, newMatrix.consumptionMask, "removed recipe no longer consumes ingredients");
+        Equal(4, addedMine.productionMask, "independent custom mine survives cleanup");
     }
 }

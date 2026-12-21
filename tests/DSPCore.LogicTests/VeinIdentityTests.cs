@@ -14,19 +14,39 @@ internal static partial class Program
         VeinRuntime.Apply();
         Directory.CreateDirectory(BepInEx.Paths.ConfigPath);
         string path = Path.Combine(BepInEx.Paths.ConfigPath, "vein.dsv");
-        using (var writer = new BinaryWriter(File.Create(path))) ProtoIdSaveRuntime.WriteFooter(writer);
-        DspCore.ResetForTests();
-        Equal(b, Ore("b", 1102), "reverse order must not give B the saved A slot");
-        Equal(a, Ore("a", 1101), "reverse order preserves A");
-        Ore("extra", 1103);
-        VeinRuntime.Apply();
-        Equal(1101, LDB.veins.Select(a)!.MiningItem, "saved A still mines A's product");
-        Equal(1102, LDB.veins.Select(b)!.MiningItem, "saved B still mines B's product");
-        var saved = ProtoIdSaveRuntime.ReadFooter(path)!;
+        ProtoIdSnapshot saved;
+        try
+        {
+            using (var writer = new BinaryWriter(File.Create(path))) ProtoIdSaveRuntime.WriteFooter(writer);
+            DspCore.ResetForTests();
+            Equal(b, Ore("b", 1102), "reverse order must not give B the saved A slot");
+            Equal(a, Ore("a", 1101), "reverse order preserves A");
+            Ore("extra", 1103);
+            VeinRuntime.Apply();
+            Equal(1101, LDB.veins.Select(a)!.MiningItem, "saved A still mines A's product");
+            Equal(1102, LDB.veins.Select(b)!.MiningItem, "saved B still mines B's product");
+            saved = ProtoIdSaveRuntime.ReadFooter(path)!;
+        }
+        finally { File.Delete(path); }
         Equal(2, saved.Entries.Count, "both projected veins participate in the save snapshot");
-        ProtoIdSaveRuntime.Validate(saved);
-        ProtoIdSaveRuntime.Pending = null;
-        ProtoIdLoadContext.Clear();
+        void ValidateCompatibleProfile()
+        {
+            try
+            {
+                ProtoIdSaveRuntime.Validate(saved);
+                var pending = ProtoIdSaveRuntime.Pending!;
+                True(pending.TryMap(ProtoKind.Vein, a, out int first) && first == a, "load keeps A in its saved slot");
+                True(pending.TryMap(ProtoKind.Vein, b, out int second) && second == b, "load keeps B in its saved slot");
+            }
+            finally
+            {
+                ProtoIdSaveRuntime.Pending = null;
+                ProtoIdLoadContext.Clear();
+            }
+        }
+        ValidateCompatibleProfile();
+        Equal("a", saved.Entries.Single(e => e.RuntimeId == a).OwnerModGuid, "save retains A despite equal local keys");
+        Equal("b", saved.Entries.Single(e => e.RuntimeId == b).OwnerModGuid, "save retains B");
         var swapped = new ProtoIdSnapshot(saved.Entries.Select(e => e with { RuntimeId = e.RuntimeId == a ? b : a }));
         try
         {
@@ -39,6 +59,8 @@ internal static partial class Program
             Contains(ex.Message, "b:ore", "second affected identity");
         }
         True(ProtoIdSaveRuntime.Pending == null, "no pending load after unsafe swap");
+        True(ProtoIdLoadContext.Current == null, "unsafe swap cannot install import state");
+        ValidateCompatibleProfile();
 
         var theme = new ThemeProto { ID = 1, RareVeins = [a, b, a], RareSettings = [1, 2, 3, 4, 5, 6, 7, 8, 9] };
         LDB.themes.dataArray = [theme];

@@ -69,6 +69,8 @@ internal static partial class Program
         Equal(74, high.Value, "new match consumes its pending state");
         Equal(0, uncertain.Removed, "predicate failure preserves an existing instance");
 
+        high.Value = 81;
+        uncertain.Value = 29;
         // Unknown data must survive an actual export, even while the upgraded entity has live components.
         using var saved = new MemoryStream();
         using (var writer = new BinaryWriter(saved, Encoding.UTF8, true)) handler.Export(writer);
@@ -87,6 +89,9 @@ internal static partial class Program
                 ids.Add(id, reader.ReadInt32());
             }
             Equal(4, ids.Count, "three active components plus absent mod");
+            Equal(81, ids["higher"], "live progress replaces the imported value");
+            Equal(17, ids["shared"], "retained component persists its progress");
+            Equal(29, ids["uncertain"], "failed matcher cannot silently discard a live component");
             Equal(95, ids["absent"], "absent mod payload preserved");
             False(ids.ContainsKey("lower"), "retired component no longer saved");
         }
@@ -98,6 +103,7 @@ internal static partial class Program
         Equal("remove higher,shared 102/502>101/501,add lower 0", string.Join(",", events), "downgrade reconciles the opposite difference");
         True(factory.TryGetComponent<CounterComponent>(2, out var restored) && restored.Value == 95, "previously absent mod restores on downgrade");
 
+        restored!.Value = 103;
         shared.DuringUpgrade = () =>
         {
             shared.DuringUpgrade = null;
@@ -108,6 +114,8 @@ internal static partial class Program
         Equal("remove lower,shared 101/501>102/502,shared 102/502>101/501,add lower 0", string.Join(",", events),
             "nested downgrade supersedes outer additions");
 
+        True(factory.TryGetComponent<CounterComponent>(2, out var fresh) && fresh.Value == 0,
+            "nested downgrade creates a new component without replaying the consumed import");
         EntityLifecycleRuntimePatches.BeforeUpgrade(factory, 2, higher, out var stale);
         EntityLifecycleRuntime.RemoveComponents(factory, 2);
         factory.entityPool[2].protoId = higher.ID;

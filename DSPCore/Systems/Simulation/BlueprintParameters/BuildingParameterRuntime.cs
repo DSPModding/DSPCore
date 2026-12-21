@@ -104,6 +104,7 @@ internal static class BuildingParameterRuntime
 
     public static void Paste(BuildingParameters parameters, int objectId, PlanetFactory factory)
     {
+        if (objectId <= 0) return;
         foreach (var block in ReadBlocks(parameters.parameters))
         {
             if (!DspCore.Blueprints.TryGet(block.BlockId, out var descriptor))

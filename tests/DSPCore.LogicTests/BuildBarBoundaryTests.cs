@@ -20,17 +20,31 @@ internal static class BuildBarBoundaryTests
     {
         var registry = new BuildBarRegistry();
         var row1Defense = new BuildBarSlot(9, 1, 1);
-        Equal(BuildBarBindStatus.Applied, registry.BindQuickBarWithResult(row1Defense, 1001).Status, "row-1 defense bar binding accepted");
         var row1Max = new BuildBarSlot(15, 1, 12);
-        Equal(BuildBarBindStatus.Applied, registry.BindQuickBarWithResult(row1Max, 1002).Status, "row-1 maximum category and index accepted");
         var extendedDefense = new BuildBarSlot(9, 2, 12);
-        Equal(BuildBarBindStatus.Applied, registry.BindQuickBarWithResult(extendedDefense, 1003).Status, "extended defense bar binding accepted");
         var extendedMax = new BuildBarSlot(9, 64, 12);
-        Equal(BuildBarBindStatus.Applied, registry.BindQuickBarWithResult(extendedMax, 1004).Status, "maximum extended row accepted");
-        Equal(64, registry.GetMaxRow(), "maximum extended row is projected");
+        var defaults = new[] { (extendedMax, 1004), (row1Defense, 1001), (extendedDefense, 1003), (row1Max, 1002) };
+        foreach (var (slot, item) in defaults)
+        {
+            Equal(BuildBarBindStatus.Applied, registry.BindQuickBarWithResult(slot, item).Status, "supported slot " + slot);
+            Equal(64, registry.GetMaxRow(), "adding a lower row cannot shrink the menu");
+        }
+        var original = registry.GetEffectiveBindings();
         True(registry.SetPlayerOverride(extendedMax, 0), "player clear accepted at maximum extended row");
         True(registry.SetPlayerOverride(new BuildBarSlot(15, 1, 12), 1005), "player override accepted at row-1 maximum");
         True(registry.SetPlayerOverride(new BuildBarSlot(9, 1, 1), 0), "player clear accepted on row-1 defense bar");
+        var customized = registry.GetEffectiveBindings();
+        Equal(2, customized.Count, "two clears hide only their own slots");
+        Equal(1005, customized[row1Max], "player replacement visible");
+        Equal(1003, customized[extendedDefense], "defense row remains reachable");
+        Equal(2, registry.GetMaxRow(), "hidden last row no longer expands menu");
+        Equal(1004, original[extendedMax], "player edits preserve published snapshot");
+        True(registry.ClearPlayerOverride(extendedMax), "restore highest slot");
+        Equal(64, registry.GetMaxRow(), "restoring highest slot expands menu again");
+        False(registry.GetEffectiveBindings().ContainsKey(row1Defense), "other clear survives");
+        registry.ClearPlayerOverrides();
+        var restored = registry.GetEffectiveBindings();
+        foreach (var (slot, item) in defaults) Equal(item, restored[slot], "reset restores author defaults");
     }
 
     private static void RejectsOutOfRangeWithoutSideEffects()
@@ -143,6 +157,9 @@ internal static class BuildBarBoundaryTests
         registry.RetryFailedDeferredBindings();
         Equal(3, firstCalls, "explicit retry re-enables first resolver once");
         Equal(3, middleCalls, "explicit retry re-enables middle resolver once");
+        registry.RetryFailedDeferredBindings();
+        Equal((3, 3, 2), (firstCalls, middleCalls, lastCalls), "repeat retry skips recovered and never-failed entries");
+        False(cached.ContainsKey(first), "recovery preserves previous menu snapshot");
         var recovered = registry.GetEffectiveBindings();
         Equal(1001, recovered[first], "failed first binding recovers");
         Equal(1002, recovered[middle], "failed middle binding recovers");
@@ -318,11 +335,15 @@ internal static class BuildBarBoundaryTests
 
         Equal(BuildBarBindStatus.Applied, registry.BindQuickBarWithResult(keepSlot, 2001).Status, "immediate binding occupies keep slot");
         Equal(BuildBarBindStatus.Applied, registry.BindQuickBarWithResult(replaceSlot, 2002).Status, "immediate binding occupies replace slot");
+        True(registry.SetPlayerOverride(replaceSlot, 0), "player clears slot before final ids arrive");
         keepPhase = 1;
         replacePhase = 1;
         var effective = registry.GetEffectiveBindings();
         Equal(2001, effective[keepSlot], "deferred KeepExisting does not replace later immediate binding");
-        Equal(1002, effective[replaceSlot], "deferred ReplaceExisting replaces later immediate binding");
+        False(effective.ContainsKey(replaceSlot), "author replacement cannot undo player clear");
+        Equal(1002, registry.GetAll()[replaceSlot], "replacement updates masked default");
+        True(registry.ClearPlayerOverride(replaceSlot), "restore after id resolution");
+        Equal(1002, registry.GetEffectiveBindings()[replaceSlot], "restoration reveals latest default");
         var keepAfter = keepCalls;
         var replaceAfter = replaceCalls;
         _ = registry.Version;

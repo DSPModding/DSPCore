@@ -110,42 +110,43 @@ internal static partial class Program
 
     private static void RegistryOwnershipAndBuiltIns()
     {
-        var packetA = new MultiplayerPacketDescriptor("mod.ownership.packet", "mod.owner.a", _ => { });
-        DspCore.Multiplayer.RegisterPacket(packetA);
-        Reject<InvalidOperationException>(() =>
-            DspCore.Multiplayer.RegisterPacket(new MultiplayerPacketDescriptor("mod.ownership.packet", "mod.owner.b", _ => { })));
-        True(Multiplayer.TryGetPacket("mod.ownership.packet", out var storedPacket) && ReferenceEquals(storedPacket, packetA),
-            "foreign packet registration keeps the first owner");
-        var packetA2 = new MultiplayerPacketDescriptor("mod.ownership.packet", "mod.owner.a", _ => { });
-        DspCore.Multiplayer.RegisterPacket(packetA2);
-        True(Multiplayer.TryGetPacket("mod.ownership.packet", out storedPacket) && ReferenceEquals(storedPacket, packetA2),
-            "same owner replaces its packet declaration");
-
-        var relayA = new MultiplayerRelayDescriptor("mod.ownership.relay", "mod.owner.a", _ => { });
-        DspCore.Multiplayer.RegisterRelay(relayA);
-        Reject<InvalidOperationException>(() =>
-            DspCore.Multiplayer.RegisterRelay(new MultiplayerRelayDescriptor("mod.ownership.relay", "mod.owner.b", _ => { })));
-        True(Multiplayer.TryGetHostRelay("mod.ownership.relay", out var storedRelay) && ReferenceEquals(storedRelay, relayA),
-            "foreign relay registration keeps the first owner");
-        var relayA2 = new MultiplayerRelayDescriptor("mod.ownership.relay", "mod.owner.a", _ => { });
-        DspCore.Multiplayer.RegisterRelay(relayA2);
-        True(Multiplayer.TryGetHostRelay("mod.ownership.relay", out storedRelay) && ReferenceEquals(storedRelay, relayA2),
-            "same owner replaces its relay declaration");
-
-        var planetA = new MultiplayerPlanetDataDescriptor("mod.ownership.planet", "mod.owner.a", _ => [], (_, _) => { });
-        DspCore.Multiplayer.RegisterPlanetData(planetA);
-        Reject<InvalidOperationException>(() => DspCore.Multiplayer.RegisterPlanetData(
-            new MultiplayerPlanetDataDescriptor("mod.ownership.planet", "mod.owner.b", _ => [], (_, _) => { })));
-        True(Multiplayer.TryGetPlanetDataRequest("mod.ownership.planet", out var storedPlanet) && ReferenceEquals(storedPlanet, planetA),
-            "foreign planet data registration keeps the first owner");
-
-        var saveA = new MultiplayerClientSaveDescriptor("mod.owner.a", () => { });
-        DspCore.Multiplayer.RegisterClientIntoOtherSave(saveA);
-        var saveA2 = new MultiplayerClientSaveDescriptor("mod.owner.a", () => { });
-        DspCore.Multiplayer.RegisterClientIntoOtherSave(saveA2);
-        True(Multiplayer.TryGetClientSaveInitializer("mod.owner.a", out var storedSave) && ReferenceEquals(storedSave, saveA2),
-            "client save initializer replaces by owner GUID");
-        False(Multiplayer.TryGetClientSaveInitializer("mod.owner.b", out _), "client save initializer is isolated by owner");
+        var a = DspCore.Bind("mod.owner.a", ModKind.Standard);
+        var b = DspCore.Bind("mod.owner.b", ModKind.Standard);
+        var calls = new List<string>();
+        const string protocol = "factory.level";
+        void Install(string generation)
+        {
+            a.RegisterPacket(protocol, bytes => calls.Add($"{generation} packet {bytes[0]}"));
+            a.RegisterHostRelay(protocol, bytes => calls.Add($"{generation} relay {bytes[0]}"));
+            a.RegisterPlanetData(protocol, planet =>
+            {
+                calls.Add($"{generation} export {planet}");
+                return [(byte)(planet + 1)];
+            }, (planet, bytes) => calls.Add($"{generation} import {planet}/{bytes[0]}"));
+            a.RegisterClientIntoOtherSave(() => calls.Add(generation + " reset"));
+        }
+        void Exercise(int planet)
+        {
+            True(Multiplayer.DispatchPacket(protocol, [3]), "packet resolved");
+            True(Multiplayer.DispatchHostRelay(protocol, [4], new MultiplayerPacketContext(2, false)), "relay resolved");
+            True(Multiplayer.TryExportPlanetData(protocol, planet, out var data), "planet exporter resolved");
+            True(Multiplayer.ImportPlanetData(protocol, planet, data), "planet importer resolved");
+            True(Multiplayer.TryGetClientSaveInitializer("mod.owner.a", out var save), "save initializer resolved");
+            save.IntoOtherSave();
+        }
+        Install("old");
+        Reject<InvalidOperationException>(() => b.RegisterPacket(protocol, _ => calls.Add("foreign")));
+        Reject<InvalidOperationException>(() => b.RegisterHostRelay(protocol, _ => calls.Add("foreign")));
+        Reject<InvalidOperationException>(() => b.RegisterPlanetData(protocol, _ => [0], (_, _) => calls.Add("foreign")));
+        Exercise(11);
+        Install("new");
+        Exercise(12);
+        False(Multiplayer.TryGetClientSaveInitializer("mod.owner.b", out _), "no save initializer leaks to B");
+        SequenceEqual(new[]
+        {
+            "old packet 3", "old relay 4", "old export 11", "old import 11/12", "old reset",
+            "new packet 3", "new relay 4", "new export 12", "new import 12/13", "new reset"
+        }, calls, "foreign conflicts preserve all routes and owner replacement updates both halves of planet exchange");
 
         Reject<InvalidOperationException>(() =>
             Multiplayer.RegisterPacket("dspcore.mp.inv.give.req", "mod.owner.b", _ => { }));
@@ -283,13 +284,14 @@ internal static partial class Program
         using var start = new ManualResetEventSlim(false);
         var owners = new[] { "mod.race.a", "mod.race.b", "mod.race.c", "mod.race.d" };
         var winners = new ConcurrentBag<string>();
+        var handledBy = new List<string>();
         var conflicts = new ConcurrentQueue<Exception>();
         var ownershipTasks = owners.Select(owner => Task.Run(() =>
         {
             start.Wait();
             try
             {
-                DspCore.Multiplayer.RegisterPacket(new MultiplayerPacketDescriptor("mod.race.owned", owner, _ => { }));
+                DspCore.Multiplayer.RegisterPacket(new MultiplayerPacketDescriptor("mod.race.owned", owner, _ => handledBy.Add(owner)));
                 winners.Add(owner);
             }
             catch (Exception ex)
@@ -304,5 +306,7 @@ internal static partial class Program
         True(conflicts.All(error => error is InvalidOperationException), "ownership conflicts use InvalidOperationException");
         True(Multiplayer.TryGetPacket("mod.race.owned", out var winner) && winner.OwnerModGuid == winners.Single(),
             "the winning owner remains authoritative after the race");
+        True(Multiplayer.DispatchPacket("mod.race.owned", []), "contested packet is usable");
+        SequenceEqual(new[] { winners.Single() }, handledBy, "only the winner handles traffic after the race");
     }
 }

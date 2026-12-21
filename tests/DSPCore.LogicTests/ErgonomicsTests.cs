@@ -25,21 +25,24 @@ internal static partial class Program
         LDB.techs.dataArray = new[] { vanillaTech };
 
         ProtoRegistrationRuntime.ResetForTests();
-        DspCore.ProtoRegistration.RegisterItem(registeredItem, "mod.a");
+        var writer = DspCore.Bind("mod.a", ModKind.Standard);
+        var reader = DspCore.Bind("mod.b", ModKind.Standard);
+        writer.GetData().RegisterItem("machine", registeredItem);
 
-        DspCore.ProtoRegistration.Data("mod.a", _ => order.Add("data"));
-        DspCore.ProtoRegistration.DataUpdates("mod.a", _ => order.Add("updates"));
-        DspCore.ProtoRegistration.DataFinalFixes("mod.a", ctx =>
+        writer.Data(_ => order.Add("data"));
+        writer.DataUpdates(_ => order.Add("updates"));
+        writer.DataFinalFixes(ctx =>
         {
             order.Add("final");
             ctx.RefreshVanillaProtos();
         });
-        DspCore.ProtoRegistration.DataPostLoad("mod.b", ctx =>
+        reader.DataPostLoad(ctx =>
         {
-            True(ctx.Access.CanMutate, "PostLoad allows inspection/post-mutation");
+            True(ctx.CanMutate, "PostLoad allows inspection/post-mutation");
+            True(ReferenceEquals(ctx.GetItem("mod.a:machine"), registeredItem) && registeredItem.PreloadCalls == 1, "foreign reader sees the initialized object");
             order.Add("post.b");
-        }, after: new[] { "mod.a" });
-        DspCore.ProtoRegistration.DataPostLoad("mod.a", _ => order.Add("post.a"));
+        }, o => o.After("mod.a"));
+        writer.DataPostLoad(_ => order.Add("post.a"));
 
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
@@ -153,6 +156,7 @@ internal static partial class Program
         False(owner.UpdateReceiverProducts(MegaStructures.VanillaDysonSphereKey, p => p), "cannot mutate vanilla sphere");
         Reject<ArgumentException>(() => owner.UpdateReceiverProducts("mod.ergo:decompressor",
             _ => new[] { new MegaStructureReceiverProduct(1101, 0L) }));
+        Equal(60000000L, MegaStructures.GetAll().Single(d => d.Key == "mod.ergo:decompressor").ReceiverProducts.Single().ProductHeat, "rejected heat leaves the last usable receiver intact");
     }
 
     private static void MultiplayerStateChangeRelay()
@@ -351,6 +355,9 @@ internal static partial class Program
         Equal(1, rawSpeedEvents, "existing ConfigEntry SettingChanged fired once");
         Equal(1, speedEvents, "OptionEntry Changed fired once");
         Equal(0.123456789012345d, lastSpeed, "Changed callback received full double value");
+
+        speedOpt.Value = rawSpeed.Value;
+        Equal((1, 1), (rawSpeedEvents, speedEvents), "setting an unchanged value triggers no write loop");
 
         // Updating via original ConfigEntry<double> notifies OptionEntry
         rawSpeed.Value = 1.5d;

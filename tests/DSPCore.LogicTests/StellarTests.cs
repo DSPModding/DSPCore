@@ -42,6 +42,8 @@ internal static partial class Program
         game.gameDesc.isSandboxMode = true;
         True(mod.AssignMegaStructure(2048, type.Key).Allowed, "sandbox");
         True(MegaStructures.TryGetAssigned(2048, out var result) && result == type, "last star");
+        True(mod.AssignMegaStructure(2048, type.Key).Allowed, "reselection at the galaxy limit is idempotent");
+        Equal(0, removed, "reselection cannot retire the current star");
         True(mod.UpdateReceiverProducts(type.Key, _ => [new(6006, 9000000000L)]), "receiver update accepted");
         Equal(6006, MegaStructures.GetAssigned(2048).ReceiverProducts.Single().ItemId, "active receiver list refreshed");
         False(mod.AssignMegaStructure(1, type.Key).Allowed, "galaxy limit");
@@ -74,6 +76,7 @@ internal static partial class Program
         SequenceEqual(new[] { 15, 20 }, MegaStructures.GetStarsWith(type.Key), "snapshot rebuilt after assignment");
         SequenceEqual(new[] { 15 }, restored, "earlier snapshot unchanged");
         MegaStructureRuntime.Clear();
+        Equal(0, Multiplayer.Write(save.Export).Length, "clearing both resolved and missing assignments restores vanilla save bytes");
         Equal(0, MegaStructures.GetStarsWith(type.Key).Count, "snapshot rebuilt after reset");
         False(MegaStructures.HasStarsWith(type.Key), "presence cleared on reset");
         Equal(2049, MegaStructures.GetStarsWith(MegaStructures.VanillaDysonSphereKey).Count, "vanilla restored after reset");
@@ -94,6 +97,10 @@ internal static partial class Program
         mod.RegisterSiloAmmoOverride("bad", (_, _, entity) => entity == 8 ? throw new InvalidOperationException("bad route") : 0, 10);
         Equal(814, MegaStructureRuntime.Silos.Resolve(sphere, 8, 1503, 201), "planet-specific override");
         Equal(812, MegaStructureRuntime.Silos.Resolve(sphere, 8, 1503), "higher priority");
+        var other = DspCore.Bind("route.other", ModKind.Standard);
+        other.RegisterSiloAmmoOverride("local", (_, planet, entity) => planet == 202 && entity == 8 ? 815 : 0, 7);
+        Equal(815, sphere.ResolveSiloAmmo(202, 8, 1503), "second mod can override the same local route on a different planet");
+        Equal(814, sphere.ResolveSiloAmmo(201, 8, 1503), "second registration preserves the first planet");
         Equal(9001, MegaStructureRuntime.Silos.Resolve(sphere, 5, 1503), "descriptor fallback");
         Equal(813, MegaStructureRuntime.Ejectors.Resolve(sphere, 1, 1501), "ejector override");
         Equal(6006, sphere.ResolveEjectorAmmo(201, 2, 1501), "ejector fallback");
@@ -164,9 +171,11 @@ internal static partial class Program
         Equal(1f, gen.productCount, "unaccepted stock remains");
         False(mod.RequestReceiverProduct(101, 1, 6006), "full package rejects switch");
         Equal(1208, gen.productId, "full package preserves mode");
+        Equal(2f, gen.productCount + package.GetItemCount(1208), "repeated rejection conserves all stock");
         package.grids[0].stackSize = 2;
         True(mod.RequestReceiverProduct(101, 1, 6006), "one receiver");
         Equal(2, package.GetItemCount(1208), "retry conserves stock");
+        Equal(0f, gen.productCount, "old stock cannot become output in the new mode");
         True(MegaStructureRuntime.CanReceive(type, ref gen), "valid product");
         Equal(9000000000L, gen.productHeat, "long heat");
         Equal(2, MegaStructureRuntime.Pile(2.9f, 4, true), "available stock");
@@ -212,7 +221,9 @@ internal static partial class Program
             Equal(6006, gen.productId, "initial planet product before galaxy tick");
             Equal(9000000000L, gen.productHeat, "initial planet heat");
             int version = MegaStructureRuntime.Version;
+            gen.productCount = 1.5f;
             MegaStructureSync.ApplyPending();
+            Equal(1.5f, gen.productCount, "opening tick preserves newly generated stock");
             Equal(version, MegaStructureRuntime.Version, "first tick does not replay join");
         }
         finally
@@ -236,6 +247,8 @@ internal static partial class Program
             True(mod.RequestMegaStructureAssignment(1, network.Key).Allowed, "send client request");
             Equal(MegaStructures.VanillaDysonSphereKey, MegaStructures.GetAssignedKey(1), "wait for host");
             var hostState = Multiplayer.Write(w => { w.Write((byte)0); w.Write(1); w.Write("test:network"); });
+            Multiplayer.DispatchPacket("DSPCore.MegaStructures.state", hostState, new(3, false));
+            SequenceEqual(new[] { 0 }, MegaStructures.GetStarsWith(network.Key), "peer cannot forge a structure assignment");
             Multiplayer.DispatchPacket("DSPCore.MegaStructures.state", hostState, new(1, true));
             Equal("test:network", MegaStructures.GetAssignedKey(1), "host assignment applied");
             SequenceEqual(new[] { 0, 1 }, MegaStructures.GetStarsWith("test:network"), "snapshot updated by host state");

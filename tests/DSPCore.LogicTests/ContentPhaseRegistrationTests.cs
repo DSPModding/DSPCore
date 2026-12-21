@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 
 namespace DSPCore.LogicTests;
 
@@ -7,44 +6,49 @@ internal static partial class Program
 {
     private static void ContentPhaseRegistrationTests()
     {
-        DspCore.ResetForTests();
-        try
-        {
-            var first = DspCore.Bind("content.first", ModKind.Standard);
-            var second = DspCore.Bind("content.second", ModKind.Standard);
-            var data = first.GetData();
-            var other = second.GetData();
-            var item = new ItemProto { ID = 9511 };
-            True(ReferenceEquals(item, data.RegisterItem("chip", item)), "prepared object keeps its identity");
-            Equal(9511, item.ID, "prepared ID supplies the preferred value");
-            var secondItem = other.CreateItem(new ProtoStableId("chip", 9511, new[] { "old-chip" })).Name("chip.label");
-            True(secondItem.Id != item.ID && secondItem.Id > 0, "another owner receives an independent ID immediately");
-            True(ReferenceEquals(item, data.GetItem("chip")) && ReferenceEquals(secondItem.Proto, other.GetItem("old-chip")), "local keys and aliases inherit ownership");
-            True(ReferenceEquals(item, other.GetItem("content.first:chip")), "qualified lookup selects the external target");
-            Equal("chip.label", secondItem.Proto.Name, "name override");
-            Equal(secondItem.Proto.Name, secondItem.Proto.name, "both name fields stay in sync");
+        // The saved identity survives a display-key change and another mod claiming the preferred ID.
+        var first = DspCore.Bind("content.first", ModKind.Standard);
+        var second = DspCore.Bind("content.second", ModKind.Standard);
+        var item = new ItemProto { ID = 9511 };
+        first.GetData().RegisterItem("chip", item);
+        var data = second.GetData();
+        var chip = data.CreateItem(new ProtoStableId("chip", 9511, new[] { "old-chip" }), EItemType.Material, 100, "chip.png", "chip", 1801);
+        var recipe = data.CreateRecipe("chip", [new("content.first:chip")], [new(chip)]);
+        var tech = data.CreateTech("chip", ResearchCost.Hash(3600, new ItemAmount(6001, 10))).UnlockRecipe(recipe.Id);
+        Equal(9511, item.ID, "registering a second owner must not move the first");
+        True(chip.Id > 0 && chip.Id != 9511, "the product needs a distinct runtime ID");
+        SequenceEqual(new[] { 9511 }, recipe.Proto.Items, "external raw material");
+        SequenceEqual(new[] { chip.Id }, recipe.Proto.Results, "local product");
+        SequenceEqual(new[] { recipe.Id }, tech.Proto.UnlockRecipes, "the technology unlocks the recipe");
+        Equal(60, recipe.Proto.TimeSpend, "one second at 60 Hz");
+        Equal(1, recipe.TimeSpend(0).Proto.TimeSpend, "vanilla minimum is one tick");
+        Equal(3600L, tech.Proto.HashNeeded, "declared research cost");
+        Equal(1L, tech.HashNeeded(0).Proto.HashNeeded, "a research cost must be positive");
+        SequenceEqual(new[] { 1 }, recipe.Proto.ItemCounts, "default input unit");
+        SequenceEqual(new[] { 1 }, recipe.Proto.ResultCounts, "default output unit");
 
-            var recipe = other.CreateRecipe("chip").Input("content.first:chip").Output("chip");
-            Equal(60, recipe.Proto.TimeSpend, "default ticks");
-            Equal(item.ID, recipe.Proto.Items.Single(), "external input");
-            Equal(secondItem.Id, recipe.Proto.Results.Single(), "local output");
-            Equal(1, recipe.Proto.ItemCounts.Single(), "default input count");
-            Equal(1, recipe.Proto.ResultCounts.Single(), "default output count");
-            Equal(1, recipe.TimeSpend(0).Proto.TimeSpend, "duration minimum");
-            var tech = data.CreateTech("chip");
-            Equal(3600L, tech.Proto.HashNeeded, "default research cost");
-            Equal(1L, tech.HashNeeded(0).Proto.HashNeeded, "research cost minimum");
-
-            second.DataUpdates(_ => { }, o => { o.After("content.first"); o.Priority = -1; });
-            first.DataUpdates(_ => { });
-            var actions = DspCore.ProtoRegistration.GetActionsByPhase(CoreDataPhase.DataUpdates);
-            Equal("content.first", actions[0].OwnerModGuid, "explicit dependency precedes priority");
-            Equal("content.second", actions[1].OwnerModGuid, "dependent callback follows its producer");
-            Reject<ArgumentOutOfRangeException>(() => first.GetData((CoreDataPhase)0));
-        }
-        finally
+        // Preload and RefreshTranslation own the display cache. A key is not a translated label.
+        void VerifyName(Proto proto, Action rename)
         {
-            DspCore.ResetForTests();
+            True(string.IsNullOrEmpty(proto.name), "creation wrote a display value before vanilla translation: " + proto.GetType().Name);
+            proto.name = "Previous label";
+            rename();
+            Equal("display.key", proto.Name, "new translation key");
+            Equal("Previous label", proto.name, "preserve the current label until vanilla refresh");
         }
+        VerifyName(chip.Proto, () => chip.Name("display.key"));
+        VerifyName(recipe.Proto, () => recipe.Name("display.key"));
+        VerifyName(tech.Proto, () => tech.Name("display.key"));
+        True(ReferenceEquals(chip.Proto, data.GetItem("old-chip")), "renaming does not lose an alias");
+        True(ReferenceEquals(item, data.GetItem("content.first:chip")), "renaming preserves external identity");
+        True(ReferenceEquals(item, first.GetData().GetItem("chip")), "supplied instance stays visible to its owner");
+        True(ReferenceEquals(chip.Proto, data.GetItem("chip")), "local ID stays visible");
+
+        var order = new System.Collections.Generic.List<string>();
+        second.DataUpdates(_ => order.Add("reader"), o => { o.After("content.first"); o.Priority = -1; });
+        first.DataUpdates(_ => order.Add("writer"));
+        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
+        SequenceEqual(new[] { "writer", "reader" }, order, "dependency beats priority during dispatch");
+        Reject<ArgumentOutOfRangeException>(() => first.GetData((CoreDataPhase)0));
     }
 }

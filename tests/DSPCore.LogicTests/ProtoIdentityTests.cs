@@ -85,10 +85,17 @@ internal static partial class Program
         using var stream = new MemoryStream();
         saved.Write(new BinaryWriter(stream));
         stream.Position = 0;
-        True(saved.Compare(ProtoIdSnapshot.Read(new BinaryReader(stream))).Matches, "binary round trip");
+        var restored = ProtoIdSnapshot.Read(new BinaryReader(stream));
+        True(saved.Compare(restored).Matches, "binary round trip");
+        Equal(stream.Length, stream.Position, "reader consumes exactly one snapshot");
         int[] moved = [9002, 9001, 9011, 9101, 998, 2046, 9003];
         var current = new ProtoIdSnapshot(entries.Select((e, i) => e with { RuntimeId = moved[i] }));
-        var map = new ProtoIdRemapTable(saved, current);
+        var map = new ProtoIdRemapTable(restored, current);
+        var reverse = new ProtoIdRemapTable(current, restored);
+        foreach (int encoded in new[] { 9001, 9002, 999, 29010, 49100 })
+            Equal(encoded, reverse.MapEncodedSignal(map.MapEncodedSignal(encoded)), "returning to saved profile restores signal");
+        Equal(2046, map.MapModel(1000), "base variant");
+        Equal(1001, reverse.MapModel(2047), "last variant survives return to old profile");
         Equal(9002, map.MapItem(9001), "swap forward");
         Equal(9001, map.MapEncodedSignal(9002), "swap back");
         Equal(998, map.MapEncodedSignal(999), "standalone");
@@ -97,12 +104,18 @@ internal static partial class Program
         Equal(2047, map.MapModel(1001), "variant");
         Equal(9003, map.MapTutorial(9000), "tutorial");
         foreach (int id in new[] { -1, 0, 1000, 11999, 12000, 19999, 20000, 40000, 59999, 60000 }) Equal(id, map.MapEncodedSignal(id), "boundary");
-        var missing = new ProtoIdRemapTable(saved, new ProtoIdSnapshot(entries.Skip(1)));
-        False(missing.TryMap(ProtoKind.Item, 9001, out _), "missing identity");
-        Equal(-1, missing.MapOrDefault(ProtoKind.Item, 9001, -1), "missing optional identity");
         Equal(9002, map.MapOrDefault(ProtoKind.Item, 9001), "optional identity maps once");
-        Equal(0, missing.MapOrDefault(ProtoKind.Item, 0, -1), "empty optional slot");
-        Reject<InvalidDataException>(() => missing.MapItem(9001));
+        var replacement = new ProtoIdEntry(ProtoKind.Item, "other", "a", 9001);
+        foreach (var profile in new[] { entries.Skip(1), entries.Skip(1).Append(replacement) })
+        {
+            var missing = new ProtoIdRemapTable(restored, new ProtoIdSnapshot(profile));
+            False(missing.TryMap(ProtoKind.Item, 9001, out _), "vacant or reused ID cannot replace a missing owner");
+            Equal(-1, missing.MapOrDefault(ProtoKind.Item, 9001, -1), "missing optional identity");
+            Equal(0, missing.MapOrDefault(ProtoKind.Item, 0, -1), "empty optional slot");
+            Reject<InvalidDataException>(() => missing.MapItem(9001));
+            Equal(9002, missing.MapItem(9002), "unaffected identity remains available after rejection");
+        }
+        Reject<InvalidDataException>(() => new ProtoIdSnapshot([entries[5], entries[5] with { StableKey = "overlap", RuntimeId = 1001 }]));
         Reject<InvalidDataException>(() => new ProtoIdSnapshot([entries[0], entries[0] with { StableKey = "other" }]));
         Reject<InvalidDataException>(() => new ProtoIdSnapshot([entries[5] with { RuntimeId = 2047 }]));
         Reject<InvalidDataException>(() => new ProtoIdSnapshot([entries[4] with { RuntimeId = 1000 }]));

@@ -26,7 +26,7 @@ var cargo = new IconToolNew.IconDesc
 
 itemProto.SetCargoIconDesc(cargo);
 mod.RegisterCargoIconDesc(9554, cargo);
-data.CreateItem("chip").CargoIconDesc(cargo).StackSize(100);
+data.CreateItem("chip", EItemType.Component, 100, "chip.png", "chip", GridIndexes.From(1, 8, 1)).CargoIconDesc(cargo);
 ```
 
 Vanilla `IconSet` reserves 40 floats per icon in `itemDescArr`, ordered as seven RGBA groups: `faceColor`, `sideColor`, `faceEmission`, `sideEmission`, `iconEmission`, `reserved0`, `reserved1`; then `metallic`, `smoothness`, `solidAlpha`, `iconAlpha`, `iconVari`, `liquidity`, and `prop0` through `prop5`. `IconToolNew.IconDesc` fields `name`, `id`, `texture`, and `commit` are not written to the atlas.

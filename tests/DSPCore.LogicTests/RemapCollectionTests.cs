@@ -21,9 +21,18 @@ internal static partial class Program
         var map = new ProtoIdRemapTable(source, current);
         var indices = new int[12000];
         indices[9001] = 3; indices[9003] = 8;
+        indices[1001] = 9001;
+        indices[11999] = 47;
+        var original = (int[])indices.Clone();
         var moved = RemapCollections.Indexed(indices, 12000, map.MapItem);
         Equal((8, 3, 0), (moved[9001], moved[9002], moved[9003]), "sparse product/traffic slots");
-        Equal(3, indices[9001], "source untouched");
+        SequenceEqual(original, indices, "source remains reusable for another projection");
+        Equal((9001, 47, original.Sum()), (moved[1001], moved[11999], moved.Sum()), "unmanaged slots and quantities survive the cycle");
+        SequenceEqual(original, RemapCollections.Indexed(moved, 12000, new ProtoIdRemapTable(current, source).MapItem), "reopening under the original profile restores every slot");
+        var collision = new ProtoIdRemapTable(new ProtoIdSnapshot([new(ProtoKind.Item, "mod", "a", 9001)]),
+            new ProtoIdSnapshot([new(ProtoKind.Item, "mod", "a", 9003)]));
+        Reject<InvalidDataException>(() => RemapCollections.Indexed(indices, 12000, collision.MapItem));
+        SequenceEqual(original, indices, "moving onto an unmanaged occupied slot cannot discard either statistic");
         var pool = new object?[2048];
         var a = pool[1100] = new object(); var b = pool[1101] = new object();
         var kill = RemapCollections.Indexed(pool, 2048, map.MapModel);
@@ -41,6 +50,8 @@ internal static partial class Program
         SequenceEqual(new[] { 0, 9001, 9003, 9002, -1 }, valuesArray, "value array remap");
         var keys = new HashSet<int> { 9001, 9003, 0 };
         True(RemapCollections.Set(keys, map.MapItem).SetEquals([0, 9002, 9001]), "sparse set");
+        Reject<InvalidDataException>(() => RemapCollections.Set(keys, collision.MapItem));
+        True(keys.SetEquals([9001, 9003, 0]), "failed conversion preserves both favorites for retry");
         var values = new Dictionary<int, int> { [9001] = 4, [9002] = 5, [9003] = 6 };
         var result = RemapCollections.Keys(values, map.MapItem);
         Equal((6, 4, 5), (result[9001], result[9002], result[9003]), "dictionary cycle");
@@ -102,6 +113,7 @@ internal static partial class Program
         });
         using var replaced = mod.OnProtoIdsRemapped(_ => events.Add("replaced"));
         using var current = mod.OnProtoIdsRemapped(table => events.Add(ReferenceEquals(table, Saves.CurrentProtoIdRemap) ? "remap" : "wrong"));
+        replaced.Dispose();
         Lifecycle.OnAfterLoad(() => events.Add("after"));
         True(SaveRuntime.OnPreLoad("origin"), "recognized old format");
         var map = Saves.CurrentProtoIdRemap!;
@@ -110,6 +122,9 @@ internal static partial class Program
         True(map.TryMapBuildingModel(1001, 651, out id) && id == 651 && map.MapModel(651) == 651, "vehicle untouched");
         SaveRuntimePatches.SuspendForHeader(out var scope);
         True(Saves.CurrentProtoIdRemap == null, "header isolation");
+        SaveRuntimePatches.SuspendForHeader(out var nested);
+        SaveRuntimePatches.RestoreAfterHeader(nested);
+        True(Saves.CurrentProtoIdRemap == null, "closing nested preview cannot resume outer load");
         SaveRuntimePatches.RestoreAfterHeader(scope);
         True(ReferenceEquals(map, Saves.CurrentProtoIdRemap), "resume load");
         BuildBarSave.Apply(new Dictionary<BuildBarSlot, int> { [new(1, 1, 1)] = 8061, [new(1, 1, 2)] = 0 });
@@ -120,7 +135,9 @@ internal static partial class Program
         True(Saves.CurrentProtoIdRemap == null, "finalized");
         Reject<InvalidOperationException>(() => mod.ActivateLegacyProtoIds("old"));
         True(SaveRuntime.OnPreLoad("different") && Saves.CurrentProtoIdRemap == null, "legacy does not leak");
-        SaveRuntime.CloseLoadStream();
+        SaveRuntime.OnPostLoad();
+        Equal(0, handler.Value, "unrelated world clears legacy state");
+        SequenceEqual(new[] { "post", "remap", "after", "after" }, events, "no remap notification for an unrelated world");
         ProtoIdLoadContext.Unavailable = "test guard";
     }
 
@@ -144,6 +161,7 @@ internal static partial class Program
         False(DspCore.Errors.Reports.Any(), "legacy rule setup");
         var alias = ProtoIds.Resolve(new ProtoIdSnapshot([new(ProtoKind.Item, "owner", "old-tower", 8061)]));
         Equal(9100, alias.MapItem(8061), "old item resolves before planning");
+        Equal(8061, alias.Saved.Entries.Single().RuntimeId, "alias resolution retains the original building item ID");
         static ProtoIdRemapTable Plan(ProtoIdRemapTable? initial, params string[] migrations)
         {
             ProtoIdRemapPlanner.Start();
@@ -167,6 +185,10 @@ internal static partial class Program
         Equal(1101, Building(merged, 8061, 652), "identical targets merge across aliases and migrations");
         Equal("old-tower", merged.Saved.Entries.Single().StableKey, "preserve source snapshot");
         Reject<InvalidDataException>(() => Plan(null, "overflow"));
+        Reject<InvalidDataException>(() => Plan(null, "conflict", "moved"));
+        var retry = Plan(null, "moved");
+        Equal((650, 1100, 1101, 653), (Building(retry, 9100, 650), Building(retry, 9100, 651),
+            Building(retry, 9100, 652), Building(retry, 9100, 653)), "retry after conflict moves only the declared span");
     }
 
     private static void LegacyInspectionFailures()
@@ -222,6 +244,7 @@ internal static partial class Program
                 bool result = true;
                 bool run = SaveRuntimePatches.PreLoadCurrentGame(name, ref result, out var attempt);
                 Equal(run, result, "blocked load returns false");
+                if (!run) Equal((72, 2), (owner.Value, owner.Imports), "inspection failure leaves last loaded state intact");
                 if (!run) True(ProtoIdSaveRuntime.Pending == null && Saves.CurrentProtoIdRemap == null, "failed load cleanup");
                 else if (name is "early" or "late" or "unrelated") Equal(9100, Saves.CurrentProtoIdRemap?.MapItem(8061) ?? 0, "active owner mapping");
                 else if (name == "plain") True(Saves.CurrentProtoIdRemap == null, "next load isolated");

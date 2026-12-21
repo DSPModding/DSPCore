@@ -35,9 +35,17 @@ internal static partial class Program
         NamedSaveExpect<SaveImportRejectedException>(() => Read(true), "nested rejection reaches caller");
         SequenceEqual(new[] { 1 }, events, "rejection bypasses recovery and stops both loops");
         using var damaged = new BinaryReader(new MemoryStream(bytes));
-        NamedSaveExpect<SaveImportRejectedException>(() => damaged.ReadBlocks(
-            new[] { SaveField.Read("neighbor", field => field.ReadInt64()) },
-            (tag, error) => throw new SaveImportRejectedException(tag, error)), "error callback can reject a required field");
+        try
+        {
+            damaged.ReadBlocks(new[] { SaveField.Read("neighbor", field => field.ReadInt64()) },
+                (tag, error) => throw new SaveImportRejectedException(tag, error));
+            throw new InvalidOperationException("error callback must reject a required field");
+        }
+        catch (SaveImportRejectedException error)
+        {
+            Contains(error.Message, "neighbor", "rejection identifies the required field");
+            True(error.InnerException is EndOfStreamException, "caller can diagnose the original boundary error");
+        }
     }
 
     private static void StrictSaveImports()
@@ -107,7 +115,7 @@ internal static partial class Program
                     events.Add("result:" + result);
                     Equal(expected, string.Join(",", events), $"{slot} {phase} {mode}");
                     True(ProtoIdSaveRuntime.Pending == null && Saves.CurrentProtoIdRemap == null, "no mapping leak");
-                    using (File.Open(Path.Combine(GameConfig.gameSaveFolder, "native.dspcore"), FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+                    using (File.Open(Path.Combine(GameConfig.gameSaveFolder, slot == "native" ? "native.dspcore" : "legacy.moddsv"), FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
                 }
                 bool early = phase == CoreLoadOrder.Preload;
                 Load("legacy", "before", "before,finished:False,result:False");
@@ -121,6 +129,9 @@ internal static partial class Program
                 Load("legacy", "damage", early
                     ? "before,inspect,import:12,reset,neighbor:34,vanilla,mapped:9100,after,finished:True,result:True"
                     : "before,inspect,vanilla,import:12,reset,neighbor:34,mapped:9100,after,finished:True,result:True");
+                Load("native", "damage", early
+                    ? "before,import:12,reset,neighbor:34,vanilla,mapped:9100,after,finished:True,result:True"
+                    : "before,vanilla,import:12,reset,neighbor:34,mapped:9100,after,finished:True,result:True");
                 Load("native", "", early
                     ? "before,import:12,neighbor:34,vanilla,mapped:9100,after,finished:True,result:True"
                     : "before,vanilla,import:12,neighbor:34,mapped:9100,after,finished:True,result:True");
@@ -153,10 +164,17 @@ internal static partial class Program
     {
         Directory.CreateDirectory(GameConfig.gameSaveFolder);
         int resets = 0, migrations = 0;
+        bool rejectMigration = false;
         var state = DspCore.Bind("mod.a", ModKind.Standard).SaveAuto<ValidatedState>(options =>
         {
             options.IntoOtherSave = _ => resets++;
-            options.Migrate = (_, _) => migrations++;
+            options.Migrate = (_, loaded) =>
+            {
+                migrations++;
+                if (!rejectMigration) return;
+                loaded.Value = 73;
+                throw new SaveImportRejectedException("unsupported migration");
+            };
             options.LoadOrder = CoreLoadOrder.Preload;
         });
         state.Value = 42;
@@ -167,9 +185,13 @@ internal static partial class Program
         True(DspCore.Diagnostics.GetIssues().Any(issue => issue.Code == "save.importRejected" && issue.Message.Contains("incompatible value")),
             "diagnostic includes the original validation reason");
         state.Reject = false;
+        rejectMigration = true;
+        False(SaveRuntime.OnPreLoad("auto"), "migration rejection also blocks vanilla import");
+        Equal((0, 2, 1), (state.Value, resets, migrations), "partial migration writes are reset once");
+        rejectMigration = false;
         True(SaveRuntime.OnPreLoad("auto"), "next auto load succeeds");
         SaveRuntime.OnPostLoad();
-        Equal((42, 1, 1), (state.Value, resets, migrations), "clean retry imports and migrates");
+        Equal((42, 2, 2), (state.Value, resets, migrations), "clean retry imports and migrates");
     }
 
     private sealed class ValidatedState

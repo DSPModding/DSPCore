@@ -37,6 +37,8 @@ internal static partial class Program
             True(other.RegisterInventoryDisplay(id => id == 7 ? 1 : 0), "next provider can register without an ownership callback");
             True(InventoryDisplay.HasItem(7), "default ownership uses a positive count");
             False(InventoryDisplay.HasItem(8), "zero count is unowned");
+            False(owner.UnregisterInventoryDisplay(), "stale cleanup cannot drop the next provider");
+            Equal<int?>(1, InventoryDisplay.Count(7), "new provider still owns the count");
         }
         finally
         {
@@ -49,31 +51,29 @@ internal static partial class Program
     {
         var data = DspCore.Bind("mod", ModKind.Standard).GetData();
         int id = 10;
-        foreach (var type in new[] { EItemType.Unknown, EItemType.Logistics, EItemType.Defense, EItemType.Production })
+        foreach (var (type, expected) in new[] { (EItemType.Unknown, EItemType.Production),
+            (EItemType.Logistics, EItemType.Logistics), (EItemType.Defense, EItemType.Defense),
+            (EItemType.Production, EItemType.Production) })
         {
-            var item = data.CreateItem("item" + id).Type(type).Configure(proto =>
-            {
-                proto.DescFields = [1];
-                proto.BuildIndex = 302;
-            }).Proto;
+            var item = data.RegisterItem("item" + id, new ItemProto { Type = type, DescFields = [1], BuildIndex = 302 });
             var model = data.AddBuildingModel("model" + id, item, "prefab");
             SequenceEqual(new[] { 1 }, item.DescFields, "building description fields");
-            Equal(type == EItemType.Unknown ? EItemType.Production : type, item.Type, "preserve explicit type");
+            Equal(expected, item.Type, "preserve explicit type");
             Equal(model.ID, item.ModelIndex, "model binding");
             True(item.CanBuild && item.IsEntity && item.BuildMode == 1 && item.ModelCount == 1 && item.BuildIndex == 302, "building fields");
             id++;
         }
         var count = DspCore.ProtoRegistration.GetAll().Count;
         var target = new ItemProto();
-        Reject<ArgumentException>(() => data.CreateItem(" "));
-        Reject<ArgumentException>(() => data.CreateRecipe(" "));
-        Reject<ArgumentException>(() => data.CreateTech(" "));
+        Reject<ArgumentException>(() => data.CreateItem(" ", EItemType.Material, 10, "chip.png", "chip", 1101));
+        Reject<ArgumentException>(() => data.CreateRecipe(" ", [new(1101)], [new(1102)]));
+        Reject<ArgumentException>(() => data.CreateTech(" ", ResearchCost.Hash(3600, new ItemAmount(6001))));
         Reject<ArgumentException>(() => data.AddBuildingModel("invalid", target, " "));
         Equal(count, DspCore.ProtoRegistration.GetAll().Count, "failed declarations leave registry unchanged");
         Equal(EItemType.Unknown, target.Type, "failed binding leaves target unchanged");
-        Equal(11999, data.CreateRecipe(new ProtoStableId("last", 11999)).Proto.ID, "maximum recipe");
-        True(data.CreateTech("matrix").Matrix(6001, 1).Proto.IsLabTech, "matrix cost selects lab");
-        True(data.CreateTech("custom").Matrix(8801, 1).Proto.IsLabTech, "matrix before lab projection");
+        Equal(11999, data.CreateRecipe(new ProtoStableId("last", 11999), [new(1101)], [new(1102)]).Proto.ID, "maximum recipe");
+        True(data.CreateTech("matrix", ResearchCost.Hash(3600, new ItemAmount(6001))).Proto.IsLabTech, "matrix cost selects lab");
+        True(data.CreateTech("custom", ResearchCost.Hash(3600, new ItemAmount(8801))).Proto.IsLabTech, "matrix before lab projection");
     }
 
     private static void CargoColorProjection()
@@ -81,8 +81,8 @@ internal static partial class Program
         var data = DspCore.Bind("mod", ModKind.Standard).GetData();
         var face = new Color(0.1f, 0.2f, 0.3f, 0.4f);
         var side = new Color(0.5f, 0.6f, 0.7f, 0.8f);
-        var fixedItem = data.CreateItem(new ProtoStableId("cargo", 11999)).Type(EItemType.Material).StackSize(1).CargoColors(face, side).Proto;
-        var builder = data.CreateItem("stable");
+        var fixedItem = data.CreateItem(new ProtoStableId("cargo", 11999), EItemType.Material, 1, "cargo.png", "cargo", 0).CargoColors(face, side).Proto;
+        var builder = data.CreateItem("stable", EItemType.Material, 5, "stable.png", "stable", 0);
         True(ReferenceEquals(builder, builder.CargoColors(side, face)), "fluent return");
         var direct = new ItemProto();
         True(ReferenceEquals(direct, direct.SetCargoColors(default, default).SetCargoColors(face, side)), "latest colors win");
@@ -108,7 +108,8 @@ internal static partial class Program
     private static void LocalizationTables()
     {
         var labels = new Dictionary<string, string> { ["zhCN"] = "机器", ["1031"] = "Maschine", ["frFR"] = " ", ["invalid"] = "?" };
-        Equal(2, TranslationTableLoader.Register("machine", labels, "mod"), "valid languages");
+        var owner = DspCore.Bind("mod", ModKind.Standard);
+        Equal(2, owner.Resources.RegisterTranslations("machine", labels), "valid languages");
         Equal(0, TranslationTableLoader.Register(" ", labels, "mod"), "blank key");
         Equal(1, TranslationTableLoader.RegisterAll(new Dictionary<string, Dictionary<string, string>>
         {

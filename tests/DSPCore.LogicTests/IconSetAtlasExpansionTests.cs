@@ -8,17 +8,13 @@ internal static partial class Program
 {
     private static void IconSetAtlasExpansionAndDxbcPatching()
     {
-        // 1. Dynamic grid sizing tiers (slot 0 reserved empty -> usable = grid^2 - 1).
-        Equal(25, IconSetDxbcPatcher.SelectGridCount(0), "grid 0");
-        Equal(25, IconSetDxbcPatcher.SelectGridCount(624), "grid 624");
-        Equal(32, IconSetDxbcPatcher.SelectGridCount(625), "grid 625");
-        Equal(32, IconSetDxbcPatcher.SelectGridCount(1023), "grid 1023");
-        Equal(40, IconSetDxbcPatcher.SelectGridCount(1024), "grid 1024");
-        Equal(40, IconSetDxbcPatcher.SelectGridCount(1599), "grid 1599");
-        Equal(50, IconSetDxbcPatcher.SelectGridCount(1600), "grid 1600");
-        Equal(50, IconSetDxbcPatcher.SelectGridCount(2499), "grid 2499");
-        Equal(64, IconSetDxbcPatcher.SelectGridCount(2500), "grid 2500");
-        Equal(64, IconSetDxbcPatcher.SelectGridCount(4095), "grid 4095");
+        // Each tier reserves the first slot for the empty icon.
+        foreach (var (first, last, width) in new[]
+                 { (0, 624, 25), (625, 1023, 32), (1024, 1599, 40), (1600, 2499, 50), (2500, 4095, 64) })
+        {
+            Equal(width, IconSetDxbcPatcher.SelectGridCount(first), "first icon count requiring grid " + width);
+            Equal(width, IconSetDxbcPatcher.SelectGridCount(last), "last usable slot for grid " + width);
+        }
 
         // 2. Pure-C# LZ4 literal encode/decode round-trip (small, medium, multi-255 length).
         foreach (int len in new[] { 1, 14, 15, 16, 270, 1024 })
@@ -26,6 +22,10 @@ internal static partial class Program
             var src = new byte[len];
             for (int i = 0; i < len; i++) src[i] = (byte)((i * 37 + 11) & 0xFF);
             var enc = IconSetDxbcPatcher.EncodeLz4LiteralBlock(src);
+            // Independent LZ4 wire examples include the mandatory zero extension at exact boundaries.
+            if (len == 14) Equal((byte)0xE0, enc[0], "short literal token");
+            if (len == 15) SequenceEqual(new byte[] { 0xF0, 0 }, enc[..2], "extended literal token");
+            if (len == 270) SequenceEqual(new byte[] { 0xF0, 255, 0 }, enc[..3], "full extension terminator");
             var dec = IconSetDxbcPatcher.DecodeLz4Block(enc, 0, enc.Length, src.Length);
             Equal(src.Length, dec.Length, "lz4 decoded length " + len);
             for (int i = 0; i < len; i++) Equal(src[i], dec[i], "lz4 byte " + i);
@@ -35,6 +35,10 @@ internal static partial class Program
         var compressedMatch = new byte[] { 0x14, (byte)'A', 0x01, 0x00 }; // 1 lit 'A', match offset=1, len=4+4=8 -> "AAAAAAAAA"
         var decodedMatch = IconSetDxbcPatcher.DecodeLz4Block(compressedMatch, 0, compressedMatch.Length, 9);
         Equal("AAAAAAAAA", Encoding.ASCII.GetString(decodedMatch), "lz4 match decode");
+
+        byte[] framed = [0xFF, 0x22, 65, 66, 2, 0, 0x50, 49, 50, 51, 52, 53, 0xFF];
+        Equal("ABABABAB12345", Encoding.ASCII.GetString(IconSetDxbcPatcher.DecodeLz4Block(framed, 1, 11, 13)),
+            "overlapping match and final literals stay inside the requested platform slice");
 
         // 4. Synthetic DXBC instruction patching: VS scalar 0.04 & vec 0.04 patched; PS PBR F0 & mad_sat untouched; Warning PS 0.04/0.08 patched.
         uint bits004 = BitConverter.ToUInt32(BitConverter.GetBytes(0.04f), 0);
@@ -88,6 +92,9 @@ internal static partial class Program
             (10u << 24) | 50u, 0x00100012u, 0u, 0x0010000Au, 0u, 0x00004002u, bits004, bits008, bits004, bits008
         };
         byte[] psDxbc = BuildSyntheticDxbc(psDwords);
+        var untouched = (byte[])psDxbc.Clone();
+        Equal(0, IconSetDxbcPatcher.PatchDxbc(psDxbc, 0.03125f, true, false), "pixel shader opt-out");
+        SequenceEqual(untouched, psDxbc, "opt-out preserves the complete shader and its header");
         int psPatched = IconSetDxbcPatcher.PatchDxbc(psDxbc, 0.03125f, isWarningShader: true, allowPixelShader: true);
         Equal(1, psPatched, "ps patched count");
         int shexStart = 36 + 8;
@@ -102,6 +109,7 @@ internal static partial class Program
         Equal(bits003125, BitConverter.ToUInt32(psDxbc, warnOff + 8), "warn z");
         Equal(bits00625, BitConverter.ToUInt32(psDxbc, warnOff + 12), "warn w");
 
+        SequenceEqual(untouched[20..warnOff], psDxbc[20..warnOff], "all non-UV shader instructions remain intact");
         var other = new byte[] { 11, 22, 33 };
         var vertex = BuildSyntheticDxbc(vsDwords);
         var compressed = IconSetDxbcPatcher.EncodeLz4LiteralBlock(vertex);
@@ -119,7 +127,16 @@ internal static partial class Program
         writer.Write(other); writer.Write(compressed);
         var updated = IconSetDxbcPatcher.PatchSerializedShaderObject(serialized.ToArray(), 0.03125f, false, false, out var operations);
         Equal(1, operations, "D3D11 need not be the first platform");
-        SequenceEqual(other, updated![76..79], "unrelated platform data unchanged");
+        if (updated == null) throw new InvalidOperationException("the serialized shader must be returned");
+        SequenceEqual(other, updated[76..79], "unrelated platform data unchanged");
+        // Each two-platform table occupies 20 bytes. Follow the second entry as a loader would.
+        int offset = BitConverter.ToInt32(updated, 28);
+        int encodedSize = BitConverter.ToInt32(updated, 48);
+        int decodedSize = BitConverter.ToInt32(updated, 68);
+        Equal(other.Length, offset, "D3D11 follows the untouched payload");
+        Equal(vertex.Length, decodedSize, "serialized shader size survives the patch");
+        var loaded = IconSetDxbcPatcher.DecodeLz4Block(updated, 76 + offset, encodedSize, decodedSize);
+        Equal(bits003125, BitConverter.ToUInt32(loaded, loaded.Length - 4), "the exported platform actually samples the 32-wide atlas");
 
         // 5. UnityFS bundle builder structure verification.
         var fakeHash = new byte[16];
@@ -132,14 +149,24 @@ internal static partial class Program
         True(bundle.Length > 4096, "UnityFS bundle should include aligned SerializedFile payload.");
         Equal("UnityFS", Encoding.ASCII.GetString(bundle, 0, 7), "UnityFS header signature");
 
-        // 6. Icons read-only runtime properties reflect IconSetAtlasRuntime.
-        IconSetAtlasRuntime.GridCount = 32;
-        IconSetAtlasRuntime.UsedCount = 700;
-        Equal(32, Icons.AtlasGridCount, "AtlasGridCount");
-        Equal(1024, Icons.AtlasCapacity, "AtlasCapacity");
-        Equal(700, Icons.AtlasUsedCount, "AtlasUsedCount");
-        IconSetAtlasRuntime.GridCount = IconSetDxbcPatcher.VanillaGridCount;
-        IconSetAtlasRuntime.UsedCount = 0;
+        int originalGrid = IconSetAtlasRuntime.GridCount;
+        int originalUsage = IconSetAtlasRuntime.UsedCount;
+        try
+        {
+            foreach (var (usage, grid, capacity) in new[] { (700, 32, 1024), (1600, 50, 2500), (624, 25, 625) })
+            {
+                IconSetAtlasRuntime.GridCount = IconSetDxbcPatcher.SelectGridCount(usage);
+                IconSetAtlasRuntime.UsedCount = usage;
+                Equal(grid, Icons.AtlasGridCount, "published grid after resize");
+                Equal(capacity, Icons.AtlasCapacity, "capacity includes the empty slot");
+                Equal(usage, Icons.AtlasUsedCount, "usage excludes unused slots");
+            }
+        }
+        finally
+        {
+            IconSetAtlasRuntime.GridCount = originalGrid;
+            IconSetAtlasRuntime.UsedCount = originalUsage;
+        }
     }
 
     private static byte[] BuildSyntheticDxbc(uint[] shexDwords)

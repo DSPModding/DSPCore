@@ -73,7 +73,12 @@ internal static partial class Program
             LogisticsRuntime.Registry = registry;
             enabled = false;
             registry.Refresh();
-            Equal("high", string.Join(",", registry.Describe().Select(line => line.Contains("mod.a/high") ? "high" : line.Contains("mod.b/low") ? "low" : "other").Where(x => x != "other")), "disabled modifier removed from order");
+            order.Clear();
+            LogisticsRuntime.BeginShip(station, 1, 75, 270, ref sail, ref warp);
+            Equal("high", string.Join(",", order), "disabled callback leaves the actual ship loop");
+            Equal(125f, sail, "ship starts from its current technology speed");
+            Equal(270f, warp, "no warp boost from a disabled owner");
+            True(registry.Describe().Any(line => line.Contains("mod.a/high")), "active modifier remains visible");
             Equal(false, registry.Describe().Any(line => line.Contains("mod.b/low")), "disabled entry stays registered but inactive");
 
             var replace = registry.RegisterShipModifier("same", "mod.c", (ref LogisticsShipSpeedContext c) => c.WarpSpeed = 1f);
@@ -105,11 +110,13 @@ internal static partial class Program
             var bypass = new LogisticsRegistry();
             LogisticsRuntime.Registry = bypass;
             Equal(400000L, LogisticsRuntime.ResolveTripEnergy(station, 1000.0, 360f, true, 400000L), "no energy modifier keeps vanilla cost");
+            LogisticsRuntime.Registry = registry;
             energy.Dispose();
+            Equal(500000L, LogisticsRuntime.ResolveTripEnergy(station, 1000, 360, true, 400000), "second owner still adjusts the base cost");
             extra.Dispose();
+            Equal(400000L, LogisticsRuntime.ResolveTripEnergy(station, 1000, 360, true, 400000), "original registry restores vanilla cost");
             Equal(false, LogisticsRuntime.HasTripEnergyModifiers, "disposed energy handles remove modifiers");
 
-            LogisticsRuntime.Registry = registry;
             registry.RegisterTripEnergyModifier("nan", "mod.a", (ref LogisticsTripEnergyContext context) => context.EnergyMultiplier = double.NaN);
             Equal(400000L, LogisticsRuntime.ResolveTripEnergy(station, 1000.0, 360f, true, 400000L), "non-finite multiplier falls back to vanilla");
         }

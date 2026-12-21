@@ -93,6 +93,8 @@ internal static class AudioBankTests
         True(bank.Bank.Play(1, fade: 0f, startTime: 4f), "valid start time play");
         Near(4f, bank.Sources[1].time, "valid start time is kept");
 
+        True(bank.Bank.Play(1, startTime: 10f), "starting at the clip boundary is safe");
+        Near(0f, bank.Sources[1].time, "a clip cannot seek past its last sample");
         True(bank.Bank.Play(0, fade: 0f), "reset track for crossfade");
         True(bank.Bank.Play(1, fade: 1f), "positive fade starts crossfade");
         True(bank.Sources[0].IsPlaying, "previous source remains for crossfade");
@@ -102,7 +104,8 @@ internal static class AudioBankTests
         bank.Bank.Update();
         Near(0.5f, bank.Sources[1].volume, "fade in halfway");
         Near(0.5f, bank.Sources[0].volume, "fade out halfway");
-        Time.unscaledDeltaTime = 0.5f;
+        True(!bank.Bank.Play(-1) && !bank.Bank.Play(2), "invalid requests fail during the transition");
+        Equal(1, bank.Bank.CurrentIndex, "failed requests keep the incoming track");
         bank.Bank.Update();
         True(!bank.Sources[0].IsPlaying, "previous source stops when fade completes");
         Near(1f, bank.Sources[1].volume, "new source reaches target volume");
@@ -204,25 +207,20 @@ internal static class AudioBankTests
     private static void PlayEffectVolumeSanitization()
     {
         ResetAudio();
-        var bank = CreateLoadedBank("sfx");
+        var bank = CreateLoadedBank("unrelated", "sfx");
         var target = new AudioSource();
         True(!bank.Bank.PlayEffect("missing", target), "missing effect name fails");
         True(target.OneShots.Count == 0, "missing effect does not play");
         True(!bank.Bank.PlayEffect("sfx", null!), "null target source fails");
-        True(bank.Bank.PlayEffect("sfx", target, float.NaN), "NaN effect volume still plays");
-        Equal(1, target.OneShots.Count, "NaN effect recorded one shot");
-        True(!float.IsNaN(target.OneShots[0].Volume), "NaN effect volume is sanitized");
-        Equal(0f, target.OneShots[0].Volume, "NaN effect volume becomes zero");
-        True(bank.Bank.PlayEffect("sfx", target, float.PositiveInfinity), "positive infinite effect volume clamps");
-        Equal(1f, target.OneShots[1].Volume, "positive infinite effect volume becomes one");
-        True(bank.Bank.PlayEffect("sfx", target, float.NegativeInfinity), "negative infinite effect volume clamps");
-        Equal(0f, target.OneShots[2].Volume, "negative infinite effect volume becomes zero");
-        True(bank.Bank.PlayEffect("sfx", target, -1f), "negative effect volume clamps");
-        Equal(0f, target.OneShots[3].Volume, "negative effect volume becomes zero");
-        True(bank.Bank.PlayEffect("sfx", target, 2f), "large effect volume clamps");
-        Equal(1f, target.OneShots[4].Volume, "large effect volume becomes one");
-        True(bank.Bank.PlayEffect("sfx", target, 0.25f), "normal effect volume plays");
-        Equal(0.25f, target.OneShots[5].Volume, "normal effect volume is kept");
+        foreach (var (input, audible) in new[]
+                 { (float.NaN, 0f), (float.PositiveInfinity, 1f), (float.NegativeInfinity, 0f), (-1f, 0f), (2f, 1f), (.25f, .25f) })
+        {
+            int previous = target.OneShots.Count;
+            True(bank.Bank.PlayEffect("sfx", target, input), "valid effect dispatch");
+            Equal(previous + 1, target.OneShots.Count, "each request produces exactly one effect");
+            True(ReferenceEquals(bank.Sources[1].clip, target.OneShots[previous].Clip), "the requested name selects the second clip");
+            Equal(audible, target.OneShots[previous].Volume, "effect gain is finite and within the playable range");
+        }
         True(!bank.Bank.IsOverriding, "effect does not override BGM");
         Equal(0, BgmOverrideRuntime.MuteCalls, "effect does not mute vanilla BGM");
         Equal(0, BgmOverrideRuntime.RestoreCalls, "effect does not restore vanilla BGM");
@@ -239,6 +237,12 @@ internal static class AudioBankTests
         True(BgmOverrideRuntime.Owner == Runtime(first.Bank), "mod A owns BGM");
         True(first.Bank.IsOverriding, "mod A overriding");
 
+        True(!second.Bank.Play(1), "an unavailable track cannot take ownership");
+        var effects = new AudioSource();
+        True(second.Bank.PlayEffect("b0", effects, .4f), "a peer can play effects during another bank's music");
+        Equal(1, effects.OneShots.Count, "one effect dispatched");
+        True(first.Sources[0].IsPlaying && BgmOverrideRuntime.Owner == Runtime(first.Bank), "music survives the failed request and effect");
+        Equal(1, BgmOverrideRuntime.MuteCalls, "neither request mutes vanilla again");
         True(second.Bank.Play(0), "mod B starts playback");
         Equal(2, BgmOverrideRuntime.MuteCalls, "mod B mutes vanilla once");
         True(BgmOverrideRuntime.Owner == Runtime(second.Bank), "mod B owns BGM");
@@ -273,7 +277,7 @@ internal static class AudioBankTests
         pending.Bank.RestoreVanilla(1f);
         Time.unscaledDeltaTime = 0.25f;
         pending.Bank.Update();
-        Near(0.75f, pending.Sources[0].volume, "mod B restore halfway");
+        Near(0.75f, pending.Sources[0].volume, "mod B restore one quarter complete");
         Equal(1, BgmOverrideRuntime.MuteCalls, "mod B muted vanilla once");
 
         True(replacing.Bank.Play(0, fade: 0f), "mod A takes over while mod B restore pending");
@@ -285,6 +289,12 @@ internal static class AudioBankTests
         True(!pending.Sources[0].IsPlaying, "mod B source stopped by mod A takeover");
         True(replacing.Sources[0].IsPlaying, "mod A new source playing");
 
+        Time.unscaledDeltaTime = 1f;
+        pending.Bank.Update();
+        pending.Bank.Unload();
+        True(replacing.Sources[0].IsPlaying && BgmOverrideRuntime.Owner == Runtime(replacing.Bank),
+            "late cleanup from the cancelled fade cannot stop its successor");
+        Equal(0, BgmOverrideRuntime.RestoreCalls, "the displaced bank never restores vanilla");
         replacing.Bank.RestoreVanilla(float.NaN);
         Equal(1, BgmOverrideRuntime.RestoreCalls, "mod A NaN restore restores vanilla once");
         True(BgmOverrideRuntime.Owner == null, "mod A restore clears BGM owner");

@@ -32,6 +32,8 @@ internal static partial class Program
         var removedTraffic = traffic[9];
         var moved = pool[10];
         var movedTraffic = traffic[10];
+        moved.energyConsumption = 781;
+        movedTraffic.count = 37;
         True(VirtualStats.IsRegistered(middle.SourceKey), "declared");
         True(VirtualStats.TryGetVirtualAstroId(middle.SourceKey, out int oldId), "middle ID");
         True(VirtualStats.TryGetVirtualAstroId(last.SourceKey, out int movedId), "tail ID");
@@ -45,6 +47,9 @@ internal static partial class Program
         True(removed.Freed && removedTraffic.Freed, "both histories released");
         True(ReferenceEquals(pool[9], moved) && ReferenceEquals(traffic[9], movedTraffic), "both pools shifted");
         True(pool[10] == null && traffic[10] == null, "old tail cleared");
+        True(VirtualStats.TryGetFactoryStatByVirtualAstroId(movedId, out var survivor) && survivor.energyConsumption == 781,
+            "star lookup still reaches the surviving history after compaction");
+        True(VirtualStats.TryGetTrafficStat(last.SourceKey, out var counts) && counts.count == 37, "traffic follows the same source");
         Equal(9, VirtualStatsRuntime.ById[movedId].Slot, "slot follows surviving ID");
         Equal(9, VirtualStatsRuntime.Physical(stats.gameData.factoryCount + 1), "dense simulation range");
         Equal(456L, pool[0].energyConsumption, "physical factory untouched");
@@ -80,9 +85,18 @@ internal static partial class Program
         stats = AttachStats();
         Multiplayer.Read(bytes, handler.Import);
         False(VirtualStats.IsRegistered(source.SourceKey), "pending history does not declare a factory");
+        var earlier = new VirtualStatSourceDescriptor("peer:hub", "peer", 1, "Other") { IncludeTraffic = true };
+        VirtualStatsRuntime.Register(earlier);
+        stats.production.factoryStatPool[8].energyConsumption = 92;
+        stats.traffic.factoryTrafficPool[8].count = 13;
         VirtualStatsRuntime.Register(source);
-        Equal(12345678901L, stats.production.factoryStatPool[8].energyConsumption, "production restored after registration");
-        Equal(27, stats.traffic.factoryTrafficPool[8].count, "traffic restored after registration");
+        Equal(12345678901L, stats.production.factoryStatPool[9].energyConsumption, "saved energy follows the source key to a different slot");
+        Equal(27, stats.traffic.factoryTrafficPool[9].count, "deferred traffic follows the source too");
+        Equal(92L, stats.production.factoryStatPool[8].energyConsumption, "same local key and star cannot steal another mod's history");
+        Equal(13, stats.traffic.factoryTrafficPool[8].count, "other owner keeps its traffic");
+        VirtualStatsRuntime.Unregister(earlier.SourceKey);
+        Equal(12345678901L, stats.production.factoryStatPool[8].energyConsumption, "production restored after compaction");
+        Equal(27, stats.traffic.factoryTrafficPool[8].count, "traffic restored after compaction");
         VirtualStatsRuntime.Unregister(source.SourceKey);
         VirtualStatsRuntime.Register(source);
         Equal(0L, stats.production.factoryStatPool[8].energyConsumption, "pending history consumed once");
@@ -145,7 +159,11 @@ internal static partial class Program
         Multiplayer.Read(bytes, handler.Import);
         Equal(700L, stats.production.factoryStatPool[8].energyConsumption, "history restored");
         Equal(11, stats.traffic.factoryTrafficPool[8].count, "traffic restored");
+        stats.production.factoryStatPool[8].energyConsumption = 701;
+        stats.traffic.factoryTrafficPool[8].count = 12;
         Reject<InvalidDataException>(() => Multiplayer.Read(bytes[..^1], handler.Import));
+        Equal(701L, stats.production.factoryStatPool[8].energyConsumption, "truncated import cannot rewind live production");
+        Equal(12, stats.traffic.factoryTrafficPool[8].count, "truncated import cannot reset live traffic");
         VirtualStatsRuntime.Detach(stats);
     }
 
@@ -154,7 +172,15 @@ internal static partial class Program
         var stats = AttachStats();
         for (int i = 0; i < 31; i++) VirtualStatsRuntime.Register(new("p:" + i, "p", 0, "Planet"));
         int count = VirtualStatsRuntime.Active.Count;
-        Equal(count, VirtualStatsRuntime.ById.Keys.Distinct().Count(), "unique IDs");
+        Equal(31, count, "all declared sources participate");
+        var ids = new HashSet<int>();
+        for (int i = 0; i < count; i++)
+        {
+            string key = "p:" + i;
+            True(VirtualStats.TryGetVirtualAstroId(key, out var astro) && ids.Add(astro), "each source has its own selectable planet");
+            True(VirtualStats.TryGetFactoryStat(key, out var factory), "source history available");
+            True(VirtualStats.TryGetFactoryStatByVirtualAstroId(astro, out var selected) && ReferenceEquals(factory, selected), "planet opens the right history");
+        }
         foreach (int workers in new[] { 1, 2, 4, 12 })
         {
             var visits = new int[8 + count];
@@ -226,7 +252,9 @@ internal static partial class Program
                 VirtualStatsRuntime.Unregister(second.SourceKey);
             }
             SequenceEqual(new[] { second.SourceKey, first.SourceKey }, live, "snapshot enumeration survives registry mutation");
-            Equal(1, VirtualStats.GetAll().Count, "mutation applies after enumeration");
+            Equal(first.SourceKey, VirtualStats.GetAll().Single().SourceKey, "only the re-registered source remains");
+            True(VirtualStats.TryGetFactoryStat(first.SourceKey, out _), "surviving history available");
+            False(VirtualStats.TryGetFactoryStat(second.SourceKey, out _), "removed snapshot member has no live history");
         }
         finally
         {
@@ -265,10 +293,11 @@ internal static partial class Program
             GetConsumeReferenceSpeed = _ => 5,
             GetStorageCount = _ => 4
         };
+        double currentSpeed = 60;
         var gamma = new VirtualStatSourceDescriptor("guard.gamma:rates", "guard.gamma", 2, "Gamma")
         {
             ItemIds = [6001],
-            GetReferenceSpeed = _ => 60,
+            GetReferenceSpeed = _ => currentSpeed,
             GetConsumeReferenceSpeed = _ => 15,
             GetStorageCount = _ => 7
         };
@@ -302,9 +331,10 @@ internal static partial class Program
             Equal(7L, gammaItem.storageCount, "independent provider storage");
             Equal(456L, stats.production.factoryStatPool[0].energyConsumption, "physical factory untouched");
 
+            currentSpeed = 42;
             VirtualStatsRuntime.Refresh();
             Equal(reports + 2, DspCore.Errors.Reports.Count, "repeat refresh keeps isolating providers");
-            Equal(60f, gammaStat.productPool[gammaStat.productIndices[6001]].refProductSpeed, "independent provider refreshed again");
+            Equal(42f, gammaStat.productPool[gammaStat.productIndices[6001]].refProductSpeed, "independent provider refreshed again");
         }
         finally
         {
@@ -381,6 +411,12 @@ internal static partial class Program
             True(VirtualStats.TryGetFactoryStat(peer.SourceKey, out var peerAfterImport), "peer restored after corrupt entry");
             Equal(777L, peerAfterImport.energyConsumption, "peer history applied despite corrupt peer entry");
             True(ReferenceEquals(peerAfterImport, stats.production.factoryStatPool[8]), "restored peer rebound to its slot");
+            var recovered = Multiplayer.Write(handler.Export);
+            peerAfterImport.energyConsumption = 0;
+            Multiplayer.Read(recovered, handler.Import);
+            True(VirtualStats.TryGetFactoryStat(peer.SourceKey, out var roundTrip) && roundTrip.energyConsumption == 777,
+                "healthy history survives a new save after corrupt data was isolated");
+            Equal(reports + 2, DspCore.Errors.Reports.Count, "discarded bytes cannot reappear in the next save");
         }
         finally
         {

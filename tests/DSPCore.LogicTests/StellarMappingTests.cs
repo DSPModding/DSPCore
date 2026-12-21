@@ -60,6 +60,9 @@ internal static partial class Program
         Equal(new Vector3((float)(200 + Depth(40000)), 12, 5), far.vertices[0], "offset camera and scaled vertex");
         Equal(new Vector3(0, -1, 0), far.normals[0], "pure rotation normal");
         Equal(new Vector4(-1, 0, 0, -1), far.tangents[0], "tangent handedness");
+        renderer.Draw(clone, new VectorLF3(-39796, 12, 5), rotation, localScale, camera, 100);
+        Equal(new Vector3((float)(200 - 23862.94361119891), 12, 5), Graphics.LastMesh.vertices[0], "opposite shell uses the original vertex instead of projecting the prior draw again");
+        Equal(new Vector3(2, 0, 0), source.vertices[0], "shared mesh stays reusable across cameras");
         long start = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 1000; i++)
         {
@@ -67,6 +70,8 @@ internal static partial class Program
             renderer.Draw(clone, default, rotation, localScale, camera, 100);
         }
         Equal(0L, GC.GetAllocatedBytesForCurrentThread() - start, "steady draw paths");
+        True(ReferenceEquals(near, Graphics.LastMesh), "returning to near space uses the static mesh");
+        Equal(new Vector3(2, 0, 0), near.vertices[0], "far projection never overwrites near geometry");
         renderer.Dispose();
         Equal(far, UnityEngine.Object.LastDestroyed, "dynamic clone destroyed");
         Reject<ObjectDisposedException>(() => renderer.Draw(clone, origin, rotation, localScale, camera, 100));
@@ -81,6 +86,9 @@ internal static partial class Program
             for (int i = 0; i < frame.data.Length; i++) frame.data[i] = i;
             var mesh = new Mesh { vertices = [default, default], normals = [default, default], tangents = [default, new(0, 0, 0, -1)] };
             var baked = BakeVertaFrame(mesh, frame, 1);
+            var initial = BakeVertaFrame(mesh, frame, 0);
+            Equal(new Vector3(0, 1, 2), initial.vertices[0], "rewind returns the first frame");
+            Equal(new Vector3(2 * size, 2 * size + 1, 2 * size + 2), baked.vertices[0], "rewind leaves the last baked frame intact");
             int p = 3 * size;
             Equal(new Vector3(p, p + 1, p + 2), baked.vertices[1], "frame and vertex strides");
             if (size >= 6) Equal(new Vector3(p + 3, p + 4, p + 5), baked.normals[1], "normal offset");
@@ -102,6 +110,9 @@ internal static partial class Program
         Reject<ArgumentException>(() => TransformVertices(vertices, new[] { Vector3.one }, null, default, Quaternion.identity, Vector3.one, default, dest, new[] { Vector3.one, Vector3.one }));
         Reject<ArgumentException>(() => TransformVertices(vertices, null, new[] { new Vector4(1, 0, 0, 1) }, default, Quaternion.identity, Vector3.one, default, dest, null, new[] { new Vector4(1, 0, 0, 1), new Vector4(1, 0, 0, 1) }));
 
+        Equal(default, dest[0], "invalid channel sizes fail before writing any position");
+        TransformVertices(vertices, null, null, new VectorLF3(4, 5, 6), Quaternion.identity, Vector3.one, default, dest);
+        Equal(new Vector3(5, 5, 6), dest[0], "caller can reuse the same destination after rejection");
         Reject<ArgumentOutOfRangeException>(() => NeedsVirtualMapping(double.NaN, 0));
         Reject<ArgumentOutOfRangeException>(() => NeedsVirtualMapping(0, double.NaN));
         Reject<ArgumentOutOfRangeException>(() => NeedsVirtualMapping(0, -1));

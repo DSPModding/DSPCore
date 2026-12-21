@@ -71,6 +71,8 @@ internal static partial class Program
             gen.productId = 6006;
 
             int accepted = 4;
+            int delivered = 0;
+            var deliveredItems = new List<int>();
             int partialLimit = -1;
             var calls = new List<(int Target, byte Count)>();
             int Handle(PlanetFactory f, int target, int slot, int item, byte count, byte inc, out byte remain)
@@ -78,8 +80,10 @@ internal static partial class Program
                 calls.Add((target, count));
                 remain = 0;
                 if (target != 2) return 0;
-                if (partialLimit >= 0) return System.Math.Min((int)count, partialLimit);
-                return count <= accepted ? count : 0;
+                int moved = partialLimit >= 0 ? System.Math.Min((int)count, partialLimit) : count <= accepted ? count : 0;
+                if (moved > 0) deliveredItems.Add(item);
+                delivered += moved;
+                return moved;
             }
 
             PlanetFactory.InsertIntoHandler = Handle;
@@ -97,7 +101,14 @@ internal static partial class Program
             Equal(5.5f, gen.productCount, "partial insert keeps uninserted leftover in stock");
             Equal(1, calls.Count, "partial insert does not retry");
             Equal(4, (int)calls[0].Count, "partial insert attempts full pile");
+            // Vanilla debits the first unit for every successful port. Let the next port drain the rest.
+            gen.productCount -= 1;
             partialLimit = -1;
+            int nextPort = MegaStructureRuntime.InsertReceiverOutput(factory, 2, 1, 6006, 1, 0, out remainInc, ref gen);
+            gen.productCount -= nextPort;
+            Equal(0.5f, gen.productCount, "two ports leave fractional production for the next tick");
+            Equal(10, delivered, "one full pile followed by a partial and another full pile");
+            SequenceEqual(new[] { 6006, 6006, 6006 }, deliveredItems, "every successful insert routes the selected product");
 
             accepted = 0;
             gen.productCount = 6.5f;
@@ -109,6 +120,7 @@ internal static partial class Program
 
             calls.Clear();
             Equal(0, MegaStructureRuntime.InsertReceiverOutput(factory, 2, 0, 6006, 1, 7, out byte failedInc, ref gen), "full belt fails with inc");
+            Equal(10, delivered, "blocked retries cannot duplicate delivery");
             Equal(7, (int)failedInc, "failed pile returns original inc");
             Equal(6.5f, gen.productCount, "failed pile leaves stock intact");
 
@@ -215,6 +227,7 @@ internal static partial class Program
             mod.ImportLegacyMegaStructureTypes(new[] { 99, 0, 5, 0, 5 });
             Equal(MegaStructures.VanillaDysonSphereKey, MegaStructures.GetAssignedKey(1), "legacy zero restores vanilla");
             Equal("test:legacy", MegaStructures.GetAssignedKey(2), "legacy import applies on host");
+            SequenceEqual(new[] { 2 }, MegaStructures.GetStarsWith("test:legacy"), "migration skips unknown and out-of-galaxy entries");
             Equal(hostBroadcasts, session.Network.Broadcasts, "host legacy import does not broadcast");
             Equal(MegaStructures.VanillaDysonSphereKey, MegaStructures.GetAssignedKey(0), "unknown legacy ID skipped");
         }
@@ -248,7 +261,11 @@ internal static partial class Program
             Equal(555L, gen.productHeat, "client receiver request leaves local heat untouched");
 
             var state = Multiplayer.Write(w => { w.Write((byte)1); w.Write(101); w.Write(1); w.Write(6006); });
+            Multiplayer.DispatchPacket("DSPCore.MegaStructures.state", state, new MultiplayerPacketContext(3, false));
+            Equal(1208, gen.productId, "peer cannot acknowledge a pending request");
+            Equal(555L, gen.productHeat, "forged reply cannot refresh the heat");
             Multiplayer.DispatchPacket("DSPCore.MegaStructures.state", state, new MultiplayerPacketContext(1, true));
+            Equal(0, factory.powerSystem.genPool[2].productId, "single receiver acknowledgment does not switch its neighbor");
             Equal(6006, gen.productId, "authoritative host state applies on client");
             Equal(9000000000L, gen.productHeat, "authoritative host state heat applies");
 

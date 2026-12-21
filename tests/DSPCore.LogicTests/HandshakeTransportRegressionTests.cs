@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using DSPCore.NebulaAdapter;
 
@@ -40,11 +41,15 @@ internal static partial class Program
                 return true;
             });
             Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
+            var other = DspCore.Bind("factory.other", ModKind.Standard);
+            other.RegisterStateChange("factory.other.level", r => { applied.Add(10 * r.ReadInt32()); return true; });
             DispatchBufferedState("test.s34.throwing", 1);
             DispatchBufferedState("test.s34.throwing", 2);
+            DispatchBufferedState("factory.other.level", 4);
             DispatchBufferedState("test.s34.throwing", 3);
+            Equal(0, applied.Count, "neither mod imports before client activation");
             Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, false, true, 2, new ushort[] { 1, 2 }));
-            SequenceEqual(new[] { 1, 3 }, applied, "throwing buffered change is isolated from later entries");
+            SequenceEqual(new[] { 1, 40, 3 }, applied, "throwing buffered change is isolated from later entries");
             Equal(1, DspCore.Errors.Reports.Count, "buffered callback failure is reported once");
 
             Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
@@ -54,27 +59,29 @@ internal static partial class Program
                 capped.Add(r.ReadInt32());
                 return true;
             });
-            for (int i = 0; i < Multiplayer.MaxPendingStateChanges + 3; i++)
-            {
-                DispatchBufferedState("test.s34.capacity", i);
-            }
-            Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, false, true, 2, new ushort[] { 1, 2 }));
-            Equal(Multiplayer.MaxPendingStateChanges, capped.Count, "pending state-change count is capped");
-            Equal(0, capped[0], "oldest pending entry is preserved");
-            Equal(Multiplayer.MaxPendingStateChanges - 1, capped[capped.Count - 1], "entries beyond the cap are dropped");
+            const int limit = 1024;
+            for (int i = 0; i < limit + 3; i++) DispatchBufferedState("test.s34.capacity", i);
+            var client = new MultiplayerSessionState(true, false, true, 2, [1, 2]);
+            Multiplayer.NotifySessionChanged(client);
+            Multiplayer.NotifySessionChanged(client with { Players = [1, 2, 4] });
+            SequenceEqual(Enumerable.Range(0, limit), capped, "first 1024 deltas retained in order and consumed once");
 
+            const int budget = 4 * 1024 * 1024;
+            var lengths = new List<long>();
+            other.RegisterStateChange("factory.other.blob", r => { lengths.Add(r.BaseStream.Length); return true; });
+            void Buffer(int size) => Multiplayer.DispatchPacket("factory.other.blob", new byte[size], new MultiplayerPacketContext(1, true));
             Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
-            int byteApplied = 0;
-            Multiplayer.RegisterStateChange("test.s34.bytes", "mod.s34", _ =>
-            {
-                byteApplied++;
-                return true;
-            });
-            Multiplayer.DispatchPacket("test.s34.bytes", new byte[Multiplayer.MaxPendingStateChangeBytes + 1],
-                new MultiplayerPacketContext(1, true));
-            Multiplayer.DispatchPacket("test.s34.bytes", new byte[] { 1 }, new MultiplayerPacketContext(1, true));
-            Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, false, true, 2, new ushort[] { 1, 2 }));
-            Equal(1, byteApplied, "oversized pending change is rejected without discarding later entries");
+            Buffer(budget + 1);
+            Buffer(budget - 4);
+            DispatchBufferedState("test.s34.capacity", 1027);
+            Buffer(1);
+            Multiplayer.NotifySessionChanged(client);
+            SequenceEqual(new long[] { budget - 4 }, lengths, "shared byte budget rejects oversized and cumulative overflow without losing earlier data");
+            Equal(1027, capped[^1], "other mod can use the last four bytes");
+            Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
+            Buffer(budget);
+            Multiplayer.NotifySessionChanged(client);
+            SequenceEqual(new long[] { budget - 4, budget }, lengths, "drain returns the full byte budget");
 
             Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
             var switched = new List<int>();
@@ -107,7 +114,8 @@ internal static partial class Program
             DispatchBufferedState("test.s34.transport", 1);
             DispatchBufferedState("test.s34.transport", 2);
             Multiplayer.NotifySessionChanged(sameSession);
-            SequenceEqual(new[] { 1 }, switchedTransport, "switching transport during apply cuts off the old queue");
+            DispatchBufferedState("test.s34.transport", 3);
+            SequenceEqual(new[] { 1, 3 }, switchedTransport, "transport change discards the tail but accepts fresh traffic");
         }
         finally
         {

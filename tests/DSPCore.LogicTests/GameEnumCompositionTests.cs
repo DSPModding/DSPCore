@@ -105,14 +105,14 @@ internal static partial class Program
         });
         Equal(version + 1, Production.Version, "first matcher registration invalidates production cache");
 
-        var failing = DspCore.Bind("mod.matcher", ModKind.Standard).RegisterRecipeTypeMatcher((ERecipeType)12, type =>
+        var failing = DspCore.Bind("mod.broken", ModKind.Standard).RegisterRecipeTypeMatcher((ERecipeType)12, type =>
         {
             order.Add("failing");
             throw new InvalidOperationException("matcher failure");
         });
         Equal(version + 2, Production.Version, "second matcher registration invalidates production cache");
 
-        var last = DspCore.Bind("mod.matcher", ModKind.Standard).RegisterRecipeTypeMatcher((ERecipeType)12, type =>
+        var last = DspCore.Bind("mod.peer", ModKind.Standard).RegisterRecipeTypeMatcher((ERecipeType)12, type =>
         {
             order.Add("last");
             return (int)type == 10;
@@ -158,7 +158,10 @@ internal static partial class Program
             "no matcher accepts type 10 after the failing and last matchers are gone");
         Equal(0, DspCore.Errors.Reports.Count, "removed failing matcher no longer reports");
 
-        var replacement = DspCore.Bind("mod.matcher", ModKind.Standard).RegisterRecipeTypeMatcher((ERecipeType)12, type => (int)type == 10);
+        var replacement = DspCore.Bind("mod.peer", ModKind.Standard).RegisterRecipeTypeMatcher((ERecipeType)12, type => (int)type == 10);
+        last.Dispose();
+        True(GameEnums.CanMachineTypeUseRecipeType((ERecipeType)12, (ERecipeType)10), "stale peer handle cannot remove the new registration");
+        True(GameEnums.CanMachineTypeUseRecipeType((ERecipeType)12, (ERecipeType)9), "peer replacement leaves first owner active");
         Equal(version + 6, Production.Version, "new matcher registration invalidates production cache");
         first.Dispose();
         Equal(version + 7, Production.Version, "disposing the first matcher invalidates production cache");

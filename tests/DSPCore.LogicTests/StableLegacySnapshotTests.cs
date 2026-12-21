@@ -44,6 +44,7 @@ internal static partial class Program
         Reject<ArgumentOutOfRangeException>(() => StableProtoIdRuntime.RegisterLegacy(new LegacyProtoId(ProtoKind.Unknown, "mod.a", "unknown", 1, "bounds")));
         Equal(7, ProtoIds.GetLegacyIds().Count, "unknown proto kind adds no rule");
 
+        var frozen = ProtoIds.GetLegacyIds();
         int beforeConcurrent = ProtoIds.GetLegacyIds().Count;
         Parallel.For(0, 64, i =>
         {
@@ -51,6 +52,9 @@ internal static partial class Program
             True(ProtoIds.GetLegacyIds().Count >= beforeConcurrent, "snapshot remains readable during concurrent declarations");
         });
         var after = ProtoIds.GetLegacyIds();
+        Equal(beforeConcurrent, frozen.Count, "concurrent declarations cannot mutate an already published view");
+        foreach (int i in Enumerable.Range(0, 64))
+            Equal(2000 + i, after.Single(e => e.OwnerModGuid == "mod.b" && e.StableKey == "parallel-" + i).SavedId, "each concurrent owner key retains its own ID");
         Equal(beforeConcurrent + 64, after.Count, "concurrent legacy declarations all preserved");
         Equal(after.Count, after.Select(e => (e.Kind, e.OwnerModGuid, e.StableKey, e.Migration, e.ItemKey)).Distinct().Count(), "concurrent legacy rules unique");
     }
@@ -72,10 +76,19 @@ internal static partial class Program
         Equal(2, ProtoIds.GetSnapshot().Entries.Count, "both modules active");
         Equal(2, ProtoIds.GetLegacyIds().Count, "both legacy rules stored");
 
+        var a = DspCore.Bind("mod.a", ModKind.Standard);
         ProtoIdRemapPlanner.Start();
         try
         {
-            DspCore.Bind("mod.a", ModKind.Standard).ActivateLegacyProtoIds("v1");
+            a.ActivateLegacyProtoIds("v1");
+            var singleOwner = ProtoIdRemapPlanner.Finish(null)!;
+            Equal((9100, 8062), (singleOwner.MapItem(8061), singleOwner.MapItem(8062)), "shared migration name does not activate another owner");
+        }
+        finally { ProtoIdLoadContext.Clear(); }
+        ProtoIdRemapPlanner.Start();
+        try
+        {
+            a.ActivateLegacyProtoIds("v1");
             DspCore.Bind("mod.b", ModKind.Standard).ActivateLegacyProtoIds("v1");
             var map = ProtoIdRemapPlanner.Finish(null)!;
             Equal(9100, map.MapItem(8061), "mod.a legacy id remapped");
@@ -100,6 +113,8 @@ internal static partial class Program
         ];
         var snapshot = new ProtoIdSnapshot(entries);
         var digest = snapshot.Digest;
+        entries[0] = new ProtoIdEntry(ProtoKind.Item, "m", "replacement", 9100);
+        Equal(9001, snapshot.Entries.Single(e => e.Kind == ProtoKind.Item).RuntimeId, "caller can reuse its staging buffer");
         Reject<ArgumentNullException>(() => new ProtoIdSnapshot(null!));
         Reject<InvalidDataException>(() => new ProtoIdSnapshot([entries[0], null!]));
         Reject<InvalidDataException>(() => new ProtoIdSnapshot(Enumerable.Repeat<ProtoIdEntry>(null!, 1)));

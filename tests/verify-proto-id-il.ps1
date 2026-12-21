@@ -1,8 +1,12 @@
-# Read the installed game assembly without loading the game or executing Unity code.
+# Exercise managed translation and text icons, then inspect installed IL without starting the game.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $paths = ([xml](Get-Content -Raw (Join-Path $root 'DefaultPath.props'))).Project.PropertyGroup
 [void][Reflection.Assembly]::LoadFrom((Join-Path $paths.ProfileDir 'BepInEx/core/Mono.Cecil.dll'))
+$logic = Join-Path $root 'tests/DSPCore.LogicTests/DSPCore.LogicTests.csproj'
+$managedGame = Join-Path $paths.DSPGameDir 'DSPGAME_Data/Managed'
+dotnet run --project $logic -- --installed-content $managedGame
+if ($LASTEXITCODE) { throw 'Managed game contract checks failed' }
 $game = [Mono.Cecil.ModuleDefinition]::ReadModule((Join-Path $paths.DSPGameDir 'DSPGAME_Data/Managed/Assembly-CSharp.dll'))
 function Get-MethodIL([string]$type, [string]$name) {
     $methods = @($game.GetType($type).Methods | Where-Object Name -eq $name)

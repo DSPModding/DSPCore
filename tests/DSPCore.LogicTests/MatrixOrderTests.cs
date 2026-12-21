@@ -104,9 +104,9 @@ internal static partial class Program
             True(secondTech.IsLabTech, "DataUpdates tech reconciles after same-phase matrix registration");
             Equal(8, LabComponent.matrixIds.Length, "lab static table includes both custom matrices");
             Equal(8, TechProto.matrixIds.Length, "tech static table includes both custom matrices");
-            Equal(8801, LabComponent.matrixIds[6], "first custom matrix slot");
-            Equal(8802, LabComponent.matrixIds[7], "second custom matrix slot");
-            Equal(8801, TechProto.matrixIds[6], "tech table follows lab slot order");
+            int[] initialIds = [6001, 6002, 6003, 6004, 6005, 6006, 8801, 8802];
+            SequenceEqual(initialIds, LabComponent.matrixIds, "save slot order keeps six vanilla matrices first");
+            SequenceEqual(initialIds, TechProto.matrixIds, "tech view covers both new slots");
 
             True(firstTech.PropertyOverrideItemArray.Length == 1
                  && firstTech.PropertyOverrideItemArray[0].id == 6001
@@ -164,6 +164,15 @@ internal static partial class Program
             ProtoRegistrationRuntime.RebuildDerivedCaches();
             Equal(9, LabComponent.matrixIds.Length, "late matrix grows lab static table");
             Equal(9, TechProto.matrixIds.Length, "late matrix grows tech static table");
+            var expectedIds = initialIds.Append(8803).ToArray();
+            SequenceEqual(expectedIds, LabComponent.matrixIds, "late owner appends without reordering stock");
+            SequenceEqual(expectedIds, TechProto.matrixIds, "tech cost icons use lab order");
+            MatrixRuntime.EnsureResearchArrays(ref lab);
+            MatrixRuntime.UpdateNeedsResearch(ref lab);
+            Equal(8803, lab.needs![8], "running lab requests the late matrix");
+            Equal(36000, lab.matrixServed![6], "metadata changes do not convert physical stock");
+            Equal(new IDCNT(6001, 14400), firstTech.PropertyOverrideItemArray.Single(), "later rebuild cannot multiply converted cost twice");
+            Equal(new IDCNT(8802, 3600), secondTech.PropertyOverrideItemArray.Single(), "sibling tech keeps independent cost");
 
             Matrices.ResetForTests();
             Equal(6, Matrices.Count, "reset restores vanilla matrix count");

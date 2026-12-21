@@ -22,8 +22,12 @@ namespace DSPCore.LogicTests
 
             var direct = new ItemProto { ID = 502 };
             var expectedDirect = CreateRichCargoIconDesc();
-            True(ReferenceEquals(direct, direct.SetCargoIconDesc(CreateRichCargoIconDesc())), "extension returns same item");
+            expectedDirect.prop5 = .19f;
+            var directInput = CreateRichCargoIconDesc();
+            directInput.prop5 = .19f;
+            True(ReferenceEquals(direct, direct.SetCargoIconDesc(directInput)), "extension returns same item");
 
+            directInput.prop5 = .27f;
             var builderLatest = data.CreateItem(new ProtoStableId("cargo-builder-latest", 503));
             True(ReferenceEquals(builderLatest, builderLatest.CargoColors(face, side).CargoIconDesc(CreateRichCargoIconDesc())), "builder latest material wins");
 
@@ -46,20 +50,38 @@ namespace DSPCore.LogicTests
             atlas.itemIconIndex[directLatest.ID] = 5;
             atlas.itemIconIndex[builderDefaults.Id] = 6;
             atlas.itemIconIndex[506] = 7;
-            mod.RegisterCargoIconDesc(506, CreateRichCargoIconDesc());
+            var peer = DspCore.Bind("cargo.peer", ModKind.Standard);
+            var peerMaterial = CreateRichCargoIconDesc();
+            peerMaterial.sideColor = face;
+            peer.RegisterCargoIconDesc(506, peerMaterial);
+            peerMaterial.sideColor = side;
             CargoIconColors.Apply(atlas);
             var values = atlas.itemIconDescBuffer.Uploaded!;
 
-            AssertCargoIconDesc(values, 7, CreateRichCargoIconDesc(), "numeric id");
+            var expectedPeer = CreateRichCargoIconDesc();
+            expectedPeer.sideColor = face;
+            AssertCargoIconDesc(values, 7, expectedPeer, "peer numeric id snapshots its own material");
             AssertCargoIconDesc(values, 1, CreateExpectedDefault(face, side), "SetCargoColors defaults");
             AssertCargoIconDesc(values, 2, expectedBuilder, "builder full material snapshot");
             AssertCargoIconDesc(values, 3, expectedDirect, "extension full material");
             AssertCargoIconDesc(values, 4, CreateRichCargoIconDesc(), "builder latest material");
             AssertCargoIconDesc(values, 5, CreateExpectedDefault(face, side), "extension latest colors");
             AssertCargoIconDesc(values, 6, CreateExpectedDefault(face, side), "builder CargoColors defaults");
+            // A new atlas can assign different slots to the same items.
+            atlas.itemDescArr = new float[360];
+            atlas.itemIconIndex[506] = 2;
+            atlas.itemIconIndex[builder.Id] = 7;
+            atlas.itemIconIndex[507] = 8;
+            atlas.itemDescArr[0] = .33f;
+            atlas.itemDescArr[320] = .42f;
             atlas.itemDescArr[40 + 39] = .73f;
             CargoIconColors.Apply(atlas);
-            Equal(.73f, atlas.itemDescArr[40 + 39], "legacy colors preserve unrelated atlas data");
+            values = atlas.itemIconDescBuffer.Uploaded!;
+            AssertCargoIconDesc(values, 2, expectedPeer, "numeric registration follows the rebuilt atlas");
+            AssertCargoIconDesc(values, 7, expectedBuilder, "builder follows the rebuilt atlas");
+            Equal(.33f, values[0], "reserved empty icon survives upload");
+            Equal(.42f, values[320], "unmodified vanilla icon survives upload");
+            Equal(.73f, values[79], "legacy colors preserve unrelated atlas data");
         }
 
         private static IconToolNew.IconDesc CreateRichCargoIconDesc()

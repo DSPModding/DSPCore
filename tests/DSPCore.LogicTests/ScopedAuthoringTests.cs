@@ -57,6 +57,9 @@ internal static partial class Program
             var translations = new Dictionary<string, string> { ["en-US"] = "Power" };
             Equal(1, a.Resources.RegisterTranslations("power", translations), "translation count");
             Equal(1, b.Resources.RegisterTranslations(new Dictionary<string, Dictionary<string, string>> { ["output"] = translations }), "translated key count");
+            translations["en-US"] = "changed after registration";
+            Equal("Power", ModResources.Translate("power", "en-US"), "translation remains readable outside the author callback");
+            Equal("Power", ModResources.Translate("output", "en-US"), "table import took a snapshot");
             Equal("scope.a", ModResources.GetLocalizations().Single(x => x.Key == "power").OwnerModGuid, "single key owner");
             Equal("scope.b", ModResources.GetLocalizations().Single(x => x.Key == "output").OwnerModGuid, "table owner");
         }

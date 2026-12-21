@@ -890,6 +890,9 @@ public static partial class DspCore
         Reset(Stacks, new StackRegistry());
         Reset(Proliferators, new ProliferatorRegistry());
         Reset(Production, new ProductionRegistry());
+        if (VirtualStatsRuntime.Owner is { } stats) VirtualStatsRuntime.Detach(stats);
+        foreach (var source in VirtualStatsRuntime.Sources.ToArray()) VirtualStatsRuntime.Unregister(source.SourceKey);
+        new VirtualStatsRuntime().IntoOtherSave();
         StackRuntime.ResetForTests();
         ProliferatorRuntime.ResetForTests();
         MultiplayerRuntime.ClearPlanetLoads();

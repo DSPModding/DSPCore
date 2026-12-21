@@ -153,7 +153,6 @@ internal static partial class Program
             var worker = new Thread(() =>
             {
                 threaded.WithEnable(false);
-                workerCompleted = true;
             }) { IsBackground = true };
             worker.Start();
             workerCompleted = worker.Join(2000);
@@ -201,15 +200,17 @@ internal static partial class Program
         True(checkbox.Checked, "unbinding keeps current checked");
         configA.Value = false;
         True(checkbox.Checked, "old config no longer updates checkbox");
+        configA.Value = true;
         ClickToggle(checkbox);
         False(checkbox.Checked, "click still toggles after unbind");
-        False(configA.Value, "click does not write unbound old config");
+        True(configA.Value, "unbound click cannot overwrite the old config with false");
         Equal(2, checkedEvents, "click raises OnChecked after unbind");
 
         checkbox.BindConfig(configB);
         True(checkbox.Checked, "rebinding reads new config");
-        configA.Value = true;
+        configA.Value = false;
         True(checkbox.Checked, "old config after rebind is ignored");
+        configA.Value = true;
         configB.Value = false;
         False(checkbox.Checked, "new config updates checkbox");
         checkbox.Checked = true;
@@ -302,9 +303,10 @@ internal static partial class Program
         True(button.Checked, "button unbind keeps state");
         configA.Value = false;
         True(button.Checked, "button old config ignored");
+        configA.Value = true;
         ClickToggle(button);
         False(button.Checked, "button click after unbind toggles");
-        False(configA.Value, "button click after unbind does not write old config");
+        True(configA.Value, "unbound click cannot overwrite the old config with false");
         Equal(2, checkedEvents, "button OnChecked after unbind");
         button.BindConfig(configB).BindConfig(null!);
         button.Checked = false;
@@ -312,7 +314,7 @@ internal static partial class Program
 
         button.BindConfig(configB);
         True(button.Checked, "button rebind reads new config");
-        configA.Value = true;
+        configA.Value = false;
         True(button.Checked, "button old config after rebind ignored");
         configB.Value = false;
         False(button.Checked, "button new config updates");
@@ -357,7 +359,6 @@ internal static partial class Program
         var unbound = new TestUiCheckButton { UiButton = new UIButton() };
         unbound.BindConfig(null!);
         unbound.DestroyNow();
-        True(true, "unbound button destroy is safe");
     }
 
     private static List<CardItem> CreateCardItems()
@@ -467,8 +468,10 @@ internal static partial class Program
 
         UiPageLayout.ScrollToTopCalls = 0;
         items[0].Version = 2;
+        items[0].Body = "updated production report";
         browser.Refresh(items);
         Equal(4, detailBinds, "version bump rebinds detail");
+        Equal("updated production report", browser.Detail.Body.text, "versioned redraw replaces visible content");
         Equal(0, UiPageLayout.ScrollToTopCalls, "version bump same key keeps scroll position");
 
         UiPageLayout.ScrollToTopCalls = 0;
@@ -481,42 +484,39 @@ internal static partial class Program
     {
         var parent = new RectTransform();
         var items = CreateCardItems();
-        bool fail = true;
-        int attempts = 0;
+        var attempts = new List<string>();
+        bool fail = false;
         var browser = CreateCardBrowser(parent, (item, detail) =>
         {
-            attempts++;
+            attempts.Add(item.Key);
+            detail.SetTitle(fail ? "partial" : item.Title);
             if (fail) throw new InvalidOperationException("detail bind failed");
-            detail.SetTitle(item.Title);
             detail.SetBody(item.Body);
         });
         browser.VersionSelector = item => item.Version;
-        ThrowsUi<InvalidOperationException>(() => browser.Refresh(items), "detail bind failure surfaces");
-        Equal(1, attempts, "first bind attempted");
-        fail = false;
-        UiPageLayout.ScrollToTopCalls = 0;
-        browser.Refresh(items);
-        Equal(2, attempts, "same version retries after failed bind");
-        Equal("A", browser.Detail.Title.text, "retry writes detail");
-        Equal(1, UiPageLayout.ScrollToTopCalls, "successful retry scrolls changed selection");
 
-        fail = true;
-        attempts = 0;
+        void Retry(Action operation, CardItem target, int resets)
+        {
+            attempts.Clear();
+            fail = true;
+            ThrowsUi<InvalidOperationException>(operation, "partial render failure reaches the caller");
+            Equal(target.Key, browser.SelectedKey, "selection commits before rendering");
+            SequenceEqual(new[] { target.Key }, attempts, "failure is surfaced without a hidden retry");
+            UiPageLayout.ScrollToTopCalls = 0;
+            fail = false;
+            browser.Refresh(items);
+            Equal(target.Title, browser.Detail.Title.text, "retry replaces the partial title");
+            Equal(target.Body, browser.Detail.Body.text, "retry replaces the previous body");
+            browser.Refresh(items);
+            SequenceEqual(new[] { target.Key, target.Key }, attempts, "only the successful render is cached");
+            Equal(resets, UiPageLayout.ScrollToTopCalls, "only a newly rendered selection resets reading position");
+        }
+
+        Retry(() => browser.Refresh(items), items[0], 1);
+        items[0].Body = "revised without version change";
         browser.Invalidate();
-        ThrowsUi<InvalidOperationException>(() => browser.Refresh(items), "invalidated bind failure surfaces");
-        Equal(1, attempts, "invalidated bind attempted");
-        fail = false;
-        browser.Refresh(items);
-        Equal(2, attempts, "invalidated failure retries at same version");
-
-        fail = true;
-        attempts = 0;
-        ThrowsUi<InvalidOperationException>(() => browser.Select("b"), "selection bind failure surfaces");
-        Equal("b", browser.SelectedKey, "selection changed before detail bind failure");
-        fail = false;
-        browser.Refresh(items);
-        Equal(2, attempts, "failed selection detail retries on refresh");
-        Equal("B", browser.Detail.Title.text, "selection retry shows new item");
+        Retry(() => browser.Refresh(items), items[0], 0);
+        Retry(() => browser.Select("b"), items[1], 1);
     }
 
     private static void CardBrowserDetailCallbacks()

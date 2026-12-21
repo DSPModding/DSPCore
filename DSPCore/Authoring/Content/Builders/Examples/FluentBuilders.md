@@ -10,9 +10,9 @@
 - `data.CloneBuilding("quantum-assembler", 2305).Name("quantum.assembler")`：自动克隆原版制造台 Mk.III（2305）及其模型与预制体。
 - `.Input("com.other.mod:super-alloy", 2)`：跨模组按字符串稳定键引用原料。
 
-将芯片 PNG 以清单名 `ExampleMod.Icons.chip.png` 嵌入插件，并在 `assets/chip.png` 放置配方图标。配方耗时两秒，按建筑稳定键限定量子制造台。另一条配方可以调用 `RecipeType("quantum-forging")` 加入已登记的类型。
+在 `assets/` 下放置 `chip.png`、`assembler.png` 和 `tech.png`。配方耗时两秒，按建筑稳定键限定量子制造台。另一条配方可以调用 `RecipeType("quantum-forging")` 加入已登记的类型。
 
-Embed the chip PNG in the plugin as `ExampleMod.Icons.chip.png` and put the recipe icon at `assets/chip.png`. The two-second recipe identifies the quantum assembler by its stable key. A later recipe can join the registered type with `RecipeType("quantum-forging")`.
+Place `chip.png`, `assembler.png` and `tech.png` under `assets/`. The two-second recipe identifies the quantum assembler by its stable key. A later recipe can join the registered type with `RecipeType("quantum-forging")`.
 
 ## 科技与升级 / Technology and upgrades
 

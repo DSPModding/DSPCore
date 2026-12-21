@@ -23,10 +23,28 @@ internal static partial class Program
             False(other.RegisterInventoryDisplay(_ => 3, _ => false), "other mod cannot replace provider");
             False(other.UnregisterInventoryDisplay(), "other mod cannot remove provider");
             Equal(2, InventoryDisplay.Count(1001) ?? 0, "original provider still active");
+            var offline = true;
+            var warnings = DspCore.Logger!.WarningCount;
+            True(mod.RegisterInventoryDisplay(id => offline ? throw new InvalidOperationException() : id == 1001 ? 4 : 0), "refresh provider");
+            for (int frame = 0; frame < 2; frame++)
+            {
+                True(InventoryDisplay.Count(1001) == null, "unavailable count falls back to backpack");
+                False(InventoryDisplay.HasItem(1001), "failed query cannot enable selection");
+            }
+            Equal(warnings + 2, DspCore.Logger.WarningCount, "one warning per failing callback");
+            offline = false;
+            True(InventoryDisplay.HasItem(1001) && !InventoryDisplay.HasItem(1002), "picker recovers using item-specific counts");
+            Equal(4, InventoryDisplay.Count(1001) ?? 0, "menu recovers without registration");
+            True(mod.UnregisterInventoryDisplay(), "release provider");
+            True(other.RegisterInventoryDisplay(_ => 3, _ => false), "next owner takes over");
+            False(mod.UnregisterInventoryDisplay(), "stale cleanup cannot remove successor");
+            Equal(3, InventoryDisplay.Count(1001) ?? 0, "new count survives cleanup");
+            False(InventoryDisplay.HasItem(1001), "explicit ownership predicate takes priority");
         }
         finally
         {
             mod.UnregisterInventoryDisplay();
+            other.UnregisterInventoryDisplay();
         }
         var first = LDB.items.Select(1001)!;
         var second = LDB.items.Select(1002)!;
@@ -47,6 +65,7 @@ internal static partial class Program
         True(mod.RegisterBuildBarItem(3, first), "first item");
         True(mod.RegisterBuildBarItem(9, first), "separate category");
         True(mod.RegisterBuildBarItem(3, new ItemProto { ID = int.MaxValue }), "invalid final ID checked at layout");
+        True(other.RegisterBuildBarItem(3, new ItemProto { ID = 11999 }), "missing LDB entry checked at layout");
         BuildBarRuntime.Apply();
         True(UIBuildMenu.protos[3, 7] == null, "early projection waits for load completion");
         BuildBarRuntime.CompleteLoading();
@@ -100,14 +119,23 @@ internal static partial class Program
         BuildBarRuntime.Apply();
         var slots = BuildBar.GetAll();
         Equal(a + b, slots.Count, "one binding per item");
-        Equal(a == 5 ? 1 : 2, DspCore.BuildBar.GetMaxRow(), "compact rows");
-        for (var i = 0; i < a; i++)
+        int[][] rows = (a, b) switch
         {
-            var slot = i < 10 ? new BuildBarSlot(3, 1, i + 1) : new BuildBarSlot(3, 2, i - 1);
-            Equal(4000 + i, slots[slot], "alpha full group or remainder");
+            (5, 2) => [[4000, 4001, 4002, 4003, 4004, 4005, 4006]],
+            (8, 8) => [[4000, 4001, 4002, 4003, 4004, 4005, 4006, 4007],
+                       [4008, 4009, 4010, 4011, 4012, 4013, 4014, 4015]],
+            (12, 8) => [[4000, 4001, 4002, 4003, 4004, 4005, 4006, 4007, 4008, 4009],
+                        [4012, 4013, 4014, 4015, 4016, 4017, 4018, 4019, 4010, 4011]],
+            _ => throw new ArgumentOutOfRangeException()
+        };
+        Equal(rows.Length, DspCore.BuildBar.GetMaxRow(), "compact rows");
+        for (int row = 0; row < rows.Length; row++)
+        for (int column = 0; column < rows[row].Length; column++)
+        {
+            int id = rows[row][column];
+            Equal(id, slots[new BuildBarSlot(3, row + 1, column + 1)], "owner group layout");
+            if (row == 0) True(ReferenceEquals(items[id - 4000], UIBuildMenu.protos[3, column + 1]), "vanilla menu uses the allocated proto");
         }
-        for (var i = 0; i < b; i++)
-            Equal(4000 + a + i, slots[new BuildBarSlot(3, a == 5 ? 1 : 2, (a == 5 ? 6 : 1) + i)], "beta contiguous group");
         var version = DspCore.BuildBar.Version;
         BuildBarRuntime.CompleteLoading();
         BuildBarRuntime.Apply();

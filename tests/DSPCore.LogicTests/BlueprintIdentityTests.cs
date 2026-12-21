@@ -12,8 +12,10 @@ internal static partial class Program
         {
             var p = Enumerable.Repeat(9001, 2050).ToArray();
             p[1] = filters ? 9 : 0;
+            var original = (int[])p.Clone();
+            foreach (int slot in expected) original[slot] = 9002;
             layout.Map(p, (kind, id) => kind == ProtoKind.Item && id == 9001 ? 9002 : id);
-            SequenceEqual(expected, Enumerable.Range(0, p.Length).Where(i => p[i] == 9002).ToArray(), layout.ToString());
+            SequenceEqual(original, p, $"{layout} preserves counters and flags outside item references");
         }
         Check(new(ParameterKind.Station, 32), false, Enumerable.Range(0, 32).Select(i => 6 * i).ToArray());
         Check(new(ParameterKind.Storage, 2), true, 10, 11);
@@ -60,7 +62,7 @@ internal static partial class Program
         }
         var source = new BlueprintData { buildings = all, icon0 = 1001 };
         Equal(0, Tail(BlueprintIdentity.Project(source, active)).Length, "vanilla, even with active mappings");
-        var tagged = BuildingParameterRuntime.AppendBlocks([989, 99], [new BuildingParameterBlock("mod.tag", [9111, 9001])]);
+        var tagged = BuildingParameterRuntime.AppendBlocks([989, 99], [new BuildingParameterBlock("foreign.tag", [9001, 41]), new BuildingParameterBlock("mod.tag", [9111, 9001])]);
         all[2].parameters = tagged;
         True(Tail(BlueprintIdentity.Project(source, new ProtoIdSnapshot([]))).Length > 0, "tag alone");
         for (int i = 4; i < 14; i++)
@@ -89,14 +91,21 @@ internal static partial class Program
         Reject<InvalidDataException>(() => BlueprintIdentity.Restore(body, Reader(corrupt), ProtoIds.Resolve));
         Reject<InvalidDataException>(() => BlueprintIdentity.Restore(body, Reader(tail), ProtoIds.Resolve));
         Equal(10000, body.buildings.Length, "atomic rollback");
-        var shifted = BlueprintIdentity.Project(source, active);
+        SequenceEqual(new[] { 0, 99 }, body.buildings[2].parameters, "failed restore publishes no private data");
+        True(body.buildings[3].outputObj == null && body.icon2 == 0, "failed restore leaves links and icons safe");
+        var shifted = body;
         var current = new ProtoIdSnapshot(entries.Select(e => e with { RuntimeId = e.RuntimeId + 1 }));
         BlueprintIdentity.Restore(shifted, Reader(tail), saved => new(saved, current));
         Equal(1102, (int)shifted.buildings[4].modelIndex, "moved model");
         Equal(9002, (int)shifted.buildings[4].itemId, "moved item");
         Equal(29012, shifted.icon3, "moved recipe signal");
         Equal(990, shifted.buildings[2].parameters[0], "moved belt signal");
-        SequenceEqual(new[] { 9112, 9001 }, BuildingParameterRuntime.ReadBlocks(shifted.buildings[2].parameters)[0].Data, "private layout");
+        var restoredBlocks = BuildingParameterRuntime.ReadBlocks(shifted.buildings[2].parameters);
+        SequenceEqual(new[] { 9001, 41 }, restoredBlocks[0].Data, "unregistered owner retains opaque data even when a number matches a moved item");
+        SequenceEqual(new[] { 9112, 9001 }, restoredBlocks[1].Data, "other owner still remaps only its tech field");
+        Equal((9012, 9002), ((int)shifted.buildings[19].recipeId, (int)shifted.buildings[20].filterId), "original indices after reinsertion");
+        SequenceEqual(new[] { 9111, 9001 }, BuildingParameterRuntime.ReadBlocks(tagged)[1].Data, "sharing never edits the source");
+        body = BlueprintIdentity.Project(source, active);
         body = WireRoundTrip(body, active);
         BlueprintIdentity.Restore(body, Reader(tail), saved =>
         {

@@ -11,19 +11,20 @@ internal static partial class Program
     {
         var events = new List<string>();
         var host = new MultiplayerSessionState(true, true, false, 42, [7]);
-        void Changed(MultiplayerSessionState state) => events.Add("session:" + state.LocalPlayerId);
-        IDisposable? joinedSub = null;
-        void Joined(ushort id)
+        var a = DspCore.Bind("roster.a", ModKind.Standard);
+        var b = DspCore.Bind("roster.b", ModKind.Standard);
+        using var sessionSub = a.OnSessionChanged(state => events.Add($"session:{state.LocalPlayerId}/{Multiplayer.LocalPlayerId}"));
+        using var brokenSub = b.OnPlayerJoined(_ => throw new InvalidOperationException("bad subscriber"));
+        IDisposable? joinedSub = null, peer = null, late = null;
+        joinedSub = a.OnPlayerJoined(id =>
         {
             events.Add("join:" + id);
             joinedSub!.Dispose();
-        }
-        void Left(ushort id) => events.Add("leave:" + id);
-        void Broken(ushort id) => throw new InvalidOperationException("bad subscriber");
-        var sessionSub = Multiplayer.OnSessionChanged(Changed);
-        var brokenSub = Multiplayer.OnPlayerJoined(Broken);
-        joinedSub = Multiplayer.OnPlayerJoined(Joined);
-        var leftSub = Multiplayer.OnPlayerLeft(Left);
+            peer!.Dispose();
+            late = b.OnPlayerJoined(next => events.Add("late:" + next));
+        });
+        peer = b.OnPlayerJoined(id => events.Add("peer:" + id));
+        using var leftSub = b.OnPlayerLeft(id => events.Add("leave:" + id));
         try
         {
             Multiplayer.NotifySessionChanged(host);
@@ -40,14 +41,14 @@ internal static partial class Program
             Multiplayer.NotifyPlayerLeft(8);
             Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
             False(Multiplayer.IsMultiplayerActive, "reset role");
-            SequenceEqual(new[] { "session:42", "join:7", "leave:7" }, events, "callbacks and unsubscribe");
+            SequenceEqual(new[] { "session:42/42", "join:7", "peer:7", "late:8", "leave:7" }, events, "callbacks and unsubscribe");
         }
         finally
         {
             sessionSub.Dispose();
-            brokenSub.Dispose();
             joinedSub.Dispose();
-            leftSub.Dispose();
+            peer.Dispose();
+            late?.Dispose();
             Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
         }
     }
@@ -74,6 +75,11 @@ internal static partial class Program
         Multiplayer.RegisterPacket("bad", "mod", (_, _) => throw new InvalidOperationException());
         True(Multiplayer.DispatchPacket("bad", [], sender), "found throwing handler");
         Equal(1, DspCore.Errors.Reports.Count, "context handler exception isolated");
+        var recovered = new List<(ushort, byte)>();
+        Multiplayer.RegisterPacket("bad", "mod", (payload, context) => recovered.Add((context.SenderPlayerId, payload[0])));
+        True(Multiplayer.DispatchPacket("bad", [4], new MultiplayerPacketContext(19, false)), "replacement after a failed handler is active");
+        SequenceEqual(new (ushort, byte)[] { (19, 4) }, recovered, "replacement sees only the new sender and payload");
+        Equal(1, DspCore.Errors.Reports.Count, "replacement does not invoke the failed handler again");
     }
 
     private static void NebulaRouting()
@@ -141,11 +147,18 @@ internal static partial class Program
             Equal(0, network.MatchingCalls, "invalid targets do not invoke the network");
             roster.Connected.Clear();
             roster.Connected[3] = new NebulaAPI.Player { Id = 3 };
+            False(Multiplayer.SendPacketToPlayer(0, "p", []), "zero is not a remote target");
+            False(Multiplayer.SendPacketToOthers(3, "p", []), "excluding the only peer leaves no recipients");
+            Equal(0, network.MatchingCalls, "empty recipient set never reaches the network");
             roster.Connected[7] = new NebulaAPI.Player { Id = 7 };
             True(Multiplayer.SendPacketToPlayer(3, "p", []), "host targeted send");
             Equal((ushort)3, network.Recipient, "matching player only");
             True(Multiplayer.SendPacketToOthers(3, "p", []), "host exclude send");
             Equal((ushort)7, network.Recipient, "exclude player");
+            roster.Connected.Remove(3);
+            False(Multiplayer.SendPacketToPlayer(3, "p", []), "disconnected player cannot be reached through cached roster state");
+            True(Multiplayer.SendPacketToPlayer(7, "p", []), "surviving peer remains reachable");
+            Equal((ushort)7, network.Recipient, "surviving peer receives the packet");
             session.Factories.PacketAuthor = 7;
             session.Factories.IsIncomingRequest.Value = true;
             True(Multiplayer.IsHandlingRemoteRequest && Multiplayer.RemoteRequestAuthor == 7, "remote author");

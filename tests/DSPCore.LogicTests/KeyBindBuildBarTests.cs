@@ -236,40 +236,62 @@ internal static partial class Program
         Input.Release(KeyCode.L);
         KeyBindRuntime.Update();
         Equal(1, reverseBetaHits, "restored release override triggers callback");
+        Equal((0, 0), (alphaHits, betaHits), "reloaded overrides never dispatch into the old session");
+        Equal(1, reverseAlphaHits, "beta release cannot retrigger alpha");
     }
 
     private static void BuildBarSaveReadRejectsOutOfBounds()
     {
-        static bool Throws(Action<BinaryWriter> write)
+        ResetBuildBarTestState(sandbox: false);
+        var current = new BuildBarSlot(3, 1, 2);
+        True(current.SetPlayerOverride(1001), "customize active save");
+        BuildBarRuntime.Apply();
+        var projected = UIBuildMenu.protos[3, 2];
+        Equal(1001, projected.ID, "active save visible before import");
+
+        static void Import(int count, params (int category, int row, int index, int item)[] entries)
         {
             using var stream = new MemoryStream();
             using (var writer = new BinaryWriter(stream, Encoding.UTF8, true))
             {
                 writer.Write(1);
-                write(writer);
+                writer.Write(count);
+                foreach (var entry in entries)
+                {
+                    writer.Write(entry.category);
+                    writer.Write(entry.row);
+                    writer.Write(entry.index);
+                    writer.Write(entry.item);
+                }
             }
-
             stream.Position = 0;
-            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
-            try
-            {
-                BuildBarSave.Read(reader);
-                return false;
-            }
-            catch (InvalidDataException)
-            {
-                return true;
-            }
+            using var reader = new BinaryReader(stream);
+            new BuildBarSaveHandler().Import(reader);
         }
 
-        True(Throws(w => { w.Write(1); }), "declared count larger than remaining bytes rejected");
-        True(Throws(w => { w.Write(1); w.Write(16); w.Write(1); w.Write(1); w.Write(1); }), "category above vanilla bound rejected");
-        True(Throws(w => { w.Write(1); w.Write(10); w.Write(2); w.Write(1); w.Write(1); }), "extended category 10 rejected");
-        True(Throws(w => { w.Write(1); w.Write(65); w.Write(2); w.Write(1); w.Write(1); }), "extended row 65 rejected");
-        True(Throws(w => { w.Write(1); w.Write(1); w.Write(1); w.Write(13); w.Write(1); }), "index 13 rejected");
-        True(Throws(w => { w.Write(2); w.Write(1); w.Write(1); w.Write(1); w.Write(1); w.Write(1); w.Write(1); w.Write(1); w.Write(2); }), "duplicate slots rejected");
-        False(Throws(w => { w.Write(1); w.Write(15); w.Write(1); w.Write(12); w.Write(1); }), "vanilla boundary accepted");
-        False(Throws(w => { w.Write(1); w.Write(9); w.Write(64); w.Write(12); w.Write(1); }), "extended boundary accepted");
+        void RejectSave(Action load, string reason)
+        {
+            Expect<InvalidDataException>(load, reason);
+            var overrides = DspCore.BuildBar.GetPlayerOverrides();
+            Equal(1, overrides.Count, reason + " cannot leave partial entries");
+            Equal(1001, overrides[current], reason + " cannot erase previous save");
+            True(ReferenceEquals(projected, UIBuildMenu.protos[3, 2]), reason + " cannot clear visible slot");
+        }
+
+        RejectSave(() => Import(1), "truncated save");
+        RejectSave(() => Import(1, (16, 1, 1, 1002)), "category 16");
+        RejectSave(() => Import(1, (10, 2, 1, 1002)), "extended category 10");
+        RejectSave(() => Import(1, (9, 65, 1, 1002)), "extended row 65");
+        RejectSave(() => Import(1, (1, 1, 13, 1002)), "index 13");
+        RejectSave(() => Import(2, (3, 1, 2, 0), (3, 1, 3, -1)), "negative item after valid clear");
+        RejectSave(() => Import(2, (1, 1, 1, 1001), (1, 1, 1, 1002)), "duplicate slot");
+        Import(1, (15, 1, 12, 1002));
+        Equal(1002, DspCore.BuildBar.GetPlayerOverrides()[new BuildBarSlot(15, 1, 12)], "vanilla coordinates survive decoding");
+        Import(1, (9, 64, 12, 0));
+        var restored = DspCore.BuildBar.GetPlayerOverrides();
+        Equal(1, restored.Count, "next save replaces all prior overrides");
+        Equal(0, restored[new BuildBarSlot(9, 64, 12)], "explicit clear survives import");
+        ResetBuildBarTestState(sandbox: false);
     }
 
 

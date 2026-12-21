@@ -64,10 +64,7 @@ internal static class StackTests
         Equal(100, StorageComponent.itemStackCount[itemId]);
         Equal(100, StackRuntime.GetStackCountsForStorage(new StorageComponent { type = EStorageType.Fuel })[itemId]);
         Equal(50, StackRuntime.GetPlayerStackCounts()[1002]);
-        Equal(400, box.grids[0].count);
-        Equal(700, box.grids[0].inc);
-        Equal(600, delivery.grids[0].count);
-        Equal(800, delivery.grids[0].inc);
+        CheckContents();
         Equal(1, box.Notifications);
         Equal(false, StackRuntime.CanSort(box));
         Equal(0, StackRuntime.FreeSpace(box.grids[0].stackSize, box.grids[0].count));
@@ -77,18 +74,28 @@ internal static class StackTests
         Equal(0L, GC.GetAllocatedBytesForCurrentThread() - allocated);
         StackRuntime.SetStorageCount(ref box.grids[0], box.grids[0].stackSize);
         StackRuntime.SetDeliveryCount(ref delivery.grids[0], delivery.grids[0].stackSize);
-        Equal(400, box.grids[0].count);
-        Equal(600, delivery.grids[0].count);
-
+        void CheckContents()
+        {
+            Equal(400, box.grids[0].count);
+            Equal(700, box.grids[0].inc);
+            Equal(600, delivery.grids[0].count);
+            Equal(800, delivery.grids[0].inc);
+            Equal(100, StorageComponent.itemStackCount[itemId]);
+            Equal(inventory.grids[0].stackSize, StackRuntime.GetStackCountsForStorage(inventory)[itemId]);
+            Equal(box.grids[0].stackSize, StackRuntime.GetStackCountsForStorage(box)[itemId]);
+        }
+        CheckContents();
         OptionRuntime.SetString("Simulation", "StackAggregationPolicy", "MaxOnly");
         Equal(330, inventory.grids[0].stackSize);
         Equal(165, box.grids[0].stackSize);
+        CheckContents();
         OptionRuntime.SetString("Simulation", "StackAggregationPolicy", "Multiplicative");
         Equal(619, inventory.grids[0].stackSize);
         Equal(206, box.grids[0].stackSize);
         enabled = false;
         Stacks.Refresh();
         Equal(413, inventory.grids[0].stackSize);
+        CheckContents();
         Equal(true, DspCore.Stacks.Describe().Any(line => line.Contains("mod.b/factor") && line.Contains("disabled")));
 
         DspCore.Stacks.Register("huge", "mod.a", StackScope.All, StackModifierKind.Multiply, double.MaxValue);
@@ -96,12 +103,13 @@ internal static class StackTests
         Equal(100_000_000, inventory.grids[0].stackSize);
         Equal(50_000_000, delivery.grids[0].stackSize);
         Equal(true, StackRuntime.CanSort(box));
+        CheckContents();
         Equal(int.MaxValue, StackRuntime.SumCapacity(int.MaxValue, 1));
         DspCore.Stacks.Register("huge", "mod.a", StackScope.All, StackModifierKind.Multiply, 0);
         Stacks.Refresh();
         Equal(1, box.grids[0].stackSize);
-        Equal(400, box.grids[0].count);
-        Equal(600, delivery.grids[0].count);
+        CheckContents();
+        Equal(false, StackRuntime.CanSort(box));
         box.grids[0].count = 0;
         box.grids[0].inc = 0;
         Equal(true, StackRuntime.TryRestoreOverflow(box, itemId, 400, 0, 700));

@@ -11,10 +11,17 @@ internal static partial class Program
         var events = new List<string>();
         var loading = false;
         var post = new CounterHandler { Value = 42 };
+        post.AfterImport = () => events.Add("import:" + post.Value);
+        var pre = new CounterHandler { Value = 19 };
+        DspCore.Saves.Register("mod.b", pre, CoreLoadOrder.Preload);
         DspCore.Saves.Register("mod.a", post);
         Directory.CreateDirectory(GameConfig.gameSaveFolder);
         SaveRuntime.OnSave("slot");
+        pre.Value = 27;
+        post.Value = 53;
+        True(SaveRuntime.OnSave("retry"), "independent retry slot written");
         post.Value = 7;
+        pre.Value = -1;
         Lifecycle.OnBeforeLoad(name =>
         {
             events.Add("before");
@@ -34,6 +41,7 @@ internal static partial class Program
 
         bool result = true;
         False(SaveRuntimePatches.PreLoadCurrentGame("denied", ref result, out var denied), "inspection blocks vanilla");
+        Equal((-1, 0), (pre.Value, pre.Imports), "preflight denial cannot enter either phase");
         False(loading, "preflight rejection releases loading flag immediately");
         FinalizeAttempt(denied, true);
         SequenceEqual(new[] { "before", "finished:False" }, events, "no success on rejected preflight");
@@ -42,6 +50,7 @@ internal static partial class Program
             events.Clear();
             True(SaveRuntimePatches.PreLoadCurrentGame("slot", ref result, out var attempt), "preflight runs");
             True(loading, "before runs");
+            Equal((19, 7), (pre.Value, post.Value), "vanilla sees new preload data and untouched postload data");
             False(SaveRuntimePatches.PreLoadCurrentGame("nested", ref result, out var nested), "nested load cannot steal context");
             FinalizeAttempt(nested, false);
             True(loading, "nested finalizer preserves active load");
@@ -59,16 +68,17 @@ internal static partial class Program
         {
             if (success) return;
             using (File.Open(Path.ChangeExtension(GameSave.SavePath("slot"), ".dspcore"), FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
-            SaveRuntimePatches.PreLoadCurrentGame("slot", ref result, out next);
+            SaveRuntimePatches.PreLoadCurrentGame("retry", ref result, out next);
         });
         True(SaveRuntimePatches.PreLoadCurrentGame("slot", ref result, out var old), "load to cancel");
         FinalizeAttempt(old, false);
         FinalizeAttempt(old, false);
         True(next != null && loading, "cleanup can start another load without stale finalizer interference");
+        Equal((27, 7), (pre.Value, post.Value), "old finalizer cannot replace retry preload state or publish canceled postload data");
         FinalizeAttempt(next, true);
         FinalizeAttempt(next, true);
-        SequenceEqual(new[] { "before", "finished:False", "before", "refresh:42", "finished:True" }, events, "success after postload then cleanup");
-        Equal(1, post.Imports, "successful postload runs once");
+        SequenceEqual(new[] { "before", "finished:False", "before", "import:53", "refresh:53", "finished:True" }, events, "success after postload then cleanup");
+        Equal((4, 1), (pre.Imports, post.Imports), "four accepted attempts, only the retry reaches postload");
         False(loading, "success releases loading flag");
     }
 
@@ -76,6 +86,8 @@ internal static partial class Program
     {
         var old = GameMain.data = new GameData();
         var handler = new CounterHandler { Value = 99 };
+        var neighbor = new CounterHandler { Value = 81 };
+        DspCore.Saves.Register("mod.b", neighbor, CoreLoadOrder.Preload);
         DspCore.Saves.Register("mod.a", handler);
         SaveRuntimePatches.GameDataDestroy(old);
         var game = new GameData { galaxy = new GalaxyData(), factories = [CreateFactory(31, 2, 101, 501)], factoryCount = 1 };
@@ -84,12 +96,12 @@ internal static partial class Program
         PlanetLifecycleRuntime.Initialize();
         DspCore.GalaxySystems.Register(new GalaxySystemDescriptor("galaxy", "mod.b", galaxy =>
         {
-            events.Add(ReferenceEquals(galaxy, game.galaxy) ? "galaxy:" + handler.Value : "wrong galaxy");
+            events.Add(ReferenceEquals(galaxy, game.galaxy) ? $"galaxy:{handler.Value}:{neighbor.Value}" : "wrong galaxy");
             return new TestGalaxySystem();
         }));
         DspCore.PlanetSystems.Register(new PlanetSystemDescriptor("planet", "mod.b", factory =>
         {
-            events.Add(ReferenceEquals(factory, game.factories[0]) ? "planet:" + handler.Value : "wrong factory");
+            events.Add(ReferenceEquals(factory, game.factories[0]) ? $"planet:{handler.Value}:{neighbor.Value}" : "wrong factory");
             return new BirthSystem();
         }));
         NewGameRuntime.RegisterCallback("mod.a", data =>
@@ -101,11 +113,11 @@ internal static partial class Program
         try
         {
             SaveRuntimePatches.GameDataNewGame(game, false);
-            Equal(99, handler.Value, "failed new game preserves previous value");
+            Equal((99, 81), (handler.Value, neighbor.Value), "failed new game preserves both owners");
             Equal(0, events.Count, "failure skips both callbacks");
             SaveRuntimePatches.GameDataNewGame(game, true);
-            SequenceEqual(new[] { "galaxy:0", "planet:0", "mod:0", "lifecycle:17" }, events, "author sees reset state before lifecycle");
-            Equal(23, handler.Value, "author initialization survives reset");
+            SequenceEqual(new[] { "galaxy:0:0", "planet:0:0", "mod:0", "lifecycle:17" }, events, "author sees reset state before lifecycle");
+            Equal((23, 0), (handler.Value, neighbor.Value), "author initialization survives while the other owner starts clean");
         }
         finally { NewGameRuntime.ResetForTests(); }
     }
@@ -152,6 +164,8 @@ internal static partial class Program
         SaveRuntimePatches.GameDataNewGame(game, true);
         Equal(1, created[1].FreeCount, "different factory with the same ID releases stale system");
         Equal(3, created.Count, "replacement receives a fresh system");
+        PlanetLifecycleRuntime.Update(replacement, 2, true);
+        Equal((10, 11), (created[1].Value, created[2].Value), "replacement ticks only its own system");
         SaveRuntimePatches.GameDataDestroy(game);
         Equal(1, created[2].FreeCount, "replacement freed once");
     }

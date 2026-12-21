@@ -270,13 +270,12 @@ public sealed partial class ProtoPhaseContext
     }
 
     /// <summary>创建物品，名称默认为稳定键。Creates an item named after its stable key.</summary>
-    public ItemProtoBuilder CreateItem(ProtoStableId stableId)
+    internal ItemProtoBuilder CreateItem(ProtoStableId stableId)
     {
         if (stableId == null) throw new ArgumentNullException(nameof(stableId));
         var item = new ItemProto
         {
             Name = stableId.Key,
-            name = stableId.Key,
             StackSize = 100,
             Type = EItemType.Material,
             DescFields = Array.Empty<int>(),
@@ -315,13 +314,12 @@ public sealed partial class ProtoPhaseContext
     }
 
     /// <summary>创建默认耗时 60 帧的配方。Creates a recipe with a default duration of 60 ticks.</summary>
-    public RecipeProtoBuilder CreateRecipe(ProtoStableId stableId, ERecipeType type = ERecipeType.Assemble)
+    internal RecipeProtoBuilder CreateRecipe(ProtoStableId stableId, ERecipeType type = ERecipeType.Assemble)
     {
         if (stableId == null) throw new ArgumentNullException(nameof(stableId));
         var recipe = new RecipeProto
         {
             Name = stableId.Key,
-            name = stableId.Key,
             Type = type,
             TimeSpend = 60,
             Explicit = true,
@@ -338,13 +336,12 @@ public sealed partial class ProtoPhaseContext
     }
 
     /// <summary>创建默认需要 3600 哈希的科技，优先编号从 2000 起默认放入升级页。Creates a 3600-hash technology, defaulting to the upgrade page for preferred IDs of 2000 or higher.</summary>
-    public TechProtoBuilder CreateTech(ProtoStableId stableId)
+    internal TechProtoBuilder CreateTech(ProtoStableId stableId)
     {
         if (stableId == null) throw new ArgumentNullException(nameof(stableId));
         var tech = new TechProto
         {
             Name = stableId.Key,
-            name = stableId.Key,
             Published = true,
             IsLabTech = true,
             HashNeeded = 3600,

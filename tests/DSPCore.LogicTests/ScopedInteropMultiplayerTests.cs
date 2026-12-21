@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace DSPCore.LogicTests;
 
@@ -15,27 +16,29 @@ internal static partial class Program
             b.PublishService("second", "shared");
             True(Interop.TryGetService<string>(out var service, "scope.a:shared") && service == "first", "named services are scoped");
             Reject<ArgumentException>(() => b.RegisterCommand("scope.a:ping", () => { }));
-            var calls = 0;
-            a.RegisterClientIntoOtherSave(() => calls += 100);
-            b.RegisterClientIntoOtherSave(() => calls += 10);
-            a.RegisterClientIntoOtherSave(() => calls++);
-            True(Multiplayer.TryGetClientSaveInitializer("scope.a", out var first), "first owner");
-            True(Multiplayer.TryGetClientSaveInitializer("scope.b", out var second), "second owner");
-            first.IntoOtherSave();
-            Equal(1, calls, "replacement only affects first owner");
-            second.IntoOtherSave();
-            Equal(11, calls, "second owner preserved");
-
-            a.RegisterCommand(" ping ", () => calls++);
-            b.RegisterCommand("ping", () => calls += 10);
-            True(Interop.TryInvoke("scope.a:ping"), "external command ID resolves");
-            Equal(12, calls, "same local command names remain independent");
-            using var subscription = b.Subscribe("scope.a:changed", () => calls++);
-            Equal(0, b.Publish("changed"), "other topic isolated");
-            Equal(1, a.Publish("changed"), "external topic resolves");
-            Equal(13, calls, "listener ran once");
-            Reject<ArgumentException>(() => a.Publish("scope.b:ping"));
+            True(Interop.TryGetService<string>(out var secondService, "scope.b:shared") && secondService == "second", "second service resolves independently");
+            var changes = new List<string>();
+            a.RegisterClientIntoOtherSave(() => changes.Add("obsolete"));
+            b.RegisterClientIntoOtherSave(() => changes.Add("reset B"));
+            a.RegisterClientIntoOtherSave(() => changes.Add("reset A"));
+            a.RegisterCommand(" ping ", () => a.Publish("changed"));
+            b.RegisterCommand("ping", () => b.Publish("changed"));
+            using var watchA = b.Subscribe("scope.a:changed", () => changes.Add("B saw A"));
+            using var watchB = a.Subscribe("scope.b:changed", () => changes.Add("A saw B"));
+            Reject<ArgumentException>(() => a.Publish("scope.b:changed"));
             Reject<ArgumentException>(() => a.Publish(" "));
+            True(Interop.TryInvoke("scope.b:ping"), "B command publishes B's topic");
+            True(Interop.TryInvoke("scope.a:ping"), "A command resolves after trimming");
+            watchA.Dispose();
+            watchA.Dispose();
+            Equal(0, a.Publish("changed"), "disposed listener removed");
+            True(Multiplayer.TryGetClientSaveInitializer("scope.b", out var second), "B save initializer survives A replacement");
+            True(Multiplayer.TryGetClientSaveInitializer("scope.a", out var first), "A save initializer resolves");
+            second.IntoOtherSave();
+            first.IntoOtherSave();
+            Equal(1, b.Publish("changed"), "other owner's listener remains live");
+            SequenceEqual(new[] { "A saw B", "B saw A", "reset B", "reset A", "A saw B" }, changes,
+                "commands, subscriptions and save resets stay scoped across replacement and disposal");
         }
         finally
         {

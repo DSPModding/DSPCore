@@ -26,10 +26,15 @@ internal static partial class Program
         Equal(TestMode.First, otherMode.Value, "same key in another mod stays independent");
         typed.Value = TestMode.First;
         Equal(TestMode.First, mode.Value, "enum writes to the original entry");
+        string writes = "";
+        using var subscription = rows.OnChanged(value => writes += $"{value}/{raw.Value},");
         raw.Value = 5;
         Equal(5, rows.Value, "external integer changes are live");
         Equal(9, otherRows.Value, "other integer unchanged");
         rows.Value = 6;
+        rows.Value = 6;
+        otherRows.Value = 7;
+        Equal("5/5,6/6,", writes, "external and option writes each publish the committed config once");
         Equal(6, raw.Value, "integer writes to the original entry");
         True(Options.TryGetOption("test.interface.a", "Display", "Rows", out var initial), "initial descriptor");
         Equal("UI only", OptionRuntime.ResolveTooltip(initial), "explicit tooltip");
@@ -39,19 +44,26 @@ internal static partial class Program
         Equal("cfg only", raw.Description.Description, "UI edits leave cfg untouched");
 
         var slot = new PickerSessionState();
-        int closed = 0;
+        string actions = "";
         var first = new PickerHandle();
         var second = new PickerHandle();
-        slot.Begin(PickerKind.Item, null, null, null, 2, first);
-        first.OnCancel = () => closed++;
+        slot.Begin(PickerKind.Item, new object(), new object(), "old", 2, first, showLocked: true, filter: _ => false);
+        first.OnCancel = () => actions += "stale,";
+        first.OnRelease = () => actions += "retire,";
         slot.Begin(PickerKind.Item, null, null, "local", 4, second);
         first.Cancel();
-        Equal(0, closed, "stale cancellation cannot close a replacement");
-        Equal(4, slot.InitialPage, "replacement keeps its initial tab");
-        second.OnCancel = () => { closed++; second.Cancel(); slot.Clear(); };
+        Equal("retire,", actions, "replacement retires the old handle without closing the new popup");
+        True(second.IsPending && slot.Handle == second && slot.InitialPage == 4, "replacement owns its initial tab");
+        False(slot.ShowLocked || slot.Filter != null || slot.Owner != null || slot.Anchor != null, "replacement inherits no visibility or lifetime constraints");
+        second.OnCancel = () =>
+        {
+            actions += second.IsPending ? "pending," : "closed,";
+            second.Cancel();
+            slot.Clear();
+        };
         second.Cancel();
         second.Cancel();
-        Equal(1, closed, "reentrant and repeated cancellation close once");
+        Equal("retire,closed,", actions, "handle is retired before a reentrant cancellation");
         False(slot.Active, "cancellation clears the slot");
         var ownerLost = new PickerHandle();
         var replacement = new PickerHandle();
@@ -66,17 +78,19 @@ internal static partial class Program
         True(slot.Handle == replacement && replacement.IsPending, "owner cleanup preserves a reentrant open");
         slot.Complete(true);
         False(replacement.IsPending, "selection retires the handle");
-        var pending = new PickerHandle();
-        pending.OnCancel = () => closed++;
-        pending.Cancel();
-        False(pending.IsPending, "cancel before deferred open prevents later activation");
-        Equal(2, closed, "deferred cancellation runs once");
+        replacement.Cancel();
+        False(slot.Active, "late cancellation after selection cannot reopen the session");
 
         var pager = Ui.Pager(new RectTransform(), 0, 0, 400);
         pager.PageFormat = "{0} of {1}";
         Equal("0 of 0", pager.PageLabel, "custom empty label");
         pager.SetCount(pager.State.PageSize + 1);
+        string turns = "";
+        pager.PageChanged += page => turns += page.PageLabel + ",";
         pager.Next();
+        pager.Next();
+        pager.Step(0);
+        Equal("2 of 2,", turns, "only actual navigation notifies with the refreshed label");
         Equal("2 of 2", pager.PageLabel, "page turn refreshes custom format");
         pager.PageFormat = "{2}";
         Equal("2 / 2", pager.PageLabel, "invalid format falls back on the same page");
@@ -103,7 +117,11 @@ internal static partial class Program
         Equal(30f, footer!.sizeDelta.y, "footer reserves requested height");
         browser.Refresh(new[] { 1, 2 });
         browser.SelectIndex(1);
+        Equal("2", browser.SelectedKey, "selection drives the detail pane");
         browser.Refresh(Array.Empty<int>());
+        Equal(-1, browser.SelectedIndex, "empty browser releases selection");
+        browser.Refresh(new[] { 3, 2 });
+        Equal("3", browser.SelectedKey, "refill starts a new selection even if the old key returns");
         True(ReferenceEquals(header, browser.Header) && ReferenceEquals(footer, browser.Footer), "slots survive empty refresh");
         var plain = Browser(0, 0);
         True(plain.Header == null && plain.Footer == null, "zero heights add no nodes");

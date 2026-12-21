@@ -16,15 +16,19 @@ internal static class OptionChoiceRegressionTests
 
     private static void ChoiceMetadataResolution()
     {
-        var choiceOptions = new OptionDescriptor("h15", "pure", "auto", "desc", null, OptionValueKind.Enum)
-        {
-            Choices = new[]
-            {
-                new OptionChoice("auto", "Automatic"),
-                new OptionChoice("manual", "Manual")
-            }
-        };
+        OptionRuntime.BindForTests();
+        var mod = DspCore.Bind("display.choices", ModKind.Standard);
+        var mode = mod.OptionsSection("layout").ShowInSettings().BindChoice("mode", "auto",
+            [new OptionChoice("auto", "Automatic"), new OptionChoice("manual", "Manual")]);
+        True(Options.TryGetOption("display.choices", "layout", "mode", out var choiceOptions), "bound dropdown available to settings");
         True(OptionRuntime.HasChoices(choiceOptions), "choice descriptor renders a dropdown");
+        mode.Value = OptionRuntime.ResolveChoiceValue(choiceOptions, 1);
+        var saved = mod.OptionsScope().ExportValues();
+        Equal("manual", saved[0].Value, "snapshot stores the selected id without the translated caption");
+        mode.Reset();
+        Equal("auto", mode.Value, "reset selects original choice");
+        mod.OptionsScope().ImportValues(saved);
+        Equal("Manual", OptionRuntime.ResolveChoiceLabel(choiceOptions, mode.Value), "restored id selects the right caption");
         Equal(2, OptionRuntime.ResolveChoiceCount(choiceOptions), "choice count");
         SequenceEqual(new[] { "Automatic", "Manual" }, OptionRuntime.ResolveChoiceLabels(choiceOptions), "choice labels");
         Equal(1, OptionRuntime.FindChoiceIndex(choiceOptions, "MANUAL"), "choice index lookup is case-insensitive");
@@ -32,6 +36,15 @@ internal static class OptionChoiceRegressionTests
         Equal("Manual", OptionRuntime.ResolveChoiceLabel(choiceOptions, "MANUAL"), "choice label lookup is case-insensitive");
         Equal(string.Empty, OptionRuntime.ResolveChoiceValue(choiceOptions, 2), "out-of-range choice index has no writeback value");
         Equal(string.Empty, OptionRuntime.ResolveChoiceValue(choiceOptions, -1), "negative choice index has no writeback value");
+
+        var localized = new OptionDescriptor("display", "mode", "automatic", "Layout", null, OptionValueKind.Enum)
+        {
+            Choices = [new OptionChoice("automatic", "Default"), new OptionChoice("manual", "Default")]
+        };
+        var selected = OptionRuntime.FindChoiceIndex(localized, "MANUAL");
+        Equal("manual", OptionRuntime.ResolveChoiceValue(localized, selected), "duplicate captions cannot redirect a saved selection");
+        Equal(-1, OptionRuntime.FindChoiceIndex(localized, "Default"), "a caption is never a persisted id");
+        Equal("removed", OptionRuntime.ResolveChoiceLabel(localized, "removed"), "unknown legacy value remains identifiable");
 
         var rawChoices = new OptionDescriptor("h15", "raw", "red", "desc", null, OptionValueKind.Enum)
         {
@@ -74,10 +87,12 @@ internal static class OptionChoiceRegressionTests
         var iconTemplate = new GameObject("icon-template").transform;
         var buttonTemplate = new GameObject("button-template").transform;
         var countTemplate = new GameObject("count-template").transform;
-        countTemplate.SetParent(buttonTemplate);
         var iconCountTemplate = new GameObject("icon-count-template").transform;
         iconCountTemplate.SetParent(iconTemplate);
         var unrelatedTemplate = new GameObject("unrelated-template").transform;
+        var wrapper = new GameObject("count-background").transform;
+        wrapper.SetParent(buttonTemplate);
+        countTemplate.SetParent(wrapper);
 
         Equal(MultiProductLayout.ReplicatorCountOrigin.ButtonClone,
             MultiProductLayout.ResolveReplicatorCountOrigin(countTemplate, iconTemplate, buttonTemplate, true),

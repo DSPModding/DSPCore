@@ -23,10 +23,8 @@ public sealed class QuantumPlugin : BaseUnityPlugin
 
         mod.Data(data =>
         {
-            data.CreateItem("quantum-chip").Name(chip)
-                .StackSize(200)
-                .Grid(tab, row: 1, index: 1)
-                .IconTag("chip").IconFromEmbedded("ExampleMod.Icons.chip.png");
+            var part = data.CreateItem("quantum-chip", EItemType.Component, 200,
+                "chip.png", "chip", GridIndexes.From(tab, 1, 1)).Name(chip);
 
             data.CloneBuilding("quantum-assembler", 2305).Name(Name("quantum.assembler", "量子制造台", "Quantum Assembler"))
                 .Grid(tab, row: 1, index: 2)
@@ -34,24 +32,21 @@ public sealed class QuantumPlugin : BaseUnityPlugin
                 .Icon("assembler.png")
                 .ConfigurePrefab(prefab => prefab.assemblerSpeed = 40000);
 
-            data.CreateRecipe("make-quantum-chip").Name(chip)
-                .TimeSeconds(2).Icon("chip.png")
+            data.CreateRecipe("make-quantum-chip", [new(1305)], [new(part)])
+                .TimeSeconds(2)
                 .RecipeType("quantum-forging", "Quantum Forging", "quantum-assembler")
-                .Input(1305) // Quantum Chip / vanilla item ID
-                .Output("quantum-chip")
-                .Grid(tab, row: 1, index: 1)
                 .UnlockByTech("quantum-tech");
 
-            data.CreateTech("quantum-tech").Name(Name("quantum.tech", "量子工程", "Quantum Engineering"))
-                .HashNeeded(7200).Matrix(6005, 10)
+            data.CreateTech("quantum-tech", ResearchCost.Hash(7200, new ItemAmount(6005, 10))).Name(Name("quantum.tech", "量子工程", "Quantum Engineering"))
+                .Icon("tech.png")
                 .GrantItems(new[] { 1305 }, new[] { 1 })
                 .PreTech(1303)
                 .VisibleWhen(history => history.TechUnlocked(1303))
                 .Position(40f, -15f);
 
-            data.CreateTech("quantum-upgrade").Name(Name("quantum.upgrade", "量子强化", "Quantum Upgrade"))
+            data.CreateTech("quantum-upgrade", ResearchCost.Hash(3600, new ItemAmount(part, 5))).Name(Name("quantum.upgrade", "量子强化", "Quantum Upgrade"))
                 .Page(TechPage.Upgrade)
-                .LabTech(false).Matrix("quantum-chip", 5)
+                .LabTech(false)
                 .PreTechImplicit("quantum-tech").RequirePreTechsMax()
                 .Hidden().PreItem("quantum-chip")
                 .Position(40f, -15f);

@@ -69,12 +69,18 @@ internal static partial class Program
         Equal(88, pre.Value, "previous preload survives failed export");
         Equal(0, post.Value, "failed import resets partial state");
 
+        post.FailImport = false;
+        LoadSlot("slot");
+        Equal((88, 88, 3, 2, 2), (pre.Value, post.Value, pre.Imports, post.Imports, completions), "retry imports original blocks once per accepted phase");
+        var other = Path.Combine(root, "other.dspcore");
+        File.WriteAllBytes(other, valid);
         var entry = new UIGameSaveEntry { saveName = "slot" };
         SaveRuntimePatches.PreDeleteSaveFile(entry, out var name);
         True(File.Exists(path), "prefix preserves sidecar until vanilla delete succeeds");
         entry.saveName = "other";
         SaveRuntimePatches.PostDeleteSaveFile(name);
         False(File.Exists(path), "postfix deletes original slot after UI refresh");
+        SequenceEqual(valid, File.ReadAllBytes(other), "a recycled UI row cannot delete the newly displayed slot");
     }
 
     private static void SaveFileRecovery()
@@ -131,7 +137,8 @@ internal static partial class Program
             False(Save(true, "old"), "locked vanilla file rolls back sidecar");
         False(Save(false, "old"), "failed vanilla writes do not commit");
         Equal((byte)9, File.ReadAllBytes(path).Single(), "failed vanilla overwrite leaves the old sidecar untouched");
-        Save(true, "old");
+        True(Save(true, "old"), "unlocked retry commits");
+        SequenceEqual(new byte[] { 42 }, File.ReadAllBytes(game), "retry replaces the failed vanilla write");
         File.WriteAllText(Slot(GameSave.AutoSaveTmp), "stale");
         Save(false, GameSave.AutoSaveTmp);
         False(SaveRuntime.RotateAutoSave(false), "failed vanilla save cannot rotate");
@@ -154,6 +161,11 @@ internal static partial class Program
             False(SaveRuntime.RotateAutoSave(true), "locked oldest file stops rotation");
             True(DspCore.Errors.Reports.Any(error => error is IOException), "rotation I/O error is isolated");
         }
+        True(SaveRuntime.RotateAutoSave(true), "unlock permits retry of the entire rotation");
+        Equal("next", File.ReadAllText(GameSave.SavePath(GameSave.AutoSave0)), "retry installs newest game");
+        Equal("game-new", File.ReadAllText(GameSave.SavePath(GameSave.AutoSave2)), "older game moves just once");
+        Equal("new", File.ReadAllText(Slot(GameSave.AutoSave2)), "paired sidecar follows its own game");
+        Equal("first", File.ReadAllText(Slot(GameSave.AutoSave3)), "oldest surviving sidecar replaces stale slot");
     }
 
     private static void OptionalSidecarBlocks()
@@ -187,6 +199,11 @@ internal static partial class Program
         Equal(0L, imported, "successful empty export gets an import, not a reset");
         Equal(0, resets, "no missing-block fallback");
         Equal(31, neighbor.Value, "neighbor still imports");
+        imported = -1;
+        LoadSlot("missing");
+        Equal((-1L, 1, 0), (imported, resets, neighbor.Value), "absent world resets both owners instead of replaying a zero-byte import");
+        LoadSlot("slot");
+        Equal((0L, 1, 31), (imported, resets, neighbor.Value), "returning to the world restores both blocks");
         DspCore.Saves.Remove("mod.a");
         DspCore.Saves.Remove("mod.b");
         SaveRuntime.OnSave("slot");
@@ -235,6 +252,12 @@ internal static partial class Program
         SaveRuntime.OnSave("slot");
         Load();
         Equal(0, DspCore.BuildBar.GetPlayerOverrides().Count, "valid empty block prevents legacy resurrection");
+        File.WriteAllText(config, "[BuildBarBinds]\n101 = 1002");
+        True(SaveRuntime.OnPreLoad("other"), "world without a native block can still import legacy bindings");
+        SaveRuntime.OnPostLoad();
+        Equal(1002, DspCore.BuildBar.GetPlayerOverrides()[slot], "reset in one world does not suppress legacy fallback elsewhere");
+        Load();
+        Equal(0, DspCore.BuildBar.GetPlayerOverrides().Count, "switching back restores explicit reset despite changed legacy file");
         var neighbor = new CounterHandler { Value = 17 };
         DspCore.Bind("mod.neighbor", ModKind.Standard).Save(neighbor);
         using (File.Open(config, FileMode.Open, FileAccess.Read, FileShare.None)) SaveRuntime.OnSave("slot");
@@ -280,6 +303,7 @@ internal static partial class Program
         second.Value = -1;
         GlobalSaveRuntime.Initialize();
         Equal(22, second.Value, "second block survives disk reload");
+        Equal((2, 2), (first.Imports, second.Imports), "deferred saves do not recursively reimport either owner");
         Equal(14, first.Value, "deferred save actually persisted changes made during import");
         first.Value = 9;
         GlobalSaveRuntime.Save();
@@ -343,6 +367,8 @@ internal static partial class Program
         using var buffer = new MemoryStream();
         using var writer = new BinaryWriter(buffer, Encoding.UTF8, true);
         handler.Export(writer);
+        state.Flags = 0;
+        state.Left.Label = state.Right.Label = "stale";
         buffer.Position = 0;
         using var reader = new BinaryReader(buffer, Encoding.UTF8, true);
         handler.Import(reader);
@@ -415,14 +441,20 @@ internal static partial class Program
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.UTF8, true);
         handler.Export(writer);
+        state.Names.Clear();
+        state.Seen.Clear();
+        state.Map.Clear();
         stream.Position = 0;
         using var reader = new BinaryReader(stream, Encoding.UTF8, true);
         handler.Import(reader);
         Equal(1, migrations, "valid data migrates once");
-        True(state.Names[0] == null && state.Names[1] == "" && state.Names[2]?.Length == 128 && state.Names[3] == null && state.Names[4] == "end", "null and empty must round trip separately");
-        True(state.Seen.Contains("ALICE") && state.Map["bob"] == 1, "import keeps comparers");
+        SequenceEqual(new string?[] { null, "", new string('界', 128), null, "end" }, state.Names, "null, empty and multibyte text retain exact values");
+        Equal(1, state.Map["bob"], "import recovers saved value before later edits");
+        state.Map["Bob"] = 99;
+        state.Seen.Add("stale");
+        True(state.Seen.Contains("ALICE") && state.Map["bob"] == 99, "import keeps comparers");
         handler.IntoOtherSave();
-        True(state.Seen.Contains("alice") && state.Map.ContainsKey("BOB"), "default restore keeps comparers");
+        True(state.Seen.SetEquals(["alice"]) && state.Map["BOB"] == 1 && state.Names.Count == 0, "restore uses an independent default snapshot with original comparers");
         stream.SetLength(0);
         writer.Write(0);
         SaveBlockFormat.WriteBlocks(writer, new[] { new SaveBlock("names", w => { w.Write(2); w.Write(""); w.Write("old"); }, _ => { }) });

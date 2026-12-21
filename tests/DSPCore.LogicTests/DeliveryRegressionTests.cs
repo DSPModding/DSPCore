@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Collections.Generic;
 using BepInEx.Logging;
 using DSPCore.NebulaAdapter;
 using NebulaAPI;
@@ -22,21 +23,35 @@ internal static partial class Program
             if (scenario == 1)
             {
                 Multiplayer.RequestGivePlayerItem(99, 1101, 5, 2, null, "Bob");
+                foreach (ushort invalid in new ushort[] { 0, 1 }) Multiplayer.DeliverPendingPlayerItems(invalid, "Bob");
+                Multiplayer.DeliverPendingPlayerItems(12, "Alice");
+                Equal(0, transport.TargetedSends.Count, "wrong player or key cannot claim Bob's grant");
                 Multiplayer.Read(Multiplayer.Write(save.Export), save.Import);
                 MultiplayerInventoryRuntime.UpdateAt(future);
-                Equal(1, transport.TargetedSends.Count, "already connected user receives restored queue");
+                Equal(1, transport.TargetedSends.Count, "online player receives restored grant automatically");
+                Multiplayer.DeliverPendingPlayerItems(12, "Bob");
+                Equal(1, transport.TargetedSends.Count, "automatic and explicit reconnect delivery share one in-flight grant");
+                var restored = transport.TargetedSends[0];
+                Equal(((ushort)12, 1101, 5, 2), (restored.PlayerId, BitConverter.ToInt32(restored.Payload, 8),
+                    BitConverter.ToInt32(restored.Payload, 12), BitConverter.ToInt32(restored.Payload, 16)), "reconnect resolves current player and preserves items and spray");
                 return;
             }
             if (scenario is 2 or 5 or 6)
             {
-                int callbacks = 0;
-                void Switch(PlayerInventoryResult _) { if (++callbacks == 1) save.IntoOtherSave(); }
+                var completions = new List<int>();
+                void Switch(PlayerInventoryResult result)
+                {
+                    completions.Add(result.RequestedCount);
+                    if (completions.Count == 1) save.IntoOtherSave();
+                }
                 Multiplayer.RequestGivePlayerItem(12, 1101, 1, 0, Switch, "Bob");
                 Multiplayer.RequestGivePlayerItem(12, 1101, 2, 0, Switch, "Bob");
                 if (scenario == 5) Multiplayer.NotifyPlayerLeft(12);
                 else if (scenario == 6) Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
                 else MultiplayerInventoryRuntime.UpdateAt(future);
-                Equal(2, callbacks, "all old requests receive one terminal callback");
+                MultiplayerInventoryRuntime.UpdateAt(future + Stopwatch.Frequency * 60);
+                completions.Sort();
+                SequenceEqual(new[] { 1, 2 }, completions, "each old request completes once even when the first completion changes worlds");
                 False(save.HasData, "old batch cannot enqueue after world replacement");
                 return;
             }
@@ -95,15 +110,15 @@ internal static partial class Program
         {
             Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, true, false, 1, new ushort[] { 1, 12 }));
             var save = new MultiplayerInventoryRuntime.PendingDeliverySaveHandler();
-            int calls = 0;
+            var results = new List<PlayerInventoryResultStatus>();
             transport.ThrowOnTarget = true;
-            Multiplayer.RequestGivePlayerItem(12, 1101, 2, 0, _ => calls++, "Bob");
-            Equal(1, calls, "send failure completes request once");
+            Multiplayer.RequestGivePlayerItem(12, 1101, 2, 0, r => results.Add(r.Status), "Bob");
+            Equal(1, results.Count, "send failure completes request once");
             True(save.HasData, "send failure leaves keyed grant recoverable");
             transport.ThrowOnTarget = false;
             Multiplayer.DeliverPendingPlayerItems(12, "Bob");
             Equal(1, transport.TargetedSends.Count, "failed request releases in-flight marker");
-            Multiplayer.RequestGivePlayerItem(12, 1101, 1, 0, _ => calls++, "Bob");
+            Multiplayer.RequestGivePlayerItem(12, 1101, 1, 0, r => results.Add(r.Status), "Bob");
             var ack = Multiplayer.Write(w =>
             {
                 w.Write(BitConverter.ToInt64(transport.TargetedSends[1].Payload, 0));
@@ -112,7 +127,9 @@ internal static partial class Program
             });
             transport.ThrowOnTarget = true;
             Multiplayer.DispatchHostRelay("dspcore.mp.inv.give.ack", ack, new MultiplayerPacketContext(12, false));
-            Equal(2, calls, "confirmation failure cannot suppress the terminal callback");
+            Multiplayer.DispatchHostRelay("dspcore.mp.inv.give.ack", ack, new MultiplayerPacketContext(12, false));
+            Equal(2, results.Count, "confirmation failure and duplicate ACK still yield one completion");
+            Equal(PlayerInventoryResultStatus.Succeeded, results[^1], "client credit survives failed confirmation send");
             Equal(1, BitConverter.ToInt32(Multiplayer.Write(save.Export), 4), "only the first grant remains");
         }
         finally
@@ -165,8 +182,15 @@ internal static partial class Program
             SequenceEqual(before, Multiplayer.Write(save.Export), "ack without corresponding inventory must not consume grant");
             Equal(0, calls, "no speculative credit");
             mecha.Inventory = restored;
+            var wrongCredit = (byte[])ack.Clone();
+            BitConverter.GetBytes(2).CopyTo(wrongCredit, 13);
+            Multiplayer.DispatchHostRelay("dspcore.mp.inv.give.ack", wrongCredit, new MultiplayerPacketContext(7, false));
+            SequenceEqual(before, Multiplayer.Write(save.Export), "receipt for the right token and count cannot authorize different spray credit");
+            Equal(0, calls, "unverified credit leaves callback pending");
             Ack(); Ack();
             Equal(1, calls, "exactly one verified completion");
+            var confirmation = (DSPCoreEnvelopePacket)session.Network.LastMatchingPacket!;
+            Equal(token, BitConverter.ToInt64(confirmation.Payload, 0), "client receives confirmation for the credited delivery");
             byte[] after = Multiplayer.Write(save.Export);
             Multiplayer.Read(after, save.Import);
             Multiplayer.DeliverPendingPlayerItems(7, "Bob");
@@ -174,11 +198,16 @@ internal static partial class Program
             Equal(6, BitConverter.ToInt32(remainder, 12), "only missing items after reload");
             Equal(3, BitConverter.ToInt32(remainder, 16), "spray conserved after reload");
             True(BitConverter.ToInt64(remainder, 20) != token, "remainder has independent identity");
-            DeliveryReceipts.Confirm(restored, token);
+            Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, false, true, 7, [1, 7]));
+            GameMain.data = new GameData { mainPlayer = new Player { package = restored } };
+            Multiplayer.DispatchPacket(confirmation.Id, confirmation.Payload, new MultiplayerPacketContext(3, false));
+            SequenceEqual(bytes, Multiplayer.Write(w => DeliveryReceipts.Write(w, restored)), "peer cannot settle a receipt");
+            Multiplayer.DispatchPacket(confirmation.Id, confirmation.Payload, new MultiplayerPacketContext(1, true));
             Equal(0, Multiplayer.Write(w => DeliveryReceipts.Write(w, restored)).Length, "settled receipts no longer exported");
         }
         finally
         {
+            GameMain.data = null;
             Multiplayer.UnregisterTransport(adapter);
             MultiplayerInventoryRuntime.ResetForTests();
             NebulaModAPI.MultiplayerSession = null!;
@@ -253,13 +282,21 @@ internal static partial class Program
             Equal(5, replayedActual, "replayed acknowledgement keeps delivered count");
 
             Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, true, false, 1, new ushort[] { 1, 12 }));
-            int cancelled = 0;
-            Multiplayer.RequestGivePlayerItem(12, 1101, 1, 0, _ => cancelled++, "previous");
+            var cancelled = new List<PlayerInventoryResultStatus>();
+            Multiplayer.RequestGivePlayerItem(12, 1101, 1, 0, r => cancelled.Add(r.Status), "previous");
+            var oldRequest = transport.TargetedSends[^1];
             var save = new MultiplayerInventoryRuntime.PendingDeliverySaveHandler();
             save.IntoOtherSave();
+            var delayed = Multiplayer.Write(writer =>
+            {
+                writer.Write(BitConverter.ToInt64(oldRequest.Payload, 0));
+                writer.Write((byte)PlayerInventoryResultStatus.Succeeded);
+                writer.Write(1); writer.Write(0); writer.Write(0);
+            });
+            Multiplayer.DispatchHostRelay("dspcore.mp.inv.give.ack", delayed, new MultiplayerPacketContext(12, false));
             MultiplayerInventoryRuntime.UpdateAt(Stopwatch.GetTimestamp() + Stopwatch.Frequency * 60);
             Equal(0, MultiplayerInventoryRuntime.GetPendingOfflineDeliveryCount("previous"), "old request cannot requeue into new world");
-            Equal(1, cancelled, "world replacement completes pending callbacks exactly once");
+            SequenceEqual(new[] { PlayerInventoryResultStatus.Disconnected }, cancelled, "neither late credit nor timeout completes the old request a second time");
 
             var frame = Multiplayer.Write(w =>
             {
@@ -305,6 +342,11 @@ internal static partial class Program
                 w.Write(1);
                 w.Write(6);
             });
+            var save = new MultiplayerInventoryRuntime.PendingDeliverySaveHandler();
+            var outstanding = Multiplayer.Write(save.Export);
+            foreach (var unauthorized in new[] { new MultiplayerPacketContext(7, false), new MultiplayerPacketContext(12, true), new MultiplayerPacketContext(12, false, true) })
+                Multiplayer.DispatchHostRelay("dspcore.mp.inv.give.ack", partialAck, unauthorized);
+            SequenceEqual(outstanding, Multiplayer.Write(save.Export), "wrong sender, host flag and echo cannot settle the in-flight grant");
             Multiplayer.DispatchHostRelay("dspcore.mp.inv.give.ack", partialAck, new MultiplayerPacketContext(12, false));
             Equal(PlayerInventoryResultStatus.Partial, partial.Status, "partial delivery reported");
             Equal(6, partial.RemainingCount, "partial remainder preserved in receipt");
@@ -350,7 +392,19 @@ internal static partial class Program
             MultiplayerInventoryRuntime.UpdateAt(future);
             var rejectedRetry = transport.TargetedSends[^1];
             True(BitConverter.ToInt64(rejectedRetry.Payload, 0) != timedRequestId, "rejected retry gets a fresh request id");
-            Equal(6, BitConverter.ToInt32(rejectedRetry.Payload, 12), "rejected retry preserves remaining quantity");
+            SequenceEqual(remainder.Payload[8..], rejectedRetry.Payload[8..], "both no-credit attempts preserve item, count, points and token");
+            var accepted = Multiplayer.Write(w =>
+            {
+                w.Write(BitConverter.ToInt64(rejectedRetry.Payload, 0));
+                w.Write((byte)PlayerInventoryResultStatus.Succeeded);
+                w.Write(6); w.Write(3); w.Write(0);
+            });
+            Multiplayer.DispatchHostRelay("dspcore.mp.inv.give.ack", accepted, new MultiplayerPacketContext(12, false));
+            Multiplayer.DispatchHostRelay("dspcore.mp.inv.give.ack", partialAck, new MultiplayerPacketContext(12, false));
+            int sent = transport.TargetedSends.Count;
+            MultiplayerInventoryRuntime.UpdateAt(future + Stopwatch.Frequency * 60);
+            False(save.HasData, "settled grant cannot be resurrected by a late partial ACK");
+            Equal(sent, transport.TargetedSends.Count, "no additional grant follows final credit");
         }
         finally
         {
@@ -372,14 +426,17 @@ internal static partial class Program
             Multiplayer.NotifySessionChanged(adapter.Session);
             int received = 0;
             MultiplayerPacketContext? observed = null;
-            Multiplayer.RegisterPacket("test.client-all", "test.owner", (_, context) =>
+            var processor = new DSPCoreEnvelopePacketProcessor();
+            var sender = DspCore.Bind("test.owner", ModKind.Standard).RegisterPacket("test.client-all", (bytes, context) =>
             {
+                SequenceEqual(new byte[] { 1, 2, 3 }, bytes, "broadcast payload survives both hops");
                 received++;
                 observed = context;
             });
 
-            True(adapter.SendPacket("test.client-all", new byte[] { 1, 2, 3 }, MultiplayerSendTarget.All, 0),
+            True(sender.Send(new byte[] { 1, 2, 3 }),
                 "client All broadcast relays through host");
+            Equal(0, received, "client send cannot echo before host forwarding");
             Equal(1, session.Network.Broadcasts, "client All emits one host relay");
             var relay = (DSPCoreEnvelopePacket)session.Network.LastPacket!;
             Equal(DSPCoreEnvelopeKind.HostRelay, relay.Kind, "client All uses host relay envelope");
@@ -394,8 +451,7 @@ internal static partial class Program
             NebulaPlayerRoster.Players = roster;
             Multiplayer.NotifySessionChanged(adapter.Session);
 
-            True(Multiplayer.DispatchHostRelay(relay.Id, relay.Payload, new MultiplayerPacketContext(3, false)),
-                "host handles client All relay");
+            processor.ProcessPacket(relay, new EnvelopeConnection { PlayerId = 3 });
             Equal(1, received, "host dispatches original packet once");
             Equal((ushort)3, observed!.SenderPlayerId, "host sees original sender id");
             False(observed.SenderIsHost, "host relay does not promote client to host");
@@ -411,8 +467,7 @@ internal static partial class Program
             Multiplayer.NotifySessionChanged(adapter.Session);
             received = 0;
             observed = null;
-            True(Multiplayer.DispatchPacket(forwarded.Id, forwarded.Payload, new MultiplayerPacketContext(1, true)),
-                "forwarded packet dispatches on peer client");
+            processor.ProcessPacket(forwarded, new EnvelopeConnection { PlayerId = 1 });
             Equal(1, received, "peer client receives broadcast once");
             Equal((ushort)3, observed!.SenderPlayerId, "forwarded packet preserves original sender id");
             False(observed.SenderIsHost, "forwarded packet preserves original sender permission");
@@ -472,6 +527,9 @@ internal static partial class Program
             GameMain.data = savedData;
             MegaStructureSync.ApplyPending();
             Equal("test:post", MegaStructures.GetAssignedKey(0), "snapshot restores before queued live states in order");
+            Multiplayer.DispatchPacket("DSPCore.MegaStructures.state", State(0, 0, "test:forged"), new MultiplayerPacketContext(6, false));
+            Equal("test:post", MegaStructures.GetAssignedKey(0), "untrusted peer cannot reassign a star");
+            Equal(MegaStructures.VanillaDysonSphereKey, MegaStructures.GetAssignedKey(1), "unrelated star remains vanilla");
             Multiplayer.DispatchPacket("DSPCore.MegaStructures.state", State(0, 0, "test:late"), new MultiplayerPacketContext(1, true));
             Equal("test:late", MegaStructures.GetAssignedKey(0), "post-snapshot live state applies immediately");
 

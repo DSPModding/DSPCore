@@ -22,7 +22,7 @@ internal static class MountedIconTests
         {
             var pack = ModResources.Pack(owner, root, typeof(MountedIconTests).Assembly);
             pack.Root(owner, owner);
-            Equal(false, AppDomain.CurrentDomain.GetAssemblies().Any(assembly => assembly.GetName().Name == fixture));
+            Equal(false, VirtualIcons.TryGet(assemblyPrefix + "sample", out _));
             var result = pack.MountResourceAssembly(Path.Combine("Fixtures", fixture + ".dll"), resourcePrefix, assemblyPrefix);
             var virtualPath = assemblyPrefix + "sample";
             Equal(1, result.IconCount);
@@ -62,7 +62,17 @@ internal static class MountedIconTests
             Directory.CreateDirectory(Path.Combine(root, "png", "nested"));
             using (var png = assembly.GetManifestResourceStream(resourcePrefix + "sample.png")!)
             using (var output = File.Create(Path.Combine(root, "png", "nested", "file.png"))) png.CopyTo(output);
-            Equal("Assets/test/disk/nested/file", pack.MountIconDirectory("png", "Assets/test/disk/").IconPaths.Single());
+            const string diskPath = "Assets/test/disk/nested/file";
+            Equal(diskPath, pack.MountIconDirectory("png", "Assets/test/disk/").IconPaths.Single());
+            Equal(true, VirtualIcons.TryGet(diskPath, out var parentSprite));
+            var peer = ModResources.Pack("mod.other", root, typeof(MountedIconTests).Assembly);
+            peer.MountIconDirectory("png/nested", "Assets/test/disk/nested/");
+            Equal(true, VirtualIcons.TryGet(diskPath, out var childSprite));
+            Equal(false, ReferenceEquals(parentSprite, childSprite));
+            pack.MountIconDirectory("png", "Assets/test/disk/");
+            Equal(true, VirtualIconRuntimePatches.TryResolveVirtualIcon(diskPath.ToUpperInvariant(), typeof(Texture2D), out var visible));
+            Equal(true, ReferenceEquals(childSprite.texture, visible));
+            Equal(false, UnityEngine.Object.Destroyed.Contains(childSprite.texture));
             File.WriteAllBytes(Path.Combine(root, "sample.bundle"), new byte[] { 1 });
             Equal(2, pack.MountAssetBundle("sample.bundle", "Assets/test/bundle/", "assets/icons/").IconCount);
             Equal(true, VirtualIcons.TryGet("Assets/test/bundle/texture", out _));
@@ -96,7 +106,9 @@ internal static class MountedIconTests
             Equal(false, ReferenceEquals(sprite, replacement));
             Equal(true, ReferenceEquals(replacement, IconRuntime.ResolveSprite(descriptor)));
 
-            VirtualIconRuntimePatches.TryResolveVirtualIcon("Icons/Vanilla", typeof(Sprite), out _);
+            Equal(true, VirtualIconRuntimePatches.TryResolveVirtualIcon(virtualPath, typeof(Texture2D), out var refreshed));
+            Equal(true, ReferenceEquals(replacement.texture, refreshed));
+            Equal(false, VirtualIconRuntimePatches.TryResolveVirtualIcon("Icons/Vanilla", typeof(Sprite), out _));
             var before = GC.GetAllocatedBytesForCurrentThread();
             for (var i = 0; i < 100; i++) VirtualIconRuntimePatches.TryResolveVirtualIcon("Icons/Vanilla", typeof(Sprite), out _);
             Equal(0L, GC.GetAllocatedBytesForCurrentThread() - before);

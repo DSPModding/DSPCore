@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -59,17 +60,21 @@ internal static partial class Program
             Equal("+24", slot.IncText.text, "spray badge");
             InterfaceExpectThrows<ArgumentOutOfRangeException>(() => slot.SetStack(item, 0, 1), "empty stack cannot carry spray");
             Equal(12, slot.Button.tips.itemCount, "rejected stack retains old binding");
-            int left = 0, right = 0;
-            slot.OnClick += modifiers => { if (modifiers == (UiClickModifiers.Control | UiClickModifiers.Shift)) left++; };
-            slot.OnRightClick += modifiers => { if (modifiers == UiClickModifiers.Alt) right++; };
+            Equal(24, slot.Button.tips.itemInc, "failed edit preserves spray points in the tooltip");
+            Equal("+24", slot.IncText.text, "failed edit keeps the spray badge");
+            Equal("12", slot.CountText.text, "failed edit keeps the item count");
+            var clicks = new List<(string Button, UiClickModifiers Modifiers)>();
+            slot.OnClick += modifiers => clicks.Add(("left", modifiers));
+            slot.OnRightClick += modifiers => clicks.Add(("right", modifiers));
             Input.Hold(KeyCode.RightControl);
             Input.Hold(KeyCode.LeftShift);
             slot.Button.OnPointerClick(new PointerEventData { button = PointerEventData.InputButton.Left });
             Input.Reset();
             Input.Hold(KeyCode.RightAlt);
             slot.Button.OnPointerClick(new PointerEventData { button = PointerEventData.InputButton.Right });
-            Equal(1, left, "combined click modifiers captured once");
-            Equal(1, right, "right click has independent modifier snapshot");
+            Input.Reset();
+            SequenceEqual(new[] { ("left", UiClickModifiers.Control | UiClickModifiers.Shift), ("right", UiClickModifiers.Alt) },
+                clicks, "each click goes to exactly one channel with the modifiers held at that instant");
             slot.SetStack(item, 0);
             Equal("0", slot.CountText.text, "explicit zero remains visible");
             False(slot.IncText.gameObject.activeSelf, "old spray badge hidden");
@@ -89,25 +94,36 @@ internal static partial class Program
             field.OnEndEdit += _ => commits++;
             field.Field.text = "unfinished";
             var number = Ui.NumberField(parent, 0, 90, 180, 2.5, 0, 10);
-            double saved = 0;
-            number.OnEndEdit += _ => { saved = number.Number!.Value; number.SetNumber(4); };
+            var saved = new List<double>();
+            number.OnEndEdit += _ =>
+            {
+                saved.Add(number.Number!.Value);
+                number.SetNumber(4);
+            };
+            void Submit(string text, bool cancelled = false)
+            {
+                number.Field.wasCanceled = cancelled;
+                number.Field.text = text;
+                number.Field.onEndEdit.Invoke(text);
+            }
             foreach (var bad in new[] { "", "NaN", "Infinity", "1,5", "11", "-1" })
             {
-                number.Field.text = bad;
-                number.Field.onEndEdit.Invoke(bad);
+                Submit(bad);
                 Equal("2.5", number.Field.text, "invalid edit rolls back");
+                Equal(2.5d, number.Number!.Value, "invalid edit leaves the numeric model untouched");
             }
-            Equal(0d, saved, "invalid number never commits");
-            number.Field.wasCanceled = true;
-            number.Field.text = "9";
-            number.Field.onEndEdit.Invoke("9");
+            Submit("9", cancelled: true);
             Equal("2.5", number.Field.text, "cancel restores committed number");
-            Equal(0d, saved, "cancel skips callback");
-            number.Field.wasCanceled = false;
-            number.Field.onEndEdit.Invoke("3.25");
-            Equal(3.25, saved, "invariant decimal accepted");
+            Equal(0, saved.Count, "invalid and cancelled edits publish nothing");
+            Submit("3.25");
             Equal("4", number.Field.text, "reentrant update wins");
             InterfaceExpectThrows<ArgumentOutOfRangeException>(() => number.SetNumber(double.NaN), "reject nonfinite assignment");
+            Submit("12");
+            Equal("4", number.Field.text, "invalid follow-up restores the callback's committed value");
+            Equal(4d, number.Number!.Value, "rollback keeps the numeric model in sync");
+            Submit("0");
+            Submit("10");
+            SequenceEqual(new[] { 3.25d, 0d, 10d }, saved, "decimal and both endpoints commit once before callback edits");
 
             var pager = Ui.Pager(parent, 0, 140, 300, 1);
             pager.SetCount(4);
@@ -140,6 +156,7 @@ internal static partial class Program
             wheel.OnScroll(turn);
             wheel.OnScroll(turn);
             Equal(1, pager.PageIndex, "wheel consumed once");
+            True(turn.used, "the game cannot reuse a handled page turn");
             var binding = pager.Root.GetComponent<UiPagerWheelBinding>()!;
             UnityEngine.Object.InvokeLifecycle(binding, "OnDisable");
             wheel.OnScroll(WheelAt(parent.gameObject));

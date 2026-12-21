@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using System.Collections.Generic;
 using BepInEx.Bootstrap;
 using BepInEx.Logging;
 using DSPCore.NebulaAdapter;
@@ -17,6 +18,30 @@ internal static partial class Program
         var logger = new ManualLogSource();
         ResetNebulaBridgePluginState();
         ResetNebulaModApiStub();
+        var previousSession = NebulaModAPI.MultiplayerSession;
+        var mod = DspCore.Bind("bridge.consumer", ModKind.Standard);
+        var events = new List<string>();
+        using var start = mod.OnPlanetLoadRequest(id => events.Add("loading " + id));
+        using var finish = mod.OnPlanetLoadFinished(id => events.Add("ready " + id));
+        using var join = mod.OnPlayerJoined(id => events.Add($"join {id} on {Multiplayer.LocalPlayerId}"));
+        using var leave = mod.OnPlayerLeft(id => events.Add($"leave {id} on {Multiplayer.LocalPlayerId}"));
+        void PlayRoom(ushort hostId)
+        {
+            events.Clear();
+            NebulaModAPI.MultiplayerSession = new Session { IsServer = true, LocalPlayer = new NebulaAPI.Player { Id = hostId, IsHost = true } };
+            NebulaModAPI.OnMultiplayerGameStarted?.Invoke();
+            True(Multiplayer.IsHost && Multiplayer.LocalPlayerId == hostId, "room start publishes current host");
+            NebulaModAPI.OnPlayerJoinedGame?.Invoke(new PlayerData { PlayerId = 0 });
+            NebulaModAPI.OnPlayerJoinedGame?.Invoke(new PlayerData { PlayerId = 7 });
+            NebulaModAPI.OnPlanetLoadRequest?.Invoke(101);
+            NebulaModAPI.OnPlanetLoadFinished?.Invoke(101);
+            NebulaModAPI.OnPlayerLeftGame?.Invoke(new PlayerData { PlayerId = 7 });
+            NebulaModAPI.OnMultiplayerGameEnded?.Invoke();
+            NebulaModAPI.MultiplayerSession = null!;
+            False(Multiplayer.IsMultiplayerActive, "game end releases session before bridge deactivation");
+            SequenceEqual(new[] { $"join 7 on {hostId}", "loading 101", "ready 101", $"leave 7 on {hostId}" }, events,
+                "each room transition reaches subscribers once despite activation retries");
+        }
         var previous = MultiplayerRuntime.Transport;
         if (previous != null) Multiplayer.UnregisterTransport(previous);
         try
@@ -30,6 +55,7 @@ internal static partial class Program
             Equal(1, NebulaModAPI.RegisterModCalls, "duplicate activation does not re-register the handshake");
             Equal(1, NebulaModAPI.RegisterPacketsCalls, "duplicate activation does not re-register packets");
 
+            PlayRoom(1);
             True(DSPCoreNebulaAdapterPlugin.TryDeactivateBridge(), "bridge deactivates");
             False(MultiplayerRuntime.HasTransport, "deactivation unregisters the transport");
             False(NebulaModAPI.RegisteredMods.ContainsKey(DSPCoreNebulaAdapterPlugin.PluginGuid), "deactivation unregisters the handshake");
@@ -47,6 +73,7 @@ internal static partial class Program
             True(MultiplayerRuntime.HasTransport && NebulaModAPI.RegisteredMods.ContainsKey(DSPCoreNebulaAdapterPlugin.PluginGuid),
                 "retry registers transport and handshake");
 
+            PlayRoom(2);
             // A failing handshake unregister must not keep the transport attached or lock reactivation.
             NebulaModAPI.ThrowOnUnregister = true;
             True(DSPCoreNebulaAdapterPlugin.TryDeactivateBridge(), "deactivation completes when handshake unregister throws");
@@ -55,6 +82,7 @@ internal static partial class Program
             NebulaModAPI.ThrowOnUnregister = false;
             True(DSPCoreNebulaAdapterPlugin.TryActivateBridge(logger), "bridge reactivates after failed handshake unregister");
             True(MultiplayerRuntime.HasTransport, "reactivation registers transport after failed handshake unregister");
+            PlayRoom(3);
             True(DSPCoreNebulaAdapterPlugin.TryDeactivateBridge(), "reactivated bridge deactivates");
             Equal(0, NebulaModAPI.RegisteredMods.Count, "eventual cleanup removes the previously stuck handshake");
 
@@ -94,6 +122,7 @@ internal static partial class Program
             if (current != null) Multiplayer.UnregisterTransport(current);
             ResetNebulaBridgePluginState();
             ResetNebulaModApiStub();
+            NebulaModAPI.MultiplayerSession = previousSession;
         }
     }
 
@@ -150,6 +179,9 @@ internal static partial class Program
             };
             False(NebulaBridgeLoader.TryActivate(logger), "declined activation with a custom transport returns false");
             False(NebulaBridgeLoaderActivated, "custom transport registration does not mark the bridge active");
+            NebulaBridgeLoader.TryDeactivate();
+            Equal(3, NebulaBridgeLoaderProbe.Deactivations, "declined activation gives the loader no cleanup rights");
+            True(ReferenceEquals(custom, MultiplayerRuntime.Transport), "custom transport stays registered through loader shutdown");
             Multiplayer.UnregisterTransport(custom);
             NebulaBridgeLoaderProbe.Activate = () => true;
             True(NebulaBridgeLoader.TryActivate(logger), "loader activates once the custom transport is gone");

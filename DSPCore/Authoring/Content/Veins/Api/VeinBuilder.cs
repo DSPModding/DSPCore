@@ -27,7 +27,7 @@ public sealed class VeinBuilder
     /// <summary>设置图标路径和可选标签。Sets the icon path and optional tag.</summary>
     public VeinBuilder Icon(string path, string tag = "")
     {
-        if (tag == null) throw new ArgumentNullException(nameof(tag));
+        if (tag != "") TextIconTag.Require(tag);
         draft.IconPath = path ?? throw new ArgumentNullException(nameof(path));
         draft.IconTag = tag;
         return this;

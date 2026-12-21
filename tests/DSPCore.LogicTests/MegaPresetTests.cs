@@ -56,6 +56,8 @@ internal static partial class Program
         var save = new MegaStructureSync();
         var bytes = Multiplayer.Write(save.Export);
         save.IntoOtherSave();
+        Equal(MegaStructures.VanillaDysonSphereKey, MegaStructures.GetAssignedKey(0), "other save cannot inherit a built preset");
+        Equal(MegaStructures.VanillaDysonSphereKey, MegaStructures.GetAssignedKey(2), "late owner cleared with the world");
         Multiplayer.Read(bytes, save.Import);
         Equal("preset.a:ring", MegaStructures.GetAssignedKey(0), "save restored");
         var transport = new S43SyncTransport();
@@ -68,6 +70,8 @@ internal static partial class Program
             MegaStructureSync.Receive(Multiplayer.Write(w => { w.Write((byte)0); w.Write(0); w.Write("preset.b:ring"); }), true);
             Multiplayer.Read(bytes, MegaStructureSync.Join);
             Equal("preset.b:ring", MegaStructures.GetAssignedKey(0), "early live state wins after snapshot");
+            Equal("preset.a:ring", MegaStructures.GetAssignedKey(1), "live update does not suppress snapshot restoration on other stars");
+            Equal("preset.b:late", MegaStructures.GetAssignedKey(2), "late owner survives save and join");
             Equal(0, other, "client does not build on live update");
             Equal(1, builds, "duplicate, import and join never rebuild");
             MegaStructureRuntime.Draw(sphere);
@@ -91,7 +95,10 @@ internal static partial class Program
         Equal(1, other, "second owner builds independently");
         var exit = a.CreateMegaStructure("exit", "Exit").BuildPreset(_ => Stars(2)).Register();
         Equal("preset.a:exit", exit.Key, "world switch preset uses the registered key");
+        True(b.AssignMegaStructure(1, MegaStructures.VanillaDysonSphereKey).Allowed, "release the empty plan before testing world replacement");
+        var beforeExit = GameMain.data;
         False(a.AssignMegaStructure(1, exit.Key).Allowed, "world switch cancels assignment");
+        False(ReferenceEquals(beforeExit, GameMain.data), "assignment reached the preset that replaced the world");
         Equal(MegaStructures.VanillaDysonSphereKey, MegaStructures.GetAssignedKey(1), "new world unchanged");
         MegaStructureSync.Teardown();
         GameMain.data = null;

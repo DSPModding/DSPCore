@@ -343,7 +343,14 @@
       for (var nt = 0; nt < newTechs.length; nt++) {
         var c = newTechs[nt].current;
         var key = 'tech-' + c.id;
-        lines.push('        data.CreateTech(' + csString(key) + ').Name(' + csString(c.name) + ')');
+        if (!c.items.length || c.items.length !== c.itemPoints.length || !Number.isSafeInteger(c.hashNeeded) || c.hashNeeded < 1)
+          throw new Error('Invalid research cost for ' + key);
+        var costs = c.items.map(function (id, i) {
+          if (!Number.isInteger(id) || id < 1 || id >= 12000 || !Number.isInteger(c.itemPoints[i]) || c.itemPoints[i] < 1 || c.itemPoints[i] > 2147483647)
+            throw new Error('Invalid research item for ' + key);
+          return 'new ItemAmount(' + id + ', ' + c.itemPoints[i] + ')';
+        });
+        lines.push('        data.CreateTech(' + csString(key) + ', ResearchCost.Hash(' + c.hashNeeded + ', ' + costs.join(', ') + ')).Name(' + csString(c.name) + ')');
         lines.push('            .Position(' + formatFloatCs(c.x) + ', ' + formatFloatCs(c.y) + ')');
         if (c.page === 1) lines.push('            .Page(TechPage.Upgrade)');
         if (c.isHidden) lines.push('            .Hidden(true)');
@@ -353,13 +360,10 @@
         for (var ip = 0; ip < c.preTechsImplicit.length; ip++) {
           lines.push('            .PreTechImplicit(' + builderRef(c.preTechsImplicit[ip]) + ')');
         }
-        for (var m = 0; m < c.items.length; m++) {
-          lines.push('            .Matrix(' + c.items[m] + ', ' + c.itemPoints[m] + ')');
-        }
         for (var ur = 0; ur < c.unlockRecipes.length; ur++) {
           lines.push('            .UnlockRecipe(' + c.unlockRecipes[ur] + ')');
         }
-        lines.push('            .HashNeeded(' + c.hashNeeded + ');');
+        lines[lines.length - 1] += ';';
       }
       lines.push('    });');
     }

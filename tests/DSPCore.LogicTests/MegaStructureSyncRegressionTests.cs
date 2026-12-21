@@ -24,9 +24,11 @@ internal static partial class Program
         {
             Stars(2);
             bool reenter = true;
+            var notifications = new System.Collections.Generic.List<string>();
             mod.CreateMegaStructure("replay-old", "Old")
                 .OnAssigned(sphere =>
                 {
+                    notifications.Add("old" + sphere.starData.index);
                     if (!reenter || sphere.starData.index != 0) return;
                     reenter = false;
                     var replacement = Multiplayer.Write(w =>
@@ -39,7 +41,7 @@ internal static partial class Program
                     });
                     Multiplayer.Read(replacement, MegaStructureSync.Join);
                 }).Register();
-            mod.CreateMegaStructure("replay-new", "New").Register();
+            mod.CreateMegaStructure("replay-new", "New").OnAssigned(s => notifications.Add("new" + s.starData.index)).Register();
             Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, false, true, 8, new ushort[] { 8 }));
             var first = Multiplayer.Write(w =>
             {
@@ -56,6 +58,7 @@ internal static partial class Program
             int version = MegaStructureRuntime.Version;
             MegaStructureSync.ApplyPending();
             Equal(version, MegaStructureRuntime.Version, "replacement snapshot is not replayed again");
+            SequenceEqual(new[] { "old0", "new0", "new1" }, notifications, "superseded tail cannot invoke old handlers even transiently");
         }
         finally
         {
@@ -76,13 +79,13 @@ internal static partial class Program
         {
             var oldGame = Stars(2);
             bool switched = false;
-            DysonSphere? firstSphere = null;
+            var applied = new System.Collections.Generic.List<DysonSphere>();
             mod.CreateMegaStructure("scene", "Scene")
                 .OnAssigned(sphere =>
                 {
+                    applied.Add(sphere);
                     if (switched) return;
                     switched = true;
-                    firstSphere = sphere;
                     SaveRuntimePatches.GameDataDestroy(oldGame);
                     Stars(2);
                 }).Register();
@@ -97,7 +100,7 @@ internal static partial class Program
             });
             Multiplayer.Read(join, MegaStructureSync.Join);
             True(switched, "scene switch reached during replay");
-            True(firstSphere != null, "old snapshot started applying");
+            True(applied.Count == 1 && ReferenceEquals(oldGame.dysonSpheres[0], applied[0]), "old snapshot started on the original world");
             Equal(MegaStructures.VanillaDysonSphereKey, MegaStructures.GetAssignedKey(0), "replacement world first star untouched");
             Equal(MegaStructures.VanillaDysonSphereKey, MegaStructures.GetAssignedKey(1), "old remaining entries do not leak");
             int version = MegaStructureRuntime.Version;
@@ -110,6 +113,8 @@ internal static partial class Program
                 w.Write("s43:scene");
             });
             Multiplayer.Read(fresh, MegaStructureSync.Join);
+            Equal(2, applied.Count, "old tail dropped without starting callbacks on either world");
+            True(ReferenceEquals(GameMain.data!.dysonSpheres[1], applied[1]), "fresh notification targets the replacement sphere");
             Equal("s43:scene", MegaStructures.GetAssignedKey(1), "fresh join applies to replacement world");
             Equal(MegaStructures.VanillaDysonSphereKey, MegaStructures.GetAssignedKey(0), "fresh join keeps other stars vanilla");
         }
@@ -154,15 +159,18 @@ internal static partial class Program
             GameMain.data = null;
             warnings = DspCore.Logger.WarningCount;
             Multiplayer.Read(Multiplayer.Write(w => { w.Write(1); w.Write(0); w.Write("s43:overflow"); }), MegaStructureSync.Join);
-            for (int i = 0; i < 1024; i++)
+            for (int i = 0; i < 1023; i++)
                 Multiplayer.DispatchPacket("DSPCore.MegaStructures.state", overflow, new MultiplayerPacketContext(11, true));
             byte[] dropped = Multiplayer.Write(w => { w.Write((byte)0); w.Write(1); w.Write("s43:drop"); });
+            var lastAccepted = Multiplayer.Write(w => { w.Write((byte)0); w.Write(0); w.Write("s43:drop"); });
+            Multiplayer.DispatchPacket("DSPCore.MegaStructures.state", lastAccepted, new MultiplayerPacketContext(11, true));
+            Equal(warnings, DspCore.Logger.WarningCount, "the last available slot is usable");
             Multiplayer.DispatchPacket("DSPCore.MegaStructures.state", dropped, new MultiplayerPacketContext(11, true));
             Multiplayer.DispatchPacket("DSPCore.MegaStructures.state", dropped, new MultiplayerPacketContext(11, true));
             Equal(warnings + 1, DspCore.Logger.WarningCount, "capped drain recovery warns once");
             GameMain.data = world;
             MegaStructureSync.ApplyPending();
-            Equal("s43:overflow", MegaStructures.GetAssignedKey(0), "capped queue replays accepted states in order");
+            Equal("s43:drop", MegaStructures.GetAssignedKey(0), "entry 1024 supersedes the snapshot and earlier live states");
             Equal(MegaStructures.VanillaDysonSphereKey, MegaStructures.GetAssignedKey(1), "states past the cap stay dropped");
             Multiplayer.DispatchPacket("DSPCore.MegaStructures.state", dropped, new MultiplayerPacketContext(11, true));
             Equal("s43:drop", MegaStructures.GetAssignedKey(1), "live state resumes immediately after drain");
@@ -202,7 +210,8 @@ internal static partial class Program
                     Multiplayer.Read(next, MegaStructureSync.Join);
                 }).Register();
             mod.CreateMegaStructure("drain-b", "DrainB").Register();
-            mod.CreateMegaStructure("drain-c", "DrainC").Register();
+            int completed = 0;
+            mod.CreateMegaStructure("drain-c", "DrainC").OnAssigned(_ => completed++).Register();
             Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, false, true, 12, new ushort[] { 12 }));
             GameMain.data = null;
             Multiplayer.Read(Multiplayer.Write(w => { w.Write(1); w.Write(0); w.Write("s43:drain-a"); }), MegaStructureSync.Join);
@@ -213,6 +222,7 @@ internal static partial class Program
             GameMain.data = world;
             MegaStructureSync.ApplyPending();
             MegaStructureSync.ApplyPending();
+            Equal(1, completed, "remaining live event delivered exactly once");
             True(reentered, "deferred state triggered a new snapshot during drain");
             Equal("s43:drain-c", MegaStructures.GetAssignedKey(0), "remaining pre-snapshot state replays after new snapshot");
             Equal("s43:drain-b", MegaStructures.GetAssignedKey(1), "new snapshot stays applied for its stars");
@@ -247,7 +257,12 @@ internal static partial class Program
             Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
             var save = new MegaStructureSync();
             byte[] exported = Multiplayer.Write(save.Export);
-            True(exported.Length > 0, "assignment exported after replay recovery");
+            Multiplayer.Read(exported, reader =>
+            {
+                Equal(1, reader.ReadInt32(), "only the assigned star is serialized");
+                Equal(1, reader.ReadInt32(), "save uses star index");
+                Equal("s43:cross", reader.ReadString(), "recovered key is portable across sessions");
+            });
             save.IntoOtherSave();
             Equal(MegaStructures.VanillaDysonSphereKey, MegaStructures.GetAssignedKey(1), "save teardown clears runtime");
             Multiplayer.Read(exported, save.Import);

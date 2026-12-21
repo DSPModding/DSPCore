@@ -12,7 +12,8 @@ internal static class NewGameBoundaryTests
         NewGameRuntime.ResetForTests();
         try
         {
-            var options = DspCore.Bind("start.a", ModKind.Standard).NewGameOptions;
+            var owner = DspCore.Bind("start.a", ModKind.Standard);
+            var options = owner.NewGameOptions;
             var difficulty = options.Choice("difficulty", "difficulty", DayOfWeek.Monday, tip: "tip");
             var count = options.IntRange("items", "items", 4, (1, 12), "tip");
             var rate = options.FloatRange("rate", "rate", 1.25f, (0.5f, 3f), "tip");
@@ -27,10 +28,25 @@ internal static class NewGameBoundaryTests
             Equal(0.75f, rate.Value, "slider updates typed value");
             Throws<ArgumentOutOfRangeException>(() => options.FloatRange("rate", "rate", float.NaN, (0f, 1f), "tip"), "nonfinite selection");
             Throws<InvalidOperationException>(() => options.Toggle("items", "items", tip: "tip"), "conflicting control type");
+            Throws<ArgumentOutOfRangeException>(() => options.IntRange("oversized", "items", 1, (0, 16777217), "tip"), "slider cannot represent adjacent integers");
+            var reopened = options.IntRange("items", "items", 4, (1, 12), "tip");
+            Equal(3, NewGameRuntime.GetModGroups()[0].Options.Length, "failed and repeated declarations add no rows");
+            var starts = new List<(DayOfWeek, int, float, int)>();
+            using var subscription = owner.OnNewGame(_ => starts.Add((difficulty.Value, reopened.Value, rate.Value, other.Value)));
+            NewGameRuntime.RunNewGameCallbacks(new GameData(), false, false);
+            Equal((DayOfWeek.Friday, 12, 0.75f, 8), starts[0], "creation consumes edits after rejected and repeated declarations");
             NewGameRuntime.ResetAllToDefaults();
             Equal(4, count.Value, "reset integer");
             Equal(1.25f, rate.Value, "reset float");
             Equal(DayOfWeek.Monday, difficulty.Value, "reset choice");
+            Equal(4, reopened.Value, "both handles see reset");
+            NewGameRuntime.GetModGroups()[0].Options[1].Control!.Select(9);
+            Equal(9, count.Value, "old handle sees changes through rebuilt page");
+            NewGameRuntime.ResetForNewGalaxySelect();
+            NewGameRuntime.RunNewGameCallbacks(new GameData(), false, false);
+            Equal(2, starts.Count, "one notification per galaxy");
+            Equal((DayOfWeek.Monday, 4, 1.25f, 8), starts[1], "new galaxy starts with original defaults");
+            subscription.Dispose();
             NewGameRuntime.ResetForTests();
             CrossModPrefixOwnershipAndOrdering();
             NewGameRuntime.ResetForTests();
@@ -314,6 +330,9 @@ internal static class NewGameBoundaryTests
         False(NewGameRuntime.IsEnabled(alphaToggle.Id), "source toggle resets to its default");
         True(NewGameRuntime.IsEnabled(betaToggle.Id), "reentrant SetEnabled wins over the reset apply");
         SequenceEqual(new[] { true }, betaNotified, "stale reset notification is skipped after a reentrant change");
+        NewGameRuntime.ResetAllToDefaults();
+        False(betaToggle.Value, "next independent reset clears the reentrant choice");
+        SequenceEqual(new[] { true, false }, betaNotified, "stale notification suppression ends with its dispatch");
     }
 
     private static void Equal<T>(T expected, T actual, string message)

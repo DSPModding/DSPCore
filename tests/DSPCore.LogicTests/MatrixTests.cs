@@ -161,7 +161,8 @@ internal static partial class Program
             MatrixRuntime.TransferMatrixToNext(labs, ref labs[0]);
             Equal(7200, labs[0].matrixServed![8], "reserve two cubes");
             Equal(10800, labs[1].matrixServed![8], "transfer whole cubes");
-            Equal(36000, labs[0].matrixIncServed![8] + labs[1].matrixIncServed![8], "preserve spray points");
+            Equal(14400, labs[0].matrixIncServed![8], "two retained cubes keep their two points each");
+            Equal(21600, labs[1].matrixIncServed![8], "three cubes carry their spray points upstairs");
             Equal(2, MatrixRuntime.ResearchSpeedLimit(ref labs[0], 5), "stock limits lab speed");
             var tech = new TechProto { Items = [6278], ItemPoints = [3600], HashNeeded = 1000000 };
             MatrixRuntime.ApplyPropertyOverrideItems(tech);
@@ -175,6 +176,10 @@ internal static partial class Program
                 MatrixRuntime.NormalizeInsertItemId(6280);
             }
             Equal(0L, GC.GetAllocatedBytesForCurrentThread() - before, "lab steady state allocations");
+            Equal(7200, labs[0].matrixServed![8], "repeated transfers cannot drain reserve");
+            Equal(10800, labs[1].matrixServed![8], "recipient cannot collect a second time");
+            Equal(36000, labs[0].matrixIncServed![8] + labs[1].matrixIncServed![8], "spray conserved over idle ticks");
+            Equal(123, labs[0].matrixServed![2], "vanilla partial cube stays in source");
         }
         finally
         {

@@ -98,15 +98,24 @@ internal static partial class Program
                 {
                     if (registered) return;
                     registered = true;
-                    DspCore.GalaxySystems.Register(new GalaxySystemDescriptor("reentrant.second", "mod.test", _ =>
+                    DspCore.GalaxySystems.Register(new GalaxySystemDescriptor("reentrant.second", "mod.other", _ =>
                     {
                         secondCreated++;
                         return new CallbackGalaxySystem();
                     }));
                 }
             }));
-        GalaxyLifecycleRuntime.EnsureGalaxy(new GalaxyData());
+        var active = new GalaxyData();
+        GalaxyLifecycleRuntime.EnsureGalaxy(active);
         Equal(1, secondCreated, "system registered during Init is initialized in the same ensure pass");
+        var original = ExportGalaxyLifecycleSave();
+        GalaxyLifecycleRuntime.EnsureGalaxy(active);
+        Equal(1, secondCreated, "stable galaxy does not recreate the late registration");
+        SequenceEqual(original, ExportGalaxyLifecycleSave(), "repeat ensure preserves both owners' save records");
+        GalaxyLifecycleRuntime.ClearAllState();
+        GalaxyLifecycleRuntime.EnsureGalaxy(active);
+        Equal(2, secondCreated, "world cleanup invalidates both owners even when the galaxy object is reused");
+        SequenceEqual(original, ExportGalaxyLifecycleSave(), "clean recreation restores the same registrations exactly once");
     }
 
     private sealed class CallbackGalaxySystem : CoreGalaxySystem

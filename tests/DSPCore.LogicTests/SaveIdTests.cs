@@ -66,18 +66,27 @@ internal static partial class Program
         Lifecycle.OnLoadFinished(_ => finished++);
         var sidecar = Path.ChangeExtension(path, ".dspcore");
         var sideBytes = File.ReadAllBytes(sidecar);
+        void CheckRejectedLoad()
+        {
+            True(ProtoIdSaveRuntime.Pending == null && Saves.CurrentProtoIdRemap == null && ProtoIdSaveRuntime.Overrides == null,
+                "rejection discards identity and player data together");
+            Equal(imports, pre.Imports, "rejected load cannot overwrite mod state");
+            using var unlocked = File.Open(sidecar, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        }
         foreach (var bad in new[] { new byte[] { 0 }, sideBytes[..^1] })
         {
             File.WriteAllBytes(sidecar, bad);
             False(SaveRuntime.OnPreLoad("ids"), "a valid footer cannot hide a corrupt sidecar");
             Equal(0, before, "sidecar validation runs before mod callbacks");
-            Equal(imports, pre.Imports, "bad sidecar imports nothing");
+            CheckRejectedLoad();
         }
         File.WriteAllBytes(sidecar, sideBytes);
         using (File.Open(sidecar, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             False(SaveRuntime.OnPreLoad("ids"), "locked sidecar is not an empty save");
+        CheckRejectedLoad();
         File.WriteAllBytes(path, corrupted);
         False(SaveRuntime.OnPreLoad("ids"), "corruption cannot use valid sidecar");
+        CheckRejectedLoad();
         Equal(0, before, "invalid footer never enters BeforeLoad");
         Equal(0, finished, "no completion without BeforeLoad");
         File.WriteAllBytes(path, bytes);
@@ -85,24 +94,30 @@ internal static partial class Program
         bool result = true;
         False(SaveRuntimePatches.PreLoadCurrentGame("ids", ref result, out _), "missing owner blocks vanilla import");
         False(result, "failed game load");
+        CheckRejectedLoad();
         Activate(1201);
         False(SaveRuntime.OnPreLoad("ids"), "incomplete patches block changed assignments");
+        CheckRejectedLoad();
         File.WriteAllBytes(path, BitConverter.GetBytes(234));
         False(SaveRuntime.OnPreLoad("ids"), "sidecar fallback");
-        Equal(imports, pre.Imports, "no handler runs on denial");
+        CheckRejectedLoad();
         ProtoIdLoadContext.Unavailable = null;
         True(SaveRuntime.OnPreLoad("ids"), "sidecar recovery with complete patches");
+        var map = Saves.CurrentProtoIdRemap!;
+        Equal((1100, 1201, 1103), (map.MapModel(1100), map.MapModel(1101), map.MapModel(1103)), "only the saved variants move");
         Equal(1202, Saves.CurrentProtoIdRemap!.MapModel(1102), "variant moved");
         SaveRuntime.CloseLoadStream();
         True(Saves.CurrentProtoIdRemap == null, "failed load cleanup");
         SaveRuntime.OnSave("ids");
         True(SaveRuntime.OnPreLoad("ids"), "matching sidecar");
+        True(Saves.CurrentProtoIdRemap == null, "matching profile clears old mapping");
         SaveRuntime.CloseLoadStream();
         File.WriteAllBytes(path, bytes);
         True(SaveRuntime.OnPreLoad("ids"), "embedded data wins over unrelated sidecar");
         Equal(1201, Saves.CurrentProtoIdRemap!.MapModel(1101), "embedded source selected");
         SaveRuntime.CloseLoadStream();
         ProtoIdLoadContext.Unavailable = "test guard";
+        Equal(imports + 3, pre.Imports, "one preload per accepted profile");
         True(before > 0 && before == finished, "all started loads paired including failed mapping checks");
         True(DspCore.Diagnostics.GetIssues().Any(i => i.Code == "proto.stableId.loadBlocked"), "diagnostic");
     }

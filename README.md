@@ -61,6 +61,19 @@
 
 在面向 .NET Framework 4.7.2 的 BepInEx 项目中引用 `plugins/DSPCore/DSPCore.dll`，再用 `using DSPCore;` 引入框架。下面的示例从插件加载开始，演示如何注册模组内容。
 
+### 添加一组由同一科技解锁的内容
+
+[精密装配示例](DSPCore/Authoring/Content/Builders/Examples/PrecisionAssemblyExample.cs) 在第一页添加两件材料、一台制造台和三条配方。建筑本身就是第三件物品，另有一个模型。示例复用原版图标和预制体。
+
+| 作者要做的事 | 在 `mod.Data` 中调用 | 默认行为与可选设置 |
+| --- | --- | --- |
+| 添加物品 | `data.CreateItem(key, type, stackSize, iconPath, iconTag, gridIndex)` | 稳定键兼作名称键。仅名称另有翻译键时用 `.Name(...)`。文本图标标签限 1 至 6 位英文字母或数字。 |
+| 添加建筑 | `data.CreateBuilding(key, prefabPath, stackSize, iconPath, iconTag, gridIndex)` | 自动关联模型。用 `.BuildBar(4)` 让框架在第 4 类排位。 |
+| 添加配方 | `data.CreateRecipe("core", [new(plate, 2)], [new(core)])` | 两个数组依次是原料和产物。可查到的首产物提供名称、标签和格位，图标交给游戏处理。 |
+| 解锁配方 | `data.CreateTech(key, cost).UnlockRecipe(recipe.Id)` | 一项科技可连续解锁多条配方。按时长和总量用 `ResearchCost.Seconds`，按哈希总量和每哈希点数用 `ResearchCost.Hash`。 |
+
+格位由 `GridIndexes.From(tab, row, index)` 生成，明确隐藏才传 0。科技位置可用布局编辑器确认后导出 C#。跨模组引用和更多示例见[构建器文档](DSPCore/Authoring/Content/Builders/README.md)。使用 AI 辅助开发时可提供[模组开发指南](DSPCore/Authoring/AI.md)。
+
 ### 1. 新模组基础模板（必选 / 推荐 / 可选）
 
 开发一个新模组时，DSPCore 明确区分**必须遵循的规范**与**按需启用的可选能力**——只引入你真正需要的部分，不做强制样板：
@@ -115,11 +128,9 @@ TabSlot tab = mod.RegisterTab("quantum", "tab.quantum.title", "Assets/quantum/ta
 // Data 阶段：按字符串稳定键创建物品、克隆建筑、定义配方与科技（无需手填数字 ID）
 mod.Data(data =>
 {
-    data.CreateItem("quantum-chip").Name("item.quantum_chip.name")
-        .Description("item.quantum_chip.desc")
-        .StackSize(200)
-        .Grid(tab, row: 1, index: 1)
-        .Icon("Assets/quantum/chip");
+    var chip = data.CreateItem("quantum-chip", EItemType.Component, 200,
+        "Assets/quantum/chip", "qchip", GridIndexes.From(tab, 1, 1))
+        .Name("item.quantum_chip.name").Description("item.quantum_chip.desc");
 
     data.CloneBuilding("quantum-assembler", sourceItemId: 2305).Name("item.quantum_assembler.name")
         .Grid(tab, row: 1, index: 2)
@@ -127,15 +138,12 @@ mod.Data(data =>
         .Icon("Assets/quantum/assembler")
         .ConfigurePrefab(prefab => prefab.assemblerSpeed = 10000 * speedMul.Value);
 
-    data.CreateRecipe("make-quantum-chip").Name("recipe.make_quantum_chip.name").TimeSeconds(2)
-        .Input(1305, 1)                 // 原版量子芯片（整数 ID）
-        .Output("quantum-chip", 1)      // 本模组字符串稳定键
-        .Grid(tab, row: 1, index: 1);
+    data.CreateRecipe("make-quantum-chip", [new(1305)], [new(chip)])
+        .Name("recipe.make_quantum_chip.name").TimeSeconds(2);
 
-    data.CreateTech("quantum-tech").Name("tech.quantum_crafting.name")
+    data.CreateTech("quantum-tech", ResearchCost.Seconds(60, new ItemAmount(6004, 10))).Name("tech.quantum_crafting.name")
         .Description("tech.quantum_crafting.desc", "tech.quantum_crafting.conclusion")
         .PreTech(1312)
-        .Matrix(6004, 10)
         .UnlockRecipe("make-quantum-chip");
 });
 ```
@@ -152,11 +160,10 @@ mod.Publish("reactor-overloaded", planetId);
 // 模组 B：无需引用模组 A 的 DLL，直接按字符串键联动
 mod.DataUpdates(data =>
 {
-    if (data.TryGetItemId("com.example.quantum:quantum-chip", out var chipId))
+    if (data.TryGetItemId("com.example.quantum:quantum-chip", out var chipId) &&
+        data.TryGetItemId("super-core-item", out var coreId))
     {
-        data.CreateRecipe("super-core").TimeSeconds(3)
-            .Input("com.example.quantum:quantum-chip", 2)
-            .Output("super-core-item", 1);
+        data.CreateRecipe("super-core", [new(chipId, 2)], [new(coreId)]).TimeSeconds(3);
     }
 }, o => o.After("com.example.quantum"));
 

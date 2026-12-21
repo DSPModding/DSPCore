@@ -17,7 +17,16 @@ internal static partial class Program
         {
             callbacks++;
             data.RegisterItem(new ProtoStableId("ore", 9520), new ItemProto());
-            registry.DataUpdates("b", later => later.RegisterItem(new ItemProto { ID = 9521 }));
+            registry.DataUpdates("b", later =>
+            {
+                var beforeAddition = later.Items;
+                var ore = later.GetItem("a:ore")!;
+                ore.StackSize = 73;
+                later.RegisterItem(new ItemProto { ID = 9521 });
+                SequenceEqual(new[] { 9520 }, beforeAddition.Select(p => p.ID), "captured membership remains fixed");
+                Equal(73, beforeAddition.Single().StackSize, "captured objects still reflect edits");
+                SequenceEqual(new[] { 9520, 9521 }, later.Items.Select(p => p.ID), "fresh view merges LDB and registrations only once");
+            });
             ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
             Reject<InvalidOperationException>(() => registry.Data("late", _ => { }));
         });
@@ -36,6 +45,8 @@ internal static partial class Program
         Equal(1, registry.GetAll().Count, "no late registrations");
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
+        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
+        Equal(73, LDB.items.Select(9520)!.StackSize, "cross-mod change survives repeated phase dispatch");
         Equal(1, callbacks, "once despite reentry");
         SequenceEqual(new[] { 9520, 9521 }, LDB.items.dataArray.Select(p => p.ID), "current and later declarations");
         Equal(0, DspCore.Errors.Reports.Count, "no callback errors");

@@ -19,13 +19,28 @@ internal static partial class Program
         var b = DspCore.Bind("sim.b", ModKind.Standard, "beta");
         try
         {
-            static bool Record(ref CombatStat stat, GameData game, SkillSystem skills) => true;
-            using var firstHooks = a.RegisterCombatHooks(h => h.BeforeZeroHp = Record);
-            using var secondHooks = b.RegisterCombatHooks(h => h.BeforeZeroHp = Record);
+            var stat = new CombatStat();
+            var game = new GameData();
+            var skills = new SkillSystem();
+            int deaths = 0;
+            bool Notify(ref CombatStat target, GameData world, SkillSystem system)
+            {
+                deaths++;
+                return ReferenceEquals(world, game) && ReferenceEquals(system, skills);
+            }
+            static bool Prevent(ref CombatStat target, GameData world, SkillSystem system) => false;
+            using var firstHooks = a.RegisterCombatHooks(h => h.BeforeZeroHp = Prevent);
+            using var secondHooks = b.RegisterCombatHooks(h => h.BeforeZeroHp = Notify);
+            False(CombatPatches.HandleZeroHp(ref stat, game, skills), "a protected unit survives");
+            Equal(0, deaths, "cancelled deaths do not reach the other mod");
             firstHooks.Dispose();
             Equal("sim.b", CombatHooks.Snapshot.Single().OwnerModGuid, "removal preserves the second mod's combat hooks");
+            True(CombatPatches.HandleZeroHp(ref stat, game, skills), "the surviving hook sees the same world and allows vanilla");
+            Equal(1, deaths, "one death observed after protection ends");
             using var cleared = b.RegisterCombatHooks(_ => { });
             Equal(0, CombatHooks.Snapshot.Length, "empty replacement removes the remaining group");
+            True(CombatPatches.HandleZeroHp(ref stat, game, skills), "vanilla runs without hooks");
+            Equal(1, deaths, "cleared hook is never called again");
 
             var left = a.CreateVirtualStatSource("orbit", 0, "orbit.name");
             var right = b.CreateVirtualStatSource("orbit", 0, "orbit.name");
@@ -43,11 +58,26 @@ internal static partial class Program
             DspCore.Saves.NotifyRemapped(new ProtoIdRemapTable(empty, empty));
             Equal(11, calls, "replacement preserves the other mod's callback");
 
+            current.Dispose();
+            DspCore.Saves.NotifyRemapped(new ProtoIdRemapTable(empty, empty));
+            Equal(21, calls, "only the other owner remains after removing the replacement");
+            other.Dispose();
+            DspCore.Saves.NotifyRemapped(new ProtoIdRemapTable(empty, empty));
+            Equal(21, calls, "released subscribers stay silent");
+
             var state = new ScopedSimulationState(42);
             True(ReferenceEquals(state, a.SaveAuto(state, o => o.LoadOrder = CoreLoadOrder.Preload)), "prepared state retained");
             Equal(CoreLoadOrder.Preload, Saves.GetAll().Single(x => x.ModGuid == "sim.a").LoadOrder, "save order retained");
             var global = new ScopedSimulationState(7);
             True(ReferenceEquals(global, a.GlobalSaveAuto(global)), "prepared global state retained");
+            var localSave = Saves.GetAll().Single(x => x.ModGuid == "sim.a").Handler;
+            state.Value = 51;
+            var payload = Multiplayer.Write(localSave.Export);
+            state.Value = -1;
+            global.Value = 8;
+            Multiplayer.Read(payload, localSave.Import);
+            Equal(51, state.Value, "deserialization updates the caller's original instance");
+            Equal(8, global.Value, "local import cannot overwrite global state of the same type");
             b.GlobalSave(writer => writer.Write(1), reader => reader.ReadInt32());
             True(Saves.GetGlobalAll().Any(x => x.ModGuid == "sim.a"), "global state preserved");
             True(Saves.GetGlobalAll().Any(x => x.ModGuid == "sim.b"), "global delegates use second owner");

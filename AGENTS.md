@@ -57,14 +57,25 @@ Apply these checks to every feature, fix and refactor before committing. A later
 - For audits, track each issue in a task draft by scenario, counterexample, result and evidence. Append new findings. Check off only after the applicable checks pass; distinguish disproved reports from fixes.
 - 审计用任务草稿逐项记录场景、反例、结果和证据。新问题追加，适用验证通过才勾选；证伪与修复分开记录。
 
+- Each test must identify the observable contract, an independent source for its expected result and a plausible defect it catches. Exercise real entry points. Verify persisted, displayed or dispatched results and unaffected controls. Never mirror production assignments, teach a stub the answer or change expectations solely to turn a failure green. Recheck existing tests and keep every valid counterexample when rewriting.
+- 每个测试必须能说明可观察契约、独立的预期依据和能抓住的真实反例。从真实入口验证落盘、显示或回调结果及不受影响的对照。禁止复述实现赋值、用桩直接制造预期、为通过测试而改断言。重写时逐项核实旧预期并保留有效反例。
+
 ## Public API acceptance / 公开接口验收
 
 - Start from a real use case and a minimal compilable example. Separate advanced, cross-mod and diagnostic examples. Keep optional policies in the binding callback and inherit the assembly, configuration, resource root and object identity. Keep lifecycle ordering and cleanup inside the framework.
 - 先用真实场景写最小可编译示例，进阶、跨模组和诊断另列。没有实际依据不新增接口。启动策略放在绑定回调，自动继承程序集、配置、资源根和已有对象身份。初始化、输入隔离和清理由框架负责，默认保留原版行为。
 - Keep one path per operation. Use direct calls for simple operations, fluent configuration for complex ones and disposable handles for subscriptions. Use Create for construction, Register for submission, Bind for association, On for subscription, TryGet for optional lookup and Resolve for computed results.
 - 同一操作保留唯一入口，简单操作直接调用，复杂配置链式追加，订阅返回可释放句柄。构造用 Create，提交用 Register，关联用 Bind，订阅用 On，可缺失查询用 TryGet，计算结果用 Resolve。写入走所属上下文，全局查询走静态接口，隐藏内部设施。
-- Order parameters by target, data, value, callback, presentation and advanced configuration. Prefer typed values and positive semantics. Explain exceptions to three required business arguments. Check both configurations and compile examples with tests/verify-public-api.ps1.
-- 参数按目标、数据、值、回调、显示信息、高级配置排序。同族重载保持一致，优先强类型和正向含义。禁止占位 null、相邻布尔开关、可选参数与 params 歧义及重复传值。超过三个必填业务参数须按成组数据解释必要性。两种构建均须通过 tests/verify-public-api.ps1 和示例编译。
+- Minimize the public surface for complete author workflows. Maintain a task-oriented summary of the shortest working calls, inferred data and exceptional overrides. Require a real caller before adding another entry. Compile the examples and run tests/verify-public-api.ps1 in both configurations.
+- 以最少的公开入口覆盖完整作者场景。汇总表按任务写最短可用调用、自动推导项及特殊覆盖方式。新增入口先给真实使用依据。两种构建均须通过 tests/verify-public-api.ps1 和示例编译。
+- Create must receive enough information for usable content. Chain only optional choices. Keep parameter order consistent and use typed inputs. Never split a required group just to shorten a signature. Avoid positional nulls, adjacent switches and optional arguments before params.
+- Create 一次收齐正常使用所需的数据，只有可选项才链式追加。类型明确、同族顺序一致，禁止为缩短签名拆散必填信息，禁止占位 null、相邻布尔开关与可选参数紧邻 params。
+- Validate visible items including identity, display, icon, text tag, type, stack and layout. Accept reliable inheritance or an explicit file source. Validate hidden items separately. Building creation combines item and model registration. Models remain independent for megastructures and other consumers.
+- 普通可见物品核对稳定身份、显示信息、图标、文本标签、类型、堆叠和位置。允许可靠继承和文件提供，隐藏物品单独校验。建筑组合物品和模型，模型可独立供巨构等对象使用。
+- Use named input and output arrays for recipes. Declare unlocks once. Check vanilla initialization order and cache invalidation against installed IL before writing derived data. Vanilla owns maincraft, preTech, empty-path recipe icon fallback and translation of Name into name. TextIconMapping accepts 1–6 ASCII letters or digits, case-insensitively. Test both text forms and boundary lengths.
+- 配方按原料、产物两组数组声明，解锁关系只声明一次。写入派生数据前核对本机原版 IL、初始化顺序和缓存失效。主配方、前置科技、空路径配方图标及 Name 到 name 的翻译交由原版。文本 IconTag 限 1 至 6 位 ASCII 字母或数字，大小写等效，覆盖纯图标和带名称两种写法及长度边界。
+- Verify a complete building, two components, three recipes and one shared technology from declaration through load. Separate human task guidance from AI integration instructions. Use the same validation for code and file input, stable identities in editor exports and explicit research cost units.
+- 按一个建筑、两个组件、三个配方、同一科技的完整场景验证声明到加载。人用任务说明与 AI 接入规范分开。代码与文件输入共用校验，编辑器导出使用稳定身份，研究成本写清单位。
 
 ## Architecture Rules / 架构规则
 

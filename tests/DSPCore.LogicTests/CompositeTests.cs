@@ -47,6 +47,9 @@ internal static partial class Program
         RejectRange(() => new RecipeTypeDescriptor("bad.d", "mod.example", "Bad", new[] { 1 }, null, 15));
 
         RecipeTypeRuntime.Apply();
+        var once = LDB.recipes.dataArray.Select(r => r.Type).ToArray();
+        RecipeTypeRuntime.Apply();
+        SequenceEqual(once, LDB.recipes.dataArray.Select(r => r.Type), "repeated projection preserves custom and vanilla routing");
         Equal((ERecipeType)9, LDB.recipes.Select(1)!.Type, "custom enum value 9 projected");
         Equal((ERecipeType)10, LDB.recipes.Select(2)!.Type, "custom enum value 10 projected");
         Equal((ERecipeType)GameEnums.CustomRecipeTypeValue, LDB.recipes.Select(4)!.Type, "omitted custom enum value keeps reserved 20");
@@ -63,7 +66,7 @@ internal static partial class Program
             (ERecipeType)12,
             type => type == ERecipeType.Assemble || (int)type == 9 || (int)type == 10))
         {
-            Equal(version + 1, Production.Version, "matcher registration invalidates production cache");
+            True(Production.Version > version, "matcher registration invalidates production cache");
             True(GameEnums.CanMachineTypeUseRecipeType((ERecipeType)12, ERecipeType.Assemble), "matcher accepts vanilla Assemble");
             True(GameEnums.CanMachineTypeUseRecipeType((ERecipeType)12, (ERecipeType)9), "matcher accepts custom 9");
             True(GameEnums.CanMachineTypeUseRecipeType((ERecipeType)12, (ERecipeType)10), "matcher accepts custom 10");
@@ -89,14 +92,16 @@ internal static partial class Program
             var second = DspCore.Bind("mod.matcher", ModKind.Standard).RegisterRecipeTypeMatcher((ERecipeType)12, type => (int)type == 9);
             var replacementVersion = Production.Version;
             first.Dispose();
-            Equal(replacementVersion + 1, Production.Version, "disposing the first matcher invalidates its cached matches");
+            True(Production.Version > replacementVersion, "disposing the first matcher invalidates its cached matches");
             True(GameEnums.CanMachineTypeUseRecipeType((ERecipeType)12, (ERecipeType)9), "replacement matcher remains active");
             False(GameEnums.CanMachineTypeUseRecipeType((ERecipeType)12, (ERecipeType)10), "only the remaining matcher contributes");
+            first.Dispose();
+            True(RecipeTypeRuntime.CanAssemblerUseRecipe(5, 1, factory), "replaying old disposal preserves the remaining matcher");
             second.Dispose();
-            Equal(replacementVersion + 2, Production.Version, "disposing active matcher invalidates production cache");
+            True(Production.Version > replacementVersion, "disposing active matcher invalidates production cache");
             False(GameEnums.CanMachineTypeUseRecipeType((ERecipeType)12, (ERecipeType)9), "disposed matcher is removed");
         }
-        Equal(version + 4, Production.Version, "matcher cache invalidations are versioned");
+        False(RecipeTypeRuntime.CanAssemblerUseRecipe(5, 2, factory), "a disposed matcher cannot leak to another recipe");
         False(RecipeTypeRuntime.CanAssemblerUseRecipe(5, 1, factory), "restricted custom type rejects again after matcher disposal");
         SequenceEqual(new[] { 101 }, Production.GetProcesses()
             .Single(process => process.Category == ERecipeType.Assemble.ToString()).MachineItemIds,

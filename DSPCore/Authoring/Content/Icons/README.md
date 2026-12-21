@@ -26,7 +26,7 @@ var cargo = new IconToolNew.IconDesc
 
 itemProto.SetCargoIconDesc(cargo);
 mod.RegisterCargoIconDesc(9554, cargo);
-data.CreateItem("chip").CargoIconDesc(cargo).StackSize(100);
+data.CreateItem("chip", EItemType.Component, 100, "chip.png", "chip", GridIndexes.From(1, 8, 1)).CargoIconDesc(cargo);
 ```
 
 原版 `IconSet` 为每个图标在 `itemDescArr` 中保留 40 个浮点数，顺序依次为七组 RGBA：`faceColor`、`sideColor`、`faceEmission`、`sideEmission`、`iconEmission`、`reserved0`、`reserved1`，随后是 `metallic`、`smoothness`、`solidAlpha`、`iconAlpha`、`iconVari`、`liquidity` 和 `prop0` 到 `prop5`。`IconToolNew.IconDesc` 的 `name`、`id`、`texture` 和 `commit` 不参与图集写入。

@@ -71,7 +71,7 @@ public static class TechProtoAuthoringExtensions
     /// Sets the tech icon tag.
     /// </summary>
     /// <param name="tech">科技原型。Tech proto.</param>
-    /// <param name="iconTag">图标标签。Icon tag.</param>
+    /// <param name="iconTag">1 至 6 位英文字母或数字。One to six ASCII letters or digits.</param>
     /// <returns>同一个科技原型，便于继续链式调用。The same tech proto for chaining.</returns>
     public static TechProto SetIconTag(this TechProto tech, string iconTag)
     {
@@ -80,7 +80,7 @@ public static class TechProtoAuthoringExtensions
             throw new ArgumentNullException(nameof(tech));
         }
 
-        tech.IconTag = iconTag;
+        tech.IconTag = TextIconTag.Require(iconTag);
         return tech;
     }
 

@@ -79,13 +79,22 @@ internal static class IconMountIntegrityTests
             remountPack.MountIconDirectory("png", "Assets/Test/Remount/");
             True(VirtualIcons.TryGet("Assets/Test/Remount/icon", out var newSprite));
             False(ReferenceEquals(oldSprite, newSprite));
-            True(UnityEngine.Object.Destroyed.Contains(oldSprite));
-            True(UnityEngine.Object.Destroyed.Contains(oldTexture));
+            Equal(1, UnityEngine.Object.Destroyed.Count(o => ReferenceEquals(o, oldSprite)));
+            Equal(1, UnityEngine.Object.Destroyed.Count(o => ReferenceEquals(o, oldTexture)));
+            False(UnityEngine.Object.Destroyed.Contains(newSprite.texture));
+            File.Move(Path.Combine(pngDir, "icon.png"), Path.Combine(pngDir, "renamed.png"));
+            remountPack.MountIconDirectory("png", "Assets/Test/Remount/");
+            False(VirtualIcons.TryGet("Assets/Test/Remount/icon", out _));
+            True(VirtualIcons.TryGet("Assets/Test/Remount/renamed", out var renamed));
+            False(ReferenceEquals(newSprite, renamed));
+            True(UnityEngine.Object.Destroyed.Contains(newSprite));
 
             var aliasPackA = ModResources.Pack("mod.alias.a", root);
             var aliasMountA = aliasPackA.MountAssetBundle("dirA/same.bundle", "Assets/Test/AliasA/", "assets/icons/");
             var aliasPackB = ModResources.Pack("mod.alias.b", root);
             var aliasMountB = aliasPackB.MountAssetBundle("dirB/same.bundle", "Assets/Test/AliasB/", "assets/icons/");
+            True(VirtualIcons.TryGet("Assets/Test/AliasB/Machine", out var machineB) && ReferenceEquals(spriteB, machineB));
+            True(VirtualIcons.TryGet("Assets/Test/AliasA/Machine", out var machineA) && ReferenceEquals(spriteA, machineA));
             True(ModResources.TryGetAssetBundle("same.bundle", out var byName));
             True(ReferenceEquals(aliasMountA.Bundle, byName));
             True(ModResources.TryGetAssetBundle(pathA, out var byPathA));
@@ -145,6 +154,8 @@ internal static class IconMountIntegrityTests
                     var concurrentAtlas = new IconSet { itemDescArr = new float[80] };
                     concurrentAtlas.itemIconIndex[cargoItem.ID] = 1;
                     CargoIconColors.Apply(concurrentAtlas);
+                    Equal(face[3], concurrentAtlas.itemDescArr[43]);
+                    Equal(side[2], concurrentAtlas.itemDescArr[46]);
                 }
             });
 

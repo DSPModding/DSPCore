@@ -13,7 +13,7 @@ public static class RecipeProtoAuthoringExtensions
     /// Sets the recipe icon tag.
     /// </summary>
     /// <param name="recipe">配方原型。Recipe proto.</param>
-    /// <param name="iconTag">图标标签。Icon tag.</param>
+    /// <param name="iconTag">1 至 6 位英文字母或数字。One to six ASCII letters or digits.</param>
     /// <returns>同一个配方原型，便于继续链式调用。The same recipe proto for chaining.</returns>
     public static RecipeProto SetIconTag(this RecipeProto recipe, string iconTag)
     {
@@ -22,7 +22,7 @@ public static class RecipeProtoAuthoringExtensions
             throw new ArgumentNullException(nameof(recipe));
         }
 
-        recipe.IconTag = iconTag;
+        recipe.IconTag = TextIconTag.Require(iconTag);
         return recipe;
     }
 

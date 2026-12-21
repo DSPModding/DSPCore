@@ -27,6 +27,16 @@ internal static partial class Program
         b.SetVanillaAchievementsEnabled(false, "old");
         a.SetVanillaAchievementsEnabled(true);
         Check(true, false);
+        foreach (var (first, last) in new[] { (a, b), (b, a) })
+        {
+            first.SetCompetitiveUploadBlocked(true);
+            last.SetCompetitiveUploadBlocked(true);
+            first.SetCompetitiveUploadBlocked(false);
+            first.SetCompetitiveUploadBlocked(false);
+            Check(true, true);
+            last.SetCompetitiveUploadBlocked(false);
+            Check(true, false);
+        }
         a.SetCompetitiveUploadBlocked(true);
         b.SetVanillaAchievementsEnabled(false, "sandbox");
         a.SetVanillaAchievementsEnabled(false, "balance");
@@ -44,10 +54,14 @@ internal static partial class Program
         Check(false, true);
         Equal("", policy.VanillaAchievementBlockReason, "last withdrawal restores UI");
         b.SetVanillaAchievementsEnabled(false, "  ");
+        b.SetCompetitiveUploadBlocked(true);
         a.SetCompetitiveUploadBlocked(false);
+        Check(true, true);
+        b.SetCompetitiveUploadBlocked(false);
         Check(true, false);
         True(policy.VanillaAchievementBlockReason.StartsWith("achievement.b: ") && policy.VanillaAchievementBlockReason.Trim().Length > "achievement.b:".Length, "blank reason has fallback");
         b.SetVanillaAchievementsEnabled(true);
         Check(false, false);
+        Equal("", policy.GetDisabledReason(isVanilla: true, unlocked: false), "the previously locked row is usable again");
     }
 }

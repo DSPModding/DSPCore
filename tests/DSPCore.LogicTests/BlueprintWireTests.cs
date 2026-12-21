@@ -47,17 +47,20 @@ internal static partial class Program
             buildings.SetValue(data, array);
             return data;
         }
-        byte[] Export(BlueprintData source)
+        byte[] Export(BlueprintData source, bool includeExtension = true)
         {
             using var buffer = new MemoryStream();
             using var w = new BinaryWriter(buffer);
             dataType.GetMethod("Export")!.Invoke(ToGame(source), [w]);
-            BlueprintIdentity.WriteTail(source, w);
+            if (includeExtension) BlueprintIdentity.WriteTail(source, w);
             return buffer.ToArray();
         }
         var vanilla = new BlueprintData { buildings = [new BlueprintBuilding { itemId = 2001, modelIndex = 35, parameters = [1001, 99] }] };
-        SequenceEqual(Export(vanilla), Export(BlueprintIdentity.Project(vanilla, active)), "vanilla binary identity");
+        SequenceEqual(Export(vanilla, false), Export(BlueprintIdentity.Project(vanilla, active)), "vanilla binary identity");
         byte[] bytes = Export(body);
+        byte[] native = Export(body, false);
+        True(bytes.Length > native.Length, "modded share adds identity data");
+        SequenceEqual(native, bytes[..native.Length], "unmodified game prefix");
         using var compressed = new MemoryStream();
         using (var gzip = new GZipStream(compressed, CompressionMode.Compress, true)) gzip.Write(bytes);
         const BindingFlags flags = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
@@ -73,7 +76,10 @@ internal static partial class Program
         using var r = new BinaryReader(input);
         var imported = RuntimeHelpers.GetUninitializedObject(dataType);
         dataType.GetMethod("Import")!.Invoke(imported, [r]);
+        Equal((long)native.Length, input.Position, "game Import ends at native prefix boundary");
+        SequenceEqual(bytes[native.Length..], input.ToArray()[native.Length..], "share preserves full extension");
         True(ProtoIdEnvelope.Read(r, ProtoIdEnvelope.Blueprint) != null, "vanilla stops exactly at the extension");
+        Equal((long)native.Length, input.Position, "inspection leaves extension available for actual restore");
         var result = (Array)buildings.GetValue(imported)!;
         Equal(body.buildings.Length, result.Length, "vanilla body count");
         var restored = new BlueprintBuilding[result.Length];
@@ -87,7 +93,7 @@ internal static partial class Program
             if (b.tempInputObjIdx >= 0) b.inputObj = restored[b.tempInputObjIdx];
             if (b.tempOutputObjIdx >= 0) b.outputObj = restored[b.tempOutputObjIdx];
         }
-        Console.WriteLine($"[PASS] Unpatched blueprint binary codec {assembly.ManifestModule.ModuleVersionId}, {input.Length - input.Position} tail bytes");
+        Console.WriteLine($"[PASS] Unpatched blueprint binary codec {assembly.ManifestModule.ModuleVersionId}, {bytes.Length - native.Length} tail bytes");
         return new BlueprintData { buildings = restored, icon0 = body.icon0, icon1 = body.icon1, icon2 = body.icon2, icon3 = body.icon3, icon4 = body.icon4 };
     }
 }

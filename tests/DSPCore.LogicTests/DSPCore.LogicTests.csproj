@@ -189,6 +189,7 @@
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Planets\Api\PlanetSystemDescriptor.cs" Link="Linked\PlanetSystemDescriptor.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Planets\Api\PlanetSystemRegistry.cs" Link="Linked\PlanetSystemRegistry.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Planets\Api\PlanetSystems.cs" Link="Linked\PlanetSystems.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Content\DataPhases\Api\ContentCreation.cs" Link="Linked\ContentCreation.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Builders\Api\ItemProtoBuilder.cs" Link="Linked\ItemProtoBuilder.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Builders\Api\RecipeProtoBuilder.cs" Link="Linked\RecipeProtoBuilder.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Techs\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />

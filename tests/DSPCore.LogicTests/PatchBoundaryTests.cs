@@ -13,14 +13,19 @@ internal static partial class Program
         {
             PatchRuntime.ApplyRegisteredPatches(new object());
             var mod = DspCore.Bind("patch.integration", ModKind.Standard);
-            int applied = 0;
-            mod.Patch("plain", () => applied++);
-            mod.Patch("integration", () => applied++, p => p.RequirePlugin("not.installed", "1.2.0"));
-            mod.Patch("disabled", () => applied++, p => p.When(() => false, () => "disabled"));
-            Equal(1, applied, "only the unconditional patch runs");
+            var effects = new System.Collections.Generic.List<string>();
+            var peer = DspCore.Bind("patch.peer", ModKind.Standard);
+            mod.Patch("plain", () => effects.Add("plain"));
+            mod.Patch("integration", () => effects.Add("missing plugin"), p => p.RequirePlugin("not.installed", "1.2.0"));
+            mod.Patch("disabled", () => effects.Add("disabled"), p => p.When(() => false, () => "disabled"));
+            SequenceEqual(new[] { "plain" }, effects, "only the unconditional patch runs");
             int registered = Patches.GetAll().Count;
-            Reject<ArgumentException>(() => mod.Patch("invalid", () => applied++, p => p.RequirePlugin(" ")));
+            Reject<ArgumentException>(() => mod.Patch("invalid", () => effects.Add("invalid"), p => p.RequirePlugin(" ")));
             Equal(registered, Patches.GetAll().Count, "failed configuration leaves no registration");
+            peer.Patch("plain", () => effects.Add("peer"));
+            mod.Patch("invalid", () => effects.Add("corrected"));
+            SequenceEqual(new[] { "plain", "peer", "corrected" }, effects,
+                "a rejected configuration reserves no key and a peer can install the same local patch");
             PatchReentryBoundaries();
             PatchConditionExceptionRetries();
             PatchCrossModFailureBoundaries();

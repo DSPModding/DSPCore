@@ -167,8 +167,20 @@ internal static partial class Program
     private static void ModelCloneFailureAndLateRegistration()
     {
         LDB.models.dataArray = [new ModelProto { ID = 100, prefabDesc = new PrefabDesc { modelIndex = 100, materials = new[] { new Material("base") } } }];
-        DspCore.Models.Register(new ModelDescriptor("mod.failing", 100, 201, configurePrefab: _ => throw new InvalidOperationException("configure failure")));
-        DspCore.Models.Register(new ModelDescriptor("mod.valid", 100, 202, configurePrefab: prefab => prefab.customValue = 42));
+        int failures = 0, successes = 0;
+        DspCore.Models.Register(new ModelDescriptor("mod.failing", 100, 201, configurePrefab: prefab =>
+        {
+            failures++;
+            prefab.customValue = 97;
+            prefab.materials![0] = new Material("aborted");
+            throw new InvalidOperationException("configure failure");
+        }));
+        var sourceMaterial = LDB.models.Select(100)!.prefabDesc!.materials![0];
+        DspCore.Models.Register(new ModelDescriptor("mod.valid", 100, 202, configurePrefab: prefab =>
+        {
+            successes++;
+            prefab.customValue += 42;
+        }));
 
         ModelRuntime.Apply();
         Equal(1, DspCore.Errors.Reports.Count, "failing descriptor reports once");
@@ -182,8 +194,14 @@ internal static partial class Program
         Equal(2, DspCore.Models.GetAll().Count, "late declaration leaves count unchanged");
         True(LDB.models.Select(203) == null, "late declaration not visible");
 
+        var published = LDB.models.Select(202);
         ModelRuntime.Apply();
         Equal(2, LDB.models.dataArray.Length, "second apply is idempotent");
+        Equal((1, 1), (failures, successes), "neither callback is replayed");
+        True(ReferenceEquals(published, LDB.models.Select(202)), "existing consumers keep their model");
+        var original = LDB.models.Select(100)!.prefabDesc!;
+        Equal(0, original.customValue, "aborted configuration cannot affect source");
+        True(ReferenceEquals(sourceMaterial, original.materials![0]), "failed clone cannot replace source material slot");
         Equal(1, DspCore.Errors.Reports.Count, "second apply does not retry the failed descriptor");
     }
 }

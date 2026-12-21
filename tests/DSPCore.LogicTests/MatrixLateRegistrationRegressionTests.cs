@@ -76,12 +76,30 @@ internal static partial class Program
             Equal(7200, expanded.matrixServed[2], "existing served stock is preserved");
             Equal(3600, expanded.matrixIncServed[2], "existing inc stock is preserved");
             Equal(0, expanded.matrixServed[6], "new matrix slot starts empty");
-            int total = 0;
-            for (int i = 0; i < LabComponent.matrixIds.Length; i++) total += expanded.matrixServed[i];
-            Equal(7200, total, "vanilla fill loop can traverse every matrix slot without overflow");
+            int total = 0, spray = 0;
+            for (int i = 0; i < LabComponent.matrixIds.Length; i++)
+            {
+                total += expanded.matrixServed[i];
+                spray += expanded.matrixIncServed[i];
+            }
+            Equal((7200, 3600), (total, spray), "fill traverses all slots without inventing stock or spray");
+
+            expanded.matrixServed[6] = 10800;
+            expanded.matrixIncServed[6] = 21600;
+            Matrices.Register("mod.peer", 8812, 0x667788FFu);
+            MatrixRuntime.EnsureEntityLabResearchArrays(factory, 1);
+            MatrixRuntime.EnsureEntityLabResearchArrays(factory, 1);
+            var reopened = factorySystem.labPool[7];
+            Equal(6278, LabComponent.matrixIds[6], "first late matrix retains its slot");
+            Equal(8812, LabComponent.matrixIds[7], "second owner gets next slot");
+            SequenceEqual(new[] { 0, 0, 7200, 0, 0, 0, 10800, 0 }, reopened.matrixServed!, "repeat fill keeps vanilla and custom stocks separate");
+            SequenceEqual(new[] { 0, 0, 3600, 0, 0, 0, 21600, 0 }, reopened.matrixIncServed!, "spray points stay with the correct matrix");
 
             // 无效实体、越界 labId 与空工厂必须安全跳过。
             MatrixRuntime.EnsureEntityLabResearchArrays(factory, 0);
+            factory.entityPool[1].labId = factorySystem.labPool.Length;
+            MatrixRuntime.EnsureEntityLabResearchArrays(factory, 1);
+            Equal(10800, factorySystem.labPool[7].matrixServed![6], "out-of-range lab cannot touch last valid slot");
             MatrixRuntime.EnsureEntityLabResearchArrays(factory, 2);
             MatrixRuntime.EnsureEntityLabResearchArrays(null, 1);
 

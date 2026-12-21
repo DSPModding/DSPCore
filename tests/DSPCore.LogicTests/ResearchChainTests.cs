@@ -46,7 +46,14 @@ internal static partial class Program
             Equal(4f, Matrices.ResearchSpeed(4, system, ref lab), "reused lab slot");
 
             bool unlocked = false;
-            using var subscription = firstMod.OnTechUnlocked((id, level, direct) => unlocked = id == parent.ID && level == 2 && direct);
+            int firstCalls = 0, secondCalls = 0;
+            using var subscription = firstMod.OnTechUnlocked((id, level, direct) =>
+            {
+                firstCalls++;
+                unlocked = id == parent.ID && level == 2 && direct;
+            });
+            using var observer = secondMod.OnTechUnlocked((_, _, _) => secondCalls++);
+            TechPageRuntime.NotifyUnlock(tech.ID, 2, true);
             int installs = 0;
             TechPageRuntime.OnFirstNodeRefresh(() => installs++);
             Equal(1, installs, "unlock subscription before startup installs history hook");
@@ -76,6 +83,11 @@ internal static partial class Program
             TechVisibilityPatch.RefreshGroup(source, arrows);
             True(source.connGroup.gameObject.activeSelf, "unlock restores shared stem");
             SequenceEqual(new[] { parent }, tech.preTechArray, "visibility leaves resolved prerequisites intact");
+            subscription.Dispose();
+            TechPageRuntime.NotifyUnlock(tech.ID, 1, false);
+            Equal(2, firstCalls, "disposed owner stops receiving history events");
+            Equal(3, secondCalls, "peer still receives every unlock once");
+            True(TechPageRuntime.ConnectionVisible(tech, false), "last observed unlock remains effective");
             VerifyConnectionBranches();
         }
         finally { Matrices.ResetForTests(); }

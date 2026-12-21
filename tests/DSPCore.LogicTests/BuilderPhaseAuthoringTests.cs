@@ -38,6 +38,9 @@ internal static class BuilderPhaseAuthoringTests
             otherIcon.AssetPath == IconAssetPaths.Embedded(other.Assembly, "part.png"), "second assembly is independent");
         Check(!before.Contains(local.Proto) && !data.Items.Contains(remote.Proto) && updates.Items.Contains(remote.Proto) &&
             updates.Items.Contains(item.Proto) && updates.Recipes.Contains(recipe.Proto) && updates.Techs.Contains(tech.Proto), "phase snapshots");
+        var later = other.GetData(CoreDataPhase.DataFinalFixes);
+        Check(later.Items.Count(x => x == local.Proto) == 1 && later.Items.Count(x => x == remote.Proto) == 1,
+            "same local key from two owners remains distinct in final fixes");
         var foreign = data.CreateRecipe("foreign").RecipeType("phase.external");
         other.RegisterRecipeType("phase.external", "External", options =>
         {
@@ -63,10 +66,15 @@ internal static class BuilderPhaseAuthoringTests
         item.BuildBar(2, 1, 1).BuildBar(2, 1, 1).BuildBar(0, 1, 1);
         local.BuildBar(2, 1, 1);
         var pending = new ItemProto();
-        new ItemProtoBuilder(owner, "later", pending).BuildBar(2, 1, 1).BuildBar(0, 1, 1);
+        new ItemProtoBuilder(owner, "later", pending).BuildBar(2, 1, 1).BuildBar(0, 1, 1).BuildBar(2, 1, 2);
         pending.ID = remote.Id;
         var slot = new BuildBarSlot(2, 1, 1);
-        Check(DspCore.BuildBar.GetAll()[slot] == item.Id && DspCore.BuildBar.GetAll()[slot] == item.Id, "keep existing after deferred resolution");
+        for (int read = 0; read < 2; read++)
+        {
+            var bar = DspCore.BuildBar.GetAll();
+            Check(bar[slot] == item.Id, "deferred conflict preserves first item");
+            Check(bar[new BuildBarSlot(2, 1, 2)] == remote.Id, "failed slot does not discard valid deferred binding");
+        }
         var warnings = DspCore.Diagnostics.GetIssues().Where(issue => issue.OwnerModGuid == owner && issue.Code == "builder.buildbar.failed").ToArray();
         Check(warnings.Length == 4 && warnings.Count(issue => issue.Message.Contains("Invalid")) == 2 &&
             warnings.Any(issue => issue.Subject == owner + ":later" && issue.Message.Contains("Occupied")), "one diagnostic per failure");

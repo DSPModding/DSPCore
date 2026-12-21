@@ -8,12 +8,12 @@ internal static class TabContextBoundaryTests
 {
     public static void Run()
     {
-        DspCore.ResetForTests();
-        ModContextTabAndKeyGuards();
-        DspCore.ResetForTests();
-        TabRegistryCrossModIdentity();
-        DspCore.ResetForTests();
-        KeyBindRegistryValidation();
+        foreach (Action scenario in new Action[] { ModContextTabAndKeyGuards, TabRegistryCrossModIdentity, KeyBindRegistryValidation })
+        {
+            DspCore.ResetForTests();
+            try { scenario(); }
+            finally { DspCore.ResetForTests(); }
+        }
     }
 
     private static void ModContextTabAndKeyGuards()
@@ -75,6 +75,13 @@ internal static class TabContextBoundaryTests
         Throws<ArgumentException>(() => context.RegisterProfilerEntry("id", " ", null), "blank profiler display name rejected");
 
         True(DspCore.Tabs.TryGetSlot("machines", out _), "short tab id remains resolvable");
+        var cell = GridIndexes.From(virtualSlot, 2, 3);
+        var peer = new ModContext("mod.b", ModKind.Standard, root, typeof(TabContextBoundaryTests).Assembly, null);
+        var peerSlot = peer.RegisterTab("machines", "tab.peer", "Assets/icons/other.png");
+        False(Tabs.TryGetSlot("machines", out _), "late owner invalidates cached unique short id");
+        True(Tabs.TryGetSlot("mod.a:machines", out var original), "existing layout resolves by owner");
+        Equal(cell, GridIndexes.From(original, 2, 3), "old cell remains addressable");
+        True(cell != GridIndexes.From(peerSlot, 2, 3), "same row and column on another page cannot alias");
     }
 
     private static void TabRegistryCrossModIdentity()
@@ -89,6 +96,7 @@ internal static class TabContextBoundaryTests
 
         var slotA = tabs.AddTab(new CoreTabDescriptor("shared", "mod.a", "Title A", "icon.a", 5));
         var afterA = tabs.Version;
+        True(tabs.TryGetSlot("shared", out var unique) && unique == slotA, "cache unique short lookup before peer loads");
         var slotB = tabs.AddTab(new CoreTabDescriptor("shared", "mod.b", "Title B", "icon.b", 1));
         True(slotA.Value != slotB.Value, "same short id in different mods gets distinct slots");
         Equal(2, tabs.GetAll().Count, "both mod tabs retained");
@@ -100,7 +108,10 @@ internal static class TabContextBoundaryTests
         Equal("mod.b", tabs.GetAll()[0].OwnerModGuid, "get all orders by tab order first");
         Equal(afterA + 1, tabs.Version, "adding second mod tab bumps version");
 
-        var replaced = tabs.AddTab(new CoreTabDescriptor("shared", "mod.a", "Title A2", "icon.a2", 7));
+        var replaced = tabs.AddTab(new CoreTabDescriptor("shared", "mod.a", "Title A2", "icon.a2", 0));
+        Equal("mod.a", tabs.GetAll()[0].OwnerModGuid, "picker order refreshes independently of stable slot identity");
+        False(tabs.TryGetSlot("shared", out _), "reordering cannot resolve ambiguity by picking first");
+        True(tabs.TryGetSlot("mod.a:shared", out var updated) && updated == slotA, "external layout still targets original slot");
         Equal(slotA.Value, replaced.Value, "same mod replacement keeps slot");
         Equal(2, tabs.GetAll().Count, "same mod replacement does not add entry");
         Equal("Title A2", tabs.GetAll().Single(tab => tab.OwnerModGuid == "mod.a").Title, "same mod replacement updates descriptor");
@@ -126,7 +137,11 @@ internal static class TabContextBoundaryTests
         True(keys.GetAll().Any(item => item.OwnerModGuid == "mod.b" && item.DisplayName == "B"), "mod.b key retained");
         Equal(afterA + 1, keys.Version, "second mod key bumps version");
 
+        var menu = KeyBinds.GetAll();
         keys.Register(new KeyBindDescriptor("shared", "mod.a", "A2", "F3"));
+        Equal("F1", menu.Single(key => key.OwnerModGuid == "mod.a").DefaultKey, "open menu snapshot survives replacement");
+        Equal("F3", KeyBinds.GetAll().Single(key => key.OwnerModGuid == "mod.a").DefaultKey, "refreshed menu sees new key");
+        Equal("F2", KeyBinds.GetAll().Single(key => key.OwnerModGuid == "mod.b").DefaultKey, "peer binding stays independent");
         Equal(2, keys.GetAll().Count, "same mod key replacement does not duplicate");
         Equal(1, keys.GetAll().Count(item => item.OwnerModGuid == "mod.a"), "mod.a key replaced once");
         Equal("A2", keys.GetAll().Single(item => item.OwnerModGuid == "mod.a").DisplayName, "mod.a replacement descriptor used");

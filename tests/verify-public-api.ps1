@@ -61,6 +61,12 @@ function Check-Shape($type, $method) {
         }
         if ($variadic -and $previous.IsOptional) { $errors.Add("Optional argument before params: $method") }
     }
+    if ($type.Name -eq 'ProtoPhaseContext') {
+        $minimum = @{ CreateItem=6; CreateBuilding=6; CreateRecipe=3; CreateTech=2 }
+        if ($minimum.ContainsKey($method.Name) -and $required -ne $minimum[$method.Name]) {
+            $errors.Add("Incomplete or redundant creation arguments: $method")
+        }
+    }
     if ($required -gt 3 -and $required -gt $groupedInputs[$id]) { $errors.Add("Explain $required required business arguments: $id") }
     if ($type.Name -like '*Builder' -and $method.Name -in 'Finish','Complete','Commit') { $errors.Add("Unexpected builder terminator: $method") }
     if ($method.Name -in 'ClaimExclusiveDomain','DeclareDomainCompatibleWith','PatchForPlugin','InteropId','IconFromFile','IconFromResources') {
@@ -83,6 +89,8 @@ function Check-Shape($type, $method) {
 $order = @{}
 # Upper bounds count the receiver separately. Each exception is a specific family of inseparable inputs.
 $groupedInputs = @{
+    # Identity, item profile, icon/tag and location must be valid together before registration.
+    'ProtoPhaseContext.CreateItem'=6; 'ProtoPhaseContext.CreateBuilding'=6
     # A rectangle, its parent and the value or rendering callback displayed inside it.
     'GridDsl.Inset'=4; 'LayoutInsets..ctor'=4; 'LayoutRect..ctor'=4
     'Ui.InputField'=4; 'Ui.NumberField'=4; 'Ui.Pager'=4; 'Ui.ScrollView'=5; 'Ui.PagedList'=7; 'Ui.CardBrowser'=8

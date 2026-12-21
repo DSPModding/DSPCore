@@ -41,7 +41,7 @@ public sealed class RecipeProtoBuilder
     /// <summary>覆盖显示名本地化键，空白值保留现名。Overrides the name localization key and keeps the current name for blank input.</summary>
     public RecipeProtoBuilder Name(string nameKey)
     {
-        if (!string.IsNullOrWhiteSpace(nameKey)) Proto.Name = Proto.name = nameKey;
+        if (!string.IsNullOrWhiteSpace(nameKey)) Proto.Name = nameKey;
         return this;
     }
 

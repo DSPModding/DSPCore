@@ -48,7 +48,7 @@ public sealed partial class ProtoPhaseContext
     }
 
     /// <summary>用预制体路径创建单模型建筑。Creates a single-model building from a prefab path.</summary>
-    public ItemProtoBuilder CreateBuilding(ProtoStableId stableId, string prefabPath)
+    internal ItemProtoBuilder CreateBuilding(ProtoStableId stableId, string prefabPath)
     {
         if (string.IsNullOrWhiteSpace(prefabPath)) throw new ArgumentException(nameof(prefabPath));
         ProtoIdSnapshot.CheckBinding(prefabPath);
@@ -100,7 +100,7 @@ public sealed partial class ProtoPhaseContext
 
     /// <summary>用稳定键、图标路径和格位创建信号。Creates a signal with a stable key, icon path and grid cell.</summary>
     public SignalProto CreateSignal(string stableKey, string iconPath, int gridIndex, string iconTag = "") =>
-        RegisterSignal(stableKey, new SignalProto { Name = stableKey, IconPath = iconPath, GridIndex = gridIndex, IconTag = iconTag });
+        RegisterSignal(stableKey, new SignalProto { Name = stableKey, IconPath = iconPath, GridIndex = gridIndex, IconTag = iconTag == "" ? "" : TextIconTag.Require(iconTag) });
 
     /// <summary>用布局和触发器创建教程。Creates a tutorial with a layout and determinator.</summary>
     public TutorialProto CreateTutorial(string stableKey, string layoutFileName, string determinatorName, params long[] determinatorParams) =>

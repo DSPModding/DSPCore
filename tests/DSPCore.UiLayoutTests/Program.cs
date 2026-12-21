@@ -120,6 +120,13 @@ internal static class Program
         True(fresh.parent == (RectTransform)window.transform, "replacement generated control stays parented to the root.");
         Equal("owner.a", PanelKey(window).owner, "preview owner remains tracked.");
         Equal("panel", PanelKey(window).id, "preview id remains tracked.");
+        foreach (var kind in new[] { "button", "label", "button" })
+        {
+            var next = UiLayoutRuntime.Apply(window, Panel("owner.a", "panel", Node("ctrl", "$", kind, true)), isPreview: true);
+            False(fresh, "replaced previews release their previous control");
+            fresh = next["ctrl"];
+            Equal(1, window.transform.childCount, "hot reload cannot accumulate controls");
+        }
     }
 
     private static void PreviewFailureRestoresPreviousStateAndCleansPartialControls()
@@ -160,6 +167,7 @@ internal static class Program
             Panel("owner.a", "panel", Node("ok", "$", "label", created: true)), isPreview: true);
         True(recovered.ContainsKey("ok"), "apply works after a failed preview and releases the reentry guard.");
         False(HasChild(window, "ctrl"), "the subsequent preview destroys the restored old preview control.");
+        Equal(2, window.transform.childCount, "only the original title and recovered label remain");
     }
 
     private static void NonPreviewFailureRollsBack()
@@ -185,6 +193,9 @@ internal static class Program
         {
             ModResources.ThrowOnKey = null;
         }
+        var retry = UiLayoutRuntime.Apply(window, Panel("owner.a", "panel", Node("temp", "$", "button", true)));
+        True(retry["temp"].parent == window.transform, "retry can reuse the rolled back id");
+        Equal(2, window.transform.childCount, "retry did not revive a partial control");
     }
 
     private static void PanelKeyUsesCallingPluginInSharedAssembly()
@@ -227,6 +238,7 @@ internal static class Program
         Equal("owner.panel", PanelKey(windowA).owner, "applied panel owner is used by PanelKey.");
         Equal("panel.id", PanelKey(windowA).id, "applied panel id is used by PanelKey.");
 
+        Equal("guid.b", PanelKey(windowB).owner, "applying A cannot change B in the same assembly");
         Chainloader.PluginInfos.Remove("guid.b");
         var solo = CreateWindowCore("panel-solo");
         Equal("guid.a", PanelKey(solo).owner, "single plugin in the window assembly resolves its GUID.");
@@ -274,6 +286,9 @@ internal static class Program
             isPreview: true);
         Equal(320f, ordinaryRoot.sizeDelta.x, "ordinary window root layout keeps writing window.transform width.");
         Equal(200f, ordinaryRoot.sizeDelta.y, "ordinary window root layout keeps writing window.transform height.");
+        UiLayoutRuntime.Apply(ordinary, Panel("owner.b", "ordinary-panel"), isPreview: true);
+        Equal(0f, ordinaryRoot.sizeDelta.x, "undo restores the ordinary window width");
+        Equal("mod.title.key", dual.Title, "another preview cannot change the dual window title");
     }
 
 
@@ -303,6 +318,12 @@ internal static class Program
         Equal("owner.panel", PanelKey(window).owner, "public apply stores the declared owner.");
         Equal("panel.id", PanelKey(window).id, "public apply stores the declared panel id.");
 
+        panel.nodes[1].text = "Other";
+        other.RegisterPanel(ToJson(new UiDesign { panels = new[] { panel } }));
+        var peer = CreateWindowCore("peer");
+        peer.Owner = other;
+        Equal("Other", peer.ApplyPanel(panelId)["ctrl"].GetComponentInChildren<Text>(true)!.text, "same local panel id under another owner");
+        Equal("Apply", label!.text, "the existing window keeps its own binding");
         var direct = CreateWindowCore("direct-panel");
         Expect<System.IO.InvalidDataException>(() => direct.ApplyLayout(localJson), "no owner on either side");
         direct.Owner = mod;

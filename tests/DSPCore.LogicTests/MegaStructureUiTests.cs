@@ -24,6 +24,9 @@ internal static class MegaStructureUiTests
         True(descriptor.CountSwarmEnergy && !descriptor.RequireEmptySphere, "power and assignment options");
         True(descriptor.Order == 2 && descriptor.ReceiverProducts.Count == 1, "builder edits leave registration unchanged");
 
+        var second = DspCore.Bind("mod.ui-other", ModKind.Standard);
+        var other = second.CreateMegaStructure("structure", "Other").AddReceiverProduct(1101, 9000L).Register();
+        var initialMenu = MegaStructures.GetAll();
         int versionBeforeRefresh = MegaStructureRuntime.Version;
         mod.RefreshMegaStructureEditor();
         True(MegaStructureRuntime.Version > versionBeforeRefresh, "RefreshMegaStructureEditor bumps the local refresh version");
@@ -40,6 +43,13 @@ internal static class MegaStructureUiTests
             "receiver updates create a new read-only view");
         True(updated.ReceiverProducts is System.Collections.Generic.IList<MegaStructureReceiverProduct> { IsReadOnly: true },
             "updated products cannot be changed through a collection cast");
+        True(initialMenu.Single(d => d.Key == key).ReceiverProducts.Single().ProductHeat == 1000L, "already open menu retains original values");
+        True(MegaStructures.GetAll().Single(d => d.Key == other.Key).ReceiverProducts.Single().ProductHeat == 9000L,
+            "matching product and local key in another mod are unaffected");
+        True(mod.UpdateReceiverProducts(key, products => products.Select(p => p with { ProductHeat = p.ProductHeat + 13 }).ToArray()),
+            "second edit reads the last published products");
+        True(MegaStructures.GetAll().Single(d => d.Key == key).ReceiverProducts.Single().ProductHeat == 2013L,
+            "consecutive edits compose without leaking the draft's extra product");
         updated.OnEditorStarChanged?.Invoke(null, true);
         True(visible && updated.FormatOverview?.Invoke(null!) == "overview" && updated.FormatSphereInfo?.Invoke(null!) == "sphere"
             && updated.FormatPowerDesc?.Invoke(null!) == "power", "editor callbacks survive receiver product updates");
@@ -47,6 +57,8 @@ internal static class MegaStructureUiTests
             updated.FormatPowerLabels?.Invoke(null!) is { Label2: "Power", ShowLegend4: false },
             "power label override survives receiver product updates");
 
+        MegaStructures.GetAll().Single(d => d.Key == key).OnEditorStarChanged?.Invoke(null, false);
+        False(visible, "latest menu can hide the previous editor after multiple edits");
         var rejected = MegaStructureRuntime.Set(-1, key, false);
         False(rejected.Allowed, "invalid star is rejected");
         True(!string.IsNullOrWhiteSpace(rejected.Reason), "rejection carries a reason for UI display");

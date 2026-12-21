@@ -35,8 +35,18 @@ internal static partial class Program
             False(UiWindowManager.TryCloseForInventory(true, false, false), "unclaimed E opens the backpack");
 
             var opened = new List<UiWindow>();
-            using var first = a.BindBuildingWindow<UiWindow>("mill", (window, _, _) => opened.Add(window));
-            using var second = b.BindBuildingWindow<UiWindow>("mill", (_, _, _) => throw new InvalidOperationException("bad binding"));
+            var bindings = new List<(PlanetFactory Factory, int Id, bool WasOpen)>();
+            using var first = a.BindBuildingWindow<UiWindow>("mill", (window, planet, id) =>
+            {
+                bindings.Add((planet, id, window.active));
+                opened.Add(window);
+            });
+            UiWindow? failed = null;
+            using var second = b.BindBuildingWindow<UiWindow>("mill", (window, _, _) =>
+            {
+                failed = window;
+                throw new InvalidOperationException("bad binding");
+            });
             var mill = new ItemProto();
             var other = new ItemProto();
             a.GetData().RegisterItem("mill", mill);
@@ -47,9 +57,10 @@ internal static partial class Program
             host._Open();
             var removed = new List<int>();
             RectTransform? panel = null;
-            using var mount = b.BindBuildingInspector<InspectorStub>((inspector, root, _, id) =>
+            var mounts = new List<(InspectorStub Inspector, PlanetFactory Factory, int Id)>();
+            using var mount = b.BindBuildingInspector<InspectorStub>((inspector, root, planet, id) =>
             {
-                True(ReferenceEquals(inspector.transform, root.parent), "panel belongs to the vanilla inspector");
+                mounts.Add((inspector, planet, id));
                 panel = root;
                 return () => removed.Add(id);
             });
@@ -59,6 +70,9 @@ internal static partial class Program
             Equal(1, opened.Count, "repeated selection creates a single window");
             True(opened[0].active, "binding opens its window");
             var old = panel!;
+            Equal(1, mounts.Count, "duplicate selection mounts one inspector panel");
+            Equal((host, factory, 1), mounts[0], "inspector receives the same selection as the window");
+            True(ReferenceEquals(host.transform, old.parent), "panel belongs to the selected vanilla inspector");
             Inspect(2);
             True(opened[0].destroyed && opened[1].active, "same proto on a new entity replaces the window");
             False(old.gameObject.activeSelf, "stale panel hidden immediately");
@@ -68,9 +82,15 @@ internal static partial class Program
             True(opened[1].active, "late or foreign removal preserves current selection");
             BuildingWindowRuntime.Remove(factory, 2);
             True(opened[1].destroyed && host.active, "dismantle releases only mod content");
+            BuildingWindowRuntime.Remove(factory, 2);
+            Equal("1,2", string.Join(",", removed), "duplicate dismantle cannot unmount twice");
+            Equal((factory, 1, false), bindings[0], "first building is bound before opening");
+            Equal((factory, 2, false), bindings[1], "replacement receives the new entity before opening");
             Inspect(3);
             Equal(2, opened.Count, "other owner's stable key cannot match");
             Equal("windows.b", DspCore.Errors.GetReports()[1].OwnerModGuid, "failed binding attributed to owner");
+            True(failed is { destroyed: true } && host.active && panel!.gameObject.activeSelf,
+                "failed window is destroyed without taking down the vanilla inspector or its extension");
             Inspect(4);
             Equal(2, opened.Count, "vanilla proto has no dedicated window");
             host._Close();
@@ -112,6 +132,16 @@ internal static partial class Program
             Equal(1, frees, "disposing the binding from OnFree cannot free the same window twice");
             first.Dispose();
             True(opened[6].destroyed && attached.gameObject.activeSelf, "disposal affects only its own registration");
+            int beforeSwitch = removed.Count;
+            var neighbour = new PlanetFactory { entityPool = [default, new() { id = 1, protoId = mill.ID }] };
+            BuildingWindowRuntime.Inspect(neighbour, 1, host);
+            True(!attached.gameObject.activeSelf && panel!.gameObject.activeSelf, "same entity ID on another planet replaces the panel");
+            Equal(beforeSwitch + 1, removed.Count, "planet switch unmounts once");
+            Equal((host, neighbour, 1), mounts[mounts.Count - 1], "new panel receives the destination planet");
+            Equal(7, opened.Count, "disposed window binding cannot reactivate on another planet");
+            attached = panel!;
+            BuildingWindowRuntime.Remove(factory, 1);
+            True(attached.gameObject.activeSelf, "late removal on the old planet cannot detach the new panel");
             Inspect(int.MaxValue);
             False(attached.gameObject.activeSelf, "invalid selection clears the remaining panel");
         }

@@ -158,6 +158,7 @@ namespace BepInEx.Configuration
             get => current;
             set
             {
+                if (System.Collections.Generic.EqualityComparer<T>.Default.Equals(current, value)) return;
                 current = value;
                 SettingChanged?.Invoke(this, EventArgs.Empty);
                 ConfigFile.RaiseSettingChanged(this);

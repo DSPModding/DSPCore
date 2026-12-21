@@ -116,6 +116,9 @@ internal static partial class Program
         Equal(0f, ui.Slider.handleRect.sizeDelta.y, "handle reduction clamps height at zero");
         Equal(-10f, ui.HandleSlideArea.offsetMin.x, "handle reduction expands slide area min by half shrink");
         Equal(20f, ui.HandleSlideArea.offsetMax.x, "handle reduction expands slide area max by half shrink");
+        ui.WithSmallerHandle(8f, 2f);
+        Equal(-10f, ui.HandleSlideArea.offsetMin.x, "repeated styling cannot expand the hit area past a collapsed handle");
+        Equal(20f, ui.HandleSlideArea.offsetMax.x, "collapsed handle keeps the right edge fixed");
 
         var withoutHandle = CreateTestSlider();
         withoutHandle.Slider.handleRect = null!;
@@ -132,10 +135,13 @@ internal static partial class Program
         ThrowsUi<ArgumentOutOfRangeException>(() => bar.SetProgress(float.NaN), "NaN progress rejected");
         ThrowsUi<ArgumentOutOfRangeException>(() => bar.SetProgress(float.PositiveInfinity), "infinite progress rejected");
         Equal(before, bar.FillImage.rectTransform.anchorMax.x, "rejected progress leaves anchorMax untouched");
+        Equal(0.5f, bar.Progress, "invalid samples leave the reported value consistent with the fill");
         bar.SetProgress(2f);
         Equal(1f, bar.Progress, "progress clamps above one");
+        Equal(1f, bar.FillImage.rectTransform.anchorMax.x, "overflow paints a full bar");
         bar.SetProgress(-1f);
         Equal(0f, bar.Progress, "progress clamps below zero");
+        Equal(0f, bar.FillImage.rectTransform.anchorMax.x, "underflow clears the old fill");
     }
 
     private static UIComboBox ReadRawCombo(UiComboBox control)
@@ -155,30 +161,32 @@ internal static partial class Program
     private static void ComboBoxNullAndShrink()
     {
         var combo = UiComboBox.CreateComboBox(new RectTransform(), 0f, 0f);
-        combo.WithItems("a", "b", "c");
-        Equal("c", combo.Items[2], "dropdown exposes labels in display order");
-        combo.WithIndex(2);
-        UIComboBox raw = ReadRawCombo(combo);
-        Equal(2, raw.itemIndex, "combo index set before shrink");
-        combo.WithItems("x");
-        Equal("x", combo.Items[0], "items follows the replacement list");
-        Equal(0, raw.itemIndex, "shrink clamps combo index to the last item");
-        Equal(1, raw.DropDownCount, "combo dropdown count follows item count");
-        combo.WithItems(null!);
-        Equal(0, combo.Items.Count, "null item array clears combo items");
-        Equal(0, raw.itemIndex, "empty combo resets index to zero");
-        combo.BindConfig(null!);
-
         var corner = UiCornerComboBox.CreateComboBox(new RectTransform(), 0f, 0f);
-        corner.WithItems("a", "b", "c").WithIndex(2);
-        UIComboBox rawCorner = ReadRawCornerCombo(corner);
-        Equal(2, rawCorner.itemIndex, "corner combo index set before shrink");
-        corner.WithItems("x");
-        Equal(0, rawCorner.itemIndex, "shrink clamps corner combo index to the last item");
-        Equal(1, rawCorner.DropDownCount, "corner dropdown count follows item count");
-        corner.WithItems(null!);
-        Equal(0, rawCorner.Items.Count, "null item array clears corner combo items");
-        Equal(0, rawCorner.itemIndex, "empty corner combo resets index to zero");
+        int selections = 0;
+        combo.OnSelChanged += _ => selections++;
+        corner.OnSelChanged += _ => selections++;
+        void ReplaceChoices(UIComboBox raw, Action<string[]> replace, Action<int> select, Func<IReadOnlyList<string>> labels)
+        {
+            replace(new[] { "a", "b", "c" });
+            select(2);
+            Equal(2, raw.itemIndex, "last original choice selected");
+            Equal("c", labels()[2], "display order matches the supplied keys");
+            replace(new[] { "x", "y" });
+            Equal(1, raw.itemIndex, "shrink clamps to the last remaining choice");
+            Equal("y", labels()[raw.itemIndex], "selected label comes from the replacement");
+            replace(new[] { "x" });
+            Equal(0, raw.itemIndex, "single remaining choice");
+            Equal(1, raw.DropDownCount, "dropdown height follows the remaining choices");
+            replace(null!);
+            Equal(0, labels().Count, "null clears all choices");
+            Equal(0, raw.itemIndex, "empty dropdown resets its index");
+            replace(new[] { "new", "another" });
+            Equal("new", labels()[raw.itemIndex], "refill cannot resurrect an old selection");
+        }
+        ReplaceChoices(ReadRawCombo(combo), items => combo.WithItems(items), i => combo.WithIndex(i), () => combo.Items);
+        ReplaceChoices(ReadRawCornerCombo(corner), items => corner.WithItems(items), i => corner.WithIndex(i), () => corner.Items);
+        Equal(0, selections, "synchronizing either dropdown never submits a user choice");
+        combo.BindConfig(null!);
         corner.BindConfig(null!);
     }
 
@@ -219,12 +227,29 @@ internal static partial class Program
         Equal(TestMode.First, entry.Value, "enum binding writes the enum value");
         Equal(1, index.Value, "rebinding removes the previous integer listener");
         Equal(3, selections, "only user selection raises dropdown events");
-        combo.Unbind();
+        combo.BindOption(other, changes.Add);
+        Equal(0, raw.itemIndex, "rebinding reads owner B's current value");
         mode.Value = "a";
+        mode.Value = "b";
+        Equal(0, raw.itemIndex, "A cannot move B's dropdown after rebinding");
+        Equal(1, changes.Count, "A cannot invoke the detached callback");
+        raw.itemIndex = 1;
+        raw.onItemIndexChange.Invoke();
+        Equal("b", other.Value, "user selection now commits to B");
+        SequenceEqual(new[] { "b", "b" }, changes, "one notification per owner despite identical raw values");
+        changes.Clear();
+        combo.Unbind();
+        other.Value = "a";
+        Equal(1, raw.itemIndex, "unbound dropdown no longer follows B");
+        Equal(0, changes.Count, "unbound B cannot notify");
+        combo.BindOption(mode, changes.Add);
+        mode.Value = "a";
+        combo.Unbind();
+        mode.Value = "b";
         Equal(1, changes.Count, "unbound string callback stays detached");
         combo.BindOption(mode, changes.Add);
         combo.BindOption((OptionEntry<string>)null!);
-        mode.Value = "b";
+        mode.Value = "a";
         Equal(1, changes.Count, "null string binding also detaches the callback");
         typeof(UiCornerComboBox).GetMethod("OnDestroy", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(corner, null);
         entry.Value = TestMode.Second;
@@ -383,7 +408,12 @@ internal static partial class Program
             (PagingItem item) => item.Key, (_, _, _) => { },
             o => { o.ObjectName = "test-list"; o.PageSize = 2; o.EmptyText = "empty"; });
         var seen = new List<string?>();
-        list.SelectionChanged += key => seen.Add(key);
+        var visible = new List<string>();
+        list.SelectionChanged += key =>
+        {
+            seen.Add(key);
+            visible.Add($"{list.SelectedKey}/{list.SelectedIndex}/{list.PageIndex}");
+        };
         var items = new List<PagingItem>
         {
             new() { Key = "a" },
@@ -423,6 +453,8 @@ internal static partial class Program
         Equal("z", list.SelectedKey, "empty-to-nonempty refresh selects first key");
         Equal(6, seen.Count, "empty-to-nonempty raises selection callback");
         Equal("z", seen[5], "empty-to-nonempty callback key");
+        SequenceEqual(new[] { "a/0/0", "c/2/1", "a/0/0", "b/0/0", "/-1/0", "z/0/0" }, visible,
+            "callbacks observe the committed key, row and page including removal and refill");
 
         ThrowsUi<ArgumentOutOfRangeException>(() => Ui.PagedList(parent, 0f, 0f, float.NaN, 100f,
             (PagingItem item) => item.Key, (_, _, _) => { }), "paged list rejects NaN width");

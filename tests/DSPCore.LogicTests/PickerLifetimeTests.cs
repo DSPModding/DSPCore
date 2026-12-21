@@ -16,6 +16,8 @@ internal static partial class Program
         var list = (RectTransform)new GameObject("list").transform;
         list.SetParent(control.transform);
         list.sizeDelta = new Vector2(90, 30);
+        list.anchoredPosition = new Vector2(17, -31);
+        list.localScale = new Vector3(2, 3, 1);
         box.m_DropDownList = list;
         box.isDroppedDown = true;
         OverlayPortalRuntime.OnComboBoxStateChanged(box);
@@ -24,6 +26,8 @@ internal static partial class Program
         OverlayPortalRuntime.OnComboBoxStateChanged(box);
         True(list.parent == control.transform, "closing restores the control parent");
         Equal(90f, list.sizeDelta.x, "restores original dropdown width");
+        Equal(new Vector2(17, -31), list.anchoredPosition, "close restores the local offset");
+        Equal(3f, list.localScale.y, "portal scaling does not leak into the next open");
         box.isDroppedDown = true;
         OverlayPortalRuntime.OnComboBoxStateChanged(box);
         box.isDroppedDown = false;
@@ -67,8 +71,12 @@ internal static partial class Program
             True(PickerSessionRuntime.Tracker.Signal.Filter!(51042), "signal grid accepts matching encoded ID");
             False(PickerSessionRuntime.Tracker.Signal.Filter!(51043), "signal grid rejects a different ID");
             var busy = 0;
-            b.PickSignal().OnSelected(value => { if (value == null) busy++; }).Open();
-            Equal(1, busy, "a busy picker reports one null to the second caller");
+            var refused = b.PickSignal().Filter(_ => false).OnSelected(value => { busy++; selected = value; }).Open();
+            refused.Cancel();
+            Equal(1, busy, "busy rejection retires the second handle once");
+            Equal<int?>(null, selected, "busy caller receives cancellation");
+            True(handle.IsPending && !refused.IsPending && PickerDrag.Root == ui.signalPicker.pickerTrans,
+                "rejected request cannot steal the first session");
             ui.signalPicker.Select(51042);
             True(PickerDrag.Root == null, "completion detaches signal dragging");
             Equal<int?>(51042, selected, "encoded signal ID survives the callback");
@@ -92,9 +100,22 @@ internal static partial class Program
             b.PickRecipe().ShowLocked().ShowLocked(false).OnSelected(recipe => { if (recipe == null) calls++; }).Open();
             True(UIItemPicker.showAll && !PickerSessionRuntime.Tracker.Recipe.ShowLocked, "lock visibility is scoped per picker");
             UIRecipePicker.Close();
+            True(UIItemPicker.showAll && PickerSessionRuntime.Tracker.Item.Active, "recipe teardown preserves the other mod's item picker");
             Equal(5, calls, "recipe cancellation without a vanilla callback returns null once");
             UIItemPicker.Close();
             False(UIItemPicker.showAll || PickerSessionRuntime.Tracker.AnyActive, "closing releases filters and flags");
+            PickerHandle? queued = null;
+            int cancelled = 0;
+            a.PickSignal().OnSelected(_ => queued = b.PickSignal().Draggable()
+                .OnSelected(value => { if (value == null) cancelled++; }).Open()).Open();
+            ui.signalPicker.Select(51042);
+            True(queued?.IsPending == true && !ui.signalPicker.active, "second mod waits for the next frame");
+            queued!.Cancel();
+            queued.Cancel();
+            PickerSessionRuntime.Tick();
+            Equal(1, cancelled, "cancelling a deferred request completes it once");
+            False(ui.signalPicker.active || PickerSessionRuntime.Tracker.AnyActive || PickerDrag.Root != null,
+                "cancelled request cannot reopen or attach dragging on update");
             ui.signalPicker.inited = false;
             var unavailable = a.PickSignal().OnSelected(id => { if (id == null) calls++; }).Open();
             False(unavailable.IsPending, "uninitialized picker retires the call");
@@ -125,49 +146,45 @@ internal static partial class Program
         var owner = new object();
         var anchor = new object();
 
-        Equal(PickerSessionEnd.None, tracker.Item.Begin(PickerKind.Item, owner, anchor, "tab.items", 3), "begin item session");
-        True(tracker.Item.Active, "item session active");
-        True(tracker.AnyActive, "tracker reports active session");
-        Equal(3, tracker.Item.InitialPage, "initial page stored");
-        Equal("tab.items", tracker.Item.TabId, "tab id stored");
-        Equal(PickerSessionEnd.None, tracker.Item.Observe(true, true), "live owner and page keep session");
-        True(tracker.Item.Active, "session survives live observe");
-        Equal(PickerSessionEnd.Selected, tracker.Item.Complete(true), "complete selected session");
-        True(!tracker.Item.Active, "completed session cleared");
-        Equal(PickerSessionEnd.None, tracker.Item.Complete(false), "complete twice is ignored");
+        var item = tracker.For(PickerKind.Item);
+        var recipe = new PickerHandle();
+        tracker.Recipe.Begin(PickerKind.Recipe, owner, anchor, "tab.recipes", 4, recipe);
+        True(tracker.For(PickerKind.Recipe).Active && !tracker.For(PickerKind.Signal).Active, "recipe leaves signal picker free");
+        Equal(PickerSessionEnd.None, item.Begin(PickerKind.Item, owner, anchor, "tab.items", 3), "item and recipe coexist");
+        True(tracker.AnyActive && item.Active, "both requests are live");
+        Equal(3, item.InitialPage, "initial item page");
+        Equal("tab.items", item.TabId, "item tab identity");
+        Equal(PickerSessionEnd.None, item.Observe(true, true), "live caller keeps the picker");
+        Equal(PickerSessionEnd.Selected, item.Complete(true), "selection ends the item request");
+        Equal(PickerSessionEnd.None, item.Complete(false), "late close cannot replace selection");
+        False(item.Active || item.Owner != null || item.Anchor != null || item.TabId != null, "selection releases all ownership");
 
-        Equal(PickerSessionEnd.None, tracker.Item.Begin(PickerKind.Item, owner, anchor, null, 0), "begin cancelled session");
-        Equal(PickerSessionEnd.Closed, tracker.Item.Complete(false), "closed session reason");
-        True(!tracker.Item.Active, "closed session cleared");
-
-        Equal(PickerSessionEnd.None, tracker.Item.Begin(PickerKind.Item, owner, anchor, null, 1), "begin owned session");
-        Equal(PickerSessionEnd.OwnerClosed, tracker.Item.Observe(false, true), "owner window close destroys session");
-        True(!tracker.Item.Active, "owner closed clears session");
-        Equal(PickerSessionEnd.None, tracker.Item.Observe(false, true), "owner closed observe is idempotent");
-
-        Equal(PickerSessionEnd.None, tracker.Item.Begin(PickerKind.Item, owner, anchor, null, 1), "begin tabbed session");
-        Equal(PickerSessionEnd.TabSwitched, tracker.Item.Observe(true, false), "tab switch cancels session");
-        True(!tracker.Item.Active, "tab switch clears session");
-
-        Equal(PickerSessionEnd.None, tracker.Item.Begin(PickerKind.Item, owner, null, null, 0), "begin anchorless session");
-        Equal(PickerSessionEnd.None, tracker.Item.Observe(true, false), "anchorless session ignores page state");
-        Equal(PickerSessionEnd.Closed, tracker.Item.Complete(false), "anchorless session closes");
-
-        Equal(PickerSessionEnd.None, tracker.Item.Begin(PickerKind.Item, owner, anchor, null, 0), "begin first session");
-        Equal(PickerSessionEnd.Superseded, tracker.Item.Begin(PickerKind.Item, owner, anchor, null, 2), "second open supersedes first");
-        Equal(2, tracker.Item.InitialPage, "superseded session keeps new page");
-
-        Equal(PickerSessionEnd.None, tracker.Recipe.Begin(PickerKind.Recipe, owner, anchor, "tab.recipes", 4), "begin recipe session");
-        True(tracker.For(PickerKind.Recipe).Active, "recipe slot selected by kind");
-        True(tracker.For(PickerKind.Signal).Active == false, "signal slot stays idle");
+        foreach (var (finish, expected) in new (Func<PickerSessionEnd>, PickerSessionEnd)[]
+        {
+            (() => item.Complete(false), PickerSessionEnd.Closed),
+            (() => item.Observe(false, true), PickerSessionEnd.OwnerClosed),
+            (() => item.Observe(true, false), PickerSessionEnd.TabSwitched)
+        })
+        {
+            Equal(PickerSessionEnd.None, item.Begin(PickerKind.Item, owner, anchor, null, 1), "reopen after cleanup");
+            var result = finish();
+            Equal(expected, result, "distinguish dismissal, owner loss and page loss");
+            False(item.Active, "completed item session is retired");
+            Equal(PickerSessionEnd.None, item.Observe(false, false), "late owner cleanup does nothing");
+            True(recipe.IsPending && tracker.Recipe.Active, "item cancellation cannot retire the parallel recipe");
+        }
+        item.Begin(PickerKind.Item, owner, null, null, 0);
+        Equal(PickerSessionEnd.None, item.Observe(true, false), "anchorless request survives page loss");
+        Equal(PickerSessionEnd.Closed, item.Complete(false), "anchorless request still closes normally");
+        var replaced = new PickerHandle();
+        var latest = new PickerHandle();
+        item.Begin(PickerKind.Item, owner, anchor, null, 0, replaced);
+        Equal(PickerSessionEnd.Superseded, item.Begin(PickerKind.Item, owner, anchor, null, 2, latest), "replacement supersedes the old handle");
+        True(!replaced.IsPending && latest.IsPending && item.InitialPage == 2, "replacement alone owns the new page");
         tracker.Reset();
-        True(!tracker.AnyActive, "reset clears all slots");
+        tracker.Reset();
+        False(tracker.AnyActive || latest.IsPending || recipe.IsPending, "UI teardown retires all outstanding handles");
 
-        var snapshot = new DropdownRectSnapshot(3, 0f, 0.5f, 1f, 1f, 0.5f, 0.5f, 12f, -8f, 240f, 32f, 0f, -16f, 240f, 16f, 1f, 1f, 1f);
-        Equal(3, snapshot.SiblingIndex, "snapshot keeps sibling index");
-        Equal(240f, snapshot.SizeX, "snapshot keeps width");
-        Equal(-16f, snapshot.OffsetMinY, "snapshot keeps offset min");
-        Equal(1f, snapshot.ScaleZ, "snapshot keeps scale");
 
         Equal(0, OverlayPortalPlan.ClampSiblingIndex(-1, 4), "negative sibling clamps to zero");
         Equal(3, OverlayPortalPlan.ClampSiblingIndex(9, 4), "stale sibling clamps to last child");

@@ -31,7 +31,10 @@ internal static partial class Program
         DspCore.Diagnostics.ClaimExclusiveDomain("mod.a", ExclusiveDomains.VanillaOverhaul);
         Equal(1, Diagnostics.GetExclusiveDomainConflicts().Count, "one unordered pair");
         for (int i = 0; i < 2; i++)
+        {
             Equal(DiagnosticSeverity.Error, Diagnostics.RunBuiltInChecks().Single(x => x.Code == "mod.conflict.exclusiveDomain").Severity, "stable domain error");
+            False(ConflictAlertRuntime.CheckEntry(), "each entry attempt checks the same unresolved pair even before UI creation");
+        }
         string text = ErrorDiagnosticText.Build("", 1, 0);
         True(text.Contains("== Conflict Governance ==") && text.Contains(domain + " | mod.a (new) | mod.b (second)"), "domain snapshot with reasons");
 
@@ -58,6 +61,9 @@ internal static partial class Program
 
         DspCore.Diagnostics.DeclareDomainCompatibleWith("mod.b", domain, " MOD.A ");
         Equal(0, Diagnostics.GetExclusiveDomainConflicts().Count, "unilateral compatibility");
+        True(ConflictAlertRuntime.CheckEntry(), "the next attempt uses the resolved claims");
+        False(Diagnostics.RunBuiltInChecks().Any(i => i.Code == "mod.conflict.exclusiveDomain"),
+            "one compatibility declaration also clears the previous diagnostic");
         DspCore.Diagnostics.DeclareDomainCompatibleWith("mod.a", domain, "mod.b");
         Equal(0, Diagnostics.RunBuiltInChecks().Count(i => i.Code == "mod.conflict.exclusiveDomain"), "bilateral resolution removes stale errors");
         DspCore.Diagnostics.ClaimExclusiveDomain("mod.b", ExclusiveDomains.VanillaOverhaul);
@@ -81,6 +87,7 @@ internal static partial class Program
         False(typeof(DspCore).GetMethods().Any(m => m.Name == "Bind" && m.GetParameters().Skip(2).Any(p => p.ParameterType == typeof(string))), "a domain cannot silently become the asset path");
         Reject<ArgumentException>(() => DspCore.Bind(plugin, ModKind.VanillaOverhaul, b => b.Exclusive(ExclusiveDomain.GalaxyGeneration).BlockCompetitiveUpload().DisableVanillaAchievements().Assets(" ")));
         Equal(0, Diagnostics.GetExclusiveDomainClaims().Count, "failed binding leaves no partial claims");
+        False(ConflictAlertRuntime.CheckEntry(), "a failed bind cannot satisfy the mandatory kind declaration");
         Reject<ArgumentException>(() => ExclusiveDomain.Custom(" VANILLA:OVERHAUL "));
         Reject<ArgumentException>(() => ExclusiveDomain.Custom(" Resource:vein:1 "));
         False(Achievements.ShouldBlockCompetitiveUpload() || DspCore.Achievements.ShouldBlockAchievementAccess(), "invalid configuration leaves policies untouched");
@@ -156,11 +163,17 @@ internal static partial class Program
         True(Classify(postfixes: [a, b]) == null, "postfix only");
         True(Classify([a, b], [c], [a, a]) == null, "void prefixes with one transpiler owner");
         True(Classify([gate], [a]) == null, "same owner");
-        var trans = Classify(transpilers: [b, a, b])!;
-        True(trans.Owners.SequenceEqual(["a", "b"]) && trans.TranspilerCount == 3 && !trans.HasBoolPrefix && !trans.IsOrdered, "transpiler owners and count");
+        foreach (var owners in new[] { new[] { b, a, b }, new[] { a, b, b } })
+        {
+            var trans = Classify(transpilers: owners)!;
+            SequenceEqual(new[] { "a", "b" }, trans.Owners, "owners deduplicate independently of patch order");
+            True(trans.TranspilerCount == 3 && !trans.HasBoolPrefix && !trans.IsOrdered, "count every transpiler even for repeated owners");
+        }
         True(Classify([gate], [b]) is { HasBoolPrefix: true, IsOrdered: true }, "bool prefix with before edge");
         False(Classify([gate], [b, c])!.IsOrdered, "all conflicting pairs require an edge");
-        True(Classify([gate], [b, new Patch(plain, "c", after: ["a"])])!.IsOrdered, "postfix pair does not require an edge");
+        var orderedC = new Patch(plain, "c", after: ["a"]);
+        True(Classify([gate], [b, orderedC])!.IsOrdered, "postfix pair does not require an edge");
+        True(Classify([gate], [orderedC, b])!.IsOrdered, "reverse enumeration keeps both independent ordering edges");
         var patches = new HarmonyLib.Patches([gate], [b], null, null);
         Harmony.SetPatchesForTests(target, patches);
         Harmony.SetPatchesForTests(skip, new(null, [a, b], null, null));
@@ -169,6 +182,7 @@ internal static partial class Program
             DiagnosticRuntime.RunPostLoadChecks();
             DiagnosticRuntime.RunPostLoadChecks();
             Equal(DiagnosticSeverity.Info, Diagnostics.GetIssues().Single(i => i.Code == "harmony.patch.collision").Severity, "informational severity");
+            True(ConflictAlertRuntime.CheckEntry(), "an ordered patch collision remains advisory");
             Equal(0, DspCore.Errors.Reports.Count, "no error popup");
             string method = Diagnostics.GetHarmonyPatchCollisions().Single().TargetMethod;
             var text = ErrorDiagnosticText.Build("", 1, 0).Split("== Conflict Governance ==")[1];

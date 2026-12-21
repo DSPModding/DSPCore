@@ -128,6 +128,7 @@ internal static class NebulaProtoIdHandshake
         if (remaining.Count != 0) throw new InvalidDataException($"主机缺少模组。Missing on host: {string.Join(", ", remaining.Keys)}");
         if (r.BaseStream.Position != size) throw new InvalidDataException("Trailing join settings.");
         if (epoch != MultiplayerRuntime.JoinEpoch) throw new InvalidDataException("Session ended during version checks.");
+        imports.Sort((left, right) => StringComparer.Ordinal.Compare(left.Mod.ModGuid, right.Mod.ModGuid));
         var started = new Stack<ModSyncDescriptor>();
         try
         {

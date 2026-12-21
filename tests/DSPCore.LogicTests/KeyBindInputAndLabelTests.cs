@@ -8,32 +8,38 @@ internal static partial class Program
     private static void KeyBindTextInputTests()
     {
         ResetKeyBindTestState();
-        var hits = 0;
+        int presses = 0, holds = 0, releases = 0, opened = 0;
         var mod = DspCore.Bind("mod.typing", ModKind.Standard);
         VFInput.inputing = true;
         try
         {
-            mod.BindKey("edit", "Edit", "K", () => hits++);
-            mod.BindKey("hold", "Hold", "K", () => hits++, options => options.Action = CoreKeyAction.Hold);
-            mod.BindKey("release", "Release", "K", () => hits++, options => options.Action = CoreKeyAction.Release);
+            mod.BindKey("edit", "Edit", "K", () => presses++);
+            mod.BindKey("hold", "Hold", "K", () => holds++, options => options.Action = CoreKeyAction.Hold);
+            mod.BindKey("release", "Release", "K", () => releases++, options => options.Action = CoreKeyAction.Release);
             Input.Press(KeyCode.K);
             KeyBindRuntime.Update();
-            Equal(0, hits, "typing suppresses press and hold callbacks");
+            Equal((0, 0, 0), (presses, holds, releases), "typing suppresses press and hold");
             False(KeyBindRuntime.IsHeld("hold", KeyCode.K), "typing suppresses bound build bar modifiers");
             False(KeyBindRuntime.IsHeld("missing", KeyCode.K), "typing suppresses fallback modifiers");
             Input.ClearFrame();
             Input.Release(KeyCode.K);
             KeyBindRuntime.Update();
-            Equal(0, hits, "typing suppresses release callbacks");
+            Equal((0, 0, 0), (presses, holds, releases), "typing suppresses release");
             VFInput.inputing = false;
             Input.Reset();
             Input.Press(KeyCode.K);
             KeyBindRuntime.Update();
-            Equal(2, hits, "registered bindings resume after typing");
+            Equal((1, 1, 0), (presses, holds, releases), "fresh press resumes both actions");
+            Input.ClearFrame();
+            KeyBindRuntime.Update();
+            Equal((1, 2, 0), (presses, holds, releases), "only hold repeats");
+            Input.Release(KeyCode.K);
+            KeyBindRuntime.Update();
+            Equal((1, 2, 1), (presses, holds, releases), "release fires exactly once");
 
             void StartTyping()
             {
-                hits++;
+                opened++;
                 VFInput.inputing = true;
             }
             mod.BindKey("first", "First", "J", StartTyping);
@@ -41,7 +47,7 @@ internal static partial class Program
             Input.Reset();
             Input.Press(KeyCode.J);
             KeyBindRuntime.Update();
-            Equal(3, hits, "opening a text field suppresses later callbacks in the same update");
+            Equal(1, opened, "opening a text field suppresses later callbacks in the same update");
         }
         finally
         {
@@ -65,11 +71,15 @@ internal static partial class Program
             Localization.currentFloats = Localization.floats[0];
             LocalizationRuntime.ApplyLanguage(0);
             var slot = Localization.namesIndexer["KEYDSPCore.mod.labels.edit"];
+            DspCore.Bind("mod.peer", ModKind.Standard).BindKey("edit", "vanilla.edit", "J");
+            var peerSlot = Localization.namesIndexer["KEYDSPCore.mod.peer.edit"];
+            True(peerSlot != slot, "same source and local id still need independent labels");
             Equal("编辑", Localization.currentStrings[slot], "early binding resolves a vanilla Chinese label");
             Equal("Edit", Localization.strings[1][slot], "vanilla English label comes from its own language table");
             DspCore.Resources.RegisterLocalizationOverride(new LocalizationEntry("vanilla.edit", "zhCN", "修改", "player"));
             KeyBindRuntime.Update();
             Equal("修改", Localization.currentStrings[slot], "updated source translation reaches key label");
+            Equal("修改", Localization.currentStrings[peerSlot], "both aliases track source changes");
             Equal("Edit", Localization.strings[1][slot], "single-language override leaves other languages alone");
             Equal(2f, Localization.floats[1][0], "vanilla numeric slots survive key projection");
             mod.BindKey("edit", "late.label", "K", () => { });
@@ -81,6 +91,8 @@ internal static partial class Program
             DspCore.Resources.RegisterLocalizationOverride(new LocalizationEntry("KEYDSPCore.mod.labels.edit", "enUS", "Custom", "player"));
             KeyBindRuntime.Update();
             Equal("Custom", Localization.strings[1][slot], "direct player override of key label wins");
+            Equal("Edit", Localization.strings[1][peerSlot], "direct override cannot leak to same-id peer");
+            Equal("修改", Localization.currentStrings[peerSlot], "changing one alias cannot detach the peer from vanilla");
 
             var loadSettings = typeof(LocalizationRuntimePatches).GetMethod("LoadSettings", BindingFlags.Static | BindingFlags.NonPublic)!;
             loadSettings.Invoke(null, null);

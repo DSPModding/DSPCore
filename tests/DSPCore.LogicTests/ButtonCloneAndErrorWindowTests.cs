@@ -18,6 +18,7 @@ namespace DSPCore.LogicTests
         private static void CloneButtonCleansTemplateState()
         {
             Localizer.ResetForTests();
+            var previousTime = Time.time;
             var parent = new GameObject("parent");
             var templateData = CreateButtonTemplate("Reset");
             var template = templateData.root;
@@ -47,6 +48,8 @@ namespace DSPCore.LogicTests
                 templateData.ui.tips.tipTitle = "Reset";
                 templateData.ui.tips.tipText = "Reset tip";
 
+                int siblingClicks = 0;
+                var sibling = templateData.ui.Clone(parent.transform, "sibling", "Details", () => siblingClicks++, "Inspect");
                 var clone = templateData.ui.Clone(parent.transform, "clone", "Copy", () => newClick++, "Copy text");
                 var cloneObject = clone.gameObject;
                 var cloneButton = cloneObject.GetComponent<Button>();
@@ -93,6 +96,12 @@ namespace DSPCore.LogicTests
                 Equal(0, oldMouseDown, "old mouse down listener not copied");
                 Equal(0, oldReceiver, "old receiver still not called");
 
+                Equal(0, siblingClicks, "copy never invokes another clone's action");
+                sibling.gameObject.GetComponent<Button>()!.onClick.Invoke();
+                Equal(1, siblingClicks, "second clone keeps its own listener");
+                Equal(1, newClick, "sibling cannot dispatch copy");
+                Equal("Details", sibling.tips.tipTitle, "separate tooltip ownership");
+                Equal("Reset", sibling.gameObject.GetComponentInChildren<Text>()!.text, "setting copy text leaves sibling untouched");
                 Equal(42, templateData.ui.data, "template data preserved");
                 True(ReferenceEquals(receiver, templateData.ui.eventReceiver), "template receiver preserved");
                 Equal(1, template.GetComponentsInChildren<Localizer>(true).Length, "template localizer preserved");
@@ -102,13 +111,15 @@ namespace DSPCore.LogicTests
             finally
             {
                 UnityEngine.Object.DestroyImmediate(templateData.localizer);
-                Time.time = 0f;
+                Time.time = previousTime;
             }
         }
 
         private static void FatalWindowButtonsLocalizeAndRefreshOnReopen()
         {
             Localizer.ResetForTests();
+            var previousClipboard = GUIUtility.systemCopyBuffer;
+            var previousTime = Time.time;
             var previousZh = Localization.isZHCN;
             Localization.isZHCN = true;
             GUIUtility.systemCopyBuffer = string.Empty;
@@ -175,24 +186,29 @@ namespace DSPCore.LogicTests
                 Equal(0, copyObject.GetComponentsInChildren<Localizer>(true).Length, "copy localizer stripped");
                 Equal(0, closeObject.GetComponentsInChildren<Localizer>(true).Length, "close localizer stripped");
                 Equal(1, Localizer.ActiveSubscriptions, "only template localizer stays subscribed");
-                Equal(0, copyButton.onClick.Listeners.Count, "copy Unity Button channel stays empty");
-                Equal(0, closeButton.onClick.Listeners.Count, "close Unity Button channel stays empty");
-
-                var leftClick = new PointerEventData { button = PointerEventData.InputButton.Left };
-                Time.time = 10f;
-                copyUi.OnPointerClick(leftClick);
-                copyButton.onClick.Invoke();
-                Equal("DIAG:boom#1", GUIUtility.systemCopyBuffer, "copy button copies diagnostic text once");
-                Equal(1, DspCore.Errors.DiagnosticBuildCount, "copy action runs once");
+                void CopyAndClose(int incident, string latest)
+                {
+                    var click = new PointerEventData { button = PointerEventData.InputButton.Left };
+                    Time.time = 8f + 2 * incident;
+                    copyButton.onClick.Invoke();
+                    closeButton.onClick.Invoke();
+                    Equal(incident - 1, tip.CloseCount, "Unity button channel cannot dismiss an incident");
+                    Equal(incident - 1, DspCore.Errors.DiagnosticBuildCount, "Unity button channel cannot copy twice");
+                    copyUi.OnPointerClick(click);
+                    Equal($"DIAG:{latest}#{incident}", GUIUtility.systemCopyBuffer, "copy reads the current error at click time");
+                    Equal(incident, DspCore.Errors.DiagnosticBuildCount, "one diagnostic per user request");
+                    Equal(incident - 1, tip.CloseCount, "copy leaves the incident open");
+                    Time.time += 1f;
+                    closeUi.OnPointerClick(click);
+                    Equal(incident, tip.CloseCount, "dismiss exactly once");
+                    Equal(incident, DspCore.Errors.DiagnosticBuildCount, "dismiss does not copy diagnostics");
+                }
+                CopyAndClose(1, "boom");
                 Equal(0, oldPersistent, "old persistent listener not copied to fatal button");
                 Equal(0, oldClick, "old UIButton click listener not copied to fatal button");
                 Equal(0, oldClickEnable, "old onClickEnable not copied to fatal button");
                 Equal(0, oldReceiver, "old receiver not called by fatal button");
 
-                Time.time = 11f;
-                closeUi.OnPointerClick(leftClick);
-                closeButton.onClick.Invoke();
-                Equal(1, tip.CloseCount, "close button closes window once");
 
                 Localization.isZHCN = false;
                 var copyRect = (RectTransform)copyObject.transform;
@@ -202,20 +218,17 @@ namespace DSPCore.LogicTests
                 True(ReferenceEquals(copyTransform, buttonParent.transform.Find("DSPCoreCopyButton")), "existing copy button reused");
                 Equal("Copy", copyLabel.text, "copy label refreshed to English");
                 Equal("Close", closeLabel.text, "close label refreshed to English");
-                Equal(copyPositionBefore.X, copyRect.anchoredPosition.X, "reopen does not shift copy button again");
+                Equal(copyPositionBefore, copyRect.anchoredPosition, "reopen keeps both coordinates");
                 Equal(0, copyObject.GetComponentsInChildren<Localizer>(true).Length, "reopen keeps copy localizers stripped");
                 Equal(0, closeObject.GetComponentsInChildren<Localizer>(true).Length, "reopen keeps close localizers stripped");
                 Equal(1, Localizer.ActiveSubscriptions, "reopen does not resubscribe localizers");
 
-                Time.time = 12f;
-                copyUi.OnPointerClick(leftClick);
-                copyButton.onClick.Invoke();
-                Equal("DIAG:boom#2", GUIUtility.systemCopyBuffer, "reopen rebinds copy action once");
-                Equal(2, DspCore.Errors.DiagnosticBuildCount, "copy still runs once after reopen");
-                Time.time = 13f;
-                closeUi.OnPointerClick(leftClick);
-                closeButton.onClick.Invoke();
-                Equal(2, tip.CloseCount, "close still runs once after reopen");
+                errorText.text = "second incident";
+                ErrorRuntime.EnsureWindowButtons(tip);
+                errorText.text = "late details";
+                Equal(1, DspCore.Errors.DiagnosticBuildCount, "refresh does not prepare or copy stale diagnostics");
+                CopyAndClose(2, "late details");
+                Equal(0, oldPersistent + oldClick + oldClickEnable + oldReceiver, "reopened buttons still isolate the reset action");
 
                 templateData.label.text = "stale";
                 Localizer.NotifyLanguageChanged();
@@ -233,7 +246,8 @@ namespace DSPCore.LogicTests
             {
                 UnityEngine.Object.DestroyImmediate(templateData.localizer);
                 Localization.isZHCN = previousZh;
-                Time.time = 0f;
+                Time.time = previousTime;
+                GUIUtility.systemCopyBuffer = previousClipboard;
             }
         }
 
