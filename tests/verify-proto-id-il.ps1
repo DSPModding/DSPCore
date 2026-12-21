@@ -386,6 +386,8 @@ $simulation = @(
     'LabMatrixEffect Update MatrixRuntimePatches LabMatrixEffectUpdateTranspiler EffectCubeIndex 1',
     'PlanetFactory InsertInto MatrixRuntimePatches InsertByEntity MatrixCount 1',
     'PlanetFactory InsertInto MatrixRuntimePatches InsertByTarget MatrixCount 1',
+    'PlanetFactory InsertInto MegaAmmoPatches InsertEntity SiloNeed 1',
+    'PlanetFactory InsertInto MegaAmmoPatches InsertTyped SiloNeed 1',
     'StationComponent InternalTickRemote LogisticsRuntimePatches Remote BeginShip 1',
     'PowerSystem RequestDysonSpherePower ReceiverPatches Demand Request 1',
     'PowerGeneratorComponent GameTick_Gamma ReceiverPatches Output Insert 6',
@@ -410,7 +412,7 @@ foreach ($m in $projected) { $simulation += "$($m.DeclaringType.Name) $($m.Name)
 foreach ($spec in $simulation) {
     $class,$name,$patchType,$patch,$call,$count = $spec.Split(' ')
     if ($name -eq 'InsertInto') {
-        $firstType = if ($patch -eq 'InsertByEntity') { [int] } else { [uint32] }
+        $firstType = if ($patch -in 'InsertByEntity','InsertEntity') { [int] } else { [uint32] }
         $method = [PlanetFactory].GetMethod($name,[type[]]@($firstType,[int],[int],[byte],[byte],[byte].MakeByRefType()))
     } else {
         $method = [TechProto].Assembly.GetType($class,$true).GetMethod($name,[Reflection.BindingFlags]'Public,NonPublic,Instance')
@@ -430,6 +432,35 @@ foreach ($spec in $simulation) {
     foreach ($label in $originalLabels) { if (!$labels.Contains($label)) { throw "Lost label in $class.$name" } }
     foreach ($op in $out) {
         if ($op.operand -is [Reflection.Emit.Label] -and !$labels.Contains($op.operand)) { throw "Missing branch in $class.$name" }
+    }
+    if ($patchType -eq 'MegaAmmoPatches') {
+        if (@($out | Where-Object { $_.opcode.Name -eq 'call' -and $_.operand.Name -eq 'EjectorNeed' }).Count -ne 1) {
+            throw "Missing or repeated ejector check in $patch"
+        }
+        # Harmony may assign separate labels to branches that share a destination.
+        $transpiler = $runtime.GetType('DSPCore.MegaAmmoPatches',$true).GetMethod($patch,$flags)
+        foreach ($case in 'alias','shared','different','missing') {
+            $source = $read.Invoke($null,@($method,$generator))
+            $field = $source | Where-Object { $_.opcode.Name -eq 'ldfld' -and $_.operand.Name -eq 'bulletId' -and $_.operand.DeclaringType -eq [SiloComponent] }
+            $i = $source.IndexOf($field)
+            if ($i -lt 9) { throw "Missing silo in $patch" }
+            $label = $source[$i-6].operand
+            $target = $source | Where-Object { $_.labels.Contains($label) }
+            $other = $generator.DefineLabel()
+            switch ($case) {
+                'alias' { $target.labels.Add($other) }
+                'shared' { $other = $label }
+                'different' { $source[$i].labels.Add($other) }
+            }
+            $source[$i+2].operand = $other
+            try {
+                $null = $transpiler.Invoke($null,(,$source))
+                if ($case -in 'different','missing') { throw "$patch accepted $case branch target" }
+            } catch {
+                if ($case -in 'alias','shared' -or $_.Exception.GetBaseException().Message -notlike 'Unexpected launcher insertion checks for SiloComponent*') { throw }
+            }
+        }
+        Write-Output "[PASS] $patch launcher branches accept only a shared destination"
     }
     if ($call -eq 'ProduceExtraProducts') {
         $site = $out | Where-Object { $_.opcode.Name -eq 'call' -and $_.operand.Name -eq $call }

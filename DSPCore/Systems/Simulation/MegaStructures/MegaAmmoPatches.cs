@@ -87,7 +87,7 @@ internal static class MegaAmmoPatches
                 !Mismatch(code[i - 6]) || !code[i - 5].IsLdarg(0) || code[i - 4].opcode != OpCodes.Ldfld ||
                 code[i - 3].opcode != OpCodes.Ldfld || !code[i - 2].IsLdloc() || code[i - 1].opcode != OpCodes.Ldelema ||
                 !Equals(code[i - 1].operand, field.DeclaringType) || !code[i + 1].IsLdarg(3) || !Mismatch(code[i + 2]) ||
-                !Equals(code[i - 6].operand, code[i + 2].operand))
+                !SameTarget(code, code[i - 6], code[i + 2]))
                 throw new InvalidOperationException("Unexpected launcher insertion checks for " + field.DeclaringType);
 
             // Reuse the original component address expression. Keep both branches and all inventory arithmetic.
@@ -104,6 +104,24 @@ internal static class MegaAmmoPatches
 
     private static bool Mismatch(CodeInstruction instruction) =>
         instruction.opcode == OpCodes.Bne_Un || instruction.opcode == OpCodes.Bne_Un_S;
+
+    // Harmony can give each branch its own label even when both jump to the same instruction.
+    private static bool SameTarget(List<CodeInstruction> code, CodeInstruction first, CodeInstruction second)
+    {
+        if (first.operand is not Label a || second.operand is not Label b) return false;
+        bool found = false;
+        foreach (var instruction in code)
+        {
+            var labels = instruction.labels;
+            if (labels == null || labels.Count == 0) continue;
+            bool hasA = labels.Contains(a);
+            if (hasA != labels.Contains(b)) return false;
+            if (!hasA) continue;
+            if (found) return false;
+            found = true;
+        }
+        return found;
+    }
 
     private static int SiloNeed(int[] needs, int item, byte amount, ref SiloComponent silo)
     {
