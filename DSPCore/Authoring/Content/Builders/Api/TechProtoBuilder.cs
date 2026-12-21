@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 
 namespace DSPCore;
@@ -44,6 +43,13 @@ public sealed class TechProtoBuilder
     /// </summary>
     public int Id => Proto.ID;
 
+    /// <summary>覆盖显示名本地化键，空白值保留现名。Overrides the name localization key and keeps the current name for blank input.</summary>
+    public TechProtoBuilder Name(string nameKey)
+    {
+        if (!string.IsNullOrWhiteSpace(nameKey)) Proto.Name = Proto.name = nameKey;
+        return this;
+    }
+
     /// <summary>
     /// 为科技绑定描述与结论文本的本地化键。
     /// Binds localization keys for the tech's description and optional conclusion text.
@@ -66,12 +72,6 @@ public sealed class TechProtoBuilder
         return this;
     }
 
-    /// <summary>将节点放在科技页。Places the node on the technology page.</summary>
-    public TechProtoBuilder AsTechnology() => Page(TechPage.Technology);
-
-    /// <summary>将节点放在升级页。Places the node on the upgrade page.</summary>
-    public TechProtoBuilder AsUpgrade() => Page(TechPage.Upgrade);
-
     /// <summary>用当前游戏历史决定节点显隐。Controls node visibility using the current game history.</summary>
     public TechProtoBuilder VisibleWhen(Func<GameHistoryData, bool> predicate)
     {
@@ -90,13 +90,6 @@ public sealed class TechProtoBuilder
     public TechProtoBuilder WithoutPrerequisite()
     {
         Proto.WithoutPrerequisite();
-        return this;
-    }
-
-    /// <summary>为此科技登记节点刷新回调。Registers a node refresh callback for this technology.</summary>
-    public TechProtoBuilder OnNodeRefresh(Action<UITechNode> callback)
-    {
-        Proto.OnNodeRefresh(callback);
         return this;
     }
 
@@ -120,9 +113,6 @@ public sealed class TechProtoBuilder
         Proto.IsLabTech = enabled;
         return this;
     }
-
-    /// <summary>关闭 IsLabTech，改用物品解锁。Sets IsLabTech to false for item unlocks.</summary>
-    public TechProtoBuilder ItemUnlock() => LabTech(false);
 
     /// <summary>要求前置科技达到最高等级。Requires prerequisites to reach maximum level.</summary>
     public TechProtoBuilder RequirePreTechsMax(bool required = true)
@@ -204,7 +194,7 @@ public sealed class TechProtoBuilder
     /// </summary>
     public TechProtoBuilder Hidden(bool hidden = true)
     {
-        Proto.IsHiddenTech = hidden;
+        Proto.SetHidden(hidden);
         return this;
     }
 
@@ -222,12 +212,8 @@ public sealed class TechProtoBuilder
         BindIcon(IconAssetPaths.AssetBundle(bundlePath, assetName), fallbackIconId);
 
     /// <summary>从绑定模组的程序集读取嵌入图标。Loads an embedded icon from the bound mod assembly.</summary>
-    public TechProtoBuilder IconFromEmbedded(string resourceName) =>
-        IconFromEmbedded(DspCore.Diagnostics.GetBoundAssembly(ownerModGuid), resourceName);
-
-    /// <summary>将程序集中的嵌入 PNG 绑定到科技。 Binds an embedded PNG from an assembly to the tech.</summary>
-    public TechProtoBuilder IconFromEmbedded(Assembly assembly, string resourceName, string? fallbackIconId = null) =>
-        BindIcon(IconAssetPaths.Embedded(assembly, resourceName), fallbackIconId);
+    public TechProtoBuilder IconFromEmbedded(string resourceName, string? fallbackIconId = null) =>
+        BindIcon(IconAssetPaths.Embedded(DspCore.Diagnostics.GetBoundAssembly(ownerModGuid), resourceName), fallbackIconId);
 
     private TechProtoBuilder BindIcon(string path, string? fallbackIconId, string? virtualPath = null)
     {
@@ -248,24 +234,6 @@ public sealed class TechProtoBuilder
     {
         configure?.Invoke(Proto);
         return this;
-    }
-
-    /// <summary>
-    /// 返回已构建的科技原型。
-    /// Returns the built TechProto.
-    /// </summary>
-    public TechProto Build()
-    {
-        return Proto;
-    }
-
-    /// <summary>
-    /// 隐式转换为底层 TechProto。
-    /// Implicitly converts to the underlying TechProto.
-    /// </summary>
-    public static implicit operator TechProto(TechProtoBuilder builder)
-    {
-        return builder?.Proto!;
     }
 
     private static int ValidateId(int id, string paramName)

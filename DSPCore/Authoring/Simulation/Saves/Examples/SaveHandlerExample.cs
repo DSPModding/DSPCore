@@ -37,20 +37,22 @@ public sealed class SaveHandlerExample : ICoreSaveHandler
         mod.Save(
             export: writer => writer.Write(counter),
             import: reader => counter = reader.ReadInt32(),
-            intoOtherSave: () => counter = 0,
-            loadOrder: CoreLoadOrder.Postload,
-            legacyDspModSaveImport: new DspModSaveImport(reader => counter = reader.ReadInt32()));
+            configure: options =>
+            {
+                options.IntoOtherSave = () => counter = 0;
+                options.LegacyDspModSaveImport = new DspModSaveImport(reader => counter = reader.ReadInt32());
+            });
     }
 
     public static void RegisterHandler(ModContext mod) => mod.Save(new SaveHandlerExample());
 
     public static bool UnregisterHandler(ModContext mod) => mod.RemoveSave();
 
-    public static void RecordProfileEvent()
+    public static void RecordProfileEvent(ModContext mod)
     {
         if (global == null) throw new System.InvalidOperationException("Call RegisterGlobal first.");
         global.TotalRuns++;
-        Saves.SaveGlobal();
+        mod.SaveGlobal();
     }
 
     private sealed class ExampleState

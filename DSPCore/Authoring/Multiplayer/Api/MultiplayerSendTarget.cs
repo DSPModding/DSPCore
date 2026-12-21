@@ -4,7 +4,7 @@ namespace DSPCore;
 /// 描述联机 packet 的发送目标。
 /// Describes the target for a multiplayer packet send.
 /// </summary>
-public enum MultiplayerSendTarget
+internal enum MultiplayerSendTarget
 {
     /// <summary>
     /// 交给适配器默认广播或默认发送策略。

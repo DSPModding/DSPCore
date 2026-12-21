@@ -24,7 +24,7 @@ internal static partial class Program
             () => DspCore.Components.Register((ComponentDescriptor)null!),
             "short component entry rejects null descriptor");
         ExpectSystemBoundary<ArgumentException>(
-            () => DspCore.Bind("mod.a", ModKind.Standard).Component<BoundaryComponent>("id"),
+            () => DspCore.Bind("mod.a", ModKind.Standard).RegisterComponent<BoundaryComponent>("id", _ => { }),
             "short component entry requires a match condition");
         False(DspCore.Components.TryGet(null!, out _), "component lookup rejects null id");
         False(DspCore.Components.TryGet(" ", out _), "component lookup rejects empty id");
@@ -71,24 +71,24 @@ internal static partial class Program
         var desc = new PrefabDesc { modelIndex = 2001 };
         var factory = CreateFactory(planetId: 501, entityId: 2, protoId: 1001, modelIndex: 2001);
         EntityLifecycleRuntime.AttachComponents(factory, 2, desc, 0);
-        True(Components.TryGet<BoundaryComponent>(factory, 2, out var attached), "first owner component attaches");
+        True(factory.TryGetComponent<BoundaryComponent>(2, out var attached), "first owner component attaches");
         Equal(1, created.Count, "first owner component factory runs once");
         True(ReferenceEquals(created[0], attached), "attached component came from first owner factory");
 
         var foreignFactory = CreateFactory(planetId: 502, entityId: 2, protoId: 1002, modelIndex: 2001);
         EntityLifecycleRuntime.AttachComponents(foreignFactory, 2, desc, 0);
-        False(Components.TryGet<BoundaryComponent>(foreignFactory, 2, out _), "rejected foreign component never attaches");
+        False(foreignFactory.TryGetComponent<BoundaryComponent>(2, out _), "rejected foreign component never attaches");
         Equal(1, created.Count, "rejected foreign component factory never runs");
 
         var replacement = new BoundaryComponent();
         DspCore.Components.Register(new ComponentDescriptor("shared.component", "mod.a", (_, _, _, _) => replacement, itemId: 1002));
         var oldItemFactory = CreateFactory(planetId: 503, entityId: 2, protoId: 1001, modelIndex: 2001);
         EntityLifecycleRuntime.AttachComponents(oldItemFactory, 2, desc, 0);
-        False(Components.TryGet<BoundaryComponent>(oldItemFactory, 2, out _), "same owner replacement removes old item index");
+        False(oldItemFactory.TryGetComponent<BoundaryComponent>(2, out _), "same owner replacement removes old item index");
         var newItemFactory = CreateFactory(planetId: 504, entityId: 2, protoId: 1002, modelIndex: 2001);
         EntityLifecycleRuntime.AttachComponents(newItemFactory, 2, desc, 0);
         True(
-            Components.TryGet<BoundaryComponent>(newItemFactory, 2, out var replaced) && ReferenceEquals(replacement, replaced),
+            newItemFactory.TryGetComponent<BoundaryComponent>(2, out var replaced) && ReferenceEquals(replacement, replaced),
             "same owner replacement uses the new factory");
 
         var predicateOnly = new ComponentDescriptor(
@@ -110,7 +110,7 @@ internal static partial class Program
             predicate: _ => true));
         var predicateFactory = CreateFactory(planetId: 505, entityId: 2, protoId: 9999, modelIndex: 3001);
         EntityLifecycleRuntime.AttachComponents(predicateFactory, 2, new PrefabDesc { modelIndex = 3001 }, 0);
-        True(Components.TryGet<BoundaryComponent>(predicateFactory, 2, out _), "predicate-only component attaches to arbitrary entity");
+        True(predicateFactory.TryGetComponent<BoundaryComponent>(2, out _), "predicate-only component attaches to arbitrary entity");
     }
 
     private static void PlanetRegistryBoundaries()
@@ -153,7 +153,7 @@ internal static partial class Program
 
         var factory = CreateFactory(planetId: 601, entityId: 2, protoId: 1001, modelIndex: 2001);
         PlanetLifecycleRuntime.EnsureFactory(factory);
-        True(PlanetSystems.TryGet<BoundaryPlanetSystem>(factory, "shared.planet", out _), "first owner planet system attaches");
+        True(factory.TryGetPlanetSystem<BoundaryPlanetSystem>("shared.planet", out _), "first owner planet system attaches");
         Equal(1, firstCreated, "first owner planet factory runs once");
         Equal(0, DspCore.Errors.Reports.Count, "valid planet registration reports no runtime errors");
 
@@ -167,7 +167,7 @@ internal static partial class Program
         var otherFactory = CreateFactory(planetId: 602, entityId: 2, protoId: 1001, modelIndex: 2001);
         PlanetLifecycleRuntime.EnsureFactory(otherFactory);
         True(
-            PlanetSystems.TryGet<BoundaryPlanetSystem>(otherFactory, "shared.planet", out var replaced) &&
+            otherFactory.TryGetPlanetSystem<BoundaryPlanetSystem>("shared.planet", out var replaced) &&
             ReferenceEquals(replacement, replaced),
             "same owner planet replacement uses the new factory");
         Equal(1, replacementCreated, "replacement planet factory runs once");
@@ -315,8 +315,8 @@ internal static partial class Program
         Equal(1, galaxyCreations, "foreign failures do not replace galaxy factory");
         Equal(1, starCreations, "foreign failures do not replace star factory");
         Equal(0, DspCore.Errors.Reports.Count, "failed registrations do not create runtime errors");
-        True(Components.TryGet<BoundaryComponent>(factory, 2, out _), "mod.a component remains active");
-        True(PlanetSystems.TryGet<BoundaryPlanetSystem>(factory, "mod.a.planet", out _), "mod.a planet system remains active");
+        True(factory.TryGetComponent<BoundaryComponent>(2, out _), "mod.a component remains active");
+        True(factory.TryGetPlanetSystem<BoundaryPlanetSystem>("mod.a.planet", out _), "mod.a planet system remains active");
         Equal(1, DspCore.Components.GetAll().Count, "component registry retains only mod.a");
         Equal(1, DspCore.PlanetSystems.GetAll().Count, "planet registry retains only mod.a");
         Equal(1, DspCore.GalaxySystems.GetAll().Count, "galaxy registry retains only mod.a");

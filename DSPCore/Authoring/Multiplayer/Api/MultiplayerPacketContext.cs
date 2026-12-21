@@ -1,17 +1,23 @@
 namespace DSPCore;
 
-/// <summary>
-/// 描述收到 packet 的发送方信息。
-/// Describes the sender information of a received packet.
-/// </summary>
-/// <param name="SenderPlayerId">发送方玩家 ID。Sender player id.</param>
-/// <param name="SenderIsHost">发送方是否为主机。Whether the sender is the host.</param>
-/// <param name="IsLocalEcho">本次派发是否由本端自己发起。Whether this dispatch was issued by the local side.</param>
-public sealed record MultiplayerPacketContext(ushort SenderPlayerId, bool SenderIsHost, bool IsLocalEcho = false)
+/// <summary>描述收到的数据包的发送方。Describes the sender of a received packet.</summary>
+public sealed record MultiplayerPacketContext
 {
-    /// <summary>
-    /// 本端本地派发上下文。
-    /// Local dispatch context.
-    /// </summary>
-    public static MultiplayerPacketContext Local { get; } = new(0, false, true);
+    internal MultiplayerPacketContext(ushort SenderPlayerId, bool SenderIsHost, bool IsLocalEcho = false)
+    {
+        this.SenderPlayerId = SenderPlayerId;
+        this.SenderIsHost = SenderIsHost;
+        this.IsLocalEcho = IsLocalEcho;
+    }
+
+    /// <summary>发送方玩家编号，未知时为零。Gets the sender's player ID, or zero if unknown.</summary>
+    public ushort SenderPlayerId { get; }
+
+    /// <summary>发送方是否为主机。Indicates whether the sender is the host.</summary>
+    public bool SenderIsHost { get; }
+
+    /// <summary>是否由本端发起本次派发。Indicates whether this dispatch originated locally.</summary>
+    public bool IsLocalEcho { get; }
+
+    internal static MultiplayerPacketContext Local { get; } = new(0, false, true);
 }

@@ -13,7 +13,7 @@ Tabs 模块让模组声明自定义页面，并取得可用于物品/配方 `Gri
 ## 功能：声明自定义页面
 
 ```csharp
-TabSlot machinesTab = mod.AddTab(
+TabSlot machinesTab = mod.RegisterTab(
     id: "example-machines",
     titleKey: "ExampleMachines",
     iconIdOrAssetPath: "example-machines-icon",
@@ -26,10 +26,10 @@ TabSlot machinesTab = mod.AddTab(
 
 ## 功能：通过 ModContext 注册分页
 
-`mod.AddTab(id, titleKey, iconIdOrAssetPath, order)` 会把当前上下文 `Guid` 作为分页归属。第三个参数可以是已注册图标 ID、虚拟资源路径（如 `Assets/...`）或本地图片路径；标题与图标参数反序时会按图标引用自动纠正。虚拟资源路径会直接注册带 `VirtualPath` 的图标，不会按本地 PNG 文件解析；只有本地图片路径才调用资源包的文件图标入口。空 `id`、null 标题或 null 图标参数会抛参数异常，而不是在运行时出现空引用。
+`mod.RegisterTab(id, titleKey, iconIdOrAssetPath, order)` 会把当前上下文 `Guid` 作为分页归属。第三个参数可省略，也可以是已注册图标 ID、虚拟资源路径（如 `Assets/...`）或本地图片路径；标题与图标参数反序时会按图标引用自动纠正。虚拟资源路径会直接注册带 `VirtualPath` 的图标，不会按本地 PNG 文件解析；只有本地图片路径才调用资源包的文件图标入口。空 `id`、null 标题或 null 图标参数会抛参数异常，而不是在运行时出现空引用。
 
 ```csharp
-mod.AddTab("example-machines", "ExampleMachines", "Assets/Icons/example-machines.png", order: 100);
+mod.RegisterTab("example-machines", "ExampleMachines", "Assets/Icons/example-machines.png", order: 100);
 ```
 
 ## 功能：把物品或配方放到页面格子

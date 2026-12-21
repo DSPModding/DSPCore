@@ -1,8 +1,18 @@
 # 核心入口
 
+
+每个插件只绑定一次。需要自定义目录或启动策略时，把上面的调用换成下面这段。配置回调成功返回后，DSPCore 才登记模组。
+
+```csharp
+var mod = DspCore.Bind(this, ModKind.Standard, b => b
+    .Assets("assets")
+    .Exclusive(ExclusiveDomain.TechTreeOverhaul)
+    .BlockCompetitiveUpload());
+```
+
 ## 绑定一次，后续使用 `mod`
 
-在 `Awake` 调用 `var mod = DspCore.Bind(this, ModKind.Standard);`。原版整体重制选 `ModKind.VanillaOverhaul`，同一局只允许一个。额外独占范围可在同一次调用中传 `exclusiveDomains: new[] { ExclusiveDomains.GalaxyGeneration }`。插件实例提供 GUID、配置和程序集。把返回的 `ModContext` 传给各功能模块，直接调用 `mod.AddTab(...)`、`mod.Data(...)`、`mod.SetVeinColor(...)`。
+在 `Awake` 调用 `var mod = DspCore.Bind(this, ModKind.Standard);`。原版整体重制选 `ModKind.VanillaOverhaul`，同一局只允许一个。额外独占范围可在同一次调用中传 `b => b.Exclusive(ExclusiveDomain.GalaxyGeneration)`。插件实例提供 GUID、配置和程序集。把返回的 `ModContext` 传给各功能模块，直接调用 `mod.RegisterTab(...)`、`mod.Data(...)`、`mod.SetVeinColor(...)`。
 
 旧版调用需补上类型并重新编译。直接依赖或引用 DSPCore 的插件缺少绑定、同一 GUID 绑定到不同类型或程序集、出现未解决的独占冲突时，主菜单提示原因，开局和读档都会被拦截。见[冲突检查](../Diagnostics/README.md#模组冲突)。
 
@@ -15,16 +25,16 @@ var machines = mod.RegisterModule(
     id: "machines",
     displayNameKey: "example.module.machines",
     initialize: InitializeMachines,
-    priority: 100);
+    configure: b => b.Priority(100));
 
 mod.RegisterModule(
     id: "compat.target-plugin",
     displayNameKey: "example.module.compat",
     initialize: InitializeCompatibility,
-    dependencies: new[] { machines });
+    configure: b => b.After(machines));
 ```
 
-`mod.RegisterModule` 接收本地 ID 并返回完整 ID。依赖同模组的模块时直接用返回值，跨模组依赖使用对方模块的完整 ID。`Modules.TryGet(id, out var module)` 查询声明，`Modules.GetAll()` 返回包含内置模块的排序快照。初始化回调传 `null` 时只登记元数据。
+`mod.RegisterModule` 接收本地 ID 并返回完整 ID。依赖同模组的模块时直接用返回值，跨模组依赖使用对方模块的完整 ID。`Modules.TryGet(id, out var module)` 查询声明，`Modules.GetAll()` 返回包含内置模块的排序快照。省略初始化回调 时只登记元数据。
 
 批量初始化先执行已注册的依赖。就绪模块中 `priority` 越小越早执行，默认 `0`，同优先级按 ID 的序号顺序排列。依赖列表会忽略 `null`、空白和自身 ID。出现环时记录 `core.module.cycle`，环内条目按优先级和 ID 排序，环外模块仍等待各自的依赖。
 
@@ -33,22 +43,13 @@ mod.RegisterModule(
 ## 条件补丁
 
 ```csharp
-mod.Patch(
-    id: "example.core-patch",
-    apply: ApplyCorePatch,
-    description: "Apply example runtime patch.",
-    isEnabled: IsFeatureEnabled,
-    getDisabledReason: () => "example feature is disabled");
-
-mod.PatchForPlugin(
-    id: "example.target-plugin-integration",
-    requiredPluginGuid: "com.example.target-plugin",
-    apply: ApplyTargetPluginIntegration,
-    description: "Enable integration when the target plugin is loaded.",
-    minimumPluginVersion: "1.2.0");
+mod.Patch("core", ApplyCorePatch);
+mod.Patch("integration", ApplyTargetPluginIntegration, p => p
+    .RequirePlugin("com.example.target-plugin", "1.2.0")
+    .When(IsFeatureEnabled, GetDisabledReason));
 ```
 
-`mod.Patch(...)` 是普通作者入口；`mod.PatchForPlugin(...)` 适合依赖目标插件的集成补丁。DSPCore 会在 `DSPCorePlugin.Awake()` 装配内置运行时补丁后应用已注册声明；如果其他模组在 DSPCore 启动后才注册补丁，DSPCore 会立即用已经创建的 Harmony 实例尝试应用。补丁身份由所属模组 GUID 和 patch ID 共同确定，不同模组可以使用相同 ID 而互不吞并。目标插件缺失、版本不足、`isEnabled` 返回 false，或 `isEnabled` / `getDisabledReason` 抛错（会记录到 Errors）时会记录原因并跳过 `apply`，且不占用补丁身份，后续同 ID 注册仍可再次尝试。同一个模组同一 ID 成功应用或 `apply` 回调失败后不会再次执行，避免重复 patch 和重复副作用。
+`mod.Patch(...)` 是普通作者入口；`p.RequirePlugin(...)` 适合依赖目标插件的集成补丁。DSPCore 会在 `DSPCorePlugin.Awake()` 装配内置运行时补丁后应用已注册声明；如果其他模组在 DSPCore 启动后才注册补丁，DSPCore 会立即用已经创建的 Harmony 实例尝试应用。补丁身份由所属模组 GUID 和 patch ID 共同确定，不同模组可以使用相同 ID 而互不吞并。目标插件缺失、版本不足、`When` 返回 false，或 `When` / `disabledReason` 抛错（会记录到 Errors）时会记录原因并跳过 `apply`，且不占用补丁身份，后续同 ID 注册仍可再次尝试。同一个模组同一 ID 成功应用或 `apply` 回调失败后不会再次执行，避免重复 patch 和重复副作用。
 
 `Patches.GetAll()` 可查看补丁声明。把具体的 Harmony 补丁安装逻辑放在模组自己的 `apply` 回调中。
 

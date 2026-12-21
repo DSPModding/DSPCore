@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 
 namespace DSPCore;
@@ -10,13 +11,18 @@ namespace DSPCore;
 public static class Interop
 {
     /// <summary>用本模组的 GUID 限定本地命令名或主题名。Qualifies a local command or topic name with this mod's GUID.</summary>
-    public static string InteropId(this ModContext mod, string localName)
+    private static string LocalId(ModContext mod, string localName)
     {
         if (mod == null) throw new ArgumentNullException(nameof(mod));
         if (string.IsNullOrWhiteSpace(localName) || localName.IndexOf(':') >= 0)
             throw new ArgumentException("Expected a local interop name without a GUID prefix.", nameof(localName));
-        return mod.Guid + ":" + localName.Trim();
+        var name = localName.Trim();
+        if (mod.InteropNames.TryGetValue(name, out var fullId)) return fullId;
+        return mod.InteropNames.GetOrAdd(name, mod.Guid + ":" + name);
     }
+
+    private static string TopicId(ModContext mod, string topic) =>
+        topic?.IndexOf(':') >= 0 ? topic : LocalId(mod, topic!);
 
     /// <summary>
     /// 发布一个可供其他模组查询的服务实例。
@@ -25,7 +31,7 @@ public static class Interop
     public static void PublishService<TService>(this ModContext mod, TService service, string? serviceId = null)
         where TService : class
     {
-        DspCore.Interop.PublishService((mod ?? throw new ArgumentNullException(nameof(mod))).Guid, service, serviceId);
+        DspCore.Interop.PublishService((mod ?? throw new ArgumentNullException(nameof(mod))).Guid, service, serviceId == null ? null : LocalId(mod, serviceId));
     }
 
     /// <summary>
@@ -44,7 +50,7 @@ public static class Interop
     /// </summary>
     public static void RegisterCommand<TArg, TResult>(this ModContext mod, string commandId, Func<TArg, TResult> handler, string? description = null)
     {
-        DspCore.Interop.RegisterCommand(commandId, (mod ?? throw new ArgumentNullException(nameof(mod))).Guid, handler, description);
+        DspCore.Interop.RegisterCommand(LocalId(mod, commandId), mod.Guid, handler, description);
     }
 
     /// <summary>
@@ -53,7 +59,7 @@ public static class Interop
     /// </summary>
     public static void RegisterCommand<TArg>(this ModContext mod, string commandId, Action<TArg> handler, string? description = null)
     {
-        DspCore.Interop.RegisterCommand(commandId, (mod ?? throw new ArgumentNullException(nameof(mod))).Guid, handler, description);
+        DspCore.Interop.RegisterCommand(LocalId(mod, commandId), mod.Guid, handler, description);
     }
 
     /// <summary>
@@ -62,7 +68,7 @@ public static class Interop
     /// </summary>
     public static void RegisterCommand(this ModContext mod, string commandId, Action handler, string? description = null)
     {
-        DspCore.Interop.RegisterCommand(commandId, (mod ?? throw new ArgumentNullException(nameof(mod))).Guid, handler, description);
+        DspCore.Interop.RegisterCommand(LocalId(mod, commandId), mod.Guid, handler, description);
     }
 
     /// <summary>
@@ -107,7 +113,7 @@ public static class Interop
     /// </summary>
     public static IDisposable Subscribe<TPayload>(this ModContext mod, string topic, Action<TPayload> handler)
     {
-        return DspCore.Interop.Subscribe(topic, (mod ?? throw new ArgumentNullException(nameof(mod))).Guid, handler);
+        return DspCore.Interop.Subscribe(TopicId(mod, topic), (mod ?? throw new ArgumentNullException(nameof(mod))).Guid, handler);
     }
 
     /// <summary>
@@ -116,25 +122,25 @@ public static class Interop
     /// </summary>
     public static IDisposable Subscribe(this ModContext mod, string topic, Action handler)
     {
-        return DspCore.Interop.Subscribe(topic, (mod ?? throw new ArgumentNullException(nameof(mod))).Guid, handler);
+        return DspCore.Interop.Subscribe(TopicId(mod, topic), (mod ?? throw new ArgumentNullException(nameof(mod))).Guid, handler);
     }
 
     /// <summary>
     /// 发布带负载的跨模组事件。
     /// Publishes a cross-mod event with a payload.
     /// </summary>
-    public static int Publish<TPayload>(string topic, TPayload payload)
+    public static int Publish<TPayload>(this ModContext mod, string topic, TPayload payload)
     {
-        return DspCore.Interop.Publish(topic, payload);
+        return DspCore.Interop.Publish(LocalId(mod, topic), payload);
     }
 
     /// <summary>
     /// 发布无负载的跨模组事件。
     /// Publishes a payloadless cross-mod event.
     /// </summary>
-    public static int Publish(string topic)
+    public static int Publish(this ModContext mod, string topic)
     {
-        return DspCore.Interop.Publish(topic);
+        return DspCore.Interop.Publish(LocalId(mod, topic));
     }
 
     /// <summary>
@@ -154,4 +160,9 @@ public static class Interop
     {
         return DspCore.Interop.GetCommands();
     }
+}
+
+public sealed partial class ModContext
+{
+    internal readonly ConcurrentDictionary<string, string> InteropNames = new(StringComparer.Ordinal);
 }

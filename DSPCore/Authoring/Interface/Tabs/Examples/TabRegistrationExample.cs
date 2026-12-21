@@ -20,7 +20,7 @@ public static class TabRegistrationExample
 {
     public static void Register(ModContext mod, ItemProto itemProto, RecipeProto recipeProto)
     {
-        TabSlot machinesTab = mod.AddTab(
+        TabSlot machinesTab = mod.RegisterTab(
             // 使用稳定的本地 ID。Use a stable local ID.
             id: "example-machines",
             titleKey: "Example Machines",

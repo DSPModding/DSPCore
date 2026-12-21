@@ -47,7 +47,7 @@ namespace DSPCore.LogicTests
                 templateData.ui.tips.tipTitle = "Reset";
                 templateData.ui.tips.tipText = "Reset tip";
 
-                var clone = templateData.ui.Clone(parent.transform, "clone", "Copy", "Copy text", () => newClick++);
+                var clone = templateData.ui.Clone(parent.transform, "clone", "Copy", () => newClick++, "Copy text");
                 var cloneObject = clone.gameObject;
                 var cloneButton = cloneObject.GetComponent<Button>();
                 var cloneLabel = cloneObject.GetComponentInChildren<Text>();

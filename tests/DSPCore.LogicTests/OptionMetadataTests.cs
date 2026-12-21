@@ -21,10 +21,10 @@ internal static partial class Program
 
         var visible = page.ShowInSettings();
         True(ReferenceEquals(visible, visible.ShowInSettings()), "repeated page opt-in reuses the view");
-        visible.BindBool(sectionName, "Direct", true, "Direct binding");
+        visible.Section(sectionName).BindBool("Direct", true, "Direct binding");
         var nested = visible.Section(sectionName).BindInt("Nested", 2, "Section binding");
         section.BindBool("Original", true, "Original section");
-        page.BindInt(sectionName, "Later", 3, "Original page");
+        page.Section(sectionName).BindInt("Later", 3, "Original page");
         True(Current("Direct").ShowInSettings && Current("Nested").ShowInSettings, "page and child section share visibility");
         False(Current("Original").ShowInSettings || Current("Later").ShowInSettings, "original page and existing section remain unchanged");
         var (sectionId, keyId, _, _, pageId, kind, _, _, _, _, _) = Current("Direct");
@@ -79,22 +79,23 @@ internal static partial class Program
         Equal(0.1f, Current("CustomRate").Step ?? 0f, "percent step override is stored");
         Equal(0.5f.ToString("P0", System.Globalization.CultureInfo.InvariantCulture), OptionRuntime.FormatNumber(Current("CustomRate"), customPercent.Value, "0.###"), "custom percent label");
 
-        var orderedIntRange = section.BindIntRange("OrderedIntRange", 2, "Ordered int range.", 0, 4, 1, new OptionUi { Tooltip = "Range tip" });
+        var orderedIntRange = section.BindIntRange("OrderedIntRange", 2, (0, 4), "Ordered int range.", 1, new OptionUi { Tooltip = "Range tip" });
         Equal(2, orderedIntRange.Value, "int range option value");
         Equal(1f, Current("OrderedIntRange").Step ?? 0f, "range overload accepts step before ui");
         Equal("Range tip", Current("OrderedIntRange").Tooltip, "range overload keeps ui metadata after step");
-        var orderedFloatRange = section.BindFloatRange("OrderedFloatRange", 0.5f, "Ordered float range.", 0f, 1f, 0.1f, new OptionUi { Tooltip = "Float tip" });
+        var orderedFloatRange = section.BindFloatRange("OrderedFloatRange", 0.5f, (0f, 1f), "Ordered float range.", 0.1f, new OptionUi { Tooltip = "Float tip" });
         Equal(0.5f, orderedFloatRange.Value, "float range option value");
         Equal(0.1f, Current("OrderedFloatRange").Step ?? 0f, "float range step order");
         Equal("Float tip", Current("OrderedFloatRange").Tooltip, "float range ui order");
-        var orderedDoubleRange = section.BindDoubleRange("OrderedDoubleRange", 0.5d, "Ordered double range.", 0d, 1d, 0.1d, new OptionUi { Tooltip = "Double tip" });
+        var orderedDoubleRange = section.BindDoubleRange("OrderedDoubleRange", 0.5d, (0d, 1d), "Ordered double range.", 0.1d, new OptionUi { Tooltip = "Double tip" });
         Equal(0.5d, orderedDoubleRange.Value, "double range option value");
         Equal(0.1f, Current("OrderedDoubleRange").Step ?? 0f, "double range step order");
         Equal("Double tip", Current("OrderedDoubleRange").Tooltip, "double range ui order");
-        var pageRange = page.BindIntRange(sectionName, "PageRange", 1, "Page int range.", 0, 3, 1, new OptionUi { Tooltip = "Page tip" });
-        Equal(1, pageRange.Value, "page direct range option value");
-        Equal(1f, Current("PageRange").Step ?? 0f, "page direct range step order");
-        Equal("Page tip", Current("PageRange").Tooltip, "page direct range ui order");
+        var pageRange = page.Section(sectionName).BindIntRange("PageRange", 1, (0, 3), "Page int range.", 1, new OptionUi { Tooltip = "Page tip" });
+        Equal(1, pageRange.Value, "page section range option value");
+        Equal("metadata", Current("PageRange").PageId, "range inherits its page identity");
+        Equal(1f, Current("PageRange").Step ?? 0f, "page section range step order");
+        Equal("Page tip", Current("PageRange").Tooltip, "page section range ui order");
 
         bool multiplayerActive = false;
         Func<bool> enabledPredicate = () => !multiplayerActive;
@@ -140,12 +141,13 @@ internal static partial class Program
         mode.ReadOnlyWhen(() => throw new InvalidOperationException("readonly predicate failure"));
         False(OptionRuntime.IsReadOnly(Current("Mode")), "throwing ReadOnlyWhen falls back to editable");
 
-        mode.Order(42).CanReset(true).ShowInSettings("Mode Shown", order: 7, canReset: false);
+        mode.Order(42).CanReset(true);
+        mode.DisplayName("Mode Shown").Order(7).CanReset(false).ShowInSettings();
         var shown = Current("Mode");
         True(shown.ShowInSettings, "fluent ShowInSettings opts the option into the vanilla settings page");
-        Equal("Mode Shown", shown.DisplayName, "fluent ShowInSettings updates the display name");
-        Equal(7, shown.Order, "fluent ShowInSettings updates order");
-        False(shown.CanReset, "fluent ShowInSettings updates reset metadata");
+        Equal("Mode Shown", shown.DisplayName, "ShowInSettings preserves the updated display name");
+        Equal(7, shown.Order, "ShowInSettings preserves the updated order");
+        False(shown.CanReset, "ShowInSettings preserves the updated reset metadata");
         mode.HideFromSettings();
         False(Current("Mode").ShowInSettings, "fluent HideFromSettings opts the option out");
 

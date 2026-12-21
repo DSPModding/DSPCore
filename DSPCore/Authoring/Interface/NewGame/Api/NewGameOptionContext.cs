@@ -37,10 +37,10 @@ public sealed class NewGameOptionContext
     /// </summary>
     /// <param name="id">模组内选项 ID。Option ID within the mod.</param>
     /// <param name="title">标题文本或本地化键。Title text or localization key.</param>
-    /// <param name="tip">提示文本或本地化键。Tooltip text or localization key.</param>
     /// <param name="defaultValue">默认开关值。Default toggle value.</param>
+    /// <param name="tip">提示文本或本地化键。Tooltip text or localization key.</param>
     /// <returns>注册后的选项描述。Registered option descriptor.</returns>
-    public NewGameOptionDescriptor Toggle(string id, string title, string tip, bool defaultValue = false)
+    public NewGameOptionDescriptor Toggle(string id, string title, bool defaultValue = false, string tip = "")
     {
         return NewGameRuntime.RegisterToggle(OwnerModGuid, id, title, tip, defaultValue);
     }
@@ -51,28 +51,29 @@ public sealed class NewGameOptionContext
     /// </summary>
     /// <param name="id">模组内选项 ID。Option ID within the mod.</param>
     /// <param name="title">标题文本或本地化键。Title text or localization key.</param>
-    /// <param name="tip">提示文本或本地化键。Tooltip text or localization key.</param>
     /// <param name="defaultValueProvider">读取默认值的委托；注册与每次恢复默认时各求值一次，异常时回退默认值。Delegate read once per registration and once per reset; failures fall back to the default value.</param>
     /// <param name="onChanged">玩家切换该开关时触发的回调。Optional callback invoked when the player toggles the option.</param>
+    /// <param name="tip">提示文本或本地化键。Tooltip text or localization key.</param>
     /// <returns>注册后的选项描述。Registered option descriptor.</returns>
     public NewGameOptionDescriptor Toggle(
         string id,
         string title,
-        string tip,
         Func<bool> defaultValueProvider,
-        Action<bool>? onChanged = null)
+        Action<bool>? onChanged = null,
+        string tip = "")
     {
         if (defaultValueProvider == null) throw new ArgumentNullException(nameof(defaultValueProvider));
         return NewGameRuntime.RegisterToggle(OwnerModGuid, id, title, tip, false, defaultValueProvider, onChanged);
     }
 
     /// <summary>以枚举声明下拉选项，可按枚举值顺序指定翻译键。Adds an enum dropdown with optional translation keys in enum value order.</summary>
-    public NewGameSelection<T> Choice<T>(string id, string title, string tip, T defaultValue, params string[] labels) where T : struct, Enum
+    public NewGameSelection<T> Choice<T>(string id, string title, T defaultValue, string[]? labels = null, string tip = "") where T : struct, Enum
     {
         var values = (T[])Enum.GetValues(typeof(T));
         int index = Array.IndexOf(values, defaultValue);
         if (values.Length < 2 || index < 0) throw new ArgumentOutOfRangeException(nameof(defaultValue));
-        if (labels == null || (labels.Length != 0 && labels.Length != values.Length) || Array.Exists(labels, string.IsNullOrWhiteSpace))
+        labels ??= Array.Empty<string>();
+        if ((labels.Length != 0 && labels.Length != values.Length) || Array.Exists(labels, string.IsNullOrWhiteSpace))
             throw new ArgumentException("Expected one non-empty label per enum value.", nameof(labels));
         var names = labels.Length == 0 ? Enum.GetNames(typeof(T)) : (string[])labels.Clone();
         var control = NewGameRuntime.RegisterControl(OwnerModGuid, id, title, tip, new NewGameControl(typeof(T), index, 0, values.Length - 1, true, names));
@@ -80,16 +81,18 @@ public sealed class NewGameOptionContext
     }
 
     /// <summary>添加整数滑条，端点必须在单精度可精确表示的连续整数范围内。Adds an integer slider within the consecutive integer range of a float.</summary>
-    public NewGameSelection<int> IntRange(string id, string title, string tip, int defaultValue, int min, int max)
+    public NewGameSelection<int> IntRange(string id, string title, int defaultValue, (int Minimum, int Maximum) range, string tip = "")
     {
+        var (min, max) = range;
         if (min < -16777216 || max > 16777216 || defaultValue < min || defaultValue > max) throw new ArgumentOutOfRangeException(nameof(defaultValue));
         var control = NewGameRuntime.RegisterControl(OwnerModGuid, id, title, tip, new NewGameControl(typeof(int), defaultValue, min, max, true));
         return new NewGameSelection<int>(() => (int)control.Value);
     }
 
     /// <summary>添加连续数值滑条，端点、跨度和默认值必须有限。Adds a continuous slider with finite bounds, span and default.</summary>
-    public NewGameSelection<float> FloatRange(string id, string title, string tip, float defaultValue, float min, float max)
+    public NewGameSelection<float> FloatRange(string id, string title, float defaultValue, (float Minimum, float Maximum) range, string tip = "")
     {
+        var (min, max) = range;
         var control = NewGameRuntime.RegisterControl(OwnerModGuid, id, title, tip, new NewGameControl(typeof(float), defaultValue, min, max, false));
         return new NewGameSelection<float>(() => control.Value);
     }

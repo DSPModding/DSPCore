@@ -4,7 +4,7 @@
 
 ## 窗口归属和输入
 
-游戏 UI 就绪后，用 `mod.CreateWindow<ExampleWindow>("status", "Status")` 创建窗口，再调用 `Open()`。每次创建都会产生新实例。重复显示时复用实例，`Close()` 保留它，`UiWindowManager.DestroyWindow(window)` 负责释放。游戏界面销毁后应重新创建。布局设计器按绑定的模组和窗口名识别窗口，同一模组的不同面板应使用不同名称。加载其他模组的布局会被拒绝。框架捕获的创建、关闭和绑定错误按模组与窗口记录在 `Errors.GetReports()` 中。原版 `ManualBehaviour` 内部捕获的异常仍由游戏记录。
+游戏 UI 就绪后，用 `mod.CreateWindow<ExampleWindow>("status", "Status")` 创建窗口，再调用 `Open()`。每次创建都会产生新实例。重复显示时复用实例，`Close()` 保留它，`window.DestroyWindow()` 负责释放。游戏界面销毁后应重新创建。布局设计器按绑定的模组和窗口名识别窗口，同一模组的不同面板应使用不同名称。加载其他模组的布局会被拒绝。框架捕获的创建、关闭和绑定错误按模组与窗口记录在 `Errors.GetReports()` 中。原版 `ManualBehaviour` 内部捕获的异常仍由游戏记录。
 
 输入框编辑时，DSPCore 不接管 E 和 Esc。原版功能窗、已经打开的背包、菜单和全屏界面优先处理输入。原版准备通过 E 切换背包且没有优先目标时，DSPCore 只尝试关闭最上层激活的功能窗口，该次 E 不打开背包。没有可关闭窗口时保留原版行为。`IsWindowFunctional()` 返回 `false` 的窗口不参与此流程。
 
@@ -19,7 +19,7 @@
 
 ## Window ownership and input
 
-Once the game UI is ready, call `mod.CreateWindow<ExampleWindow>("status", "Status")`, then `Open()`. Each call creates a new instance. Reuse it after `Close()` and release it with `UiWindowManager.DestroyWindow(window)`. Recreate it after UI teardown. The layout designer uses the bound mod and the window name, so give different panels distinct names within a mod. A scoped window rejects layouts from another owner. `Errors.GetReports()` identifies the mod and window for creation, close and binding errors caught by DSPCore. Exceptions caught inside vanilla `ManualBehaviour` stay in the game log.
+Once the game UI is ready, call `mod.CreateWindow<ExampleWindow>("status", "Status")`, then `Open()`. Each call creates a new instance. Reuse it after `Close()` and release it with `window.DestroyWindow()`. Recreate it after UI teardown. The layout designer uses the bound mod and the window name, so give different panels distinct names within a mod. A scoped window rejects layouts from another owner. `Errors.GetReports()` identifies the mod and window for creation, close and binding errors caught by DSPCore. Exceptions caught inside vanilla `ManualBehaviour` stay in the game log.
 
 Text editing, vanilla function windows, an open inventory, menus and fullscreen UI take priority. When E would otherwise toggle the backpack, DSPCore asks the top active functional window to close and consumes that press. With no eligible window the game handles E normally. Return `false` from `IsWindowFunctional()` to opt out. DSPCore also leaves Esc alone during text entry.
 

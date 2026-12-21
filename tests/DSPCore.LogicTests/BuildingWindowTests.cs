@@ -39,8 +39,8 @@ internal static partial class Program
             using var second = b.BindBuildingWindow<UiWindow>("mill", (_, _, _) => throw new InvalidOperationException("bad binding"));
             var mill = new ItemProto();
             var other = new ItemProto();
-            a.RegisterItem(mill, ProtoStableId.Of("mill"));
-            b.RegisterItem(other, ProtoStableId.Of("mill"));
+            a.GetData().RegisterItem("mill", mill);
+            b.GetData().RegisterItem("mill", other);
             var factory = new PlanetFactory { entityPool = [default, new() { id = 1, protoId = mill.ID },
                 new() { id = 2, protoId = mill.ID }, new() { id = 3, protoId = other.ID }, new() { id = 4, protoId = 2303 }] };
             var host = new InspectorStub();

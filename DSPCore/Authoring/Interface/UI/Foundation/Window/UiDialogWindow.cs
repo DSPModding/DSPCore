@@ -35,7 +35,7 @@ public class UiDialogWindow : UiWindow
     /// 弹出单按钮提示框。
     /// Shows a single-button message dialog.
     /// </summary>
-    public static UiDialogWindow ShowMessage(string title, string message, string confirmText = null, Action onConfirm = null)
+    internal static UiDialogWindow ShowMessage(string title, string message, string confirmText = null, Action onConfirm = null)
     {
         var dialog = GetOrCreateShared();
         dialog.Configure(title, message, confirmText, string.Empty, false, string.Empty, _ => onConfirm?.Invoke(), null);
@@ -46,7 +46,7 @@ public class UiDialogWindow : UiWindow
     /// 弹出双按钮确认框。
     /// Shows a two-button confirmation dialog.
     /// </summary>
-    public static UiDialogWindow ShowConfirm(string title, string message, Action onConfirm, Action onCancel = null,
+    internal static UiDialogWindow ShowConfirm(string title, string message, Action onConfirm, Action onCancel = null,
         string confirmText = null, string cancelText = null)
     {
         var dialog = GetOrCreateShared();
@@ -58,7 +58,7 @@ public class UiDialogWindow : UiWindow
     /// 弹出带文本输入框的确认框。
     /// Shows a text-input prompt dialog with confirm and cancel buttons.
     /// </summary>
-    public static UiDialogWindow ShowInput(string title, string message, string initialValue, Action<string> onConfirm,
+    internal static UiDialogWindow ShowInput(string title, string message, string initialValue, Action<string> onConfirm,
         Action onCancel = null, string confirmText = null, string cancelText = null)
     {
         var dialog = GetOrCreateShared();
@@ -172,7 +172,7 @@ public class UiDialogWindow : UiWindow
 
         if (showInputField)
         {
-            activeInput = AddInputField(0f, height - 74f, bodyRoot, initialInput, UiPageLayout.BodyFontSize, "dialog-input");
+            activeInput = AddInputField(bodyRoot, 0f, height - 74f, initialInput, fontSize: UiPageLayout.BodyFontSize, objName: "dialog-input");
             if (activeInput != null)
             {
                 var rect = activeInput.GetComponent<RectTransform>();
@@ -186,13 +186,13 @@ public class UiDialogWindow : UiWindow
         cancelButton = null;
         if (cancelLabel == null || !string.IsNullOrWhiteSpace(cancelLabel))
         {
-            cancelButton = AddButton(width - btnWidth * 2f - 12f, buttonY, btnWidth, bodyRoot, string.Empty, UiPageLayout.BodyFontSize, "dialog-cancel", () =>
+            cancelButton = AddButton(bodyRoot, width - btnWidth * 2f - 12f, buttonY, string.Empty, () =>
             {
                 if (shown == revision && active) Close();
-            });
+            }, btnWidth, UiPageLayout.BodyFontSize, "dialog-cancel");
         }
 
-        confirmButton = AddButton(width - btnWidth, buttonY, btnWidth, bodyRoot, string.Empty, UiPageLayout.BodyFontSize, "dialog-confirm", () =>
+        confirmButton = AddButton(bodyRoot, width - btnWidth, buttonY, string.Empty, () =>
         {
             if (shown != revision || !active) return;
             string value = activeInput != null ? activeInput.text : string.Empty;
@@ -201,7 +201,7 @@ public class UiDialogWindow : UiWindow
             onCancelAction = null;
             Close();
             callback?.Invoke(value);
-        });
+        }, btnWidth, UiPageLayout.BodyFontSize, "dialog-confirm");
         RefreshLabels();
     }
 }

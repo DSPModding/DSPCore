@@ -126,7 +126,7 @@ internal static partial class Program
         {
             var alpha = DspCore.Bind("mod.alpha", ModKind.Standard);
             var beta = DspCore.Bind("mod.beta", ModKind.Standard);
-            var toggle = alpha.NewGameOptions.Toggle("fastStart", "Fast Start", "Tip", true);
+            var toggle = alpha.NewGameOptions.Toggle("fastStart", "Fast Start", true, "Tip");
             var order = new System.Collections.Generic.List<string>();
             var observed = false;
 

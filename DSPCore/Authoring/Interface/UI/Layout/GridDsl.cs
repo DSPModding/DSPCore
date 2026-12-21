@@ -9,6 +9,20 @@ using static DSPCore.UiPageLayout;
 
 namespace DSPCore;
 
+/// <summary>在网格控件旁添加提示按钮，可在创建后配置按钮。Adds a tooltip button beside a grid control with optional customization after creation.</summary>
+/// <param name="Title">提示标题。Tooltip title.</param>
+/// <param name="Content">提示正文。Tooltip body.</param>
+/// <param name="OnBuilt">按钮创建回调。Button creation callback.</param>
+public sealed record UiGridTooltip(string Title, string Content = "", Action<UIButton> OnBuilt = null)
+{
+    internal void Build(UiWindow window, RectTransform parent, float x, float y)
+    {
+        if (Title == null) return;
+        var button = window.AddTipsButton(parent, x, y, Title, Content ?? "");
+        OnBuilt?.Invoke(button);
+    }
+}
+
 /// <summary>创建和定位声明式网格节点。Creates and positions declarative grid nodes.</summary>
 public static partial class GridDsl {
     /// <summary>创建固定像素轨道。Creates a fixed pixel track.</summary>
@@ -179,7 +193,7 @@ public static partial class GridDsl {
         return new("button-node", (wnd, root, objectName) => {
             float w = root.sizeDelta.x;
             float h = root.sizeDelta.y;
-            UIButton btn = wnd.AddButton(0f, h / 2f, w, root, text, fontSize, objectName, onClick);
+            UIButton btn = wnd.AddButton(root, 0f, h / 2f, text, onClick, w, fontSize, objectName);
             return btn;
         });
     }
@@ -302,54 +316,45 @@ public static partial class GridDsl {
                 $"{objectName}-summary", true);
 
             if (onSelect != null) {
-                wnd.AddButton(root.sizeDelta.x - actionWidth, h / 2f, actionWidth, root,
-                    actionText ?? UiLabels.Open, UiPageLayout.BodyFontSize, $"{objectName}-button",
-                    () => onSelect(item));
+                wnd.AddButton(root, root.sizeDelta.x - actionWidth, h / 2f, actionText ?? UiLabels.Open,
+                    () => onSelect(item), actionWidth, UiPageLayout.BodyFontSize, $"{objectName}-button");
             }
         }).Name(objectName);
     }
 
     /// <summary>创建带标签和可选提示的下拉框。Creates a dropdown with a label and optional tooltip.</summary>
-    public static LayoutLeaf<UiComboBox> LabeledComboBoxNode(string label, string[] items, ConfigEntry<int> config,
-        int fontSize = UiPageLayout.BodyFontSize, string tipTitle = null, string tipContent = null, Action<UIButton> onTipBuilt = null) {
+    public static LayoutLeaf<UiComboBox> LabeledComboBoxNode(ConfigEntry<int> config, string label, string[] items,
+        UiGridTooltip tooltip = null, int fontSize = UiPageLayout.BodyFontSize) {
         return new("labeled-combo-node", (wnd, root, objectName) => {
             float cellW = SafeExtent(root.sizeDelta.x);
             float cellH = root.sizeDelta.y;
             float cy = cellH / 2f;
             const float gap = 10f;
-            Text txt = wnd.AddText(0f, cy, root, label, fontSize);
-            float labelW = FitLabel(txt, cellW - gap - (tipTitle != null ? 30f : 0f));
-            float comboW = SafeExtent(cellW - labelW - gap - (tipTitle != null ? 30f : 0f));
-            var combo = wnd.AddComboBox(labelW + gap, cy, root, fontSize)
-                .WithItems(items).WithSize(comboW, 0).WithConfigEntry(config);
-            if (tipTitle != null) {
-                var tip = wnd.AddTipsButton(cellW - 24f, cy, root, tipTitle, tipContent ?? "");
-                onTipBuilt?.Invoke(tip);
-            }
+            Text txt = wnd.AddText(root, 0f, cy, label, fontSize);
+            float labelW = FitLabel(txt, cellW - gap - (tooltip?.Title != null ? 30f : 0f));
+            float comboW = SafeExtent(cellW - labelW - gap - (tooltip?.Title != null ? 30f : 0f));
+            var combo = wnd.AddComboBox(root, labelW + gap, cy, fontSize)
+                .WithItems(items).WithSize(comboW, 0).BindConfig(config);
+            tooltip?.Build(wnd, root, cellW - 24f, cy);
             return combo;
         });
     }
 
     /// <summary>创建带标签和可选提示的下拉框。Creates a dropdown with a label and optional tooltip.</summary>
-    public static LayoutLeaf<UiComboBox> LabeledComboBoxNode(string label, string[] items, int selectedIndex,
-        Action<int> onSelChanged, int fontSize = UiPageLayout.BodyFontSize, string tipTitle = null, string tipContent = null, Action<UIButton> onTipBuilt = null) {
+    public static LayoutLeaf<UiComboBox> LabeledComboBoxNode(int selectedIndex, string label, string[] items,
+        Action<int> onChanged = null, UiGridTooltip tooltip = null, int fontSize = UiPageLayout.BodyFontSize) {
         return new("labeled-combo-node", (wnd, root, objectName) => {
             float cellW = SafeExtent(root.sizeDelta.x);
             float cellH = root.sizeDelta.y;
             float cy = cellH / 2f;
             const float gap = 10f;
-            Text txt = wnd.AddText(0f, cy, root, label, fontSize);
-            float labelW = FitLabel(txt, cellW - gap - (tipTitle != null ? 30f : 0f));
-            float comboW = SafeExtent(cellW - labelW - gap - (tipTitle != null ? 30f : 0f));
-            var combo = wnd.AddComboBox(labelW + gap, cy, root, fontSize)
+            Text txt = wnd.AddText(root, 0f, cy, label, fontSize);
+            float labelW = FitLabel(txt, cellW - gap - (tooltip?.Title != null ? 30f : 0f));
+            float comboW = SafeExtent(cellW - labelW - gap - (tooltip?.Title != null ? 30f : 0f));
+            var combo = wnd.AddComboBox(root, labelW + gap, cy, fontSize)
                 .WithItems(items).WithSize(comboW, 0).WithIndex(selectedIndex);
-            if (onSelChanged != null) {
-                combo.WithOnSelChanged(onSelChanged);
-            }
-            if (tipTitle != null) {
-                var tip = wnd.AddTipsButton(cellW - 24f, cy, root, tipTitle, tipContent ?? "");
-                onTipBuilt?.Invoke(tip);
-            }
+            if (onChanged != null) combo.OnSelChanged += onChanged;
+            tooltip?.Build(wnd, root, cellW - 24f, cy);
             return combo;
         });
     }
@@ -359,7 +364,7 @@ public static partial class GridDsl {
         return new("combo-node", (wnd, root, objectName) => {
             float cellW = root.sizeDelta.x;
             float cellH = root.sizeDelta.y;
-            var combo = wnd.AddComboBox(0f, cellH / 2f, root, fontSize).WithSize(cellW, 0f);
+            var combo = wnd.AddComboBox(root, 0f, cellH / 2f, fontSize).WithSize(cellW, 0f);
             return combo;
         });
     }
@@ -370,7 +375,7 @@ public static partial class GridDsl {
         return new("slider-node", (wnd, root, objectName) => {
             float cellW = root.sizeDelta.x;
             float cellH = root.sizeDelta.y;
-            var slider = wnd.AddSlider(0f, cellH / 2f, root, config, mapper, format,
+            var slider = wnd.AddSlider(root, 0f, cellH / 2f, config, mapper, format,
                 width > 0f ? Math.Min(width, cellW) : cellW);
             return slider;
         });
@@ -382,7 +387,7 @@ public static partial class GridDsl {
         return new("slider-node", (wnd, root, objectName) => {
             float cellW = root.sizeDelta.x;
             float cellH = root.sizeDelta.y;
-            var slider = wnd.AddSlider(0f, cellH / 2f, root, config, valueList, format,
+            var slider = wnd.AddSlider(root, 0f, cellH / 2f, config, valueList, format,
                 width > 0f ? Math.Min(width, cellW) : cellW);
             return slider;
         });
@@ -392,23 +397,17 @@ public static partial class GridDsl {
     /// 标签 + 滑条节点：左侧标签，右侧 Slider 填满剩余空间，整行垂直居中。
     /// Builds a labeled slider with an optional tooltip at the right edge.
     /// </summary>
-    public static LayoutLeaf<UiSlider> LabeledSliderNode<T>(string label, ConfigEntry<T> config, UiWindow.ValueMapper<T> mapper, string format = "G",
-        int fontSize = UiPageLayout.BodyFontSize,
-        string tipTitle = null, string tipContent = null,
-        Action<UIButton> onTipBuilt = null) {
+    public static LayoutLeaf<UiSlider> LabeledSliderNode<T>(ConfigEntry<T> config, string label, UiWindow.ValueMapper<T> mapper, UiGridTooltip tooltip = null, string format = "G", int fontSize = UiPageLayout.BodyFontSize) {
         return new("labeled-slider-node", (wnd, root, objectName) => {
             float cellW = SafeExtent(root.sizeDelta.x);
             float cellH = root.sizeDelta.y;
             float cy = cellH / 2f;
             const float gap = 10f;
-            Text txt = wnd.AddText(0f, cy, root, label, fontSize);
-            float labelW = FitLabel(txt, cellW - gap - (tipTitle != null ? 30f : 0f));
-            float sliderW = SafeExtent(cellW - labelW - gap - (tipTitle != null ? 30f : 0f));
-            var slider = wnd.AddSlider(labelW + gap, cy, root, config, mapper, format, sliderW);
-            if (tipTitle != null) {
-                var tip = wnd.AddTipsButton(cellW - 24f, cy, root, tipTitle, tipContent ?? "");
-                onTipBuilt?.Invoke(tip);
-            }
+            Text txt = wnd.AddText(root, 0f, cy, label, fontSize);
+            float labelW = FitLabel(txt, cellW - gap - (tooltip?.Title != null ? 30f : 0f));
+            float sliderW = SafeExtent(cellW - labelW - gap - (tooltip?.Title != null ? 30f : 0f));
+            var slider = wnd.AddSlider(root, labelW + gap, cy, config, mapper, format, sliderW);
+            tooltip?.Build(wnd, root, cellW - 24f, cy);
             return slider;
         });
     }
@@ -418,17 +417,12 @@ public static partial class GridDsl {
     /// Builds a left-aligned checkbox with an optional tooltip on its right.
     /// </summary>
     public static LayoutLeaf<UiCheckBox> CheckBoxNode(ConfigEntry<bool> config, string label,
-        int fontSize = UiPageLayout.BodyFontSize,
-        string tipTitle = null, string tipContent = null,
-        Action<UIButton> onTipBuilt = null) {
+        UiGridTooltip tooltip = null, int fontSize = UiPageLayout.BodyFontSize) {
         return new("checkbox-node", (wnd, root, objectName) => {
             float cellH = root.sizeDelta.y;
             float cy = cellH / 2f;
-            var cb = wnd.AddCheckBox(0f, cy, root, config, label, fontSize);
-            if (tipTitle != null) {
-                var tip = wnd.AddTipsButton(cb.Width + 10f, cy, root, tipTitle, tipContent ?? "");
-                onTipBuilt?.Invoke(tip);
-            }
+            var cb = wnd.AddCheckBox(root, 0f, cy, config, label, fontSize);
+            tooltip?.Build(wnd, root, cb.Width + 10f, cy);
             return cb;
         });
     }
@@ -439,7 +433,7 @@ public static partial class GridDsl {
         return new("checkbox-node", (wnd, root, objectName) => {
             float cellH = root.sizeDelta.y;
             float cy = cellH / 2f;
-            var cb = UiCheckBox.CreateCheckBox(0f, cy, root, initialValue, label, fontSize);
+            var cb = UiCheckBox.CreateCheckBox(root, 0f, cy, initialValue, label, fontSize);
             return cb;
         });
     }
@@ -451,7 +445,7 @@ public static partial class GridDsl {
             float cellH = root.sizeDelta.y;
             float cy = cellH / 2f;
             float x = Math.Max(0f, (cellW - size) / 2f);
-            var btn = wnd.AddImageButton(x, cy, root, proto, objectName).WithSize(size, size);
+            var btn = wnd.AddImageButton(root, x, cy, proto, objectName).WithSize(size, size);
             UiRectTransformUtils.NormalizeRectWithMidLeft(btn, x, cy);
             return btn;
         });
@@ -462,7 +456,7 @@ public static partial class GridDsl {
         return new("tips-button-node", (wnd, root, objectName) => {
             float cellH = root.sizeDelta.y;
             float cy = cellH / 2f;
-            var tip = wnd.AddTipsButton(0f, cy, root, tipTitle, tipContent);
+            var tip = wnd.AddTipsButton(root, 0f, cy, tipTitle, tipContent);
             return tip;
         });
     }

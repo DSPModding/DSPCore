@@ -160,12 +160,20 @@ public sealed class MegaStructureBuilder
         return this;
     }
 
-    /// <summary>追加接收器产品，每件所需能量必须为正，动态编号优先。Adds a receiver product with positive energy per item and an optional overriding ID resolver.</summary>
-    public MegaStructureBuilder AddReceiverProduct(int itemId, long productHeat, bool allowAutoPile = false, Func<int>? resolveItemId = null)
+    /// <summary>按固定物品编号追加接收器产品。Adds a receiver product with a fixed item ID.</summary>
+    public MegaStructureBuilder AddReceiverProduct(int itemId, long productHeat, bool allowAutoPile = false)
     {
         if (productHeat <= 0) throw new ArgumentOutOfRangeException(nameof(productHeat));
-        if ((itemId is <= 0 or >= 12000) && resolveItemId == null) throw new ArgumentOutOfRangeException(nameof(itemId));
-        products.Add(new MegaStructureReceiverProduct(itemId, productHeat, allowAutoPile, resolveItemId));
+        if (itemId is <= 0 or >= 12000) throw new ArgumentOutOfRangeException(nameof(itemId));
+        products.Add(new MegaStructureReceiverProduct(itemId, productHeat, allowAutoPile));
+        return this;
+    }
+
+    /// <summary>按动态物品编号追加接收器产品。Adds a receiver product with a dynamic item ID.</summary>
+    public MegaStructureBuilder AddReceiverProduct(Func<int> resolveItemId, long productHeat, bool allowAutoPile = false)
+    {
+        if (productHeat <= 0) throw new ArgumentOutOfRangeException(nameof(productHeat));
+        products.Add(new MegaStructureReceiverProduct(resolveItemId, productHeat, allowAutoPile));
         return this;
     }
 
@@ -229,7 +237,7 @@ public sealed class MegaStructureBuilder
         return this;
     }
 
-    /// <summary>编辑器目标或面板可见性变化（优先使用全局 MegaStructures.OnEditorStarChanged 以避免按描述符重复接收）。Editor target or panel visibility changed (prefer static MegaStructures.OnEditorStarChanged to receive once).</summary>
+    /// <summary>编辑器目标或面板可见性变化（优先使用全局 mod.OnMegaStructureEditorStarChanged 以避免按描述符重复接收）。Editor target or panel visibility changed (prefer mod.OnMegaStructureEditorStarChanged to receive once).</summary>
     public MegaStructureBuilder OnEditorStarChanged(Action<StarData?, bool> callback)
     {
         draft.OnEditorStarChanged = callback ?? throw new ArgumentNullException(nameof(callback));

@@ -33,24 +33,24 @@ internal static partial class Program
             .OnAssigned(_ => assigned++).OnRemoved(_ => removed++).OnReset(_ => reset++).Register();
         stars[0] = EStarType.GiantStar;
         Reject<ArgumentException>(() => mod.CreateMegaStructure("duplicate", "Duplicate").LegacyTypeId(1).Register());
-        False(MegaStructures.Assign(2, type.Key).Allowed, "author rejection");
+        False(mod.AssignMegaStructure(2, type.Key).Allowed, "author rejection");
         game.galaxy!.stars![3].type = EStarType.GiantStar;
-        False(MegaStructures.Assign(3, type.Key).Allowed, "star type");
-        False(MegaStructures.Assign(-1, type.Key, true).Allowed, "invalid index");
+        False(mod.AssignMegaStructure(3, type.Key).Allowed, "star type");
+        False(mod.AssignMegaStructure(-1, type.Key, true).Allowed, "invalid index");
         game.CreateDysonSphere(2048).totalNodeCount = 1;
-        False(MegaStructures.Assign(2048, type.Key).Allowed, "nonempty sphere");
+        False(mod.AssignMegaStructure(2048, type.Key).Allowed, "nonempty sphere");
         game.gameDesc.isSandboxMode = true;
-        True(MegaStructures.Assign(2048, type.Key).Allowed, "sandbox");
+        True(mod.AssignMegaStructure(2048, type.Key).Allowed, "sandbox");
         True(MegaStructures.TryGetAssigned(2048, out var result) && result == type, "last star");
-        MegaStructures.UpdateReceiverProducts(type.Key, _ => [new(6006, 9000000000L)]);
+        True(mod.UpdateReceiverProducts(type.Key, _ => [new(6006, 9000000000L)]), "receiver update accepted");
         Equal(6006, MegaStructures.GetAssigned(2048).ReceiverProducts.Single().ItemId, "active receiver list refreshed");
-        False(MegaStructures.Assign(1, type.Key).Allowed, "galaxy limit");
+        False(mod.AssignMegaStructure(1, type.Key).Allowed, "galaxy limit");
         True(MegaStructures.GetAssigned(0).CountSwarmEnergy && !type.CountSwarmEnergy, "swarm defaults");
         Equal(1, assigned, "one notification");
         var legacy = new int[2049];
         legacy[15] = 1;
         legacy[16] = 99;
-        MegaStructures.ImportLegacyTypes(legacy);
+        mod.ImportLegacyMegaStructureTypes(legacy);
         SequenceEqual(new[] { 15 }, MegaStructures.GetStarsWith(type.Key), "legacy assignment");
         Equal(1, removed, "legacy zero removed");
         MegaStructureRuntime.Set(30, "missing:star", true, true);
@@ -70,7 +70,7 @@ internal static partial class Program
         True(MegaStructures.HasStarsWith("missing:star"), "unresolved key presence");
         False(MegaStructures.HasStarsWith("missing:none"), "missing key presence");
         Equal(2047, MegaStructures.GetStarsWith(MegaStructures.VanillaDysonSphereKey).Count, "vanilla snapshot");
-        True(MegaStructures.Assign(20, type.Key, true).Allowed, "force assign after import");
+        True(mod.AssignMegaStructure(20, type.Key, true).Allowed, "force assign after import");
         SequenceEqual(new[] { 15, 20 }, MegaStructures.GetStarsWith(type.Key), "snapshot rebuilt after assignment");
         SequenceEqual(new[] { 15 }, restored, "earlier snapshot unchanged");
         MegaStructureRuntime.Clear();
@@ -84,8 +84,8 @@ internal static partial class Program
     {
         var game = Stars(2);
         var mod = DspCore.Bind("test", ModKind.Standard);
-        mod.CreateMegaStructure("routes", "Routes").ResolveRocket(() => 9001).ResolveSail(() => 6006).Register();
-        MegaStructures.Assign(1, "test:routes");
+        var routes = mod.CreateMegaStructure("routes", "Routes").ResolveRocket(() => 9001).ResolveSail(() => 6006).Register();
+        True(mod.AssignMegaStructure(1, routes.Key).Allowed, "route type assigned");
         var sphere = game.dysonSpheres[1];
         mod.RegisterSiloAmmoOverride("low", (_, _, entity) => entity == 8 ? 811 : 0, 1);
         mod.RegisterSiloAmmoOverride("high", (_, _, entity) => entity == 8 ? 812 : 0, 5);
@@ -96,7 +96,7 @@ internal static partial class Program
         Equal(812, MegaStructureRuntime.Silos.Resolve(sphere, 8, 1503), "higher priority");
         Equal(9001, MegaStructureRuntime.Silos.Resolve(sphere, 5, 1503), "descriptor fallback");
         Equal(813, MegaStructureRuntime.Ejectors.Resolve(sphere, 1, 1501), "ejector override");
-        Equal(6006, MegaStructures.ResolveEjectorAmmo(sphere, 201, 2, 1501), "ejector fallback");
+        Equal(6006, sphere.ResolveEjectorAmmo(201, 2, 1501), "ejector fallback");
         var vanilla = new DysonSphere { starData = game.galaxy!.stars![0] };
         var route = MegaStructureRuntime.Silos;
         Equal(7111, route.Select(vanilla, 101, 5, 7111, 10), "unrelated loaded third-party silo keeps refilling");
@@ -109,7 +109,7 @@ internal static partial class Program
         Equal(9001, route.Select(sphere, 201, 5, 7111, 0), "claim before removal");
         route.Forget(201, 5);
         Equal(9001, route.Select(vanilla, 201, 5, 9001, 0), "reused entity owns its own ammo");
-        Equal(7444, MegaStructures.ResolveEjectorAmmo(vanilla, 101, 2, 7444), "vanilla ejector keeps third-party fallback");
+        Equal(7444, vanilla.ResolveEjectorAmmo(101, 2, 7444), "vanilla ejector keeps third-party fallback");
         long start = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 10000; i++)
         {
@@ -129,42 +129,43 @@ internal static partial class Program
         Equal(0L, GC.GetAllocatedBytesForCurrentThread() - start, "cached snapshot and presence checks");
     }
 
-    private static PlanetFactory ReceiverFactory(string localKey)
+    private static PlanetFactory ReceiverFactory(ModContext mod, string localKey)
     {
         var data = Stars(2);
         var planet = GameMain.localPlanet = new PlanetData { id = 101, star = data.galaxy!.stars![0] };
         var factory = planet.factory = new PlanetFactory { planet = planet, entityPool = [default, new() { id = 1, powerGenId = 1 }] };
         factory.powerSystem = new PowerSystem { factory = factory, genPool = [default, new() { gamma = true, id = 1 }, new() { gamma = true, id = 2 }, new() { id = 3 }] };
-        var type = DspCore.Bind("test", ModKind.Standard).CreateMegaStructure(localKey, "Receiver")
-            .AllowPowerMode(false).AddReceiverProduct(0, 9000000000L, true, () => 6006).Register();
-        MegaStructures.Assign(0, type.Key);
+        var type = mod.CreateMegaStructure(localKey, "Receiver")
+            .AllowPowerMode(false).AddReceiverProduct(() => 6006, 9000000000L, true).Register();
+        True(mod.AssignMegaStructure(0, type.Key).Allowed, "receiver type assigned");
         return factory;
     }
 
     private static void ReceiverProducts()
     {
-        var factory = ReceiverFactory("receiver");
+        var mod = DspCore.Bind("test", ModKind.Standard);
+        var factory = ReceiverFactory(mod, "receiver");
         ref var gen = ref factory.powerSystem.genPool[1];
         var type = MegaStructures.GetAssigned(0);
         False(MegaStructureRuntime.CanReceive(type, ref gen), "power disabled");
         gen.productId = 1208;
         False(MegaStructureRuntime.CanReceive(type, ref gen), "mismatch");
         gen.productCount = 2;
-        True(MegaStructures.RequestReceiverProduct(101, 0, 6006), "whole planet");
+        True(mod.RequestReceiverProduct(101, 0, 6006), "whole planet");
         Equal(1208, gen.productId, "existing stock preserved");
         Equal(6006, factory.powerSystem.genPool[2].productId, "other gamma selected");
         Equal(0, factory.powerSystem.genPool[3].productId, "ordinary generator excluded");
         var package = new StorageComponent { size = 1, grids = [new() { stackSize = 1 }] };
         GameMain.data!.mainPlayer = new Player { package = package };
-        False(MegaStructures.RequestReceiverProduct(101, 1, 9999), "unsupported product cannot withdraw stock");
+        False(mod.RequestReceiverProduct(101, 1, 9999), "unsupported product cannot withdraw stock");
         Equal(0, package.GetItemCount(1208), "validate before withdrawal");
-        False(MegaStructures.RequestReceiverProduct(101, 1, 6006), "partial return retains mode");
+        False(mod.RequestReceiverProduct(101, 1, 6006), "partial return retains mode");
         Equal(1, package.GetItemCount(1208), "accepted stock returned once");
         Equal(1f, gen.productCount, "unaccepted stock remains");
-        False(MegaStructures.RequestReceiverProduct(101, 1, 6006), "full package rejects switch");
+        False(mod.RequestReceiverProduct(101, 1, 6006), "full package rejects switch");
         Equal(1208, gen.productId, "full package preserves mode");
         package.grids[0].stackSize = 2;
-        True(MegaStructures.RequestReceiverProduct(101, 1, 6006), "one receiver");
+        True(mod.RequestReceiverProduct(101, 1, 6006), "one receiver");
         Equal(2, package.GetItemCount(1208), "retry conserves stock");
         True(MegaStructureRuntime.CanReceive(type, ref gen), "valid product");
         Equal(9000000000L, gen.productHeat, "long heat");
@@ -187,8 +188,9 @@ internal static partial class Program
 
     private static void EarlyReceiverSnapshot()
     {
-        var factory = ReceiverFactory("early");
-        True(MegaStructures.RequestReceiverProduct(101, 1, 6006), "host receiver configured");
+        var mod = DspCore.Bind("test", ModKind.Standard);
+        var factory = ReceiverFactory(mod, "early");
+        True(mod.RequestReceiverProduct(101, 1, 6006), "host receiver configured");
         var modes = MegaStructureSync.ExportReceivers(101);
         var join = Multiplayer.Write(MegaStructureSync.WriteTable);
         var game = GameMain.data;
@@ -223,13 +225,15 @@ internal static partial class Program
 
     private static void StellarNetwork()
     {
-        var factory = ReceiverFactory("network");
+        var mod = DspCore.Bind("test", ModKind.Standard);
+        var factory = ReceiverFactory(mod, "network");
+        var network = MegaStructures.GetAssigned(0);
         var adapter = new NebulaMultiplayerTransport(new BepInEx.Logging.ManualLogSource());
         var session = NebulaModAPI.MultiplayerSession = new Session();
         Multiplayer.RegisterTransport(adapter);
         try
         {
-            True(MegaStructures.RequestAssign(1, "test:network").Allowed, "send client request");
+            True(mod.RequestMegaStructureAssignment(1, network.Key).Allowed, "send client request");
             Equal(MegaStructures.VanillaDysonSphereKey, MegaStructures.GetAssignedKey(1), "wait for host");
             var hostState = Multiplayer.Write(w => { w.Write((byte)0); w.Write(1); w.Write("test:network"); });
             Multiplayer.DispatchPacket("DSPCore.MegaStructures.state", hostState, new(1, true));
@@ -239,7 +243,7 @@ internal static partial class Program
             MegaStructureRuntime.Set(1, "missing:remote", true, true);
             Equal("missing:remote", MegaStructures.GetAssignedKey(1), "retain missing host key");
             Equal(MegaStructures.VanillaDysonSphereKey, MegaStructures.GetAssigned(1).Key, "stop running previous host type");
-            True(MegaStructures.RequestReceiverProduct(101, 0, 6006), "request receiver");
+            True(mod.RequestReceiverProduct(101, 0, 6006), "request receiver");
             Equal(2, session.Network.Broadcasts, "two relays");
             var packet = Multiplayer.Write(w => { w.Write((byte)1); w.Write(101); w.Write(0); w.Write(6006); });
             Multiplayer.DispatchPacket("DSPCore.MegaStructures.state", packet, new(3, false));

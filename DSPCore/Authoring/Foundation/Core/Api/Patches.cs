@@ -9,22 +9,16 @@ namespace DSPCore;
 /// </summary>
 public static class Patches
 {
-    /// <summary>为当前模组注册条件补丁。Registers a conditional patch for the bound mod.</summary>
-    public static void Patch(this ModContext mod, string id, Action apply, string description = "",
-        Func<bool>? isEnabled = null, Func<string?>? getDisabledReason = null)
+    /// <summary>注册补丁，可声明插件依赖和启用条件。Registers a patch with optional plugin and activation requirements.</summary>
+    public static void Patch(this ModContext mod, string id, Action apply, Action<PatchOptions>? configure = null)
     {
         if (mod == null) throw new ArgumentNullException(nameof(mod));
-        DspCore.Patches.Register(new PatchDescriptor(id, mod.Guid, apply, description, isEnabled, getDisabledReason));
-    }
-
-    /// <summary>为当前模组注册依赖其他插件的补丁。Registers a patch that requires another plugin.</summary>
-    public static void PatchForPlugin(this ModContext mod, string id, string requiredPluginGuid, Action apply,
-        string description = "", string? minimumPluginVersion = null,
-        Func<bool>? isEnabled = null, Func<string?>? getDisabledReason = null)
-    {
-        if (mod == null) throw new ArgumentNullException(nameof(mod));
-        DspCore.Patches.Register(new PatchDescriptor(id, mod.Guid, apply, description, isEnabled, getDisabledReason,
-            ModContext.RequireText(requiredPluginGuid, nameof(requiredPluginGuid)), minimumPluginVersion));
+        if (apply == null) throw new ArgumentNullException(nameof(apply));
+        id = ModContext.RequireText(id, nameof(id));
+        var options = new PatchOptions();
+        configure?.Invoke(options);
+        DspCore.Patches.Register(new PatchDescriptor(id, mod.Guid, apply, options.Description, options.IsEnabled,
+            options.GetDisabledReason, options.PluginGuid, options.MinimumVersion));
     }
 
     /// <summary>
@@ -35,5 +29,39 @@ public static class Patches
     public static IReadOnlyList<PatchDescriptor> GetAll()
     {
         return DspCore.Patches.GetAll();
+    }
+}
+
+/// <summary>在提交补丁前设置说明和条件。Configures a patch before registration.</summary>
+public sealed class PatchOptions
+{
+    internal PatchOptions() { }
+    internal string Description { get; private set; } = string.Empty;
+    internal Func<bool>? IsEnabled { get; private set; }
+    internal Func<string?>? GetDisabledReason { get; private set; }
+    internal string? PluginGuid { get; private set; }
+    internal string? MinimumVersion { get; private set; }
+
+    /// <summary>设置诊断说明。Sets the diagnostic description.</summary>
+    public PatchOptions Describe(string description)
+    {
+        Description = ModContext.RequireText(description, nameof(description));
+        return this;
+    }
+
+    /// <summary>要求已加载目标插件，可指定最低版本。Requires a loaded plugin and optionally a minimum version.</summary>
+    public PatchOptions RequirePlugin(string pluginGuid, string? minimumVersion = null)
+    {
+        PluginGuid = ModContext.RequireText(pluginGuid, nameof(pluginGuid));
+        MinimumVersion = minimumVersion;
+        return this;
+    }
+
+    /// <summary>设置应用条件及跳过原因。Sets the activation condition and optional reason for skipping.</summary>
+    public PatchOptions When(Func<bool> condition, Func<string?>? disabledReason = null)
+    {
+        IsEnabled = condition ?? throw new ArgumentNullException(nameof(condition));
+        GetDisabledReason = disabledReason;
+        return this;
     }
 }

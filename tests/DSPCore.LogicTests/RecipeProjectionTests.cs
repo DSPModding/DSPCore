@@ -47,7 +47,7 @@ internal static partial class Program
 
             powered.ID = 2102;
             LDB.recipes.dataArray = [plain, powered, overflow, new RecipeProto { ID = int.MaxValue }];
-            Recipes.Rebuild();
+            DspCore.Bind("logic.recipe-projection", ModKind.Standard).RebuildRecipes();
             Equal(ERecipeType.Smelt, RecipeProjectionRuntime.GetEffectiveRecipeType(1999, ERecipeType.Smelt), "sparse table keeps fallback");
             Equal(1, RecipeProjectionRuntime.GetPowerFactor(2002), "old id resets after remap");
             Equal(3, RecipeProjectionRuntime.GetPowerFactor(2102), "remapped final id power factor");

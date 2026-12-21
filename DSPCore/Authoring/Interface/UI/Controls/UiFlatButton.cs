@@ -50,17 +50,8 @@ public class UiFlatButton : MonoBehaviour {
     /// 创建带可选文本的轻量扁平按钮。
     /// Creates a lightweight flat button with an optional label.
     /// </summary>
-    public static UiFlatButton CreateFlatButton(float x, float y, RectTransform parent, string label = "",
-        int fontSize = 15, Action onClick = null) {
-        return CreateFlatButton(x, y, parent, fontSize, onClick).WithLabelText(label);
-    }
-
-    /// <summary>
-    /// 创建指定字号的无初始文本轻量扁平按钮。
-    /// Creates a lightweight flat button with an explicit font size and no initial label.
-    /// </summary>
-    public static UiFlatButton CreateFlatButton(float x, float y, RectTransform parent, int fontSize,
-        Action onClick = null) {
+    public static UiFlatButton CreateFlatButton(RectTransform parent, float x, float y, string label = "",
+        Action onClick = null, int fontSize = 15) {
         InitBaseObject();
         var go = Instantiate(_baseObject, parent, false);
         go.name = "dspcore-flat-button";
@@ -77,11 +68,11 @@ public class UiFlatButton : MonoBehaviour {
         }
         cb.OnClick += onClick;
         cb.UiButton.onClick += _ => cb.OnClick?.Invoke();
-        return cb;
+        return cb.WithLabelText(label);
     }
 
     /// <summary>设置控件的标签文本。Sets the control label.</summary>
-    public void SetLabelText(string val) {
+    internal void SetLabelText(string val) {
         if (LabelText != null) {
             UiControlLocalization.SetLabel(LabelText, val);
         }

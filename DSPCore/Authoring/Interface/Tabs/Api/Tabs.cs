@@ -35,7 +35,7 @@ public static class TabExtensions
     /// 注册一个自定义分页并返回 TabSlot；<paramref name="titleKey"/> 走翻译表，<paramref name="iconIdOrAssetPath"/> 可为已注册图标 ID、虚拟资源路径（如 <c>Assets/...</c>）或图片文件路径，标题与图标参数反序时会按图标引用自动纠正。
     /// Registers a custom tab and returns its TabSlot using a localization key and either a registered icon ID, a virtual asset path such as <c>Assets/...</c>, or an image file path; swapped title and icon arguments are corrected when one side is an icon reference.
     /// </summary>
-    public static TabSlot AddTab(this ModContext mod, string id, string titleKey, string iconIdOrAssetPath, int order = 0)
+    public static TabSlot RegisterTab(this ModContext mod, string id, string titleKey, string iconIdOrAssetPath = "", int order = 0)
     {
         if (mod == null) throw new ArgumentNullException(nameof(mod));
         if (string.IsNullOrWhiteSpace(id))
@@ -72,7 +72,7 @@ public static class TabExtensions
             else if (IsFileIconPath(iconOrPath))
             {
                 iconId = mod.Guid + ".icon.tab." + normalizedId;
-                mod.Resources.IconFromFile(iconId, iconOrPath);
+                mod.Resources.Icon(iconId, iconOrPath);
             }
         }
 

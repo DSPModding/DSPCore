@@ -17,7 +17,7 @@ var handle = mod.PickItem()
     .Draggable()
     .Filter(item => item.ID >= 9000)
     .OnSelected(item => { if (item != null) selectedItemId = item.ID; })
-    .OpenCancelable();
+    .Open();
 ```
 
 ## 配置与打开
@@ -26,12 +26,12 @@ var handle = mod.PickItem()
 - `InitialTab(1)` 和 `InitialTab(2)` 选择原版分页，信号选择器会切到对应的物品图标页。其他数字抛异常。字符串优先匹配本模组分页，再按唯一 ID 查找，找不到时保留默认页。多次设置以最后一次为准。
 - `ShowLocked()` 包含未解锁的物品和配方，仍应用机器限制和过滤条件。信号图标沿用原版的可见性，不受解锁状态限制。`Draggable()` 允许左键拖动。两项默认关闭，可传入 false 关闭。
 - `Filter(...)` 在网格刷新和返回结果时各做检查。异常按调用方模组记录。结果被过滤、取消、界面未就绪或已占用时，`OnSelected(...)` 收到一次 `null`。已占用时原会话不受影响。
-- `Open()` 立即打开，`OpenCancelable()` 还会返回 `PickerHandle`。在 UI 线程调用 `handle.Cancel()` 只结束本次调用。关闭回调内重开同类选择器时会等到下一次更新，等待期间也能取消。
+- `Open()` 返回 `PickerHandle`。在 UI 线程调用 `handle.Cancel()` 只结束本次调用。关闭回调内重开同类选择器时会等到下一次更新，等待期间也能取消。
 - 锚点最近的 `UiWindow` 或画布顶层子节点是归属窗口。窗口关闭或锚点失活时自动关闭弹窗并释放过滤器。无锚点时可用原版交互或句柄关闭。界面销毁时会释放待处理的句柄。
 
 ## 原版界面
 
-用 `mod.AddTab(...)` 注册分页，用 `GridIndexes.From(...)` 写入原生 `GridIndex`。DSPCore 从网格数据计算尺寸，同步扩容数组、缓冲区、材质、鼠标命中和可见区域，重复格子顺延到空位。原版物品、配方、信号和标签图标选择器及复用这些界面的窗口均受益，独立的第三方选择器仍需专门适配。
+用 `mod.RegisterTab(...)` 注册分页，用 `GridIndexes.From(...)` 写入原生 `GridIndex`。DSPCore 从网格数据计算尺寸，同步扩容数组、缓冲区、材质、鼠标命中和可见区域，重复格子顺延到空位。原版物品、配方、信号和标签图标选择器及复用这些界面的窗口均受益，独立的第三方选择器仍需专门适配。
 
 ## 战利品过滤器与制造器窗口
 

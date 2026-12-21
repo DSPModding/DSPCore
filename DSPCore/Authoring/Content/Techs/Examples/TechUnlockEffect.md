@@ -12,12 +12,13 @@
 
 - `effectKey`：写入 `TechProto.UnlockFunctions` 的效果键，最小为 100。
 - `mod` 来自插件首次绑定，自动提供冲突诊断所需的模组归属。
-- `callback`：`mod.OnTechUnlockEffect` 的回调，参数为游戏历史、`UnlockValues` 数值和科技等级。
-- `text`：`mod.SetTechUnlockEffectText` 的提供器，参数为科技原型和该条目的数值，返回一行文本。
+- `addSlots` 由示例调用方提供，用于实际增加栏位。
+- `callback`：`mod.RegisterTechUnlockEffect` 的回调，参数为游戏历史、`UnlockValues` 数值和科技等级。
+- `text`：`mod.RegisterTechUnlockEffect` 的提供器，参数为科技原型和该条目的数值，返回一行文本。
 
 ## 运行时前提
 
-`mod.OnTechUnlockEffect` 在 `GameHistoryData.UnlockTechFunction` 之后触发，因此只覆盖解锁时游戏走该入口的效果键。`mod.SetTechUnlockEffectText` 在 `TechProto.UnlockFunctionText` 之后追加文本：原版文本保留在前，自定义行按 `UnlockFunctions` 顺序追加到末尾。所有模组都未注册时，两处补丁不会安装。
+`mod.RegisterTechUnlockEffect` 在 `GameHistoryData.UnlockTechFunction` 之后触发，因此只覆盖解锁时游戏走该入口的效果键。`mod.RegisterTechUnlockEffect` 在 `TechProto.UnlockFunctionText` 之后追加文本：原版文本保留在前，自定义行按 `UnlockFunctions` 顺序追加到末尾。所有模组都未注册时，两处补丁不会安装。
 
 ## 冲突与误用
 

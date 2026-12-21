@@ -16,9 +16,6 @@ public static class TutorialAuthoringExample
 {
     public static void Register(ModContext mod, TutorialProto tutorialProto)
     {
-        mod.RegisterTutorial(
-            tutorialProto,
-            phase: CoreDataPhase.DataFinalFixes,
-            purpose: "Show example machine guide");
+        mod.DataFinalFixes(data => data.RegisterTutorial("machine-guide", tutorialProto));
     }
 }

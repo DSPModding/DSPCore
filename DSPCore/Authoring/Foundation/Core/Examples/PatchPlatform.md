@@ -10,11 +10,11 @@
 
 ## 关键参数
 
-- `mod.Patch(id, apply, description)`：注册普通补丁声明。
-- `mod.PatchForPlugin(id, requiredPluginGuid, apply, ...)`：注册依赖其他插件的补丁声明。
-- `isEnabled`：返回 `false` 时 DSPCore 跳过 `apply`。
-- `getDisabledReason`：当 `isEnabled` 返回 `false` 时提供日志说明。
-- `minimumPluginVersion`：配合 `mod.PatchForPlugin` 检查目标插件最低版本。
+- `mod.Patch(id, apply)`：注册普通补丁声明。
+- `mod.Patch(id, apply, p => p.RequirePlugin(pluginGuid, minimumVersion))`：注册依赖其他插件的补丁声明。
+- `p.When(condition, disabledReason)`：返回 `false` 时 DSPCore 跳过 `apply`。
+- `disabledReason`：当 `p.When(condition, disabledReason)` 返回 `false` 时提供日志说明。
+- `minimumVersion`：配合 `p.RequirePlugin` 检查目标插件最低版本。
 
 ## 运行时前提
 
@@ -30,4 +30,4 @@ DSPCore 会在 `DSPCorePlugin.Awake()` 装配内置运行时补丁后调用已�
 
 代码示例见 `PatchPlatformExample.cs`。
 
-Register `mod.Patch` for a conditional patch or `mod.PatchForPlugin` for an integration. Supply the target plugin GUID and optional minimum version. Install the actual Harmony patches in `apply` after DSPCore checks the conditions.
+Register `mod.Patch` for a conditional patch or `p.RequirePlugin` for an integration. Supply the target plugin GUID and optional minimum version. Install the actual Harmony patches in `apply` after DSPCore checks the conditions.

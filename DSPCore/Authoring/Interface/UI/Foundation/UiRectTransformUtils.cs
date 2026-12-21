@@ -147,7 +147,7 @@ public static class UiRectTransformUtils {
     }
 
     /// <summary>克隆按钮，清除模板监听和本地化组件，再绑定独立的点击事件及提示键。Clones a button, strips template listeners and localizers, then binds an independent click handler and translated tooltip.</summary>
-    public static UIButton Clone(this UIButton button, Transform parent, string id, string titleKey, string tooltipKey, Action onClick) {
+    public static UIButton Clone(this UIButton button, Transform parent, string id, string titleKey, Action onClick, string tooltipKey = "") {
         if (button == null) throw new ArgumentNullException(nameof(button));
         if (button.GetComponent<Button>() == null) throw new ArgumentException("The template requires a Button.", nameof(button));
         if (parent == null) throw new ArgumentNullException(nameof(parent));

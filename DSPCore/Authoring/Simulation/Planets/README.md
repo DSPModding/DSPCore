@@ -1,6 +1,6 @@
 # 星球系统
 
-Planets 模块让模组为每个已加载的 `PlanetFactory` 创建星球级系统。作者可用 `mod.PlanetSystem<TSystem>(...)` 注册带无参构造函数的系统；也可以传入接收 `PlanetFactory` 的工厂回调。DSPCore 会在工厂创建、星球渲染、工厂 tick 和 sidecar 存档阶段转发生命周期。
+Planets 模块让模组为每个已加载的 `PlanetFactory` 创建星球级系统。作者可用 `mod.RegisterPlanetSystem<TSystem>(...)` 注册带无参构造函数的系统；也可以传入接收 `PlanetFactory` 的工厂回调。DSPCore 会在工厂创建、星球渲染、工厂 tick 和 sidecar 存档阶段转发生命周期。
 
 ## 这个模块带来什么便利
 
@@ -13,11 +13,11 @@ Planets 模块让模组为每个已加载的 `PlanetFactory` 创建星球级系�
 ## 功能：短入口注册星球系统
 
 ```csharp
-mod.PlanetSystem<ExamplePlanetSystem>(
-    systemId: "com.example.planet-cache");
+mod.RegisterPlanetSystem<ExamplePlanetSystem>(
+    systemId: "sample-planet-cache");
 ```
 
-`mod.PlanetSystem<TSystem>(...)` 会用无参构造函数创建系统，并把 `systemId` 和 `PlanetFactory` 写入系统上下文。需要在构造阶段立即读取 `PlanetFactory` 时，使用 `mod.PlanetSystem(systemId, factory => new MySystem(factory))`。用 `PlanetSystems.TryGet<MySystem>(factory, systemId, out var system)` 查询实例。
+`mod.RegisterPlanetSystem<TSystem>(...)` 会用无参构造函数创建系统，并把 `systemId` 和 `PlanetFactory` 写入系统上下文。需要在构造阶段立即读取 `PlanetFactory` 时，使用 `mod.RegisterPlanetSystem(systemId, factory => new MySystem(factory))`。用 `factory.TryGetPlanetSystem<MySystem>(systemId, out var system)` 查询实例。
 
 ## 边界
 

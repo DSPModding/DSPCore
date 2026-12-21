@@ -126,6 +126,10 @@ internal static partial class Program
         Run("Research result localization refresh", ResearchResultLocalizationRefresh);
         Run("Virtual stats localization refresh", VirtualStatsLocalizationRefresh);
         Run("Session Subscriptions", SessionSubscriptions);
+        Run("Simulation registration", SimulationRegistrationTests);
+        Run("Content phase registration", ContentPhaseRegistrationTests);
+        Run("Interface subscriptions", InterfaceSubscriptionTests);
+        Run("Multiplayer authoring", MultiplayerAuthoringTests);
         Run("Multiplayer Context Dispatch", MultiplayerContextDispatch);
         Run("Nebula envelope routing before role publication", EnvelopeRouting);
         Run("Nebula Routing", NebulaRouting);
@@ -406,7 +410,7 @@ internal static partial class Program
         var preferred = StableProtoIdRuntime.ResolveForRegistration(
             ProtoKind.Item,
             "mod.alpha",
-            ProtoStableId.Of("item-a", preferredId: 42),
+            new ProtoStableId("item-a", preferredId: 42),
             currentId: 0,
             registeredIds: Array.Empty<int>());
         Equal(42, preferred, "preferred id is accepted");
@@ -414,7 +418,7 @@ internal static partial class Program
         var reused = StableProtoIdRuntime.ResolveForRegistration(
             ProtoKind.Item,
             "mod.alpha",
-            ProtoStableId.Of("item-a", preferredId: 77),
+            new ProtoStableId("item-a", preferredId: 77),
             currentId: 0,
             registeredIds: Array.Empty<int>());
         Equal(42, reused, "existing mapping wins over new preferred id");
@@ -422,7 +426,7 @@ internal static partial class Program
         var allocated = StableProtoIdRuntime.ResolveForRegistration(
             ProtoKind.Item,
             "mod.alpha",
-            ProtoStableId.Of("item-b", preferredId: 42),
+            new ProtoStableId("item-b", preferredId: 42),
             currentId: 0,
             registeredIds: new[] { 42 });
         True(allocated >= StableProtoIdRuntime.SafeCustomIdStart, "occupied preferred id allocates in safe <12000 range");
@@ -442,7 +446,7 @@ internal static partial class Program
         var migrated = StableProtoIdRuntime.ResolveForRegistration(
             ProtoKind.Item,
             "mod.alpha",
-            ProtoStableId.Of("new-key", aliases: "old-key"),
+            new ProtoStableId("new-key", aliases: ["old-key"]),
             currentId: 0,
             registeredIds: Array.Empty<int>());
         Equal(9500, migrated, "alias migrates existing safe id");
@@ -454,7 +458,7 @@ internal static partial class Program
         var reallocated = StableProtoIdRuntime.ResolveForRegistration(
             ProtoKind.Item,
             "mod.alpha",
-            ProtoStableId.Of("stale-oob"),
+            new ProtoStableId("stale-oob"),
             currentId: 0,
             registeredIds: new[] { 9500 });
         True(reallocated >= StableProtoIdRuntime.SafeCustomIdStart && reallocated < 12000, "stale out-of-range id >=12000 is reallocated into safe range");
@@ -717,11 +721,12 @@ internal static partial class Program
             new ItemProto { ID = 1002, Name = "item-b" }
         };
 
-        DspCore.Bind("mod.example", ModKind.Standard).RegisterItemType("example.custom-items", displayName: "Example Items",
-            itemIds: new[] { 1001, 9999 });
+        var example = DspCore.Bind("mod.example", ModKind.Standard);
+        example.RegisterItemType("example.custom-items", displayName: "Example Items",
+            configure: o => o.ItemIds = [1001, 9999]);
         Equal(1, GameEnums.GetItemTypes().Count, "registered item type count");
-        Equal(1, GameEnums.GetOrAssignItemTypeRuntimeId("example.custom-items"), "item type runtime id");
-        Equal(1, GameEnums.GetOrAssignItemTypeRuntimeId("example.custom-items"), "item type runtime id is stable");
+        Equal(1, example.GetItemTypeRuntimeId("example.custom-items"), "item type runtime id");
+        Equal(1, example.GetItemTypeRuntimeId("example.custom-items"), "item type runtime id is stable");
 
         ItemTypeRuntime.Apply();
         Equal(GameEnums.CustomItemTypeValue, (int)LDB.items.Select(1001)!.Type, "declared item gets custom type");
@@ -735,10 +740,9 @@ internal static partial class Program
         True(direct.IsCustomItemType(), "direct item marker query");
 
         DspCore.Bind("mod.example", ModKind.Standard).RegisterRecipeType("example.custom-recipes", displayName: "Example Recipes",
-            recipeIds: new[] { 3001, 3999 },
-            assemblerItemIds: new[] { 1001 });
+            configure: o => { o.RecipeIds = [3001, 3999]; o.AssemblerItemIds = [1001]; });
         Equal(1, GameEnums.GetRecipeTypes().Count, "registered recipe type count");
-        Equal(1, GameEnums.GetOrAssignRecipeTypeRuntimeId("example.custom-recipes"), "recipe type runtime id");
+        Equal(1, example.GetRecipeTypeRuntimeId("example.custom-recipes"), "recipe type runtime id");
         False(GameEnums.TryGetRecipeTypeForRecipe(3001, out _), "recipe type runtime query is empty before runtime apply");
 
         LDB.recipes.dataArray = new[]
@@ -898,7 +902,7 @@ internal static partial class Program
         var prebuildPayloads = new List<int[]>();
         var canPasteCalls = 0;
 
-        DspCore.Bind("mod.logic", ModKind.Standard).Blueprint(
+        DspCore.Bind("mod.logic", ModKind.Standard).RegisterBlueprint(
             blockId: "logic.block",
             copy: (_, objectId) =>
             {
@@ -906,12 +910,15 @@ internal static partial class Program
                 return new[] { objectId, 7, 9 };
             },
             paste: (_, entityId, data) => pastedPayloads.Add(new[] { entityId }.Concat(data).ToArray()),
-            canPaste: (_, entityId, data) =>
+            configure: options =>
             {
-                canPasteCalls++;
-                return entityId == 77 && data.SequenceEqual(new[] { 42, 7, 9 });
-            },
-            applyPrebuild: (_, entityId, data) => prebuildPayloads.Add(new[] { entityId }.Concat(data).ToArray()));
+                options.CanPaste = (_, entityId, data) =>
+                {
+                    canPasteCalls++;
+                    return entityId == 77 && data.SequenceEqual(new[] { 42, 7, 9 });
+                };
+                options.ApplyPrebuild = (_, entityId, data) => prebuildPayloads.Add(new[] { entityId }.Concat(data).ToArray());
+            });
 
         var parameters = new BuildingParameters { parameters = new[] { 1, 2, 3 } };
         BuildingParameterRuntime.AddCopiedBlocks(ref parameters, objectId: 42, factory);
@@ -1041,7 +1048,7 @@ internal static partial class Program
         Equal(2, component.EntityId, "component context entity id");
         True(ReferenceEquals(factory, component.Factory), "component context factory");
         Contains(string.Join(",", component.Events), "added:9", "component added callback");
-        True(Components.TryGet<TestComponent>(factory, 2, out var fetched), "component can be fetched");
+        True(factory.TryGetComponent<TestComponent>(2, out var fetched), "component can be fetched");
         True(ReferenceEquals(component, fetched), "fetched component matches");
 
         EntityLifecycleRuntime.PowerUpdate(factory, time: 10, isActive: true);
@@ -1058,7 +1065,7 @@ internal static partial class Program
         EntityLifecycleRuntime.Update(factory, 13, true);
         Equal("removed", sibling.Events.Last(), "removed sibling gets no further tick");
         Contains(string.Join(",", component.Events), "removed", "component removed callback");
-        False(Components.TryGet<TestComponent>(factory, 2, out _), "component removed from lookup");
+        False(factory.TryGetComponent<TestComponent>(2, out _), "component removed from lookup");
 
         var factoryWithoutMatch = CreateFactory(planetId: 6, entityId: 2, protoId: 9999, modelIndex: 2001);
         EntityLifecycleRuntime.AttachComponents(factoryWithoutMatch, entityId: 2, desc, prebuildId: 1);
@@ -1083,7 +1090,7 @@ internal static partial class Program
         True(ReferenceEquals(factory, planetSystem.Factory), "planet system context factory");
         Contains(string.Join(",", planetSystem.Events), "into-other-save", "planet system into other save callback");
         Contains(string.Join(",", planetSystem.Events), "init", "planet system init callback");
-        True(PlanetSystems.TryGet<TestPlanetSystem>(factory, "logic.planet", out var fetchedSystem), "planet system can be fetched");
+        True(factory.TryGetPlanetSystem<TestPlanetSystem>("logic.planet", out var fetchedSystem), "planet system can be fetched");
         True(ReferenceEquals(planetSystem, fetchedSystem), "fetched planet system matches");
 
         PlanetLifecycleRuntime.DrawUpdate(factory);
@@ -1159,7 +1166,7 @@ internal static partial class Program
         Equal(1, createdGalaxySystems.Count, "ensure galaxy is idempotent for galaxy systems");
         Equal(2, createdStarSystems.Count, "ensure galaxy is idempotent for star systems");
 
-        DspCore.Bind("other", ModKind.Standard).GalaxySystem<BrokenExportSystem>("broken");
+        DspCore.Bind("other", ModKind.Standard).RegisterGalaxySystem<BrokenExportSystem>("broken");
         GalaxyLifecycleRuntime.EnsureGalaxy(galaxy);
         galaxySystem.ExportValue = 101;
         createdStarSystems[0].ExportValue = 201;
@@ -1272,11 +1279,11 @@ internal static partial class Program
 
         DspCore.ProtoRegistration.Data("mod.preload", data =>
         {
-            data.RegisterItem(item, ProtoStableId.Of("custom-item"));
-            data.RegisterRecipe(recipe, ProtoStableId.Of("custom-recipe"));
-            data.RegisterTech(tech, ProtoStableId.Of("custom-tech"));
-            data.RegisterTutorial(tutorial, ProtoStableId.Of("custom-tutorial"));
-            data.RegisterSignal(signal, ProtoStableId.Of("custom-signal", signal.ID));
+            data.RegisterItem("custom-item", item);
+            data.RegisterRecipe("custom-recipe", recipe);
+            data.RegisterTech("custom-tech", tech);
+            data.RegisterTutorial("custom-tutorial", tutorial);
+            data.RegisterSignal("custom-signal", signal);
         });
         signal.ID = 901;
 
@@ -1373,9 +1380,9 @@ internal static partial class Program
         var factory = CreateFactory(701, 12, 1001, 2001);
         DspCore.Components.Register(new ComponentDescriptor("comp", "mod.a", (_, _, _, _) => new TestComponent(), itemId: 1001));
         EntityLifecycleRuntime.AttachComponents(factory, 12, new PrefabDesc { modelIndex = 2001 }, 0);
-        DspCore.Bind("mod.b", ModKind.Standard).PlanetSystem<TestPlanetSystem>("planet");
+        DspCore.Bind("mod.b", ModKind.Standard).RegisterPlanetSystem<TestPlanetSystem>("planet");
         PlanetLifecycleRuntime.EnsureFactory(factory);
-        DspCore.Bind("mod.c", ModKind.Standard).StarSystem<TestStarSystem>("star");
+        DspCore.Bind("mod.c", ModKind.Standard).RegisterStarSystem<TestStarSystem>("star");
         GalaxyLifecycleRuntime.EnsureGalaxy(new GalaxyData { stars = [new StarData { id = 7 }] });
         SaveRuntime.OnSave("live");
         var path = Path.ChangeExtension(GameSave.SavePath("live"), ".dspcore");
@@ -1391,7 +1398,7 @@ internal static partial class Program
     {
         var recipe = new RecipeProto { ID = 505, Name = "QuantumForgeRecipe", Type = ERecipeType.Assemble };
         LDB.recipes.dataArray = new[] { recipe };
-        DspCore.Bind("mod.logic", ModKind.Standard).RegisterRecipeType("mod.quantum-forge", "Quantum Forge", new[] { 505 }, new[] { 2305 });
+        DspCore.Bind("mod.logic", ModKind.Standard).RegisterRecipeType("mod.quantum-forge", "Quantum Forge", o => { o.RecipeIds = [505]; o.AssemblerItemIds = [2305]; });
         RecipeTypeRuntime.Apply();
 
         var localFactory = CreateFactory(planetId: 101, entityId: 5, protoId: 2303, modelIndex: 10);
@@ -1478,7 +1485,7 @@ internal static partial class Program
             for (var i = 0; i < 300; i++)
             {
                 var item = new ItemProto { Name = "BatchItem" + i, prefabDesc = PrefabDesc.none };
-                DspCore.ProtoRegistration.RegisterItem(item, "mod.batch", ProtoStableId.Of("item-" + i));
+                DspCore.ProtoRegistration.RegisterItem(item, "mod.batch", new ProtoStableId("item-" + i));
             }
         }
         finally
@@ -1507,13 +1514,13 @@ internal static partial class Program
         DspCore.ProtoRegistration.Data("mod.alpha", data =>
         {
             var item = new ItemProto { Name = "QuantumCore", prefabDesc = PrefabDesc.none };
-            data.RegisterItem(item, ProtoStableId.Of("quantum-core"));
+            data.RegisterItem("quantum-core", item);
         });
 
         DspCore.ProtoRegistration.DataUpdates("mod.beta", data =>
         {
-            resolvedFromModB = data.FindItem("mod.alpha:quantum-core");
-            data.TryResolveItemId("mod.alpha:quantum-core", out resolvedIdInModB);
+            resolvedFromModB = data.GetItem("mod.alpha:quantum-core");
+            data.TryGetItemId("mod.alpha:quantum-core", out resolvedIdInModB);
         });
 
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
@@ -1559,7 +1566,7 @@ internal static partial class Program
         True(Interop.TryGetService<List<string>>(out var fetchedService), "published service can be retrieved");
         True(ReferenceEquals(serviceInstance, fetchedService), "fetched service matches published instance");
 
-        DspCore.Bind("mod.math", ModKind.Standard).RegisterCommand<(int a, int b), int>("mod.math:add", pair => pair.a + pair.b, "Adds two integers");
+        DspCore.Bind("mod.math", ModKind.Standard).RegisterCommand<(int a, int b), int>("add", pair => pair.a + pair.b, "Adds two integers");
         True(Interop.HasCommand("mod.math:add"), "registered command is discoverable");
         True(Interop.TryInvoke<(int, int), int>("mod.math:add", (19, 23), out var sum), "command invocation succeeds");
         Equal(42, sum, "command return value matches");
@@ -1573,13 +1580,14 @@ internal static partial class Program
         });
         using var sub2 = DspCore.Bind("mod.listener.good", ModKind.Standard).Subscribe<string>("mod.gb:planet-liberated", msg => received.Add(msg));
 
-        var delivered = Interop.Publish("mod.gb:planet-liberated", "planet-101");
+        var publisher = DspCore.Bind("mod.gb", ModKind.Standard);
+        var delivered = publisher.Publish("planet-liberated", "planet-101");
         True(brokenCalled, "broken subscriber ran");
         Equal(1, delivered, "healthy subscriber still received event despite broken subscriber");
         SequenceEqual(new[] { "planet-101" }, received, "event payload delivered intact");
 
         sub2.Dispose();
-        Equal(0, Interop.Publish("mod.gb:planet-liberated", "planet-102"), "disposed subscriber stops receiving events");
+        Equal(0, publisher.Publish("planet-liberated", "planet-102"), "disposed subscriber stops receiving events");
 
         received.Clear();
         Action listener = () => received.Add("A");
@@ -1587,40 +1595,41 @@ internal static partial class Program
         using var middle = DspCore.Bind("mod", ModKind.Standard).Subscribe("order", () => received.Add("B"));
         var last = DspCore.Bind("mod", ModKind.Standard).Subscribe("order", listener);
         System.Threading.Tasks.Parallel.Invoke(last.Dispose, last.Dispose);
-        Interop.Publish("order");
+        DspCore.Bind("mod", ModKind.Standard).Publish("order");
         SequenceEqual(new[] { "A", "B" }, received, "each handle removes only its own registration once");
 
         var invoked = false;
         DspCore.Bind("mod", ModKind.Standard).RegisterCommand<int>("void", _ => { invoked = true; });
-        False(Interop.TryInvoke<int, string>("void", 1, out _), "void command has no result");
+        False(Interop.TryInvoke<int, string>("mod:void", 1, out _), "void command has no result");
         False(invoked, "mismatched call has no side effects");
         int charges = 0;
         DspCore.Bind("bank", ModKind.Standard).RegisterCommand<int, string>("charge", amount => { charges += amount; return "ok"; });
-        False(Interop.TryInvoke<int, int>("charge", 10, out _), "wrong result type");
+        False(Interop.TryInvoke<int, int>("bank:charge", 10, out _), "wrong result type");
         Equal(0, charges, "incompatible result must not debit balance");
-        False(Interop.TryInvoke<int>("charge", 10), "void request cannot discard a result");
+        False(Interop.TryInvoke<int>("bank:charge", 10), "void request cannot discard a result");
         Equal(0, charges, "wrong overload has no side effect");
-        True(Interop.TryInvoke<object, object>("charge", 10, out var receipt) && receipt is "ok", "boxed argument and wider result");
+        True(Interop.TryInvoke<object, object>("bank:charge", 10, out var receipt) && receipt is "ok", "boxed argument and wider result");
         Equal(10, charges, "only the valid request debited the balance");
         Func<object, string> broad = _ => { charges++; return "bad"; };
         DspCore.Bind("bank", ModKind.Standard).RegisterCommand<string, string>("narrow", broad);
-        False(Interop.TryInvoke<Stream, object>("narrow", null!, out _), "unrelated null cannot reach a variant delegate");
-        False(Interop.TryInvoke<Stream, object>("narrow", Stream.Null, out _), "declared argument takes precedence");
+        False(Interop.TryInvoke<Stream, object>("bank:narrow", null!, out _), "unrelated null cannot reach a variant delegate");
+        False(Interop.TryInvoke<Stream, object>("bank:narrow", Stream.Null, out _), "declared argument takes precedence");
         Action<object> any = _ => charges++;
-        using var narrow = DspCore.Bind("bank", ModKind.Standard).Subscribe<string>("narrow", any);
-        Equal(0, Interop.Publish<Stream>("narrow", null!), "null event must match declared type");
-        Equal(0, Interop.Publish("narrow", Stream.Null), "event variance cannot widen registration");
+        var bank = DspCore.Bind("bank", ModKind.Standard);
+        using var narrow = bank.Subscribe<string>("narrow", any);
+        Equal(0, bank.Publish<Stream>("narrow", null!), "null event must match declared type");
+        Equal(0, bank.Publish("narrow", Stream.Null), "event variance cannot widen registration");
         Equal(10, charges, "unrelated calls have no effect");
-        Equal(1, Interop.Publish<string>("narrow", null!), "compatible null still delivered");
+        Equal(1, bank.Publish<string>("narrow", null!), "compatible null still delivered");
     }
 
     private static void TopologicalSortForModulesAndPhases()
     {
         var mod = DspCore.Bind("topology", ModKind.Standard);
         var order = new List<string>();
-        string a = mod.RegisterModule("a", "A", () => order.Add("A"), priority: 20);
-        string b = mod.RegisterModule("b", "B", () => order.Add("B"), priority: 10, dependencies: [a]);
-        string c = mod.RegisterModule("c", "C", () => order.Add("C"), dependencies: [b]);
+        string a = mod.RegisterModule("a", "A", () => order.Add("A"), b => b.Priority(20));
+        string b = mod.RegisterModule("b", "B", () => order.Add("B"), options => options.Priority(10).After(a));
+        string c = mod.RegisterModule("c", "C", () => order.Add("C"), options => options.After(b));
         SequenceEqual(new[] { a, b, c }, DspCore.Modules.GetAll().Select(m => m.Id), "dependency topology wins over priority");
 
         var phaseOrder = new List<string>();
@@ -1644,9 +1653,9 @@ internal static partial class Program
             // Intentionally bind icon & build bar BEFORE registering with ProtoStableId (while item.ID == 0)
             var mod = DspCore.Bind("mod.defer", ModKind.Standard);
             item.BindIcon(mod.Resources, "deferred-icon", pngPath);
-            True(item.SetBuildBar(category: 3, row: 2, index: 6), "deferred SetBuildBar accepted while item.ID is 0");
-            mod.RegisterItem(item, ProtoStableId.Of("deferred-item"));
-            var remapped = mod.RegisterItem(new ItemProto { ID = item.ID }.BindIcon(mod.Resources, "remapped", pngPath), ProtoStableId.Of("remapped-item"));
+            True(item.BindBuildBarWhenReady(new BuildBarSlot(3, 2, 6)), "deferred SetBuildBar accepted while item.ID is 0");
+            mod.GetData().RegisterItem("deferred-item", item);
+            var remapped = mod.GetData().RegisterItem("remapped-item", new ItemProto { ID = item.ID }.BindIcon(mod.Resources, "remapped", pngPath));
 
             True(item.ID >= StableProtoIdRuntime.SafeCustomIdStart && item.ID < 12000, "item received safe ID on register");
             Equal(item.ID, DspCore.BuildBar.GetEffectiveBindings()[new BuildBarSlot(3, 2, 6)], "deferred build bar materialized to final item ID");
@@ -1693,17 +1702,17 @@ internal static partial class Program
         // Mod B declares a recipe referencing Mod A's item BEFORE Mod A registers it!
         DspCore.ProtoRegistration.Data("mod.beta", data =>
         {
-            makeChip = data.CreateRecipe("make-quantum-chip", ERecipeType.Assemble, timeSpend: 120, nameKey: "quantum.recipe.make-chip")
+            makeChip = data.CreateRecipe("make-quantum-chip", ERecipeType.Assemble).TimeSpend(120).Name("quantum.recipe.make-chip")
                 .Input("mod.alpha:quantum-core", 2)
                 .Input(2305, 1)
                 .Output("quantum-chip", 1)
                 .UnlockByTech("quantum-tech");
 
-            quantumChip = data.CreateItem("quantum-chip", nameKey: "quantum.item.chip")
+            quantumChip = data.CreateItem("quantum-chip").Name("quantum.item.chip")
                 .StackSize(200)
                 .Grid(tab: 3, row: 1, index: 2);
 
-            quantumTech = data.CreateTech("quantum-tech", nameKey: "quantum.tech.main", hashNeeded: 7200)
+            quantumTech = data.CreateTech("quantum-tech").Name("quantum.tech.main").HashNeeded(7200)
                 .Matrix("mod.alpha:quantum-core", 10)
                 .UnlockRecipe("make-quantum-chip")
                 .Position(12f, -4f);
@@ -1714,8 +1723,8 @@ internal static partial class Program
         // Mod A registers the core item and clones a building + its model & prefab
         DspCore.ProtoRegistration.Data("mod.alpha", data =>
         {
-            data.CreateItem("quantum-core", nameKey: "quantum.item.core");
-            quantumAssembler = data.CloneBuilding("quantum-assembler", sourceItemId: 2305, nameKey: "quantum.item.assembler")
+            data.CreateItem("quantum-core").Name("quantum.item.core");
+            quantumAssembler = data.CloneBuilding("quantum-assembler", sourceItemId: 2305).Name("quantum.item.assembler")
                 .BuildBar(3, 2, 1)
                 .ConfigurePrefab(prefab =>
                 {
@@ -1750,7 +1759,7 @@ internal static partial class Program
     {
         OptionRuntime.BindForTests();
         var enabled = DspCore.Bind("reactive", ModKind.Standard).OptionsSection("Mod.Reactive").BindBool( "Enabled", true, "Reactive toggle");
-        var speed = DspCore.Bind("reactive", ModKind.Standard).OptionsSection("Mod.Reactive").BindIntRange( "Speed", 3, "Speed slider", minimum: 1, maximum: 10);
+        var speed = DspCore.Bind("reactive", ModKind.Standard).OptionsSection("Mod.Reactive").BindIntRange( "Speed", 3, (1, 10), "Speed slider");
 
         bool observedBool = enabled;
         int observedSpeed = speed;

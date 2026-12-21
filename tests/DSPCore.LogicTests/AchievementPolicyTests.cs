@@ -27,7 +27,7 @@ internal static partial class Program
         b.SetVanillaAchievementsEnabled(false, "old");
         a.SetVanillaAchievementsEnabled(true);
         Check(true, false);
-        a.BlockCompetitiveUpload();
+        a.SetCompetitiveUploadBlocked(true);
         b.SetVanillaAchievementsEnabled(false, "sandbox");
         a.SetVanillaAchievementsEnabled(false, "balance");
         Check(true, true);
@@ -44,7 +44,7 @@ internal static partial class Program
         Check(false, true);
         Equal("", policy.VanillaAchievementBlockReason, "last withdrawal restores UI");
         b.SetVanillaAchievementsEnabled(false, "  ");
-        a.BlockCompetitiveUpload(false);
+        a.SetCompetitiveUploadBlocked(false);
         Check(true, false);
         True(policy.VanillaAchievementBlockReason.StartsWith("achievement.b: ") && policy.VanillaAchievementBlockReason.Trim().Length > "achievement.b:".Length, "blank reason has fallback");
         b.SetVanillaAchievementsEnabled(true);

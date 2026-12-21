@@ -6,6 +6,21 @@ using UnityEngine.UI;
 
 namespace DSPCore;
 
+/// <summary>设置分页列表的节点、每页容量和空态提示。Configures a paged list's node, page size and empty state.</summary>
+public class UiPagedListOptions
+{
+    internal UiPagedListOptions() { }
+
+    /// <summary>可选的根节点名称。Optional name for the root node.</summary>
+    public string? ObjectName { get; set; }
+
+    /// <summary>每页条目数，必须为正。Positive number of entries per page.</summary>
+    public int PageSize { get; set; } = UiPagerState.DefaultPageSize;
+
+    /// <summary>可选的空列表提示或本地化键。Optional empty-list hint or localization key.</summary>
+    public string? EmptyText { get; set; }
+}
+
 /// <summary>
 /// DSPCore UI 短入口门面。
 /// Short entry facade for DSPCore UI controls.
@@ -18,28 +33,28 @@ public static partial class Ui
     /// </summary>
     /// <typeparam name="T">条目类型。Item type.</typeparam>
     /// <param name="parent">父节点。Parent node.</param>
-    /// <param name="objectName">节点名称。Node name.</param>
     /// <param name="left">距父节点左上角向右偏移。Left offset from the parent's top-left corner.</param>
     /// <param name="top">距父节点左上角向下偏移。Top offset from the parent's top-left corner.</param>
     /// <param name="width">列表宽度。List width.</param>
     /// <param name="height">列表高度，包含底部分页条。List height, including the pager strip.</param>
     /// <param name="keySelector">条目稳定键选择器。Stable key selector for items.</param>
     /// <param name="bind">把条目写入槽位的回调，参数为完整列表下标、条目和槽位。Callback that writes an item into a slot; receives the full-list index, item, and slot.</param>
-    /// <param name="pageSize">每页条目数。Items per page.</param>
-    /// <param name="emptyText">空态文案；为空时使用默认文案。Empty-state text; defaults to the built-in text when omitted.</param>
+    /// <param name="configure">可选分页设置。Optional paging configuration.</param>
     /// <returns>分页列表控件。Paged list control.</returns>
-    public static UiPagedList<T> PagedList<T>(RectTransform parent, string objectName, float left, float top, float width,
+    public static UiPagedList<T> PagedList<T>(RectTransform parent, float left, float top, float width,
         float height, Func<T, string> keySelector, Action<int, T, UiPagedSlot> bind,
-        int pageSize = UiPagerState.DefaultPageSize, string? emptyText = null)
+        Action<UiPagedListOptions>? configure = null)
     {
         if (parent == null) throw new ArgumentNullException(nameof(parent));
         if (keySelector == null) throw new ArgumentNullException(nameof(keySelector));
         if (bind == null) throw new ArgumentNullException(nameof(bind));
         UiPagingValidation.RequirePositiveFinite(width, nameof(width));
         UiPagingValidation.RequirePositiveFinite(height, nameof(height));
-        if (pageSize < 1) throw new ArgumentOutOfRangeException(nameof(pageSize));
-        return UiPagedList<T>.Create(parent, objectName ?? "paged-list", left, top, width, height, keySelector, bind,
-            pageSize, emptyText);
+        var options = new UiPagedListOptions();
+        configure?.Invoke(options);
+        if (options.PageSize < 1) throw new ArgumentOutOfRangeException(nameof(options.PageSize));
+        return UiPagedList<T>.Create(parent, options.ObjectName ?? "paged-list", left, top, width, height, keySelector, bind,
+            options.PageSize, options.EmptyText);
     }
 }
 

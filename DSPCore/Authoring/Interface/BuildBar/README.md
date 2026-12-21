@@ -5,10 +5,10 @@
 在加载结束前，用绑定得到的 `mod` 和已有物品声明分类。无需指定行列或自行扫描空位。
 
 ```csharp
-mod.AddToBuildBar(category: 3, item: itemProto);
+mod.RegisterBuildBarItem(category: 3, item: itemProto);
 ```
 
-创建物品时可在 `ItemProtoBuilder` 的 `.Build()` 前调用 `.BuildBar(3)`，两种入口共用下述分类排布规则。查询已排布的槽位时用 `BuildBarSlot.Category`。
+创建物品时可在 `ItemProtoBuilder` 上调用 `.BuildBar(3)`，两种入口共用下述分类排布规则。查询已排布的槽位时用 `BuildBarSlot.Category`。
 
 只接受原版分类 1–9。空物品、分类越界或加载结束后声明返回 `false`。`true` 表示接受声明。物品可稍后取得 ID，排布时最终 ID 应在 1–11999 且已写入 LDB，否则跳过并警告。
 
@@ -44,13 +44,13 @@ BuildBar 模块也可把已有物品放到快捷建造栏指定位置。它不�
 如果你已经有 `ItemProto`，优先用扩展方法：
 
 ```csharp
-itemProto.SetBuildBar(category: 3, row: 2, index: 5);
+itemProto.BindBuildBar(new BuildBarSlot(3, 2, 5));
 ```
 
 如果你只有 item id，可以使用短入口：
 
 ```csharp
-mod.BindQuickBarWithResult(category: 3, row: 2, index: 5, itemId: 9554);
+mod.BindBuildBar(new BuildBarSlot(3, 2, 5), itemId: 9554);
 ```
 
 `category`、`row`、`index` 都从 1 开始。`row = 1` 是原版建造栏行；`row > 1` 是 DSPCore 扩展行。
@@ -66,7 +66,7 @@ mod.BindQuickBarWithResult(category: 3, row: 2, index: 5, itemId: 9554);
 默认绑定不会静默覆盖已有作者默认绑定。如果你需要知道目标格是否已经被其他声明占用，使用结构化结果入口：
 
 ```csharp
-BuildBarBindResult result = itemProto.SetBuildBarWithResult(category: 3, row: 2, index: 5);
+BuildBarBindResult result = itemProto.BindBuildBar(new BuildBarSlot(3, 2, 5));
 if (result.Status == BuildBarBindStatus.Occupied)
 {
     // ExistingItemId 是当前占用该槽位的作者默认物品。
@@ -76,14 +76,12 @@ if (result.Status == BuildBarBindStatus.Occupied)
 需要明确覆盖已有作者默认绑定时，必须显式传入覆盖策略：
 
 ```csharp
-itemProto.SetBuildBarWithResult(
-    category: 3,
-    row: 2,
-    index: 5,
+itemProto.BindBuildBar(
+    new BuildBarSlot(3, 2, 5),
     conflictPolicy: BuildBarConflictPolicy.ReplaceExisting);
 ```
 
-`BuildBarBindStatus.Applied` 表示写入空槽位；`AlreadyBound` 表示槽位已经是同一物品；`Occupied` 表示已有其他作者默认绑定且本次没有覆盖；`Replaced` 表示按显式策略覆盖；`Invalid` 表示参数非法。bool 入口只返回本次请求是否成为当前作者默认绑定。
+`BuildBarBindStatus.Applied` 表示写入空槽位；`AlreadyBound` 表示槽位已经是同一物品；`Occupied` 表示已有其他作者默认绑定且本次没有覆盖；`Replaced` 表示按显式策略覆盖；`Invalid` 表示参数非法。物品编号待分配时调用 `item.BindBuildBarWhenReady(slot)`，返回 `true` 表示接受排队或已成功绑定。沿用原版位置时可用 `new BuildBarSlot(buildIndex / 100, row, buildIndex % 100)`。
 
 ## 功能：玩家覆盖槽位
 
@@ -96,8 +94,9 @@ DSPCore 复用建造栏本身作为玩家重绑入口：按住 `DSPCore Build Ba
 如果你自己的 UI 也需要重绑建造栏，可以写入同一套玩家覆盖层：
 
 ```csharp
-BuildBar.SetPlayerOverride(category: 3, row: 2, index: 5, itemId: 9555);
-BuildBar.ClearPlayerOverride(new BuildBarSlot(3, 2, 5));
+var slot = new BuildBarSlot(3, 2, 5);
+slot.SetPlayerOverride(9555);
+slot.ClearPlayerOverride();
 ```
 
 覆盖层优先于作者默认绑定，并通过 DSPCore 自有 `.dspcore` 存档保存。传入 `itemId = 0` 表示玩家显式清空该槽位；调用 `ClearPlayerOverride(...)` 才会删除覆盖并回到作者默认绑定。
@@ -119,7 +118,7 @@ BuildBar.ClearPlayerOverride(new BuildBarSlot(3, 2, 5));
 
 ## 迁移说明
 
-旧版 `BuildBarTool` / `LDBTool.SetBuildBar` 兼容转发层已归属独立兼容项目 `DSPModCompat`。新模组优先用 `mod.AddToBuildBar(category, item)` 或构建器的 `.BuildBar(category)`。需要固定槽位时再用 `item.SetBuildBar(...)`。
+新模组优先用 `mod.RegisterBuildBarItem(category, item)` 或构建器的 `.BuildBar(category)`。需要固定槽位时再用 `item.BindBuildBar(...)`。
 
 ## 这个模块不负责什么
 

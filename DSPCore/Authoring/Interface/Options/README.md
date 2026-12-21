@@ -1,8 +1,8 @@
 # 配置项
 
-`page.ShowInSettings()` 返回一个新视图。通过这个视图直接绑定的选项及其分区中的选项都会显示在模组设置中，原页面保持不变。单项可用 `entry.HideFromSettings()` 隐藏。
+`page.ShowInSettings()` 返回一个新视图。通过该视图的分区绑定的选项都会显示在模组设置中，原页面保持不变。单项可用 `entry.HideFromSettings()` 隐藏。
 
-Options 模块让模组在 `ModContext` 上声明强类型配置项，由 DSPCore 统一绑定到 BepInEx `ConfigFile`，并提供原版设置窗口内的 DSPCore 分页。作者入口集中在 `mod.OptionsPage(...)`、`mod.OptionsSection(...)` 以及页面/分区上的 `Bind*` 方法；全部返回可链式配置的 `OptionEntry<T>`。公开静态 `Options` 只保留 `OpenWindow()` 和全局快照导入导出工具。
+Options 模块让模组在 `ModContext` 上声明强类型配置项，由 DSPCore 统一绑定到 BepInEx `ConfigFile`，并提供原版设置窗口内的 DSPCore 分页。作者入口集中在 `mod.OptionsPage(...)`、`mod.OptionsSection(...)` 以及分区上的 `Bind*` 方法；全部返回可链式配置的 `OptionEntry<T>`。公开静态 `Options` 只保留 `OpenWindow()` 和全局快照导入导出工具。
 
 ## 整数与枚举直绑
 
@@ -37,28 +37,28 @@ section.AddButton("copy-rows", "Example.CopyRows",
 - 模组无需持有 DSPCore 插件实例即可声明配置项；`mod.OptionsPage(...)` / `mod.OptionsSection(...)` 自动携带当前模组归属，不再要求作者手填自身 GUID。
 - 配置项按所属模组 GUID 隔离：不同模组可以复用相同的配置分区、配置键和页面 ID，值、页面描述、变更监听与元数据互不覆盖。
 - `mod.OptionsSection(...)` 在插件提供 BepInEx `ConfigFile` 时自动将该分区绑定到模组独立 `.cfg` 文件。
-- `OptionPage` 与 `OptionSection` 提供完全对称的 `Bind*` 方法；全部返回 `OptionEntry<T>`，可直接流式配置显示名、提示、条件、排序、重置与设置页可见性，并通过隐式转换直接参与条件判断。
-- **默认不侵入原版设置页**：`OptionDescriptor.ShowInSettings` / `OptionUi.ShowInSettings` 默认为 `false`。只有显式调用 `page.ShowInSettings()`、`section.ShowInSettings()`、句柄 `.ShowInSettings(...)`，或传入 `new OptionUi { ShowInSettings = true }`，该项才会出现在原版「模组设置」分页中；未开启的配置项仍享受强类型 `.cfg` 持久化、导入导出、`Changed` 通知和自定义面板绑定。
+- `OptionSection` 提供 `Bind*` 方法；全部返回 `OptionEntry<T>`，可直接流式配置显示名、提示、条件、排序、重置与设置页可见性，并通过隐式转换直接参与条件判断。
+- **默认不侵入原版设置页**：`OptionDescriptor.ShowInSettings` / `OptionUi.ShowInSettings` 默认为 `false`。只有显式调用 `page.ShowInSettings()`、`section.ShowInSettings()`、句柄 `.ShowInSettings()`，或传入 `new OptionUi { ShowInSettings = true }`，该项才会出现在原版「模组设置」分页中；未开启的配置项仍享受强类型 `.cfg` 持久化、导入导出、`OnChanged` 通知和自定义面板绑定。
 - 底层按真实强类型（`bool`/`int`/`float`/`double`/`string`）绑定 BepInEx `ConfigEntryBase`，并可通过 `BindExisting(ConfigEntry<T>, ...)` 直接托管模组已有的公开强类型配置项。
 - 需要复制、保存或跨系统传递设置时，可导出结构化快照或文本快照，再导回当前已注册且已绑定的配置项。
 
 ## 功能：页面、分区与响应式句柄
 
-`OptionPage` 与 `OptionSection` 提供对称的绑定方法：`BindString`、`BindBool`、`BindInt`、`BindFloat`、`BindDouble`、`BindEnum<TEnum>`、`BindChoice`、`BindPercent`、`BindIntRange`、`BindFloatRange`、`BindDoubleRange`、`BindExisting`。这些方法先注册描述符，再返回当前值句柄。
+`OptionSection` 提供以下绑定方法：`BindString`、`BindBool`、`BindInt`、`BindFloat`、`BindDouble`、`BindEnum<TEnum>`、`BindChoice`、`BindPercent`、`BindIntRange`、`BindFloatRange`、`BindDoubleRange`、`BindExisting`。这些方法先注册描述符，再返回当前值句柄。
 
 ```csharp
 var settings = mod.OptionsSection("Example").ShowInSettings();
 
 var enabled = settings.BindBool("Enabled", true, "Enable example feature.");
-var maxRows = settings.BindIntRange("MaxRows", 3, "Maximum rows.", 1, 6);
-var opacity = settings.BindFloatRange("Opacity", 0.8f, "Panel opacity.", 0.2f, 1.0f, 0.05f);
+var maxRows = settings.BindIntRange("MaxRows", 3, (1, 6), "Maximum rows.");
+var opacity = settings.BindFloatRange("Opacity", 0.8f, (0.2f, 1.0f), step: 0.05f);
 
 bool enabledValue = enabled;       // 通过 implicit operator T 读取当前值
 int maxima = maxRows + 1;          // 句柄可直接参与表达式
-settings.BindString("Mode", "Normal", "Example mode.").OnChanged(value => { /* ... */ });
+var subscription = maxRows.OnChanged(value => UnityEngine.Debug.Log(value));
 ```
 
-范围方法的参数顺序统一为 `(key, defaultValue, description, minimum, maximum, step = ..., ui = null)`；`OptionPage` 上对应方法在最前面多一个 `section` 参数。`description` 用作 `.cfg` 注释，展示文本通过 `OptionUi` 或 `OptionEntry<T>` 流式方法设置。
+调用 `page.Section(name)` 后在分区绑定。范围方法使用 `(key, defaultValue, (minimum, maximum), description, step, ui)`，后三项可省略。`OnChanged` 返回独立的 `IDisposable`，在卸载时调用 `subscription.Dispose()`。
 
 ## 功能：流式配置 `OptionEntry<T>`
 
@@ -75,9 +75,8 @@ settings.BindString("Mode", "Normal", "Example mode.").OnChanged(value => { /* .
 | `.ReadOnlyWhen(fn)` | 返回 `true` 时保持显示但禁止编辑 |
 | `.Order(int)` | 同页排序值，越小越靠前 |
 | `.CanReset(bool = true)` | 是否显示重置按钮 |
-| `.ShowInSettings(...)` | 显式显示到原版模组设置分页 |
+| `.ShowInSettings()` | 显式显示到原版模组设置分页 |
 | `.HideFromSettings()` | 隐藏出原版模组设置分页，保留持久化与自定义绑定 |
-| `.OnChanged(handler)` | 订阅值变更回调 |
 
 ```csharp
 var mode = section.BindChoice("Mode", "auto", new[]
@@ -124,7 +123,7 @@ var enabled = settings.BindBool(
     });
 ```
 
-`OptionUi.ShowInSettings` 与句柄 `.ShowInSettings(...)`、分区 `.ShowInSettings()` 使用同一词根。`OptionUi.PageId` 控制原版设置窗口 DSPCore 分页内的分组；使用 `OptionPage` / `OptionSection` 时页面 ID 由上下文覆盖。`OptionUi.DisplayName`、`Order`、`CanReset` 分别控制行标题、同页排序和 Reset 按钮。
+`OptionUi.ShowInSettings` 与句柄 `.ShowInSettings()`、分区 `.ShowInSettings()` 使用同一词根。页面 ID 由上下文提供。`OptionUi.DisplayName`、`Order`、`CanReset` 分别控制行标题、同页排序和 Reset 按钮。
 
 ## 功能：按模组隔离配置项
 
@@ -179,14 +178,14 @@ Options.OpenWindow();
 
 `OptionEntry<T>` 的流式元数据写入后落到同一份配置描述，原版「模组设置」分页与作者自定义 `UiWindow` 控件读取同一来源。`Format` 同时作用于滑条标签，`Choices` 用于下拉框与离散滑条；条件会在分页或面板打开、切换与重建时求值。运行中修改配置值或 `OptionEntry` 元数据时，原版「模组设置」分页、`UiOptionPanelWindow` 与绑定控件会刷新可见性、可用性和提示；依赖非配置外部状态的控件仍由作者在状态变化后重建。
 
-配置项的描述若为本地化键，绑定 `.cfg` 时会按当前语言翻译，缺失翻译则保留原键文本。设置页会按换行后的实际行数计算长提示行高，避免多行提示与下一行控件重叠。`Float` / `Double` 写入会拒绝 `NaN`、`Infinity` 和 `-Infinity`；非法输入框值会回滚为当前值，滑条步进纠正不会因同步重入重复提交。`OptionEntry<T>.Changed` 与 `.OnChanged(...)` 逐个隔离订阅者异常，单个订阅者抛错不会阻断其他订阅者或缓存更新。
+配置项的描述若为本地化键，绑定 `.cfg` 时会按当前语言翻译，缺失翻译则保留原键文本。设置页会按换行后的实际行数计算长提示行高，避免多行提示与下一行控件重叠。`Float` / `Double` 写入会拒绝 `NaN`、`Infinity` 和 `-Infinity`；非法输入框值会回滚为当前值，滑条步进纠正不会因同步重入重复提交。`OptionEntry<T>.OnChanged(...)` 逐个隔离订阅者异常，单个订阅者抛错不会阻断其他订阅者或缓存更新。
 
 `OptionDescriptor.Choices` 是唯一的候选列表，类型为 `OptionChoice[]`，每项同时提供原始值与可选显示名称；`BindEnum` 会以枚举名称生成候选项，`BindChoice` 与 `.Choices(...)` 可替换显示名称。`OptionDescriptor.ShowInSettings` 控制原版设置页可见性；`OptionDescriptor.Format` 的非法数字格式会回退到默认格式，不会因单个模组的声明错误在切换分页时中断其他模组的设置页；范围滑条遇到非有限上下界会归一化为有限范围，非法输入和步进不会写入 `NaN` 或 `Infinity`。
 
 ## 边界
 
 - 底层按 `ConfigEntryBase` 绑定真实强类型（`Bool`/`Int`/`Float`/`Double` 等），并自动复用同文件同键已有条目；枚举和文本仍按字符串序列化存储。
-- `OptionPage` 与 `OptionSection` 的 `Bind*` 全部返回 `OptionEntry<T>`，不再提供一次性返回裸值的 `String`/`Bool`/`Int` 等方法，也不需要重复的静态无主注册入口。
+- `OptionSection` 的 `Bind*` 全部返回 `OptionEntry<T>`，不再提供一次性返回裸值的 `String`/`Bool`/`Int` 等方法，也不需要重复的静态无主注册入口。
 - `OptionUi.Order` 只影响窗口里的同页排序，不改变配置加载顺序；Reset 按钮只写回 descriptor 默认值，不执行迁移、重启或自定义副作用。
 - `OptionUi.ShowInSettings` 默认为 `false`，只有显式开启才在原版模组设置分页显示；`OptionEntry<T>` 与 `OptionUi` 的字段写入同一份 descriptor。
 - `Options` 静态类只保留 `OpenWindow()` 与全局快照导入导出工具（`ExportValues` / `ExportText` / `ImportValues` / `ImportText`）；配置项注册、查询与作用域视图均通过 `mod` 上下文完成或为 `internal` 运行时设施。

@@ -11,10 +11,16 @@ internal sealed class SaveRegistry
 {
     private readonly Dictionary<string, Action<ProtoIdRemapTable>> remappers = new(StringComparer.Ordinal);
 
-    internal void RegisterRemap(string owner, Action<ProtoIdRemapTable> callback)
+    internal IDisposable RegisterRemap(string owner, Action<ProtoIdRemapTable> callback)
     {
         ProtoIdSnapshot.CheckName(owner);
-        remappers[owner] = callback ?? throw new ArgumentNullException(nameof(callback));
+        if (callback == null) throw new ArgumentNullException(nameof(callback));
+        Action<ProtoIdRemapTable> registration = table => callback(table);
+        remappers[owner] = registration;
+        return new SimulationSubscription(() =>
+        {
+            if (remappers.TryGetValue(owner, out var current) && ReferenceEquals(current, registration)) remappers.Remove(owner);
+        });
     }
 
     internal void NotifyRemapped(ProtoIdRemapTable table)

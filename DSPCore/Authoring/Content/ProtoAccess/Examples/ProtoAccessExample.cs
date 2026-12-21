@@ -20,22 +20,22 @@ public static class ProtoAccessExample
     {
         mod.DataUpdates(data =>
         {
-            ItemProto? item = data.FindItem(1001);
+            ItemProto? item = data.GetItem(1001);
             if (item != null)
             {
-                item.GridIndex = GridIndexes.From(tab: 3, row: 1, index: 5);
+                item.SetGridIndex(tab: 1, row: 1, index: 5);
             }
 
-            RecipeProto? recipe = data.FindRecipe(1);
+            RecipeProto? recipe = data.GetRecipe(1);
             if (recipe != null)
             {
-                recipe.GridIndex = GridIndexes.From(tab: 3, row: 1, index: 6);
+                recipe.SetGridIndex(tab: 1, row: 1, index: 6);
             }
         });
 
         mod.DataFinalFixes(data =>
         {
-            if (!data.Access.CanMutate)
+            if (!data.CanMutate)
             {
                 return;
             }

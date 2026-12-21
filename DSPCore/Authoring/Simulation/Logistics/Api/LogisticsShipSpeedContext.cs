@@ -8,7 +8,7 @@ public struct LogisticsShipSpeedContext
     /// <param name="shipIndex">本次 Tick 的运输船序号。Ship ordinal in this tick.</param>
     /// <param name="baseSailSpeed">本 Tick 原版巡航速度。Vanilla sail speed for this tick.</param>
     /// <param name="baseWarpSpeed">本 Tick 原版曲速速度。Vanilla warp speed for this tick.</param>
-    public LogisticsShipSpeedContext(StationComponent? station, int shipIndex, float baseSailSpeed, float baseWarpSpeed)
+    internal LogisticsShipSpeedContext(StationComponent? station, int shipIndex, float baseSailSpeed, float baseWarpSpeed)
     {
         Station = station;
         ShipIndex = shipIndex;

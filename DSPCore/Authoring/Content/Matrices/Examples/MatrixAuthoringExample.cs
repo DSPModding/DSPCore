@@ -21,12 +21,12 @@ public static class MatrixAuthoringExample
         ModContext mod = DspCore.Bind(plugin, ModKind.Standard);
         mod.Data(data => data.CloneBuilding("fast-lab", 2901).ResearchSpeedMultiplier(1.5f));
 
-        mod.AddMatrix(boseMatrixItemId, new Color32(51, 102, 204, 255))
+        mod.RegisterMatrix(boseMatrixItemId, new Color32(51, 102, 204, 255))
             .SetShaderState(0.75f)
             .SetMetadataEquivalent(6001, 2)
             .SetMetadataEquivalent(6002, 1);
 
-        mod.AddMatrix(dissipateMatrixItemId, new Color32(204, 102, 51, 255))
+        mod.RegisterMatrix(dissipateMatrixItemId, new Color32(204, 102, 51, 255))
             .SetMetadataEquivalent(6003, 1);
 
         if (Matrices.TryGetIndex(boseMatrixItemId, out int index))

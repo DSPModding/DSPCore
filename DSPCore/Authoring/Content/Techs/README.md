@@ -1,10 +1,10 @@
 # 科技注册
 
-已有 `TechProto` 时，先用对象扩展配置，再用 `mod.RegisterTech` 或 `data.RegisterTech` 注册。创建新科技请用 [CreateTech 构建器](../Builders/README.md)。
+已有 `TechProto` 时，先用对象扩展配置，再用 `data.RegisterTech` 注册。创建新科技请用 [CreateTech 构建器](../Builders/README.md)。
 
 ## 这个模块带来什么便利
 
-- 使用 `mod.RegisterTech(proto, ProtoStableId.Of("key"))` 分配稳定编号，或在当前阶段调用 `data.RegisterTech(proto)`。两者都返回原对象。
+- 使用 `data.RegisterTech("key", proto)` 分配稳定编号，或在当前阶段调用 `data.RegisterTech(proto)`。两者都返回原对象。
 - 常见科技字段有链式入口：`SetIconTag(...)`、`SetHidden(...)`、`SetPreTechsImplicit(...)`、`AddPreTechsImplicit(...)`、`GrantItems(...)` 和 `SetPropertyOverrideItems(...)`。
 
 ## 功能：对象链式注册
@@ -44,16 +44,16 @@ mod.DataUpdates(data =>
 
 `tech.WithoutPrerequisite()` 关闭额外的节点条件，包括 2701–2706 的原版产量门槛。它和 `PrerequisiteWhen` 以后一次调用为准，两者都隐藏原产量面板，保留前置科技关系。
 
-`Techs.OnNodeUpdate((node, step) => ...)` 在完整信息、布局和连线更新后分别收到 `Info`、`Layout`、`Connections`。`Techs.OnUnlocked((id, level, direct) => ...)` 跟随游戏历史的解锁通知，无需打开科技树。回调按登记顺序执行，单个回调抛错后继续通知，执行期间新加的回调从下次开始生效。
+`mod.OnTechNodeUpdate((node, step) => ...)` 在完整信息、布局和连线更新后分别收到 `Info`、`Layout`、`Connections`。`mod.OnTechUnlocked((id, level, direct) => ...)` 跟随游戏历史的解锁通知，无需打开科技树。回调按登记顺序执行，单个回调抛错后继续通知，执行期间新加的回调从下次开始生效。
 
 - `tech.PrerequisiteWhen(history => ...)`：返回 `false` 时，科技节点的研究和元数据购买按钮按前置条件未满足处理。自定义科技沿用原版布局，不显示原版专属的元数据产量面板。该条件只作用于节点 UI。
-- `tech.OnNodeRefresh(node => ...)` 与 `Techs.OnNodeRefresh(node => ...)`：在 `UITechNode.UpdateInfoDynamic`、切换科技页和解锁科技后回调，方便模组装饰图标/文本/颜色而无需手写 Harmony 补丁（同样懒安装）。
+- `tech.OnNodeRefresh(node => ...)` 与 `mod.OnTechNodeRefresh(node => ...)`：在 `UITechNode.UpdateInfoDynamic`、切换科技页和解锁科技后回调，方便模组装饰图标/文本/颜色而无需手写 Harmony 补丁（同样懒安装）。
 
-`Techs.OnNodeRefresh`、`Techs.OnNodeUpdate` 和 `Techs.OnUnlocked` 都返回 `IDisposable`。请保存句柄并在卸载时调用 `Dispose()`。同一回调登记两次时，每个句柄只移除对应的一次。通知按开始时的快照执行，增删从下次通知生效。构建器的 `.OnNodeRefresh` 则跟随单个科技的生命周期。
+`mod.OnTechNodeRefresh`、`mod.OnTechNodeUpdate` 和 `mod.OnTechUnlocked` 都返回 `IDisposable`。请保存句柄并在卸载时调用 `Dispose()`。同一回调登记两次时，每个句柄只移除对应的一次。通知按开始时的快照执行，增删从下次通知生效。单个科技的 `tech.OnNodeRefresh` 也返回可释放句柄。
 
 ## 自定义科技解锁效果
 
-`mod.OnTechUnlockEffect(effectKey, callback)` 为不小于 100 的自定义效果键登记 `GameHistoryData.UnlockTechFunction` 之后的回调，参数为游戏历史、`UnlockValues` 数值和科技等级。`mod.SetTechUnlockEffectText(effectKey, text)` 为同一效果键登记科技面板文本：`TechProto.UnlockFunctionText` 执行后保留原版文本在前，自定义行按 `UnlockFunctions` 顺序追加到末尾，原版文本为空时直接作为结果。
+可以只提供回调、只提供文本，或一次传入两者。`mod.RegisterTechUnlockEffect(effectKey, callback, text)` 为不小于 100 的自定义效果键登记 `GameHistoryData.UnlockTechFunction` 之后的回调，参数为游戏历史、`UnlockValues` 数值和科技等级。`mod.RegisterTechUnlockEffect(effectKey, text: text)` 为同一效果键登记科技面板文本：`TechProto.UnlockFunctionText` 执行后保留原版文本在前，自定义行按 `UnlockFunctions` 顺序追加到末尾，原版文本为空时直接作为结果。
 
 效果键被另一个模组占用时保留先注册者，后注册调用返回 `false` 并记录 `tech.unlockEffect.conflict` 诊断；同一模组重复注册会覆盖自己的回调或文本。回调或文本提供器抛出异常时记录错误，本次解锁或该行文本被跳过。没有任何模组注册时，这两处补丁不会安装，回调与文本提供器只在对应入口调用，不在每帧路径上。
 
@@ -61,7 +61,7 @@ mod.DataUpdates(data =>
 
 - 不自动创建 `TechProto`，科技字段仍由作者准备。
 - 不负责物品、配方、教程或 UI 页面；对应能力分别在 Items、Recipes、Tutorials 和 UI。
-- 不负责调整其他模组已注册科技；跨模组查询和修改放在 DataUpdates / DataFinalFixes 的 `ProtoPhaseContext.Access`。
+- 不负责调整其他模组已注册科技；跨模组查询和修改放在 DataUpdates / DataFinalFixes 的 `ProtoPhaseContext`。
 
 ## 示例
 

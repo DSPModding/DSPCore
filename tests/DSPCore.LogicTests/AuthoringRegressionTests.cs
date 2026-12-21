@@ -47,12 +47,17 @@ internal static partial class Program
 
     private static void StableBuilderDeclarations()
     {
-        var data = new ProtoPhaseContext("mod", CoreDataPhase.Data, DspCore.ProtoRegistration);
+        var data = DspCore.Bind("mod", ModKind.Standard).GetData();
         int id = 10;
         foreach (var type in new[] { EItemType.Unknown, EItemType.Logistics, EItemType.Defense, EItemType.Production })
         {
-            var item = data.CreateItem("item" + id).Type(type).Proto;
-            var model = data.AddBuildingModel(item, "model" + id, "prefab", [1], 302);
+            var item = data.CreateItem("item" + id).Type(type).Configure(proto =>
+            {
+                proto.DescFields = [1];
+                proto.BuildIndex = 302;
+            }).Proto;
+            var model = data.AddBuildingModel("model" + id, item, "prefab");
+            SequenceEqual(new[] { 1 }, item.DescFields, "building description fields");
             Equal(type == EItemType.Unknown ? EItemType.Production : type, item.Type, "preserve explicit type");
             Equal(model.ID, item.ModelIndex, "model binding");
             True(item.CanBuild && item.IsEntity && item.BuildMode == 1 && item.ModelCount == 1 && item.BuildIndex == 302, "building fields");
@@ -63,20 +68,20 @@ internal static partial class Program
         Reject<ArgumentException>(() => data.CreateItem(" "));
         Reject<ArgumentException>(() => data.CreateRecipe(" "));
         Reject<ArgumentException>(() => data.CreateTech(" "));
-        Reject<ArgumentException>(() => data.AddBuildingModel(target, "invalid", " ", []));
+        Reject<ArgumentException>(() => data.AddBuildingModel("invalid", target, " "));
         Equal(count, DspCore.ProtoRegistration.GetAll().Count, "failed declarations leave registry unchanged");
         Equal(EItemType.Unknown, target.Type, "failed binding leaves target unchanged");
-        Equal(11999, data.CreateRecipe("last", preferredId: 11999).Proto.ID, "maximum recipe");
+        Equal(11999, data.CreateRecipe(new ProtoStableId("last", 11999)).Proto.ID, "maximum recipe");
         True(data.CreateTech("matrix").Matrix(6001, 1).Proto.IsLabTech, "matrix cost selects lab");
         True(data.CreateTech("custom").Matrix(8801, 1).Proto.IsLabTech, "matrix before lab projection");
     }
 
     private static void CargoColorProjection()
     {
-        var data = new ProtoPhaseContext("mod", CoreDataPhase.Data, DspCore.ProtoRegistration);
+        var data = DspCore.Bind("mod", ModKind.Standard).GetData();
         var face = new Color(0.1f, 0.2f, 0.3f, 0.4f);
         var side = new Color(0.5f, 0.6f, 0.7f, 0.8f);
-        var fixedItem = data.CreateItem("cargo", preferredId: 11999).Type(EItemType.Material).StackSize(1).CargoColors(face, side).Proto;
+        var fixedItem = data.CreateItem(new ProtoStableId("cargo", 11999)).Type(EItemType.Material).StackSize(1).CargoColors(face, side).Proto;
         var builder = data.CreateItem("stable");
         True(ReferenceEquals(builder, builder.CargoColors(side, face)), "fluent return");
         var direct = new ItemProto();
@@ -134,8 +139,8 @@ internal static partial class Program
         File.WriteAllText(Path.Combine(directory.FullName, "locale-zh-CN.tsv"), "a\t甲");
         File.WriteAllText(Path.Combine(directory.FullName, "locale-ru-RU.tsv"), "a\tИгрок");
         LocalizationRuntime.Initialize();
-        Equal("甲", pack.Translate("a", "zh"), "Chinese override");
-        Equal("Игрок", pack.Translate("a", "ruRU"), "Russian override");
+        Equal("甲", ModResources.Translate("a", "zh"), "Chinese override");
+        Equal("Игрок", ModResources.Translate("a", "ruRU"), "Russian override");
         Localization.Languages = [new() { lcId = 1049 }];
         Localization.strings = [[]];
         LocalizationRuntime.ApplyLanguage(0);

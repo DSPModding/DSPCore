@@ -10,7 +10,13 @@ public static class Production
     public static long Version => DspCore.Production.Version;
 
     /// <summary>使计算器缓存失效。 Invalidates calculator caches.</summary>
-    public static void NotifyChanged() => DspCore.Production.NotifyChanged();
+    public static void NotifyProductionChanged(this ModContext mod)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        NotifyChanged();
+    }
+
+    internal static void NotifyChanged() => DspCore.Production.NotifyChanged();
 
     /// <summary>注册提供器，默认每个模组一个，释放返回值可注销。 Registers a provider, one per mod by default, and returns a removal handle.</summary>
     public static IDisposable RegisterProductionProvider(this ModContext mod, IProductionProcessProvider provider, string? providerId = null) =>
@@ -31,7 +37,7 @@ public static class Production
     public static IReadOnlyList<IProductionProcess> GetProcesses(bool includeVanilla = true) => DspCore.Production.GetProcesses(includeVanilla);
 
     /// <summary>安全求值，异常时记录所属模组并返回不可用结果。 Evaluates a process, reporting failures by owner and returning an unavailable result.</summary>
-    public static ProductionRateResult EvaluateSafe(IProductionProcess process, int machineItemId, in ProductionEvalContext context)
+    public static ProductionRateResult EvaluateSafe(this IProductionProcess process, int machineItemId, in ProductionEvalContext context)
     {
         var owner = DSPCorePlugin.PluginGuid;
         try
@@ -48,7 +54,7 @@ public static class Production
 
     /// <summary>读取生效的速度、产出和功率倍率，不可增产时改用加速。 Reads active speed, yield and power multipliers, falling back to acceleration for nonproductive recipes.</summary>
     public static (double SpeedMultiplier, double OutputMultiplier, double PowerMultiplier) ApplyStandardProliferator(
-        in ProductionEvalContext context, bool productive = true)
+        this in ProductionEvalContext context, bool productive = true)
     {
         var (level, speed, extra) = ReadBonuses(context, productive);
         return (1 + speed, 1 + extra, ReadTable(Cargo.powerTableRatio, level, 1.0));

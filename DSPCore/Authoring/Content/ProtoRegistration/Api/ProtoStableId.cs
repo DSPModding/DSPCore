@@ -53,18 +53,8 @@ public sealed class ProtoStableId
     /// </summary>
     public IReadOnlyList<string> Aliases { get; }
 
-    /// <summary>
-    /// 创建稳定身份的短入口。
-    /// Creates a stable identity with a short entry point.
-    /// </summary>
-    /// <param name="key">模组内稳定键。Stable key inside the mod.</param>
-    /// <param name="preferredId">优先使用的 int ID。Preferred int ID.</param>
-    /// <param name="aliases">旧稳定键列表。Old stable keys.</param>
-    /// <returns>稳定 Proto 身份。Stable proto identity.</returns>
-    public static ProtoStableId Of(string key, int preferredId = 0, params string[] aliases)
-    {
-        return new ProtoStableId(key, preferredId, aliases);
-    }
+    /// <summary>把本地键作为自动分配编号的稳定身份。Uses a local key as a stable identity with automatic ID allocation.</summary>
+    public static implicit operator ProtoStableId(string key) => new(key);
 
     /// <summary>
     /// 组合模组 GUID 与稳定键，生成跨模组标准标识符（格式：modGuid:key）。

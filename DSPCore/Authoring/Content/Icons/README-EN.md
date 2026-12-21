@@ -25,7 +25,7 @@ var cargo = new IconToolNew.IconDesc
 };
 
 itemProto.SetCargoIconDesc(cargo);
-Icons.RegisterCargoIconDesc(9554, cargo);
+mod.RegisterCargoIconDesc(9554, cargo);
 data.CreateItem("chip").CargoIconDesc(cargo).StackSize(100);
 ```
 
@@ -45,10 +45,10 @@ Fields are copied when called, so mutating the passed object later does not chan
 ## Capability: Register Shared Icons Through A Resource Pack
 
 ```csharp
-var mod = DspCore.Bind(this, ModKind.Standard, "assets/icons");
+var mod = DspCore.Bind(this, ModKind.Standard, b => b.Assets("assets/icons"));
 var pack = mod.Resources;
 
-pack.IconFromFile("example-file-icon", "example-icon.png", fallbackIconId: "default-machine");
+pack.Icon("example-file-icon", "example-icon.png", fallbackIconId: "default-machine");
 pack.IconFromEmbedded("example-embedded-icon", "ExampleMod.Assets.example-icon.png");
 pack.IconFromAssetBundle("example-bundle-icon", "example-icons", "example-machine");
 pack.ItemIcon("example-machine", "example-machine.png", itemId: 9554);
@@ -59,13 +59,13 @@ The pack resolves relative paths under `RootPath` through the shared Resources p
 ## Capability: Register Independent Shared Icons
 
 ```csharp
-pack.IconFromResources(
+pack.Icon(
     id: "example-icon",
-    resourcesPath: "icons/example-icon");
+    path: "icons/example-icon");
 
-pack.IconFromFile(
+pack.Icon(
     id: "example-file-icon",
-    filePath: "example-icon.png",
+    path: "example-icon.png",
     fallbackIconId: "example-icon");
 
 pack.IconFromEmbedded(
@@ -86,7 +86,7 @@ The pack typed helpers are short forms of this advanced entry. `pack.ItemIcon(..
 
 Mount a resource DLL, an AssetBundle, or a local PNG directory under a virtual `Resources` path such as `Assets/example/icons/machine`. Set a proto's `IconPath` to that path or pass it to `.Icon(...)` on an item, recipe, or tech builder. If `.Icon(...)` is called before the matching virtual icon is mounted, the mount writes the path back to the proto's `IconPath`. Virtual paths and mount prefixes match case-insensitively; a texture-only icon is wrapped in a cached `Sprite` when resolved. [Mounting and path rules](../../Foundation/Resources/README-EN.md#virtual-icon-paths)
 
-Use `pack.IconFromAssemblyFile(...)` to share a single icon from a standalone DLL, or `pack.BindAssemblyIconToProto(...)` to bind it to a proto. DSPCore looks up the DLL using the icon owner when resolving the icon. Each of the three builders also has `.IconFromAssetBundle(bundlePath, assetName)` and `.IconFromEmbedded(assembly, resourceName)` for individual assets.
+Use `pack.IconFromAssemblyFile(...)` to share a single icon from a standalone DLL, or `pack.BindAssemblyIconToProto(...)` to bind it to a proto. DSPCore looks up the DLL using the icon owner when resolving the icon. Each of the three builders also has `.IconFromAssetBundle(bundlePath, assetName)` and `.IconFromEmbedded(resourceName)` for individual assets.
 
 PNG images become mipmapped `ARGB32` textures with bilinear filtering and Clamp wrapping. AssetBundle textures use their imported dimensions and formats.
 

@@ -105,14 +105,14 @@ namespace DSPCore
             return text;
         }
 
-        public Text AddText(float x, float y, RectTransform parent, string label, int fontSize = 15,
+        public Text AddText(RectTransform parent, float x, float y, string label, int fontSize = 15,
             string objName = "label")
         {
             return CreateLabel(x, y, parent, label, fontSize, objName);
         }
 
-        public UIButton AddButton(float x, float y, float width, RectTransform parent, string text, int fontSize,
-            string objName, Action onClick = null)
+        public UIButton AddButton(RectTransform parent, float x, float y, string text = "", Action onClick = null,
+            float width = 150f, int fontSize = 16, string objName = "button")
         {
             if (onClick != null) RecordedActions[objName] = onClick;
             var button = new GameObject(objName, typeof(UIButton));
@@ -123,56 +123,55 @@ namespace DSPCore
             return button.GetComponent<UIButton>();
         }
 
-
-        public UIButton AddTipsButton(float x, float y, RectTransform parent, string tipTitle, string tipContent,
+        public UIButton AddTipsButton(RectTransform parent, float x, float y, string tipTitle, string tipContent,
             string objName = "tips-button")
         {
             return new UIButton();
         }
 
-        public UiComboBox AddComboBox(float x, float y, RectTransform parent, int fontSize = 15)
+        public UiComboBox AddComboBox(RectTransform parent, float x, float y, int fontSize = 15)
         {
-            return UiComboBox.CreateComboBox(x, y, parent);
+            return UiComboBox.CreateComboBox(parent, x, y);
         }
 
-        public UiImageButton AddImageButton(float x, float y, RectTransform parent, Proto proto = null,
+        public UiImageButton AddImageButton(RectTransform parent, float x, float y, Proto proto = null,
             string objName = "image-button")
         {
             return new UiImageButton();
         }
 
-        public UiCheckBox AddCheckBox(float x, float y, RectTransform parent, ConfigEntry<bool> config,
+        public UiCheckBox AddCheckBox(RectTransform parent, float x, float y, ConfigEntry<bool> config,
             string label = "", int fontSize = 15)
         {
             return MakeCheckBox();
         }
 
-        public UiCheckBox AddCheckBox(float x, float y, RectTransform parent, OptionEntry<bool> option,
-            string label = "", int fontSize = 15, Action<bool> onChanged = null)
+        public UiCheckBox AddCheckBox(RectTransform parent, float x, float y, OptionEntry<bool> option,
+            string label = "", Action<bool> onChanged = null, int fontSize = 15)
         {
             return MakeCheckBox();
         }
 
-        public UiSlider AddSlider<T>(float x, float y, RectTransform parent, ConfigEntry<T> config,
+        public UiSlider AddSlider<T>(RectTransform parent, float x, float y, ConfigEntry<T> config,
             ValueMapper<T> valueMapper, string format = "G", float width = 0f)
         {
             return MakeSlider(width);
         }
 
-        public UiSlider AddSlider<T>(float x, float y, RectTransform parent, ConfigEntry<T> config, T[] valueList,
+        public UiSlider AddSlider<T>(RectTransform parent, float x, float y, ConfigEntry<T> config, T[] valueList,
             string format = "G", float width = 0f)
         {
             return MakeSlider(width);
         }
 
-        public UiSlider AddSlider<T>(float x, float y, RectTransform parent, OptionEntry<T> option,
-            ValueMapper<T> mapper, string format = "G", float width = 0f, Action<T> onChanged = null)
+        public UiSlider AddSlider<T>(RectTransform parent, float x, float y, OptionEntry<T> option,
+            ValueMapper<T> valueMapper, Action<T> onChanged = null, string format = "G", float width = 0f)
         {
             return MakeSlider(width);
         }
 
-        public UiSlider AddSlider<T>(float x, float y, RectTransform parent, OptionEntry<T> option, T[] valueList,
-            string format = "G", float width = 0f, Action<T> onChanged = null)
+        public UiSlider AddSlider<T>(RectTransform parent, float x, float y, OptionEntry<T> option, T[] valueList,
+            Action<T> onChanged = null, string format = "G", float width = 0f)
         {
             return MakeSlider(width);
         }
@@ -202,10 +201,15 @@ namespace DSPCore
         {
         }
 
-        public InputField AddInputField(float x, float y, RectTransform parent, string text = "",
-            int fontSize = 13, string objName = "input")
+        public InputField AddInputField(RectTransform parent, float x, float y, string text = "",
+            Action<string> onChanged = null, Action<string> onEditEnd = null, int fontSize = 16, string objName = "input")
         {
-            return null;
+            var input = new GameObject(objName, typeof(InputField)).GetComponent<InputField>();
+            input.transform.SetParent(parent, false);
+            input.SetTextWithoutNotify(text);
+            if (onChanged != null) input.onValueChanged.AddListener(onChanged);
+            if (onEditEnd != null) input.onEndEdit.AddListener(onEditEnd);
+            return input;
         }
 
         public readonly Dictionary<string, Action> RecordedActions = new();
@@ -222,6 +226,7 @@ namespace UnityEngine.UI
         public Image targetGraphic;
         public bool isFocused;
         public bool wasCanceled;
+        public readonly SubmitEvent onValueChanged = new();
         public readonly SubmitEvent onEndEdit = new();
         public void SetTextWithoutNotify(string value) => text = value;
         public sealed class SubmitEvent

@@ -1,6 +1,6 @@
 # 按键
 
-`mod.KeyBind(...)` 返回 `KeyBindHandle`。需要执行一次操作时传入回调，需要在自己的 `Update` 中读取状态时保存句柄。两种方式可以同时使用。`KeyBinds.GetAll()` 返回只读声明快照。
+`mod.BindKey(...)` 返回 `KeyBindHandle`。需要执行一次操作时传入回调，需要在自己的 `Update` 中读取状态时保存句柄。两种方式可以同时使用。`KeyBinds.GetAll()` 返回只读声明快照。
 
 `displayName` 可传原版已有的翻译键、模组词条键或普通文字。按键页按各语言表中的实际译文显示，找不到译文就显示原文。晚注册、更新词条和玩家覆盖会刷新已加载的语言表。针对按键名称的本语言覆盖优先。
 
@@ -18,13 +18,12 @@
 ## 功能：注册按键绑定
 
 ```csharp
-mod.KeyBind(
+mod.BindKey(
     id: "example-toggle",
     displayName: "ExampleToggle",
     defaultKey: "Ctrl+K",
     callback: TogglePanel,
-    action: CoreKeyAction.Press,
-    conflictGroup: 100);
+    configure: options => options.ConflictGroup = 100);
 ```
 
 `DefaultKey` 使用 Unity `KeyCode` 名称，可带简单 `Ctrl`、`Alt`、`Shift` 修饰。`Action` 可以是 `Press`、`Hold` 或 `Release`。`ConflictGroup` 会写入原版 `BuiltinKey.conflictGroup`，冲突判断交给原版按键页。
@@ -33,7 +32,7 @@ mod.KeyBind(
 
 ```csharp
 // 初始化时保存句柄
-var preview = mod.KeyBind("preview", "Example.Preview", "Shift+P");
+var preview = mod.BindKey("preview", "Example.Preview", "Shift+P");
 
 // 每帧使用同一份句柄
 bool showPreview = preview.IsPressed;
@@ -44,7 +43,7 @@ string shortcut = preview.CurrentKey.ToTokenString(0);
 
 `IsPressed` 表示当前按住，`WasPressed` 和 `WasReleased` 只在按下或释放的那一帧为真。读取状态不会消耗事件。输入文字、主菜单、演示、过场或尚未进入游戏时，三个状态均为假，回调也暂停。`CurrentKey` 始终可读，返回含修饰键的 `CombineKey` 副本，玩家改键或恢复默认后再次读取即可。
 
-仅轮询时省略 `callback`。同一模组重新登记相同 ID 后，已有句柄会跟随新声明。旧版 `void KeyBind(...)` 调用方需要重新编译，源码可以继续忽略返回值。
+仅轮询时省略 `callback`。同一模组重新登记相同 ID 后，已有句柄会跟随新声明。在 `configure` 回调中设置 `options.Action` 为 `CoreKeyAction.Hold` 或 `CoreKeyAction.Release` 可改变默认的按下触发。
 
 ## 调用后 DSPCore 会怎么处理
 

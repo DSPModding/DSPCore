@@ -32,22 +32,22 @@ mod.DataFinalFixes(data =>
 });
 ```
 
-同一阶段内可以用 `priority` 调整执行顺序，数值越小越早；相同 priority 保持注册顺序。
+同一阶段内可以用 `o => o.Priority = 10` 调整执行顺序，数值越小越早；相同 priority 保持注册顺序。
 
 在阶段开始前登记回调。回调执行期间仍可向当前阶段声明原型，也能为尚未开始的阶段登记回调和原型。当前阶段开始后再加同阶段回调，或回调全部结束后再向该阶段声明原型，会抛出 `InvalidOperationException`，不会改动对象编号或映射文件。
 
 ## 功能：直接注册新 Proto
 
-已有原型时，在绑定的模组上直接登记。需要读取其他声明时使用上面的阶段回调。
+阶段执行前就需要编号时，`mod.GetData()` 可为 `Data` 即时登记，也可指定仍接受声明的阶段。取得上下文不会执行回调或写入 LDB。回调内直接用传入的 `data`。
 
 ```csharp
-mod.RegisterItem(itemProto);
-mod.RegisterRecipe(recipeProto, CoreDataPhase.DataUpdates);
-mod.RegisterTech(techProto);
-mod.RegisterTutorial(tutorialProto);
+var data = mod.GetData();
+data.RegisterItem("machine", itemProto);
+data.RegisterTech("automation", techProto);
+mod.GetData(CoreDataPhase.DataUpdates).RegisterRecipe("make-machine", recipeProto);
 ```
 
-阶段内用 `data.TryResolveItemId("part", out var id)` 解析本地键。阶段外用 `ProtoIds.TryResolveItemId("other.mod:part", out var id)` 引用其他模组。`ProtoIds.TryResolveRecipeId`、`TryResolveTechId` 和 `TryResolveId` 也接受限定键。`ProtoIds.TryGetStableKey` 可由编号反查限定键。
+阶段内用 `data.TryGetItemId("part", out var id)` 解析本地键。阶段外用 `ProtoIds.TryGetItemId("other.mod:part", out var id)` 引用其他模组。`ProtoIds.TryGetRecipeId`、`TryGetTechId` 和 `TryGetId` 也接受限定键。`ProtoIds.TryGetStableKey` 可由编号反查限定键。
 
 ## 功能：使用稳定 Proto 身份
 
@@ -57,7 +57,7 @@ mod.RegisterTutorial(tutorialProto);
 
 物品、科技和教程自动使用 `9000..11999`。配方先用 `9000..9999`，耗尽后使用 `10000..11999`，后一区间的原版手搓历史计数可能与采集计数重叠。独立信号只用 `1..999` 中未保留的空位。通用图标编码最高为 `59999`，用 `ProtoIdRemapTable.MapEncodedSignal` 处理。模型优先用 `1000..1499`，必要时扩展到 `2047`。
 
-`ProtoIds.GetSnapshot()` 只包含已写入的主身份和新增固定编号。`ProtoIds.Compare(remote)` 比较双方分配，`ProtoIds.Resolve(saved)` 建立一次性转换表。`TryMap` 对缺失身份返回 false。`data.RegisterLegacyId(kind, key, savedId, migration)` 和 `RegisterLegacyBuildingModel(itemKey, modelKey, savedModelIndex, migration)` 声明旧格式规则，供识别来源后使用。确认来源格式后，调用 [`mod.ActivateLegacyProtoIds`](../../Simulation/Saves/README.md#转换私有数据中的编号) 启用本次读档的规则。旧模型可能与新载具同号时使用建筑专属规则，向 `TryMapBuildingModel` 传入存档里的物品和模型原值。只有组合匹配时才应用该规则。
+`ProtoIds.GetSnapshot()` 只包含已写入的主身份和新增固定编号。`ProtoIds.GetSnapshot().Compare(remote)` 比较双方分配，`ProtoIds.Resolve(saved)` 建立一次性转换表。`TryMap` 对缺失身份返回 false。`data.RegisterLegacyId(kind, key, savedId, migration)` 和 `RegisterLegacyBuildingModel(itemKey, modelKey, savedModelIndex, migration)` 声明旧格式规则，供识别来源后使用。确认来源格式后，调用 [`mod.ActivateLegacyProtoIds`](../../Simulation/Saves/README.md#转换私有数据中的编号) 启用本次读档的规则。旧模型可能与新载具同号时使用建筑专属规则，向 `TryMapBuildingModel` 传入存档里的物品和模型原值。只有组合匹配时才应用该规则。
 `ProtoIds.GetLegacyIds()` 返回调用时的不可变快照。`savedId` 必须落在对应原型的有效编号范围内；同一模组、迁移和身份重复声明不同 `savedId`，或同一来源编号指向不同稳定键，会抛出异常且不写入规则。快照与转换表的公开入口拒绝 `null` 输入，快照构造还会拒绝含 `null` 元素的序列。
 
 建筑规则按物品的主键或已声明的旧别名找回存档编号。`savedModelIndex` 是旧模型段的起点，变体按当前模型段的长度逐个对应。即使模型编号没变，匹配的建筑规则也优先于全局模型转换。多个已启用的规则对同一组合给出相同目标时只生效一次，目标冲突或旧模型段超出 1 到 2047 时阻止读档。
@@ -65,23 +65,21 @@ mod.RegisterTutorial(tutorialProto);
 ```csharp
 mod.Data(data =>
 {
-    data.RegisterItem(itemProto, ProtoStableId.Of("example-machine", preferredId: 9501));
-    mod.AddToBuildBar(3, itemProto);
+    data.RegisterItem(new ProtoStableId("example-machine", preferredId: 9501), itemProto);
+    mod.RegisterBuildBarItem(3, itemProto);
 });
 ```
 
 如果旧版本的稳定 key 已经改名，把旧 key 放进 alias：
 
 ```csharp
-ProtoStableId.Of("example-machine-v2", preferredId: 9501, "example-machine");
+var identity = new ProtoStableId("example-machine-v2", 9501, new[] { "example-machine" });
 ```
 
 直接入口也支持稳定身份：
 
 ```csharp
-mod.RegisterRecipe(
-    recipeProto,
-    ProtoStableId.Of("example-machine-recipe", preferredId: 9502));
+mod.GetData().RegisterRecipe(new ProtoStableId("example-machine-recipe", 9502), recipeProto);
 ```
 
 没有稳定身份的注册仍按传入的 `Proto.ID` 工作；如果在 `Data` 阶段与已有 LDB ID 或同阶段注册重复，DSPCore 会把它当成注册错误，而不是静默覆盖已有内容。跨模组修改或显式替换应放在 `DataUpdates` / `DataFinalFixes`。
@@ -97,7 +95,7 @@ mod.RegisterRecipe(
 如果物品或配方要放到 DSPCore 自定义页面，先用 Tabs 注册页面并取得 `TabSlot`，再生成 `GridIndex`：
 
 ```csharp
-TabSlot machinesTab = mod.AddTab(
+TabSlot machinesTab = mod.RegisterTab(
     id: "example-machines",
     titleKey: "ExampleMachines",
     iconIdOrAssetPath: "example-machines-icon");
@@ -125,7 +123,7 @@ itemProto.GridIndex = GridIndexes.From(tab: 1, row: 2, index: 3);
 ## 调用后 DSPCore 会怎么处理
 
 - 启动阶段只记录数据阶段回调和直接注册项，不立即写 LDB。
-- 运行时进入某个数据阶段后，先按 `priority` 和注册顺序执行该阶段回调。
+- 运行时进入某个数据阶段后，先按依赖顺序执行该阶段回调，就绪的回调按优先级和登记顺序执行。
 - 回调通过 `ProtoPhaseContext` 注册的 Proto 会归入当前阶段。
 - 带 `ProtoStableId` 的注册会先解析最终运行时 int ID；已有映射优先，其次尝试 alias，其次尝试 preferred int，最后从自定义 ID 区间分配。
 - 运行时按阶段取出注册项，并按具体 Proto 类型分组写入对应 LDB `ProtoSet`。
@@ -134,7 +132,7 @@ itemProto.GridIndex = GridIndexes.From(tab: 1, row: 2, index: 3);
 - 每个阶段只应用一次，重复触发不会重复插入同一阶段的数据。
 - 最终修正后会重建 LDB 索引、物品派生缓存、模型派生缓存、配方派生缓存、自定义配方类型、信号索引和图标缓存。
 
-用 `data.FindItem`、`data.FindRecipe` 或 `data.Access` 查询可见原型。参见[原型访问](../ProtoAccess/README.md)。
+用 `data.GetItem`、`data.GetRecipe` 或 `data.GetTech` 查询可见原型。参见[原型访问](../ProtoAccess/README.md)。
 
 ## 这个模块不负责什么
 

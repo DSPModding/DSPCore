@@ -31,11 +31,13 @@ public sealed partial class ProtoPhaseContext
     /// </summary>
     public CoreDataPhase Phase { get; }
 
-    /// <summary>
-    /// 当前阶段可见 Proto 的查询和修改入口。
-    /// Gets lookup and mutation access to protos visible in this phase.
-    /// </summary>
-    public ProtoAccessView Access { get; }
+    internal ProtoAccessView Access { get; }
+
+    /// <summary>当前阶段是否适合修改已有原型。Indicates whether this phase allows editing existing protos.</summary>
+    public bool CanMutate => Access.CanMutate;
+
+    /// <summary>获取当前阶段可见的教程快照。Gets a snapshot of tutorials visible in this phase.</summary>
+    public IReadOnlyList<TutorialProto> Tutorials => Access.Tutorials();
 
     /// <summary>获取当前阶段可见的物品快照。Gets a snapshot of items visible in this phase.</summary>
     public IReadOnlyList<ItemProto> Items => Access.Items();
@@ -61,7 +63,7 @@ public sealed partial class ProtoPhaseContext
     /// </summary>
     /// <param name="itemId">物品 ID。Item ID.</param>
     /// <returns>物品原型；找不到时返回 null。Item proto, or null when missing.</returns>
-    public ItemProto? FindItem(int itemId)
+    public ItemProto? GetItem(int itemId)
     {
         return Access.FindItem(itemId);
     }
@@ -72,7 +74,7 @@ public sealed partial class ProtoPhaseContext
     /// </summary>
     /// <param name="keyOrQualifiedKey">模组内稳定键或跨模组标识符。Local stable key or cross-mod identifier.</param>
     /// <returns>物品原型；找不到时返回 null。Item proto, or null when missing.</returns>
-    public ItemProto? FindItem(string keyOrQualifiedKey)
+    public ItemProto? GetItem(string keyOrQualifiedKey)
     {
         return ResolveKeyParts(keyOrQualifiedKey, out var owner, out var key)
             ? Access.FindItem(owner, key)
@@ -85,7 +87,7 @@ public sealed partial class ProtoPhaseContext
     /// </summary>
     /// <param name="recipeId">配方 ID。Recipe ID.</param>
     /// <returns>配方原型；找不到时返回 null。Recipe proto, or null when missing.</returns>
-    public RecipeProto? FindRecipe(int recipeId)
+    public RecipeProto? GetRecipe(int recipeId)
     {
         return Access.FindRecipe(recipeId);
     }
@@ -96,7 +98,7 @@ public sealed partial class ProtoPhaseContext
     /// </summary>
     /// <param name="keyOrQualifiedKey">模组内稳定键或跨模组标识符。Local stable key or cross-mod identifier.</param>
     /// <returns>配方原型；找不到时返回 null。Recipe proto, or null when missing.</returns>
-    public RecipeProto? FindRecipe(string keyOrQualifiedKey)
+    public RecipeProto? GetRecipe(string keyOrQualifiedKey)
     {
         return ResolveKeyParts(keyOrQualifiedKey, out var owner, out var key)
             ? Access.FindRecipe(owner, key)
@@ -109,7 +111,7 @@ public sealed partial class ProtoPhaseContext
     /// </summary>
     /// <param name="techId">科技 ID。Tech ID.</param>
     /// <returns>科技原型；找不到时返回 null。Tech proto, or null when missing.</returns>
-    public TechProto? FindTech(int techId)
+    public TechProto? GetTech(int techId)
     {
         return Access.FindTech(techId);
     }
@@ -120,7 +122,7 @@ public sealed partial class ProtoPhaseContext
     /// </summary>
     /// <param name="keyOrQualifiedKey">模组内稳定键或跨模组标识符。Local stable key or cross-mod identifier.</param>
     /// <returns>科技原型；找不到时返回 null。Tech proto, or null when missing.</returns>
-    public TechProto? FindTech(string keyOrQualifiedKey)
+    public TechProto? GetTech(string keyOrQualifiedKey)
     {
         return ResolveKeyParts(keyOrQualifiedKey, out var owner, out var key)
             ? Access.FindTech(owner, key)
@@ -133,7 +135,7 @@ public sealed partial class ProtoPhaseContext
     /// </summary>
     /// <param name="tutorialId">教程 ID。Tutorial ID.</param>
     /// <returns>教程原型；找不到时返回 null。Tutorial proto, or null when missing.</returns>
-    public TutorialProto? FindTutorial(int tutorialId)
+    public TutorialProto? GetTutorial(int tutorialId)
     {
         return Access.FindTutorial(tutorialId);
     }
@@ -144,7 +146,7 @@ public sealed partial class ProtoPhaseContext
     /// </summary>
     /// <param name="keyOrQualifiedKey">模组内稳定键或跨模组标识符。Local stable key or cross-mod identifier.</param>
     /// <returns>教程原型；找不到时返回 null。Tutorial proto, or null when missing.</returns>
-    public TutorialProto? FindTutorial(string keyOrQualifiedKey)
+    public TutorialProto? GetTutorial(string keyOrQualifiedKey)
     {
         return ResolveKeyParts(keyOrQualifiedKey, out var owner, out var key)
             ? Access.FindTutorial(owner, key)
@@ -158,9 +160,9 @@ public sealed partial class ProtoPhaseContext
     /// <param name="keyOrQualifiedKey">模组内稳定键或跨模组标识符。Local stable key or cross-mod identifier.</param>
     /// <param name="itemId">解析出的物品 ID。Resolved item ID.</param>
     /// <returns>解析成功返回 true。Returns true when resolved.</returns>
-    public bool TryResolveItemId(string keyOrQualifiedKey, out int itemId)
+    public bool TryGetItemId(string keyOrQualifiedKey, out int itemId)
     {
-        return TryResolveId(ProtoKind.Item, keyOrQualifiedKey, out itemId);
+        return TryGetId(ProtoKind.Item, keyOrQualifiedKey, out itemId);
     }
 
     /// <summary>
@@ -170,9 +172,9 @@ public sealed partial class ProtoPhaseContext
     /// <param name="keyOrQualifiedKey">模组内稳定键或跨模组标识符。Local stable key or cross-mod identifier.</param>
     /// <param name="recipeId">解析出的配方 ID。Resolved recipe ID.</param>
     /// <returns>解析成功返回 true。Returns true when resolved.</returns>
-    public bool TryResolveRecipeId(string keyOrQualifiedKey, out int recipeId)
+    public bool TryGetRecipeId(string keyOrQualifiedKey, out int recipeId)
     {
-        return TryResolveId(ProtoKind.Recipe, keyOrQualifiedKey, out recipeId);
+        return TryGetId(ProtoKind.Recipe, keyOrQualifiedKey, out recipeId);
     }
 
     /// <summary>
@@ -182,9 +184,9 @@ public sealed partial class ProtoPhaseContext
     /// <param name="keyOrQualifiedKey">模组内稳定键或跨模组标识符。Local stable key or cross-mod identifier.</param>
     /// <param name="techId">解析出的科技 ID。Resolved tech ID.</param>
     /// <returns>解析成功返回 true。Returns true when resolved.</returns>
-    public bool TryResolveTechId(string keyOrQualifiedKey, out int techId)
+    public bool TryGetTechId(string keyOrQualifiedKey, out int techId)
     {
-        return TryResolveId(ProtoKind.Tech, keyOrQualifiedKey, out techId);
+        return TryGetId(ProtoKind.Tech, keyOrQualifiedKey, out techId);
     }
 
     /// <summary>
@@ -195,7 +197,7 @@ public sealed partial class ProtoPhaseContext
     /// <param name="keyOrQualifiedKey">模组内稳定键或跨模组标识符。Local stable key or cross-mod identifier.</param>
     /// <param name="runtimeId">解析出的运行时 ID。Resolved runtime ID.</param>
     /// <returns>解析成功返回 true。Returns true when resolved.</returns>
-    public bool TryResolveId(ProtoKind kind, string keyOrQualifiedKey, out int runtimeId)
+    public bool TryGetId(ProtoKind kind, string keyOrQualifiedKey, out int runtimeId)
     {
         if (ResolveKeyParts(keyOrQualifiedKey, out var owner, out var key))
         {
@@ -225,169 +227,56 @@ public sealed partial class ProtoPhaseContext
         return false;
     }
 
-    /// <summary>
-    /// 在当前阶段注册一个物品原型。
-    /// Registers an item proto in the current phase.
-    /// </summary>
-    /// <param name="proto">物品原型。Item proto.</param>
-    /// <param name="purpose">注册目的说明。Registration purpose.</param>
-    /// <returns>原物品原型，便于链式调用。The original item proto for chaining.</returns>
+    /// <summary>沿用现有编号在当前阶段注册物品。Registers an item with its existing ID in this phase.</summary>
     public ItemProto RegisterItem(ItemProto proto, string? purpose = null)
     {
-        if (proto == null)
-        {
-            throw new ArgumentNullException(nameof(proto));
-        }
-
         registryFacade.RegisterItem(proto, OwnerModGuid, Phase, purpose);
         return proto;
     }
 
-    /// <summary>
-    /// 在当前阶段注册一个带稳定身份的物品原型。
-    /// Registers an item proto with a stable identity in the current phase.
-    /// </summary>
-    /// <param name="proto">物品原型。Item proto.</param>
-    /// <param name="stableId">稳定 Proto 身份。Stable proto identity.</param>
-    /// <param name="purpose">注册目的说明。Registration purpose.</param>
-    /// <returns>原物品原型，便于链式调用。The original item proto for chaining.</returns>
-    public ItemProto RegisterItem(ItemProto proto, ProtoStableId stableId, string? purpose = null)
+    /// <summary>以本地稳定身份注册物品并立即分配编号。Registers an item with a local stable identity and assigns its ID immediately.</summary>
+    public ItemProto RegisterItem(ProtoStableId stableId, ItemProto proto, string? purpose = null)
     {
-        if (proto == null)
-        {
-            throw new ArgumentNullException(nameof(proto));
-        }
-
         registryFacade.RegisterItem(proto, OwnerModGuid, stableId, Phase, purpose);
         return proto;
     }
 
-    /// <summary>
-    /// 在当前阶段注册一个配方原型。
-    /// Registers a recipe proto in the current phase.
-    /// </summary>
-    /// <param name="proto">配方原型。Recipe proto.</param>
-    /// <param name="purpose">注册目的说明。Registration purpose.</param>
-    /// <returns>原配方原型，便于链式调用。The original recipe proto for chaining.</returns>
+    /// <summary>沿用现有编号在当前阶段注册配方。Registers a recipe with its existing ID in this phase.</summary>
     public RecipeProto RegisterRecipe(RecipeProto proto, string? purpose = null)
     {
-        if (proto == null)
-        {
-            throw new ArgumentNullException(nameof(proto));
-        }
-
         registryFacade.RegisterRecipe(proto, OwnerModGuid, Phase, purpose);
         return proto;
     }
 
-    /// <summary>
-    /// 在当前阶段注册一个带稳定身份的配方原型。
-    /// Registers a recipe proto with a stable identity in the current phase.
-    /// </summary>
-    /// <param name="proto">配方原型。Recipe proto.</param>
-    /// <param name="stableId">稳定 Proto 身份。Stable proto identity.</param>
-    /// <param name="purpose">注册目的说明。Registration purpose.</param>
-    /// <returns>原配方原型，便于链式调用。The original recipe proto for chaining.</returns>
-    public RecipeProto RegisterRecipe(RecipeProto proto, ProtoStableId stableId, string? purpose = null)
+    /// <summary>以本地稳定身份注册配方并立即分配编号。Registers a recipe with a local stable identity and assigns its ID immediately.</summary>
+    public RecipeProto RegisterRecipe(ProtoStableId stableId, RecipeProto proto, string? purpose = null)
     {
-        if (proto == null)
-        {
-            throw new ArgumentNullException(nameof(proto));
-        }
-
         registryFacade.RegisterRecipe(proto, OwnerModGuid, stableId, Phase, purpose);
         return proto;
     }
 
-    /// <summary>
-    /// 在当前阶段注册一个科技原型。
-    /// Registers a tech proto in the current phase.
-    /// </summary>
-    /// <param name="proto">科技原型。Tech proto.</param>
-    /// <param name="purpose">注册目的说明。Registration purpose.</param>
-    /// <returns>原科技原型，便于链式调用。The original tech proto for chaining.</returns>
+    /// <summary>沿用现有编号在当前阶段注册科技。Registers a tech with its existing ID in this phase.</summary>
     public TechProto RegisterTech(TechProto proto, string? purpose = null)
     {
-        if (proto == null)
-        {
-            throw new ArgumentNullException(nameof(proto));
-        }
-
         registryFacade.RegisterTech(proto, OwnerModGuid, Phase, purpose);
         return proto;
     }
 
-    /// <summary>
-    /// 在当前阶段注册一个带稳定身份的科技原型。
-    /// Registers a tech proto with a stable identity in the current phase.
-    /// </summary>
-    /// <param name="proto">科技原型。Tech proto.</param>
-    /// <param name="stableId">稳定 Proto 身份。Stable proto identity.</param>
-    /// <param name="purpose">注册目的说明。Registration purpose.</param>
-    /// <returns>原科技原型，便于链式调用。The original tech proto for chaining.</returns>
-    public TechProto RegisterTech(TechProto proto, ProtoStableId stableId, string? purpose = null)
+    /// <summary>以本地稳定身份注册科技并立即分配编号。Registers a tech with a local stable identity and assigns its ID immediately.</summary>
+    public TechProto RegisterTech(ProtoStableId stableId, TechProto proto, string? purpose = null)
     {
-        if (proto == null)
-        {
-            throw new ArgumentNullException(nameof(proto));
-        }
-
         registryFacade.RegisterTech(proto, OwnerModGuid, stableId, Phase, purpose);
         return proto;
     }
 
-    /// <summary>
-    /// 在当前阶段注册一个指引或教程原型。
-    /// Registers a guide or tutorial proto in the current phase.
-    /// </summary>
-    /// <param name="proto">教程原型。Tutorial proto.</param>
-    /// <param name="purpose">注册目的说明。Registration purpose.</param>
-    /// <returns>原教程原型，便于链式调用。The original tutorial proto for chaining.</returns>
-    public TutorialProto RegisterTutorial(TutorialProto proto, string? purpose = null)
+    /// <summary>创建物品，名称默认为稳定键。Creates an item named after its stable key.</summary>
+    public ItemProtoBuilder CreateItem(ProtoStableId stableId)
     {
-        if (proto == null)
-        {
-            throw new ArgumentNullException(nameof(proto));
-        }
-
-        registryFacade.RegisterTutorial(proto, OwnerModGuid, Phase, purpose);
-        return proto;
-    }
-
-    /// <summary>
-    /// 在当前阶段注册一个带稳定身份的指引或教程原型。
-    /// Registers a guide or tutorial proto with a stable identity in the current phase.
-    /// </summary>
-    /// <param name="proto">教程原型。Tutorial proto.</param>
-    /// <param name="stableId">稳定 Proto 身份。Stable proto identity.</param>
-    /// <param name="purpose">注册目的说明。Registration purpose.</param>
-    /// <returns>原教程原型，便于链式调用。The original tutorial proto for chaining.</returns>
-    public TutorialProto RegisterTutorial(TutorialProto proto, ProtoStableId stableId, string? purpose = null)
-    {
-        if (proto == null)
-        {
-            throw new ArgumentNullException(nameof(proto));
-        }
-
-        registryFacade.RegisterTutorial(proto, OwnerModGuid, stableId, Phase, purpose);
-        return proto;
-    }
-
-    /// <summary>
-    /// 创建并注册一个带默认安全字段和稳定字符串 ID 的物品原型，返回流式构建器。
-    /// Creates and registers an item proto with safe defaults and a stable string ID, returning a fluent builder.
-    /// </summary>
-    /// <param name="stableKey">模组内稳定字符串键。Stable string key inside this mod.</param>
-    /// <param name="nameKey">可选显示名本地化键；省略时默认使用 <paramref name="stableKey"/>。Optional display-name localization key; defaults to <paramref name="stableKey"/>.</param>
-    /// <param name="preferredId">可选优先整数 ID；0 表示自动安全分配。Optional preferred int ID; 0 allocates safely automatically.</param>
-    /// <returns>物品流式构建器。Fluent item proto builder.</returns>
-    public ItemProtoBuilder CreateItem(string stableKey, string? nameKey = null, int preferredId = 0)
-    {
-        var resolvedNameKey = string.IsNullOrWhiteSpace(nameKey) ? stableKey : nameKey!;
+        if (stableId == null) throw new ArgumentNullException(nameof(stableId));
         var item = new ItemProto
         {
-            Name = resolvedNameKey,
-            name = resolvedNameKey,
+            Name = stableId.Key,
+            name = stableId.Key,
             StackSize = 100,
             Type = EItemType.Material,
             DescFields = Array.Empty<int>(),
@@ -398,92 +287,43 @@ public sealed partial class ProtoPhaseContext
             IconPath = string.Empty,
             IconTag = string.Empty
         };
-        RegisterItem(item, ProtoStableId.Of(stableKey, preferredId));
-        return new ItemProtoBuilder(OwnerModGuid, stableKey, item);
+        RegisterItem(stableId, item);
+        return new ItemProtoBuilder(OwnerModGuid, stableId.Key, item);
     }
 
-    /// <summary>
-    /// 克隆一个已有物品原型并以稳定字符串 ID 注册，返回流式构建器。
-    /// Clones an existing item proto and registers it with a stable string ID, returning a fluent builder.
-    /// </summary>
-    /// <param name="stableKey">模组内稳定字符串键。Stable string key inside this mod.</param>
-    /// <param name="sourceItemId">来源物品 ID。Source item ID.</param>
-    /// <param name="nameKey">可选显示名本地化键；省略时保留源物品名称键。Optional display-name localization key; keeps source name when omitted.</param>
-    /// <param name="preferredId">可选优先整数 ID；0 表示自动安全分配。Optional preferred int ID; 0 allocates safely automatically.</param>
-    /// <returns>物品流式构建器。Fluent item proto builder.</returns>
-    public ItemProtoBuilder CloneItem(string stableKey, int sourceItemId, string? nameKey = null, int preferredId = 0)
-    {
-        var source = FindItem(sourceItemId)
-            ?? throw new InvalidOperationException($"Source item {sourceItemId} was not found when cloning '{stableKey}'.");
-        return CloneFrom(stableKey, source, nameKey, preferredId, null);
-    }
+    /// <summary>按编号克隆物品，默认沿用源名称。Clones an item by ID and keeps its name by default.</summary>
+    public ItemProtoBuilder CloneItem(ProtoStableId stableId, int sourceItemId) =>
+        CloneFrom(stableId, GetItem(sourceItemId) ?? throw new InvalidOperationException($"Unknown item {sourceItemId}."), null);
 
-    /// <summary>
-    /// 克隆一个已有建筑物品原型并自动分配独立模型索引克隆 ModelProto 与 PrefabDesc。
-    /// Clones an existing building item proto and automatically allocates a free model index to clone its ModelProto and PrefabDesc.
-    /// </summary>
-    /// <param name="stableKey">模组内稳定字符串键。Stable string key inside this mod.</param>
-    /// <param name="sourceItemId">来源建筑物品 ID。Source building item ID.</param>
-    /// <param name="nameKey">可选显示名本地化键；省略时保留源建筑名称键。Optional display-name localization key; keeps source name when omitted.</param>
-    /// <param name="preferredId">可选优先物品整数 ID。Optional preferred item int ID.</param>
-    /// <param name="modelIndex">可选目标模型索引；0 表示自动分配空闲模型索引。Optional target model index; 0 auto-allocates a free index.</param>
-    /// <returns>建筑流式构建器，可直接调用 ConfigureModel 和 ConfigurePrefab。Fluent building builder supporting ConfigureModel and ConfigurePrefab.</returns>
-    public ItemProtoBuilder CloneBuilding(
-        string stableKey,
-        int sourceItemId,
-        string? nameKey = null,
-        int preferredId = 0,
-        int modelIndex = 0)
-    {
-        var source = FindItem(sourceItemId)
-            ?? throw new InvalidOperationException($"Source building item {sourceItemId} was not found when cloning '{stableKey}'.");
-        return CloneFrom(stableKey, source, nameKey, preferredId, modelIndex);
-    }
+    /// <summary>克隆建筑及其模型，模型起始编号默认自动分配。Clones a building and its models with an automatically assigned starting index by default.</summary>
+    public ItemProtoBuilder CloneBuilding(ProtoStableId stableId, int sourceItemId, int modelIndex = 0) =>
+        CloneFrom(stableId, GetItem(sourceItemId) ?? throw new InvalidOperationException($"Unknown building {sourceItemId}."), modelIndex);
 
-    private ItemProtoBuilder CloneFrom(string stableKey, ItemProto source, string? nameKey, int preferredId, int? modelIndex)
+    private ItemProtoBuilder CloneFrom(ProtoStableId stableId, ItemProto source, int? modelIndex)
     {
+        if (stableId == null) throw new ArgumentNullException(nameof(stableId));
         var clone = ItemProtoBuilder.CloneItemFields(source);
-        if (!string.IsNullOrWhiteSpace(nameKey))
-        {
-            clone.Name = nameKey!;
-            clone.name = nameKey!;
-        }
-
         clone.ID = 0;
-        var models = modelIndex.HasValue ? CloneModels(source, stableKey, modelIndex.Value) : Array.Empty<ModelProto>();
+        var models = modelIndex.HasValue ? CloneModels(source, stableId.Key, modelIndex.Value) : Array.Empty<ModelProto>();
         if (models.Length != 0)
         {
             clone.ModelIndex = models[0].ID;
             clone.ModelCount = models.Length;
         }
-        RegisterItem(clone, ProtoStableId.Of(stableKey, preferredId));
-        return new ItemProtoBuilder(OwnerModGuid, stableKey, clone, models);
+        RegisterItem(stableId, clone);
+        return new ItemProtoBuilder(OwnerModGuid, stableId.Key, clone, models);
     }
 
-    /// <summary>
-    /// 创建并注册一个带稳定字符串 ID 的配方原型，返回流式构建器。
-    /// Creates and registers a recipe proto with a stable string ID, returning a fluent builder.
-    /// </summary>
-    /// <param name="stableKey">模组内稳定字符串键。Stable string key inside this mod.</param>
-    /// <param name="type">配方类型。Recipe type.</param>
-    /// <param name="timeSpend">制作耗时（帧，60 帧 = 1 秒）。Craft time in ticks (60 ticks = 1s).</param>
-    /// <param name="nameKey">可选显示名本地化键；省略时默认使用 <paramref name="stableKey"/>。Optional display-name localization key; defaults to <paramref name="stableKey"/>.</param>
-    /// <param name="preferredId">可选优先整数 ID。Optional preferred int ID.</param>
-    /// <returns>配方流式构建器。Fluent recipe proto builder.</returns>
-    public RecipeProtoBuilder CreateRecipe(
-        string stableKey,
-        ERecipeType type = ERecipeType.Assemble,
-        int timeSpend = 60,
-        string? nameKey = null,
-        int preferredId = 0)
+    /// <summary>创建默认耗时 60 帧的配方。Creates a recipe with a default duration of 60 ticks.</summary>
+    public RecipeProtoBuilder CreateRecipe(ProtoStableId stableId, ERecipeType type = ERecipeType.Assemble)
     {
-        var resolvedNameKey = string.IsNullOrWhiteSpace(nameKey) ? stableKey : nameKey!;
+        if (stableId == null) throw new ArgumentNullException(nameof(stableId));
         var recipe = new RecipeProto
         {
-            Name = resolvedNameKey,
-            name = resolvedNameKey,
+            Name = stableId.Key,
+            name = stableId.Key,
             Type = type,
-            TimeSpend = Math.Max(1, timeSpend),
+            TimeSpend = 60,
             Explicit = true,
             Items = Array.Empty<int>(),
             ItemCounts = Array.Empty<int>(),
@@ -493,33 +333,21 @@ public sealed partial class ProtoPhaseContext
             IconPath = string.Empty,
             IconTag = string.Empty
         };
-        RegisterRecipe(recipe, ProtoStableId.Of(stableKey, preferredId));
-        return new RecipeProtoBuilder(OwnerModGuid, stableKey, recipe);
+        RegisterRecipe(stableId, recipe);
+        return new RecipeProtoBuilder(OwnerModGuid, stableId.Key, recipe);
     }
 
-    /// <summary>
-    /// 创建并注册一个带稳定字符串 ID 的科技原型，返回流式构建器。
-    /// Creates and registers a tech proto with a stable string ID, returning a fluent builder.
-    /// </summary>
-    /// <param name="stableKey">模组内稳定字符串键。Stable string key inside this mod.</param>
-    /// <param name="nameKey">可选显示名本地化键；省略时默认使用 <paramref name="stableKey"/>。Optional display-name localization key; defaults to <paramref name="stableKey"/>.</param>
-    /// <param name="hashNeeded">研发所需哈希值。Hash needed to research.</param>
-    /// <param name="preferredId">优先编号达到 2000 时默认进入升级页，自动编号默认进入科技页。Preferred IDs of 2000 or higher default to upgrades. Automatic IDs default to technology.</param>
-    /// <returns>科技流式构建器。Fluent tech proto builder.</returns>
-    public TechProtoBuilder CreateTech(
-        string stableKey,
-        string? nameKey = null,
-        long hashNeeded = 3600,
-        int preferredId = 0)
+    /// <summary>创建默认需要 3600 哈希的科技，优先编号从 2000 起默认放入升级页。Creates a 3600-hash technology, defaulting to the upgrade page for preferred IDs of 2000 or higher.</summary>
+    public TechProtoBuilder CreateTech(ProtoStableId stableId)
     {
-        var resolvedNameKey = string.IsNullOrWhiteSpace(nameKey) ? stableKey : nameKey!;
+        if (stableId == null) throw new ArgumentNullException(nameof(stableId));
         var tech = new TechProto
         {
-            Name = resolvedNameKey,
-            name = resolvedNameKey,
+            Name = stableId.Key,
+            name = stableId.Key,
             Published = true,
             IsLabTech = true,
-            HashNeeded = Math.Max(1L, hashNeeded),
+            HashNeeded = 3600,
             Desc = string.Empty,
             Conclusion = string.Empty,
             IconPath = string.Empty,
@@ -537,8 +365,8 @@ public sealed partial class ProtoPhaseContext
             PropertyItemCounts = Array.Empty<int>(),
             PreItem = Array.Empty<int>()
         };
-        RegisterTech(tech, ProtoStableId.Of(stableKey, preferredId));
-        tech.SetPage(TechPageRuntime.DefaultPage(preferredId));
-        return new TechProtoBuilder(OwnerModGuid, stableKey, tech);
+        RegisterTech(stableId, tech);
+        tech.SetPage(TechPageRuntime.DefaultPage(stableId.PreferredId));
+        return new TechProtoBuilder(OwnerModGuid, stableId.Key, tech);
     }
 }

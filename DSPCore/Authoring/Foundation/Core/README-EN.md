@@ -1,8 +1,18 @@
 # Core
 
+
+Choose one binding per plugin. For a custom asset directory or startup policies, replace the simple call with this one. DSPCore validates the configuration before registering the plugin.
+
+```csharp
+var mod = DspCore.Bind(this, ModKind.Standard, b => b
+    .Assets("assets")
+    .Exclusive(ExclusiveDomain.TechTreeOverhaul)
+    .BlockCompetitiveUpload());
+```
+
 ## Bind once in `Awake`
 
-Call `var mod = DspCore.Bind(this, ModKind.Standard);` in `Awake`. Total conversions select `ModKind.VanillaOverhaul`, which is exclusive. Pass additional domains with `exclusiveDomains: new[] { ExclusiveDomains.GalaxyGeneration }` in the same call. The plugin supplies its GUID, configuration and assembly. Pass the returned `ModContext` to your modules and call `mod.AddTab(...)`, `mod.Data(...)` or `mod.SetVeinColor(...)`.
+Call `var mod = DspCore.Bind(this, ModKind.Standard);` in `Awake`. Total conversions select `ModKind.VanillaOverhaul`, which is exclusive. Pass additional domains with `b => b.Exclusive(ExclusiveDomain.GalaxyGeneration)` in the same call. The plugin supplies its GUID, configuration and assembly. Pass the returned `ModContext` to your modules and call `mod.RegisterTab(...)`, `mod.Data(...)` or `mod.SetVeinColor(...)`.
 
 Older callers must supply the kind and recompile. Plugins directly depending on or referencing DSPCore must bind. Missing bindings, conflicting kinds or assemblies for the same GUID, and unresolved exclusive conflicts block game entry. See [conflict governance](../Diagnostics/README-EN.md#conflict-governance).
 
@@ -15,16 +25,16 @@ var machines = mod.RegisterModule(
     id: "machines",
     displayNameKey: "example.module.machines",
     initialize: InitializeMachines,
-    priority: 100);
+    configure: b => b.Priority(100));
 
 mod.RegisterModule(
     id: "compat.target-plugin",
     displayNameKey: "example.module.compat",
     initialize: InitializeCompatibility,
-    dependencies: new[] { machines });
+    configure: b => b.After(machines));
 ```
 
-`mod.RegisterModule` takes a local ID and returns its full ID. Pass the returned ID as a dependency or use another mod’s full module ID. `Modules.TryGet(id, out var module)` looks up a declaration. `Modules.GetAll()` returns a sorted snapshot that includes built-in modules. A null initialization callback registers metadata only.
+`mod.RegisterModule` takes a local ID and returns its full ID. Pass the returned ID as a dependency or use another mod’s full module ID. `Modules.TryGet(id, out var module)` looks up a declaration. `Modules.GetAll()` returns a sorted snapshot that includes built-in modules. Omitting the initialization callback registers metadata only.
 
 Batch initialization runs registered dependencies first. Among ready modules, smaller `priority` values run earlier (default `0`), then IDs break ties in ordinal order. Null, blank and self dependencies are ignored. A cycle emits `core.module.cycle` and cycle members fall back to priority and ID order. Other modules still wait for their dependencies.
 
@@ -33,22 +43,13 @@ After startup, registration initializes the module immediately unless a dependen
 ## Conditional patches
 
 ```csharp
-mod.Patch(
-    id: "example.core-patch",
-    apply: ApplyCorePatch,
-    description: "Apply example runtime patch.",
-    isEnabled: IsFeatureEnabled,
-    getDisabledReason: () => "example feature is disabled");
-
-mod.PatchForPlugin(
-    id: "example.target-plugin-integration",
-    requiredPluginGuid: "com.example.target-plugin",
-    apply: ApplyTargetPluginIntegration,
-    description: "Enable integration when the target plugin is loaded.",
-    minimumPluginVersion: "1.2.0");
+mod.Patch("core", ApplyCorePatch);
+mod.Patch("integration", ApplyTargetPluginIntegration, p => p
+    .RequirePlugin("com.example.target-plugin", "1.2.0")
+    .When(IsFeatureEnabled, GetDisabledReason));
 ```
 
-`mod.Patch(...)` is the normal author entry. `mod.PatchForPlugin(...)` is for integration patches that depend on another plugin. DSPCore applies registered declarations after `DSPCorePlugin.Awake()` assembles built-in runtime patches. If another mod registers a patch after DSPCore has started, DSPCore immediately tries to apply it with the existing Harmony instance. Patch identity combines the declaring mod GUID and the patch ID, so different mods can use the same ID without suppressing each other. If the target plugin is missing, the version is too old, `isEnabled` returns false, or `isEnabled` / `getDisabledReason` throws (reported to Errors), DSPCore logs the reason and skips `apply` without reserving the patch identity, so a later registration with the same ID can retry. For the same mod and ID, a patch that has applied or whose `apply` callback failed will not run again, avoiding duplicate patches and repeated side effects.
+`mod.Patch(...)` is the normal author entry. `p.RequirePlugin(...)` is for integration patches that depend on another plugin. DSPCore applies registered declarations after `DSPCorePlugin.Awake()` assembles built-in runtime patches. If another mod registers a patch after DSPCore has started, DSPCore immediately tries to apply it with the existing Harmony instance. Patch identity combines the declaring mod GUID and the patch ID, so different mods can use the same ID without suppressing each other. If the target plugin is missing, the version is too old, `When` returns false, or `When` / `disabledReason` throws (reported to Errors), DSPCore logs the reason and skips `apply` without reserving the patch identity, so a later registration with the same ID can retry. For the same mod and ID, a patch that has applied or whose `apply` callback failed will not run again, avoiding duplicate patches and repeated side effects.
 
 Use `Patches.GetAll()` to inspect declarations. The apply callback installs the actual patch using your mod’s runtime code.
 

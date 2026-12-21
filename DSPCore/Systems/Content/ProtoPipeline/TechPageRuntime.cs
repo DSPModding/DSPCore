@@ -8,7 +8,7 @@ internal static class TechPageRuntime
     private static readonly Dictionary<TechProto, TechPage> Pages = new();
     private static readonly Dictionary<TechProto, Func<GameHistoryData, bool>> Predicates = new();
     private static readonly Dictionary<TechProto, Func<GameHistoryData, bool>> PrerequisiteOverrides = new();
-    private static readonly Dictionary<TechProto, List<Action<UITechNode>>> NodeRefreshByTech = new();
+    private static readonly Dictionary<TechProto, Subscriptions<Action<UITechNode>>> NodeRefreshByTech = new();
     private static readonly Subscriptions<Action<UITechNode>> GlobalNodeRefresh = new();
     internal static readonly Func<GameHistoryData, bool> NoRequirement = _ => true;
     private static readonly Subscriptions<Action<UITechNode, TechNodeUpdate>> Updates = new();
@@ -19,7 +19,7 @@ internal static class TechPageRuntime
     private static Action? installNodeRefresh;
 
     // Capture one immutable array per dispatch. Each handle identifies one registration, even for duplicate delegates.
-    private sealed class Subscriptions<T> where T : Delegate
+    private sealed class Subscriptions<T>(Action<Subscriptions<T>>? onEmpty = null) where T : Delegate
     {
         internal volatile Entry[] Snapshot = Array.Empty<Entry>();
 
@@ -35,6 +35,8 @@ internal static class TechPageRuntime
             }
             return entry;
         }
+
+        private void NotifyEmpty() => onEmpty?.Invoke(this);
 
         internal void Clear() => Snapshot = Array.Empty<Entry>();
 
@@ -53,6 +55,7 @@ internal static class TechPageRuntime
                     Array.Copy(current, next, index);
                     Array.Copy(current, index + 1, next, index, next.Length - index);
                     owner.Snapshot = next;
+                    if (next.Length == 0) owner.NotifyEmpty();
                 }
             }
         }
@@ -187,16 +190,20 @@ internal static class TechPageRuntime
         else install();
     }
 
-    internal static void RegisterNodeRefresh(TechProto tech, Action<UITechNode> callback)
+    internal static IDisposable RegisterNodeRefresh(TechProto tech, Action<UITechNode> callback)
     {
         installNodeRefresh?.Invoke();
         installNodeRefresh = null;
         if (!NodeRefreshByTech.TryGetValue(tech, out var list))
         {
-            list = new List<Action<UITechNode>>();
+            list = new Subscriptions<Action<UITechNode>>(empty =>
+            {
+                if (NodeRefreshByTech.TryGetValue(tech, out var current) && ReferenceEquals(current, empty))
+                    NodeRefreshByTech.Remove(tech);
+            });
             NodeRefreshByTech[tech] = list;
         }
-        list.Add(callback);
+        return list.Add(callback);
     }
 
     internal static IDisposable RegisterGlobalNodeRefresh(Action<UITechNode> callback)
@@ -245,9 +252,9 @@ internal static class TechPageRuntime
         var global = GlobalNodeRefresh.Snapshot;
         if (tech != null && NodeRefreshByTech.TryGetValue(tech, out var list))
         {
-            for (int i = 0, count = list.Count; i < count; i++)
+            foreach (var entry in list.Snapshot)
             {
-                try { list[i](node); }
+                try { entry.Callback(node); }
                 catch (Exception ex) { DspCore.Errors.ReportException("DSPCore.TechPageRuntime", ex, new ErrorDiagnosticContext(ProtoId: tech.ID)); }
             }
         }

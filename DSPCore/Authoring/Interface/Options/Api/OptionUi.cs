@@ -25,10 +25,11 @@ public sealed record OptionChoice(string Value, string? DisplayName = null)
 /// 描述配置入口在原版设置窗口 DSPCore 分页中的展示元数据。
 /// Describes presentation metadata for option entries on the DSPCore page inside the vanilla option window.
 /// </summary>
-/// <param name="PageId">可选设置页面 ID。Optional settings page id.</param>
 /// <param name="DisplayName">可选显示名称。Optional display name.</param>
-public sealed record OptionUi(string? PageId = null, string? DisplayName = null)
+public sealed record OptionUi(string? DisplayName = null)
 {
+    internal string? PageId { get; init; }
+
     /// <summary>
     /// 空展示元数据。
     /// Empty presentation metadata.

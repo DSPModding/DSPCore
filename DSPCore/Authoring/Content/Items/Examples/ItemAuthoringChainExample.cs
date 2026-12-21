@@ -6,8 +6,8 @@ namespace ExampleMod;
 // This file is a documentation example and is excluded from DSPCore compilation.
 //
 // 用途：
-// - 已经拿到 ItemProto 时，用对象扩展方法完成 GridIndex、图标绑定，再用 mod 注册。
-// - BuildBar 仍是独立能力，使用 mod.AddToBuildBar(...)。
+// - 已经拿到 ItemProto 时，用对象扩展方法完成 GridIndex、图标绑定，再在对应阶段注册。
+// - BuildBar 仍是独立能力，使用 mod.RegisterBuildBarItem(...)。
 //
 // Usage:
 // - Prepare the ItemProto fields before calling this chain.
@@ -21,8 +21,8 @@ public static class ItemAuthoringChainExample
         itemProto
             .SetGridIndex(tab, row: 1, index: 5)
             .BindIcon(pack, "example-machine", "example-machine.png");
-        mod.RegisterItem(itemProto, purpose: "Declare example machine");
+        mod.Data(data => data.RegisterItem("machine", itemProto));
 
-        mod.AddToBuildBar(3, itemProto);
+        mod.RegisterBuildBarItem(3, itemProto);
     }
 }

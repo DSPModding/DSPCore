@@ -80,7 +80,7 @@ public sealed class OptionEntry<T>
     /// 当配置值在游戏内设置页应用、重置、导入或代码修改后触发。
     /// Raised when the option value changes via the in-game settings page, reset, import, or code.
     /// </summary>
-    public event Action<T>? Changed;
+    internal event Action<T>? Changed;
 
     /// <summary>
     /// 流式设置显示名称或本地化键；为空时两个设置界面回退到配置键。
@@ -186,19 +186,9 @@ public sealed class OptionEntry<T>
     /// 显式将该配置项加入游戏原版设置窗口的「模组设置」分页中显示。
     /// Explicitly opts this option into the vanilla option window's Mod Settings tab.
     /// </summary>
-    /// <param name="displayName">可选显示名称或本地化键。Optional display name or localization key.</param>
-    /// <param name="order">可选同页排序值。Optional sort order within the page.</param>
-    /// <param name="canReset">是否显示重置按钮。Whether to show a reset button.</param>
-    /// <returns>当前配置句柄，便于链式调用。The same option handle for fluent chaining.</returns>
-    public OptionEntry<T> ShowInSettings(string? displayName = null, int? order = null, bool? canReset = null)
+    public OptionEntry<T> ShowInSettings()
     {
-        return UpdateMetadata(existing => existing with
-        {
-            ShowInSettings = true,
-            DisplayName = displayName ?? existing.DisplayName,
-            Order = order ?? existing.Order,
-            CanReset = canReset ?? existing.CanReset
-        });
+        return UpdateMetadata(existing => existing with { ShowInSettings = true });
     }
 
     /// <summary>
@@ -211,21 +201,34 @@ public sealed class OptionEntry<T>
         return UpdateMetadata(existing => existing with { ShowInSettings = false });
     }
 
-    /// <summary>
-    /// 订阅该配置句柄的值变更回调，并返回当前句柄以便链式调用。
-    /// Subscribes a value-change callback on this option handle and returns the same handle for fluent chaining.
-    /// </summary>
-    /// <param name="handler">值变更回调。Value-change callback.</param>
-    /// <returns>当前配置句柄，便于链式调用。The same option handle for fluent chaining.</returns>
-    public OptionEntry<T> OnChanged(Action<T> handler)
+    /// <summary>订阅值变更，释放返回的句柄只移除本次订阅。Subscribes to value changes until the returned handle is disposed.</summary>
+    public IDisposable OnChanged(Action<T> handler)
     {
-        if (handler == null)
+        if (handler == null) throw new ArgumentNullException(nameof(handler));
+        return new Subscription(this, handler);
+    }
+
+    private sealed class Subscription : IDisposable
+    {
+        private OptionEntry<T>? entry;
+        private Action<T>? callback;
+
+        internal Subscription(OptionEntry<T> entry, Action<T> callback)
         {
-            throw new ArgumentNullException(nameof(handler));
+            this.entry = entry;
+            this.callback = callback;
+            entry.Changed += Invoke;
         }
 
-        Changed += handler;
-        return this;
+        private void Invoke(T value) => callback?.Invoke(value);
+
+        public void Dispose()
+        {
+            if (entry == null) return;
+            entry.Changed -= Invoke;
+            entry = null;
+            callback = null;
+        }
     }
 
     /// <summary>

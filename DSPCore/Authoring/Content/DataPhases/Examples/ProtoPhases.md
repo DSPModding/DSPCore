@@ -12,9 +12,9 @@
 
 - `mod`：首次绑定返回的 `ModContext`，阶段回调和声明沿用其归属。
 - `configure`：阶段回调，DSPCore 在对应阶段执行并传入 `ProtoPhaseContext`。
-- `priority`：同一阶段内的执行顺序，数值越小越早；相同 priority 保持注册顺序。
+- `options.Priority`：同一阶段内的执行顺序，数值越小越早；相同 priority 保持注册顺序。
 - `ProtoPhaseContext`：当前阶段上下文，提供 `RegisterItem`、`RegisterRecipe`、`RegisterTech` 和 `RegisterTutorial`；类型化注册会返回原 proto，便于链式继续配置。
-- `purpose`：阶段回调或 Proto 注册目的说明。
+- `options.Purpose` 和 `purpose` 分别说明回调或原型的登记用途。
 
 ## 运行时前提
 

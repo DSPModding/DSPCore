@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection.Emit;
@@ -15,11 +16,14 @@ internal static partial class Program
         var second = DspCore.Bind("other", ModKind.Standard);
         int installs = 0, total = 0;
         ContentPresentationRuntime.OnFirstRegistration(() => installs++);
-        True(owner.OnTechUnlockEffect(771, (_, value, level) => total += (int)value * level), "register effect");
-        False(second.OnTechUnlockEffect(771, (_, _, _) => total = -1), "another owner cannot replace effect");
+        True(owner.RegisterTechUnlockEffect(771, (_, value, level) => total += (int)value * level), "register effect");
+        False(second.RegisterTechUnlockEffect(771, (_, _, _) => total = -1), "another owner cannot replace effect");
         ContentPresentationRuntime.ApplyUnlockEffect(new GameHistoryData(), 771, 2, 3);
         Equal(6, total, "effect applied");
-        owner.SetTechUnlockEffectText(771, (_, value) => $"Slots +{value}");
+        True(owner.RegisterTechUnlockEffect(771, text: (_, value) => $"Slots +{value}"), "same owner adds panel text");
+        False(second.RegisterTechUnlockEffect(771, text: (_, _) => "wrong"), "another owner cannot replace panel text");
+        ContentPresentationRuntime.ApplyUnlockEffect(new GameHistoryData(), 771, 2, 1);
+        Equal(8, total, "adding text preserves the effect callback");
         int[] gifts = [1101], quantities = [2];
         var reward = new TechProto();
         True(ReferenceEquals(reward, reward.GrantItems(gifts, quantities)), "grant returns the same tech");
@@ -32,7 +36,7 @@ internal static partial class Program
         Equal("original\r\nSlots +2", ContentPresentationRuntime.AppendUnlockEffectText(tech, "original"), "preserve vanilla text");
         var item = new ItemProto { ID = 42, DescFields = [1, 80] };
         new ItemProtoBuilder(owner.Guid, "item", item).PropertyDisplay(80, () => "Capacity", () => "20");
-        False(second.SetPropertyDisplay(42, 80, () => "Wrong", null), "another owner cannot replace property");
+        False(second.SetPropertyDisplay(42, 80, name: () => "Wrong"), "another owner cannot replace property");
         Equal("Capacity", ContentPresentationRuntime.ResolveItemPropertyName(item, 1, ""), "custom label");
         Equal("20", ContentPresentationRuntime.ResolveItemPropertyValue(item, 1, ""), "custom value");
         Equal("old", ContentPresentationRuntime.ResolveItemPropertyValue(item, 0, "old"), "vanilla field");
@@ -53,20 +57,21 @@ internal static partial class Program
         LDB.techs.dataArray = [vanilla, legacy, moved];
         var directory = Directory.CreateDirectory(Path.Combine(BepInEx.Paths.ConfigPath, "DSPCore"));
         File.WriteAllText(Path.Combine(directory.FullName, "StableProtoIds.tsv"), "Tech\tmod\tpreferred\t1500\n");
-        var data = new ProtoPhaseContext("mod", CoreDataPhase.Data, DspCore.ProtoRegistration);
+        var mod = DspCore.Bind("mod", ModKind.Standard);
+        var data = mod.GetData();
         var dynamicTech = data.CreateTech("dynamic");
         var next = data.CreateTech("tech-1951").PreTech("tech-1952").Matrix(6001, 10);
         var prior = data.CreateTech("tech-1952");
-        var preferred = data.CreateTech("preferred", preferredId: 3401);
-        var occupied = data.CreateTech("occupied", preferredId: 1999);
-        var upgrade = data.CreateTech("upgrade", preferredId: 1002).AsUpgrade();
-        var explicitTech = data.CreateTech("high", preferredId: 3100).Page(TechPage.Upgrade).AsTechnology();
+        var preferred = data.CreateTech(new ProtoStableId("preferred", 3401));
+        var occupied = data.CreateTech(new ProtoStableId("occupied", 1999));
+        var upgrade = data.CreateTech(new ProtoStableId("upgrade", 1002)).Page(TechPage.Upgrade);
+        var explicitTech = data.CreateTech(new ProtoStableId("high", 3100)).Page(TechPage.Upgrade).Page(TechPage.Technology);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
         ProtoRegistrationRuntime.RebuildDerivedCaches();
         True(dynamicTech.Id is >= 9000 and < 12000 && occupied.Id >= 9000, "automatic tech range");
         Equal(1500, preferred.Id, "persisted ID wins over preference");
-        var updates = new ProtoPhaseContext("mod", CoreDataPhase.DataUpdates, DspCore.ProtoRegistration);
-        True(updates.TryResolveTechId("tech-1952", out int resolved), "layout reference resolves after Data");
+        var updates = mod.GetData(CoreDataPhase.DataUpdates);
+        True(updates.TryGetTechId("tech-1952", out int resolved), "layout reference resolves after Data");
         Equal(prior.Id, resolved, "edited prerequisite uses assigned ID");
         Equal(prior.Id, next.Proto.PreTechs.Single(), "new prerequisite uses assigned ID");
         Equal(10, next.Proto.ItemPoints.Single(), "matrix points retained");
@@ -97,7 +102,9 @@ internal static partial class Program
     {
         int installed = 0;
         TechPageRuntime.OnFirstPredicate(() => installed++);
-        var data = new ProtoPhaseContext("mod", CoreDataPhase.Data, DspCore.ProtoRegistration);
+        var mod = DspCore.Bind("mod", ModKind.Standard);
+        var other = DspCore.Bind("other", ModKind.Standard);
+        var data = mod.GetData();
         var builder = data.CreateTech("visible").Hidden();
         var node = new UITechNode { techProto = builder.Proto };
         LDB.techs.dataArray = [node.techProto];
@@ -146,26 +153,41 @@ internal static partial class Program
         var untouched = new UITechNode { techProto = new TechProto { ID = 2706 } };
         True(TechPrerequisitePatch.FilterMetadataPanel(true, untouched), "vanilla sibling retains metadata");
         int updates = 0, unlocks = 0;
-        Techs.OnNodeUpdate((_, _) => throw new InvalidOperationException());
-        Techs.OnNodeUpdate((n, step) => { if (n == vanilla && step == TechNodeUpdate.Layout) updates++; });
-        Techs.OnUnlocked((_, _, _) => Techs.OnUnlocked((_, _, _) => unlocks += 100));
-        Techs.OnUnlocked((id, level, direct) => { if (id == 2701 && level == 1 && direct) unlocks++; });
+        using var throwing = mod.OnTechNodeUpdate((_, _) => throw new InvalidOperationException());
+        using var layout = other.OnTechNodeUpdate((n, step) => { if (n == vanilla && step == TechNodeUpdate.Layout) updates++; });
+        IDisposable? lateUnlock = null;
+        using var registerUnlock = mod.OnTechUnlocked((_, _, _) => lateUnlock = mod.OnTechUnlocked((_, _, _) => unlocks += 100));
+        using var directUnlock = other.OnTechUnlocked((id, level, direct) => { if (id == 2701 && level == 1 && direct) unlocks++; });
         TechPageRuntime.NotifyUpdate(vanilla, TechNodeUpdate.Layout);
         TechPageRuntime.NotifyUnlock(2701, 1, true);
         Equal(1, updates, "throwing decorator does not block next mod");
         Equal(1, unlocks, "reentrant registration waits for next unlock");
-        int hits = 0;
-        builder.OnNodeRefresh(_ => Techs.OnNodeRefresh(_ => hits++));
+        lateUnlock?.Dispose();
+        int hits = 0, localHits = 0, observedLocalHits = 0;
+        var lateRefresh = new List<IDisposable>();
+        using var local = builder.Proto.OnNodeRefresh(_ =>
+        {
+            localHits++;
+            lateRefresh.Add(other.OnTechNodeRefresh(_ => { hits++; observedLocalHits = localHits; }));
+        });
         TechPageRuntime.NotifyNodeRefresh(node);
         Equal(0, hits, "new callbacks start next refresh");
         TechPageRuntime.NotifyNodeRefresh(node);
         Equal(1, hits, "previous registration runs once");
+        Equal(2, localHits, "the node callback runs on each refresh");
+        Equal(2, observedLocalHits, "the node callback precedes the global callback");
+        local.Dispose();
+        local.Dispose();
+        TechPageRuntime.NotifyNodeRefresh(node);
+        Equal(2, localHits, "disposed node callback stays detached");
+        Equal(3, hits, "disposing the node callback preserves both global registrations");
+        foreach (var subscription in lateRefresh) subscription.Dispose();
 
         TechPageRuntime.ResetForTests();
         int duplicateHits = 0;
         Action<UITechNode> callback = _ => duplicateHits++;
-        var first = Techs.OnNodeRefresh(callback);
-        using var duplicate = Techs.OnNodeRefresh(callback);
+        var first = mod.OnTechNodeRefresh(callback);
+        using var duplicate = other.OnTechNodeRefresh(callback);
         first.Dispose();
         first.Dispose();
         TechPageRuntime.NotifyNodeRefresh(node);
@@ -175,12 +197,12 @@ internal static partial class Program
         Equal(1, duplicateHits, "no refresh after disposal");
 
         IDisposable? self = null;
-        self = Techs.OnNodeUpdate((_, _) => { updates++; self!.Dispose(); });
-        using var following = Techs.OnNodeUpdate((_, _) => updates += 10);
+        self = mod.OnTechNodeUpdate((_, _) => { updates++; self!.Dispose(); });
+        using var following = other.OnTechNodeUpdate((_, _) => updates += 10);
         TechPageRuntime.NotifyUpdate(node, TechNodeUpdate.Layout);
         TechPageRuntime.NotifyUpdate(node, TechNodeUpdate.Layout);
         Equal(22, updates, "self-disposal preserves the next listener and affects the next notification");
-        var unlock = Techs.OnUnlocked((_, _, _) => unlocks++);
+        var unlock = mod.OnTechUnlocked((_, _, _) => unlocks++);
         unlock.Dispose();
         TechPageRuntime.NotifyUnlock(2701, 1, true);
         Equal(1, unlocks, "no unlock notification after disposal");
@@ -188,18 +210,19 @@ internal static partial class Program
 
     private static void TechRequirements()
     {
-        var data = new ProtoPhaseContext("mod", CoreDataPhase.Data, DspCore.ProtoRegistration);
-        var other = new ProtoPhaseContext("other", CoreDataPhase.DataUpdates, DspCore.ProtoRegistration);
-        var builder = data.CreateTech("target", hashNeeded: 7200);
+        var data = DspCore.Bind("mod", ModKind.Standard).GetData();
+        var other = DspCore.Bind("other", ModKind.Standard).GetData(CoreDataPhase.DataUpdates);
+        var builder = data.CreateTech("target").HashNeeded(7200);
         True(builder.Proto.Published && builder.Proto.IsLabTech, "builder defaults");
-        builder.ItemUnlock().Published(false).RequirePreTechsMax()
+        Equal(7200L, builder.Proto.HashNeeded, "explicit research cost");
+        builder.LabTech(false).Published(false).RequirePreTechsMax()
             .PreTech("base").PreTech(1303).PreTechImplicit(1001).PreTechImplicit("other:parent")
             .PreItem("ore").PreItem(1002).Matrix("other:plate", 5).Matrix("missing", 90)
             .Matrix(1001, 3).Matrix("ore", 2);
         var tech = builder.Proto;
         False(tech.IsLabTech || tech.Published, "item unlock and unpublished");
         True(tech.PreTechsMax, "max-level prerequisite");
-        var edited = data.CreateTech("edited").PreTech(1303).Matrix("ore", 1).Build();
+        var edited = data.CreateTech("edited").PreTech(1303).Matrix("ore", 1).Proto;
         edited.PreTechs = [1001];
         tech.ItemPoints[0] = 7;
         var parent = other.CreateTech("parent");
@@ -232,8 +255,9 @@ internal static partial class Program
         LDB.techs.dataArray = [parent, other, child, descendant];
         var icon = UnityEngine.Sprite.Create(new(1, 1, UnityEngine.TextureFormat.ARGB32, true), default, default, 100);
         AccessTools.Field(typeof(TechProto), "_iconSprite")!.SetValue(parent, icon);
-        DspCore.ProtoRegistration.DataUpdates("mod", d => d.FindTech(2501)!.PreTechs = [2500, 11000]);
-        DspCore.ProtoRegistration.DataFinalFixes("mod", d => d.FindTech(2501)!.SetPreTechsImplicit(1303));
+        var mod = DspCore.Bind("mod", ModKind.Standard);
+        mod.DataUpdates(d => d.GetTech(2501)!.PreTechs = [2500, 11000]);
+        mod.DataFinalFixes(d => d.GetTech(2501)!.SetPreTechsImplicit(1303));
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataFinalFixes);
         ProtoRegistrationRuntime.RebuildDerivedCaches();
@@ -242,8 +266,8 @@ internal static partial class Program
         SequenceEqual(new[] { child }, other.postTechArray, "other mod parent refreshed");
         SequenceEqual(new[] { 1 }, descendant.unlockNeedItemArray, "implicit costs reach descendants");
         var unchanged = other.postTechArray;
-        var data = new ProtoPhaseContext("mod", CoreDataPhase.Data, DspCore.ProtoRegistration);
-        var added = data.CreateTech("new").PreTech(1303).Build();
+        var data = mod.GetData();
+        var added = data.CreateTech("new").PreTech(1303).Proto;
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
         ProtoRegistrationRuntime.RebuildDerivedCaches();
         SequenceEqual(new[] { added }, parent.postTechArray, "vanilla parent gains registered child");

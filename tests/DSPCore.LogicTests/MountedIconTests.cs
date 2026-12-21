@@ -75,8 +75,11 @@ internal static class MountedIconTests
             Equal(virtualPath, itemBuilder.Proto.IconPath);
             var recipe = new RecipeProtoBuilder(owner, "bundle", new RecipeProto { ID = 3002 })
                 .IconFromAssetBundle(Path.Combine(root, "sample.bundle"), "assets/icons/sprite.png");
+            DspCore.Bind(owner, ModKind.Standard, assembly: assembly);
             var tech = new TechProtoBuilder(owner, "embedded", new TechProto { ID = 3003 })
-                .IconFromEmbedded(assembly, resourcePrefix + "sample.png");
+                .IconFromEmbedded(resourcePrefix + "sample.png");
+            Equal(true, Icons.TryGet(owner + ".icon.tech.embedded", out var embedded) &&
+                embedded.AssetPath == IconAssetPaths.Embedded(assembly, resourcePrefix + "sample.png"));
             LDB.items.dataArray = new[] { item, new ItemProto { ID = 3004 } };
             LDB.recipes.dataArray = new[] { recipe.Proto };
             LDB.techs.dataArray = new[] { tech.Proto };
@@ -85,7 +88,7 @@ internal static class MountedIconTests
             Equal(true, ReferenceEquals(sprite, item.IconSprite));
             Equal(true, recipe.Proto.IconSprite != null && tech.Proto.IconSprite != null && LDB.items.dataArray[1].IconSprite != null);
 
-            pack.IconFromFile("mounted", virtualPath);
+            pack.Icon("mounted", virtualPath);
             Equal(true, Icons.TryGet("mounted", out var descriptor));
             Equal(true, ReferenceEquals(sprite, IconRuntime.ResolveSprite(descriptor)));
             pack.MountResourceAssembly(assembly, resourcePrefix, assemblyPrefix);

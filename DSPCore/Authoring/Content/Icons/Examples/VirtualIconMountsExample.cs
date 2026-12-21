@@ -13,18 +13,18 @@ internal static class VirtualIconMountsExample
     internal static void FromResourceDll(ModContext mod)
     {
         mod.Resources.MountResourceAssembly("Example.Icons.dll", "Example.Icons.", "Assets/example/dll/");
-        mod.Data(data => data.CreateItem("dll-machine", MachineName(mod)).Icon("Assets/example/dll/machine"));
+        mod.Data(data => data.CreateItem("dll-machine").Name(MachineName(mod)).Icon("Assets/example/dll/machine"));
     }
 
     internal static void FromBundle(ModContext mod)
     {
         mod.Resources.MountAssetBundle("example-icons", "Assets/example/bundle/", "assets/icons/");
-        mod.Data(data => data.CreateItem("bundle-machine", MachineName(mod)).Icon("Assets/example/bundle/machine"));
+        mod.Data(data => data.CreateItem("bundle-machine").Name(MachineName(mod)).Icon("Assets/example/bundle/machine"));
     }
 
     internal static void FromDirectory(ModContext mod)
     {
         mod.Resources.MountIconDirectory("icons", "Assets/example/png/");
-        mod.Data(data => data.CreateItem("png-machine", MachineName(mod)).Icon("Assets/example/png/machine"));
+        mod.Data(data => data.CreateItem("png-machine").Name(MachineName(mod)).Icon("Assets/example/png/machine"));
     }
 }

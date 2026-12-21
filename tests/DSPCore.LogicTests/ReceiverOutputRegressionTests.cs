@@ -9,7 +9,8 @@ internal static partial class Program
 {
     private static void ReceiverOutputRegression()
     {
-        var factory = ReceiverFactory("output");
+        var mod = DspCore.Bind("test", ModKind.Standard);
+        var factory = ReceiverFactory(mod, "output");
         var previousPrefabs = PlanetFactory.PrefabDescByModelIndex;
         var previousInsert = PlanetFactory.InsertIntoHandler;
         var history = GameMain.history;
@@ -31,10 +32,10 @@ internal static partial class Program
             history.stationPilerLevel = 4;
 
             var type = MegaStructures.GetAssigned(0);
+            Equal("test:output", type.Key, "receiver type key");
             True(MegaStructureRuntime.Product(type, 6006) != null, "registered product resolves");
             True(MegaStructureRuntime.Product(type, 0) == null, "item zero is not a product");
             True(MegaStructureRuntime.Product(type, 12000) == null, "item above range is rejected");
-            var mod = DspCore.Bind("test", ModKind.Standard);
             Reject<System.ArgumentOutOfRangeException>(() => mod.CreateMegaStructure("invalid", "Invalid").AddReceiverProduct(6006, 0));
             Reject<System.ArgumentOutOfRangeException>(() => mod.CreateMegaStructure("invalid", "Invalid").AddReceiverProduct(12000, 10));
             var invalid = type with { ReceiverProducts = [new(6006, 0)] };
@@ -121,7 +122,7 @@ internal static partial class Program
             Equal(1, (int)calls[0].Count, "non-belt count");
 
             factory.entityPool[2].beltId = 2;
-            True(MegaStructures.UpdateReceiverProducts("test:output", _ => [new(6006, 9000000000L, false)]), "disable auto pile");
+            True(mod.UpdateReceiverProducts(type.Key, _ => [new(6006, 9000000000L, false)]), "disable auto pile");
             accepted = 4;
             gen.productCount = 6.5f;
             calls.Clear();
@@ -129,7 +130,7 @@ internal static partial class Program
             Equal(6.5f, gen.productCount, "product without auto pile keeps stock");
             Equal(1, calls.Count, "product without auto pile single insert");
             Equal(1, (int)calls[0].Count, "product without auto pile count");
-            True(MegaStructures.UpdateReceiverProducts("test:output", _ => [new(6006, 9000000000L, true)]), "restore auto pile");
+            True(mod.UpdateReceiverProducts(type.Key, _ => [new(6006, 9000000000L, true)]), "restore auto pile");
 
             accepted = 4;
             history.stationPilerLevel = 0;
@@ -172,8 +173,9 @@ internal static partial class Program
             Equal(2f, gen.productCount, "other product count preserved");
             Equal(555L, gen.productHeat, "other product heat preserved");
 
-            mod.CreateMegaStructure("power", "Power").AllowPowerMode().AddReceiverProduct(6006, 123).Register();
-            True(MegaStructures.Assign(0, "test:power", true).Allowed, "power type assigned");
+            var power = mod.CreateMegaStructure("power", "Power").AllowPowerMode().AddReceiverProduct(6006, 123).Register();
+            Equal("test:power", power.Key, "power type key");
+            True(mod.AssignMegaStructure(0, power.Key, true).Allowed, "power type assigned");
             gen.productId = 6006;
             gen.productHeat = 123;
             gen.productCount = 0;
@@ -192,7 +194,8 @@ internal static partial class Program
     private static void LegacyImportLoading()
     {
         Stars(3);
-        DspCore.Bind("test", ModKind.Standard).CreateMegaStructure("legacy", "Legacy").LegacyTypeId(5).Register();
+        var mod = DspCore.Bind("test", ModKind.Standard);
+        mod.CreateMegaStructure("legacy", "Legacy").LegacyTypeId(5).Register();
         var previousState = Multiplayer.Session;
         var adapter = new NebulaMultiplayerTransport(new BepInEx.Logging.ManualLogSource());
         var session = NebulaModAPI.MultiplayerSession = new Session();
@@ -202,14 +205,14 @@ internal static partial class Program
             session.LocalPlayer.IsHost = session.IsServer = false;
             Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, false, true, 2, new ushort[] { 1, 2 }));
             int clientBroadcasts = session.Network.Broadcasts;
-            MegaStructures.ImportLegacyTypes(new[] { 99, 5, 0 });
+            mod.ImportLegacyMegaStructureTypes(new[] { 99, 5, 0 });
             Equal(MegaStructures.VanillaDysonSphereKey, MegaStructures.GetAssignedKey(1), "client cannot override host assignments");
             Equal(clientBroadcasts, session.Network.Broadcasts, "client legacy import does not broadcast or host relay");
 
             session.LocalPlayer.IsHost = session.IsServer = true;
             Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, true, false, 1, new ushort[] { 1, 2 }));
             int hostBroadcasts = session.Network.Broadcasts;
-            MegaStructures.ImportLegacyTypes(new[] { 99, 0, 5, 0, 5 });
+            mod.ImportLegacyMegaStructureTypes(new[] { 99, 0, 5, 0, 5 });
             Equal(MegaStructures.VanillaDysonSphereKey, MegaStructures.GetAssignedKey(1), "legacy zero restores vanilla");
             Equal("test:legacy", MegaStructures.GetAssignedKey(2), "legacy import applies on host");
             Equal(hostBroadcasts, session.Network.Broadcasts, "host legacy import does not broadcast");
@@ -225,7 +228,8 @@ internal static partial class Program
 
     private static void ReceiverClientRequestDoesNotWriteHost()
     {
-        var factory = ReceiverFactory("output-client");
+        var mod = DspCore.Bind("test", ModKind.Standard);
+        var factory = ReceiverFactory(mod, "output-client");
         var adapter = new NebulaMultiplayerTransport(new BepInEx.Logging.ManualLogSource());
         var session = NebulaModAPI.MultiplayerSession = new Session();
         Multiplayer.RegisterTransport(adapter);
@@ -238,7 +242,7 @@ internal static partial class Program
             gen.productCount = 0;
             gen.productHeat = 555;
             int broadcasts = session.Network.Broadcasts;
-            True(MegaStructures.RequestReceiverProduct(101, 1, 6006), "client receiver request relayed");
+            True(mod.RequestReceiverProduct(101, 1, 6006), "client receiver request relayed");
             Equal(broadcasts + 1, session.Network.Broadcasts, "client receiver request uses host relay");
             Equal(1208, gen.productId, "client receiver request leaves local generator untouched");
             Equal(555L, gen.productHeat, "client receiver request leaves local heat untouched");

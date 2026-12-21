@@ -199,8 +199,10 @@
         var varName = 'tab' + t.slot;
         addedTabVars.set(t.slot, varName);
         var tabKey = t.id || ('tab-' + t.slot);
+        var ownerPrefix = t.ownerModGuid && t.ownerModGuid + ':';
+        if (ownerPrefix && tabKey.startsWith(ownerPrefix)) tabKey = tabKey.slice(ownerPrefix.length);
         var iconArg = t.iconPath ? csString(t.iconPath) : '"Icons/ItemRecipe/iron-ingot" /* TODO: 替换为分页图标路径 */';
-        lines.push('    TabSlot ' + varName + ' = mod.AddTab(' + csString(tabKey) + ', ' + csString(t.title || tabKey) + ', ' + iconArg + '); // 期望槽位: ' + t.slot);
+        lines.push('    TabSlot ' + varName + ' = mod.RegisterTab(' + csString(tabKey) + ', ' + csString(t.title || tabKey) + ', ' + iconArg + '); // 期望槽位: ' + t.slot);
       }
       lines.push('');
     }
@@ -252,7 +254,7 @@
         for (var i = 0; i < diffs.items.length; i++) {
           var it = diffs.items[i].current;
           var baseIt = diffs.items[i].baseline;
-          lines.push('        if (data.FindItem(' + it.id + ') is ItemProto item' + it.id + ') // ' + commentText(it.name));
+          lines.push('        if (data.GetItem(' + it.id + ') is ItemProto item' + it.id + ') // ' + commentText(it.name));
           lines.push('        {');
           if (!baseIt || it.gridIndex !== baseIt.gridIndex) {
             writeGrid('item' + it.id, it.gridIndex);
@@ -269,7 +271,7 @@
         lines.push('        // --- 配方排布调整 (Recipes) ---');
         for (var r = 0; r < diffs.recipes.length; r++) {
           var rec = diffs.recipes[r].current;
-          lines.push('        if (data.FindRecipe(' + rec.id + ') is RecipeProto recipe' + rec.id + ') // ' + commentText(rec.name));
+          lines.push('        if (data.GetRecipe(' + rec.id + ') is RecipeProto recipe' + rec.id + ') // ' + commentText(rec.name));
           lines.push('        {');
           writeGrid('recipe' + rec.id, rec.gridIndex);
           lines.push('        }');
@@ -282,13 +284,13 @@
         for (var k = 0; k < editedTechs.length; k++) {
           var cur = editedTechs[k].current;
           var base = editedTechs[k].baseline;
-          var condition = 'data.FindTech(' + cur.id + ') is TechProto tech' + cur.id;
+          var condition = 'data.GetTech(' + cur.id + ') is TechProto tech' + cur.id;
           var refs = new Map();
           function runtimeRef(id) {
             if (!newKeys.has(id)) return id;
             if (!refs.has(id)) {
               var variable = 'pre' + cur.id + '_' + id;
-              condition += ' && data.TryResolveTechId(' + csString(newKeys.get(id)) + ', out int ' + variable + ')';
+              condition += ' && data.TryGetTechId(' + csString(newKeys.get(id)) + ', out int ' + variable + ')';
               refs.set(id, variable);
             }
             return refs.get(id);
@@ -341,7 +343,7 @@
       for (var nt = 0; nt < newTechs.length; nt++) {
         var c = newTechs[nt].current;
         var key = 'tech-' + c.id;
-        lines.push('        data.CreateTech(' + csString(key) + ', nameKey: ' + csString(c.name) + ')');
+        lines.push('        data.CreateTech(' + csString(key) + ').Name(' + csString(c.name) + ')');
         lines.push('            .Position(' + formatFloatCs(c.x) + ', ' + formatFloatCs(c.y) + ')');
         if (c.page === 1) lines.push('            .Page(TechPage.Upgrade)');
         if (c.isHidden) lines.push('            .Hidden(true)');

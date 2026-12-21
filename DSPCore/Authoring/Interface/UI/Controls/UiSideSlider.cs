@@ -22,17 +22,17 @@ public class UiSideSlider : MonoBehaviour {
     public event Action<float> OnValueChanged;
 
     /// <summary>在指定位置创建带数值标签的滑条。Creates a slider with a value label at the given position.</summary>
-    public static UiSideSlider CreateSlider(float x, float y, RectTransform parent, float value, float minValue,
+    public static UiSideSlider CreateSlider(RectTransform parent, float x, float y, float value, float minValue,
         float maxValue, string format = "G", float width = 0f, float textWidth = 0f) {
         ValidateRange(minValue, maxValue);
         ValidateValue(value);
         ValidateFormat(format);
-        return CreateSlider(x, y, parent, width, textWidth).WithLabelFormat(format).WithMinMaxValue(minValue, maxValue)
+        return CreateSlider(parent, x, y, width, textWidth).WithLabelFormat(format).WithMinMaxValue(minValue, maxValue)
             .WithValue(value);
     }
 
     /// <summary>在指定位置创建带数值标签的滑条。Creates a slider with a value label at the given position.</summary>
-    public static UiSideSlider CreateSlider(float x, float y, RectTransform parent, float width = 0f,
+    public static UiSideSlider CreateSlider(RectTransform parent, float x, float y, float width = 0f,
         float textWidth = 0f) {
         if (!IsFinite(width) || width < 0f) {
             throw new ArgumentOutOfRangeException(nameof(width), "Side slider width must be finite and non-negative.");
@@ -82,7 +82,7 @@ public class UiSideSlider : MonoBehaviour {
     }
 
     /// <summary>设置控件能否交互。Sets whether the control accepts input.</summary>
-    public void SetEnable(bool on) {
+    internal void SetEnable(bool on) {
         if (Slider) Slider.interactable = on;
     }
 

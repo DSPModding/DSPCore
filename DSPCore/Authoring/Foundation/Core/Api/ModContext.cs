@@ -54,14 +54,6 @@ public sealed partial class ModContext
         return this;
     }
 
-    /// <summary>为当前模组声明独占域和兼容模组。Claims an exclusive domain and lists compatible mods for this mod.</summary>
-    public void ClaimExclusiveDomain(string domainId, string? reason = null, params string[] compatibleModGuids) =>
-        DspCore.Diagnostics.ClaimExclusiveDomain(Guid, domainId, reason, compatibleModGuids);
-
-    /// <summary>追加当前模组在指定域内的兼容列表。Adds compatible mods to this mod's domain claim.</summary>
-    public void DeclareDomainCompatibleWith(string domainId, params string[] compatibleModGuids) =>
-        DspCore.Diagnostics.DeclareDomainCompatibleWith(Guid, domainId, compatibleModGuids);
-
     internal static string QualifySimulationKey(string ownerModGuid, string key)
     {
         if (string.IsNullOrWhiteSpace(ownerModGuid))
@@ -119,7 +111,7 @@ public sealed partial class ModContext
     /// </summary>
     public ModResourcePack Resources { get; }
 
-    internal static ModContext FromPlugin(BaseUnityPlugin plugin, ModKind kind, string? assetsSubdir, string[] exclusiveDomains)
+    internal static ModContext FromPlugin(BaseUnityPlugin plugin, ModKind kind, string? assetsSubdir)
     {
         if (plugin == null)
         {
@@ -140,6 +132,6 @@ public sealed partial class ModContext
             : string.IsNullOrWhiteSpace(pluginDirectory)
                 ? assetsSubdir!
                 : Path.Combine(pluginDirectory, assetsSubdir!);
-        return new ModContext(guid!, kind, rootPath, plugin.GetType().Assembly, plugin.Config, exclusiveDomains);
+        return new ModContext(guid!, kind, rootPath, plugin.GetType().Assembly, plugin.Config);
     }
 }

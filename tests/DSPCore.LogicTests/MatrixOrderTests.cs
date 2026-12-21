@@ -77,21 +77,22 @@ internal static partial class Program
             TechProto? secondTech = null;
 
             // Mod A 在 Data 阶段登记科技时，Mod B 的矩阵尚未登记。
-            DspCore.ProtoRegistration.Data("mod.alpha", data =>
+            DspCore.Bind("mod.alpha", ModKind.Standard).Data(data =>
             {
                 data.RegisterItem(new ItemProto { ID = 8801, Name = "matrix-one" });
-                firstTech = data.CreateTech("first", preferredId: 9300).Matrix(8801, 3600).Proto;
+                firstTech = data.CreateTech(new ProtoStableId("first", 9300)).Matrix(8801, 3600).Proto;
             });
             ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
             True(firstTech != null, "first tech registered");
             True(firstTech!.IsLabTech, "matrix tech uses a lab before matrix registration");
 
             // Mod B 在 DataUpdates 阶段先登记科技、再登记矩阵，制造同阶段错序。
-            DspCore.ProtoRegistration.DataUpdates("mod.beta", data =>
+            var beta = DspCore.Bind("mod.beta", ModKind.Standard);
+            beta.DataUpdates(data =>
             {
-                secondTech = data.CreateTech("second", preferredId: 9301).Matrix(8802, 3600).Proto;
-                Matrices.Register("mod.beta", 8801, 0x112233FFu).SetMetadataEquivalent(6001, 2);
-                Matrices.Register("mod.beta", 8802, 0x445566FFu);
+                secondTech = data.CreateTech(new ProtoStableId("second", 9301)).Matrix(8802, 3600).Proto;
+                beta.RegisterMatrix(8801, new UnityEngine.Color32(0x11, 0x22, 0x33, 0xFF)).SetMetadataEquivalent(6001, 2);
+                beta.RegisterMatrix(8802, new UnityEngine.Color32(0x44, 0x55, 0x66, 0xFF));
             });
             ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
             True(secondTech != null, "second tech registered");
@@ -151,7 +152,7 @@ internal static partial class Program
             Equal(7, MatrixRuntime.ResearchSpeedLimit(ref lab, 5), "full custom matrix stock restores speed");
 
             // 等价关系变化后，已有科技的元数据缓存按版本刷新。
-            Matrices.Register("mod.beta", 8801, 0x112233FFu).SetMetadataEquivalent(6001, 4);
+            beta.RegisterMatrix(8801, new UnityEngine.Color32(0x11, 0x22, 0x33, 0xFF)).SetMetadataEquivalent(6001, 4);
             ProtoRegistrationRuntime.RebuildDerivedCaches();
             True(firstTech.PropertyOverrideItemArray.Length == 1
                  && firstTech.PropertyOverrideItemArray[0].id == 6001
@@ -159,7 +160,7 @@ internal static partial class Program
                 "equivalence change refreshes existing metadata cache");
 
             // 后续注册的矩阵继续扩大静态表，并触发版本化派生缓存刷新。
-            Matrices.Register("mod.gamma", 8803, 0xAABBCCFFu);
+            DspCore.Bind("mod.gamma", ModKind.Standard).RegisterMatrix(8803, new UnityEngine.Color32(0xAA, 0xBB, 0xCC, 0xFF));
             ProtoRegistrationRuntime.RebuildDerivedCaches();
             Equal(9, LabComponent.matrixIds.Length, "late matrix grows lab static table");
             Equal(9, TechProto.matrixIds.Length, "late matrix grows tech static table");

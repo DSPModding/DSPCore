@@ -8,6 +8,15 @@ namespace DSPCore;
 /// </summary>
 public static class ModelProtoAuthoringExtensions
 {
+    /// <summary>在克隆或导入的模型完成预制体加载后追加配置。Appends configuration after the cloned or imported model's prefab loads.</summary>
+    public static ModelProto ConfigurePrefab(this ModelProto model, Action<PrefabDesc> configure)
+    {
+        if (model == null) throw new ArgumentNullException(nameof(model));
+        if (configure == null) throw new ArgumentNullException(nameof(configure));
+        ModelRuntime.OnPrefab(model, configure);
+        return model;
+    }
+
     /// <summary>
     /// 在模型预制体完成加载或克隆后应用材质替换。
     /// Applies material replacements after the model prefab is loaded or cloned.

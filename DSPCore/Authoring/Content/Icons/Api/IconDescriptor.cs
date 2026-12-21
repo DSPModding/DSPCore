@@ -6,7 +6,7 @@ namespace DSPCore;
 /// 描述一个图标资源。
 /// Describes an icon resource.
 /// </summary>
-public sealed record IconDescriptor
+internal sealed record IconDescriptor
 {
     internal IconDescriptor(
         string Id,

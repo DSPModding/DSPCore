@@ -57,7 +57,7 @@ public sealed class WindowScaffoldExample
                     GridDsl.ContentCard(rows: [GridDsl.Px(40f), GridDsl.Fr(1f)], children:
                     [
                         GridDsl.CheckBoxNode(config, "Enable", onChanged: value => Debug.Log(value),
-                            tipTitle: "Enable", tipContent: "Enable this feature.").At(0, 0).Name("enable"),
+                            tooltip: new UiGridTooltip("Enable", "Enable this feature.")).At(0, 0).Name("enable"),
                         GridDsl.FormCard("Initial settings", statusRows).At(1, 0).Margin(4f)
                     ]).At(1, 0).Padding(12f),
                     GridDsl.StatusFooter("Concrete behavior remains in the owning mod.", "Close", Close).At(2, 0)

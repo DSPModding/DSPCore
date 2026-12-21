@@ -39,7 +39,7 @@ internal static class UiPagingWidgets
         float height, Action onClick)
     {
         RectTransform card = UiPageLayout.CreateContentCard(parent, objectName, left, top, width, height);
-        UiFlatButton button = UiFlatButton.CreateFlatButton(0f, 0f, card, string.Empty, onClick: onClick);
+        UiFlatButton button = UiFlatButton.CreateFlatButton(card, 0f, 0f, string.Empty, onClick: onClick);
         UiRectTransformUtils.NormalizeRectWithMargin(button, 0f, 0f, 0f, 0f);
         // 卡片负责圆角与选中描边，扁平按钮只保留点击与文字。
         button.UiButton.transitions = [];

@@ -21,7 +21,11 @@ public static class MegaStructures
     private static int StarSnapshotCount = -1;
 
     /// <summary>在概览数据变化后请求重绘编辑器。Requests an editor refresh after telemetry changes.</summary>
-    public static void RefreshEditor() => MegaStructureRuntime.RefreshEditor();
+    public static void RefreshMegaStructureEditor(this ModContext mod)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        MegaStructureRuntime.RefreshEditor();
+    }
 
     /// <summary>注册巨构，键和旧编号须唯一。Registers a structure with a unique key and legacy ID.</summary>
     internal static void Register(MegaStructureDescriptor descriptor)
@@ -44,10 +48,11 @@ public static class MegaStructures
     /// 替换已注册巨构的接收器可选产品列表并刷新编辑器与接收器界面，便于跨模组平衡调整而无需强转数组。
     /// Replaces the receiver product list of a registered structure and refreshes UI without casting internal arrays.
     /// </summary>
-    public static bool UpdateReceiverProducts(
+    public static bool UpdateReceiverProducts(this ModContext mod,
         string key,
         Func<IReadOnlyList<MegaStructureReceiverProduct>, IReadOnlyList<MegaStructureReceiverProduct>> transform)
     {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
         if (transform == null) throw new ArgumentNullException(nameof(transform));
         if (string.IsNullOrWhiteSpace(key) || key == VanillaDysonSphereKey || !Types.TryGetValue(key, out var existing))
         {
@@ -115,14 +120,25 @@ public static class MegaStructures
     }
 
     /// <summary>在单机或主机分配，强制模式跳过建造条件。Assigns locally or on the host, optionally bypassing construction constraints.</summary>
-    public static MegaStructureValidationResult Assign(int starIndex, string key, bool force = false) => MegaStructureSync.Assign(starIndex, key, force, false);
+    public static MegaStructureValidationResult AssignMegaStructure(this ModContext mod, int starIndex, string key, bool force = false)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        return MegaStructureSync.Assign(starIndex, key, force, false);
+    }
 
     /// <summary>向主机请求切换，单机直接执行。Requests a host change or executes it offline.</summary>
-    public static MegaStructureValidationResult RequestAssign(int starIndex, string key) => MegaStructureSync.Assign(starIndex, key, false, true);
+    public static MegaStructureValidationResult RequestMegaStructureAssignment(this ModContext mod, int starIndex, string key)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        return RequestAssign(starIndex, key);
+    }
+
+    internal static MegaStructureValidationResult RequestAssign(int starIndex, string key) => MegaStructureSync.Assign(starIndex, key, false, true);
 
     /// <summary>按恒星下标以读档加载语义迁移旧类型，跳过未知编号。Migrates legacy types by star index with loading semantics, skipping unknown IDs.</summary>
-    public static void ImportLegacyTypes(int[] legacyTypes)
+    public static void ImportLegacyMegaStructureTypes(this ModContext mod, int[] legacyTypes)
     {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
         if (legacyTypes == null) throw new ArgumentNullException(nameof(legacyTypes));
         if (Multiplayer.IsClient) return;
         var map = Ordered.Where(x => x.LegacyTypeId.HasValue).ToDictionary(x => x.LegacyTypeId!.Value);
@@ -131,14 +147,20 @@ public static class MegaStructures
     }
 
     /// <summary>选择接收器产品，编号零表示发电，生成器编号零表示全星球。Selects a receiver product, using zero for power or generator zero for the planet.</summary>
-    public static bool RequestReceiverProduct(int planetId, int generatorId, int itemId) => MegaStructureSync.Receiver(planetId, generatorId, itemId);
+    public static bool RequestReceiverProduct(this ModContext mod, int planetId, int generatorId, int itemId)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        return RequestReceiverProduct(planetId, generatorId, itemId);
+    }
+
+    internal static bool RequestReceiverProduct(int planetId, int generatorId, int itemId) => MegaStructureSync.Receiver(planetId, generatorId, itemId);
 
     /// <summary>查询发射井首选弹药，不修改库存。Resolves the preferred silo ammunition without changing inventory.</summary>
-    public static int ResolveSiloAmmo(DysonSphere sphere, int planetId, int entityId, int currentItemId) =>
+    public static int ResolveSiloAmmo(this DysonSphere sphere, int planetId, int entityId, int currentItemId) =>
         MegaStructureRuntime.Silos.Resolve(sphere ?? throw new ArgumentNullException(nameof(sphere)), entityId, currentItemId, planetId);
 
     /// <summary>查询弹射器弹药，规则均未命中时返回传入的当前物品，不修改库存。Resolves ejector ammunition without changing inventory, returning the current item if no rule matches.</summary>
-    public static int ResolveEjectorAmmo(DysonSphere sphere, int planetId, int entityId, int currentItemId) =>
+    public static int ResolveEjectorAmmo(this DysonSphere sphere, int planetId, int entityId, int currentItemId) =>
         MegaStructureRuntime.Ejectors.Resolve(sphere ?? throw new ArgumentNullException(nameof(sphere)), entityId, currentItemId, planetId);
 
     /// <summary>在共享星图面板添加开关。Adds a toggle to the shared starmap panel.</summary>
@@ -156,27 +178,81 @@ public static class MegaStructures
     }
 
     /// <summary>分配完成。Assignment completed.</summary>
-    public static event Action<DysonSphere>? OnAssigned;
+    public static IDisposable OnMegaStructureAssigned(this ModContext mod, Action<DysonSphere> callback)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        if (callback == null) throw new ArgumentNullException(nameof(callback));
+        Action<DysonSphere> entry = value => callback(value);
+        OnAssigned += entry;
+        return new SimulationSubscription(() => OnAssigned -= entry);
+    }
+
+    private static event Action<DysonSphere>? OnAssigned;
     internal static void Assigned(DysonSphere s) => Notify(OnAssigned, s);
 
     /// <summary>巨构移除。Structure removed.</summary>
-    public static event Action<DysonSphere>? OnRemoved;
+    public static IDisposable OnMegaStructureRemoved(this ModContext mod, Action<DysonSphere> callback)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        if (callback == null) throw new ArgumentNullException(nameof(callback));
+        Action<DysonSphere> entry = value => callback(value);
+        OnRemoved += entry;
+        return new SimulationSubscription(() => OnRemoved -= entry);
+    }
+
+    private static event Action<DysonSphere>? OnRemoved;
     internal static void Removed(DysonSphere s) => Notify(OnRemoved, s);
 
     /// <summary>发电计算前。Before power calculation.</summary>
-    public static event Action<DysonSphere>? OnBeforeGameTick;
+    public static IDisposable OnMegaStructureBeforeGameTick(this ModContext mod, Action<DysonSphere> callback)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        if (callback == null) throw new ArgumentNullException(nameof(callback));
+        Action<DysonSphere> entry = value => callback(value);
+        OnBeforeGameTick += entry;
+        return new SimulationSubscription(() => OnBeforeGameTick -= entry);
+    }
+
+    private static event Action<DysonSphere>? OnBeforeGameTick;
     internal static void BeforeGameTick(DysonSphere s) => OnBeforeGameTick?.Invoke(s);
 
     /// <summary>球体更新后。After sphere tick.</summary>
-    public static event Action<DysonSphere, long>? OnGameTick;
+    public static IDisposable OnMegaStructureGameTick(this ModContext mod, Action<DysonSphere, long> callback)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        if (callback == null) throw new ArgumentNullException(nameof(callback));
+        Action<DysonSphere, long> entry = (first, second) => callback(first, second);
+        OnGameTick += entry;
+        return new SimulationSubscription(() => OnGameTick -= entry);
+    }
+
+    private static event Action<DysonSphere, long>? OnGameTick;
     internal static void GameTick(DysonSphere s, long time) => OnGameTick?.Invoke(s, time);
 
     /// <summary>星系更新后。After galaxy tick.</summary>
-    public static event Action<long>? OnGalaxyTick;
+    public static IDisposable OnMegaStructureGalaxyTick(this ModContext mod, Action<long> callback)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        if (callback == null) throw new ArgumentNullException(nameof(callback));
+        Action<long> entry = value => callback(value);
+        OnGalaxyTick += entry;
+        return new SimulationSubscription(() => OnGalaxyTick -= entry);
+    }
+
+    private static event Action<long>? OnGalaxyTick;
     internal static void GalaxyTick(long time) => OnGalaxyTick?.Invoke(time);
 
     /// <summary>恒星重置。Star reset.</summary>
-    public static event Action<int>? OnReset;
+    public static IDisposable OnMegaStructureReset(this ModContext mod, Action<int> callback)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        if (callback == null) throw new ArgumentNullException(nameof(callback));
+        Action<int> entry = value => callback(value);
+        OnReset += entry;
+        return new SimulationSubscription(() => OnReset -= entry);
+    }
+
+    private static event Action<int>? OnReset;
     internal static void Reset(int index) => Notify(OnReset, index);
 
     private static void Notify<T>(Action<T>? handlers, T value)
@@ -190,6 +266,15 @@ public static class MegaStructures
     }
 
     /// <summary>编辑器目标或面板可见性变化。Editor target or panel visibility changed.</summary>
-    public static event Action<StarData?, bool>? OnEditorStarChanged;
+    public static IDisposable OnMegaStructureEditorStarChanged(this ModContext mod, Action<StarData?, bool> callback)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        if (callback == null) throw new ArgumentNullException(nameof(callback));
+        Action<StarData?, bool> entry = (first, second) => callback(first, second);
+        OnEditorStarChanged += entry;
+        return new SimulationSubscription(() => OnEditorStarChanged -= entry);
+    }
+
+    private static event Action<StarData?, bool>? OnEditorStarChanged;
     internal static void EditorStarChanged(StarData? star, bool visible) => OnEditorStarChanged?.Invoke(star, visible);
 }

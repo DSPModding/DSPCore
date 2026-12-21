@@ -9,7 +9,7 @@ public struct LogisticsTripEnergyContext
     /// <param name="maxSpeed">本 Tick 巡航速度。Sail speed for this tick.</param>
     /// <param name="canWarp">是否允许曲速。Whether warp is allowed.</param>
     /// <param name="baseEnergyCost">原版计算出的能量消耗。Vanilla computed energy cost.</param>
-    public LogisticsTripEnergyContext(StationComponent? station, double tripDistance, float maxSpeed, bool canWarp, long baseEnergyCost)
+    internal LogisticsTripEnergyContext(StationComponent? station, double tripDistance, float maxSpeed, bool canWarp, long baseEnergyCost)
     {
         Station = station;
         TripDistance = tripDistance;

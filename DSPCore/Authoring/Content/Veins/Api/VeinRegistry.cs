@@ -54,7 +54,7 @@ internal sealed class VeinRegistry
             if (!resolvedIds.TryGetValue(key, out int slot))
             {
                 slot = StableProtoIdRuntime.ResolveForRegistration(ProtoKind.Vein, descriptor.OwnerModGuid,
-                    ProtoStableId.Of(descriptor.Id), 0, byResolvedId.Keys);
+                    new ProtoStableId(descriptor.Id), 0, byResolvedId.Keys);
                 resolvedIds.Add(key, slot);
             }
             byResolvedId[slot] = descriptor;

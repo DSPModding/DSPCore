@@ -16,7 +16,7 @@ var mod = DspCore.Bind(this, ModKind.Standard);
 
 int boseMatrix = 6278; // 换成已分配给矩阵物品的最终编号
 
-mod.AddMatrix(boseMatrix, new Color32(51, 102, 204, 255))
+mod.RegisterMatrix(boseMatrix, new Color32(51, 102, 204, 255))
    .SetShaderState(0.75f)
    .SetMetadataEquivalent(6001, 2)   // 等价于 2 个电磁矩阵
    .SetMetadataEquivalent(6002, 1);  // 等价于 1 个能量矩阵
@@ -30,7 +30,7 @@ int total = Matrices.Count; // 原版 6，注册 2 个为 8，注册 3 个为 9
 
 ## 运行时行为
 
-`AddMatrix` 返回后可立即查询下标。`Color32` 用于研究站窗口的进度条，`SetShaderState` 指定生产动画的有限浮点状态，允许零，默认沿用第六种矩阵的状态。相同值可重复登记，冲突值会抛出异常。
+`RegisterMatrix` 返回后可立即查询下标。`Color32` 用于研究站窗口的进度条，`SetShaderState` 指定生产动画的有限浮点状态，允许零，默认沿用第六种矩阵的状态。相同值可重复登记，冲突值会抛出异常。
 
 ## 研究站科研倍率
 
@@ -45,7 +45,7 @@ mod.Data(data => data.CloneBuilding("fast-lab", 2901).ResearchSpeedMultiplier(1.
 - 未注册任何自定义矩阵时，`Matrices.Count` 为 `6`，DSPCore 不修改原版 `LabComponent.matrixIds`、`matrixPoints`、`matrixShaderStates`，矩阵槽位保持原样。
 - 注册后，`LabComponent.matrixIds` 扩展为 `6001..6006` 加自定义物品 ID；`matrixPoints` 与 `matrixShaderStates` 同步扩容，`matrixServed` / `matrixIncServed` 在 `LabComponent.SetFunction` 时补齐长度并保留已有库存。
 - 研究速度上限、需求矩阵、库存插入、连廊传输与元数据覆盖物品都按实际矩阵下标遍历，热路径只做整数比较与查表，无装箱与分配。旧存档或旧实验室的 6 槽库存数组会在研究速度计算、需求刷新、库存插入、连廊传输和窗口更新前自动扩容并保留已有库存；任一矩阵库存为负或不足时停止研究，不会返回负速率。
-- DSPCore 在预加载和科技依赖重建前刷新矩阵表与自动生成的元数据消耗。`data.CreateTech` 默认使用研究站，`.Matrix(item, points)` 追加消耗，之后登记矩阵仍保留所选模式。用物品解锁时调用 `.ItemUnlock()`。
+- DSPCore 在预加载和科技依赖重建前刷新矩阵表与自动生成的元数据消耗。`data.CreateTech` 默认使用研究站，`.Matrix(item, points)` 追加消耗，之后登记矩阵仍保留所选模式。用物品解锁时调用 `.LabTech(false)`。
 - 晚注册发生在下次 Tick/Import 之前时，`PlanetFactory.EntityFastFillIn` 会先补齐实体携带实验室的矩阵库存数组，旧六槽不会按新的 `matrixIds` 越界；`UILabWindow._OnInit` 遇到尚未进入 `LDB` 的矩阵物品原型时把对应配方留空，不直接解引用 `maincraft`。
 - 研究站窗口在矩阵模式下按图标启用状态显示额外槽位；退出矩阵模式后，自定义矩阵槽位恢复显示，超过当前矩阵数量的配方扩展槽位保留原控件显隐，不再被强制显示。
 - 矩阵动画着色状态对第 7 个及之后的矩阵默认沿用原版全亮的着色状态；`LabMatrixEffect` 从等价基础矩阵克隆额外的立方体，未指定时使用第一个立方体。

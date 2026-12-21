@@ -59,7 +59,7 @@ public static partial class Multiplayer
     /// <param name="target">发送目标。Send target.</param>
     /// <param name="targetId">目标 ID。Target id.</param>
     /// <returns>存在适配器且已接收发送请求时返回 true。Returns true when a transport accepted the send request.</returns>
-    public static bool SendPacket(
+    internal static bool SendPacket(
         string packetId,
         byte[] payload,
         MultiplayerSendTarget target = MultiplayerSendTarget.All,
@@ -97,7 +97,7 @@ public static partial class Multiplayer
     /// <param name="packetId">packet ID。Packet ID.</param>
     /// <param name="payload">packet 负载。Packet payload.</param>
     /// <returns>存在适配器且已接收发送请求时返回 true。Returns true when a transport accepted the send request.</returns>
-    public static bool SendHostRelay(string packetId, byte[] payload)
+    internal static bool SendHostRelay(string packetId, byte[] payload)
     {
         return MultiplayerRuntime.SendHostRelay(packetId, payload);
     }
@@ -136,7 +136,7 @@ public static partial class Multiplayer
     /// <param name="requestId">请求 ID。Request ID.</param>
     /// <param name="planetId">星球 ID。Planet ID.</param>
     /// <returns>存在适配器且已接收请求时返回 true。Returns true when a transport accepted the request.</returns>
-    public static bool RequestPlanetData(string requestId, int planetId)
+    internal static bool RequestPlanetData(string requestId, int planetId)
     {
         return MultiplayerRuntime.RequestPlanetData(requestId, planetId);
     }
@@ -227,7 +227,7 @@ public static partial class Multiplayer
     /// <param name="packetId">packet 稳定 ID。Stable packet id.</param>
     /// <param name="payload">负载。Payload.</param>
     /// <returns>存在会话 transport 且已发送时返回 true。Returns true when a session transport accepted the send.</returns>
-    public static bool SendPacketToPlayer(ushort playerId, string packetId, byte[] payload)
+    internal static bool SendPacketToPlayer(ushort playerId, string packetId, byte[] payload)
     {
         return MultiplayerSessionRegistry.SessionTransport
             ?.SendPacketToPlayer(packetId, payload ?? System.Array.Empty<byte>(), playerId) == true;
@@ -241,7 +241,7 @@ public static partial class Multiplayer
     /// <param name="packetId">packet 稳定 ID。Stable packet id.</param>
     /// <param name="payload">负载。Payload.</param>
     /// <returns>存在会话 transport 且已发送时返回 true。Returns true when a session transport accepted the send.</returns>
-    public static bool SendPacketToOthers(ushort excludedPlayerId, string packetId, byte[] payload)
+    internal static bool SendPacketToOthers(ushort excludedPlayerId, string packetId, byte[] payload)
     {
         return MultiplayerSessionRegistry.SessionTransport
             ?.SendPacketToOthers(packetId, payload ?? System.Array.Empty<byte>(), excludedPlayerId) == true;
@@ -253,7 +253,7 @@ public static partial class Multiplayer
     /// </summary>
     /// <param name="handler">状态变化回调。State change callback.</param>
     /// <returns>取消本次订阅的句柄。Handle that removes this registration.</returns>
-    public static IDisposable OnSessionChanged(Action<MultiplayerSessionState> handler) =>
+    internal static IDisposable OnSessionChanged(Action<MultiplayerSessionState> handler) =>
         MultiplayerSessionRegistry.OnSessionChanged(handler);
 
     /// <summary>
@@ -262,7 +262,7 @@ public static partial class Multiplayer
     /// </summary>
     /// <param name="handler">加入回调，参数为玩家 ID。Join callback with the player id.</param>
     /// <returns>取消本次订阅的句柄。Handle that removes this registration.</returns>
-    public static IDisposable OnPlayerJoined(Action<ushort> handler) =>
+    internal static IDisposable OnPlayerJoined(Action<ushort> handler) =>
         MultiplayerSessionRegistry.OnPlayerJoined(handler);
 
     /// <summary>
@@ -271,7 +271,7 @@ public static partial class Multiplayer
     /// </summary>
     /// <param name="handler">离开回调，参数为玩家 ID。Leave callback with the player id.</param>
     /// <returns>取消本次订阅的句柄。Handle that removes this registration.</returns>
-    public static IDisposable OnPlayerLeft(Action<ushort> handler) =>
+    internal static IDisposable OnPlayerLeft(Action<ushort> handler) =>
         MultiplayerSessionRegistry.OnPlayerLeft(handler);
 
     /// <summary>
@@ -463,7 +463,7 @@ public static partial class Multiplayer
     /// 请求向本地或远程玩家背包发放物品；若提供 reconnectDeliveryKey 且玩家离线/断线，则自动暂存至主机存档待领队列并在重连时补发。
     /// Requests adding items to a local or remote player's inventory, optionally queueing undelivered items in the host save for reconnect delivery.
     /// </summary>
-    public static void RequestGivePlayerItem(
+    internal static void RequestGivePlayerItem(
         ushort playerId,
         int itemId,
         int count,
@@ -479,7 +479,7 @@ public static partial class Multiplayer
     /// 请求从本地或远程玩家背包扣除物品并异步回调实际扣除数量与增产点数。
     /// Requests removing items from a local or remote player's inventory and reports actual removed count and proliferator points via callback.
     /// </summary>
-    public static void RequestTakePlayerItem(
+    internal static void RequestTakePlayerItem(
         ushort playerId,
         int itemId,
         int count,
@@ -493,7 +493,7 @@ public static partial class Multiplayer
     /// 主动触发向指定玩家派发主机存档中与 deliveryKey 匹配的离线待领物品。
     /// Manually triggers delivery of any host-persisted offline pending items matching deliveryKey to the specified player.
     /// </summary>
-    public static void DeliverPendingPlayerItems(ushort playerId, string deliveryKey)
+    internal static void DeliverPendingPlayerItems(ushort playerId, string deliveryKey)
     {
         MultiplayerInventoryRuntime.DeliverPendingForKey(playerId, deliveryKey);
     }

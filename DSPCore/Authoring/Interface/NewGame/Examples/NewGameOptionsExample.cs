@@ -22,13 +22,12 @@ public sealed class NewGameOptionsExamplePlugin : BaseUnityPlugin
         fastStart = mod.NewGameOptions.Toggle(
             "fastStart",
             "快速开局",
-            "开局解锁基础科技并补给第一批建材。",
-            defaultValue: false);
+            tip: "开局解锁基础科技并补给第一批建材。");
 
         var options = mod.NewGameOptions;
-        difficulty = options.Choice("difficulty", "Difficulty", "Starting preset", Difficulty.Standard, "Standard", "Hard");
-        supplies = options.IntRange("supplies", "Supplies", "Starting stacks", 2, 1, 10);
-        scale = options.FloatRange("scale", "Multiplier", "Starting multiplier", 1f, 0.5f, 3f);
+        difficulty = options.Choice("difficulty", "Difficulty", Difficulty.Standard, tip: "Starting preset");
+        supplies = options.IntRange("supplies", "Supplies", 2, (1, 10), tip: "Starting stacks");
+        scale = options.FloatRange("scale", "Multiplier", 1f, (0.5f, 3f), tip: "Starting multiplier");
         subscription = mod.OnNewGame(ApplyNewGameOptions);
     }
 

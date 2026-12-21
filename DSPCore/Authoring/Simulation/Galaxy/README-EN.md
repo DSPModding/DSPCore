@@ -1,6 +1,6 @@
 # Star And Galaxy Systems
 
-The Galaxy module provides star-level and galaxy-level lifecycle. Authors can use `mod.StarSystem<TSystem>(...)` or `mod.GalaxySystem<TSystem>(...)` for systems with parameterless constructors, and pass factories when construction needs `StarData` or `GalaxyData` immediately. DSPCore creates systems after galaxy data exists, then forwards `SpaceSector.GameTick` updates and sidecar saves.
+The Galaxy module provides star-level and galaxy-level lifecycle. Authors can use `mod.RegisterStarSystem<TSystem>(...)` or `mod.RegisterGalaxySystem<TSystem>(...)` for systems with parameterless constructors, and pass factories when construction needs `StarData` or `GalaxyData` immediately. DSPCore creates systems after galaxy data exists, then forwards `SpaceSector.GameTick` updates and sidecar saves.
 
 ## What This Module Provides
 
@@ -11,13 +11,13 @@ The Galaxy module provides star-level and galaxy-level lifecycle. Authors can us
 ## Capability: Short Star / Galaxy System Registration
 
 ```csharp
-mod.GalaxySystem<ExampleGalaxySystem>(
-    systemId: "com.example.galaxy");
+mod.RegisterGalaxySystem<ExampleGalaxySystem>(
+    systemId: "sample-galaxy");
 ```
 
-`mod.StarSystem<TSystem>(...)` and `mod.GalaxySystem<TSystem>(...)` create systems with parameterless constructors and write `systemId` plus `StarData` / `GalaxyData` into the system context. Use `mod.StarSystem(systemId, factory)` or `mod.GalaxySystem(systemId, factory)` to read `StarData` or `GalaxyData` during construction.
+`mod.RegisterStarSystem<TSystem>(...)` and `mod.RegisterGalaxySystem<TSystem>(...)` create systems with parameterless constructors and write `systemId` plus `StarData` / `GalaxyData` into the system context. Use `mod.RegisterStarSystem(systemId, factory)` or `mod.RegisterGalaxySystem(systemId, factory)` to read `StarData` or `GalaxyData` during construction.
 
-`GalaxySystems.TryGetStar<T>(star, systemId, out var system)` and `GalaxySystems.TryGetGalaxy<T>(galaxy, systemId, out var system)` only query existing instances. A null object, empty ID, type mismatch or missing instance returns `false`. After a save switch, pass the new object even when the star ID is unchanged.
+`star.TryGetStarSystem<T>(systemId, out var system)` and `galaxy.TryGetGalaxySystem<T>(systemId, out var system)` only query existing instances. A null object, empty ID, type mismatch or missing instance returns `false`. After a save switch, pass the new object even when the star ID is unchanged.
 
 ## Boundaries
 

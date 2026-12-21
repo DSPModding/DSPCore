@@ -7,27 +7,48 @@ namespace DSPCore;
 public readonly record struct MegaStructureValidationResult(bool Allowed, string? Reason = null);
 
 /// <summary>接收器产品及每件所需能量，动态编号优先。Receiver product and energy per item, with dynamic IDs taking precedence.</summary>
-public sealed record MegaStructureReceiverProduct(int ItemId, long ProductHeat, bool AllowAutoPile = false, Func<int>? ResolveItemId = null)
+public sealed record MegaStructureReceiverProduct(int ItemId, long ProductHeat, bool AllowAutoPile = false)
 {
+    /// <summary>通过动态编号声明接收器产品。Declares a receiver product using a dynamic ID.</summary>
+    public MegaStructureReceiverProduct(Func<int> resolveItemId, long productHeat, bool allowAutoPile = false)
+        : this(0, productHeat, allowAutoPile) => ResolveItemId = resolveItemId ?? throw new ArgumentNullException(nameof(resolveItemId));
+
+    /// <summary>动态编号解析器优先于固定编号。The dynamic resolver takes precedence over the fixed ID.</summary>
+    public Func<int>? ResolveItemId { get; init; }
     internal int Id => ResolveItemId?.Invoke() ?? ItemId;
 }
 
 /// <summary>戴森球编辑器功率栏标题可留空以保留原文。Leave power panel labels null to keep the vanilla text.</summary>
-public readonly record struct MegaStructurePowerLabels(
-    string? Label1 = null,
-    string? Label2 = null,
-    string? Label3 = null,
-    string? Label4 = null,
-    string? CircleLabel = null,
-    bool? ShowLegend4 = null);
+public readonly record struct MegaStructurePowerLabels
+{
+    /// <summary>第一行标题。Label for the first row.</summary>
+    public string? Label1 { get; init; }
+    /// <summary>第二行标题。Label for the second row.</summary>
+    public string? Label2 { get; init; }
+    /// <summary>第三行标题。Label for the third row.</summary>
+    public string? Label3 { get; init; }
+    /// <summary>第四行标题。Label for the fourth row.</summary>
+    public string? Label4 { get; init; }
+    /// <summary>环形图标题。Label for the circular chart.</summary>
+    public string? CircleLabel { get; init; }
+    /// <summary>是否显示第四项图例。Controls visibility of the fourth legend entry.</summary>
+    public bool? ShowLegend4 { get; init; }
+}
 
 /// <summary>功率栏四行数值和供电比例的显示文本，空值保留原版结果。Display text for four power rows and the supply ratio, with null preserving each vanilla value.</summary>
-public readonly record struct MegaStructurePowerValues(
-    string? Value1 = null,
-    string? Value2 = null,
-    string? Value3 = null,
-    string? Value4 = null,
-    string? SupplyRatio = null);
+public readonly record struct MegaStructurePowerValues
+{
+    /// <summary>第一行数值。Value for the first row.</summary>
+    public string? Value1 { get; init; }
+    /// <summary>第二行数值。Value for the second row.</summary>
+    public string? Value2 { get; init; }
+    /// <summary>第三行数值。Value for the third row.</summary>
+    public string? Value3 { get; init; }
+    /// <summary>第四行数值。Value for the fourth row.</summary>
+    public string? Value4 { get; init; }
+    /// <summary>供电比例文本。Supply ratio text.</summary>
+    public string? SupplyRatio { get; init; }
+}
 
 /// <summary>以只读快照公开恒星巨构的登记信息。Exposes a read-only snapshot of a registered stellar structure.</summary>
 public sealed record MegaStructureDescriptor
@@ -149,6 +170,6 @@ public sealed record MegaStructureDescriptor
     /// <summary>编辑器功率栏标题覆写，返回 null 时恢复原版标题。Returning null restores the vanilla power panel labels.</summary>
     public Func<DysonSphere, MegaStructurePowerLabels?>? FormatPowerLabels { get; internal set; }
 
-    /// <summary>编辑器目标或面板可见性变化（优先使用全局 MegaStructures.OnEditorStarChanged 以避免按描述符重复接收）。Editor target or panel visibility changed (prefer static MegaStructures.OnEditorStarChanged to receive once).</summary>
+    /// <summary>编辑器目标或面板可见性变化（优先使用全局 mod.OnMegaStructureEditorStarChanged 以避免按描述符重复接收）。Editor target or panel visibility changed (prefer mod.OnMegaStructureEditorStarChanged to receive once).</summary>
     public Action<StarData?, bool>? OnEditorStarChanged { get; internal set; }
 }

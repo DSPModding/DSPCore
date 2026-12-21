@@ -9,7 +9,7 @@ GameEnums 模块承接“扩展原版游戏枚举”的作者能力，例如新�
 - 你不需要每个模组自己 patch 制作器选配方逻辑。
 - 一组自定义配方可以集中声明类型 ID、显示名、配方 ID 和允许机器。
 - 一组自定义物品可以集中声明类型 ID、显示名和物品 ID。
-- DSPCore 会在 Proto 缓存重建后把目标配方标记为 `customEnumValue`（默认 `20`）。
+- DSPCore 会在 Proto 缓存重建后把目标配方标记为 `CustomEnumValue`（默认 `20`）。
 - DSPCore Preloader 会在缺失时注入 `ERecipeType.Custom = 20` 和 `EItemType.Custom = 100`，运行时代码用 `GameEnums.CustomRecipeTypeValue` / `CustomItemTypeValue` 避免直接编译期依赖注入字段。
 - 物品可以通过 `mod.RegisterItemType(...)` 批量声明类型，也可以用 `ItemProto.SetCustomItemType()` 对单个已有物品直接打 marker。
 - 制作器打开或刷新配方选择器时，DSPCore 会隐藏当前机器不能使用的自定义配方。
@@ -18,43 +18,40 @@ GameEnums 模块承接“扩展原版游戏枚举”的作者能力，例如新�
 ## 当前能力：声明自定义配方类型
 
 ```csharp
-mod.RegisterRecipeType(
-    id: "example-smelting",
-    displayName: "ExampleSmelting",
-    recipeIds: new[] { 9501, 9502 },
-    assemblerItemIds: new[] { 2303 });
+mod.RegisterRecipeType("example-smelting", "ExampleSmelting", type =>
+{
+    type.RecipeIds = new[] { 9501, 9502 };
+    type.AssemblerItemIds = new[] { 2303 };
+});
 ```
 
 `RecipeIds` 指定已有的配方。默认值 20 保留原有机器名单的并集规则。指定独立数值且名单为空时，机器类型须与配方类型一致。匹配器也可以放行额外的机器。
 
-配方类型的 `Id` 必填且不能为空白。同一 `Id` 只能由一个模组声明；其他模组复用同一 `Id` 会抛出 `InvalidOperationException` 并保留原声明。不同记录不能复用非预留的独立 `customEnumValue`（9 至 14、16 至 255），预留默认值 20 可由多个模组共用。
+配方类型的 `Id` 必填且不能为空白。同一 `Id` 只能由一个模组声明；其他模组复用同一 `Id` 会抛出 `InvalidOperationException` 并保留原声明。不同记录不能复用非预留的独立 `CustomEnumValue`（9 至 14、16 至 255），预留默认值 20 可由多个模组共用。
 
 用 `DspCore.Bind(this, ModKind.Standard)` 返回的 `ModContext` 登记，查询返回只读描述。
 
 ## 当前能力：标记自定义物品类型
 
 ```csharp
-mod.RegisterItemType(
-    id: "example-items",
-    displayName: "Example Items",
-    itemIds: new[] { 9501, 9502 });
+mod.RegisterItemType("example-items", "Example Items", type => type.ItemIds = new[] { 9501, 9502 });
 ```
 
-`ItemIds` 指属于该类型的已有物品。派生缓存重建时，DSPCore 会把这些物品的 `ItemProto.Type` 设置为 `customEnumValue`（省略时为 `GameEnums.CustomItemTypeValue`，即 `100`），并保留 item id 到 descriptor 的查询映射。这个 stable id / runtime id 是 DSPCore 自己的作者层类型，不是 CLR enum literal 名称。
+`ItemIds` 指属于该类型的已有物品。派生缓存重建时，DSPCore 会把这些物品的 `ItemProto.Type` 设置为 `CustomEnumValue`（省略时为 `GameEnums.CustomItemTypeValue`，即 `100`），并保留 item id 到 descriptor 的查询映射。这个 stable id / runtime id 是 DSPCore 自己的作者层类型，不是 CLR enum literal 名称。
 
 需要和其他物品类型区分时，可以指定独立的 `EItemType` 数值。原版占用 0 至 11，12 至 255 都是空闲槽位，下例使用 12 和 14：
 
 ```csharp
-mod.RegisterItemType(
-    id: "example-star-ring-items",
-    displayName: "Star Ring Items",
-    itemIds: new[] { 9601 },
-    customEnumValue: 12);
+mod.RegisterItemType("example-star-ring-items", "Star Ring Items", type =>
+{
+    type.ItemIds = new[] { 9601 };
+    type.CustomEnumValue = 12;
+});
 ```
 
 未指定的记录继续落在预留值 `100`，与其他模组的默认声明兼容。
 
-物品类型的 `Id` 同样必填且不能为空白。不同模组不能复用同一 `Id`；非预留的独立 `customEnumValue`（12 至 255）也不能被其他记录占用。省略该值或显式使用预留值 `100` 的记录可以跨模组共存，按值查询返回最后登记的记录。
+物品类型的 `Id` 同样必填且不能为空白。不同模组不能复用同一 `Id`；非预留的独立 `CustomEnumValue`（12 至 255）也不能被其他记录占用。省略该值或显式使用预留值 `100` 的记录可以跨模组共存，按值查询返回最后登记的记录。
 
 也可以在已经拿到 `ItemProto` 时直接标记：
 
@@ -71,8 +68,8 @@ bool isCustom = itemProto.IsCustomItemType();
 - 声明校验失败、跨模组冲突或无效机器类型都会在写入前抛出异常，不改变已有声明、机器匹配器槽位或运行时 ID 分配；运行时 ID 分配在并发调用下保持稳定且不重复。
 - 注册和构建器合并时会复制 `RecipeIds`、`ItemIds` 和 `AssemblerItemIds` 为只读快照；之后修改调用方传入的列表/数组或读取到的集合，不会改变校验索引、派生缓存或机器匹配结果。
 - 派生缓存重建时，DSPCore 会给每个配方类型和物品类型分配运行时 ID，并查找 `RecipeIds` / `ItemIds` 指向的原型。
-- 找到的配方会被设置为 `customEnumValue`（默认 `20`），并建立 recipe id 到 descriptor 的映射。
-- 找到的物品会被设置为该记录的 `customEnumValue`（省略时为 `100`），并建立 item id 到 descriptor 的映射。
+- 找到的配方会被设置为 `CustomEnumValue`（默认 `20`），并建立 recipe id 到 descriptor 的映射。
+- 找到的物品会被设置为该记录的 `CustomEnumValue`（省略时为 `100`），并建立 item id 到 descriptor 的映射。
 - `ItemProto.SetCustomItemType()` 会直接修改目标物品的 `Type` 字段，适合在 `DataUpdates` 或 `DataFinalFixes` 中对已存在物品做临时或手动 marker。
 - `GameEnums.CanAssemblerUseRecipe(assemblerEntityId, recipeId)` 可复用同一套限制判断。
 - `GameEnums.TryGetRecipeTypeForRecipe(...)` 和 `TryGetItemTypeForItem(...)` 可查询运行时映射。
@@ -96,12 +93,18 @@ bool isCustom = itemProto.IsCustomItemType();
 请在 9 至 14 或 16 至 255 中选用空闲数值；非预留数值在已登记记录间互斥，冲突注册会被拒绝。请与其他模组协调编号；数值直接写入已有配方，不会新增 CLR 枚举名称。下例中的 12 号机器可以额外接受 Assemble、9 和 10 三类配方。
 
 ```csharp
-mod.RegisterRecipeType("casting", "Casting", new[] { 9554 }, customEnumValue: 9);
+mod.RegisterRecipeType("casting", "Casting", type =>
+{
+    type.RecipeIds = new[] { 9554 };
+    type.CustomEnumValue = 9;
+});
 var registration = mod.RegisterRecipeTypeMatcher((ERecipeType)12,
     type => type == ERecipeType.Assemble || (int)type == 9 || (int)type == 10);
 ```
 
 选择器、生产计算与原版蓝图复制/粘贴/预建体应用（`BuildingParameters` 的 5 处配方类型比较）共用匹配器。同一机器类型的多个匹配器按注册顺序组合，任一匹配器接受即放行；某个匹配器抛异常时 DSPCore 会上报并继续评估后面的匹配器。机器类型必须是 1 至 255 的有效字节值；`None`、负数或越界值会在登记前抛出 `ArgumentOutOfRangeException`，不会落入其他槽位。请保留返回的句柄，卸载时调用 `Dispose()`；释放句柄只移除本次登记，其他匹配器继续生效。
+
+用 `mod.GetRecipeTypeRuntimeId(id)` 或 `mod.GetItemTypeRuntimeId(id)` 获取类型运行时编号。首次调用分配编号，后续调用沿用同一类型的编号。
 
 ## 示例
 

@@ -16,7 +16,7 @@ internal static partial class Program
         SaveRecoveryStatus Read(bool strict)
         {
             using var reader = new BinaryReader(new MemoryStream(bytes));
-            return reader.ReadBlocks((_, _) => events.Add(-1),
+            return reader.ReadBlocks(new[] {
                 SaveField.Read("list", list => list.ReadList(item =>
                 {
                     int id = item.ReadInt32();
@@ -27,7 +27,7 @@ internal static partial class Program
                         throw new InvalidDataException("optional item");
                     }
                 })),
-                SaveField.Read("neighbor", field => events.Add(field.ReadInt32())));
+                SaveField.Read("neighbor", field => events.Add(field.ReadInt32())) }, (_, _) => events.Add(-1));
         }
         Equal(SaveRecoveryStatus.Complete, Read(false), "ordinary list damage is local");
         SequenceEqual(new[] { 1, 2, 17 }, events, "later item and field survive");
@@ -36,8 +36,8 @@ internal static partial class Program
         SequenceEqual(new[] { 1 }, events, "rejection bypasses recovery and stops both loops");
         using var damaged = new BinaryReader(new MemoryStream(bytes));
         NamedSaveExpect<SaveImportRejectedException>(() => damaged.ReadBlocks(
-            (tag, error) => throw new SaveImportRejectedException(tag, error),
-            SaveField.Read("neighbor", field => field.ReadInt64())), "error callback can reject a required field");
+            new[] { SaveField.Read("neighbor", field => field.ReadInt64()) },
+            (tag, error) => throw new SaveImportRejectedException(tag, error)), "error callback can reject a required field");
     }
 
     private static void StrictSaveImports()
@@ -46,7 +46,7 @@ internal static partial class Program
         WriteLegacy("native", ("mod.a", 99));
         DspCore.ProtoRegistration.Data("owner", data =>
         {
-            data.CreateItem("machine", preferredId: 9100);
+            data.CreateItem(new ProtoStableId("machine", 9100));
             data.RegisterLegacyId(ProtoKind.Item, "machine", 8061, "old");
         });
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
@@ -57,8 +57,10 @@ internal static partial class Program
             if (failure == "before") throw new SaveImportRejectedException("profile mismatch");
         });
         Lifecycle.OnBeforeLoad(_ => { events.Add("before"); DspCore.Bind("owner", ModKind.Standard).ActivateLegacyProtoIds("old"); });
-        DspCore.Bind("mod.a", ModKind.Standard).OnProtoIdsRemapped(_ => throw new SaveImportRejectedException("too late"));
-        DspCore.Bind("mod.b", ModKind.Standard).OnProtoIdsRemapped(map => events.Add("mapped:" + map.MapItem(8061)));
+        var first = DspCore.Bind("mod.a", ModKind.Standard);
+        var second = DspCore.Bind("mod.b", ModKind.Standard);
+        using var rejectedRemap = first.OnProtoIdsRemapped(_ => throw new SaveImportRejectedException("too late"));
+        using var neighborRemap = second.OnProtoIdsRemapped(map => events.Add("mapped:" + map.MapItem(8061)));
         Lifecycle.OnAfterLoad(() => events.Add("after"));
         Lifecycle.OnLoadFinished(ok => events.Add("finished:" + ok));
         void Import(BinaryReader reader)
@@ -81,9 +83,18 @@ internal static partial class Program
         {
             foreach (var phase in new[] { CoreLoadOrder.Preload, CoreLoadOrder.Postload })
             {
-                DspCore.Bind("mod.a", ModKind.Standard).Save(w => w.Write(12), Import, () => events.Add("reset"), phase, legacy);
+                first.Save(w => w.Write(12), Import, options =>
+                {
+                    options.IntoOtherSave = () => events.Add("reset");
+                    options.LoadOrder = phase;
+                    options.LegacyDspModSaveImport = legacy;
+                });
                 void Neighbor(BinaryReader reader) => events.Add("neighbor:" + reader.ReadInt32());
-                DspCore.Bind("mod.b", ModKind.Standard).Save(w => w.Write(34), Neighbor, loadOrder: phase, legacyDspModSaveImport: new(Neighbor));
+                second.Save(w => w.Write(34), Neighbor, options =>
+                {
+                    options.LoadOrder = phase;
+                    options.LegacyDspModSaveImport = new(Neighbor);
+                });
                 SaveRuntime.OnSave("native");
                 void Load(string slot, string mode, string expected)
                 {
@@ -119,7 +130,7 @@ internal static partial class Program
             object? next = null;
             bool retry = true, original = true;
             failure = "import";
-            DspCore.Bind("mod.a", ModKind.Standard).Save(_ => { }, Import, () =>
+            first.Save(_ => { }, Import, options => options.IntoOtherSave = () =>
             {
                 SaveRuntime.CloseLoadStream();
                 failure = "";
@@ -142,7 +153,12 @@ internal static partial class Program
     {
         Directory.CreateDirectory(GameConfig.gameSaveFolder);
         int resets = 0, migrations = 0;
-        var state = DspCore.Bind("mod.a", ModKind.Standard).SaveAuto<ValidatedState>(intoOtherSave: _ => resets++, migrate: (_, _) => migrations++, loadOrder: CoreLoadOrder.Preload);
+        var state = DspCore.Bind("mod.a", ModKind.Standard).SaveAuto<ValidatedState>(options =>
+        {
+            options.IntoOtherSave = _ => resets++;
+            options.Migrate = (_, _) => migrations++;
+            options.LoadOrder = CoreLoadOrder.Preload;
+        });
         state.Value = 42;
         SaveRuntime.OnSave("auto");
         state.Reject = true;

@@ -16,7 +16,7 @@ var mod = DspCore.Bind(this, ModKind.Standard);
 
 int boseMatrix = 6278; // Use the final ID assigned to your matrix item.
 
-mod.AddMatrix(boseMatrix, new Color32(51, 102, 204, 255))
+mod.RegisterMatrix(boseMatrix, new Color32(51, 102, 204, 255))
    .SetShaderState(0.75f)
    .SetMetadataEquivalent(6001, 2)   // equals two electromagnetic matrices
    .SetMetadataEquivalent(6002, 1);  // equals one energy matrix
@@ -30,7 +30,7 @@ Register during your mod `Awake` (before the data phase), and make sure the item
 
 ## Runtime behavior
 
-`AddMatrix` makes the slot immediately queryable. `Color32` tints the lab window progress bar. `SetShaderState` takes a finite production animation state, including zero, and defaults to the sixth vanilla state. Identical repeats are allowed and conflicting values throw.
+`RegisterMatrix` makes the slot immediately queryable. `Color32` tints the lab window progress bar. `SetShaderState` takes a finite production animation state, including zero, and defaults to the sixth vanilla state. Identical repeats are allowed and conflicting values throw.
 
 ## Lab research speed
 
@@ -45,7 +45,7 @@ Declare the multiplier when creating an item or cloning a building during the da
 - With no custom matrices registered, `Matrices.Count` is `6`, DSPCore leaves vanilla `LabComponent.matrixIds`, `matrixPoints`, and `matrixShaderStates` untouched, and the matrix slots retain their original layout.
 - After registration, `LabComponent.matrixIds` becomes `6001..6006` plus custom item ids; `matrixPoints` and `matrixShaderStates` grow with it, and `matrixServed` / `matrixIncServed` are resized in `LabComponent.SetFunction` while keeping existing stock.
 - Research speed limits, needed matrices, stock insertion, lab chaining, and property override items iterate the actual matrix indices; hot paths only compare integers and look up tables without boxing or allocations. Old saves or old labs with six-slot stock arrays are expanded automatically while preserving existing stock before research speed calculation, needs refresh, stock insertion, lab chaining, and window updates; negative or missing matrix stock stops research instead of returning a negative speed.
-- DSPCore refreshes matrix tables and generated metadata costs before preload and tech dependency rebuilding. `data.CreateTech` defaults to lab research. `.Matrix(item, points)` appends a cost and preserves the selected mode even if a matrix is registered later. Choose `.ItemUnlock()` for item unlocks.
+- DSPCore refreshes matrix tables and generated metadata costs before preload and tech dependency rebuilding. `data.CreateTech` defaults to lab research. `.Matrix(item, points)` appends a cost and preserves the selected mode even if a matrix is registered later. Choose `.LabTech(false)` for item unlocks.
 - When late registration happens before the next Tick/Import, `PlanetFactory.EntityFastFillIn` expands the entity lab's matrix stock arrays first so old six-slot labs cannot overflow the new `matrixIds`; `UILabWindow._OnInit` leaves the recipe empty instead of dereferencing `maincraft` when a matrix item proto is not in `LDB` yet.
 - In matrix mode the lab window shows extra slots according to icon enablement; outside matrix mode custom matrix slots become visible again while recipe-only expanded slots beyond the current matrix count keep their original visibility instead of being forced visible.
 - By default, the seventh and later matrices reuse the vanilla fully-lit shader state for matrix animation, and `LabMatrixEffect` clones extra cubes from the equivalent base matrix or the first cube.

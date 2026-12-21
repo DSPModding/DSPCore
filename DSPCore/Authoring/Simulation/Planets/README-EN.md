@@ -1,6 +1,6 @@
 # Planet Systems
 
-The Planets module lets mods create one system per loaded `PlanetFactory`. Authors can use `mod.PlanetSystem<TSystem>(...)` for systems with parameterless constructors, and pass a factory when construction needs the `PlanetFactory` immediately. DSPCore forwards factory creation, local planet rendering, factory ticks, and sidecar save lifecycle calls.
+The Planets module lets mods create one system per loaded `PlanetFactory`. Authors can use `mod.RegisterPlanetSystem<TSystem>(...)` for systems with parameterless constructors, and pass a factory when construction needs the `PlanetFactory` immediately. DSPCore forwards factory creation, local planet rendering, factory ticks, and sidecar save lifecycle calls.
 
 ## What This Module Provides
 
@@ -13,11 +13,11 @@ The Planets module lets mods create one system per loaded `PlanetFactory`. Autho
 ## Capability: Short Planet System Registration
 
 ```csharp
-mod.PlanetSystem<ExamplePlanetSystem>(
-    systemId: "com.example.planet-cache");
+mod.RegisterPlanetSystem<ExamplePlanetSystem>(
+    systemId: "sample-planet-cache");
 ```
 
-`mod.PlanetSystem<TSystem>(...)` creates the system with a parameterless constructor and writes `systemId` and `PlanetFactory` into the system context. Use `mod.PlanetSystem(systemId, factory => new MySystem(factory))` when construction needs to read `PlanetFactory` immediately. Look up an instance with `PlanetSystems.TryGet<MySystem>(factory, systemId, out var system)`.
+`mod.RegisterPlanetSystem<TSystem>(...)` creates the system with a parameterless constructor and writes `systemId` and `PlanetFactory` into the system context. Use `mod.RegisterPlanetSystem(systemId, factory => new MySystem(factory))` when construction needs to read `PlanetFactory` immediately. Look up an instance with `factory.TryGetPlanetSystem<MySystem>(systemId, out var system)`.
 
 ## Boundaries
 

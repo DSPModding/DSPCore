@@ -56,30 +56,30 @@ public class UiCheckBox : MonoBehaviour {
     }
 
     /// <summary>在指定位置创建勾选框。Creates a checkbox at the given position.</summary>
-    public static UiCheckBox CreateCheckBox(float x, float y, RectTransform parent, ConfigEntry<bool> config,
+    public static UiCheckBox CreateCheckBox(RectTransform parent, float x, float y, ConfigEntry<bool> config,
         string label = "", int fontSize = 15) {
-        if (config == null) return CreateCheckBox(x, y, parent, false, label, fontSize).WithConfigEntry(null);
-        return CreateCheckBox(x, y, parent, config.Value, label, fontSize).WithConfigEntry(config);
+        if (config == null) return CreateCheckBox(parent, x, y, false, label, fontSize).BindConfig(null);
+        return CreateCheckBox(parent, x, y, config.Value, label, fontSize).BindConfig(config);
     }
 
     /// <summary>
     /// 创建并双向绑定到 DSPCore 响应式布尔配置项的勾选框。
     /// Creates a checkbox two-way bound to a reactive DSPCore boolean option entry.
     /// </summary>
-    public static UiCheckBox CreateCheckBox(float x, float y, RectTransform parent, OptionEntry<bool> option,
-        string label = "", int fontSize = 15, Action<bool> onChanged = null) {
-        if (option == null) return CreateCheckBox(x, y, parent, false, label, fontSize).WithOptionEntry(null, onChanged);
-        return CreateCheckBox(x, y, parent, option.Value, label, fontSize).WithOptionEntry(option, onChanged);
+    public static UiCheckBox CreateCheckBox(RectTransform parent, float x, float y, OptionEntry<bool> option,
+        string label = "", Action<bool> onChanged = null, int fontSize = 15) {
+        if (option == null) return CreateCheckBox(parent, x, y, false, label, fontSize).BindOption(null, onChanged);
+        return CreateCheckBox(parent, x, y, option.Value, label, fontSize).BindOption(option, onChanged);
     }
 
     /// <summary>在指定位置创建勾选框。Creates a checkbox at the given position.</summary>
-    public static UiCheckBox CreateCheckBox(float x, float y, RectTransform parent, bool check, string label = "",
+    public static UiCheckBox CreateCheckBox(RectTransform parent, float x, float y, bool check, string label = "",
         int fontSize = 15) {
-        return CreateCheckBox(x, y, parent, fontSize).WithCheck(check).WithLabelText(label);
+        return CreateCheckBox(parent, x, y, fontSize).WithCheck(check).WithLabelText(label);
     }
 
     /// <summary>在指定位置创建勾选框。Creates a checkbox at the given position.</summary>
-    public static UiCheckBox CreateCheckBox(float x, float y, RectTransform parent, int fontSize = 15) {
+    public static UiCheckBox CreateCheckBox(RectTransform parent, float x, float y, int fontSize = 15) {
         InitBaseObject();
         var go = Instantiate(_baseObject, parent, false);
         go.name = "dspcore-check-box";
@@ -125,14 +125,14 @@ public class UiCheckBox : MonoBehaviour {
     }
 
     /// <summary>设置控件的标签文本。Sets the control label.</summary>
-    public void SetLabelText(string val) {
+    internal void SetLabelText(string val) {
         if (LabelText != null) {
             UiControlLocalization.SetLabel(LabelText, val, UpdateLabelTextWidth);
         }
     }
 
     /// <summary>设置控件能否交互。Sets whether the control accepts input.</summary>
-    public void SetEnable(bool on) {
+    internal void SetEnable(bool on) {
         if (UiButton) UiButton.enabled = on;
         if (on) {
             if (BoxImage) BoxImage.color = BoxColor;
@@ -151,7 +151,7 @@ public class UiCheckBox : MonoBehaviour {
     private Action<bool> _optionChanged;
 
     /// <summary>双向绑定配置项，传空值解除原绑定。Binds a configuration entry in both directions or unbinds it when null.</summary>
-    public void SetConfigEntry(ConfigEntry<bool> config) {
+    internal void SetConfigEntry(ConfigEntry<bool> config) {
         UnbindAll();
         if (config == null) return;
         _config = config;
@@ -167,7 +167,7 @@ public class UiCheckBox : MonoBehaviour {
     /// 将勾选框双向绑定到 DSPCore 响应式布尔配置项，并在控件销毁时自动退订。
     /// Two-way binds this checkbox to a DSPCore reactive boolean option entry and unsubscribes on destroy.
     /// </summary>
-    public void SetOptionEntry(OptionEntry<bool> option, Action<bool> onChanged = null) {
+    internal void SetOptionEntry(OptionEntry<bool> option, Action<bool> onChanged = null) {
         UnbindAll();
         if (option == null) return;
         _option = option;
@@ -179,6 +179,9 @@ public class UiCheckBox : MonoBehaviour {
         };
         option.Changed += _optionChanged;
     }
+
+    /// <summary>解除当前配置绑定并停止接收变更。Releases the current binding and stops receiving changes.</summary>
+    public void Unbind() => UnbindAll();
 
     private void UnbindAll() {
         if (_config != null && _configChanged != null) _config.SettingChanged -= _configChanged;
@@ -239,7 +242,7 @@ public class UiCheckBox : MonoBehaviour {
     }
 
     /// <summary>绑定配置项并返回当前控件。Binds a configuration entry and returns this control.</summary>
-    public UiCheckBox WithConfigEntry(ConfigEntry<bool> config) {
+    public UiCheckBox BindConfig(ConfigEntry<bool> config) {
         SetConfigEntry(config);
         return this;
     }
@@ -248,7 +251,7 @@ public class UiCheckBox : MonoBehaviour {
     /// 链式绑定到 DSPCore 响应式布尔配置项。
     /// Fluently two-way binds this checkbox to a DSPCore reactive boolean option entry.
     /// </summary>
-    public UiCheckBox WithOptionEntry(OptionEntry<bool> option, Action<bool> onChanged = null) {
+    public UiCheckBox BindOption(OptionEntry<bool> option, Action<bool> onChanged = null) {
         SetOptionEntry(option, onChanged);
         return this;
     }

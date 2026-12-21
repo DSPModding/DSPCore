@@ -3,15 +3,16 @@ using DSPCore;
 
 internal static class ConflictGovernanceExample
 {
-    internal static void Register(ModContext mod)
+    internal static void Register(BepInEx.BaseUnityPlugin plugin)
     {
-        mod.ClaimExclusiveDomain(ExclusiveDomains.TechTreeOverhaul, "Rebuilds research prerequisites");
-        mod.DeclareDomainCompatibleWith(ExclusiveDomains.TechTreeOverhaul, "example.research.partner");
+        var mod = DspCore.Bind(plugin, ModKind.Standard, b => b
+            .Exclusive(ExclusiveDomain.TechTreeOverhaul, "Rebuilds research prerequisites")
+            .CompatibleWith(ExclusiveDomain.TechTreeOverhaul, "example.research.partner"));
         mod.DataUpdates(data =>
         {
-            var recipe = data.FindRecipe(1);
+            var recipe = data.GetRecipe(1);
             if (recipe != null) recipe.TimeSpend = Math.Max(1, recipe.TimeSpend / 2);
-        }, after: new[] { "example.recipe.balance" });
+        }, o => o.After("example.recipe.balance"));
     }
 
     internal static void Describe(Action<string> log)

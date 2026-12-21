@@ -12,6 +12,6 @@
 
 ## 在计算器中显示
 
-用现有 UI 实现 `IProductionView`，让 `Select` 返回选项的 `Value`。用 `ProductionCalculatorExample.Refresh(view, new ProductionEvalContext(History: GameMain.history))` 刷新页面。离线导出可以省略 `History`，也可以直接跳过控件，使用过程的默认设置。
+用现有 UI 实现 `IProductionView`，让 `Select` 返回选项的 `Value`。用 `ProductionCalculatorExample.Refresh(view, new ProductionEvalContext { History = GameMain.history })` 刷新页面。离线导出可以省略 `History`，也可以直接跳过控件，使用过程的默认设置。
 
 示例每次刷新都重新取快照。若页面要保留手动选择，可按模组 GUID、过程 ID 和参数键保存用户改过的值。切换存档或 `Production.Version` 变化时要重新求值。详见[生产过程契约](../README.md)。

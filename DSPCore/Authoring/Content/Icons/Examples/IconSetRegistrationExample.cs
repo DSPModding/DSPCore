@@ -28,9 +28,9 @@ public static class IconSetRegistrationExample
 
         // Id 是 DSPCore 内部查找图标的稳定键。
         // Id is the stable key used by DSPCore and other capabilities.
-        pack.IconFromResources(
+        pack.Icon(
             id: "default-machine",
-            resourcesPath: "default-machine");
+            path: "default-machine");
 
         pack.IconFromEmbedded(
             id: "embedded-machine",

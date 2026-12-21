@@ -17,7 +17,7 @@ public static class Achievements
         DspCore.Achievements.SetVanillaAchievementsEnabled(mod, enabled, reason);
 
     /// <summary>仅阻止竞争性上传，传入 false 可撤销当前模组的请求。Blocks competitive uploads only, passing false withdraws this mod's request.</summary>
-    public static void BlockCompetitiveUpload(this ModContext mod, bool block = true) =>
+    public static void SetCompetitiveUploadBlocked(this ModContext mod, bool block) =>
         DspCore.Achievements.BlockCompetitiveUpload((mod ?? throw new ArgumentNullException(nameof(mod))).Guid, block);
 
     /// <summary>

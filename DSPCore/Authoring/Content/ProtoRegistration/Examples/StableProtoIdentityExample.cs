@@ -23,8 +23,8 @@ public static class StableProtoIdentityExample
         mod.Resources.Text("example.tower2", "enUS", "Observation tower II");
         mod.Data(data =>
         {
-            data.CreateBuilding("tower", prefabPath, "example.tower");
-            data.CloneBuilding("tower-mk2", "tower", "example.tower2");
+            data.CreateBuilding("tower", prefabPath).Name("example.tower");
+            data.CloneBuilding("tower-mk2", "tower").Name("example.tower2");
             data.CreateSignal("tower-ready", iconPath, gridIndex);
             data.RegisterLegacyBuildingModel("tower", "tower", 651, "tower-save-v1");
         });
@@ -35,17 +35,17 @@ public static class StableProtoIdentityExample
         mod.Data(data =>
         {
             data.RegisterItem(
+                new ProtoStableId("example-machine", 9501, new[] { "example-machine-old" }),
                 itemProto.SetGridIndex(tab, row: 1, index: 5),
-                ProtoStableId.Of("example-machine", 9501, "example-machine-old"),
                 purpose: "Declare stable example machine");
-            mod.AddToBuildBar(3, itemProto);
+            mod.RegisterBuildBarItem(3, itemProto);
         });
 
         mod.DataUpdates(data =>
         {
             data.RegisterRecipe(
+                new ProtoStableId("example-machine-recipe", preferredId: 9502),
                 recipeProto.SetGridIndex(tab, row: 1, index: 6),
-                ProtoStableId.Of("example-machine-recipe", preferredId: 9502),
                 purpose: "Declare stable example machine recipe");
         });
     }

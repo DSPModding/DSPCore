@@ -15,8 +15,9 @@ public static class Saves
     /// 立即保存所有跨存档数据。
     /// Saves all global save data immediately.
     /// </summary>
-    public static void SaveGlobal()
+    public static void SaveGlobal(this ModContext mod)
     {
+        if (mod == null) throw new System.ArgumentNullException(nameof(mod));
         GlobalSaveRuntime.Save();
     }
 

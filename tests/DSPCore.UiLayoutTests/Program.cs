@@ -284,10 +284,19 @@ internal static class Program
             Node("$", "", "window", created: false),
             Node("ctrl", "$", "button", created: true, text: "Apply"));
         var json = ToJson(new UiDesign { panels = new[] { panel } });
-        mod.RegisterPanel("panel.id", json);
+        panel.owner = "";
+        var localJson = ToJson(new UiDesign { panels = new[] { panel } });
+        var panelId = mod.RegisterPanel(localJson);
+        Equal("panel.id", panelId, "reuse panel identity from JSON");
+        var other = new ModContext("other");
+        Expect<ArgumentException>(() => other.RegisterPanel(json), "foreign owner");
 
         var window = CreateWindowCore("public-panel");
-        var controls = window.ApplyPanel(mod, "panel.id");
+        Expect<InvalidOperationException>(() => window.ApplyPanel(panelId), "unowned window");
+        window.Owner = other;
+        Expect<KeyNotFoundException>(() => window.ApplyPanel(panelId), "other owner cannot read registered panel");
+        window.Owner = mod;
+        var controls = window.ApplyPanel(panelId);
         True(controls.TryGetValue("ctrl", out var control), "ApplyPanel returns the generated control.");
         var label = control!.GetComponentInChildren<Text>(true);
         True(label != null && label.text == "Apply", "generated button creates its label text.");
@@ -295,6 +304,9 @@ internal static class Program
         Equal("panel.id", PanelKey(window).id, "public apply stores the declared panel id.");
 
         var direct = CreateWindowCore("direct-panel");
+        Expect<System.IO.InvalidDataException>(() => direct.ApplyLayout(localJson), "no owner on either side");
+        direct.Owner = mod;
+        True(direct.ApplyLayout(localJson).ContainsKey("ctrl"), "inherit owner from window");
         var directControls = direct.ApplyLayout(json);
         True(directControls.ContainsKey("ctrl"), "ApplyLayout parses and applies the JSON design.");
     }

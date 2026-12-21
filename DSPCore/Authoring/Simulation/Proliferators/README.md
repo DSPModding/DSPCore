@@ -4,13 +4,13 @@
 
 ## 注册和刷新
 
-在插件 `Awake` 中调用 `mod.ProliferatorModifier(...)` 设置一个点数，或调用 `mod.ProliferatorModifierRange(...)` 设置包含两个端点的区间。新的声明会替换同一模组 GUID 和 ID 的旧声明。
+在插件 `Awake` 中调用 `mod.RegisterProliferatorModifier(id, (metric, level), (kind, value))` 设置一个点数，或调用 `mod.RegisterProliferatorModifier(id, (metric, min, max), (kind, value))` 设置包含两个端点的区间。新的声明会替换同一模组 GUID 和 ID 的旧声明。
 
 `SetLevelBase` 为每个点数和指标设置基础增幅。有多个启用的基础声明时，优先级最大的获胜，同优先级按模组 GUID、声明 ID 的序数顺序决出。诊断会指明获胜和被覆盖的声明。`AddBonus` 增加百分点，例如 `0.05` 表示增加 5 个百分点，`Multiply` 缩放聚合后的增幅。声明数值必须为有限值：`SetLevelBase` 不得小于 0，`AddBonus` 不得小于 `-1`，`Multiply` 不得为负；越界声明在替换旧声明前即被拒绝。
 
-DSPCore 在原型加载和读档后自动刷新。`isEnabled` 只在刷新时求值，科技变化后可以在主线程调用 `Proliferators.Refresh()` 立即应用。刷新基于启动时的曲线重算，所以多次刷新不会累计上一次的结果。点数 0 对应未喷涂物品，改这一层会影响读取该层的原版逻辑。
+DSPCore 在原型加载和读档后自动刷新。`IsEnabled` 只在刷新时求值，科技变化后可以在主线程调用 `mod.RefreshProliferators()` 立即应用。刷新基于启动时的曲线重算，所以多次刷新不会累计上一次的结果。点数 0 对应未喷涂物品，改这一层会影响读取该层的原版逻辑。
 
-如果七张 `Cargo` 表中有表缺失或不足 11 级，DSPCore 会跳过本次写入。表恢复完整后，可调用 `Proliferators.Refresh()` 重试。
+如果七张 `Cargo` 表中有表缺失或不足 11 级，DSPCore 会跳过本次写入。表恢复完整后，可调用 `mod.RefreshProliferators()` 重试。
 
 ## 聚合与精度
 

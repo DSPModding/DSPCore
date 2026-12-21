@@ -17,7 +17,7 @@ var handle = mod.PickItem()
     .Draggable()
     .Filter(item => item.ID >= 9000)
     .OnSelected(item => { if (item != null) selectedItemId = item.ID; })
-    .OpenCancelable();
+    .Open();
 ```
 
 ## Configure and open
@@ -26,12 +26,12 @@ var handle = mod.PickItem()
 - `InitialTab(1)` and `InitialTab(2)` select vanilla item pages, including the corresponding icon pages in the signal picker. Other numbers throw. A string resolves against this mod first, then a unique ID. Unknown IDs leave the default page. The last setting wins.
 - `ShowLocked()` includes locked items and recipes while retaining machine restrictions and filters. Signal icons already follow vanilla visibility independently of unlocks. `Draggable()` enables left-button dragging. Both settings default to false and accept false to turn them off.
 - `Filter(...)` runs during grid refresh and again on the final candidate. Errors are reported under the calling mod. A rejected result, cancellation, or unavailable or busy picker sends one `null` to `OnSelected(...)`. An existing selection stays active when another caller finds it busy.
-- `Open()` opens immediately. `OpenCancelable()` also returns a `PickerHandle`. On the UI thread, `handle.Cancel()` ends only this call. A same-kind open inside a close callback waits until the next update and can be cancelled while waiting.
+- `Open()` returns a `PickerHandle`. On the UI thread, `handle.Cancel()` ends only this call. A same-kind open inside a close callback waits until the next update and can be cancelled while waiting.
 - The nearest `UiWindow` or top-level canvas child owns an anchored popup. Losing the window or disabling the anchor closes the popup and releases its filter. Without an anchor, use the vanilla close controls or the handle. UI teardown releases pending handles.
 
 ## Vanilla surfaces
 
-Register tabs with `mod.AddTab(...)` and assign native `GridIndex` cells with `GridIndexes.From(...)`. DSPCore sizes arrays, buffers, materials, hit testing and visible content from the grid data, moving collisions to later empty cells. This covers the vanilla item, recipe, signal and tag-icon grids, including other windows that reuse them. Independent third-party pickers need their own adapters.
+Register tabs with `mod.RegisterTab(...)` and assign native `GridIndex` cells with `GridIndexes.From(...)`. DSPCore sizes arrays, buffers, materials, hit testing and visible content from the grid data, moving collisions to later empty cells. This covers the vanilla item, recipe, signal and tag-icon grids, including other windows that reuse them. Independent third-party pickers need their own adapters.
 
 ## Loot Filter And Replicator Window
 

@@ -6,6 +6,21 @@ using UnityEngine.UI;
 
 namespace DSPCore;
 
+/// <summary>配置浏览器的列表宽度和固定的页眉页脚。Configures browser list width and fixed header and footer areas.</summary>
+public sealed class UiCardBrowserOptions : UiPagedListOptions
+{
+    internal UiCardBrowserOptions() { }
+
+    /// <summary>左侧列表宽度，默认 270。Left list width, defaulting to 270.</summary>
+    public float ListWidth { get; set; } = 270f;
+
+    /// <summary>固定页眉高度，零表示省略。Fixed header height, omitted at zero.</summary>
+    public float HeaderHeight { get; set; }
+
+    /// <summary>固定页脚高度，零表示省略。Fixed footer height, omitted at zero.</summary>
+    public float FooterHeight { get; set; }
+}
+
 /// <summary>
 /// DSPCore UI 短入口门面。
 /// Short entry facade for DSPCore UI controls.
@@ -18,7 +33,6 @@ public static partial class Ui
     /// </summary>
     /// <typeparam name="T">条目类型。Item type.</typeparam>
     /// <param name="parent">父节点。Parent node.</param>
-    /// <param name="objectName">节点名称。Node name.</param>
     /// <param name="left">距父节点左上角向右偏移。Left offset from the parent's top-left corner.</param>
     /// <param name="top">距父节点左上角向下偏移。Top offset from the parent's top-left corner.</param>
     /// <param name="width">控件总宽度。Total control width.</param>
@@ -26,22 +40,11 @@ public static partial class Ui
     /// <param name="keySelector">条目稳定键选择器。Stable key selector for items.</param>
     /// <param name="bindList">把条目写入列表槽位的回调。Callback that writes an item into a list slot.</param>
     /// <param name="bindDetail">把选中条目写入详情区的回调。Callback that writes the selected item into the detail area.</param>
-    /// <param name="pageSize">每页条目数。Items per page.</param>
-    /// <param name="listWidth">左侧列表宽度。Width of the left list.</param>
-    /// <param name="emptyText">空态文案；为空时使用默认文案。Empty-state text; defaults to the built-in text when omitted.</param>
+    /// <param name="configure">可选的分页和布局设置。Optional paging and layout configuration.</param>
     /// <returns>卡片浏览控件。Card browser control.</returns>
-    public static UiCardBrowser<T> CardBrowser<T>(RectTransform parent, string objectName, float left, float top, float width,
+    public static UiCardBrowser<T> CardBrowser<T>(RectTransform parent, float left, float top, float width,
         float height, Func<T, string> keySelector, Action<int, T, UiPagedSlot> bindList, Action<T, UiCardDetail> bindDetail,
-        int pageSize = UiPagerState.DefaultPageSize, float listWidth = 270f, string? emptyText = null)
-    {
-        return CardBrowser(parent, objectName, left, top, width, height, 0f, 0f, keySelector, bindList, bindDetail,
-            pageSize, listWidth, emptyText);
-    }
-
-    /// <summary>在列表和详情上下预留固定高度的通栏插槽，零高度省略对应节点。Reserves fixed full-width slots above and below the list and detail, omitting zero-height slots.</summary>
-    public static UiCardBrowser<T> CardBrowser<T>(RectTransform parent, string objectName, float left, float top, float width,
-        float height, float headerHeight, float footerHeight, Func<T, string> keySelector, Action<int, T, UiPagedSlot> bindList,
-        Action<T, UiCardDetail> bindDetail, int pageSize = UiPagerState.DefaultPageSize, float listWidth = 270f, string? emptyText = null)
+        Action<UiCardBrowserOptions>? configure = null)
     {
         if (parent == null) throw new ArgumentNullException(nameof(parent));
         if (keySelector == null) throw new ArgumentNullException(nameof(keySelector));
@@ -51,14 +54,20 @@ public static partial class Ui
         if (!IsFinite(top)) throw new ArgumentOutOfRangeException(nameof(top));
         if (!IsFinite(width) || width <= 0f) throw new ArgumentOutOfRangeException(nameof(width));
         if (!IsFinite(height) || height <= 0f) throw new ArgumentOutOfRangeException(nameof(height));
+        var options = new UiCardBrowserOptions();
+        configure?.Invoke(options);
+        float headerHeight = options.HeaderHeight;
+        float footerHeight = options.FooterHeight;
+        float listWidth = options.ListWidth;
+        int pageSize = options.PageSize;
         if (!IsFinite(headerHeight) || headerHeight < 0f || headerHeight >= height) throw new ArgumentOutOfRangeException(nameof(headerHeight));
         if (!IsFinite(footerHeight) || footerHeight < 0f || headerHeight + footerHeight >= height) throw new ArgumentOutOfRangeException(nameof(footerHeight));
         if (pageSize < 1) throw new ArgumentOutOfRangeException(nameof(pageSize));
         if (!IsFinite(listWidth) || listWidth <= 0f || listWidth + UiCardBrowser<T>.Gap >= width) {
             throw new ArgumentOutOfRangeException(nameof(listWidth));
         }
-        return new UiCardBrowser<T>(parent, objectName ?? "card-browser", left, top, width, height, keySelector, bindList,
-            bindDetail, pageSize, listWidth, emptyText, headerHeight, footerHeight);
+        return new UiCardBrowser<T>(parent, options.ObjectName ?? "card-browser", left, top, width, height, keySelector, bindList,
+            bindDetail, pageSize, listWidth, options.EmptyText, headerHeight, footerHeight);
     }
 
     private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);

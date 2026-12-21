@@ -4,13 +4,13 @@ Use `Proliferators` to change extra products (`ExtraProduct`), production speed 
 
 ## Registration and Refresh
 
-In the plugin's `Awake`, use `mod.ProliferatorModifier(...)` for one level or `mod.ProliferatorModifierRange(...)` for an inclusive range. A declaration replaces an earlier one with the same owner GUID and ID.
+In the plugin's `Awake`, use `mod.RegisterProliferatorModifier(id, (metric, level), (kind, value))` for one level or `mod.RegisterProliferatorModifier(id, (metric, min, max), (kind, value))` for an inclusive range. A declaration replaces an earlier one with the same owner GUID and ID.
 
 `SetLevelBase` assigns a base bonus for each matching level and metric. When multiple enabled definitions overlap, the highest priority wins. Ties resolve in ascending ordinal order of the mod GUID and declaration ID. Diagnostics record the winner and the overridden definition. `AddBonus` adds percentage points, where `0.05` adds five points. `Multiply` scales the combined bonus. Declared values must be finite: `SetLevelBase` must be at least 0, `AddBonus` must be at least `-1`, and `Multiply` must not be negative. Invalid declarations are rejected before they can replace an earlier one.
 
-DSPCore refreshes after proto loading and save loading. It evaluates `isEnabled` during refresh. Call `Proliferators.Refresh()` on the main thread when a technology changes the predicate. Every refresh starts from the startup curve. Level 0 represents unsprayed items, so a declaration at that level changes vanilla logic that reads the level 0 entry.
+DSPCore refreshes after proto loading and save loading. It evaluates `IsEnabled` during refresh. Call `mod.RefreshProliferators()` on the main thread when a technology changes the predicate. Every refresh starts from the startup curve. Level 0 represents unsprayed items, so a declaration at that level changes vanilla logic that reads the level 0 entry.
 
-If any of the seven `Cargo` tables is missing or has fewer than 11 levels, DSPCore skips the write. Call `Proliferators.Refresh()` to retry once the tables are complete.
+If any of the seven `Cargo` tables is missing or has fewer than 11 levels, DSPCore skips the write. Call `mod.RefreshProliferators()` to retry once the tables are complete.
 
 ## Aggregation and Precision
 

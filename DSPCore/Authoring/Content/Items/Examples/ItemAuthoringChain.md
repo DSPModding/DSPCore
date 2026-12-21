@@ -22,6 +22,6 @@
 ## 常见误用
 
 - 不要把 Items 当成自动构造器；它不填充 `ItemProto` 的业务字段。
-- 不要把建造栏位置塞进 `GridIndex`；建造栏仍使用 `mod.AddToBuildBar(category, item)`。
+- 不要把建造栏位置塞进 `GridIndex`；建造栏仍使用 `mod.RegisterBuildBarItem(category, item)`。
 
 代码示例见 `ItemAuthoringChainExample.cs`。

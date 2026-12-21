@@ -1,7 +1,5 @@
-# Building Parameters Example
+# 建筑模式复制 / Copying a building mode
 
-Use this when a building has settings that should survive copy-paste and blueprint placement. Keep the block ID stable and small.
+用 `mod.RegisterBlueprint` 登记稳定的块 ID。将自己的模式查询和设置函数传给 [Register](BuildingParametersExample.cs)。查询函数收到负数时读取预建筑，遇到不支持的建筑返回 `null`。`CanPaste` 检查已有实体，`ApplyPrebuild` 在建成后自行校验并应用模式。只有负载包含原型编号时才需设置 `RemapIds`。
 
-Use the `mod.Blueprint(...)` integer-payload overload for ordinary settings. Use `mod.BlueprintBlock(...)` for `BuildingParameterBlock` callbacks. Both methods take an optional `remapIds` callback for prototype references.
-
-普通设置用 `mod.Blueprint(...)` 传输整数数组。需要完整参数块时使用 `mod.BlueprintBlock(...)`。两种入口都支持 `remapIds`，只转换负载中明确保存原型编号的字段。
+Register a stable block ID with `mod.RegisterBlueprint`. Supply your mode reader and writer to [Register](BuildingParametersExample.cs). The reader handles negative IDs as prebuilds and returns `null` for unsupported buildings. `CanPaste` checks existing entities. `ApplyPrebuild` validates and applies the mode after construction. Set `RemapIds` only for payloads that contain prototype IDs.

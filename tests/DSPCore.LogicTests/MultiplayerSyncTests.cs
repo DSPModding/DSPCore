@@ -74,8 +74,8 @@ internal static partial class Program
         Reject<InvalidDataException>(() => Import(corrupt));
         Equal(0, calls, "no partial settings on failed preflight");
         string cancelled = "";
-        DspCore.Bind("a", ModKind.Standard).RegisterModSync("1", importJoinState: _ => calls++, onJoinAborted: () => cancelled += "a");
-        DspCore.Bind("z", ModKind.Standard).RegisterModSync("1", importJoinState: r => r.ReadByte(), onJoinAborted: () => cancelled += "z");
+        DspCore.Bind("a", ModKind.Standard).RegisterModSync("1", o => { o.ImportJoinState = _ => calls++; o.OnJoinAborted = () => cancelled += "a"; });
+        DspCore.Bind("z", ModKind.Standard).RegisterModSync("1", o => { o.ImportJoinState = r => r.ReadByte(); o.OnJoinAborted = () => cancelled += "z"; });
         Reject<InvalidDataException>(() => Import(data));
         Equal("za", cancelled, "started imports cancelled in reverse order including failing importer");
         Equal(1, DspCore.Errors.Reports.Count, "callback error reported");

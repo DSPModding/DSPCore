@@ -39,7 +39,7 @@ Current built-in checks cover:
 
 ## Conflict governance
 
-Call `DspCore.Bind(this, ModKind.Standard, exclusiveDomains: new[] { ExclusiveDomains.GalaxyGeneration })` in `Awake` to claim additional domains. Total conversions must select `ModKind.VanillaOverhaul`. Two total conversions conflict even when they touch separate resources.
+Call `DspCore.Bind(this, ModKind.Standard, b => b.Exclusive(ExclusiveDomain.GalaxyGeneration))` in `Awake` to claim additional domains. Total conversions must select `ModKind.VanillaOverhaul`. Two total conversions conflict even when they touch separate resources.
 
 | Check | Query on `Diagnostics` | Result |
 | --- | --- | --- |
@@ -51,7 +51,7 @@ The copied error report lists all three under `== Conflict Governance ==`. See t
 
 ### Claims and compatibility
 
-IDs and GUIDs are trimmed and compared case-insensitively. Repeating a claim merges compatible GUIDs and replaces the reason only when nonblank. Compatibility cannot waive total conversion or automatic resource conflicts. For other domains either owner can call `mod.DeclareDomainCompatibleWith(domainId, otherGuid)` to resolve the pair in that domain. Compatibility can precede a claim and never creates one by itself.
+Use `ExclusiveDomain.Custom("industry:balance")` for a shared custom domain. IDs and GUIDs are trimmed and compared case-insensitively. Repeating a claim merges compatible GUIDs and replaces the reason only when nonblank. Compatibility cannot waive total conversion or automatic resource conflicts. For other domains either owner can call `b.CompatibleWith(domain, otherGuid)` to resolve the pair in that domain. Compatibility can precede a claim and never creates one by itself.
 
 ### Field audit
 

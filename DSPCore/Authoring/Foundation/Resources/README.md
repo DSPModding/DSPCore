@@ -14,7 +14,7 @@ Resources 模块记录模组共享资源声明，并把本地化条目写入 DSP
 - 用 `mod.Resources` 注册文本和图标时，自动沿用绑定时的身份、资源根和程序集。
 - 已知目标 Proto 类型时，可以直接用 `pack.ItemIcon(...)`、`RecipeIcon(...)`、`TechIcon(...)` 或 `SignalIcon(...)`。挂载的虚拟路径按原文查找，未命中时再查资源包路径。原版 `TutorialProto` 没有图标字段。
 - 本地化条目会统一写入 DSP 的 key 索引和语言字符串数组，不需要每个模组自己反射 `Localization`。
-- 本地化条目注册后可以立刻通过 `ModResources.Translate(...)` 或 `pack.Translate(...)` 查询，不需要等待 DSP `Localization.LoadLanguage`。
+- 本地化条目注册后可以立刻通过 `ModResources.Translate(...)` 查询，不需要等待 DSP `Localization.LoadLanguage`。
 - 玩家或翻译者可以在 BepInEx config 下维护 `DSPCore/Locales/locale-<language>.tsv` 覆盖任意模组的翻译；覆盖层会同时影响实时查询和原版语言数组。
 - 中英文或多语言文本可以和功能声明分开维护，减少 UI、Proto、Tabs 里硬编码字符串。
 - 翻译表可以两层级 JSON 形式随插件 DLL 嵌入分发，`mod.Localization.LoadEmbedded(...)` 内建解析、语言别名解析、缺失回退、占位符校验和统计明细，不需要额外 JSON 库。
@@ -22,13 +22,13 @@ Resources 模块记录模组共享资源声明，并把本地化条目写入 DSP
 ## 功能：用资源包短入口登记资源和文本
 
 ```csharp
-var mod = DspCore.Bind(this, ModKind.Standard, "assets");
+var mod = DspCore.Bind(this, ModKind.Standard, b => b.Assets("assets"));
 var pack = mod.Resources;
 
 pack.Root(id: "example-assets", keyword: "assets");
 pack.Text("ExampleMachines", "zhCN", "示例机器");
 pack.Text("ExampleMachines", "enUS", "Example Machines");
-var title = pack.Translate("ExampleMachines", language: "zhCN");
+var title = ModResources.Translate("ExampleMachines", language: "zhCN");
 pack.ItemIcon("example-machine-icon", "icons/example-machine.png", itemId: 9554);
 ```
 

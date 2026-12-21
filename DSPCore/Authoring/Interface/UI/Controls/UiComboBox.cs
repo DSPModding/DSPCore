@@ -52,7 +52,7 @@ public class UiComboBox : MonoBehaviour {
     }
 
     /// <summary>在指定位置创建下拉框。Creates a dropdown at the given position.</summary>
-    public static UiComboBox CreateComboBox(float x, float y, RectTransform parent) {
+    public static UiComboBox CreateComboBox(RectTransform parent, float x, float y) {
         InitBaseObject();
         var gameObject = Instantiate(_baseObject, parent, false);
         gameObject.name = "dspcore-combo-box";
@@ -79,7 +79,7 @@ public class UiComboBox : MonoBehaviour {
     }
 
     /// <summary>设置下拉框标签和条目的字号。Sets the font size of the dropdown label and items.</summary>
-    public void SetFontSize(int size) {
+    internal void SetFontSize(int size) {
         foreach (var text in _comboBox.m_DropDownContent.GetComponentsInChildren<Text>(true)) {
             text.fontSize = size;
         }
@@ -94,7 +94,7 @@ public class UiComboBox : MonoBehaviour {
     public IReadOnlyList<string> Items => _comboBox.Items;
 
     /// <summary>翻译并替换条目，静默收回越界下标。Translates and replaces items and silently clamps the selection.</summary>
-    public void SetItems(params string[] items) {
+    internal void SetItems(params string[] items) {
         UiControlLocalization.SetItems(_comboBox, items, 8, RefreshSilently);
     }
 
@@ -111,7 +111,7 @@ public class UiComboBox : MonoBehaviour {
     internal void SetEditable(bool editable) => Binding.SetEditable(editable);
 
     /// <summary>静默设置当前条目下标。Sets the current item index without raising a selection event.</summary>
-    public void SetIndex(int index) {
+    internal void SetIndex(int index) {
         // Vanilla Start otherwise overwrites explicit selections and raises a change event.
         bool previous = _refreshingItems;
         _refreshingItems = true;
@@ -125,7 +125,7 @@ public class UiComboBox : MonoBehaviour {
     }
 
     /// <summary>调整下拉框尺寸，非正值保留对应原尺寸。Resizes the dropdown while keeping dimensions with nonpositive arguments.</summary>
-    public void SetSize(float width, float height) {
+    internal void SetSize(float width, float height) {
         var rtrans = (RectTransform)_comboBox.transform;
         rtrans.sizeDelta =
             new(width > 0f ? width : rtrans.sizeDelta.x, height > 0f ? height : rtrans.sizeDelta.y);
@@ -143,7 +143,7 @@ public class UiComboBox : MonoBehaviour {
     }
 
     /// <summary>双向绑定配置项，传空值解除原绑定。Binds a configuration entry in both directions or unbinds it when null.</summary>
-    public void SetConfigEntry(ConfigEntry<int> config) {
+    internal void SetConfigEntry(ConfigEntry<int> config) {
         UnbindAll();
         if (config == null) return;
         SetIndex(config.Value);
@@ -157,6 +157,9 @@ public class UiComboBox : MonoBehaviour {
     private ConfigEntry<int> _config;
     private EventHandler _configChanged;
 
+    /// <summary>解除当前配置绑定并停止接收变更。Releases the current binding and stops receiving changes.</summary>
+    public void Unbind() => UnbindAll();
+
     private void UnbindAll() {
         if (_config != null && _configChanged != null) _config.SettingChanged -= _configChanged;
         _config = null;
@@ -165,17 +168,17 @@ public class UiComboBox : MonoBehaviour {
     }
 
     /// <summary>绑定整数下标，传空值解除绑定。Binds an integer index or clears the binding when null.</summary>
-    public void SetOptionEntry(OptionEntry<int> option, Action<int> onChanged = null) => Binding.SetOptionEntry(option, onChanged);
+    internal void SetOptionEntry(OptionEntry<int> option, Action<int> onChanged = null) => Binding.SetOptionEntry(option, onChanged);
 
     /// <summary>按枚举值顺序绑定选项。Binds choices in enumeration value order.</summary>
-    public void SetOptionEntry<TEnum>(OptionEntry<TEnum> option, Action<TEnum> onChanged = null)
+    internal void SetOptionEntry<TEnum>(OptionEntry<TEnum> option, Action<TEnum> onChanged = null)
         where TEnum : struct, Enum => Binding.SetOptionEntry(option, onChanged);
 
     /// <summary>绑定字符串选项并刷新显示名，传空值解除绑定。Binds string choices and their labels or clears the binding when null.</summary>
-    public void SetOptionEntry(OptionEntry<string> option, Action<string> onChanged = null) => Binding.SetOptionEntry(option, onChanged);
+    internal void SetOptionEntry(OptionEntry<string> option, Action<string> onChanged = null) => Binding.SetOptionEntry(option, onChanged);
 
     /// <summary>链式绑定具名字符串选项。Fluently binds a named string choice.</summary>
-    public UiComboBox WithOptionEntry(OptionEntry<string> option, Action<string> onChanged = null) {
+    public UiComboBox BindOption(OptionEntry<string> option, Action<string> onChanged = null) {
         SetOptionEntry(option, onChanged);
         return this;
     }
@@ -205,13 +208,13 @@ public class UiComboBox : MonoBehaviour {
     }
 
     /// <summary>添加用户选择监听并返回当前下拉框。Subscribes to user selections and returns this dropdown.</summary>
-    public UiComboBox WithOnSelChanged(Action<int> action) {
+    internal UiComboBox WithOnSelChanged(Action<int> action) {
         OnSelChanged += action;
         return this;
     }
 
     /// <summary>绑定配置项并返回当前控件。Binds a configuration entry and returns this control.</summary>
-    public UiComboBox WithConfigEntry(ConfigEntry<int> config) {
+    public UiComboBox BindConfig(ConfigEntry<int> config) {
         SetConfigEntry(config);
         return this;
     }
@@ -220,7 +223,7 @@ public class UiComboBox : MonoBehaviour {
     /// 链式双向绑定到 DSPCore 响应式整数索引配置项。
     /// Fluently two-way binds this dropdown to a DSPCore reactive integer option entry.
     /// </summary>
-    public UiComboBox WithOptionEntry(OptionEntry<int> option, Action<int> onChanged = null) {
+    public UiComboBox BindOption(OptionEntry<int> option, Action<int> onChanged = null) {
         SetOptionEntry(option, onChanged);
         return this;
     }
@@ -229,7 +232,7 @@ public class UiComboBox : MonoBehaviour {
     /// 链式双向绑定到 DSPCore 响应式枚举配置项。
     /// Fluently two-way binds this dropdown to a DSPCore reactive enum option entry.
     /// </summary>
-    public UiComboBox WithOptionEntry<TEnum>(OptionEntry<TEnum> option, Action<TEnum> onChanged = null)
+    public UiComboBox BindOption<TEnum>(OptionEntry<TEnum> option, Action<TEnum> onChanged = null)
         where TEnum : struct, Enum {
         SetOptionEntry(option, onChanged);
         return this;

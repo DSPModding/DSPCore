@@ -25,7 +25,7 @@ var cargo = new IconToolNew.IconDesc
 };
 
 itemProto.SetCargoIconDesc(cargo);
-Icons.RegisterCargoIconDesc(9554, cargo);
+mod.RegisterCargoIconDesc(9554, cargo);
 data.CreateItem("chip").CargoIconDesc(cargo).StackSize(100);
 ```
 
@@ -45,10 +45,10 @@ data.CreateItem("chip").CargoIconDesc(cargo).StackSize(100);
 ## 功能：用资源包注册共享图标
 
 ```csharp
-var mod = DspCore.Bind(this, ModKind.Standard, "assets/icons");
+var mod = DspCore.Bind(this, ModKind.Standard, b => b.Assets("assets/icons"));
 var pack = mod.Resources;
 
-pack.IconFromFile("example-file-icon", "example-icon.png", fallbackIconId: "default-machine");
+pack.Icon("example-file-icon", "example-icon.png", fallbackIconId: "default-machine");
 pack.IconFromEmbedded("example-embedded-icon", "ExampleMod.Assets.example-icon.png");
 pack.IconFromAssetBundle("example-bundle-icon", "example-icons", "example-machine");
 pack.ItemIcon("example-machine", "example-machine.png", itemId: 9554);
@@ -59,13 +59,13 @@ pack.ItemIcon("example-machine", "example-machine.png", itemId: 9554);
 ## 功能：注册独立共享图标
 
 ```csharp
-pack.IconFromResources(
+pack.Icon(
     id: "example-icon",
-    resourcesPath: "icons/example-icon");
+    path: "icons/example-icon");
 
-pack.IconFromFile(
+pack.Icon(
     id: "example-file-icon",
-    filePath: "example-icon.png",
+    path: "example-icon.png",
     fallbackIconId: "example-icon");
 
 pack.IconFromEmbedded(
@@ -84,7 +84,7 @@ pack.IconFromAssetBundle(
 
 资源 DLL、AssetBundle 和本地 PNG 目录都能挂载成虚拟 `Resources` 路径，例如 `Assets/example/icons/machine`。挂载后可以直接设置原型的 `IconPath`，也可以把同样的路径传给物品、配方或科技构建器的 `.Icon(...)`。若先调用 `.Icon(...)` 再挂载对应虚拟图标，挂载完成后会回写到原型的 `IconPath`。虚拟路径和挂载前缀按大小写不敏感匹配；只提供 `Texture2D` 的图标在查找时会包装成缓存的 `Sprite`。[挂载方法与路径规则](../../Foundation/Resources/README.md#虚拟图标路径)
 
-只用 DLL 里的一张图时，可以用 `pack.IconFromAssemblyFile(...)` 注册共享图标，或用 `pack.BindAssemblyIconToProto(...)` 直接绑定目标。解析图标时，DSPCore 按图标所属模组查找 DLL。对单个 AssetBundle 或已加载程序集的图标，三个构建器都提供 `.IconFromAssetBundle(bundlePath, assetName)` 和 `.IconFromEmbedded(assembly, resourceName)`。
+只用 DLL 里的一张图时，可以用 `pack.IconFromAssemblyFile(...)` 注册共享图标，或用 `pack.BindAssemblyIconToProto(...)` 直接绑定目标。解析图标时，DSPCore 按图标所属模组查找 DLL。对单个 AssetBundle 或绑定插件的嵌入图标，三个构建器都提供 `.IconFromAssetBundle(bundlePath, assetName)` 和 `.IconFromEmbedded(resourceName)`。
 
 PNG 会转换成带 mipmap 的 `ARGB32` 纹理，使用双线性过滤和 Clamp 边界。AB 包使用导入时的纹理格式和尺寸。
 

@@ -23,9 +23,9 @@ internal static partial class Program
             var alpha = DspCore.Bind("mod.poll.a", ModKind.Standard);
             var beta = DspCore.Bind("mod.poll.b", ModKind.Standard);
             var hits = 0;
-            KeyBindHandle first = alpha.KeyBind("same", "First", "K", () => hits++);
-            KeyBindHandle second = beta.KeyBind("same", "Second", "J");
-            Reject<ArgumentNullException>(() => alpha.KeyBind("same", "Invalid", "L", callback: null!));
+            KeyBindHandle first = alpha.BindKey("same", "First", "K", () => hits++);
+            KeyBindHandle second = beta.BindKey("same", "Second", "J");
+            Reject<ArgumentNullException>(() => alpha.BindKey("same", "Invalid", "L", callback: null!));
             var id = FindBuiltinKeyId("DSPCore.mod.poll.a.same");
             VFInput.override_keys[id] = new CombineKey((int)KeyCode.P, 2, ECombineKeyAction.OnceClick, false);
             Input.Press(KeyCode.K);
@@ -53,7 +53,7 @@ internal static partial class Program
             False(second.WasPressed, "typing suppresses press polling");
             VFInput.inputing = false;
             VFInput.override_keys[id] = default;
-            alpha.KeyBind("same", "Replacement", "J");
+            alpha.BindKey("same", "Replacement", "J");
             True(first.WasPressed, "existing handle follows replacement and default reset");
             KeyBindRuntime.Update();
             Equal(1, hits, "poll-only replacement retires the old callback");

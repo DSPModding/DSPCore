@@ -6,6 +6,16 @@ using static DSPCore.UiRectTransformUtils;
 
 namespace DSPCore;
 
+/// <summary>指定滚动卡片的滚动条显示方式。Controls scrollbar visibility on a scrollable card.</summary>
+public enum UiScrollbarMode
+{
+    /// <summary>需要滚动时显示。Shows the scrollbar when needed.</summary>
+    AutoHide,
+
+    /// <summary>仅使用滚轮或拖动。Allows scrolling without a visible scrollbar.</summary>
+    Hidden
+}
+
 /// <summary>
 /// 贴合原版戴森球计划视觉语言的页面布局骨架：直角半透明底板、1px 细分割线、扁平导航行与细滚动条。
 /// Vanilla-DSP-styled page layout scaffold featuring sharp rectilinear translucent surfaces, 1px hairline dividers, flat nav rows, and slim scrollbars.
@@ -481,17 +491,9 @@ public static partial class UiPageLayout {
     /// Creates a scrollable sharp-edged surface with an auto-hiding slim vertical scrollbar by default.
     /// </summary>
     public static RectTransform CreateScrollableContentCard(RectTransform parent, string objectName, float left,
-        float top, float width, float height, float contentHeight, bool strong = false) {
-        return CreateScrollableContentCard(parent, objectName, left, top, width, height, contentHeight, strong,
-            showScrollbar: true);
-    }
-
-    /// <summary>
-    /// 构造一张可滚动的直角平面区块并显式控制是否启用自动隐藏右侧细滚动条。
-    /// Creates a scrollable sharp-edged surface with explicit control over its auto-hiding slim vertical scrollbar.
-    /// </summary>
-    public static RectTransform CreateScrollableContentCard(RectTransform parent, string objectName, float left,
-        float top, float width, float height, float contentHeight, bool strong, bool showScrollbar) {
+        float top, float width, float height, float contentHeight, bool strong = false,
+        UiScrollbarMode scrollbarMode = UiScrollbarMode.AutoHide) {
+        bool showScrollbar = scrollbarMode == UiScrollbarMode.AutoHide;
         const float scrollbarWidth = 5f;
         const float scrollbarGap = 4f;
         RectTransform card = CreateContentCard(parent, objectName, left, top, width, height, strong);

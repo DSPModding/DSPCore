@@ -32,22 +32,22 @@ mod.DataFinalFixes(data =>
 });
 ```
 
-Use `priority` to adjust order inside the same phase. Lower values run earlier; equal priorities keep registration order.
+Use `o => o.Priority = 10` to adjust order inside the same phase. Lower values run earlier; equal priorities keep registration order.
 
 Register callbacks before their phase starts. During a callback you can still declare protos for the current phase and register callbacks or protos for a phase that has not started. Adding a callback once its phase starts, or a proto once that phase's callbacks finish, throws `InvalidOperationException` without changing the object's ID or the mapping file.
 
 ## Capability: Directly Register New Proto Objects
 
-Register a prepared proto on the bound mod. Use the phase callbacks above when you need to inspect other declarations.
+If you need the ID before a phase runs, `mod.GetData()` gives immediate access to registration for `Data`. A specified phase must still accept declarations. This does not trigger callbacks or insert the proto into LDB. Inside a callback use the supplied `data` directly.
 
 ```csharp
-mod.RegisterItem(itemProto);
-mod.RegisterRecipe(recipeProto, CoreDataPhase.DataUpdates);
-mod.RegisterTech(techProto);
-mod.RegisterTutorial(tutorialProto);
+var data = mod.GetData();
+data.RegisterItem("machine", itemProto);
+data.RegisterTech("automation", techProto);
+mod.GetData(CoreDataPhase.DataUpdates).RegisterRecipe("make-machine", recipeProto);
 ```
 
-In a phase, `data.TryResolveItemId("part", out var id)` uses the bound owner. Outside phases use `ProtoIds.TryResolveItemId("other.mod:part", out var id)` for another mod. `ProtoIds.TryResolveRecipeId`, `TryResolveTechId` and `TryResolveId` follow the same convention. `ProtoIds.TryGetStableKey` returns the qualified key for a runtime ID.
+In a phase, `data.TryGetItemId("part", out var id)` uses the bound owner. Outside phases use `ProtoIds.TryGetItemId("other.mod:part", out var id)` for another mod. `ProtoIds.TryGetRecipeId`, `TryGetTechId` and `TryGetId` follow the same convention. `ProtoIds.TryGetStableKey` returns the qualified key for a runtime ID.
 
 ## Capability: Use Stable Proto Identity
 
@@ -57,7 +57,7 @@ The owner GUID must be nonempty and contain no control characters. GUIDs, stable
 
 Items, techs and tutorials use `9000..11999`. Recipes prefer `9000..9999` because vanilla crafting counters above this range can overlap collection counters. The fallback is `10000..11999`. Standalone signals use free, unreserved slots in `1..999`. Encoded icons reach `59999` and use `ProtoIdRemapTable.MapEncodedSignal`. Models prefer `1000..1499` and can extend through `2047`.
 
-`ProtoIds.GetSnapshot()` contains applied canonical identities and new fixed IDs. `ProtoIds.Compare(remote)` compares assignments. `ProtoIds.Resolve(saved)` builds a single-step mapping. `TryMap` returns false for missing identities. `data.RegisterLegacyId(kind, key, savedId, migration)` and `RegisterLegacyBuildingModel(itemKey, modelKey, savedModelIndex, migration)` declare rules for identified legacy formats. After identifying the format, call [`mod.ActivateLegacyProtoIds`](../../Simulation/Saves/README-EN.md#translating-ids-in-private-data) for this load. If an old model number now belongs to a vehicle, use a building-specific rule. Pass both original IDs to `TryMapBuildingModel`. Only the matching item and model pair uses that rule.
+`ProtoIds.GetSnapshot()` contains applied canonical identities and new fixed IDs. `ProtoIds.GetSnapshot().Compare(remote)` compares assignments. `ProtoIds.Resolve(saved)` builds a single-step mapping. `TryMap` returns false for missing identities. `data.RegisterLegacyId(kind, key, savedId, migration)` and `RegisterLegacyBuildingModel(itemKey, modelKey, savedModelIndex, migration)` declare rules for identified legacy formats. After identifying the format, call [`mod.ActivateLegacyProtoIds`](../../Simulation/Saves/README-EN.md#translating-ids-in-private-data) for this load. If an old model number now belongs to a vehicle, use a building-specific rule. Pass both original IDs to `TryMapBuildingModel`. Only the matching item and model pair uses that rule.
 `ProtoIds.GetLegacyIds()` returns an immutable snapshot taken at call time. `savedId` must be within the valid ID range for its proto kind; declaring a different `savedId` for the same mod, migration and identity, or mapping one source ID to another stable key, throws without adding a rule. Public snapshot and remap entries reject `null` inputs, and snapshot construction also rejects sequences containing `null` elements.
 
 Building rules recover the saved item ID through its primary key or a declared alias. `savedModelIndex` starts the old range. Each variant maps by offset over the length of the current model range. A matching building rule takes precedence over global model mappings even when the model ID stays the same. Activated rules that map a pair to the same target apply once. Conflicting targets or an old range outside 1–2047 block the load.
@@ -65,23 +65,21 @@ Building rules recover the saved item ID through its primary key or a declared a
 ```csharp
 mod.Data(data =>
 {
-    data.RegisterItem(itemProto, ProtoStableId.Of("example-machine", preferredId: 9501));
-    mod.AddToBuildBar(3, itemProto);
+    data.RegisterItem(new ProtoStableId("example-machine", preferredId: 9501), itemProto);
+    mod.RegisterBuildBarItem(3, itemProto);
 });
 ```
 
 If a stable key was renamed in a newer version, pass the old key as an alias:
 
 ```csharp
-ProtoStableId.Of("example-machine-v2", preferredId: 9501, "example-machine");
+var identity = new ProtoStableId("example-machine-v2", 9501, new[] { "example-machine" });
 ```
 
 Direct entries also support stable identity:
 
 ```csharp
-mod.RegisterRecipe(
-    recipeProto,
-    ProtoStableId.Of("example-machine-recipe", preferredId: 9502));
+mod.GetData().RegisterRecipe(new ProtoStableId("example-machine-recipe", 9502), recipeProto);
 ```
 
 Registrations without a stable identity still use the supplied `Proto.ID`. If they duplicate existing LDB data or another registration in the `Data` phase, DSPCore treats that as a registration error instead of silently replacing existing content. Cross-mod mutation or explicit replacement belongs in `DataUpdates` / `DataFinalFixes`.
@@ -97,7 +95,7 @@ Multi-variant models are validated as a contiguous range. An invalid ID or path 
 If the item or recipe should appear on a DSPCore custom page, register the page through Tabs first, then generate the `GridIndex` from the returned `TabSlot`:
 
 ```csharp
-TabSlot machinesTab = mod.AddTab(
+TabSlot machinesTab = mod.RegisterTab(
     id: "example-machines",
     titleKey: "ExampleMachines",
     iconIdOrAssetPath: "example-machines-icon");
@@ -125,7 +123,7 @@ Do not put everything into `DataFinalFixes`. Use it only for work that truly dep
 ## What DSPCore Does After The Call
 
 - Startup only records data phase callbacks and direct registrations; it does not write LDB immediately.
-- When runtime enters a phase, it first executes callbacks for that phase by `priority` and registration order.
+- When runtime enters a phase, it first runs callbacks in dependency order, breaking ties by priority and then registration order.
 - Protos registered through `ProtoPhaseContext` are assigned to the currently executing phase.
 - Registrations with `ProtoStableId` resolve the final runtime int ID before insertion: existing mapping first, then aliases, then preferred int, then custom ID allocation.
 - Runtime then reads registrations by phase and groups them by concrete Proto type before writing them to the matching LDB `ProtoSet`.
@@ -134,7 +132,7 @@ Do not put everything into `DataFinalFixes`. Use it only for work that truly dep
 - Each phase is applied only once, so repeated runtime triggers do not reinsert the same phase.
 - After final fixes, DSPCore rebuilds LDB indices, item derived caches, model derived caches, recipe derived caches, custom recipe types, signal indices, and icon caches.
 
-Use `data.FindItem`, `data.FindRecipe` or `data.Access` to inspect visible protos. See [ProtoAccess](../ProtoAccess/README-EN.md).
+Use `data.GetItem`, `data.GetRecipe` or `data.GetTech` to inspect visible protos. See [ProtoAccess](../ProtoAccess/README-EN.md).
 
 ## What This Block Does Not Own
 

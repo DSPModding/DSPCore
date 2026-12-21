@@ -165,7 +165,7 @@ internal static partial class Program
         var comboConfig = new ConfigFile().Bind("layout", "combo", 0);
         var comboRoot = new RectTransform { sizeDelta = new Vector2(200f, 30f) };
         UiComboBox? builtCombo = null;
-        var comboNode = GridDsl.LabeledComboBoxNode(new string('W', 1000), new[] { "A", "B" }, comboConfig)
+        var comboNode = GridDsl.LabeledComboBoxNode(comboConfig, new string('W', 1000), new[] { "A", "B" })
             .OnBuilt(combo => builtCombo = combo);
         comboNode.Build(new UiWindow(), comboRoot, new LayoutRect(0f, 0f, 200f, 30f));
         True(builtCombo != null, "combo node built");
@@ -176,7 +176,7 @@ internal static partial class Program
         var sliderConfig = new ConfigFile().Bind("layout", "slider", 0L);
         var sliderRoot = new RectTransform { sizeDelta = new Vector2(200f, 30f) };
         UiSlider? builtSlider = null;
-        var sliderNode = GridDsl.LabeledSliderNode<long>(new string('W', 1000), sliderConfig, null!)
+        var sliderNode = GridDsl.LabeledSliderNode<long>(sliderConfig, new string('W', 1000), null!)
             .OnBuilt(slider => builtSlider = slider);
         sliderNode.Build(new UiWindow(), sliderRoot, new LayoutRect(0f, 0f, 200f, 30f));
         True(builtSlider != null, "slider node built");

@@ -43,7 +43,7 @@ internal static partial class Program
         void Activate(int id)
         {
             StableProtoIdRuntime.ResetForTests();
-            int assigned = StableProtoIdRuntime.ResolveForRegistration(ProtoKind.Model, "owner", ProtoStableId.Of("building", id), 0,
+            int assigned = StableProtoIdRuntime.ResolveForRegistration(ProtoKind.Model, "owner", new ProtoStableId("building", id), 0,
                 id == 1101 ? [] : [1101], 2);
             StableProtoIdRuntime.Activate(ProtoKind.Model, assigned, "owner", "test/path");
         }
@@ -52,7 +52,7 @@ internal static partial class Program
         var bytes = Export();
         File.WriteAllBytes(path, bytes);
         SaveRuntime.OnSave("ids");
-        True(ProtoIds.Compare(ProtoIdSaveRuntime.ReadFooter(path)!).Matches, "footer snapshot");
+        True(ProtoIds.GetSnapshot().Compare(ProtoIdSaveRuntime.ReadFooter(path)!).Matches, "footer snapshot");
         True(SaveRuntime.OnPreLoad("ids"), "matching profile");
         True(Saves.CurrentProtoIdRemap == null, "no-op context");
         Equal(1001, ProtoIdSaveRuntime.Overrides![new(3, 2, 1)], "embedded BuildBar");

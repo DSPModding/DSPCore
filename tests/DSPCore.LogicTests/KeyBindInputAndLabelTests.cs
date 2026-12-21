@@ -13,9 +13,9 @@ internal static partial class Program
         VFInput.inputing = true;
         try
         {
-            mod.KeyBind("edit", "Edit", "K", () => hits++);
-            mod.KeyBind("hold", "Hold", "K", () => hits++, CoreKeyAction.Hold);
-            mod.KeyBind("release", "Release", "K", () => hits++, CoreKeyAction.Release);
+            mod.BindKey("edit", "Edit", "K", () => hits++);
+            mod.BindKey("hold", "Hold", "K", () => hits++, options => options.Action = CoreKeyAction.Hold);
+            mod.BindKey("release", "Release", "K", () => hits++, options => options.Action = CoreKeyAction.Release);
             Input.Press(KeyCode.K);
             KeyBindRuntime.Update();
             Equal(0, hits, "typing suppresses press and hold callbacks");
@@ -36,8 +36,8 @@ internal static partial class Program
                 hits++;
                 VFInput.inputing = true;
             }
-            mod.KeyBind("first", "First", "J", StartTyping);
-            mod.KeyBind("second", "Second", "J", StartTyping);
+            mod.BindKey("first", "First", "J", StartTyping);
+            mod.BindKey("second", "Second", "J", StartTyping);
             Input.Reset();
             Input.Press(KeyCode.J);
             KeyBindRuntime.Update();
@@ -56,7 +56,7 @@ internal static partial class Program
         try
         {
             var mod = DspCore.Bind("mod.labels", ModKind.Standard);
-            mod.KeyBind("edit", "vanilla.edit", "K", () => { });
+            mod.BindKey("edit", "vanilla.edit", "K", () => { });
             Localization.Languages = [new() { lcId = Localization.LCID_ZHCN }, new() { lcId = Localization.LCID_ENUS }];
             Localization.namesIndexer = new() { ["vanilla.edit"] = 0 };
             Localization.strings = [["编辑"], ["Edit"]];
@@ -72,7 +72,7 @@ internal static partial class Program
             Equal("修改", Localization.currentStrings[slot], "updated source translation reaches key label");
             Equal("Edit", Localization.strings[1][slot], "single-language override leaves other languages alone");
             Equal(2f, Localization.floats[1][0], "vanilla numeric slots survive key projection");
-            mod.KeyBind("edit", "late.label", "K", () => { });
+            mod.BindKey("edit", "late.label", "K", () => { });
             Equal("late.label", Localization.currentStrings[slot], "literal replaces previous alias in place");
             DspCore.Resources.RegisterLocalization(new LocalizationEntry("late.label", "enUS", "Late", "mod.labels"));
             KeyBindRuntime.Update();

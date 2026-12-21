@@ -6,4 +6,4 @@ namespace DSPCore;
 /// </summary>
 /// <param name="BlockId">参数块稳定 ID。Stable block ID.</param>
 /// <param name="Data">整数参数负载。Integer payload.</param>
-public sealed record BuildingParameterBlock(string BlockId, int[] Data);
+internal sealed record BuildingParameterBlock(string BlockId, int[] Data);

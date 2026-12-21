@@ -8,122 +8,122 @@ internal static partial class Program
     private static void VanillaMutationTests()
     {
         ExpectMutationConflict<ItemProto>(ProtoKind.Item, 1001, "GridIndex",
-            item => item.GridIndex = 1102, item => item.GridIndex = 1103, data => data.FindItem(1001)!);
+            item => item.GridIndex = 1102, item => item.GridIndex = 1103, data => data.GetItem(1001)!);
         ExpectMutationConflict<ItemProto>(ProtoKind.Item, 1001, "StackSize",
-            item => item.StackSize = 5, item => item.StackSize = 6, data => data.FindItem(1001)!);
+            item => item.StackSize = 5, item => item.StackSize = 6, data => data.GetItem(1001)!);
         ExpectMutationConflict<ItemProto>(ProtoKind.Item, 1001, "Type",
-            item => item.Type = EItemType.Production, item => item.Type = EItemType.Defense, data => data.FindItem(1001)!);
+            item => item.Type = EItemType.Production, item => item.Type = EItemType.Defense, data => data.GetItem(1001)!);
         ExpectMutationConflict<ItemProto>(ProtoKind.Item, 1001, "FuelType",
-            item => item.FuelType = 1, item => item.FuelType = 2, data => data.FindItem(1001)!);
+            item => item.FuelType = 1, item => item.FuelType = 2, data => data.GetItem(1001)!);
         ExpectMutationConflict<ItemProto>(ProtoKind.Item, 1001, "HeatValue",
-            item => item.HeatValue = 10L, item => item.HeatValue = 20L, data => data.FindItem(1001)!);
+            item => item.HeatValue = 10L, item => item.HeatValue = 20L, data => data.GetItem(1001)!);
         ExpectMutationConflict<ItemProto>(ProtoKind.Item, 1001, "SubID",
-            item => item.SubID = 2, item => item.SubID = 3, data => data.FindItem(1001)!);
+            item => item.SubID = 2, item => item.SubID = 3, data => data.GetItem(1001)!);
         ExpectMutationConflict<ItemProto>(ProtoKind.Item, 1001, "BuildIndex",
-            item => item.BuildIndex = 10, item => item.BuildIndex = 11, data => data.FindItem(1001)!);
+            item => item.BuildIndex = 10, item => item.BuildIndex = 11, data => data.GetItem(1001)!);
         ExpectMutationConflict<ItemProto>(ProtoKind.Item, 1001, "MainCraft",
             item => item.maincraft = new RecipeProto { ID = 2002 },
             item => item.maincraft = new RecipeProto { ID = 2003 },
-            data => data.FindItem(1001)!);
+            data => data.GetItem(1001)!);
 
         ExpectMutationConflict<RecipeProto>(ProtoKind.Recipe, 2001, "GridIndex",
-            recipe => recipe.GridIndex = 2102, recipe => recipe.GridIndex = 2103, data => data.FindRecipe(2001)!);
+            recipe => recipe.GridIndex = 2102, recipe => recipe.GridIndex = 2103, data => data.GetRecipe(2001)!);
         ExpectMutationConflict<RecipeProto>(ProtoKind.Recipe, 2001, "Type",
-            recipe => recipe.Type = ERecipeType.Assemble, recipe => recipe.Type = ERecipeType.Chemical, data => data.FindRecipe(2001)!);
+            recipe => recipe.Type = ERecipeType.Assemble, recipe => recipe.Type = ERecipeType.Chemical, data => data.GetRecipe(2001)!);
         ExpectMutationConflict<RecipeProto>(ProtoKind.Recipe, 2001, "TimeSpend",
-            recipe => recipe.TimeSpend = 120, recipe => recipe.TimeSpend = 180, data => data.FindRecipe(2001)!);
+            recipe => recipe.TimeSpend = 120, recipe => recipe.TimeSpend = 180, data => data.GetRecipe(2001)!);
         ExpectMutationConflict<RecipeProto>(ProtoKind.Recipe, 2001, "Items",
-            recipe => recipe.Items = new[] { 1001, 1002 }, recipe => recipe.Items = new[] { 1001, 1003 }, data => data.FindRecipe(2001)!);
+            recipe => recipe.Items = new[] { 1001, 1002 }, recipe => recipe.Items = new[] { 1001, 1003 }, data => data.GetRecipe(2001)!);
         ExpectMutationConflict<RecipeProto>(ProtoKind.Recipe, 2001, "ItemCounts",
-            recipe => recipe.ItemCounts = new[] { 2 }, recipe => recipe.ItemCounts = new[] { 3 }, data => data.FindRecipe(2001)!);
+            recipe => recipe.ItemCounts = new[] { 2 }, recipe => recipe.ItemCounts = new[] { 3 }, data => data.GetRecipe(2001)!);
         ExpectMutationConflict<RecipeProto>(ProtoKind.Recipe, 2001, "Results",
-            recipe => recipe.Results = new[] { 1004 }, recipe => recipe.Results = new[] { 1005 }, data => data.FindRecipe(2001)!);
+            recipe => recipe.Results = new[] { 1004 }, recipe => recipe.Results = new[] { 1005 }, data => data.GetRecipe(2001)!);
         ExpectMutationConflict<RecipeProto>(ProtoKind.Recipe, 2001, "ResultCounts",
-            recipe => recipe.ResultCounts = new[] { 2 }, recipe => recipe.ResultCounts = new[] { 4 }, data => data.FindRecipe(2001)!);
+            recipe => recipe.ResultCounts = new[] { 2 }, recipe => recipe.ResultCounts = new[] { 4 }, data => data.GetRecipe(2001)!);
         ExpectMutationConflict<RecipeProto>(ProtoKind.Recipe, 2001, "Explicit",
-            recipe => recipe.Explicit = false, recipe => recipe.Explicit = true, data => data.FindRecipe(2001)!);
+            recipe => recipe.Explicit = false, recipe => recipe.Explicit = true, data => data.GetRecipe(2001)!);
         ExpectMutationConflict<RecipeProto>(ProtoKind.Recipe, 2001, "Handcraft",
-            recipe => recipe.Handcraft = false, recipe => recipe.Handcraft = true, data => data.FindRecipe(2001)!);
+            recipe => recipe.Handcraft = false, recipe => recipe.Handcraft = true, data => data.GetRecipe(2001)!);
 
         ExpectMutationConflict<TechProto>(ProtoKind.Tech, 3001, "PreTechs",
-            tech => tech.PreTechs = new[] { 3002 }, tech => tech.PreTechs = new[] { 3003 }, data => data.FindTech(3001)!);
+            tech => tech.PreTechs = new[] { 3002 }, tech => tech.PreTechs = new[] { 3003 }, data => data.GetTech(3001)!);
         ExpectMutationConflict<TechProto>(ProtoKind.Tech, 3001, "Items",
-            tech => tech.Items = new[] { 6001, 6002 }, tech => tech.Items = new[] { 6001, 6003 }, data => data.FindTech(3001)!);
+            tech => tech.Items = new[] { 6001, 6002 }, tech => tech.Items = new[] { 6001, 6003 }, data => data.GetTech(3001)!);
         ExpectMutationConflict<TechProto>(ProtoKind.Tech, 3001, "ItemPoints",
-            tech => tech.ItemPoints = new[] { 2 }, tech => tech.ItemPoints = new[] { 3 }, data => data.FindTech(3001)!);
+            tech => tech.ItemPoints = new[] { 2 }, tech => tech.ItemPoints = new[] { 3 }, data => data.GetTech(3001)!);
         ExpectMutationConflict<TechProto>(ProtoKind.Tech, 3001, "HashNeeded",
-            tech => tech.HashNeeded = 20L, tech => tech.HashNeeded = 30L, data => data.FindTech(3001)!);
+            tech => tech.HashNeeded = 20L, tech => tech.HashNeeded = 30L, data => data.GetTech(3001)!);
         ExpectMutationConflict<TechProto>(ProtoKind.Tech, 3001, "UnlockRecipes",
-            tech => tech.UnlockRecipes = new[] { 2001 }, tech => tech.UnlockRecipes = new[] { 2002 }, data => data.FindTech(3001)!);
+            tech => tech.UnlockRecipes = new[] { 2001 }, tech => tech.UnlockRecipes = new[] { 2002 }, data => data.GetTech(3001)!);
         ExpectMutationConflict<TechProto>(ProtoKind.Tech, 3001, "Position",
             tech => tech.Position = new UnityEngine.Vector2(3f, 4f),
             tech => tech.Position = new UnityEngine.Vector2(5f, 6f),
-            data => data.FindTech(3001)!);
+            data => data.GetTech(3001)!);
         ExpectMutationConflict<TechProto>(ProtoKind.Tech, 3001, "IsHiddenTech",
-            tech => tech.IsHiddenTech = true, tech => tech.IsHiddenTech = false, data => data.FindTech(3001)!);
+            tech => tech.IsHiddenTech = true, tech => tech.IsHiddenTech = false, data => data.GetTech(3001)!);
 
         ResetVanillaMutationScenario();
-        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.FindItem(1001)!.maincraft = new RecipeProto { ID = 2002 });
-        DspCore.ProtoRegistration.DataUpdates("mod.b", data => data.FindItem(1001)!.maincraft = new RecipeProto { ID = 2002 });
+        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.GetItem(1001)!.maincraft = new RecipeProto { ID = 2002 });
+        DspCore.ProtoRegistration.DataUpdates("mod.b", data => data.GetItem(1001)!.maincraft = new RecipeProto { ID = 2002 });
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         Equal(0, Diagnostics.GetVanillaMutationConflicts().Count, "same maincraft recipe ID is not a mutation");
 
         ResetVanillaMutationScenario();
-        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.FindItem(1001)!.StackSize = 5);
-        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.FindItem(1001)!.StackSize = 6);
+        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.GetItem(1001)!.StackSize = 5);
+        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.GetItem(1001)!.StackSize = 6);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         Equal(0, Diagnostics.GetVanillaMutationConflicts().Count, "same mod writes are not conflicts");
 
         ResetVanillaMutationScenario();
-        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.FindItem(1001)!.StackSize = 5);
-        DspCore.ProtoRegistration.DataUpdates("mod.b", data => data.FindItem(1001)!.GridIndex = 1199);
+        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.GetItem(1001)!.StackSize = 5);
+        DspCore.ProtoRegistration.DataUpdates("mod.b", data => data.GetItem(1001)!.GridIndex = 1199);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         Equal(0, Diagnostics.GetVanillaMutationConflicts().Count, "different fields are not conflicts");
 
         ResetVanillaMutationScenario();
-        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.FindItem(1001)!.StackSize = 5);
-        DspCore.ProtoRegistration.DataUpdates("mod.b", data => data.FindItem(1001)!.StackSize = 5);
+        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.GetItem(1001)!.StackSize = 5);
+        DspCore.ProtoRegistration.DataUpdates("mod.b", data => data.GetItem(1001)!.StackSize = 5);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         Equal(0, Diagnostics.GetVanillaMutationConflicts().Count, "second mod writing the same value is not a mutation");
 
         ResetVanillaMutationScenario();
-        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.FindItem(1001)!.Description = "a");
-        DspCore.ProtoRegistration.DataUpdates("mod.b", data => data.FindItem(1001)!.Description = "b");
+        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.GetItem(1001)!.Description = "a");
+        DspCore.ProtoRegistration.DataUpdates("mod.b", data => data.GetItem(1001)!.Description = "b");
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         Equal(0, Diagnostics.GetVanillaMutationConflicts().Count, "untracked fields are not audited");
 
         ResetVanillaMutationScenario();
         DspCore.ProtoRegistration.Data("mod.new", data => data.RegisterItem(new ItemProto { ID = 1500, Name = "new-item" }));
-        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.FindItem(1500)!.StackSize = 5);
-        DspCore.ProtoRegistration.DataUpdates("mod.b", data => data.FindItem(1500)!.StackSize = 6);
+        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.GetItem(1500)!.StackSize = 5);
+        DspCore.ProtoRegistration.DataUpdates("mod.b", data => data.GetItem(1500)!.StackSize = 6);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         Equal(0, Diagnostics.GetVanillaMutationConflicts().Count, "newly registered protos are not vanilla");
 
         ResetVanillaMutationScenario();
-        DspCore.ProtoRegistration.Data("mod.a", data => data.FindItem(1001)!.StackSize = 5);
-        DspCore.ProtoRegistration.DataUpdates("mod.b", data => data.FindItem(1001)!.StackSize = 6);
+        DspCore.ProtoRegistration.Data("mod.a", data => data.GetItem(1001)!.StackSize = 5);
+        DspCore.ProtoRegistration.DataUpdates("mod.b", data => data.GetItem(1001)!.StackSize = 6);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         Equal(1, Diagnostics.GetVanillaMutationConflicts().Count, "Data writes remain visible during Updates");
 
         ResetVanillaMutationScenario();
-        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.FindItem(1001)!.StackSize = 5);
-        DspCore.ProtoRegistration.DataUpdates("mod.b", data => data.FindItem(1001)!.StackSize = 6, new[] { "mod.a" });
+        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.GetItem(1001)!.StackSize = 5);
+        DspCore.ProtoRegistration.DataUpdates("mod.b", data => data.GetItem(1001)!.StackSize = 6, new[] { "mod.a" });
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         Equal(1, Diagnostics.GetVanillaMutationConflicts().Count, "direct ordering does not waive conflicts");
 
         ResetVanillaMutationScenario();
-        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.FindItem(1001)!.StackSize = 5);
+        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.GetItem(1001)!.StackSize = 5);
         DspCore.ProtoRegistration.DataUpdates("mod.b", data => { }, new[] { "mod.a" });
-        DspCore.ProtoRegistration.DataUpdates("mod.c", data => data.FindItem(1001)!.StackSize = 6, new[] { "mod.b" });
+        DspCore.ProtoRegistration.DataUpdates("mod.c", data => data.GetItem(1001)!.StackSize = 6, new[] { "mod.b" });
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         Equal(1, Diagnostics.GetVanillaMutationConflicts().Count, "transitive ordering does not waive conflicts");
 
         ResetVanillaMutationScenario();
-        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.FindItem(1001)!.StackSize = 5);
-        DspCore.ProtoRegistration.DataUpdates("mod.b", data => data.FindItem(1001)!.StackSize = 6);
-        DspCore.ProtoRegistration.DataUpdates("mod.c", data => data.FindItem(1001)!.StackSize = 7);
+        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.GetItem(1001)!.StackSize = 5);
+        DspCore.ProtoRegistration.DataUpdates("mod.b", data => data.GetItem(1001)!.StackSize = 6);
+        DspCore.ProtoRegistration.DataUpdates("mod.c", data => data.GetItem(1001)!.StackSize = 7);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         var threeWay = Diagnostics.GetVanillaMutationConflicts();
         Equal(3, threeWay.Count, "each later writer conflicts with every incompatible prior writer");
@@ -132,15 +132,15 @@ internal static partial class Program
         True(threeWay.Any(conflict => conflict.FirstModGuid == "mod.b" && conflict.SecondModGuid == "mod.c"), "b conflicts with c");
 
         ResetVanillaMutationScenario();
-        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.FindItem(1001)!.StackSize = 5);
-        DspCore.ProtoRegistration.DataUpdates("mod.b", data => data.FindItem(1001)!.StackSize = 6);
-        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.FindItem(1001)!.StackSize = 7);
+        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.GetItem(1001)!.StackSize = 5);
+        DspCore.ProtoRegistration.DataUpdates("mod.b", data => data.GetItem(1001)!.StackSize = 6);
+        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.GetItem(1001)!.StackSize = 7);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         Equal(1, Diagnostics.GetVanillaMutationConflicts().Count, "reversed writer pair is reported once");
 
         ResetVanillaMutationScenario();
-        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.FindItem(1001)!.StackSize = 5);
-        DspCore.ProtoRegistration.DataFinalFixes("mod.b", data => data.FindItem(1001)!.StackSize = 6);
+        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.GetItem(1001)!.StackSize = 5);
+        DspCore.ProtoRegistration.DataFinalFixes("mod.b", data => data.GetItem(1001)!.StackSize = 6);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataFinalFixes);
         var crossPhase = Diagnostics.GetVanillaMutationConflicts();
@@ -151,13 +151,13 @@ internal static partial class Program
         ResetVanillaMutationScenario();
         DspCore.ProtoRegistration.DataUpdates("mod.a", data =>
         {
-            data.FindItem(1001)!.GridIndex = 1102;
-            data.FindRecipe(2001)!.GridIndex = 2102;
+            data.GetItem(1001)!.GridIndex = 1102;
+            data.GetRecipe(2001)!.GridIndex = 2102;
         });
         DspCore.ProtoRegistration.DataUpdates("mod.b", data =>
         {
-            data.FindItem(1001)!.GridIndex = 1103;
-            data.FindRecipe(2001)!.GridIndex = 2103;
+            data.GetItem(1001)!.GridIndex = 1103;
+            data.GetRecipe(2001)!.GridIndex = 2103;
         });
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         var mixedKinds = Diagnostics.GetVanillaMutationConflicts();
@@ -167,9 +167,9 @@ internal static partial class Program
 
         ResetVanillaMutationScenario();
         DspCore.Diagnostics.DeclareDomainCompatibleWith("MOD.B", ExclusiveDomains.TechTreeOverhaul, "mod.a");
-        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.FindItem(1001)!.StackSize++);
-        DspCore.ProtoRegistration.DataUpdates("mod.b", data => data.FindItem(1001)!.StackSize++);
-        DspCore.ProtoRegistration.DataFinalFixes("mod.c", data => data.FindItem(1001)!.StackSize++, after: ["mod.a", "mod.b"]);
+        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.GetItem(1001)!.StackSize++);
+        DspCore.ProtoRegistration.DataUpdates("mod.b", data => data.GetItem(1001)!.StackSize++);
+        DspCore.ProtoRegistration.DataFinalFixes("mod.c", data => data.GetItem(1001)!.StackSize++, after: ["mod.a", "mod.b"]);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataFinalFixes);
         Equal(3, Diagnostics.GetVanillaMutationConflicts().Count, "unrelated domain compatibility cannot waive field conflicts");
@@ -179,16 +179,16 @@ internal static partial class Program
         foreach (string owner in new[] { "mod.a", "mod.b" })
             DspCore.ProtoRegistration.DataUpdates(owner, data =>
             {
-                data.FindRecipe(2001)!.Items[0]++;
-                data.FindTech(3001)!.UnlockRecipes[0]++;
+                data.GetRecipe(2001)!.Items[0]++;
+                data.GetTech(3001)!.UnlockRecipes[0]++;
             });
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         Equal(2, Diagnostics.GetIssues().Count(i => i.Code == "proto.vanilla.writeConflict" && i.Severity == DiagnosticSeverity.Error), "in-place array conflicts block entry");
         True(ErrorDiagnosticText.Build("", 1, 0).Contains("Tech 3001.UnlockRecipes"), "mutation details in error report");
 
         ResetVanillaMutationScenario();
-        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.FindItem(1001)!.StackSize++);
-        DspCore.ProtoRegistration.DataFinalFixes("MOD.A", data => data.FindItem(1001)!.StackSize++);
+        DspCore.ProtoRegistration.DataUpdates("mod.a", data => data.GetItem(1001)!.StackSize++);
+        DspCore.ProtoRegistration.DataFinalFixes("MOD.A", data => data.GetItem(1001)!.StackSize++);
         DspCore.ProtoRegistration.DataFinalFixes("mod.b", _ => { });
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         LDB.items.dataArray[0].GridIndex++;

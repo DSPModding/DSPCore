@@ -8,7 +8,7 @@ namespace DSPCore;
 /// 提供阶段内可见 Proto 的查询和修改入口。
 /// Provides lookup and mutation access to protos visible in a data phase.
 /// </summary>
-public sealed class ProtoAccessView
+internal sealed class ProtoAccessView
 {
     internal ProtoAccessView(ProtoRegistryFacade registry, CoreDataPhase phase)
     {

@@ -273,10 +273,10 @@ internal static partial class Program
         using (var reader = new BinaryReader(new MemoryStream(corrupt), Encoding.UTF8, true))
         {
             SaveRecoveryStatus status = SaveBlockFormat.ReadBlocks(reader,
-                (tag, error) => errors.Add((tag, error)),
-                SaveField.Read("A", r => a = r.ReadInt32()),
+                new[] { SaveField.Read("A", r => a = r.ReadInt32()),
                 SaveField.Read("Broken", r => r.ReadInt32()),
-                SaveField.Read("C", r => c = r.ReadInt32()));
+                SaveField.Read("C", r => c = r.ReadInt32()) },
+                (tag, error) => errors.Add((tag, error)));
             Equal(SaveRecoveryStatus.Partial, status, "one corrupt block yields partial status");
         }
         Equal(10, a, "field before corrupt block recovered");
@@ -295,10 +295,10 @@ internal static partial class Program
         using (var reader = new BinaryReader(new MemoryStream(codeError), Encoding.UTF8, true))
         {
             SaveRecoveryStatus status = reader.ReadBlocks(
-                (tag, error) => errors.Add((tag, error)),
-                SaveField.Read("A", r => a = r.ReadInt32()),
+                new[] { SaveField.Read("A", r => a = r.ReadInt32()),
                 SaveField.Read("Throwing", r => throw new InvalidOperationException("boom")),
-                SaveField.Read("C", r => c = r.ReadInt32()));
+                SaveField.Read("C", r => c = r.ReadInt32()) },
+                (tag, error) => errors.Add((tag, error)));
             Equal(SaveRecoveryStatus.Partial, status, "throwing field callback yields partial status");
         }
         Equal(11, a, "field before throwing callback recovered");

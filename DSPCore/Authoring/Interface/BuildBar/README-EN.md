@@ -5,10 +5,10 @@
 Use your bound `mod` and an existing item before loading finishes. DSPCore finds free slots for you.
 
 ```csharp
-mod.AddToBuildBar(category: 3, item: itemProto);
+mod.RegisterBuildBarItem(category: 3, item: itemProto);
 ```
 
-For a new item, call `.BuildBar(3)` on its `ItemProtoBuilder` before `.Build()`. Both paths use the same category placement rules. Use `BuildBarSlot.Category` when inspecting a placed item.
+For a new item, call `.BuildBar(3)` on its `ItemProtoBuilder`. Both paths use the same category placement rules. Use `BuildBarSlot.Category` when inspecting a placed item.
 
 A null item, a category outside 1–9 or a late declaration returns `false`. A `true` result accepts the declaration. IDs may be assigned later. At placement time DSPCore skips IDs outside 1–11999 or absent from LDB and logs a warning.
 
@@ -44,13 +44,13 @@ The BuildBar block also lets a mod place an existing item on a quick build bar s
 If you already have an `ItemProto`, prefer the extension method:
 
 ```csharp
-itemProto.SetBuildBar(category: 3, row: 2, index: 5);
+itemProto.BindBuildBar(new BuildBarSlot(3, 2, 5));
 ```
 
 If you only have an item id, use the short entry point:
 
 ```csharp
-mod.BindQuickBarWithResult(category: 3, row: 2, index: 5, itemId: 9554);
+mod.BindBuildBar(new BuildBarSlot(3, 2, 5), itemId: 9554);
 ```
 
 `category`, `row`, and `index` all start from 1. `row = 1` is the vanilla build bar row; `row > 1` is a DSPCore extended row.
@@ -66,7 +66,7 @@ The background grows upward to fit the current category. Press `Tab` to cycle th
 Default bindings do not silently replace existing author defaults. If you need to know whether a target slot is already occupied, use the structured result entry:
 
 ```csharp
-BuildBarBindResult result = itemProto.SetBuildBarWithResult(category: 3, row: 2, index: 5);
+BuildBarBindResult result = itemProto.BindBuildBar(new BuildBarSlot(3, 2, 5));
 if (result.Status == BuildBarBindStatus.Occupied)
 {
     // ExistingItemId is the current author-default item occupying this slot.
@@ -76,14 +76,12 @@ if (result.Status == BuildBarBindStatus.Occupied)
 To explicitly replace an existing author default, pass the replacement policy:
 
 ```csharp
-itemProto.SetBuildBarWithResult(
-    category: 3,
-    row: 2,
-    index: 5,
+itemProto.BindBuildBar(
+    new BuildBarSlot(3, 2, 5),
     conflictPolicy: BuildBarConflictPolicy.ReplaceExisting);
 ```
 
-`BuildBarBindStatus.Applied` means an empty slot was written; `AlreadyBound` means the slot already contains the same item; `Occupied` means another author default exists and was kept; `Replaced` means the explicit policy replaced it; `Invalid` means invalid arguments. The bool entry only reports whether the requested item became the current author default.
+`BuildBarBindStatus.Applied` means an empty slot was written; `AlreadyBound` means the slot already contains the same item; `Occupied` means another author default exists and was kept; `Replaced` means the explicit policy replaced it; `Invalid` means invalid arguments. For a pending ID use `item.BindBuildBarWhenReady(slot)`. A `true` result means queued or successfully bound. Convert vanilla positions with `new BuildBarSlot(buildIndex / 100, row, buildIndex % 100)`.
 
 ## Capability: Player Slot Overrides
 
@@ -96,8 +94,9 @@ Player overrides live in `.dspcore`. With managed protos and overrides present, 
 If your own UI also lets players rebind build bar slots, write to the same player override layer:
 
 ```csharp
-BuildBar.SetPlayerOverride(category: 3, row: 2, index: 5, itemId: 9555);
-BuildBar.ClearPlayerOverride(new BuildBarSlot(3, 2, 5));
+var slot = new BuildBarSlot(3, 2, 5);
+slot.SetPlayerOverride(9555);
+slot.ClearPlayerOverride();
 ```
 
 Overrides take precedence over author defaults and are saved through DSPCore's `.dspcore` sidecar. Passing `itemId = 0` explicitly empties the slot; call `ClearPlayerOverride(...)` to remove the override and return to the author default.
@@ -119,7 +118,7 @@ Overrides take precedence over author defaults and are saved through DSPCore's `
 
 ## Migration Note
 
-Legacy `BuildBarTool` / `LDBTool.SetBuildBar` shims belong in the standalone `DSPModCompat` project. Start with `mod.AddToBuildBar(category, item)` or the builder’s `.BuildBar(category)`. Use `item.SetBuildBar(...)` when the layout requires a fixed slot.
+Start with `mod.RegisterBuildBarItem(category, item)` or the builder’s `.BuildBar(category)`. Use `item.BindBuildBar(...)` when the layout requires a fixed slot.
 
 ## What This Block Does Not Own
 

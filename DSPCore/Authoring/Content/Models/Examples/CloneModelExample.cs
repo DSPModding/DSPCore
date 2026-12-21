@@ -10,8 +10,11 @@ internal static class CloneModelExample
     public static void Register(ModContext mod, AssetBundle bundle, int sourceModelIndex)
     {
         mod.Resources.MountAssetBundle(bundle, "Assets/example/models/", "assets/models/");
-        mod.ImportModel("machine", "Assets/example/models/machine");
-        mod.CloneModel("tower-copy", sourceModelIndex);
-        mod.RecolorModel("blue-tower", sourceModelIndex, new Color32(60, 130, 210, 255));
+        mod.Data(data =>
+        {
+            data.ImportModel("machine", "Assets/example/models/machine");
+            data.CloneModel("tower-copy", sourceModelIndex);
+            data.RecolorModel("blue-tower", sourceModelIndex, new Color32(60, 130, 210, 255));
+        });
     }
 }

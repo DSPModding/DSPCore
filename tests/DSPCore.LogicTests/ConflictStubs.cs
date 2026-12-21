@@ -16,10 +16,6 @@ namespace UnityEngine
 
 namespace DSPCore
 {
-    public sealed class TestPatchRegistry
-    {
-        public IReadOnlyList<PatchDescriptor> GetAll() => [];
-    }
     internal sealed class UIMainMenu
     {
         public void OnNewGameButtonClick() { }

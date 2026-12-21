@@ -24,17 +24,17 @@ public class UiSlider : MonoBehaviour {
     public event Action<float> OnValueChanged;
 
     /// <summary>在指定位置创建带数值标签的滑条。Creates a slider with a value label at the given position.</summary>
-    public static UiSlider CreateSlider(float x, float y, RectTransform parent, float value, float minValue,
+    public static UiSlider CreateSlider(RectTransform parent, float x, float y, float value, float minValue,
         float maxValue, string format = "G", float width = 0f) {
         ValidateRange(minValue, maxValue);
         ValidateValue(value);
         ValidateFormat(format);
-        return CreateSlider(x, y, parent, width).WithLabelFormat(format).WithMinMaxValue(minValue, maxValue)
+        return CreateSlider(parent, x, y, width).WithLabelFormat(format).WithMinMaxValue(minValue, maxValue)
             .WithValue(value);
     }
 
     /// <summary>在指定位置创建带数值标签的滑条。Creates a slider with a value label at the given position.</summary>
-    public static UiSlider CreateSlider(float x, float y, RectTransform parent, float width = 0f) {
+    public static UiSlider CreateSlider(RectTransform parent, float x, float y, float width = 0f) {
         var optionWindow = UIRoot.instance.optionWindow;
         var src = optionWindow.audioVolumeComp;
 
@@ -80,7 +80,7 @@ public class UiSlider : MonoBehaviour {
     }
 
     /// <summary>设置控件能否交互。Sets whether the control accepts input.</summary>
-    public void SetEnable(bool on) {
+    internal void SetEnable(bool on) {
         lock (this) {
             if (Slider) Slider.interactable = on;
         }

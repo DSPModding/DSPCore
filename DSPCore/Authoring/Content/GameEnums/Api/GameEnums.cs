@@ -77,28 +77,6 @@ public static class GameEnums
     }
 
     /// <summary>
-    /// 获取或分配配方类型运行时 ID。
-    /// Gets or assigns a runtime ID for a recipe type.
-    /// </summary>
-    /// <param name="id">配方类型 ID。Recipe type ID.</param>
-    /// <returns>运行时 ID。Runtime ID.</returns>
-    public static int GetOrAssignRecipeTypeRuntimeId(string id)
-    {
-        return DspCore.GameEnums.GetOrAssignRecipeTypeRuntimeId(id);
-    }
-
-    /// <summary>
-    /// 获取或分配物品类型运行时 ID。
-    /// Gets or assigns a runtime ID for an item type.
-    /// </summary>
-    /// <param name="id">物品类型 ID。Item type ID.</param>
-    /// <returns>运行时 ID。Runtime ID.</returns>
-    public static int GetOrAssignItemTypeRuntimeId(string id)
-    {
-        return DspCore.GameEnums.GetOrAssignItemTypeRuntimeId(id);
-    }
-
-    /// <summary>
     /// 检查指定制作器实体是否可使用指定配方。
     /// Checks whether an assembler entity can use a recipe.
     /// </summary>
@@ -108,31 +86,6 @@ public static class GameEnums
     public static bool CanAssemblerUseRecipe(int assemblerEntityId, int recipeId)
     {
         return RecipeTypeRuntime.CanAssemblerUseRecipe(assemblerEntityId, recipeId);
-    }
-
-    /// <summary>
-    /// 把物品原型标记为 DSPCore 自定义物品类型。
-    /// Marks an item proto as the DSPCore custom item type.
-    /// </summary>
-    /// <param name="item">物品原型。Item proto.</param>
-    public static void SetCustomItemType(ItemProto item)
-    {
-        if (item != null)
-        {
-            item.Type = (EItemType)CustomItemTypeValue;
-        }
-    }
-
-    /// <summary>
-    /// 判断物品原型是否使用 DSPCore 自定义物品类型。
-    /// Checks whether an item proto uses the DSPCore custom item type.
-    /// </summary>
-    /// <param name="item">物品原型。Item proto.</param>
-    /// <returns>使用自定义物品类型时返回 true。Returns true when the item uses the custom item type.</returns>
-    public static bool IsCustomItemType(ItemProto item)
-    {
-        return item != null && ((int)item.Type == CustomItemTypeValue ||
-            (ItemTypeRuntime.TryGetItemType(item.ID, out var registered) && registered.CustomEnumValue == (int)item.Type));
     }
 
     /// <summary>
@@ -177,19 +130,62 @@ public static class ModGameEnumExtensions
         return DspCore.GameEnums.RegisterRecipeTypeMatcher(machineType, accepts);
     }
 
-    /// <summary>登记本模组的配方类型及适用机器。Registers a recipe type and its allowed machines for this mod.</summary>
-    public static void RegisterRecipeType(this ModContext mod, string id, string displayName,
-        IReadOnlyCollection<int>? recipeIds = null, IReadOnlyCollection<int>? assemblerItemIds = null, int? customEnumValue = null)
+    /// <summary>获取或分配配方类型的运行时编号。Gets or assigns a runtime ID for a recipe type.</summary>
+    public static int GetRecipeTypeRuntimeId(this ModContext mod, string id)
     {
         if (mod == null) throw new System.ArgumentNullException(nameof(mod));
-        DspCore.GameEnums.Register(new RecipeTypeDescriptor(id, mod.Guid, displayName, recipeIds, assemblerItemIds, customEnumValue));
+        return DspCore.GameEnums.GetOrAssignRecipeTypeRuntimeId(id);
+    }
+
+    /// <summary>获取或分配物品类型的运行时编号。Gets or assigns a runtime ID for an item type.</summary>
+    public static int GetItemTypeRuntimeId(this ModContext mod, string id)
+    {
+        if (mod == null) throw new System.ArgumentNullException(nameof(mod));
+        return DspCore.GameEnums.GetOrAssignItemTypeRuntimeId(id);
+    }
+
+    /// <summary>登记本模组的配方类型及适用机器。Registers a recipe type and its allowed machines for this mod.</summary>
+    public static void RegisterRecipeType(this ModContext mod, string id, string displayName, System.Action<RecipeTypeOptions>? configure = null)
+    {
+        if (mod == null) throw new System.ArgumentNullException(nameof(mod));
+        var options = new RecipeTypeOptions();
+        configure?.Invoke(options);
+        DspCore.GameEnums.Register(new RecipeTypeDescriptor(id, mod.Guid, displayName, options.RecipeIds, options.AssemblerItemIds, options.CustomEnumValue));
     }
 
     /// <summary>登记本模组的物品类型。Registers an item type for this mod.</summary>
-    public static void RegisterItemType(this ModContext mod, string id, string displayName,
-        IReadOnlyCollection<int>? itemIds = null, int? customEnumValue = null)
+    public static void RegisterItemType(this ModContext mod, string id, string displayName, System.Action<ItemTypeOptions>? configure = null)
     {
         if (mod == null) throw new System.ArgumentNullException(nameof(mod));
-        DspCore.GameEnums.Register(new ItemTypeDescriptor(id, mod.Guid, displayName, itemIds, customEnumValue));
+        var options = new ItemTypeOptions();
+        configure?.Invoke(options);
+        DspCore.GameEnums.Register(new ItemTypeDescriptor(id, mod.Guid, displayName, options.ItemIds, options.CustomEnumValue));
     }
+}
+
+/// <summary>设置配方类型的成员、机器和枚举值。Configures recipe membership, machines and the enum value.</summary>
+public sealed class RecipeTypeOptions
+{
+    internal RecipeTypeOptions() { }
+
+    /// <summary>此类型的配方编号。Gets or sets the recipe IDs for this type.</summary>
+    public IReadOnlyCollection<int>? RecipeIds { get; set; }
+
+    /// <summary>允许使用此类型的机器物品编号。Gets or sets the machine item IDs allowed to use this type.</summary>
+    public IReadOnlyCollection<int>? AssemblerItemIds { get; set; }
+
+    /// <summary>自定义枚举值，默认使用预留值 20。Gets or sets the custom enum value, defaulting to the reserved value 20.</summary>
+    public int? CustomEnumValue { get; set; }
+}
+
+/// <summary>设置物品类型的成员和枚举值。Configures item membership and the enum value.</summary>
+public sealed class ItemTypeOptions
+{
+    internal ItemTypeOptions() { }
+
+    /// <summary>此类型的物品编号。Gets or sets the item IDs for this type.</summary>
+    public IReadOnlyCollection<int>? ItemIds { get; set; }
+
+    /// <summary>自定义枚举值，默认使用预留值 100。Gets or sets the custom enum value, defaulting to the reserved value 100.</summary>
+    public int? CustomEnumValue { get; set; }
 }

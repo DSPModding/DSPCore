@@ -22,15 +22,6 @@ public static class ModContextStatistics
         VirtualStatsRuntime.Register(descriptor);
     }
 
-    /// <summary>按恒星下标登记带库存和参考速度的来源。Registers a source with storage and reference speed by star index.</summary>
-    public static void RegisterVirtualStatSource(this ModContext mod, string key, int starIndex, string displayNameKey,
-        Func<int, long>? getStorageCount = null, Func<int, double>? getReferenceSpeed = null) =>
-        mod.RegisterVirtualStatSource(mod.CreateVirtualStatSource(key, starIndex, displayNameKey) with
-        {
-            GetStorageCount = getStorageCount,
-            GetReferenceSpeed = getReferenceSpeed
-        });
-
     /// <summary>按局部键注销本模组的来源并释放统计对象。Unregisters this mod's source by local key and releases its statistics.</summary>
     public static bool UnregisterVirtualStatSource(this ModContext mod, string key) =>
         VirtualStatsRuntime.Unregister(SourceKey(mod, key));

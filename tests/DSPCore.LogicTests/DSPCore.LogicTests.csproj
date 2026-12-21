@@ -10,6 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\DSPCore\Authoring\Simulation\SimulationSubscription.cs" Link="Linked\SimulationSubscription.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\DataPhases\Api\ModDataPhaseExtensions.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Recipes\Api\RecipeProtoAuthoringExtensions.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Api\UiTooltipExtensions.cs" Link="Linked\UiTooltipExtensions.cs" />
@@ -33,7 +34,7 @@
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\AudioBank.cs" Link="Linked\AudioBank.cs" />
     <Compile Include="..\..\DSPCore\Systems\Foundation\ResourceLoading\EmbeddedAudioRuntime.cs" Link="Linked\EmbeddedAudioRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\MatrixProjection\MatrixRuntime.cs" Link="Linked\MatrixRuntime.cs" />
-    <Compile Include="..\..\DSPCore\Authoring\Content\Matrices\Api\Mat*.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\DSPCore\Authoring\Content\Matrices\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Recipes\Api\Recipes.cs" Link="Linked\Recipes.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Recipes\Api\RecipeProjectionExtensions.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\NewGame\Api\New*.cs" Link="Linked\%(Filename)%(Extension)" />
@@ -137,6 +138,7 @@
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Foundation\UiButtonCloneCleanup.cs" Link="Linked\UiButtonCloneCleanup.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Errors\Api\ErrorReport.cs" Link="Linked\ErrorReport.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\PatchRegistry.cs" Link="Linked\PatchRegistry.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\Patches.cs" Link="Linked\Patches.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\PatchConditions.cs" Link="Linked\PatchConditions.cs" />
     <Compile Include="..\..\DSPCore\Systems\Foundation\PatchPlatform\PatchRuntime.cs" Link="Linked\PatchRuntime.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\PatchDescriptor.cs" Link="Linked\PatchDescriptor.cs" />

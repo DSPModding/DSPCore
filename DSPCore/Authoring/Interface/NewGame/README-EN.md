@@ -17,11 +17,11 @@ The NewGame module lets mods register independent new-game toggle options for ga
 var mod = DspCore.Bind(this, ModKind.Standard)
     .SetDisplayName("My Mod");
 
-mod.NewGameOptions.Toggle("fastStart", "Fast Start", "Unlock early techs and supply building materials at start.", defaultValue: false);
+var fastStart = mod.NewGameOptions.Toggle("fastStart", "Fast Start", tip: "Unlock early techs and supply building materials at start.");
 
 var subscription = mod.OnNewGame(game =>
 {
-    if (!mod.NewGameOptions.IsEnabled("fastStart")) return;
+    if (!fastStart.Value) return;
     // Adjust game.galaxy, game.history, or player state here.
 });
 ```
@@ -34,15 +34,15 @@ If an option is backed by a `ConfigEntry<bool>` so the player's last choice pers
 mod.NewGameOptions.Toggle(
     "fastStart",
     "Fast Start",
-    "Fast Start Tip",
     () => myFastStartConfig.Value,
-    value => myFastStartConfig.Value = value);
+    value => myFastStartConfig.Value = value,
+    tip: "Fast Start Tip");
 ```
 
 ## Behavior
 
 - Prefer declaring the mod's bilingual display name once via `mod.SetDisplayName(keyOrName)` so both Mod Start Options and Mod Settings display localized friendly names instead of raw English DLL or BepInEx names. Use `mod.NewGameOptions.SetModTitle(title)` only when you need a sub-page-specific override. When omitted, DSPCore falls back to the mod settings page title, BepInEx plugin name, then mod GUID.
-- `mod.NewGameOptions.Toggle(id, title, tip, defaultValue)` registers an independent toggle and returns a read-only `NewGameOptionDescriptor`. Its `Value` tracks the current choice and its `Id` is prefixed with `modGuid:`. Even when multiple mods use the same local ID (such as `fastStart`), each mod's option stays isolated. When an already-prefixed ID is passed, its prefix must exactly match the owning mod GUID; a foreign prefix throws `ArgumentException` and never registers or overwrites another mod's toggle, and `IsEnabled(id)` follows the same rule.
+- `mod.NewGameOptions.Toggle(id, title, defaultValue, tip)` registers an independent toggle and returns a read-only `NewGameOptionDescriptor`. Its `Value` tracks the current choice and its `Id` is prefixed with `modGuid:`. Even when multiple mods use the same local ID (such as `fastStart`), each mod's option stays isolated. When an already-prefixed ID is passed, its prefix must exactly match the owning mod GUID; a foreign prefix throws `ArgumentException` and never registers or overwrites another mod's toggle, and `IsEnabled(id)` follows the same rule.
 - `title` and `tip` accept either literal display text or a registered localization key; DSPCore translates the key first and falls back to the raw text.
 - `mod.NewGameOptions.IsEnabled(id)` returns the current value at any time; unregistered IDs return `false`.
 - Opening the galaxy select screen resets every toggle to its default value; the sub-page `Reset Defaults` button also re-evaluates `defaultValueProvider` instead of using the registration snapshot; after a new game is created the values stay in the current process until the screen opens again or defaults are restored.

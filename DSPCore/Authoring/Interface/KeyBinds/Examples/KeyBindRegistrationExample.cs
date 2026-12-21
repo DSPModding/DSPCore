@@ -10,9 +10,9 @@ public sealed class KeyBindRegistrationExample
     public KeyBindRegistrationExample(ModContext mod)
     {
         // 点击时打开设置。Open settings on press.
-        mod.KeyBind("open-settings", "DSPCore.Options.Title", "Ctrl+E", Options.OpenWindow);
+        mod.BindKey("open-settings", "DSPCore.Options.Title", "Ctrl+E", Options.OpenWindow);
         // 不传回调时只轮询。Omit the callback for polling alone.
-        preview = mod.KeyBind("preview", "Example.Preview", "Shift+P");
+        preview = mod.BindKey("preview", "Example.Preview", "Shift+P");
     }
 
     // 从插件 Update 调用。Call from the plugin's Update method.

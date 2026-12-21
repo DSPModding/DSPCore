@@ -18,7 +18,7 @@ public sealed class BuildingWindowExample : IDisposable
             var root = (RectTransform)window.transform;
             root.sizeDelta = new Vector2(300, 112);
             root.anchoredPosition = new Vector2(0, 260);
-            window.AddText(22, 68, root, $"Item #{factory.entityPool[entityId].protoId}");
+            window.AddText(root, 22, 68, $"Item #{factory.entityPool[entityId].protoId}");
         });
 
         assemblers = mod.BindBuildingInspector<UIAssemblerWindow>((inspector, panel, factory, entityId) =>

@@ -1,6 +1,6 @@
 # Entity Components
 
-The Components module lets mods attach custom logic to concrete entities inside a planet factory. Authors can use `mod.Component<TComponent>(...)` for components with parameterless constructors, and pass a factory when construction needs full context. DSPCore creates components when matching entities are built, then forwards removal, factory ticks, and save import/export lifecycle calls.
+The Components module lets mods attach custom logic to concrete entities inside a planet factory. Authors can use `mod.RegisterComponent<TComponent>(...)` for components with parameterless constructors, and pass a factory when construction needs full context. DSPCore creates components when matching entities are built, then forwards removal, factory ticks, and save import/export lifecycle calls.
 
 ## What This Module Provides
 
@@ -13,19 +13,19 @@ The Components module lets mods attach custom logic to concrete entities inside 
 ## Capability: Short Component Registration
 
 ```csharp
-mod.Component<ExampleCounterComponent>(
-    componentId: "com.example.counter",
-    itemId: 9554);
+mod.RegisterComponent<ExampleCounterComponent>(
+    componentId: "sample-counter",
+    match: m => m.ItemId = 9554);
 ```
 
-`mod.Component<TComponent>(...)` creates the component with a parameterless constructor and writes `componentId`, `PlanetFactory`, and entity id into the component context. Use `mod.Component(componentId, factory, itemId: 9554)` when construction needs `PlanetFactory`, entity id, `PrefabDesc`, or prebuild id directly. `mod.ComponentForItem<TComponent>(componentId, itemKeyOrQualifiedKey)` defers registration until prototype resolution and logs a warning if the key is unknown. Use `Components.TryGet<TComponent>(factory, entityId, out var component)` to look up an attached instance.
+`mod.RegisterComponent<TComponent>(...)` creates the component with a parameterless constructor and writes `componentId`, `PlanetFactory`, and entity id into the component context. Use `mod.RegisterComponent(componentId, m => m.ItemId = 9554, factory)` when construction needs `PlanetFactory`, entity id, `PrefabDesc`, or prebuild id directly. `mod.RegisterComponentForItem<TComponent>(componentId, itemKeyOrQualifiedKey)` defers registration until prototype resolution and logs a warning if the key is unknown. Use `factory.TryGetComponent<TComponent>(entityId, out var component)` to look up an attached instance.
 
 ## In-place upgrades and downgrades
 
 After `PlanetFactory.UpgradeEntityWithComponents` returns, DSPCore checks that the same entity changed item ID or model index and matches the target prototype. An unchanged entity, a different target or an exception in the original method produces no component callbacks. Both directions use the stable `componentId` as identity. Multiple IDs may share a component class.
 
 1. DSPCore removes all instances that stopped matching from lookup and tick lists before calling `OnRemoved()` on each. A later downgrade does not recover their discarded live state.
-2. Each instance that still matches keeps its state and receives `OnUpgraded(int oldProtoId, int oldModelIndex, PrefabDesc newDesc)` once. Read the new item ID from `Factory!.entityPool[EntityId].protoId` and use `newDesc` to refresh model-specific caches. To keep a counter across tiers, register one ID with a `predicate` that matches every tier.
+2. Each instance that still matches keeps its state and receives `OnUpgraded(int oldProtoId, int oldModelIndex, PrefabDesc newDesc)` once. Read the new item ID from `Factory!.entityPool[EntityId].protoId` and use `newDesc` to refresh model-specific caches. To keep a counter across tiers, register one ID with a `Predicate` that matches every tier.
 3. DSPCore creates newly matching components and calls `Import` for a matching pending record or `IntoOtherSave()` when none exists, followed by `OnAdded(0)`. The factory also receives prebuild ID `0`. Pending records for absent mods or unmatched components survive subsequent saves. Demolishing the entity clears its pending records.
 
 If a predicate throws, DSPCore preserves any existing instance for that ID and skips notification or creation for this change. If the factory throws or returns null, its record stays pending. Each callback failure is reported separately. A nested upgrade, entity removal or save switch stops subsequent notifications and attachments from the outer operation so they cannot affect a reused slot.
@@ -35,7 +35,7 @@ If a predicate throws, DSPCore preserves any existing instance for that ID and s
 - Components do not create vanilla `AssemblerComponent`, `StationComponent`, or other native components automatically.
 - Component IDs must stay stable. Changing an ID creates a new save block.
 - The current lifecycle covers power, factory logic, and post phases; it is not a replacement for every vanilla component internal tick.
-- Supply a nonempty component ID, a valid factory and at least one of `itemId`, `modelIndex` or `predicate`. All supplied conditions must match. Omitting all three throws `ArgumentException`.
+- Supply a nonempty component ID, a valid factory and at least one of `ItemId`, `ModelIndex` or `Predicate`. All supplied conditions must match. Omitting all three throws `ArgumentException`.
 - Re-registering the same component ID for the same owner replaces the old descriptor and rebuilds match indices; another mod claiming that ID gets `InvalidOperationException` and the original descriptor and snapshot stay intact. A factory returning null skips creation without recording an error and is retried on later matching entities.
 
 ## Examples

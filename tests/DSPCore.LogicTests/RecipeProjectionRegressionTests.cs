@@ -21,13 +21,14 @@ internal static partial class Program
             LDB.recipes.dataArray = new[] { smelt, assemble, restricted };
             LDB.items.dataArray = new[] { mk1, mk2 };
 
-            DspCore.Bind("logic.recipe-projection", ModKind.Standard).RegisterRecipeType("logic.recipe-projection.smelt", "Custom Smelt",
-                new[] { smelt.ID });
-
-            DspCore.Bind("logic.recipe-projection", ModKind.Standard).RegisterRecipeType("logic.recipe-projection.restricted", "Restricted",
-                new[] { restricted.ID },
-                new[] { mk2.ID },
-                customEnumValue: 9);
+            var mod = DspCore.Bind("logic.recipe-projection", ModKind.Standard);
+            mod.RegisterRecipeType("logic.recipe-projection.smelt", "Custom Smelt", options => options.RecipeIds = [smelt.ID]);
+            mod.RegisterRecipeType("logic.recipe-projection.restricted", "Restricted", options =>
+            {
+                options.RecipeIds = [restricted.ID];
+                options.AssemblerItemIds = [mk2.ID];
+                options.CustomEnumValue = 9;
+            });
 
             RecipeProjectionRuntime.Rebuild();
             RecipeTypeRuntime.Apply();

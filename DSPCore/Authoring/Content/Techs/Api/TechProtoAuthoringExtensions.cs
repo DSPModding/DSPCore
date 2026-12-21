@@ -56,15 +56,14 @@ public static class TechProtoAuthoringExtensions
     }
 
     /// <summary>
-    /// 注册该科技节点在科技树刷新或解锁事件后的 UI 装饰回调。
-    /// Registers a UI decoration callback invoked whenever this tech node refreshes or the tech tree updates.
+    /// 注册该科技节点的 UI 装饰回调，释放句柄可退订。
+    /// Registers a node decoration callback until the returned handle is disposed.
     /// </summary>
-    public static TechProto OnNodeRefresh(this TechProto tech, Action<UITechNode> callback)
+    public static IDisposable OnNodeRefresh(this TechProto tech, Action<UITechNode> callback)
     {
         if (tech == null) throw new ArgumentNullException(nameof(tech));
         if (callback == null) throw new ArgumentNullException(nameof(callback));
-        TechPageRuntime.RegisterNodeRefresh(tech, callback);
-        return tech;
+        return TechPageRuntime.RegisterNodeRefresh(tech, callback);
     }
 
     /// <summary>

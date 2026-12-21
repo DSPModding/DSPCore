@@ -3,6 +3,21 @@ using System.Collections.Generic;
 
 namespace DSPCore;
 
+/// <summary>配置按键触发方式和原版改键行为。Configures the key trigger and vanilla rebinding behavior.</summary>
+public sealed class KeyBindOptions
+{
+    internal KeyBindOptions() { }
+
+    /// <summary>默认在按下时触发。Triggers on press by default.</summary>
+    public CoreKeyAction Action { get; set; } = CoreKeyAction.Press;
+
+    /// <summary>原版按键页使用的冲突组，默认为零。Vanilla conflict group, defaulting to zero.</summary>
+    public int ConflictGroup { get; set; }
+
+    /// <summary>默认允许玩家改键。Allows player rebinding by default.</summary>
+    public bool CanOverride { get; set; } = true;
+}
+
 /// <summary>
 /// 作者侧按键绑定入口。
 /// Author-facing key binding entry point.
@@ -18,44 +33,28 @@ public static class KeyBinds
     /// <param name="displayName">显示名称本地化键或文本。Display name localization key or text.</param>
     /// <param name="defaultKey">默认按键文本。Default key text.</param>
     /// <param name="callback">触发回调。Trigger callback.</param>
-    /// <param name="action">触发方式。Trigger action.</param>
-    /// <param name="conflictGroup">冲突组。Conflict group.</param>
-    /// <param name="canOverride">玩家是否可以重绑定。Whether players can rebind it.</param>
+    /// <param name="configure">登记前配置触发和改键选项。Configures trigger and rebinding options before registration.</param>
     /// <returns>跟随玩家改键的轮询句柄。A polling handle that follows player rebindings.</returns>
-    public static KeyBindHandle KeyBind(
-        this ModContext mod,
-        string id,
-        string displayName,
-        string defaultKey,
-        Action callback,
-        CoreKeyAction action = CoreKeyAction.Press,
-        int conflictGroup = 0,
-        bool canOverride = true)
+    public static KeyBindHandle BindKey(this ModContext mod, string id, string displayName, string defaultKey,
+        Action callback, Action<KeyBindOptions>? configure = null)
     {
-        if (mod == null) throw new ArgumentNullException(nameof(mod));
         if (callback == null) throw new ArgumentNullException(nameof(callback));
-        return Register(mod, id, displayName, defaultKey, callback, action, conflictGroup, canOverride);
+        return Register(mod, id, displayName, defaultKey, callback, configure);
     }
 
     /// <summary>注册仅由作者轮询的按键。Registers a key for polling without a callback.</summary>
-    public static KeyBindHandle KeyBind(
-        this ModContext mod,
-        string id,
-        string displayName,
-        string defaultKey,
-        CoreKeyAction action = CoreKeyAction.Press,
-        int conflictGroup = 0,
-        bool canOverride = true)
-    {
-        if (mod == null) throw new ArgumentNullException(nameof(mod));
-        return Register(mod, id, displayName, defaultKey, null, action, conflictGroup, canOverride);
-    }
+    public static KeyBindHandle BindKey(this ModContext mod, string id, string displayName, string defaultKey,
+        Action<KeyBindOptions>? configure = null) => Register(mod, id, displayName, defaultKey, null, configure);
 
     private static KeyBindHandle Register(ModContext mod, string id, string displayName, string defaultKey,
-        Action? callback, CoreKeyAction action, int conflictGroup, bool canOverride)
+        Action? callback, Action<KeyBindOptions>? configure)
     {
-        var descriptor = new KeyBindDescriptor(id?.Trim() ?? string.Empty, mod.Guid, displayName, defaultKey,
-            action, conflictGroup, canOverride, callback);
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("Key binding id cannot be empty.", nameof(id));
+        var options = new KeyBindOptions();
+        configure?.Invoke(options);
+        var descriptor = new KeyBindDescriptor(id.Trim(), mod.Guid, displayName, defaultKey,
+            options.Action, options.ConflictGroup, options.CanOverride, callback);
         DspCore.KeyBinds.Register(descriptor);
         KeyBindRuntime.EnsureRegisteredToVanilla();
         return new KeyBindHandle(descriptor.OwnerModGuid, descriptor.Id);

@@ -14,15 +14,11 @@ public static class TechUnlockEffectExample
 {
     private const int SlotEffectKey = 1701;
 
-    public static void Register(ModContext mod, TechProto slotTech)
+    public static void Register(ModContext mod, TechProto slotTech, System.Action<int> addSlots)
     {
-        mod.OnTechUnlockEffect(SlotEffectKey, (history, value, level) =>
-        {
-            // 科技解锁生效后调用，效果键与 level 来自 UnlockTechFunction。
-            // Runs after the tech unlock applies, with the effect key and level from UnlockTechFunction.
-        });
-        mod.SetTechUnlockEffectText(SlotEffectKey, (tech, value) =>
-            "自定义栏位数量".Translate() + " +" + (int)(value > 0.0 ? value + 0.5 : value - 0.5));
+        if (!mod.RegisterTechUnlockEffect(SlotEffectKey,
+            (history, value, level) => addSlots((int)value),
+            text: (tech, value) => "自定义栏位数量".Translate() + " +" + (int)value)) return;
 
         slotTech.UnlockFunctions = new[] { SlotEffectKey };
         slotTech.UnlockValues = new[] { 1.0 };

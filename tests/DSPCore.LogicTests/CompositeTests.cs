@@ -19,19 +19,31 @@ internal static partial class Program
             ProductionRecipe(4, ERecipeType.Assemble)
         ];
 
-        DspCore.Bind("mod.example", ModKind.Standard).RegisterRecipeType("example.type-9", "Type 9",
-            new[] { 1 }, new[] { 999 }, customEnumValue: 9);
-        DspCore.Bind("mod.example", ModKind.Standard).RegisterRecipeType("example.type-10", "Type 10",
-            customEnumValue: 10, recipeIds: new[] { 2 });
+        var mod = DspCore.Bind("mod.example", ModKind.Standard);
+        mod.RegisterRecipeType("example.type-9", "Type 9", options =>
+        {
+            options.RecipeIds = [1];
+            options.AssemblerItemIds = [999];
+            options.CustomEnumValue = 9;
+        });
+        mod.RegisterRecipeType("example.type-10", "Type 10", options =>
+        {
+            options.CustomEnumValue = 10;
+            options.RecipeIds = [2];
+        });
         var legacy = new RecipeTypeDescriptor("example.legacy", "mod.example", "Legacy", new[] { 4 }, null);
         Equal<int?>(null, legacy.CustomEnumValue, "legacy descriptor keeps optional custom enum value unset");
         DspCore.GameEnums.Register(legacy);
-        DspCore.Bind("mod.example", ModKind.Standard).RegisterRecipeType("example.type-11", "Type 11", new[] { 99 }, null, 11);
+        mod.RegisterRecipeType("example.type-11", "Type 11", options =>
+        {
+            options.RecipeIds = [99];
+            options.CustomEnumValue = 11;
+        });
         Equal<int?>(11, GameEnums.GetRecipeTypes().Single(type => type.Id == "example.type-11").CustomEnumValue, "bound entry forwards custom enum value");
 
-        RejectRange(() => DspCore.Bind("mod.example", ModKind.Standard).RegisterRecipeType("bad.a", "Bad", customEnumValue: 8));
-        RejectRange(() => DspCore.Bind("mod.example", ModKind.Standard).RegisterRecipeType("bad.b", "Bad", customEnumValue: 15));
-        RejectRange(() => DspCore.Bind("mod.example", ModKind.Standard).RegisterRecipeType("bad.c", "Bad", customEnumValue: 256));
+        RejectRange(() => mod.RegisterRecipeType("bad.a", "Bad", options => options.CustomEnumValue = 8));
+        RejectRange(() => mod.RegisterRecipeType("bad.b", "Bad", options => options.CustomEnumValue = 15));
+        RejectRange(() => mod.RegisterRecipeType("bad.c", "Bad", options => options.CustomEnumValue = 256));
         RejectRange(() => new RecipeTypeDescriptor("bad.d", "mod.example", "Bad", new[] { 1 }, null, 15));
 
         RecipeTypeRuntime.Apply();

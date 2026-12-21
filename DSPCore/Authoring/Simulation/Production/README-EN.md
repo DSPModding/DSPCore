@@ -7,11 +7,11 @@ Implement `IProductionProcess` to expose steady-state net flows and power for on
 Request a snapshot on the game thread after prototypes load. This example evaluates each machine at 1800 items per minute with four points of acceleration. Omit `History` for offline planning.
 
 ```csharp
-var context = new ProductionEvalContext(4, ProliferatorMode.Accelerate, BeltItemsPerMinute: 1800);
+var context = new ProductionEvalContext(4, ProliferatorMode.Accelerate);
 foreach (var process in Production.GetProcesses())
 foreach (var machine in process.MachineItemIds)
 {
-    var rate = Production.EvaluateSafe(process, machine, context);
+    var rate = process.EvaluateSafe(machine, context);
     if (!rate.IsAvailable) continue;
     foreach (var item in rate.Outputs)
         Console.WriteLine($"{process.ProcessId} / {machine} / {item.ItemId} = {item.PerMinute}/min");
@@ -37,9 +37,11 @@ Call `mod.RegisterProductionProcess(process)` on the `ModContext` returned by `D
 
 The provider ID defaults to the mod GUID. Registering the same provider ID within one mod replaces its previous registration. Single processes are replaced separately by `ProcessId`. Use distinct process IDs across a mod's sources because consumers receive every source's entries. Dispose the registration handle to unregister its current instance. Repeated disposal and stale handles leave replacements intact.
 
-Cache snapshots against `Production.Version`. Registration, replacement, removal, prototype cache rebuilds and completed Cargo table updates by [Proliferators](../Proliferators/README-EN.md) advance the version. Call `Production.NotifyChanged()` after changing your own formulas or settings. Refresh snapshots and rates when the version changes. Reevaluate affected rates when switching saves, changing assumptions or unlocking technology. Version reads and increments are atomic. Follow the game's thread requirements for prototype access and mod callbacks.
+Cache snapshots against `Production.Version`. Registration, replacement, removal, prototype cache rebuilds and completed Cargo table updates by [Proliferators](../Proliferators/README-EN.md) advance the version. Call `mod.NotifyProductionChanged()` after changing your own formulas or settings. Refresh snapshots and rates when the version changes. Reevaluate affected rates when switching saves, changing assumptions or unlocking technology. Version reads and increments are atomic. Follow the game's thread requirements for prototype access and mod callbacks.
 
 ## Optional controls
+
+Use `ProductionParameterSpec.CreateBool(key, label, defaultValue)` for toggles, `CreateIntRange(key, label, (min, max), defaultValue)` for sliders and `CreateEnum(key, label, choices, defaultValue)` for dropdowns. All three accept an optional current-value reader as the last argument. A toggle reader returns `bool`. Use object initializers for `new ProductionEvalContext { History = GameMain.history }` and for optional result properties such as `MaxThroughputPerMinute`.
 
 Keep `Evaluate` read-only and return expected rates for one machine. Return `Array.Empty<ProductionParameterSpec>()` from `Parameters` to expose only the calculation. For interactive scenarios, declare Config-style controls that a calculator can render. DSPCore keeps scenario overrides out of mod configuration files.
 
@@ -55,7 +57,7 @@ The [tower walkthrough](Examples/CustomProductionProcess.md) and [C# example](Ex
 
 ## LDB adapter and proliferators
 
-`Production.ApplyStandardProliferator(context, productive)` returns speed, output and working power multipliers from the active `Cargo.accTableMilli`, `incTableMilli` and `powerTableRatio`. Levels are clamped to 0 through 10 and to each array's bounds. A missing table gives a neutral multiplier of 1. `None` uses level zero. `Evaluate` already includes proliferation, so applying these factors again would double count it.
+`context.ApplyStandardProliferator(productive)` returns speed, output and working power multipliers from the active `Cargo.accTableMilli`, `incTableMilli` and `powerTableRatio`. Levels are clamped to 0 through 10 and to each array's bounds. A missing table gives a neutral multiplier of 1. `None` uses level zero. `Evaluate` already includes proliferation, so applying these factors again would double count it.
 
 - Assemblers match `assemblerRecipeType`. Research recipes use `labAssembleSpeed`. Both speeds use 10000 for normal speed and 3600 ticks per minute. Normal cycles require `TimeSpend × 10000` progress and extra cycles require `TimeSpend × 100000`. Only normal cycles consume inputs. For assembler recipes with `SetPowerFactor` of 2 or higher, the calculation first adds the extra energy cost at the current speed. Working energy uses integer division with the per-mille `powerTable` before conversion to watts at 60 ticks per second. Spray leaves idle power unchanged.
 - `ExtraProducts` on a productive recipe advances extra progress by `speed × incTableMilli[level] × 10`. If `recipe.productive` is false, requesting extra products accelerates both inputs and outputs using `speed × (1 + accTableMilli[level])`. Both branches add 0.1 before truncating to an integer and clamp extreme speed multipliers to avoid overflow that reverses inputs and outputs.

@@ -168,14 +168,14 @@ internal static partial class Program
         DspCore.Bind("DSPCore.PendingPlayerDeliveries", ModKind.Standard).Save(delivery);
         DspCore.Bind("DSPCore.BuildBar", ModKind.Standard).Save(new BuildBarSaveHandler());
         GalaxyLifecycleRuntime.EnsureGalaxy(new GalaxyData { stars = [new StarData { id = 1 }] });
-        StableProtoIdRuntime.ResolveForRegistration(ProtoKind.Item, "mod.a", ProtoStableId.Of("pending", 9031), 0, []);
+        StableProtoIdRuntime.ResolveForRegistration(ProtoKind.Item, "mod.a", new ProtoStableId("pending", 9031), 0, []);
         SaveRuntime.OnSave("slot");
         False(File.Exists(path), "inactive IDs and empty star buckets must not create a sidecar");
 
         var exports = 0;
         long imported = -1;
         var resets = 0;
-        DspCore.Bind("mod.a", ModKind.Standard).Save(_ => exports++, r => imported = r.BaseStream.Length, () => resets++);
+        DspCore.Bind("mod.a", ModKind.Standard).Save(_ => exports++, r => imported = r.BaseStream.Length, o => o.IntoOtherSave = () => resets++);
         var neighbor = new CounterHandler { Value = 31 };
         DspCore.Bind("mod.b", ModKind.Standard).Save(neighbor);
         SaveRuntime.OnSave("slot");
@@ -272,7 +272,8 @@ internal static partial class Program
         second.Value = 22;
         GlobalSaveRuntime.Save();
         second.Value = 0;
-        first.AfterImport = () => { first.Value = 14; Saves.SaveGlobal(); Saves.SaveGlobal(); };
+        var firstMod = DspCore.Bind("first", ModKind.Standard);
+        first.AfterImport = () => { first.Value = 14; firstMod.SaveGlobal(); firstMod.SaveGlobal(); };
         GlobalSaveRuntime.Initialize();
         Equal(22, second.Value, "saving during first import cannot overwrite second block");
         first.AfterImport = null;
@@ -290,7 +291,7 @@ internal static partial class Program
         DspCore.GlobalSaves.Register(" first ", first);
         Equal(9, first.Value, "direct late registration restores stored data immediately");
         Equal(imports + 1, first.Imports, "direct registration binds once");
-        DspCore.Bind("first", ModKind.Standard).GlobalSave(first);
+        firstMod.GlobalSave(first);
         Equal(imports + 2, first.Imports, "short registration also binds once");
         False(DspCore.GlobalSaves.Remove(null!), "null removal is a miss");
         GlobalSaveRuntime.Initialize();

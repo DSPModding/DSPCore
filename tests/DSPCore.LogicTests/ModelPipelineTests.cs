@@ -22,19 +22,19 @@ internal static partial class Program
         try
         {
             AssetBundle.RegisterTestAssets(file, new() { ["assets/models/tower.prefab"] = new GameObject("tower") });
-            ModResources.Pack("models.b").MountAssetBundle(file, "Assets/test/pipeline/", "assets/models/");
+            b.Resources.MountAssetBundle(file, "Assets/test/pipeline/", "assets/models/");
             int configured = 0;
-            a.RecolorModel("tower", 100, new Color32(12, 34, 56, 255));
-            b.ImportModel("tower", "Assets/test/pipeline/tower", configurePrefab: prefab =>
+            a.Data(phase => phase.RecolorModel("tower", 100, new Color32(12, 34, 56, 255)));
+            b.Data(phase => phase.ImportModel("tower", "Assets/test/pipeline/tower").ConfigurePrefab(prefab =>
             {
                 configured++;
                 prefab.customValue = 73;
-            });
+            }));
             Equal(2, LDB.models.dataArray.Length, "no eager model insertions");
             ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
-            var data = new ProtoPhaseContext("models.a", CoreDataPhase.DataUpdates, DspCore.ProtoRegistration);
-            var tinted = data.FindModel("tower")!;
-            var imported = data.FindModel("models.b:tower")!;
+            var data = a.GetData(CoreDataPhase.DataUpdates);
+            var tinted = data.GetModel("tower")!;
+            var imported = data.GetModel("models.b:tower")!;
             True(tinted.ID != imported.ID && tinted.ID != source.ID, "local keys have distinct owners");
             Equal(0, imported.PreloadCalls, "import waits until final preload");
             Reject<InvalidOperationException>(() => data.ImportModel("missing", "Assets/test/pipeline/missing"));
@@ -42,8 +42,8 @@ internal static partial class Program
             Reject<ArgumentException>(() => data.CloneModel("models.b:foreign", 100));
             Reject<InvalidOperationException>(() => data.CloneModel("tower", 100));
             Reject<InvalidOperationException>(() => data.RecolorModel("no-slot", 100, default, 9));
-            False(data.TryResolveModelId("no-slot", out _), "unsupported material allocates no identity");
-            False(data.TryResolveModelId("missing", out _), "missing asset allocates no identity");
+            False(data.TryGetModelId("no-slot", out _), "unsupported material allocates no identity");
+            False(data.TryGetModelId("missing", out _), "missing asset allocates no identity");
             ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
             True(ReferenceEquals(source, LDB.models.Select(100)), "stable clone preserves source identity");
             ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataFinalFixes);
@@ -62,7 +62,9 @@ internal static partial class Program
             Equal(0, shared.Colors.Count, "shared source unchanged");
             Equal(0, tinted.prefabDesc.materials[1].Colors.Count, "other slot unchanged");
             Equal(0, tinted.prefabDesc.lodBlueprintMaterials![0][0].Colors.Count, "blueprint unchanged");
-            Reject<InvalidOperationException>(() => a.CloneModel("late", 100));
+            Reject<InvalidOperationException>(() => a.Data(phase => phase.CloneModel("late", 100)));
+            Reject<InvalidOperationException>(() => data.CloneModel("late", 100));
+            False(data.TryGetModelId("late", out _), "late declarations allocate no identity");
         }
         finally
         {

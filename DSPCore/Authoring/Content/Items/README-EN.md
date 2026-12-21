@@ -8,14 +8,14 @@ Call `item.AsStorageFighter()` during a data phase to allow the item in fighter 
 
 ## What This Block Gives You
 
-- Configure the grid and icon on an existing `ItemProto` before calling `mod.RegisterItem`.
+- Configure the grid and icon on an existing `ItemProto` before calling `data.RegisterItem`.
 - Common vanilla fields have semantic entries: `SetIconTag(...)`, `UnlockAlways()`, `UnlockByEnemyDrop()`, `UnlockLike(...)`, `UnlockByRecipe()`, `SetPreTechOverride(...)`, and `SetProductive(...)`.
 - Icon binding can use `ModResourcePack`, reusing owner and resource root metadata; normal paths, embedded PNGs, and AssetBundle icons all have object-centric entries.
 
 ## Capability: Object-Centric Registration
 
 ```csharp
-var mod = DspCore.Bind(this, ModKind.Standard, "assets/icons");
+var mod = DspCore.Bind(this, ModKind.Standard, b => b.Assets("assets/icons"));
 var pack = mod.Resources;
 
 itemProto
@@ -24,32 +24,28 @@ itemProto
     .SetProductive()
     .SetGridIndex(tab, row: 1, index: 5)
     .BindIcon(pack, "example-machine", "example-machine.png");
-mod.RegisterItem(itemProto, purpose: "Declare example machine");
+mod.Data(data => data.RegisterItem("machine", itemProto));
 
-mod.AddToBuildBar(3, itemProto);
+mod.RegisterBuildBarItem(3, itemProto);
 ```
 
 `SetIconTag(...)` writes the newer DSP `ItemProto.IconTag` field. `UnlockAlways()` and related unlock helpers write the vanilla `UnlockKey`: `-1` means always unlocked, `-2` means enemy-drop unlock, and a positive value follows another item; `SetUnlockKey(...)` remains available when the raw value is needed. `SetGridIndex(...)` writes the native `ItemProto.GridIndex`; rows must be in 1..9 and cell indexes in 1..99, and out-of-range values throw `ArgumentOutOfRangeException` instead of carrying into an adjacent row or category. `GridIndexes.From(...)` uses the same validation. `BindIcon(...)`, `BindEmbeddedIcon(...)`, and `BindAssetBundleIcon(...)` only register icon descriptors; the Icons runtime still applies them during cache rebuilds. `RegisterItem(...)` sends the current item to DSPCore's ProtoPipeline.
 
 ## Custom item property display
 
-`mod.SetPropertyDisplay(item, descField, name, value)` binds the `ItemProto` object and reads its current `item.ID` when the tooltip is resolved, so it can be called before ID assignment and follows the ID after stable allocation or load remapping; `mod.SetPropertyDisplay(itemId, descField, name, value)` registers only against the numeric runtime item ID passed at call time, for callers that only have an ID. Both require property keys of at least 80 and leave vanilla 0..73 unchanged. Passing `null` for `name` or `value` keeps the vanilla name or value. After `ItemProto.GetPropName` and `ItemProto.GetPropValue` run, DSPCore replaces the result only when the item object or item ID and property key are registered; other items and vanilla property keys keep the vanilla output.
+`mod.SetPropertyDisplay(item, descField, name, value)` binds the `ItemProto` object and reads its current `item.ID` when the tooltip is resolved, so it can be called before ID assignment and follows the ID after stable allocation or load remapping; `mod.SetPropertyDisplay(itemId, descField, name, value)` registers only against the numeric runtime item ID passed at call time, for callers that only have an ID. Both require property keys of at least 80 and leave vanilla 0..73 unchanged. Supply at least one callback. Omitting `name` or `value` retains the existing provider or the vanilla result if none is registered. After `ItemProto.GetPropName` and `ItemProto.GetPropValue` run, DSPCore replaces the result only when the item object or item ID and property key are registered; other items and vanilla property keys keep the vanilla output.
 
 When another mod already owns the same item and property key, the first registration stays and records an `item.propertyDisplay.conflict` diagnostic; the numeric-ID entry returns `false`, while the object entry records the same diagnostic and keeps the first owner. An object entry and an ID entry that currently point at the same item and key count as the same slot. The same mod re-registering replaces its own providers. A throwing provider is reported and falls back to the vanilla display. Neither patch installs until a mod registers something.
 
-## Capability: Low-Level Registration
+## Stable and fixed IDs
 
-```csharp
-mod.RegisterItem(itemProto, CoreDataPhase.Data, "Declare example machine");
-```
-
-Pass a local `ProtoStableId` as the second argument to `mod.RegisterItem` for stable allocation. Inside a data callback use `data.RegisterItem(proto)`. Both return the original object.
+Use `data.RegisterItem("key", proto)` to allocate a stable ID or `data.RegisterItem(proto)` to keep the prepared ID. Both return the original object.
 
 ## What This Block Does Not Own
 
 - It does not create `ItemProto` automatically; authors still prepare item fields according to DSP semantics.
 - It does not own recipes, techs, or unlock chains; those belong to Recipes, Techs, or the owning mod.
-- Use `mod.AddToBuildBar(category, item)` to group buildings by mod during loading.
+- Use `mod.RegisterBuildBarItem(category, item)` to group buildings by mod during loading.
 
 ## Examples
 

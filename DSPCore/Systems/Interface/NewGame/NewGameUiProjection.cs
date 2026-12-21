@@ -427,13 +427,13 @@ internal static class NewGameUiProjection
             float middle = top + rowHeight * 0.5f;
             if (control.Labels != null)
             {
-                var combo = UiComboBox.CreateComboBox(left, middle, card).WithItems(control.Labels)
+                var combo = UiComboBox.CreateComboBox(card, left, middle).WithItems(control.Labels)
                     .WithIndex((int)control.Value).WithSize(controlWidth, 0f).WithOnSelChanged(i => control.Select(i));
                 SyncControls.Add(() => { if (combo != null) combo.SetIndex((int)control.Value); });
             }
             else
             {
-                var slider = UiSlider.CreateSlider(left, middle, card, control.Value, control.Minimum, control.Maximum,
+                var slider = UiSlider.CreateSlider(card, left, middle, control.Value, control.Minimum, control.Maximum,
                     control.Whole ? "F0" : "0.###", controlWidth);
                 slider.Slider.wholeNumbers = control.Whole;
                 slider.OnValueChanged += control.Select;

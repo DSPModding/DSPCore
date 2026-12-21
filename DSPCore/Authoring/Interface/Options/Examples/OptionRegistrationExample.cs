@@ -12,64 +12,16 @@ internal static class OptionRegistrationExample
         settings.BindExisting(mode);
     }
 
-    public static void Register(ModContext mod)
+    // 卸载时释放订阅。Dispose the returned subscription on unload.
+    public static System.IDisposable Register(ModContext mod)
     {
-        var page = mod.OptionsPage("Example").ShowInSettings();
-        var settings = page.Section("Example");
-
-        // Every Bind* method registers the descriptor and returns a fluent handle.
-        // The handle converts implicitly to the current typed value.
-        bool enabled = settings.BindBool("Enabled", true, "Enable example behavior.")
-            .DisplayName("Enable Example")
-            .Tooltip("Example toggle tooltip.")
-            .Order(10)
-            .CanReset();
-
-        OptionEntry<int> rowCount = settings.BindInt("Rows", 2, "Example row count.")
-            .Tooltip("Display.Rows.Help");
-
-        // 点击即复制已生效的行数。Copy the applied row count on click.
+        var settings = mod.OptionsSection("Display").ShowInSettings();
+        var rows = settings.BindIntRange("Rows", 3, (1, 6), "Rows shown in the panel.")
+            .Tooltip("Display.Rows.Help").CanReset();
+        var mode = settings.BindEnum("Mode", ExampleDisplayMode.Normal);
         settings.AddButton("copy-rows", "Example.CopyRows",
-            () => UnityEngine.GUIUtility.systemCopyBuffer = rowCount.Value.ToString());
-
-        float uiScale = settings.BindFloat("UiScale", 1.0f, "Example UI scale.");
-
-        OptionEntry<ExampleDisplayMode> displayMode = settings.BindEnum(
-            "DisplayMode",
-            ExampleDisplayMode.Normal,
-            "Example display mode.");
-
-        int maxRows = settings.BindIntRange(
-                "MaxRows",
-                3,
-                "Maximum example rows shown in the UI.",
-                1,
-                6)
-            .DisplayName("Maximum Rows")
-            .Order(20)
-            .CanReset();
-
-        float opacity = settings.BindFloatRange(
-            "Opacity",
-            0.8f,
-            "Example panel opacity.",
-            0.2f,
-            1.0f,
-            0.05f);
-
-        string mode = settings.BindString("Mode", "Normal", "Example mode.");
-
-        var pattern = settings.BindChoice("Pattern", "auto", new[]
-            {
-                new OptionChoice("auto", "Automatic"),
-                new OptionChoice("manual", "Manual")
-            }, "Example processing pattern.")
-            .EnabledWhen(() => !Multiplayer.IsMultiplayerActive)
-            .VisibleWhen(() => true)
-            .ReadOnlyWhen(() => false)
-            .ShowInSettings(displayName: "Processing Pattern", order: 30, canReset: true);
-
-        pattern.OnChanged(value => rowCount.Value = value == "manual" ? 2 : 1);
+            () => UnityEngine.GUIUtility.systemCopyBuffer = rows.Value.ToString());
+        return mode.OnChanged(value => rows.Value = value == ExampleDisplayMode.Compact ? 1 : 3);
     }
 
     public static void OpenFromButtonOrKey()

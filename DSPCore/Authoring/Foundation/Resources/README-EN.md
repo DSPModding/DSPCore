@@ -14,7 +14,7 @@ The Resources block records shared resource declarations and applies localizatio
 - `mod.Resources` shares the bound owner, root and assembly across text and icon registrations.
 - When the target proto kind is already clear, use `pack.ItemIcon(...)`, `RecipeIcon(...)`, `TechIcon(...)`, or `SignalIcon(...)`. Mounted virtual paths are checked as supplied before trying the pack path. Vanilla `TutorialProto` has no icon field.
 - Localization entries are applied to DSP key indices and language string arrays, so each mod does not need to reflect into `Localization` itself.
-- After registration, localization entries can be queried immediately through `ModResources.Translate(...)` or `pack.Translate(...)` without waiting for DSP `Localization.LoadLanguage`.
+- After registration, localization entries can be queried immediately through `ModResources.Translate(...)` without waiting for DSP `Localization.LoadLanguage`.
 - Players or translators can maintain `DSPCore/Locales/locale-<language>.tsv` under the BepInEx config directory to override translations from any mod. The override layer affects both live queries and vanilla language arrays.
 - Multilingual text can be maintained separately from UI, Proto, and Tabs declarations, reducing hardcoded strings.
 - Translation tables can ship as two-level JSON embedded in the plugin DLL; `mod.Localization.LoadEmbedded(...)` provides built-in parsing, language-alias resolution, missing-text fallback, placeholder validation, and statistics without an extra JSON library.
@@ -22,13 +22,13 @@ The Resources block records shared resource declarations and applies localizatio
 ## Capability: Use A Resource-Pack Short Entry
 
 ```csharp
-var mod = DspCore.Bind(this, ModKind.Standard, "assets");
+var mod = DspCore.Bind(this, ModKind.Standard, b => b.Assets("assets"));
 var pack = mod.Resources;
 
 pack.Root(id: "example-assets", keyword: "assets");
 pack.Text("ExampleMachines", "zhCN", "示例机器");
 pack.Text("ExampleMachines", "enUS", "Example Machines");
-var title = pack.Translate("ExampleMachines", language: "zhCN");
+var title = ModResources.Translate("ExampleMachines", language: "zhCN");
 pack.ItemIcon("example-machine-icon", "icons/example-machine.png", itemId: 9554);
 ```
 

@@ -1,6 +1,6 @@
 # 实体组件
 
-Components 模块让模组把自定义逻辑挂到星球工厂里的具体实体上。作者可用 `mod.Component<TComponent>(...)` 注册带无参构造函数的组件；构造时需要上下文可传入自定义工厂。DSPCore 会在实体创建时按 item id、model index 或 `PrefabDesc` 条件创建组件，并在实体移除、工厂 tick 和存档导入导出时转发生命周期。
+Components 模块让模组把自定义逻辑挂到星球工厂里的具体实体上。作者可用 `mod.RegisterComponent<TComponent>(...)` 注册带无参构造函数的组件；构造时需要上下文可传入自定义工厂。DSPCore 会在实体创建时按 item id、model index 或 `PrefabDesc` 条件创建组件，并在实体移除、工厂 tick 和存档导入导出时转发生命周期。
 
 ## 这个模块带来什么便利
 
@@ -13,19 +13,19 @@ Components 模块让模组把自定义逻辑挂到星球工厂里的具体实体
 ## 功能：短入口注册组件
 
 ```csharp
-mod.Component<ExampleCounterComponent>(
-    componentId: "com.example.counter",
-    itemId: 9554);
+mod.RegisterComponent<ExampleCounterComponent>(
+    componentId: "sample-counter",
+    match: m => m.ItemId = 9554);
 ```
 
-`mod.Component<TComponent>(...)` 会用无参构造函数创建组件，并把 `componentId`、`PlanetFactory` 和实体 ID 写入组件上下文。需要根据 `PlanetFactory`、entity id、`PrefabDesc` 或 prebuild id 自定义构造对象时，使用 `mod.Component(componentId, factory, itemId: 9554)`。使用稳定键时可调用 `mod.ComponentForItem<TComponent>(componentId, itemKeyOrQualifiedKey)`，待原型解析后注册，未找到时记录警告。用 `Components.TryGet<TComponent>(factory, entityId, out var component)` 查询已挂载的组件。
+`mod.RegisterComponent<TComponent>(...)` 会用无参构造函数创建组件，并把 `componentId`、`PlanetFactory` 和实体 ID 写入组件上下文。需要根据 `PlanetFactory`、entity id、`PrefabDesc` 或 prebuild id 自定义构造对象时，使用 `mod.RegisterComponent(componentId, m => m.ItemId = 9554, factory)`。使用稳定键时可调用 `mod.RegisterComponentForItem<TComponent>(componentId, itemKeyOrQualifiedKey)`，待原型解析后注册，未找到时记录警告。用 `factory.TryGetComponent<TComponent>(entityId, out var component)` 查询已挂载的组件。
 
 ## 原地升级与降级
 
 `PlanetFactory.UpgradeEntityWithComponents` 完成后，DSPCore 检查同一实体的物品 ID 或模型索引是否确实发生变化，并核对目标原型。未变化、目标不符或原版方法抛错时，不触发组件回调。升级和降级都按稳定的 `componentId` 处理，多个 ID 可以使用同一个组件类。
 
 1. 先从查询和更新列表中移除所有不再匹配的实例，再逐个调用 `OnRemoved()`。这些实例的运行状态随之释放，降级时不会自动找回。
-2. 仍匹配的实例保留当前状态，收到一次 `OnUpgraded(int oldProtoId, int oldModelIndex, PrefabDesc newDesc)`。可从 `Factory!.entityPool[EntityId].protoId` 读取新物品 ID，用 `newDesc` 刷新模型相关的缓存。要让计数器跨等级保留，请用同一个组件 ID 和能匹配多个等级的 `predicate`。
+2. 仍匹配的实例保留当前状态，收到一次 `OnUpgraded(int oldProtoId, int oldModelIndex, PrefabDesc newDesc)`。可从 `Factory!.entityPool[EntityId].protoId` 读取新物品 ID，用 `newDesc` 刷新模型相关的缓存。要让计数器跨等级保留，请用同一个组件 ID 和能匹配多个等级的 `Predicate`。
 3. 新匹配的组件通过工厂创建，先调用 `Import` 恢复同一组件的待加载记录，缺少记录时调用 `IntoOtherSave()`，然后调用 `OnAdded(0)`。工厂收到的预建筑 ID 也是 `0`。其他模组尚未加载或暂不匹配的记录仍随存档保存，拆除实体时才会清除该实体的待加载记录。
 
 匹配条件抛错时保留该 ID 的已有实例，跳过本次通知或新建。工厂抛错或返回 null 时保留待加载记录。回调异常会单独报告。回调中再次升级、删除实体或切换存档时，外层操作会停止后续通知和挂载，避免影响复用同一 ID 的实体。
@@ -35,7 +35,7 @@ mod.Component<ExampleCounterComponent>(
 - 组件不会自动创建游戏原生 `AssemblerComponent`、`StationComponent` 等原版组件。
 - 组件 ID 必须长期稳定；改 ID 等于创建全新存档块。
 - 当前生命周期覆盖电力阶段、工厂逻辑阶段和后置阶段，不承诺替代所有原版组件内部 tick。
-- 组件 ID 不能为空，传入的工厂不能为 null。`itemId`、`modelIndex`、`predicate` 至少提供一项，多个条件须同时满足。缺少全部条件会抛出 `ArgumentException`。
+- 组件 ID 不能为空，传入的工厂不能为 null。`ItemId`、`ModelIndex`、`Predicate` 至少提供一项，多个条件须同时满足。缺少全部条件会抛出 `ArgumentException`。
 - 同一模组重复注册相同组件 ID 会替换旧描述并重建匹配索引；其他模组占用同一 ID 会抛出 `InvalidOperationException`，原描述和快照保持不变。工厂返回 null 表示本次跳过且不记录错误，后续匹配实体会再次尝试工厂。
 
 ## 示例

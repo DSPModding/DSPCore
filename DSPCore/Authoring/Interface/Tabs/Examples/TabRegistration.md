@@ -14,12 +14,12 @@
 - `Title`：分页标题。
 - `IconId`：图标 ID。
 - `Order`：按钮显示排序权重。
-- `TabSlot`：`mod.AddTab(...)` 返回的页面槽位。
+- `TabSlot`：`mod.RegisterTab(...)` 返回的页面槽位。
 - `GridIndex`：`ItemProto` / `RecipeProto` 自己的格子字段，可用 `GridIndexes.From(tabSlot, row, index)` 生成。
 
 ## 运行时前提
 
-在启动阶段注册一次。使用 `mod.AddTab(id, titleKey, iconIdOrAssetPath, order)` 注册，`Tabs.GetAll()` 可读取已登记的分页。当前投射覆盖原版物品选择器、配方选择器、制造器页面、信号选择器和标签图标选择器。蓝图图标、描述图标、智能输入框图标等复用原版 signal/tag picker 的界面会受益。DSPCore 不按第三方插件 GUID 跳过原版 signal/tag picker 注入；真正自建且不复用原版 picker 的第三方界面需要专门适配。
+在启动阶段注册一次。使用 `mod.RegisterTab(id, titleKey, iconIdOrAssetPath, order)` 注册，`Tabs.GetAll()` 可读取已登记的分页。当前投射覆盖原版物品选择器、配方选择器、制造器页面、信号选择器和标签图标选择器。蓝图图标、描述图标、智能输入框图标等复用原版 signal/tag picker 的界面会受益。DSPCore 不按第三方插件 GUID 跳过原版 signal/tag picker 注入；真正自建且不复用原版 picker 的第三方界面需要专门适配。
 
 Use the returned `TabSlot` with `GridIndexes.From(...)` when assigning native cells. Repeating a local ID updates this mod’s tab and retains its slot.
 

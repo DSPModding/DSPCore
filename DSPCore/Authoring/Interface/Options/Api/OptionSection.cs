@@ -62,7 +62,7 @@ public sealed class OptionSection
     /// <param name="defaultValue">默认值。Default value.</param>
     /// <param name="description">配置说明。Config description.</param>
     /// <param name="ui">展示元数据。Presentation metadata.</param>
-    public OptionEntry<string> BindString(string key, string defaultValue, string description, OptionUi? ui = null)
+    public OptionEntry<string> BindString(string key, string defaultValue, string description = "", OptionUi? ui = null)
     {
         return Options.BindStringCore(SectionName, key, defaultValue, description, ResolveUi(ui));
     }
@@ -75,7 +75,7 @@ public sealed class OptionSection
     /// <param name="defaultValue">默认值。Default value.</param>
     /// <param name="description">配置说明。Config description.</param>
     /// <param name="ui">展示元数据。Presentation metadata.</param>
-    public OptionEntry<bool> BindBool(string key, bool defaultValue, string description, OptionUi? ui = null)
+    public OptionEntry<bool> BindBool(string key, bool defaultValue, string description = "", OptionUi? ui = null)
     {
         return Options.BindBoolCore(SectionName, key, defaultValue, description, ResolveUi(ui));
     }
@@ -88,7 +88,7 @@ public sealed class OptionSection
     /// <param name="defaultValue">默认值。Default value.</param>
     /// <param name="description">配置说明。Config description.</param>
     /// <param name="ui">展示元数据。Presentation metadata.</param>
-    public OptionEntry<int> BindInt(string key, int defaultValue, string description, OptionUi? ui = null)
+    public OptionEntry<int> BindInt(string key, int defaultValue, string description = "", OptionUi? ui = null)
     {
         return Options.BindIntCore(SectionName, key, defaultValue, description, ResolveUi(ui));
     }
@@ -101,7 +101,7 @@ public sealed class OptionSection
     /// <param name="defaultValue">默认值。Default value.</param>
     /// <param name="description">配置说明。Config description.</param>
     /// <param name="ui">展示元数据。Presentation metadata.</param>
-    public OptionEntry<float> BindFloat(string key, float defaultValue, string description, OptionUi? ui = null)
+    public OptionEntry<float> BindFloat(string key, float defaultValue, string description = "", OptionUi? ui = null)
     {
         return Options.BindFloatCore(SectionName, key, defaultValue, description, ResolveUi(ui));
     }
@@ -110,7 +110,7 @@ public sealed class OptionSection
     /// 注册并返回一个响应式双精度浮点配置句柄。
     /// Registers and returns a reactive double-precision floating-point option handle.
     /// </summary>
-    public OptionEntry<double> BindDouble(string key, double defaultValue, string description, OptionUi? ui = null)
+    public OptionEntry<double> BindDouble(string key, double defaultValue, string description = "", OptionUi? ui = null)
     {
         return Options.BindDoubleCore(SectionName, key, defaultValue, description, ResolveUi(ui));
     }
@@ -120,7 +120,7 @@ public sealed class OptionSection
     /// Registers and returns a reactive enumeration option handle.
     /// </summary>
     /// <typeparam name="TEnum">枚举类型。Enumeration type.</typeparam>
-    public OptionEntry<TEnum> BindEnum<TEnum>(string key, TEnum defaultValue, string description, OptionUi? ui = null)
+    public OptionEntry<TEnum> BindEnum<TEnum>(string key, TEnum defaultValue, string description = "", OptionUi? ui = null)
         where TEnum : struct, System.Enum
     {
         return Options.BindEnumCore(SectionName, key, defaultValue, description, ResolveUi(ui));
@@ -130,7 +130,7 @@ public sealed class OptionSection
     /// 注册并返回一个离散字符串选择句柄，候选项可携带显示名称。
     /// Registers and returns a reactive discrete string choice handle whose choices may carry display names.
     /// </summary>
-    public OptionEntry<string> BindChoice(string key, string defaultValue, OptionChoice[] choices, string description, OptionUi? ui = null)
+    public OptionEntry<string> BindChoice(string key, string defaultValue, OptionChoice[] choices, string description = "", OptionUi? ui = null)
     {
         return Options.BindChoiceCore(SectionName, key, defaultValue, choices, description, ResolveUi(ui));
     }
@@ -139,7 +139,7 @@ public sealed class OptionSection
     /// 注册并返回一个百分比配置句柄，值域 0..1，界面按百分比格式显示并按步进对齐。
     /// Registers and returns a reactive percent option handle with a 0..1 range, percent formatting and step snapping.
     /// </summary>
-    public OptionEntry<float> BindPercent(string key, float defaultValue, string description, float step = 0.05f, OptionUi? ui = null)
+    public OptionEntry<float> BindPercent(string key, float defaultValue, string description = "", float step = 0.05f, OptionUi? ui = null)
     {
         return Options.BindPercentCore(SectionName, key, defaultValue, description, step, ResolveUi(ui));
     }
@@ -148,27 +148,27 @@ public sealed class OptionSection
     /// 注册并返回一个响应式整数范围配置句柄。
     /// Registers and returns a reactive integer-range option handle.
     /// </summary>
-    public OptionEntry<int> BindIntRange(string key, int defaultValue, string description, int minimum, int maximum, int step = 1, OptionUi? ui = null)
+    public OptionEntry<int> BindIntRange(string key, int defaultValue, (int Minimum, int Maximum) range, string description = "", int step = 1, OptionUi? ui = null)
     {
-        return Options.BindIntRangeCore(SectionName, key, defaultValue, description, minimum, maximum, step, ResolveUi(ui));
+        return Options.BindIntRangeCore(SectionName, key, defaultValue, description, range.Minimum, range.Maximum, step, ResolveUi(ui));
     }
 
     /// <summary>
     /// 注册并返回一个响应式浮点范围配置句柄。
     /// Registers and returns a reactive floating-point-range option handle.
     /// </summary>
-    public OptionEntry<float> BindFloatRange(string key, float defaultValue, string description, float minimum, float maximum, float step = 0f, OptionUi? ui = null)
+    public OptionEntry<float> BindFloatRange(string key, float defaultValue, (float Minimum, float Maximum) range, string description = "", float step = 0f, OptionUi? ui = null)
     {
-        return Options.BindFloatRangeCore(SectionName, key, defaultValue, description, minimum, maximum, step, ResolveUi(ui));
+        return Options.BindFloatRangeCore(SectionName, key, defaultValue, description, range.Minimum, range.Maximum, step, ResolveUi(ui));
     }
 
     /// <summary>
     /// 注册并返回一个响应式双精度浮点范围配置句柄。
     /// Registers and returns a reactive double-precision floating-point-range option handle.
     /// </summary>
-    public OptionEntry<double> BindDoubleRange(string key, double defaultValue, string description, double minimum, double maximum, double step = 0d, OptionUi? ui = null)
+    public OptionEntry<double> BindDoubleRange(string key, double defaultValue, (double Minimum, double Maximum) range, string description = "", double step = 0d, OptionUi? ui = null)
     {
-        return Options.BindDoubleRangeCore(SectionName, key, defaultValue, description, minimum, maximum, step, ResolveUi(ui));
+        return Options.BindDoubleRangeCore(SectionName, key, defaultValue, description, range.Minimum, range.Maximum, step, ResolveUi(ui));
     }
 
     /// <summary>

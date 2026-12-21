@@ -6,8 +6,8 @@
 
 ## 关键参数 / Key Parameters
 
-- `DspCore.Bind(this, ModKind.Standard, assetsSubdir: "assets")`：自动绑定当前插件 GUID、插件目录下 `assets/` 资源根、程序集与 BepInEx `ConfigFile`。
-- `data.CloneBuilding("quantum-assembler", sourceItemId: 2305, nameKey: "quantum.assembler")`：自动克隆原版制造台 Mk.III（2305）及其模型与预制体。
+- `DspCore.Bind(this, ModKind.Standard, b => b.Assets("assets"))`：自动绑定当前插件 GUID、插件目录下 `assets/` 资源根、程序集与 BepInEx `ConfigFile`。
+- `data.CloneBuilding("quantum-assembler", 2305).Name("quantum.assembler")`：自动克隆原版制造台 Mk.III（2305）及其模型与预制体。
 - `.Input("com.other.mod:super-alloy", 2)`：跨模组按字符串稳定键引用原料。
 
 将芯片 PNG 以清单名 `ExampleMod.Icons.chip.png` 嵌入插件，并在 `assets/chip.png` 放置配方图标。配方耗时两秒，按建筑稳定键限定量子制造台。另一条配方可以调用 `RecipeType("quantum-forging")` 加入已登记的类型。
@@ -23,4 +23,4 @@ Quantum Engineering appears on the technology page after tech 1303 and costs 20 
 ## 常见误用 / Common Mistakes
 
 - 对建筑模型使用 `CreateBuilding` 或 `CloneBuilding`，再调用 `ConfigurePrefab` 或 `ConfigureModel`。普通 `CloneItem` 只复制物品字段。
-- 在 `DataUpdates` 中修改其他模组的数据时，可通过 `after: new[] { "com.other.mod" }` 声明显式先后顺序。
+- 在 `DataUpdates` 中修改其他模组的数据时，可通过 `options => options.After("com.other.mod")` 声明显式先后顺序。

@@ -1,6 +1,6 @@
 # KeyBinds
 
-`mod.KeyBind(...)` returns a `KeyBindHandle`. Supply a callback for an action, keep the handle to poll in your own `Update`, or do both. `KeyBinds.GetAll()` returns a read-only snapshot of the declarations.
+`mod.BindKey(...)` returns a `KeyBindHandle`. Supply a callback for an action, keep the handle to poll in your own `Update`, or do both. `KeyBinds.GetAll()` returns a read-only snapshot of the declarations.
 
 `displayName` accepts a vanilla translation key, a mod translation key or plain text. The controls page uses each language table’s translation and falls back to the supplied text. Late registration, edits and player overrides refresh loaded tables. A direct player override for the binding label wins in that language.
 
@@ -18,13 +18,12 @@
 ## Capability: Register Key Bindings
 
 ```csharp
-mod.KeyBind(
+mod.BindKey(
     id: "example-toggle",
     displayName: "ExampleToggle",
     defaultKey: "Ctrl+K",
     callback: TogglePanel,
-    action: CoreKeyAction.Press,
-    conflictGroup: 100);
+    configure: options => options.ConflictGroup = 100);
 ```
 
 `DefaultKey` uses Unity `KeyCode` names and may include simple `Ctrl`, `Alt`, or `Shift` modifiers. `Action` can be `Press`, `Hold`, or `Release`. `ConflictGroup` is written to the vanilla `BuiltinKey.conflictGroup`, so conflict checking belongs to the vanilla key-binding page.
@@ -33,7 +32,7 @@ mod.KeyBind(
 
 ```csharp
 // Keep the handle at startup.
-var preview = mod.KeyBind("preview", "Example.Preview", "Shift+P");
+var preview = mod.BindKey("preview", "Example.Preview", "Shift+P");
 
 // Read that same handle each frame.
 bool showPreview = preview.IsPressed;
@@ -44,7 +43,7 @@ string shortcut = preview.CurrentKey.ToTokenString(0);
 
 `IsPressed` stays true while held. `WasPressed` and `WasReleased` are true only on the corresponding frame. Reading them never consumes an event. While typing, outside gameplay, in demos or during cutscenes, all three return false and callbacks pause. `CurrentKey` remains available and returns a `CombineKey` copy including modifiers. Read it again after a rebind or a reset.
 
-Omit `callback` for polling alone. Existing handles follow a replacement registered by the same mod under the same ID. Recompile callers of the old `void KeyBind(...)` signature. Existing source may ignore the return value.
+Omit `callback` for polling alone. Existing handles follow a replacement registered by the same mod under the same ID. Set `options.Action` to `CoreKeyAction.Hold` or `CoreKeyAction.Release` in `configure` to change the default press trigger.
 
 ## What DSPCore Does After The Call
 

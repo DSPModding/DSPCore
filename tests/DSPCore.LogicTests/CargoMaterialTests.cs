@@ -7,12 +7,13 @@ namespace DSPCore.LogicTests
     {
         private static void CargoMaterialTests()
         {
-            var data = new ProtoPhaseContext("mod", CoreDataPhase.Data, DspCore.ProtoRegistration);
+            var mod = DspCore.Bind("mod", ModKind.Standard);
+            var data = mod.GetData();
             var face = new Color(0.1f, 0.2f, 0.3f, 0.4f);
             var side = new Color(0.5f, 0.6f, 0.7f, 0.8f);
-            var fixedItem = data.CreateItem("cargo", preferredId: 11997).Type(EItemType.Material).StackSize(1).CargoColors(face, side).Proto;
+            var fixedItem = data.CreateItem(new ProtoStableId("cargo", 11997)).Type(EItemType.Material).StackSize(1).CargoColors(face, side).Proto;
 
-            var builder = data.CreateItem("cargo-builder", preferredId: 501);
+            var builder = data.CreateItem(new ProtoStableId("cargo-builder", 501));
             var registered = CreateRichCargoIconDesc();
             var expectedBuilder = CreateRichCargoIconDesc();
             True(ReferenceEquals(builder, builder.CargoIconDesc(registered)), "builder CargoMaterial returns same builder");
@@ -23,13 +24,13 @@ namespace DSPCore.LogicTests
             var expectedDirect = CreateRichCargoIconDesc();
             True(ReferenceEquals(direct, direct.SetCargoIconDesc(CreateRichCargoIconDesc())), "extension returns same item");
 
-            var builderLatest = data.CreateItem("cargo-builder-latest", preferredId: 503);
+            var builderLatest = data.CreateItem(new ProtoStableId("cargo-builder-latest", 503));
             True(ReferenceEquals(builderLatest, builderLatest.CargoColors(face, side).CargoIconDesc(CreateRichCargoIconDesc())), "builder latest material wins");
 
             var directLatest = new ItemProto { ID = 504 };
             True(ReferenceEquals(directLatest, directLatest.SetCargoIconDesc(CreateRichCargoIconDesc()).SetCargoColors(face, side)), "extension latest colors win");
 
-            var builderDefaults = data.CreateItem("cargo-builder-defaults", preferredId: 505);
+            var builderDefaults = data.CreateItem(new ProtoStableId("cargo-builder-defaults", 505));
             builderDefaults.CargoColors(face, side);
 
             Reject<ArgumentNullException>(() => new ItemProto().SetCargoIconDesc(null!));
@@ -45,7 +46,7 @@ namespace DSPCore.LogicTests
             atlas.itemIconIndex[directLatest.ID] = 5;
             atlas.itemIconIndex[builderDefaults.Id] = 6;
             atlas.itemIconIndex[506] = 7;
-            Icons.RegisterCargoIconDesc(506, CreateRichCargoIconDesc());
+            mod.RegisterCargoIconDesc(506, CreateRichCargoIconDesc());
             CargoIconColors.Apply(atlas);
             var values = atlas.itemIconDescBuffer.Uploaded!;
 

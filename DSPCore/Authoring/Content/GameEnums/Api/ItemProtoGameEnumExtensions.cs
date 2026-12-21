@@ -19,7 +19,7 @@ public static class ItemProtoGameEnumExtensions
             return false;
         }
 
-        GameEnums.SetCustomItemType(item);
+        item.Type = (EItemType)GameEnums.CustomItemTypeValue;
         return true;
     }
 
@@ -31,6 +31,7 @@ public static class ItemProtoGameEnumExtensions
     /// <returns>使用自定义物品类型时返回 true。Returns true when the item uses the custom item type.</returns>
     public static bool IsCustomItemType(this ItemProto item)
     {
-        return GameEnums.IsCustomItemType(item);
+        return item != null && ((int)item.Type == GameEnums.CustomItemTypeValue ||
+            (ItemTypeRuntime.TryGetItemType(item.ID, out var registered) && registered.CustomEnumValue == (int)item.Type));
     }
 }

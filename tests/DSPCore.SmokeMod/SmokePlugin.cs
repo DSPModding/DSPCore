@@ -33,6 +33,9 @@ public sealed class SmokePlugin : BaseUnityPlugin
     private static int autoNebulaActionDelaySeconds = 20;
 
     private ModContext mod = null!;
+    private PacketSender packet = null!;
+    private MultiplayerMessageSender relay = null!;
+    private PlanetDataRequest planetData = null!;
     private static SmokeGlobalState GlobalState = null!;
 
     private bool openedFromKey;
@@ -115,9 +118,8 @@ public sealed class SmokePlugin : BaseUnityPlugin
         options.BindIntRange(
             "Level",
             3,
-            "Smoke range option; verify slider and reset.",
-            0,
-            10)
+            (0, 10),
+            "Smoke range option; verify slider and reset.")
             .DisplayName("DSPCore.Smoke.Level").Order(30).CanReset(true).ShowInSettings();
         contentProjectionEnabled = options.BindBool(
             "EnableContentProjection",
@@ -137,24 +139,17 @@ public sealed class SmokePlugin : BaseUnityPlugin
         autoNebulaActionDelaySeconds = options.BindIntRange(
             "AutoNebulaActionDelaySeconds",
             20,
-            "Delay after load before the client sends packet, host relay, and planet data smoke requests.",
-            minimum: 5,
-            maximum: 120)
+            (5, 120),
+            "Delay after load before the client sends packet, host relay, and planet data smoke requests.")
             .DisplayName("DSPCore.Smoke.AutoNebulaDelay").Order(70).CanReset(true).ShowInSettings();
     }
 
     private void RegisterBuildBarSmoke()
     {
-        mod.BindQuickBarWithResult(
-            category: 3,
-            row: 1,
-            index: 11,
+        mod.BindBuildBar(new BuildBarSlot(3, 1, 11),
             itemId: IronIngotItemId,
             conflictPolicy: BuildBarConflictPolicy.KeepExisting);
-        mod.BindQuickBarWithResult(
-            category: 3,
-            row: 2,
-            index: 11,
+        mod.BindBuildBar(new BuildBarSlot(3, 2, 11),
             itemId: CopperIngotItemId,
             conflictPolicy: BuildBarConflictPolicy.KeepExisting);
     }
@@ -162,8 +157,8 @@ public sealed class SmokePlugin : BaseUnityPlugin
     private static void RegisterContentSmoke(ModContext mod)
     {
         // Exercise plugin-defined JSON types in Unity, without creating a window during Awake.
-        mod.RegisterPanel("smoke", """
-            {"format":"dspcore-ui-v1","panels":[{"owner":"org.dspmodding.dspcore.smoke","id":"smoke","nodes":[
+        mod.RegisterPanel("""
+            {"format":"dspcore-ui-v1","panels":[{"id":"smoke","nodes":[
               {"id":"$","kind":"window","fields":["rect"],"x":0,"y":0,"w":480,"h":190,
                "left":0,"bottom":1,"right":0,"top":1,"pivotX":0,"pivotY":1}]}]}
             """);
@@ -187,42 +182,41 @@ public sealed class SmokePlugin : BaseUnityPlugin
                 NonProductive = true
             };
             data.RegisterRecipe(
+                new ProtoStableId(SmokeRecipeStableKey, SmokeRecipePreferredId),
                 recipe,
-                ProtoStableId.Of(SmokeRecipeStableKey, SmokeRecipePreferredId),
                 "Declare DSPCore smoke recipe type projection target");
             GlobalState.SmokeRecipeId = recipe.ID;
             mod.RegisterRecipeType(
                 SmokeRecipeTypeId,
                 "DSPCore Smoke Recipe Type",
-                new[] { recipe.ID },
-                new[] { CopperIngotItemId });
+                o => { o.RecipeIds = new[] { recipe.ID }; o.AssemblerItemIds = new[] { CopperIngotItemId }; });
         });
     }
 
     private void RegisterMultiplayerSmoke()
     {
-        mod.RegisterPacket(PacketId, payload =>
+        packet = mod.RegisterPacket(PacketId, payload =>
         {
             GlobalState.PacketReceiveCount++;
             GlobalState.LastMultiplayerUtc = DateTime.UtcNow.ToString("O");
             Logger.LogInfo("DSPCore smoke received packet: " + DecodePayload(payload));
-            Saves.SaveGlobal();
+            mod.SaveGlobal();
         });
-        mod.RegisterHostRelay(HostRelayId, payload =>
+        relay = mod.RegisterHostRelay(HostRelayId, payload =>
         {
             GlobalState.HostRelayReceiveCount++;
             GlobalState.LastMultiplayerUtc = DateTime.UtcNow.ToString("O");
             Logger.LogInfo("DSPCore smoke host handled relay: " + DecodePayload(payload));
-            Saves.SaveGlobal();
+            mod.SaveGlobal();
         });
-        mod.RegisterPlanetData(
+        planetData = mod.RegisterPlanetData(
             PlanetDataId,
             planetId =>
             {
                 GlobalState.PlanetDataExportCount++;
                 GlobalState.LastMultiplayerUtc = DateTime.UtcNow.ToString("O");
                 Logger.LogInfo("DSPCore smoke exported planet data for planet " + planetId);
-                Saves.SaveGlobal();
+                mod.SaveGlobal();
                 return EncodePayload("planet=" + planetId + "; exported=" + GlobalState.PlanetDataExportCount);
             },
             (planetId, payload) =>
@@ -230,61 +224,61 @@ public sealed class SmokePlugin : BaseUnityPlugin
                 GlobalState.PlanetDataImportCount++;
                 GlobalState.LastMultiplayerUtc = DateTime.UtcNow.ToString("O");
                 Logger.LogInfo("DSPCore smoke imported planet data for planet " + planetId + ": " + DecodePayload(payload));
-                Saves.SaveGlobal();
+                mod.SaveGlobal();
             });
         mod.RegisterClientIntoOtherSave(() =>
         {
             GlobalState.ClientIntoOtherSaveCount++;
             GlobalState.LastMultiplayerUtc = DateTime.UtcNow.ToString("O");
             Logger.LogInfo("DSPCore smoke observed multiplayer client missing-save initializer.");
-            Saves.SaveGlobal();
+            mod.SaveGlobal();
         });
     }
 
     private void RegisterKeyBinds()
     {
-        mod.KeyBind(
+        mod.BindKey(
             id: "open-global-saves",
             displayName: "DSPCore.Smoke.OpenGlobalSaves",
             defaultKey: "Ctrl+F6",
             callback: OpenGlobalSaves,
-            conflictGroup: 8801);
-        mod.KeyBind(
+            configure: o => o.ConflictGroup = 8801);
+        mod.BindKey(
             id: "open-buildbar-editor",
             displayName: "DSPCore.Smoke.OpenBuildBar",
             defaultKey: "Ctrl+F7",
             callback: OpenBuildBarEditor,
-            conflictGroup: 8801);
-        mod.KeyBind(
+            configure: o => o.ConflictGroup = 8801);
+        mod.BindKey(
             id: "open-smoke-settings",
             displayName: "DSPCore.Smoke.OpenSettings",
             defaultKey: "Ctrl+F8",
             callback: OpenSmokeSettings,
-            conflictGroup: 8801);
-        mod.KeyBind(
+            configure: o => o.ConflictGroup = 8801);
+        mod.BindKey(
             id: "report-smoke-error",
             displayName: "DSPCore.Smoke.ReportError",
             defaultKey: "Ctrl+F9",
             callback: ReportSmokeError,
-            conflictGroup: 8801);
-        mod.KeyBind(
+            configure: o => o.ConflictGroup = 8801);
+        mod.BindKey(
             id: "send-smoke-packet",
             displayName: "DSPCore.Smoke.SendPacket",
             defaultKey: "Ctrl+F10",
             callback: SendSmokePacket,
-            conflictGroup: 8802);
-        mod.KeyBind(
+            configure: o => o.ConflictGroup = 8802);
+        mod.BindKey(
             id: "send-smoke-host-relay",
             displayName: "DSPCore.Smoke.SendHostRelay",
             defaultKey: "Ctrl+F11",
             callback: SendSmokeHostRelay,
-            conflictGroup: 8802);
-        mod.KeyBind(
+            configure: o => o.ConflictGroup = 8802);
+        mod.BindKey(
             id: "request-smoke-planet-data",
             displayName: "DSPCore.Smoke.RequestPlanetData",
             defaultKey: "Ctrl+F12",
             callback: RequestSmokePlanetData,
-            conflictGroup: 8802);
+            configure: o => o.ConflictGroup = 8802);
     }
 
     private void RegisterLifecycleLogs()
@@ -315,7 +309,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
         Lifecycle.OnDestroyed(() =>
         {
             GlobalState.LastDestroyedUtc = DateTime.UtcNow.ToString("O");
-            Saves.SaveGlobal();
+            mod.SaveGlobal();
         });
     }
 
@@ -334,7 +328,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
     {
         GlobalState.OpenGlobalSavesCount++;
         GlobalState.LastOpenUtc = DateTime.UtcNow.ToString("O");
-        Saves.SaveGlobal();
+        mod.SaveGlobal();
         Logger.LogInfo("DSPCore smoke flushed global saves from key bind. Count=" + GlobalState.OpenGlobalSavesCount);
     }
 
@@ -342,7 +336,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
     {
         GlobalState.OpenBuildBarEditorCount++;
         GlobalState.LastOpenUtc = DateTime.UtcNow.ToString("O");
-        Saves.SaveGlobal();
+        mod.SaveGlobal();
         Logger.LogInfo("DSPCore smoke build bar binding uses vanilla build bar hotkeys. Count=" + GlobalState.OpenBuildBarEditorCount);
     }
 
@@ -352,7 +346,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
         GlobalState.OpenWindowCount++;
         GlobalState.LastOpenUtc = DateTime.UtcNow.ToString("O");
         Options.OpenWindow();
-        Saves.SaveGlobal();
+        mod.SaveGlobal();
         Logger.LogInfo("DSPCore smoke opened settings from key bind. Count=" + GlobalState.OpenWindowCount);
         LogWindowState("settings", "dspcore-option-page");
     }
@@ -389,7 +383,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
             "Manual DSPCore smoke report.",
             Environment.StackTrace,
             context);
-        Saves.SaveGlobal();
+        mod.SaveGlobal();
         Logger.LogWarning("DSPCore smoke reported a manual diagnostic entry. Count=" + GlobalState.ErrorReportCount);
     }
 
@@ -397,8 +391,8 @@ public sealed class SmokePlugin : BaseUnityPlugin
     {
         GlobalState.PacketSendCount++;
         GlobalState.LastMultiplayerUtc = DateTime.UtcNow.ToString("O");
-        var accepted = Multiplayer.SendPacket(PacketId, EncodePayload("packet-send=" + GlobalState.PacketSendCount));
-        Saves.SaveGlobal();
+        var accepted = packet.Send(EncodePayload("packet-send=" + GlobalState.PacketSendCount));
+        mod.SaveGlobal();
         Logger.LogInfo("DSPCore smoke packet send accepted=" + accepted + ", hasTransport=" + Multiplayer.HasTransport + ", count=" + GlobalState.PacketSendCount);
     }
 
@@ -406,8 +400,8 @@ public sealed class SmokePlugin : BaseUnityPlugin
     {
         GlobalState.HostRelaySendCount++;
         GlobalState.LastMultiplayerUtc = DateTime.UtcNow.ToString("O");
-        var accepted = Multiplayer.SendHostRelay(HostRelayId, EncodePayload("host-relay-send=" + GlobalState.HostRelaySendCount));
-        Saves.SaveGlobal();
+        var accepted = relay.Send(EncodePayload("host-relay-send=" + GlobalState.HostRelaySendCount));
+        mod.SaveGlobal();
         Logger.LogInfo("DSPCore smoke host relay send accepted=" + accepted + ", hasTransport=" + Multiplayer.HasTransport + ", count=" + GlobalState.HostRelaySendCount);
     }
 
@@ -416,8 +410,8 @@ public sealed class SmokePlugin : BaseUnityPlugin
         var planetId = GameMain.localPlanet?.id ?? 1;
         GlobalState.PlanetDataRequestCount++;
         GlobalState.LastMultiplayerUtc = DateTime.UtcNow.ToString("O");
-        var accepted = Multiplayer.RequestPlanetData(PlanetDataId, planetId);
-        Saves.SaveGlobal();
+        var accepted = planetData.Request(planetId);
+        mod.SaveGlobal();
         Logger.LogInfo("DSPCore smoke planet data request accepted=" + accepted + ", hasTransport=" + Multiplayer.HasTransport + ", planet=" + planetId + ", count=" + GlobalState.PlanetDataRequestCount);
     }
 

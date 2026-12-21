@@ -29,7 +29,6 @@ public sealed class PagedCardBrowserExample
     {
         UiCardBrowser<Entry> browser = Ui.CardBrowser<Entry>(
             root,
-            objectName: "example-browser",
             left: 0f,
             top: 0f,
             width: UiPageLayout.DesignWidth,
@@ -46,9 +45,10 @@ public sealed class PagedCardBrowserExample
                 detail.SetTitle(entry.Title);
                 detail.SetBody(entry.Detail);
             },
-            pageSize: 8,
-            listWidth: 270f,
-            emptyText: "暂无记录");
+            configure: options => {
+                options.PageSize = 8;
+                options.EmptyText = "暂无记录";
+            });
 
         browser.VersionSelector = entry => entry.Revision;
         browser.Source = () => entries;

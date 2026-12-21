@@ -18,9 +18,9 @@
 
 ## 运行时前提
 
-在启动阶段注册一次。使用 `mod.KeyBind(...)` 登记，使用 `KeyBinds.GetAll()` 读取声明快照。回调应保持短小，重逻辑应交给模组自己的状态机或后续 update 处理。原版按键页在打开时会读取 DSPCore 注入的 `BuiltinKey` 条目。
+在启动阶段注册一次。使用 `mod.BindKey(...)` 登记，使用 `KeyBinds.GetAll()` 读取声明快照。回调应保持短小，重逻辑应交给模组自己的状态机或后续 update 处理。原版按键页在打开时会读取 DSPCore 注入的 `BuiltinKey` 条目。
 
-Register with `mod.KeyBind(...)` at startup. The same local ID replaces this mod’s declaration and leaves other mods’ keys unchanged. Players rebind on the vanilla controls page.
+Register with `mod.BindKey(...)` at startup. The same local ID replaces this mod’s declaration and leaves other mods’ keys unchanged. Players rebind on the vanilla controls page.
 
 示例用回调打开设置，用另一个按键的 `IsPressed` 控制预览。一次性操作可用 `WasPressed` 或 `WasReleased`，输入文字时这三个状态均为假。提示文字应重新读取 `CurrentKey`，这样玩家改键后会显示新组合键。
 

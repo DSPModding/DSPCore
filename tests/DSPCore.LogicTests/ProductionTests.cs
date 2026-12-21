@@ -47,7 +47,7 @@ internal static partial class Program
                 Equal("recipe." + (i + 1), process.DisplayNameKey, "localization key");
                 Equal("icon." + (i + 1), process.IconPath, "icon path");
                 False(process.Evaluate(106, extra).IsAvailable, "unmatched machine");
-                var normal = Production.EvaluateSafe(process, 100 + i, default);
+                var normal = process.EvaluateSafe(100 + i, default);
                 var cycles = i == 5 ? 60.0 : 22.5;
                 Equal(new ItemRate(1, cycles * 2), normal.Inputs.Single(), "base inputs");
                 Equal(new ItemRate(2, cycles), normal.Outputs.Single(), "base outputs");
@@ -64,17 +64,17 @@ internal static partial class Program
             True(all[0].Evaluate(100, extra with { History = locked }).IsAvailable, "unlocked recipe");
             var fast = extra with { ProliferatorMode = ProliferatorMode.Accelerate, FactorySpeedMultiplier = 2 };
             Equal(90.0, all[0].Evaluate(100, fast).Outputs.Single().PerMinute, "speed multipliers");
-            var saturatedNormal = all[0].Evaluate(100, new ProductionEvalContext(4, ProliferatorMode.Accelerate, FactorySpeedMultiplier: 200000));
+            var saturatedNormal = all[0].Evaluate(100, new ProductionEvalContext(4, ProliferatorMode.Accelerate) { FactorySpeedMultiplier = 200000 });
             Equal(new ItemRate(1, 7200), saturatedNormal.Inputs.Single(), "saturated normal clock keeps inputs");
             Equal(new ItemRate(2, 3600), saturatedNormal.Outputs.Single(), "saturated normal clock keeps outputs");
             var saturatedExtra = all[0].Evaluate(100, extra with { FactorySpeedMultiplier = 200000 });
             Equal(new ItemRate(1, 7200), saturatedExtra.Inputs.Single(), "saturated extra clock keeps inputs");
             True(Math.Abs(saturatedExtra.Outputs.Single().PerMinute - 3600.0 * (1 + (double)int.MaxValue / 15_000_000_000.0)) < 1e-6,
                 "saturated extra clock keeps outputs");
-            var saturatedSpeed = all[0].Evaluate(100, new ProductionEvalContext(FactorySpeedMultiplier: 1_000_000));
+            var saturatedSpeed = all[0].Evaluate(100, new ProductionEvalContext { FactorySpeedMultiplier = 1_000_000 });
             Equal(new ItemRate(1, 7200), saturatedSpeed.Inputs.Single(), "overflowing speed multiplier keeps inputs");
             Equal(new ItemRate(2, 3600), saturatedSpeed.Outputs.Single(), "overflowing speed multiplier keeps outputs");
-            False(all[0].Evaluate(100, new ProductionEvalContext(FactorySpeedMultiplier: double.NaN)).IsAvailable, "non-finite speed multiplier unavailable");
+            False(all[0].Evaluate(100, new ProductionEvalContext { FactorySpeedMultiplier = double.NaN }).IsAvailable, "non-finite speed multiplier unavailable");
 
             var loop = LDB.recipes.dataArray[0];
             loop.Items = [1, 1, 3];
@@ -110,8 +110,8 @@ internal static partial class Program
             ProductionMachine(93, ERecipeType.Research)];
         LDB.recipes.dataArray = [ProductionRecipe(9, ERecipeType.Assemble), ProductionRecipe(10, ERecipeType.Assemble)];
         var owner = DspCore.Bind("owner", ModKind.Standard);
-        owner.RegisterRecipeType("a", "A", [9, 10], [92, 93, 94]);
-        owner.RegisterRecipeType("b", "B", [10], [91]);
+        owner.RegisterRecipeType("a", "A", o => { o.RecipeIds = [9, 10]; o.AssemblerItemIds = [92, 93, 94]; });
+        owner.RegisterRecipeType("b", "B", o => { o.RecipeIds = [10]; o.AssemblerItemIds = [91]; });
         LDB.recipes.dataArray[0].SetPowerFactor(2);
         var version = Production.Version;
         ProtoRegistrationRuntime.RebuildDerivedCaches();
@@ -123,12 +123,17 @@ internal static partial class Program
         Equal(30.0, all[0].Evaluate(92, default).Outputs.Single().PerMinute, "custom machine speed");
         Equal((1001 + 10000) * 60.0, all[0].Evaluate(92, default).WorkEnergyWatts, "recipe power surcharge");
         SequenceEqual(new[] { 91, 92 }, all[1].MachineItemIds, "union across declarations");
-        owner.RegisterRecipeType("c", "C", [9]);
+        owner.RegisterRecipeType("c", "C", o => o.RecipeIds = [9]);
         SequenceEqual(new[] { 91, 92 }, Production.GetProcesses()[0].MachineItemIds, "unrestricted declaration");
         LDB.items.dataArray = [ProductionMachine(101, ERecipeType.Assemble), ProductionMachine(102, ERecipeType.Smelt)];
         LDB.recipes.dataArray = [ProductionRecipe(11, ERecipeType.Assemble)];
-        owner.RegisterRecipeType("d.restricted", "D1", [11], [101], 9);
-        owner.RegisterRecipeType("d.unrestricted", "D2", [11], null, 10);
+        owner.RegisterRecipeType("d.restricted", "D1", o =>
+        {
+            o.RecipeIds = [11];
+            o.AssemblerItemIds = [101];
+            o.CustomEnumValue = 9;
+        });
+        owner.RegisterRecipeType("d.unrestricted", "D2", o => { o.RecipeIds = [11]; o.CustomEnumValue = 10; });
         RecipeTypeRuntime.Apply();
         Equal((ERecipeType)10, LDB.recipes.dataArray[0].Type, "last declaration projects its enum value");
         var mixed = Production.GetProcesses().Single();
@@ -147,32 +152,32 @@ internal static partial class Program
         var process = Production.GetProcesses().Single();
         var extra = new ProductionEvalContext(4, ProliferatorMode.ExtraProducts);
         var fast = extra with { ProliferatorMode = ProliferatorMode.Accelerate };
-        Equal((1.0, 1.25, 2.5), Production.ApplyStandardProliferator(extra), "active extra table");
-        Equal((2.0, 1.0, 2.5), Production.ApplyStandardProliferator(extra, false), "forced acceleration");
-        Equal((3.5, 1.0, 4.9), Production.ApplyStandardProliferator(fast with { ProliferatorLevel = 500 }), "maximum level");
-        Equal((1.0, 1.0, 1.0), Production.ApplyStandardProliferator(fast with { ProliferatorLevel = -1 }), "negative level");
+        Equal((1.0, 1.25, 2.5), extra.ApplyStandardProliferator(), "active extra table");
+        Equal((2.0, 1.0, 2.5), extra.ApplyStandardProliferator(false), "forced acceleration");
+        Equal((3.5, 1.0, 4.9), (fast with { ProliferatorLevel = 500 }).ApplyStandardProliferator(), "maximum level");
+        Equal((1.0, 1.0, 1.0), (fast with { ProliferatorLevel = -1 }).ApplyStandardProliferator(), "negative level");
         var mod = DspCore.Bind("mod", ModKind.Standard);
-        mod.ProliferatorModifier("yield", ProliferatorMetric.ExtraProduct, ProliferatorModifierKind.SetLevelBase, .5, 4);
-        mod.ProliferatorModifier("speed", ProliferatorMetric.SpeedUp, ProliferatorModifierKind.SetLevelBase, .55, 4);
-        mod.ProliferatorModifier("power", ProliferatorMetric.PowerUsage, ProliferatorModifierKind.SetLevelBase, .75, 4);
+        mod.RegisterProliferatorModifier("yield", (ProliferatorMetric.ExtraProduct, 4), (ProliferatorModifierKind.SetLevelBase, .5));
+        mod.RegisterProliferatorModifier("speed", (ProliferatorMetric.SpeedUp, 4), (ProliferatorModifierKind.SetLevelBase, .55));
+        mod.RegisterProliferatorModifier("power", (ProliferatorMetric.PowerUsage, 4), (ProliferatorModifierKind.SetLevelBase, .75));
         var version = Production.Version;
-        Proliferators.Refresh();
+        mod.RefreshProliferators();
         Equal(version + 1, Production.Version, "table publication invalidates calculators");
         var rate = process.Evaluate(12, extra);
         True(Math.Abs(rate.Outputs.Single().PerMinute - 45.0045) < 1e-10, "live extra product clock");
         Equal(1751 * 60.0, rate.WorkEnergyWatts, "live power");
         True(Math.Abs(process.Evaluate(12, fast).Outputs.Single().PerMinute - 46.503) < 1e-10, "integer speed override");
         Cargo.powerTableRatio[4] = 1.25;
-        Equal(1.25, Production.ApplyStandardProliferator(extra).PowerMultiplier, "public helper uses ratio table");
+        Equal(1.25, extra.ApplyStandardProliferator().PowerMultiplier, "public helper uses ratio table");
         Equal(1751 * 60.0, process.Evaluate(12, extra).WorkEnergyWatts, "assembler reads the integer power table");
         Cargo.incTableMilli = null!;
         Cargo.accTableMilli = [];
         Cargo.powerTableRatio = null!;
         version = Production.Version;
-        Proliferators.Refresh();
+        mod.RefreshProliferators();
         Equal(version, Production.Version, "failed table publication");
-        Equal((1.0, 1.0, 1.0), Production.ApplyStandardProliferator(extra), "missing arrays");
-        Equal((1.0, 1.0, 1.0), Production.ApplyStandardProliferator(fast), "empty arrays");
+        Equal((1.0, 1.0, 1.0), extra.ApplyStandardProliferator(), "missing arrays");
+        Equal((1.0, 1.0, 1.0), fast.ApplyStandardProliferator(), "empty arrays");
     }
 
     private static void ProductionFractionation()
@@ -190,20 +195,21 @@ internal static partial class Program
         Equal(1001 * 60.0, plain.WorkEnergyWatts, "base fractionation power");
         foreach (var mode in Enum.GetValues<ProliferatorMode>())
         {
-            var rate = process.Evaluate(2314, new ProductionEvalContext(4, mode, 7200));
+            var rate = process.Evaluate(2314, new ProductionEvalContext(4, mode) { BeltItemsPerMinute = 7200 });
             Equal(7200.0 * (double).01f * 2, rate.Outputs.Single().PerMinute, "points raise conversion probability");
             Equal(13763 * 60.0, rate.WorkEnergyWatts, "stack and spray power per tick");
             Equal(600.0, rate.IdleEnergyWatts, "idle power");
         }
-        Equal(0, process.Evaluate(2314, new ProductionEvalContext(BeltItemsPerMinute: 0)).Inputs.Count, "empty belt");
-        var slow = new ProductionEvalContext(1, BeltItemsPerMinute: 360);
+        Equal(0, process.Evaluate(2314, new ProductionEvalContext { BeltItemsPerMinute = 0 }).Inputs.Count, "empty belt");
+        var slow = new ProductionEvalContext(1, ProliferatorMode.None) { BeltItemsPerMinute = 360 };
         Equal(360.0 * (double).01f * 1.25, process.Evaluate(2314, slow).Outputs.Single().PerMinute, "slow belt");
-        DspCore.Bind("owner", ModKind.Standard).ProliferatorModifier("tower", ProliferatorMetric.SpeedUp, ProliferatorModifierKind.SetLevelBase, .75, 1);
-        Proliferators.Refresh();
+        var owner = DspCore.Bind("owner", ModKind.Standard);
+        owner.RegisterProliferatorModifier("tower", (ProliferatorMetric.SpeedUp, 1), (ProliferatorModifierKind.SetLevelBase, .75));
+        owner.RefreshProliferators();
         Equal(360.0 * (double).01f * 1.75, process.Evaluate(2314, slow).Outputs.Single().PerMinute, "tower reads refreshed speed table");
         recipe.ItemCounts = [4];
         recipe.ResultCounts = [3];
-        var saturated = Production.GetProcesses().Single().Evaluate(2314, new ProductionEvalContext(4, BeltItemsPerMinute: 9000));
+        var saturated = Production.GetProcesses().Single().Evaluate(2314, new ProductionEvalContext(4, ProliferatorMode.None) { BeltItemsPerMinute = 9000 });
         Equal(7200.0, saturated.Outputs.Single().PerMinute, "probability and vanilla belt cap");
 
         LDB.items.dataArray = [ProductionMachine(2314, ERecipeType.Fractionate), ProductionMachine(8123, ERecipeType.Fractionate)];
@@ -232,21 +238,21 @@ internal static partial class Program
     private static void ProductionParameters()
     {
         var calls = 0;
-        var count = new ProductionParameterSpec("count", "count.name", ProductionParameterKind.IntRange, 2, 1, 8,
-            GetCurrentValue: history => { calls++; return history?.currentTech ?? 2; });
+        var count = ProductionParameterSpec.CreateIntRange("count", "count.name", (1, 8), 2,
+            history => { calls++; return history?.currentTech ?? 2; });
         var options = new[] { new ProductionEnumOption(2, "low"), new ProductionEnumOption(5, "high") };
-        var mode = new ProductionParameterSpec("mode", "mode.name", ProductionParameterKind.Enum, 2, Options: options);
+        var mode = ProductionParameterSpec.CreateEnum("mode", "mode.name", options, 2);
         options[0] = new ProductionEnumOption(3, "changed");
         var owner = DspCore.Bind("owner", ModKind.Standard);
         var process = new TestProductionProcess(owner, "knobs", [count, mode]);
         using var registration = owner.RegisterProductionProcess(process);
-        var saved = new ProductionEvalContext(History: new GameHistoryData { currentTech = 3 });
+        var saved = new ProductionEvalContext { History = new GameHistoryData { currentTech = 3 } };
         var custom = saved with { Parameters = new Dictionary<string, int> { ["count"] = 10, ["mode"] = 5 } };
-        Equal(40.0, Production.EvaluateSafe(process, 1, custom).Outputs.Single().PerMinute, "override and clamp");
+        Equal(40.0, process.EvaluateSafe(1, custom).Outputs.Single().PerMinute, "override and clamp");
         Equal(0, calls, "override bypasses reader");
-        Equal(6.0, Production.EvaluateSafe(process, 1, saved).Outputs.Single().PerMinute, "history and default");
-        Equal(4.0, Production.EvaluateSafe(process, 1, default).Outputs.Single().PerMinute, "offline defaults");
-        Equal(2, mode.Resolve(new ProductionEvalContext(Parameters: new Dictionary<string, int> { ["mode"] = 3 })), "unknown enum");
+        Equal(6.0, process.EvaluateSafe(1, saved).Outputs.Single().PerMinute, "history and default");
+        Equal(4.0, process.EvaluateSafe(1, default).Outputs.Single().PerMinute, "offline defaults");
+        Equal(2, mode.Resolve(new ProductionEvalContext { Parameters = new Dictionary<string, int> { ["mode"] = 3 } }), "unknown enum");
         Equal(2, mode.Options![0].Value, "option snapshot");
         Equal(10, custom.GetParam("count", 0), "raw override");
         Equal(7, saved.GetParam("count", 7), "raw fallback");
@@ -255,13 +261,13 @@ internal static partial class Program
         var blank = saved with { Parameters = new Dictionary<string, int> { [""] = 5, [" "] = 6 } };
         Equal(7, blank.GetParam("", 7), "empty key falls back");
         Equal(7, blank.GetParam(" ", 7), "whitespace key falls back");
-        var flag = new ProductionParameterSpec("count", "switch", ProductionParameterKind.Bool, 0);
+        var flag = ProductionParameterSpec.CreateBool("count", "switch", false);
         Equal(1, flag.Resolve(custom), "boolean clamp");
-        Reject(() => new ProductionParameterSpec(" ", "name", ProductionParameterKind.Bool, 0));
-        Reject(() => new ProductionParameterSpec("x", "name", ProductionParameterKind.IntRange, 1, 3, 1));
-        Reject(() => new ProductionParameterSpec("x", "name", ProductionParameterKind.Enum, 0));
-        Reject(() => new ProductionParameterSpec("x", "name", ProductionParameterKind.Enum, 3, Options: [options[0], options[0]]));
-        Reject(() => new ProductionParameterSpec("x", "name", ProductionParameterKind.Enum, 1, Options: options));
+        Reject(() => ProductionParameterSpec.CreateBool(" ", "name", false));
+        Reject(() => ProductionParameterSpec.CreateIntRange("x", "name", (3, 1), 1));
+        Reject(() => ProductionParameterSpec.CreateEnum("x", "name", null!, 0));
+        Reject(() => ProductionParameterSpec.CreateEnum("x", "name", [options[0], options[0]], 3));
+        Reject(() => ProductionParameterSpec.CreateEnum("x", "name", options, 1));
 
         static void Reject(Action action)
         {
@@ -296,7 +302,7 @@ internal static partial class Program
         stale.Dispose();
         Equal(second, Production.GetProcesses().Single(), "discard partial enumeration and continue");
         Equal(2, DspCore.Errors.Reports.Count, "reported providers");
-        var result = Production.EvaluateSafe(second, 1, default);
+        var result = second.EvaluateSafe(1, default);
         False(result.IsAvailable, "failed evaluation");
         Equal(0, result.Inputs.Count + result.Outputs.Count, "empty flows");
         Equal(0.0, result.WorkEnergyWatts, "empty power");
@@ -304,7 +310,7 @@ internal static partial class Program
         version = Production.Version;
         single.Dispose();
         Equal(version + 1, Production.Version, "single removal");
-        Parallel.For(0, 100, _ => Production.NotifyChanged());
+        Parallel.For(0, 100, _ => owner.NotifyProductionChanged());
         Equal(version + 101, Production.Version, "atomic change notification");
 
         failed.Dispose();

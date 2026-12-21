@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 
 namespace DSPCore;
 
@@ -39,11 +38,18 @@ public sealed class RecipeProtoBuilder
     /// </summary>
     public int Id => Proto.ID;
 
+    /// <summary>覆盖显示名本地化键，空白值保留现名。Overrides the name localization key and keeps the current name for blank input.</summary>
+    public RecipeProtoBuilder Name(string nameKey)
+    {
+        if (!string.IsNullOrWhiteSpace(nameKey)) Proto.Name = Proto.name = nameKey;
+        return this;
+    }
+
     /// <summary>
     /// 添加一个整数 ID 原料。
     /// Adds an input ingredient by integer item ID.
     /// </summary>
-    public RecipeProtoBuilder Input(int itemId, int count)
+    public RecipeProtoBuilder Input(int itemId, int count = 1)
     {
         ValidatePositive(itemId, nameof(itemId));
         ValidatePositive(count, nameof(count));
@@ -55,7 +61,7 @@ public sealed class RecipeProtoBuilder
     /// 添加一个稳定键原料（不带冒号默认当前模组，带冒号支持 modGuid:key 跨模组引用）。
     /// Adds an input ingredient by stable key (local key or cross-mod 'modGuid:key').
     /// </summary>
-    public RecipeProtoBuilder Input(string itemKeyOrQualifiedKey, int count)
+    public RecipeProtoBuilder Input(string itemKeyOrQualifiedKey, int count = 1)
     {
         ValidateKey(itemKeyOrQualifiedKey, nameof(itemKeyOrQualifiedKey));
         ValidatePositive(count, nameof(count));
@@ -67,7 +73,7 @@ public sealed class RecipeProtoBuilder
     /// 添加一个整数 ID 产物。
     /// Adds an output result by integer item ID.
     /// </summary>
-    public RecipeProtoBuilder Output(int itemId, int count)
+    public RecipeProtoBuilder Output(int itemId, int count = 1)
     {
         ValidatePositive(itemId, nameof(itemId));
         ValidatePositive(count, nameof(count));
@@ -79,7 +85,7 @@ public sealed class RecipeProtoBuilder
     /// 添加一个稳定键产物（不带冒号默认当前模组，带冒号支持 modGuid:key 跨模组引用）。
     /// Adds an output result by stable key (local key or cross-mod 'modGuid:key').
     /// </summary>
-    public RecipeProtoBuilder Output(string itemKeyOrQualifiedKey, int count)
+    public RecipeProtoBuilder Output(string itemKeyOrQualifiedKey, int count = 1)
     {
         ValidateKey(itemKeyOrQualifiedKey, nameof(itemKeyOrQualifiedKey));
         ValidatePositive(count, nameof(count));
@@ -161,24 +167,13 @@ public sealed class RecipeProtoBuilder
         return BindIcon(DspCore.Resources.ResolvePath(ownerModGuid, assetPath), fallbackIconId, assetPath);
     }
 
-    /// <summary>用资源包解析配方图标路径。Resolves the recipe icon path through a resource pack.</summary>
-    public RecipeProtoBuilder Icon(ModResourcePack pack, string assetPath, string? fallbackIconId = null)
-    {
-        if (pack == null) throw new ArgumentNullException(nameof(pack));
-        return BindIcon(pack.ResolvePath(assetPath), fallbackIconId, assetPath);
-    }
-
     /// <summary>将 AB 包中的图标绑定到配方。 Binds an AssetBundle icon to the recipe.</summary>
     public RecipeProtoBuilder IconFromAssetBundle(string bundlePath, string assetName, string? fallbackIconId = null) =>
         BindIcon(IconAssetPaths.AssetBundle(bundlePath, assetName), fallbackIconId);
 
     /// <summary>从绑定模组的程序集读取嵌入图标。Loads an embedded icon from the bound mod assembly.</summary>
-    public RecipeProtoBuilder IconFromEmbedded(string resourceName) =>
-        IconFromEmbedded(DspCore.Diagnostics.GetBoundAssembly(ownerModGuid), resourceName);
-
-    /// <summary>将程序集中的嵌入 PNG 绑定到配方。 Binds an embedded PNG from an assembly to the recipe.</summary>
-    public RecipeProtoBuilder IconFromEmbedded(Assembly assembly, string resourceName, string? fallbackIconId = null) =>
-        BindIcon(IconAssetPaths.Embedded(assembly, resourceName), fallbackIconId);
+    public RecipeProtoBuilder IconFromEmbedded(string resourceName, string? fallbackIconId = null) =>
+        BindIcon(IconAssetPaths.Embedded(DspCore.Diagnostics.GetBoundAssembly(ownerModGuid), resourceName), fallbackIconId);
 
     private RecipeProtoBuilder BindIcon(string path, string? fallbackIconId, string? virtualPath = null)
     {
@@ -281,24 +276,6 @@ public sealed class RecipeProtoBuilder
     {
         configure?.Invoke(Proto);
         return this;
-    }
-
-    /// <summary>
-    /// 返回已构建的配方原型。
-    /// Returns the built RecipeProto.
-    /// </summary>
-    public RecipeProto Build()
-    {
-        return Proto;
-    }
-
-    /// <summary>
-    /// 隐式转换为底层 RecipeProto。
-    /// Implicitly converts to the underlying RecipeProto.
-    /// </summary>
-    public static implicit operator RecipeProto(RecipeProtoBuilder builder)
-    {
-        return builder?.Proto!;
     }
 
     private void AddSymbol(bool input, string key, int count)

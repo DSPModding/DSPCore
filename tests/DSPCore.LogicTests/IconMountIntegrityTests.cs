@@ -108,7 +108,7 @@ internal static class IconMountIntegrityTests
 
             var resourcesTexture = new Texture2D(4, 4, TextureFormat.RGBA32, false);
             UnityEngine.Resources.TestAssets["Icons/PureTexture"] = resourcesTexture;
-            ModResources.Pack("mod.res").IconFromResources("pure-resource", "Icons/PureTexture");
+            ModResources.Pack("mod.res").Icon("pure-resource", "Icons/PureTexture");
             True(Icons.TryGet("pure-resource", out var resourceDescriptor));
             var resourceSprite = IconRuntime.ResolveSprite(resourceDescriptor);
             True(resourceSprite != null);

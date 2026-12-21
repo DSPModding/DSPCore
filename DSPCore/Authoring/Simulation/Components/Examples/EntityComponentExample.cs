@@ -28,8 +28,8 @@ internal static class EntityComponentExample
 {
     public static void Register(ModContext mod)
     {
-        mod.Component<ExampleCounterComponent>(
-            componentId: "com.example.counter",
-            itemId: 9554);
+        mod.RegisterComponent<ExampleCounterComponent>(
+            componentId: "sample-counter",
+            match: m => m.ItemId = 9554);
     }
 }

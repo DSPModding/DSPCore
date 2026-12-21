@@ -205,7 +205,7 @@ internal static partial class Program
             // Host snapshots that arrive before the adapter publishes the client session are buffered and applied once.
             var synced = Multiplayer.SyncValue("ordering-signal", "mod.ordering", 0, minIntervalSeconds: 0.05f);
             var observed = new List<int>();
-            synced.Changed += v => observed.Add(v);
+            using var observer = synced.OnChanged(observed.Add);
             synced.Value = 7;
             synced.FlushNow();
             var hostSnapshot = transport.PacketSends[^1];

@@ -11,15 +11,15 @@ internal static class BuilderPhaseAuthoringTests
         const string owner = "builder.phase";
         var mod = DspCore.Bind(owner, ModKind.Standard, AppContext.BaseDirectory, typeof(string).Assembly);
         var other = DspCore.Bind("builder.other", ModKind.Standard);
-        var data = new ProtoPhaseContext(owner, CoreDataPhase.Data, DspCore.ProtoRegistration);
-        var updates = new ProtoPhaseContext(other.Guid, CoreDataPhase.DataUpdates, DspCore.ProtoRegistration);
+        var data = mod.GetData();
+        var updates = other.GetData(CoreDataPhase.DataUpdates);
         var item = data.CreateItem("part").IconFromEmbedded("part.png");
         var recipe = data.CreateRecipe("part").IconFromEmbedded("part.png");
         var tech = data.CreateTech("part").IconFromEmbedded("part.png");
         foreach (var kind in new[] { "item", "recipe", "tech" })
             Check(DspCore.Icons.TryGet($"{owner}.icon.{kind}.part", out var icon) &&
                 icon.AssetPath == IconAssetPaths.Embedded(mod.Assembly, "part.png"), kind + " uses bound assembly");
-        recipe.Icon(mod.Resources, "recipe.png");
+        recipe.Icon("recipe.png");
         Check(DspCore.Icons.TryGet(owner + ".icon.recipe.part", out var packed) &&
             packed.AssetPath == mod.Resources.ResolvePath("recipe.png"), "pack resolves recipe path");
         recipe.TimeSeconds(0.125).ShowAsExplicit(false).Handcraft().Productive(false);
@@ -39,7 +39,12 @@ internal static class BuilderPhaseAuthoringTests
         Check(!before.Contains(local.Proto) && !data.Items.Contains(remote.Proto) && updates.Items.Contains(remote.Proto) &&
             updates.Items.Contains(item.Proto) && updates.Recipes.Contains(recipe.Proto) && updates.Techs.Contains(tech.Proto), "phase snapshots");
         var foreign = data.CreateRecipe("foreign").RecipeType("phase.external");
-        other.RegisterRecipeType("phase.external", "External", new[] { 11 }, new[] { 2305 }, 41);
+        other.RegisterRecipeType("phase.external", "External", options =>
+        {
+            options.RecipeIds = [11];
+            options.AssemblerItemIds = [2305];
+            options.CustomEnumValue = 41;
+        });
         data.CreateRecipe("broken").RecipeType("phase.broken", "Broken", "machine", "missing");
         data.CreateRecipe("unknown").RecipeType("phase.unknown");
         ProtoBuilderResolutionRuntime.ResolvePendingReferences();

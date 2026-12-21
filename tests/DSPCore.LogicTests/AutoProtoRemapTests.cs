@@ -36,7 +36,11 @@ internal static partial class Program
         NamedSaveExpect<InvalidOperationException>(() => mod.SaveAuto<MissingSaveTag>(), "a proto marker requires a save tag");
 
         var observed = new List<(int Version, int Item, int Nested)>();
-        var state = mod.SaveAuto<AutoProtoState>(version: 2, migrate: (v, s) => observed.Add((v, s.Item, s.Children.FirstOrDefault()?.Item ?? 0)));
+        var state = mod.SaveAuto<AutoProtoState>(options =>
+        {
+            options.Version = 2;
+            options.Migrate = (v, s) => observed.Add((v, s.Item, s.Children.FirstOrDefault()?.Item ?? 0));
+        });
         var global = mod.GlobalSaveAuto<AutoProtoState>();
         var localHandler = Saves.GetAll().Single(r => r.ModGuid == "mod.auto").Handler;
         var globalHandler = Saves.GetGlobalAll().Single(r => r.ModGuid == "mod.auto").Handler;

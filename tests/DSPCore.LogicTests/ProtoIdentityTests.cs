@@ -24,12 +24,12 @@ internal static partial class Program
         Equal(11999, policy.Assign(ProtoKind.Recipe, "mod", "r", 1, i => i == 11999), "recipe overflow");
         Reject<InvalidOperationException>(() => policy.Assign(ProtoKind.Signal, "mod", "s", 1, _ => false));
         LDB.signals.dataArray = [new SignalProto { ID = 999 }];
-        int Signal(int preferred) => StableProtoIdRuntime.ResolveForRegistration(ProtoKind.Signal, "mod", ProtoStableId.Of("s" + preferred, preferred), 0, []);
+        int Signal(int preferred) => StableProtoIdRuntime.ResolveForRegistration(ProtoKind.Signal, "mod", new ProtoStableId("s" + preferred, preferred), 0, []);
         foreach (int value in new[] { 999, 1000, 500, 59999 }) True(Signal(value) is > 0 and < 999 and not 500, "signal reservations");
-        int Reserve(int preferred) => StableProtoIdRuntime.ResolveForRegistration(ProtoKind.Model, "mod", ProtoStableId.Of("tower", preferred), 0, [], 3);
+        int Reserve(int preferred) => StableProtoIdRuntime.ResolveForRegistration(ProtoKind.Model, "mod", new ProtoStableId("tower", preferred), 0, [], 3);
         LDB.models.dataArray = [new ModelProto { ID = 1001 }];
         int model = Reserve(1000);
-        Reject<InvalidOperationException>(() => StableProtoIdRuntime.ResolveForRegistration(ProtoKind.Model, "mod", ProtoStableId.Of("tower"), 0, [model + 2], 3));
+        Reject<InvalidOperationException>(() => StableProtoIdRuntime.ResolveForRegistration(ProtoKind.Model, "mod", "tower", 0, [model + 2], 3));
         True(model is >= 1002 and <= 1497, "entire range checked");
         StableProtoIdRuntime.ResetForTests();
         Equal(0, ProtoIds.GetSnapshot().Entries.Count, "TSV is not active");
@@ -52,9 +52,9 @@ internal static partial class Program
             cloned = data.CloneBuilding("other", "owner:tower").ConfigurePrefab(p => p.customValue++).ConfigurePrefab(p => p.customValue++);
             Reject<InvalidOperationException>(() => building.ConfigureModel(m => m.ID++));
             var item = data.CreateBuilding("prefab", "pack/building");
-            Equal(item.Proto.ModelIndex, data.FindModel("prefab")!.ID, "find model");
+            Equal(item.Proto.ModelIndex, data.GetModel("prefab")!.ID, "find model");
             var s = data.CreateSignal("ready", "icons/ready", 3101);
-            True(ReferenceEquals(s, data.FindSignal("owner:ready")), "find signal");
+            True(ReferenceEquals(s, data.GetSignal("owner:ready")), "find signal");
             data.CreateTutorial("intro", "layout", "condition", 1);
             data.RegisterLegacyBuildingModel("tower", "tower", 651, "old");
             data.RegisterLegacyId(ProtoKind.Item, "tower", 8061, "old");

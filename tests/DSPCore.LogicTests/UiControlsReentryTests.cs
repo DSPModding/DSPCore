@@ -152,7 +152,7 @@ internal static partial class Program
         {
             var worker = new Thread(() =>
             {
-                threaded.SetEnable(false);
+                threaded.WithEnable(false);
                 workerCompleted = true;
             }) { IsBackground = true };
             worker.Start();
@@ -178,7 +178,7 @@ internal static partial class Program
         int checkedEvents = 0;
         checkbox.OnChecked += _ => checkedEvents++;
 
-        checkbox.SetConfigEntry(configA);
+        checkbox.BindConfig(configA);
         False(checkbox.Checked, "config binding reads initial value");
         False(checkbox.CheckImage.enabled, "config binding syncs visual");
         configA.Value = true;
@@ -197,7 +197,7 @@ internal static partial class Program
         True(checkbox.Checked, "repeated config event stays in sync");
         Equal(1, checkedEvents, "config event does not raise OnChecked");
 
-        checkbox.SetConfigEntry(null);
+        checkbox.Unbind();
         True(checkbox.Checked, "unbinding keeps current checked");
         configA.Value = false;
         True(checkbox.Checked, "old config no longer updates checkbox");
@@ -206,7 +206,7 @@ internal static partial class Program
         False(configA.Value, "click does not write unbound old config");
         Equal(2, checkedEvents, "click raises OnChecked after unbind");
 
-        checkbox.SetConfigEntry(configB);
+        checkbox.BindConfig(configB);
         True(checkbox.Checked, "rebinding reads new config");
         configA.Value = true;
         True(checkbox.Checked, "old config after rebind is ignored");
@@ -214,25 +214,24 @@ internal static partial class Program
         False(checkbox.Checked, "new config updates checkbox");
         checkbox.Checked = true;
         True(configB.Value, "programmatic write updates new config");
-        checkbox.SetConfigEntry(null);
+        checkbox.BindConfig(null!);
         True(checkbox.Checked, "null config keeps current state");
         configB.Value = false;
         True(checkbox.Checked, "null config unbinds old config");
-        checkbox.WithConfigEntry(null);
-        checkbox.WithOptionEntry(null);
+        checkbox.BindConfig(null!).BindOption(null!);
 
         var bare = new TestUiCheckBox();
         bare.Checked = true;
         True(bare.Checked, "bare checkbox toggles without image");
         ClickToggle(bare);
         False(bare.Checked, "bare click toggles without image");
-        bare.SetConfigEntry(configA);
+        bare.BindConfig(configA);
         True(bare.Checked, "bare checkbox binds config without image");
 
         var option = DspCore.Bind("ui.checkbox", ModKind.Standard).OptionsSection("UiControlsReentry").BindBool("Flag", false, "Flag");
         var optionCheckBox = new TestUiCheckBox { CheckImage = new Image() };
         int optionCallbacks = 0;
-        optionCheckBox.SetOptionEntry(option, _ => optionCallbacks++);
+        optionCheckBox.BindOption(option, _ => optionCallbacks++);
         False(optionCheckBox.Checked, "option binding reads initial value");
         ClickToggle(optionCheckBox);
         True(optionCheckBox.Checked, "click sets checked");
@@ -246,19 +245,23 @@ internal static partial class Program
         optionCheckBox.Checked = true;
         True(option.Value, "programmatic Checked writes reactive option");
         True(optionCallbacks > beforeProgrammatic, "programmatic write triggers option change callback");
-        optionCheckBox.SetOptionEntry(null);
+        optionCheckBox.Unbind();
         option.Value = false;
         True(optionCheckBox.Checked, "unbinding option ignores later changes");
+        optionCheckBox.BindOption(option).BindOption(null!);
+        option.Value = true;
+        False(optionCheckBox.Checked, "null option binding detaches the previous option");
+        option.Value = false;
 
         var destroyed = new TestUiCheckBox { CheckImage = new Image() };
-        destroyed.SetConfigEntry(configB);
+        destroyed.BindConfig(configB);
         bool beforeDestroy = destroyed.Checked;
         destroyed.DestroyNow();
         configB.Value = !beforeDestroy;
         Equal(beforeDestroy, destroyed.Checked, "destroy unsubscribes config");
 
         var destroyedOption = new TestUiCheckBox { CheckImage = new Image() };
-        destroyedOption.SetOptionEntry(option);
+        destroyedOption.BindOption(option);
         bool optionBeforeDestroy = destroyedOption.Checked;
         destroyedOption.DestroyNow();
         option.Value = !optionBeforeDestroy;
@@ -281,7 +284,7 @@ internal static partial class Program
         int checkedEvents = 0;
         button.OnChecked += _ => checkedEvents++;
 
-        button.SetConfigEntry(configA);
+        button.BindConfig(configA);
         False(button.Checked, "button config reads initial value");
         Equal(tank.closeMouseOverColor, button.UiButton.transitions[0].mouseoverColor, "button unchecked color");
         configA.Value = true;
@@ -295,7 +298,7 @@ internal static partial class Program
         True(configA.Value, "button click writes config");
         Equal(1, checkedEvents, "button click raises OnChecked once");
 
-        button.SetConfigEntry(null);
+        button.Unbind();
         True(button.Checked, "button unbind keeps state");
         configA.Value = false;
         True(button.Checked, "button old config ignored");
@@ -303,8 +306,11 @@ internal static partial class Program
         False(button.Checked, "button click after unbind toggles");
         False(configA.Value, "button click after unbind does not write old config");
         Equal(2, checkedEvents, "button OnChecked after unbind");
+        button.BindConfig(configB).BindConfig(null!);
+        button.Checked = false;
+        True(configB.Value, "null config binding stops button writes");
 
-        button.SetConfigEntry(configB);
+        button.BindConfig(configB);
         True(button.Checked, "button rebind reads new config");
         configA.Value = true;
         True(button.Checked, "button old config after rebind ignored");
@@ -326,7 +332,7 @@ internal static partial class Program
         True(noTransitions.Checked, "button without transitions toggles");
 
         var destroyed = new TestUiCheckButton { UiButton = new UIButton(), LabelText = new Text() };
-        destroyed.SetConfigEntry(configB);
+        destroyed.BindConfig(configB);
         bool beforeDestroy = destroyed.Checked;
         destroyed.DestroyNow();
         configB.Value = !beforeDestroy;
@@ -336,7 +342,7 @@ internal static partial class Program
         bool clicked = false;
         int changes = 0;
         button.OnChecked += value => clicked = value;
-        button.WithOptionEntry(option, _ => changes++);
+        button.BindOption(option, _ => changes++);
         ClickToggle(button);
         True(clicked && option.Value, "toggle publishes the selected value and updates its option");
         Equal(1, changes, "toggle writes once");
@@ -349,7 +355,7 @@ internal static partial class Program
         Equal(2, changes, "destroy releases the option callback");
 
         var unbound = new TestUiCheckButton { UiButton = new UIButton() };
-        unbound.SetConfigEntry(null);
+        unbound.BindConfig(null!);
         unbound.DestroyNow();
         True(true, "unbound button destroy is safe");
     }
@@ -368,53 +374,49 @@ internal static partial class Program
         Action<CardItem, UiCardDetail>? bindDetail = null,
         Action<int, CardItem, UiPagedSlot>? bindList = null, string? emptyText = "empty")
     {
-        return Ui.CardBrowser<CardItem>(parent, "browser", 10f, 20f, 1000f, 500f, item => item.Key,
+        return Ui.CardBrowser<CardItem>(parent, 10f, 20f, 1000f, 500f, item => item.Key,
             bindList ?? ((index, item, slot) => { }),
             bindDetail ?? ((item, detail) =>
             {
                 detail.SetTitle(item.Title);
                 detail.SetBody(item.Body);
             }),
-            8, 270f, emptyText);
+            o => { o.ObjectName = "browser"; o.PageSize = 8; o.ListWidth = 270f; o.EmptyText = emptyText; });
     }
 
     private static void CardBrowserGeometryAndValidation()
     {
         var parent = new RectTransform();
         UiPageLayout.ResetObservations();
-        UiCardBrowser<CardItem>? browser = Ui.CardBrowser<CardItem>(parent, "browser", 10f, 20f, 1000f, 500f,
-            item => item.Key, (index, item, slot) => { }, (item, detail) =>
-            {
-                detail.SetTitle(item.Title);
-                detail.SetBody(item.Body);
-            }, 8, 270f, "empty");
+        var browser = CreateCardBrowser(parent);
         True(browser != null, "browser created");
         Equal(286f, UiPageLayout.LastCardLeft, "detail left accounts for list width and gap");
         Equal(714f, UiPageLayout.LastCardWidth, "detail width subtracts list width and gap");
         Equal(500f, UiPageLayout.LastCardHeight, "detail height matches browser height");
 
-        var boundary = Ui.CardBrowser<CardItem>(parent, "boundary", 0f, 0f, 1000f, 500f, item => item.Key,
-            (index, item, slot) => { }, (item, detail) => { }, 8, 983f, "empty");
+        var boundary = Ui.CardBrowser<CardItem>(parent, 0f, 0f, 1000f, 500f, item => item.Key,
+            (_, _, _) => { }, (_, _) => { },
+            o => { o.ObjectName = "boundary"; o.PageSize = 8; o.ListWidth = 983f; o.EmptyText = "empty"; });
         True(boundary != null, "boundary width accepted");
         Equal(1f, UiPageLayout.LastCardWidth, "detail width can be one pixel");
 
-        ThrowsUi<ArgumentOutOfRangeException>(() => Ui.CardBrowser<CardItem>(parent, "bad", 0f, 0f, float.NaN, 500f,
-            item => item.Key, (index, item, slot) => { }, (item, detail) => { }), "NaN width rejected");
-        ThrowsUi<ArgumentOutOfRangeException>(() => Ui.CardBrowser<CardItem>(parent, "bad", 0f, 0f, 1000f,
-            float.PositiveInfinity, item => item.Key, (index, item, slot) => { }, (item, detail) => { }),
+        ThrowsUi<ArgumentOutOfRangeException>(() => Ui.CardBrowser<CardItem>(parent, 0f, 0f, float.NaN, 500f,
+            item => item.Key, (_, _, _) => { }, (_, _) => { }), "NaN width rejected");
+        ThrowsUi<ArgumentOutOfRangeException>(() => Ui.CardBrowser<CardItem>(parent, 0f, 0f, 1000f,
+            float.PositiveInfinity, item => item.Key, (_, _, _) => { }, (_, _) => { }),
             "infinite height rejected");
-        ThrowsUi<ArgumentOutOfRangeException>(() => Ui.CardBrowser<CardItem>(parent, "bad", float.NaN, 0f, 1000f, 500f,
-            item => item.Key, (index, item, slot) => { }, (item, detail) => { }), "NaN left rejected");
-        ThrowsUi<ArgumentOutOfRangeException>(() => Ui.CardBrowser<CardItem>(parent, "bad", 0f, float.NegativeInfinity,
-            1000f, 500f, item => item.Key, (index, item, slot) => { }, (item, detail) => { }), "infinite top rejected");
-        ThrowsUi<ArgumentOutOfRangeException>(() => Ui.CardBrowser<CardItem>(parent, "bad", 0f, 0f, 1000f, 500f,
-            item => item.Key, (index, item, slot) => { }, (item, detail) => { }, 8, float.NaN, "empty"),
+        ThrowsUi<ArgumentOutOfRangeException>(() => Ui.CardBrowser<CardItem>(parent, float.NaN, 0f, 1000f, 500f,
+            item => item.Key, (_, _, _) => { }, (_, _) => { }), "NaN left rejected");
+        ThrowsUi<ArgumentOutOfRangeException>(() => Ui.CardBrowser<CardItem>(parent, 0f, float.NegativeInfinity,
+            1000f, 500f, item => item.Key, (_, _, _) => { }, (_, _) => { }), "infinite top rejected");
+        ThrowsUi<ArgumentOutOfRangeException>(() => Ui.CardBrowser<CardItem>(parent, 0f, 0f, 1000f, 500f,
+            item => item.Key, (_, _, _) => { }, (_, _) => { }, o => o.ListWidth = float.NaN),
             "NaN list width rejected");
-        ThrowsUi<ArgumentOutOfRangeException>(() => Ui.CardBrowser<CardItem>(parent, "bad", 0f, 0f, 1000f, 500f,
-            item => item.Key, (index, item, slot) => { }, (item, detail) => { }, 8, 984f, "empty"),
+        ThrowsUi<ArgumentOutOfRangeException>(() => Ui.CardBrowser<CardItem>(parent, 0f, 0f, 1000f, 500f,
+            item => item.Key, (_, _, _) => { }, (_, _) => { }, o => o.ListWidth = 984f),
             "list width plus gap equal to width rejected");
-        ThrowsUi<ArgumentOutOfRangeException>(() => Ui.CardBrowser<CardItem>(parent, "bad", 0f, 0f, 1000f, 500f,
-            item => item.Key, (index, item, slot) => { }, (item, detail) => { }, 8, 990f, "empty"),
+        ThrowsUi<ArgumentOutOfRangeException>(() => Ui.CardBrowser<CardItem>(parent, 0f, 0f, 1000f, 500f,
+            item => item.Key, (_, _, _) => { }, (_, _) => { }, o => o.ListWidth = 990f),
             "list width larger than width rejected");
     }
 

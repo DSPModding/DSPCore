@@ -26,15 +26,17 @@ internal static partial class Program
             var check = new UiCheckBox { LabelText = new Text(), Checked = true };
             var toggle = new UiCheckButton { LabelText = new Text(), UiButton = new UIButton() };
             var flat = new UiFlatButton { LabelText = new Text(), UiButton = new UIButton() };
-            check.SetLabelText(key);
+            check.WithLabelText(key);
             toggle.WithLabelText(key).WithTip(key);
             flat.WithLabelText("old").WithLabelText(key).WithTip(key);
-            var combo = UiComboBox.CreateComboBox(0, 0, parent);
-            var corner = UiCornerComboBox.CreateComboBox(0, 0, parent);
+            var combo = UiComboBox.CreateComboBox(parent, 0, 0);
+            var corner = UiCornerComboBox.CreateComboBox(parent, 0, 0);
             var keys = new[] { "first", key };
             int selections = 0;
-            combo.WithItems(keys).WithIndex(1).WithOnSelChanged(_ => selections++);
-            corner.WithItems(keys).WithIndex(1).WithOnSelChanged(_ => selections++);
+            combo.WithItems(keys).WithIndex(1);
+            corner.WithItems(keys).WithIndex(1);
+            combo.OnSelChanged += _ => selections++;
+            corner.OnSelChanged += _ => selections++;
             keys[1] = "changed externally";
             Equal("Confirm order", combo.Items[1], "combo translates on assignment");
             int rebuilds = 0;
@@ -152,8 +154,9 @@ internal static partial class Program
             int confirmed = 0, canceled = 0;
             var dialog = UiDialogs.Confirm(key, key, () => confirmed++, () => canceled++);
             var confirm = dialog.RecordedActions["dialog-confirm"];
-            var browser = Ui.CardBrowser<string>(parent, "browser", 0, 0, 600, 300, x => x,
-                (_, _, _) => { }, (_, detail) => detail.SetTitle(ModResources.Translate(key, fallback: key)), emptyText: key);
+            var browser = Ui.CardBrowser<string>(parent, 0, 0, 600, 300, x => x,
+                (_, _, _) => { }, (_, detail) => detail.SetTitle(ModResources.Translate(key, fallback: key)),
+                o => { o.ObjectName = "browser"; o.EmptyText = key; });
             browser.VersionSelector = _ => 1;
             Equal("Confirm order", browser.Detail.Body.text, "translated empty browser");
             browser.Refresh(new[] { "row" });
@@ -191,6 +194,16 @@ internal static partial class Program
             confirm();
             Equal(1, confirmed, "language switch retains one confirm session");
             Equal(0, canceled, "language switch never cancels");
+            string? submitted = null;
+            var prompt = UiDialogs.Input(key, key, "initial", value => submitted = value, () => canceled++);
+            var input = prompt.transform.Find("dialog-body")!.Find("dialog-input")!.GetComponent<InputField>()!;
+            Equal("initial", input.text, "input dialog receives the initial text");
+            input.text = "edited";
+            confirm();
+            True(submitted == null, "previous confirm cannot submit the new prompt");
+            prompt.RecordedActions["dialog-confirm"]();
+            Equal("edited", submitted, "input dialog submits the current text");
+            Equal(0, canceled, "submitting input does not cancel");
             UiTips.Popup(key);
             Equal("确认订单", UIRealtimeTip.Message, "popup resolves current locale");
             icon.Bind(null);

@@ -64,9 +64,11 @@ public sealed class MyModPlugin : BaseUnityPlugin
         mod.Resources.MountResourceAssembly("MyMod.Icons.dll", "MyMod.Icons.", "Assets/mymod/icons/");
 
         // 在数据阶段直接引用虚拟路径（去掉 .png 后缀）：
+        mod.Resources.Text("super-coil", "zhCN", "超级线圈");
+        mod.Resources.Text("super-coil", "enUS", "Super Coil");
         mod.Data(data =>
         {
-            data.CreateItem("super-coil", "超级线圈", "Super Coil")
+            data.CreateItem("super-coil")
                 .Icon("Assets/mymod/icons/super-coil");
         });
     }

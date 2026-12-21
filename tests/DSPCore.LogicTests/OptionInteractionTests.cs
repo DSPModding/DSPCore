@@ -35,9 +35,11 @@ internal static partial class Program
         int fluentCalls = 0;
         var fluent = section.BindInt("Fluent", 1, "Fluent description");
         var subscribed = fluent.OnChanged(value => fluentCalls += value);
-        True(ReferenceEquals(fluent, subscribed), "OnChanged returns the same handle for fluent chaining");
         fluent.Value = 4;
         Equal(4, fluentCalls, "OnChanged subscribes a value callback");
+        subscribed.Dispose();
+        fluent.Value = 5;
+        Equal(4, fluentCalls, "disposing the subscription stops callbacks");
     }
 
     private static void OptionNonFiniteWritesRejected()

@@ -21,8 +21,22 @@ public sealed record ProductionEnumOption(int Value, string DisplayNameKey);
 /// <summary>描述可覆盖的整数参数及其取值规则。 Describes an optional integer parameter and its resolution rules.</summary>
 public sealed class ProductionParameterSpec
 {
-    /// <summary>创建参数并校验取值范围和枚举选项。 Creates a parameter and validates its range and choices.</summary>
-    public ProductionParameterSpec(string Key, string DisplayNameKey, ProductionParameterKind Kind, int DefaultValue,
+    /// <summary>创建开关参数，计算时关闭为零、开启为一。Creates a toggle evaluated as zero when off and one when on.</summary>
+    public static ProductionParameterSpec CreateBool(string key, string displayNameKey, bool defaultValue, Func<GameHistoryData?, bool>? getCurrentValue = null) =>
+        new(key, displayNameKey, ProductionParameterKind.Bool, defaultValue ? 1 : 0,
+            GetCurrentValue: getCurrentValue == null ? null : history => getCurrentValue(history) ? 1 : 0);
+
+    /// <summary>创建整数参数，默认值须在闭区间内。Creates an integer parameter with a default inside the inclusive range.</summary>
+    public static ProductionParameterSpec CreateIntRange(string key, string displayNameKey, (int Min, int Max) range, int defaultValue,
+        Func<GameHistoryData?, int>? getCurrentValue = null) =>
+        new(key, displayNameKey, ProductionParameterKind.IntRange, defaultValue, range.Min, range.Max, GetCurrentValue: getCurrentValue);
+
+    /// <summary>创建枚举参数，默认值须在选项中。Creates an enum parameter with a listed default value.</summary>
+    public static ProductionParameterSpec CreateEnum(string key, string displayNameKey, IReadOnlyList<ProductionEnumOption> options, int defaultValue,
+        Func<GameHistoryData?, int>? getCurrentValue = null) =>
+        new(key, displayNameKey, ProductionParameterKind.Enum, defaultValue, Options: options, GetCurrentValue: getCurrentValue);
+
+    private ProductionParameterSpec(string Key, string DisplayNameKey, ProductionParameterKind Kind, int DefaultValue,
         int Min = 0, int Max = 1, IReadOnlyList<ProductionEnumOption>? Options = null, Func<GameHistoryData?, int>? GetCurrentValue = null)
     {
         if (string.IsNullOrWhiteSpace(Key)) throw new ArgumentException("Parameter key is required.", nameof(Key));

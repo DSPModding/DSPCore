@@ -18,7 +18,7 @@ internal static class PlanetSystemExample
 {
     public static void Register(ModContext mod)
     {
-        mod.PlanetSystem<ExamplePlanetSystem>(
-            systemId: "com.example.planet-cache");
+        mod.RegisterPlanetSystem<ExamplePlanetSystem>(
+            systemId: "sample-planet-cache");
     }
 }

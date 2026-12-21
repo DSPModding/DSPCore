@@ -367,6 +367,12 @@ namespace DSPCore
         Selected
     }
 
+    public enum UiScrollbarMode
+    {
+        AutoHide,
+        Hidden
+    }
+
     public static partial class UiPageLayout
     {
         public const int CardTitleFontSize = 15;
@@ -433,7 +439,8 @@ namespace DSPCore
         }
 
         public static RectTransform CreateScrollableContentCard(RectTransform parent, string objectName, float left,
-            float top, float width, float height, float contentHeight, bool strong = false)
+            float top, float width, float height, float contentHeight, bool strong = false,
+            UiScrollbarMode scrollbarMode = UiScrollbarMode.AutoHide)
         {
             var rect = new RectTransform();
             rect.sizeDelta = new Vector2(width, height);

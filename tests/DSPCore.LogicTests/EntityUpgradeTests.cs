@@ -18,9 +18,10 @@ internal static partial class Program
         var old = new UpgradeProbe(events);
         var shared = new UpgradeProbe(events);
         var added = new UpgradeProbe(events);
-        first.Component("lower", (_, _, _, _) => old, itemId: 101);
-        first.Component("shared", (_, _, _, _) => shared, predicate: desc => desc.modelIndex == 501 || desc.modelIndex == 502);
-        second.Component("higher", (_, _, _, _) => added, modelIndex: 502);
+        first.RegisterComponent("lower", m => m.ItemId = 101, (_, _, _, _) => old);
+        first.RegisterComponent("shared", m => m.Predicate = desc => desc.modelIndex == 501 || desc.modelIndex == 502,
+            (_, _, _, _) => shared);
+        second.RegisterComponent("higher", m => m.ModelIndex = 502, (_, _, _, _) => added);
         EntityLifecycleRuntime.AttachComponents(factory, 2, lower.prefabDesc!, 9);
         events.Clear();
         SimulateUpgrade(factory, higher);

@@ -1,20 +1,20 @@
 # Blueprint Parameters
 
-The Blueprints module provides tagged parameter blocks for building copy-paste, blueprints, and prebuild restore. Mods do not compete for fixed slots inside vanilla `int[] parameters`; they register stable `BlockId` values, and DSPCore encodes blocks at the end of the parameter array. Simple cases use `mod.Blueprint(blockId, copy, paste, ...)` with direct `int[]` payloads; use `mod.BlueprintBlock(...)` for full block objects.
+The Blueprints module provides tagged parameter blocks for building copy-paste, blueprints, and prebuild restore. Mods do not compete for fixed slots inside vanilla `int[] parameters`; they register stable `BlockId` values, and DSPCore encodes blocks at the end of the parameter array. Use `mod.RegisterBlueprint(blockId, copy, paste)` to handle integer payloads.
 
 ## What This Module Provides
 
 - Multiple mods can share one `BuildingParameters.parameters` array without overwriting each other.
 - Block IDs and owner GUIDs must be nonempty after trimming. Owners may replace their own callbacks. Another mod claiming the same ID gets an `InvalidOperationException` and the original registration remains active.
 - Copy, blueprint export, blueprint import, paste, and prebuild apply use the same block ID.
-- `CanPaste` can reject incompatible parameter blocks. Direct `PasteToFactoryObject` calls also run `CanPaste`; an invalid target entity, stale entity ID, or missing prefab during prebuild apply prevents paste or `applyPrebuild` callbacks.
+- `CanPaste` can reject incompatible parameter blocks. Direct `PasteToFactoryObject` calls also run `CanPaste`; an invalid target entity, stale entity ID, or missing prefab during prebuild apply prevents paste or `ApplyPrebuild` callbacks.
 - Copying a prebuild merges updated blocks by `BlockId` and keeps existing blocks from unregistered mods or descriptors whose `copy` returns `null`.
 
 ## Capability: Short Integer Parameter Blocks
 
 ```csharp
-mod.Blueprint(
-    blockId: "com.example.mode",
+mod.RegisterBlueprint(
+    blockId: "sample-mode",
     copy: static (factory, objectId) => new[] { 1 },
     paste: static (factory, entityId, data) =>
     {
@@ -22,9 +22,9 @@ mod.Blueprint(
     });
 ```
 
-The short entry wraps the `int[]` returned by `copy` into a `BuildingParameterBlock` with `blockId`, and paste/prebuild callbacks receive only the payload array. `canPaste` and `paste` run only for positive entity IDs. Pasting onto a prebuild preserves the blocks for `applyPrebuild` with the new entity ID after construction. Use `mod.BlueprintBlock(blockId, copy, paste, ...)` with `BuildingParameterBlock` callbacks when you need to construct blocks manually, reuse advanced checks, or extend non-standard transfer semantics.
+The short entry wraps the `int[]` returned by `copy` into a `BuildingParameterBlock` with `blockId`, and paste/prebuild callbacks receive only the payload array. `CanPaste` and `paste` run only for positive entity IDs. Pasting onto a prebuild preserves the blocks for `ApplyPrebuild` with the new entity ID after construction. Set `CanPaste`, `ApplyPrebuild` or `RemapIds` in the optional configuration callback.
 
-Before prebuild construction, DSPCore detaches extension blocks from `prebuildPool` parameters before vanilla `CreateEntityLogicComponents` runs, so large miners, inserters, and geothermal buildings do not read block integers as vanilla parameters. `applyPrebuild` runs only after a valid entity with a prefab exists, at the vanilla `ApplyPrebuildParametersToEntity` point, and the original prebuild parameters are restored at that stage.
+Before prebuild construction, DSPCore detaches extension blocks from `prebuildPool` parameters before vanilla `CreateEntityLogicComponents` runs, so large miners, inserters, and geothermal buildings do not read block integers as vanilla parameters. `ApplyPrebuild` runs only after a valid entity with a prefab exists, at the vanilla `ApplyPrebuildParametersToEntity` point, and the original prebuild parameters are restored at that stage.
 
 ## Boundaries
 
@@ -43,4 +43,4 @@ Vanilla blueprints store each building's parameter count as a signed 16-bit inte
 
 Both share-string methods work on a temporary copy. Vanilla-only content keeps the original format. For managed references or tagged blocks, the vanilla body omits mod buildings, disconnects their edges and clears affected icons, recipes and filters. A record inside GZip carries the referenced identities, omitted buildings, changed parameters and links. DSPCore restores the original share string using local IDs. Missing identities, invalid checksums or callback errors leave the vanilla body intact and produce a warning. Re-exporting in vanilla discards the extension.
 
-For private payloads containing IDs, pass `remapIds: (data, map) => data[0] = map(ProtoKind.Item, data[0])` to either registration method if the first value is always an item ID. Only map known ID fields. The callback collects references on a copy during export and applies the mapping on import. Preserve the array length and layout and avoid external side effects. Blocks without a callback retain their values. If one mod's `remapIds` throws, DSPCore reports the error and keeps that block's original data while other mods' blocks and custom buildings still export or import.
+For private payloads containing IDs, pass `options => options.RemapIds = (data, map) => data[0] = map(ProtoKind.Item, data[0])` if the first value is always an item ID. Only map known ID fields. The callback collects references on a copy during export and applies the mapping on import. Preserve the array length and layout and avoid external side effects. Blocks without a callback retain their values. If one mod's `RemapIds` throws, DSPCore reports the error and keeps that block's original data while other mods' blocks and custom buildings still export or import.

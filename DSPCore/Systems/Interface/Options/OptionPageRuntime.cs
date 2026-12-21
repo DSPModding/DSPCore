@@ -776,7 +776,7 @@ internal static class OptionPageRuntime
                 bool current = bool.TryParse(GetPendingValue(Option), out var value)
                     ? value
                     : bool.TryParse(Option.DefaultValue, out value) && value;
-                var checkBox = UiCheckBox.CreateCheckBox(controlX, middleY, parent, current, string.Empty, UiPageLayout.BodyFontSize);
+                var checkBox = UiCheckBox.CreateCheckBox(parent, controlX, middleY, current, string.Empty, UiPageLayout.BodyFontSize);
                 checkBox.SetEnable(editable);
                 if (editable)
                 {
@@ -796,7 +796,7 @@ internal static class OptionPageRuntime
                 }
 
                 var choiceCount = OptionRuntime.ResolveChoiceCount(Option);
-                var combo = UiComboBox.CreateComboBox(controlX, middleY, parent)
+                var combo = UiComboBox.CreateComboBox(parent, controlX, middleY)
                     .WithItems(OptionRuntime.ResolveChoiceLabels(Option))
                     .WithIndex(selected)
                     .WithSize(ControlWidth, 0f)
@@ -849,7 +849,7 @@ internal static class OptionPageRuntime
             var value = ReadRangeValue(Option, minimum, maximum);
             var fallbackFormat = Option.Kind == OptionValueKind.IntRange ? "F0" : "0.###";
             var labelFormat = OptionRuntime.ResolveFormat(Option, fallbackFormat);
-            var slider = UiSlider.CreateSlider(controlX, middleY, parent, value, minimum, maximum, labelFormat, ControlWidth);
+            var slider = UiSlider.CreateSlider(parent, controlX, middleY, value, minimum, maximum, labelFormat, ControlWidth);
             slider.SetLabelText(OptionRuntime.FormatNumber(Option, value, fallbackFormat));
             slider.SetEnable(editable);
             if (!editable)

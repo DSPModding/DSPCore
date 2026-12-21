@@ -59,12 +59,12 @@ internal static partial class Program
     {
         DspCore.ProtoRegistration.Data("mod.a", data =>
         {
-            data.RegisterItem(new ItemProto(), ProtoStableId.Of("ore", 9100));
+            data.RegisterItem(new ProtoStableId("ore", 9100), new ItemProto());
             data.RegisterLegacyId(ProtoKind.Item, "ore", 8061, "v1");
         });
         DspCore.ProtoRegistration.Data("mod.b", data =>
         {
-            data.RegisterItem(new ItemProto(), ProtoStableId.Of("ore", 9200));
+            data.RegisterItem(new ProtoStableId("ore", 9200), new ItemProto());
             data.RegisterLegacyId(ProtoKind.Item, "ore", 8062, "v1");
         });
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
@@ -106,7 +106,7 @@ internal static partial class Program
         Reject<ArgumentNullException>(() => snapshot.Write(null!));
         Reject<ArgumentNullException>(() => ProtoIdSnapshot.Read(null!));
         Reject<ArgumentNullException>(() => snapshot.Compare(null!));
-        Reject<ArgumentNullException>(() => ProtoIds.Compare(null!));
+        Reject<ArgumentNullException>(() => ProtoIds.GetSnapshot().Compare(null!));
         Reject<ArgumentNullException>(() => ProtoIds.Resolve(null!));
         Reject<ArgumentNullException>(() => new ProtoIdRemapTable(null!, snapshot));
         Reject<ArgumentNullException>(() => new ProtoIdRemapTable(snapshot, null!));

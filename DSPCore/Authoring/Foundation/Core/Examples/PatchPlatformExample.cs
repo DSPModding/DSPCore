@@ -7,29 +7,18 @@ namespace ExampleMod;
 //
 // 用途：
 // - mod.Patch 声明普通条件补丁。
-// - mod.PatchForPlugin 声明依赖其他插件的补丁。
+// - p.RequirePlugin 声明依赖其他插件的补丁。
 //
 // Usage:
 // - Use mod.Patch for normal conditional patches.
-// - Use mod.PatchForPlugin for integration patches that require another plugin.
+// - Use p.RequirePlugin for integration patches that require another plugin.
 // - Keep concrete Harmony patch code in your mod runtime or owning DSPCore system.
 public static class PatchPlatformExample
 {
     public static void Register(ModContext mod)
     {
-        mod.Patch(
-            id: "example.core-patch",
-            apply: ApplyCorePatch,
-            description: "Apply example runtime patch.",
-            isEnabled: IsFeatureEnabled,
-            getDisabledReason: GetDisabledReason);
-
-        mod.PatchForPlugin(
-            id: "example.target-plugin-integration",
-            requiredPluginGuid: "com.example.target-plugin",
-            apply: ApplyTargetPluginIntegration,
-            description: "Enable integration when the target plugin is loaded.",
-            minimumPluginVersion: "1.2.0");
+        mod.Patch("core", ApplyCorePatch, p => p.When(IsFeatureEnabled, GetDisabledReason));
+        mod.Patch("integration", ApplyTargetPluginIntegration, p => p.RequirePlugin("com.example.target-plugin", "1.2.0"));
     }
 
     private static void ApplyCorePatch()

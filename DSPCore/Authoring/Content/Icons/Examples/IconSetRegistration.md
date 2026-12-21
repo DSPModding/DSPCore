@@ -14,7 +14,7 @@
 - `Id`：图标稳定 ID。
 - `AssetPath`：PNG 或资源路径。
 - `mod.Resources`：复用绑定时的模组身份、资源根和程序集。
-- `assembly` / `resourceName`：嵌入 PNG 所在程序集和 manifest resource name。
+- `resourceName` 填写绑定插件程序集内嵌入 PNG 的完整清单资源名。
 - `bundlePath` / `assetName`：AssetBundle 文件路径和其中的 Sprite / Texture2D 资源名。
 - `FallbackIconId`：加载失败时使用的备用图标。
 - `TargetKind` / `TargetProtoId`：可选目标 Proto。

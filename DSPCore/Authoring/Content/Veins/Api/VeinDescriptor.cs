@@ -31,7 +31,7 @@ public sealed class VeinDescriptor
     public string OwnerModGuid { get; }
 
     /// <summary>矿脉名称或本地化键。Vein name or localization key.</summary>
-    public string Name { get; }
+    public string Name { get; internal set; }
 
     /// <summary>矿脉说明或本地化键。Vein description or localization key.</summary>
     public string Description { get; internal set; } = string.Empty;

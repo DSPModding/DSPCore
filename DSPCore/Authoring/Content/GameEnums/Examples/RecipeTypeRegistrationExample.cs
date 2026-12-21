@@ -20,32 +20,23 @@ public static class RecipeTypeRegistrationExample
 {
     public static System.IDisposable RegisterComposite(ModContext mod)
     {
-        mod.RegisterRecipeType("casting", "Casting", new[] { 9554 }, customEnumValue: 9);
+        mod.RegisterRecipeType("casting", "Casting", type =>
+        {
+            type.RecipeIds = new[] { 9554 };
+            type.CustomEnumValue = 9;
+        });
         return mod.RegisterRecipeTypeMatcher((ERecipeType)12,
             type => type == ERecipeType.Assemble || (int)type == 9 || (int)type == 10);
     }
 
     public static void Register(ModContext mod)
     {
-        mod.RegisterRecipeType(
-            id: "example.special-smelting",
-            displayName: "Special Smelting",
-
-            // 这些配方会被标记为自定义类型。
-            // These recipes will be treated as a custom recipe type.
-            recipeIds: new[] { 9555, 9556 },
-
-            // 只有这些制作器/机器能使用上面的配方。
-            // Only these assembler or machine item ids can use those recipes.
-            assemblerItemIds: new[] { 9554 });
-
-        mod.RegisterItemType(
-            id: "example.special-items",
-            displayName: "Special Items",
-
-            // 这些物品会映射到 DSPCore 预留的 EItemType.Custom 槽位。
-            // These items will be mapped to DSPCore's reserved EItemType.Custom slot.
-            itemIds: new[] { 9555, 9556 });
+        mod.RegisterRecipeType("example.special-smelting", "Special Smelting", type =>
+        {
+            type.RecipeIds = new[] { 9555, 9556 };
+            type.AssemblerItemIds = new[] { 9554 };
+        });
+        mod.RegisterItemType("example.special-items", "Special Items", type => type.ItemIds = new[] { 9555, 9556 });
     }
 
     public static void MarkExistingItem(ItemProto itemProto)

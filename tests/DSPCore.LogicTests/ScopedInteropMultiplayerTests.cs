@@ -11,6 +11,10 @@ internal static partial class Program
         {
             var a = DspCore.Bind("scope.a", ModKind.Standard, "alpha");
             var b = DspCore.Bind("scope.b", ModKind.Standard, "beta");
+            a.PublishService("first", "shared");
+            b.PublishService("second", "shared");
+            True(Interop.TryGetService<string>(out var service, "scope.a:shared") && service == "first", "named services are scoped");
+            Reject<ArgumentException>(() => b.RegisterCommand("scope.a:ping", () => { }));
             var calls = 0;
             a.RegisterClientIntoOtherSave(() => calls += 100);
             b.RegisterClientIntoOtherSave(() => calls += 10);
@@ -22,16 +26,16 @@ internal static partial class Program
             second.IntoOtherSave();
             Equal(11, calls, "second owner preserved");
 
-            a.RegisterCommand(a.InteropId(" ping "), () => calls++);
-            b.RegisterCommand(b.InteropId("ping"), () => calls += 10);
+            a.RegisterCommand(" ping ", () => calls++);
+            b.RegisterCommand("ping", () => calls += 10);
             True(Interop.TryInvoke("scope.a:ping"), "external command ID resolves");
             Equal(12, calls, "same local command names remain independent");
             using var subscription = b.Subscribe("scope.a:changed", () => calls++);
-            Equal(0, Interop.Publish(b.InteropId("changed")), "other topic isolated");
-            Equal(1, Interop.Publish(a.InteropId("changed")), "external topic resolves");
+            Equal(0, b.Publish("changed"), "other topic isolated");
+            Equal(1, a.Publish("changed"), "external topic resolves");
             Equal(13, calls, "listener ran once");
-            Reject<ArgumentException>(() => a.InteropId("scope.b:ping"));
-            Reject<ArgumentException>(() => a.InteropId(" "));
+            Reject<ArgumentException>(() => a.Publish("scope.b:ping"));
+            Reject<ArgumentException>(() => a.Publish(" "));
         }
         finally
         {

@@ -27,10 +27,10 @@ public static class ProtoPhasesExample
         mod.Data(data =>
         {
             data.RegisterItem(
+                "example-item",
                 itemProto.SetGridIndex(tab: 1, row: 1, index: 5),
-                ProtoStableId.Of("example-item", preferredId: itemProto.ID),
                 "Declare the base item");
-            mod.AddToBuildBar(3, itemProto);
+            mod.RegisterBuildBarItem(3, itemProto);
         });
 
         // 配方依赖物品 ID，因此放在 DataUpdates 更直观。
@@ -38,8 +38,8 @@ public static class ProtoPhasesExample
         mod.DataUpdates(data =>
         {
             data.RegisterRecipe(
+                "example-recipe",
                 recipeProto.SetGridIndex(tab: 1, row: 1, index: 6),
-                ProtoStableId.Of("example-recipe", preferredId: recipeProto.ID),
                 "Attach recipe after item declarations");
         });
 

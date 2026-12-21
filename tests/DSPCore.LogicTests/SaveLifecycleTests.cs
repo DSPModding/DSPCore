@@ -129,7 +129,7 @@ internal static partial class Program
         Equal(1, created.Count, "early factory initializes once");
         Equal(1, created[0].InitCount, "no repeated Init");
         Equal(0, created[0].FreeCount, "early system remains active");
-        True(PlanetSystems.TryGet<BirthSystem>(factory, "birth", out var active) && active.Value == 42, "birth value survives");
+        True(factory.TryGetPlanetSystem<BirthSystem>("birth", out var active) && active.Value == 42, "birth value survives");
         PlanetLifecycleRuntime.Update(factory, 1, true);
         Equal(43, active.Value, "retained factory still ticks");
         SaveRuntimePatches.GameDataDestroy(game);

@@ -185,7 +185,7 @@ public static partial class Multiplayer
     /// 发送一条状态变更：自动防远端回环，客户端发往主机中继，主机直接广播给客户端。
     /// Sends a state change with automatic remote-request loop protection: clients send via host relay while the host broadcasts directly.
     /// </summary>
-    public static bool SendStateChange(string packetId, Action<BinaryWriter> write)
+    internal static bool SendStateChange(string packetId, Action<BinaryWriter> write)
     {
         if (applyingRemoteChange != 0 || !IsMultiplayerActive || IsHandlingRemoteRequest)
         {
@@ -199,7 +199,7 @@ public static partial class Multiplayer
     /// 发送一条已编码的状态变更字节负载：自动防远端回环，客户端发往主机中继，主机直接广播给客户端。
     /// Sends an encoded state-change payload with automatic loop protection: clients send via host relay while the host broadcasts directly.
     /// </summary>
-    public static bool SendStateChange(string packetId, byte[] payload)
+    internal static bool SendStateChange(string packetId, byte[] payload)
     {
         if (applyingRemoteChange != 0 || !IsMultiplayerActive || IsHandlingRemoteRequest)
         {
@@ -296,18 +296,18 @@ public static partial class Multiplayer
     }
 
     /// <summary>写入并发送普通数据包。Writes and sends a packet.</summary>
-    public static bool SendPacket(string packetId, Action<BinaryWriter> write, MultiplayerSendTarget target = MultiplayerSendTarget.All,
+    internal static bool SendPacket(string packetId, Action<BinaryWriter> write, MultiplayerSendTarget target = MultiplayerSendTarget.All,
         int targetId = 0) => SendPacket(packetId, Write(write), target, targetId);
 
     /// <summary>写入并向主机发送请求。Writes and sends a host request.</summary>
-    public static bool SendHostRelay(string packetId, Action<BinaryWriter> write) => SendHostRelay(packetId, Write(write));
+    internal static bool SendHostRelay(string packetId, Action<BinaryWriter> write) => SendHostRelay(packetId, Write(write));
 
     /// <summary>写入并向指定玩家发送数据。Writes and sends to a specific player.</summary>
-    public static bool SendPacketToPlayer(ushort playerId, string packetId, Action<BinaryWriter> write) =>
+    internal static bool SendPacketToPlayer(ushort playerId, string packetId, Action<BinaryWriter> write) =>
         SendPacketToPlayer(playerId, packetId, Write(write));
 
     /// <summary>写入并向除指定玩家外的玩家广播。Writes and broadcasts to everyone except one player.</summary>
-    public static bool SendPacketToOthers(ushort excludedPlayerId, string packetId, Action<BinaryWriter> write) =>
+    internal static bool SendPacketToOthers(ushort excludedPlayerId, string packetId, Action<BinaryWriter> write) =>
         SendPacketToOthers(excludedPlayerId, packetId, Write(write));
 
     /// <summary>登记星球数据，可在客户端加载星球时自动请求。Registers planet data with optional automatic requests on client load.</summary>
@@ -322,7 +322,7 @@ public static partial class Multiplayer
     /// </summary>
     /// <param name="handler">开始加载回调，参数为星球 ID。Load-start callback with the planet id.</param>
     /// <returns>取消本次订阅的句柄。Handle that removes this registration.</returns>
-    public static IDisposable OnPlanetLoadRequest(Action<int> handler) =>
+    internal static IDisposable OnPlanetLoadRequest(Action<int> handler) =>
         MultiplayerSessionRegistry.OnPlanetLoadRequest(handler);
 
     /// <summary>
@@ -331,7 +331,7 @@ public static partial class Multiplayer
     /// </summary>
     /// <param name="handler">完成回调，参数为星球 ID。Load-completion callback with the planet id.</param>
     /// <returns>取消本次订阅的句柄。Handle that removes this registration.</returns>
-    public static IDisposable OnPlanetLoadFinished(Action<int> handler) =>
+    internal static IDisposable OnPlanetLoadFinished(Action<int> handler) =>
         MultiplayerSessionRegistry.OnPlanetLoadFinished(handler);
 
     /// <summary>由适配器报告星球开始加载。Reports a planet load request from an adapter.</summary>

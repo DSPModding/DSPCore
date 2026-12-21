@@ -13,9 +13,9 @@
 ## 关键参数
 
 - `id`：同一模组内同 ID 的注册会覆盖旧条目，释放旧句柄不会移除新条目。
-- `priority`：数值越大越先执行，相同优先级按 `ownerModGuid`、`id` 排序。
-- `clampBoundaryOvershoot`：开启后，在位移积分前按剩余边界距离限制单 Tick 位移，避免高速度直接越过目标边界。
-- `isEnabled`：在注册、移除或调用 `Logistics.Refresh()` 时求值，返回 false 的修饰器不参与生效顺序。
+- `Priority`：数值越大越先执行，相同优先级按 `ownerModGuid`、`id` 排序。
+- `ClampBoundaryOvershoot`：开启后，在位移积分前按剩余边界距离限制单 Tick 位移，避免高速度直接越过目标边界。
+- `IsEnabled`：在注册、移除或调用 `mod.RefreshLogistics()` 时求值，返回 false 的修饰器不参与生效顺序。
 
 ## 运行时行为
 
@@ -24,7 +24,7 @@
 ## 常见误用
 
 - 把 `EnergyMultiplier` 当作固定值直接赋值会覆盖前面优先级的倍率，叠加时应在当前值上乘加。
-- 每帧修改 `isEnabled` 依赖的状态后忘记调用 `Logistics.Refresh()`，修饰器不会重新求值。
+- 每帧修改 `IsEnabled` 依赖的状态后忘记调用 `mod.RefreshLogistics()`，修饰器不会重新求值。
 - 曲速速度低于巡航速度加 1 时原版不会启用曲速，调整 `WarpSpeed` 时需要同时考虑 `SailSpeed`。
 
 ## 传送带入口与末端

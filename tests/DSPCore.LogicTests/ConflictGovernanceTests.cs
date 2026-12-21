@@ -78,9 +78,17 @@ internal static partial class Program
         var plugin = plugins["a"].Instance!;
         plugin.Info.Metadata.GUID = "a";
         Reject<ArgumentOutOfRangeException>(() => DspCore.Bind(plugin, default));
-        Reject<ArgumentException>(() => DspCore.Bind(plugin, ModKind.VanillaOverhaul, exclusiveDomains: ["valid", " "]));
+        False(typeof(DspCore).GetMethods().Any(m => m.Name == "Bind" && m.GetParameters().Skip(2).Any(p => p.ParameterType == typeof(string))), "a domain cannot silently become the asset path");
+        Reject<ArgumentException>(() => DspCore.Bind(plugin, ModKind.VanillaOverhaul, b => b.Exclusive(ExclusiveDomain.GalaxyGeneration).BlockCompetitiveUpload().DisableVanillaAchievements().Assets(" ")));
         Equal(0, Diagnostics.GetExclusiveDomainClaims().Count, "failed binding leaves no partial claims");
-        var bound = DspCore.Bind(plugin, ModKind.VanillaOverhaul, exclusiveDomains: [ExclusiveDomains.GalaxyGeneration]);
+        Reject<ArgumentException>(() => ExclusiveDomain.Custom(" VANILLA:OVERHAUL "));
+        Reject<ArgumentException>(() => ExclusiveDomain.Custom(" Resource:vein:1 "));
+        False(Achievements.ShouldBlockCompetitiveUpload() || DspCore.Achievements.ShouldBlockAchievementAccess(), "invalid configuration leaves policies untouched");
+        var bound = DspCore.Bind(plugin, ModKind.VanillaOverhaul, b => b.Assets("art")
+            .CompatibleWith(ExclusiveDomain.GalaxyGeneration, "ally").Exclusive(ExclusiveDomain.GalaxyGeneration)
+            .BlockCompetitiveUpload().DisableVanillaAchievements("sandbox"));
+        True(bound.RootPath.EndsWith("art") && Achievements.ShouldBlockCompetitiveUpload() && DspCore.Achievements.ShouldBlockAchievementAccess(), "binding commits assets and both policies");
+        True(Diagnostics.GetExclusiveDomainClaims().Single(c => c.DomainId == ExclusiveDomain.GalaxyGeneration.Id).CompatibleModGuids.Contains("ally"), "compatibility can precede a claim");
         Equal("a", bound.Guid, "plugin identity comes from metadata");
         DspCore.Bind("A", ModKind.VanillaOverhaul);
         DspCore.Bind("normal", ModKind.Standard);
@@ -113,7 +121,7 @@ internal static partial class Program
             first.Warn("test.owner", "first");
             second.Warn("test.owner", "second");
             SequenceEqual(order, Diagnostics.GetIssues().Where(i => i.Code == "test.owner").Select(i => i.OwnerModGuid), "each report keeps its bound owner");
-            int allocated = first.CreateVein("ore", "Ore", 1001, default).Register();
+            int allocated = first.CreateVein("ore", 1001, default).Name("Ore").Register();
             True(first.TryGetVeinId("ore", out int id) && id == allocated, "local lookup inherits owner");
             False(second.TryGetVeinId("ore", out _), "second mod cannot resolve the first mod's local key");
             first.SetVeinColor(EVeinType.Copper, default);

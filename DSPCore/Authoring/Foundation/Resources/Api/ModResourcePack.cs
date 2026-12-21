@@ -70,48 +70,10 @@ public sealed partial class ModResourcePack
     public int Text(string language, IReadOnlyDictionary<string, string> translations) =>
         TranslationTableLoader.RegisterLanguage(language, translations, OwnerModGuid);
 
-    /// <summary>
-    /// 立即查询已注册的本地化文本。
-    /// Immediately queries a registered localization text.
-    /// </summary>
-    /// <param name="key">本地化键。Localization key.</param>
-    /// <param name="value">翻译文本。Translated text.</param>
-    /// <param name="language">语言标识；为空时使用当前游戏语言。Language id; current game language is used when omitted.</param>
-    /// <returns>找到文本时返回 true。Returns true when a text is found.</returns>
-    public bool TryTranslate(string key, out string value, string? language = null)
+    /// <summary>注册图标，先查虚拟或原版资源路径，再查本地 PNG。Registers an icon by virtual or vanilla resource path with local PNG fallback.</summary>
+    public void Icon(string id, string path, string? fallbackIconId = null)
     {
-        return ModResources.TryTranslate(key, out value, language);
-    }
-
-    /// <summary>
-    /// 立即查询已注册的本地化文本，找不到时返回 fallback 或 key。
-    /// Immediately queries a registered localization text and returns fallback or key when missing.
-    /// </summary>
-    /// <param name="key">本地化键。Localization key.</param>
-    /// <param name="language">语言标识；为空时使用当前游戏语言。Language id; current game language is used when omitted.</param>
-    /// <param name="fallback">可选 fallback。Optional fallback.</param>
-    /// <returns>翻译文本、fallback 或 key。Translated text, fallback, or key.</returns>
-    public string Translate(string key, string? language = null, string? fallback = null)
-    {
-        return ModResources.Translate(key, language, fallback);
-    }
-
-    /// <summary>
-    /// 从这个资源包下的 Unity Resources 路径注册图标。
-    /// Registers an icon from a Unity Resources path under this pack.
-    /// </summary>
-    public void IconFromResources(string id, string resourcesPath, string? fallbackIconId = null)
-    {
-        Icons.Register(new IconDescriptor(id, OwnerModGuid, ResolvePath(resourcesPath), fallbackIconId) { VirtualPath = resourcesPath });
-    }
-
-    /// <summary>
-    /// 从这个资源包下的本地 PNG 文件注册图标。
-    /// Registers an icon from a local PNG file under this pack.
-    /// </summary>
-    public void IconFromFile(string id, string filePath, string? fallbackIconId = null)
-    {
-        Icons.Register(new IconDescriptor(id, OwnerModGuid, ResolvePath(filePath), fallbackIconId) { VirtualPath = filePath });
+        Icons.Register(new IconDescriptor(id, OwnerModGuid, ResolvePath(path), fallbackIconId) { VirtualPath = path });
     }
 
     /// <summary>

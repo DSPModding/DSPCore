@@ -9,7 +9,11 @@ namespace DSPCore;
 public static class Icons
 {
     /// <summary>按物品编号登记货物材质。Registers a cargo material by item ID.</summary>
-    public static void RegisterCargoIconDesc(int itemId, IconToolNew.IconDesc desc) => CargoIconColors.Register(itemId, desc);
+    public static void RegisterCargoIconDesc(this ModContext mod, int itemId, IconToolNew.IconDesc desc)
+    {
+        if (mod == null) throw new System.ArgumentNullException(nameof(mod));
+        CargoIconColors.Register(itemId, desc);
+    }
 
     /// <summary>
     /// 获取当前运行时图标图集单边网格数（原版为 25，超出 625 个图标时自动扩容至 32/40/50/64）。

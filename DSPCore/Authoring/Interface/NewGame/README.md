@@ -17,11 +17,11 @@ NewGame 模块让模组在星系选择界面注册独立的新存档开局选项
 var mod = DspCore.Bind(this, ModKind.Standard)
     .SetDisplayName("我的模组");
 
-mod.NewGameOptions.Toggle("fastStart", "快速开局", "开局直接解锁基础科技并补给建材。", defaultValue: false);
+var fastStart = mod.NewGameOptions.Toggle("fastStart", "快速开局", tip: "开局直接解锁基础科技并补给建材。");
 
 var subscription = mod.OnNewGame(game =>
 {
-    if (!mod.NewGameOptions.IsEnabled("fastStart")) return;
+    if (!fastStart.Value) return;
     // 在这里修改 game.galaxy、game.history 或玩家状态。
 });
 ```
@@ -34,15 +34,15 @@ var subscription = mod.OnNewGame(game =>
 mod.NewGameOptions.Toggle(
     "fastStart",
     "快速开局",
-    "快速开局提示",
     () => myFastStartConfig.Value,
-    value => myFastStartConfig.Value = value);
+    value => myFastStartConfig.Value = value,
+    tip: "快速开局提示");
 ```
 
 ## 行为说明
 
 - 推荐在 `DspCore.Bind(this, ModKind.Standard)` 时通过 `mod.SetDisplayName(keyOrName)`统一声明模组的中英文友好显示名，同时复用于「模组开局设定」「模组设置」等所有 DSPCore 界面，避免直接暴露英文 DLL 名或与商店名称不一致。如需仅覆盖开局子页面标题，也可额外调用 `mod.NewGameOptions.SetModTitle(title)`。若均未指定，则依次回退到 模组设置 页面标题、BepInEx 插件名与模组 GUID。
-- `mod.NewGameOptions.Toggle(id, title, tip, defaultValue)` 注册一个独立开关并返回 只读的 `NewGameOptionDescriptor`，可用 `.Value` 读取当前选择。其中 `Id` 自动加上 `模组 GUID:` 前缀；不同模组即使使用相同的本地 ID（例如都叫 `fastStart`）也彼此完全独立，互不覆盖。传入已带前缀的 ID 时，前缀必须与当前模组 GUID 完全一致；使用其他模组前缀会抛出 `ArgumentException`，不会注册或覆盖其他模组的开关，`IsEnabled(id)` 遵循同一规则。
+- `mod.NewGameOptions.Toggle(id, title, defaultValue, tip)` 注册一个独立开关并返回 只读的 `NewGameOptionDescriptor`，可用 `.Value` 读取当前选择。其中 `Id` 自动加上 `模组 GUID:` 前缀；不同模组即使使用相同的本地 ID（例如都叫 `fastStart`）也彼此完全独立，互不覆盖。传入已带前缀的 ID 时，前缀必须与当前模组 GUID 完全一致；使用其他模组前缀会抛出 `ArgumentException`，不会注册或覆盖其他模组的开关，`IsEnabled(id)` 遵循同一规则。
 - `title` 与 `tip` 既可以直接写显示文本，也可以写已注册的本地化键；DSPCore 先按本地化键翻译，找不到时回退为原文。
 - `mod.NewGameOptions.IsEnabled(id)` 在任意时刻返回当前取值，未注册的 ID 返回 `false`。
 - 每次打开星系选择界面时，全部开关恢复默认值；子页面底部的`恢复默认`按钮 同样重新调用 `defaultValueProvider`，不会使用注册时的旧快照；新游戏创建后取值保留在当前进程内，直到下次打开星系选择界面或恢复默认。

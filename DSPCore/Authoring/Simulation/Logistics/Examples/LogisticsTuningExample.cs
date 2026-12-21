@@ -14,12 +14,16 @@ public sealed class LogisticsExamplePlugin : BaseUnityPlugin
         {
             context.SailSpeed = context.SailSpeed * 1.5f;
             context.WarpSpeed = context.WarpSpeed * 1.25f;
-        }, priority: 10, clampBoundaryOvershoot: true);
+        }, options =>
+        {
+            options.Priority = 10;
+            options.ClampBoundaryOvershoot = true;
+        });
 
         energy = mod.RegisterLogisticsTripEnergyModifier("cheap-trips", (ref LogisticsTripEnergyContext context) =>
         {
             context.EnergyMultiplier *= 0.8;
-        }, priority: 0);
+        });
     }
 
     private void OnDestroy()

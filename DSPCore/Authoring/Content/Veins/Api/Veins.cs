@@ -8,10 +8,10 @@ namespace DSPCore;
 public static class VeinExtensions
 {
     /// <summary>用本地键创建矿脉声明，调用 Register 后分配编号。Starts a local vein declaration and allocates its ID on Register.</summary>
-    public static VeinBuilder CreateVein(this ModContext mod, string key, string nameKey, int miningItemId, Color32 color)
+    public static VeinBuilder CreateVein(this ModContext mod, string key, int miningItemId, Color32 color)
     {
         if (mod == null) throw new ArgumentNullException(nameof(mod));
-        return new VeinBuilder(new VeinDescriptor(mod, key, nameKey, miningItemId, color));
+        return new VeinBuilder(new VeinDescriptor(mod, key, key, miningItemId, color));
     }
 
     /// <summary>

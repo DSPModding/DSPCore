@@ -24,7 +24,7 @@ internal static class FramePresetExample
             .OnDraw(draw)
             .OpenEditor(open)
             .FormatPowerLabels(_ => new MegaStructurePowerLabels { Label1 = "Nodes" })
-            .FormatPowerValues(sphere => new MegaStructurePowerValues(Value1: sphere.totalNodeCount.ToString()))
+            .FormatPowerValues(sphere => new MegaStructurePowerValues { Value1 = sphere.totalNodeCount.ToString() })
             .Register();
     }
 }

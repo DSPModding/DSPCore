@@ -10,20 +10,37 @@ namespace DSPCore;
 /// 联机或单机玩家的只读背包与配送栏快照。
 /// Read-only snapshot of a local or remote player's inventory and delivery package.
 /// </summary>
-/// <param name="PlayerId">联机玩家 ID（单机模式为 0）。Multiplayer player ID (0 in single-player).</param>
-/// <param name="Username">玩家名称。Player display name.</param>
-/// <param name="IsConnected">连接是否存活。Whether the player connection is currently alive.</param>
-/// <param name="Inventory">玩家主背包组件（可能为空）。Player main inventory storage component, if available.</param>
-/// <param name="DeliveryPackage">玩家物流配送栏（可能为空）。Player delivery package, if available.</param>
-/// <param name="SandCount">玩家沙土数量。Player soil pile count.</param>
-public readonly record struct PlayerInventorySnapshot(
-    ushort PlayerId,
-    string Username,
-    bool IsConnected,
-    StorageComponent? Inventory,
-    DeliveryPackage? DeliveryPackage,
-    long SandCount)
+public readonly record struct PlayerInventorySnapshot
 {
+    internal PlayerInventorySnapshot(ushort PlayerId, string Username, bool IsConnected, StorageComponent? Inventory,
+        DeliveryPackage? DeliveryPackage, long SandCount)
+    {
+        this.PlayerId = PlayerId;
+        this.Username = Username;
+        this.IsConnected = IsConnected;
+        this.Inventory = Inventory;
+        this.DeliveryPackage = DeliveryPackage;
+        this.SandCount = SandCount;
+    }
+
+    /// <summary>联机玩家编号，单机为零。Gets the player ID, or zero in single player.</summary>
+    public ushort PlayerId { get; }
+
+    /// <summary>玩家名称。Gets the player's display name.</summary>
+    public string Username { get; }
+
+    /// <summary>连接是否存活。Indicates whether the player connection is alive.</summary>
+    public bool IsConnected { get; }
+
+    /// <summary>玩家主背包，可能为空。Gets the main inventory if available.</summary>
+    public StorageComponent? Inventory { get; }
+
+    /// <summary>玩家配送栏，可能为空。Gets the delivery package if available.</summary>
+    public DeliveryPackage? DeliveryPackage { get; }
+
+    /// <summary>玩家沙土数量。Gets the player's soil pile count.</summary>
+    public long SandCount { get; }
+
     /// <summary>
     /// 统计玩家主背包中指定物品的总数量。
     /// Returns the total count of the specified item in the player's main inventory.
@@ -106,24 +123,45 @@ public enum PlayerInventoryResultStatus
 /// 远程或本地玩家背包读写事务的最终回执结果。
 /// Final receipt of a local or remote player inventory operation.
 /// </summary>
-/// <param name="Status">事务状态。Transaction status.</param>
-/// <param name="PlayerId">目标玩家 ID。Target player ID.</param>
-/// <param name="ItemId">物品 ID。Item ID.</param>
-/// <param name="RequestedCount">请求数量。Requested quantity.</param>
-/// <param name="ActualCount">实际入包或扣除的数量。Actual added or removed quantity.</param>
-/// <param name="ActualInc">实际转移的增产点数。Actual proliferator points transferred.</param>
-/// <param name="RemainingCount">未完成数量。Remaining quantity not transferred.</param>
-/// <param name="Message">可选诊断说明。Optional diagnostic note.</param>
-public readonly record struct PlayerInventoryResult(
-    PlayerInventoryResultStatus Status,
-    ushort PlayerId,
-    int ItemId,
-    int RequestedCount,
-    int ActualCount,
-    int ActualInc,
-    int RemainingCount,
-    string? Message = null)
+public readonly record struct PlayerInventoryResult
 {
+    internal PlayerInventoryResult(PlayerInventoryResultStatus Status, ushort PlayerId, int ItemId, int RequestedCount,
+        int ActualCount, int ActualInc, int RemainingCount, string? Message = null)
+    {
+        this.Status = Status;
+        this.PlayerId = PlayerId;
+        this.ItemId = ItemId;
+        this.RequestedCount = RequestedCount;
+        this.ActualCount = ActualCount;
+        this.ActualInc = ActualInc;
+        this.RemainingCount = RemainingCount;
+        this.Message = Message;
+    }
+
+    /// <summary>事务状态。Gets the transaction status.</summary>
+    public PlayerInventoryResultStatus Status { get; }
+
+    /// <summary>目标玩家编号。Gets the target player ID.</summary>
+    public ushort PlayerId { get; }
+
+    /// <summary>物品编号。Gets the item ID.</summary>
+    public int ItemId { get; }
+
+    /// <summary>请求数量。Gets the requested count.</summary>
+    public int RequestedCount { get; }
+
+    /// <summary>实际入包或扣除数量。Gets the actual count added or removed.</summary>
+    public int ActualCount { get; }
+
+    /// <summary>实际转移的增产点数。Gets the actual proliferator points transferred.</summary>
+    public int ActualInc { get; }
+
+    /// <summary>未完成数量。Gets the remaining count.</summary>
+    public int RemainingCount { get; }
+
+    /// <summary>可选诊断说明。Gets the optional diagnostic message.</summary>
+    public string? Message { get; }
+
     /// <summary>是否至少转移了全部或部分物品。Whether at least one item was transferred.</summary>
     public bool AnyTransferred => ActualCount > 0;
 }
@@ -147,7 +185,7 @@ public static partial class Multiplayer
     /// 批量扣物，收齐回执后回调一次，返回是否全部付清以及每项实扣数量和增产点数。调用方负责复核订单及退款。
     /// Requests a batch of inventory takes and calls back once with full-payment status and individual receipts. The caller revalidates the order and handles refunds.
     /// </summary>
-    public static void RequestTakePlayerItems(ushort playerId, IReadOnlyList<KeyValuePair<int, int>> costs,
+    internal static void RequestTakePlayerItems(ushort playerId, IReadOnlyList<KeyValuePair<int, int>> costs,
         Action<bool, IReadOnlyList<PlayerInventoryResult>> complete, float timeoutSeconds = 10f)
     {
         if (costs == null) throw new ArgumentNullException(nameof(costs));

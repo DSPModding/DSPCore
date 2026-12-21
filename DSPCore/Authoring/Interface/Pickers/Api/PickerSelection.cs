@@ -96,10 +96,7 @@ public sealed class PickerSelection<T>
         return this;
     }
 
-    /// <summary>按当前配置打开选择器，归属窗口关闭时销毁会话，切换分页时取消会话。Opens the picker with the current configuration; an owner window close tears the session down and a tab switch cancels it.</summary>
-    public void Open() => OpenCancelable();
-
-    /// <summary>打开选择器并返回仅能取消本次调用的句柄。Opens the picker and returns a handle that can cancel only this call.</summary>
-    public PickerHandle OpenCancelable() => PickerSessionRuntime.Open(ownerModGuid, kind, anchor, position, tabId, vanillaPage,
+    /// <summary>打开选择器并返回仅能取消本次调用的句柄，归属窗口关闭时会话结束。Opens the picker with a per-call cancellation handle and ends the session when the owner closes.</summary>
+    public PickerHandle Open() => PickerSessionRuntime.Open(ownerModGuid, kind, anchor, position, tabId, vanillaPage,
         showLocked, draggable, filter, onSelected);
 }

@@ -40,7 +40,7 @@ public static class UiWindowManager
     /// 创建并登记一个 DSPCore UI 窗口。
     /// Creates and registers a DSPCore UI window.
     /// </summary>
-    public static T CreateWindow<T>(string name, string title = "") where T : UiWindow
+    internal static T CreateWindow<T>(string name, string title = "") where T : UiWindow
         => CreateWindow<T>(null, name, title);
 
     internal static T CreateWindow<T>(ModContext owner, string name, string title) where T : UiWindow
@@ -59,7 +59,7 @@ public static class UiWindowManager
     /// 释放并销毁一个已登记窗口。
     /// Frees and destroys a registered window.
     /// </summary>
-    public static void DestroyWindow(ManualBehaviour win)
+    internal static void DestroyWindow(ManualBehaviour win)
     {
         if (ReferenceEquals(win, null)) return;
         if (Windows.Remove(win)) snapshot = Windows.ToArray();

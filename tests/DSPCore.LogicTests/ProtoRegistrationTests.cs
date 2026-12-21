@@ -16,7 +16,7 @@ internal static partial class Program
         registry.Data("a", data =>
         {
             callbacks++;
-            data.RegisterItem(new ItemProto(), ProtoStableId.Of("ore", 9520));
+            data.RegisterItem(new ProtoStableId("ore", 9520), new ItemProto());
             registry.DataUpdates("b", later => later.RegisterItem(new ItemProto { ID = 9521 }));
             ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
             Reject<InvalidOperationException>(() => registry.Data("late", _ => { }));
@@ -24,10 +24,10 @@ internal static partial class Program
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
         var before = File.ReadAllText(MappingPath);
         var late = new ItemProto { ID = 1 };
-        Reject<InvalidOperationException>(() => registry.RegisterItem(late, "late", ProtoStableId.Of("late", 9522)));
+        Reject<InvalidOperationException>(() => registry.RegisterItem(late, "late", new ProtoStableId("late", 9522)));
         Reject<InvalidOperationException>(() => registry.Data("late", _ => { }));
         Reject<ArgumentOutOfRangeException>(() => registry.RegisterPhaseAction("a", (CoreDataPhase)99, _ => { }));
-        Reject<ArgumentOutOfRangeException>(() => registry.RegisterItem(late, "a", ProtoStableId.Of("late"), (CoreDataPhase)0));
+        Reject<ArgumentOutOfRangeException>(() => registry.RegisterItem(late, "a", "late", (CoreDataPhase)0));
         Reject<ArgumentNullException>(() => registry.Register(null!, late, "a", CoreDataPhase.DataUpdates));
         Reject<ArgumentNullException>(() => registry.RegisterRecipe(null!, "a", CoreDataPhase.DataUpdates));
         Reject<ArgumentNullException>(() => registry.RegisterItem(late, "a", (ProtoStableId)null!, CoreDataPhase.DataUpdates));
@@ -48,18 +48,18 @@ internal static partial class Program
         void Register(ProtoRegistryFacade facade, ModelProto proto, ProtoStableId stable) =>
             facade.Register(typeof(ModelProto), proto, "a", CoreDataPhase.Data, ProtoKind.Model, null, stable);
         var original = new ModelProto();
-        Register(first, original, ProtoStableId.Of("tower", 1001, "old"));
+        Register(first, original, new ProtoStableId("tower", 1001, ["old"]));
         DspCore.Models.Register(new ModelDescriptor("b", 100, 1001));
         var before = File.ReadAllText(MappingPath);
         var next = new ModelProto { ID = 44 };
-        Reject<InvalidOperationException>(() => Register(second, next, ProtoStableId.Of("tower", 1002, "new-alias")));
+        Reject<InvalidOperationException>(() => Register(second, next, new ProtoStableId("tower", 1002, ["new-alias"])));
         Equal(44, next.ID, "reuse conflict leaves caller ID alone");
         False(second.TryResolveId(ProtoKind.Unknown, "a:new-alias", out _), "no facade alias");
         False(second.TryResolveId(ProtoKind.Model, "a:new-alias", out _), "no global alias");
         Equal(0, second.GetAll().Count, "no rejected registration");
         True(first.TryResolveId(ProtoKind.Model, "a:old", out var id) && id == 1001, "previous mapping intact");
         Equal(before, File.ReadAllText(MappingPath), "TSV intact");
-        Register(second, next, ProtoStableId.Of("new", 1001));
+        Register(second, next, new ProtoStableId("new", 1001));
         True(next.ID != 1001, "new key probes past clone");
         LDB.models.dataArray = [new ModelProto { ID = 100, prefabDesc = new() }];
         ModelRuntime.Apply();
@@ -71,13 +71,13 @@ internal static partial class Program
         Directory.CreateDirectory(Path.GetDirectoryName(MappingPath)!);
         File.WriteAllText(MappingPath, "Item\ta\tx\t9400\nItem\ta\tx\t9401\n");
         var item = new ItemProto();
-        void Register() => DspCore.ProtoRegistration.RegisterItem(item, "a", ProtoStableId.Of("x"));
+        void Register() => DspCore.ProtoRegistration.RegisterItem(item, "a", "x");
         Reject<InvalidDataException>(Register);
         File.WriteAllText(MappingPath, "Item\ta\tx\t9402\n");
         Register();
         Equal(9402, item.ID, "retry reads corrected mapping");
         var other = new ItemProto();
-        DspCore.ProtoRegistration.RegisterItem(other, "b", ProtoStableId.Of("y", 9400));
+        DspCore.ProtoRegistration.RegisterItem(other, "b", new ProtoStableId("y", 9400));
         Equal(9400, other.ID, "partial read reserved nothing");
     }
 
@@ -88,13 +88,13 @@ internal static partial class Program
         var folder = Path.GetDirectoryName(MappingPath)!;
         Directory.CreateDirectory(Paths.ConfigPath);
         File.WriteAllText(folder, "block directory creation");
-        Reject<IOException>(() => registry.RegisterItem(failed, "a", ProtoStableId.Of("failed", 9400, "old")));
+        Reject<IOException>(() => registry.RegisterItem(failed, "a", new ProtoStableId("failed", 9400, ["old"])));
         Equal(50, failed.ID, "write failed before caller ID changed");
         False(registry.TryResolveId(ProtoKind.Item, "a:failed", out _), "write failure left no primary");
         False(registry.TryResolveId(ProtoKind.Item, "a:old", out _), "write failure left no alias");
         False(registry.TryGetStableKey(ProtoKind.Item, 9400, out _), "write failure left no reverse");
         var batch = new ItemProto();
-        registry.Data("b", data => data.RegisterItem(batch, ProtoStableId.Of("batch", 9400)));
+        registry.Data("b", data => data.RegisterItem(new ProtoStableId("batch", 9400), batch));
         Reject<IOException>(() => ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data));
         Equal(9400, batch.ID, "first failure reserved nothing");
         True(ReferenceEquals(batch, LDB.items.Select(9400)), "batch already applied");
@@ -110,7 +110,7 @@ internal static partial class Program
     private static void StableModelRanges()
     {
         int Reserve(string name, int preferred, int count, params string[] aliases) => StableProtoIdRuntime.ResolveForRegistration(
-            ProtoKind.Model, "a", ProtoStableId.Of(name, preferred, aliases), 0, [], count);
+            ProtoKind.Model, "a", new ProtoStableId(name, preferred, aliases), 0, [], count);
         Equal(1100, Reserve("tower", 1100, 3), "initial range");
         StableProtoIdRuntime.ResetForTests();
         File.SetLastWriteTimeUtc(MappingPath, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
@@ -146,7 +146,7 @@ internal static partial class Program
         Reject<InvalidDataException>(() => StableProtoIdRuntime.Activate(ProtoKind.Model, 1100, "a", new string('p', 1025)));
         var invalid = new ModelProto { PrefabPath = new string('界', 342) };
         var data = new ProtoPhaseContext("a", CoreDataPhase.Data, DspCore.ProtoRegistration);
-        Reject<InvalidDataException>(() => data.RegisterModel(invalid, ProtoStableId.Of("bad")));
+        Reject<InvalidDataException>(() => data.RegisterModel("bad", invalid));
         False(File.Exists(MappingPath), "invalid binding not persisted");
         True(ReferenceEquals(snapshot, ProtoIds.GetSnapshot()), "invalid metadata did not poison Active");
         StableProtoIdRuntime.Activate(ProtoKind.Model, 1100, "b", new string('p', 1024));
@@ -161,8 +161,8 @@ internal static partial class Program
         void Clone(string owner, int start, Action<ModelProto> edit) => DspCore.ProtoRegistration.Data(owner, data =>
         {
             data.CloneBuilding("tower", 2305, modelIndex: start).ConfigurePrefab(_ => configured++);
-            edit(data.Access.FindModel(start)!);
-            edit(data.Access.FindModel(start + 1)!);
+            edit(data.GetModel(start)!);
+            edit(data.GetModel(start + 1)!);
         });
         Clone("primary", 1100, model => { if (model.ID == 1100) model.ID = 1190; });
         Clone("valid", 1102, _ => { });
@@ -175,8 +175,8 @@ internal static partial class Program
         var active = ProtoIds.GetSnapshot().Entries.Single(e => e.Kind == ProtoKind.Model);
         Equal((1102, 2), (active.RuntimeId, active.Count), "no partial range in snapshot");
         var later = new ProtoPhaseContext("valid", CoreDataPhase.DataUpdates, DspCore.ProtoRegistration);
-        True(later.FindModel("secondary:tower") == null && later.Access.FindModel(1101) == null, "invalid ranges invisible");
-        True(later.TryResolveModelId("moved:tower", out int id) && id == 1106, "already returned ID kept");
+        True(later.GetModel("secondary:tower") == null && later.GetModel(1101) == null, "invalid ranges invisible");
+        True(later.TryGetModelId("moved:tower", out int id) && id == 1106, "already returned ID kept");
         ProtoRegistrationRuntime.RebuildDerivedCaches();
         ModelRuntime.ConfigurePrefab(rejected!);
         Equal(2, configured, "only valid range configured");
@@ -191,9 +191,9 @@ internal static partial class Program
         var good = new ItemProto();
         var duplicate = new ItemProto { ID = 9401 };
         var last = new ItemProto { ID = 9402 };
-        registry.RegisterItem(bad, "bad", ProtoStableId.Of("bad", 9400));
+        registry.RegisterItem(bad, "bad", new ProtoStableId("bad", 9400));
         bad.ID = 9401;
-        registry.RegisterItem(good, "a", ProtoStableId.Of("good", 9401));
+        registry.RegisterItem(good, "a", new ProtoStableId("good", 9401));
         registry.RegisterItem(new ItemProto { ID = 1001 }, "bad");
         registry.RegisterItem(duplicate, "b");
         registry.RegisterItem(last, "c");
@@ -202,7 +202,7 @@ internal static partial class Program
         Equal(2, ProtoIds.GetSnapshot().Entries.Count, "only valid entries active");
         True(registry.TryResolveId(ProtoKind.Item, "bad:bad", out var prior) && prior == 9400, "returned assignment retained");
         var later = new ProtoPhaseContext("c", CoreDataPhase.DataUpdates, registry);
-        True(later.FindItem("bad:bad") == null && ReferenceEquals(good, later.FindItem(9401)), "rejected entries invisible");
+        True(later.GetItem("bad:bad") == null && ReferenceEquals(good, later.GetItem(9401)), "rejected entries invisible");
         Equal(3, DspCore.Errors.Reports.Count, "one report per rejected entry");
         True(DspCore.Errors.Reports.Any(e => e.Message.Contains("9401") && e.Message.Contains("a/Item") && e.Message.Contains("b/Item")), "conflict identifies both mods");
         var replacement = later.RegisterItem(new ItemProto { ID = 1001 });

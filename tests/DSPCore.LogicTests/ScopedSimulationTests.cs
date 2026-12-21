@@ -20,11 +20,11 @@ internal static partial class Program
         try
         {
             static bool Record(ref CombatStat stat, GameData game, SkillSystem skills) => true;
-            a.RegisterCombatHooks(beforeZeroHp: Record);
-            b.RegisterCombatHooks(beforeZeroHp: Record);
-            a.RemoveCombatHooks();
+            using var firstHooks = a.RegisterCombatHooks(h => h.BeforeZeroHp = Record);
+            using var secondHooks = b.RegisterCombatHooks(h => h.BeforeZeroHp = Record);
+            firstHooks.Dispose();
             Equal("sim.b", CombatHooks.Snapshot.Single().OwnerModGuid, "removal preserves the second mod's combat hooks");
-            b.RegisterCombatHooks();
+            using var cleared = b.RegisterCombatHooks(_ => { });
             Equal(0, CombatHooks.Snapshot.Length, "empty replacement removes the remaining group");
 
             var left = a.CreateVirtualStatSource("orbit", 0, "orbit.name");
@@ -35,15 +35,16 @@ internal static partial class Program
             Equal("sim.a", new ScopedProcessOwner(a).OwnerModGuid, "process owner");
 
             int calls = 0;
-            a.OnProtoIdsRemapped(_ => calls += 100);
-            b.OnProtoIdsRemapped(_ => calls += 10);
-            a.OnProtoIdsRemapped(_ => calls++);
+            using var old = a.OnProtoIdsRemapped(_ => calls += 100);
+            using var other = b.OnProtoIdsRemapped(_ => calls += 10);
+            using var current = a.OnProtoIdsRemapped(_ => calls++);
+            old.Dispose();
             var empty = new ProtoIdSnapshot([]);
             DspCore.Saves.NotifyRemapped(new ProtoIdRemapTable(empty, empty));
             Equal(11, calls, "replacement preserves the other mod's callback");
 
             var state = new ScopedSimulationState(42);
-            True(ReferenceEquals(state, a.SaveAuto(state, loadOrder: CoreLoadOrder.Preload)), "prepared state retained");
+            True(ReferenceEquals(state, a.SaveAuto(state, o => o.LoadOrder = CoreLoadOrder.Preload)), "prepared state retained");
             Equal(CoreLoadOrder.Preload, Saves.GetAll().Single(x => x.ModGuid == "sim.a").LoadOrder, "save order retained");
             var global = new ScopedSimulationState(7);
             True(ReferenceEquals(global, a.GlobalSaveAuto(global)), "prepared global state retained");
@@ -53,8 +54,6 @@ internal static partial class Program
         }
         finally
         {
-            a.RemoveCombatHooks();
-            b.RemoveCombatHooks();
             DspCore.ResetForTests();
         }
     }

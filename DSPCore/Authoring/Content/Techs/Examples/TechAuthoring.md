@@ -16,13 +16,13 @@
 
 ## 运行时前提
 
-在数据阶段前登记回调。示例在科技 1001 解锁后显示节点和显式前置连线。`Techs.OnUnlocked` 在科技树关闭时也会接收通知。保留 `Register` 的返回值，卸载时调用 `Dispose()` 退订。使用 `SetPreTechsImplicit` 可让前置条件生效且不绘制连线。
+在数据阶段前登记回调。示例在科技 1001 解锁后显示节点和显式前置连线。`mod.OnTechUnlocked` 在科技树关闭时也会接收通知。保留 `Register` 的返回值，卸载时调用 `Dispose()` 退订。使用 `SetPreTechsImplicit` 可让前置条件生效且不绘制连线。
 
-Register before the data phases. The node and its incoming arrow appear after tech 1001 unlocks. `Techs.OnUnlocked` also runs with the tree closed. Keep the handle returned by `Register` and call `Dispose()` on unload. Use `SetPreTechsImplicit` for prerequisites without arrows.
+Register before the data phases. The node and its incoming arrow appear after tech 1001 unlocks. `mod.OnTechUnlocked` also runs with the tree closed. Keep the handle returned by `Register` and call `Dispose()` on unload. Use `SetPreTechsImplicit` for prerequisites without arrows.
 
 ## 常见误用
 
 - 不要把 Techs 当成自动构造器；它不填充 `TechProto` 的业务字段。
-- 不要在 Techs 中修改其他模组科技；跨模组读取和修改应放在 `DataUpdates` 或 `DataFinalFixes` 的 `ProtoPhaseContext.Access`。
+- 不要在 Techs 中修改其他模组科技；跨模组读取和修改应放在 `DataUpdates` 或 `DataFinalFixes` 的 `ProtoPhaseContext`。
 
 代码示例见 `TechAuthoringExample.cs`。

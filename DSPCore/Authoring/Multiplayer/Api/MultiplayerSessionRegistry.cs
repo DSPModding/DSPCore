@@ -75,6 +75,11 @@ internal sealed class MultiplayerEventHandlers<T>
     private readonly object gate = new();
     private readonly List<Entry> entries = new();
     private volatile Action<T>[] snapshot = Array.Empty<Action<T>>();
+    private readonly bool splitMulticast;
+
+    internal MultiplayerEventHandlers(bool splitMulticast = false) => this.splitMulticast = splitMulticast;
+
+    internal Action<T>[] Snapshot => snapshot;
 
     internal IDisposable Add(Action<T> handler)
     {
@@ -83,7 +88,7 @@ internal sealed class MultiplayerEventHandlers<T>
         lock (gate)
         {
             entries.Add(entry);
-            snapshot = entries.ConvertAll(item => item.Handler).ToArray();
+            snapshot = BuildSnapshot();
         }
         return entry;
     }
@@ -107,8 +112,20 @@ internal sealed class MultiplayerEventHandlers<T>
         lock (gate)
         {
             if (entries.Remove(entry))
-                snapshot = entries.ConvertAll(item => item.Handler).ToArray();
+                snapshot = BuildSnapshot();
         }
+    }
+
+    private Action<T>[] BuildSnapshot()
+    {
+        if (!splitMulticast) return entries.ConvertAll(item => item.Handler).ToArray();
+
+        // SyncedValue checks reentry and isolates errors between individual delegates.
+        var handlers = new List<Action<T>>();
+        foreach (var entry in entries)
+            foreach (Action<T> handler in entry.Handler.GetInvocationList())
+                handlers.Add(handler);
+        return handlers.ToArray();
     }
 
     private sealed class Entry : IDisposable

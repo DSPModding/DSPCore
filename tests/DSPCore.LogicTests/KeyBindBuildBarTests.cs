@@ -32,11 +32,11 @@ internal static partial class Program
         var modifierPressHits = 0;
         var zetaHits = 0;
 
-        DspCore.Bind("mod.alpha", ModKind.Standard).KeyBind("activate", "Alpha Activate", "Ctrl+K", () => alphaHits++, CoreKeyAction.Press);
-        DspCore.Bind("mod.beta", ModKind.Standard).KeyBind("release", "Beta Release", "K", () => betaHits++, CoreKeyAction.Release);
-        DspCore.Bind("mod.gamma", ModKind.Standard).KeyBind("combo-release", "Gamma Combo Release", "Ctrl+J", () => comboReleaseHits++, CoreKeyAction.Release);
-        DspCore.Bind("mod.delta", ModKind.Standard).KeyBind("modifier-release", "Delta Modifier Release", "LeftAlt", () => modifierReleaseHits++, CoreKeyAction.Release);
-        DspCore.Bind("mod.epsilon", ModKind.Standard).KeyBind("modifier-press", "Epsilon Modifier Press", "LeftAlt", () => modifierPressHits++, CoreKeyAction.Press);
+        DspCore.Bind("mod.alpha", ModKind.Standard).BindKey("activate", "Alpha Activate", "Ctrl+K", () => alphaHits++);
+        DspCore.Bind("mod.beta", ModKind.Standard).BindKey("release", "Beta Release", "K", () => betaHits++, options => options.Action = CoreKeyAction.Release);
+        DspCore.Bind("mod.gamma", ModKind.Standard).BindKey("combo-release", "Gamma Combo Release", "Ctrl+J", () => comboReleaseHits++, options => options.Action = CoreKeyAction.Release);
+        DspCore.Bind("mod.delta", ModKind.Standard).BindKey("modifier-release", "Delta Modifier Release", "LeftAlt", () => modifierReleaseHits++, options => options.Action = CoreKeyAction.Release);
+        DspCore.Bind("mod.epsilon", ModKind.Standard).BindKey("modifier-press", "Epsilon Modifier Press", "LeftAlt", () => modifierPressHits++);
         DspCore.KeyBinds.Register(new KeyBindDescriptor("modifier-hold", "mod.zeta", "Zeta Modifier Hold", "LeftControl", CoreKeyAction.Hold));
         KeyBindRuntime.EnsureRegisteredToVanilla();
         KeyBindRuntime.EnsureRuntimeArrays();
@@ -124,7 +124,7 @@ internal static partial class Program
         False(KeyBindRuntime.IsHeld("modifier-hold", KeyCode.LeftControl), "modifier-key hold rejects extra modifiers");
 
         DSPGame.IsMenuDemo = true;
-        DspCore.Bind("mod.menu", ModKind.Standard).KeyBind("menu-key", "Menu Key", "F8", () => zetaHits++, CoreKeyAction.Press);
+        DspCore.Bind("mod.menu", ModKind.Standard).BindKey("menu-key", "Menu Key", "F8", () => zetaHits++);
         True(DSPGame.key.builtinKeys.Any(key => key.name == "DSPCore.mod.menu.menu-key"), "menu still registers builtin key");
 
         Input.Reset();
@@ -196,8 +196,8 @@ internal static partial class Program
 
         var alphaHits = 0;
         var betaHits = 0;
-        DspCore.Bind("mod.alpha", ModKind.Standard).KeyBind("activate", "Alpha", "Ctrl+K", () => alphaHits++, CoreKeyAction.Press);
-        DspCore.Bind("mod.beta", ModKind.Standard).KeyBind("release", "Beta", "K", () => betaHits++, CoreKeyAction.Release);
+        DspCore.Bind("mod.alpha", ModKind.Standard).BindKey("activate", "Alpha", "Ctrl+K", () => alphaHits++);
+        DspCore.Bind("mod.beta", ModKind.Standard).BindKey("release", "Beta", "K", () => betaHits++, options => options.Action = CoreKeyAction.Release);
         KeyBindRuntime.EnsureRuntimeArrays();
         var alphaId = FindBuiltinKeyId("DSPCore.mod.alpha.activate");
         var betaId = FindBuiltinKeyId("DSPCore.mod.beta.release");
@@ -210,8 +210,8 @@ internal static partial class Program
         ResetKeyBindTestState();
         var reverseAlphaHits = 0;
         var reverseBetaHits = 0;
-        DspCore.Bind("mod.beta", ModKind.Standard).KeyBind("release", "Beta", "K", () => reverseBetaHits++, CoreKeyAction.Release);
-        DspCore.Bind("mod.alpha", ModKind.Standard).KeyBind("activate", "Alpha", "Ctrl+K", () => reverseAlphaHits++, CoreKeyAction.Press);
+        DspCore.Bind("mod.beta", ModKind.Standard).BindKey("release", "Beta", "K", () => reverseBetaHits++, options => options.Action = CoreKeyAction.Release);
+        DspCore.Bind("mod.alpha", ModKind.Standard).BindKey("activate", "Alpha", "Ctrl+K", () => reverseAlphaHits++);
         KeyBindRuntime.EnsureRuntimeArrays();
         var reverseAlphaId = FindBuiltinKeyId("DSPCore.mod.alpha.activate");
         var reverseBetaId = FindBuiltinKeyId("DSPCore.mod.beta.release");

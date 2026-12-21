@@ -200,8 +200,8 @@ public sealed class AutoSyncChannel
 }
 
 /// <summary>
-/// 主机权威托管同步值：主机赋值后自动节流广播给所有客户端并在客户端触发 Changed，单机下作为普通响应式值零开销运行。
-/// Host-authoritative synced value: host writes broadcast to clients with throttling and raise Changed; runs locally with zero overhead in single-player.
+/// 主机权威托管同步值，主机赋值后节流广播并在客户端触发 OnChanged。
+/// Host writes trigger throttled broadcasts and notify client OnChanged subscribers.
 /// </summary>
 /// <typeparam name="T">同步值类型。Synchronized value type.</typeparam>
 public sealed class SyncedValue<T>
@@ -261,11 +261,10 @@ public sealed class SyncedValue<T>
         }
     }
 
-    /// <summary>
-    /// 当值在本地变更或收到主机同步更新时触发。
-    /// Raised when the value changes locally or from a host sync update.
-    /// </summary>
-    public event Action<T>? Changed;
+    private readonly MultiplayerEventHandlers<T> changed = new(splitMulticast: true);
+
+    /// <summary>订阅本地或主机更新，释放句柄可退订。Subscribes to local or host updates until the returned handle is disposed.</summary>
+    public IDisposable OnChanged(Action<T> handler) => changed.Add(handler);
 
     /// <summary>
     /// 主机端立即同步当前值到所有客户端。
@@ -295,10 +294,8 @@ public sealed class SyncedValue<T>
 
     private void RaiseChanged(T value)
     {
-        var handlers = Changed;
         int currentRevision = ++revision;
-        if (handlers == null) return;
-        foreach (Action<T> handler in handlers.GetInvocationList())
+        foreach (var handler in changed.Snapshot)
         {
             if (currentRevision != revision) break;
             try { handler(value); }

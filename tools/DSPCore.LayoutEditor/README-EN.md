@@ -9,7 +9,7 @@
 ## Features
 
 1. **Recipe Grid Editor (`RecipeProto.GridIndex`)**:
-   - Displays vanilla tabs (`1 Items`, `2 Buildings`), all custom tabs from your snapshot, and `+ New Custom Tab` (`mod.AddTab(...)`).
+   - Displays vanilla tabs (`1 Items`, `2 Buildings`), all custom tabs from your snapshot, and `+ New Custom Tab` (`mod.RegisterTab(...)`).
    - Switches cleanly between `14×8` standard and `17×8` expanded grid layouts.
    - Drag cells to swap positions (hold `Alt` while dropping to stack), drag back to the left sidebar to unplace (`GridIndex = 0`), or drop onto any tab button to move across tabs.
    - Highlights `GridIndex` collisions with red warning borders and `×N` badges, with one-click conflict cycling and auto-relocation in the right inspector.
@@ -25,7 +25,7 @@
 4. **Signal Icons Preview**:
    - Displays a read-only preview of loaded `signals` entries and reserves the workspace for Stage 4 signal grid editing.
 5. **Code & JSON Export**:
-   - **DSPCore C# Code**: ready-to-paste `mod.AddTab(...)` and `mod.DataUpdates(...)` / `mod.DataFinalFixes(...)` snippets using `GridIndexes.From(...)`, `Position`, `PreTechs`, `SetPreTechsImplicit`, `SetHidden`, and `SetPage`.
+   - **DSPCore C# Code**: ready-to-paste `mod.RegisterTab(...)` and `mod.DataUpdates(...)` / `mod.DataFinalFixes(...)` snippets using `GridIndexes.From(...)`, `Position`, `PreTechs`, `SetPreTechsImplicit`, `SetHidden`, and `SetPage`.
    - **Incremental JSON Patch (`layout-overrides.json`)**: minimal diff JSON ideal for data-driven overhaul mods.
    - **Full Revised Tables JSON**: exports complete updated `tabs`, `items`, `recipes`, and `techs` filtered by modified entries, all entries, or a specific `sourceModGuid`.
 

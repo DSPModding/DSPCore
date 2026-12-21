@@ -8,7 +8,7 @@ using UnityEngine;
 namespace DSPCore;
 
 /// <summary>
-/// 开箱即用的独立模组设置窗口模板：直接传入 OptionSection 或 ModContext，自动渲染滚动配置项列表，无需手写布局代码。
+/// 开箱即用的独立模组设置窗口模板：绑定分区或使用窗口的模组身份，自动渲染滚动配置项列表，无需手写布局代码。
 /// Ready-to-use standalone mod settings window template that renders an option section or a bound mod’s options automatically with zero layout code.
 /// </summary>
 public class UiOptionPanelWindow : UiWindow
@@ -49,9 +49,9 @@ public class UiOptionPanelWindow : UiWindow
     /// 绑定当前上下文所属模组的配置项（或按自定义谓词筛选）。
     /// Binds all options registered by the bound mod, optionally filtered by a predicate.
     /// </summary>
-    public void BindMod(ModContext mod, Func<OptionDescriptor, bool> filter = null, string summaryText = "")
+    public void BindMod(Func<OptionDescriptor, bool> filter = null, string summaryText = "")
     {
-        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        var mod = Owner ?? throw new InvalidOperationException("Create the window with mod.CreateWindow first.");
         subtitle = summaryText ?? string.Empty;
         var owner = OptionRegistry.NormalizeOwner(mod.Guid);
         optionSource = () => DspCore.Options.GetAll()
@@ -75,17 +75,6 @@ public class UiOptionPanelWindow : UiWindow
         optionSource = provider ?? throw new ArgumentNullException(nameof(provider));
         subtitle = summaryText ?? string.Empty;
         if (gameObject.activeInHierarchy) RebuildOptions();
-    }
-
-    /// <summary>
-    /// 创建并登记一个绑定到指定配置分区的独立设置窗口。
-    /// Creates and registers a standalone option panel window bound to the specified option section.
-    /// </summary>
-    public static UiOptionPanelWindow CreateForSection(string objectName, string title, OptionSection section, string summaryText = "")
-    {
-        var window = UiWindowManager.CreateWindow<UiOptionPanelWindow>(objectName, title);
-        window.BindSection(section, summaryText);
-        return window;
     }
 
     /// <summary>创建窗口使用的界面节点。Creates the window's UI nodes.</summary>
@@ -263,7 +252,7 @@ public class UiOptionPanelWindow : UiWindow
         if (option.Kind == OptionValueKind.Bool)
         {
             bool current = bool.TryParse(currentRaw, out var parsed) ? parsed : bool.TryParse(option.DefaultValue, out parsed) && parsed;
-            var cb = UiCheckBox.CreateCheckBox(controlX, middleY, parent, current, string.Empty, UiPageLayout.BodyFontSize);
+            var cb = UiCheckBox.CreateCheckBox(parent, controlX, middleY, current, string.Empty, UiPageLayout.BodyFontSize);
             cb.SetEnable(editable);
             cb.OnChecked += value => Commit(value.ToString());
         }
@@ -271,7 +260,7 @@ public class UiOptionPanelWindow : UiWindow
         {
             int selected = OptionRuntime.FindChoiceIndex(option, currentRaw);
             if (selected < 0) selected = Math.Max(0, OptionRuntime.FindChoiceIndex(option, option.DefaultValue));
-            UiComboBox.CreateComboBox(controlX, middleY, parent)
+            UiComboBox.CreateComboBox(parent, controlX, middleY)
                 .WithItems(OptionRuntime.ResolveChoiceLabels(option))
                 .WithIndex(selected)
                 .WithSize(ControlWidth, 0f)
@@ -296,7 +285,7 @@ public class UiOptionPanelWindow : UiWindow
                 }
             }
             val = Math.Min(max, Math.Max(min, val));
-            var slider = UiSlider.CreateSlider(controlX, middleY, parent, val, min, max,
+            var slider = UiSlider.CreateSlider(parent, controlX, middleY, val, min, max,
                 option.Kind == OptionValueKind.IntRange ? "F0" : "0.###", ControlWidth);
             var format = option.Kind == OptionValueKind.IntRange ? "F0" : "0.###";
             slider.SetLabelText(OptionRuntime.FormatNumber(option, val, format));
@@ -325,7 +314,7 @@ public class UiOptionPanelWindow : UiWindow
         }
         else
         {
-            var input = AddInputField(controlX, middleY, parent, currentRaw, UiPageLayout.BodyFontSize, "option-row-input", onEditEnd: value =>
+            var input = AddInputField(parent, controlX, middleY, currentRaw, onEditEnd: value =>
             {
                 bool valid = option.Kind switch
                 {
@@ -340,7 +329,7 @@ public class UiOptionPanelWindow : UiWindow
                     return;
                 }
                 Commit(value);
-            });
+            }, fontSize: UiPageLayout.BodyFontSize, objName: "option-row-input");
             if (input != null)
             {
                 var inputRect = input.GetComponent<RectTransform>();
@@ -352,11 +341,11 @@ public class UiOptionPanelWindow : UiWindow
 
         if (editable && option.CanReset)
         {
-            AddButton(width - ResetWidth, middleY, ResetWidth, parent, OptionText.Reset, UiPageLayout.BodyFontSize, "option-row-reset", () =>
+            AddButton(parent, width - ResetWidth, middleY, OptionText.Reset, () =>
             {
                 Commit(option.DefaultValue);
                 RebuildOptions();
-            });
+            }, ResetWidth, UiPageLayout.BodyFontSize, "option-row-reset");
         }
     }
 }

@@ -30,7 +30,7 @@ internal static partial class Program
         var a = DspCore.Bind("mod.a", ModKind.Standard);
         var b = DspCore.Bind("mod.b", ModKind.Standard);
         int callbacks = 0;
-        var builder = a.CreateVein("aluminum", "Aluminum", 1101, new Color32(140, 155, 170, 255))
+        var builder = a.CreateVein("aluminum", 1101, new Color32(140, 155, 170, 255)).Name("Aluminum")
             .Description("Al").Icon("icons/aluminum", "al").MiningTime(40).MiningEffect(2).MiningAudio(120)
             .Model(modelIndex: 1, modelCount: 2).MinerModels(58, 59).CircleRadius(1.5f).ShowInSandbox(false)
             .Configure(proto => { callbacks++; proto.ID = 19; });
@@ -45,7 +45,7 @@ internal static partial class Program
         Equal(20, builder.Register(), "replacement retains published theme ID");
         Equal("Al", snapshot.Description, "previous snapshot survives replacement");
         False(snapshot.ShowInSandbox, "sandbox visibility is captured");
-        Equal(15, b.CreateVein("aluminum", "Other", 1102, default).Register(), "other owner takes first free slot");
+        Equal(15, b.CreateVein("aluminum", 1102, default).Name("Other").Register(), "other owner takes first free slot");
         True(a.TryGetVeinId("aluminum", out int original) && original == 20, "other mod cannot displace a returned ID");
         False(Veins.TryGetVeinId("aluminum", out int ambiguous), "no arbitrary winner for a shared short key");
         Equal(0, ambiguous, "ambiguous lookup clears id");

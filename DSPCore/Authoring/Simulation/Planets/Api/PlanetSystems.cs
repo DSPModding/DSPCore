@@ -9,11 +9,11 @@ namespace DSPCore;
 public static class PlanetSystems
 {
     /// <summary>使用无参构造函数注册星球系统。Registers a planet system with a parameterless constructor.</summary>
-    public static void PlanetSystem<TSystem>(this ModContext mod, string systemId)
-        where TSystem : CorePlanetSystem, new() => mod.PlanetSystem(systemId, static _ => new TSystem());
+    public static void RegisterPlanetSystem<TSystem>(this ModContext mod, string systemId)
+        where TSystem : CorePlanetSystem, new() => mod.RegisterPlanetSystem(systemId, static _ => new TSystem());
 
     /// <summary>使用自定义工厂注册星球系统。Registers a planet system with a custom factory.</summary>
-    public static void PlanetSystem(this ModContext mod, string systemId, Func<PlanetFactory, CorePlanetSystem> factory) =>
+    public static void RegisterPlanetSystem(this ModContext mod, string systemId, Func<PlanetFactory, CorePlanetSystem> factory) =>
         DspCore.PlanetSystems.Register(new PlanetSystemDescriptor(systemId,
             mod?.Guid ?? throw new ArgumentNullException(nameof(mod)), factory));
 
@@ -26,7 +26,7 @@ public static class PlanetSystems
     /// <param name="systemId">系统 ID。System ID.</param>
     /// <param name="system">系统实例。System instance.</param>
     /// <returns>存在并类型匹配时返回 true。Returns true when present and type matched.</returns>
-    public static bool TryGet<T>(PlanetFactory factory, string systemId, out T system)
+    public static bool TryGetPlanetSystem<T>(this PlanetFactory factory, string systemId, out T system)
         where T : CorePlanetSystem
     {
         return PlanetLifecycleRuntime.TryGet(factory, systemId, out system);

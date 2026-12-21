@@ -13,10 +13,10 @@ internal static class NewGameBoundaryTests
         try
         {
             var options = DspCore.Bind("start.a", ModKind.Standard).NewGameOptions;
-            var difficulty = options.Choice("difficulty", "difficulty", "tip", DayOfWeek.Monday);
-            var count = options.IntRange("items", "items", "tip", 4, 1, 12);
-            var rate = options.FloatRange("rate", "rate", "tip", 1.25f, 0.5f, 3f);
-            var other = DspCore.Bind("start.b", ModKind.Standard).NewGameOptions.IntRange("items", "items", "tip", 8, 1, 12);
+            var difficulty = options.Choice("difficulty", "difficulty", DayOfWeek.Monday, tip: "tip");
+            var count = options.IntRange("items", "items", 4, (1, 12), "tip");
+            var rate = options.FloatRange("rate", "rate", 1.25f, (0.5f, 3f), "tip");
+            var other = DspCore.Bind("start.b", ModKind.Standard).NewGameOptions.IntRange("items", "items", 8, (1, 12), "tip");
             var group = NewGameRuntime.GetModGroups()[0];
             group.Options[0].Control!.Select(5);
             group.Options[1].Control!.Select(11.7f);
@@ -25,8 +25,8 @@ internal static class NewGameBoundaryTests
             Equal(12, count.Value, "whole units");
             Equal(8, other.Value, "other owner unaffected");
             Equal(0.75f, rate.Value, "slider updates typed value");
-            Throws<ArgumentOutOfRangeException>(() => options.FloatRange("rate", "rate", "tip", float.NaN, 0, 1), "nonfinite selection");
-            Throws<InvalidOperationException>(() => options.Toggle("items", "items", "tip"), "conflicting control type");
+            Throws<ArgumentOutOfRangeException>(() => options.FloatRange("rate", "rate", float.NaN, (0f, 1f), "tip"), "nonfinite selection");
+            Throws<InvalidOperationException>(() => options.Toggle("items", "items", tip: "tip"), "conflicting control type");
             NewGameRuntime.ResetAllToDefaults();
             Equal(4, count.Value, "reset integer");
             Equal(1.25f, rate.Value, "reset float");
@@ -73,7 +73,7 @@ internal static class NewGameBoundaryTests
         Equal(2, NewGameRuntime.GetToggleStates().Length, "rejected hijack adds no row");
 
         var betaContext = new NewGameOptionContext(beta);
-        Throws<ArgumentException>(() => betaContext.Toggle("mod.alpha:fastStart", "Hijack", "Tip"),
+        Throws<ArgumentException>(() => betaContext.Toggle("mod.alpha:fastStart", "Hijack", tip: "Tip"),
             "context rejects a foreign prefix");
         Throws<ArgumentException>(() => betaContext.IsEnabled("mod.alpha:fastStart"),
             "context read rejects a foreign prefix");
@@ -100,16 +100,16 @@ internal static class NewGameBoundaryTests
     {
         var alpha = new NewGameOptionContext("mod.alpha");
         var beta = new NewGameOptionContext("mod.beta");
-        var baseToggle = alpha.Toggle("base", "Base", "Tip", false);
+        var baseToggle = alpha.Toggle("base", "Base", false, "Tip");
 
         var calls = 0;
         var workerFinished = false;
-        var dynamicToggle = beta.Toggle("dynamic", "Dynamic", "Tip", () =>
+        var dynamicToggle = beta.Toggle("dynamic", "Dynamic", () =>
         {
             calls++;
             workerFinished = Task.Run(() => NewGameRuntime.SetEnabled(baseToggle.Id, true)).Wait(2000);
             return true;
-        });
+        }, tip: "Tip");
 
         Equal(1, calls, "provider is evaluated once during registration");
         True(workerFinished, "registration provider runs outside the runtime lock");
@@ -119,21 +119,21 @@ internal static class NewGameBoundaryTests
 
         NewGameRuntime.SetEnabled(dynamicToggle.Id, false);
         var reRegistrationCalls = 0;
-        var reRegistered = beta.Toggle("dynamic", "Dynamic Renamed", "Tip", () =>
+        var reRegistered = beta.Toggle("dynamic", "Dynamic Renamed", () =>
         {
             reRegistrationCalls++;
             return true;
-        });
+        }, tip: "Tip");
         Equal(1, reRegistrationCalls, "re-registration evaluates the provider once");
         False(NewGameRuntime.IsEnabled(dynamicToggle.Id), "user-changed value survives re-registration");
         Equal("Dynamic Renamed", reRegistered.Title, "re-registration updates the descriptor");
         Equal(2, NewGameRuntime.GetToggleStates().Length, "re-registration keeps a single row");
 
-        var nestedToggle = beta.Toggle("nested", "Nested", "Tip", () =>
+        var nestedToggle = beta.Toggle("nested", "Nested", () =>
         {
             NewGameRuntime.RegisterToggle("mod.gamma", "inside", "Inside", "Tip", true);
             return false;
-        });
+        }, tip: "Tip");
         False(NewGameRuntime.IsEnabled(nestedToggle.Id), "provider result applies after reentrant registration");
         True(NewGameRuntime.IsEnabled("mod.gamma:inside"), "reentrant registration from the provider is retained");
         Equal(4, NewGameRuntime.GetToggleStates().Length, "reentrant registration adds its own row");
@@ -144,18 +144,18 @@ internal static class NewGameBoundaryTests
         var alpha = new NewGameOptionContext("mod.alpha");
         var warnings = DspCore.Logger!.WarningCount;
         var calls = 0;
-        var failing = alpha.Toggle("failing", "Failing", "Tip", () =>
+        var failing = alpha.Toggle("failing", "Failing", () =>
         {
             calls++;
             throw new InvalidOperationException("provider boom");
-        });
+        }, tip: "Tip");
         Equal(1, calls, "throwing provider is evaluated once");
         Equal(warnings + 1, DspCore.Logger.WarningCount, "provider failure logs one warning");
         False(failing.DefaultValue, "failed provider registration falls back to false");
         False(NewGameRuntime.IsEnabled(failing.Id), "failed provider still registers the toggle");
         Equal(1, NewGameRuntime.GetToggleStates().Length, "failed provider leaves one row");
 
-        var recovered = alpha.Toggle("failing", "Failing", "Tip", () => true);
+        var recovered = alpha.Toggle("failing", "Failing", () => true, tip: "Tip");
         True(recovered.DefaultValue, "re-registration resolves the recovered provider");
         True(NewGameRuntime.IsEnabled(failing.Id), "untouched value follows the recovered default");
 
@@ -175,7 +175,7 @@ internal static class NewGameBoundaryTests
         var providerCalls = 0;
         var callbackCount = 0;
         var lastCallback = false;
-        var dynamicToggle = alpha.Toggle("dynamic", "Dynamic", "Tip",
+        var dynamicToggle = alpha.Toggle("dynamic", "Dynamic",
             () =>
             {
                 providerCalls++;
@@ -186,7 +186,7 @@ internal static class NewGameBoundaryTests
                 callbackCount++;
                 lastCallback = value;
                 backing = value;
-            });
+            }, "Tip");
 
         Equal(1, providerCalls, "registration evaluates the provider once");
         False(dynamicToggle.DefaultValue, "initial descriptor default comes from the provider");
@@ -211,7 +211,7 @@ internal static class NewGameBoundaryTests
 
         var resetProviderCalls = 0;
         var workerFinished = false;
-        var reentrantToggle = beta.Toggle("reentrant", "Reentrant", "Tip", () =>
+        var reentrantToggle = beta.Toggle("reentrant", "Reentrant", () =>
         {
             resetProviderCalls++;
             if (resetProviderCalls == 2)
@@ -223,7 +223,7 @@ internal static class NewGameBoundaryTests
                 }).Wait(2000);
             }
             return false;
-        });
+        }, tip: "Tip");
         Equal(1, resetProviderCalls, "reentrant toggle provider evaluated at registration");
         NewGameRuntime.ResetAllToDefaults();
         Equal(2, resetProviderCalls, "reset re-evaluates the reentrant provider");
@@ -232,13 +232,13 @@ internal static class NewGameBoundaryTests
         Equal(3, NewGameRuntime.GetToggleStates().Length, "reset provider registration adds a third row");
         False(NewGameRuntime.IsEnabled(reentrantToggle.Id), "reentrant toggle resets to the provider value");
 
-        var callbackTarget = beta.Toggle("callbackTarget", "Callback Target", "Tip", false);
+        var callbackTarget = beta.Toggle("callbackTarget", "Callback Target", false, "Tip");
         var callbackWorkerFinished = false;
-        var callbackSource = alpha.Toggle("callbackSource", "Callback Source", "Tip", () => false, value =>
+        var callbackSource = alpha.Toggle("callbackSource", "Callback Source", () => false, value =>
         {
             if (!value) return;
             callbackWorkerFinished = Task.Run(() => NewGameRuntime.SetEnabled(callbackTarget.Id, true)).Wait(2000);
-        });
+        }, "Tip");
         NewGameRuntime.SetEnabled(callbackSource.Id, true);
         True(callbackWorkerFinished, "onChanged callback runs outside the runtime lock");
         True(NewGameRuntime.IsEnabled(callbackTarget.Id), "reentrant SetEnabled from the callback succeeds");
@@ -249,33 +249,33 @@ internal static class NewGameBoundaryTests
         var alpha = new NewGameOptionContext("mod.alpha");
         var beta = new NewGameOptionContext("mod.beta");
         var shouldThrow = false;
-        var stateful = alpha.Toggle("stateful", "Stateful", "Tip", () =>
+        var stateful = alpha.Toggle("stateful", "Stateful", () =>
         {
             if (shouldThrow) throw new InvalidOperationException("provider boom");
             return true;
-        });
+        }, tip: "Tip");
         True(NewGameRuntime.IsEnabled(stateful.Id), "stateful default starts true");
         NewGameRuntime.SetEnabled(stateful.Id, false);
 
         var normalBacking = false;
         var normalNotified = 0;
         var order = new List<string>();
-        var normal = beta.Toggle("normal", "Normal", "Tip", () => normalBacking, value =>
+        var normal = beta.Toggle("normal", "Normal", () => normalBacking, value =>
         {
             normalNotified++;
             order.Add("normal:" + value);
-        });
+        }, "Tip");
         NewGameRuntime.SetEnabled(normal.Id, true);
 
         var throwingNotified = 0;
-        var throwingCallback = alpha.Toggle("throwingCallback", "Throwing Callback", "Tip", () => false, value =>
+        var throwingCallback = alpha.Toggle("throwingCallback", "Throwing Callback", () => false, value =>
         {
             throwingNotified++;
             if (!value) throw new InvalidOperationException("callback boom");
-        });
+        }, "Tip");
         NewGameRuntime.SetEnabled(throwingCallback.Id, true);
 
-        var after = beta.Toggle("after", "After", "Tip", () => false, value => order.Add("after:" + value));
+        var after = beta.Toggle("after", "After", () => false, value => order.Add("after:" + value), "Tip");
         NewGameRuntime.SetEnabled(after.Id, true);
         order.Clear();
 
@@ -303,8 +303,8 @@ internal static class NewGameBoundaryTests
         var alpha = new NewGameOptionContext("mod.alpha");
         var beta = new NewGameOptionContext("mod.beta");
         var betaNotified = new List<bool>();
-        var alphaToggle = alpha.Toggle("alpha", "Alpha", "Tip", () => false, _ => NewGameRuntime.SetEnabled("mod.beta:beta", true));
-        var betaToggle = beta.Toggle("beta", "Beta", "Tip", () => false, value => betaNotified.Add(value));
+        var alphaToggle = alpha.Toggle("alpha", "Alpha", () => false, _ => NewGameRuntime.SetEnabled("mod.beta:beta", true), "Tip");
+        var betaToggle = beta.Toggle("beta", "Beta", () => false, value => betaNotified.Add(value), "Tip");
 
         NewGameRuntime.SetEnabled(alphaToggle.Id, true);
         NewGameRuntime.SetEnabled(betaToggle.Id, true);

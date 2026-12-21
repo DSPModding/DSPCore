@@ -6,7 +6,7 @@
 
 ## Icons, duration and build bar slots
 
-On items, recipes and techs, `IconFromEmbedded("Example.Icons.chip.png")` uses the bound plugin assembly. Supply the full manifest name. Use the assembly overload for companion DLLs. On recipes, `Icon(mod.Resources, "chip.png")` resolves the path under the pack root.
+`IconFromEmbedded("Example.Icons.chip.png")` uses the bound plugin assembly on all three builders. `Icon("chip.png")` resolves relative to the mod resource root. Mount companion assemblies through `mod.Resources` and pass the virtual path to `Icon`.
 
 `TimeSeconds(0.125)` gives 8 ticks at 60 ticks per second. Half ticks round up with a one-tick minimum. Nonpositive, nonfinite and overflowing durations throw and leave the previous value intact. `ShowAsExplicit(false)` clears the Explicit flag enabled on new recipes. `Handcraft` and `Productive` control their respective flags independently. See [recipe types and machine keys](../GameEnums/README-EN.md).
 
@@ -23,14 +23,14 @@ Fixed `BuildBar(category, row, index)` slots report `builder.buildbar.failed` wi
 
 Inside `mod.Data(data => ...)`, `mod.DataUpdates(data => ...)`, or `mod.DataFinalFixes(data => ...)`:
 
-- `data.CreateItem(stableKey, nameKey, preferredId)` -> `ItemProtoBuilder`
-- `data.CreateBuilding(stableKey, prefabPath, nameKey, descFields, buildIndex)` -> `ItemProtoBuilder`
-- `data.CloneItem(stableKey, sourceItemId, nameKey, preferredId)` -> `ItemProtoBuilder`
-- `data.CloneBuilding(stableKey, sourceItemId, nameKey, preferredId, modelIndex)` -> `ItemProtoBuilder`
-- `data.CreateRecipe(stableKey, type, timeSpend, nameKey, preferredId)` -> `RecipeProtoBuilder`
-- `data.CreateTech(stableKey, nameKey, hashNeeded, preferredId)` -> `TechProtoBuilder`
+- `data.CreateItem("chip").Name("chip.name")`
+- `data.CreateBuilding("mill", prefabPath).Configure(item => item.DescFields = new[] { 1, 40 })`
+- `data.CloneItem("new-chip", "chip")`
+- `data.CloneBuilding("fast-mill", "mill", modelIndex: 1100)`
+- `data.CreateRecipe("make-chip").TimeSpend(120).Input(1101).Output("chip")`
+- `data.CreateTech(new ProtoStableId("research", preferredId: 1201)).HashNeeded(7200)`
 
-Each create or clone call registers the proto immediately. Pass a localization key as `nameKey` and register translations separately. Both `CloneItem` and `CloneBuilding` accept a visible source ID or `sourceItemKey` (local or qualified). A missing source throws before registration. Only `CloneBuilding` copies the source's models.
+Each call registers immediately. A string supplies the local key. Use `new ProtoStableId(key, preferredId, aliases)` to request an ID or migrate renamed keys. Names default to the key for new protos and the source name for clones. `.Name(...)` updates both name fields. Cloning accepts a visible ID or local or qualified key and rejects missing sources. Only `CloneBuilding` copies models. Recipes default to Assemble and 60 ticks. Input and output counts default to one. Techs default to 3600 hashes.
 
 ## Item fields and placement
 
@@ -38,17 +38,17 @@ Use `.BuildBar(category)` during loading for grouped placement in categories 1â€
 
 ## Tech pages, costs and prerequisites
 
-`data.CreateTech("quantum-tech")` automatically allocates an ID in `9000..11999` and defaults to the technology page. A `preferredId >= 2000` selects upgrades even if a conflict changes the assigned ID. Override the default with `.AsTechnology()`, `.AsUpgrade()` or `.Page(TechPage.Upgrade)`. The last choice wins.
+`data.CreateTech("quantum-tech")` automatically allocates an ID in `9000..11999` and defaults to the technology page. A `preferredId >= 2000` selects upgrades even if a conflict changes the assigned ID. Override the default with `.Page(TechPage.Technology)` or `.Page(TechPage.Upgrade)`. The last choice wins.
 
 | Method | Game behavior |
 | --- | --- |
-| `.LabTech()`, `.ItemUnlock()` | The default `IsLabTech = true` allows lab research. `.ItemUnlock()` is equivalent to `.LabTech(false)` for item unlocks. |
+| `.LabTech(false)` | Switch from lab research (the default) to item unlocks. |
 | `.Matrix(item, points)` | Append to `Items` and `ItemPoints` in order without changing the mode. Base quantity is `HashNeeded * ItemPoints / 3600`. For example, 7200 hashes at 10 points cost 20 items. |
 | `.PreTech(tech)`, `.PreTechImplicit(tech)` | Append explicit or implicit prerequisites. Only explicit ones draw lines. `.RequirePreTechsMax()` sets `PreTechsMax` to require the maximum prerequisite level. |
 | `.Hidden().PreItem(item)` | Vanilla shows a hidden node once every listed item or the tech itself is unlocked. With no items it checks explicit prerequisites. |
 | `.Published(false)` | Marks a published tech as under development. `.Published()` restores the default. |
 | `.PrerequisiteWhen(predicate)`, `.WithoutPrerequisite()` | Replace or disable the extra node check. The last call wins and prerequisite links remain. |
-| `.OnNodeRefresh(callback)` | Decorate this node before global refresh subscribers run. |
+| `.Proto.OnNodeRefresh(callback)` | Decorate this node before global refresh subscribers run. |
 | `.GrantItems(ids, counts)`, `.PropertyOverrideItems(ids, counts)` | Replace rewards or metadata costs. Both methods copy equal-length arrays. |
 | `.VisibleWhen(predicate)` | Controls visibility using the current save. See [dynamic visibility](../Techs/README-EN.md#dynamic-visibility). |
 
@@ -61,7 +61,7 @@ Item and tech references accept integer IDs, local keys and `modGuid:key`. DSPCo
 - **Missing optional targets**: Unresolved symbolic references log a warning rather than crashing startup.
 - **Declaration validation**: `.StackSize(...)` must be positive; integer IDs, counts, and points passed to `.Input(...)`, `.Output(...)`, and `.Matrix(...)` must be positive, and string keys cannot be blank; `.UnlockLike(sourceItemId)` requires a positive source item ID. Invalid arguments throw `ArgumentException` or `ArgumentOutOfRangeException` immediately instead of entering deferred resolution.
 - **Virtual icon order**: Calling `.Icon(...)` with a virtual path before that virtual icon is mounted queues the pending `IconPath`; mounting the matching virtual icon writes the path back to `Proto.IconPath`, so mount order does not lose the final path.
-- **Escape hatch**: Every builder exposes `.Proto`, `.Configure(...)`, and implicit conversion to the vanilla proto type; implicitly converting a `null` builder returns `null` instead of throwing a null reference exception.
+- Access the native object through `.Proto` or edit its fields inline with `.Configure(...)`.
 
 ## Examples
 

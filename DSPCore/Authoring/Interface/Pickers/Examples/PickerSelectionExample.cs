@@ -16,7 +16,7 @@ public static class PickerSelectionExample
             .Draggable()
             .Filter(item => item.ID >= 9000)
             .OnSelected(item => { if (item != null) saveItem(item.ID); })
-            .OpenCancelable();
+            .Open();
 
     public static void ChooseRecipe(ModContext mod, Component button, Action<int> saveRecipe) =>
         mod.PickRecipe()

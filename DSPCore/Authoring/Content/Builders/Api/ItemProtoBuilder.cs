@@ -43,6 +43,13 @@ public sealed class ItemProtoBuilder
     /// </summary>
     public int Id => Proto.ID;
 
+    /// <summary>覆盖显示名本地化键，空白值保留现名。Overrides the name localization key and keeps the current name for blank input.</summary>
+    public ItemProtoBuilder Name(string nameKey)
+    {
+        if (!string.IsNullOrWhiteSpace(nameKey)) Proto.Name = Proto.name = nameKey;
+        return this;
+    }
+
     /// <summary>设置该物品建成的研究站的科研速度倍率，保留矩阵生产速度。Sets research speed for labs built from this item while preserving matrix production speed.</summary>
     public ItemProtoBuilder ResearchSpeedMultiplier(float multiplier)
     {
@@ -165,39 +172,21 @@ public sealed class ItemProtoBuilder
     /// </summary>
     public ItemProtoBuilder Icon(string assetPath, string? fallbackIconId = null)
     {
-        return BindIcon(ownerModGuid, DspCore.Resources.ResolvePath(ownerModGuid, assetPath), fallbackIconId, assetPath);
-    }
-
-    /// <summary>
-    /// 通过资源包为物品绑定图标。
-    /// Binds an icon to the item through a ModResourcePack.
-    /// </summary>
-    public ItemProtoBuilder Icon(ModResourcePack pack, string assetPath, string? fallbackIconId = null)
-    {
-        if (pack == null)
-        {
-            throw new ArgumentNullException(nameof(pack));
-        }
-
-        return BindIcon(pack.OwnerModGuid, pack.ResolvePath(assetPath), fallbackIconId, assetPath);
+        return BindIcon(DspCore.Resources.ResolvePath(ownerModGuid, assetPath), fallbackIconId, assetPath);
     }
 
     /// <summary>将 AB 包中的图标绑定到物品。 Binds an AssetBundle icon to the item.</summary>
     public ItemProtoBuilder IconFromAssetBundle(string bundlePath, string assetName, string? fallbackIconId = null) =>
-        BindIcon(ownerModGuid, IconAssetPaths.AssetBundle(bundlePath, assetName), fallbackIconId);
+        BindIcon(IconAssetPaths.AssetBundle(bundlePath, assetName), fallbackIconId);
 
     /// <summary>从绑定模组的程序集读取嵌入图标。Loads an embedded icon from the bound mod assembly.</summary>
-    public ItemProtoBuilder IconFromEmbedded(string resourceName) =>
-        IconFromEmbedded(DspCore.Diagnostics.GetBoundAssembly(ownerModGuid), resourceName);
+    public ItemProtoBuilder IconFromEmbedded(string resourceName, string? fallbackIconId = null) =>
+        BindIcon(IconAssetPaths.Embedded(DspCore.Diagnostics.GetBoundAssembly(ownerModGuid), resourceName), fallbackIconId);
 
-    /// <summary>将程序集中的嵌入 PNG 绑定到物品。 Binds an embedded PNG from an assembly to the item.</summary>
-    public ItemProtoBuilder IconFromEmbedded(Assembly assembly, string resourceName, string? fallbackIconId = null) =>
-        BindIcon(ownerModGuid, IconAssetPaths.Embedded(assembly, resourceName), fallbackIconId);
-
-    private ItemProtoBuilder BindIcon(string owner, string path, string? fallbackIconId, string? virtualPath = null)
+    private ItemProtoBuilder BindIcon(string path, string? fallbackIconId, string? virtualPath = null)
     {
         VirtualIcons.AssignIconPath(Proto, virtualPath);
-        DspCore.Icons.Register(new IconDescriptor(ownerModGuid + ".icon.item." + stableKey, owner, path, fallbackIconId, ProtoKind.Item, Proto.ID)
+        DspCore.Icons.Register(new IconDescriptor(ownerModGuid + ".icon.item." + stableKey, ownerModGuid, path, fallbackIconId, ProtoKind.Item, Proto.ID)
         {
             TargetProtoIdResolver = () => Proto.ID,
             VirtualPath = virtualPath
@@ -241,7 +230,7 @@ public sealed class ItemProtoBuilder
     }
 
     /// <summary>为物品已有的自定义属性键登记显示名称和值。Registers a label and value for an existing custom item description field.</summary>
-    public ItemProtoBuilder PropertyDisplay(int descField, Func<string> name, Func<string> value)
+    public ItemProtoBuilder PropertyDisplay(int descField, Func<string>? name = null, Func<string>? value = null)
     {
         ContentPresentationRuntime.RegisterItemProperty(Proto, descField, ownerModGuid, name, value);
         return this;
@@ -253,7 +242,7 @@ public sealed class ItemProtoBuilder
     /// </summary>
     public ItemProtoBuilder UnlockAlways()
     {
-        Proto.UnlockKey = -1;
+        Proto.UnlockAlways();
         return this;
     }
 
@@ -273,7 +262,7 @@ public sealed class ItemProtoBuilder
     /// </summary>
     public ItemProtoBuilder UnlockByRecipe()
     {
-        Proto.UnlockKey = 0;
+        Proto.UnlockByRecipe();
         return this;
     }
 
@@ -283,7 +272,7 @@ public sealed class ItemProtoBuilder
     /// </summary>
     public ItemProtoBuilder Productive(bool productive = true)
     {
-        Proto.Productive = productive;
+        Proto.SetProductive(productive);
         return this;
     }
 
@@ -336,24 +325,6 @@ public sealed class ItemProtoBuilder
         if (models.Length == 0) throw new InvalidOperationException("Create or clone a building before configuring its prefab.");
         foreach (var model in models) ModelRuntime.OnPrefab(model, configure);
         return this;
-    }
-
-    /// <summary>
-    /// 返回已构建的物品原型。
-    /// Returns the built ItemProto.
-    /// </summary>
-    public ItemProto Build()
-    {
-        return Proto;
-    }
-
-    /// <summary>
-    /// 隐式转换为底层 ItemProto。
-    /// Implicitly converts to the underlying ItemProto.
-    /// </summary>
-    public static implicit operator ItemProto(ItemProtoBuilder builder)
-    {
-        return builder?.Proto!;
     }
 
     internal static ItemProto CloneItemFields(ItemProto source)

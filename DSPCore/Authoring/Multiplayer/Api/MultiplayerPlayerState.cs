@@ -4,27 +4,53 @@ namespace DSPCore;
 /// 表示联机会话中某位玩家的只读位置与身份快照。
 /// Read-only snapshot of a player's identity and location in a multiplayer session.
 /// </summary>
-/// <param name="PlayerId">联机玩家 ID。Multiplayer player ID.</param>
-/// <param name="PlanetId">所在星球 ID；位于太空时为 0。Current planet ID, or 0 in space.</param>
-/// <param name="StarId">所在星系 ID；未知时为 0。Current star ID, or 0 when unknown.</param>
-/// <param name="UPositionX">宇宙绝对坐标 X。Universe position X.</param>
-/// <param name="UPositionY">宇宙绝对坐标 Y。Universe position Y.</param>
-/// <param name="UPositionZ">宇宙绝对坐标 Z。Universe position Z.</param>
-/// <param name="LocalX">星球局部坐标 X。Local planet position X.</param>
-/// <param name="LocalY">星球局部坐标 Y。Local planet position Y.</param>
-/// <param name="LocalZ">星球局部坐标 Z。Local planet position Z.</param>
-/// <param name="Username">玩家名称。Player display name.</param>
-public readonly record struct MultiplayerPlayerState(
-    ushort PlayerId,
-    int PlanetId,
-    int StarId,
-    double UPositionX,
-    double UPositionY,
-    double UPositionZ,
-    float LocalX,
-    float LocalY,
-    float LocalZ,
-    string Username);
+public readonly record struct MultiplayerPlayerState
+{
+    internal MultiplayerPlayerState(ushort PlayerId, int PlanetId, int StarId, double UPositionX, double UPositionY,
+        double UPositionZ, float LocalX, float LocalY, float LocalZ, string Username)
+    {
+        this.PlayerId = PlayerId;
+        this.PlanetId = PlanetId;
+        this.StarId = StarId;
+        this.UPositionX = UPositionX;
+        this.UPositionY = UPositionY;
+        this.UPositionZ = UPositionZ;
+        this.LocalX = LocalX;
+        this.LocalY = LocalY;
+        this.LocalZ = LocalZ;
+        this.Username = Username;
+    }
+
+    /// <summary>联机玩家编号。Gets the player ID.</summary>
+    public ushort PlayerId { get; }
+
+    /// <summary>所在星球编号，位于太空时为零。Gets the planet ID, or zero in space.</summary>
+    public int PlanetId { get; }
+
+    /// <summary>所在星系编号，未知时为零。Gets the star ID, or zero if unknown.</summary>
+    public int StarId { get; }
+
+    /// <summary>宇宙绝对坐标 X。Gets the universe X coordinate.</summary>
+    public double UPositionX { get; }
+
+    /// <summary>宇宙绝对坐标 Y。Gets the universe Y coordinate.</summary>
+    public double UPositionY { get; }
+
+    /// <summary>宇宙绝对坐标 Z。Gets the universe Z coordinate.</summary>
+    public double UPositionZ { get; }
+
+    /// <summary>星球局部坐标 X。Gets the local X coordinate.</summary>
+    public float LocalX { get; }
+
+    /// <summary>星球局部坐标 Y。Gets the local Y coordinate.</summary>
+    public float LocalY { get; }
+
+    /// <summary>星球局部坐标 Z。Gets the local Z coordinate.</summary>
+    public float LocalZ { get; }
+
+    /// <summary>玩家名称。Gets the player's display name.</summary>
+    public string Username { get; }
+}
 
 /// <summary>
 /// 由联机适配器可选实现的只读玩家位置与状态查询能力。

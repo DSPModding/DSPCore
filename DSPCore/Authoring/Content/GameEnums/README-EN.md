@@ -9,7 +9,7 @@ On a recipe builder, `RecipeType("forge")` adds the recipe to an existing type a
 - You do not need every mod to patch assembler recipe-setting logic itself.
 - A set of custom recipes can declare one type id, display name, recipe ids, and allowed machines.
 - A set of custom items can declare one type id, display name, and item ids.
-- DSPCore marks target recipes as `customEnumValue` (default `20`) after proto cache rebuilds.
+- DSPCore marks target recipes as `CustomEnumValue` (default `20`) after proto cache rebuilds.
 - DSPCore Preloader injects `ERecipeType.Custom = 20` and `EItemType.Custom = 100` when they are missing. Runtime code should use `GameEnums.CustomRecipeTypeValue` / `CustomItemTypeValue` instead of compiling directly against injected enum members.
 - Items can be declared in batches through `mod.RegisterItemType(...)`, or marked one by one through `ItemProto.SetCustomItemType()`.
 - When an assembler opens or refreshes the recipe picker, DSPCore hides custom recipes that the current machine cannot use.
@@ -18,43 +18,40 @@ On a recipe builder, `RecipeType("forge")` adds the recipe to an existing type a
 ## Current Capability: Declare Custom Recipe Types
 
 ```csharp
-mod.RegisterRecipeType(
-    id: "example-smelting",
-    displayName: "ExampleSmelting",
-    recipeIds: new[] { 9501, 9502 },
-    assemblerItemIds: new[] { 2303 });
+mod.RegisterRecipeType("example-smelting", "ExampleSmelting", type =>
+{
+    type.RecipeIds = new[] { 9501, 9502 };
+    type.AssemblerItemIds = new[] { 2303 };
+});
 ```
 
 `RecipeIds` selects existing recipes. The default value 20 retains the existing union of allowed assembler IDs. With an empty list and a distinct value the machine type must match. A registered matcher can also admit a machine.
 
-Recipe type `Id` is required and cannot be blank. One `Id` can only be declared by one mod; another mod reusing the same `Id` throws `InvalidOperationException` and keeps the original declaration. Distinct non-reserved `customEnumValue` values (9 through 14, 16 through 255) cannot be shared by other records, while the reserved default value 20 may be shared across mods.
+Recipe type `Id` is required and cannot be blank. One `Id` can only be declared by one mod; another mod reusing the same `Id` throws `InvalidOperationException` and keeps the original declaration. Distinct non-reserved `CustomEnumValue` values (9 through 14, 16 through 255) cannot be shared by other records, while the reserved default value 20 may be shared across mods.
 
 Register through the `ModContext` returned by `DspCore.Bind(this, ModKind.Standard)`. Queries return read-only descriptions.
 
 ## Current Capability: Mark Custom Item Type
 
 ```csharp
-mod.RegisterItemType(
-    id: "example-items",
-    displayName: "Example Items",
-    itemIds: new[] { 9501, 9502 });
+mod.RegisterItemType("example-items", "Example Items", type => type.ItemIds = new[] { 9501, 9502 });
 ```
 
-`ItemIds` points to existing items in this type. During derived-cache rebuild, DSPCore sets those items' `ItemProto.Type` to `customEnumValue` (or `GameEnums.CustomItemTypeValue`, which is `100`, when omitted) and keeps an item id -> descriptor lookup. This stable id / runtime id is a DSPCore author-layer type, not a CLR enum literal name.
+`ItemIds` points to existing items in this type. During derived-cache rebuild, DSPCore sets those items' `ItemProto.Type` to `CustomEnumValue` (or `GameEnums.CustomItemTypeValue`, which is `100`, when omitted) and keeps an item id -> descriptor lookup. This stable id / runtime id is a DSPCore author-layer type, not a CLR enum literal name.
 
 When a record needs to stay distinct from other item types, give it its own `EItemType` value. Vanilla occupies 0 through 11, so 12 through 255 are free slots; the example below uses 12 and 14:
 
 ```csharp
-mod.RegisterItemType(
-    id: "example-star-ring-items",
-    displayName: "Star Ring Items",
-    itemIds: new[] { 9601 },
-    customEnumValue: 12);
+mod.RegisterItemType("example-star-ring-items", "Star Ring Items", type =>
+{
+    type.ItemIds = new[] { 9601 };
+    type.CustomEnumValue = 12;
+});
 ```
 
 Records without a distinct value keep using the reserved value `100`, staying compatible with other mods' default declarations.
 
-Item type `Id` is likewise required and cannot be blank. Another mod cannot reuse the same `Id`, and another record cannot occupy a distinct non-reserved `customEnumValue` (12 through 255). Records that omit the value or explicitly use the reserved value 100 may coexist across mods, and lookup by value returns the last registered record.
+Item type `Id` is likewise required and cannot be blank. Another mod cannot reuse the same `Id`, and another record cannot occupy a distinct non-reserved `CustomEnumValue` (12 through 255). Records that omit the value or explicitly use the reserved value 100 may coexist across mods, and lookup by value returns the last registered record.
 
 When you already have an `ItemProto`, you can also mark it directly:
 
@@ -71,8 +68,8 @@ The direct marker only sets `ItemProto.Type`; it does not register an item id ->
 - Failed validation, cross-mod conflicts, or invalid machine types throw before any write and leave existing declarations, matcher slots, and runtime ID allocations unchanged; runtime ID allocation stays stable and unique under concurrent calls.
 - Registration and builder merges copy `RecipeIds`, `ItemIds`, and `AssemblerItemIds` into read-only snapshots; mutating the caller's original list/array or a returned collection later does not change validation indexes, derived caches, or machine matching.
 - During derived-cache rebuild, DSPCore assigns runtime ids for recipe types and item types, then looks up protos listed in `RecipeIds` / `ItemIds`.
-- Found recipes are marked `customEnumValue` (default `20`), and DSPCore maps recipe id to descriptor.
-- Found items are marked with that record's `customEnumValue` (`100` when omitted), and DSPCore maps item id to descriptor.
+- Found recipes are marked `CustomEnumValue` (default `20`), and DSPCore maps recipe id to descriptor.
+- Found items are marked with that record's `CustomEnumValue` (`100` when omitted), and DSPCore maps item id to descriptor.
 - `ItemProto.SetCustomItemType()` directly changes the target item's `Type` field, which fits temporary or manual markers in `DataUpdates` or `DataFinalFixes`.
 - `GameEnums.CanAssemblerUseRecipe(assemblerEntityId, recipeId)` reuses the same restriction check.
 - `GameEnums.TryGetRecipeTypeForRecipe(...)` and `TryGetItemTypeForItem(...)` query runtime mappings.
@@ -96,12 +93,18 @@ The direct marker only sets `ItemProto.Type`; it does not register an item id ->
 Choose a free byte value in 9–14 or 16–255; distinct non-reserved values are exclusive among registered records, so conflicting registrations are rejected. Coordinate values across mods. This assigns a numeric value to existing recipes without adding a named CLR member. Type 12 below accepts its own type plus Assemble, 9 and 10.
 
 ```csharp
-mod.RegisterRecipeType("casting", "Casting", new[] { 9554 }, customEnumValue: 9);
+mod.RegisterRecipeType("casting", "Casting", type =>
+{
+    type.RecipeIds = new[] { 9554 };
+    type.CustomEnumValue = 9;
+});
 var registration = mod.RegisterRecipeTypeMatcher((ERecipeType)12,
     type => type == ERecipeType.Assemble || (int)type == 9 || (int)type == 10);
 ```
 
 The picker, production calculations, and vanilla blueprint copy/paste/prebuild parameter checks (all 5 `BuildingParameters` recipe-type comparisons) use the same matcher. Multiple matchers for one machine type combine in registration order, and any accepting matcher admits the recipe; when one matcher throws, DSPCore reports it and keeps evaluating the remaining matchers. Machine types must be a valid byte value from 1 through 255; `None`, negative, or out-of-range values throw `ArgumentOutOfRangeException` before registration and never fall into another slot. Keep each handle until unload, then call `Dispose()`. Disposing a handle removes only that registration while other matchers stay active.
+
+Call `mod.GetRecipeTypeRuntimeId(id)` or `mod.GetItemTypeRuntimeId(id)` for a runtime index. The first call assigns the index and later calls return it for the same type.
 
 ## Examples
 

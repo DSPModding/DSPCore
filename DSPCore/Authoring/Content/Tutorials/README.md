@@ -2,35 +2,15 @@
 
 Tutorials 是指引或教程原型注册入口。它只表达“注册 TutorialProto 或同类指引 proto”这一个作者能力；三阶段执行时机由 DataPhases 提供，底层写入和缓存重建由 `Systems/Content/ProtoPipeline/` 处理。
 
-## 这个模块带来什么便利
+## 登记指引
 
-- 使用 `mod.RegisterTutorial(proto, ProtoStableId.Of("key"))` 分配稳定编号，或在当前阶段调用 `data.RegisterTutorial(proto)`。两者都返回原对象。
-- `mod.RegisterTutorial(tutorialProto, ...)` 会注册指引并返回同一个对象，适合和相邻字段配置串起来。
-
-## 功能：对象链式注册
+用 `data.RegisterTutorial("machine-guide", tutorialProto)` 分配稳定编号，用 `data.RegisterTutorial(tutorialProto)` 保留原编号。两者都返回原对象。依赖其他内容的指引可在最终修正阶段登记。
 
 ```csharp
-mod.RegisterTutorial(
-    tutorialProto,
-    phase: CoreDataPhase.DataFinalFixes,
-    purpose: "Show example machine guide");
+mod.DataFinalFixes(data => data.RegisterTutorial("machine-guide", tutorialProto));
 ```
 
-`RegisterTutorial(...)` 只把当前指引登记到 DSPCore 的 ProtoPipeline。指引内容、触发条件、前后链路和本地化 key 仍由作者按 DSP 语义准备。
-
-## 功能：阶段内注册
-
-```csharp
-mod.DataFinalFixes(data => data.RegisterTutorial(tutorialProto, "Show example machine guide"));
-```
-
-需要在数据阶段回调里和其他 Proto 一起声明时，也可以继续使用 `ProtoPhaseContext.RegisterTutorial(...)`。
-
-## 这个模块不负责什么
-
-- 不自动创建 `TutorialProto`，指引字段仍由作者准备。
-- 不负责物品、配方、科技或本地化文本；对应能力分别在 Items、Recipes、Techs 和 Resources。
-- 不负责运行时业务 UI 或玩家导航逻辑。
+指引内容、触发条件、前后链路和本地化键由作者准备。新指引也可用 `data.CreateTutorial(key, layoutFileName, determinatorName, ...)` 直接创建并登记。
 
 ## 示例
 

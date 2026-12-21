@@ -88,11 +88,12 @@ internal static class UiLayoutRuntime
         identity.Id = id;
     }
 
-    internal static void Register(string owner, string id, string json)
+    internal static string Register(string owner, string json)
     {
-        var panel = Read(json);
-        if (panel.owner != owner || panel.id != id) throw new ArgumentException("Panel owner or ID mismatch.");
-        Designs[(owner, id)] = panel;
+        var panel = Read(json, owner);
+        if (panel.owner != owner) throw new ArgumentException("Panel owner mismatch.", nameof(json));
+        Designs[(owner, panel.id)] = panel;
+        return panel.id;
     }
 
     internal static IReadOnlyDictionary<string, RectTransform> ApplyRegistered(UiWindow window, string owner, string id)
@@ -101,7 +102,7 @@ internal static class UiLayoutRuntime
         return Apply(window, panel);
     }
 
-    internal static UiPanelDesign Read(string json)
+    internal static UiPanelDesign Read(string json, string? boundOwner = null)
     {
         if (string.IsNullOrWhiteSpace(json) || System.Text.Encoding.UTF8.GetByteCount(json) > MaxBytes)
             throw new InvalidDataException("Expected UI JSON up to 8 MiB.");
@@ -111,6 +112,7 @@ internal static class UiLayoutRuntime
         if (file == null || file.format != "dspcore-ui-v1" || file.panels?.Length != 1 || file.panels[0] == null)
             throw new InvalidDataException("Expected one dspcore-ui-v1 panel.");
         var panel = file.panels[0];
+        if (string.IsNullOrWhiteSpace(panel.owner) && boundOwner != null) panel.owner = boundOwner;
         if (string.IsNullOrWhiteSpace(panel.id) || string.IsNullOrWhiteSpace(panel.owner) || panel.nodes == null || panel.nodes.Length is < 1 or > MaxNodes)
             throw new InvalidDataException("Invalid UI panel identity or size.");
         var depth = new Dictionary<string, int>();

@@ -12,6 +12,15 @@ internal static partial class Program
         try
         {
             PatchRuntime.ApplyRegisteredPatches(new object());
+            var mod = DspCore.Bind("patch.integration", ModKind.Standard);
+            int applied = 0;
+            mod.Patch("plain", () => applied++);
+            mod.Patch("integration", () => applied++, p => p.RequirePlugin("not.installed", "1.2.0"));
+            mod.Patch("disabled", () => applied++, p => p.When(() => false, () => "disabled"));
+            Equal(1, applied, "only the unconditional patch runs");
+            int registered = Patches.GetAll().Count;
+            Reject<ArgumentException>(() => mod.Patch("invalid", () => applied++, p => p.RequirePlugin(" ")));
+            Equal(registered, Patches.GetAll().Count, "failed configuration leaves no registration");
             PatchReentryBoundaries();
             PatchConditionExceptionRetries();
             PatchCrossModFailureBoundaries();

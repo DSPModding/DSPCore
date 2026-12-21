@@ -19,11 +19,12 @@ internal static partial class Program
         EntityLifecycleRuntime.Initialize();
         PlanetLifecycleRuntime.Initialize();
         GalaxyLifecycleRuntime.Initialize();
-        DspCore.Bind("owner", ModKind.Standard).PlanetSystem<ReleasableSystem>("planet");
-        DspCore.Bind("owner", ModKind.Standard).GalaxySystem<TestGalaxySystem>("galaxy");
+        var owner = DspCore.Bind("owner", ModKind.Standard);
+        owner.RegisterPlanetSystem<ReleasableSystem>("planet");
+        owner.RegisterGalaxySystem<TestGalaxySystem>("galaxy");
         SaveRuntime.OnPreLoad("no-sidecar");
         SaveRuntime.OnPostLoad();
-        True(PlanetSystems.TryGet<ReleasableSystem>(factory, "planet", out var system), "missing sidecar initializes loaded planets");
+        True(factory.TryGetPlanetSystem<ReleasableSystem>("planet", out var system), "missing sidecar initializes loaded planets");
         True(ExportGalaxyLifecycleSave().Length > 12, "galaxy system created");
 
         var entities = DspCore.Saves.GetAll().Single(item => item.ModGuid == "DSPCore.EntityLifecycle").Handler;
@@ -38,13 +39,13 @@ internal static partial class Program
             writer.Write(sizeof(int));
             writer.Write(74);
         }
-        DspCore.Bind("owner", ModKind.Standard).Component<CounterComponent>("saved", itemId: 102);
+        owner.RegisterComponent<CounterComponent>("saved", match => match.ItemId = 102);
         bytes.Position = 0;
         using (var reader = new BinaryReader(bytes, Encoding.UTF8, true)) entities.Import(reader);
-        False(Components.TryGet<CounterComponent>(factory, 2, out _), "wrong item never receives pending state");
+        False(factory.TryGetComponent<CounterComponent>(2, out _), "wrong item never receives pending state");
         factory.entityPool[2].protoId = 102;
         EntityLifecycleRuntime.AttachComponents(factory, 2, desc, 0);
-        True(Components.TryGet<CounterComponent>(factory, 2, out var component), "matching attachment resolves pending state");
+        True(factory.TryGetComponent<CounterComponent>(2, out var component), "matching attachment resolves pending state");
         Equal(74, component.Value, "component data restored");
 
         factory.entityPool[2].protoId = 101;
@@ -52,33 +53,37 @@ internal static partial class Program
         using (var reader = new BinaryReader(bytes)) entities.Import(reader);
         EntityLifecycleRuntime.RemoveComponents(factory, 2);
         factory.entityPool[2].protoId = 102;
-        DspCore.Bind("other", ModKind.Standard).Component<TestComponent>("throws", itemId: 102, predicate: _ => throw new InvalidOperationException("predicate"));
-        DspCore.Bind("owner", ModKind.Standard).Component<SecondaryTestEntityComponent>("next", itemId: 102);
+        DspCore.Bind("other", ModKind.Standard).RegisterComponent<TestComponent>("throws", match =>
+        {
+            match.ItemId = 102;
+            match.Predicate = _ => throw new InvalidOperationException("predicate");
+        });
+        owner.RegisterComponent<SecondaryTestEntityComponent>("next", match => match.ItemId = 102);
         EntityLifecycleRuntime.AttachComponents(factory, 2, desc, 0);
-        True(Components.TryGet<CounterComponent>(factory, 2, out component), "recycled id can attach");
+        True(factory.TryGetComponent<CounterComponent>(2, out component), "recycled id can attach");
         Equal(0, component.Value, "recycled id has no stale data");
-        True(Components.TryGet<SecondaryTestEntityComponent>(factory, 2, out _), "throwing predicate isolated");
+        True(factory.TryGetComponent<SecondaryTestEntityComponent>(2, out _), "throwing predicate isolated");
         Equal(1, DspCore.Errors.Reports.Count, "predicate reported once");
 
-        DspCore.Bind("one", ModKind.Standard).Component<CleanupProbe>("first", itemId: 103);
-        DspCore.Bind("two", ModKind.Standard).Component<CleanupPeer>("second", itemId: 103);
+        DspCore.Bind("one", ModKind.Standard).RegisterComponent<CleanupProbe>("first", match => match.ItemId = 103);
+        DspCore.Bind("two", ModKind.Standard).RegisterComponent<CleanupPeer>("second", match => match.ItemId = 103);
         var other = CreateFactory(32, 2, 103, 501);
         EntityLifecycleRuntime.AttachComponents(other, 2, desc, 0);
-        True(Components.TryGet<CleanupProbe>(other, 2, out var first), "first mod attached");
-        True(Components.TryGet<CleanupPeer>(other, 2, out var second), "second mod attached");
+        True(other.TryGetComponent<CleanupProbe>(2, out var first), "first mod attached");
+        True(other.TryGetComponent<CleanupPeer>(2, out var second), "second mod attached");
         first.DuringRemoval = () =>
         {
-            first.Visible = Components.TryGet<CleanupPeer>(other, 2, out _);
+            first.Visible = other.TryGetComponent<CleanupPeer>(2, out _);
             EntityLifecycleRuntime.RemoveComponents(other, 2);
             throw new InvalidOperationException("mod cleanup failure");
         };
         SaveRuntimePatches.GameDataDestroy(new GameData());
         Equal(0, first.Removed, "unrelated destroy does not release components");
-        True(Components.TryGet<CounterComponent>(factory, 2, out _), "unrelated game teardown ignored");
+        True(factory.TryGetComponent<CounterComponent>(2, out _), "unrelated game teardown ignored");
         SaveRuntimePatches.GameDataDestroy(GameMain.data);
         SaveRuntimePatches.GameDataDestroy(GameMain.data);
-        False(Components.TryGet<CounterComponent>(factory, 2, out _), "entity table released");
-        False(PlanetSystems.TryGet<ReleasableSystem>(factory, "planet", out _), "planet table released");
+        False(factory.TryGetComponent<CounterComponent>(2, out _), "entity table released");
+        False(factory.TryGetPlanetSystem<ReleasableSystem>("planet", out _), "planet table released");
         Equal(1, first.Removed, "throwing component released exactly once");
         Equal(1, second.Removed, "other mod released exactly once despite exception");
         False(first.Visible, "all stale lookup slots detached before callbacks");
@@ -86,14 +91,14 @@ internal static partial class Program
         Equal(12, ExportGalaxyLifecycleSave().Length, "galaxy and star records cleared");
 
         EntityLifecycleRuntime.AttachComponents(other, 2, desc, 0);
-        True(Components.TryGet<CleanupProbe>(other, 2, out var leader), "reattach after teardown");
-        True(Components.TryGet<CleanupPeer>(other, 2, out var follower), "second tick participant");
+        True(other.TryGetComponent<CleanupProbe>(2, out var leader), "reattach after teardown");
+        True(other.TryGetComponent<CleanupPeer>(2, out var follower), "second tick participant");
         leader.DuringUpdate = EntityLifecycleRuntime.ClearAllState;
         leader.DuringRemoval = () => EntityLifecycleRuntime.AttachComponents(other, 2, desc, 0);
         EntityLifecycleRuntime.Update(other, 1, true);
         Equal(0, follower.Updates, "retired tick snapshot stops immediately");
         Equal(1, follower.Removed, "old peer released once");
-        True(Components.TryGet<CleanupPeer>(other, 2, out var replacement) && !ReferenceEquals(follower, replacement), "reentrant replacement survives old cleanup");
+        True(other.TryGetComponent<CleanupPeer>(2, out var replacement) && !ReferenceEquals(follower, replacement), "reentrant replacement survives old cleanup");
         EntityLifecycleRuntime.Update(other, 2, true);
         Equal(1, replacement.Updates, "new tick counters survive cleanup");
         EntityLifecycleRuntime.ClearAllState();
@@ -141,9 +146,9 @@ internal static partial class Program
         var newcomer = new ItemProto();
         var ore = new ItemProto();
         var plate = new ItemProto();
-        DspCore.ProtoRegistration.Data("early", data => data.RegisterItem(newcomer, ProtoStableId.Of("new", preferredId: 9000)));
-        DspCore.ProtoRegistration.Data("late", data => data.RegisterItem(ore, ProtoStableId.Of("ore")));
-        DspCore.ProtoRegistration.Data("moved", data => data.RegisterItem(plate, ProtoStableId.Of("plate")));
+        DspCore.ProtoRegistration.Data("early", data => data.RegisterItem(new ProtoStableId("new", 9000), newcomer));
+        DspCore.ProtoRegistration.Data("late", data => data.RegisterItem("ore", ore));
+        DspCore.ProtoRegistration.Data("moved", data => data.RegisterItem("plate", plate));
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
         Equal(9000, ore.ID, "earlier mod cannot claim a later mod's persisted identity");
         True(newcomer.ID != 9000 && plate.ID != 9005, "conflicting preferences are reallocated");
@@ -282,8 +287,14 @@ internal static partial class Program
             Equal(GameEnums.CustomRecipeTypeValue, (int)recipe.Type, "recipe uses numeric preloader slot");
             False(RecipeTypeRuntime.CanAssemblerUseRecipe(1, recipe.ID, factory), "machine restriction applies to both recipes");
         }
-        DspCore.Bind("owner", ModKind.Standard).RegisterRecipeType("forge", "Replacement", new[] { 32 }, new[] { 2303 });
-        Equal(1, GameEnums.GetRecipeTypes().Single().RecipeIds!.Count, "direct declaration replaces whole type");
+        DspCore.Bind("owner", ModKind.Standard).RegisterRecipeType("forge", "Replacement", options =>
+        {
+            options.RecipeIds = [32];
+            options.AssemblerItemIds = [2303];
+        });
+        var replacement = GameEnums.GetRecipeTypes().Single();
+        SequenceEqual(new[] { 32 }, replacement.RecipeIds!, "direct declaration replaces the recipe list");
+        SequenceEqual(new[] { 2303 }, replacement.AssemblerItemIds!, "direct declaration replaces the machine list");
         Equal(2, types.Single().RecipeIds!.Count, "previous declaration snapshot preserved");
     }
 

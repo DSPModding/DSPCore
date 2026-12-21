@@ -318,7 +318,11 @@ internal static class EnumBoundaryTests
         SequenceEqual(new[] { 31, 32 }, forge.RecipeIds!.OrderBy(id => id), "deferred builders merge recipe ids out of registration order");
         SequenceEqual(new[] { 2305, 2306 }, forge.AssemblerItemIds!.OrderBy(id => id), "deferred builders merge machine ids");
 
-        DspCore.Bind("owner", ModKind.Standard).RegisterRecipeType("forge", "Replacement", new[] { 32 }, new[] { 2303 });
+        DspCore.Bind("owner", ModKind.Standard).RegisterRecipeType("forge", "Replacement", options =>
+        {
+            options.RecipeIds = [32];
+            options.AssemblerItemIds = [2303];
+        });
         var replaced = GameEnums.GetRecipeTypes().Single(type => type.Id == "forge");
         Equal("Replacement", replaced.DisplayName, "direct declaration replaces the deferred type");
         SequenceEqual(new[] { 32 }, replaced.RecipeIds!, "direct declaration replaces deferred recipe ids");

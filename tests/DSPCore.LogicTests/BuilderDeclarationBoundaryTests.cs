@@ -12,7 +12,7 @@ internal static class BuilderDeclarationBoundaryTests
         ValidateItemBuilder();
         ValidateRecipeBuilder();
         ValidateTechBuilder();
-        ValidateBuilderNullConversions();
+        ValidateNullableBuilderAccess();
         ValidateStableClones();
         ValidateStableBuildingValidationBeforeAllocation();
         ValidatePendingVirtualIconPaths();
@@ -89,21 +89,29 @@ internal static class BuilderDeclarationBoundaryTests
         SequenceEqual(new[] { 200 }, tech.UnlockRecipes, "valid unlocked recipe still applies");
     }
 
-    private static void ValidateBuilderNullConversions()
+    private static void ValidateNullableBuilderAccess()
     {
-        True((ItemProto)(ItemProtoBuilder)null! == null, "null item builder converts to null proto");
-        True((RecipeProto)(RecipeProtoBuilder)null! == null, "null recipe builder converts to null proto");
-        True((TechProto)(TechProtoBuilder)null! == null, "null tech builder converts to null proto");
+        ItemProtoBuilder? item = null;
+        RecipeProtoBuilder? recipe = null;
+        TechProtoBuilder? tech = null;
+        True(item?.Proto == null, "missing item builder yields no proto");
+        True(recipe?.Proto == null, "missing recipe builder yields no proto");
+        True(tech?.Proto == null, "missing tech builder yields no proto");
+        foreach (var type in new[] { typeof(ItemProtoBuilder), typeof(RecipeProtoBuilder), typeof(TechProtoBuilder) })
+        {
+            True(type.GetMethod("op_Implicit", [type]) == null, $"{type.Name} requires explicit proto access");
+            True(type.GetMethod("Build", Type.EmptyTypes) == null, $"{type.Name} exposes its result through Proto");
+        }
     }
 
     private static void ValidateStableClones()
     {
-        var a = new ProtoPhaseContext("clone.a", CoreDataPhase.Data, DspCore.ProtoRegistration);
-        var b = new ProtoPhaseContext("clone.b", CoreDataPhase.Data, DspCore.ProtoRegistration);
+        var a = DspCore.Bind("clone.a", ModKind.Standard).GetData();
+        var b = DspCore.Bind("clone.b", ModKind.Standard).GetData();
         var source = a.CreateItem("part").StackSize(17).IconTag("part-icon").Proto;
         b.CreateItem("part").StackSize(31);
         var local = b.CloneItem("local", "part");
-        var other = b.CloneItem("other", "clone.a:part", "other-name");
+        var other = b.CloneItem("other", "clone.a:part").Name("other-name");
         Equal(31, local.Proto.StackSize, "local clone uses its own mod");
         Equal(17, other.Proto.StackSize, "qualified clone uses the specified mod");
         Equal("part-icon", other.Proto.IconTag, "clone preserves icon tag");
@@ -117,25 +125,36 @@ internal static class BuilderDeclarationBoundaryTests
 
     private static void ValidateStableBuildingValidationBeforeAllocation()
     {
-        var data = new ProtoPhaseContext("mod.stable.boundaries", CoreDataPhase.Data, DspCore.ProtoRegistration);
+        var data = DspCore.Bind("mod.stable.boundaries", ModKind.Standard).GetData();
         var registryCount = DspCore.ProtoRegistration.GetAll().Count;
         var target = new ItemProto { ID = 1401 };
         Throws<ArgumentNullException>(
-            () => data.AddBuildingModel(null!, "blocked-model", "prefab", new[] { 1 }),
+            () => data.AddBuildingModel("blocked-model", null!, "prefab"),
             "item");
         Throws<ArgumentException>(
-            () => data.AddBuildingModel(target, "blocked-model-blank", " ", new[] { 1 }),
+            () => data.AddBuildingModel("blocked-model-blank", target, " "),
             "prefabPath");
         Throws<ArgumentNullException>(
-            () => data.AddBuildingModel(target, "blocked-model-null-fields", "prefab", null!),
+            () => data.AddBuildingModel(null!, target, "prefab"),
+            "stableId");
+        Throws<ArgumentNullException>(
+            () => ProtoPhaseContext.BindBuilding(target, new ModelProto { ID = 1001 }, null!, 4),
             "descFields");
         Equal(registryCount, DspCore.ProtoRegistration.GetAll().Count, "failed stable building validation allocates no model");
         Equal(0, target.ModelIndex, "failed stable building validation leaves the item unchanged");
 
-        var model = data.AddBuildingModel(target, "blocked-model", "prefab", new[] { 1 }, 4);
+        target.DescFields = [1];
+        target.BuildIndex = 4;
+        var model = data.AddBuildingModel("blocked-model", target, "prefab");
         True(model.ID > 0, "stable model receives an ID after validation");
         Equal(model.ID, target.ModelIndex, "stable building still binds the allocated model");
-        Equal(4, target.BuildIndex, "stable building still applies the build index");
+        Equal(4, target.BuildIndex, "stable building preserves the build index");
+        SequenceEqual(new[] { 1 }, target.DescFields, "stable building preserves description fields");
+
+        var withoutFields = new ItemProto { ID = 1402, DescFields = null! };
+        var fallback = data.AddBuildingModel("blocked-model-null-fields", withoutFields, "prefab");
+        Equal(fallback.ID, withoutFields.ModelIndex, "missing item fields still allow model binding");
+        SequenceEqual(Array.Empty<int>(), withoutFields.DescFields, "missing item fields become an empty array");
     }
 
     private static void ValidatePendingVirtualIconPaths()

@@ -34,7 +34,7 @@ internal static partial class Program
     {
         False(DspCore.Blueprints.TryGet(null!, out _), "missing block lookup");
         int value = 0;
-        void Register(string key, string owner, int payload) => DspCore.Bind(owner, ModKind.Standard).Blueprint(key, (_, _) => [payload], (_, _, data) => value = data[0]);
+        void Register(string key, string owner, int payload) => DspCore.Bind(owner, ModKind.Standard).RegisterBlueprint(key, (_, _) => [payload], (_, _, data) => value = data[0]);
         NamedSaveExpect<ArgumentException>(() => Register("one", " ", 0), "missing owner");
         Register(" one ", " alpha ", 1);
         Register("one", "alpha", 2);

@@ -131,6 +131,9 @@ public partial class UiWindow : ManualBehaviour {
     /// <summary>关闭窗口并保留实例。Closes this window while retaining its instance.</summary>
     public void Close() => _Close();
 
+    /// <summary>释放并销毁此窗口，重复调用安全。Frees and destroys this window once.</summary>
+    public void DestroyWindow() => UiWindowManager.DestroyWindow(this);
+
     internal string LayoutTitle { get; private set; } = string.Empty;
     internal bool HasLayoutSize { get; set; }
     private Text titleText;
@@ -208,7 +211,7 @@ public partial class UiWindow : ManualBehaviour {
     }
 
     /// <summary>添加本地化标签并记录自动布局尺寸。Adds a localized label and tracks its extent for automatic sizing.</summary>
-    public Text AddText(float x, float y, RectTransform parent, string label, int fontSize = 15,
+    public Text AddText(RectTransform parent, float x, float y, string label, int fontSize = 15,
         string objName = "label") {
         var text = CreateLabel(x, y, parent, label, fontSize, objName);
         _maxX = Math.Max(_maxX, x + text.rectTransform.sizeDelta.x);
@@ -231,7 +234,7 @@ public partial class UiWindow : ManualBehaviour {
     }
 
     /// <summary>添加悬停提示按钮并记录尺寸。Adds a tooltip button and tracks its extent.</summary>
-    public UIButton AddTipsButton(float x, float y, RectTransform parent, string tipTitle, string tipContent,
+    public UIButton AddTipsButton(RectTransform parent, float x, float y, string tipTitle, string tipContent,
         string objName = "tips-button") {
         var tipsButton = CreateTipsButton(x, y, parent, tipTitle, tipContent, objName);
         var rect = tipsButton.transform as RectTransform;
@@ -243,23 +246,16 @@ public partial class UiWindow : ManualBehaviour {
         return tipsButton;
     }
 
-    /// <summary>添加带本地化标签和可选点击事件的按钮。Adds a button with a localized label and an optional click handler.</summary>
-    public UIButton AddButton(float x, float y, RectTransform parent, string text = "", int fontSize = 16,
-        string objName = "button", Action onClick = null) {
-        return AddButton(x, y, 150f, parent, text, fontSize, objName, onClick);
+    /// <summary>在等宽分栏中创建按钮，栏位从零开始。Adds a button in a zero-based, equally spaced column.</summary>
+    public UIButton AddColumnButton(RectTransform parent, int xIdx, int xCount, float y, string text = "",
+        Action onClick = null, int fontSize = 16, string objName = "button") {
+        var (left, width) = GetPosition(xIdx, xCount);
+        return AddButton(parent, left, y, text, onClick, width, fontSize, objName);
     }
 
     /// <summary>添加带本地化标签和可选点击事件的按钮。Adds a button with a localized label and an optional click handler.</summary>
-    public UIButton AddButton(int xIdx, int xCount, float y, RectTransform parent, string text = "",
-        int fontSize = 16,
-        string objName = "button", Action onClick = null) {
-        (float, float) location = GetPosition(xIdx, xCount);
-        return AddButton(location.Item1, y, location.Item2, parent, text, fontSize, objName, onClick);
-    }
-
-    /// <summary>添加带本地化标签和可选点击事件的按钮。Adds a button with a localized label and an optional click handler.</summary>
-    public UIButton AddButton(float x, float y, float width, RectTransform parent, string text = "", int fontSize = 16,
-        string objName = "button", Action onClick = null) {
+    public UIButton AddButton(RectTransform parent, float x, float y, string text = "", Action onClick = null,
+        float width = 150f, int fontSize = 16, string objName = "button") {
         var panel = UIRoot.instance.uiGame.statWindow.performancePanelUI;
         var btn = Instantiate(panel.cpuActiveButton, parent, false);
         btn.gameObject.name = objName;
@@ -279,9 +275,9 @@ public partial class UiWindow : ManualBehaviour {
     }
 
     /// <summary>添加带原型图标的按钮。Adds a button with a proto icon.</summary>
-    public UiImageButton AddImageButton(float x, float y, RectTransform parent, Proto proto = null,
+    public UiImageButton AddImageButton(RectTransform parent, float x, float y, Proto proto = null,
         string objName = "image-button") {
-        var btn = UiImageButton.CreateImageButton(x, y, parent, proto);
+        var btn = UiImageButton.CreateImageButton(parent, x, y, proto);
         btn.gameObject.name = objName;
 
         _maxX = Math.Max(_maxX, x + btn.Width);
@@ -290,9 +286,9 @@ public partial class UiWindow : ManualBehaviour {
     }
 
     /// <summary>添加扁平文字按钮。Adds a flat text button.</summary>
-    public UiFlatButton AddFlatButton(float x, float y, RectTransform parent, string text = "", int fontSize = 15,
-        string objName = "button", Action onClick = null) {
-        var btn = UiFlatButton.CreateFlatButton(x, y, parent, text, Math.Max(MinFontSize, fontSize), onClick);
+    public UiFlatButton AddFlatButton(RectTransform parent, float x, float y, string text = "", Action onClick = null,
+        int fontSize = 15, string objName = "button") {
+        var btn = UiFlatButton.CreateFlatButton(parent, x, y, text, onClick, Math.Max(MinFontSize, fontSize));
         btn.gameObject.name = objName;
 
         _maxX = Math.Max(_maxX, x + btn.Width);
@@ -301,25 +297,25 @@ public partial class UiWindow : ManualBehaviour {
     }
 
     /// <summary>添加绑定配置项的勾选框。Adds a checkbox bound to a configuration entry.</summary>
-    public UiCheckBox AddCheckBox(float x, float y, RectTransform parent, ConfigEntry<bool> config, string label = "",
+    public UiCheckBox AddCheckBox(RectTransform parent, float x, float y, ConfigEntry<bool> config, string label = "",
         int fontSize = 15) {
-        var cb = UiCheckBox.CreateCheckBox(x, y, parent, config, label, Math.Max(MinFontSize, fontSize));
+        var cb = UiCheckBox.CreateCheckBox(parent, x, y, config, label, Math.Max(MinFontSize, fontSize));
         _maxX = Math.Max(_maxX, x + cb.Width);
         MaxY = Math.Max(MaxY, y + cb.Height);
         return cb;
     }
 
     /// <summary>添加标准下拉框。Adds a standard dropdown.</summary>
-    public UiComboBox AddComboBox(float x, float y, RectTransform parent, int fontSize = 15) {
-        var comboBox = UiComboBox.CreateComboBox(x, y, parent).WithFontSize(Math.Max(MinFontSize, fontSize));
+    public UiComboBox AddComboBox(RectTransform parent, float x, float y, int fontSize = 15) {
+        var comboBox = UiComboBox.CreateComboBox(parent, x, y).WithFontSize(Math.Max(MinFontSize, fontSize));
         _maxX = Math.Max(_maxX, x + comboBox.Width);
         MaxY = Math.Max(MaxY, y + comboBox.Height);
         return comboBox;
     }
 
     /// <summary>添加角落样式的下拉框。Adds a corner-style dropdown.</summary>
-    public UiCornerComboBox AddCornerComboBox(float x, float y, RectTransform parent, int fontSize = 15) {
-        var comboBox = UiCornerComboBox.CreateComboBox(x, y, parent).WithFontSize(Math.Max(MinFontSize, fontSize));
+    public UiCornerComboBox AddCornerComboBox(RectTransform parent, float x, float y, int fontSize = 15) {
+        var comboBox = UiCornerComboBox.CreateComboBox(parent, x, y).WithFontSize(Math.Max(MinFontSize, fontSize));
         _maxX = Math.Max(_maxX, x + comboBox.Width);
         MaxY = Math.Max(MaxY, y + comboBox.Height);
         return comboBox;
@@ -386,9 +382,9 @@ public partial class UiWindow : ManualBehaviour {
     }
 
     /// <summary>添加带数值标签的滑条。Adds a slider with a numeric label.</summary>
-    public UiSlider AddSlider(float x, float y, RectTransform parent, float value, float minValue, float maxValue,
+    public UiSlider AddSlider(RectTransform parent, float x, float y, float value, float minValue, float maxValue,
         string format = "G", float width = 0f) {
-        var slider = UiSlider.CreateSlider(x, y, parent, value, minValue, maxValue, format, width);
+        var slider = UiSlider.CreateSlider(parent, x, y, value, minValue, maxValue, format, width);
         var rect = slider.RectTrans;
         if (rect != null) {
             _maxX = Math.Max(_maxX, x + rect.sizeDelta.x);
@@ -399,9 +395,9 @@ public partial class UiWindow : ManualBehaviour {
     }
 
     /// <summary>添加侧边数值滑条，正的文字宽度使标签右对齐。Adds a side slider whose label aligns right for a positive text width.</summary>
-    public UiSideSlider AddSideSlider(float x, float y, RectTransform parent, float value, float minValue,
+    public UiSideSlider AddSideSlider(RectTransform parent, float x, float y, float value, float minValue,
         float maxValue, string format = "G", float width = 0f, float textWidth = 0f) {
-        var slider = UiSideSlider.CreateSlider(x, y, parent, value, minValue, maxValue, format, width, textWidth);
+        var slider = UiSideSlider.CreateSlider(parent, x, y, value, minValue, maxValue, format, width, textWidth);
         var rect = slider.RectTrans;
         if (rect != null) {
             _maxX = Math.Max(_maxX, x + rect.sizeDelta.x);
@@ -418,9 +414,9 @@ public partial class UiWindow : ManualBehaviour {
     }
 
     /// <summary>添加带数值标签的滑条。Adds a slider with a numeric label.</summary>
-    public UiSlider AddSlider<T>(float x, float y, RectTransform parent, ConfigEntry<T> config,
+    public UiSlider AddSlider<T>(RectTransform parent, float x, float y, ConfigEntry<T> config,
         ValueMapper<T> valueMapper, string format = "G", float width = 0f) {
-        var slider = UiSlider.CreateSlider(x, y, parent, SliderIndex(valueMapper, config.Value), valueMapper.Min, valueMapper.Max,
+        var slider = UiSlider.CreateSlider(parent, x, y, SliderIndex(valueMapper, config.Value), valueMapper.Min, valueMapper.Max,
             format, width);
         slider.SetLabelText(valueMapper.FormatValue(format, config.Value));
         config.SettingChanged += SettingsChanged;
@@ -446,9 +442,9 @@ public partial class UiWindow : ManualBehaviour {
     }
 
     /// <summary>添加侧边数值滑条，正的文字宽度使标签右对齐。Adds a side slider whose label aligns right for a positive text width.</summary>
-    public UiSideSlider AddSideSlider<T>(float x, float y, RectTransform parent, ConfigEntry<T> config,
+    public UiSideSlider AddSideSlider<T>(RectTransform parent, float x, float y, ConfigEntry<T> config,
         ValueMapper<T> valueMapper, string format = "G", float width = 0f, float textWidth = 0f) {
-        var slider = UiSideSlider.CreateSlider(x, y, parent, SliderIndex(valueMapper, config.Value), valueMapper.Min,
+        var slider = UiSideSlider.CreateSlider(parent, x, y, SliderIndex(valueMapper, config.Value), valueMapper.Min,
             valueMapper.Max, format, width, textWidth);
         slider.SetLabelText(valueMapper.FormatValue(format, config.Value));
         config.SettingChanged += SettingsChanged;
@@ -474,23 +470,22 @@ public partial class UiWindow : ManualBehaviour {
     }
 
     /// <summary>添加带数值标签的滑条。Adds a slider with a numeric label.</summary>
-    public UiSlider AddSlider<T>(float x, float y, RectTransform parent, ConfigEntry<T> config, T[] valueList,
+    public UiSlider AddSlider<T>(RectTransform parent, float x, float y, ConfigEntry<T> config, T[] valueList,
         string format = "G", float width = 0f) {
-        return AddSlider(x, y, parent, config, new ArrayMapper<T>(valueList), format, width);
+        return AddSlider(parent, x, y, config, new ArrayMapper<T>(valueList), format, width);
     }
 
     /// <summary>添加侧边数值滑条，正的文字宽度使标签右对齐。Adds a side slider whose label aligns right for a positive text width.</summary>
-    public UiSideSlider AddSideSlider<T>(float x, float y, RectTransform parent, ConfigEntry<T> config, T[] valueList,
+    public UiSideSlider AddSideSlider<T>(RectTransform parent, float x, float y, ConfigEntry<T> config, T[] valueList,
         string format = "G", float width = 0f, float textWidth = 0f) {
-        return AddSideSlider(x, y, parent, config, new ArrayMapper<T>(valueList), format, width, textWidth);
+        return AddSideSlider(parent, x, y, config, new ArrayMapper<T>(valueList), format, width, textWidth);
     }
 
     #endregion
 
     /// <summary>添加可编辑的文本输入框。Adds an editable text input field.</summary>
-    public InputField AddInputField(float x, float y, RectTransform parent, string text = "", int fontSize = 16,
-        string objName = "input", Action<string> onChanged = null,
-        Action<string> onEditEnd = null) {
+    public InputField AddInputField(RectTransform parent, float x, float y, string text = "",
+        Action<string> onChanged = null, Action<string> onEditEnd = null, int fontSize = 16, string objName = "input") {
         var stationWindow = UIRoot.instance.uiGame.stationWindow;
         //public InputField nameInput;
         var inputField = Instantiate(stationWindow.nameInput, parent, false);
@@ -517,7 +512,7 @@ public partial class UiWindow : ManualBehaviour {
     }
 
     /// <summary>添加可编辑的文本输入框。Adds an editable text input field.</summary>
-    public InputField AddInputField(float x, float y, float width, RectTransform parent, ConfigEntry<string> config,
+    public InputField AddInputField(RectTransform parent, float x, float y, float width, ConfigEntry<string> config,
         int fontSize = 16, string objName = "input") {
         var stationWindow = UIRoot.instance.uiGame.stationWindow;
         //public InputField nameInput;

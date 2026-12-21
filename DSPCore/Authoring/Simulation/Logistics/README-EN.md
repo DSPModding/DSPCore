@@ -13,9 +13,9 @@ Enable predicates run outside the registry lock. Registrations, replacements and
 ## Key parameters
 
 - `id`: registering the same ID again replaces this mod’s entry. Disposing the previous handle leaves its replacement active.
-- `priority`: higher values run first; equal priorities order by `ownerModGuid` then `id`.
-- `clampBoundaryOvershoot`: when enabled, per-tick displacement is limited to the remaining boundary distance before integration so high speed cannot cross the destination boundary.
-- `isEnabled`: evaluated on register, removal, or `Logistics.Refresh()`; modifiers returning false are excluded from the effective order.
+- `Priority`: higher values run first; equal priorities order by `ownerModGuid` then `id`.
+- `ClampBoundaryOvershoot`: when enabled, per-tick displacement is limited to the remaining boundary distance before integration so high speed cannot cross the destination boundary.
+- `IsEnabled`: evaluated on register, removal, or `mod.RefreshLogistics()`; modifiers returning false are excluded from the effective order.
 
 ## Runtime behavior
 
@@ -24,7 +24,7 @@ The ship loop entry in `StationComponent.InternalTickRemote` calls ship modifier
 ## Common mistakes
 
 - Assigning `EnergyMultiplier` directly overwrites the multiplier from earlier priorities; compose onto the current value instead.
-- Changing state read by `isEnabled` every frame without calling `Logistics.Refresh()` leaves the effective order stale.
+- Changing state read by `IsEnabled` every frame without calling `mod.RefreshLogistics()` leaves the effective order stale.
 - Vanilla only enables warp when warp speed exceeds sail speed by more than 1, so `WarpSpeed` changes should account for `SailSpeed`.
 
 ## Belt endpoints

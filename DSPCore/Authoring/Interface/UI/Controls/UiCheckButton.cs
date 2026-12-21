@@ -68,30 +68,30 @@ public class UiCheckButton : MonoBehaviour {
     }
 
     /// <summary>在指定位置创建开关按钮。Creates a toggle button at the given position.</summary>
-    public static UiCheckButton CreateCheckButton(float x, float y, RectTransform parent, ConfigEntry<bool> config,
+    public static UiCheckButton CreateCheckButton(RectTransform parent, float x, float y, ConfigEntry<bool> config,
         string label = "", int fontSize = 15) {
-        if (config == null) return CreateCheckButton(x, y, parent, false, label, fontSize).WithConfigEntry(null);
-        return CreateCheckButton(x, y, parent, config.Value, label, fontSize).WithConfigEntry(config);
+        if (config == null) return CreateCheckButton(parent, x, y, false, label, fontSize).BindConfig(null);
+        return CreateCheckButton(parent, x, y, config.Value, label, fontSize).BindConfig(config);
     }
 
     /// <summary>
     /// 创建并双向绑定到 DSPCore 响应式布尔配置项的开关按钮。
     /// Creates a toggle button two-way bound to a reactive DSPCore boolean option entry.
     /// </summary>
-    public static UiCheckButton CreateCheckButton(float x, float y, RectTransform parent, OptionEntry<bool> option,
-        string label = "", int fontSize = 15, Action<bool> onChanged = null) {
-        if (option == null) return CreateCheckButton(x, y, parent, false, label, fontSize).WithOptionEntry(null, onChanged);
-        return CreateCheckButton(x, y, parent, option.Value, label, fontSize).WithOptionEntry(option, onChanged);
+    public static UiCheckButton CreateCheckButton(RectTransform parent, float x, float y, OptionEntry<bool> option,
+        string label = "", Action<bool> onChanged = null, int fontSize = 15) {
+        if (option == null) return CreateCheckButton(parent, x, y, false, label, fontSize).BindOption(null, onChanged);
+        return CreateCheckButton(parent, x, y, option.Value, label, fontSize).BindOption(option, onChanged);
     }
 
     /// <summary>在指定位置创建开关按钮。Creates a toggle button at the given position.</summary>
-    public static UiCheckButton CreateCheckButton(float x, float y, RectTransform parent, bool check, string label = "",
+    public static UiCheckButton CreateCheckButton(RectTransform parent, float x, float y, bool check, string label = "",
         int fontSize = 15) {
-        return CreateCheckButton(x, y, parent, fontSize).WithCheck(check).WithLabelText(label);
+        return CreateCheckButton(parent, x, y, fontSize).WithCheck(check).WithLabelText(label);
     }
 
     /// <summary>在指定位置创建开关按钮。Creates a toggle button at the given position.</summary>
-    public static UiCheckButton CreateCheckButton(float x, float y, RectTransform parent, int fontSize = 15) {
+    public static UiCheckButton CreateCheckButton(RectTransform parent, float x, float y, int fontSize = 15) {
         InitBaseObject();
         var go = Instantiate(_baseObject, parent, false);
         go.name = "dspcore-check-button";
@@ -130,7 +130,7 @@ public class UiCheckButton : MonoBehaviour {
     }
 
     /// <summary>设置控件的标签文本。Sets the control label.</summary>
-    public void SetLabelText(string val) {
+    internal void SetLabelText(string val) {
         if (LabelText != null) {
             UiControlLocalization.SetLabel(LabelText, val);
         }
@@ -142,7 +142,7 @@ public class UiCheckButton : MonoBehaviour {
     private Action<bool> _optionChanged;
 
     /// <summary>双向绑定配置项，传空值解除原绑定。Binds a configuration entry in both directions or unbinds it when null.</summary>
-    public void SetConfigEntry(ConfigEntry<bool> config) {
+    internal void SetConfigEntry(ConfigEntry<bool> config) {
         UnbindAll();
         if (config == null) return;
         _config = config;
@@ -158,7 +158,7 @@ public class UiCheckButton : MonoBehaviour {
     /// 将开关按钮双向绑定到 DSPCore 响应式布尔配置项，并在控件销毁时自动退订。
     /// Two-way binds this toggle button to a DSPCore reactive boolean option entry and unsubscribes on destroy.
     /// </summary>
-    public void SetOptionEntry(OptionEntry<bool> option, Action<bool> onChanged = null) {
+    internal void SetOptionEntry(OptionEntry<bool> option, Action<bool> onChanged = null) {
         UnbindAll();
         if (option == null) return;
         _option = option;
@@ -170,6 +170,9 @@ public class UiCheckButton : MonoBehaviour {
         };
         option.Changed += _optionChanged;
     }
+
+    /// <summary>解除当前配置绑定并停止接收变更。Releases the current binding and stops receiving changes.</summary>
+    public void Unbind() => UnbindAll();
 
     private void UnbindAll() {
         if (_config != null && _configChanged != null) _config.SettingChanged -= _configChanged;
@@ -272,7 +275,7 @@ public class UiCheckButton : MonoBehaviour {
     }
 
     /// <summary>更新图标，传空值隐藏图标。Updates the icon or hides it when null.</summary>
-    public void SetIcon(Sprite sprite = null) {
+    internal void SetIcon(Sprite sprite = null) {
         if (Icon == null) {
             if (sprite != null) WithIcon(sprite);
             return;
@@ -288,7 +291,7 @@ public class UiCheckButton : MonoBehaviour {
     }
 
     /// <summary>绑定配置项并返回当前控件。Binds a configuration entry and returns this control.</summary>
-    public UiCheckButton WithConfigEntry(ConfigEntry<bool> config) {
+    public UiCheckButton BindConfig(ConfigEntry<bool> config) {
         SetConfigEntry(config);
         return this;
     }
@@ -297,7 +300,7 @@ public class UiCheckButton : MonoBehaviour {
     /// 链式绑定到 DSPCore 响应式布尔配置项。
     /// Fluently two-way binds this toggle button to a DSPCore reactive boolean option entry.
     /// </summary>
-    public UiCheckButton WithOptionEntry(OptionEntry<bool> option, Action<bool> onChanged = null) {
+    public UiCheckButton BindOption(OptionEntry<bool> option, Action<bool> onChanged = null) {
         SetOptionEntry(option, onChanged);
         return this;
     }

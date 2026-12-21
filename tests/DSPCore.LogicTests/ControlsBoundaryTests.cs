@@ -84,13 +84,13 @@ internal static partial class Program
         Equal(7f, reentrant.Value, "side slider callback write applies");
         Equal("7", reentrant.LabelText.text, "side slider callback write updates label");
 
-        ThrowsUi<ArgumentOutOfRangeException>(() => UiSideSlider.CreateSlider(0f, 0f, new RectTransform(), -1f),
+        ThrowsUi<ArgumentOutOfRangeException>(() => UiSideSlider.CreateSlider(new RectTransform(), 0f, 0f, -1f),
             "negative side slider width rejected");
-        ThrowsUi<ArgumentOutOfRangeException>(() => UiSideSlider.CreateSlider(0f, 0f, new RectTransform(), 0f, float.NaN),
+        ThrowsUi<ArgumentOutOfRangeException>(() => UiSideSlider.CreateSlider(new RectTransform(), 0f, 0f, 0f, float.NaN),
             "NaN side slider text width rejected");
-        ThrowsUi<ArgumentOutOfRangeException>(() => UiSideSlider.CreateSlider(0f, 0f, new RectTransform(), 5f, 10f, 0f),
+        ThrowsUi<ArgumentOutOfRangeException>(() => UiSideSlider.CreateSlider(new RectTransform(), 0f, 0f, 5f, 10f, 0f),
             "reversed side slider range rejected before creation");
-        ThrowsUi<ArgumentOutOfRangeException>(() => UiSideSlider.CreateSlider(0f, 0f, new RectTransform(), float.NaN, 0f, 10f),
+        ThrowsUi<ArgumentOutOfRangeException>(() => UiSideSlider.CreateSlider(new RectTransform(), 0f, 0f, float.NaN, 0f, 10f),
             "NaN side slider value rejected before creation");
     }
 
@@ -154,33 +154,32 @@ internal static partial class Program
 
     private static void ComboBoxNullAndShrink()
     {
-        var combo = UiComboBox.CreateComboBox(0f, 0f, new RectTransform());
-        combo.SetItems("a", "b", "c");
+        var combo = UiComboBox.CreateComboBox(new RectTransform(), 0f, 0f);
+        combo.WithItems("a", "b", "c");
         Equal("c", combo.Items[2], "dropdown exposes labels in display order");
-        combo.SetIndex(2);
+        combo.WithIndex(2);
         UIComboBox raw = ReadRawCombo(combo);
         Equal(2, raw.itemIndex, "combo index set before shrink");
-        combo.SetItems("x");
+        combo.WithItems("x");
         Equal("x", combo.Items[0], "items follows the replacement list");
         Equal(0, raw.itemIndex, "shrink clamps combo index to the last item");
         Equal(1, raw.DropDownCount, "combo dropdown count follows item count");
-        combo.SetItems(null!);
+        combo.WithItems(null!);
         Equal(0, combo.Items.Count, "null item array clears combo items");
         Equal(0, raw.itemIndex, "empty combo resets index to zero");
-        combo.SetConfigEntry(null!);
+        combo.BindConfig(null!);
 
-        var corner = UiCornerComboBox.CreateComboBox(0f, 0f, new RectTransform());
-        corner.SetItems("a", "b", "c");
-        corner.SetIndex(2);
+        var corner = UiCornerComboBox.CreateComboBox(new RectTransform(), 0f, 0f);
+        corner.WithItems("a", "b", "c").WithIndex(2);
         UIComboBox rawCorner = ReadRawCornerCombo(corner);
         Equal(2, rawCorner.itemIndex, "corner combo index set before shrink");
-        corner.SetItems("x");
+        corner.WithItems("x");
         Equal(0, rawCorner.itemIndex, "shrink clamps corner combo index to the last item");
         Equal(1, rawCorner.DropDownCount, "corner dropdown count follows item count");
-        corner.SetItems(null!);
+        corner.WithItems(null!);
         Equal(0, rawCorner.Items.Count, "null item array clears corner combo items");
         Equal(0, rawCorner.itemIndex, "empty corner combo resets index to zero");
-        corner.SetConfigEntry(null!);
+        corner.BindConfig(null!);
     }
 
     private static void ComboOptionBindings()
@@ -190,14 +189,14 @@ internal static partial class Program
         var choices = new[] { new OptionChoice("a", "First"), new OptionChoice("b", "Second") };
         var mode = first.BindChoice("Mode", "a", choices, "Mode");
         var other = second.BindChoice("Mode", "a", choices, "Mode");
-        var combo = UiComboBox.CreateComboBox(0f, 0f, new RectTransform());
-        var corner = UiCornerComboBox.CreateComboBox(0f, 0f, new RectTransform());
+        var combo = UiComboBox.CreateComboBox(new RectTransform(), 0f, 0f);
+        var corner = UiCornerComboBox.CreateComboBox(new RectTransform(), 0f, 0f);
         var raw = ReadRawCombo(combo);
         var rawCorner = ReadRawCornerCombo(corner);
         var changes = new List<string>();
         int selections = 0;
-        combo.WithOptionEntry(mode, changes.Add);
-        corner.SetOptionEntry(mode);
+        combo.BindOption(mode, changes.Add);
+        corner.BindOption(mode);
         corner.OnSelChanged += _ => selections++;
         Equal("Second", rawCorner.Items[1], "corner dropdown uses the display name");
         rawCorner.itemIndex = 1;
@@ -208,21 +207,25 @@ internal static partial class Program
         Equal(1, changes.Count, "binding fires only for actual changes");
         Equal("b", changes[0], "option callback receives the raw value");
         var index = first.BindInt("Index", 0, "Index");
-        corner.WithOptionEntry(index);
+        corner.BindOption(index);
         rawCorner.itemIndex = 1;
         rawCorner.onItemIndexChange.Invoke();
         Equal(1, index.Value, "integer binding writes an index");
         var entry = first.BindEnum("Enum", TestMode.Second, "Enum");
-        corner.WithOptionEntry(entry);
+        corner.BindOption(entry);
         Equal(1, rawCorner.itemIndex, "enum value maps to a zero-based index");
         rawCorner.itemIndex = 0;
         rawCorner.onItemIndexChange.Invoke();
         Equal(TestMode.First, entry.Value, "enum binding writes the enum value");
         Equal(1, index.Value, "rebinding removes the previous integer listener");
         Equal(3, selections, "only user selection raises dropdown events");
-        combo.SetOptionEntry((OptionEntry<string>)null!);
+        combo.Unbind();
         mode.Value = "a";
         Equal(1, changes.Count, "unbound string callback stays detached");
+        combo.BindOption(mode, changes.Add);
+        combo.BindOption((OptionEntry<string>)null!);
+        mode.Value = "b";
+        Equal(1, changes.Count, "null string binding also detaches the callback");
         typeof(UiCornerComboBox).GetMethod("OnDestroy", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(corner, null);
         entry.Value = TestMode.Second;
         Equal(0, rawCorner.itemIndex, "destroy removes enum listener");
@@ -358,14 +361,14 @@ internal static partial class Program
         var items = new[] { new PagingItem { Key = "a", Version = 1 } };
         var rendered = new List<int>();
         UiPagedList<PagingItem>? list = null;
-        list = Ui.PagedList(new RectTransform(), "versioned", 0, 0, 300, 300,
+        list = Ui.PagedList(new RectTransform(), 0, 0, 300, 300,
             (PagingItem item) => item.Key, (_, item, _) =>
             {
                 rendered.Add(item.Version);
                 if (item.Version != 1) return;
                 item.Version++;
                 list!.Refresh(items);
-            }, 2, "empty");
+            }, o => { o.ObjectName = "versioned"; o.PageSize = 2; o.EmptyText = "empty"; });
         list.VersionSelector = item => item.Version;
         list.Refresh(items);
         list.Refresh(items);
@@ -376,8 +379,9 @@ internal static partial class Program
     {
         var parent = new GameObject("paged-list-parent", typeof(RectTransform)).GetComponent<RectTransform>()!;
         parent.sizeDelta = new Vector2(320f, 300f);
-        var list = Ui.PagedList(parent, "test-list", 0f, 0f, 280f, 300f,
-            (PagingItem item) => item.Key, (_, _, _) => { }, 2, "empty");
+        var list = Ui.PagedList(parent, 0f, 0f, 280f, 300f,
+            (PagingItem item) => item.Key, (_, _, _) => { },
+            o => { o.ObjectName = "test-list"; o.PageSize = 2; o.EmptyText = "empty"; });
         var seen = new List<string?>();
         list.SelectionChanged += key => seen.Add(key);
         var items = new List<PagingItem>
@@ -420,9 +424,9 @@ internal static partial class Program
         Equal(6, seen.Count, "empty-to-nonempty raises selection callback");
         Equal("z", seen[5], "empty-to-nonempty callback key");
 
-        ThrowsUi<ArgumentOutOfRangeException>(() => Ui.PagedList(parent, "bad-width", 0f, 0f, float.NaN, 100f,
+        ThrowsUi<ArgumentOutOfRangeException>(() => Ui.PagedList(parent, 0f, 0f, float.NaN, 100f,
             (PagingItem item) => item.Key, (_, _, _) => { }), "paged list rejects NaN width");
-        ThrowsUi<ArgumentOutOfRangeException>(() => Ui.PagedList(parent, "bad-height", 0f, 0f, 100f, float.PositiveInfinity,
+        ThrowsUi<ArgumentOutOfRangeException>(() => Ui.PagedList(parent, 0f, 0f, 100f, float.PositiveInfinity,
             (PagingItem item) => item.Key, (_, _, _) => { }), "paged list rejects non-finite height");
         ThrowsUi<ArgumentOutOfRangeException>(() => list.RefreshInterval = float.NaN, "paged list rejects NaN refresh interval");
         ThrowsUi<ArgumentOutOfRangeException>(() => list.RefreshInterval = float.NegativeInfinity,

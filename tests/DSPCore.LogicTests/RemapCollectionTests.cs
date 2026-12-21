@@ -95,12 +95,13 @@ internal static partial class Program
         int targetModel = ProtoIds.GetSnapshot().Entries.Single(e => e.Kind == ProtoKind.Model).RuntimeId;
         var events = new List<string>();
         var handler = new CounterHandler();
-        DspCore.Bind("owner", ModKind.Standard).Save(handler, legacyDspModSaveImport: new(r => { events.Add("post"); handler.Import(r); })
+        var mod = DspCore.Bind("owner", ModKind.Standard);
+        mod.Save(handler, options => options.LegacyDspModSaveImport = new(r => { events.Add("post"); handler.Import(r); })
         {
-            BeforeGameImport = r => { if (r.ReadInt32() == 72) DspCore.Bind("owner", ModKind.Standard).ActivateLegacyProtoIds("old"); }
+            BeforeGameImport = r => { if (r.ReadInt32() == 72) mod.ActivateLegacyProtoIds("old"); }
         });
-        DspCore.Bind("owner", ModKind.Standard).OnProtoIdsRemapped(_ => events.Add("replaced"));
-        DspCore.Bind("owner", ModKind.Standard).OnProtoIdsRemapped(table => events.Add(ReferenceEquals(table, Saves.CurrentProtoIdRemap) ? "remap" : "wrong"));
+        using var replaced = mod.OnProtoIdsRemapped(_ => events.Add("replaced"));
+        using var current = mod.OnProtoIdsRemapped(table => events.Add(ReferenceEquals(table, Saves.CurrentProtoIdRemap) ? "remap" : "wrong"));
         Lifecycle.OnAfterLoad(() => events.Add("after"));
         True(SaveRuntime.OnPreLoad("origin"), "recognized old format");
         var map = Saves.CurrentProtoIdRemap!;
@@ -117,7 +118,7 @@ internal static partial class Program
         ProtoIdLoadContext.Notify();
         SequenceEqual(new[] { "post", "remap", "after" }, events, "notification order");
         True(Saves.CurrentProtoIdRemap == null, "finalized");
-        Reject<InvalidOperationException>(() => DspCore.Bind("owner", ModKind.Standard).ActivateLegacyProtoIds("old"));
+        Reject<InvalidOperationException>(() => mod.ActivateLegacyProtoIds("old"));
         True(SaveRuntime.OnPreLoad("different") && Saves.CurrentProtoIdRemap == null, "legacy does not leak");
         SaveRuntime.CloseLoadStream();
         ProtoIdLoadContext.Unavailable = "test guard";
@@ -127,10 +128,10 @@ internal static partial class Program
     {
         DspCore.ProtoRegistration.Data("owner", data =>
         {
-            data.RegisterItem(new ItemProto(), ProtoStableId.Of("tower", 9100, "old-tower"));
-            data.RegisterModel(new ModelProto(), new ProtoStableId("tower", 1100) { RangeLength = 2 });
+            data.RegisterItem(new ProtoStableId("tower", 9100, ["old-tower"]), new ItemProto());
+            data.RegisterModel(new ProtoStableId("tower", 1100) { RangeLength = 2 }, new ModelProto());
             DspCore.ProtoRegistration.Register(typeof(ModelProto), new ModelProto { ID = 1101 }, "owner", kind: ProtoKind.Model);
-            data.RegisterModel(new ModelProto(), ProtoStableId.Of("vehicle", 1200));
+            data.RegisterModel(new ProtoStableId("vehicle", 1200), new ModelProto());
             data.RegisterLegacyBuildingModel("tower", "tower", 1100, "same");
             data.RegisterLegacyId(ProtoKind.Model, "vehicle", 1100, "global");
             data.RegisterLegacyBuildingModel("tower", "tower", 651, "moved");
@@ -172,7 +173,7 @@ internal static partial class Program
     {
         DspCore.ProtoRegistration.Data("owner", data =>
         {
-            data.CreateItem("machine", preferredId: 9100);
+            data.CreateItem(new ProtoStableId("machine", 9100));
             data.RegisterLegacyId(ProtoKind.Item, "machine", 8061, "old");
         });
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
@@ -181,23 +182,34 @@ internal static partial class Program
         WriteLegacy("before", ("old-key", 0));
         WriteLegacy("after", ("old-key", 1));
         var owner = new CounterHandler { Value = 42 };
-        DspCore.Bind("owner", ModKind.Standard).Save(owner, CoreLoadOrder.Preload, new(owner.Import)
+        var mod = DspCore.Bind("owner", ModKind.Standard);
+        mod.Save(owner, options =>
         {
-            FileKey = "old-key",
-            BeforeGameImport = reader =>
+            options.LoadOrder = CoreLoadOrder.Preload;
+            options.LegacyDspModSaveImport = new(owner.Import)
             {
-                int version = reader.ReadInt32();
-                if (version != 0) DspCore.Bind("owner", ModKind.Standard).ActivateLegacyProtoIds("old");
-                if (version != 72) throw new InvalidDataException();
-            }
+                FileKey = "old-key",
+                BeforeGameImport = reader =>
+                {
+                    int version = reader.ReadInt32();
+                    if (version != 0) mod.ActivateLegacyProtoIds("old");
+                    if (version != 72) throw new InvalidDataException();
+                }
+            };
         });
         foreach (string id in new[] { "a", "z" })
-            DspCore.Bind(id, ModKind.Standard).Save(new CounterHandler(), CoreLoadOrder.Preload, new(_ => throw new InvalidOperationException())
-            { BeforeGameImport = _ => throw new InvalidDataException() });
-        Lifecycle.OnBeforeLoad(name => { if (name == "duplicate") DspCore.Bind("owner", ModKind.Standard).ActivateLegacyProtoIds("old"); });
+            DspCore.Bind(id, ModKind.Standard).Save(new CounterHandler(), options =>
+            {
+                options.LoadOrder = CoreLoadOrder.Preload;
+                options.LegacyDspModSaveImport = new(_ => throw new InvalidOperationException())
+                {
+                    BeforeGameImport = _ => throw new InvalidDataException()
+                };
+            });
+        Lifecycle.OnBeforeLoad(name => { if (name == "duplicate") mod.ActivateLegacyProtoIds("old"); });
         Lifecycle.OnBeforeLoad(name =>
         {
-            if (name is "duplicate" or "lifecycle" or "unrelated") DspCore.Bind("owner", ModKind.Standard).ActivateLegacyProtoIds("old");
+            if (name is "duplicate" or "lifecycle" or "unrelated") mod.ActivateLegacyProtoIds("old");
             if (name is "duplicate" or "lifecycle") throw new InvalidDataException();
         });
         Lifecycle.OnBeforeLoad(name => { if (name == "unrelated") throw new InvalidDataException(); });

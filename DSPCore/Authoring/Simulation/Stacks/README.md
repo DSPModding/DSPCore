@@ -4,9 +4,9 @@
 
 ## 注册与刷新
 
-在插件 `Awake` 或原型数据阶段用 `mod.StackModifier(...)` 注册。同一模组 GUID 和 ID 的新声明会替换旧声明。用 `StackScope.PlayerInventory`、`StorageBox` 或 `DeliveryPackage` 指定单个容器，或者用 `All` 覆盖这三处。`itemId`、`itemType` 和 `predicate` 可以合用，物品须同时满足声明中的筛选条件。
+在插件 `Awake` 或原型数据阶段用 `mod.RegisterStackModifier(id, scope, (kind, value), configure)` 注册。同一模组 GUID 和 ID 的新声明会替换旧声明。用 `StackScope.PlayerInventory`、`StorageBox` 或 `DeliveryPackage` 指定单个容器，或者用 `All` 覆盖这三处。`ItemId`、`ItemType` 和 `Predicate` 可以合用，物品须同时满足声明中的筛选条件。
 
-DSPCore 在原型加载完成及存档载入之后刷新。游戏过程中如果科技或配置改变了 `isEnabled` 的结果，就在主线程调用 `Stacks.Refresh()`。刷新会重新求值启用条件并更新已加载的仓储格子、玩家背包与配送栏。`Stacks.GetCapacity(itemProto, scope)` 可以查询指定物品的名义单格容量。刷新前列出待刷新状态；诊断文本会列出刷新时的策略、声明来源和启用状态。
+DSPCore 在原型加载完成及存档载入之后刷新。游戏过程中如果科技或配置改变了 `IsEnabled` 的结果，就在主线程调用 `mod.RefreshStacks()`。刷新会重新求值启用条件并更新已加载的仓储格子、玩家背包与配送栏。`itemProto.GetStackCapacity(scope)` 可以查询指定物品的名义单格容量。刷新前列出待刷新状态；诊断文本会列出刷新时的策略、声明来源和启用状态。
 
 所有声明都被禁用，或跨启动后不再存在任何堆叠声明时，刷新和读档会把手动受管的玩家背包、普通储物箱和配送栏格子容量恢复为基础容量表的值，同时保留格内现有数量和增产点数。恢复只处理受管容器中的有效物品格；燃料、弹药等第三方或非普通仓储格，以及无效或未受管格子保持原样。注册、查询、求值和刷新快照均受锁保护。
 

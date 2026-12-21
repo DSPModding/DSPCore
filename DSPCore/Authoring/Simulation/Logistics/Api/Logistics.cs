@@ -34,37 +34,63 @@ public static class Logistics
     /// <param name="mod">已绑定的模组。Bound mod.</param>
     /// <param name="id">模组内唯一 ID。Mod-unique ID.</param>
     /// <param name="modifier">上下文修饰回调。Context modifier callback.</param>
-    /// <param name="priority">数值越大越先执行。Higher values run first.</param>
-    /// <param name="clampBoundaryOvershoot">是否按剩余边界距离限制单 Tick 位移。Whether to clamp per-tick displacement to the remaining boundary distance.</param>
-    /// <param name="isEnabled">可选启用条件，刷新时求值。Optional enabled condition evaluated on refresh.</param>
+    /// <param name="configure">配置优先级、生效条件和位移限制。Configures priority, activation and boundary clamping.</param>
     /// <returns>释放后移除该修饰器的句柄。Handle that removes the modifier when disposed.</returns>
     public static IDisposable RegisterLogisticsShipModifier(
         this ModContext mod,
         string id,
         LogisticsShipSpeedModifier modifier,
-        int priority = 0,
-        bool clampBoundaryOvershoot = false,
-        Func<bool>? isEnabled = null) =>
-        LogisticsRuntime.Registry.RegisterShipModifier(id, mod?.Guid ?? throw new ArgumentNullException(nameof(mod)), modifier, priority, clampBoundaryOvershoot, isEnabled);
+        Action<LogisticsShipOptions>? configure = null)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        var options = new LogisticsShipOptions();
+        configure?.Invoke(options);
+        return LogisticsRuntime.Registry.RegisterShipModifier(id, mod.Guid, modifier, options.Priority, options.ClampBoundaryOvershoot, options.IsEnabled);
+    }
 
     /// <summary>注册航程能量修饰器，按倍率组合原版能量消耗。 Registers a trip energy modifier that composes onto the vanilla energy cost by multiplier.</summary>
     /// <param name="mod">已绑定的模组。Bound mod.</param>
     /// <param name="id">模组内唯一 ID。Mod-unique ID.</param>
     /// <param name="modifier">上下文修饰回调。Context modifier callback.</param>
-    /// <param name="priority">数值越大越先执行。Higher values run first.</param>
-    /// <param name="isEnabled">可选启用条件，刷新时求值。Optional enabled condition evaluated on refresh.</param>
+    /// <param name="configure">配置优先级和生效条件。Configures priority and activation.</param>
     /// <returns>释放后移除该修饰器的句柄。Handle that removes the modifier when disposed.</returns>
     public static IDisposable RegisterLogisticsTripEnergyModifier(
         this ModContext mod,
         string id,
         LogisticsTripEnergyModifier modifier,
-        int priority = 0,
-        Func<bool>? isEnabled = null) =>
-        LogisticsRuntime.Registry.RegisterTripEnergyModifier(id, mod?.Guid ?? throw new ArgumentNullException(nameof(mod)), modifier, priority, isEnabled);
+        Action<LogisticsModifierOptions>? configure = null)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        var options = new LogisticsModifierOptions();
+        configure?.Invoke(options);
+        return LogisticsRuntime.Registry.RegisterTripEnergyModifier(id, mod.Guid, modifier, options.Priority, options.IsEnabled);
+    }
 
     /// <summary>重新求值启用条件并刷新生效顺序。 Re-evaluates enabled conditions and refreshes effective order.</summary>
-    public static void Refresh() => LogisticsRuntime.Registry.Refresh();
+    public static void RefreshLogistics(this ModContext mod)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        LogisticsRuntime.Registry.Refresh();
+    }
 
     /// <summary>返回按生效顺序排列的修饰器描述行。 Returns modifier description lines in effective order.</summary>
     public static IReadOnlyList<string> Describe() => LogisticsRuntime.Registry.Describe();
+}
+
+/// <summary>设置物流修饰器优先级和生效条件。Configures priority and activation for logistics modifiers.</summary>
+public class LogisticsModifierOptions
+{
+    internal LogisticsModifierOptions() { }
+    /// <summary>数值越大越先执行，默认为零。Higher priorities run first, defaulting to zero.</summary>
+    public int Priority { get; set; }
+    /// <summary>刷新时判断是否启用，默认启用。Evaluated on refresh and enabled by default.</summary>
+    public Func<bool>? IsEnabled { get; set; }
+}
+
+/// <summary>设置运输船速度修饰器。Configures ship speed modifiers.</summary>
+public sealed class LogisticsShipOptions : LogisticsModifierOptions
+{
+    internal LogisticsShipOptions() { }
+    /// <summary>按剩余边界距离限制每步位移，默认关闭。Limits each step to the remaining boundary distance, disabled by default.</summary>
+    public bool ClampBoundaryOvershoot { get; set; }
 }

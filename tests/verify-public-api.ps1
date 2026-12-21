@@ -7,11 +7,112 @@ $paths = ([xml](Get-Content -Raw (Join-Path $root 'DefaultPath.props'))).Project
 $bin = Join-Path $root "DSPCore/bin/$Configuration"
 $module = [Mono.Cecil.ModuleDefinition]::ReadModule("$bin/DSPCore.dll")
 $errors = [Collections.Generic.List[string]]::new()
+# Compile against the shipped DLL, so internal helpers cannot accidentally leak into examples.
+function Test-Examples {
+    $sdk = (dotnet --version).Trim()
+    $sdkPath = (dotnet --list-sdks | Where-Object { $_.StartsWith("$sdk [") }) -replace '^.+?\[(.+)\]$', '$1'
+    $compiler = Join-Path $sdkPath "$sdk/Roslyn/bincore/csc.dll"
+    $framework = "${env:ProgramFiles(x86)}/Reference Assemblies/Microsoft/Framework/.NETFramework/v4.7.2"
+    if (!(Test-Path "$framework/mscorlib.dll")) {
+        $cache = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { "$env:USERPROFILE/.nuget/packages" }
+        $framework = "$cache/microsoft.netframework.referenceassemblies.net472/1.0.3/build/.NETFramework/v4.7.2"
+    }
+    $core = "$($paths.ProfileDir)/BepInEx/core"
+    $dump = "$($paths.ProfileDir)/BepInEx/DumpedAssemblies/DSPGAME"
+    $managed = "$($paths.DSPGameDir)/DSPGAME_Data/Managed"
+    $refs = @("$bin/DSPCore.dll", "$framework/mscorlib.dll", "$framework/System.dll", "$framework/System.Core.dll",
+        "$framework/System.Runtime.Serialization.dll", "$framework/Facades/netstandard.dll", "$core/BepInEx.dll", "$core/0Harmony.dll",
+        "$dump/Assembly-CSharp.dll", "$dump/UnityEngine.CoreModule.dll", "$dump/UnityEngine.UI.dll", "$managed/Newtonsoft.Json.dll",
+        "$managed/UnityEngine.dll", "$managed/UnityEngine.UIModule.dll", "$managed/UnityEngine.IMGUIModule.dll",
+        "$managed/UnityEngine.TextRenderingModule.dll", "$managed/UnityEngine.AssetBundleModule.dll")
+    $examples = @(Get-ChildItem "$root/DSPCore/Authoring" -Recurse -Filter '*.cs' -File | Where-Object { $_.FullName -match '[\\/]Examples[\\/]' })
+    if (!$examples.Count) { throw 'No author examples found' }
+    $out = "$root/DSPCore/obj/$Configuration/AuthorExamples"
+    [void][IO.Directory]::CreateDirectory($out)
+    $argsFile = @($refs | ForEach-Object { '-r:"' + $_ + '"' }) + @($examples | ForEach-Object { '"' + $_.FullName + '"' })
+    Set-Content "$out.rsp" $argsFile -Encoding UTF8
+    & dotnet $compiler -nologo -langversion:latest -nullable:enable -target:library "-out:$out.dll" "@$out.rsp"
+    if ($LASTEXITCODE) { throw 'Author examples failed to compile' }
+    Write-Output "[PASS] $($examples.Count) author examples against $Configuration"
+}
+
 function Check-Attributes($member) {
     foreach ($attribute in $member.CustomAttributes) {
         if ($attribute.AttributeType.FullName -eq 'System.ObsoleteAttribute') { $errors.Add("Obsolete: $member") }
     }
 }
+# Count the business inputs a caller actually has to supply. Extension receivers,
+# outputs, compiler-generated records and delegate plumbing are not inputs.
+function Check-Shape($type, $method) {
+    if (($method.IsSpecialName -and !$method.IsConstructor) -or $method.Name -eq 'Deconstruct' -or
+        $type.BaseType.FullName -eq 'System.MulticastDelegate') { return }
+    $id = "$($type.Name).$($method.Name)"
+    $parameters = $method.Parameters
+    $start = [int]($method.CustomAttributes.AttributeType.FullName -contains 'System.Runtime.CompilerServices.ExtensionAttribute')
+    $required = 0
+    for ($i = $start; $i -lt $parameters.Count; $i++) {
+        $p = $parameters[$i]
+        $variadic = $p.CustomAttributes.AttributeType.FullName -contains 'System.ParamArrayAttribute'
+        if (!$p.IsOptional -and !$p.IsOut -and !$variadic) { $required++ }
+        if ($i -eq $start) { continue }
+        $previous = $parameters[$i-1]
+        if ($previous.ParameterType.FullName -eq 'System.Boolean' -and $p.ParameterType.FullName -eq 'System.Boolean') {
+            $errors.Add("Adjacent boolean switches: $method")
+        }
+        if ($variadic -and $previous.IsOptional) { $errors.Add("Optional argument before params: $method") }
+    }
+    if ($required -gt 3 -and $required -gt $groupedInputs[$id]) { $errors.Add("Explain $required required business arguments: $id") }
+    if ($type.Name -like '*Builder' -and $method.Name -in 'Finish','Complete','Commit') { $errors.Add("Unexpected builder terminator: $method") }
+    if ($method.Name -in 'ClaimExclusiveDomain','DeclareDomainCompatibleWith','PatchForPlugin','InteropId','IconFromFile','IconFromResources') {
+        $errors.Add("Retired path: $method")
+    }
+    if ($type.Name -eq 'Interop' -and $method.Name -in 'Publish','Subscribe','RegisterCommand','PublishService' -and $start -ne 1) {
+        $errors.Add("Expected a scoped interop operation: $method")
+    }
+    if ($method.IsConstructor -or $method.IsSpecialName) { return }
+    # Every pair of named parameters shared by overloads must retain its order.
+    for ($i = $start; $i -lt $parameters.Count; $i++) {
+        for ($j = $i+1; $j -lt $parameters.Count; $j++) {
+            $a = $parameters[$i].Name
+            $b = $parameters[$j].Name
+            if ($order.ContainsKey("$id/$b/$a")) { $errors.Add("Inconsistent order of $a and $b in $id") }
+            $order["$id/$a/$b"] = $true
+        }
+    }
+}
+$order = @{}
+# Upper bounds count the receiver separately. Each exception is a specific family of inseparable inputs.
+$groupedInputs = @{
+    # A rectangle, its parent and the value or rendering callback displayed inside it.
+    'GridDsl.Inset'=4; 'LayoutInsets..ctor'=4; 'LayoutRect..ctor'=4
+    'Ui.InputField'=4; 'Ui.NumberField'=4; 'Ui.Pager'=4; 'Ui.ScrollView'=5; 'Ui.PagedList'=7; 'Ui.CardBrowser'=8
+    'UiCheckBox.CreateCheckBox'=4; 'UiCheckButton.CreateCheckButton'=4; 'UiImageButton.CreateImageButton'=4
+    'UiProgressBar.CreateProgressBar'=6; 'UiSideSlider.CreateSlider'=6; 'UiSlider.CreateSlider'=6
+    'UiRectTransformUtils.Clone'=4; 'UiRectTransformUtils.NormalizeRectWithMargin'=5
+    'UiWindow.AddCheckBox'=4; 'UiWindow.AddColumnButton'=4; 'UiWindow.AddText'=4; 'UiWindow.AddInputField'=5
+    'UiWindow.AddSlider'=6; 'UiWindow.AddSideSlider'=6; 'UiWindow.AddTipsButton'=5
+    'UiPageLayout.AddCardSummary'=4; 'UiPageLayout.AddCardTitle'=5; 'UiPageLayout.AddCenteredText'=10
+    'UiPageLayout.AddEmptyStateHint'=6; 'UiPageLayout.AddHorizontalDivider'=4; 'UiPageLayout.AddVerticalDivider'=4
+    'UiPageLayout.CreateCard'=8; 'UiPageLayout.CreateContentCard'=6; 'UiPageLayout.CreateFlatPanel'=6
+    'UiPageLayout.CreateNavRow'=8; 'UiPageLayout.CreateScrollableArea'=7; 'UiPageLayout.CreateScrollableContentCard'=7
+    'UiPageLayout.CreateSectionHeader'=5
+    # World geometry, vertex channels and reusable destination buffers on rendering paths.
+    'StellarVirtualMapping.MapPoint'=6; 'StellarVirtualMapping.TransformVertices'=8; 'VirtualMappedMesh.Draw'=6
+    # Asset source (bundle + name), binding identity and destination (kind + ID).
+    'ItemProtoAuthoringExtensions.BindAssetBundleIcon'=4; 'RecipeProtoAuthoringExtensions.BindAssetBundleIcon'=4
+    'ModResourcePack.BindAssemblyIconToProto'=5; 'ModResourcePack.BindAssetBundleIconToProto'=5
+    'ModResourcePack.BindEmbeddedIconToProto'=5; 'ModResourcePack.BindIconToProto'=4
+    # A request and its sender, room and handler. Migration requires both identities and the migration key.
+    'HostRequestStream.Dispatch'=4; 'ProtoPhaseContext.RegisterLegacyBuildingModel'=4; 'ProtoPhaseContext.RegisterLegacyId'=4
+    # Distribution coefficients and separate production input/output and active/idle energy figures.
+    'ThemeProtoAuthoringExtensions.SetRareVein'=5; 'ThemeProtoAuthoringExtensions.SetVeinDistribution'=4
+    'ProductionRateResult..ctor'=4
+    # ID, display name, domain and default value, or input plus callback.
+    'NewGameOptionContext.FloatRange'=4; 'NewGameOptionContext.IntRange'=4
+    'ProductionParameterSpec.CreateEnum'=4; 'ProductionParameterSpec.CreateIntRange'=4
+    'UiDialogs.Input'=4; 'KeyBinds.BindKey'=4
+}
+
 function Check-Type($type) {
     Check-Attributes $type
     if ($type.Name -match '(Registry|Facade|Reporter|DataView)(`\d+)?$' -or
@@ -22,8 +123,9 @@ function Check-Type($type) {
     foreach ($method in $type.Methods) {
         if (!$method.IsPublic -and !$method.IsFamily -and !$method.IsFamilyOrAssembly) { continue }
         Check-Attributes $method
+        Check-Shape $type $method
         if ($type.Name -eq 'ModContext' -and !$method.IsSpecialName -and $method.Name -notin @(
-            'SetDisplayName','ClaimExclusiveDomain','DeclareDomainCompatibleWith')) {
+            'SetDisplayName')) {
             $errors.Add("Use an extension in the owning capability: $method")
         }
         if ($type.Name -in @('Lifecycle','Techs','Multiplayer') -and $method.Name -match '^On[A-Z]' -and
@@ -47,19 +149,27 @@ function Check-Type($type) {
 }
 try {
     foreach ($type in $module.Types) { if ($type.IsPublic) { Check-Type $type } }
+    $bind = @($module.GetType('DSPCore.DspCore').Methods | Where-Object { $_.Name -eq 'Bind' -and $_.IsPublic })
+    if ($bind.Count -ne 1 -or ($bind[0].Parameters.ParameterType.FullName -join ',') -cne 'BepInEx.BaseUnityPlugin,DSPCore.ModKind,System.Action`1<DSPCore.ModBinding>' -or
+        $bind[0].Parameters[1].IsOptional -or !$bind[0].Parameters[2].IsOptional) { $errors.Add('Expected Bind(plugin, kind, configure = null)') }
     $nodes = @($module.GetType('DSPCore.GridDsl').Methods | Where-Object {
         $_.Name -in 'CheckBoxNode','LabeledSliderNode','LabeledComboBoxNode' -and $_.IsPublic -and
         ($_.Parameters | Where-Object { $_.ParameterType.Name -eq 'OptionEntry`1' })
     })
     if ($nodes.Count -ne 4) { $errors.Add('Expected four option-bound grid overloads') }
     foreach ($node in $nodes) {
-        $tail = @($node.Parameters)[-4..-1]
-        if (($tail.Name -join ',') -cne 'onChanged,tipTitle,tipContent,onTipBuilt' -or
-            ($tail | Where-Object { !$_.IsOptional -or $null -ne $_.Constant })) { $errors.Add("Grid parameters: $node") }
+        $callback = $node.Parameters | Where-Object Name -eq 'onChanged'
+        $tooltip = $node.Parameters | Where-Object Name -eq 'tooltip'
+        if (!$callback.IsOptional -or !$tooltip.IsOptional -or $tooltip.Index -ne $callback.Index+1 -or
+            $tooltip.ParameterType.Name -ne 'UiGridTooltip' -or $null -ne $callback.Constant -or $null -ne $tooltip.Constant) {
+            $errors.Add("Grid parameters: $node")
+        }
     }
-    $labels = $module.GetType('DSPCore.MegaStructurePowerLabels').Methods | Where-Object { $_.IsConstructor -and $_.IsPublic }
-    if (($labels.Parameters.Name -join ',') -cne 'Label1,Label2,Label3,Label4,CircleLabel,ShowLegend4' -or
-        ($labels.Parameters | Where-Object { !$_.IsOptional -or $null -ne $_.Constant })) { $errors.Add('Power label order or defaults') }
+    $labels = $module.GetType('DSPCore.MegaStructurePowerLabels')
+    foreach ($name in 'Label1','Label2','Label3','Label4','CircleLabel','ShowLegend4') {
+        $property = $labels.Properties | Where-Object Name -eq $name
+        if (!$property.SetMethod.IsPublic -or !$property.GetMethod.IsPublic) { $errors.Add("Missing power label $name") }
+    }
     $ctor = @($module.GetType('DSPCore.OptionDescriptor').Methods | Where-Object { $_.IsConstructor -and $_.Parameters.Count -eq 11 })
     if ($ctor.Count -ne 1 -or !$ctor[0].IsAssembly) { $errors.Add('Expected an internal option descriptor constructor') }
     if ($module.GetType('DSPCore.LocalizationTable')) { $errors.Add('Retired LocalizationTable type') }
@@ -78,5 +188,6 @@ try {
     }
     foreach ($errorText in $errors) { Write-Output $errorText }
     if ($errors.Count) { throw "$($errors.Count) public API issues" }
+    Test-Examples
     Write-Output "[PASS] DSPCore $Configuration public API and documentation"
 } finally { $module.Dispose() }

@@ -135,8 +135,7 @@ public class UiSidebarWindow : UiWindow
         _sidebarParent = parent;
         int groupIndex = _groups.Count;
         if (groupIndex == 0) _groupStartY = _navY;
-        var header = AddButton(28f, _navY, 107f, parent, "", 14, objName,
-            () => ToggleGroup(groupIndex));
+        var header = AddButton(parent, 28f, _navY, "", () => ToggleGroup(groupIndex), 107f, 14, objName);
         _groups.Add(new()
         {
             Label = label,

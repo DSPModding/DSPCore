@@ -85,7 +85,12 @@ internal static partial class Program
         Equal("[1]", pager.PageLabel, "shrink clamps and reformats");
 
         UiCardBrowser<int> Browser(float header, float footer) => Ui.CardBrowser<int>(new RectTransform(),
-            "slots", 0, 0, 800, 500, header, footer, i => i.ToString(), (_, _, _) => { }, (_, _) => { });
+            0, 0, 800, 500, i => i.ToString(), (_, _, _) => { }, (_, _) => { }, options =>
+            {
+                options.ObjectName = "slots";
+                options.HeaderHeight = header;
+                options.FooterHeight = footer;
+            });
         ThrowsUi<ArgumentOutOfRangeException>(() => Browser(float.NaN, 0), "non-finite header");
         ThrowsUi<ArgumentOutOfRangeException>(() => Browser(200, 300), "slots consume all height");
         var browser = Browser(40, 30);

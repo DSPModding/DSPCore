@@ -14,11 +14,11 @@ internal static class GalaxyLifecycleExample
 {
     public static void Register(ModContext mod)
     {
-        mod.GalaxySystem<ExampleGalaxySystem>("com.example.galaxy");
-        mod.StarSystem<ExampleStarSystem>("com.example.star");
+        mod.RegisterGalaxySystem<ExampleGalaxySystem>("sample-galaxy");
+        mod.RegisterStarSystem<ExampleStarSystem>("sample-star");
     }
 
     public static bool IsReady(GalaxyData galaxy, StarData star) =>
-        GalaxySystems.TryGetGalaxy<ExampleGalaxySystem>(galaxy, "com.example.galaxy", out _) &&
-        GalaxySystems.TryGetStar<ExampleStarSystem>(star, "com.example.star", out _);
+        galaxy.TryGetGalaxySystem<ExampleGalaxySystem>("sample-galaxy", out _) &&
+        star.TryGetStarSystem<ExampleStarSystem>("sample-star", out _);
 }

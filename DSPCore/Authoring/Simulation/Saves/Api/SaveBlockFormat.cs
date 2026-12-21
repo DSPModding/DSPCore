@@ -27,7 +27,7 @@ public static class SaveBlockFormat
     /// </summary>
     /// <param name="writer">目标写入器。Target writer.</param>
     /// <param name="blocks">存档块。Save blocks.</param>
-    public static void WriteBlocks(BinaryWriter writer, IEnumerable<SaveBlock> blocks)
+    public static void WriteBlocks(this BinaryWriter writer, IEnumerable<SaveBlock> blocks)
     {
         if (writer == null) throw new ArgumentNullException(nameof(writer));
         if (blocks == null) throw new ArgumentNullException(nameof(blocks));
@@ -82,7 +82,7 @@ public static class SaveBlockFormat
     /// <param name="reader">源读取器。Source reader.</param>
     /// <param name="blocks">存档块。Save blocks.</param>
     /// <param name="onBlockError">单块错误回调。Single block error callback.</param>
-    public static void ReadBlocks(BinaryReader reader, IEnumerable<SaveBlock> blocks, Action<string, Exception>? onBlockError = null)
+    public static void ReadBlocks(this BinaryReader reader, IEnumerable<SaveBlock> blocks, Action<string, Exception>? onBlockError = null)
     {
         if (reader == null) throw new ArgumentNullException(nameof(reader));
         if (blocks == null) throw new ArgumentNullException(nameof(blocks));
@@ -138,19 +138,6 @@ public static class SaveBlockFormat
     }
 
     /// <summary>
-    /// 读取具名存档块，使用错误回调接收单字段失败并返回恢复状态。
-    /// Reads named save blocks, reports individual field failures through a callback and returns the recovery status.
-    /// </summary>
-    /// <param name="reader">源读取器。Source reader.</param>
-    /// <param name="onBlockError">单字段错误回调。Single field error callback.</param>
-    /// <param name="fields">具名字段声明。Named field declarations.</param>
-    /// <returns>块列表的恢复状态。Recovery status of the block list.</returns>
-    public static SaveRecoveryStatus ReadBlocks(this BinaryReader reader, Action<string, Exception>? onBlockError, params SaveField[] fields)
-    {
-        return ReadFields(reader, fields, onBlockError);
-    }
-
-    /// <summary>
     /// 读取具名存档块序列并返回恢复状态。
     /// Reads a sequence of named save blocks and returns the recovery status.
     /// </summary>
@@ -158,7 +145,7 @@ public static class SaveBlockFormat
     /// <param name="fields">具名字段声明序列。Sequence of named field declarations.</param>
     /// <param name="onBlockError">单字段错误回调。Single field error callback.</param>
     /// <returns>块列表的恢复状态。Recovery status of the block list.</returns>
-    public static SaveRecoveryStatus ReadBlocks(BinaryReader reader, IEnumerable<SaveField> fields, Action<string, Exception>? onBlockError = null)
+    public static SaveRecoveryStatus ReadBlocks(this BinaryReader reader, IEnumerable<SaveField> fields, Action<string, Exception>? onBlockError = null)
     {
         if (fields == null) throw new ArgumentNullException(nameof(fields));
         SaveField[] fieldArray = fields is SaveField[] array ? array : new List<SaveField>(fields).ToArray();

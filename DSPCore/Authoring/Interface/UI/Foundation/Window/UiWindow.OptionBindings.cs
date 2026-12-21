@@ -12,13 +12,13 @@ public partial class UiWindow
     /// 创建并双向绑定到 DSPCore 响应式布尔配置项的勾选框，窗口释放时自动退订。
     /// Adds a checkbox two-way bound to a reactive DSPCore boolean option entry, automatically unsubscribing on window free.
     /// </summary>
-    public UiCheckBox AddCheckBox(float x, float y, RectTransform parent, OptionEntry<bool> option, string label = "",
-        int fontSize = 15, Action<bool> onChanged = null)
+    public UiCheckBox AddCheckBox(RectTransform parent, float x, float y, OptionEntry<bool> option, string label = "",
+        Action<bool> onChanged = null, int fontSize = 15)
     {
         if (option == null) throw new ArgumentNullException(nameof(option));
         var descriptor = ResolveOptionDescriptor(option);
         if (string.IsNullOrEmpty(label) && !string.IsNullOrEmpty(descriptor?.DisplayName)) label = descriptor.DisplayName;
-        var cb = UiCheckBox.CreateCheckBox(x, y, parent, option, label, Math.Max(MinFontSize, fontSize), onChanged);
+        var cb = UiCheckBox.CreateCheckBox(parent, x, y, option, label, onChanged, Math.Max(MinFontSize, fontSize));
         ApplyOptionState(descriptor, cb.gameObject, cb.SetEnable);
         ApplyOptionTooltip(descriptor, cb.UiButton);
         Action<string, string, string> onPresentation = (owner, section, key) =>
@@ -32,7 +32,7 @@ public partial class UiWindow
         var cleanup = AttachCleanup(cb.gameObject, () =>
         {
             OptionRuntime.PresentationChanged -= onPresentation;
-            cb.SetOptionEntry(null);
+            cb.Unbind();
         });
         OnFree += () => cleanup?.Dispose();
         _maxX = Math.Max(_maxX, x + cb.Width);
@@ -44,14 +44,14 @@ public partial class UiWindow
     /// 创建并双向绑定到 DSPCore 响应式配置项的滑条，窗口释放时自动退订。
     /// Adds a slider two-way bound to a reactive DSPCore option entry, automatically unsubscribing on window free.
     /// </summary>
-    public UiSlider AddSlider<T>(float x, float y, RectTransform parent, OptionEntry<T> option,
-        ValueMapper<T> valueMapper, string format = "G", float width = 0f, Action<T> onChanged = null)
+    public UiSlider AddSlider<T>(RectTransform parent, float x, float y, OptionEntry<T> option,
+        ValueMapper<T> valueMapper, Action<T> onChanged = null, string format = "G", float width = 0f)
     {
         if (option == null) throw new ArgumentNullException(nameof(option));
         var descriptor = ResolveOptionDescriptor(option);
         string baseFormat = format;
         format = OptionRuntime.ResolveFormat(descriptor, format);
-        var slider = UiSlider.CreateSlider(x, y, parent, SliderIndex(valueMapper, option.Value), valueMapper.Min, valueMapper.Max,
+        var slider = UiSlider.CreateSlider(parent, x, y, SliderIndex(valueMapper, option.Value), valueMapper.Min, valueMapper.Max,
             format, width);
         slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, option.Value));
         ApplyOptionState(descriptor, slider.gameObject, slider.SetEnable);
@@ -122,24 +122,24 @@ public partial class UiWindow
     /// 创建并双向绑定到 DSPCore 响应式配置项的离散值滑条。
     /// Adds a slider two-way bound to a reactive DSPCore option entry using an ordered value array.
     /// </summary>
-    public UiSlider AddSlider<T>(float x, float y, RectTransform parent, OptionEntry<T> option, T[] valueList,
-        string format = "G", float width = 0f, Action<T> onChanged = null)
+    public UiSlider AddSlider<T>(RectTransform parent, float x, float y, OptionEntry<T> option, T[] valueList,
+        Action<T> onChanged = null, string format = "G", float width = 0f)
     {
-        return AddSlider(x, y, parent, option, new ArrayMapper<T>(valueList), format, width, onChanged);
+        return AddSlider(parent, x, y, option, new ArrayMapper<T>(valueList), onChanged, format, width);
     }
 
     /// <summary>
     /// 创建并双向绑定到 DSPCore 响应式配置项的侧边标签滑条，窗口释放时自动退订。
     /// Adds a side-labeled slider two-way bound to a reactive DSPCore option entry, automatically unsubscribing on window free.
     /// </summary>
-    public UiSideSlider AddSideSlider<T>(float x, float y, RectTransform parent, OptionEntry<T> option,
-        ValueMapper<T> valueMapper, string format = "G", float width = 0f, float textWidth = 0f, Action<T> onChanged = null)
+    public UiSideSlider AddSideSlider<T>(RectTransform parent, float x, float y, OptionEntry<T> option,
+        ValueMapper<T> valueMapper, Action<T> onChanged = null, string format = "G", float width = 0f, float textWidth = 0f)
     {
         if (option == null) throw new ArgumentNullException(nameof(option));
         var descriptor = ResolveOptionDescriptor(option);
         string baseFormat = format;
         format = OptionRuntime.ResolveFormat(descriptor, format);
-        var slider = UiSideSlider.CreateSlider(x, y, parent, SliderIndex(valueMapper, option.Value), valueMapper.Min, valueMapper.Max,
+        var slider = UiSideSlider.CreateSlider(parent, x, y, SliderIndex(valueMapper, option.Value), valueMapper.Min, valueMapper.Max,
             format, width, textWidth);
         slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, option.Value));
         ApplyOptionState(descriptor, slider.gameObject, slider.SetEnable);
@@ -210,18 +210,18 @@ public partial class UiWindow
     /// 创建并双向绑定到 DSPCore 响应式配置项的离散值侧边标签滑条。
     /// Adds a side-labeled slider two-way bound to a reactive DSPCore option entry using an ordered value array.
     /// </summary>
-    public UiSideSlider AddSideSlider<T>(float x, float y, RectTransform parent, OptionEntry<T> option, T[] valueList,
-        string format = "G", float width = 0f, float textWidth = 0f, Action<T> onChanged = null)
+    public UiSideSlider AddSideSlider<T>(RectTransform parent, float x, float y, OptionEntry<T> option, T[] valueList,
+        Action<T> onChanged = null, string format = "G", float width = 0f, float textWidth = 0f)
     {
-        return AddSideSlider(x, y, parent, option, new ArrayMapper<T>(valueList), format, width, textWidth, onChanged);
+        return AddSideSlider(parent, x, y, option, new ArrayMapper<T>(valueList), onChanged, format, width, textWidth);
     }
 
     /// <summary>
     /// 创建并双向绑定到 DSPCore 响应式字符串配置项的输入框，窗口释放时自动退订。
     /// Adds an input field two-way bound to a reactive DSPCore string option entry, automatically unsubscribing on window free.
     /// </summary>
-    public InputField AddInputField(float x, float y, float width, RectTransform parent, OptionEntry<string> option,
-        int fontSize = 16, string objName = "input", Action<string> onChanged = null)
+    public InputField AddInputField(RectTransform parent, float x, float y, float width, OptionEntry<string> option,
+        Action<string> onChanged = null, int fontSize = 16, string objName = "input")
     {
         if (option == null) throw new ArgumentNullException(nameof(option));
         var stationWindow = UIRoot.instance.uiGame.stationWindow;

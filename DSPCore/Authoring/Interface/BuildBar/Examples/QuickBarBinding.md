@@ -5,12 +5,12 @@
 ## 适用时机
 
 - 你的功能已经创建或拿到了 `ItemProto`。
-- 仅需选择原版分类时，在加载结束前调用 `mod.AddToBuildBar(category: 3, item: itemProto)`。同分类同模组每 10 件拆组，余数连续，加载完成后不因解锁重排。
-- 需要固定位置时，另选 `ItemProto.SetBuildBar(...)` 指定分类、行和列。
+- 仅需选择原版分类时，在加载结束前调用 `mod.RegisterBuildBarItem(category: 3, item: itemProto)`。同分类同模组每 10 件拆组，余数连续，加载完成后不因解锁重排。
+- 需要固定位置时，另选 `ItemProto.BindBuildBar(...)` 指定分类、行和列。
 
-创建新物品时直接在构建器调用 `.BuildBar(3)`。已有物品用 `mod.AddToBuildBar(3, item)`。
+创建新物品时直接在构建器调用 `.BuildBar(3)`。已有物品用 `mod.RegisterBuildBarItem(3, item)`。
 
-Use `.BuildBar(3)` during item construction or `mod.AddToBuildBar(3, item)` for an existing proto. Reserve explicit slots for a fixed layout.
+Use `.BuildBar(3)` during item construction or `mod.RegisterBuildBarItem(3, item)` for an existing proto. Reserve explicit slots for a fixed layout.
 
 ## 关键参数
 
@@ -31,8 +31,8 @@ Use `.BuildBar(3)` during item construction or `mod.AddToBuildBar(3, item)` for 
 ## 常见误用
 
 - 不要把 Proto 创建逻辑放进 BuildBar。
-- 指定固定位置且调用方已经持有 `ItemProto` 时，优先使用 `ItemProto.SetBuildBar(...)`。
-- 不要假定 bool 入口会覆盖已有作者默认绑定；需要知道占用情况时使用 `SetBuildBarWithResult(...)` 或 `BindQuickBarWithResult(...)`。
+- 指定固定位置且调用方已经持有 `ItemProto` 时，优先使用 `ItemProto.BindBuildBar(...)`。
+- 等待物品编号时用 `item.BindBuildBarWhenReady(slot)`。需要知道占用情况时用已分配编号的 `item.BindBuildBar(slot)`。
 - 不要把 `SetPlayerOverride(...)` 当作作者默认布局；它用于玩家从原版建造栏或其他 UI 重绑槽位后的覆盖数据。
 
 代码示例见 `QuickBarBindingExample.cs`。

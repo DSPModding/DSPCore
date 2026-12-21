@@ -39,11 +39,12 @@ internal static partial class Program
         var shared = new UpgradeObserver(events);
         var uncertain = new UpgradeObserver(new List<string>());
         var high = new UpgradeObserver(events);
-        first.Component("lower", (_, _, _, _) => new UpgradeObserver(events), itemId: 101);
-        first.Component("shared", (_, _, _, _) => shared, predicate: _ => true);
-        first.Component("uncertain", (_, _, _, _) => uncertain,
-            predicate: desc => desc.modelIndex == 501 ? true : throw new InvalidOperationException("predicate"));
-        second.Component("higher", (_, _, _, _) => high, itemId: 102, modelIndex: 502);
+        first.RegisterComponent("lower", m => m.ItemId = 101, (_, _, _, _) => new UpgradeObserver(events));
+        first.RegisterComponent("shared", m => m.Predicate = _ => true, (_, _, _, _) => shared);
+        first.RegisterComponent("uncertain",
+            m => m.Predicate = desc => desc.modelIndex == 501 ? true : throw new InvalidOperationException("predicate"),
+            (_, _, _, _) => uncertain);
+        second.RegisterComponent("higher", m => { m.ItemId = 102; m.ModelIndex = 502; }, (_, _, _, _) => high);
         EntityLifecycleRuntime.AttachComponents(factory, 2, lower.prefabDesc!, 9);
         shared.Value = 17;
         events.Clear();
@@ -92,10 +93,10 @@ internal static partial class Program
 
         events.Clear();
         shared.DuringUpgrade = null;
-        second.Component<CounterComponent>("absent", itemId: 101);
+        second.RegisterComponent<CounterComponent>("absent", m => m.ItemId = 101);
         SimulateUpgrade(factory, lower);
         Equal("remove higher,shared 102/502>101/501,add lower 0", string.Join(",", events), "downgrade reconciles the opposite difference");
-        True(Components.TryGet<CounterComponent>(factory, 2, out var restored) && restored.Value == 95, "previously absent mod restores on downgrade");
+        True(factory.TryGetComponent<CounterComponent>(2, out var restored) && restored.Value == 95, "previously absent mod restores on downgrade");
 
         shared.DuringUpgrade = () =>
         {
@@ -115,15 +116,15 @@ internal static partial class Program
         EntityLifecycleRuntimePatches.AfterUpgrade(factory, 2, higher, stale);
         Equal(0, events.Count, "recycled id matching the original target does not revive an obsolete upgrade");
 
-        second.Component("higher", (planet, id, _, _) =>
+        second.RegisterComponent("higher", m => m.ItemId = 102, (planet, id, _, _) =>
         {
             EntityLifecycleRuntime.RemoveComponents(planet, id);
             return new UpgradeObserver(events);
-        }, itemId: 102);
+        });
         SimulateUpgrade(factory, lower);
         events.Clear();
         SimulateUpgrade(factory, higher);
-        False(Components.TryGet<CoreFactoryComponent>(factory, 2, out _), "removal during a factory cannot repopulate the recycled slot");
+        False(factory.TryGetComponent<CoreFactoryComponent>(2, out _), "removal during a factory cannot repopulate the recycled slot");
         False(events.Contains("add higher 0"), "abandoned factory result receives no callbacks");
 
         var recycled = CreateFactory(31, 2, 101, 501);

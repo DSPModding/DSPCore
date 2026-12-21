@@ -19,7 +19,7 @@ public static class TechAuthoringExample
         });
 
         // 科技树关闭时也接收解锁通知。History reports unlocks even when the tree is closed.
-        return Techs.OnUnlocked((id, level, direct) =>
+        return mod.OnTechUnlocked((id, level, direct) =>
         {
             if (id == 1001) Debug.Log($"Unlocked {id}, level {level}, direct={direct}");
         });

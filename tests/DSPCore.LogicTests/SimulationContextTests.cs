@@ -20,7 +20,7 @@ internal static partial class Program
             var source = a.CreateVirtualStatSource("orbit", 0, "orbit.name") with { IncludeTraffic = true };
             Reject<ArgumentException>(() => b.RegisterVirtualStatSource(source));
             a.RegisterVirtualStatSource(source);
-            b.RegisterVirtualStatSource("orbit", 0, "orbit.name");
+            b.RegisterVirtualStatSource(b.CreateVirtualStatSource("orbit", 0, "orbit.name"));
             True(a.TryGetVirtualFactoryStat("orbit", out var first), "first mod has a factory");
             True(b.TryGetVirtualFactoryStat("orbit", out var second) && !ReferenceEquals(first, second), "separate histories");
             True(a.TryGetVirtualTrafficStat("orbit", out var traffic), "first mod enabled traffic");
@@ -36,23 +36,23 @@ internal static partial class Program
             True(a.RemoveSave() && !a.RemoveSave(), "only the first removal succeeds");
             True(Saves.GetAll().Any(x => x.ModGuid == b.Guid), "the second mod keeps its save handler");
 
-            a.GalaxySystem<LookupGalaxySystem>("galaxy");
-            b.StarSystem("star", _ => new LookupStarSystem());
+            a.RegisterGalaxySystem<LookupGalaxySystem>("galaxy");
+            b.RegisterStarSystem("star", _ => new LookupStarSystem());
             var star = new StarData { id = 1 };
             var galaxy = new GalaxyData { stars = [star] };
-            False(GalaxySystems.TryGetGalaxy<LookupGalaxySystem>(galaxy, "galaxy", out _), "lookup does not create systems");
+            False(galaxy.TryGetGalaxySystem<LookupGalaxySystem>("galaxy", out _), "lookup does not create systems");
             GalaxyLifecycleRuntime.EnsureGalaxy(galaxy);
-            True(GalaxySystems.TryGetGalaxy<LookupGalaxySystem>(galaxy, "galaxy", out var g) && ReferenceEquals(g.Galaxy, galaxy), "galaxy context");
-            True(GalaxySystems.TryGetStar<LookupStarSystem>(star, "star", out var s) && ReferenceEquals(s.Star, star), "star context");
-            False(GalaxySystems.TryGetStar<OtherStarSystem>(star, "star", out _), "type mismatch");
-            False(GalaxySystems.TryGetGalaxy<LookupGalaxySystem>(galaxy, null!, out _), "missing ID");
+            True(galaxy.TryGetGalaxySystem<LookupGalaxySystem>("galaxy", out var g) && ReferenceEquals(g.Galaxy, galaxy), "galaxy context");
+            True(star.TryGetStarSystem<LookupStarSystem>("star", out var s) && ReferenceEquals(s.Star, star), "star context");
+            False(star.TryGetStarSystem<OtherStarSystem>("star", out _), "type mismatch");
+            False(galaxy.TryGetGalaxySystem<LookupGalaxySystem>(null!, out _), "missing ID");
             var nextStar = new StarData { id = star.id };
             GalaxyLifecycleRuntime.EnsureGalaxy(new GalaxyData { stars = [nextStar] });
-            False(GalaxySystems.TryGetStar<LookupStarSystem>(star, "star", out _), "stale star with reused ID");
-            False(GalaxySystems.TryGetGalaxy<LookupGalaxySystem>(galaxy, "galaxy", out _), "previous galaxy");
-            True(GalaxySystems.TryGetStar<LookupStarSystem>(nextStar, "star", out _), "current star still resolves");
+            False(star.TryGetStarSystem<LookupStarSystem>("star", out _), "stale star with reused ID");
+            False(galaxy.TryGetGalaxySystem<LookupGalaxySystem>("galaxy", out _), "previous galaxy");
+            True(nextStar.TryGetStarSystem<LookupStarSystem>("star", out _), "current star still resolves");
             GalaxyLifecycleRuntime.ClearAllState();
-            False(GalaxySystems.TryGetStar<LookupStarSystem>(nextStar, "star", out _), "teardown clears lookup");
+            False(nextStar.TryGetStarSystem<LookupStarSystem>("star", out _), "teardown clears lookup");
         }
         finally
         {

@@ -811,7 +811,7 @@ public static class Localization
 public static partial class DspCore
 {
     public const string Version = "test";
-    internal static TestPatchRegistry Patches { get; } = new();
+    internal static PatchRegistry Patches { get; } = new();
     internal static BuildBarRegistry BuildBar { get; } = new();
     internal static KeyBindRegistry KeyBinds { get; } = new();
 
@@ -866,6 +866,7 @@ public static partial class DspCore
 
     public static void ResetForTests()
     {
+        Reset(Patches, new PatchRegistry());
         Reset(BuildBar, new BuildBarRegistry());
         Reset(KeyBinds, new KeyBindRegistry());
         Reset(Options, new OptionRegistry());
@@ -1281,10 +1282,4 @@ internal static partial class OptionRuntime
     public static void OpenGlobalSavesWindow()
     {
     }
-}
-
-public static class Patches
-{
-    public static void Register(string id, string ownerModGuid, Action apply, string description = "", Func<bool>? isEnabled = null, Func<string?>? getDisabledReason = null, string? requiredPluginGuid = null, string? minimumPluginVersion = null) { }
-    public static void RegisterForPlugin(string id, string ownerModGuid, string requiredPluginGuid, Action apply, string description = "", string? minimumPluginVersion = null, Func<bool>? isEnabled = null, Func<string?>? getDisabledReason = null) { }
 }

@@ -135,22 +135,23 @@ internal static partial class Program
 
     private static void MegaStructureReceiverProductUpdateAndPowerLabels()
     {
-        var descriptor = new MegaStructureDescriptor(DspCore.Bind("mod.ergo", ModKind.Standard), "mod.ergo:decompressor", "Decompressor")
+        var owner = DspCore.Bind("mod.ergo", ModKind.Standard);
+        var descriptor = new MegaStructureDescriptor(owner, "mod.ergo:decompressor", "Decompressor")
         {
             ReceiverProducts = new[] { new MegaStructureReceiverProduct(1101, 6000000L, true) },
-            FormatPowerLabels = _ => new MegaStructurePowerLabels(Label2: "Power", ShowLegend4: false)
+            FormatPowerLabels = _ => new MegaStructurePowerLabels { Label2 = "Power", ShowLegend4 = false }
         };
         MegaStructures.Register(descriptor);
 
         int revBefore = MegaStructures.Revision;
-        True(MegaStructures.UpdateReceiverProducts("mod.ergo:decompressor",
+        True(owner.UpdateReceiverProducts("mod.ergo:decompressor",
             products => products.Select(p => p with { ProductHeat = p.ProductHeat * 10 }).ToArray()), "receiver products updated");
         True(MegaStructures.Revision > revBefore, "revision bumped on receiver update");
         var updated = MegaStructures.GetAll().Single(d => d.Key == "mod.ergo:decompressor");
         Equal(60000000L, updated.ReceiverProducts[0].ProductHeat, "updated product heat visible");
         True(updated.FormatPowerLabels?.Invoke(null!) is { Label2: "Power", ShowLegend4: false }, "power label override preserved");
-        False(MegaStructures.UpdateReceiverProducts(MegaStructures.VanillaDysonSphereKey, p => p), "cannot mutate vanilla sphere");
-        Reject<ArgumentException>(() => MegaStructures.UpdateReceiverProducts("mod.ergo:decompressor",
+        False(owner.UpdateReceiverProducts(MegaStructures.VanillaDysonSphereKey, p => p), "cannot mutate vanilla sphere");
+        Reject<ArgumentException>(() => owner.UpdateReceiverProducts("mod.ergo:decompressor",
             _ => new[] { new MegaStructureReceiverProduct(1101, 0L) }));
     }
 
@@ -223,8 +224,8 @@ internal static partial class Program
         var frame = Multiplayer.Write(w => NebulaProtoIdHandshake.Export(w, snapshot));
 
         DspCore.ResetForTests();
-        DspCore.Bind("mod.immediate", ModKind.Standard).Save(_ => { }, _ => { }, () => events.Add("immediate:intoOtherSave"));
-        DspCore.Bind("mod.deferred", ModKind.Standard).Save(_ => { }, _ => { }, () => events.Add("deferred:intoOtherSave"));
+        DspCore.Bind("mod.immediate", ModKind.Standard).Save(_ => { }, _ => { }, o => o.IntoOtherSave = () => events.Add("immediate:intoOtherSave"));
+        DspCore.Bind("mod.deferred", ModKind.Standard).Save(_ => { }, _ => { }, o => o.IntoOtherSave = () => events.Add("deferred:intoOtherSave"));
         Multiplayer.RegisterModSync("mod.immediate", "1.0", importJoinState: r => events.Add("immediate:import=" + r.ReadInt32()));
         Multiplayer.RegisterModSyncWhenWorldReady("mod.deferred", "1.0", importWhenWorldReady: r => events.Add("deferred:worldReady=" + r.ReadInt32()));
 
@@ -399,7 +400,7 @@ internal static partial class Program
         False(descDefault.ShowInSettings, "OptionSection binds keep ShowInSettings=false by default");
 
         // Fluent opt-in via .ShowInSettings(...)
-        hiddenByDefault.ShowInSettings("展示名称", order: 15, canReset: true);
+        hiddenByDefault.DisplayName("展示名称").Order(15).CanReset(true).ShowInSettings();
         var descOptedIn = DspCore.Options.GetAll().Single(d => d.OwnerModGuid == owner && d.Key == "HiddenByDefault");
         True(descOptedIn.ShowInSettings, "ShowInSettings enables ShowInSettings");
         Equal("展示名称", descOptedIn.DisplayName, "ShowInSettings updates display name");
@@ -660,15 +661,15 @@ internal static partial class Program
             var remote = new MultiplayerPacketContext(2, false);
             int result = 0;
             void Receive(BinaryReader r, ushort player) => result += player + r.ReadInt32();
-            False(stream.Dispatch(request, null!, 42, 20, Receive), "missing sender context");
-            False(stream.Dispatch(null!, remote, 42, 20, Receive), "null packet rejected before sequence consumption");
+            False(stream.Dispatch(request, null!, 42, Receive, 20), "missing sender context");
+            False(stream.Dispatch(null!, remote, 42, Receive, 20), "null packet rejected before sequence consumption");
             for (int length = 0; length < 16; length++)
-                False(stream.Dispatch(request[..length], remote, 42, 20, Receive), "truncated packet header");
-            False(stream.Dispatch(request, remote, 42, 19, Receive), "size limit");
-            False(stream.Dispatch(request, remote, 43, 20, Receive), "stale room");
-            False(stream.Dispatch(request, new(3, false), 42, 20, Receive), "nonmember");
-            True(stream.Dispatch(request, remote, 42, 20, Receive), "accepted frame");
-            False(stream.Dispatch(request, remote, 42, 20, Receive), "duplicate frame");
+                False(stream.Dispatch(request[..length], remote, 42, Receive, 20), "truncated packet header");
+            False(stream.Dispatch(request, remote, 42, Receive, 19), "size limit");
+            False(stream.Dispatch(request, remote, 43, Receive, 20), "stale room");
+            False(stream.Dispatch(request, new(3, false), 42, Receive, 20), "nonmember");
+            True(stream.Dispatch(request, remote, 42, Receive, 20), "accepted frame");
+            False(stream.Dispatch(request, remote, 42, Receive, 20), "duplicate frame");
             Multiplayer.NotifyPlayerLeft(2);
             True(stream.Dispatch(request, remote, 42, Receive), "rejoined player");
             Equal(10, result, "accepted bodies only");
@@ -689,13 +690,13 @@ internal static partial class Program
             var wave = Multiplayer.SyncValue("wave", "mod.pragmatic", 1, minIntervalSeconds: 0.05f);
             int beforeWave = transport.PacketSends.Count;
             var observed = new List<int>();
-            wave.Changed += v =>
+            using var change = wave.OnChanged(v =>
             {
                 if (v == 5) wave.Value = 6;
                 if (v == 6) wave.FlushNow();
-            };
-            wave.Changed += v => { observed.Add(v); throw new InvalidOperationException("listener"); };
-            wave.Changed += v => observed.Add(10 * v);
+            });
+            using var broken = wave.OnChanged(v => { observed.Add(v); throw new InvalidOperationException("listener"); });
+            using var observer = wave.OnChanged(v => observed.Add(10 * v));
             wave.Value = 5;
             MultiplayerPragmaticRuntime.FlushDue(System.Diagnostics.Stopwatch.GetTimestamp() + System.Diagnostics.Stopwatch.Frequency);
             Equal(6, wave.Value, "nested update wins");
@@ -746,14 +747,14 @@ internal static partial class Program
             Equal((0, 0, 0, false), (decoded, hostCommandTotal, pingActor, channel.IsDirty), "empty roster fails before command decoding");
             stream.Clear();
             int beforeUnverified = result;
-            False(stream.Dispatch(request, remote, 42, 20, Receive), "empty roster rejects stream writes");
+            False(stream.Dispatch(request, remote, 42, Receive, 20), "empty roster rejects stream writes");
             Equal(beforeUnverified, result, "unverified stream body was not applied");
             Multiplayer.NotifySessionChanged(host with { Players = null! });
-            False(stream.Dispatch(request, remote, 43, 20, Receive), "unavailable roster rejects stream writes");
+            False(stream.Dispatch(request, remote, 43, Receive, 20), "unavailable roster rejects stream writes");
             Multiplayer.NotifySessionChanged(host);
             stream.Clear();
             bool replay = true;
-            True(stream.Dispatch(request, remote, 42, 20, (_, _) => replay = stream.Dispatch(request, remote, 42, 20, Receive)), "membership restored");
+            True(stream.Dispatch(request, remote, 42, (_, _) => replay = stream.Dispatch(request, remote, 42, Receive, 20)), "membership restored");
             False(replay, "reentrant replay rejected before invoking the callback");
             hostCommandTotal = pingActor = 0;
             RelayBoth(remote);
@@ -867,8 +868,8 @@ internal static partial class Program
         // 1. Custom Veins contiguous IDs & LDB.veins expansion
         LDB.veins.dataArray = Enumerable.Range(1, 14).Select(id => new VeinProto { ID = id, Name = "V" + id }).ToArray();
         var veins = DspCore.Bind("mod.vein", ModKind.Standard);
-        int aluminumId = veins.CreateVein("aluminum", "Aluminum", 1101, new Color32(140, 155, 170, 255)).Description("Al").Register();
-        int sulfurId = veins.CreateVein("sulfur", "Sulfur", 1102, new Color32(240, 220, 60, 255)).Description("S").Register();
+        int aluminumId = veins.CreateVein("aluminum", 1101, new Color32(140, 155, 170, 255)).Name("Aluminum").Description("Al").Register();
+        int sulfurId = veins.CreateVein("sulfur", 1102, new Color32(240, 220, 60, 255)).Name("Sulfur").Description("S").Register();
         Equal(15, aluminumId, "first custom vein follows vanilla");
         Equal(16, sulfurId, "next vein auto-assigned contiguous ID 16");
         Equal(17, Veins.GetVeinTypeCount(), "vein type count expanded to 17");
@@ -911,10 +912,13 @@ internal static partial class Program
         True(TechPageRuntime.TryGetPrerequisiteSuffice(customTech, out var suf2) && suf2, "prerequisite returns true when predicate flips");
 
         int refreshHits = 0;
-        customTech.OnNodeRefresh(_ => refreshHits++);
-        Techs.OnNodeRefresh(_ => refreshHits += 10);
+        using var localRefresh = customTech.OnNodeRefresh(_ => refreshHits++);
+        using var globalRefresh = veins.OnTechNodeRefresh(_ => refreshHits += 10);
         TechPageRuntime.NotifyNodeRefresh(new UITechNode { techProto = customTech });
         Equal(11, refreshHits, "both per-tech and global OnNodeRefresh callbacks fired");
+        localRefresh.Dispose();
+        TechPageRuntime.NotifyNodeRefresh(new UITechNode { techProto = customTech });
+        Equal(21, refreshHits, "disposing one node callback preserves the global observer");
     }
 
     private sealed class StateChangeTransport : IMultiplayerSessionTransport, IMultiplayerPlayerStateProvider

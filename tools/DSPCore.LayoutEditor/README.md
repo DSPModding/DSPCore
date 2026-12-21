@@ -9,7 +9,7 @@
 ## 核心能力
 
 1. **配方网格排布（Recipe Grid）**：
-   - 支持原版分页（`1 物品`、`2 建筑`）及所有自定义分页，并可点击 `+ 新建自定义页签` 预规划 `mod.AddTab(...)`。
+   - 支持原版分页（`1 物品`、`2 建筑`）及所有自定义分页，并可点击 `+ 新建自定义页签` 预规划 `mod.RegisterTab(...)`。
    - 支持 `14×8` 标准网格与 `17×8` 扩展网格切换。
    - 拖拽单元格自动互换位置（按住 `Alt` 拖放可叠放测试冲突）；拖回左侧列表移除排布（`GridIndex = 0`）；拖到顶部分页标签可跨页移动。
    - 当 2 个及以上配方占用同一 `GridIndex` 时自动红框高亮并显示 `×N` 徽章，检视器支持一键切换冲突项或自动移至本页空位。
@@ -25,7 +25,7 @@
 4. **信号图标区（Signal Icons）**：
    - 展示快照中已载入的信号条目预览，为后续信号网格编辑预留工作区。
 5. **一键导出代码与补丁**：
-   - **DSPCore C# 代码**：生成可直接编译的 `LayoutOverrides.cs`，包含 `mod.AddTab(...)` + `mod.DataUpdates(...)` / `mod.DataFinalFixes(...)` 代码片段（自动使用 `GridIndexes.From(...)`、`Position`、`PreTechs`、`SetPreTechsImplicit`、`SetHidden`、`SetPage` 等官方 API）。
+   - **DSPCore C# 代码**：生成可直接编译的 `LayoutOverrides.cs`，包含 `mod.RegisterTab(...)` + `mod.DataUpdates(...)` / `mod.DataFinalFixes(...)` 代码片段（自动使用 `GridIndexes.From(...)`、`Position`、`PreTechs`、`SetPreTechsImplicit`、`SetHidden`、`SetPage` 等官方 API）。
    - **增量 JSON Patch（`layout-overrides.json`）**：适合数据驱动型大型模组（如创世之书 / 轨道环等）按补丁加载。
    - **完整修订表 JSON**：按模组 GUID 或仅修改项导出修订后的完整 `tabs / items / recipes / techs` 表。
 

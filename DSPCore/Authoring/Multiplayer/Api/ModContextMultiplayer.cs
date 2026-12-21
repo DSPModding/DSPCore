@@ -1,12 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace DSPCore;
 
-/// <summary>
-/// 提供绑定模组的可选联机注册入口。
-/// Provides optional multiplayer registration entries for the bound mod.
-/// </summary>
+/// <summary>提供绑定模组的可选联机入口。Provides optional multiplayer operations for the bound mod.</summary>
 public static class ModContextMultiplayer
 {
     private static string Owner(ModContext mod) =>
@@ -19,146 +17,213 @@ public static class ModContextMultiplayer
         return new HostRequestStream(maxLength);
     }
 
-    /// <summary>注册本模组的联机版本与加入设置。Registers this mod's multiplayer version and join settings.</summary>
-    public static void RegisterModSync(this ModContext mod, string version, Action<BinaryWriter>? exportJoinState = null,
-        Action<BinaryReader>? importJoinState = null, Func<string, string, bool>? checkVersion = null, Action? onJoinAborted = null) =>
-        Multiplayer.RegisterModSync(new ModSyncDescriptor(Owner(mod), version, exportJoinState, importJoinState, checkVersion)
-            { OnJoinAborted = onJoinAborted });
-
-    /// <summary>注册本模组的联机版本与延迟至星系就绪后执行的加入设置导入。Registers this mod's multiplayer version and deferred world-ready join-state import.</summary>
-    public static void RegisterModSyncWhenWorldReady(this ModContext mod, string version, Action<BinaryWriter>? exportJoinState = null,
-        Action<BinaryReader>? importWhenWorldReady = null, Func<string, string, bool>? checkVersion = null) =>
-        Multiplayer.RegisterModSyncWhenWorldReady(Owner(mod), version, exportJoinState, importWhenWorldReady, checkVersion);
+    /// <summary>注册本模组的联机协议版本，可配置入房校验和设置交换。Registers this mod's protocol version with optional join validation and settings exchange.</summary>
+    public static void RegisterModSync(this ModContext mod, string version, Action<ModSyncOptions>? configure = null)
+    {
+        var owner = Owner(mod);
+        var options = new ModSyncOptions();
+        configure?.Invoke(options);
+        if (options.ImportWhenWorldReady != null && (options.ImportJoinState != null || options.OnJoinAborted != null))
+            throw new ArgumentException("Deferred import cannot be combined with immediate import or its rollback.", nameof(configure));
+        Multiplayer.RegisterModSync(new ModSyncDescriptor(owner, version, options.ExportJoinState, options.ImportJoinState, options.CheckVersion)
+        {
+            ImportWhenWorldReady = options.ImportWhenWorldReady,
+            OnJoinAborted = options.OnJoinAborted
+        });
+    }
 
     /// <summary>登记本模组的客户端缺档初始化回调。Registers this mod's client initializer for missing save data.</summary>
     public static void RegisterClientIntoOtherSave(this ModContext mod, Action intoOtherSave) =>
         Multiplayer.RegisterClientIntoOtherSave(Owner(mod), intoOtherSave);
 
-    /// <summary>
-    /// 注册联机数据包。
-    /// Registers a multiplayer packet handler.
-    /// </summary>
-    public static void RegisterPacket(this ModContext mod, string packetId, Action<byte[]> handler) =>
+    /// <summary>绑定只发送的数据包编号，不注册接收回调。Binds a send-only packet ID without registering a receiver.</summary>
+    public static PacketSender CreatePacketSender(this ModContext mod, string packetId)
+    {
+        _ = Owner(mod);
+        return new PacketSender(packetId);
+    }
+
+    /// <summary>注册数据包处理器并返回对应的发送器。Registers a packet handler and returns its sender.</summary>
+    public static PacketSender RegisterPacket(this ModContext mod, string packetId, Action<byte[]> handler)
+    {
         Multiplayer.RegisterPacket(packetId, Owner(mod), handler);
+        return new PacketSender(packetId);
+    }
 
-    /// <summary>
-    /// 注册带发送方上下文的联机数据包处理器。
-    /// Registers a sender-aware multiplayer packet handler.
-    /// </summary>
-    public static void RegisterPacket(this ModContext mod, string packetId, Action<byte[], MultiplayerPacketContext> handler) =>
+    /// <summary>注册带发送方信息的数据包处理器并返回对应的发送器。Registers a sender-aware packet handler and returns its sender.</summary>
+    public static PacketSender RegisterPacket(this ModContext mod, string packetId, Action<byte[], MultiplayerPacketContext> handler)
+    {
         Multiplayer.RegisterPacket(packetId, Owner(mod), handler);
+        return new PacketSender(packetId);
+    }
 
-    /// <summary>
-    /// 注册联机主机转发包。
-    /// Registers a multiplayer host relay handler.
-    /// </summary>
-    public static void RegisterHostRelay(this ModContext mod, string packetId, Action<byte[]> handleOnHost) =>
+    /// <summary>绑定只发送的主机转发编号，不注册主机处理器。Binds a send-only host relay ID without registering a host handler.</summary>
+    public static MultiplayerMessageSender CreateHostRelaySender(this ModContext mod, string packetId)
+    {
+        _ = Owner(mod);
+        return new MultiplayerMessageSender(packetId, Multiplayer.SendHostRelay, Multiplayer.SendHostRelay);
+    }
+
+    /// <summary>注册主机转发处理器并返回对应的发送器。Registers a host relay handler and returns its sender.</summary>
+    public static MultiplayerMessageSender RegisterHostRelay(this ModContext mod, string packetId, Action<byte[]> handleOnHost)
+    {
         Multiplayer.RegisterHostRelay(packetId, Owner(mod), handleOnHost);
+        return mod.CreateHostRelaySender(packetId);
+    }
 
-    /// <summary>
-    /// 注册带发送方上下文的联机主机转发包处理器。
-    /// Registers a sender-aware multiplayer host relay handler.
-    /// </summary>
-    public static void RegisterHostRelay(this ModContext mod, string packetId, Action<byte[], MultiplayerPacketContext> handleOnHost) =>
+    /// <summary>注册带发送方信息的主机转发处理器并返回对应的发送器。Registers a sender-aware host relay handler and returns its sender.</summary>
+    public static MultiplayerMessageSender RegisterHostRelay(this ModContext mod, string packetId, Action<byte[], MultiplayerPacketContext> handleOnHost)
+    {
         Multiplayer.RegisterHostRelay(packetId, Owner(mod), handleOnHost);
+        return mod.CreateHostRelaySender(packetId);
+    }
 
-    /// <summary>
-    /// 注册双向联机状态变更同步（主机通过后自动转发给其余客户端）。
-    /// Registers bidirectional multiplayer state-change sync (automatically relayed by the host to other clients when accepted).
-    /// </summary>
-    public static void RegisterStateChange(this ModContext mod, string packetId, Func<BinaryReader, bool> apply) =>
+    /// <summary>绑定只发送的状态变更编号，不注册应用回调。Binds a send-only state-change ID without registering an apply callback.</summary>
+    public static MultiplayerMessageSender CreateStateChangeSender(this ModContext mod, string packetId)
+    {
+        _ = Owner(mod);
+        return new MultiplayerMessageSender(packetId, Multiplayer.SendStateChange, Multiplayer.SendStateChange);
+    }
+
+    /// <summary>注册双向状态变更，主机接受后自动转发。Registers a state change relayed to other clients when accepted by the host.</summary>
+    public static MultiplayerMessageSender RegisterStateChange(this ModContext mod, string packetId, Func<BinaryReader, bool> apply)
+    {
         Multiplayer.RegisterStateChange(packetId, Owner(mod), apply);
+        return mod.CreateStateChangeSender(packetId);
+    }
 
-    /// <summary>
-    /// 注册无条件转发的双向联机状态变更同步。
-    /// Registers bidirectional multiplayer state-change sync that always relays host-applied changes to other clients.
-    /// </summary>
-    public static void RegisterStateChange(this ModContext mod, string packetId, Action<BinaryReader> apply) =>
+    /// <summary>注册由主机应用后无条件转发的双向状态变更。Registers a state change always relayed after the host applies it.</summary>
+    public static MultiplayerMessageSender RegisterStateChange(this ModContext mod, string packetId, Action<BinaryReader> apply)
+    {
         Multiplayer.RegisterStateChange(packetId, Owner(mod), apply);
+        return mod.CreateStateChangeSender(packetId);
+    }
 
-    /// <summary>
-    /// 注册联机星球数据同步请求。
-    /// Registers a multiplayer planet data sync request.
-    /// </summary>
-    public static void RegisterPlanetData(this ModContext mod, string requestId, Func<int, byte[]> exportPlanetData, Action<int, byte[]> importPlanetData) =>
-        Multiplayer.RegisterPlanetData(requestId, Owner(mod), exportPlanetData, importPlanetData);
+    /// <summary>绑定星球请求编号，不注册本地导入或导出回调。Binds a planet request ID without registering local import or export callbacks.</summary>
+    public static PlanetDataRequest CreatePlanetDataRequest(this ModContext mod, string requestId)
+    {
+        _ = Owner(mod);
+        return new PlanetDataRequest(requestId);
+    }
 
-    /// <summary>
-    /// 注册联机星球数据同步请求，并可选在客户端加载星球时自动请求。
-    /// Registers a multiplayer planet data sync request with optional automatic requests on client planet load.
-    /// </summary>
-    public static void RegisterPlanetData(this ModContext mod, string requestId, Func<int, byte[]> exportPlanetData, Action<int, byte[]> importPlanetData, bool autoSyncOnPlanetLoad) =>
+    /// <summary>注册星球数据交换，默认仅手动请求。Registers planet data exchange with manual requests by default.</summary>
+    public static PlanetDataRequest RegisterPlanetData(this ModContext mod, string requestId, Func<int, byte[]> exportPlanetData,
+        Action<int, byte[]> importPlanetData, bool autoSyncOnPlanetLoad = false)
+    {
         Multiplayer.RegisterPlanetData(requestId, Owner(mod), exportPlanetData, importPlanetData, autoSyncOnPlanetLoad);
+        return new PlanetDataRequest(requestId);
+    }
 
-    /// <summary>
-    /// 注册低代码主机权威自动快照同步通道。
-    /// Registers a low-code host-authoritative snapshot sync channel owned by this mod.
-    /// </summary>
-    public static AutoSyncChannel RegisterAutoSync(
-        this ModContext mod,
-        string id,
-        Action<BinaryWriter> writeSnapshot,
-        Action<BinaryReader> readSnapshot,
-        float minIntervalSeconds = 1.0f,
-        bool registerJoinSync = true) =>
-        Multiplayer.RegisterAutoSync(id, Owner(mod), writeSnapshot, readSnapshot, minIntervalSeconds, registerJoinSync);
+    /// <summary>注册主机权威快照通道，默认每秒最多广播一次并同步入房快照。Registers host snapshots with a one-second minimum interval and join sync by default.</summary>
+    public static AutoSyncChannel RegisterAutoSync(this ModContext mod, string id, Action<BinaryWriter> writeSnapshot,
+        Action<BinaryReader> readSnapshot, Action<AutoSyncOptions>? configure = null)
+    {
+        var owner = Owner(mod);
+        var options = new AutoSyncOptions();
+        configure?.Invoke(options);
+        return Multiplayer.RegisterAutoSync(id, owner, writeSnapshot, readSnapshot, options.MinIntervalSeconds, options.RegisterJoinSync);
+    }
 
-    /// <summary>
-    /// 直接复用本模组存档处理器注册低代码自动联机同步通道。
-    /// Registers a low-code auto-sync channel directly from an existing save handler.
-    /// </summary>
-    public static AutoSyncChannel RegisterAutoSync(
-        this ModContext mod,
-        ICoreSaveHandler saveHandler,
-        float minIntervalSeconds = 1.0f,
-        string id = "save",
-        bool registerJoinSync = true) =>
-        Multiplayer.RegisterAutoSync(Owner(mod), saveHandler, minIntervalSeconds, id, registerJoinSync);
+    /// <summary>复用存档处理器注册自动同步，默认通道编号为 save。Registers automatic sync from a save handler using the default channel ID save.</summary>
+    public static AutoSyncChannel RegisterAutoSync(this ModContext mod, ICoreSaveHandler saveHandler, string id = "save",
+        Action<AutoSyncOptions>? configure = null)
+    {
+        if (saveHandler == null) throw new ArgumentNullException(nameof(saveHandler));
+        return mod.RegisterAutoSync(id, saveHandler.Export, saveHandler.Import, configure);
+    }
 
-    /// <summary>
-    /// 创建并注册一个属于本模组的主机权威托管同步值。
-    /// Creates and registers a host-authoritative synced value owned by this mod.
-    /// </summary>
-    public static SyncedValue<T> SyncValue<T>(this ModContext mod, string id, T defaultValue, float minIntervalSeconds = 0.25f) =>
+    /// <summary>注册主机权威同步值，默认最小广播间隔为四分之一秒。Registers a host-authoritative value with a quarter-second minimum broadcast interval by default.</summary>
+    public static SyncedValue<T> RegisterSyncedValue<T>(this ModContext mod, string id, T defaultValue, float minIntervalSeconds = 0.25f) =>
         Multiplayer.SyncValue(id, Owner(mod), defaultValue, minIntervalSeconds);
 
-    /// <summary>
-    /// 使用自定义序列化器创建属于本模组的主机权威托管同步值。
-    /// Creates and registers a host-authoritative synced value owned by this mod with custom binary codecs.
-    /// </summary>
-    public static SyncedValue<T> SyncValue<T>(
-        this ModContext mod,
-        string id,
-        T defaultValue,
-        Action<BinaryWriter, T> write,
-        Func<BinaryReader, T> read,
-        float minIntervalSeconds = 0.25f) =>
-        Multiplayer.SyncValue(id, Owner(mod), defaultValue, write, read, minIntervalSeconds);
+    /// <summary>使用自定义编解码器注册主机权威同步值。Registers a host-authoritative value with a custom codec.</summary>
+    public static SyncedValue<T> RegisterSyncedValue<T>(this ModContext mod, string id, T defaultValue, MultiplayerCodec<T> codec,
+        float minIntervalSeconds = 0.25f)
+    {
+        if (codec == null) throw new ArgumentNullException(nameof(codec));
+        return Multiplayer.SyncValue(id, Owner(mod), defaultValue, codec.Write, codec.Read, minIntervalSeconds);
+    }
 
-    /// <summary>
-    /// 注册属于本模组的无参数主机权威操作命令。
-    /// Registers a parameterless host-authoritative command owned by this mod.
-    /// </summary>
+    /// <summary>注册无参数主机命令。Registers a parameterless host command.</summary>
     public static HostCommand RegisterHostCommand(this ModContext mod, string id, Action<ushort> executeOnHost, AutoSyncChannel? dirtyChannel = null) =>
         Multiplayer.RegisterHostCommand(id, Owner(mod), executeOnHost, dirtyChannel);
 
-    /// <summary>
-    /// 注册属于本模组的带参数主机权威操作命令。
-    /// Registers a typed host-authoritative command owned by this mod.
-    /// </summary>
+    /// <summary>注册带参数主机命令。Registers a typed host command.</summary>
     public static HostCommand<TArg> RegisterHostCommand<TArg>(this ModContext mod, string id, Action<TArg, ushort> executeOnHost, AutoSyncChannel? dirtyChannel = null) =>
         Multiplayer.RegisterHostCommand(id, Owner(mod), executeOnHost, dirtyChannel);
 
-    /// <summary>
-    /// 使用自定义序列化器注册属于本模组的带参数主机权威操作命令。
-    /// Registers a typed host-authoritative command owned by this mod with custom binary codecs.
-    /// </summary>
-    public static HostCommand<TArg> RegisterHostCommand<TArg>(
-        this ModContext mod,
-        string id,
-        Action<BinaryWriter, TArg> write,
-        Func<BinaryReader, TArg> read,
-        Action<TArg, ushort> executeOnHost,
-        AutoSyncChannel? dirtyChannel = null) =>
-        Multiplayer.RegisterHostCommand(id, Owner(mod), write, read, executeOnHost, dirtyChannel);
+    /// <summary>使用自定义编解码器注册带参数主机命令。Registers a typed host command with a custom codec.</summary>
+    public static HostCommand<TArg> RegisterHostCommand<TArg>(this ModContext mod, string id, MultiplayerCodec<TArg> codec,
+        Action<TArg, ushort> executeOnHost, AutoSyncChannel? dirtyChannel = null)
+    {
+        if (codec == null) throw new ArgumentNullException(nameof(codec));
+        return Multiplayer.RegisterHostCommand(id, Owner(mod), codec.Write, codec.Read, executeOnHost, dirtyChannel);
+    }
+
+    /// <summary>订阅会话变化，释放句柄可退订。Subscribes to session changes until disposed.</summary>
+    public static IDisposable OnSessionChanged(this ModContext mod, Action<MultiplayerSessionState> handler)
+    {
+        _ = Owner(mod);
+        return Multiplayer.OnSessionChanged(handler);
+    }
+
+    /// <summary>订阅玩家加入，释放句柄可退订。Subscribes to player arrivals until disposed.</summary>
+    public static IDisposable OnPlayerJoined(this ModContext mod, Action<ushort> handler)
+    {
+        _ = Owner(mod);
+        return Multiplayer.OnPlayerJoined(handler);
+    }
+
+    /// <summary>订阅玩家离开，释放句柄可退订。Subscribes to player departures until disposed.</summary>
+    public static IDisposable OnPlayerLeft(this ModContext mod, Action<ushort> handler)
+    {
+        _ = Owner(mod);
+        return Multiplayer.OnPlayerLeft(handler);
+    }
+
+    /// <summary>订阅星球加载请求，释放句柄可退订。Subscribes to planet load requests until disposed.</summary>
+    public static IDisposable OnPlanetLoadRequest(this ModContext mod, Action<int> handler)
+    {
+        _ = Owner(mod);
+        return Multiplayer.OnPlanetLoadRequest(handler);
+    }
+
+    /// <summary>订阅暂存数据应用后的星球加载完成通知，释放句柄可退订。Subscribes to planet load completion after buffered imports until disposed.</summary>
+    public static IDisposable OnPlanetLoadFinished(this ModContext mod, Action<int> handler)
+    {
+        _ = Owner(mod);
+        return Multiplayer.OnPlanetLoadFinished(handler);
+    }
+
+    /// <summary>请求向本地或远程玩家发放物品，可配置回执及重连补发。Requests an item grant with optional acknowledgment and reconnect delivery.</summary>
+    public static void RequestGivePlayerItem(this ModContext mod, ushort playerId, int itemId, int count, Action<PlayerItemGrantOptions>? configure = null)
+    {
+        _ = Owner(mod);
+        var options = new PlayerItemGrantOptions();
+        configure?.Invoke(options);
+        Multiplayer.RequestGivePlayerItem(playerId, itemId, count, options.Inc, options.OnResult, options.ReconnectDeliveryKey, options.TimeoutSeconds);
+    }
+
+    /// <summary>请求扣物，回执包含实扣数量和增产点数。Requests an item take and reports the actual count and proliferator points.</summary>
+    public static void RequestTakePlayerItem(this ModContext mod, ushort playerId, int itemId, int count,
+        Action<PlayerInventoryResult>? onResult = null, float timeoutSeconds = 10f)
+    {
+        _ = Owner(mod);
+        Multiplayer.RequestTakePlayerItem(playerId, itemId, count, onResult, timeoutSeconds);
+    }
+
+    /// <summary>批量扣物，收齐回执后按请求顺序回调一次。Requests a batch take and completes once with receipts in request order.</summary>
+    public static void RequestTakePlayerItems(this ModContext mod, ushort playerId, IReadOnlyList<KeyValuePair<int, int>> costs,
+        Action<bool, IReadOnlyList<PlayerInventoryResult>> complete, float timeoutSeconds = 10f)
+    {
+        _ = Owner(mod);
+        Multiplayer.RequestTakePlayerItems(playerId, costs, complete, timeoutSeconds);
+    }
+
+    /// <summary>向指定玩家补发主机队列中匹配该键的物品。Delivers pending items matching the key to the specified player.</summary>
+    public static void DeliverPendingPlayerItems(this ModContext mod, ushort playerId, string deliveryKey)
+    {
+        _ = Owner(mod);
+        Multiplayer.DeliverPendingPlayerItems(playerId, deliveryKey);
+    }
 }

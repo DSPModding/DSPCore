@@ -21,7 +21,7 @@ internal static class TabContextBoundaryTests
         var root = Path.Combine(Path.GetTempPath(), "dspcore-tab-tests");
         var context = new ModContext("mod.a", ModKind.Standard, root, typeof(TabContextBoundaryTests).Assembly, null);
 
-        var virtualSlot = context.AddTab("machines", "tab.title", "Assets/icons/tab.png");
+        var virtualSlot = context.RegisterTab("machines", "tab.title", "Assets/icons/tab.png");
         var virtualTab = DspCore.Tabs.GetAll().Single(tab => tab.Id == "machines");
         True(DspCore.Tabs.TryGetSlot("machines", out var resolved) && resolved == virtualSlot, "virtual tab registered");
         Equal("tab.title", virtualTab.Title, "virtual tab keeps title key");
@@ -30,28 +30,28 @@ internal static class TabContextBoundaryTests
         Equal("Assets/icons/tab.png", virtualIcon.AssetPath, "virtual icon keeps raw asset path");
         Equal("Assets/icons/tab.png", virtualIcon.VirtualPath, "virtual icon keeps virtual path");
 
-        context.AddTab("swapped", "Assets/icons/swapped.png", "tab.swapped");
+        context.RegisterTab("swapped", "Assets/icons/swapped.png", "tab.swapped");
         var swappedTab = DspCore.Tabs.GetAll().Single(tab => tab.Id == "swapped");
         Equal("tab.swapped", swappedTab.Title, "swapped title corrected");
         True(DspCore.Icons.TryGet(swappedTab.IconId, out var swappedIcon), "swapped icon registered");
         Equal("Assets/icons/swapped.png", swappedIcon.VirtualPath, "swapped virtual icon path");
 
         DspCore.Icons.Register(new IconDescriptor("mod.a:registered", "mod.a", "Assets/icons/registered.png"));
-        context.AddTab("registered", "tab.registered", "mod.a:registered");
+        context.RegisterTab("registered", "tab.registered", "mod.a:registered");
         var registeredTab = DspCore.Tabs.GetAll().Single(tab => tab.Id == "registered");
         Equal("mod.a:registered", registeredTab.IconId, "registered icon id preserved");
         False(DspCore.Icons.TryGet("mod.a.icon.tab.registered", out _), "registered icon is not re-imported as file");
 
-        context.AddTab("file", "tab.file", "icons/tab.png");
+        context.RegisterTab("file", "tab.file", "icons/tab.png");
         var fileTab = DspCore.Tabs.GetAll().Single(tab => tab.Id == "file");
         Equal("mod.a.icon.tab.file", fileTab.IconId, "file tab derived icon id");
         True(DspCore.Icons.TryGet(fileTab.IconId, out var fileIcon), "file icon registered");
         Equal("icons/tab.png", fileIcon.VirtualPath, "file icon keeps relative virtual path");
         True(fileIcon.AssetPath.EndsWith("icons/tab.png", StringComparison.Ordinal), "file icon resolved below root");
 
-        Throws<ArgumentNullException>(() => context.AddTab("bad-null-title", null!, "icon.id"), "null title rejected");
-        Throws<ArgumentNullException>(() => context.AddTab("bad-null-icon", "tab.bad", null!), "null icon rejected");
-        Throws<ArgumentException>(() => context.AddTab(" ", "tab.bad", "icon.id"), "blank id rejected");
+        Throws<ArgumentNullException>(() => context.RegisterTab("bad-null-title", null!, "icon.id"), "null title rejected");
+        Throws<ArgumentNullException>(() => context.RegisterTab("bad-null-icon", "tab.bad", null!), "null icon rejected");
+        Throws<ArgumentException>(() => context.RegisterTab(" ", "tab.bad", "icon.id"), "blank id rejected");
 
         Equal("mod.a:tick", ModContext.QualifySimulationKey("mod.a", "tick"), "local key qualified");
         Equal("mod.a:tick", ModContext.QualifySimulationKey("mod.a", "mod.a:tick"), "own qualified key preserved");

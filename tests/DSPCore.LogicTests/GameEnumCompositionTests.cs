@@ -23,17 +23,26 @@ internal static partial class Program
         var legacy = new ItemTypeDescriptor("composition.legacy", "mod.composition", "Legacy", new[] { 7303 });
         Equal<int?>(null, legacy.CustomEnumValue, "item descriptor keeps optional custom enum value unset");
 
-        DspCore.Bind("mod.composition", ModKind.Standard).RegisterItemType("composition.item-12", "Item 12", new[] { 7301 }, customEnumValue: 12);
-        DspCore.Bind("mod.composition", ModKind.Standard).RegisterItemType("composition.item-14", "Item 14", new[] { 7302 }, customEnumValue: 14);
+        var mod = DspCore.Bind("mod.composition", ModKind.Standard);
+        mod.RegisterItemType("composition.item-12", "Item 12", options =>
+        {
+            options.ItemIds = [7301];
+            options.CustomEnumValue = 12;
+        });
+        mod.RegisterItemType("composition.item-14", "Item 14", options =>
+        {
+            options.ItemIds = [7302];
+            options.CustomEnumValue = 14;
+        });
         DspCore.GameEnums.Register(legacy);
         Equal<int?>(12, GameEnums.GetItemTypes().Single(type => type.Id == "composition.item-12").CustomEnumValue,
             "item custom enum value 12 is kept");
         Equal<int?>(14, GameEnums.GetItemTypes().Single(type => type.Id == "composition.item-14").CustomEnumValue,
             "item custom enum value 14 is kept");
 
-        RejectItemValue(() => DspCore.Bind("mod.composition", ModKind.Standard).RegisterItemType("composition.bad-low", "Bad", customEnumValue: 11));
-        RejectItemValue(() => DspCore.Bind("mod.composition", ModKind.Standard).RegisterItemType("composition.bad-zero", "Bad", customEnumValue: 0));
-        RejectItemValue(() => DspCore.Bind("mod.composition", ModKind.Standard).RegisterItemType("composition.bad-high", "Bad", customEnumValue: 256));
+        RejectItemValue(() => mod.RegisterItemType("composition.bad-low", "Bad", options => options.CustomEnumValue = 11));
+        RejectItemValue(() => mod.RegisterItemType("composition.bad-zero", "Bad", options => options.CustomEnumValue = 0));
+        RejectItemValue(() => mod.RegisterItemType("composition.bad-high", "Bad", options => options.CustomEnumValue = 256));
         RejectItemValue(() => new ItemTypeDescriptor("composition.bad-descriptor", "mod.composition", "Bad", new[] { 7301 }, 11));
 
         True(GameEnums.TryGetItemType("composition.item-12", out var byId), "item type record lookup by id succeeds");
@@ -58,7 +67,7 @@ internal static partial class Program
         Equal(0L, GC.GetAllocatedBytesForCurrentThread() - allocatedBefore, "item type record lookups allocate nothing");
 
         ItemTypeRuntime.Apply();
-        True(GameEnums.IsCustomItemType(LDB.items.Select(7301)!), "registered value 12 is a custom type");
+        True(LDB.items.Select(7301)!.IsCustomItemType(), "registered value 12 is a custom type");
         Equal((EItemType)12, LDB.items.Select(7301)!.Type, "custom item value 12 is projected");
         Equal((EItemType)14, LDB.items.Select(7302)!.Type, "custom item value 14 is projected");
         Equal((EItemType)GameEnums.CustomItemTypeValue, LDB.items.Select(7303)!.Type, "omitted item value keeps reserved 100");

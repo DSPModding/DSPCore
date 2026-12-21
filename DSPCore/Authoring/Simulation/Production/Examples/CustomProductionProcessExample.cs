@@ -28,9 +28,9 @@ internal static class CustomProductionProcessExample
 
     private sealed class Tower(ModContext mod, int towerId, int inputId, int outputId, int upgradeRecipeId) : ModProductionProcess(mod), IProductionProcess
     {
-        private readonly ProductionParameterSpec stages = new("stages", "demo.stages", ProductionParameterKind.IntRange, 1, 1, 4);
-        private readonly ProductionParameterSpec boost = new("boost", "demo.boost", ProductionParameterKind.Bool, 0,
-            GetCurrentValue: history => history?.RecipeUnlocked(upgradeRecipeId) == true ? 1 : 0);
+        private readonly ProductionParameterSpec stages = ProductionParameterSpec.CreateIntRange("stages", "demo.stages", (1, 4), 1);
+        private readonly ProductionParameterSpec boost = ProductionParameterSpec.CreateBool("boost", "demo.boost", false,
+            getCurrentValue: history => history?.RecipeUnlocked(upgradeRecipeId) == true);
 
         public string ProcessId => "tower.separation";
         public string Category => "fractionation";
@@ -44,14 +44,14 @@ internal static class CustomProductionProcessExample
         public ProductionRateResult Evaluate(int machineItemId, in ProductionEvalContext context)
         {
             if (machineItemId != MachineItemIds[0] || context.BeltItemsPerMinute < 0) return ProductionRateResult.Unavailable;
-            var spray = Production.ApplyStandardProliferator(context, productive: false);
+            var spray = context.ApplyStandardProliferator(productive: false);
             var chance = 0.01 * stages.Resolve(context) * (1 + boost.Resolve(context)) * spray.SpeedMultiplier;
             var throughput = Math.Min(3600, context.BeltItemsPerMinute);
             var converted = throughput * Math.Min(1, chance);
             // Failed attempts recirculate. Only successful attempts need fresh input.
             return new ProductionRateResult(new[] { new ItemRate(inputId, converted) },
-                new[] { new ItemRate(outputId, converted) }, 600000 * spray.PowerMultiplier, 12000,
-                MaxThroughputPerMinute: throughput);
+                new[] { new ItemRate(outputId, converted) }, 600000 * spray.PowerMultiplier, 12000)
+                { MaxThroughputPerMinute = throughput };
         }
     }
 }
@@ -86,7 +86,7 @@ internal static class ProductionCalculatorExample
             }
             foreach (var machine in process.MachineItemIds)
             {
-                var rate = Production.EvaluateSafe(process, machine, context);
+                var rate = process.EvaluateSafe(machine, context);
                 if (rate.IsAvailable) view.ShowRate(process, machine, rate);
             }
         }

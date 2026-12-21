@@ -25,7 +25,7 @@
 ### 2. 主题事件总线（Pub / Sub）
 
 - `mod.Subscribe<TPayload>(topic, handler)` / `mod.Subscribe(topic, handler)`：订阅事件并返回 `IDisposable` 取消订阅句柄。
-- `Interop.Publish<TPayload>(topic, payload)` / `Publish(topic)`：发布事件并返回成功送达的订阅者数量。
+- `mod.Publish<TPayload>(topic, payload)` / `Publish(topic)`：发布事件并返回成功送达的订阅者数量。
 
 ### 3. 服务发布与发现（共享契约场景）
 
@@ -36,7 +36,7 @@
 
 ## 默认值、冲突与边界
 
-- 用 `mod.InteropId("name")` 一次生成自己的命令 ID 和主题。名称会去除首尾空白，拒绝空白名称或冒号。注册和发布沿用传入的 ID，访问对端时写完整的 `other.mod:name`。
+- 注册命令、具名服务和发布事件只写本地名。DSPCore 自动加上所属模组前缀。订阅可以传本地名或对方完整的 `other.mod:name`。
 - **重复注册行为**：同一个 `commandId` 或 `serviceId` 重复注册时会覆盖旧条目；同一 `topic` 支持多个独立订阅者按注册顺序接收。
 - `Publish` 按发布时的订阅快照分发。重复订阅同一回调时，每个句柄只取消自己的那一次订阅，重复释放同一句柄安全。
 - `TryInvoke<TArg, TResult>` 遇到无返回值的命令会直接返回 `false`，跳过命令执行。服务和命令可在 `Errors.BuildDiagnosticText(...)` 的 `Interop` 段查看。

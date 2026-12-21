@@ -9,12 +9,13 @@ internal static class MegaStructureUiTests
     {
         const string key = "mod.ui-tests:structure";
         bool visible = false;
-        var builder = DspCore.Bind("mod.ui-tests", ModKind.Standard).CreateMegaStructure("structure", "UI Test")
+        var mod = DspCore.Bind("mod.ui-tests", ModKind.Standard);
+        var builder = mod.CreateMegaStructure("structure", "UI Test")
             .Description("ui.description").Icon("icons/ui").Icon(1101).Order(2).CountSwarmEnergy()
             .RequireEmptySphere(false).AddReceiverProduct(1101, 1000L)
             .OnEditorStarChanged((_, shown) => visible = shown)
             .FormatOverview(_ => "overview").FormatSphereInfo(_ => "sphere").FormatPowerDesc(_ => "power")
-            .FormatPowerLabels(_ => new MegaStructurePowerLabels(Label2: "Power", ShowLegend4: false));
+            .FormatPowerLabels(_ => new MegaStructurePowerLabels { Label2 = "Power", ShowLegend4 = false });
         False(MegaStructures.GetAll().Any(d => d.Key == key), "builder is not visible before registration");
         var descriptor = builder.Register();
         builder.Order(9).AddReceiverProduct(1102, 2000L);
@@ -24,13 +25,13 @@ internal static class MegaStructureUiTests
         True(descriptor.Order == 2 && descriptor.ReceiverProducts.Count == 1, "builder edits leave registration unchanged");
 
         int versionBeforeRefresh = MegaStructureRuntime.Version;
-        MegaStructures.RefreshEditor();
-        True(MegaStructureRuntime.Version > versionBeforeRefresh, "RefreshEditor bumps the local refresh version");
+        mod.RefreshMegaStructureEditor();
+        True(MegaStructureRuntime.Version > versionBeforeRefresh, "RefreshMegaStructureEditor bumps the local refresh version");
 
         int revisionBeforeUpdate = MegaStructures.Revision;
         int versionBeforeUpdate = MegaStructureRuntime.Version;
         True(
-            MegaStructures.UpdateReceiverProducts(key, products => products.Select(p => p with { ProductHeat = p.ProductHeat * 2 }).ToArray()),
+            mod.UpdateReceiverProducts(descriptor.Key, products => products.Select(p => p with { ProductHeat = p.ProductHeat * 2 }).ToArray()),
             "receiver products update succeeds");
         True(MegaStructures.Revision > revisionBeforeUpdate, "receiver update bumps the structure revision");
         True(MegaStructureRuntime.Version > versionBeforeUpdate, "receiver update bumps the local refresh version");

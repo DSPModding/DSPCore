@@ -121,7 +121,7 @@ public sealed class TranslationTableIssue
     /// <param name="key">相关词条键，无则空字符串。Related entry key, or an empty string.</param>
     /// <param name="language">相关语言代码，无则空字符串。Related language code, or an empty string.</param>
     /// <param name="message">可读说明。Readable message.</param>
-    public TranslationTableIssue(TranslationIssueSeverity severity, TranslationIssueKind kind, string key, string language, string message)
+    internal TranslationTableIssue(TranslationIssueSeverity severity, TranslationIssueKind kind, string key, string language, string message)
     {
         Severity = severity;
         Kind = kind;

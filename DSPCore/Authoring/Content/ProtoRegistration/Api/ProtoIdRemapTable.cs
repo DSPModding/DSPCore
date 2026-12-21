@@ -44,7 +44,7 @@ public static class ProtoIds
     /// 尝试把跨模组稳定标识符（modGuid:key）解析为运行时整数 ID。
     /// Tries to resolve a cross-mod stable identifier (modGuid:key) into a runtime integer ID.
     /// </summary>
-    public static bool TryResolveId(ProtoKind kind, string qualifiedKey, out int runtimeId)
+    public static bool TryGetId(ProtoKind kind, string qualifiedKey, out int runtimeId)
     {
         return DspCore.ProtoRegistration.TryResolveId(kind, qualifiedKey, out runtimeId);
     }
@@ -53,7 +53,7 @@ public static class ProtoIds
     /// 尝试把跨模组稳定标识符解析为物品运行时整数 ID。
     /// Tries to resolve a cross-mod stable identifier into a runtime item ID.
     /// </summary>
-    public static bool TryResolveItemId(string qualifiedKey, out int itemId)
+    public static bool TryGetItemId(string qualifiedKey, out int itemId)
     {
         return DspCore.ProtoRegistration.TryResolveId(ProtoKind.Item, qualifiedKey, out itemId);
     }
@@ -62,7 +62,7 @@ public static class ProtoIds
     /// 尝试把跨模组稳定标识符解析为配方运行时整数 ID。
     /// Tries to resolve a cross-mod stable identifier into a runtime recipe ID.
     /// </summary>
-    public static bool TryResolveRecipeId(string qualifiedKey, out int recipeId)
+    public static bool TryGetRecipeId(string qualifiedKey, out int recipeId)
     {
         return DspCore.ProtoRegistration.TryResolveId(ProtoKind.Recipe, qualifiedKey, out recipeId);
     }
@@ -71,7 +71,7 @@ public static class ProtoIds
     /// 尝试把跨模组稳定标识符解析为科技运行时整数 ID。
     /// Tries to resolve a cross-mod stable identifier into a runtime tech ID.
     /// </summary>
-    public static bool TryResolveTechId(string qualifiedKey, out int techId)
+    public static bool TryGetTechId(string qualifiedKey, out int techId)
     {
         return DspCore.ProtoRegistration.TryResolveId(ProtoKind.Tech, qualifiedKey, out techId);
     }
@@ -87,9 +87,6 @@ public static class ProtoIds
 
     /// <summary>取得当前生效的不可变快照。Gets the immutable active snapshot.</summary>
     public static ProtoIdSnapshot GetSnapshot() => StableProtoIdRuntime.Snapshot;
-
-    /// <summary>将远端快照与本机注册结果比较。Compares the remote snapshot with local registrations.</summary>
-    public static ProtoIdComparison Compare(ProtoIdSnapshot remote) => GetSnapshot().Compare(remote);
 
     /// <summary>按当前身份和已声明别名解释来源快照。Resolves a source snapshot using current identities and declared aliases.</summary>
     public static ProtoIdRemapTable Resolve(ProtoIdSnapshot saved) => new(saved, GetSnapshot(), StableProtoIdRuntime.ResolveAlias);

@@ -148,7 +148,7 @@ internal sealed class RecipeProcess : IProductionProcess
         var noFlow = inputId == outputId || converted == 0;
         return new ProductionRateResult(noFlow ? Array.Empty<ItemRate>() : new[] { new ItemRate(inputId, converted) },
             noFlow ? Array.Empty<ItemRate>() : new[] { new ItemRate(outputId, converted) }, WorkWatts(machine, power),
-            machine.idleEnergyPerTick * TicksPerSecond, MaxThroughputPerMinute: perSecond * 60);
+            machine.idleEnergyPerTick * TicksPerSecond) { MaxThroughputPerMinute = perSecond * 60 };
     }
 
     private ProductionRateResult Exchange(PrefabDesc machine, in ProductionEvalContext context)

@@ -10,8 +10,10 @@ internal static partial class Program
         Matrices.ResetForTests();
         try
         {
-            var a = new ProtoPhaseContext("research.a", CoreDataPhase.Data, DspCore.ProtoRegistration);
-            var b = new ProtoPhaseContext("research.b", CoreDataPhase.Data, DspCore.ProtoRegistration);
+            var firstMod = DspCore.Bind("research.a", ModKind.Standard);
+            var a = firstMod.GetData();
+            var secondMod = DspCore.Bind("research.b", ModKind.Standard);
+            var b = secondMod.GetData();
             var first = a.CreateItem("lab").ResearchSpeedMultiplier(1.5f).ResearchSpeedMultiplier(1.5f);
             var second = b.CreateItem("lab").ResearchSpeedMultiplier(2f);
             Reject<InvalidOperationException>(() => first.ResearchSpeedMultiplier(3));
@@ -33,7 +35,7 @@ internal static partial class Program
             DspCore.Bind("research", ModKind.Standard).SetResearchSpeedMultiplier(1001, 3f);
             Equal(12f, Matrices.ResearchSpeed(4, system, ref lab), "legacy model fallback");
             entity.protoId = first.Id;
-            var matrix = Matrices.Register("research.b", 8801, 0x102030FFu);
+            var matrix = secondMod.RegisterMatrix(8801, new UnityEngine.Color32(0x10, 0x20, 0x30, 0xFF));
             MatrixRuntime.EnsureInitialized();
             matrix.SetShaderState(0.75f);
             Equal(matrix.Index + 1, MatrixRuntime.ProductShaderSlot(8801), "late matrix shader slot");
@@ -44,7 +46,7 @@ internal static partial class Program
             Equal(4f, Matrices.ResearchSpeed(4, system, ref lab), "reused lab slot");
 
             bool unlocked = false;
-            Techs.OnUnlocked((id, level, direct) => unlocked = id == parent.ID && level == 2 && direct);
+            using var subscription = firstMod.OnTechUnlocked((id, level, direct) => unlocked = id == parent.ID && level == 2 && direct);
             int installs = 0;
             TechPageRuntime.OnFirstNodeRefresh(() => installs++);
             Equal(1, installs, "unlock subscription before startup installs history hook");

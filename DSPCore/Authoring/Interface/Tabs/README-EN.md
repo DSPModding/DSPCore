@@ -13,7 +13,7 @@ The Tabs block lets a mod declare custom pages and receive a `TabSlot` that can 
 ## Capability: Declare Custom Pages
 
 ```csharp
-TabSlot machinesTab = mod.AddTab(
+TabSlot machinesTab = mod.RegisterTab(
     id: "example-machines",
     titleKey: "ExampleMachines",
     iconIdOrAssetPath: "example-machines-icon",
@@ -26,10 +26,10 @@ Keep `Id` stable. `mod` supplies `OwnerModGuid`. `Title` is normally a localizat
 
 ## Capability: Register A Tab Through ModContext
 
-`mod.AddTab(id, titleKey, iconIdOrAssetPath, order)` uses the context `Guid` as the tab owner. The third argument may be a registered icon id, a virtual asset path such as `Assets/...`, or a local image file path; swapped title and icon arguments are corrected when one side is an icon reference. Virtual asset paths register an icon with `VirtualPath` directly and are not resolved as local PNG files; only local image paths use the resource pack file-icon entry. A blank `id`, null title, or null icon argument throws an argument exception instead of causing a runtime null reference.
+`mod.RegisterTab(id, titleKey, iconIdOrAssetPath, order)` uses the context `Guid` as the tab owner. The optional third argument may be a registered icon id, a virtual asset path such as `Assets/...`, or a local image file path; swapped title and icon arguments are corrected when one side is an icon reference. Virtual asset paths register an icon with `VirtualPath` directly and are not resolved as local PNG files; only local image paths use the resource pack file-icon entry. A blank `id`, null title, or null icon argument throws an argument exception instead of causing a runtime null reference.
 
 ```csharp
-mod.AddTab("example-machines", "ExampleMachines", "Assets/Icons/example-machines.png", order: 100);
+mod.RegisterTab("example-machines", "ExampleMachines", "Assets/Icons/example-machines.png", order: 100);
 ```
 
 ## Capability: Put Items Or Recipe Proto Objects Into Page Cells

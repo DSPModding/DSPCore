@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace DSPCore;
@@ -12,7 +13,30 @@ public enum ModKind
 }
 
 /// <summary>提供模组共用的独占域标识。Provides shared identifiers for exclusive mod domains.</summary>
-public static class ExclusiveDomains
+public sealed class ExclusiveDomain
+{
+    private ExclusiveDomain(string id) => Id = id;
+
+    /// <summary>用于诊断的域标识。Domain identifier used in diagnostics.</summary>
+    public string Id { get; }
+    /// <summary>星系生成。Galaxy generation.</summary>
+    public static ExclusiveDomain GalaxyGeneration { get; } = new(ExclusiveDomains.GalaxyGeneration);
+    /// <summary>科技树重制。Technology tree overhaul.</summary>
+    public static ExclusiveDomain TechTreeOverhaul { get; } = new(ExclusiveDomains.TechTreeOverhaul);
+
+    /// <summary>创建自定义独占域，整体重制只能通过模组类型声明。Creates a custom domain, reserving total conversions for the mod kind.</summary>
+    public static ExclusiveDomain Custom(string id)
+    {
+        id = ModContext.RequireText(id, nameof(id));
+        if (id.StartsWith("resource:", StringComparison.OrdinalIgnoreCase) || id.Equals(ExclusiveDomains.VanillaOverhaul, StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Reserved domain. Use ModKind.VanillaOverhaul for a total conversion.", nameof(id));
+        if (id.Equals(GalaxyGeneration.Id, StringComparison.OrdinalIgnoreCase)) return GalaxyGeneration;
+        if (id.Equals(TechTreeOverhaul.Id, StringComparison.OrdinalIgnoreCase)) return TechTreeOverhaul;
+        return new ExclusiveDomain(id);
+    }
+}
+
+internal static class ExclusiveDomains
 {
     /// <summary>原版整体重制。Overhaul of the base game.</summary>
     public const string VanillaOverhaul = "vanilla:overhaul";

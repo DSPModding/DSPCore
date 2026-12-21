@@ -9,6 +9,14 @@ public sealed class VeinBuilder
 
     internal VeinBuilder(VeinDescriptor draft) => this.draft = draft;
 
+    /// <summary>覆盖默认使用稳定键的矿脉名称。Overrides the vein name that defaults to the stable key.</summary>
+    public VeinBuilder Name(string nameKey)
+    {
+        if (string.IsNullOrWhiteSpace(nameKey)) throw new ArgumentException("Expected a vein name.", nameof(nameKey));
+        draft.Name = nameKey.Trim();
+        return this;
+    }
+
     /// <summary>设置矿脉说明或翻译键。Sets the vein description or translation key.</summary>
     public VeinBuilder Description(string descriptionKey)
     {

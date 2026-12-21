@@ -35,7 +35,7 @@ private sealed class ExampleState
 private static ExampleState Register(ModContext mod) => mod.SaveAuto<ExampleState>();
 ```
 
-`mod.SaveAuto<TState>(...)` 会用无参构造函数创建状态对象，并注册成存档处理器。导出时写入 schema version 和每个 `[CoreSaveField]` 成员；导入时先恢复注册时的默认值，再按 tag 读取已有字段，缺失字段保持默认值。需要迁移旧版本时传入 `migrate: (version, state) => { ... }`。已知字段读取失败时仍恢复其他可读字段，但跳过迁移。缺少字段不影响旧档迁移。
+`mod.SaveAuto<TState>(...)` 会用无参构造函数创建状态对象，并注册成存档处理器。导出时写入 schema version 和每个 `[CoreSaveField]` 成员；导入时先恢复注册时的默认值，再按 tag 读取已有字段，缺失字段保持默认值。需要迁移旧版本时传入 `options => { options.Version = 2; options.Migrate = Migrate; }`。已知字段读取失败时仍恢复其他可读字段，但跳过迁移。缺少字段不影响旧档迁移。
 
 字符串保留 `null` 和空串的区别，旧档已写成空串的值仍读为空串。`HashSet` 和 `Dictionary` 字段沿用注册时默认实例的比较器，比较器本身不写入存档。
 
@@ -45,11 +45,11 @@ private static ExampleState Register(ModContext mod) => mod.SaveAuto<ExampleStat
 
 ### 自动转换存档中的原型编号
 
-`mod.SaveAuto` 在读入每个已标注的编号时使用本次读档的 `Saves.CurrentProtoIdRemap` 转换一次。`migrate` 收到本机编号。无映射时保留原值，缺失字段的默认值也不转换。标注不改变写入格式，沿用原 tag 和类型即可读取旧档。`mod.GlobalSaveAuto` 始终保留原值。
+`mod.SaveAuto` 在读入每个已标注的编号时使用本次读档的 `Saves.CurrentProtoIdRemap` 转换一次。`Migrate` 收到本机编号。无映射时保留原值，缺失字段的默认值也不转换。标注不改变写入格式，沿用原 tag 和类型即可读取旧档。`mod.GlobalSaveAuto` 始终保留原值。
 
 - 在 `[CoreSaveField]` 成员上加 `[CoreSaveProtoId(ProtoKind.Item)]` 可标注 `int`、`int?` 或由它们组成的一维数组、`List`、`HashSet`，包括这些容器的嵌套组合。嵌套对象在自己的成员上标注。
 - 字典分别用 `[CoreSaveProtoKey(...)]` 和 `[CoreSaveProtoValue(...)]` 标注键和值，可只标一侧。两侧支持上述编号类型和集合。物品数量表只标物品键，计数等普通整数照原样读取。类型不匹配、缺少 `[CoreSaveField]` 或原型类别无效时注册失败。
-- 字典的 `null` 键、重复键和 `HashSet` 的重复元素会使该字段读取失败，其他字段仍可恢复，并跳过 `migrate`。空字符串键合法。若转换导致键或集合元素碰撞，或映射表无法解析已标注的受管编号，DSPCore 会抛出 `SaveImportRejectedException` 拒绝本次读档。
+- 字典的 `null` 键、重复键和 `HashSet` 的重复元素会使该字段读取失败，其他字段仍可恢复，并跳过 `Migrate`。空字符串键合法。若转换导致键或集合元素碰撞，或映射表无法解析已标注的受管编号，DSPCore 会抛出 `SaveImportRejectedException` 拒绝本次读档。
 
 ## 功能：保存跨存档全局数据
 
@@ -63,7 +63,7 @@ private sealed class GlobalState
 }
 
 private static GlobalState RegisterGlobal(ModContext mod) => mod.GlobalSaveAuto<GlobalState>(
-    initialize: state => state.TotalRuns = 0);
+    options => options.Initialize = state => state.TotalRuns = 0);
 ```
 
 委托写法：
@@ -75,7 +75,7 @@ mod.GlobalSave(
     initialize: () => totalRuns = 0);
 ```
 
-全局数据会在 DSPCore 启动时导入；如果某个模组稍后才注册 global handler，DSPCore 会立刻对该 handler 导入已有数据或调用初始化。已有 `ICoreSaveHandler` 时，直接调用 `mod.GlobalSave(handler)` 即可。插件销毁时会自动保存一次；需要立即落盘时可以调用 `Saves.SaveGlobal()`。导入或初始化回调中的保存请求会合并到整批导入结束后执行，导出期间重复调用会被忽略。GlobalSaves 不提供玩家窗口，查看和排查应通过模组日志、DSPCore 日志或作者 API 完成。
+全局数据会在 DSPCore 启动时导入；如果某个模组稍后才注册 global handler，DSPCore 会立刻对该 handler 导入已有数据或调用初始化。已有 `ICoreSaveHandler` 时，直接调用 `mod.GlobalSave(handler)` 即可。插件销毁时会自动保存一次；需要立即落盘时可以调用 `mod.SaveGlobal()`。导入或初始化回调中的保存请求会合并到整批导入结束后执行，导出期间重复调用会被忽略。GlobalSaves 不提供玩家窗口，查看和排查应通过模组日志、DSPCore 日志或作者 API 完成。
 
 ## 功能：注册存档处理器
 
@@ -85,18 +85,18 @@ mod.GlobalSave(
 mod.Save(
     export: writer => writer.Write(counter),
     import: reader => counter = reader.ReadInt32(),
-    intoOtherSave: () => counter = 0);
+    configure: options => options.IntoOtherSave = () => counter = 0);
 ```
 
 复杂状态可以实现 `ICoreSaveHandler`，然后在启动或功能注册阶段调用：
 
 ```csharp
-mod.Save(handler, CoreLoadOrder.Postload);
+mod.Save(handler);
 ```
 
 `CoreLoadOrder.Preload` 会在游戏主要加载流程前导入，`CoreLoadOrder.Postload` 会在主要加载流程后导入。多数普通模组状态使用 `Postload`。
 
-绑定模组的每存档处理器和全局处理器分别只能注册一个，同类再注册会替换旧处理器。`mod.RemoveSave()` 只注销本模组的每存档处理器，成功返回 `true`，重复移除返回 `false`。全局处理器和 `mod.OnProtoIdsRemapped(...)` 回调保持有效。
+绑定模组的每存档处理器和全局处理器分别只能注册一个，同类再注册会替换旧处理器。`mod.RemoveSave()` 只注销本模组的每存档处理器，成功返回 `true`，重复移除返回 `false`。全局处理器和 `mod.OnProtoIdsRemapped(...)` 回调保持有效。释放回调句柄可取消本次订阅，旧句柄不会移除后续注册。
 
 ## 调用后 DSPCore 会怎么处理
 
@@ -196,15 +196,17 @@ List<Entry> restored = reader.ReadList(r =>
 mod.Save(
     export: writer => writer.Write(counter),
     import: reader => counter = reader.ReadInt32(),
-    intoOtherSave: () => counter = 0,
-    loadOrder: CoreLoadOrder.Postload,
-    legacyDspModSaveImport: new DspModSaveImport(reader => counter = reader.ReadInt32())
+    configure: options =>
     {
-        FileKey = "com.example.old-mod-guid"
+        options.IntoOtherSave = () => counter = 0;
+        options.LegacyDspModSaveImport = new DspModSaveImport(reader => counter = reader.ReadInt32())
+        {
+            FileKey = "com.example.old-mod-guid"
+        };
     });
 ```
 
-`DspModSaveImport` 的回调收到旧 `.moddsv` 里该模组的原始字节，相当于旧 `IModCanSave.Import` 的入参：旧格式仍由模组自己解析，DSPCore 只负责定位和读取字节。`mod.SaveAuto(state, ...)` 同样接受 `legacyDspModSaveImport`。
+`DspModSaveImport` 的回调收到旧 `.moddsv` 里该模组的原始字节，相当于旧 `IModCanSave.Import` 的入参：旧格式仍由模组自己解析，DSPCore 只负责定位和读取字节。`mod.SaveAuto(state, ...)` 同样接受 `LegacyDspModSaveImport`。
 
 需要转换原版实体时，可设置 `BeforeGameImport`，在原版导入实体前预读已选中的旧块。正式回调从同一块开头重新读取。预读抛出异常时通常只跳过该块。如果注册存档的模组声明了历史编号规则，即使预读在激活前抛错，DSPCore 也会阻止本次读档。判断依据是注册时的 `modGuid`，与旧块的 `FileKey` 和预读顺序无关。
 
@@ -238,7 +240,7 @@ DSPCore 先读 `.dsv` 尾块，缺少尾块才读取 `.dspcore` 的身份记录�
 
 ### 转换私有数据中的编号
 
-已用 `SaveAuto` 标注的字段不要再在 `migrate` 或 `mod.OnProtoIdsRemapped` 中转换。交换编号时二次转换会恢复成旧值。自定义二进制格式可在 `Import` 中读取 `Saves.CurrentProtoIdRemap`，或在启动时注册 `mod.OnProtoIdsRemapped(callback)`，每个字段只选一种方式。`ProtoKind.Signal` 对应独立信号原型，编码信号请手动使用 `MapEncodedSignal`。实例编号、数量和增产点数保持原值。
+已用 `SaveAuto` 标注的字段不要再在 `Migrate` 或 `mod.OnProtoIdsRemapped` 中转换。交换编号时二次转换会恢复成旧值。自定义二进制格式可在 `Import` 中读取 `Saves.CurrentProtoIdRemap`，或在启动时注册 `mod.OnProtoIdsRemapped(callback)`，每个字段只选一种方式。`ProtoKind.Signal` 对应独立信号原型，编码信号请手动使用 `MapEncodedSignal`。实例编号、数量和增产点数保持原值。
 
 1. 读档前，DSPCore 按存档身份建立映射。没有编号变化时，当前表为 `null`，本次跳过 `OnProtoIdsRemapped`，不影响 `SaveAuto` 的版本迁移。存档列表读取也看不到映射。
 2. 原版导入后，DSPCore 依次执行 Postload 处理器、每个已注册模组的一次迁移回调和 `AfterLoad`，随后清理映射。相同 `modGuid` 再次注册会替换上次的回调。即使模组没有私有块，也可能收到回调，请在 `IntoOtherSave` 中清空旧状态。

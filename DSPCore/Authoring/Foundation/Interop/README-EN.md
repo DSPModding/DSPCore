@@ -25,7 +25,7 @@ Bind once with `var mod = DspCore.Bind(this, ModKind.Standard);`. Commands, subs
 ### 2. Topic Event Bus (Pub / Sub)
 
 - `mod.Subscribe<TPayload>(topic, handler)` / `mod.Subscribe(topic, handler)` returns an `IDisposable` handle to unsubscribe cleanly.
-- `Interop.Publish<TPayload>(topic, payload)` / `Publish(topic)` delivers to matching subscribers and returns the delivered count.
+- `mod.Publish<TPayload>(topic, payload)` / `Publish(topic)` delivers to matching subscribers and returns the delivered count.
 
 ### 3. Service Directory
 
@@ -36,7 +36,7 @@ Bind once with `var mod = DspCore.Bind(this, ModKind.Standard);`. Commands, subs
 
 ## Defaults, Conflicts, and Boundaries
 
-- Generate your own command IDs and topics once with `mod.InteropId("name")`. It trims the name and rejects blank names or colons. Registration and publishing use IDs unchanged. Use the full `other.mod:name` for external targets.
+- Use local names for commands, named services and events. DSPCore prefixes them with the bound GUID. Subscriptions accept either a local name or an external `other.mod:name`.
 - **Repeated registration**: Re-registering the same `commandId` or `serviceId` replaces the prior entry; subscribing to a topic appends listeners in order.
 - `Publish` uses a snapshot of the current subscriptions. Each handle removes only its own registration, even for duplicate callbacks. Disposing a handle repeatedly is safe.
 - `TryInvoke<TArg, TResult>` returns `false` without invoking a command that returns `void`. The `Interop` section of `Errors.BuildDiagnosticText(...)` lists registered services and commands.

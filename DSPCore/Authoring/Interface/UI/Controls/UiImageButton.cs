@@ -156,7 +156,7 @@ public class UiImageButton : MonoBehaviour {
     }
 
     /// <summary>创建显示原型图标及提示的按钮。Creates a button with a proto icon and tooltip.</summary>
-    public static UiImageButton CreateImageButton(float x, float y, RectTransform parent,
+    public static UiImageButton CreateImageButton(RectTransform parent, float x, float y,
         Proto proto, float width = 40f, float height = 40f,
         string tipTitle = "", string tipContent = "") {
         InitBaseObject();
@@ -203,13 +203,6 @@ public class UiImageButton : MonoBehaviour {
         return ibtn;
     }
 
-    /// <summary>添加左右键点击监听。Subscribes to left and right clicks.</summary>
-    public UiImageButton WithClickEvent(Action onLeftClick, Action onRightClick) {
-        OnClick += onLeftClick;
-        OnRightClick += onRightClick;
-        return this;
-    }
-
     /// <summary>设置控件尺寸并返回当前控件。Sets the dimensions and returns this control.</summary>
     public UiImageButton WithSize(float width, float height) {
         RectTrans.sizeDelta = new(width, height);
@@ -254,12 +247,6 @@ public class UiImageButton : MonoBehaviour {
     /// <summary>清空并隐藏数量标签。Clears and hides the count label.</summary>
     public void ClearCountText() {
         SetCountText(null);
-    }
-
-    /// <summary>设置数量并返回当前按钮。Sets the count and returns this button.</summary>
-    public UiImageButton WithCount(long count) {
-        SetCount(count);
-        return this;
     }
 
     private void ApplyProtoTip() {

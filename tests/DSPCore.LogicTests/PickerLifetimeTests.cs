@@ -46,8 +46,8 @@ internal static partial class Program
         var ui = UIRoot.instance.uiGame;
         try
         {
-            var slot = a.AddTab("shared", "A", "");
-            b.AddTab("shared", "B", "");
+            var slot = a.RegisterTab("shared", "A");
+            b.RegisterTab("shared", "B");
             False(Tabs.TryGetSlot("shared", out _), "shared short ID is ambiguous");
             var anchor = new GameObject("anchor");
             var position = new Vector2(12, -40);
@@ -59,8 +59,8 @@ internal static partial class Program
                 {
                     calls++;
                     selected = id;
-                    next = b.PickSignal().InitialTab(2).OnSelected(value => { calls++; selected = value; }).OpenCancelable();
-                }).OpenCancelable();
+                    next = b.PickSignal().InitialTab(2).OnSelected(value => { calls++; selected = value; }).Open();
+                }).Open();
             Equal(slot.Value + 6, ui.signalPicker.InitialType, "signal tab uses the caller's registered slot");
             True(PickerDrag.Root == ui.signalPicker.pickerTrans, "drag targets the signal popup");
             Equal(position, ui.signalPicker.pickerTrans.anchoredPosition, "explicit position wins over the anchor");
@@ -96,7 +96,7 @@ internal static partial class Program
             UIItemPicker.Close();
             False(UIItemPicker.showAll || PickerSessionRuntime.Tracker.AnyActive, "closing releases filters and flags");
             ui.signalPicker.inited = false;
-            var unavailable = a.PickSignal().OnSelected(id => { if (id == null) calls++; }).OpenCancelable();
+            var unavailable = a.PickSignal().OnSelected(id => { if (id == null) calls++; }).Open();
             False(unavailable.IsPending, "uninitialized picker retires the call");
             Equal(6, calls, "uninitialized signal picker returns one null");
             Expect<ArgumentOutOfRangeException>(() => a.PickItem().Position(new Vector2(float.NaN, 0)), "nonfinite popup position");

@@ -12,13 +12,13 @@ internal static class ModuleDeclarationExample
             id: "machines",
             displayNameKey: "example.module.machines",
             initialize: initializeMachines,
-            priority: 100);
+            configure: b => b.Priority(100));
 
         // 直接复用返回的完整 ID。Reuse the full ID returned by registration.
         mod.RegisterModule(
             id: "compat.target-plugin",
             displayNameKey: "example.module.compat",
             initialize: initializeCompatibility,
-            dependencies: new[] { machines });
+            configure: b => b.After(machines));
     }
 }
