@@ -21,7 +21,8 @@ try {
         'AssemblerComponent.InternalUpdate power,productRegister,consumeRegister',
         'UIAssemblerWindow._OnUpdate ', 'UIAssemblerWindow._OnDestroy ',
         'UIItemTip.SetTip itemId,corner,offset,parent,itemCount,incCount,type,cannothand,cannotInc,isRecipe,isSign',
-        'PlanetFactory.CreateEntityLogicComponents entityId,desc,prebuildId',
+        'PlanetFactory.CreateEntityLogicComponents entityId,desc,prebuildId', 'PlanetFactory.UpgradeEntityWithComponents entityId,newProto',
+        'UIGame.OnPlayerInspecteeChange objType,objId', 'UIGame.On_E_Switch ', 'GameSave.AutoSave ',
         'BuildingParameters.ApplyPrebuildParametersToEntity entityId,recipeId,filterId,parameters,content,factory',
         'GameData.SetForNewGame ', 'UIGalaxySelect._OnOpen ', 'UIGalaxySelect.UpdateUIDisplay galaxy',
         'UIReplicatorWindow.OnSelectedRecipeChange changed', 'UIReplicatorWindow._OnDestroy ', 'UIRecipeEntry.SetRecipe recipe',
@@ -117,7 +118,16 @@ try {
     $paramsIL = Get-MethodIL BuildingParameters CopyFromFactoryObject
     Assert-IL 'Battle base filter bank and fighter offset' $paramsIL 'StorageComponent/GRID::filter.*ldc.i4.s 70.*ldc.i4.s 10.*ldc.i4.7\n[^\n]*: add.*ModuleFighter::itemId'
     Assert-IL 'Station item stride' $paramsIL 'ldc.i4.6\n[^\n]*: mul\n[^\n]*: add\n[^\n]*\n[^\n]*StationComponent::storage.*StationStore::itemId'
+    $upgrade = Get-MethodIL PlanetFactory UpgradeEntityWithComponents
+    Assert-IL 'Upgrade overwrites identity in place' $upgrade 'stfld System.Int16 EntityData::protoId.*stfld System.Int16 EntityData::modelIndex'
+    if ($upgrade -match 'PlanetFactory::(CreateEntityLogicComponents|RemoveEntityWithComponents)') { throw 'Re-audit upgrade lifecycle' }
+    Assert-IL 'Inspect follows selected entity' (Get-MethodIL UIGame OnPlayerInspecteeChange) 'PlanetFactory::entityPool.*EntityData::assemblerId'
+    Assert-IL 'Inventory fallback' (Get-MethodIL UIGame On_E_Switch) 'UIGame::TogglePlayerInventory'
+    Assert-IL 'Auto-save checks temporary file after saving' (Get-MethodIL GameSave AutoSave) 'GameSave::SaveCurrentGame.*brfalse.*File::Exists.*File::Delete.*File::Move'
     $save = Get-MethodIL GameSave SaveCurrentGame
+    Assert-IL 'Save stages one output stream' $save 'FileStream::.ctor\(System.String,System.IO.FileMode,System.IO.FileAccess,System.IO.FileShare\).*GameData::Export'
+    Assert-IL 'Recipe items rebuild execution data' (Get-MethodIL RecipeProto InitRecipeItems) 'RecipeProto::recipeExecuteData.*RecipeExecuteData::.ctor.*::Add'
+    Assert-IL 'Production masks include launchers, fuel, byproducts and spray' (Get-MethodIL ItemProto InitProductionMask) 'ldc.i4.s 16.*consumptionMask.*ldc.i4.s 32.*consumptionMask.*ldc.i4.s 64.*consumptionMask.*ldc.i4.s 64.*productionMask.*ldc.i4 256.*consumptionMask'
     Assert-IL 'Save footer precedes length backfill' $save 'ldloc.s (V_\d+)\n[^\n]*GameData::Export\(System.IO.BinaryWriter\)(?:\n[^\n]*){1,6}Stream::get_Position.*Stream::Seek.*ldloc.s \1\n[^\n]*\n[^\n]*BinaryWriter::Write\(System.Int64\)'
     if ([regex]::Matches($save, 'GameData::Export\(').Count -ne 1) { throw 'Ambiguous save site' }
     $header = Get-MethodIL GameSave ReadHeaderAndDescAndProperty

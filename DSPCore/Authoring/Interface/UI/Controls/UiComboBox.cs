@@ -1,7 +1,6 @@
 #nullable disable
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using BepInEx.Configuration;
 using UnityEngine;
 using UnityEngine.UI;
@@ -96,16 +95,14 @@ public class UiComboBox : MonoBehaviour {
 
     /// <summary>翻译并替换条目，静默收回越界下标。Translates and replaces items and silently clamps the selection.</summary>
     public void SetItems(params string[] items) {
-        string[] source = items ?? Array.Empty<string>();
+        UiControlLocalization.SetItems(_comboBox, items, 8, RefreshSilently);
+    }
+
+    private void RefreshSilently(Action refresh) {
         bool previous = _refreshingItems;
         _refreshingItems = true;
         try {
-            int selected = _comboBox.itemIndex;
-            _comboBox.Items = [.. source.Select(s => (s ?? string.Empty).Translate())];
-            _comboBox.StartItemIndex = 0;
-            int count = _comboBox.Items.Count;
-            _comboBox.DropDownCount = Math.Min(count, 8);
-            if (selected >= 0) _comboBox.itemIndex = count == 0 ? 0 : Math.Min(selected, count - 1);
+            refresh();
         } finally {
             _refreshingItems = previous;
         }

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using DSPCore;
 
@@ -23,8 +24,7 @@ public sealed class SaveHandlerExample : ICoreSaveHandler
 
     public static void Register(ModContext mod)
     {
-        var state = mod.SaveAuto<ExampleState>();
-        mod.OnProtoIdsRemapped(map => state.SelectedItemId = map.MapItem(state.SelectedItemId));
+        mod.SaveAuto<ExampleState>();
     }
 
     public static void RegisterGlobal(ModContext mod)
@@ -55,8 +55,16 @@ public sealed class SaveHandlerExample : ICoreSaveHandler
 
     private sealed class ExampleState
     {
-        [CoreSaveField("selected_item")]
+        [CoreSaveField("selected_item"), CoreSaveProtoId(ProtoKind.Item)]
         public int SelectedItemId { get; set; }
+
+        [CoreSaveField("recipes"), CoreSaveProtoKey(ProtoKind.Item), CoreSaveProtoValue(ProtoKind.Recipe)]
+        public Dictionary<int, int> RecipesByItem { get; set; } = new();
+
+        // 数量保持原值，只转换物品编号。
+        // Keep counts unchanged and remap only the item IDs.
+        [CoreSaveField("counts"), CoreSaveProtoKey(ProtoKind.Item)]
+        public Dictionary<int, int> CountsByItem { get; set; } = new();
 
         [CoreSaveField("counter")]
         public int Counter { get; set; }

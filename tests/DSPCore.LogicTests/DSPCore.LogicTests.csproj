@@ -16,6 +16,11 @@
     <Compile Include="..\..\DSPCore\Systems\Interface\UiRuntime\UiTooltipBinding.cs" Link="Linked\UiTooltipBinding.cs" />
     <Compile Include="..\..\DSPCore\Systems\Interface\NewGame\NewGameUiGroupVisibility.cs" Link="Linked\NewGameUiGroupVisibility.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Paging\UiPagingWheel.cs" Link="Linked\UiPagingWheel.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Controls\UiControlLocalization.cs" Link="Linked\UiControlLocalization.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Controls\UiIconSlot.cs" Link="Linked\UiIconSlot.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Controls\UiInputField.cs" Link="Linked\UiInputField.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Controls\UiScrollView.cs" Link="Linked\UiScrollView.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Controls\UiDialogs.cs" Link="Linked\UiDialogs.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\Pickers\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Interface\PickerSurfaces\PickerSessionRuntime.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\NewGame\Api\ModContext.NewGame.cs" Link="Linked\%(Filename)%(Extension)" />
@@ -36,6 +41,8 @@
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Controls\UiSlider.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Foundation\Window\UiWindowRules.cs" Link="Linked\UiWindowRules.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Foundation\Window\UiWindowManager.cs" Link="Linked\UiWindowManager.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Foundation\Window\ModContextWindows.cs" Link="Linked\ModContextWindows.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Interface\UiRuntime\BuildingWindowRuntime.cs" Link="Linked\BuildingWindowRuntime.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Foundation\Window\UiDialogWindow.cs" Link="Linked\UiDialogWindow.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Controls\UiCheckBox.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Controls\UiCheckButton.cs" Link="Linked\%(Filename)%(Extension)" />
@@ -135,7 +142,7 @@
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\PatchDescriptor.cs" Link="Linked\PatchDescriptor.cs" />
     <Compile Include="..\..\DSPCore\Compatibility\LegacyPluginGuids.cs" Link="Linked\LegacyPluginGuids.cs" />
     <Compile Include="..\..\DSPCore\Compatibility\Coexistence\LegacyCoexistenceRuntime.cs" Link="Linked\LegacyCoexistenceRuntime.cs" />
-    <Compile Include="..\..\DSPCore\Compatibility\Takeover\TakeoverRegistry.cs" Link="Linked\TakeoverRegistry.cs" />
+    <Compile Include="..\..\DSPCore\Compatibility\Takeover\*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\BuildBar\Api\BuildBarBindResult.cs" Link="Linked\BuildBarBindResult.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\BuildBar\Api\BuildBarBindStatus.cs" Link="Linked\BuildBarBindStatus.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\BuildBar\Api\BuildBarConflictPolicy.cs" Link="Linked\BuildBarConflictPolicy.cs" />

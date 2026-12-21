@@ -11,7 +11,7 @@ namespace DSPCore;
 
 internal static class EntityLifecycleRuntime
 {
-    private const int SaveVersion = 1;
+    private const int SaveVersion = 2;
     private const string SaveKey = "DSPCore.EntityLifecycle";
     private static readonly ConcurrentDictionary<int, PlanetEntityBucket> BucketsByPlanet = new();
     private static readonly Dictionary<int, Dictionary<int, List<PendingComponentState>>> PendingByPlanet = new();
@@ -61,7 +61,7 @@ internal static class EntityLifecycleRuntime
             return;
         }
 
-        if (factory?.planet == null || entityId <= 0 || desc == null || entityId >= factory.entityPool.Length || factory.entityPool[entityId].id != entityId)
+        if (!HasEntity(factory, entityId) || desc == null || EntityChange.InProgress(factory, entityId))
         {
             return;
         }
@@ -75,63 +75,158 @@ internal static class EntityLifecycleRuntime
             return;
         }
 
-        var planetId = factory.planet.id;
+        using var change = new EntityChange(factory, entityId);
         PlanetEntityBucket? bucket = null;
-        if (itemCandidates != null)
-        {
-            AttachCandidateGroup(itemCandidates, factory, planetId, entityId, desc, prebuildId, ref bucket);
-        }
+        AttachGroup(itemCandidates);
+        AttachGroup(modelCandidates);
+        AttachGroup(predicateCandidates);
 
-        if (modelCandidates != null)
+        void AttachGroup(ComponentDescriptor[]? candidates)
         {
-            AttachCandidateGroup(modelCandidates, factory, planetId, entityId, desc, prebuildId, ref bucket);
-        }
-
-        if (predicateCandidates.Length > 0)
-        {
-            AttachCandidateGroup(predicateCandidates, factory, planetId, entityId, desc, prebuildId, ref bucket);
+            if (candidates == null) return;
+            foreach (var descriptor in candidates)
+            {
+                if (!change.IsCurrent) return;
+                if (Matches(descriptor, factory, entityId, desc) != true || !change.IsCurrent) continue;
+                bucket ??= GetOrCreateBucket(factory, change.PlanetId);
+                AttachMatched(change, bucket, descriptor, desc, prebuildId);
+            }
         }
     }
 
-    private static void AttachCandidateGroup(
-        ComponentDescriptor[] candidates,
-        PlanetFactory factory,
-        int planetId,
-        int entityId,
-        PrefabDesc desc,
-        int prebuildId,
-        ref PlanetEntityBucket? bucket)
+    private static void AttachMatched(EntityChange change, PlanetEntityBucket bucket, ComponentDescriptor descriptor, PrefabDesc desc, int prebuildId)
     {
-        for (var i = 0; i < candidates.Length; i++)
+        var entityId = change.EntityId;
+        if (bucket.Contains(entityId, descriptor.ComponentId)) return;
+        var component = CreateComponent(descriptor, change.Factory, entityId, desc, prebuildId);
+        if (component == null || !change.IsCurrent) return;
+
+        component.InitializeContext(descriptor.ComponentId, change.Factory, entityId);
+        var flags = GetHookFlags(component.GetType());
+        var previous = bucket.Add(entityId, descriptor.ComponentId, component, flags);
+        UpdateHookCounters(previous, flags);
+        ImportOrInitialize(change.PlanetId, entityId, descriptor.ComponentId, component);
+        if (change.IsCurrent && bucket.IsAttached(component)) SafeOnAdded(descriptor.ComponentId, component, prebuildId);
+    }
+
+    private static bool HasEntity(PlanetFactory factory, int entityId) =>
+        factory?.planet != null && entityId > 0 && factory.entityPool != null && entityId < factory.entityPool.Length &&
+        factory.entityPool[entityId].id == entityId;
+
+    // Track only in-flight callbacks. Removing and rebuilding the same slot can leave every pool field unchanged.
+    internal sealed class EntityChange : IDisposable
+    {
+        [ThreadStatic] private static EntityChange? current;
+        private readonly EntityChange? previous;
+        private bool cancelled;
+        internal readonly PlanetFactory Factory;
+        internal readonly int EntityId;
+        internal readonly int PlanetId;
+        internal int ProtoId;
+        internal int ModelIndex;
+
+        internal EntityChange(PlanetFactory factory, int entityId)
         {
-            var descriptor = candidates[i];
-            if (!Matches(descriptor, factory, entityId, desc))
-            {
-                continue;
-            }
+            Factory = factory;
+            EntityId = entityId;
+            PlanetId = factory.planet!.id;
+            ProtoId = factory.entityPool[entityId].protoId;
+            ModelIndex = factory.entityPool[entityId].modelIndex;
+            previous = current;
+            current = this;
+        }
 
-            bucket ??= GetOrCreateBucket(factory, planetId);
-            if (bucket.Contains(entityId, descriptor.ComponentId))
-            {
-                continue;
-            }
+        internal bool IsCurrent => !cancelled && HasEntity(Factory, EntityId) && Factory.planet!.id == PlanetId &&
+            Factory.entityPool[EntityId].protoId == ProtoId && Factory.entityPool[EntityId].modelIndex == ModelIndex;
 
-            var component = CreateComponent(descriptor, factory, entityId, desc, prebuildId);
-            if (component == null)
-            {
-                continue;
-            }
+        internal static bool InProgress(PlanetFactory factory, int entityId)
+        {
+            for (var change = current; change != null; change = change.previous)
+                if (!change.cancelled && change.Factory == factory && change.EntityId == entityId) return true;
+            return false;
+        }
 
-            var flags = GetHookFlags(component.GetType());
-            var previous = bucket.Add(entityId, descriptor.ComponentId, component, flags);
-            UpdateHookCounters(previous, flags);
-            ImportOrInitialize(planetId, entityId, descriptor.ComponentId, component);
-            if (bucket.IsAttached(component)) SafeOnAdded(descriptor.ComponentId, component, prebuildId);
+        internal static void Cancel(PlanetFactory? factory = null, int entityId = 0, EntityChange? except = null)
+        {
+            for (var change = current; change != null; change = change.previous)
+                if (change != except && (factory == null || (change.Factory == factory && change.EntityId == entityId))) change.cancelled = true;
+        }
+
+        public void Dispose()
+        {
+            cancelled = true;
+            if (current == this) current = previous;
+        }
+    }
+
+    internal static EntityChange? BeforeUpgrade(PlanetFactory factory, int entityId, ItemProto newProto)
+    {
+        if (DspCore.Components.IsEmpty || !HasEntity(factory, entityId) || newProto?.prefabDesc == null) return null;
+        return new EntityChange(factory, entityId);
+    }
+
+    internal static void UpgradeComponents(PlanetFactory factory, int entityId, ItemProto newProto, EntityChange change)
+    {
+        if (change.Factory != factory || change.EntityId != entityId || newProto == null) return;
+        var desc = newProto.prefabDesc;
+        if (desc == null || desc.modelIndex != newProto.ModelIndex) return;
+        var oldProtoId = change.ProtoId;
+        var oldModelIndex = change.ModelIndex;
+        change.ProtoId = newProto.ID;
+        change.ModelIndex = newProto.ModelIndex;
+        if (!change.IsCurrent || (oldProtoId == change.ProtoId && oldModelIndex == change.ModelIndex)) return;
+        EntityChange.Cancel(factory, entityId, except: change);
+
+        var registry = DspCore.Components;
+        var matches = new Dictionary<string, ComponentDescriptor?>(StringComparer.Ordinal);
+        Collect(registry.GetItemCandidates(change.ProtoId));
+        Collect(registry.GetModelCandidates(change.ModelIndex));
+        Collect(registry.GetPredicateCandidates());
+        if (!change.IsCurrent) return;
+
+        var bucket = TryGetBucketFast(factory);
+        if (bucket != null && bucket.HasEntity(entityId))
+        {
+            var retained = new List<CoreFactoryComponent>();
+            Release(bucket.RemoveEntity(entityId, matches, retained));
+            foreach (var component in retained)
+            {
+                if (!change.IsCurrent) return;
+                try
+                {
+                    component.OnUpgraded(oldProtoId, oldModelIndex, desc);
+                }
+                catch (Exception ex)
+                {
+                    ReportComponentFailure(component.ComponentId, ex);
+                }
+            }
+        }
+
+        foreach (var descriptor in matches.Values)
+        {
+            if (!change.IsCurrent) return;
+            if (descriptor == null) continue;
+            bucket ??= GetOrCreateBucket(factory, change.PlanetId);
+            AttachMatched(change, bucket, descriptor, desc, 0);
+        }
+
+        void Collect(ComponentDescriptor[]? candidates)
+        {
+            if (candidates == null) return;
+            foreach (var descriptor in candidates)
+            {
+                if (!change.IsCurrent) return;
+                var match = Matches(descriptor, factory, entityId, desc);
+                // A failed predicate cannot establish that a live instance should be discarded.
+                if (match != false) matches[descriptor.ComponentId] = match == true ? descriptor : null;
+            }
         }
     }
 
     public static void RemoveComponents(PlanetFactory factory, int entityId)
     {
+        if (factory != null) EntityChange.Cancel(factory, entityId);
         // An entity slot can be reused even while its component's mod is absent.
         if (hasPending && factory?.planet != null && entityId > 0)
         {
@@ -152,7 +247,11 @@ internal static class EntityLifecycleRuntime
             return;
         }
 
-        var removed = bucket.RemoveEntity(entityId);
+        Release(bucket.RemoveEntity(entityId));
+    }
+
+    private static void Release(CoreFactoryComponent[]? removed)
+    {
         if (removed == null)
         {
             return;
@@ -374,6 +473,7 @@ internal static class EntityLifecycleRuntime
 
     internal static void ClearAllState()
     {
+        EntityChange.Cancel();
         var retired = BucketsByPlanet.Values;
         BucketsByPlanet.Clear();
         foreach (var bucket in retired) bucket.InvalidateSnapshots();
@@ -401,14 +501,7 @@ internal static class EntityLifecycleRuntime
     {
         try
         {
-            var component = descriptor.Factory(factory, entityId, desc, prebuildId);
-            if (component == null)
-            {
-                return null;
-            }
-
-            component.InitializeContext(descriptor.ComponentId, factory, entityId);
-            return component;
+            return descriptor.Factory(factory, entityId, desc, prebuildId);
         }
         catch (Exception ex)
         {
@@ -418,7 +511,7 @@ internal static class EntityLifecycleRuntime
         }
     }
 
-    private static bool Matches(ComponentDescriptor descriptor, PlanetFactory factory, int entityId, PrefabDesc desc)
+    private static bool? Matches(ComponentDescriptor descriptor, PlanetFactory factory, int entityId, PrefabDesc desc)
     {
         try
         {
@@ -427,7 +520,7 @@ internal static class EntityLifecycleRuntime
         catch (Exception ex)
         {
             ReportComponentFailure(descriptor.OwnerModGuid, ex);
-            return false;
+            return null;
         }
     }
 
@@ -456,7 +549,7 @@ internal static class EntityLifecycleRuntime
             }
         }
 
-        if (state != null)
+        if (state != null && (state.ProtoId == 0 || state.ProtoId == component.Factory!.entityPool[entityId].protoId))
         {
             try
             {
@@ -504,37 +597,21 @@ internal static class EntityLifecycleRuntime
         var bucket = GetOrCreateBucket(factory, planetId);
         for (var i = 0; i < snapshot.Length; i++)
         {
+            if (!ReferenceEquals(bucket, TryGetBucketFast(factory))) return;
             var state = snapshot[i];
             var entityId = state.EntityId;
-            if (entityId <= 0 || entityId >= factory.entityPool.Length || factory.entityPool[entityId].id != entityId)
+            if (!HasEntity(factory, entityId) || EntityChange.InProgress(factory, entityId) || bucket.Contains(entityId, state.ComponentId)) continue;
+            lock (PendingSyncRoot)
             {
-                continue;
+                if (!PendingByPlanet.TryGetValue(planetId, out var pending) || !pending.TryGetValue(entityId, out var states)
+                    || !states.Contains(state)) continue;
             }
 
-            if (bucket.Contains(entityId, state.ComponentId))
-            {
-                continue;
-            }
-
-            var model = LDB.models.Select(factory.entityPool[entityId].modelIndex);
-            var desc = model?.prefabDesc;
-            if (desc == null || !DspCore.Components.TryGet(state.ComponentId, out var descriptor)
-                || !Matches(descriptor, factory, entityId, desc))
-            {
-                continue;
-            }
-
-            var component = CreateComponent(descriptor, factory, entityId, desc, 0);
-            if (component == null)
-            {
-                continue;
-            }
-
-            var flags = GetHookFlags(component.GetType());
-            var previous = bucket.Add(entityId, state.ComponentId, component, flags);
-            UpdateHookCounters(previous, flags);
-            ImportOrInitialize(planetId, entityId, state.ComponentId, component);
-            if (bucket.IsAttached(component)) SafeOnAdded(state.ComponentId, component, 0);
+            var desc = LDB.models.Select(factory.entityPool[entityId].modelIndex)?.prefabDesc;
+            if (desc == null || !DspCore.Components.TryGet(state.ComponentId, out var descriptor)) continue;
+            using var change = new EntityChange(factory, entityId);
+            if (Matches(descriptor, factory, entityId, desc) == true && change.IsCurrent)
+                AttachMatched(change, bucket, descriptor, desc, 0);
         }
     }
 
@@ -576,13 +653,16 @@ internal static class EntityLifecycleRuntime
 
         public void Export(BinaryWriter writer)
         {
-            var records = new List<(int PlanetId, int EntityId, string ComponentId, byte[] Data)>();
+            var records = new List<PendingComponentState>();
             foreach (var planetPair in BucketsByPlanet)
             {
                 foreach (var item in planetPair.Value.GetAllForExport())
                 {
                     var data = SaveRuntime.CaptureLifecycleRecord(item.Component.ComponentId, item.Component.Export);
-                    if (data != null) records.Add((planetPair.Key, item.EntityId, item.Component.ComponentId, data));
+                    var factory = item.Component.Factory;
+                    if (data != null && factory != null && HasEntity(factory, item.EntityId) && planetPair.Value.IsAttached(item.Component))
+                        records.Add(new PendingComponentState(planetPair.Key, item.EntityId, item.Component.ComponentId, data,
+                            factory.entityPool[item.EntityId].protoId));
                 }
             }
 
@@ -592,12 +672,13 @@ internal static class EntityLifecycleRuntime
                 {
                     foreach (var pending in entities.Values.SelectMany(states => states))
                     {
-                        records.Add((pending.PlanetId, pending.EntityId, pending.ComponentId, pending.Data));
+                        records.Add(pending);
                     }
                 }
             }
 
-            writer.Write(SaveVersion);
+            bool tagged = records.Any(record => record.ProtoId != 0);
+            writer.Write(tagged ? SaveVersion : 1);
             writer.Write(records.Count);
             foreach (var record in records)
             {
@@ -607,6 +688,8 @@ internal static class EntityLifecycleRuntime
                 writer.Write(record.Data.Length);
                 writer.Write(record.Data);
             }
+            // Preserve the v1 record layout for older readers. The identity table follows all payloads.
+            if (tagged) foreach (var record in records) writer.Write(record.ProtoId);
         }
 
         public void Import(BinaryReader reader)
@@ -614,17 +697,29 @@ internal static class EntityLifecycleRuntime
             ClearAllState();
 
             var version = reader.ReadInt32();
-            if (version > SaveVersion)
+            if (version is < 1 or > SaveVersion) throw new SaveImportRejectedException($"Unsupported component save version {version}.");
+            int count = reader.ReadInt32();
+            var stream = reader.BaseStream;
+            if (count < 0 || count > (stream.Length - stream.Position) / (version == 1 ? 13 : 17))
+                throw new SaveImportRejectedException("Invalid component count.");
+            var records = new List<PendingComponentState>();
+            for (int i = 0; i < count; i++)
+                records.Add(new PendingComponentState(reader.ReadInt32(), reader.ReadInt32(), reader.ReadString(), SaveBlockFormat.ReadPayload(reader), 0));
+            if (version == 2)
             {
-                DspCore.Logger?.LogWarning($"DSPCore entity lifecycle save version {version} is newer than runtime version {SaveVersion}.");
+                if (stream.Length - stream.Position != count * sizeof(int)) throw new SaveImportRejectedException("Invalid component identity table.");
+                for (int i = 0; i < count; i++)
+                {
+                    int id = reader.ReadInt32();
+                    if (id < 0 || id >= 12000 || (id != 0 && ProtoIdLoadContext.Current is { } map && !map.TryMap(ProtoKind.Item, id, out id)))
+                        throw new SaveImportRejectedException("Invalid component item identity.");
+                    records[i] = records[i] with { ProtoId = id };
+                }
             }
-
-            var count = reader.ReadInt32();
             lock (PendingSyncRoot)
             {
-                for (var i = 0; i < count; i++)
+                foreach (var state in records)
                 {
-                    var state = new PendingComponentState(reader.ReadInt32(), reader.ReadInt32(), reader.ReadString(), SaveBlockFormat.ReadPayload(reader));
                     if (!PendingByPlanet.TryGetValue(state.PlanetId, out var entities))
                     {
                         PendingByPlanet[state.PlanetId] = entities = new Dictionary<int, List<PendingComponentState>>();
@@ -820,7 +915,8 @@ internal static class EntityLifecycleRuntime
             }
         }
 
-        public CoreFactoryComponent[]? RemoveEntity(int entityId)
+        public CoreFactoryComponent[]? RemoveEntity(int entityId, Dictionary<string, ComponentDescriptor?>? matches = null,
+            List<CoreFactoryComponent>? retained = null)
         {
             lock (syncRoot)
             {
@@ -830,8 +926,36 @@ internal static class EntityLifecycleRuntime
                 }
 
                 var removed = byComponent.Values.ToArray();
-                byEntity.Remove(entityId);
-                ClearEntitySlotUnlocked(entityId);
+                if (matches != null)
+                {
+                    var count = 0;
+                    foreach (var component in removed)
+                    {
+                        if (matches.TryGetValue(component.ComponentId, out var descriptor))
+                        {
+                            matches.Remove(component.ComponentId);
+                            if (descriptor != null) retained!.Add(component);
+                            continue;
+                        }
+
+                        byComponent.Remove(component.ComponentId);
+                        removed[count++] = component;
+                    }
+
+                    if (count == 0) return null;
+                    Array.Resize(ref removed, count);
+                }
+
+                if (matches == null || byComponent.Count == 0)
+                {
+                    byEntity.Remove(entityId);
+                    ClearEntitySlotUnlocked(entityId);
+                }
+                else
+                {
+                    WriteEntitySlotUnlocked(entityId, byComponent);
+                }
+
                 for (var i = 0; i < removed.Length; i++)
                 {
                     RemoveFromHookListsUnlocked(removed[i]);
@@ -929,7 +1053,7 @@ internal static class EntityLifecycleRuntime
         }
     }
 
-    private sealed record PendingComponentState(int PlanetId, int EntityId, string ComponentId, byte[] Data);
+    private sealed record PendingComponentState(int PlanetId, int EntityId, string ComponentId, byte[] Data, int ProtoId);
 }
 
 internal static class EntityLifecycleRuntimePatches
@@ -940,6 +1064,25 @@ internal static class EntityLifecycleRuntimePatches
     {
         EntityLifecycleRuntime.AttachComponents(__instance, entityId, desc, prebuildId);
     }
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(PlanetFactory), nameof(PlanetFactory.UpgradeEntityWithComponents))]
+    internal static void BeforeUpgrade(PlanetFactory __instance, int entityId, ItemProto newProto, out EntityLifecycleRuntime.EntityChange? __state)
+    {
+        __state = EntityLifecycleRuntime.BeforeUpgrade(__instance, entityId, newProto);
+    }
+
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(PlanetFactory), nameof(PlanetFactory.UpgradeEntityWithComponents))]
+    internal static void AfterUpgrade(PlanetFactory __instance, int entityId, ItemProto newProto, EntityLifecycleRuntime.EntityChange? __state)
+    {
+        if (__state == null) return;
+        using (__state) EntityLifecycleRuntime.UpgradeComponents(__instance, entityId, newProto, __state);
+    }
+
+    [HarmonyFinalizer]
+    [HarmonyPatch(typeof(PlanetFactory), nameof(PlanetFactory.UpgradeEntityWithComponents))]
+    internal static void FinishUpgrade(EntityLifecycleRuntime.EntityChange? __state) => __state?.Dispose();
 
     [HarmonyPrefix]
     [HarmonyPatch(typeof(PlanetFactory), nameof(PlanetFactory.RemoveEntityWithComponents))]

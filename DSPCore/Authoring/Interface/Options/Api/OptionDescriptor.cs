@@ -149,4 +149,5 @@ public sealed record OptionDescriptor
     public string? RenderPageId { get; init; }
 
     internal string OwnerModGuid { get; init; } = string.Empty;
+    internal System.Action? OnClick { get; init; }
 }

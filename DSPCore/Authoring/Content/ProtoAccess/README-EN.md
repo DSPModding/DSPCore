@@ -2,6 +2,8 @@
 
 ProtoAccess owns the author-facing capability of inspecting and modifying data registered by other mods during the second and third data phases.
 
+`data.Items`, `data.Recipes` and `data.Techs` forward to the corresponding `data.Access` methods. Each read merges LDB with registrations through the current phase, sorted by ID. The last visible registration wins for duplicate IDs. Membership is fixed in each snapshot and proto references remain shared.
+
 ## What This Module Provides
 
 - `ProtoPhaseContext` exposes lookup access to protos visible in the current phase.

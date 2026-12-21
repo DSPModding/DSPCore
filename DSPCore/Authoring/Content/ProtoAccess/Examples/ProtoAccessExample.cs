@@ -40,7 +40,7 @@ public static class ProtoAccessExample
                 return;
             }
 
-            foreach (ItemProto item in data.Access.Items())
+            foreach (ItemProto item in data.Items)
             {
                 // Keep enumeration adjustments narrow. This example only demonstrates
                 // that the view can inspect registered and current LDB items together.

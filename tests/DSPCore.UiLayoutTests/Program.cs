@@ -209,6 +209,15 @@ internal static class Program
         Equal("panel-a", PanelKey(windowA).id, "unapplied window uses its name as panel id.");
         Equal("guid.b", PanelKey(windowB).owner, "second same-assembly plugin is not attributed to the first plugin.");
 
+        var scoped = CreateWindowCore("scoped");
+        scoped.Owner = new ModContext("guid.b");
+        UiLayoutRuntime.AssignOwner(scoped);
+        Equal("guid.b", PanelKey(scoped).owner, "explicit context wins in a shared assembly");
+        Expect<InvalidOperationException>(() => UiLayoutRuntime.Apply(scoped, Panel("guid.a", "foreign")), "foreign layout rejected");
+        Equal("scoped", PanelKey(scoped).id, "rejected layout did not change identity");
+        UiLayoutRuntime.Apply(scoped, Panel("guid.b", "accepted"));
+        Equal("accepted", PanelKey(scoped).id, "owner can still load a valid layout");
+
         var ambiguous = CreateWindowCore("panel-c");
         UiLayoutRuntime.AssignOwner(ambiguous);
         Equal(typeof(UiLayoutRuntime).Assembly.GetName().Name, PanelKey(ambiguous).owner,

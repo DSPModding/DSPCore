@@ -2,40 +2,26 @@ using DSPCore;
 
 namespace ExampleMod;
 
-// 本文件是文档示例，不参与 DSPCore 编译。
-// This file is a documentation example and is excluded from DSPCore compilation.
-//
-// 用途：
-// - KeyBinds 用于声明可重绑定按键和触发回调。
-// - 当前运行时支持单键以及简单 Ctrl/Alt/Shift 修饰键。
-// - CanOverride=true 时会自动进入原版按键页。
-//
-// Usage:
-// - Register once during plugin startup.
-// - Players rebind through the vanilla key-binding page.
-// - ConflictGroup only reports same-key conflicts inside the same group.
-// - Keep callbacks short; expensive work should be deferred to your own update logic.
-public static class KeyBindRegistrationExample
+// 在插件初始化时创建一次。Create once during plugin startup.
+public sealed class KeyBindRegistrationExample
 {
-    public static void Register(ModContext mod)
-    {
-        mod.KeyBind(
-            // 使用稳定的本地 ID。Use a stable local ID.
-            id: "toggle-panel",
-            displayName: "Toggle Example Panel",
+    private readonly KeyBindHandle preview;
 
-            // 当前格式支持类似 Ctrl+E、Alt+E、Shift+E 或单键 E。
-            // Current format supports Ctrl+E, Alt+E, Shift+E, or a single key.
-            defaultKey: "Ctrl+E",
-            callback: ToggleExamplePanel,
-            action: CoreKeyAction.Press,
-            conflictGroup: 2,
-            canOverride: true);
+    public KeyBindRegistrationExample(ModContext mod)
+    {
+        // 点击时打开设置。Open settings on press.
+        mod.KeyBind("open-settings", "DSPCore.Options.Title", "Ctrl+E", Options.OpenWindow);
+        // 不传回调时只轮询。Omit the callback for polling alone.
+        preview = mod.KeyBind("preview", "Example.Preview", "Shift+P");
     }
 
-    private static void ToggleExamplePanel()
+    // 从插件 Update 调用。Call from the plugin's Update method.
+    public void Update(UnityEngine.GameObject previewPanel)
     {
-        // 在这里打开/关闭你的 UI，或者只设置状态让主逻辑稍后处理。
-        // Toggle UI here, or set state and let your main logic process it later.
+        bool visible = preview.IsPressed;
+        if (previewPanel.activeSelf != visible) previewPanel.SetActive(visible);
     }
+
+    // 更新提示时读取玩家当前的组合键。Read the current binding when refreshing the hint.
+    public string PreviewShortcut => preview.CurrentKey.ToTokenString(0);
 }

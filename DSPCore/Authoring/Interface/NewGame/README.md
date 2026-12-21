@@ -55,3 +55,7 @@ mod.NewGameOptions.Toggle(
 - 主界面入口行通过克隆原版 `sandbox-mode` 行与 `darkFogDetailBtn` 按钮实现；找不到模板时只记录警告，不影响新游戏回调执行。
 - 新游戏回调在 `GameData.NewGame` 成功且存档处理器重置后、`Lifecycle.OnNewGame` 前同步执行，适合做数据调整，不适合启动长时间异步任务。
 - 读档、演示和战斗过场不会触发新游戏回调；模组如果需要区分“本次存档由新游戏创建”，应自行在存档中记录状态。
+
+## 枚举与数值
+
+[开局示例](Examples/NewGameOptionsExample.cs)展示 `mod.NewGameOptions.Choice`、`IntRange` 和 `FloatRange`。在 `mod.OnNewGame` 回调中读取返回对象的 `.Value`。枚举标签按枚举值顺序排列。滑条要求有限的默认值和上下界，最小值必须小于最大值。整数范围限于 ±16777216。相同声明复用已选值，同键冲突抛出异常。重新进入星系选择或恢复默认时重置。选项只在本机内存中生效。

@@ -95,10 +95,9 @@ internal static class IconSetAtlasRuntime
         {
             if (!IconSetShaderPatcher.EnsurePatchedShaders(targetGrid))
             {
-                DspCore.Logger?.LogWarning(
-                    $"DSPCore IconSet expansion to {targetGrid}x{targetGrid} ({uniqueNeeded} unique icons) fell back to vanilla 25x25 because runtime shader patching was unavailable.");
-                targetGrid = IconSetDxbcPatcher.VanillaGridCount;
-                IconSetShaderPatcher.RestoreOriginalShaders();
+                int fallback = IconSetShaderPatcher.ActiveGrid;
+                DspCore.Logger?.LogWarning($"DSPCore IconSet expansion to {targetGrid} failed. Keeping grid {fallback} for {uniqueNeeded} icons.");
+                targetGrid = fallback;
             }
         }
         else
@@ -128,7 +127,10 @@ internal static class IconSetAtlasRuntime
         atlas.itemIconDescBuffer = new ComputeBuffer(capacity * DescFloatsPerIcon, 4, ComputeBufferType.Default);
         atlas.spriteIndexMap = new Dictionary<Sprite, uint>();
 
-        atlas.texture.SetPixels32(new Color32[texSize * texSize]);
+        // Clear a few rows per call so even the largest grid stays below the large object heap threshold.
+        const int rows = 4;
+        var blank = new Color32[texSize * rows];
+        for (int y = 0; y < texSize; y += rows) atlas.texture.SetPixels32(0, y, texSize, rows, blank);
         atlas.texture.Apply(false);
 
         var rectIndexMap = new Dictionary<TextureRectKey, uint>();
@@ -243,7 +245,7 @@ internal static class IconSetAtlasRuntime
             atlas.recipeIconIndexBuffer.SetData(atlas.recipeIconIndex);
 
             // 4. Signals (placed before techs if fallback 25x25 ever triggers, preserving gameplay signals)
-            if (targetGrid == IconSetDxbcPatcher.VanillaGridCount && uniqueNeeded >= capacity)
+            if (uniqueNeeded >= capacity)
             {
                 PackSignals(signals, atlas, AllocSprite, TryAddIconMapping);
                 PackTechs(techs, atlas, AllocSprite, TryAddIconMapping);

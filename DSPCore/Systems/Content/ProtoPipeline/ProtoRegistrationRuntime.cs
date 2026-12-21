@@ -220,7 +220,6 @@ internal static class ProtoRegistrationRuntime
         RunCacheStep("Vein miner color textures", VeinRuntime.ApplyMinerColorTextures);
         RunCacheStep("Planet theme modifiers", PlanetThemeRuntime.Apply);
         RunItemPrefabCacheStep("Production mask", RebuildProductionMasks);
-        RunCacheStep("Recipe execute data", RebuildRecipeExecuteData);
         RunCacheStep("Signal key-id pairs", SignalProtoSet.InitSignalKeyIdPairs);
         RunCacheStep("Registered proto post-preload", PostPreloadRegisteredProtos);
         // StorageComponent constructors own LoadStatic. Only refresh registered entries if the tables already exist.
@@ -671,8 +670,8 @@ internal static class ProtoRegistrationRuntime
         });
     }
 
-    private const int VanillaProductionMaskBits = 1 | 2 | 4 | 8 | 128;
-    private const int VanillaConsumptionMaskBits = 1 | 2 | 8;
+    private const int VanillaProductionMaskBits = 1 | 2 | 4 | 8 | 64 | 128;
+    private const int VanillaConsumptionMaskBits = 1 | 2 | 8 | 16 | 32 | 64 | 256;
 
     private static void RebuildProductionMasks()
     {
@@ -913,29 +912,6 @@ internal static class ProtoRegistrationRuntime
 
         var field = AccessTools.Field(type, "index");
         field?.SetValue(proto, index);
-    }
-
-    private static void RebuildRecipeExecuteData()
-    {
-        RecipeProto.recipeExecuteData = new Dictionary<int, RecipeExecuteData>();
-        foreach (var recipe in LDB.recipes.dataArray)
-        {
-            if (recipe == null || RecipeProto.recipeExecuteData.ContainsKey(recipe.ID))
-            {
-                continue;
-            }
-
-            RecipeProto.recipeExecuteData.Add(
-                recipe.ID,
-                new RecipeExecuteData(
-                    recipe.Items,
-                    recipe.ItemCounts,
-                    recipe.Results,
-                    recipe.ResultCounts,
-                    recipe.TimeSpend * 10000,
-                    recipe.TimeSpend * 100000,
-                    recipe.productive));
-        }
     }
 
     internal static void ResetForTests()

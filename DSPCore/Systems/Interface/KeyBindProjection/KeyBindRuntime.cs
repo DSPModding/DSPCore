@@ -21,6 +21,9 @@ internal static class KeyBindRuntime
     private static readonly System.Reflection.FieldInfo? KeyEntriesField = AccessTools.Field(typeof(UIOptionWindow), "keyEntries");
     private static readonly Dictionary<string, BuiltinKey> RegisteredKeys = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, CachedKeyEntry> EntriesById = new(StringComparer.Ordinal);
+    private static readonly Dictionary<(string Owner, string Id), CachedKeyEntry> ScopedEntries = new();
+    private static readonly Dictionary<string, KeyBindDescriptor> RegisteredDescriptors = new(StringComparer.Ordinal);
+    private static int labelRevision = -1;
     private static readonly HashSet<string> InvalidKeyWarnings = new(StringComparer.Ordinal);
     private static CachedKeyEntry[] callbackEntries = Array.Empty<CachedKeyEntry>();
     private static int syncedVanillaVersion = -1;
@@ -44,6 +47,11 @@ internal static class KeyBindRuntime
             RebuildCachedEntries(currentVersion);
         }
 
+        if (RegisteredKeys.Count != 0 && labelRevision != DspCore.Resources.LocalizationRevision)
+        {
+            RefreshLabels();
+        }
+
         // 主菜单、演示和过场不是玩法输入；选项窗口的按键注册与数组扩容仍需继续。
         // The main menu, demos and cutscenes are not gameplay input; key registration and array growth for the option window still continue.
         if (!IsGameplayInputAllowed())
@@ -64,6 +72,9 @@ internal static class KeyBindRuntime
             {
                 continue;
             }
+
+            // An earlier callback may have focused a text field in this frame.
+            if (UiInputField.HasInputFocus()) return;
 
             try
             {
@@ -100,53 +111,41 @@ internal static class KeyBindRuntime
         for (var i = 0; i < descriptors.Length; i++)
         {
             var descriptor = descriptors[i];
+            var descriptorKey = DescriptorKey(descriptor);
             if (!descriptor.CanOverride)
             {
+                RegisteredDescriptors.Remove(descriptorKey);
                 continue;
             }
 
             var keyName = BuildKeyName(descriptor);
-            var descriptorKey = DescriptorKey(descriptor);
-            if (RegisteredKeys.ContainsKey(descriptorKey))
+            if (RegisteredDescriptors.TryGetValue(descriptorKey, out var previous) && ReferenceEquals(previous, descriptor))
             {
-                continue;
-            }
-
-            var existingKey = keys.FirstOrDefault(item => item.name.Equals(keyName, StringComparison.Ordinal));
-            if (existingKey.name != null)
-            {
-                RegisteredKeys[descriptorKey] = existingKey;
                 continue;
             }
 
             if (!TryParseCombineKey(descriptor.DefaultKey, descriptor.Action, out var defaultKey))
             {
+                RegisteredDescriptors.Remove(descriptorKey);
+                RegisteredKeys.Remove(descriptorKey);
                 WarnInvalidKeyOnce(descriptor, descriptor.DefaultKey);
                 continue;
             }
 
+            var existingIndex = keys.FindIndex(item => string.Equals(item.name, keyName, StringComparison.Ordinal));
             var builtInKey = new BuiltinKey(
                 keyName,
-                nextId++,
+                existingIndex >= 0 ? keys[existingIndex].id : nextId++,
                 defaultKey.keyCode,
                 defaultKey.modifier,
                 defaultKey.action,
                 defaultKey.noneKey,
                 true,
                 descriptor.ConflictGroup);
-            keys.Add(builtInKey);
+            if (existingIndex < 0) keys.Add(builtInKey);
+            else keys[existingIndex] = builtInKey;
             RegisteredKeys[descriptorKey] = builtInKey;
-            var targetKey = "KEY" + keyName;
-            var labels = DspCore.Resources.GetLocalizations().Where(entry => entry.Key == descriptor.DisplayName).ToArray();
-            if (labels.Length == 0)
-            {
-                DspCore.Resources.RegisterLocalization(new LocalizationEntry(targetKey, "zhCN", descriptor.DisplayName, descriptor.OwnerModGuid));
-                DspCore.Resources.RegisterLocalization(new LocalizationEntry(targetKey, "enUS", descriptor.DisplayName, descriptor.OwnerModGuid));
-            }
-            else if (targetKey != descriptor.DisplayName)
-            {
-                foreach (var label in labels) DspCore.Resources.RegisterLocalization(label with { Key = targetKey });
-            }
+            RegisteredDescriptors[descriptorKey] = descriptor;
         }
 
         KeyBindCapacity.Current = Math.Max(OverrideKeyCapacity, nextId);
@@ -156,6 +155,13 @@ internal static class KeyBindRuntime
         RebuildCachedEntries(currentVersion);
         runtimeArraysReady = false;
         EnsureRuntimeArraysCore();
+        if (RegisteredKeys.Count != 0) RefreshLabels();
+    }
+
+    private static void RefreshLabels()
+    {
+        labelRevision = DspCore.Resources.LocalizationRevision;
+        LocalizationRuntime.ReapplyAllLoadedLanguages();
     }
 
     public static void EnsureRuntimeArrays()
@@ -254,6 +260,22 @@ internal static class KeyBindRuntime
         return true;
     }
 
+    internal static CombineKey GetCurrentKey(string owner, string id)
+    {
+        var version = DspCore.KeyBinds.Version;
+        if (syncedVanillaVersion != version) EnsureRegisteredToVanilla();
+        if (cachedEntriesVersion != version) RebuildCachedEntries(version);
+        return ScopedEntries.TryGetValue((owner, id), out var entry) && TryResolveCachedKey(in entry, out var key)
+            ? key : default;
+    }
+
+    internal static bool Poll(string owner, string id, CoreKeyAction action)
+    {
+        if (!IsGameplayInputAllowed()) return false;
+        var key = GetCurrentKey(owner, id);
+        return IsTriggered(in key, action);
+    }
+
     internal static bool IsHeld(string id, KeyCode fallback)
     {
         if (!IsGameplayInputAllowed())
@@ -279,6 +301,9 @@ internal static class KeyBindRuntime
     {
         RegisteredKeys.Clear();
         EntriesById.Clear();
+        ScopedEntries.Clear();
+        RegisteredDescriptors.Clear();
+        labelRevision = -1;
         InvalidKeyWarnings.Clear();
         PendingKeys.Clear();
         callbackEntries = Array.Empty<CachedKeyEntry>();
@@ -292,7 +317,7 @@ internal static class KeyBindRuntime
 
     private static bool IsGameplayInputAllowed()
     {
-        if (DSPGame.IsMenuDemo || DSPGame.IsCombatCutscene || DSPGame.LoadDemoIndex != 0)
+        if (UiInputField.HasInputFocus() || DSPGame.IsMenuDemo || DSPGame.IsCombatCutscene || DSPGame.LoadDemoIndex != 0)
         {
             return false;
         }
@@ -462,6 +487,7 @@ internal static class KeyBindRuntime
     private static void RebuildCachedEntries(int version)
     {
         EntriesById.Clear();
+        ScopedEntries.Clear();
         var descriptors = DspCore.KeyBinds.GetSnapshot();
         var callbacks = new List<CachedKeyEntry>();
 
@@ -492,7 +518,8 @@ internal static class KeyBindRuntime
                 defaultKey,
                 hasDefault);
 
-            if (!EntriesById.ContainsKey(descriptor.Id))
+            ScopedEntries[(descriptor.OwnerModGuid, descriptor.Id)] = entry;
+            if (descriptor.OwnerModGuid == DSPCorePlugin.PluginGuid || !EntriesById.ContainsKey(descriptor.Id))
             {
                 EntriesById[descriptor.Id] = entry;
             }
@@ -621,6 +648,15 @@ internal static class KeyBindRuntime
             DSPGame.globalOption.overrideKeys[entry.id] = saved.Key;
             VFInput.override_keys[entry.id] = saved.Key;
             PendingKeys.Remove(entry.name);
+        }
+    }
+
+    internal static IEnumerable<(string Target, string Source)> GetLabelAliases()
+    {
+        foreach (var descriptor in DspCore.KeyBinds.GetSnapshot())
+        {
+            if (descriptor.CanOverride && !string.IsNullOrWhiteSpace(descriptor.DisplayName))
+                yield return ("KEY" + BuildKeyName(descriptor), descriptor.DisplayName);
         }
     }
 

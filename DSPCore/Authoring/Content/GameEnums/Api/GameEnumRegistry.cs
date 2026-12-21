@@ -51,6 +51,13 @@ internal sealed class GameEnumRegistry
         };
     }
 
+    internal bool TryBindExistingRecipeType(string id, int recipeId)
+    {
+        if (!recipeTypes.TryGetValue(id, out var type)) return false;
+        recipeTypes[id] = type with { RecipeIds = AddBuilderRecipe(id, type, recipeId) };
+        return true;
+    }
+
     internal void BindRecipe(string id, string owner, string displayName, int recipeId, int[] assemblerItemIds)
     {
         BindRecipe(id, owner, displayName, recipeId, assemblerItemIds, null);
@@ -79,6 +86,15 @@ internal sealed class GameEnumRegistry
 
         ValidateRecipeEnumValueUnique(id, owner, customEnumValue ?? previous?.CustomEnumValue);
 
+        var mergedAssemblerItemIds = MergeAssemblerItemIds(previous?.AssemblerItemIds, assemblerItemIds);
+        recipeTypes[id] = new RecipeTypeDescriptor(id, owner, displayName, AddBuilderRecipe(id, previous, recipeId), mergedAssemblerItemIds)
+        {
+            CustomEnumValue = customEnumValue ?? previous?.CustomEnumValue
+        };
+    }
+
+    private IReadOnlyCollection<int> AddBuilderRecipe(string id, RecipeTypeDescriptor? previous, int recipeId)
+    {
         if (!builderRecipeIds.TryGetValue(id, out var ids) || previous == null)
         {
             ids = previous?.RecipeIds != null
@@ -87,12 +103,8 @@ internal sealed class GameEnumRegistry
             builderRecipeIds[id] = ids;
         }
 
-        var mergedAssemblerItemIds = MergeAssemblerItemIds(previous?.AssemblerItemIds, assemblerItemIds);
         ids.Add(recipeId);
-        recipeTypes[id] = new RecipeTypeDescriptor(id, owner, displayName, SnapshotIds(ids), mergedAssemblerItemIds)
-        {
-            CustomEnumValue = customEnumValue ?? previous?.CustomEnumValue
-        };
+        return SnapshotIds(ids)!;
     }
 
     /// <summary>

@@ -74,6 +74,7 @@ internal static class ErrorDiagnosticText
         foreach (var diagnostic in TakeoverRegistry.Default.GetDiagnostics(Chainloader.PluginInfos.Keys))
         {
             builder.AppendLine($"- {diagnostic.PluginGuid} | present: {diagnostic.IsPresent} | status: {diagnostic.Status}");
+            if (diagnostic.Detail != null) builder.AppendLine("  " + diagnostic.Detail);
         }
 
         foreach (var line in LegacyCoexistenceRuntime.DescribeCoexistenceState())

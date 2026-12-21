@@ -334,6 +334,11 @@ internal static partial class OptionRuntime
             : rawValue ?? string.Empty;
     }
 
+    internal static string ResolveLabel(string key)
+    {
+        return LocalizationRuntime.TryGetVanillaLabel(key, out var label) ? label : ModResources.Translate(key, fallback: key);
+    }
+
     internal static string ResolveConfigDescription(string? description)
     {
         if (string.IsNullOrEmpty(description)) return string.Empty;
@@ -398,7 +403,7 @@ internal static partial class OptionRuntime
     {
         var tooltip = ResolveTooltip(option);
         if (tooltip == null) return 0f;
-        string translated = ModResources.Translate(tooltip, fallback: tooltip);
+        string translated = ResolveLabel(tooltip);
         int lines = MeasureWrappedLineCount(translated, labelWidth, fontSize);
         return lines * lineHeight;
     }

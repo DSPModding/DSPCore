@@ -128,9 +128,9 @@ internal static partial class Program
         return refs.Label.text;
     }
 
-    private static void UpdatePagerWatcher(UiPagerLocalizationWatcher watcher)
+    private static void UpdateLocalizationWatcher(UiLocalizationWatcher watcher)
     {
-        var update = typeof(UiPagerLocalizationWatcher).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic);
+        var update = typeof(UiLocalizationWatcher).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic);
         if (update == null) throw new InvalidOperationException("pager watcher Update exists");
         update.Invoke(watcher, null);
     }
@@ -147,11 +147,11 @@ internal static partial class Program
             var pager = new UiPager((RectTransform)host.transform, "pager", 0f, 0f, 300f, new UiPagerState(8));
             Equal("上一页", PagerButtonText(pager, "previous"), "pager registers default Chinese previous label");
             Equal("下一页", PagerButtonText(pager, "next"), "pager registers default Chinese next label");
-            var watcher = pager.Root.gameObject.GetComponent<UiPagerLocalizationWatcher>();
+            var watcher = pager.Root.gameObject.GetComponent<UiLocalizationWatcher>();
             True(watcher != null, "pager installs localization watcher");
 
             Localization.CurrentLanguageLCID = Localization.LCID_ENUS;
-            UpdatePagerWatcher(watcher!);
+            UpdateLocalizationWatcher(watcher!);
             Equal("Previous", PagerButtonText(pager, "previous"), "pager refreshes previous label on language switch");
             Equal("Next", PagerButtonText(pager, "next"), "pager refreshes next label on language switch");
 
@@ -162,15 +162,15 @@ internal static partial class Program
             Equal("Prev", PagerButtonText(pager, "previous"), "custom pager label resolves in current language");
 
             Localization.CurrentLanguageLCID = Localization.LCID_ZHCN;
-            UpdatePagerWatcher(watcher!);
+            UpdateLocalizationWatcher(watcher!);
             Equal("上页", PagerButtonText(pager, "previous"), "custom pager label refreshes on language switch");
 
             Localization.CurrentLanguageLCID = Localization.LCID_FRFR;
-            UpdatePagerWatcher(watcher!);
+            UpdateLocalizationWatcher(watcher!);
             Equal("上页", PagerButtonText(pager, "previous"), "missing pager language uses mod default");
             LocalizationFallbackPolicy.SetActiveOrder("en-US,zh-CN,mod,key");
             DspCore.Resources.NotifyLocalizationChanged();
-            UpdatePagerWatcher(watcher!);
+            UpdateLocalizationWatcher(watcher!);
             Equal("Prev", PagerButtonText(pager, "previous"), "fallback order revision refreshes pager without language change");
 
             pager.NextLabel = null!;

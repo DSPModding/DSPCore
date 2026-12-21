@@ -197,9 +197,7 @@ public class UiImageButton : MonoBehaviour {
             ibtn.UiButton.tips.topLevel = true;
             ibtn.UiButton.tips.delay = 1f;
             ibtn.UiButton.tips.corner = 2;
-            ibtn.UiButton.tips.tipTitle = tipTitle;
-            ibtn.UiButton.tips.tipText = tipContent;
-            ibtn.UiButton.UpdateTip();
+            UiControlLocalization.SetTip(ibtn.UiButton, tipTitle, tipContent);
         }
 
         return ibtn;
@@ -223,11 +221,9 @@ public class UiImageButton : MonoBehaviour {
         if (UiButton == null) return this;
         UiButton.tips.type = UIButton.ItemTipType.Other;
         UiButton.tips.topLevel = true;
-        UiButton.tips.tipTitle = tip;
-        UiButton.tips.tipText = null;
         UiButton.tips.delay = delay;
         UiButton.tips.corner = 2;
-        UiButton.UpdateTip();
+        UiControlLocalization.SetTip(UiButton, tip);
         return this;
     }
 

@@ -9,6 +9,7 @@ namespace DSPCore;
 /// </summary>
 [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
 [BepInDependency(NebulaBridgeLoader.NebulaApiGuid, BepInDependency.DependencyFlags.SoftDependency)]
+[BepInDependency(LegacyPluginGuids.CommonApi, BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class DSPCorePlugin : BaseUnityPlugin
 {
     /// <summary>
@@ -97,6 +98,7 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
         harmony.PatchAll(typeof(BuildingParameterRuntimePatches));
         harmony.PatchAll(typeof(BlueprintIdentityPatches));
         harmony.PatchAll(typeof(GalaxyLifecycleRuntimePatches));
+        LegacyTakeoverPatches.Install(harmony);
         PatchRuntime.ApplyRegisteredPatches(harmony);
         DiagnosticRuntime.Initialize();
         LayoutSnapshotExporter.Initialize();
@@ -107,6 +109,7 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
 
     private void Start()
     {
+        if (harmony != null) LegacyTakeoverPatches.Install(harmony);
         NebulaBridgeLoader.TryActivate(Logger);
     }
 
@@ -117,6 +120,7 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
         MultiplayerRuntime.ClearJoinStates();
         Lifecycle.RaiseDestroyed();
         GlobalSaveRuntime.Save();
+        LegacyTakeoverPatches.Dispose();
         harmony?.UnpatchSelf();
         ErrorRuntime.Dispose();
     }

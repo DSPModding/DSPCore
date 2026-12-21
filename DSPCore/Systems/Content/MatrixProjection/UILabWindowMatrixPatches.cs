@@ -26,6 +26,8 @@ internal static class UILabWindowMatrixPatches
     }
 
     private static readonly Func<UILabWindow, FactorySystem> GetFactorySystem = CreateFieldGetter<UILabWindow, FactorySystem>("factorySystem");
+    private static readonly Func<UILabWindow, ItemProto[]> GetMatrixProtos = CreateFieldGetter<UILabWindow, ItemProto[]>("matrixProtos");
+    private static readonly Func<UILabWindow, RecipeProto[]> GetMatrixRecipes = CreateFieldGetter<UILabWindow, RecipeProto[]>("matrixRecipes");
     private static readonly FieldInfo? MatrixProtosField = AccessTools.Field(typeof(UILabWindow), "matrixProtos");
     private static readonly FieldInfo? MatrixRecipesField = AccessTools.Field(typeof(UILabWindow), "matrixRecipes");
     private static readonly ConditionalWeakTable<UILabWindow, MatrixWindowState> WindowCaches = new ConditionalWeakTable<UILabWindow, MatrixWindowState>();
@@ -143,8 +145,8 @@ internal static class UILabWindowMatrixPatches
 
     private static bool NeedsMatrixCacheLength(UILabWindow window, int count)
     {
-        ItemProto?[]? protos = MatrixProtosField?.GetValue(window) as ItemProto?[];
-        RecipeProto?[]? recipes = MatrixRecipesField?.GetValue(window) as RecipeProto?[];
+        ItemProto?[]? protos = GetMatrixProtos(window);
+        RecipeProto?[]? recipes = GetMatrixRecipes(window);
         return protos == null || recipes == null || protos.Length != count || recipes.Length != count;
     }
 
@@ -310,8 +312,11 @@ internal static class UILabWindowMatrixPatches
         FieldInfo? field = AccessTools.Field(typeof(TObject), fieldName);
         var method = new DynamicMethod("Get_" + fieldName, typeof(TField), new[] { typeof(TObject) }, typeof(UILabWindowMatrixPatches).Module, true);
         ILGenerator il = method.GetILGenerator();
-        il.Emit(OpCodes.Ldarg_0);
-        if (field != null) il.Emit(OpCodes.Ldfld, field);
+        if (field != null)
+        {
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ldfld, field);
+        }
         else il.Emit(OpCodes.Ldnull);
         il.Emit(OpCodes.Ret);
         return (Func<TObject, TField>)method.CreateDelegate(typeof(Func<TObject, TField>));

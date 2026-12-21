@@ -63,6 +63,29 @@ internal static class NewGameRuntime
         return trimmedId;
     }
 
+    internal static NewGameControl RegisterControl(string owner, string id, string title, string tip, NewGameControl control)
+    {
+        var key = QualifyId(owner, id);
+        if (title == null) throw new ArgumentNullException(nameof(title));
+        lock (Sync)
+        {
+            if (TogglesById.TryGetValue(key, out var existing))
+            {
+                var old = existing.Control;
+                if (old == null || old.Type != control.Type || old.Minimum != control.Minimum || old.Maximum != control.Maximum ||
+                    old.Default != control.Default || existing.Descriptor.Title != title || existing.Descriptor.Tip != (tip ?? string.Empty) ||
+                    !System.Linq.Enumerable.SequenceEqual(old.Labels ?? Array.Empty<string>(), control.Labels ?? Array.Empty<string>()))
+                    throw new InvalidOperationException("Conflicting new-game option: " + key);
+                return old;
+            }
+            var descriptor = new NewGameOptionDescriptor(owner.Trim(), key, title, tip ?? string.Empty, false);
+            var entry = new NewGameToggleEntry(descriptor, nextToggleOrder++, null, null, false) { Control = control };
+            Toggles.Add(entry);
+            TogglesById.Add(key, entry);
+            return control;
+        }
+    }
+
     internal static NewGameOptionDescriptor RegisterToggle(
         string ownerModGuid,
         string id,
@@ -82,6 +105,7 @@ internal static class NewGameRuntime
         {
             if (TogglesById.TryGetValue(qualifiedId, out var existing))
             {
+                if (existing.Control != null) throw new InvalidOperationException("Conflicting new-game option: " + qualifiedId);
                 // 重复注册保持原有顺序，玩家已改动的取值不被重置。
                 existing.Descriptor = descriptor;
                 existing.DefaultValueProvider = defaultValueProvider;
@@ -115,7 +139,7 @@ internal static class NewGameRuntime
         Action<bool>? onChanged;
         lock (Sync)
         {
-            if (!TogglesById.TryGetValue(qualifiedId, out var entry)) return false;
+            if (!TogglesById.TryGetValue(qualifiedId, out var entry) || entry.Control != null) return false;
             entry.Value = value;
             entry.UserChanged = true;
             entry.Revision++;
@@ -207,6 +231,7 @@ internal static class NewGameRuntime
             for (var i = 0; i < Toggles.Count; i++)
             {
                 var entry = Toggles[i];
+                entry.Control?.Select(entry.Control.Default);
                 snapshots[i] = new ResetTarget(entry, entry.Revision, entry.Descriptor.Id, entry.Descriptor.DefaultValue, entry.DefaultValueProvider);
             }
         }
@@ -286,7 +311,7 @@ internal static class NewGameRuntime
             for (var i = 0; i < Toggles.Count; i++)
             {
                 var entry = Toggles[i];
-                states[i] = new NewGameToggleState(entry.Descriptor.Id, entry.Descriptor.Title, entry.Descriptor.Tip, entry.Value);
+                states[i] = new NewGameToggleState(entry.Descriptor.Id, entry.Descriptor.Title, entry.Descriptor.Tip, entry.Value, entry.Control);
             }
 
             return states;
@@ -315,7 +340,7 @@ internal static class NewGameRuntime
                     modOrder.Add(owner);
                 }
 
-                list.Add(new NewGameToggleState(entry.Descriptor.Id, entry.Descriptor.Title, entry.Descriptor.Tip, entry.Value));
+                list.Add(new NewGameToggleState(entry.Descriptor.Id, entry.Descriptor.Title, entry.Descriptor.Tip, entry.Value, entry.Control));
             }
         }
 
@@ -371,6 +396,8 @@ internal static class NewGameRuntime
             OnChanged = onChanged;
             Value = resolvedDefault;
         }
+
+        internal NewGameControl? Control { get; init; }
 
         internal NewGameOptionDescriptor Descriptor { get; set; }
 

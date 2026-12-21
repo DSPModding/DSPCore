@@ -50,8 +50,19 @@ public abstract class CoreFactoryComponent
     }
 
     /// <summary>
-    /// 实体移除或存档状态清理时，组件从索引摘除后调用。
-    /// Called after detachment when the entity is removed or save state is cleared.
+    /// 实体原地升级或降级后，仍匹配的实例收到通知，新物品 ID 可从 Factory.entityPool[EntityId].protoId 读取。
+    /// Retained instances receive this after an in-place upgrade or downgrade and can read the new item ID from Factory.entityPool[EntityId].protoId.
+    /// </summary>
+    /// <param name="oldProtoId">原物品 ID。Previous item ID.</param>
+    /// <param name="oldModelIndex">原模型索引。Previous model index.</param>
+    /// <param name="newDesc">新预制体描述。New prefab descriptor.</param>
+    public virtual void OnUpgraded(int oldProtoId, int oldModelIndex, PrefabDesc newDesc)
+    {
+    }
+
+    /// <summary>
+    /// 实体移除、组件不再匹配或存档状态清理时，组件从索引摘除后调用。
+    /// Called after detachment when the entity is removed, the component stops matching or save state is cleared.
     /// </summary>
     public virtual void OnRemoved()
     {

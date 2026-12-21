@@ -126,8 +126,8 @@ internal static partial class Program
         var oldMatrix = new ItemProto { ID = 1010, Name = "old-matrix", prefabDesc = new PrefabDesc() };
         var newMatrix = new ItemProto { ID = 1011, Name = "new-matrix", prefabDesc = new PrefabDesc() };
         var hidden = new ItemProto { ID = 1012, Name = "hidden", prefabDesc = new PrefabDesc() };
-        hidden.productionMask = 0x40000;
-        hidden.consumptionMask = 0x80000;
+        hidden.productionMask = 0x40000 | 64;
+        hidden.consumptionMask = 0x80000 | 16 | 32 | 64 | 256;
         LDB.items.dataArray = new[]
         {
             oldResult, newResult, oldMine, newMine, addedMine, oldWater, newWater,

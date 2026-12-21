@@ -11,6 +11,7 @@ namespace DSPCore;
 public static class UiWindowManager
 {
     private static readonly List<ManualBehaviour> Windows = new(4);
+    private static readonly HashSet<ManualBehaviour> Releasing = new();
     // Window callbacks may create or destroy windows during iteration.
     private static ManualBehaviour[] snapshot = Array.Empty<ManualBehaviour>();
 
@@ -40,8 +41,11 @@ public static class UiWindowManager
     /// Creates and registers a DSPCore UI window.
     /// </summary>
     public static T CreateWindow<T>(string name, string title = "") where T : UiWindow
+        => CreateWindow<T>(null, name, title);
+
+    internal static T CreateWindow<T>(ModContext owner, string name, string title) where T : UiWindow
     {
-        var win = UiWindow.InstantiateWindow<T>(name, title);
+        var win = UiWindow.InstantiateWindow<T>(name, title, owner);
         if (win)
         {
             Windows.Add(win);
@@ -57,16 +61,17 @@ public static class UiWindowManager
     /// </summary>
     public static void DestroyWindow(ManualBehaviour win)
     {
-        if (win == null)
-        {
-            return;
-        }
-
+        if (ReferenceEquals(win, null)) return;
         if (Windows.Remove(win)) snapshot = Windows.ToArray();
-        try { win._Free(); }
-        catch (Exception ex) { LogWindowFailure(win, "free", ex); }
-        try { win._Destroy(); }
-        catch (Exception ex) { LogWindowFailure(win, "destroy", ex); }
+        if (win == null || win.destroyed || !Releasing.Add(win)) return;
+        try
+        {
+            try { win._Free(); }
+            catch (Exception ex) { LogWindowFailure(win, "free", ex); }
+            try { win._Destroy(); }
+            catch (Exception ex) { LogWindowFailure(win, "destroy", ex); }
+        }
+        finally { Releasing.Remove(win); }
     }
 
     internal static IEnumerable<UiWindow> LiveWindows()
@@ -100,15 +105,8 @@ public static class UiWindowManager
         var closing = snapshot;
         Windows.Clear();
         snapshot = Array.Empty<ManualBehaviour>();
-        for (int i = 0; i < closing.Length; i++)
-        {
-            var win = closing[i];
-            if (win == null || win.destroyed) continue;
-            try { win._Free(); }
-            catch (Exception ex) { LogWindowFailure(win, "free", ex); }
-            try { win._Destroy(); }
-            catch (Exception ex) { LogWindowFailure(win, "destroy", ex); }
-        }
+        BuildingWindowRuntime.Clear();
+        for (int i = 0; i < closing.Length; i++) DestroyWindow(closing[i]);
     }
 
     internal static void UpdateAllWindows()
@@ -131,6 +129,7 @@ public static class UiWindowManager
     internal static void CloseFunctionalWindows()
     {
         var windows = snapshot;
+        BuildingWindowRuntime.Clear();
         for (int i = 0; i < windows.Length; i++)
         {
             var win = windows[i];
@@ -147,7 +146,12 @@ public static class UiWindowManager
         }
     }
 
-    internal static bool TryCloseTopWindowForEscape()
+    internal static bool TryCloseForInventory(bool gameRunning, bool inputting, bool vanillaActive) =>
+        gameRunning && !inputting && !vanillaActive && TryCloseTopWindow();
+
+    internal static bool TryCloseTopWindowForEscape() => TryCloseTopWindow();
+
+    private static bool TryCloseTopWindow()
     {
         UiWindow top = null;
         int topOrder = int.MinValue;
@@ -164,7 +168,7 @@ public static class UiWindowManager
             }
             catch (Exception ex)
             {
-                LogWindowFailure(win, "escape check", ex);
+                LogWindowFailure(win, "input check", ex);
                 continue;
             }
 
@@ -181,7 +185,7 @@ public static class UiWindowManager
         }
 
         try { top.TryClose(); }
-        catch (Exception ex) { LogWindowFailure(top, "escape close", ex); }
+        catch (Exception ex) { LogWindowFailure(top, "input close", ex); }
         return true;
     }
 
@@ -196,6 +200,14 @@ public static class UiWindowManager
         {
         }
 
-        DspCore.Logger?.LogError($"DSPCore window '{label}' {stage} failed: {ex}");
+        ReportFailure((win as UiWindow)?.Owner, label, stage, ex);
+    }
+
+    internal static void ReportFailure(ModContext owner, string label, string stage, Exception ex,
+        ErrorDiagnosticContext context = null)
+    {
+        var message = $"DSPCore window '{label}' {stage} failed: {ex.Message}";
+        owner?.ReportError(ex.GetType().FullName, message, ex.ToString(), context);
+        DspCore.Logger?.LogError($"{owner?.Guid} {message}\n{ex}");
     }
 }

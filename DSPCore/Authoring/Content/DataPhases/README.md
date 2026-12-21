@@ -9,6 +9,8 @@
 
 已有原型可用 `data.RegisterItem`、`data.RegisterRecipe`、`data.RegisterTech` 或 `data.RegisterTutorial`。每个方法接收对应类型的原型并返回原对象。向已开始的阶段追加回调，或向已关闭的阶段声明原型，会抛出 `InvalidOperationException`。
 
+在回调中用 `data.Items`、`data.Recipes`、`data.Techs` 遍历当前阶段可见的原型。每次读取都取得新的[集合快照](../ProtoAccess/README.md)。跨模组修改请放在 `DataUpdates` 或 `DataFinalFixes`。
+
 ## 迁移已有存档
 
 创建物品、配方或科技时使用稳定的本地键和 `preferredId`。编号被占用时可能另行分配。用 `data.RegisterLegacyId` 为已识别的来源格式声明旧编号。特定建筑的旧模型编号用 `data.RegisterLegacyBuildingModel`。参见[稳定身份](../ProtoRegistration/README.md)和[建筑示例](Examples/BuildingMigrationExample.cs)。

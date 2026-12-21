@@ -115,6 +115,13 @@ public sealed class ItemProtoBuilder
         return this;
     }
 
+    private void ReportBuildBarFailure(BuildBarBindResult result)
+    {
+        DspCore.Diagnostics.Warn(ownerModGuid, "builder.buildbar.failed",
+            $"Build bar {result.Slot.Category}/{result.Slot.Row}/{result.Slot.Index}: {result.Status} " +
+            $"(requested {result.RequestedItemId}, existing {result.ExistingItemId}).", QualifiedKey);
+    }
+
     /// <summary>按模组分组，将物品自动排入指定建造栏分类。Queues the item for grouped placement in the specified build bar category.</summary>
     public ItemProtoBuilder BuildBar(int category)
     {
@@ -131,11 +138,12 @@ public sealed class ItemProtoBuilder
         var slot = new BuildBarSlot(category, row, index);
         if (Proto.ID > 0)
         {
-            DspCore.BuildBar.BindQuickBarWithResult(slot, Proto.ID, conflictPolicy);
+            var result = DspCore.BuildBar.BindQuickBarWithResult(slot, Proto.ID, conflictPolicy);
+            if (!result.Applied) ReportBuildBarFailure(result);
         }
         else
         {
-            DspCore.BuildBar.BindQuickBarDeferred(slot, () => Proto.ID, conflictPolicy);
+            DspCore.BuildBar.BindQuickBarDeferred(slot, () => Proto.ID, conflictPolicy, ReportBuildBarFailure);
         }
 
         return this;
@@ -177,6 +185,10 @@ public sealed class ItemProtoBuilder
     /// <summary>将 AB 包中的图标绑定到物品。 Binds an AssetBundle icon to the item.</summary>
     public ItemProtoBuilder IconFromAssetBundle(string bundlePath, string assetName, string? fallbackIconId = null) =>
         BindIcon(ownerModGuid, IconAssetPaths.AssetBundle(bundlePath, assetName), fallbackIconId);
+
+    /// <summary>从绑定模组的程序集读取嵌入图标。Loads an embedded icon from the bound mod assembly.</summary>
+    public ItemProtoBuilder IconFromEmbedded(string resourceName) =>
+        IconFromEmbedded(DspCore.Diagnostics.GetBoundAssembly(ownerModGuid), resourceName);
 
     /// <summary>将程序集中的嵌入 PNG 绑定到物品。 Binds an embedded PNG from an assembly to the item.</summary>
     public ItemProtoBuilder IconFromEmbedded(Assembly assembly, string resourceName, string? fallbackIconId = null) =>

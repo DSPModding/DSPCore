@@ -159,7 +159,7 @@ internal static class UiLayoutRuntime
         if (!window) return;
         var identity = Ids.GetOrCreateValue((RectTransform)window.transform);
         if (identity.Owner.Length != 0) return;
-        identity.Owner = ResolveOwner(window.GetType().Assembly, useStack: true);
+        identity.Owner = window.Owner?.Guid ?? ResolveOwner(window.GetType().Assembly, useStack: true);
     }
 
     private static string ResolveOwner(System.Reflection.Assembly assembly, bool useStack)
@@ -364,6 +364,8 @@ internal static class UiLayoutRuntime
 
     internal static IReadOnlyDictionary<string, RectTransform> Apply(UiWindow window, UiPanelDesign panel, bool isPreview = false)
     {
+        if (window.Owner != null && !string.Equals(window.Owner.Guid, panel.owner, StringComparison.Ordinal))
+            throw new InvalidOperationException("The layout belongs to another mod.");
         var identity = Ids.GetOrCreateValue((RectTransform)window.transform);
         if (identity.Applying) throw new InvalidOperationException("A layout is already being applied to this window.");
         identity.Applying = true;

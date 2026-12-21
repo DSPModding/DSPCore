@@ -392,7 +392,10 @@ internal static class IconSetDxbcPatcher
         {
             int platformCount = BitConverter.ToInt32(shaderObj, i);
             if (platformCount < 1 || platformCount > 6) continue;
-            if (BitConverter.ToInt32(shaderObj, i + 4) != 4) continue; // kShaderCompPlatformD3D11 = 4
+            int d3d = -1;
+            for (int platform = 0; platform < platformCount; platform++)
+                if (BitConverter.ToInt32(shaderObj, i + 4 + platform * 4) == 4) d3d = platform;
+            if (d3d < 0) continue;
 
             int pos = i + 4 + platformCount * 4;
             if (!TryReadNestedUIntArrays(shaderObj, ref pos, platformCount, out var offsets)) continue;
@@ -405,8 +408,8 @@ internal static class IconSetDxbcPatcher
             if (blobLen <= 0 || blobLen > shaderObj.Length - blobStart) continue;
             int tailStart = (int)Math.Min(shaderObj.Length, blobStart + ((blobLen + 3L) & ~3L));
 
-            // Validate D3D11 platform 0 chunk ranges
-            if (offsets[0].Length == 0 || offsets[0].Length != compLens[0].Length || offsets[0].Length != decompLens[0].Length)
+            // Validate the D3D11 chunk ranges
+            if (offsets[d3d].Length == 0 || offsets[d3d].Length != compLens[d3d].Length || offsets[d3d].Length != decompLens[d3d].Length)
             {
                 continue;
             }
@@ -441,7 +444,7 @@ internal static class IconSetDxbcPatcher
                     }
 
                     newOffsets[p][c] = (uint)newBlob.Position;
-                    if (p == 0)
+                    if (p == d3d)
                     {
                         byte[] decomp;
                         try
@@ -535,7 +538,7 @@ internal static class IconSetDxbcPatcher
         string unityVersion,
         int targetPlatform,
         byte[] shaderTypeHash,
-        IReadOnlyList<(string AssetKey, byte[] ShaderBytes)> shaders)
+        IReadOnlyList<(string AssetKey, byte[] ShaderBytes)> shaders, int gridCount = VanillaGridCount)
     {
         if (shaderTypeHash == null || shaderTypeHash.Length != 16)
         {
@@ -543,7 +546,7 @@ internal static class IconSetDxbcPatcher
         }
 
         byte[] cabBytes = BuildSerializedFileV22(unityVersion, targetPlatform, shaderTypeHash, shaders);
-        const string cabName = "CAB-dspcore-iconset-shaders";
+        string cabName = "CAB-dspcore-iconset-shaders-" + gridCount;
 
         byte[] blockInfo;
         using (var biMs = new MemoryStream())

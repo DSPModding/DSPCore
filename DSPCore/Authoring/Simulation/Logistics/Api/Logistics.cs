@@ -6,6 +6,30 @@ namespace DSPCore;
 /// <summary>物流运输船速度与航程能耗的短入口。 Short entry point for logistics ship speed and trip energy tuning.</summary>
 public static class Logistics
 {
+    /// <summary>向传送带入口放入一组物品和总增产点数，失败时不修改传送带。Places one stack and its total spray points at the belt head, leaving it unchanged on failure.</summary>
+    public static bool TryPutAtHead(this CargoPath path, int itemId, byte stack, byte inc = 0)
+    {
+        if (itemId <= 0 || itemId >= 12000 || stack == 0 || path?.buffer == null || path.cargoContainer == null) return false;
+        lock (path.buffer)
+            return path.pathLength >= 10 && path.pathLength <= path.buffer.Length && path.TryInsertItemAtHead(itemId, stack, inc);
+    }
+
+    /// <summary>从传送带末端取出匹配的一组货物，未取到时物品编号、数量和增产点数均为零。Takes one matching stack from the belt end, returning zero for item ID, count and spray points on failure.</summary>
+    public static int TakeAtRear(this CargoPath path, out byte stack, out byte inc, int filter = 0)
+    {
+        stack = inc = 0;
+        if (filter < 0 || filter >= 12000 || path?.buffer == null || path.cargoContainer?.cargoPool == null) return 0;
+        lock (path.buffer)
+        {
+            int center = path.pathLength - 6;
+            int index = RecipeSlotRuntime.CargoIndex(path.buffer, path.pathLength, center, path.cargoContainer.cargoPool.Length);
+            if (index < 0) return 0;
+            int item = path.cargoContainer.cargoPool[index].item;
+            if (item <= 0 || (filter != 0 && item != filter)) return 0;
+            return path.TryPickItem(center, 1, filter, out stack, out inc);
+        }
+    }
+
     /// <summary>注册运输船速度修饰器，可调整每艘船的巡航速度、曲速速度和越界限制。 Registers a ship speed modifier that can adjust sail speed, warp speed, and boundary clamping per ship.</summary>
     /// <param name="mod">已绑定的模组。Bound mod.</param>
     /// <param name="id">模组内唯一 ID。Mod-unique ID.</param>

@@ -17,6 +17,7 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
     private readonly int version;
     private readonly Action<int, TState>? migrate;
     private readonly Action<TState>? intoOtherSave;
+    private readonly bool remapProtoIds;
     private readonly List<MemberBinding> members;
     private readonly Dictionary<string, object?> defaults;
 
@@ -25,7 +26,8 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
         TState state,
         int version,
         Action<int, TState>? migrate,
-        Action<TState>? intoOtherSave)
+        Action<TState>? intoOtherSave,
+        bool remapProtoIds = true)
     {
         this.modGuid = modGuid;
         this.state = state ?? throw new ArgumentNullException(nameof(state));
@@ -37,6 +39,7 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
         this.version = version;
         this.migrate = migrate;
         this.intoOtherSave = intoOtherSave;
+        this.remapProtoIds = remapProtoIds;
         members = DiscoverMembers(typeof(TState));
         var visiting = new HashSet<Type> { typeof(TState) };
         foreach (var member in members)
@@ -58,10 +61,11 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
 
     public void Import(BinaryReader reader)
     {
+        var map = remapProtoIds ? ProtoIdLoadContext.Current : null;
         RestoreDefaults();
         int savedVersion = reader.ReadInt32();
         bool complete = true;
-        SaveBlockFormat.ReadBlocks(reader, CreateBlocks(), (tag, error) =>
+        SaveBlockFormat.ReadBlocks(reader, CreateBlocks(map), (tag, error) =>
         {
             complete = false;
             ReportBlockError(tag, error);
@@ -75,14 +79,15 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
         intoOtherSave?.Invoke(state);
     }
 
-    private IEnumerable<SaveBlock> CreateBlocks()
+    private IEnumerable<SaveBlock> CreateBlocks(ProtoIdRemapTable? map = null)
     {
         foreach (var member in members)
         {
             yield return new SaveBlock(
                 member.Tag,
                 writer => WriteValue(writer, member.ValueType, member.GetValue(state)),
-                reader => member.SetValue(state, ReadValue(reader, member.ValueType, defaults[member.Tag])));
+                reader => member.SetValue(state, ReadValue(reader, member.ValueType, defaults[member.Tag],
+                    new ReadContext(member.Tag, map), member.Proto)));
         }
     }
 
@@ -106,6 +111,7 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
         foreach (var field in stateType.GetFields(MemberFlags))
         {
             var attribute = field.GetCustomAttribute<CoreSaveFieldAttribute>();
+            var proto = ProtoFields.Discover(field, field.FieldType, attribute);
             if (attribute == null)
             {
                 continue;
@@ -116,12 +122,13 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
                 throw new InvalidOperationException($"Auto save field {stateType.FullName}.{field.Name} is readonly.");
             }
 
-            bindings.Add(MemberBinding.ForField(attribute, field));
+            bindings.Add(MemberBinding.ForField(attribute, field, proto));
         }
 
         foreach (var property in stateType.GetProperties(MemberFlags))
         {
             var attribute = property.GetCustomAttribute<CoreSaveFieldAttribute>();
+            var proto = ProtoFields.Discover(property, property.PropertyType, attribute);
             if (attribute == null)
             {
                 continue;
@@ -137,7 +144,7 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
                 throw new InvalidOperationException($"Auto save property {stateType.FullName}.{property.Name} must have getter and setter.");
             }
 
-            bindings.Add(MemberBinding.ForProperty(attribute, property));
+            bindings.Add(MemberBinding.ForProperty(attribute, property, proto));
         }
 
         var duplicates = bindings.GroupBy(member => member.Tag, StringComparer.Ordinal)
@@ -306,7 +313,8 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
             var addMethod = type.GetMethod("Add", new[] { setElement })!;
             foreach (var item in sourceSet)
             {
-                addMethod.Invoke(cloned, new[] { CloneValue(setElement, item) });
+                if (addMethod.Invoke(cloned, new[] { CloneValue(setElement, item) }) is false)
+                    throw new InvalidOperationException($"Duplicate auto save default after cloning {type.FullName}.");
             }
 
             return cloned;
@@ -514,7 +522,38 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
         return count;
     }
 
-    private static object? ReadValue(BinaryReader reader, Type type, object? template = null)
+    private sealed class ReadContext
+    {
+        private readonly string tag;
+        private readonly ProtoIdRemapTable? map;
+
+        internal ReadContext(string tag, ProtoIdRemapTable? map)
+        {
+            this.tag = tag;
+            this.map = map;
+        }
+
+        // Nested objects can contribute to equality even when the containing set or key has no marker.
+        internal int Changes { get; private set; }
+
+        internal int Map(ProtoKind? kind, int id)
+        {
+            if (map == null || !kind.HasValue) return id;
+            if (!map.TryMap(kind.Value, id, out int result))
+                throw new SaveImportRejectedException($"Missing {kind} ID {id} in auto save field {tag}.");
+            if (result != id) Changes++;
+            return result;
+        }
+
+        internal Exception Duplicate(string entry, bool remapped) => remapped
+            ? new SaveImportRejectedException($"Duplicate {entry} after remapping auto save field {tag}.")
+            : new InvalidDataException($"Duplicate {entry} in auto save field {tag}.");
+    }
+
+    private static object? ElementTemplate(object? template, int index) =>
+        template is IList items && index < items.Count ? items[index] : null;
+
+    private static object? ReadValue(BinaryReader reader, Type type, object? template, ReadContext context, ProtoFields proto)
     {
         var valueType = Nullable.GetUnderlyingType(type) ?? type;
         bool isNullable = Nullable.GetUnderlyingType(type) != null;
@@ -540,7 +579,7 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
 
         if (valueType == typeof(int))
         {
-            return reader.ReadInt32();
+            return context.Map(proto.Id, reader.ReadInt32());
         }
 
         if (valueType == typeof(long))
@@ -581,7 +620,7 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
             var array = Array.CreateInstance(elementType, length);
             for (var i = 0; i < length; i++)
             {
-                array.SetValue(ReadValue(reader, elementType), i);
+                array.SetValue(ReadValue(reader, elementType, ElementTemplate(template, i), context, proto), i);
             }
 
             return array;
@@ -595,7 +634,7 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
             var list = (IList)Activator.CreateInstance(valueType)!;
             for (var i = 0; i < count; i++)
             {
-                list.Add(ReadValue(reader, listElement));
+                list.Add(ReadValue(reader, listElement, ElementTemplate(template, i), context, proto));
             }
 
             return list;
@@ -607,10 +646,13 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
             if (count == -1) return null;
 
             var set = CreateKeyedCollection(valueType, template);
+            int beforeSet = context.Changes;
             var addMethod = valueType.GetMethod("Add", new[] { setElement })!;
             for (var i = 0; i < count; i++)
             {
-                addMethod.Invoke(set, new[] { ReadValue(reader, setElement) });
+                var item = ReadValue(reader, setElement, null, context, proto);
+                if (addMethod.Invoke(set, new[] { item }) is false)
+                    throw context.Duplicate("set element", context.Changes != beforeSet);
             }
 
             return set;
@@ -622,11 +664,17 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
             if (count == -1) return null;
 
             var dictionary = (IDictionary)CreateKeyedCollection(valueType, template);
+            bool remappedKeys = false;
             for (var i = 0; i < count; i++)
             {
-                var key = ReadValue(reader, dictKeyType)!;
-                var val = ReadValue(reader, dictValueType);
-                dictionary[key] = val;
+                int beforeKey = context.Changes;
+                var key = ReadValue(reader, dictKeyType, null, context, new ProtoFields(proto.Key))
+                    ?? throw new InvalidDataException("Null auto save dictionary key.");
+                remappedKeys |= context.Changes != beforeKey;
+                if (dictionary.Contains(key)) throw context.Duplicate("dictionary key", remappedKeys);
+                var valueTemplate = (template as IDictionary)?[key];
+                var val = ReadValue(reader, dictValueType, valueTemplate, context, new ProtoFields(proto.Value));
+                dictionary.Add(key, val);
             }
 
             return dictionary;
@@ -645,12 +693,50 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
                 new SaveBlock(
                     member.Tag,
                     _ => { },
-                    blockReader => member.SetValue(instance, ReadValue(blockReader, member.ValueType, member.GetValue(template ?? instance))))),
+                    blockReader => member.SetValue(instance, ReadValue(blockReader, member.ValueType,
+                        member.GetValue(template ?? instance), context, member.Proto)))),
                 (tag, error) => throw new InvalidDataException($"Invalid nested save field: {tag}.", error));
             return instance;
         }
 
         throw new InvalidOperationException($"Unsupported auto save value type {type.FullName}.");
+    }
+
+    private readonly record struct ProtoFields(ProtoKind? Id, ProtoKind? Key = null, ProtoKind? Value = null)
+    {
+        internal static ProtoFields Discover(MemberInfo member, Type type, CoreSaveFieldAttribute? field)
+        {
+            var proto = new ProtoFields(member.GetCustomAttribute<CoreSaveProtoIdAttribute>()?.Kind,
+                member.GetCustomAttribute<CoreSaveProtoKeyAttribute>()?.Kind,
+                member.GetCustomAttribute<CoreSaveProtoValueAttribute>()?.Kind);
+            if (proto == default) return proto;
+
+            string name = $"{member.DeclaringType?.FullName}.{member.Name}";
+            if (field == null) throw new InvalidOperationException($"Auto save proto member {name} requires [CoreSaveField].");
+            if (proto.Id.HasValue) ValidateId(name, type, proto.Id.Value);
+            if (proto.Key.HasValue || proto.Value.HasValue)
+            {
+                if (!TryGetDictionaryTypes(type, out var keyType, out var valueType))
+                    throw new InvalidOperationException($"Auto save proto key or value on {name} requires a dictionary.");
+                if (proto.Key.HasValue) ValidateId(name, keyType, proto.Key.Value);
+                if (proto.Value.HasValue) ValidateId(name, valueType, proto.Value.Value);
+            }
+            return proto;
+        }
+
+        private static void ValidateId(string name, Type type, ProtoKind kind)
+        {
+            if (kind == ProtoKind.Unknown || !Enum.IsDefined(typeof(ProtoKind), kind))
+                throw new InvalidOperationException($"Invalid auto save proto kind {kind} on {name}.");
+            while (true)
+            {
+                if (type == typeof(int) || type == typeof(int?)) return;
+                if (type.IsArray && type.GetArrayRank() == 1) type = type.GetElementType()!;
+                else if (TryGetGenericCollectionElement(type, typeof(List<>), out var element) ||
+                    TryGetGenericCollectionElement(type, typeof(HashSet<>), out element)) type = element;
+                else throw new InvalidOperationException($"Auto save proto member {name} requires int or int? IDs.");
+            }
+        }
     }
 
     private sealed class MemberBinding
@@ -662,12 +748,14 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
             string tag,
             int order,
             Type valueType,
+            ProtoFields proto,
             Func<object, object?> getValue,
             Action<object, object?> setValue)
         {
             Tag = tag;
             Order = order;
             ValueType = valueType;
+            Proto = proto;
             this.getValue = getValue;
             this.setValue = setValue;
         }
@@ -678,22 +766,26 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
 
         public Type ValueType { get; }
 
-        public static MemberBinding ForField(CoreSaveFieldAttribute attribute, FieldInfo field)
+        public ProtoFields Proto { get; }
+
+        public static MemberBinding ForField(CoreSaveFieldAttribute attribute, FieldInfo field, ProtoFields proto)
         {
             return new MemberBinding(
                 attribute.Tag,
                 attribute.Order,
                 field.FieldType,
+                proto,
                 target => field.GetValue(target),
                 (target, value) => field.SetValue(target, value));
         }
 
-        public static MemberBinding ForProperty(CoreSaveFieldAttribute attribute, PropertyInfo property)
+        public static MemberBinding ForProperty(CoreSaveFieldAttribute attribute, PropertyInfo property, ProtoFields proto)
         {
             return new MemberBinding(
                 attribute.Tag,
                 attribute.Order,
                 property.PropertyType,
+                proto,
                 target => property.GetValue(target, null),
                 (target, value) => property.SetValue(target, value, null));
         }

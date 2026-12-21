@@ -214,10 +214,12 @@ internal sealed class BuildBarRegistry
     internal bool BindQuickBarDeferred(
         BuildBarSlot slot,
         Func<int> itemIdResolver,
-        BuildBarConflictPolicy conflictPolicy = BuildBarConflictPolicy.KeepExisting)
+        BuildBarConflictPolicy conflictPolicy = BuildBarConflictPolicy.KeepExisting,
+        Action<BuildBarBindResult>? onFailure = null)
     {
         if (!IsSupportedSlot(slot) || itemIdResolver == null)
         {
+            onFailure?.Invoke(BuildBarBindResult.Invalid(slot, 0));
             return false;
         }
 
@@ -229,7 +231,7 @@ internal sealed class BuildBarRegistry
         catch (Exception ex)
         {
             // Keep a failing resolver from aborting deferred registration and quarantine it until an explicit retry.
-            var failed = new DeferredBuildBarBinding(slot, itemIdResolver, conflictPolicy) { Failed = true };
+            var failed = new DeferredBuildBarBinding(slot, itemIdResolver, conflictPolicy, onFailure) { Failed = true };
             failed.Warn(ex);
             deferredBindings.Add(failed);
             return true;
@@ -237,12 +239,22 @@ internal sealed class BuildBarRegistry
 
         if (immediateId > 0)
         {
-            return BindQuickBarWithResult(slot, immediateId, conflictPolicy).Applied;
+            var result = BindQuickBarWithResult(slot, immediateId, conflictPolicy);
+            if (!result.Applied) onFailure?.Invoke(result);
+            return result.Applied;
         }
 
-        deferredBindings.Add(new DeferredBuildBarBinding(slot, itemIdResolver, conflictPolicy));
+        deferredBindings.Add(new DeferredBuildBarBinding(slot, itemIdResolver, conflictPolicy, onFailure));
         pendingDeferredBindingCount++;
         return true;
+    }
+
+    internal void UndoNewBinding(BuildBarBindResult result)
+    {
+        if (result.Status != BuildBarBindStatus.Applied || !bindings.TryGetValue(result.Slot, out var id) ||
+            id != result.AppliedItemId) return;
+        bindings.Remove(result.Slot);
+        InvalidateCache();
     }
 
     /// <summary>
@@ -451,6 +463,11 @@ internal sealed class BuildBarRegistry
                     cachedEffectiveBindings = null;
                     changed = true;
                 }
+                else if (existingItemId != resolvedId)
+                {
+                    pending.OnFailure?.Invoke(new BuildBarBindResult(BuildBarBindStatus.Occupied,
+                        pending.Slot, resolvedId, existingItemId, existingItemId));
+                }
             }
         }
         finally
@@ -510,16 +527,18 @@ internal sealed class BuildBarRegistry
     {
         private bool warned;
 
-        public DeferredBuildBarBinding(BuildBarSlot slot, Func<int> itemIdResolver, BuildBarConflictPolicy conflictPolicy)
+        public DeferredBuildBarBinding(BuildBarSlot slot, Func<int> itemIdResolver, BuildBarConflictPolicy conflictPolicy, Action<BuildBarBindResult>? onFailure)
         {
             Slot = slot;
             ItemIdResolver = itemIdResolver;
             ConflictPolicy = conflictPolicy;
+            OnFailure = onFailure;
         }
 
         public BuildBarSlot Slot { get; }
         public Func<int> ItemIdResolver { get; }
         public BuildBarConflictPolicy ConflictPolicy { get; }
+        public Action<BuildBarBindResult>? OnFailure { get; }
         public bool Failed { get; set; }
 
         public void Warn(Exception error)

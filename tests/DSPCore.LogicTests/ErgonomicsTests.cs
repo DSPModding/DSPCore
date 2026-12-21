@@ -655,7 +655,7 @@ internal static partial class Program
             for (int i = 0; i < 1000; i++) MultiplayerPragmaticRuntime.Update();
             Equal(0L, GC.GetAllocatedBytesForCurrentThread() - before, "throttled sync does not copy channel list");
 
-            var stream = new HostRequestStream();
+            var stream = DspCore.Bind("stream.owner", ModKind.Standard).CreateHostRequestStream(20);
             var request = Multiplayer.Write(w => { w.Write(42L); w.Write(1L); w.Write(3); });
             var remote = new MultiplayerPacketContext(2, false);
             int result = 0;
@@ -669,8 +669,8 @@ internal static partial class Program
             False(stream.Dispatch(request, new(3, false), 42, 20, Receive), "nonmember");
             True(stream.Dispatch(request, remote, 42, 20, Receive), "accepted frame");
             False(stream.Dispatch(request, remote, 42, 20, Receive), "duplicate frame");
-            stream.Remove(2);
-            True(stream.Dispatch(request, remote, 42, 20, Receive), "rejoined player");
+            Multiplayer.NotifyPlayerLeft(2);
+            True(stream.Dispatch(request, remote, 42, Receive), "rejoined player");
             Equal(10, result, "accepted bodies only");
 
             // Simulate client receiving AutoSync packet

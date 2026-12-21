@@ -19,6 +19,19 @@ var mode = section.BindEnum("Mode", DisplayMode.Normal, "Layout mode.").DisplayN
 
 `description` 用作 `.cfg` 注释；界面提示通过 `.Tooltip(...)` 单独设置。清空提示后隐藏帮助文字，保留文件注释。见[示例](Examples/OptionRegistrationExample.cs)。
 
+## 添加立即执行的按钮
+
+```csharp
+var section = mod.OptionsSection("Display");
+var rows = section.BindInt("Rows", 3, "Number of rows.").ShowInSettings();
+section.AddButton("copy-rows", "Example.CopyRows",
+    () => UnityEngine.GUIUtility.systemCopyBuffer = rows.Value.ToString());
+```
+
+`section.AddButton(key, labelKey, onClick)` 会直接在模组设置页显示按钮。即使分区内只有按钮，也无需调用 `ShowInSettings()`。`labelKey` 可以是原版或模组翻译键，也可以直接写按钮文字。按钮继承页面和模组归属，同一模组在同一分区重复使用按钮键会替换标签和回调。配置值可以独立使用同名键。
+
+点击一次立即调用一次 `onClick`。示例复制已生效的行数，未应用的编辑仍留在设置页。关闭窗口或销毁界面会丢弃待应用值，已执行的动作不会撤销。按钮没有配置值和重置项，不写入 `.cfg`，也不参与导入导出。回调异常会按所属模组记录。
+
 ## 这个模块带来什么便利
 
 - 模组无需持有 DSPCore 插件实例即可声明配置项；`mod.OptionsPage(...)` / `mod.OptionsSection(...)` 自动携带当前模组归属，不再要求作者手填自身 GUID。

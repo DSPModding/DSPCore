@@ -20,6 +20,20 @@ internal static class RecipeSlotRuntime
         return ((index % 3 - 1) * 96f - 18f, ((rows - 1) * 0.5f - index / 3) * pitch, Math.Min(0.95f, pitch / 105f));
     }
 
+    // A cargo occupies ten bytes. Four one-based base-100 digits follow the center marker.
+    internal static int CargoIndex(byte[] buffer, int length, int center, int capacity)
+    {
+        if (length < 10 || length > buffer.Length || center < 4 || center > length - 6 || buffer[center] != 250) return -1;
+        int index = 0;
+        for (int offset = 4; offset > 0; offset--)
+        {
+            int digit = buffer[center + offset] - 1;
+            if ((uint)digit >= 100) return -1;
+            index = index * 100 + digit;
+        }
+        return index < capacity ? index : -1;
+    }
+
     internal static bool ContainsNeed(int[]? needs, int itemId)
     {
         if (needs == null || itemId == 0) return false;

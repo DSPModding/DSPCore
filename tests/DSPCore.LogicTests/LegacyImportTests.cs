@@ -66,12 +66,12 @@ internal static partial class Program
         SaveRuntime.OnSave("slot");
         handler.Value = 9;
         LoadSlot("slot");
-        Equal(0, handler.Value, "zero offsets suppress legacy import");
+        Equal(71, handler.Value, "failed native save preserves previous block");
         File.WriteAllBytes(Path.Combine(GameConfig.gameSaveFolder, "slot.dspcore"), [0]);
         handler.Value = neighbor.Value = 9;
-        LoadSlot("slot");
-        Equal(0, handler.Value, "damaged native header cannot resurrect old data");
-        Equal(0, neighbor.Value, "invalid directory also blocks neighbor fallback");
+        False(SaveRuntime.OnPreLoad("slot"), "damaged native header blocks load");
+        Equal(9, handler.Value, "no legacy resurrection");
+        Equal(9, neighbor.Value, "invalid directory also blocks neighbor fallback");
         Equal(0, inspections, "no legacy entity migration when native data takes precedence");
         SequenceEqual(bytes, File.ReadAllBytes(original), "old file stays untouched");
     }

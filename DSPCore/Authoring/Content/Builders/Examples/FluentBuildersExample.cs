@@ -32,7 +32,7 @@ public sealed class QuantumPlugin : BaseUnityPlugin
             data.CreateItem("quantum-chip", nameKey: chip)
                 .StackSize(200)
                 .Grid(tab, row: 1, index: 1)
-                .IconTag("chip").Icon("chip.png");
+                .IconTag("chip").IconFromEmbedded("ExampleMod.Icons.chip.png");
 
             data.CloneBuilding("quantum-assembler", sourceItemId: 2305, nameKey: Name("quantum.assembler", "量子制造台", "Quantum Assembler"))
                 .Grid(tab, row: 1, index: 2)
@@ -40,7 +40,9 @@ public sealed class QuantumPlugin : BaseUnityPlugin
                 .Icon("assembler.png")
                 .ConfigurePrefab(prefab => prefab.assemblerSpeed = 10000 * speedMultiplier!.Value);
 
-            data.CreateRecipe("make-quantum-chip", ERecipeType.Assemble, timeSpend: 120, nameKey: chip)
+            data.CreateRecipe("make-quantum-chip", ERecipeType.Assemble, nameKey: chip)
+                .TimeSeconds(2).ShowAsExplicit().Icon(mod.Resources, "chip.png")
+                .RecipeType("quantum-forging", "Quantum Forging", "quantum-assembler")
                 .Input(1305, 1) // Quantum Chip / vanilla item ID
                 .Output("quantum-chip", 1)
                 .Grid(tab, row: 1, index: 1)

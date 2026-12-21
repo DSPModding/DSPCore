@@ -12,7 +12,7 @@ public sealed class PanelDesignExample : UiWindow
     /// <summary>在游戏 UI 就绪后创建并绑定按钮。Creates the window and binds its button when the game UI is ready.</summary>
     public static PanelDesignExample CreatePanel(ModContext mod, Action apply)
     {
-        var window = UiWindowManager.CreateWindow<PanelDesignExample>("production", "Production");
+        var window = mod.CreateWindow<PanelDesignExample>("production", "Production");
         var controls = window.ApplyPanel(mod, "production");
         controls["apply"].GetComponent<Button>().onClick.AddListener(apply.Invoke);
         return window;

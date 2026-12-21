@@ -4,6 +4,23 @@ internal static partial class Program
 {
     private static void RecipeSlotTests()
     {
+        byte[] packet = [246,247,248,249,250,2,1,1,1,255];
+        Equal(1, RecipeSlotRuntime.CargoIndex(packet, 10, 4, 2), "valid cargo at rear");
+        Equal(-1, RecipeSlotRuntime.CargoIndex(packet, 10, 4, 1), "pool end is exclusive");
+        Equal(-1, RecipeSlotRuntime.CargoIndex(packet, 11, 4, 2), "length exceeds buffer");
+        Equal(-1, RecipeSlotRuntime.CargoIndex(packet, 9, 4, 2), "truncated cargo");
+        packet[5] = 0;
+        Equal(-1, RecipeSlotRuntime.CargoIndex(packet, 10, 4, 2), "zero digit is malformed");
+        var path = new CargoPath();
+        False(path.TryPutAtHead(12000, 1, 0), "reject invalid item");
+        True(path.TryPutAtHead(1001, 3, 7), "insert one stack");
+        False(path.TryPutAtHead(1001, 3, 7), "occupied head preserves old stack");
+        Equal(0, path.TakeAtRear(out byte amount, out byte points, 1002), "filter mismatch");
+        Equal(0, (int)amount + points, "no phantom pickup");
+        Equal(1001, path.TakeAtRear(out amount, out points), "valid pickup");
+        Equal((3,7), ((int)amount,(int)points), "stack and spray points preserved");
+        Equal(0, path.TakeAtRear(out _, out _), "cargo removed exactly once");
+
         // 1. EnsureNeedsLength: preserves vanilla 6 floor, grows cleanly above 6, reuses when already sufficient
         int[]? needs = null;
         RecipeSlotRuntime.EnsureNeedsLength(ref needs, 4);

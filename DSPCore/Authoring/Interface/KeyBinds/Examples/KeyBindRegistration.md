@@ -22,6 +22,10 @@
 
 Register with `mod.KeyBind(...)` at startup. The same local ID replaces this mod’s declaration and leaves other mods’ keys unchanged. Players rebind on the vanilla controls page.
 
+示例用回调打开设置，用另一个按键的 `IsPressed` 控制预览。一次性操作可用 `WasPressed` 或 `WasReleased`，输入文字时这三个状态均为假。提示文字应重新读取 `CurrentKey`，这样玩家改键后会显示新组合键。
+
+The example opens settings from a callback and shows a preview while another binding’s `IsPressed` is true. Use `WasPressed` or `WasReleased` for one-frame actions. All three are false during text entry. Read `CurrentKey` each time the hint refreshes so it follows player rebindings.
+
 ## 常见误用
 
 - 不要在回调里执行昂贵扫描。

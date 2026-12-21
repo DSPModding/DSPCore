@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Reflection.Emit;
 using HarmonyLib;
 
 namespace DSPCore;
@@ -59,23 +60,71 @@ internal static class SaveRuntime
         RefreshSimulationModifiers();
     }
 
-    public static void OnSave(string saveName)
+    internal static bool OnSave(string saveName, string? stagedGame = null)
     {
         try
         {
             var registrations = OrderedRegistrations().Where(r => r.Handler is not IOptionalSaveHandler optional || optional.HasData).ToArray();
-            var path = GetSavePath(saveName);
-            // Vanilla has replaced this slot, including AutoSaveTmp. Never pair it with the previous sidecar.
-            if (registrations.Length == 0) File.Delete(path);
-            else WriteAtomically(path, stream => WriteSidecar(stream, registrations));
+            string game = GameSave.SavePath(saveName);
+            string side = GetSavePath(saveName);
+            string? previous = stagedGame == null ? null : stagedGame + ".previous";
+            if (registrations.Length == 0)
+            {
+                if (previous == null) File.Delete(side);
+                else if (File.Exists(side)) File.Move(side, previous);
+            }
+            else WriteAtomically(side, stream => WriteSidecar(stream, registrations), previous);
+
+            if (stagedGame != null)
+            {
+                try
+                {
+                    if (File.Exists(game)) File.Replace(stagedGame, game, null);
+                    else File.Move(stagedGame, game);
+                }
+                catch
+                {
+                    // The vanilla slot did not change. Restore its sidecar, including the absent case.
+                    if (File.Exists(previous))
+                    {
+                        if (File.Exists(side)) File.Replace(previous, side, null);
+                        else File.Move(previous, side);
+                    }
+                    else if (registrations.Length != 0) File.Delete(side);
+                    throw;
+                }
+                DeleteTemporary(previous!);
+            }
+            return true;
         }
         catch (Exception ex)
         {
             ReportFileError($"save {saveName}", ex);
+            NotifyFailure(saveName, ex, loading: false);
+            return false;
         }
     }
 
-    internal static void WriteAtomically(string path, Action<FileStream> write)
+    private static void NotifyFailure(string slot, Exception error, bool loading)
+    {
+        try
+        {
+            if (UIRoot.instance == null) return;
+            string action = Localization.isZHCN
+                ? (loading ? "已阻止读档" : "存档未完整保存")
+                : (loading ? "Load blocked" : "Save incomplete");
+            UIRealtimeTip.Popup($"{action} ({slot}) — {error.Message}", true, 0);
+        }
+        catch (Exception tipError) { DspCore.Logger?.LogWarning(tipError.Message); }
+    }
+
+    internal static void DeleteTemporary(string path)
+    {
+        try { File.Delete(path); }
+        catch (Exception ex) { ReportFileError("temporary save cleanup", ex); }
+    }
+
+    internal static void WriteAtomically(string path, Action<FileStream> write, string? previous = null)
     {
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
@@ -86,7 +135,7 @@ internal static class SaveRuntime
                 stream.Flush(true);
             }
 
-            if (File.Exists(path)) File.Replace(temporary, path, null);
+            if (File.Exists(path)) File.Replace(temporary, path, previous);
             else File.Move(temporary, path);
         }
         finally
@@ -129,8 +178,7 @@ internal static class SaveRuntime
             {
                 DspCore.Errors.ReportException(registration.ModGuid, ex);
                 DspCore.Logger?.LogError($"{registration.ModGuid} save export failed: {ex}");
-                // Zero offsets mean missing. Successful empty exports still have a valid offset.
-                continue;
+                throw new InvalidDataException($"Save export failed for {registration.ModGuid}.", ex);
             }
 
             var begin = stream.Position;
@@ -166,18 +214,55 @@ internal static class SaveRuntime
         DspCore.Logger?.LogError($"DSPCore sidecar {operation} failed: {ex}");
     }
 
-    public static void OnAutoSave()
+    // Vanilla calls SaveCurrentGame before rotating. Move both files together and leave no temporary slot for a second rotation.
+    internal static bool RotateAutoSave(bool saved)
     {
+        if (!saved) return false;
+        string[] slots = { GameSave.AutoSaveTmp, GameSave.AutoSave0, GameSave.AutoSave1, GameSave.AutoSave2, GameSave.AutoSave3 };
+        var moved = new Stack<(string From, string To)>();
+        var discard = new List<string>();
+        void Move(string from, string to)
+        {
+            File.Move(from, to);
+            moved.Push((from, to));
+        }
+        void Retire(string path)
+        {
+            if (!File.Exists(path)) return;
+            string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            Move(path, temp);
+            discard.Add(temp);
+        }
         try
         {
-            RotateAutoSave(GameSave.AutoSave2, GameSave.AutoSave3);
-            RotateAutoSave(GameSave.AutoSave1, GameSave.AutoSave2);
-            RotateAutoSave(GameSave.AutoSave0, GameSave.AutoSave1);
-            RotateAutoSave(GameSave.AutoSaveTmp, GameSave.AutoSave0);
+            if (!File.Exists(GameSave.SavePath(slots[0]))) throw new FileNotFoundException("Missing temporary autosave.");
+            Retire(GameSave.SavePath(slots[4]));
+            Retire(GetSavePath(slots[4]));
+            for (int i = 3; i >= 0; i--)
+            {
+                string game = GameSave.SavePath(slots[i]);
+                string side = GetSavePath(slots[i]);
+                if (!File.Exists(game))
+                {
+                    Retire(side);
+                    continue;
+                }
+                Move(game, GameSave.SavePath(slots[i + 1]));
+                if (File.Exists(side)) Move(side, GetSavePath(slots[i + 1]));
+            }
+            foreach (string temp in discard) DeleteTemporary(temp);
+            return true;
         }
         catch (Exception ex)
         {
+            foreach (var item in moved)
+            {
+                try { File.Move(item.To, item.From); }
+                catch (Exception error) { ReportFileError($"rollback {item.To} to {item.From}", error); }
+            }
             ReportFileError("autosave rotation", ex);
+            NotifyFailure(GameSave.AutoSave0, ex, loading: false);
+            return false;
         }
     }
 
@@ -189,35 +274,19 @@ internal static class SaveRuntime
         // A nested load cannot share the outer world's stream or remap context.
         if (activeLoad != null) return false;
         CloseLoadStream();
-        Exception? headerError = null;
         try
         {
-            var path = GetSavePath(saveName);
-            if (File.Exists(path))
-            {
-                currentLoadStream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-                LoadHeader(currentLoadStream);
-            }
-        }
-        catch (Exception ex)
-        {
-            headerError = ex;
-            CloseLoadStream();
-            ReportFileError($"preload {saveName}", ex);
-        }
-
-        try
-        {
-            string path = GameSave.SavePath(saveName);
-            var saved = ProtoIdSaveRuntime.ReadFooter(path);
-            if (saved == null && headerError != null && File.Exists(path))
-                throw new InvalidDataException("无法读取原型身份侧车。", headerError);
+            try { currentLoadStream = File.OpenRead(GetSavePath(saveName)); }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
+            if (currentLoadStream != null) LoadHeader(currentLoadStream);
+            var saved = ProtoIdSaveRuntime.ReadFooter(GameSave.SavePath(saveName));
             ProtoIdSaveRuntime.Validate(saved ?? ReadIdentityBlock());
             ProtoIdRemapPlanner.Start();
             activeLoad = attempt = new object();
             Lifecycle.RaiseBeforeLoad(saveName);
             if (activeLoad != attempt) return false;
-            try { if (headerError == null) PrepareLegacyBlocks(saveName); }
+            try { PrepareLegacyBlocks(saveName); }
             catch (Exception ex) when (SaveImportRejectedException.Find(ex) == null) { ReportFileError($"legacy preload {saveName}", ex); }
             if (activeLoad != attempt) return false;
             ProtoIdSaveRuntime.Pending = ProtoIdRemapPlanner.Finish(ProtoIdSaveRuntime.Pending);
@@ -229,6 +298,8 @@ internal static class SaveRuntime
         {
             if (activeLoad == attempt) CloseLoadStream();
             var rejection = SaveImportRejectedException.Find(ex);
+            ReportFileError($"preload {saveName}", ex);
+            NotifyFailure(saveName, rejection ?? ex, loading: true);
             string message = $"已阻止载入存档 {saveName}。{rejection?.Message ?? ex.Message}";
             DspCore.Logger?.LogError(message);
             DspCore.Diagnostics.Error("DSPCore", rejection == null ? "proto.stableId.loadBlocked" : "save.importRejected", message, saveName);
@@ -318,14 +389,6 @@ internal static class SaveRuntime
         return Path.ChangeExtension(GameSave.SavePath(saveName), LegacySaveExt);
     }
 
-    private static void RotateAutoSave(string fromName, string toName)
-    {
-        var from = GetSavePath(fromName);
-        var to = GetSavePath(toName);
-        File.Delete(to);
-        if (File.Exists(from)) File.Move(from, to);
-    }
-
     private static void LoadHeader(FileStream stream)
     {
         using var reader = new BinaryReader(stream, Utf8, true);
@@ -355,6 +418,14 @@ internal static class SaveRuntime
         }
 
         headerEnd = stream.Position;
+        long last = headerEnd;
+        foreach (var entry in SaveEntries.Values.OrderBy(e => e.Begin).ThenBy(e => e.End))
+        {
+            if (entry.Begin == 0 && entry.End == 0) continue; // Older writers used this for a missing block.
+            if (entry.Begin < last || entry.End < entry.Begin || entry.End > stream.Length || entry.End - entry.Begin > int.MaxValue)
+                throw new InvalidDataException($"Invalid sidecar range {entry.Begin}..{entry.End}.");
+            last = entry.End;
+        }
     }
 
     private static void CallImports(CoreLoadOrder loadOrder)
@@ -553,31 +624,51 @@ internal static class SaveRuntimePatches
         RecipeTypeRuntime.ClearCurrentAssembler();
     }
 
+    [ThreadStatic] private static string? stagedGame;
+
     [HarmonyPrefix]
     [HarmonyPatch(typeof(GameSave), nameof(GameSave.SaveCurrentGame))]
-    private static void BeforeSaveCurrentGame(string saveName)
+    internal static void BeforeSaveCurrentGame(string saveName, out string? __state)
     {
+        __state = stagedGame;
+        stagedGame = null;
         if (GameMain.data != null) Lifecycle.RaiseBeforeSave(saveName);
     }
 
-    [HarmonyPostfix]
-    [HarmonyPatch(typeof(GameSave), nameof(GameSave.SaveCurrentGame))]
-    internal static void SaveCurrentGame(bool __result, string saveName)
+    // Keep the real save name visible to other patches. Redirect only the vanilla output stream.
+    internal static FileStream OpenSave(string path, FileMode mode, FileAccess access, FileShare share)
     {
-        if (__result)
-        {
-            SaveRuntime.OnSave(saveName);
-        }
+        string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var stream = new FileStream(temporary, FileMode.CreateNew, access, share);
+        stagedGame = temporary;
+        return stream;
     }
 
     [HarmonyPostfix]
-    [HarmonyPatch(typeof(GameSave), nameof(GameSave.AutoSave))]
-    internal static void AutoSave(bool __result)
+    [HarmonyPatch(typeof(GameSave), nameof(GameSave.SaveCurrentGame))]
+    internal static void SaveCurrentGame(ref bool __result, string saveName)
     {
-        if (__result)
-        {
-            SaveRuntime.OnAutoSave();
-        }
+        if (__result && stagedGame != null) __result = SaveRuntime.OnSave(saveName, stagedGame);
+    }
+
+    [HarmonyFinalizer]
+    [HarmonyPatch(typeof(GameSave), nameof(GameSave.SaveCurrentGame))]
+    internal static void EndSave(string? __state)
+    {
+        string? temporary = stagedGame;
+        stagedGame = __state;
+        if (temporary != null) SaveRuntime.DeleteTemporary(temporary);
+    }
+
+    [HarmonyTranspiler]
+    [HarmonyPatch(typeof(GameSave), nameof(GameSave.AutoSave))]
+    internal static IEnumerable<CodeInstruction> AutoSave(IEnumerable<CodeInstruction> instructions)
+    {
+        var code = instructions.ToList();
+        var save = AccessTools.Method(typeof(GameSave), nameof(GameSave.SaveCurrentGame));
+        var call = code.Single(i => i.opcode == OpCodes.Call && Equals(i.operand, save));
+        code.Insert(code.IndexOf(call) + 1, new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(SaveRuntime), nameof(SaveRuntime.RotateAutoSave))));
+        return code;
     }
 
     [HarmonyPrefix]
@@ -604,7 +695,15 @@ internal static class SaveRuntimePatches
 
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(GameSave), nameof(GameSave.SaveCurrentGame))]
-    private static IEnumerable<CodeInstruction> WriteProtoIds(IEnumerable<CodeInstruction> instructions) => ProtoIdSaveRuntime.InsertFooter(instructions);
+    internal static IEnumerable<CodeInstruction> WriteProtoIds(IEnumerable<CodeInstruction> instructions)
+    {
+        var code = ProtoIdSaveRuntime.InsertFooter(instructions).ToList();
+        var ctor = typeof(FileStream).GetConstructor(new[] { typeof(string), typeof(FileMode), typeof(FileAccess), typeof(FileShare) });
+        var open = code.Single(i => i.opcode == OpCodes.Newobj && Equals(i.operand, ctor));
+        open.opcode = OpCodes.Call;
+        open.operand = AccessTools.Method(typeof(SaveRuntimePatches), nameof(OpenSave));
+        return code;
+    }
 
     [HarmonyFinalizer]
     [HarmonyPatch(typeof(GameSave), nameof(GameSave.LoadCurrentGame))]

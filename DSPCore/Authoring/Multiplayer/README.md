@@ -131,3 +131,9 @@ using var finished = Multiplayer.OnPlanetLoadFinished(planetId =>
 `Multiplayer.RequestTakePlayerItems(player, costs, complete)` 接受物品编号和数量的键值对列表。全部回执到达后，回调收到是否付清以及按请求顺序排列的实际扣款。部分扣款也会保留，模组须复核报价并按需退款。本地请求可以同步回调。
 
 定期比较完整状态时，创建 `new SnapshotPublisher(write, body => Send(name, body))`，在同一线程调用 `Publish()`。发送函数须在返回前写完正文。缓冲区重复利用，内容相同就跳过发送，发送失败保留旧基准。切档时调用 `Invalidate()`。
+
+## 入房中止与玩家重连
+
+`mod.RegisterModSync(..., onJoinAborted: cleanup)` 在本轮立即导入失败时，按开始导入的逆序通知清理，包括抛错的模组。版本预检失败不触发。模组自行恢复先前保存的状态。
+
+`mod.CreateHostRequestStream(maxLength)` 的上限包含 16 字节头。调用 `stream.Dispatch(payload, context, room, handle)` 时传入双方约定的房间号。玩家离开后复用编号、主机切局后会重新计算序号，普通成员表刷新不会清空去重记录。

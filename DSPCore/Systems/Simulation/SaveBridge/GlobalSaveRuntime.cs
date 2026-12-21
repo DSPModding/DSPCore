@@ -20,9 +20,19 @@ internal static class GlobalSaveRuntime
     private static int importDepth;
     private static bool saveRequested;
     private static bool saving;
+    private static int ownerThread;
+
+    internal static void CheckThread()
+    {
+        int thread = System.Threading.Volatile.Read(ref ownerThread);
+        if (thread != 0 && thread != Environment.CurrentManagedThreadId)
+            throw new InvalidOperationException("Global save operations must run on the game thread.");
+    }
 
     public static void Initialize()
     {
+        System.Threading.Interlocked.CompareExchange(ref ownerThread, Environment.CurrentManagedThreadId, 0);
+        CheckThread();
         if (importDepth != 0 || saving) return;
         importDepth++;
         try
@@ -53,6 +63,7 @@ internal static class GlobalSaveRuntime
 
     public static void Save()
     {
+        CheckThread();
         if (!loaded || loadFailed || saving) return;
         if (importDepth != 0)
         {
@@ -125,6 +136,7 @@ internal static class GlobalSaveRuntime
 
     public static GlobalSaveOverview CreateOverview()
     {
+        CheckThread();
         var registered = OrderedRegistrations()
             .Select(registration =>
             {

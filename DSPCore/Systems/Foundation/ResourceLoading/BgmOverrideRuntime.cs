@@ -7,6 +7,8 @@ internal static class BgmOverrideRuntime
 {
     private const string PatchId = "dspcore.bgm-override";
     private static EmbeddedAudioRuntime? owner;
+    private static BGMController? originalController;
+    private static int originalIndex;
     private static readonly AccessTools.FieldRef<BGMController, int> PlaybackIndex = AccessTools.FieldRefAccess<BGMController, int>("playbackIndex");
     private static readonly AccessTools.FieldRef<BGMController, float[]> FadeOutTimes = AccessTools.FieldRefAccess<BGMController, float[]>("fadeOutTimes");
     private static readonly AccessTools.FieldRef<BGMController, float[]> TargetVolumes = AccessTools.FieldRefAccess<BGMController, float[]>("volsTar");
@@ -19,7 +21,12 @@ internal static class BgmOverrideRuntime
         if (active)
         {
             EnsurePatches();
-            if (owner != runtime) owner?.Reset();
+            if (owner == null)
+            {
+                originalController = BGMController.instance;
+                originalIndex = originalController == null ? -1 : PlaybackIndex(originalController);
+            }
+            else if (owner != runtime) owner.Reset();
             owner = runtime;
         }
         else if (owner == runtime) owner = null;
@@ -52,6 +59,8 @@ internal static class BgmOverrideRuntime
     internal static void ResetForTests()
     {
         owner = null;
+        originalController = null;
+        originalIndex = -1;
         PatchGate.ResetForTests();
     }
 
@@ -112,7 +121,10 @@ internal static class BgmOverrideRuntime
     {
         if (BGMController.instance != null)
         {
-            BGMController.Playback(0, 1, 1);
+            int index = originalController == BGMController.instance && originalIndex >= 0 && BGMController.HasBGM(originalIndex)
+                ? originalIndex : 0;
+            originalController = null;
+            BGMController.Playback(index, 1, 1);
         }
     }
 }

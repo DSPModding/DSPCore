@@ -319,7 +319,13 @@ internal static class ModelRuntime
         foreach (var field in source.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public))
         {
             var value = field.GetValue(source);
-            if (value is Array array)
+            if (source is PrefabDesc && field.Name == "customData" && field.FieldType == typeof(Dictionary<string, object>))
+            {
+                value = value is Dictionary<string, object> data
+                    ? new Dictionary<string, object>(data, data.Comparer)
+                    : new Dictionary<string, object>();
+            }
+            else if (value is Array array)
             {
                 value = CloneArray(array, materialClones);
             }

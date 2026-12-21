@@ -128,23 +128,37 @@ internal static class NebulaProtoIdHandshake
         if (remaining.Count != 0) throw new InvalidDataException($"主机缺少模组。Missing on host: {string.Join(", ", remaining.Keys)}");
         if (r.BaseStream.Position != size) throw new InvalidDataException("Trailing join settings.");
         if (epoch != MultiplayerRuntime.JoinEpoch) throw new InvalidDataException("Session ended during version checks.");
-        foreach (var entry in imports)
+        var started = new Stack<ModSyncDescriptor>();
+        try
         {
-            if (entry.Mod.ImportWhenWorldReady != null || entry.Mod.ImportJoinState == null) continue;
-            using var slice = new BinaryReader(new MemoryStream(frame, entry.Start, entry.Length, false));
-            try
+            foreach (var entry in imports)
             {
-                entry.Mod.ImportJoinState(slice);
-                if (epoch != MultiplayerRuntime.JoinEpoch) throw new InvalidDataException("Session ended during join import.");
+                if (entry.Mod.ImportWhenWorldReady != null || entry.Mod.ImportJoinState == null) continue;
+                started.Push(entry.Mod);
+                using var slice = new BinaryReader(new MemoryStream(frame, entry.Start, entry.Length, false));
+                try
+                {
+                    entry.Mod.ImportJoinState(slice);
+                    if (epoch != MultiplayerRuntime.JoinEpoch) throw new InvalidDataException("Session ended during join import.");
+                }
+                catch (Exception ex)
+                {
+                    DspCore.Errors.ReportException(entry.Mod.ModGuid, ex);
+                    throw new InvalidDataException($"加入设置导入失败。Join import failed for {entry.Mod.ModGuid}: {ex.Message}", ex);
+                }
             }
-            catch (Exception ex)
-            {
-                DspCore.Errors.ReportException(entry.Mod.ModGuid, ex);
-                throw new InvalidDataException($"加入设置导入失败。Join import failed for {entry.Mod.ModGuid}: {ex.Message}", ex);
-            }
-        }
 
-        // Commit framework state only after every immediate callback succeeds.
-        MultiplayerRuntime.CommitJoinStates(epoch, imports, frame);
+            // Commit framework state only after every immediate callback succeeds.
+            MultiplayerRuntime.CommitJoinStates(epoch, imports, frame);
+        }
+        catch
+        {
+            foreach (var mod in started)
+            {
+                try { mod.OnJoinAborted?.Invoke(); }
+                catch (Exception error) { DspCore.Errors.ReportException(mod.ModGuid, error); }
+            }
+            throw;
+        }
     }
 }

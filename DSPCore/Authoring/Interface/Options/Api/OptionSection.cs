@@ -1,3 +1,4 @@
+using System;
 using BepInEx.Configuration;
 
 namespace DSPCore;
@@ -39,6 +40,19 @@ public sealed class OptionSection
     /// Config section name.
     /// </summary>
     public string SectionName { get; }
+
+    /// <summary>在设置页添加点击即执行且不写入配置的按钮。Adds a visible settings button that runs immediately without storing a value.</summary>
+    /// <param name="key">分区内的稳定按钮键。Stable button key within this section.</param>
+    /// <param name="labelKey">按钮文字的本地化键或原文。Localization key or literal button label.</param>
+    /// <param name="onClick">点击时执行的操作。Action to run on click.</param>
+    public void AddButton(string key, string labelKey, Action onClick)
+    {
+        if (string.IsNullOrWhiteSpace(SectionName)) throw new ArgumentException("Option section cannot be empty.", nameof(SectionName));
+        if (string.IsNullOrWhiteSpace(key)) throw new ArgumentException("Button key cannot be empty.", nameof(key));
+        if (string.IsNullOrWhiteSpace(labelKey)) throw new ArgumentException("Button label cannot be empty.", nameof(labelKey));
+        if (onClick == null) throw new ArgumentNullException(nameof(onClick));
+        DspCore.Options.RegisterButton(Page, SectionName, key, labelKey, onClick);
+    }
 
     /// <summary>
     /// 注册并返回一个响应式字符串配置句柄。

@@ -26,3 +26,7 @@ The ship loop entry in `StationComponent.InternalTickRemote` calls ship modifier
 - Assigning `EnergyMultiplier` directly overwrites the multiplier from earlier priorities; compose onto the current value instead.
 - Changing state read by `isEnabled` every frame without calling `Logistics.Refresh()` leaves the effective order stale.
 - Vanilla only enables warp when warp speed exceeds sail speed by more than 1, so `WarpSpeed` changes should account for `SailSpeed`.
+
+## Belt endpoints
+
+Use `path.TryPutAtHead(itemId, stack, inc)` in simulation code to insert a stack. An occupied head returns `false`. `path.TakeAtRear(out var count, out var inc, filter)` returns the item ID. Filter 0 accepts any item. A failed pickup returns zero for ID, count and total spray points. Both use the vanilla buffer lock. Multiplayer synchronization stays with the caller.

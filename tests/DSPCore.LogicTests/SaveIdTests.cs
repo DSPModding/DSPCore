@@ -14,6 +14,14 @@ internal static partial class Program
         var position = typeof(Stream).GetProperty(nameof(Stream.Position))!.GetMethod;
         CodeInstruction[] il = [new(OpCodes.Ldloc_S, 8), new(OpCodes.Callvirt, export), new(OpCodes.Ldloc_S, 7), new(OpCodes.Callvirt, position)];
         var patched = ProtoIdSaveRuntime.InsertFooter(il).ToArray();
+        var ctor = typeof(FileStream).GetConstructor([typeof(string), typeof(FileMode), typeof(FileAccess), typeof(FileShare)]);
+        var staged = SaveRuntimePatches.WriteProtoIds([new CodeInstruction(OpCodes.Newobj, ctor), .. il]).ToArray();
+        True(staged[0].opcode == OpCodes.Call && ((System.Reflection.MethodInfo)staged[0].operand!).Name == "OpenSave",
+            "the output stream and identity footer are patched together");
+        Reject<InvalidOperationException>(() => SaveRuntimePatches.WriteProtoIds(il));
+        var rotate = SaveRuntimePatches.AutoSave([new CodeInstruction(OpCodes.Call, typeof(GameSave).GetMethod(nameof(GameSave.SaveCurrentGame))), new CodeInstruction(OpCodes.Brfalse_S)]).ToArray();
+        True(rotate.Length == 3 && ((System.Reflection.MethodInfo)rotate[1].operand!).Name == "RotateAutoSave" && rotate[2].opcode == OpCodes.Brfalse_S,
+            "rotation failure follows the vanilla failure branch");
         Equal(6, patched.Length, "one call inserted");
         True(Equals(patched[2].operand, 8) && patched[3].opcode == OpCodes.Call && patched[5].operand == il[3].operand, "writer and position");
         Reject<InvalidOperationException>(() => ProtoIdSaveRuntime.InsertFooter(il.Take(3)));
@@ -56,6 +64,18 @@ internal static partial class Program
         int before = 0, finished = 0;
         Lifecycle.OnBeforeLoad(_ => before++);
         Lifecycle.OnLoadFinished(_ => finished++);
+        var sidecar = Path.ChangeExtension(path, ".dspcore");
+        var sideBytes = File.ReadAllBytes(sidecar);
+        foreach (var bad in new[] { new byte[] { 0 }, sideBytes[..^1] })
+        {
+            File.WriteAllBytes(sidecar, bad);
+            False(SaveRuntime.OnPreLoad("ids"), "a valid footer cannot hide a corrupt sidecar");
+            Equal(0, before, "sidecar validation runs before mod callbacks");
+            Equal(imports, pre.Imports, "bad sidecar imports nothing");
+        }
+        File.WriteAllBytes(sidecar, sideBytes);
+        using (File.Open(sidecar, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            False(SaveRuntime.OnPreLoad("ids"), "locked sidecar is not an empty save");
         File.WriteAllBytes(path, corrupted);
         False(SaveRuntime.OnPreLoad("ids"), "corruption cannot use valid sidecar");
         Equal(0, before, "invalid footer never enters BeforeLoad");

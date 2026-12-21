@@ -4,6 +4,14 @@
 
 `data.CreateItem("chip").CargoColors(face, side).StackSize(100)` 可为稳定 ID 物品设置传送带货物配色；`.CargoIconDesc(material)` 可传入完整 `IconToolNew.IconDesc` 材质参数。两个方法都返回同一构建器，并分别和 `ItemProto.SetCargoColors`、`ItemProto.SetCargoIconDesc` 共用设置。
 
+## 图标、耗时与建造栏
+
+物品、配方和科技的 `IconFromEmbedded("Example.Icons.chip.png")` 使用绑定插件的程序集。传入完整清单资源名，附属 DLL 请用原有的程序集重载。配方的 `Icon(mod.Resources, "chip.png")` 按资源包根目录解析路径。
+
+`TimeSeconds(0.125)` 按每秒 60 帧换算为 8 帧。半帧向上取整，最少一帧。非正、非有限或换算后超出整数范围的输入会抛出异常并保留旧值。`ShowAsExplicit(false)` 关闭新配方默认开启的 Explicit 标志。手搓和增产分别由 `Handcraft` 和 `Productive` 控制。参见[配方类型与建筑键](../GameEnums/README.md)。
+
+固定槽位 `BuildBar(category, row, index)` 遇到非法坐标或保留已有物品时记录 `builder.buildbar.failed`，包含物品键、槽位和双方编号。延迟编号在解析出冲突时报告一次。同物品重复绑定和显式替换成功时无警告。
+
 ## 解决什么问题
 
 - **彻底告别硬编码整数 ID 冲突**：每个物品、配方、科技以模组内字符串键声明（跨模组引用格式为 `"modGuid:key"`），DSPCore 自动分配严格低于原版 `12000` 数组上限的安全运行时 ID，并在存档中持久化记录。

@@ -140,6 +140,21 @@ internal static class BuildBarRuntime
         DspCore.BuildBar.PlaceGroups(vanilla);
     }
 
+    internal static bool CanProjectDefault(BuildBarSlot slot) =>
+        StaticLoadedField?.GetValue(null) is true && ProtosField?.GetValue(null) is ItemProto[,] protos &&
+        BuildBarRegistry.IsSupportedSlot(slot) && (slot.Row != 1 ||
+            (!IsCategory9MigrationSlot(slot) && IsInVanillaBounds(protos, slot.Category, slot.Index)));
+
+    internal static bool IsProjected(BuildBarSlot slot)
+    {
+        var effective = DspCore.BuildBar.GetEffectiveBindingsReadOnly();
+        if (appliedVersion != DspCore.BuildBar.Version || !CanProjectDefault(slot)) return false;
+        effective.TryGetValue(slot, out var id);
+        if (slot.Row > 1) return id == 0 || ExtraItems[slot.Category]?.Contains(id) == true;
+        var protos = (ItemProto[,])ProtosField!.GetValue(null)!;
+        return (protos[slot.Category, slot.Index]?.ID ?? 0) == id;
+    }
+
     public static void Apply() => ApplyProjection(retryFailed: true);
 
     private static void ApplyProjection(bool retryFailed)

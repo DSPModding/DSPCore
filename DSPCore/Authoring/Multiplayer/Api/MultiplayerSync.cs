@@ -19,6 +19,7 @@ internal sealed record ModSyncDescriptor(string ModGuid, string Version, Action<
     /// When using immediate ImportJoinState, skips the subsequent client IntoOtherSave once so freshly imported join state is not wiped; defaults to true.
     /// </summary>
     public bool SkipIntoOtherSaveOnClient { get; init; } = true;
+    internal Action? OnJoinAborted { get; init; }
 }
 
 public static partial class Multiplayer

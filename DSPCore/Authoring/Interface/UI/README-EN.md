@@ -1,5 +1,7 @@
 # UI Common Framework
 
+[Building windows and inspectors](Examples/BuildingWindow.md) · [Slots, text input, scrolling and dialogs](Examples/StandardControls.md)
+
 For `OptionEntry<T>` bindings, `CheckBoxNode`, `LabeledSliderNode` and `LabeledComboBoxNode` end with `onChanged`, `tipTitle`, `tipContent`, `onTipBuilt`, all optional. Read the current labels through `UiComboBox.Items` or `UiCornerComboBox.Items`.
 
 The UI block provides common Unity UI scaffolding for DSPCore: window lifecycle helpers, tabbed windows, base controls, declarative grid layout, themed cards, and small descriptor objects.
@@ -35,7 +37,7 @@ When multiple plugins share an assembly, DSPCore checks the creation call stack 
 
 Window titles are resolved as DSPCore localization keys and refresh when the language or localization revision changes; `LayoutTitle` keeps the caller-supplied title, and dual-navigation windows still locate the title under the visible panel.
 
-`UiWindowManager.CreateWindow<T>(name, title)` creates and registers a window. At runtime, DSPCore wires `UiWindowRuntimePatches` into `UIRoot`:
+`mod.CreateWindow<T>(name, title)` creates and registers a window. At runtime, DSPCore wires `UiWindowRuntimePatches` into `UIRoot`:
 
 - After `UIRoot._OnOpen`, registered windows are initialized.
 - After `UIRoot._OnUpdate`, window updates are forwarded; windows still update while the game is paused.
@@ -96,6 +98,8 @@ Current control wrappers include:
 
 `AddCheckBox`, `AddSlider`, `AddSideSlider`, and `AddInputField` require a non-null `OptionEntry`. Changes to option values or metadata refresh visibility, editability, and labels. Controls unsubscribe on destruction. Dropdowns suppress `OnSelChanged` during external `SetIndex` or `SetItems` updates but still notify on user selection.
 
+Pass localization keys to `SetLabelText` on `UiCheckBox`, `UiCheckButton` and `UiFlatButton`, or to a button's `WithTip`. Language and translation updates refresh labels and tips while preserving checked state. `SetItems` on `UiComboBox` and `UiCornerComboBox` copies the original keys and preserves selection on language changes without writing back to bound options.
+
 Control boundary contract:
 
 - `UiSlider`: `WithMinMaxValue` rejects NaN, Infinity, and `min > max`; rejected calls leave the previous range and label unchanged. After applying a new range, the current value clamps into that range without raising `OnValueChanged`. `WithValue` rejects non-finite values and clamps finite values into the current range; programmatic writes are silent and do not raise `OnValueChanged`, while user drags raise the callback. Callbacks may reenter value updates. Keep Unity control operations on the main thread. `WithLabelFormat` validates the format before mutating state; null or empty falls back to `G`, and an invalid format keeps the previous format and label.
@@ -103,6 +107,20 @@ Control boundary contract:
 - `UiSideSlider`, `UiProgressBar`, `UiComboBox` / `UiCornerComboBox`: side sliders share `UiSlider` range, value, and format validation, silent programmatic writes, and callback dispatch outside the lock, validating width, text width, range, and value before creation; `UiProgressBar.SetProgress` rejects NaN and Infinity so the fill `anchorMax.x` is never corrupted; dropdowns accept `SetItems(null)` and `SetConfigEntry(null)`, clamp the selected index to the last item on shrink, and reset to 0 when emptied.
 - `UiFlatButton` / `UiCheckButton`: missing `LabelText` no longer throws during width/height calculation or `UpdateSize`; `UiCheckButton` still measures from `RectTrans`.
 - `UiImageButtonGroup`: null, non-member, and destroyed buttons are ignored or pruned; duplicate adds do not create duplicate members, and removing a member clears its `Group`.
+
+## Item slots, icons and clicks
+
+After game UI initialization, use `Ui.ItemSlot(parent, left, top, item, count, inc)` to create a `UiItemSlot`. Coordinates start at the parent's top left. The default size is 40 pixels. `SetStack` updates the icon, lower-right count, upper-left `+total spray points` badge and vanilla item tooltip together. Omit the count to hide it or pass `0` to show zero. Spray points must be nonnegative and positive points require a positive item count. Your mod handles inventory transfers and persistence.
+
+`Ui.IconSlot` returns a `UiIconSlot`. Call `Bind(proto, count)` to switch among positive-ID `ItemProto`, `RecipeProto` and standalone `SignalProto` objects. Recipes use vanilla recipe tooltips. Signals show their name in a vanilla text tooltip. Resolve encoded signals to their underlying proto first. `Bind(null)` clears the icon, tooltip and badges. Both slots report left and right clicks through `OnClick` and `OnRightClick`. Their `UiClickModifiers` flags can combine `Shift`, `Control` and `Alt`. Subscribe once at creation. Rebinding retains listeners.
+
+## Input, scrolling and confirmation
+
+- `Ui.InputField` and `Ui.NumberField` return `UiInputField`. `Field.text` holds live edits and `Number` holds the last committed number. Numeric input accepts a decimal point and scientific notation within inclusive bounds. Cancellation, invalid syntax, nonfinite values and out-of-range edits restore the committed value. `OnEndEdit` fires on valid submissions. Calling `SetText` or `SetNumber` leaves the callback silent.
+- `Ui.ScrollView` returns a clipped `UiScrollView` with an auto-hiding scrollbar. Add children to `Content` and pass the measured total height to `SetContentHeight` after layout. Heights must be finite and nonnegative. Short content fills the viewport. Shrinking the content keeps the current offset within the new range. `ScrollToTop()` stops inertia and returns to the top.
+- `UiDialogs.Confirm(title, message, onConfirm, onCancel)` uses the shared dialog. Closing or replacing a request cancels it once. Confirming skips cancellation. `UiTips.Popup(message)` displays a vanilla notification in the current language. Use localization keys to refresh signal tips, placeholders, open dialogs and paged content when the language changes. Edits and callbacks survive the refresh.
+
+See the [scenario](Examples/StandardControls.md) and [example code](Examples/StandardControlsExample.cs).
 
 ## Capability: Declarative Grid Layout
 
@@ -181,7 +199,7 @@ Runtime behavior:
 - When the list shrinks, the control clamps the page to the last available one and hides surplus slots.
 - Slot reuse: slot nodes are built once and page turns only rebind visible slots; a hidden slot rebinds by full index when it reappears.
 - Optional incremental refresh: setting `Source` and `RefreshInterval` (seconds) makes the control pull snapshots on that interval; with `VersionSelector` provided, slots and detail whose key and version are unchanged skip binding. Without a version selector every refresh rebinds conservatively, while text writes still deduplicate by string comparison.
-- Wheel paging: turning the mouse wheel while hovering the list, or an area bound through `AttachWheel`, turns pages; `WheelPaging` disables it.
+- Only the frontmost hit receives wheel input. Overlays must accept raycasts. Nested `ScrollRect` controls scroll first. Wheel paging pauses during text entry. Disable it with `WheelPaging` on lists or `DetachWheel()` on a standalone pager.
 - Detail scroll-to-top: `UiCardBrowser<T>` calls `ScrollToTop` when the selected key changes; a version update of the same selection only remeasures height and keeps the reading position.
 - Card browser boundary: `Ui.CardBrowser<T>` requires finite `left`, `top`, `width`, `height`, and `listWidth`, positive sizes, and `listWidth + 16 < width`; the detail card starts at `listWidth + 16` with width `width - listWidth - 16`. `Invalidate` or replacing `VersionSelector` forces detail rebinding while keeping the scroll position for the same selected key; a same-key version update also only remeasures height. When `bindDetail` throws, this detail commit is not recorded and the next refresh retries at the same version; reentrant selection changes inside `bindDetail` win, and the outer bind does not overwrite the newer state or scroll to top twice. Changing `EmptyText` while empty immediately remeasures the empty body height. Built-in detail binding is driven by the list's post-render `AfterRender` hook and is verified separately from the external `SelectionChanged` callback.
 - Hot path: per-frame checks read `Time.unscaledTime`, `Input.mouseScrollDelta`, and booleans without string concatenation, LINQ, or new collections; page labels, button state, text content, and borders are written only when values change.

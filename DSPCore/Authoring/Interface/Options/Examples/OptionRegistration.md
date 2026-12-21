@@ -9,3 +9,7 @@ After binding the mod, call `mod.OptionsSection(...)` to get a settings section 
 Use `Options.ExportValues()` / `Options.ImportValues(...)` when another system wants structured snapshots. Use `Options.ExportText()` / `Options.ImportText(...)` when the snapshot needs to be copied, stored, or sent as text. The text format is machine-readable and should be round-tripped through DSPCore instead of parsed by mods.
 
 Call `Options.OpenWindow()` only from a button, key bind, or custom UI callback after `UIRoot` is initialized. Early plugin startup is too soon for Unity UI creation. The call opens the vanilla option window and selects DSPCore's page; DSPCore does not create a separate settings window.
+
+`settings.AddButton("copy-rows", "Example.CopyRows", ...)` 在点击时复制已生效的行数。按钮直接可见，点击不会应用其他编辑，导入导出时也不会调用按钮。
+
+`settings.AddButton("copy-rows", "Example.CopyRows", ...)` copies the applied row count on click. The button is visible immediately. Clicking it leaves other edits pending. Imports and exports never run the action.

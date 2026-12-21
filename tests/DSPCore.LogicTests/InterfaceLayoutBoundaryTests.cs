@@ -48,46 +48,30 @@ internal static partial class Program
         wheel.Area = area;
         var steps = new List<int>();
         wheel.OnStep = step => steps.Add(step);
-        MethodInfo? update = typeof(UiPagingWheel).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic);
-        True(update != null, "wheel update hook exists");
+        void Scroll(float delta) => wheel.OnScroll(new PointerEventData
+        {
+            pointerCurrentRaycast = new RaycastResult { gameObject = wheelObject },
+            scrollDelta = new Vector2(0f, delta)
+        });
 
-        Input.mouseScrollDelta = Vector2.zero;
-        wheel.Threshold = 0f;
-        update!.Invoke(wheel, null);
-        Equal(0, steps.Count, "zero threshold ignores wheel");
-
-        wheel.Threshold = -0.1f;
-        update.Invoke(wheel, null);
-        Equal(0, steps.Count, "negative threshold ignores wheel");
-
-        wheel.Threshold = float.NaN;
-        update.Invoke(wheel, null);
-        Equal(0, steps.Count, "NaN threshold ignores wheel");
-
-        wheel.Threshold = float.PositiveInfinity;
-        update.Invoke(wheel, null);
-        Equal(0, steps.Count, "infinite threshold ignores wheel");
-
+        foreach (float threshold in new[] { 0f, -0.1f, float.NaN, float.PositiveInfinity })
+        {
+            wheel.Threshold = threshold;
+            Scroll(1f);
+            Equal(0, steps.Count, "invalid threshold ignores wheel");
+        }
         wheel.Threshold = 0.1f;
-        Input.mouseScrollDelta = new Vector2(0f, 0f);
-        update.Invoke(wheel, null);
-        Equal(0, steps.Count, "zero scroll delta ignores wheel");
+        foreach (float delta in new[] { 0f, float.NaN, float.NegativeInfinity, 0.05f })
+        {
+            Scroll(delta);
+            Equal(0, steps.Count, "invalid or below-threshold delta ignores wheel");
+        }
 
-        Input.mouseScrollDelta = new Vector2(0f, float.NaN);
-        update.Invoke(wheel, null);
-        Equal(0, steps.Count, "NaN scroll delta ignores wheel");
-
-        Input.mouseScrollDelta = new Vector2(0f, 0.05f);
-        update.Invoke(wheel, null);
-        Equal(0, steps.Count, "below-threshold scroll ignores wheel");
-
-        Input.mouseScrollDelta = new Vector2(0f, -1f);
-        update.Invoke(wheel, null);
+        Scroll(-1f);
         Equal(1, steps.Count, "wheel down steps");
         Equal(1, steps[0], "wheel down advances");
 
-        Input.mouseScrollDelta = new Vector2(0f, 1f);
-        update.Invoke(wheel, null);
+        Scroll(1f);
         Equal(2, steps.Count, "wheel up steps");
         Equal(-1, steps[1], "wheel up retreats");
 

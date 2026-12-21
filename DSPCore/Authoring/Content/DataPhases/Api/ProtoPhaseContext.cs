@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace DSPCore;
 
@@ -35,6 +36,15 @@ public sealed partial class ProtoPhaseContext
     /// Gets lookup and mutation access to protos visible in this phase.
     /// </summary>
     public ProtoAccessView Access { get; }
+
+    /// <summary>获取当前阶段可见的物品快照。Gets a snapshot of items visible in this phase.</summary>
+    public IReadOnlyList<ItemProto> Items => Access.Items();
+
+    /// <summary>获取当前阶段可见的配方快照。Gets a snapshot of recipes visible in this phase.</summary>
+    public IReadOnlyList<RecipeProto> Recipes => Access.Recipes();
+
+    /// <summary>获取当前阶段可见的科技快照。Gets a snapshot of techs visible in this phase.</summary>
+    public IReadOnlyList<TechProto> Techs => Access.Techs();
 
     /// <summary>
     /// 重新预加载未被 DSPCore 注册的原版原型，便于原地修改原版数据后统一刷新派生字段。

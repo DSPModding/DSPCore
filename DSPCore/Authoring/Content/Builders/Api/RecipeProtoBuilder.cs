@@ -127,6 +127,21 @@ public sealed class RecipeProtoBuilder
         return this;
     }
 
+    /// <summary>设置原版配方的显式标志。Sets the vanilla recipe's Explicit flag.</summary>
+    public RecipeProtoBuilder ShowAsExplicit(bool enabled = true)
+    {
+        Proto.Explicit = enabled;
+        return this;
+    }
+
+    /// <summary>按秒设置耗时，四舍五入到最近的帧且至少一帧。Sets duration in seconds, rounded to the nearest tick with a one-tick minimum.</summary>
+    public RecipeProtoBuilder TimeSeconds(double seconds)
+    {
+        double ticks = Math.Round(seconds * 60, MidpointRounding.AwayFromZero);
+        if (!(seconds > 0) || ticks > int.MaxValue) throw new ArgumentOutOfRangeException(nameof(seconds));
+        return TimeSpend((int)ticks);
+    }
+
     /// <summary>
     /// 设置配方耗费帧数（60 帧 = 1 秒）。
     /// Sets the recipe craft duration in game ticks (60 ticks = 1 second).
@@ -146,9 +161,20 @@ public sealed class RecipeProtoBuilder
         return BindIcon(DspCore.Resources.ResolvePath(ownerModGuid, assetPath), fallbackIconId, assetPath);
     }
 
+    /// <summary>用资源包解析配方图标路径。Resolves the recipe icon path through a resource pack.</summary>
+    public RecipeProtoBuilder Icon(ModResourcePack pack, string assetPath, string? fallbackIconId = null)
+    {
+        if (pack == null) throw new ArgumentNullException(nameof(pack));
+        return BindIcon(pack.ResolvePath(assetPath), fallbackIconId, assetPath);
+    }
+
     /// <summary>将 AB 包中的图标绑定到配方。 Binds an AssetBundle icon to the recipe.</summary>
     public RecipeProtoBuilder IconFromAssetBundle(string bundlePath, string assetName, string? fallbackIconId = null) =>
         BindIcon(IconAssetPaths.AssetBundle(bundlePath, assetName), fallbackIconId);
+
+    /// <summary>从绑定模组的程序集读取嵌入图标。Loads an embedded icon from the bound mod assembly.</summary>
+    public RecipeProtoBuilder IconFromEmbedded(string resourceName) =>
+        IconFromEmbedded(DspCore.Diagnostics.GetBoundAssembly(ownerModGuid), resourceName);
 
     /// <summary>将程序集中的嵌入 PNG 绑定到配方。 Binds an embedded PNG from an assembly to the recipe.</summary>
     public RecipeProtoBuilder IconFromEmbedded(Assembly assembly, string resourceName, string? fallbackIconId = null) =>
@@ -191,6 +217,42 @@ public sealed class RecipeProtoBuilder
             {
                 DspCore.Logger?.LogWarning($"Recipe {QualifiedKey} references missing unlock tech '{techKeyOrQualifiedKey}'.");
             }
+        });
+        return this;
+    }
+
+    /// <summary>将配方加入已登记的类型，保留原有定义。Adds the recipe to a registered type while preserving its definition.</summary>
+    public RecipeProtoBuilder RecipeType(string recipeTypeId)
+    {
+        if (string.IsNullOrWhiteSpace(recipeTypeId)) throw new ArgumentException("A recipe type ID is required.", nameof(recipeTypeId));
+        ProtoBuilderResolutionRuntime.Defer(() =>
+        {
+            if (Proto.ID > 0 && !DspCore.GameEnums.TryBindExistingRecipeType(recipeTypeId, Proto.ID))
+                DspCore.Diagnostics.Warn(ownerModGuid, "builder.recipe.type.missing", $"Unknown recipe type '{recipeTypeId}'.", QualifiedKey);
+        });
+        return this;
+    }
+
+    /// <summary>用本地或跨模组建筑物品稳定键声明配方类型。Declares a recipe type with local or qualified machine item keys.</summary>
+    public RecipeProtoBuilder RecipeType(string recipeTypeId, string displayName, string assemblerItemKey, params string[] additionalAssemblerItemKeys)
+    {
+        if (additionalAssemblerItemKeys == null) throw new ArgumentNullException(nameof(additionalAssemblerItemKeys));
+        ValidateKey(assemblerItemKey, nameof(assemblerItemKey));
+        var keys = new string[additionalAssemblerItemKeys.Length + 1];
+        keys[0] = assemblerItemKey;
+        additionalAssemblerItemKeys.CopyTo(keys, 1);
+        for (int i = 1; i < keys.Length; i++) ValidateKey(keys[i], nameof(additionalAssemblerItemKeys));
+        ProtoBuilderResolutionRuntime.Defer(() =>
+        {
+            if (Proto.ID <= 0) return;
+            var ids = new int[keys.Length];
+            for (int i = 0; i < keys.Length; i++)
+            {
+                if (ProtoBuilderResolutionRuntime.TryResolveSymbolicId(ProtoKind.Item, ownerModGuid, keys[i], out ids[i])) continue;
+                DspCore.Diagnostics.Warn(ownerModGuid, "builder.recipe.machine.missing", $"Unknown machine '{keys[i]}' for recipe type '{recipeTypeId}'.", QualifiedKey);
+                return;
+            }
+            DspCore.GameEnums.BindRecipe(recipeTypeId, ownerModGuid, displayName, Proto.ID, ids);
         });
         return this;
     }

@@ -143,24 +143,24 @@ internal static class RecipeSlotRuntimePatches
         inc = 0;
         if (needs == null || needs.Length <= RecipeSlotRuntime.VanillaNeedSlots) return true;
 
+        __result = 0;
         var buffer = __instance.buffer;
         var cargo = __instance.cargoContainer;
+        if (buffer == null || cargo?.cargoPool == null) return false;
         lock (buffer)
         {
             int bl = CargoPathBufferLength(__instance);
+            if (bl < 10 || bl > buffer.Length || length <= 0) return false;
             if (index < 0) index = 0;
             else if (index >= bl) index = bl - 1;
-            int end = index + length;
-            if (end > bl) end = bl;
+            int end = index + Math.Min(length, bl - index);
 
             for (int i = index; i < end; i++)
             {
                 if (buffer[i] < 246) continue;
                 i += 250 - buffer[i];
-                int ci = buffer[i + 1] - 1
-                       + (buffer[i + 2] - 1) * 100
-                       + (buffer[i + 3] - 1) * 10000
-                       + (buffer[i + 4] - 1) * 1000000;
+                int ci = RecipeSlotRuntime.CargoIndex(buffer, bl, i, cargo.cargoPool.Length);
+                if (ci < 0) return false;
                 int item = cargo.cargoPool[ci].item;
                 stack = cargo.cargoPool[ci].stack;
                 inc = cargo.cargoPool[ci].inc;
@@ -197,18 +197,18 @@ internal static class RecipeSlotRuntimePatches
         inc = 0;
         if (needs == null || needs.Length <= RecipeSlotRuntime.VanillaNeedSlots) return true;
 
+        __result = 0;
         var buffer = __instance.buffer;
         var cargo = __instance.cargoContainer;
+        if (buffer == null || cargo?.cargoPool == null) return false;
         lock (buffer)
         {
             int bl = CargoPathBufferLength(__instance);
             int pos = bl - 6;
             if (pos >= 0 && pos < buffer.Length && buffer[pos] == 250)
             {
-                int ci = buffer[pos + 1] - 1
-                       + (buffer[pos + 2] - 1) * 100
-                       + (buffer[pos + 3] - 1) * 10000
-                       + (buffer[pos + 4] - 1) * 1000000;
+                int ci = RecipeSlotRuntime.CargoIndex(buffer, bl, pos, cargo.cargoPool.Length);
+                if (ci < 0) return false;
                 int item = cargo.cargoPool[ci].item;
                 stack = cargo.cargoPool[ci].stack;
                 inc = cargo.cargoPool[ci].inc;
@@ -238,23 +238,14 @@ internal static class RecipeSlotRuntimePatches
 
         var buffer = __instance.buffer;
         var cargo = __instance.cargoContainer;
-        int bl = CargoPathBufferLength(__instance);
-        int pos = bl - 6;
-        if (pos >= 0 && pos < buffer.Length && buffer[pos] == 250)
-        {
-            int ci = buffer[pos + 1] - 1
-                   + (buffer[pos + 2] - 1) * 100
-                   + (buffer[pos + 3] - 1) * 10000
-                   + (buffer[pos + 4] - 1) * 1000000;
-            int item = cargo.cargoPool[ci].item;
-            if (item != 0 && RecipeSlotRuntime.ContainsNeed(needs, item))
-            {
-                __result = true;
-                return false;
-            }
-        }
-
         __result = false;
+        if (buffer == null || cargo?.cargoPool == null) return false;
+        lock (buffer)
+        {
+            int bl = CargoPathBufferLength(__instance);
+            int ci = RecipeSlotRuntime.CargoIndex(buffer, bl, bl - 6, cargo.cargoPool.Length);
+            if (ci >= 0) __result = RecipeSlotRuntime.ContainsNeed(needs, cargo.cargoPool[ci].item);
+        }
         return false;
     }
 

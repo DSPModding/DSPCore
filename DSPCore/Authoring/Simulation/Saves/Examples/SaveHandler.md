@@ -22,7 +22,9 @@
 
 在启动时从示例的 `Register`、`RegisterDelegates` 和 `RegisterHandler` 中选择一种。跨存档状态单独调用 `RegisterGlobal(mod)`，之后才能调用 `RecordProfileEvent()`。复杂或可变字段建议结合 `SaveBlockFormat`。
 
-示例中的 `SelectedItemId` 随自动存档块读取，缺失时默认值为 0。`mod.OnProtoIdsRemapped` 在 Postload 后将它从存档编号转为本机编号。`Counter` 是数量，保持原值。若已在 `Import` 中使用 `Saves.CurrentProtoIdRemap` 处理同一字段，请省略该字段的回调转换。
+示例中的 `SelectedItemId` 用 `[CoreSaveProtoId(ProtoKind.Item)]` 标注，缺失时默认值为 0。`RecipesByItem` 的键和值分别按物品和配方转换，`CountsByItem` 只转换物品键。数量和 `Counter` 保持原值。`SaveAuto` 读取时转换一次，`migrate` 已能使用本机编号。不要在 `mod.OnProtoIdsRemapped` 中重复转换同一字段。
+
+`SaveAuto` reads `SelectedItemId` as an item ID and keeps its default of zero if absent. `RecipesByItem` maps item keys and recipe values independently. `CountsByItem` maps only its item keys. Quantities and `Counter` stay unchanged. `migrate` already receives local IDs. Avoid remapping the same fields again in `mod.OnProtoIdsRemapped`.
 
 ## 常见误用
 

@@ -42,6 +42,7 @@ internal static class IconSetShaderPatcher
 
     private static ConditionalWeakTable<Material, Shader> originalByMaterial = new();
 
+    internal static int ActiveGrid => activeBundle != null && PatchedShaders.Count != 0 ? loadedGridCount : IconSetDxbcPatcher.VanillaGridCount;
     public static int PatchedShaderCount => PatchedShaders.Count;
 
     public static bool EnsurePatchedShaders(int gridCount)
@@ -58,8 +59,10 @@ internal static class IconSetShaderPatcher
             return true;
         }
 
+        AssetBundle? candidate = null;
         try
         {
+            if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Direct3D11) return false;
             string resourcesPath = Path.Combine(Application.dataPath, "resources.assets");
             if (!File.Exists(resourcesPath))
             {
@@ -96,12 +99,10 @@ internal static class IconSetShaderPatcher
                 unityVersion,
                 targetPlatform,
                 shaderTypeHash,
-                patchedList);
+                patchedList, gridCount);
 
-            // 每个尺寸共用 CAB 名称，先还原旧材质，避免把上一档补丁当作原始着色器。
-            RestoreOriginalShaders();
-            activeBundle = AssetBundle.LoadFromMemory(bundleBytes);
-            if (activeBundle == null)
+            candidate = AssetBundle.LoadFromMemory(bundleBytes);
+            if (candidate == null)
             {
                 DspCore.Logger?.LogWarning("DSPCore IconSet expansion: AssetBundle.LoadFromMemory returned null.");
                 return false;
@@ -110,18 +111,19 @@ internal static class IconSetShaderPatcher
             var nextShaders = new Dictionary<string, Shader>(StringComparer.Ordinal);
             foreach (var (assetKey, _) in patchedList)
             {
-                var shader = activeBundle.LoadAsset<Shader>(assetKey);
+                var shader = candidate.LoadAsset<Shader>(assetKey);
                 if (shader == null || !shader.isSupported)
                 {
                     DspCore.Logger?.LogWarning($"DSPCore IconSet expansion: loaded shader '{assetKey}' is null or unsupported.");
-                    activeBundle.Unload(true);
-                    activeBundle = null;
                     return false;
                 }
 
                 nextShaders[assetKey] = shader;
             }
 
+            RestoreOriginalShaders();
+            activeBundle = candidate;
+            candidate = null;
             loadedGridCount = gridCount;
             PatchedShaders.Clear();
             foreach (var kv in nextShaders)
@@ -136,6 +138,10 @@ internal static class IconSetShaderPatcher
         {
             DspCore.Logger?.LogWarning($"DSPCore IconSet expansion shader patching failed: {ex.Message}");
             return false;
+        }
+        finally
+        {
+            if (candidate != null) candidate.Unload(true);
         }
     }
 

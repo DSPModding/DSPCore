@@ -66,6 +66,7 @@ internal static partial class Program
             prefabDesc = new PrefabDesc
             {
                 modelIndex = 100,
+                customData = new(System.StringComparer.OrdinalIgnoreCase) { ["key"] = 1 },
                 materials = new[] { sourceMaterial, sourceMaterial },
                 lodMaterials = new[] { new[] { lodMaterial } },
                 lodBlueprintMaterials = new[] { new[] { blueprintMaterial } },
@@ -105,6 +106,7 @@ internal static partial class Program
             prefab.lodMaterials![0]![0]!.name = "mutated-lod";
             prefab.lodBlueprintMaterials![0]![0]!.name = "mutated-blueprint";
             prefab.portIds![0] = 9;
+            prefab.customData!["KEY"] = 2;
         }));
         DspCore.Models.Register(new ModelDescriptor("mod.a", 101, 201, configurePrefab: prefab => prefab.customValue = 6));
         DspCore.Models.Register(new ModelDescriptor("mod.a", 100, 202, configureModel: null,
@@ -125,6 +127,8 @@ internal static partial class Program
         True(sourceMaterial.Animated, "source material state stays untouched");
         False(ReferenceEquals(source.prefabDesc.lodMaterials![0], clone.prefabDesc.lodMaterials![0]), "LOD material row is cloned");
         False(ReferenceEquals(lodMaterial, clone.prefabDesc.lodMaterials![0]![0]), "LOD material instance is cloned");
+        Equal(1, (int)source.prefabDesc.customData!["key"], "injected source dictionary isolated");
+        Equal(2, (int)clone.prefabDesc.customData!["key"], "injected dictionary comparer preserved");
         Equal("mutated-lod", clone.prefabDesc.lodMaterials[0]![0]!.name, "clone LOD material changed");
         Equal("lod", lodMaterial.name, "source LOD material untouched");
         False(ReferenceEquals(blueprintMaterial, clone.prefabDesc.lodBlueprintMaterials![0]![0]), "blueprint LOD material instance is cloned");

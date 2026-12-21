@@ -2,6 +2,8 @@
 
 GameEnums owns the author-facing capability of extending vanilla game enum-like domains, such as new recipe types or item types. The current implementation covers custom recipe type guards, custom item type declarations, and runtime mapping through DSPCore-reserved enum slots.
 
+On a recipe builder, `RecipeType("forge")` adds the recipe to an existing type at deferred resolution, including types supplied by other mods. Use the exact registered ID. The owner, name, enum value and machine restrictions stay intact. `RecipeType("forge", "Forge", "kiln", "other.mod:machine")` declares your own type and resolves machine item keys, including forward references. A missing type or machine produces a warning and skips the entire binding.
+
 ## What This Block Gives You
 
 - You do not need every mod to patch assembler recipe-setting logic itself.

@@ -29,7 +29,10 @@ namespace UnityEngine
 
 namespace UnityEngine.UI
 {
-    public sealed class ScrollRect : UnityEngine.Component { }
+    public sealed class ScrollRect : Behaviour
+    {
+        public void StopMovement() { }
+    }
     public class Image : Behaviour
     {
         public Color color = Color.white;
@@ -251,9 +254,18 @@ namespace DSPCore
         public GameObject m_ListItemRes { get; } = new GameObject("item-res");
         public GameObject m_DropDownContent { get; } = new GameObject("dropdown");
 
+        internal Action? OnUpdateItems;
         public void UpdateItems()
         {
+            OnUpdateItems?.Invoke();
         }
+    }
+
+    public sealed class UIScrollZone : MonoBehaviour { }
+    internal static class UIRealtimeTip
+    {
+        internal static string Message = string.Empty;
+        internal static void Popup(string message, bool flag, int icon) => Message = message;
     }
 
     public class UiImageButton : MonoBehaviour
@@ -453,8 +465,14 @@ namespace DSPCore
         public static RectTransform CreateScrollableArea(RectTransform parent, string objectName, float left, float top,
             float width, float height, float contentHeight)
         {
+            var root = new GameObject(objectName, typeof(RectTransform), typeof(ScrollRect));
+            root.transform.SetParent(parent, false);
+            ((RectTransform)root.transform).sizeDelta = new Vector2(width, height);
+            var viewport = new GameObject("viewport");
+            viewport.transform.SetParent(root.transform, false);
             var rect = new RectTransform();
-            rect.sizeDelta = new Vector2(width, contentHeight);
+            rect.SetParent(viewport.transform, false);
+            rect.sizeDelta = new Vector2(width, Math.Max(height, contentHeight));
             return rect;
         }
 
@@ -489,6 +507,7 @@ namespace DSPCore
                 resizeTextForBestFit = false
             };
             text.rectTransform.sizeDelta = new Vector2(width, height);
+            text.transform.SetParent(parent, false);
             return text;
         }
 

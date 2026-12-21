@@ -61,7 +61,7 @@ public sealed class UiPager
     private int renderedPageCount = -1;
     private bool renderedCanPrevious = true;
     private bool renderedCanNext = true;
-    private UiPagingWheel? wheel;
+    private UiPagerWheelBinding? wheelBinding;
 
     internal UiPager(RectTransform parent, string objectName, float left, float top, float width, UiPagerState state)
     {
@@ -81,9 +81,7 @@ public sealed class UiPager
         label = UiPageLayout.AddCenteredText(root, string.Empty, UiPageLayout.BodyFontSize, UiTextTone.Body,
             TextAnchor.MiddleCenter, labelLeft, 0f, labelWidth, ControlHeight, objectName + "-label");
         Refresh();
-        var watcher = root.gameObject.AddComponent<UiPagerLocalizationWatcher>();
-        watcher.OnLocalizationChanged = Refresh;
-        watcher.Sync();
+        UiLocalizationWatcher.Attach(root, Refresh);
     }
 
     /// <summary>绑定的分页位置状态。Bound page window state.</summary>
@@ -222,24 +220,14 @@ public sealed class UiPager
     public void AttachWheel(RectTransform area)
     {
         if (area == null) return;
-        if (wheel != null && wheel.Area == area) return;
-        DetachWheel();
-        wheel = area.gameObject.AddComponent<UiPagingWheel>();
-        wheel.Area = area;
-        wheel.OnStep = delta =>
-        {
-            if (root == null) DetachWheel();
-            else if (root.gameObject.activeInHierarchy) Step(delta);
-        };
+        if (wheelBinding == null) wheelBinding = root.gameObject.AddComponent<UiPagerWheelBinding>();
+        wheelBinding.Attach(area, delta => Step(delta));
     }
 
     /// <summary>解除滚轮翻页绑定。Detaches wheel paging.</summary>
     public void DetachWheel()
     {
-        if (wheel == null) return;
-        wheel.OnStep = null;
-        UnityEngine.Object.Destroy(wheel);
-        wheel = null;
+        if (wheelBinding != null) wheelBinding.Detach();
     }
 
     /// <summary>
@@ -299,33 +287,5 @@ public sealed class UiPager
     {
         if (DspCore.Resources.TryTranslate(key, out _, language)) return;
         DspCore.Resources.RegisterLocalization(new LocalizationEntry(key, language, value, DSPCorePlugin.PluginGuid));
-    }
-}
-
-internal sealed class UiPagerLocalizationWatcher : MonoBehaviour
-{
-    internal Action? OnLocalizationChanged;
-    private int languageId = int.MinValue;
-    private int revision = -1;
-
-    internal void Sync()
-    {
-        languageId = ResourceRegistry.ResolveCurrentLanguageId();
-        revision = DspCore.Resources.LocalizationRevision;
-    }
-
-    private void Update()
-    {
-        var language = ResourceRegistry.ResolveCurrentLanguageId();
-        var currentRevision = DspCore.Resources.LocalizationRevision;
-        if (language == languageId && currentRevision == revision) return;
-        languageId = language;
-        revision = currentRevision;
-        OnLocalizationChanged?.Invoke();
-    }
-
-    private void OnDestroy()
-    {
-        OnLocalizationChanged = null;
     }
 }

@@ -526,6 +526,7 @@ namespace DSPCore
     public class UiWindow : UnityEngine.MonoBehaviour
     {
         public string Title { get; private set; } = string.Empty;
+        internal ModContext? Owner { get; set; }
         internal string LayoutTitle => Title;
         internal bool HasLayoutSize { get; set; }
 

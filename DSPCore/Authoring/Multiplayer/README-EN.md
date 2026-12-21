@@ -127,3 +127,9 @@ Each `HostRequestStream` tracks one sequence per sender. Write a nonzero room ID
 `Multiplayer.RequestTakePlayerItems(player, costs, complete)` accepts item/count pairs. The completion callback receives full-payment status and ordered receipts, including partial takes. Recheck the quote before granting rewards and refund confirmed takes when needed. Local callbacks can run immediately.
 
 Use `new SnapshotPublisher(write, body => Send(name, body))` for periodic full snapshots. Call `Publish()` on the same thread. The sender must consume `body` before returning. Reused buffers skip unchanged sends and failed sends preserve the previous baseline. Call `Invalidate()` on a world change.
+
+## Aborted imports and rejoins
+
+`mod.RegisterModSync(..., onJoinAborted: cleanup)` notifies started immediate imports in reverse order on failure, including the throwing mod. Preflight failures invoke no cleanup. Each mod restores its own state.
+
+`mod.CreateHostRequestStream(maxLength)` includes the 16-byte header in the limit. Pass the agreed room ID to `stream.Dispatch(payload, context, room, handle)`. Player ID reuse after departure and host changes reset the sequence. Roster refreshes retain it.

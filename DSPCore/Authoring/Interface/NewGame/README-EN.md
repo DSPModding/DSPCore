@@ -55,3 +55,7 @@ mod.NewGameOptions.Toggle(
 - The main entry row clones the vanilla `sandbox-mode` row and `darkFogDetailBtn`; when those templates are missing DSPCore logs a warning and new-game callbacks still run.
 - New-game callbacks run synchronously after `GameData.NewGame` succeeds and save handlers reset, before `Lifecycle.OnNewGame`, so they suit data adjustments rather than long-running asynchronous work.
 - Save loading, demos, and the combat cutscene never trigger new-game callbacks; a mod that needs to know whether the current save came from a new game should record that state in its own save data.
+
+## Enums and numbers
+
+The [example](Examples/NewGameOptionsExample.cs) shows `mod.NewGameOptions.Choice`, `IntRange` and `FloatRange`. Read `.Value` in `mod.OnNewGame`. Labels follow enum value order. Slider bounds and defaults must be finite, with minimum below maximum. Integer bounds are limited to ±16777216. Repeating the same declaration keeps the selection. Conflicting declarations throw. Reopening galaxy selection or resetting defaults clears local choices. Values stay in local memory.

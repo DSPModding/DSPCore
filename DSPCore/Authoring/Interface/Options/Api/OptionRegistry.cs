@@ -15,6 +15,7 @@ internal sealed class OptionRegistry
     private readonly string ownerModGuid = string.Empty;
     private readonly Dictionary<string, OptionRegistry> scopes = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Owner, string Section, string Key), OptionDescriptor> descriptors = new();
+    private readonly Dictionary<(string Owner, string Section, string Key), OptionDescriptor> buttons = new();
     private readonly Dictionary<(string Owner, string Page), OptionPageDescriptor> pages = new();
     private readonly Dictionary<(string Section, string Key), string> legacyOwners = new();
     private readonly Dictionary<(string Owner, string Section, string Key), string> fallbackValues = new();
@@ -241,6 +242,40 @@ internal sealed class OptionRegistry
         }
 
         return double.TryParse(text, out var value) ? value : fallback;
+    }
+
+    internal void RegisterButton(OptionPage page, string section, string key, string labelKey, Action onClick)
+    {
+        var owner = page.OwnerModGuid;
+        Storage.buttons[KeyOf(owner, section, key)] = new OptionDescriptor(section, key, string.Empty, string.Empty,
+            page.PageId, DisplayName: labelKey)
+        {
+            OwnerModGuid = owner,
+            ShowInSettings = true,
+            CanReset = false,
+            OnClick = onClick
+        };
+        OptionRuntime.NotifyPresentationChanged(owner, section, key);
+    }
+
+    // Only the page combines actions and values. Binding, Apply and snapshot import/export use GetAll().
+    internal IEnumerable<OptionDescriptor> GetPageItems()
+    {
+        return GetAll().Concat(Storage.buttons.Values.Where(button => root == null || button.OwnerModGuid == ownerModGuid));
+    }
+
+    internal void InvokeButton(OptionDescriptor row)
+    {
+        if (row.OnClick == null || !Storage.buttons.TryGetValue(KeyOf(row.OwnerModGuid, row.Section, row.Key), out var button)) return;
+        try
+        {
+            button.OnClick!();
+        }
+        catch (Exception ex)
+        {
+            DspCore.Errors.ReportException(button.OwnerModGuid, ex);
+            DspCore.Logger?.LogError($"Option button {button.Section}/{button.Key} from {button.OwnerModGuid} failed: {ex}");
+        }
     }
 
     public IReadOnlyCollection<OptionDescriptor> GetAll()

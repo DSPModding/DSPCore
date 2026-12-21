@@ -28,6 +28,10 @@ internal static class OptionRegistrationExample
         OptionEntry<int> rowCount = settings.BindInt("Rows", 2, "Example row count.")
             .Tooltip("Display.Rows.Help");
 
+        // 点击即复制已生效的行数。Copy the applied row count on click.
+        settings.AddButton("copy-rows", "Example.CopyRows",
+            () => UnityEngine.GUIUtility.systemCopyBuffer = rowCount.Value.ToString());
+
         float uiScale = settings.BindFloat("UiScale", 1.0f, "Example UI scale.");
 
         OptionEntry<ExampleDisplayMode> displayMode = settings.BindEnum(

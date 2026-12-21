@@ -45,29 +45,28 @@ internal static partial class Program
             writer.Write(long.MaxValue);
         }
 
-        SaveRuntime.OnPreLoad("slot");
-        SaveRuntime.OnPostLoad();
-        Equal(0, pre.Value, "invalid offsets reset only the affected handler");
-        Equal(34, post.Value, "a valid neighbor still imports");
-        Equal(1, completions, "successful load raises after-load once");
+        False(SaveRuntime.OnPreLoad("slot"), "directory ranges are validated before callbacks");
+        Equal(12, pre.Value, "invalid offsets preserve preload");
+        Equal(-1, post.Value, "invalid directory imports no neighbor");
+        Equal(0, completions, "invalid directory raises no success event");
         True(DspCore.Errors.Reports.Any(error => error is InvalidDataException), "invalid range reported before allocation");
 
         pre.Value = post.Value = 88;
         File.WriteAllBytes(path, new byte[] { 0 });
-        SaveRuntime.OnPreLoad("slot");
-        SaveRuntime.OnPostLoad();
-        Equal(0, pre.Value, "corrupt header resets preload");
-        Equal(0, post.Value, "corrupt header resets postload");
+        False(SaveRuntime.OnPreLoad("slot"), "malformed header blocks load even without a footer");
+        Equal(88, pre.Value, "corrupt header preserves preload");
+        Equal(88, post.Value, "corrupt header preserves postload");
+        SaveRuntime.OnSave("slot");
+        var valid = File.ReadAllBytes(path);
         pre.FailExport = true;
         post.Value = 9;
         SaveRuntime.OnSave("slot");
-        var imports = pre.Imports;
+        SequenceEqual(valid, File.ReadAllBytes(path), "export error preserves previous complete sidecar");
         pre.Value = 77;
         post.FailImport = true;
-        SaveRuntime.OnPreLoad("slot");
+        True(SaveRuntime.OnPreLoad("slot"), "previous save remains readable");
         SaveRuntime.OnPostLoad();
-        Equal(imports, pre.Imports, "export error does not create a fake empty import");
-        Equal(0, pre.Value, "missing export resets preload");
+        Equal(88, pre.Value, "previous preload survives failed export");
         Equal(0, post.Value, "failed import resets partial state");
 
         var entry = new UIGameSaveEntry { saveName = "slot" };
@@ -103,27 +102,56 @@ internal static partial class Program
         File.WriteAllText(Slot(GameSave.AutoSaveTmp), "new");
         File.WriteAllText(Slot(GameSave.AutoSave0), "first");
         File.WriteAllText(Slot(GameSave.AutoSave3), "obsolete");
-        SaveRuntime.OnAutoSave();
+        File.WriteAllText(GameSave.SavePath(GameSave.AutoSaveTmp), "game-new");
+        File.WriteAllText(GameSave.SavePath(GameSave.AutoSave0), "game-first");
+        True(SaveRuntime.RotateAutoSave(true), "rotate both files");
+        Equal("game-first", File.ReadAllText(GameSave.SavePath(GameSave.AutoSave1)), "matching old game moved with sidecar");
         Equal("new", File.ReadAllText(Slot(GameSave.AutoSave0)), "latest autosave");
         Equal("first", File.ReadAllText(Slot(GameSave.AutoSave1)), "previous autosave");
         False(File.Exists(Slot(GameSave.AutoSave3)), "missing predecessor clears stale sidecar");
 
-        SaveRuntimePatches.SaveCurrentGame(false, "old");
+        static bool Save(bool success, string slot)
+        {
+            SaveRuntimePatches.BeforeSaveCurrentGame(slot, out var previous);
+            try
+            {
+                using (var file = SaveRuntimePatches.OpenSave(GameSave.SavePath(slot), FileMode.Create, FileAccess.Write, FileShare.None))
+                    file.WriteByte(42);
+                SaveRuntimePatches.SaveCurrentGame(ref success, slot);
+                return success;
+            }
+            finally { SaveRuntimePatches.EndSave(previous); }
+        }
+        var game = GameSave.SavePath("old");
+        File.WriteAllBytes(game, [7]);
+        using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None))
+            False(Save(true, "old"), "locked sidecar fails vanilla save");
+        Equal((byte)7, File.ReadAllBytes(game).Single(), "old vanilla slot is intact");
+        using (File.Open(game, FileMode.Open, FileAccess.Read, FileShare.None))
+            False(Save(true, "old"), "locked vanilla file rolls back sidecar");
+        False(Save(false, "old"), "failed vanilla writes do not commit");
         Equal((byte)9, File.ReadAllBytes(path).Single(), "failed vanilla overwrite leaves the old sidecar untouched");
-        SaveRuntimePatches.SaveCurrentGame(true, "old");
+        Save(true, "old");
         File.WriteAllText(Slot(GameSave.AutoSaveTmp), "stale");
-        SaveRuntimePatches.SaveCurrentGame(false, GameSave.AutoSaveTmp);
-        SaveRuntimePatches.AutoSave(false);
+        Save(false, GameSave.AutoSaveTmp);
+        False(SaveRuntime.RotateAutoSave(false), "failed vanilla save cannot rotate");
         Equal("stale", File.ReadAllText(Slot(GameSave.AutoSaveTmp)), "failed autosave preserves temporary slot");
         Equal("new", File.ReadAllText(Slot(GameSave.AutoSave0)), "failed autosave never rotates");
-        SaveRuntimePatches.SaveCurrentGame(true, GameSave.AutoSaveTmp);
-        SaveRuntimePatches.AutoSave(true);
+        Save(true, GameSave.AutoSaveTmp);
+        True(SaveRuntime.RotateAutoSave(true), "successful empty save rotates");
         False(File.Exists(path) || File.Exists(Slot(GameSave.AutoSave0)), "empty saves discard old manual and temporary sidecars");
         Equal("new", File.ReadAllText(Slot(GameSave.AutoSave1)), "non-empty autosave still shifts down");
+        File.WriteAllText(GameSave.SavePath(GameSave.AutoSaveTmp), "next");
+        using (File.Open(Slot(GameSave.AutoSave1), FileMode.Open, FileAccess.Read, FileShare.None))
+            False(SaveRuntime.RotateAutoSave(true), "late error rolls back earlier moves");
+        Equal("new", File.ReadAllText(Slot(GameSave.AutoSave1)), "original sidecar restored");
+        Equal("game-new", File.ReadAllText(GameSave.SavePath(GameSave.AutoSave1)), "original game restored");
+        Equal("game-first", File.ReadAllText(GameSave.SavePath(GameSave.AutoSave2)), "previously moved game rolled back");
         File.WriteAllText(Slot(GameSave.AutoSave3), "locked");
         using (File.Open(Slot(GameSave.AutoSave3), FileMode.Open, FileAccess.Read, FileShare.None))
         {
-            SaveRuntime.OnAutoSave();
+            File.WriteAllText(GameSave.SavePath(GameSave.AutoSaveTmp), "next");
+            False(SaveRuntime.RotateAutoSave(true), "locked oldest file stops rotation");
             True(DspCore.Errors.Reports.Any(error => error is IOException), "rotation I/O error is isolated");
         }
     }
@@ -174,10 +202,12 @@ internal static partial class Program
         SequenceEqual(queued[4..], migrated[4..^8], "migration retains key, item, count and spray");
         True(BitConverter.ToInt64(migrated, migrated.Length - 8) < 0, "migration assigns a delivery token");
         SaveRuntime.OnSave(GameSave.AutoSaveTmp);
-        SaveRuntime.OnAutoSave();
+        File.WriteAllText(GameSave.SavePath(GameSave.AutoSaveTmp), "live");
+        True(SaveRuntime.RotateAutoSave(true), "delivery autosave rotates");
         delivery.IntoOtherSave();
         SaveRuntime.OnSave(GameSave.AutoSaveTmp);
-        SaveRuntime.OnAutoSave();
+        File.WriteAllText(GameSave.SavePath(GameSave.AutoSaveTmp), "live");
+        True(SaveRuntime.RotateAutoSave(true), "delivery autosave rotates");
         False(File.Exists(Path.ChangeExtension(GameSave.SavePath(GameSave.AutoSave0), ".dspcore")), "drained queue leaves newest slot empty");
         True(SaveRuntime.OnPreLoad(GameSave.AutoSave1), "previous autosave loads");
         SaveRuntime.OnPostLoad();
@@ -227,6 +257,13 @@ internal static partial class Program
     private static void GlobalSaveRetention()
     {
         GlobalSaveRuntime.Initialize();
+        var rejected = System.Threading.Tasks.Task.Run(() =>
+        {
+            try { DspCore.GlobalSaves.Register("wrong-thread", new CounterHandler()); }
+            catch (InvalidOperationException) { return true; }
+            return false;
+        }).GetAwaiter().GetResult();
+        True(rejected && !Saves.GetGlobalAll().Any(r => r.ModGuid == "wrong-thread"), "background registration fails before changing global state");
         var first = new CounterHandler();
         var second = new CounterHandler();
         DspCore.GlobalSaves.Register("first", first);

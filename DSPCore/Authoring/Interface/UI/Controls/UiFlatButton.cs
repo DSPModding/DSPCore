@@ -83,7 +83,7 @@ public class UiFlatButton : MonoBehaviour {
     /// <summary>设置控件的标签文本。Sets the control label.</summary>
     public void SetLabelText(string val) {
         if (LabelText != null) {
-            LabelText.text = val.Translate();
+            UiControlLocalization.SetLabel(LabelText, val);
         }
     }
 
@@ -103,11 +103,9 @@ public class UiFlatButton : MonoBehaviour {
     public UiFlatButton WithTip(string tip, float delay = 1f) {
         UiButton.tips.type = UIButton.ItemTipType.Other;
         UiButton.tips.topLevel = true;
-        UiButton.tips.tipTitle = tip;
-        UiButton.tips.tipText = null;
         UiButton.tips.delay = delay;
         UiButton.tips.corner = 2;
-        UiButton.UpdateTip();
+        UiControlLocalization.SetTip(UiButton, tip);
         return this;
     }
 

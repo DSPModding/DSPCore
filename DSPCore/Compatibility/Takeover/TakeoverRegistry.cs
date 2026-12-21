@@ -10,22 +10,40 @@ internal enum TakeoverStatus
 {
     Disabled,
     PluginMissing,
-    Pending
+    Pending,
+    Routed,
+    Fallback,
+    Partial
 }
 
-internal sealed record TakeoverDiagnostic(string PluginGuid, bool IsPresent, TakeoverStatus Status);
+internal sealed record TakeoverDiagnostic(string PluginGuid, bool IsPresent, TakeoverStatus Status, string? Detail = null);
 
 internal sealed class TakeoverRegistry
 {
     internal static TakeoverRegistry Default { get; } = new(new[]
     {
-        new TakeoverPolicy(LegacyPluginGuids.CommonApi),
-        new TakeoverPolicy(LegacyPluginGuids.LdbTool),
-        new TakeoverPolicy(LegacyPluginGuids.DspModSave),
-        new TakeoverPolicy(LegacyPluginGuids.BuildBarTool)
+        new TakeoverPolicy(LegacyPluginGuids.CommonApi, true),
+        new TakeoverPolicy(LegacyPluginGuids.LdbTool, true),
+        new TakeoverPolicy(LegacyPluginGuids.DspModSave, true),
+        new TakeoverPolicy(LegacyPluginGuids.BuildBarTool, true)
     });
 
     private readonly Dictionary<string, TakeoverPolicy> policies = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (string? Route, string? Failure)> results = new(StringComparer.Ordinal);
+
+    internal void Routed(string guid, string route)
+    {
+        results.TryGetValue(guid, out var previous);
+        results[guid] = (route, previous.Failure);
+    }
+
+    internal void Fallback(string guid, string reason)
+    {
+        results.TryGetValue(guid, out var previous);
+        results[guid] = (previous.Route, reason);
+    }
+
+    internal void Reset() => results.Clear();
 
     internal TakeoverRegistry(IEnumerable<TakeoverPolicy> policies)
     {
@@ -53,7 +71,14 @@ internal sealed class TakeoverRegistry
                 status = isPresent ? TakeoverStatus.Pending : TakeoverStatus.PluginMissing;
             }
 
-            diagnostics.Add(new TakeoverDiagnostic(policy.PluginGuid, isPresent, status));
+            string? detail = null;
+            if (status == TakeoverStatus.Pending && results.TryGetValue(policy.PluginGuid, out var result))
+            {
+                status = result.Route == null ? TakeoverStatus.Fallback :
+                    result.Failure == null ? TakeoverStatus.Routed : TakeoverStatus.Partial;
+                detail = $"route: {result.Route ?? "none"} | fallback: {result.Failure ?? "none"}";
+            }
+            diagnostics.Add(new TakeoverDiagnostic(policy.PluginGuid, isPresent, status, detail));
         }
 
         return diagnostics;

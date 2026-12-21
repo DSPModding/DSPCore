@@ -36,7 +36,7 @@
 
 ### 更多游戏功能
 
-- **模组开局设定独立子页面**：当已安装模组注册了新游戏开局开关时，星系创建界面仅在沙盒模式下方显示一行 **模组开局设定 → 设置模组开局 >>** 入口按钮；点击后进入可滚动的独立子页面，按模组名称分组展示各自独立的开关与说明，按 `Esc` 返回创建界面。
+- **模组开局设定独立子页面**：当已安装模组注册了新游戏开局选项时，星系创建界面仅在沙盒模式下方显示一行 **模组开局设定 → 设置模组开局 >>** 入口按钮；点击后进入可滚动的独立子页面，按模组名称分组展示各自独立的开关与说明，按 `Esc` 返回创建界面。
 - **动态图标图集扩容**：当多个大型模组叠加导致物品/配方/科技图标超过原版 `25×25`（625 格）上限时，DSPCore 自动按需扩容至 `32×32` / `40×40` / `50×50` / `64×64`（最高 4,096 槽位），并在运行时同步修补 3D 传送带/分拣器等着色器，彻底消除图集溢出告警。
 - **多行建造栏**支持第 2 行及更多行。首次进入且无 DSPCore 建造栏存档时，会自动导入 `RebindBuildBar` 的 `CustomBarBind.cfg` 第 1 行配置。
 - **原版成就**默认可用。模组可同时禁用本地和平台的原版成就，未解锁的条目会显示来源和原因。银河系与排行榜上传由单独的开关控制。
@@ -69,7 +69,7 @@
 | --- | --- | --- |
 | **必选** | `[BepInPlugin]` + `[BepInDependency(DSPCorePlugin.PluginGuid)]` | 声明模组唯一 GUID，并保证插件在 `DSPCore` 之后加载 |
 | **必选** | `var mod = DspCore.Bind(this, ModKind.Standard);` | 在 `Awake()` 中绑定模组上下文（复用 GUID、资源根、程序集与独立 `.cfg`），后续所有 DSPCore 注册都挂在 `mod` 上；**不需要**再像 CommonAPI 那样用 `using (StartModLoad(...))` 包裹作用域 |
-| **推荐** | `mod.SetDisplayName(key)` + `xxx.Resource.dll` | 全部公开接口统一**只传本地化 Key**；翻译（8 国语言 `Locale/zh-CN.json` … `ru-RU.json`）与图片统一嵌入附属资源 DLL（`MyMod.Resource.dll`），保持主 DLL 仅含代码、体积最小，方便其他模组直接引用写兼容；`SetDisplayName` 不填时自动回退到插件名/GUID |
+| **推荐** | `mod.SetDisplayName(key)` + `xxx.Resource.dll` | 玩家可见文案优先传本地化键，支持明文的参数以各接口说明为准；翻译（8 国语言 `Locale/zh-CN.json` … `ru-RU.json`）与图片统一嵌入附属资源 DLL（`MyMod.Resource.dll`），保持主 DLL 仅含代码、体积最小，方便其他模组直接引用写兼容；`SetDisplayName` 不填时自动回退到插件名/GUID |
 | **推荐（JSON 依赖）** | 复用游戏自带 `Newtonsoft.Json.dll` | 戴森球本体已在 `DSPGAME_Data\Managed\Newtonsoft.Json.dll` 内置 `13.0.2`（`AssemblyVersion=13.0.0.0`）。模组如需使用 `Newtonsoft.Json`，请直接引用游戏目录该 DLL（`<Private>false</Private>`）或 NuGet 加 `ExcludeAssets="runtime"`，**切勿打包进 Thunderstore ZIP**（避免审核拦截）；翻译 JSON 加载则由 DSPCore 零依赖内置解析器完成 |
 | **推荐（按性质）** | `mod.BlockCompetitiveUpload()` | 涉及数值改动或新内容的模组建议调用：仅阻断银河系/排行榜竞争上传，同时**保留本地与 Steam 成就正常解锁**；纯 UI/信息类模组可不调用 |
 | **按需** | `exclusiveDomains: new[] { ExclusiveDomains.TechTreeOverhaul }` | 绑定时声明额外的独占范围。原版整体重制直接选 `ModKind.VanillaOverhaul` |
@@ -259,7 +259,7 @@ mod.Blueprint(
 | 多行建造栏 | `mod.AddToBuildBar` / `ItemProtoBuilder.BuildBar` | 冲突显式策略、第 2 行+ 扩展按钮、玩家热键覆盖与 `RebindBuildBar` 导入 | [BuildBar](DSPCore/Authoring/Interface/BuildBar/README.md) |
 | 快捷键 | `mod.KeyBind` | 组合键轮询、原版按键页 `BuiltinKey` 注入与独立 `keybinds.dat` 存储 | [KeyBinds](DSPCore/Authoring/Interface/KeyBinds/README.md) |
 | 模组设置 | `mod.OptionsSection` / `OptionSection.ShowInSettings` / `OptionEntry<T>` / `BindBool` / `BindIntRange` | 响应式配置、模组独立 `.cfg`、按需展示到原版设置窗口「模组设置」分页与配置快照导入导出 | [Options](DSPCore/Authoring/Interface/Options/README.md) |
-| 新游戏开局设定 | `mod.NewGameOptions.Toggle(...)`、`mod.OnNewGame(...)` | 星系创建单行入口 + 按模组分组的可滚动子页面、独立开关与新游戏创建回调 | [NewGame](DSPCore/Authoring/Interface/NewGame/README.md) |
+| 新游戏开局设定 | `mod.NewGameOptions.Toggle / Choice / IntRange / FloatRange`、`mod.OnNewGame(...)` | 星系创建单行入口 + 按模组分组的可滚动子页面、开关、枚举、数值与新游戏创建回调 | [NewGame](DSPCore/Authoring/Interface/NewGame/README.md) |
 | 通用 UI 框架 | `UiWindowManager`、`UiWindow`、控件与网格脚手架 | 通用窗口生命周期、控件、声明式网格与卡片辅助（不含具体业务页面） | [UI](DSPCore/Authoring/Interface/UI/README.md) |
 
 ### Multiplayer（可选联机）
@@ -282,7 +282,7 @@ mod.Blueprint(
 | `BuildBarTool` | `UIBuildMenu.StaticLoad` 补丁排在其后，保护作者默认与玩家覆盖层 | `mod.AddToBuildBar` / `ItemProtoBuilder.BuildBar` |
 | `RebindBuildBar` | 首次无 DSPCore 建造栏存档时导入 `CustomBarBind.cfg` 第 1 行配置；不接管其自有 UI | 玩家可直接使用 DSPCore 原版建造栏热键重绑/清空 |
 
-> `DSPCore/Compatibility/Takeover/` 中的运行时接管策略**默认禁用**，状态可在错误诊断文本中查看。
+> [旧库接管范围](DSPCore/Compatibility/Takeover/README.md)涵盖部分翻译、建造栏和存档回调。错误诊断会列出实际路由与回落原因。
 
 ---
 

@@ -69,10 +69,13 @@ namespace DSPCore
 
         internal static void InitBaseObject() { }
 
-        internal static T InstantiateWindow<T>(string name, string title = "") where T : UiWindow
+        internal ModContext Owner { get; private set; }
+
+        internal static T InstantiateWindow<T>(string name, string title, ModContext owner) where T : UiWindow
         {
             var win = (T)Activator.CreateInstance(typeof(T), true);
             win.gameObject.name = name;
+            win.Owner = owner;
             win._Create();
             if (UiWindowManager.Initialized) win._Init(win.data);
             return win;
@@ -112,7 +115,12 @@ namespace DSPCore
             string objName, Action onClick = null)
         {
             if (onClick != null) RecordedActions[objName] = onClick;
-            return new UIButton();
+            var button = new GameObject(objName, typeof(UIButton));
+            button.transform.SetParent(parent, false);
+            var label = new GameObject("button-text", typeof(Text));
+            label.transform.SetParent(button.transform, false);
+            label.GetComponent<Text>().text = text;
+            return button.GetComponent<UIButton>();
         }
 
 
@@ -209,6 +217,19 @@ namespace UnityEngine.UI
     public class InputField : Behaviour
     {
         public string text = string.Empty;
+        public Text textComponent;
+        public Text placeholder;
+        public Image targetGraphic;
+        public bool isFocused;
+        public bool wasCanceled;
+        public readonly SubmitEvent onEndEdit = new();
+        public void SetTextWithoutNotify(string value) => text = value;
+        public sealed class SubmitEvent
+        {
+            private event Action<string> listeners;
+            public void AddListener(Action<string> callback) => listeners += callback;
+            public void Invoke(string value) => listeners?.Invoke(value);
+        }
 
     }
 }

@@ -4,6 +4,14 @@
 
 `data.CreateItem("chip").CargoColors(face, side).StackSize(100)` configures cargo colors for a stable-ID item; `.CargoIconDesc(material)` accepts full `IconToolNew.IconDesc` material parameters. Both return the same builder and share their settings with `ItemProto.SetCargoColors` and `ItemProto.SetCargoIconDesc` respectively.
 
+## Icons, duration and build bar slots
+
+On items, recipes and techs, `IconFromEmbedded("Example.Icons.chip.png")` uses the bound plugin assembly. Supply the full manifest name. Use the assembly overload for companion DLLs. On recipes, `Icon(mod.Resources, "chip.png")` resolves the path under the pack root.
+
+`TimeSeconds(0.125)` gives 8 ticks at 60 ticks per second. Half ticks round up with a one-tick minimum. Nonpositive, nonfinite and overflowing durations throw and leave the previous value intact. `ShowAsExplicit(false)` clears the Explicit flag enabled on new recipes. `Handcraft` and `Productive` control their respective flags independently. See [recipe types and machine keys](../GameEnums/README-EN.md).
+
+Fixed `BuildBar(category, row, index)` slots report `builder.buildbar.failed` with the item key, coordinates and IDs for invalid slots or occupied slots kept by policy. Deferred conflicts report once when the ID resolves. Rebinding the same item and successful explicit replacements produce no warning.
+
 ## What It Solves
 
 - **Ends hardcoded integer ID collisions**: Declare items, recipes, and techs with string keys (`"key"` locally, `"modGuid:key"` across mods). DSPCore automatically assigns safe runtime IDs strictly below DSP's `12000` vanilla array cap and records active mappings inside `.dspcore` saves.

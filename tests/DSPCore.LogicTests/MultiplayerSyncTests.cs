@@ -73,8 +73,11 @@ internal static partial class Program
         BitConverter.GetBytes(int.MaxValue).CopyTo(corrupt, corrupt.Length - 4);
         Reject<InvalidDataException>(() => Import(corrupt));
         Equal(0, calls, "no partial settings on failed preflight");
-        Multiplayer.RegisterModSync("z", "1", importJoinState: r => r.ReadByte());
+        string cancelled = "";
+        DspCore.Bind("a", ModKind.Standard).RegisterModSync("1", importJoinState: _ => calls++, onJoinAborted: () => cancelled += "a");
+        DspCore.Bind("z", ModKind.Standard).RegisterModSync("1", importJoinState: r => r.ReadByte(), onJoinAborted: () => cancelled += "z");
         Reject<InvalidDataException>(() => Import(data));
+        Equal("za", cancelled, "started imports cancelled in reverse order including failing importer");
         Equal(1, DspCore.Errors.Reports.Count, "callback error reported");
         False(MultiplayerRuntime.ShouldSkipIntoOtherSaveOnClient("a"), "failed join leaves no skip marker");
         False(Multiplayer.IsClient, "failed import releases client role");

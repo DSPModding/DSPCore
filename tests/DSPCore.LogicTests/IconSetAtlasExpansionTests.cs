@@ -102,6 +102,25 @@ internal static partial class Program
         Equal(bits003125, BitConverter.ToUInt32(psDxbc, warnOff + 8), "warn z");
         Equal(bits00625, BitConverter.ToUInt32(psDxbc, warnOff + 12), "warn w");
 
+        var other = new byte[] { 11, 22, 33 };
+        var vertex = BuildSyntheticDxbc(vsDwords);
+        var compressed = IconSetDxbcPatcher.EncodeLz4LiteralBlock(vertex);
+        using var serialized = new MemoryStream();
+        using var writer = new BinaryWriter(serialized);
+        writer.Write(2); writer.Write(9); writer.Write(4);
+        void Table(int a, int b)
+        {
+            writer.Write(2); writer.Write(1); writer.Write(a); writer.Write(1); writer.Write(b);
+        }
+        Table(0, other.Length);
+        Table(other.Length, compressed.Length);
+        Table(other.Length, vertex.Length);
+        writer.Write(other.Length + compressed.Length);
+        writer.Write(other); writer.Write(compressed);
+        var updated = IconSetDxbcPatcher.PatchSerializedShaderObject(serialized.ToArray(), 0.03125f, false, false, out var operations);
+        Equal(1, operations, "D3D11 need not be the first platform");
+        SequenceEqual(other, updated![76..79], "unrelated platform data unchanged");
+
         // 5. UnityFS bundle builder structure verification.
         var fakeHash = new byte[16];
         for (int i = 0; i < 16; i++) fakeHash[i] = (byte)(i + 1);

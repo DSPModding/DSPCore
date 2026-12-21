@@ -28,6 +28,8 @@ internal sealed class SaveRegistry
 
     private readonly Dictionary<string, SaveRegistration> handlers = new(StringComparer.Ordinal);
 
+    internal event Action<string>? RegistrationChanged;
+
     internal bool IsCurrent(SaveRegistration registration) =>
         handlers.TryGetValue(registration.ModGuid, out var current) && ReferenceEquals(current, registration);
 
@@ -75,8 +77,10 @@ internal sealed class SaveRegistry
             }
         }
 
+        if (ReferenceEquals(this, DspCore.GlobalSaves)) GlobalSaveRuntime.CheckThread();
         var registration = new SaveRegistration(modGuid, handler, loadOrder, legacyDspModSaveImport);
         handlers[modGuid] = registration;
+        RegistrationChanged?.Invoke(modGuid);
         if (ReferenceEquals(this, DspCore.GlobalSaves)) GlobalSaveRuntime.BindIfReady(registration);
     }
 
@@ -88,7 +92,10 @@ internal sealed class SaveRegistry
     /// <returns>存在并移除时返回 true。Returns true when an existing registration was removed.</returns>
     public bool Remove(string modGuid)
     {
-        return !string.IsNullOrWhiteSpace(modGuid) && handlers.Remove(modGuid.Trim());
+        if (ReferenceEquals(this, DspCore.GlobalSaves)) GlobalSaveRuntime.CheckThread();
+        if (string.IsNullOrWhiteSpace(modGuid) || !handlers.Remove(modGuid.Trim())) return false;
+        RegistrationChanged?.Invoke(modGuid.Trim());
+        return true;
     }
 
     /// <summary>
@@ -98,6 +105,7 @@ internal sealed class SaveRegistry
     /// <returns>注册快照。Snapshot of registrations.</returns>
     public IReadOnlyCollection<SaveRegistration> GetAll()
     {
+        if (ReferenceEquals(this, DspCore.GlobalSaves)) GlobalSaveRuntime.CheckThread();
         return new List<SaveRegistration>(handlers.Values);
     }
 }

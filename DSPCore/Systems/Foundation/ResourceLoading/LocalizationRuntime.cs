@@ -20,6 +20,7 @@ internal static class LocalizationRuntime
     private static readonly System.Reflection.FieldInfo? CurrentFloatsField = AccessTools.Field(typeof(Localization), "currentFloats");
     private static bool localeOverridesLoaded;
     private static readonly HashSet<string> dspCoreAddedKeys = new(StringComparer.Ordinal);
+    private static Dictionary<string, int>? ownedIndex;
     private static readonly object Sync = new();
 
     internal const string FallbackOptionSection = "Localization";
@@ -38,15 +39,8 @@ internal static class LocalizationRuntime
         lock (Sync)
         {
             dspCoreAddedKeys.Clear();
+            ownedIndex = null;
             localeOverridesLoaded = false;
-        }
-    }
-
-    internal static void ResetOwnedKeys()
-    {
-        lock (Sync)
-        {
-            dspCoreAddedKeys.Clear();
         }
     }
 
@@ -86,7 +80,7 @@ internal static class LocalizationRuntime
         var strings = GetStringsArray();
         var names = GetNamesIndexer();
         var languages = Localization.Languages;
-        if (languages == null || strings == null || names == null) return;
+        if (languages == null || languages.Length == 0 || strings == null || names == null) return;
 
         AddKeys();
         var floats = GetFloatsArray();
@@ -115,13 +109,23 @@ internal static class LocalizationRuntime
         var entries = GetAllLocalizationEntries();
         lock (Sync)
         {
-            for (var i = 0; i < entries.Length; i++)
+            // A failed LoadSettings can leave the previous dictionary and its mod-owned slots intact.
+            if (!ReferenceEquals(ownedIndex, namesIndexer))
             {
-                var entry = entries[i];
-                if (entry == null || string.IsNullOrWhiteSpace(entry.Key) || namesIndexer.ContainsKey(entry.Key)) continue;
-                namesIndexer.Add(entry.Key, namesIndexer.Count);
-                dspCoreAddedKeys.Add(entry.Key);
+                dspCoreAddedKeys.Clear();
+                ownedIndex = namesIndexer;
             }
+
+            void AddKey(string key)
+            {
+                if (string.IsNullOrWhiteSpace(key) || namesIndexer.ContainsKey(key)) return;
+                namesIndexer.Add(key, namesIndexer.Count);
+                dspCoreAddedKeys.Add(key);
+            }
+
+            foreach (var entry in entries)
+                if (entry != null) AddKey(entry.Key);
+            foreach (var alias in KeyBindRuntime.GetLabelAliases()) AddKey(alias.Target);
         }
     }
 
@@ -135,20 +139,7 @@ internal static class LocalizationRuntime
 
         // 所有已加载语言共用 namesIndexer。原版切回非空语言表时跳过 LoadLanguage，所以晚注册的译文必须刷新全部已加载表。
         // All loaded languages share namesIndexer; vanilla skips LoadLanguage for non-empty tables, so refresh every loaded table.
-        AddKeys();
-        var floats = GetFloatsArray();
-        var entries = GetAllLocalizationEntries();
-        for (var i = 0; i < strings.Length && i < languages.Length; i++)
-        {
-            if (strings[i] == null) continue;
-            ResizeLanguage(strings, i, names.Count, CurrentStringsField);
-            if (floats != null && i < floats.Length && floats[i] != null)
-            {
-                ResizeLanguage(floats, i, names.Count, CurrentFloatsField);
-            }
-
-            FillSlots(strings[i], names, languages[i].lcId, entries);
-        }
+        ReapplyAllLoadedLanguages();
     }
 
     internal static void SeedLanguage(string[] table, int index)
@@ -210,6 +201,16 @@ internal static class LocalizationRuntime
             var ownerGuid = owners.TryGetValue(pair.Key, out var owner) ? owner : string.Empty;
             var modDefaultLcid = DspCore.Resources.ResolveModDefaultLanguageId(ownerGuid);
             table[slot] = LocalizationFallbackPolicy.ResolveForSlot(pair.Key, language, byLang, modDefaultLcid, fallbackOrder);
+        }
+
+        // Copy the resolved slot after vanilla text, mod fallbacks and direct player overrides have settled.
+        foreach (var (target, source) in KeyBindRuntime.GetLabelAliases())
+        {
+            if (!ownedKeys.Contains(target) || !names.TryGetValue(target, out var slot) || (uint)slot >= (uint)table.Length) continue;
+            if (grouped.TryGetValue(target, out var labels) && labels.ContainsKey(language)) continue;
+            table[slot] = names.TryGetValue(source, out var sourceSlot) && (uint)sourceSlot < (uint)table.Length &&
+                          !string.IsNullOrWhiteSpace(table[sourceSlot])
+                ? table[sourceSlot] : source;
         }
     }
 
@@ -304,6 +305,23 @@ internal static class LocalizationRuntime
         if (ReferenceEquals(current?.GetValue(null), previous)) current!.SetValue(null, arrays[index]);
     }
 
+    internal static bool TryGetVanillaLabel(string key, out string label)
+    {
+        label = string.Empty;
+        var names = GetNamesIndexer();
+        if (names == null || !names.TryGetValue(key, out var slot)) return false;
+        lock (Sync)
+        {
+            if (ReferenceEquals(names, ownedIndex) && dspCoreAddedKeys.Contains(key)) return false;
+        }
+        if (CurrentStringsField?.GetValue(null) is not string[] table || (uint)slot >= (uint)table.Length ||
+            string.IsNullOrWhiteSpace(table[slot])) return false;
+        label = table[slot];
+        return true;
+    }
+
+    internal static bool HasNativeKey(string key) => GetNamesIndexer()?.ContainsKey(key) == true;
+
     private static Dictionary<string, int>? GetNamesIndexer()
     {
         return NamesIndexerField?.GetValue(null) as Dictionary<string, int>;
@@ -326,7 +344,6 @@ internal static class LocalizationRuntimePatches
     [HarmonyPatch(typeof(Localization), "LoadSettings")]
     private static void LoadSettings()
     {
-        LocalizationRuntime.ResetOwnedKeys();
         LocalizationRuntime.AddKeys();
     }
 

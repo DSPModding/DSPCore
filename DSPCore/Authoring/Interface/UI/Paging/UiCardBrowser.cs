@@ -127,7 +127,6 @@ public sealed class UiCardBrowser<T>
     private readonly UiPagedListState<T> state;
     private readonly float innerWidth;
     private readonly float viewportHeight;
-    private string emptyText;
     private string? renderedKey;
     private int renderedVersion = -1;
     private bool renderedEmpty = true;
@@ -139,7 +138,6 @@ public sealed class UiCardBrowser<T>
         int pageSize, float listWidth, string? emptyText, float headerHeight, float footerHeight)
     {
         this.bindDetail = bindDetail;
-        this.emptyText = string.IsNullOrEmpty(emptyText) ? UiPagedList<T>.DefaultEmptyText : emptyText!;
         root = new GameObject(objectName, typeof(RectTransform)).GetComponent<RectTransform>()!;
         UiRectTransformUtils.NormalizeRectWithTopLeft(root, left, top, parent);
         root.sizeDelta = new Vector2(width, height);
@@ -156,7 +154,7 @@ public sealed class UiCardBrowser<T>
         if (footerHeight > 0f) Footer = CreateSlot("-footer", height - footerHeight, footerHeight);
         float detailHeight = height - (headerHeight + footerHeight);
         list = UiPagedList<T>.Create(root, objectName + "-list", 0f, headerHeight, listWidth, detailHeight, keySelector, bindList,
-            pageSize, this.emptyText);
+            pageSize, emptyText);
         state = list.State;
 
         float detailWidth = width - listWidth - Gap;
@@ -178,8 +176,9 @@ public sealed class UiCardBrowser<T>
             TextAnchor.UpperLeft, 0f, 0f, innerWidth, viewportHeight, objectName + "-detail-body", wrap: true);
         body.resizeTextForBestFit = false;
         detail = new UiCardDetail(detailCard, content, title, body);
-        detail.SetBody(this.emptyText);
-        MeasureDetail();
+        RefreshEmptyText();
+        list.OnEmptyTextChanged = RefreshEmptyText;
+        list.OnLocalizationChanged = () => detailDirty = true;
         list.AfterRender = OnAfterRender;
         list.OnEmpty = ShowEmpty;
     }
@@ -211,16 +210,8 @@ public sealed class UiCardBrowser<T>
     /// <summary>空态文案。Empty-state text.</summary>
     public string EmptyText
     {
-        get => emptyText;
-        set
-        {
-            emptyText = string.IsNullOrEmpty(value) ? UiPagedList<T>.DefaultEmptyText : value;
-            list.EmptyText = emptyText;
-            if (renderedEmpty) {
-                detail.SetBody(emptyText);
-                MeasureDetail();
-            }
-        }
+        get => list.EmptyText;
+        set => list.EmptyText = value;
     }
 
     /// <summary>可选的条目版本选择器，用于跳过未变化的列表槽位与详情绑定。Optional item version selector used to skip unchanged list slots and detail binds.</summary>
@@ -274,6 +265,13 @@ public sealed class UiCardBrowser<T>
         return list.Refresh(items);
     }
 
+    private void RefreshEmptyText()
+    {
+        if (!renderedEmpty) return;
+        detail.SetBody(list.EmptyText);
+        MeasureDetail();
+    }
+
     private void ShowEmpty()
     {
         renderGeneration++;
@@ -282,8 +280,7 @@ public sealed class UiCardBrowser<T>
         renderedKey = null;
         renderedVersion = -1;
         detail.SetTitle(string.Empty);
-        detail.SetBody(emptyText);
-        MeasureDetail();
+        RefreshEmptyText();
         detail.ScrollToTop();
     }
 

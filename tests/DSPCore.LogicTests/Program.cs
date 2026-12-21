@@ -13,6 +13,12 @@ internal static partial class Program
 
     private static int Main()
     {
+        Run("Entity upgrade reconciliation", EntityUpgrades);
+        Run("Entity upgrade notifications", EntityUpgradeLifecycle);
+        Run("Scoped building windows and inspector ownership", BuildingWindowTests);
+        Run("Input isolation and settings actions", KeyBindAndOptionActionTests);
+        Run("Builder phase authoring", BuilderPhaseAuthoringTests.Run);
+        Run("SaveAuto typed remapping and damaged collections", AutoProtoRemapTests);
         Run("Enum ownership and validation", EnumBoundaryTests.Run);
         Run("Registry validation, snapshots and null lifecycle factories", RegistryBoundaryTests.Run);
         Run("System registration boundaries", SystemBoundaryTests);
@@ -74,6 +80,7 @@ internal static partial class Program
         Run("Picker lifetime", PickerLifetimeTests);
         Run("Paging and selection", PagingTests);
         Run("UI controls, paging detail and reentry", UiControlsReentryTests);
+        Run("Standard UI controls and focus isolation", StandardControlsTests);
         Run("Option metadata", OptionMetadataTests);
         Run("Exclusive domains, diagnostics and headless alert guard", ExclusiveDomainsTests);
         Run("Required mod type and conflict gates", RequiredModKindAndConflictGate);
@@ -184,6 +191,9 @@ internal static partial class Program
         Run("Component and planet lifecycle callbacks", ComponentAndPlanetLifecycleCallbacks);
         Run("Galaxy and star lifecycle callbacks", GalaxyAndStarLifecycleCallbacks);
         Run("Model clone projection", ModelCloneProjection);
+        Run("CommonAPI RegisterTranslation routing", CommonApiTranslationRouting);
+        Run("LDBTool and BuildBarTool slot routing", LegacyBuildBarRouting);
+        Run("DSPModSave callback ownership", LegacySaveRouting);
         Run("Legacy plugin takeover diagnostics", LegacyPluginTakeoverDiagnostics);
         Run("Legacy plugin takeover policy validation", LegacyPluginTakeoverPolicyValidation);
         Run("Registered proto preload and post-load diagnostics", RegisteredProtoPreloadAndPostLoadDiagnostics);
@@ -319,11 +329,11 @@ internal static partial class Program
         var defaults = TakeoverRegistry.Default.GetDiagnostics(new[] { "dsp.common-api.CommonAPI" });
         SequenceEqual(new[]
         {
-            new TakeoverDiagnostic("Gnimaerd.DSP.plugin.BuildBarTool", false, TakeoverStatus.Disabled),
-            new TakeoverDiagnostic("crecheng.DSPModSave", false, TakeoverStatus.Disabled),
-            new TakeoverDiagnostic("dsp.common-api.CommonAPI", true, TakeoverStatus.Disabled),
-            new TakeoverDiagnostic("me.xiaoye97.plugin.Dyson.LDBTool", false, TakeoverStatus.Disabled)
-        }, defaults, "default takeover policies are disabled even when present");
+            new TakeoverDiagnostic("Gnimaerd.DSP.plugin.BuildBarTool", false, TakeoverStatus.PluginMissing),
+            new TakeoverDiagnostic("crecheng.DSPModSave", false, TakeoverStatus.PluginMissing),
+            new TakeoverDiagnostic("dsp.common-api.CommonAPI", true, TakeoverStatus.Pending),
+            new TakeoverDiagnostic("me.xiaoye97.plugin.Dyson.LDBTool", false, TakeoverStatus.PluginMissing)
+        }, defaults, "detection alone is never a successful route");
 
         var registry = new TakeoverRegistry(new[]
         {
@@ -811,6 +821,7 @@ internal static partial class Program
         Equal(1, PlanetFactory.InitPrefabDescArrayCalls, "prefab desc rebuild still ran");
         Equal(1, RecipeProto.InitRecipeItemsCalls, "recipe items still ran");
         Equal(1, RecipeProto.InitFractionatorNeedsCalls, "fractionator needs still ran");
+        True(ReferenceEquals(RecipeProto.InitialExecutionTable, RecipeProto.recipeExecuteData), "reuse vanilla recipe execution table");
         Equal(1, RecipeProto.recipeExecuteData.Count, "recipe execute data still rebuilt");
         Equal(1, SignalProtoSet.InitSignalKeyIdPairsCalls, "signal key-id pairs still ran");
         Equal(1, GameMain.iconSet.DestroyCalls, "release the previous atlas before recreating it");

@@ -14,6 +14,15 @@ internal static class LegacyCoexistenceRuntime
     private const string CommonApiTabSystemTypeName = "CommonAPI.Systems.TabSystem";
     private const string CommonApiKeyBindSystemTypeName = "CommonAPI.Systems.CustomKeyBindSystem";
 
+    internal static Assembly? FindPluginAssembly(string guid, string supportedVersion)
+    {
+        if (Chainloader.PluginInfos == null || !Chainloader.PluginInfos.TryGetValue(guid, out var info) ||
+            info.Instance == null) return null;
+        if (info.Metadata.GUID != guid || info.Metadata.Version.ToString(3) != supportedVersion || info.Metadata.Version.Revision > 0)
+            throw new NotSupportedException($"Unsupported plugin metadata {info.Metadata.GUID} {info.Metadata.Version}");
+        return info.Instance.GetType().Assembly;
+    }
+
     public static bool IsPluginLoaded(string pluginGuid)
     {
         if (string.IsNullOrWhiteSpace(pluginGuid))

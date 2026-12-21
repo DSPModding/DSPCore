@@ -19,6 +19,12 @@ Saves 模块让模组把自己的状态保存到 DSPCore 独立的 `.dspcore` �
 ```csharp
 private sealed class ExampleState
 {
+    [CoreSaveField("selected_item"), CoreSaveProtoId(ProtoKind.Item)]
+    public int SelectedItemId { get; set; }
+
+    [CoreSaveField("recipes"), CoreSaveProtoKey(ProtoKind.Item), CoreSaveProtoValue(ProtoKind.Recipe)]
+    public Dictionary<int, int> RecipesByItem { get; set; } = new();
+
     [CoreSaveField("counter")]
     public int Counter { get; set; }
 
@@ -36,6 +42,14 @@ private static ExampleState Register(ModContext mod) => mod.SaveAuto<ExampleStat
 如果状态对象需要构造参数、依赖注入或注册前先填充默认值，使用实例重载：`mod.SaveAuto(state)`。
 
 自动存档支持 `bool`、`byte`、`short`、`int`、`long`、`float`、`double`、`string`、枚举，以及由受支持类型组成的一维数组、`List`、`HashSet`、`Dictionary` 和带字段标记的嵌套对象。注册时会拒绝循环引用的类型定义。
+
+### 自动转换存档中的原型编号
+
+`mod.SaveAuto` 在读入每个已标注的编号时使用本次读档的 `Saves.CurrentProtoIdRemap` 转换一次。`migrate` 收到本机编号。无映射时保留原值，缺失字段的默认值也不转换。标注不改变写入格式，沿用原 tag 和类型即可读取旧档。`mod.GlobalSaveAuto` 始终保留原值。
+
+- 在 `[CoreSaveField]` 成员上加 `[CoreSaveProtoId(ProtoKind.Item)]` 可标注 `int`、`int?` 或由它们组成的一维数组、`List`、`HashSet`，包括这些容器的嵌套组合。嵌套对象在自己的成员上标注。
+- 字典分别用 `[CoreSaveProtoKey(...)]` 和 `[CoreSaveProtoValue(...)]` 标注键和值，可只标一侧。两侧支持上述编号类型和集合。物品数量表只标物品键，计数等普通整数照原样读取。类型不匹配、缺少 `[CoreSaveField]` 或原型类别无效时注册失败。
+- 字典的 `null` 键、重复键和 `HashSet` 的重复元素会使该字段读取失败，其他字段仍可恢复，并跳过 `migrate`。空字符串键合法。若转换导致键或集合元素碰撞，或映射表无法解析已标注的受管编号，DSPCore 会抛出 `SaveImportRejectedException` 拒绝本次读档。
 
 ## 功能：保存跨存档全局数据
 
@@ -97,7 +111,7 @@ mod.Save(handler, CoreLoadOrder.Postload);
 - 删除原版存档时，DSPCore 会删除对应 `.dspcore` 文件。
 
 - 每个 `.dspcore` 文件先写入同目录的临时文件，写完后再替换目标。全局存档会保留暂未注册或本次导出失败的模组上次保存的数据。
-- 普通存档中导出失败的模组按缺块处理。读取时，文件头损坏或数据区间无效会触发相应处理器的 `IntoOtherSave()`。
+- 主存档和侧车先分别写入临时文件。模组处理器导出失败会取消保存，文件替换或轮换失败会尝试回滚并返回失败。两个文件替换之间突然断电仍有风险。即使主存档尾块有效，侧车被锁定、文件头损坏、块重叠或越界也会在读档回调前阻止加载。没有侧车的存档仍可正常读取。
 
 ## 强校验：拒绝不兼容的读档
 
@@ -202,7 +216,7 @@ mod.Save(
 
 隔离与上限：
 
-- 旧文件头损坏、版本不支持、键重复或条目超过 4096 时跳过整个旧文件。区间越界只跳过对应块。原生目录损坏时停用旧档导入。
+- 旧文件头损坏、版本不支持、键重复或条目超过 4096 时跳过整个旧文件。区间越界只跳过对应块。原生目录损坏时阻止读档。
 - 单个块默认上限 8 MB，可用 `MaxBlockBytes` 调整，最大 64 MB；超限只跳过该模组并记录警告。
 - 旧块导入回调抛普通异常只影响该模组：记录到 Errors 后回落到 `IntoOtherSave()`。显式拒绝会阻止整次读档。
 - 旧键名默认等于注册的模组 GUID；改过 GUID 的模组用 `FileKey` 指定旧键名。
@@ -224,9 +238,9 @@ DSPCore 先读 `.dsv` 尾块，缺少尾块才读取 `.dspcore` 的身份记录�
 
 ### 转换私有数据中的编号
 
-模组可以在 `Import` 中读取 `Saves.CurrentProtoIdRemap`，也可以在启动时注册 `mod.OnProtoIdsRemapped(callback)` 集中处理。每个字段只选一种方式，始终传入从存档读出的原值。交换编号时二次转换会恢复成旧值。实例编号、数量和增产点数保持原值。
+已用 `SaveAuto` 标注的字段不要再在 `migrate` 或 `mod.OnProtoIdsRemapped` 中转换。交换编号时二次转换会恢复成旧值。自定义二进制格式可在 `Import` 中读取 `Saves.CurrentProtoIdRemap`，或在启动时注册 `mod.OnProtoIdsRemapped(callback)`，每个字段只选一种方式。`ProtoKind.Signal` 对应独立信号原型，编码信号请手动使用 `MapEncodedSignal`。实例编号、数量和增产点数保持原值。
 
-1. 读档前，DSPCore 按存档身份建立映射。没有编号变化时，当前表为 `null`，本次跳过迁移回调。存档列表读取也看不到映射。
+1. 读档前，DSPCore 按存档身份建立映射。没有编号变化时，当前表为 `null`，本次跳过 `OnProtoIdsRemapped`，不影响 `SaveAuto` 的版本迁移。存档列表读取也看不到映射。
 2. 原版导入后，DSPCore 依次执行 Postload 处理器、每个已注册模组的一次迁移回调和 `AfterLoad`，随后清理映射。相同 `modGuid` 再次注册会替换上次的回调。即使模组没有私有块，也可能收到回调，请在 `IntoOtherSave` 中清空旧状态。
 3. 对于没有快照的旧格式，先在数据阶段声明历史规则。只在 `DspModSaveImport.BeforeGameImport` 或 `Lifecycle.OnBeforeLoad` 确认来源版本后调用 `mod.ActivateLegacyProtoIds(migration)`。规则仅对本次读档生效。没有快照或已启用的规则时，DSPCore 沿用原版编号。
 4. 如果同一个回调在激活规则后抛出异常，包括重复激活同一规则，DSPCore 会在原版导入前阻止读档。`OnBeforeLoad` 没有注册者 GUID，除显式拒绝外，只有该回调自己的激活操作会让它的异常阻止读档。
@@ -237,3 +251,5 @@ DSPCore 先读 `.dsv` 尾块，缺少尾块才读取 `.dspcore` 的身份记录�
 - `Examples/SaveHandlerExample.cs`
 - `Examples/SaveBlocks.md`
 - `Examples/SaveBlocksExample.cs`
+
+全局存档的注册、查询和保存都在游戏主线程执行。初始化后从后台线程调用会在修改状态前抛出 `InvalidOperationException`。

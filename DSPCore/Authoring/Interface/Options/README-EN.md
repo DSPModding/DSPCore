@@ -19,6 +19,19 @@ var mode = section.BindEnum("Mode", DisplayMode.Normal, "Layout mode.").DisplayN
 
 `description` supplies the `.cfg` comment, while `.Tooltip(...)` supplies UI help separately. Clearing the tooltip hides UI help and preserves the file comment. See [the example](Examples/OptionRegistrationExample.cs).
 
+## Adding an immediate action
+
+```csharp
+var section = mod.OptionsSection("Display");
+var rows = section.BindInt("Rows", 3, "Number of rows.").ShowInSettings();
+section.AddButton("copy-rows", "Example.CopyRows",
+    () => UnityEngine.GUIUtility.systemCopyBuffer = rows.Value.ToString());
+```
+
+`section.AddButton(key, labelKey, onClick)` displays a button in Mod Settings even when it is the section’s only item. It needs no `ShowInSettings()` call. Use a vanilla translation key, a mod translation key or plain text for `labelKey`. The button inherits its page and owner. Reusing the button key within the same mod and section replaces its label and callback. A config value may independently use the same key.
+
+Each click runs `onClick` immediately. This example copies the applied row count and leaves pending edits alone. Closing the window or destroying the UI discards pending edits and keeps completed actions in effect. Buttons have no value or reset control and stay out of `.cfg` files, imports and exports. DSPCore reports callback exceptions under the owning mod.
+
 ## What This Module Provides
 
 - Mods can declare options without holding the DSPCore plugin instance; `mod.OptionsPage(...)` and `mod.OptionsSection(...)` automatically carry the current mod owner, so authors never pass their own GUID again.

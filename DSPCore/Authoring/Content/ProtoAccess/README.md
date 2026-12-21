@@ -2,6 +2,8 @@
 
 ProtoAccess 承接“在第二层/第三层获取和修改他人注册数据”的作者能力。
 
+`data.Items`、`data.Recipes`、`data.Techs` 分别转发到 `data.Access` 的同名方法。每次读取都合并 LDB 和当前及此前阶段已登记的对象，按 ID 升序排列，同 ID 以最后可见的登记为准。集合成员固定，原型对象仍可共享修改。
+
 ## 这个模块带来什么便利
 
 - `ProtoPhaseContext` 会暴露当前阶段可见的 Proto 查询入口。

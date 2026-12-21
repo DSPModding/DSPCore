@@ -1,5 +1,7 @@
 # UI 通用框架
 
+[建筑专属窗口和原版检查器](Examples/BuildingWindow.md) · [槽位、输入框、滚动区和弹窗](Examples/StandardControls.md)
+
 绑定 `OptionEntry<T>` 时，`CheckBoxNode`、`LabeledSliderNode` 和 `LabeledComboBoxNode` 的最后四个可选参数依次为 `onChanged`、`tipTitle`、`tipContent`、`onTipBuilt`。用 `UiComboBox.Items` 或 `UiCornerComboBox.Items` 读取当前显示的条目。
 
 UI 功能块提供 DSPCore 级别的通用 Unity UI 架子：窗口生命周期、标签页窗口、基础控件、声明式网格布局、主题卡片和少量描述对象。
@@ -35,7 +37,7 @@ UI 功能块提供 DSPCore 级别的通用 Unity UI 架子：窗口生命周期�
 
 窗口标题会按 DSPCore 本地化键解析并在语言或本地化修订变化时刷新；`LayoutTitle` 始终保留调用方传入的原始标题，双导航窗口仍以可见面板作为标题查找根。
 
-`UiWindowManager.CreateWindow<T>(name, title)` 会创建并登记窗口。DSPCore 在运行时通过 `UiWindowRuntimePatches` 接入 `UIRoot`：
+`mod.CreateWindow<T>(name, title)` 会创建并登记窗口。DSPCore 在运行时通过 `UiWindowRuntimePatches` 接入 `UIRoot`：
 
 - `UIRoot._OnOpen` 后初始化已登记窗口。
 - `UIRoot._OnUpdate` 后转发窗口更新；游戏暂停时仍刷新窗口。
@@ -96,6 +98,8 @@ DSPCore 提供五套可直接继承或开箱呼出的窗口风格：
 
 `AddCheckBox`、`AddSlider`、`AddSideSlider` 和 `AddInputField` 需要非空的 `OptionEntry`。选项值或元数据变更时，控件会刷新可见性、可用性和文案，销毁时退订。下拉框通过 `SetIndex` 或 `SetItems` 同步外部值时不触发 `OnSelChanged`，用户选择仍会触发回调。
 
+把本地化键传给 `UiCheckBox`、`UiCheckButton`、`UiFlatButton` 的 `SetLabelText`，或传给按钮的 `WithTip`。切换语言或更新翻译后，标签和提示会刷新，勾选状态保持不变。`UiComboBox` 和 `UiCornerComboBox` 的 `SetItems` 会复制原始键列表，切语后保留当前选择，不触发选项写回。
+
 控件边界约定：
 
 - `UiSlider`：`WithMinMaxValue` 拒绝 NaN、Infinity 和 `min > max`，非法调用不改变原范围或标签；设置新范围后按新范围钳制当前值，不触发 `OnValueChanged`。`WithValue` 拒绝非有限数并把有限值钳到当前范围；程序写入使用静默更新，不触发 `OnValueChanged`，只有用户拖动才回调。回调可重入设置值。Unity 控件操作请留在主线程。`WithLabelFormat` 先验证格式；空值或 null 归一为 `G`，非法格式保留原格式和标签。
@@ -103,6 +107,20 @@ DSPCore 提供五套可直接继承或开箱呼出的窗口风格：
 - `UiSideSlider`、`UiProgressBar`、`UiComboBox` / `UiCornerComboBox`：侧栏滑条与 `UiSlider` 保持一致的范围、值、格式校验、静默写入和回调外触发，创建前先校验宽度、文本宽度、范围和值；`UiProgressBar.SetProgress` 拒绝 NaN / Infinity，避免破坏填充 `anchorMax.x`；下拉框允许 `SetItems(null)`、`SetConfigEntry(null)`，条目缩减时把下标钳制到最后一个条目，空列表回到 0。
 - `UiFlatButton` / `UiCheckButton`：缺少 `LabelText` 时宽高计算和 `UpdateSize` 不再抛空引用；`UiCheckButton` 仍按 `RectTrans` 尺寸计算。
 - `UiImageButtonGroup`：空按钮、非成员按钮和已销毁按钮会被忽略或清理；重复添加不产生重复成员，移除成员时清空其 `Group`。
+
+## 物品槽、图标槽和点击
+
+在游戏 UI 初始化后用 `Ui.ItemSlot(parent, left, top, item, count, inc)` 创建 `UiItemSlot`。坐标从父节点左上角起算，默认边长 40。`SetStack` 同步更新物品图标、右下角数量、左上角 `+增产总点数` 和原版物品提示。数量可省略以隐藏角标，传 `0` 显示零。增产点数必须非负，正值要求物品数量大于零。槽位只负责显示，物品转移和存档由调用方处理。
+
+`Ui.IconSlot` 返回 `UiIconSlot`。`Bind(proto, count)` 可在正编号的 `ItemProto`、`RecipeProto` 和独立 `SignalProto` 之间切换。配方使用原版配方提示，独立信号用原版文本提示显示名称。编码信号请先解析为对应原型。`Bind(null)` 清空图标、提示和角标。两种槽位的 `OnClick` 和 `OnRightClick` 分别报告左右键，参数 `UiClickModifiers` 可组合 `Shift`、`Control`、`Alt`。重绑保留事件，请在创建时订阅一次。
+
+## 输入、滚动和确认
+
+- `Ui.InputField` 和 `Ui.NumberField` 都返回 `UiInputField`。`Field.text` 是正在编辑的文本，`Number` 是最近提交的数值。数值接受小数点和科学计数法，范围包含上下界。取消编辑、无法解析、非有限或越界时恢复上次值。只有有效提交才触发 `OnEndEdit`，程序调用 `SetText` 或 `SetNumber` 不触发提交。
+- `Ui.ScrollView` 返回带裁剪和自动隐藏滚动条的 `UiScrollView`。把子控件放在 `Content`，排版后调用 `SetContentHeight` 传入实际总高度。高度必须有限且非负，短内容铺满可视区，缩短时保留能显示的原滚动位置。`ScrollToTop()` 停止惯性并回顶。
+- `UiDialogs.Confirm(title, message, onConfirm, onCancel)` 复用共享弹窗。关闭或替换只取消一次，确认后关闭不再取消。`UiTips.Popup(message)` 按调用时语言显示一次原版提示。传入本地化键后，切换语言会刷新信号提示、输入占位符、打开的弹窗和分页内容，保留当前输入与回调。
+
+见[场景说明](Examples/StandardControls.md)和[示例代码](Examples/StandardControlsExample.cs)。
 
 ## 功能：声明式网格布局
 
@@ -181,7 +199,7 @@ button.SetText("example.copy.label");
 - 条目减少时，控件将越界页码收回到最后一页并隐藏多余槽位。
 - 槽位复用：槽位节点只在创建时建立一次，翻页只改绑可见槽位；隐藏槽位重新出现时按完整下标重绑。
 - 可选增量刷新：设置 `Source` 与 `RefreshInterval`（秒）后，控件按间隔拉取快照；提供 `VersionSelector` 时，键和版本都未变化的槽位与详情跳过绑定。未提供版本选择器时每次刷新保守重绑，文本写入仍按字符串比较去重。
-- 滚轮翻页：鼠标悬停在列表或通过 `AttachWheel` 绑定的区域上滚动滚轮即翻页，`WheelPaging` 可关闭。
+- 滚轮事件只交给指针命中的前景区域。遮罩须能接收射线，嵌套的 `ScrollRect` 优先滚动。输入框编辑期间暂停滚轮翻页。列表可用 `WheelPaging` 关闭，独立分页条可用 `DetachWheel()` 解绑。
 - 详情回顶：`UiCardBrowser<T>` 在选中键变化时调用 `ScrollToTop`；同一选中项的版本更新只重排高度，不复位阅读位置。
 - 卡片边界：`Ui.CardBrowser<T>` 要求 `left`、`top`、`width`、`height`、`listWidth` 为有限数且尺寸为正，并要求 `listWidth + 16 < width`；详情卡片从 `listWidth + 16` 开始，宽度为 `width - listWidth - 16`。`Invalidate` 或替换 `VersionSelector` 会强制重绑详情，但同一选中键保持滚动位置；同键版本更新也只重排高度。`bindDetail` 抛错时不提交本次详情状态，下一次刷新会在同一版本重试；`bindDetail` 内重入切换选中项时以较新的选中为准，外层绑定不会覆盖新状态或重复回顶。空态下修改 `EmptyText` 会立即重新测量空态正文高度。内建详情由列表渲染后的 `AfterRender` 钩子驱动，与外部 `SelectionChanged` 回调分开核对。
 - 热路径：每帧检查只读 `Time.unscaledTime`、`Input.mouseScrollDelta` 与布尔状态，不产生字符串拼接、LINQ 或新集合；页码文本、按钮状态、文本内容和描边都在值变化时才写入。

@@ -222,6 +222,7 @@ public sealed class RecipeProto : Proto
     public int PreloadCalls;
 
     public UnityEngine.Sprite? IconSprite => _iconSprite;
+    public UnityEngine.Sprite? iconSprite => _iconSprite;
 
     public void Preload(int index)
     {
@@ -229,9 +230,15 @@ public sealed class RecipeProto : Proto
         PreloadCalls++;
     }
 
+    public static Dictionary<int, RecipeExecuteData>? InitialExecutionTable;
     public static void InitRecipeItems()
     {
         InitRecipeItemsCalls++;
+        recipeExecuteData = new();
+        foreach (var recipe in LDB.recipes.dataArray)
+            recipeExecuteData.Add(recipe.ID, new RecipeExecuteData(recipe.Items, recipe.ItemCounts, recipe.Results,
+                recipe.ResultCounts, recipe.TimeSpend * 10000, recipe.TimeSpend * 100000, recipe.productive));
+        InitialExecutionTable = recipeExecuteData;
     }
 
     public static void InitFractionatorNeeds()
@@ -368,6 +375,7 @@ public sealed class SignalProto : Proto
     private UnityEngine.Sprite? _iconSprite;
 
     public UnityEngine.Sprite? IconSprite => _iconSprite;
+    public UnityEngine.Sprite? iconSprite => _iconSprite;
 
     public void Preload()
     {
@@ -423,6 +431,7 @@ public static class SignalProtoSet
 
 public sealed class PrefabDesc
 {
+    public Dictionary<string, object>? customData;
     public UnityEngine.Material[]? materials;
     public UnityEngine.Material[][]? lodMaterials, lodBlueprintMaterials;
     public UnityEngine.GameObject? prefab;
@@ -540,6 +549,8 @@ public sealed class PlanetFactory
             }
         }
     }
+
+    public void UpgradeEntityWithComponents(int entityId, ItemProto newProto) { }
 
     public void CreateEntityLogicComponents(int entityId, PrefabDesc desc, int prebuildId)
     {

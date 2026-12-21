@@ -411,6 +411,13 @@ namespace UnityEngine.EventSystems
 {
     public interface IPointerEnterHandler { void OnPointerEnter(PointerEventData eventData); }
     public interface IPointerExitHandler { void OnPointerExit(PointerEventData eventData); }
+    public interface IScrollHandler { void OnScroll(PointerEventData eventData); }
+    public struct RaycastResult { public GameObject? gameObject; }
+    public sealed class EventSystem
+    {
+        public static EventSystem? current;
+        public GameObject? currentSelectedGameObject;
+    }
 
     public class PointerEventData
     {
@@ -422,6 +429,10 @@ namespace UnityEngine.EventSystems
         }
 
         public InputButton button;
+        public Vector2 scrollDelta;
+        public RaycastResult pointerCurrentRaycast;
+        public bool used;
+        public void Use() => used = true;
     }
 }
 

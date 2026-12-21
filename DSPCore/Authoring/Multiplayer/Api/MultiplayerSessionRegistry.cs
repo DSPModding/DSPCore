@@ -55,7 +55,15 @@ internal static class MultiplayerSessionRegistry
 
     internal static void NotifyPlayerJoined(ushort playerId) => PlayerJoined.Invoke(playerId, $"player {playerId} joined");
 
-    internal static void NotifyPlayerLeft(ushort playerId) => PlayerLeft.Invoke(playerId, $"player {playerId} left");
+    // Track player reuse without a permanent event subscription for every request stream.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<ushort, int> Visits = new();
+    internal static int PlayerVisit(ushort playerId) => Visits.TryGetValue(playerId, out int visit) ? visit : 0;
+
+    internal static void NotifyPlayerLeft(ushort playerId)
+    {
+        Visits.AddOrUpdate(playerId, 1, (_, previous) => unchecked(previous + 1));
+        PlayerLeft.Invoke(playerId, $"player {playerId} left");
+    }
 
     internal static void NotifyPlanetLoadRequest(int planetId) => PlanetRequested.Invoke(planetId, "planet load request");
 

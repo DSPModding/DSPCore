@@ -40,7 +40,7 @@ public static class ModContextSaves
         Action<int, TState>? migrate = null, Action<TState>? initialize = null) where TState : class
     {
         var owner = Owner(mod);
-        DspCore.GlobalSaves.Register(owner, new AutoSaveHandler<TState>(owner, state, version, migrate, initialize));
+        DspCore.GlobalSaves.Register(owner, new AutoSaveHandler<TState>(owner, state, version, migrate, initialize, remapProtoIds: false));
         return state;
     }
 

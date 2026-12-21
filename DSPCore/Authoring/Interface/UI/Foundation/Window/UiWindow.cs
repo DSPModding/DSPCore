@@ -66,25 +66,44 @@ public partial class UiWindow : ManualBehaviour {
         _baseObject = go;
     }
 
-    internal static T InstantiateWindow<T>(string name, string title = "") where T : UiWindow {
+    internal ModContext Owner { get; private set; }
+
+    internal static T InstantiateWindow<T>(string name, string title, ModContext owner) where T : UiWindow {
+        if (!UIRoot.instance || !UIRoot.instance.uiGame)
+            throw new InvalidOperationException("Create the window after the game UI is available.");
         InitBaseObject();
         var go = Instantiate(_baseObject, UIRoot.instance.uiGame.tankWindow.transform.parent, false);
-        go.name = name;
-        go.SetActive(false);
-        UiWindow win = go.AddComponent<T>();
-        if (!win) return null;
+        T win = null;
+        try {
+            go.name = name;
+            go.SetActive(false);
+            win = go.AddComponent<T>();
+            if (!win) throw new InvalidOperationException($"Cannot attach {typeof(T).FullName} to the window.");
+            win.Owner = owner;
+            // VFInput uses the topmost UI raycast, including empty space inside a window.
+            var backdrop = go.GetComponent<Graphic>();
+            if (backdrop == null) {
+                backdrop = go.AddComponent<Image>();
+                backdrop.color = Color.clear;
+            }
+            backdrop.raycastTarget = true;
+            var btn = go.transform.Find("panel-bg")?.gameObject.GetComponentInChildren<Button>(true);
+            if (btn) btn.onClick.AddListener(win._Close);
 
-        var btn = go.transform.Find("panel-bg")?.gameObject.GetComponentInChildren<Button>(true);
-        if (btn) btn.onClick.AddListener(win._Close);
-
-        UiLayoutRuntime.AssignOwner(win);
-        win.SetTitle(title);
-        win.ApplyFixedWindowSize();
-        win._Create();
-        if (UiWindowManager.Initialized) {
-            win._Init(win.data);
+            UiLayoutRuntime.AssignOwner(win);
+            win.SetTitle(title);
+            win.ApplyFixedWindowSize();
+            win._Create();
+            if (UiWindowManager.Initialized) {
+                win._Init(win.data);
+                if (!win.inited) throw new InvalidOperationException($"Window '{name}' failed to initialize.");
+            }
+            return win;
+        } catch {
+            if (win && win.created) win._Destroy();
+            else if (go) Destroy(go);
+            throw;
         }
-        return (T)win;
     }
 
     /// <summary>释放窗口订阅并通知清理回调。Releases window subscriptions and notifies cleanup handlers.</summary>
@@ -178,7 +197,7 @@ public partial class UiWindow : ManualBehaviour {
         var src = UIRoot.instance.uiGame.assemblerWindow.stateText;
         var txt = Instantiate(src, parent, false);
         txt.gameObject.name = objName;
-        txt.text = label.Translate();
+        UiControlLocalization.SetLabel(txt, label);
         txt.color = new(1f, 1f, 1f, 0.4f);
         txt.alignment = TextAnchor.MiddleLeft;
         txt.fontSize = Math.Max(MinFontSize, fontSize);

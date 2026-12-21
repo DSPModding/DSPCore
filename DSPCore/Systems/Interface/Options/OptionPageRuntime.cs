@@ -40,6 +40,9 @@ internal static class OptionPageRuntime
     private static readonly Dictionary<(string Owner, string Section, string Key), string> PendingValues = new();
     private static string selectedModKey = string.Empty;
     private static Text customTabText;
+    private static UIRoot activeRoot;
+    private static UIOptionWindow activeWindow;
+    private static UiOptionPageHost activeHost;
     private static float activePageWidth = DefaultPageWidth;
     private static float activePageHeight = DefaultPageHeight;
 
@@ -65,10 +68,27 @@ internal static class OptionPageRuntime
         SetPageActive(window, false);
     }
 
-    public static void SaveOptions()
+    internal static void ReleaseRoot(UIRoot root)
     {
+        if (!ReferenceEquals(activeRoot, root)) return;
+        activeHost?.Detach();
+        activeHost = null;
+        activeWindow = null;
+        activeRoot = null;
+        PendingValues.Clear();
+        selectedModKey = string.Empty;
+        customTabText = null;
+        TabIndex = -1;
+        activePageWidth = DefaultPageWidth;
+        activePageHeight = DefaultPageHeight;
+    }
+
+    public static void SaveOptions(UIOptionWindow window)
+    {
+        if (!ReferenceEquals(window, activeWindow)) return;
         foreach (var option in DspCore.Options.GetAll())
         {
+            if (!ReferenceEquals(window, activeWindow)) return;
             if (!UiOptionPageHost.IsRenderableOption(option) || !PendingValues.TryGetValue(OptionRegistry.KeyOf(option.OwnerModGuid, option.Section, option.Key), out var value)
                 || !OptionRuntime.IsEditable(option))
             {
@@ -78,11 +98,12 @@ internal static class OptionPageRuntime
             OptionRuntime.SetString(option.OwnerModGuid, option.Section, option.Key, value);
         }
 
-        PendingValues.Clear();
+        DiscardOptions(window);
     }
 
-    public static void DiscardOptions()
+    public static void DiscardOptions(UIOptionWindow window)
     {
+        if (!ReferenceEquals(window, activeWindow)) return;
         PendingValues.Clear();
     }
 
@@ -107,6 +128,13 @@ internal static class OptionPageRuntime
 
     private static void EnsureTab(UIOptionWindow window)
     {
+        if (!ReferenceEquals(activeWindow, window) || !ReferenceEquals(activeRoot, UIRoot.instance))
+        {
+            ReleaseRoot(activeRoot);
+            activeRoot = UIRoot.instance;
+            activeWindow = window;
+        }
+
         var oldButtons = window.tabButtons ?? Array.Empty<UIButton>();
         var oldTexts = window.tabTexts ?? Array.Empty<Text>();
         if (oldButtons.Length == 0)
@@ -253,7 +281,7 @@ internal static class OptionPageRuntime
 
     private static void SetPageActive(UIOptionWindow window, bool active)
     {
-        if (!window)
+        if (!window || !ReferenceEquals(window, activeWindow))
         {
             return;
         }
@@ -266,6 +294,7 @@ internal static class OptionPageRuntime
         }
 
         var page = EnsurePageRoot(window);
+        activeHost = page.GetComponent<UiOptionPageHost>();
         if (active && !page.gameObject.activeSelf)
         {
             RebuildPage(page);
@@ -335,13 +364,26 @@ internal static class OptionPageRuntime
     internal sealed class UiOptionPageHost : MonoBehaviour
     {
         private bool rebuildPending;
+        private int language;
+        private int revision;
 
         private void OnEnable()
         {
+            if (!ReferenceEquals(activeHost, this)) return;
             OptionRuntime.PresentationChanged += OnPresentationChanged;
         }
 
         private void OnDisable()
+        {
+            Detach();
+        }
+
+        private void OnDestroy()
+        {
+            if (ReferenceEquals(activeHost, this)) ReleaseRoot(activeRoot);
+        }
+
+        internal void Detach()
         {
             OptionRuntime.PresentationChanged -= OnPresentationChanged;
             rebuildPending = false;
@@ -354,13 +396,17 @@ internal static class OptionPageRuntime
 
         private void Update()
         {
-            if (!rebuildPending) return;
+            if (!ReferenceEquals(activeHost, this)) return;
+            if (!rebuildPending && language == ResourceRegistry.ResolveCurrentLanguageId() &&
+                revision == DspCore.Resources.LocalizationRevision) return;
             rebuildPending = false;
             if (transform is RectTransform root) Rebuild(root);
         }
 
         public void Rebuild(RectTransform root)
         {
+            language = ResourceRegistry.ResolveCurrentLanguageId();
+            revision = DspCore.Resources.LocalizationRevision;
             for (int i = root.childCount - 1; i >= 0; i--)
             {
                 UnityEngine.Object.Destroy(root.GetChild(i).gameObject);
@@ -421,7 +467,7 @@ internal static class OptionPageRuntime
             foreach (var group in groups)
             {
                 bool isSelected = group.ModKey == activeGroup.ModKey;
-                string label = ModResources.Translate(group.Title, fallback: group.Title);
+                string label = OptionRuntime.ResolveLabel(group.Title);
                 var modKey = group.ModKey;
                 UiPageLayout.CreateNavRow(
                     sidebarContent,
@@ -489,7 +535,7 @@ internal static class OptionPageRuntime
                 return string.IsNullOrEmpty(ownerModGuid) ? pageDescriptors.FirstOrDefault(p => p.PageId == pageId) : null;
             }
 
-            var options = DspCore.Options.GetAll()
+            var options = DspCore.Options.GetPageItems()
                 .Where(IsRenderableOption)
                 .OrderBy(option => ResolvePage(option.OwnerModGuid, option.PageId ?? string.Empty)?.Order ?? int.MaxValue)
                 .ThenBy(option => option.OwnerModGuid, StringComparer.Ordinal)
@@ -539,6 +585,12 @@ internal static class OptionPageRuntime
                 foreach (var option in pageOptions)
                 {
                     if (!OptionRuntime.IsVisible(option)) continue;
+                    if (option.OnClick != null)
+                    {
+                        rows.Add(new ButtonRow(option));
+                        continue;
+                    }
+
                     if (IsFallbackOrderOption(option))
                     {
                         rows.Add(new FallbackOrderRow(option));
@@ -575,9 +627,9 @@ internal static class OptionPageRuntime
         public override void Build(RectTransform parent, float y, float width)
         {
             var displayName = Option.DisplayName ?? Option.Key;
-            displayName = ModResources.Translate(displayName, fallback: displayName);
+            displayName = OptionRuntime.ResolveLabel(displayName);
             var tooltip = OptionRuntime.ResolveTooltip(Option);
-            tooltip = tooltip != null ? ModResources.Translate(tooltip, fallback: tooltip) : string.Empty;
+            tooltip = tooltip != null ? OptionRuntime.ResolveLabel(tooltip) : string.Empty;
 
             UiPageLayout.AddCenteredText(parent, displayName, UiPageLayout.BodyFontSize, UiTextTone.Title,
                 TextAnchor.MiddleLeft, 12f, y, width - ResetWidth - 28f, 24f, "dspcore-fallback-title", wrap: false);
@@ -646,7 +698,7 @@ internal static class OptionPageRuntime
     {
         public override void Build(RectTransform parent, float y, float width)
         {
-            string translated = ModResources.Translate(Title, fallback: Title);
+            string translated = OptionRuntime.ResolveLabel(Title);
             UiPageLayout.CreateSectionHeader(parent, translated, 12f, y + 2f, width - 20f, "dspcore-option-group");
         }
     }
@@ -671,19 +723,33 @@ internal static class OptionPageRuntime
         }
     }
 
+    private sealed record ButtonRow(OptionDescriptor Option) : PageRow(RowHeight)
+    {
+        public override void Build(RectTransform parent, float y, float width)
+        {
+            var window = activeWindow;
+            AddButton(parent, 12f, y + RowHeight * 0.5f, Math.Min(ControlWidth, width - 24f),
+                OptionRuntime.ResolveLabel(Option.DisplayName), () =>
+                {
+                    if (ReferenceEquals(window, activeWindow) && parent && parent.gameObject.activeInHierarchy)
+                        DspCore.Options.InvokeButton(Option);
+                });
+        }
+    }
+
     private sealed record OptionRow(OptionDescriptor Option, float RowHeightValue) : PageRow(RowHeightValue)
     {
         public override void Build(RectTransform parent, float y, float width)
         {
             var displayName = Option.DisplayName ?? Option.Key;
-            displayName = ModResources.Translate(displayName, fallback: displayName);
+            displayName = OptionRuntime.ResolveLabel(displayName);
             float labelW = Math.Min(LabelWidth, width - ControlWidth - (Option.CanReset ? ResetWidth + 24f : 16f));
             UiPageLayout.AddCenteredText(parent, displayName, UiPageLayout.BodyFontSize, UiTextTone.Body,
                 TextAnchor.MiddleLeft, 12f, y, Math.Max(140f, labelW), RowHeight, "dspcore-option-label", wrap: true);
             var tooltip = OptionRuntime.ResolveTooltip(Option);
             if (tooltip != null)
             {
-                tooltip = ModResources.Translate(tooltip, fallback: tooltip);
+                tooltip = OptionRuntime.ResolveLabel(tooltip);
                 float tooltipHeight = Math.Max(TooltipLineHeight, RowHeightValue - RowHeight);
                 UiPageLayout.AddCenteredText(parent, tooltip, UiPageLayout.HintFontSize, UiTextTone.Muted,
                     TextAnchor.MiddleLeft, 12f, y + RowHeight - 4f, Math.Max(140f, labelW), tooltipHeight, "dspcore-option-tooltip", wrap: true);
@@ -762,8 +828,10 @@ internal static class OptionPageRuntime
             input.interactable = editable;
             if (editable)
             {
+                var window = activeWindow;
                 input.onEndEdit.AddListener(value =>
                 {
+                    if (!ReferenceEquals(window, activeWindow)) return;
                     if (!IsValid(Option.Kind, value))
                     {
                         input.text = GetPendingValue(Option);
@@ -885,10 +953,11 @@ internal static class OptionPageRuntime
         rect.pivot = new Vector2(0f, 0.5f);
         rect.anchoredPosition = new Vector2(x, -y);
         rect.sizeDelta = new Vector2(width, rect.sizeDelta.y);
+        UiButtonCloneCleanup.Sanitize(button.gameObject);
         button.CloseTip();
         button.tips = new UIButton.TipSettings();
-        button.SetText(text);
-        button.button.onClick.RemoveAllListeners();
+        var label = button.transform.Find("button-text")?.GetComponent<Text>();
+        if (label != null) label.text = text;
         button.button.onClick.AddListener(onClick);
     }
 
@@ -986,14 +1055,21 @@ internal static class OptionPageRuntimePatches
     {
         if (__instance.applyButton.button.interactable)
         {
-            OptionPageRuntime.SaveOptions();
+            OptionPageRuntime.SaveOptions(__instance);
         }
     }
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(UIOptionWindow), "_OnClose")]
-    private static void OnClose()
+    private static void OnClose(UIOptionWindow __instance)
     {
-        OptionPageRuntime.DiscardOptions();
+        OptionPageRuntime.DiscardOptions(__instance);
+    }
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(UIRoot), "_OnDestroy")]
+    private static void OnRootDestroy(UIRoot __instance)
+    {
+        OptionPageRuntime.ReleaseRoot(__instance);
     }
 }

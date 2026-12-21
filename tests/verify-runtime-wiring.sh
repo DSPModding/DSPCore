@@ -102,13 +102,17 @@ require "private const string PageObjectName = \"dspcore-option-page\";" "$optio
 require "[HarmonyPatch(typeof(UIOptionWindow), \"_OnCreate\")]" "$options_page" "DSPCore option page must be prepared with the vanilla option window."
 require "[HarmonyPatch(typeof(UIOptionWindow), \"_OnOpen\")]" "$options_page" "DSPCore option page must be restored when the vanilla option window opens."
 require "[HarmonyPatch(typeof(UIOptionWindow), \"OnTabButtonClick\")]" "$options_page" "Vanilla tab clicks must hide the DSPCore option page."
-require "OptionPageRuntime.SaveOptions();" "$options_page" "DSPCore option page must apply pending values with the vanilla apply button."
-require "OptionPageRuntime.DiscardOptions();" "$options_page" "DSPCore option page must discard pending values with the vanilla cancel button."
+require "OptionPageRuntime.SaveOptions(__instance);" "$options_page" "DSPCore option page must apply pending values with the vanilla apply button."
+require "OptionPageRuntime.DiscardOptions(__instance);" "$options_page" "DSPCore option page must discard pending values with the vanilla cancel button."
 require "option.Kind != OptionValueKind.KeyBinding" "$options_page" "Key binds must be excluded from DSPCore option controls and handled by the vanilla key page."
 require "UiComboBox.CreateComboBox" "$options_page" "Option page must render enum controls."
 require "UiSlider.CreateSlider" "$options_page" "Option page must render range controls."
 require "UiCheckBox.CreateCheckBox" "$options_page" "Option page must render bool controls."
 
+require 'OptionPageRuntime.ReleaseRoot(__instance);' "$options_page" 'Destroying the options host must release pending changes.'
+require 'nameof(PlanetFactory.UpgradeEntityWithComponents)' 'DSPCore/Systems/Simulation/EntityLifecycle/EntityLifecycleRuntime.cs' 'In-place upgrades must reconcile entity components.'
+require 'UiInputField.HasInputFocus()' 'DSPCore/Systems/Interface/KeyBindProjection/KeyBindRuntime.cs' 'Typing must suppress gameplay callbacks.'
+require '"OnPlayerInspecteeChange"' 'DSPCore/Systems/Interface/UiRuntime/UiWindowRuntimePatches.cs' 'Building window registrations must observe inspected entities.'
 keybind="DSPCore/Systems/Interface/KeyBindProjection/KeyBindRuntime.cs"
 require "DSPGame.key.builtinKeys = keys.ToArray();" "$keybind" "Key binds must inject custom BuiltinKey entries for the vanilla key page."
 require "private const int VanillaKeyLimit = 256;" "$keybind" "Key bind runtime must keep the vanilla key id boundary explicit."

@@ -66,6 +66,34 @@ public sealed class NewGameOptionContext
         return NewGameRuntime.RegisterToggle(OwnerModGuid, id, title, tip, false, defaultValueProvider, onChanged);
     }
 
+    /// <summary>以枚举声明下拉选项，可按枚举值顺序指定翻译键。Adds an enum dropdown with optional translation keys in enum value order.</summary>
+    public NewGameSelection<T> Choice<T>(string id, string title, string tip, T defaultValue, params string[] labels) where T : struct, Enum
+    {
+        var values = (T[])Enum.GetValues(typeof(T));
+        int index = Array.IndexOf(values, defaultValue);
+        if (values.Length < 2 || index < 0) throw new ArgumentOutOfRangeException(nameof(defaultValue));
+        if (labels == null || (labels.Length != 0 && labels.Length != values.Length) || Array.Exists(labels, string.IsNullOrWhiteSpace))
+            throw new ArgumentException("Expected one non-empty label per enum value.", nameof(labels));
+        var names = labels.Length == 0 ? Enum.GetNames(typeof(T)) : (string[])labels.Clone();
+        var control = NewGameRuntime.RegisterControl(OwnerModGuid, id, title, tip, new NewGameControl(typeof(T), index, 0, values.Length - 1, true, names));
+        return new NewGameSelection<T>(() => values[(int)control.Value]);
+    }
+
+    /// <summary>添加整数滑条，端点必须在单精度可精确表示的连续整数范围内。Adds an integer slider within the consecutive integer range of a float.</summary>
+    public NewGameSelection<int> IntRange(string id, string title, string tip, int defaultValue, int min, int max)
+    {
+        if (min < -16777216 || max > 16777216 || defaultValue < min || defaultValue > max) throw new ArgumentOutOfRangeException(nameof(defaultValue));
+        var control = NewGameRuntime.RegisterControl(OwnerModGuid, id, title, tip, new NewGameControl(typeof(int), defaultValue, min, max, true));
+        return new NewGameSelection<int>(() => (int)control.Value);
+    }
+
+    /// <summary>添加连续数值滑条，端点、跨度和默认值必须有限。Adds a continuous slider with finite bounds, span and default.</summary>
+    public NewGameSelection<float> FloatRange(string id, string title, string tip, float defaultValue, float min, float max)
+    {
+        var control = NewGameRuntime.RegisterControl(OwnerModGuid, id, title, tip, new NewGameControl(typeof(float), defaultValue, min, max, false));
+        return new NewGameSelection<float>(() => control.Value);
+    }
+
     /// <summary>
     /// 查询当前模组某个新游戏开关的当前取值。
     /// Reads the current value of one new-game toggle owned by this mod.

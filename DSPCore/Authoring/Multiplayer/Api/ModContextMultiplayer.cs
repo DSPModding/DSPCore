@@ -12,10 +12,18 @@ public static class ModContextMultiplayer
     private static string Owner(ModContext mod) =>
         mod?.Guid ?? throw new ArgumentNullException(nameof(mod));
 
+    /// <summary>创建按玩家和会话去重的主机请求流，上限包含 16 字节请求头。Creates a per-player, session-aware request stream with the 16-byte header included in its limit.</summary>
+    public static HostRequestStream CreateHostRequestStream(this ModContext mod, int maxLength)
+    {
+        _ = Owner(mod);
+        return new HostRequestStream(maxLength);
+    }
+
     /// <summary>注册本模组的联机版本与加入设置。Registers this mod's multiplayer version and join settings.</summary>
     public static void RegisterModSync(this ModContext mod, string version, Action<BinaryWriter>? exportJoinState = null,
-        Action<BinaryReader>? importJoinState = null, Func<string, string, bool>? checkVersion = null) =>
-        Multiplayer.RegisterModSync(Owner(mod), version, exportJoinState, importJoinState, checkVersion);
+        Action<BinaryReader>? importJoinState = null, Func<string, string, bool>? checkVersion = null, Action? onJoinAborted = null) =>
+        Multiplayer.RegisterModSync(new ModSyncDescriptor(Owner(mod), version, exportJoinState, importJoinState, checkVersion)
+            { OnJoinAborted = onJoinAborted });
 
     /// <summary>注册本模组的联机版本与延迟至星系就绪后执行的加入设置导入。Registers this mod's multiplayer version and deferred world-ready join-state import.</summary>
     public static void RegisterModSyncWhenWorldReady(this ModContext mod, string version, Action<BinaryWriter>? exportJoinState = null,

@@ -1,8 +1,8 @@
 # KeyBinds
 
-Register translations before passing the key as `displayName`. The control page uses all registered languages. Plain text remains the fallback for Chinese and English.
+`mod.KeyBind(...)` returns a `KeyBindHandle`. Supply a callback for an action, keep the handle to poll in your own `Update`, or do both. `KeyBinds.GetAll()` returns a read-only snapshot of the declarations.
 
-The KeyBinds block lets a mod declare a default key binding, trigger timing, and callback. DSPCore polls the binding at runtime and invokes your logic. Ordinary bindings use `mod.KeyBind(id, displayName, defaultKey, callback, ...)`. Read the current declarations with `KeyBinds.GetAll()`.
+`displayName` accepts a vanilla translation key, a mod translation key or plain text. The controls page uses each language table’s translation and falls back to the supplied text. Late registration, edits and player overrides refresh loaded tables. A direct player override for the binding label wins in that language.
 
 ## What This Block Gives You
 
@@ -28,6 +28,23 @@ mod.KeyBind(
 ```
 
 `DefaultKey` uses Unity `KeyCode` names and may include simple `Ctrl`, `Alt`, or `Shift` modifiers. `Action` can be `Press`, `Hold`, or `Release`. `ConflictGroup` is written to the vanilla `BuiltinKey.conflictGroup`, so conflict checking belongs to the vanilla key-binding page.
+
+## Polling in your own Update
+
+```csharp
+// Keep the handle at startup.
+var preview = mod.KeyBind("preview", "Example.Preview", "Shift+P");
+
+// Read that same handle each frame.
+bool showPreview = preview.IsPressed;
+bool started = preview.WasPressed;
+bool finished = preview.WasReleased;
+string shortcut = preview.CurrentKey.ToTokenString(0);
+```
+
+`IsPressed` stays true while held. `WasPressed` and `WasReleased` are true only on the corresponding frame. Reading them never consumes an event. While typing, outside gameplay, in demos or during cutscenes, all three return false and callbacks pause. `CurrentKey` remains available and returns a `CombineKey` copy including modifiers. Read it again after a rebind or a reset.
+
+Omit `callback` for polling alone. Existing handles follow a replacement registered by the same mod under the same ID. Recompile callers of the old `void KeyBind(...)` signature. Existing source may ignore the return value.
 
 ## What DSPCore Does After The Call
 

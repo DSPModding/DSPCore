@@ -12,6 +12,26 @@ internal static class NewGameBoundaryTests
         NewGameRuntime.ResetForTests();
         try
         {
+            var options = DspCore.Bind("start.a", ModKind.Standard).NewGameOptions;
+            var difficulty = options.Choice("difficulty", "difficulty", "tip", DayOfWeek.Monday);
+            var count = options.IntRange("items", "items", "tip", 4, 1, 12);
+            var rate = options.FloatRange("rate", "rate", "tip", 1.25f, 0.5f, 3f);
+            var other = DspCore.Bind("start.b", ModKind.Standard).NewGameOptions.IntRange("items", "items", "tip", 8, 1, 12);
+            var group = NewGameRuntime.GetModGroups()[0];
+            group.Options[0].Control!.Select(5);
+            group.Options[1].Control!.Select(11.7f);
+            group.Options[2].Control!.Select(0.75f);
+            Equal(DayOfWeek.Friday, difficulty.Value, "enum choice");
+            Equal(12, count.Value, "whole units");
+            Equal(8, other.Value, "other owner unaffected");
+            Equal(0.75f, rate.Value, "slider updates typed value");
+            Throws<ArgumentOutOfRangeException>(() => options.FloatRange("rate", "rate", "tip", float.NaN, 0, 1), "nonfinite selection");
+            Throws<InvalidOperationException>(() => options.Toggle("items", "items", "tip"), "conflicting control type");
+            NewGameRuntime.ResetAllToDefaults();
+            Equal(4, count.Value, "reset integer");
+            Equal(1.25f, rate.Value, "reset float");
+            Equal(DayOfWeek.Monday, difficulty.Value, "reset choice");
+            NewGameRuntime.ResetForTests();
             CrossModPrefixOwnershipAndOrdering();
             NewGameRuntime.ResetForTests();
             ProviderEvaluatesOnceOutsideLock();

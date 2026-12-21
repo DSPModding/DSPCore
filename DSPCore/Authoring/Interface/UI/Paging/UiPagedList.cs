@@ -154,7 +154,7 @@ public sealed class UiPagedList<T>
     private RectTransform root = null!;
     private Action<int, T, UiPagedSlot> bind = null!;
     private UiPagingWheel? wheel;
-    private string emptyText = DefaultEmptyText;
+    private string? emptyText;
     private int renderedSelectedSlot = -1;
     private bool renderedEmpty = true;
     private float nextRefresh;
@@ -202,11 +202,12 @@ public sealed class UiPagedList<T>
     /// <summary>空态文案。Empty-state text.</summary>
     public string EmptyText
     {
-        get => emptyText;
+        get => string.IsNullOrEmpty(emptyText) ? DefaultEmptyText : ModResources.Translate(emptyText!, fallback: emptyText!);
         set
         {
-            emptyText = string.IsNullOrEmpty(value) ? DefaultEmptyText : value;
-            UiPagingWidgets.SetText(emptyHint, emptyText);
+            emptyText = value;
+            UiPagingWidgets.SetText(emptyHint, EmptyText);
+            if (renderedEmpty) OnEmptyTextChanged?.Invoke();
         }
     }
 
@@ -253,6 +254,8 @@ public sealed class UiPagedList<T>
     }
 
     internal Action? OnEmpty { get; set; }
+    internal Action? OnEmptyTextChanged { get; set; }
+    internal Action? OnLocalizationChanged { get; set; }
     internal Action<int, T>? AfterRender { get; set; }
 
     internal static UiPagedList<T> Create(RectTransform parent, string objectName, float left, float top, float width,
@@ -263,7 +266,7 @@ public sealed class UiPagedList<T>
         var list = new UiPagedList<T>();
         list.state = new UiPagedListState<T>(pageSize, keySelector);
         list.bind = bind;
-        list.emptyText = string.IsNullOrEmpty(emptyText) ? DefaultEmptyText : emptyText!;
+        list.emptyText = emptyText;
         list.root = UiPageLayout.CreateContentCard(parent, objectName, left, top, width, height);
 
         float innerWidth = width - CardPadding * 2f;
@@ -285,7 +288,7 @@ public sealed class UiPagedList<T>
         list.emptyHint = UiPageLayout.AddCenteredText(list.root, string.Empty, UiPageLayout.BodyFontSize,
             UiTextTone.Muted, TextAnchor.MiddleCenter, CardPadding, CardPadding, innerWidth, slotAreaHeight,
             objectName + "-empty", wrap: true);
-        UiPagingWidgets.SetText(list.emptyHint, list.emptyText);
+        UiPagingWidgets.SetText(list.emptyHint, list.EmptyText);
         UiPagingWidgets.SetActive(list.emptyHint.gameObject, true);
 
         float footerTop = height - CardPadding - 36f;
@@ -296,12 +299,8 @@ public sealed class UiPagedList<T>
         {
             ticker.OnTick = list.Tick;
         }
-        if (list.root.gameObject.AddComponent<UiPagingWheel>() is UiPagingWheel wheel)
-        {
-            wheel.Area = list.root;
-            wheel.OnStep = list.Step;
-            list.wheel = wheel;
-        }
+        list.wheel = UiPagingWheel.Attach(list.root, list.Step);
+        UiLocalizationWatcher.Attach(list.root, list.RefreshLocalization);
         return list;
     }
 
@@ -393,6 +392,15 @@ public sealed class UiPagedList<T>
         if (now < nextRefresh) return;
         nextRefresh = now + interval;
         Refresh(source());
+    }
+
+    private void RefreshLocalization()
+    {
+        UiPagingWidgets.SetText(emptyHint, EmptyText);
+        if (renderedEmpty) OnEmptyTextChanged?.Invoke();
+        Invalidate();
+        OnLocalizationChanged?.Invoke();
+        Render();
     }
 
     private void Step(int delta)

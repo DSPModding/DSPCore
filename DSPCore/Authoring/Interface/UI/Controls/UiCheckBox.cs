@@ -127,8 +127,7 @@ public class UiCheckBox : MonoBehaviour {
     /// <summary>设置控件的标签文本。Sets the control label.</summary>
     public void SetLabelText(string val) {
         if (LabelText != null) {
-            LabelText.text = val.Translate();
-            UpdateLabelTextWidth();
+            UiControlLocalization.SetLabel(LabelText, val, UpdateLabelTextWidth);
         }
     }
 

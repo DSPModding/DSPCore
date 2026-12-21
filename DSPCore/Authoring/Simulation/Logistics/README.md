@@ -26,3 +26,7 @@
 - 把 `EnergyMultiplier` 当作固定值直接赋值会覆盖前面优先级的倍率，叠加时应在当前值上乘加。
 - 每帧修改 `isEnabled` 依赖的状态后忘记调用 `Logistics.Refresh()`，修饰器不会重新求值。
 - 曲速速度低于巡航速度加 1 时原版不会启用曲速，调整 `WarpSpeed` 时需要同时考虑 `SailSpeed`。
+
+## 传送带入口与末端
+
+在模拟逻辑中调用 `path.TryPutAtHead(itemId, stack, inc)` 放入整组货物，入口被占用时返回 `false`。用 `path.TakeAtRear(out var count, out var inc, filter)` 取货，`filter` 为 0 时接受任意物品。返回物品编号，失败时编号、数量与总增产点数均为 0。两者沿用原版缓冲区锁，不负责联机同步。

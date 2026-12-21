@@ -20,9 +20,10 @@ public sealed class WindowScaffoldExample
     /// 创建并登记窗口；调用方仍然负责选择合适的打开时机。
     /// Creates and registers the window; the caller still chooses when to open it.
     /// </summary>
-    public void CreateWindow()
+    public void CreateWindow(ModContext mod)
     {
-        window = UiWindowManager.CreateWindow<ExampleWindow>("example-window", "Example");
+        if (window != null && !window.destroyed) return;
+        window = mod.CreateWindow<ExampleWindow>("example-window", "Example");
         window.Configure(enableFeatureConfig);
     }
 
@@ -32,7 +33,7 @@ public sealed class WindowScaffoldExample
     /// </summary>
     public void OpenWindow()
     {
-        window?.Open();
+        if (window != null && !window.destroyed) window.Open();
     }
 
     private sealed class ExampleWindow : UiWindow

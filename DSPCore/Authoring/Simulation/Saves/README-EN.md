@@ -19,6 +19,12 @@ The Saves block lets a mod store its own state in DSPCore `.dspcore` sidecar sav
 ```csharp
 private sealed class ExampleState
 {
+    [CoreSaveField("selected_item"), CoreSaveProtoId(ProtoKind.Item)]
+    public int SelectedItemId { get; set; }
+
+    [CoreSaveField("recipes"), CoreSaveProtoKey(ProtoKind.Item), CoreSaveProtoValue(ProtoKind.Recipe)]
+    public Dictionary<int, int> RecipesByItem { get; set; } = new();
+
     [CoreSaveField("counter")]
     public int Counter { get; set; }
 
@@ -36,6 +42,14 @@ Strings preserve null separately from empty. Legacy empty strings remain empty. 
 If the state object needs constructor arguments, dependency injection, or prepared defaults before registration, use the instance overload: `mod.SaveAuto(state)`.
 
 Automatic saves support `bool`, `byte`, `short`, `int`, `long`, `float`, `double`, `string`, enums, and one-dimensional arrays, `List`, `HashSet`, `Dictionary` and annotated nested objects built from supported types. Registration rejects recursive type definitions.
+
+### Remapping saved proto IDs automatically
+
+`mod.SaveAuto` uses `Saves.CurrentProtoIdRemap` once per marked ID as it reads the save. `migrate` receives local IDs. Without a mapping, IDs stay unchanged. Defaults for missing fields also stay unchanged. Markers leave the binary format intact, so you can read old saves with the same tags and types. `mod.GlobalSaveAuto` always keeps the original IDs.
+
+- Add `[CoreSaveProtoId(ProtoKind.Item)]` to a `[CoreSaveField]` member of type `int`, `int?`, or a one-dimensional array, `List` or `HashSet` of those IDs. You can nest these containers. Mark the individual members of nested objects.
+- Mark either or both sides of a dictionary with `[CoreSaveProtoKey(...)]` and `[CoreSaveProtoValue(...)]`. Each side supports the same ID types and collections. For item counts, mark only the item key. Ordinary integers such as quantities stay unchanged. Registration rejects incompatible types, missing `[CoreSaveField]` tags and invalid proto kinds.
+- A null dictionary key, duplicate key or duplicate `HashSet` element fails that field and skips `migrate`. Other readable fields still recover. Empty string keys are valid. If remapping causes a key or set element collision, or the table cannot resolve a marked managed ID, DSPCore throws `SaveImportRejectedException` to reject the load.
 
 ## Capability: Save Cross-Save Global Data
 
@@ -97,7 +111,7 @@ Each mod can register one per-save handler and one global handler. A new registr
 - Deleting a vanilla save deletes the matching `.dspcore` file.
 
 - DSPCore writes each `.dspcore` file to a temporary file in the same directory before replacing the target. Global saves retain previous blocks for absent mods and handlers whose export failed.
-- A failed export in an ordinary save leaves the block missing. A corrupt header or invalid data range triggers `IntoOtherSave()` for the affected handlers on load.
+- The game and sidecar are staged before replacing the slot. A handler export failure cancels the save. A file replacement or rotation failure triggers rollback and returns failure. This cannot guarantee recovery from a crash between file operations. A locked sidecar, malformed header, overlapping blocks or invalid ranges block loading before callbacks, even with a valid game footer. A missing sidecar remains valid.
 
 ## Strict validation: rejecting an incompatible save
 
@@ -224,9 +238,9 @@ When all identities resolve, DSPCore translates references before database looku
 
 ### Translating IDs in private data
 
-Read `Saves.CurrentProtoIdRemap` during `Import` or register `mod.OnProtoIdsRemapped(callback)` at startup. Choose one path per field and pass the original saved value. Applying a swap twice reverses it. Leave instance IDs, quantities and spray points unchanged.
+Avoid remapping marked `SaveAuto` fields again in `migrate` or `mod.OnProtoIdsRemapped`. Applying a swap twice reverses it. For custom formats, read `Saves.CurrentProtoIdRemap` during `Import` or register `mod.OnProtoIdsRemapped(callback)` at startup. Choose one path per field. `ProtoKind.Signal` covers standalone signal protos. Use `MapEncodedSignal` manually for encoded signals. Leave instance IDs, quantities and spray points unchanged.
 
-1. DSPCore prepares the table before game import. Unchanged IDs leave the table null and skip the callback. Save list previews also see a null table.
+1. DSPCore prepares the table before game import. Unchanged IDs leave the table null and skip `OnProtoIdsRemapped`. `SaveAuto` version migration still runs after a successful import. Save list previews also see a null table.
 2. After vanilla import, DSPCore runs Postload handlers, calls each registered mod once for a changed load, runs `AfterLoad` and clears the table. Registering again with the same GUID replaces the callback. Reset old state in `IntoOtherSave` because the callback can run even when your private block is absent.
 3. For legacy formats without snapshots, declare rules in the data phase. Verify the format in `DspModSaveImport.BeforeGameImport` or `Lifecycle.OnBeforeLoad` before calling `mod.ActivateLegacyProtoIds(migration)`. The rules expire after this load. Without a snapshot or activated rules, the game uses the original IDs.
 4. If a callback activates rules and then throws, DSPCore blocks the load before vanilla import. This includes repeated activation of the same rules. `OnBeforeLoad` has no registered owner GUID, so apart from explicit rejection, only that callback's own activation makes its exception block the load.
@@ -237,3 +251,5 @@ Read `Saves.CurrentProtoIdRemap` during `Import` or register `mod.OnProtoIdsRema
 - `Examples/SaveHandlerExample.cs`
 - `Examples/SaveBlocks.md`
 - `Examples/SaveBlocksExample.cs`
+
+Register, query and save global data on the game thread. After initialization, background calls throw `InvalidOperationException` before touching shared state.

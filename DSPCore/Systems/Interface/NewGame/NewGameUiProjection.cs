@@ -30,6 +30,7 @@ internal static class NewGameUiProjection
     private static readonly Color BackdropColor = new(0.02f, 0.04f, 0.07f, 0.84f);
     private static readonly Color OptionDividerColor = new(1f, 1f, 1f, 0.08f);
 
+    private static readonly List<Action> SyncControls = new();
     private static readonly Dictionary<string, UIToggle> ToggleByOptionId = new(StringComparer.Ordinal);
     private static readonly Dictionary<Transform, Vector3> OriginalPositions = new();
     private static readonly Dictionary<GameObject, bool> HiddenVanillaGroups = new();
@@ -87,6 +88,7 @@ internal static class NewGameUiProjection
 
         UpdateEntryButtonLabel();
 
+        foreach (var refresh in SyncControls) refresh();
         if (ToggleByOptionId.Count == 0) return;
 
         syncing = true;
@@ -253,6 +255,7 @@ internal static class NewGameUiProjection
         if (groups.Length == 0) return null;
 
         ToggleByOptionId.Clear();
+        SyncControls.Clear();
 
         var rootObj = new GameObject(SubPageObjectName, typeof(RectTransform), typeof(Image));
         var rootRect = rootObj.GetComponent<RectTransform>();
@@ -416,7 +419,28 @@ internal static class NewGameUiProjection
         var tip = ModResources.Translate(option.Tip, fallback: option.Tip);
         var optionId = option.Id;
 
-        var toggle = CreateCheckbox(card, "opt-toggle-" + index, 18f, top + 8f);
+        const float controlWidth = 240f;
+        var control = option.Control;
+        if (control != null)
+        {
+            float left = cardWidth - controlWidth - 22f;
+            float middle = top + rowHeight * 0.5f;
+            if (control.Labels != null)
+            {
+                var combo = UiComboBox.CreateComboBox(left, middle, card).WithItems(control.Labels)
+                    .WithIndex((int)control.Value).WithSize(controlWidth, 0f).WithOnSelChanged(i => control.Select(i));
+                SyncControls.Add(() => { if (combo != null) combo.SetIndex((int)control.Value); });
+            }
+            else
+            {
+                var slider = UiSlider.CreateSlider(left, middle, card, control.Value, control.Minimum, control.Maximum,
+                    control.Whole ? "F0" : "0.###", controlWidth);
+                slider.Slider.wholeNumbers = control.Whole;
+                slider.OnValueChanged += control.Select;
+                SyncControls.Add(() => { if (slider != null) slider.Value = control.Value; });
+            }
+        }
+        var toggle = control != null ? null : CreateCheckbox(card, "opt-toggle-" + index, 18f, top + 8f);
         if (toggle != null && toggle.toggle != null)
         {
             syncing = true;
@@ -439,7 +463,7 @@ internal static class NewGameUiProjection
         }
 
         var textLeft = 58f;
-        var textWidth = cardWidth - textLeft - 20f;
+        var textWidth = cardWidth - textLeft - 20f - (control == null ? 0f : controlWidth + 16f);
 
         var titleText = UiPageLayout.AddCenteredText(
             card,
@@ -572,7 +596,7 @@ internal static class NewGameUiProjection
             for (var j = 0; j < options.Length; j++)
             {
                 var tip = ModResources.Translate(options[j].Tip, fallback: options[j].Tip);
-                var rowHeight = MeasureOptionRowHeight(tip, textWidth);
+                var rowHeight = MeasureOptionRowHeight(tip, options[j].Control == null ? textWidth : textWidth - 256f);
                 rowHeights[j] = rowHeight;
                 total += rowHeight;
             }
@@ -682,7 +706,9 @@ internal static class NewGameUiProjection
     {
         var enabled = NewGameRuntime.CountEnabled();
         var total = 0;
-        for (var i = 0; i < groups.Length; i++) total += groups[i].Options.Length;
+        foreach (var group in groups)
+            foreach (var option in group.Options) if (option.Control == null) total++;
+        if (total == 0) return LocalizedText($"共 {groups.Length} 个模组提供开局设定。", $"{groups.Length} mods provide new-game options.");
 
         return Localization.isZHCN
             ? "共 " + groups.Length + " 个模组提供开局设定，当前已启用 " + enabled + " / " + total + " 项；各模组设定彼此独立。"
@@ -744,6 +770,7 @@ internal static class NewGameUiProjection
     private static void DestroySubPage()
     {
         ToggleByOptionId.Clear();
+        SyncControls.Clear();
         subPageSummaryText = null;
         if (subPageRoot != null)
         {

@@ -199,9 +199,27 @@ public class Patches
     }
 }
 
-public static class Harmony
+public sealed class HarmonyMethod(Type type, string name)
+{
+    public MethodInfo Method { get; } = AccessTools.Method(type, name) ?? throw new MissingMethodException(type.FullName, name);
+}
+
+public sealed class Harmony(string owner)
 {
     private static readonly Dictionary<MethodBase, Patches> Registered = new();
+
+    public void Patch(MethodInfo target, HarmonyMethod? prefix = null, HarmonyMethod? postfix = null, HarmonyMethod? finalizer = null)
+    {
+        var previous = GetPatchInfo(target);
+        Patch[] Append(IEnumerable<Patch>? patches, HarmonyMethod? method)
+        {
+            var list = patches?.ToList() ?? [];
+            if (method != null) list.Add(new Patch(method.Method, owner));
+            return list.ToArray();
+        }
+        Registered[target] = new Patches(Append(previous?.Prefixes, prefix), Append(previous?.Postfixes, postfix),
+            previous?.Transpilers.ToArray(), Append(previous?.Finalizers, finalizer));
+    }
 
     public static IEnumerable<MethodBase> GetAllPatchedMethods()
     {

@@ -38,6 +38,13 @@ internal sealed class DiagnosticRegistry
         }
     }
 
+    internal System.Reflection.Assembly GetBoundAssembly(string owner)
+    {
+        lock (syncRoot)
+            return bindings.TryGetValue(owner, out var entry) ? entry.Assembly
+                : throw new InvalidOperationException($"No DSPCore binding for {owner}.");
+    }
+
     internal bool HasBinding(string owner, System.Reflection.Assembly? assembly)
     {
         lock (syncRoot) return bindings.TryGetValue(owner, out var entry) && entry.Assembly == assembly;

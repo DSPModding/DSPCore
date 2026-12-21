@@ -21,6 +21,9 @@ public class UiDialogWindow : UiWindow
     private string messageText = string.Empty;
     private string confirmLabel = string.Empty;
     private string cancelLabel = string.Empty;
+    private Text messageLabel;
+    private UIButton confirmButton;
+    private UIButton cancelButton;
     private bool showInputField;
     private string initialInput = string.Empty;
     private Action<string> onConfirmAction;
@@ -47,7 +50,7 @@ public class UiDialogWindow : UiWindow
         string confirmText = null, string cancelText = null)
     {
         var dialog = GetOrCreateShared();
-        dialog.Configure(title, message, confirmText, cancelText ?? UiLabels.Cancel, false, string.Empty, _ => onConfirm?.Invoke(), onCancel);
+        dialog.Configure(title, message, confirmText, cancelText, false, string.Empty, _ => onConfirm?.Invoke(), onCancel);
         return dialog;
     }
 
@@ -59,7 +62,7 @@ public class UiDialogWindow : UiWindow
         Action onCancel = null, string confirmText = null, string cancelText = null)
     {
         var dialog = GetOrCreateShared();
-        dialog.Configure(title, message, confirmText, cancelText ?? UiLabels.Cancel, true, initialValue ?? string.Empty, onConfirm, onCancel);
+        dialog.Configure(title, message, confirmText, cancelText, true, initialValue ?? string.Empty, onConfirm, onCancel);
         return dialog;
     }
 
@@ -78,8 +81,8 @@ public class UiDialogWindow : UiWindow
         if (request != revision || destroyed) return;
         SetTitle(title ?? string.Empty);
         messageText = message ?? string.Empty;
-        confirmLabel = string.IsNullOrWhiteSpace(confirmText) ? UiLabels.Confirm : confirmText;
-        cancelLabel = cancelText ?? string.Empty;
+        confirmLabel = confirmText;
+        cancelLabel = cancelText;
         showInputField = hasInput;
         initialInput = inputValue ?? string.Empty;
         onConfirmAction = onConfirm;
@@ -98,6 +101,7 @@ public class UiDialogWindow : UiWindow
         bodyRoot.anchorMax = new Vector2(0f, 1f);
         bodyRoot.pivot = new Vector2(0f, 1f);
         bodyRoot.anchoredPosition = new Vector2(24f, -54f);
+        UiLocalizationWatcher.Attach(root, RefreshLabels);
     }
 
     /// <summary>打开窗口时刷新内容。Refreshes the contents when the window opens.</summary>
@@ -138,6 +142,16 @@ public class UiDialogWindow : UiWindow
         base._OnDestroy();
     }
 
+    private void RefreshLabels()
+    {
+        if (messageLabel == null) return;
+        messageLabel.text = UiControlLocalization.Translate(messageText);
+        if (confirmButton != null) confirmButton.SetText(string.IsNullOrWhiteSpace(confirmLabel)
+            ? UiLabels.Confirm : ModResources.Translate(confirmLabel, fallback: confirmLabel));
+        if (cancelButton != null) cancelButton.SetText(cancelLabel == null
+            ? UiLabels.Cancel : ModResources.Translate(cancelLabel, fallback: cancelLabel));
+    }
+
     private void RebuildBody()
     {
         if (bodyRoot == null) return;
@@ -152,7 +166,7 @@ public class UiDialogWindow : UiWindow
         float width = bodyRoot.sizeDelta.x;
         float height = bodyRoot.sizeDelta.y;
         float messageHeight = showInputField ? height - 104f : height - 58f;
-        UiPageLayout.AddCenteredText(bodyRoot, ModResources.Translate(messageText, fallback: messageText),
+        messageLabel = UiPageLayout.AddCenteredText(bodyRoot, string.Empty,
             UiPageLayout.BodyFontSize, UiTextTone.Body, TextAnchor.UpperLeft, 0f, 4f, width, Math.Max(48f, messageHeight),
             "dialog-message", wrap: true);
 
@@ -169,16 +183,16 @@ public class UiDialogWindow : UiWindow
         int shown = revision;
         float buttonY = height - 22f;
         const float btnWidth = 112f;
-        bool hasCancel = !string.IsNullOrWhiteSpace(cancelLabel);
-        if (hasCancel)
+        cancelButton = null;
+        if (cancelLabel == null || !string.IsNullOrWhiteSpace(cancelLabel))
         {
-            AddButton(width - btnWidth * 2f - 12f, buttonY, btnWidth, bodyRoot, cancelLabel, UiPageLayout.BodyFontSize, "dialog-cancel", () =>
+            cancelButton = AddButton(width - btnWidth * 2f - 12f, buttonY, btnWidth, bodyRoot, string.Empty, UiPageLayout.BodyFontSize, "dialog-cancel", () =>
             {
                 if (shown == revision && active) Close();
             });
         }
 
-        AddButton(width - btnWidth, buttonY, btnWidth, bodyRoot, confirmLabel, UiPageLayout.BodyFontSize, "dialog-confirm", () =>
+        confirmButton = AddButton(width - btnWidth, buttonY, btnWidth, bodyRoot, string.Empty, UiPageLayout.BodyFontSize, "dialog-confirm", () =>
         {
             if (shown != revision || !active) return;
             string value = activeInput != null ? activeInput.text : string.Empty;
@@ -188,5 +202,6 @@ public class UiDialogWindow : UiWindow
             Close();
             callback?.Invoke(value);
         });
+        RefreshLabels();
     }
 }

@@ -36,7 +36,7 @@ Install `DSPModding-DSPCore` and its dependencies through r2modman or Thundersto
 
 ### More player features
 
-- **Dedicated Mod New-Game Settings Sub-Page**: When installed mods register new-game toggles, galaxy creation adds a single **Mod Start Options → Mod Options >>** entry row below sandbox mode; clicking it opens a scrollable full-screen sub-page grouped by mod display name, with `Esc` returning cleanly to galaxy creation.
+- **Dedicated Mod New-Game Settings Sub-Page**: When installed mods register new-game options, galaxy creation adds a single **Mod Start Options → Mod Options >>** entry row below sandbox mode; clicking it opens a scrollable full-screen sub-page grouped by mod display name, with `Esc` returning cleanly to galaxy creation.
 - **Dynamic Icon Atlas Expansion**: When combined mods exceed the vanilla `25×25` (625-slot) `IconSet` limit, DSPCore dynamically expands the atlas to `32×32` / `40×40` / `50×50` / `64×64` (up to 4,096 slots) and patches 3D world shaders at runtime to eliminate atlas overflow warnings.
 - **Multi-row build bar** supports additional rows. When no DSPCore BuildBar save exists yet, row-1 slots are imported once from `RebindBuildBar`'s `CustomBarBind.cfg`.
 - **Vanilla achievements** are enabled by default. Mods can disable them locally and on the platform together. Locked entries show the source and reason. Milky Way and leaderboard uploads have a separate switch.
@@ -69,7 +69,7 @@ DSPCore separates **required conventions** from **opt-in capabilities** so new m
 | --- | --- | --- |
 | **Required** | `[BepInPlugin]` + `[BepInDependency(DSPCorePlugin.PluginGuid)]` | Declares your unique GUID and guarantees loading after `DSPCore` |
 | **Required** | `var mod = DspCore.Bind(this, ModKind.Standard);` | Binds your scoped `ModContext` (GUID, asset root, assembly, `.cfg`) in `Awake()`. All DSPCore registrations attach to `mod`—no `using (StartModLoad(...))` scope block is needed |
-| **Recommended** | `mod.SetDisplayName(key)` + `xxx.Resource.dll` | All author APIs take **localization keys only**. Pack per-language JSON files (`Locale/zh-CN.json` … `ru-RU.json`) and PNG icons into a companion resource DLL (`MyMod.Resource.dll`) so your main DLL stays code-only and lightweight for other mods to reference. Falls back to plugin name / GUID if omitted |
+| **Recommended** | `mod.SetDisplayName(key)` + `xxx.Resource.dll` | Prefer localization keys for player-facing text. Individual APIs document when literal text is accepted. Pack per-language JSON files (`Locale/zh-CN.json` … `ru-RU.json`) and PNG icons into a companion resource DLL (`MyMod.Resource.dll`) so your main DLL stays code-only and lightweight for other mods to reference. Falls back to plugin name / GUID if omitted |
 | **Recommended (JSON)** | Reuse game-bundled `Newtonsoft.Json.dll` | DSP already ships `Newtonsoft.Json.dll` `13.0.2` (`AssemblyVersion=13.0.0.0`) under `DSPGAME_Data\Managed\`. Reference it with `<Private>false</Private>` or `ExcludeAssets="runtime"` and **never ship `Newtonsoft.Json.dll` in your Thunderstore ZIP**. Translation JSON loading uses DSPCore's built-in zero-dependency parser |
 | **Recommended (by mod type)** | `mod.BlockCompetitiveUpload()` | Recommended for gameplay/balance/content mods: blocks Milky Way / leaderboard uploads while **keeping local and Steam achievements enabled**. Pure UI / utility mods can omit it |
 | **Optional** | `exclusiveDomains: new[] { ExclusiveDomains.TechTreeOverhaul }` | Declare additional exclusive domains at binding. Total conversions must select `ModKind.VanillaOverhaul`. Unresolved conflicts block new games, continuation and loading. |
@@ -259,7 +259,7 @@ All author-facing APIs live in `namespace DSPCore;`. Every capability directory 
 | Multi-Row Build Bar | `mod.AddToBuildBar` / `ItemProtoBuilder.BuildBar` | Explicit conflict policies, row 2+ buttons, player hotkey overrides, and `RebindBuildBar` import | [BuildBar](DSPCore/Authoring/Interface/BuildBar/README-EN.md) |
 | Key Binds | `mod.KeyBind` | Modifier key polling, vanilla `BuiltinKey` Controls-page injection, and `keybinds.dat` persistence | [KeyBinds](DSPCore/Authoring/Interface/KeyBinds/README-EN.md) |
 | Options | `mod.OptionsSection` / `OptionSection.ShowInSettings` / `OptionEntry<T>` / `BindBool` / `BindIntRange` | Reactive config entries, per-mod `.cfg`, opt-in vanilla Options Mod Settings tab, and snapshot import/export | [Options](DSPCore/Authoring/Interface/Options/README-EN.md) |
-| New Game Options | `mod.NewGameOptions.Toggle(...)`, `mod.OnNewGame(...)` | Single galaxy-select entry button + scrollable per-mod sub-page, independent toggles, and new-game callbacks | [NewGame](DSPCore/Authoring/Interface/NewGame/README-EN.md) |
+| New Game Options | `mod.NewGameOptions.Toggle / Choice / IntRange / FloatRange`, `mod.OnNewGame(...)` | Single galaxy-select entry button + scrollable per-mod sub-page, toggles, dropdowns, sliders, and new-game callbacks | [NewGame](DSPCore/Authoring/Interface/NewGame/README-EN.md) |
 | Common UI Framework | `UiWindowManager`, `UiWindow`, controls, grid & card scaffolds | Reusable window lifecycle, controls, declarative grid layout, and scaffolds (no business panels) | [UI](DSPCore/Authoring/Interface/UI/README-EN.md) |
 
 ### Multiplayer
@@ -282,7 +282,7 @@ During the transition period, players can keep legacy libraries enabled alongsid
 | `BuildBarTool` | `UIBuildMenu.StaticLoad` patch runs after `BuildBarTool` while preserving author defaults and player overrides | `mod.AddToBuildBar` / `ItemProtoBuilder.BuildBar` |
 | `RebindBuildBar` | Imports row-1 `BuildBarBinds` from `CustomBarBind.cfg` when no DSPCore BuildBar save exists; does not take over its UI | Players can use DSPCore's built-in build-bar hotkeys directly |
 
-> Runtime takeover policies in `DSPCore/Compatibility/Takeover/` are **disabled by default** and report their status in error diagnostics.
+> [Legacy routing](DSPCore/Compatibility/Takeover/README-EN.md) covers selected translation, build bar and save callbacks. Diagnostics show which calls were routed and which stayed with the original plugin.
 
 ---
 
