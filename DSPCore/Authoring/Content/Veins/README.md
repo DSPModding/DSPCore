@@ -30,7 +30,7 @@ mod.ModifyPlanetTheme(1, theme => theme.SetVeinDistribution(veinId, spotCount: 2
 
 ## 查询和存档
 
-本模组用 `mod.TryGetVeinId("aluminum", out var id)`，跨模组用 `Veins.TryGetVeinId("other.mod:aluminum", out var id)`。全局查询短键遇到重名时返回 `false`，编号清零。`Veins.GetAll()` 返回按编号排列的声明快照。`Veins.GetVeinTypeCount()` 无锁返回枚举上限，原版为 15，首次投射前按已登记的最大编号加一计算，投射后以已生效的上限为准。编号可能不连续。
+本模组用 `mod.TryGetVeinId("aluminum", out var id)`，跨模组用 `ProtoIds.TryGetVeinId("other.mod:aluminum", out var id)`。全局查询短键遇到重名时返回 `false`，编号清零。`ProtoIds.GetVeinTypeCount()` 无锁返回枚举上限，原版为 15，首次投射前按已登记的最大编号加一计算，投射后以已生效的上限为准。编号可能不连续。
 
 配置目录下的 `DSPCore/StableProtoIds.tsv` 保留历史分配，同一配置下调整注册顺序会复用旧编号。原版占用 1 到 14，自定义编号为 15 到 63，共 49 个位置，耗尽时登记失败。请保持本地键稳定并随配置迁移此文件。存档快照记录已投射的矿脉。读档前如发现矿脉缺失或编号变化，框架会列出相关身份并拒绝读档。仅新增矿脉不影响旧身份。没有身份记录的旧存档仍按原编号读取，首次升级请保留原模组和注册顺序。
 

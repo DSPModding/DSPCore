@@ -118,13 +118,10 @@ Pages, sections, and handles write the owning mod GUID onto option descriptors a
 
 ```csharp
 string text = Options.ExportText();
-OptionImportReport report = Options.ImportText(text);
-
-IReadOnlyList<OptionValueSnapshot> values = Options.ExportValues();
-OptionImportReport valueReport = Options.ImportValues(values);
+var report = Options.ImportText(text);
 ```
 
-`ExportValues()` returns `OptionValueSnapshot` entries carrying `OwnerModGuid`; `ExportText()` creates copyable, storable text and appends a Base64-encoded owner mod GUID column for owned entries, while three-column text still imports. `ImportText(...)` and `ImportValues(...)` only write to options that are currently registered and bound to the BepInEx config; unknown keys, invalid-format lines, and unavailable values are reported through `OptionImportReport.SkippedKeys`. Importing never creates new option descriptors.
+`Options.ExportText()` includes the owning mod. `Options.ImportText(text)` also accepts legacy three-column data, updates only registered and bound entries, and returns `(AppliedCount, SkippedCount, SkippedKeys)`. Unknown keys, malformed rows and unwritable entries leave existing values intact.
 
 ## Capability: Hosting Existing Strongly-Typed ConfigEntry & Double Options
 
@@ -155,14 +152,14 @@ Fluent `OptionEntry<T>` metadata updates the same descriptor read by the vanilla
 
 A translated option description key is resolved in the current language when bound to `.cfg`, falling back to the raw key when no translation exists. Settings pages measure wrapped tooltip lines so long hints do not overlap the following row. `Float` / `Double` writes reject `NaN`, `Infinity`, and `-Infinity`; invalid input fields revert to the current value, and slider step correction does not commit twice on synchronous reentry. `OptionEntry<T>.OnChanged(...)` isolates each subscriber exception so one failing handler does not block other subscribers or cache updates.
 
-`OptionDescriptor.Choices` is the single choice list, typed `OptionChoice[]`, carrying each raw value and optional display name; `BindEnum` builds choices from enum names, while `BindChoice` and `.Choices(...)` can replace display names. `OptionDescriptor.ShowInSettings` controls vanilla settings-tab visibility. An invalid numeric `OptionDescriptor.Format` falls back to the default format instead of interrupting tab switches for every mod's settings page; range sliders normalize non-finite bounds to a finite range, and invalid input or steps never write `NaN` or `Infinity`.
+`entry.Choices(...)` is the single choice list, typed `OptionChoice[]`, carrying each raw value and optional display name; `BindEnum` builds choices from enum names, while `BindChoice` and `.Choices(...)` can replace display names. `entry.ShowInSettings()` controls vanilla settings-tab visibility. An invalid numeric `entry.Format(...)` falls back to the default format instead of interrupting tab switches for every mod's settings page; range sliders normalize non-finite bounds to a finite range, and invalid input or steps never write `NaN` or `Infinity`.
 
 ## Boundaries
 
 - Backing BepInEx entries bind with native CLR types (`bool`, `int`, `float`, `double`, `string`) and reuse existing entries on the same file; enums and text still serialize as strings.
 - Every `OptionSection` `Bind*` method returns `OptionEntry<T>`; one-shot bare-value `String`/`Bool`/`Int` methods and duplicate static ownerless registration entries are gone.
 - `.Order(...)` controls the order of rows within the page. Reset writes the declared default.
-- The static `Options` class keeps only `OpenWindow()` and global snapshot tools (`ExportValues` / `ExportText` / `ImportValues` / `ImportText`); option registration, lookup, and scope views live on `mod` contexts or internal runtime facilities.
+- The static `Options` class keeps only `OpenWindow()` and global snapshot tools (`ExportText` / `ImportText`); option registration, lookup, and scope views live on `mod` contexts or internal runtime facilities.
 - The text export format is for DSPCore's own `ImportText(...)` round trip, not a hand-editing format; importing only overwrites registered and bound options.
 - Config keys should stay stable so player configuration remains valid. Identical section, key, and page ID values across mods remain isolated; registrations with blank or null page title, page ID, or config key are rejected.
 - `OptionRuntime` and `OptionRegistry` are internal runtime facilities, not author-facing APIs; tests inspect snapshots and isolation through internal assembly access.

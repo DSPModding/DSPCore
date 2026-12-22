@@ -1212,7 +1212,7 @@ public sealed class UIAssemblerWindow
     }
 }
 
-public sealed class ErrorReporter
+internal sealed class ErrorReporter
 {
     private readonly List<Exception> reports = new();
 

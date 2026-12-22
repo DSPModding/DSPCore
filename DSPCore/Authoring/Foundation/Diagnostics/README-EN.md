@@ -1,6 +1,6 @@
 # Author Declaration Diagnostics
 
-The Diagnostics module lets DSPCore check author-registered declarations during startup and write suspicious declarations to the log and copyable diagnostic text. The public surface includes `mod.Info(...)`, `mod.Warn(...)`, `mod.Error(...)`, `Diagnostics.RunBuiltInChecks()`, and `Diagnostics.GetIssues()`.
+DSPCore checks declarations at startup. Report mod-specific findings with `mod.Info`, `mod.Warn` or `mod.Error` to include them in logs and diagnostic text.
 
 ## What This Module Provides
 
@@ -22,10 +22,10 @@ Keep `code` stable so authors and players can search logs. Use `subject` for the
 
 ## Capability: Built-In Checks
 
-Startup runs built-in checks once automatically. Tests or debugging code can also read them manually:
+Read the diagnostic text to show the latest findings in your UI.
 
 ```csharp
-IReadOnlyList<DiagnosticIssue> issues = Diagnostics.RunBuiltInChecks();
+string text = Errors.BuildDiagnosticText();
 ```
 
 Current built-in checks cover:
@@ -41,11 +41,11 @@ Current built-in checks cover:
 
 Call `DspCore.Bind(this).Exclusive(ExclusiveDomain.GalaxyGeneration)` in `Awake` to claim additional domains. Total conversions call `mod.AsVanillaOverhaul()`. Two total conversions conflict even when they touch separate resources.
 
-| Check | Query on `Diagnostics` | Result |
-| --- | --- | --- |
-| Exclusive domains | `GetExclusiveDomainClaims()`, `GetExclusiveDomainConflicts()` | One `mod.conflict.exclusiveDomain` error per unresolved pair. The menu alerts once. Each new game, continuation and load checks again. Batch mode logs and blocks without a dialog. |
-| Vanilla field writes | `GetVanillaMutationConflicts()` | A `proto.vanilla.writeConflict` error identifies the proto, field, both GUIDs and phases. |
-| Harmony patches | `GetHarmonyPatchCollisions()` | `harmony.patch.collision` is informational. `IsOrdered` means every conflicting pair has an explicit `before` or `after` edge. |
+| Check | Result |
+| --- | --- |
+| Exclusive domains | One `mod.conflict.exclusiveDomain` error per unresolved pair. The menu alerts once. Each new game, continuation and load checks again. Batch mode logs and blocks without a dialog. |
+| Vanilla field writes | A `proto.vanilla.writeConflict` error identifies the proto, field, both GUIDs and phases. |
+| Harmony patches | `harmony.patch.collision` is informational. `IsOrdered` means every conflicting pair has an explicit `before` or `after` edge. |
 
 The copied error report lists all three under `== Conflict Governance ==`. See the [adapter scenario](Examples/ConflictGovernance.md) and [code](Examples/ConflictGovernanceExample.cs).
 
@@ -67,12 +67,12 @@ DSPCore retains references to protos present before `Data` and compares values a
 
 ### Patch scan
 
-After loading, DSPCore flags multiple transpiler owners on one method or a `bool` prefix alongside another owner's patch. Postfixes and `void` prefixes alone are safe. `RunBuiltInChecks()` reevaluates declarations and reuses the load-time field history and patch snapshot.
+After loading, DSPCore flags multiple transpiler owners on one method or a `bool` prefix alongside another owner's patch. Postfixes and `void` prefixes alone are safe.
 
 ## Boundaries
 
 - Ordinary diagnostics are advisory. Missing or inconsistent bindings, unresolved exclusive domains and conflicting vanilla field writes block game entry.
-- Built-in checks only inspect declarations currently registered with DSPCore. If a mod registers declarations later, call `Diagnostics.RunBuiltInChecks()` after that registration or report issues manually.
+- Validate late registrations in the mod and report problems with `mod.Warn` or `mod.Error`.
 - Diagnostic collections and built-in results are safe for concurrent reads and writes; while built-in checks run, calls to `mod.Info(...)`, `mod.Warn(...)` or `mod.Error(...)` from other threads stay in the manual list instead of being merged into that built-in result or cleared.
 - Duplicate `GridIndex` checks cover items and recipes registered through DSPCore. The vanilla field audit covers edits within the three callback phases above.
 - Localization checks only require common Chinese/English base entries. They do not judge text quality or full language coverage.

@@ -6,7 +6,7 @@ namespace DSPCore;
 /// 描述一个可由 DSPCore 管理的补丁。
 /// Describes a patch managed by DSPCore.
 /// </summary>
-public sealed record PatchDescriptor
+internal sealed record PatchDescriptor
 {
     internal PatchDescriptor(string Id,
         string OwnerModGuid,

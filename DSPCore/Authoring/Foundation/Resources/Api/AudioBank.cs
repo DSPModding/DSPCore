@@ -19,7 +19,7 @@ public sealed class AudioBank
     /// <param name="pack">资源包。Resource pack.</param>
     /// <param name="embeddedResourceName">嵌入 AssetBundle 的 manifest 资源名。Manifest resource name of the embedded AssetBundle.</param>
     /// <param name="trackNames">包内 AudioClip 名称，顺序决定曲目索引。AudioClip names inside the bundle; their order defines track indices.</param>
-    public AudioBank(ModResourcePack pack, string embeddedResourceName, params string[] trackNames)
+    internal AudioBank(ModResourcePack pack, string embeddedResourceName, params string[] trackNames)
         : this(pack?.Assembly ?? throw new ArgumentNullException(nameof(pack)), embeddedResourceName, trackNames)
     {
     }
@@ -31,7 +31,7 @@ public sealed class AudioBank
     /// <param name="assembly">包含嵌入资源的程序集。Assembly that contains the embedded resource.</param>
     /// <param name="embeddedResourceName">嵌入 AssetBundle 的 manifest 资源名。Manifest resource name of the embedded AssetBundle.</param>
     /// <param name="trackNames">包内 AudioClip 名称，顺序决定曲目索引。AudioClip names inside the bundle; their order defines track indices.</param>
-    public AudioBank(Assembly assembly, string embeddedResourceName, params string[] trackNames)
+    internal AudioBank(Assembly assembly, string embeddedResourceName, params string[] trackNames)
     {
         if (assembly == null)
         {

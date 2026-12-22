@@ -2,8 +2,7 @@ using System;
 
 namespace DSPCore;
 
-/// <summary>为当前模组扩展星图。Extends the starmap for the bound mod.</summary>
-public static class StarmapExtensions
+public static partial class ModExtensions
 {
     /// <summary>为当前模组登记共享星图开关。Registers a shared starmap toggle for this mod.</summary>
     public static void RegisterStarmapToggle(this ModContext mod, string id, string labelKey, Action<bool> change) =>

@@ -3,8 +3,7 @@ using System.Collections.Generic;
 
 namespace DSPCore;
 
-/// <summary>以当前模组身份声明巨构和发射物规则。Declares structures and launcher rules for the bound mod.</summary>
-public static class MegaStructureExtensions
+public static partial class ModExtensions
 {
     /// <summary>用本地键和名称翻译键创建巨构声明。Starts a structure declaration with a local key and display name key.</summary>
     public static MegaStructureBuilder CreateMegaStructure(this ModContext mod, string key, string displayNameKey)

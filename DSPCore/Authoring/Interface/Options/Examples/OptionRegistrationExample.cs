@@ -38,7 +38,7 @@ internal static class OptionRegistrationExample
         return Options.ExportText();
     }
 
-    public static OptionImportReport ImportFromClipboard(string exportedText)
+    public static (int AppliedCount, int SkippedCount, System.Collections.Generic.IReadOnlyList<string> SkippedKeys) ImportFromClipboard(string exportedText)
     {
         // ImportText only applies values for currently registered and bound options.
         // Unknown lines and unavailable config entries are reported instead of being ignored.

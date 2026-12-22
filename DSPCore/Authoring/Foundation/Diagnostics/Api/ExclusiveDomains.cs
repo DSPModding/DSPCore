@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace DSPCore;
 
 /// <summary>模组声明的类型，默认为普通模组。The declared mod kind, defaulting to Standard.</summary>
-public enum ModKind
+internal enum ModKind
 {
     /// <summary>普通模组，仍参与资源冲突检查。A regular mod subject to resource conflict checks.</summary>
     Standard = 1,
@@ -47,7 +47,7 @@ internal static class ExclusiveDomains
 }
 
 /// <summary>记录一个模组的独占域声明快照。Captures one mod's exclusive domain claim.</summary>
-public sealed class ExclusiveDomainClaim
+internal sealed class ExclusiveDomainClaim
 {
     internal ExclusiveDomainClaim(string domain, string owner, string? reason, IReadOnlyList<string> compatible)
     {
@@ -70,7 +70,7 @@ public sealed class ExclusiveDomainClaim
 }
 
 /// <summary>同一独占域内尚未声明兼容的一对模组。A pair of claims without declared compatibility in one domain.</summary>
-public sealed class ExclusiveDomainConflict
+internal sealed class ExclusiveDomainConflict
 {
     internal ExclusiveDomainConflict(ExclusiveDomainClaim first, ExclusiveDomainClaim second)
     {

@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace DSPCore;
 
 /// <summary>声明归属于一颗恒星的虚拟生产或研究来源。Declares a virtual production or research source owned by a star.</summary>
-public sealed record VirtualStatSourceDescriptor
+internal sealed record VirtualStatSourceDescriptor
 {
     internal VirtualStatSourceDescriptor(string sourceKey, string ownerModGuid, int starIndex, string displayNameKey)
     {

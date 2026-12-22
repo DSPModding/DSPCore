@@ -1,33 +1,9 @@
-# IconSetRegistration
+# 已有物品换图 / Replace an existing item icon
 
-本场景用于注册图标描述，并按需把图标应用到目标 Proto。
+在 Awake 调用 `IconSetRegistrationExample.Register(mod)`，并将 `icons/iron.png` 放在资源根下。示例在 DataUpdates 中取得原版铁矿并写入虚拟路径，配方若没有独立图标会继承首个产物的图标。传送带材质可通过示例中的 `SetCargoMaterial` 单独调整。
 
-## 适用时机
+Call `IconSetRegistrationExample.Register(mod)` in Awake and ship `icons/iron.png` under the resource root. The example edits vanilla iron ore during DataUpdates. Recipes with no separate icon inherit the first product's sprite. Use the sample's `SetCargoMaterial` to adjust conveyor materials independently.
 
-- 模组有共享图标资源，其他功能块需要按稳定 ID 引用。
-- 需要把 PNG、Unity Resources、嵌入 PNG 或 AssetBundle 图标绑定到物品、配方、科技等 Proto。
-- 同一模组的图标共享 owner、资源根和 assembly，希望减少重复参数。
-- 目标 Proto 类型已经能从调用名表达时，优先使用 `pack.ItemIcon(...)`、`RecipeIcon(...)`、`TechIcon(...)` 等 typed helper。
+路径省去 `.png`。请在图集生成前完成挂载和换图。 / Omit `.png` from the path. Mount the source and set the path before atlas creation.
 
-## 关键参数
-
-- `Id`：图标稳定 ID。
-- `AssetPath`：PNG 或资源路径。
-- `mod.Resources`：复用绑定时的模组身份、资源根和程序集。
-- `resourceName` 填写绑定插件程序集内嵌入 PNG 的完整清单资源名。
-- `bundlePath` / `assetName`：AssetBundle 文件路径和其中的 Sprite / Texture2D 资源名。
-- `FallbackIconId`：加载失败时使用的备用图标。
-- `ItemIcon` / `RecipeIcon` / `TechIcon` / `TutorialIcon` / `SignalIcon`：资源包上的 typed 绑定入口，减少重复 `ProtoKind` 参数。
-
-## 运行时前提
-
-在图标运行时桥接应用资源前完成注册。图标功能块不创建 Proto；需要目标 Proto 时先通过 ProtoRegistration 注册。用 `pack.IconFromAssemblyFile(...)` 时，DSPCore 在解析图标时按所属模组查找资源 DLL。使用 AssetBundle 时，文件路径必须在运行时可访问。
-
-## 常见误用
-
-- 不要把图标 ID 设计成临时文件名。
-- 不要把资源包 `rootPath` 和嵌入资源名拼在一起；嵌入资源名必须是完整 manifest resource name。
-- 不要在 Icons 中写物品或配方创建逻辑。
-- 绑定嵌入资源或 AssetBundle 时，使用构建器的 `.IconFromEmbedded(...)` 或 `.IconFromAssetBundle(...)`。已有原型可将挂载后的虚拟路径传给 `pack.ItemIcon(...)` 等对应方法。
-
-代码示例见 `IconSetRegistrationExample.cs`。
+[IconSetRegistrationExample.cs](IconSetRegistrationExample.cs)

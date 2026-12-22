@@ -42,13 +42,13 @@ internal static partial class Program
             Equal(ProtoKind.Item, part.Kind, "typed item kind");
             Equal("part", part.Purpose, "typed item purpose");
 
-            var error = a.ReportError("Example", "message", "trace");
-            var exception = b.ReportException(new InvalidOperationException("failure"));
-            Equal("proto.a", error.OwnerModGuid, "error owner");
-            Equal("proto.b", exception.OwnerModGuid, "exception owner");
+            a.ReportError("Example", "message", "trace");
+            b.ReportException(new InvalidOperationException("failure"));
             var reports = Errors.GetReports();
-            Equal(1, reports.Count(r => r.Equals(error)), "report appears once");
-            Equal(1, reports.Count(r => r.Equals(exception)), "exception appears once");
+            var error = reports.Single(r => r.OwnerModGuid == "proto.a");
+            var exception = reports.Single(r => r.OwnerModGuid == "proto.b");
+            Equal("message", error.Message, "reported error appears once under its owner");
+            Equal("failure", exception.Message, "exception appears once under its owner");
             DspCore.ResetForTests();
             False(ProtoIds.TryGetTechId("proto.b:guide", out _), "next session drops forward lookup");
             False(ProtoIds.TryGetStableKey(ProtoKind.Tech, techA, out _), "next session drops reverse lookup");

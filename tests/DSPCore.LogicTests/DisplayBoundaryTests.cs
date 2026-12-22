@@ -13,22 +13,22 @@ internal static partial class Program
 
     private static void GridIndexLayoutBoundaries()
     {
-        Equal(3101, GridIndexes.From(3, 1, 1), "first legal cell");
-        Equal(3999, GridIndexes.From(3, 9, 99), "last legal cell");
-        Equal(3, GridIndexes.From(3, 9, 99) / 1000, "max row and index stay on the same page");
-        True(PickerLayoutPlanner.TryGetCell(GridIndexes.From(3, 9, 99), out var row, out var column), "max legal cell parses");
+        Equal(3101, TabSlot.GridIndex(3, 1, 1), "first legal cell");
+        Equal(3999, TabSlot.GridIndex(3, 9, 99), "last legal cell");
+        Equal(3, TabSlot.GridIndex(3, 9, 99) / 1000, "max row and index stay on the same page");
+        True(PickerLayoutPlanner.TryGetCell(TabSlot.GridIndex(3, 9, 99), out var row, out var column), "max legal cell parses");
         Equal(8, row, "max row is zero-based row 8");
         Equal(98, column, "max column is zero-based column 98");
-        Equal(3105, GridIndexes.From(new TabSlot(3), 1, 5), "tab slot overload matches category encoding");
+        Equal(3105, TabSlot.GridIndex(new TabSlot(3), 1, 5), "tab slot overload matches category encoding");
 
-        Reject<ArgumentOutOfRangeException>(() => GridIndexes.From(3, 0, 1));
-        Reject<ArgumentOutOfRangeException>(() => GridIndexes.From(3, 10, 1));
-        Reject<ArgumentOutOfRangeException>(() => GridIndexes.From(3, 1, 0));
-        Reject<ArgumentOutOfRangeException>(() => GridIndexes.From(3, 1, 100));
-        Reject<ArgumentOutOfRangeException>(() => GridIndexes.From(0, 1, 1));
-        Reject<ArgumentOutOfRangeException>(() => GridIndexes.From(-1, 1, 1));
-        Reject<ArgumentOutOfRangeException>(() => GridIndexes.From(new TabSlot(0), 1, 1));
-        Reject<ArgumentOutOfRangeException>(() => GridIndexes.From(int.MaxValue, 1, 1));
+        Reject<ArgumentOutOfRangeException>(() => TabSlot.GridIndex(3, 0, 1));
+        Reject<ArgumentOutOfRangeException>(() => TabSlot.GridIndex(3, 10, 1));
+        Reject<ArgumentOutOfRangeException>(() => TabSlot.GridIndex(3, 1, 0));
+        Reject<ArgumentOutOfRangeException>(() => TabSlot.GridIndex(3, 1, 100));
+        Reject<ArgumentOutOfRangeException>(() => TabSlot.GridIndex(0, 1, 1));
+        Reject<ArgumentOutOfRangeException>(() => TabSlot.GridIndex(-1, 1, 1));
+        Reject<ArgumentOutOfRangeException>(() => TabSlot.GridIndex(new TabSlot(0), 1, 1));
+        Reject<ArgumentOutOfRangeException>(() => TabSlot.GridIndex(int.MaxValue, 1, 1));
 
         var item = new ItemProto { ID = 1001 };
         Reject<ArgumentOutOfRangeException>(() => item.SetGridIndex(3, 10, 1));

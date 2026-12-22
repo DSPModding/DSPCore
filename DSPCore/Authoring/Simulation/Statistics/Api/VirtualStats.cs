@@ -9,7 +9,7 @@ public static class VirtualStats
     public static bool IsRegistered(string sourceKey) => VirtualStatsRuntime.IsRegistered(sourceKey);
 
     /// <summary>返回当前注册来源的快照。Returns a snapshot of the registered sources.</summary>
-    public static IReadOnlyList<VirtualStatSourceDescriptor> GetAll() => VirtualStatsRuntime.Sources.ToArray();
+    internal static IReadOnlyList<VirtualStatSourceDescriptor> GetAll() => VirtualStatsRuntime.Sources.ToArray();
 
     /// <summary>按稳定键取得活动来源的天体编号，空键返回 false。Gets the virtual astro ID of an active source by stable key and returns false for a null or empty key.</summary>
     public static bool TryGetVirtualAstroId(string sourceKey, out int virtualAstroId)

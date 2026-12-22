@@ -1,12 +1,13 @@
-# Mounting Icons / 挂载图标
+# 挂载图标 / Mounting icons
 
-在插件 `Awake` 中选择一种来源挂载图标，三个方法可独立使用：
-- **纯资源 DLL（推荐用于 Thunderstore 发布）**：`Example.Icons.machine.png` 挂载为 `Assets/example/dll/machine`；完整的纯图片 `.csproj` 模板与 Thunderstore 平铺打包说明见 [ResourceDllPackaging.md](ResourceDllPackaging.md)。
-- **AssetBundle**：`assets/icons/machine.png` 挂载为 `Assets/example/bundle/machine`。
-- **本地目录**：`icons/machine.png` 挂载为 `Assets/example/png/machine`。
+在 Awake 选择合适的来源。DLL 的清单前缀可省略尾点，虚拟前缀必须以 `/` 结尾。可把挂载后的完整路径写入 `IconPath` 或传给 `Resources.Load<Sprite>`。
 
-挂载后虚拟路径末尾均为 `machine`，可直接写入 `IconPath`、传给原型构建器 `.Icon(...)` 或直接通过 `Resources.Load<Sprite>(...)` 读取。
+Choose a source in Awake. The manifest prefix accepts an optional trailing dot. The virtual prefix must end in `/`. Use the full mounted path for `IconPath` or `Resources.Load<Sprite>`.
 
-Choose the icon source you ship and mount it in `Awake`. For Thunderstore packages (where zip files flatten directories), packaging PNGs into a pure resource DLL is strongly recommended — see [ResourceDllPackaging.md](ResourceDllPackaging.md) for a ready-to-copy `.csproj` template.
+| 来源 / Source | 文件 / File | 虚拟路径 / Virtual path |
+| --- | --- | --- |
+| DLL | `Example.Icons.machine.png` | `Assets/example/dll/machine` |
+| AssetBundle | `assets/icons/machine.png` | `Assets/example/bundle/machine` |
+| 本地目录 / Directory | `icons/machine.png` | `Assets/example/png/machine` |
 
-[VirtualIconMountsExample.cs](VirtualIconMountsExample.cs)
+[VirtualIconMountsExample.cs](VirtualIconMountsExample.cs) · [资源 DLL / Resource DLL](ResourceDllPackaging.md)

@@ -64,7 +64,7 @@ internal static class TabContextBoundaryTests
         Throws<ArgumentException>(() => ModContext.QualifySimulationKey("mod.a", "bad::key"), "empty segment rejected");
         Throws<ArgumentException>(() => ModContext.QualifySimulationKey("mod.a", "mod.a:"), "prefix-only key rejected");
 
-        Throws<ArgumentNullException>(() => MegaStructureExtensions.CreateMegaStructure(null!, "key", "name"), "missing owner rejected");
+        Throws<ArgumentNullException>(() => ModExtensions.CreateMegaStructure(null!, "key", "name"), "missing owner rejected");
         Throws<ArgumentException>(() => context.RegisterVirtualStatSource(null!, 0, "orbit"), "null virtual source key rejected");
         Throws<ArgumentException>(() => context.CreateMegaStructure(" ", "name"), "blank structure key rejected");
         Throws<ArgumentException>(() => context.CreateMegaStructure("key", " "), "blank structure display name rejected");
@@ -75,13 +75,13 @@ internal static class TabContextBoundaryTests
         Throws<ArgumentException>(() => context.RegisterProfilerEntry("id", " ", null), "blank profiler display name rejected");
 
         True(DspCore.Tabs.TryGetSlot("machines", out _), "short tab id remains resolvable");
-        var cell = GridIndexes.From(virtualSlot, 2, 3);
+        var cell = TabSlot.GridIndex(virtualSlot, 2, 3);
         var peer = new ModContext("mod.b", ModKind.Standard, root, typeof(TabContextBoundaryTests).Assembly, null);
         var peerSlot = peer.RegisterTab("machines", "tab.peer", "Assets/icons/other.png");
-        False(Tabs.TryGetSlot("machines", out _), "late owner invalidates cached unique short id");
-        True(Tabs.TryGetSlot("mod.a:machines", out var original), "existing layout resolves by owner");
-        Equal(cell, GridIndexes.From(original, 2, 3), "old cell remains addressable");
-        True(cell != GridIndexes.From(peerSlot, 2, 3), "same row and column on another page cannot alias");
+        False(TabSlot.TryGet("machines", out _), "late owner invalidates cached unique short id");
+        True(TabSlot.TryGet("mod.a:machines", out var original), "existing layout resolves by owner");
+        Equal(cell, TabSlot.GridIndex(original, 2, 3), "old cell remains addressable");
+        True(cell != TabSlot.GridIndex(peerSlot, 2, 3), "same row and column on another page cannot alias");
     }
 
     private static void TabRegistryCrossModIdentity()

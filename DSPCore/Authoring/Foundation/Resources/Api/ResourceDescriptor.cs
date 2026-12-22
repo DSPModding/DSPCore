@@ -4,7 +4,7 @@ namespace DSPCore;
 /// 描述一个模组资源根。
 /// Describes a mod resource root.
 /// </summary>
-public sealed record ResourceDescriptor
+internal sealed record ResourceDescriptor
 {
     internal ResourceDescriptor(string Id, string OwnerModGuid, string Keyword, string RootPath, string? BundleName = null)
     {

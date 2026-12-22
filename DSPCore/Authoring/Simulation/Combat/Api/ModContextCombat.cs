@@ -2,8 +2,7 @@ using System;
 
 namespace DSPCore;
 
-/// <summary>管理绑定模组的战斗回调。Manages combat callbacks for the bound mod.</summary>
-public static class ModContextCombat
+public static partial class ModExtensions
 {
     /// <summary>替换本模组整组战斗回调，释放句柄仅移除本次注册。Replaces this mod's combat callbacks and returns a handle for this registration only.</summary>
     public static IDisposable RegisterCombatHooks(this ModContext mod, Action<CombatHooks> configure)

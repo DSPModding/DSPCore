@@ -5,7 +5,7 @@ namespace DSPCore;
 /// Represents an assigned proto tab slot.
 /// </summary>
 /// <param name="Value">游戏分类编号。Game category value.</param>
-public readonly record struct TabSlot(int Value)
+public readonly partial record struct TabSlot(int Value)
 {
     /// <summary>
     /// 第一个 DSPCore 自定义分页槽位。

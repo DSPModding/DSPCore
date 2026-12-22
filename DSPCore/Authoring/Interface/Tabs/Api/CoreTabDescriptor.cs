@@ -4,7 +4,7 @@ namespace DSPCore;
 /// 描述一个 DSPCore 分页。
 /// Describes a DSPCore tab.
 /// </summary>
-public sealed record CoreTabDescriptor
+internal sealed record CoreTabDescriptor
 {
     internal CoreTabDescriptor(string Id, string OwnerModGuid, string Title, string IconId, int Order = 0)
     {

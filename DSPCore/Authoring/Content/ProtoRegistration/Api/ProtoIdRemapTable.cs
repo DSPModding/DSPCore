@@ -6,7 +6,7 @@ using System.Linq;
 namespace DSPCore;
 
 /// <summary>描述经来源版本确认后才可使用的旧编号。Describes an old ID scoped to a verified source format.</summary>
-public sealed record LegacyProtoId
+internal sealed record LegacyProtoId
 {
     internal LegacyProtoId(ProtoKind Kind, string OwnerModGuid, string StableKey, int SavedId, string Migration, string? ItemKey = null)
     {
@@ -86,13 +86,13 @@ public static partial class ProtoIds
     }
 
     /// <summary>取得当前生效的不可变快照。Gets the immutable active snapshot.</summary>
-    public static ProtoIdSnapshot GetSnapshot() => StableProtoIdRuntime.Snapshot;
+    internal static ProtoIdSnapshot GetSnapshot() => StableProtoIdRuntime.Snapshot;
 
     /// <summary>按当前身份和已声明别名解释来源快照。Resolves a source snapshot using current identities and declared aliases.</summary>
-    public static ProtoIdRemapTable Resolve(ProtoIdSnapshot saved) => new(saved, GetSnapshot(), StableProtoIdRuntime.ResolveAlias);
+    internal static ProtoIdRemapTable Resolve(ProtoIdSnapshot saved) => new(saved, GetSnapshot(), StableProtoIdRuntime.ResolveAlias);
 
     /// <summary>取得已声明历史规则的不可变快照。Gets an immutable snapshot of declared historical rules.</summary>
-    public static IReadOnlyList<LegacyProtoId> GetLegacyIds() => Array.AsReadOnly(StableProtoIdRuntime.GetLegacySnapshot());
+    internal static IReadOnlyList<LegacyProtoId> GetLegacyIds() => Array.AsReadOnly(StableProtoIdRuntime.GetLegacySnapshot());
 }
 
 /// <summary>将来源编号一次性映射到目标编号，保留缺失身份。Maps each source ID once and retains unresolved identities.</summary>
@@ -103,17 +103,17 @@ public sealed class ProtoIdRemapTable
     private readonly HashSet<(ProtoKind, int)> missing = new();
 
     /// <summary>获取无法安全解析的身份。Gets the identities that could not be resolved safely.</summary>
-    public IReadOnlyList<ProtoIdEntry> Unresolved { get; }
+    internal IReadOnlyList<ProtoIdEntry> Unresolved { get; }
     /// <summary>是否有已知编号发生变化。Indicates whether any known ID moved.</summary>
     public bool HasChanges { get; }
     /// <summary>是否有缺失或不兼容的记录。Indicates whether entries are missing or incompatible.</summary>
     public bool HasUnresolvedEntries => missing.Count != 0;
     /// <summary>获取本次转换的来源快照。Gets the source snapshot for this conversion.</summary>
-    public ProtoIdSnapshot Saved { get; }
+    internal ProtoIdSnapshot Saved { get; }
     internal ProtoIdSnapshot Current { get; }
 
     /// <summary>按两个快照中的主身份建立映射。Builds a mapping from canonical identities in two snapshots.</summary>
-    public ProtoIdRemapTable(ProtoIdSnapshot saved, ProtoIdSnapshot current) : this(saved, current, _ => null) { }
+    internal ProtoIdRemapTable(ProtoIdSnapshot saved, ProtoIdSnapshot current) : this(saved, current, _ => null) { }
 
     internal ProtoIdRemapTable(ProtoIdSnapshot saved, ProtoIdSnapshot current, Func<ProtoIdEntry, ProtoIdEntry?> alias,
         Dictionary<(int Item, int Model), int>? scopedModels = null)

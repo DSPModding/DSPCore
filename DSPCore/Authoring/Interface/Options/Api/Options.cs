@@ -36,7 +36,7 @@ public static class Options
     /// Exports current values of all registered options.
     /// </summary>
     /// <returns>配置值快照。Option value snapshots.</returns>
-    public static IReadOnlyList<OptionValueSnapshot> ExportValues()
+    internal static IReadOnlyList<OptionValueSnapshot> ExportValues()
     {
         return ExportValues(DspCore.Options);
     }
@@ -57,7 +57,7 @@ public static class Options
     /// </summary>
     /// <param name="values">配置值快照。Option value snapshots.</param>
     /// <returns>导入结果。Import result.</returns>
-    public static OptionImportReport ImportValues(IEnumerable<OptionValueSnapshot> values)
+    internal static OptionImportReport ImportValues(IEnumerable<OptionValueSnapshot> values)
     {
         return ImportValues(DspCore.Options, values);
     }
@@ -68,9 +68,10 @@ public static class Options
     /// </summary>
     /// <param name="text">配置文本。Option text.</param>
     /// <returns>导入结果。Import result.</returns>
-    public static OptionImportReport ImportText(string text)
+    public static (int AppliedCount, int SkippedCount, IReadOnlyList<string> SkippedKeys) ImportText(string text)
     {
-        return ImportText(DspCore.Options, text);
+        var report = ImportText(DspCore.Options, text);
+        return (report.AppliedCount, report.SkippedCount, report.SkippedKeys);
     }
 
     internal static bool TryGetOption(string? ownerModGuid, string section, string key, out OptionDescriptor descriptor)
@@ -762,11 +763,7 @@ public static class Options
     }
 }
 
-/// <summary>
-/// 为 ModContext 提供配置页面、配置分区和模组作用域注册表的扩展入口。
-/// Provides ModContext extension entry points for option pages, sections and mod-scoped registries.
-/// </summary>
-public static class ModContextOptionsExtensions
+public static partial class ModExtensions
 {
     /// <summary>
     /// 注册当前模组的设置页上下文。

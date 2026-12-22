@@ -44,7 +44,7 @@ mod.Patch("integration", ApplyTargetPluginIntegration, p => p
 
 `mod.Patch(...)` is the normal author entry. `p.RequirePlugin(...)` is for integration patches that depend on another plugin. DSPCore applies registered declarations after `DSPCorePlugin.Awake()` assembles built-in runtime patches. If another mod registers a patch after DSPCore has started, DSPCore immediately tries to apply it with the existing Harmony instance. Patch identity combines the declaring mod GUID and the patch ID, so different mods can use the same ID without suppressing each other. If the target plugin is missing, the version is too old, `When` returns false, or `When` / `disabledReason` throws (reported to Errors), DSPCore logs the reason and skips `apply` without reserving the patch identity, so a later registration with the same ID can retry. For the same mod and ID, a patch that has applied or whose `apply` callback failed will not run again, avoiding duplicate patches and repeated side effects.
 
-Use `Patches.GetAll()` to inspect declarations. The apply callback installs the actual patch using your mod’s runtime code.
+Install patches in the `apply` callback passed to `mod.Patch`.
 
 ## Lifecycle callbacks
 

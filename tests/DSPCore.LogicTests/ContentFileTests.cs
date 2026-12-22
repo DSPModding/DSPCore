@@ -41,7 +41,7 @@ internal static partial class Program
             var path = Path.Combine(root, "content.json");
             File.WriteAllText(path, hidden.Replace("gridIndex\":0", "gridIndex\":1101").Replace("fp1", ""));
             Reject<InvalidDataException>(() => mod.ImportContentFile("content.json"));
-            False(Tabs.TryGetSlot("file:parts", out _), "invalid file declarations register no tab");
+            False(TabSlot.TryGet("file:parts", out _), "invalid file declarations register no tab");
             File.WriteAllText(path, hidden, new System.Text.UTF8Encoding(true));
             mod.ImportContentFile("content.json");
         }
@@ -52,18 +52,21 @@ internal static partial class Program
         var external = new ModContext("file.external", ModKind.Standard, AppContext.BaseDirectory, typeof(string).Assembly, null);
         Reject<FileNotFoundException>(() => bound.ImportEmbeddedContent(resource, typeof(string).Assembly));
         Reject<FileNotFoundException>(() => external.ImportEmbeddedContent(resource));
+        var companion = new ModContext("file.companion", ModKind.Standard, AppContext.BaseDirectory, typeof(string).Assembly, null);
+        companion.UseResourceAssembly(typeof(Program).Assembly).ImportEmbeddedContent(resource);
+        Reject<FileNotFoundException>(() => external.ImportEmbeddedContent(resource));
         bound.ImportEmbeddedContent(resource);
         external.ImportEmbeddedContent(resource, typeof(Program).Assembly);
-        False(Tabs.TryGetSlot("line", out _), "invalid input left no tab");
+        False(TabSlot.TryGet("line", out _), "invalid input left no tab");
         DspCore.Bind("other", ModKind.Standard).RegisterTab("line", "Other");
         mod.ImportContent(json);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
         Equal(1101, LDB.items.Select(1101)!.GridIndex, "existing content waits for updates");
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
-        True(Tabs.TryGetSlot("file:line", out var tab), "owner-specific tab");
+        True(TabSlot.TryGet("file:line", out var tab), "owner-specific tab");
         var embedded = LDB.items.dataArray.Where(i => i.Name == "embedded-part").ToArray();
-        Equal(2, embedded.Length, "both bound and explicit assemblies supply content");
-        True(embedded[0].ID != embedded[1].ID, "two mods may import the same local key");
+        Equal(3, embedded.Length, "plugin, companion and explicit assemblies supply content");
+        Equal(3, embedded.Select(i => i.ID).Distinct().Count(), "three mods may import the same local key");
         True(embedded.All(i => i.GridIndex == 0 && i.StackSize == 17 && i.IconTag == "" && i.IconPath == ""),
             "embedded hidden items omit icon and tag safely");
         var part = LDB.items.dataArray.Single(i => i.Name == "file-part");

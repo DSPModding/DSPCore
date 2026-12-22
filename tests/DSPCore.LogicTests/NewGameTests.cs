@@ -219,10 +219,10 @@ internal static partial class Program
         Expect<NotSupportedException>(() => planet.SetBirthResourcePoint(0, expected), "Set throws NotSupportedException without backing fields");
         Expect<ArgumentOutOfRangeException>(() => planet.GetBirthResourcePoint(-1), "negative slot throws ArgumentOutOfRangeException");
         Expect<ArgumentOutOfRangeException>(() => planet.SetBirthResourcePoint(5, expected), "slot above the maximum throws ArgumentOutOfRangeException");
-        Expect<ArgumentNullException>(() => PlanetDataBirthResourcePointExtensions.GetBirthResourcePoint(null!, 0), "null planet is rejected on Get");
-        Expect<ArgumentNullException>(() => PlanetDataBirthResourcePointExtensions.TryGetBirthResourcePoint(null!, 0, out _), "null planet is rejected on TryGet");
-        Expect<ArgumentNullException>(() => PlanetDataBirthResourcePointExtensions.SetBirthResourcePoint(null!, 0, expected), "null planet is rejected on Set");
-        Expect<ArgumentNullException>(() => PlanetDataBirthResourcePointExtensions.TrySetBirthResourcePoint(null!, 0, expected), "null planet is rejected on TrySet");
+        Expect<ArgumentNullException>(() => GameExtensions.GetBirthResourcePoint(null!, 0), "null planet is rejected on Get");
+        Expect<ArgumentNullException>(() => GameExtensions.TryGetBirthResourcePoint(null!, 0, out _), "null planet is rejected on TryGet");
+        Expect<ArgumentNullException>(() => GameExtensions.SetBirthResourcePoint(null!, 0, expected), "null planet is rejected on Set");
+        Expect<ArgumentNullException>(() => GameExtensions.TrySetBirthResourcePoint(null!, 0, expected), "null planet is rejected on TrySet");
     }
 
     private static void Expect<TException>(Action action, string message)

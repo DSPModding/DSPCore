@@ -41,7 +41,7 @@ public static class Achievements
     /// Gets all achievement policy declarations.
     /// </summary>
     /// <returns>声明快照。Snapshot of declarations.</returns>
-    public static IReadOnlyCollection<AchievementPolicyDeclaration> GetDeclarations()
+    internal static IReadOnlyCollection<AchievementPolicyDeclaration> GetDeclarations()
     {
         return DspCore.Achievements.GetDeclarations();
     }

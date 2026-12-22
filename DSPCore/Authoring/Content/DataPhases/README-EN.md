@@ -24,7 +24,7 @@ Copy one [localized Vanilla.cs template](../../../../Templates/Vanilla/) into yo
 After binding in `Awake`, choose one [import source](Examples/ContentImportExample.cs) and import each declaration once.
 
 - `mod.ImportContentFile("content.json")` reads from the mod resource root and respects `.Assets(...)`.
-- `mod.ImportEmbeddedContent("Example.Assets.content.json")` uses the full manifest name in the bound assembly. Pass `assembly: resources` to read from a loaded companion assembly.
+- `mod.ImportEmbeddedContent("Example.Assets.content.json")` uses the assembly selected by `mod.UseResourceAssembly`, defaulting to the plugin assembly. Pass `assembly:` to override it for a single import.
 - `mod.ImportContent(json)` accepts JSON text directly.
 
 All three validate up to 16 × 1024 × 1024 characters before registering tabs and callbacks. Read failures throw. Open the [sample](Examples/content.json) in the [layout editor](../../../../tools/DSPCore.LayoutEditor/README-EN.md), move cells or edit connections, export “模组内容 JSON” and replace the file before the next launch. Avoid duplicate declarations in code.

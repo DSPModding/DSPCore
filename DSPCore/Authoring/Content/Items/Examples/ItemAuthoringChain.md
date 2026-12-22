@@ -17,7 +17,7 @@
 
 ## 运行时前提
 
-在 DSPCore 应用 proto 阶段前完成注册。`BindIcon(...)` 只登记图标 descriptor，目标物品必须在图标 runtime 应用时已经进入 LDB。
+先用 `mod.Resources.MountIconDirectory` 挂载目录，再把 `Assets/...` 路径写入 `IconPath`。
 
 ## 常见误用
 

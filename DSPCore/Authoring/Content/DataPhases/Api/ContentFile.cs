@@ -10,8 +10,7 @@ using UnityEngine;
 
 namespace DSPCore;
 
-/// <summary>从编辑器内容文件登记原型。Registers prototypes from an editor content file.</summary>
-public static class ContentFileExtensions
+public static partial class ModExtensions
 {
     /// <summary>读取 JSON 文本，在 Data 创建内容，在 DataUpdates 调整已有布局。Reads JSON text, creates content in Data and edits existing layouts in DataUpdates.</summary>
     public static void ImportContent(this ModContext mod, string json)
@@ -30,12 +29,12 @@ public static class ContentFileExtensions
         mod.ImportContent(ContentFile.ReadText(stream));
     }
 
-    /// <summary>按清单资源名导入嵌入的 JSON 内容，默认使用绑定程序集。Imports embedded JSON by manifest resource name from the bound assembly unless another is supplied.</summary>
+    /// <summary>按清单资源名导入嵌入的 JSON 内容，默认使用模组当前资源程序集。Imports embedded JSON by manifest resource name from the current resource assembly unless another is supplied.</summary>
     public static void ImportEmbeddedContent(this ModContext mod, string resourceName, Assembly? assembly = null)
     {
         if (mod == null) throw new ArgumentNullException(nameof(mod));
         if (string.IsNullOrWhiteSpace(resourceName)) throw new ArgumentException("A manifest resource name is required.", nameof(resourceName));
-        using var stream = (assembly ?? mod.Assembly).GetManifestResourceStream(resourceName)
+        using var stream = (assembly ?? mod.ResourceAssembly).GetManifestResourceStream(resourceName)
             ?? throw new FileNotFoundException($"Embedded content '{resourceName}' was not found.", resourceName);
         mod.ImportContent(ContentFile.ReadText(stream));
     }
@@ -184,7 +183,7 @@ internal sealed class ContentFile
         return ids.Select((id, i) => products.TryGetValue(id, out var key) ? new ItemAmount(key, counts[i]) : new ItemAmount(id, counts[i])).ToArray();
     }
 
-    private int Grid(int value) => value < 3000 ? value : GridIndexes.From(pages[value / 1000].resolved, value / 100 % 10, value % 100);
+    private int Grid(int value) => value < 3000 ? value : TabSlot.GridIndex(pages[value / 1000].resolved, value / 100 % 10, value % 100);
 
     internal void Register(ModContext mod)
     {
@@ -198,7 +197,7 @@ internal sealed class ContentFile
     private void Create(ProtoPhaseContext data)
     {
         foreach (var tab in pages.Values)
-            if (tab.title == null && !Tabs.TryGetSlot(tab.id, out tab.resolved)) throw new InvalidDataException($"Unknown tab {tab.id}.");
+            if (tab.title == null && !TabSlot.TryGet(tab.id, out tab.resolved)) throw new InvalidDataException($"Unknown tab {tab.id}.");
         foreach (var row in items!)
         {
             if (row.key == null) continue;

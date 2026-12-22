@@ -15,13 +15,5 @@ internal static class ConflictGovernanceExample
         }, o => o.After("example.recipe.balance"));
     }
 
-    internal static void Describe(Action<string> log)
-    {
-        foreach (var pair in Diagnostics.GetExclusiveDomainConflicts())
-            log($"{pair.DomainId} | {pair.First.OwnerModGuid} | {pair.Second.OwnerModGuid}");
-        foreach (var write in Diagnostics.GetVanillaMutationConflicts())
-            log($"{write.ProtoKind} {write.ProtoId}.{write.FieldName} | {write.FirstModGuid} -> {write.SecondModGuid}");
-        foreach (var patch in Diagnostics.GetHarmonyPatchCollisions())
-            log($"{patch.TargetMethod} | {string.Join(", ", patch.Owners)} | ordered={patch.IsOrdered}");
-    }
+    internal static void Describe(Action<string> log) => log(Errors.BuildDiagnosticText());
 }

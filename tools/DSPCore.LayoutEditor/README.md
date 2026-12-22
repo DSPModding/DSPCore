@@ -27,7 +27,7 @@
 4. **信号图标区（Signal Icons）**：
    - 展示快照中已载入的信号条目预览，为后续信号网格编辑预留工作区。
 5. **一键导出代码与补丁**：
-   - **DSPCore C# 代码**：生成可直接编译的 `LayoutOverrides.cs`，包含 `mod.RegisterTab(...)` + `mod.DataUpdates(...)` / `mod.DataFinalFixes(...)` 代码片段（自动使用 `GridIndexes.From(...)`、`Position`、`PreTechs`、`SetPreTechsImplicit`、`SetHidden`、`SetPage` 等官方 API）。
+   - **DSPCore C# 代码**：生成可直接编译的 `LayoutOverrides.cs`，包含 `mod.RegisterTab(...)` + `mod.DataUpdates(...)` / `mod.DataFinalFixes(...)` 代码片段（自动使用 `TabSlot.GridIndex(...)`、`Position`、`PreTechs`、`SetPreTechsImplicit`、`SetHidden`、`SetPage` 等官方 API）。
    - **增量 JSON Patch（`layout-overrides.json`）**：适合数据驱动型大型模组（如创世之书 / 轨道环等）按补丁加载。
    - **完整修订表 JSON**：按模组 GUID 或仅修改项导出修订后的完整 `tabs / items / recipes / techs` 表。
 

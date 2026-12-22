@@ -212,11 +212,11 @@ public sealed class TechProtoBuilder
     }
 
     /// <summary>将 AB 包中的图标绑定到科技。 Binds an AssetBundle icon to the tech.</summary>
-    public TechProtoBuilder IconFromAssetBundle(string bundlePath, string assetName, string? fallbackIconId = null) =>
+    internal TechProtoBuilder IconFromAssetBundle(string bundlePath, string assetName, string? fallbackIconId = null) =>
         BindIcon(IconAssetPaths.AssetBundle(bundlePath, assetName), fallbackIconId);
 
     /// <summary>从指定程序集读取嵌入图标，默认使用绑定模组的程序集。Loads an embedded icon from the specified assembly or the bound mod assembly by default.</summary>
-    public TechProtoBuilder IconFromEmbedded(string resourceName, string? fallbackIconId = null, Assembly? assembly = null) =>
+    internal TechProtoBuilder IconFromEmbedded(string resourceName, string? fallbackIconId = null, Assembly? assembly = null) =>
         BindIcon(IconAssetPaths.Embedded(assembly ?? DspCore.Diagnostics.GetBoundAssembly(ownerModGuid), resourceName), fallbackIconId);
 
     private TechProtoBuilder BindIcon(string path, string? fallbackIconId, string? virtualPath = null)

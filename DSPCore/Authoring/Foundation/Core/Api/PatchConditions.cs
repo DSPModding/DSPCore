@@ -7,7 +7,7 @@ namespace DSPCore;
 /// 提供常用补丁启用条件。
 /// Provides common patch enable conditions.
 /// </summary>
-public static class PatchConditions
+internal static class PatchConditions
 {
     /// <summary>
     /// 判断指定插件是否已加载并满足最低版本。
@@ -41,7 +41,7 @@ public static class PatchConditions
     /// <param name="pluginGuid">插件 GUID。Plugin GUID.</param>
     /// <param name="minimumVersion">可选最低版本。Optional minimum version.</param>
     /// <returns>禁用原因。Disabled reason.</returns>
-    public static string GetPluginRequirementReason(string pluginGuid, string? minimumVersion = null)
+    internal static string GetPluginRequirementReason(string pluginGuid, string? minimumVersion = null)
     {
         if (!Chainloader.PluginInfos.TryGetValue(pluginGuid, out var plugin))
         {

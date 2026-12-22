@@ -13,8 +13,7 @@ public sealed partial class ModContext
     public NewGameOptionContext NewGameOptions => newGameOptions ??= new NewGameOptionContext(Guid);
 }
 
-/// <summary>订阅本模组的新游戏回调。Subscribes to new games for the bound mod.</summary>
-public static class NewGameExtensions
+public static partial class ModExtensions
 {
     /// <summary>订阅新游戏创建成功事件，演示与读档时跳过。Subscribes to successful new-game creation, skipping demos and loads.</summary>
     /// <returns>释放后不再接收后续新游戏事件。Dispose to skip future new-game events.</returns>

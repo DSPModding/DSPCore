@@ -879,7 +879,7 @@ internal static partial class Program
         int sulfurId = veins.CreateVein("sulfur", 1102, VeinCategory.Rare, new Color32(240, 220, 60, 255)).Name("Sulfur").Description("S").Register();
         Equal(15, aluminumId, "first custom vein follows vanilla");
         Equal(16, sulfurId, "next vein auto-assigned contiguous ID 16");
-        Equal(17, Veins.GetVeinTypeCount(), "vein type count expanded to 17");
+        Equal(17, ProtoIds.GetVeinTypeCount(), "vein type count expanded to 17");
 
         VeinRuntime.Apply();
         Equal(16, LDB.veins.dataArray.Length, "LDB.veins expanded to 16 entries");

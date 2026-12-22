@@ -75,7 +75,9 @@ To build this example, copy [zh-CN/Vanilla.cs](Templates/Vanilla/zh-CN/Vanilla.c
 | Add a recipe | `data.CreateRecipe("core", [new(plate, 2)], [new(core)])` | Inputs precede outputs. A known first product supplies its name, tag and grid cell. The game handles the icon. |
 | Unlock a recipe | `data.CreateTech(key, cost).UnlockRecipe(recipe.Id)` | Chain more unlocks as needed. Use `ResearchCost.Seconds` for base duration and total quantities or `ResearchCost.Hash` for total hashes and points per hash. |
 
-Use `GridIndexes.From(tab, row, index)` for visible cells and 0 to hide an item. Preview technology positions in the layout editor and export C#. See [Builders](DSPCore/Authoring/Content/Builders/README-EN.md) and the [AI development guide](DSPCore/Authoring/AI.md).
+Use `TabSlot.GridIndex(tab, row, index)` for visible cells and 0 to hide an item. Preview technology positions in the layout editor and export C#. See [Builders](DSPCore/Authoring/Content/Builders/README-EN.md) and the [AI development guide](DSPCore/Authoring/AI.md).
+
+**Getting started** covers `DspCore.Bind(this)`, resources and content in `mod.Data`. **Advanced features** include windows, settings, components, the build bar and saves. **Ecosystem integration** covers `Interop`, `Multiplayer`, `Production` and legacy saves. Use `Errors.BuildDiagnosticText()` to identify conflicting mods and targets.
 
 ### 1. New Mod Starter Template (Required vs. Recommended vs. Optional)
 
@@ -114,9 +116,10 @@ public sealed class QuantumModPlugin : BaseUnityPlugin
 Add the following calls to `Awake()` as needed. The `Assets/quantum/` icons in the next section use this mount and require a companion `QuantumMod.Resource.dll`. See the [new game example](DSPCore/Authoring/Interface/NewGame/Examples/NewGameOptionsExample.cs) for start options.
 
 ```csharp
-var res = mod.Resources.LoadResourceAssembly("QuantumMod.Resource.dll");
-mod.Localization.LoadEmbeddedByLanguage("QuantumMod.Resource.Locale.", res, defaultLanguage: "en-US");
-mod.Resources.MountResourceAssembly(res, "QuantumMod.Resource.Sprites.", "Assets/quantum/");
+mod.UseResourceAssembly("QuantumMod.Resource.dll");
+mod.Resources.MountResourceAssembly("QuantumMod.Resource.Sprites", "Assets/quantum/");
+mod.Localization.SetDefaultLanguage("en-US");
+mod.Localization.Load("QuantumMod.Resource.Locale");
 mod.SetDisplayName("mod.quantum.title");
 ```
 
@@ -132,7 +135,7 @@ TabSlot tab = mod.RegisterTab("quantum", "tab.quantum.title", "Assets/quantum/ta
 mod.Data(data =>
 {
     var chip = data.CreateItem("quantum-chip", EItemType.Component, 200,
-        "Assets/quantum/chip", "qchip", GridIndexes.From(tab, 1, 1))
+        "Assets/quantum/chip", "qchip", TabSlot.GridIndex(tab, 1, 1))
         .Name("item.quantum_chip.name").Description("item.quantum_chip.desc");
 
     data.CloneBuilding("quantum-assembler", sourceItemId: 2305).Name("item.quantum_assembler.name")
@@ -223,7 +226,7 @@ All author-facing APIs live in `namespace DSPCore;`. Every capability directory 
 | Cross-Mod Interop | `mod.RegisterCommand` / `Interop.TryInvoke` / `mod.Subscribe` / `mod.Publish` / `mod.PublishService` | Zero-DLL-reference service registry, named RPC commands, and lock-free isolated event bus | [Interop](DSPCore/Authoring/Foundation/Interop/README-EN.md) |
 | Resources & Localization | `mod.Resources` / `mod.Localization` / `ModResources.Translate` | Resource roots, virtual icon mounts, bilingual localization, and player TSV overrides | [Resources](DSPCore/Authoring/Foundation/Resources/README-EN.md) |
 | Diagnostics | `mod.Warn(...)` / `mod.Error(...)` | Post-`VFPreload` author declaration checks (IDs, GridIndex, tab icons, options, language pairs) | [Diagnostics](DSPCore/Authoring/Foundation/Diagnostics/README-EN.md) |
-| Mod conflicts | `mod.Exclusive(...)`, `Diagnostics.GetExclusiveDomainConflicts()` | Main menu alerts for exclusive claims, diagnostic reports for vanilla field writes and Harmony collisions | [Conflict governance](DSPCore/Authoring/Foundation/Diagnostics/README-EN.md#conflict-governance) |
+| Mod conflicts | `mod.Exclusive(...)`, `Errors.BuildDiagnosticText()` | Main menu alerts for exclusive claims, diagnostic reports for vanilla field writes and Harmony collisions | [Conflict governance](DSPCore/Authoring/Foundation/Diagnostics/README-EN.md#conflict-governance) |
 | Errors & Reports | `mod.ReportException(...)`, `Errors.BuildDiagnosticText(...)` | Fatal error Copy/Close buttons, planet/entity context reports, and Harmony patch map | [Errors](DSPCore/Authoring/Foundation/Errors/README-EN.md) |
 | Achievements | `mod.SetVanillaAchievementsEnabled(false)`, `mod.SetCompetitiveUploadBlocked()` | Controls local and platform vanilla achievements together, independently of competitive uploads | [Achievements](DSPCore/Authoring/Foundation/Achievements/README-EN.md) |
 
@@ -265,7 +268,7 @@ All author-facing APIs live in `namespace DSPCore;`. Every capability directory 
 
 | Capability | Recommended Entry Points | Overview | Docs |
 | --- | --- | --- | --- |
-| Custom Tabs | `mod.RegisterTab` / `Tabs.TryGetSlot` | Allocates `TabSlot` and projects tabs to item, recipe, replicator, signal, and tag-icon pickers | [Tabs](DSPCore/Authoring/Interface/Tabs/README-EN.md) |
+| Custom Tabs | `mod.RegisterTab` / `TabSlot.TryGet` | Allocates `TabSlot` and projects tabs to item, recipe, replicator, signal, and tag-icon pickers | [Tabs](DSPCore/Authoring/Interface/Tabs/README-EN.md) |
 | Picker Surfaces | `mod.PickItem()` / `mod.PickRecipe()` / `mod.PickSignal()` | Live filtering, duplicate `GridIndex` fallback, and dynamic row/column expansion | [Pickers](DSPCore/Authoring/Interface/Pickers/README-EN.md) |
 | Multi-Row Build Bar | `mod.RegisterBuildBarItem` / `ItemProtoBuilder.BuildBar` | Explicit conflict policies, row 2+ buttons, player hotkey overrides, and `RebindBuildBar` import | [BuildBar](DSPCore/Authoring/Interface/BuildBar/README-EN.md) |
 | Key Binds | `mod.BindKey` | Modifier key polling, vanilla `BuiltinKey` Controls-page injection, and `keybinds.dat` persistence | [KeyBinds](DSPCore/Authoring/Interface/KeyBinds/README-EN.md) |

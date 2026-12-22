@@ -17,7 +17,7 @@ public enum VeinCategory
 /// 描述一个自定义矿脉原型的注册信息、着色与沙盒显示设置。
 /// Describes registration metadata, coloring, and sandbox visibility for a custom vein proto.
 /// </summary>
-public sealed class VeinDescriptor
+internal sealed class VeinDescriptor
 {
     internal VeinDescriptor(ModContext mod, string key, string nameKey, int miningItemId, VeinCategory category, Color32 color)
     {

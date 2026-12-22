@@ -33,8 +33,8 @@ internal static partial class Program
         Equal("A", descriptor.OwnerModGuid, "descriptor owner is trimmed");
         Equal("Ore", descriptor.Name, "name key is trimmed");
         True(a.TryGetVeinId(" ore ", out int lookup) && lookup == ore, "lookup trims local key");
-        True(Veins.TryGetVeinId(" A : ore ", out int qualified) && qualified == ore, "qualified lookup normalizes fragments");
-        True(Veins.TryGetVeinId(" ore ", out int unique) && unique == ore, "unique short lookup");
+        True(ProtoIds.TryGetVeinId(" A : ore ", out int qualified) && qualified == ore, "qualified lookup normalizes fragments");
+        True(ProtoIds.TryGetVeinId(" ore ", out int unique) && unique == ore, "unique short lookup");
         False(b.TryGetVeinId("A:ore", out _), "scoped lookup rejects a foreign prefix");
         var theme = new ThemeProto().SetVeinDistribution(ore, 2, 1, 1).SetRareVein(ore, 1, 0, 0, 1);
         Equal(16, b.CreateVein("ore", 1102, VeinCategory.Rare, default).Name("Other").Register(), "other owner has its own slot");

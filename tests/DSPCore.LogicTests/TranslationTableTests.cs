@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 
 namespace DSPCore.LogicTests;
@@ -21,6 +22,7 @@ internal static partial class Program
         DeduplicationTests();
         FileLoadTests();
         EmbeddedLoadTests();
+        ModLocalizationSources();
         SingleLanguageOverridePreservesOtherVanillaTranslations();
         LoadedLanguageRefreshOnExistingKeyUpdate();
         LocaleOverrideAndRegistryTests();
@@ -377,6 +379,63 @@ internal static partial class Program
         var blankName = TranslationTableLoader.LoadEmbedded(" ", typeof(Program).Assembly, ownerModGuid: "tt-mod-h");
         False(blankName.Succeeded, "blank resource name fails");
         True(blankName.Issues.Any(issue => issue.Kind == TranslationIssueKind.MissingResource), "blank resource name issue");
+    }
+
+    private static void ModLocalizationSources()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dspcore-locales-" + Guid.NewGuid().ToString("N"));
+        var directory = Directory.CreateDirectory(Path.Combine(root, "Languages"));
+        try
+        {
+            var mod = DspCore.Bind("tt.sources", ModKind.Standard, root);
+            var localization = mod.Localization;
+            mod.UseResourceAssembly(new LocaleAssembly());
+            localization.SetDefaultLanguage("zh-CN").Load("Fixture.Locale");
+            Equal("机器 {0}", ModResources.Translate("sources.machine", "zhCN"), "companion prefix adds a dot");
+            False(ModResources.TryTranslate("sources.machine", out _, "enUS"), "no synthetic translation");
+            localization.SetText("sources.machine", "zhCN", "机床 {0}").Load("Fixture.Locale.");
+            Equal("机床 {0}", ModResources.Translate("sources.machine", "zhCN"), "dotted prefix deduplicates");
+            Equal("机床 2", "sources.machine".Translate(2), "formatting uses registered translations");
+
+            File.WriteAllText(Path.Combine(directory.FullName, "de-DE.json"), "{\"sources.local\":\"Deutsch\"}");
+            File.WriteAllText(Path.Combine(root, "extra.json"), "{\"sources.file\":{\"ru\":\"Привет\"}}");
+            localization.Load("Languages").Load("extra.json");
+            Equal("Deutsch", ModResources.Translate("sources.local", "de"), "relative directory");
+            Equal("Привет", ModResources.Translate("sources.file", "ru"), "relative JSON file");
+            localization.LoadTable(new Dictionary<string, Dictionary<string, string>>
+            {
+                ["sources.inline"] = new() { ["en"] = "Start", ["zh"] = "启动" }
+            }).SetTexts("en", new Dictionary<string, string> { ["sources.inline"] = "Run", ["sources.second"] = "Stop" });
+            Equal("Run", ModResources.Translate("sources.inline", "en"), "batch updates one language");
+            Equal("启动", ModResources.Translate("sources.inline", "zh"), "other languages remain intact");
+            Equal("Stop", ModResources.Translate("sources.second", "en"), "second key registered");
+
+            localization.SetText("tt.embedded", "zh-CN", "临时");
+            mod.UseResourceAssembly(mod.Assembly).Localization.Load("DSPCore.LogicTests.Fixtures.translations.json");
+            Equal("配方 {0}", ModResources.Translate("tt.embedded", "zh-CN"), "single embedded table after switching assemblies");
+
+            var retry = Path.Combine(root, "retry.json");
+            File.WriteAllText(retry, "{");
+            localization.Load("retry.json");
+            True(DspCore.Diagnostics.GetIssues().Any(issue => issue.OwnerModGuid == "tt.sources" &&
+                issue.Code == "localization.InvalidJson" && issue.Subject == retry), "invalid JSON reaches owner diagnostics");
+            File.WriteAllText(retry, "{\"sources.retry\":{\"en\":\"Fixed\"}}");
+            localization.Load("retry.json");
+            Equal("Fixed", ModResources.Translate("sources.retry", "en"), "failed source can be retried");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private sealed class LocaleAssembly : Assembly
+    {
+        public override string FullName => "Fixture.Translation";
+        public override AssemblyName GetName() => new(FullName);
+        public override string[] GetManifestResourceNames() => ["Fixture.Locale.zh-CN.json"];
+        public override Stream? GetManifestResourceStream(string name) => name == "Fixture.Locale.zh-CN.json"
+            ? new MemoryStream(Encoding.UTF8.GetBytes("{\"sources.machine\":\"机器 {0}\"}")) : null;
     }
 
     private static void SingleLanguageOverridePreservesOtherVanillaTranslations()

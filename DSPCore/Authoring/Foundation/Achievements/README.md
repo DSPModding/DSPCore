@@ -17,6 +17,6 @@ DSPCore 以挂接后 `LDB.achievements` 首次返回的非空原型表确定原�
 
 ## 竞争性上传
 
-`DspCore.Bind(this).SetCompetitiveUploadBlocked()` 单独阻止银河系和 Steam 排行榜上传。运行时调用 `mod.SetCompetitiveUploadBlocked(false)` 仅撤销自身请求。`Achievements.ShouldBlockCompetitiveUpload()` 查询汇总结果。`Achievements.GetDeclarations()` 提供每个模组的 `ModGuid` 和最近一次声明的 `BlockCompetitiveUpload` 值。
+`DspCore.Bind(this).SetCompetitiveUploadBlocked()` 单独阻止银河系和 Steam 排行榜上传。运行时调用 `mod.SetCompetitiveUploadBlocked(false)` 仅撤销自身请求。`Achievements.ShouldBlockCompetitiveUpload()` 查询汇总结果。
 
 参见[场景说明](Examples/AchievementPolicy.md)和[代码](Examples/AchievementPolicyExample.cs)。

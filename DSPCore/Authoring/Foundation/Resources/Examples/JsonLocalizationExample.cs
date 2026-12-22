@@ -1,23 +1,18 @@
 using System.Collections.Generic;
-using System.IO;
 using DSPCore;
-using Newtonsoft.Json;
 
 namespace ExampleMod;
 
-/// <summary>用模组自己的 JSON 解析器读取翻译。Loads translations using the mod's own JSON parser.</summary>
 public static class JsonLocalizationExample
 {
-    /// <summary>从资源根读取俄语文件和多语词条表。Reads a Russian file and a multilingual table from the resource root.</summary>
     public static void Register(ModContext mod)
     {
-        var russian = Read<Dictionary<string, string>>(Path.Combine(mod.RootPath, "ru-RU.json"));
-        mod.Resources.Text("ru-RU", russian);
-
-        var table = Read<Dictionary<string, Dictionary<string, string>>>(Path.Combine(mod.RootPath, "labels.json"));
-        mod.Resources.RegisterTranslations(table);
+        mod.Localization.Load("Languages").Load("labels.json")
+            .SetText("example.start", "zh-CN", "启动")
+            .SetTexts("en-US", new Dictionary<string, string>
+            {
+                ["example.start"] = "Start",
+                ["example.stop"] = "Stop"
+            });
     }
-
-    private static T Read<T>(string path) where T : class =>
-        JsonConvert.DeserializeObject<T>(File.ReadAllText(path)) ?? throw new InvalidDataException(path);
 }

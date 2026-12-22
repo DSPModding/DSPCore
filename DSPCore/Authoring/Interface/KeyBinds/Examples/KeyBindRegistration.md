@@ -18,7 +18,7 @@
 
 ## 运行时前提
 
-在启动阶段注册一次。使用 `mod.BindKey(...)` 登记，使用 `KeyBinds.GetAll()` 读取声明快照。回调应保持短小，重逻辑应交给模组自己的状态机或后续 update 处理。原版按键页在打开时会读取 DSPCore 注入的 `BuiltinKey` 条目。
+在启动阶段注册一次。使用 `mod.BindKey(...)` 登记。回调应保持短小，重逻辑应交给模组自己的状态机或后续 update 处理。原版按键页在打开时会读取 DSPCore 注入的 `BuiltinKey` 条目。
 
 Register with `mod.BindKey(...)` at startup. The same local ID replaces this mod’s declaration and leaves other mods’ keys unchanged. Players rebind on the vanilla controls page.
 

@@ -47,21 +47,24 @@ internal static class IconRuntime
                 continue;
             }
 
-            SetIconSprite(proto, sprite);
-            if (proto is ItemProto) itemIcons[targetProtoId] = sprite;
-            if (proto is RecipeProto boundRecipe)
-            {
-                boundRecipe.hasIcon = true;
-                recipeIcons.Add(targetProtoId);
-            }
+            Bind(proto, sprite);
+        }
+
+        // An existing proto can keep its preloaded sprite after a data phase changes only IconPath.
+        if (VirtualIconRegistry.HasMounts)
+        {
+            ApplyMountedPaths(LDB.items?.dataArray);
+            ApplyMountedPaths(LDB.recipes?.dataArray);
+            ApplyMountedPaths(LDB.techs?.dataArray);
+            ApplyMountedPaths(LDB.signals?.dataArray);
         }
 
         if (itemIcons.Count == 0) return;
         // ItemProto.Preload 只给没有独立图标的模型补图，按最终物品顺序处理共享模型。
         var models = LDB.models?.modelArray;
-        if (models != null)
+        if (models != null && LDB.items?.dataArray is { } items)
         {
-            foreach (var item in LDB.items.dataArray)
+            foreach (var item in items)
             {
                 if (item == null || !itemIcons.TryGetValue(item.ID, out var sprite)) continue;
                 for (int i = 0; i < item.ModelCount && (uint)(item.ModelIndex + i) < (uint)models.Length; i++)
@@ -79,6 +82,34 @@ internal static class IconRuntime
             if (recipe == null || !string.IsNullOrEmpty(recipe.IconPath) || recipeIcons.Contains(recipe.ID)) continue;
             if (recipe.Results is { Length: > 0 } && itemIcons.TryGetValue(recipe.Results[0], out var sprite))
                 SetIconSprite(recipe, sprite);
+        }
+
+        void ApplyMountedPaths(Proto[]? protos)
+        {
+            if (protos == null) return;
+            foreach (var proto in protos)
+            {
+                var path = proto switch
+                {
+                    ItemProto item => item.IconPath,
+                    RecipeProto recipe => recipe.IconPath,
+                    TechProto tech => tech.IconPath,
+                    SignalProto signal => signal.IconPath,
+                    _ => null
+                };
+                if (path != null && VirtualIcons.TryGet(path, out var sprite)) Bind(proto, sprite);
+            }
+        }
+
+        void Bind(Proto proto, Sprite sprite)
+        {
+            SetIconSprite(proto, sprite);
+            if (proto is ItemProto item) itemIcons[item.ID] = sprite;
+            if (proto is RecipeProto recipe)
+            {
+                recipe.hasIcon = true;
+                recipeIcons.Add(recipe.ID);
+            }
         }
     }
 

@@ -52,7 +52,7 @@ internal static partial class Program
         {
             var slot = a.RegisterTab("shared", "A");
             b.RegisterTab("shared", "B");
-            False(Tabs.TryGetSlot("shared", out _), "shared short ID is ambiguous");
+            False(TabSlot.TryGet("shared", out _), "shared short ID is ambiguous");
             var anchor = new GameObject("anchor");
             var position = new Vector2(12, -40);
             int calls = 0;

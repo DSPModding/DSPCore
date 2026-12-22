@@ -12,13 +12,14 @@ namespace DSPCore;
 /// </summary>
 public sealed partial class ModResourcePack
 {
-    private readonly Assembly defaultAssembly;
+    private readonly Assembly ownerAssembly;
 
     internal ModResourcePack(string ownerModGuid, string rootPath, Assembly assembly)
     {
         OwnerModGuid = ownerModGuid;
         RootPath = Normalize(rootPath);
-        defaultAssembly = assembly;
+        ownerAssembly = assembly;
+        Assembly = assembly;
     }
 
     /// <summary>
@@ -37,7 +38,7 @@ public sealed partial class ModResourcePack
     /// 默认嵌入资源程序集。
     /// Default assembly for embedded resources.
     /// </summary>
-    public Assembly Assembly => defaultAssembly;
+    public Assembly Assembly { get; internal set; }
 
     /// <summary>
     /// 登记这个资源包的根路径。
@@ -46,7 +47,7 @@ public sealed partial class ModResourcePack
     /// <param name="id">资源根 ID。Resource root id.</param>
     /// <param name="keyword">资源关键字。Resource keyword.</param>
     /// <param name="bundleName">可选资源包名称。Optional asset bundle name.</param>
-    public void Root(string id, string keyword, string? bundleName = null)
+    internal void Root(string id, string keyword, string? bundleName = null)
     {
         DspCore.Resources.RegisterResource(new ResourceDescriptor(id, OwnerModGuid, keyword, RootPath, bundleName));
     }
@@ -58,7 +59,7 @@ public sealed partial class ModResourcePack
     /// <param name="key">本地化键。Localization key.</param>
     /// <param name="language">语言标识。Language id or abbreviation.</param>
     /// <param name="value">翻译文本。Translated text.</param>
-    public void Text(string key, string language, string value)
+    internal void Text(string key, string language, string value)
     {
         DspCore.Resources.RegisterLocalization(new LocalizationEntry(key, language, value, OwnerModGuid));
     }
@@ -67,11 +68,11 @@ public sealed partial class ModResourcePack
     /// 为当前资源包登记一种语言的词条字典，返回实际登记数。
     /// Registers a dictionary for one language under this pack and returns the entry count.
     /// </summary>
-    public int Text(string language, IReadOnlyDictionary<string, string> translations) =>
+    internal int Text(string language, IReadOnlyDictionary<string, string> translations) =>
         TranslationTableLoader.RegisterLanguage(language, translations, OwnerModGuid);
 
     /// <summary>注册图标，先查虚拟或原版资源路径，再查本地 PNG。Registers an icon by virtual or vanilla resource path with local PNG fallback.</summary>
-    public void Icon(string id, string path, string? fallbackIconId = null)
+    internal void Icon(string id, string path, string? fallbackIconId = null)
     {
         Icons.Register(new IconDescriptor(id, OwnerModGuid, ResolvePath(path), fallbackIconId) { VirtualPath = path });
     }
@@ -80,16 +81,16 @@ public sealed partial class ModResourcePack
     /// 从这个资源包的默认程序集注册嵌入 PNG 图标。
     /// Registers an embedded PNG icon from this pack's default assembly.
     /// </summary>
-    public void IconFromEmbedded(string id, string resourceName, string? fallbackIconId = null)
+    internal void IconFromEmbedded(string id, string resourceName, string? fallbackIconId = null)
     {
-        Icons.Register(new IconDescriptor(id, OwnerModGuid, IconAssetPaths.Embedded(defaultAssembly, resourceName), fallbackIconId));
+        Icons.Register(new IconDescriptor(id, OwnerModGuid, IconAssetPaths.Embedded(Assembly, resourceName), fallbackIconId));
     }
 
     /// <summary>
     /// 从指定程序集注册嵌入 PNG 图标。
     /// Registers an embedded PNG icon from a specific assembly.
     /// </summary>
-    public void IconFromEmbedded(string id, Assembly assembly, string resourceName, string? fallbackIconId = null)
+    internal void IconFromEmbedded(string id, Assembly assembly, string resourceName, string? fallbackIconId = null)
     {
         Icons.Register(new IconDescriptor(id, OwnerModGuid, IconAssetPaths.Embedded(assembly, resourceName), fallbackIconId));
     }
@@ -98,7 +99,7 @@ public sealed partial class ModResourcePack
     /// 从这个资源包下的 AssetBundle 注册图标。
     /// Registers an icon from an AssetBundle under this pack.
     /// </summary>
-    public void IconFromAssetBundle(string id, string bundlePath, string assetName, string? fallbackIconId = null)
+    internal void IconFromAssetBundle(string id, string bundlePath, string assetName, string? fallbackIconId = null)
     {
         Icons.Register(new IconDescriptor(
             id,
@@ -108,23 +109,27 @@ public sealed partial class ModResourcePack
     }
 
     /// <summary>加载本模组目录下的附属资源 DLL（如 <c>MyMod.Resource.dll</c>）并返回程序集实例。Loads a companion resource DLL under this mod pack and returns its Assembly.</summary>
-    public Assembly LoadResourceAssembly(string dllPathOrFileName)
+    internal Assembly LoadResourceAssembly(string dllPathOrFileName)
     {
-        var path = VirtualIconSourcePath.Resolve(dllPathOrFileName, OwnerModGuid, defaultAssembly, RootPath);
+        var path = VirtualIconSourcePath.Resolve(dllPathOrFileName, OwnerModGuid, ownerAssembly, RootPath);
         return IconRuntime.LoadResourceAssembly(path);
     }
 
+    /// <summary>将当前资源程序集内指定前缀下的 PNG 挂载到虚拟路径，自动补齐前缀尾点。Mounts PNGs from the current resource assembly and appends the trailing dot to the resource prefix when needed.</summary>
+    public IReadOnlyList<string> MountResourceAssembly(string resourcePrefix, string virtualPathPrefix) =>
+        MountResourceAssembly(Assembly, ResourcePaths.ManifestPrefix(resourcePrefix), virtualPathPrefix).IconPaths;
+
     /// <summary>加载独立资源 DLL 并把匹配的 PNG 挂载到虚拟前缀。 Loads a standalone resource DLL and mounts the matching PNGs under a virtual prefix.</summary>
-    public VirtualIconMount MountResourceAssembly(string dllPathOrFileName, string resourcePrefix, string virtualPathPrefix)
+    internal VirtualIconMount MountResourceAssembly(string dllPathOrFileName, string resourcePrefix, string virtualPathPrefix)
     {
         if (resourcePrefix == null) throw new ArgumentNullException(nameof(resourcePrefix));
-        var path = VirtualIconSourcePath.Resolve(dllPathOrFileName, OwnerModGuid, defaultAssembly, RootPath);
+        var path = VirtualIconSourcePath.Resolve(dllPathOrFileName, OwnerModGuid, ownerAssembly, RootPath);
         return VirtualIconRegistry.Add(virtualPathPrefix, OwnerModGuid, path, resourcePrefix,
             () => VirtualIconLoader.LoadAssembly(IconRuntime.LoadResourceAssembly(path), resourcePrefix, virtualPathPrefix));
     }
 
     /// <summary>将已加载程序集中的匹配 PNG 挂载到虚拟前缀。 Mounts matching PNGs from a loaded assembly under a virtual prefix.</summary>
-    public VirtualIconMount MountResourceAssembly(Assembly assembly, string resourcePrefix, string virtualPathPrefix)
+    internal VirtualIconMount MountResourceAssembly(Assembly assembly, string resourcePrefix, string virtualPathPrefix)
     {
         if (assembly == null) throw new ArgumentNullException(nameof(assembly));
         if (resourcePrefix == null) throw new ArgumentNullException(nameof(resourcePrefix));
@@ -133,19 +138,25 @@ public sealed partial class ModResourcePack
     }
 
     /// <summary>挂载资源包文件，可覆盖预制体渲染器的共享材质。Mounts a bundle file with optional prefab renderer materials.</summary>
-
-    public VirtualIconMount MountAssetBundle(string bundlePath, string virtualPathPrefix, string? assetNamePrefix = null,
+    public (UnityEngine.AssetBundle Bundle, IReadOnlyList<string> IconPaths) MountAssetBundle(string bundlePath, string virtualPathPrefix, string? assetNamePrefix = null,
         UnityEngine.Material[]? materialOverrides = null)
     {
-        var path = VirtualIconSourcePath.Resolve(bundlePath, OwnerModGuid, defaultAssembly, RootPath);
+        var path = VirtualIconSourcePath.Resolve(bundlePath, OwnerModGuid, ownerAssembly, RootPath);
         var bundle = IconRuntime.LoadBundleFromFile(path) ?? throw new System.IO.InvalidDataException($"Cannot load AssetBundle '{path}'.");
-        return MountedBundleRuntime.Mount(OwnerModGuid, bundle, path, virtualPathPrefix, assetNamePrefix, materialOverrides);
+        return MountBundle(bundle, path, virtualPathPrefix, assetNamePrefix, materialOverrides);
     }
 
     /// <summary>挂载已加载的资源包，可覆盖预制体渲染器的共享材质。Mounts a loaded bundle with optional prefab renderer materials.</summary>
-    public VirtualIconMount MountAssetBundle(UnityEngine.AssetBundle bundle, string virtualPathPrefix,
+    public (UnityEngine.AssetBundle Bundle, IReadOnlyList<string> IconPaths) MountAssetBundle(UnityEngine.AssetBundle bundle, string virtualPathPrefix,
         string? assetNamePrefix = null, UnityEngine.Material[]? materialOverrides = null) =>
-        MountedBundleRuntime.Mount(OwnerModGuid, bundle, bundle?.name ?? string.Empty, virtualPathPrefix, assetNamePrefix, materialOverrides);
+        MountBundle(bundle, bundle?.name ?? string.Empty, virtualPathPrefix, assetNamePrefix, materialOverrides);
+
+    private (UnityEngine.AssetBundle Bundle, IReadOnlyList<string> IconPaths) MountBundle(UnityEngine.AssetBundle bundle,
+        string path, string prefix, string? assetPrefix, UnityEngine.Material[]? materials)
+    {
+        var mount = MountedBundleRuntime.Mount(OwnerModGuid, bundle, path, prefix, assetPrefix, materials);
+        return (mount.Bundle!, mount.IconPaths);
+    }
 
     /// <summary>
     /// 查找当前资源包或 DSPCore 已挂载的 AssetBundle 实例，避免重复调用 LoadFromFile。
@@ -167,11 +178,11 @@ public sealed partial class ModResourcePack
     }
 
     /// <summary>将本地目录及子目录中的 PNG 挂载到虚拟前缀。 Mounts PNGs from a local directory and its subdirectories under a virtual prefix.</summary>
-    public VirtualIconMount MountIconDirectory(string directoryPath, string virtualPathPrefix)
+    public IReadOnlyList<string> MountIconDirectory(string directoryPath, string virtualPathPrefix)
     {
-        var path = VirtualIconSourcePath.Resolve(directoryPath, OwnerModGuid, defaultAssembly, RootPath, directory: true);
+        var path = VirtualIconSourcePath.Resolve(directoryPath, OwnerModGuid, ownerAssembly, RootPath, directory: true);
         return VirtualIconRegistry.Add(virtualPathPrefix, OwnerModGuid, path, string.Empty,
-            () => VirtualIconLoader.LoadDirectory(path, virtualPathPrefix));
+            () => VirtualIconLoader.LoadDirectory(path, virtualPathPrefix)).IconPaths;
     }
 
     /// <summary>
@@ -199,7 +210,7 @@ public sealed partial class ModResourcePack
     /// <param name="assetPath">资源路径。Asset path.</param>
     /// <param name="itemId">物品 ID。Item id.</param>
     /// <param name="fallbackIconId">可选 fallback 图标 ID。Optional fallback icon id.</param>
-    public void ItemIcon(string id, string assetPath, int itemId, string? fallbackIconId = null)
+    internal void ItemIcon(string id, string assetPath, int itemId, string? fallbackIconId = null)
     {
         BindIconToProto(id, assetPath, ProtoKind.Item, itemId, fallbackIconId);
     }
@@ -212,7 +223,7 @@ public sealed partial class ModResourcePack
     /// <param name="assetPath">资源路径。Asset path.</param>
     /// <param name="recipeId">配方 ID。Recipe id.</param>
     /// <param name="fallbackIconId">可选 fallback 图标 ID。Optional fallback icon id.</param>
-    public void RecipeIcon(string id, string assetPath, int recipeId, string? fallbackIconId = null)
+    internal void RecipeIcon(string id, string assetPath, int recipeId, string? fallbackIconId = null)
     {
         BindIconToProto(id, assetPath, ProtoKind.Recipe, recipeId, fallbackIconId);
     }
@@ -225,7 +236,7 @@ public sealed partial class ModResourcePack
     /// <param name="assetPath">资源路径。Asset path.</param>
     /// <param name="techId">科技 ID。Tech id.</param>
     /// <param name="fallbackIconId">可选 fallback 图标 ID。Optional fallback icon id.</param>
-    public void TechIcon(string id, string assetPath, int techId, string? fallbackIconId = null)
+    internal void TechIcon(string id, string assetPath, int techId, string? fallbackIconId = null)
     {
         BindIconToProto(id, assetPath, ProtoKind.Tech, techId, fallbackIconId);
     }
@@ -238,7 +249,7 @@ public sealed partial class ModResourcePack
     /// <param name="assetPath">资源路径。Asset path.</param>
     /// <param name="tutorialId">指引或教程 ID。Tutorial or guide id.</param>
     /// <param name="fallbackIconId">可选 fallback 图标 ID。Optional fallback icon id.</param>
-    public void TutorialIcon(string id, string assetPath, int tutorialId, string? fallbackIconId = null)
+    internal void TutorialIcon(string id, string assetPath, int tutorialId, string? fallbackIconId = null)
     {
         BindIconToProto(id, assetPath, ProtoKind.Tutorial, tutorialId, fallbackIconId);
     }
@@ -251,7 +262,7 @@ public sealed partial class ModResourcePack
     /// <param name="assetPath">资源路径。Asset path.</param>
     /// <param name="signalId">信号 ID。Signal id.</param>
     /// <param name="fallbackIconId">可选 fallback 图标 ID。Optional fallback icon id.</param>
-    public void SignalIcon(string id, string assetPath, int signalId, string? fallbackIconId = null)
+    internal void SignalIcon(string id, string assetPath, int signalId, string? fallbackIconId = null)
     {
         BindIconToProto(id, assetPath, ProtoKind.Signal, signalId, fallbackIconId);
     }
@@ -270,7 +281,7 @@ public sealed partial class ModResourcePack
         Icons.Register(new IconDescriptor(
             id,
             OwnerModGuid,
-            IconAssetPaths.Embedded(defaultAssembly, resourceName),
+            IconAssetPaths.Embedded(Assembly, resourceName),
             fallbackIconId,
             targetKind,
             targetProtoId));
@@ -332,11 +343,11 @@ public sealed partial class ModResourcePack
     }
 
     /// <summary>登记一个词条的多种译文并返回有效译文数。Registers translations for one key and returns the valid translation count.</summary>
-    public int RegisterTranslations(string key, IReadOnlyDictionary<string, string> translations) =>
+    internal int RegisterTranslations(string key, IReadOnlyDictionary<string, string> translations) =>
         TranslationTableLoader.Register(key, translations, OwnerModGuid);
 
     /// <summary>登记多语词表并返回至少有一种有效译文的词条数。Registers a table and counts keys with at least one valid translation.</summary>
-    public int RegisterTranslations<TTranslations>(IEnumerable<KeyValuePair<string, TTranslations>> table)
+    internal int RegisterTranslations<TTranslations>(IEnumerable<KeyValuePair<string, TTranslations>> table)
         where TTranslations : IReadOnlyDictionary<string, string> =>
         TranslationTableLoader.RegisterAll(table, OwnerModGuid);
 

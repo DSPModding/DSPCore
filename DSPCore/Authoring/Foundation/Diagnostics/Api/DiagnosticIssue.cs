@@ -4,7 +4,7 @@ namespace DSPCore;
 /// 描述一个作者声明诊断项。
 /// Describes an author declaration diagnostic issue.
 /// </summary>
-public sealed record DiagnosticIssue
+internal sealed record DiagnosticIssue
 {
     internal DiagnosticIssue(DiagnosticSeverity Severity,
         string OwnerModGuid,

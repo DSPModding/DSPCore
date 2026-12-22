@@ -3,8 +3,7 @@ using System.Linq;
 
 namespace DSPCore;
 
-/// <summary>管理绑定模组的虚拟统计来源。Manages virtual statistics sources for the bound mod.</summary>
-public static class ModContextStatistics
+public static partial class ModExtensions
 {
     /// <summary>以本地键登记恒星的虚拟统计来源，恒星下标从零开始。Registers a local statistics source for a zero-based star index.</summary>
     public static void RegisterVirtualStatSource(this ModContext mod, string key, int starIndex, string displayNameKey,

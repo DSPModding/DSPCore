@@ -7,7 +7,7 @@ namespace DSPCore;
 /// <param name="Section">配置分区。Config section.</param>
 /// <param name="Key">配置键。Config key.</param>
 /// <param name="Value">配置值。Config value.</param>
-public sealed record OptionValueSnapshot(string Section, string Key, string Value)
+internal sealed record OptionValueSnapshot(string Section, string Key, string Value)
 {
     /// <summary>
     /// 所属模组 GUID；为空表示旧版全局配置项。

@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using DSPCore;
 
 internal static class DeclarationDiagnosticsExample
@@ -25,19 +24,5 @@ internal static class DeclarationDiagnosticsExample
                 message: "Recipe is registered but no machine can craft it.",
                 subject: "recipe=9554");
         }
-
-        IReadOnlyList<DiagnosticIssue> issues = Diagnostics.GetIssues();
-        foreach (var issue in issues)
-        {
-            // Tests or debug UI can inspect the snapshot. Normal gameplay can rely on
-            // BepInEx logs and Errors.BuildDiagnosticText().
-            string searchableLine = issue.Code + " " + issue.Subject;
-        }
-    }
-
-    public static IReadOnlyList<DiagnosticIssue> RunChecksInTests()
-    {
-        // Use this in author-side tests after registering protos, tabs, options, and resources.
-        return Diagnostics.RunBuiltInChecks();
     }
 }

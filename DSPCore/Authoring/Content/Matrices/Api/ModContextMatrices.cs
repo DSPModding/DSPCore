@@ -1,7 +1,6 @@
 namespace DSPCore;
 
-/// <summary>登记本模组的研究矩阵。Registers research matrices for the bound mod.</summary>
-public static class ModContextMatrices
+public static partial class ModExtensions
 {
     /// <summary>
     /// 为当前模组注册一个自定义研究矩阵物品并返回可链式设置元数据等价的注册句柄。

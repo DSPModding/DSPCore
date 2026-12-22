@@ -1,6 +1,6 @@
 # 作者声明诊断
 
-Diagnostics 模块让 DSPCore 在启动期检查作者已经注册的声明，并把可疑项写入日志和可复制诊断文本。公开表面包含 `mod.Info(...)`、`mod.Warn(...)`、`mod.Error(...)`、`Diagnostics.RunBuiltInChecks()` 和 `Diagnostics.GetIssues()`。
+DSPCore 在启动时自动检查声明。用 `mod.Info`、`mod.Warn`、`mod.Error` 补充业务检查，结果会写入日志和诊断文本。
 
 ## 这个模块带来什么便利
 
@@ -22,10 +22,10 @@ mod.Warn(
 
 ## 功能：内置检查
 
-启动期会自动运行一次内置检查，也可以在测试或调试代码中手动读取：
+需要在界面中展示当前检查结果时，读取诊断文本。
 
 ```csharp
-IReadOnlyList<DiagnosticIssue> issues = Diagnostics.RunBuiltInChecks();
+string text = Errors.BuildDiagnosticText();
 ```
 
 当前内置检查覆盖：
@@ -41,13 +41,13 @@ IReadOnlyList<DiagnosticIssue> issues = Diagnostics.RunBuiltInChecks();
 
 在 `Awake` 调用 `DspCore.Bind(this).Exclusive(ExclusiveDomain.GalaxyGeneration)` 可同时声明额外独占域。整体重制调用 `mod.AsVanillaOverhaul()`。即使改动范围不同，两个整体重制也会冲突。
 
-| 检查 | 查询入口 | 结果 |
-| --- | --- | --- |
-| 独占域 | `GetExclusiveDomainClaims()`、`GetExclusiveDomainConflicts()` | 每对未声明兼容的模组产生一条 `mod.conflict.exclusiveDomain` 错误。主菜单首次提示，开局、继续和读档每次再次检查。批处理模式只记录错误并拦截。 |
-| 原版字段写入 | `GetVanillaMutationConflicts()` | `proto.vanilla.writeConflict` 错误会标明原型、字段、双方 GUID 和写入阶段。 |
-| Harmony 补丁 | `GetHarmonyPatchCollisions()` | `harmony.patch.collision` 只记录信息。`IsOrdered` 表示每对冲突方都有明确的 `before` 或 `after` 关系。 |
+| 检查 | 结果 |
+| --- | --- |
+| 独占域 | 每对未声明兼容的模组产生一条 `mod.conflict.exclusiveDomain` 错误。主菜单首次提示，开局、继续和读档每次再次检查。批处理模式只记录错误并拦截。 |
+| 原版字段写入 | `proto.vanilla.writeConflict` 错误会标明原型、字段、双方 GUID 和写入阶段。 |
+| Harmony 补丁 | `harmony.patch.collision` 只记录信息。`IsOrdered` 表示每对冲突方都有明确的 `before` 或 `after` 关系。 |
 
-这些查询都在 `Diagnostics` 上。玩家复制的错误报告会在 `== Conflict Governance ==` 下汇总三类结果。参见[适配示例](Examples/ConflictGovernance.md)和[代码](Examples/ConflictGovernanceExample.cs)。
+玩家复制的错误报告会在 `== Conflict Governance ==` 下汇总三类结果。参见[适配示例](Examples/ConflictGovernance.md)和[代码](Examples/ConflictGovernanceExample.cs)。
 
 ### 独占与兼容
 
@@ -67,12 +67,12 @@ DSPCore 在 `Data` 前保留已有原型的引用，逐个比较 `Data`、`DataU
 
 ### 补丁扫描
 
-加载结束后，DSPCore 检查同一方法上来自不同所有者的多个 Transpiler，或返回 `bool` 的 Prefix 与其他所有者补丁的组合。单纯叠加 Postfix 或普通 `void` Prefix 不会触发。`RunBuiltInChecks()` 可以重新检查声明，字段记录和补丁扫描结果沿用加载时的快照。
+加载结束后，DSPCore 检查同一方法上来自不同所有者的多个 Transpiler，或返回 `bool` 的 Prefix 与其他所有者补丁的组合。单纯叠加 Postfix 或普通 `void` Prefix 不会触发。
 
 ## 边界
 
 - 普通诊断只提示。缺失或冲突的模组绑定、未解决的独占域和原版字段冲突会阻止进入游戏。
-- 内置检查只使用当前已经注册到 DSPCore 的声明快照；如果模组在更晚阶段才注册声明，应在注册后自行调用 `Diagnostics.RunBuiltInChecks()` 或手动报告。
+- 启动检查结束后才登记的内容，由模组自行校验并用 `mod.Warn` 或 `mod.Error` 报告。
 - 诊断集合和内置检查结果可并发读写；内置检查运行期间其他线程调用 `mod.Info(...)`、`mod.Warn(...)` 或 `mod.Error(...)` 会保留在手动列表中，不会被并入本次内置结果或被清空。
 - `GridIndex` 重复占格检查只覆盖通过 DSPCore 注册的物品和配方。原版对象的字段审计仅覆盖上述三个阶段的回调。
 - 本地化检查只要求常见中文/英文基础条目，不判断文本质量或所有语言覆盖率。

@@ -16,11 +16,11 @@ public static class ItemAuthoringChainExample
 {
     public static void Register(ModContext mod, ItemProto itemProto, TabSlot tab)
     {
-        var pack = mod.Resources;
+        mod.Resources.MountIconDirectory("icons", "Assets/ExampleItems/");
+        itemProto.IconPath = "Assets/ExampleItems/example-machine";
 
         itemProto
-            .SetGridIndex(tab, row: 1, index: 5)
-            .BindIcon(pack, "example-machine", "example-machine.png");
+            .SetGridIndex(tab, row: 1, index: 5);
         mod.Data(data => data.RegisterItem("machine", itemProto));
 
         mod.RegisterBuildBarItem(3, itemProto);

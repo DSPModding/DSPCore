@@ -16,13 +16,13 @@ The Tabs block lets a mod declare custom pages and receive a `TabSlot` that can 
 TabSlot machinesTab = mod.RegisterTab(
     id: "example-machines",
     titleKey: "ExampleMachines",
-    iconIdOrAssetPath: "example-machines-icon",
+    iconIdOrAssetPath: "Assets/Example/machines",
     order: 100);
 ```
 
-Keep `Id` stable. `mod` supplies `OwnerModGuid`. `Title` is normally a localization key. `IconId` points to an icon registered in Icons. `Order` expresses button display ordering. The returned `TabSlot` is a page slot, not an item or recipe `GridIndex`.
+Keep `Id` stable. `mod` supplies `OwnerModGuid`. `Title` is normally a localization key. Use a mounted virtual path for the icon. `Order` expresses button display ordering. The returned `TabSlot` is a page slot, not an item or recipe `GridIndex`.
 
-`Tabs.GetAll()` returns read-only `CoreTabDescriptor` entries sorted by order, local ID and owner. `Tabs.TryGetSlot(id, out var slot)` resolves a unique short ID or another mod’s qualified ID.
+`TabSlot.TryGet(id, out var slot)` resolves a unique short ID or another mod’s qualified ID.
 
 ## Capability: Register A Tab Through ModContext
 
@@ -37,20 +37,20 @@ mod.RegisterTab("example-machines", "ExampleMachines", "Assets/Icons/example-mac
 `GridIndex` is the native game cell field on `ItemProto` and `RecipeProto`. When creating an item or recipe, generate the `GridIndex` from a `TabSlot`, row, and cell index:
 
 ```csharp
-itemProto.GridIndex = GridIndexes.From(machinesTab, row: 1, index: 5);
-recipeProto.GridIndex = GridIndexes.From(machinesTab, row: 1, index: 5);
+itemProto.GridIndex = TabSlot.GridIndex(machinesTab, row: 1, index: 5);
+recipeProto.GridIndex = TabSlot.GridIndex(machinesTab, row: 1, index: 5);
 ```
 
 If you do not register a new page, you can still generate a `GridIndex` from one of the game's vanilla tab category values:
 
 ```csharp
-itemProto.GridIndex = GridIndexes.From(tab: 1, row: 2, index: 3);
+itemProto.GridIndex = TabSlot.GridIndex(tab: 1, row: 2, index: 3);
 ```
 
 ## What DSPCore Does After The Call
 
 - Registration stores descriptors by `OwnerModGuid` + `Id`; a later declaration from the same mod and `Id` replaces the earlier descriptor while keeping its `TabSlot`, and different mods may reuse the same `Id` with separate slots. Invalid descriptors (null, blank `Id`, or blank owner GUID) throw an argument exception at the registry entry without changing the existing snapshot.
-- A new `OwnerModGuid` + `Id` receives the next DSPCore custom `TabSlot`. A short `TryGetSlot` id succeeds only when unique; keep the returned slot for your own tab and use `ownerModGuid:id` for another mod’s matching tab.
+- A new `OwnerModGuid` + `Id` receives the next DSPCore custom `TabSlot`. A short `TabSlot.TryGet` id succeeds only when unique; keep the returned slot for your own tab and use `ownerModGuid:id` for another mod’s matching tab.
 - When creating buttons, DSPCore orders tabs by `Order`, `Id`, and owner mod GUID; display order does not change the assigned `TabSlot` value.
 - When `UIItemPicker`, `UIRecipePicker`, `UIReplicatorWindow`, `UISignalPicker`, or `UISignalTagPicker` is created, DSPCore clones the vanilla type button and creates one extra button for each declaration.
 - The tab registry exposes a version; already created pickers refresh their buttons, titles, and icons on the next frame after a late tab registration or replacement, without reopening the window.

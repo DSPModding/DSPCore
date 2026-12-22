@@ -1,6 +1,6 @@
 # KeyBinds
 
-`mod.BindKey(...)` returns a `KeyBindHandle`. Supply a callback for an action, keep the handle to poll in your own `Update`, or do both. `KeyBinds.GetAll()` returns a read-only snapshot of the declarations.
+`mod.BindKey(...)` returns a `KeyBindHandle`. Supply a callback for an action, keep the handle to poll in your own `Update`, or do both.
 
 `displayName` accepts a vanilla translation key, a mod translation key or plain text. The controls page uses each language table’s translation and falls back to the supplied text. Late registration, edits and player overrides refresh loaded tables. A direct player override for the binding label wins in that language.
 

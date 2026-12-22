@@ -2,8 +2,7 @@ using System;
 
 namespace DSPCore;
 
-/// <summary>为当前模组配置原版选择器。Configures vanilla pickers for the bound mod.</summary>
-public static class PickerExtensions
+public static partial class ModExtensions
 {
     /// <summary>开始配置一次物品选择。Starts configuring an item selection.</summary>
     public static PickerSelection<ItemProto> PickItem(this ModContext mod) =>

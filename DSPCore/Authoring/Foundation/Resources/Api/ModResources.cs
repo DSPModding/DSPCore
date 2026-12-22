@@ -1,8 +1,14 @@
+using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 
 namespace DSPCore;
+
+public sealed partial class ModContext
+{
+    internal Assembly ResourceAssembly => Resources.Assembly;
+}
 
 /// <summary>
 /// 作者侧模组资源和本地化短入口。
@@ -10,25 +16,41 @@ namespace DSPCore;
 /// </summary>
 public static partial class ModResources
 {
+    /// <summary>按虚拟路径查找已挂载的精灵。Finds a mounted sprite by virtual path.</summary>
+    public static bool TryGetIcon(string path, out UnityEngine.Sprite sprite) => VirtualIcons.TryGet(path, out sprite);
+
     /// <summary>设置资源根目录，相对路径始终从插件目录解析。Sets the asset root, resolving relative paths from the plugin directory.</summary>
     public static ModContext Assets(this ModContext mod, string path)
     {
-        if (mod == null) throw new System.ArgumentNullException(nameof(mod));
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
         var root = ResourcePaths.Combine(mod.PluginDirectory, ModContext.RequireText(path, nameof(path)));
         DspCore.Resources.RegisterResource(new ResourceDescriptor(mod.Guid + ".root", mod.Guid, mod.Guid, root));
         mod.Resources.RootPath = root;
         return mod;
     }
 
-    /// <summary>从模组资源根创建子资源包，默认沿用绑定程序集。Creates a pack relative to the mod root using the bound assembly by default.</summary>
-    public static ModResourcePack ResourcePack(this ModContext mod, string rootPath, Assembly? assembly = null)
+    /// <summary>从文件选择本模组的附属资源程序集，返回当前上下文。Selects this mod's companion resource assembly from a file and returns the current context.</summary>
+    public static ModContext UseResourceAssembly(this ModContext mod, string dllPathOrFileName)
     {
-        if (mod == null) throw new System.ArgumentNullException(nameof(mod));
-        return Pack(mod.Guid, mod.Resources.ResolvePath(rootPath), assembly ?? mod.Assembly);
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        return mod.UseResourceAssembly(mod.Resources.LoadResourceAssembly(dllPathOrFileName));
     }
 
-    // Internal pack factory used by ModContext and in-assembly tests; authors receive packs through mod.Resources
-    // or mod.ResourcePack(...), so no public entry accepts an author-supplied owner GUID.
+    /// <summary>选择已加载的程序集作为本模组的嵌入资源来源，返回当前上下文。Selects a loaded assembly for this mod's embedded resources and returns the current context.</summary>
+    public static ModContext UseResourceAssembly(this ModContext mod, Assembly assembly)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        mod.Resources.Assembly = assembly ?? throw new ArgumentNullException(nameof(assembly));
+        return mod;
+    }
+
+    /// <summary>从模组资源根创建子资源包，默认沿用绑定程序集。Creates a pack relative to the mod root using the bound assembly by default.</summary>
+    internal static ModResourcePack ResourcePack(this ModContext mod, string rootPath, Assembly? assembly = null)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        return Pack(mod.Guid, mod.Resources.ResolvePath(rootPath), assembly ?? mod.ResourceAssembly);
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static ModResourcePack Pack(string ownerModGuid, string rootPath = "", Assembly? assembly = null)
     {
@@ -73,7 +95,7 @@ public static partial class ModResources
     /// Gets all resource roots.
     /// </summary>
     /// <returns>资源描述集合。Resource descriptor collection.</returns>
-    public static IReadOnlyCollection<ResourceDescriptor> GetResources()
+    internal static IReadOnlyCollection<ResourceDescriptor> GetResources()
     {
         return DspCore.Resources.GetResources();
     }
@@ -83,7 +105,7 @@ public static partial class ModResources
     /// Gets all localization entries.
     /// </summary>
     /// <returns>本地化文本集合。Localization entry collection.</returns>
-    public static IReadOnlyList<LocalizationEntry> GetLocalizations()
+    internal static IReadOnlyList<LocalizationEntry> GetLocalizations()
     {
         return DspCore.Resources.GetLocalizations();
     }

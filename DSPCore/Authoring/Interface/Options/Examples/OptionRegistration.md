@@ -8,7 +8,7 @@ Use `mod.OptionsSection(...)` to get a section. Each `Bind*` method returns an `
 
 `BindExisting(rows, 1, 6)` and `BindExisting(mode)` reuse the original entries. Binding and configuring presentation leave values untouched. All entries start hidden. Use the section view returned by `section.ShowInSettings()` to show a group, or call `entry.ShowInSettings()` to show one option. Keep the handle for live reads or convert it implicitly to its current value.
 
-Use `Options.ExportValues()` / `Options.ImportValues(...)` when another system wants structured snapshots. Use `Options.ExportText()` / `Options.ImportText(...)` when the snapshot needs to be copied, stored, or sent as text. The text format is machine-readable and should be round-tripped through DSPCore instead of parsed by mods.
+Use `Options.ExportText()` / `Options.ImportText(...)` when the snapshot needs to be copied, stored, or sent as text. The text format is machine-readable and should be round-tripped through DSPCore instead of parsed by mods.
 
 Call `Options.OpenWindow()` only from a button, key bind, or custom UI callback after `UIRoot` is initialized. Early plugin startup is too soon for Unity UI creation. The call opens the vanilla option window and selects DSPCore's page; DSPCore does not create a separate settings window.
 

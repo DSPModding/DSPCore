@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -22,7 +23,7 @@ public sealed partial class ModContext
 public sealed class ModLocalization
 {
     /// <summary>获取游戏官方支持的语言代码。Gets the language codes officially supported by the game.</summary>
-    public static IReadOnlyList<string> OfficialLanguages { get; } = System.Array.AsReadOnly(LocalizationLanguages.OfficialCodes);
+    public static IReadOnlyList<string> OfficialLanguages { get; } = Array.AsReadOnly(LocalizationLanguages.OfficialCodes);
 
     private readonly ModContext mod;
 
@@ -47,11 +48,60 @@ public sealed class ModLocalization
         return this;
     }
 
+    /// <summary>按嵌入资源前缀或本地目录加载各语言文件，也可指定单个双层 JSON 文件或资源名。Loads per-language JSON by embedded prefix or directory, or a single two-level JSON file or manifest resource.</summary>
+    public ModLocalization Load(string source)
+    {
+        source = ModContext.RequireText(source, nameof(source));
+        var path = ResourcePaths.Combine(mod.RootPath, source);
+        if (source.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!File.Exists(path) && Array.IndexOf(mod.ResourceAssembly.GetManifestResourceNames(), source) >= 0)
+                return Report(LoadEmbedded(source));
+            return Report(LoadFile(source));
+        }
+
+        if (source.IndexOf('/') >= 0 || source.IndexOf('\\') >= 0 || Directory.Exists(path))
+            return Report(LoadDirectoryByLanguage(source));
+
+        return Report(LoadEmbeddedByLanguage(ResourcePaths.ManifestPrefix(source)));
+    }
+
+    /// <summary>按词条键和语言码加载内存词表，将校验问题写入模组诊断。Loads a table keyed by text key then language code and reports validation issues under this mod.</summary>
+    public ModLocalization LoadTable<TTranslations>(IEnumerable<KeyValuePair<string, TTranslations>> table)
+        where TTranslations : IReadOnlyDictionary<string, string> => Report(LoadTable(table, fallback: null));
+
+    /// <summary>设置一个词条在指定语言下的译文。Sets the translation of one key in the given language.</summary>
+    public ModLocalization SetText(string key, string language, string value)
+    {
+        mod.Resources.Text(key, language, value);
+        return this;
+    }
+
+    /// <summary>设置一种语言的多条译文，跳过空白键和空白译文。Sets multiple translations for one language, skipping blank keys and values.</summary>
+    public ModLocalization SetTexts(string language, IReadOnlyDictionary<string, string> translations)
+    {
+        mod.Resources.Text(language, translations);
+        return this;
+    }
+
+    private ModLocalization Report(TranslationTableReport report)
+    {
+        foreach (var issue in report.Issues)
+        {
+            var code = "localization." + issue.Kind;
+            if (issue.Severity == TranslationIssueSeverity.Error)
+                mod.Error(code, issue.ToString(), report.Source);
+            else
+                mod.Warn(code, issue.ToString(), report.Source);
+        }
+        return this;
+    }
+
     /// <summary>
     /// 从附属资源 DLL（如 <c>MyMod.Resource.dll</c>）按语言加载嵌入的扁平单语 JSON（如 <c>MyMod.Resource.Locale.zh-CN.json</c>）。
     /// Loads embedded per-language flat JSON files (such as <c>MyMod.Resource.Locale.zh-CN.json</c>) from a companion resource DLL like <c>MyMod.Resource.dll</c>.
     /// </summary>
-    public TranslationTableReport LoadResourceAssemblyByLanguage(
+    internal TranslationTableReport LoadResourceAssemblyByLanguage(
         string dllPathOrFileName,
         string resourcePrefix,
         string? defaultLanguage = null,
@@ -71,7 +121,7 @@ public sealed class ModLocalization
     /// 从已加载程序集的嵌入资源按语言加载扁平单语 JSON 文件（例如 <c>MyMod.Resource.Locale.zh-CN.json</c>）。
     /// Loads embedded per-language flat JSON files (such as <c>MyMod.Resource.Locale.zh-CN.json</c>) from an already loaded assembly.
     /// </summary>
-    public TranslationTableReport LoadEmbeddedByLanguage(
+    internal TranslationTableReport LoadEmbeddedByLanguage(
         string resourcePrefix,
         Assembly? assembly = null,
         string? defaultLanguage = null,
@@ -79,7 +129,7 @@ public sealed class ModLocalization
     {
         return TranslationTableLoader.LoadEmbeddedByLanguageCore(
             resourcePrefix,
-            assembly ?? mod.Assembly,
+            assembly ?? mod.ResourceAssembly,
             defaultLanguage,
             requiredLanguages,
             mod.Guid);
@@ -89,7 +139,7 @@ public sealed class ModLocalization
     /// 从本地目录按语言加载扁平单语 JSON 文件（例如 <c>zh-CN.json</c>、<c>en-US.json</c>）；相对路径按模组资源根解析。
     /// Loads per-language flat JSON files (such as <c>zh-CN.json</c>, <c>en-US.json</c>) from a local directory; relative paths resolve against the mod asset root.
     /// </summary>
-    public TranslationTableReport LoadDirectoryByLanguage(
+    internal TranslationTableReport LoadDirectoryByLanguage(
         string directoryPath,
         string? defaultLanguage = null,
         IEnumerable<string>? requiredLanguages = null)
@@ -107,17 +157,17 @@ public sealed class ModLocalization
     /// 从模组程序集的嵌入资源加载两层级 JSON 翻译表并登记，返回统计与问题明细。
     /// Loads a two-level JSON translation table from an embedded resource of the mod assembly, registers it, and returns statistics and issues.
     /// </summary>
-    public TranslationTableReport LoadEmbedded(string resourceName, Assembly? assembly = null, string? fallback = null,
+    internal TranslationTableReport LoadEmbedded(string resourceName, Assembly? assembly = null, string? fallback = null,
         IEnumerable<string>? requiredLanguages = null)
     {
-        return TranslationTableLoader.LoadEmbeddedCore(resourceName, assembly ?? mod.Assembly, fallback, requiredLanguages, mod.Guid);
+        return TranslationTableLoader.LoadEmbeddedCore(resourceName, assembly ?? mod.ResourceAssembly, fallback, requiredLanguages, mod.Guid);
     }
 
     /// <summary>
     /// 从翻译文件读取两层级 JSON 翻译表并登记；相对路径按模组资源根解析。
     /// Loads a two-level JSON translation table from a file and registers it; relative paths resolve against the mod asset root.
     /// </summary>
-    public TranslationTableReport LoadFile(string path, string? fallback = null, IEnumerable<string>? requiredLanguages = null)
+    internal TranslationTableReport LoadFile(string path, string? fallback = null, IEnumerable<string>? requiredLanguages = null)
     {
         string resolved = path;
         if (!string.IsNullOrWhiteSpace(path) && !Path.IsPathRooted(path) && !string.IsNullOrWhiteSpace(mod.RootPath))
@@ -132,7 +182,7 @@ public sealed class ModLocalization
     /// 从内存字典加载两层级翻译表并登记，返回统计与问题明细。
     /// Loads a two-level translation table from an in-memory dictionary, registers it, and returns statistics and issues.
     /// </summary>
-    public TranslationTableReport LoadTable<TTranslations>(IEnumerable<KeyValuePair<string, TTranslations>> table,
+    internal TranslationTableReport LoadTable<TTranslations>(IEnumerable<KeyValuePair<string, TTranslations>> table,
         string? fallback = null, IEnumerable<string>? requiredLanguages = null, string? source = null)
         where TTranslations : IReadOnlyDictionary<string, string>
     {

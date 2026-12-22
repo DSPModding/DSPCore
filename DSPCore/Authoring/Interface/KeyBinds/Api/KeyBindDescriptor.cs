@@ -4,7 +4,7 @@ namespace DSPCore;
 /// 描述一个可重绑定按键。
 /// Describes a rebindable key binding.
 /// </summary>
-public sealed record KeyBindDescriptor
+internal sealed record KeyBindDescriptor
 {
     internal KeyBindDescriptor(string Id, string OwnerModGuid, string DisplayName, string DefaultKey,
         CoreKeyAction Action = CoreKeyAction.Press, int ConflictGroup = 0, bool CanOverride = true,

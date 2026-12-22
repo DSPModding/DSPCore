@@ -3,8 +3,7 @@ using System.Collections.Generic;
 
 namespace DSPCore;
 
-/// <summary>物流运输船速度与航程能耗的短入口。 Short entry point for logistics ship speed and trip energy tuning.</summary>
-public static class Logistics
+public static partial class GameExtensions
 {
     /// <summary>向传送带入口放入一组物品和总增产点数，失败时不修改传送带。Places one stack and its total spray points at the belt head, leaving it unchanged on failure.</summary>
     public static bool TryPutAtHead(this CargoPath path, int itemId, byte stack, byte inc = 0)
@@ -30,6 +29,10 @@ public static class Logistics
         }
     }
 
+}
+
+public static partial class ModExtensions
+{
     /// <summary>注册运输船速度修饰器，可调整每艘船的巡航速度、曲速速度和越界限制。 Registers a ship speed modifier that can adjust sail speed, warp speed, and boundary clamping per ship.</summary>
     /// <param name="mod">已绑定的模组。Bound mod.</param>
     /// <param name="id">模组内唯一 ID。Mod-unique ID.</param>
@@ -39,7 +42,7 @@ public static class Logistics
     public static IDisposable RegisterLogisticsShipModifier(
         this ModContext mod,
         string id,
-        LogisticsShipSpeedModifier modifier,
+        LogisticsModifier<LogisticsShipSpeedContext> modifier,
         Action<LogisticsShipOptions>? configure = null)
     {
         if (mod == null) throw new ArgumentNullException(nameof(mod));
@@ -57,11 +60,11 @@ public static class Logistics
     public static IDisposable RegisterLogisticsTripEnergyModifier(
         this ModContext mod,
         string id,
-        LogisticsTripEnergyModifier modifier,
-        Action<LogisticsModifierOptions>? configure = null)
+        LogisticsModifier<LogisticsTripEnergyContext> modifier,
+        Action<ModifierOptions>? configure = null)
     {
         if (mod == null) throw new ArgumentNullException(nameof(mod));
-        var options = new LogisticsModifierOptions();
+        var options = new ModifierOptions();
         configure?.Invoke(options);
         return LogisticsRuntime.Registry.RegisterTripEnergyModifier(id, mod.Guid, modifier, options.Priority, options.IsEnabled);
     }
@@ -72,15 +75,18 @@ public static class Logistics
         if (mod == null) throw new ArgumentNullException(nameof(mod));
         LogisticsRuntime.Registry.Refresh();
     }
-
-    /// <summary>返回按生效顺序排列的修饰器描述行。 Returns modifier description lines in effective order.</summary>
-    public static IReadOnlyList<string> Describe() => LogisticsRuntime.Registry.Describe();
 }
 
-/// <summary>设置物流修饰器优先级和生效条件。Configures priority and activation for logistics modifiers.</summary>
-public class LogisticsModifierOptions
+internal static class Logistics
 {
-    internal LogisticsModifierOptions() { }
+    /// <summary>返回按生效顺序排列的修饰器描述行。 Returns modifier description lines in effective order.</summary>
+    internal static IReadOnlyList<string> Describe() => LogisticsRuntime.Registry.Describe();
+}
+
+/// <summary>配置物流或增产修饰器的优先级和生效条件。Configures priority and activation for logistics or proliferator modifiers.</summary>
+public class ModifierOptions
+{
+    internal ModifierOptions() { }
     /// <summary>数值越大越先执行，默认为零。Higher priorities run first, defaulting to zero.</summary>
     public int Priority { get; set; }
     /// <summary>刷新时判断是否启用，默认启用。Evaluated on refresh and enabled by default.</summary>
@@ -88,7 +94,7 @@ public class LogisticsModifierOptions
 }
 
 /// <summary>设置运输船速度修饰器。Configures ship speed modifiers.</summary>
-public sealed class LogisticsShipOptions : LogisticsModifierOptions
+public sealed class LogisticsShipOptions : ModifierOptions
 {
     internal LogisticsShipOptions() { }
     /// <summary>按剩余边界距离限制每步位移，默认关闭。Limits each step to the remaining boundary distance, disabled by default.</summary>

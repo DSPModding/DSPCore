@@ -8,7 +8,7 @@ using System.Text;
 namespace DSPCore;
 
 /// <summary>记录一个生效的原型身份与连续编号段。Records an active identity and its contiguous ID range.</summary>
-public sealed record ProtoIdEntry
+internal sealed record ProtoIdEntry
 {
     internal ProtoIdEntry(ProtoKind Kind, string OwnerModGuid, string StableKey, int RuntimeId, int Count = 1, string Binding = "")
     {
@@ -42,7 +42,7 @@ public sealed record ProtoIdEntry
 }
 
 /// <summary>提供按身份排序的只读原型快照。Provides an immutable snapshot sorted by identity.</summary>
-public sealed class ProtoIdSnapshot
+internal sealed class ProtoIdSnapshot
 {
     /// <summary>快照二进制协议版本。Identifies the binary snapshot protocol.</summary>
     public const int ProtocolVersion = 1;
@@ -130,7 +130,7 @@ public sealed class ProtoIdSnapshot
     }
 
     /// <summary>读取并验证一个快照。Reads and validates one snapshot.</summary>
-    public static ProtoIdSnapshot Read(BinaryReader reader)
+    internal static ProtoIdSnapshot Read(BinaryReader reader)
     {
         if (reader == null) throw new ArgumentNullException(nameof(reader));
         int remaining = MaxBytes - 8;
@@ -165,7 +165,7 @@ public sealed class ProtoIdSnapshot
 }
 
 /// <summary>列出身份缺失、编号和绑定差异。Lists missing identities, ID differences and binding changes.</summary>
-public sealed class ProtoIdComparison
+internal sealed class ProtoIdComparison
 {
     /// <summary>双方是否完全一致。Indicates whether both snapshots match exactly.</summary>
     public bool Matches => Differences.Count == 0;

@@ -3,33 +3,31 @@ using System.Collections.Generic;
 
 namespace DSPCore;
 
-/// <summary>
-/// 作者侧分页入口。
-/// Author-facing tab entry point.
-/// </summary>
-public static class Tabs
+public readonly partial record struct TabSlot
 {
     /// <summary>
     /// 尝试获取已注册分页的槽位；短 ID 仅在唯一匹配时成功，跨模组重名时使用 <c>ownerModGuid:id</c> 唯一标识。
     /// Tries to get the slot assigned to a registered tab; a short id succeeds only when unique, and duplicated ids use the <c>ownerModGuid:id</c> unique identifier.
     /// </summary>
-    public static bool TryGetSlot(string id, out TabSlot slot)
+    public static bool TryGet(string id, out TabSlot slot)
     {
         return DspCore.Tabs.TryGetSlot(id, out slot);
     }
+}
 
+internal static class Tabs
+{
     /// <summary>
     /// 获取所有分页，按排序值和 ID 排序。
     /// Gets all tabs ordered by sort order and id.
     /// </summary>
-    public static IReadOnlyList<CoreTabDescriptor> GetAll()
+    internal static IReadOnlyList<CoreTabDescriptor> GetAll()
     {
         return DspCore.Tabs.GetAll();
     }
 }
 
-/// <summary>为绑定的模组声明分页。Declares tabs for a bound mod.</summary>
-public static class TabExtensions
+public static partial class ModExtensions
 {
     /// <summary>
     /// 注册一个自定义分页并返回 TabSlot；<paramref name="titleKey"/> 走翻译表，<paramref name="iconIdOrAssetPath"/> 可为已注册图标 ID、虚拟资源路径（如 <c>Assets/...</c>）或图片文件路径，标题与图标参数反序时会按图标引用自动纠正。

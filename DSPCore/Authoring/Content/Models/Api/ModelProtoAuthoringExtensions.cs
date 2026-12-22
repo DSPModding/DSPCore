@@ -2,11 +2,7 @@ using System;
 
 namespace DSPCore;
 
-/// <summary>
-/// 提供 ModelProto 的作者侧链式配置扩展。
-/// Provides author-facing chainable configuration extensions for ModelProto.
-/// </summary>
-public static class ModelProtoAuthoringExtensions
+public static partial class GameExtensions
 {
     /// <summary>在克隆或导入的模型完成预制体加载后追加配置。Appends configuration after the cloned or imported model's prefab loads.</summary>
     public static ModelProto ConfigurePrefab(this ModelProto model, Action<PrefabDesc> configure)

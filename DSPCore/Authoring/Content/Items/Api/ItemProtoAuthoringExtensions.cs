@@ -2,11 +2,8 @@ using System;
 
 namespace DSPCore;
 
-/// <summary>
-/// 提供 ItemProto 的作者侧链式配置扩展。
-/// Provides author-facing chainable configuration extensions for ItemProto.
-/// </summary>
-public static class ItemProtoAuthoringExtensions
+/// <summary>提供游戏对象与原型的扩展方法。Extends game objects and prototypes.</summary>
+public static partial class GameExtensions
 {
     /// <summary>允许战斗机仓位接收这个物品，按最终物品编号写入仓储表。Allows fighter storage slots to accept this item using its final ID.</summary>
     public static ItemProto AsStorageFighter(this ItemProto item)
@@ -181,7 +178,7 @@ public static class ItemProtoAuthoringExtensions
             throw new ArgumentNullException(nameof(item));
         }
 
-        item.GridIndex = GridIndexes.From(tab, row, index);
+        item.GridIndex = TabSlot.GridIndex(tab, row, index);
         return item;
     }
 
@@ -195,7 +192,7 @@ public static class ItemProtoAuthoringExtensions
     /// <param name="assetPath">资源路径。Asset path.</param>
     /// <param name="fallbackIconId">可选 fallback 图标 ID。Optional fallback icon id.</param>
     /// <returns>同一个物品原型，便于继续链式调用。The same item proto for chaining.</returns>
-    public static ItemProto BindIcon(this ItemProto item, ModResourcePack pack, string id, string assetPath, string? fallbackIconId = null)
+    internal static ItemProto BindIcon(this ItemProto item, ModResourcePack pack, string id, string assetPath, string? fallbackIconId = null)
     {
         if (item == null)
         {
@@ -225,7 +222,7 @@ public static class ItemProtoAuthoringExtensions
     /// <param name="resourceName">manifest resource name。Manifest resource name.</param>
     /// <param name="fallbackIconId">可选 fallback 图标 ID。Optional fallback icon id.</param>
     /// <returns>同一个物品原型，便于继续链式调用。The same item proto for chaining.</returns>
-    public static ItemProto BindEmbeddedIcon(this ItemProto item, ModResourcePack pack, string id, string resourceName, string? fallbackIconId = null)
+    internal static ItemProto BindEmbeddedIcon(this ItemProto item, ModResourcePack pack, string id, string resourceName, string? fallbackIconId = null)
     {
         if (item == null)
         {
@@ -255,7 +252,7 @@ public static class ItemProtoAuthoringExtensions
     /// <param name="assetName">AssetBundle 内资源名。Asset name inside the AssetBundle.</param>
     /// <param name="fallbackIconId">可选 fallback 图标 ID。Optional fallback icon id.</param>
     /// <returns>同一个物品原型，便于继续链式调用。The same item proto for chaining.</returns>
-    public static ItemProto BindAssetBundleIcon(this ItemProto item, ModResourcePack pack, string id, string bundlePath, string assetName, string? fallbackIconId = null)
+    internal static ItemProto BindAssetBundleIcon(this ItemProto item, ModResourcePack pack, string id, string bundlePath, string assetName, string? fallbackIconId = null)
     {
         if (item == null)
         {

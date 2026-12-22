@@ -16,20 +16,20 @@ Items 提供物品注册、货物颜色和动态提示属性。
 
 ```csharp
 var mod = DspCore.Bind(this).Assets("assets/icons");
-var pack = mod.Resources;
+mod.Resources.MountIconDirectory(".", "Assets/ExampleItems/");
+itemProto.IconPath = "Assets/ExampleItems/example-machine";
 
 itemProto
-    .SetIconTag("example-machine")
+    .SetIconTag("exmach")
     .UnlockAlways()
     .SetProductive()
-    .SetGridIndex(tab, row: 1, index: 5)
-    .BindIcon(pack, "example-machine", "example-machine.png");
+    .SetGridIndex(tab, row: 1, index: 5);
 mod.Data(data => data.RegisterItem("machine", itemProto));
 
 mod.RegisterBuildBarItem(3, itemProto);
 ```
 
-`SetIconTag(...)` 写入新版 DSP 常用的 `ItemProto.IconTag`。`UnlockAlways()` 等解锁入口写入原版 `UnlockKey`，其中 `-1` 表示直接解锁、`-2` 表示黑雾掉落、正数表示跟随另一个物品解锁；也可以用 `SetUnlockKey(...)` 直接写原始值。`SetGridIndex(...)` 写入原版 `ItemProto.GridIndex`，行号须为 1..9、格子编号须为 1..99，越界会抛出 `ArgumentOutOfRangeException`，不会进位覆盖相邻行或相邻分类；`GridIndexes.From(...)` 使用同一范围校验。`BindIcon(...)`、`BindEmbeddedIcon(...)` 和 `BindAssetBundleIcon(...)` 只注册图标 descriptor，图标仍由 Icons runtime 在缓存重建时应用。`RegisterItem(...)` 会把当前物品登记到 DSPCore 的 ProtoPipeline。
+`SetIconTag(...)` 写入新版 DSP 常用的 `ItemProto.IconTag`。`UnlockAlways()` 等解锁入口写入原版 `UnlockKey`，其中 `-1` 表示直接解锁、`-2` 表示黑雾掉落、正数表示跟随另一个物品解锁；也可以用 `SetUnlockKey(...)` 直接写原始值。`SetGridIndex(...)` 写入原版 `ItemProto.GridIndex`，行号须为 1..9、格子编号须为 1..99，越界会抛出 `ArgumentOutOfRangeException`，不会进位覆盖相邻行或相邻分类；`TabSlot.GridIndex(...)` 使用同一范围校验。`RegisterItem(...)` 会把当前物品登记到 DSPCore 的 ProtoPipeline。
 
 ## 自定义物品属性显示
 

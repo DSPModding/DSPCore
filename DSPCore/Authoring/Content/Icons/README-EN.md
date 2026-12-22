@@ -1,137 +1,39 @@
 # Icons
 
-The Icons block lets a mod register icon resources by stable id and apply them to target item, recipe, tech, or signal protos after proto cache rebuilds. Building models and recipes without their own icons inherit item icons. A failing target resolver skips only its binding. Asset load failures still allow fallback icons.
+Mount embedded PNGs, a local PNG directory or an AssetBundle as Unity resource paths. DSPCore loads and caches sprites and applies the final paths to protos before atlas creation. Mods can use the paths directly without allocating individual icon IDs.
 
-## Capability: Configure Cargo Materials
-
-Use `item.SetCargoIconDesc(material)` or the fluent builder's `.CargoIconDesc(material)` with an `IconToolNew.IconDesc` to set the full conveyor cargo material. The existing `SetCargoColors(face, side)` / `.CargoColors(face, side)` still sets only face and side colors while preserving the original default material parameters.
+## Changing existing icons
 
 ```csharp
-var cargo = new IconToolNew.IconDesc
+var mod = DspCore.Bind(this).UseResourceAssembly("Example.Resource.dll");
+mod.Resources.MountResourceAssembly("Example.Icons", "Assets/example/icons/");
+mod.DataUpdates(data =>
 {
-    faceColor = face,
-    sideColor = side,
-    faceEmission = new Color(0f, 0f, 0f, 1f),
-    sideEmission = new Color(0f, 0f, 0f, 1f),
-    iconEmission = new Color(0.2f, 0.2f, 0.2f, 1f),
-    reserved0 = default,
-    reserved1 = default,
-    metallic = 0.8f,
-    smoothness = 0.5f,
-    solidAlpha = 1f,
-    iconAlpha = 1f,
-    iconVari = 0f,
-    liquidity = 0f
-};
-
-itemProto.SetCargoIconDesc(cargo);
-mod.RegisterCargoIconDesc(9554, cargo);
-data.CreateItem("chip", EItemType.Component, 100, "chip.png", "chip", GridIndexes.From(1, 8, 1)).CargoIconDesc(cargo);
+    var item = data.GetItem(1001);
+    if (item != null) item.IconPath = "Assets/example/icons/iron";
+});
 ```
 
-Vanilla `IconSet` reserves 40 floats per icon in `itemDescArr`, ordered as seven RGBA groups: `faceColor`, `sideColor`, `faceEmission`, `sideEmission`, `iconEmission`, `reserved0`, `reserved1`; then `metallic`, `smoothness`, `solidAlpha`, `iconAlpha`, `iconVari`, `liquidity`, and `prop0` through `prop5`. `IconToolNew.IconDesc` fields `name`, `id`, `texture`, and `commit` are not written to the atlas.
+The example uses the manifest name `Example.Icons.iron.png`. The `Example.Icons` prefix accepts a trailing dot. Omit `UseResourceAssembly` for images embedded in the plugin. `MountAssetBundle` and `MountIconDirectory` offer other sources. See the [path rules](../../Foundation/Resources/README-EN.md#virtual-icon-paths). New protos can use the same full virtual paths at creation. UI code can reuse sprites with `ModResources.TryGetIcon(path, out var sprite)` or `Resources.Load<Sprite>(path)`.
 
-Fields are copied when called, so mutating the passed object later does not change the registered result. The last setting for an item wins, and calls work before final item IDs are assigned. Atlas creation writes the material into `IconSet` using the final item ID; it does not modify icon pixels or create item protos. `SetCargoColors` defaults are black `faceEmission`/`sideEmission` with alpha 1, `iconEmission` `(0.2, 0.2, 0.2, 1)`, `metallic` 0.8, `smoothness` 0.5, `solidAlpha` and `iconAlpha` 1, and the existing atlas values for other fields.
+Mount in Awake and edit existing protos in DataUpdates or DataFinalFixes. Virtual paths ignore case, use forward slashes and omit the extension. Before building the atlas, DSPCore checks `IconPath` on items, recipes, techs and signals. A mounted path refreshes a cached sprite. Unmatched paths retain their existing handling. Vanilla tutorials have no icon field.
 
-## What This Block Gives You
+Explicit recipe icons take priority. Recipes with empty paths and no separate binding inherit the first product's sprite. An item supplies a building model icon only when that model lacks one. Remounting replaces the same mod's cache under that prefix. A different mod cannot claim it. Changing paths or remounting after atlas creation does not automatically rebuild the atlas.
 
-- You do not need to repeat PNG loading, Unity Resources / AssetBundle loading, sprite caching, and fallback logic in every capability.
-- `mod.Resources` supplies the bound owner, root and assembly for icon registration.
-- When the target kind is clear, use `pack.ItemIcon(...)`, `RecipeIcon(...)`, `TechIcon(...)`, or `SignalIcon(...)` without repeating `ProtoKind`. The current game has no icon field on `TutorialProto`, so `TutorialIcon(...)` registers a resource without changing the tutorial display.
-- Other modules can reference a stable `IconId` instead of depending directly on file paths.
-- Icons can declare a target Proto, and DSPCore resolves the target and writes `_iconSprite` at runtime.
-- Load failures and missing targets are logged centrally.
+## Conveyor cargo materials
 
-## Capability: Register Shared Icons Through A Resource Pack
+Set an `IconToolNew.IconDesc` with `item.SetCargoIconDesc(desc)`. DSPCore copies the material fields, so the call works before final ID assignment. The last setting wins. `SetCargoColors(face, side)` specifies only face and side colors and uses defaults for the remaining fields. Atlas creation writes material parameters by final item ID and leaves icon pixels unchanged.
 
 ```csharp
-var mod = DspCore.Bind(this).Assets("assets/icons");
-var pack = mod.Resources;
-
-pack.Icon("example-file-icon", "example-icon.png", fallbackIconId: "default-machine");
-pack.IconFromEmbedded("example-embedded-icon", "ExampleMod.Assets.example-icon.png");
-pack.IconFromAssetBundle("example-bundle-icon", "example-icons", "example-machine");
-pack.ItemIcon("example-machine", "example-machine.png", itemId: 9554);
+desc.metallic = 0.8f;
+desc.smoothness = 0.5f;
+item.SetCargoIconDesc(desc);
 ```
 
-The pack resolves relative paths under `RootPath` through the shared Resources path rules, so `"example-machine.png"` becomes `"assets/icons/example-machine.png"`. `ItemIcon` / `RecipeIcon` typed helpers automatically select the target `ProtoKind`. Embedded resource names are not combined with the root because they must be assembly manifest resource names.
+## Atlas capacity and texture formats
 
-## Capability: Register Independent Shared Icons
+The vanilla `25×25` atlas holds 624 unique icons after the reserved slot. DSPCore expands to `32×32`, `40×40`, `50×50` or `64×64` as needed and updates material buffers, text icon UVs, UI grids and world shaders.
 
-```csharp
-pack.Icon(
-    id: "example-icon",
-    path: "icons/example-icon");
+Decoded PNGs become mipmapped `ARGB32` textures with bilinear filtering and Clamp wrapping. Bundle textures retain their imported formats. Atlas writes sample icons through a temporary `RenderTexture` if they differ from `ARGB32` or `80×80`. Keep AssetBundles loaded while the resources are in use.
 
-pack.Icon(
-    id: "example-file-icon",
-    path: "example-icon.png",
-    fallbackIconId: "example-icon");
-
-pack.IconFromEmbedded(
-    id: "example-embedded-icon",
-    resourceName: "ExampleMod.Assets.example-icon.png");
-
-pack.IconFromAssetBundle(
-    id: "example-bundle-icon",
-    bundlePath: "example-icons",
-    assetName: "example-machine");
-```
-
-`AssetPath` can be a Unity `Resources` sprite path, a local PNG file path, an embedded PNG in a loaded assembly through `IconFromEmbedded`, or a `Sprite` / `Texture2D` inside an AssetBundle through `IconFromAssetBundle`. Keep `Id` stable so Tabs, ProtoRegistration, or your own module code can reference it.
-
-## Virtual Paths and Standalone Resource DLLs
-
-Mount a resource DLL, an AssetBundle, or a local PNG directory under a virtual `Resources` path such as `Assets/example/icons/machine`. Set a proto's `IconPath` to that path or pass it to `.Icon(...)` on an item, recipe, or tech builder. If `.Icon(...)` is called before the matching virtual icon is mounted, the mount writes the path back to the proto's `IconPath`. Virtual paths and mount prefixes match case-insensitively; a texture-only icon is wrapped in a cached `Sprite` when resolved. [Mounting and path rules](../../Foundation/Resources/README-EN.md#virtual-icon-paths)
-
-Use `pack.IconFromAssemblyFile(...)` to share a single icon from a resource DLL. To bind one icon directly, item, recipe and tech builders offer `.IconFromAssetBundle(bundlePath, assetName)` and `.IconFromEmbedded(resourceName)`. The latter uses the bound plugin assembly by default. Use `.IconFromEmbedded(resourceName, assembly: icons)` for another loaded assembly. The second argument still sets the fallback icon ID.
-
-PNG images become mipmapped `ARGB32` textures with bilinear filtering and Clamp wrapping. AssetBundle textures use their imported dimensions and formats.
-
-## Automatic IconSet Atlas Expansion & Normalization (Beyond 625 Icons)
-
-Vanilla `IconSet` packs all item, vein, recipe, tech, and signal sprites into a fixed `25x25` (625-slot, `2000x2000`) atlas, causing `图标图集空间不足！` warnings in multi-mod setups and forcing mods to mask out tech icons or replace `IconSet.Create()`. Vanilla `Graphics.CopyTexture` also emits Unity errors for BC7-compressed or non-`80x80` sprites.
-
-DSPCore takes over `IconSet.Create()` automatically:
-
-- **Lossless dynamic expansion**: Keeps the zero-overhead vanilla `25x25` layout when unique icons <= 624, and automatically expands to `32x32` (1,024), `40x40` (1,600), `50x50` (2,500), or `64x64` (4,096) when needed—growing `itemDescArr` / `itemIconDescBuffer`, updating `TextIconMapping` UVs and all 7 UI grid `_Grid` vectors, and patching the 8 world-space IconSet shaders in memory so **no tech or recipe icons need to be masked**.
-- **Format & size normalization**: Automatically blits non-`ARGB32` (such as BC7/DXT5) or non-`80x80` sprites via a temporary `RenderTexture`, eliminating `Graphics.CopyTexture` errors.
-- **Read-only diagnostics**: Query the active atlas metrics at runtime through `Icons.AtlasGridCount`, `Icons.AtlasCapacity`, and `Icons.AtlasUsedCount`.
-
-## Capability: Apply Icons To Target Proto Objects
-
-Choose the method for the target type and pass the proto ID. For existing protos, you can also mount icons with `pack.MountResourceAssembly(...)` or `pack.MountAssetBundle(...)` and pass the virtual path to `pack.ItemIcon(...)` or the corresponding method.
-
-```csharp
-pack.ItemIcon(
-    id: "example-item-icon",
-    assetPath: "example-item.png",
-    itemId: 9554,
-    fallbackIconId: "example-icon");
-```
-
-## What DSPCore Does After The Call
-
-- Registration only stores the icon descriptor; within the same mod, registering the same `Id` again replaces the earlier one, another mod claiming that `Id` throws `InvalidOperationException`, and empty `Id` values are rejected.
-- Single-icon entries on `ModResourcePack` supply the owner and relative paths and register a regular `IconDescriptor`.
-- Icon resolution recognizes internal `embedded://` and `assetbundle://` paths. Normal paths first try `Resources.Load<Sprite>`, then `Resources.Load<Texture2D>` wrapped in a `Sprite`, and finally read a PNG file path.
-- Local PNG and AssetBundle paths try the original path first, then check resource roots registered by the icon owner.
-- Embedded icons use the internal `embedded://` path convention. Runtime reads the manifest resource stream from an assembly already loaded into the current AppDomain.
-- AssetBundle icons use the internal `assetbundle://` path convention. Runtime caches the AssetBundle, loads a `Sprite` by asset name, and falls back to a `Texture2D` wrapped in a `Sprite`.
-- If the primary icon fails to load, DSPCore follows `FallbackIconId` until it finds an icon or detects a cycle. A cycle stops the search and logs a warning.
-- Replacing a descriptor or remounting a virtual path takes effect on the next lookup. Bind the icon again to update an existing `Sprite` reference.
-- During proto derived-cache rebuild, DSPCore applies icons that declare target protos and writes the target `_iconSprite`.
-
-## What This Block Does Not Own
-
-- It does not create protos; target items, recipes, techs, and other protos must already exist.
-- It does not own localization text; use Resources for text.
-- It does not make external PNG paths stable across machines unless a resource root is registered. Published mods should use deterministic paths or register a root through `mod.Resources.Root(...)`.
-- AssetBundle unloading is not owned here; mods that need finer lifecycle control should manage separate bundles themselves.
-- It does not handle icon art quality, dimensions, or transparent edges for you.
-
-## Examples
-
-- `Examples/IconSetRegistration.md`
-- `Examples/IconSetRegistrationExample.cs`
-- [Mount a DLL, bundle, or directory](Examples/VirtualIconMounts.md)
+[Replace an icon](Examples/IconSetRegistration.md) · [Mount three sources](Examples/VirtualIconMounts.md) · [Package a resource DLL](Examples/ResourceDllPackaging.md)

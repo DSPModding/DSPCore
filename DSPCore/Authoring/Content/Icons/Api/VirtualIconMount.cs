@@ -6,7 +6,7 @@ namespace DSPCore;
 /// 描述一次已生效的虚拟图标挂载，可用于诊断输出。
 /// Describes one applied virtual icon mount for diagnostics.
 /// </summary>
-public sealed class VirtualIconMount
+internal sealed class VirtualIconMount
 {
     internal VirtualIconMount(
         string pathPrefix,

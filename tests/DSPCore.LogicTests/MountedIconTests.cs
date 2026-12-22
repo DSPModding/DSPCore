@@ -51,6 +51,23 @@ internal static class MountedIconTests
             Equal(false, VirtualIconRuntimePatches.TryResolveVirtualIcon(null, typeof(Sprite), out _));
 
             var assembly = AppDomain.CurrentDomain.GetAssemblies().Single(candidate => candidate.GetName().Name == fixture);
+            var mod = DspCore.Bind("mod.companion", ModKind.Standard, root);
+            var other = DspCore.Bind("mod.separate", ModKind.Standard, root);
+            var resources = mod.Resources;
+            Equal(mod.Assembly, mod.ResourceAssembly);
+            Equal(mod, mod.UseResourceAssembly(Path.Combine("Fixtures", fixture + ".dll")));
+            Equal(assembly, mod.ResourceAssembly);
+            Equal(typeof(MountedIconTests).Assembly, mod.Assembly);
+            Equal(other.Assembly, other.ResourceAssembly);
+            Throws<FileNotFoundException>(() => mod.UseResourceAssembly("missing.dll"));
+            Equal("Assets/companion/sample", resources.MountResourceAssembly("Fixture.Icons", "Assets/companion/").Single());
+            Equal("Assets/peer/sample", other.UseResourceAssembly(assembly).Resources
+                .MountResourceAssembly(resourcePrefix, "Assets/peer/").Single());
+            other.UseResourceAssembly(other.Assembly);
+            Equal(assembly, mod.ResourceAssembly);
+            Throws<InvalidDataException>(() => other.Resources.MountResourceAssembly(resourcePrefix, "Assets/peer/"));
+            Equal(true, VirtualIcons.TryGet("Assets/peer/sample", out _));
+
             var nested = pack.MountResourceAssembly(assembly, resourcePrefix, assemblyPrefix + "nested/");
             Equal(assemblyPrefix + "nested/sample", nested.IconPaths.Single());
             Throws<InvalidOperationException>(() => ModResources.Pack("mod.other", root, typeof(MountedIconTests).Assembly).MountResourceAssembly(assembly, resourcePrefix, assemblyPrefix));
@@ -63,7 +80,7 @@ internal static class MountedIconTests
             using (var png = assembly.GetManifestResourceStream(resourcePrefix + "sample.png")!)
             using (var output = File.Create(Path.Combine(root, "png", "nested", "file.png"))) png.CopyTo(output);
             const string diskPath = "Assets/test/disk/nested/file";
-            Equal(diskPath, pack.MountIconDirectory("png", "Assets/test/disk/").IconPaths.Single());
+            Equal(diskPath, pack.MountIconDirectory("png", "Assets/test/disk/").Single());
             Equal(true, VirtualIcons.TryGet(diskPath, out var parentSprite));
             var peer = ModResources.Pack("mod.other", root, typeof(MountedIconTests).Assembly);
             peer.MountIconDirectory("png/nested", "Assets/test/disk/nested/");
@@ -74,7 +91,7 @@ internal static class MountedIconTests
             Equal(true, ReferenceEquals(childSprite.texture, visible));
             Equal(false, UnityEngine.Object.Destroyed.Contains(childSprite.texture));
             File.WriteAllBytes(Path.Combine(root, "sample.bundle"), new byte[] { 1 });
-            Equal(2, pack.MountAssetBundle("sample.bundle", "Assets/test/bundle/", "assets/icons/").IconCount);
+            Equal(2, pack.MountAssetBundle("sample.bundle", "Assets/test/bundle/", "assets/icons/").IconPaths.Count);
             Equal(true, VirtualIcons.TryGet("Assets/test/bundle/texture", out _));
             Equal(false, VirtualIcons.TryGet("Assets/test/bundle/hidden", out _));
 

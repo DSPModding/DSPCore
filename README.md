@@ -75,7 +75,9 @@
 | 添加配方 | `data.CreateRecipe("core", [new(plate, 2)], [new(core)])` | 两个数组依次是原料和产物。可查到的首产物提供名称、标签和格位，图标交给游戏处理。 |
 | 解锁配方 | `data.CreateTech(key, cost).UnlockRecipe(recipe.Id)` | 一项科技可连续解锁多条配方。按时长和总量用 `ResearchCost.Seconds`，按哈希总量和每哈希点数用 `ResearchCost.Hash`。 |
 
-格位由 `GridIndexes.From(tab, row, index)` 生成，明确隐藏才传 0。科技位置可用布局编辑器确认后导出 C#。跨模组引用和更多示例见[构建器文档](DSPCore/Authoring/Content/Builders/README.md)。使用 AI 辅助开发时可提供[模组开发指南](DSPCore/Authoring/AI.md)。
+格位由 `TabSlot.GridIndex(tab, row, index)` 生成，明确隐藏才传 0。科技位置可用布局编辑器确认后导出 C#。跨模组引用和更多示例见[构建器文档](DSPCore/Authoring/Content/Builders/README.md)。使用 AI 辅助开发时可提供[模组开发指南](DSPCore/Authoring/AI.md)。
+
+**起步层**用 `DspCore.Bind(this)` 取得 `mod`，绑定资源并在 `mod.Data` 中创建内容。**进阶层**用 `mod` 登记窗口、设置、实体组件、建造栏和存档。**生态层**按需接入 `Interop`、`Multiplayer`、`Production` 和旧档迁移。遇到冲突时从 `Errors.BuildDiagnosticText()` 查看双方及目标。
 
 ### 1. 新模组基础模板（必选 / 推荐 / 可选）
 
@@ -114,9 +116,10 @@ public sealed class QuantumModPlugin : BaseUnityPlugin
 需要额外功能时，在 `Awake()` 中按需添加。下节的 `Assets/quantum/` 图标路径使用下面的资源挂载，需要先准备 `QuantumMod.Resource.dll`。开局选项见[新游戏示例](DSPCore/Authoring/Interface/NewGame/Examples/NewGameOptionsExample.cs)。
 
 ```csharp
-var res = mod.Resources.LoadResourceAssembly("QuantumMod.Resource.dll");
-mod.Localization.LoadEmbeddedByLanguage("QuantumMod.Resource.Locale.", res, defaultLanguage: "zh-CN");
-mod.Resources.MountResourceAssembly(res, "QuantumMod.Resource.Sprites.", "Assets/quantum/");
+mod.UseResourceAssembly("QuantumMod.Resource.dll");
+mod.Resources.MountResourceAssembly("QuantumMod.Resource.Sprites", "Assets/quantum/");
+mod.Localization.SetDefaultLanguage("zh-CN");
+mod.Localization.Load("QuantumMod.Resource.Locale");
 mod.SetDisplayName("mod.quantum.title");
 ```
 
@@ -132,7 +135,7 @@ TabSlot tab = mod.RegisterTab("quantum", "tab.quantum.title", "Assets/quantum/ta
 mod.Data(data =>
 {
     var chip = data.CreateItem("quantum-chip", EItemType.Component, 200,
-        "Assets/quantum/chip", "qchip", GridIndexes.From(tab, 1, 1))
+        "Assets/quantum/chip", "qchip", TabSlot.GridIndex(tab, 1, 1))
         .Name("item.quantum_chip.name").Description("item.quantum_chip.desc");
 
     data.CloneBuilding("quantum-assembler", sourceItemId: 2305).Name("item.quantum_assembler.name")
@@ -223,7 +226,7 @@ mod.RegisterBlueprint(
 | 跨模组互操作 | `mod.RegisterCommand` / `Interop.TryInvoke` / `mod.Subscribe` / `mod.Publish` / `mod.PublishService` | 零 DLL 引用跨模组服务、RPC 与无锁隔离事件总线 | [Interop](DSPCore/Authoring/Foundation/Interop/README.md) |
 | 资源与本地化 | `mod.Resources` / `mod.Localization` / `ModResources.Translate` | 资源根解析、虚拟图标挂载、双语本地化与玩家 TSV 翻译覆盖 | [Resources](DSPCore/Authoring/Foundation/Resources/README.md) |
 | 声明诊断 | `mod.Warn(...)` / `mod.Error(...)` | `VFPreload` 后自动检查 Proto ID、GridIndex、分页图标、配置页与语言配对 | [Diagnostics](DSPCore/Authoring/Foundation/Diagnostics/README.md) |
-| 模组冲突 | `mod.Exclusive(...)`、`Diagnostics.GetExclusiveDomainConflicts()` | 主菜单提示冲突，未解决时阻止新游戏、继续和读档，诊断报告列出原版字段覆盖和 Harmony 补丁冲突 | [冲突诊断](DSPCore/Authoring/Foundation/Diagnostics/README.md#模组冲突) |
+| 模组冲突 | `mod.Exclusive(...)`、`Errors.BuildDiagnosticText()` | 主菜单提示冲突，未解决时阻止新游戏、继续和读档，诊断报告列出原版字段覆盖和 Harmony 补丁冲突 | [冲突诊断](DSPCore/Authoring/Foundation/Diagnostics/README.md#模组冲突) |
 | 错误与诊断报告 | `mod.ReportException(...)`、`Errors.BuildDiagnosticText(...)` | 致命报错窗口复制/关闭按钮、带星球/实体上下文的错误报告与 Harmony 补丁图 | [Errors](DSPCore/Authoring/Foundation/Errors/README.md) |
 | 成就策略 | `mod.SetVanillaAchievementsEnabled(false)`、`mod.SetCompetitiveUploadBlocked()` | 原版成就本地与平台同步开关，竞争性上传单独控制 | [Achievements](DSPCore/Authoring/Foundation/Achievements/README.md) |
 
@@ -265,7 +268,7 @@ mod.RegisterBlueprint(
 
 | 能力 | 推荐入口 | 说明 | 文档 |
 | --- | --- | --- | --- |
-| 分页投射 | `mod.RegisterTab` / `Tabs.TryGetSlot` | 分配 `TabSlot` 并投射到物品/配方/制造器/信号/标签图标五大原版界面 | [Tabs](DSPCore/Authoring/Interface/Tabs/README.md) |
+| 分页投射 | `mod.RegisterTab` / `TabSlot.TryGet` | 分配 `TabSlot` 并投射到物品/配方/制造器/信号/标签图标五大原版界面 | [Tabs](DSPCore/Authoring/Interface/Tabs/README.md) |
 | 选择器弹窗 | `mod.PickItem()` / `mod.PickRecipe()` / `mod.PickSignal()` | 实时过滤、重复 `GridIndex` 兜底与动态行列扩容 | [Pickers](DSPCore/Authoring/Interface/Pickers/README.md) |
 | 多行建造栏 | `mod.RegisterBuildBarItem` / `ItemProtoBuilder.BuildBar` | 冲突显式策略、第 2 行+ 扩展按钮、玩家热键覆盖与 `RebindBuildBar` 导入 | [BuildBar](DSPCore/Authoring/Interface/BuildBar/README.md) |
 | 快捷键 | `mod.BindKey` | 组合键轮询、原版按键页 `BuiltinKey` 注入与独立 `keybinds.dat` 存储 | [KeyBinds](DSPCore/Authoring/Interface/KeyBinds/README.md) |

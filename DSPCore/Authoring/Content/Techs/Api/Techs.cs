@@ -13,8 +13,7 @@ public enum TechNodeUpdate
     Connections
 }
 
-/// <summary>为绑定的模组订阅科技树事件并登记解锁效果。Subscribes to tech tree events and registers unlock effects for the bound mod.</summary>
-public static class ModTechExtensions
+public static partial class ModExtensions
 {
     /// <summary>节点信息、布局或连线更新后调用。Runs after node information, layout or connections update.</summary>
     public static IDisposable OnTechNodeUpdate(this ModContext mod, Action<UITechNode, TechNodeUpdate> callback)

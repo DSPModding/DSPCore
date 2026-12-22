@@ -24,7 +24,7 @@
 在 `Awake` 绑定后，为每份内容选择一种[导入方式](Examples/ContentImportExample.cs)，调用一次。
 
 - `mod.ImportContentFile("content.json")` 从模组资源根读取文件，沿用 `.Assets(...)` 设置。
-- `mod.ImportEmbeddedContent("Example.Assets.content.json")` 按完整清单资源名从绑定程序集读取。用 `assembly: resources` 指定已加载的附属程序集。
+- `mod.ImportEmbeddedContent("Example.Assets.content.json")` 按完整清单资源名读取 `mod.UseResourceAssembly` 选定的程序集，默认使用插件程序集。`assembly:` 只覆盖本次导入。
 - `mod.ImportContent(json)` 直接接收 JSON 文本。
 
 三种入口在登记分页和回调前执行相同校验，内容最多 16 × 1024 × 1024 个字符。读取失败会抛出异常。可直接把[示例文件](Examples/content.json)拖进[布局编辑器](../../../../tools/DSPCore.LayoutEditor/README.md)，排好格位与科技连线，选择“模组内容 JSON”保存，再用它替换模组下次加载的文件。请勿用代码再次创建相同内容。

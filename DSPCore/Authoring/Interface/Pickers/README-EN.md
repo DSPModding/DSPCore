@@ -31,7 +31,7 @@ var handle = mod.PickItem()
 
 ## Vanilla surfaces
 
-Register tabs with `mod.RegisterTab(...)` and assign native `GridIndex` cells with `GridIndexes.From(...)`. DSPCore sizes arrays, buffers, materials, hit testing and visible content from the grid data, moving collisions to later empty cells. This covers the vanilla item, recipe, signal and tag-icon grids, including other windows that reuse them. Independent third-party pickers need their own adapters.
+Register tabs with `mod.RegisterTab(...)` and assign native `GridIndex` cells with `TabSlot.GridIndex(...)`. DSPCore sizes arrays, buffers, materials, hit testing and visible content from the grid data, moving collisions to later empty cells. This covers the vanilla item, recipe, signal and tag-icon grids, including other windows that reuse them. Independent third-party pickers need their own adapters.
 
 ## Loot Filter And Replicator Window
 

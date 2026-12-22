@@ -2,8 +2,7 @@ using System;
 
 namespace DSPCore;
 
-/// <summary>为绑定的模组登记物品提示属性。Registers item tooltip properties for the bound mod.</summary>
-public static class ModItemExtensions
+public static partial class ModExtensions
 {
     /// <summary>为物品对象登记提示属性并跟随其编号变化。Binds a tooltip property to an item across ID changes.</summary>
     public static ItemProto SetPropertyDisplay(this ModContext mod, ItemProto item, int descField, Func<string>? name = null, Func<string>? value = null)

@@ -1,8 +1,12 @@
 # 嵌入音频包与 BGM 覆盖 / Embedded Audio Bank
 
-本场景用于把插件程序集中的嵌入 AssetBundle 音频作为覆盖 BGM 播放，并在结束后恢复原版 BGM。
+本场景用于把当前资源程序集中的嵌入 AssetBundle 音频作为覆盖 BGM 播放，并在结束后恢复原版 BGM。
 
-Use this scenario to play an embedded AssetBundle from the plugin assembly as override BGM and restore vanilla BGM when done.
+Use this scenario to play an embedded AssetBundle from the selected resource assembly as override BGM and restore vanilla BGM when done.
+
+若音频包在附属 DLL 中，请先调用 `mod.UseResourceAssembly("Example.Resource.dll")`，再创建音频包。默认使用插件程序集。
+
+Call `mod.UseResourceAssembly("Example.Resource.dll")` before creating the bank for audio in a companion DLL. The plugin assembly is the default.
 
 ## 适用时机
 

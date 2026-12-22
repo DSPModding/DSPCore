@@ -3,8 +3,7 @@ using UnityEngine;
 
 namespace DSPCore;
 
-/// <summary>用已绑定的模组身份创建窗口和扩展建筑检查器。Creates windows and extends building inspectors under the bound mod identity.</summary>
-public static class ModContextWindows
+public static partial class ModExtensions
 {
     /// <summary>创建归本模组管理的窗口，稍后调用 Open 显示。Creates a window owned by this mod for a later call to Open.</summary>
     public static T CreateWindow<T>(this ModContext mod, string name, string title = "") where T : UiWindow

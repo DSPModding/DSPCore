@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEngine;
 
 namespace DSPCore.LogicTests;
@@ -34,8 +35,8 @@ internal static partial class Program
             const string prefix = "Assets/test/bundle/";
             var pack = ModResources.Pack(owner, root, typeof(Program).Assembly);
             var mount = pack.MountAssetBundle("models.bundle", prefix, "assets/models/");
-            Equal(0, mount.IconCount, "prefab-only bundle needs no icon");
-            Equal(owner, mount.OwnerModGuid, "bundle owner");
+            Equal(0, mount.IconPaths.Count, "prefab-only bundle needs no icon");
+            Equal(owner, VirtualIcons.GetMounts().Single().OwnerModGuid, "bundle owner");
             Equal(1, VirtualIcons.GetMounts().Count, "bundle prefix");
 
             void CheckOriginalMount()
@@ -150,10 +151,10 @@ internal static partial class Program
             True(ReferenceEquals(glow, registered.prefabDesc!.materials![0]), "model extension applies material overrides on prefab configuration");
 
             var direct = new PrefabDesc { materials = new[] { baseMaterial } };
-            Models.ApplyPrefabMaterials(direct, new PrefabMaterialOverride(0, lodReplacement));
+            direct.ApplyPrefabMaterials(new PrefabMaterialOverride(0, lodReplacement));
             True(ReferenceEquals(lodReplacement, direct.materials[0]), "direct prefab material helper replaces slot");
-            BundleThrows<ArgumentOutOfRangeException>(() => Models.ApplyPrefabMaterials(direct, new PrefabMaterialOverride(2, baseMaterial)));
-            BundleThrows<InvalidOperationException>(() => Models.ApplyPrefabMaterials(direct, new PrefabMaterialOverride(0, "Assets/missing/material")));
+            BundleThrows<ArgumentOutOfRangeException>(() => direct.ApplyPrefabMaterials(new PrefabMaterialOverride(2, baseMaterial)));
+            BundleThrows<InvalidOperationException>(() => direct.ApplyPrefabMaterials(new PrefabMaterialOverride(0, "Assets/missing/material")));
             BundleThrows<ArgumentException>(() => new PrefabMaterialOverride(0, "Assets/test/bundle/glow", blueprint: true));
             BundleThrows<ArgumentNullException>(() => new PrefabMaterialOverride(0, (Material)null!));
         }

@@ -6,7 +6,7 @@ namespace ExampleMod;
 // This file is a documentation example and is excluded from DSPCore compilation.
 //
 // 用途：
-// - mod.Resources.AudioBank 从插件程序集的嵌入资源加载音频包，并按曲目名创建 AudioSource。
+// - mod.Resources.AudioBank 从当前资源程序集的嵌入资源加载音频包，并按曲目名创建 AudioSource。
 // - AudioBank 负责 AudioSource 生命周期、交叉淡入淡出和退出时恢复原版 BGM。
 // - 选曲时机仍由模组决定，示例只根据传入索引切换固定曲目。
 public sealed class EmbeddedAudioExample

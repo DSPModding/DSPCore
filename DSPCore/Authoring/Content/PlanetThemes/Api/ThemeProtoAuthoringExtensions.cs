@@ -2,11 +2,7 @@ using System;
 
 namespace DSPCore;
 
-/// <summary>
-/// 提供 ThemeProto 的矿脉分布、珍奇矿脉与气态巨星资源声明式扩展方法，自动处理数组扩容。
-/// Provides declarative extension methods on ThemeProto for vein distributions, rare veins, and gas giant resources with automatic array resizing.
-/// </summary>
-public static class ThemeProtoAuthoringExtensions
+public static partial class GameExtensions
 {
     /// <summary>
     /// 设置指定矿脉类型（1..63，支持自定义矿脉）在该星球主题中的常规分布参数，自动扩容 VeinSpot / VeinCount / VeinOpacity 数组。

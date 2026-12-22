@@ -6,7 +6,7 @@ using System.Collections.Generic;
 /// 描述一个自定义配方类型。
 /// Describes a custom recipe type.
 /// </summary>
-public sealed record RecipeTypeDescriptor
+internal sealed record RecipeTypeDescriptor
 {
     internal RecipeTypeDescriptor(string Id, string OwnerModGuid, string DisplayName,
         IReadOnlyCollection<int>? RecipeIds = null,

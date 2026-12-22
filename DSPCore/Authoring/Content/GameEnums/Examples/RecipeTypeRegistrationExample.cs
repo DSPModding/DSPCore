@@ -43,9 +43,4 @@ public static class RecipeTypeRegistrationExample
     {
         itemProto.SetCustomItemType();
     }
-
-    public static bool TryGetItemType(int itemId, out ItemTypeDescriptor itemType)
-    {
-        return GameEnums.TryGetItemTypeForItem(itemId, out itemType);
-    }
 }

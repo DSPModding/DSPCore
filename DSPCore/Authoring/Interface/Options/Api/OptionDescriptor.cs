@@ -4,7 +4,7 @@ namespace DSPCore;
 /// 描述一个由 DSPCore 绑定的配置项。
 /// Describes a configuration option bound by DSPCore.
 /// </summary>
-public sealed record OptionDescriptor
+internal sealed record OptionDescriptor
 {
     internal OptionDescriptor(
         string Section,

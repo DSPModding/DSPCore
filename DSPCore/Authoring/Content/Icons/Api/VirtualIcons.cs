@@ -5,7 +5,7 @@ using UnityEngine;
 namespace DSPCore;
 
 /// <summary>查询供原版资源加载使用的虚拟图标。 Looks up virtual icons served through the vanilla resource loader.</summary>
-public static class VirtualIcons
+internal static class VirtualIcons
 {
     private static readonly object PendingGate = new();
     private static readonly List<(WeakReference<Proto> Proto, string Path)> PendingIconPaths = new();
@@ -23,7 +23,7 @@ public static class VirtualIcons
     }
 
     /// <summary>获取当前虚拟图标挂载的快照。 Gets a snapshot of the current virtual icon mounts.</summary>
-    public static IReadOnlyList<VirtualIconMount> GetMounts() => VirtualIconRegistry.GetMounts();
+    internal static IReadOnlyList<VirtualIconMount> GetMounts() => VirtualIconRegistry.GetMounts();
 
     internal static void ValidatePathPrefix(string pathPrefix)
     {

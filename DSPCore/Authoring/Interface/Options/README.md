@@ -118,13 +118,10 @@ var betaMessage = beta.BindBool("ShowMessageBox", false, "Beta message toggle.")
 
 ```csharp
 string text = Options.ExportText();
-OptionImportReport report = Options.ImportText(text);
-
-IReadOnlyList<OptionValueSnapshot> values = Options.ExportValues();
-OptionImportReport valueReport = Options.ImportValues(values);
+var report = Options.ImportText(text);
 ```
 
-`ExportValues()` 返回带 `OwnerModGuid` 的 `OptionValueSnapshot` 集合；`ExportText()` 生成可复制、可保存的文本，带所属模组的条目会追加一列 Base64 编码的模组 GUID，三列文本仍可导入。`ImportText(...)` / `ImportValues(...)` 只会写入当前已经注册并绑定到 BepInEx config 的配置项；未知 key、格式错误行或当前无法写入的项会进入 `OptionImportReport.SkippedKeys`。导入不会创建新的配置描述符。
+`Options.ExportText()` 导出当前值和所属模组，兼容旧版三列文本。`Options.ImportText(text)` 只更新已注册并绑定的条目，返回 `(AppliedCount, SkippedCount, SkippedKeys)`。未知键、格式错误和不可写条目保留原值。
 
 ## 功能：直接托管已有强类型 ConfigEntry 与 Double 配置
 
@@ -155,14 +152,14 @@ Options.OpenWindow();
 
 配置项的描述若为本地化键，绑定 `.cfg` 时会按当前语言翻译，缺失翻译则保留原键文本。设置页会按换行后的实际行数计算长提示行高，避免多行提示与下一行控件重叠。`Float` / `Double` 写入会拒绝 `NaN`、`Infinity` 和 `-Infinity`；非法输入框值会回滚为当前值，滑条步进纠正不会因同步重入重复提交。`OptionEntry<T>.OnChanged(...)` 逐个隔离订阅者异常，单个订阅者抛错不会阻断其他订阅者或缓存更新。
 
-`OptionDescriptor.Choices` 是唯一的候选列表，类型为 `OptionChoice[]`，每项同时提供原始值与可选显示名称；`BindEnum` 会以枚举名称生成候选项，`BindChoice` 与 `.Choices(...)` 可替换显示名称。`OptionDescriptor.ShowInSettings` 控制原版设置页可见性；`OptionDescriptor.Format` 的非法数字格式会回退到默认格式，不会因单个模组的声明错误在切换分页时中断其他模组的设置页；范围滑条遇到非有限上下界会归一化为有限范围，非法输入和步进不会写入 `NaN` 或 `Infinity`。
+`entry.Choices(...)` 是唯一的候选列表，类型为 `OptionChoice[]`，每项同时提供原始值与可选显示名称；`BindEnum` 会以枚举名称生成候选项，`BindChoice` 与 `.Choices(...)` 可替换显示名称。`entry.ShowInSettings()` 控制原版设置页可见性；`entry.Format(...)` 的非法数字格式会回退到默认格式，不会因单个模组的声明错误在切换分页时中断其他模组的设置页；范围滑条遇到非有限上下界会归一化为有限范围，非法输入和步进不会写入 `NaN` 或 `Infinity`。
 
 ## 边界
 
 - 底层按 `ConfigEntryBase` 绑定真实强类型（`Bool`/`Int`/`Float`/`Double` 等），并自动复用同文件同键已有条目；枚举和文本仍按字符串序列化存储。
 - `OptionSection` 的 `Bind*` 全部返回 `OptionEntry<T>`，不再提供一次性返回裸值的 `String`/`Bool`/`Int` 等方法，也不需要重复的静态无主注册入口。
 - `.Order(...)` 只影响同页排序，不改变配置加载顺序。重置按钮写回声明的默认值。
-- `Options` 静态类只保留 `OpenWindow()` 与全局快照导入导出工具（`ExportValues` / `ExportText` / `ImportValues` / `ImportText`）；配置项注册、查询与作用域视图均通过 `mod` 上下文完成或为 `internal` 运行时设施。
+- `Options` 静态类只保留 `OpenWindow()` 与全局快照导入导出工具（`ExportText` / `ImportText`）；配置项注册、查询与作用域视图均通过 `mod` 上下文完成或为 `internal` 运行时设施。
 - 文本导出格式只用于 DSPCore 自己的 `ImportText(...)` 回读，不作为人工编辑格式承诺；导入只覆盖已注册且已绑定的配置项。
 - 配置 key 应保持稳定，避免玩家本地配置失效。不同模组的相同分区、键和页面 ID 彼此隔离；页面标题、页面 ID 与配置键为空白或 null 的注册会被拒绝。
 - `OptionRuntime`/`OptionRegistry` 为内部运行时设施，不属于作者公开表面；测试可通过同程序集内部访问核对快照与隔离行为。

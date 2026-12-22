@@ -44,11 +44,7 @@ public static class PlanetBirthResourcePoints
     public static bool HasInjectedSlots => BirthResourcePointFields.PlanetSlotCount >= MaxSlotCount;
 }
 
-/// <summary>
-/// 为星球数据提供出生资源点槽位访问器。
-/// Provides birth resource point slot accessors for planet data.
-/// </summary>
-public static class PlanetDataBirthResourcePointExtensions
+public static partial class GameExtensions
 {
     /// <summary>
     /// 读取指定槽位的出生资源点坐标。

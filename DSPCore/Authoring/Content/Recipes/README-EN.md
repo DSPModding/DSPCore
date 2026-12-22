@@ -14,17 +14,17 @@ Sorters can retrieve ammunition for the seventh and later recipe ingredients fro
 
 ```csharp
 var mod = DspCore.Bind(this).Assets("assets/icons");
-var pack = mod.Resources;
+mod.Resources.MountIconDirectory(".", "Assets/ExampleRecipes/");
+recipeProto.IconPath = "Assets/ExampleRecipes/example-recipe";
 
 recipeProto
-    .SetIconTag("example-recipe")
+    .SetIconTag("exrcp")
     .SetProductive(false)
-    .SetGridIndex(tab, row: 1, index: 6)
-    .BindIcon(pack, "example-recipe", "example-recipe.png");
+    .SetGridIndex(tab, row: 1, index: 6);
 mod.DataUpdates(data => data.RegisterRecipe("recipe", recipeProto));
 ```
 
-`SetIconTag(...)` writes the newer DSP `RecipeProto.IconTag` field, and `SetProductive()` enables productivity. Passing `false` sets `RecipeProto.NonProductive` to `true`. `SetGridIndex(...)` writes the native `RecipeProto.GridIndex`. `BindIcon(...)`, `BindEmbeddedIcon(...)`, and `BindAssetBundleIcon(...)` only register icon descriptors; the Icons runtime still applies them during cache rebuilds. `RegisterRecipe(...)` sends the current recipe to DSPCore's ProtoPipeline.
+`SetIconTag(...)` writes the newer DSP `RecipeProto.IconTag` field, and `SetProductive()` enables productivity. Passing `false` sets `RecipeProto.NonProductive` to `true`. `SetGridIndex(...)` writes the native `RecipeProto.GridIndex`. `RegisterRecipe(...)` sends the current recipe to DSPCore's ProtoPipeline.
 
 ## Capability: Recipe Power Factor and Product Overflow
 

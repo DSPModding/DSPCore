@@ -102,7 +102,7 @@ function Check-Shape($type, $method) {
 $order = @{}
 # Upper bounds count the receiver separately. Each exception is a specific family of inseparable inputs.
 $groupedInputs = @{
-    'VeinExtensions.CreateVein'=4
+    'ModExtensions.CreateVein'=4
     # Identity, item profile, icon/tag and location must be valid together before registration.
     'ProtoPhaseContext.CreateItem'=6; 'ProtoPhaseContext.CreateBuilding'=6
     # A rectangle, its parent and the value or rendering callback displayed inside it.
@@ -112,17 +112,15 @@ $groupedInputs = @{
     'Ui.ColumnButton'=4; 'Ui.Text'=4; 'Ui.TipsButton'=5
     # World geometry, vertex channels and reusable destination buffers on rendering paths.
     'StellarVirtualMapping.MapPoint'=6; 'StellarVirtualMapping.TransformVertices'=8; 'VirtualMappedMesh.Draw'=6
-    # Asset source (bundle + name), binding identity and destination (kind + ID).
-    'ItemProtoAuthoringExtensions.BindAssetBundleIcon'=4; 'RecipeProtoAuthoringExtensions.BindAssetBundleIcon'=4
-    # A request and its sender, room and handler. Migration requires both identities and the migration key.
-    'HostRequestStream.Dispatch'=4; 'ProtoPhaseContext.RegisterLegacyBuildingModel'=4; 'ProtoPhaseContext.RegisterLegacyId'=4
+    # A migration needs both identities and a migration key.
+    'ProtoPhaseContext.RegisterLegacyBuildingModel'=4; 'ProtoPhaseContext.RegisterLegacyId'=4
     # Distribution coefficients and separate production input/output and active/idle energy figures.
-    'ThemeProtoAuthoringExtensions.SetRareVein'=5; 'ThemeProtoAuthoringExtensions.SetVeinDistribution'=4
+    'GameExtensions.SetRareVein'=5; 'GameExtensions.SetVeinDistribution'=4
     'ProductionRateResult..ctor'=4
     # ID, display name, domain and default value, or input plus callback.
     'NewGameOptionContext.FloatRange'=4; 'NewGameOptionContext.IntRange'=4
     'ProductionParameterSpec.CreateEnum'=4; 'ProductionParameterSpec.CreateIntRange'=4
-    'UiDialogs.Input'=4; 'KeyBinds.BindKey'=4
+    'UiDialogs.Input'=4; 'ModExtensions.BindKey'=4
 }
 
 function Check-Type($type) {
@@ -144,7 +142,7 @@ function Check-Type($type) {
             'SetDisplayName')) {
             $errors.Add("Use an extension in the owning capability: $method")
         }
-        if ($type.Name -in @('Lifecycle','Techs','Multiplayer') -and $method.Name -match '^On[A-Z]' -and
+        if ($type.Name -in @('Lifecycle','ModExtensions','Multiplayer') -and $method.Name -match '^On[A-Z]' -and
             $method.ReturnType.FullName -ne 'System.IDisposable') { $errors.Add("Missing subscription handle: $method") }
         if ($type.Name -in @('OptionSection','OptionPage') -and $method.Name.StartsWith('Bind')) {
             $names = @($method.Parameters | ForEach-Object Name)
@@ -166,9 +164,9 @@ function Check-Type($type) {
 try {
     foreach ($type in $module.Types) { if ($type.IsPublic) { Check-Type $type } }
     if ($module.GetType('DSPCore.Vanilla')) { $errors.Add('Vanilla templates must stay out of DSPCore.dll') }
-    foreach ($spec in 'TechProtoBuilder Matrix HashNeeded','NewGameOptionContext SetModTitle','UiWindow AddInputField',
+    foreach ($spec in 'TechProtoBuilder Matrix HashNeeded IconFromEmbedded IconFromAssetBundle','ItemProtoBuilder IconFromEmbedded IconFromAssetBundle','RecipeProtoBuilder IconFromEmbedded IconFromAssetBundle','GameExtensions BindIcon BindEmbeddedIcon BindAssetBundleIcon','ModResources GetResources GetLocalizations ResourcePack','PatchConditions GetPluginRequirementReason','Options ExportValues ImportValues','ProtoIds GetSnapshot Resolve GetLegacyIds','NewGameOptionContext SetModTitle','UiWindow AddInputField',
         'UiPageLayout SetProgress','UiCornerComboBox UpdateLabelText','UiImageButton WithSelected',
-        'ModContextStatistics CreateVirtualStatSource','ModResourcePack BindIconToProto BindEmbeddedIconToProto BindAssetBundleIconToProto') {
+        'ModExtensions CreateVirtualStatSource CreatePacketSender CreateHostRelaySender CreateStateChangeSender CreatePlanetDataRequest CreateHostRequestStream DeliverPendingPlayerItems','ModResourcePack Root Icon IconFromEmbedded IconFromAssemblyFile IconFromAssetBundle ItemIcon RecipeIcon TechIcon TutorialIcon SignalIcon Text RegisterTranslations BindIconToProto BindEmbeddedIconToProto BindAssetBundleIconToProto') {
         $class, $retired = $spec.Split(' ')
         foreach ($method in $module.GetType("DSPCore.$class").Methods) {
             if ($method.IsPublic -and $method.Name -in $retired) { $errors.Add("Retired public member: $method") }
@@ -182,6 +180,29 @@ try {
         $bind[0].ReturnType.FullName -cne 'DSPCore.ModContext' -or $module.GetType('DSPCore.ModBinding')) {
         $errors.Add('Expected only Bind(plugin) returning ModContext')
     }
+    $hidden = @'
+ModKind VirtualIconMount VirtualIcons LayoutInsets UiGridTooltip ResourceDescriptor LocalizationEntry TranslationTableReport TranslationTableIssue TranslationIssueKind TranslationIssueSeverity
+ItemProtoQuickBarExtensions BuildBarBindResult BuildBarBindStatus UiPageLayout UiRectTransformUtils UiPager UiImageButtonGroup
+UiCornerComboBox UiSideSlider UiDetailDescriptor UiFormRowDescriptor UiListItemDescriptor UiTextMaterialMode UiTextTone UiScrollbarMode CardVisualState UiPagingChange UiClickModifiers UiTooltipExtensions
+ICoreSaveHandler SaveCallbackOptions SaveRegistration SaveBlock HostRequestStream SnapshotPublisher DiagnosticIssue DiagnosticSeverity ExclusiveDomainClaim ExclusiveDomainConflict HarmonyPatchCollision VanillaMutationConflict
+ErrorReport PatchDescriptor AchievementPolicyDeclaration InteropServiceInfo InteropCommandInfo OptionDescriptor OptionValueKind OptionValueSnapshot OptionImportReport KeyBindDescriptor CoreTabDescriptor ItemTypeDescriptor RecipeTypeDescriptor VeinDescriptor VirtualStatSourceDescriptor ProtoIdSnapshot ProtoIdEntry ProtoIdComparison LegacyProtoId
+'@
+    $public = @($module.Types | Where-Object IsPublic)
+    Write-Output "DSPCore public top-level types: $($public.Count)"
+    if ($public.Count -gt 160) { $errors.Add('Review new exported types against the 160-type baseline') }
+    foreach ($name in ($hidden -split '\s+')) {
+        if ($name -in $public.Name) { $errors.Add("Internal type exported: $name") }
+    }
+    foreach ($spec in 'Ui CheckBox Slider ComboBox InputField Button Text ProgressBar PagedList CardBrowser',
+        'TabSlot TryGet GridIndex', 'ProtoIds TryGetStableKey TryGetVeinId TryGetId', 'GridDsl Node Grid BuildLayout', 'ModExtensions RegisterBuildBarItem BindBuildBar RegisterInventoryDisplay Save SaveAuto GlobalSave GlobalSaveAuto SaveGlobal OnProtoIdsRemapped RegisterAutoSync RegisterModSync RegisterPacket RegisterHostRelay RegisterPlanetData RegisterHostCommand RegisterStateChange RegisterSyncedValue',
+        'ModResources UseResourceAssembly Translate TryTranslate','ModResourcePack MountResourceAssembly MountAssetBundle MountIconDirectory AudioBank',
+        'ModLocalization Load SetDefaultLanguage LoadTable SetText SetTexts','Options OpenWindow ExportText ImportText') {
+        $class, $required = $spec.Split(' ')
+        $methods = @($module.GetType("DSPCore.$class").Methods | Where-Object IsPublic)
+        foreach ($name in $required) { if ($name -notin $methods.Name) { $errors.Add("Missing $class.$name") } }
+    }
+    $bar = @($module.GetType('DSPCore.ModExtensions').Methods | Where-Object { $_.IsPublic -and $_.Name -eq 'BindBuildBar' })
+    if ($bar.Count -ne 1 -or $bar[0].ReturnType.FullName -ne 'System.Boolean') { $errors.Add('Expected one bool BindBuildBar') }
     foreach ($method in $module.GetType('DSPCore.UiWindow').Methods) {
         if ($method.IsPublic -and $method.Name -cmatch '^Add[A-Z]') { $errors.Add("Create controls through Ui: $method") }
     }
@@ -196,7 +217,7 @@ try {
         if ($module.GetType("DSPCore.$name")) { $errors.Add("Retired startup type $name") }
     }
     if ($module.GetType('DSPCore.LocalizationTable')) { $errors.Add('Retired LocalizationTable type') }
-    foreach ($pair in 'TechProtoAuthoringExtensions SetAddItems GrantItems','VeinBuilder Build Register') {
+    foreach ($pair in 'GameExtensions SetAddItems GrantItems','VeinBuilder Build Register') {
         $class,$retired,$replacement = $pair.Split(' ')
         $methods = $module.GetType("DSPCore.$class").Methods | Where-Object IsPublic
         if ($retired -in $methods.Name -or $replacement -notin $methods.Name) { $errors.Add("Expected $class.$replacement only") }

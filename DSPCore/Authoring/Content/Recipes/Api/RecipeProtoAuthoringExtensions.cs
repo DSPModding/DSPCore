@@ -2,11 +2,7 @@ using System;
 
 namespace DSPCore;
 
-/// <summary>
-/// 提供 RecipeProto 的作者侧链式配置扩展。
-/// Provides author-facing chainable configuration extensions for RecipeProto.
-/// </summary>
-public static class RecipeProtoAuthoringExtensions
+public static partial class GameExtensions
 {
     /// <summary>
     /// 设置配方图标标签。
@@ -74,7 +70,7 @@ public static class RecipeProtoAuthoringExtensions
             throw new ArgumentNullException(nameof(recipe));
         }
 
-        recipe.GridIndex = GridIndexes.From(tab, row, index);
+        recipe.GridIndex = TabSlot.GridIndex(tab, row, index);
         return recipe;
     }
 
@@ -88,7 +84,7 @@ public static class RecipeProtoAuthoringExtensions
     /// <param name="assetPath">资源路径。Asset path.</param>
     /// <param name="fallbackIconId">可选 fallback 图标 ID。Optional fallback icon id.</param>
     /// <returns>同一个配方原型，便于继续链式调用。The same recipe proto for chaining.</returns>
-    public static RecipeProto BindIcon(this RecipeProto recipe, ModResourcePack pack, string id, string assetPath, string? fallbackIconId = null)
+    internal static RecipeProto BindIcon(this RecipeProto recipe, ModResourcePack pack, string id, string assetPath, string? fallbackIconId = null)
     {
         if (recipe == null)
         {
@@ -118,7 +114,7 @@ public static class RecipeProtoAuthoringExtensions
     /// <param name="resourceName">manifest resource name。Manifest resource name.</param>
     /// <param name="fallbackIconId">可选 fallback 图标 ID。Optional fallback icon id.</param>
     /// <returns>同一个配方原型，便于继续链式调用。The same recipe proto for chaining.</returns>
-    public static RecipeProto BindEmbeddedIcon(this RecipeProto recipe, ModResourcePack pack, string id, string resourceName, string? fallbackIconId = null)
+    internal static RecipeProto BindEmbeddedIcon(this RecipeProto recipe, ModResourcePack pack, string id, string resourceName, string? fallbackIconId = null)
     {
         if (recipe == null)
         {
@@ -148,7 +144,7 @@ public static class RecipeProtoAuthoringExtensions
     /// <param name="assetName">AssetBundle 内资源名。Asset name inside the AssetBundle.</param>
     /// <param name="fallbackIconId">可选 fallback 图标 ID。Optional fallback icon id.</param>
     /// <returns>同一个配方原型，便于继续链式调用。The same recipe proto for chaining.</returns>
-    public static RecipeProto BindAssetBundleIcon(this RecipeProto recipe, ModResourcePack pack, string id, string bundlePath, string assetName, string? fallbackIconId = null)
+    internal static RecipeProto BindAssetBundleIcon(this RecipeProto recipe, ModResourcePack pack, string id, string bundlePath, string assetName, string? fallbackIconId = null)
     {
         if (recipe == null)
         {

@@ -1,7 +1,7 @@
 namespace DSPCore;
 
 /// <summary>记录两个模组对同一原版原型字段的修改。Records changes by two mods to the same vanilla proto field.</summary>
-public sealed class VanillaMutationConflict
+internal sealed class VanillaMutationConflict
 {
     internal VanillaMutationConflict(ProtoKind kind, int id, string field, string first, CoreDataPhase firstPhase,
         string second, CoreDataPhase secondPhase)

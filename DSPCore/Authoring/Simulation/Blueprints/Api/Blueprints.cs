@@ -17,8 +17,7 @@ public sealed class BlueprintOptions
     public Action<int[], Func<ProtoKind, int, int>>? RemapIds { get; set; }
 }
 
-/// <summary>注册蓝图和建筑参数。Registers blueprint and building parameters.</summary>
-public static class Blueprints
+public static partial class ModExtensions
 {
     /// <summary>按稳定编号注册整数参数块，复制时返回空引用可跳过该块。Registers an integer block by stable ID and skips copying it when the callback returns null.</summary>
     public static void RegisterBlueprint(this ModContext mod, string blockId, Func<PlanetFactory, int, int[]?> copy,

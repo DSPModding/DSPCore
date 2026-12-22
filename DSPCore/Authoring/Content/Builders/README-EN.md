@@ -2,7 +2,7 @@
 
 `Builders` adds a Factorio-inspired, **string-ID-first** fluent authoring layer on `ProtoPhaseContext` so mods can create items, clone buildings (together with independent `ModelProto` and `PrefabDesc`), define recipes, and wire techs with minimal boilerplate.
 
-`data.CreateItem("chip", EItemType.Component, 100, "chip.png", "chip", GridIndexes.From(1, 8, 1)).CargoColors(face, side)` configures cargo colors for a stable-ID item; `.CargoIconDesc(material)` accepts full `IconToolNew.IconDesc` material parameters. Both return the same builder and share their settings with `ItemProto.SetCargoColors` and `ItemProto.SetCargoIconDesc` respectively.
+`data.CreateItem("chip", EItemType.Component, 100, "Assets/quantum/chip", "chip", TabSlot.GridIndex(1, 8, 1)).CargoColors(face, side)` configures cargo colors for a stable-ID item; `.CargoIconDesc(material)` accepts full `IconToolNew.IconDesc` material parameters. Both return the same builder and share their settings with `ItemProto.SetCargoColors` and `ItemProto.SetCargoIconDesc` respectively.
 
 Use `ResearchCost.Seconds(300, new ItemAmount(6001, 200))` for 200 blue matrices over five minutes at 60 hashes/s. The raw equivalent is `ResearchCost.Hash(18000, new ItemAmount(6001, 40))`. Non-integral points per hash are rejected. Actual speed varies with power, labs and upgrades.
 
@@ -12,7 +12,7 @@ The first available product supplies the recipe name, description, tag and cell.
 
 ## Icons, duration and build bar slots
 
-`IconFromEmbedded("Example.Icons.chip.png")` uses the bound plugin assembly on all three builders. `Icon("chip.png")` resolves relative to the mod resource root. For one icon use `.IconFromEmbedded("Example.Icons.chip.png", assembly: icons)` with a loaded assembly. The second argument still sets the fallback icon ID. For multiple icons mount a companion assembly through `mod.Resources` and pass the virtual path to `Icon`.
+Mount icons in `Awake` with `mod.Resources.MountIconDirectory("icons", "Assets/Example/")`. All three builders take `.Icon("Assets/Example/chip")`. Set `IconPath` directly on existing prototypes during the data phases.
 
 `TimeSeconds(0.125)` gives 8 ticks at 60 ticks per second. Half ticks round up with a one-tick minimum. Nonpositive, nonfinite and overflowing durations throw and leave the previous value intact. `ShowAsExplicit(false)` clears the Explicit flag enabled on new recipes. `Handcraft` and `Productive` control their respective flags independently. See [recipe types and machine keys](../GameEnums/README-EN.md).
 
@@ -29,8 +29,8 @@ Fixed `BuildBar(category, row, index)` slots report `builder.buildbar.failed` wi
 
 Inside `mod.Data(data => ...)`, `mod.DataUpdates(data => ...)`, or `mod.DataFinalFixes(data => ...)`:
 
-- `data.CreateItem("chip", EItemType.Component, 100, "chip.png", "chip", GridIndexes.From(1, 8, 1)).Name("chip.name")`
-- `data.CreateBuilding("mill", prefabPath, 50, "mill.png", "mill", GridIndexes.From(2, 8, 1)).Configure(item => item.DescFields = new[] { 1, 40 })`
+- `data.CreateItem("chip", EItemType.Component, 100, "Assets/quantum/chip", "chip", TabSlot.GridIndex(1, 8, 1)).Name("chip.name")`
+- `data.CreateBuilding("mill", prefabPath, 50, "Assets/quantum/mill", "mill", TabSlot.GridIndex(2, 8, 1)).Configure(item => item.DescFields = new[] { 1, 40 })`
 - `data.CloneItem("new-chip", "chip")`
 - `data.CloneBuilding("fast-mill", "mill", modelIndex: 1100)`
 - `data.CreateRecipe("make-chip", [new(1101)], [new("chip")]).TimeSeconds(2)`

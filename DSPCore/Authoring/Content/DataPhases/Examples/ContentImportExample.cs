@@ -12,9 +12,10 @@ public static class ContentImportExample
 
     public static void FromCompanion(ModContext mod)
     {
-        var assets = mod.Resources.LoadResourceAssembly("Example.Assets.dll");
-        mod.ImportEmbeddedContent("Example.Assets.content.json", assembly: assets);
+        mod.UseResourceAssembly("Example.Assets.dll");
+        mod.Resources.MountResourceAssembly("Example.Assets", "Assets/Example/");
+        mod.ImportEmbeddedContent("Example.Assets.content.json");
         mod.Data(data => data.CreateHiddenItem("press-marker", EItemType.Material, 100)
-            .IconFromEmbedded("Example.Assets.marker.png", assembly: assets).IconTag("marker"));
+            .Icon("Assets/Example/marker").IconTag("marker"));
     }
 }

@@ -72,8 +72,6 @@ The direct marker only sets `ItemProto.Type`; it does not register an item id ->
 - Found items are marked with that record's `CustomEnumValue` (`100` when omitted), and DSPCore maps item id to descriptor.
 - `ItemProto.SetCustomItemType()` directly changes the target item's `Type` field, which fits temporary or manual markers in `DataUpdates` or `DataFinalFixes`.
 - `GameEnums.CanAssemblerUseRecipe(assemblerEntityId, recipeId)` reuses the same restriction check.
-- `GameEnums.TryGetRecipeTypeForRecipe(...)` and `TryGetItemTypeForItem(...)` query runtime mappings.
-- `GameEnums.TryGetItemType(id, out ...)` looks up an item type descriptor by registered record ID, and `GameEnums.TryGetItemTypeByValue(enumValue, out ...)` looks up the last registered record for a game item type value; both allocate nothing and do not depend on the derived-cache rebuild.
 - When an assembler window opens or refreshes the recipe picker, DSPCore records the current assembler entity and hides unsupported custom recipes during `UIRecipePicker.RefreshIcons`.
 - When `AssemblerComponent.SetRecipe` is called, DSPCore still checks whether a custom recipe's current assembler entity `protoId` appears in `AssemblerItemIds`.
 - For an existing assembler, `BuildingParameters.PasteToFactoryObject` and `CanPasteToFactoryObject` check `AssemblerItemIds` before vanilla clears assembler items or writes `forceAccMode`; a restricted machine reports paste unavailable or failed.

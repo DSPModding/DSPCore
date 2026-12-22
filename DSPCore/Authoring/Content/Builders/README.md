@@ -2,7 +2,7 @@
 
 `Builders` 在 `ProtoPhaseContext` 上提供类似异星工厂（Factorio）的**字符串 ID 优先**流式构建体验，大幅减少创建物品、克隆建筑（联动模型与预制体）、配方和科技时的模板代码与隐式空字段坑。
 
-`data.CreateItem("chip", EItemType.Component, 100, "chip.png", "chip", GridIndexes.From(1, 8, 1)).CargoColors(face, side)` 可为稳定 ID 物品设置传送带货物配色；`.CargoIconDesc(material)` 可传入完整 `IconToolNew.IconDesc` 材质参数。两个方法都返回同一构建器，并分别和 `ItemProto.SetCargoColors`、`ItemProto.SetCargoIconDesc` 共用设置。
+`data.CreateItem("chip", EItemType.Component, 100, "Assets/quantum/chip", "chip", TabSlot.GridIndex(1, 8, 1)).CargoColors(face, side)` 可为稳定 ID 物品设置传送带货物配色；`.CargoIconDesc(material)` 可传入完整 `IconToolNew.IconDesc` 材质参数。两个方法都返回同一构建器，并分别和 `ItemProto.SetCargoColors`、`ItemProto.SetCargoIconDesc` 共用设置。
 
 `ResearchCost.Seconds(300, new ItemAmount(6001, 200))` 表示每秒 60 哈希的基准下五分钟消耗 200 个蓝矩阵，等同于 `ResearchCost.Hash(18000, new ItemAmount(6001, 40))`。点数不能整除时拒绝。实际时间受电力、研究站和升级影响。
 
@@ -12,7 +12,7 @@
 
 ## 图标、耗时与建造栏
 
-三个构建器都用 `IconFromEmbedded("Example.Icons.chip.png")` 从绑定插件程序集读取图标。`Icon("chip.png")` 按绑定资源根解析路径。单张图标可用 `.IconFromEmbedded("Example.Icons.chip.png", assembly: icons)` 指定已加载的程序集。第二个参数仍为备用图标 ID。批量挂载附属 DLL 后可把虚拟路径传给 `Icon`。
+在 `Awake` 中用 `mod.Resources.MountIconDirectory("icons", "Assets/Example/")` 挂载图标。三个构建器都用 `.Icon("Assets/Example/chip")`。修改已存在的原型时，在数据阶段直接写入 `IconPath`。
 
 `TimeSeconds(0.125)` 按每秒 60 帧换算为 8 帧。半帧向上取整，最少一帧。非正、非有限或换算后超出整数范围的输入会抛出异常并保留旧值。`ShowAsExplicit(false)` 关闭新配方默认开启的 Explicit 标志。手搓和增产分别由 `Handcraft` 和 `Productive` 控制。参见[配方类型与建筑键](../GameEnums/README.md)。
 
@@ -29,8 +29,8 @@
 
 在 `mod.Data(data => ...)`、`mod.DataUpdates(data => ...)` 或 `mod.DataFinalFixes(data => ...)` 回调内使用：
 
-- `data.CreateItem("chip", EItemType.Component, 100, "chip.png", "chip", GridIndexes.From(1, 8, 1)).Name("chip.name")`
-- `data.CreateBuilding("mill", prefabPath, 50, "mill.png", "mill", GridIndexes.From(2, 8, 1)).Configure(item => item.DescFields = new[] { 1, 40 })`
+- `data.CreateItem("chip", EItemType.Component, 100, "Assets/quantum/chip", "chip", TabSlot.GridIndex(1, 8, 1)).Name("chip.name")`
+- `data.CreateBuilding("mill", prefabPath, 50, "Assets/quantum/mill", "mill", TabSlot.GridIndex(2, 8, 1)).Configure(item => item.DescFields = new[] { 1, 40 })`
 - `data.CloneItem("new-chip", "chip")`
 - `data.CloneBuilding("fast-mill", "mill", modelIndex: 1100)`
 - `data.CreateRecipe("make-chip", [new(1101)], [new("chip")]).TimeSeconds(2)`

@@ -6,7 +6,7 @@ namespace DSPCore;
 /// 翻译表加载过程中记录的问题类别。
 /// Issue categories recorded while loading a translation table.
 /// </summary>
-public enum TranslationIssueKind
+internal enum TranslationIssueKind
 {
     /// <summary>
     /// 回退语言代码无法解析。
@@ -91,7 +91,7 @@ public enum TranslationIssueKind
 /// 翻译表问题的严重级别。
 /// Severity of a translation table issue.
 /// </summary>
-public enum TranslationIssueSeverity
+internal enum TranslationIssueSeverity
 {
     /// <summary>
     /// 警告：表仍会加载，但存在需要作者检查的问题。
@@ -110,7 +110,7 @@ public enum TranslationIssueSeverity
 /// 翻译表加载时产生的一条问题明细。
 /// One issue detail produced while loading a translation table.
 /// </summary>
-public sealed class TranslationTableIssue
+internal sealed class TranslationTableIssue
 {
     /// <summary>
     /// 创建一条翻译表问题。
@@ -175,7 +175,7 @@ public sealed class TranslationTableIssue
 /// 一次翻译表加载的统计与问题明细。
 /// Statistics and issue details for one translation table load.
 /// </summary>
-public sealed class TranslationTableReport
+internal sealed class TranslationTableReport
 {
     private readonly List<TranslationTableIssue> issues = new List<TranslationTableIssue>();
     private int warningCount;

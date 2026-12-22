@@ -2,11 +2,7 @@ using System;
 
 namespace DSPCore;
 
-/// <summary>
-/// 星球系统能力的短入口。
-/// Short entry point for planet system capabilities.
-/// </summary>
-public static class PlanetSystems
+public static partial class GameExtensions
 {
     /// <summary>使用无参构造函数注册星球系统。Registers a planet system with a parameterless constructor.</summary>
     public static void RegisterPlanetSystem<TSystem>(this ModContext mod, string systemId)

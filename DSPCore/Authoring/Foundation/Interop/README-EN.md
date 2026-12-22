@@ -32,7 +32,7 @@ Bind once with `var mod = DspCore.Bind(this);`. Commands, subscriptions and serv
 - `mod.PublishService<TService>(service, serviceId)`
 - `Interop.TryGetService<TService>(out service, serviceId)`
 
-`Interop.GetServices()` and `Interop.GetCommands()` return snapshots with the provider GUID. Omit `serviceId` to use the full type name.
+Omit `serviceId` to use the full type name.
 
 ## Defaults, Conflicts, and Boundaries
 

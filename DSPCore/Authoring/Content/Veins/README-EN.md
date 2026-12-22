@@ -30,7 +30,7 @@ Both panels keep the vanilla observation and filter rules. In planet details, th
 
 ## Queries and saves
 
-Use `mod.TryGetVeinId("aluminum", out var id)` locally and `Veins.TryGetVeinId("other.mod:aluminum", out var id)` across mods. Global lookup of an ambiguous short key returns `false` and ID zero. `Veins.GetAll()` returns a snapshot sorted by ID. `Veins.GetVeinTypeCount()` reads the enumeration bound without locking. It defaults to 15 and follows the highest registered ID plus one until the first custom projection, then follows the active bound. IDs can have gaps.
+Use `mod.TryGetVeinId("aluminum", out var id)` locally and `ProtoIds.TryGetVeinId("other.mod:aluminum", out var id)` across mods. Global lookup of an ambiguous short key returns `false` and ID zero. `ProtoIds.GetVeinTypeCount()` reads the enumeration bound without locking. It defaults to 15 and follows the highest registered ID plus one until the first custom projection, then follows the active bound. IDs can have gaps.
 
 The profile configuration file `DSPCore/StableProtoIds.tsv` reserves historical assignments so changing registration order reuses existing IDs. Vanilla uses 1 through 14. Registration fails once all 49 custom slots from 15 through 63 are taken. Keep local keys stable and copy the file when moving profiles. Saves record projected veins. DSPCore reports missing or moved identities and blocks unsafe loads. Adding a new vein alone preserves existing identities. Older saves without vein identities use raw IDs, so keep the original mods and registration order on the first upgrade.
 

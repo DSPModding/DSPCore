@@ -41,10 +41,10 @@ internal static partial class Program
             .Model(modelIndex: 1, modelCount: 2).MinerModels(58, 59).CircleRadius(1.5f).ShowInSandbox(false)
             .Configure(proto => { callbacks++; proto.ID = 19; });
         False(a.TryGetVeinId("aluminum", out _), "draft is invisible");
-        Equal(15, Veins.GetVeinTypeCount(), "draft does not expand the published bound");
+        Equal(15, ProtoIds.GetVeinTypeCount(), "draft does not expand the published bound");
         Equal(20, builder.Register(), "saved slot is reused without requesting an ID");
         Equal(0, callbacks, "configuration waits for projection");
-        Equal(21, Veins.GetVeinTypeCount(), "published bound includes saved slots before projection");
+        Equal(21, ProtoIds.GetVeinTypeCount(), "published bound includes saved slots before projection");
         var snapshot = Veins.GetAll().Single().Descriptor;
         Equal(VeinCategory.Normal, snapshot.Category, "snapshot preserves the declared category");
         builder.Description("updated");
@@ -56,13 +56,13 @@ internal static partial class Program
         Equal(16, b.CreateVein("zinc", 1103, VeinCategory.Normal, default).Register(), "normal ore can have a lower ID than earlier declarations");
         Equal(17, a.CreateVein("opal", 1104, VeinCategory.Rare, default).Register(), "rare ore can follow a normal ore in the ID table");
         True(a.TryGetVeinId("aluminum", out int original) && original == 20, "other mod cannot displace a returned ID");
-        False(Veins.TryGetVeinId("aluminum", out int ambiguous), "no arbitrary winner for a shared short key");
+        False(ProtoIds.TryGetVeinId("aluminum", out int ambiguous), "no arbitrary winner for a shared short key");
         Equal(0, ambiguous, "ambiguous lookup clears id");
 
         VeinRuntime.Apply();
         True(VeinRuntime.HasCustomVeins, "runtime applied custom veins");
         Equal((byte)3, VeinRuntime.ShaderColor(10)!.Value.b, "vanilla tint survives custom vein registration");
-        Equal(21, Veins.GetVeinTypeCount(), "active bound follows the highest projected vein ID");
+        Equal(21, ProtoIds.GetVeinTypeCount(), "active bound follows the highest projected vein ID");
         Equal(1, callbacks, "only the latest declaration runs during projection");
         var proto = LDB.veins.Select(20)!;
         Equal(20, proto.ID, "configuration cannot move an allocated ID");
@@ -85,7 +85,7 @@ internal static partial class Program
         }
         SequenceEqual(new[] { 1, 2, 3, 4, 5, 6, 16, 20 }, normal, "planet normal rows precede the environment rows");
         var star = new List<int>();
-        for (int id = 1; id < Veins.GetVeinTypeCount(); id = VeinRuntime.NextDetailVeinId(id))
+        for (int id = 1; id < ProtoIds.GetVeinTypeCount(); id = VeinRuntime.NextDetailVeinId(id))
         {
             True(star.Count < 63, "star iteration terminates");
             star.Add(id);
@@ -112,11 +112,11 @@ internal static partial class Program
         VeinRuntime.Apply();
         CheckProjection();
 
-        int sink = Veins.GetVeinTypeCount();
+        int sink = ProtoIds.GetVeinTypeCount();
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 1024; i++)
         {
-            sink += Veins.GetVeinTypeCount();
+            sink += ProtoIds.GetVeinTypeCount();
         }
         long after = GC.GetAllocatedBytesForCurrentThread();
         Equal(before, after, "GetVeinTypeCount allocates nothing on the hot path");

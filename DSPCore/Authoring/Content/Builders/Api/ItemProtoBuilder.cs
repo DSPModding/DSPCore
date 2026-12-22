@@ -7,7 +7,7 @@ namespace DSPCore;
 /// 物品与建筑原型的流式构建器，减少手填底层字段与模板参数。
 /// Fluent builder for item and building protos that minimizes boilerplate and low-level field setup.
 /// </summary>
-public sealed class ItemProtoBuilder
+public sealed partial class ItemProtoBuilder
 {
     private readonly string ownerModGuid;
     private readonly string stableKey;
@@ -111,7 +111,7 @@ public sealed class ItemProtoBuilder
     /// </summary>
     public ItemProtoBuilder Grid(TabSlot tab, int row, int index)
     {
-        Proto.GridIndex = GridIndexes.From(tab, row, index);
+        Proto.GridIndex = TabSlot.GridIndex(tab, row, index);
         return this;
     }
 
@@ -121,7 +121,7 @@ public sealed class ItemProtoBuilder
     /// </summary>
     public ItemProtoBuilder Grid(int tab, int row, int index)
     {
-        Proto.GridIndex = GridIndexes.From(tab, row, index);
+        Proto.GridIndex = TabSlot.GridIndex(tab, row, index);
         return this;
     }
 
@@ -180,11 +180,11 @@ public sealed class ItemProtoBuilder
     }
 
     /// <summary>将 AB 包中的图标绑定到物品。 Binds an AssetBundle icon to the item.</summary>
-    public ItemProtoBuilder IconFromAssetBundle(string bundlePath, string assetName, string? fallbackIconId = null) =>
+    internal ItemProtoBuilder IconFromAssetBundle(string bundlePath, string assetName, string? fallbackIconId = null) =>
         BindIcon(IconAssetPaths.AssetBundle(bundlePath, assetName), fallbackIconId);
 
     /// <summary>从指定程序集读取嵌入图标，默认使用绑定模组的程序集。Loads an embedded icon from the specified assembly or the bound mod assembly by default.</summary>
-    public ItemProtoBuilder IconFromEmbedded(string resourceName, string? fallbackIconId = null, Assembly? assembly = null) =>
+    internal ItemProtoBuilder IconFromEmbedded(string resourceName, string? fallbackIconId = null, Assembly? assembly = null) =>
         BindIcon(IconAssetPaths.Embedded(assembly ?? DspCore.Diagnostics.GetBoundAssembly(ownerModGuid), resourceName), fallbackIconId);
 
     private ItemProtoBuilder BindIcon(string path, string? fallbackIconId, string? virtualPath = null)

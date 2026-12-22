@@ -17,6 +17,6 @@ DSPCore identifies vanilla IDs and platform keys from the first nonempty `LDB.ac
 
 ## Competitive uploads
 
-`DspCore.Bind(this).SetCompetitiveUploadBlocked()` independently blocks Milky Way and Steam leaderboard uploads. Call `mod.SetCompetitiveUploadBlocked(false)` to withdraw your own request. `Achievements.ShouldBlockCompetitiveUpload()` reports the aggregate. `Achievements.GetDeclarations()` returns each mod’s `ModGuid` and most recent `BlockCompetitiveUpload` value.
+`DspCore.Bind(this).SetCompetitiveUploadBlocked()` independently blocks Milky Way and Steam leaderboard uploads. Call `mod.SetCompetitiveUploadBlocked(false)` to withdraw your own request. `Achievements.ShouldBlockCompetitiveUpload()` reports the aggregate.
 
 See the [scenario](Examples/AchievementPolicy.md) and [example](Examples/AchievementPolicyExample.cs).

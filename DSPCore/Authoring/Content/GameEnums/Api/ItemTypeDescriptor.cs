@@ -6,7 +6,7 @@ using System.Collections.Generic;
 /// 描述一个自定义物品类型。
 /// Describes a custom item type.
 /// </summary>
-public sealed record ItemTypeDescriptor
+internal sealed record ItemTypeDescriptor
 {
     internal ItemTypeDescriptor(string Id, string OwnerModGuid, string DisplayName,
         IReadOnlyCollection<int>? ItemIds = null, int? customEnumValue = null)

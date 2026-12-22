@@ -7,7 +7,7 @@ namespace DSPCore;
 /// 描述一个 Harmony 目标方法上的跨模组补丁冲突审计结果。
 /// Describes a cross-mod patch collision audit result for one Harmony target method.
 /// </summary>
-public sealed class HarmonyPatchCollision
+internal sealed class HarmonyPatchCollision
 {
     internal HarmonyPatchCollision(
         string targetMethod,

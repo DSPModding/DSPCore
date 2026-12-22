@@ -37,7 +37,7 @@ public static class GameEnums
     /// Gets all custom recipe types.
     /// </summary>
     /// <returns>配方类型描述集合。Recipe type descriptors.</returns>
-    public static IReadOnlyCollection<RecipeTypeDescriptor> GetRecipeTypes()
+    internal static IReadOnlyCollection<RecipeTypeDescriptor> GetRecipeTypes()
     {
         return DspCore.GameEnums.GetRecipeTypes();
     }
@@ -47,7 +47,7 @@ public static class GameEnums
     /// Gets all custom item types.
     /// </summary>
     /// <returns>物品类型描述集合。Item type descriptors.</returns>
-    public static IReadOnlyCollection<ItemTypeDescriptor> GetItemTypes()
+    internal static IReadOnlyCollection<ItemTypeDescriptor> GetItemTypes()
     {
         return DspCore.GameEnums.GetItemTypes();
     }
@@ -59,7 +59,7 @@ public static class GameEnums
     /// <param name="id">物品类型 ID。Item type ID.</param>
     /// <param name="descriptor">命中的物品类型描述。Matched item type descriptor.</param>
     /// <returns>找到注册记录时返回 true。Returns true when a registered record exists.</returns>
-    public static bool TryGetItemType(string id, out ItemTypeDescriptor descriptor)
+    internal static bool TryGetItemType(string id, out ItemTypeDescriptor descriptor)
     {
         return DspCore.GameEnums.TryGetItemType(id, out descriptor);
     }
@@ -71,7 +71,7 @@ public static class GameEnums
     /// <param name="enumValue">游戏物品类型数值；省略独立数值的记录落在 100。Game item type value; records without a distinct value land on 100.</param>
     /// <param name="descriptor">命中的物品类型描述。Matched item type descriptor.</param>
     /// <returns>找到注册记录时返回 true。Returns true when a registered record exists.</returns>
-    public static bool TryGetItemTypeByValue(int enumValue, out ItemTypeDescriptor descriptor)
+    internal static bool TryGetItemTypeByValue(int enumValue, out ItemTypeDescriptor descriptor)
     {
         return DspCore.GameEnums.TryGetItemTypeByValue(enumValue, out descriptor);
     }
@@ -95,7 +95,7 @@ public static class GameEnums
     /// <param name="itemId">物品 ID。Item ID.</param>
     /// <param name="descriptor">物品类型描述。Item type descriptor.</param>
     /// <returns>找到声明时返回 true。Returns true when a declaration is found.</returns>
-    public static bool TryGetItemTypeForItem(int itemId, out ItemTypeDescriptor descriptor)
+    internal static bool TryGetItemTypeForItem(int itemId, out ItemTypeDescriptor descriptor)
     {
         return ItemTypeRuntime.TryGetItemType(itemId, out descriptor);
     }
@@ -107,14 +107,13 @@ public static class GameEnums
     /// <param name="recipeId">配方 ID。Recipe ID.</param>
     /// <param name="descriptor">配方类型描述。Recipe type descriptor.</param>
     /// <returns>找到声明时返回 true。Returns true when a declaration is found.</returns>
-    public static bool TryGetRecipeTypeForRecipe(int recipeId, out RecipeTypeDescriptor descriptor)
+    internal static bool TryGetRecipeTypeForRecipe(int recipeId, out RecipeTypeDescriptor descriptor)
     {
         return RecipeTypeRuntime.TryGetRecipeType(recipeId, out descriptor);
     }
 }
 
-/// <summary>为绑定的模组声明游戏类型。Declares game types for the bound mod.</summary>
-public static class ModGameEnumExtensions
+public static partial class ModExtensions
 {
     /// <summary>
     /// 注册一个机器配方类型匹配器，让指定机器类型接受额外的配方枚举值；返回的句柄释放后可注销。

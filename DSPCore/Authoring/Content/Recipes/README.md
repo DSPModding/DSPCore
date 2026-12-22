@@ -14,17 +14,17 @@
 
 ```csharp
 var mod = DspCore.Bind(this).Assets("assets/icons");
-var pack = mod.Resources;
+mod.Resources.MountIconDirectory(".", "Assets/ExampleRecipes/");
+recipeProto.IconPath = "Assets/ExampleRecipes/example-recipe";
 
 recipeProto
-    .SetIconTag("example-recipe")
+    .SetIconTag("exrcp")
     .SetProductive(false)
-    .SetGridIndex(tab, row: 1, index: 6)
-    .BindIcon(pack, "example-recipe", "example-recipe.png");
+    .SetGridIndex(tab, row: 1, index: 6);
 mod.DataUpdates(data => data.RegisterRecipe("recipe", recipeProto));
 ```
 
-`SetIconTag(...)` 写入新版 DSP 常用的 `RecipeProto.IconTag`，`SetProductive()` 允许增产，传入 `false` 时把 `RecipeProto.NonProductive` 设为 `true`。`SetGridIndex(...)` 写入原版 `RecipeProto.GridIndex`。`BindIcon(...)`、`BindEmbeddedIcon(...)` 和 `BindAssetBundleIcon(...)` 只注册图标 descriptor，图标仍由 Icons runtime 在缓存重建时应用。`RegisterRecipe(...)` 会把当前配方登记到 DSPCore 的 ProtoPipeline。
+`SetIconTag(...)` 写入新版 DSP 常用的 `RecipeProto.IconTag`，`SetProductive()` 允许增产，传入 `false` 时把 `RecipeProto.NonProductive` 设为 `true`。`SetGridIndex(...)` 写入原版 `RecipeProto.GridIndex`。`RegisterRecipe(...)` 会把当前配方登记到 DSPCore 的 ProtoPipeline。
 
 ## 功能：配方耗电倍率与产物溢出
 

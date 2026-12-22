@@ -346,13 +346,13 @@ if ($params.Count -ne 1 -or $params[0].ParameterType -ne [BepInEx.BaseUnityPlugi
 }
 $bind = [DSPCore.DspCore].GetMethod('Bind', [Reflection.BindingFlags]'Static,NonPublic')
 if (!$bind.IsAssembly -or $bind.GetParameters()[0].ParameterType -ne [string]) { throw 'Missing internal binding helper' }
-$context = $bind.Invoke($null, @('locale.guard', [DSPCore.ModKind]::Standard, '', $runtime, $null, [string[]]@()))
+$context = $bind.Invoke($null, @('locale.guard', [Enum]::Parse($runtime.GetType('DSPCore.ModKind',$true), 'Standard'), '', $runtime, $null, [string[]]@()))
 $translations = [Collections.Generic.Dictionary[string,string]]::new()
 $translations.Add('guard.key', 'sample')
-if ($context.Resources.Text('ru-RU', $translations) -ne 1 -or [DSPCore.ModResources]::Translate('guard.key','1049',$null) -ne 'sample') {
-    throw 'ModResourcePack.Text did not register Russian translations'
+if (![object]::ReferenceEquals($context.Localization.SetTexts('ru-RU', $translations), $context.Localization) -or [DSPCore.ModResources]::Translate('guard.key','1049',$null) -ne 'sample') {
+    throw 'ModLocalization.SetTexts did not register Russian translations'
 }
-Write-Output '[PASS] ModResourcePack.Text registers Russian translations'
+Write-Output '[PASS] ModLocalization.SetTexts registers Russian translations'
 $type = $runtime.GetType('DSPCore.ImportIdTranspiler', $true)
 $flags = [Reflection.BindingFlags]'Static,NonPublic,Public'
 $abnormal = $runtime.GetType('DSPCore.AchievementRuntimePatches', $true)
@@ -641,15 +641,20 @@ foreach ($target in $targets) {
 if ($expected.Count) { throw 'Missing import transpiler' }
 
 # Exercise the same mapper across load boundaries, including a failed Harmony rebuild.
+$entryType = $runtime.GetType('DSPCore.ProtoIdEntry', $true)
+$snapshotType = $runtime.GetType('DSPCore.ProtoIdSnapshot', $true)
 function New-ItemSnapshot([int]$first, [int]$second) {
-    $ctor = [DSPCore.ProtoIdEntry].GetConstructor([Reflection.BindingFlags]'Instance,NonPublic', $null,
+    $ctor = $entryType.GetConstructor([Reflection.BindingFlags]'Instance,NonPublic', $null,
         [type[]]@([DSPCore.ProtoKind],[string],[string],[int],[int],[string]), $null)
     if (!$ctor.IsAssembly) { throw 'Expected internal proto entry construction' }
-    [DSPCore.ProtoIdSnapshot]::new([DSPCore.ProtoIdEntry[]]@(
-        $ctor.Invoke(@([DSPCore.ProtoKind]::Item,'mod.a','fuel',$first,1,'')),
-        $ctor.Invoke(@([DSPCore.ProtoKind]::Item,'mod.b','ammo',$second,1,''))))
+    $entries = [Array]::CreateInstance($entryType, 2)
+    $entries[0] = $ctor.Invoke(@([DSPCore.ProtoKind]::Item,'mod.a','fuel',$first,1,''))
+    $entries[1] = $ctor.Invoke(@([DSPCore.ProtoKind]::Item,'mod.b','ammo',$second,1,''))
+    [Activator]::CreateInstance($snapshotType, (,$entries))
 }
-$swap = [DSPCore.ProtoIdRemapTable]::new((New-ItemSnapshot 9001 9002),(New-ItemSnapshot 9002 9001))
+$mapCtor = [DSPCore.ProtoIdRemapTable].GetConstructor([Reflection.BindingFlags]'Instance,NonPublic', $null,
+    [type[]]@($snapshotType,$snapshotType), $null)
+$swap = $mapCtor.Invoke(@((New-ItemSnapshot 9001 9002),(New-ItemSnapshot 9002 9001)))
 $load = $runtime.GetType('DSPCore.ProtoIdLoadContext',$true)
 $begin = $load.GetMethod('Begin',$flags)
 $clear = $load.GetMethod('Clear',$flags)

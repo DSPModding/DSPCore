@@ -16,13 +16,13 @@ public static class RecipeAuthoringChainExample
 {
     public static void Register(ModContext mod, RecipeProto recipeProto, TabSlot tab)
     {
-        var pack = mod.Resources;
+        mod.Resources.MountIconDirectory("icons", "Assets/ExampleRecipes/");
+        recipeProto.IconPath = "Assets/ExampleRecipes/example-recipe";
 
         recipeProto
-            .SetIconTag("example-recipe")
+            .SetIconTag("exrcp")
             .SetProductive(false)
-            .SetGridIndex(tab, row: 1, index: 6)
-            .BindIcon(pack, "example-recipe", "example-recipe.png");
+            .SetGridIndex(tab, row: 1, index: 6);
         mod.DataUpdates(data => data.RegisterRecipe("recipe", recipeProto));
     }
 }

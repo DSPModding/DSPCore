@@ -70,11 +70,7 @@ internal sealed class PlanetThemeRegistry
     }
 }
 
-/// <summary>
-/// 星球主题与矿脉分布修改入口；在自定义矿脉加载完成后按优先级自动执行。
-/// Author-facing entry point for modifying planet themes and vein distributions after custom veins are applied.
-/// </summary>
-public static class ModPlanetThemeExtensions
+public static partial class ModExtensions
 {
     /// <summary>
     /// 注册针对指定星球主题 ID 的矿脉分布或环境参数修改回调。

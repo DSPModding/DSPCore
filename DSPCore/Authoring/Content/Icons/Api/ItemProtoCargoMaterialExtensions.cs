@@ -2,11 +2,7 @@ using System;
 
 namespace DSPCore;
 
-/// <summary>
-/// 提供物品传送带货物材质的链式配置扩展。
-/// Provides chainable cargo material configuration extensions for item protos.
-/// </summary>
-public static class ItemProtoCargoMaterialExtensions
+public static partial class GameExtensions
 {
     /// <summary>
     /// 设置物品传送带货物的完整材质参数，图集创建时按最终编号应用。

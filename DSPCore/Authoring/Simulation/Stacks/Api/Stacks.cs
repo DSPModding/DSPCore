@@ -17,11 +17,7 @@ public sealed class StackModifierOptions
     public Func<bool>? IsEnabled { get; set; }
 }
 
-/// <summary>
-/// 物品堆叠能力的短入口。
-/// Short entry point for item stack capabilities.
-/// </summary>
-public static class Stacks
+public static partial class ModExtensions
 {
     /// <summary>
     /// 注册一个堆叠修饰器，在下一次刷新时生效。
@@ -48,13 +44,12 @@ public static class Stacks
     public static void RefreshStacks(this ModContext mod)
     {
         if (mod == null) throw new ArgumentNullException(nameof(mod));
-        Refresh();
+        Stacks.Refresh();
     }
+}
 
-    internal static void Refresh()
-    {
-        DspCore.Stacks.Refresh();
-    }
+public static partial class GameExtensions
+{
 
     /// <summary>
     /// 计算指定物品的有效堆叠容量，用于界面提示或作者自检。
@@ -67,13 +62,18 @@ public static class Stacks
     {
         return DspCore.Stacks.ResolveCapacity(proto, scope);
     }
+}
+
+internal static class Stacks
+{
+    internal static void Refresh() => DspCore.Stacks.Refresh();
 
     /// <summary>
     /// 返回按生效顺序排列的修改器描述行。
     /// Returns modifier description lines in effective order.
     /// </summary>
     /// <returns>描述行。Description lines.</returns>
-    public static IReadOnlyList<string> Describe()
+    internal static IReadOnlyList<string> Describe()
     {
         return DspCore.Stacks.Describe();
     }

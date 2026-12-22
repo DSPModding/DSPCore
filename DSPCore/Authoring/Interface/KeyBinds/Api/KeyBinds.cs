@@ -18,11 +18,7 @@ public sealed class KeyBindOptions
     public bool CanOverride { get; set; } = true;
 }
 
-/// <summary>
-/// 作者侧按键绑定入口。
-/// Author-facing key binding entry point.
-/// </summary>
-public static class KeyBinds
+public static partial class ModExtensions
 {
     /// <summary>
     /// 注册一个可重绑定按键。
@@ -59,12 +55,15 @@ public static class KeyBinds
         KeyBindRuntime.EnsureRegisteredToVanilla();
         return new KeyBindHandle(descriptor.OwnerModGuid, descriptor.Id);
     }
+}
 
+internal static class KeyBinds
+{
     /// <summary>
     /// 获取所有按键声明。
     /// Gets all key binding declarations.
     /// </summary>
-    public static IReadOnlyCollection<KeyBindDescriptor> GetAll()
+    internal static IReadOnlyCollection<KeyBindDescriptor> GetAll()
     {
         return DspCore.KeyBinds.GetAll();
     }

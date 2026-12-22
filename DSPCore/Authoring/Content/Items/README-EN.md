@@ -16,20 +16,20 @@ Call `item.AsStorageFighter()` during a data phase to allow the item in fighter 
 
 ```csharp
 var mod = DspCore.Bind(this).Assets("assets/icons");
-var pack = mod.Resources;
+mod.Resources.MountIconDirectory(".", "Assets/ExampleItems/");
+itemProto.IconPath = "Assets/ExampleItems/example-machine";
 
 itemProto
-    .SetIconTag("example-machine")
+    .SetIconTag("exmach")
     .UnlockAlways()
     .SetProductive()
-    .SetGridIndex(tab, row: 1, index: 5)
-    .BindIcon(pack, "example-machine", "example-machine.png");
+    .SetGridIndex(tab, row: 1, index: 5);
 mod.Data(data => data.RegisterItem("machine", itemProto));
 
 mod.RegisterBuildBarItem(3, itemProto);
 ```
 
-`SetIconTag(...)` writes the newer DSP `ItemProto.IconTag` field. `UnlockAlways()` and related unlock helpers write the vanilla `UnlockKey`: `-1` means always unlocked, `-2` means enemy-drop unlock, and a positive value follows another item; `SetUnlockKey(...)` remains available when the raw value is needed. `SetGridIndex(...)` writes the native `ItemProto.GridIndex`; rows must be in 1..9 and cell indexes in 1..99, and out-of-range values throw `ArgumentOutOfRangeException` instead of carrying into an adjacent row or category. `GridIndexes.From(...)` uses the same validation. `BindIcon(...)`, `BindEmbeddedIcon(...)`, and `BindAssetBundleIcon(...)` only register icon descriptors; the Icons runtime still applies them during cache rebuilds. `RegisterItem(...)` sends the current item to DSPCore's ProtoPipeline.
+`SetIconTag(...)` writes the newer DSP `ItemProto.IconTag` field. `UnlockAlways()` and related unlock helpers write the vanilla `UnlockKey`: `-1` means always unlocked, `-2` means enemy-drop unlock, and a positive value follows another item; `SetUnlockKey(...)` remains available when the raw value is needed. `SetGridIndex(...)` writes the native `ItemProto.GridIndex`; rows must be in 1..9 and cell indexes in 1..99, and out-of-range values throw `ArgumentOutOfRangeException` instead of carrying into an adjacent row or category. `TabSlot.GridIndex(...)` uses the same validation. `RegisterItem(...)` sends the current item to DSPCore's ProtoPipeline.
 
 ## Custom item property display
 

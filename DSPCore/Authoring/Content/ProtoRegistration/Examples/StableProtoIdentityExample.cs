@@ -17,10 +17,10 @@ public static class StableProtoIdentityExample
 {
     public static void RegisterBuilding(ModContext mod, string prefabPath, string iconPath, int gridIndex)
     {
-        mod.Resources.Text("example.tower", "zhCN", "观测塔");
-        mod.Resources.Text("example.tower", "enUS", "Observation tower");
-        mod.Resources.Text("example.tower2", "zhCN", "观测塔二型");
-        mod.Resources.Text("example.tower2", "enUS", "Observation tower II");
+        mod.Localization.SetText("example.tower", "zhCN", "观测塔");
+        mod.Localization.SetText("example.tower", "enUS", "Observation tower");
+        mod.Localization.SetText("example.tower2", "zhCN", "观测塔二型");
+        mod.Localization.SetText("example.tower2", "enUS", "Observation tower II");
         mod.Data(data =>
         {
             data.CreateBuilding("tower", prefabPath, 50, iconPath, "tower", gridIndex).Name("example.tower");

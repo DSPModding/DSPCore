@@ -3,11 +3,7 @@ using System.Collections.Generic;
 
 namespace DSPCore;
 
-/// <summary>
-/// 作者声明诊断能力的短入口。
-/// Short entry point for author declaration diagnostics.
-/// </summary>
-public static class Diagnostics
+public static partial class ModExtensions
 {
     /// <summary>声明原版整体重制，与其他整体重制互斥。Declares a total conversion that conflicts with every other total conversion.</summary>
     public static ModContext AsVanillaOverhaul(this ModContext mod)
@@ -46,19 +42,6 @@ public static class Diagnostics
     /// <summary>以已绑定模组身份报告错误。Reports an error under the bound mod.</summary>
     public static void Error(this ModContext mod, string code, string message, string? subject = null) =>
         DspCore.Diagnostics.Error((mod ?? throw new ArgumentNullException(nameof(mod))).Guid, code, message, subject);
-
-    /// <summary>获取独占域声明快照。Gets a snapshot of exclusive domain claims.</summary>
-    public static IReadOnlyList<ExclusiveDomainClaim> GetExclusiveDomainClaims() => DspCore.Diagnostics.GetExclusiveDomainClaims();
-
-    /// <summary>获取未解决的独占域冲突。Gets unresolved exclusive domain conflicts.</summary>
-    public static IReadOnlyList<ExclusiveDomainConflict> GetExclusiveDomainConflicts() => DspCore.Diagnostics.GetExclusiveDomainConflicts();
-
-    /// <summary>获取原版字段写入冲突。Gets vanilla field write conflicts.</summary>
-    public static IReadOnlyList<VanillaMutationConflict> GetVanillaMutationConflicts() => DspCore.Diagnostics.GetVanillaMutationConflicts();
-
-    /// <summary>获取加载后发现的 Harmony 补丁冲突。Gets Harmony patch collisions detected after loading.</summary>
-    public static IReadOnlyList<HarmonyPatchCollision> GetHarmonyPatchCollisions() => DspCore.Diagnostics.GetHarmonyPatchCollisions();
-
     /// <summary>为当前模组登记 CPU 计时项，父项须先注册。Registers a CPU sample for this mod under an optional previously registered parent.</summary>
     public static ProfilerSampleHandle RegisterProfilerEntry(this ModContext mod, string id, string displayName, string? parentId = null)
     {
@@ -68,13 +51,28 @@ public static class Diagnostics
         return ProfilerRegistry.Register(ModContext.QualifySimulationKey(mod.Guid, id), mod.Guid,
             ModContext.RequireText(displayName, nameof(displayName)), parentId);
     }
+}
+
+internal static class Diagnostics
+{
+    /// <summary>获取独占域声明快照。Gets a snapshot of exclusive domain claims.</summary>
+    internal static IReadOnlyList<ExclusiveDomainClaim> GetExclusiveDomainClaims() => DspCore.Diagnostics.GetExclusiveDomainClaims();
+
+    /// <summary>获取未解决的独占域冲突。Gets unresolved exclusive domain conflicts.</summary>
+    internal static IReadOnlyList<ExclusiveDomainConflict> GetExclusiveDomainConflicts() => DspCore.Diagnostics.GetExclusiveDomainConflicts();
+
+    /// <summary>获取原版字段写入冲突。Gets vanilla field write conflicts.</summary>
+    internal static IReadOnlyList<VanillaMutationConflict> GetVanillaMutationConflicts() => DspCore.Diagnostics.GetVanillaMutationConflicts();
+
+    /// <summary>获取加载后发现的 Harmony 补丁冲突。Gets Harmony patch collisions detected after loading.</summary>
+    internal static IReadOnlyList<HarmonyPatchCollision> GetHarmonyPatchCollisions() => DspCore.Diagnostics.GetHarmonyPatchCollisions();
 
     /// <summary>
     /// 运行 DSPCore 内置作者声明检查。
     /// Runs DSPCore built-in author declaration checks.
     /// </summary>
     /// <returns>诊断项快照。Diagnostic issue snapshot.</returns>
-    public static IReadOnlyList<DiagnosticIssue> RunBuiltInChecks()
+    internal static IReadOnlyList<DiagnosticIssue> RunBuiltInChecks()
     {
         return DspCore.Diagnostics.RunBuiltInChecks();
     }
@@ -84,7 +82,7 @@ public static class Diagnostics
     /// Gets recorded diagnostic issues.
     /// </summary>
     /// <returns>诊断项快照。Diagnostic issue snapshot.</returns>
-    public static IReadOnlyList<DiagnosticIssue> GetIssues()
+    internal static IReadOnlyList<DiagnosticIssue> GetIssues()
     {
         return DspCore.Diagnostics.GetIssues();
     }

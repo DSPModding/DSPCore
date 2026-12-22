@@ -4,7 +4,7 @@ namespace DSPCore;
 /// 描述一个本地化文本条目。
 /// Describes a localization text entry.
 /// </summary>
-public sealed record LocalizationEntry
+internal sealed record LocalizationEntry
 {
     internal LocalizationEntry(string Key, string Language, string Value, string OwnerModGuid)
     {

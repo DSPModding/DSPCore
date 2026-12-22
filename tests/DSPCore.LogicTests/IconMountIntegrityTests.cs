@@ -46,7 +46,7 @@ internal static class IconMountIntegrityTests
         {
             var packA = ModResources.Pack("mod.a", root);
             var mountA = packA.MountAssetBundle("dirA/same.bundle", "Assets/Test/Case/", "assets/icons/");
-            Equal(2, mountA.IconCount);
+            Equal(2, mountA.IconPaths.Count);
             True(VirtualIcons.TryGet("assets/test/case/machine", out var lower));
             True(ReferenceEquals(spriteA, lower));
             True(VirtualIconRuntimePatches.TryResolveVirtualIcon("ASSETS/TEST/CASE/PURE", typeof(Sprite), out var pureSprite));
@@ -63,11 +63,11 @@ internal static class IconMountIntegrityTests
             True(ReferenceEquals(spriteA, stillMounted));
 
             var trimPack = ModResources.Pack(" mod.trim ", root);
-            var trimmed = trimPack.MountAssetBundle("dirA/same.bundle", "Assets/Test/Trim/", "assets/icons/");
-            Equal("mod.trim", trimmed.OwnerModGuid);
+            trimPack.MountAssetBundle("dirA/same.bundle", "Assets/Test/Trim/", "assets/icons/");
+            Equal("mod.trim", VirtualIcons.GetMounts().Single(m => m.PathPrefix == "Assets/Test/Trim/").OwnerModGuid);
             var trimPack2 = ModResources.Pack("mod.trim", root);
-            var replacedTrim = trimPack2.MountAssetBundle("dirA/same.bundle", "Assets/Test/Trim/", "assets/icons/");
-            Equal("mod.trim", replacedTrim.OwnerModGuid);
+            trimPack2.MountAssetBundle("dirA/same.bundle", "Assets/Test/Trim/", "assets/icons/");
+            Equal("mod.trim", VirtualIcons.GetMounts().Single(m => m.PathPrefix == "Assets/Test/Trim/").OwnerModGuid);
             Equal(1, VirtualIcons.GetMounts().Count(m => string.Equals(m.PathPrefix, "Assets/Test/Trim/", StringComparison.OrdinalIgnoreCase)));
             Throws<ArgumentException>(() => ModResources.Pack("   ").MountAssetBundle(pathA, "Assets/Test/Whitespace/", "assets/icons/"));
 
@@ -95,6 +95,7 @@ internal static class IconMountIntegrityTests
             var aliasMountB = aliasPackB.MountAssetBundle("dirB/same.bundle", "Assets/Test/AliasB/", "assets/icons/");
             True(VirtualIcons.TryGet("Assets/Test/AliasB/Machine", out var machineB) && ReferenceEquals(spriteB, machineB));
             True(VirtualIcons.TryGet("Assets/Test/AliasA/Machine", out var machineA) && ReferenceEquals(spriteA, machineA));
+            ExistingProtoIcons(spriteA, spriteB);
             True(ModResources.TryGetAssetBundle("same.bundle", out var byName));
             True(ReferenceEquals(aliasMountA.Bundle, byName));
             True(ModResources.TryGetAssetBundle(pathA, out var byPathA));
@@ -214,6 +215,48 @@ internal static class IconMountIntegrityTests
             AssetBundle.TestAssets.Remove(Path.GetFullPath(pathA));
             AssetBundle.TestAssets.Remove(Path.GetFullPath(pathB));
             Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static void ExistingProtoIcons(Sprite first, Sprite second)
+    {
+        const string original = "Assets/Test/AliasA/Machine";
+        const string replacement = "Assets/Test/AliasB/Machine";
+        var item = new ItemProto { ID = 1001, IconPath = original };
+        var inherited = new RecipeProto { ID = 1, Results = [item.ID] };
+        var recipe = new RecipeProto { ID = 2, Results = [item.ID], IconPath = replacement };
+        var tech = new TechProto { ID = 1001, IconPath = original };
+        var signal = new SignalProto { ID = 1, IconPath = original };
+        var control = new ItemProto { ID = 1002, IconPath = "Icons/Vanilla" };
+        var items = LDB.items.dataArray;
+        var recipes = LDB.recipes.dataArray;
+        var techs = LDB.techs.dataArray;
+        var signals = LDB.signals.dataArray;
+        try
+        {
+            LDB.items.dataArray = [item, control];
+            LDB.recipes.dataArray = [inherited, recipe];
+            LDB.techs.dataArray = [tech];
+            LDB.signals.dataArray = [signal];
+            IconRuntime.ApplyIcons();
+            True(ReferenceEquals(first, item.IconSprite) && ReferenceEquals(first, inherited.IconSprite));
+            True(ReferenceEquals(second, recipe.IconSprite) && recipe.hasIcon && !inherited.hasIcon);
+            True(ReferenceEquals(first, tech.IconSprite) && ReferenceEquals(first, signal.IconSprite));
+
+            item.IconPath = tech.IconPath = signal.IconPath = replacement;
+            recipe.IconPath = original;
+            IconRuntime.ApplyIcons();
+            True(ReferenceEquals(second, item.IconSprite) && ReferenceEquals(second, inherited.IconSprite));
+            True(ReferenceEquals(first, recipe.IconSprite) && recipe.hasIcon && !inherited.hasIcon);
+            True(ReferenceEquals(second, tech.IconSprite) && ReferenceEquals(second, signal.IconSprite));
+            True(control.IconSprite == null && control.IconPath == "Icons/Vanilla");
+        }
+        finally
+        {
+            LDB.items.dataArray = items;
+            LDB.recipes.dataArray = recipes;
+            LDB.techs.dataArray = techs;
+            LDB.signals.dataArray = signals;
         }
     }
 

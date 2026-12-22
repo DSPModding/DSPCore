@@ -44,7 +44,7 @@ mod.Patch("integration", ApplyTargetPluginIntegration, p => p
 
 `mod.Patch(...)` 是普通作者入口；`p.RequirePlugin(...)` 适合依赖目标插件的集成补丁。DSPCore 会在 `DSPCorePlugin.Awake()` 装配内置运行时补丁后应用已注册声明；如果其他模组在 DSPCore 启动后才注册补丁，DSPCore 会立即用已经创建的 Harmony 实例尝试应用。补丁身份由所属模组 GUID 和 patch ID 共同确定，不同模组可以使用相同 ID 而互不吞并。目标插件缺失、版本不足、`When` 返回 false，或 `When` / `disabledReason` 抛错（会记录到 Errors）时会记录原因并跳过 `apply`，且不占用补丁身份，后续同 ID 注册仍可再次尝试。同一个模组同一 ID 成功应用或 `apply` 回调失败后不会再次执行，避免重复 patch 和重复副作用。
 
-`Patches.GetAll()` 可查看补丁声明。把具体的 Harmony 补丁安装逻辑放在模组自己的 `apply` 回调中。
+在 `mod.Patch` 的 `apply` 回调中安装补丁。
 
 ## 生命周期回调
 

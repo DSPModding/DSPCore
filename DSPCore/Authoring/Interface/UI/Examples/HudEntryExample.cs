@@ -9,8 +9,8 @@ public static class HudEntryExample
     public static IDisposable Register(ModContext mod)
     {
         const string title = "FactoryTools.OpenSettings";
-        mod.Resources.Text(title, "zh-CN", "打开模组设置");
-        mod.Resources.Text(title, "en-US", "Open mod settings");
+        mod.Localization.SetText(title, "zh-CN", "打开模组设置");
+        mod.Localization.SetText(title, "en-US", "Open mod settings");
         mod.BindKey("settings", title, "Ctrl+K", Options.OpenWindow);
         return mod.AddHudEntry("settings", title, Options.OpenWindow);
     }

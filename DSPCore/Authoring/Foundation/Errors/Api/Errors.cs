@@ -14,7 +14,7 @@ public static class Errors
     /// 获取所有错误报告。
     /// Gets all error reports.
     /// </summary>
-    public static IReadOnlyList<ErrorReport> GetReports()
+    internal static IReadOnlyList<ErrorReport> GetReports()
     {
         return DspCore.Errors.GetReports();
     }
@@ -40,14 +40,13 @@ public static class Errors
     }
 }
 
-/// <summary>提供已绑定模组的错误报告入口。Provides error reporting for bound mods.</summary>
-public static class ModContextErrors
+public static partial class ModExtensions
 {
     /// <summary>以已绑定模组身份记录错误。Records an error for the bound mod.</summary>
-    public static ErrorReport ReportError(this ModContext mod, string errorType, string message, string stackTrace, ErrorDiagnosticContext? context = null) =>
+    public static void ReportError(this ModContext mod, string errorType, string message, string stackTrace, ErrorDiagnosticContext? context = null) =>
         DspCore.Errors.Report((mod ?? throw new ArgumentNullException(nameof(mod))).Guid, errorType, message, stackTrace, context);
 
     /// <summary>以已绑定模组身份记录异常。Records an exception for the bound mod.</summary>
-    public static ErrorReport ReportException(this ModContext mod, Exception exception, ErrorDiagnosticContext? context = null) =>
+    public static void ReportException(this ModContext mod, Exception exception, ErrorDiagnosticContext? context = null) =>
         DspCore.Errors.ReportException((mod ?? throw new ArgumentNullException(nameof(mod))).Guid, exception, context);
 }

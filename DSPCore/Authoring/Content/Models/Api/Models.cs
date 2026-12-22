@@ -3,11 +3,7 @@ using UnityEngine;
 
 namespace DSPCore;
 
-/// <summary>
-/// 模型和预制体扩展能力的短入口。
-/// Short entry point for model and prefab augmentation capabilities.
-/// </summary>
-public static class Models
+public static partial class GameExtensions
 {
     /// <summary>克隆已加载模型并返回分配了稳定编号的副本。Clones a loaded model and returns the copy with its stable ID assigned.</summary>
     public static ModelProto CloneModel(this ProtoPhaseContext data, string key, int sourceModelIndex) =>

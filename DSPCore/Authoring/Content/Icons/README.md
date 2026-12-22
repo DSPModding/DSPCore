@@ -1,139 +1,39 @@
 # 图标
 
-Icons 模块让模组用稳定 ID 注册图标资源，并在 Proto 缓存重建后把图标应用到目标物品、配方、科技或信号。没有独立图标的建筑模型和配方会继承物品图标。单个目标解析失败时跳过该绑定，资源加载失败时继续尝试备用图标。
+把嵌入 PNG、本地 PNG 目录或 AssetBundle 挂载为 Unity 资源路径。DSPCore 负责加载和缓存精灵，并在创建图集前把最终路径对应的图标应用到原型。模组无需给每个图标分配独立编号。
 
-## 功能：设置传送带货物材质
-
-用 `item.SetCargoIconDesc(material)` 或流式构建器的 `.CargoIconDesc(material)` 传入 `IconToolNew.IconDesc`，可设置传送带货物的完整材质。旧的 `SetCargoColors(face, side)` / `.CargoColors(face, side)` 仍只设置正面和侧面颜色，并保留原有默认材质参数。
+## 已有原型换图
 
 ```csharp
-var cargo = new IconToolNew.IconDesc
+var mod = DspCore.Bind(this).UseResourceAssembly("Example.Resource.dll");
+mod.Resources.MountResourceAssembly("Example.Icons", "Assets/example/icons/");
+mod.DataUpdates(data =>
 {
-    faceColor = face,
-    sideColor = side,
-    faceEmission = new Color(0f, 0f, 0f, 1f),
-    sideEmission = new Color(0f, 0f, 0f, 1f),
-    iconEmission = new Color(0.2f, 0.2f, 0.2f, 1f),
-    reserved0 = default,
-    reserved1 = default,
-    metallic = 0.8f,
-    smoothness = 0.5f,
-    solidAlpha = 1f,
-    iconAlpha = 1f,
-    iconVari = 0f,
-    liquidity = 0f
-};
-
-itemProto.SetCargoIconDesc(cargo);
-mod.RegisterCargoIconDesc(9554, cargo);
-data.CreateItem("chip", EItemType.Component, 100, "chip.png", "chip", GridIndexes.From(1, 8, 1)).CargoIconDesc(cargo);
+    var item = data.GetItem(1001);
+    if (item != null) item.IconPath = "Assets/example/icons/iron";
+});
 ```
 
-原版 `IconSet` 为每个图标在 `itemDescArr` 中保留 40 个浮点数，顺序依次为七组 RGBA：`faceColor`、`sideColor`、`faceEmission`、`sideEmission`、`iconEmission`、`reserved0`、`reserved1`，随后是 `metallic`、`smoothness`、`solidAlpha`、`iconAlpha`、`iconVari`、`liquidity` 和 `prop0` 到 `prop5`。`IconToolNew.IconDesc` 的 `name`、`id`、`texture` 和 `commit` 不参与图集写入。
+示例使用清单名 `Example.Icons.iron.png`。前缀 `Example.Icons` 可带尾点。若图片在插件内，省略 `UseResourceAssembly`。也可用 `MountAssetBundle` 或 `MountIconDirectory` 挂载，详见[路径规则](../../Foundation/Resources/README.md#虚拟图标路径)。新原型创建时同样可以传入完整虚拟路径。UI 可用 `ModResources.TryGetIcon(path, out var sprite)` 或 `Resources.Load<Sprite>(path)` 复用精灵。
 
-调用时复制材质字段，之后修改传入对象不会改变已登记结果；同一物品多次设置以最后一次为准，可在分配最终物品编号前调用。图集创建时会按最终物品编号把材质写入 `IconSet`，不会修改图标贴图像素或创建物品原型。`SetCargoColors` 的默认结果为 `faceEmission`/`sideEmission` 黑色且 alpha 为 1、`iconEmission` 为 `(0.2, 0.2, 0.2, 1)`、`metallic` 0.8、`smoothness` 0.5、`solidAlpha` 与 `iconAlpha` 为 1，其余材质项保留图集中的值。
+请在插件 Awake 挂载资源，在 DataUpdates 或 DataFinalFixes 修改已有原型。虚拟路径忽略大小写，使用正斜杠并省去扩展名。框架在图集生成前检查物品、配方、科技和信号的 `IconPath`。命中挂载时更新已缓存的精灵，未命中时保留原有处理。原版教程没有图标字段。
 
-## 这个模块带来什么便利
+独立配方图标优先，路径为空且未单独绑定图标的配方继承首个产物的精灵。物品只给缺少图标的建筑模型补图。重新挂载会替换同一模组在该前缀下的缓存，其他模组不能占用同一前缀。图集生成后改路径或重新挂载不会自动重建图集。
 
-- 你不需要在每个功能块里重复写 PNG 加载、Unity Resources / AssetBundle 加载、sprite 缓存和 fallback 逻辑。
-- `mod.Resources` 自动沿用绑定时的身份、资源根和程序集。
-- 目标类型明确时，可以用 `pack.ItemIcon(...)`、`RecipeIcon(...)`、`TechIcon(...)` 或 `SignalIcon(...)`，不再重复写 `ProtoKind`。当前游戏的 `TutorialProto` 没有图标字段，`TutorialIcon(...)` 可登记资源，但不会修改教程显示。
-- 其他模块可以用稳定 `IconId` 引用图标，而不是直接依赖文件路径。
-- 图标可以声明目标 Proto，DSPCore 会在运行时解析目标并写入 `_iconSprite`。
-- 加载失败和目标缺失会写日志，不需要每个模组自己加同样的诊断。
+## 传送带货物材质
 
-## 功能：用资源包注册共享图标
+用 `item.SetCargoIconDesc(desc)` 配置 `IconToolNew.IconDesc`。框架复制材质字段，可在分配最终编号前调用。重复设置以最后一次为准。`SetCargoColors(face, side)` 只指定正面和侧面颜色，其余字段使用默认值。图集创建时框架按最终物品编号写入材质参数，图片像素保持不变。
 
 ```csharp
-var mod = DspCore.Bind(this).Assets("assets/icons");
-var pack = mod.Resources;
-
-pack.Icon("example-file-icon", "example-icon.png", fallbackIconId: "default-machine");
-pack.IconFromEmbedded("example-embedded-icon", "ExampleMod.Assets.example-icon.png");
-pack.IconFromAssetBundle("example-bundle-icon", "example-icons", "example-machine");
-pack.ItemIcon("example-machine", "example-machine.png", itemId: 9554);
+desc.metallic = 0.8f;
+desc.smoothness = 0.5f;
+item.SetCargoIconDesc(desc);
 ```
 
-资源包会通过 Resources 的统一路径规则把相对路径拼到 `RootPath` 下，例如 `"example-machine.png"` 会解析为 `"assets/icons/example-machine.png"`。`ItemIcon` / `RecipeIcon` 等 typed helper 会自动选择目标 `ProtoKind`。嵌入资源名不拼接 root，因为它必须是 assembly 的 manifest resource name。
+## 图集容量与贴图格式
 
-## 功能：注册独立共享图标
+原版图集为 `25×25`，扣除保留格可容纳 624 个唯一图标。需要更多空间时框架按需扩展到 `32×32`、`40×40`、`50×50` 或 `64×64`，同步更新材质缓冲区、文本图标 UV、UI 网格和世界着色器。
 
-```csharp
-pack.Icon(
-    id: "example-icon",
-    path: "icons/example-icon");
+PNG 解码后转为带 mipmap 的 `ARGB32`，使用双线性过滤和 Clamp 边界。包内纹理保留导入格式。图集写入时，非 `ARGB32` 或非 `80×80` 图标通过临时 `RenderTexture` 采样。请在使用期间保持 AssetBundle 已加载。
 
-pack.Icon(
-    id: "example-file-icon",
-    path: "example-icon.png",
-    fallbackIconId: "example-icon");
-
-pack.IconFromEmbedded(
-    id: "example-embedded-icon",
-    resourceName: "ExampleMod.Assets.example-icon.png");
-
-pack.IconFromAssetBundle(
-    id: "example-bundle-icon",
-    bundlePath: "example-icons",
-    assetName: "example-machine");
-```
-
-`AssetPath` 可以是 Unity `Resources` sprite 路径、本地 PNG 文件路径，也可以通过 `IconFromEmbedded` 指向已加载程序集里的嵌入 PNG，或通过 `IconFromAssetBundle` 指向 AssetBundle 内的 `Sprite` / `Texture2D`。`Id` 应保持稳定，供 Tabs、ProtoRegistration 或你的模块代码引用。
-
-## 虚拟路径与独立资源 DLL
-
-资源 DLL、AssetBundle 和本地 PNG 目录都能挂载成虚拟 `Resources` 路径，例如 `Assets/example/icons/machine`。挂载后可以直接设置原型的 `IconPath`，也可以把同样的路径传给物品、配方或科技构建器的 `.Icon(...)`。若先调用 `.Icon(...)` 再挂载对应虚拟图标，挂载完成后会回写到原型的 `IconPath`。虚拟路径和挂载前缀按大小写不敏感匹配；只提供 `Texture2D` 的图标在查找时会包装成缓存的 `Sprite`。[挂载方法与路径规则](../../Foundation/Resources/README.md#虚拟图标路径)
-
-用 `pack.IconFromAssemblyFile(...)` 注册资源 DLL 中的共享图标。对物品、配方或科技构建器，使用 `.IconFromAssetBundle(bundlePath, assetName)` 或 `.IconFromEmbedded(resourceName)` 直接绑定图标。默认读取绑定插件的程序集。指定其他已加载的程序集时写 `.IconFromEmbedded(resourceName, assembly: icons)`，第二个参数仍为备用图标 ID。
-
-PNG 会转换成带 mipmap 的 `ARGB32` 纹理，使用双线性过滤和 Clamp 边界。AB 包使用导入时的纹理格式和尺寸。
-
-## 自动图集扩容与格式归一（突破 625 图标上限）
-
-原版 `IconSet` 将所有物品、矿脉、配方、科技和信号图标塞进固定的 `25×25`（625 格，`2000×2000`）图集，多模组组合极易触发 `图标图集空间不足！`，迫使模组屏蔽科技图标或覆写 `IconSet.Create()`；同时 `Graphics.CopyTexture` 对 BC7 压缩贴图或非 `80×80` 尺寸贴图会报 Unity 错误。
-
-DSPCore 在底层接管 `IconSet.Create()` 并提供全自动扩容：
-
-- **零丢弃动态扩容**：唯一图标数 ≤ 624 时保持原版 `25×25` 零额外开销；超出时自动按需扩容至 `32×32`（1,024 格）、`40×40`（1,600 格）、`50×50`（2,500 格）或 `64×64`（4,096 格），同步扩展 `itemDescArr` / `itemIconDescBuffer`、`TextIconMapping` UV、7 处原版 UI 网格 `_Grid` 参数，并在内存中自动补丁 8 个 3D 世界图集着色器（货物/垃圾/建筑标志/告警/标记/物流机船），**无需再屏蔽任何科技或配方图标**。
-- **格式与尺寸自动归一**：对非 `ARGB32`（如 BC7/DXT5）或非 `80×80` 的图标自动通过临时 `RenderTexture` 采样拷贝进图集，消除 `Graphics.CopyTexture` 报错。
-- **只读诊断属性**：作者可通过 `Icons.AtlasGridCount`、`Icons.AtlasCapacity` 与 `Icons.AtlasUsedCount` 查询当前运行时的图集规格与占用量。
-
-## 功能：把图标应用到目标 Proto
-
-使用与目标类型对应的方法，传入原型编号即可绑定图标。
-
-```csharp
-pack.ItemIcon(
-    id: "example-item-icon",
-    assetPath: "example-item.png",
-    itemId: 9554,
-    fallbackIconId: "example-icon");
-```
-
-已有原型可通过 `pack.MountResourceAssembly(...)` 或 `pack.MountAssetBundle(...)` 挂载一组图标，再把虚拟路径传给 `pack.ItemIcon(...)` 等对应方法。
-
-## 调用后 DSPCore 会怎么处理
-
-- 注册阶段只保存图标 descriptor；同一模组重复注册同一个 `Id` 会覆盖前一次，其他模组占用同一 `Id` 会抛出 `InvalidOperationException`，空 `Id` 会被拒绝。
-- `ModResourcePack` 的单图标入口会补齐 owner 和相对路径，并注册普通 `IconDescriptor`。
-- 图标解析会识别 `embedded://` 和 `assetbundle://` 内部路径；普通路径先尝试 `Resources.Load<Sprite>`，再尝试 `Resources.Load<Texture2D>` 并包装成 `Sprite`，最后按文件路径读取 PNG。
-- 本地 PNG 和 AssetBundle 路径先尝试原路径，找不到时再按图标 owner 已登记的资源根查找。
-- 嵌入图标使用内部 `embedded://` 路径约定，运行时会在当前 AppDomain 已加载 assembly 中读取 manifest resource stream。
-- AssetBundle 图标使用内部 `assetbundle://` 路径约定，运行时会缓存 AssetBundle，并按资源名加载 `Sprite`，找不到时尝试 `Texture2D` 并包装成 `Sprite`。
-- 主图标加载失败时，DSPCore 会沿 `FallbackIconId` 查找可用图标。遇到循环引用时停止查找并记录警告。
-- 替换图标声明或重新挂载虚拟路径后，下次解析会使用新来源。已绑定的 `Sprite` 需重新绑定才会更新。
-- Proto 派生缓存重建时，DSPCore 会处理带目标 Proto 的图标并写入目标 `_iconSprite`。
-
-## 这个模块不负责什么
-
-- 不创建 Proto；目标物品、配方、科技等必须已经存在。
-- 不负责本地化文本；文本属于 Resources。
-- 不保证未登记资源根的外部 PNG 路径跨机器稳定；发布模组时应使用确定的资源路径或先通过 `mod.Resources.Root(...)` 登记资源根。
-- 不负责卸载 AssetBundle；如果需要更细的生命周期控制，模组应自己管理独立 bundle。
-- 不替你处理图标尺寸、美术风格或透明边缘。
-
-## 示例
-
-- `Examples/IconSetRegistration.md`
-- `Examples/IconSetRegistrationExample.cs`
-- [挂载 DLL、AB 包和目录](Examples/VirtualIconMounts.md)
+[换图示例](Examples/IconSetRegistration.md) · [挂载三类来源](Examples/VirtualIconMounts.md) · [打包资源 DLL](Examples/ResourceDllPackaging.md)

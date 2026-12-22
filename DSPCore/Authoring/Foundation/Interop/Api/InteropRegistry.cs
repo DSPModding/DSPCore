@@ -10,7 +10,7 @@ namespace DSPCore;
 /// 描述一条跨模组注册的服务元信息。
 /// Describes metadata for a registered cross-mod service.
 /// </summary>
-public sealed record InteropServiceInfo
+internal sealed record InteropServiceInfo
 {
     internal InteropServiceInfo(string ServiceId, string OwnerModGuid, Type ServiceType)
     {
@@ -33,7 +33,7 @@ public sealed record InteropServiceInfo
 /// 描述一条跨模组命名命令元信息。
 /// Describes metadata for a registered cross-mod named command.
 /// </summary>
-public sealed record InteropCommandInfo
+internal sealed record InteropCommandInfo
 {
     internal InteropCommandInfo(string CommandId, string OwnerModGuid, string? Description)
     {

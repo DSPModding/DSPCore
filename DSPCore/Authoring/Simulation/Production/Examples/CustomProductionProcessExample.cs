@@ -8,12 +8,12 @@ internal static class CustomProductionProcessExample
 {
     internal static IDisposable Register(ModContext mod, int towerId, int inputId, int outputId, int upgradeRecipeId)
     {
-        mod.Resources.Text("demo.tower", "zh-CN", "循环分馏");
-        mod.Resources.Text("demo.tower", "en-US", "Recirculating fractionation");
-        mod.Resources.Text("demo.stages", "zh-CN", "分离级数");
-        mod.Resources.Text("demo.stages", "en-US", "Separation stages");
-        mod.Resources.Text("demo.boost", "zh-CN", "强化分离");
-        mod.Resources.Text("demo.boost", "en-US", "Enhanced separation");
+        mod.Localization.SetText("demo.tower", "zh-CN", "循环分馏");
+        mod.Localization.SetText("demo.tower", "en-US", "Recirculating fractionation");
+        mod.Localization.SetText("demo.stages", "zh-CN", "分离级数");
+        mod.Localization.SetText("demo.stages", "en-US", "Separation stages");
+        mod.Localization.SetText("demo.boost", "zh-CN", "强化分离");
+        mod.Localization.SetText("demo.boost", "en-US", "Enhanced separation");
         var tower = new Tower(mod, towerId, inputId, outputId, upgradeRecipeId);
         return mod.RegisterProductionProcess(tower);
     }

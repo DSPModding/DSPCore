@@ -3,11 +3,7 @@ using System.Globalization;
 
 namespace DSPCore;
 
-/// <summary>
-/// 提供带参数格式化的字符串本地化扩展方法，无需手写 <c>string.Format(key.Translate(), ...)</c>。
-/// Provides parameterized localization formatting extension methods so mods can call <c>"key".Translate(arg0, ...)</c> without manual <c>string.Format</c>.
-/// </summary>
-public static class TranslationExtensions
+public static partial class ModExtensions
 {
     /// <summary>
     /// 翻译键并格式化单个参数；格式占位符异常时安全回退为未格式化模板文本。

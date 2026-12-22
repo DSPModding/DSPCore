@@ -31,7 +31,7 @@ internal sealed class LogisticsRegistry
     public IDisposable RegisterShipModifier(
         string id,
         string ownerModGuid,
-        LogisticsShipSpeedModifier modifier,
+        LogisticsModifier<LogisticsShipSpeedContext> modifier,
         int priority = 0,
         bool clampBoundaryOvershoot = false,
         Func<bool>? isEnabled = null)
@@ -68,7 +68,7 @@ internal sealed class LogisticsRegistry
     public IDisposable RegisterTripEnergyModifier(
         string id,
         string ownerModGuid,
-        LogisticsTripEnergyModifier modifier,
+        LogisticsModifier<LogisticsTripEnergyContext> modifier,
         int priority = 0,
         Func<bool>? isEnabled = null)
     {
@@ -248,7 +248,7 @@ internal sealed class LogisticsRegistry
 
     private sealed class ShipEntry
     {
-        internal ShipEntry(string owner, string id, LogisticsShipSpeedModifier modifier, int priority, bool clampBoundaryOvershoot, Func<bool>? isEnabled)
+        internal ShipEntry(string owner, string id, LogisticsModifier<LogisticsShipSpeedContext> modifier, int priority, bool clampBoundaryOvershoot, Func<bool>? isEnabled)
         {
             Owner = owner;
             Id = id;
@@ -260,7 +260,7 @@ internal sealed class LogisticsRegistry
 
         internal string Owner { get; }
         internal string Id { get; }
-        internal LogisticsShipSpeedModifier Modifier { get; }
+        internal LogisticsModifier<LogisticsShipSpeedContext> Modifier { get; }
         internal int Priority { get; }
         internal bool ClampBoundaryOvershoot { get; }
         internal Func<bool>? IsEnabled { get; }
@@ -268,7 +268,7 @@ internal sealed class LogisticsRegistry
 
     private sealed class EnergyEntry
     {
-        internal EnergyEntry(string owner, string id, LogisticsTripEnergyModifier modifier, int priority, Func<bool>? isEnabled)
+        internal EnergyEntry(string owner, string id, LogisticsModifier<LogisticsTripEnergyContext> modifier, int priority, Func<bool>? isEnabled)
         {
             Owner = owner;
             Id = id;
@@ -279,7 +279,7 @@ internal sealed class LogisticsRegistry
 
         internal string Owner { get; }
         internal string Id { get; }
-        internal LogisticsTripEnergyModifier Modifier { get; }
+        internal LogisticsModifier<LogisticsTripEnergyContext> Modifier { get; }
         internal int Priority { get; }
         internal Func<bool>? IsEnabled { get; }
     }

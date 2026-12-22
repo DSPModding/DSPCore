@@ -17,8 +17,7 @@ public sealed class ComponentMatch
     public Func<PrefabDesc, bool>? Predicate { get; set; }
 }
 
-/// <summary>注册并查询实体组件。Registers and looks up entity components.</summary>
-public static class Components
+public static partial class GameExtensions
 {
     /// <summary>使用无参构造函数为匹配的实体注册组件。Registers a component with a parameterless constructor for matching entities.</summary>
     public static void RegisterComponent<TComponent>(this ModContext mod, string componentId, Action<ComponentMatch> match)

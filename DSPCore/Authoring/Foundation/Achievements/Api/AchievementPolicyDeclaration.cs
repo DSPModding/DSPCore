@@ -4,7 +4,7 @@ namespace DSPCore;
 /// 描述一个模组的成就上传策略声明。
 /// Describes one mod's achievement upload-policy declaration.
 /// </summary>
-public sealed record AchievementPolicyDeclaration
+internal sealed record AchievementPolicyDeclaration
 {
     internal AchievementPolicyDeclaration(string ModGuid, bool BlockCompetitiveUpload)
     {

@@ -1,5 +1,9 @@
 # 用 DSPCore 编写模组
 
+**起步层**用 `DspCore.Bind(this)` 取得 `mod`，绑定资源并在 `mod.Data` 中创建内容。**进阶层**用 `mod` 登记窗口、设置、实体组件、建造栏和存档。**生态层**按需接入 `Interop`、`Multiplayer`、`Production` 和旧档迁移。遇到冲突时从 `Errors.BuildDiagnosticText()` 查看双方及目标。
+
+附属资源 DLL 只在 `mod.UseResourceAssembly("Example.Resource.dll")` 指定一次。挂载 `mod.Resources.MountResourceAssembly("Example.Sprites", "Assets/Example/")` 后，图标字段使用 `Assets/Example/...`。翻译用 `mod.Localization.Load("Example.Locale")`。
+
 面向在模组项目里工作的 AI。先看[作者速查表](../../README.md#添加一组由同一科技解锁的内容)与[精密装配](Content/Builders/Examples/PrecisionAssemblyExample.cs)，用目标项目引用的 `DSPCore.dll` 和同版 `DSPCore.xml` 核实签名。项目配置和已有存档格式以目标项目为准。
 
 ## 从需求到可编译代码
@@ -23,5 +27,9 @@
 | 资源与本地化 | [Resources](Foundation/Resources/README.md)。确认资源根、真实文件名和翻译表可用。 |
 
 # Using DSPCore in a mod project
+
+**Getting started** covers `DspCore.Bind(this)`, resources and content in `mod.Data`. **Advanced features** include windows, settings, components, the build bar and saves. **Ecosystem integration** covers `Interop`, `Multiplayer`, `Production` and legacy saves. Use `Errors.BuildDiagnosticText()` to identify conflicting mods and targets.
+
+Bind a companion DLL once with `mod.UseResourceAssembly("Example.Resource.dll")`. Mount `mod.Resources.MountResourceAssembly("Example.Sprites", "Assets/Example/")` and use `Assets/Example/...` for icon paths. Load translations via `mod.Localization.Load("Example.Locale")`.
 
 Start with the [author reference](../../README-EN.md#unlock-a-set-of-items-with-one-technology) and [Precision Assembly](Content/Builders/Examples/PrecisionAssemblyExample.cs). Verify signatures against the target project's DLL and XML. Bind once, keep local keys stable, declare products before recipes and unlock recipes from the technology. A building acquired through gameplay can omit its crafting recipe. Query production after loading and index positive net outputs by supported machine. Leave translation and derived fields to the game. Use the layout editor to review positions with the author. Merge the exported C# once and retain the editable snapshot. The game does not automatically read layout JSON. Compile the target mod and distinguish static checks from in-game results.

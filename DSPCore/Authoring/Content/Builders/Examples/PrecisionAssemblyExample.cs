@@ -18,8 +18,8 @@ public sealed class PrecisionAssemblyExample : BaseUnityPlugin
 
         void Text(string key, string en, string zh)
         {
-            mod.Resources.Text(key, "enUS", en);
-            mod.Resources.Text(key, "zhCN", zh);
+            mod.Localization.SetText(key, "enUS", en);
+            mod.Localization.SetText(key, "zhCN", zh);
         }
     }
 
@@ -29,11 +29,11 @@ public sealed class PrecisionAssemblyExample : BaseUnityPlugin
         const int blueMatrix = Vanilla.Item.电磁矩阵, electromagnetism = Vanilla.Tech.电磁学;
         var source = data.GetItem(assembler)!;
         var plate = data.CreateItem("precision.plate", EItemType.Component, 100,
-            data.GetItem(iron)!.IconPath, "pplate", GridIndexes.From(1, 8, 1));
+            data.GetItem(iron)!.IconPath, "pplate", TabSlot.GridIndex(1, 8, 1));
         var core = data.CreateItem("precision.core", EItemType.Component, 100,
-            data.GetItem(circuit)!.IconPath, "pcore", GridIndexes.From(1, 8, 2));
+            data.GetItem(circuit)!.IconPath, "pcore", TabSlot.GridIndex(1, 8, 2));
         var machine = data.CreateBuilding("precision.machine", data.GetModel(source.ModelIndex)!.PrefabPath,
-            50, source.IconPath, "pasm", GridIndexes.From(1, 8, 3)).BuildBar(4);
+            50, source.IconPath, "pasm", TabSlot.GridIndex(1, 8, 3)).BuildBar(4);
 
         var a = data.CreateRecipe("plate", [new(iron, 2)], [new(plate)]).Handcraft();
         var b = data.CreateRecipe("core", [new(plate, 2)], [new(core)]).Handcraft().TimeSeconds(2);

@@ -103,7 +103,7 @@ public sealed class RecipeProtoBuilder
     /// </summary>
     public RecipeProtoBuilder Grid(TabSlot tab, int row, int index)
     {
-        Proto.GridIndex = GridIndexes.From(tab, row, index);
+        Proto.GridIndex = TabSlot.GridIndex(tab, row, index);
         return this;
     }
 
@@ -113,7 +113,7 @@ public sealed class RecipeProtoBuilder
     /// </summary>
     public RecipeProtoBuilder Grid(int tab, int row, int index)
     {
-        Proto.GridIndex = GridIndexes.From(tab, row, index);
+        Proto.GridIndex = TabSlot.GridIndex(tab, row, index);
         return this;
     }
 
@@ -172,11 +172,11 @@ public sealed class RecipeProtoBuilder
     }
 
     /// <summary>将 AB 包中的图标绑定到配方。 Binds an AssetBundle icon to the recipe.</summary>
-    public RecipeProtoBuilder IconFromAssetBundle(string bundlePath, string assetName, string? fallbackIconId = null) =>
+    internal RecipeProtoBuilder IconFromAssetBundle(string bundlePath, string assetName, string? fallbackIconId = null) =>
         BindIcon(IconAssetPaths.AssetBundle(bundlePath, assetName), fallbackIconId);
 
     /// <summary>从指定程序集读取嵌入图标，默认使用绑定模组的程序集。Loads an embedded icon from the specified assembly or the bound mod assembly by default.</summary>
-    public RecipeProtoBuilder IconFromEmbedded(string resourceName, string? fallbackIconId = null, Assembly? assembly = null) =>
+    internal RecipeProtoBuilder IconFromEmbedded(string resourceName, string? fallbackIconId = null, Assembly? assembly = null) =>
         BindIcon(IconAssetPaths.Embedded(assembly ?? DspCore.Diagnostics.GetBoundAssembly(ownerModGuid), resourceName), fallbackIconId);
 
     private RecipeProtoBuilder BindIcon(string path, string? fallbackIconId, string? virtualPath = null)

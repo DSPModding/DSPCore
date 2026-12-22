@@ -59,11 +59,7 @@ public static class RecipeOverflowMasks
     internal const int ValidMask = Products | All;
 }
 
-/// <summary>
-/// 提供配方耗电倍率和产物溢出策略的作者侧扩展方法。
-/// Provides author-facing extension methods for recipe power factor and product overflow policy.
-/// </summary>
-public static class RecipeProjectionExtensions
+public static partial class GameExtensions
 {
     /// <summary>
     /// 控制该配方的物品提示是否追加耗电和溢出说明，默认显示。

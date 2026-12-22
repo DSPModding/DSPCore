@@ -3,11 +3,7 @@ using System.Collections.Generic;
 
 namespace DSPCore;
 
-/// <summary>
-/// 作者侧条件补丁声明入口。
-/// Author-facing conditional patch declaration entry point.
-/// </summary>
-public static class Patches
+public static partial class ModExtensions
 {
     /// <summary>注册补丁，可声明插件依赖和启用条件。Registers a patch with optional plugin and activation requirements.</summary>
     public static void Patch(this ModContext mod, string id, Action apply, Action<PatchOptions>? configure = null)
@@ -20,13 +16,16 @@ public static class Patches
         DspCore.Patches.Register(new PatchDescriptor(id, mod.Guid, apply, options.Description?.Trim() ?? string.Empty, options.IsEnabled,
             options.GetDisabledReason, options.PluginGuid, options.MinimumVersion));
     }
+}
 
+internal static class Patches
+{
     /// <summary>
     /// 获取所有补丁描述。
     /// Gets all patch descriptors.
     /// </summary>
     /// <returns>补丁描述快照。Snapshot of patch descriptors.</returns>
-    public static IReadOnlyList<PatchDescriptor> GetAll()
+    internal static IReadOnlyList<PatchDescriptor> GetAll()
     {
         return DspCore.Patches.GetAll();
     }

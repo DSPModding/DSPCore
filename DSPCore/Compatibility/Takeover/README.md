@@ -5,7 +5,7 @@
 | 已核对的旧库 | DSPCore 处理的调用 | 仍由旧库处理的情况 |
 | --- | --- | --- |
 | CommonAPI 1.6.7 翻译 | `LocalizationModule.RegisterTranslation` 的两个或四个字符串参数重载将英语、中文和法语译文登记到 `Resources`。可立即用 `ModResources.Translate` 查询。游戏在语言表加载或刷新时写入对应槽位。重复提交相同译文复用已有记录。 | 旧库已排队的键、已有原版键、冲突文本、字典重载和 `EditTranslation`。 |
-| CommonAPI 1.6.7 分页 | `TabSystem.RegisterTab` 保留首次登记的对象和编号，`GetTabId` 与 `Tabs.TryGetSlot` 共用该槽位。物品、配方和制造器界面各自确认按钮已创建后，才从本次旧按钮列表中隐藏对应页。 | 冲突、未投射的页、普通 `GetAllTabs` 查询、旧按钮选择和配方选择逻辑。 |
+| CommonAPI 1.6.7 分页 | `TabSystem.RegisterTab` 保留首次登记的对象和编号，`GetTabId` 与 `TabSlot.TryGet` 共用该槽位。物品、配方和制造器界面各自确认按钮已创建后，才从本次旧按钮列表中隐藏对应页。 | 冲突、未投射的页、普通 `GetAllTabs` 查询、旧按钮选择和配方选择逻辑。 |
 | CommonAPI 1.6.7 按键 | 两个泛型注册入口共用 `PressKeyBind.Init`。DSPCore 按原 `BuiltinKey` 名称、编号和组合键登记，接线前的声明也会在安装或创建按键页时检查。已显示的行不再追加。 | `GetKeyBind` 返回原对象。自定义轮询、旧键位文件和编号迁移保留。键冲突或数组未就绪时保留旧行。 |
 | LDBTool 3.0.3 原型 | `PreAddProto` 和 `PostAddProto` 的队列在 `AddProtos` 时按类型交给核心，覆盖物品、配方、科技、教程和信号。`Select` 能查到同一对象后才略过旧插入。后置队列完成后、旧缓存刷新前，`EditDataAction` 通过核心最终修正回调逐个执行。某一原型编辑抛错时继续下一个。 | 旧库保留前后置委托、配置 ID、`GridIndex`、队列、浏览器和后续缓存工作。类型不支持、编号越界或占用时整组回落。无法读取全部表时保留旧编辑循环。 |
 | LDBTool 3.0.3 建造栏 | `SetBuildBar` 在加载前沿用原队列的最后一次写入。清队列时和加载后的直接调用通过 `BuildBar.GetAll()` 可查的第一行默认绑定投射，玩家覆盖继续优先。BuildBarTool 下排也经此入口。 | 静态表尚未就绪、越界、缺失物品、分类 9 的迁移槽和隐式上排索引。绑定冲突时本批新增默认值回滚，队列交回旧库。 |

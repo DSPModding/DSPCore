@@ -10,6 +10,10 @@ namespace DSPCore;
 /// </summary>
 public static class Interop
 {
+    /// <summary>检查目标插件是否已加载并满足最低版本。Checks whether the target plugin is loaded and meets the minimum version.</summary>
+    public static bool PluginLoaded(string pluginGuid, string? minimumVersion = null) =>
+        PatchConditions.PluginLoaded(pluginGuid, minimumVersion);
+
     /// <summary>用本模组的 GUID 限定本地命令名或主题名。Qualifies a local command or topic name with this mod's GUID.</summary>
     private static string LocalId(ModContext mod, string localName)
     {
@@ -147,7 +151,7 @@ public static class Interop
     /// 获取已发布的跨模组服务元信息快照。
     /// Gets a snapshot of published cross-mod service metadata.
     /// </summary>
-    public static IReadOnlyList<InteropServiceInfo> GetServices()
+    internal static IReadOnlyList<InteropServiceInfo> GetServices()
     {
         return DspCore.Interop.GetServices();
     }
@@ -156,7 +160,7 @@ public static class Interop
     /// 获取已注册的跨模组命令元信息快照。
     /// Gets a snapshot of registered cross-mod command metadata.
     /// </summary>
-    public static IReadOnlyList<InteropCommandInfo> GetCommands()
+    internal static IReadOnlyList<InteropCommandInfo> GetCommands()
     {
         return DspCore.Interop.GetCommands();
     }

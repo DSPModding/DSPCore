@@ -17,8 +17,7 @@ public sealed class HudEntryOptions
     public Func<bool>? VisibleWhen { get; set; }
 }
 
-/// <summary>向共享的游戏悬浮球添加本模组的操作。Adds this mod's actions to the shared in-game HUD menu.</summary>
-public static class ModContextHud
+public static partial class ModExtensions
 {
     /// <summary>登记一个可点击的入口，释放句柄即移除。Registers a clickable entry and removes it when the handle is disposed.</summary>
     /// <param name="mod">已绑定的模组。The bound mod.</param>

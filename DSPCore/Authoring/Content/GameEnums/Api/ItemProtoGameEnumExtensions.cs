@@ -1,10 +1,6 @@
 namespace DSPCore;
 
-/// <summary>
-/// 提供 ItemProto 的游戏枚举扩展辅助方法。
-/// Provides game-enum extension helpers for ItemProto.
-/// </summary>
-public static class ItemProtoGameEnumExtensions
+public static partial class GameExtensions
 {
     /// <summary>
     /// 把当前物品标记为 DSPCore 自定义物品类型。

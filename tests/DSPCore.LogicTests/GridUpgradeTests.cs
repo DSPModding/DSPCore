@@ -16,10 +16,10 @@ internal static partial class Program
         Equal(17, PickerTabRouting.Columns(), "custom recipe page");
         var entries = new[]
         {
-            new PickerLayoutEntry<string>(GridIndexes.From(15, 1, 15), 1, "col15"),
-            new PickerLayoutEntry<string>(GridIndexes.From(15, 1, 16), 2, "col16"),
-            new PickerLayoutEntry<string>(GridIndexes.From(15, 2, 17), 3, "col17"),
-            new PickerLayoutEntry<string>(GridIndexes.From(15, 2, 17), 4, "duplicate")
+            new PickerLayoutEntry<string>(TabSlot.GridIndex(15, 1, 15), 1, "col15"),
+            new PickerLayoutEntry<string>(TabSlot.GridIndex(15, 1, 16), 2, "col16"),
+            new PickerLayoutEntry<string>(TabSlot.GridIndex(15, 2, 17), 3, "col17"),
+            new PickerLayoutEntry<string>(TabSlot.GridIndex(15, 2, 17), 4, "duplicate")
         };
         var layout = PickerLayoutPlanner.Plan(entries, 14, 8);
         Equal(17, layout.Metrics.Columns, "dynamic picker columns reach 17");
@@ -37,7 +37,7 @@ internal static partial class Program
         foreach (int invalid in new[] { 3100, 3017, 3218 })
             False(PickerTabRouting.TryResolveRecipeSelection(invalid, 17, out _, out _), "invalid cell cannot alias adjacent row");
         Equal(34, layout.Entries[3].Slot, "duplicate advances under 17 columns");
-        True(PickerLayoutPlanner.TryGetCell(GridIndexes.From(15, 2, 17), out var row, out var column), "grid cell 17 parsed");
+        True(PickerLayoutPlanner.TryGetCell(TabSlot.GridIndex(15, 2, 17), out var row, out var column), "grid cell 17 parsed");
         Equal(1, row, "row zero-based");
         Equal(16, column, "column zero-based at 17");
         True(PickerTabRouting.TryResolveRecipeSelection(1115, 15, out var widePage, out var wideSlot), "wide page 1 recipe resolves");

@@ -39,7 +39,10 @@ public sealed partial class ModContext
     public string Guid { get; }
 
     /// <summary>读取当前模组类型，未声明整体重制时为普通模组。Reads the current mod kind, defaulting to Standard until an overhaul is declared.</summary>
-    public ModKind Kind => DspCore.Diagnostics.GetKind(Guid);
+    internal ModKind Kind => DspCore.Diagnostics.GetKind(Guid);
+
+    /// <summary>本模组是否已声明整体重制。Indicates whether this mod claims a total overhaul.</summary>
+    public bool IsVanillaOverhaul => Kind == ModKind.VanillaOverhaul;
 
     /// <summary>
     /// 指定当前模组在 DSPCore 界面（如「模组开局设定」「模组设置」）中显示的本地化键或显示名。

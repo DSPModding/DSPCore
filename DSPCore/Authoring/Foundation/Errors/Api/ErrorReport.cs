@@ -4,7 +4,7 @@ namespace DSPCore;
 /// 描述一个 DSPCore 错误报告。
 /// Describes a DSPCore error report.
 /// </summary>
-public sealed record ErrorReport
+internal sealed record ErrorReport
 {
     internal ErrorReport(string OwnerModGuid,
         string ErrorType,

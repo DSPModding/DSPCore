@@ -2,11 +2,7 @@ using System;
 
 namespace DSPCore;
 
-/// <summary>
-/// 提供 TechProto 的作者侧链式配置扩展。
-/// Provides author-facing chainable configuration extensions for TechProto.
-/// </summary>
-public static class TechProtoAuthoringExtensions
+public static partial class GameExtensions
 {
     /// <summary>
     /// 指定科技树页面，后一次设置覆盖前一次，绑定随原型编号变化保留。

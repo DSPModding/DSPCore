@@ -4,7 +4,7 @@ namespace DSPCore;
 /// 表示作者声明诊断项的严重级别。
 /// Represents the severity of an author declaration diagnostic issue.
 /// </summary>
-public enum DiagnosticSeverity
+internal enum DiagnosticSeverity
 {
     /// <summary>
     /// 信息项，不表示错误。

@@ -240,10 +240,10 @@
       var indent = '            ';
       if (!slot && d.tab > 2 && tabs.get(d.tab)) {
         slot = target + 'Tab';
-        lines.push(indent + 'if (Tabs.TryGetSlot(' + csString(tabs.get(d.tab)) + ', out var ' + slot + '))');
+        lines.push(indent + 'if (TabSlot.TryGet(' + csString(tabs.get(d.tab)) + ', out var ' + slot + '))');
         indent += '    ';
       }
-      lines.push(indent + target + '.GridIndex = GridIndexes.From(' + (slot || 'tab: ' + d.tab) + ', row: ' + d.row + ', index: ' + d.col + ');');
+      lines.push(indent + target + '.GridIndex = TabSlot.GridIndex(' + (slot || 'tab: ' + d.tab) + ', row: ' + d.row + ', index: ' + d.col + ');');
     }
 
     if (hasPhaseBody) {

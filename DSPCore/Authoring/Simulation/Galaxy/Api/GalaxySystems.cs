@@ -2,11 +2,7 @@ using System;
 
 namespace DSPCore;
 
-/// <summary>
-/// 恒星和银河系统能力的短入口。
-/// Short entry point for star and galaxy system capabilities.
-/// </summary>
-public static class GalaxySystems
+public static partial class GameExtensions
 {
     /// <summary>使用无参构造函数注册恒星系统。Registers a star system with a parameterless constructor.</summary>
     public static void RegisterStarSystem<TSystem>(this ModContext mod, string systemId)

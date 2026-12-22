@@ -26,6 +26,8 @@ internal static class VirtualIconRegistry
     private static readonly Dictionary<string, Mount> Mounts = new(StringComparer.OrdinalIgnoreCase);
     private static Node root = new();
 
+    internal static bool HasMounts => Volatile.Read(ref root).Children != null;
+
     internal static VirtualIconMount Add(string prefix, string owner, string source, string sourcePrefix,
         Func<VirtualIconLoadResult> load, Dictionary<string, MountedBundleRuntime.Asset>? assets = null, AssetBundle? bundle = null)
     {

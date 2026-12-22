@@ -4,6 +4,12 @@ namespace DSPCore;
 
 internal static class ResourcePaths
 {
+    internal static string ManifestPrefix(string resourcePrefix)
+    {
+        var prefix = ModContext.RequireText(resourcePrefix, nameof(resourcePrefix));
+        return prefix.EndsWith(".", StringComparison.Ordinal) ? prefix : prefix + ".";
+    }
+
     public static string Normalize(string path)
     {
         string normalized = (path ?? string.Empty).Trim().Replace('\\', '/');

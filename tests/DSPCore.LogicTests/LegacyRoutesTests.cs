@@ -27,14 +27,14 @@ internal static partial class Program
             LegacyTabs.Registered("old.page", page, 4);
             LegacyTabs.Registered("old.page", new OldTab(4, "Replacement"), 4);
             LegacyTabs.Registered("bad", conflict, native.Value);
-            True(Tabs.TryGetSlot("old.page", out var slot), "legacy tab visible to native lookup");
+            True(TabSlot.TryGet("old.page", out var slot), "legacy tab visible to native lookup");
             Equal(4, slot.Value, "existing GridIndex still addresses the same tab");
             var lookup = 0;
             False(LegacyTabs.Lookup("old.page", ref lookup), "old lookup uses the adopted registration");
             Equal(slot.Value, lookup, "both APIs agree on the native slot");
             True(LegacyTabs.Lookup("bad", ref lookup), "unsupported lookup keeps CommonAPI semantics");
             Equal("Old page", Tabs.GetAll().Single(x => x.Id == "old.page").Title, "CommonAPI keeps first declaration");
-            False(Tabs.TryGetSlot("bad", out _), "occupied slot remains legacy");
+            False(TabSlot.TryGet("bad", out _), "occupied slot remains legacy");
             Equal(5, DspCore.Bind("another.tab", ModKind.Standard).RegisterTab("second", "Other").Value, "next slot avoids both declarations");
             OldTab?[] rows = [null, null, null, conflict, page];
             LegacyTabs.BeforeCreate(false, out var previous);
