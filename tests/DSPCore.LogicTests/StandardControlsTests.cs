@@ -30,8 +30,8 @@ internal static partial class Program
             check.WithLabelText(key);
             toggle.WithLabelText(key).WithTip(key);
             flat.WithLabelText("old").WithLabelText(key).WithTip(key);
-            var combo = UiComboBox.CreateComboBox(parent, 0, 0);
-            var corner = UiCornerComboBox.CreateComboBox(parent, 0, 0);
+            var combo = Ui.ComboBox(parent, 0, 0);
+            var corner = Ui.ComboBox(parent, 0, 0, corner: true);
             var keys = new[] { "first", key };
             int selections = 0;
             combo.WithItems(keys).WithIndex(1);
@@ -41,7 +41,7 @@ internal static partial class Program
             keys[1] = "changed externally";
             Equal("Confirm order", combo.Items[1], "combo translates on assignment");
             int rebuilds = 0;
-            foreach (var raw in new[] { ReadRawCombo(combo), ReadRawCornerCombo(corner) })
+            foreach (var raw in new[] { ReadRawCombo(combo), ReadRawCombo(corner) })
                 raw.OnUpdateItems = () =>
                 {
                     rebuilds++;
@@ -63,7 +63,7 @@ internal static partial class Program
             Equal(24, slot.Button.tips.itemInc, "failed edit preserves spray points in the tooltip");
             Equal("+24", slot.IncText.text, "failed edit keeps the spray badge");
             Equal("12", slot.CountText.text, "failed edit keeps the item count");
-            var clicks = new List<(string Button, UiClickModifiers Modifiers)>();
+            var clicks = new List<(string Button, (bool Shift, bool Control, bool Alt) Modifiers)>();
             slot.OnClick += modifiers => clicks.Add(("left", modifiers));
             slot.OnRightClick += modifiers => clicks.Add(("right", modifiers));
             Input.Hold(KeyCode.RightControl);
@@ -73,7 +73,7 @@ internal static partial class Program
             Input.Hold(KeyCode.RightAlt);
             slot.Button.OnPointerClick(new PointerEventData { button = PointerEventData.InputButton.Right });
             Input.Reset();
-            SequenceEqual(new[] { ("left", UiClickModifiers.Control | UiClickModifiers.Shift), ("right", UiClickModifiers.Alt) },
+            SequenceEqual(new[] { ("left", (true, true, false)), ("right", (false, false, true)) },
                 clicks, "each click goes to exactly one channel with the modifiers held at that instant");
             slot.SetStack(item, 0);
             Equal("0", slot.CountText.text, "explicit zero remains visible");
@@ -193,7 +193,7 @@ internal static partial class Program
             Equal("确认订单", combo.Items[1], "dropdown retains original key snapshot");
             Equal("确认订单", corner.Items[1], "corner dropdown retains original key snapshot");
             Equal(1, ReadRawCombo(combo).itemIndex, "dropdown selection preserved");
-            Equal(1, ReadRawCornerCombo(corner).itemIndex, "corner selection preserved");
+            Equal(1, ReadRawCombo(corner).itemIndex, "corner selection preserved");
             Equal(2, rebuilds, "each dropdown rebuilt once");
             Equal(0, selections, "language refresh raises no selection events");
             Equal("确认订单", icon.Button.tips.tipTitle, "live signal translation");

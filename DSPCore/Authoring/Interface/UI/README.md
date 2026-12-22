@@ -2,19 +2,14 @@
 
 [建筑专属窗口和原版检查器](Examples/BuildingWindow.md) · [槽位、输入框、滚动区和弹窗](Examples/StandardControls.md)
 
-绑定 `OptionEntry<T>` 时，`CheckBoxNode`、`LabeledSliderNode` 和 `LabeledComboBoxNode` 的可选回调 `onChanged` 在提示 `tooltip` 和样式参数之前。用 `UiComboBox.Items` 或 `UiCornerComboBox.Items` 读取当前显示的条目。
-
-UI 功能块提供 DSPCore 级别的通用 Unity UI 架子：窗口生命周期、标签页窗口、基础控件、声明式网格布局、主题卡片和少量描述对象。
-
-它不提供具体业务页面。模组自己的页面、导航、解锁条件、存档状态和业务按钮仍由模组或对应功能块负责。
+游戏界面就绪后，用 `mod.CreateWindow<T>(name, title)` 创建窗口。用 `Ui` 创建控件，第一个参数传父节点。例如 `Ui.Button(root, 8, 24, "应用", Apply)` 创建带本地化标签的按钮。窗口打开时机与点击行为由模组决定。
 
 ## 这个模块带来什么便利
 
 - 统一窗口创建、初始化、更新、关闭和销毁流程，减少每个模组重复 patch `UIRoot`。
-- 复用常见控件封装，例如勾选框、下拉框、滑条、扁平按钮、图片按钮和图片按钮组。
-- 用 `GridDsl`、`LayoutGrid`、`LayoutTrack` 和 `LayoutInsets` 描述固定尺寸 UI 布局，避免每个页面手写坐标计算。
-- 用 `GridDsl.FormCard(...)`、`ListCard(...)`、`DetailCard(...)` 和 `StatusFooter(...)` 快速搭出常见工具页骨架。
-- 用 `UiPageLayout` 创建贴合原版风格的直角半透明底板、1px 横纵细分割线、无框分区标题、扁平侧栏导航行、细滚动条与状态边框（不再使用突兀的圆角大框）。
+- 复用常见控件封装，例如勾选框、下拉框、滑条、扁平按钮和图片按钮。
+- 用 `GridDsl`、`LayoutGrid`、`LayoutTrack` 和 `Margin` / `Padding` 描述固定尺寸 UI 布局，避免每个页面手写坐标计算。
+- 用 `GridDsl.ContentCard`、`ScrollableContentCard` 和 `StatusFooter` 组织工具页。
 - 用 `button.Clone(parent, id, titleKey, onClick, tooltipKey)` 创建独立的原版按钮副本。
 
 用 `mod.BindBuildingWindow<T>(itemId, bind)` 绑定原版建筑，或传本地键、`"other.mod:key"` 绑定模组建筑。窗口归调用方管理，释放句柄即解除绑定。详见[建筑窗口](Examples/BuildingWindow.md)。
@@ -90,45 +85,38 @@ DSPCore 提供五套可直接继承或开箱呼出的窗口风格：
 - 多个模组共用同一个原版窗口实例，后一次调用会收起当前结果再重新展示；没有负 ID 和静态字典，不会随调用次数累积内存。
 - 弹窗关闭沿用原版行为（回车、关闭按钮或原版淡出），DSPCore 不接管窗口输入。
 
-## 功能：基础控件与响应式配置绑定
+## 基础控件与响应式配置绑定
 
-当前控件封装包括：
+框架从父节点向上查找窗口，支持嵌套面板，也可直接在原版检查器中放置控件。文字、按钮、勾选框、下拉框和滑条的 `(x, y)` 指定控件左侧中点相对父节点左上角的位置，窗口会为 `window.AutoFitWindowSize()` 记录尺寸。永久释放窗口用 `window.DestroyWindow()`。
 
-- `UiCheckButton` 和 `UiCheckBox` 支持 `OptionEntry<bool>`。
-- `UiComboBox` 和 `UiCornerComboBox` 支持 `OptionEntry<int>`、`OptionEntry<TEnum>` 与带 `OptionChoice[]` 的 `OptionEntry<string>`。
-- 两类下拉框都可用 `BindOption(entry, onChanged)` 绑定或重绑选项。用 `Unbind()` 解除绑定。字符串选项显示本地化名称，回写原始值。重绑和销毁会解除旧订阅。
-- 用 `+=` 和 `-=` 订阅和退订控件事件。`OnChecked` 提供 `bool`，`OnValueChanged` 提供 `float`，`OnSelChanged` 提供从零开始的下标，按钮的 `OnClick` 使用 `Action`。
-- `UiFlatButton`
-- `UiImageButton`
-- `UiImageButtonGroup`
-- `UiProgressBar`（贴合原版的直角横向进度条，配合 `GridDsl.ProgressBarNode` / `UiProgressBar.CreateProgressBar`）
-- `UiSideSlider`
-- `UiSlider`
+| 任务 | 调用 | 行为 |
+| --- | --- | --- |
+| 标签与提示 | `Ui.Text(root, 8, 20, title)`、`Ui.TipsButton(root, 200, 20, title, body)` | 标签按翻译后的文字计算尺寸。 |
+| 操作按钮 | `Ui.Button(root, 8, 56, title, Apply)`、`Ui.FlatButton(root, 8, 56, title, Apply)` | 传入本地化标题和点击回调。 |
+| 等宽分栏 | `Ui.ColumnButton(root, 0, 2, 56, title, Apply)` | 栏位从零开始，在 1082 像素设计宽度内分配。 |
+| 原型按钮 | `Ui.ImageButton(root, 8, 96, item)` | 设置 `Selected`、调用 `SetCount` 或订阅 `OnClick`。 |
+| 布尔选项 | `Ui.CheckBox(root, 8, 140, enabled)`、`Ui.CheckButton(root, 8, 140, enabled)` | 可传布尔初值或响应式选项。绑定的勾选框默认使用选项显示名。 |
+| 下拉框 | `Ui.ComboBox(root, 8, 180, corner: true).WithItems("A", "B").BindOption(mode)` | 省略 `corner` 使用最多显示八行的标准样式。`Items` 返回已翻译的条目。 |
+| 滑条 | `Ui.Slider(root, 8, 220, multiplier, new[] { 1, 2, 5 }, sideLabelWidth: 48)` | 省略侧边宽度时数值显示在滑块上。正宽度右对齐，零或负宽度左对齐。 |
+| 进度条 | `Ui.ProgressBar(root, 8, 250, 200, 10)` | 按左上角定位。`Progress` 只接受有限值，范围限制到 0 至 1。 |
 
-窗口控件和对应工厂都在坐标前接收父节点。例如 `window.AddButton(root, 8, 20, "应用", Apply)`，等宽分栏用 `window.AddColumnButton(root, 0, 2, 20, "应用", Apply)`。永久释放窗口用 `window.DestroyWindow()`。
+无绑定滑条直接传 `value, minValue, maxValue`。绑定滑条传非空离散数组（框架排序副本）或 `UiWindow.ValueMapper<T>`，例如 `new UiWindow.RangeValueMapper<int>(1, 10)`。绑定重载要求选项非空。滑条会应用选项的格式、步长与可编辑条件。下拉框可绑定整数下标、枚举或字符串选项。字符串选项自带本地化标签，写回原始值。`WithItems` 复制键列表，切换语言时保留选择。只有用户选择才触发 `OnSelChanged`。
 
-网格绑定先传来源、标签、候选项或映射器，变更回调在可选的 `UiGridTooltip` 前面。例如 `GridDsl.CheckBoxNode(enabled, "显示", Refresh, new UiGridTooltip("显示", "显示预览"))`。可滚动内容卡片默认按需显示滚动条，用 `scrollbarMode: UiScrollbarMode.Hidden` 隐藏滚动条并保留滚动能力。
+勾选框、开关按钮与下拉框可用 `BindOption` 换绑或 `Unbind()` 解绑。窗口释放或控件销毁时会退订。创建时订阅一次即可。`OnChecked` 返回布尔值，`OnValueChanged` 返回浮点值，`OnSelChanged` 返回从零开始的下标。支持 `WithLabelText` 或 `WithTip` 的控件可直接传入本地化键。
 
-`window.AddText(...)` 与 `window.AddTipsButton(...)` 会记录自动调整窗口大小所需的尺寸。`UiWindow` 与 `GridDsl` 可以直接绑定 `OptionEntry<T>`，例如 `CheckBoxNode`、`SliderNode`、`LabeledSliderNode` 和 `LabeledComboBoxNode`。离散值版 `AddSideSlider` 的 `textWidth` 默认为 0，正值让标签右对齐。`UiPageLayout` 统一提供配色、文字材质与布局工具，`UiRectTransformUtils` 提供定位与按钮扩展。
-
-`AddCheckBox`、`AddSlider`、`AddSideSlider` 和 `Ui.InputField` 的选项重载要求非空的 `OptionEntry<T>`。窗口与网格绑定会同步可见性和可编辑状态，控件销毁或窗口释放时退订。两种下拉框都会在调用 `WithIndex`、`WithItems` 或切换语言时刷新标签，只有用户选择才触发 `OnSelChanged`。
-
-把本地化键传给 `UiCheckBox`、`UiCheckButton`、`UiFlatButton` 的 `WithLabelText`，或传给按钮的 `WithTip`。切换语言或更新翻译后，标签和提示会刷新，勾选状态保持不变。`UiComboBox` 和 `UiCornerComboBox` 的 `WithItems` 会复制原始键列表，切语后保留当前选择，不触发选项写回。
-
-控件边界约定：
+### 控件边界
 
 - `UiSlider`：`WithMinMaxValue` 拒绝 NaN、Infinity 和 `min > max`，非法调用不改变原范围或标签；设置新范围后按新范围钳制当前值，不触发 `OnValueChanged`。`Value` 拒绝非有限数并把有限值钳到当前范围；程序写入使用静默更新，不触发 `OnValueChanged`，只有用户拖动才回调。回调可重入设置值。Unity 控件操作请留在主线程。`WithLabelFormat` 先验证格式；空值或 null 归一为 `G`，非法格式保留原格式和标签。
 - `UiCheckBox` / `UiCheckButton`：`Unbind()` 解除旧绑定。绑定后，外部选项变化同步 `Checked` 和勾选图像（`UiCheckButton` 同时刷新颜色）；点击或代码设置 `Checked` 会写回已绑定来源，但只有点击触发 `OnChecked`。同步写回不会递归触发自身，销毁时自动退订；重新绑定前会先解除旧委托，旧来源不再影响控件。
-- `UiSideSlider`、`UiProgressBar`、`UiComboBox` / `UiCornerComboBox`：侧栏滑条与 `UiSlider` 保持一致的范围、值、格式校验、静默写入和回调外触发，创建前先校验宽度、文本宽度、范围和值；`UiProgressBar.Progress` 拒绝 NaN / Infinity，避免破坏填充 `anchorMax.x`；下拉框允许 `WithItems()`、`Unbind()`，条目缩减时把下标钳制到最后一个条目，空列表回到 0。
+- 侧边样式要求标签宽度有限、滑轨宽度非负且有限。`UiComboBox` 在条目缩减时将下标限制到最后一项，清空时回到零。
 - `UiFlatButton` / `UiCheckButton`：缺少 `LabelText` 时宽高计算和 `UpdateSize` 不再抛空引用；`UiCheckButton` 仍按 `RectTrans` 尺寸计算。
-- `UiImageButtonGroup`：空按钮、非成员按钮和已销毁按钮会被忽略或清理；重复添加不产生重复成员，移除成员时清空其 `Group`。
-- 通过 `button.Selected`、`toggle.Checked`、`slider.Value` 和 `bar.Progress` 设置状态。选中图片按钮时仍会同步按钮组。尺寸和格式用 `WithSize`、`WithLabelFormat` 调整。设置滑条值会刷新格式化标签，`SetLabelText` 可临时覆盖到下一次刷新。
+- 通过 `button.Selected`、`toggle.Checked`、`slider.Value` 和 `bar.Progress` 设置状态。尺寸和格式用 `WithSize`、`WithLabelFormat` 调整。设置滑条值会刷新格式化标签，`SetLabelText` 可临时覆盖到下一次刷新。
 
 ## 物品槽、图标槽和点击
 
-在游戏 UI 初始化后用 `Ui.ItemSlot(parent, left, top, item, count, inc)` 创建 `UiItemSlot`。坐标从父节点左上角起算，默认边长 40。`SetStack` 同步更新物品图标、右下角数量、左上角 `+增产总点数` 和原版物品提示。数量可省略以隐藏角标，传 `0` 显示零。增产点数必须非负，正值要求物品数量大于零。槽位只负责显示，物品转移和存档由调用方处理。
+在游戏 UI 初始化后用 `Ui.ItemSlot(parent, left, top, item, count, inc)` 创建 `UiIconSlot`。坐标从父节点左上角起算，默认边长 40。`SetStack` 同步更新物品图标、右下角数量、左上角 `+增产总点数` 和原版物品提示。数量可省略以隐藏角标，传 `0` 显示零。增产点数必须非负，正值要求物品数量大于零。槽位只负责显示，物品转移和存档由调用方处理。
 
-`Ui.IconSlot` 返回 `UiIconSlot`。`Bind(proto, count)` 可在正编号的 `ItemProto`、`RecipeProto` 和独立 `SignalProto` 之间切换。配方使用原版配方提示，独立信号用原版文本提示显示名称。编码信号请先解析为对应原型。`Bind(null)` 清空图标、提示和角标。两种槽位的 `OnClick` 和 `OnRightClick` 分别报告左右键，参数 `UiClickModifiers` 可组合 `Shift`、`Control`、`Alt`。重绑保留事件，请在创建时订阅一次。
+`Ui.IconSlot` 返回 `UiIconSlot`。`Bind(proto, count)` 可在正编号的 `ItemProto`、`RecipeProto` 和独立 `SignalProto` 之间切换。配方使用原版配方提示，独立信号用原版文本提示显示名称。编码信号请先解析为对应原型。`Bind(null)` 清空图标、提示和角标。两种槽位的 `OnClick` 和 `OnRightClick` 分别报告左右键，回调参数是布尔元组，用 `keys.Shift`、`keys.Control`、`keys.Alt` 读取点击瞬间按下的组合键。重绑保留事件，请在创建时订阅一次。
 
 ## 输入、滚动和确认
 
@@ -141,7 +129,7 @@ DSPCore 提供五套可直接继承或开箱呼出的窗口风格：
 
 ## 功能：声明式网格布局
 
-每个子节点都要用 `.At(row, col)` 指定从零开始的位置。`.Span(rowSpan, colSpan)` 默认占一个格子。`.Margin(...)` 设置外边距，`.Padding(...)` 设置内边距，均可传单个数值或 `GridDsl.Inset(...)`。重复设置取最后一次。`.Name(...)` 指定构建时使用的名称。`.OnBuilt(...)` 可多次订阅，网格在子节点构建前传入容器，控件节点创建后传入对应类型的控件。
+每个子节点都要用 `.At(row, col)` 指定从零开始的位置。`.Span(rowSpan, colSpan)` 默认占一个格子。`.Margin(...)` 设置外边距，`.Padding(...)` 设置内边距，均可传单值、水平与垂直两值，或按左上右下传四值。重复设置取最后一次。`.Name(...)` 指定构建时使用的名称。`.OnBuilt(...)` 可多次订阅，网格在子节点构建前传入容器，控件节点创建后传入对应类型的控件。
 
 ```csharp
 var root = GridDsl.Grid(
@@ -150,41 +138,14 @@ var root = GridDsl.Grid(
     rowGap: 16f,
     children:
     [
-        GridDsl.Header("Title", "Summary").At(0, 0),
+        GridDsl.TextNode("Title", fontSize: 20).At(0, 0),
         GridDsl.ContentCard().At(1, 0).Span(1, 1).Margin(4f).Padding(8f).Name("body")
     ]);
 ```
 
 `GridDsl.BuildLayout(window, parent, root)` 会把布局节点构造成 `RectTransform` 层级。
 
-`GridDsl` 卡片工厂会拒绝空表单行、空列表项或空详情描述（抛出 `ArgumentNullException`），并将长标签下的下拉框与滑条宽度钳制为有限非负数；`LabeledValueNode` 会把负的 `labelWidth` 归零。`LayoutTrack`、`LayoutInsets` 与 `LayoutRect` 只接受有限非负数，负值、`NaN` 或 `Infinity` 会抛出 `ArgumentOutOfRangeException`；`GridDsl.BuildLayout` 会把负值或非有限 `rowGap` / `columnGap` 按 0 处理，并在索引轨道前拒绝 `row` / `col` 为负或越界、`rowSpan` / `colSpan` 不大于 0 或超出剩余轨道数的子节点，不再把非法跨度静默钳成 1。
-
-## 功能：表单、列表和详情脚手架
-
-常见工具页可以直接使用标准卡片 helper：
-
-```csharp
-GridDsl.FormCard("Status", rows).At(1, 0);
-GridDsl.ListCard("Items", items, item => SelectItem(item)).At(1, 0);
-GridDsl.DetailCard(detail).At(1, 1);
-GridDsl.StatusFooter("Ready", "Close", Close).At(2, 0);
-```
-
-这些 helper 只生成布局节点：表单行使用 `UiFormRowDescriptor`，列表项使用 `UiListItemDescriptor`，详情区使用 `UiDetailDescriptor`。选择项回调和具体业务状态仍由调用方持有。
-
-## 功能：原版风格布局与分割线元件（`UiPageLayout`）
-
-矩形布局先传 `parent, left, top, width, height`，再传必要内容和可选的 `objectName`。例如 `UiPageLayout.CreateContentCard(parent, 8, 12, 320, 180)` 使用默认节点名。`CreateScrollableArea` 和 `CreateScrollableContentCard` 在名称前传入 `contentHeight`。
-
-- **细分割线**：`AddHorizontalDivider` / `AddVerticalDivider`（1px 横纵分割线）。
-- **无框区块与分区标题**：`CreateFlatPanel`（直角半透明平面，可选 1px 细边框）、`CreateSectionHeader`（标题 + 右侧计数 + 1px 底线）。
-- **扁平导航行**：`CreateNavRow`（透明闲置态、淡青选中底色与左侧 3px 青蓝竖条，对齐原版教程/设置侧栏）。
-- **无边框滚动区**：`CreateScrollableArea`（带自动隐藏 5px 细滚动条与 `RectMask2D` 裁剪）。
-- **页面骨架**：`CreatePageHeader`（无框页头带 + 1px 青蓝底线）、`CreateFooterCard`（无框页脚带 + 1px 顶线）、`CreateContentCard` / `CreateScrollableContentCard`（直角 1px 细框区块）、`AddEmptyStateHint` 与 `SetCardState`。
-
-`UiPageLayout.Apply(text, UiTextTone.Body)` 应用默认文字材质和语义色。使用 `UiTextMaterialMode.VanillaGlow5x` 时会自动降低颜色亮度，避免文字过曝。
-
-设置 `bar.Progress` 时，有限值会限制到 0–1。传入 NaN 或正负无穷会抛出 `ArgumentOutOfRangeException`，原填充比例保持不变。`AddCardHeader` 优先按父节点实际 `rect.width`（必要时回退 `sizeDelta.x`）计算分隔线宽度，兼容横向拉伸的滚动容器；导航行悬停着色在组件禁用时恢复普通颜色。
+用 `GridDsl.Px` 和 `GridDsl.Fr` 定义轨道。轨道数值和边距必须为非负有限值，无效行列间隙按零处理。缺少位置、越界单元格、非正或越界跨度会在索引前被拒绝。单个文字和按钮用 `TextNode`、`ButtonNode`。其他控件可用 `GridDsl.Node((_, row) => Ui.CheckBox(row, 0, 20, enabled)).At(0, 0)` 放入网格。详见[窗口示例](Examples/WindowScaffoldExample.cs)。
 
 ## 克隆原版按钮
 
@@ -200,16 +161,13 @@ button.SetText("example.copy.label");
 用 `button.BindTooltip(refresh, richTitle: true)` 在绑定和鼠标移入时更新该按钮的 `tips.tipTitle` 与 `tips.tipText`。首次刷新成功后才替换回调；刷新抛错时保留旧绑定。富文本标题在测量前生效，复用普通提示时恢复原设置。按钮销毁时一同释放。
 
 
-## 功能：分页控件（`Ui.Pager` / `Ui.PagedList<T>` / `Ui.CardBrowser<T>`）
+## 分页列表和卡片浏览器
 
-三个入口共享同一套分页状态，解决列表页重复手写页码、槽位重建和详情滚动复位的问题：
-
-- `Ui.Pager(parent, left, top, width, pageSize, objectName)`：上一页、下一页按钮加页码文本，通过 `PageIndex`、`PageCount` 和 `PageSize` 读取分页位置与大小。`SetCount(count)` 写入总数并回收越界页下标；`Step(delta)`、`SetPage(page)`、`Previous()`、`Next()` 翻页并触发 `PageChanged`；`AttachWheel(area)` 把滚轮翻页绑到任意矩形。
-- 上一页、下一页默认使用 `DSPCore.UI.Pager.Previous` / `DSPCore.UI.Pager.Next` 本地化键（`zh-CN` 为“上一页”/“下一页”，`en-US` 为“Previous”/“Next”）；`PreviousLabel` / `NextLabel` 接受本地化键或原文，语言或本地化修订变化时在原有控件上刷新文本；空值清空对应按钮文本。
+列表和浏览器都自带本地化分页按钮。通过 `list.PageIndex`、`list.PageCount` 或 `browser.List` 读取分页位置。用 `PageFormat` 调整页码文本，详见[分页指南](Paging/README.md)。
 
 末尾可选的 `configure` 回调可设置 `ObjectName`、`PageSize` 和 `EmptyText`。卡片浏览器还可设置 `ListWidth`、`HeaderHeight` 和 `FooterHeight`，页眉和页脚高度默认均为零。
 
-- `Ui.PagedList<T>(parent, left, top, width, height, keySelector, bind, configure)`：创建固定数量的槽位，只渲染当前页。`bind(index, item, slot)` 把条目写入 `UiPagedSlot`（`Title`、`Subtitle`、`Status`、`Icon`、`Progress`）。`Refresh(items)` 推入快照，返回 `UiPagingChange` 标记。
+- `Ui.PagedList<T>(parent, left, top, width, height, keySelector, bind, configure)`：创建固定数量的槽位，只渲染当前页。`bind(index, item, slot)` 把条目写入 `UiPagedSlot`（`Title`、`Subtitle`、`Status`、`Icon`、`Progress`）。`Refresh(items)` 渲染快照，之后可读取 `SelectedKey`、`SelectedIndex` 和 `IsEmpty`。
 - `Ui.CardBrowser<T>(parent, left, top, width, height, keySelector, bindList, bindDetail, configure)`：左侧分页列表加右侧滚动详情，`bindDetail(item, detail)` 写入 `detail.Title` 与 `detail.Body`，选中键变化时自动重排高度并把详情滚回顶部。
 
 运行时行为：
@@ -219,12 +177,12 @@ button.SetText("example.copy.label");
 - 条目减少时，控件将越界页码收回到最后一页并隐藏多余槽位。
 - 槽位复用：槽位节点只在创建时建立一次，翻页只改绑可见槽位；隐藏槽位重新出现时按完整下标重绑。
 - 可选增量刷新：设置 `Source` 与 `RefreshInterval`（秒）后，控件按间隔拉取快照；提供 `VersionSelector` 时，键和版本都未变化的槽位与详情跳过绑定。未提供版本选择器时每次刷新保守重绑，文本写入仍按字符串比较去重。
-- 滚轮事件只交给指针命中的前景区域。遮罩须能接收射线，嵌套的 `ScrollRect` 优先滚动。输入框编辑期间暂停滚轮翻页。列表可用 `WheelPaging` 关闭，独立分页条可用 `DetachWheel()` 解绑。
+- 滚轮事件只交给指针命中的前景区域。遮罩须能接收射线，嵌套的 `ScrollRect` 优先滚动。输入框编辑期间暂停滚轮翻页。列表可用 `WheelPaging` 关闭。
 - 详情回顶：`UiCardBrowser<T>` 在选中键变化时调用 `ScrollToTop`；同一选中项的版本更新只重排高度，不复位阅读位置。
 - 卡片边界：`Ui.CardBrowser<T>` 要求 `left`、`top`、`width`、`height`、`listWidth` 为有限数且尺寸为正，并要求 `listWidth + 16 < width`；详情卡片从 `listWidth + 16` 开始，宽度为 `width - listWidth - 16`。`Invalidate` 或替换 `VersionSelector` 会强制重绑详情，但同一选中键保持滚动位置；同键版本更新也只重排高度。`bindDetail` 抛错时不提交本次详情状态，下一次刷新会在同一版本重试；`bindDetail` 内重入切换选中项时以较新的选中为准，外层绑定不会覆盖新状态或重复回顶。空态下修改 `EmptyText` 会立即重新测量空态正文高度。内建详情由列表渲染后的 `AfterRender` 钩子驱动，与外部 `SelectionChanged` 回调分开核对。
 - 热路径：每帧检查只读 `Time.unscaledTime`、`Input.mouseScrollDelta` 与布尔状态，不产生字符串拼接、LINQ 或新集合；页码文本、按钮状态、文本内容和描边都在值变化时才写入。
 
-用 `pager.PageChanged += current => ...` 和 `browser.SelectionChanged += key => ...` 监听翻页与选中变化。完整示例见 [分页卡片浏览](Examples/PagedCardBrowser.md)。
+用 `browser.SelectionChanged += key => ...` 监听选中变化。完整示例见 [分页卡片浏览](Examples/PagedCardBrowser.md)。
 
 ## 这个模块不负责什么
 

@@ -80,9 +80,7 @@ public sealed class UiInputField
         Field.SetTextWithoutNotify(committed);
         Field.onEndEdit.AddListener(Commit);
         if (Number.HasValue) return;
-        UiWindow? window = null;
-        for (Transform? node = parent; node != null && window == null; node = node.parent)
-            window = node.GetComponent<UiWindow>();
+        var window = FindWindow(parent);
         if (window != null) window.TrackControlBounds(left, top, Root.sizeDelta);
         if (option != null) BindOption(window, option, onChanged);
     }

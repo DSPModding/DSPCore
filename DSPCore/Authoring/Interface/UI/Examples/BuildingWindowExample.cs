@@ -19,8 +19,9 @@ public sealed class BuildingWindowExample : IDisposable
             panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(0, 1);
             panel.anchoredPosition = new Vector2(0, 32);
             panel.sizeDelta = new Vector2(260, 30);
-            var label = UiPageLayout.AddCenteredText(panel, 0, 0, 260, 30,
-                $"{factory.planet.displayName} · #{entityId}", 16, UiTextTone.Body, TextAnchor.MiddleLeft, "entity-id");
+            var label = Ui.Text(panel, 0, 15,
+                $"{factory.planet.displayName} · #{entityId}", 16, "entity-id");
+            label.rectTransform.sizeDelta = panel.sizeDelta;
             Action refresh = () => label.text = $"{factory.planet.displayName} · #{entityId}";
             RefreshRequested += refresh;
             return () => RefreshRequested -= refresh;
@@ -33,7 +34,7 @@ public sealed class BuildingWindowExample : IDisposable
         var root = (RectTransform)window.transform;
         root.sizeDelta = new Vector2(300, 112);
         root.anchoredPosition = new Vector2(0, 260);
-        window.AddText(root, 22, 68, $"Item #{factory.entityPool[entityId].protoId}");
+        Ui.Text(root, 22, 68, $"Item #{factory.entityPool[entityId].protoId}");
     }
 
     private event Action? RefreshRequested;

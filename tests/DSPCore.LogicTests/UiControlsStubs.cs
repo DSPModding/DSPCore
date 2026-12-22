@@ -373,7 +373,7 @@ namespace DSPCore
         Hidden
     }
 
-    public static partial class UiPageLayout
+    internal static partial class UiPageLayout
     {
         public const int CardTitleFontSize = 15;
         public const int BodyFontSize = 13;

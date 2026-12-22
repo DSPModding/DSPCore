@@ -46,10 +46,10 @@ public class UiOptionPanelWindow : UiWindow
     }
 
     /// <summary>
-    /// 绑定当前上下文所属模组的配置项（或按自定义谓词筛选）。
-    /// Binds all options registered by the bound mod, optionally filtered by a predicate.
+    /// 绑定当前上下文所属模组的配置项（或按分区名和键筛选）。
+    /// Binds all options registered by the bound mod, optionally filtered by section and key.
     /// </summary>
-    public void BindMod(Func<OptionDescriptor, bool> filter = null, string summaryText = "")
+    public void BindMod(Func<string, string, bool> filter = null, string summaryText = "")
     {
         var mod = Owner ?? throw new InvalidOperationException("Create the window with mod.CreateWindow first.");
         subtitle = summaryText ?? string.Empty;
@@ -57,7 +57,7 @@ public class UiOptionPanelWindow : UiWindow
         optionSource = () => DspCore.Options.GetAll()
             .Where(opt => opt.Kind != OptionValueKind.KeyBinding
                           && string.Equals(opt.OwnerModGuid, owner, StringComparison.Ordinal)
-                          && (filter == null || filter(opt)))
+                          && (filter == null || filter(opt.Section, opt.Key)))
             .OrderBy(opt => opt.PageId ?? string.Empty, StringComparer.Ordinal)
             .ThenBy(opt => opt.Order)
             .ThenBy(opt => opt.Section, StringComparer.Ordinal)
@@ -70,7 +70,7 @@ public class UiOptionPanelWindow : UiWindow
     /// 使用自定义配置描述列表作为窗口内容来源。
     /// Binds a custom option descriptor provider to this window.
     /// </summary>
-    public void BindOptions(Func<IReadOnlyList<OptionDescriptor>> provider, string summaryText = "")
+    internal void BindOptions(Func<IReadOnlyList<OptionDescriptor>> provider, string summaryText = "")
     {
         optionSource = provider ?? throw new ArgumentNullException(nameof(provider));
         subtitle = summaryText ?? string.Empty;

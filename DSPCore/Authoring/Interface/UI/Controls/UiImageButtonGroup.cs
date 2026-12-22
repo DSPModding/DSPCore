@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace DSPCore;
 
 /// <summary>管理一组图标按钮的单选或多选状态。Manages single or multiple selection across image buttons.</summary>
-public class UiImageButtonGroup(bool singleSelection = true) {
+internal class UiImageButtonGroup(bool singleSelection = true) {
     private readonly List<UiImageButton> _buttons = new();
     // true: 单选组，false: 多选组
 

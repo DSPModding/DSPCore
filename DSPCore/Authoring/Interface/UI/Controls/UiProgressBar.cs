@@ -45,7 +45,7 @@ public sealed class UiProgressBar : MonoBehaviour
     /// 创建一个原版风格的直角横向进度条控件。
     /// Creates a sharp vanilla-style horizontal progress bar control.
     /// </summary>
-    public static UiProgressBar CreateProgressBar(RectTransform parent, string objectName, float left, float top,
+    internal static UiProgressBar CreateProgressBar(RectTransform parent, string objectName, float left, float top,
         float width, float height, Color? fillColor = null, Color? trackColor = null)
     {
         var trackObject = new GameObject(objectName, typeof(RectTransform), typeof(Image), typeof(UiProgressBar));
@@ -89,5 +89,18 @@ public sealed class UiProgressBar : MonoBehaviour
         {
             FillImage.color = color;
         }
+    }
+}
+
+public static partial class Ui
+{
+    /// <summary>从左上角创建可调颜色的水平进度条。Creates a horizontal progress bar at a top-left offset with optional colors.</summary>
+    public static UiProgressBar ProgressBar(RectTransform parent, float left, float top, float width, float height,
+        Color? fillColor = null, Color? trackColor = null, string objectName = "progress-bar")
+    {
+        var window = OptionBindingCleanup.FindWindow(parent);
+        var bar = UiProgressBar.CreateProgressBar(parent, objectName, left, top, width, height, fillColor, trackColor);
+        if (window != null) window.TrackControlBounds(left, top, bar.RectTrans.sizeDelta);
+        return bar;
     }
 }

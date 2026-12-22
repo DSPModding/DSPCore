@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace DSPCore;
 
-public static partial class UiPageLayout
+internal static partial class UiPageLayout
 {
     internal static float SetProgress(Image fillImage, float progress) {
         UiPagingValidation.RequireFinite(progress, nameof(progress));

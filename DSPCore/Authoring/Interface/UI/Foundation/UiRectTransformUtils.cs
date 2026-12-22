@@ -9,7 +9,7 @@ namespace DSPCore;
 /// 提供矩形定位和原版按钮扩展。
 /// Provides rectangle positioning and vanilla button extensions.
 /// </summary>
-public static class UiRectTransformUtils {
+internal static class UiRectTransformUtils {
     /// <summary>相对父容器左上角定位。Positions the component relative to the parent's top left.</summary>
     /// <param name="cmp">组件，类型为Component表示可以传入任何类型组件（例如Button、Image等）</param>
     /// <param name="left">cmp左上角在parent左上角的往右多少</param>
@@ -125,13 +125,13 @@ public static class UiRectTransformUtils {
     /// <param name="totalPx">可用总宽度（像素）。默认内容区宽度为 1082。</param>
     /// <returns>(起始X, 栏位宽度)</returns>
     public static (float, float) GetPosition(int index, int count, float totalPx = 1082f) {
-        float targetLen = (totalPx - (count - 1) * 20) / count;
+        float targetLen = (totalPx - (count - 1) * 20f) / count;
         float targetPx = index * (targetLen + 20);
         return (targetPx, targetLen);
     }
 
     /// <summary>按本地化键更新按钮标签和已有 Localizer，缺少翻译时显示原文。Updates the label and any Localizer from a key, falling back to the original text.</summary>
-    public static void SetText(this UIButton button, string textKey) {
+    internal static void SetText(UIButton button, string textKey) {
         if (button == null) throw new ArgumentNullException(nameof(button));
         var node = button.transform.Find("button-text");
         if (node == null) return;
@@ -147,7 +147,7 @@ public static class UiRectTransformUtils {
     }
 
     /// <summary>克隆按钮，清除模板监听和本地化组件，再绑定独立的点击事件及提示键。Clones a button, strips template listeners and localizers, then binds an independent click handler and translated tooltip.</summary>
-    public static UIButton Clone(this UIButton button, Transform parent, string id, string titleKey, Action onClick, string tooltipKey = "") {
+    internal static UIButton Clone(UIButton button, Transform parent, string id, string titleKey, Action onClick, string tooltipKey = "") {
         if (button == null) throw new ArgumentNullException(nameof(button));
         if (button.GetComponent<Button>() == null) throw new ArgumentException("The template requires a Button.", nameof(button));
         if (parent == null) throw new ArgumentNullException(nameof(parent));
@@ -163,4 +163,13 @@ public static class UiRectTransformUtils {
         ui.tips.tipText = (tooltipKey ?? string.Empty).Translate();
         return ui;
     }
+}
+
+public static partial class Ui {
+    /// <summary>用本地化键更新按钮标签。Updates a button label from a localization key.</summary>
+    public static void SetText(this UIButton button, string textKey) => UiRectTransformUtils.SetText(button, textKey);
+
+    /// <summary>复制原版按钮并独立绑定点击事件和提示。Clones a vanilla button with an independent click handler and tooltip.</summary>
+    public static UIButton Clone(this UIButton button, Transform parent, string id, string titleKey, Action onClick,
+        string tooltipKey = "") => UiRectTransformUtils.Clone(button, parent, id, titleKey, onClick, tooltipKey);
 }

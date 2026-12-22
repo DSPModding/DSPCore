@@ -70,14 +70,14 @@ public class UiCheckButton : MonoBehaviour {
     /// 创建并双向绑定到 DSPCore 响应式布尔配置项的开关按钮。
     /// Creates a toggle button two-way bound to a reactive DSPCore boolean option entry.
     /// </summary>
-    public static UiCheckButton CreateCheckButton(RectTransform parent, float x, float y, OptionEntry<bool> option,
+    internal static UiCheckButton CreateCheckButton(RectTransform parent, float x, float y, OptionEntry<bool> option,
         string label = "", Action<bool> onChanged = null, int fontSize = 15) {
         if (option == null) return CreateCheckButton(parent, x, y, false, label, fontSize).BindOption(null, onChanged);
         return CreateCheckButton(parent, x, y, option.Value, label, fontSize).BindOption(option, onChanged);
     }
 
     /// <summary>在指定位置创建开关按钮。Creates a toggle button at the given position.</summary>
-    public static UiCheckButton CreateCheckButton(RectTransform parent, float x, float y, bool check, string label = "",
+    internal static UiCheckButton CreateCheckButton(RectTransform parent, float x, float y, bool check, string label = "",
         int fontSize = 15) {
         var control = CreateCheckButton(parent, x, y, fontSize);
         control.Checked = check;
@@ -85,7 +85,7 @@ public class UiCheckButton : MonoBehaviour {
     }
 
     /// <summary>在指定位置创建开关按钮。Creates a toggle button at the given position.</summary>
-    public static UiCheckButton CreateCheckButton(RectTransform parent, float x, float y, int fontSize = 15) {
+    internal static UiCheckButton CreateCheckButton(RectTransform parent, float x, float y, int fontSize = 15) {
         InitBaseObject();
         var go = Instantiate(_baseObject, parent, false);
         go.name = "dspcore-check-button";
@@ -291,5 +291,25 @@ public class UiCheckButton : MonoBehaviour {
             transitions[0].normalColor = new(0.6557f, 0.9145f, 1f, 0.0627f);
         }
         UiButton.RefreshTransitionsImmediately();
+    }
+}
+
+public static partial class Ui {
+    /// <summary>创建带文字的开关按钮。Creates a labeled toggle button.</summary>
+    public static UiCheckButton CheckButton(RectTransform parent, float x, float y, bool check = false, string label = "", int fontSize = 15) {
+        var window = OptionBindingCleanup.FindWindow(parent);
+        var control = UiCheckButton.CreateCheckButton(parent, x, y, check, label, fontSize);
+        if (window != null) {
+            window.TrackControlBounds(x, y, new Vector2(control.Width, control.Height));
+            OptionBindingCleanup.AttachCleanup(control.gameObject, window, control.Unbind);
+        }
+        return control;
+    }
+
+    /// <summary>创建双向绑定布尔选项的开关按钮。Creates a toggle button bound to a boolean option in both directions.</summary>
+    public static UiCheckButton CheckButton(RectTransform parent, float x, float y, OptionEntry<bool> option,
+        string label = "", Action<bool> onChanged = null, int fontSize = 15) {
+        if (option == null) throw new ArgumentNullException(nameof(option));
+        return CheckButton(parent, x, y, option.Value, label, fontSize).BindOption(option, onChanged);
     }
 }

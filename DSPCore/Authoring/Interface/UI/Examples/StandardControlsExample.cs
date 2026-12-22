@@ -14,6 +14,13 @@ public static class StandardControlsExample
         return input;
     }
 
+    /// <summary>在另一行用下拉框选择模式、用侧边标签滑条调整倍率。Uses a corner dropdown and side-labeled slider in a separate row.</summary>
+    public static void BuildDisplayRow(RectTransform parent, OptionEntry<int> mode, OptionEntry<int> multiplier)
+    {
+        Ui.ComboBox(parent, 8, 20, corner: true).WithItems("Preview.Single", "Preview.Batch").BindOption(mode);
+        Ui.Slider(parent, 250, 20, multiplier, new[] { 1, 2, 5, 10 }, width: 160, sideLabelWidth: 48);
+    }
+
     /// <summary>在窗口内容区创建预览，确认后交给模组处理。Creates the preview and delegates confirmed edits to the mod.</summary>
     public static void Build(RectTransform parent, ItemProto item, RecipeProto recipe, SignalProto signal,
         Action<string, double> apply)
@@ -30,7 +37,7 @@ public static class StandardControlsExample
         stack.OnRightClick += _ => factor.SetNumber(1);
         stack.OnClick += keys =>
         {
-            if ((keys & UiClickModifiers.Shift) != 0)
+            if (keys.Shift)
             {
                 view.ScrollToTop();
                 return;

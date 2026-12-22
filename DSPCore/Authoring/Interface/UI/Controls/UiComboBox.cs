@@ -7,6 +7,20 @@ using static DSPCore.UiRectTransformUtils;
 
 namespace DSPCore;
 
+public static partial class Ui {
+    /// <summary>创建下拉框，按需使用星球详情的角落样式。Creates a dropdown with an optional corner style from the star details panel.</summary>
+    public static UiComboBox ComboBox(RectTransform parent, float x, float y, int fontSize = 15, bool corner = false) {
+        var window = OptionBindingCleanup.FindWindow(parent);
+        var combo = corner ? UiCornerComboBox.CreateComboBox(parent, x, y) : UiComboBox.CreateComboBox(parent, x, y);
+        combo.WithFontSize(Math.Max(15, fontSize));
+        if (window != null) {
+            window.TrackControlBounds(x, y, new Vector2(combo.Width, combo.Height));
+            OptionBindingCleanup.AttachCleanup(combo.gameObject, window, combo.Unbind);
+        }
+        return combo;
+    }
+}
+
 /// <summary>
 /// 可复用文本下拉框控件。
 /// Reusable text dropdown control with optional OptionEntry two-way binding.
@@ -51,30 +65,25 @@ public class UiComboBox : MonoBehaviour {
     }
 
     /// <summary>在指定位置创建下拉框。Creates a dropdown at the given position.</summary>
-    public static UiComboBox CreateComboBox(RectTransform parent, float x, float y) {
+    internal static UiComboBox CreateComboBox(RectTransform parent, float x, float y) {
         InitBaseObject();
         var gameObject = Instantiate(_baseObject, parent, false);
         gameObject.name = "dspcore-combo-box";
         gameObject.SetActive(true);
         var cb = gameObject.AddComponent<UiComboBox>();
-        var rtrans = NormalizeRectWithMidLeft(cb, x, y, parent);
-        cb._rectTrans = rtrans;
-        var box = rtrans.GetComponent<UIComboBox>();
-        cb._comboBox = box;
-        box.onItemIndexChange.AddListener(() => cb.SelectionChanged(box.itemIndex));
-        cb.UpdateComboBoxPosition();
-
+        cb.Initialize(parent, x, y);
         return cb;
+    }
+
+    internal void Initialize(RectTransform parent, float x, float y) {
+        _rectTrans = NormalizeRectWithMidLeft(this, x, y, parent);
+        _comboBox = _rectTrans.GetComponent<UIComboBox>();
+        _comboBox.onItemIndexChange.AddListener(() => SelectionChanged(_comboBox.itemIndex));
     }
 
     /// <summary>销毁时解除配置订阅。Removes configuration subscriptions on destruction.</summary>
     protected void OnDestroy() {
         Unbind();
-    }
-
-    private void UpdateComboBoxPosition() {
-        var rtrans = (RectTransform)_comboBox.transform;
-        _rectTrans.sizeDelta = new(rtrans.sizeDelta.x, _rectTrans.sizeDelta.y);
     }
 
     /// <summary>设置下拉框标签和条目的字号。Sets the font size of the dropdown label and items.</summary>
@@ -83,10 +92,10 @@ public class UiComboBox : MonoBehaviour {
             text.fontSize = size;
         }
 
-        _comboBox.m_ListItemRes.GetComponentInChildren<Text>(true).fontSize = size;
+        var item = _comboBox.m_ListItemRes.GetComponentInChildren<Text>(true);
+        if (item) item.fontSize = size;
         var txtComp = _comboBox.transform.Find("Main Button")?.GetComponentInChildren<Text>();
         if (txtComp) txtComp.fontSize = size;
-        UpdateComboBoxPosition();
     }
 
     /// <summary>获取当前下拉框中已翻译的条目。Gets the translated items currently shown in the dropdown.</summary>
@@ -94,7 +103,7 @@ public class UiComboBox : MonoBehaviour {
 
     /// <summary>翻译并替换条目，静默收回越界下标。Translates and replaces items and silently clamps the selection.</summary>
     internal void SetItems(params string[] items) {
-        UiControlLocalization.SetItems(_comboBox, items, 8, RefreshSilently);
+        UiControlLocalization.SetItems(_comboBox, items, this is UiCornerComboBox ? int.MaxValue : 8, RefreshSilently);
     }
 
     private void RefreshSilently(Action refresh) {
@@ -117,6 +126,7 @@ public class UiComboBox : MonoBehaviour {
         try {
             _comboBox.InitItemIndexSelf = false;
             _comboBox.itemIndex = index;
+            if (this is UiCornerComboBox) UiControlLocalization.UpdateLabelText(_comboBox);
         }
         finally {
             _refreshingItems = previous;
@@ -125,10 +135,8 @@ public class UiComboBox : MonoBehaviour {
 
     /// <summary>调整下拉框尺寸，非正值保留对应原尺寸。Resizes the dropdown while keeping dimensions with nonpositive arguments.</summary>
     internal void SetSize(float width, float height) {
-        var rtrans = (RectTransform)_comboBox.transform;
-        rtrans.sizeDelta =
-            new(width > 0f ? width : rtrans.sizeDelta.x, height > 0f ? height : rtrans.sizeDelta.y);
-        _rectTrans.sizeDelta = new(rtrans.sizeDelta.x, _rectTrans.sizeDelta.y);
+        _rectTrans.sizeDelta = new(width > 0f ? width : _rectTrans.sizeDelta.x,
+            height > 0f ? height : _rectTrans.sizeDelta.y);
     }
 
     private UiComboBinding _binding;
@@ -136,6 +144,7 @@ public class UiComboBox : MonoBehaviour {
 
     private void SelectionChanged(int index) {
         if (_refreshingItems) return;
+        if (this is UiCornerComboBox) UiControlLocalization.UpdateLabelText(_comboBox);
         _binding?.Select(index);
         OnSelChanged?.Invoke(index);
     }

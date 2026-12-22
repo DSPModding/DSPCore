@@ -22,7 +22,7 @@ public static partial class Ui
     /// <param name="pageSize">每页条目数。Items per page.</param>
     /// <param name="objectName">节点名称。Node name.</param>
     /// <returns>分页条控件。Pager control.</returns>
-    public static UiPager Pager(RectTransform parent, float left, float top, float width,
+    internal static UiPager Pager(RectTransform parent, float left, float top, float width,
         int pageSize = UiPagerState.DefaultPageSize, string objectName = "pager")
     {
         if (parent == null) throw new ArgumentNullException(nameof(parent));
@@ -36,7 +36,7 @@ public static partial class Ui
 /// 分页条控件，绑定一个分页位置状态并显示当前页。
 /// Pager strip control bound to a page window state and showing the current page.
 /// </summary>
-public sealed class UiPager
+internal sealed class UiPager
 {
     private const float ControlHeight = 36f;
     private const float ButtonWidth = 80f;

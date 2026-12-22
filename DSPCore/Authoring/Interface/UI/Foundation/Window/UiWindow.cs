@@ -215,14 +215,14 @@ public partial class UiWindow : ManualBehaviour {
     }
 
     /// <summary>添加本地化标签并记录自动布局尺寸。Adds a localized label and tracks its extent for automatic sizing.</summary>
-    public Text AddText(RectTransform parent, float x, float y, string label, int fontSize = 15,
+    internal Text AddText(RectTransform parent, float x, float y, string label, int fontSize = 15,
         string objName = "label") {
         var text = CreateLabel(x, y, parent, label, fontSize, objName);
         TrackControlBounds(x, y, text.rectTransform.sizeDelta);
         return text;
     }
 
-    private static UIButton CreateTipsButton(float x, float y, RectTransform parent, string tipTitle, string tipContent,
+    internal static UIButton CreateTipsButton(float x, float y, RectTransform parent, string tipTitle, string tipContent,
         string objName = "tips-button") {
         var src = UIRoot.instance.galaxySelect.sandboxToggle.gameObject.transform.parent.Find("tip-button");
         var dst = Instantiate(src, parent, false);
@@ -237,7 +237,7 @@ public partial class UiWindow : ManualBehaviour {
     }
 
     /// <summary>添加悬停提示按钮并记录尺寸。Adds a tooltip button and tracks its extent.</summary>
-    public UIButton AddTipsButton(RectTransform parent, float x, float y, string tipTitle, string tipContent,
+    internal UIButton AddTipsButton(RectTransform parent, float x, float y, string tipTitle, string tipContent,
         string objName = "tips-button") {
         var tipsButton = CreateTipsButton(x, y, parent, tipTitle, tipContent, objName);
         var rect = tipsButton.transform as RectTransform;
@@ -250,15 +250,22 @@ public partial class UiWindow : ManualBehaviour {
     }
 
     /// <summary>在等宽分栏中创建按钮，栏位从零开始。Adds a button in a zero-based, equally spaced column.</summary>
-    public UIButton AddColumnButton(RectTransform parent, int xIdx, int xCount, float y, string text = "",
+    internal UIButton AddColumnButton(RectTransform parent, int xIdx, int xCount, float y, string text = "",
         Action onClick = null, int fontSize = 16, string objName = "button") {
         var (left, width) = GetPosition(xIdx, xCount);
         return AddButton(parent, left, y, text, onClick, width, fontSize, objName);
     }
 
     /// <summary>添加带本地化标签和可选点击事件的按钮。Adds a button with a localized label and an optional click handler.</summary>
-    public UIButton AddButton(RectTransform parent, float x, float y, string text = "", Action onClick = null,
+    internal UIButton AddButton(RectTransform parent, float x, float y, string text = "", Action onClick = null,
         float width = 150f, int fontSize = 16, string objName = "button") {
+        var btn = CreateButton(parent, x, y, text, onClick, width, fontSize, objName);
+        TrackControlBounds(x, y, ((RectTransform)btn.transform).sizeDelta);
+        return btn;
+    }
+
+    internal static UIButton CreateButton(RectTransform parent, float x, float y, string text, Action onClick,
+        float width, int fontSize, string objName) {
         var panel = UIRoot.instance.uiGame.statWindow.performancePanelUI;
         var btn = Instantiate(panel.cpuActiveButton, parent, false);
         btn.gameObject.name = objName;
@@ -272,13 +279,11 @@ public partial class UiWindow : ManualBehaviour {
         btn.button.onClick.RemoveAllListeners();
         if (onClick != null) btn.button.onClick.AddListener(onClick.Invoke);
 
-        _maxX = Math.Max(_maxX, x + rect.sizeDelta.x);
-        MaxY = Math.Max(MaxY, y + rect.sizeDelta.y);
         return btn;
     }
 
     /// <summary>添加带原型图标的按钮。Adds a button with a proto icon.</summary>
-    public UiImageButton AddImageButton(RectTransform parent, float x, float y, Proto proto = null,
+    internal UiImageButton AddImageButton(RectTransform parent, float x, float y, Proto proto = null,
         string objName = "image-button") {
         var btn = UiImageButton.CreateImageButton(parent, x, y, proto);
         btn.gameObject.name = objName;
@@ -289,7 +294,7 @@ public partial class UiWindow : ManualBehaviour {
     }
 
     /// <summary>添加扁平文字按钮。Adds a flat text button.</summary>
-    public UiFlatButton AddFlatButton(RectTransform parent, float x, float y, string text = "", Action onClick = null,
+    internal UiFlatButton AddFlatButton(RectTransform parent, float x, float y, string text = "", Action onClick = null,
         int fontSize = 15, string objName = "button") {
         var btn = UiFlatButton.CreateFlatButton(parent, x, y, text, onClick, Math.Max(MinFontSize, fontSize));
         btn.gameObject.name = objName;
@@ -300,7 +305,7 @@ public partial class UiWindow : ManualBehaviour {
     }
 
     /// <summary>添加标准下拉框。Adds a standard dropdown.</summary>
-    public UiComboBox AddComboBox(RectTransform parent, float x, float y, int fontSize = 15) {
+    internal UiComboBox AddComboBox(RectTransform parent, float x, float y, int fontSize = 15) {
         var comboBox = UiComboBox.CreateComboBox(parent, x, y).WithFontSize(Math.Max(MinFontSize, fontSize));
         _maxX = Math.Max(_maxX, x + comboBox.Width);
         MaxY = Math.Max(MaxY, y + comboBox.Height);
@@ -308,8 +313,9 @@ public partial class UiWindow : ManualBehaviour {
     }
 
     /// <summary>添加角落样式的下拉框。Adds a corner-style dropdown.</summary>
-    public UiCornerComboBox AddCornerComboBox(RectTransform parent, float x, float y, int fontSize = 15) {
-        var comboBox = UiCornerComboBox.CreateComboBox(parent, x, y).WithFontSize(Math.Max(MinFontSize, fontSize));
+    internal UiCornerComboBox AddCornerComboBox(RectTransform parent, float x, float y, int fontSize = 15) {
+        var comboBox = UiCornerComboBox.CreateComboBox(parent, x, y);
+        comboBox.WithFontSize(Math.Max(MinFontSize, fontSize));
         _maxX = Math.Max(_maxX, x + comboBox.Width);
         MaxY = Math.Max(MaxY, y + comboBox.Height);
         return comboBox;
@@ -349,7 +355,7 @@ public partial class UiWindow : ManualBehaviour {
     /// <summary>
     /// 滑条位置是index，滑块显示数字是value
     /// </summary>
-    private class ArrayMapper<T> : ValueMapper<T> {
+    internal sealed class ArrayMapper<T> : ValueMapper<T> {
         private readonly T[] _values;
 
         public ArrayMapper(T[] values) {
@@ -376,7 +382,7 @@ public partial class UiWindow : ManualBehaviour {
     }
 
     /// <summary>添加带数值标签的滑条。Adds a slider with a numeric label.</summary>
-    public UiSlider AddSlider(RectTransform parent, float x, float y, float value, float minValue, float maxValue,
+    internal UiSlider AddSlider(RectTransform parent, float x, float y, float value, float minValue, float maxValue,
         string format = "G", float width = 0f) {
         var slider = UiSlider.CreateSlider(parent, x, y, value, minValue, maxValue, format, width);
         var rect = slider.RectTrans;
@@ -389,7 +395,7 @@ public partial class UiWindow : ManualBehaviour {
     }
 
     /// <summary>添加侧边数值滑条，正的文字宽度使标签右对齐。Adds a side slider whose label aligns right for a positive text width.</summary>
-    public UiSideSlider AddSideSlider(RectTransform parent, float x, float y, float value, float minValue,
+    internal UiSideSlider AddSideSlider(RectTransform parent, float x, float y, float value, float minValue,
         float maxValue, string format = "G", float width = 0f, float textWidth = 0f) {
         var slider = UiSideSlider.CreateSlider(parent, x, y, value, minValue, maxValue, format, width, textWidth);
         var rect = slider.RectTrans;
@@ -408,4 +414,62 @@ public partial class UiWindow : ManualBehaviour {
     }
 
     #endregion
+}
+
+public static partial class Ui {
+    /// <summary>创建本地化文本，按文字尺寸记录窗口范围。Creates localized text and tracks its measured size for window fitting.</summary>
+    public static Text Text(RectTransform parent, float x, float y, string label, int fontSize = 15, string objectName = "label") {
+        var window = OptionBindingCleanup.FindWindow(parent);
+        var text = UiWindow.CreateLabel(x, y, parent, label, fontSize, objectName);
+        if (window != null) window.TrackControlBounds(x, y, text.rectTransform.sizeDelta);
+        return text;
+    }
+
+    /// <summary>创建显示标题和正文的悬停提示按钮。Creates a tooltip button with a title and body.</summary>
+    public static UIButton TipsButton(RectTransform parent, float x, float y, string tipTitle, string tipContent,
+        string objectName = "tips-button") {
+        var window = OptionBindingCleanup.FindWindow(parent);
+        var button = UiWindow.CreateTipsButton(x, y, parent, tipTitle, tipContent, objectName);
+        if (window != null && button.transform is RectTransform rect) window.TrackControlBounds(x, y, rect.sizeDelta);
+        return button;
+    }
+
+    /// <summary>创建带本地化标签和点击回调的按钮。Creates a button with a localized label and click callback.</summary>
+    public static UIButton Button(RectTransform parent, float x, float y, string text = "", Action onClick = null,
+        float width = 150f, int fontSize = 16, string objectName = "button") {
+        var window = OptionBindingCleanup.FindWindow(parent);
+        var button = UiWindow.CreateButton(parent, x, y, text, onClick, width, fontSize, objectName);
+        if (window != null) window.TrackControlBounds(x, y, ((RectTransform)button.transform).sizeDelta);
+        return button;
+    }
+
+    /// <summary>在从零起算的等宽分栏中创建按钮。Creates a button in a zero-based equal-width column.</summary>
+    public static UIButton ColumnButton(RectTransform parent, int column, int columns, float y, string text = "",
+        Action onClick = null, int fontSize = 16, string objectName = "button") {
+        if (columns <= 0) throw new ArgumentOutOfRangeException(nameof(columns));
+        if ((uint)column >= (uint)columns) throw new ArgumentOutOfRangeException(nameof(column));
+        var (left, width) = GetPosition(column, columns);
+        if (width <= 0f) throw new ArgumentOutOfRangeException(nameof(columns));
+        return Button(parent, left, y, text, onClick, width, fontSize, objectName);
+    }
+
+    /// <summary>创建带原型图标和可选提示的按钮。Creates a button with a proto icon and an optional tooltip.</summary>
+    public static UiImageButton ImageButton(RectTransform parent, float x, float y, Proto proto = null,
+        float width = 40f, float height = 40f, string tipTitle = "", string tipContent = "", string objectName = "image-button") {
+        var window = OptionBindingCleanup.FindWindow(parent);
+        var button = UiImageButton.CreateImageButton(parent, x, y, proto, width, height, tipTitle, tipContent);
+        button.gameObject.name = objectName;
+        if (window != null) window.TrackControlBounds(x, y, new Vector2(button.Width, button.Height));
+        return button;
+    }
+
+    /// <summary>创建扁平文字按钮。Creates a flat text button.</summary>
+    public static UiFlatButton FlatButton(RectTransform parent, float x, float y, string text = "", Action onClick = null,
+        int fontSize = 15, string objectName = "button") {
+        var window = OptionBindingCleanup.FindWindow(parent);
+        var button = UiFlatButton.CreateFlatButton(parent, x, y, text, onClick, Math.Max(15, fontSize));
+        button.gameObject.name = objectName;
+        if (window != null) window.TrackControlBounds(x, y, new Vector2(button.Width, button.Height));
+        return button;
+    }
 }

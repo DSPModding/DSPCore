@@ -4,7 +4,7 @@ using System;
 namespace DSPCore;
 
 /// <summary>标识网格轨道的尺寸单位。Identifies the unit of a grid track.</summary>
-public enum LayoutTrackKind {
+internal enum LayoutTrackKind {
     /// <summary>按剩余空间权重分配。Shares remaining space by weight.</summary>
     Fr,
     /// <summary>固定像素。Uses a fixed pixel size.</summary>
@@ -17,12 +17,12 @@ public enum LayoutTrackKind {
 /// </summary>
 public readonly struct LayoutTrack {
     /// <summary>获取尺寸单位。Gets the sizing unit.</summary>
-    public LayoutTrackKind Kind { get; }
+    internal LayoutTrackKind Kind { get; }
     /// <summary>获取像素数或空间权重。Gets the pixel size or fractional weight.</summary>
     public float Value { get; }
 
     /// <summary>使用非负有限数值创建轨道。Creates a track with a finite nonnegative size.</summary>
-    public LayoutTrack(LayoutTrackKind kind, float value) {
+    internal LayoutTrack(LayoutTrackKind kind, float value) {
         if (kind != LayoutTrackKind.Fr && kind != LayoutTrackKind.Px)
             throw new ArgumentOutOfRangeException(nameof(kind), kind, "Layout track kind must be Fr or Px.");
         Kind = kind;
@@ -30,12 +30,12 @@ public readonly struct LayoutTrack {
     }
 
     /// <summary>创建按权重分配剩余空间的轨道。Creates a weighted track sharing the remaining space.</summary>
-    public static LayoutTrack Fr(float value) {
+    internal static LayoutTrack Fr(float value) {
         return new(LayoutTrackKind.Fr, value);
     }
 
     /// <summary>创建固定像素轨道。Creates a fixed pixel track.</summary>
-    public static LayoutTrack Px(float value) {
+    internal static LayoutTrack Px(float value) {
         return new(LayoutTrackKind.Px, value);
     }
 
@@ -54,7 +54,7 @@ public readonly struct LayoutTrack {
 /// 描述布局四边内边距；各边必须为有限非负数。
 /// Describes layout padding on all four sides; every edge must be finite and non-negative.
 /// </summary>
-public readonly struct LayoutInsets {
+internal readonly struct LayoutInsets {
     /// <summary>获取左侧偏移量。Gets the left offset.</summary>
     public float Left { get; }
     /// <summary>获取顶部偏移量。Gets the top offset.</summary>
@@ -65,13 +65,13 @@ public readonly struct LayoutInsets {
     public float Bottom { get; }
 
     /// <summary>按给定距离创建四边边距。Creates edge insets from the specified distances.</summary>
-    public LayoutInsets(float all) : this(all, all, all, all) { }
+    internal LayoutInsets(float all) : this(all, all, all, all) { }
 
     /// <summary>按给定距离创建四边边距。Creates edge insets from the specified distances.</summary>
-    public LayoutInsets(float horizontal, float vertical) : this(horizontal, vertical, horizontal, vertical) { }
+    internal LayoutInsets(float horizontal, float vertical) : this(horizontal, vertical, horizontal, vertical) { }
 
     /// <summary>按给定距离创建四边边距。Creates edge insets from the specified distances.</summary>
-    public LayoutInsets(float left, float top, float right, float bottom) {
+    internal LayoutInsets(float left, float top, float right, float bottom) {
         Left = LayoutValueGuard.NonNegativeFinite(left, nameof(left));
         Top = LayoutValueGuard.NonNegativeFinite(top, nameof(top));
         Right = LayoutValueGuard.NonNegativeFinite(right, nameof(right));
@@ -79,14 +79,14 @@ public readonly struct LayoutInsets {
     }
 
     /// <summary>所有边距均为零。Provides zero insets on all sides.</summary>
-    public static readonly LayoutInsets Zero = new(0f);
+    internal static readonly LayoutInsets Zero = new(0f);
 }
 
 /// <summary>
 /// 描述布局结果矩形区域；各坐标与尺寸必须为有限非负数。
 /// Describes a resolved layout rectangle; every coordinate and size must be finite and non-negative.
 /// </summary>
-public readonly struct LayoutRect {
+internal readonly struct LayoutRect {
     /// <summary>获取左侧偏移量。Gets the left offset.</summary>
     public float Left { get; }
     /// <summary>获取顶部偏移量。Gets the top offset.</summary>

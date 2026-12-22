@@ -41,24 +41,21 @@ public sealed class WindowScaffoldExample
         public void Configure(OptionEntry<bool> config)
         {
             RectTransform root = GetComponent<RectTransform>();
-            var statusRows = new[]
-            {
-                new UiFormRowDescriptor("Feature", config.Value.ToString()),
-                new UiFormRowDescriptor("Owner", "ExampleMod"),
-            };
-
             var layout = GridDsl.Grid(
                 rows: [GridDsl.Px(72f), GridDsl.Fr(1f), GridDsl.Px(56f)],
                 cols: [GridDsl.Fr(1f)],
-                rowGap: UiPageLayout.Gap,
+                rowGap: 16f,
                 children:
                 [
-                    GridDsl.Header("Example", "DSPCore UI scaffold").At(0, 0),
+                    GridDsl.TextNode("Example", fontSize: 20).At(0, 0),
                     GridDsl.ContentCard(rows: [GridDsl.Px(40f), GridDsl.Fr(1f)], children:
                     [
-                        GridDsl.CheckBoxNode(config, "Enable", onChanged: value => Debug.Log(value),
-                            tooltip: new UiGridTooltip("Enable", "Enable this feature.")).At(0, 0).Name("enable"),
-                        GridDsl.FormCard("Initial settings", statusRows).At(1, 0).Margin(4f)
+                        GridDsl.Node((_, row) =>
+                        {
+                            Ui.CheckBox(row, 0, 20, config, "Enable", value => Debug.Log(value));
+                            Ui.TipsButton(row, 180, 20, "Enable", "Enable this feature.");
+                        }).At(0, 0).Name("enable"),
+                        GridDsl.TextNode($"Initial setting: {config.Value}").At(1, 0).Margin(4f)
                     ]).At(1, 0).Padding(12f),
                     GridDsl.StatusFooter("Concrete behavior remains in the owning mod.", "Close", Close).At(2, 0)
                 ]);

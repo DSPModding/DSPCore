@@ -156,7 +156,7 @@ public class UiImageButton : MonoBehaviour {
     }
 
     /// <summary>创建显示原型图标及提示的按钮。Creates a button with a proto icon and tooltip.</summary>
-    public static UiImageButton CreateImageButton(RectTransform parent, float x, float y,
+    internal static UiImageButton CreateImageButton(RectTransform parent, float x, float y,
         Proto proto, float width = 40f, float height = 40f,
         string tipTitle = "", string tipContent = "") {
         InitBaseObject();
@@ -293,7 +293,7 @@ public class UiImageButton : MonoBehaviour {
     }
 
     /// <summary>更换按钮组，传空值离开原组。Switches groups or detaches from the current group when null.</summary>
-    public UiImageButton WithGroup(UiImageButtonGroup group) {
+    internal UiImageButton WithGroup(UiImageButtonGroup group) {
         if (Group == group) return this;
         Group?.RemoveButton(this);
         group?.AddButton(this);

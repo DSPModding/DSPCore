@@ -6,8 +6,19 @@ using static DSPCore.UiRectTransformUtils;
 
 namespace DSPCore;
 
+public static partial class Ui {
+    /// <summary>创建数值滑条，指定侧边标签宽度时将数值移到滑轨旁。Creates a slider and moves its value beside the track when a side label width is supplied.</summary>
+    public static UiSlider Slider(RectTransform parent, float x, float y, float value, float minValue, float maxValue,
+        string format = "G", float width = 0f, float? sideLabelWidth = null) {
+        var window = OptionBindingCleanup.FindWindow(parent);
+        var slider = UiSlider.CreateSlider(parent, x, y, value, minValue, maxValue, format, width, sideLabelWidth);
+        if (window != null) window.TrackControlBounds(x, y, slider.RectTrans.sizeDelta);
+        return slider;
+    }
+}
+
 // UiSlider modified from LSTM: https://github.com/hetima/DSP_LSTM/blob/main/LSTM/UiSlider.cs
-/// <summary>在滑块上显示数值的水平滑条。A horizontal slider with a value label on its handle.</summary>
+/// <summary>在滑块上或滑轨旁显示数值的水平滑条。A horizontal slider with a label on its handle or beside its track.</summary>
 public class UiSlider : MonoBehaviour {
     /// <summary>控件的根矩形。Gets the control's root rectangle.</summary>
     public RectTransform RectTrans { get; internal set; }
@@ -24,18 +35,21 @@ public class UiSlider : MonoBehaviour {
     public event Action<float> OnValueChanged;
 
     /// <summary>在指定位置创建带数值标签的滑条。Creates a slider with a value label at the given position.</summary>
-    public static UiSlider CreateSlider(RectTransform parent, float x, float y, float value, float minValue,
-        float maxValue, string format = "G", float width = 0f) {
+    internal static UiSlider CreateSlider(RectTransform parent, float x, float y, float value, float minValue,
+        float maxValue, string format = "G", float width = 0f, float? sideLabelWidth = null) {
         ValidateRange(minValue, maxValue);
         ValidateValue(value);
         ValidateFormat(format);
-        var slider = CreateSlider(parent, x, y, width).WithLabelFormat(format).WithMinMaxValue(minValue, maxValue);
+        var slider = sideLabelWidth.HasValue
+            ? UiSideSlider.CreateSlider(parent, x, y, width, sideLabelWidth.Value)
+            : CreateSlider(parent, x, y, width);
+        slider.WithLabelFormat(format).WithMinMaxValue(minValue, maxValue);
         slider.Value = value;
         return slider;
     }
 
     /// <summary>在指定位置创建带数值标签的滑条。Creates a slider with a value label at the given position.</summary>
-    public static UiSlider CreateSlider(RectTransform parent, float x, float y, float width = 0f) {
+    internal static UiSlider CreateSlider(RectTransform parent, float x, float y, float width = 0f) {
         var optionWindow = UIRoot.instance.optionWindow;
         var src = optionWindow.audioVolumeComp;
 
@@ -142,6 +156,12 @@ public class UiSlider : MonoBehaviour {
         return this;
     }
 
+    /// <summary>设置数值标签字号。Sets the font size of the value label.</summary>
+    public UiSlider WithFontSize(int fontSize) {
+        if (LabelText != null) LabelText.fontSize = fontSize;
+        return this;
+    }
+
     /// <summary>设置控件能否交互并返回当前控件。Configures interaction and returns this control.</summary>
     public UiSlider WithEnable(bool on) {
         SetEnable(on);
@@ -149,7 +169,7 @@ public class UiSlider : MonoBehaviour {
     }
 
     /// <summary>按当前格式刷新数值标签。Refreshes the numeric label using the current format.</summary>
-    private void UpdateLabel() {
+    internal void UpdateLabel() {
         if (LabelText != null && Slider != null) {
             LabelText.text = Slider.value.ToString(NormalizeFormat(LabelFormat));
         }
@@ -187,7 +207,7 @@ public class UiSlider : MonoBehaviour {
         return this;
     }
 
-    private void SliderChanged(float val) {
+    internal void SliderChanged(float val) {
         if (_suppressValueChanged) return;
         Action<float> handler;
         lock (this) {
@@ -205,7 +225,7 @@ public class UiSlider : MonoBehaviour {
         (0f).ToString(NormalizeFormat(format));
     }
 
-    private static bool IsFinite(float value) {
+    internal static bool IsFinite(float value) {
         return !float.IsNaN(value) && !float.IsInfinity(value);
     }
 

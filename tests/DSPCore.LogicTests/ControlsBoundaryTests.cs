@@ -42,6 +42,9 @@ internal static partial class Program
     {
         var ui = CreateTestSideSlider();
         Equal("0", ui.LabelText.text, "side slider initial label");
+        UiSlider slider = ui;
+        slider.WithFontSize(18);
+        Equal(18, ui.LabelText.fontSize, "the shared slider API styles the side label");
         int events = 0;
         ui.OnValueChanged += _ => events++;
 
@@ -84,13 +87,13 @@ internal static partial class Program
         Equal(7f, reentrant.Value, "side slider callback write applies");
         Equal("7", reentrant.LabelText.text, "side slider callback write updates label");
 
-        ThrowsUi<ArgumentOutOfRangeException>(() => UiSideSlider.CreateSlider(new RectTransform(), 0f, 0f, -1f),
+        ThrowsUi<ArgumentOutOfRangeException>(() => Ui.Slider(new RectTransform(), 0f, 0f, 1f, 0f, 5f, width: -1f, sideLabelWidth: 0f),
             "negative side slider width rejected");
-        ThrowsUi<ArgumentOutOfRangeException>(() => UiSideSlider.CreateSlider(new RectTransform(), 0f, 0f, 0f, float.NaN),
+        ThrowsUi<ArgumentOutOfRangeException>(() => Ui.Slider(new RectTransform(), 0f, 0f, 1f, 0f, 5f, sideLabelWidth: float.NaN),
             "NaN side slider text width rejected");
-        ThrowsUi<ArgumentOutOfRangeException>(() => UiSideSlider.CreateSlider(new RectTransform(), 0f, 0f, 5f, 10f, 0f),
+        ThrowsUi<ArgumentOutOfRangeException>(() => Ui.Slider(new RectTransform(), 0f, 0f, 5f, 10f, 0f, sideLabelWidth: 0f),
             "reversed side slider range rejected before creation");
-        ThrowsUi<ArgumentOutOfRangeException>(() => UiSideSlider.CreateSlider(new RectTransform(), 0f, 0f, float.NaN, 0f, 10f),
+        ThrowsUi<ArgumentOutOfRangeException>(() => Ui.Slider(new RectTransform(), 0f, 0f, float.NaN, 0f, 10f, sideLabelWidth: 0f),
             "NaN side slider value rejected before creation");
     }
 
@@ -128,7 +131,7 @@ internal static partial class Program
 
     private static void ProgressBarRejectsNonFinite()
     {
-        var bar = UiProgressBar.CreateProgressBar(new RectTransform(), "test-progress", 0f, 0f, 120f, 6f);
+        var bar = Ui.ProgressBar(new RectTransform(), 0f, 0f, 120f, 6f, objectName: "test-progress");
         bar.Progress = 0.5f;
         Equal(0.5f, bar.Progress, "finite progress is applied");
         float before = bar.FillImage.rectTransform.anchorMax.x;
@@ -144,24 +147,12 @@ internal static partial class Program
         Equal(0f, bar.FillImage.rectTransform.anchorMax.x, "underflow clears the old fill");
     }
 
-    private static UIComboBox ReadRawCombo(UiComboBox control)
-    {
-        return (UIComboBox)typeof(UiComboBox)
-            .GetField("_comboBox", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .GetValue(control)!;
-    }
-
-    private static UIComboBox ReadRawCornerCombo(UiCornerComboBox control)
-    {
-        return (UIComboBox)typeof(UiCornerComboBox)
-            .GetField("_comboBox", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .GetValue(control)!;
-    }
+    private static UIComboBox ReadRawCombo(UiComboBox control) => control.GetComponent<UIComboBox>()!;
 
     private static void ComboBoxNullAndShrink()
     {
-        var combo = UiComboBox.CreateComboBox(new RectTransform(), 0f, 0f);
-        var corner = UiCornerComboBox.CreateComboBox(new RectTransform(), 0f, 0f);
+        var combo = Ui.ComboBox(new RectTransform(), 0f, 0f);
+        var corner = Ui.ComboBox(new RectTransform(), 0f, 0f, corner: true);
         int selections = 0;
         combo.OnSelChanged += _ => selections++;
         corner.OnSelChanged += _ => selections++;
@@ -184,7 +175,12 @@ internal static partial class Program
             Equal("new", labels()[raw.itemIndex], "refill cannot resurrect an old selection");
         }
         ReplaceChoices(ReadRawCombo(combo), items => combo.WithItems(items), i => combo.WithIndex(i), () => combo.Items);
-        ReplaceChoices(ReadRawCornerCombo(corner), items => corner.WithItems(items), i => corner.WithIndex(i), () => corner.Items);
+        ReplaceChoices(ReadRawCombo(corner), items => corner.WithItems(items), i => corner.WithIndex(i), () => corner.Items);
+        string[] many = { "1", "2", "3", "4", "5", "6", "7", "8", "9" };
+        combo.WithItems(many);
+        corner.WithItems(many);
+        Equal(8, ReadRawCombo(combo).DropDownCount, "standard template limits the visible rows");
+        Equal(9, ReadRawCombo(corner).DropDownCount, "corner template fits the supplied rows");
         Equal(0, selections, "synchronizing either dropdown never submits a user choice");
         combo.BindOption((OptionEntry<int>)null!);
         corner.BindOption((OptionEntry<int>)null!);
@@ -197,10 +193,10 @@ internal static partial class Program
         var choices = new[] { new OptionChoice("a", "First"), new OptionChoice("b", "Second") };
         var mode = first.BindChoice("Mode", "a", choices, "Mode");
         var other = second.BindChoice("Mode", "a", choices, "Mode");
-        var combo = UiComboBox.CreateComboBox(new RectTransform(), 0f, 0f);
-        var corner = UiCornerComboBox.CreateComboBox(new RectTransform(), 0f, 0f);
+        var combo = Ui.ComboBox(new RectTransform(), 0f, 0f);
+        var corner = Ui.ComboBox(new RectTransform(), 0f, 0f, corner: true);
         var raw = ReadRawCombo(combo);
-        var rawCorner = ReadRawCornerCombo(corner);
+        var rawCorner = ReadRawCombo(corner);
         var changes = new List<string>();
         int selections = 0;
         combo.BindOption(mode, changes.Add);
@@ -251,9 +247,21 @@ internal static partial class Program
         combo.BindOption((OptionEntry<string>)null!);
         mode.Value = "a";
         Equal(1, changes.Count, "null string binding also detaches the callback");
-        typeof(UiCornerComboBox).GetMethod("OnDestroy", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(corner, null);
+        typeof(UiComboBox).GetMethod("OnDestroy", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(corner, null);
         entry.Value = TestMode.Second;
         Equal(0, rawCorner.itemIndex, "destroy removes enum listener");
+
+        var owner = new GameObject("window", typeof(RectTransform), typeof(UiWindow));
+        var nested = new GameObject("content", typeof(RectTransform));
+        nested.transform.SetParent(owner.transform, false);
+        var bound = Ui.ComboBox((RectTransform)nested.transform, 0, 0, corner: true).BindOption(mode);
+        mode.Value = "b";
+        Equal(1, ReadRawCombo(bound).itemIndex, "nested corner control receives option edits");
+        owner.GetComponent<UiWindow>()!._Free();
+        mode.Value = "a";
+        Equal(1, ReadRawCombo(bound).itemIndex, "window free releases the nested control subscription");
+        ReadRawCombo(bound).onItemIndexChange.Invoke();
+        Equal("a", mode.Value, "a released control cannot write into its former option");
     }
 
     private static void ButtonNullLabelMetrics()
@@ -345,7 +353,7 @@ internal static partial class Program
 
         int callbacks = 0;
         RectTransform? content = null;
-        var leaf = GridDsl.Node().Name("full").Span(1, 2).At(0, 0).Margin(2f).Padding(GridDsl.Inset(3f, 1f))
+        var leaf = GridDsl.Node().Name("full").Span(1, 2).At(0, 0).Margin(2f).Padding(3f, 1f)
             .OnBuilt(rect => { content = rect; callbacks++; });
         var full = GridDsl.Grid(cols: new[] { GridDsl.Px(60), GridDsl.Fr(1) }, children: new[] { leaf })
             .OnBuilt(root => { True(ReferenceEquals(root, parent), "plain grid uses supplied root"); callbacks++; });

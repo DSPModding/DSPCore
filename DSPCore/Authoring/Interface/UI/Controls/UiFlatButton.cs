@@ -50,7 +50,7 @@ public class UiFlatButton : MonoBehaviour {
     /// 创建带可选文本的轻量扁平按钮。
     /// Creates a lightweight flat button with an optional label.
     /// </summary>
-    public static UiFlatButton CreateFlatButton(RectTransform parent, float x, float y, string label = "",
+    internal static UiFlatButton CreateFlatButton(RectTransform parent, float x, float y, string label = "",
         Action onClick = null, int fontSize = 15) {
         InitBaseObject();
         var go = Instantiate(_baseObject, parent, false);

@@ -8,7 +8,7 @@ namespace DSPCore;
 /// DSPCore UI 文字的语义色板枚举，用于防止普通文本直接传入纯白触发 5x Bloom 过曝。
 /// Semantic text tones for DSPCore UI to avoid HDR bloom blow-out on standard text.
 /// </summary>
-public enum UiTextTone
+internal enum UiTextTone
 {
     /// <summary>常规正文与按钮标签。Standard body text and button labels.</summary>
     Body,
@@ -36,7 +36,7 @@ public enum UiTextTone
 /// DSPCore UI 文字材质模式，用于在无倍增默认材质与原版 5x HDR 发光材质之间切换。
 /// Text material modes selecting between non-multiplied Unity UI material and vanilla 5x HDR glow material.
 /// </summary>
-public enum UiTextMaterialMode
+internal enum UiTextMaterialMode
 {
     /// <summary>Unity 默认无倍增 UI 材质（material = null），杜绝 5x Bloom 过曝且完整支持 RectMask2D 裁剪。Default non-multiplied UI material with clean RectMask2D clipping.</summary>
     Default,
@@ -49,7 +49,7 @@ public enum UiTextMaterialMode
 /// 统一应用 UI 文字材质、语义色板与 HDR 亮度校准的工具。
 /// Helper for consistently applying UI text materials, semantic colors, and HDR brightness calibration.
 /// </summary>
-public static partial class UiPageLayout
+internal static partial class UiPageLayout
 {
     private static readonly Color DefaultBody = new(0xE0 / 255f, 0xE0 / 255f, 0xE0 / 255f, 0xEB / 255f);
     private static readonly Color DefaultTitle = new(0xFD / 255f, 0x96 / 255f, 0x5E / 255f, 0xF2 / 255f);

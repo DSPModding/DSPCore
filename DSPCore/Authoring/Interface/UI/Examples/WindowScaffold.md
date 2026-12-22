@@ -14,7 +14,7 @@
 - 先用 `mod.OptionsSection("General").BindBool("Enable", true, "Enable feature")` 创建句柄，再传给示例构造函数。子节点用 `.At(row, col)` 定位，`.OnBuilt(...)` 在控件生成后收到实际控件。
 - 窗口内容通常在 `_OnCreate` 或模组自己的初始化流程中创建。
 - `GridDsl.BuildLayout(...)` 只负责把布局节点投射成 Unity `RectTransform`。
-- `GridDsl.FormCard(...)`、`ListCard(...)`、`DetailCard(...)` 和 `StatusFooter(...)` 可以减少常见工具页的重复布局代码。
+- 用 `GridDsl.ContentCard(...)` 和 `StatusFooter(...)` 组织页面。在 `GridDsl.Node((_, row) => ...)` 里调用 `Ui.CheckBox(row, 0, 20, config)`，父节点会提供窗口归属。
 - 具体按钮行为、配置保存、解锁逻辑和业务页面仍由模组自己处理。
 
 ## 常见误用

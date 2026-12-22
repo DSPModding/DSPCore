@@ -166,7 +166,7 @@ internal static partial class Program
 
     private static void ProgressRejectsInvalidValuesBeforeRendering()
     {
-        var bar = UiProgressBar.CreateProgressBar(new RectTransform(), "ratio", 4f, 8f, 150f, 12f);
+        var bar = Ui.ProgressBar(new RectTransform(), 4f, 8f, 150f, 12f, objectName: "ratio");
         bar.Progress = 0.4f;
         foreach (float invalid in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity })
         {
@@ -217,7 +217,7 @@ internal static partial class Program
 
     private static void CornerSelectionRefreshesLabel()
     {
-        var corner = UiCornerComboBox.CreateComboBox(new RectTransform(), 0f, 0f);
+        var corner = Ui.ComboBox(new RectTransform(), 0f, 0f, corner: true);
         var combo = corner.GetComponent<UIComboBox>()!;
         var main = new GameObject("Main Button", typeof(Text));
         main.transform.SetParent(combo.transform, false);

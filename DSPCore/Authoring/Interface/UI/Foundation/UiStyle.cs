@@ -8,7 +8,7 @@ namespace DSPCore;
 /// DSPCore UI 框架的通用颜色和格式化工具。
 /// Common colors and formatting helpers for the DSPCore UI framework.
 /// </summary>
-public static partial class UiPageLayout
+internal static partial class UiPageLayout
 {
     /// <summary>
     /// 页面强调色，适合标题、强调条和选中态。

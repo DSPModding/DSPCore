@@ -9,6 +9,17 @@ internal sealed class OptionBindingCleanup : MonoBehaviour
     private UiWindow window;
     private Action cleanup;
 
+    internal static UiWindow FindWindow(RectTransform parent)
+    {
+        if (parent == null) throw new ArgumentNullException(nameof(parent));
+        for (Transform node = parent; node != null; node = node.parent)
+        {
+            var window = node.GetComponent<UiWindow>();
+            if (window != null) return window;
+        }
+        return null;
+    }
+
     internal static void AttachCleanup(GameObject target, UiWindow window, Action cleanup)
     {
         var binding = target.AddComponent<OptionBindingCleanup>();

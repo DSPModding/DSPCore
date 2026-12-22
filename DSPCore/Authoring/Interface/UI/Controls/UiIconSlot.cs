@@ -18,11 +18,11 @@ public static partial class Ui
     }
 
     /// <summary>创建物品槽，增产点数是整组总量。Creates an item slot with the total spray points of the stack.</summary>
-    public static UiItemSlot ItemSlot(RectTransform parent, float left, float top, ItemProto? item = null,
+    public static UiIconSlot ItemSlot(RectTransform parent, float left, float top, ItemProto? item = null,
         int? count = null, int inc = 0, float size = 40f)
     {
         UiIconSlot.Validate(item, count, inc);
-        var slot = new UiItemSlot(parent, left, top, size);
+        var slot = new UiIconSlot(parent, left, top, size);
         slot.SetStack(item, count, inc);
         return slot;
     }
@@ -30,7 +30,7 @@ public static partial class Ui
 
 /// <summary>点击时按住的修饰键，可组合使用。Modifier keys held at click time, in combination.</summary>
 [Flags]
-public enum UiClickModifiers
+internal enum UiClickModifiers
 {
     /// <summary>未按修饰键。No modifier is held.</summary>
     None = 0,
@@ -43,8 +43,10 @@ public enum UiClickModifiers
 }
 
 /// <summary>可重复绑定的原型图标、计数和原版提示。A reusable proto icon with a count and vanilla tooltip.</summary>
-public class UiIconSlot
+public sealed class UiIconSlot
 {
+    private readonly float size;
+    private Text? incText;
     private UiLocalizationWatcher? watcher;
     private SignalProto? signal;
 
@@ -54,6 +56,7 @@ public class UiIconSlot
         UiPagingValidation.RequireFinite(left, nameof(left));
         UiPagingValidation.RequireFinite(top, nameof(top));
         UiPagingValidation.RequirePositiveFinite(size, nameof(size));
+        this.size = size;
         var refs = UiPagingWidgets.CreateButton(parent, "icon-slot", left, top, size, size, () => OnClick?.Invoke(Modifiers()));
         Root = refs.Root;
         Button = refs.Button.UiButton;
@@ -73,9 +76,9 @@ public class UiIconSlot
     /// <summary>右下角数量文本。The lower-right count label.</summary>
     public Text CountText { get; }
     /// <summary>左键点击并传入当时的修饰键。Raised on a left click with its modifiers.</summary>
-    public event Action<UiClickModifiers>? OnClick;
+    public event Action<(bool Shift, bool Control, bool Alt)>? OnClick;
     /// <summary>右键点击并传入当时的修饰键。Raised on a right click with its modifiers.</summary>
-    public event Action<UiClickModifiers>? OnRightClick;
+    public event Action<(bool Shift, bool Control, bool Alt)>? OnRightClick;
 
     /// <summary>更换原型并重置旧角标，传空清除槽位。Replaces the proto and resets badges, or clears the slot for null.</summary>
     public void Bind(Proto? proto, int? count = null) => Apply(proto, count, 0);
@@ -102,10 +105,10 @@ public class UiIconSlot
         Icon.enabled = Icon.sprite != null;
         CountText.text = count.HasValue ? UiPageLayout.FormatCompact(count.Value) : string.Empty;
         CountText.gameObject.SetActive(count.HasValue);
-        if (this is UiItemSlot stack)
+        if (inc > 0 || incText != null)
         {
-            stack.IncText.text = inc > 0 ? "+" + UiPageLayout.FormatCompact(inc) : string.Empty;
-            stack.IncText.gameObject.SetActive(inc > 0);
+            IncText.text = inc > 0 ? "+" + UiPageLayout.FormatCompact(inc) : string.Empty;
+            IncText.gameObject.SetActive(inc > 0);
         }
         signal = proto as SignalProto;
         Button.tips = new();
@@ -139,28 +142,30 @@ public class UiIconSlot
         Button.UpdateTip();
     }
 
-    private static UiClickModifiers Modifiers()
+    private static (bool Shift, bool Control, bool Alt) Modifiers()
     {
         var keys = UiClickModifiers.None;
         if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) keys |= UiClickModifiers.Shift;
         if (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) keys |= UiClickModifiers.Control;
         if (Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt)) keys |= UiClickModifiers.Alt;
-        return keys;
+        return ((keys & UiClickModifiers.Shift) != 0, (keys & UiClickModifiers.Control) != 0,
+            (keys & UiClickModifiers.Alt) != 0);
     }
-}
 
-/// <summary>带增产角标的物品槽位。An item slot with a spray point badge.</summary>
-public sealed class UiItemSlot : UiIconSlot
-{
-    internal UiItemSlot(RectTransform parent, float left, float top, float size) : base(parent, left, top, size)
+    /// <summary>左上角增产点数，首次需要时创建。Creates the spray point badge on first use.</summary>
+    public Text IncText
     {
-        IncText = UiPageLayout.AddCenteredText(Root, 0, 0, size, size,
-            string.Empty, 12, UiPageLayout.Orange, TextAnchor.UpperLeft, "spray-points");
-        IncText.raycastTarget = false;
+        get
+        {
+            if (incText != null) return incText;
+            incText = UiPageLayout.AddCenteredText(Root, 0, 0, size, size,
+                string.Empty, 12, UiPageLayout.Orange, TextAnchor.UpperLeft, "spray-points");
+            incText.raycastTarget = false;
+            incText.gameObject.SetActive(false);
+            return incText;
+        }
     }
 
-    /// <summary>左上角的增产总点数。The total spray points in the upper-left corner.</summary>
-    public Text IncText { get; }
     /// <summary>更新物品、数量和增产总点数。Updates the item, count and total spray points.</summary>
     public void SetStack(ItemProto? item, int? count = null, int inc = 0) => Apply(item, count, inc);
 }

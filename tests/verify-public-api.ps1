@@ -106,18 +106,10 @@ $groupedInputs = @{
     # Identity, item profile, icon/tag and location must be valid together before registration.
     'ProtoPhaseContext.CreateItem'=6; 'ProtoPhaseContext.CreateBuilding'=6
     # A rectangle, its parent and the value or rendering callback displayed inside it.
-    'GridDsl.Inset'=4; 'LayoutInsets..ctor'=4; 'LayoutRect..ctor'=4
-    'Ui.InputField'=5; 'Ui.NumberField'=4; 'Ui.Pager'=4; 'Ui.ScrollView'=5; 'Ui.PagedList'=7; 'Ui.CardBrowser'=8
-    'UiCheckBox.CreateCheckBox'=4; 'UiCheckButton.CreateCheckButton'=4; 'UiImageButton.CreateImageButton'=4
-    'UiProgressBar.CreateProgressBar'=6; 'UiSideSlider.CreateSlider'=6; 'UiSlider.CreateSlider'=6
-    'UiRectTransformUtils.Clone'=4; 'UiRectTransformUtils.NormalizeRectWithMargin'=5
-    'UiWindow.AddCheckBox'=4; 'UiWindow.AddColumnButton'=4; 'UiWindow.AddText'=4
-    'UiWindow.AddSlider'=6; 'UiWindow.AddSideSlider'=6; 'UiWindow.AddTipsButton'=5
-    'UiPageLayout.AddCardSummary'=4; 'UiPageLayout.AddCardTitle'=5; 'UiPageLayout.AddCenteredText'=10
-    'UiPageLayout.AddEmptyStateHint'=6; 'UiPageLayout.AddHorizontalDivider'=4; 'UiPageLayout.AddVerticalDivider'=4
-    'UiPageLayout.CreateCard'=8; 'UiPageLayout.CreateContentCard'=6; 'UiPageLayout.CreateFlatPanel'=6
-    'UiPageLayout.CreateNavRow'=8; 'UiPageLayout.CreateScrollableArea'=7; 'UiPageLayout.CreateScrollableContentCard'=7
-    'UiPageLayout.CreateSectionHeader'=5; 'UiPageLayout.CreatePageHeader'=6; 'UiPageLayout.CreateFooterCard'=5
+    'GridDsl.Margin'=4; 'GridDsl.Padding'=4
+    'Ui.InputField'=5; 'Ui.NumberField'=4; 'Ui.ScrollView'=5; 'Ui.PagedList'=7; 'Ui.CardBrowser'=8
+    'Ui.CheckBox'=4; 'Ui.CheckButton'=4; 'Ui.ProgressBar'=5; 'Ui.Slider'=6; 'Ui.Clone'=4
+    'Ui.ColumnButton'=4; 'Ui.Text'=4; 'Ui.TipsButton'=5
     # World geometry, vertex channels and reusable destination buffers on rendering paths.
     'StellarVirtualMapping.MapPoint'=6; 'StellarVirtualMapping.TransformVertices'=8; 'VirtualMappedMesh.Draw'=6
     # Asset source (bundle + name), binding identity and destination (kind + ID).
@@ -190,18 +182,8 @@ try {
         $bind[0].ReturnType.FullName -cne 'DSPCore.ModContext' -or $module.GetType('DSPCore.ModBinding')) {
         $errors.Add('Expected only Bind(plugin) returning ModContext')
     }
-    $nodes = @($module.GetType('DSPCore.GridDsl').Methods | Where-Object {
-        $_.Name -in 'CheckBoxNode','LabeledSliderNode','LabeledComboBoxNode' -and $_.IsPublic -and
-        ($_.Parameters | Where-Object { $_.ParameterType.Name -eq 'OptionEntry`1' })
-    })
-    if ($nodes.Count -ne 4) { $errors.Add('Expected four option-bound grid overloads') }
-    foreach ($node in $nodes) {
-        $callback = $node.Parameters | Where-Object Name -eq 'onChanged'
-        $tooltip = $node.Parameters | Where-Object Name -eq 'tooltip'
-        if (!$callback.IsOptional -or !$tooltip.IsOptional -or $tooltip.Index -ne $callback.Index+1 -or
-            $tooltip.ParameterType.Name -ne 'UiGridTooltip' -or $null -ne $callback.Constant -or $null -ne $tooltip.Constant) {
-            $errors.Add("Grid parameters: $node")
-        }
+    foreach ($method in $module.GetType('DSPCore.UiWindow').Methods) {
+        if ($method.IsPublic -and $method.Name -cmatch '^Add[A-Z]') { $errors.Add("Create controls through Ui: $method") }
     }
     $labels = $module.GetType('DSPCore.MegaStructurePowerLabels')
     foreach ($name in 'Label1','Label2','Label3','Label4','CircleLabel','ShowLegend4') {

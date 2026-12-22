@@ -31,7 +31,7 @@ public sealed class PagedCardBrowserExample
             root,
             left: 0f,
             top: 0f,
-            width: UiPageLayout.DesignWidth,
+            width: root.rect.width,
             height: 640f,
             keySelector: entry => entry.Key,
             bindList: (index, entry, slot) => {
@@ -55,20 +55,5 @@ public sealed class PagedCardBrowserExample
         browser.RefreshInterval = 0.5f;
         browser.SelectionChanged += key => Debug.Log($"selected {key}");
         browser.Refresh(entries);
-    }
-
-    /// <summary>
-    /// 需要单独的分页条时直接创建 Ui.Pager。
-    /// Creates a standalone Ui.Pager when a compact pager strip is enough.
-    /// </summary>
-    /// <param name="root">父节点。Parent node.</param>
-    /// <returns>分页条控件。Pager control.</returns>
-    public UiPager BuildPager(RectTransform root)
-    {
-        UiPager pager = Ui.Pager(root, 0f, 0f, 270f, pageSize: 8, objectName: "example-pager");
-        pager.AttachWheel(root);
-        pager.PageChanged += changed => Debug.Log($"page {changed.PageIndex + 1}");
-        pager.SetCount(entries.Count);
-        return pager;
     }
 }

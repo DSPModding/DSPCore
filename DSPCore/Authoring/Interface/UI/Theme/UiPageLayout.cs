@@ -7,7 +7,7 @@ using static DSPCore.UiRectTransformUtils;
 namespace DSPCore;
 
 /// <summary>指定滚动卡片的滚动条显示方式。Controls scrollbar visibility on a scrollable card.</summary>
-public enum UiScrollbarMode
+internal enum UiScrollbarMode
 {
     /// <summary>需要滚动时显示。Shows the scrollbar when needed.</summary>
     AutoHide,
@@ -20,7 +20,7 @@ public enum UiScrollbarMode
 /// 贴合原版戴森球计划视觉语言的页面布局骨架：直角半透明底板、1px 细分割线、扁平导航行与细滚动条。
 /// Vanilla-DSP-styled page layout scaffold featuring sharp rectilinear translucent surfaces, 1px hairline dividers, flat nav rows, and slim scrollbars.
 /// </summary>
-public static partial class UiPageLayout {
+internal static partial class UiPageLayout {
     /// <summary>页面设计宽度。Gets the design width of a page.</summary>
     public const float DesignWidth = 1082f;
     /// <summary>页面设计高度。Gets the design height of a page.</summary>
@@ -669,7 +669,7 @@ public static partial class UiPageLayout {
 /// 页面区块视觉状态。
 /// Visual states for page surface borders.
 /// </summary>
-public enum CardVisualState {
+internal enum CardVisualState {
     /// <summary>普通边框。Uses a normal border.</summary>
     Normal,
     /// <summary>悬停边框。Uses a hover border.</summary>

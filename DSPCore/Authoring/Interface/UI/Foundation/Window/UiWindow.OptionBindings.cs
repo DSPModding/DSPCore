@@ -11,8 +11,12 @@ public partial class UiWindow
     /// 创建并双向绑定到 DSPCore 响应式布尔配置项的勾选框，窗口释放时自动退订。
     /// Adds a checkbox two-way bound to a reactive DSPCore boolean option entry, automatically unsubscribing on window free.
     /// </summary>
-    public UiCheckBox AddCheckBox(RectTransform parent, float x, float y, OptionEntry<bool> option, string label = "",
-        Action<bool> onChanged = null, int fontSize = 15)
+    internal UiCheckBox AddCheckBox(RectTransform parent, float x, float y, OptionEntry<bool> option, string label = "",
+        Action<bool> onChanged = null, int fontSize = 15) =>
+        CreateCheckBox(this, parent, x, y, option, label, onChanged, fontSize);
+
+    internal static UiCheckBox CreateCheckBox(UiWindow window, RectTransform parent, float x, float y,
+        OptionEntry<bool> option, string label, Action<bool> onChanged, int fontSize)
     {
         if (option == null) throw new ArgumentNullException(nameof(option));
         var descriptor = ResolveOptionDescriptor(option);
@@ -27,11 +31,10 @@ public partial class UiWindow
             ApplyOptionState(current, cb.gameObject, cb.SetEnable);
             ApplyOptionTooltip(current, cb.UiButton);
         };
-        AttachCleanup(cb.gameObject, this, cb.Unbind);
+        AttachCleanup(cb.gameObject, window, cb.Unbind);
         cb.UnbindPresentation = () => OptionRuntime.PresentationChanged -= onPresentation;
         OptionRuntime.PresentationChanged += onPresentation;
-        _maxX = Math.Max(_maxX, x + cb.Width);
-        MaxY = Math.Max(MaxY, y + cb.Height);
+        if (window != null) window.TrackControlBounds(x, y, new Vector2(cb.Width, cb.Height));
         return cb;
     }
 
@@ -39,15 +42,20 @@ public partial class UiWindow
     /// 创建并双向绑定到 DSPCore 响应式配置项的滑条，窗口释放时自动退订。
     /// Adds a slider two-way bound to a reactive DSPCore option entry, automatically unsubscribing on window free.
     /// </summary>
-    public UiSlider AddSlider<T>(RectTransform parent, float x, float y, OptionEntry<T> option,
-        ValueMapper<T> valueMapper, Action<T> onChanged = null, string format = "G", float width = 0f)
+    internal UiSlider AddSlider<T>(RectTransform parent, float x, float y, OptionEntry<T> option,
+        ValueMapper<T> valueMapper, Action<T> onChanged = null, string format = "G", float width = 0f) =>
+        CreateSlider(this, parent, x, y, option, valueMapper, onChanged, format, width, null);
+
+    internal static UiSlider CreateSlider<T>(UiWindow window, RectTransform parent, float x, float y, OptionEntry<T> option,
+        ValueMapper<T> valueMapper, Action<T> onChanged, string format, float width, float? sideLabelWidth)
     {
         if (option == null) throw new ArgumentNullException(nameof(option));
+        if (valueMapper == null) throw new ArgumentNullException(nameof(valueMapper));
         var descriptor = ResolveOptionDescriptor(option);
         string baseFormat = format;
         format = OptionRuntime.ResolveFormat(descriptor, format);
         var slider = UiSlider.CreateSlider(parent, x, y, SliderIndex(valueMapper, option.Value), valueMapper.Min, valueMapper.Max,
-            format, width);
+            format, width, sideLabelWidth);
         slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, option.Value));
         ApplyOptionState(descriptor, slider.gameObject, slider.SetEnable);
         bool updating = false;
@@ -94,7 +102,7 @@ public partial class UiWindow
                 updating = false;
             }
         };
-        AttachCleanup(slider.gameObject, this, () =>
+        AttachCleanup(slider.gameObject, window, () =>
         {
             slider.OnValueChanged -= onValueChanged;
             option.Changed -= listener;
@@ -104,13 +112,7 @@ public partial class UiWindow
         option.Changed += listener;
         OptionRuntime.PresentationChanged += onPresentation;
 
-        var rect = slider.RectTrans;
-        if (rect != null)
-        {
-            _maxX = Math.Max(_maxX, x + rect.sizeDelta.x);
-            MaxY = Math.Max(MaxY, y + rect.sizeDelta.y);
-        }
-
+        if (window != null) window.TrackControlBounds(x, y, slider.RectTrans.sizeDelta);
         return slider;
     }
 
@@ -118,7 +120,7 @@ public partial class UiWindow
     /// 创建并双向绑定到 DSPCore 响应式配置项的离散值滑条。
     /// Adds a slider two-way bound to a reactive DSPCore option entry using an ordered value array.
     /// </summary>
-    public UiSlider AddSlider<T>(RectTransform parent, float x, float y, OptionEntry<T> option, T[] valueList,
+    internal UiSlider AddSlider<T>(RectTransform parent, float x, float y, OptionEntry<T> option, T[] valueList,
         Action<T> onChanged = null, string format = "G", float width = 0f)
     {
         return AddSlider(parent, x, y, option, new ArrayMapper<T>(valueList), onChanged, format, width);
@@ -128,86 +130,15 @@ public partial class UiWindow
     /// 创建并双向绑定到 DSPCore 响应式配置项的侧边标签滑条，窗口释放时自动退订。
     /// Adds a side-labeled slider two-way bound to a reactive DSPCore option entry, automatically unsubscribing on window free.
     /// </summary>
-    public UiSideSlider AddSideSlider<T>(RectTransform parent, float x, float y, OptionEntry<T> option,
-        ValueMapper<T> valueMapper, Action<T> onChanged = null, string format = "G", float width = 0f, float textWidth = 0f)
-    {
-        if (option == null) throw new ArgumentNullException(nameof(option));
-        var descriptor = ResolveOptionDescriptor(option);
-        string baseFormat = format;
-        format = OptionRuntime.ResolveFormat(descriptor, format);
-        var slider = UiSideSlider.CreateSlider(parent, x, y, SliderIndex(valueMapper, option.Value), valueMapper.Min, valueMapper.Max,
-            format, width, textWidth);
-        slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, option.Value));
-        ApplyOptionState(descriptor, slider.gameObject, slider.SetEnable);
-        bool updating = false;
-        Action<T> listener = value =>
-        {
-            if (updating || slider == null) return;
-            updating = true;
-            try
-            {
-                slider.Slider.SetValueWithoutNotify(SliderIndex(valueMapper, value));
-                slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, value));
-                onChanged?.Invoke(value);
-            }
-            finally
-            {
-                updating = false;
-            }
-        };
-        Action<string, string, string> onPresentation = (owner, section, key) =>
-        {
-            if (slider == null || !MatchesOption(option, owner, section, key)) return;
-            descriptor = ResolveOptionDescriptor(option);
-            format = OptionRuntime.ResolveFormat(descriptor, baseFormat);
-            var current = option.Value;
-            slider.Slider.SetValueWithoutNotify(SliderIndex(valueMapper, current));
-            slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, current));
-            ApplyOptionState(descriptor, slider.gameObject, slider.SetEnable);
-        };
-        Action<float> onValueChanged = value =>
-        {
-            if (updating || slider == null) return;
-            updating = true;
-            try
-            {
-                var index = Mathf.RoundToInt(value);
-                var next = SnapOptionStep(descriptor, valueMapper, valueMapper.IndexToValue(index));
-                option.Value = next;
-                slider.Slider.SetValueWithoutNotify(SliderIndex(valueMapper, option.Value));
-                slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, option.Value));
-                onChanged?.Invoke(option.Value);
-            }
-            finally
-            {
-                updating = false;
-            }
-        };
-        AttachCleanup(slider.gameObject, this, () =>
-        {
-            slider.OnValueChanged -= onValueChanged;
-            option.Changed -= listener;
-            OptionRuntime.PresentationChanged -= onPresentation;
-        });
-        slider.OnValueChanged += onValueChanged;
-        option.Changed += listener;
-        OptionRuntime.PresentationChanged += onPresentation;
-
-        var rect = slider.RectTrans;
-        if (rect != null)
-        {
-            _maxX = Math.Max(_maxX, x + rect.sizeDelta.x);
-            MaxY = Math.Max(MaxY, y + rect.sizeDelta.y);
-        }
-
-        return slider;
-    }
+    internal UiSideSlider AddSideSlider<T>(RectTransform parent, float x, float y, OptionEntry<T> option,
+        ValueMapper<T> valueMapper, Action<T> onChanged = null, string format = "G", float width = 0f, float textWidth = 0f) =>
+        (UiSideSlider)CreateSlider(this, parent, x, y, option, valueMapper, onChanged, format, width, textWidth);
 
     /// <summary>
     /// 创建并双向绑定到 DSPCore 响应式配置项的离散值侧边标签滑条。
     /// Adds a side-labeled slider two-way bound to a reactive DSPCore option entry using an ordered value array.
     /// </summary>
-    public UiSideSlider AddSideSlider<T>(RectTransform parent, float x, float y, OptionEntry<T> option, T[] valueList,
+    internal UiSideSlider AddSideSlider<T>(RectTransform parent, float x, float y, OptionEntry<T> option, T[] valueList,
         Action<T> onChanged = null, string format = "G", float width = 0f, float textWidth = 0f)
     {
         return AddSideSlider(parent, x, y, option, new ArrayMapper<T>(valueList), onChanged, format, width, textWidth);
@@ -275,4 +206,23 @@ public partial class UiWindow
             corner = 2
         };
     }
+}
+
+public static partial class Ui
+{
+    /// <summary>创建双向绑定布尔选项的勾选框，默认显示选项名。Creates a two-way checkbox using the boolean option's display name by default.</summary>
+    public static UiCheckBox CheckBox(RectTransform parent, float x, float y, OptionEntry<bool> option, string label = "",
+        Action<bool> onChanged = null, int fontSize = 15) =>
+        UiWindow.CreateCheckBox(FindWindow(parent), parent, x, y, option, label, onChanged, fontSize);
+
+    /// <summary>按指定映射器双向绑定滑条，传入侧边标签宽度可切换样式。Binds a slider through a value mapper with an optional side label width.</summary>
+    public static UiSlider Slider<T>(RectTransform parent, float x, float y, OptionEntry<T> option,
+        UiWindow.ValueMapper<T> valueMapper, Action<T> onChanged = null, string format = "G", float width = 0f,
+        float? sideLabelWidth = null) =>
+        UiWindow.CreateSlider(FindWindow(parent), parent, x, y, option, valueMapper, onChanged, format, width, sideLabelWidth);
+
+    /// <summary>使用离散值的排序副本双向绑定滑条。Binds a slider to a sorted copy of the discrete values.</summary>
+    public static UiSlider Slider<T>(RectTransform parent, float x, float y, OptionEntry<T> option, T[] valueList,
+        Action<T> onChanged = null, string format = "G", float width = 0f, float? sideLabelWidth = null) =>
+        Slider(parent, x, y, option, new UiWindow.ArrayMapper<T>(valueList), onChanged, format, width, sideLabelWidth);
 }

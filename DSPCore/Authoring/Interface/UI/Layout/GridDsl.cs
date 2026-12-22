@@ -12,7 +12,7 @@ namespace DSPCore;
 /// <param name="Title">提示标题。Tooltip title.</param>
 /// <param name="Content">提示正文。Tooltip body.</param>
 /// <param name="OnBuilt">按钮创建回调。Button creation callback.</param>
-public sealed record UiGridTooltip(string Title, string Content = "", Action<UIButton> OnBuilt = null)
+internal sealed record UiGridTooltip(string Title, string Content = "", Action<UIButton> OnBuilt = null)
 {
     internal void Build(UiWindow window, RectTransform parent, float x, float y)
     {
@@ -46,17 +46,17 @@ public static partial class GridDsl {
     }
 
     /// <summary>创建非负的边距。Creates nonnegative edge insets.</summary>
-    public static LayoutInsets Inset(float all) {
+    internal static LayoutInsets Inset(float all) {
         return new(all);
     }
 
     /// <summary>创建非负的边距。Creates nonnegative edge insets.</summary>
-    public static LayoutInsets Inset(float horizontal, float vertical) {
+    internal static LayoutInsets Inset(float horizontal, float vertical) {
         return new(horizontal, vertical);
     }
 
     /// <summary>创建非负的边距。Creates nonnegative edge insets.</summary>
-    public static LayoutInsets Inset(float left, float top, float right, float bottom) {
+    internal static LayoutInsets Inset(float left, float top, float right, float bottom) {
         return new(left, top, right, bottom);
     }
 
@@ -73,7 +73,7 @@ public static partial class GridDsl {
     }
 
     /// <summary>设置节点外边距。Sets the node's outer margins.</summary>
-    public static T Margin<T>(this T node, LayoutInsets insets) where T : LayoutNode {
+    internal static T Margin<T>(this T node, LayoutInsets insets) where T : LayoutNode {
         node.OuterInsets = insets;
         return node;
     }
@@ -81,14 +81,30 @@ public static partial class GridDsl {
     /// <summary>为四边设置相同的外边距。Sets the same margin on all sides.</summary>
     public static T Margin<T>(this T node, float all) where T : LayoutNode => node.Margin(Inset(all));
 
+    /// <summary>分别设置水平和垂直外边距。Sets horizontal and vertical margin.</summary>
+    public static T Margin<T>(this T node, float horizontal, float vertical) where T : LayoutNode =>
+        node.Margin(Inset(horizontal, vertical));
+
+    /// <summary>按左、上、右、下设置外边距。Sets margin in left, top, right, bottom order.</summary>
+    public static T Margin<T>(this T node, float left, float top, float right, float bottom) where T : LayoutNode =>
+        node.Margin(Inset(left, top, right, bottom));
+
     /// <summary>设置内容内边距，保留强调条所需空间。Sets content padding while preserving space for an accent strip.</summary>
-    public static T Padding<T>(this T node, LayoutInsets insets) where T : LayoutNode {
+    internal static T Padding<T>(this T node, LayoutInsets insets) where T : LayoutNode {
         node.InnerInsets = insets;
         return node;
     }
 
     /// <summary>为四边设置相同的内边距。Sets the same padding on all sides.</summary>
     public static T Padding<T>(this T node, float all) where T : LayoutNode => node.Padding(Inset(all));
+
+    /// <summary>分别设置水平和垂直内边距。Sets horizontal and vertical padding.</summary>
+    public static T Padding<T>(this T node, float horizontal, float vertical) where T : LayoutNode =>
+        node.Padding(Inset(horizontal, vertical));
+
+    /// <summary>按左、上、右、下设置内边距。Sets padding in left, top, right, bottom order.</summary>
+    public static T Padding<T>(this T node, float left, float top, float right, float bottom) where T : LayoutNode =>
+        node.Padding(Inset(left, top, right, bottom));
 
     /// <summary>指定构建时的节点名称。Sets the node name used at build time.</summary>
     public static T Name<T>(this T node, string name) where T : LayoutNode {
@@ -136,7 +152,7 @@ public static partial class GridDsl {
     }
 
     /// <summary>创建无边框的滚动网格。Creates a borderless scrolling grid.</summary>
-    public static LayoutGrid ScrollableArea(float contentHeight, IReadOnlyList<LayoutTrack> rows = null,
+    internal static LayoutGrid ScrollableArea(float contentHeight, IReadOnlyList<LayoutTrack> rows = null,
         IReadOnlyList<LayoutTrack> cols = null, IReadOnlyList<LayoutNode> children = null,
         float rowGap = 0f, float columnGap = 0f) {
         var grid = Grid(rows, cols, children, rowGap, columnGap).Name("scroll-area");
@@ -147,7 +163,7 @@ public static partial class GridDsl {
     }
 
     /// <summary>创建页脚网格。Creates a footer grid.</summary>
-    public static LayoutGrid FooterCard(IReadOnlyList<LayoutTrack> rows = null, IReadOnlyList<LayoutTrack> cols = null,
+    internal static LayoutGrid FooterCard(IReadOnlyList<LayoutTrack> rows = null, IReadOnlyList<LayoutTrack> cols = null,
         IReadOnlyList<LayoutNode> children = null, float rowGap = 0f, float columnGap = 0f) {
         var grid = Grid(rows, cols, children, rowGap, columnGap).Name("footer-card").Padding(UiPageLayout.CardInnerPadding);
         grid.RootFactory = (parent, rect, name) => UiPageLayout.CreateFooterCard(parent, rect.Left, rect.Top,
@@ -163,7 +179,7 @@ public static partial class GridDsl {
     }
 
     /// <summary>创建带标题和摘要的页眉。Creates a page header with a title and summary.</summary>
-    public static LayoutLeaf<UiPageLayout.HeaderRefs> Header(string title, string summary = "") {
+    internal static LayoutLeaf<UiPageLayout.HeaderRefs> Header(string title, string summary = "") {
         return new("page-header", (_, parent, objectName) => UiPageLayout.CreatePageHeader(parent, 0f, 0f,
             parent.sizeDelta.x, parent.sizeDelta.y, title, summary, objectName));
     }
@@ -171,7 +187,7 @@ public static partial class GridDsl {
     // ==================== 控件节点 ====================
 
     /// <summary>创建靠左的卡片标题节点。Creates a left-aligned card title.</summary>
-    public static LayoutLeaf<Text> CardTitleNode(string title, int fontSize = UiPageLayout.CardTitleFontSize) {
+    internal static LayoutLeaf<Text> CardTitleNode(string title, int fontSize = UiPageLayout.CardTitleFontSize) {
         return new("card-title-node", (wnd, root, objectName) => {
             Text text = UiPageLayout.AddCenteredText(root, 0f, 0f, root.sizeDelta.x, root.sizeDelta.y,
                 title, fontSize, Orange, TextAnchor.MiddleLeft, objectName);
@@ -194,7 +210,7 @@ public static partial class GridDsl {
     /// 标签和值组成的一行，适合表单和详情属性。
     /// A label/value row for forms and detail properties.
     /// </summary>
-    public static LayoutLeaf<Text> LabeledValueNode(string label, string value, int labelWidth = 180,
+    internal static LayoutLeaf<Text> LabeledValueNode(string label, string value, int labelWidth = 180,
         int fontSize = UiPageLayout.BodyFontSize) {
         return new("labeled-value-node", (_, root, objectName) => {
             float h = root.sizeDelta.y;
@@ -213,7 +229,7 @@ public static partial class GridDsl {
     /// 标准表单卡片：标题 + 多行标签和值。
     /// Standard form card: title plus label/value rows.
     /// </summary>
-    public static LayoutGrid FormCard(string title, IReadOnlyList<UiFormRowDescriptor> rows, float rowHeight = 32f, bool strong = false) {
+    internal static LayoutGrid FormCard(string title, IReadOnlyList<UiFormRowDescriptor> rows, float rowHeight = 32f, bool strong = false) {
         IReadOnlyList<UiFormRowDescriptor> effectiveRows = rows ?? Array.Empty<UiFormRowDescriptor>();
         for (int i = 0; i < effectiveRows.Count; i++) {
             if (effectiveRows[i] == null) throw new ArgumentNullException(nameof(rows), "Form rows must not contain null entries.");
@@ -234,7 +250,7 @@ public static partial class GridDsl {
     /// 标准列表卡片：标题 + 可选操作按钮的列表项。
     /// Standard list card: title plus list items with an optional action button.
     /// </summary>
-    public static LayoutGrid ListCard(string title, IReadOnlyList<UiListItemDescriptor> items,
+    internal static LayoutGrid ListCard(string title, IReadOnlyList<UiListItemDescriptor> items,
         Action<UiListItemDescriptor> onSelect = null, string actionText = null, float rowHeight = 46f, bool strong = false) {
         IReadOnlyList<UiListItemDescriptor> effectiveItems = items ?? Array.Empty<UiListItemDescriptor>();
         for (int i = 0; i < effectiveItems.Count; i++) {
@@ -256,7 +272,7 @@ public static partial class GridDsl {
     /// 标准详情卡片：标题、摘要和属性行。
     /// Standard detail card: title, summary, and property rows.
     /// </summary>
-    public static LayoutGrid DetailCard(UiDetailDescriptor detail, float rowHeight = 32f, bool strong = false) {
+    internal static LayoutGrid DetailCard(UiDetailDescriptor detail, float rowHeight = 32f, bool strong = false) {
         if (detail == null) throw new ArgumentNullException(nameof(detail));
         IReadOnlyList<UiFormRowDescriptor> properties = detail.Properties ?? Array.Empty<UiFormRowDescriptor>();
         for (int i = 0; i < properties.Count; i++) {
@@ -312,7 +328,7 @@ public static partial class GridDsl {
     }
 
     /// <summary>创建带标签和可选提示的下拉框。Creates a dropdown with a label and optional tooltip.</summary>
-    public static LayoutLeaf<UiComboBox> LabeledComboBoxNode(int selectedIndex, string label, string[] items,
+    internal static LayoutLeaf<UiComboBox> LabeledComboBoxNode(int selectedIndex, string label, string[] items,
         Action<int> onChanged = null, UiGridTooltip tooltip = null, int fontSize = UiPageLayout.BodyFontSize) {
         return new("labeled-combo-node", (wnd, root, objectName) => {
             float cellW = SafeExtent(root.sizeDelta.x);
@@ -331,7 +347,7 @@ public static partial class GridDsl {
     }
 
     /// <summary>创建填满单元格宽度的下拉框。Creates a dropdown spanning the cell width.</summary>
-    public static LayoutLeaf<UiComboBox> ComboBoxNode(int fontSize = UiPageLayout.BodyFontSize) {
+    internal static LayoutLeaf<UiComboBox> ComboBoxNode(int fontSize = UiPageLayout.BodyFontSize) {
         return new("combo-node", (wnd, root, objectName) => {
             float cellW = root.sizeDelta.x;
             float cellH = root.sizeDelta.y;
@@ -341,7 +357,7 @@ public static partial class GridDsl {
     }
 
     /// <summary>创建带标签的勾选框。Creates a labeled checkbox.</summary>
-    public static LayoutLeaf<UiCheckBox> CheckBoxNode(bool initialValue, string label,
+    internal static LayoutLeaf<UiCheckBox> CheckBoxNode(bool initialValue, string label,
         int fontSize = UiPageLayout.BodyFontSize) {
         return new("checkbox-node", (wnd, root, objectName) => {
             float cellH = root.sizeDelta.y;
@@ -352,7 +368,7 @@ public static partial class GridDsl {
     }
 
     /// <summary>创建在单元格内居中的图标按钮。Creates an image button centered in the cell.</summary>
-    public static LayoutLeaf<UiImageButton> ImageButtonNode(Proto proto = null, float size = 40f) {
+    internal static LayoutLeaf<UiImageButton> ImageButtonNode(Proto proto = null, float size = 40f) {
         return new("image-button-node", (wnd, root, objectName) => {
             float cellW = root.sizeDelta.x;
             float cellH = root.sizeDelta.y;
@@ -365,7 +381,7 @@ public static partial class GridDsl {
     }
 
     /// <summary>创建显示指定提示的按钮。Creates a button displaying the supplied tooltip.</summary>
-    public static LayoutLeaf<UIButton> TipsButtonNode(string tipTitle, string tipContent) {
+    internal static LayoutLeaf<UIButton> TipsButtonNode(string tipTitle, string tipContent) {
         return new("tips-button-node", (wnd, root, objectName) => {
             float cellH = root.sizeDelta.y;
             float cy = cellH / 2f;

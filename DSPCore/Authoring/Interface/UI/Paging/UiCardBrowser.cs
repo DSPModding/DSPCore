@@ -270,10 +270,9 @@ public sealed class UiCardBrowser<T>
     /// Pushes an item snapshot and renders both list and detail.
     /// </summary>
     /// <param name="items">条目快照；为空时按空列表处理。Item snapshot; null is treated as an empty list.</param>
-    /// <returns>本次刷新的可见变化标记。Visible change flags for this refresh.</returns>
-    public UiPagingChange Refresh(IReadOnlyList<T> items)
+    public void Refresh(IReadOnlyList<T> items)
     {
-        return list.Refresh(items);
+        list.Refresh(items);
     }
 
     private void RefreshEmptyText()

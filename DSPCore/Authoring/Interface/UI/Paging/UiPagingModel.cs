@@ -9,7 +9,7 @@ namespace DSPCore;
 /// Visible change flags produced by one refresh.
 /// </summary>
 [Flags]
-public enum UiPagingChange
+internal enum UiPagingChange
 {
     /// <summary>没有任何可见变化。No visible change.</summary>
     None = 0,

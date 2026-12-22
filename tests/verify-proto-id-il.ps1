@@ -244,11 +244,10 @@ try {
     Write-Output '[PASS] DSPCore assembly has no Nebula or legacy framework reference'
     $export = $plugin.GetType('DSPCore.LayoutSnapshotExporter').Methods | Where-Object Name -eq 'ExportNow'
     Assert-IL 'Layout snapshots respect explicit tech pages' (($export.Body.Instructions | ForEach-Object ToString) -join "`n") 'TechPageRuntime::PageForProto'
-    foreach ($class in 'UiComboBox','UiCornerComboBox') {
-        $set = $plugin.GetType("DSPCore.$class").Methods | Where-Object Name -eq 'SetIndex'
-        $ops = ($set.Body.Instructions | ForEach-Object ToString) -join "`n"
-        Assert-IL "$class preserves explicit selection" $ops 'ldc.i4.0.*stfld .*::InitItemIndexSelf.*::set_itemIndex'
-    }
+    if ($plugin.GetType('DSPCore.UiCornerComboBox').BaseType.FullName -ne 'DSPCore.UiComboBox') { throw 'Corner dropdown must reuse the normal binding and selection path' }
+    $set = $plugin.GetType('DSPCore.UiComboBox').Methods | Where-Object Name -eq 'SetIndex'
+    $ops = ($set.Body.Instructions | ForEach-Object ToString) -join "`n"
+    Assert-IL "Both dropdown styles preserve explicit selection" $ops 'ldc.i4.0.*stfld .*::InitItemIndexSelf.*::set_itemIndex'
     foreach ($class in 'UiCheckButton','UiCheckBox') {
         $bind = $plugin.GetType("DSPCore.$class").Methods | Where-Object Name -eq 'SetOptionEntry'
         $ops = ($bind.Body.Instructions | ForEach-Object ToString) -join "`n"
@@ -258,10 +257,8 @@ try {
         Assert-IL "$class clears the old delegate" $ops 'remove_Changed.*ldnull\n[^\n]+stfld [^\n]+::_optionChanged'
         Assert-IL "$class unbinds the previous entry" $ops 'ldfld [^\n]+::_option\n.*remove_Changed.*stfld [^\n]+::_option\n'
     }
-    foreach ($class in 'UiComboBox','UiCornerComboBox') {
-        $unbind = $plugin.GetType("DSPCore.$class").Methods | Where-Object Name -eq 'Unbind'
-        Assert-IL "$class releases the shared binding" (($unbind.Body.Instructions | ForEach-Object ToString) -join "`n") 'UiComboBinding::UnbindOption'
-    }
+    $unbind = $plugin.GetType('DSPCore.UiComboBox').Methods | Where-Object Name -eq 'Unbind'
+    Assert-IL "Both dropdown styles release the shared binding" (($unbind.Body.Instructions | ForEach-Object ToString) -join "`n") 'UiComboBinding::UnbindOption'
     $combo = $plugin.GetType('DSPCore.UiComboBinding')
     $bind = $combo.Methods | Where-Object Name -eq 'BindOption'
     Assert-IL 'Dropdown rebind replaces both subscriptions' (($bind.Body.Instructions | ForEach-Object ToString) -join "`n") '::UnbindOption\(\).*stfld [^\n]+::_unbind\n.*add_Changed.*add_PresentationChanged'

@@ -324,13 +324,11 @@ public sealed class UiPagedList<T>
     /// Pushes an item snapshot and renders the current page.
     /// </summary>
     /// <param name="items">条目快照；为空时按空列表处理。Item snapshot; null is treated as an empty list.</param>
-    /// <returns>本次刷新的可见变化标记。Visible change flags for this refresh.</returns>
-    public UiPagingChange Refresh(IReadOnlyList<T> items)
+    public void Refresh(IReadOnlyList<T> items)
     {
         UiPagingChange change = state.Sync(items);
         if ((change & UiPagingChange.Selection) != 0) selectionChangedPending = true;
         Render();
-        return change;
     }
 
     /// <summary>

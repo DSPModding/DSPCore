@@ -2,19 +2,14 @@
 
 [Building windows and inspectors](Examples/BuildingWindow.md) · [Slots, text input, scrolling and dialogs](Examples/StandardControls.md)
 
-For `OptionEntry<T>` bindings, `CheckBoxNode`, `LabeledSliderNode` and `LabeledComboBoxNode` take an optional `onChanged` callback before `tooltip` and style options. Read the current labels through `UiComboBox.Items` or `UiCornerComboBox.Items`.
-
-The UI block provides common Unity UI scaffolding for DSPCore: window lifecycle helpers, tabbed windows, base controls, declarative grid layout, themed cards, and small descriptor objects.
-
-It does not provide concrete business pages. A mod's own pages, navigation, unlock rules, save state, and business buttons remain owned by that mod or by the relevant authoring capability.
+Use `mod.CreateWindow<T>(name, title)` to create a window after the game UI is ready. Build controls with `Ui` and pass the parent rectangle first. For example, `Ui.Button(root, 8, 24, "Apply", Apply)` creates a localized button. Your mod decides when to open the window and what each action does.
 
 ## What This Block Gives You
 
 - Shared window creation, initialization, update, close, and destroy flow, so each mod does not need to patch `UIRoot` again.
-- Reusable controls such as check boxes, combo boxes, sliders, flat buttons, image buttons, and image button groups.
-- `GridDsl`, `LayoutGrid`, `LayoutTrack`, and `LayoutInsets` for fixed-size UI layout without hand-written coordinate math in every page.
-- `GridDsl.FormCard(...)`, `ListCard(...)`, `DetailCard(...)`, and `StatusFooter(...)` for common tool-page scaffolds.
-- `UiPageLayout` for vanilla-DSP rectilinear translucent surfaces, 1px horizontal/vertical hairline dividers, frameless section headers, flat sidebar nav rows, slim scrollbars, and state borders (no jarring rounded card boxes).
+- Reusable controls such as check boxes, combo boxes, sliders, flat buttons, and image buttons.
+- `GridDsl`, `LayoutGrid`, `LayoutTrack`, and `Margin` / `Padding` for fixed-size UI layout without hand-written coordinate math in every page.
+- `GridDsl.ContentCard`, `ScrollableContentCard` and `StatusFooter` for common tool pages.
 - Use `button.Clone(parent, id, titleKey, onClick, tooltipKey)` for an independent copy of a vanilla button.
 
 Bind a vanilla building with `mod.BindBuildingWindow<T>(itemId, bind)` or pass a local key or `"other.mod:key"` for mod buildings. The caller owns the window. Dispose the handle to detach it. See [building windows](Examples/BuildingWindow.md).
@@ -92,43 +87,36 @@ Runtime behavior:
 
 ## Capability: Base Controls And Reactive Option Binding
 
-Current control wrappers include:
+The parent rectangle determines the containing window, including through nested panels. Controls can also live in a vanilla inspector. Text, buttons, checkboxes, dropdowns and sliders use the left midpoint at `(x, y)` measured from the parent’s top left. They contribute to `window.AutoFitWindowSize()`. Use `window.DestroyWindow()` for permanent removal.
 
-- `UiCheckButton` and `UiCheckBox` accept `OptionEntry<bool>`.
-- `UiComboBox` and `UiCornerComboBox` accept `OptionEntry<int>`, `OptionEntry<TEnum>` and `OptionEntry<string>` with `OptionChoice[]` labels and values.
-- Use `BindOption(entry, onChanged)` to bind or rebind either dropdown. Call `Unbind()` to disconnect the option. String choices show localized labels and write raw values. Rebinding and destruction release the old subscription.
-- Subscribe with `+=` and unsubscribe with `-=`. `OnChecked` supplies a `bool`, `OnValueChanged` a `float`, and `OnSelChanged` a zero-based index. Button `OnClick` handlers use `Action`.
-- `UiFlatButton`
-- `UiImageButton`
-- `UiImageButtonGroup`
-- `UiProgressBar` (sharp vanilla-style horizontal progress bar with `GridDsl.ProgressBarNode` and `UiProgressBar.CreateProgressBar`)
-- `UiSideSlider`
-- `UiSlider`
+| Task | Call | Behavior |
+| --- | --- | --- |
+| Label or hint | `Ui.Text(root, 8, 20, title)`, `Ui.TipsButton(root, 200, 20, title, body)` | Labels size to their translated text. |
+| Action | `Ui.Button(root, 8, 56, title, Apply)`, `Ui.FlatButton(root, 8, 56, title, Apply)` | Pass a localized title and a click callback. |
+| Equal columns | `Ui.ColumnButton(root, 0, 2, 56, title, Apply)` | Columns start at zero across the 1082 px design width. |
+| Proto button | `Ui.ImageButton(root, 8, 96, item)` | Set `Selected`, call `SetCount` or subscribe to `OnClick`. |
+| Boolean option | `Ui.CheckBox(root, 8, 140, enabled)`, `Ui.CheckButton(root, 8, 140, enabled)` | Pass an initial bool or a reactive option. The bound checkbox defaults to the option display name. |
+| Dropdown | `Ui.ComboBox(root, 8, 180, corner: true).WithItems("A", "B").BindOption(mode)` | Omit `corner` for the standard style capped at eight visible rows. Read translated choices via `Items`. |
+| Slider | `Ui.Slider(root, 8, 220, multiplier, new[] { 1, 2, 5 }, sideLabelWidth: 48)` | Omit the side width for a handle label. Positive widths align right, zero or negative widths align left. |
+| Progress | `Ui.ProgressBar(root, 8, 250, 200, 10)` | Uses the top-left corner. Assign a finite `Progress` value, clamped to 0–1. |
 
-Window controls and their factories take the parent before the coordinates. For example, use `window.AddButton(root, 8, 20, "Apply", Apply)` or `window.AddColumnButton(root, 0, 2, 20, "Apply", Apply)` for equal columns. Call `window.DestroyWindow()` to release the window permanently.
+For an unbound slider, pass `value, minValue, maxValue`. Bound sliders accept a nonempty discrete array (sorted on a copy) or a `UiWindow.ValueMapper<T>`, including `new UiWindow.RangeValueMapper<int>(1, 10)`. The option overloads require a non-null entry. A bound slider uses the option’s format, step and editability. Dropdowns bind to integer indices, enums or string choices. String choices supply their own localized labels and write raw values. `WithItems` copies keys and preserves selection on language changes. Only user selections fire `OnSelChanged`.
 
-Start grid bindings with the source, label and items or mapper. Pass a change handler before an optional `UiGridTooltip`, for example `GridDsl.CheckBoxNode(enabled, "Show", Refresh, new UiGridTooltip("Show", "Show the preview"))`. A scrollable content card shows an automatic scrollbar by default. Set `scrollbarMode: UiScrollbarMode.Hidden` to keep scrolling without the bar.
+Rebinding with `BindOption` releases the old source on toggles and dropdowns. `Unbind()` disconnects it explicitly. Window release or control destruction disconnects option listeners. Subscribe once at creation. `OnChecked` reports a bool, `OnValueChanged` a float and `OnSelChanged` a zero-based index. `WithLabelText` and `WithTip` accept localization keys on controls that support them.
 
-`window.AddText(...)` and `window.AddTipsButton(...)` track bounds for automatic sizing. `UiWindow` and `GridDsl` support direct `OptionEntry<T>` binding through `CheckBoxNode`, `SliderNode`, `LabeledSliderNode` and `LabeledComboBoxNode`. The discrete `AddSideSlider` overload defaults `textWidth` to 0. Positive values right-align the label. `UiPageLayout` provides colors, text materials and layout helpers. `UiRectTransformUtils` handles positioning and button extensions.
-
-The option overloads of `AddCheckBox`, `AddSlider`, `AddSideSlider` and `Ui.InputField` require a non-null `OptionEntry<T>`. Window and grid bindings follow changes in visibility and editability and disconnect on control destruction or window release. Both dropdowns update the displayed label after `WithIndex`, `WithItems` or a language change. Only user selections fire `OnSelChanged`.
-
-Pass localization keys to `WithLabelText` on `UiCheckBox`, `UiCheckButton` and `UiFlatButton`, or to a button's `WithTip`. Language and translation updates refresh labels and tips while preserving checked state. `WithItems` on `UiComboBox` and `UiCornerComboBox` copies the original keys and preserves selection on language changes without writing back to bound options.
-
-Control boundary contract:
+### Control behavior
 
 - `UiSlider`: `WithMinMaxValue` rejects NaN, Infinity, and `min > max`; rejected calls leave the previous range and label unchanged. After applying a new range, the current value clamps into that range without raising `OnValueChanged`. `Value` rejects non-finite values and clamps finite values into the current range; programmatic writes are silent and do not raise `OnValueChanged`, while user drags raise the callback. Callbacks may reenter value updates. Keep Unity control operations on the main thread. `WithLabelFormat` validates the format before mutating state; null or empty falls back to `G`, and an invalid format keeps the previous format and label.
 - `UiCheckBox` / `UiCheckButton`: `Unbind()` releases the previous source. While bound, external option changes synchronize `Checked` and the check image (`UiCheckButton` also refreshes its colors); clicking or setting `Checked` in code writes back to the bound source, but only clicks raise `OnChecked`. Synchronizing writes do not recursively trigger themselves, destroy automatically unsubscribes, and rebinding detaches old delegates so the old source no longer affects the control.
-- `UiSideSlider`, `UiProgressBar`, `UiComboBox` / `UiCornerComboBox`: side sliders share `UiSlider` range, value, and format validation, silent programmatic writes, and callback dispatch outside the lock, validating width, text width, range, and value before creation; `UiProgressBar.Progress` rejects NaN and Infinity so the fill `anchorMax.x` is never corrupted; dropdowns accept `WithItems()` and `Unbind()`, clamp the selected index to the last item on shrink, and reset to 0 when emptied.
+- Side labels require a finite width and a finite nonnegative track width. `UiComboBox` clamps the index when choices shrink and resets to zero when cleared.
 - `UiFlatButton` / `UiCheckButton`: missing `LabelText` no longer throws during width/height calculation or `UpdateSize`; `UiCheckButton` still measures from `RectTrans`.
-- `UiImageButtonGroup`: null, non-member, and destroyed buttons are ignored or pruned; duplicate adds do not create duplicate members, and removing a member clears its `Group`.
-- To set state, assign `button.Selected`, `toggle.Checked`, `slider.Value` or `bar.Progress`. Selecting an image button still updates its group. Use `WithSize` and `WithLabelFormat` for styling. Assigning a slider value refreshes its formatted label. `SetLabelText` overrides the label until the next refresh.
+- To set state, assign `button.Selected`, `toggle.Checked`, `slider.Value` or `bar.Progress`. Use `WithSize` and `WithLabelFormat` for styling. Assigning a slider value refreshes its formatted label. `SetLabelText` overrides the label until the next refresh.
 
 ## Item slots, icons and clicks
 
-After game UI initialization, use `Ui.ItemSlot(parent, left, top, item, count, inc)` to create a `UiItemSlot`. Coordinates start at the parent's top left. The default size is 40 pixels. `SetStack` updates the icon, lower-right count, upper-left `+total spray points` badge and vanilla item tooltip together. Omit the count to hide it or pass `0` to show zero. Spray points must be nonnegative and positive points require a positive item count. Your mod handles inventory transfers and persistence.
+After game UI initialization, use `Ui.ItemSlot(parent, left, top, item, count, inc)` to create a `UiIconSlot`. Coordinates start at the parent's top left. The default size is 40 pixels. `SetStack` updates the icon, lower-right count, upper-left `+total spray points` badge and vanilla item tooltip together. Omit the count to hide it or pass `0` to show zero. Spray points must be nonnegative and positive points require a positive item count. Your mod handles inventory transfers and persistence.
 
-`Ui.IconSlot` returns a `UiIconSlot`. Call `Bind(proto, count)` to switch among positive-ID `ItemProto`, `RecipeProto` and standalone `SignalProto` objects. Recipes use vanilla recipe tooltips. Signals show their name in a vanilla text tooltip. Resolve encoded signals to their underlying proto first. `Bind(null)` clears the icon, tooltip and badges. Both slots report left and right clicks through `OnClick` and `OnRightClick`. Their `UiClickModifiers` flags can combine `Shift`, `Control` and `Alt`. Subscribe once at creation. Rebinding retains listeners.
+`Ui.IconSlot` returns a `UiIconSlot`. Call `Bind(proto, count)` to switch among positive-ID `ItemProto`, `RecipeProto` and standalone `SignalProto` objects. Recipes use vanilla recipe tooltips. Signals show their name in a vanilla text tooltip. Resolve encoded signals to their underlying proto first. `Bind(null)` clears the icon, tooltip and badges. Both slots report left and right clicks through `OnClick` and `OnRightClick`. The callback receives a tuple of booleans. Use `keys.Shift`, `keys.Control` and `keys.Alt` to check the modifiers held together at click time. Subscribe once at creation. Rebinding retains listeners.
 
 ## Input, scrolling and confirmation
 
@@ -141,7 +129,7 @@ See the [scenario](Examples/StandardControls.md) and [example code](Examples/Sta
 
 ## Capability: Declarative Grid Layout
 
-Each child needs `.At(row, col)` with zero-based indices. `.Span(rowSpan, colSpan)` defaults to one cell. `.Margin(...)` and `.Padding(...)` take a uniform value or `GridDsl.Inset(...)` for individual edges. Repeated settings use the last value. `.Name(...)` sets the node name. `.OnBuilt(...)` adds a handler each time. Grids pass their container before building children. Control nodes pass the typed control after creation.
+Each child needs `.At(row, col)` with zero-based indices. `.Span(rowSpan, colSpan)` defaults to one cell. `.Margin(...)` and `.Padding(...)` take one value, a horizontal and vertical pair, or four values in left, top, right, bottom order. Repeated settings use the last value. `.Name(...)` sets the node name. `.OnBuilt(...)` adds a handler each time. Grids pass their container before building children. Control nodes pass the typed control after creation.
 
 ```csharp
 var root = GridDsl.Grid(
@@ -150,41 +138,14 @@ var root = GridDsl.Grid(
     rowGap: 16f,
     children:
     [
-        GridDsl.Header("Title", "Summary").At(0, 0),
+        GridDsl.TextNode("Title", fontSize: 20).At(0, 0),
         GridDsl.ContentCard().At(1, 0).Span(1, 1).Margin(4f).Padding(8f).Name("body")
     ]);
 ```
 
 `GridDsl.BuildLayout(window, parent, root)` builds the layout nodes into a `RectTransform` hierarchy.
 
-`GridDsl` card factories reject null form rows, list items, or detail descriptors with `ArgumentNullException`, clamp long-label combo and slider widths to finite non-negative values, and make negative `labelWidth` values collapse to zero in `LabeledValueNode`. `LayoutTrack`, `LayoutInsets`, and `LayoutRect` accept only finite non-negative values; negative, `NaN`, or infinite values throw `ArgumentOutOfRangeException`. `GridDsl.BuildLayout` treats negative or non-finite `rowGap` / `columnGap` as 0 and rejects negative or out-of-range `row` / `col`, non-positive `rowSpan` / `colSpan`, and spans beyond remaining tracks before indexing track arrays instead of silently clamping invalid spans to 1.
-
-## Capability: Form, List, And Detail Scaffolds
-
-Common tool pages can use the standard card helpers directly:
-
-```csharp
-GridDsl.FormCard("Status", rows).At(1, 0);
-GridDsl.ListCard("Items", items, item => SelectItem(item)).At(1, 0);
-GridDsl.DetailCard(detail).At(1, 1);
-GridDsl.StatusFooter("Ready", "Close", Close).At(2, 0);
-```
-
-These helpers only generate layout nodes. Form rows use `UiFormRowDescriptor`, list items use `UiListItemDescriptor`, and detail panels use `UiDetailDescriptor`. Selection callbacks and concrete business state remain owned by the caller.
-
-## Capability: Vanilla-Style Layout & Divider Primitives (`UiPageLayout`)
-
-Rectangle helpers take `parent, left, top, width, height` followed by required content and an optional `objectName`. For example, `UiPageLayout.CreateContentCard(parent, 8, 12, 320, 180)` uses the default name. `CreateScrollableArea` and `CreateScrollableContentCard` take `contentHeight` before the name.
-
-- **Hairline dividers**: `AddHorizontalDivider` and `AddVerticalDivider` (1px horizontal/vertical rules).
-- **Flat surfaces & section headers**: `CreateFlatPanel` (sharp rectilinear translucent pane with optional 1px frame) and `CreateSectionHeader` (title + optional count + 1px underline).
-- **Flat sidebar nav rows**: `CreateNavRow` (transparent idle fill, subtle cyan active fill, sharp 3px cyan left indicator bar matching vanilla tutorial/options sidebars).
-- **Borderless scroll areas**: `CreateScrollableArea` (with auto-hiding slim 5px scrollbar and `RectMask2D` clipping).
-- **Page scaffolds**: `CreatePageHeader` (frameless header band + 1px cyan bottom rule), `CreateFooterCard` (frameless footer band + 1px top rule), `CreateContentCard` / `CreateScrollableContentCard` (sharp 1px hairline surfaces), `AddEmptyStateHint`, and `SetCardState`.
-
-`UiPageLayout.Apply(text, UiTextTone.Body)` applies the default text material and semantic color. `UiTextMaterialMode.VanillaGlow5x` uses a calibrated palette to prevent overexposure.
-
-Set `bar.Progress` to a finite ratio. Values clamp to 0–1. NaN and either infinity throw `ArgumentOutOfRangeException` and leave the fill unchanged. `AddCardHeader` prefers the parent's resolved `rect.width` (falling back to `sizeDelta.x`) for its separator width so horizontally stretched scroll containers do not collapse. A nav row hover tint restores its normal color when disabled.
+Use `GridDsl.Px` and `GridDsl.Fr` to size tracks. Track values and insets must be finite and nonnegative. Invalid gaps become zero. Missing positions, out-of-bounds cells and nonpositive or overflowing spans are rejected before indexing. Use `TextNode` or `ButtonNode` for single cells. For other controls, pass a builder such as `GridDsl.Node((_, row) => Ui.CheckBox(row, 0, 20, enabled)).At(0, 0)`. See the [window example](Examples/WindowScaffoldExample.cs).
 
 ## Cloning a vanilla button
 
@@ -200,16 +161,13 @@ button.SetText("example.copy.label");
 `button.BindTooltip(refresh, richTitle: true)` refreshes only that button on binding and pointer entry. Update `tips.tipTitle` and `tips.tipText` in the callback. Rebinding replaces the callback only after a successful initial refresh. Rich titles take effect before measurement. Reusing a tooltip for a plain title restores the previous setting. The binding lives as long as the button.
 
 
-## Capability: Paging Controls (`Ui.Pager` / `Ui.PagedList<T>` / `Ui.CardBrowser<T>`)
+## Paged lists and card browsers
 
-The three entries share one paging state so pages no longer hand-roll page labels, slot rebuilds, and detail scroll resets:
-
-- `Ui.Pager(parent, left, top, width, pageSize, objectName)`: previous and next buttons plus a page label. Read `PageIndex`, `PageCount` and `PageSize` directly. `SetCount(count)` writes the item count and clamps an out-of-range page; `Step(delta)`, `SetPage(page)`, `Previous()`, and `Next()` turn pages and raise `PageChanged`; `AttachWheel(area)` binds wheel paging to any rectangle.
-- Previous and next buttons default to the `DSPCore.UI.Pager.Previous` / `DSPCore.UI.Pager.Next` localization keys (`zh-CN`: “上一页”/“下一页”, `en-US`: “Previous”/“Next”); `PreviousLabel` / `NextLabel` accept either keys or literal text, custom text refreshes on the existing controls when the language or localization revision changes, and a null or empty value clears that button label.
+Lists and browsers include localized page controls. Read `list.PageIndex` and `list.PageCount` or use `browser.List`. Configure the page label with `PageFormat` as shown in the [paging guide](Paging/README-EN.md).
 
 The optional final `configure` callback sets `ObjectName`, `PageSize` and `EmptyText`. Card browsers also accept `ListWidth`, `HeaderHeight` and `FooterHeight`. Both fixed areas default to zero height.
 
-- `Ui.PagedList<T>(parent, left, top, width, height, keySelector, bind, configure)`: creates a fixed number of slots and renders only the current page. `bind(index, item, slot)` writes an item into a `UiPagedSlot` (`Title`, `Subtitle`, `Status`, `Icon`, `Progress`). `Refresh(items)` pushes a snapshot and returns `UiPagingChange` flags.
+- `Ui.PagedList<T>(parent, left, top, width, height, keySelector, bind, configure)`: creates a fixed number of slots and renders only the current page. `bind(index, item, slot)` writes an item into a `UiPagedSlot` (`Title`, `Subtitle`, `Status`, `Icon`, `Progress`). `Refresh(items)` renders the snapshot. Read `SelectedKey`, `SelectedIndex` and `IsEmpty` after refresh.
 - `Ui.CardBrowser<T>(parent, left, top, width, height, keySelector, bindList, bindDetail, configure)`: paged list on the left plus scrolling detail on the right; `bindDetail(item, detail)` writes `detail.Title` and `detail.Body`, and the detail remeasures and scrolls back to top when the selected key changes.
 
 Runtime behavior:
@@ -219,12 +177,12 @@ Runtime behavior:
 - When the list shrinks, the control clamps the page to the last available one and hides surplus slots.
 - Slot reuse: slot nodes are built once and page turns only rebind visible slots; a hidden slot rebinds by full index when it reappears.
 - Optional incremental refresh: setting `Source` and `RefreshInterval` (seconds) makes the control pull snapshots on that interval; with `VersionSelector` provided, slots and detail whose key and version are unchanged skip binding. Without a version selector every refresh rebinds conservatively, while text writes still deduplicate by string comparison.
-- Only the frontmost hit receives wheel input. Overlays must accept raycasts. Nested `ScrollRect` controls scroll first. Wheel paging pauses during text entry. Disable it with `WheelPaging` on lists or `DetachWheel()` on a standalone pager.
+- Only the frontmost hit receives wheel input. Overlays must accept raycasts. Nested `ScrollRect` controls scroll first. Wheel paging pauses during text entry. Disable it with `WheelPaging` on lists.
 - Detail scroll-to-top: `UiCardBrowser<T>` calls `ScrollToTop` when the selected key changes; a version update of the same selection only remeasures height and keeps the reading position.
 - Card browser boundary: `Ui.CardBrowser<T>` requires finite `left`, `top`, `width`, `height`, and `listWidth`, positive sizes, and `listWidth + 16 < width`; the detail card starts at `listWidth + 16` with width `width - listWidth - 16`. `Invalidate` or replacing `VersionSelector` forces detail rebinding while keeping the scroll position for the same selected key; a same-key version update also only remeasures height. When `bindDetail` throws, this detail commit is not recorded and the next refresh retries at the same version; reentrant selection changes inside `bindDetail` win, and the outer bind does not overwrite the newer state or scroll to top twice. Changing `EmptyText` while empty immediately remeasures the empty body height. Built-in detail binding is driven by the list's post-render `AfterRender` hook and is verified separately from the external `SelectionChanged` callback.
 - Hot path: per-frame checks read `Time.unscaledTime`, `Input.mouseScrollDelta`, and booleans without string concatenation, LINQ, or new collections; page labels, button state, text content, and borders are written only when values change.
 
-Subscribe with `pager.PageChanged += current => ...` and `browser.SelectionChanged += key => ...`. See [the card browser example](Examples/PagedCardBrowser.md).
+Subscribe with `browser.SelectionChanged += key => ...`. See [the card browser example](Examples/PagedCardBrowser.md).
 
 ## What This Block Does Not Own
 
