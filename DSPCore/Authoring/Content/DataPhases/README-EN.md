@@ -19,11 +19,17 @@ Use a stable local key and a `preferredId` when creating an item, recipe or tech
 
 ## Code and file modes
 
-Use `Vanilla.Item.铁块`, `Vanilla.Recipe.铁块` and `Vanilla.Tech.电磁学` in code. Identifiers use language-independent game keys. Repeated technology names have an ID suffix.
+Copy one [localized Vanilla.cs template](../../../../Templates/Vanilla/) into your mod project. The English template provides `Vanilla.Item.IronIngot`, `Vanilla.Recipe.IronIngot` and `Vanilla.Tech.Electromagnetism`. A suffix such as `_1` in `Vanilla.Tech.MechaCore_1` denotes the starting level. Changing the game language does not affect compiled mods.
 
-For file mode call `mod.ImportContent(File.ReadAllText(mod.Resources.ResolvePath("content.json")))` once after binding in `Awake`. Open the [sample](Examples/content.json) in the [layout editor](../../../../tools/DSPCore.LayoutEditor/README-EN.md), move cells or edit connections, export “模组内容 JSON” and replace the file before the next launch. Avoid duplicate declarations in code.
+After binding in `Awake`, choose one [import source](Examples/ContentImportExample.cs) and import each declaration once.
+
+- `mod.ImportContentFile("content.json")` reads from the mod resource root and respects `.Assets(...)`.
+- `mod.ImportEmbeddedContent("Example.Assets.content.json")` uses the full manifest name in the bound assembly. Pass `assembly: resources` to read from a loaded companion assembly.
+- `mod.ImportContent(json)` accepts JSON text directly.
+
+All three validate up to 16 × 1024 × 1024 characters before registering tabs and callbacks. Read failures throw. Open the [sample](Examples/content.json) in the [layout editor](../../../../tools/DSPCore.LayoutEditor/README-EN.md), move cells or edit connections, export “模组内容 JSON” and replace the file before the next launch. Avoid duplicate declarations in code.
 
 - Use `format: "dspcore-content"` and `schemaVersion: 1`. IDs from 1 to 11999 must be unique within each table. A local `key` creates a prototype in Data. References use the file ID and resolve through the stable key. Use `target` for existing stable keys. With neither field the ID addresses an existing prototype directly, typically a vanilla one.
 - Give each custom tab a file slot of at least 3. Supply a title to register a local ID, or only the slot and qualified ID to use another mod's page. Grid indices encode file slot, row and column. Zero hides the entry. Pages 1 and 2 are vanilla.
-- Supply item type, stack size, icon, tag and cell. Buildings use `prefabPath` instead of type. Recipes pair input and output arrays with quantity arrays and use ticks for `timeSpend`. Technologies use points per hash in `itemPoints` and total hashes in `hashNeeded`.
+- Supply item type, stack size, icon, tag and cell. Buildings use `prefabPath` instead of type. An explicit `gridIndex` of 0 on a non-building item selects `CreateHiddenItem`. You may omit or leave empty either `iconPath` or `iconTag`. Nonempty values follow the regular item rules. Recipes pair input and output arrays with quantity arrays and use ticks for `timeSpend`. Technologies use points per hash in `itemPoints` and total hashes in `hashNeeded`.
 - DataUpdates edits existing item cells and build indices, recipe cells and technology names, positions, pages, visibility, prerequisites, unlocks and hash totals. Invalid declarations fail before registration. Check logs for missing phase targets. Supply translations and assets separately.

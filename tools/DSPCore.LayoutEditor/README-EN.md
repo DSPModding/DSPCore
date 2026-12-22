@@ -1,6 +1,6 @@
 # DSPCore Layout Editor
 
-**Game import** — Use “模组内容 JSON” to export all changes and original file declarations as `content.json`. Pass its text to `mod.ImportContent` once. Other export modes remain independent. [Schema and example](../../DSPCore/Authoring/Content/DataPhases/README-EN.md).
+**Game import** — Use “模组内容 JSON” to export all changes and original file declarations as `content.json`. Put it in your mod’s asset directory and call `mod.ImportContentFile("content.json")` once after binding. For embedded JSON use `mod.ImportEmbeddedContent(name, assembly)`. JSON uses numeric IDs directly. If you prefer names in C#, copy one [Vanilla template](../../Templates/Vanilla/) into your mod project. Other export modes remain independent. [Schema and example](../../DSPCore/Authoring/Content/DataPhases/README-EN.md).
 
 [简体中文](README.md) | **English**
 

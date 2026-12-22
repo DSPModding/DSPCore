@@ -6,11 +6,13 @@
 
 Use `ResearchCost.Seconds(300, new ItemAmount(6001, 200))` for 200 blue matrices over five minutes at 60 hashes/s. The raw equivalent is `ResearchCost.Hash(18000, new ItemAmount(6001, 40))`. Non-integral points per hash are rejected. Actual speed varies with power, labs and upgrades.
 
-The first available product supplies the recipe name, description, tag and cell. Leave the recipe icon empty to use vanilla fallback. Pass grid 0 only for hidden items. Inline icon tags use 1–6 ASCII letters or digits and ignore case.
+The first available product supplies the recipe name, description, tag and cell. Leave the recipe icon empty to use vanilla fallback. Inline icon tags use 1–6 ASCII letters or digits and ignore case.
+
+`ItemProto token = data.CreateHiddenItem("token", EItemType.Material, 100)` creates an internal item without a grid cell. Supply a valid type and a positive stack size. By default the icon path and tag are empty and no icon is registered. Add `.Icon("token.png")` and `.IconTag("token")` independently as needed. `CreateItem` and `CreateBuilding` require both even at grid index zero.
 
 ## Icons, duration and build bar slots
 
-`IconFromEmbedded("Example.Icons.chip.png")` uses the bound plugin assembly on all three builders. `Icon("chip.png")` resolves relative to the mod resource root. Mount companion assemblies through `mod.Resources` and pass the virtual path to `Icon`.
+`IconFromEmbedded("Example.Icons.chip.png")` uses the bound plugin assembly on all three builders. `Icon("chip.png")` resolves relative to the mod resource root. For one icon use `.IconFromEmbedded("Example.Icons.chip.png", assembly: icons)` with a loaded assembly. The second argument still sets the fallback icon ID. For multiple icons mount a companion assembly through `mod.Resources` and pass the virtual path to `Icon`.
 
 `TimeSeconds(0.125)` gives 8 ticks at 60 ticks per second. Half ticks round up with a one-tick minimum. Nonpositive, nonfinite and overflowing durations throw and leave the previous value intact. `ShowAsExplicit(false)` clears the Explicit flag enabled on new recipes. `Handcraft` and `Productive` control their respective flags independently. See [recipe types and machine keys](../GameEnums/README-EN.md).
 
@@ -20,7 +22,7 @@ Fixed `BuildBar(category, row, index)` slots report `builder.buildbar.failed` wi
 
 - **Ends hardcoded integer ID collisions**: Declare items, recipes, and techs with string keys (`"key"` locally, `"modGuid:key"` across mods). DSPCore automatically assigns safe runtime IDs strictly below DSP's `12000` vanilla array cap and records active mappings inside `.dspcore` saves.
 - **One-call building cloning**: `data.CloneBuilding(...)` clones the source `ItemProto`, allocates a free `ModelIndex`, deep-clones `ModelProto` and `PrefabDesc` arrays, and exposes `.ConfigurePrefab(...)` and `.ConfigureModel(...)` directly on the chain.
-- **Forward & cross-mod symbolic references**: `RecipeProtoBuilder` (`.Input(...)`, `.Output(...)`, `.UnlockByTech(...)`) and `TechProtoBuilder` (`.PreTech(...)`, `.Matrix(...)`, `.UnlockRecipe(...)`) accept string keys and defer resolution until all phases finish before cache rebuild.
+- **Forward & cross-mod symbolic references**: `RecipeProtoBuilder` (`.Input(...)`, `.Output(...)`, `.UnlockByTech(...)`) and `TechProtoBuilder` (`.PreTech(...)`, `.UnlockRecipe(...)`) as well as research costs such as `new ItemAmount("com.other.mod:matrix", 10)` accept string keys and defer resolution until all phases finish before cache rebuild.
 - **Safe defaults & vanilla `Preload`**: Populates non-null arrays/strings, sets `TechProto.Published = true`, and runs vanilla `Preload`/`Preload2` automatically.
 
 ## Public APIs
@@ -47,7 +49,7 @@ Use `.BuildBar(category)` during loading for grouped placement in categories 1�
 | Method | Game behavior |
 | --- | --- |
 | `.LabTech(false)` | Switch from lab research (the default) to item unlocks. |
-| `.Matrix(item, points)` | Append to `Items` and `ItemPoints` in order without changing the mode. Base quantity is `HashNeeded * ItemPoints / 3600`. For example, 7200 hashes at 10 points cost 20 items. |
+| `ResearchCost.Hash(hashes, new ItemAmount(item, points))` | Supply all costs when creating the tech. DSPCore fills `Items` and `ItemPoints` in order. Base quantity is `HashNeeded * ItemPoints / 3600`. For example, 7200 hashes at 10 points cost 20 items. |
 | `.PreTech(tech)`, `.PreTechImplicit(tech)` | Append explicit or implicit prerequisites. Only explicit ones draw lines. `.RequirePreTechsMax()` sets `PreTechsMax` to require the maximum prerequisite level. |
 | `.Hidden().PreItem(item)` | Vanilla shows a hidden node once every listed item or the tech itself is unlocked. With no items it checks explicit prerequisites. |
 | `.Published(false)` | Marks a published tech as under development. `.Published()` restores the default. |
@@ -61,11 +63,11 @@ Item and tech references accept integer IDs, local keys and `modGuid:key`. DSPCo
 ## Defaults, Conflicts, and Boundaries
 
 - **Local vs cross-mod keys**: Keys without `:` resolve under the current mod GUID; keys with `:` resolve as `modGuid:key`.
-- `CreateBuilding(key, prefabPath, stackSize, iconPath, iconTag, gridIndex)` creates a building. `CloneBuilding(key, sourceItemKey)` clones every model variant from a visible source. `CreateSignal(key, iconPath, gridIndex)` and `CreateTutorial(key, layoutFileName, determinatorName)` return native protos. See [stable identities](../ProtoRegistration/README-EN.md) for allocation ranges.
+- `CreateBuilding(key, prefabPath, stackSize, iconPath, iconTag, gridIndex)` creates a building. `CloneBuilding(key, sourceItemKey)` clones every model variant from a visible source. `CreateSignal(stableId, iconPath, gridIndex)` and `CreateTutorial(stableId, layoutFileName, determinatorName)` accept a local key or `ProtoStableId` with a preferred ID and aliases. Both return native protos. See [stable identities](../ProtoRegistration/README-EN.md) for allocation ranges.
 - **Missing optional targets**: Unresolved symbolic references log a warning rather than crashing startup.
-- **Declaration validation**: `.StackSize(...)` must be positive; integer IDs, counts, and points passed to `.Input(...)`, `.Output(...)`, and `.Matrix(...)` must be positive, and string keys cannot be blank; `.UnlockLike(sourceItemId)` requires a positive source item ID. Invalid arguments throw `ArgumentException` or `ArgumentOutOfRangeException` immediately instead of entering deferred resolution.
+- **Declaration validation**: `.StackSize(...)` must be positive; integer IDs, counts, and points passed to `.Input(...)`, `.Output(...)`, and `ItemAmount` must be positive, and string keys cannot be blank; `.UnlockLike(sourceItemId)` requires a positive source item ID. Invalid arguments throw `ArgumentException` or `ArgumentOutOfRangeException` immediately instead of entering deferred resolution.
 - **Virtual icon order**: Calling `.Icon(...)` with a virtual path before that virtual icon is mounted queues the pending `IconPath`; mounting the matching virtual icon writes the path back to `Proto.IconPath`, so mount order does not lose the final path.
-- Access the native object through `.Proto` or edit its fields inline with `.Configure(...)`.
+- Item, recipe and tech builders implicitly convert to their corresponding native proto in one direction. The result is the same instance as `.Proto`. A null builder converts to null. Edit fields inline with `.Configure(...)`.
 
 ## Examples
 

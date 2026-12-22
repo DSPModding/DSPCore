@@ -56,7 +56,7 @@ public sealed partial class ModResourcePack
         Icons.Register(new IconDescriptor(id, OwnerModGuid, IconAssetPaths.AssemblyFile(dllPathOrFileName, resourceName), fallbackIconId));
 
     /// <summary>将资源 DLL 中的图标绑定到目标原型。Binds an icon from a resource DLL to a target proto.</summary>
-    public void BindAssemblyIconToProto(string id, string dllPathOrFileName, string resourceName,
+    internal void BindAssemblyIconToProto(string id, string dllPathOrFileName, string resourceName,
         ProtoKind targetKind, int targetProtoId, string? fallbackIconId = null) =>
         Icons.Register(new IconDescriptor(
             id,

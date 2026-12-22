@@ -16,6 +16,8 @@
 - `aliases`：旧版本 key 列表。DSPCore 会先尝试复用 alias 已有映射，再写入新 key。
 - `purpose`：注册目的说明，便于错误报告和日志定位。
 
+`CreateSignal` 和 `CreateTutorial` 沿用传入的稳定身份。示例把 `tower-online` 改名为 `tower-ready`，保留旧键作为别名，独立信号的优先编号为 901。
+
 ## 运行时前提
 
 在 DSPCore 应用 Proto 阶段前注册。推荐在 `mod.Data(...)` 里声明基础 Proto，在 `DataUpdates` 或 `DataFinalFixes` 中处理跨模组调整。

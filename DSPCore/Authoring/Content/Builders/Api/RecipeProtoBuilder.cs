@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 
 namespace DSPCore;
 
@@ -25,6 +26,9 @@ public sealed class RecipeProtoBuilder
     /// The underlying recipe proto being built.
     /// </summary>
     public RecipeProto Proto { get; }
+
+    /// <summary>直接取得已登记的配方原型，空构建器返回空值。Returns the registered recipe proto or null for a null builder.</summary>
+    public static implicit operator RecipeProto(RecipeProtoBuilder builder) => builder?.Proto!;
 
     /// <summary>
     /// 跨模组标准稳定标识符（格式：ownerModGuid:stableKey）。
@@ -171,9 +175,9 @@ public sealed class RecipeProtoBuilder
     public RecipeProtoBuilder IconFromAssetBundle(string bundlePath, string assetName, string? fallbackIconId = null) =>
         BindIcon(IconAssetPaths.AssetBundle(bundlePath, assetName), fallbackIconId);
 
-    /// <summary>从绑定模组的程序集读取嵌入图标。Loads an embedded icon from the bound mod assembly.</summary>
-    public RecipeProtoBuilder IconFromEmbedded(string resourceName, string? fallbackIconId = null) =>
-        BindIcon(IconAssetPaths.Embedded(DspCore.Diagnostics.GetBoundAssembly(ownerModGuid), resourceName), fallbackIconId);
+    /// <summary>从指定程序集读取嵌入图标，默认使用绑定模组的程序集。Loads an embedded icon from the specified assembly or the bound mod assembly by default.</summary>
+    public RecipeProtoBuilder IconFromEmbedded(string resourceName, string? fallbackIconId = null, Assembly? assembly = null) =>
+        BindIcon(IconAssetPaths.Embedded(assembly ?? DspCore.Diagnostics.GetBoundAssembly(ownerModGuid), resourceName), fallbackIconId);
 
     private RecipeProtoBuilder BindIcon(string path, string? fallbackIconId, string? virtualPath = null)
     {

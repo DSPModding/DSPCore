@@ -29,7 +29,20 @@ function Test-Examples {
     if (!$examples.Count) { throw 'No author examples found' }
     $out = "$root/DSPCore/obj/$Configuration/AuthorExamples"
     [void][IO.Directory]::CreateDirectory($out)
-    $argsFile = @($refs | ForEach-Object { '-r:"' + $_ + '"' }) + @($examples | ForEach-Object { '"' + $_.FullName + '"' })
+    $languages = 'zh-CN','en-US','de-DE','fr-FR','es-ES','ja-JA','ko-KO','ru-RU'
+    $baseline = $null
+    foreach ($language in $languages) {
+        $path = "$root/Templates/Vanilla/$language/Vanilla.cs"
+        $text = Get-Content -Raw -Encoding UTF8 $path
+        if ($text -notmatch 'internal static class Vanilla\b') { throw "Template must be internal: $language" }
+        $ids = [regex]::Matches($text, 'class (Item|Recipe|Tech)\b| = (\d+);') | ForEach-Object Value
+        if (!$baseline) { $baseline = $ids -join ',' }
+        if ($ids.Count -ne 655 -or ($ids -join ',') -ne $baseline) { throw "Inconsistent vanilla IDs: $language" }
+        & dotnet $compiler -nologo -langversion:latest -target:library "-r:$framework/mscorlib.dll" "-out:$out/Vanilla.$language.dll" $path
+        if ($LASTEXITCODE) { throw "Invalid vanilla template: $language" }
+    }
+    Write-Output "[PASS] $($languages.Count) independent vanilla templates"
+    $argsFile = @('"' + $root + '/Templates/Vanilla/zh-CN/Vanilla.cs"') + @($refs | ForEach-Object { '-r:"' + $_ + '"' }) + @($examples | ForEach-Object { '"' + $_.FullName + '"' })
     Set-Content "$out.rsp" $argsFile -Encoding UTF8
     & dotnet $compiler -nologo -langversion:latest -nullable:enable -target:library "-out:$out.dll" "@$out.rsp"
     if ($LASTEXITCODE) { throw 'Author examples failed to compile' }

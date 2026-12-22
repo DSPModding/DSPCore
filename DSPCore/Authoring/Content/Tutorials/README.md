@@ -10,7 +10,7 @@ Tutorials 是指引或教程原型注册入口。它只表达“注册 TutorialP
 mod.DataFinalFixes(data => data.RegisterTutorial("machine-guide", tutorialProto));
 ```
 
-指引内容、触发条件、前后链路和本地化键由作者准备。新指引也可用 `data.CreateTutorial(key, layoutFileName, determinatorName, ...)` 直接创建并登记。
+指引内容、触发条件、前后链路和本地化键由作者准备。新指引也可用 `data.CreateTutorial(stableId, layoutFileName, determinatorName, ...)` 直接创建并登记。`stableId` 可传本地键或带优先编号和旧键的 `ProtoStableId`。
 
 ## 示例
 

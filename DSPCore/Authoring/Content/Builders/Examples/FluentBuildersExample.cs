@@ -23,7 +23,7 @@ public sealed class QuantumPlugin : BaseUnityPlugin
 
         mod.Data(data =>
         {
-            var part = data.CreateItem("quantum-chip", EItemType.Component, 200,
+            ItemProto part = data.CreateItem("quantum-chip", EItemType.Component, 200,
                 "chip.png", "chip", GridIndexes.From(tab, 1, 1)).Name(chip);
 
             data.CloneBuilding("quantum-assembler", 2305).Name(Name("quantum.assembler", "量子制造台", "Quantum Assembler"))

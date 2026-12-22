@@ -84,7 +84,7 @@ pack.IconFromAssetBundle(
 
 资源 DLL、AssetBundle 和本地 PNG 目录都能挂载成虚拟 `Resources` 路径，例如 `Assets/example/icons/machine`。挂载后可以直接设置原型的 `IconPath`，也可以把同样的路径传给物品、配方或科技构建器的 `.Icon(...)`。若先调用 `.Icon(...)` 再挂载对应虚拟图标，挂载完成后会回写到原型的 `IconPath`。虚拟路径和挂载前缀按大小写不敏感匹配；只提供 `Texture2D` 的图标在查找时会包装成缓存的 `Sprite`。[挂载方法与路径规则](../../Foundation/Resources/README.md#虚拟图标路径)
 
-只用 DLL 里的一张图时，可以用 `pack.IconFromAssemblyFile(...)` 注册共享图标，或用 `pack.BindAssemblyIconToProto(...)` 直接绑定目标。解析图标时，DSPCore 按图标所属模组查找 DLL。对单个 AssetBundle 或绑定插件的嵌入图标，三个构建器都提供 `.IconFromAssetBundle(bundlePath, assetName)` 和 `.IconFromEmbedded(resourceName)`。
+用 `pack.IconFromAssemblyFile(...)` 注册资源 DLL 中的共享图标。对物品、配方或科技构建器，使用 `.IconFromAssetBundle(bundlePath, assetName)` 或 `.IconFromEmbedded(resourceName)` 直接绑定图标。默认读取绑定插件的程序集。指定其他已加载的程序集时写 `.IconFromEmbedded(resourceName, assembly: icons)`，第二个参数仍为备用图标 ID。
 
 PNG 会转换成带 mipmap 的 `ARGB32` 纹理，使用双线性过滤和 Clamp 边界。AB 包使用导入时的纹理格式和尺寸。
 
@@ -100,18 +100,17 @@ DSPCore 在底层接管 `IconSet.Create()` 并提供全自动扩容：
 
 ## 功能：把图标应用到目标 Proto
 
-如果 descriptor 指定了 `TargetKind` 和 `TargetProtoId`，DSPCore 会尝试把解析出的 sprite 写到目标 Proto：
+使用与目标类型对应的方法，传入原型编号即可绑定图标。
 
 ```csharp
-pack.BindIconToProto(
+pack.ItemIcon(
     id: "example-item-icon",
     assetPath: "example-item.png",
-    targetKind: ProtoKind.Item,
-    targetProtoId: 9554,
+    itemId: 9554,
     fallbackIconId: "example-icon");
 ```
 
-资源包上的 typed helper 是这个高级入口的短写：`pack.ItemIcon(...)` 等价于复用 pack 的 owner/root，并把 `targetKind` 固定为 `ProtoKind.Item`。
+已有原型可通过 `pack.MountResourceAssembly(...)` 或 `pack.MountAssetBundle(...)` 挂载一组图标，再把虚拟路径传给 `pack.ItemIcon(...)` 等对应方法。
 
 ## 调用后 DSPCore 会怎么处理
 
@@ -130,7 +129,6 @@ pack.BindIconToProto(
 - 不创建 Proto；目标物品、配方、科技等必须已经存在。
 - 不负责本地化文本；文本属于 Resources。
 - 不保证未登记资源根的外部 PNG 路径跨机器稳定；发布模组时应使用确定的资源路径或先通过 `mod.Resources.Root(...)` 登记资源根。
-- 嵌入资源和 AssetBundle 的 typed 绑定暂未单独展开；复杂来源继续使用 `BindEmbeddedIconToProto(...)` 或 `BindAssetBundleIconToProto(...)`。
 - 不负责卸载 AssetBundle；如果需要更细的生命周期控制，模组应自己管理独立 bundle。
 - 不替你处理图标尺寸、美术风格或透明边缘。
 

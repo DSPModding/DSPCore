@@ -178,7 +178,7 @@ public sealed partial class ModResourcePack
     /// 注册这个资源包下的图标并绑定到目标 Proto。
     /// Registers an icon under this pack and binds it to a target proto.
     /// </summary>
-    public void BindIconToProto(
+    internal void BindIconToProto(
         string id,
         string assetPath,
         ProtoKind targetKind,
@@ -260,7 +260,7 @@ public sealed partial class ModResourcePack
     /// 注册这个资源包默认程序集中的嵌入 PNG 图标并绑定到目标 Proto。
     /// Registers an embedded PNG icon from this pack's default assembly and binds it to a target proto.
     /// </summary>
-    public void BindEmbeddedIconToProto(
+    internal void BindEmbeddedIconToProto(
         string id,
         string resourceName,
         ProtoKind targetKind,
@@ -280,7 +280,7 @@ public sealed partial class ModResourcePack
     /// 注册指定程序集中的嵌入 PNG 图标并绑定到目标 Proto。
     /// Registers an embedded PNG icon from a specific assembly and binds it to a target proto.
     /// </summary>
-    public void BindEmbeddedIconToProto(
+    internal void BindEmbeddedIconToProto(
         string id,
         Assembly assembly,
         string resourceName,
@@ -301,7 +301,7 @@ public sealed partial class ModResourcePack
     /// 注册这个资源包下的 AssetBundle 图标并绑定到目标 Proto。
     /// Registers an AssetBundle icon under this pack and binds it to a target proto.
     /// </summary>
-    public void BindAssetBundleIconToProto(
+    internal void BindAssetBundleIconToProto(
         string id,
         string bundlePath,
         string assetName,

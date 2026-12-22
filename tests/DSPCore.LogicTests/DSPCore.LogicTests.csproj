@@ -192,7 +192,7 @@
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Api\ModContextHud.cs" Link="Linked\ModContextHud.cs" />
     <Compile Include="..\..\DSPCore\Systems\Interface\UiRuntime\HudRuntime.cs" Link="Linked\HudRuntime.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\DataPhases\Api\ContentFile.cs" Link="Linked\ContentFile.cs" />
-    <Compile Include="..\..\DSPCore\Authoring\Content\DataPhases\Api\Vanilla.cs" Link="Linked\Vanilla.cs" />
+    <Compile Include="..\..\Templates\Vanilla\zh-CN\Vanilla.cs" Link="Linked\Vanilla.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Builders\Api\ItemProtoBuilder.cs" Link="Linked\ItemProtoBuilder.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Builders\Api\RecipeProtoBuilder.cs" Link="Linked\RecipeProtoBuilder.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Techs\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
@@ -290,6 +290,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Fixtures\embedded-icon.bytes" />
     <EmbeddedResource Include="Fixtures\translations.json" />
+    <EmbeddedResource Include="Fixtures\EmbeddedContent.json" LogicalName="Fixture.EmbeddedContent.json" />
   </ItemGroup>
   <Target Name="CopyIconFixture" AfterTargets="Build">
     <Copy SourceFiles="@(IconFixture)" DestinationFolder="$(OutDir)Fixtures" SkipUnchangedFiles="true" />

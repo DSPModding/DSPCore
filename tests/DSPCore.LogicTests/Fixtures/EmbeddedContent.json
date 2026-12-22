@@ -1,0 +1,7 @@
+{
+  "format": "dspcore-content",
+  "schemaVersion": 1,
+  "items": [
+    { "id": 8101, "key": "embedded-part", "type": 2, "stackSize": 17, "gridIndex": 0 }
+  ]
+}

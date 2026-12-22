@@ -1,6 +1,6 @@
 # DSPCore Layout Editor（排布与科技树可视化编辑器）
 
-**直接导入游戏**　选择“模组内容 JSON”保存 `content.json`。此模式保留原文件声明并导出全部布局改动，不按来源过滤。将文件文本传给 `mod.ImportContent` 一次。其他导出模式各自独立。[字段与示例](../../DSPCore/Authoring/Content/DataPhases/README.md)。
+**直接导入游戏**　选择“模组内容 JSON”保存 `content.json`。此模式保留原文件声明并导出全部布局改动，不按来源过滤。将文件放在模组资源目录，绑定后调用一次 `mod.ImportContentFile("content.json")`。嵌入资源用 `mod.ImportEmbeddedContent(name, assembly)`。JSON 中的数字编号与模板语言无关，只有写 C# 时才需要从 [Vanilla 模板](../../Templates/Vanilla/)选一份复制到工程。其他导出模式各自独立。[字段与示例](../../DSPCore/Authoring/Content/DataPhases/README.md)。
 
 **简体中文** | [English](README-EN.md)
 

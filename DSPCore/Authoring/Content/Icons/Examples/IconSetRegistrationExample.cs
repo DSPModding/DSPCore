@@ -8,7 +8,7 @@ namespace ExampleMod;
 // 用途：
 // - Icons 只注册图标描述和目标绑定。
 // - 图标文件可以是 Unity Resources、本地 PNG、嵌入 PNG 或 AssetBundle 资源。
-// - 如果提供 TargetKind 和 TargetProtoId，运行时会把图标应用到对应 Proto。
+// - 通过 ItemIcon 指定目标物品编号后，运行时会把图标应用到对应物品。
 //
 // Usage:
 // - Register icons before the proto/icon runtime bridge applies resources.

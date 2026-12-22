@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Linq;
 
@@ -21,6 +22,38 @@ internal static partial class Program
         Reject<InvalidDataException>(() => mod.ImportContent(json.Replace("9102", "9000")));
         Reject<InvalidDataException>(() => mod.ImportContent(json.Replace("forming", "another:forming")));
         Reject<InvalidDataException>(() => mod.ImportContent(json.Replace("8300", "12000")));
+        Reject<InvalidDataException>(() => mod.ImportContent(json.Replace("9102", "0").Replace("press.png", "")));
+        const string hidden = """
+        {"schemaVersion":1,"format":"dspcore-content",
+         "tabs":[{"slot":3,"id":"parts","title":"Parts"}],
+         "items":[{"id":8101,"key":"file-part","type":2,"stackSize":9,"gridIndex":0,"iconTag":"fp1","iconPath":"part.png"}]}
+        """;
+        Reject<InvalidDataException>(() => mod.ImportContent(hidden.Replace("fp1", "invalid!")));
+        Reject<InvalidDataException>(() => mod.ImportContent(hidden.Replace("part.png", " ")));
+        Reject<InvalidDataException>(() => mod.ImportContent(hidden.Replace("\"stackSize\":9", "\"stackSize\":0")));
+        Reject<InvalidDataException>(() => mod.ImportContent(hidden.Replace("\"type\":2", "\"type\":0")));
+        var root = Path.Combine(Path.GetTempPath(), "dspcore-content-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            mod.Assets(root);
+            Reject<FileNotFoundException>(() => mod.ImportContentFile("content.json"));
+            var path = Path.Combine(root, "content.json");
+            File.WriteAllText(path, hidden.Replace("gridIndex\":0", "gridIndex\":1101").Replace("fp1", ""));
+            Reject<InvalidDataException>(() => mod.ImportContentFile("content.json"));
+            False(Tabs.TryGetSlot("file:parts", out _), "invalid file declarations register no tab");
+            File.WriteAllText(path, hidden, new System.Text.UTF8Encoding(true));
+            mod.ImportContentFile("content.json");
+        }
+        finally { Directory.Delete(root, recursive: true); }
+
+        const string resource = "Fixture.EmbeddedContent.json";
+        var bound = new ModContext("file.bound", ModKind.Standard, AppContext.BaseDirectory, typeof(Program).Assembly, null);
+        var external = new ModContext("file.external", ModKind.Standard, AppContext.BaseDirectory, typeof(string).Assembly, null);
+        Reject<FileNotFoundException>(() => bound.ImportEmbeddedContent(resource, typeof(string).Assembly));
+        Reject<FileNotFoundException>(() => external.ImportEmbeddedContent(resource));
+        bound.ImportEmbeddedContent(resource);
+        external.ImportEmbeddedContent(resource, typeof(Program).Assembly);
         False(Tabs.TryGetSlot("line", out _), "invalid input left no tab");
         DspCore.Bind("other", ModKind.Standard).RegisterTab("line", "Other");
         mod.ImportContent(json);
@@ -28,6 +61,16 @@ internal static partial class Program
         Equal(1101, LDB.items.Select(1101)!.GridIndex, "existing content waits for updates");
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         True(Tabs.TryGetSlot("file:line", out var tab), "owner-specific tab");
+        var embedded = LDB.items.dataArray.Where(i => i.Name == "embedded-part").ToArray();
+        Equal(2, embedded.Length, "both bound and explicit assemblies supply content");
+        True(embedded[0].ID != embedded[1].ID, "two mods may import the same local key");
+        True(embedded.All(i => i.GridIndex == 0 && i.StackSize == 17 && i.IconTag == "" && i.IconPath == ""),
+            "embedded hidden items omit icon and tag safely");
+        var part = LDB.items.dataArray.Single(i => i.Name == "file-part");
+        Equal(0, part.GridIndex, "file item remains hidden with an explicit icon");
+        Equal("fp1", part.IconTag, "file item keeps its optional tag");
+        True(Icons.GetAll().Any(i => i.OwnerModGuid == "file" && i.TargetKind == ProtoKind.Item &&
+            i.ResolveTargetProtoId() == part.ID && i.VirtualPath == "part.png"), "file icon targets the allocated ID");
         var machine = LDB.items.dataArray.Single(i => i.Name == "press");
         Equal(tab.Value * 1000 + 101, LDB.items.Select(1101)!.GridIndex, "existing item moves to resolved slot");
         Equal(tab.Value * 1000 + 102, machine.GridIndex, "editor slot is not a runtime slot");

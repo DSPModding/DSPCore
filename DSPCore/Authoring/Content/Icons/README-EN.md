@@ -78,15 +78,13 @@ pack.IconFromAssetBundle(
     assetName: "example-machine");
 ```
 
-The pack typed helpers are short forms of this advanced entry. `pack.ItemIcon(...)` reuses the pack owner/root and fixes `targetKind` to `ProtoKind.Item`.
-
 `AssetPath` can be a Unity `Resources` sprite path, a local PNG file path, an embedded PNG in a loaded assembly through `IconFromEmbedded`, or a `Sprite` / `Texture2D` inside an AssetBundle through `IconFromAssetBundle`. Keep `Id` stable so Tabs, ProtoRegistration, or your own module code can reference it.
 
 ## Virtual Paths and Standalone Resource DLLs
 
 Mount a resource DLL, an AssetBundle, or a local PNG directory under a virtual `Resources` path such as `Assets/example/icons/machine`. Set a proto's `IconPath` to that path or pass it to `.Icon(...)` on an item, recipe, or tech builder. If `.Icon(...)` is called before the matching virtual icon is mounted, the mount writes the path back to the proto's `IconPath`. Virtual paths and mount prefixes match case-insensitively; a texture-only icon is wrapped in a cached `Sprite` when resolved. [Mounting and path rules](../../Foundation/Resources/README-EN.md#virtual-icon-paths)
 
-Use `pack.IconFromAssemblyFile(...)` to share a single icon from a standalone DLL, or `pack.BindAssemblyIconToProto(...)` to bind it to a proto. DSPCore looks up the DLL using the icon owner when resolving the icon. Each of the three builders also has `.IconFromAssetBundle(bundlePath, assetName)` and `.IconFromEmbedded(resourceName)` for individual assets.
+Use `pack.IconFromAssemblyFile(...)` to share a single icon from a resource DLL. To bind one icon directly, item, recipe and tech builders offer `.IconFromAssetBundle(bundlePath, assetName)` and `.IconFromEmbedded(resourceName)`. The latter uses the bound plugin assembly by default. Use `.IconFromEmbedded(resourceName, assembly: icons)` for another loaded assembly. The second argument still sets the fallback icon ID.
 
 PNG images become mipmapped `ARGB32` textures with bilinear filtering and Clamp wrapping. AssetBundle textures use their imported dimensions and formats.
 
@@ -102,14 +100,13 @@ DSPCore takes over `IconSet.Create()` automatically:
 
 ## Capability: Apply Icons To Target Proto Objects
 
-If a descriptor specifies `TargetKind` and `TargetProtoId`, DSPCore tries to write the resolved sprite to that target Proto:
+Choose the method for the target type and pass the proto ID. For existing protos, you can also mount icons with `pack.MountResourceAssembly(...)` or `pack.MountAssetBundle(...)` and pass the virtual path to `pack.ItemIcon(...)` or the corresponding method.
 
 ```csharp
-pack.BindIconToProto(
+pack.ItemIcon(
     id: "example-item-icon",
     assetPath: "example-item.png",
-    targetKind: ProtoKind.Item,
-    targetProtoId: 9554,
+    itemId: 9554,
     fallbackIconId: "example-icon");
 ```
 
@@ -130,7 +127,6 @@ pack.BindIconToProto(
 - It does not create protos; target items, recipes, techs, and other protos must already exist.
 - It does not own localization text; use Resources for text.
 - It does not make external PNG paths stable across machines unless a resource root is registered. Published mods should use deterministic paths or register a root through `mod.Resources.Root(...)`.
-- Typed bindings for embedded resources and AssetBundles are not expanded separately yet. Use `BindEmbeddedIconToProto(...)` or `BindAssetBundleIconToProto(...)` for complex sources.
 - AssetBundle unloading is not owned here; mods that need finer lifecycle control should manage separate bundles themselves.
 - It does not handle icon art quality, dimensions, or transparent edges for you.
 

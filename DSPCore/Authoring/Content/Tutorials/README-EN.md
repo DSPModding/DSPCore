@@ -10,7 +10,7 @@ Use `data.RegisterTutorial("machine-guide", tutorialProto)` to assign a stable I
 mod.DataFinalFixes(data => data.RegisterTutorial("machine-guide", tutorialProto));
 ```
 
-Supply the content, trigger, relationships and localization. For a new guide `data.CreateTutorial(key, layoutFileName, determinatorName, ...)` creates and registers the object directly.
+Supply the content, trigger, relationships and localization. For a new guide `data.CreateTutorial(stableId, layoutFileName, determinatorName, ...)` creates and registers the object directly. Pass a local key or a `ProtoStableId` with a preferred ID and aliases.
 
 ## Examples
 

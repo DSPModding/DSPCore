@@ -21,6 +21,13 @@
       "iconPath": "press.png",
       "iconTag": "press",
       "gridIndex": 9102
+    },
+    {
+      "id": 8101,
+      "key": "press-counter",
+      "type": 1,
+      "stackSize": 100,
+      "gridIndex": 0
     }
   ],
   "recipes": [

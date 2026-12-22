@@ -98,14 +98,21 @@ public sealed partial class ProtoPhaseContext
         return signal;
     }
 
-    /// <summary>用稳定键、图标路径和格位创建信号。Creates a signal with a stable key, icon path and grid cell.</summary>
-    public SignalProto CreateSignal(string stableKey, string iconPath, int gridIndex, string iconTag = "") =>
-        RegisterSignal(stableKey, new SignalProto { Name = stableKey, IconPath = iconPath, GridIndex = gridIndex, IconTag = iconTag == "" ? "" : TextIconTag.Require(iconTag) });
+    /// <summary>用稳定身份、图标路径和格位创建信号。Creates a signal with a stable identity, icon path and grid cell.</summary>
+    public SignalProto CreateSignal(ProtoStableId stableId, string iconPath, int gridIndex, string iconTag = "")
+    {
+        if (stableId == null) throw new ArgumentNullException(nameof(stableId));
+        return RegisterSignal(stableId, new SignalProto { Name = stableId.Key, IconPath = iconPath, GridIndex = gridIndex,
+            IconTag = iconTag == "" ? "" : TextIconTag.Require(iconTag) });
+    }
 
-    /// <summary>用布局和触发器创建教程。Creates a tutorial with a layout and determinator.</summary>
-    public TutorialProto CreateTutorial(string stableKey, string layoutFileName, string determinatorName, params long[] determinatorParams) =>
-        RegisterTutorial(stableKey, new TutorialProto { Name = stableKey, LayoutFileName = layoutFileName, DeterminatorName = determinatorName,
-            DeterminatorParams = determinatorParams });
+    /// <summary>用稳定身份、布局和触发器创建教程。Creates a tutorial with a stable identity, layout and determinator.</summary>
+    public TutorialProto CreateTutorial(ProtoStableId stableId, string layoutFileName, string determinatorName, params long[] determinatorParams)
+    {
+        if (stableId == null) throw new ArgumentNullException(nameof(stableId));
+        return RegisterTutorial(stableId, new TutorialProto { Name = stableId.Key, LayoutFileName = layoutFileName,
+            DeterminatorName = determinatorName, DeterminatorParams = determinatorParams });
+    }
 
     /// <summary>按编号查找可见模型。Gets a visible model by ID.</summary>
     public ModelProto? GetModel(int id) => Access.FindModel(id);

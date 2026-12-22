@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Text;
@@ -19,11 +20,31 @@ public static class ContentFileExtensions
         if (json == null) throw new ArgumentNullException(nameof(json));
         ContentFile.Read(json).Register(mod);
     }
+
+    /// <summary>从模组资源根读取并登记 JSON 内容文件。Reads and registers a JSON content file relative to the mod resource root.</summary>
+    public static void ImportContentFile(this ModContext mod, string path)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("A content file path is required.", nameof(path));
+        using var stream = File.OpenRead(mod.Resources.ResolvePath(path));
+        mod.ImportContent(ContentFile.ReadText(stream));
+    }
+
+    /// <summary>按清单资源名导入嵌入的 JSON 内容，默认使用绑定程序集。Imports embedded JSON by manifest resource name from the bound assembly unless another is supplied.</summary>
+    public static void ImportEmbeddedContent(this ModContext mod, string resourceName, Assembly? assembly = null)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        if (string.IsNullOrWhiteSpace(resourceName)) throw new ArgumentException("A manifest resource name is required.", nameof(resourceName));
+        using var stream = (assembly ?? mod.Assembly).GetManifestResourceStream(resourceName)
+            ?? throw new FileNotFoundException($"Embedded content '{resourceName}' was not found.", resourceName);
+        mod.ImportContent(ContentFile.ReadText(stream));
+    }
 }
 
 [DataContract]
 internal sealed class ContentFile
 {
+    private const int MaxCharacters = 16 * 1024 * 1024;
     [DataMember] private int schemaVersion = 0;
     [DataMember] private string? format = null;
     [DataMember] private Tab[]? tabs = null;
@@ -54,13 +75,28 @@ internal sealed class ContentFile
         [DataMember] public long? hashNeeded = null;
         [DataMember] public int[]? items = null, itemCounts = null, results = null, resultCounts = null, itemPoints = null;
         [DataMember] public int[]? preTechs = null, preTechsImplicit = null, unlockRecipes = null;
+        public bool HiddenItem => prefabPath == null && gridIndex == 0;
         public ItemAmount[] inputs = null!, outputs = null!;
         public ResearchCost cost = null!;
     }
 
+    internal static string ReadText(Stream stream)
+    {
+        using var reader = new StreamReader(stream, new UTF8Encoding(false, true));
+        var text = new StringBuilder();
+        var buffer = new char[4096];
+        int count;
+        while ((count = reader.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            if (text.Length + count > MaxCharacters) throw new InvalidDataException("Content exceeds 16 Mi characters.");
+            text.Append(buffer, 0, count);
+        }
+        return text.ToString();
+    }
+
     internal static ContentFile Read(string json)
     {
-        if (json.Length > 16 * 1024 * 1024) throw new InvalidDataException("Content exceeds 16 Mi characters.");
+        if (json.Length > MaxCharacters) throw new InvalidDataException("Content exceeds 16 Mi characters.");
         try
         {
             using var stream = new MemoryStream(Encoding.UTF8.GetBytes(json));
@@ -94,9 +130,10 @@ internal sealed class ContentFile
         {
             if (row.buildIndex is < 0 or > 1599) throw Invalid(row);
             if (row.key == null) continue;
-            if (row.gridIndex == null || row.stackSize <= 0 || string.IsNullOrWhiteSpace(row.iconPath) ||
-                (row.prefabPath == null ? !ValidType<EItemType>(row.type) : string.IsNullOrWhiteSpace(row.prefabPath))) throw Invalid(row);
-            TextIconTag.Require(row.iconTag!);
+            if (row.gridIndex == null || (row.prefabPath == null ? !ValidType<EItemType>(row.type) : string.IsNullOrWhiteSpace(row.prefabPath)))
+                throw Invalid(row);
+            ProtoPhaseContext.ValidateItem(row.prefabPath == null ? (EItemType)row.type : EItemType.Production,
+                row.stackSize, row.iconPath, row.iconTag, row.gridIndex.Value, row.HiddenItem);
         }
         foreach (var row in recipes)
         {
@@ -165,10 +202,20 @@ internal sealed class ContentFile
         foreach (var row in items!)
         {
             if (row.key == null) continue;
-            int grid = Grid(row.gridIndex!.Value);
-            var item = row.prefabPath == null
-                ? data.CreateItem(row.key, (EItemType)row.type, row.stackSize, row.iconPath!, row.iconTag!, grid)
-                : data.CreateBuilding(row.key, row.prefabPath, row.stackSize, row.iconPath!, row.iconTag!, grid);
+            ItemProtoBuilder item;
+            if (row.HiddenItem)
+            {
+                item = data.CreateHiddenItem(row.key, (EItemType)row.type, row.stackSize);
+                if (!string.IsNullOrEmpty(row.iconPath)) item.Icon(row.iconPath!);
+                if (!string.IsNullOrEmpty(row.iconTag)) item.IconTag(row.iconTag!);
+            }
+            else
+            {
+                int grid = Grid(row.gridIndex!.Value);
+                item = row.prefabPath == null
+                    ? data.CreateItem(row.key, (EItemType)row.type, row.stackSize, row.iconPath!, row.iconTag!, grid)
+                    : data.CreateBuilding(row.key, row.prefabPath, row.stackSize, row.iconPath!, row.iconTag!, grid);
+            }
             if (row.name != null) item.Name(row.name);
             if (row.buildIndex is int index) item.Proto.BuildIndex = index;
         }

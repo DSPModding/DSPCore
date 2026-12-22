@@ -25,7 +25,7 @@ public static class StableProtoIdentityExample
         {
             data.CreateBuilding("tower", prefabPath, 50, iconPath, "tower", gridIndex).Name("example.tower");
             data.CloneBuilding("tower-mk2", "tower").Name("example.tower2");
-            data.CreateSignal("tower-ready", iconPath, gridIndex);
+            data.CreateSignal(new ProtoStableId("tower-ready", 901, new[] { "tower-online" }), iconPath, gridIndex);
             data.RegisterLegacyBuildingModel("tower", "tower", 651, "tower-save-v1");
         });
     }

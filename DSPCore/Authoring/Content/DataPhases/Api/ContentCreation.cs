@@ -116,6 +116,13 @@ public sealed partial class ProtoPhaseContext
             .Configure(item => item.GridIndex = gridIndex);
     }
 
+    /// <summary>创建格位为零的隐藏物品，可按需追加图标和标签。Creates a hidden item at grid index zero with an optional icon and tag.</summary>
+    public ItemProtoBuilder CreateHiddenItem(ProtoStableId stableId, EItemType type, int stackSize)
+    {
+        ValidateItem(type, stackSize, null, null, 0, hidden: true);
+        return CreateItem(stableId).Type(type).StackSize(stackSize).Configure(item => item.GridIndex = 0);
+    }
+
     /// <summary>用独立预制体和物品展示信息创建建筑。Creates a building from a prefab and its item presentation.</summary>
     public ItemProtoBuilder CreateBuilding(ProtoStableId stableId, string prefabPath, int stackSize, string iconPath, string iconTag, int gridIndex)
     {
@@ -124,12 +131,13 @@ public sealed partial class ProtoPhaseContext
             .Configure(item => item.GridIndex = gridIndex);
     }
 
-    private static void ValidateItem(EItemType type, int stackSize, string iconPath, string iconTag, int gridIndex)
+    internal static void ValidateItem(EItemType type, int stackSize, string? iconPath, string? iconTag, int gridIndex, bool hidden = false)
     {
         if (type == EItemType.Unknown || !Enum.IsDefined(typeof(EItemType), type)) throw new ArgumentOutOfRangeException(nameof(type));
         if (stackSize <= 0) throw new ArgumentOutOfRangeException(nameof(stackSize));
-        if (string.IsNullOrWhiteSpace(iconPath)) throw new ArgumentException("An icon path is required.", nameof(iconPath));
-        TextIconTag.Require(iconTag);
+        if ((!hidden || !string.IsNullOrEmpty(iconPath)) && string.IsNullOrWhiteSpace(iconPath))
+            throw new ArgumentException("An icon path is required.", nameof(iconPath));
+        if (!hidden || !string.IsNullOrEmpty(iconTag)) TextIconTag.Require(iconTag!);
         if (gridIndex != 0 && (gridIndex < 1101 || gridIndex / 100 % 10 == 0 || gridIndex % 100 == 0))
             throw new ArgumentOutOfRangeException(nameof(gridIndex));
     }

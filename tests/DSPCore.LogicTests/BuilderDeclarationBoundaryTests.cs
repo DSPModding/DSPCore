@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using DSPCore;
 using UnityEngine;
 
@@ -12,7 +13,10 @@ internal static class BuilderDeclarationBoundaryTests
         ValidateItemBuilder();
         ValidateRecipeBuilder();
         ValidateTechBuilder();
-        ValidateNullableBuilderAccess();
+        ValidateBuilderConversions();
+        ValidateHiddenItems();
+        ValidateSignalAndTutorialIdentity();
+        ValidateEmbeddedIcons();
         ValidateStableClones();
         ValidateStableBuildingValidationBeforeAllocation();
         ValidatePendingVirtualIconPaths();
@@ -89,18 +93,106 @@ internal static class BuilderDeclarationBoundaryTests
         SequenceEqual(new[] { 200 }, tech.UnlockRecipes, "valid unlocked recipe still applies");
     }
 
-    private static void ValidateNullableBuilderAccess()
+    private static void ValidateBuilderConversions()
     {
-        ItemProtoBuilder? item = null;
-        RecipeProtoBuilder? recipe = null;
-        TechProtoBuilder? tech = null;
-        True(item?.Proto == null, "missing item builder yields no proto");
-        True(recipe?.Proto == null, "missing recipe builder yields no proto");
-        True(tech?.Proto == null, "missing tech builder yields no proto");
+        var data = DspCore.Bind("builder.conversion", ModKind.Standard).GetData();
+        var part = data.CreateHiddenItem("part", EItemType.Material, 20);
+        var make = data.CreateRecipe("make", [new(1101)], [new(part)]);
+        var research = data.CreateTech("research", ResearchCost.Hash(7200, new ItemAmount(6001, 10)));
+        var count = DspCore.ProtoRegistration.GetAll().Count;
+        ItemProto item = part;
+        RecipeProto recipe = make;
+        TechProto tech = research;
+        True(ReferenceEquals(item, data.GetItem("part")), "converted item is the registered instance");
+        True(ReferenceEquals(recipe, data.GetRecipe("make")), "converted recipe is the registered instance");
+        True(ReferenceEquals(tech, data.GetTech("research")), "converted tech is the registered instance");
+        Equal(count, DspCore.ProtoRegistration.GetAll().Count, "conversion never registers another proto");
+        Equal(7200L, tech.HashNeeded, "research cost supplies total hashes");
+        Equal(10, tech.ItemPoints.Single(), "research cost supplies points per hash");
+        ItemProtoBuilder? missingItem = null;
+        RecipeProtoBuilder? missingRecipe = null;
+        TechProtoBuilder? missingTech = null;
+        ItemProto? noItem = missingItem!;
+        RecipeProto? noRecipe = missingRecipe!;
+        TechProto? noTech = missingTech!;
+        True(noItem == null && noRecipe == null && noTech == null, "null builders convert to null");
         foreach (var type in new[] { typeof(ItemProtoBuilder), typeof(RecipeProtoBuilder), typeof(TechProtoBuilder) })
         {
-            True(type.GetMethod("op_Implicit", [type]) == null, $"{type.Name} requires explicit proto access");
+            True(type.GetMethods().Single(m => m.Name == "op_Implicit").ReturnType == type.GetProperty("Proto")!.PropertyType,
+                $"{type.Name} only converts to its own proto");
             True(type.GetMethod("Build", Type.EmptyTypes) == null, $"{type.Name} exposes its result through Proto");
+        }
+        True(!typeof(TechProtoBuilder).GetMethods().Any(m => m.Name is "Matrix" or "HashNeeded"), "public costs use ResearchCost");
+    }
+
+    private static void ValidateHiddenItems()
+    {
+        var data = DspCore.Bind("builder.hidden", ModKind.Standard).GetData();
+        var count = DspCore.ProtoRegistration.GetAll().Count;
+        Throws<ArgumentOutOfRangeException>(() => data.CreateHiddenItem("part", EItemType.Unknown, 5), "type");
+        Throws<ArgumentOutOfRangeException>(() => data.CreateHiddenItem("part", EItemType.Material, 0), "stackSize");
+        Throws<ArgumentException>(() => data.CreateItem("part", EItemType.Material, 5, "", "part", 0), "iconPath");
+        Throws<ArgumentException>(() => data.CreateBuilding("press", "prefab", 5, "press.png", "", 0));
+        Equal(count, DspCore.ProtoRegistration.GetAll().Count, "invalid declarations reserve neither items nor models");
+        var part = data.CreateHiddenItem("part", EItemType.Material, 5);
+        Equal(0, part.Proto.GridIndex, "hidden item occupies no cell");
+        Equal("", part.Proto.IconTag, "hidden item has no text mapping by default");
+        Equal("", part.Proto.IconPath, "hidden item has a non-null empty icon path");
+        True(!Icons.GetAll().Any(i => i.OwnerModGuid == "builder.hidden"), "omitted icon registers no load request");
+        Throws<ArgumentException>(() => part.IconTag("bad-tag"));
+        Throws<ArgumentException>(() => part.Icon(" "));
+        part.Icon("part.png").IconTag("part");
+        Equal("part", part.Proto.IconTag, "optional tag applied");
+        Equal(part.Id, Icons.GetAll().Single(i => i.OwnerModGuid == "builder.hidden").ResolveTargetProtoId(), "optional icon targets the hidden item");
+    }
+
+    private static void ValidateSignalAndTutorialIdentity()
+    {
+        var data = DspCore.Bind("builder.identity", ModKind.Standard).GetData();
+        Throws<ArgumentNullException>(() => data.CreateSignal(null!, "ready.png", 1101), "stableId");
+        Throws<ArgumentNullException>(() => data.CreateTutorial(null!, "layout", "ready"), "stableId");
+        var signal = data.CreateSignal(new ProtoStableId("ready", 913, ["old-ready"]), "ready.png", 1101);
+        var guide = data.CreateTutorial(new ProtoStableId("guide", 9113, ["old-guide"]), "layout", "ready", 5L);
+        Equal("ready", signal.Name, "signal name uses the current key");
+        Equal("guide", guide.Name, "tutorial name uses the current key");
+        True(data.TryGetSignalId("old-ready", out int signalId) && signalId == signal.ID, "signal keeps its alias");
+        True(data.TryGetId(ProtoKind.Tutorial, "old-guide", out int guideId) && guideId == guide.ID, "tutorial keeps its alias");
+        Equal(5L, guide.DeterminatorParams.Single(), "tutorial trigger arguments survive registration");
+    }
+
+    private static void ValidateEmbeddedIcons()
+    {
+        True(!typeof(ModResourcePack).GetMethods().Any(m => m.Name.StartsWith("Bind", StringComparison.Ordinal) &&
+            m.Name.EndsWith("IconToProto", StringComparison.Ordinal)), "generic icon binding stays internal");
+        var mod = DspCore.Bind("builder.embedded", ModKind.Standard);
+        var data = mod.GetData();
+        var item = data.CreateHiddenItem("part", EItemType.Material, 20);
+        var recipe = data.CreateRecipe("make", [new(1101)], [new(item)]);
+        var tech = data.CreateTech("research", ResearchCost.Hash(3600, new ItemAmount(6001)));
+        var other = typeof(string).Assembly;
+        item.IconFromEmbedded("item.png", null);
+        recipe.IconFromEmbedded("recipe.png");
+        tech.IconFromEmbedded("tech.png", "backup");
+        Check(mod.Assembly);
+        item.IconFromEmbedded("item.png", assembly: other);
+        recipe.IconFromEmbedded("recipe.png", null, other);
+        tech.IconFromEmbedded("tech.png", "backup", other);
+        Check(other);
+        mod.Resources.ItemIcon("typed-item", "typed.png", item.Id);
+        True(Icons.TryGet("typed-item", out var typed) && typed.TargetKind == ProtoKind.Item && typed.ResolveTargetProtoId() == item.Id,
+            "typed item binding retains the target without a kind argument");
+
+        void Check(System.Reflection.Assembly expected)
+        {
+            var icons = Icons.GetAll().Where(i => i.OwnerModGuid == "builder.embedded").ToArray();
+            Equal(3, icons.Length, "one icon per builder even after rebinding");
+            foreach (var icon in icons)
+            {
+                True(IconAssetPaths.TryParseEmbedded(icon.AssetPath, out string assembly, out string resource), "embedded icon source");
+                Equal(expected.GetName().Name, assembly, "embedded icon uses the selected assembly");
+                Equal(icon.TargetKind.ToString().ToLowerInvariant() + ".png", resource, "resource stays attached to its target kind");
+            }
+            Equal("backup", icons.Single(i => i.TargetKind == ProtoKind.Tech).FallbackIconId, "second argument stays the fallback");
         }
     }
 

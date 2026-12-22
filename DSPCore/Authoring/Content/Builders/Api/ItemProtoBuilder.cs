@@ -31,6 +31,9 @@ public sealed class ItemProtoBuilder
     /// </summary>
     public ItemProto Proto { get; }
 
+    /// <summary>直接取得已登记的物品原型，空构建器返回空值。Returns the registered item proto or null for a null builder.</summary>
+    public static implicit operator ItemProto(ItemProtoBuilder builder) => builder?.Proto!;
+
     /// <summary>
     /// 跨模组标准稳定标识符（格式：ownerModGuid:stableKey）。
     /// Canonical cross-mod stable identifier (format: ownerModGuid:stableKey).
@@ -172,6 +175,7 @@ public sealed class ItemProtoBuilder
     /// </summary>
     public ItemProtoBuilder Icon(string assetPath, string? fallbackIconId = null)
     {
+        if (string.IsNullOrWhiteSpace(assetPath)) throw new ArgumentException("An icon path is required.", nameof(assetPath));
         return BindIcon(DspCore.Resources.ResolvePath(ownerModGuid, assetPath), fallbackIconId, assetPath);
     }
 
@@ -179,9 +183,9 @@ public sealed class ItemProtoBuilder
     public ItemProtoBuilder IconFromAssetBundle(string bundlePath, string assetName, string? fallbackIconId = null) =>
         BindIcon(IconAssetPaths.AssetBundle(bundlePath, assetName), fallbackIconId);
 
-    /// <summary>从绑定模组的程序集读取嵌入图标。Loads an embedded icon from the bound mod assembly.</summary>
-    public ItemProtoBuilder IconFromEmbedded(string resourceName, string? fallbackIconId = null) =>
-        BindIcon(IconAssetPaths.Embedded(DspCore.Diagnostics.GetBoundAssembly(ownerModGuid), resourceName), fallbackIconId);
+    /// <summary>从指定程序集读取嵌入图标，默认使用绑定模组的程序集。Loads an embedded icon from the specified assembly or the bound mod assembly by default.</summary>
+    public ItemProtoBuilder IconFromEmbedded(string resourceName, string? fallbackIconId = null, Assembly? assembly = null) =>
+        BindIcon(IconAssetPaths.Embedded(assembly ?? DspCore.Diagnostics.GetBoundAssembly(ownerModGuid), resourceName), fallbackIconId);
 
     private ItemProtoBuilder BindIcon(string path, string? fallbackIconId, string? virtualPath = null)
     {

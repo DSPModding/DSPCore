@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using UnityEngine;
 
 namespace DSPCore;
@@ -30,6 +31,9 @@ public sealed class TechProtoBuilder
     /// The underlying tech proto being built.
     /// </summary>
     public TechProto Proto { get; }
+
+    /// <summary>直接取得已登记的科技原型，空构建器返回空值。Returns the registered tech proto or null for a null builder.</summary>
+    public static implicit operator TechProto(TechProtoBuilder builder) => builder?.Proto!;
 
     /// <summary>
     /// 跨模组标准稳定标识符（格式：ownerModGuid:stableKey）。
@@ -147,7 +151,7 @@ public sealed class TechProtoBuilder
     public TechProtoBuilder PreItem(string itemKeyOrQualifiedKey) => Add(preItems, 0, ValidateKey(itemKeyOrQualifiedKey, nameof(itemKeyOrQualifiedKey)));
 
     /// <summary>按编号追加消耗，基础数量为 HashNeeded * ItemPoints / 3600。Adds a cost by ID with base quantity HashNeeded * ItemPoints / 3600.</summary>
-    public TechProtoBuilder Matrix(int itemId, int points)
+    internal TechProtoBuilder Matrix(int itemId, int points)
     {
         ValidateId(itemId, nameof(itemId));
         ValidatePositive(points, nameof(points));
@@ -155,7 +159,7 @@ public sealed class TechProtoBuilder
     }
 
     /// <summary>按稳定键追加消耗，基础数量为 HashNeeded * ItemPoints / 3600。Adds a cost by stable key with base quantity HashNeeded * ItemPoints / 3600.</summary>
-    public TechProtoBuilder Matrix(string itemKeyOrQualifiedKey, int points)
+    internal TechProtoBuilder Matrix(string itemKeyOrQualifiedKey, int points)
     {
         ValidateKey(itemKeyOrQualifiedKey, nameof(itemKeyOrQualifiedKey));
         ValidatePositive(points, nameof(points));
@@ -182,7 +186,7 @@ public sealed class TechProtoBuilder
     /// 设置科技研发所需哈希总量。
     /// Sets total hash needed to research the tech.
     /// </summary>
-    public TechProtoBuilder HashNeeded(long hashNeeded)
+    internal TechProtoBuilder HashNeeded(long hashNeeded)
     {
         Proto.HashNeeded = Math.Max(1L, hashNeeded);
         return this;
@@ -211,9 +215,9 @@ public sealed class TechProtoBuilder
     public TechProtoBuilder IconFromAssetBundle(string bundlePath, string assetName, string? fallbackIconId = null) =>
         BindIcon(IconAssetPaths.AssetBundle(bundlePath, assetName), fallbackIconId);
 
-    /// <summary>从绑定模组的程序集读取嵌入图标。Loads an embedded icon from the bound mod assembly.</summary>
-    public TechProtoBuilder IconFromEmbedded(string resourceName, string? fallbackIconId = null) =>
-        BindIcon(IconAssetPaths.Embedded(DspCore.Diagnostics.GetBoundAssembly(ownerModGuid), resourceName), fallbackIconId);
+    /// <summary>从指定程序集读取嵌入图标，默认使用绑定模组的程序集。Loads an embedded icon from the specified assembly or the bound mod assembly by default.</summary>
+    public TechProtoBuilder IconFromEmbedded(string resourceName, string? fallbackIconId = null, Assembly? assembly = null) =>
+        BindIcon(IconAssetPaths.Embedded(assembly ?? DspCore.Diagnostics.GetBoundAssembly(ownerModGuid), resourceName), fallbackIconId);
 
     private TechProtoBuilder BindIcon(string path, string? fallbackIconId, string? virtualPath = null)
     {
