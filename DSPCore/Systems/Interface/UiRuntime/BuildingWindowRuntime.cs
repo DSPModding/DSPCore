@@ -89,13 +89,19 @@ internal static class BuildingWindowRuntime
         }
     }
 
+    internal static IDisposable RegisterWindow<T>(ModContext mod, int itemId, Action<T, PlanetFactory, int> bind)
+        where T : UiWindow => RegisterWindow(mod, "building-id-" + itemId, proto => proto == itemId, bind);
+
     internal static IDisposable RegisterWindow<T>(ModContext mod, string key, Action<T, PlanetFactory, int> bind)
-        where T : UiWindow
+        where T : UiWindow => RegisterWindow(mod, "building-" + key, proto =>
+            ProtoBuilderResolutionRuntime.TryResolveSymbolicId(ProtoKind.Item, mod.Guid, key, out var id) && id == proto, bind);
+
+    private static IDisposable RegisterWindow<T>(ModContext mod, string name, Func<int, bool> matches,
+        Action<T, PlanetFactory, int> bind) where T : UiWindow
     {
-        string name = "building-" + key;
         return Register(new Binding(mod, name, (selection, item) =>
         {
-            if (!DspCore.ProtoRegistration.TryResolveId(ProtoKind.Item, mod.Guid, key, out int proto) || proto != selection.Proto) return;
+            if (!matches(selection.Proto)) return;
             var window = UiWindowManager.CreateWindow<T>(mod, name, "");
             item.Window = window;
             if (current != selection || item.Binding.Disposed || window == null || window.destroyed) return;

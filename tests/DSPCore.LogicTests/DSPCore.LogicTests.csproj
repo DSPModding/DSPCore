@@ -20,6 +20,7 @@
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Controls\UiControlLocalization.cs" Link="Linked\UiControlLocalization.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Controls\UiIconSlot.cs" Link="Linked\UiIconSlot.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Controls\UiInputField.cs" Link="Linked\UiInputField.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Foundation\Window\OptionBindingCleanup.cs" Link="Linked\OptionBindingCleanup.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Controls\UiScrollView.cs" Link="Linked\UiScrollView.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Controls\UiDialogs.cs" Link="Linked\UiDialogs.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\Pickers\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />

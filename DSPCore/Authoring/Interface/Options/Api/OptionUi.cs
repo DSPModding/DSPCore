@@ -26,7 +26,7 @@ public sealed record OptionChoice(string Value, string? DisplayName = null)
 /// Describes presentation metadata for option entries on the DSPCore page inside the vanilla option window.
 /// </summary>
 /// <param name="DisplayName">可选显示名称。Optional display name.</param>
-public sealed record OptionUi(string? DisplayName = null)
+internal sealed record OptionUi(string? DisplayName = null)
 {
     internal string? PageId { get; init; }
 

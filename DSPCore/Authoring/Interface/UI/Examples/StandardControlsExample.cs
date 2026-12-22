@@ -6,6 +6,14 @@ namespace DSPCore.Examples;
 /// <summary>用标准控件编辑配方预览倍率。Edits a recipe preview multiplier with standard controls.</summary>
 public static class StandardControlsExample
 {
+    /// <summary>在设置行中编辑默认预览名称，提交或外部修改后刷新预览。Edits the default name in a settings row and refreshes the preview after submitted or external changes.</summary>
+    public static UiInputField BuildNameSetting(RectTransform parent, OptionEntry<string> name, Action<string> refresh)
+    {
+        var input = Ui.InputField(parent, 8, 5, 250, name, refresh, placeholder: "Preview.Name");
+        input.Root.gameObject.name = "preview-name";
+        return input;
+    }
+
     /// <summary>在窗口内容区创建预览，确认后交给模组处理。Creates the preview and delegates confirmed edits to the mod.</summary>
     public static void Build(RectTransform parent, ItemProto item, RecipeProto recipe, SignalProto signal,
         Action<string, double> apply)

@@ -12,26 +12,28 @@ public sealed class BuildingWindowExample : IDisposable
     /// <summary>在插件初始化时登记两项独立的绑定。Registers two independent bindings at plugin startup.</summary>
     public BuildingWindowExample(ModContext mod)
     {
-        refinery = mod.BindBuildingWindow<RefineryWindow>("refinery", (window, factory, entityId) =>
-        {
-            window.SetTitle($"{factory.planet.displayName} · #{entityId}");
-            var root = (RectTransform)window.transform;
-            root.sizeDelta = new Vector2(300, 112);
-            root.anchoredPosition = new Vector2(0, 260);
-            window.AddText(root, 22, 68, $"Item #{factory.entityPool[entityId].protoId}");
-        });
+        refinery = mod.BindBuildingWindow<RefineryWindow>("refinery", BindRefinery);
 
         assemblers = mod.BindBuildingInspector<UIAssemblerWindow>((inspector, panel, factory, entityId) =>
         {
             panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(0, 1);
             panel.anchoredPosition = new Vector2(0, 32);
             panel.sizeDelta = new Vector2(260, 30);
-            var label = UiPageLayout.AddCenteredText(panel, $"{factory.planet.displayName} · #{entityId}",
-                16, UiTextTone.Body, TextAnchor.MiddleLeft, 0, 0, 260, 30, "entity-id");
+            var label = UiPageLayout.AddCenteredText(panel, 0, 0, 260, 30,
+                $"{factory.planet.displayName} · #{entityId}", 16, UiTextTone.Body, TextAnchor.MiddleLeft, "entity-id");
             Action refresh = () => label.text = $"{factory.planet.displayName} · #{entityId}";
             RefreshRequested += refresh;
             return () => RefreshRequested -= refresh;
         });
+    }
+
+    private static void BindRefinery(RefineryWindow window, PlanetFactory factory, int entityId)
+    {
+        window.SetTitle($"{factory.planet.displayName} · #{entityId}");
+        var root = (RectTransform)window.transform;
+        root.sizeDelta = new Vector2(300, 112);
+        root.anchoredPosition = new Vector2(0, 260);
+        window.AddText(root, 22, 68, $"Item #{factory.entityPool[entityId].protoId}");
     }
 
     private event Action? RefreshRequested;

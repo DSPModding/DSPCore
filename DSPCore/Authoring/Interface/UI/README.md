@@ -17,11 +17,13 @@ UI 功能块提供 DSPCore 级别的通用 Unity UI 架子：窗口生命周期�
 - 用 `UiPageLayout` 创建贴合原版风格的直角半透明底板、1px 横纵细分割线、无框分区标题、扁平侧栏导航行、细滚动条与状态边框（不再使用突兀的圆角大框）。
 - 用 `button.Clone(parent, id, titleKey, onClick, tooltipKey)` 创建独立的原版按钮副本。
 
+用 `mod.BindBuildingWindow<T>(itemId, bind)` 绑定原版建筑，或传本地键、`"other.mod:key"` 绑定模组建筑。窗口归调用方管理，释放句柄即解除绑定。详见[建筑窗口](Examples/BuildingWindow.md)。
+
 ## 共享模组悬浮球
 
-在插件初始化时保存 `var entry = mod.AddHudEntry("settings", "FactoryTools.OpenSettings", "icons/settings.png", Options.OpenWindow);` 返回的句柄。DSPCore 把各模组的操作按登记顺序放到同一个 **MOD** 球里，作者无需各自占用屏幕位置或接管输入。游戏 UI 就绪后才创建悬浮球。玩家可拖动它、单击展开或收起列表，在 DSPCore 设置页关闭或恢复「显示模组悬浮球」。默认显示，没人登记时没有悬浮球或点击区域。
+在插件初始化时保存 `var entry = mod.AddHudEntry("settings", "FactoryTools.OpenSettings", Options.OpenWindow);` 返回的句柄。DSPCore 把各模组的操作按 `Order`、模组 GUID、本地 ID 升序放到同一个 **MOD** 球里，作者无需各自占用屏幕位置或接管输入。游戏 UI 就绪后才创建悬浮球。玩家可拖动它、单击展开或收起列表，在 DSPCore 设置页关闭或恢复「显示模组悬浮球」。默认显示，没人登记时没有悬浮球或点击区域。
 
-- `localId`、`titleKey` 和 `iconPath` 都不能为空。不同模组可用相同的本地 ID。同一模组重复登记同一 ID 会抛出 `InvalidOperationException`。调用 `entry.Dispose()` 后可重新登记，重复释放安全。增删入口会收起列表。
+- `localId` 和 `titleKey` 必填。可在回调后加 `o => { o.IconPath = "icons/settings.png"; o.Order = 10; o.VisibleWhen = () => enabled; }`。默认只显示标题，排序值为 0。显隐条件每帧求值，应避免分配。条件抛错只隐藏对应入口，全部隐藏时移除悬浮球。不同模组可用相同的本地 ID。同一模组重复登记同一 ID 会抛出 `InvalidOperationException`。调用 `entry.Dispose()` 后可重新登记，重复释放安全。增删入口会收起列表。
 - 标题跟随游戏语言。图标支持虚拟路径、原版资源路径和相对模组资源根的 PNG，缺图仍可点标题。列表超过八项时可以滚动。
 - 拖动不会触发点击，文本输入时忽略操作。原版未处理 Esc 且没有优先窗口时，先收起列表。选择入口会先收起列表，再执行 `onClick`。回调可以注销和重新登记，异常按所属模组记录到 `Errors.GetReports()`。
 - 游戏界面销毁后，DSPCore 保留登记并在下次进入时重建控件。隐藏悬浮球或释放入口不影响 `mod.BindKey`。参见[用悬浮球和快捷键打开设置](Examples/HudEntry.md)。
@@ -66,7 +68,7 @@ DSPCore 提供五套可直接继承或开箱呼出的窗口风格：
 - `UiSidebarWindow`：左侧可折叠分组导航的多页窗口壳（`AddGroup` / `AddPage` / `JumpToPage` / `TryGetCurrentPageRoute`）。
 - `UiDualNavWindow`：原版统计面板（P 面板）风格的双轴导航窗口壳（`UiDualNavCategory` / `UiDualNavPage`），内置顶部一级分类栏（支持拖拽防误触）、左侧二级子页栏、原生点击音效与高亮状态机、懒加载页面构建与每帧刷新，以及 `JumpToPage` / `JumpToCategory` / `TryGetCurrentPageRoute` 路由接口。
 - `UiOptionPanelWindow` 可用 `window.BindMod(filter)` 显示当前 `ModContext` 的配置，或用 `window.BindSection(section)` 限定一个分区。重复绑定会替换来源。面板排除按键项，遵守可见性、只读和启用条件，也会显示未调用 `ShowInSettings()` 的选项。
-- `UiDialogs.Message`、`UiDialogs.Confirm` 和 `UiDialogs.Input` 共用一个弹窗。默认按钮文案使用 `DSPCore.UI.Confirm` 与 `DSPCore.UI.Cancel`，空态提示使用 `DSPCore.UI.Empty`，列表操作使用 `DSPCore.UI.Open`。
+- `UiDialogs.Message`、`UiDialogs.Confirm` 和 `UiDialogs.Input` 返回 Unity 创建的共享 `UiDialogWindow`，可通过返回的实例关闭弹窗。默认按钮文案使用 `DSPCore.UI.Confirm` 与 `DSPCore.UI.Cancel`，空态提示使用 `DSPCore.UI.Empty`，列表操作使用 `DSPCore.UI.Open`。
 
 它们只处理窗口内的通用导航交互，不等同于游戏物品/配方/制造器分页（后者归属 `Tabs` 功能块）。
 
@@ -92,9 +94,9 @@ DSPCore 提供五套可直接继承或开箱呼出的窗口风格：
 
 当前控件封装包括：
 
-- `UiCheckButton` 和 `UiCheckBox` 支持 `ConfigEntry<bool>` 与 `OptionEntry<bool>`。
-- `UiComboBox` 和 `UiCornerComboBox` 支持 `ConfigEntry<int>`、`OptionEntry<int>`、`OptionEntry<TEnum>` 与带 `OptionChoice[]` 的 `OptionEntry<string>`。
-- 两类下拉框都可用 `BindOption(entry, onChanged)` 绑定或重绑选项。已有配置用 `BindConfig(config)`，解绑用 `Unbind()`。字符串选项显示本地化名称，回写原始值。重绑和销毁会解除旧订阅。
+- `UiCheckButton` 和 `UiCheckBox` 支持 `OptionEntry<bool>`。
+- `UiComboBox` 和 `UiCornerComboBox` 支持 `OptionEntry<int>`、`OptionEntry<TEnum>` 与带 `OptionChoice[]` 的 `OptionEntry<string>`。
+- 两类下拉框都可用 `BindOption(entry, onChanged)` 绑定或重绑选项。用 `Unbind()` 解除绑定。字符串选项显示本地化名称，回写原始值。重绑和销毁会解除旧订阅。
 - 用 `+=` 和 `-=` 订阅和退订控件事件。`OnChecked` 提供 `bool`，`OnValueChanged` 提供 `float`，`OnSelChanged` 提供从零开始的下标，按钮的 `OnClick` 使用 `Action`。
 - `UiFlatButton`
 - `UiImageButton`
@@ -107,19 +109,20 @@ DSPCore 提供五套可直接继承或开箱呼出的窗口风格：
 
 网格绑定先传来源、标签、候选项或映射器，变更回调在可选的 `UiGridTooltip` 前面。例如 `GridDsl.CheckBoxNode(enabled, "显示", Refresh, new UiGridTooltip("显示", "显示预览"))`。可滚动内容卡片默认按需显示滚动条，用 `scrollbarMode: UiScrollbarMode.Hidden` 隐藏滚动条并保留滚动能力。
 
-`window.AddText(...)` 与 `window.AddTipsButton(...)` 会记录自动调整窗口大小所需的尺寸。`UiWindow` 与 `GridDsl` 可以直接绑定 `OptionEntry<T>`，例如 `CheckBoxNode`、`SliderNode`、`LabeledSliderNode`、`LabeledComboBoxNode` 和 `AddInputField`。离散值版 `AddSideSlider` 的 `textWidth` 默认为 0，正值让标签右对齐。`UiPageLayout` 统一提供配色、文字材质与布局工具，`UiRectTransformUtils` 提供定位与按钮扩展。
+`window.AddText(...)` 与 `window.AddTipsButton(...)` 会记录自动调整窗口大小所需的尺寸。`UiWindow` 与 `GridDsl` 可以直接绑定 `OptionEntry<T>`，例如 `CheckBoxNode`、`SliderNode`、`LabeledSliderNode` 和 `LabeledComboBoxNode`。离散值版 `AddSideSlider` 的 `textWidth` 默认为 0，正值让标签右对齐。`UiPageLayout` 统一提供配色、文字材质与布局工具，`UiRectTransformUtils` 提供定位与按钮扩展。
 
-`AddCheckBox`、`AddSlider`、`AddSideSlider` 和 `AddInputField` 需要非空的 `OptionEntry`。选项值或元数据变更时，控件会刷新可见性、可用性和文案，销毁时退订。下拉框通过 `WithIndex` 或 `WithItems` 同步外部值时不触发 `OnSelChanged`，用户选择仍会触发回调。
+`AddCheckBox`、`AddSlider`、`AddSideSlider` 和 `Ui.InputField` 的选项重载要求非空的 `OptionEntry<T>`。窗口与网格绑定会同步可见性和可编辑状态，控件销毁或窗口释放时退订。两种下拉框都会在调用 `WithIndex`、`WithItems` 或切换语言时刷新标签，只有用户选择才触发 `OnSelChanged`。
 
 把本地化键传给 `UiCheckBox`、`UiCheckButton`、`UiFlatButton` 的 `WithLabelText`，或传给按钮的 `WithTip`。切换语言或更新翻译后，标签和提示会刷新，勾选状态保持不变。`UiComboBox` 和 `UiCornerComboBox` 的 `WithItems` 会复制原始键列表，切语后保留当前选择，不触发选项写回。
 
 控件边界约定：
 
-- `UiSlider`：`WithMinMaxValue` 拒绝 NaN、Infinity 和 `min > max`，非法调用不改变原范围或标签；设置新范围后按新范围钳制当前值，不触发 `OnValueChanged`。`WithValue` 拒绝非有限数并把有限值钳到当前范围；程序写入使用静默更新，不触发 `OnValueChanged`，只有用户拖动才回调。回调可重入设置值。Unity 控件操作请留在主线程。`WithLabelFormat` 先验证格式；空值或 null 归一为 `G`，非法格式保留原格式和标签。
-- `UiCheckBox` / `UiCheckButton`：`Unbind()` 解除旧绑定。绑定后，外部配置或选项变化同步 `Checked` 和勾选图像（`UiCheckButton` 同时刷新颜色）；点击或代码设置 `Checked` 会写回已绑定来源，但只有点击触发 `OnChecked`。同步写回不会递归触发自身，销毁时自动退订；重新绑定前会先解除旧委托，旧来源不再影响控件。
-- `UiSideSlider`、`UiProgressBar`、`UiComboBox` / `UiCornerComboBox`：侧栏滑条与 `UiSlider` 保持一致的范围、值、格式校验、静默写入和回调外触发，创建前先校验宽度、文本宽度、范围和值；`UiProgressBar.SetProgress` 拒绝 NaN / Infinity，避免破坏填充 `anchorMax.x`；下拉框允许 `WithItems()`、`Unbind()`，条目缩减时把下标钳制到最后一个条目，空列表回到 0。
+- `UiSlider`：`WithMinMaxValue` 拒绝 NaN、Infinity 和 `min > max`，非法调用不改变原范围或标签；设置新范围后按新范围钳制当前值，不触发 `OnValueChanged`。`Value` 拒绝非有限数并把有限值钳到当前范围；程序写入使用静默更新，不触发 `OnValueChanged`，只有用户拖动才回调。回调可重入设置值。Unity 控件操作请留在主线程。`WithLabelFormat` 先验证格式；空值或 null 归一为 `G`，非法格式保留原格式和标签。
+- `UiCheckBox` / `UiCheckButton`：`Unbind()` 解除旧绑定。绑定后，外部选项变化同步 `Checked` 和勾选图像（`UiCheckButton` 同时刷新颜色）；点击或代码设置 `Checked` 会写回已绑定来源，但只有点击触发 `OnChecked`。同步写回不会递归触发自身，销毁时自动退订；重新绑定前会先解除旧委托，旧来源不再影响控件。
+- `UiSideSlider`、`UiProgressBar`、`UiComboBox` / `UiCornerComboBox`：侧栏滑条与 `UiSlider` 保持一致的范围、值、格式校验、静默写入和回调外触发，创建前先校验宽度、文本宽度、范围和值；`UiProgressBar.Progress` 拒绝 NaN / Infinity，避免破坏填充 `anchorMax.x`；下拉框允许 `WithItems()`、`Unbind()`，条目缩减时把下标钳制到最后一个条目，空列表回到 0。
 - `UiFlatButton` / `UiCheckButton`：缺少 `LabelText` 时宽高计算和 `UpdateSize` 不再抛空引用；`UiCheckButton` 仍按 `RectTrans` 尺寸计算。
 - `UiImageButtonGroup`：空按钮、非成员按钮和已销毁按钮会被忽略或清理；重复添加不产生重复成员，移除成员时清空其 `Group`。
+- 通过 `button.Selected`、`toggle.Checked`、`slider.Value` 和 `bar.Progress` 设置状态。选中图片按钮时仍会同步按钮组。尺寸和格式用 `WithSize`、`WithLabelFormat` 调整。设置滑条值会刷新格式化标签，`SetLabelText` 可临时覆盖到下一次刷新。
 
 ## 物品槽、图标槽和点击
 
@@ -130,6 +133,7 @@ DSPCore 提供五套可直接继承或开箱呼出的窗口风格：
 ## 输入、滚动和确认
 
 - `Ui.InputField` 和 `Ui.NumberField` 都返回 `UiInputField`。`Field.text` 是正在编辑的文本，`Number` 是最近提交的数值。数值接受小数点和科学计数法，范围包含上下界。取消编辑、无法解析、非有限或越界时恢复上次值。只有有效提交才触发 `OnEndEdit`，程序调用 `SetText` 或 `SetNumber` 不触发提交。
+- 用 `mod.OptionsSection("Preview").BindString("name", "")` 取得 `OptionEntry<string>`，传给 `Ui.InputField(parent, left, top, width, nameOption, onChanged)`。输入框高 30 像素。迁移原先默认宽度的窗口输入框时，传入 `width: 210`，行中线为 `y` 时传 `top: y - 15`。所属窗口自动记录输入框范围。可用 `input.Root.gameObject.name` 和 `input.Field.textComponent.fontSize` 调整节点名与字号。逐字编辑监听 `input.Field.onValueChanged`，有效提交监听 `input.OnEndEdit`。选项值变化时调用 `onChanged`，包括外部写入。取消编辑不会改动选项。
 - `Ui.ScrollView` 返回带裁剪和自动隐藏滚动条的 `UiScrollView`。把子控件放在 `Content`，排版后调用 `SetContentHeight` 传入实际总高度。高度必须有限且非负，短内容铺满可视区，缩短时保留能显示的原滚动位置。`ScrollToTop()` 停止惯性并回顶。
 - `UiDialogs.Confirm(title, message, onConfirm, onCancel)` 复用共享弹窗。关闭或替换只取消一次，确认后关闭不再取消。`UiTips.Popup(message)` 按调用时语言显示一次原版提示。传入本地化键后，切换语言会刷新信号提示、输入占位符、打开的弹窗和分页内容，保留当前输入与回调。
 
@@ -170,7 +174,7 @@ GridDsl.StatusFooter("Ready", "Close", Close).At(2, 0);
 
 ## 功能：原版风格布局与分割线元件（`UiPageLayout`）
 
-`UiPageLayout` 统一遵循原版戴森球计划的直角深蓝灰半透明视觉语言（以 1px 细线分隔，避免出戏的圆角套框）：
+矩形布局先传 `parent, left, top, width, height`，再传必要内容和可选的 `objectName`。例如 `UiPageLayout.CreateContentCard(parent, 8, 12, 320, 180)` 使用默认节点名。`CreateScrollableArea` 和 `CreateScrollableContentCard` 在名称前传入 `contentHeight`。
 
 - **细分割线**：`AddHorizontalDivider` / `AddVerticalDivider`（1px 横纵分割线）。
 - **无框区块与分区标题**：`CreateFlatPanel`（直角半透明平面，可选 1px 细边框）、`CreateSectionHeader`（标题 + 右侧计数 + 1px 底线）。
@@ -180,7 +184,7 @@ GridDsl.StatusFooter("Ready", "Close", Close).At(2, 0);
 
 `UiPageLayout.Apply(text, UiTextTone.Body)` 应用默认文字材质和语义色。使用 `UiTextMaterialMode.VanillaGlow5x` 时会自动降低颜色亮度，避免文字过曝。
 
-`UiPageLayout.SetProgress` 忽略 `NaN` 比例，保持现有 `anchorMax` 不变；`AddCardHeader` 优先按父节点实际 `rect.width`（必要时回退 `sizeDelta.x`）计算分隔线宽度，兼容横向拉伸的滚动容器；导航行悬停着色在组件禁用时恢复普通颜色。
+设置 `bar.Progress` 时，有限值会限制到 0–1。传入 NaN 或正负无穷会抛出 `ArgumentOutOfRangeException`，原填充比例保持不变。`AddCardHeader` 优先按父节点实际 `rect.width`（必要时回退 `sizeDelta.x`）计算分隔线宽度，兼容横向拉伸的滚动容器；导航行悬停着色在组件禁用时恢复普通颜色。
 
 ## 克隆原版按钮
 

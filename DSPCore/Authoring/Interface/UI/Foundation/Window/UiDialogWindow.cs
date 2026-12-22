@@ -6,11 +6,13 @@ using UnityEngine.UI;
 namespace DSPCore;
 
 /// <summary>
-/// 开箱即用的紧凑型提示、确认与文本输入弹窗模板。
-/// Ready-to-use compact modal window template for messages, confirmations, and text input prompts.
+/// 由 UiDialogs 打开的共享提示、确认与文本输入弹窗。
+/// The shared message, confirmation and input window opened by UiDialogs.
 /// </summary>
-public class UiDialogWindow : UiWindow
+public sealed class UiDialogWindow : UiWindow
 {
+    private UiDialogWindow() { }
+
     private const float DialogWidth = 480f;
     private const float MessageHeight = 230f;
     private const float InputHeight = 276f;
@@ -166,18 +168,14 @@ public class UiDialogWindow : UiWindow
         float width = bodyRoot.sizeDelta.x;
         float height = bodyRoot.sizeDelta.y;
         float messageHeight = showInputField ? height - 104f : height - 58f;
-        messageLabel = UiPageLayout.AddCenteredText(bodyRoot, string.Empty,
-            UiPageLayout.BodyFontSize, UiTextTone.Body, TextAnchor.UpperLeft, 0f, 4f, width, Math.Max(48f, messageHeight),
-            "dialog-message", wrap: true);
+        messageLabel = UiPageLayout.AddCenteredText(bodyRoot, 0f, 4f, width, Math.Max(48f, messageHeight),
+            string.Empty, UiPageLayout.BodyFontSize, UiTextTone.Body, TextAnchor.UpperLeft, "dialog-message",
+            wrap: true);
 
         if (showInputField)
         {
-            activeInput = AddInputField(bodyRoot, 0f, height - 74f, initialInput, fontSize: UiPageLayout.BodyFontSize, objName: "dialog-input");
-            if (activeInput != null)
-            {
-                var rect = activeInput.GetComponent<RectTransform>();
-                if (rect != null) rect.sizeDelta = new Vector2(width, rect.sizeDelta.y);
-            }
+            activeInput = Ui.InputField(bodyRoot, 0f, height - 74f - UiInputField.Height / 2f, width, initialInput).Field;
+            activeInput.gameObject.name = "dialog-input";
         }
 
         int shown = revision;

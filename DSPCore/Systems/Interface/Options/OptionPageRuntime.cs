@@ -429,14 +429,16 @@ internal static class OptionPageRuntime
             float bodyHeight = pageHeight - bodyTop;
 
             // 顶部紧凑说明条 + 1px 横向细线（贴合原版 UIOptionWindow，无套框）
-            UiPageLayout.AddCenteredText(root, OptionText.Summary, UiPageLayout.BodyFontSize, UiTextTone.Muted,
-                TextAnchor.MiddleLeft, 8f, 0f, pageWidth - 16f, HeaderHeight - 4f, "dspcore-option-page-summary", wrap: true);
+            UiPageLayout.AddCenteredText(root, 8f, 0f, pageWidth - 16f, HeaderHeight - 4f,
+                OptionText.Summary, UiPageLayout.BodyFontSize, UiTextTone.Muted, TextAnchor.MiddleLeft,
+                "dspcore-option-page-summary", wrap: true);
             UiPageLayout.AddHorizontalDivider(root, 0f, HeaderHeight - 1f, pageWidth, UiPageLayout.DividerColor, 1f, "dspcore-option-header-line");
 
             if (groups.Count == 0)
             {
-                UiPageLayout.AddCenteredText(root, OptionText.NoOptions, UiPageLayout.BodyFontSize, UiTextTone.Muted,
-                    TextAnchor.MiddleCenter, 0f, bodyTop, pageWidth, bodyHeight, "dspcore-option-empty", wrap: true);
+                UiPageLayout.AddCenteredText(root, 0f, bodyTop, pageWidth, bodyHeight,
+                    OptionText.NoOptions, UiPageLayout.BodyFontSize, UiTextTone.Muted, TextAnchor.MiddleCenter,
+                    "dspcore-option-empty", wrap: true);
                 return;
             }
 
@@ -449,17 +451,10 @@ internal static class OptionPageRuntime
 
             // 左侧模组列表（原版教程栏风格：轻底色 + 左侧青蓝选中竖条 + 右侧 1px 纵分割线，无圆角框）
             float leftContentHeight = Math.Max(bodyHeight, GroupHeight + 8f + groups.Count * (ModItemHeight + 2f) + 8f);
-            var sidebarContent = UiPageLayout.CreateScrollableArea(
-                root,
-                "dspcore-option-mod-list",
-                0f,
-                bodyTop,
-                SidebarWidth,
-                bodyHeight,
-                leftContentHeight,
-                UiPageLayout.SidebarFillColor);
+            var sidebarContent = UiPageLayout.CreateScrollableArea(root, 0f, bodyTop, SidebarWidth, bodyHeight,
+                leftContentHeight, "dspcore-option-mod-list", UiPageLayout.SidebarFillColor);
 
-            UiPageLayout.CreateSectionHeader(sidebarContent, OptionText.ModListHeader, 12f, 4f, SidebarWidth - 28f,
+            UiPageLayout.CreateSectionHeader(sidebarContent, 12f, 4f, SidebarWidth - 28f, OptionText.ModListHeader,
                 "dspcore-option-mod-list-title", tone: UiTextTone.Muted);
 
             float modY = GroupHeight + 6f;
@@ -498,14 +493,8 @@ internal static class OptionPageRuntime
             float rowWidth = rightWidth - 18f;
             var rows = BuildRowsForGroup(activeGroup, rowWidth);
             float rightContentHeight = Math.Max(bodyHeight, rows.Sum(row => row.Height) + Math.Max(0, rows.Count - 1) * 4f + 20f);
-            var detailContent = UiPageLayout.CreateScrollableArea(
-                root,
-                "dspcore-option-page-content",
-                rightLeft,
-                bodyTop,
-                rightWidth,
-                bodyHeight,
-                rightContentHeight);
+            var detailContent = UiPageLayout.CreateScrollableArea(root, rightLeft, bodyTop, rightWidth, bodyHeight,
+                rightContentHeight, "dspcore-option-page-content");
 
             float y = 4f;
             for (int i = 0; i < rows.Count; i++)
@@ -631,12 +620,14 @@ internal static class OptionPageRuntime
             var tooltip = OptionRuntime.ResolveTooltip(Option);
             tooltip = tooltip != null ? OptionRuntime.ResolveLabel(tooltip) : string.Empty;
 
-            UiPageLayout.AddCenteredText(parent, displayName, UiPageLayout.BodyFontSize, UiTextTone.Title,
-                TextAnchor.MiddleLeft, 12f, y, width - ResetWidth - 28f, 24f, "dspcore-fallback-title", wrap: false);
+            UiPageLayout.AddCenteredText(parent, 12f, y, width - ResetWidth - 28f, 24f,
+                displayName, UiPageLayout.BodyFontSize, UiTextTone.Title, TextAnchor.MiddleLeft,
+                "dspcore-fallback-title", wrap: false);
             if (!string.IsNullOrEmpty(tooltip))
             {
-                UiPageLayout.AddCenteredText(parent, tooltip, UiPageLayout.HintFontSize, UiTextTone.Muted,
-                    TextAnchor.MiddleLeft, 12f, y + 24f, width - ResetWidth - 28f, 26f, "dspcore-fallback-tip", wrap: true);
+                UiPageLayout.AddCenteredText(parent, 12f, y + 24f, width - ResetWidth - 28f, 26f,
+                    tooltip, UiPageLayout.HintFontSize, UiTextTone.Muted, TextAnchor.MiddleLeft, "dspcore-fallback-tip",
+                    wrap: true);
             }
 
             if (Option.CanReset && OptionRuntime.IsEditable(Option))
@@ -652,8 +643,9 @@ internal static class OptionPageRuntime
             var tokens = LocalizationFallbackPolicy.NormalizeOrder(currentOrder);
             var editable = OptionRuntime.IsEditable(Option);
             var listTop = y + FallbackHeaderHeight;
-            var listPanel = UiPageLayout.CreateFlatPanel(parent, "dspcore-fallback-card", 12f, listTop, width - 24f,
-                tokens.Length * FallbackItemHeight + 8f, UiPageLayout.SidebarFillColor, showFrame: false);
+            var listPanel = UiPageLayout.CreateFlatPanel(parent, 12f, listTop, width - 24f,
+                tokens.Length * FallbackItemHeight + 8f,
+                "dspcore-fallback-card", UiPageLayout.SidebarFillColor, showFrame: false);
             UiPageLayout.AddHorizontalDivider(listPanel, 0f, 0f, width - 24f, UiPageLayout.RowDividerColor, 1f, "dspcore-fallback-top-line");
             var isChinese = Localization.isZHCN;
             var upLabel = isChinese ? "上移" : "Up";
@@ -668,8 +660,9 @@ internal static class OptionPageRuntime
                     ? UiTextTone.Accent
                     : UiTextTone.Body;
 
-                UiPageLayout.AddCenteredText(listPanel, label, UiPageLayout.BodyFontSize, tone,
-                    TextAnchor.MiddleLeft, 12f, itemY, width - 196f, FallbackItemHeight, "dspcore-fallback-item-" + i, wrap: false);
+                UiPageLayout.AddCenteredText(listPanel, 12f, itemY, width - 196f, FallbackItemHeight,
+                    label, UiPageLayout.BodyFontSize, tone, TextAnchor.MiddleLeft, "dspcore-fallback-item-" + i,
+                    wrap: false);
 
                 if (editable && i > 0)
                 {
@@ -699,7 +692,8 @@ internal static class OptionPageRuntime
         public override void Build(RectTransform parent, float y, float width)
         {
             string translated = OptionRuntime.ResolveLabel(Title);
-            UiPageLayout.CreateSectionHeader(parent, translated, 12f, y + 2f, width - 20f, "dspcore-option-group");
+            UiPageLayout.CreateSectionHeader(parent, 12f, y + 2f, width - 20f, translated,
+                "dspcore-option-group");
         }
     }
 
@@ -715,8 +709,9 @@ internal static class OptionPageRuntime
             }
             else
             {
-                UiPageLayout.AddCenteredText(parent, OptionText.LayoutEditor, UiPageLayout.BodyFontSize, UiTextTone.Body,
-                    TextAnchor.MiddleLeft, 12f, y, width - buttonWidth - 28f, RowHeight, "dspcore-layout-editor", wrap: true);
+                UiPageLayout.AddCenteredText(parent, 12f, y, width - buttonWidth - 28f, RowHeight,
+                    OptionText.LayoutEditor, UiPageLayout.BodyFontSize, UiTextTone.Body, TextAnchor.MiddleLeft,
+                    "dspcore-layout-editor", wrap: true);
             }
             AddButton(parent, width - buttonWidth, y + RowHeight * 0.5f, buttonWidth,
                 OptionText.ExportLayout.Translate(), LayoutSnapshotExporter.ExportAndOpenFolder);
@@ -744,15 +739,17 @@ internal static class OptionPageRuntime
             var displayName = Option.DisplayName ?? Option.Key;
             displayName = OptionRuntime.ResolveLabel(displayName);
             float labelW = Math.Min(LabelWidth, width - ControlWidth - (Option.CanReset ? ResetWidth + 24f : 16f));
-            UiPageLayout.AddCenteredText(parent, displayName, UiPageLayout.BodyFontSize, UiTextTone.Body,
-                TextAnchor.MiddleLeft, 12f, y, Math.Max(140f, labelW), RowHeight, "dspcore-option-label", wrap: true);
+            UiPageLayout.AddCenteredText(parent, 12f, y, Math.Max(140f, labelW), RowHeight,
+                displayName, UiPageLayout.BodyFontSize, UiTextTone.Body, TextAnchor.MiddleLeft, "dspcore-option-label",
+                wrap: true);
             var tooltip = OptionRuntime.ResolveTooltip(Option);
             if (tooltip != null)
             {
                 tooltip = OptionRuntime.ResolveLabel(tooltip);
                 float tooltipHeight = Math.Max(TooltipLineHeight, RowHeightValue - RowHeight);
-                UiPageLayout.AddCenteredText(parent, tooltip, UiPageLayout.HintFontSize, UiTextTone.Muted,
-                    TextAnchor.MiddleLeft, 12f, y + RowHeight - 4f, Math.Max(140f, labelW), tooltipHeight, "dspcore-option-tooltip", wrap: true);
+                UiPageLayout.AddCenteredText(parent, 12f, y + RowHeight - 4f, Math.Max(140f, labelW), tooltipHeight,
+                    tooltip, UiPageLayout.HintFontSize, UiTextTone.Muted, TextAnchor.MiddleLeft,
+                    "dspcore-option-tooltip", wrap: true);
             }
 
             BuildControl(parent, y + RowHeight * 0.5f, width);

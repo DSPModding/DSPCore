@@ -156,16 +156,18 @@ public class UiOptionPanelWindow : UiWindow
         float topOffset = 0f;
         if (!string.IsNullOrWhiteSpace(subtitle))
         {
-            UiPageLayout.AddCenteredText(contentHost, ModResources.Translate(subtitle, fallback: subtitle),
-                UiPageLayout.BodyFontSize, UiTextTone.Muted, TextAnchor.MiddleLeft, 4f, 0f, bodyWidth - 8f, 28f, "option-panel-subtitle", wrap: true);
+            UiPageLayout.AddCenteredText(contentHost, 4f, 0f, bodyWidth - 8f, 28f,
+                ModResources.Translate(subtitle, fallback: subtitle), UiPageLayout.BodyFontSize, UiTextTone.Muted,
+                TextAnchor.MiddleLeft, "option-panel-subtitle", wrap: true);
             topOffset = 34f;
         }
 
         float scrollHeight = Math.Max(120f, contentHost.sizeDelta.y - topOffset);
         if (options.Count == 0)
         {
-            UiPageLayout.AddCenteredText(contentHost, OptionText.NoOptions, UiPageLayout.BodyFontSize, UiTextTone.Muted,
-                TextAnchor.MiddleCenter, 0f, topOffset, bodyWidth, scrollHeight, "option-panel-empty-text", wrap: true);
+            UiPageLayout.AddCenteredText(contentHost, 0f, topOffset, bodyWidth, scrollHeight,
+                OptionText.NoOptions, UiPageLayout.BodyFontSize, UiTextTone.Muted, TextAnchor.MiddleCenter,
+                "option-panel-empty-text", wrap: true);
             return;
         }
 
@@ -177,7 +179,8 @@ public class UiOptionPanelWindow : UiWindow
         float rowWidth = bodyWidth - 16f;
         var rowHeights = options.Select(option => MeasureRowHeight(option, rowWidth)).ToArray();
         float contentHeight = Math.Max(scrollHeight, rowHeights.Sum() + options.Count * 6f + 12f);
-        var scrollContent = UiPageLayout.CreateScrollableArea(contentHost, "option-panel-scroll", 0f, topOffset, bodyWidth, scrollHeight, contentHeight);
+        var scrollContent = UiPageLayout.CreateScrollableArea(contentHost, 0f, topOffset, bodyWidth, scrollHeight,
+            contentHeight, "option-panel-scroll");
         float y = 6f;
         for (int i = 0; i < options.Count; i++)
         {
@@ -228,16 +231,18 @@ public class UiOptionPanelWindow : UiWindow
         float labelWidth = ResolveLabelWidth(option, width);
         float middleY = y + RowHeight * 0.5f;
 
-        UiPageLayout.AddCenteredText(parent, displayName, UiPageLayout.BodyFontSize, UiTextTone.Body,
-            TextAnchor.MiddleLeft, 12f, y, labelWidth, RowHeight, "option-row-label", wrap: true);
+        UiPageLayout.AddCenteredText(parent, 12f, y, labelWidth, RowHeight,
+            displayName, UiPageLayout.BodyFontSize, UiTextTone.Body, TextAnchor.MiddleLeft, "option-row-label",
+            wrap: true);
 
         bool editable = OptionRuntime.IsEditable(option);
         var tooltip = OptionRuntime.ResolveTooltip(option);
         if (!string.IsNullOrEmpty(tooltip))
         {
             float tooltipHeight = Math.Max(TooltipLineHeight, rowHeight - RowHeight);
-            UiPageLayout.AddCenteredText(parent, ModResources.Translate(tooltip, fallback: tooltip), UiPageLayout.HintFontSize, UiTextTone.Muted,
-                TextAnchor.MiddleLeft, 12f, y + RowHeight - 4f, labelWidth, tooltipHeight, "option-row-tooltip", wrap: true);
+            UiPageLayout.AddCenteredText(parent, 12f, y + RowHeight - 4f, labelWidth, tooltipHeight,
+                ModResources.Translate(tooltip, fallback: tooltip), UiPageLayout.HintFontSize, UiTextTone.Muted,
+                TextAnchor.MiddleLeft, "option-row-tooltip", wrap: true);
         }
         string currentRaw = DspCore.Options.GetStringForOwner(option.OwnerModGuid, option.Section, option.Key);
         void Commit(string next)
@@ -314,7 +319,10 @@ public class UiOptionPanelWindow : UiWindow
         }
         else
         {
-            var input = AddInputField(parent, controlX, middleY, currentRaw, onEditEnd: value =>
+            var input = Ui.InputField(parent, controlX, middleY - UiInputField.Height / 2f, ControlWidth, currentRaw);
+            input.Root.gameObject.name = "option-row-input";
+            input.Field.interactable = editable;
+            input.OnEndEdit += value =>
             {
                 bool valid = option.Kind switch
                 {
@@ -329,14 +337,7 @@ public class UiOptionPanelWindow : UiWindow
                     return;
                 }
                 Commit(value);
-            }, fontSize: UiPageLayout.BodyFontSize, objName: "option-row-input");
-            if (input != null)
-            {
-                var inputRect = input.GetComponent<RectTransform>();
-                if (inputRect != null) inputRect.sizeDelta = new Vector2(ControlWidth, inputRect.sizeDelta.y);
-                input.interactable = editable;
-                input.text = currentRaw;
-            }
+            };
         }
 
         if (editable && option.CanReset)

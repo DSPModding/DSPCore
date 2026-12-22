@@ -1,7 +1,6 @@
 #nullable disable
 using System;
 using System.Collections.Generic;
-using BepInEx.Configuration;
 using UnityEngine;
 using UnityEngine.UI;
 using static DSPCore.UiRectTransformUtils;
@@ -10,7 +9,7 @@ namespace DSPCore;
 
 /// <summary>
 /// 可复用文本下拉框控件。
-/// Reusable text dropdown control with optional ConfigEntry or OptionEntry two-way binding.
+/// Reusable text dropdown control with optional OptionEntry two-way binding.
 /// </summary>
 public class UiComboBox : MonoBehaviour {
     private RectTransform _rectTrans;
@@ -70,7 +69,7 @@ public class UiComboBox : MonoBehaviour {
 
     /// <summary>销毁时解除配置订阅。Removes configuration subscriptions on destruction.</summary>
     protected void OnDestroy() {
-        UnbindAll();
+        Unbind();
     }
 
     private void UpdateComboBoxPosition() {
@@ -133,37 +132,16 @@ public class UiComboBox : MonoBehaviour {
     }
 
     private UiComboBinding _binding;
-    private UiComboBinding Binding => _binding ??= new UiComboBinding(_comboBox, SetIndex, SetItems, UnbindAll);
+    private UiComboBinding Binding => _binding ??= new UiComboBinding(_comboBox, SetIndex, SetItems);
 
     private void SelectionChanged(int index) {
         if (_refreshingItems) return;
-        if (_config != null) _config.Value = index;
-        else _binding?.Select(index);
+        _binding?.Select(index);
         OnSelChanged?.Invoke(index);
     }
 
-    /// <summary>双向绑定配置项，传空值解除原绑定。Binds a configuration entry in both directions or unbinds it when null.</summary>
-    internal void SetConfigEntry(ConfigEntry<int> config) {
-        UnbindAll();
-        if (config == null) return;
-        SetIndex(config.Value);
-        _config = config;
-        _configChanged = (_, _) => {
-            if (_config == config) SetIndex(config.Value);
-        };
-        config.SettingChanged += _configChanged;
-    }
-
-    private ConfigEntry<int> _config;
-    private EventHandler _configChanged;
-
     /// <summary>解除当前配置绑定并停止接收变更。Releases the current binding and stops receiving changes.</summary>
-    public void Unbind() => UnbindAll();
-
-    private void UnbindAll() {
-        if (_config != null && _configChanged != null) _config.SettingChanged -= _configChanged;
-        _config = null;
-        _configChanged = null;
+    public void Unbind() {
         _binding?.UnbindOption();
     }
 
@@ -213,12 +191,6 @@ public class UiComboBox : MonoBehaviour {
         return this;
     }
 
-    /// <summary>绑定配置项并返回当前控件。Binds a configuration entry and returns this control.</summary>
-    public UiComboBox BindConfig(ConfigEntry<int> config) {
-        SetConfigEntry(config);
-        return this;
-    }
-
     /// <summary>
     /// 链式双向绑定到 DSPCore 响应式整数索引配置项。
     /// Fluently two-way binds this dropdown to a DSPCore reactive integer option entry.
@@ -244,7 +216,7 @@ public class UiComboBox : MonoBehaviour {
     public float Height => _rectTrans.sizeDelta.y;
 }
 
-internal sealed class UiComboBinding(UIComboBox combo, Action<int> setIndex, Action<string[]> setItems, Action unbindAll) {
+internal sealed class UiComboBinding(UIComboBox combo, Action<int> setIndex, Action<string[]> setItems) {
     internal void SetEditable(bool editable) {
         foreach (var button in combo.GetComponentsInChildren<Button>(true)) button.interactable = editable;
     }
@@ -290,12 +262,12 @@ internal sealed class UiComboBinding(UIComboBox combo, Action<int> setIndex, Act
 
     private void BindOption<T>(OptionEntry<T> option, Action<T> onChanged,
         Func<OptionDescriptor, T, int> indexOf, Action<OptionDescriptor, int> select, bool useChoices = false) {
-        if (option == null) { unbindAll(); return; }
+        if (option == null) { UnbindOption(); return; }
         OptionDescriptor Resolve() => DspCore.Options.TryGetDescriptor(option.OwnerModGuid, option.Section, option.Key, out var current) ? current : null;
         var descriptor = Resolve();
         if (useChoices && (descriptor == null || !OptionRuntime.HasChoices(descriptor)))
             throw new ArgumentException("Bind a string option with choices first.", nameof(option));
-        unbindAll();
+        UnbindOption();
         int revision = _revision;
         void Refresh() {
             if (useChoices) setItems(OptionRuntime.ResolveChoiceLabels(descriptor));

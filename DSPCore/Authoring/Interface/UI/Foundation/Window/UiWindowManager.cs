@@ -8,7 +8,7 @@ namespace DSPCore;
 /// DSPCore UI 窗口的创建、释放与 Unity 生命周期转发管理器。
 /// Manager for creating, freeing, and forwarding Unity lifecycle events to DSPCore UI windows.
 /// </summary>
-public static class UiWindowManager
+internal static class UiWindowManager
 {
     private static readonly List<ManualBehaviour> Windows = new(4);
     private static readonly HashSet<ManualBehaviour> Releasing = new();
@@ -19,7 +19,7 @@ public static class UiWindowManager
     /// 指示当前窗口集合是否已接入 UIRoot 生命周期。
     /// Indicates whether the current window set has been initialized against UIRoot.
     /// </summary>
-    public static bool Initialized { get; private set; }
+    internal static bool Initialized { get; private set; }
 
     /// <summary>
     /// 初始化 DSPCore UI 控件和窗口模板对象。

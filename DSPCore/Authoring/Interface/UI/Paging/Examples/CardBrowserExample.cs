@@ -13,10 +13,10 @@ internal static class CardBrowserExample
                 options.FooterHeight = 32;
             });
         browser.List.PageFormat = "{0} of {1}";
-        UiPageLayout.AddCenteredText(browser.Header!, "Catalog", 16, UiTextTone.Title,
-            TextAnchor.MiddleCenter, 0, 0, 800, 40, "title");
-        UiPageLayout.AddCenteredText(browser.Footer!, "Select an entry", 13, UiTextTone.Body,
-            TextAnchor.MiddleCenter, 0, 0, 800, 32, "hint");
+        UiPageLayout.AddCenteredText(browser.Header!, 0, 0, 800, 40,
+            "Catalog", 16, UiTextTone.Title, TextAnchor.MiddleCenter, "title");
+        UiPageLayout.AddCenteredText(browser.Footer!, 0, 0, 800, 32,
+            "Select an entry", 13, UiTextTone.Body, TextAnchor.MiddleCenter, "hint");
         browser.Refresh(new[] { "Iron", "Copper" });
         return browser;
     }

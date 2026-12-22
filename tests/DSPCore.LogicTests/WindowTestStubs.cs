@@ -1,7 +1,6 @@
 #nullable disable
 using System;
 using System.Collections.Generic;
-using BepInEx.Configuration;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -140,28 +139,10 @@ namespace DSPCore
             return new UiImageButton();
         }
 
-        public UiCheckBox AddCheckBox(RectTransform parent, float x, float y, ConfigEntry<bool> config,
-            string label = "", int fontSize = 15)
-        {
-            return MakeCheckBox();
-        }
-
         public UiCheckBox AddCheckBox(RectTransform parent, float x, float y, OptionEntry<bool> option,
             string label = "", Action<bool> onChanged = null, int fontSize = 15)
         {
             return MakeCheckBox();
-        }
-
-        public UiSlider AddSlider<T>(RectTransform parent, float x, float y, ConfigEntry<T> config,
-            ValueMapper<T> valueMapper, string format = "G", float width = 0f)
-        {
-            return MakeSlider(width);
-        }
-
-        public UiSlider AddSlider<T>(RectTransform parent, float x, float y, ConfigEntry<T> config, T[] valueList,
-            string format = "G", float width = 0f)
-        {
-            return MakeSlider(width);
         }
 
         public UiSlider AddSlider<T>(RectTransform parent, float x, float y, OptionEntry<T> option,
@@ -201,16 +182,7 @@ namespace DSPCore
         {
         }
 
-        public InputField AddInputField(RectTransform parent, float x, float y, string text = "",
-            Action<string> onChanged = null, Action<string> onEditEnd = null, int fontSize = 16, string objName = "input")
-        {
-            var input = new GameObject(objName, typeof(InputField)).GetComponent<InputField>();
-            input.transform.SetParent(parent, false);
-            input.SetTextWithoutNotify(text);
-            if (onChanged != null) input.onValueChanged.AddListener(onChanged);
-            if (onEditEnd != null) input.onEndEdit.AddListener(onEditEnd);
-            return input;
-        }
+        internal void TrackControlBounds(float left, float top, Vector2 size) { }
 
         public readonly Dictionary<string, Action> RecordedActions = new();
     }
@@ -218,7 +190,7 @@ namespace DSPCore
 
 namespace UnityEngine.UI
 {
-    public class InputField : Behaviour
+    public class InputField : Selectable
     {
         public string text = string.Empty;
         public Text textComponent;

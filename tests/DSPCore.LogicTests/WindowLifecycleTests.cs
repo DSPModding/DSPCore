@@ -155,6 +155,15 @@ namespace DSPCore.LogicTests
                 dialog.Close();
                 Equal(1, cancel, "repeated close does not invoke cancel again");
 
+                string accepted = string.Empty;
+                var prompt = UiDialogs.Input("title", "message", "initial", value => accepted = value);
+                var field = prompt.transform.Find("dialog-body")!.Find("dialog-input")!.GetComponent<UnityEngine.UI.InputField>()!;
+                Equal("initial", field.text, "prompt starts with the supplied text");
+                Equal(432f, ((RectTransform)field.transform).sizeDelta.x, "prompt fills the dialog body");
+                field.text = "live edit";
+                prompt.RecordedActions["dialog-confirm"].Invoke();
+                Equal("live edit", accepted, "confirm consumes a live edit before focus changes");
+
                 int confirmA = 0;
                 int confirmB = 0;
                 int cancelA = 0;

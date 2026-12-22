@@ -18,10 +18,22 @@ internal static class NewGameBoundaryTests
             var count = options.IntRange("items", "items", 4, (1, 12), "tip");
             var rate = options.FloatRange("rate", "rate", 1.25f, (0.5f, 3f), "tip");
             var other = DspCore.Bind("start.b", ModKind.Standard).NewGameOptions.IntRange("items", "items", 8, (1, 12), "tip");
+            var chosen = new List<DayOfWeek>();
+            var counts = new List<int>();
+            var rates = new List<float>();
+            using var choiceListener = difficulty.OnChanged(chosen.Add);
+            using var countListener = count.OnChanged(counts.Add);
+            using var rateListener = rate.OnChanged(rates.Add);
+            using var otherListener = other.OnChanged(counts.Add);
             var group = NewGameRuntime.GetModGroups()[0];
             group.Options[0].Control!.Select(5);
             group.Options[1].Control!.Select(11.7f);
             group.Options[2].Control!.Select(0.75f);
+            group.Options[1].Control!.Select(12);
+            group.Options[2].Control!.Select(float.NaN);
+            SequenceEqual(new[] { DayOfWeek.Friday }, chosen, "choice notifies with the enum value");
+            SequenceEqual(new[] { 12 }, counts, "rounded duplicate and unrelated owner do not notify");
+            SequenceEqual(new[] { 0.75f }, rates, "invalid edits never notify");
             Equal(DayOfWeek.Friday, difficulty.Value, "enum choice");
             Equal(12, count.Value, "whole units");
             Equal(8, other.Value, "other owner unaffected");
@@ -32,7 +44,7 @@ internal static class NewGameBoundaryTests
             var reopened = options.IntRange("items", "items", 4, (1, 12), "tip");
             Equal(3, NewGameRuntime.GetModGroups()[0].Options.Length, "failed and repeated declarations add no rows");
             var starts = new List<(DayOfWeek, int, float, int)>();
-            using var subscription = owner.OnNewGame(_ => starts.Add((difficulty.Value, reopened.Value, rate.Value, other.Value)));
+            using var subscription = owner.OnNewGame(_ => starts.Add((difficulty, reopened, rate, other)));
             NewGameRuntime.RunNewGameCallbacks(new GameData(), false, false);
             Equal((DayOfWeek.Friday, 12, 0.75f, 8), starts[0], "creation consumes edits after rejected and repeated declarations");
             NewGameRuntime.ResetAllToDefaults();
@@ -46,6 +58,9 @@ internal static class NewGameBoundaryTests
             NewGameRuntime.RunNewGameCallbacks(new GameData(), false, false);
             Equal(2, starts.Count, "one notification per galaxy");
             Equal((DayOfWeek.Monday, 4, 1.25f, 8), starts[1], "new galaxy starts with original defaults");
+            SequenceEqual(new[] { DayOfWeek.Friday, DayOfWeek.Monday }, chosen, "manual reset notifies the choice");
+            SequenceEqual(new[] { 12, 4, 9 }, counts, "reopening silently resets the slider after a manual reset and another edit");
+            SequenceEqual(new[] { 0.75f, 1.25f }, rates, "manual reset notifies the float slider once");
             subscription.Dispose();
             NewGameRuntime.ResetForTests();
             CrossModPrefixOwnershipAndOrdering();
@@ -59,6 +74,8 @@ internal static class NewGameBoundaryTests
             ResetFailureIsolationAndCallbackOrder();
             NewGameRuntime.ResetForTests();
             ResetCallbackReentrySkipsStaleNotification();
+            NewGameRuntime.ResetForTests();
+            SelectionSubscriptionsSurviveReentry();
         }
         finally
         {
@@ -131,7 +148,7 @@ internal static class NewGameBoundaryTests
         True(workerFinished, "registration provider runs outside the runtime lock");
         True(NewGameRuntime.IsEnabled(baseToggle.Id), "reentrant update from the provider succeeds");
         True(NewGameRuntime.IsEnabled(dynamicToggle.Id), "dynamic default is applied");
-        True(dynamicToggle.DefaultValue, "descriptor default comes from the provider");
+        True(dynamicToggle.Value, "the selection exposes the provider default");
 
         NewGameRuntime.SetEnabled(dynamicToggle.Id, false);
         var reRegistrationCalls = 0;
@@ -142,7 +159,8 @@ internal static class NewGameBoundaryTests
         }, tip: "Tip");
         Equal(1, reRegistrationCalls, "re-registration evaluates the provider once");
         False(NewGameRuntime.IsEnabled(dynamicToggle.Id), "user-changed value survives re-registration");
-        Equal("Dynamic Renamed", reRegistered.Title, "re-registration updates the descriptor");
+        False(reRegistered.Value, "new and old handles share the player edit");
+        Equal("Dynamic Renamed", NewGameRuntime.GetToggleStates()[1].Title, "re-registration updates the visible title");
         Equal(2, NewGameRuntime.GetToggleStates().Length, "re-registration keeps a single row");
 
         var nestedToggle = beta.Toggle("nested", "Nested", () =>
@@ -167,12 +185,12 @@ internal static class NewGameBoundaryTests
         }, tip: "Tip");
         Equal(1, calls, "throwing provider is evaluated once");
         Equal(warnings + 1, DspCore.Logger.WarningCount, "provider failure logs one warning");
-        False(failing.DefaultValue, "failed provider registration falls back to false");
+        False(failing.Value, "failed provider registration falls back to false");
         False(NewGameRuntime.IsEnabled(failing.Id), "failed provider still registers the toggle");
         Equal(1, NewGameRuntime.GetToggleStates().Length, "failed provider leaves one row");
 
         var recovered = alpha.Toggle("failing", "Failing", () => true, tip: "Tip");
-        True(recovered.DefaultValue, "re-registration resolves the recovered provider");
+        True(recovered.Value, "re-registration resolves the recovered provider");
         True(NewGameRuntime.IsEnabled(failing.Id), "untouched value follows the recovered default");
 
         warnings = DspCore.Logger.WarningCount;
@@ -196,16 +214,16 @@ internal static class NewGameBoundaryTests
             {
                 providerCalls++;
                 return backing;
-            },
-            value =>
-            {
-                callbackCount++;
-                lastCallback = value;
-                backing = value;
             }, "Tip");
+        using var dynamicSubscription = dynamicToggle.OnChanged(value =>
+        {
+            callbackCount++;
+            lastCallback = value;
+            backing = value;
+        });
 
         Equal(1, providerCalls, "registration evaluates the provider once");
-        False(dynamicToggle.DefaultValue, "initial descriptor default comes from the provider");
+        False(dynamicToggle.Value, "initial selection comes from the provider");
 
         backing = true;
         NewGameRuntime.ResetAllToDefaults();
@@ -250,11 +268,12 @@ internal static class NewGameBoundaryTests
 
         var callbackTarget = beta.Toggle("callbackTarget", "Callback Target", false, "Tip");
         var callbackWorkerFinished = false;
-        var callbackSource = alpha.Toggle("callbackSource", "Callback Source", () => false, value =>
+        var callbackSource = alpha.Toggle("callbackSource", "Callback Source", () => false, "Tip");
+        using var callbackSubscription = callbackSource.OnChanged(value =>
         {
             if (!value) return;
             callbackWorkerFinished = Task.Run(() => NewGameRuntime.SetEnabled(callbackTarget.Id, true)).Wait(2000);
-        }, "Tip");
+        });
         NewGameRuntime.SetEnabled(callbackSource.Id, true);
         True(callbackWorkerFinished, "onChanged callback runs outside the runtime lock");
         True(NewGameRuntime.IsEnabled(callbackTarget.Id), "reentrant SetEnabled from the callback succeeds");
@@ -276,22 +295,25 @@ internal static class NewGameBoundaryTests
         var normalBacking = false;
         var normalNotified = 0;
         var order = new List<string>();
-        var normal = beta.Toggle("normal", "Normal", () => normalBacking, value =>
+        var normal = beta.Toggle("normal", "Normal", () => normalBacking, "Tip");
+        using var normalSubscription = normal.OnChanged(value =>
         {
             normalNotified++;
             order.Add("normal:" + value);
-        }, "Tip");
+        });
         NewGameRuntime.SetEnabled(normal.Id, true);
 
         var throwingNotified = 0;
-        var throwingCallback = alpha.Toggle("throwingCallback", "Throwing Callback", () => false, value =>
+        var throwingCallback = alpha.Toggle("throwingCallback", "Throwing Callback", () => false, "Tip");
+        using var throwingSubscription = throwingCallback.OnChanged(value =>
         {
             throwingNotified++;
             if (!value) throw new InvalidOperationException("callback boom");
-        }, "Tip");
+        });
         NewGameRuntime.SetEnabled(throwingCallback.Id, true);
 
-        var after = beta.Toggle("after", "After", () => false, value => order.Add("after:" + value), "Tip");
+        var after = beta.Toggle("after", "After", () => false, "Tip");
+        using var afterSubscription = after.OnChanged(value => order.Add("after:" + value));
         NewGameRuntime.SetEnabled(after.Id, true);
         order.Clear();
 
@@ -319,8 +341,10 @@ internal static class NewGameBoundaryTests
         var alpha = new NewGameOptionContext("mod.alpha");
         var beta = new NewGameOptionContext("mod.beta");
         var betaNotified = new List<bool>();
-        var alphaToggle = alpha.Toggle("alpha", "Alpha", () => false, _ => NewGameRuntime.SetEnabled("mod.beta:beta", true), "Tip");
-        var betaToggle = beta.Toggle("beta", "Beta", () => false, value => betaNotified.Add(value), "Tip");
+        var alphaToggle = alpha.Toggle("alpha", "Alpha", () => false, "Tip");
+        using var alphaToggleSubscription = alphaToggle.OnChanged(_ => NewGameRuntime.SetEnabled("mod.beta:beta", true));
+        var betaToggle = beta.Toggle("beta", "Beta", () => false, "Tip");
+        using var betaToggleSubscription = betaToggle.OnChanged(value => betaNotified.Add(value));
 
         NewGameRuntime.SetEnabled(alphaToggle.Id, true);
         NewGameRuntime.SetEnabled(betaToggle.Id, true);
@@ -333,6 +357,38 @@ internal static class NewGameBoundaryTests
         NewGameRuntime.ResetAllToDefaults();
         False(betaToggle.Value, "next independent reset clears the reentrant choice");
         SequenceEqual(new[] { true, false }, betaNotified, "stale notification suppression ends with its dispatch");
+    }
+
+    private static void SelectionSubscriptionsSurviveReentry()
+    {
+        var options = DspCore.Bind("selection.listeners", ModKind.Standard).NewGameOptions;
+        var toggle = options.Toggle("on", "On");
+        Throws<ArgumentNullException>(() => toggle.OnChanged(null!), "null handler rejected");
+        var seen = new List<bool>();
+        using var failing = toggle.OnChanged(_ => throw new InvalidOperationException("handler failure"));
+        using var first = toggle.OnChanged(seen.Add);
+        var second = options.Toggle("on", "On").OnChanged(seen.Add);
+        NewGameRuntime.SetEnabled(toggle.Id, true);
+        second.Dispose();
+        second.Dispose();
+        NewGameRuntime.SetEnabled(toggle.Id, true);
+        NewGameRuntime.SetEnabled(toggle.Id, false);
+        SequenceEqual(new[] { true, true, false }, seen, "duplicate subscriptions are independent across handles and failures");
+
+        var count = options.IntRange("count", "Count", 1, (1, 5));
+        var slider = NewGameRuntime.GetModGroups()[0].Options[1].Control!;
+        var edits = new List<int>();
+        using var redirect = count.OnChanged(value => { if (value == 2) slider.Select(3); });
+        using var observer = count.OnChanged(edits.Add);
+        slider.Select(2);
+        Equal(3, count.Value, "a listener can replace a slider edit");
+        SequenceEqual(new[] { 3 }, edits, "later listeners skip a superseded edit");
+        using var changeOnReset = toggle.OnChanged(value => { if (!value) slider.Select(4); });
+        NewGameRuntime.SetEnabled(toggle.Id, true);
+        NewGameRuntime.ResetAllToDefaults();
+        SequenceEqual(new[] { 3, 4 }, edits, "a toggle callback supersedes the queued slider reset");
+        NewGameRuntime.ResetAllToDefaults();
+        SequenceEqual(new[] { 3, 4, 1 }, edits, "future independent slider resets still notify");
     }
 
     private static void Equal<T>(T expected, T actual, string message)

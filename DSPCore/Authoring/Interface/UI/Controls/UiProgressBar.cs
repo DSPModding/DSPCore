@@ -1,5 +1,4 @@
 #nullable disable
-using System;
 using UnityEngine;
 using UnityEngine.UI;
 using static DSPCore.UiRectTransformUtils;
@@ -7,8 +6,8 @@ using static DSPCore.UiRectTransformUtils;
 namespace DSPCore;
 
 /// <summary>
-/// 可动态更新填充比例和颜色的圆角横向进度条控件。
-/// Rounded horizontal progress bar control with dynamic progress and fill color updates.
+/// 可动态更新填充比例和颜色的直角横向进度条控件。
+/// Rectangular horizontal progress bar control with dynamic progress and fill color updates.
 /// </summary>
 public sealed class UiProgressBar : MonoBehaviour
 {
@@ -33,13 +32,13 @@ public sealed class UiProgressBar : MonoBehaviour
     public Image FillImage { get; private set; }
 
     /// <summary>
-    /// 当前进度比例（0 到 1）。
-    /// Current progress ratio clamped between 0 and 1.
+    /// 进度限制在 0 到 1 之间，非有限值会抛出参数越界异常且保留原进度。
+    /// Clamps progress to 0–1 and rejects non-finite values without changing the previous fill.
     /// </summary>
     public float Progress
     {
         get => FillImage != null ? FillImage.rectTransform.anchorMax.x : _progress;
-        set => SetProgress(value);
+        set => _progress = UiPageLayout.SetProgress(FillImage, value);
     }
 
     /// <summary>
@@ -78,29 +77,6 @@ public sealed class UiProgressBar : MonoBehaviour
         bar.TrackImage = trackImage;
         bar.FillImage = fillImage;
         return bar;
-    }
-
-    /// <summary>
-    /// 更新进度条填充比例，非有限数会抛出参数越界异常。
-    /// Sets the fill ratio; non-finite values throw an argument out-of-range exception.
-    /// </summary>
-    public void SetProgress(float progress)
-    {
-        if (float.IsNaN(progress) || float.IsInfinity(progress))
-        {
-            throw new ArgumentOutOfRangeException(nameof(progress), "Progress must be finite.");
-        }
-
-        _progress = Mathf.Clamp01(progress);
-        if (FillImage == null)
-        {
-            return;
-        }
-
-        RectTransform fillRect = FillImage.rectTransform;
-        fillRect.anchorMax = new Vector2(_progress, 1f);
-        fillRect.offsetMin = Vector2.zero;
-        fillRect.offsetMax = Vector2.zero;
     }
 
     /// <summary>

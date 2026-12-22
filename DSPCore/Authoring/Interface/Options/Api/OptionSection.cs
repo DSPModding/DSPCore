@@ -27,7 +27,7 @@ public sealed class OptionSection
         return defaultShowInSettings ? this : new OptionSection(Page, SectionName, defaultShowInSettings: true);
     }
 
-    private OptionUi ResolveUi(OptionUi? ui) => Page.WithPage(ui, defaultShowInSettings);
+    private OptionUi ResolveUi() => Page.WithPage(OptionUi.Empty, defaultShowInSettings);
 
     /// <summary>
     /// 所属设置页面上下文。
@@ -61,10 +61,9 @@ public sealed class OptionSection
     /// <param name="key">配置键。Config key.</param>
     /// <param name="defaultValue">默认值。Default value.</param>
     /// <param name="description">配置说明。Config description.</param>
-    /// <param name="ui">展示元数据。Presentation metadata.</param>
-    public OptionEntry<string> BindString(string key, string defaultValue, string description = "", OptionUi? ui = null)
+    public OptionEntry<string> BindString(string key, string defaultValue, string description = "")
     {
-        return Options.BindStringCore(SectionName, key, defaultValue, description, ResolveUi(ui));
+        return Options.BindStringCore(SectionName, key, defaultValue, description, ResolveUi());
     }
 
     /// <summary>
@@ -74,10 +73,9 @@ public sealed class OptionSection
     /// <param name="key">配置键。Config key.</param>
     /// <param name="defaultValue">默认值。Default value.</param>
     /// <param name="description">配置说明。Config description.</param>
-    /// <param name="ui">展示元数据。Presentation metadata.</param>
-    public OptionEntry<bool> BindBool(string key, bool defaultValue, string description = "", OptionUi? ui = null)
+    public OptionEntry<bool> BindBool(string key, bool defaultValue, string description = "")
     {
-        return Options.BindBoolCore(SectionName, key, defaultValue, description, ResolveUi(ui));
+        return Options.BindBoolCore(SectionName, key, defaultValue, description, ResolveUi());
     }
 
     /// <summary>
@@ -87,10 +85,9 @@ public sealed class OptionSection
     /// <param name="key">配置键。Config key.</param>
     /// <param name="defaultValue">默认值。Default value.</param>
     /// <param name="description">配置说明。Config description.</param>
-    /// <param name="ui">展示元数据。Presentation metadata.</param>
-    public OptionEntry<int> BindInt(string key, int defaultValue, string description = "", OptionUi? ui = null)
+    public OptionEntry<int> BindInt(string key, int defaultValue, string description = "")
     {
-        return Options.BindIntCore(SectionName, key, defaultValue, description, ResolveUi(ui));
+        return Options.BindIntCore(SectionName, key, defaultValue, description, ResolveUi());
     }
 
     /// <summary>
@@ -100,19 +97,18 @@ public sealed class OptionSection
     /// <param name="key">配置键。Config key.</param>
     /// <param name="defaultValue">默认值。Default value.</param>
     /// <param name="description">配置说明。Config description.</param>
-    /// <param name="ui">展示元数据。Presentation metadata.</param>
-    public OptionEntry<float> BindFloat(string key, float defaultValue, string description = "", OptionUi? ui = null)
+    public OptionEntry<float> BindFloat(string key, float defaultValue, string description = "")
     {
-        return Options.BindFloatCore(SectionName, key, defaultValue, description, ResolveUi(ui));
+        return Options.BindFloatCore(SectionName, key, defaultValue, description, ResolveUi());
     }
 
     /// <summary>
     /// 注册并返回一个响应式双精度浮点配置句柄。
     /// Registers and returns a reactive double-precision floating-point option handle.
     /// </summary>
-    public OptionEntry<double> BindDouble(string key, double defaultValue, string description = "", OptionUi? ui = null)
+    public OptionEntry<double> BindDouble(string key, double defaultValue, string description = "")
     {
-        return Options.BindDoubleCore(SectionName, key, defaultValue, description, ResolveUi(ui));
+        return Options.BindDoubleCore(SectionName, key, defaultValue, description, ResolveUi());
     }
 
     /// <summary>
@@ -120,90 +116,90 @@ public sealed class OptionSection
     /// Registers and returns a reactive enumeration option handle.
     /// </summary>
     /// <typeparam name="TEnum">枚举类型。Enumeration type.</typeparam>
-    public OptionEntry<TEnum> BindEnum<TEnum>(string key, TEnum defaultValue, string description = "", OptionUi? ui = null)
+    public OptionEntry<TEnum> BindEnum<TEnum>(string key, TEnum defaultValue, string description = "")
         where TEnum : struct, System.Enum
     {
-        return Options.BindEnumCore(SectionName, key, defaultValue, description, ResolveUi(ui));
+        return Options.BindEnumCore(SectionName, key, defaultValue, description, ResolveUi());
     }
 
     /// <summary>
     /// 注册并返回一个离散字符串选择句柄，候选项可携带显示名称。
     /// Registers and returns a reactive discrete string choice handle whose choices may carry display names.
     /// </summary>
-    public OptionEntry<string> BindChoice(string key, string defaultValue, OptionChoice[] choices, string description = "", OptionUi? ui = null)
+    public OptionEntry<string> BindChoice(string key, string defaultValue, OptionChoice[] choices, string description = "")
     {
-        return Options.BindChoiceCore(SectionName, key, defaultValue, choices, description, ResolveUi(ui));
+        return Options.BindChoiceCore(SectionName, key, defaultValue, choices, description, ResolveUi());
     }
 
     /// <summary>
     /// 注册并返回一个百分比配置句柄，值域 0..1，界面按百分比格式显示并按步进对齐。
     /// Registers and returns a reactive percent option handle with a 0..1 range, percent formatting and step snapping.
     /// </summary>
-    public OptionEntry<float> BindPercent(string key, float defaultValue, string description = "", float step = 0.05f, OptionUi? ui = null)
+    public OptionEntry<float> BindPercent(string key, float defaultValue, string description = "", float step = 0.05f)
     {
-        return Options.BindPercentCore(SectionName, key, defaultValue, description, step, ResolveUi(ui));
+        return Options.BindPercentCore(SectionName, key, defaultValue, description, step, ResolveUi());
     }
 
     /// <summary>
     /// 注册并返回一个响应式整数范围配置句柄。
     /// Registers and returns a reactive integer-range option handle.
     /// </summary>
-    public OptionEntry<int> BindIntRange(string key, int defaultValue, (int Minimum, int Maximum) range, string description = "", int step = 1, OptionUi? ui = null)
+    public OptionEntry<int> BindIntRange(string key, int defaultValue, (int Minimum, int Maximum) range, string description = "", int step = 1)
     {
-        return Options.BindIntRangeCore(SectionName, key, defaultValue, description, range.Minimum, range.Maximum, step, ResolveUi(ui));
+        return Options.BindIntRangeCore(SectionName, key, defaultValue, description, range.Minimum, range.Maximum, step, ResolveUi());
     }
 
     /// <summary>
     /// 注册并返回一个响应式浮点范围配置句柄。
     /// Registers and returns a reactive floating-point-range option handle.
     /// </summary>
-    public OptionEntry<float> BindFloatRange(string key, float defaultValue, (float Minimum, float Maximum) range, string description = "", float step = 0f, OptionUi? ui = null)
+    public OptionEntry<float> BindFloatRange(string key, float defaultValue, (float Minimum, float Maximum) range, string description = "", float step = 0f)
     {
-        return Options.BindFloatRangeCore(SectionName, key, defaultValue, description, range.Minimum, range.Maximum, step, ResolveUi(ui));
+        return Options.BindFloatRangeCore(SectionName, key, defaultValue, description, range.Minimum, range.Maximum, step, ResolveUi());
     }
 
     /// <summary>
     /// 注册并返回一个响应式双精度浮点范围配置句柄。
     /// Registers and returns a reactive double-precision floating-point-range option handle.
     /// </summary>
-    public OptionEntry<double> BindDoubleRange(string key, double defaultValue, (double Minimum, double Maximum) range, string description = "", double step = 0d, OptionUi? ui = null)
+    public OptionEntry<double> BindDoubleRange(string key, double defaultValue, (double Minimum, double Maximum) range, string description = "", double step = 0d)
     {
-        return Options.BindDoubleRangeCore(SectionName, key, defaultValue, description, range.Minimum, range.Maximum, step, ResolveUi(ui));
+        return Options.BindDoubleRangeCore(SectionName, key, defaultValue, description, range.Minimum, range.Maximum, step, ResolveUi());
     }
 
     /// <summary>
-    /// 直接托管已有的强类型 BepInEx ConfigEntry 到当前设置页，无需重复绑定。
-    /// Hosts an existing strongly-typed BepInEx ConfigEntry on this option page without rebinding.
+    /// 复用已有配置项及其文件，默认隐藏，可在页面、分区或返回的句柄上显式开启显示。
+    /// Reuses the existing entry and file, hidden unless the page, section or returned handle opts into settings.
     /// </summary>
-    public OptionEntry<T> BindExisting<T>(ConfigEntry<T> entry, OptionUi? ui = null)
+    public OptionEntry<T> BindExisting<T>(ConfigEntry<T> entry)
     {
-        return Options.BindExistingCore(entry, ResolveUi(ui));
+        return Options.BindExistingCore(entry, ResolveUi());
     }
 
     /// <summary>
-    /// 直接托管已有的整数 ConfigEntry 并以范围滑条显示到当前设置页。
-    /// Hosts an existing integer ConfigEntry as a range slider on this option page.
+    /// 复用已有的整数 ConfigEntry，显式开启显示后使用范围滑条。
+    /// Reuses an existing integer ConfigEntry as a range slider when opted into settings.
     /// </summary>
-    public OptionEntry<int> BindExisting(ConfigEntry<int> entry, int minimum, int maximum, int step = 1, OptionUi? ui = null)
+    public OptionEntry<int> BindExisting(ConfigEntry<int> entry, int minimum, int maximum, int step = 1)
     {
-        return Options.BindExistingCore(entry, minimum, maximum, step, ResolveUi(ui));
+        return Options.BindExistingCore(entry, minimum, maximum, step, ResolveUi());
     }
 
     /// <summary>
-    /// 直接托管已有的单精度浮点 ConfigEntry 并以范围滑条显示到当前设置页。
-    /// Hosts an existing float ConfigEntry as a range slider on this option page.
+    /// 复用已有的单精度浮点 ConfigEntry，显式开启显示后使用范围滑条。
+    /// Reuses an existing float ConfigEntry as a range slider when opted into settings.
     /// </summary>
-    public OptionEntry<float> BindExisting(ConfigEntry<float> entry, float minimum, float maximum, float step = 0f, OptionUi? ui = null)
+    public OptionEntry<float> BindExisting(ConfigEntry<float> entry, float minimum, float maximum, float step = 0f)
     {
-        return Options.BindExistingCore(entry, minimum, maximum, step, ResolveUi(ui));
+        return Options.BindExistingCore(entry, minimum, maximum, step, ResolveUi());
     }
 
     /// <summary>
-    /// 直接托管已有的双精度浮点 ConfigEntry 并以范围滑条显示到当前设置页。
-    /// Hosts an existing double ConfigEntry as a range slider on this option page.
+    /// 复用已有的双精度浮点 ConfigEntry，显式开启显示后使用范围滑条。
+    /// Reuses an existing double ConfigEntry as a range slider when opted into settings.
     /// </summary>
-    public OptionEntry<double> BindExisting(ConfigEntry<double> entry, double minimum, double maximum, double step = 0d, OptionUi? ui = null)
+    public OptionEntry<double> BindExisting(ConfigEntry<double> entry, double minimum, double maximum, double step = 0d)
     {
-        return Options.BindExistingCore(entry, minimum, maximum, step, ResolveUi(ui));
+        return Options.BindExistingCore(entry, minimum, maximum, step, ResolveUi());
     }
 }

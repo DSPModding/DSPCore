@@ -65,9 +65,12 @@
 
 [精密装配示例](DSPCore/Authoring/Content/Builders/Examples/PrecisionAssemblyExample.cs) 在第一页添加两件材料、一台制造台和三条配方。建筑本身就是第三件物品，另有一个模型。示例复用原版图标和预制体。
 
+编译这个示例时，把 [zh-CN/Vanilla.cs](Templates/Vanilla/zh-CN/Vanilla.cs) 一并复制到模组工程。自己写代码时可以从[八种语言模板](Templates/Vanilla/)中任选一份。每份都提供相同的物品、配方和科技编号，名称使用相应语言，重复科技按起始等级区分。模板只在你的工程内可见。
+
 | 作者要做的事 | 在 `mod.Data` 中调用 | 默认行为与可选设置 |
 | --- | --- | --- |
 | 添加物品 | `data.CreateItem(key, type, stackSize, iconPath, iconTag, gridIndex)` | 稳定键兼作名称键。仅名称另有翻译键时用 `.Name(...)`。文本图标标签限 1 至 6 位英文字母或数字。 |
+| 添加内部物品 | `data.CreateHiddenItem(key, type, stackSize)` | 隐藏格位，可按需添加图标和标签。 |
 | 添加建筑 | `data.CreateBuilding(key, prefabPath, stackSize, iconPath, iconTag, gridIndex)` | 自动关联模型。用 `.BuildBar(4)` 让框架在第 4 类排位。 |
 | 添加配方 | `data.CreateRecipe("core", [new(plate, 2)], [new(core)])` | 两个数组依次是原料和产物。可查到的首产物提供名称、标签和格位，图标交给游戏处理。 |
 | 解锁配方 | `data.CreateTech(key, cost).UnlockRecipe(recipe.Id)` | 一项科技可连续解锁多条配方。按时长和总量用 `ResearchCost.Seconds`，按哈希总量和每哈希点数用 `ResearchCost.Hash`。 |
@@ -84,7 +87,7 @@
 | **必选** | `var mod = DspCore.Bind(this);` | 在 `Awake()` 中绑定模组上下文（复用 GUID、资源根、程序集与独立 `.cfg`），后续所有 DSPCore 注册都挂在 `mod` 上；**不需要**再像 CommonAPI 那样用 `using (StartModLoad(...))` 包裹作用域 |
 | **推荐** | `mod.SetDisplayName(key)` + `xxx.Resource.dll` | 玩家可见文案优先传本地化键，支持明文的参数以各接口说明为准；翻译（8 国语言 `Locale/zh-CN.json` … `ru-RU.json`）与图片统一嵌入附属资源 DLL（`MyMod.Resource.dll`），保持主 DLL 仅含代码、体积最小，方便其他模组直接引用写兼容；`SetDisplayName` 不填时自动回退到插件名/GUID |
 | **推荐（JSON 依赖）** | 复用游戏自带 `Newtonsoft.Json.dll` | 戴森球本体已在 `DSPGAME_Data\Managed\Newtonsoft.Json.dll` 内置 `13.0.2`（`AssemblyVersion=13.0.0.0`）。模组如需使用 `Newtonsoft.Json`，请直接引用游戏目录该 DLL（`<Private>false</Private>`）或 NuGet 加 `ExcludeAssets="runtime"`，**切勿打包进 Thunderstore ZIP**（避免审核拦截）；翻译 JSON 加载则由 DSPCore 零依赖内置解析器完成 |
-| **推荐（按性质）** | `DspCore.Bind(this).SetCompetitiveUploadBlocked(true)` | 涉及数值改动或新内容的模组建议调用：仅阻断银河系/排行榜竞争上传，同时**保留本地与 Steam 成就正常解锁**；纯 UI/信息类模组可不调用 |
+| **推荐（按性质）** | `DspCore.Bind(this).SetCompetitiveUploadBlocked()` | 涉及数值改动或新内容的模组建议调用：仅阻断银河系/排行榜竞争上传，同时**保留本地与 Steam 成就正常解锁**；纯 UI/信息类模组可不调用 |
 | **按需** | `DspCore.Bind(this).Exclusive(ExclusiveDomain.TechTreeOverhaul)` | 绑定时声明额外的独占范围。原版整体重制调用 `mod.AsVanillaOverhaul()` |
 | **可选（按需）** | `mod.OptionsSection(...)` | 在分区或单个配置项上调用 `.ShowInSettings()`，即可在模组设置页显示。其余配置项只写入配置文件。 |
 
@@ -222,7 +225,7 @@ mod.RegisterBlueprint(
 | 声明诊断 | `mod.Warn(...)` / `mod.Error(...)` | `VFPreload` 后自动检查 Proto ID、GridIndex、分页图标、配置页与语言配对 | [Diagnostics](DSPCore/Authoring/Foundation/Diagnostics/README.md) |
 | 模组冲突 | `mod.Exclusive(...)`、`Diagnostics.GetExclusiveDomainConflicts()` | 主菜单提示冲突，未解决时阻止新游戏、继续和读档，诊断报告列出原版字段覆盖和 Harmony 补丁冲突 | [冲突诊断](DSPCore/Authoring/Foundation/Diagnostics/README.md#模组冲突) |
 | 错误与诊断报告 | `mod.ReportException(...)`、`Errors.BuildDiagnosticText(...)` | 致命报错窗口复制/关闭按钮、带星球/实体上下文的错误报告与 Harmony 补丁图 | [Errors](DSPCore/Authoring/Foundation/Errors/README.md) |
-| 成就策略 | `mod.SetVanillaAchievementsEnabled(false)`、`mod.SetCompetitiveUploadBlocked(true)` | 原版成就本地与平台同步开关，竞争性上传单独控制 | [Achievements](DSPCore/Authoring/Foundation/Achievements/README.md) |
+| 成就策略 | `mod.SetVanillaAchievementsEnabled(false)`、`mod.SetCompetitiveUploadBlocked()` | 原版成就本地与平台同步开关，竞争性上传单独控制 | [Achievements](DSPCore/Authoring/Foundation/Achievements/README.md) |
 
 ### Content（内容与原型）
 
@@ -251,10 +254,10 @@ mod.RegisterBlueprint(
 | 战斗回调 | `mod.RegisterCombatHooks` / `hooks.Dispose` | 单机和主机的伤害、归零与装填回调 | [Combat](DSPCore/Authoring/Simulation/Combat/README.md) |
 | 恒星巨构 | `mod.CreateMegaStructure` / `mod.RequestMegaStructureAssignment` | 按恒星分配类型，统一接收器、编辑器、存档与联机同步 | [MegaStructures](DSPCore/Authoring/Simulation/MegaStructures/README.md) |
 | 巨构渲染 | `StellarVirtualMapping`、`VirtualMappedMesh.Draw(...)` | 按相机距离逐顶点映射，让远处巨构与戴森壳保持正确遮挡 | [逐顶点映射](DSPCore/Authoring/Simulation/MegaStructures/README.md#逐顶点映射) |
-| 虚拟工厂统计 | `mod.RegisterVirtualStatSource` / `mod.TryGetVirtualFactoryStat` / `mod.TryGetVirtualTrafficStat` | 将轨道生产和研究来源纳入原版统计、图表与提示 | [Statistics](DSPCore/Authoring/Simulation/Statistics/README.md) |
+| 虚拟工厂统计 | `mod.RegisterVirtualStatSource(key, starIndex, titleKey)` / `mod.TryGetVirtualFactoryStat` / `mod.TryGetVirtualTrafficStat` | 将轨道生产和研究来源纳入原版统计、图表与提示 | [Statistics](DSPCore/Authoring/Simulation/Statistics/README.md) |
 | 物流运输船 | `mod.RegisterLogisticsShipModifier` / `mod.RegisterLogisticsTripEnergyModifier` | 逐船组合巡航和曲速速度，按航程调整耗电 | [Logistics](DSPCore/Authoring/Simulation/Logistics/README.md) |
-| 内容文件 | `mod.ImportContent` / `Vanilla.Item` | 导入编辑器 JSON 或使用原版具名编号 | [数据阶段](DSPCore/Authoring/Content/DataPhases/README.md) |
-| 模组悬浮球 | `mod.AddHudEntry` | 可拖动、可折叠的共享入口 | [界面](DSPCore/Authoring/Interface/UI/README.md) |
+| 内容文件 | `mod.ImportContentFile` / `mod.ImportEmbeddedContent` | 从模组目录或程序集导入编辑器 JSON | [数据阶段](DSPCore/Authoring/Content/DataPhases/README.md) |
+| 模组悬浮球 | `mod.AddHudEntry(id, titleKey, onClick)` | 可拖动、可折叠的共享入口 | [界面](DSPCore/Authoring/Interface/UI/README.md) |
 | 自定义矿脉与星球主题 | `mod.CreateVein` / `mod.ModifyPlanetTheme` / `theme.SetVeinDistribution` | 稳定分配 15..63 中的编号，必选普通或珍奇分区，自动着色，生成分布单独设置 | [Veins](DSPCore/Authoring/Content/Veins/README.md) / [PlanetThemes](DSPCore/Authoring/Content/PlanetThemes/README.md) |
 | 存档与全局存档 | `mod.SaveAuto<T>` / `mod.GlobalSaveAuto<T>` / `mod.Save` / `SaveBlockFormat` | `.dspcore` 独立存档、集合/嵌套对象自动序列化与跨存档 `GlobalSaves.dspcore` | [Saves](DSPCore/Authoring/Simulation/Saves/README.md) |
 

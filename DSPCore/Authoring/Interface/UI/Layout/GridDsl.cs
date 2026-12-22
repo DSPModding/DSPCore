@@ -2,7 +2,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using BepInEx.Configuration;
 using UnityEngine;
 using UnityEngine.UI;
 using static DSPCore.UiPageLayout;
@@ -120,8 +119,8 @@ public static partial class GridDsl {
         IReadOnlyList<LayoutNode> children = null, float rowGap = 0f, float columnGap = 0f, bool strong = false) {
         var grid = Grid(rows, cols, children, rowGap, columnGap).Name("content-card").Padding(UiPageLayout.CardInnerPadding);
         if (strong) grid.AccentInset = UiPageLayout.StrongAccentWidth + 9f;
-        grid.RootFactory = (parent, rect, name) => UiPageLayout.CreateContentCard(parent, name, rect.Left, rect.Top,
-            rect.Width, rect.Height, strong);
+        grid.RootFactory = (parent, rect, name) => UiPageLayout.CreateContentCard(parent,
+            rect.Left, rect.Top, rect.Width, rect.Height, name, strong);
         return grid;
     }
 
@@ -131,8 +130,8 @@ public static partial class GridDsl {
         float rowGap = 0f, float columnGap = 0f, bool strong = false) {
         var grid = ContentCard(rows, cols, children, rowGap, columnGap, strong).Name("scroll-card");
         grid.ContentHeight = LayoutValueGuard.NonNegativeFinite(contentHeight, nameof(contentHeight));
-        grid.RootFactory = (parent, rect, name) => UiPageLayout.CreateScrollableContentCard(parent, name, rect.Left,
-            rect.Top, rect.Width, rect.Height, contentHeight, strong);
+        grid.RootFactory = (parent, rect, name) => UiPageLayout.CreateScrollableContentCard(parent,
+            rect.Left, rect.Top, rect.Width, rect.Height, contentHeight, name, strong);
         return grid;
     }
 
@@ -142,8 +141,8 @@ public static partial class GridDsl {
         float rowGap = 0f, float columnGap = 0f) {
         var grid = Grid(rows, cols, children, rowGap, columnGap).Name("scroll-area");
         grid.ContentHeight = LayoutValueGuard.NonNegativeFinite(contentHeight, nameof(contentHeight));
-        grid.RootFactory = (parent, rect, name) => UiPageLayout.CreateScrollableArea(parent, name, rect.Left,
-            rect.Top, rect.Width, rect.Height, contentHeight);
+        grid.RootFactory = (parent, rect, name) => UiPageLayout.CreateScrollableArea(parent,
+            rect.Left, rect.Top, rect.Width, rect.Height, contentHeight, name);
         return grid;
     }
 
@@ -151,28 +150,22 @@ public static partial class GridDsl {
     public static LayoutGrid FooterCard(IReadOnlyList<LayoutTrack> rows = null, IReadOnlyList<LayoutTrack> cols = null,
         IReadOnlyList<LayoutNode> children = null, float rowGap = 0f, float columnGap = 0f) {
         var grid = Grid(rows, cols, children, rowGap, columnGap).Name("footer-card").Padding(UiPageLayout.CardInnerPadding);
-        grid.RootFactory = (parent, rect, name) => {
-            var footer = UiPageLayout.CreateFooterCard(parent, name, rect.Top, rect.Width, rect.Height);
-            footer.anchoredPosition = new Vector2(rect.Left, -rect.Top);
-            return footer;
-        };
+        grid.RootFactory = (parent, rect, name) => UiPageLayout.CreateFooterCard(parent, rect.Left, rect.Top,
+            rect.Width, rect.Height, name);
         return grid;
     }
 
     /// <summary>创建可指定颜色和对齐方式的文本节点。Creates a text node with optional color and alignment.</summary>
     public static LayoutLeaf<Text> TextNode(string text, int fontSize = UiPageLayout.BodyFontSize, Color? color = null,
         TextAnchor anchor = TextAnchor.MiddleLeft, bool wrap = false) {
-        return new("text-node", (_, root, name) => UiPageLayout.AddCenteredText(root, text, fontSize,
-            color ?? White, anchor, 0f, 0f, root.sizeDelta.x, root.sizeDelta.y, name, wrap));
+        return new("text-node", (_, root, name) => UiPageLayout.AddCenteredText(root, 0f, 0f, root.sizeDelta.x, root.sizeDelta.y,
+            text, fontSize, color ?? White, anchor, name, wrap));
     }
 
     /// <summary>创建带标题和摘要的页眉。Creates a page header with a title and summary.</summary>
     public static LayoutLeaf<UiPageLayout.HeaderRefs> Header(string title, string summary = "") {
-        return new("page-header", (wnd, parent, objectName) => {
-            UiPageLayout.HeaderRefs header = UiPageLayout.CreatePageHeader(wnd, parent, title, summary, objectName,
-                parent.sizeDelta.x, parent.sizeDelta.y);
-            return header;
-        });
+        return new("page-header", (_, parent, objectName) => UiPageLayout.CreatePageHeader(parent, 0f, 0f,
+            parent.sizeDelta.x, parent.sizeDelta.y, title, summary, objectName));
     }
 
     // ==================== 控件节点 ====================
@@ -180,9 +173,8 @@ public static partial class GridDsl {
     /// <summary>创建靠左的卡片标题节点。Creates a left-aligned card title.</summary>
     public static LayoutLeaf<Text> CardTitleNode(string title, int fontSize = UiPageLayout.CardTitleFontSize) {
         return new("card-title-node", (wnd, root, objectName) => {
-            Text text = UiPageLayout.AddCenteredText(root, title, fontSize,
-                Orange, TextAnchor.MiddleLeft, 0f, 0f, root.sizeDelta.x, root.sizeDelta.y,
-                objectName);
+            Text text = UiPageLayout.AddCenteredText(root, 0f, 0f, root.sizeDelta.x, root.sizeDelta.y,
+                title, fontSize, Orange, TextAnchor.MiddleLeft, objectName);
             return text;
         });
     }
@@ -208,13 +200,11 @@ public static partial class GridDsl {
             float h = root.sizeDelta.y;
             float cellW = SafeExtent(root.sizeDelta.x);
             float effectiveLabelWidth = Math.Min(SafeExtent(labelWidth), cellW * 0.45f);
-            UiPageLayout.AddCenteredText(root, label, fontSize,
-                MutedWhite, TextAnchor.MiddleLeft, 0f, 0f, effectiveLabelWidth, h,
-                $"{objectName}-label");
-            Text valueText = UiPageLayout.AddCenteredText(root, value, fontSize,
-                White, TextAnchor.MiddleLeft, effectiveLabelWidth + 10f, 0f,
-                Math.Max(80f, cellW - effectiveLabelWidth - 10f), h,
-                $"{objectName}-value", true);
+            UiPageLayout.AddCenteredText(root, 0f, 0f, effectiveLabelWidth, h,
+                label, fontSize, MutedWhite, TextAnchor.MiddleLeft, $"{objectName}-label");
+            Text valueText = UiPageLayout.AddCenteredText(root, effectiveLabelWidth + 10f, 0f,
+                Math.Max(80f, cellW - effectiveLabelWidth - 10f), h, value, fontSize, White,
+                TextAnchor.MiddleLeft, $"{objectName}-value", true);
             return valueText;
         });
     }
@@ -308,36 +298,17 @@ public static partial class GridDsl {
             float actionWidth = onSelect == null ? 0f : 96f;
             float textWidth = Math.Max(80f, root.sizeDelta.x - actionWidth - 12f);
             Color titleColor = item.Selected ? Orange : White;
-            UiPageLayout.AddCenteredText(root, item.Title, UiPageLayout.BodyFontSize,
-                titleColor, TextAnchor.MiddleLeft, 0f, 0f, textWidth, h * 0.52f,
-                $"{objectName}-title", true);
-            UiPageLayout.AddCenteredText(root, item.Summary, UiPageLayout.BodyFontSize - 1,
-                MutedWhite, TextAnchor.MiddleLeft, 0f, h * 0.48f, textWidth, h * 0.52f,
-                $"{objectName}-summary", true);
+            UiPageLayout.AddCenteredText(root, 0f, 0f, textWidth, h * 0.52f,
+                item.Title, UiPageLayout.BodyFontSize, titleColor, TextAnchor.MiddleLeft, $"{objectName}-title", true);
+            UiPageLayout.AddCenteredText(root, 0f, h * 0.48f, textWidth, h * 0.52f,
+                item.Summary, UiPageLayout.BodyFontSize - 1, MutedWhite, TextAnchor.MiddleLeft, $"{objectName}-summary",
+                true);
 
             if (onSelect != null) {
                 wnd.AddButton(root, root.sizeDelta.x - actionWidth, h / 2f, actionText ?? UiLabels.Open,
                     () => onSelect(item), actionWidth, UiPageLayout.BodyFontSize, $"{objectName}-button");
             }
         }).Name(objectName);
-    }
-
-    /// <summary>创建带标签和可选提示的下拉框。Creates a dropdown with a label and optional tooltip.</summary>
-    public static LayoutLeaf<UiComboBox> LabeledComboBoxNode(ConfigEntry<int> config, string label, string[] items,
-        UiGridTooltip tooltip = null, int fontSize = UiPageLayout.BodyFontSize) {
-        return new("labeled-combo-node", (wnd, root, objectName) => {
-            float cellW = SafeExtent(root.sizeDelta.x);
-            float cellH = root.sizeDelta.y;
-            float cy = cellH / 2f;
-            const float gap = 10f;
-            Text txt = wnd.AddText(root, 0f, cy, label, fontSize);
-            float labelW = FitLabel(txt, cellW - gap - (tooltip?.Title != null ? 30f : 0f));
-            float comboW = SafeExtent(cellW - labelW - gap - (tooltip?.Title != null ? 30f : 0f));
-            var combo = wnd.AddComboBox(root, labelW + gap, cy, fontSize)
-                .WithItems(items).WithSize(comboW, 0).BindConfig(config);
-            tooltip?.Build(wnd, root, cellW - 24f, cy);
-            return combo;
-        });
     }
 
     /// <summary>创建带标签和可选提示的下拉框。Creates a dropdown with a label and optional tooltip.</summary>
@@ -366,64 +337,6 @@ public static partial class GridDsl {
             float cellH = root.sizeDelta.y;
             var combo = wnd.AddComboBox(root, 0f, cellH / 2f, fontSize).WithSize(cellW, 0f);
             return combo;
-        });
-    }
-
-    /// <summary>创建双向绑定配置的滑条节点。Creates a slider bound to a configuration entry.</summary>
-    public static LayoutLeaf<UiSlider> SliderNode<T>(ConfigEntry<T> config, UiWindow.ValueMapper<T> mapper,
-        string format = "G", float width = 0f) {
-        return new("slider-node", (wnd, root, objectName) => {
-            float cellW = root.sizeDelta.x;
-            float cellH = root.sizeDelta.y;
-            var slider = wnd.AddSlider(root, 0f, cellH / 2f, config, mapper, format,
-                width > 0f ? Math.Min(width, cellW) : cellW);
-            return slider;
-        });
-    }
-
-    /// <summary>创建双向绑定配置的滑条节点。Creates a slider bound to a configuration entry.</summary>
-    public static LayoutLeaf<UiSlider> SliderNode<T>(ConfigEntry<T> config, T[] valueList,
-        string format = "G", float width = 0f) {
-        return new("slider-node", (wnd, root, objectName) => {
-            float cellW = root.sizeDelta.x;
-            float cellH = root.sizeDelta.y;
-            var slider = wnd.AddSlider(root, 0f, cellH / 2f, config, valueList, format,
-                width > 0f ? Math.Min(width, cellW) : cellW);
-            return slider;
-        });
-    }
-
-    /// <summary>
-    /// 标签 + 滑条节点：左侧标签，右侧 Slider 填满剩余空间，整行垂直居中。
-    /// Builds a labeled slider with an optional tooltip at the right edge.
-    /// </summary>
-    public static LayoutLeaf<UiSlider> LabeledSliderNode<T>(ConfigEntry<T> config, string label, UiWindow.ValueMapper<T> mapper, UiGridTooltip tooltip = null, string format = "G", int fontSize = UiPageLayout.BodyFontSize) {
-        return new("labeled-slider-node", (wnd, root, objectName) => {
-            float cellW = SafeExtent(root.sizeDelta.x);
-            float cellH = root.sizeDelta.y;
-            float cy = cellH / 2f;
-            const float gap = 10f;
-            Text txt = wnd.AddText(root, 0f, cy, label, fontSize);
-            float labelW = FitLabel(txt, cellW - gap - (tooltip?.Title != null ? 30f : 0f));
-            float sliderW = SafeExtent(cellW - labelW - gap - (tooltip?.Title != null ? 30f : 0f));
-            var slider = wnd.AddSlider(root, labelW + gap, cy, config, mapper, format, sliderW);
-            tooltip?.Build(wnd, root, cellW - 24f, cy);
-            return slider;
-        });
-    }
-
-    /// <summary>
-    /// 复选框节点垂直居中、水平靠左，右侧可添加提示。
-    /// Builds a left-aligned checkbox with an optional tooltip on its right.
-    /// </summary>
-    public static LayoutLeaf<UiCheckBox> CheckBoxNode(ConfigEntry<bool> config, string label,
-        UiGridTooltip tooltip = null, int fontSize = UiPageLayout.BodyFontSize) {
-        return new("checkbox-node", (wnd, root, objectName) => {
-            float cellH = root.sizeDelta.y;
-            float cy = cellH / 2f;
-            var cb = wnd.AddCheckBox(root, 0f, cy, config, label, fontSize);
-            tooltip?.Build(wnd, root, cb.Width + 10f, cy);
-            return cb;
         });
     }
 

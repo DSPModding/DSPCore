@@ -1,7 +1,6 @@
 #nullable disable
 using System;
 using System.Globalization;
-using BepInEx.Configuration;
 using UnityEngine;
 using UnityEngine.UI;
 using static DSPCore.UiRectTransformUtils;
@@ -189,6 +188,11 @@ public partial class UiWindow : ManualBehaviour {
         }
     }
 
+    internal void TrackControlBounds(float left, float top, Vector2 size) {
+        _maxX = Math.Max(_maxX, left + size.x);
+        MaxY = Math.Max(MaxY, top + size.y);
+    }
+
     /// <summary>根据已添加控件的范围调整窗口尺寸。Sizes the window to the controls added so far.</summary>
     public void AutoFitWindowSize() {
         var trans = GetComponent<RectTransform>();
@@ -214,8 +218,7 @@ public partial class UiWindow : ManualBehaviour {
     public Text AddText(RectTransform parent, float x, float y, string label, int fontSize = 15,
         string objName = "label") {
         var text = CreateLabel(x, y, parent, label, fontSize, objName);
-        _maxX = Math.Max(_maxX, x + text.rectTransform.sizeDelta.x);
-        MaxY = Math.Max(MaxY, y + text.rectTransform.sizeDelta.y);
+        TrackControlBounds(x, y, text.rectTransform.sizeDelta);
         return text;
     }
 
@@ -294,15 +297,6 @@ public partial class UiWindow : ManualBehaviour {
         _maxX = Math.Max(_maxX, x + btn.Width);
         MaxY = Math.Max(MaxY, y + btn.Height);
         return btn;
-    }
-
-    /// <summary>添加绑定配置项的勾选框。Adds a checkbox bound to a configuration entry.</summary>
-    public UiCheckBox AddCheckBox(RectTransform parent, float x, float y, ConfigEntry<bool> config, string label = "",
-        int fontSize = 15) {
-        var cb = UiCheckBox.CreateCheckBox(parent, x, y, config, label, Math.Max(MinFontSize, fontSize));
-        _maxX = Math.Max(_maxX, x + cb.Width);
-        MaxY = Math.Max(MaxY, y + cb.Height);
-        return cb;
     }
 
     /// <summary>添加标准下拉框。Adds a standard dropdown.</summary>
@@ -413,128 +407,5 @@ public partial class UiWindow : ManualBehaviour {
         return Math.Max(mapper.Min, Math.Min(mapper.Max, index));
     }
 
-    /// <summary>添加带数值标签的滑条。Adds a slider with a numeric label.</summary>
-    public UiSlider AddSlider<T>(RectTransform parent, float x, float y, ConfigEntry<T> config,
-        ValueMapper<T> valueMapper, string format = "G", float width = 0f) {
-        var slider = UiSlider.CreateSlider(parent, x, y, SliderIndex(valueMapper, config.Value), valueMapper.Min, valueMapper.Max,
-            format, width);
-        slider.SetLabelText(valueMapper.FormatValue(format, config.Value));
-        config.SettingChanged += SettingsChanged;
-        OnFree += () => config.SettingChanged -= SettingsChanged;
-        slider.OnValueChanged += value => {
-            var index = Mathf.RoundToInt(value);
-            config.Value = valueMapper.IndexToValue(index);
-            slider.SetLabelText(valueMapper.FormatValue(format, config.Value));
-        };
-
-        var rect = slider.RectTrans;
-        if (rect != null) {
-            _maxX = Math.Max(_maxX, x + rect.sizeDelta.x);
-            MaxY = Math.Max(MaxY, y + rect.sizeDelta.y);
-        }
-
-        return slider;
-
-        void SettingsChanged(object o, EventArgs a) {
-            slider.Slider.SetValueWithoutNotify(SliderIndex(valueMapper, config.Value));
-            slider.SetLabelText(valueMapper.FormatValue(format, config.Value));
-        }
-    }
-
-    /// <summary>添加侧边数值滑条，正的文字宽度使标签右对齐。Adds a side slider whose label aligns right for a positive text width.</summary>
-    public UiSideSlider AddSideSlider<T>(RectTransform parent, float x, float y, ConfigEntry<T> config,
-        ValueMapper<T> valueMapper, string format = "G", float width = 0f, float textWidth = 0f) {
-        var slider = UiSideSlider.CreateSlider(parent, x, y, SliderIndex(valueMapper, config.Value), valueMapper.Min,
-            valueMapper.Max, format, width, textWidth);
-        slider.SetLabelText(valueMapper.FormatValue(format, config.Value));
-        config.SettingChanged += SettingsChanged;
-        OnFree += () => config.SettingChanged -= SettingsChanged;
-        slider.OnValueChanged += value => {
-            var index = Mathf.RoundToInt(value);
-            config.Value = valueMapper.IndexToValue(index);
-            slider.SetLabelText(valueMapper.FormatValue(format, config.Value));
-        };
-
-        var rect = slider.RectTrans;
-        if (rect != null) {
-            _maxX = Math.Max(_maxX, x + rect.sizeDelta.x);
-            MaxY = Math.Max(MaxY, y + rect.sizeDelta.y);
-        }
-
-        return slider;
-
-        void SettingsChanged(object o, EventArgs a) {
-            slider.Slider.SetValueWithoutNotify(SliderIndex(valueMapper, config.Value));
-            slider.SetLabelText(valueMapper.FormatValue(format, config.Value));
-        }
-    }
-
-    /// <summary>添加带数值标签的滑条。Adds a slider with a numeric label.</summary>
-    public UiSlider AddSlider<T>(RectTransform parent, float x, float y, ConfigEntry<T> config, T[] valueList,
-        string format = "G", float width = 0f) {
-        return AddSlider(parent, x, y, config, new ArrayMapper<T>(valueList), format, width);
-    }
-
-    /// <summary>添加侧边数值滑条，正的文字宽度使标签右对齐。Adds a side slider whose label aligns right for a positive text width.</summary>
-    public UiSideSlider AddSideSlider<T>(RectTransform parent, float x, float y, ConfigEntry<T> config, T[] valueList,
-        string format = "G", float width = 0f, float textWidth = 0f) {
-        return AddSideSlider(parent, x, y, config, new ArrayMapper<T>(valueList), format, width, textWidth);
-    }
-
     #endregion
-
-    /// <summary>添加可编辑的文本输入框。Adds an editable text input field.</summary>
-    public InputField AddInputField(RectTransform parent, float x, float y, string text = "",
-        Action<string> onChanged = null, Action<string> onEditEnd = null, int fontSize = 16, string objName = "input") {
-        var stationWindow = UIRoot.instance.uiGame.stationWindow;
-        //public InputField nameInput;
-        var inputField = Instantiate(stationWindow.nameInput, parent, false);
-        inputField.gameObject.name = objName;
-        var existingButton = inputField.GetComponent<UIButton>();
-        if (existingButton != null) DestroyImmediate(existingButton);
-        foreach (var trigger in inputField.GetComponentsInChildren<UnityEngine.UI.Youthcat.TextEventTrigger>(true)) {
-            if (trigger != null) DestroyImmediate(trigger);
-        }
-        inputField.GetComponent<Image>().color = new(1f, 1f, 1f, 0.05f);
-        var rect = NormalizeRectWithMidLeft(inputField, x, y, parent);
-        rect.sizeDelta = new(210, rect.sizeDelta.y);
-        inputField.text = text;
-        inputField.textComponent.fontSize = fontSize;
-
-        inputField.onValueChanged.RemoveAllListeners();
-        if (onChanged != null) inputField.onValueChanged.AddListener(onChanged.Invoke);
-        inputField.onEndEdit.RemoveAllListeners();
-        if (onEditEnd != null) inputField.onEndEdit.AddListener(onEditEnd.Invoke);
-
-        _maxX = Math.Max(_maxX, x + rect.sizeDelta.x);
-        MaxY = Math.Max(MaxY, y + rect.sizeDelta.y);
-        return inputField;
-    }
-
-    /// <summary>添加可编辑的文本输入框。Adds an editable text input field.</summary>
-    public InputField AddInputField(RectTransform parent, float x, float y, float width, ConfigEntry<string> config,
-        int fontSize = 16, string objName = "input") {
-        var stationWindow = UIRoot.instance.uiGame.stationWindow;
-        //public InputField nameInput;
-        var inputField = Instantiate(stationWindow.nameInput, parent, false);
-        inputField.gameObject.name = objName;
-        var existingButton = inputField.GetComponent<UIButton>();
-        if (existingButton != null) DestroyImmediate(existingButton);
-        foreach (var trigger in inputField.GetComponentsInChildren<UnityEngine.UI.Youthcat.TextEventTrigger>(true)) {
-            if (trigger != null) DestroyImmediate(trigger);
-        }
-        inputField.GetComponent<Image>().color = new(1f, 1f, 1f, 0.05f);
-        var rect = NormalizeRectWithMidLeft(inputField, x, y, parent);
-        rect.sizeDelta = new(width, rect.sizeDelta.y);
-        inputField.text = config.Value;
-        inputField.textComponent.fontSize = fontSize;
-
-        inputField.onValueChanged.RemoveAllListeners();
-        inputField.onEndEdit.RemoveAllListeners();
-        inputField.onEndEdit.AddListener(value => config.Value = value);
-
-        _maxX = Math.Max(_maxX, x + rect.sizeDelta.x);
-        MaxY = Math.Max(MaxY, y + rect.sizeDelta.y);
-        return inputField;
-    }
 }

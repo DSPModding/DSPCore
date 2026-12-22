@@ -47,8 +47,9 @@ internal static class StackRuntime
         DspCore.Resources.RegisterLocalization(new LocalizationEntry(title, "zh-CN", "堆叠修饰器聚合策略", DSPCorePlugin.PluginGuid));
         DspCore.Resources.RegisterLocalization(new LocalizationEntry(title, "en-US", "Stack modifier aggregation", DSPCorePlugin.PluginGuid));
         var entry = Options.CorePage()
-            .Section("Simulation").BindEnum("StackAggregationPolicy", StackAggregationPolicy.Additive, title,
-                new OptionUi(DisplayName: title) { ShowInSettings = true, ApplyImmediately = true });
+            .Section("Simulation").BindEnum("StackAggregationPolicy", StackAggregationPolicy.Additive, title)
+            .DisplayName(title).ShowInSettings();
+        Options.UpdateOptionMetadata(DSPCorePlugin.PluginGuid, entry.Section, entry.Key, d => d with { ApplyImmediately = true });
         DspCore.Stacks.Policy = entry.Value;
         entry.Changed += value =>
         {

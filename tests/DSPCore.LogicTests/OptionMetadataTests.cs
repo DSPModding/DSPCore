@@ -87,15 +87,15 @@ internal static partial class Program
         Equal(0.1f, Current("CustomRate").Step ?? 0f, "percent step override is stored");
         Equal(0.5f.ToString("P0", System.Globalization.CultureInfo.InvariantCulture), OptionRuntime.FormatNumber(Current("CustomRate"), customPercent.Value, "0.###"), "custom percent label");
 
-        var orderedIntRange = section.BindIntRange("OrderedIntRange", 2, (0, 4), "Ordered int range.", 1, new OptionUi { Tooltip = "Range tip" });
+        var orderedIntRange = section.BindIntRange("OrderedIntRange", 2, (0, 4), "Ordered int range.", 1).Tooltip("Range tip");
         Equal(2, orderedIntRange.Value, "int range option value");
-        Equal(1f, Current("OrderedIntRange").Step ?? 0f, "range overload accepts step before ui");
-        Equal("Range tip", Current("OrderedIntRange").Tooltip, "range overload keeps ui metadata after step");
-        var orderedFloatRange = section.BindFloatRange("OrderedFloatRange", 0.5f, (0f, 1f), "Ordered float range.", 0.1f, new OptionUi { Tooltip = "Float tip" });
+        Equal(1f, Current("OrderedIntRange").Step ?? 0f, "range keeps step after chaining");
+        Equal("Range tip", Current("OrderedIntRange").Tooltip, "range tooltip comes from the handle");
+        var orderedFloatRange = section.BindFloatRange("OrderedFloatRange", 0.5f, (0f, 1f), "Ordered float range.", 0.1f).Tooltip("Float tip");
         Equal(0.5f, orderedFloatRange.Value, "float range option value");
         Equal(0.1f, Current("OrderedFloatRange").Step ?? 0f, "float range step order");
-        Equal("Float tip", Current("OrderedFloatRange").Tooltip, "float range ui order");
-        var orderedDoubleRange = section.BindDoubleRange("OrderedDoubleRange", 0.5d, (0d, 1d), "Ordered double range.", 0.1d, new OptionUi { Tooltip = "Double tip" });
+        Equal("Float tip", Current("OrderedFloatRange").Tooltip, "float range tooltip");
+        var orderedDoubleRange = section.BindDoubleRange("OrderedDoubleRange", 0.5d, (0d, 1d), "Ordered double range.", 0.1d).Tooltip("Double tip");
         Equal(0.5d, orderedDoubleRange.Value, "double range option value");
         orderedIntRange.Value = int.MaxValue;
         orderedFloatRange.Value = -1f;
@@ -104,12 +104,12 @@ internal static partial class Program
         orderedIntRange.Reset();
         Equal((2, 0f, 1d), (orderedIntRange.Value, orderedFloatRange.Value, orderedDoubleRange.Value), "one reset leaves neighboring sliders unchanged");
         Equal(0.1f, Current("OrderedDoubleRange").Step ?? 0f, "double range step order");
-        Equal("Double tip", Current("OrderedDoubleRange").Tooltip, "double range ui order");
-        var pageRange = page.Section(sectionName).BindIntRange("PageRange", 1, (0, 3), "Page int range.", 1, new OptionUi { Tooltip = "Page tip" });
+        Equal("Double tip", Current("OrderedDoubleRange").Tooltip, "double range tooltip");
+        var pageRange = page.Section(sectionName).BindIntRange("PageRange", 1, (0, 3), "Page int range.", 1).Tooltip("Page tip");
         Equal(1, pageRange.Value, "page section range option value");
         Equal("metadata", Current("PageRange").PageId, "range inherits its page identity");
         Equal(1f, Current("PageRange").Step ?? 0f, "page section range step order");
-        Equal("Page tip", Current("PageRange").Tooltip, "page section range ui order");
+        Equal("Page tip", Current("PageRange").Tooltip, "page section range tooltip");
 
         bool multiplayerActive = false;
         Func<bool> enabledPredicate = () => !multiplayerActive;
@@ -166,27 +166,26 @@ internal static partial class Program
         False(Current("Mode").ShowInSettings, "fluent HideFromSettings opts the option out");
 
         var uiSection = section.ShowInSettings();
-        var uiEntry = uiSection.BindBool("UiMeta", true, "Bool option with metadata.", new OptionUi(DisplayName: "Ui Label")
-        {
-            Tooltip = "Ui tooltip",
-            Format = "P0",
-            Choices = new[] { new OptionChoice("a", "A") },
-            EnabledWhen = () => false,
-            VisibleWhen = () => false,
-            ReadOnlyWhen = () => true
-        });
+        var uiEntry = uiSection.BindBool("UiMeta", true, "Bool option with metadata.")
+            .DisplayName("Ui Label")
+            .Tooltip("Ui tooltip")
+            .Format("P0")
+            .Choices(new OptionChoice("a", "A"))
+            .EnabledWhen(() => false)
+            .VisibleWhen(() => false)
+            .ReadOnlyWhen(() => true);
         True(uiEntry.Value, "section ShowInSettings registers the option without changing its value");
         var uiDescriptor = Current("UiMeta");
         True(uiDescriptor.ShowInSettings, "section ShowInSettings opts options into the vanilla settings page");
-        Equal("Ui Label", uiDescriptor.DisplayName, "OptionUi display name reaches the descriptor");
-        Equal("Ui tooltip", OptionRuntime.ResolveTooltip(uiDescriptor), "OptionUi tooltip reaches the descriptor");
-        Equal("P0", uiDescriptor.Format, "OptionUi format reaches the descriptor");
-        Equal("A", OptionRuntime.ResolveChoiceLabel(uiDescriptor, "a"), "OptionUi choice display name reaches the descriptor");
-        False(OptionRuntime.IsEnabled(uiDescriptor), "OptionUi EnabledWhen reaches the shared evaluation");
-        False(OptionRuntime.IsVisible(uiDescriptor), "OptionUi VisibleWhen reaches the shared evaluation");
-        True(OptionRuntime.IsReadOnly(uiDescriptor), "OptionUi ReadOnlyWhen reaches the shared evaluation");
-        section.BindString("UiOptIn", "value", "Opt-in option.", new OptionUi { ShowInSettings = true });
-        True(Current("UiOptIn").ShowInSettings, "OptionUi.ShowInSettings opts an option into the vanilla settings page");
+        Equal("Ui Label", uiDescriptor.DisplayName, "OptionEntry display name reaches the descriptor");
+        Equal("Ui tooltip", OptionRuntime.ResolveTooltip(uiDescriptor), "OptionEntry tooltip reaches the descriptor");
+        Equal("P0", uiDescriptor.Format, "OptionEntry format reaches the descriptor");
+        Equal("A", OptionRuntime.ResolveChoiceLabel(uiDescriptor, "a"), "OptionEntry choice display name reaches the descriptor");
+        False(OptionRuntime.IsEnabled(uiDescriptor), "OptionEntry EnabledWhen reaches the shared evaluation");
+        False(OptionRuntime.IsVisible(uiDescriptor), "OptionEntry VisibleWhen reaches the shared evaluation");
+        True(OptionRuntime.IsReadOnly(uiDescriptor), "OptionEntry ReadOnlyWhen reaches the shared evaluation");
+        section.BindString("UiOptIn", "value", "Opt-in option.").ShowInSettings();
+        True(Current("UiOptIn").ShowInSettings, "OptionEntry.ShowInSettings opts an option into the vanilla settings page");
 
         mode.EnabledWhen(() => !multiplayerActive);
         mode.VisibleWhen(() => true);

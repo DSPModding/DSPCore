@@ -292,12 +292,6 @@ public class UiImageButton : MonoBehaviour {
         UiButton.UpdateTip();
     }
 
-    /// <summary>设置选中状态并返回当前按钮。Sets selection and returns this button.</summary>
-    public UiImageButton WithSelected(bool selected) {
-        Selected = selected;
-        return this;
-    }
-
     /// <summary>更换按钮组，传空值离开原组。Switches groups or detaches from the current group when null.</summary>
     public UiImageButton WithGroup(UiImageButtonGroup group) {
         if (Group == group) return this;

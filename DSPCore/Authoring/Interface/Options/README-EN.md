@@ -38,7 +38,7 @@ Each click runs `onClick` immediately. This example copies the applied row count
 - Options are isolated by owning mod GUID: different mods can reuse the same config section, key, and page ID without overwriting values, page descriptors, change listeners, or metadata.
 - `mod.OptionsSection(...)` binds the section to the plugin's own `.cfg` file when a BepInEx `ConfigFile` is available.
 - `OptionSection` exposes `Bind*` methods; all return `OptionEntry<T>` for fluent display-name, tooltip, condition, order, reset, and settings-page visibility configuration, and convert implicitly for direct conditions and expressions.
-- **Opt-in settings visibility by default**: `OptionDescriptor.ShowInSettings` and `OptionUi.ShowInSettings` default to `false`. An option only appears in the vanilla Mod Settings tab when explicitly opted in via `page.ShowInSettings()`, `section.ShowInSettings()`, `entry.ShowInSettings()`, or `new OptionUi { ShowInSettings = true }`; opted-out options still enjoy typed `.cfg` persistence, import/export, `OnChanged` notifications, and custom-window binding.
+- Options start hidden, including those registered with `BindExisting`. Use `page.ShowInSettings()` or `section.ShowInSettings()` for a group, or `entry.ShowInSettings()` for a single option. Hidden entries still support persistence, snapshots, `OnChanged` and custom controls.
 - Backing BepInEx entries use native typed `ConfigEntryBase` (`bool`/`int`/`float`/`double`/`string`), and `BindExisting(ConfigEntry<T>, ...)` hosts existing strongly-typed public config entries directly.
 - When settings need to be copied, stored, or passed across systems, export a structured snapshot or text snapshot and import it back into currently registered and bound options.
 
@@ -58,7 +58,7 @@ int maxima = maxRows + 1;          // handles can be used directly in expression
 var subscription = maxRows.OnChanged(value => UnityEngine.Debug.Log(value));
 ```
 
-Bind through `page.Section(name)`. Range methods take `(key, defaultValue, (minimum, maximum), description, step, ui)` with the last three arguments optional. `OnChanged` returns a separate `IDisposable`. Call `subscription.Dispose()` on unload.
+Bind through `page.Section(name)`. Range methods take `(key, defaultValue, (minimum, maximum), description, step)` with the last two arguments optional. `OnChanged` returns a separate `IDisposable`. Call `subscription.Dispose()` on unload.
 
 ## Capability: Fluent `OptionEntry<T>`
 
@@ -100,31 +100,6 @@ var rate = section.BindPercent("Rate", 0.25f, "Processing ratio", step: 0.05f)
 
 `BindChoice` registers a discrete choice whose options may carry display names, showing names while writing back raw values; `BindPercent` registers a 0..1 ratio displayed as a percent with the `P0` format and snapped to a `0.05` (5%) step by default. `EnabledWhen` returning `false` disables the control in both surfaces, `VisibleWhen` returning `false` hides the row, and `ReadOnlyWhen` returning `true` keeps the row visible but blocks editing. A throwing predicate falls back to enabled, visible, and editable with a logged warning.
 
-## Capability: `OptionUi` Batch Presentation Metadata
-
-`OptionUi` suits configuration-driven metadata or callers that prefer one object initializer. It carries the same fields, while page and section contexts fill in `PageId` and owner automatically without asking authors to pass their own GUID.
-
-```csharp
-var enabled = settings.BindBool(
-    "Enabled",
-    true,
-    "Enable example feature.",
-    new OptionUi(DisplayName: "Enable Example")
-    {
-        ShowInSettings = true,
-        Tooltip = "Example tooltip",
-        Order = 10,
-        CanReset = true,
-        Format = "P0",
-        Choices = new[] { new OptionChoice("auto", "Automatic") },
-        EnabledWhen = () => !Multiplayer.IsMultiplayerActive,
-        VisibleWhen = () => true,
-        ReadOnlyWhen = () => false
-    });
-```
-
-`OptionUi.ShowInSettings`, handle `.ShowInSettings()`, and section `.ShowInSettings()` share the same naming root. The page supplies its own ID. `OptionUi.DisplayName`, `Order`, and `CanReset` control the row title, in-page ordering, and Reset button respectively.
-
 ## Capability: Mod-Scoped Options
 
 ```csharp
@@ -157,12 +132,12 @@ When a mod already exposes public typed `ConfigEntry<T>` fields (for example `Co
 
 ```csharp
 var section = mod.OptionsSection("config", "MyMod");
-var speed = section.BindExisting(MySpeedEntry, new OptionUi(DisplayName: "Speed") { CanReset = true });
-var level = section.BindExisting(MyLevelEntry, 1, 5, ui: new OptionUi(DisplayName: "Level"));
+var speed = section.BindExisting(MySpeedEntry).DisplayName("Speed").CanReset().ShowInSettings();
+var level = section.BindExisting(MyLevelEntry, 1, 5).DisplayName("Level").ShowInSettings();
 var ratio = section.BindDouble("Ratio", 0.25d, "Double precision ratio").DisplayName("Ratio");
 ```
 
-`OptionRuntime` adopts the original `ConfigEntry<T>` instance directly with two-way change notifications while keeping the original `.cfg` section, key, and type intact.
+`BindExisting` keeps the supplied `ConfigEntry<T>` and its original file, section, key and type, even if the section uses a different default file. Binding the same entry again or chaining presentation methods creates no extra file entry and writes no value. An edit through either side updates all handles. Each active subscription receives the change once.
 
 ## Capability: Open The Vanilla Option Page
 
@@ -186,8 +161,7 @@ A translated option description key is resolved in the current language when bou
 
 - Backing BepInEx entries bind with native CLR types (`bool`, `int`, `float`, `double`, `string`) and reuse existing entries on the same file; enums and text still serialize as strings.
 - Every `OptionSection` `Bind*` method returns `OptionEntry<T>`; one-shot bare-value `String`/`Bool`/`Int` methods and duplicate static ownerless registration entries are gone.
-- `OptionUi.Order` only changes in-window ordering inside the same page and does not change config load order; Reset only writes back the descriptor default and runs no migrations, restarts, or custom side effects.
-- `OptionUi.ShowInSettings` defaults to `false`; options appear in the vanilla Mod Settings tab only when explicitly opted in, and `OptionEntry<T>` and `OptionUi` write to the same descriptor.
+- `.Order(...)` controls the order of rows within the page. Reset writes the declared default.
 - The static `Options` class keeps only `OpenWindow()` and global snapshot tools (`ExportValues` / `ExportText` / `ImportValues` / `ImportText`); option registration, lookup, and scope views live on `mod` contexts or internal runtime facilities.
 - The text export format is for DSPCore's own `ImportText(...)` round trip, not a hand-editing format; importing only overwrites registered and bound options.
 - Config keys should stay stable so player configuration remains valid. Identical section, key, and page ID values across mods remain isolated; registrations with blank or null page title, page ID, or config key are rejected.

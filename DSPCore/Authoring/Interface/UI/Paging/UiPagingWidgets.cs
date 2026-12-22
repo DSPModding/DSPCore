@@ -38,7 +38,7 @@ internal static class UiPagingWidgets
     internal static ButtonRefs CreateButton(RectTransform parent, string objectName, float left, float top, float width,
         float height, Action onClick)
     {
-        RectTransform card = UiPageLayout.CreateContentCard(parent, objectName, left, top, width, height);
+        RectTransform card = UiPageLayout.CreateContentCard(parent, left, top, width, height, objectName);
         UiFlatButton button = UiFlatButton.CreateFlatButton(card, 0f, 0f, string.Empty, onClick: onClick);
         UiRectTransformUtils.NormalizeRectWithMargin(button, 0f, 0f, 0f, 0f);
         // 卡片负责圆角与选中描边，扁平按钮只保留点击与文字。

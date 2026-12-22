@@ -12,6 +12,6 @@ public static class HudEntryExample
         mod.Resources.Text(title, "zh-CN", "打开模组设置");
         mod.Resources.Text(title, "en-US", "Open mod settings");
         mod.BindKey("settings", title, "Ctrl+K", Options.OpenWindow);
-        return mod.AddHudEntry("settings", title, "icons/settings.png", Options.OpenWindow);
+        return mod.AddHudEntry("settings", title, Options.OpenWindow);
     }
 }

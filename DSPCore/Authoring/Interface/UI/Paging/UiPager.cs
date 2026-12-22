@@ -78,8 +78,8 @@ public sealed class UiPager
             () => Previous());
         next = UiPagingWidgets.CreateButton(root, objectName + "-next", width - buttonWidth, 0f, buttonWidth,
             ControlHeight, () => Next());
-        label = UiPageLayout.AddCenteredText(root, string.Empty, UiPageLayout.BodyFontSize, UiTextTone.Body,
-            TextAnchor.MiddleCenter, labelLeft, 0f, labelWidth, ControlHeight, objectName + "-label");
+        label = UiPageLayout.AddCenteredText(root, labelLeft, 0f, labelWidth, ControlHeight,
+            string.Empty, UiPageLayout.BodyFontSize, UiTextTone.Body, TextAnchor.MiddleCenter, objectName + "-label");
         Refresh();
         UiLocalizationWatcher.Attach(root, Refresh);
     }

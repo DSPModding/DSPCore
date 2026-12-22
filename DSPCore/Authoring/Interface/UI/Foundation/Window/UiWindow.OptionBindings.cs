@@ -1,8 +1,7 @@
 #nullable disable
 using System;
 using UnityEngine;
-using UnityEngine.UI;
-using static DSPCore.UiRectTransformUtils;
+using static DSPCore.OptionBindingCleanup;
 
 namespace DSPCore;
 
@@ -28,13 +27,9 @@ public partial class UiWindow
             ApplyOptionState(current, cb.gameObject, cb.SetEnable);
             ApplyOptionTooltip(current, cb.UiButton);
         };
+        AttachCleanup(cb.gameObject, this, cb.Unbind);
+        cb.UnbindPresentation = () => OptionRuntime.PresentationChanged -= onPresentation;
         OptionRuntime.PresentationChanged += onPresentation;
-        var cleanup = AttachCleanup(cb.gameObject, () =>
-        {
-            OptionRuntime.PresentationChanged -= onPresentation;
-            cb.Unbind();
-        });
-        OnFree += () => cleanup?.Dispose();
         _maxX = Math.Max(_maxX, x + cb.Width);
         MaxY = Math.Max(MaxY, y + cb.Height);
         return cb;
@@ -81,15 +76,7 @@ public partial class UiWindow
             slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, current));
             ApplyOptionState(descriptor, slider.gameObject, slider.SetEnable);
         };
-        option.Changed += listener;
-        OptionRuntime.PresentationChanged += onPresentation;
-        var cleanup = AttachCleanup(slider.gameObject, () =>
-        {
-            option.Changed -= listener;
-            OptionRuntime.PresentationChanged -= onPresentation;
-        });
-        OnFree += () => cleanup?.Dispose();
-        slider.OnValueChanged += value =>
+        Action<float> onValueChanged = value =>
         {
             if (updating || slider == null) return;
             updating = true;
@@ -107,6 +94,15 @@ public partial class UiWindow
                 updating = false;
             }
         };
+        AttachCleanup(slider.gameObject, this, () =>
+        {
+            slider.OnValueChanged -= onValueChanged;
+            option.Changed -= listener;
+            OptionRuntime.PresentationChanged -= onPresentation;
+        });
+        slider.OnValueChanged += onValueChanged;
+        option.Changed += listener;
+        OptionRuntime.PresentationChanged += onPresentation;
 
         var rect = slider.RectTrans;
         if (rect != null)
@@ -169,15 +165,7 @@ public partial class UiWindow
             slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, current));
             ApplyOptionState(descriptor, slider.gameObject, slider.SetEnable);
         };
-        option.Changed += listener;
-        OptionRuntime.PresentationChanged += onPresentation;
-        var cleanup = AttachCleanup(slider.gameObject, () =>
-        {
-            option.Changed -= listener;
-            OptionRuntime.PresentationChanged -= onPresentation;
-        });
-        OnFree += () => cleanup?.Dispose();
-        slider.OnValueChanged += value =>
+        Action<float> onValueChanged = value =>
         {
             if (updating || slider == null) return;
             updating = true;
@@ -195,6 +183,15 @@ public partial class UiWindow
                 updating = false;
             }
         };
+        AttachCleanup(slider.gameObject, this, () =>
+        {
+            slider.OnValueChanged -= onValueChanged;
+            option.Changed -= listener;
+            OptionRuntime.PresentationChanged -= onPresentation;
+        });
+        slider.OnValueChanged += onValueChanged;
+        option.Changed += listener;
+        OptionRuntime.PresentationChanged += onPresentation;
 
         var rect = slider.RectTrans;
         if (rect != null)
@@ -214,80 +211,6 @@ public partial class UiWindow
         Action<T> onChanged = null, string format = "G", float width = 0f, float textWidth = 0f)
     {
         return AddSideSlider(parent, x, y, option, new ArrayMapper<T>(valueList), onChanged, format, width, textWidth);
-    }
-
-    /// <summary>
-    /// 创建并双向绑定到 DSPCore 响应式字符串配置项的输入框，窗口释放时自动退订。
-    /// Adds an input field two-way bound to a reactive DSPCore string option entry, automatically unsubscribing on window free.
-    /// </summary>
-    public InputField AddInputField(RectTransform parent, float x, float y, float width, OptionEntry<string> option,
-        Action<string> onChanged = null, int fontSize = 16, string objName = "input")
-    {
-        if (option == null) throw new ArgumentNullException(nameof(option));
-        var stationWindow = UIRoot.instance.uiGame.stationWindow;
-        var inputField = Instantiate(stationWindow.nameInput, parent, false);
-        inputField.gameObject.name = objName;
-        var existingButton = inputField.GetComponent<UIButton>();
-        if (existingButton != null) DestroyImmediate(existingButton);
-        foreach (var trigger in inputField.GetComponentsInChildren<UnityEngine.UI.Youthcat.TextEventTrigger>(true))
-        {
-            if (trigger != null) DestroyImmediate(trigger);
-        }
-        inputField.GetComponent<Image>().color = new(1f, 1f, 1f, 0.05f);
-        var descriptor = ResolveOptionDescriptor(option);
-        var rect = NormalizeRectWithMidLeft(inputField, x, y, parent);
-        rect.sizeDelta = new(width, rect.sizeDelta.y);
-        inputField.text = option.Value ?? string.Empty;
-        if (inputField.textComponent != null) inputField.textComponent.fontSize = fontSize;
-
-        inputField.onValueChanged.RemoveAllListeners();
-        inputField.onEndEdit.RemoveAllListeners();
-        inputField.onEndEdit.AddListener(value =>
-        {
-            if (inputField != null) option.Value = value ?? string.Empty;
-        });
-        ApplyOptionState(descriptor, inputField.gameObject, enabled =>
-        {
-            if (inputField != null) inputField.interactable = enabled;
-        });
-
-        Action<string> listener = value =>
-        {
-            if (inputField != null && inputField.text != value)
-            {
-                inputField.text = value ?? string.Empty;
-            }
-            onChanged?.Invoke(value);
-        };
-        Action<string, string, string> onPresentation = (owner, section, key) =>
-        {
-            if (inputField == null || !MatchesOption(option, owner, section, key)) return;
-            descriptor = ResolveOptionDescriptor(option);
-            var current = option.Value ?? string.Empty;
-            if (inputField.text != current) inputField.text = current;
-            ApplyOptionState(descriptor, inputField.gameObject, enabled =>
-            {
-                if (inputField != null) inputField.interactable = enabled;
-            });
-        };
-        option.Changed += listener;
-        OptionRuntime.PresentationChanged += onPresentation;
-        var cleanup = AttachCleanup(inputField.gameObject, () =>
-        {
-            option.Changed -= listener;
-            OptionRuntime.PresentationChanged -= onPresentation;
-        });
-        OnFree += () => cleanup?.Dispose();
-
-        _maxX = Math.Max(_maxX, x + rect.sizeDelta.x);
-        MaxY = Math.Max(MaxY, y + rect.sizeDelta.y);
-        return inputField;
-    }
-
-    private static OptionDescriptor ResolveOptionDescriptor<T>(OptionEntry<T> option)
-    {
-        if (option == null) return null;
-        return DspCore.Options.TryGetDescriptor(option.OwnerModGuid, option.Section, option.Key, out var descriptor) ? descriptor : null;
     }
 
     // Author custom controls read the same option descriptor metadata as the vanilla Mod Settings tab:
@@ -339,34 +262,6 @@ public partial class UiWindow
         return value;
     }
 
-    private static bool MatchesOption<T>(OptionEntry<T> option, string owner, string section, string key)
-    {
-        return string.Equals(owner, option.OwnerModGuid, StringComparison.Ordinal) &&
-               string.Equals(section, option.Section, StringComparison.Ordinal) &&
-               string.Equals(key, option.Key, StringComparison.Ordinal);
-    }
-
-    private static OptionBindingCleanup AttachCleanup(GameObject target, Action cleanup)
-    {
-        if (target == null) return null;
-        var component = target.AddComponent<OptionBindingCleanup>();
-        component?.Register(cleanup);
-        return component;
-    }
-
-    private static void ApplyOptionState(OptionDescriptor descriptor, GameObject target, Action<bool> setEnable)
-    {
-        if (descriptor == null || target == null) return;
-        if (!OptionRuntime.IsVisible(descriptor))
-        {
-            target.SetActive(false);
-            return;
-        }
-
-        if (!target.activeSelf) target.SetActive(true);
-        setEnable?.Invoke(OptionRuntime.IsEditable(descriptor));
-    }
-
     private static void ApplyOptionTooltip(OptionDescriptor descriptor, UIButton button)
     {
         var tooltip = OptionRuntime.ResolveTooltip(descriptor);
@@ -380,31 +275,4 @@ public partial class UiWindow
             corner = 2
         };
     }
-}
-
-internal sealed class OptionBindingCleanup : MonoBehaviour
-{
-    private Action _cleanup;
-    private bool _disposed;
-
-    public void Register(Action cleanup)
-    {
-        if (_disposed)
-        {
-            cleanup?.Invoke();
-            return;
-        }
-        _cleanup += cleanup;
-    }
-
-    public void Dispose()
-    {
-        if (_disposed) return;
-        _disposed = true;
-        var cleanup = _cleanup;
-        _cleanup = null;
-        cleanup?.Invoke();
-    }
-
-    private void OnDestroy() => Dispose();
 }

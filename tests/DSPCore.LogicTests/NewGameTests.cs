@@ -59,17 +59,13 @@ internal static partial class Program
         True(NewGameRuntime.IsEnabled(fastStart.Id), "galaxy select reset restores the default value");
         False(NewGameRuntime.IsEnabled(otherFastStart.Id), "galaxy select reset restores every mod default");
 
-        // 模组统一显示名、子页专用标题覆盖、分组顺序、启用计数、动态默认值与恢复默认。
+        // 模组统一显示名、分组顺序、启用计数、动态默认值与恢复默认。
         ModDisplayNameRegistry.Register(modA, "Global Alpha Name");
-        Equal("Global Alpha Name", NewGameRuntime.ResolveModTitle(modA), "mod display name is used when no new-game title override exists");
-        NewGameRuntime.RegisterModTitle(modA, "Alpha Mod");
-        Equal("Alpha Mod", NewGameRuntime.ResolveModTitle(modA), "explicit new-game mod title overrides mod display name");
-        Equal(modB, NewGameRuntime.ResolveModTitle(modB), "unregistered mod title falls back to GUID");
-
         var groups = NewGameRuntime.GetModGroups();
         Equal(2, groups.Length, "options are grouped by owning mod");
         Equal(modA, groups[0].OwnerModGuid, "first mod group preserves first-registration order");
-        Equal("Alpha Mod", groups[0].ModTitle, "first mod group carries resolved mod title");
+        Equal("Global Alpha Name", groups[0].ModTitle, "group uses the shared mod display name");
+        Equal(modB, groups[1].ModTitle, "unregistered display name falls back to GUID");
         Equal(2, groups[0].Options.Length, "first mod group includes all its options in order");
         Equal("mod.alpha:fastStart", groups[0].Options[0].Id, "first option in group A keeps order");
         Equal("mod.alpha:skipPrologue", groups[0].Options[1].Id, "second option in group A keeps order");
@@ -80,19 +76,13 @@ internal static partial class Program
         var backingConfig = true;
         var lastCallbackValue = false;
         var callbackCount = 0;
-        var dynamicOption = NewGameRuntime.RegisterToggle(
-            modB,
-            "dynamicMode",
-            "Dynamic Mode",
-            "Backed by config",
-            defaultValue: false,
-            defaultValueProvider: () => backingConfig,
-            onChanged: value =>
-            {
-                backingConfig = value;
-                lastCallbackValue = value;
-                callbackCount++;
-            });
+        var dynamicOption = new NewGameOptionContext(modB).Toggle("dynamicMode", "Dynamic Mode", () => backingConfig, "Backed by config");
+        using var dynamicSubscription = dynamicOption.OnChanged(value =>
+        {
+            backingConfig = value;
+            lastCallbackValue = value;
+            callbackCount++;
+        });
         True(NewGameRuntime.IsEnabled(dynamicOption.Id), "dynamic default provider supplies initial value");
         Equal(3, NewGameRuntime.CountEnabled(), "enabled count updates with dynamic option");
 
@@ -112,8 +102,6 @@ internal static partial class Program
         True(backingConfig, "reset preserves the provider's latest setting");
         Equal(1, callbackCount, "unchanged dynamic value does not trigger writeback");
 
-        Expect<ArgumentException>(() => NewGameRuntime.RegisterModTitle("", "Title"), "blank mod title owner GUID is rejected");
-        Expect<ArgumentException>(() => NewGameRuntime.RegisterModTitle(modA, "  "), "blank mod title is rejected");
         Expect<ArgumentException>(() => NewGameRuntime.RegisterToggle("", "id", "Title", "Tip", false), "blank owner GUID is rejected");
         Expect<ArgumentException>(() => NewGameRuntime.RegisterToggle(modA, "  ", "Title", "Tip", false), "blank option id is rejected");
         Expect<ArgumentNullException>(() => NewGameRuntime.RegisterToggle(modA, "titleNull", null!, "Tip", false), "null title is rejected");
@@ -134,7 +122,7 @@ internal static partial class Program
             var subscription = alpha.OnNewGame(game =>
             {
                 order.Add("alpha");
-                observed.Add((game, toggle.Value));
+                observed.Add((game, toggle));
             });
             using var betaSubscription = beta.OnNewGame(_ => order.Add("beta"));
 

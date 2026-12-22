@@ -17,7 +17,8 @@ public static partial class Ui
         UiPagingValidation.RequirePositiveFinite(width, nameof(width));
         UiPagingValidation.RequirePositiveFinite(height, nameof(height));
         UiScrollView.ValidateHeight(contentHeight);
-        return new UiScrollView(UiPageLayout.CreateScrollableArea(parent, objectName, left, top, width, height, contentHeight));
+        return new UiScrollView(UiPageLayout.CreateScrollableArea(parent, left, top, width, height,
+            contentHeight, objectName));
     }
 }
 

@@ -8,7 +8,7 @@ internal static class OptionRegistrationExample
         where TMode : struct, System.Enum
     {
         var settings = mod.OptionsSection("Display").ShowInSettings();
-        settings.BindExisting(rows, new OptionUi { Tooltip = "Display.Rows.Help" });
+        settings.BindExisting(rows, 1, 6).Tooltip("Display.Rows.Help");
         settings.BindExisting(mode);
     }
 

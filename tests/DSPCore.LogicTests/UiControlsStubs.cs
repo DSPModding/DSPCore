@@ -426,8 +426,8 @@ namespace DSPCore
             ScrollToTopCalls = 0;
         }
 
-        public static RectTransform CreateContentCard(RectTransform parent, string objectName, float left, float top,
-            float width, float height, bool strong = false)
+        public static RectTransform CreateContentCard(RectTransform parent, float left, float top, float width, float height,
+            string objectName = "content-card", bool strong = false)
         {
             LastCardLeft = left;
             LastCardTop = top;
@@ -438,8 +438,8 @@ namespace DSPCore
             return rect;
         }
 
-        public static RectTransform CreateScrollableContentCard(RectTransform parent, string objectName, float left,
-            float top, float width, float height, float contentHeight, bool strong = false,
+        public static RectTransform CreateScrollableContentCard(RectTransform parent, float left, float top, float width, float height,
+            float contentHeight, string objectName = "scroll-card", bool strong = false,
             UiScrollbarMode scrollbarMode = UiScrollbarMode.AutoHide)
         {
             var rect = new RectTransform();
@@ -447,16 +447,16 @@ namespace DSPCore
             return rect;
         }
 
-        public static RectTransform CreateFooterCard(RectTransform parent, string objectName, float top,
-            float width, float height)
+        public static RectTransform CreateFooterCard(RectTransform parent, float left, float top, float width, float height,
+            string objectName = "footer-card")
         {
             var rect = new RectTransform();
             rect.sizeDelta = new Vector2(width, height);
             return rect;
         }
 
-        public static HeaderRefs CreatePageHeader(UiWindow wnd, RectTransform parent, string title,
-            string summary = "", string objectName = "page-header", float width = 0f, float height = 0f)
+        public static HeaderRefs CreatePageHeader(RectTransform parent, float left, float top, float width, float height,
+            string title, string summary = "", string objectName = "page-header")
         {
             return new HeaderRefs(new RectTransform(), new Text(), new Text());
         }
@@ -469,8 +469,8 @@ namespace DSPCore
             rect.sizeDelta = new Vector2(Math.Max(1f, width), Math.Max(1f, thickness));
             return rect;
         }
-        public static RectTransform CreateScrollableArea(RectTransform parent, string objectName, float left, float top,
-            float width, float height, float contentHeight)
+        public static RectTransform CreateScrollableArea(RectTransform parent, float left, float top, float width, float height,
+            float contentHeight, string objectName = "scroll-area")
         {
             var root = new GameObject(objectName, typeof(RectTransform), typeof(ScrollRect));
             root.transform.SetParent(parent, false);
@@ -483,8 +483,8 @@ namespace DSPCore
             return rect;
         }
 
-        public static Text AddCenteredText(RectTransform parent, string label, int fontSize, Color color,
-            TextAnchor anchor, float left, float top, float width, float height, string objectName, bool wrap = false)
+        public static Text AddCenteredText(RectTransform parent, float left, float top, float width, float height,
+            string label, int fontSize, Color color, TextAnchor anchor, string objectName = "text", bool wrap = false)
         {
             TextRequests.Add((objectName, width, height));
             var text = new Text
@@ -500,9 +500,9 @@ namespace DSPCore
             return text;
         }
 
-        public static Text AddCenteredText(RectTransform parent, string label, int fontSize, UiTextTone tone,
-            TextAnchor anchor, float left, float top, float width, float height, string objectName, bool wrap = false,
-            UiTextMaterialMode materialMode = UiTextMaterialMode.Default)
+        public static Text AddCenteredText(RectTransform parent, float left, float top, float width, float height,
+            string label, int fontSize, UiTextTone tone, TextAnchor anchor, string objectName = "text",
+            bool wrap = false, UiTextMaterialMode materialMode = UiTextMaterialMode.Default)
         {
             TextRequests.Add((objectName, width, height));
             var text = new Text

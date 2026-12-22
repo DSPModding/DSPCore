@@ -68,7 +68,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
         }
         RegisterMultiplayerSmoke();
         RegisterKeyBinds();
-        var hud = mod.AddHudEntry("settings", "DSPCore.Smoke.Page", "Icons/ItemRecipe/iron-ore", Options.OpenWindow);
+        var hud = mod.AddHudEntry("settings", "DSPCore.Smoke.Page", Options.OpenWindow, o => o.IconPath = "Icons/ItemRecipe/iron-ore");
         Lifecycle.OnDestroyed(hud.Dispose);
         RegisterLifecycleLogs();
 

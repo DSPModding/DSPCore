@@ -27,8 +27,9 @@ public class UiSideSlider : MonoBehaviour {
         ValidateRange(minValue, maxValue);
         ValidateValue(value);
         ValidateFormat(format);
-        return CreateSlider(parent, x, y, width, textWidth).WithLabelFormat(format).WithMinMaxValue(minValue, maxValue)
-            .WithValue(value);
+        var slider = CreateSlider(parent, x, y, width, textWidth).WithLabelFormat(format).WithMinMaxValue(minValue, maxValue);
+        slider.Value = value;
+        return slider;
     }
 
     /// <summary>在指定位置创建带数值标签的滑条。Creates a slider with a value label at the given position.</summary>
@@ -106,12 +107,6 @@ public class UiSideSlider : MonoBehaviour {
         }
     }
 
-    /// <summary>静默设置滑条数值并返回当前控件。Sets the value silently and returns this slider.</summary>
-    public UiSideSlider WithValue(float value) {
-        Value = value;
-        return this;
-    }
-
     /// <summary>更新最小值和最大值并静默限制当前值。Updates the bounds and silently clamps the current value.</summary>
     public UiSideSlider WithMinMaxValue(float min, float max) {
         ValidateRange(min, max);
@@ -160,7 +155,7 @@ public class UiSideSlider : MonoBehaviour {
     }
 
     /// <summary>按当前格式刷新数值标签。Refreshes the numeric label using the current format.</summary>
-    public void UpdateLabel() {
+    private void UpdateLabel() {
         if (LabelText != null && Slider != null) {
             LabelText.text = Slider.value.ToString(NormalizeFormat(LabelFormat));
         }

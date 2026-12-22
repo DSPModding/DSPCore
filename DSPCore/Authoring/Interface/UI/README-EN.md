@@ -17,11 +17,13 @@ It does not provide concrete business pages. A mod's own pages, navigation, unlo
 - `UiPageLayout` for vanilla-DSP rectilinear translucent surfaces, 1px horizontal/vertical hairline dividers, frameless section headers, flat sidebar nav rows, slim scrollbars, and state borders (no jarring rounded card boxes).
 - Use `button.Clone(parent, id, titleKey, onClick, tooltipKey)` for an independent copy of a vanilla button.
 
+Bind a vanilla building with `mod.BindBuildingWindow<T>(itemId, bind)` or pass a local key or `"other.mod:key"` for mod buildings. The caller owns the window. Dispose the handle to detach it. See [building windows](Examples/BuildingWindow.md).
+
 ## Shared mod HUD button
 
-At plugin startup, keep the handle returned by `var entry = mod.AddHudEntry("settings", "FactoryTools.OpenSettings", "icons/settings.png", Options.OpenWindow);`. DSPCore lists actions from every mod in registration order under one **MOD** button. Each mod can use it without reserving screen space or patching game input. The button appears when the game UI is ready. Players can drag it, click to expand or collapse the list, and toggle **Show mod HUD button** on the DSPCore settings page. Visibility defaults to on. With no registrations, the button and its hit area are absent.
+At plugin startup, keep the handle returned by `var entry = mod.AddHudEntry("settings", "FactoryTools.OpenSettings", Options.OpenWindow);`. DSPCore lists actions from every mod by ascending `Order`, mod GUID and local ID under one **MOD** button. Each mod can use it without reserving screen space or patching game input. The button appears when the game UI is ready. Players can drag it, click to expand or collapse the list, and toggle **Show mod HUD button** on the DSPCore settings page. Visibility defaults to on. With no registrations, the button and its hit area are absent.
 
-- Supply nonblank `localId`, `titleKey` and `iconPath` values. Different mods may use the same local ID. Reusing a live ID within one mod throws `InvalidOperationException`. Call `entry.Dispose()` to release the ID. Repeated disposal is safe. Adding or removing entries collapses the list.
+- Supply a nonblank `localId` and `titleKey`. The default is text only with order 0. After the click handler you can pass `o => { o.IconPath = "icons/settings.png"; o.Order = 10; o.VisibleWhen = () => enabled; }`. Avoid allocations in the per-frame predicate. An exception hides that entry. When no entries are visible the button disappears. Different mods may use the same local ID. Reusing a live ID within one mod throws `InvalidOperationException`. Call `entry.Dispose()` to release the ID. Repeated disposal is safe. Adding or removing entries collapses the list.
 - Titles follow language changes. Icons accept virtual paths, vanilla resource paths and PNG paths relative to the mod's asset root. Missing icons leave the title clickable. The list scrolls beyond eight entries.
 - Dragging suppresses clicks. The button ignores actions during text entry. An unclaimed Esc collapses the list when no vanilla window has priority. Selecting an entry collapses the list before calling `onClick`. Callbacks can remove and register entries. `Errors.GetReports()` attributes exceptions to the owning mod.
 - Registrations survive UI teardown. DSPCore recreates the controls in the next game. Hiding the button or disposing an entry leaves `mod.BindKey` intact. See [Open mod settings from the HUD or a shortcut](Examples/HudEntry.md).
@@ -66,7 +68,7 @@ DSPCore provides five reusable window shells that mods can inherit or open out o
 - `UiSidebarWindow`: collapsible left-sidebar grouped navigation window shell (`AddGroup`, `AddPage`, `JumpToPage`, `TryGetCurrentPageRoute`).
 - `UiDualNavWindow`: vanilla statistics-panel (P-panel) style shell (`UiDualNavCategory`, `UiDualNavPage`) with dual-axis top-category and left-subpage navigation, draggable top bar with click suppression, native highlight transitions and click audio, lazy page build and per-frame updates, plus `JumpToPage`, `JumpToCategory`, and `TryGetCurrentPageRoute`.
 - `UiOptionPanelWindow` accepts `window.BindMod(filter)` for options owned by a `ModContext` or `window.BindSection(section)` for one section. Rebinding replaces the source. The panel excludes key bindings and respects visibility, read-only and enabled conditions. It includes options that omit `ShowInSettings()`.
-- `UiDialogs.Message`, `UiDialogs.Confirm` and `UiDialogs.Input` share one dialog. Buttons default to `DSPCore.UI.Confirm` and `DSPCore.UI.Cancel`. Empty hints use `DSPCore.UI.Empty` and list actions use `DSPCore.UI.Open`.
+- `UiDialogs.Message`, `UiDialogs.Confirm` and `UiDialogs.Input` return a shared `UiDialogWindow` created by Unity. Use the returned instance to close the dialog. Buttons default to `DSPCore.UI.Confirm` and `DSPCore.UI.Cancel`. Empty hints use `DSPCore.UI.Empty` and list actions use `DSPCore.UI.Open`.
 
 These handle generic in-window navigation and are separate from item/recipe/replicator tabs owned by the `Tabs` capability.
 
@@ -92,9 +94,9 @@ Runtime behavior:
 
 Current control wrappers include:
 
-- `UiCheckButton` and `UiCheckBox` accept `ConfigEntry<bool>` and `OptionEntry<bool>`.
-- `UiComboBox` and `UiCornerComboBox` accept `ConfigEntry<int>`, `OptionEntry<int>`, `OptionEntry<TEnum>` and `OptionEntry<string>` with `OptionChoice[]` labels and values.
-- Use `BindOption(entry, onChanged)` to bind or rebind either dropdown. Use `BindConfig(config)` for an existing config entry and `Unbind()` to release it. String choices show localized labels and write raw values. Rebinding and destruction release the old subscription.
+- `UiCheckButton` and `UiCheckBox` accept `OptionEntry<bool>`.
+- `UiComboBox` and `UiCornerComboBox` accept `OptionEntry<int>`, `OptionEntry<TEnum>` and `OptionEntry<string>` with `OptionChoice[]` labels and values.
+- Use `BindOption(entry, onChanged)` to bind or rebind either dropdown. Call `Unbind()` to disconnect the option. String choices show localized labels and write raw values. Rebinding and destruction release the old subscription.
 - Subscribe with `+=` and unsubscribe with `-=`. `OnChecked` supplies a `bool`, `OnValueChanged` a `float`, and `OnSelChanged` a zero-based index. Button `OnClick` handlers use `Action`.
 - `UiFlatButton`
 - `UiImageButton`
@@ -107,19 +109,20 @@ Window controls and their factories take the parent before the coordinates. For 
 
 Start grid bindings with the source, label and items or mapper. Pass a change handler before an optional `UiGridTooltip`, for example `GridDsl.CheckBoxNode(enabled, "Show", Refresh, new UiGridTooltip("Show", "Show the preview"))`. A scrollable content card shows an automatic scrollbar by default. Set `scrollbarMode: UiScrollbarMode.Hidden` to keep scrolling without the bar.
 
-`window.AddText(...)` and `window.AddTipsButton(...)` track bounds for automatic sizing. `UiWindow` and `GridDsl` support direct `OptionEntry<T>` binding through `CheckBoxNode`, `SliderNode`, `LabeledSliderNode`, `LabeledComboBoxNode` and `AddInputField`. The discrete `AddSideSlider` overload defaults `textWidth` to 0. Positive values right-align the label. `UiPageLayout` provides colors, text materials and layout helpers. `UiRectTransformUtils` handles positioning and button extensions.
+`window.AddText(...)` and `window.AddTipsButton(...)` track bounds for automatic sizing. `UiWindow` and `GridDsl` support direct `OptionEntry<T>` binding through `CheckBoxNode`, `SliderNode`, `LabeledSliderNode` and `LabeledComboBoxNode`. The discrete `AddSideSlider` overload defaults `textWidth` to 0. Positive values right-align the label. `UiPageLayout` provides colors, text materials and layout helpers. `UiRectTransformUtils` handles positioning and button extensions.
 
-`AddCheckBox`, `AddSlider`, `AddSideSlider`, and `AddInputField` require a non-null `OptionEntry`. Changes to option values or metadata refresh visibility, editability, and labels. Controls unsubscribe on destruction. Dropdowns suppress `OnSelChanged` during external `WithIndex` or `WithItems` updates but still notify on user selection.
+The option overloads of `AddCheckBox`, `AddSlider`, `AddSideSlider` and `Ui.InputField` require a non-null `OptionEntry<T>`. Window and grid bindings follow changes in visibility and editability and disconnect on control destruction or window release. Both dropdowns update the displayed label after `WithIndex`, `WithItems` or a language change. Only user selections fire `OnSelChanged`.
 
 Pass localization keys to `WithLabelText` on `UiCheckBox`, `UiCheckButton` and `UiFlatButton`, or to a button's `WithTip`. Language and translation updates refresh labels and tips while preserving checked state. `WithItems` on `UiComboBox` and `UiCornerComboBox` copies the original keys and preserves selection on language changes without writing back to bound options.
 
 Control boundary contract:
 
-- `UiSlider`: `WithMinMaxValue` rejects NaN, Infinity, and `min > max`; rejected calls leave the previous range and label unchanged. After applying a new range, the current value clamps into that range without raising `OnValueChanged`. `WithValue` rejects non-finite values and clamps finite values into the current range; programmatic writes are silent and do not raise `OnValueChanged`, while user drags raise the callback. Callbacks may reenter value updates. Keep Unity control operations on the main thread. `WithLabelFormat` validates the format before mutating state; null or empty falls back to `G`, and an invalid format keeps the previous format and label.
-- `UiCheckBox` / `UiCheckButton`: `Unbind()` releases the previous source. While bound, external config or option changes synchronize `Checked` and the check image (`UiCheckButton` also refreshes its colors); clicking or setting `Checked` in code writes back to the bound source, but only clicks raise `OnChecked`. Synchronizing writes do not recursively trigger themselves, destroy automatically unsubscribes, and rebinding detaches old delegates so the old source no longer affects the control.
-- `UiSideSlider`, `UiProgressBar`, `UiComboBox` / `UiCornerComboBox`: side sliders share `UiSlider` range, value, and format validation, silent programmatic writes, and callback dispatch outside the lock, validating width, text width, range, and value before creation; `UiProgressBar.SetProgress` rejects NaN and Infinity so the fill `anchorMax.x` is never corrupted; dropdowns accept `WithItems()` and `Unbind()`, clamp the selected index to the last item on shrink, and reset to 0 when emptied.
+- `UiSlider`: `WithMinMaxValue` rejects NaN, Infinity, and `min > max`; rejected calls leave the previous range and label unchanged. After applying a new range, the current value clamps into that range without raising `OnValueChanged`. `Value` rejects non-finite values and clamps finite values into the current range; programmatic writes are silent and do not raise `OnValueChanged`, while user drags raise the callback. Callbacks may reenter value updates. Keep Unity control operations on the main thread. `WithLabelFormat` validates the format before mutating state; null or empty falls back to `G`, and an invalid format keeps the previous format and label.
+- `UiCheckBox` / `UiCheckButton`: `Unbind()` releases the previous source. While bound, external option changes synchronize `Checked` and the check image (`UiCheckButton` also refreshes its colors); clicking or setting `Checked` in code writes back to the bound source, but only clicks raise `OnChecked`. Synchronizing writes do not recursively trigger themselves, destroy automatically unsubscribes, and rebinding detaches old delegates so the old source no longer affects the control.
+- `UiSideSlider`, `UiProgressBar`, `UiComboBox` / `UiCornerComboBox`: side sliders share `UiSlider` range, value, and format validation, silent programmatic writes, and callback dispatch outside the lock, validating width, text width, range, and value before creation; `UiProgressBar.Progress` rejects NaN and Infinity so the fill `anchorMax.x` is never corrupted; dropdowns accept `WithItems()` and `Unbind()`, clamp the selected index to the last item on shrink, and reset to 0 when emptied.
 - `UiFlatButton` / `UiCheckButton`: missing `LabelText` no longer throws during width/height calculation or `UpdateSize`; `UiCheckButton` still measures from `RectTrans`.
 - `UiImageButtonGroup`: null, non-member, and destroyed buttons are ignored or pruned; duplicate adds do not create duplicate members, and removing a member clears its `Group`.
+- To set state, assign `button.Selected`, `toggle.Checked`, `slider.Value` or `bar.Progress`. Selecting an image button still updates its group. Use `WithSize` and `WithLabelFormat` for styling. Assigning a slider value refreshes its formatted label. `SetLabelText` overrides the label until the next refresh.
 
 ## Item slots, icons and clicks
 
@@ -130,6 +133,7 @@ After game UI initialization, use `Ui.ItemSlot(parent, left, top, item, count, i
 ## Input, scrolling and confirmation
 
 - `Ui.InputField` and `Ui.NumberField` return `UiInputField`. `Field.text` holds live edits and `Number` holds the last committed number. Numeric input accepts a decimal point and scientific notation within inclusive bounds. Cancellation, invalid syntax, nonfinite values and out-of-range edits restore the committed value. `OnEndEdit` fires on valid submissions. Calling `SetText` or `SetNumber` leaves the callback silent.
+- Use `Ui.InputField(parent, left, top, width, nameOption, onChanged)` with an `OptionEntry<string>` from `mod.OptionsSection("Preview").BindString("name", "")`. The field is 30 px tall. To preserve the previous default window field width, pass `width: 210`. For a row centered at `y`, pass `top: y - 15`. A window tracks the field for automatic sizing. Set `input.Root.gameObject.name` and `input.Field.textComponent.fontSize` to customize it. Use `input.Field.onValueChanged` for live edits, `input.OnEndEdit` for accepted submissions and `onChanged` for option changes, including external writes. Cancellation leaves the option untouched.
 - `Ui.ScrollView` returns a clipped `UiScrollView` with an auto-hiding scrollbar. Add children to `Content` and pass the measured total height to `SetContentHeight` after layout. Heights must be finite and nonnegative. Short content fills the viewport. Shrinking the content keeps the current offset within the new range. `ScrollToTop()` stops inertia and returns to the top.
 - `UiDialogs.Confirm(title, message, onConfirm, onCancel)` uses the shared dialog. Closing or replacing a request cancels it once. Confirming skips cancellation. `UiTips.Popup(message)` displays a vanilla notification in the current language. Use localization keys to refresh signal tips, placeholders, open dialogs and paged content when the language changes. Edits and callbacks survive the refresh.
 
@@ -170,7 +174,7 @@ These helpers only generate layout nodes. Form rows use `UiFormRowDescriptor`, l
 
 ## Capability: Vanilla-Style Layout & Divider Primitives (`UiPageLayout`)
 
-`UiPageLayout` follows vanilla Dyson Sphere Program's sharp rectilinear translucent slate visual language (1px hairline dividers instead of nested rounded boxes):
+Rectangle helpers take `parent, left, top, width, height` followed by required content and an optional `objectName`. For example, `UiPageLayout.CreateContentCard(parent, 8, 12, 320, 180)` uses the default name. `CreateScrollableArea` and `CreateScrollableContentCard` take `contentHeight` before the name.
 
 - **Hairline dividers**: `AddHorizontalDivider` and `AddVerticalDivider` (1px horizontal/vertical rules).
 - **Flat surfaces & section headers**: `CreateFlatPanel` (sharp rectilinear translucent pane with optional 1px frame) and `CreateSectionHeader` (title + optional count + 1px underline).
@@ -180,7 +184,7 @@ These helpers only generate layout nodes. Form rows use `UiFormRowDescriptor`, l
 
 `UiPageLayout.Apply(text, UiTextTone.Body)` applies the default text material and semantic color. `UiTextMaterialMode.VanillaGlow5x` uses a calibrated palette to prevent overexposure.
 
-`UiPageLayout.SetProgress` ignores a `NaN` progress value and leaves the current `anchorMax` untouched. `AddCardHeader` prefers the parent's resolved `rect.width` (falling back to `sizeDelta.x`) for its separator width so horizontally stretched scroll containers do not collapse. A nav row hover tint restores its normal color when disabled.
+Set `bar.Progress` to a finite ratio. Values clamp to 0–1. NaN and either infinity throw `ArgumentOutOfRangeException` and leave the fill unchanged. `AddCardHeader` prefers the parent's resolved `rect.width` (falling back to `sizeDelta.x`) for its separator width so horizontally stretched scroll containers do not collapse. A nav row hover tint restores its normal color when disabled.
 
 ## Cloning a vanilla button
 

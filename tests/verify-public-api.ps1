@@ -103,28 +103,25 @@ $order = @{}
 # Upper bounds count the receiver separately. Each exception is a specific family of inseparable inputs.
 $groupedInputs = @{
     'VeinExtensions.CreateVein'=4
-    'ModContextHud.AddHudEntry'=4
     # Identity, item profile, icon/tag and location must be valid together before registration.
     'ProtoPhaseContext.CreateItem'=6; 'ProtoPhaseContext.CreateBuilding'=6
     # A rectangle, its parent and the value or rendering callback displayed inside it.
     'GridDsl.Inset'=4; 'LayoutInsets..ctor'=4; 'LayoutRect..ctor'=4
-    'Ui.InputField'=4; 'Ui.NumberField'=4; 'Ui.Pager'=4; 'Ui.ScrollView'=5; 'Ui.PagedList'=7; 'Ui.CardBrowser'=8
+    'Ui.InputField'=5; 'Ui.NumberField'=4; 'Ui.Pager'=4; 'Ui.ScrollView'=5; 'Ui.PagedList'=7; 'Ui.CardBrowser'=8
     'UiCheckBox.CreateCheckBox'=4; 'UiCheckButton.CreateCheckButton'=4; 'UiImageButton.CreateImageButton'=4
     'UiProgressBar.CreateProgressBar'=6; 'UiSideSlider.CreateSlider'=6; 'UiSlider.CreateSlider'=6
     'UiRectTransformUtils.Clone'=4; 'UiRectTransformUtils.NormalizeRectWithMargin'=5
-    'UiWindow.AddCheckBox'=4; 'UiWindow.AddColumnButton'=4; 'UiWindow.AddText'=4; 'UiWindow.AddInputField'=5
+    'UiWindow.AddCheckBox'=4; 'UiWindow.AddColumnButton'=4; 'UiWindow.AddText'=4
     'UiWindow.AddSlider'=6; 'UiWindow.AddSideSlider'=6; 'UiWindow.AddTipsButton'=5
     'UiPageLayout.AddCardSummary'=4; 'UiPageLayout.AddCardTitle'=5; 'UiPageLayout.AddCenteredText'=10
     'UiPageLayout.AddEmptyStateHint'=6; 'UiPageLayout.AddHorizontalDivider'=4; 'UiPageLayout.AddVerticalDivider'=4
     'UiPageLayout.CreateCard'=8; 'UiPageLayout.CreateContentCard'=6; 'UiPageLayout.CreateFlatPanel'=6
     'UiPageLayout.CreateNavRow'=8; 'UiPageLayout.CreateScrollableArea'=7; 'UiPageLayout.CreateScrollableContentCard'=7
-    'UiPageLayout.CreateSectionHeader'=5
+    'UiPageLayout.CreateSectionHeader'=5; 'UiPageLayout.CreatePageHeader'=6; 'UiPageLayout.CreateFooterCard'=5
     # World geometry, vertex channels and reusable destination buffers on rendering paths.
     'StellarVirtualMapping.MapPoint'=6; 'StellarVirtualMapping.TransformVertices'=8; 'VirtualMappedMesh.Draw'=6
     # Asset source (bundle + name), binding identity and destination (kind + ID).
     'ItemProtoAuthoringExtensions.BindAssetBundleIcon'=4; 'RecipeProtoAuthoringExtensions.BindAssetBundleIcon'=4
-    'ModResourcePack.BindAssemblyIconToProto'=5; 'ModResourcePack.BindAssetBundleIconToProto'=5
-    'ModResourcePack.BindEmbeddedIconToProto'=5; 'ModResourcePack.BindIconToProto'=4
     # A request and its sender, room and handler. Migration requires both identities and the migration key.
     'HostRequestStream.Dispatch'=4; 'ProtoPhaseContext.RegisterLegacyBuildingModel'=4; 'ProtoPhaseContext.RegisterLegacyId'=4
     # Distribution coefficients and separate production input/output and active/idle energy figures.
@@ -140,13 +137,17 @@ function Check-Type($type) {
     Check-Attributes $type
     if ($type.Name -match '(Registry|Facade|Reporter|DataView)(`\d+)?$' -or
         $type.Name -in @('Features','FeatureDescriptor','ProtoRegistration','Protos','RecipeTypes','KeyBindPlacement',
-        'OptionVersionDescriptor','AmmoTypeDescriptor','UiNodeFactory','UiButtonDescriptor','PickerRequest','Pickers','FixedProtoExtensions')) {
+        'OptionVersionDescriptor','AmmoTypeDescriptor','UiNodeFactory','UiButtonDescriptor','PickerRequest','Pickers','FixedProtoExtensions','UiWindowManager','OptionUi','NewGameOptionDescriptor')) {
         $errors.Add("Internal or retired type: $type")
     }
     foreach ($method in $type.Methods) {
         if (!$method.IsPublic -and !$method.IsFamily -and !$method.IsFamilyOrAssembly) { continue }
         Check-Attributes $method
         Check-Shape $type $method
+        if ($type.Name -eq 'UiDialogWindow' -and $method.IsConstructor) { $errors.Add("Create dialogs via UiDialogs: $method") }
+        if ($type.Name -match '^(Ui|GridDsl)' -and ($method.Parameters | Where-Object { $_.ParameterType.FullName -like 'BepInEx.Configuration.ConfigEntry*' })) {
+            $errors.Add("Bind existing config entries through OptionSection: $method")
+        }
         if ($type.Name -eq 'ModContext' -and !$method.IsSpecialName -and $method.Name -notin @(
             'SetDisplayName')) {
             $errors.Add("Use an extension in the owning capability: $method")
@@ -155,7 +156,7 @@ function Check-Type($type) {
             $method.ReturnType.FullName -ne 'System.IDisposable') { $errors.Add("Missing subscription handle: $method") }
         if ($type.Name -in @('OptionSection','OptionPage') -and $method.Name.StartsWith('Bind')) {
             $names = @($method.Parameters | ForEach-Object Name)
-            if ($method.ReturnType.Name -ne 'OptionEntry`1' -or ($names -contains 'step' -and $names[-1] -ne 'ui')) {
+            if ($method.ReturnType.Name -ne 'OptionEntry`1' -or $names -contains 'ui' -or ($names -contains 'step' -and $names[-1] -ne 'step')) {
                 $errors.Add("Unexpected option signature: $method")
             }
         }
@@ -172,6 +173,17 @@ function Check-Type($type) {
 }
 try {
     foreach ($type in $module.Types) { if ($type.IsPublic) { Check-Type $type } }
+    if ($module.GetType('DSPCore.Vanilla')) { $errors.Add('Vanilla templates must stay out of DSPCore.dll') }
+    foreach ($spec in 'TechProtoBuilder Matrix HashNeeded','NewGameOptionContext SetModTitle','UiWindow AddInputField',
+        'UiPageLayout SetProgress','UiCornerComboBox UpdateLabelText','UiImageButton WithSelected',
+        'ModContextStatistics CreateVirtualStatSource','ModResourcePack BindIconToProto BindEmbeddedIconToProto BindAssetBundleIconToProto') {
+        $class, $retired = $spec.Split(' ')
+        foreach ($method in $module.GetType("DSPCore.$class").Methods) {
+            if ($method.IsPublic -and $method.Name -in $retired) { $errors.Add("Retired public member: $method") }
+        }
+    }
+    $dispatch = $module.GetType('DSPCore.HostRequestStream').Methods | Where-Object Name -eq 'Dispatch'
+    if ($dispatch.Parameters.Count -ne 4) { $errors.Add('Set the request length limit at stream creation only') }
     $bind = @($module.GetType('DSPCore.DspCore').Methods | Where-Object { $_.Name -eq 'Bind' -and $_.IsPublic })
     if ($bind.Count -ne 1 -or $bind[0].Parameters.Count -ne 1 -or $bind[0].Parameters[0].IsOptional -or
         $bind[0].Parameters[0].ParameterType.FullName -cne 'BepInEx.BaseUnityPlugin' -or

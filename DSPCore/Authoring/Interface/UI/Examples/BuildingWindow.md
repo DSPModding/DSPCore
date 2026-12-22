@@ -15,6 +15,13 @@
 - `mod.BindBuildingWindow<T>("refinery", bind)` 在检查建筑时解析本模组的稳定键，匹配后创建窗口，传入窗口、当前工厂和实体编号，回调结束后自动打开。原版窗口仍由游戏管理。无匹配键时跳过。窗口的外部订阅可通过 `window.OnFree` 清理。
 - `mod.BindBuildingInspector<UIAssemblerWindow>(mount)` 适用于所有使用原版制造台检查器的建筑。回调收到检查器、专属子面板、工厂和实体编号。只向子面板添加控件。返回一个取消外部订阅的 `Action`，无需清理时返回 `null`。DSPCore 销毁子面板，保留原版检查器。自行重建的第三方检查器没有此挂载点。
 
+更换目标时，在示例构造函数中用下列任一行替换 `refinery` 的赋值。`2303` 是原版制造台的物品编号。直接传入的编号须在 1 到 11999 之间。其他模组的动态编号可能随环境变化，建议用 `otherMod:refinery` 引用对方的稳定键。目标模组缺失时跳过该窗口，窗口归属和错误报告仍使用登记方的身份。
+
+```csharp
+refinery = mod.BindBuildingWindow<RefineryWindow>(2303, BindRefinery);
+refinery = mod.BindBuildingWindow<RefineryWindow>("otherMod:refinery", BindRefinery);
+```
+
 每次登记都返回独立的 `IDisposable`，重复登记会分别触发。重复收到同一实体的检查通知不会重复挂载。切换实体、拆除、关闭或销毁原版检查器、退出游戏界面时，当前实例和面板会被释放，登记仍可用于下次检查。释放登记句柄会移除该登记的当前内容并停止后续回调。
 
 ## Window ownership and input
@@ -29,5 +36,7 @@ Keep `new BuildingWindowExample(mod)` from plugin startup until `Dispose()` at s
 
 - `mod.BindBuildingWindow<T>("refinery", bind)` resolves the local item key when a building is inspected. A match creates a window, passes it to the callback with the factory and entity ID, then opens it alongside the vanilla UI. An unresolved key is skipped. Release external subscriptions through `window.OnFree`.
 - `mod.BindBuildingInspector<UIAssemblerWindow>(mount)` runs for any building using the vanilla assembler inspector. The callback receives the inspector, a dedicated child panel, the factory and entity ID. Add controls to that panel and return an `Action` to unsubscribe external handlers, or `null` if no cleanup is needed. DSPCore removes its panel and preserves the vanilla inspector. Third-party replacements have no automatic mount point.
+
+To change the target, replace the `refinery` assignment in the constructor with **one** of the lines above. `2303` is the vanilla assembling machine item ID. Numeric IDs must be in the range 1 through 11999. For another mod's dynamically allocated item, use `"otherMod:refinery"` so the binding follows its current ID. If the target mod is absent the window is skipped. Your mod still owns the window and its diagnostics.
 
 Each registration returns an independent `IDisposable`. Registering twice installs two callbacks. Repeated notifications for the same entity leave the mount in place. Switching entities, dismantling, closing or destroying the host inspector and leaving the game UI release the current content. Registrations survive for the next inspection. Disposing a handle removes its current content and stops further callbacks.

@@ -15,7 +15,7 @@ internal static partial class Program
         mode.Value = TestMode.Second;
         var section = DspCore.Bind("test.interface.a", ModKind.Standard).OptionsPage("Display", pageId: "display").Section("Display");
         var typed = section.BindExisting(mode);
-        var rows = section.BindExisting(raw, new OptionUi { Tooltip = "UI only" });
+        var rows = section.BindExisting(raw).Tooltip("UI only");
         var other = DspCore.Bind("test.interface.b", ModKind.Standard).OptionsPage("Display", pageId: "display").Section("Display");
         var otherRows = other.BindInt("Rows", 9, "other");
         var otherMode = other.BindEnum("Mode", TestMode.First, "other");

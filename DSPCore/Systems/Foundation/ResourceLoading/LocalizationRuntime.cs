@@ -57,14 +57,9 @@ internal static class LocalizationRuntime
             .BindString(
                 FallbackOptionKey,
                 LocalizationFallbackPolicy.DefaultOrderString,
-                FallbackOptionTipKey,
-                new OptionUi(DisplayName: FallbackOptionTitleKey)
-                {
-                    Tooltip = FallbackOptionTipKey,
-                    ShowInSettings = true,
-                    ApplyImmediately = true,
-                    CanReset = true
-                });
+                FallbackOptionTipKey)
+            .DisplayName(FallbackOptionTitleKey).Tooltip(FallbackOptionTipKey).CanReset().ShowInSettings();
+        Options.UpdateOptionMetadata(DSPCorePlugin.PluginGuid, entry.Section, entry.Key, d => d with { ApplyImmediately = true });
 
         LocalizationFallbackPolicy.SetActiveOrder(entry.Value);
         entry.Changed += value =>

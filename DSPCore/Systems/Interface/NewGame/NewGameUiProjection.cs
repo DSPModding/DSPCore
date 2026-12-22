@@ -84,16 +84,15 @@ internal static class NewGameUiProjection
 
     internal static void Sync(UIGalaxySelect galaxySelect)
     {
-        if (galaxySelect == null) return;
+        if (galaxySelect == null || syncing) return;
 
         UpdateEntryButtonLabel();
-
-        foreach (var refresh in SyncControls) refresh();
-        if (ToggleByOptionId.Count == 0) return;
 
         syncing = true;
         try
         {
+            foreach (var refresh in SyncControls) refresh();
+            if (ToggleByOptionId.Count == 0) return;
             foreach (var pair in ToggleByOptionId)
             {
                 var toggle = pair.Value;
@@ -270,29 +269,16 @@ internal static class NewGameUiProjection
         backdrop.color = BackdropColor;
         backdrop.raycastTarget = true;
 
-        var panelRect = UiPageLayout.CreateFlatPanel(
-            rootRect,
-            "newgame-panel",
-            0f,
-            0f,
-            PanelWidth,
-            PanelHeight,
-            UiPageLayout.PanelBackdropColor,
-            showFrame: true,
+        var panelRect = UiPageLayout.CreateFlatPanel(rootRect, 0f, 0f, PanelWidth, PanelHeight,
+            "newgame-panel", UiPageLayout.PanelBackdropColor, showFrame: true,
             frameColor: UiPageLayout.CardBorderColorStrong);
         panelRect.anchorMin = new Vector2(0.5f, 0.5f);
         panelRect.anchorMax = new Vector2(0.5f, 0.5f);
         panelRect.pivot = new Vector2(0.5f, 0.5f);
         panelRect.anchoredPosition = Vector2.zero;
 
-        var header = UiPageLayout.CreatePageHeader(
-            null!,
-            panelRect,
-            LocalizedText("模组开局设定", "Mod New-Game Settings"),
-            BuildSummaryText(groups),
-            "newgame-header",
-            PanelWidth,
-            HeaderHeight);
+        var header = UiPageLayout.CreatePageHeader(panelRect, 0f, 0f, PanelWidth, HeaderHeight,
+            LocalizedText("模组开局设定", "Mod New-Game Settings"), BuildSummaryText(groups), "newgame-header");
         subPageSummaryText = header.Summary;
 
         var bodyTop = HeaderHeight + 4f;
@@ -307,14 +293,8 @@ internal static class NewGameUiProjection
             if (i + 1 < groupMetrics.Length) contentHeight += GroupGap;
         }
 
-        var scrollContent = UiPageLayout.CreateScrollableArea(
-            panelRect,
-            "newgame-scroll",
-            0f,
-            bodyTop,
-            PanelWidth,
-            bodyHeight,
-            contentHeight);
+        var scrollContent = UiPageLayout.CreateScrollableArea(panelRect, 0f, bodyTop, PanelWidth, bodyHeight,
+            contentHeight, "newgame-scroll");
 
         var cursorY = ScrollPadY;
         for (var i = 0; i < groups.Length; i++)
@@ -327,19 +307,11 @@ internal static class NewGameUiProjection
 
         UiPageLayout.ScrollToTop(scrollContent);
 
-        var footer = UiPageLayout.CreateFooterCard(panelRect, "newgame-footer", PanelHeight - FooterHeight, PanelWidth, FooterHeight);
-        UiPageLayout.AddCenteredText(
-            footer,
+        var footer = UiPageLayout.CreateFooterCard(panelRect, 0f, PanelHeight - FooterHeight, PanelWidth, FooterHeight,
+            "newgame-footer");
+        UiPageLayout.AddCenteredText(footer, 20f, 0f, 520f, FooterHeight,
             LocalizedText("按 Esc 或点击「返回」回到星系创建界面", "Press Esc or click Back to return to galaxy creation"),
-            UiPageLayout.HintFontSize,
-            UiTextTone.Muted,
-            TextAnchor.MiddleLeft,
-            20f,
-            0f,
-            520f,
-            FooterHeight,
-            "newgame-footer-hint",
-            wrap: false);
+            UiPageLayout.HintFontSize, UiTextTone.Muted, TextAnchor.MiddleLeft, "newgame-footer-hint", wrap: false);
 
         var resetButton = CreateNativeButton(
             galaxySelect,
@@ -382,13 +354,15 @@ internal static class NewGameUiProjection
         float top,
         float width)
     {
-        var section = UiPageLayout.CreateFlatPanel(scrollContent, "mod-group-" + groupIndex, left, top, width, metrics.TotalHeight);
+        var section = UiPageLayout.CreateFlatPanel(scrollContent, left, top, width, metrics.TotalHeight,
+            "mod-group-" + groupIndex);
 
         var modTitle = ModResources.Translate(group.ModTitle, fallback: group.ModTitle);
         var countText = Localization.isZHCN
             ? "共 " + group.Options.Length + " 项"
             : group.Options.Length + (group.Options.Length == 1 ? " option" : " options");
-        UiPageLayout.CreateSectionHeader(section, modTitle, 4f, 4f, width - 8f, "mod-header-" + groupIndex, countText);
+        UiPageLayout.CreateSectionHeader(section, 4f, 4f, width - 8f, modTitle,
+            "mod-header-" + groupIndex, countText);
 
         var rowY = GroupHeaderHeight + 4f;
         for (var i = 0; i < group.Options.Length; i++)
@@ -428,7 +402,8 @@ internal static class NewGameUiProjection
             if (control.Labels != null)
             {
                 var combo = UiComboBox.CreateComboBox(card, left, middle).WithItems(control.Labels)
-                    .WithIndex((int)control.Value).WithSize(controlWidth, 0f).WithOnSelChanged(i => control.Select(i));
+                    .WithIndex((int)control.Value).WithSize(controlWidth, 0f)
+                    .WithOnSelChanged(i => { if (!syncing) control.Select(i); });
                 SyncControls.Add(() => { if (combo != null) combo.SetIndex((int)control.Value); });
             }
             else
@@ -436,7 +411,7 @@ internal static class NewGameUiProjection
                 var slider = UiSlider.CreateSlider(card, left, middle, control.Value, control.Minimum, control.Maximum,
                     control.Whole ? "F0" : "0.###", controlWidth);
                 slider.Slider.wholeNumbers = control.Whole;
-                slider.OnValueChanged += control.Select;
+                slider.OnValueChanged += value => { if (!syncing) control.Select(value); };
                 SyncControls.Add(() => { if (slider != null) slider.Value = control.Value; });
             }
         }
@@ -465,18 +440,8 @@ internal static class NewGameUiProjection
         var textLeft = 58f;
         var textWidth = cardWidth - textLeft - 20f - (control == null ? 0f : controlWidth + 16f);
 
-        var titleText = UiPageLayout.AddCenteredText(
-            card,
-            title,
-            15,
-            UiTextTone.Title,
-            TextAnchor.MiddleLeft,
-            textLeft,
-            top + 4f,
-            textWidth,
-            OptionTitleHeight,
-            "opt-title-" + index,
-            wrap: false);
+        var titleText = UiPageLayout.AddCenteredText(card, textLeft, top + 4f, textWidth, OptionTitleHeight,
+            title, 15, UiTextTone.Title, TextAnchor.MiddleLeft, "opt-title-" + index, wrap: false);
 
         // 点击整行标题也可切换对应开关，减少精准点小复选框的成本。
         if (toggle != null && toggle.toggle != null && titleText != null)
@@ -495,18 +460,9 @@ internal static class NewGameUiProjection
 
         if (!string.IsNullOrWhiteSpace(tip))
         {
-            UiPageLayout.AddCenteredText(
-                card,
-                tip,
-                UiPageLayout.HintFontSize,
-                UiTextTone.Muted,
-                TextAnchor.UpperLeft,
-                textLeft,
-                top + OptionTitleHeight + 4f,
-                textWidth,
+            UiPageLayout.AddCenteredText(card, textLeft, top + OptionTitleHeight + 4f, textWidth,
                 Mathf.Max(OptionTipLineHeight, rowHeight - OptionTitleHeight - 10f),
-                "opt-tip-" + index,
-                wrap: true);
+                tip, UiPageLayout.HintFontSize, UiTextTone.Muted, TextAnchor.UpperLeft, "opt-tip-" + index, wrap: true);
         }
     }
 

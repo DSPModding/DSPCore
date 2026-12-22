@@ -34,11 +34,14 @@ internal static partial class OptionRuntime
         if (entry == null) throw new ArgumentNullException(nameof(entry));
         var normalizedOwner = OptionRegistry.NormalizeOwner(owner);
         var optionKey = (normalizedOwner, section, key);
+        if (Entries.TryGetValue(optionKey, out var current) && ReferenceEquals(current, entry)) return;
         AttachEntry(optionKey, entry);
     }
 
     public static void BindIfReady(OptionDescriptor descriptor)
     {
+        // BindExisting owns its file even if the section later picks a different default file.
+        if (descriptor.UsesExistingEntry) return;
         string owner = descriptor.OwnerModGuid, section = descriptor.Section;
         var key = (owner, section, descriptor.Key);
         var dedicated = SectionConfigFiles.TryGetValue((owner, section), out var file);

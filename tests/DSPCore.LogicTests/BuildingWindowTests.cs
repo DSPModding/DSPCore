@@ -16,6 +16,9 @@ internal static partial class Program
             UiWindowManager.InitAllWindows();
             Reject<ArgumentException>(() => a.CreateWindow<UiWindow>(" "));
             Reject<ArgumentException>(() => a.BindBuildingWindow<UiWindow>(" ", (_, _, _) => { }));
+            Reject<ArgumentOutOfRangeException>(() => a.BindBuildingWindow<UiWindow>(0, (_, _, _) => { }));
+            Reject<ArgumentOutOfRangeException>(() => a.BindBuildingWindow<UiWindow>(12000, (_, _, _) => { }));
+            Reject<ArgumentNullException>(() => a.BindBuildingWindow<UiWindow>(2303, null!));
             Reject<ArgumentNullException>(() => a.BindBuildingInspector<InspectorStub>(null!));
             var lower = a.CreateWindow<UiWindow>("shared");
             var top = b.CreateWindow<ThrowingCloseWindow>("shared");
@@ -47,6 +50,10 @@ internal static partial class Program
                 failed = window;
                 throw new InvalidOperationException("bad binding");
             });
+            UiWindow? foreign = null;
+            using var crossMod = a.BindBuildingWindow<UiWindow>("windows.b:mill", (window, _, _) => foreign = window);
+            int missing = 0;
+            using var unresolved = a.BindBuildingWindow<UiWindow>("absent.mod:mill", (_, _, _) => missing++);
             var mill = new ItemProto();
             var other = new ItemProto();
             a.GetData().RegisterItem("mill", mill);
@@ -86,15 +93,31 @@ internal static partial class Program
             Equal("1,2", string.Join(",", removed), "duplicate dismantle cannot unmount twice");
             Equal((factory, 1, false), bindings[0], "first building is bound before opening");
             Equal((factory, 2, false), bindings[1], "replacement receives the new entity before opening");
+            True(foreign == null, "qualified key ignores the caller's same-named building");
             Inspect(3);
             Equal(2, opened.Count, "other owner's stable key cannot match");
             Equal("windows.b", DspCore.Errors.GetReports()[1].OwnerModGuid, "failed binding attributed to owner");
             True(failed is { destroyed: true } && host.active && panel!.gameObject.activeSelf,
                 "failed window is destroyed without taking down the vanilla inspector or its extension");
+            True(foreign is { active: true } && ReferenceEquals(a, foreign.Owner),
+                "a deferred cross-mod match opens under the subscriber even if the target owner's callback fails");
+            Equal(0, missing, "an absent target never falls back to a local item");
             Inspect(4);
             Equal(2, opened.Count, "vanilla proto has no dedicated window");
+            True(foreign!.destroyed, "switching to a vanilla building releases the cross-mod window");
+            var vanilla = new List<UiWindow>();
+            using var numeric = b.BindBuildingWindow<UiWindow>(2303, (window, planet, id) =>
+            {
+                vanilla.Add(window);
+                bindings.Add((planet, id, window.active));
+            });
+            Inspect(4);
+            Equal(1, vanilla.Count, "a late numeric binding attaches once to the current vanilla selection");
+            Equal((factory, 4, false), bindings[2], "item ID matches the prototype and passes the entity ID before opening");
+            True(vanilla[0].active && ReferenceEquals(b, vanilla[0].Owner), "numeric binding retains its owner");
             host._Close();
             BuildingWindowRuntime.Tick(factory);
+            True(vanilla[0].destroyed, "closing the host releases the numeric window");
             Equal("1,2,3,4", string.Join(",", removed), "closing the vanilla inspector releases its panel");
             host._Open();
             Inspect(1);
@@ -144,6 +167,13 @@ internal static partial class Program
             True(attached.gameObject.activeSelf, "late removal on the old planet cannot detach the new panel");
             Inspect(int.MaxValue);
             False(attached.gameObject.activeSelf, "invalid selection clears the remaining panel");
+            Equal(1, vanilla.Count, "unrelated mod buildings cannot trigger the numeric binding");
+            Inspect(4);
+            Equal(2, vanilla.Count, "the numeric binding survives UI recreation");
+            numeric.Dispose();
+            numeric.Dispose();
+            True(vanilla[1].destroyed && host.active && panel!.gameObject.activeSelf,
+                "numeric unregistration releases only its own window");
         }
         finally { UiWindowManager.FreeAllWindows(); }
     }

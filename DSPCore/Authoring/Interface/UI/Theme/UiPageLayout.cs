@@ -154,9 +154,10 @@ public static partial class UiPageLayout {
     /// 创建贴合原版风格的扁平页头带（无圆角边框，底部由 1px 青蓝细线分隔）。
     /// Creates a flat vanilla-DSP header band with a crisp 1px bottom hairline divider and no rounded frame.
     /// </summary>
-    public static HeaderRefs CreatePageHeader(UiWindow wnd, RectTransform parent, string title, string summary = "",
-        string objectName = "page-header", float width = DesignWidth, float height = HeaderHeight) {
-        RectTransform header = CreateFlatPanel(parent, objectName, 0f, 0f, width, height, HeaderFillColor, showFrame: false);
+    public static HeaderRefs CreatePageHeader(RectTransform parent, float left, float top, float width, float height,
+        string title, string summary = "", string objectName = "page-header") {
+        RectTransform header = CreateFlatPanel(parent, left, top, width, height,
+            objectName, HeaderFillColor, showFrame: false);
         AddHorizontalDivider(header, 0f, height - 1f, width, HeaderBorderColor, 1f, $"{objectName}-divider");
 
         const float padX = 16f;
@@ -165,10 +166,11 @@ public static partial class UiPageLayout {
         float titleHeight = hasSummary ? height * 0.52f : height - 2f;
         float summaryHeight = Math.Max(0f, height - titleHeight - 2f);
 
-        Text titleText = AddCenteredText(header, title, PageTitleFontSize, UiTextTone.Title, TextAnchor.MiddleLeft,
-            padX, 0f, innerWidth, titleHeight, $"{objectName}-title", wrap: false);
-        Text summaryText = AddCenteredText(header, summary ?? string.Empty, BodyFontSize, UiTextTone.Muted, TextAnchor.MiddleLeft,
-            padX, titleHeight - 2f, innerWidth, Math.Max(18f, summaryHeight), $"{objectName}-summary", wrap: true);
+        Text titleText = AddCenteredText(header, padX, 0f, innerWidth, titleHeight,
+            title, PageTitleFontSize, UiTextTone.Title, TextAnchor.MiddleLeft, $"{objectName}-title", wrap: false);
+        Text summaryText = AddCenteredText(header, padX, titleHeight - 2f, innerWidth, Math.Max(18f, summaryHeight),
+            summary ?? string.Empty, BodyFontSize, UiTextTone.Muted, TextAnchor.MiddleLeft, $"{objectName}-summary",
+            wrap: true);
 
         return new(header, titleText, summaryText);
     }
@@ -211,8 +213,8 @@ public static partial class UiPageLayout {
     /// 创建原版风格直角半透明平面容器（可选 1px 直角细边框，无圆角）。
     /// Creates a sharp-edged rectilinear translucent panel with an optional 1px hairline border.
     /// </summary>
-    public static RectTransform CreateFlatPanel(RectTransform parent, string objectName, float left, float top,
-        float width, float height, Color? fillColor = null, bool showFrame = false, Color? frameColor = null) {
+    public static RectTransform CreateFlatPanel(RectTransform parent, float left, float top, float width, float height,
+        string objectName = "panel", Color? fillColor = null, bool showFrame = false, Color? frameColor = null) {
         var obj = new GameObject(objectName, typeof(RectTransform), typeof(Image));
         RectTransform rect = obj.GetComponent<RectTransform>();
         NormalizeRectWithTopLeft(rect, left, top, parent);
@@ -234,16 +236,16 @@ public static partial class UiPageLayout {
     /// 创建无框分区标题行：原版标题文字 + 可选右侧计数 + 底部 1px 细线。
     /// Creates a frameless section header with a title, optional right-aligned count label, and a 1px bottom hairline.
     /// </summary>
-    public static Text CreateSectionHeader(RectTransform parent, string title, float left, float top, float width,
+    public static Text CreateSectionHeader(RectTransform parent, float left, float top, float width, string title,
         string objectName = "section-header", string countText = null, UiTextTone tone = UiTextTone.Title) {
         const float headerHeight = 28f;
         float titleWidth = string.IsNullOrWhiteSpace(countText) ? width : Mathf.Max(80f, width - 110f);
-        Text titleLabel = AddCenteredText(parent, title, CardTitleFontSize, tone, TextAnchor.MiddleLeft,
-            left, top, titleWidth, headerHeight - 2f, $"{objectName}-title", wrap: false);
+        Text titleLabel = AddCenteredText(parent, left, top, titleWidth, headerHeight - 2f,
+            title, CardTitleFontSize, tone, TextAnchor.MiddleLeft, $"{objectName}-title", wrap: false);
 
         if (!string.IsNullOrWhiteSpace(countText)) {
-            AddCenteredText(parent, countText, HintFontSize, UiTextTone.Muted, TextAnchor.MiddleRight,
-                left + width - 104f, top, 104f, headerHeight - 2f, $"{objectName}-count", wrap: false);
+            AddCenteredText(parent, left + width - 104f, top, 104f, headerHeight - 2f,
+                countText, HintFontSize, UiTextTone.Muted, TextAnchor.MiddleRight, $"{objectName}-count", wrap: false);
         }
 
         AddHorizontalDivider(parent, left, top + headerHeight - 1f, width, CardHeaderSeparatorColor, 1f, $"{objectName}-line");
@@ -298,12 +300,13 @@ public static partial class UiPageLayout {
 
         bool hasBadge = !string.IsNullOrWhiteSpace(badgeText);
         float badgeWidth = hasBadge ? 44f : 0f;
-        AddCenteredText(rect, label, BodyFontSize, selected ? UiTextTone.Accent : UiTextTone.Body,
-            TextAnchor.MiddleLeft, 14f, 0f, Mathf.Max(40f, width - 22f - badgeWidth), height, $"{objectName}-label", wrap: false);
+        AddCenteredText(rect, 14f, 0f, Mathf.Max(40f, width - 22f - badgeWidth), height,
+            label, BodyFontSize, selected ? UiTextTone.Accent : UiTextTone.Body, TextAnchor.MiddleLeft,
+            $"{objectName}-label", wrap: false);
 
         if (hasBadge) {
-            AddCenteredText(rect, badgeText, HintFontSize, UiTextTone.Muted, TextAnchor.MiddleRight,
-                width - badgeWidth - 10f, 0f, badgeWidth, height, $"{objectName}-badge", wrap: false);
+            AddCenteredText(rect, width - badgeWidth - 10f, 0f, badgeWidth, height,
+                badgeText, HintFontSize, UiTextTone.Muted, TextAnchor.MiddleRight, $"{objectName}-badge", wrap: false);
         }
 
         return button;
@@ -313,8 +316,8 @@ public static partial class UiPageLayout {
     /// 创建一段填充给定矩形并按 anchor 对齐的 Text。用于在 fr 网格单元里放一段居中文字的统一入口。
     /// Creates an aligned Text filling the specified rectangle.
     /// </summary>
-    public static Text AddCenteredText(RectTransform parent, string label, int fontSize, Color color,
-        TextAnchor anchor, float left, float top, float width, float height, string objectName, bool wrap = false) {
+    public static Text AddCenteredText(RectTransform parent, float left, float top, float width, float height,
+        string label, int fontSize, Color color, TextAnchor anchor, string objectName = "text", bool wrap = false) {
         Text text = UiWindow.CreateLabel(0f, 0f, parent, label, fontSize, objectName);
         if (fontSize > 0) text.fontSize = fontSize;
         text.supportRichText = true;
@@ -334,11 +337,11 @@ public static partial class UiPageLayout {
     /// 创建一段填充给定矩形并按语义色板和材质模式校准的 Text。
     /// Creates an aligned Text filling the specified rectangle using calibrated semantic tone and material mode.
     /// </summary>
-    public static Text AddCenteredText(RectTransform parent, string label, int fontSize, UiTextTone tone,
-        TextAnchor anchor, float left, float top, float width, float height, string objectName, bool wrap = false,
+    public static Text AddCenteredText(RectTransform parent, float left, float top, float width, float height,
+        string label, int fontSize, UiTextTone tone, TextAnchor anchor, string objectName = "text", bool wrap = false,
         UiTextMaterialMode materialMode = UiTextMaterialMode.Default) {
-        Text text = AddCenteredText(parent, label, fontSize, UiPageLayout.ResolveColor(tone, materialMode),
-            anchor, left, top, width, height, objectName, wrap);
+        Text text = AddCenteredText(parent, left, top, width, height,
+            label, fontSize, UiPageLayout.ResolveColor(tone, materialMode), anchor, objectName, wrap);
         UiPageLayout.Apply(text, tone, materialMode);
         text.raycastTarget = false;
         return text;
@@ -348,9 +351,10 @@ public static partial class UiPageLayout {
     /// 构造一张贴合原版风格的直角平面区块：半透明深蓝灰底板 + 1px 细线框，可选左侧强调竖条。
     /// Creates a sharp vanilla-style rectilinear surface with a 1px hairline border and optional left accent strip.
     /// </summary>
-    public static RectTransform CreateCard(RectTransform parent, string objectName, float left, float top, float width,
-        float height, Color fillColor, Color borderColor, bool strong = false) {
-        RectTransform rect = CreateFlatPanel(parent, objectName, left, top, width, height, fillColor, showFrame: true, frameColor: borderColor);
+    public static RectTransform CreateCard(RectTransform parent, float left, float top, float width, float height,
+        Color fillColor, Color borderColor, string objectName = "card", bool strong = false) {
+        RectTransform rect = CreateFlatPanel(parent, left, top, width, height,
+            objectName, fillColor, showFrame: true, frameColor: borderColor);
         if (strong) {
             AddStrongAccent(rect);
         }
@@ -403,7 +407,7 @@ public static partial class UiPageLayout {
 
 
     /// <summary>添加卡片标题。Adds a card title.</summary>
-    public static Text AddCardTitle(UiWindow wnd, RectTransform parent, float left, float top, string title,
+    public static Text AddCardTitle(RectTransform parent, float left, float top, string title,
         int fontSize = CardTitleFontSize, string objectName = "card-title") {
         Text text = UiWindow.CreateLabel(left, top, parent, title, fontSize, objectName);
         text.supportRichText = true;
@@ -412,8 +416,8 @@ public static partial class UiPageLayout {
     }
 
     /// <summary>添加卡片摘要。Adds a card summary.</summary>
-    public static Text AddCardSummary(UiWindow wnd, RectTransform parent, float left, float top, string textValue = "",
-        float width = 360f, int fontSize = BodyFontSize, string objectName = "card-summary") {
+    public static Text AddCardSummary(RectTransform parent, float left, float top, float width = 360f,
+        string textValue = "", int fontSize = BodyFontSize, string objectName = "card-summary") {
         Text text = UiWindow.CreateLabel(left, top, parent, textValue, fontSize, objectName);
         text.supportRichText = true;
         text.color = White;
@@ -422,19 +426,20 @@ public static partial class UiPageLayout {
     }
 
     /// <summary>创建带可选强调条的内容卡片。Creates a content card with an optional accent strip.</summary>
-    public static RectTransform CreateContentCard(RectTransform parent, string objectName, float left, float top,
-        float width, float height, bool strong = false) {
-        return CreateCard(parent, objectName, left, top, width, height, CardFillColor,
-            strong ? CardBorderColorStrong : CardBorderColor, strong);
+    public static RectTransform CreateContentCard(RectTransform parent, float left, float top, float width, float height,
+        string objectName = "content-card", bool strong = false) {
+        return CreateCard(parent, left, top, width, height,
+            CardFillColor, strong ? CardBorderColorStrong : CardBorderColor, objectName, strong);
     }
 
     /// <summary>
     /// 创建贴合原版风格的底部操作栏（顶部由 1px 细线分隔，无圆角边框）。
     /// Creates a vanilla-style footer band with a 1px top hairline divider and no rounded frame.
     /// </summary>
-    public static RectTransform CreateFooterCard(RectTransform parent, string objectName, float top,
-        float width = DesignWidth, float height = FooterHeight) {
-        RectTransform footer = CreateFlatPanel(parent, objectName, 0f, top, width, height, FooterFillColor, showFrame: false);
+    public static RectTransform CreateFooterCard(RectTransform parent, float left, float top, float width, float height,
+        string objectName = "footer-card") {
+        RectTransform footer = CreateFlatPanel(parent, left, top, width, height,
+            objectName, FooterFillColor, showFrame: false);
         AddHorizontalDivider(footer, 0f, 0f, width, FooterBorderColor, 1f, $"{objectName}-divider");
         return footer;
     }
@@ -443,7 +448,7 @@ public static partial class UiPageLayout {
     /// 添加一个居中的本地化空态提示。与常规正文文本共用容器父节点。
     /// Adds a centered empty-state hint label.
     /// </summary>
-    public static Text AddEmptyStateHint(UiWindow wnd, RectTransform parent, float left, float top, float width,
+    public static Text AddEmptyStateHint(RectTransform parent, float left, float top, float width,
         float height, string textValue = null, string objectName = "empty-state-hint") {
         Text text = UiWindow.CreateLabel(left, top, parent, textValue ?? UiLabels.Empty, BodyFontSize, objectName);
         text.supportRichText = true;
@@ -490,13 +495,13 @@ public static partial class UiPageLayout {
     /// 构造一张可滚动的直角平面区块，默认启用自动隐藏右侧细滚动条。
     /// Creates a scrollable sharp-edged surface with an auto-hiding slim vertical scrollbar by default.
     /// </summary>
-    public static RectTransform CreateScrollableContentCard(RectTransform parent, string objectName, float left,
-        float top, float width, float height, float contentHeight, bool strong = false,
+    public static RectTransform CreateScrollableContentCard(RectTransform parent, float left, float top, float width, float height,
+        float contentHeight, string objectName = "scroll-card", bool strong = false,
         UiScrollbarMode scrollbarMode = UiScrollbarMode.AutoHide) {
         bool showScrollbar = scrollbarMode == UiScrollbarMode.AutoHide;
         const float scrollbarWidth = 5f;
         const float scrollbarGap = 4f;
-        RectTransform card = CreateContentCard(parent, objectName, left, top, width, height, strong);
+        RectTransform card = CreateContentCard(parent, left, top, width, height, objectName, strong);
         card.gameObject.AddComponent<UIScrollZone>();
 
         var viewportObj = new GameObject($"{objectName}-viewport", typeof(RectTransform), typeof(Image), typeof(RectMask2D));
@@ -546,8 +551,8 @@ public static partial class UiPageLayout {
     /// 创建带裁剪、鼠标滚轮和自动隐藏右侧细滚动条的无边框滚动区域，返回内部 Content RectTransform。
     /// Creates a borderless scrollable area with RectMask2D clipping, wheel support, and an auto-hiding slim vertical scrollbar.
     /// </summary>
-    public static RectTransform CreateScrollableArea(RectTransform parent, string objectName, float left,
-        float top, float width, float height, float contentHeight, Color? backgroundColor = null) {
+    public static RectTransform CreateScrollableArea(RectTransform parent, float left, float top, float width, float height,
+        float contentHeight, string objectName = "scroll-area", Color? backgroundColor = null) {
         const float scrollbarWidth = 5f;
         const float scrollbarGap = 5f;
 

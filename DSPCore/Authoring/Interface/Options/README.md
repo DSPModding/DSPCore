@@ -38,7 +38,7 @@ section.AddButton("copy-rows", "Example.CopyRows",
 - 配置项按所属模组 GUID 隔离：不同模组可以复用相同的配置分区、配置键和页面 ID，值、页面描述、变更监听与元数据互不覆盖。
 - `mod.OptionsSection(...)` 在插件提供 BepInEx `ConfigFile` 时自动将该分区绑定到模组独立 `.cfg` 文件。
 - `OptionSection` 提供 `Bind*` 方法；全部返回 `OptionEntry<T>`，可直接流式配置显示名、提示、条件、排序、重置与设置页可见性，并通过隐式转换直接参与条件判断。
-- **默认不侵入原版设置页**：`OptionDescriptor.ShowInSettings` / `OptionUi.ShowInSettings` 默认为 `false`。只有显式调用 `page.ShowInSettings()`、`section.ShowInSettings()`、句柄 `.ShowInSettings()`，或传入 `new OptionUi { ShowInSettings = true }`，该项才会出现在原版「模组设置」分页中；未开启的配置项仍享受强类型 `.cfg` 持久化、导入导出、`OnChanged` 通知和自定义面板绑定。
+- 配置项默认隐藏，包括 `BindExisting` 托管的已有配置。通过 `page.ShowInSettings()` 或 `section.ShowInSettings()` 批量开启显示，也可以通过 `entry.ShowInSettings()` 单独开启。隐藏项仍支持持久化、快照、`OnChanged` 和自定义控件。
 - 底层按真实强类型（`bool`/`int`/`float`/`double`/`string`）绑定 BepInEx `ConfigEntryBase`，并可通过 `BindExisting(ConfigEntry<T>, ...)` 直接托管模组已有的公开强类型配置项。
 - 需要复制、保存或跨系统传递设置时，可导出结构化快照或文本快照，再导回当前已注册且已绑定的配置项。
 
@@ -58,7 +58,7 @@ int maxima = maxRows + 1;          // 句柄可直接参与表达式
 var subscription = maxRows.OnChanged(value => UnityEngine.Debug.Log(value));
 ```
 
-调用 `page.Section(name)` 后在分区绑定。范围方法使用 `(key, defaultValue, (minimum, maximum), description, step, ui)`，后三项可省略。`OnChanged` 返回独立的 `IDisposable`，在卸载时调用 `subscription.Dispose()`。
+调用 `page.Section(name)` 后在分区绑定。范围方法使用 `(key, defaultValue, (minimum, maximum), description, step)`，后两项可省略。`OnChanged` 返回独立的 `IDisposable`，在卸载时调用 `subscription.Dispose()`。
 
 ## 功能：流式配置 `OptionEntry<T>`
 
@@ -100,31 +100,6 @@ var rate = section.BindPercent("Rate", 0.25f, "处理比例", step: 0.05f)
 
 `BindChoice` 注册离散选择项，候选项可带显示名称，界面显示名称、写回原始值；`BindPercent` 注册 0..1 的比例配置，默认按 `P0` 显示为百分比并按 `0.05`（5%）步进对齐。`EnabledWhen` 返回 `false` 时两处控件都不可编辑；`VisibleWhen` 返回 `false` 时隐藏该项；`ReadOnlyWhen` 返回 `true` 时保持显示但禁止编辑。条件抛出异常时按可用、可见、可编辑处理并记录警告。
 
-## 功能：`OptionUi` 批量展示元数据
-
-`OptionUi` 适合由配置驱动或需要一次声明展示元数据的场景。它携带同样的字段，页面/分区上下文会自动补全 `PageId` 与归属，无须作者传入自身 GUID。
-
-```csharp
-var enabled = settings.BindBool(
-    "Enabled",
-    true,
-    "Enable example feature.",
-    new OptionUi(DisplayName: "启用示例")
-    {
-        ShowInSettings = true,
-        Tooltip = "示例提示",
-        Order = 10,
-        CanReset = true,
-        Format = "P0",
-        Choices = new[] { new OptionChoice("auto", "自动") },
-        EnabledWhen = () => !Multiplayer.IsMultiplayerActive,
-        VisibleWhen = () => true,
-        ReadOnlyWhen = () => false
-    });
-```
-
-`OptionUi.ShowInSettings` 与句柄 `.ShowInSettings()`、分区 `.ShowInSettings()` 使用同一词根。页面 ID 由上下文提供。`OptionUi.DisplayName`、`Order`、`CanReset` 分别控制行标题、同页排序和 Reset 按钮。
-
 ## 功能：按模组隔离配置项
 
 ```csharp
@@ -157,12 +132,12 @@ OptionImportReport valueReport = Options.ImportValues(values);
 
 ```csharp
 var section = mod.OptionsSection("config", "MyMod");
-var speed = section.BindExisting(MySpeedEntry, new OptionUi(DisplayName: "速度倍率") { CanReset = true });
-var level = section.BindExisting(MyLevelEntry, 1, 5, ui: new OptionUi(DisplayName: "等级"));
+var speed = section.BindExisting(MySpeedEntry).DisplayName("速度倍率").CanReset().ShowInSettings();
+var level = section.BindExisting(MyLevelEntry, 1, 5).DisplayName("等级").ShowInSettings();
 var ratio = section.BindDouble("Ratio", 0.25d, "双精度倍率").DisplayName("倍率");
 ```
 
-`OptionRuntime` 会直接复用原 `ConfigEntry<T>` 实例并与之双向同步，同时保持原 `.cfg` 分区、键名与类型不变。
+`BindExisting` 复用传入的 `ConfigEntry<T>`，即使分区另有默认文件，也保留原文件、分区、键名和类型。重复托管同一项或链式调整展示时不会创建副本或写入值。修改原项或任一句柄都会同步更新各句柄，每个有效订阅只收到一次变更。
 
 ## 功能：打开原版设置窗口内的 DSPCore 分页
 
@@ -186,8 +161,7 @@ Options.OpenWindow();
 
 - 底层按 `ConfigEntryBase` 绑定真实强类型（`Bool`/`Int`/`Float`/`Double` 等），并自动复用同文件同键已有条目；枚举和文本仍按字符串序列化存储。
 - `OptionSection` 的 `Bind*` 全部返回 `OptionEntry<T>`，不再提供一次性返回裸值的 `String`/`Bool`/`Int` 等方法，也不需要重复的静态无主注册入口。
-- `OptionUi.Order` 只影响窗口里的同页排序，不改变配置加载顺序；Reset 按钮只写回 descriptor 默认值，不执行迁移、重启或自定义副作用。
-- `OptionUi.ShowInSettings` 默认为 `false`，只有显式开启才在原版模组设置分页显示；`OptionEntry<T>` 与 `OptionUi` 的字段写入同一份 descriptor。
+- `.Order(...)` 只影响同页排序，不改变配置加载顺序。重置按钮写回声明的默认值。
 - `Options` 静态类只保留 `OpenWindow()` 与全局快照导入导出工具（`ExportValues` / `ExportText` / `ImportValues` / `ImportText`）；配置项注册、查询与作用域视图均通过 `mod` 上下文完成或为 `internal` 运行时设施。
 - 文本导出格式只用于 DSPCore 自己的 `ImportText(...)` 回读，不作为人工编辑格式承诺；导入只覆盖已注册且已绑定的配置项。
 - 配置 key 应保持稳定，避免玩家本地配置失效。不同模组的相同分区、键和页面 ID 彼此隔离；页面标题、页面 ID 与配置键为空白或 null 的注册会被拒绝。

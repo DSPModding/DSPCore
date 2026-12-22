@@ -349,8 +349,7 @@ public static class Options
         var defaultTyped = entry.DefaultValue is T typedDefault ? typedDefault : entry.Value;
         var (kind, choices) = InferKind(typeof(T));
 
-        OptionRuntime.BindExisting(owner, section, key, entry);
-        RegisterDescriptor(NewDescriptor(metadata, section, key, FormatTypedValue(defaultTyped), description, kind, choices));
+        RegisterExisting(entry, NewDescriptor(metadata, section, key, FormatTypedValue(defaultTyped), description, kind, choices));
         return new OptionEntry<T>(
             owner,
             section,
@@ -370,8 +369,7 @@ public static class Options
         var description = entry.Description?.Description ?? string.Empty;
         var defaultTyped = entry.DefaultValue is int typedDefault ? typedDefault : entry.Value;
 
-        OptionRuntime.BindExisting(owner, section, key, entry);
-        RegisterDescriptor(NewDescriptor(
+        RegisterExisting(entry, NewDescriptor(
             metadata,
             section,
             key,
@@ -404,8 +402,7 @@ public static class Options
         var description = entry.Description?.Description ?? string.Empty;
         var defaultTyped = entry.DefaultValue is float typedDefault ? typedDefault : entry.Value;
 
-        OptionRuntime.BindExisting(owner, section, key, entry);
-        RegisterDescriptor(NewDescriptor(
+        RegisterExisting(entry, NewDescriptor(
             metadata,
             section,
             key,
@@ -438,8 +435,7 @@ public static class Options
         var description = entry.Description?.Description ?? string.Empty;
         var defaultTyped = entry.DefaultValue is double typedDefault ? typedDefault : entry.Value;
 
-        OptionRuntime.BindExisting(owner, section, key, entry);
-        RegisterDescriptor(NewDescriptor(
+        RegisterExisting(entry, NewDescriptor(
             metadata,
             section,
             key,
@@ -635,6 +631,12 @@ public static class Options
             ApplyImmediately = metadata.ApplyImmediately
         };
         return ApplyMetadata(descriptor, metadata);
+    }
+
+    private static void RegisterExisting(ConfigEntryBase entry, OptionDescriptor descriptor)
+    {
+        OptionRuntime.BindExisting(descriptor.OwnerModGuid, descriptor.Section, descriptor.Key, entry);
+        RegisterDescriptor(descriptor with { UsesExistingEntry = true });
     }
 
     private static void RegisterDescriptor(OptionDescriptor descriptor)

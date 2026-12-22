@@ -57,7 +57,7 @@ internal static partial class Program
         Equal(1, events, "side slider range clamp is silent");
         ThrowsUi<ArgumentOutOfRangeException>(() => ui.WithMinMaxValue(8f, 2f), "side slider reversed range rejected");
         ThrowsUi<ArgumentOutOfRangeException>(() => ui.WithMinMaxValue(float.NaN, 10f), "side slider NaN min rejected");
-        ThrowsUi<ArgumentOutOfRangeException>(() => ui.WithValue(float.NaN), "side slider NaN value rejected");
+        ThrowsUi<ArgumentOutOfRangeException>(() => ui.Value = float.NaN, "side slider NaN value rejected");
         var uninitialized = new UiSideSlider();
         ThrowsUi<InvalidOperationException>(() => uninitialized.WithMinMaxValue(0f, 1f), "side slider requires initialized slider");
 
@@ -129,17 +129,17 @@ internal static partial class Program
     private static void ProgressBarRejectsNonFinite()
     {
         var bar = UiProgressBar.CreateProgressBar(new RectTransform(), "test-progress", 0f, 0f, 120f, 6f);
-        bar.SetProgress(0.5f);
+        bar.Progress = 0.5f;
         Equal(0.5f, bar.Progress, "finite progress is applied");
         float before = bar.FillImage.rectTransform.anchorMax.x;
-        ThrowsUi<ArgumentOutOfRangeException>(() => bar.SetProgress(float.NaN), "NaN progress rejected");
-        ThrowsUi<ArgumentOutOfRangeException>(() => bar.SetProgress(float.PositiveInfinity), "infinite progress rejected");
+        ThrowsUi<ArgumentOutOfRangeException>(() => bar.Progress = float.NaN, "NaN progress rejected");
+        ThrowsUi<ArgumentOutOfRangeException>(() => bar.Progress = float.PositiveInfinity, "infinite progress rejected");
         Equal(before, bar.FillImage.rectTransform.anchorMax.x, "rejected progress leaves anchorMax untouched");
         Equal(0.5f, bar.Progress, "invalid samples leave the reported value consistent with the fill");
-        bar.SetProgress(2f);
+        bar.Progress = 2f;
         Equal(1f, bar.Progress, "progress clamps above one");
         Equal(1f, bar.FillImage.rectTransform.anchorMax.x, "overflow paints a full bar");
-        bar.SetProgress(-1f);
+        bar.Progress = -1f;
         Equal(0f, bar.Progress, "progress clamps below zero");
         Equal(0f, bar.FillImage.rectTransform.anchorMax.x, "underflow clears the old fill");
     }
@@ -186,8 +186,8 @@ internal static partial class Program
         ReplaceChoices(ReadRawCombo(combo), items => combo.WithItems(items), i => combo.WithIndex(i), () => combo.Items);
         ReplaceChoices(ReadRawCornerCombo(corner), items => corner.WithItems(items), i => corner.WithIndex(i), () => corner.Items);
         Equal(0, selections, "synchronizing either dropdown never submits a user choice");
-        combo.BindConfig(null!);
-        corner.BindConfig(null!);
+        combo.BindOption((OptionEntry<int>)null!);
+        corner.BindOption((OptionEntry<int>)null!);
     }
 
     private static void ComboOptionBindings()

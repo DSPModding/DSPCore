@@ -14,8 +14,9 @@ internal static class ProliferatorRuntime
         DspCore.Resources.RegisterLocalization(new LocalizationEntry(title, "zh-CN", "增产修饰器聚合策略", DSPCorePlugin.PluginGuid));
         DspCore.Resources.RegisterLocalization(new LocalizationEntry(title, "en-US", "Proliferator modifier aggregation", DSPCorePlugin.PluginGuid));
         var entry = Options.CorePage()
-            .Section("Simulation").BindEnum("ProliferatorAggregationPolicy", ProliferatorAggregationPolicy.Additive, title,
-                new OptionUi(DisplayName: title) { ShowInSettings = true, ApplyImmediately = true });
+            .Section("Simulation").BindEnum("ProliferatorAggregationPolicy", ProliferatorAggregationPolicy.Additive, title)
+            .DisplayName(title).ShowInSettings();
+        Options.UpdateOptionMetadata(DSPCorePlugin.PluginGuid, entry.Section, entry.Key, d => d with { ApplyImmediately = true });
         DspCore.Proliferators.Policy = entry.Value;
         entry.Changed += value =>
         {

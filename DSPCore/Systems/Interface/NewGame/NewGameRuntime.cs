@@ -9,36 +9,8 @@ internal static class NewGameRuntime
     private static readonly object Sync = new();
     private static readonly List<NewGameToggleEntry> Toggles = new();
     private static readonly Dictionary<string, NewGameToggleEntry> TogglesById = new(StringComparer.Ordinal);
-    private static readonly Dictionary<string, string> ModTitles = new(StringComparer.Ordinal);
     private static readonly List<NewGameCallbackEntry> Callbacks = new();
     private static int nextToggleOrder;
-
-    internal static void RegisterModTitle(string ownerModGuid, string title)
-    {
-        if (string.IsNullOrWhiteSpace(ownerModGuid)) throw new ArgumentException("Owner mod GUID cannot be empty.", nameof(ownerModGuid));
-        if (string.IsNullOrWhiteSpace(title)) throw new ArgumentException("Mod title cannot be empty.", nameof(title));
-
-        lock (Sync)
-        {
-            ModTitles[ownerModGuid.Trim()] = title.Trim();
-        }
-    }
-
-    internal static string ResolveModTitle(string ownerModGuid)
-    {
-        if (string.IsNullOrWhiteSpace(ownerModGuid)) return string.Empty;
-        var guid = ownerModGuid.Trim();
-
-        lock (Sync)
-        {
-            if (ModTitles.TryGetValue(guid, out var explicitTitle) && !string.IsNullOrWhiteSpace(explicitTitle))
-            {
-                return explicitTitle;
-            }
-        }
-
-        return ModDisplayNameRegistry.Resolve(guid);
-    }
 
     internal static string QualifyId(string ownerModGuid, string id)
     {
@@ -79,7 +51,8 @@ internal static class NewGameRuntime
                 return old;
             }
             var descriptor = new NewGameOptionDescriptor(owner.Trim(), key, title, tip ?? string.Empty, false);
-            var entry = new NewGameToggleEntry(descriptor, nextToggleOrder++, null, null, false) { Control = control };
+            control.Id = key;
+            var entry = new NewGameToggleEntry(descriptor, nextToggleOrder++, null, false) { Control = control };
             Toggles.Add(entry);
             TogglesById.Add(key, entry);
             return control;
@@ -92,8 +65,7 @@ internal static class NewGameRuntime
         string title,
         string tip,
         bool defaultValue,
-        Func<bool>? defaultValueProvider = null,
-        Action<bool>? onChanged = null)
+        Func<bool>? defaultValueProvider = null)
     {
         var qualifiedId = QualifyId(ownerModGuid, id);
         if (title == null) throw new ArgumentNullException(nameof(title));
@@ -109,13 +81,12 @@ internal static class NewGameRuntime
                 // 重复注册保持原有顺序，玩家已改动的取值不被重置。
                 existing.Descriptor = descriptor;
                 existing.DefaultValueProvider = defaultValueProvider;
-                existing.OnChanged = onChanged;
                 existing.Revision++;
                 if (!existing.UserChanged) existing.Value = resolvedDefault;
                 return descriptor;
             }
 
-            var entry = new NewGameToggleEntry(descriptor, nextToggleOrder++, defaultValueProvider, onChanged, resolvedDefault);
+            var entry = new NewGameToggleEntry(descriptor, nextToggleOrder++, defaultValueProvider, resolvedDefault);
             Toggles.Add(entry);
             TogglesById.Add(qualifiedId, entry);
             return descriptor;
@@ -136,29 +107,49 @@ internal static class NewGameRuntime
     {
         if (string.IsNullOrEmpty(qualifiedId)) return false;
 
-        Action<bool>? onChanged;
+        ChangeNotification? notification;
         lock (Sync)
         {
             if (!TogglesById.TryGetValue(qualifiedId, out var entry) || entry.Control != null) return false;
-            entry.Value = value;
             entry.UserChanged = true;
+            if (entry.Value == value) return true;
+            entry.Value = value;
             entry.Revision++;
-            onChanged = entry.OnChanged;
+            notification = SnapshotChange(entry);
         }
-
-        if (onChanged != null)
-        {
-            try
-            {
-                onChanged(value);
-            }
-            catch (Exception ex)
-            {
-                DspCore.Logger?.LogWarning("New-game option change callback failed for " + qualifiedId + ": " + ex.Message);
-            }
-        }
-
+        notification?.Dispatch();
         return true;
+    }
+
+    internal static void SetControl(NewGameControl control, float value)
+    {
+        ChangeNotification? notification;
+        lock (Sync)
+        {
+            if (!TogglesById.TryGetValue(control.Id, out var entry) || !ReferenceEquals(entry.Control, control)
+                || !control.TrySetValue(value)) return;
+            entry.Revision++;
+            notification = SnapshotChange(entry);
+        }
+        notification?.Dispatch();
+    }
+
+    internal static IDisposable Subscribe(string id, Action callback)
+    {
+        lock (Sync)
+        {
+            var entry = TogglesById[id];
+            var subscription = new ChangeSubscription(entry, callback);
+            (entry.Subscriptions ??= new()).Add(subscription);
+            return subscription;
+        }
+    }
+
+    private static ChangeNotification? SnapshotChange(NewGameToggleEntry entry)
+    {
+        return entry.Subscriptions is { Count: > 0 } subscriptions
+            ? new ChangeNotification(entry, entry.Revision, subscriptions.ToArray())
+            : null;
     }
 
     internal static IDisposable RegisterCallback(string ownerModGuid, Action<GameData> callback)
@@ -231,7 +222,6 @@ internal static class NewGameRuntime
             for (var i = 0; i < Toggles.Count; i++)
             {
                 var entry = Toggles[i];
-                entry.Control?.Select(entry.Control.Default);
                 snapshots[i] = new ResetTarget(entry, entry.Revision, entry.Descriptor.Id, entry.Descriptor.DefaultValue, entry.DefaultValueProvider);
             }
         }
@@ -243,7 +233,7 @@ internal static class NewGameRuntime
             snapshot.Value = ResolveDefaultValue(snapshot.Id, snapshot.Provider, snapshot.Fallback);
         }
 
-        List<(NewGameToggleEntry Entry, int Revision, Action<bool> Callback, bool Value, string Id)>? notifications = null;
+        List<ChangeNotification>? notifications = null;
         lock (Sync)
         {
             for (var i = 0; i < snapshots.Length; i++)
@@ -252,42 +242,21 @@ internal static class NewGameRuntime
                 var entry = snapshot.Entry;
                 if (!TogglesById.TryGetValue(snapshot.Id, out var current) || !ReferenceEquals(current, entry) || entry.Revision != snapshot.Revision) continue;
 
-                var target = snapshot.Value;
-                var changed = entry.Value != target;
-                entry.Value = target;
+                var changed = entry.Control is { } control
+                    ? control.TrySetValue(control.Default)
+                    : entry.Value != snapshot.Value;
+                entry.Value = snapshot.Value;
                 entry.UserChanged = false;
                 entry.Revision++;
-                if (changed && notifyOnChanged && entry.OnChanged != null)
+                if (changed && notifyOnChanged && SnapshotChange(entry) is { } notification)
                 {
-                    notifications ??= new();
-                    notifications.Add((entry, entry.Revision, entry.OnChanged, target, snapshot.Id));
+                    (notifications ??= new()).Add(notification);
                 }
             }
         }
 
         if (notifications == null) return;
-        for (var i = 0; i < notifications.Count; i++)
-        {
-            var notification = notifications[i];
-            lock (Sync)
-            {
-                if (!TogglesById.TryGetValue(notification.Id, out var current)
-                    || !ReferenceEquals(current, notification.Entry)
-                    || current.Revision != notification.Revision)
-                {
-                    continue;
-                }
-            }
-
-            try
-            {
-                notification.Callback(notification.Value);
-            }
-            catch (Exception ex)
-            {
-                DspCore.Logger?.LogWarning("New-game option reset callback failed for " + notification.Id + ": " + ex.Message);
-            }
-        }
+        foreach (var notification in notifications) notification.Dispatch();
     }
 
     internal static int CountEnabled()
@@ -348,7 +317,7 @@ internal static class NewGameRuntime
         for (var i = 0; i < modOrder.Count; i++)
         {
             var owner = modOrder[i];
-            result[i] = new NewGameModGroup(owner, ResolveModTitle(owner), grouped[owner].ToArray());
+            result[i] = new NewGameModGroup(owner, ModDisplayNameRegistry.Resolve(owner), grouped[owner].ToArray());
         }
 
         return result;
@@ -360,7 +329,6 @@ internal static class NewGameRuntime
         {
             Toggles.Clear();
             TogglesById.Clear();
-            ModTitles.Clear();
             Callbacks.Clear();
             nextToggleOrder = 0;
         }
@@ -387,13 +355,11 @@ internal static class NewGameRuntime
             NewGameOptionDescriptor descriptor,
             int order,
             Func<bool>? defaultValueProvider,
-            Action<bool>? onChanged,
             bool resolvedDefault)
         {
             Descriptor = descriptor;
             Order = order;
             DefaultValueProvider = defaultValueProvider;
-            OnChanged = onChanged;
             Value = resolvedDefault;
         }
 
@@ -407,11 +373,59 @@ internal static class NewGameRuntime
 
         internal Func<bool>? DefaultValueProvider { get; set; }
 
-        internal Action<bool>? OnChanged { get; set; }
+        internal List<ChangeSubscription>? Subscriptions { get; set; }
 
         internal bool Value { get; set; }
 
         internal bool UserChanged { get; set; }
+    }
+
+    private sealed class ChangeSubscription : IDisposable
+    {
+        private NewGameToggleEntry? entry;
+        internal Action? Callback { get; private set; }
+
+        internal ChangeSubscription(NewGameToggleEntry entry, Action callback)
+        {
+            this.entry = entry;
+            Callback = callback;
+        }
+
+        public void Dispose()
+        {
+            lock (Sync)
+            {
+                entry?.Subscriptions?.Remove(this);
+                entry = null;
+                Callback = null;
+            }
+        }
+    }
+
+    private readonly record struct ChangeNotification(NewGameToggleEntry Entry, int Revision, ChangeSubscription[] Subscriptions)
+    {
+        internal void Dispatch()
+        {
+            var id = Entry.Descriptor.Id;
+            foreach (var subscription in Subscriptions)
+            {
+                Action? callback;
+                lock (Sync)
+                {
+                    // A previous listener may have replaced this selection or disposed the next subscription.
+                    if (Entry.Revision != Revision || !TogglesById.TryGetValue(id, out var current) || !ReferenceEquals(current, Entry)) return;
+                    callback = subscription.Callback;
+                }
+                try
+                {
+                    callback?.Invoke();
+                }
+                catch (Exception ex)
+                {
+                    DspCore.Logger?.LogWarning("New-game option change callback failed for " + id + ": " + ex.Message);
+                }
+            }
+        }
     }
 
     private sealed class ResetTarget

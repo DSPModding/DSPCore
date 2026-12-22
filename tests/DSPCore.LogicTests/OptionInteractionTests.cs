@@ -142,8 +142,8 @@ internal static partial class Program
         var configFile = new BepInEx.Configuration.ConfigFile();
         var mod = new ModContext("mod.cfg", ModKind.Standard, "", typeof(Program).Assembly, configFile);
         var section = mod.OptionsSection("cfg", "Config", pageId: "cfg");
-        section.BindBool("TranslatedFlag", true, "desc.translated", new OptionUi { Tooltip = "tip.short" });
-        section.BindBool("RawFlag", true, "raw.description", new OptionUi { Tooltip = "tip.long" });
+        section.BindBool("TranslatedFlag", true, "desc.translated").Tooltip("tip.short");
+        section.BindBool("RawFlag", true, "raw.description").Tooltip("tip.long");
         section.BindBool("NoTipFlag", true, "raw.description");
 
         Equal("Translated description", configFile["cfg", "TranslatedFlag"].Description.Description,

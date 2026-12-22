@@ -1,10 +1,12 @@
 # Option Registration Example
 
-在绑定模组后，调用 `mod.OptionsSection(...)` 取得设置分区，再使用`Bind*` 方法注册配置项；全部返回可链式配置的 `OptionEntry<T>`。已有整数和枚举配置可单独使用 `BindExisting(rows, ...)`、`BindExisting(mode)` 托管。显示名、提示、排序、条件和设置页可见性通过句柄的 `.DisplayName(...)`、`.Tooltip(...)`、`.Order(...)`、`.EnabledWhen(...)`、`.ShowInSettings()` 等流式方法配置，不需要为普通元数据手造 `OptionUi`；批量场景仍可传入 `OptionUi`。清空界面提示不会显示文件说明。
+调用 `mod.OptionsSection(...)` 取得设置分区。所有 `Bind*` 方法都返回 `OptionEntry<T>`，可链式设置 `.DisplayName(...)`、`.Tooltip(...)`、`.Order(...)`、`.EnabledWhen(...)` 等。清空提示后文件说明仍只用于配置文件。
 
-After binding the mod, call `mod.OptionsSection(...)` to get a settings section and use the `Bind*` methods to register options; every method returns a fluent `OptionEntry<T>`. Existing integer and enum entries can be hosted separately with `BindExisting(rows, ...)` and `BindExisting(mode)`. Configure display names, tooltips, ordering, conditions, and settings-page visibility through handle methods such as `.DisplayName(...)`, `.Tooltip(...)`, `.Order(...)`, `.EnabledWhen(...)`, and `.ShowInSettings()`; ordinary metadata no longer requires hand-building `OptionUi`, while `OptionUi` remains available for batch scenarios. Clearing the UI tooltip leaves the file comment private.
+`BindExisting(rows, 1, 6)` 与 `BindExisting(mode)` 复用原配置项，绑定和展示设置不会写值。所有配置项默认隐藏。示例用 `section.ShowInSettings()` 批量显示，也可以在普通分区调用 `entry.ShowInSettings()` 只显示单项。
 
-`section.ShowInSettings()` opts every option bound through that section into the vanilla Mod Settings tab; `OptionEntry<T>.ShowInSettings()` opts in a single handle, and `OptionUi.ShowInSettings = true` does the same through metadata. `OptionEntry<T>` converts implicitly to its typed value, so simple settings can stay concise while reactive code keeps the handle.
+Use `mod.OptionsSection(...)` to get a section. Each `Bind*` method returns an `OptionEntry<T>` for chaining presentation methods such as `.DisplayName(...)`, `.Tooltip(...)`, `.Order(...)` and `.EnabledWhen(...)`. Clearing a tooltip keeps the file comment private.
+
+`BindExisting(rows, 1, 6)` and `BindExisting(mode)` reuse the original entries. Binding and configuring presentation leave values untouched. All entries start hidden. Use the section view returned by `section.ShowInSettings()` to show a group, or call `entry.ShowInSettings()` to show one option. Keep the handle for live reads or convert it implicitly to its current value.
 
 Use `Options.ExportValues()` / `Options.ImportValues(...)` when another system wants structured snapshots. Use `Options.ExportText()` / `Options.ImportText(...)` when the snapshot needs to be copied, stored, or sent as text. The text format is machine-readable and should be round-tripped through DSPCore instead of parsed by mods.
 

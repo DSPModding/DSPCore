@@ -167,22 +167,24 @@ public sealed class UiCardBrowser<T>
         state = list.State;
 
         float detailWidth = width - listWidth - Gap;
-        RectTransform detailCard = UiPageLayout.CreateContentCard(root, objectName + "-detail", listWidth + Gap, headerHeight,
-            detailWidth, detailHeight);
+        RectTransform detailCard = UiPageLayout.CreateContentCard(root, listWidth + Gap, headerHeight, detailWidth, detailHeight,
+            objectName + "-detail");
         viewportHeight = detailHeight - DetailPadding * 2f;
         if (viewportHeight < 1f) viewportHeight = 1f;
         innerWidth = detailWidth - DetailPadding * 2f - DetailTextInset;
         if (innerWidth < 1f) innerWidth = 1f;
 
-        RectTransform content = UiPageLayout.CreateScrollableArea(detailCard, objectName + "-detail-scroll",
-            DetailPadding, DetailPadding, detailWidth - DetailPadding * 2f, viewportHeight, viewportHeight);
-        Text title = UiPageLayout.AddCenteredText(content, string.Empty, UiPageLayout.CardTitleFontSize,
-            UiTextTone.Title, TextAnchor.UpperLeft, 0f, 0f, innerWidth, 24f, objectName + "-detail-title", wrap: true);
+        RectTransform content = UiPageLayout.CreateScrollableArea(detailCard, DetailPadding, DetailPadding,
+            detailWidth - DetailPadding * 2f, viewportHeight, viewportHeight, objectName + "-detail-scroll");
+        Text title = UiPageLayout.AddCenteredText(content, 0f, 0f, innerWidth, 24f,
+            string.Empty, UiPageLayout.CardTitleFontSize, UiTextTone.Title, TextAnchor.UpperLeft,
+            objectName + "-detail-title", wrap: true);
         title.fontStyle = FontStyle.Bold;
         title.supportRichText = false;
         title.resizeTextForBestFit = false;
-        Text body = UiPageLayout.AddCenteredText(content, string.Empty, UiPageLayout.BodyFontSize, UiTextTone.Body,
-            TextAnchor.UpperLeft, 0f, 0f, innerWidth, viewportHeight, objectName + "-detail-body", wrap: true);
+        Text body = UiPageLayout.AddCenteredText(content, 0f, 0f, innerWidth, viewportHeight,
+            string.Empty, UiPageLayout.BodyFontSize, UiTextTone.Body, TextAnchor.UpperLeft, objectName + "-detail-body",
+            wrap: true);
         body.resizeTextForBestFit = false;
         detail = new UiCardDetail(detailCard, content, title, body);
         RefreshEmptyText();

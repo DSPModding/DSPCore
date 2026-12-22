@@ -1,6 +1,6 @@
 # New Game Options (NewGame)
 
-The NewGame module lets mods register independent new-game toggle options for galaxy creation and receive a callback when the player starts a new game, covering adjustments that only apply on new-game creation such as fast start or skipping early progression.
+The NewGame module lets mods register toggles, enum choices and sliders for galaxy creation and receive a callback when the player starts a new game, covering adjustments that only apply on new-game creation such as fast start or skipping early progression.
 
 ## What This Module Provides
 
@@ -21,33 +21,32 @@ var fastStart = mod.NewGameOptions.Toggle("fastStart", "Fast Start", tip: "Unloc
 
 var subscription = mod.OnNewGame(game =>
 {
-    if (!fastStart.Value) return;
+    if (!fastStart) return;
     // Adjust game.galaxy, game.history, or player state here.
 });
 ```
 
 Store the returned `IDisposable` and call `subscription.Dispose()` on unload. Each registration runs independently in registration order. Disposal affects future dispatches and is safe to repeat.
 
-If an option is backed by a `ConfigEntry<bool>` so the player's last choice persists across sessions, use the dynamic provider + change callback overload:
+To remember the last choice, use a config entry for the toggle default. Keep `remember` and call `remember.Dispose()` on unload.
 
 ```csharp
-mod.NewGameOptions.Toggle(
-    "fastStart",
-    "Fast Start",
-    () => myFastStartConfig.Value,
-    value => myFastStartConfig.Value = value,
-    tip: "Fast Start Tip");
+var fastStart = mod.NewGameOptions.Toggle(
+    "fastStart", "Fast Start", () => myFastStartConfig.Value, tip: "Fast Start Tip");
+var remember = fastStart.OnChanged(value => myFastStartConfig.Value = value);
 ```
 
 ## Behavior
 
-- Prefer declaring the mod's bilingual display name once via `mod.SetDisplayName(keyOrName)` so both Mod Start Options and Mod Settings display localized friendly names instead of raw English DLL or BepInEx names. Use `mod.NewGameOptions.SetModTitle(title)` only when you need a sub-page-specific override. When omitted, DSPCore falls back to the mod settings page title, BepInEx plugin name, then mod GUID.
-- `mod.NewGameOptions.Toggle(id, title, defaultValue, tip)` registers an independent toggle and returns a read-only `NewGameOptionDescriptor`. Its `Value` tracks the current choice and its `Id` is prefixed with `modGuid:`. Even when multiple mods use the same local ID (such as `fastStart`), each mod's option stays isolated. When an already-prefixed ID is passed, its prefix must exactly match the owning mod GUID; a foreign prefix throws `ArgumentException` and never registers or overwrites another mod's toggle, and `IsEnabled(id)` follows the same rule.
+- `mod.SetDisplayName(keyOrName)` supplies the same display name for the start options group and Mod Settings. Otherwise both follow the framework's shared fallback rules.
+- `Toggle`, `Choice`, `IntRange` and `FloatRange` all return `NewGameSelection<T>`. Keep the handle and read `.Value` or convert implicitly to `T` when needed. Assigning to a `bool` or `int` captures the value at that moment.
+- Each mod can use the same local ID. The context qualifies it automatically and rejects another mod's prefix with `ArgumentException`. The same rule applies to `IsEnabled(id)`.
+- `selection.OnChanged(handler)` dispatches in subscription order when a player edit or manual reset changes the value. Each call returns an independent `IDisposable`. Subscriptions survive repeated declarations. Exceptions log warnings and let remaining listeners run. A listener that changes a selection supersedes any pending notification for its previous value.
 - `title` and `tip` accept either literal display text or a registered localization key; DSPCore translates the key first and falls back to the raw text.
 - `mod.NewGameOptions.IsEnabled(id)` returns the current value at any time; unregistered IDs return `false`.
-- Opening the galaxy select screen resets every toggle to its default value; the sub-page `Reset Defaults` button also re-evaluates `defaultValueProvider` instead of using the registration snapshot; after a new game is created the values stay in the current process until the screen opens again or defaults are restored.
-- `defaultValueProvider` is evaluated once per registration or reset and never under a DSPCore internal lock, so it may safely read or update other new-game options; if the provider throws, DSPCore logs a warning and falls back to the default value (`false` on registration, the descriptor default on reset) without affecting other options.
-- Toggle values live in memory by default; they are not written to saves and are not synchronized in multiplayer.
+- Opening galaxy selection silently restores all defaults. Both opening the screen and manually resetting re-evaluate dynamic defaults. Starting a game keeps the selections until the next reset.
+- `defaultValueProvider` is evaluated once per registration or reset and never under a DSPCore internal lock, so it may safely read or update other new-game options; if the provider throws, DSPCore logs a warning and falls back to the default value (`false` on registration, the value resolved at registration on reset) without affecting other options.
+- Selections stay in local memory by default. Saves and multiplayer synchronization exclude them.
 - Reopening or rebuilding the mod new-game sub-page preserves each vanilla galaxy-creation group's visibility recorded before its first hide instead of overwriting it with `false`. Closing the sub-page or exiting after a sub-page build failure restores those groups to their original states, so returning never leaves the new-game screen permanently blank.
 
 ## Boundaries

@@ -249,15 +249,26 @@ try {
         $ops = ($set.Body.Instructions | ForEach-Object ToString) -join "`n"
         Assert-IL "$class preserves explicit selection" $ops 'ldc.i4.0.*stfld .*::InitItemIndexSelf.*::set_itemIndex'
     }
-    foreach ($class in 'UiCheckButton','UiCheckBox','UiCornerComboBox') {
-        $bind = $plugin.GetType("DSPCore.$class").Methods | Where-Object Name -eq 'SetConfigEntry'
+    foreach ($class in 'UiCheckButton','UiCheckBox') {
+        $bind = $plugin.GetType("DSPCore.$class").Methods | Where-Object Name -eq 'SetOptionEntry'
         $ops = ($bind.Body.Instructions | ForEach-Object ToString) -join "`n"
-        Assert-IL "$class detaches before binding" $ops '::UnbindAll\(\).*stfld [^\n]+::_config\n.*add_SettingChanged'
-        $unbind = $plugin.GetType("DSPCore.$class").Methods | Where-Object Name -eq 'UnbindAll'
+        Assert-IL "$class detaches before binding" $ops '::Unbind\(\).*stfld [^\n]+::_option\n.*add_Changed'
+        $unbind = $plugin.GetType("DSPCore.$class").Methods | Where-Object Name -eq 'Unbind'
         $ops = ($unbind.Body.Instructions | ForEach-Object ToString) -join "`n"
-        Assert-IL "$class clears the old delegate" $ops 'remove_SettingChanged.*ldnull\n[^\n]+stfld [^\n]+::_configChanged'
-        Assert-IL "$class unbinds the previous entry" $ops 'ldfld [^\n]+::_config\n.*remove_SettingChanged.*stfld [^\n]+::_config\n'
+        Assert-IL "$class clears the old delegate" $ops 'remove_Changed.*ldnull\n[^\n]+stfld [^\n]+::_optionChanged'
+        Assert-IL "$class unbinds the previous entry" $ops 'ldfld [^\n]+::_option\n.*remove_Changed.*stfld [^\n]+::_option\n'
     }
+    foreach ($class in 'UiComboBox','UiCornerComboBox') {
+        $unbind = $plugin.GetType("DSPCore.$class").Methods | Where-Object Name -eq 'Unbind'
+        Assert-IL "$class releases the shared binding" (($unbind.Body.Instructions | ForEach-Object ToString) -join "`n") 'UiComboBinding::UnbindOption'
+    }
+    $combo = $plugin.GetType('DSPCore.UiComboBinding')
+    $bind = $combo.Methods | Where-Object Name -eq 'BindOption'
+    Assert-IL 'Dropdown rebind replaces both subscriptions' (($bind.Body.Instructions | ForEach-Object ToString) -join "`n") '::UnbindOption\(\).*stfld [^\n]+::_unbind\n.*add_Changed.*add_PresentationChanged'
+    $unbind = $combo.Methods | Where-Object Name -eq 'UnbindOption'
+    Assert-IL 'Dropdown clears the old delegate' (($unbind.Body.Instructions | ForEach-Object ToString) -join "`n") '::_unbind\n.*::Invoke\(\).*ldnull\n[^\n]+stfld [^\n]+::_unbind'
+    $release = $combo.NestedTypes.Methods | Where-Object Name -like '*Unsubscribe*'
+    Assert-IL 'Dropdown detaches value and presentation listeners' (($release.Body.Instructions | ForEach-Object ToString) -join "`n") 'remove_Changed.*remove_PresentationChanged'
     foreach ($spec in 'UiWindowManager UpdateAllWindows','MegaStructureUi Editor Receiver Starmap','LogisticsRuntime BeginShip ClampStepSpeed ResolveTripEnergy',
         'StellarVirtualMapping TransformVertices NeedsVirtualMapping ComputeRelativePosition GetDysonSphere','VirtualMappedMesh Draw',
         'MegaEnergyPatches Before Tick Galaxy Contribution','MegaAmmoPatches Silo Ejector','ReceiverPatches Request Insert',

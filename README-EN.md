@@ -65,9 +65,12 @@ In a BepInEx project targeting .NET Framework 4.7.2, reference `plugins/DSPCore/
 
 [Precision assembly](DSPCore/Authoring/Content/Builders/Examples/PrecisionAssemblyExample.cs) adds two components, an assembler and three recipes on the first page. The building is the third item and has one model. The example reuses vanilla icons and a prefab.
 
+To build this example, copy [zh-CN/Vanilla.cs](Templates/Vanilla/zh-CN/Vanilla.cs) alongside it. For your own mod, pick one of the [eight localized templates](Templates/Vanilla/). Each contains the same item, recipe and tech IDs. For example, English uses `Vanilla.Item.IronOre` and `Vanilla.Tech.MechaCore_1`. The suffix identifies the starting level. These constants are internal to your project.
+
 | Task | Call inside `mod.Data` | Defaults and overrides |
 | --- | --- | --- |
 | Add an item | `data.CreateItem(key, type, stackSize, iconPath, iconTag, gridIndex)` | The stable key doubles as the name key. Use `.Name(...)` to override it. Text icons use 1–6 ASCII letters or digits. |
+| Add an internal item | `data.CreateHiddenItem(key, type, stackSize)` | Hidden from the grid. The icon and text tag are optional. |
 | Add a building | `data.CreateBuilding(key, prefabPath, stackSize, iconPath, iconTag, gridIndex)` | Links one model. Use `.BuildBar(4)` for automatic placement in category 4. |
 | Add a recipe | `data.CreateRecipe("core", [new(plate, 2)], [new(core)])` | Inputs precede outputs. A known first product supplies its name, tag and grid cell. The game handles the icon. |
 | Unlock a recipe | `data.CreateTech(key, cost).UnlockRecipe(recipe.Id)` | Chain more unlocks as needed. Use `ResearchCost.Seconds` for base duration and total quantities or `ResearchCost.Hash` for total hashes and points per hash. |
@@ -84,7 +87,7 @@ DSPCore separates **required conventions** from **opt-in capabilities** so new m
 | **Required** | `var mod = DspCore.Bind(this);` | Binds your scoped `ModContext` (GUID, asset root, assembly, `.cfg`) in `Awake()`. All DSPCore registrations attach to `mod`—no `using (StartModLoad(...))` scope block is needed |
 | **Recommended** | `mod.SetDisplayName(key)` + `xxx.Resource.dll` | Prefer localization keys for player-facing text. Individual APIs document when literal text is accepted. Pack per-language JSON files (`Locale/zh-CN.json` … `ru-RU.json`) and PNG icons into a companion resource DLL (`MyMod.Resource.dll`) so your main DLL stays code-only and lightweight for other mods to reference. Falls back to plugin name / GUID if omitted |
 | **Recommended (JSON)** | Reuse game-bundled `Newtonsoft.Json.dll` | DSP already ships `Newtonsoft.Json.dll` `13.0.2` (`AssemblyVersion=13.0.0.0`) under `DSPGAME_Data\Managed\`. Reference it with `<Private>false</Private>` or `ExcludeAssets="runtime"` and **never ship `Newtonsoft.Json.dll` in your Thunderstore ZIP**. Translation JSON loading uses DSPCore's built-in zero-dependency parser |
-| **Recommended (by mod type)** | `DspCore.Bind(this).SetCompetitiveUploadBlocked(true)` | Recommended for gameplay/balance/content mods: blocks Milky Way / leaderboard uploads while **keeping local and Steam achievements enabled**. Pure UI / utility mods can omit it |
+| **Recommended (by mod type)** | `DspCore.Bind(this).SetCompetitiveUploadBlocked()` | Recommended for gameplay/balance/content mods: blocks Milky Way / leaderboard uploads while **keeping local and Steam achievements enabled**. Pure UI / utility mods can omit it |
 | **Optional** | `DspCore.Bind(this).Exclusive(ExclusiveDomain.TechTreeOverhaul)` | Declare additional exclusive domains at binding. Total conversions call `mod.AsVanillaOverhaul()`. Unresolved conflicts block new games, continuation and loading. |
 | **Optional** | `mod.OptionsSection(...)` | Call `.ShowInSettings()` on a section or entry to make it visible in Mod Settings. Other entries stay in the configuration file. |
 
@@ -222,7 +225,7 @@ All author-facing APIs live in `namespace DSPCore;`. Every capability directory 
 | Diagnostics | `mod.Warn(...)` / `mod.Error(...)` | Post-`VFPreload` author declaration checks (IDs, GridIndex, tab icons, options, language pairs) | [Diagnostics](DSPCore/Authoring/Foundation/Diagnostics/README-EN.md) |
 | Mod conflicts | `mod.Exclusive(...)`, `Diagnostics.GetExclusiveDomainConflicts()` | Main menu alerts for exclusive claims, diagnostic reports for vanilla field writes and Harmony collisions | [Conflict governance](DSPCore/Authoring/Foundation/Diagnostics/README-EN.md#conflict-governance) |
 | Errors & Reports | `mod.ReportException(...)`, `Errors.BuildDiagnosticText(...)` | Fatal error Copy/Close buttons, planet/entity context reports, and Harmony patch map | [Errors](DSPCore/Authoring/Foundation/Errors/README-EN.md) |
-| Achievements | `mod.SetVanillaAchievementsEnabled(false)`, `mod.SetCompetitiveUploadBlocked(true)` | Controls local and platform vanilla achievements together, independently of competitive uploads | [Achievements](DSPCore/Authoring/Foundation/Achievements/README-EN.md) |
+| Achievements | `mod.SetVanillaAchievementsEnabled(false)`, `mod.SetCompetitiveUploadBlocked()` | Controls local and platform vanilla achievements together, independently of competitive uploads | [Achievements](DSPCore/Authoring/Foundation/Achievements/README-EN.md) |
 
 ### Content
 
@@ -251,10 +254,10 @@ All author-facing APIs live in `namespace DSPCore;`. Every capability directory 
 | Combat hooks | `mod.RegisterCombatHooks` / `hooks.Dispose` | Host-side damage, zero HP and reload callbacks | [Combat](DSPCore/Authoring/Simulation/Combat/README-EN.md) |
 | Stellar megastructures | `mod.CreateMegaStructure` / `mod.RequestMegaStructureAssignment` | Assign types per star and share receiver, editor, save and multiplayer handling | [MegaStructures](DSPCore/Authoring/Simulation/MegaStructures/README-EN.md) |
 | Stellar rendering | `StellarVirtualMapping`, `VirtualMappedMesh.Draw(...)` | Map vertices relative to the camera to preserve depth ordering with Dyson shells | [Per-vertex mapping](DSPCore/Authoring/Simulation/MegaStructures/README-EN.md#per-vertex-mapping) |
-| Virtual factory statistics | `mod.RegisterVirtualStatSource` / `mod.TryGetVirtualFactoryStat` / `mod.TryGetVirtualTrafficStat` | Include orbital production and research in vanilla statistics, charts and tips | [Statistics](DSPCore/Authoring/Simulation/Statistics/README-EN.md) |
+| Virtual factory statistics | `mod.RegisterVirtualStatSource(key, starIndex, titleKey)` / `mod.TryGetVirtualFactoryStat` / `mod.TryGetVirtualTrafficStat` | Include orbital production and research in vanilla statistics, charts and tips | [Statistics](DSPCore/Authoring/Simulation/Statistics/README-EN.md) |
 | Logistics ships | `mod.RegisterLogisticsShipModifier` / `mod.RegisterLogisticsTripEnergyModifier` | Compose per-ship sail and warp speeds and adjust trip energy costs | [Logistics](DSPCore/Authoring/Simulation/Logistics/README-EN.md) |
-| Content files | `mod.ImportContent` / `Vanilla.Item` | Import editor JSON or reference named vanilla IDs | [Content](DSPCore/Authoring/Content/DataPhases/README-EN.md) |
-| HUD | `mod.AddHudEntry` | Shared draggable launcher | [HUD](DSPCore/Authoring/Interface/UI/README-EN.md) |
+| Content files | `mod.ImportContentFile` / `mod.ImportEmbeddedContent` | Load editor JSON from the mod directory or assembly | [Content](DSPCore/Authoring/Content/DataPhases/README-EN.md) |
+| HUD | `mod.AddHudEntry(id, titleKey, onClick)` | Shared draggable launcher | [HUD](DSPCore/Authoring/Interface/UI/README-EN.md) |
 | Custom Veins & Planet Themes | `mod.CreateVein` / `mod.ModifyPlanetTheme` / `theme.SetVeinDistribution` | Stable IDs in 15..63, required normal or rare category, automatic tinting and independent distributions | [Veins](DSPCore/Authoring/Content/Veins/README-EN.md) / [PlanetThemes](DSPCore/Authoring/Content/PlanetThemes/README-EN.md) |
 | Saves & Global Saves | `mod.SaveAuto<T>` / `mod.GlobalSaveAuto<T>` / `mod.Save` / `SaveBlockFormat` | `.dspcore` sidecars, collection/nested auto-serialization, and cross-save `GlobalSaves.dspcore` | [Saves](DSPCore/Authoring/Simulation/Saves/README-EN.md) |
 

@@ -15,8 +15,8 @@ public static partial class GridDsl
         TextAnchor anchor = TextAnchor.MiddleLeft, bool wrap = false,
         UiTextMaterialMode materialMode = UiTextMaterialMode.Default) {
         return new("text-node", (_, parent, objectName) => {
-            Text built = UiPageLayout.AddCenteredText(parent, text, fontSize, tone, anchor,
-                0f, 0f, parent.sizeDelta.x, parent.sizeDelta.y, objectName, wrap, materialMode);
+            Text built = UiPageLayout.AddCenteredText(parent, 0f, 0f, parent.sizeDelta.x, parent.sizeDelta.y,
+                text, fontSize, tone, anchor, objectName, wrap, materialMode);
             return built;
         });
     }
@@ -27,12 +27,13 @@ public static partial class GridDsl
     /// </summary>
     public static LayoutLeaf<UiProgressBar> ProgressBarNode(float initialProgress = 0f, float height = 10f,
         Color? fillColor = null, Color? trackColor = null) {
+        UiPagingValidation.RequireFinite(initialProgress, nameof(initialProgress));
         return new("progress-bar-node", (_, root, objectName) => {
             float barHeight = Math.Min(height, root.sizeDelta.y);
             float top = Math.Max(0f, (root.sizeDelta.y - barHeight) * 0.5f);
             var bar = UiProgressBar.CreateProgressBar(root, objectName, 0f, top, root.sizeDelta.x, barHeight,
                 fillColor, trackColor);
-            bar.SetProgress(initialProgress);
+            bar.Progress = initialProgress;
             return bar;
         });
     }
@@ -117,10 +118,7 @@ public static partial class GridDsl
             float comboW = SafeExtent(cellW - labelW - gap - (tooltip?.Title != null ? 30f : 0f));
             var combo = wnd.AddComboBox(root, labelW + gap, cy, fontSize)
                 .WithItems(items).WithSize(comboW, 0).BindOption(option, onChanged);
-            wnd.OnFree += () =>
-            {
-                if (combo != null) combo.Unbind();
-            };
+            OptionBindingCleanup.AttachCleanup(combo.gameObject, wnd, combo.Unbind);
             tooltip?.Build(wnd, root, cellW - 24f, cy);
             return combo;
         });
@@ -143,10 +141,7 @@ public static partial class GridDsl
             float comboW = SafeExtent(cellW - labelW - gap - (tooltip?.Title != null ? 30f : 0f));
             var combo = wnd.AddComboBox(root, labelW + gap, cy, fontSize)
                 .WithItems(items).WithSize(comboW, 0).BindOption(option, onChanged);
-            wnd.OnFree += () =>
-            {
-                if (combo != null) combo.Unbind();
-            };
+            OptionBindingCleanup.AttachCleanup(combo.gameObject, wnd, combo.Unbind);
             tooltip?.Build(wnd, root, cellW - 24f, cy);
             return combo;
         });

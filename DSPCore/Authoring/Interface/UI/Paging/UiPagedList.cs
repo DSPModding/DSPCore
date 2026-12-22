@@ -138,9 +138,9 @@ public sealed class UiPagedSlot
     /// <param name="tint">可选填充色。Optional fill color.</param>
     public void SetProgress(float value, Color? tint = null)
     {
-        UiPagingWidgets.SetActive(Progress.gameObject, true);
+        Progress.Progress = value;
         Progress.SetFillColor(tint ?? UiPageLayout.ProgressFillColor);
-        Progress.SetProgress(value);
+        UiPagingWidgets.SetActive(Progress.gameObject, true);
     }
 
     /// <summary>隐藏进度条。Hides the progress bar.</summary>
@@ -282,7 +282,7 @@ public sealed class UiPagedList<T>
         list.state = new UiPagedListState<T>(pageSize, keySelector);
         list.bind = bind;
         list.emptyText = emptyText;
-        list.root = UiPageLayout.CreateContentCard(parent, objectName, left, top, width, height);
+        list.root = UiPageLayout.CreateContentCard(parent, left, top, width, height, objectName);
 
         float innerWidth = width - CardPadding * 2f;
         float slotAreaHeight = height - CardPadding * 2f - FooterHeight;
@@ -300,9 +300,9 @@ public sealed class UiPagedList<T>
             UiPagingWidgets.SetActive(slot.Root.gameObject, false);
         }
 
-        list.emptyHint = UiPageLayout.AddCenteredText(list.root, string.Empty, UiPageLayout.BodyFontSize,
-            UiTextTone.Muted, TextAnchor.MiddleCenter, CardPadding, CardPadding, innerWidth, slotAreaHeight,
-            objectName + "-empty", wrap: true);
+        list.emptyHint = UiPageLayout.AddCenteredText(list.root, CardPadding, CardPadding, innerWidth, slotAreaHeight,
+            string.Empty, UiPageLayout.BodyFontSize, UiTextTone.Muted, TextAnchor.MiddleCenter, objectName + "-empty",
+            wrap: true);
         UiPagingWidgets.SetText(list.emptyHint, list.EmptyText);
         UiPagingWidgets.SetActive(list.emptyHint.gameObject, true);
 
@@ -560,12 +560,12 @@ public sealed class UiPagedList<T>
         float textLeft = 8f + iconSize + 8f;
         float textWidth = width - textLeft - 10f;
         if (textWidth < 10f) textWidth = 10f;
-        Text title = UiPageLayout.AddCenteredText(root, string.Empty, UiPageLayout.BodyFontSize, UiTextTone.Body,
-            TextAnchor.MiddleLeft, textLeft, height * 0.06f, textWidth, height * 0.34f, objectName + "-title");
-        Text subtitle = UiPageLayout.AddCenteredText(root, string.Empty, UiPageLayout.HintFontSize, UiTextTone.Muted,
-            TextAnchor.MiddleLeft, textLeft, height * 0.38f, textWidth, height * 0.30f, objectName + "-subtitle");
-        Text status = UiPageLayout.AddCenteredText(root, string.Empty, UiPageLayout.HintFontSize, UiTextTone.Body,
-            TextAnchor.MiddleLeft, textLeft, height * 0.68f, textWidth, height * 0.28f, objectName + "-status");
+        Text title = UiPageLayout.AddCenteredText(root, textLeft, height * 0.06f, textWidth, height * 0.34f,
+            string.Empty, UiPageLayout.BodyFontSize, UiTextTone.Body, TextAnchor.MiddleLeft, objectName + "-title");
+        Text subtitle = UiPageLayout.AddCenteredText(root, textLeft, height * 0.38f, textWidth, height * 0.30f,
+            string.Empty, UiPageLayout.HintFontSize, UiTextTone.Muted, TextAnchor.MiddleLeft, objectName + "-subtitle");
+        Text status = UiPageLayout.AddCenteredText(root, textLeft, height * 0.68f, textWidth, height * 0.28f,
+            string.Empty, UiPageLayout.HintFontSize, UiTextTone.Body, TextAnchor.MiddleLeft, objectName + "-status");
         title.raycastTarget = false;
         subtitle.raycastTarget = false;
         status.raycastTarget = false;

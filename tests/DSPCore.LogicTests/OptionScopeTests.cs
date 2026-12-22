@@ -137,6 +137,33 @@ internal static partial class Program
         for (int i = 0; i < 10000; i++) sum += first.Value;
         Equal(0L, GC.GetAllocatedBytesForCurrentThread() - before, "reactive option reads do not serialize or box");
         Equal(910000, sum, "cached typed reads");
+
+        var external = new BepInEx.Configuration.ConfigFile();
+        var original = external.Bind(sharedSection, "Hosted", 2, "Original description");
+        original.Value = 4;
+        var fileChanges = 0;
+        external.SettingChanged += (_, _) => fileChanges++;
+        var hosted = sectionA.BindExisting(original);
+        False(scopeA.GetAll().Single(x => x.Key == "Hosted").ShowInSettings, "BindExisting defaults to hidden");
+        var hostedChanges = 0;
+        using var listener = hosted.OnChanged(_ => hostedChanges++);
+        var range = sectionA.BindExisting(original, 1, 6).Tooltip("Rows").Order(3).CanReset();
+        False(scopeA.GetAll().Single(x => x.Key == "Hosted").ShowInSettings, "hosting and formatting an existing entry keep it hidden");
+        Equal(4, hosted.Value, "explicit binding preserves the current value instead of the declared default");
+        False(replacement.ContainsKey(original.Definition), "hosting creates no second entry in the section file");
+        Equal((0, 0), (fileChanges, hostedChanges), "binding twice and updating metadata cause no writes or callbacks");
+        var sameKey = fileA.Bind(sharedSection, "Hosted", 9, "Different file");
+        OptionRuntime.RegisterSectionConfig(modAId, sharedSection, fileA);
+        range.ShowInSettings();
+        True(scopeA.GetAll().Single(x => x.Key == "Hosted").ShowInSettings, "entry explicitly opts into settings");
+        range.Value = 5;
+        Equal((5, 5, 9), (original.Value, hosted.Value, sameKey.Value), "range edit reaches only the explicitly hosted file");
+        Equal((1, 1), (fileChanges, hostedChanges), "one edit causes one file event and one listener dispatch");
+        original.Value = 3;
+        Equal((3, 3), (range.Value, hosted.Value), "both handles follow an external edit");
+        Equal((2, 2), (fileChanges, hostedChanges), "external change is never echoed back to the file");
+        sameKey.Value = 8;
+        Equal((3, 2), (hosted.Value, hostedChanges), "the same key in the section file does not interfere");
         True(ThrowsArgumentException(() => DspCore.Options.Scope(" ")), "blank scope owner rejected");
         True(ThrowsArgumentException(() => modA.OptionsPage(" ")), "blank option page title rejected");
     }

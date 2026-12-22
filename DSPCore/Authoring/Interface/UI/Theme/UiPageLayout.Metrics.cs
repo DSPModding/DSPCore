@@ -6,29 +6,22 @@ namespace DSPCore;
 
 public static partial class UiPageLayout
 {
-    /// <summary>
-    /// 更新进度条填充图像的填充比例（0 到 1）；NaN 时忽略本次更新。
-    /// Updates the fill ratio (0 to 1) of a progress bar fill Image; NaN leaves the current fill unchanged.
-    /// </summary>
-    public static void SetProgress(Image fillImage, float progress) {
-        if (fillImage == null || float.IsNaN(progress)) {
-            return;
-        }
+    internal static float SetProgress(Image fillImage, float progress) {
+        UiPagingValidation.RequireFinite(progress, nameof(progress));
         float clamped = Mathf.Clamp01(progress);
-        if (float.IsNaN(clamped)) {
-            return;
-        }
+        if (fillImage == null) return clamped;
         RectTransform fillRect = fillImage.rectTransform;
         fillRect.anchorMax = new Vector2(clamped, 1f);
         fillRect.offsetMin = Vector2.zero;
         fillRect.offsetMax = Vector2.zero;
+        return clamped;
     }
 
     /// <summary>
-    /// 约定区块顶部 28px 为标题带：标题文字 + 底部 1px 分隔线；宽度按父节点实际矩形计算以兼容拉伸容器。
-    /// Adds a 28px section title header with a bottom 1px separator line; width uses the parent's resolved rect so stretched containers do not collapse.
+    /// 在区块顶部添加 28 像素高的标题带，底部的 1 像素分隔线适配父节点实际宽度。
+    /// Adds a 28 px header with a 1 px separator sized to the resolved parent width.
     /// </summary>
-    public static Text AddCardHeader(UiWindow wnd, RectTransform parent, string title,
+    public static Text AddCardHeader(RectTransform parent, string title,
         string objectName = "card-header",
         float left = CardPaddingLeft, float right = CardPaddingRight) {
         Text text = UiWindow.CreateLabel(left, 4f, parent, title, CardTitleFontSize, $"{objectName}-title");

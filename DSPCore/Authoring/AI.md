@@ -7,15 +7,16 @@
 1. 列出新增的原型、资源、配方和解锁关系。每种原型用稳定的本地键。翻译变化、调整排列和重构类名时保持键不变。
 2. 在插件的 `Awake` 中调用一次 `DspCore.Bind(this)`。整体重制使用 `mod.AsVanillaOverhaul()`。后续用 `mod` 和 `data`，只给外部引用写对方的 `modGuid:key`。
 3. 在 `mod.Data` 内先声明物品和建筑，再用两个 `ItemAmount[]` 登记配方，最后创建科技并解锁配方。建筑已经包含物品和模型。只通过培育等途径获得的建筑可以省略制造配方。独立模型见[模型](Content/Models/README.md)。跨模组修改放在 `DataUpdates` 或 `DataFinalFixes`。
-4. 创建物品时提供图标、文本图标标签、类型、堆叠和格位。名称键默认取稳定键，翻译交给游戏刷新。检查标签在忽略大小写后是否重复。配方默认使用首产物的图标。科技的基准秒数和消耗总量必须能精确换算成整数点数。
-5. 使用 `mod.RegisterTab` 返回的分页计算格位。向作者展示[布局编辑器](../../tools/DSPCore.LayoutEditor/README.md)里的实际排布，核对科技位置、前置和解锁。保留可编辑快照，将导出的 C# 纳入项目并调用一次。若代码已经创建同一科技，只合并变更字段，避免重复创建。文件模式选择“模组内容 JSON”，将 `content.json` 的文本一次传给 `mod.ImportContent`，避免重复生成 C# 声明。参考[文件格式](Content/DataPhases/README.md)，优先使用 `Vanilla.Item`、`Vanilla.Recipe` 和 `Vanilla.Tech`。
-6. 编译目标模组。核对最终产物数量、翻译切换、解锁、跨档和第二个模组共存时的表现。明确记录哪些只做了静态检查，哪些已在游戏中验证。
+4. 纯内部物品用 `data.CreateHiddenItem(key, type, stackSize)`，图标和标签可选。创建普通物品时提供图标、文本图标标签、类型、堆叠和格位。名称键默认取稳定键，翻译交给游戏刷新。检查标签在忽略大小写后是否重复。配方默认使用首产物的图标。科技的基准秒数和消耗总量必须能精确换算成整数点数。
+5. 使用 `mod.RegisterTab` 返回的分页计算格位。向作者展示[布局编辑器](../../tools/DSPCore.LayoutEditor/README.md)里的实际排布，核对科技位置、前置和解锁。保留可编辑快照，将导出的 C# 纳入项目并调用一次。若代码已经创建同一科技，只合并变更字段，避免重复创建。文件模式选择“模组内容 JSON”，用 `mod.ImportContentFile("content.json")` 或 `mod.ImportEmbeddedContent(name, assembly)` 读取一次，避免重复生成 C# 声明。参考[文件格式](Content/DataPhases/README.md)，需要具名编号时，从 [Templates/Vanilla](../../Templates/Vanilla/) 只复制一个语言版本到目标项目，按该文件中的标识符写代码。`DSPCore.dll` 不包含 `Vanilla`。
+6. 配置对象的独立值用属性，追加依赖用 `After`、`Before`，成对条件用 `RequirePlugin`、`When`。已有 BepInEx 配置先 `BindExisting`，再把返回值交给 UI。需要显示在设置页时调用 `ShowInSettings()`。开局选项用返回的句柄读取和订阅，释放订阅。
+7. 编译目标模组。核对最终产物数量、翻译切换、解锁、跨档和第二个模组共存时的表现。明确记录哪些只做了静态检查，哪些已在游戏中验证。
 
 ## 按任务查入口
 
 | 任务 | 入口与约束 |
 | --- | --- |
-| 配置、快捷键、面板 | [Options](Interface/Options/README.md)、[KeyBinds](Interface/KeyBinds/README.md)、[UI](Interface/UI/README.md)。保留输入焦点和关闭时的清理。 |
+| 配置、快捷键、面板 | [Options](Interface/Options/README.md)、[KeyBinds](Interface/KeyBinds/README.md)、[UI](Interface/UI/README.md)。输入用 `Ui.InputField`，对话框用 `UiDialogs`。建筑窗口按数字编号、本地键或外部限定键绑定。`mod.AddHudEntry(id, titleKey, onClick)` 可配置图标、排序和显隐，逐帧条件避免分配。 |
 | 建筑逻辑与存档 | [Components](Simulation/Components/README.md)、[Saves](Simulation/Saves/README.md)、[Blueprints](Simulation/Blueprints/README.md)。区分实体和预建，明确保存的原型编号种类。 |
 | 生产与计算器 | [Production](Simulation/Production/README.md)。在 `mod.DataPostLoad` 后查询每个过程支持的机器。只以正净产量建立产物索引。自定义逻辑完全替代原版时排除对应机器。 |
 | 联机 | [Multiplayer](Multiplayer/README.md)。先核实主机权限、入房状态、重入与断线清理。 |

@@ -112,6 +112,8 @@ public sealed record OptionDescriptor
 
     internal bool ApplyImmediately { get; init; }
 
+    internal bool UsesExistingEntry { get; init; }
+
     /// <summary>
     /// 可选悬停提示文本或本地化键。
     /// Optional hover tooltip text or localization key.

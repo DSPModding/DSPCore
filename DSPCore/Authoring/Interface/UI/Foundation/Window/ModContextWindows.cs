@@ -19,7 +19,23 @@ public static class ModContextWindows
         }
     }
 
-    /// <summary>检查本模组稳定物品键对应的建筑时，先绑定实体再打开窗口，释放句柄即解除绑定。Binds the inspected entity before opening the window for a local stable item key and unregisters on disposal.</summary>
+    /// <summary>按建筑物品编号绑定检查窗口，释放句柄即解除绑定。Binds an inspection window by building item ID until the handle is disposed.</summary>
+    /// <param name="mod">窗口所属的模组。The mod that owns the window.</param>
+    /// <param name="itemId">当前游戏中的物品编号，范围为 1 到 11999。The current item ID from 1 through 11999.</param>
+    /// <param name="bind">打开前接收窗口、工厂和实体编号。Receives the window, factory and entity ID before opening.</param>
+    public static IDisposable BindBuildingWindow<T>(this ModContext mod, int itemId,
+        Action<T, PlanetFactory, int> bind) where T : UiWindow
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        if (bind == null) throw new ArgumentNullException(nameof(bind));
+        if (itemId is <= 0 or >= 12000) throw new ArgumentOutOfRangeException(nameof(itemId));
+        return BuildingWindowRuntime.RegisterWindow(mod, itemId, bind);
+    }
+
+    /// <summary>检查建筑时解析本地或跨模组物品键，释放句柄即解除绑定。Resolves a local or cross-mod item key on inspection until the handle is disposed.</summary>
+    /// <param name="mod">窗口所属的模组。The mod that owns the window.</param>
+    /// <param name="buildingKey">本地稳定键或 otherMod:key。A local stable key or otherMod:key.</param>
+    /// <param name="bind">打开前接收窗口、工厂和实体编号。Receives the window, factory and entity ID before opening.</param>
     public static IDisposable BindBuildingWindow<T>(this ModContext mod, string buildingKey,
         Action<T, PlanetFactory, int> bind) where T : UiWindow
     {

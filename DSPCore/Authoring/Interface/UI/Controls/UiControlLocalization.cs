@@ -50,6 +50,13 @@ internal static class UiControlLocalization
         Watch(button, string.IsNullOrEmpty(title) && string.IsNullOrEmpty(content) ? null : Refresh);
     }
 
+    internal static void UpdateLabelText(UIComboBox combo)
+    {
+        var label = combo.transform.Find("Main Button")?.GetComponentInChildren<Text>(true);
+        int index = combo.itemIndex;
+        if (label != null) label.text = (uint)index < (uint)combo.Items.Count ? combo.Items[index] : string.Empty;
+    }
+
     internal static void SetItems(UIComboBox combo, string[]? items, int limit, Action<Action> silently)
     {
         var keys = items == null ? Array.Empty<string>() : (string[])items.Clone();
@@ -64,8 +71,7 @@ internal static class UiControlLocalization
             combo.DropDownCount = Math.Min(keys.Length, limit);
             if (languageChange) combo.UpdateItems();
             if (selected >= 0) combo.itemIndex = keys.Length == 0 ? 0 : Math.Min(selected, keys.Length - 1);
-            var label = combo.transform.Find("Main Button")?.GetComponentInChildren<Text>(true);
-            if (label != null) label.text = (uint)combo.itemIndex < (uint)labels.Count ? labels[combo.itemIndex] : string.Empty;
+            UpdateLabelText(combo);
         }
         silently(() => Apply(false));
         Watch(combo, keys.Length == 0 ? null : () => silently(() => Apply(true)));

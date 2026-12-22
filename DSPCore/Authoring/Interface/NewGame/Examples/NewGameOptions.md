@@ -9,10 +9,11 @@
 
 ## 关键参数
 
-- `mod.NewGameOptions.Toggle(id, title, defaultValue, tip)`：`id` 为模组内唯一键，`title` 与 `tip` 可以写文本或本地化键，`defaultValue` 是每次打开星系选择界面时的初始状态。
+- `Toggle`、`Choice`、`IntRange` 和 `FloatRange` 返回 `NewGameSelection<T>`。在开局回调中用 `.Value` 或隐式转换读取当时的选择。
+- 示例用 `() => lastChoice.Value` 提供开关默认值，用 `fastStart.OnChanged(...)` 记住玩家的修改。重新进入星系选择时只读默认值，手动恢复默认时仅通知发生变化的选项。
 - `mod.OnNewGame(Action<GameData>)`：新游戏创建完成后执行，演示与读档不会触发。保存返回的订阅，模组卸载时调用 `Dispose()`。
 
-Register a toggle with `mod.NewGameOptions.Toggle(...)` and read it from `mod.OnNewGame(...)` after galaxy creation. Dispose the subscription on unload.
+Keep each `NewGameSelection<T>` and read it from `mod.OnNewGame(...)` after galaxy creation. The example reads a dynamic default and uses `OnChanged` to remember edits. Opening galaxy selection silently restores defaults. Dispose both subscriptions on unload.
 
 ## 运行时前提
 

@@ -1,6 +1,5 @@
 #nullable disable
 using System;
-using BepInEx.Configuration;
 using UnityEngine;
 using UnityEngine.UI;
 using static DSPCore.UiRectTransformUtils;
@@ -11,7 +10,7 @@ namespace DSPCore;
 // UiCheckBox modified from LSTM: https://github.com/hetima/DSP_LSTM/blob/main/LSTM/UiCheckBox.cs
 /// <summary>
 /// 勾选框控件。
-/// Checkbox control with optional ConfigEntry or OptionEntry two-way binding.
+/// Checkbox control with optional OptionEntry two-way binding.
 /// </summary>
 public class UiCheckBox : MonoBehaviour {
     /// <summary>控件的根矩形。Gets the control's root rectangle.</summary>
@@ -52,14 +51,7 @@ public class UiCheckBox : MonoBehaviour {
 
     /// <summary>销毁时解除配置订阅。Removes configuration subscriptions on destruction.</summary>
     protected void OnDestroy() {
-        UnbindAll();
-    }
-
-    /// <summary>在指定位置创建勾选框。Creates a checkbox at the given position.</summary>
-    public static UiCheckBox CreateCheckBox(RectTransform parent, float x, float y, ConfigEntry<bool> config,
-        string label = "", int fontSize = 15) {
-        if (config == null) return CreateCheckBox(parent, x, y, false, label, fontSize).BindConfig(null);
-        return CreateCheckBox(parent, x, y, config.Value, label, fontSize).BindConfig(config);
+        Unbind();
     }
 
     /// <summary>
@@ -75,7 +67,9 @@ public class UiCheckBox : MonoBehaviour {
     /// <summary>在指定位置创建勾选框。Creates a checkbox at the given position.</summary>
     public static UiCheckBox CreateCheckBox(RectTransform parent, float x, float y, bool check, string label = "",
         int fontSize = 15) {
-        return CreateCheckBox(parent, x, y, fontSize).WithCheck(check).WithLabelText(label);
+        var control = CreateCheckBox(parent, x, y, fontSize);
+        control.Checked = check;
+        return control.WithLabelText(label);
     }
 
     /// <summary>在指定位置创建勾选框。Creates a checkbox at the given position.</summary>
@@ -145,30 +139,16 @@ public class UiCheckBox : MonoBehaviour {
         }
     }
 
-    private EventHandler _configChanged;
-    private ConfigEntry<bool> _config;
     private OptionEntry<bool> _option;
     private Action<bool> _optionChanged;
-
-    /// <summary>双向绑定配置项，传空值解除原绑定。Binds a configuration entry in both directions or unbinds it when null.</summary>
-    internal void SetConfigEntry(ConfigEntry<bool> config) {
-        UnbindAll();
-        if (config == null) return;
-        _config = config;
-        RunSync(() => Checked = config.Value);
-        _configChanged = (_, _) => {
-            if (_config != config) return;
-            RunSync(() => Checked = config.Value);
-        };
-        config.SettingChanged += _configChanged;
-    }
+    internal Action UnbindPresentation { private get; set; }
 
     /// <summary>
     /// 将勾选框双向绑定到 DSPCore 响应式布尔配置项，并在控件销毁时自动退订。
     /// Two-way binds this checkbox to a DSPCore reactive boolean option entry and unsubscribes on destroy.
     /// </summary>
     internal void SetOptionEntry(OptionEntry<bool> option, Action<bool> onChanged = null) {
-        UnbindAll();
+        Unbind();
         if (option == null) return;
         _option = option;
         RunSync(() => Checked = option.Value);
@@ -181,22 +161,16 @@ public class UiCheckBox : MonoBehaviour {
     }
 
     /// <summary>解除当前配置绑定并停止接收变更。Releases the current binding and stops receiving changes.</summary>
-    public void Unbind() => UnbindAll();
-
-    private void UnbindAll() {
-        if (_config != null && _configChanged != null) _config.SettingChanged -= _configChanged;
-        _config = null;
-        _configChanged = null;
+    public void Unbind() {
         if (_option != null && _optionChanged != null) _option.Changed -= _optionChanged;
         _option = null;
         _optionChanged = null;
+        UnbindPresentation?.Invoke();
+        UnbindPresentation = null;
     }
 
     private void SyncBoundValue() {
-        if (_config != null) {
-            var config = _config;
-            RunSync(() => config.Value = _checked);
-        } else if (_option != null) {
+        if (_option != null) {
             var option = _option;
             RunSync(() => option.Value = _checked);
         }
@@ -217,12 +191,6 @@ public class UiCheckBox : MonoBehaviour {
         return this;
     }
 
-    /// <summary>设置勾选状态并返回当前控件。Sets the checked state and returns this control.</summary>
-    public UiCheckBox WithCheck(bool check) {
-        Checked = check;
-        return this;
-    }
-
     /// <summary>调整勾选框大小并移动文字。Resizes the checkbox and repositions the label.</summary>
     public UiCheckBox WithSmallerBox(float boxSize = 20f) {
         var oldWidth = RectTrans.sizeDelta.x;
@@ -238,12 +206,6 @@ public class UiCheckBox : MonoBehaviour {
     /// <summary>设置控件能否交互并返回当前控件。Configures interaction and returns this control.</summary>
     public UiCheckBox WithEnable(bool on) {
         SetEnable(on);
-        return this;
-    }
-
-    /// <summary>绑定配置项并返回当前控件。Binds a configuration entry and returns this control.</summary>
-    public UiCheckBox BindConfig(ConfigEntry<bool> config) {
-        SetConfigEntry(config);
         return this;
     }
 

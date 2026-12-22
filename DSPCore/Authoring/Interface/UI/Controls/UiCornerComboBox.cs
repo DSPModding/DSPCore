@@ -1,7 +1,6 @@
 #nullable disable
 using System;
 using System.Collections.Generic;
-using BepInEx.Configuration;
 using UnityEngine;
 using UnityEngine.UI;
 using static DSPCore.UiRectTransformUtils;
@@ -50,7 +49,7 @@ public class UiCornerComboBox : MonoBehaviour {
 
     /// <summary>销毁时解除配置订阅。Removes configuration subscriptions on destruction.</summary>
     protected void OnDestroy() {
-        UnbindAll();
+        Unbind();
     }
 
     /// <summary>设置下拉框标签和条目的字号。Sets the font size of the dropdown label and items.</summary>
@@ -82,13 +81,6 @@ public class UiCornerComboBox : MonoBehaviour {
     /// <summary>获取当前显示的选项文本。Gets the current choice labels.</summary>
     public IReadOnlyList<string> Items => _comboBox.Items;
 
-    /// <summary>按当前选择刷新主按钮文字。Refreshes the main button label from the current selection.</summary>
-    public void UpdateLabelText() {
-        var textComp = _comboBox.transform.Find("Main Button")?.GetComponentInChildren<Text>();
-        int index = _comboBox.itemIndex;
-        if (textComp) textComp.text = (uint)index < (uint)_comboBox.Items.Count ? _comboBox.Items[index] : string.Empty;
-    }
-
     /// <summary>静默设置当前条目下标。Sets the current item index without raising a selection event.</summary>
     internal void SetIndex(int index) {
         bool previous = _refreshingItems;
@@ -96,6 +88,7 @@ public class UiCornerComboBox : MonoBehaviour {
         try {
             _comboBox.InitItemIndexSelf = false;
             _comboBox.itemIndex = index;
+            UiControlLocalization.UpdateLabelText(_comboBox);
         }
         finally {
             _refreshingItems = previous;
@@ -109,37 +102,17 @@ public class UiCornerComboBox : MonoBehaviour {
     }
 
     private UiComboBinding _binding;
-    private UiComboBinding Binding => _binding ??= new UiComboBinding(_comboBox, SetIndex, SetItems, UnbindAll);
+    private UiComboBinding Binding => _binding ??= new UiComboBinding(_comboBox, SetIndex, SetItems);
 
     private void SelectionChanged(int index) {
         if (_refreshingItems) return;
-        if (_config != null) _config.Value = index;
-        else _binding?.Select(index);
+        UiControlLocalization.UpdateLabelText(_comboBox);
+        _binding?.Select(index);
         OnSelChanged?.Invoke(index);
     }
 
-    /// <summary>双向绑定配置项，传空值解除原绑定。Binds a configuration entry in both directions or unbinds it when null.</summary>
-    internal void SetConfigEntry(ConfigEntry<int> config) {
-        UnbindAll();
-        if (config == null) return;
-        SetIndex(config.Value);
-        _config = config;
-        _configChanged = (_, _) => {
-            if (_config == config) SetIndex(config.Value);
-        };
-        config.SettingChanged += _configChanged;
-    }
-
-    private ConfigEntry<int> _config;
-    private EventHandler _configChanged;
-
     /// <summary>解除当前配置绑定并停止接收变更。Releases the current binding and stops receiving changes.</summary>
-    public void Unbind() => UnbindAll();
-
-    private void UnbindAll() {
-        if (_config != null && _configChanged != null) _config.SettingChanged -= _configChanged;
-        _config = null;
-        _configChanged = null;
+    public void Unbind() {
         _binding?.UnbindOption();
     }
 
@@ -186,12 +159,6 @@ public class UiCornerComboBox : MonoBehaviour {
     /// <summary>添加用户选择监听并返回当前下拉框。Subscribes to user selections and returns this dropdown.</summary>
     internal UiCornerComboBox WithOnSelChanged(Action<int> action) {
         OnSelChanged += action;
-        return this;
-    }
-
-    /// <summary>绑定配置项并返回当前控件。Binds a configuration entry and returns this control.</summary>
-    public UiCornerComboBox BindConfig(ConfigEntry<int> config) {
-        SetConfigEntry(config);
         return this;
     }
 

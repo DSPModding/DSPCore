@@ -59,8 +59,8 @@ public class UiIconSlot
         Button = refs.Button.UiButton;
         Button.onRightClick += _ => OnRightClick?.Invoke(Modifiers());
         Icon = UiPagingWidgets.CreateIcon(Root, "icon", 0, 0, size);
-        CountText = UiPageLayout.AddCenteredText(Root, string.Empty, 12, UiPageLayout.Blue,
-            TextAnchor.LowerRight, 0, 0, size, size, "count");
+        CountText = UiPageLayout.AddCenteredText(Root, 0, 0, size, size,
+            string.Empty, 12, UiPageLayout.Blue, TextAnchor.LowerRight, "count");
         CountText.raycastTarget = false;
     }
 
@@ -154,8 +154,8 @@ public sealed class UiItemSlot : UiIconSlot
 {
     internal UiItemSlot(RectTransform parent, float left, float top, float size) : base(parent, left, top, size)
     {
-        IncText = UiPageLayout.AddCenteredText(Root, string.Empty, 12, UiPageLayout.Orange,
-            TextAnchor.UpperLeft, 0, 0, size, size, "spray-points");
+        IncText = UiPageLayout.AddCenteredText(Root, 0, 0, size, size,
+            string.Empty, 12, UiPageLayout.Orange, TextAnchor.UpperLeft, "spray-points");
         IncText.raycastTarget = false;
     }
 

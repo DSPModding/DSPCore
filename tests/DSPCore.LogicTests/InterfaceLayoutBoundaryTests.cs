@@ -183,7 +183,8 @@ internal static partial class Program
         Equal(0f, labelWidth, "negative label width collapses to zero");
         True(valueWidth >= 80f, "value column keeps minimum width");
 
-        var comboConfig = new ConfigFile().Bind("layout", "combo", 0);
+        var layout = DspCore.Bind("layout.boundaries", ModKind.Standard).OptionsSection("layout");
+        var comboConfig = layout.BindExisting(new ConfigFile().Bind("layout", "combo", 0));
         var comboRoot = new RectTransform { sizeDelta = new Vector2(200f, 30f) };
         UiComboBox? builtCombo = null;
         var comboNode = GridDsl.LabeledComboBoxNode(comboConfig, new string('W', 1000), new[] { "A", "B" })
@@ -194,7 +195,7 @@ internal static partial class Program
             "long label combo width stays non-negative and finite");
         Equal(80f, builtCombo.Width, "long label reserves a usable combo width");
 
-        var sliderConfig = new ConfigFile().Bind("layout", "slider", 0L);
+        var sliderConfig = layout.BindExisting(new ConfigFile().Bind("layout", "slider", 0L));
         var sliderRoot = new RectTransform { sizeDelta = new Vector2(200f, 30f) };
         UiSlider? builtSlider = null;
         var sliderNode = GridDsl.LabeledSliderNode<long>(sliderConfig, new string('W', 1000), null!)
@@ -211,8 +212,9 @@ internal static partial class Program
     {
         var fill = new Image();
         fill.rectTransform.anchorMax = new Vector2(0.25f, 1f);
-        UiPageLayout.SetProgress(fill, float.NaN);
-        Equal(0.25f, fill.rectTransform.anchorMax.x, "NaN progress keeps existing fill anchor");
+        foreach (var invalid in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity })
+            InterfaceExpectThrows<ArgumentOutOfRangeException>(() => UiPageLayout.SetProgress(fill, invalid), "invalid progress");
+        Equal(0.25f, fill.rectTransform.anchorMax.x, "invalid progress keeps existing fill anchor");
         UiPageLayout.SetProgress(fill, 0.5f);
         Equal(0.5f, fill.rectTransform.anchorMax.x, "finite progress updates fill anchor");
         UiPageLayout.SetProgress(null!, 0.5f);
@@ -220,11 +222,11 @@ internal static partial class Program
         UiPageLayout.ResetObservations();
         var stretched = new RectTransform { sizeDelta = new Vector2(0f, 100f) };
         stretched.rect = new Rect(0f, 0f, 400f, 100f);
-        UiPageLayout.AddCardHeader(new UiWindow(), stretched, "Header");
+        UiPageLayout.AddCardHeader(stretched, "Header");
         Equal(368f, UiPageLayout.LastDividerWidth, "stretched parent header separator uses resolved rect width");
 
         var regular = new RectTransform { sizeDelta = new Vector2(300f, 100f) };
-        UiPageLayout.AddCardHeader(new UiWindow(), regular, "Header");
+        UiPageLayout.AddCardHeader(regular, "Header");
         Equal(268f, UiPageLayout.LastDividerWidth, "regular parent header separator uses sizeDelta width");
 
         var normal = new Color(0.1f, 0.2f, 0.3f, 1f);
