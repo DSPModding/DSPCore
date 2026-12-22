@@ -141,4 +141,4 @@ mod.RegisterModSync("1", options =>
 
 `options.OnJoinAborted = cleanup` 在本轮立即导入失败时，按开始导入的逆序通知清理，包括抛错的模组。版本预检失败不触发。模组自行恢复先前保存的状态。
 
-`mod.CreateHostRequestStream(maxLength)` 的上限包含 16 字节头。调用 `stream.Dispatch(payload, context, room, handle)` 时传入双方约定的房间号。玩家离开后复用编号、主机切局后会重新计算序号，普通成员表刷新不会清空去重记录。
+`mod.CreateHostRequestStream(maxLength)` 只在创建时设定上限，包括 16 字节头。超长或截断的请求会在消耗序号前拒绝。调用 `stream.Dispatch(payload, context, room, handle)` 时传入双方约定的房间号。玩家离开后复用编号、主机切局后会重新计算序号，普通成员表刷新不会清空去重记录。

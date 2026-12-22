@@ -31,10 +31,10 @@ public sealed class HostRequestStream
     /// 在主机主线程读取两个 Int64 和请求正文。长度上限包含 16 字节头，序号在调用业务处理器前消耗。
     /// Reads two Int64 fields and the body on the host main thread. The limit includes the 16-byte header and the sequence is consumed before dispatch.
     /// </summary>
-    public bool Dispatch(byte[] payload, MultiplayerPacketContext context, long room, Action<BinaryReader, ushort> handle, int maxLength = int.MaxValue)
+    public bool Dispatch(byte[] payload, MultiplayerPacketContext context, long room, Action<BinaryReader, ushort> handle)
     {
         if (handle == null) throw new ArgumentNullException(nameof(handle));
-        if (context == null || payload == null || payload.Length < 16 || payload.Length > Math.Min(maxLength, lengthLimit)) return false;
+        if (context == null || payload == null || payload.Length < 16 || payload.Length > lengthLimit) return false;
         if (room == 0 || !Multiplayer.IsConnectedRemoteClient(context)) return false;
         ushort player = context.SenderPlayerId;
         using var reader = new BinaryReader(new MemoryStream(payload, false));

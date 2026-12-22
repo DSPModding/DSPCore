@@ -7,13 +7,12 @@ internal static class OrbitalFactoryExample
 
     internal static void Register(ModContext mod)
     {
-        var source = mod.CreateVirtualStatSource(Key, 0, "orbit.name") with
+        mod.RegisterVirtualStatSource(Key, 0, "orbit.name", options =>
         {
-            ItemIds = new[] { 1101 },
-            GetStorageCount = item => item == 1101 ? stored : 0,
-            GetReferenceSpeed = item => item == 1101 ? 60 : 0
-        };
-        mod.RegisterVirtualStatSource(source);
+            options.ItemIds = new[] { 1101 };
+            options.GetStorageCount = item => item == 1101 ? stored : 0;
+            options.GetReferenceSpeed = item => item == 1101 ? 60 : 0;
+        });
     }
 
     internal static void Unregister(ModContext mod) => mod.UnregisterVirtualStatSource(Key);

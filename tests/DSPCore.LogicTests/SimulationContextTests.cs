@@ -17,10 +17,19 @@ internal static partial class Program
         var stats = AttachStats();
         try
         {
-            var source = a.CreateVirtualStatSource("orbit", 0, "orbit.name") with { IncludeTraffic = true };
-            Reject<ArgumentException>(() => b.RegisterVirtualStatSource(source));
-            a.RegisterVirtualStatSource(source);
-            b.RegisterVirtualStatSource(b.CreateVirtualStatSource("orbit", 0, "orbit.name"));
+            int[] products = [1101];
+            Reject<InvalidOperationException>(() => a.RegisterVirtualStatSource("orbit", 0, "orbit.name",
+                _ => throw new InvalidOperationException()));
+            a.RegisterVirtualStatSource("orbit", 0, "orbit.name", options =>
+            {
+                options.IncludeTraffic = true;
+                options.ItemIds = products;
+            });
+            products[0] = 1102;
+            var source = VirtualStats.GetAll().Single(x => x.OwnerModGuid == a.Guid);
+            Equal(1101, source.ItemIds!.Single(), "registration snapshots the list of products");
+            Reject<ArgumentException>(() => a.RegisterVirtualStatSource("orbit", 0, "duplicate"));
+            b.RegisterVirtualStatSource("orbit", 0, "orbit.name");
             True(a.TryGetVirtualFactoryStat("orbit", out var first), "first mod has a factory");
             True(b.TryGetVirtualFactoryStat("orbit", out var second) && !ReferenceEquals(first, second), "separate histories");
             True(a.TryGetVirtualTrafficStat("orbit", out var traffic), "first mod enabled traffic");

@@ -17,7 +17,7 @@ public static class Patches
         id = ModContext.RequireText(id, nameof(id));
         var options = new PatchOptions();
         configure?.Invoke(options);
-        DspCore.Patches.Register(new PatchDescriptor(id, mod.Guid, apply, options.Description, options.IsEnabled,
+        DspCore.Patches.Register(new PatchDescriptor(id, mod.Guid, apply, options.Description?.Trim() ?? string.Empty, options.IsEnabled,
             options.GetDisabledReason, options.PluginGuid, options.MinimumVersion));
     }
 
@@ -36,18 +36,13 @@ public static class Patches
 public sealed class PatchOptions
 {
     internal PatchOptions() { }
-    internal string Description { get; private set; } = string.Empty;
     internal Func<bool>? IsEnabled { get; private set; }
     internal Func<string?>? GetDisabledReason { get; private set; }
     internal string? PluginGuid { get; private set; }
     internal string? MinimumVersion { get; private set; }
 
-    /// <summary>设置诊断说明。Sets the diagnostic description.</summary>
-    public PatchOptions Describe(string description)
-    {
-        Description = ModContext.RequireText(description, nameof(description));
-        return this;
-    }
+    /// <summary>补丁的诊断说明。Describes the patch in diagnostics.</summary>
+    public string Description { get; set; } = string.Empty;
 
     /// <summary>要求已加载目标插件，可指定最低版本。Requires a loaded plugin and optionally a minimum version.</summary>
     public PatchOptions RequirePlugin(string pluginGuid, string? minimumVersion = null)

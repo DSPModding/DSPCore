@@ -339,9 +339,9 @@ internal static partial class Program
         var rawFlag = modConfig.Bind("config", "EnableFeature", true, "Feature toggle");
         var rawMode = modConfig.Bind("config", "Mode", TestMode.Second, "Mode enum");
 
-        var speedOpt = section.BindExisting(rawSpeed, new OptionUi(DisplayName: "Speed") { CanReset = true });
-        var flagOpt = section.BindExisting(rawFlag, new OptionUi(DisplayName: "Enable"));
-        var modeOpt = section.BindExisting(rawMode, new OptionUi(DisplayName: "Mode"));
+        var speedOpt = section.BindExisting(rawSpeed).DisplayName("Speed").CanReset();
+        var flagOpt = section.BindExisting(rawFlag).DisplayName("Enable");
+        var modeOpt = section.BindExisting(rawMode).DisplayName("Mode");
 
         double lastSpeed = 0d;
         int speedEvents = 0;
@@ -387,7 +387,7 @@ internal static partial class Program
 
         // 3. Range BindExisting on int and double
         var rawLevel = modConfig.Bind("config", "Level", 2, "Level");
-        var levelOpt = section.BindExisting(rawLevel, 1, 5, ui: new OptionUi(DisplayName: "Level"));
+        var levelOpt = section.BindExisting(rawLevel, 1, 5).DisplayName("Level");
         var levelDesc = DspCore.Options.GetAll().Single(d => d.OwnerModGuid == owner && d.Key == "Level");
         Equal(OptionValueKind.IntRange, levelDesc.Kind, "int range BindExisting registers IntRange descriptor");
         levelOpt.Value = 99;
@@ -425,10 +425,10 @@ internal static partial class Program
         True(DspCore.Options.GetAll().Single(d => d.OwnerModGuid == owner && d.Key == "VisibleInt").ShowInSettings,
             "ShowInSettings sets ShowInSettings=true");
 
-        // Explicit OptionUi { ShowInSettings = true }
-        section.BindBool("ExplicitFlag", false, "Explicitly shown", new OptionUi(DisplayName: "Flag") { ShowInSettings = true });
+        // A single entry can opt in without exposing the whole section.
+        section.BindBool("ExplicitFlag", false, "Explicitly shown").DisplayName("Flag").ShowInSettings();
         True(DspCore.Options.GetAll().Single(d => d.OwnerModGuid == owner && d.Key == "ExplicitFlag").ShowInSettings,
-            "Explicit OptionUi ShowInSettings=true is preserved");
+            "Explicit ShowInSettings is preserved");
     }
 
     private static void MultiplayerRemoteInventoryAndPendingDeliveries()
@@ -668,15 +668,15 @@ internal static partial class Program
             var remote = new MultiplayerPacketContext(2, false);
             int result = 0;
             void Receive(BinaryReader r, ushort player) => result += player + r.ReadInt32();
-            False(stream.Dispatch(request, null!, 42, Receive, 20), "missing sender context");
-            False(stream.Dispatch(null!, remote, 42, Receive, 20), "null packet rejected before sequence consumption");
+            False(stream.Dispatch(request, null!, 42, Receive), "missing sender context");
+            False(stream.Dispatch(null!, remote, 42, Receive), "null packet rejected before sequence consumption");
             for (int length = 0; length < 16; length++)
-                False(stream.Dispatch(request[..length], remote, 42, Receive, 20), "truncated packet header");
-            False(stream.Dispatch(request, remote, 42, Receive, 19), "size limit");
-            False(stream.Dispatch(request, remote, 43, Receive, 20), "stale room");
-            False(stream.Dispatch(request, new(3, false), 42, Receive, 20), "nonmember");
-            True(stream.Dispatch(request, remote, 42, Receive, 20), "accepted frame");
-            False(stream.Dispatch(request, remote, 42, Receive, 20), "duplicate frame");
+                False(stream.Dispatch(request[..length], remote, 42, Receive), "truncated packet header");
+            False(stream.Dispatch([.. request, 0], remote, 42, Receive), "oversized packet must not consume its sequence");
+            False(stream.Dispatch(request, remote, 43, Receive), "stale room");
+            False(stream.Dispatch(request, new(3, false), 42, Receive), "nonmember");
+            True(stream.Dispatch(request, remote, 42, Receive), "accepted frame");
+            False(stream.Dispatch(request, remote, 42, Receive), "duplicate frame");
             Multiplayer.NotifyPlayerLeft(2);
             True(stream.Dispatch(request, remote, 42, Receive), "rejoined player");
             Equal(10, result, "accepted bodies only");
@@ -754,14 +754,14 @@ internal static partial class Program
             Equal((0, 0, 0, false), (decoded, hostCommandTotal, pingActor, channel.IsDirty), "empty roster fails before command decoding");
             stream.Clear();
             int beforeUnverified = result;
-            False(stream.Dispatch(request, remote, 42, Receive, 20), "empty roster rejects stream writes");
+            False(stream.Dispatch(request, remote, 42, Receive), "empty roster rejects stream writes");
             Equal(beforeUnverified, result, "unverified stream body was not applied");
             Multiplayer.NotifySessionChanged(host with { Players = null! });
-            False(stream.Dispatch(request, remote, 43, Receive, 20), "unavailable roster rejects stream writes");
+            False(stream.Dispatch(request, remote, 43, Receive), "unavailable roster rejects stream writes");
             Multiplayer.NotifySessionChanged(host);
             stream.Clear();
             bool replay = true;
-            True(stream.Dispatch(request, remote, 42, (_, _) => replay = stream.Dispatch(request, remote, 42, Receive, 20)), "membership restored");
+            True(stream.Dispatch(request, remote, 42, (_, _) => replay = stream.Dispatch(request, remote, 42, Receive)), "membership restored");
             False(replay, "reentrant replay rejected before invoking the callback");
             hostCommandTotal = pingActor = 0;
             RelayBoth(remote);

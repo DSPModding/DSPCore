@@ -138,4 +138,4 @@ Use `new SnapshotPublisher(write, packet.Send)` for periodic full snapshots. Cal
 
 `options.OnJoinAborted = cleanup` notifies started immediate imports in reverse order on failure, including the throwing mod. Preflight failures invoke no cleanup. Each mod restores its own state.
 
-`mod.CreateHostRequestStream(maxLength)` includes the 16-byte header in the limit. Pass the agreed room ID to `stream.Dispatch(payload, context, room, handle)`. Player ID reuse after departure and host changes reset the sequence. Roster refreshes retain it.
+`mod.CreateHostRequestStream(maxLength)` sets the limit once, including the 16-byte header. Oversized or truncated headers are rejected before consuming the sequence. Pass the agreed room ID to `stream.Dispatch(payload, context, room, handle)`. Player ID reuse after departure and host changes reset the sequence. Roster refreshes retain it.

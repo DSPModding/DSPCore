@@ -42,8 +42,11 @@ internal static partial class Program
             True(CombatPatches.HandleZeroHp(ref stat, game, skills), "vanilla runs without hooks");
             Equal(1, deaths, "cleared hook is never called again");
 
-            var left = a.CreateVirtualStatSource("orbit", 0, "orbit.name");
-            var right = b.CreateVirtualStatSource("orbit", 0, "orbit.name");
+            a.RegisterVirtualStatSource("orbit", 0, "orbit.name");
+            b.RegisterVirtualStatSource("orbit", 0, "orbit.name");
+            var sources = VirtualStats.GetAll();
+            var left = sources.Single(x => x.OwnerModGuid == a.Guid);
+            var right = sources.Single(x => x.OwnerModGuid == b.Guid);
             Equal("sim.a:orbit", left.SourceKey, "first qualified source");
             Equal("sim.b:orbit", right.SourceKey, "same local key in another mod");
             Equal("sim.b", right.OwnerModGuid, "source owner");

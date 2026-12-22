@@ -1,25 +1,30 @@
 using System;
+using System.Linq;
 
 namespace DSPCore;
 
 /// <summary>管理绑定模组的虚拟统计来源。Manages virtual statistics sources for the bound mod.</summary>
 public static class ModContextStatistics
 {
-    /// <summary>从局部键创建带完整来源键的描述，尚未登记。Creates an unregistered descriptor with a qualified source key from a local key.</summary>
-    public static VirtualStatSourceDescriptor CreateVirtualStatSource(this ModContext mod, string key, int starIndex, string displayNameKey)
+    /// <summary>以本地键登记恒星的虚拟统计来源，恒星下标从零开始。Registers a local statistics source for a zero-based star index.</summary>
+    public static void RegisterVirtualStatSource(this ModContext mod, string key, int starIndex, string displayNameKey,
+        Action<VirtualStatSourceOptions>? configure = null)
     {
         if (mod == null) throw new ArgumentNullException(nameof(mod));
-        return new VirtualStatSourceDescriptor(ModContext.QualifySimulationKey(mod.Guid, key), mod.Guid, starIndex,
-            ModContext.RequireText(displayNameKey, nameof(displayNameKey)));
-    }
-
-    /// <summary>登记本模组创建的虚拟统计来源。Registers a virtual statistics source created by this mod.</summary>
-    public static void RegisterVirtualStatSource(this ModContext mod, VirtualStatSourceDescriptor descriptor)
-    {
-        if (mod == null) throw new ArgumentNullException(nameof(mod));
-        if (descriptor == null) throw new ArgumentNullException(nameof(descriptor));
-        if (descriptor.OwnerModGuid != mod.Guid) throw new ArgumentException("Source must belong to the bound mod.", nameof(descriptor));
-        VirtualStatsRuntime.Register(descriptor);
+        if (starIndex < 0) throw new ArgumentOutOfRangeException(nameof(starIndex));
+        var sourceKey = ModContext.QualifySimulationKey(mod.Guid, key);
+        var title = ModContext.RequireText(displayNameKey, nameof(displayNameKey));
+        var options = new VirtualStatSourceOptions();
+        configure?.Invoke(options);
+        VirtualStatsRuntime.Register(new VirtualStatSourceDescriptor(sourceKey, mod.Guid, starIndex, title)
+        {
+            GetStorageCount = options.GetStorageCount,
+            GetReferenceSpeed = options.GetReferenceSpeed,
+            GetConsumeReferenceSpeed = options.GetConsumeReferenceSpeed,
+            ItemIds = options.ItemIds == null ? null : Array.AsReadOnly(options.ItemIds.ToArray()),
+            IncludeTraffic = options.IncludeTraffic,
+            FacilityItemId = options.FacilityItemId
+        });
     }
 
     /// <summary>按局部键注销本模组的来源并释放统计对象。Unregisters this mod's source by local key and releases its statistics.</summary>

@@ -10,7 +10,7 @@
 var mod = DspCore.Bind(this)
     .Assets("assets")
     .Exclusive(ExclusiveDomain.TechTreeOverhaul)
-    .SetCompetitiveUploadBlocked(true);
+    .SetCompetitiveUploadBlocked();
 ```
 
 每一步立即生效并返回同一个 `ModContext`。后续调用失败时保留已生效的设置。对同一个插件实例重复绑定会返回原上下文。请在注册资源前设置 `Assets`，重复设置时相对路径始终从插件目录计算。旧版绑定参数和回调改为链式调用后需重新编译。
@@ -76,3 +76,5 @@ Lifecycle.OnLoadFinished(_ => loading = false);
 - `Examples/LifecycleExample.cs`
 - `Examples/PatchPlatform.md`
 - `Examples/PatchPlatformExample.cs`
+
+补丁说明用 `p.Description = "..."`。按需调用 `p.RequirePlugin(guid, minimumVersion)` 和 `p.When(condition, disabledReason)`，让插件与版本、条件与原因各自成对。

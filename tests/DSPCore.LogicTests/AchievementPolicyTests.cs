@@ -29,15 +29,15 @@ internal static partial class Program
         Check(true, false);
         foreach (var (first, last) in new[] { (a, b), (b, a) })
         {
-            first.SetCompetitiveUploadBlocked(true);
-            last.SetCompetitiveUploadBlocked(true);
+            first.SetCompetitiveUploadBlocked();
+            last.SetCompetitiveUploadBlocked();
             first.SetCompetitiveUploadBlocked(false);
             first.SetCompetitiveUploadBlocked(false);
             Check(true, true);
             last.SetCompetitiveUploadBlocked(false);
             Check(true, false);
         }
-        a.SetCompetitiveUploadBlocked(true);
+        a.SetCompetitiveUploadBlocked();
         b.SetVanillaAchievementsEnabled(false, "sandbox");
         a.SetVanillaAchievementsEnabled(false, "balance");
         Check(true, true);
@@ -54,7 +54,7 @@ internal static partial class Program
         Check(false, true);
         Equal("", policy.VanillaAchievementBlockReason, "last withdrawal restores UI");
         b.SetVanillaAchievementsEnabled(false, "  ");
-        b.SetCompetitiveUploadBlocked(true);
+        b.SetCompetitiveUploadBlocked();
         a.SetCompetitiveUploadBlocked(false);
         Check(true, true);
         b.SetCompetitiveUploadBlocked(false);

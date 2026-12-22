@@ -10,7 +10,7 @@ Total conversions use `DspCore.Bind(this).AsVanillaOverhaul()`. Two total conver
 var mod = DspCore.Bind(this)
     .Assets("assets")
     .Exclusive(ExclusiveDomain.TechTreeOverhaul)
-    .SetCompetitiveUploadBlocked(true);
+    .SetCompetitiveUploadBlocked();
 ```
 
 Each call applies immediately and returns the same `ModContext`. Later failures leave earlier settings in effect. Binding the same plugin instance again returns that context. Set `Assets` before registering resources. Relative paths always start at the plugin directory. Migrate old binding arguments and callbacks to chained calls and recompile.
@@ -76,3 +76,5 @@ Framework started/destroyed events do not mean a specific game save, planet, fac
 - `Examples/LifecycleExample.cs`
 - `Examples/PatchPlatform.md`
 - `Examples/PatchPlatformExample.cs`
+
+Use `p.Description = "..."` for the patch description. Use `p.RequirePlugin(guid, minimumVersion)` and `p.When(condition, disabledReason)` to keep each constraint together.

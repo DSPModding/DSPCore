@@ -20,7 +20,7 @@ public static class Achievements
     }
 
     /// <summary>仅阻止竞争性上传，传入 false 可撤销当前模组的请求。Blocks competitive uploads only, passing false withdraws this mod's request.</summary>
-    public static ModContext SetCompetitiveUploadBlocked(this ModContext mod, bool block)
+    public static ModContext SetCompetitiveUploadBlocked(this ModContext mod, bool block = true)
     {
         DspCore.Achievements.BlockCompetitiveUpload((mod ?? throw new ArgumentNullException(nameof(mod))).Guid, block);
         return mod;

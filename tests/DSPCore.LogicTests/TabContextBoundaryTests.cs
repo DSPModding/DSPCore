@@ -65,7 +65,7 @@ internal static class TabContextBoundaryTests
         Throws<ArgumentException>(() => ModContext.QualifySimulationKey("mod.a", "mod.a:"), "prefix-only key rejected");
 
         Throws<ArgumentNullException>(() => MegaStructureExtensions.CreateMegaStructure(null!, "key", "name"), "missing owner rejected");
-        Throws<ArgumentNullException>(() => context.RegisterVirtualStatSource((VirtualStatSourceDescriptor)null!), "null virtual source descriptor rejected");
+        Throws<ArgumentException>(() => context.RegisterVirtualStatSource(null!, 0, "orbit"), "null virtual source key rejected");
         Throws<ArgumentException>(() => context.CreateMegaStructure(" ", "name"), "blank structure key rejected");
         Throws<ArgumentException>(() => context.CreateMegaStructure("key", " "), "blank structure display name rejected");
         Throws<ArgumentNullException>(() => context.RegisterLogisticsShipModifier("id", null!), "null ship modifier rejected");
