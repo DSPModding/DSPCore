@@ -41,12 +41,12 @@ if (Multiplayer.HasTransport)
 
 `packet.Send(payload)` broadcasts by default. To select a destination, pass `PacketTarget.Host`, `LocalPlanet`, `LocalStar`, `Planet(planetId)` or `Star(starId)` before the bytes or writer callback. Hosts can use `packet.SendToPlayer(playerId, payload)` and `packet.SendToOthers(excludedPlayerId, payload)` for targeted sends.
 
-To use a remote protocol without registering or replacing a local handler, call `mod.CreatePacketSender(id)`, `mod.CreateHostRelaySender(id)`, `mod.CreateStateChangeSender(id)` or `mod.CreatePlanetDataRequest(id)`. Protocol IDs identify global targets and go on the wire unchanged. Registrations inherit ownership from the bound mod.
+Keep the object returned by `mod.RegisterPacket`, `mod.RegisterHostRelay`, `mod.RegisterStateChange` or `mod.RegisterPlanetData` and reuse it for sends or requests. Protocol IDs identify global targets and go on the wire unchanged. Registrations inherit ownership from the bound mod.
 
 ## Runtime queries and subscriptions
 
 ```csharp
-var finished = mod.OnPlanetLoadFinished(planetId => changes.Invalidate());
+var finished = mod.OnPlanetLoadFinished(RefreshPlanetView);
 // On mod unload
 finished.Dispose();
 ```
@@ -73,7 +73,7 @@ Declaration validation and concurrency: registering an ID or request ID already 
 
 When both peers have DSPCore and Nebula installed (DSPCore automatically lazy-loads its bundled `bridges/DSPCore.NebulaAdapter.bridge`), Nebula first compares the DSPCore version, snapshot protocol and SHA-256 mapping digest. Any mismatch rejects the connection. Only version strings are available at this stage. Check the installed mods, configuration and `StableProtoIds.tsv`. When the core version string is long, the token uses a compact `+ids` identity digest that still binds the protocol, core version and proto digest; a `CheckVersion` policy defers only mod-declaration differences.
 
-After version negotiation the adapter writes a 32-bit byte length followed by the full `ProtoIds.GetSnapshot()` payload, capped at 16 MiB. The client uses `ProtoIds.Compare(remote)` to verify the settings. On failure it logs the total and the first 32 identity, ID, range or binding differences and throws. Local assignments remain unchanged. Other transports can use `ProtoIdSnapshot.Write`, `Read` and `Compare` directly without Nebula types.
+After version negotiation the adapter writes a 32-bit byte length followed by the full proto ID snapshot payload, capped at 16 MiB. The client uses `ProtoIds.Compare(remote)` to verify the settings. On failure it logs the total and the first 32 identity, ID, range or binding differences and throws. Local assignments remain unchanged. Other transports can use `ProtoIdSnapshot.Write`, `Read` and `Compare` directly without Nebula types.
 
 ## Join settings and planet loads
 
@@ -102,17 +102,17 @@ Pass `autoSyncOnPlanetLoad: true` to `mod.RegisterPlanetData` to request data wh
 - **Read-only player location queries**: Use `Multiplayer.TryGetPlayerState(playerId, out MultiplayerPlayerState state)` or `Multiplayer.TryGetPlayerLocation(playerId, out planetId, out uPosition)` to query state supplied by the active adapter without reflecting into Nebula internals.
 - **Host-side remote player inventory & reconnect pending delivery queue**:
   - `Multiplayer.TryGetPlayerInventory(playerId, out PlayerInventorySnapshot snapshot)` reads local or remote player inventory, delivery package, and live connection status;
-  - Pass a reconnect key to `mod.RequestGivePlayerItem(playerId, itemId, count, o => o.ReconnectDeliveryKey = key)` to save queued and in-flight grants on the host. Username keys retry automatically on reconnect and for players already online after loading. For custom keys, verify the recipient and call `mod.DeliverPendingPlayerItems(playerId, key)`. Zero and local IDs leave the queue intact. Timeouts, disconnects and unavailable or full bags preserve outstanding counts and spray points. Retries reuse the delivery token. Only the remainder of a partial delivery gets a new token.
+  - After `Multiplayer.TryGetPlayerState` succeeds, use `mod.RequestGivePlayerItem(playerId, itemId, count, o => o.ReconnectDeliveryKey = state.Username)` to save queued and in-flight grants on the host. Username keys retry automatically on reconnect and for players already online after loading. Custom keys do not match players automatically. Zero and local IDs leave the queue intact. Timeouts, disconnects and unavailable or full bags preserve outstanding counts and spray points. Retries reuse the delivery token. Only the remainder of a partial delivery gets a new token.
   - `mod.RequestTakePlayerItem(playerId, itemId, count, onResult)` performs an acknowledged item take from a remote client.
   - Switching worlds completes outstanding requests as `Disconnected`. Late acknowledgments and timeouts do not enqueue deliveries in the new world. Import validates the whole queue before replacing it; duplicate tokens and truncated records fail the block.
   - With Nebula, the client sends an extra mecha snapshot before acknowledging each successful keyed grant or replay. The host checks the receipt in that snapshot before reducing the balance. Each inventory holds up to 16,384 unconfirmed receipts. At capacity it defers new keyed grants while continuing to answer retries. Confirmed and unkeyed receipts share a rolling in-memory cache of 256 entries. Unkeyed grants and item takes do not persist in the queue.
   - **Update DSPCore on both peers.** The handshake includes the `-inv1` protocol marker. Restore the game save with its matching Nebula `.server` and DSPCore `.dspcore` files when present. Older mecha snapshots have no receipts for past deliveries, so upgrading cannot identify items received before an old acknowledgment was lost.
 - **Pragmatic low-code sync layer (small-tolerance, minimal boilerplate)**:
-  - `mod.RegisterAutoSync(saveHandler)` / `mod.RegisterAutoSync(id, write, read, o => o.MinIntervalSeconds = 0.5f)` for throttled host-authoritative snapshot broadcasts and automatic join sync;
+  - `var sync = mod.RegisterAutoSync(id, write, read, o => o.MinIntervalSeconds = 0.5f)` registers a snapshot channel. Call `sync.MarkDirty()` on the host to schedule a throttled broadcast. Joining players receive a snapshot automatically.
   - `mod.RegisterSyncedValue<T>(id, defaultValue)` for reactive host-authoritative values with client `value.OnChanged(handler)` events;
   - `mod.RegisterHostCommand(id, executeOnHost, dirtyChannel)` for one-line client-to-host command relay that marks the associated sync channel dirty automatically.
 
-Auto-sync defaults to a one-second interval with `RegisterJoinSync` enabled and a default save-handler channel ID of `save`. Synced values default to 0.25 seconds. For custom binary formats, create `var codec = new MultiplayerCodec<T>(write, read)` and use `mod.RegisterSyncedValue(id, defaultValue, codec)` or `mod.RegisterHostCommand(id, codec, executeOnHost)`. The host callback receives the argument followed by the sender ID. Dispose the handle from `value.OnChanged(handler)` to unsubscribe.
+Auto-sync defaults to a one-second interval with `RegisterJoinSync` enabled. To keep a previous save channel, pass its ID and callbacks explicitly, as in `mod.RegisterAutoSync("save", state.Export, state.Import)`. Synced values default to 0.25 seconds. For custom binary formats, create `var codec = new MultiplayerCodec<T>(write, read)` and use `mod.RegisterSyncedValue(id, defaultValue, codec)` or `mod.RegisterHostCommand(id, codec, executeOnHost)`. The host callback receives the argument followed by the sender ID. Dispose the handle from `value.OnChanged(handler)` to unsubscribe.
 
 `RegisterAutoSync` and `RegisterSyncedValue` enforce a minimum broadcast interval of 50 ms. If `minIntervalSeconds` is NaN, infinite or too large for an `Int64` timer tick count, registration throws `ArgumentOutOfRangeException` without replacing the existing channel.
 
@@ -122,20 +122,14 @@ Re-registering the same owner, channel kind and ID retires the previous sender. 
 
 `value.OnChanged(handler)` subscribes to notifications for local changes and for new host values received by clients. A throwing listener does not block later listeners. If a listener changes the value again, remaining listeners see only the newer value. The host marks the channel dirty before notification, so flushing inside a listener does not requeue the same change.
 
-Both typed and parameterless `HostCommand` relays check the remote identity on the host before decoding or executing. Like `RegisterStateChange` and `HostRequestStream`, they require a valid remote identity: the sender must appear in the connected roster. Empty or missing rosters reject writes, including during the handshake. Zero and local IDs, echoes and senders marked as host are rejected as well.
+Both typed and parameterless `HostCommand` relays check the remote identity on the host before decoding or executing. Like `RegisterStateChange`, they require the sender to appear in the connected roster. Empty or missing rosters reject writes, including during the handshake. Zero and local IDs, echoes and senders marked as host are rejected as well.
 
-## Ordered requests and inventory batches
-
-Each `HostRequestStream` tracks one sequence per sender. Write a nonzero room ID and a positive increasing sequence as two Int64 values before the body. Call `requests.Dispatch(bytes, context, room, handle, maxLength)` in a host relay after checking world readiness. The byte limit includes the 16-byte header. Dispatch rejects echoes, wrong roles, senders failing remote identity validation, stale rooms and repeats: the connected roster must contain the sender. Empty or missing rosters reject writes. A valid sequence is consumed before the handler runs. Call Remove on departure and Clear on world changes.
+## Inventory requests and batches
 
 `mod.RequestGivePlayerItem(playerId, itemId, count)` defaults to zero proliferator points and no persistent delivery. Its configuration callback can set `Inc`, `OnResult`, `ReconnectDeliveryKey` and `TimeoutSeconds`. Grants and takes wait ten seconds for a remote receipt by default. Local callbacks may run synchronously.
 
 `mod.RequestTakePlayerItems(player, costs, complete)` accepts item/count pairs. The completion callback receives full-payment status and ordered receipts, including partial takes. Recheck the quote before granting rewards and refund confirmed takes when needed. Local callbacks can run immediately.
 
-Use `new SnapshotPublisher(write, packet.Send)` for periodic full snapshots. Call `Publish()` on the same thread. The sender must consume the writer callback before returning. Reused buffers skip unchanged sends and failed sends preserve the previous baseline. Call `Invalidate()` on a world change.
-
-## Aborted imports and rejoins
+## Aborted join imports
 
 `options.OnJoinAborted = cleanup` notifies started immediate imports in reverse order on failure, including the throwing mod. Preflight failures invoke no cleanup. Each mod restores its own state.
-
-`mod.CreateHostRequestStream(maxLength)` sets the limit once, including the 16-byte header. Oversized or truncated headers are rejected before consuming the sequence. Pass the agreed room ID to `stream.Dispatch(payload, context, room, handle)`. Player ID reuse after departure and host changes reset the sequence. Roster refreshes retain it.

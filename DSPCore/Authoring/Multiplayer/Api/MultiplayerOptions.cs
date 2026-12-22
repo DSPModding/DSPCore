@@ -61,7 +61,7 @@ public sealed class PlayerItemGrantOptions
     /// <summary>接收实际发物结果，本地请求可能立即回调。Receives the grant result, possibly synchronously for local requests.</summary>
     public Action<PlayerInventoryResult>? OnResult { get; set; }
 
-    /// <summary>重连补发键，默认不持久化未到账物品。Sets the reconnect key, with no persistent delivery by default.</summary>
+    /// <summary>设为玩家名可在重连时自动补发，默认不持久化未到账物品。Set to the player name for automatic redelivery on reconnect, with no persistent delivery by default.</summary>
     public string? ReconnectDeliveryKey { get; set; }
 
     /// <summary>远端回执等待秒数，默认十秒。Gets or sets the remote acknowledgment timeout in seconds, defaulting to ten.</summary>

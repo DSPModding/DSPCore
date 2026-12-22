@@ -11,17 +11,27 @@ namespace ExampleMod;
 // - SaveBlockFormat 用于“标签化分块保存”。
 // - SaveField.Read 支持当前名称和历史别名，读取时当前名称优先、重复标签只应用一次。
 // - WriteList / ReadList 为每个元素写入独立的 Item 块和长度边界。
-// - 原有 SaveBlock 写法继续可用。
-//
-// Usage:
-// - 在 ICoreSaveHandler.Export 中调用 Export(writer)。
-// - 在 ICoreSaveHandler.Import 中调用 Import(reader)。
-// - 根据返回的 SaveRecoveryStatus 决定是否提示玩家部分恢复或回落到默认状态。
+// - 在模组启动时调用 Register。导入时先清理旧状态，缺块时也执行同一重置。
+// - Call Register at startup. Reset previous state before import and when the block is missing.
 public static class SaveBlocksExample
 {
     private static bool enabled;
     private static int counter;
     private static readonly List<Entry> entries = new();
+
+    public static void Register(ModContext mod) =>
+        mod.Save(Export, reader => Import(reader), options =>
+        {
+            options.LoadOrder = CoreLoadOrder.Preload;
+            options.IntoOtherSave = Reset;
+        });
+
+    private static void Reset()
+    {
+        enabled = false;
+        counter = 0;
+        entries.Clear();
+    }
 
     public static void Export(BinaryWriter writer)
     {
@@ -42,9 +52,7 @@ public static class SaveBlocksExample
     {
         // 字段改名时保留旧名称作为别名：当前名称优先，别名按声明顺序优先。
         // Keep the old name as an alias after a rename: the current name wins and aliases follow declaration order.
-        enabled = false;
-        counter = 0;
-        entries.Clear();
+        Reset();
         SaveRecoveryStatus status = reader.ReadBlocks(
             SaveField.Read("Settings", r => enabled = r.ReadBoolean()),
             SaveField.Read("Counter", r =>

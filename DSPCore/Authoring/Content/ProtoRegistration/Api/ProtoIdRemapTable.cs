@@ -38,7 +38,7 @@ public sealed record LegacyProtoId
 }
 
 /// <summary>查询当前实际注册的原型身份。Queries the identities installed in the current database.</summary>
-public static class ProtoIds
+public static partial class ProtoIds
 {
     /// <summary>
     /// 尝试把跨模组稳定标识符（modGuid:key）解析为运行时整数 ID。

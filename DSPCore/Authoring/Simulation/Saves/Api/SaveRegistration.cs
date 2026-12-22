@@ -4,7 +4,7 @@ namespace DSPCore;
 /// 描述一个存档处理器注册。
 /// Describes a save handler registration.
 /// </summary>
-public sealed record SaveRegistration
+internal sealed record SaveRegistration
 {
     internal SaveRegistration(string modGuid, ICoreSaveHandler handler, CoreLoadOrder loadOrder,
         DspModSaveImport? legacyDspModSaveImport = null)

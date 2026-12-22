@@ -27,7 +27,7 @@ public static class SaveBlockFormat
     /// </summary>
     /// <param name="writer">目标写入器。Target writer.</param>
     /// <param name="blocks">存档块。Save blocks.</param>
-    public static void WriteBlocks(this BinaryWriter writer, IEnumerable<SaveBlock> blocks)
+    internal static void WriteBlocks(this BinaryWriter writer, IEnumerable<SaveBlock> blocks)
     {
         if (writer == null) throw new ArgumentNullException(nameof(writer));
         if (blocks == null) throw new ArgumentNullException(nameof(blocks));
@@ -50,8 +50,8 @@ public static class SaveBlockFormat
     }
 
     /// <summary>
-    /// 以 FE3.x 元组风格写入多个具名存档块，字节布局与 SaveBlock 重载一致。
-    /// Writes multiple named save blocks in the FE3.x tuple style with the same byte layout as the SaveBlock overload.
+    /// 用标签和写入回调组成的元组写入具名存档块，字节布局与 FE3.x 兼容。
+    /// Writes FE3.x-compatible named blocks from pairs of tags and write callbacks.
     /// </summary>
     /// <param name="writer">目标写入器。Target writer.</param>
     /// <param name="blocks">由标签和写入回调组成的存档块。Save blocks made of a tag and a write callback.</param>
@@ -82,7 +82,7 @@ public static class SaveBlockFormat
     /// <param name="reader">源读取器。Source reader.</param>
     /// <param name="blocks">存档块。Save blocks.</param>
     /// <param name="onBlockError">单块错误回调。Single block error callback.</param>
-    public static void ReadBlocks(this BinaryReader reader, IEnumerable<SaveBlock> blocks, Action<string, Exception>? onBlockError = null)
+    internal static void ReadBlocks(this BinaryReader reader, IEnumerable<SaveBlock> blocks, Action<string, Exception>? onBlockError = null)
     {
         if (reader == null) throw new ArgumentNullException(nameof(reader));
         if (blocks == null) throw new ArgumentNullException(nameof(blocks));

@@ -45,7 +45,7 @@ Automatic saves support `bool`, `byte`, `short`, `int`, `long`, `float`, `double
 
 ### Remapping saved proto IDs automatically
 
-`mod.SaveAuto` uses `Saves.CurrentProtoIdRemap` once per marked ID as it reads the save. `Migrate` receives local IDs. Without a mapping, IDs stay unchanged. Defaults for missing fields also stay unchanged. Markers leave the binary format intact, so you can read old saves with the same tags and types. `mod.GlobalSaveAuto` always keeps the original IDs.
+`mod.SaveAuto` uses `ProtoIds.CurrentRemap` once per marked ID as it reads the save. `Migrate` receives local IDs. Without a mapping, IDs stay unchanged. Defaults for missing fields also stay unchanged. Markers leave the binary format intact, so you can read old saves with the same tags and types. `mod.GlobalSaveAuto` always keeps the original IDs.
 
 - Add `[CoreSaveProtoId(ProtoKind.Item)]` to a `[CoreSaveField]` member of type `int`, `int?`, or a one-dimensional array, `List` or `HashSet` of those IDs. You can nest these containers. Mark the individual members of nested objects.
 - Mark either or both sides of a dictionary with `[CoreSaveProtoKey(...)]` and `[CoreSaveProtoValue(...)]`. Each side supports the same ID types and collections. For item counts, mark only the item key. Ordinary integers such as quantities stay unchanged. Registration rejects incompatible types, missing `[CoreSaveField]` tags and invalid proto kinds.
@@ -53,7 +53,7 @@ Automatic saves support `bool`, `byte`, `short`, `int`, `long`, `float`, `double
 
 ## Capability: Save Cross-Save Global Data
 
-Global data uses the same `[CoreSaveField]` and `ICoreSaveHandler` rules, but writes to `DSPCore/GlobalSaves.dspcore` under the BepInEx config directory. It does not rotate with or get deleted alongside a specific game save.
+Global data also supports `[CoreSaveField]` or binary callbacks. DSPCore writes it to `DSPCore/GlobalSaves.dspcore` under the BepInEx config directory. Rotating or deleting a game save leaves this file intact.
 
 ```csharp
 private sealed class GlobalState
@@ -75,11 +75,11 @@ mod.GlobalSave(
     initialize: () => totalRuns = 0);
 ```
 
-Global data is imported when DSPCore starts. If a mod registers a global handler later, DSPCore immediately imports existing data for that handler or calls its initializer. Use `mod.GlobalSave(handler)` with an existing `ICoreSaveHandler`. Save requests during import or initialization are coalesced until all handlers finish. Recursive requests during export are ignored. DSPCore saves global data once during plugin shutdown; call `mod.SaveGlobal()` when data must be flushed immediately. GlobalSaves does not provide a player-facing window; inspection and troubleshooting should go through mod logs, DSPCore logs, or author APIs.
+DSPCore imports global data at startup. If a mod registers later, DSPCore immediately imports its existing data or calls its initializer. To reuse instance methods, call `mod.GlobalSave(state.Export, state.Import, state.Initialize)`. Save requests during import or initialization are coalesced until all handlers finish. Recursive requests during export are ignored. DSPCore saves global data once during plugin shutdown. Call `mod.SaveGlobal()` to flush data immediately. GlobalSaves has no player-facing window. Use mod or DSPCore logs for troubleshooting.
 
-## Capability: Register A Save Handler
+## Register save callbacks
 
-Simple state can register delegates directly without declaring a handler class:
+The third argument of `mod.Save(export, import, configure)` is optional. Assign a parameterless callback to `SaveOptions.IntoOtherSave` to clear state from the previous save.
 
 ```csharp
 mod.Save(
@@ -88,10 +88,10 @@ mod.Save(
     configure: options => options.IntoOtherSave = () => counter = 0);
 ```
 
-For complex state, implement `ICoreSaveHandler`, then call during startup or feature registration:
+You can pass existing instance methods at startup or during feature registration. For automatic saves, `options.IntoOtherSave = state => ...` receives the state after its defaults have been restored.
 
 ```csharp
-mod.Save(handler);
+mod.Save(state.Export, state.Import, options => options.IntoOtherSave = state.IntoOtherSave);
 ```
 
 `CoreLoadOrder.Preload` imports before the main game load flow, and `CoreLoadOrder.Postload` imports after it. Most ordinary mod state should use `Postload`.
@@ -125,21 +125,27 @@ if (version != 1)
     throw new SaveImportRejectedException("Only format 1 is supported. Restore the mod version that wrote this save.");
 ```
 
-- `ReadBlocks` (both `SaveField` and `SaveBlock`), `ReadList` and `mod.SaveAuto` propagate a rejection instead of treating it as partial recovery. You can throw from a field, list item, property setter, migration or `onBlockError`. Use `(message, innerException)` to preserve the cause. Missing fields do not run callbacks, so check for required fields after reading.
+- Both tuple and `SaveField` overloads of `ReadBlocks`, `ReadList` and `mod.SaveAuto` propagate explicit rejection. You can throw from a field, list item, property setter, migration or `onBlockError`. Use `(message, innerException)` to preserve the cause. Missing fields do not run callbacks, so check for required fields after reading.
 - All `Lifecycle.OnBeforeLoad` subscribers still run. Rejection there, in legacy `BeforeGameImport` inspection or in Preload prevents vanilla import. Rejection during regular native or legacy import calls the failing handler's `IntoOtherSave()` to clear partial state and stops remaining imports. Preflight rejection does not reset the handler.
 - A Postload rejection also makes `GameSave.LoadCurrentGame` return `false`. Rejection skips `OnProtoIdsRemapped` and `OnAfterLoad`, releases the load context and calls `OnLoadFinished(false)` once. Validate early: DSPCore cannot roll back side effects already performed by vanilla or other mods.
 - `OnProtoIdsRemapped` is a notification, not a veto. Subscriber exceptions remain isolated. Global saves do not participate in game-load rejection.
 
 ## Capability: Use Tagged Blocks For Evolving Fields
 
-If your save fields may be added, removed, or made optional later, prefer these inside `Export` / `Import`:
+Use the same stable field tags in the export and import callbacks. The reader skips unknown tags as fields change.
 
 ```csharp
-SaveBlockFormat.WriteBlocks(writer, blocks);
-SaveBlockFormat.ReadBlocks(reader, blocks, onBlockError);
+mod.Save(
+    writer => writer.WriteBlocks(("Counter", w => w.Write(counter))),
+    reader =>
+    {
+        counter = 0;
+        reader.ReadBlocks(("Counter", r => counter = r.ReadInt32()));
+    },
+    options => options.IntoOtherSave = () => counter = 0);
 ```
 
-Each `SaveBlock` has a stable `Tag`. Unknown tags are skipped while reading, and single-block read failures can be handled through `onBlockError`.
+To observe individual field errors, pass a sequence of `SaveField` declarations to `reader.ReadBlocks(fields, onBlockError)`.
 
 ### Named Fields, Historical Aliases And Recovery Status
 
@@ -184,9 +190,7 @@ List<Entry> restored = reader.ReadList(r =>
 
 ## Capability: Legacy DSPModSave Compatibility
 
-Legacy `crecheng.DSPModSave.IModCanSave`, `ModSaveSettingsAttribute`, and `DSPModSavePlugin.AddModSaveManually(...)` remain as obsolete compatibility entries. DSPCore adapts covered legacy handlers to `ICoreSaveHandler`.
-
-New code should use `DSPCore.ICoreSaveHandler` and `mod.Save(...)` directly.
+Legacy mods may use DSPModSave's `crecheng.DSPModSave.IModCanSave`, `ModSaveSettingsAttribute` and `DSPModSavePlugin.AddModSaveManually(...)`. DSPCore routes supported handlers through the same save process. New code should use `mod.SaveAuto` or `mod.Save(export, import, configure)`.
 
 ## Capability: Import Missing Blocks From A Legacy DSPModSave File
 
@@ -240,7 +244,7 @@ When all identities resolve, DSPCore translates references before database looku
 
 ### Translating IDs in private data
 
-Avoid remapping marked `SaveAuto` fields again in `Migrate` or `mod.OnProtoIdsRemapped`. Applying a swap twice reverses it. For custom formats, read `Saves.CurrentProtoIdRemap` during `Import` or register `mod.OnProtoIdsRemapped(callback)` at startup. Choose one path per field. `ProtoKind.Signal` covers standalone signal protos. Use `MapEncodedSignal` manually for encoded signals. Leave instance IDs, quantities and spray points unchanged.
+Avoid remapping marked `SaveAuto` fields again in `Migrate` or `mod.OnProtoIdsRemapped`. Applying a swap twice reverses it. For custom formats, read `ProtoIds.CurrentRemap` during `Import` or register `mod.OnProtoIdsRemapped(callback)` at startup. Choose one path per field. `ProtoKind.Signal` covers standalone signal protos. Use `MapEncodedSignal` manually for encoded signals. Leave instance IDs, quantities and spray points unchanged.
 
 1. DSPCore prepares the table before game import. Unchanged IDs leave the table null and skip `OnProtoIdsRemapped`. `SaveAuto` version migration still runs after a successful import. Save list previews also see a null table.
 2. After vanilla import, DSPCore runs Postload handlers, calls each registered mod once for a changed load, runs `AfterLoad` and clears the table. Registering again with the same GUID replaces the callback. Reset old state in `IntoOtherSave` because the callback can run even when your private block is absent.

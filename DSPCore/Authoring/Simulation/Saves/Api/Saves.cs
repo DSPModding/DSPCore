@@ -2,15 +2,14 @@ using System.Collections.Generic;
 
 namespace DSPCore;
 
-/// <summary>
-/// 作者侧存档入口。
-/// Author-facing save entry point.
-/// </summary>
-public static class Saves
+public static partial class ProtoIds
 {
     /// <summary>取得当前读档的编号转换表，没有编号变化时为空。Gets the active load mapping or null when no IDs moved.</summary>
-    public static ProtoIdRemapTable? CurrentProtoIdRemap => ProtoIdLoadContext.Current;
+    public static ProtoIdRemapTable? CurrentRemap => ProtoIdLoadContext.Current;
+}
 
+public static partial class ModExtensions
+{
     /// <summary>
     /// 立即保存所有跨存档数据。
     /// Saves all global save data immediately.
@@ -20,12 +19,15 @@ public static class Saves
         if (mod == null) throw new System.ArgumentNullException(nameof(mod));
         GlobalSaveRuntime.Save();
     }
+}
 
+internal static class Saves
+{
     /// <summary>
     /// 获取所有存档处理器注册。
     /// Gets all save handler registrations.
     /// </summary>
-    public static IReadOnlyCollection<SaveRegistration> GetAll()
+    internal static IReadOnlyCollection<SaveRegistration> GetAll()
     {
         return DspCore.Saves.GetAll();
     }
@@ -34,7 +36,7 @@ public static class Saves
     /// 获取所有跨存档存档处理器注册。
     /// Gets all global save handler registrations.
     /// </summary>
-    public static IReadOnlyCollection<SaveRegistration> GetGlobalAll()
+    internal static IReadOnlyCollection<SaveRegistration> GetGlobalAll()
     {
         return DspCore.GlobalSaves.GetAll();
     }

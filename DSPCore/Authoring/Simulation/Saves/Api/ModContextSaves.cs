@@ -3,11 +3,8 @@ using System.IO;
 
 namespace DSPCore;
 
-/// <summary>使用绑定模组的身份管理存档。Manages saves for the bound mod.</summary>
-public static class ModContextSaves
+public static partial class ModExtensions
 {
-    private static string Owner(ModContext mod) => mod?.Guid ?? throw new ArgumentNullException(nameof(mod));
-
     /// <summary>创建并注册自动存档状态。Creates and registers automatic save state.</summary>
     public static TState SaveAuto<TState>(this ModContext mod, Action<AutoSaveOptions<TState>>? configure = null) where TState : class, new()
     {
@@ -46,16 +43,16 @@ public static class ModContextSaves
     }
 
     /// <summary>注册存档回调，可选用旧版侧车兜底导入。Registers save callbacks with optional legacy sidecar import.</summary>
-    public static void Save(this ModContext mod, Action<BinaryWriter> export, Action<BinaryReader> import, Action<SaveCallbackOptions>? configure = null)
+    public static void Save(this ModContext mod, Action<BinaryWriter> export, Action<BinaryReader> import, Action<SaveOptions>? configure = null)
     {
         var owner = Owner(mod);
-        var options = new SaveCallbackOptions();
+        var options = new SaveOptions();
         configure?.Invoke(options);
         DspCore.Saves.Register(owner, new DelegateSaveHandler(export, import, options.IntoOtherSave), options.LoadOrder, options.LegacyDspModSaveImport);
     }
 
     /// <summary>注册存档处理器，可选用旧版侧车兜底导入。Registers a save handler with optional legacy sidecar import.</summary>
-    public static void Save(this ModContext mod, ICoreSaveHandler handler, Action<SaveOptions>? configure = null)
+    internal static void Save(this ModContext mod, ICoreSaveHandler handler, Action<SaveOptions>? configure = null)
     {
         var owner = Owner(mod);
         var options = new SaveOptions();
@@ -71,7 +68,7 @@ public static class ModContextSaves
         DspCore.GlobalSaves.Register(Owner(mod), new DelegateSaveHandler(export, import, initialize));
 
     /// <summary>注册跨存档处理器。Registers a global save handler.</summary>
-    public static void GlobalSave(this ModContext mod, ICoreSaveHandler handler) => DspCore.GlobalSaves.Register(Owner(mod), handler);
+    internal static void GlobalSave(this ModContext mod, ICoreSaveHandler handler) => DspCore.GlobalSaves.Register(Owner(mod), handler);
 
     /// <summary>替换编号转换回调，释放句柄只移除本次注册。Replaces the remapping callback and returns a handle for this registration only.</summary>
     public static IDisposable OnProtoIdsRemapped(this ModContext mod, Action<ProtoIdRemapTable> callback) =>
@@ -111,28 +108,26 @@ public static class ModContextSaves
     }
 }
 
-/// <summary>设置单个游戏存档的读取方式。Configures per-save import behavior.</summary>
-public class SaveOptions
+/// <summary>配置存档回调的读取和重置。Configures import and reset for save callbacks.</summary>
+public sealed class SaveOptions
 {
     internal SaveOptions() { }
     /// <summary>默认在原版读档后导入。Imports after vanilla loading by default.</summary>
     public CoreLoadOrder LoadOrder { get; set; } = CoreLoadOrder.Postload;
     /// <summary>缺块时可从旧侧车读取，默认关闭。Enables legacy sidecar fallback for missing blocks, disabled by default.</summary>
     public DspModSaveImport? LegacyDspModSaveImport { get; set; }
-}
-
-/// <summary>配置委托存档的读取和重置。Configures import and reset for delegate saves.</summary>
-public sealed class SaveCallbackOptions : SaveOptions
-{
-    internal SaveCallbackOptions() { }
     /// <summary>没有对应数据时初始化状态。Initializes state when no data is available.</summary>
     public Action? IntoOtherSave { get; set; }
 }
 
 /// <summary>配置自动存档的版本、迁移和重置。Configures automatic save versioning, migration and reset.</summary>
-public sealed class AutoSaveOptions<TState> : SaveOptions where TState : class
+public sealed class AutoSaveOptions<TState> where TState : class
 {
     internal AutoSaveOptions() { }
+    /// <summary>默认在原版读档后导入。Imports after vanilla loading by default.</summary>
+    public CoreLoadOrder LoadOrder { get; set; } = CoreLoadOrder.Postload;
+    /// <summary>缺块时可从旧侧车读取，默认关闭。Enables legacy sidecar fallback for missing blocks, disabled by default.</summary>
+    public DspModSaveImport? LegacyDspModSaveImport { get; set; }
     /// <summary>写出的非负版本号，默认为 1。Nonnegative version written to saves, defaulting to 1.</summary>
     public int Version { get; set; } = 1;
     /// <summary>完整读取后按存档版本迁移状态。Migrates state using the saved version after a complete read.</summary>

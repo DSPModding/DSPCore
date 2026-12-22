@@ -6,7 +6,7 @@ namespace DSPCore;
 /// DSPCore 新标准存档处理接口。
 /// New-standard save handler interface for DSPCore.
 /// </summary>
-public interface ICoreSaveHandler
+internal interface ICoreSaveHandler
 {
     /// <summary>
     /// 将模块数据写入二进制流。

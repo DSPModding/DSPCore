@@ -54,7 +54,7 @@ internal static partial class Program
         SaveRuntime.OnSave("ids");
         True(ProtoIds.GetSnapshot().Compare(ProtoIdSaveRuntime.ReadFooter(path)!).Matches, "footer snapshot");
         True(SaveRuntime.OnPreLoad("ids"), "matching profile");
-        True(Saves.CurrentProtoIdRemap == null, "no-op context");
+        True(ProtoIds.CurrentRemap == null, "no-op context");
         Equal(1001, ProtoIdSaveRuntime.Overrides![new(3, 2, 1)], "embedded BuildBar");
         Equal(2, ProtoIdSaveRuntime.Pending!.Saved.Entries.Single().Count, "model span preserved");
         SaveRuntime.CloseLoadStream();
@@ -68,7 +68,7 @@ internal static partial class Program
         var sideBytes = File.ReadAllBytes(sidecar);
         void CheckRejectedLoad()
         {
-            True(ProtoIdSaveRuntime.Pending == null && Saves.CurrentProtoIdRemap == null && ProtoIdSaveRuntime.Overrides == null,
+            True(ProtoIdSaveRuntime.Pending == null && ProtoIds.CurrentRemap == null && ProtoIdSaveRuntime.Overrides == null,
                 "rejection discards identity and player data together");
             Equal(imports, pre.Imports, "rejected load cannot overwrite mod state");
             using var unlocked = File.Open(sidecar, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
@@ -103,18 +103,18 @@ internal static partial class Program
         CheckRejectedLoad();
         ProtoIdLoadContext.Unavailable = null;
         True(SaveRuntime.OnPreLoad("ids"), "sidecar recovery with complete patches");
-        var map = Saves.CurrentProtoIdRemap!;
+        var map = ProtoIds.CurrentRemap!;
         Equal((1100, 1201, 1103), (map.MapModel(1100), map.MapModel(1101), map.MapModel(1103)), "only the saved variants move");
-        Equal(1202, Saves.CurrentProtoIdRemap!.MapModel(1102), "variant moved");
+        Equal(1202, ProtoIds.CurrentRemap!.MapModel(1102), "variant moved");
         SaveRuntime.CloseLoadStream();
-        True(Saves.CurrentProtoIdRemap == null, "failed load cleanup");
+        True(ProtoIds.CurrentRemap == null, "failed load cleanup");
         SaveRuntime.OnSave("ids");
         True(SaveRuntime.OnPreLoad("ids"), "matching sidecar");
-        True(Saves.CurrentProtoIdRemap == null, "matching profile clears old mapping");
+        True(ProtoIds.CurrentRemap == null, "matching profile clears old mapping");
         SaveRuntime.CloseLoadStream();
         File.WriteAllBytes(path, bytes);
         True(SaveRuntime.OnPreLoad("ids"), "embedded data wins over unrelated sidecar");
-        Equal(1201, Saves.CurrentProtoIdRemap!.MapModel(1101), "embedded source selected");
+        Equal(1201, ProtoIds.CurrentRemap!.MapModel(1101), "embedded source selected");
         SaveRuntime.CloseLoadStream();
         ProtoIdLoadContext.Unavailable = "test guard";
         Equal(imports + 3, pre.Imports, "one preload per accepted profile");

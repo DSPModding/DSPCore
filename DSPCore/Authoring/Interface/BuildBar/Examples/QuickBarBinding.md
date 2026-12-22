@@ -4,13 +4,11 @@
 
 ## 适用时机
 
-- 你的功能已经创建或拿到了 `ItemProto`。
+- 你的功能已经创建或拿到了 `ItemProto`，且需要按原版分类自动排布。
 - 仅需选择原版分类时，在加载结束前调用 `mod.RegisterBuildBarItem(category: 3, item: itemProto)`。同分类同模组每 10 件拆组，余数连续，加载完成后不因解锁重排。
-- 需要固定位置时，另选 `ItemProto.BindBuildBar(...)` 指定分类、行和列。
+- 需要固定位置时，用 `mod.BindBuildBar(new BuildBarSlot(category, row, index), itemId, conflictPolicy)` 指定分类、行和列。
 
-创建新物品时直接在构建器调用 `.BuildBar(3)`。已有物品用 `mod.RegisterBuildBarItem(3, item)`。
-
-Use `.BuildBar(3)` during item construction or `mod.RegisterBuildBarItem(3, item)` for an existing proto. Reserve explicit slots for a fixed layout.
+创建新物品时直接在构建器调用 `.BuildBar(3)` 按分类排布，或用 `.BuildBar(category, row, index, conflictPolicy)` 指定固定槽位。已有物品用 `mod.RegisterBuildBarItem(3, item)` 或 `mod.BindBuildBar(...)`。
 
 ## 关键参数
 
@@ -20,7 +18,9 @@ Use `.BuildBar(3)` during item construction or `mod.RegisterBuildBarItem(3, item
 - `itemId` 或 `ItemProto`：要绑定的物品。
 - `conflictPolicy`：遇到已有作者默认绑定时的策略；默认保留已有绑定，只有传 `BuildBarConflictPolicy.ReplaceExisting` 才覆盖。
 
-玩家覆盖接口使用同一套 `category`、`row`、`index` 槽位模型。原版建造栏的重绑交互会写入这层覆盖；`itemId = 0` 表示玩家显式清空该槽位；`ClearPlayerOverride(...)` 才会删除覆盖，让槽位回到作者默认绑定。
+`mod.BindBuildBar` 返回 `true` 表示写入空槽位、相同物品重复绑定或显式替换成功；返回 `false` 表示参数非法或槽位已有其他作者默认绑定且本次未覆盖。失败时 DSPCore 记录 `buildbar.bind.failed` 诊断，包含槽位、状态、请求物品编号和已有物品编号。
+
+玩家覆盖和绑定查询保留为 DSPCore 内部能力。原版建造栏的重绑交互会写入覆盖层；玩家功能全部保留在底层，但不作为作者公开接口。
 
 ## 运行时前提
 
@@ -31,8 +31,8 @@ Use `.BuildBar(3)` during item construction or `mod.RegisterBuildBarItem(3, item
 ## 常见误用
 
 - 不要把 Proto 创建逻辑放进 BuildBar。
-- 指定固定位置且调用方已经持有 `ItemProto` 时，优先使用 `ItemProto.BindBuildBar(...)`。
-- 等待物品编号时用 `item.BindBuildBarWhenReady(slot)`。需要知道占用情况时用已分配编号的 `item.BindBuildBar(slot)`。
-- 不要把 `SetPlayerOverride(...)` 当作作者默认布局；它用于玩家从原版建造栏或其他 UI 重绑槽位后的覆盖数据。
+- 已有物品需要固定位置时，使用 `mod.BindBuildBar(...)`；新物品编号尚未分配时，使用构建器的 `.BuildBar(category, row, index, conflictPolicy)`，不要传入非正数 `itemId`。
+- 需要覆盖已有作者默认绑定时，显式传 `BuildBarConflictPolicy.ReplaceExisting`；默认策略保留已有绑定并记录诊断。
+- 不要把玩家覆盖或绑定查询当作作者公开 API；它们仅由 DSPCore 运行时、热键交互和存档逻辑使用。
 
 代码示例见 `QuickBarBindingExample.cs`。

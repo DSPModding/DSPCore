@@ -31,8 +31,8 @@ public sealed class DataPhaseOptions
     public string? Purpose { get; set; }
 }
 
-/// <summary>为绑定的模组登记原型数据阶段回调。Registers proto phase callbacks for the bound mod.</summary>
-public static class ModDataPhaseExtensions
+/// <summary>绑定模组的注册与配置入口。Registers and configures features for a bound mod.</summary>
+public static partial class ModExtensions
 {
     /// <summary>获取指定阶段的即时登记上下文，不执行阶段回调。Gets a context for immediate registration without executing phase callbacks.</summary>
     public static ProtoPhaseContext GetData(this ModContext mod, CoreDataPhase phase = CoreDataPhase.Data)

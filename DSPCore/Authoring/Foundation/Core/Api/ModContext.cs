@@ -126,3 +126,8 @@ public sealed partial class ModContext
         return new ModContext(guid!, ModKind.Standard, pluginDirectory, plugin.GetType().Assembly, plugin.Config);
     }
 }
+
+public static partial class ModExtensions
+{
+    private static string Owner(ModContext mod) => mod?.Guid ?? throw new ArgumentNullException(nameof(mod));
+}

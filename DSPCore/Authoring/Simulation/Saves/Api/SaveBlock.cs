@@ -10,7 +10,7 @@ namespace DSPCore;
 /// <param name="Tag">块标识。Block tag.</param>
 /// <param name="Write">写入回调。Write callback.</param>
 /// <param name="Read">读取回调。Read callback.</param>
-public sealed record SaveBlock(string Tag, Action<BinaryWriter> Write, Action<BinaryReader> Read);
+internal sealed record SaveBlock(string Tag, Action<BinaryWriter> Write, Action<BinaryReader> Read);
 
 /// <summary>
 /// 具名存档块的恢复结果。

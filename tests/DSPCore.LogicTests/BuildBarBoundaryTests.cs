@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using DSPCore;
 
 namespace DSPCore.LogicTests;
@@ -14,6 +15,31 @@ internal static class BuildBarBoundaryTests
         PermanentlyFailingResolverRequiresExplicitRetry();
         DeferredResolverReentryIsSafe();
         DeferredAndImmediateConflictOrdering();
+        AuthorBindFacadeReportsConflicts();
+    }
+
+    private static void AuthorBindFacadeReportsConflicts()
+    {
+        var mod = new ModContext("buildbar.facade", ModKind.Standard, AppContext.BaseDirectory, typeof(BuildBarBoundaryTests).Assembly, null);
+        var slot = new BuildBarSlot(3, 2, 1);
+        True(mod.BindBuildBar(slot, 1001), "first facade bind accepted");
+        True(mod.BindBuildBar(slot, 1001), "same-item facade bind accepted");
+        Equal(0, DspCore.Diagnostics.GetIssues().Count(issue => issue.Code == "buildbar.bind.failed"),
+            "accepted facade binds do not record diagnostics");
+
+        False(mod.BindBuildBar(slot, 1002), "occupied facade bind rejected by default policy");
+        var conflict = DspCore.Diagnostics.GetIssues().LastOrDefault(issue => issue.Code == "buildbar.bind.failed");
+        True(conflict != null && conflict.OwnerModGuid == mod.Guid && conflict.Message.Contains("Occupied") &&
+            conflict.Message.Contains("1001") && conflict.Message.Contains("1002"),
+            "conflict diagnostic includes status and both item ids");
+        True(mod.BindBuildBar(slot, 1002, BuildBarConflictPolicy.ReplaceExisting), "explicit replacement accepted");
+        Equal(1002, DspCore.BuildBar.GetEffectiveBindings()[slot], "replacement becomes effective binding");
+        Equal(1, DspCore.Diagnostics.GetIssues().Count(issue => issue.Code == "buildbar.bind.failed"),
+            "replacement does not record another diagnostic");
+
+        False(mod.BindBuildBar(new BuildBarSlot(3, 1, 0), 1003), "invalid facade bind rejected");
+        var invalid = DspCore.Diagnostics.GetIssues().LastOrDefault(issue => issue.Code == "buildbar.bind.failed");
+        True(invalid != null && invalid.Message.Contains("Invalid"), "invalid facade bind records diagnostic");
     }
 
     private static void SupportedSlotBounds()

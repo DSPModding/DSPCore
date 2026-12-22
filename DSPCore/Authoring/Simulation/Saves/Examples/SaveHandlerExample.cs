@@ -7,17 +7,11 @@ namespace ExampleMod;
 // 本文件是文档示例，不参与 DSPCore 编译。
 // This file is a documentation example and is excluded from DSPCore compilation.
 //
-// 用途：
-// - mod.SaveAuto 是简单状态对象的最短入口。
-// - ICoreSaveHandler 是 DSPCore 的完整模组存档处理器接口。
-// - 每个模组三种注册方式只选一种。
-// - 简单存档可以直接使用 BinaryReader/BinaryWriter；可变字段建议结合 SaveBlockFormat。
-//
-// Usage:
-// - 在你的插件 Awake 或功能注册阶段调用 Register。
-// - Export/Import 内部应先写版本号，方便未来迁移。
-// - IntoOtherSave 用于“加载了其他存档但没有本模组数据”的初始化。
-public sealed class SaveHandlerExample : ICoreSaveHandler
+// 在启动时为每个模组选一种存档方式。跨存档数据单独注册。
+// Pick one per-save registration at startup. Register global data separately.
+// Register 使用自动存档，RegisterDelegates 读取旧侧车，RegisterHandler 复用实例方法。
+// Register uses automatic saves, RegisterDelegates imports legacy data, and RegisterHandler reuses instance methods.
+public sealed class SaveHandlerExample
 {
     private static GlobalState? global;
     private static int counter;
@@ -44,7 +38,12 @@ public sealed class SaveHandlerExample : ICoreSaveHandler
             });
     }
 
-    public static void RegisterHandler(ModContext mod) => mod.Save(new SaveHandlerExample());
+    public static SaveHandlerExample RegisterHandler(ModContext mod)
+    {
+        var state = new SaveHandlerExample();
+        mod.Save(state.Export, state.Import, options => options.IntoOtherSave = state.IntoOtherSave);
+        return state;
+    }
 
     public static bool UnregisterHandler(ModContext mod) => mod.RemoveSave();
 
@@ -81,11 +80,14 @@ public sealed class SaveHandlerExample : ICoreSaveHandler
         public int TotalRuns { get; set; }
     }
 
+    public int Counter { get; set; }
+
     public void Export(BinaryWriter writer)
     {
         // 先写格式版本。后续增删字段时用它做迁移。
         // Write a format version first for future migrations.
-        writer.Write(1);
+        writer.Write(2);
+        writer.Write(Counter);
     }
 
     public void Import(BinaryReader reader)
@@ -93,11 +95,18 @@ public sealed class SaveHandlerExample : ICoreSaveHandler
         // 读取版本后根据版本分支处理旧字段。
         // Read the version and branch migration logic from it.
         int version = reader.ReadInt32();
+        Counter = version switch
+        {
+            1 => 0,
+            2 => reader.ReadInt32(),
+            _ => throw new InvalidDataException("Unsupported save version.")
+        };
     }
 
     public void IntoOtherSave()
     {
         // 在这里重置为默认状态，避免上一个存档的数据泄漏到新存档。
         // Reset to defaults here so previous-save state does not leak.
+        Counter = 0;
     }
 }

@@ -7,7 +7,7 @@ namespace DSPCore;
 /// 在同一线程复用序列化缓冲区，仅当内容有变化时才发送快照。
 /// Reuses serialization buffers on one thread and sends a snapshot only when its contents change.
 /// </summary>
-public sealed class SnapshotPublisher
+internal sealed class SnapshotPublisher
 {
     private readonly Action<BinaryWriter> serialize;
     private readonly Func<Action<BinaryWriter>, bool> send;

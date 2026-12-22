@@ -4,7 +4,7 @@ namespace DSPCore;
 /// 描述一次建造栏作者默认绑定请求的结构化结果。
 /// Describes the structured result of an author build bar default binding request.
 /// </summary>
-public sealed record BuildBarBindResult
+internal sealed record BuildBarBindResult
 {
     internal BuildBarBindResult(BuildBarBindStatus status, BuildBarSlot slot, int requestedItemId, int existingItemId, int appliedItemId) =>
         (Status, Slot, RequestedItemId, ExistingItemId, AppliedItemId) = (status, slot, requestedItemId, existingItemId, appliedItemId);

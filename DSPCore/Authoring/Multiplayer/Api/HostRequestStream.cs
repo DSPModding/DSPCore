@@ -8,7 +8,7 @@ namespace DSPCore;
 /// 校验共享同一房间号和递增序号的主机请求，按发送玩家去重。
 /// Validates host requests sharing a room and monotonically increasing sequence, deduplicating per sender.
 /// </summary>
-public sealed class HostRequestStream
+internal sealed class HostRequestStream
 {
     private readonly Dictionary<ushort, (int Visit, long Sequence)> received = new();
     private readonly int lengthLimit;

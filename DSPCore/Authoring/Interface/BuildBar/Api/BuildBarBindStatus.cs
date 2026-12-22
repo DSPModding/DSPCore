@@ -4,7 +4,7 @@ namespace DSPCore;
 /// 建造栏作者默认绑定请求的结果状态。
 /// Result status for an author build bar default binding request.
 /// </summary>
-public enum BuildBarBindStatus
+internal enum BuildBarBindStatus
 {
     /// <summary>
     /// 绑定已写入空槽位。

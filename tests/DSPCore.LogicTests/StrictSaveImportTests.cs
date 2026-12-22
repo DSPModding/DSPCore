@@ -91,7 +91,7 @@ internal static partial class Program
         {
             foreach (var phase in new[] { CoreLoadOrder.Preload, CoreLoadOrder.Postload })
             {
-                first.Save(w => w.Write(12), Import, options =>
+                first.Save(w => w.Write(12), Import, (SaveOptions options) =>
                 {
                     options.IntoOtherSave = () => events.Add("reset");
                     options.LoadOrder = phase;
@@ -114,7 +114,7 @@ internal static partial class Program
                     SaveRuntimePatches.FinalizeLoadCurrentGame(attempt, ref result, null);
                     events.Add("result:" + result);
                     Equal(expected, string.Join(",", events), $"{slot} {phase} {mode}");
-                    True(ProtoIdSaveRuntime.Pending == null && Saves.CurrentProtoIdRemap == null, "no mapping leak");
+                    True(ProtoIdSaveRuntime.Pending == null && ProtoIds.CurrentRemap == null, "no mapping leak");
                     using (File.Open(Path.Combine(GameConfig.gameSaveFolder, slot == "native" ? "native.dspcore" : "legacy.moddsv"), FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
                 }
                 bool early = phase == CoreLoadOrder.Preload;
@@ -151,7 +151,7 @@ internal static partial class Program
             True(SaveRuntimePatches.PreLoadCurrentGame("native", ref original, out var old), "old attempt starts");
             SaveRuntimePatches.FinalizeLoadCurrentGame(old, ref original, null);
             False(original, "cleanup exception cannot hide rejection");
-            True(next != null && Saves.CurrentProtoIdRemap != null, "old finalizer does not clear retry");
+            True(next != null && ProtoIds.CurrentRemap != null, "old finalizer does not clear retry");
             SaveRuntimePatches.FinalizeLoadCurrentGame(next, ref retry, null);
             True(retry, "retry still returns success");
             Equal("before,import:12,finished:False,before,import:12,neighbor:34,mapped:9100,after,finished:True",

@@ -4,14 +4,10 @@ using System.IO;
 
 namespace DSPCore;
 
-/// <summary>提供绑定模组的可选联机入口。Provides optional multiplayer operations for the bound mod.</summary>
-public static class ModContextMultiplayer
+public static partial class ModExtensions
 {
-    private static string Owner(ModContext mod) =>
-        mod?.Guid ?? throw new ArgumentNullException(nameof(mod));
-
     /// <summary>创建按玩家和会话去重的主机请求流，上限包含 16 字节请求头。Creates a per-player, session-aware request stream with the 16-byte header included in its limit.</summary>
-    public static HostRequestStream CreateHostRequestStream(this ModContext mod, int maxLength)
+    internal static HostRequestStream CreateHostRequestStream(this ModContext mod, int maxLength)
     {
         _ = Owner(mod);
         return new HostRequestStream(maxLength);
@@ -37,7 +33,7 @@ public static class ModContextMultiplayer
         Multiplayer.RegisterClientIntoOtherSave(Owner(mod), intoOtherSave);
 
     /// <summary>绑定只发送的数据包编号，不注册接收回调。Binds a send-only packet ID without registering a receiver.</summary>
-    public static PacketSender CreatePacketSender(this ModContext mod, string packetId)
+    internal static PacketSender CreatePacketSender(this ModContext mod, string packetId)
     {
         _ = Owner(mod);
         return new PacketSender(packetId);
@@ -58,7 +54,7 @@ public static class ModContextMultiplayer
     }
 
     /// <summary>绑定只发送的主机转发编号，不注册主机处理器。Binds a send-only host relay ID without registering a host handler.</summary>
-    public static MultiplayerMessageSender CreateHostRelaySender(this ModContext mod, string packetId)
+    internal static MultiplayerMessageSender CreateHostRelaySender(this ModContext mod, string packetId)
     {
         _ = Owner(mod);
         return new MultiplayerMessageSender(packetId, Multiplayer.SendHostRelay, Multiplayer.SendHostRelay);
@@ -79,7 +75,7 @@ public static class ModContextMultiplayer
     }
 
     /// <summary>绑定只发送的状态变更编号，不注册应用回调。Binds a send-only state-change ID without registering an apply callback.</summary>
-    public static MultiplayerMessageSender CreateStateChangeSender(this ModContext mod, string packetId)
+    internal static MultiplayerMessageSender CreateStateChangeSender(this ModContext mod, string packetId)
     {
         _ = Owner(mod);
         return new MultiplayerMessageSender(packetId, Multiplayer.SendStateChange, Multiplayer.SendStateChange);
@@ -100,7 +96,7 @@ public static class ModContextMultiplayer
     }
 
     /// <summary>绑定星球请求编号，不注册本地导入或导出回调。Binds a planet request ID without registering local import or export callbacks.</summary>
-    public static PlanetDataRequest CreatePlanetDataRequest(this ModContext mod, string requestId)
+    internal static PlanetDataRequest CreatePlanetDataRequest(this ModContext mod, string requestId)
     {
         _ = Owner(mod);
         return new PlanetDataRequest(requestId);
@@ -125,7 +121,7 @@ public static class ModContextMultiplayer
     }
 
     /// <summary>复用存档处理器注册自动同步，默认通道编号为 save。Registers automatic sync from a save handler using the default channel ID save.</summary>
-    public static AutoSyncChannel RegisterAutoSync(this ModContext mod, ICoreSaveHandler saveHandler, string id = "save",
+    internal static AutoSyncChannel RegisterAutoSync(this ModContext mod, ICoreSaveHandler saveHandler, string id = "save",
         Action<AutoSyncOptions>? configure = null)
     {
         if (saveHandler == null) throw new ArgumentNullException(nameof(saveHandler));
@@ -221,7 +217,7 @@ public static class ModContextMultiplayer
     }
 
     /// <summary>向指定玩家补发主机队列中匹配该键的物品。Delivers pending items matching the key to the specified player.</summary>
-    public static void DeliverPendingPlayerItems(this ModContext mod, ushort playerId, string deliveryKey)
+    internal static void DeliverPendingPlayerItems(this ModContext mod, ushort playerId, string deliveryKey)
     {
         _ = Owner(mod);
         Multiplayer.DeliverPendingPlayerItems(playerId, deliveryKey);

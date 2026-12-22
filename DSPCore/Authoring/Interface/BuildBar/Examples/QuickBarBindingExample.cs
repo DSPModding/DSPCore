@@ -8,11 +8,13 @@ public static class QuickBarBindingExample
     public static bool RegisterGrouped(ModContext mod, ItemProto item) =>
         mod.RegisterBuildBarItem(3, item);
 
-    // 编号稍后分配时接受延迟绑定。Queue an item whose ID may be assigned later.
-    public static bool RegisterPending(ItemProto item) =>
-        item.BindBuildBarWhenReady(new BuildBarSlot(3, 2, 5));
+    // 为已有物品请求固定槽位；冲突时保留已有绑定并记录诊断。
+    // Request a fixed slot for an existing item; a conflict keeps the existing binding and records a diagnostic.
+    public static bool RegisterFixed(ModContext mod, int itemId) =>
+        mod.BindBuildBar(new BuildBarSlot(3, 2, 6), itemId);
 
-    // 对已分配编号的物品检查冲突。Check a fixed slot for a resolved item.
-    public static BuildBarBindResult RegisterFixed(ItemProto item) =>
-        item.BindBuildBar(new BuildBarSlot(3, 2, 6));
+    // 需要明确覆盖已有作者默认绑定时传入覆盖策略。
+    // Pass the replacement policy to explicitly replace an existing author default.
+    public static bool ReplaceFixed(ModContext mod, int itemId) =>
+        mod.BindBuildBar(new BuildBarSlot(3, 2, 6), itemId, BuildBarConflictPolicy.ReplaceExisting);
 }
