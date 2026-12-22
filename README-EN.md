@@ -253,7 +253,9 @@ All author-facing APIs live in `namespace DSPCore;`. Every capability directory 
 | Stellar rendering | `StellarVirtualMapping`, `VirtualMappedMesh.Draw(...)` | Map vertices relative to the camera to preserve depth ordering with Dyson shells | [Per-vertex mapping](DSPCore/Authoring/Simulation/MegaStructures/README-EN.md#per-vertex-mapping) |
 | Virtual factory statistics | `mod.RegisterVirtualStatSource` / `mod.TryGetVirtualFactoryStat` / `mod.TryGetVirtualTrafficStat` | Include orbital production and research in vanilla statistics, charts and tips | [Statistics](DSPCore/Authoring/Simulation/Statistics/README-EN.md) |
 | Logistics ships | `mod.RegisterLogisticsShipModifier` / `mod.RegisterLogisticsTripEnergyModifier` | Compose per-ship sail and warp speeds and adjust trip energy costs | [Logistics](DSPCore/Authoring/Simulation/Logistics/README-EN.md) |
-| Custom Veins & Planet Themes | `mod.CreateVein` / `mod.ModifyPlanetTheme` / `theme.SetVeinDistribution` | Contiguous custom vein IDs (15..63), auto tinting, and planet theme distribution resizing | [Veins](DSPCore/Authoring/Content/Veins/README-EN.md) / [PlanetThemes](DSPCore/Authoring/Content/PlanetThemes/README-EN.md) |
+| Content files | `mod.ImportContent` / `Vanilla.Item` | Import editor JSON or reference named vanilla IDs | [Content](DSPCore/Authoring/Content/DataPhases/README-EN.md) |
+| HUD | `mod.AddHudEntry` | Shared draggable launcher | [HUD](DSPCore/Authoring/Interface/UI/README-EN.md) |
+| Custom Veins & Planet Themes | `mod.CreateVein` / `mod.ModifyPlanetTheme` / `theme.SetVeinDistribution` | Stable IDs in 15..63, required normal or rare category, automatic tinting and independent distributions | [Veins](DSPCore/Authoring/Content/Veins/README-EN.md) / [PlanetThemes](DSPCore/Authoring/Content/PlanetThemes/README-EN.md) |
 | Saves & Global Saves | `mod.SaveAuto<T>` / `mod.GlobalSaveAuto<T>` / `mod.Save` / `SaveBlockFormat` | `.dspcore` sidecars, collection/nested auto-serialization, and cross-save `GlobalSaves.dspcore` | [Saves](DSPCore/Authoring/Simulation/Saves/README-EN.md) |
 
 ### Interface
@@ -282,8 +284,8 @@ During the transition period, players can keep legacy libraries enabled alongsid
 
 | Legacy Library | Runtime Coexistence | Recommended DSPCore API |
 | --- | --- | --- |
-| `CommonAPI` | Coordinates external `TabSystem` slots/offsets, `CustomKeyBindSystem` max key IDs, `CommonAPIPreloader.dll` field deferral, and patch ordering | `ModContext`, `Builders`, `Tabs`, `KeyBinds`, `GameEnums`, `Components`, `PlanetSystems` |
-| `LDBTool` | `VFPreload` phase patches run after `LDBTool` and rebuild derived caches safely | `mod.Data` / `mod.DataUpdates` / `mod.DataFinalFixes` & fluent builders |
+| `CommonAPI` | [Routes supported tabs, keys and translations](DSPCore/Compatibility/Takeover/README-EN.md) while keeping original IDs and objects | `ModContext`, `Builders`, `Tabs`, `KeyBinds`, `GameEnums`, `Components`, `PlanetSystems` |
+| `LDBTool` | Routes eligible prototype groups and edits, leaving conflicting groups to LDBTool | `mod.Data` / `mod.DataUpdates` / `mod.DataFinalFixes` & fluent builders |
 | `DSPModSave` | Separate `.dspcore` sidecar plus bridging for legacy `.moddsv` migration imports | `mod.SaveAuto<TState>` / `mod.GlobalSaveAuto<TState>` / `mod.Save` |
 | `BuildBarTool` | `UIBuildMenu.StaticLoad` patch runs after `BuildBarTool` while preserving author defaults and player overrides | `mod.RegisterBuildBarItem` / `ItemProtoBuilder.BuildBar` |
 | `RebindBuildBar` | Imports row-1 `BuildBarBinds` from `CustomBarBind.cfg` when no DSPCore BuildBar save exists; does not take over its UI | Players can use DSPCore's built-in build-bar hotkeys directly |

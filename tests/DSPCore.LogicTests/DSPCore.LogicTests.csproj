@@ -189,6 +189,10 @@
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Planets\Api\PlanetSystemRegistry.cs" Link="Linked\PlanetSystemRegistry.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Planets\Api\PlanetSystems.cs" Link="Linked\PlanetSystems.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\DataPhases\Api\ContentCreation.cs" Link="Linked\ContentCreation.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Api\ModContextHud.cs" Link="Linked\ModContextHud.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Interface\UiRuntime\HudRuntime.cs" Link="Linked\HudRuntime.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Content\DataPhases\Api\ContentFile.cs" Link="Linked\ContentFile.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Content\DataPhases\Api\Vanilla.cs" Link="Linked\Vanilla.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Builders\Api\ItemProtoBuilder.cs" Link="Linked\ItemProtoBuilder.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Builders\Api\RecipeProtoBuilder.cs" Link="Linked\RecipeProtoBuilder.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Techs\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
@@ -259,6 +263,7 @@
     <Compile Include="..\..\DSPCore\Systems\Content\IconProjection\VirtualIconSourcePath.cs" Link="Linked\VirtualIconSourcePath.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\IconProjection\VirtualIconRuntimePatches.cs" Link="Linked\VirtualIconRuntimePatches.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\IconProjection\IconSetDxbcPatcher.cs" Link="Linked\IconSetDxbcPatcher.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Content\IconProjection\IconSetShaderPatcher.Resources.cs" Link="Linked\IconSetShaderPatcher.Resources.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\ModelProjection\ModelRuntime.cs" Link="Linked\ModelRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\PlanetLifecycle\PlanetLifecycleRuntime.cs" Link="Linked\PlanetLifecycleRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Simulation\SaveBridge\GlobalSaveRuntime.cs" Link="Linked\GlobalSaveRuntime.cs" />
@@ -273,6 +278,7 @@
     <Compile Include="..\..\DSPCore\Systems\Multiplayer\NebulaBridgeLoader.cs" Link="Linked\NebulaBridgeLoader.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\GameEnumProjection\ItemTypeRuntime.cs" Link="Linked\ItemTypeRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\VeinProjection\VeinRuntime.cs" Link="Linked\VeinRuntime.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Content\VeinProjection\VeinShaderPrograms.cs" Link="Linked\VeinShaderPrograms.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\VeinProjection\PlanetThemeRuntime.cs" Link="Linked\PlanetThemeRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\GameEnumProjection\RecipeTypeRuntime.cs" Link="Linked\RecipeTypeRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Foundation\Diagnostics\DiagnosticRuntime.cs" Link="Linked\DiagnosticRuntime.cs" />

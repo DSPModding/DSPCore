@@ -377,7 +377,7 @@ internal static class IconSetDxbcPatcher
         float invGrid,
         bool isWarningShader,
         bool allowPixelShader,
-        out int totalPatchedOps)
+        out int totalPatchedOps, Func<byte[], byte[]>? rewritePrograms = null)
     {
         totalPatchedOps = 0;
         if (shaderObj == null || shaderObj.Length < 64) return null;
@@ -458,7 +458,12 @@ internal static class IconSetDxbcPatcher
                         }
 
                         int chunkOps = 0;
-                        for (int d = 0; d <= decomp.Length - 32; d++)
+                        if (rewritePrograms != null)
+                        {
+                            decomp = rewritePrograms(decomp);
+                            chunkOps = 1;
+                        }
+                        else for (int d = 0; d <= decomp.Length - 32; d++)
                         {
                             if (decomp[d] == 'D' && decomp[d + 1] == 'X' && decomp[d + 2] == 'B' && decomp[d + 3] == 'C')
                             {
@@ -538,7 +543,7 @@ internal static class IconSetDxbcPatcher
         string unityVersion,
         int targetPlatform,
         byte[] shaderTypeHash,
-        IReadOnlyList<(string AssetKey, byte[] ShaderBytes)> shaders, int gridCount = VanillaGridCount)
+        IReadOnlyList<(string AssetKey, byte[] ShaderBytes)> shaders, int gridCount = VanillaGridCount, string? bundleId = null)
     {
         if (shaderTypeHash == null || shaderTypeHash.Length != 16)
         {
@@ -546,7 +551,7 @@ internal static class IconSetDxbcPatcher
         }
 
         byte[] cabBytes = BuildSerializedFileV22(unityVersion, targetPlatform, shaderTypeHash, shaders);
-        string cabName = "CAB-dspcore-iconset-shaders-" + gridCount;
+        string cabName = bundleId ?? "CAB-dspcore-iconset-shaders-" + gridCount;
 
         byte[] blockInfo;
         using (var biMs = new MemoryStream())

@@ -11,8 +11,9 @@ internal static class UiWindowRuntimePatches
 {
     [HarmonyPostfix]
     [HarmonyPatch(typeof(UIRoot), "_OnDestroy")]
-    private static void UIRoot_OnDestroy_Postfix()
+    private static void UIRoot_OnDestroy_Postfix(UIRoot __instance)
     {
+        if (!UIRoot.instance || ReferenceEquals(UIRoot.instance, __instance)) HudRuntime.Reset();
         UiWindowManager.FreeAllWindows();
         UiResearchResultDialogRuntime.Reset();
         TabRuntime.Reset();
@@ -28,12 +29,20 @@ internal static class UiWindowRuntimePatches
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(UIRoot), "_OnUpdate")]
-    private static void UIRoot_OnUpdate_Postfix()
+    private static void UIRoot_OnUpdate_Postfix(UIRoot __instance)
     {
         if (BuildingWindowRuntime.HasBindings)
             BuildingWindowRuntime.Tick(GameMain.isRunning ? GameMain.mainPlayer?.factory : null);
         UiWindowManager.UpdateAllWindows();
         UiResearchResultDialogRuntime.Tick();
+        if (HudRuntime.HasEntries && ReferenceEquals(__instance, UIRoot.instance))
+        {
+            var game = __instance.uiGame;
+            HudRuntime.Tick(GameMain.isRunning && game != null && game.active && !DSPGame.IsMenuDemo &&
+                !DSPGame.IsCombatCutscene && DSPGame.LoadDemoIndex == 0 && !VFInput.inFullscreenGUI &&
+                (game.escMenu == null || !game.escMenu.active) && game.tankWindow != null
+                ? game.tankWindow.transform.parent as UnityEngine.RectTransform : null);
+        }
     }
 
     private static readonly ConditionalWeakTable<UnityEngine.UI.Text, object> RichTitleOverrides = new();
@@ -59,12 +68,17 @@ internal static class UiWindowRuntimePatches
     [HarmonyPatch(typeof(UIGame), nameof(UIGame.ShutAllFunctionWindow))]
     private static void UIGame_ShutAllFunctionWindow_Postfix()
     {
+        HudRuntime.Collapse();
         UiWindowManager.CloseFunctionalWindows();
     }
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(UIGame), "_OnClose")]
-    private static void AfterGameClose() => BuildingWindowRuntime.Clear();
+    private static void AfterGameClose(UIGame __instance)
+    {
+        if (!UIRoot.instance || ReferenceEquals(UIRoot.instance.uiGame, __instance)) HudRuntime.Reset();
+        BuildingWindowRuntime.Clear();
+    }
 
     [HarmonyPrefix]
     [HarmonyPatch(typeof(PlanetFactory), nameof(PlanetFactory.RemoveEntityWithComponents))]
@@ -136,6 +150,6 @@ internal static class UiWindowRuntimePatches
             __instance.escMenu != null && __instance.escMenu.active,
             VFInput.inFullscreenGUI);
         if (UiWindowRules.ShouldConsumeWindowEscape(VFInput.escape, VFInput.delayedEscape, GameMain.isRunning, vanillaActive)
-            && UiWindowManager.TryCloseTopWindowForEscape()) VFInput.UseEscape();
+            && (HudRuntime.Collapse() || UiWindowManager.TryCloseTopWindowForEscape())) VFInput.UseEscape();
     }
 }

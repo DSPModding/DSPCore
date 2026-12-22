@@ -89,6 +89,8 @@ function Check-Shape($type, $method) {
 $order = @{}
 # Upper bounds count the receiver separately. Each exception is a specific family of inseparable inputs.
 $groupedInputs = @{
+    'VeinExtensions.CreateVein'=4
+    'ModContextHud.AddHudEntry'=4
     # Identity, item profile, icon/tag and location must be valid together before registration.
     'ProtoPhaseContext.CreateItem'=6; 'ProtoPhaseContext.CreateBuilding'=6
     # A rectangle, its parent and the value or rendering callback displayed inside it.

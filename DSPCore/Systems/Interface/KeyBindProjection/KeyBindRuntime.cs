@@ -23,6 +23,8 @@ internal static class KeyBindRuntime
     private static readonly Dictionary<string, CachedKeyEntry> EntriesById = new(StringComparer.Ordinal);
     private static readonly Dictionary<(string Owner, string Id), CachedKeyEntry> ScopedEntries = new();
     private static readonly Dictionary<string, KeyBindDescriptor> RegisteredDescriptors = new(StringComparer.Ordinal);
+    // External bindings share the options and input arrays but keep their own persistence and label keys.
+    private static readonly Dictionary<string, BuiltinKey> ExternalKeys = new(StringComparer.Ordinal);
     private static int labelRevision = -1;
     private static readonly HashSet<string> InvalidKeyWarnings = new(StringComparer.Ordinal);
     private static CachedKeyEntry[] callbackEntries = Array.Empty<CachedKeyEntry>();
@@ -32,6 +34,37 @@ internal static class KeyBindRuntime
     private static bool runtimeArraysReady;
     private static bool customKeysLoaded;
     private static readonly Dictionary<string, (int Id, CombineKey Key)> PendingKeys = new(StringComparer.Ordinal);
+
+    internal static bool TryAdopt(KeyBindDescriptor descriptor, BuiltinKey key)
+    {
+        if (key.id < VanillaKeyLimit || key.id > KeyBindCapacity.Current || string.IsNullOrWhiteSpace(key.name) ||
+            key.name != descriptor.Id || key.name != key.name.Trim() || DSPGame.key?.builtinKeys is not { } keys) return false;
+        var id = DescriptorKey(descriptor);
+        bool existing = ExternalKeys.TryGetValue(id, out var previous);
+        if (existing ? !previous.Equals(key) : DspCore.KeyBinds.GetSnapshot().Any(d => DescriptorKey(d) == id))
+            return false;
+        bool present = false;
+        foreach (var row in keys)
+        {
+            if (row.id != key.id && row.name != key.name) continue;
+            if (present || !row.Equals(key)) return false;
+            present = true;
+        }
+        KeyBindCapacity.Current = Math.Max(KeyBindCapacity.Current, key.id + 1);
+        EnsureRuntimeArraysCore();
+        if (!present)
+        {
+            Array.Resize(ref keys, keys.Length + 1);
+            keys[keys.Length - 1] = key;
+            DSPGame.key.builtinKeys = keys;
+        }
+        if (!existing)
+        {
+            ExternalKeys.Add(id, key);
+            DspCore.KeyBinds.Register(descriptor);
+        }
+        return true;
+    }
 
     public static void Update()
     {
@@ -112,6 +145,7 @@ internal static class KeyBindRuntime
         {
             var descriptor = descriptors[i];
             var descriptorKey = DescriptorKey(descriptor);
+            if (ExternalKeys.ContainsKey(descriptorKey)) continue;
             if (!descriptor.CanOverride)
             {
                 RegisteredDescriptors.Remove(descriptorKey);
@@ -148,6 +182,7 @@ internal static class KeyBindRuntime
             RegisteredDescriptors[descriptorKey] = descriptor;
         }
 
+        if (nextId > maxExistingId + 1) LegacyCoexistenceRuntime.ReserveKeyIdsThrough(nextId - 1);
         KeyBindCapacity.Current = Math.Max(OverrideKeyCapacity, nextId);
         DSPGame.key.builtinKeys = keys.ToArray();
         vanillaKeysExpanded = true;
@@ -300,6 +335,7 @@ internal static class KeyBindRuntime
     internal static void ResetForTests()
     {
         RegisteredKeys.Clear();
+        ExternalKeys.Clear();
         EntriesById.Clear();
         ScopedEntries.Clear();
         RegisteredDescriptors.Clear();
@@ -497,7 +533,9 @@ internal static class KeyBindRuntime
             var builtinId = -1;
             var hasDefault = false;
             CombineKey defaultKey = default;
-            if (descriptor.CanOverride && RegisteredKeys.TryGetValue(DescriptorKey(descriptor), out var builtInKey))
+            var descriptorKey = DescriptorKey(descriptor);
+            if (ExternalKeys.TryGetValue(descriptorKey, out var builtInKey) ||
+                (descriptor.CanOverride && RegisteredKeys.TryGetValue(descriptorKey, out builtInKey)))
             {
                 builtinId = builtInKey.id;
                 defaultKey = builtInKey.key;
@@ -655,7 +693,7 @@ internal static class KeyBindRuntime
     {
         foreach (var descriptor in DspCore.KeyBinds.GetSnapshot())
         {
-            if (descriptor.CanOverride && !string.IsNullOrWhiteSpace(descriptor.DisplayName))
+            if (descriptor.CanOverride && !ExternalKeys.ContainsKey(DescriptorKey(descriptor)) && !string.IsNullOrWhiteSpace(descriptor.DisplayName))
                 yield return ("KEY" + BuildKeyName(descriptor), descriptor.DisplayName);
         }
     }
@@ -772,6 +810,7 @@ internal static class KeyBindRuntimePatches
     }
 
     [HarmonyPrefix]
+    [HarmonyAfter(LegacyPluginGuids.CommonApi)]
     [HarmonyPatch(typeof(GameOption), nameof(GameOption.ImportXML))]
     private static void OnImportXml()
     {
@@ -787,10 +826,11 @@ internal static class KeyBindRuntimePatches
     }
 
     [HarmonyTranspiler]
+    [HarmonyAfter(LegacyPluginGuids.CommonApi)]
     [HarmonyPatch(typeof(GameOption), nameof(GameOption.InitKeys))]
     private static IEnumerable<CodeInstruction> PatchInitKeys(IEnumerable<CodeInstruction> instructions)
     {
-        return KeyBindCapacity.ReplaceFirstI4(instructions, 256);
+        return ReplaceKeyArrayCapacity(instructions, window: false);
     }
 
     [HarmonyTranspiler]
@@ -830,13 +870,36 @@ internal static class KeyBindRuntimePatches
     }
 
     [HarmonyTranspiler]
+    [HarmonyAfter(LegacyPluginGuids.CommonApi)]
     [HarmonyPatch(typeof(UIOptionWindow), "_OnOpen")]
     private static IEnumerable<CodeInstruction> PatchOptionWindowOpen(IEnumerable<CodeInstruction> instructions)
     {
-        return KeyBindCapacity.ReplaceFirstI4(instructions, 256);
+        return ReplaceKeyArrayCapacity(instructions, window: true);
+    }
+
+    // InitKeys writes this.overrideKeys. _OnOpen writes tempOption.overrideKeys through its address.
+    internal static IEnumerable<CodeInstruction> ReplaceKeyArrayCapacity(IEnumerable<CodeInstruction> instructions, bool window)
+    {
+        var code = instructions.ToList();
+        var overrides = AccessTools.Field(typeof(GameOption), nameof(GameOption.overrideKeys));
+        int local = window ? 4 : 3;
+        for (int i = 0; i + local + 2 < code.Count; i++)
+        {
+            var size = code[i];
+            if ((!size.LoadsConstant(256) && !size.LoadsConstant(512)) || code[i + 1].opcode != OpCodes.Stloc_0 ||
+                code[i + 2].opcode != OpCodes.Ldarg_0 || (window && code[i + 3].opcode != OpCodes.Ldflda) ||
+                code[i + local].opcode != OpCodes.Ldloc_0 || code[i + local + 1].opcode != OpCodes.Newarr ||
+                !Equals(code[i + local + 1].operand, typeof(CombineKey)) || code[i + local + 2].opcode != OpCodes.Stfld ||
+                !Equals(code[i + local + 2].operand, overrides)) continue;
+            size.opcode = OpCodes.Ldsfld;
+            size.operand = AccessTools.Field(typeof(KeyBindCapacity), nameof(KeyBindCapacity.Current));
+            break;
+        }
+        return code;
     }
 
     [HarmonyTranspiler]
+    [HarmonyAfter(LegacyPluginGuids.CommonApi)]
     [HarmonyPatch(typeof(GameOption), nameof(GameOption.ExportXML))]
     private static IEnumerable<CodeInstruction> PatchExportXml(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
     {

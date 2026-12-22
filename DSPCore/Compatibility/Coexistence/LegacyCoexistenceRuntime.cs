@@ -109,7 +109,10 @@ internal static class LegacyCoexistenceRuntime
 
             if (lastIdField?.GetValue(registry) is int lastId && slotValue >= lastId)
             {
-                lastIdField.SetValue(registry, slotValue + 1);
+                // Registry.Register pre-increments lastId and appends the corresponding data slot.
+                if (AccessTools.Field(registryType, "data")?.GetValue(registry) is IList data)
+                    while (data.Count <= slotValue) data.Add(null);
+                lastIdField.SetValue(registry, slotValue);
             }
         }
         catch (Exception ex)
@@ -134,7 +137,7 @@ internal static class LegacyCoexistenceRuntime
                 var count = 0;
                 for (var i = 0; i < tabs.Length; i++)
                 {
-                    if (tabs.GetValue(i) != null)
+                    if (tabs.GetValue(i) is { } tab && !LegacyTabs.IsAdopted(tab))
                     {
                         count++;
                     }
@@ -148,6 +151,19 @@ internal static class LegacyCoexistenceRuntime
         }
 
         return 0;
+    }
+
+    internal static void ReserveKeyIdsThrough(int id)
+    {
+        if (id < 256 || !LegacyKeys.IsAttached) return;
+        try
+        {
+            var type = FindCommonApiType(CommonApiKeyBindSystemTypeName);
+            if (type == null || AccessTools.Field(type, "keyRegistry")?.GetValue(null) is not { } registry) return;
+            var field = AccessTools.Field(registry.GetType(), "lastId");
+            if (field?.GetValue(registry) is int last && last < id) field.SetValue(registry, id);
+        }
+        catch (Exception ex) { DspCore.Logger?.LogWarning($"Failed to reserve key {id}: {ex.Message}"); }
     }
 
     public static int GetMaxExternalKeyBindId()

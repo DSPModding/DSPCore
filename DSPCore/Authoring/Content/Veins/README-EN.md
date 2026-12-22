@@ -8,7 +8,7 @@ Register once the product ID is known in `Awake` or a data phase, by the end of 
 
 ```csharp
 var mod = DspCore.Bind(this);
-int veinId = mod.CreateVein("aluminum", oreItemId, new Color32(140, 155, 170, 255))
+int veinId = mod.CreateVein("aluminum", oreItemId, VeinCategory.Normal, new Color32(140, 155, 170, 255))
     .Name("vein.aluminum.name")
     .Description("vein.aluminum.desc")
     .Icon("Assets/mymod/icons/vein-aluminum")
@@ -17,10 +17,16 @@ int veinId = mod.CreateVein("aluminum", oreItemId, new Color32(140, 155, 170, 25
 mod.ModifyPlanetTheme(1, theme => theme.SetVeinDistribution(veinId, spotCount: 2, veinCount: 1f, opacity: 1f));
 ```
 
-- `CreateVein` starts a draft. Supply a nonempty local key without a colon, a product item ID from 1 to 11999 and a color. The name defaults to the key. Use `.Name(nameKey)` to override it. `Register()` publishes a snapshot and returns the ID. Registering the same key for the same mod replaces the declaration and retains the ID. Draft edits leave earlier snapshots intact. Use the returned ID for both ordinary and rare vein distribution.
+- `CreateVein` starts a draft. Supply a nonempty local key without a colon, a product item ID from 1 to 11999, a detail category and a color. Specify either `VeinCategory.Normal` or `VeinCategory.Rare`. Passing `default` or any other value throws `ArgumentOutOfRangeException`. The name defaults to the key. Use `.Name(nameKey)` to override it. `Register()` publishes a snapshot and returns the ID. Registering the same key for the same mod replaces the declaration and retains the ID. Draft edits leave earlier snapshots intact. Use the returned ID for both ordinary and rare vein distribution.
 - `Description` and `Icon(path, tag)` default to empty text, path and tag. Virtual icon paths are supported. `MiningTime` takes positive ticks and defaults to 60. `MiningEffect` and `MiningAudio` default to 1 and 122. `Model` takes a contiguous range within 1 through 2047 and defaults to one model starting at 1. `MinerModels` defaults to base 58 and circle 59. `CircleRadius` defaults to 1. `ShowInSandbox(false)` disables automatic placement in open sandbox slots.
 - The last call for each setting wins. `Configure(v => ...)` runs on each projection before proto preload. If the callback throws, changes the ID or supplies an invalid product, duration or model range, DSPCore logs an error and restores the ID and these mining and model fields. Cache rebuilds refresh production masks after vein and theme changes.
-- Rock models 1 and 2 use packed colors. Crystal models keep their vanilla type state. The Advanced Mining Machine and miner circle use the generated `_VeinColorTex`. The preloader also supplies missing `PlanetData.birthResourcePoint2..4` fields.
+- On Direct3D 11, stone and metal shaders look up colors by vein ID, preserving animation state and highlights. Other backends or unsupported shader variants retain vanilla shading and log a warning. The Advanced Mining Machine and miner circle use the generated `_VeinColorTex`. The preloader also supplies missing `PlanetData.birthResourcePoint2..4` fields.
+
+## Planet and star details
+
+`VeinCategory.Normal` places a vein after coal. `VeinCategory.Rare` places it after the vanilla rare veins. Each section lists custom veins by ascending ID, skipping gaps. Planet details keep the ocean, terrain, wind and solar rows between the two sections. Oil retains its highlight and per-second rate.
+
+Both panels keep the vanilla observation and filter rules. In planet details, the mining rate filter requires positive output for normal veins. Rare veins require a positive deposit count. Star details require a positive amount after filtering. When existing rows refresh with insufficient observation, normal veins keep their names and rare veins appear as unknown rare signals. Category leaves IDs, tints and planet generation unchanged. Configure theme distribution separately with `SetVeinDistribution` or `SetRareVein`.
 
 ## Queries and saves
 

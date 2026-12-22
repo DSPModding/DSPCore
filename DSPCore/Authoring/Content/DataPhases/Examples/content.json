@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "format": "dspcore-content",
+  "tabs": [
+    {
+      "slot": 9,
+      "id": "line",
+      "title": "Line"
+    }
+  ],
+  "items": [
+    {
+      "id": 1101,
+      "gridIndex": 9101
+    },
+    {
+      "id": 8100,
+      "key": "press",
+      "prefabPath": "Entities/Prefabs/assembler-mk-1",
+      "stackSize": 50,
+      "iconPath": "press.png",
+      "iconTag": "press",
+      "gridIndex": 9102
+    }
+  ],
+  "recipes": [
+    {
+      "id": 8200,
+      "key": "press",
+      "type": 4,
+      "items": [
+        1101
+      ],
+      "itemCounts": [
+        2
+      ],
+      "results": [
+        8100
+      ],
+      "resultCounts": [
+        1
+      ],
+      "timeSpend": 120
+    }
+  ],
+  "techs": [
+    {
+      "id": 8300,
+      "key": "forming",
+      "x": 3,
+      "y": 4,
+      "hashNeeded": 3600,
+      "items": [
+        6001
+      ],
+      "itemPoints": [
+        10
+      ],
+      "unlockRecipes": [
+        8200
+      ],
+      "preTechs": [
+        1001
+      ]
+    }
+  ]
+}

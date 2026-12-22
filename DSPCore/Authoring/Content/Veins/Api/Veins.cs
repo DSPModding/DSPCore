@@ -7,11 +7,11 @@ namespace DSPCore;
 /// <summary>以当前模组身份声明矿脉和原版颜色。Declares veins and vanilla tints for the bound mod.</summary>
 public static class VeinExtensions
 {
-    /// <summary>用本地键创建矿脉声明，调用 Register 后分配编号。Starts a local vein declaration and allocates its ID on Register.</summary>
-    public static VeinBuilder CreateVein(this ModContext mod, string key, int miningItemId, Color32 color)
+    /// <summary>用本地键、产物、详情分类与颜色创建矿脉声明，调用 Register 后分配编号。Starts a vein declaration with a local key, product, detail category and color and allocates its ID on Register.</summary>
+    public static VeinBuilder CreateVein(this ModContext mod, string key, int miningItemId, VeinCategory category, Color32 color)
     {
         if (mod == null) throw new ArgumentNullException(nameof(mod));
-        return new VeinBuilder(new VeinDescriptor(mod, key, key, miningItemId, color));
+        return new VeinBuilder(new VeinDescriptor(mod, key, key, miningItemId, category, color));
     }
 
     /// <summary>

@@ -16,6 +16,20 @@ internal sealed class TabRegistry
 
     internal int Version => version;
 
+    internal bool TryAdopt(CoreTabDescriptor descriptor, int slot)
+    {
+        if (slot < TabSlot.FirstCustomValue || slot > int.MaxValue / 10000 ||
+            string.IsNullOrWhiteSpace(descriptor.Id) || descriptor.Id != descriptor.Id.Trim() ||
+            string.IsNullOrWhiteSpace(descriptor.OwnerModGuid)) return false;
+        var key = (descriptor.OwnerModGuid, descriptor.Id);
+        if (tabs.TryGetValue(key, out var existing)) return existing.Slot.Value == slot && existing.Descriptor == descriptor;
+        if (tabs.Values.Any(tab => tab.Slot.Value == slot)) return false;
+        tabs.Add(key, new TabRegistration(descriptor, new TabSlot(slot)));
+        nextCustomSlot = Math.Max(nextCustomSlot, slot + 1);
+        version++;
+        return true;
+    }
+
     /// <summary>
     /// 注册一个分页；同一模组的同一 ID 会替换描述但保留原槽位，不同模组的同名 ID 各自分配独立槽位。
     /// Registers a tab; the same mod and id replaces the descriptor while keeping its slot, and different mods with the same id receive separate slots.

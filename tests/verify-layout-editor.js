@@ -57,3 +57,19 @@ assert.ok(exporter.generateCSharp().includes('TryGetTechId("owner:tech-1951"'));
 if (process.argv.includes('--emit')) {
   console.log(code);
 } else console.log('[PASS] Layout editor export');
+
+// Importable content keeps author keys and omits unchanged display values.
+const content = JSON.parse(exporter.generateContent());
+assert.equal(content.format, 'dspcore-content');
+assert.equal(content.techs.find(t => t.id === 1951).key, 'tech-1951');
+assert.equal(content.tabs.find(t => t.slot === 4).id, 'other:build');
+assert.equal(content.tabs.find(t => t.slot === 3).id, 'tab');
+const fileStore = new Store();
+const originalFile = { schemaVersion: 1, format: 'dspcore-content', tabs: [],
+  items: [{id:8100, key:'press', gridIndex:1101, stackSize:50, iconTag:'press', iconPath:'a', prefabPath:'p'}],
+  recipes: [{id:8200,key:'press',type:4,items:[1101],itemCounts:[2],results:[8100],resultCounts:[1]}], techs:[] };
+fileStore.loadSnapshot(originalFile);
+fileStore.state.items[0].gridIndex = 1102;
+const roundTrip = JSON.parse(Object.assign(Object.create(Exporter.prototype), {store:fileStore}).generateContent());
+assert.deepEqual(roundTrip.items, [{...originalFile.items[0],gridIndex:1102}]);
+assert.deepEqual(roundTrip.recipes, originalFile.recipes);

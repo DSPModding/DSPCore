@@ -25,7 +25,8 @@ public sealed class PrecisionAssemblyExample : BaseUnityPlugin
 
     private static void Register(ProtoPhaseContext data)
     {
-        const int iron = 1101, circuit = 1301, assembler = 2303, blueMatrix = 6001, electromagnetism = 1001;
+        const int iron = Vanilla.Item.铁块, circuit = Vanilla.Item.电路板, assembler = Vanilla.Item.制造台MkI;
+        const int blueMatrix = Vanilla.Item.电磁矩阵, electromagnetism = Vanilla.Tech.电磁学;
         var source = data.GetItem(assembler)!;
         var plate = data.CreateItem("precision.plate", EItemType.Component, 100,
             data.GetItem(iron)!.IconPath, "pplate", GridIndexes.From(1, 8, 1));

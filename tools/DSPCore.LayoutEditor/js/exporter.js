@@ -154,6 +154,7 @@
 
   Exporter.prototype._getFilename = function () {
     if (this.activeTab === 'csharp') return 'LayoutOverrides.cs';
+    if (this.activeTab === 'content') return 'content.json';
     if (this.activeTab === 'patch') return 'layout-overrides.json';
     if (this.activeTab === 'full') return 'layout-revised-tables.json';
     return 'layout-diff.txt';
@@ -431,6 +432,58 @@
     return JSON.stringify(patch, null, 2);
   };
 
+  // A content file belongs to one importing mod. Keep the original declarations, including
+  // fields the visual editor does not edit. Snapshot exports only include changed fields.
+  Exporter.prototype.generateContent = function () {
+    const st = this.store.state;
+    const diffs = this.store.computeDiffs();
+    const out = { format: 'dspcore-content', schemaVersion: 1, tabs: [], items: [], recipes: [], techs: [] };
+    const usedSlots = new Set();
+    const refs = {items: new Set(), recipes: new Set(), techs: new Set()};
+    const file = st.format === out.format;
+    for (const type of ['items', 'recipes', 'techs']) {
+      const changed = new Map(diffs[type].map(e => [e.current.id, e]));
+      const fields = type === 'items' ? ['gridIndex', 'buildIndex'] : type === 'recipes' ? ['gridIndex'] :
+        ['name', 'x', 'y', 'page', 'isHidden', 'preTechs', 'preTechsImplicit', 'unlockRecipes', 'hashNeeded', 'items', 'itemPoints'];
+      for (const row of st[type]) {
+        const change = changed.get(row.id);
+        if (!file && !change) continue;
+        const original = row.contentRow;
+        const value = original ? { ...original } : { id: row.id };
+        if (row.target) value.target = row.target;
+        if (change) {
+          const base = change.baseline;
+          if (!base && type === 'techs') value.key = 'tech-' + row.id;
+          for (const field of fields) {
+            if (!base || JSON.stringify(row[field]) !== JSON.stringify(base[field])) value[field] = row[field];
+          }
+          if (value.x != null || value.y != null) { value.x = row.x; value.y = row.y; }
+        }
+        if (value.gridIndex >= 3000) usedSlots.add(Math.floor(value.gridIndex / 1000));
+        for (const id of [...(value.items || []), ...(value.results || [])]) refs.items.add(id);
+        for (const id of value.unlockRecipes || []) refs.recipes.add(id);
+        for (const id of [...(value.preTechs || []), ...(value.preTechsImplicit || [])]) refs.techs.add(id);
+        out[type].push(value);
+      }
+    }
+    for (const type of Object.keys(refs)) {
+      const seen = new Set(out[type].map(r => r.id));
+      for (const row of st[type]) {
+        if (refs[type].has(row.id) && !seen.has(row.id) && row.target) out[type].push({id:row.id, target:row.target});
+      }
+    }
+    for (const tab of st.tabs) {
+      if (tab.slot <= 2) continue;
+      const prefix = tab.ownerModGuid && tab.ownerModGuid + ':';
+      const local = prefix && tab.id.startsWith(prefix) ? tab.id.slice(prefix.length) : tab.id;
+      if (this.store.isTabAdded(tab.slot)) {
+        out.tabs.push({slot:tab.slot, id:local, title:tab.title || local, iconPath:tab.iconPath});
+      } else if (file) out.tabs.push(tab);
+      else if (usedSlots.has(tab.slot)) out.tabs.push({slot:tab.slot, id:prefix ? prefix + local : tab.id});
+    }
+    return JSON.stringify(out, null, 2);
+  };
+
   Exporter.prototype.generateFullRevisedTables = function () {
     var st = this.store.state;
     var filter = this.modFilter;
@@ -474,6 +527,7 @@
   };
 
   Exporter.prototype._getCurrentText = function () {
+    if (this.activeTab === 'content') return this.generateContent();
     if (this.activeTab === 'csharp') return this.generateCSharp();
     if (this.activeTab === 'patch') return this.generateIncrementalPatch();
     if (this.activeTab === 'full') return this.generateFullRevisedTables();
@@ -489,7 +543,8 @@
       ' · 科技 ' + diffs.techs.length;
 
     this.el.phaseSelect.closest('label').style.display = this.activeTab === 'csharp' ? 'inline-flex' : 'none';
-    this.el.fileHint.textContent = this._getFilename();
+    this.el.modSelect.disabled = this.activeTab === 'content';
+    this.el.fileHint.textContent = this._getFilename() + (this.activeTab === 'content' ? ' · 包含本文件声明和全部布局修改，交给 mod.ImportContent 读取' : '');
 
     if (this.activeTab === 'diff') {
       this.el.codeWrap.classList.add('hidden');

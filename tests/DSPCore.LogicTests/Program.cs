@@ -13,6 +13,7 @@ internal static partial class Program
 
     private static int Main(string[] args)
     {
+        if (args.Length == 2 && args[0] == "--vein-shaders") { VerifyVeinShaders(args[1]); return 0; }
         if (args.Length == 2 && args[0] == "--installed-content")
         {
             InstalledContent(Path.GetFullPath(args[1]));
@@ -21,6 +22,11 @@ internal static partial class Program
         }
         var cases = new List<(string Name, Action Test)>();
         void Run(string name, Action test) => cases.Add((name, test));
+        Run("Legacy tab projection", LegacyTabRouting);
+        Run("Legacy key projection", LegacyKeyRouting);
+        Run("Legacy proto injection", LegacyProtoRouting);
+        Run("HUD lifecycle and input", HudTests);
+        Run("File content, stable references and layout", ContentFileTests);
         Run("Building, components, recipes and research through LDB projection", ContentWorkflow);
         Run("Invalid declarations cannot consume IDs or alter existing content", InvalidContent);
         Run("Entity upgrade reconciliation", EntityUpgrades);

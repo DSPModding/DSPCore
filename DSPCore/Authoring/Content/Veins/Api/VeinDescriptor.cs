@@ -3,22 +3,34 @@ using UnityEngine;
 
 namespace DSPCore;
 
+/// <summary>指定矿脉在星球和恒星详情中的分区。Selects the vein section in planet and star details.</summary>
+public enum VeinCategory
+{
+    /// <summary>列在原版普通矿之后。Lists the vein after vanilla normal veins.</summary>
+    Normal = 1,
+
+    /// <summary>列在原版珍奇矿之后。Lists the vein after vanilla rare veins.</summary>
+    Rare = 2
+}
+
 /// <summary>
 /// 描述一个自定义矿脉原型的注册信息、着色与沙盒显示设置。
 /// Describes registration metadata, coloring, and sandbox visibility for a custom vein proto.
 /// </summary>
 public sealed class VeinDescriptor
 {
-    internal VeinDescriptor(ModContext mod, string key, string nameKey, int miningItemId, Color32 color)
+    internal VeinDescriptor(ModContext mod, string key, string nameKey, int miningItemId, VeinCategory category, Color32 color)
     {
         if (mod.Guid.IndexOf(':') >= 0) throw new ArgumentException("A vein owner cannot contain a colon.", nameof(mod));
         if (string.IsNullOrWhiteSpace(key) || key.IndexOf(':') >= 0) throw new ArgumentException("Expected a local vein key.", nameof(key));
         if (string.IsNullOrWhiteSpace(nameKey)) throw new ArgumentException("Expected a vein name.", nameof(nameKey));
         if (miningItemId is <= 0 or >= 12000) throw new ArgumentOutOfRangeException(nameof(miningItemId));
+        if (category is not (VeinCategory.Normal or VeinCategory.Rare)) throw new ArgumentOutOfRangeException(nameof(category));
         Id = key.Trim();
         OwnerModGuid = mod.Guid;
         Name = nameKey.Trim();
         MiningItemId = miningItemId;
+        Category = category;
         Color = color;
     }
 
@@ -38,6 +50,9 @@ public sealed class VeinDescriptor
 
     /// <summary>产出物品 ID。Item ID yielded when mining this vein.</summary>
     public int MiningItemId { get; }
+
+    /// <summary>星球和恒星详情中的矿脉分类，不影响主题分布。Vein category in planet and star details, independent of theme distribution.</summary>
+    public VeinCategory Category { get; }
 
     /// <summary>图标路径（支持 DSPCore 虚拟图标路径）。Icon path (supports DSPCore virtual icon paths).</summary>
     public string IconPath { get; internal set; } = string.Empty;
@@ -69,7 +84,7 @@ public sealed class VeinDescriptor
     /// <summary>矿机采集圈模型索引（默认 59）。Miner circle model index (default 59).</summary>
     public int MinerCircleModelIndex { get; internal set; } = 59;
 
-    /// <summary>矿脉与大型采矿机着色（自动写入 AnimData 与 _VeinColorTex）。Vein and Advanced Mining Machine tint color.</summary>
+    /// <summary>矿脉与大型采矿机着色（按矿脉编号读取色表与 _VeinColorTex）。Vein and Advanced Mining Machine tint color.</summary>
     public Color32 Color { get; }
 
     /// <summary>是否自动加入沙盒工具矿脉笔刷空位（默认 true）。Whether to add this vein to open sandbox menu slots (default true).</summary>

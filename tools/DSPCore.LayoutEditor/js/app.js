@@ -268,6 +268,9 @@
             switchWorkspace('designer');
             return;
           }
+          if (parsed && parsed.format === 'dspcore-content') {
+            for (const type of ['items', 'recipes', 'techs']) if (!(type in parsed)) parsed[type] = [];
+          }
           if (!parsed || parsed.format === 'dspcore-layout-overrides' || !Array.isArray(parsed.items) ||
               !Array.isArray(parsed.recipes) || !Array.isArray(parsed.techs)) {
             throw new Error('请选择包含物品、配方和科技的完整快照');

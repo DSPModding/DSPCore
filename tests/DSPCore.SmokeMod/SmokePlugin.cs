@@ -61,8 +61,15 @@ public sealed class SmokePlugin : BaseUnityPlugin
             RegisterContentSmoke(mod);
         }
 
+        if (autoNebulaMode != AutoNebulaMode.Off)
+        {
+            var version = Type.GetType("NebulaModel.Config, NebulaModel")?.GetProperty("ModVersion")?.GetValue(null);
+            Logger.LogInfo($"DSPCore smoke Nebula {autoNebulaMode} version {version}");
+        }
         RegisterMultiplayerSmoke();
         RegisterKeyBinds();
+        var hud = mod.AddHudEntry("settings", "DSPCore.Smoke.Page", "Icons/ItemRecipe/iron-ore", Options.OpenWindow);
+        Lifecycle.OnDestroyed(hud.Dispose);
         RegisterLifecycleLogs();
 
         Logger.LogInfo("DSPCore smoke declarations registered.");
@@ -525,7 +532,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
             ?? throw new MissingMethodException("NebulaWorld.Multiplayer.JoinGame");
         var inMenuProp = multiplayerType.GetProperty("IsInMultiplayerMenu", BindingFlags.Public | BindingFlags.Static);
         inMenuProp?.SetValue(null, true);
-        var client = clientCtor.Invoke(new object[] { endpoint, "ws", string.Empty });
+        var client = clientCtor.Invoke(new object[] { endpoint, "ws", Environment.GetEnvironmentVariable("DSPCORE_SMOKE_ROOM_PASSWORD") ?? string.Empty });
         Logger.LogInfo("DSPCore smoke auto Nebula client joining " + autoNebulaAddress + ".");
         joinMethod.Invoke(null, new[] { client });
     }

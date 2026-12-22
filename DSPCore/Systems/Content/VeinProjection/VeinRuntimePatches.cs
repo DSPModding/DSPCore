@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Reflection.Emit;
 using HarmonyLib;
@@ -78,78 +79,95 @@ internal static class VeinRuntimePatches
     }
 
     [HarmonyTranspiler]
-    [HarmonyPatch(typeof(PlanetModelingManager), "LoadingPlanetFactoryMain")]
-    private static IEnumerable<CodeInstruction> PatchLoadingPlanetVeinAnimState(IEnumerable<CodeInstruction> instructions)
-    {
-        return ReplaceVeinTypeAnimState(instructions,
-            AccessTools.Method(typeof(VeinRuntime), nameof(VeinRuntime.RefVeinDataToAnimDataState)));
-    }
-
-    [HarmonyTranspiler]
-    [HarmonyPatch(typeof(PlanetFactory), nameof(PlanetFactory.AddVeinData))]
-    private static IEnumerable<CodeInstruction> PatchAddVeinDataAnimState(IEnumerable<CodeInstruction> instructions)
-    {
-        return ReplaceVeinTypeAnimState(instructions,
-            AccessTools.Method(typeof(VeinRuntime), nameof(VeinRuntime.VeinDataToAnimDataState)));
-    }
-    [HarmonyTranspiler]
     [HarmonyPatch(typeof(UIPlanetDetail), "OnPlanetDataSet")]
     private static IEnumerable<CodeInstruction> PatchPlanetDetailVeinEnumLimit(IEnumerable<CodeInstruction> instructions)
     {
-        return ReplaceVeinEnumUpperBound(instructions,
-            AccessTools.Method(typeof(VeinRuntime), nameof(VeinRuntime.GetActiveVeinTypeCount)));
+        var code = PrepareDetailLoops(instructions);
+        PatchDetailLoop(code, (int)EVeinType.Coal);
+        PatchDetailLoop(code, VeinRegistry.VanillaVeinTypeCount);
+        return code;
     }
 
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(UIStarDetail), "OnStarDataSet")]
     private static IEnumerable<CodeInstruction> PatchStarDetailVeinEnumLimit(IEnumerable<CodeInstruction> instructions)
     {
-        return ReplaceVeinEnumUpperBound(instructions,
-            AccessTools.Method(typeof(VeinRuntime), nameof(VeinRuntime.GetActiveVeinTypeCount)));
+        var code = PrepareDetailLoops(instructions);
+        var index = PatchDetailLoop(code, VeinRegistry.VanillaVeinTypeCount);
+        var normal = AccessTools.Method(typeof(VeinRuntime), nameof(VeinRuntime.IsNormalDetailVein));
+        int matches = 0;
+        for (int i = 1; i + 1 < code.Count; i++)
+        {
+            if (!code[i - 1].IsLdloc() || !Equals(code[i - 1].operand, index) || !code[i].LoadsConstant((int)EVeinType.Oil)) continue;
+            // Only change the observation gate and label highlight. Oil rate tests compare for equality.
+            var comparison = code[i + 1];
+            if (comparison.opcode == OpCodes.Bge || comparison.opcode == OpCodes.Bge_S) comparison.opcode = OpCodes.Brfalse;
+            else if (comparison.opcode == OpCodes.Clt) comparison.opcode = OpCodes.Nop;
+            else continue;
+            code[i].opcode = OpCodes.Call;
+            code[i].operand = normal;
+            matches++;
+        }
+        if (matches != 2) throw new InvalidOperationException($"Unexpected star detail vein comparisons: {matches}.");
+        return code;
     }
 
-    private static List<CodeInstruction> ReplaceVeinEnumUpperBound(IEnumerable<CodeInstruction> instructions, System.Reflection.MethodInfo getter)
+    private static List<CodeInstruction> PrepareDetailLoops(IEnumerable<CodeInstruction> instructions)
     {
         var code = new List<CodeInstruction>(instructions);
-        // 固定编号之间的空槽 Select 会返回 null，先替换全部 MiningItem 读取，再改写枚举上限，顺序无关。
-        // Sparse fixed slots make Select return null; null-protect MiningItem in a separate pass before rewriting bounds.
         var miningItem = AccessTools.Field(typeof(VeinProto), nameof(VeinProto.MiningItem));
         var getMiningItem = AccessTools.Method(typeof(VeinRuntime), nameof(VeinRuntime.GetMiningItem));
-        for (int i = 0; i < code.Count; i++)
+        foreach (var instruction in code)
         {
-            if (code[i].LoadsField(miningItem))
-            {
-                code[i].opcode = OpCodes.Call;
-                code[i].operand = getMiningItem;
-            }
-        }
-        for (int i = 0; i + 1 < code.Count; i++)
-        {
-            if (code[i].opcode == OpCodes.Ldc_I4_S
-                && code[i].operand is sbyte val && val == VeinRegistry.VanillaVeinTypeCount
-                && (code[i + 1].opcode == OpCodes.Blt || code[i + 1].opcode == OpCodes.Blt_S))
-            {
-                code[i].opcode = OpCodes.Call;
-                code[i].operand = getter;
-            }
+            if (!instruction.LoadsField(miningItem)) continue;
+            instruction.opcode = OpCodes.Call;
+            instruction.operand = getMiningItem;
         }
         return code;
     }
 
-    private static List<CodeInstruction> ReplaceVeinTypeAnimState(IEnumerable<CodeInstruction> instructions, System.Reflection.MethodInfo helper)
+    // Replace only index++ and the bound. Keep the real vein ID in every vanilla lookup and row.
+    private static object PatchDetailLoop(List<CodeInstruction> code, int bound)
+    {
+        bool zeroBased = bound == (int)EVeinType.Coal;
+        for (int i = 5; i + 1 < code.Count; i++)
+        {
+            if (!code[i].LoadsConstant(bound) || (code[i + 1].opcode != OpCodes.Blt && code[i + 1].opcode != OpCodes.Blt_S) ||
+                !code[i - 1].IsLdloc() || !code[i - 2].IsStloc() || code[i - 3].opcode != OpCodes.Add ||
+                !code[i - 4].LoadsConstant(1) || !code[i - 5].IsLdloc()) continue;
+            var index = code[i - 1].operand;
+            if (!Equals(index, code[i - 2].operand) || !Equals(index, code[i - 5].operand)) continue;
+            code[i - 4].opcode = OpCodes.Call;
+            code[i - 4].operand = AccessTools.Method(typeof(VeinRuntime),
+                zeroBased ? nameof(VeinRuntime.NextPlanetNormalIndex) : nameof(VeinRuntime.NextDetailVeinId));
+            code[i - 3].opcode = OpCodes.Nop;
+            code[i].opcode = zeroBased ? OpCodes.Ldc_I4_S : OpCodes.Call;
+            code[i].operand = zeroBased ? (sbyte)VeinRegistry.MaxVeinId : AccessTools.Method(typeof(VeinRuntime), nameof(VeinRuntime.GetActiveVeinTypeCount));
+            return index;
+        }
+        throw new InvalidOperationException($"Missing detail vein loop with bound {bound}.");
+    }
+
+    [HarmonyTranspiler]
+    [HarmonyPatch(typeof(UIPlanetDetail), nameof(UIPlanetDetail.RefreshDynamicProperties))]
+    [HarmonyPatch(typeof(UIStarDetail), nameof(UIStarDetail.RefreshDynamicProperties))]
+    private static IEnumerable<CodeInstruction> PatchDetailVeinVisibility(IEnumerable<CodeInstruction> instructions)
     {
         var code = new List<CodeInstruction>(instructions);
-        var veinTypeField = AccessTools.Field(typeof(VeinData), nameof(VeinData.type));
-        var animStateField = AccessTools.Field(typeof(AnimData), nameof(AnimData.state));
-        for (int i = 0; i + 1 < code.Count; i++)
+        var refId = AccessTools.Field(typeof(UIResAmountEntry), nameof(UIResAmountEntry.refId));
+        var rare = AccessTools.Method(typeof(VeinRuntime), nameof(VeinRuntime.IsRareDetailVein));
+        int matches = 0;
+        for (int i = 1; i + 1 < code.Count; i++)
         {
-            if (code[i].LoadsField(veinTypeField) && code[i + 1].StoresField(animStateField))
-            {
-                code[i].opcode = OpCodes.Call;
-                code[i].operand = helper;
-                break;
-            }
+            if (!code[i - 1].LoadsField(refId) || !code[i].LoadsConstant((int)EVeinType.Oil)) continue;
+            var branch = code[i + 1];
+            if (branch.opcode != OpCodes.Ble && branch.opcode != OpCodes.Ble_S) continue;
+            code[i].opcode = OpCodes.Call;
+            code[i].operand = rare;
+            branch.opcode = OpCodes.Brfalse;
+            matches++;
         }
+        if (matches != 2) throw new InvalidOperationException($"Unexpected unobserved vein comparisons: {matches}.");
         return code;
     }
 }

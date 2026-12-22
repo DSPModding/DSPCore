@@ -29,6 +29,7 @@ internal static class VeinRuntime
     private static int vanillaColorMask;
     private static volatile int activeVeinTypeCount = VeinRegistry.VanillaVeinTypeCount;
     private static Color32[] activeVeinColors = (Color32[])VanillaColors.Clone();
+    private static VeinCategory[] activeCategories = Array.Empty<VeinCategory>();
     private static Texture2D? generatedColorTexture;
     private static readonly System.Reflection.FieldInfo? SandboxVeinProtosField =
         HarmonyLib.AccessTools.Field(typeof(UISandboxMenu), "veinProtos");
@@ -50,6 +51,33 @@ internal static class VeinRuntime
 
     internal static int GetMiningItem(VeinProto? vein) => vein?.MiningItem ?? 0;
 
+    // Oil starts the highlighted section, but retains its name when unobserved.
+    internal static bool IsNormalDetailVein(int id)
+    {
+        var categories = activeCategories;
+        return id < (int)EVeinType.Oil || ((uint)id < (uint)categories.Length && categories[id] == VeinCategory.Normal);
+    }
+
+    internal static bool IsRareDetailVein(int id) => id > (int)EVeinType.Oil && !IsNormalDetailVein(id);
+
+    // The star loop runs through both sections. The planet's second loop starts directly at oil.
+    internal static int NextDetailVeinId(int id)
+    {
+        if (id < VeinRegistry.VanillaVeinTypeCount - 1 && id != (int)EVeinType.Coal) return id + 1;
+        var category = IsNormalDetailVein(id) ? VeinCategory.Normal : VeinCategory.Rare;
+        var categories = activeCategories;
+        for (int next = Math.Max(id + 1, VeinRegistry.VanillaVeinTypeCount); next < categories.Length; next++)
+            if (categories[next] == category) return next;
+        return category == VeinCategory.Normal ? (int)EVeinType.Oil : VeinRegistry.MaxVeinId + 1;
+    }
+
+    // Vanilla converts this zero-based index to an ID before every lookup.
+    internal static int NextPlanetNormalIndex(int index)
+    {
+        int next = NextDetailVeinId(index + 1);
+        return next == (int)EVeinType.Oil ? VeinRegistry.MaxVeinId : next - 1;
+    }
+
     public static void Apply()
     {
         var allocated = DspCore.Veins.GetAllocated();
@@ -58,6 +86,7 @@ internal static class VeinRuntime
             customVeinsApplied = false;
             activeVeinTypeCount = VeinRegistry.VanillaVeinTypeCount;
             activeVeinColors = (Color32[])VanillaColors.Clone();
+            activeCategories = Array.Empty<VeinCategory>();
             vanillaColorMask = DspCore.Veins.ApplyColorOverrides(activeVeinColors);
             return;
         }
@@ -145,6 +174,7 @@ internal static class VeinRuntime
             }
         }
 
+        var categories = new VeinCategory[maxId + 1];
         var colors = new Color32[maxId + 1];
         for (int i = 0; i < VanillaColors.Length && i < colors.Length; i++)
         {
@@ -158,12 +188,14 @@ internal static class VeinRuntime
         {
             if (veinId >= 0 && veinId < colors.Length)
             {
+                categories[veinId] = desc.Category;
                 colors[veinId] = desc.Color;
                 StableProtoIdRuntime.Activate(ProtoKind.Vein, veinId, desc.OwnerModGuid);
             }
         }
 
         vanillaColorMask = DspCore.Veins.ApplyColorOverrides(colors);
+        activeCategories = categories;
         activeVeinColors = colors;
         activeVeinTypeCount = maxId + 1;
         customVeinsApplied = true;
@@ -216,6 +248,7 @@ internal static class VeinRuntime
     public static void ApplyMinerColorTextures()
     {
         if (!customVeinsApplied && vanillaColorMask == 0) return;
+        if (customVeinsApplied) VeinShader.Apply();
         try
         {
             var colors = activeVeinColors;
@@ -306,19 +339,11 @@ internal static class VeinRuntime
         }
     }
 
-    public static uint RefVeinDataToAnimDataState(ref VeinData data)
+    internal static Color32? ShaderColor(int id)
     {
-        int type = (int)data.type;
-        if (!customVeinsApplied || data.modelIndex > 2) return (uint)type;
-        // 原版矿默认保留类型状态，只有作者显式改色才写入打包颜色。
-        // Vanilla ores keep their type state unless the author explicitly tinted that type.
-        if (type < VeinRegistry.VanillaVeinTypeCount && (vanillaColorMask & (1 << type)) == 0) return (uint)type;
-        return PackColor(data.type);
-    }
-
-    public static uint VeinDataToAnimDataState(VeinData data)
-    {
-        return RefVeinDataToAnimDataState(ref data);
+        if ((uint)id >= activeVeinColors.Length) return null;
+        bool tinted = id < VeinRegistry.VanillaVeinTypeCount ? (vanillaColorMask & (1 << id)) != 0 : activeCategories[id] != 0;
+        return tinted ? activeVeinColors[id] : null;
     }
 
     internal static void ResetForTests()
@@ -327,15 +352,8 @@ internal static class VeinRuntime
         activeVeinTypeCount = VeinRegistry.VanillaVeinTypeCount;
         vanillaColorMask = 0;
         activeVeinColors = (Color32[])VanillaColors.Clone();
+        activeCategories = Array.Empty<VeinCategory>();
         generatedColorTexture = null;
-    }
-
-    private static uint PackColor(EVeinType type)
-    {
-        int idx = (int)type;
-        var colors = activeVeinColors;
-        Color32 color = (uint)idx < (uint)colors.Length ? colors[idx] : VanillaColors[0];
-        return ((uint)color.a << 24) | ((uint)color.b << 16) | ((uint)color.g << 8) | color.r;
     }
 
     private static void ApplyToModel(int modelId, int propId, Action<Material> apply)

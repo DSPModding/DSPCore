@@ -116,6 +116,7 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
     private void OnDestroy()
     {
         NebulaBridgeLoader.TryDeactivate();
+        VeinShader.Restore();
         MultiplayerRuntime.ClearPlanetLoads();
         MultiplayerRuntime.ClearJoinStates();
         Lifecycle.RaiseDestroyed();

@@ -57,6 +57,7 @@
 
   function normalizeSnapshot(raw) {
     var snap = deepClone(raw || {});
+    if (snap.format === 'dspcore-content' && snap.schemaVersion !== 1) throw new Error('不支持此内容文件版本');
     snap.schemaVersion = snap.schemaVersion || 1;
     snap.exportedAt = snap.exportedAt || new Date().toISOString();
     snap.gameVersion = snap.gameVersion || 'unknown';
@@ -79,6 +80,8 @@
     snap.items = (Array.isArray(snap.items) ? snap.items : []).map(function (it) {
       return {
         id: parseInt(it.id, 10) || 0,
+        target: it.target,
+        contentRow: snap.format === 'dspcore-content' ? (it.contentRow || it) : undefined,
         name: it.name != null ? String(it.name) : ('Item #' + it.id),
         gridIndex: parseInt(it.gridIndex, 10) || 0,
         type: parseInt(it.type, 10) || 0,
@@ -94,6 +97,8 @@
     snap.recipes = (Array.isArray(snap.recipes) ? snap.recipes : []).map(function (r) {
       return {
         id: parseInt(r.id, 10) || 0,
+        target: r.target,
+        contentRow: snap.format === 'dspcore-content' ? (r.contentRow || r) : undefined,
         name: r.name != null ? String(r.name) : ('Recipe #' + r.id),
         gridIndex: parseInt(r.gridIndex, 10) || 0,
         type: parseInt(r.type, 10) || 0,
@@ -114,6 +119,8 @@
     snap.techs = (Array.isArray(snap.techs) ? snap.techs : []).map(function (t) {
       return {
         id: parseInt(t.id, 10) || 0,
+        target: t.target,
+        contentRow: snap.format === 'dspcore-content' ? (t.contentRow || t) : undefined,
         name: t.name != null ? String(t.name) : ('Tech #' + t.id),
         page: typeof t.page === 'number' ? t.page : (t.id >= 2000 ? 1 : 0),
         x: typeof t.x === 'number' ? t.x : 0,

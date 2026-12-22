@@ -17,6 +17,15 @@ It does not provide concrete business pages. A mod's own pages, navigation, unlo
 - `UiPageLayout` for vanilla-DSP rectilinear translucent surfaces, 1px horizontal/vertical hairline dividers, frameless section headers, flat sidebar nav rows, slim scrollbars, and state borders (no jarring rounded card boxes).
 - Use `button.Clone(parent, id, titleKey, onClick, tooltipKey)` for an independent copy of a vanilla button.
 
+## Shared mod HUD button
+
+At plugin startup, keep the handle returned by `var entry = mod.AddHudEntry("settings", "FactoryTools.OpenSettings", "icons/settings.png", Options.OpenWindow);`. DSPCore lists actions from every mod in registration order under one **MOD** button. Each mod can use it without reserving screen space or patching game input. The button appears when the game UI is ready. Players can drag it, click to expand or collapse the list, and toggle **Show mod HUD button** on the DSPCore settings page. Visibility defaults to on. With no registrations, the button and its hit area are absent.
+
+- Supply nonblank `localId`, `titleKey` and `iconPath` values. Different mods may use the same local ID. Reusing a live ID within one mod throws `InvalidOperationException`. Call `entry.Dispose()` to release the ID. Repeated disposal is safe. Adding or removing entries collapses the list.
+- Titles follow language changes. Icons accept virtual paths, vanilla resource paths and PNG paths relative to the mod's asset root. Missing icons leave the title clickable. The list scrolls beyond eight entries.
+- Dragging suppresses clicks. The button ignores actions during text entry. An unclaimed Esc collapses the list when no vanilla window has priority. Selecting an entry collapses the list before calling `onClick`. Callbacks can remove and register entries. `Errors.GetReports()` attributes exceptions to the owning mod.
+- Registrations survive UI teardown. DSPCore recreates the controls in the next game. Hiding the button or disposing an entry leaves `mod.BindKey` intact. See [Open mod settings from the HUD or a shortcut](Examples/HudEntry.md).
+
 ## Visual layouts and bindings
 
 Windows created with `mod.CreateWindow` appear in the [designer snapshot](../../../../tools/DSPCore.LayoutEditor/README-EN.md#ui-designer). The bound mod and the window name identify each panel. Control paths include names and same-name ordinals. Call `rect.WithLayoutId("rate")` before export and application for stable IDs. Keep them unique within a window and avoid `$` and `/`.
@@ -41,7 +50,7 @@ Window titles are resolved as DSPCore localization keys and refresh when the lan
 
 - After `UIRoot._OnOpen`, registered windows are initialized.
 - After `UIRoot._OnUpdate`, window updates are forwarded; windows still update while the game is paused.
-- Vanilla dialogs and windows handle Esc first. After `UIGame._OnUpdate`, an unconsumed current-frame Esc closes only the topmost active functional DSPCore window if the game is running and no vanilla function window, pause menu or fullscreen UI is active.
+- Vanilla dialogs and windows handle Esc first. After `UIGame._OnUpdate`, an unconsumed current-frame Esc collapses the open HUD list or, if the list is closed, closes the topmost active functional DSPCore window. This requires a running game with no active vanilla function window, pause menu or fullscreen UI.
 - After `UIGame.ShutAllFunctionWindow`, functional windows are closed.
 - After `UIRoot._OnDestroy`, windows are freed and destroyed.
 

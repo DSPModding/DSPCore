@@ -253,7 +253,9 @@ mod.RegisterBlueprint(
 | 巨构渲染 | `StellarVirtualMapping`、`VirtualMappedMesh.Draw(...)` | 按相机距离逐顶点映射，让远处巨构与戴森壳保持正确遮挡 | [逐顶点映射](DSPCore/Authoring/Simulation/MegaStructures/README.md#逐顶点映射) |
 | 虚拟工厂统计 | `mod.RegisterVirtualStatSource` / `mod.TryGetVirtualFactoryStat` / `mod.TryGetVirtualTrafficStat` | 将轨道生产和研究来源纳入原版统计、图表与提示 | [Statistics](DSPCore/Authoring/Simulation/Statistics/README.md) |
 | 物流运输船 | `mod.RegisterLogisticsShipModifier` / `mod.RegisterLogisticsTripEnergyModifier` | 逐船组合巡航和曲速速度，按航程调整耗电 | [Logistics](DSPCore/Authoring/Simulation/Logistics/README.md) |
-| 自定义矿脉与星球主题 | `mod.CreateVein` / `mod.ModifyPlanetTheme` / `theme.SetVeinDistribution` | 连续分配自定义矿脉 ID（15..63）、自动着色与矿脉分布数组扩容 | [Veins](DSPCore/Authoring/Content/Veins/README.md) / [PlanetThemes](DSPCore/Authoring/Content/PlanetThemes/README.md) |
+| 内容文件 | `mod.ImportContent` / `Vanilla.Item` | 导入编辑器 JSON 或使用原版具名编号 | [数据阶段](DSPCore/Authoring/Content/DataPhases/README.md) |
+| 模组悬浮球 | `mod.AddHudEntry` | 可拖动、可折叠的共享入口 | [界面](DSPCore/Authoring/Interface/UI/README.md) |
+| 自定义矿脉与星球主题 | `mod.CreateVein` / `mod.ModifyPlanetTheme` / `theme.SetVeinDistribution` | 稳定分配 15..63 中的编号，必选普通或珍奇分区，自动着色，生成分布单独设置 | [Veins](DSPCore/Authoring/Content/Veins/README.md) / [PlanetThemes](DSPCore/Authoring/Content/PlanetThemes/README.md) |
 | 存档与全局存档 | `mod.SaveAuto<T>` / `mod.GlobalSaveAuto<T>` / `mod.Save` / `SaveBlockFormat` | `.dspcore` 独立存档、集合/嵌套对象自动序列化与跨存档 `GlobalSaves.dspcore` | [Saves](DSPCore/Authoring/Simulation/Saves/README.md) |
 
 ### Interface（界面与交互）
@@ -282,8 +284,8 @@ mod.RegisterBlueprint(
 
 | 旧库 | 运行时共存策略 | 推荐 DSPCore 替代 |
 | --- | --- | --- |
-| `CommonAPI` | 自动探测外部 `TabSystem` 槽位与按钮偏移、`CustomKeyBindSystem` 最大按键 ID、`CommonAPIPreloader.dll` 字段避让，以及补丁执行顺序 | `ModContext`、`Builders`、`Tabs`、`KeyBinds`、`GameEnums`、`Components`、`PlanetSystems` |
-| `LDBTool` | `VFPreload` 阶段补丁排在 `LDBTool` 之后，安全追加并重建缓存 | `mod.Data` / `mod.DataUpdates` / `mod.DataFinalFixes` 与流式构建器 |
+| `CommonAPI` | [接管可投射的分页、按键和翻译](DSPCore/Compatibility/Takeover/README.md)，保留原编号和旧调用对象 | `ModContext`、`Builders`、`Tabs`、`KeyBinds`、`GameEnums`、`Components`、`PlanetSystems` |
+| `LDBTool` | 按原型类型接管可用队列与编辑回调，冲突组保留旧处理 | `mod.Data` / `mod.DataUpdates` / `mod.DataFinalFixes` 与流式构建器 |
 | `DSPModSave` | 独立 `.dspcore` 存档互不干扰，兼容桥接旧 `.moddsv` 迁移导入 | `mod.SaveAuto<TState>` / `mod.GlobalSaveAuto<TState>` / `mod.Save` |
 | `BuildBarTool` | `UIBuildMenu.StaticLoad` 补丁排在其后，保护作者默认与玩家覆盖层 | `mod.RegisterBuildBarItem` / `ItemProtoBuilder.BuildBar` |
 | `RebindBuildBar` | 首次无 DSPCore 建造栏存档时导入 `CustomBarBind.cfg` 第 1 行配置；不接管其自有 UI | 玩家可直接使用 DSPCore 原版建造栏热键重绑/清空 |

@@ -16,3 +16,14 @@
 创建物品、配方或科技时使用稳定的本地键和 `preferredId`。编号被占用时可能另行分配。用 `data.RegisterLegacyId` 为已识别的来源格式声明旧编号。特定建筑的旧模型编号用 `data.RegisterLegacyBuildingModel`。参见[稳定身份](../ProtoRegistration/README.md)和[建筑示例](Examples/BuildingMigrationExample.cs)。
 
 `data.AddBuildingModel("model-key", item, prefabPath)` 沿用 `item.DescFields` 和 `item.BuildIndex`，未设置属性数组时使用空数组。新建建筑可直接使用 `data.CreateBuilding`。
+
+## 代码与文件两种写法
+
+少量声明可以直接在代码里引用 `Vanilla.Item.铁块`、`Vanilla.Recipe.铁块`、`Vanilla.Tech.电磁学`。同名科技在标识符后附加编号，名称来自原版原型表，切换界面语言不会改变标识符。
+
+使用文件时，在 `Awake` 绑定后调用一次 `mod.ImportContent(File.ReadAllText(mod.Resources.ResolvePath("content.json")))`。可直接把[示例文件](Examples/content.json)拖进[布局编辑器](../../../../tools/DSPCore.LayoutEditor/README.md)，排好格位与科技连线，选择“模组内容 JSON”保存，再用它替换模组下次加载的文件。请勿用代码再次创建相同内容。
+
+- 根对象要求 `format: "dspcore-content"`、`schemaVersion: 1`。每个表内的 `id` 唯一，范围 1–11999。带 `key` 的行在 Data 新建，引用它时使用文件中的编号，运行时按稳定键解析。已有模组内容用 `target` 引用稳定键。两者都不填时，编号直接指向已有原型，适用于原版。不同表可以重用相同编号。
+- `tabs` 的 `slot` 从 3 开始。带标题时按本地 `id` 注册，引用别人的分页只填 `slot` 和完整 `id`。`gridIndex` 按文件槽位、行、列编码，0 表示隐藏。1 和 2 始终对应原版页。
+- `items` 新增物品填写类型、堆叠、图标、文字图标标签、格位。建筑改填 `prefabPath`。`recipes` 的原料与产物各自配对数量数组，`timeSpend` 使用游戏帧。`techs` 的 `itemPoints` 是每哈希点数，`hashNeeded` 是总哈希数。
+- DataUpdates 仅调整已有物品的格位和建造索引、配方格位、科技的名称、位置、页面、隐藏状态、前置、解锁和哈希总量。文件格式错误会在登记前报错，阶段中缺少目标时查看日志。文件不包含翻译和资源本体。

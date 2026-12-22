@@ -270,6 +270,11 @@ internal static class LayoutSnapshotExporter
     {
         sb.Append(", \"sourceModGuid\": ");
         AppendJsonString(sb, owners.TryGetValue(id, out var owner) ? owner : "unknown");
+        if (ProtoIds.TryGetStableKey(kind, id, out var target))
+        {
+            sb.Append(", \"target\": ");
+            AppendJsonString(sb, target);
+        }
         sb.Append(", \"isVanilla\": false, \"modifiedBy\": [");
         if (ProtoRegistrationRuntime.ModifiedBy?.TryGetValue((kind, id), out var writers) == true)
         {

@@ -1,5 +1,7 @@
 # DSPCore Layout Editor
 
+**Game import** — Use “模组内容 JSON” to export all changes and original file declarations as `content.json`. Pass its text to `mod.ImportContent` once. Other export modes remain independent. [Schema and example](../../DSPCore/Authoring/Content/DataPhases/README-EN.md).
+
 [简体中文](README.md) | **English**
 
 **DSPCore Layout Editor** is a standalone, zero-install visual layout and tech-tree editor for Dyson Sphere Program mod authors. It requires no Node.js, no build step, and no local web server—simply double-click `index.html` in Chrome or Edge (`file://` works out of the box).

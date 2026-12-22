@@ -26,6 +26,55 @@ internal static class LegacyTakeoverPatches
             Patch(harmony, english, typeof(LegacyTranslations), prefix: nameof(LegacyTranslations.RegisterEnglish));
             Patch(harmony, translated, typeof(LegacyTranslations), prefix: nameof(LegacyTranslations.Register));
         });
+        TryInstall(LegacyPluginGuids.CommonApi, "1.6.7", assembly =>
+        {
+            var module = assembly.GetType("CommonAPI.Systems.TabSystem", true)!;
+            var data = assembly.GetType("CommonAPI.Systems.TabData", true)!;
+            var register = Returning(module, "RegisterTab", typeof(int), typeof(string), data);
+            var lookup = Returning(module, "GetTabId", typeof(int), typeof(string));
+            var all = Returning(module, "GetAllTabs", data.MakeArrayType());
+            var registry = module.GetField("tabsRegistry", Static)?.GetValue(null)
+                ?? throw new MissingFieldException(module.FullName, "tabsRegistry");
+            foreach (var patchName in new[] { "UIItemPickerPatch", "UIRecipePickerPatch", "UIReplicatorPatch" })
+            {
+                var patch = assembly.GetType("CommonAPI.Patches." + patchName, true)!;
+                var create = patch.GetMethod("Create", Static) ?? throw new MissingMethodException(patch.FullName, "Create");
+                var surface = create.GetParameters().Single().ParameterType;
+                RequireProjection(surface, "_OnCreate", typeof(TabRuntimePatches));
+                Patch(harmony, create, typeof(LegacyTabs), prefix: nameof(LegacyTabs.BeforeCreate), finalizer: nameof(LegacyTabs.AfterCreate));
+            }
+            Patch(harmony, all, typeof(LegacyTabs), postfix: nameof(LegacyTabs.Filter));
+            Patch(harmony, lookup, typeof(LegacyTabs), prefix: nameof(LegacyTabs.Lookup));
+            Patch(harmony, register, typeof(LegacyTabs), postfix: nameof(LegacyTabs.Registered));
+            LegacyTabs.Attach(data);
+            LegacyTabs.Import(registry);
+        }, "tabs");
+        TryInstall(LegacyPluginGuids.CommonApi, "1.6.7", assembly =>
+        {
+            RequireProjection(typeof(GameOption), nameof(GameOption.Apply), typeof(KeyBindRuntimePatches));
+            var module = assembly.GetType("CommonAPI.Systems.CustomKeyBindSystem", true)!;
+            var press = assembly.GetType("CommonAPI.Systems.PressKeyBind", true)!;
+            var init = press.GetMethod("Init", new[] { typeof(BuiltinKey) });
+            if (init == null || init.IsStatic || init.ReturnType != typeof(void)) throw new MissingMethodException(press.FullName, "Init");
+            var patch = assembly.GetType("CommonAPI.Patches.KeyBindPatches", true)!;
+            Patch(harmony, Method(patch, "AddKeyBind", typeof(UIOptionWindow)), typeof(LegacyKeys),
+                prefix: nameof(LegacyKeys.BeforeCreate), finalizer: nameof(LegacyKeys.AfterCreate));
+            Patch(harmony, init, typeof(LegacyKeys), postfix: nameof(LegacyKeys.Initialized));
+            LegacyKeys.Attach(module, press);
+        }, "keys");
+        TryInstall(LegacyPluginGuids.LdbTool, "3.0.3", assembly =>
+        {
+            RequireProjection(typeof(VFPreload), "InvokeOnLoadWorkEnded", typeof(ProtoRegistrationRuntimePatches), requirePrefix: true);
+            var type = assembly.GetType("xiaoye97.LDBTool", true)!;
+            var post = assembly.GetType("xiaoye97.Patches.VFPreload_Patch", true)!;
+            Field(type, "PreToAdd", typeof(List<List<Proto>>));
+            Field(type, "PostToAdd", typeof(List<List<Proto>>));
+            var edit = Field(type, "EditDataAction", typeof(Action<Proto>));
+            var flush = Method(type, "AddProtos", typeof(List<List<Proto>>));
+            Patch(harmony, Method(post, "VFPreloadPostPatch"), typeof(LegacyProtos), finalizer: nameof(LegacyProtos.AfterPost));
+            Patch(harmony, flush, typeof(LegacyProtos), prefix: nameof(LegacyProtos.BeforeAdd), postfix: nameof(LegacyProtos.AfterAdd));
+            LegacyProtos.Attach(edit);
+        }, "protos");
         TryInstall(LegacyPluginGuids.LdbTool, "3.0.3", assembly =>
         {
             RequireProjection(typeof(UIBuildMenu), nameof(UIBuildMenu.StaticLoad), typeof(BuildBarRuntimePatches));
@@ -70,20 +119,24 @@ internal static class LegacyTakeoverPatches
     internal static void Dispose()
     {
         LegacyTranslations.Detach();
+        LegacyTabs.Detach();
+        LegacyKeys.Detach();
+        LegacyProtos.Detach();
         LegacySaveHandlers.Detach();
         installed.Clear();
         TakeoverRegistry.Default.Reset();
     }
 
-    private static void TryInstall(string guid, string version, Action<Assembly> install)
+    private static void TryInstall(string guid, string version, Action<Assembly> install, string capability = "")
     {
-        if (installed.Contains(guid)) return;
+        var key = guid + "/" + capability;
+        if (installed.Contains(key)) return;
         try
         {
             var assembly = LegacyCoexistenceRuntime.FindPluginAssembly(guid, version);
             if (assembly == null) return;
             install(assembly);
-            installed.Add(guid);
+            installed.Add(key);
         }
         catch (Exception ex)
         {
@@ -99,18 +152,22 @@ internal static class LegacyTakeoverPatches
     }
 
     private static MethodInfo Method(Type type, string name, params Type[] signature)
+        => Returning(type, name, typeof(void), signature);
+
+    private static MethodInfo Returning(Type type, string name, Type result, params Type[] signature)
     {
         var method = type.GetMethod(name, Static | BindingFlags.ExactBinding, null, signature, null);
-        return method != null && method.ReturnType == typeof(void) && !method.ContainsGenericParameters
+        return method != null && method.ReturnType == result && !method.ContainsGenericParameters
             ? method : throw new MissingMethodException(type.FullName, name);
     }
 
-    private static void RequireProjection(Type type, string name, Type bridge, bool load = false)
+    private static void RequireProjection(Type type, string name, Type bridge, bool load = false, bool requirePrefix = false)
     {
         var target = AccessTools.Method(type, name) ?? throw new MissingMethodException(type.FullName, name);
         var patches = Harmony.GetPatchInfo(target);
         bool Owned(HarmonyLib.Patch p) => p.owner == DSPCorePlugin.PluginGuid && p.PatchMethod.DeclaringType == bridge;
-        if (patches == null || (load ? !patches.Prefixes.Any(Owned) || !patches.Finalizers.Any(Owned) : !patches.Postfixes.Any(Owned)))
+        if (patches == null || (requirePrefix && !patches.Prefixes.Any(Owned)) ||
+            (load ? !patches.Prefixes.Any(Owned) || !patches.Finalizers.Any(Owned) : !patches.Postfixes.Any(Owned)))
             throw new InvalidOperationException($"Missing DSPCore bridge for {type.Name}.{name}");
     }
 

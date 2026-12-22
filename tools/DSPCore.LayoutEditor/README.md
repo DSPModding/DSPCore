@@ -1,5 +1,7 @@
 # DSPCore Layout Editor（排布与科技树可视化编辑器）
 
+**直接导入游戏**　选择“模组内容 JSON”保存 `content.json`。此模式保留原文件声明并导出全部布局改动，不按来源过滤。将文件文本传给 `mod.ImportContent` 一次。其他导出模式各自独立。[字段与示例](../../DSPCore/Authoring/Content/DataPhases/README.md)。
+
 **简体中文** | [English](README-EN.md)
 
 **DSPCore Layout Editor** 是面向《戴森球计划》（Dyson Sphere Program）模组作者的**零安装、离线纯前端**可视化排布工具。无需 Node.js、无需本地服务器、无需编译构建，直接双击打开 `index.html` 即可在 Chrome / Edge 浏览器中使用。

@@ -9,7 +9,7 @@ internal static partial class Program
     private static void VeinIdentityTests()
     {
         static int Ore(string owner, int product) => DspCore.Bind(owner, ModKind.Standard)
-            .CreateVein("ore", product, default).Name(owner).Register();
+            .CreateVein("ore", product, VeinCategory.Rare, default).Name(owner).Register();
         int a = Ore("a", 1101), b = Ore("b", 1102);
         VeinRuntime.Apply();
         Directory.CreateDirectory(BepInEx.Paths.ConfigPath);

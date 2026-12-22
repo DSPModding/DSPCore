@@ -21,6 +21,19 @@ internal static class TabRuntime
         attachedTabsVersion = -1;
     }
 
+    internal static bool EnsureProjected(object owner, int slot)
+    {
+        switch (owner)
+        {
+            case UIItemPicker items: AttachToItemPicker(items); break;
+            case UIRecipePicker recipes: AttachToRecipePicker(recipes); break;
+            case UIReplicatorWindow window: AttachToReplicator(window); break;
+            default: return false;
+        }
+        return Bindings.TryGetValue(owner, out var buttons) &&
+            buttons.Exists(binding => binding.Type == slot && binding.Button != null);
+    }
+
     public static void Update()
     {
         var version = DspCore.Tabs.Version;
@@ -199,6 +212,7 @@ internal static class TabRuntime
         foreach (var registration in DspCore.Tabs.GetRegistrations())
         {
             var tab = registration.Descriptor;
+            if (LegacyTabs.UsesOriginalButton(owner, registration.Slot.Value)) continue;
             if (tab == null)
             {
                 continue;

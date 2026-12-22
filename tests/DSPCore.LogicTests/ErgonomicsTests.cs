@@ -875,8 +875,8 @@ internal static partial class Program
         // 1. Custom Veins contiguous IDs & LDB.veins expansion
         LDB.veins.dataArray = Enumerable.Range(1, 14).Select(id => new VeinProto { ID = id, Name = "V" + id }).ToArray();
         var veins = DspCore.Bind("mod.vein", ModKind.Standard);
-        int aluminumId = veins.CreateVein("aluminum", 1101, new Color32(140, 155, 170, 255)).Name("Aluminum").Description("Al").Register();
-        int sulfurId = veins.CreateVein("sulfur", 1102, new Color32(240, 220, 60, 255)).Name("Sulfur").Description("S").Register();
+        int aluminumId = veins.CreateVein("aluminum", 1101, VeinCategory.Normal, new Color32(140, 155, 170, 255)).Name("Aluminum").Description("Al").Register();
+        int sulfurId = veins.CreateVein("sulfur", 1102, VeinCategory.Rare, new Color32(240, 220, 60, 255)).Name("Sulfur").Description("S").Register();
         Equal(15, aluminumId, "first custom vein follows vanilla");
         Equal(16, sulfurId, "next vein auto-assigned contiguous ID 16");
         Equal(17, Veins.GetVeinTypeCount(), "vein type count expanded to 17");
@@ -884,8 +884,7 @@ internal static partial class Program
         VeinRuntime.Apply();
         Equal(16, LDB.veins.dataArray.Length, "LDB.veins expanded to 16 entries");
         Equal(1101, LDB.veins.Select(15)!.MiningItem, "vein 15 mining item written");
-        var anim = VeinRuntime.VeinDataToAnimDataState(new VeinData { type = (EVeinType)15, modelIndex = 1 });
-        Equal((uint)((255u << 24) | (170u << 16) | (155u << 8) | 140u), anim, "VeinData packed RGBA matches custom vein color");
+        Equal((byte)140, VeinRuntime.ShaderColor(15)!.Value.r, "vein ID selects custom shader color");
 
         // 2. PlanetThemes distribution auto-resizing & rare veins
         var theme1 = new ThemeProto { ID = 1, Name = "Mediterranean", VeinSpot = new int[14], VeinCount = new float[14], VeinOpacity = new float[14] };

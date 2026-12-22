@@ -11,13 +11,15 @@ internal static partial class Program
     {
         var a = DspCore.Bind(" A ", ModKind.Standard);
         var b = DspCore.Bind("B", ModKind.Standard);
-        Reject<ArgumentException>(() => a.CreateVein(" ", 1, default));
-        Reject<ArgumentException>(() => a.CreateVein("B:ore", 1, default));
-        Reject<ArgumentException>(() => a.CreateVein("A: ", 1, default));
-        Reject<ArgumentException>(() => a.CreateVein("ore", 1, default).Name(" "));
-        Reject<ArgumentOutOfRangeException>(() => a.CreateVein("ore", 0, default));
-        Reject<ArgumentOutOfRangeException>(() => a.CreateVein("ore", 12000, default));
-        var draft = a.CreateVein(" ore ", 1101, default).Name(" Ore ");
+        Reject<ArgumentException>(() => a.CreateVein(" ", 1, VeinCategory.Normal, default));
+        Reject<ArgumentException>(() => a.CreateVein("B:ore", 1, VeinCategory.Normal, default));
+        Reject<ArgumentException>(() => a.CreateVein("A: ", 1, VeinCategory.Normal, default));
+        Reject<ArgumentException>(() => a.CreateVein("ore", 1, VeinCategory.Normal, default).Name(" "));
+        Reject<ArgumentOutOfRangeException>(() => a.CreateVein("ore", 0, VeinCategory.Normal, default));
+        Reject<ArgumentOutOfRangeException>(() => a.CreateVein("ore", 12000, VeinCategory.Normal, default));
+        Reject<ArgumentOutOfRangeException>(() => a.CreateVein("ore", 1101, default, default));
+        Reject<ArgumentOutOfRangeException>(() => a.CreateVein("ore", 1101, (VeinCategory)3, default));
+        var draft = a.CreateVein(" ore ", 1101, VeinCategory.Normal, default).Name(" Ore ");
         Reject<ArgumentOutOfRangeException>(() => draft.Model(ModelProto.MAX_ARRAY_SIZE - 1, 2));
         Reject<ArgumentOutOfRangeException>(() => draft.Model(1, int.MaxValue));
         Reject<ArgumentOutOfRangeException>(() => draft.MiningTime(0));
@@ -35,8 +37,8 @@ internal static partial class Program
         True(Veins.TryGetVeinId(" ore ", out int unique) && unique == ore, "unique short lookup");
         False(b.TryGetVeinId("A:ore", out _), "scoped lookup rejects a foreign prefix");
         var theme = new ThemeProto().SetVeinDistribution(ore, 2, 1, 1).SetRareVein(ore, 1, 0, 0, 1);
-        Equal(16, b.CreateVein("ore", 1102, default).Name("Other").Register(), "other owner has its own slot");
-        Equal(ore, a.CreateVein("ore", 1103, default).Name("Updated").Register(), "replacing a declaration preserves its ID");
+        Equal(16, b.CreateVein("ore", 1102, VeinCategory.Rare, default).Name("Other").Register(), "other owner has its own slot");
+        Equal(ore, a.CreateVein("ore", 1103, VeinCategory.Normal, default).Name("Updated").Register(), "replacing a declaration preserves its ID");
         True(theme.VeinSpot[ore - 1] == 2 && theme.RareVeins[0] == ore, "theme keeps dynamic ID");
     }
 
@@ -47,25 +49,16 @@ internal static partial class Program
         LDB.veins.dataArray = Enumerable.Range(1, 14).Select(id => new VeinProto { ID = id, Name = "V" + id }).ToArray();
 
         int customId = DspCore.Bind("mod.test", ModKind.Standard)
-            .CreateVein("aluminum", 1101, new Color32(140, 155, 170, 255)).Name("Aluminum").Description("Al").Model(1).Register();
+            .CreateVein("aluminum", 1101, VeinCategory.Normal, new Color32(140, 155, 170, 255)).Name("Aluminum").Description("Al").Model(1).Register();
         VeinRuntime.Apply();
 
-        var iron = new VeinData { type = EVeinType.Iron, modelIndex = 1 };
-        var copper = new VeinData { type = EVeinType.Copper, modelIndex = 2 };
-        var crystal = new VeinData { type = EVeinType.Fractal, modelIndex = 4 };
-        var custom = new VeinData { type = (EVeinType)customId, modelIndex = 1 };
-
-        Equal((uint)EVeinType.Iron, VeinRuntime.VeinDataToAnimDataState(iron), "vanilla iron keeps its type animation state");
-        Equal((uint)EVeinType.Copper, VeinRuntime.VeinDataToAnimDataState(copper), "vanilla copper keeps its type animation state");
-        Equal((uint)EVeinType.Fractal, VeinRuntime.VeinDataToAnimDataState(crystal), "vanilla crystal keeps its type state");
-        Equal((255u << 24) | (170u << 16) | (155u << 8) | 140u, VeinRuntime.VeinDataToAnimDataState(custom),
-            "custom vein still packs its own color");
-
+        True(VeinRuntime.ShaderColor(1) == null, "untinted iron retains vanilla shading");
+        Equal((byte)140, VeinRuntime.ShaderColor(customId)!.Value.r, "the shader palette is indexed by vein ID");
         DspCore.Bind("test.tint", ModKind.Standard).SetVeinColor(EVeinType.Copper, new Color32(1, 2, 3, 255));
         VeinRuntime.Apply();
-        Equal((uint)EVeinType.Iron, VeinRuntime.VeinDataToAnimDataState(iron), "tinting one vanilla ore does not affect others");
-        Equal(0xff030201u, VeinRuntime.VeinDataToAnimDataState(copper), "explicitly tinted vanilla ore uses its override color");
-        Equal((uint)EVeinType.Fractal, VeinRuntime.VeinDataToAnimDataState(crystal), "crystal color slots stay on type state");
+        True(VeinRuntime.ShaderColor(1) == null, "copper override leaves iron alone");
+        Equal((byte)3, VeinRuntime.ShaderColor(2)!.Value.b, "explicit copper override");
+        True(VeinRuntime.ShaderColor(64) == null, "invalid slot cannot read beyond palette");
         Equal(0, VeinRuntime.GetMiningItem(null), "detail scan null-protects sparse vein slots");
     }
 
@@ -78,9 +71,20 @@ internal static partial class Program
         Directory.CreateDirectory(Path.GetDirectoryName(MappingPath)!);
         File.WriteAllText(MappingPath, "Vein\tmod.test\trare63\t63\n");
         var mod = DspCore.Bind("mod.test", ModKind.Standard);
-        int rareVein = mod.CreateVein("rare63", 1102, new Color32(1, 2, 3, 255)).Name("Rare63").Register();
+        int rareVein = mod.CreateVein("rare63", 1102, VeinCategory.Rare, new Color32(1, 2, 3, 255)).Name("Rare63").Register();
         Equal(VeinRegistry.MaxVeinId, rareVein, "saved rare vein reaches the maximum custom slot");
         VeinRuntime.Apply();
+
+        Equal(63, VeinRuntime.NextDetailVeinId(14), "last rare slot follows vanilla rare veins despite gaps");
+        Equal(64, VeinRuntime.NextDetailVeinId(63), "last rare slot terminates the list");
+        Equal(rareVein, mod.CreateVein("rare63", 1102, VeinCategory.Normal, new Color32(1, 2, 3, 255)).Register(),
+            "reclassification preserves the slot");
+        True(VeinRuntime.IsRareDetailVein(63), "the new category takes effect with the next projection");
+        VeinRuntime.Apply();
+        Equal(62, VeinRuntime.NextPlanetNormalIndex(5), "the last slot is reachable as a zero-based normal index");
+        Equal(63, VeinRuntime.NextPlanetNormalIndex(62), "normal iteration ends before indexing slot 64");
+        Equal(7, VeinRuntime.NextDetailVeinId(63), "star order returns from the last normal slot to oil");
+        Equal(64, VeinRuntime.NextDetailVeinId(14), "a reclassified vein leaves the rare section");
 
         var projected = new ThemeProto { ID = 1, VeinSpot = new int[14], VeinCount = new float[14], VeinOpacity = new float[14] };
         var unprojected = new ThemeProto { ID = 2, VeinSpot = new int[14], VeinCount = new float[14], VeinOpacity = new float[14] };
@@ -174,7 +178,7 @@ internal static partial class Program
         tech.Items = new[] { newMatrix.ID };
         vein.MiningItem = newMine.ID;
         var mod = DspCore.Bind("mod.test", ModKind.Standard);
-        mod.CreateVein("added", addedMine.ID, new Color32(10, 20, 30, 255)).Name("Added").Register();
+        mod.CreateVein("added", addedMine.ID, VeinCategory.Normal, new Color32(10, 20, 30, 255)).Name("Added").Register();
         mod.ModifyPlanetTheme(1, themeProto =>
         {
             themeProto.SetGasGiantResources(new[] { newGas.ID }, new[] { 1f });

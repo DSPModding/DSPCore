@@ -41,6 +41,7 @@ public enum ERecipeType
 #pragma warning disable CS0649
 public sealed class ItemProto : Proto
 {
+    public int index { get; set; }
     public static int InitPowerFacilityIndicesCalls;
     public static int InitProductionMaskCalls;
     public static bool ThrowOnInitFighterIndices;
@@ -198,6 +199,7 @@ public sealed class ItemProto : Proto
 
 public sealed class RecipeProto : Proto
 {
+    public TechProto? preTech;
     public static Dictionary<int, RecipeExecuteData> recipeExecuteData = new();
     public static int InitRecipeItemsCalls;
     public static int InitFractionatorNeedsCalls;
@@ -292,6 +294,7 @@ public sealed class ModelProto : Proto
 
 public sealed class TechProto : Proto
 {
+    public void RefreshTranslation() => name = Name;
     public bool Published;
     public bool IsLabTech;
     public bool IsHiddenTech;

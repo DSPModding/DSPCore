@@ -17,6 +17,15 @@ UI 功能块提供 DSPCore 级别的通用 Unity UI 架子：窗口生命周期�
 - 用 `UiPageLayout` 创建贴合原版风格的直角半透明底板、1px 横纵细分割线、无框分区标题、扁平侧栏导航行、细滚动条与状态边框（不再使用突兀的圆角大框）。
 - 用 `button.Clone(parent, id, titleKey, onClick, tooltipKey)` 创建独立的原版按钮副本。
 
+## 共享模组悬浮球
+
+在插件初始化时保存 `var entry = mod.AddHudEntry("settings", "FactoryTools.OpenSettings", "icons/settings.png", Options.OpenWindow);` 返回的句柄。DSPCore 把各模组的操作按登记顺序放到同一个 **MOD** 球里，作者无需各自占用屏幕位置或接管输入。游戏 UI 就绪后才创建悬浮球。玩家可拖动它、单击展开或收起列表，在 DSPCore 设置页关闭或恢复「显示模组悬浮球」。默认显示，没人登记时没有悬浮球或点击区域。
+
+- `localId`、`titleKey` 和 `iconPath` 都不能为空。不同模组可用相同的本地 ID。同一模组重复登记同一 ID 会抛出 `InvalidOperationException`。调用 `entry.Dispose()` 后可重新登记，重复释放安全。增删入口会收起列表。
+- 标题跟随游戏语言。图标支持虚拟路径、原版资源路径和相对模组资源根的 PNG，缺图仍可点标题。列表超过八项时可以滚动。
+- 拖动不会触发点击，文本输入时忽略操作。原版未处理 Esc 且没有优先窗口时，先收起列表。选择入口会先收起列表，再执行 `onClick`。回调可以注销和重新登记，异常按所属模组记录到 `Errors.GetReports()`。
+- 游戏界面销毁后，DSPCore 保留登记并在下次进入时重建控件。隐藏悬浮球或释放入口不影响 `mod.BindKey`。参见[用悬浮球和快捷键打开设置](Examples/HudEntry.md)。
+
 ## 可视化布局与业务绑定
 
 `mod.CreateWindow` 创建的窗口可直接[导出到设计器](../../../../tools/DSPCore.LayoutEditor/README.md#ui-设计器)。DSPCore 用已绑定的模组和窗口名识别面板。控件按父级路径、名称和同名序号匹配。动态列表或重名控件建议在导出和应用前调用 `rect.WithLayoutId("rate")` 固定编号，窗口内须唯一，避开 `$` 和 `/`。
@@ -41,7 +50,7 @@ UI 功能块提供 DSPCore 级别的通用 Unity UI 架子：窗口生命周期�
 
 - `UIRoot._OnOpen` 后初始化已登记窗口。
 - `UIRoot._OnUpdate` 后转发窗口更新；游戏暂停时仍刷新窗口。
-- 原版消息框和游戏窗口优先处理 Esc。`UIGame._OnUpdate` 结束时，游戏正在运行且无原版功能窗口、暂停菜单或全屏界面时，剩余的当帧 Esc 只关闭最上层已激活的 DSPCore 功能窗口。
+- 原版消息框和游戏窗口优先处理 Esc。`UIGame._OnUpdate` 结束时，若游戏正在运行且没有原版功能窗口、暂停菜单或全屏界面，未消耗的当帧 Esc 会收起展开的悬浮球列表。列表未展开时才尝试关闭最上层已激活的 DSPCore 功能窗口。
 - `UIGame.ShutAllFunctionWindow` 后关闭功能窗口。
 - `UIRoot._OnDestroy` 后释放并销毁窗口。
 

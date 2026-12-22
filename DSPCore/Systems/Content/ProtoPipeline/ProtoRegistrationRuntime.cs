@@ -11,12 +11,49 @@ internal static class ProtoRegistrationRuntime
 {
     private static readonly HashSet<CoreDataPhase> StartedPhases = new();
     private static readonly HashSet<CoreDataPhase> ClosedPhases = new();
+    private static readonly HashSet<ProtoRegistrationEntry> AppliedEarly = new();
 
     internal static void CheckRegistrationPhase(CoreDataPhase phase, bool callback)
     {
         if (phase is < CoreDataPhase.Data or > CoreDataPhase.PostLoad) throw new ArgumentOutOfRangeException(nameof(phase));
         if ((callback ? StartedPhases : ClosedPhases).Contains(phase))
             throw new InvalidOperationException($"{phase} no longer accepts {(callback ? "callbacks" : "protos")}.");
+    }
+
+    // Some loaders require Select(id) to succeed before the normal phase callbacks begin.
+    // Preflight the whole group so a rejected group can still run through its original writer.
+    internal static bool TryApplyExternal<T>(ProtoSet<T> set, IReadOnlyList<ProtoRegistrationEntry> entries) where T : Proto
+    {
+        if (entries.Count == 0 || set?.dataArray == null) return false;
+        lock (StableProtoIdRuntime.SyncRoot)
+        {
+            var first = entries[0];
+            CheckRegistrationPhase(first.Phase, callback: true);
+            var original = set.dataArray;
+            var occupied = new HashSet<int>(original.Where(p => p != null).Select(p => p.ID));
+            foreach (var entry in entries)
+            {
+                if (entry.Proto is not T proto || entry.ProtoType != typeof(T) || entry.Phase != first.Phase ||
+                    entry.Kind != first.Kind || entry.StableId != null || !occupied.Add(proto.ID)) return false;
+                StableProtoIdRuntime.ValidateOwner(entry.OwnerModGuid);
+                StableProtoIdRuntime.Validate(entry, proto.ID, exists: false, variant: false);
+            }
+            var applied = new HashSet<ProtoRegistrationEntry>();
+            try
+            {
+                AddToSet(set, entries, first.Phase, applied, verifyGroup: true);
+            }
+            catch
+            {
+                set.dataArray = original;
+                RebuildDataIndices(set);
+                throw;
+            }
+            foreach (var entry in entries)
+                DspCore.ProtoRegistration.Register(entry.ProtoType, entry.Proto, entry.OwnerModGuid, entry.Phase, entry.Kind, entry.Purpose);
+            AppliedEarly.UnionWith(applied);
+            return true;
+        }
     }
 
     public static void ApplyPhase(CoreDataPhase phase)
@@ -42,8 +79,10 @@ internal static class ProtoRegistrationRuntime
             }
 
             var applied = new HashSet<ProtoRegistrationEntry>();
+            foreach (var entry in registrations)
+                if (AppliedEarly.Remove(entry)) applied.Add(entry);
             var grouped = registrations
-                .Where(item => item.Proto is Proto)
+                .Where(item => item.Proto is Proto && !applied.Contains(item))
                 .GroupBy(item => GetConcreteProtoType(item.ProtoType, item.Proto.GetType()));
 
             foreach (var group in grouped)
@@ -81,25 +120,36 @@ internal static class ProtoRegistrationRuntime
 
         var audit = auditor;
         if (actions.Count > 0) audit?.BeginPhase();
-        foreach (var action in actions)
-        {
-            try
-            {
-                var context = new ProtoPhaseContext(action.OwnerModGuid, phase, DspCore.ProtoRegistration);
-                action.Configure(context);
-            }
-            catch (Exception ex)
-            {
-                DspCore.Errors.ReportException(action.OwnerModGuid, ex);
-                DspCore.Logger?.LogError($"Failed to execute {phase} proto phase action from {action.OwnerModGuid}: {ex}");
-            }
-            audit?.AfterCallback(action);
-        }
+        foreach (var action in actions) ExecuteAction(action, audit);
         if (phase == CoreDataPhase.DataFinalFixes)
         {
             ModifiedBy = auditor?.ModifiedBy;
             auditor = null;
         }
+    }
+
+    internal static void ExecuteExternalEdit(string owner, Action<ProtoPhaseContext> configure)
+    {
+        CheckRegistrationPhase(CoreDataPhase.DataFinalFixes, callback: true);
+        auditor?.BeginPhase();
+        ExecuteAction(new ProtoRegistryFacade.ProtoPhaseAction(owner, CoreDataPhase.DataFinalFixes, configure,
+            0, null, 0, Array.Empty<string>(), Array.Empty<string>()), auditor);
+    }
+
+    private static void ExecuteAction(ProtoRegistryFacade.ProtoPhaseAction action, VanillaMutationAuditor? audit)
+    {
+        var phase = action.Phase;
+        try
+        {
+            var context = new ProtoPhaseContext(action.OwnerModGuid, phase, DspCore.ProtoRegistration);
+            action.Configure(context);
+        }
+        catch (Exception ex)
+        {
+            DspCore.Errors.ReportException(action.OwnerModGuid, ex);
+            DspCore.Logger?.LogError($"Failed to execute {phase} proto phase action from {action.OwnerModGuid}: {ex}");
+        }
+        audit?.AfterCallback(action);
     }
 
     internal static void RefreshVanillaProtos()
@@ -765,7 +815,7 @@ internal static class ProtoRegistrationRuntime
         }
 
         var method = typeof(ProtoRegistrationRuntime).GetMethod(nameof(AddToSet), BindingFlags.NonPublic | BindingFlags.Static);
-        method!.MakeGenericMethod(protoType).Invoke(null, new object[] { protoSet, protos, phase, applied });
+        method!.MakeGenericMethod(protoType).Invoke(null, new object[] { protoSet, protos, phase, applied, false });
     }
 
     private static PropertyInfo? FindLdbProtoSetProperty(Type protoType)
@@ -792,7 +842,7 @@ internal static class ProtoRegistrationRuntime
     }
 
     private static void AddToSet<T>(ProtoSet<T> protoSet, IReadOnlyList<ProtoRegistrationEntry> entries, CoreDataPhase phase,
-        HashSet<ProtoRegistrationEntry> applied) where T : Proto
+        HashSet<ProtoRegistrationEntry> applied, bool verifyGroup) where T : Proto
     {
         var list = (protoSet.dataArray ?? Array.Empty<T>()).ToList();
         var indices = IndexById(list);
@@ -853,10 +903,13 @@ internal static class ProtoRegistrationRuntime
             }
         }
 
+        if (verifyGroup && added.Count != entries.Count) throw new InvalidOperationException("Incomplete external proto group.");
         if (seen.Count == 0) return;
         protoSet.dataArray = list.ToArray();
         RebuildDataIndices(protoSet);
         if (protoSet is ModelProtoSet models) models.OnAfterDeserialize();
+        if (verifyGroup && entries.Any(e => !ReferenceEquals(protoSet.Select(((T)e.Proto).ID), e.Proto)))
+            throw new InvalidOperationException("Incomplete external proto projection.");
         foreach (var entry in added)
         {
             var proto = (T)entry.Proto;
@@ -917,6 +970,7 @@ internal static class ProtoRegistrationRuntime
     internal static void ResetForTests()
     {
         StartedPhases.Clear();
+        AppliedEarly.Clear();
         ClosedPhases.Clear();
         auditor = null;
     }
