@@ -31,7 +31,7 @@ public sealed partial class ModResourcePack
     /// 资源根路径。
     /// Resource root path.
     /// </summary>
-    public string RootPath { get; }
+    public string RootPath { get; internal set; }
 
     /// <summary>
     /// 默认嵌入资源程序集。

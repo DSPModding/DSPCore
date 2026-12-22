@@ -332,10 +332,9 @@ $runtime = [Reflection.Assembly]::LoadFrom($dll)
 $bindMethods = @([DSPCore.DspCore].GetMethods() | Where-Object { $_.Name -in 'Bind','Mod' })
 if ($bindMethods.Count -ne 1 -or $bindMethods[0].Name -ne 'Bind') { throw 'Expected only the plugin Bind entry point' }
 $params = $bindMethods[0].GetParameters()
-if ($params.Count -ne 3 -or $params[0].ParameterType -ne [BepInEx.BaseUnityPlugin] -or $params[0].IsOptional -or
-    !$params[1].IsOptional -or $params[1].ParameterType -ne [DSPCore.ModKind] -or $params[1].DefaultValue -ne [DSPCore.ModKind]::Standard -or
-    $params[2].ParameterType -ne [Action[DSPCore.ModBinding]] -or !$params[2].IsOptional -or $null -ne $params[2].DefaultValue) {
-    throw 'Bind must require a plugin, default to Standard and accept an optional binding callback'
+if ($params.Count -ne 1 -or $params[0].ParameterType -ne [BepInEx.BaseUnityPlugin] -or $params[0].IsOptional -or
+    $bindMethods[0].ReturnType -ne [DSPCore.ModContext]) {
+    throw 'Bind must take only the plugin and return its context'
 }
 $bind = [DSPCore.DspCore].GetMethod('Bind', [Reflection.BindingFlags]'Static,NonPublic')
 if (!$bind.IsAssembly -or $bind.GetParameters()[0].ParameterType -ne [string]) { throw 'Missing internal binding helper' }

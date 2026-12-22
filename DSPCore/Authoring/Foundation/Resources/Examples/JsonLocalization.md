@@ -1,8 +1,8 @@
 # 从模组 JSON 文件登记翻译 / Loading translations from JSON
 
-在插件 `Awake` 中调用 `JsonLocalizationExample.Register(DspCore.Bind(this, configure: b => b.Assets("assets")))`。示例模组自行引用 Newtonsoft.Json，并将下面两个 UTF-8 文件放到插件旁的 `assets` 目录。DSPCore 接收解析后的字典，作者可以换用自己的解析器和文件结构。
+在插件 `Awake` 中调用 `JsonLocalizationExample.Register(DspCore.Bind(this).Assets("assets"))`。示例模组自行引用 Newtonsoft.Json，并将下面两个 UTF-8 文件放到插件旁的 `assets` 目录。DSPCore 接收解析后的字典，作者可以换用自己的解析器和文件结构。
 
-Call `JsonLocalizationExample.Register(DspCore.Bind(this, configure: b => b.Assets("assets")))` in the plugin's `Awake`. The example mod references Newtonsoft.Json and ships these two UTF-8 files in `assets` next to the plugin. DSPCore accepts dictionaries, so you can choose your own parser and file format.
+Call `JsonLocalizationExample.Register(DspCore.Bind(this).Assets("assets"))` in the plugin's `Awake`. The example mod references Newtonsoft.Json and ships these two UTF-8 files in `assets` next to the plugin. DSPCore accepts dictionaries, so you can choose your own parser and file format.
 
 ## `ru-RU.json`
 

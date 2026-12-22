@@ -20,12 +20,11 @@ public sealed partial class ModContext
         }
 
         Guid = modGuid.Trim();
-        RootPath = ResourcePaths.Normalize(rootPath);
+        PluginDirectory = ResourcePaths.Normalize(rootPath);
         Assembly = assembly ?? throw new ArgumentNullException(nameof(assembly));
         DspCore.Diagnostics.Bind(Guid, kind, Assembly, exclusiveDomains);
-        Kind = kind;
         Config = configFile;
-        Resources = ModResources.Pack(Guid, RootPath, Assembly);
+        Resources = ModResources.Pack(Guid, PluginDirectory, Assembly);
 
         if (!string.IsNullOrWhiteSpace(RootPath))
         {
@@ -39,8 +38,8 @@ public sealed partial class ModContext
     /// </summary>
     public string Guid { get; }
 
-    /// <summary>绑定时声明的模组类型。The mod kind declared at binding.</summary>
-    public ModKind Kind { get; }
+    /// <summary>读取当前模组类型，未声明整体重制时为普通模组。Reads the current mod kind, defaulting to Standard until an overhaul is declared.</summary>
+    public ModKind Kind => DspCore.Diagnostics.GetKind(Guid);
 
     /// <summary>
     /// 指定当前模组在 DSPCore 界面（如「模组开局设定」「模组设置」）中显示的本地化键或显示名。
@@ -91,7 +90,9 @@ public sealed partial class ModContext
     /// 模组资源根路径。
     /// Mod asset root path.
     /// </summary>
-    public string RootPath { get; }
+    public string RootPath => Resources.RootPath;
+
+    internal string PluginDirectory { get; }
 
     /// <summary>
     /// 模组程序集。
@@ -111,13 +112,8 @@ public sealed partial class ModContext
     /// </summary>
     public ModResourcePack Resources { get; }
 
-    internal static ModContext FromPlugin(BaseUnityPlugin plugin, ModKind kind, string? assetsSubdir)
+    internal static ModContext FromPlugin(BaseUnityPlugin plugin)
     {
-        if (plugin == null)
-        {
-            throw new ArgumentNullException(nameof(plugin));
-        }
-
         var guid = plugin.Info?.Metadata?.GUID;
         if (string.IsNullOrWhiteSpace(guid))
         {
@@ -127,11 +123,6 @@ public sealed partial class ModContext
         var pluginDirectory = !string.IsNullOrWhiteSpace(plugin.Info?.Location)
             ? Path.GetDirectoryName(plugin.Info!.Location) ?? string.Empty
             : string.Empty;
-        var rootPath = string.IsNullOrWhiteSpace(assetsSubdir)
-            ? pluginDirectory
-            : string.IsNullOrWhiteSpace(pluginDirectory)
-                ? assetsSubdir!
-                : Path.Combine(pluginDirectory, assetsSubdir!);
-        return new ModContext(guid!, kind, rootPath, plugin.GetType().Assembly, plugin.Config);
+        return new ModContext(guid!, ModKind.Standard, pluginDirectory, plugin.GetType().Assembly, plugin.Config);
     }
 }

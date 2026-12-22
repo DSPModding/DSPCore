@@ -158,10 +158,11 @@ function Check-Type($type) {
 try {
     foreach ($type in $module.Types) { if ($type.IsPublic) { Check-Type $type } }
     $bind = @($module.GetType('DSPCore.DspCore').Methods | Where-Object { $_.Name -eq 'Bind' -and $_.IsPublic })
-    if ($bind.Count -ne 1 -or ($bind[0].Parameters.ParameterType.FullName -join ',') -cne 'BepInEx.BaseUnityPlugin,DSPCore.ModKind,System.Action`1<DSPCore.ModBinding>' -or
-        $bind[0].Parameters[0].IsOptional -or !$bind[0].Parameters[1].IsOptional -or
-        $bind[0].Parameters[1].Constant -ne ($module.GetType('DSPCore.ModKind').Fields | Where-Object Name -eq 'Standard').Constant -or
-        !$bind[0].Parameters[2].IsOptional -or $null -ne $bind[0].Parameters[2].Constant) { $errors.Add('Expected Bind(plugin, kind = Standard, configure = null)') }
+    if ($bind.Count -ne 1 -or $bind[0].Parameters.Count -ne 1 -or $bind[0].Parameters[0].IsOptional -or
+        $bind[0].Parameters[0].ParameterType.FullName -cne 'BepInEx.BaseUnityPlugin' -or
+        $bind[0].ReturnType.FullName -cne 'DSPCore.ModContext' -or $module.GetType('DSPCore.ModBinding')) {
+        $errors.Add('Expected only Bind(plugin) returning ModContext')
+    }
     $nodes = @($module.GetType('DSPCore.GridDsl').Methods | Where-Object {
         $_.Name -in 'CheckBoxNode','LabeledSliderNode','LabeledComboBoxNode' -and $_.IsPublic -and
         ($_.Parameters | Where-Object { $_.ParameterType.Name -eq 'OptionEntry`1' })

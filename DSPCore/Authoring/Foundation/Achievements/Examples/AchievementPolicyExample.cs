@@ -5,7 +5,7 @@ namespace ExampleMod;
 internal static class AchievementPolicyExample
 {
     internal static ModContext Bind(BepInEx.BaseUnityPlugin plugin) =>
-        DspCore.Bind(plugin, configure: b => b.BlockCompetitiveUpload());
+        DspCore.Bind(plugin).SetCompetitiveUploadBlocked(true);
 
     // 仅在设置发生变化时调用。Call only when settings change.
     internal static void Apply(ModContext mod, bool freeBuild, bool blockScores)

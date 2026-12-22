@@ -45,7 +45,7 @@ internal static class ConflictAlertRuntime
                     ? ") 未绑定 DSPCore，请更新该模组。" : ") has not bound to DSPCore. Update this mod.");
         }
         foreach (var owner in registry.InconsistentBindings())
-            details.AppendLine().Append(owner).Append(zh ? " 重复绑定时类型或程序集不一致。" : " has conflicting DSPCore bindings.");
+            details.AppendLine().Append(owner).Append(zh ? " 同一模组标识绑定到了不同程序集。" : " bound the same mod ID to different assemblies.");
         foreach (var pair in registry.GetExclusiveDomainConflicts())
         {
             string domain = pair.DomainId;

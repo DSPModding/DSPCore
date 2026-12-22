@@ -39,7 +39,7 @@ IReadOnlyList<DiagnosticIssue> issues = Diagnostics.RunBuiltInChecks();
 
 ## 模组冲突
 
-在 `Awake` 调用 `DspCore.Bind(this, configure: b => b.Exclusive(ExclusiveDomain.GalaxyGeneration))` 可同时声明额外独占域。整体重制必须选择 `ModKind.VanillaOverhaul`。即使改动范围不同，两个整体重制也会冲突。
+在 `Awake` 调用 `DspCore.Bind(this).Exclusive(ExclusiveDomain.GalaxyGeneration)` 可同时声明额外独占域。整体重制调用 `mod.AsVanillaOverhaul()`。即使改动范围不同，两个整体重制也会冲突。
 
 | 检查 | 查询入口 | 结果 |
 | --- | --- | --- |
@@ -51,7 +51,7 @@ IReadOnlyList<DiagnosticIssue> issues = Diagnostics.RunBuiltInChecks();
 
 ### 独占与兼容
 
-自定义域使用 `ExclusiveDomain.Custom("industry:balance")`。域标识和 GUID 会去除首尾空白，比较时忽略大小写。重复声明会合并兼容列表，只有非空原因才会替换旧值。整体重制和自动识别的资源冲突不能通过兼容声明解除。其他独占域中，任一方调用 `b.CompatibleWith(domain, otherGuid)` 即可消除该域中双方的冲突。兼容声明可以先于独占声明，单独使用时不会占用该域。
+自定义域使用 `ExclusiveDomain.Custom("industry:balance")`。域标识和 GUID 会去除首尾空白，比较时忽略大小写。重复声明会合并兼容列表，只有非空原因才会替换旧值。整体重制和自动识别的资源冲突不能通过兼容声明解除。其他独占域中，任一方调用 `mod.CompatibleWith(domain, otherGuid)` 即可消除该域中双方的冲突。兼容声明可以先于独占声明，单独使用时不会占用该域。
 
 ### 字段审计
 

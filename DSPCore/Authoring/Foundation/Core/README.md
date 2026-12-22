@@ -1,20 +1,21 @@
 # 核心入口
 
+## 在 Awake 绑定插件
 
-每个插件只绑定一次。需要自定义目录或启动策略时，把上面的调用换成下面这段。配置回调成功返回后，DSPCore 才登记模组。
+普通模组只写 `var mod = DspCore.Bind(this);`。框架读取插件的 GUID、程序集和配置，资源根默认为插件目录。默认不声明独占域，保留原版成就和竞争性上传。资源冲突始终自动检查。
+
+整体重制用 `DspCore.Bind(this).AsVanillaOverhaul()`。两个整体重制即使修改不同资源也互斥。下面展示如何组合可选设置，每行均可省略。
 
 ```csharp
-var mod = DspCore.Bind(this, configure: b => b
+var mod = DspCore.Bind(this)
     .Assets("assets")
     .Exclusive(ExclusiveDomain.TechTreeOverhaul)
-    .BlockCompetitiveUpload());
+    .SetCompetitiveUploadBlocked(true);
 ```
 
-## 绑定一次，后续使用 `mod`
+每一步立即生效并返回同一个 `ModContext`。后续调用失败时保留已生效的设置。对同一个插件实例重复绑定会返回原上下文。请在注册资源前设置 `Assets`，重复设置时相对路径始终从插件目录计算。旧版绑定参数和回调改为链式调用后需重新编译。
 
-在 `Awake` 调用 `var mod = DspCore.Bind(this);`。原版整体重制用 `DspCore.Bind(this, ModKind.VanillaOverhaul)`，同一局只允许一个。额外独占范围可在同一次调用中传 `b => b.Exclusive(ExclusiveDomain.GalaxyGeneration)`。插件实例提供 GUID、配置和程序集。把返回的 `ModContext` 传给各功能模块，直接调用 `mod.RegisterTab(...)`、`mod.Data(...)`、`mod.SetVeinColor(...)`。
-
-省略类型默认为 `ModKind.Standard`，仍参与资源冲突检查。已有显式传参的代码可以继续使用。直接依赖或引用 DSPCore 的插件缺少绑定、同一 GUID 绑定到不同类型或程序集、出现未解决的独占冲突时，主菜单提示原因，开局和读档都会被拦截。见[冲突检查](../Diagnostics/README.md#模组冲突)。
+直接依赖或引用 DSPCore 的插件未绑定、同一 GUID 对应多个程序集或存在独占冲突时，主菜单会说明原因并阻止进入游戏。见[冲突检查](../Diagnostics/README.md#模组冲突)。
 
 DSPCore 在启动时初始化注册表并安装运行时补丁。引入 `using DSPCore;` 即可通过绑定后的上下文调用扩展方法。`DspCore.Version` 提供框架版本号。
 

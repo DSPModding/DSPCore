@@ -13,12 +13,18 @@ public static class Achievements
     /// <param name="mod">绑定的模组。The bound mod.</param>
     /// <param name="enabled">是否允许原版成就。Whether this mod allows vanilla achievements.</param>
     /// <param name="reason">禁用时向玩家显示的原因。Reason shown to players when disabled.</param>
-    public static void SetVanillaAchievementsEnabled(this ModContext mod, bool enabled, string? reason = null) =>
+    public static ModContext SetVanillaAchievementsEnabled(this ModContext mod, bool enabled, string? reason = null)
+    {
         DspCore.Achievements.SetVanillaAchievementsEnabled(mod, enabled, reason);
+        return mod;
+    }
 
     /// <summary>仅阻止竞争性上传，传入 false 可撤销当前模组的请求。Blocks competitive uploads only, passing false withdraws this mod's request.</summary>
-    public static void SetCompetitiveUploadBlocked(this ModContext mod, bool block) =>
+    public static ModContext SetCompetitiveUploadBlocked(this ModContext mod, bool block)
+    {
         DspCore.Achievements.BlockCompetitiveUpload((mod ?? throw new ArgumentNullException(nameof(mod))).Guid, block);
+        return mod;
+    }
 
     /// <summary>
     /// 获取最终是否应阻止 Milky Way 和排行榜上传。

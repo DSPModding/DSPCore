@@ -9,6 +9,32 @@ namespace DSPCore;
 /// </summary>
 public static class Diagnostics
 {
+    /// <summary>声明原版整体重制，与其他整体重制互斥。Declares a total conversion that conflicts with every other total conversion.</summary>
+    public static ModContext AsVanillaOverhaul(this ModContext mod)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        DspCore.Diagnostics.ClaimExclusiveDomain(mod.Guid, ExclusiveDomains.VanillaOverhaul);
+        return mod;
+    }
+
+    /// <summary>声明一个独占域，可附加玩家可读原因。Claims an exclusive domain with an optional reason for players.</summary>
+    public static ModContext Exclusive(this ModContext mod, ExclusiveDomain domain, string? reason = null)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        if (domain == null) throw new ArgumentNullException(nameof(domain));
+        DspCore.Diagnostics.ClaimExclusiveDomain(mod.Guid, domain.Id, reason);
+        return mod;
+    }
+
+    /// <summary>声明指定域的兼容模组，仍检查具体资源冲突。Allows a partner in one domain while retaining resource conflict checks.</summary>
+    public static ModContext CompatibleWith(this ModContext mod, ExclusiveDomain domain, string partnerGuid)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        if (domain == null) throw new ArgumentNullException(nameof(domain));
+        DspCore.Diagnostics.DeclareDomainCompatibleWith(mod.Guid, domain.Id, ModContext.RequireText(partnerGuid, nameof(partnerGuid)));
+        return mod;
+    }
+
     /// <summary>以已绑定模组身份报告信息。Reports information under the bound mod.</summary>
     public static void Info(this ModContext mod, string code, string message, string? subject = null) =>
         DspCore.Diagnostics.Info((mod ?? throw new ArgumentNullException(nameof(mod))).Guid, code, message, subject);

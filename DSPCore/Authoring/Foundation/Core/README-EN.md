@@ -1,20 +1,21 @@
 # Core
 
+## Bind in Awake
 
-Choose one binding per plugin. For a custom asset directory or startup policies, replace the simple call with this one. DSPCore validates the configuration before registering the plugin.
+For a regular mod, use `var mod = DspCore.Bind(this);`. DSPCore reads the plugin GUID, assembly and configuration. Assets resolve from the plugin directory. By default the mod claims no exclusive domains and leaves achievements and competitive uploads enabled. Automatic resource conflict checks always apply.
+
+Total conversions use `DspCore.Bind(this).AsVanillaOverhaul()`. Two total conversions conflict even when they change different resources. Each setting below is optional.
 
 ```csharp
-var mod = DspCore.Bind(this, configure: b => b
+var mod = DspCore.Bind(this)
     .Assets("assets")
     .Exclusive(ExclusiveDomain.TechTreeOverhaul)
-    .BlockCompetitiveUpload());
+    .SetCompetitiveUploadBlocked(true);
 ```
 
-## Bind once in `Awake`
+Each call applies immediately and returns the same `ModContext`. Later failures leave earlier settings in effect. Binding the same plugin instance again returns that context. Set `Assets` before registering resources. Relative paths always start at the plugin directory. Migrate old binding arguments and callbacks to chained calls and recompile.
 
-Call `var mod = DspCore.Bind(this);` in `Awake`. Total conversions use `DspCore.Bind(this, ModKind.VanillaOverhaul)`, which is exclusive. Pass additional domains with `b => b.Exclusive(ExclusiveDomain.GalaxyGeneration)` in the same call. The plugin supplies its GUID, configuration and assembly. Pass the returned `ModContext` to your modules and call `mod.RegisterTab(...)`, `mod.Data(...)` or `mod.SetVeinColor(...)`.
-
-Omitting the kind selects `ModKind.Standard` and keeps resource conflict checks active. Existing explicit calls remain valid. Plugins directly depending on or referencing DSPCore must bind. Missing bindings, conflicting kinds or assemblies for the same GUID, and unresolved exclusive conflicts block game entry. See [conflict governance](../Diagnostics/README-EN.md#conflict-governance).
+Missing bindings for plugins referencing or depending on DSPCore, different assemblies sharing one GUID, and unresolved exclusive conflicts block game entry. See [conflict governance](../Diagnostics/README-EN.md#conflict-governance).
 
 DSPCore initializes the registries and installs its runtime patches during startup. Import `DSPCore` to use the bound extensions. Use `DspCore.Version` for the framework version.
 

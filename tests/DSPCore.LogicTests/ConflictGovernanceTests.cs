@@ -78,8 +78,15 @@ internal static partial class Program
     {
         var normal = new BepInEx.BaseUnityPlugin();
         normal.Info.Metadata.GUID = "normal";
-        Equal(ModKind.Standard, DspCore.Bind(normal).Kind, "ordinary plugin only needs its instance");
-        Equal(ModKind.Standard, DspCore.Bind(normal, configure: b => b.Assets("assets")).Kind, "configuration keeps the default kind");
+        normal.Info.Location = System.IO.Path.Combine("demo", "normal.dll");
+        var standard = DspCore.Bind(normal);
+        Equal(ModKind.Standard, standard.Kind, "ordinary plugin only needs its instance");
+        Equal("demo", standard.RootPath, "default assets beside the plugin");
+        var pack = standard.Resources;
+        True(ReferenceEquals(standard, standard.Assets("art").Assets("assets")), "configuration keeps the same context");
+        Equal("demo/assets", pack.RootPath, "repeated paths are relative to the plugin, including earlier pack references");
+        Reject<ArgumentException>(() => standard.Assets(" "));
+        Equal("demo/assets", standard.RootPath, "invalid directory preserves the last root");
         Equal(0, Diagnostics.GetExclusiveDomainClaims().Count, "ordinary binding claims no overhaul domain");
         False(typeof(Veins).GetMethods().Any(m => m.Name == "SetColor" && m.GetParameters()[0].ParameterType == typeof(string)), "vein color must take its owner from mod");
         var plugins = BepInEx.Bootstrap.Chainloader.PluginInfos;
@@ -87,25 +94,28 @@ internal static partial class Program
         False(ConflictAlertRuntime.CheckEntry(), "missing binding blocks even without a dialog");
         var plugin = plugins["a"].Instance!;
         plugin.Info.Metadata.GUID = "a";
-        Reject<ArgumentOutOfRangeException>(() => DspCore.Bind(plugin, default));
-        False(typeof(DspCore).GetMethods().Any(m => m.Name == "Bind" && m.GetParameters().Skip(2).Any(p => p.ParameterType == typeof(string))), "a domain cannot silently become the asset path");
-        Reject<ArgumentException>(() => DspCore.Bind(plugin, ModKind.VanillaOverhaul, b => b.Exclusive(ExclusiveDomain.GalaxyGeneration).BlockCompetitiveUpload().DisableVanillaAchievements().Assets(" ")));
+        Reject<ArgumentNullException>(() => DspCore.Bind(null!));
+        Reject<ArgumentException>(() => standard.CompatibleWith(ExclusiveDomain.GalaxyGeneration, " "));
+        Reject<ArgumentNullException>(() => standard.Exclusive(null!));
         Equal(0, Diagnostics.GetExclusiveDomainClaims().Count, "failed binding leaves no partial claims");
         False(ConflictAlertRuntime.CheckEntry(), "a failed bind cannot satisfy the plugin binding requirement");
         Reject<ArgumentException>(() => ExclusiveDomain.Custom(" VANILLA:OVERHAUL "));
         Reject<ArgumentException>(() => ExclusiveDomain.Custom(" Resource:vein:1 "));
         False(Achievements.ShouldBlockCompetitiveUpload() || DspCore.Achievements.ShouldBlockAchievementAccess(), "invalid configuration leaves policies untouched");
-        var bound = DspCore.Bind(plugin, ModKind.VanillaOverhaul, b => b.Assets("art")
+        var bound = DspCore.Bind(plugin).AsVanillaOverhaul().Assets("art")
             .CompatibleWith(ExclusiveDomain.GalaxyGeneration, "ally").Exclusive(ExclusiveDomain.GalaxyGeneration)
-            .BlockCompetitiveUpload().DisableVanillaAchievements("sandbox"));
+            .SetCompetitiveUploadBlocked(true).SetVanillaAchievementsEnabled(false, "sandbox");
         True(bound.RootPath.EndsWith("art") && Achievements.ShouldBlockCompetitiveUpload() && DspCore.Achievements.ShouldBlockAchievementAccess(), "binding commits assets and both policies");
         True(Diagnostics.GetExclusiveDomainClaims().Single(c => c.DomainId == ExclusiveDomain.GalaxyGeneration.Id).CompatibleModGuids.Contains("ally"), "compatibility can precede a claim");
         Equal("a", bound.Guid, "plugin identity comes from metadata");
-        DspCore.Bind("A", ModKind.VanillaOverhaul);
-        DspCore.Bind(normal, ModKind.Standard);
+        bound.AsVanillaOverhaul();
+        Equal(ModKind.VanillaOverhaul, DspCore.Bind(plugin).Kind, "repeated binding cannot downgrade an overhaul");
+        Equal("demo/assets", DspCore.Bind(normal).RootPath, "repeated binding keeps the configured assets");
         Equal(2, Diagnostics.GetExclusiveDomainClaims().Count, "automatic and extra domains bound once");
         True(ConflictAlertRuntime.CheckEntry(), "one overhaul and one regular mod coexist");
-        DspCore.Bind("b", ModKind.VanillaOverhaul);
+        var other = new BepInEx.BaseUnityPlugin();
+        other.Info.Metadata.GUID = "b";
+        DspCore.Bind(other).AsVanillaOverhaul();
         Application.isBatchMode = true;
         False(ConflictAlertRuntime.CheckEntry(), "headless conflict is fatal");
         Application.isBatchMode = false;

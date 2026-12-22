@@ -22,7 +22,7 @@ The Resources block records shared resource declarations and applies localizatio
 ## Capability: Use A Resource-Pack Short Entry
 
 ```csharp
-var mod = DspCore.Bind(this, configure: b => b.Assets("assets"));
+var mod = DspCore.Bind(this).Assets("assets");
 var pack = mod.Resources;
 
 pack.Root(id: "example-assets", keyword: "assets");

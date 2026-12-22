@@ -13,7 +13,8 @@ internal sealed class DiagnosticRegistry
     private readonly object syncRoot = new();
     private readonly List<(ExclusiveDomainClaim Claim, bool Exclusive)> declarations = new();
     private readonly List<VanillaMutationConflict> mutations = new();
-    private readonly Dictionary<string, (ModKind Kind, System.Reflection.Assembly Assembly)> bindings = new(StringComparer.OrdinalIgnoreCase);
+    internal readonly System.Runtime.CompilerServices.ConditionalWeakTable<BepInEx.BaseUnityPlugin, ModContext> PluginContexts = new();
+    private readonly Dictionary<string, System.Reflection.Assembly> bindings = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> inconsistent = new(StringComparer.OrdinalIgnoreCase);
 
     internal void Bind(string owner, ModKind kind, System.Reflection.Assembly assembly, params string[] domains)
@@ -27,27 +28,34 @@ internal sealed class DiagnosticRegistry
         owner = owner.Trim();
         lock (syncRoot)
         {
-            if (bindings.TryGetValue(owner, out var existing) && (existing.Kind != kind || existing.Assembly != assembly))
+            if (bindings.TryGetValue(owner, out var existing) && existing != assembly)
             {
                 inconsistent.Add(owner);
                 throw new InvalidOperationException($"Conflicting DSPCore bindings for {owner}.");
             }
-            bindings[owner] = (kind, assembly);
+            bindings[owner] = assembly;
             foreach (string domain in domains) ClaimExclusiveDomain(owner, domain);
             if (kind == ModKind.VanillaOverhaul) ClaimExclusiveDomain(owner, ExclusiveDomains.VanillaOverhaul);
         }
     }
 
+    internal ModKind GetKind(string owner)
+    {
+        lock (syncRoot)
+            return declarations.Any(d => d.Exclusive && IdComparer.Equals(d.Claim.DomainId, ExclusiveDomains.VanillaOverhaul) &&
+                IdComparer.Equals(d.Claim.OwnerModGuid, owner)) ? ModKind.VanillaOverhaul : ModKind.Standard;
+    }
+
     internal System.Reflection.Assembly GetBoundAssembly(string owner)
     {
         lock (syncRoot)
-            return bindings.TryGetValue(owner, out var entry) ? entry.Assembly
+            return bindings.TryGetValue(owner, out var entry) ? entry
                 : throw new InvalidOperationException($"No DSPCore binding for {owner}.");
     }
 
     internal bool HasBinding(string owner, System.Reflection.Assembly? assembly)
     {
-        lock (syncRoot) return bindings.TryGetValue(owner, out var entry) && entry.Assembly == assembly;
+        lock (syncRoot) return bindings.TryGetValue(owner, out var entry) && entry == assembly;
     }
 
     internal string[] InconsistentBindings()

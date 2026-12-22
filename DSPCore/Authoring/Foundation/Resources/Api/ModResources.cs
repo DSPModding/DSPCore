@@ -10,6 +10,16 @@ namespace DSPCore;
 /// </summary>
 public static partial class ModResources
 {
+    /// <summary>设置资源根目录，相对路径始终从插件目录解析。Sets the asset root, resolving relative paths from the plugin directory.</summary>
+    public static ModContext Assets(this ModContext mod, string path)
+    {
+        if (mod == null) throw new System.ArgumentNullException(nameof(mod));
+        var root = ResourcePaths.Combine(mod.PluginDirectory, ModContext.RequireText(path, nameof(path)));
+        DspCore.Resources.RegisterResource(new ResourceDescriptor(mod.Guid + ".root", mod.Guid, mod.Guid, root));
+        mod.Resources.RootPath = root;
+        return mod;
+    }
+
     /// <summary>从模组资源根创建子资源包，默认沿用绑定程序集。Creates a pack relative to the mod root using the bound assembly by default.</summary>
     public static ModResourcePack ResourcePack(this ModContext mod, string rootPath, Assembly? assembly = null)
     {

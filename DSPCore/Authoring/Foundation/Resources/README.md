@@ -22,7 +22,7 @@ Resources 模块记录模组共享资源声明，并把本地化条目写入 DSP
 ## 功能：用资源包短入口登记资源和文本
 
 ```csharp
-var mod = DspCore.Bind(this, configure: b => b.Assets("assets"));
+var mod = DspCore.Bind(this).Assets("assets");
 var pack = mod.Resources;
 
 pack.Root(id: "example-assets", keyword: "assets");

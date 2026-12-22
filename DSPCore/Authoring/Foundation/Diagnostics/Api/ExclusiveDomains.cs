@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace DSPCore;
 
-/// <summary>绑定时的模组类型，默认为普通模组。The mod kind used at binding, defaulting to Standard.</summary>
+/// <summary>模组声明的类型，默认为普通模组。The declared mod kind, defaulting to Standard.</summary>
 public enum ModKind
 {
     /// <summary>普通模组，仍参与资源冲突检查。A regular mod subject to resource conflict checks.</summary>
@@ -24,12 +24,12 @@ public sealed class ExclusiveDomain
     /// <summary>科技树重制。Technology tree overhaul.</summary>
     public static ExclusiveDomain TechTreeOverhaul { get; } = new(ExclusiveDomains.TechTreeOverhaul);
 
-    /// <summary>创建自定义独占域，整体重制只能通过模组类型声明。Creates a custom domain, reserving total conversions for the mod kind.</summary>
+    /// <summary>创建自定义独占域，整体重制使用 AsVanillaOverhaul 声明。Creates a custom domain, reserving total conversions for AsVanillaOverhaul.</summary>
     public static ExclusiveDomain Custom(string id)
     {
         id = ModContext.RequireText(id, nameof(id));
         if (id.StartsWith("resource:", StringComparison.OrdinalIgnoreCase) || id.Equals(ExclusiveDomains.VanillaOverhaul, StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException("Reserved domain. Use ModKind.VanillaOverhaul for a total conversion.", nameof(id));
+            throw new ArgumentException("Reserved domain. Use mod.AsVanillaOverhaul() for a total conversion.", nameof(id));
         if (id.Equals(GalaxyGeneration.Id, StringComparison.OrdinalIgnoreCase)) return GalaxyGeneration;
         if (id.Equals(TechTreeOverhaul.Id, StringComparison.OrdinalIgnoreCase)) return TechTreeOverhaul;
         return new ExclusiveDomain(id);
