@@ -29,7 +29,7 @@ mod.RegisterRecipeType("example-smelting", "ExampleSmelting", type =>
 
 Recipe type `Id` is required and cannot be blank. One `Id` can only be declared by one mod; another mod reusing the same `Id` throws `InvalidOperationException` and keeps the original declaration. Distinct non-reserved `CustomEnumValue` values (9 through 14, 16 through 255) cannot be shared by other records, while the reserved default value 20 may be shared across mods.
 
-Register through the `ModContext` returned by `DspCore.Bind(this, ModKind.Standard)`. Queries return read-only descriptions.
+Register through the `ModContext` returned by `DspCore.Bind(this)`. Queries return read-only descriptions.
 
 ## Current Capability: Mark Custom Item Type
 

@@ -29,7 +29,7 @@ mod.RegisterRecipeType("example-smelting", "ExampleSmelting", type =>
 
 配方类型的 `Id` 必填且不能为空白。同一 `Id` 只能由一个模组声明；其他模组复用同一 `Id` 会抛出 `InvalidOperationException` 并保留原声明。不同记录不能复用非预留的独立 `CustomEnumValue`（9 至 14、16 至 255），预留默认值 20 可由多个模组共用。
 
-用 `DspCore.Bind(this, ModKind.Standard)` 返回的 `ModContext` 登记，查询返回只读描述。
+用 `DspCore.Bind(this)` 返回的 `ModContext` 登记，查询返回只读描述。
 
 ## 当前能力：标记自定义物品类型
 

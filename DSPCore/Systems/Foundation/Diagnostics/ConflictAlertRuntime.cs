@@ -42,7 +42,7 @@ internal static class ConflictAlertRuntime
             if (plugin.Dependencies.Any(d => d.DependencyGUID == DSPCorePlugin.PluginGuid) ||
                 assembly?.GetReferencedAssemblies().Any(a => a.Name == "DSPCore") == true)
                 details.AppendLine().Append(plugin.Metadata.Name).Append(" (").Append(guid).Append(zh
-                    ? ") 未声明模组类型，请更新该模组。" : ") missing DSPCore mod kind. Update this mod.");
+                    ? ") 未绑定 DSPCore，请更新该模组。" : ") has not bound to DSPCore. Update this mod.");
         }
         foreach (var owner in registry.InconsistentBindings())
             details.AppendLine().Append(owner).Append(zh ? " 重复绑定时类型或程序集不一致。" : " has conflicting DSPCore bindings.");

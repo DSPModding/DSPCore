@@ -5,7 +5,7 @@ internal static class ConflictGovernanceExample
 {
     internal static void Register(BepInEx.BaseUnityPlugin plugin)
     {
-        var mod = DspCore.Bind(plugin, ModKind.Standard, b => b
+        var mod = DspCore.Bind(plugin, configure: b => b
             .Exclusive(ExclusiveDomain.TechTreeOverhaul, "Rebuilds research prerequisites")
             .CompatibleWith(ExclusiveDomain.TechTreeOverhaul, "example.research.partner"));
         mod.DataUpdates(data =>

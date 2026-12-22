@@ -9,7 +9,7 @@ public sealed class LogisticsExamplePlugin : BaseUnityPlugin
 
     private void Awake()
     {
-        var mod = DspCore.Bind(this, ModKind.Standard);
+        var mod = DspCore.Bind(this);
         speed = mod.RegisterLogisticsShipModifier("fast-ships", (ref LogisticsShipSpeedContext context) =>
         {
             context.SailSpeed = context.SailSpeed * 1.5f;

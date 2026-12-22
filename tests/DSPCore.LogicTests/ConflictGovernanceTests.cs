@@ -74,20 +74,24 @@ internal static partial class Program
         Reject<ArgumentException>(() => DspCore.Diagnostics.ClaimExclusiveDomain("mod.a", " "));
     }
 
-    private static void RequiredModKindAndConflictGate()
+    private static void DefaultModKindAndConflictGate()
     {
-        True(typeof(DspCore).GetMethods().Where(m => m.Name is "Bind" or "Mod").All(m => m.GetParameters()[1].ParameterType == typeof(ModKind) && !m.GetParameters()[1].IsOptional), "every binding requires an explicit kind");
+        var normal = new BepInEx.BaseUnityPlugin();
+        normal.Info.Metadata.GUID = "normal";
+        Equal(ModKind.Standard, DspCore.Bind(normal).Kind, "ordinary plugin only needs its instance");
+        Equal(ModKind.Standard, DspCore.Bind(normal, configure: b => b.Assets("assets")).Kind, "configuration keeps the default kind");
+        Equal(0, Diagnostics.GetExclusiveDomainClaims().Count, "ordinary binding claims no overhaul domain");
         False(typeof(Veins).GetMethods().Any(m => m.Name == "SetColor" && m.GetParameters()[0].ParameterType == typeof(string)), "vein color must take its owner from mod");
         var plugins = BepInEx.Bootstrap.Chainloader.PluginInfos;
         plugins["a"] = new BepInEx.PluginInfo { Metadata = new() { GUID = "a" }, Instance = new(), Dependencies = [new(DSPCorePlugin.PluginGuid)] };
-        False(ConflictAlertRuntime.CheckEntry(), "missing kind blocks even without a dialog");
+        False(ConflictAlertRuntime.CheckEntry(), "missing binding blocks even without a dialog");
         var plugin = plugins["a"].Instance!;
         plugin.Info.Metadata.GUID = "a";
         Reject<ArgumentOutOfRangeException>(() => DspCore.Bind(plugin, default));
         False(typeof(DspCore).GetMethods().Any(m => m.Name == "Bind" && m.GetParameters().Skip(2).Any(p => p.ParameterType == typeof(string))), "a domain cannot silently become the asset path");
         Reject<ArgumentException>(() => DspCore.Bind(plugin, ModKind.VanillaOverhaul, b => b.Exclusive(ExclusiveDomain.GalaxyGeneration).BlockCompetitiveUpload().DisableVanillaAchievements().Assets(" ")));
         Equal(0, Diagnostics.GetExclusiveDomainClaims().Count, "failed binding leaves no partial claims");
-        False(ConflictAlertRuntime.CheckEntry(), "a failed bind cannot satisfy the mandatory kind declaration");
+        False(ConflictAlertRuntime.CheckEntry(), "a failed bind cannot satisfy the plugin binding requirement");
         Reject<ArgumentException>(() => ExclusiveDomain.Custom(" VANILLA:OVERHAUL "));
         Reject<ArgumentException>(() => ExclusiveDomain.Custom(" Resource:vein:1 "));
         False(Achievements.ShouldBlockCompetitiveUpload() || DspCore.Achievements.ShouldBlockAchievementAccess(), "invalid configuration leaves policies untouched");
@@ -98,7 +102,7 @@ internal static partial class Program
         True(Diagnostics.GetExclusiveDomainClaims().Single(c => c.DomainId == ExclusiveDomain.GalaxyGeneration.Id).CompatibleModGuids.Contains("ally"), "compatibility can precede a claim");
         Equal("a", bound.Guid, "plugin identity comes from metadata");
         DspCore.Bind("A", ModKind.VanillaOverhaul);
-        DspCore.Bind("normal", ModKind.Standard);
+        DspCore.Bind(normal, ModKind.Standard);
         Equal(2, Diagnostics.GetExclusiveDomainClaims().Count, "automatic and extra domains bound once");
         True(ConflictAlertRuntime.CheckEntry(), "one overhaul and one regular mod coexist");
         DspCore.Bind("b", ModKind.VanillaOverhaul);

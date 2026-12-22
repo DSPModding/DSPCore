@@ -9,7 +9,7 @@ public sealed class QuantumPlugin : BaseUnityPlugin
 {
     private void Awake()
     {
-        var mod = DspCore.Bind(this, ModKind.Standard, b => b.Assets("assets"));
+        var mod = DspCore.Bind(this, configure: b => b.Assets("assets"));
 
         string Name(string key, string zh, string en)
         {

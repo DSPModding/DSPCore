@@ -39,7 +39,7 @@ Current built-in checks cover:
 
 ## Conflict governance
 
-Call `DspCore.Bind(this, ModKind.Standard, b => b.Exclusive(ExclusiveDomain.GalaxyGeneration))` in `Awake` to claim additional domains. Total conversions must select `ModKind.VanillaOverhaul`. Two total conversions conflict even when they touch separate resources.
+Call `DspCore.Bind(this, configure: b => b.Exclusive(ExclusiveDomain.GalaxyGeneration))` in `Awake` to claim additional domains. Total conversions must select `ModKind.VanillaOverhaul`. Two total conversions conflict even when they touch separate resources.
 
 | Check | Query on `Diagnostics` | Result |
 | --- | --- | --- |

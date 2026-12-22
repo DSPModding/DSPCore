@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace DSPCore;
 
-/// <summary>绑定时必选的模组类型。Required mod classification at binding time.</summary>
+/// <summary>绑定时的模组类型，默认为普通模组。The mod kind used at binding, defaulting to Standard.</summary>
 public enum ModKind
 {
     /// <summary>普通模组，仍参与资源冲突检查。A regular mod subject to resource conflict checks.</summary>

@@ -45,7 +45,7 @@ Fields are copied when called, so mutating the passed object later does not chan
 ## Capability: Register Shared Icons Through A Resource Pack
 
 ```csharp
-var mod = DspCore.Bind(this, ModKind.Standard, b => b.Assets("assets/icons"));
+var mod = DspCore.Bind(this, configure: b => b.Assets("assets/icons"));
 var pack = mod.Resources;
 
 pack.Icon("example-file-icon", "example-icon.png", fallbackIconId: "default-machine");

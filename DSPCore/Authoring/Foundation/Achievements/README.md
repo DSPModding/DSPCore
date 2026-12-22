@@ -5,7 +5,7 @@
 默认允许本地和平台成就。若某个功能会绕过成就条件，在插件 `Awake` 绑定时声明一次，DSPCore 会统一处理本地解锁、进度和 Steam、RAIL、XGP 写入。
 
 ```csharp
-var mod = DspCore.Bind(this, ModKind.Standard, b => b
+var mod = DspCore.Bind(this, configure: b => b
     .DisableVanillaAchievements("沙盒模式允许免费建造"));
 ```
 
@@ -17,6 +17,6 @@ DSPCore 以挂接后 `LDB.achievements` 首次返回的非空原型表确定原�
 
 ## 竞争性上传
 
-`DspCore.Bind(this, ModKind.Standard, b => b.BlockCompetitiveUpload())` 单独阻止银河系和 Steam 排行榜上传。运行时调用 `mod.SetCompetitiveUploadBlocked(false)` 仅撤销自身请求。`Achievements.ShouldBlockCompetitiveUpload()` 查询汇总结果。`Achievements.GetDeclarations()` 提供每个模组的 `ModGuid` 和最近一次声明的 `BlockCompetitiveUpload` 值。
+`DspCore.Bind(this, configure: b => b.BlockCompetitiveUpload())` 单独阻止银河系和 Steam 排行榜上传。运行时调用 `mod.SetCompetitiveUploadBlocked(false)` 仅撤销自身请求。`Achievements.ShouldBlockCompetitiveUpload()` 查询汇总结果。`Achievements.GetDeclarations()` 提供每个模组的 `ModGuid` 和最近一次声明的 `BlockCompetitiveUpload` 值。
 
 参见[场景说明](Examples/AchievementPolicy.md)和[代码](Examples/AchievementPolicyExample.cs)。

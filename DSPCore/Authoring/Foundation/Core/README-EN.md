@@ -4,7 +4,7 @@
 Choose one binding per plugin. For a custom asset directory or startup policies, replace the simple call with this one. DSPCore validates the configuration before registering the plugin.
 
 ```csharp
-var mod = DspCore.Bind(this, ModKind.Standard, b => b
+var mod = DspCore.Bind(this, configure: b => b
     .Assets("assets")
     .Exclusive(ExclusiveDomain.TechTreeOverhaul)
     .BlockCompetitiveUpload());
@@ -12,9 +12,9 @@ var mod = DspCore.Bind(this, ModKind.Standard, b => b
 
 ## Bind once in `Awake`
 
-Call `var mod = DspCore.Bind(this, ModKind.Standard);` in `Awake`. Total conversions select `ModKind.VanillaOverhaul`, which is exclusive. Pass additional domains with `b => b.Exclusive(ExclusiveDomain.GalaxyGeneration)` in the same call. The plugin supplies its GUID, configuration and assembly. Pass the returned `ModContext` to your modules and call `mod.RegisterTab(...)`, `mod.Data(...)` or `mod.SetVeinColor(...)`.
+Call `var mod = DspCore.Bind(this);` in `Awake`. Total conversions use `DspCore.Bind(this, ModKind.VanillaOverhaul)`, which is exclusive. Pass additional domains with `b => b.Exclusive(ExclusiveDomain.GalaxyGeneration)` in the same call. The plugin supplies its GUID, configuration and assembly. Pass the returned `ModContext` to your modules and call `mod.RegisterTab(...)`, `mod.Data(...)` or `mod.SetVeinColor(...)`.
 
-Older callers must supply the kind and recompile. Plugins directly depending on or referencing DSPCore must bind. Missing bindings, conflicting kinds or assemblies for the same GUID, and unresolved exclusive conflicts block game entry. See [conflict governance](../Diagnostics/README-EN.md#conflict-governance).
+Omitting the kind selects `ModKind.Standard` and keeps resource conflict checks active. Existing explicit calls remain valid. Plugins directly depending on or referencing DSPCore must bind. Missing bindings, conflicting kinds or assemblies for the same GUID, and unresolved exclusive conflicts block game entry. See [conflict governance](../Diagnostics/README-EN.md#conflict-governance).
 
 DSPCore initializes the registries and installs its runtime patches during startup. Import `DSPCore` to use the bound extensions. Use `DspCore.Version` for the framework version.
 
@@ -23,7 +23,7 @@ DSPCore initializes the registries and installs its runtime patches during start
 Call your setup methods in order in `Awake`. Replace old `mod.RegisterModule` calls with direct calls and recompile. If a failure should stop the next step, check the result first.
 
 ```csharp
-var mod = DspCore.Bind(this, ModKind.Standard);
+var mod = DspCore.Bind(this);
 RegisterOptions(mod);
 mod.Data(AddMachines);
 mod.DataUpdates(AdjustRecipes, o => o.After("other.mod"));

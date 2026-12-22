@@ -9,7 +9,7 @@ public sealed class PrecisionAssemblyExample : BaseUnityPlugin
 {
     private void Awake()
     {
-        var mod = DspCore.Bind(this, ModKind.Standard);
+        var mod = DspCore.Bind(this);
         Text("precision.plate", "Precision plate", "精密板");
         Text("precision.core", "Control core", "控制核心");
         Text("precision.machine", "Precision assembler", "精密制造台");

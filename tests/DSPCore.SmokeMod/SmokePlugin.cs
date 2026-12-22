@@ -50,7 +50,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
 
     private void Awake()
     {
-        mod = DspCore.Bind(this, ModKind.Standard);
+        mod = DspCore.Bind(this);
         GlobalState = mod.GlobalSaveAuto<SmokeGlobalState>();
         RegisterLocalization(mod);
         RegisterOptions(mod);

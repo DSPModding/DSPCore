@@ -159,7 +159,9 @@ try {
     foreach ($type in $module.Types) { if ($type.IsPublic) { Check-Type $type } }
     $bind = @($module.GetType('DSPCore.DspCore').Methods | Where-Object { $_.Name -eq 'Bind' -and $_.IsPublic })
     if ($bind.Count -ne 1 -or ($bind[0].Parameters.ParameterType.FullName -join ',') -cne 'BepInEx.BaseUnityPlugin,DSPCore.ModKind,System.Action`1<DSPCore.ModBinding>' -or
-        $bind[0].Parameters[1].IsOptional -or !$bind[0].Parameters[2].IsOptional) { $errors.Add('Expected Bind(plugin, kind, configure = null)') }
+        $bind[0].Parameters[0].IsOptional -or !$bind[0].Parameters[1].IsOptional -or
+        $bind[0].Parameters[1].Constant -ne ($module.GetType('DSPCore.ModKind').Fields | Where-Object Name -eq 'Standard').Constant -or
+        !$bind[0].Parameters[2].IsOptional -or $null -ne $bind[0].Parameters[2].Constant) { $errors.Add('Expected Bind(plugin, kind = Standard, configure = null)') }
     $nodes = @($module.GetType('DSPCore.GridDsl').Methods | Where-Object {
         $_.Name -in 'CheckBoxNode','LabeledSliderNode','LabeledComboBoxNode' -and $_.IsPublic -and
         ($_.Parameters | Where-Object { $_.ParameterType.Name -eq 'OptionEntry`1' })

@@ -20,7 +20,7 @@
 - `Interop.HasCommand(commandId)`
 - `Interop.TryInvoke<TArg, TResult>(commandId, arg, out result)` / `TryInvoke<TArg>(...)` / `TryInvoke(...)`
 
-Bind once with `var mod = DspCore.Bind(this, ModKind.Standard);`. Commands, subscriptions and services inherit the bound owner.
+Bind once with `var mod = DspCore.Bind(this);`. Commands, subscriptions and services inherit the bound owner.
 
 ### 2. Topic Event Bus (Pub / Sub)
 

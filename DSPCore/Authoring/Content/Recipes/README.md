@@ -13,7 +13,7 @@
 ## 功能：对象链式注册
 
 ```csharp
-var mod = DspCore.Bind(this, ModKind.Standard, b => b.Assets("assets/icons"));
+var mod = DspCore.Bind(this, configure: b => b.Assets("assets/icons"));
 var pack = mod.Resources;
 
 recipeProto

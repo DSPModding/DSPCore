@@ -7,7 +7,7 @@
 在插件 `Awake` 绑定模组。物品编号由数据阶段分配时，等编号确定后再登记。
 
 ```csharp
-var mod = DspCore.Bind(this, ModKind.Standard);
+var mod = DspCore.Bind(this);
 var hub = mod.CreateMegaStructure("hub", "hub.name")
     .Description("hub.desc").Icon(6006).Order(10)
     .MaxPerGalaxy(1).RequireEmptySphere()

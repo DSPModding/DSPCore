@@ -9,8 +9,8 @@ namespace DSPCore;
 
 public static partial class DspCore
 {
-    /// <summary>从插件取得 GUID、配置和资源目录，一次声明模组类型和附加独占域。Binds plugin identity, config and assets with its required kind and optional exclusive domains.</summary>
-    public static ModContext Bind(BaseUnityPlugin plugin, ModKind kind, Action<ModBinding>? configure = null)
+    /// <summary>从插件取得身份、配置和资源目录，默认按普通模组绑定。Binds plugin identity, configuration and assets as a standard mod by default.</summary>
+    public static ModContext Bind(BaseUnityPlugin plugin, ModKind kind = ModKind.Standard, Action<ModBinding>? configure = null)
     {
         if (plugin == null) throw new ArgumentNullException(nameof(plugin));
         if (kind is not (ModKind.Standard or ModKind.VanillaOverhaul)) throw new ArgumentOutOfRangeException(nameof(kind));

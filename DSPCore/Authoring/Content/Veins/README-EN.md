@@ -7,7 +7,7 @@ DSPCore allocates vein IDs from the bound mod and local key, expands `LDB.veins`
 Register once the product ID is known in `Awake` or a data phase, by the end of `DataFinalFixes`. The sample uses the aluminum ore item ID as `oreItemId`. See the [complete example](Examples/AluminumVein.md).
 
 ```csharp
-var mod = DspCore.Bind(this, ModKind.Standard);
+var mod = DspCore.Bind(this);
 int veinId = mod.CreateVein("aluminum", oreItemId, new Color32(140, 155, 170, 255))
     .Name("vein.aluminum.name")
     .Description("vein.aluminum.desc")

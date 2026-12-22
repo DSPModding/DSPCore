@@ -39,7 +39,7 @@ IReadOnlyList<DiagnosticIssue> issues = Diagnostics.RunBuiltInChecks();
 
 ## 模组冲突
 
-在 `Awake` 调用 `DspCore.Bind(this, ModKind.Standard, b => b.Exclusive(ExclusiveDomain.GalaxyGeneration))` 可同时声明额外独占域。整体重制必须选择 `ModKind.VanillaOverhaul`。即使改动范围不同，两个整体重制也会冲突。
+在 `Awake` 调用 `DspCore.Bind(this, configure: b => b.Exclusive(ExclusiveDomain.GalaxyGeneration))` 可同时声明额外独占域。整体重制必须选择 `ModKind.VanillaOverhaul`。即使改动范围不同，两个整体重制也会冲突。
 
 | 检查 | 查询入口 | 结果 |
 | --- | --- | --- |

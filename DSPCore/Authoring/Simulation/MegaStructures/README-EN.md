@@ -7,7 +7,7 @@ Each star has one structure type. DSPCore supplies selection, validation, receiv
 Bind the mod in the plugin's `Awake`. When a data phase allocates your items, register the structure after resolving those IDs.
 
 ```csharp
-var mod = DspCore.Bind(this, ModKind.Standard);
+var mod = DspCore.Bind(this);
 var hub = mod.CreateMegaStructure("hub", "hub.name")
     .Description("hub.desc").Icon(6006).Order(10)
     .MaxPerGalaxy(1).RequireEmptySphere()

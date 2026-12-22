@@ -20,7 +20,7 @@
 - `Interop.HasCommand(commandId)`：查询命令是否存在。
 - `Interop.TryInvoke<TArg, TResult>(commandId, arg, out result)` / `TryInvoke<TArg>(...)` / `TryInvoke(...)`：安全调用命令；目标模组未安装或签名不匹配时返回 `false`，不抛异常。
 
-通过 `var mod = DspCore.Bind(this, ModKind.Standard);` 绑定一次，命令、订阅和服务沿用绑定身份。
+通过 `var mod = DspCore.Bind(this);` 绑定一次，命令、订阅和服务沿用绑定身份。
 
 ### 2. 主题事件总线（Pub / Sub）
 

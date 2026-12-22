@@ -45,7 +45,7 @@ data.CreateItem("chip", EItemType.Component, 100, "chip.png", "chip", GridIndexe
 ## 功能：用资源包注册共享图标
 
 ```csharp
-var mod = DspCore.Bind(this, ModKind.Standard, b => b.Assets("assets/icons"));
+var mod = DspCore.Bind(this, configure: b => b.Assets("assets/icons"));
 var pack = mod.Resources;
 
 pack.Icon("example-file-icon", "example-icon.png", fallbackIconId: "default-machine");

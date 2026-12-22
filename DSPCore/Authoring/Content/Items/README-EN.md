@@ -15,7 +15,7 @@ Call `item.AsStorageFighter()` during a data phase to allow the item in fighter 
 ## Capability: Object-Centric Registration
 
 ```csharp
-var mod = DspCore.Bind(this, ModKind.Standard, b => b.Assets("assets/icons"));
+var mod = DspCore.Bind(this, configure: b => b.Assets("assets/icons"));
 var pack = mod.Resources;
 
 itemProto

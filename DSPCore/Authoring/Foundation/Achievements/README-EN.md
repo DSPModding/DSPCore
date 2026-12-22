@@ -5,7 +5,7 @@
 Local and platform achievements are enabled by default. If a feature bypasses achievement requirements, declare its policy when binding in `Awake`. DSPCore handles local unlocks, progress and writes to Steam, RAIL and XGP.
 
 ```csharp
-var mod = DspCore.Bind(this, ModKind.Standard, b => b
+var mod = DspCore.Bind(this, configure: b => b
     .DisableVanillaAchievements("Sandbox mode allows free construction"));
 ```
 
@@ -17,6 +17,6 @@ DSPCore identifies vanilla IDs and platform keys from the first nonempty `LDB.ac
 
 ## Competitive uploads
 
-`DspCore.Bind(this, ModKind.Standard, b => b.BlockCompetitiveUpload())` independently blocks Milky Way and Steam leaderboard uploads. Call `mod.SetCompetitiveUploadBlocked(false)` to withdraw your own request. `Achievements.ShouldBlockCompetitiveUpload()` reports the aggregate. `Achievements.GetDeclarations()` returns each mod’s `ModGuid` and most recent `BlockCompetitiveUpload` value.
+`DspCore.Bind(this, configure: b => b.BlockCompetitiveUpload())` independently blocks Milky Way and Steam leaderboard uploads. Call `mod.SetCompetitiveUploadBlocked(false)` to withdraw your own request. `Achievements.ShouldBlockCompetitiveUpload()` reports the aggregate. `Achievements.GetDeclarations()` returns each mod’s `ModGuid` and most recent `BlockCompetitiveUpload` value.
 
 See the [scenario](Examples/AchievementPolicy.md) and [example](Examples/AchievementPolicyExample.cs).

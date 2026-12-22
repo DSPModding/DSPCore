@@ -12,7 +12,7 @@ Matrices 模块让模组作者把自己注册的物品声明为研究矩阵，�
 ## 快速上手
 
 ```csharp
-var mod = DspCore.Bind(this, ModKind.Standard);
+var mod = DspCore.Bind(this);
 
 int boseMatrix = 6278; // 换成已分配给矩阵物品的最终编号
 

@@ -7,7 +7,7 @@ DSPCore 根据模组和本地键分配矿脉编号，扩容 `LDB.veins` 和星�
 在 `Awake` 或数据阶段取得产物编号后登记，最晚在 `DataFinalFixes` 结束前完成。示例中的 `oreItemId` 是铝矿物品编号，见[完整示例](Examples/AluminumVein.md)。
 
 ```csharp
-var mod = DspCore.Bind(this, ModKind.Standard);
+var mod = DspCore.Bind(this);
 int veinId = mod.CreateVein("aluminum", oreItemId, new Color32(140, 155, 170, 255))
     .Name("vein.aluminum.name")
     .Description("vein.aluminum.desc")

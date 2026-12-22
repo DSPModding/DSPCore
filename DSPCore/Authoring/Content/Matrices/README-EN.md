@@ -12,7 +12,7 @@ The Matrices module lets mod authors declare their own registered items as resea
 ## Quick start
 
 ```csharp
-var mod = DspCore.Bind(this, ModKind.Standard);
+var mod = DspCore.Bind(this);
 
 int boseMatrix = 6278; // Use the final ID assigned to your matrix item.
 

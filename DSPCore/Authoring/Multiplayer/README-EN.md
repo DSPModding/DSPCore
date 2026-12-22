@@ -26,7 +26,7 @@ The Multiplayer module provides author-facing soft multiplayer declarations and 
 ## Registration and sending
 
 ```csharp
-var mod = DspCore.Bind(this, ModKind.Standard);
+var mod = DspCore.Bind(this);
 var packet = mod.RegisterPacket("factory-mode.v1", HandlePacket);
 var relay = mod.RegisterHostRelay("factory-action.v1", HandleOnHost);
 var planet = mod.RegisterPlanetData("factory-levels.v1", ExportLevels, ImportLevels);
