@@ -311,13 +311,21 @@ internal static partial class Program
         factory.entityPool[7] = new EntityData { id = 7, protoId = 1001 };
         factory.entityPool[9] = new EntityData { id = 9, protoId = 1002 };
 
+        factory.planet = new PlanetData { id = 35, factory = factory };
+        var events = new List<string>();
+        var owner = DspCore.Bind("tower", ModKind.Standard);
+        owner.RegisterComponent("mode", m => m.ItemId = 1001, (_, _, _, _) => new UpgradeProbe(events));
         var applied = new List<(int EntityId, int[] Data)>();
         DspCore.Blueprints.Register(new BuildingParameterDescriptor(
             "mod.prebuild",
             "mod.prebuild",
             (_, _) => new BuildingParameterBlock("mod.prebuild", [77, 88]),
             (_, _, _) => { },
-            applyPrebuild: (_, entityId, block) => applied.Add((entityId, block.Data))));
+            applyPrebuild: (target, entityId, block) =>
+            {
+                events.Add(target.TryGetComponent<UpgradeProbe>(entityId, out _) ? "apply" : "missing");
+                applied.Add((entityId, block.Data));
+            }));
         DspCore.Blueprints.Register(new BuildingParameterDescriptor(
             "mod.fail",
             "mod.fail",
@@ -351,7 +359,12 @@ internal static partial class Program
             BuildingParameterRuntimePatches.ApplyPrebuildParametersToEntity(9, applyState, factory);
             Equal(0, applied.Count, "invalid or prefabless construction does not apply prebuild");
             BuildingParameterRuntimePatches.ApplyPrebuildParametersToEntity(7, applyState, factory);
-            Equal(1, applied.Count, "large miner applies block once at vanilla apply point");
+            Equal(0, applied.Count, "inner application only restores vanilla state");
+            var desc = LDB.items.dataArray[0].prefabDesc!;
+            EntityLifecycleRuntimePatches.CreateEntityLogicComponents(factory, 7, desc, 1);
+            EntityLifecycleRuntimePatches.CreateEntityLogicComponents(factory, 7, desc, 1);
+            SequenceEqual(new[] { "add mode 1", "apply" }, events, "blueprint sees the component after OnAdded");
+            Equal(1, applied.Count, "large miner applies block once");
             SequenceEqual(new[] { 77, 88 }, applied[0].Data, "large miner block payload");
             Equal(1, DspCore.Errors.Reports.Count, "failing prebuild callback reported once");
         }
@@ -373,6 +386,7 @@ internal static partial class Program
             var inserterDetached = factory.prebuildPool[2].parameters;
             BuildingParameterRuntimePatches.BeforeApplyPrebuild(factory, 7, ref inserterDetached, out var inserterApplyState);
             BuildingParameterRuntimePatches.ApplyPrebuildParametersToEntity(7, inserterApplyState, factory);
+            EntityLifecycleRuntimePatches.CreateEntityLogicComponents(factory, 7, LDB.items.dataArray[0].prefabDesc!, 2);
             Equal(2, applied.Count, "inserter applies block once");
             SequenceEqual(new[] { 77, 88 }, applied[1].Data, "inserter block payload");
         }
@@ -396,6 +410,7 @@ internal static partial class Program
             var geothermalDetached = factory.prebuildPool[3].parameters;
             BuildingParameterRuntimePatches.BeforeApplyPrebuild(factory, 7, ref geothermalDetached, out var geothermalApplyState);
             BuildingParameterRuntimePatches.ApplyPrebuildParametersToEntity(7, geothermalApplyState, factory);
+            EntityLifecycleRuntimePatches.CreateEntityLogicComponents(factory, 7, LDB.items.dataArray[0].prefabDesc!, 3);
             Equal(3, applied.Count, "geothermal applies block once");
         }
         finally
@@ -416,6 +431,7 @@ internal static partial class Program
             BuildingParameterRuntimePatches.BeforeApplyPrebuild(factory, 7, ref converted, out var convertedBlocks);
             True(ReferenceEquals(duration, converted), "vanilla sees the converted inserter duration");
             BuildingParameterRuntimePatches.ApplyPrebuildParametersToEntity(7, convertedBlocks, factory);
+            EntityLifecycleRuntimePatches.CreateEntityLogicComponents(factory, 7, LDB.items.dataArray[0].prefabDesc!, 2);
             Equal(4, applied.Count, "converted inserter still receives its extension block");
             SequenceEqual(new[] { 7, 7, 7, 7 }, applied.Select(a => a.EntityId), "callbacks receive the completed entity, never the prebuild ID");
             Equal(4, DspCore.Errors.Reports.Count, "one failure per construction with no cross-owner suppression");
@@ -425,6 +441,34 @@ internal static partial class Program
             BuildingParameterRuntimePatches.RestoreCreateEntityLogicComponents(factory, convertedState);
         }
         True(ReferenceEquals(duration, factory.prebuildPool[2].parameters), "cleanup preserves the vanilla replacement");
+        // Simulate a vanilla exception after applying parameters. Only the finalizer runs.
+        BuildingParameterRuntimePatches.BeforeCreateEntityLogicComponents(factory, 7, 1, out var failed);
+        var aborted = factory.prebuildPool[1].parameters;
+        BuildingParameterRuntimePatches.BeforeApplyPrebuild(factory, 7, ref aborted, out var pending);
+        BuildingParameterRuntimePatches.ApplyPrebuildParametersToEntity(7, pending, factory);
+        BuildingParameterRuntimePatches.RestoreCreateEntityLogicComponents(factory, failed);
+        EntityLifecycleRuntimePatches.CreateEntityLogicComponents(factory, 7, LDB.items.dataArray[0].prefabDesc!, 1);
+        Equal(4, applied.Count, "aborted construction cannot leak into a reused prebuild slot");
+        // An author callback can remove the target and reuse its exact entity ID and proto.
+        EntityLifecycleRuntime.RemoveComponents(factory, 7);
+        owner.RegisterComponent("replace", m => m.ItemId = 1001, (target, id, _, _) =>
+        {
+            EntityLifecycleRuntime.RemoveComponents(target, id);
+            return new UpgradeProbe(events);
+        });
+        BuildingParameterRuntimePatches.BeforeCreateEntityLogicComponents(factory, 7, 1, out var replaced);
+        try
+        {
+            var current = factory.prebuildPool[1].parameters;
+            BuildingParameterRuntimePatches.BeforeApplyPrebuild(factory, 7, ref current, out var payload);
+            BuildingParameterRuntimePatches.ApplyPrebuildParametersToEntity(7, payload, factory);
+            EntityLifecycleRuntimePatches.CreateEntityLogicComponents(factory, 7, LDB.items.dataArray[0].prefabDesc!, 1);
+            Equal(4, applied.Count, "reentrant removal invalidates old blueprint even when slot fields match");
+        }
+        finally
+        {
+            BuildingParameterRuntimePatches.RestoreCreateEntityLogicComponents(factory, replaced);
+        }
         var plain = new[] { 3 };
         factory.prebuildPool[4] = new PrebuildData { id = 4, parameters = plain, paramCount = 1 };
         BuildingParameterRuntimePatches.BeforeCreateEntityLogicComponents(factory, 7, 4, out var plainState);

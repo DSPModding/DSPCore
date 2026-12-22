@@ -18,27 +18,19 @@ Older callers must supply the kind and recompile. Plugins directly depending on 
 
 DSPCore initializes the registries and installs its runtime patches during startup. Import `DSPCore` to use the bound extensions. Use `DspCore.Version` for the framework version.
 
-## Module registration and lookup
+## Choose when to initialize
+
+Call your setup methods in order in `Awake`. Replace old `mod.RegisterModule` calls with direct calls and recompile. If a failure should stop the next step, check the result first.
 
 ```csharp
-var machines = mod.RegisterModule(
-    id: "machines",
-    displayNameKey: "example.module.machines",
-    initialize: InitializeMachines,
-    configure: b => b.Priority(100));
-
-mod.RegisterModule(
-    id: "compat.target-plugin",
-    displayNameKey: "example.module.compat",
-    initialize: InitializeCompatibility,
-    configure: b => b.After(machines));
+var mod = DspCore.Bind(this, ModKind.Standard);
+RegisterOptions(mod);
+mod.Data(AddMachines);
+mod.DataUpdates(AdjustRecipes, o => o.After("other.mod"));
+mod.DataPostLoad(data => BuildRecipeIndex(data.Recipes));
 ```
 
-`mod.RegisterModule` takes a local ID and returns its full ID. Pass the returned ID as a dependency or use another mod’s full module ID. `Modules.TryGet(id, out var module)` looks up a declaration. `Modules.GetAll()` returns a sorted snapshot that includes built-in modules. Omitting the initialization callback registers metadata only.
-
-Batch initialization runs registered dependencies first. Among ready modules, smaller `priority` values run earlier (default `0`), then IDs break ties in ordinal order. Null, blank and self dependencies are ignored. A cycle emits `core.module.cycle` and cycle members fall back to priority and ID order. Other modules still wait for their dependencies.
-
-After startup, registration initializes the module immediately unless a dependency is running. Dependents then wait until that callback returns. Missing dependencies never delay registration. Callbacks run outside the registry lock. Repeating an ID replaces the declaration until initialization starts. Later attempts throw `InvalidOperationException`. DSPCore records callback exceptions once, lets dependents continue and does not retry the failed callback.
+Your mod supplies the four handlers. Register only the steps you need. `After` and `Before` take other mods’ GUIDs and order registered callbacks within one phase. Check that optional targets exist before editing them. See [data phases](../../Content/DataPhases/README-EN.md).
 
 ## Conditional patches
 
@@ -81,7 +73,5 @@ Framework started/destroyed events do not mean a specific game save, planet, fac
 
 - `Examples/Lifecycle.md`
 - `Examples/LifecycleExample.cs`
-- `Examples/ModuleDeclaration.md`
-- `Examples/ModuleDeclarationExample.cs`
 - `Examples/PatchPlatform.md`
 - `Examples/PatchPlatformExample.cs`

@@ -18,27 +18,19 @@ var mod = DspCore.Bind(this, ModKind.Standard, b => b
 
 DSPCore 在启动时初始化注册表并安装运行时补丁。引入 `using DSPCore;` 即可通过绑定后的上下文调用扩展方法。`DspCore.Version` 提供框架版本号。
 
-## 模块注册与查询
+## 选择初始化时机
+
+在 `Awake` 里按顺序调用自己的配置和注册方法。旧版 `mod.RegisterModule` 调用需要改成直接调用并重新编译。若某一步失败后必须停止，先检查它的结果再调用下一步。
 
 ```csharp
-var machines = mod.RegisterModule(
-    id: "machines",
-    displayNameKey: "example.module.machines",
-    initialize: InitializeMachines,
-    configure: b => b.Priority(100));
-
-mod.RegisterModule(
-    id: "compat.target-plugin",
-    displayNameKey: "example.module.compat",
-    initialize: InitializeCompatibility,
-    configure: b => b.After(machines));
+var mod = DspCore.Bind(this, ModKind.Standard);
+RegisterOptions(mod);
+mod.Data(AddMachines);
+mod.DataUpdates(AdjustRecipes, o => o.After("other.mod"));
+mod.DataPostLoad(data => BuildRecipeIndex(data.Recipes));
 ```
 
-`mod.RegisterModule` 接收本地 ID 并返回完整 ID。依赖同模组的模块时直接用返回值，跨模组依赖使用对方模块的完整 ID。`Modules.TryGet(id, out var module)` 查询声明，`Modules.GetAll()` 返回包含内置模块的排序快照。省略初始化回调 时只登记元数据。
-
-批量初始化先执行已注册的依赖。就绪模块中 `priority` 越小越早执行，默认 `0`，同优先级按 ID 的序号顺序排列。依赖列表会忽略 `null`、空白和自身 ID。出现环时记录 `core.module.cycle`，环内条目按优先级和 ID 排序，环外模块仍等待各自的依赖。
-
-启动后注册的模块会立即初始化。若依赖正在执行，依赖它的模块会等回调返回后再执行。未注册的依赖不会延迟初始化。回调在注册表锁外执行。同一 ID 在初始化前重复注册会替换原声明，开始初始化后再注册会抛出 `InvalidOperationException`。回调异常会记录一次，后续依赖方仍会执行，失败的回调不会重试。
+示例中的四个处理方法由模组提供。只登记需要的步骤。同一阶段的 `After` 和 `Before` 接收其他模组的 GUID，只约束已登记回调的顺序。可选依赖缺失时，先检查目标原型是否存在。见[数据阶段](../../Content/DataPhases/README.md)。
 
 ## 条件补丁
 
@@ -81,7 +73,5 @@ Lifecycle.OnLoadFinished(_ => loading = false);
 
 - `Examples/Lifecycle.md`
 - `Examples/LifecycleExample.cs`
-- `Examples/ModuleDeclaration.md`
-- `Examples/ModuleDeclarationExample.cs`
 - `Examples/PatchPlatform.md`
 - `Examples/PatchPlatformExample.cs`

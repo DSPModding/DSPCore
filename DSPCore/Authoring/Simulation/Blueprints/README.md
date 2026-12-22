@@ -11,19 +11,24 @@ Blueprints 模块为建筑复制粘贴、蓝图和预建筑落地提供 tagged �
 
 ## 功能：短入口注册整数参数块
 
+假设模组已有 `TowerComponent`，其中 `FullStack` 控制分馏塔是否等到满堆再输出。复制不带此组件的建筑时跳过，已有实体和预建筑落地共用同一个写入方法。
+
 ```csharp
-mod.RegisterBlueprint(
-    blockId: "sample-mode",
-    copy: static (factory, objectId) => new[] { 1 },
-    paste: static (factory, entityId, data) =>
-    {
-        int mode = data.Length > 0 ? data[0] : 0;
-    });
+mod.RegisterBlueprint("tower-full-stack",
+    (factory, id) => factory.TryGetComponent<TowerComponent>(id, out var tower)
+        ? new[] { tower.FullStack ? 1 : 0 } : null,
+    Apply, o => o.ApplyPrebuild = Apply);
+
+static void Apply(PlanetFactory factory, int id, int[] data)
+{
+    if (data.Length == 1 && data[0] is 0 or 1 && factory.TryGetComponent<TowerComponent>(id, out var tower))
+        tower.FullStack = data[0] == 1;
+}
 ```
 
 短入口会把 `copy` 返回的 `int[]` 自动包装成带 `blockId` 的 `BuildingParameterBlock`，粘贴和预建筑落地回调只接收负载数组。`CanPaste` 和 `paste` 只针对正实体 ID。向预建筑粘贴时保留参数块，建成后用 `ApplyPrebuild` 接收新实体 ID。在最后的配置回调中设置 `CanPaste`、`ApplyPrebuild` 或 `RemapIds`。
 
-预建筑落地前，DSPCore 会先从 `prebuildPool` 参数中分离扩展块，再交给原版 `CreateEntityLogicComponents`，避免大型矿机、分拣器和地热建筑把块整数当成原版参数读取；实体建成并校验 prefab 后，在原版 `ApplyPrebuildParametersToEntity` 阶段执行 `ApplyPrebuild`，并在该阶段恢复预建筑原始参数。
+预建筑落地前，DSPCore 会先从 `prebuildPool` 参数中分离扩展块，再交给原版 `CreateEntityLogicComponents`，避免大型矿机、分拣器和地热建筑把块整数当成原版参数读取。原版应用参数时恢复原数组，保留分拣器已经转换的时长。建造成功后先挂载模组组件，再执行一次 `ApplyPrebuild`。此时可用 `factory.TryGetComponent<T>` 查询组件。组件未匹配或创建失败时仍需处理查询失败。建造抛错时丢弃本次待用参数。直接调用原版参数方法时，回调仍在方法返回时执行。
 
 ## 边界
 

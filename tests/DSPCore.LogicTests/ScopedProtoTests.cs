@@ -42,22 +42,6 @@ internal static partial class Program
             Equal(ProtoKind.Item, part.Kind, "typed item kind");
             Equal("part", part.Purpose, "typed item purpose");
 
-            var machines = a.RegisterModule("machines", "Machines", configure: b => b.Priority(100));
-            Equal("proto.a.machines", machines, "module identity");
-            Equal("proto.b.machines", b.RegisterModule("machines", "Machines"), "independent module");
-            var compat = a.RegisterModule("compat", "Compatibility", configure: b => b.After(machines, "external.module"));
-            True(Modules.TryGet("proto.a.compat", out var module), "module registered");
-            Equal(compat, module.Id, "module identity");
-            True(module.Dependencies!.SequenceEqual(new[] { machines, "external.module" }), "dependency IDs unchanged");
-            Reject<ArgumentException>(() => a.RegisterModule(" ", "Invalid"));
-
-            var calls = new List<string>();
-            a.RegisterModule("consumer", "Consumer", () => calls.Add("consumer"), o => o.After(machines));
-            a.RegisterModule("machines", "Machines", () => calls.Add("producer"));
-            DspCore.Modules.InitializeAll();
-            DspCore.Modules.InitializeAll();
-            SequenceEqual(new[] { "producer", "consumer" }, calls, "replacement before init keeps dependencies and does not double run");
-
             var error = a.ReportError("Example", "message", "trace");
             var exception = b.ReportException(new InvalidOperationException("failure"));
             Equal("proto.a", error.OwnerModGuid, "error owner");
@@ -68,7 +52,6 @@ internal static partial class Program
             DspCore.ResetForTests();
             False(ProtoIds.TryGetTechId("proto.b:guide", out _), "next session drops forward lookup");
             False(ProtoIds.TryGetStableKey(ProtoKind.Tech, techA, out _), "next session drops reverse lookup");
-            False(Modules.TryGet(compat, out _), "module ownership ends with session");
             False(Errors.GetReports().Any(), "reports cannot leak to later session");
         }
         finally

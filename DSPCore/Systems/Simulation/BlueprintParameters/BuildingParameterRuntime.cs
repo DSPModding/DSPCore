@@ -300,6 +300,7 @@ internal static class BuildingParameterRuntimePatches
     internal sealed record PrebuildParameterState(PlanetFactory Factory, int EntityId, int PrebuildId, int[] OriginalParameters, int OriginalParamCount, int[]? DetachedParameters, PrebuildParameterState? Previous)
     {
         public bool ApplyPending { get; set; } = true;
+        public bool ReadyForComponents { get; set; }
     }
 
     [ThreadStatic]
@@ -437,8 +438,22 @@ internal static class BuildingParameterRuntimePatches
         if (entityId <= 0 || __state == null) return;
         var active = activePrebuildState;
         if (active != null && entityId == active.EntityId && ReferenceEquals(factory, active.Factory) && ReferenceEquals(__state, active.OriginalParameters))
+        {
             RestorePrebuild(factory, active);
+            // 原版在创建逻辑组件的中途应用参数，模组组件要等外层建造完成才可用。
+            active.ReadyForComponents = true;
+            return;
+        }
         BuildingParameterRuntime.ApplyPrebuild(entityId, __state, factory);
+    }
+
+    internal static int[]? TakePrebuildParameters(PlanetFactory factory, int entityId, int prebuildId)
+    {
+        var active = activePrebuildState;
+        if (active == null || !active.ReadyForComponents || active.EntityId != entityId ||
+            active.PrebuildId != prebuildId || !ReferenceEquals(active.Factory, factory)) return null;
+        active.ReadyForComponents = false;
+        return active.OriginalParameters;
     }
 
     [HarmonyPrefix]

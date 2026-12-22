@@ -15,12 +15,6 @@ public static partial class DspCore
     public const string Version = "0.2.0";
 
     /// <summary>
-    /// 全局模块注册表。
-    /// Global module registry.
-    /// </summary>
-    internal static ModuleRegistry Modules { get; } = new();
-
-    /// <summary>
     /// 全局补丁注册表。
     /// Global patch registry.
     /// </summary>
@@ -179,70 +173,22 @@ public static partial class DspCore
     /// </summary>
     internal static GalaxySystemRegistry GalaxySystems { get; } = new();
 
-    /// <summary>
-    /// 初始化 DSPCore 的模块注册表。
-    /// Initializes the DSPCore module registry.
-    /// </summary>
-    internal static void Initialize()
-    {
-        InitializeRuntime(null);
-    }
-
-    /// <summary>
-    /// 指示 DSPCore 是否已经初始化。
-    /// Indicates whether DSPCore has been initialized.
-    /// </summary>
-    internal static bool IsInitialized { get; private set; }
+    private static bool initialized;
 
     internal static ManualLogSource? Logger { get; private set; }
 
     internal static void InitializeRuntime(ManualLogSource? logger)
     {
-        if (IsInitialized)
+        if (initialized)
         {
             Logger ??= logger;
             return;
         }
 
         Logger = logger;
-        RegisterBuiltInModules();
         OptionText.RegisterBuiltInLocalizations();
         Options.RegisterPage(BuiltInSettings.Descriptor);
-        IsInitialized = true;
-        Modules.InitializeAll();
-    }
-
-    private static void RegisterBuiltInModules()
-    {
-        RegisterModule("core.lifecycle", "Module lifecycle / 模块生命周期", 0);
-        RegisterModule("core.proto-registration", "Proto registration runtime bridge / 原型注册运行时桥接", 10);
-        RegisterModule("core.resources", "Resource registry / 资源注册", 20);
-        RegisterModule("core.build-bar", "Build bar placement / 建造栏位置", 30);
-        RegisterModule("core.saves", "Save sidecar bridge / 存档桥接", 40);
-        RegisterModule("core.achievements", "Achievement policy / 成就策略", 50);
-        RegisterModule("core.errors", "Error diagnostics / 错误诊断", 60);
-        RegisterModule("core.diagnostics", "Author declaration diagnostics / 作者声明诊断", 65);
-        RegisterModule("core.components", "Entity component lifecycle / 实体组件生命周期", 70);
-        RegisterModule("core.planet-systems", "Planet system lifecycle / 星球系统生命周期", 80);
-        RegisterModule("core.blueprint-parameters", "Blueprint parameter blocks / 蓝图参数块", 90);
-        RegisterModule("core.models", "Model and prefab augmentation / 模型和预制体扩展", 95);
-        RegisterModule("core.options", "Config and option descriptors / 配置项描述", 96);
-        RegisterModule("core.multiplayer", "Optional multiplayer bridge / 可选联机桥", 97);
-        RegisterModule("core.networks", "Factory network queries / 工厂网络查询", 98);
-        RegisterModule("core.galaxy-systems", "Star and galaxy lifecycle / 恒星和银河生命周期", 99);
-        RegisterModule("core.stacks", "Stack capacity modifiers / 堆叠修饰器", 99);
-        RegisterModule("core.proliferators", "Proliferator modifiers / 增产修饰器", 99);
-        RegisterModule("core.production", "Production rates / 量化生产过程", 99);
-        RegisterModule("core.interop", "Cross-mod interop and event bus / 跨模组互操作与事件总线", 99);
-        RegisterModule("core.compat", "Compatibility / 兼容性", 100);
-    }
-
-    private static void RegisterModule(string id, string displayName, int priority)
-    {
-        if (!Modules.TryGet(id, out _))
-        {
-            Modules.Register(new ModuleDescriptor(id, displayName, null, priority));
-        }
+        initialized = true;
     }
 
     internal static OptionPage BuiltInSettings { get; } =

@@ -856,10 +856,6 @@ public static partial class DspCore
 
     internal static InteropRegistry Interop { get; } = new();
 
-    internal static ModuleRegistry Modules { get; } = new();
-
-    public static bool IsInitialized { get; set; }
-
     internal static ErrorReporter Errors { get; } = new();
 
     internal static TestLogger? Logger { get; } = new();
@@ -904,8 +900,6 @@ public static partial class DspCore
         StorageComponent.itemIsFuel = StorageComponent.itemIsAmmo = StorageComponent.itemIsBomb = StorageComponent.itemIsFighter = null!;
         Cargo.Reset();
         Reset(Interop, new InteropRegistry());
-        Reset(Modules, new ModuleRegistry());
-        IsInitialized = false;
         BepInEx.Bootstrap.Chainloader.PluginInfos.Clear();
         LDB.items.dataArray = Array.Empty<ItemProto>();
         LDB.recipes.dataArray = Array.Empty<RecipeProto>();

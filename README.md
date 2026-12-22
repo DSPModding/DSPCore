@@ -216,7 +216,7 @@ mod.RegisterBlueprint(
 
 | 能力 | 推荐入口 | 说明 | 文档 |
 | --- | --- | --- | --- |
-| 核心生命周期与上下文 | `DspCore.Bind(this, ModKind.Standard)` / `mod.RegisterModule` / `Lifecycle` / `mod.Patch` | 模组上下文、功能/模块拓扑初始化、启动/更新/存读档回调、条件补丁平台 | [Core](DSPCore/Authoring/Foundation/Core/README.md) |
+| 核心生命周期与上下文 | `DspCore.Bind(this, ModKind.Standard)` / `mod.DataPostLoad` / `Lifecycle` / `mod.Patch` | 模组上下文、原型加载后初始化、启动/更新/存读档回调、条件补丁平台 | [Core](DSPCore/Authoring/Foundation/Core/README.md) |
 | 跨模组互操作 | `mod.RegisterCommand` / `Interop.TryInvoke` / `mod.Subscribe` / `mod.Publish` / `mod.PublishService` | 零 DLL 引用跨模组服务、RPC 与无锁隔离事件总线 | [Interop](DSPCore/Authoring/Foundation/Interop/README.md) |
 | 资源与本地化 | `mod.Resources` / `mod.Localization` / `ModResources.Translate` | 资源根解析、虚拟图标挂载、双语本地化与玩家 TSV 翻译覆盖 | [Resources](DSPCore/Authoring/Foundation/Resources/README.md) |
 | 声明诊断 | `mod.Warn(...)` / `mod.Error(...)` | `VFPreload` 后自动检查 Proto ID、GridIndex、分页图标、配置页与语言配对 | [Diagnostics](DSPCore/Authoring/Foundation/Diagnostics/README.md) |

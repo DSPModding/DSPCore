@@ -187,6 +187,7 @@ internal static partial class Program
         Run("Production custom recipe restrictions and invalidation", ProductionRecipeTypes);
         Run("Production live Cargo tables and power", ProductionModifiers);
         Run("Production fractionation throughput and probability", ProductionFractionation);
+        Run("Post-load calculator routes for vanilla and custom towers", TowerCalculatorRoutes);
         Run("Production parameters and scenario overrides", ProductionParameters);
         Run("Production registration and fault isolation", ProductionProviders);
         Run("Game enum type declarations", GameEnumTypeDeclarations);
@@ -221,8 +222,7 @@ internal static partial class Program
         Run("Hot-path caches and batch proto scaling", HotPathCachesAndBatchProtoScaling);
         Run("Cross-mod StableId lookup and save mismatch diagnostics", CrossModStableIdLookupAndSaveSnapshot);
         Run("Cross-mod Interop services, commands, and events", CrossModInteropServicesCommandsAndEvents);
-        Run("Topological sort for Modules and DataPhases", TopologicalSortForModulesAndPhases);
-        Run("Module declaration ordering, reentry, failure and late registration", ModuleDeclarationRegistry);
+        Run("Data phase ordering across bound mods", DataPhaseOrdering);
         Run("Deferred chaining order for Icons and BuildBar", DeferredChainingForIconsAndBuildBar);
         Run("Fluent Proto builders with cross-mod string references", FluentBuildersWithCrossModStringReferences);
         Run("Option entry isolation, non-finite guards and presentation", OptionInteractionTests);
@@ -1637,22 +1637,21 @@ internal static partial class Program
         Equal(1, bank.Publish<string>("narrow", null!), "compatible null still delivered");
     }
 
-    private static void TopologicalSortForModulesAndPhases()
+    private static void DataPhaseOrdering()
     {
-        var mod = DspCore.Bind("topology", ModKind.Standard);
-        var order = new List<string>();
-        string a = mod.RegisterModule("a", "A", () => order.Add("A"), b => b.Priority(20));
-        string b = mod.RegisterModule("b", "B", () => order.Add("B"), options => options.Priority(10).After(a));
-        string c = mod.RegisterModule("c", "C", () => order.Add("C"), options => options.After(b));
-        SequenceEqual(new[] { a, b, c }, DspCore.Modules.GetAll().Select(m => m.Id), "dependency topology wins over priority");
-
         var phaseOrder = new List<string>();
-        DspCore.ProtoRegistration.DataUpdates("mod.consumer", _ => phaseOrder.Add("consumer"), after: new[] { "mod.provider" }, priority: -100);
-        DspCore.ProtoRegistration.DataUpdates("mod.provider", _ => phaseOrder.Add("provider"), priority: 100);
-        DspCore.ProtoRegistration.DataUpdates("mod.first", _ => phaseOrder.Add("first"), after: null, before: new[] { "mod.provider" }, priority: 500);
-
+        var consumer = DspCore.Bind("mod.consumer", ModKind.Standard);
+        var provider = DspCore.Bind("mod.provider", ModKind.Standard);
+        var first = DspCore.Bind("mod.first", ModKind.Standard);
+        consumer.DataUpdates(_ => phaseOrder.Add("consumer"), o => o.After("mod.provider").Priority = -100);
+        provider.DataUpdates(_ => phaseOrder.Add("provider"), o => o.Priority = 100);
+        first.DataUpdates(_ => phaseOrder.Add("first"), o => o.Before("mod.provider").Priority = 500);
+        consumer.DataPostLoad(_ => phaseOrder.Add("index"));
+        Equal(0, phaseOrder.Count, "registration does not execute phase callbacks");
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         SequenceEqual(new[] { "first", "provider", "consumer" }, phaseOrder, "phase actions obey before/after mod constraints regardless of numeric priority");
+        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.PostLoad);
+        SequenceEqual(new[] { "first", "provider", "consumer", "index" }, phaseOrder, "reader runs only at post-load");
     }
 
     private static void DeferredChainingForIconsAndBuildBar()

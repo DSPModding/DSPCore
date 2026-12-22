@@ -15,15 +15,7 @@ internal static class CustomProductionProcessExample
         mod.Resources.Text("demo.boost", "zh-CN", "强化分离");
         mod.Resources.Text("demo.boost", "en-US", "Enhanced separation");
         var tower = new Tower(mod, towerId, inputId, outputId, upgradeRecipeId);
-        return mod.RegisterProductionProvider(new Provider(tower), "towers");
-    }
-
-    private sealed class Provider(IProductionProcess tower) : IProductionProcessProvider
-    {
-        public IEnumerable<IProductionProcess> GetProcesses()
-        {
-            yield return tower;
-        }
+        return mod.RegisterProductionProcess(tower);
     }
 
     private sealed class Tower(ModContext mod, int towerId, int inputId, int outputId, int upgradeRecipeId) : ModProductionProcess(mod), IProductionProcess
@@ -43,7 +35,7 @@ internal static class CustomProductionProcessExample
 
         public ProductionRateResult Evaluate(int machineItemId, in ProductionEvalContext context)
         {
-            if (machineItemId != MachineItemIds[0] || context.BeltItemsPerMinute < 0) return ProductionRateResult.Unavailable;
+            if (machineItemId != MachineItemIds[0] || !(context.BeltItemsPerMinute > 0) || double.IsInfinity(context.BeltItemsPerMinute)) return ProductionRateResult.Unavailable;
             var spray = context.ApplyStandardProliferator(productive: false);
             var chance = 0.01 * stages.Resolve(context) * (1 + boost.Resolve(context)) * spray.SpeedMultiplier;
             var throughput = Math.Min(3600, context.BeltItemsPerMinute);

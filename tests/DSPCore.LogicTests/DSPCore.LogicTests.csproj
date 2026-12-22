@@ -26,7 +26,6 @@
     <Compile Include="..\..\DSPCore\Systems\Interface\PickerSurfaces\PickerSessionRuntime.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Interface\NewGame\Api\ModContext.NewGame.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Tutorials\Api\Tutorials.cs" Link="Linked\Tutorials.cs" />
-    <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\Modules.cs" Link="Linked\Modules.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Errors\Api\Errors.cs" Link="Linked\Errors.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Simulation\Saves\Api\ModContextSaves.cs" Link="Linked\ModContextSaves.cs" />
     <Compile Include="..\..\DSPCore\Systems\Foundation\AchievementPolicy\VanillaAchievementIndex.cs" Link="Linked\VanillaAchievementIndex.cs" />
@@ -225,8 +224,6 @@
     <Compile Include="..\..\DSPCore\Authoring\Content\ProtoRegistration\Api\ProtoStableId.cs" Link="Linked\ProtoStableId.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\DataPhases\Api\ProtoPhaseContext.cs" Link="Linked\ProtoPhaseContext.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\ProtoAccess\Api\ProtoAccessView.cs" Link="Linked\ProtoAccessView.cs" />
-    <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\ModuleDescriptor.cs" Link="Linked\ModuleDescriptor.cs" />
-    <Compile Include="..\..\DSPCore\Authoring\Foundation\Core\Api\ModuleRegistry.cs" Link="Linked\ModuleRegistry.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Interop\Api\Interop.cs" Link="Linked\Interop.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Interop\Api\InteropRegistry.cs" Link="Linked\InteropRegistry.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Diagnostics\Api\DiagnosticIssue.cs" Link="Linked\DiagnosticIssue.cs" />

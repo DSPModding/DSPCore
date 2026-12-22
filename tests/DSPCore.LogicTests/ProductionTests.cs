@@ -243,6 +243,40 @@ internal static partial class Program
         SequenceEqual(new[] { 2314, 8123 }, Production.GetProcesses().Single().MachineItemIds, "trimmed exclusion removal restores machine");
     }
 
+    private static void TowerCalculatorRoutes()
+    {
+        var recipe = ProductionRecipe(115, ERecipeType.Fractionate, false);
+        recipe.ItemCounts = [100];
+        LDB.recipes.dataArray = [recipe];
+        LDB.items.dataArray = [ProductionMachine(2314, ERecipeType.Fractionate), ProductionMachine(8123, ERecipeType.Fractionate)];
+        var tower = DspCore.Bind("tower", ModKind.Standard);
+        var calculator = DspCore.Bind("calculator", ModKind.Standard);
+        var routes = new List<(int Machine, double Rate)>();
+        calculator.DataPostLoad(_ =>
+        {
+            foreach (var process in Production.GetProcesses())
+            foreach (var machine in process.MachineItemIds)
+            {
+                var result = process.EvaluateSafe(machine, new ProductionEvalContext());
+                if (!result.IsAvailable) continue;
+                foreach (var output in result.Outputs)
+                    if (output.ItemId == 2 && output.PerMinute > 0) routes.Add((machine, output.PerMinute));
+            }
+        });
+        var custom = new TestProductionProcess(tower, "cultivation", [
+            ProductionParameterSpec.CreateIntRange("stages", "Stages", (1, 4), 2),
+            ProductionParameterSpec.CreateIntRange("yield", "Yield", (1, 100), 36)], 8123);
+        using (tower.ExcludeVanillaProductionMachine(8123, ERecipeType.Fractionate))
+        using (tower.RegisterProductionProcess(custom))
+        {
+            ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.PostLoad);
+            Equal(2, routes.Count, "no duplicate LDB route for the custom tower");
+            Equal(72.0, routes.Single(r => r.Machine == 8123).Rate, "custom process requires no recipe proto");
+            Equal(1800.0 * (double).01f, routes.Single(r => r.Machine == 2314).Rate, "vanilla tower unchanged");
+        }
+        SequenceEqual(new[] { 2314, 8123 }, Production.GetProcesses().Single().MachineItemIds, "unload restores vanilla matching");
+    }
+
     private static void ProductionParameters()
     {
         var calls = 0;
@@ -380,14 +414,14 @@ internal static partial class Program
         public IEnumerable<IProductionProcess> GetProcesses() => get();
     }
 
-    private sealed class TestProductionProcess(ModContext mod, string id, IReadOnlyList<ProductionParameterSpec> parameters)
+    private sealed class TestProductionProcess(ModContext mod, string id, IReadOnlyList<ProductionParameterSpec> parameters, int machine = 1)
         : ModProductionProcess(mod), IProductionProcess
     {
         public string ProcessId => id;
         public string Category => "test";
         public string DisplayNameKey => id;
         public string? IconPath => null;
-        public IReadOnlyList<int> MachineItemIds => [1];
+        public IReadOnlyList<int> MachineItemIds { get; } = [machine];
         public ProductionMechanisms Mechanisms => ProductionMechanisms.None;
         public IReadOnlyList<ProductionParameterSpec> Parameters => parameters;
         public ProductionRateResult Evaluate(int machineItemId, in ProductionEvalContext context)

@@ -280,17 +280,6 @@ internal static class ErrorDiagnosticText
     private static void AppendDeclarations(StringBuilder builder)
     {
         builder.AppendLine("== DSPCore Declarations ==");
-        builder.AppendLine("Modules:");
-        foreach (var module in DspCore.Modules.GetAll())
-        {
-            builder.Append("- ");
-            builder.Append(module.Id);
-            builder.Append(" | priority ");
-            builder.Append(module.Priority.ToString());
-            builder.Append(" | ");
-            builder.AppendLine(module.DisplayNameKey);
-        }
-
         builder.AppendLine("Declared patches:");
         var patches = DspCore.Patches.GetAll();
         if (patches.Count == 0)

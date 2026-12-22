@@ -216,7 +216,7 @@ All author-facing APIs live in `namespace DSPCore;`. Every capability directory 
 
 | Capability | Recommended Entry Points | Overview | Docs |
 | --- | --- | --- | --- |
-| Core & Lifecycle | `DspCore.Bind(this, ModKind.Standard)` / `mod.RegisterModule` / `Lifecycle` / `mod.Patch` | Scoped `ModContext`, topological feature/module init, lifecycle/save hooks, conditional patch platform | [Core](DSPCore/Authoring/Foundation/Core/README-EN.md) |
+| Core & Lifecycle | `DspCore.Bind(this, ModKind.Standard)` / `mod.DataPostLoad` / `Lifecycle` / `mod.Patch` | Scoped `ModContext`, setup after prototype loading, lifecycle/save hooks, conditional patch platform | [Core](DSPCore/Authoring/Foundation/Core/README-EN.md) |
 | Cross-Mod Interop | `mod.RegisterCommand` / `Interop.TryInvoke` / `mod.Subscribe` / `mod.Publish` / `mod.PublishService` | Zero-DLL-reference service registry, named RPC commands, and lock-free isolated event bus | [Interop](DSPCore/Authoring/Foundation/Interop/README-EN.md) |
 | Resources & Localization | `mod.Resources` / `mod.Localization` / `ModResources.Translate` | Resource roots, virtual icon mounts, bilingual localization, and player TSV overrides | [Resources](DSPCore/Authoring/Foundation/Resources/README-EN.md) |
 | Diagnostics | `mod.Warn(...)` / `mod.Error(...)` | Post-`VFPreload` author declaration checks (IDs, GridIndex, tab icons, options, language pairs) | [Diagnostics](DSPCore/Authoring/Foundation/Diagnostics/README-EN.md) |

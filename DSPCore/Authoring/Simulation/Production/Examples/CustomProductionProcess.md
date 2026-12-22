@@ -6,6 +6,8 @@
 
 等建筑、原料、产物和升级配方的 ID 确定后，调用 `CustomProductionProcessExample.Register(mod, towerId, inputId, outputId, upgradeRecipeId)`。`mod` 来自 `DspCore.Bind(this, ModKind.Standard)`。示例假设原料与产物不同，且塔的生产逻辑已由模组实现。保留返回的 `IDisposable`，卸载时再释放。用局部 `using` 会让注册在方法返回时失效。
 
+一个过程直接用 `mod.RegisterProductionProcess`。如果这座塔复用了原版分馏塔预制体，但只执行自定义规则，同时保存 `mod.ExcludeVanillaProductionMachine(towerId, ERecipeType.Fractionate)` 返回的句柄，卸载时一起释放。仍能执行原版配方的塔应保留原版候选。
+
 塔每分钟最多处理 3600 件。分离级数为 1 至 4，默认 1 级。解锁升级配方后，强化分离默认开启。计算器可以覆盖这两项，试算结果不会改动存档。每次尝试的成功率为 `1% × 级数 × 强化倍率 × 喷涂加速倍率`，最高为 100%。失败的原料会回流。
 
 例如，每分钟送入 1800 件，选择 2 级并开启强化分离，不喷涂时成功率就是 4%。每分钟只需要补充 72 件新原料，产出也是 72 件。其余 1728 件继续循环。把 1800 当成净消耗会高估上游需求。

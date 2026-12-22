@@ -53,17 +53,18 @@ internal static class EntityLifecycleRuntime
         ApplyPending(factory);
     }
 
-    public static void AttachComponents(PlanetFactory factory, int entityId, PrefabDesc desc, int prebuildId)
+    // A callback may demolish and rebuild the same slot before attachment finishes.
+    public static bool AttachComponents(PlanetFactory factory, int entityId, PrefabDesc desc, int prebuildId)
     {
         var registry = DspCore.Components;
         if (registry.IsEmpty)
         {
-            return;
+            return true;
         }
 
         if (!HasEntity(factory, entityId) || desc == null || EntityChange.InProgress(factory, entityId))
         {
-            return;
+            return false;
         }
 
         var protoId = factory.entityPool[entityId].protoId;
@@ -72,7 +73,7 @@ internal static class EntityLifecycleRuntime
         var predicateCandidates = registry.GetPredicateCandidates();
         if (itemCandidates == null && modelCandidates == null && predicateCandidates.Length == 0)
         {
-            return;
+            return true;
         }
 
         using var change = new EntityChange(factory, entityId);
@@ -80,6 +81,7 @@ internal static class EntityLifecycleRuntime
         AttachGroup(itemCandidates);
         AttachGroup(modelCandidates);
         AttachGroup(predicateCandidates);
+        return change.IsCurrent;
 
         void AttachGroup(ComponentDescriptor[]? candidates)
         {
@@ -1060,9 +1062,11 @@ internal static class EntityLifecycleRuntimePatches
 {
     [HarmonyPostfix]
     [HarmonyPatch(typeof(PlanetFactory), nameof(PlanetFactory.CreateEntityLogicComponents))]
-    private static void CreateEntityLogicComponents(PlanetFactory __instance, int entityId, PrefabDesc desc, int prebuildId)
+    internal static void CreateEntityLogicComponents(PlanetFactory __instance, int entityId, PrefabDesc desc, int prebuildId)
     {
-        EntityLifecycleRuntime.AttachComponents(__instance, entityId, desc, prebuildId);
+        var parameters = BuildingParameterRuntimePatches.TakePrebuildParameters(__instance, entityId, prebuildId);
+        if (EntityLifecycleRuntime.AttachComponents(__instance, entityId, desc, prebuildId) && parameters != null)
+            BuildingParameterRuntime.ApplyPrebuild(entityId, parameters, __instance);
     }
 
     [HarmonyPrefix]

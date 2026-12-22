@@ -15,6 +15,7 @@ internal static partial class Program
             var plate = data.CreateItem("plate", EItemType.Material, 100, "plate.png", "plate", 1801);
             var core = data.CreateItem("core", EItemType.Material, 100, "core.png", "core", 1802);
             var machine = data.CreateBuilding("machine", "Entities/Prefabs/assembler-mk-1", 50, "machine.png", "asm", 2801);
+            data.CreateBuilding("grown-tower", "Entities/Prefabs/fractionator", 30, "tower.png", "pyt", 2802);
             var a = data.CreateRecipe("plate", [new(1101, 2)], [new(plate)]);
             var b = data.CreateRecipe("core", [new(plate, 2)], [new(core)]).TimeSeconds(2);
             var c = data.CreateRecipe("machine", [new(core, 2)], [new(machine, 5)]).Productive(false);
@@ -32,8 +33,10 @@ internal static partial class Program
         Equal(18000L, tech.HashNeeded, "five minutes at base speed");
         SequenceEqual(new[] { 6001, 6002 }, tech.Items, "both matrix types survive projection");
         SequenceEqual(new[] { 40, 20 }, tech.ItemPoints, "points per hash, not total cubes");
-        Equal(4, LDB.items.dataArray.Length, "the building is already an item");
-        Equal(3, LDB.recipes.dataArray.Length, "one recipe per product");
+        Equal(5, LDB.items.dataArray.Length, "both buildings are already items");
+        Equal(3, LDB.recipes.dataArray.Length, "only explicitly crafted products have recipes");
+        var tower = LDB.items.dataArray.Single(i => i.Name == "grown-tower");
+        False(LDB.recipes.dataArray.Any(r => r.Results.Contains(tower.ID)), "cultivation does not invent a crafting recipe");
         Equal(3, tech.UnlockRecipes.Distinct().Count(), "a single technology unlocks all three recipes");
         int previous = 1101;
         foreach (var name in new[] { "plate", "core", "machine" })
@@ -49,7 +52,9 @@ internal static partial class Program
             Equal("", recipe.IconPath, "vanilla must select the product sprite");
             previous = product.ID;
         }
-        Equal(LDB.models.dataArray.Single().ID, LDB.items.dataArray.Single(i => i.Name == "machine").ModelIndex, "unique model linked to the building");
+        var machineModel = LDB.items.dataArray.Single(i => i.Name == "machine").ModelIndex;
+        True(machineModel != tower.ModelIndex, "independent buildings have distinct models");
+        SequenceEqual(new[] { machineModel, tower.ModelIndex }.OrderBy(id => id), LDB.models.dataArray.Select(m => m.ID).OrderBy(id => id), "one model for each building");
         Equal(1101, iron.GridIndex, "unrelated vanilla item did not move");
     }
 

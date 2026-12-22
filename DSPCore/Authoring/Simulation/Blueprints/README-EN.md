@@ -12,19 +12,24 @@ The Blueprints module provides tagged parameter blocks for building copy-paste, 
 
 ## Capability: Short Integer Parameter Blocks
 
+Suppose your `TowerComponent.FullStack` controls whether a fractionator waits for a full stack before output. Skip buildings without this component and use the same setter for existing and newly constructed towers.
+
 ```csharp
-mod.RegisterBlueprint(
-    blockId: "sample-mode",
-    copy: static (factory, objectId) => new[] { 1 },
-    paste: static (factory, entityId, data) =>
-    {
-        int mode = data.Length > 0 ? data[0] : 0;
-    });
+mod.RegisterBlueprint("tower-full-stack",
+    (factory, id) => factory.TryGetComponent<TowerComponent>(id, out var tower)
+        ? new[] { tower.FullStack ? 1 : 0 } : null,
+    Apply, o => o.ApplyPrebuild = Apply);
+
+static void Apply(PlanetFactory factory, int id, int[] data)
+{
+    if (data.Length == 1 && data[0] is 0 or 1 && factory.TryGetComponent<TowerComponent>(id, out var tower))
+        tower.FullStack = data[0] == 1;
+}
 ```
 
 The short entry wraps the `int[]` returned by `copy` into a `BuildingParameterBlock` with `blockId`, and paste/prebuild callbacks receive only the payload array. `CanPaste` and `paste` run only for positive entity IDs. Pasting onto a prebuild preserves the blocks for `ApplyPrebuild` with the new entity ID after construction. Set `CanPaste`, `ApplyPrebuild` or `RemapIds` in the optional configuration callback.
 
-Before prebuild construction, DSPCore detaches extension blocks from `prebuildPool` parameters before vanilla `CreateEntityLogicComponents` runs, so large miners, inserters, and geothermal buildings do not read block integers as vanilla parameters. `ApplyPrebuild` runs only after a valid entity with a prefab exists, at the vanilla `ApplyPrebuildParametersToEntity` point, and the original prebuild parameters are restored at that stage.
+Before prebuild construction, DSPCore detaches extension blocks from `prebuildPool` parameters before vanilla `CreateEntityLogicComponents` runs, so large miners, inserters, and geothermal buildings do not read block integers as vanilla parameters. DSPCore restores the original parameters at the vanilla apply point and preserves converted inserter durations. When construction succeeds, it attaches mod components before dispatching `ApplyPrebuild` once. Use `factory.TryGetComponent<T>` and handle missing components if matching or creation failed. A construction exception discards pending callbacks. Direct calls outside construction still dispatch when the vanilla parameter method returns.
 
 ## Boundaries
 

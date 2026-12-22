@@ -180,6 +180,9 @@ try {
     }
     $ctor = @($module.GetType('DSPCore.OptionDescriptor').Methods | Where-Object { $_.IsConstructor -and $_.Parameters.Count -eq 11 })
     if ($ctor.Count -ne 1 -or !$ctor[0].IsAssembly) { $errors.Add('Expected an internal option descriptor constructor') }
+    foreach ($name in 'Modules','ModuleDescriptor','ModuleOptions','ModuleRegistry') {
+        if ($module.GetType("DSPCore.$name")) { $errors.Add("Retired startup type $name") }
+    }
     if ($module.GetType('DSPCore.LocalizationTable')) { $errors.Add('Retired LocalizationTable type') }
     foreach ($pair in 'TechProtoAuthoringExtensions SetAddItems GrantItems','VeinBuilder Build Register') {
         $class,$retired,$replacement = $pair.Split(' ')
