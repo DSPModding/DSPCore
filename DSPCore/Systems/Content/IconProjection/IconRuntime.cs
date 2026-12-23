@@ -183,13 +183,15 @@ internal static class IconRuntime
             return LoadAssetBundleSprite(icon.OwnerModGuid, bundlePath, assetName);
         }
 
-        var sprite = Resources.Load<Sprite>(assetPath);
+        // Unity uses the original resource key. Only file reads need the resolved disk path.
+        var resourcePath = icon.VirtualPath ?? assetPath;
+        var sprite = Resources.Load<Sprite>(resourcePath);
         if (sprite != null)
         {
             return sprite;
         }
 
-        var texture = Resources.Load<Texture2D>(assetPath);
+        var texture = Resources.Load<Texture2D>(resourcePath);
         if (texture != null)
         {
             return CreateSprite(texture);

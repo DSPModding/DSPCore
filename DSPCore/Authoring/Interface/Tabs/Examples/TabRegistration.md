@@ -12,7 +12,7 @@
 - `Id`：分页稳定 ID。
 - `mod`：已绑定的模组上下文，自动提供分页归属。
 - `Title`：分页标题。
-- `IconId`：图标 ID。
+- `iconIdOrAssetPath` 可直接传科技的 `IconPath`。示例使用 `Templates/Vanilla/zh-CN/Vanilla.cs` 中的 `Vanilla.Tech.重氢分馏`，在 `mod.Data` 中读取，避免手写资源路径。
 - `Order`：按钮显示排序权重。
 - `TabSlot`：`mod.RegisterTab(...)` 返回的页面槽位。
 - `GridIndex`：`ItemProto` / `RecipeProto` 自己的格子字段，可用 `TabSlot.GridIndex(tabSlot, row, index)` 生成。

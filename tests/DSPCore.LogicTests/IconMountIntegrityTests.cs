@@ -44,6 +44,7 @@ internal static class IconMountIntegrityTests
         });
         try
         {
+            CheckResourcePaths(root, spriteA, spriteB);
             var packA = ModResources.Pack("mod.a", root);
             var mountA = packA.MountAssetBundle("dirA/same.bundle", "Assets/Test/Case/", "assets/icons/");
             Equal(2, mountA.IconPaths.Count);
@@ -118,7 +119,7 @@ internal static class IconMountIntegrityTests
 
             var resourcesTexture = new Texture2D(4, 4, TextureFormat.RGBA32, false);
             UnityEngine.Resources.TestAssets["Icons/PureTexture"] = resourcesTexture;
-            ModResources.Pack("mod.res").Icon("pure-resource", "Icons/PureTexture");
+            ModResources.Pack("mod.res", root).Icon("pure-resource", "Icons/PureTexture");
             True(Icons.TryGet("pure-resource", out var resourceDescriptor));
             var resourceSprite = IconRuntime.ResolveSprite(resourceDescriptor);
             True(resourceSprite != null);
@@ -258,6 +259,35 @@ internal static class IconMountIntegrityTests
             LDB.techs.dataArray = techs;
             LDB.signals.dataArray = signals;
         }
+    }
+
+    private static void CheckResourcePaths(string root, Sprite vanilla, Sprite other)
+    {
+        const string path = "Icons/Tech/1134";
+        var mod = DspCore.Bind("mod.fe", ModKind.Standard, root).Assets(".");
+        mod.RegisterTab("FE.Tab", "分馏页面", path);
+        var tab = DspCore.Tabs.GetAll().Single(t => t.Id == "FE.Tab");
+        True(Icons.TryGet(tab.IconId, out var icon));
+        True(Path.IsPathRooted(icon.AssetPath));
+        UnityEngine.Resources.TestAssets[path] = vanilla;
+        Equal(vanilla, IconRuntime.ResolveSprite(icon));
+
+        mod.Resources.Icon("missing-tab", "Icons/Missing", tab.IconId);
+        True(Icons.TryGet("missing-tab", out var missing));
+        Equal(vanilla, IconRuntime.ResolveSprite(missing));
+
+        var item = new ItemProto { ID = 8112 };
+        new ItemProtoBuilder(mod.Guid, "vanilla", item).Icon(path);
+        True(Icons.TryGet("mod.fe.icon.item.vanilla", out var itemIcon));
+        Equal(vanilla, IconRuntime.ResolveSprite(itemIcon));
+
+        mod.Resources.Icon("disk-only", "png/icon.png");
+        True(Icons.TryGet("disk-only", out var disk));
+        True(IconRuntime.ResolveSprite(disk) != null);
+        UnityEngine.Resources.TestAssets["png/icon.png"] = other;
+        mod.Resources.Icon("same-name", "png/icon.png");
+        True(Icons.TryGet("same-name", out var both));
+        Equal(other, IconRuntime.ResolveSprite(both));
     }
 
     private static void True(bool condition)

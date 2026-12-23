@@ -26,11 +26,17 @@ Keep `Id` stable. `mod` supplies `OwnerModGuid`. `Title` is normally a localizat
 
 ## Capability: Register A Tab Through ModContext
 
-`mod.RegisterTab(id, titleKey, iconIdOrAssetPath, order)` uses the context `Guid` as the tab owner. The optional third argument may be a registered icon id, a virtual asset path such as `Assets/...`, or a local image file path; swapped title and icon arguments are corrected when one side is an icon reference. Virtual asset paths register an icon with `VirtualPath` directly and are not resolved as local PNG files; only local image paths use the resource pack file-icon entry. A blank `id`, null title, or null icon argument throws an argument exception instead of causing a runtime null reference.
+To reuse a vanilla tech icon, read its `IconPath` during `mod.Data`. This example uses the `en-US` Vanilla template. It copies the path at registration time. If the tech is missing, the tab still registers without a custom icon.
 
 ```csharp
-mod.RegisterTab("example-machines", "ExampleMachines", "Assets/Icons/example-machines.png", order: 100);
+mod.Data(data =>
+{
+    var tech = data.GetTech(Vanilla.Tech.DeuteriumFractionation);
+    mod.RegisterTab("FE.Tab", "Fractionation", tech?.IconPath ?? "");
+});
 ```
+
+The optional third argument also accepts a registered icon ID, a mounted path or a local PNG. DSPCore checks mounts first, then requests a Unity `Sprite` or `Texture2D` using the original path. Local files resolve relative to the mod resource root. DSPCore corrects swapped title and icon arguments when it recognizes the icon reference. A blank `id`, null title or null icon argument throws an argument exception.
 
 ## Capability: Put Items Or Recipe Proto Objects Into Page Cells
 

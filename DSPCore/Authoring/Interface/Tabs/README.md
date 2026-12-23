@@ -26,11 +26,17 @@ TabSlot machinesTab = mod.RegisterTab(
 
 ## 功能：通过 ModContext 注册分页
 
-`mod.RegisterTab(id, titleKey, iconIdOrAssetPath, order)` 会把当前上下文 `Guid` 作为分页归属。第三个参数可省略，也可以是已注册图标 ID、虚拟资源路径（如 `Assets/...`）或本地图片路径；标题与图标参数反序时会按图标引用自动纠正。虚拟资源路径会直接注册带 `VirtualPath` 的图标，不会按本地 PNG 文件解析；只有本地图片路径才调用资源包的文件图标入口。空 `id`、null 标题或 null 图标参数会抛参数异常，而不是在运行时出现空引用。
+复用原版科技图标时，在 `mod.Data` 阶段读取科技的 `IconPath`。下面使用 `zh-CN` 版 `Vanilla.cs` 模板。分页登记时复制当前路径，找不到科技时仍会注册分页，沿用默认图标。
 
 ```csharp
-mod.RegisterTab("example-machines", "ExampleMachines", "Assets/Icons/example-machines.png", order: 100);
+mod.Data(data =>
+{
+    var tech = data.GetTech(Vanilla.Tech.重氢分馏);
+    mod.RegisterTab("FE.Tab", "分馏页面", tech?.IconPath ?? "");
+});
 ```
+
+第三个参数可省略，也可传已注册图标 ID、挂载路径或本地 PNG 路径。框架先查挂载图标，再按原始路径查找 Unity 的 `Sprite` 或 `Texture2D`。本地文件相对模组资源根解析。标题和图标参数反序时，框架会根据图标引用自动纠正。空白 `id`、为 `null` 的标题或图标参数会触发参数异常。
 
 ## 功能：把物品或配方放到页面格子
 

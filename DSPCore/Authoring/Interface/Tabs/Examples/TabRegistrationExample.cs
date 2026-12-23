@@ -20,22 +20,24 @@ public static class TabRegistrationExample
 {
     public static void Register(ModContext mod, ItemProto itemProto, RecipeProto recipeProto)
     {
-        TabSlot machinesTab = mod.RegisterTab(
-            // 使用稳定的本地 ID。Use a stable local ID.
-            id: "example-machines",
-            titleKey: "Example Machines",
+        mod.Data(data =>
+        {
+            var tech = data.GetTech(Vanilla.Tech.重氢分馏);
+            TabSlot machinesTab = mod.RegisterTab(
+                // 使用稳定的本地 ID。Use a stable local ID.
+                id: "example-machines",
+                titleKey: "Example Machines",
 
-            // 图标可使用虚拟资源路径。
-            // Use a virtual asset path for the icon.
-            iconIdOrAssetPath: "Assets/Icons/example-tab.png",
+                iconIdOrAssetPath: tech?.IconPath ?? "",
 
-            // Order 用于多个自定义分页之间排序。
-            // Order sorts this tab button among other custom tab buttons.
-            order: 100);
+                // Order 用于多个自定义分页之间排序。
+                // Order sorts this tab button among other custom tab buttons.
+                order: 100);
 
-        // GridIndex 是物品/配方自己的游戏原生格子字段。
-        // GridIndex is the native game cell field on items and recipes.
-        itemProto.GridIndex = TabSlot.GridIndex(machinesTab, row: 1, index: 5);
-        recipeProto.GridIndex = TabSlot.GridIndex(machinesTab, row: 1, index: 5);
+            // GridIndex 是物品/配方自己的游戏原生格子字段。
+            // GridIndex is the native game cell field on items and recipes.
+            itemProto.GridIndex = TabSlot.GridIndex(machinesTab, row: 1, index: 5);
+            recipeProto.GridIndex = TabSlot.GridIndex(machinesTab, row: 1, index: 5);
+        });
     }
 }

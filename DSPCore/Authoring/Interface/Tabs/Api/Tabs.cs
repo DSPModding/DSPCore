@@ -30,8 +30,8 @@ internal static class Tabs
 public static partial class ModExtensions
 {
     /// <summary>
-    /// 注册一个自定义分页并返回 TabSlot；<paramref name="titleKey"/> 走翻译表，<paramref name="iconIdOrAssetPath"/> 可为已注册图标 ID、虚拟资源路径（如 <c>Assets/...</c>）或图片文件路径，标题与图标参数反序时会按图标引用自动纠正。
-    /// Registers a custom tab and returns its TabSlot using a localization key and either a registered icon ID, a virtual asset path such as <c>Assets/...</c>, or an image file path; swapped title and icon arguments are corrected when one side is an icon reference.
+    /// 注册一个自定义分页并返回 TabSlot；<paramref name="titleKey"/> 走翻译表，<paramref name="iconIdOrAssetPath"/> 可为已注册图标 ID、原版 Unity 资源路径（如 <c>TechProto.IconPath</c>）、虚拟资源路径（如 <c>Assets/...</c>）或图片文件路径，标题与图标参数反序时会按图标引用自动纠正。
+    /// Registers a custom tab and returns its TabSlot using a localization key and either a registered icon ID, a vanilla Unity resource path such as <c>TechProto.IconPath</c>, a virtual asset path such as <c>Assets/...</c>, or an image file path; swapped title and icon arguments are corrected when one side is an icon reference.
     /// </summary>
     public static TabSlot RegisterTab(this ModContext mod, string id, string titleKey, string iconIdOrAssetPath = "", int order = 0)
     {
