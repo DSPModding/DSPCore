@@ -1,0 +1,22 @@
+[config]
+schemaVersion = "0.0.1"
+
+[package]
+namespace = "DSPModding"
+name = "DSPCore"
+versionNumber = "0.3.0"
+description = "A new common framework standard for Dyson Sphere Program mods. 戴森球计划模组的新通用底层标准。"
+websiteUrl = "https://github.com/DSPModding/DSPCore"
+containsNsfwContent = false
+
+[build]
+icon = "./icon.png"
+readme = "./README.md"
+outdir = "./artifacts/thunderstore"
+
+[publish]
+repository = "https://thunderstore.io"
+communities = ["dyson-sphere-program"]
+
+[publish.categories]
+dyson-sphere-program = ["libraries", "nebula-compatible"]
