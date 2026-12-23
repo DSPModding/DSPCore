@@ -12,7 +12,7 @@ public static partial class DspCore
     /// 当前 DSPCore 标准版本。
     /// Current DSPCore standard version.
     /// </summary>
-    public const string Version = "0.2.0";
+    public const string Version = "0.3.0";
 
     /// <summary>
     /// 全局补丁注册表。
