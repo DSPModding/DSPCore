@@ -76,8 +76,9 @@ internal static class BuildingParameterRuntime
         paramCount = rawParameters.Length;
     }
 
-    public static bool CanPaste(BuildingParameters parameters, int objectId, PlanetFactory factory)
+    public static bool CanPaste(BuildingParameters parameters, int objectId, PlanetFactory factory, bool requireApproval = false)
     {
+        bool approved = !requireApproval;
         foreach (var block in ReadBlocks(parameters.parameters))
         {
             if (!DspCore.Blueprints.TryGet(block.BlockId, out var descriptor))
@@ -85,12 +86,16 @@ internal static class BuildingParameterRuntime
                 continue;
             }
 
+            if (descriptor.CanPaste == null)
+            {
+                if (requireApproval) return false;
+                continue;
+            }
+
             try
             {
-                if (descriptor.CanPaste != null && !descriptor.CanPaste(factory, objectId, block))
-                {
-                    return false;
-                }
+                if (!descriptor.CanPaste(factory, objectId, block)) return false;
+                approved = true;
             }
             catch (Exception ex)
             {
@@ -99,10 +104,16 @@ internal static class BuildingParameterRuntime
             }
         }
 
-        return true;
+        return approved;
     }
 
-    public static void Paste(BuildingParameters parameters, int objectId, PlanetFactory factory)
+    internal static bool ApprovalStillValid(BuildingParameterDescriptor[] registrations, PlanetFactory factory, int objectId, int itemId)
+    {
+        return ReferenceEquals(registrations, DspCore.Blueprints.GetSnapshot()) &&
+            IsValidEntity(factory, objectId, requirePrefab: false) && factory.entityPool[objectId].protoId == itemId;
+    }
+
+    public static void Paste(BuildingParameters parameters, int objectId, PlanetFactory factory, BuildingParameterDescriptor[]? validated = null)
     {
         if (objectId <= 0) return;
         foreach (var block in ReadBlocks(parameters.parameters))
@@ -114,6 +125,8 @@ internal static class BuildingParameterRuntime
 
             try
             {
+                // A preceding callback may replace a handler or remove the target.
+                if (validated != null && !ApprovalStillValid(validated, factory, objectId, parameters.itemId)) return;
                 descriptor.Paste(factory, objectId, block);
             }
             catch (Exception ex)
@@ -358,16 +371,47 @@ internal static class BuildingParameterRuntimePatches
     [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.CanPasteToFactoryObject))]
     internal static void CanPasteToFactoryObject(BuildingParameters __instance, ref bool __result, int objectId, PlanetFactory factory)
     {
-        if (objectId <= 0) return;
-        if (!BuildingParameterRuntime.IsValidEntity(factory, objectId, requirePrefab: false))
-        {
-            __result = false;
-            return;
-        }
-        if (__result || MegaStructureSync.CanPasteTagged(__instance.parameters, factory, objectId))
-        {
-            __result = BuildingParameterRuntime.CanPaste(__instance, objectId, factory);
-        }
+        __result = CheckPaste(__instance, objectId, factory, __result, apply: false);
+    }
+
+    private static bool CheckPaste(BuildingParameters source, int objectId, PlanetFactory factory, bool accepted, bool apply)
+    {
+        if (objectId <= 0) return accepted;
+        if (!BuildingParameterRuntime.IsValidEntity(factory, objectId, requirePrefab: false)) return false;
+
+        // Vanilla and tagged receivers already establish compatibility. Other has no vanilla paste branch.
+        bool requireApproval = !accepted && !MegaStructureSync.CanPasteTagged(source.parameters, factory, objectId);
+        if (requireApproval && (source.type != BuildingType.Other || source.itemId <= 0 ||
+            factory.entityPool[objectId].protoId != source.itemId)) return false;
+
+        // Blueprint overlays can call Paste directly without a preview.
+        var validated = requireApproval ? DspCore.Blueprints.GetSnapshot() : null;
+        if (!BuildingParameterRuntime.CanPaste(source, objectId, factory, requireApproval)) return false;
+        if (validated != null && !BuildingParameterRuntime.ApprovalStillValid(validated, factory, objectId, source.itemId)) return false;
+        if (apply) BuildingParameterRuntime.Paste(source, objectId, factory, validated);
+        return true;
+    }
+
+    private static bool HasOtherSettings(BuildingParameters source)
+    {
+        if (source.type != BuildingType.Other || source.itemId <= 0) return false;
+        foreach (var block in BuildingParameterRuntime.ReadBlocks(source.parameters))
+            if (DspCore.Blueprints.TryGet(block.BlockId, out var descriptor) && descriptor.CanPaste != null) return true;
+        return false;
+    }
+
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.CopiedTipText))]
+    internal static void CopiedTipText(BuildingParameters __instance, ref string? __result)
+    {
+        if (string.IsNullOrEmpty(__result) && HasOtherSettings(__instance)) __result = "设置已复制".Translate();
+    }
+
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.PastedTipText))]
+    internal static void PastedTipText(BuildingParameters __instance, ref string? __result)
+    {
+        if (string.IsNullOrEmpty(__result) && HasOtherSettings(__instance)) __result = "设置已粘贴".Translate();
     }
 
     [HarmonyPrefix]
@@ -390,22 +434,7 @@ internal static class BuildingParameterRuntimePatches
     internal static void PasteToFactoryObject(ref BuildingParameters __instance, ref bool __result, int objectId, PlanetFactory factory, int[]? __state)
     {
         if (__state != null) __instance.parameters = __state;
-        if (objectId <= 0) return;
-        if (!BuildingParameterRuntime.IsValidEntity(factory, objectId, requirePrefab: false))
-        {
-            __result = false;
-            return;
-        }
-        // Vanilla only accepts the prefab's product. A validated tagged receiver may select a different one.
-        if (!__result && !MegaStructureSync.CanPasteTagged(__instance.parameters, factory, objectId)) return;
-        // Direct Paste calls must not bypass descriptor validation.
-        if (!BuildingParameterRuntime.CanPaste(__instance, objectId, factory))
-        {
-            __result = false;
-            return;
-        }
-        __result = true;
-        BuildingParameterRuntime.Paste(__instance, objectId, factory);
+        __result = CheckPaste(__instance, objectId, factory, __result, apply: true);
     }
 
     [HarmonyPrefix]

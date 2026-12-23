@@ -7,7 +7,7 @@ public sealed class BlueprintOptions
 {
     internal BlueprintOptions() { }
 
-    /// <summary>判断能否粘贴到目标实体。Checks whether the target entity can accept the payload.</summary>
+    /// <summary>判断目标能否接收参数，原版不支持粘贴的 Other 建筑必须显式通过此校验。Explicit approval is required for Other buildings without vanilla paste support.</summary>
     public Func<PlanetFactory, int, int[], bool>? CanPaste { get; set; }
 
     /// <summary>预建筑建成后将参数应用到新实体。Applies parameters to the new entity after construction.</summary>

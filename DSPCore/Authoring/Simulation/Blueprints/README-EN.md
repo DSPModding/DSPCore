@@ -14,11 +14,18 @@ The Blueprints module provides tagged parameter blocks for building copy-paste, 
 
 Suppose your `TowerComponent.FullStack` controls whether a fractionator waits for a full stack before output. Skip buildings without this component and use the same setter for existing and newly constructed towers.
 
+For `BuildingType.Other` buildings such as fractionators, DSPCore can paste settings when vanilla declines. The target must be a built entity with the same item ID as the source. At least one registered block must be present, and every registered block must explicitly pass `CanPaste` before any writes. Unknown blocks are ignored. Preview and direct paste each run validation. DSPCore fills in missing copy and paste tips using the game’s localized messages.
+
 ```csharp
 mod.RegisterBlueprint("tower-full-stack",
     (factory, id) => factory.TryGetComponent<TowerComponent>(id, out var tower)
         ? new[] { tower.FullStack ? 1 : 0 } : null,
-    Apply, o => o.ApplyPrebuild = Apply);
+    Apply, o =>
+    {
+        o.CanPaste = (factory, id, data) => data.Length == 1 && data[0] is 0 or 1
+            && factory.TryGetComponent<TowerComponent>(id, out _);
+        o.ApplyPrebuild = Apply;
+    });
 
 static void Apply(PlanetFactory factory, int id, int[] data)
 {

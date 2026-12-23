@@ -207,6 +207,7 @@ internal static partial class Program
         Run("Blueprint parameter miner reused buffer", BlueprintParameterMinerReusedBuffer);
         Run("Blueprint parameter descriptor failure isolation", BlueprintParameterDescriptorFailureIsolation);
         Run("Blueprint parameter prebuild copy merge", BlueprintParameterPrebuildCopyMerge);
+        Run("Other buildings require explicit same-item paste approval", BlueprintOtherPaste);
         Run("Blueprint parameter target validation", BlueprintParameterTargetValidation);
         Run("Blueprint parameter prebuild component ordering", BlueprintParameterPrebuildComponentOrdering);
         Run("Component and planet lifecycle callbacks", ComponentAndPlanetLifecycleCallbacks);

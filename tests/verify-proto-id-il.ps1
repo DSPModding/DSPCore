@@ -27,6 +27,8 @@ try {
         'UIItemTip.SetTip itemId,corner,offset,parent,itemCount,incCount,type,cannothand,cannotInc,isRecipe,isSign',
         'PlanetFactory.CreateEntityLogicComponents entityId,desc,prebuildId', 'PlanetFactory.UpgradeEntityWithComponents entityId,newProto',
         'UIGame.OnPlayerInspecteeChange objType,objId', 'UIGame.On_E_Switch ', 'GameSave.AutoSave ',
+        'BuildingParameters.CopiedTipText ', 'BuildingParameters.PastedTipText ',
+        'BuildingParameters.CanPasteToFactoryObject objectId,factory', 'BuildingParameters.PasteToFactoryObject objectId,factory',
         'BuildingParameters.ApplyPrebuildParametersToEntity entityId,recipeId,filterId,parameters,content,factory',
         'GameData.SetForNewGame ', 'UIGalaxySelect._OnOpen ', 'UIGalaxySelect.UpdateUIDisplay galaxy',
         'UIReplicatorWindow.OnSelectedRecipeChange changed', 'UIReplicatorWindow._OnDestroy ', 'UIRecipeEntry.SetRecipe recipe',
@@ -120,6 +122,13 @@ try {
     Assert-IL 'Blueprint import ends after repair' (Get-MethodIL BlueprintData Import) 'BPReformData::Import.*BlueprintData::DataRepair\(\)\n[^\n]*: ret$'
     if ((Get-MethodIL BlueprintData DataRepair) -match 'buildings|CheckBuildingData|LDB::|call(virt)? ') { throw 'Re-audit pre-restore blueprint repair' }
     $paramsIL = Get-MethodIL BuildingParameters CopyFromFactoryObject
+    Assert-IL 'Clipboard retains source item identity' $paramsIL 'EntityData::protoId.*stfld .*BuildingParameters::itemId'
+    Assert-IL 'Preview retains source item and parameters' (Get-MethodIL BuildingParameters CopyFromBuildPreview) 'BuildingParameters::itemId.*BuildingParameters::FromParamsArray'
+    Assert-IL 'Copy feedback' (Get-MethodIL PlanetFactory CopyBuildingSetting) 'BuildingParameters::CopyFromFactoryObject.*BuildingParameters::CopiedTipText'
+    Assert-IL 'Paste feedback requires success' (Get-MethodIL PlanetFactory PasteBuildingSetting) 'BuildingParameters::PasteToFactoryObject.*brfalse.*BuildingParameters::PastedTipText'
+    foreach ($tool in 'BuildTool_BlueprintPaste','BuildTool_Click') {
+        Assert-IL "$tool cover paste" (Get-MethodIL $tool CreatePrebuilds) 'BuildingParameters::CopyFromBuildPreview.*BuildPreview::coverObjId.*BuildingParameters::PasteToFactoryObject'
+    }
     Assert-IL 'Battle base filter bank and fighter offset' $paramsIL 'StorageComponent/GRID::filter.*ldc.i4.s 70.*ldc.i4.s 10.*ldc.i4.7\n[^\n]*: add.*ModuleFighter::itemId'
     Assert-IL 'Station item stride' $paramsIL 'ldc.i4.6\n[^\n]*: mul\n[^\n]*: add\n[^\n]*\n[^\n]*StationComponent::storage.*StationStore::itemId'
     $upgrade = Get-MethodIL PlanetFactory UpgradeEntityWithComponents

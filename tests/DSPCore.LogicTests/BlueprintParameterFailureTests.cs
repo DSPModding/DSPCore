@@ -207,6 +207,97 @@ internal static partial class Program
         SequenceEqual(new[] { 1 }, BuildingParameterRuntime.ReadBlocks(prebuild).Single(b => b.BlockId == "mod.a").Data, "copy never changes the source prebuild");
     }
 
+    private static void BlueprintOtherPaste()
+    {
+        const int tower = 2314;
+        var factory = new PlanetFactory { entityPool = new EntityData[4] };
+        factory.entityPool[1] = new EntityData { id = 1, protoId = tower };
+        factory.entityPool[2] = new EntityData { id = 2, protoId = tower };
+        factory.entityPool[3] = new EntityData { id = 3, protoId = 2101 };
+        var mod = DspCore.Bind("tower.mod", ModKind.Standard);
+        var other = DspCore.Bind("other.mod", ModKind.Standard);
+        int checks = 0, writes = 0, applied = 0;
+        bool allowed = true;
+        mod.RegisterBlueprint("tower", (_, id) => id == 1 ? [42] : null,
+            (f, id, data) => { writes++; applied = data[0] + id; }, o =>
+            {
+                o.CanPaste = (_, _, data) => { checks++; return allowed && data is [42]; };
+                o.ApplyPrebuild = (_, _, _) => throw new InvalidOperationException("not a prebuild");
+            });
+        var copy = new BuildingParameters { type = BuildingType.Other, itemId = tower };
+        BuildingParameterRuntime.AddCopiedBlocks(ref copy, 1, factory);
+        var tagged = copy.parameters;
+        bool Preview(BuildingParameters source, int target = 2)
+        {
+            bool result = false;
+            BuildingParameterRuntimePatches.CanPasteToFactoryObject(source, ref result, target, factory);
+            return result;
+        }
+        bool Paste(BuildingParameters source, int target = 2)
+        {
+            var original = source.parameters;
+            BuildingParameterRuntimePatches.BeforePaste(ref source, target, out var saved);
+            bool result = false;
+            BuildingParameterRuntimePatches.PasteToFactoryObject(ref source, ref result, target, factory, saved);
+            True(ReferenceEquals(original, source.parameters), "clipboard restored for retry");
+            return result;
+        }
+        True(Preview(copy), "registered block authorizes a matching Other tower");
+        Equal(0, writes, "preview does not write");
+        allowed = false;
+        False(Paste(copy), "direct paste rechecks approval after preview");
+        allowed = true;
+        True(Paste(copy), "blueprint cover can paste without preview");
+        Equal(44, applied, "target receives the copied mode");
+        string? tip = null;
+        BuildingParameterRuntimePatches.CopiedTipText(copy, ref tip);
+        Equal("设置已复制", tip, "copy feedback");
+        tip = "custom";
+        BuildingParameterRuntimePatches.PastedTipText(copy, ref tip);
+        Equal("custom", tip, "retain mod feedback");
+        tip = null;
+        BuildingParameterRuntimePatches.PastedTipText(copy, ref tip);
+        Equal("设置已粘贴", tip, "paste feedback");
+        Equal(3, checks, "one validation per operation");
+        foreach (var target in new[] { -1, 0, 3, 4 })
+            False(Preview(copy, target) || Paste(copy, target), "invalid or different item rejected");
+        copy.type = BuildingType.Assembler;
+        False(Preview(copy) || Paste(copy), "cannot override vanilla assembler refusal");
+        copy.type = BuildingType.Other;
+        copy.parameters = [1, 2];
+        False(Preview(copy) || Paste(copy), "no tags");
+        tip = null;
+        BuildingParameterRuntimePatches.CopiedTipText(copy, ref tip);
+        BuildingParameterRuntimePatches.PastedTipText(copy, ref tip);
+        True(tip == null, "no feedback for untagged Other");
+        var peer = new BuildingParameterBlock("peer", [1]);
+        copy.parameters = BuildingParameterRuntime.AppendBlocks(null, [peer]);
+        False(Preview(copy) || Paste(copy), "unknown tag alone");
+        Equal(3, checks, "ineligible targets never reach the mod");
+        other.RegisterBlueprint("peer", (_, _) => null, (_, _, _) => writes++);
+        False(Preview(copy) || Paste(copy), "a missing validator cannot authorize a paste");
+        copy.parameters = BuildingParameterRuntime.AppendBlocks(null, [new("tower", [42]), peer]);
+        False(Preview(copy) || Paste(copy), "unchecked blocks cannot ride along");
+        other.RegisterBlueprint("peer", (_, _) => null, (_, _, _) => writes++, o => o.CanPaste = (_, _, _) => false);
+        False(Preview(copy) || Paste(copy), "one veto blocks the entire operation");
+        other.RegisterBlueprint("peer", (_, _) => null, (_, _, _) => writes++, o => o.CanPaste = (_, _, _) => throw new IOException("invalid mode"));
+        False(Paste(copy), "validator failure blocks all writes");
+        Equal(1, writes, "no partial writes on rejection");
+        other.RegisterBlueprint("peer", (_, _) => null, (_, _, _) => writes++, o => o.CanPaste = (_, _, _) => true);
+        True(Paste(copy), "both registered blocks approve");
+        Equal(3, writes, "one write per approved block");
+        other.RegisterBlueprint("peer", (_, _) => null, (_, _, _) => writes++, o => o.CanPaste = (_, _, _) =>
+        {
+            other.RegisterBlueprint("peer", (_, _) => null, (_, _, _) => writes++);
+            return true;
+        });
+        False(Paste(copy), "replacing a handler during approval invalidates the operation");
+        Equal(3, writes, "replacement cannot inherit approval");
+        copy.parameters = tagged;
+        factory.entityPool[2].id = 0;
+        False(Preview(copy) || Paste(copy), "stale target cannot receive settings");
+    }
+
     private static void BlueprintParameterTargetValidation()
     {
         LDB.items.dataArray =

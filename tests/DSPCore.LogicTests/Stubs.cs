@@ -571,10 +571,13 @@ public sealed class PlanetFactory
     }
 }
 
-public enum BuildingType { None, Belt, Inserter, Assembler, Splitter, Monitor, BattleBase, Station, Miner, Storage, Marker, Receiver }
+public enum BuildingType { None, Belt, Inserter, Assembler, Splitter, Monitor, BattleBase, Station, Miner, Storage, Marker, Receiver, Other }
 
 public struct BuildingParameters
 {
+    public int itemId;
+    public string? CopiedTipText() => null;
+    public string? PastedTipText() => null;
     public BuildingType type;
     public int recipeId;
     public static void SimpleParamFromParamsArray(BuildingType type, int[] _parameters, ref int recipeId, ref int filterId, ref int mode0, ref int mode1) { }

@@ -13,11 +13,18 @@ Blueprints 模块为建筑复制粘贴、蓝图和预建筑落地提供 tagged �
 
 假设模组已有 `TowerComponent`，其中 `FullStack` 控制分馏塔是否等到满堆再输出。复制不带此组件的建筑时跳过，已有实体和预建筑落地共用同一个写入方法。
 
+对分馏塔等 `BuildingType.Other` 建筑，原版不支持粘贴时，DSPCore 只允许粘贴到物品编号相同的已建成实体。参数中至少要有一个已注册的块，且所有已注册的块都必须提供 `CanPaste` 并通过校验，才会开始写入。未注册的块会跳过。预览和实际粘贴分别校验。复制或粘贴成功后，已有提示会保留，缺少提示时使用原版的本地化文本。
+
 ```csharp
 mod.RegisterBlueprint("tower-full-stack",
     (factory, id) => factory.TryGetComponent<TowerComponent>(id, out var tower)
         ? new[] { tower.FullStack ? 1 : 0 } : null,
-    Apply, o => o.ApplyPrebuild = Apply);
+    Apply, o =>
+    {
+        o.CanPaste = (factory, id, data) => data.Length == 1 && data[0] is 0 or 1
+            && factory.TryGetComponent<TowerComponent>(id, out _);
+        o.ApplyPrebuild = Apply;
+    });
 
 static void Apply(PlanetFactory factory, int id, int[] data)
 {

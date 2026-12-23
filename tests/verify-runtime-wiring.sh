@@ -213,6 +213,8 @@ require_regex '\[HarmonyPatch\(typeof\(BuildingParameters\), nameof\(BuildingPar
 require_regex '\[HarmonyPatch\(typeof\(BuildingParameters\), nameof\(BuildingParameters\.ToParamsArray\)\)\]' "$blueprints" "Blueprint blocks must be appended to parameter array export."
 require_regex '\[HarmonyPatch\(typeof\(BuildingParameters\), nameof\(BuildingParameters\.CanPasteToFactoryObject\)\)\]' "$blueprints" "Blueprint blocks must participate in paste validation."
 require_regex '\[HarmonyPatch\(typeof\(BuildingParameters\), nameof\(BuildingParameters\.PasteToFactoryObject\)\)\]' "$blueprints" "Blueprint blocks must paste into factory objects."
+require_regex '\[HarmonyPatch\(typeof\(BuildingParameters\), nameof\(BuildingParameters\.CopiedTipText\)\)\]' "$blueprints" "Tagged Other buildings need CopiedTipText feedback."
+require_regex '\[HarmonyPatch\(typeof\(BuildingParameters\), nameof\(BuildingParameters\.PastedTipText\)\)\]' "$blueprints" "Tagged Other buildings need PastedTipText feedback."
 require_regex '\[HarmonyPatch\(typeof\(BuildingParameters\), nameof\(BuildingParameters\.ApplyPrebuildParametersToEntity\)\)\]' "$blueprints" "Blueprint blocks must apply to prebuild-created entities."
 
 identity="DSPCore/Systems/Simulation/BlueprintParameters/BlueprintIdentity.cs"

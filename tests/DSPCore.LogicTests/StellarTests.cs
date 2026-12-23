@@ -190,6 +190,15 @@ internal static partial class Program
         var mapped = BuildingParameterIdRemapper.MapBlocks(tagged, (_, id) => id + 1);
         Equal(6007, BuildingParameterRuntime.ReadBlocks(mapped)[0].Data[0], "receiver tag ID remapping");
         Equal(6006, block.Data[0], "source unchanged");
+        var receiver = new BuildingParameters { type = BuildingType.Receiver, parameters = tagged };
+        bool preview = false, pasted = false;
+        BuildingParameterRuntimePatches.CanPasteToFactoryObject(receiver, ref preview, 1, factory);
+        BuildingParameterRuntimePatches.BeforePaste(ref receiver, 1, out var saved);
+        BuildingParameterRuntimePatches.PasteToFactoryObject(ref receiver, ref pasted, 1, factory, saved);
+        True(preview && pasted, "receiver override survives vanilla rejection");
+        Equal(6006, gen.productId, "receiver product applied by direct paste");
+        gen.productId = 0;
+        gen.productHeat = 0;
         descriptor.ApplyPrebuild!(factory, 1, block);
         Equal(9000000000L, gen.productHeat, "blueprint long heat");
         Equal(6006, gen.productId, "blueprint product");
