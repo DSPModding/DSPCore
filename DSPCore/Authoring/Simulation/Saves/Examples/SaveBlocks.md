@@ -17,9 +17,9 @@
 
 ## 运行时前提
 
-启动时调用 `SaveBlocksExample.Register(mod)`。示例通过 `mod.Save` 注册写入、读取和重置回调。所有块使用 `Int32 数量 + String tag + Int32 载荷长度 + 载荷字节` 布局，与 FE3.x 字节兼容。可寻址流写入时原位回填长度。
+启动时调用 `SaveBlocksExample.Register(mod)`。示例通过 `mod.Save.Register` 注册写入、读取和重置回调。所有块使用 `Int32 数量 + String tag + Int32 载荷长度 + 载荷字节` 布局，与 FE3.x 字节兼容。可寻址流写入时原位回填长度。
 
-Call `SaveBlocksExample.Register(mod)` at startup. It registers export, import and reset callbacks with `mod.Save`. Tuple writes and `SaveField` reads use the same FE3.x-compatible block layout.
+Call `SaveBlocksExample.Register(mod)` at startup. It registers export, import and reset callbacks with `mod.Save.Register`. Tuple writes and `SaveField` reads use the same FE3.x-compatible block layout.
 
 ## 行为要点
 

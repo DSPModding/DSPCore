@@ -1,11 +1,95 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 namespace DSPCore.LogicTests;
 
 internal static partial class Program
 {
+    private static void SaveContextRegistrations()
+    {
+        Directory.CreateDirectory(GameConfig.gameSaveFolder);
+        GlobalSaveRuntime.Initialize();
+        var first = DspCore.Bind("mod.a", ModKind.Standard);
+        var second = DspCore.Bind("mod.b", ModKind.Standard);
+        int staleExports = 0;
+        first.Save.Register(_ => staleExports++, _ => { });
+        first.GlobalSave.Register(_ => staleExports++, _ => { });
+        int local = 11;
+        first.Save.Register(w => w.Write(local), r => local = r.ReadInt32(), () => local = -1);
+        var global = first.GlobalSave.RegisterAuto<TestState>();
+        var neighbor = new TestState { Count = 22 };
+        True(ReferenceEquals(neighbor, second.Save.RegisterAuto(neighbor)), "prepared state keeps its identity");
+        var shared = new CounterHandler();
+        second.GlobalSave.Register(shared.Export, shared.Import, shared.IntoOtherSave);
+        var replacements = DspCore.Diagnostics.GetIssues().Where(i => i.Code == "Save.HandlerReplaced");
+        SequenceEqual(new[] { "mod.a/Save", "mod.a/GlobalSave" }, replacements.Select(i => i.OwnerModGuid + "/" + i.Subject),
+            "only replacements warn and identify their owner and scope");
+
+        neighbor.Count = 23;
+        global.Count = 33;
+        shared.Value = 44;
+        True(SaveRuntime.OnSave("both"), "both owners export their per-save state");
+        LoadSlot("missing");
+        Equal((-1, 22, 33, 44), (local, neighbor.Count, global.Count, shared.Value), "missing slot resets only local state");
+        LoadSlot("both");
+        Equal((11, 23), (local, neighbor.Count), "each owner imports its own saved data");
+        True(first.Save.Remove() && !first.Save.Remove(), "only the first removal succeeds");
+        DspCore.SaveGlobal();
+        global.Count = shared.Value = 0;
+        GlobalSaveRuntime.Initialize();
+        Equal((33, 44), (global.Count, shared.Value), "one write persists both owners even after per-save removal");
+        Equal(0, staleExports, "replaced handlers never export");
+    }
+
+    private static void SaveRemapSubscriptions()
+    {
+        var first = DspCore.Bind("mod.a", ModKind.Standard).Save;
+        var second = DspCore.Bind("mod.b", ModKind.Standard).Save;
+        var map = new ProtoIdRemapTable(new ProtoIdSnapshot([new(ProtoKind.Item, "mod.a", "ore", 9001)]),
+            new ProtoIdSnapshot([new(ProtoKind.Item, "mod.a", "ore", 9002)]));
+        var events = new List<string>();
+        IDisposable? removed = null, late = null;
+        using var editor = first.OnProtoIdsRemapped(_ =>
+        {
+            events.Add("edit");
+            removed!.Dispose();
+            late ??= first.OnProtoIdsRemapped(_ => events.Add("late"));
+            if (events.Count == 1) ProtoIdLoadContext.Notify();
+            throw new IOException("one subscriber failed");
+        });
+        Action<ProtoIdRemapTable> same = table => events.Add("ore:" + table.MapItem(9001));
+        using var retained = first.OnProtoIdsRemapped(same);
+        using var other = second.OnProtoIdsRemapped(_ => events.Add("neighbor"));
+        removed = first.OnProtoIdsRemapped(same);
+        first.Register(_ => { }, _ => { });
+        True(first.Remove(), "removing the handler leaves subscriptions active");
+        var unavailable = ProtoIdLoadContext.Unavailable;
+        try
+        {
+            ProtoIdLoadContext.Unavailable = null;
+            ProtoIdLoadContext.Begin(map);
+            ProtoIdLoadContext.Notify();
+            SequenceEqual(new[] { "edit", "ore:9002", "neighbor", "ore:9002" }, events,
+                "one snapshot survives reentry, disposal, registration and an exception");
+            events.Clear();
+            removed.Dispose();
+            editor.Dispose();
+            ProtoIdLoadContext.Begin(map);
+            ProtoIdLoadContext.Notify();
+            SequenceEqual(new[] { "ore:9002", "neighbor", "late" }, events,
+                "disposing the second identical delegate preserves the first in its original position");
+        }
+        finally
+        {
+            removed.Dispose();
+            late?.Dispose();
+            ProtoIdLoadContext.Clear();
+            ProtoIdLoadContext.Unavailable = unavailable;
+        }
+    }
+
     private static void LoadCompletion()
     {
         var events = new List<string>();
@@ -13,8 +97,13 @@ internal static partial class Program
         var post = new CounterHandler { Value = 42 };
         post.AfterImport = () => events.Add("import:" + post.Value);
         var pre = new CounterHandler { Value = 19 };
-        DspCore.Saves.Register("mod.b", pre, CoreLoadOrder.Preload);
-        DspCore.Saves.Register("mod.a", post);
+        var save = DspCore.Bind("mod.a", ModKind.Standard).Save;
+        DspCore.Bind("mod.b", ModKind.Standard).Save.Register(pre.Export, pre.Import, options =>
+        {
+            options.LoadOrder = CoreLoadOrder.Preload;
+            options.IntoOtherSave = pre.IntoOtherSave;
+        });
+        save.Register(post.Export, post.Import, post.IntoOtherSave);
         Directory.CreateDirectory(GameConfig.gameSaveFolder);
         SaveRuntime.OnSave("slot");
         pre.Value = 27;
@@ -26,7 +115,7 @@ internal static partial class Program
         {
             events.Add("before");
             loading = true;
-            if (name == "denied") DspCore.Bind("mod.a", ModKind.Standard).ActivateLegacyProtoIds("unknown");
+            if (name == "denied") save.ActivateLegacyProtoIds("unknown");
         });
         Lifecycle.OnAfterLoad(() => events.Add("refresh:" + post.Value));
         Lifecycle.OnLoadFinished(_ => throw new IOException("mod.a cleanup failed"));
@@ -87,8 +176,12 @@ internal static partial class Program
         var old = GameMain.data = new GameData();
         var handler = new CounterHandler { Value = 99 };
         var neighbor = new CounterHandler { Value = 81 };
-        DspCore.Saves.Register("mod.b", neighbor, CoreLoadOrder.Preload);
-        DspCore.Saves.Register("mod.a", handler);
+        DspCore.Bind("mod.b", ModKind.Standard).Save.Register(neighbor.Export, neighbor.Import, options =>
+        {
+            options.LoadOrder = CoreLoadOrder.Preload;
+            options.IntoOtherSave = neighbor.IntoOtherSave;
+        });
+        DspCore.Bind("mod.a", ModKind.Standard).Save.Register(handler.Export, handler.Import, handler.IntoOtherSave);
         SaveRuntimePatches.GameDataDestroy(old);
         var game = new GameData { galaxy = new GalaxyData(), factories = [CreateFactory(31, 2, 101, 501)], factoryCount = 1 };
         var events = new List<string>();

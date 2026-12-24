@@ -9,26 +9,29 @@ namespace DSPCore;
 /// </summary>
 internal sealed class SaveRegistry
 {
-    private readonly Dictionary<string, Action<ProtoIdRemapTable>> remappers = new(StringComparer.Ordinal);
+    private readonly List<(string Owner, Action<ProtoIdRemapTable> Callback)> remappers = new();
 
     internal IDisposable RegisterRemap(string owner, Action<ProtoIdRemapTable> callback)
     {
         ProtoIdSnapshot.CheckName(owner);
         if (callback == null) throw new ArgumentNullException(nameof(callback));
+        // A distinct delegate keeps repeated subscriptions to the same method independently disposable.
         Action<ProtoIdRemapTable> registration = table => callback(table);
-        remappers[owner] = registration;
+        lock (remappers) remappers.Add((owner, registration));
         return new SimulationSubscription(() =>
         {
-            if (remappers.TryGetValue(owner, out var current) && ReferenceEquals(current, registration)) remappers.Remove(owner);
+            lock (remappers) remappers.Remove((owner, registration));
         });
     }
 
     internal void NotifyRemapped(ProtoIdRemapTable table)
     {
-        foreach (var pair in new Dictionary<string, Action<ProtoIdRemapTable>>(remappers))
+        (string Owner, Action<ProtoIdRemapTable> Callback)[] snapshot;
+        lock (remappers) snapshot = remappers.ToArray();
+        foreach (var (owner, callback) in snapshot)
         {
-            try { pair.Value(table); }
-            catch (Exception ex) { DspCore.Errors.ReportException(pair.Key, ex); }
+            try { callback(table); }
+            catch (Exception ex) { DspCore.Errors.ReportException(owner, ex); }
         }
     }
 
@@ -83,11 +86,18 @@ internal sealed class SaveRegistry
             }
         }
 
-        if (ReferenceEquals(this, DspCore.GlobalSaves)) GlobalSaveRuntime.CheckThread();
+        bool global = ReferenceEquals(this, DspCore.GlobalSaves);
+        if (global) GlobalSaveRuntime.CheckThread();
         var registration = new SaveRegistration(modGuid, handler, loadOrder, legacyDspModSaveImport);
+        if (handlers.ContainsKey(modGuid))
+        {
+            string scope = global ? "GlobalSave" : "Save";
+            DspCore.Diagnostics.Warn(modGuid, "Save.HandlerReplaced",
+                $"A new {scope} registration replaced the previous handler for {modGuid}.", scope);
+        }
         handlers[modGuid] = registration;
         RegistrationChanged?.Invoke(modGuid);
-        if (ReferenceEquals(this, DspCore.GlobalSaves)) GlobalSaveRuntime.BindIfReady(registration);
+        if (global && IsCurrent(registration)) GlobalSaveRuntime.BindIfReady(registration);
     }
 
     /// <summary>

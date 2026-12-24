@@ -18,7 +18,7 @@ internal static partial class Program
         var second = DspCore.Bind("simulation.registration.b", ModKind.Standard);
         try
         {
-            var state = first.SaveAuto<SimulationSaveState>(options =>
+            var state = first.Save.RegisterAuto<SimulationSaveState>(options =>
             {
                 options.Version = 3;
                 options.LoadOrder = CoreLoadOrder.Preload;
@@ -48,9 +48,9 @@ internal static partial class Program
 
             int calls = 0;
             Action<ProtoIdRemapTable> increment = _ => calls++;
-            using var oldRemap = first.OnProtoIdsRemapped(increment);
-            using var newRemap = first.OnProtoIdsRemapped(increment);
-            using var otherRemap = second.OnProtoIdsRemapped(_ => calls += 10);
+            using var oldRemap = first.Save.OnProtoIdsRemapped(increment);
+            using var newRemap = first.Save.OnProtoIdsRemapped(increment);
+            using var otherRemap = second.Save.OnProtoIdsRemapped(_ => calls += 10);
             var empty = new ProtoIdSnapshot([]);
             var table = new ProtoIdRemapTable(empty, empty);
             oldRemap.Dispose();

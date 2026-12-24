@@ -8,17 +8,13 @@ public static partial class ProtoIds
     public static ProtoIdRemapTable? CurrentRemap => ProtoIdLoadContext.Current;
 }
 
-public static partial class ModExtensions
+public static partial class DspCore
 {
     /// <summary>
-    /// 立即保存所有跨存档数据。
-    /// Saves all global save data immediately.
+    /// 请求写入所有模组的跨存档数据，导入时延后至导入结束。
+    /// Requests a write of all global save data, deferred until any active import finishes.
     /// </summary>
-    public static void SaveGlobal(this ModContext mod)
-    {
-        if (mod == null) throw new System.ArgumentNullException(nameof(mod));
-        GlobalSaveRuntime.Save();
-    }
+    public static void SaveGlobal() => GlobalSaveRuntime.Save();
 }
 
 internal static class Saves

@@ -20,7 +20,7 @@ public static class SaveBlocksExample
     private static readonly List<Entry> entries = new();
 
     public static void Register(ModContext mod) =>
-        mod.Save(Export, reader => Import(reader), options =>
+        mod.Save.Register(Export, reader => Import(reader), options =>
         {
             options.LoadOrder = CoreLoadOrder.Preload;
             options.IntoOtherSave = Reset;

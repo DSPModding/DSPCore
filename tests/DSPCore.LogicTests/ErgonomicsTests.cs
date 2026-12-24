@@ -228,8 +228,8 @@ internal static partial class Program
         var frame = Multiplayer.Write(w => NebulaProtoIdHandshake.Export(w, snapshot));
 
         DspCore.ResetForTests();
-        DspCore.Bind("mod.immediate", ModKind.Standard).Save(_ => { }, _ => { }, o => o.IntoOtherSave = () => events.Add("immediate:intoOtherSave"));
-        DspCore.Bind("mod.deferred", ModKind.Standard).Save(_ => { }, _ => { }, o => o.IntoOtherSave = () => events.Add("deferred:intoOtherSave"));
+        DspCore.Bind("mod.immediate", ModKind.Standard).Save.Register(_ => { }, _ => { }, o => o.IntoOtherSave = () => events.Add("immediate:intoOtherSave"));
+        DspCore.Bind("mod.deferred", ModKind.Standard).Save.Register(_ => { }, _ => { }, o => o.IntoOtherSave = () => events.Add("deferred:intoOtherSave"));
         Multiplayer.RegisterModSync("mod.immediate", "1.0", importJoinState: r => events.Add("immediate:import=" + r.ReadInt32()));
         Multiplayer.RegisterModSyncWhenWorldReady("mod.deferred", "1.0", importWhenWorldReady: r => events.Add("deferred:worldReady=" + r.ReadInt32()));
 

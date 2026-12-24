@@ -53,9 +53,9 @@ internal static partial class Program
             Equal("sim.a", new ScopedProcessOwner(a).OwnerModGuid, "process owner");
 
             int calls = 0;
-            using var old = a.OnProtoIdsRemapped(_ => calls += 100);
-            using var other = b.OnProtoIdsRemapped(_ => calls += 10);
-            using var current = a.OnProtoIdsRemapped(_ => calls++);
+            using var old = a.Save.OnProtoIdsRemapped(_ => calls += 100);
+            using var other = b.Save.OnProtoIdsRemapped(_ => calls += 10);
+            using var current = a.Save.OnProtoIdsRemapped(_ => calls++);
             old.Dispose();
             var empty = new ProtoIdSnapshot([]);
             DspCore.Saves.NotifyRemapped(new ProtoIdRemapTable(empty, empty));
@@ -69,10 +69,10 @@ internal static partial class Program
             Equal(21, calls, "released subscribers stay silent");
 
             var state = new ScopedSimulationState(42);
-            True(ReferenceEquals(state, a.SaveAuto(state, o => o.LoadOrder = CoreLoadOrder.Preload)), "prepared state retained");
+            True(ReferenceEquals(state, a.Save.RegisterAuto(state, o => o.LoadOrder = CoreLoadOrder.Preload)), "prepared state retained");
             Equal(CoreLoadOrder.Preload, Saves.GetAll().Single(x => x.ModGuid == "sim.a").LoadOrder, "save order retained");
             var global = new ScopedSimulationState(7);
-            True(ReferenceEquals(global, a.GlobalSaveAuto(global)), "prepared global state retained");
+            True(ReferenceEquals(global, a.GlobalSave.RegisterAuto(global)), "prepared global state retained");
             var localSave = Saves.GetAll().Single(x => x.ModGuid == "sim.a").Handler;
             state.Value = 51;
             var payload = Multiplayer.Write(localSave.Export);
@@ -81,7 +81,7 @@ internal static partial class Program
             Multiplayer.Read(payload, localSave.Import);
             Equal(51, state.Value, "deserialization updates the caller's original instance");
             Equal(8, global.Value, "local import cannot overwrite global state of the same type");
-            b.GlobalSave(writer => writer.Write(1), reader => reader.ReadInt32());
+            b.GlobalSave.Register(writer => writer.Write(1), reader => reader.ReadInt32());
             True(Saves.GetGlobalAll().Any(x => x.ModGuid == "sim.a"), "global state preserved");
             True(Saves.GetGlobalAll().Any(x => x.ModGuid == "sim.b"), "global delegates use second owner");
         }

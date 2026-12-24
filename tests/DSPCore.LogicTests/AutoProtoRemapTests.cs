@@ -32,18 +32,18 @@ internal static partial class Program
         Equal(3, DspCore.Errors.Reports.OfType<InvalidDataException>().Count(), "duplicate entries and null keys are data errors");
 
         var mod = DspCore.Bind("mod.auto", ModKind.Standard);
-        NamedSaveExpect<InvalidOperationException>(() => mod.SaveAuto<WrongProtoType>(), "only integer ID fields may be marked");
-        NamedSaveExpect<InvalidOperationException>(() => mod.SaveAuto<WrongProtoSide>(), "dictionary markers require a dictionary");
-        NamedSaveExpect<InvalidOperationException>(() => mod.SaveAuto<WrongProtoKind>(), "unknown proto kind");
-        NamedSaveExpect<InvalidOperationException>(() => mod.SaveAuto<MissingSaveTag>(), "a proto marker requires a save tag");
+        NamedSaveExpect<InvalidOperationException>(() => mod.Save.RegisterAuto<WrongProtoType>(), "only integer ID fields may be marked");
+        NamedSaveExpect<InvalidOperationException>(() => mod.Save.RegisterAuto<WrongProtoSide>(), "dictionary markers require a dictionary");
+        NamedSaveExpect<InvalidOperationException>(() => mod.Save.RegisterAuto<WrongProtoKind>(), "unknown proto kind");
+        NamedSaveExpect<InvalidOperationException>(() => mod.Save.RegisterAuto<MissingSaveTag>(), "a proto marker requires a save tag");
 
         var observed = new List<(int Version, int Item, int Nested)>();
-        var state = mod.SaveAuto<AutoProtoState>(options =>
+        var state = mod.Save.RegisterAuto<AutoProtoState>(options =>
         {
             options.Version = 2;
             options.Migrate = (v, s) => observed.Add((v, s.Item, s.Children.FirstOrDefault()?.Item ?? 0));
         });
-        var global = mod.GlobalSaveAuto<AutoProtoState>();
+        var global = mod.GlobalSave.RegisterAuto<AutoProtoState>();
         var localHandler = Saves.GetAll().Single(r => r.ModGuid == "mod.auto").Handler;
         var globalHandler = Saves.GetGlobalAll().Single(r => r.ModGuid == "mod.auto").Handler;
         var comparer = state.Seen.Comparer;

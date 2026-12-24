@@ -10,7 +10,7 @@
 | LDBTool 3.0.3 原型 | `PreAddProto` 和 `PostAddProto` 的队列在 `AddProtos` 时按类型交给核心，覆盖物品、配方、科技、教程和信号。`Select` 能查到同一对象后才略过旧插入。后置队列完成后、旧缓存刷新前，`EditDataAction` 通过核心最终修正回调逐个执行。某一原型编辑抛错时继续下一个。 | 旧库保留前后置委托、配置 ID、`GridIndex`、队列、浏览器和后续缓存工作。类型不支持、编号越界或占用时整组回落。无法读取全部表时保留旧编辑循环。 |
 | LDBTool 3.0.3 建造栏 | `SetBuildBar` 在加载前沿用原队列的最后一次写入。清队列时和加载后的直接调用通过 `BuildBar.GetAll()` 可查的第一行默认绑定投射，玩家覆盖继续优先。BuildBarTool 下排也经此入口。 | 静态表尚未就绪、越界、缺失物品、分类 9 的迁移槽和隐式上排索引。绑定冲突时本批新增默认值回滚，队列交回旧库。 |
 | BuildBarTool 1.0.4 | `PostLoadData` 按分类检查上排 `protoIds`。分类 1–9、按钮 1–10 中整类可用的声明进入第二行，旧投射期间只隐藏这些编号，结束后恢复原声明供判重。 | 已有旧上排、`BuildIndex` 隐式上排、缺失或冲突的格子使整类保留原处理。强制显示及旧的重绑兼容模式也保留原处理。 |
-| DSPModSave 1.2.2 | 同一个插件实例同时实现 `IModCanSave` 和 `ICoreSaveHandler`，三个接口方法指向相同实现，且 `mod.Save(this, legacyDspModSaveImport: new(Import))` 使用相同旧键、导入方法及加载阶段时，只由 DSPCore 执行这些回调。缺失原生块时按已声明选项读取 `.moddsv`，后续写入 `.dspcore`。 | 未明确选择旧块导入、改名、不同方法或实例，以及只有旧接口的插件继续使用原流程。其余 `.moddsv` 块由旧库读写。没有全局迁移。 |
+| DSPModSave 1.2.2 | 同一个插件实例同时实现 `IModCanSave` 和 `ICoreSaveHandler`，三个接口方法指向相同实现，且框架内部登记的旧存档导入使用相同旧键、导入方法及加载阶段时，只由 DSPCore 执行这些回调。缺失原生块时按已声明选项读取 `.moddsv`，后续写入 `.dspcore`。 | 未明确选择旧块导入、改名、不同方法或实例，以及只有旧接口的插件继续使用原流程。其余 `.moddsv` 块由旧库读写。没有全局迁移。 |
 
 旧接口没有提供调用方身份，接管的分页、按键和翻译归入 CommonAPI，原型及编辑回调归入 LDBTool。分页短名重名时可用 `dsp.common-api.CommonAPI:分页ID` 查询。
 

@@ -107,12 +107,12 @@ internal static partial class Program
         var events = new List<string>();
         var handler = new CounterHandler();
         var mod = DspCore.Bind("owner", ModKind.Standard);
-        mod.Save(handler, options => options.LegacyDspModSaveImport = new(r => { events.Add("post"); handler.Import(r); })
+        mod.Save.Register(handler, options => options.LegacyDspModSaveImport = new(r => { events.Add("post"); handler.Import(r); })
         {
-            BeforeGameImport = r => { if (r.ReadInt32() == 72) mod.ActivateLegacyProtoIds("old"); }
+            BeforeGameImport = r => { if (r.ReadInt32() == 72) mod.Save.ActivateLegacyProtoIds("old"); }
         });
-        using var replaced = mod.OnProtoIdsRemapped(_ => events.Add("replaced"));
-        using var current = mod.OnProtoIdsRemapped(table => events.Add(ReferenceEquals(table, ProtoIds.CurrentRemap) ? "remap" : "wrong"));
+        using var replaced = mod.Save.OnProtoIdsRemapped(_ => events.Add("replaced"));
+        using var current = mod.Save.OnProtoIdsRemapped(table => events.Add(ReferenceEquals(table, ProtoIds.CurrentRemap) ? "remap" : "wrong"));
         replaced.Dispose();
         Lifecycle.OnAfterLoad(() => events.Add("after"));
         True(SaveRuntime.OnPreLoad("origin"), "recognized old format");
@@ -133,7 +133,7 @@ internal static partial class Program
         ProtoIdLoadContext.Notify();
         SequenceEqual(new[] { "post", "remap", "after" }, events, "notification order");
         True(ProtoIds.CurrentRemap == null, "finalized");
-        Reject<InvalidOperationException>(() => mod.ActivateLegacyProtoIds("old"));
+        Reject<InvalidOperationException>(() => mod.Save.ActivateLegacyProtoIds("old"));
         True(SaveRuntime.OnPreLoad("different") && ProtoIds.CurrentRemap == null, "legacy does not leak");
         SaveRuntime.OnPostLoad();
         Equal(0, handler.Value, "unrelated world clears legacy state");
@@ -165,7 +165,7 @@ internal static partial class Program
         static ProtoIdRemapTable Plan(ProtoIdRemapTable? initial, params string[] migrations)
         {
             ProtoIdRemapPlanner.Start();
-            foreach (var migration in migrations) DspCore.Bind("owner", ModKind.Standard).ActivateLegacyProtoIds(migration);
+            foreach (var migration in migrations) DspCore.Bind("owner", ModKind.Standard).Save.ActivateLegacyProtoIds(migration);
             return ProtoIdRemapPlanner.Finish(initial)!;
         }
         static int Building(ProtoIdRemapTable map, int item, int model) =>
@@ -205,7 +205,7 @@ internal static partial class Program
         WriteLegacy("after", ("old-key", 1));
         var owner = new CounterHandler { Value = 42 };
         var mod = DspCore.Bind("owner", ModKind.Standard);
-        mod.Save(owner, options =>
+        mod.Save.Register(owner, options =>
         {
             options.LoadOrder = CoreLoadOrder.Preload;
             options.LegacyDspModSaveImport = new(owner.Import)
@@ -214,13 +214,13 @@ internal static partial class Program
                 BeforeGameImport = reader =>
                 {
                     int version = reader.ReadInt32();
-                    if (version != 0) mod.ActivateLegacyProtoIds("old");
+                    if (version != 0) mod.Save.ActivateLegacyProtoIds("old");
                     if (version != 72) throw new InvalidDataException();
                 }
             };
         });
         foreach (string id in new[] { "a", "z" })
-            DspCore.Bind(id, ModKind.Standard).Save(new CounterHandler(), options =>
+            DspCore.Bind(id, ModKind.Standard).Save.Register(new CounterHandler(), options =>
             {
                 options.LoadOrder = CoreLoadOrder.Preload;
                 options.LegacyDspModSaveImport = new(_ => throw new InvalidOperationException())
@@ -228,10 +228,10 @@ internal static partial class Program
                     BeforeGameImport = _ => throw new InvalidDataException()
                 };
             });
-        Lifecycle.OnBeforeLoad(name => { if (name == "duplicate") mod.ActivateLegacyProtoIds("old"); });
+        Lifecycle.OnBeforeLoad(name => { if (name == "duplicate") mod.Save.ActivateLegacyProtoIds("old"); });
         Lifecycle.OnBeforeLoad(name =>
         {
-            if (name is "duplicate" or "lifecycle" or "unrelated") mod.ActivateLegacyProtoIds("old");
+            if (name is "duplicate" or "lifecycle" or "unrelated") mod.Save.ActivateLegacyProtoIds("old");
             if (name is "duplicate" or "lifecycle") throw new InvalidDataException();
         });
         Lifecycle.OnBeforeLoad(name => { if (name == "unrelated") throw new InvalidDataException(); });

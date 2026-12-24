@@ -40,9 +40,9 @@ internal static partial class Program
             False(a.UnregisterVirtualStatSource("orbit"), "repeated removal is a no-op");
             True(b.TryGetVirtualFactoryStat("orbit", out var moved) && ReferenceEquals(second, moved), "other source survived compaction");
 
-            a.Save(_ => { }, _ => { });
-            b.Save(_ => { }, _ => { });
-            True(a.RemoveSave() && !a.RemoveSave(), "only the first removal succeeds");
+            a.Save.Register(_ => { }, _ => { });
+            b.Save.Register(_ => { }, _ => { });
+            True(a.Save.Remove() && !a.Save.Remove(), "only the first removal succeeds");
             True(Saves.GetAll().Any(x => x.ModGuid == b.Guid), "the second mod keeps its save handler");
 
             a.RegisterGalaxySystem<LookupGalaxySystem>("galaxy");

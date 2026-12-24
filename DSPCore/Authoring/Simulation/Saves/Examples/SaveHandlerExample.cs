@@ -18,17 +18,17 @@ public sealed class SaveHandlerExample
 
     public static void Register(ModContext mod)
     {
-        mod.SaveAuto<ExampleState>();
+        mod.Save.RegisterAuto<ExampleState>();
     }
 
     public static void RegisterGlobal(ModContext mod)
     {
-        global = mod.GlobalSaveAuto<GlobalState>();
+        global = mod.GlobalSave.RegisterAuto<GlobalState>();
     }
 
     public static void RegisterDelegates(ModContext mod)
     {
-        mod.Save(
+        mod.Save.Register(
             export: writer => writer.Write(counter),
             import: reader => counter = reader.ReadInt32(),
             configure: options =>
@@ -41,17 +41,17 @@ public sealed class SaveHandlerExample
     public static SaveHandlerExample RegisterHandler(ModContext mod)
     {
         var state = new SaveHandlerExample();
-        mod.Save(state.Export, state.Import, options => options.IntoOtherSave = state.IntoOtherSave);
+        mod.Save.Register(state.Export, state.Import, state.IntoOtherSave);
         return state;
     }
 
-    public static bool UnregisterHandler(ModContext mod) => mod.RemoveSave();
+    public static bool UnregisterHandler(ModContext mod) => mod.Save.Remove();
 
-    public static void RecordProfileEvent(ModContext mod)
+    public static void RecordProfileEvent()
     {
         if (global == null) throw new System.InvalidOperationException("Call RegisterGlobal first.");
         global.TotalRuns++;
-        mod.SaveGlobal();
+        DspCore.SaveGlobal();
     }
 
     private sealed class ExampleState

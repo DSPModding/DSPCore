@@ -80,7 +80,7 @@ internal static partial class Program
         ProtoIdRemapPlanner.Start();
         try
         {
-            a.ActivateLegacyProtoIds("v1");
+            a.Save.ActivateLegacyProtoIds("v1");
             var singleOwner = ProtoIdRemapPlanner.Finish(null)!;
             Equal((9100, 8062), (singleOwner.MapItem(8061), singleOwner.MapItem(8062)), "shared migration name does not activate another owner");
         }
@@ -88,8 +88,8 @@ internal static partial class Program
         ProtoIdRemapPlanner.Start();
         try
         {
-            a.ActivateLegacyProtoIds("v1");
-            DspCore.Bind("mod.b", ModKind.Standard).ActivateLegacyProtoIds("v1");
+            a.Save.ActivateLegacyProtoIds("v1");
+            DspCore.Bind("mod.b", ModKind.Standard).Save.ActivateLegacyProtoIds("v1");
             var map = ProtoIdRemapPlanner.Finish(null)!;
             Equal(9100, map.MapItem(8061), "mod.a legacy id remapped");
             Equal(9200, map.MapItem(8062), "mod.b legacy id remapped");

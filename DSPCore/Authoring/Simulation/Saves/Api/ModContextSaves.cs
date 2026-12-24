@@ -3,19 +3,32 @@ using System.IO;
 
 namespace DSPCore;
 
-public static partial class ModExtensions
+public sealed partial class ModContext
 {
+    private SaveContext? save;
+    private GlobalSaveContext? globalSave;
+
+    /// <summary>管理本模组随游戏存档保存的数据。Manages this mod's data for each game save.</summary>
+    public SaveContext Save => save ??= new SaveContext(Guid);
+
+    /// <summary>管理本模组在各存档间共享的数据。Manages this mod's data shared across game saves.</summary>
+    public GlobalSaveContext GlobalSave => globalSave ??= new GlobalSaveContext(Guid);
+}
+
+/// <summary>为绑定模组注册存档状态和编号转换回调。Registers per-save state and ID remapping callbacks for the bound mod.</summary>
+public sealed class SaveContext
+{
+    private readonly string owner;
+
+    internal SaveContext(string owner) => this.owner = owner;
+
     /// <summary>创建并注册自动存档状态。Creates and registers automatic save state.</summary>
-    public static TState SaveAuto<TState>(this ModContext mod, Action<AutoSaveOptions<TState>>? configure = null) where TState : class, new()
-    {
-        if (mod == null) throw new ArgumentNullException(nameof(mod));
-        return mod.SaveAuto(new TState(), configure);
-    }
+    public TState RegisterAuto<TState>(Action<AutoSaveOptions<TState>>? configure = null) where TState : class, new() =>
+        RegisterAuto(new TState(), configure);
 
     /// <summary>注册已准备好的存档状态并返回原实例。Registers prepared save state and returns the same instance.</summary>
-    public static TState SaveAuto<TState>(this ModContext mod, TState state, Action<AutoSaveOptions<TState>>? configure = null) where TState : class
+    public TState RegisterAuto<TState>(TState state, Action<AutoSaveOptions<TState>>? configure = null) where TState : class
     {
-        var owner = Owner(mod);
         if (state == null) throw new ArgumentNullException(nameof(state));
         var options = new AutoSaveOptions<TState>();
         configure?.Invoke(options);
@@ -24,87 +37,90 @@ public static partial class ModExtensions
         return state;
     }
 
-    /// <summary>创建并注册跨存档自动状态。Creates and registers automatic global state.</summary>
-    public static TState GlobalSaveAuto<TState>(this ModContext mod, Action<GlobalAutoSaveOptions<TState>>? configure = null) where TState : class, new()
-    {
-        if (mod == null) throw new ArgumentNullException(nameof(mod));
-        return mod.GlobalSaveAuto(new TState(), configure);
-    }
+    /// <summary>注册读写回调，可在新游戏或缺块时重置状态。Registers save callbacks with an optional reset for new games and missing blocks.</summary>
+    public void Register(Action<BinaryWriter> export, Action<BinaryReader> import, Action? reset = null) =>
+        DspCore.Saves.Register(owner, new DelegateSaveHandler(export, import, reset));
 
-    /// <summary>注册已准备好的跨存档状态并返回原实例。Registers prepared global state and returns the same instance.</summary>
-    public static TState GlobalSaveAuto<TState>(this ModContext mod, TState state, Action<GlobalAutoSaveOptions<TState>>? configure = null) where TState : class
+    /// <summary>注册读写回调并配置导入阶段、重置或旧存档导入。Registers save callbacks with import timing, reset or legacy import options.</summary>
+    public void Register(Action<BinaryWriter> export, Action<BinaryReader> import, Action<SaveOptions> configure)
     {
-        var owner = Owner(mod);
-        if (state == null) throw new ArgumentNullException(nameof(state));
-        var options = new GlobalAutoSaveOptions<TState>();
-        configure?.Invoke(options);
-        DspCore.GlobalSaves.Register(owner, new AutoSaveHandler<TState>(owner, state, options.Version, options.Migrate, options.Initialize, remapProtoIds: false));
-        return state;
-    }
-
-    /// <summary>注册存档回调，可选用旧版侧车兜底导入。Registers save callbacks with optional legacy sidecar import.</summary>
-    public static void Save(this ModContext mod, Action<BinaryWriter> export, Action<BinaryReader> import, Action<SaveOptions>? configure = null)
-    {
-        var owner = Owner(mod);
+        if (configure == null) throw new ArgumentNullException(nameof(configure));
         var options = new SaveOptions();
-        configure?.Invoke(options);
+        configure(options);
         DspCore.Saves.Register(owner, new DelegateSaveHandler(export, import, options.IntoOtherSave), options.LoadOrder, options.LegacyDspModSaveImport);
     }
 
-    /// <summary>注册存档处理器，可选用旧版侧车兜底导入。Registers a save handler with optional legacy sidecar import.</summary>
-    internal static void Save(this ModContext mod, ICoreSaveHandler handler, Action<SaveOptions>? configure = null)
+    internal void Register(ICoreSaveHandler handler, Action<SaveOptions>? configure = null)
     {
-        var owner = Owner(mod);
         var options = new SaveOptions();
         configure?.Invoke(options);
         DspCore.Saves.Register(owner, handler, options.LoadOrder, options.LegacyDspModSaveImport);
     }
 
     /// <summary>注销本模组的存档处理器，已移除时返回 true。Removes this mod's per-save handler and returns true on removal.</summary>
-    public static bool RemoveSave(this ModContext mod) => DspCore.Saves.Remove(Owner(mod));
+    public bool Remove() => DspCore.Saves.Remove(owner);
 
-    /// <summary>注册跨存档读写和初始化回调。Registers global export, import and initialization callbacks.</summary>
-    public static void GlobalSave(this ModContext mod, Action<BinaryWriter> export, Action<BinaryReader> import, Action? initialize = null) =>
-        DspCore.GlobalSaves.Register(Owner(mod), new DelegateSaveHandler(export, import, initialize));
-
-    /// <summary>注册跨存档处理器。Registers a global save handler.</summary>
-    internal static void GlobalSave(this ModContext mod, ICoreSaveHandler handler) => DspCore.GlobalSaves.Register(Owner(mod), handler);
-
-    /// <summary>替换编号转换回调，释放句柄只移除本次注册。Replaces the remapping callback and returns a handle for this registration only.</summary>
-    public static IDisposable OnProtoIdsRemapped(this ModContext mod, Action<ProtoIdRemapTable> callback) =>
-        DspCore.Saves.RegisterRemap(Owner(mod), callback);
+    /// <summary>订阅读档编号转换通知，释放句柄只移除本次订阅。Subscribes to load-time ID remapping and returns a handle that removes only this subscription.</summary>
+    public IDisposable OnProtoIdsRemapped(Action<ProtoIdRemapTable> callback) => DspCore.Saves.RegisterRemap(owner, callback);
 
     /// <summary>为本次读档激活本模组的旧编号规则。Activates this mod's legacy ID rules for the current load.</summary>
-    public static void ActivateLegacyProtoIds(this ModContext mod, string migration) =>
-        ProtoIdRemapPlanner.Activate(Owner(mod), migration);
+    public void ActivateLegacyProtoIds(string migration) => ProtoIdRemapPlanner.Activate(owner, migration);
+}
 
-    private sealed class DelegateSaveHandler : ICoreSaveHandler
+/// <summary>为绑定模组注册跨存档共享状态。Registers state shared across saves for the bound mod.</summary>
+public sealed class GlobalSaveContext
+{
+    private readonly string owner;
+
+    internal GlobalSaveContext(string owner) => this.owner = owner;
+
+    /// <summary>创建并注册跨存档自动状态。Creates and registers automatic global state.</summary>
+    public TState RegisterAuto<TState>(Action<GlobalAutoSaveOptions<TState>>? configure = null) where TState : class, new() =>
+        RegisterAuto(new TState(), configure);
+
+    /// <summary>注册已准备好的跨存档状态并返回原实例。Registers prepared global state and returns the same instance.</summary>
+    public TState RegisterAuto<TState>(TState state, Action<GlobalAutoSaveOptions<TState>>? configure = null) where TState : class
     {
-        private readonly Action<BinaryWriter> export;
-        private readonly Action<BinaryReader> import;
-        private readonly Action? intoOtherSave;
+        if (state == null) throw new ArgumentNullException(nameof(state));
+        var options = new GlobalAutoSaveOptions<TState>();
+        configure?.Invoke(options);
+        Register(new AutoSaveHandler<TState>(owner, state, options.Version, options.Migrate, options.Initialize, remapProtoIds: false));
+        return state;
+    }
 
-        public DelegateSaveHandler(Action<BinaryWriter> export, Action<BinaryReader> import, Action? intoOtherSave)
-        {
-            this.export = export ?? throw new ArgumentNullException(nameof(export));
-            this.import = import ?? throw new ArgumentNullException(nameof(import));
-            this.intoOtherSave = intoOtherSave;
-        }
+    /// <summary>注册跨存档读写和初始化回调。Registers global export, import and initialization callbacks.</summary>
+    public void Register(Action<BinaryWriter> export, Action<BinaryReader> import, Action? initialize = null) =>
+        Register(new DelegateSaveHandler(export, import, initialize));
 
-        public void Export(BinaryWriter writer)
-        {
-            export(writer);
-        }
+    internal void Register(ICoreSaveHandler handler) => DspCore.GlobalSaves.Register(owner, handler);
+}
 
-        public void Import(BinaryReader reader)
-        {
-            import(reader);
-        }
+internal sealed class DelegateSaveHandler : ICoreSaveHandler
+{
+    private readonly Action<BinaryWriter> export;
+    private readonly Action<BinaryReader> import;
+    private readonly Action? intoOtherSave;
 
-        public void IntoOtherSave()
-        {
-            intoOtherSave?.Invoke();
-        }
+    public DelegateSaveHandler(Action<BinaryWriter> export, Action<BinaryReader> import, Action? intoOtherSave)
+    {
+        this.export = export ?? throw new ArgumentNullException(nameof(export));
+        this.import = import ?? throw new ArgumentNullException(nameof(import));
+        this.intoOtherSave = intoOtherSave;
+    }
+
+    public void Export(BinaryWriter writer)
+    {
+        export(writer);
+    }
+
+    public void Import(BinaryReader reader)
+    {
+        import(reader);
+    }
+
+    public void IntoOtherSave()
+    {
+        intoOtherSave?.Invoke();
     }
 }
 
