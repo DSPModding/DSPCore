@@ -8,7 +8,7 @@ internal static class TabContextBoundaryTests
 {
     public static void Run()
     {
-        foreach (Action scenario in new Action[] { ModContextTabAndKeyGuards, TabRegistryCrossModIdentity, KeyBindRegistryValidation })
+        foreach (Action scenario in new Action[] { ModContextTabAndKeyGuards, TabRegistryCrossModIdentity, TabRegistrationOrderAndLegacySlots, VanillaTabGrid, KeyBindRegistryValidation })
         {
             DspCore.ResetForTests();
             try { scenario(); }
@@ -32,9 +32,16 @@ internal static class TabContextBoundaryTests
 
         context.RegisterTab("swapped", "Assets/icons/swapped.png", "tab.swapped");
         var swappedTab = DspCore.Tabs.GetAll().Single(tab => tab.Id == "swapped");
-        Equal("tab.swapped", swappedTab.Title, "swapped title corrected");
-        True(DspCore.Icons.TryGet(swappedTab.IconId, out var swappedIcon), "swapped icon registered");
-        Equal("Assets/icons/swapped.png", swappedIcon.VirtualPath, "swapped virtual icon path");
+        Equal("Assets/icons/swapped.png", swappedTab.Title, "path-like title stays in the title position");
+        Equal("tab.swapped", swappedTab.IconId, "icon argument stays in the icon position");
+        False(DspCore.Icons.TryGet("mod.a.icon.tab.swapped", out _), "a title cannot cause an icon import");
+
+        var version = DspCore.Tabs.Version;
+        Throws<ArgumentException>(() => context.RegisterTab("mod.b:machines", "bad", "Assets/icons/bad.png"), "local id cannot impersonate another owner");
+        Equal(version, DspCore.Tabs.Version, "rejected id leaves tab snapshot intact");
+        False(DspCore.Icons.TryGet("mod.a.icon.tab.mod.b:machines", out _), "rejected id leaves icons intact");
+        False(TabSlot.TryGet("mod.b:machines", out _), "qualified lookup never borrows a unique short id");
+        False(DspCore.Tabs.TryGetSlot("mod.b", "machines", out _), "owner lookup never borrows a unique short id");
 
         DspCore.Icons.Register(new IconDescriptor("mod.a:registered", "mod.a", "Assets/icons/registered.png"));
         context.RegisterTab("registered", "tab.registered", "mod.a:registered");
@@ -75,13 +82,13 @@ internal static class TabContextBoundaryTests
         Throws<ArgumentException>(() => context.RegisterProfilerEntry("id", " ", null), "blank profiler display name rejected");
 
         True(DspCore.Tabs.TryGetSlot("machines", out _), "short tab id remains resolvable");
-        var cell = TabSlot.GridIndex(virtualSlot, 2, 3);
+        var cell = virtualSlot.GridIndex(2, 3);
         var peer = new ModContext("mod.b", ModKind.Standard, root, typeof(TabContextBoundaryTests).Assembly, null);
         var peerSlot = peer.RegisterTab("machines", "tab.peer", "Assets/icons/other.png");
         False(TabSlot.TryGet("machines", out _), "late owner invalidates cached unique short id");
         True(TabSlot.TryGet("mod.a:machines", out var original), "existing layout resolves by owner");
-        Equal(cell, TabSlot.GridIndex(original, 2, 3), "old cell remains addressable");
-        True(cell != TabSlot.GridIndex(peerSlot, 2, 3), "same row and column on another page cannot alias");
+        Equal(cell, original.GridIndex(2, 3), "old cell remains addressable");
+        True(cell != peerSlot.GridIndex(2, 3), "same row and column on another page cannot alias");
     }
 
     private static void TabRegistryCrossModIdentity()
@@ -94,10 +101,10 @@ internal static class TabContextBoundaryTests
         Equal(initialVersion, tabs.Version, "invalid tab registrations do not bump version");
         Equal(0, tabs.GetAll().Count, "invalid tab registrations leave registry empty");
 
-        var slotA = tabs.AddTab(new CoreTabDescriptor("shared", "mod.a", "Title A", "icon.a", 5));
+        var slotA = tabs.AddTab(new CoreTabDescriptor("shared", "mod.a", "Title A", "icon.a"));
         var afterA = tabs.Version;
         True(tabs.TryGetSlot("shared", out var unique) && unique == slotA, "cache unique short lookup before peer loads");
-        var slotB = tabs.AddTab(new CoreTabDescriptor("shared", "mod.b", "Title B", "icon.b", 1));
+        var slotB = tabs.AddTab(new CoreTabDescriptor("shared", "mod.b", "Title B", "icon.b"));
         True(slotA.Value != slotB.Value, "same short id in different mods gets distinct slots");
         Equal(2, tabs.GetAll().Count, "both mod tabs retained");
         False(tabs.TryGetSlot("shared", out _), "ambiguous short id does not resolve");
@@ -105,18 +112,50 @@ internal static class TabContextBoundaryTests
         True(tabs.TryGetSlot("mod.b", "shared", out var resolvedB) && resolvedB.Value == slotB.Value, "owner lookup resolves mod.b tab");
         True(tabs.TryGetSlot("mod.b:shared", out var qualifiedB) && qualifiedB.Value == slotB.Value, "qualified id resolves mod.b tab");
         True(tabs.TryGetSlot("mod.a:shared", out var qualifiedA) && qualifiedA.Value == slotA.Value, "qualified id resolves mod.a tab");
-        Equal("mod.b", tabs.GetAll()[0].OwnerModGuid, "get all orders by tab order first");
+        Equal("mod.a", tabs.GetAll()[0].OwnerModGuid, "first registered tab stays first");
         Equal(afterA + 1, tabs.Version, "adding second mod tab bumps version");
 
-        var replaced = tabs.AddTab(new CoreTabDescriptor("shared", "mod.a", "Title A2", "icon.a2", 0));
-        Equal("mod.a", tabs.GetAll()[0].OwnerModGuid, "picker order refreshes independently of stable slot identity");
-        False(tabs.TryGetSlot("shared", out _), "reordering cannot resolve ambiguity by picking first");
+        var replaced = tabs.AddTab(new CoreTabDescriptor("shared", "mod.a", "Title A2", "icon.a2"));
+        Equal("mod.a", tabs.GetAll()[0].OwnerModGuid, "replacement keeps its original position");
+        False(tabs.TryGetSlot("shared", out _), "replacement keeps short id ambiguous");
         True(tabs.TryGetSlot("mod.a:shared", out var updated) && updated == slotA, "external layout still targets original slot");
         Equal(slotA.Value, replaced.Value, "same mod replacement keeps slot");
         Equal(2, tabs.GetAll().Count, "same mod replacement does not add entry");
         Equal("Title A2", tabs.GetAll().Single(tab => tab.OwnerModGuid == "mod.a").Title, "same mod replacement updates descriptor");
         True(tabs.TryGetSlot("mod.b", "shared", out var untouchedB) && untouchedB.Value == slotB.Value, "other mod tab unchanged");
         Equal(afterA + 2, tabs.Version, "replacement bumps version for late picker refresh");
+    }
+
+    private static void TabRegistrationOrderAndLegacySlots()
+    {
+        var tabs = new TabRegistry();
+        var first = tabs.AddTab(new CoreTabDescriptor("z", "mod.b", "First", ""));
+        var legacy = new CoreTabDescriptor("mod.a:a", "legacy", "Imported", "");
+        True(tabs.TryAdopt(legacy, 100), "legacy tab retains an existing slot");
+        False(tabs.TryGetSlot("mod.a:a", out _), "a legacy raw id cannot impersonate a qualified lookup");
+        True(tabs.TryGetSlot("legacy", "mod.a:a", out var adopted) && adopted.Value == 100, "legacy lookup keeps the raw id");
+        True(tabs.TryGetSlot("legacy:mod.a:a", out var qualified) && qualified == adopted, "qualified lookup splits only at the owner");
+        var last = tabs.AddTab(new CoreTabDescriptor("a", "mod.a", "Last", ""));
+        True(tabs.TryGetSlot("mod.a:a", out var exact) && exact == last, "qualified page beats a legacy raw id");
+        True(last.Value > 100, "new native slot respects the adopted range");
+        True(tabs.TryAdopt(new CoreTabDescriptor("b", "legacy", "Late import", ""), 99), "late import can retain an earlier free slot");
+        var before = tabs.GetRegistrations();
+        tabs.AddTab(new CoreTabDescriptor("z", "mod.b", "Updated", ""));
+        var buttons = tabs.GetRegistrations();
+        Equal("First", before[0].Descriptor.Title, "open snapshot keeps old title");
+        Equal("Updated", buttons[0].Descriptor.Title, "next picker refresh sees replacement");
+        True(buttons.Select(tab => tab.Slot.Value).SequenceEqual(new[] { first.Value, 100, last.Value, 99 }), "picker order follows first registration across native and imported slots");
+        True(tabs.GetAll().Select(tab => tab.Title).SequenceEqual(new[] { "Updated", "Imported", "Last", "Late import" }), "descriptor order matches picker order");
+    }
+
+    private static void VanillaTabGrid()
+    {
+        Equal(1101, TabSlot.Vanilla(1).GridIndex(1, 1), "first vanilla cell");
+        Equal(2999, TabSlot.Vanilla(2).GridIndex(9, 99), "last vanilla cell");
+        Throws<ArgumentOutOfRangeException>(() => TabSlot.Vanilla(0), "zero is not a vanilla page");
+        Throws<ArgumentOutOfRangeException>(() => TabSlot.Vanilla(3), "custom slots require registration");
+        Throws<ArgumentOutOfRangeException>(() => TabSlot.Vanilla(1).GridIndex(10, 1), "row cannot carry into page");
+        Throws<ArgumentOutOfRangeException>(() => TabSlot.Vanilla(2).GridIndex(1, 100), "column cannot carry into row");
     }
 
     private static void KeyBindRegistryValidation()

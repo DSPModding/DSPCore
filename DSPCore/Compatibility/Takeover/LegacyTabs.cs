@@ -60,7 +60,7 @@ internal static class LegacyTabs
             var icon = string.IsNullOrWhiteSpace(asset) ? string.Empty : Guid + ".icon.tab." + __0;
             if (icon.Length > 0 && DspCore.Icons.TryGet(icon, out var current) && current.OwnerModGuid != Guid)
                 throw new InvalidOperationException("occupied tab icon");
-            if (!DspCore.Tabs.TryAdopt(new CoreTabDescriptor(__0, Guid, name, icon, slot), slot))
+            if (!DspCore.Tabs.TryAdopt(new CoreTabDescriptor(__0, Guid, name, icon), slot))
                 throw new InvalidOperationException("invalid or occupied slot");
             if (icon.Length > 0) DspCore.Icons.Register(new IconDescriptor(icon, Guid, asset) { VirtualPath = asset });
             adopted.Add(slot, (__0, __1));

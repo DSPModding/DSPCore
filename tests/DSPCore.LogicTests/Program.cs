@@ -1325,7 +1325,7 @@ internal static partial class Program
         Equal(1, tutorial.PreloadCalls, "registered tutorial Preload invoked");
         Equal(1, signal.PreloadCalls, "registered signal Preload invoked");
 
-        DspCore.Tabs.AddTab(new CoreTabDescriptor("missing-icon-tab", "mod.preload", "Missing Icon Tab", "unregistered-icon", 0));
+        DspCore.Tabs.AddTab(new CoreTabDescriptor("missing-icon-tab", "mod.preload", "Missing Icon Tab", "unregistered-icon"));
         DiagnosticRuntime.RunPostLoadChecks();
         True(DspCore.Diagnostics.GetIssues().Any(issue => issue.Code == "tab.icon.unknown"), "post-load diagnostics detects tab missing icon after mod registration");
     }

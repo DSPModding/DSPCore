@@ -14,7 +14,7 @@ internal static class PickerSessionRuntime
     private static readonly HashSet<PickerHandle> Deferred = new();
 
     internal static PickerHandle Open<T>(string ownerModGuid, PickerKind kind, Component? anchor, Vector2? position,
-        string? tabId, int vanillaPage, bool showLocked, bool draggable, Func<T, bool>? filter, Action<T?>? onSelected)
+        string? tabId, int initialPage, bool showLocked, bool draggable, Func<T, bool>? filter, Action<T?>? onSelected)
     {
         var handle = new PickerHandle();
         var session = Tracker.For(kind);
@@ -71,7 +71,7 @@ internal static class PickerSessionRuntime
                     UISignalPicker signal => signal.pickerTrans,
                     _ => throw new InvalidOperationException("Unsupported picker.")
                 };
-                var page = vanillaPage != 0 ? vanillaPage : ResolvePage(ownerModGuid, tabId);
+                var page = initialPage != 0 ? initialPage : ResolvePage(ownerModGuid, tabId);
                 var popupPosition = position ?? PickerRuntime.ResolvePosition(anchor, root);
                 session.Begin(kind, PickerSessionTracker.ResolveOwnerRoot(anchor), anchor, tabId, page,
                     handle, picker, showLocked, filter == null ? null : Matches);
@@ -194,8 +194,12 @@ internal static class PickerSessionRuntime
     private static bool IsAlive(object? token) => token == null ||
         token is Component component && component != null && component.gameObject.activeInHierarchy;
 
-    private static int ResolvePage(string ownerModGuid, string? tabId) =>
-        !string.IsNullOrWhiteSpace(tabId) && DspCore.Tabs.TryGetSlot(ownerModGuid, tabId!, out var slot) ? slot.Value : 0;
+    private static int ResolvePage(string ownerModGuid, string? tabId)
+    {
+        if (string.IsNullOrWhiteSpace(tabId)) return 0;
+        if (!tabId!.Contains(":") && DspCore.Tabs.TryGetSlot(ownerModGuid, tabId, out var local)) return local.Value;
+        return TabSlot.TryGet(tabId, out var slot) ? slot.Value : 0;
+    }
 
     private static void ClosePicker(PickerKind kind)
     {

@@ -15,7 +15,7 @@ public sealed class PickerSelection<T>
     private Component? anchor;
     private Vector2? position;
     private string? tabId;
-    private int vanillaPage;
+    private int initialPage;
     private bool showLocked;
     private bool draggable;
     private Func<T, bool>? filter;
@@ -51,16 +51,16 @@ public sealed class PickerSelection<T>
     public PickerSelection<T> InitialTab(string tabId)
     {
         this.tabId = tabId;
-        vanillaPage = 0;
+        initialPage = 0;
         return this;
     }
 
-    /// <summary>选择原版第 1 或第 2 页，最后一次设置生效。Selects vanilla page 1 or 2, replacing any earlier initial tab.</summary>
-    public PickerSelection<T> InitialTab(int page)
+    /// <summary>选择原版或已注册的分页，最后一次设置生效。Selects a vanilla or registered page, replacing any earlier initial tab.</summary>
+    public PickerSelection<T> InitialTab(TabSlot page)
     {
-        if (page != 1 && page != 2) throw new ArgumentOutOfRangeException(nameof(page));
+        if (!DspCore.Tabs.Contains(page)) throw new ArgumentOutOfRangeException(nameof(page));
         tabId = null;
-        vanillaPage = page;
+        initialPage = page.Value;
         return this;
     }
 
@@ -97,6 +97,6 @@ public sealed class PickerSelection<T>
     }
 
     /// <summary>打开选择器并返回仅能取消本次调用的句柄，归属窗口关闭时会话结束。Opens the picker with a per-call cancellation handle and ends the session when the owner closes.</summary>
-    public PickerHandle Open() => PickerSessionRuntime.Open(ownerModGuid, kind, anchor, position, tabId, vanillaPage,
+    public PickerHandle Open() => PickerSessionRuntime.Open(ownerModGuid, kind, anchor, position, tabId, initialPage,
         showLocked, draggable, filter, onSelected);
 }

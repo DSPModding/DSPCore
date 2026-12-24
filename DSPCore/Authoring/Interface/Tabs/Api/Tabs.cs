@@ -18,8 +18,8 @@ public readonly partial record struct TabSlot
 internal static class Tabs
 {
     /// <summary>
-    /// 获取所有分页，按排序值和 ID 排序。
-    /// Gets all tabs ordered by sort order and id.
+    /// 获取所有分页，按首次注册顺序排列。
+    /// Gets all tabs in first registration order.
     /// </summary>
     internal static IReadOnlyList<CoreTabDescriptor> GetAll()
     {
@@ -30,37 +30,26 @@ internal static class Tabs
 public static partial class ModExtensions
 {
     /// <summary>
-    /// 注册一个自定义分页并返回 TabSlot；<paramref name="titleKey"/> 走翻译表，<paramref name="iconIdOrAssetPath"/> 可为已注册图标 ID、原版 Unity 资源路径（如 <c>TechProto.IconPath</c>）、虚拟资源路径（如 <c>Assets/...</c>）或图片文件路径，标题与图标参数反序时会按图标引用自动纠正。
-    /// Registers a custom tab and returns its TabSlot using a localization key and either a registered icon ID, a vanilla Unity resource path such as <c>TechProto.IconPath</c>, a virtual asset path such as <c>Assets/...</c>, or an image file path; swapped title and icon arguments are corrected when one side is an icon reference.
+    /// 注册一个自定义分页并返回 TabSlot；<paramref name="titleKey"/> 走翻译表，<paramref name="iconPath"/> 可为已注册图标 ID、原版 Unity 资源路径（如 <c>TechProto.IconPath</c>）、虚拟资源路径（如 <c>Assets/...</c>）或图片文件路径。
+    /// Registers a custom tab and returns its TabSlot using a localization key and either a registered icon ID, a vanilla Unity resource path such as <c>TechProto.IconPath</c>, a virtual asset path such as <c>Assets/...</c>, or an image file path.
     /// </summary>
-    public static TabSlot RegisterTab(this ModContext mod, string id, string titleKey, string iconIdOrAssetPath = "", int order = 0)
+    public static TabSlot RegisterTab(this ModContext mod, string id, string titleKey, string iconPath = "")
     {
         if (mod == null) throw new ArgumentNullException(nameof(mod));
-        if (string.IsNullOrWhiteSpace(id))
-        {
-            throw new ArgumentException("Tab id cannot be empty.", nameof(id));
-        }
-
+        var normalizedId = TabRegistry.NormalizeLocalId(id);
         if (titleKey == null)
         {
             throw new ArgumentNullException(nameof(titleKey));
         }
 
-        if (iconIdOrAssetPath == null)
+        if (iconPath == null)
         {
-            throw new ArgumentNullException(nameof(iconIdOrAssetPath));
+            throw new ArgumentNullException(nameof(iconPath));
         }
 
-        var normalizedId = id.Trim();
-        var title = titleKey;
-        var iconOrPath = string.IsNullOrWhiteSpace(iconIdOrAssetPath) ? string.Empty : iconIdOrAssetPath.Trim();
-        if (IsIconReference(title) && !IsIconReference(iconOrPath))
-        {
-            (title, iconOrPath) = (iconOrPath, title);
-        }
-
+        var iconOrPath = iconPath.Trim();
         var iconId = iconOrPath;
-        if (!string.IsNullOrWhiteSpace(iconOrPath) && !DspCore.Icons.TryGet(iconOrPath, out _))
+        if (iconOrPath.Length != 0 && !DspCore.Icons.TryGet(iconOrPath, out _))
         {
             if (IsVirtualIconPath(iconOrPath))
             {
@@ -74,18 +63,7 @@ public static partial class ModExtensions
             }
         }
 
-        return DspCore.Tabs.AddTab(new CoreTabDescriptor(normalizedId, mod.Guid, title, iconId, order));
-    }
-
-    private static bool IsIconReference(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return false;
-        }
-
-        var text = value!;
-        return DspCore.Icons.TryGet(text, out _) || IsVirtualIconPath(text) || IsFileIconPath(text);
+        return DspCore.Tabs.AddTab(new CoreTabDescriptor(normalizedId, mod.Guid, titleKey, iconId));
     }
 
     private static bool IsVirtualIconPath(string value) =>

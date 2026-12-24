@@ -53,6 +53,13 @@ internal static partial class Program
             var slot = a.RegisterTab("shared", "A");
             b.RegisterTab("shared", "B");
             False(TabSlot.TryGet("shared", out _), "shared short ID is ambiguous");
+            var qualified = b.PickSignal().InitialTab(a.Guid + ":shared").Open();
+            Equal(slot.Value + 6, ui.signalPicker.InitialType, "qualified page resolves to its owner");
+            qualified.Cancel();
+            var direct = b.PickSignal().InitialTab(slot).Open();
+            Equal(slot.Value + 6, ui.signalPicker.InitialType, "tab handle selects the same page");
+            direct.Cancel();
+            Reject<ArgumentOutOfRangeException>(() => a.PickSignal().InitialTab(default(TabSlot)));
             var anchor = new GameObject("anchor");
             var position = new Vector2(12, -40);
             int calls = 0;
@@ -63,7 +70,7 @@ internal static partial class Program
                 {
                     calls++;
                     selected = id;
-                    next = b.PickSignal().InitialTab(2).OnSelected(value => { calls++; selected = value; }).Open();
+                    next = b.PickSignal().InitialTab(TabSlot.Vanilla(2)).OnSelected(value => { calls++; selected = value; }).Open();
                 }).Open();
             Equal(slot.Value + 6, ui.signalPicker.InitialType, "signal tab uses the caller's registered slot");
             True(PickerDrag.Root == ui.signalPicker.pickerTrans, "drag targets the signal popup");

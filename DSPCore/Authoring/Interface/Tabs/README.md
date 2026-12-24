@@ -16,48 +16,44 @@ Tabs 模块让模组声明自定义页面，并取得可用于物品/配方 `Gri
 TabSlot machinesTab = mod.RegisterTab(
     id: "example-machines",
     titleKey: "ExampleMachines",
-    iconIdOrAssetPath: "Assets/Example/machines",
-    order: 100);
+    iconPath: "Assets/Example/machines");
 ```
 
-`Id` 应保持稳定；`mod` 自动提供 `OwnerModGuid`；`Title` 通常写本地化 key；`IconId` 指向 Icons 中已注册的图标；`Order` 用于表达按钮显示排序。返回的 `TabSlot` 是页面槽位，不是物品/配方 `GridIndex`。
+`id` 是不含冒号的稳定本地标识，归属由 `mod` 提供。保留返回的 `TabSlot`，需要游戏分类编号时读取 `machinesTab.Value`。跨模组查询用 `TabSlot.TryGet("other.mod:machines", out var tab)`，只匹配指定模组。短 ID 仅在全局唯一时可用。
 
-`TabSlot.TryGet(id, out var slot)` 可查询唯一短 ID 或其他模组的限定 ID。
+## 复用科技图标
 
-## 功能：通过 ModContext 注册分页
-
-复用原版科技图标时，在 `mod.Data` 阶段读取科技的 `IconPath`。下面使用 `zh-CN` 版 `Vanilla.cs` 模板。分页登记时复制当前路径，找不到科技时仍会注册分页，沿用默认图标。
+复用原版科技图标时，在 `mod.Data` 阶段读取科技的 `IconPath`。下面使用 `zh-CN` 版 `Vanilla.cs` 模板。分页登记时复制当前路径。
 
 ```csharp
 mod.Data(data =>
 {
-    var tech = data.GetTech(Vanilla.Tech.重氢分馏);
-    mod.RegisterTab("FE.Tab", "分馏页面", tech?.IconPath ?? "");
+    mod.RegisterTab("FE.Tab", "分馏页面", data.GetTech(Vanilla.Tech.重氢分馏).IconPath);
 });
 ```
 
-第三个参数可省略，也可传已注册图标 ID、挂载路径或本地 PNG 路径。框架先查挂载图标，再按原始路径查找 Unity 的 `Sprite` 或 `Texture2D`。本地文件相对模组资源根解析。标题和图标参数反序时，框架会根据图标引用自动纠正。空白 `id`、为 `null` 的标题或图标参数会触发参数异常。
+第三个参数可省略，也可传已注册图标 ID、挂载路径或本地 PNG 路径。框架先查挂载图标，再按原始路径查找 Unity 的 `Sprite` 或 `Texture2D`。本地文件相对模组资源根解析。第二个参数始终是标题，第三个参数始终是图标。`id` 为空白或含冒号、标题或图标为 `null` 时会抛出参数异常。
 
 ## 功能：把物品或配方放到页面格子
 
 `GridIndex` 是 `ItemProto` / `RecipeProto` 自己的游戏原生格子字段。创建物品或配方时，用 `TabSlot`、行号和格子号生成 `GridIndex`：
 
 ```csharp
-itemProto.GridIndex = TabSlot.GridIndex(machinesTab, row: 1, index: 5);
-recipeProto.GridIndex = TabSlot.GridIndex(machinesTab, row: 1, index: 5);
+itemProto.GridIndex = machinesTab.GridIndex(row: 1, index: 5);
+recipeProto.GridIndex = machinesTab.GridIndex(row: 1, index: 5);
 ```
 
-如果不注册新页面，也可以继续用游戏原本的 tab 分类编号生成 `GridIndex`：
+原版页只接受 1 或 2。所有页面的行号范围为 1–9，列号范围为 1–99。
 
 ```csharp
-itemProto.GridIndex = TabSlot.GridIndex(tab: 1, row: 2, index: 3);
+itemProto.GridIndex = TabSlot.Vanilla(1).GridIndex(row: 2, index: 3);
 ```
 
 ## 调用后 DSPCore 会怎么处理
 
 - 注册阶段按 `OwnerModGuid` + `Id` 保存 descriptor；同一模组的同一 `Id` 后一次声明会替换前一次并保留已分配的 `TabSlot`，不同模组可以使用同名 `Id` 并各自获得槽位。无效描述（null 或空 `Id`/归属 GUID）会在 registry 入口抛参数异常且不修改已有快照。
 - 新 `OwnerModGuid` + `Id` 会从 DSPCore 自定义页面范围分配新的 `TabSlot`。`TabSlot.TryGet` 的短 `Id` 仅在唯一匹配时成功；本模组保留返回的槽位，查询其他模组的同名分页时使用 `ownerModGuid:id`。
-- 创建按钮时，DSPCore 会按 `Order`、`Id` 和所属模组 GUID 排序；显示顺序不改变已分配的 `TabSlot` 值。
+- 按钮按分页首次注册顺序显示。更新分页保留原位置，接管旧库分页时保留原槽位。
 - `UIItemPicker`、`UIRecipePicker`、`UIReplicatorWindow`、`UISignalPicker` 和 `UISignalTagPicker` 创建时，DSPCore 会 clone 原版 type button，并为每个声明创建一个额外按钮。
 - 分页注册表带有版本号；已创建的选择器在分页晚注册或替换后会在下一帧刷新按钮、标题和图标，无需重新打开窗口。
 - 按钮标题会走 `.Translate()`；如果能通过 `IconId` 找到图标，DSPCore 会解析 sprite 并写入按钮 image。

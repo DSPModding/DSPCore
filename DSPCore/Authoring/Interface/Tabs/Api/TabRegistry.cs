@@ -10,21 +10,34 @@ namespace DSPCore;
 /// </summary>
 internal sealed class TabRegistry
 {
-    private readonly Dictionary<(string Owner, string Id), TabRegistration> tabs = new();
+    private readonly Dictionary<(string Owner, string Id), int> positions = new();
+    private readonly List<TabRegistration> tabs = new();
     private int nextCustomSlot = TabSlot.FirstCustomValue;
     private int version;
 
     internal int Version => version;
+
+    internal bool Contains(TabSlot page) => page.Value is 1 or 2 || tabs.Any(tab => tab.Slot == page);
+
+    internal static string NormalizeLocalId(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id) || id.IndexOf(':') >= 0)
+            throw new ArgumentException("A local tab id must be nonempty and cannot contain ':'.", nameof(id));
+        return id.Trim();
+    }
 
     internal bool TryAdopt(CoreTabDescriptor descriptor, int slot)
     {
         if (slot < TabSlot.FirstCustomValue || slot > int.MaxValue / 10000 ||
             string.IsNullOrWhiteSpace(descriptor.Id) || descriptor.Id != descriptor.Id.Trim() ||
             string.IsNullOrWhiteSpace(descriptor.OwnerModGuid)) return false;
-        var key = (descriptor.OwnerModGuid, descriptor.Id);
-        if (tabs.TryGetValue(key, out var existing)) return existing.Slot.Value == slot && existing.Descriptor == descriptor;
-        if (tabs.Values.Any(tab => tab.Slot.Value == slot)) return false;
-        tabs.Add(key, new TabRegistration(descriptor, new TabSlot(slot)));
+        // Imported IDs can contain colons. Keep them intact under the legacy owner.
+        var key = (descriptor.OwnerModGuid.Trim(), descriptor.Id);
+        if (positions.TryGetValue(key, out var position))
+            return tabs[position].Slot.Value == slot && tabs[position].Descriptor == descriptor;
+        if (tabs.Any(tab => tab.Slot.Value == slot)) return false;
+        positions.Add(key, tabs.Count);
+        tabs.Add(new TabRegistration(descriptor, new TabSlot(slot)));
         nextCustomSlot = Math.Max(nextCustomSlot, slot + 1);
         version++;
         return true;
@@ -43,29 +56,26 @@ internal sealed class TabRegistry
             throw new ArgumentNullException(nameof(descriptor));
         }
 
-        if (string.IsNullOrWhiteSpace(descriptor.Id))
-        {
-            throw new ArgumentException("Tab id cannot be empty.", nameof(descriptor));
-        }
-
+        var id = NormalizeLocalId(descriptor.Id);
         if (string.IsNullOrWhiteSpace(descriptor.OwnerModGuid))
         {
             throw new ArgumentException("Tab owner mod GUID cannot be empty.", nameof(descriptor));
         }
 
         var owner = descriptor.OwnerModGuid.Trim();
-        var id = descriptor.Id.Trim();
         var key = (owner, id);
-        if (tabs.TryGetValue(key, out var existing))
+        if (positions.TryGetValue(key, out var position))
         {
-            tabs[key] = new TabRegistration(descriptor, existing.Slot);
+            var existing = tabs[position];
+            tabs[position] = new TabRegistration(descriptor, existing.Slot);
             version++;
             return existing.Slot;
         }
 
         nextCustomSlot = LegacyCoexistenceRuntime.GetNextAvailableTabSlot(nextCustomSlot);
         var slot = new TabSlot(nextCustomSlot++);
-        tabs[key] = new TabRegistration(descriptor, slot);
+        positions.Add(key, tabs.Count);
+        tabs.Add(new TabRegistration(descriptor, slot));
         LegacyCoexistenceRuntime.ReserveTabSlotInCommonApi(owner + ":" + id, slot.Value);
         version++;
         return slot;
@@ -87,96 +97,46 @@ internal sealed class TabRegistry
         }
 
         var trimmed = id.Trim();
-        TabRegistration? match = null;
-        var shortMatchCount = 0;
-        foreach (var registration in tabs.Values)
+        var separator = trimmed.IndexOf(':');
+        if (separator >= 0)
         {
-            if (!string.Equals(registration.Descriptor.Id.Trim(), trimmed, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            match = registration;
-            shortMatchCount++;
+            return TryGetExact(trimmed.Substring(0, separator), trimmed.Substring(separator + 1), out slot);
         }
 
-        if (shortMatchCount == 1)
+        TabSlot? match = null;
+        foreach (var pair in positions)
         {
-            slot = match.GetValueOrDefault().Slot;
-            return true;
+            if (pair.Key.Id != trimmed) continue;
+            if (match.HasValue) return false;
+            match = tabs[pair.Value].Slot;
         }
 
-        if (shortMatchCount > 1)
-        {
-            return false;
-        }
-
-        foreach (var registration in tabs.Values)
-        {
-            var owner = registration.Descriptor.OwnerModGuid.Trim();
-            var shortId = registration.Descriptor.Id.Trim();
-            if (!string.Equals(owner + ":" + shortId, trimmed, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (match != null)
-            {
-                return false;
-            }
-
-            match = registration;
-        }
-
-        if (match == null)
-        {
-            return false;
-        }
-
-        slot = match.GetValueOrDefault().Slot;
-        return true;
+        slot = match.GetValueOrDefault();
+        return match.HasValue;
     }
 
     internal bool TryGetSlot(string ownerModGuid, string id, out TabSlot slot)
     {
         slot = default;
-        if (string.IsNullOrWhiteSpace(ownerModGuid) || string.IsNullOrWhiteSpace(id))
-        {
-            return false;
-        }
+        if (string.IsNullOrWhiteSpace(ownerModGuid) || string.IsNullOrWhiteSpace(id)) return false;
+        return TryGetExact(ownerModGuid.Trim(), id.Trim(), out slot);
+    }
 
-        if (tabs.TryGetValue((ownerModGuid.Trim(), id.Trim()), out var registration))
-        {
-            slot = registration.Slot;
-            return true;
-        }
-
-        return TryGetSlot(id, out slot);
+    private bool TryGetExact(string owner, string id, out TabSlot slot)
+    {
+        slot = default;
+        if (!positions.TryGetValue((owner, id), out var position)) return false;
+        slot = tabs[position].Slot;
+        return true;
     }
 
     /// <summary>
-    /// 获取所有分页，按排序值、ID 和所属模组 GUID 排序。
-    /// Gets all tabs ordered by sort order, id, and owner mod GUID.
+    /// 按首次注册顺序获取分页快照。
+    /// Gets a snapshot of tabs in first registration order.
     /// </summary>
-    /// <returns>分页描述快照。Snapshot of tab descriptors.</returns>
-    public IReadOnlyList<CoreTabDescriptor> GetAll()
-    {
-        return tabs.Values
-            .Select(item => item.Descriptor)
-            .OrderBy(item => item.Order)
-            .ThenBy(item => item.Id, StringComparer.Ordinal)
-            .ThenBy(item => item.OwnerModGuid, StringComparer.Ordinal)
-            .ToArray();
-    }
+    public IReadOnlyList<CoreTabDescriptor> GetAll() => tabs.Select(item => item.Descriptor).ToArray();
 
-    internal IReadOnlyList<TabRegistration> GetRegistrations()
-    {
-        return tabs.Values
-            .OrderBy(item => item.Descriptor.Order)
-            .ThenBy(item => item.Descriptor.Id, StringComparer.Ordinal)
-            .ThenBy(item => item.Descriptor.OwnerModGuid, StringComparer.Ordinal)
-            .ToArray();
-    }
+    internal IReadOnlyList<TabRegistration> GetRegistrations() => tabs.ToArray();
 
     internal readonly struct TabRegistration
     {

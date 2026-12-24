@@ -184,7 +184,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
                 Results = new[] { CopperIngotItemId },
                 ResultCounts = new[] { 1 },
                 TimeSpend = 60,
-                GridIndex = TabSlot.GridIndex(1, 8, 17),
+                GridIndex = TabSlot.Vanilla(1).GridIndex(8, 17),
                 IconTag = "smkrcp",
                 NonProductive = true
             };

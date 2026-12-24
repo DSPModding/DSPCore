@@ -7,26 +7,14 @@
 - 模组需要新增一个页面，再把物品或配方放到该页面的格子里。
 - 模组只需要声明页面；DSPCore 负责为它分配稳定 `TabSlot` 并投射到已支持界面。
 
-## 关键参数
+## 注册和排布
 
-- `Id`：分页稳定 ID。
-- `mod`：已绑定的模组上下文，自动提供分页归属。
-- `Title`：分页标题。
-- `iconIdOrAssetPath` 可直接传科技的 `IconPath`。示例使用 `Templates/Vanilla/zh-CN/Vanilla.cs` 中的 `Vanilla.Tech.重氢分馏`，在 `mod.Data` 中读取，避免手写资源路径。
-- `Order`：按钮显示排序权重。
-- `TabSlot`：`mod.RegisterTab(...)` 返回的页面槽位。
-- `GridIndex`：`ItemProto` / `RecipeProto` 自己的格子字段，可用 `TabSlot.GridIndex(tabSlot, row, index)` 生成。
+在 `mod.Data` 中用 `mod.RegisterTab(id, titleKey, iconPath)` 注册。`id` 是不含冒号的本地标识，`titleKey` 是标题翻译键。可省略图标，示例用 `data.GetTech(Vanilla.Tech.重氢分馏).IconPath` 复用科技图标，需要 `Templates/Vanilla/zh-CN/Vanilla.cs` 模板。
 
-## 运行时前提
+用返回的 `machinesTab.GridIndex(1, 5)` 设置物品或配方的原生格位。原版页使用 `TabSlot.Vanilla(1)` 或 `TabSlot.Vanilla(2)`。按钮按首次注册顺序显示，重复声明同一分页只更新标题和图标。跨模组引用用 `TabSlot.TryGet("other.mod:machines", out var tab)`，短 ID 重名时查询失败。
 
-在启动阶段注册一次。使用 `mod.RegisterTab(id, titleKey, iconIdOrAssetPath, order)` 注册，用 `TabSlot.TryGet` 查询指定分页。当前投射覆盖原版物品选择器、配方选择器、制造器页面、信号选择器和标签图标选择器。蓝图图标、描述图标、智能输入框图标等复用原版 signal/tag picker 的界面会受益。DSPCore 不按第三方插件 GUID 跳过原版 signal/tag picker 注入；真正自建且不复用原版 picker 的第三方界面需要专门适配。
+## Registration and layout
 
-Use the returned `TabSlot` with `TabSlot.GridIndex(...)` when assigning native cells. Repeating a local ID updates this mod’s tab and retains its slot.
+Register during `mod.Data` with a stable local ID without a colon, followed by a title key and an optional icon path. The example uses the Chinese Vanilla template to read a technology icon. Use the returned slot’s `GridIndex(1, 5)` for native item or recipe cells. For a vanilla page, use `TabSlot.Vanilla(1)` or `TabSlot.Vanilla(2)`. First registration determines button order. Repeating a local ID updates the title and icon in place. Use a qualified ID for another mod’s tab because ambiguous short IDs fail to resolve.
 
-## 常见误用
-
-- 不要把 `TabSlot` 和 `GridIndex` 混成同一个概念：`TabSlot` 是页面槽位，`GridIndex` 是物品/配方格子。
-- 不要把分页内容和复杂 UI 状态塞进 descriptor。
-- 不要假设所有 DSP UI 表面都已支持自定义分页。
-
-代码示例见 `TabRegistrationExample.cs`。
+[TabRegistrationExample.cs](TabRegistrationExample.cs)

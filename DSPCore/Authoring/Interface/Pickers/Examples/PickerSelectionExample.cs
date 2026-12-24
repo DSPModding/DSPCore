@@ -21,7 +21,7 @@ public static class PickerSelectionExample
     public static void ChooseRecipe(ModContext mod, Component button, Action<int> saveRecipe) =>
         mod.PickRecipe()
             .Anchor(button)
-            .InitialTab(2)
+            .InitialTab(TabSlot.Vanilla(2))
             .OnSelected(recipe => { if (recipe != null) saveRecipe(recipe.ID); })
             .Open();
 
