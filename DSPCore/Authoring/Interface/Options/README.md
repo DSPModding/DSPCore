@@ -1,6 +1,6 @@
 # 配置项
 
-`page.ShowInSettings()` 返回一个新视图。通过该视图的分区绑定的选项都会显示在模组设置中，原页面保持不变。单项可用 `entry.HideFromSettings()` 隐藏。
+`page.ShowInSettings()` 和 `section.ShowInSettings()` 会原地修改当前上下文并返回自身，可以直接调用，也可以链式调用。页面设置对已有分区和新分区后续绑定的选项生效。分区设置只影响通过该分区实例后续绑定的选项。已绑定项保持原有可见性，单项可用 `entry.ShowInSettings()` 或 `entry.HideFromSettings()` 调整。
 
 Options 模块让模组在 `ModContext` 上声明强类型配置项，由 DSPCore 统一绑定到 BepInEx `ConfigFile`，并提供原版设置窗口内的 DSPCore 分页。作者入口集中在 `mod.OptionsPage(...)`、`mod.OptionsSection(...)` 以及分区上的 `Bind*` 方法；全部返回可链式配置的 `OptionEntry<T>`。公开静态 `Options` 只保留 `OpenWindow()` 和全局快照导入导出工具。
 

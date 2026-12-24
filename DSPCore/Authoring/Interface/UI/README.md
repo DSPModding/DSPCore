@@ -96,7 +96,7 @@ DSPCore 提供五套可直接继承或开箱呼出的窗口风格：
 | 等宽分栏 | `Ui.ColumnButton(root, 0, 2, 56, title, Apply)` | 栏位从零开始，在 1082 像素设计宽度内分配。 |
 | 原型按钮 | `Ui.ImageButton(root, 8, 96, item)` | 设置 `Selected`、调用 `SetCount` 或订阅 `OnClick`。 |
 | 布尔选项 | `Ui.CheckBox(root, 8, 140, enabled)`、`Ui.CheckButton(root, 8, 140, enabled)` | 可传布尔初值或响应式选项。绑定的勾选框默认使用选项显示名。 |
-| 下拉框 | `Ui.ComboBox(root, 8, 180, corner: true).WithItems("A", "B").BindOption(mode)` | 省略 `corner` 使用最多显示八行的标准样式。`Items` 返回已翻译的条目。 |
+| 下拉框 | `Ui.ComboBox(root, 8, 180, corner: true).WithItems("A", "B").BindOption(mode)` | 省略 `corner` 使用最多显示八行的标准样式。`Items` 返回已翻译的条目，`Index` 返回从零开始的当前下标。 |
 | 滑条 | `Ui.Slider(root, 8, 220, multiplier, new[] { 1, 2, 5 }, sideLabelWidth: 48)` | 省略侧边宽度时数值显示在滑块上。正宽度右对齐，零或负宽度左对齐。 |
 | 进度条 | `Ui.ProgressBar(root, 8, 250, 200, 10)` | 按左上角定位。`Progress` 只接受有限值，范围限制到 0 至 1。 |
 
@@ -108,7 +108,7 @@ DSPCore 提供五套可直接继承或开箱呼出的窗口风格：
 
 - `UiSlider`：`WithMinMaxValue` 拒绝 NaN、Infinity 和 `min > max`，非法调用不改变原范围或标签；设置新范围后按新范围钳制当前值，不触发 `OnValueChanged`。`Value` 拒绝非有限数并把有限值钳到当前范围；程序写入使用静默更新，不触发 `OnValueChanged`，只有用户拖动才回调。回调可重入设置值。Unity 控件操作请留在主线程。`WithLabelFormat` 先验证格式；空值或 null 归一为 `G`，非法格式保留原格式和标签。
 - `UiCheckBox` / `UiCheckButton`：`Unbind()` 解除旧绑定。绑定后，外部选项变化同步 `Checked` 和勾选图像（`UiCheckButton` 同时刷新颜色）；点击或代码设置 `Checked` 会写回已绑定来源，但只有点击触发 `OnChecked`。同步写回不会递归触发自身，销毁时自动退订；重新绑定前会先解除旧委托，旧来源不再影响控件。
-- 侧边样式要求标签宽度有限、滑轨宽度非负且有限。`UiComboBox` 在条目缩减时将下标限制到最后一项，清空时回到零。
+- 侧边样式要求标签宽度有限、滑轨宽度非负且有限。`combo.WithIndex(i)` 静默更新 `combo.Index`。`WithItems(...)` 缩短列表后，越界下标退回最后一项，清空时回到零。以上操作均不触发 `OnSelChanged`。
 - `UiFlatButton` / `UiCheckButton`：缺少 `LabelText` 时宽高计算和 `UpdateSize` 不再抛空引用；`UiCheckButton` 仍按 `RectTrans` 尺寸计算。
 - 通过 `button.Selected`、`toggle.Checked`、`slider.Value` 和 `bar.Progress` 设置状态。尺寸和格式用 `WithSize`、`WithLabelFormat` 调整。设置滑条值会刷新格式化标签，`SetLabelText` 可临时覆盖到下一次刷新。
 

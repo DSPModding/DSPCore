@@ -9,22 +9,22 @@ namespace DSPCore;
 /// </summary>
 public sealed class OptionSection
 {
-    private readonly bool defaultShowInSettings;
+    private bool defaultShowInSettings;
 
-    internal OptionSection(OptionPage page, string section, bool defaultShowInSettings = false)
+    internal OptionSection(OptionPage page, string section)
     {
         Page = page;
         SectionName = section;
-        this.defaultShowInSettings = defaultShowInSettings;
     }
 
     /// <summary>
-    /// 返回一个显式开启「显示在原版模组设置页」的同分区上下文视图。
-    /// Returns a section view that explicitly opts registered options into the vanilla Mod Settings tab.
+    /// 在模组设置中显示此分区后续绑定的选项，并返回当前分区。
+    /// Shows subsequent bindings in this section in Mod Settings and returns this section.
     /// </summary>
     public OptionSection ShowInSettings()
     {
-        return defaultShowInSettings ? this : new OptionSection(Page, SectionName, defaultShowInSettings: true);
+        defaultShowInSettings = true;
+        return this;
     }
 
     private OptionUi ResolveUi() => Page.WithPage(OptionUi.Empty, defaultShowInSettings);

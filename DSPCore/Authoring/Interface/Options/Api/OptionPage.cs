@@ -6,19 +6,22 @@ namespace DSPCore;
 /// </summary>
 public sealed class OptionPage
 {
-    private readonly bool defaultShowInSettings;
+    private bool defaultShowInSettings;
 
-    internal OptionPage(OptionPageDescriptor descriptor, bool defaultShowInSettings = false)
+    internal OptionPage(OptionPageDescriptor descriptor)
     {
         Descriptor = descriptor;
-        this.defaultShowInSettings = defaultShowInSettings;
     }
 
     /// <summary>
-    /// 返回一个页面视图，在模组设置中显示通过该视图的分区绑定的选项。
-    /// Returns a page view that shows options bound through its sections in Mod Settings.
+    /// 在模组设置中显示此页面下各分区后续绑定的选项，并返回当前页面。
+    /// Shows subsequent bindings through this page's sections in Mod Settings and returns this page.
     /// </summary>
-    public OptionPage ShowInSettings() => defaultShowInSettings ? this : new OptionPage(Descriptor, true);
+    public OptionPage ShowInSettings()
+    {
+        defaultShowInSettings = true;
+        return this;
+    }
 
     internal OptionPageDescriptor Descriptor { get; }
 

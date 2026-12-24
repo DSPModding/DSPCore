@@ -101,6 +101,9 @@ public class UiComboBox : MonoBehaviour {
     /// <summary>获取当前下拉框中已翻译的条目。Gets the translated items currently shown in the dropdown.</summary>
     public IReadOnlyList<string> Items => _comboBox.Items;
 
+    /// <summary>获取当前选中项从零开始的下标。Gets the zero-based index of the current selection.</summary>
+    public int Index => _comboBox.itemIndex;
+
     /// <summary>翻译并替换条目，静默收回越界下标。Translates and replaces items and silently clamps the selection.</summary>
     internal void SetItems(params string[] items) {
         UiControlLocalization.SetItems(_comboBox, items, this is UiCornerComboBox ? int.MaxValue : 8, RefreshSilently);

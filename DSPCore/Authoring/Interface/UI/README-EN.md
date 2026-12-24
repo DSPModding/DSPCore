@@ -96,7 +96,7 @@ The parent rectangle determines the containing window, including through nested 
 | Equal columns | `Ui.ColumnButton(root, 0, 2, 56, title, Apply)` | Columns start at zero across the 1082 px design width. |
 | Proto button | `Ui.ImageButton(root, 8, 96, item)` | Set `Selected`, call `SetCount` or subscribe to `OnClick`. |
 | Boolean option | `Ui.CheckBox(root, 8, 140, enabled)`, `Ui.CheckButton(root, 8, 140, enabled)` | Pass an initial bool or a reactive option. The bound checkbox defaults to the option display name. |
-| Dropdown | `Ui.ComboBox(root, 8, 180, corner: true).WithItems("A", "B").BindOption(mode)` | Omit `corner` for the standard style capped at eight visible rows. Read translated choices via `Items`. |
+| Dropdown | `Ui.ComboBox(root, 8, 180, corner: true).WithItems("A", "B").BindOption(mode)` | Omit `corner` for the standard style capped at eight visible rows. Read translated choices via `Items` and the zero-based selection via `Index`. |
 | Slider | `Ui.Slider(root, 8, 220, multiplier, new[] { 1, 2, 5 }, sideLabelWidth: 48)` | Omit the side width for a handle label. Positive widths align right, zero or negative widths align left. |
 | Progress | `Ui.ProgressBar(root, 8, 250, 200, 10)` | Uses the top-left corner. Assign a finite `Progress` value, clamped to 0–1. |
 
@@ -108,7 +108,7 @@ Rebinding with `BindOption` releases the old source on toggles and dropdowns. `U
 
 - `UiSlider`: `WithMinMaxValue` rejects NaN, Infinity, and `min > max`; rejected calls leave the previous range and label unchanged. After applying a new range, the current value clamps into that range without raising `OnValueChanged`. `Value` rejects non-finite values and clamps finite values into the current range; programmatic writes are silent and do not raise `OnValueChanged`, while user drags raise the callback. Callbacks may reenter value updates. Keep Unity control operations on the main thread. `WithLabelFormat` validates the format before mutating state; null or empty falls back to `G`, and an invalid format keeps the previous format and label.
 - `UiCheckBox` / `UiCheckButton`: `Unbind()` releases the previous source. While bound, external option changes synchronize `Checked` and the check image (`UiCheckButton` also refreshes its colors); clicking or setting `Checked` in code writes back to the bound source, but only clicks raise `OnChecked`. Synchronizing writes do not recursively trigger themselves, destroy automatically unsubscribes, and rebinding detaches old delegates so the old source no longer affects the control.
-- Side labels require a finite width and a finite nonnegative track width. `UiComboBox` clamps the index when choices shrink and resets to zero when cleared.
+- Side labels require a finite width and a finite nonnegative track width. `combo.WithIndex(i)` updates `combo.Index` silently. When `WithItems(...)` shortens the list, an out-of-range selection moves to the last item. Clearing the list resets the index to zero. These updates leave `OnSelChanged` for user selections.
 - `UiFlatButton` / `UiCheckButton`: missing `LabelText` no longer throws during width/height calculation or `UpdateSize`; `UiCheckButton` still measures from `RectTrans`.
 - To set state, assign `button.Selected`, `toggle.Checked`, `slider.Value` or `bar.Progress`. Use `WithSize` and `WithLabelFormat` for styling. Assigning a slider value refreshes its formatted label. `SetLabelText` overrides the label until the next refresh.
 

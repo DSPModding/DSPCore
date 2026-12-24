@@ -19,14 +19,13 @@ internal static partial class Program
             return descriptor;
         }
 
-        var visible = page.ShowInSettings();
-        True(ReferenceEquals(visible, visible.ShowInSettings()), "repeated page opt-in reuses the view");
-        visible.Section(sectionName).BindBool("Direct", true, "Direct binding");
-        var nested = visible.Section(sectionName).BindInt("Nested", 2, "Section binding");
-        section.BindBool("Original", true, "Original section");
-        page.Section(sectionName).BindInt("Later", 3, "Original page");
-        True(Current("Direct").ShowInSettings && Current("Nested").ShowInSettings, "page and child section share visibility");
-        False(Current("Original").ShowInSettings || Current("Later").ShowInSettings, "original page and existing section remain unchanged");
+        section.BindBool("Before", true);
+        page.ShowInSettings();
+        section.BindBool("Direct", true, "Existing section");
+        var nested = page.Section(sectionName).BindInt("Nested", 2, "New section");
+        True(ReferenceEquals(page, page.ShowInSettings()), "repeated page opt-in returns the same page");
+        True(Current("Direct").ShowInSettings && Current("Nested").ShowInSettings, "page opt-in reaches subsequent binds through existing and new sections");
+        False(Current("Before").ShowInSettings, "page defaults leave earlier bindings unchanged");
         var (sectionId, keyId, _, _, pageId, kind, _, _, _, _, _) = Current("Direct");
         True(sectionId == sectionName && keyId == "Direct" && pageId == "metadata" && kind == Current("Direct").Kind,
             "option descriptors retain positional deconstruction");
@@ -34,6 +33,7 @@ internal static partial class Program
         False(Current("Nested").ShowInSettings, "entry can opt out of a visible page");
         True(Current("Direct").ShowInSettings, "other page entries stay visible");
 
+        section = mod.OptionsSection(sectionName);
         var mode = section.BindChoice("Mode", "auto", new OptionChoice[]
         {
             new OptionChoice("auto", "Automatic"),
@@ -165,8 +165,8 @@ internal static partial class Program
         mode.HideFromSettings();
         False(Current("Mode").ShowInSettings, "fluent HideFromSettings opts the option out");
 
-        var uiSection = section.ShowInSettings();
-        var uiEntry = uiSection.BindBool("UiMeta", true, "Bool option with metadata.")
+        section.ShowInSettings();
+        var uiEntry = section.BindBool("UiMeta", true, "Bool option with metadata.")
             .DisplayName("Ui Label")
             .Tooltip("Ui tooltip")
             .Format("P0")
@@ -174,6 +174,10 @@ internal static partial class Program
             .EnabledWhen(() => false)
             .VisibleWhen(() => false)
             .ReadOnlyWhen(() => true);
+        True(ReferenceEquals(section, section.ShowInSettings()), "repeated section opt-in returns the same section");
+        False(Current("Mode").ShowInSettings, "section opt-in preserves an existing hidden option");
+        section.Page.Section(sectionName).BindBool("Sibling", true);
+        False(Current("Sibling").ShowInSettings, "section opt-in stays local to its context");
         True(uiEntry.Value, "section ShowInSettings registers the option without changing its value");
         var uiDescriptor = Current("UiMeta");
         True(uiDescriptor.ShowInSettings, "section ShowInSettings opts options into the vanilla settings page");
@@ -184,7 +188,7 @@ internal static partial class Program
         False(OptionRuntime.IsEnabled(uiDescriptor), "OptionEntry EnabledWhen reaches the shared evaluation");
         False(OptionRuntime.IsVisible(uiDescriptor), "OptionEntry VisibleWhen reaches the shared evaluation");
         True(OptionRuntime.IsReadOnly(uiDescriptor), "OptionEntry ReadOnlyWhen reaches the shared evaluation");
-        section.BindString("UiOptIn", "value", "Opt-in option.").ShowInSettings();
+        section.Page.Section(sectionName).BindString("UiOptIn", "value", "Opt-in option.").ShowInSettings();
         True(Current("UiOptIn").ShowInSettings, "OptionEntry.ShowInSettings opts an option into the vanilla settings page");
 
         mode.EnabledWhen(() => !multiplayerActive);

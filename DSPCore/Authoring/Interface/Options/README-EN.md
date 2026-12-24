@@ -1,6 +1,6 @@
 # Options
 
-`page.ShowInSettings()` returns a view. Options bound through its sections appear in Mod Settings. The original page stays unchanged. Call `entry.HideFromSettings()` to hide a single entry.
+`page.ShowInSettings()` and `section.ShowInSettings()` change the same context and return it for chaining. You can ignore the return value. The page default applies to subsequent bindings through both existing and new sections. A section default applies only through that section instance. Earlier bindings keep their visibility. Use `entry.ShowInSettings()` or `entry.HideFromSettings()` to change one bound option.
 
 The Options module lets mods declare strongly-typed options on `ModContext`; DSPCore binds them to BepInEx `ConfigFile` and renders a DSPCore tab inside the vanilla option window. Author entry points live on `mod.OptionsPage(...)`, `mod.OptionsSection(...)`, and the `Bind*` methods on sections; every binding returns a fluent `OptionEntry<T>`. The public static `Options` class keeps only `OpenWindow()` plus global snapshot import/export tools.
 

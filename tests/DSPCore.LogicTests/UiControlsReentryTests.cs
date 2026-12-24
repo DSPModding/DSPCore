@@ -224,14 +224,23 @@ internal static partial class Program
         var label = main.GetComponent<Text>()!;
         int selections = 0;
         corner.OnSelChanged += _ => selections++;
-        corner.WithItems("A", "B").WithIndex(1);
+        corner.WithItems("A", "B", "C").WithIndex(2);
+        Equal(2, corner.Index, "explicit selection is readable");
+        corner.WithIndex(0);
+        Equal(0, corner.Index, "silent reset updates the reported index");
+        Equal("A", label.text, "silent reset updates the label");
+        corner.WithIndex(2).WithItems("A", "B");
+        Equal(1, corner.Index, "shrinking choices clamps to the last available index");
         Equal("B", label.text, "programmatic selection refreshes the corner label");
         Equal(0, selections, "programmatic selection stays silent");
         combo.itemIndex = 0;
         combo.onItemIndexChange.Invoke();
+        Equal(0, corner.Index, "reported index follows user selection");
         Equal("A", label.text, "user selection refreshes the corner label");
         Equal(1, selections, "user selection notifies once");
-        corner.WithItems();
+        corner.WithIndex(1).WithItems();
+        Equal(0, corner.Index, "clearing choices resets the index");
+        Equal(1, selections, "reset, shrink and clear do not notify listeners");
         Equal(string.Empty, label.text, "clearing choices clears the label");
     }
 
