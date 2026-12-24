@@ -22,6 +22,7 @@ mod.RegisterMatrix(boseMatrix, new Color32(51, 102, 204, 255))
    .SetMetadataEquivalent(6002, 1);  // 等价于 1 个能量矩阵
 
 // 查询：下标 6（原版 6 个之后）
+// 下标越界时 TryGetItemId 返回 false。
 if (Matrices.TryGetIndex(boseMatrix, out int index)) { /* ... */ }
 int total = Matrices.Count; // 原版 6，注册 2 个为 8，注册 3 个为 9
 ```

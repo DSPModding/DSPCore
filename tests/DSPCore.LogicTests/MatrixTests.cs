@@ -15,7 +15,7 @@ internal static partial class Program
         {
             int vanillaId = 6001 + i;
             MatrixCheck(Matrices.TryGetIndex(vanillaId, out int index) && index == i, $"vanilla matrix {vanillaId} maps to {i}");
-            MatrixCheck(Matrices.GetItemId(i) == vanillaId, $"vanilla index {i} maps back to {vanillaId}");
+            MatrixCheck(Matrices.TryGetItemId(i, out int resolvedId) && resolvedId == vanillaId, $"vanilla index {i} maps back to {vanillaId}");
         }
         MatrixCheck(!Matrices.TryGetIndex(6278, out _), "unregistered item is not a matrix");
         MatrixCheck(Matrices.Registry.IndexOrDelta(6003, 6001) == 2, "vanilla index-or-delta keeps delta");
@@ -50,6 +50,7 @@ internal static partial class Program
         MatrixCheck(Matrices.Count == 9, "count is 9 after three custom matrices");
         MatrixCheck(singularity.Index == 8 && Matrices.TryGetIndex(6280, out int singularityIndex) && singularityIndex == 8,
             "non-contiguous id 6280 maps to 8");
+        MatrixCheck(!Matrices.TryGetItemId(-1, out _) && !Matrices.TryGetItemId(Matrices.Count, out _), "invalid matrix index has no item");
         MatrixCheck(Matrices.GetItemId(9) == 0, "out-of-range index returns 0");
 
         // 元数据等价：单基础矩阵、多基础矩阵与倍率累加。

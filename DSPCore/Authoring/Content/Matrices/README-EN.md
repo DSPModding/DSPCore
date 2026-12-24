@@ -22,6 +22,7 @@ mod.RegisterMatrix(boseMatrix, new Color32(51, 102, 204, 255))
    .SetMetadataEquivalent(6002, 1);  // equals one energy matrix
 
 // Query: index 6 (after the six vanilla matrices)
+// TryGetItemId returns false for out-of-range indices.
 if (Matrices.TryGetIndex(boseMatrix, out int index)) { /* ... */ }
 int total = Matrices.Count; // 6 vanilla, 8 with two custom matrices, 9 with three
 ```

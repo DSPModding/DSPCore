@@ -67,7 +67,14 @@ public static class Matrices
     public static bool TryGetIndex(int itemId, out int index) => Registry.TryGetIndex(itemId, out index);
 
     /// <summary>按下标获取矩阵物品 ID，越界返回 0。Gets the matrix item id at an index, or 0 when out of range.</summary>
-    public static int GetItemId(int index) => Registry.GetItemId(index);
+    internal static int GetItemId(int index) => Registry.GetItemId(index);
+
+    /// <summary>按下标查询矩阵物品编号，越界时返回 false。Looks up a matrix item ID and returns false for an invalid index.</summary>
+    public static bool TryGetItemId(int index, out int itemId)
+    {
+        itemId = Registry.GetItemId(index);
+        return itemId != 0;
+    }
 
     /// <summary>查询自定义矩阵声明的元数据等价基础矩阵与倍率。Tries to resolve declared metadata-equivalent base matrices and ratios of a custom matrix.</summary>
     public static bool TryGetMetadataEquivalents(int itemId, out int[] baseItemIds, out int[] ratios) =>
