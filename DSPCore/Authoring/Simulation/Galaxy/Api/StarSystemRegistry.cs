@@ -9,6 +9,7 @@ namespace DSPCore;
 /// </summary>
 internal sealed class StarSystemRegistry
 {
+    internal readonly LocalKeyIndex Keys = new();
     private readonly Dictionary<string, StarSystemDescriptor> descriptors = new(StringComparer.Ordinal);
     private volatile IReadOnlyCollection<StarSystemDescriptor> snapshot = Array.Empty<StarSystemDescriptor>();
 
@@ -48,6 +49,7 @@ internal sealed class StarSystemRegistry
                     $"Star system '{descriptor.SystemId}' belongs to '{existing.OwnerModGuid}', not '{descriptor.OwnerModGuid}'.");
             }
 
+            Keys.Register(descriptor.SystemId);
             descriptors[descriptor.SystemId] = descriptor;
             var next = new StarSystemDescriptor[descriptors.Count];
             descriptors.Values.CopyTo(next, 0);

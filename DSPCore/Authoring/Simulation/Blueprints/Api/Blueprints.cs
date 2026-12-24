@@ -26,7 +26,7 @@ public static partial class ModExtensions
         if (mod == null) throw new ArgumentNullException(nameof(mod));
         if (copy == null) throw new ArgumentNullException(nameof(copy));
         if (paste == null) throw new ArgumentNullException(nameof(paste));
-        blockId = ModContext.RequireText(blockId, nameof(blockId));
+        blockId = mod.LocalKey(blockId);
         var options = new BlueprintOptions();
         configure?.Invoke(options);
         var canPaste = options.CanPaste;

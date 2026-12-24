@@ -17,7 +17,8 @@ public abstract class CoreFactoryComponent
     /// <param name="entityId">实体 ID。Entity ID.</param>
     internal void InitializeContext(string componentId, PlanetFactory factory, int entityId)
     {
-        ComponentId = componentId;
+        RuntimeKey = componentId;
+        ComponentId = LocalKeyIndex.Local(componentId);
         Factory = factory;
         EntityId = entityId;
     }
@@ -27,6 +28,7 @@ public abstract class CoreFactoryComponent
     /// Stable component ID.
     /// </summary>
     public string ComponentId { get; private set; } = string.Empty;
+    internal string RuntimeKey { get; private set; } = string.Empty;
 
     /// <summary>
     /// 所属星球工厂。

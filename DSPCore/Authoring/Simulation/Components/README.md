@@ -1,5 +1,7 @@
 # 实体组件
 
+登记时只写本地键，例如 `storage`。框架保存时自动带上模组 GUID，两个模组可用同名键。旧数据只有短键时，仅在归属唯一时读取。用 `mod.TryGetComponent<T>(factory, entityId, key, out var component)` 查询本模组实例。
+
 Components 模块让模组把自定义逻辑挂到星球工厂里的具体实体上。作者可用 `mod.RegisterComponent<TComponent>(...)` 注册带无参构造函数的组件；构造时需要上下文可传入自定义工厂。DSPCore 会在实体创建时按 item id、model index 或 `PrefabDesc` 条件创建组件，并在实体移除、工厂 tick 和存档导入导出时转发生命周期。
 
 ## 这个模块带来什么便利
@@ -36,7 +38,7 @@ mod.RegisterComponent<ExampleCounterComponent>(
 - 组件 ID 必须长期稳定；改 ID 等于创建全新存档块。
 - 当前生命周期覆盖电力阶段、工厂逻辑阶段和后置阶段，不承诺替代所有原版组件内部 tick。
 - 组件 ID 不能为空，传入的工厂不能为 null。`ItemId`、`ModelIndex`、`Predicate` 至少提供一项，多个条件须同时满足。缺少全部条件会抛出 `ArgumentException`。
-- 同一模组重复注册相同组件 ID 会替换旧描述并重建匹配索引；其他模组占用同一 ID 会抛出 `InvalidOperationException`，原描述和快照保持不变。工厂返回 null 表示本次跳过且不记录错误，后续匹配实体会再次尝试工厂。
+- 同一模组重复注册相同组件 ID 会替换旧描述并重建匹配索引。工厂返回 null 表示本次跳过且不记录错误，后续匹配实体会再次尝试工厂。
 
 ## 示例
 

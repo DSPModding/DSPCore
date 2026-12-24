@@ -1,5 +1,7 @@
 # Entity Components
 
+Register a local key such as `storage`. DSPCore adds the bound GUID when saving, so two mods may use the same key. Legacy records without an owner are applied only when the key has one owner. Use `mod.TryGetComponent<T>(factory, entityId, key, out var component)` to query your instance.
+
 The Components module lets mods attach custom logic to concrete entities inside a planet factory. Authors can use `mod.RegisterComponent<TComponent>(...)` for components with parameterless constructors, and pass a factory when construction needs full context. DSPCore creates components when matching entities are built, then forwards removal, factory ticks, and save import/export lifecycle calls.
 
 ## What This Module Provides
@@ -36,7 +38,7 @@ If a predicate throws, DSPCore preserves any existing instance for that ID and s
 - Component IDs must stay stable. Changing an ID creates a new save block.
 - The current lifecycle covers power, factory logic, and post phases; it is not a replacement for every vanilla component internal tick.
 - Supply a nonempty component ID, a valid factory and at least one of `ItemId`, `ModelIndex` or `Predicate`. All supplied conditions must match. Omitting all three throws `ArgumentException`.
-- Re-registering the same component ID for the same owner replaces the old descriptor and rebuilds match indices; another mod claiming that ID gets `InvalidOperationException` and the original descriptor and snapshot stay intact. A factory returning null skips creation without recording an error and is retried on later matching entities.
+- Re-registering the same component ID for the same owner replaces the old descriptor and rebuilds match indices. A factory returning null skips creation without recording an error and is retried on later matching entities.
 
 ## Examples
 

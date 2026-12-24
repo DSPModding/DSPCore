@@ -16,7 +16,8 @@ public abstract class CoreStarSystem
     /// <param name="star">恒星数据。Star data.</param>
     internal void InitializeContext(string systemId, StarData star)
     {
-        SystemId = systemId;
+        RuntimeKey = systemId;
+        SystemId = LocalKeyIndex.Local(systemId);
         Star = star;
     }
 
@@ -25,6 +26,7 @@ public abstract class CoreStarSystem
     /// Stable system ID.
     /// </summary>
     public string SystemId { get; private set; } = string.Empty;
+    internal string RuntimeKey { get; private set; } = string.Empty;
 
     /// <summary>
     /// 所属恒星。

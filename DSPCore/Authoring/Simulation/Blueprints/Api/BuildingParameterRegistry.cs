@@ -9,6 +9,7 @@ namespace DSPCore;
 /// </summary>
 internal sealed class BuildingParameterRegistry
 {
+    internal readonly LocalKeyIndex Keys = new();
     private readonly object syncRoot = new();
     private readonly Dictionary<string, BuildingParameterDescriptor> descriptors = new(StringComparer.Ordinal);
     private volatile BuildingParameterDescriptor[] snapshot = Array.Empty<BuildingParameterDescriptor>();
@@ -37,6 +38,7 @@ internal sealed class BuildingParameterRegistry
         {
             if (descriptors.TryGetValue(descriptor.BlockId, out var previous) && previous.OwnerModGuid != descriptor.OwnerModGuid)
                 throw new InvalidOperationException($"Block '{descriptor.BlockId}' belongs to '{previous.OwnerModGuid}', not '{descriptor.OwnerModGuid}'.");
+            Keys.Register(descriptor.BlockId);
             descriptors[descriptor.BlockId] = descriptor;
             var next = new BuildingParameterDescriptor[descriptors.Count];
             descriptors.Values.CopyTo(next, 0);
@@ -57,7 +59,7 @@ internal sealed class BuildingParameterRegistry
         if (string.IsNullOrWhiteSpace(blockId)) return false;
         lock (syncRoot)
         {
-            var found = descriptors.TryGetValue(blockId.Trim(), out var value);
+            var found = descriptors.TryGetValue(Keys.Resolve(blockId.Trim()), out var value);
             descriptor = value!;
             return found;
         }

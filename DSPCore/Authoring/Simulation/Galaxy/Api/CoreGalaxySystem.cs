@@ -16,7 +16,8 @@ public abstract class CoreGalaxySystem
     /// <param name="galaxy">银河数据。Galaxy data.</param>
     internal void InitializeContext(string systemId, GalaxyData galaxy)
     {
-        SystemId = systemId;
+        RuntimeKey = systemId;
+        SystemId = LocalKeyIndex.Local(systemId);
         Galaxy = galaxy;
     }
 
@@ -25,6 +26,7 @@ public abstract class CoreGalaxySystem
     /// Stable system ID.
     /// </summary>
     public string SystemId { get; private set; } = string.Empty;
+    internal string RuntimeKey { get; private set; } = string.Empty;
 
     /// <summary>
     /// 所属银河。

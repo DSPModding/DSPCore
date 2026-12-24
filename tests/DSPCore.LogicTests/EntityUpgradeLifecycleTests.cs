@@ -89,11 +89,11 @@ internal static partial class Program
                 ids.Add(id, reader.ReadInt32());
             }
             Equal(4, ids.Count, "three active components plus absent mod");
-            Equal(81, ids["higher"], "live progress replaces the imported value");
-            Equal(17, ids["shared"], "retained component persists its progress");
-            Equal(29, ids["uncertain"], "failed matcher cannot silently discard a live component");
+            Equal(81, ids["two:higher"], "live progress replaces the imported value");
+            Equal(17, ids["one:shared"], "retained component persists its progress");
+            Equal(29, ids["one:uncertain"], "failed matcher cannot silently discard a live component");
             Equal(95, ids["absent"], "absent mod payload preserved");
-            False(ids.ContainsKey("lower"), "retired component no longer saved");
+            False(ids.ContainsKey("one:lower"), "retired component no longer saved");
         }
 
         events.Clear();

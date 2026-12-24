@@ -32,7 +32,7 @@ public static partial class GameExtensions
         if (match == null) throw new ArgumentNullException(nameof(match));
         var filter = new ComponentMatch();
         match(filter);
-        DspCore.Components.Register(new ComponentDescriptor(componentId, mod.Guid, factory, filter.ItemId, filter.ModelIndex, filter.Predicate));
+        DspCore.Components.Register(new ComponentDescriptor(mod.LocalKey(componentId), mod.Guid, factory, filter.ItemId, filter.ModelIndex, filter.Predicate));
     }
 
     /// <summary>按物品稳定键延迟匹配实体组件。Defers component matching until the stable item key resolves.</summary>
@@ -52,6 +52,10 @@ public static partial class GameExtensions
             }
         });
     }
+
+    /// <summary>按本模组的本地键查询实体组件。Looks up this mod's component by local key.</summary>
+    public static bool TryGetComponent<T>(this ModContext mod, PlanetFactory factory, int entityId, string componentId, out T component) where T : CoreFactoryComponent =>
+        EntityLifecycleRuntime.TryGet(factory, entityId, out component, (mod ?? throw new ArgumentNullException(nameof(mod))).LocalKey(componentId));
 
     /// <summary>尝试获取指定实体上的组件实例。Tries to get a component instance on an entity.</summary>
     public static bool TryGetComponent<T>(this PlanetFactory factory, int entityId, out T component) where T : CoreFactoryComponent =>

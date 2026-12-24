@@ -41,7 +41,7 @@ internal static class PlanetLifecycleRuntime
         }
 
         var bucket = TryGetBucketFast(factory);
-        return bucket != null && bucket.TryGet(systemId, out system);
+        return bucket != null && !string.IsNullOrWhiteSpace(systemId) && bucket.TryGet(DspCore.PlanetSystems.Keys.Resolve(systemId), out system);
     }
 
     public static void EnsureFactory(PlanetFactory factory)
@@ -106,7 +106,7 @@ internal static class PlanetLifecycleRuntime
             }
             catch (Exception ex)
             {
-                ReportSystemFailure(system.SystemId, ex);
+                ReportSystemFailure(system.RuntimeKey, ex);
             }
         }
     }
@@ -134,7 +134,7 @@ internal static class PlanetLifecycleRuntime
             }
             catch (Exception ex)
             {
-                ReportSystemFailure(system.SystemId, ex);
+                ReportSystemFailure(system.RuntimeKey, ex);
             }
         }
     }
@@ -162,7 +162,7 @@ internal static class PlanetLifecycleRuntime
             }
             catch (Exception ex)
             {
-                ReportSystemFailure(system.SystemId, ex);
+                ReportSystemFailure(system.RuntimeKey, ex);
             }
         }
     }
@@ -190,7 +190,7 @@ internal static class PlanetLifecycleRuntime
             }
             catch (Exception ex)
             {
-                ReportSystemFailure(system.SystemId, ex);
+                ReportSystemFailure(system.RuntimeKey, ex);
             }
         }
     }
@@ -218,7 +218,7 @@ internal static class PlanetLifecycleRuntime
             }
             catch (Exception ex)
             {
-                ReportSystemFailure(system.SystemId, ex);
+                ReportSystemFailure(system.RuntimeKey, ex);
             }
         }
     }
@@ -343,7 +343,7 @@ internal static class PlanetLifecycleRuntime
                     if (system.Factory == null || !retained.Contains(system.Factory)) continue;
                     var current = GetOrCreateBucket(system.Factory, bucket.PlanetId);
                     var flags = GetHookFlags(system.GetType());
-                    UpdateHookCounters(current.Add(system.SystemId, system, flags), flags);
+                    UpdateHookCounters(current.Add(system.RuntimeKey, system, flags), flags);
                 }
             }
         }
@@ -360,7 +360,7 @@ internal static class PlanetLifecycleRuntime
                 }
                 catch (Exception ex)
                 {
-                    ReportSystemFailure(system.SystemId, ex);
+                    ReportSystemFailure(system.RuntimeKey, ex);
                 }
             }
         }
@@ -394,7 +394,7 @@ internal static class PlanetLifecycleRuntime
         {
             if (PendingByPlanet.TryGetValue(planetId, out var pending))
             {
-                var index = pending.FindIndex(item => item.SystemId == systemId);
+                var index = pending.FindIndex(item => DspCore.PlanetSystems.Keys.Resolve(item.SystemId) == systemId);
                 if (index >= 0)
                 {
                     state = pending[index];
@@ -435,7 +435,7 @@ internal static class PlanetLifecycleRuntime
 
     private static void ReportSystemFailure(string owner, Exception ex)
     {
-        DspCore.Errors.ReportException(owner, ex);
+        DspCore.Errors.ReportException(LocalKeyIndex.Owner(owner), ex, new ErrorDiagnosticContext(Note: owner));
         DspCore.Logger?.LogError($"DSPCore planet system callback failed for {owner}: {ex}");
     }
 
@@ -466,8 +466,8 @@ internal static class PlanetLifecycleRuntime
             {
                 foreach (var system in planetPair.Value.GetAllForExport())
                 {
-                    var data = SaveRuntime.CaptureLifecycleRecord(system.SystemId, system.Export);
-                    if (data != null) records.Add((planetPair.Key, system.SystemId, data));
+                    var data = SaveRuntime.CaptureLifecycleRecord(LocalKeyIndex.Owner(system.RuntimeKey), system.Export);
+                    if (data != null) records.Add((planetPair.Key, system.RuntimeKey, data));
                 }
             }
 

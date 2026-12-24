@@ -30,7 +30,7 @@ internal static class EntityLifecycleRuntime
         DspCore.Saves.Register(SaveKey, new SaveHandler(), CoreLoadOrder.Postload);
     }
 
-    public static bool TryGet<T>(PlanetFactory factory, int entityId, out T component)
+    public static bool TryGet<T>(PlanetFactory factory, int entityId, out T component, string? key = null)
         where T : CoreFactoryComponent
     {
         component = null!;
@@ -40,7 +40,7 @@ internal static class EntityLifecycleRuntime
         }
 
         var bucket = TryGetBucketFast(factory);
-        return bucket != null && bucket.TryGet(entityId, out component);
+        return bucket != null && bucket.TryGet(entityId, out component, key);
     }
 
     public static void EnsureFactory(PlanetFactory factory)
@@ -200,7 +200,7 @@ internal static class EntityLifecycleRuntime
                 }
                 catch (Exception ex)
                 {
-                    ReportComponentFailure(component.ComponentId, ex);
+                    ReportComponentFailure(component.RuntimeKey, ex);
                 }
             }
         }
@@ -273,7 +273,7 @@ internal static class EntityLifecycleRuntime
             }
             catch (Exception ex)
             {
-                ReportComponentFailure(component.ComponentId, ex);
+                ReportComponentFailure(component.RuntimeKey, ex);
             }
         }
     }
@@ -302,7 +302,7 @@ internal static class EntityLifecycleRuntime
             }
             catch (Exception ex)
             {
-                ReportComponentFailure(component.ComponentId, ex);
+                ReportComponentFailure(component.RuntimeKey, ex);
             }
         }
     }
@@ -331,7 +331,7 @@ internal static class EntityLifecycleRuntime
             }
             catch (Exception ex)
             {
-                ReportComponentFailure(component.ComponentId, ex);
+                ReportComponentFailure(component.RuntimeKey, ex);
             }
         }
     }
@@ -360,7 +360,7 @@ internal static class EntityLifecycleRuntime
             }
             catch (Exception ex)
             {
-                ReportComponentFailure(component.ComponentId, ex);
+                ReportComponentFailure(component.RuntimeKey, ex);
             }
         }
     }
@@ -541,7 +541,7 @@ internal static class EntityLifecycleRuntime
         {
             if (PendingByPlanet.TryGetValue(planetId, out var entities) && entities.TryGetValue(entityId, out var pending))
             {
-                var index = pending.FindIndex(item => item.ComponentId == componentId);
+                var index = pending.FindIndex(item => DspCore.Components.Keys.Resolve(item.ComponentId) == componentId);
                 if (index >= 0)
                 {
                     state = pending[index];
@@ -602,7 +602,7 @@ internal static class EntityLifecycleRuntime
             if (!ReferenceEquals(bucket, TryGetBucketFast(factory))) return;
             var state = snapshot[i];
             var entityId = state.EntityId;
-            if (!HasEntity(factory, entityId) || EntityChange.InProgress(factory, entityId) || bucket.Contains(entityId, state.ComponentId)) continue;
+            if (!HasEntity(factory, entityId) || EntityChange.InProgress(factory, entityId) || bucket.Contains(entityId, DspCore.Components.Keys.Resolve(state.ComponentId))) continue;
             lock (PendingSyncRoot)
             {
                 if (!PendingByPlanet.TryGetValue(planetId, out var pending) || !pending.TryGetValue(entityId, out var states)
@@ -631,7 +631,7 @@ internal static class EntityLifecycleRuntime
 
     private static void ReportComponentFailure(string owner, Exception ex)
     {
-        DspCore.Errors.ReportException(owner, ex);
+        DspCore.Errors.ReportException(LocalKeyIndex.Owner(owner), ex, new ErrorDiagnosticContext(Note: owner));
         DspCore.Logger?.LogError($"DSPCore entity component callback failed for {owner}: {ex}");
     }
 
@@ -660,10 +660,10 @@ internal static class EntityLifecycleRuntime
             {
                 foreach (var item in planetPair.Value.GetAllForExport())
                 {
-                    var data = SaveRuntime.CaptureLifecycleRecord(item.Component.ComponentId, item.Component.Export);
+                    var data = SaveRuntime.CaptureLifecycleRecord(LocalKeyIndex.Owner(item.Component.RuntimeKey), item.Component.Export);
                     var factory = item.Component.Factory;
                     if (data != null && factory != null && HasEntity(factory, item.EntityId) && planetPair.Value.IsAttached(item.Component))
-                        records.Add(new PendingComponentState(planetPair.Key, item.EntityId, item.Component.ComponentId, data,
+                        records.Add(new PendingComponentState(planetPair.Key, item.EntityId, item.Component.RuntimeKey, data,
                             factory.entityPool[item.EntityId].protoId));
                 }
             }
@@ -833,14 +833,14 @@ internal static class EntityLifecycleRuntime
             }
         }
 
-        public bool TryGet<T>(int entityId, out T component)
+        public bool TryGet<T>(int entityId, out T component, string? key = null)
             where T : CoreFactoryComponent
         {
             var slots = entitySlots;
             if ((uint)entityId < (uint)slots.Length)
             {
                 var entry = Volatile.Read(ref slots[entityId]);
-                if (entry is T single)
+                if (entry is T single && (key == null || single.RuntimeKey == key))
                 {
                     component = single;
                     return true;
@@ -850,7 +850,7 @@ internal static class EntityLifecycleRuntime
                 {
                     for (var i = 0; i < multiple.Length; i++)
                     {
-                        if (multiple[i] is T typed)
+                        if (multiple[i] is T typed && (key == null || typed.RuntimeKey == key))
                         {
                             component = typed;
                             return true;
@@ -933,14 +933,14 @@ internal static class EntityLifecycleRuntime
                     var count = 0;
                     foreach (var component in removed)
                     {
-                        if (matches.TryGetValue(component.ComponentId, out var descriptor))
+                        if (matches.TryGetValue(component.RuntimeKey, out var descriptor))
                         {
-                            matches.Remove(component.ComponentId);
+                            matches.Remove(component.RuntimeKey);
                             if (descriptor != null) retained!.Add(component);
                             continue;
                         }
 
-                        byComponent.Remove(component.ComponentId);
+                        byComponent.Remove(component.RuntimeKey);
                         removed[count++] = component;
                     }
 

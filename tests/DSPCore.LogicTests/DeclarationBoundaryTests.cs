@@ -40,8 +40,8 @@ internal static partial class Program
         NamedSaveExpect<ArgumentException>(() => Register("one", " ", 0), "missing owner");
         Register(" one ", " alpha ", 1);
         Register("one", "alpha", 2);
-        NamedSaveExpect<InvalidOperationException>(() => Register(" one", "beta", 3), "foreign overwrite");
-        True(DspCore.Blueprints.TryGet(" one ", out var block) && block.BlockId == "one" && block.OwnerModGuid == "alpha", "canonical descriptor retained");
+        NamedSaveExpect<ArgumentException>(() => Register("alpha:one", "beta", 3), "cannot claim another owner");
+        True(DspCore.Blueprints.TryGet(" one ", out var block) && block.BlockId == "alpha:one" && block.OwnerModGuid == "alpha", "canonical descriptor retained");
         var parameters = new BuildingParameters();
         var factory = new PlanetFactory();
         BuildingParameterRuntime.AddCopiedBlocks(ref parameters, 1, factory);

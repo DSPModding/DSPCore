@@ -1,10 +1,12 @@
 # 蓝图参数
 
+登记时只写本地键，例如 `storage`。框架保存时自动带上模组 GUID，两个模组可用同名键。旧数据只有短键时，仅在归属唯一时读取。
+
 Blueprints 模块为建筑复制粘贴、蓝图和预建筑落地提供 tagged 参数块。模组不需要抢原版 `int[] parameters` 的固定槽位，而是注册稳定 `BlockId`，由 DSPCore 编码到参数数组尾部并在粘贴或预建筑落地时回调。使用 `mod.RegisterBlueprint(blockId, copy, paste)` 处理整数负载。
 
 ## 这个模块带来什么便利
 
-- 多个模组共享 `BuildingParameters.parameters`。块 ID 和所属模组 GUID 去除首尾空白后必须非空。同一模组可替换自己的回调，其他模组抢占同一 ID 会抛出 `InvalidOperationException`，原注册保留。
+- 多个模组共享 `BuildingParameters.parameters`。块 ID 和所属模组 GUID 去除首尾空白后必须非空。同一模组可替换自己的回调。
 - 复制、蓝图导出、蓝图导入、粘贴和预建筑落地走同一个 block ID。
 - `CanPaste` 可以阻止不兼容的参数块粘贴。直接调用 `PasteToFactoryObject` 时也会先执行 `CanPaste`；目标实体无效、实体 ID 已失效或预建筑落地时缺少有效 prefab，都不会触发粘贴或 `ApplyPrebuild` 回调。
 - 复制预建筑时，更新后的块会按 `BlockId` 合并到已有块中；未注册模组或 `copy` 返回 `null` 的已有块继续保留。

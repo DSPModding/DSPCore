@@ -195,7 +195,7 @@ internal static class BuildingParameterRuntime
             var replaced = false;
             for (var j = 0; j < merged.Count; j++)
             {
-                if (merged[j].BlockId != update.BlockId) continue;
+                if (DspCore.Blueprints.Keys.Resolve(merged[j].BlockId) != update.BlockId) continue;
                 merged[j] = update;
                 replaced = true;
                 break;

@@ -16,7 +16,8 @@ public abstract class CorePlanetSystem
     /// <param name="factory">星球工厂。Planet factory.</param>
     internal void InitializeContext(string systemId, PlanetFactory factory)
     {
-        SystemId = systemId;
+        RuntimeKey = systemId;
+        SystemId = LocalKeyIndex.Local(systemId);
         Factory = factory;
     }
 
@@ -25,6 +26,7 @@ public abstract class CorePlanetSystem
     /// Stable system ID.
     /// </summary>
     public string SystemId { get; private set; } = string.Empty;
+    internal string RuntimeKey { get; private set; } = string.Empty;
 
     /// <summary>
     /// 所属星球工厂。

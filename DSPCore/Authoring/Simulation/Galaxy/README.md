@@ -1,5 +1,7 @@
 # 恒星和银河系统
 
+登记时只写本地键，例如 `storage`。框架保存时自动带上模组 GUID，两个模组可用同名键。旧数据只有短键时，仅在归属唯一时读取。用 `mod.TryGetStarSystem<T>(star, key, out var system)` 查询本模组实例。
+
 Galaxy 模块提供恒星级和银河级生命周期。作者可用 `mod.RegisterStarSystem<TSystem>(...)` 或 `mod.RegisterGalaxySystem<TSystem>(...)` 注册带无参构造函数的系统；也可提供接收 `StarData` 或 `GalaxyData` 的工厂回调。DSPCore 会在银河数据存在后创建系统，并在 `SpaceSector.GameTick` 转发更新和 sidecar 存档。
 
 ## 这个模块带来什么便利
@@ -25,7 +27,7 @@ mod.RegisterGalaxySystem<ExampleGalaxySystem>(
 - 星球工厂级逻辑应使用 Planets 模块。
 - system ID 必须长期稳定。
 - 系统 ID 不能为空，工厂不能为 null，否则注册时会抛出 `ArgumentException`。
-- 同一模组重复注册相同系统 ID 会替换旧描述；其他模组占用同一 ID 会抛出 `InvalidOperationException`，原描述和快照保持不变，不会静默覆盖。
+- 同一模组重复注册相同系统 ID 会替换旧描述。
 - 银河或恒星工厂返回 null 时本次跳过且不记录错误，后续 tick/检查会继续重试；工厂抛出的异常会记录一次并在同一描述快照内跳过，避免每帧错误风暴。
 - `stars` 数组中的 null 槽位不会阻止其他恒星初始化，也不会写入已完成的缓存；槽位稍后填入恒星数据时，下一次 tick 或 `EnsureGalaxy` 会补建对应系统。
 - 系统 `Init()` 中重入 `GalaxyLifecycleRuntime.ClearAllState()` 会立即中止当前外层确保流程且不写回缓存；在回调中注册的新系统描述会在同一次确保流程内继续初始化，并限制重试轮数避免无限注册。

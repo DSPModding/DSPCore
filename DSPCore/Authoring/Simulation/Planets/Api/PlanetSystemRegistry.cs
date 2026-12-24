@@ -9,6 +9,7 @@ namespace DSPCore;
 /// </summary>
 internal sealed class PlanetSystemRegistry
 {
+    internal readonly LocalKeyIndex Keys = new();
     private readonly object syncRoot = new();
     private readonly Dictionary<string, PlanetSystemDescriptor> descriptors = new(StringComparer.Ordinal);
     private volatile PlanetSystemDescriptor[] snapshot = Array.Empty<PlanetSystemDescriptor>();
@@ -52,6 +53,7 @@ internal sealed class PlanetSystemRegistry
                     $"Planet system '{descriptor.SystemId}' belongs to '{existing.OwnerModGuid}', not '{descriptor.OwnerModGuid}'.");
             }
 
+            Keys.Register(descriptor.SystemId);
             descriptors[descriptor.SystemId] = descriptor;
             var next = new PlanetSystemDescriptor[descriptors.Count];
             descriptors.Values.CopyTo(next, 0);
@@ -77,7 +79,7 @@ internal sealed class PlanetSystemRegistry
 
         lock (syncRoot)
         {
-            var found = descriptors.TryGetValue(systemId, out var value);
+            var found = descriptors.TryGetValue(Keys.Resolve(systemId), out var value);
             descriptor = value!;
             return found;
         }

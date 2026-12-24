@@ -9,6 +9,7 @@ namespace DSPCore;
 /// </summary>
 internal sealed class GalaxySystemRegistry
 {
+    internal readonly LocalKeyIndex Keys = new();
     private readonly Dictionary<string, GalaxySystemDescriptor> descriptors = new(StringComparer.Ordinal);
     private volatile IReadOnlyCollection<GalaxySystemDescriptor> snapshot = Array.Empty<GalaxySystemDescriptor>();
 
@@ -48,6 +49,7 @@ internal sealed class GalaxySystemRegistry
                     $"Galaxy system '{descriptor.SystemId}' belongs to '{existing.OwnerModGuid}', not '{descriptor.OwnerModGuid}'.");
             }
 
+            Keys.Register(descriptor.SystemId);
             descriptors[descriptor.SystemId] = descriptor;
             var next = new GalaxySystemDescriptor[descriptors.Count];
             descriptors.Values.CopyTo(next, 0);

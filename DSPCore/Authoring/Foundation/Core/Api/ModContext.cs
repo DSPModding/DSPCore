@@ -56,6 +56,15 @@ public sealed partial class ModContext
         return this;
     }
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> localKeys = new(StringComparer.Ordinal);
+
+    internal string LocalKey(string key)
+    {
+        var local = RequireText(key, nameof(key));
+        if (local.IndexOf(':') >= 0) throw new ArgumentException("Expected a local key without a GUID prefix.", nameof(key));
+        return localKeys.TryGetValue(local, out var id) ? id : localKeys.GetOrAdd(local, Guid + ":" + local);
+    }
+
     internal static string QualifySimulationKey(string ownerModGuid, string key)
     {
         if (string.IsNullOrWhiteSpace(ownerModGuid))
@@ -133,4 +142,27 @@ public sealed partial class ModContext
 public static partial class ModExtensions
 {
     private static string Owner(ModContext mod) => mod?.Guid ?? throw new ArgumentNullException(nameof(mod));
+}
+
+// Legacy saves and blueprints stored only the local ID. Never guess between owners.
+internal sealed class LocalKeyIndex
+{
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> aliases = new(StringComparer.Ordinal);
+
+    internal void Register(string id)
+    {
+        var separator = id.LastIndexOf(':');
+        if (separator < 0) return;
+        string local = id.Substring(separator + 1);
+        if (!aliases.TryAdd(local, id) && aliases[local] != id) aliases[local] = string.Empty;
+    }
+
+    internal string Resolve(string id) => id != null && aliases.TryGetValue(id, out var full) ? full : id!;
+
+    internal static string Local(string id) => id.Substring(id.LastIndexOf(':') + 1);
+    internal static string Owner(string id)
+    {
+        int separator = id.LastIndexOf(':');
+        return separator > 0 ? id.Substring(0, separator) : id;
+    }
 }

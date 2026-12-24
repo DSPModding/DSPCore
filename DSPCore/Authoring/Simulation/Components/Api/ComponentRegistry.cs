@@ -9,6 +9,7 @@ namespace DSPCore;
 /// </summary>
 internal sealed class ComponentRegistry
 {
+    internal readonly LocalKeyIndex Keys = new();
     private readonly object syncRoot = new();
     private readonly Dictionary<string, ComponentDescriptor> descriptors = new(StringComparer.Ordinal);
     private volatile ComponentDescriptor[] allSnapshot = Array.Empty<ComponentDescriptor>();
@@ -60,6 +61,7 @@ internal sealed class ComponentRegistry
                     $"Component '{descriptor.ComponentId}' belongs to '{existing.OwnerModGuid}', not '{descriptor.OwnerModGuid}'.");
             }
 
+            Keys.Register(descriptor.ComponentId);
             descriptors[descriptor.ComponentId] = descriptor;
             RebuildIndicesUnlocked();
         }
@@ -82,7 +84,7 @@ internal sealed class ComponentRegistry
 
         lock (syncRoot)
         {
-            var found = descriptors.TryGetValue(componentId, out var value);
+            var found = descriptors.TryGetValue(Keys.Resolve(componentId), out var value);
             descriptor = value!;
             return found;
         }

@@ -10,8 +10,8 @@ public static partial class GameExtensions
 
     /// <summary>使用自定义工厂注册星球系统。Registers a planet system with a custom factory.</summary>
     public static void RegisterPlanetSystem(this ModContext mod, string systemId, Func<PlanetFactory, CorePlanetSystem> factory) =>
-        DspCore.PlanetSystems.Register(new PlanetSystemDescriptor(systemId,
-            mod?.Guid ?? throw new ArgumentNullException(nameof(mod)), factory));
+        DspCore.PlanetSystems.Register(new PlanetSystemDescriptor(
+            (mod ?? throw new ArgumentNullException(nameof(mod))).LocalKey(systemId), mod.Guid, factory));
 
     /// <summary>
     /// 尝试获取指定星球工厂上的系统实例。
@@ -27,4 +27,7 @@ public static partial class GameExtensions
     {
         return PlanetLifecycleRuntime.TryGet(factory, systemId, out system);
     }
+    /// <summary>按本模组的本地键查询星球系统。Finds this mod's planet system by local key.</summary>
+    public static bool TryGetPlanetSystem<T>(this ModContext mod, PlanetFactory target, string systemId, out T system) where T : CorePlanetSystem =>
+        target.TryGetPlanetSystem((mod ?? throw new ArgumentNullException(nameof(mod))).LocalKey(systemId), out system);
 }

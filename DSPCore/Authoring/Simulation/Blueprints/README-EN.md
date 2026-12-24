@@ -1,11 +1,13 @@
 # Blueprint Parameters
 
+Register a local key such as `storage`. DSPCore adds the bound GUID when saving, so two mods may use the same key. Legacy records without an owner are applied only when the key has one owner.
+
 The Blueprints module provides tagged parameter blocks for building copy-paste, blueprints, and prebuild restore. Mods do not compete for fixed slots inside vanilla `int[] parameters`; they register stable `BlockId` values, and DSPCore encodes blocks at the end of the parameter array. Use `mod.RegisterBlueprint(blockId, copy, paste)` to handle integer payloads.
 
 ## What This Module Provides
 
 - Multiple mods can share one `BuildingParameters.parameters` array without overwriting each other.
-- Block IDs and owner GUIDs must be nonempty after trimming. Owners may replace their own callbacks. Another mod claiming the same ID gets an `InvalidOperationException` and the original registration remains active.
+- Block IDs and owner GUIDs must be nonempty after trimming. Owners may replace their own callbacks.
 - Copy, blueprint export, blueprint import, paste, and prebuild apply use the same block ID.
 - `CanPaste` can reject incompatible parameter blocks. Direct `PasteToFactoryObject` calls also run `CanPaste`; an invalid target entity, stale entity ID, or missing prefab during prebuild apply prevents paste or `ApplyPrebuild` callbacks.
 - Copying a prebuild merges updated blocks by `BlockId` and keeps existing blocks from unregistered mods or descriptors whose `copy` returns `null`.

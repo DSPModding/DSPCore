@@ -47,7 +47,7 @@ internal static class GalaxyLifecycleRuntime
         lock (SyncRoot)
         {
             if (!StarSystemsByStar.TryGetValue(star.id, out var systems) ||
-                !systems.TryGetValue(systemId, out var found) || found is not T typed || !ReferenceEquals(typed.Star, star))
+                !systems.TryGetValue(DspCore.StarSystems.Keys.Resolve(systemId), out var found) || found is not T typed || !ReferenceEquals(typed.Star, star))
                 return false;
             system = typed;
             return true;
@@ -60,7 +60,7 @@ internal static class GalaxyLifecycleRuntime
         if (galaxy == null || string.IsNullOrWhiteSpace(systemId)) return false;
         lock (SyncRoot)
         {
-            if (!GalaxySystems.TryGetValue(systemId, out var found) || found is not T typed || !ReferenceEquals(typed.Galaxy, galaxy))
+            if (!GalaxySystems.TryGetValue(DspCore.GalaxySystems.Keys.Resolve(systemId), out var found) || found is not T typed || !ReferenceEquals(typed.Galaxy, galaxy))
                 return false;
             system = typed;
             return true;
@@ -225,7 +225,7 @@ internal static class GalaxyLifecycleRuntime
             }
             catch (Exception ex)
             {
-                ReportFailure(system.SystemId, ex);
+                ReportFailure(system.RuntimeKey, ex);
             }
         }
 
@@ -239,7 +239,7 @@ internal static class GalaxyLifecycleRuntime
             }
             catch (Exception ex)
             {
-                ReportFailure(system.SystemId, ex);
+                ReportFailure(system.RuntimeKey, ex);
             }
         }
     }
@@ -395,7 +395,7 @@ internal static class GalaxyLifecycleRuntime
     {
         if (PendingStars.TryGetValue(starId, out var pending))
         {
-            var index = pending.FindIndex(item => item.SystemId == systemId);
+            var index = pending.FindIndex(item => DspCore.StarSystems.Keys.Resolve(item.SystemId) == systemId);
             if (index >= 0)
             {
                 var state = pending[index];
@@ -425,7 +425,7 @@ internal static class GalaxyLifecycleRuntime
 
     private static void ImportOrInitializeGalaxyUnlocked(string systemId, CoreGalaxySystem system)
     {
-        var index = PendingGalaxy.FindIndex(item => item.SystemId == systemId);
+        var index = PendingGalaxy.FindIndex(item => DspCore.GalaxySystems.Keys.Resolve(item.SystemId) == systemId);
         if (index >= 0)
         {
             var state = PendingGalaxy[index];
@@ -461,7 +461,7 @@ internal static class GalaxyLifecycleRuntime
 
     private static void ReportFailure(string owner, Exception ex)
     {
-        DspCore.Errors.ReportException(owner, ex);
+        DspCore.Errors.ReportException(LocalKeyIndex.Owner(owner), ex, new ErrorDiagnosticContext(Note: owner));
         DspCore.Logger?.LogError($"DSPCore galaxy lifecycle callback failed for {owner}: {ex}");
     }
 
@@ -521,8 +521,8 @@ internal static class GalaxyLifecycleRuntime
                 galaxyRecords = new List<(int, string, byte[])>(GalaxySystems.Count + PendingGalaxy.Count);
                 foreach (var system in GalaxySystems.Values)
                 {
-                    var data = SaveRuntime.CaptureLifecycleRecord(system.SystemId, system.Export);
-                    if (data != null) galaxyRecords.Add((0, system.SystemId, data));
+                    var data = SaveRuntime.CaptureLifecycleRecord(LocalKeyIndex.Owner(system.RuntimeKey), system.Export);
+                    if (data != null) galaxyRecords.Add((0, system.RuntimeKey, data));
                 }
 
                 foreach (var pending in PendingGalaxy)
@@ -535,8 +535,8 @@ internal static class GalaxyLifecycleRuntime
                 {
                     foreach (var system in star.Value.Values)
                     {
-                        var data = SaveRuntime.CaptureLifecycleRecord(system.SystemId, system.Export);
-                        if (data != null) starRecords.Add((star.Key, system.SystemId, data));
+                        var data = SaveRuntime.CaptureLifecycleRecord(LocalKeyIndex.Owner(system.RuntimeKey), system.Export);
+                        if (data != null) starRecords.Add((star.Key, system.RuntimeKey, data));
                     }
                 }
 

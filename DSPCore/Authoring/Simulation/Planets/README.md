@@ -1,5 +1,7 @@
 # 星球系统
 
+登记时只写本地键，例如 `storage`。框架保存时自动带上模组 GUID，两个模组可用同名键。旧数据只有短键时，仅在归属唯一时读取。用 `mod.TryGetPlanetSystem<T>(factory, key, out var system)` 查询本模组实例。
+
 Planets 模块让模组为每个已加载的 `PlanetFactory` 创建星球级系统。作者可用 `mod.RegisterPlanetSystem<TSystem>(...)` 注册带无参构造函数的系统；也可以传入接收 `PlanetFactory` 的工厂回调。DSPCore 会在工厂创建、星球渲染、工厂 tick 和 sidecar 存档阶段转发生命周期。
 
 ## 这个模块带来什么便利
@@ -25,7 +27,7 @@ mod.RegisterPlanetSystem<ExamplePlanetSystem>(
 - `DrawUpdate` 只在本地星球的 `FactoryModel.OnCameraPostRender` 之后转发。
 - 星球系统不替代恒星/银河级状态；跨星球状态使用 Galaxy 模块。
 - 系统 ID 不能为空，工厂不能为 null，否则注册时会抛出 `ArgumentException`。
-- 同一模组重复注册相同系统 ID 会替换旧描述；其他模组占用同一 ID 会抛出 `InvalidOperationException`，原描述和快照保持不变。工厂返回 null 时本次跳过且不记录错误，下次工厂创建/加载检查会再次尝试。
+- 同一模组重复注册相同系统 ID 会替换旧描述。工厂返回 null 时本次跳过且不记录错误，下次工厂创建/加载检查会再次尝试。
 
 ## 示例
 

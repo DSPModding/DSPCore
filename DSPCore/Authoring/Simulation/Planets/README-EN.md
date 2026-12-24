@@ -1,5 +1,7 @@
 # Planet Systems
 
+Register a local key such as `storage`. DSPCore adds the bound GUID when saving, so two mods may use the same key. Legacy records without an owner are applied only when the key has one owner. Use `mod.TryGetPlanetSystem<T>(factory, key, out var system)` to query your instance.
+
 The Planets module lets mods create one system per loaded `PlanetFactory`. Authors can use `mod.RegisterPlanetSystem<TSystem>(...)` for systems with parameterless constructors, and pass a factory when construction needs the `PlanetFactory` immediately. DSPCore forwards factory creation, local planet rendering, factory ticks, and sidecar save lifecycle calls.
 
 ## What This Module Provides
@@ -25,7 +27,7 @@ mod.RegisterPlanetSystem<ExamplePlanetSystem>(
 - `DrawUpdate` is forwarded after local planet `FactoryModel.OnCameraPostRender`.
 - Planet systems do not replace star or galaxy state; use the Galaxy module for cross-planet state.
 - An empty system ID or a null factory throws `ArgumentException` at registration.
-- Re-registering the same system ID for the same owner replaces the old descriptor; another mod claiming that ID gets `InvalidOperationException` and the original descriptor and snapshot stay intact. A factory returning null skips that attempt without recording an error and is retried on the next factory creation/load check.
+- Re-registering the same system ID for the same owner replaces the old descriptor. A factory returning null skips that attempt without recording an error and is retried on the next factory creation/load check.
 
 ## Examples
 

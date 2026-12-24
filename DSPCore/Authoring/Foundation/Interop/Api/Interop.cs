@@ -20,9 +20,7 @@ public static class Interop
         if (mod == null) throw new ArgumentNullException(nameof(mod));
         if (string.IsNullOrWhiteSpace(localName) || localName.IndexOf(':') >= 0)
             throw new ArgumentException("Expected a local interop name without a GUID prefix.", nameof(localName));
-        var name = localName.Trim();
-        if (mod.InteropNames.TryGetValue(name, out var fullId)) return fullId;
-        return mod.InteropNames.GetOrAdd(name, mod.Guid + ":" + name);
+        return mod.LocalKey(localName);
     }
 
     private static string TopicId(ModContext mod, string topic) =>
@@ -164,9 +162,4 @@ public static class Interop
     {
         return DspCore.Interop.GetCommands();
     }
-}
-
-public sealed partial class ModContext
-{
-    internal readonly ConcurrentDictionary<string, string> InteropNames = new(StringComparer.Ordinal);
 }
