@@ -211,6 +211,8 @@ internal static partial class Program
         Run("Save contexts and replacement", SaveContextRegistrations);
         Run("Independent remap subscriptions", SaveRemapSubscriptions);
         Run("Mod-local registration isolation", LocalRegistrationIsolation);
+        Run("Reject incomplete content", CompleteRecipeOrNothing);
+        Run("Tab ownership and position", TabOwnershipAndPosition);
         Run("Other buildings require explicit same-item paste approval", BlueprintOtherPaste);
         Run("Blueprint parameter target validation", BlueprintParameterTargetValidation);
         Run("Blueprint parameter prebuild component ordering", BlueprintParameterPrebuildComponentOrdering);
@@ -750,14 +752,14 @@ internal static partial class Program
         example.RegisterItemType("example.custom-items", displayName: "Example Items",
             configure: o => o.ItemIds = [1001, 9999]);
         Equal(1, GameEnums.GetItemTypes().Count, "registered item type count");
-        Equal(1, example.GetItemTypeRuntimeId("example.custom-items"), "item type runtime id");
-        Equal(1, example.GetItemTypeRuntimeId("example.custom-items"), "item type runtime id is stable");
+        Equal(1, example.GetOrAssignItemTypeRuntimeId("example.custom-items"), "item type runtime id");
+        Equal(1, example.GetOrAssignItemTypeRuntimeId("example.custom-items"), "item type runtime id is stable");
 
         ItemTypeRuntime.Apply();
         Equal(GameEnums.CustomItemTypeValue, (int)LDB.items.Select(1001)!.Type, "declared item gets custom type");
         Equal(0, (int)LDB.items.Select(1002)!.Type, "undeclared item keeps type");
         True(GameEnums.TryGetItemTypeForItem(1001, out var itemType), "item type query succeeds");
-        Equal("example.custom-items", itemType.Id, "item type query id");
+        Equal("mod.example:example.custom-items", itemType.Id, "item type query id");
         False(GameEnums.TryGetItemTypeForItem(1002, out _), "undeclared item type query fails");
 
         var direct = new ItemProto { ID = 2001, Name = "direct" };
@@ -767,7 +769,7 @@ internal static partial class Program
         DspCore.Bind("mod.example", ModKind.Standard).RegisterRecipeType("example.custom-recipes", displayName: "Example Recipes",
             configure: o => { o.RecipeIds = [3001, 3999]; o.AssemblerItemIds = [1001]; });
         Equal(1, GameEnums.GetRecipeTypes().Count, "registered recipe type count");
-        Equal(1, example.GetRecipeTypeRuntimeId("example.custom-recipes"), "recipe type runtime id");
+        Equal(1, example.GetOrAssignRecipeTypeRuntimeId("example.custom-recipes"), "recipe type runtime id");
         False(GameEnums.TryGetRecipeTypeForRecipe(3001, out _), "recipe type runtime query is empty before runtime apply");
 
         LDB.recipes.dataArray = new[]
@@ -779,7 +781,7 @@ internal static partial class Program
         Equal(GameEnums.CustomRecipeTypeValue, (int)LDB.recipes.Select(3001)!.Type, "declared recipe gets custom type");
         Equal(0, (int)LDB.recipes.Select(3002)!.Type, "undeclared recipe keeps type");
         True(GameEnums.TryGetRecipeTypeForRecipe(3001, out var recipeType), "recipe type query succeeds after runtime apply");
-        Equal("example.custom-recipes", recipeType.Id, "recipe type query id");
+        Equal("mod.example:example.custom-recipes", recipeType.Id, "recipe type query id");
         False(GameEnums.TryGetRecipeTypeForRecipe(3999, out _), "missing recipe is skipped");
 
         var factory = CreateFactory(planetId: 7, entityId: 3, protoId: 1001, modelIndex: 0);

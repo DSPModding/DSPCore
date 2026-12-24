@@ -29,7 +29,7 @@ mod.Data(data => data.RegisterItem("machine", itemProto));
 mod.RegisterBuildBarItem(3, itemProto);
 ```
 
-`SetIconTag(...)` writes the newer DSP `ItemProto.IconTag` field. `UnlockAlways()` and related unlock helpers write the vanilla `UnlockKey`: `-1` means always unlocked, `-2` means enemy-drop unlock, and a positive value follows another item; `SetUnlockKey(...)` remains available when the raw value is needed. `SetGridIndex(...)` writes the native `ItemProto.GridIndex`; rows must be in 1..9 and cell indexes in 1..99, and out-of-range values throw `ArgumentOutOfRangeException` instead of carrying into an adjacent row or category. `TabSlot.GridIndex(...)` uses the same validation. `RegisterItem(...)` sends the current item to DSPCore's ProtoPipeline.
+`SetIconTag(...)` writes the newer DSP `ItemProto.IconTag` field. `UnlockAlways()` and related unlock helpers write the vanilla `UnlockKey`: `-1` means always unlocked, `-2` means enemy-drop unlock, and a positive value follows another item; `SetUnlockKey(...)` remains available when the raw value is needed. `SetGridIndex(...)` writes the native `ItemProto.GridIndex`; rows must be in 1..9 and cell indexes in 1..99, and out-of-range values throw `ArgumentOutOfRangeException` instead of carrying into an adjacent row or category. `tab.GridIndex(row, index)` uses the same validation. `RegisterItem(...)` sends the current item to DSPCore's ProtoPipeline.
 
 ## Custom item property display
 

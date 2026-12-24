@@ -16,11 +16,10 @@ ProtoAccess owns the author-facing capability of inspecting and modifying data r
 ```csharp
 mod.DataUpdates(data =>
 {
-    ItemProto? item = data.GetItem(1001);
-    if (item != null)
-    {
-        item.SetGridIndex(tab: 1, row: 1, index: 5);
-    }
+    var page = TabSlot.Vanilla(1);
+    data.GetItem(1001).SetGridIndex(page, 1, 5);
+    if (data.TryGetRecipe("other.mod:alloy", out var recipe))
+        recipe.SetGridIndex(page, 1, 6);
 });
 ```
 
@@ -31,7 +30,7 @@ mod.DataUpdates(data =>
 - `Data` is still mainly for declaring new protos. Cross-mod mutation belongs in `DataUpdates` or `DataFinalFixes`.
 - `CanMutate` expresses phase semantics only; it does not freeze returned objects. Authors still need to follow phase rules.
 - `Items` / `Recipes` / `Techs` / `Tutorials` merge current LDB objects and visible registrations by ID; later registered objects with the same ID win.
-- Pass the vanilla ID to `data.GetItem(1001)` or use a local or qualified stable key for mod content. Missing targets return `null`.
+- Pass the vanilla ID to `data.GetItem(1001)` or use a local or qualified stable key for mod content. `Get*` throws `InvalidOperationException` for missing targets. Use `TryGet*` for optional references.
 
 ## Examples
 

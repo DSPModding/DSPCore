@@ -27,7 +27,7 @@
 4. **Signal Icons Preview**:
    - Displays a read-only preview of loaded `signals` entries and reserves the workspace for Stage 4 signal grid editing.
 5. **Code & JSON Export**:
-   - **DSPCore C# Code**: ready-to-paste `mod.RegisterTab(...)` and `mod.DataUpdates(...)` / `mod.DataFinalFixes(...)` snippets using `TabSlot.GridIndex(...)`, `Position`, `PreTechs`, `SetPreTechsImplicit`, `SetHidden`, and `SetPage`.
+   - **DSPCore C# Code**: ready-to-paste `mod.RegisterTab(...)` and `mod.DataUpdates(...)` / `mod.DataFinalFixes(...)` snippets using `tab.GridIndex(row, index)`, `Position`, `PreTechs`, `SetPreTechsImplicit`, `SetHidden`, and `SetPage`.
    - **Incremental JSON Patch (`layout-overrides.json`)**: minimal diff JSON ideal for data-driven overhaul mods.
    - **Full Revised Tables JSON**: exports complete updated `tabs`, `items`, `recipes`, and `techs` filtered by modified entries, all entries, or a specific `sourceModGuid`.
 

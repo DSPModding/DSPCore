@@ -20,17 +20,10 @@ public static class ProtoAccessExample
     {
         mod.DataUpdates(data =>
         {
-            ItemProto? item = data.GetItem(1001);
-            if (item != null)
-            {
-                item.SetGridIndex(tab: 1, row: 1, index: 5);
-            }
-
-            RecipeProto? recipe = data.GetRecipe(1);
-            if (recipe != null)
-            {
-                recipe.SetGridIndex(tab: 1, row: 1, index: 6);
-            }
+            var page = TabSlot.Vanilla(1);
+            data.GetItem(1001).SetGridIndex(page, 1, 5);
+            if (data.TryGetRecipe("other.mod:alloy", out var recipe))
+                recipe.SetGridIndex(page, 1, 6);
         });
 
         mod.DataFinalFixes(data =>

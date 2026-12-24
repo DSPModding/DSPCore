@@ -2,7 +2,7 @@
 
 GameEnums 模块承接“扩展原版游戏枚举”的作者能力，例如新的配方类型、新的物品类型等。当前已实现自定义配方类型运行时限制、自定义物品类型声明，以及 DSPCore 预留 enum 槽的运行时映射。
 
-配方构建器的 `RecipeType("forge")` 在延迟解析时把配方加入已登记的类型，也可引用其他模组提供的类型。类型 ID 按登记原文匹配，保留原属主、名称、枚举值和机器限制。`RecipeType("forge", "Forge", "kiln", "other.mod:machine")` 为本模组声明类型，按物品稳定键解析机器，可先引用后登记。找不到类型或任一机器时发出警告，并跳过整次绑定。
+配方构建器的 `RecipeType("forge")` 在延迟解析时把配方加入已登记的类型，也可引用其他模组提供的类型。跨模组时写 `RecipeType("other.mod:forge")`，保留原属主、名称、枚举值和机器限制。`RecipeType("forge", "Forge", "kiln", "other.mod:machine")` 为本模组声明类型，按物品稳定键解析机器，可先引用后登记。找不到类型或任一机器时发出警告，并跳过整次绑定。
 
 ## 这个模块带来什么便利
 
@@ -27,7 +27,7 @@ mod.RegisterRecipeType("example-smelting", "ExampleSmelting", type =>
 
 `RecipeIds` 指定已有的配方。默认值 20 保留原有机器名单的并集规则。指定独立数值且名单为空时，机器类型须与配方类型一致。匹配器也可以放行额外的机器。
 
-配方类型的 `Id` 必填且不能为空白。同一 `Id` 只能由一个模组声明；其他模组复用同一 `Id` 会抛出 `InvalidOperationException` 并保留原声明。不同记录不能复用非预留的独立 `CustomEnumValue`（9 至 14、16 至 255），预留默认值 20 可由多个模组共用。
+配方类型的 `Id` 必填且不能为空白。模组只写本地键，框架自动附加归属。不同记录不能复用非预留的独立 `CustomEnumValue`（9 至 14、16 至 255），预留默认值 20 可由多个模组共用。
 
 用 `DspCore.Bind(this)` 返回的 `ModContext` 登记，查询返回只读描述。
 
@@ -51,7 +51,7 @@ mod.RegisterItemType("example-star-ring-items", "Star Ring Items", type =>
 
 未指定的记录继续落在预留值 `100`，与其他模组的默认声明兼容。
 
-物品类型的 `Id` 同样必填且不能为空白。不同模组不能复用同一 `Id`；非预留的独立 `CustomEnumValue`（12 至 255）也不能被其他记录占用。省略该值或显式使用预留值 `100` 的记录可以跨模组共存，按值查询返回最后登记的记录。
+物品类型的 `Id` 同样必填且不能为空白。不同模组可复用同一短键。非预留的独立 `CustomEnumValue`（12 至 255）也不能被其他记录占用。省略该值或显式使用预留值 `100` 的记录可以跨模组共存，按值查询返回最后登记的记录。
 
 也可以在已经拿到 `ItemProto` 时直接标记：
 
@@ -102,7 +102,7 @@ var registration = mod.RegisterRecipeTypeMatcher((ERecipeType)12,
 
 选择器、生产计算与原版蓝图复制/粘贴/预建体应用（`BuildingParameters` 的 5 处配方类型比较）共用匹配器。同一机器类型的多个匹配器按注册顺序组合，任一匹配器接受即放行；某个匹配器抛异常时 DSPCore 会上报并继续评估后面的匹配器。机器类型必须是 1 至 255 的有效字节值；`None`、负数或越界值会在登记前抛出 `ArgumentOutOfRangeException`，不会落入其他槽位。请保留返回的句柄，卸载时调用 `Dispose()`；释放句柄只移除本次登记，其他匹配器继续生效。
 
-用 `mod.GetRecipeTypeRuntimeId(id)` 或 `mod.GetItemTypeRuntimeId(id)` 获取类型运行时编号。首次调用分配编号，后续调用沿用同一类型的编号。
+用 `mod.GetOrAssignRecipeTypeRuntimeId(id)` 或 `mod.GetOrAssignItemTypeRuntimeId(id)` 获取类型运行时编号。首次调用分配编号，后续调用沿用同一类型的编号。
 
 ## 示例
 

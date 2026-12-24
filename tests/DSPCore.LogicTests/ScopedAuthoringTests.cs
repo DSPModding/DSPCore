@@ -31,8 +31,9 @@ internal static partial class Program
                 options.AssemblerItemIds = [item.ID];
                 options.CustomEnumValue = 9;
             });
-            Reject<InvalidOperationException>(() => b.RegisterItemType("machines", "Other"));
-            Equal("scope.a", GameEnums.GetItemTypes().Single().OwnerModGuid, "foreign registration cannot replace item type");
+            b.RegisterItemType("machines", "Other");
+            Reject<ArgumentException>(() => b.RegisterItemType("scope.a:machines", "Other"));
+            Equal("scope.a", GameEnums.GetItemTypes().Single(x => x.ItemIds?.Contains(item.ID) == true).OwnerModGuid, "foreign registration cannot replace item type");
             var casting = GameEnums.GetRecipeTypes().Single();
             Equal("scope.b", casting.OwnerModGuid, "recipe type owner");
             Equal(item.ID, casting.AssemblerItemIds!.Single(), "another mod's machine remains the target");

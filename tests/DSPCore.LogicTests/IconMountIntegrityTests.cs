@@ -44,6 +44,7 @@ internal static class IconMountIntegrityTests
         });
         try
         {
+            File.Copy(Path.Combine(pngDir, "icon.png"), Path.Combine(root, "second.png"));
             CheckResourcePaths(root, spriteA, spriteB);
             var packA = ModResources.Pack("mod.a", root);
             var mountA = packA.MountAssetBundle("dirA/same.bundle", "Assets/Test/Case/", "assets/icons/");
@@ -97,6 +98,7 @@ internal static class IconMountIntegrityTests
             True(VirtualIcons.TryGet("Assets/Test/AliasB/Machine", out var machineB) && ReferenceEquals(spriteB, machineB));
             True(VirtualIcons.TryGet("Assets/Test/AliasA/Machine", out var machineA) && ReferenceEquals(spriteA, machineA));
             ExistingProtoIcons(spriteA, spriteB);
+            BuilderIconPaths(packA, spriteA, spriteB);
             True(ModResources.TryGetAssetBundle("same.bundle", out var byName));
             True(ReferenceEquals(aliasMountA.Bundle, byName));
             True(ModResources.TryGetAssetBundle(pathA, out var byPathA));
@@ -258,6 +260,59 @@ internal static class IconMountIntegrityTests
             LDB.recipes.dataArray = recipes;
             LDB.techs.dataArray = techs;
             LDB.signals.dataArray = signals;
+        }
+    }
+
+    private static void BuilderIconPaths(ModResourcePack pack, Sprite vanilla, Sprite mounted)
+    {
+        const string owner = "mod.fe";
+        const string path = "Icons/Tech/1134";
+        const string late = "Assets/Test/Late/Machine";
+        const string ready = "Assets/Test/AliasB/Machine";
+        var item = new ItemProtoBuilder(owner, "latest", new ItemProto { ID = 8201 }).Icon(late).Icon(ready).Proto;
+        var file = new ItemProtoBuilder(owner, "file", new ItemProto { ID = 8202 }).Icon(ready).Icon("second.png").Proto;
+        var recipe = new RecipeProtoBuilder(owner, "latest", new RecipeProto { ID = 8203 })
+            .Icon(late).Icon("Icons/Missing", fallbackPath: path).Proto;
+        var tech = new TechProtoBuilder(owner, "latest", new TechProto { ID = 8204 })
+            .Icon("Icons/Missing", fallbackPath: ready).Proto;
+        var copy = new ItemProtoBuilder(owner, "copy", new ItemProto { ID = 8205 }).Icon(late).Icon(path).Proto;
+        Equal(path, copy.IconPath);
+        var reused = new ItemProtoBuilder(owner, "reuse", new ItemProto { ID = 8206 })
+            .Icon(copy.IconPath, fallbackPath: ready).Proto;
+        var diskFallback = new ItemProtoBuilder(owner, "disk-fallback", new ItemProto { ID = 8208 })
+            .Icon("Icons/Missing", fallbackPath: "second.png").Proto;
+        var edited = new ItemProtoBuilder(owner, "edited", new ItemProto { ID = 8209 }).Icon(late).Proto;
+        edited.IconPath = path;
+        var inherited = new RecipeProto { ID = 8207, Results = [item.ID] };
+        pack.MountAssetBundle("dirA/same.bundle", "Assets/Test/Late/", "assets/icons/");
+        Equal(ready, item.IconPath);
+        Equal(path, copy.IconPath);
+        var items = LDB.items.dataArray;
+        var recipes = LDB.recipes.dataArray;
+        var techs = LDB.techs.dataArray;
+        try
+        {
+            LDB.items.dataArray = [item, file, copy, reused, diskFallback, edited];
+            LDB.recipes.dataArray = [recipe, inherited];
+            LDB.techs.dataArray = [tech];
+            for (var pass = 0; pass < 2; pass++)
+            {
+                IconRuntime.ApplyIcons();
+                True(item.IconPath == ready && item.IconSprite == mounted);
+                True(copy.IconPath == path && copy.IconSprite == vanilla && reused.IconSprite == vanilla);
+                True(edited.IconPath == path && edited.IconSprite == vanilla);
+                True(file.IconPath == "" && file.IconSprite != null && file.IconSprite != mounted);
+                True(diskFallback.IconPath == "" && diskFallback.IconSprite != null);
+                True(recipe.IconPath == path && recipe.IconSprite == vanilla && recipe.hasIcon);
+                True(tech.IconPath == ready && tech.IconSprite == mounted);
+                True(inherited.IconPath == "" && inherited.IconSprite == mounted && !inherited.hasIcon);
+            }
+        }
+        finally
+        {
+            LDB.items.dataArray = items;
+            LDB.recipes.dataArray = recipes;
+            LDB.techs.dataArray = techs;
         }
     }
 

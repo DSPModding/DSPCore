@@ -62,10 +62,15 @@ public sealed partial class ProtoPhaseContext
     /// Finds an item proto visible in the current phase.
     /// </summary>
     /// <param name="itemId">物品 ID。Item ID.</param>
-    /// <returns>物品原型；找不到时返回 null。Item proto, or null when missing.</returns>
-    public ItemProto? GetItem(int itemId)
+    /// <returns>物品原型；缺失时抛出异常。Item proto, throws if missing.</returns>
+    public ItemProto GetItem(int itemId) =>
+        TryGetItem(itemId, out var proto) ? proto : throw new InvalidOperationException($"{OwnerModGuid}: unknown Item '{itemId}' during {Phase}.");
+
+    /// <summary>尝试查找当前阶段可见的 ItemProto。Tries to find a visible ItemProto in this phase.</summary>
+    public bool TryGetItem(int itemId, out ItemProto proto)
     {
-        return Access.FindItem(itemId);
+        proto = (Access.FindItem(itemId))!;
+        return proto != null;
     }
 
     /// <summary>
@@ -73,12 +78,17 @@ public sealed partial class ProtoPhaseContext
     /// Finds a visible item proto by stable key; keys without ':' default to the current mod, while 'modGuid:key' queries across mods.
     /// </summary>
     /// <param name="keyOrQualifiedKey">模组内稳定键或跨模组标识符。Local stable key or cross-mod identifier.</param>
-    /// <returns>物品原型；找不到时返回 null。Item proto, or null when missing.</returns>
-    public ItemProto? GetItem(string keyOrQualifiedKey)
+    /// <returns>物品原型；缺失时抛出异常。Item proto, throws if missing.</returns>
+    public ItemProto GetItem(string keyOrQualifiedKey) =>
+        TryGetItem(keyOrQualifiedKey, out var proto) ? proto : throw new InvalidOperationException($"{OwnerModGuid}: unknown Item '{keyOrQualifiedKey}' during {Phase}.");
+
+    /// <summary>尝试查找当前阶段可见的 ItemProto。Tries to find a visible ItemProto in this phase.</summary>
+    public bool TryGetItem(string keyOrQualifiedKey, out ItemProto proto)
     {
-        return ResolveKeyParts(keyOrQualifiedKey, out var owner, out var key)
+        proto = (ResolveKeyParts(keyOrQualifiedKey, out var owner, out var key)
             ? Access.FindItem(owner, key)
-            : null;
+            : null)!;
+        return proto != null;
     }
 
     /// <summary>
@@ -86,10 +96,15 @@ public sealed partial class ProtoPhaseContext
     /// Finds a recipe proto visible in the current phase.
     /// </summary>
     /// <param name="recipeId">配方 ID。Recipe ID.</param>
-    /// <returns>配方原型；找不到时返回 null。Recipe proto, or null when missing.</returns>
-    public RecipeProto? GetRecipe(int recipeId)
+    /// <returns>配方原型；缺失时抛出异常。Recipe proto, throws if missing.</returns>
+    public RecipeProto GetRecipe(int recipeId) =>
+        TryGetRecipe(recipeId, out var proto) ? proto : throw new InvalidOperationException($"{OwnerModGuid}: unknown Recipe '{recipeId}' during {Phase}.");
+
+    /// <summary>尝试查找当前阶段可见的 RecipeProto。Tries to find a visible RecipeProto in this phase.</summary>
+    public bool TryGetRecipe(int recipeId, out RecipeProto proto)
     {
-        return Access.FindRecipe(recipeId);
+        proto = (Access.FindRecipe(recipeId))!;
+        return proto != null;
     }
 
     /// <summary>
@@ -97,12 +112,17 @@ public sealed partial class ProtoPhaseContext
     /// Finds a visible recipe proto by stable key; keys without ':' default to the current mod, while 'modGuid:key' queries across mods.
     /// </summary>
     /// <param name="keyOrQualifiedKey">模组内稳定键或跨模组标识符。Local stable key or cross-mod identifier.</param>
-    /// <returns>配方原型；找不到时返回 null。Recipe proto, or null when missing.</returns>
-    public RecipeProto? GetRecipe(string keyOrQualifiedKey)
+    /// <returns>配方原型；缺失时抛出异常。Recipe proto, throws if missing.</returns>
+    public RecipeProto GetRecipe(string keyOrQualifiedKey) =>
+        TryGetRecipe(keyOrQualifiedKey, out var proto) ? proto : throw new InvalidOperationException($"{OwnerModGuid}: unknown Recipe '{keyOrQualifiedKey}' during {Phase}.");
+
+    /// <summary>尝试查找当前阶段可见的 RecipeProto。Tries to find a visible RecipeProto in this phase.</summary>
+    public bool TryGetRecipe(string keyOrQualifiedKey, out RecipeProto proto)
     {
-        return ResolveKeyParts(keyOrQualifiedKey, out var owner, out var key)
+        proto = (ResolveKeyParts(keyOrQualifiedKey, out var owner, out var key)
             ? Access.FindRecipe(owner, key)
-            : null;
+            : null)!;
+        return proto != null;
     }
 
     /// <summary>
@@ -110,10 +130,15 @@ public sealed partial class ProtoPhaseContext
     /// Finds a tech proto visible in the current phase.
     /// </summary>
     /// <param name="techId">科技 ID。Tech ID.</param>
-    /// <returns>科技原型；找不到时返回 null。Tech proto, or null when missing.</returns>
-    public TechProto? GetTech(int techId)
+    /// <returns>科技原型；缺失时抛出异常。Tech proto, throws if missing.</returns>
+    public TechProto GetTech(int techId) =>
+        TryGetTech(techId, out var proto) ? proto : throw new InvalidOperationException($"{OwnerModGuid}: unknown Tech '{techId}' during {Phase}.");
+
+    /// <summary>尝试查找当前阶段可见的 TechProto。Tries to find a visible TechProto in this phase.</summary>
+    public bool TryGetTech(int techId, out TechProto proto)
     {
-        return Access.FindTech(techId);
+        proto = (Access.FindTech(techId))!;
+        return proto != null;
     }
 
     /// <summary>
@@ -121,12 +146,17 @@ public sealed partial class ProtoPhaseContext
     /// Finds a visible tech proto by stable key; keys without ':' default to the current mod, while 'modGuid:key' queries across mods.
     /// </summary>
     /// <param name="keyOrQualifiedKey">模组内稳定键或跨模组标识符。Local stable key or cross-mod identifier.</param>
-    /// <returns>科技原型；找不到时返回 null。Tech proto, or null when missing.</returns>
-    public TechProto? GetTech(string keyOrQualifiedKey)
+    /// <returns>科技原型；缺失时抛出异常。Tech proto, throws if missing.</returns>
+    public TechProto GetTech(string keyOrQualifiedKey) =>
+        TryGetTech(keyOrQualifiedKey, out var proto) ? proto : throw new InvalidOperationException($"{OwnerModGuid}: unknown Tech '{keyOrQualifiedKey}' during {Phase}.");
+
+    /// <summary>尝试查找当前阶段可见的 TechProto。Tries to find a visible TechProto in this phase.</summary>
+    public bool TryGetTech(string keyOrQualifiedKey, out TechProto proto)
     {
-        return ResolveKeyParts(keyOrQualifiedKey, out var owner, out var key)
+        proto = (ResolveKeyParts(keyOrQualifiedKey, out var owner, out var key)
             ? Access.FindTech(owner, key)
-            : null;
+            : null)!;
+        return proto != null;
     }
 
     /// <summary>
@@ -134,10 +164,15 @@ public sealed partial class ProtoPhaseContext
     /// Finds a tutorial proto visible in the current phase.
     /// </summary>
     /// <param name="tutorialId">教程 ID。Tutorial ID.</param>
-    /// <returns>教程原型；找不到时返回 null。Tutorial proto, or null when missing.</returns>
-    public TutorialProto? GetTutorial(int tutorialId)
+    /// <returns>教程原型；缺失时抛出异常。Tutorial proto, throws if missing.</returns>
+    public TutorialProto GetTutorial(int tutorialId) =>
+        TryGetTutorial(tutorialId, out var proto) ? proto : throw new InvalidOperationException($"{OwnerModGuid}: unknown Tutorial '{tutorialId}' during {Phase}.");
+
+    /// <summary>尝试查找当前阶段可见的 TutorialProto。Tries to find a visible TutorialProto in this phase.</summary>
+    public bool TryGetTutorial(int tutorialId, out TutorialProto proto)
     {
-        return Access.FindTutorial(tutorialId);
+        proto = (Access.FindTutorial(tutorialId))!;
+        return proto != null;
     }
 
     /// <summary>
@@ -145,12 +180,17 @@ public sealed partial class ProtoPhaseContext
     /// Finds a visible tutorial proto by stable key; keys without ':' default to the current mod, while 'modGuid:key' queries across mods.
     /// </summary>
     /// <param name="keyOrQualifiedKey">模组内稳定键或跨模组标识符。Local stable key or cross-mod identifier.</param>
-    /// <returns>教程原型；找不到时返回 null。Tutorial proto, or null when missing.</returns>
-    public TutorialProto? GetTutorial(string keyOrQualifiedKey)
+    /// <returns>教程原型；缺失时抛出异常。Tutorial proto, throws if missing.</returns>
+    public TutorialProto GetTutorial(string keyOrQualifiedKey) =>
+        TryGetTutorial(keyOrQualifiedKey, out var proto) ? proto : throw new InvalidOperationException($"{OwnerModGuid}: unknown Tutorial '{keyOrQualifiedKey}' during {Phase}.");
+
+    /// <summary>尝试查找当前阶段可见的 TutorialProto。Tries to find a visible TutorialProto in this phase.</summary>
+    public bool TryGetTutorial(string keyOrQualifiedKey, out TutorialProto proto)
     {
-        return ResolveKeyParts(keyOrQualifiedKey, out var owner, out var key)
+        proto = (ResolveKeyParts(keyOrQualifiedKey, out var owner, out var key)
             ? Access.FindTutorial(owner, key)
-            : null;
+            : null)!;
+        return proto != null;
     }
 
     /// <summary>
@@ -290,19 +330,20 @@ public sealed partial class ProtoPhaseContext
         return new ItemProtoBuilder(OwnerModGuid, stableId.Key, item);
     }
 
-    /// <summary>按编号克隆物品，默认沿用源名称。Clones an item by ID and keeps its name by default.</summary>
+    /// <summary>按编号克隆物品，默认使用新稳定键作为名称。Clones an item using its new key as the default name.</summary>
     public ItemProtoBuilder CloneItem(ProtoStableId stableId, int sourceItemId) =>
-        CloneFrom(stableId, GetItem(sourceItemId) ?? throw new InvalidOperationException($"Unknown item {sourceItemId}."), null);
+        CloneFrom(stableId, GetItem(sourceItemId), null);
 
     /// <summary>克隆建筑及其模型，模型起始编号默认自动分配。Clones a building and its models with an automatically assigned starting index by default.</summary>
     public ItemProtoBuilder CloneBuilding(ProtoStableId stableId, int sourceItemId, int modelIndex = 0) =>
-        CloneFrom(stableId, GetItem(sourceItemId) ?? throw new InvalidOperationException($"Unknown building {sourceItemId}."), modelIndex);
+        CloneFrom(stableId, GetItem(sourceItemId), modelIndex);
 
     private ItemProtoBuilder CloneFrom(ProtoStableId stableId, ItemProto source, int? modelIndex)
     {
         if (stableId == null) throw new ArgumentNullException(nameof(stableId));
         var clone = ItemProtoBuilder.CloneItemFields(source);
         clone.ID = 0;
+        clone.Name = stableId.Key;
         var models = modelIndex.HasValue ? CloneModels(source, stableId.Key, modelIndex.Value) : Array.Empty<ModelProto>();
         if (models.Length != 0)
         {

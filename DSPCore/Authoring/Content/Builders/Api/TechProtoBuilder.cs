@@ -202,13 +202,11 @@ public sealed class TechProtoBuilder
         return this;
     }
 
-    /// <summary>
-    /// 为科技绑定自定义图标。
-    /// Binds a custom icon to the tech.
-    /// </summary>
-    public TechProtoBuilder Icon(string assetPath, string? fallbackIconId = null)
+    /// <summary>按路径绑定科技图标，主路径加载失败时尝试备用路径。Binds the tech icon by path and tries the fallback path if loading fails.</summary>
+    public TechProtoBuilder Icon(string assetPath, string? fallbackPath = null)
     {
-        return BindIcon(DspCore.Resources.ResolvePath(ownerModGuid, assetPath), fallbackIconId, assetPath);
+        if (string.IsNullOrWhiteSpace(assetPath)) throw new ArgumentException("An icon path is required.", nameof(assetPath));
+        return BindIcon(DspCore.Resources.ResolvePath(ownerModGuid, assetPath), virtualPath: assetPath, fallbackPath: fallbackPath);
     }
 
     /// <summary>将 AB 包中的图标绑定到科技。 Binds an AssetBundle icon to the tech.</summary>
@@ -219,14 +217,13 @@ public sealed class TechProtoBuilder
     internal TechProtoBuilder IconFromEmbedded(string resourceName, string? fallbackIconId = null, Assembly? assembly = null) =>
         BindIcon(IconAssetPaths.Embedded(assembly ?? DspCore.Diagnostics.GetBoundAssembly(ownerModGuid), resourceName), fallbackIconId);
 
-    private TechProtoBuilder BindIcon(string path, string? fallbackIconId, string? virtualPath = null)
+    private TechProtoBuilder BindIcon(string path, string? fallbackIconId = null, string? virtualPath = null, string? fallbackPath = null)
     {
-        VirtualIcons.AssignIconPath(Proto, virtualPath);
-        DspCore.Icons.Register(new IconDescriptor(ownerModGuid + ".icon.tech." + stableKey, ownerModGuid, path, fallbackIconId, ProtoKind.Tech, Proto.ID)
+        VirtualIcons.AssignIconPath(Proto, new IconDescriptor(ownerModGuid + ".icon.tech." + stableKey, ownerModGuid, path, fallbackIconId, ProtoKind.Tech, Proto.ID)
         {
             TargetProtoIdResolver = () => Proto.ID,
             VirtualPath = virtualPath
-        });
+        }, fallbackPath);
         return this;
     }
 
@@ -274,7 +271,7 @@ public sealed class TechProtoBuilder
 
         internal void Defer(TechProtoBuilder builder, string key, int points)
         {
-            if (pending.Count == 0) ProtoBuilderResolutionRuntime.Defer(() => Resolve(builder));
+            if (pending.Count == 0) ProtoBuilderResolutionRuntime.Defer(builder.Proto, () => Resolve(builder));
             pending.Add((readIds(builder.Proto)?.Length ?? 0, key, points));
         }
 
@@ -286,7 +283,7 @@ public sealed class TechProtoBuilder
                 if (ProtoBuilderResolutionRuntime.TryResolveSymbolicId(Kind, builder.ownerModGuid, entry.Key, out var id))
                     Insert(builder.Proto, entry.Index, id, entry.Points);
                 else
-                    DspCore.Logger?.LogWarning($"Tech {builder.QualifiedKey} could not resolve {Kind} '{entry.Key}'.");
+                    ProtoBuilderResolutionRuntime.Reject(builder.Proto, $"Missing {Kind} '{entry.Key}'.");
             }
             pending.Clear();
         }

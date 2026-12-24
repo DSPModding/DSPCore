@@ -35,8 +35,8 @@ const code = exporter.generateCSharp();
 assert.ok(code.includes('internal static class LayoutOverrides'));
 assert.deepEqual(JSON.parse(exporter.generateFullRevisedTables()).iconSet, state.iconSet);
 for (const snippet of [
-  'mod.RegisterTab("tab"', 'TabSlot.GridIndex(tab3, row: 1, index: 1)',
-  'TabSlot.TryGet("other:build", out var recipe1Tab)', 'TabSlot.GridIndex(recipe1Tab, row: 2, index: 1)',
+  'mod.RegisterTab("tab"', 'tab3.GridIndex(row: 1, index: 1)',
+  'TabSlot.TryGet("other:build", out var recipe1Tab)', 'recipe1Tab.GridIndex(row: 2, index: 1)',
   'tech1001.Name = "A \\"quoted\\"\\nname\\u2028end";', 'tech1001.RefreshTranslation()',
   'TryGetTechId("tech-1951", out int pre1001_1951)', 'new[] { pre1001_1951, 1002 }',
   'data.CreateTech("tech-1951", ResearchCost.Hash(100, new ItemAmount(6001, 10))).Name("new 1951")', 'SetPreTechsImplicit(pre1001_1952)', '.PreTech("tech-1952")'

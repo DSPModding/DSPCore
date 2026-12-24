@@ -71,11 +71,12 @@
 | --- | --- | --- |
 | 添加物品 | `data.CreateItem(key, type, stackSize, iconPath, iconTag, gridIndex)` | 稳定键兼作名称键。仅名称另有翻译键时用 `.Name(...)`。文本图标标签限 1 至 6 位英文字母或数字。 |
 | 添加内部物品 | `data.CreateHiddenItem(key, type, stackSize)` | 隐藏格位，可按需添加图标和标签。 |
+| 复用已有建筑 | `data.CloneBuilding(key, sourceItemId)` | 一次克隆物品和模型，按需修改格位和文本标签。 |
 | 添加建筑 | `data.CreateBuilding(key, prefabPath, stackSize, iconPath, iconTag, gridIndex)` | 自动关联模型。用 `.BuildBar(4)` 让框架在第 4 类排位。 |
-| 添加配方 | `data.CreateRecipe("core", [new(plate, 2)], [new(core)])` | 两个数组依次是原料和产物。可查到的首产物提供名称、标签和格位，图标交给游戏处理。 |
+| 添加配方 | `data.CreateRecipe("core", [new(plate, 2)], [new(core)])` | 两个数组依次是原料和产物。名称键默认为配方稳定键，首产物提供标签和格位，图标交给游戏处理。 |
 | 解锁配方 | `data.CreateTech(key, cost).UnlockRecipe(recipe.Id)` | 一项科技可连续解锁多条配方。按时长和总量用 `ResearchCost.Seconds`，按哈希总量和每哈希点数用 `ResearchCost.Hash`。 |
 
-格位由 `TabSlot.GridIndex(tab, row, index)` 生成，明确隐藏才传 0。科技位置可用布局编辑器确认后导出 C#。跨模组引用和更多示例见[构建器文档](DSPCore/Authoring/Content/Builders/README.md)。使用 AI 辅助开发时可提供[模组开发指南](DSPCore/Authoring/AI.md)。
+通过 `TabSlot.Vanilla(1)`、`TabSlot.Vanilla(2)` 或 `mod.RegisterTab(id, titleKey, iconPath)` 取得分页。格位由 `tab.GridIndex(row, index)` 生成，明确隐藏才传 0。科技位置可用布局编辑器确认后导出 C#。跨模组引用和更多示例见[构建器文档](DSPCore/Authoring/Content/Builders/README.md)。使用 AI 辅助开发时可提供[模组开发指南](DSPCore/Authoring/AI.md)。
 
 **起步层**用 `DspCore.Bind(this)` 取得 `mod`，绑定资源并在 `mod.Data` 中创建内容。**进阶层**用 `mod` 登记窗口、设置、实体组件、建造栏和存档。**生态层**按需接入 `Interop`、`Multiplayer`、`Production` 和旧档迁移。遇到冲突时从 `Errors.BuildDiagnosticText()` 查看双方及目标。
 
@@ -135,22 +136,22 @@ TabSlot tab = mod.RegisterTab("quantum", "tab.quantum.title", "Assets/quantum/ta
 mod.Data(data =>
 {
     var chip = data.CreateItem("quantum-chip", EItemType.Component, 200,
-        "Assets/quantum/chip", "qchip", TabSlot.GridIndex(tab, 1, 1))
-        .Name("item.quantum_chip.name").Description("item.quantum_chip.desc");
+        "Assets/quantum/chip", "qchip", tab.GridIndex(1, 1))
+        .Description("item.quantum_chip.desc");
 
-    data.CloneBuilding("quantum-assembler", sourceItemId: 2305).Name("item.quantum_assembler.name")
+    data.CloneBuilding("quantum-assembler", sourceItemId: 2305)
         .Grid(tab, row: 1, index: 2)
         .BuildBar(category: 3)
         .Icon("Assets/quantum/assembler")
         .ConfigurePrefab(prefab => prefab.assemblerSpeed = 10000 * speedMul.Value);
 
-    data.CreateRecipe("make-quantum-chip", [new(1305)], [new(chip)])
-        .Name("recipe.make_quantum_chip.name").TimeSeconds(2);
+    data.CreateRecipe("quantum-chip", [new(1305)], [new(chip)])
+        .TimeSeconds(2);
 
-    data.CreateTech("quantum-tech", ResearchCost.Seconds(60, new ItemAmount(6004, 10))).Name("tech.quantum_crafting.name")
+    data.CreateTech("quantum-tech", ResearchCost.Seconds(60, new ItemAmount(6004, 10)))
         .Description("tech.quantum_crafting.desc", "tech.quantum_crafting.conclusion")
         .PreTech(1312)
-        .UnlockRecipe("make-quantum-chip");
+        .UnlockRecipe("quantum-chip");
 });
 ```
 
@@ -194,7 +195,7 @@ private sealed class ModSaveState
 }
 
 // 自动序列化基本类型、数组、List<T>、HashSet<T>、Dictionary<K,V> 与嵌套 [CoreSaveField] 对象
-var state = mod.SaveAuto<ModSaveState>();
+var state = mod.Save.RegisterAuto<ModSaveState>();
 
 // 按字符串键把自定义实体组件挂到自定义建筑（无 EntityData 结构体膨胀，运行时无锁 O(1) 查询）
 mod.RegisterComponentForItem<QuantumAssemblerComponent>("assembler", "quantum-assembler");
@@ -262,7 +263,7 @@ mod.RegisterBlueprint(
 | 内容文件 | `mod.ImportContentFile` / `mod.ImportEmbeddedContent` | 从模组目录或程序集导入编辑器 JSON | [数据阶段](DSPCore/Authoring/Content/DataPhases/README.md) |
 | 模组悬浮球 | `mod.AddHudEntry(id, titleKey, onClick)` | 可拖动、可折叠的共享入口 | [界面](DSPCore/Authoring/Interface/UI/README.md) |
 | 自定义矿脉与星球主题 | `mod.CreateVein` / `mod.ModifyPlanetTheme` / `theme.SetVeinDistribution` | 稳定分配 15..63 中的编号，必选普通或珍奇分区，自动着色，生成分布单独设置 | [Veins](DSPCore/Authoring/Content/Veins/README.md) / [PlanetThemes](DSPCore/Authoring/Content/PlanetThemes/README.md) |
-| 存档与全局存档 | `mod.SaveAuto<T>` / `mod.GlobalSaveAuto<T>` / `mod.Save` / `SaveBlockFormat` | `.dspcore` 独立存档、集合/嵌套对象自动序列化与跨存档 `GlobalSaves.dspcore` | [Saves](DSPCore/Authoring/Simulation/Saves/README.md) |
+| 存档与全局存档 | `mod.Save.RegisterAuto<T>` / `mod.GlobalSave.RegisterAuto<T>` / `mod.Save.Register` / `DspCore.SaveGlobal()` / `SaveBlockFormat` | `.dspcore` 独立存档、集合/嵌套对象自动序列化与跨存档 `GlobalSaves.dspcore` | [Saves](DSPCore/Authoring/Simulation/Saves/README.md) |
 
 ### Interface（界面与交互）
 
@@ -292,7 +293,7 @@ mod.RegisterBlueprint(
 | --- | --- | --- |
 | `CommonAPI` | [接管可投射的分页、按键和翻译](DSPCore/Compatibility/Takeover/README.md)，保留原编号和旧调用对象 | `ModContext`、`Builders`、`Tabs`、`KeyBinds`、`GameEnums`、`Components`、`PlanetSystems` |
 | `LDBTool` | 按原型类型接管可用队列与编辑回调，冲突组保留旧处理 | `mod.Data` / `mod.DataUpdates` / `mod.DataFinalFixes` 与流式构建器 |
-| `DSPModSave` | 独立 `.dspcore` 存档互不干扰，兼容桥接旧 `.moddsv` 迁移导入 | `mod.SaveAuto<TState>` / `mod.GlobalSaveAuto<TState>` / `mod.Save` |
+| `DSPModSave` | 独立 `.dspcore` 存档互不干扰，兼容桥接旧 `.moddsv` 迁移导入 | `mod.Save.RegisterAuto<TState>` / `mod.GlobalSave.RegisterAuto<TState>` / `mod.Save.Register` |
 | `BuildBarTool` | `UIBuildMenu.StaticLoad` 补丁排在其后，保护作者默认与玩家覆盖层 | `mod.RegisterBuildBarItem` / `ItemProtoBuilder.BuildBar` |
 | `RebindBuildBar` | 首次无 DSPCore 建造栏存档时导入 `CustomBarBind.cfg` 第 1 行配置；不接管其自有 UI | 玩家可直接使用 DSPCore 原版建造栏热键重绑/清空 |
 

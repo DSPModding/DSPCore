@@ -130,17 +130,17 @@ public static partial class ModExtensions
     }
 
     /// <summary>获取或分配配方类型的运行时编号。Gets or assigns a runtime ID for a recipe type.</summary>
-    public static int GetRecipeTypeRuntimeId(this ModContext mod, string id)
+    public static int GetOrAssignRecipeTypeRuntimeId(this ModContext mod, string id)
     {
         if (mod == null) throw new System.ArgumentNullException(nameof(mod));
-        return DspCore.GameEnums.GetOrAssignRecipeTypeRuntimeId(id);
+        return DspCore.GameEnums.GetOrAssignRecipeTypeRuntimeId(mod.LocalKey(id));
     }
 
     /// <summary>获取或分配物品类型的运行时编号。Gets or assigns a runtime ID for an item type.</summary>
-    public static int GetItemTypeRuntimeId(this ModContext mod, string id)
+    public static int GetOrAssignItemTypeRuntimeId(this ModContext mod, string id)
     {
         if (mod == null) throw new System.ArgumentNullException(nameof(mod));
-        return DspCore.GameEnums.GetOrAssignItemTypeRuntimeId(id);
+        return DspCore.GameEnums.GetOrAssignItemTypeRuntimeId(mod.LocalKey(id));
     }
 
     /// <summary>登记本模组的配方类型及适用机器。Registers a recipe type and its allowed machines for this mod.</summary>
@@ -149,7 +149,7 @@ public static partial class ModExtensions
         if (mod == null) throw new System.ArgumentNullException(nameof(mod));
         var options = new RecipeTypeOptions();
         configure?.Invoke(options);
-        DspCore.GameEnums.Register(new RecipeTypeDescriptor(id, mod.Guid, displayName, options.RecipeIds, options.AssemblerItemIds, options.CustomEnumValue));
+        DspCore.GameEnums.Register(new RecipeTypeDescriptor(mod.LocalKey(id), mod.Guid, displayName, options.RecipeIds, options.AssemblerItemIds, options.CustomEnumValue));
     }
 
     /// <summary>登记本模组的物品类型。Registers an item type for this mod.</summary>
@@ -158,7 +158,7 @@ public static partial class ModExtensions
         if (mod == null) throw new System.ArgumentNullException(nameof(mod));
         var options = new ItemTypeOptions();
         configure?.Invoke(options);
-        DspCore.GameEnums.Register(new ItemTypeDescriptor(id, mod.Guid, displayName, options.ItemIds, options.CustomEnumValue));
+        DspCore.GameEnums.Register(new ItemTypeDescriptor(mod.LocalKey(id), mod.Guid, displayName, options.ItemIds, options.CustomEnumValue));
     }
 }
 

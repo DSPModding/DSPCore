@@ -186,7 +186,7 @@ internal static partial class Program
         var active = ProtoIds.GetSnapshot().Entries.Single(e => e.Kind == ProtoKind.Model);
         Equal((1102, 2), (active.RuntimeId, active.Count), "no partial range in snapshot");
         var later = new ProtoPhaseContext("valid", CoreDataPhase.DataUpdates, DspCore.ProtoRegistration);
-        True(later.GetModel("secondary:tower") == null && later.GetModel(1101) == null, "invalid ranges invisible");
+        True(!later.TryGetModel("secondary:tower", out _) && !later.TryGetModel(1101, out _), "invalid ranges invisible");
         True(later.TryGetModelId("moved:tower", out int id) && id == 1106, "already returned ID kept");
         ProtoRegistrationRuntime.RebuildDerivedCaches();
         ModelRuntime.ConfigurePrefab(rejected!);
@@ -213,7 +213,7 @@ internal static partial class Program
         Equal(2, ProtoIds.GetSnapshot().Entries.Count, "only valid entries active");
         True(registry.TryResolveId(ProtoKind.Item, "bad:bad", out var prior) && prior == 9400, "returned assignment retained");
         var later = new ProtoPhaseContext("c", CoreDataPhase.DataUpdates, registry);
-        True(later.GetItem("bad:bad") == null && ReferenceEquals(good, later.GetItem(9401)), "rejected entries invisible");
+        True(!later.TryGetItem("bad:bad", out _) && ReferenceEquals(good, later.GetItem(9401)), "rejected entries invisible");
         Equal(3, DspCore.Errors.Reports.Count, "one report per rejected entry");
         True(DspCore.Errors.Reports.Any(e => e.Message.Contains("9401") && e.Message.Contains("a/Item") && e.Message.Contains("b/Item")), "conflict identifies both mods");
         var replacement = later.RegisterItem(new ItemProto { ID = 1001 });

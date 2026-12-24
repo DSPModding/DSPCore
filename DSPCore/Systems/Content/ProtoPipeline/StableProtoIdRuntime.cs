@@ -258,6 +258,20 @@ internal static class StableProtoIdRuntime
         }
     }
 
+    // Keep the persisted reservation for a later corrected declaration, but never expose a rejected ID.
+    internal static void Discard(ProtoRegistrationEntry entry)
+    {
+        if (entry.StableId is not { } stable) return;
+        lock (SyncRoot)
+        {
+            if (!Assigned.TryGetValue(Key(entry.Kind, entry.OwnerModGuid, stable.Key), out var assigned) ||
+                assigned.OwnerModGuid != entry.OwnerModGuid || assigned.StableKey != stable.Key) return;
+            Assigned.Remove(Key(entry.Kind, entry.OwnerModGuid, stable.Key));
+            foreach (var alias in stable.Aliases) Assigned.Remove(Key(entry.Kind, entry.OwnerModGuid, alias));
+            Reverse.Remove((entry.Kind, assigned.RuntimeId));
+        }
+    }
+
     internal static void Activate(ProtoKind kind, int id, string owner, string binding = "", bool useAssignment = true)
     {
         if (kind == ProtoKind.Unknown) return;

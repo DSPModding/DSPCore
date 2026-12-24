@@ -312,7 +312,7 @@ internal static class EnumBoundaryTests
         ProtoBuilderResolutionRuntime.ResolvePendingReferences();
 
         var types = GameEnums.GetRecipeTypes();
-        var forge = types.Single(type => type.Id == "forge");
+        var forge = types.Single(type => type.Id == "owner:forge");
         Equal("owner", forge.OwnerModGuid, "deferred builder recipe type keeps the owner");
         Equal("Forge", forge.DisplayName, "deferred builder recipe type keeps the display name");
         SequenceEqual(new[] { 31, 32 }, forge.RecipeIds!.OrderBy(id => id), "deferred builders merge recipe ids out of registration order");
@@ -324,13 +324,13 @@ internal static class EnumBoundaryTests
             options.AssemblerItemIds = [2303];
         });
         ProtoBuilderResolutionRuntime.ResolvePendingReferences();
-        Throws<InvalidOperationException>(() => DspCore.Bind("peer", ModKind.Standard).RegisterRecipeType("forge", "Hijack", options =>
+        Throws<ArgumentException>(() => DspCore.Bind("peer", ModKind.Standard).RegisterRecipeType("owner:forge", "Hijack", options =>
         {
             options.RecipeIds = [31];
             options.AssemblerItemIds = [2306];
         }), "different owner cannot reclaim a replaced type");
         ProtoBuilderResolutionRuntime.ResolvePendingReferences();
-        var replaced = GameEnums.GetRecipeTypes().Single(type => type.Id == "forge");
+        var replaced = GameEnums.GetRecipeTypes().Single(type => type.Id == "owner:forge");
         Equal("Replacement", replaced.DisplayName, "direct declaration replaces the deferred type");
         SequenceEqual(new[] { 32 }, replaced.RecipeIds!, "direct declaration replaces deferred recipe ids");
         SequenceEqual(new[] { 2303 }, replaced.AssemblerItemIds!, "direct declaration replaces deferred machine ids");

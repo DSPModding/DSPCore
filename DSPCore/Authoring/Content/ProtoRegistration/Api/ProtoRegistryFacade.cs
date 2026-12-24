@@ -519,6 +519,25 @@ internal sealed class ProtoRegistryFacade
         lock (StableProtoIdRuntime.SyncRoot) return registrations.FindAll(item => item.Phase <= phase).ToArray();
     }
 
+    internal void DiscardStaged(HashSet<ProtoRegistrationEntry> rejected)
+    {
+        if (rejected.Count == 0) return;
+        lock (StableProtoIdRuntime.SyncRoot)
+        {
+            registrations.RemoveAll(rejected.Contains);
+            foreach (var entry in rejected) StableProtoIdRuntime.Discard(entry);
+            registeredStableIdIndex.Clear();
+            registeredStableIdAnyKindIndex.Clear();
+            foreach (var ids in registeredIdsByKind.Values) ids.Clear();
+            foreach (var entry in registrations)
+            {
+                if (entry.Proto is not Proto proto || proto.ID <= 0) continue;
+                registeredIdsByKind[entry.Kind].Add(proto.ID);
+                if (entry.StableId != null) IndexRegisteredStableId(entry.Kind, entry.OwnerModGuid, entry.StableId, proto.ID);
+            }
+        }
+    }
+
     internal void RetainApplied(CoreDataPhase phase, HashSet<ProtoRegistrationEntry> applied)
     {
         lock (StableProtoIdRuntime.SyncRoot)

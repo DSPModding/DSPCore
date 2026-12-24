@@ -71,11 +71,12 @@ To build this example, copy [zh-CN/Vanilla.cs](Templates/Vanilla/zh-CN/Vanilla.c
 | --- | --- | --- |
 | Add an item | `data.CreateItem(key, type, stackSize, iconPath, iconTag, gridIndex)` | The stable key doubles as the name key. Use `.Name(...)` to override it. Text icons use 1–6 ASCII letters or digits. |
 | Add an internal item | `data.CreateHiddenItem(key, type, stackSize)` | Hidden from the grid. The icon and text tag are optional. |
+| Reuse a building | `data.CloneBuilding(key, sourceItemId)` | Clones its item and model. Override the cell and tag on the returned builder. |
 | Add a building | `data.CreateBuilding(key, prefabPath, stackSize, iconPath, iconTag, gridIndex)` | Links one model. Use `.BuildBar(4)` for automatic placement in category 4. |
-| Add a recipe | `data.CreateRecipe("core", [new(plate, 2)], [new(core)])` | Inputs precede outputs. A known first product supplies its name, tag and grid cell. The game handles the icon. |
+| Add a recipe | `data.CreateRecipe("core", [new(plate, 2)], [new(core)])` | Inputs precede outputs. The recipe key supplies its name. The first product supplies the tag and grid cell. The game handles the icon. |
 | Unlock a recipe | `data.CreateTech(key, cost).UnlockRecipe(recipe.Id)` | Chain more unlocks as needed. Use `ResearchCost.Seconds` for base duration and total quantities or `ResearchCost.Hash` for total hashes and points per hash. |
 
-Use `TabSlot.GridIndex(tab, row, index)` for visible cells and 0 to hide an item. Preview technology positions in the layout editor and export C#. See [Builders](DSPCore/Authoring/Content/Builders/README-EN.md) and the [AI development guide](DSPCore/Authoring/AI.md).
+Get a page from `TabSlot.Vanilla(1)`, `TabSlot.Vanilla(2)` or `mod.RegisterTab(id, titleKey, iconPath)`. Use `tab.GridIndex(row, index)` for visible cells and 0 to hide an item. Preview technology positions in the layout editor and export C#. See [Builders](DSPCore/Authoring/Content/Builders/README-EN.md) and the [AI development guide](DSPCore/Authoring/AI.md).
 
 **Getting started** covers `DspCore.Bind(this)`, resources and content in `mod.Data`. **Advanced features** include windows, settings, components, the build bar and saves. **Ecosystem integration** covers `Interop`, `Multiplayer`, `Production` and legacy saves. Use `Errors.BuildDiagnosticText()` to identify conflicting mods and targets.
 
@@ -135,22 +136,22 @@ TabSlot tab = mod.RegisterTab("quantum", "tab.quantum.title", "Assets/quantum/ta
 mod.Data(data =>
 {
     var chip = data.CreateItem("quantum-chip", EItemType.Component, 200,
-        "Assets/quantum/chip", "qchip", TabSlot.GridIndex(tab, 1, 1))
-        .Name("item.quantum_chip.name").Description("item.quantum_chip.desc");
+        "Assets/quantum/chip", "qchip", tab.GridIndex(1, 1))
+        .Description("item.quantum_chip.desc");
 
-    data.CloneBuilding("quantum-assembler", sourceItemId: 2305).Name("item.quantum_assembler.name")
+    data.CloneBuilding("quantum-assembler", sourceItemId: 2305)
         .Grid(tab, row: 1, index: 2)
         .BuildBar(category: 3)
         .Icon("Assets/quantum/assembler")
         .ConfigurePrefab(prefab => prefab.assemblerSpeed = 10000 * speedMul.Value);
 
-    data.CreateRecipe("make-quantum-chip", [new(1305)], [new(chip)])
-        .Name("recipe.make_quantum_chip.name").TimeSeconds(2);
+    data.CreateRecipe("quantum-chip", [new(1305)], [new(chip)])
+        .TimeSeconds(2);
 
-    data.CreateTech("quantum-tech", ResearchCost.Seconds(60, new ItemAmount(6004, 10))).Name("tech.quantum_crafting.name")
+    data.CreateTech("quantum-tech", ResearchCost.Seconds(60, new ItemAmount(6004, 10)))
         .Description("tech.quantum_crafting.desc", "tech.quantum_crafting.conclusion")
         .PreTech(1312)
-        .UnlockRecipe("make-quantum-chip");
+        .UnlockRecipe("quantum-chip");
 });
 ```
 
@@ -194,7 +195,7 @@ private sealed class ModSaveState
 }
 
 // Automatically serializes primitives, arrays, List<T>, HashSet<T>, Dictionary<K,V>, and nested [CoreSaveField] types
-var state = mod.SaveAuto<ModSaveState>();
+var state = mod.Save.RegisterAuto<ModSaveState>();
 
 // Attach a managed component by item string key (zero EntityData bloat, lock-free O(1) lookup)
 mod.RegisterComponentForItem<QuantumAssemblerComponent>("assembler", "quantum-assembler");
@@ -262,7 +263,7 @@ All author-facing APIs live in `namespace DSPCore;`. Every capability directory 
 | Content files | `mod.ImportContentFile` / `mod.ImportEmbeddedContent` | Load editor JSON from the mod directory or assembly | [Content](DSPCore/Authoring/Content/DataPhases/README-EN.md) |
 | HUD | `mod.AddHudEntry(id, titleKey, onClick)` | Shared draggable launcher | [HUD](DSPCore/Authoring/Interface/UI/README-EN.md) |
 | Custom Veins & Planet Themes | `mod.CreateVein` / `mod.ModifyPlanetTheme` / `theme.SetVeinDistribution` | Stable IDs in 15..63, required normal or rare category, automatic tinting and independent distributions | [Veins](DSPCore/Authoring/Content/Veins/README-EN.md) / [PlanetThemes](DSPCore/Authoring/Content/PlanetThemes/README-EN.md) |
-| Saves & Global Saves | `mod.SaveAuto<T>` / `mod.GlobalSaveAuto<T>` / `mod.Save` / `SaveBlockFormat` | `.dspcore` sidecars, collection/nested auto-serialization, and cross-save `GlobalSaves.dspcore` | [Saves](DSPCore/Authoring/Simulation/Saves/README-EN.md) |
+| Saves & Global Saves | `mod.Save.RegisterAuto<T>` / `mod.GlobalSave.RegisterAuto<T>` / `mod.Save.Register` / `DspCore.SaveGlobal()` / `SaveBlockFormat` | `.dspcore` sidecars, collection/nested auto-serialization, and cross-save `GlobalSaves.dspcore` | [Saves](DSPCore/Authoring/Simulation/Saves/README-EN.md) |
 
 ### Interface
 
@@ -292,7 +293,7 @@ During the transition period, players can keep legacy libraries enabled alongsid
 | --- | --- | --- |
 | `CommonAPI` | [Routes supported tabs, keys and translations](DSPCore/Compatibility/Takeover/README-EN.md) while keeping original IDs and objects | `ModContext`, `Builders`, `Tabs`, `KeyBinds`, `GameEnums`, `Components`, `PlanetSystems` |
 | `LDBTool` | Routes eligible prototype groups and edits, leaving conflicting groups to LDBTool | `mod.Data` / `mod.DataUpdates` / `mod.DataFinalFixes` & fluent builders |
-| `DSPModSave` | Separate `.dspcore` sidecar plus bridging for legacy `.moddsv` migration imports | `mod.SaveAuto<TState>` / `mod.GlobalSaveAuto<TState>` / `mod.Save` |
+| `DSPModSave` | Separate `.dspcore` sidecar plus bridging for legacy `.moddsv` migration imports | `mod.Save.RegisterAuto<TState>` / `mod.GlobalSave.RegisterAuto<TState>` / `mod.Save.Register` |
 | `BuildBarTool` | `UIBuildMenu.StaticLoad` patch runs after `BuildBarTool` while preserving author defaults and player overrides | `mod.RegisterBuildBarItem` / `ItemProtoBuilder.BuildBar` |
 | `RebindBuildBar` | Imports row-1 `BuildBarBinds` from `CustomBarBind.cfg` when no DSPCore BuildBar save exists; does not take over its UI | Players can use DSPCore's built-in build-bar hotkeys directly |
 

@@ -12,6 +12,7 @@ public sealed class RecipeProtoBuilder
 {
     private readonly string ownerModGuid;
     private readonly string stableKey;
+    internal bool ExplicitGrid { get; set; }
     private readonly List<(bool Input, int Index, string Key, int Count)> pending = new();
 
     internal RecipeProtoBuilder(string ownerModGuid, string stableKey, RecipeProto proto)
@@ -103,6 +104,7 @@ public sealed class RecipeProtoBuilder
     /// </summary>
     public RecipeProtoBuilder Grid(TabSlot tab, int row, int index)
     {
+        ExplicitGrid = true;
         Proto.GridIndex = TabSlot.GridIndex(tab, row, index);
         return this;
     }
@@ -111,8 +113,9 @@ public sealed class RecipeProtoBuilder
     /// 设置配方在原版分类编号中的 GridIndex。
     /// Sets the recipe's GridIndex using a vanilla category number.
     /// </summary>
-    public RecipeProtoBuilder Grid(int tab, int row, int index)
+    internal RecipeProtoBuilder Grid(int tab, int row, int index)
     {
+        ExplicitGrid = true;
         Proto.GridIndex = TabSlot.GridIndex(tab, row, index);
         return this;
     }
@@ -149,7 +152,7 @@ public sealed class RecipeProtoBuilder
     {
         double ticks = Math.Round(seconds * 60, MidpointRounding.AwayFromZero);
         if (!(seconds > 0) || ticks > int.MaxValue) throw new ArgumentOutOfRangeException(nameof(seconds));
-        return TimeSpend((int)ticks);
+        return TimeSpend(Math.Max(1, (int)ticks));
     }
 
     /// <summary>
@@ -158,17 +161,16 @@ public sealed class RecipeProtoBuilder
     /// </summary>
     public RecipeProtoBuilder TimeSpend(int ticks)
     {
-        Proto.TimeSpend = Math.Max(1, ticks);
+        if (ticks <= 0) throw new ArgumentOutOfRangeException(nameof(ticks));
+        Proto.TimeSpend = ticks;
         return this;
     }
 
-    /// <summary>
-    /// 为配方绑定自定义图标。
-    /// Binds a custom icon to the recipe.
-    /// </summary>
-    public RecipeProtoBuilder Icon(string assetPath, string? fallbackIconId = null)
+    /// <summary>按路径绑定配方图标，主路径加载失败时尝试备用路径。Binds the recipe icon by path and tries the fallback path if loading fails.</summary>
+    public RecipeProtoBuilder Icon(string assetPath, string? fallbackPath = null)
     {
-        return BindIcon(DspCore.Resources.ResolvePath(ownerModGuid, assetPath), fallbackIconId, assetPath);
+        if (string.IsNullOrWhiteSpace(assetPath)) throw new ArgumentException("An icon path is required.", nameof(assetPath));
+        return BindIcon(DspCore.Resources.ResolvePath(ownerModGuid, assetPath), virtualPath: assetPath, fallbackPath: fallbackPath);
     }
 
     /// <summary>将 AB 包中的图标绑定到配方。 Binds an AssetBundle icon to the recipe.</summary>
@@ -179,14 +181,13 @@ public sealed class RecipeProtoBuilder
     internal RecipeProtoBuilder IconFromEmbedded(string resourceName, string? fallbackIconId = null, Assembly? assembly = null) =>
         BindIcon(IconAssetPaths.Embedded(assembly ?? DspCore.Diagnostics.GetBoundAssembly(ownerModGuid), resourceName), fallbackIconId);
 
-    private RecipeProtoBuilder BindIcon(string path, string? fallbackIconId, string? virtualPath = null)
+    private RecipeProtoBuilder BindIcon(string path, string? fallbackIconId = null, string? virtualPath = null, string? fallbackPath = null)
     {
-        VirtualIcons.AssignIconPath(Proto, virtualPath);
-        DspCore.Icons.Register(new IconDescriptor(ownerModGuid + ".icon.recipe." + stableKey, ownerModGuid, path, fallbackIconId, ProtoKind.Recipe, Proto.ID)
+        VirtualIcons.AssignIconPath(Proto, new IconDescriptor(ownerModGuid + ".icon.recipe." + stableKey, ownerModGuid, path, fallbackIconId, ProtoKind.Recipe, Proto.ID)
         {
             TargetProtoIdResolver = () => Proto.ID,
             VirtualPath = virtualPath
-        });
+        }, fallbackPath);
         return this;
     }
 
@@ -214,7 +215,7 @@ public sealed class RecipeProtoBuilder
             }
             else
             {
-                DspCore.Logger?.LogWarning($"Recipe {QualifiedKey} references missing unlock tech '{techKeyOrQualifiedKey}'.");
+                ProtoBuilderResolutionRuntime.Reject(Proto, $"Missing unlock technology '{techKeyOrQualifiedKey}'.");
             }
         });
         return this;
@@ -224,11 +225,15 @@ public sealed class RecipeProtoBuilder
     public RecipeProtoBuilder RecipeType(string recipeTypeId)
     {
         if (string.IsNullOrWhiteSpace(recipeTypeId)) throw new ArgumentException("A recipe type ID is required.", nameof(recipeTypeId));
-        ProtoBuilderResolutionRuntime.Defer(() =>
+        ProtoBuilderResolutionRuntime.Defer(Proto, () => ProtoBuilderResolutionRuntime.BindType(Proto, () =>
         {
-            if (Proto.ID > 0 && !DspCore.GameEnums.TryBindExistingRecipeType(recipeTypeId, Proto.ID))
+            var id = recipeTypeId.Contains(":") ? recipeTypeId.Trim() : LocalTypeId(recipeTypeId);
+            if (Proto.ID > 0 && !DspCore.GameEnums.TryBindExistingRecipeType(id, Proto.ID))
+            {
                 DspCore.Diagnostics.Warn(ownerModGuid, "builder.recipe.type.missing", $"Unknown recipe type '{recipeTypeId}'.", QualifiedKey);
-        });
+                ProtoBuilderResolutionRuntime.Reject(Proto, $"Unknown recipe type '{recipeTypeId}'.");
+            }
+        }));
         return this;
     }
 
@@ -241,7 +246,7 @@ public sealed class RecipeProtoBuilder
         keys[0] = assemblerItemKey;
         additionalAssemblerItemKeys.CopyTo(keys, 1);
         for (int i = 1; i < keys.Length; i++) ValidateKey(keys[i], nameof(additionalAssemblerItemKeys));
-        ProtoBuilderResolutionRuntime.Defer(() =>
+        ProtoBuilderResolutionRuntime.Defer(Proto, () =>
         {
             if (Proto.ID <= 0) return;
             var ids = new int[keys.Length];
@@ -249,9 +254,10 @@ public sealed class RecipeProtoBuilder
             {
                 if (ProtoBuilderResolutionRuntime.TryResolveSymbolicId(ProtoKind.Item, ownerModGuid, keys[i], out ids[i])) continue;
                 DspCore.Diagnostics.Warn(ownerModGuid, "builder.recipe.machine.missing", $"Unknown machine '{keys[i]}' for recipe type '{recipeTypeId}'.", QualifiedKey);
+                ProtoBuilderResolutionRuntime.Reject(Proto, $"Unknown machine '{keys[i]}' for recipe type '{recipeTypeId}'.");
                 return;
             }
-            DspCore.GameEnums.BindRecipe(recipeTypeId, ownerModGuid, displayName, Proto.ID, ids);
+            ProtoBuilderResolutionRuntime.BindType(Proto, () => DspCore.GameEnums.BindRecipe(LocalTypeId(recipeTypeId), ownerModGuid, displayName, Proto.ID, ids));
         });
         return this;
     }
@@ -262,11 +268,11 @@ public sealed class RecipeProtoBuilder
     /// </summary>
     public RecipeProtoBuilder RecipeType(string recipeTypeId, string displayName, params int[] assemblerItemIds)
     {
-        ProtoBuilderResolutionRuntime.Defer(() =>
+        ProtoBuilderResolutionRuntime.Defer(Proto, () =>
         {
             if (Proto.ID > 0)
             {
-                DspCore.GameEnums.BindRecipe(recipeTypeId, ownerModGuid, displayName, Proto.ID, assemblerItemIds);
+                ProtoBuilderResolutionRuntime.BindType(Proto, () => DspCore.GameEnums.BindRecipe(LocalTypeId(recipeTypeId), ownerModGuid, displayName, Proto.ID, assemblerItemIds));
             }
         });
         return this;
@@ -282,6 +288,19 @@ public sealed class RecipeProtoBuilder
         return this;
     }
 
+    internal void InheritPresentation(ItemProto product)
+    {
+        Proto.GridIndex = product.GridIndex;
+        Proto.Description = product.Description;
+        Proto.IconTag = product.IconTag;
+    }
+
+    private string LocalTypeId(string id)
+    {
+        if (id != null && id.Contains(":")) throw new ArgumentException("Expected a local recipe type key.", nameof(id));
+        return ProtoStableId.Qualify(ownerModGuid, id!);
+    }
+
     private void AddSymbol(bool input, string key, int count)
     {
         if (ProtoBuilderResolutionRuntime.TryResolveSymbolicId(ProtoKind.Item, ownerModGuid, key, out var id))
@@ -289,7 +308,7 @@ public sealed class RecipeProtoBuilder
             Insert(input, int.MaxValue, id, count);
             return;
         }
-        if (pending.Count == 0) ProtoBuilderResolutionRuntime.Defer(ResolvePending);
+        if (pending.Count == 0) ProtoBuilderResolutionRuntime.Defer(Proto, ResolvePending);
         pending.Add((input, (input ? Proto.Items : Proto.Results)?.Length ?? 0, key, count));
     }
 
@@ -302,7 +321,7 @@ public sealed class RecipeProtoBuilder
             if (ProtoBuilderResolutionRuntime.TryResolveSymbolicId(ProtoKind.Item, ownerModGuid, entry.Key, out var id))
                 Insert(entry.Input, entry.Index, id, entry.Count);
             else
-                DspCore.Logger?.LogWarning($"Recipe {QualifiedKey} could not resolve item '{entry.Key}'.");
+                ProtoBuilderResolutionRuntime.Reject(Proto, $"Missing {(entry.Input ? "input" : "output")} '{entry.Key}'.");
         }
         pending.Clear();
     }
@@ -331,6 +350,7 @@ public sealed class RecipeProtoBuilder
 
     private void AttachToTech(int techId)
     {
+        if (techId <= 0) ProtoBuilderResolutionRuntime.Reject(Proto, $"Invalid unlock technology {techId}.");
         if (Proto.ID <= 0 || techId <= 0)
         {
             return;
@@ -339,19 +359,29 @@ public sealed class RecipeProtoBuilder
         var tech = new ProtoAccessView(DspCore.ProtoRegistration, CoreDataPhase.DataFinalFixes).FindTech(techId);
         if (tech == null)
         {
-            DspCore.Logger?.LogWarning($"Recipe {QualifiedKey} could not find unlock tech {techId}.");
+            ProtoBuilderResolutionRuntime.Reject(Proto, $"Missing unlock technology {techId}.");
             return;
         }
 
+        if (ProtoBuilderResolutionRuntime.IsStaged(Proto))
+        {
+            ProtoBuilderResolutionRuntime.Unlocks.Add((Proto, tech));
+            return;
+        }
+        AppendUnlock(tech, Proto.ID);
+    }
+
+    internal static void AppendUnlock(TechProto tech, int recipeId)
+    {
         var existing = tech.UnlockRecipes ?? Array.Empty<int>();
-        if (Array.IndexOf(existing, Proto.ID) >= 0)
+        if (Array.IndexOf(existing, recipeId) >= 0)
         {
             return;
         }
 
         var merged = new int[existing.Length + 1];
         Array.Copy(existing, merged, existing.Length);
-        merged[existing.Length] = Proto.ID;
+        merged[existing.Length] = recipeId;
         tech.UnlockRecipes = merged;
     }
 }

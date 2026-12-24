@@ -51,6 +51,12 @@ internal sealed class GameEnumRegistry
         };
     }
 
+    internal void RemoveRejectedRecipes(HashSet<int> rejected)
+    {
+        if (rejected.Count == 0) return;
+        foreach (var ids in builderRecipeIds.Values) ids.ExceptWith(rejected);
+    }
+
     internal bool TryBindExistingRecipeType(string id, int recipeId)
     {
         if (!recipeTypes.TryGetValue(id, out var type)) return false;

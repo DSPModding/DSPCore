@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using UnityEngine;
 
 namespace DSPCore;
@@ -8,7 +9,14 @@ namespace DSPCore;
 internal static class VirtualIcons
 {
     private static readonly object PendingGate = new();
-    private static readonly List<(WeakReference<Proto> Proto, string Path)> PendingIconPaths = new();
+    private static readonly List<WeakReference<Proto>> PendingIconPaths = new();
+    private static ConditionalWeakTable<Proto, Binding> Bindings = new();
+
+    private sealed class Binding(IconDescriptor icon, string path)
+    {
+        internal readonly IconDescriptor Icon = icon;
+        internal string Path = path;
+    }
 
     /// <summary>按完整虚拟路径获取缓存的精灵。 Gets a cached sprite by its full virtual path.</summary>
     public static bool TryGet(string path, out Sprite sprite)
@@ -34,21 +42,55 @@ internal static class VirtualIcons
         }
     }
 
-    internal static void AssignIconPath(Proto proto, string? virtualPath)
+    internal static void AssignIconPath(Proto proto, IconDescriptor icon, string? fallbackPath)
     {
-        if (proto == null || virtualPath == null || virtualPath.Length == 0) return;
-        if (VirtualIconRegistry.TryResolve(virtualPath, out _))
+        if (fallbackPath != null)
         {
-            SetIconPath(proto, virtualPath);
-            return;
+            if (string.IsNullOrWhiteSpace(fallbackPath)) throw new ArgumentException("A fallback path cannot be blank.", nameof(fallbackPath));
+            var file = DspCore.Resources.ResolvePath(icon.OwnerModGuid, fallbackPath);
+            icon = icon with { Fallback = new IconDescriptor(icon.Id, icon.OwnerModGuid, file) { VirtualPath = fallbackPath } };
         }
 
+        var path = icon.VirtualPath;
+        var available = path != null && (TryGet(path, out _) || Resources.Load<Sprite>(path) != null || Resources.Load<Texture2D>(path) != null);
         lock (PendingGate)
         {
-            PendingIconPaths.Add((new WeakReference<Proto>(proto), virtualPath));
+            DspCore.Icons.Register(icon);
+            Bindings.Remove(proto);
+            var resolved = available || (path != null && TryGet(path, out _));
+            var binding = new Binding(icon, resolved ? path! : string.Empty);
+            Bindings.Add(proto, binding);
+            SetIconPath(proto, binding.Path);
+            if (path != null && !resolved) PendingIconPaths.Add(new WeakReference<Proto>(proto));
         }
-        if (VirtualIconRegistry.TryResolve(virtualPath, out _)) ApplyPendingIconPaths();
     }
+
+    // A later data phase may have changed the public field directly.
+    internal static string? GetOverridePath(Proto proto)
+    {
+        var path = GetIconPath(proto);
+        return Bindings.TryGetValue(proto, out var binding) && path != binding.Path ? path : null;
+    }
+
+    internal static bool ApplyResolvedPath(Proto proto, IconDescriptor icon, string path)
+    {
+        lock (PendingGate)
+        {
+            if (!Bindings.TryGetValue(proto, out var binding)) return true;
+            if (!ReferenceEquals(binding.Icon, icon) || GetIconPath(proto) != binding.Path) return false;
+            SetIconPath(proto, binding.Path = path);
+            return true;
+        }
+    }
+
+    internal static string? GetIconPath(Proto proto) => proto switch
+    {
+        ItemProto item => item.IconPath,
+        RecipeProto recipe => recipe.IconPath,
+        TechProto tech => tech.IconPath,
+        SignalProto signal => signal.IconPath,
+        _ => null
+    };
 
     internal static void ApplyPendingIconPaths()
     {
@@ -59,8 +101,9 @@ internal static class VirtualIcons
             for (var i = 0; i < PendingIconPaths.Count; i++)
             {
                 var entry = PendingIconPaths[i];
-                if (!entry.Proto.TryGetTarget(out var proto) || proto == null) continue;
-                if (VirtualIconRegistry.TryResolve(entry.Path, out _)) SetIconPath(proto, entry.Path);
+                if (!entry.TryGetTarget(out var proto) || !Bindings.TryGetValue(proto, out var binding)
+                    || binding.Icon.VirtualPath is not { } path || binding.Path == path || GetIconPath(proto) != binding.Path) continue;
+                if (TryGet(path, out _)) SetIconPath(proto, binding.Path = path);
                 else PendingIconPaths[retained++] = entry;
             }
             if (retained < PendingIconPaths.Count) PendingIconPaths.RemoveRange(retained, PendingIconPaths.Count - retained);
@@ -69,7 +112,11 @@ internal static class VirtualIcons
 
     internal static void ClearPendingIconPaths()
     {
-        lock (PendingGate) PendingIconPaths.Clear();
+        lock (PendingGate)
+        {
+            PendingIconPaths.Clear();
+            Bindings = new();
+        }
     }
 
     private static void SetIconPath(Proto proto, string path)

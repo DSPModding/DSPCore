@@ -121,7 +121,7 @@ internal static partial class Program
         Equal(version + 1, Production.Version, "rebuild invalidates calculators");
         Equal((ERecipeType)GameEnums.CustomRecipeTypeValue, LDB.recipes.dataArray[0].Type, "projected type");
         var all = Production.GetProcesses();
-        Equal("a", all[0].Category, "custom type key");
+        Equal("owner:a", all[0].Category, "custom type key");
         Equal(92, all[0].MachineItemIds.Single(), "allowed assemblers only");
         Equal(30.0, all[0].Evaluate(92, default).Outputs.Single().PerMinute, "custom machine speed");
         Equal((1001 + 10000) * 60.0, all[0].Evaluate(92, default).WorkEnergyWatts, "recipe power surcharge");
@@ -140,7 +140,7 @@ internal static partial class Program
         RecipeTypeRuntime.Apply();
         Equal((ERecipeType)10, LDB.recipes.dataArray[0].Type, "last declaration projects its enum value");
         var mixed = Production.GetProcesses().Single();
-        Equal("d.unrestricted", mixed.Category, "last declaration names the process");
+        Equal("owner:d.unrestricted", mixed.Category, "last declaration names the process");
         SequenceEqual(new[] { 101 }, mixed.MachineItemIds, "restricted machine survives an unrestricted declaration");
         True(mixed.Evaluate(101, default).IsAvailable, "listed machine has a usable estimate");
         False(mixed.Evaluate(102, default).IsAvailable, "direct evaluation cannot bypass the machine list");

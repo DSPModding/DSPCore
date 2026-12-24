@@ -9,7 +9,8 @@ internal static partial class Program
     private static void ContentFileTests()
     {
         var mod = DspCore.Bind("file", ModKind.Standard);
-        LDB.items.dataArray = [new ItemProto { ID = Vanilla.Item.铁块, GridIndex = 1101, Name = "Iron" }];
+        LDB.items.dataArray = [new ItemProto { ID = Vanilla.Item.铁块, GridIndex = 1101, Name = "Iron" }, new ItemProto { ID = 6001 }];
+        LDB.techs.dataArray = [new TechProto { ID = 1001 }];
         const string json = """
         {"schemaVersion":1,"format":"dspcore-content",
          "tabs":[{"slot":9,"id":"line","title":"Line"}],
@@ -77,10 +78,13 @@ internal static partial class Program
         var machine = LDB.items.dataArray.Single(i => i.Name == "press");
         Equal(tab.Value * 1000 + 101, LDB.items.Select(1101)!.GridIndex, "existing item moves to resolved slot");
         Equal(tab.Value * 1000 + 102, machine.GridIndex, "editor slot is not a runtime slot");
+        True(mod.GetData(CoreDataPhase.DataFinalFixes).TryGetRecipe("press", out _), "staged recipe visible to later callbacks");
+        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataFinalFixes);
+        ProtoRegistrationRuntime.RebuildDerivedCaches();
         var recipe = LDB.recipes.dataArray.Single();
         Equal(machine.ID, recipe.Results.Single(), "stable product reference");
         Equal(120, recipe.TimeSpend, "file recipe ticks");
-        var tech = LDB.techs.dataArray.Single();
+        var tech = LDB.techs.dataArray.Single(t => t.ID != 1001);
         Equal(recipe.ID, tech.UnlockRecipes.Single(), "stable unlock reference");
         Equal(Vanilla.Tech.电磁学, tech.PreTechs.Single(), "vanilla prerequisite");
         Equal(Vanilla.Item.电磁矩阵, tech.Items.Single(), "vanilla research cost");

@@ -243,7 +243,7 @@
         lines.push(indent + 'if (TabSlot.TryGet(' + csString(tabs.get(d.tab)) + ', out var ' + slot + '))');
         indent += '    ';
       }
-      lines.push(indent + target + '.GridIndex = TabSlot.GridIndex(' + (slot || 'tab: ' + d.tab) + ', row: ' + d.row + ', index: ' + d.col + ');');
+      lines.push(indent + target + '.GridIndex = ' + (slot || 'TabSlot.Vanilla(' + d.tab + ')') + '.GridIndex(row: ' + d.row + ', index: ' + d.col + ');');
     }
 
     if (hasPhaseBody) {
@@ -255,7 +255,7 @@
         for (var i = 0; i < diffs.items.length; i++) {
           var it = diffs.items[i].current;
           var baseIt = diffs.items[i].baseline;
-          lines.push('        if (data.GetItem(' + it.id + ') is ItemProto item' + it.id + ') // ' + commentText(it.name));
+          lines.push('        if (data.TryGetItem(' + it.id + ', out var item' + it.id + ')) // ' + commentText(it.name));
           lines.push('        {');
           if (!baseIt || it.gridIndex !== baseIt.gridIndex) {
             writeGrid('item' + it.id, it.gridIndex);
@@ -272,7 +272,7 @@
         lines.push('        // --- 配方排布调整 (Recipes) ---');
         for (var r = 0; r < diffs.recipes.length; r++) {
           var rec = diffs.recipes[r].current;
-          lines.push('        if (data.GetRecipe(' + rec.id + ') is RecipeProto recipe' + rec.id + ') // ' + commentText(rec.name));
+          lines.push('        if (data.TryGetRecipe(' + rec.id + ', out var recipe' + rec.id + ')) // ' + commentText(rec.name));
           lines.push('        {');
           writeGrid('recipe' + rec.id, rec.gridIndex);
           lines.push('        }');
@@ -285,7 +285,7 @@
         for (var k = 0; k < editedTechs.length; k++) {
           var cur = editedTechs[k].current;
           var base = editedTechs[k].baseline;
-          var condition = 'data.GetTech(' + cur.id + ') is TechProto tech' + cur.id;
+          var condition = 'data.TryGetTech(' + cur.id + ', out var tech' + cur.id + ')';
           var refs = new Map();
           function runtimeRef(id) {
             if (!newKeys.has(id)) return id;

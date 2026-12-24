@@ -142,7 +142,7 @@ public sealed partial class ProtoPhaseContext
             throw new ArgumentOutOfRangeException(nameof(gridIndex));
     }
 
-    /// <summary>按原料和产物数组创建配方，默认继承首产物的名称和格位。Creates a recipe from inputs and outputs, inheriting the first product's name and cell when available.</summary>
+    /// <summary>按原料和产物数组创建配方，以稳定键命名并默认继承首产物格位。Creates a recipe named by its stable key and defaults to its first product’s grid cell.</summary>
     public RecipeProtoBuilder CreateRecipe(ProtoStableId stableId, ItemAmount[] inputs, ItemAmount[] outputs, ERecipeType type = ERecipeType.Assemble)
     {
         ItemAmount.Validate(inputs, nameof(inputs));
@@ -158,14 +158,16 @@ public sealed partial class ProtoPhaseContext
             if (output.Key == null) recipe.Output(output.Id, output.Count);
             else recipe.Output(output.Key, output.Count);
         var first = outputs[0];
-        var product = first.Product ?? (first.Key == null ? GetItem(first.Id) : GetItem(first.Key));
-        if (product != null)
+        var product = first.Product ?? (first.Key == null ? Access.FindItem(first.Id) : TryGetItem(first.Key, out var item) ? item : null);
+        if (product != null) recipe.InheritPresentation(product);
+        else ProtoBuilderResolutionRuntime.Defer(() =>
         {
-            recipe.Name(product.Name);
-            recipe.Proto.GridIndex = product.GridIndex;
-            recipe.Proto.Description = product.Description;
-            recipe.Proto.IconTag = product.IconTag;
-        }
+            if (recipe.Proto.Results.Length == 0 || LDB.items.Select(recipe.Proto.Results[0]) is not { } resolved) return;
+            if (recipe.Proto.GridIndex == 0 && !recipe.ExplicitGrid) recipe.Proto.GridIndex = resolved.GridIndex;
+            if (string.IsNullOrEmpty(recipe.Proto.Description)) recipe.Proto.Description = resolved.Description;
+            if (string.IsNullOrEmpty(recipe.Proto.IconTag)) recipe.Proto.IconTag = resolved.IconTag;
+        });
+        ProtoBuilderResolutionRuntime.Stage(recipe.Proto);
         return recipe;
     }
 
@@ -174,6 +176,7 @@ public sealed partial class ProtoPhaseContext
     {
         if (cost == null) throw new ArgumentNullException(nameof(cost));
         var tech = CreateTech(stableId);
+        ProtoBuilderResolutionRuntime.Stage(tech.Proto);
         cost.Apply(tech);
         return tech;
     }

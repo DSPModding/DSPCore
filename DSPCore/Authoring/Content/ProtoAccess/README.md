@@ -16,11 +16,10 @@ ProtoAccess 承接“在第二层/第三层获取和修改他人注册数据”�
 ```csharp
 mod.DataUpdates(data =>
 {
-    ItemProto? item = data.GetItem(1001);
-    if (item != null)
-    {
-        item.SetGridIndex(tab: 1, row: 1, index: 5);
-    }
+    var page = TabSlot.Vanilla(1);
+    data.GetItem(1001).SetGridIndex(page, 1, 5);
+    if (data.TryGetRecipe("other.mod:alloy", out var recipe))
+        recipe.SetGridIndex(page, 1, 6);
 });
 ```
 
@@ -31,7 +30,7 @@ mod.DataUpdates(data =>
 - `Data` 阶段仍以声明新 Proto 为主；跨模组修改应放在 `DataUpdates` 或 `DataFinalFixes`。
 - `CanMutate` 只表达阶段语义，不会冻结返回对象；作者仍需要按阶段约定使用。
 - `Items` / `Recipes` / `Techs` / `Tutorials` 会把当前 LDB 和可见注册项按 ID 合并；同 ID 的后注册对象覆盖前者。
-- 查询原版物品用 `data.GetItem(1001)`，模组物品可传本地稳定键或跨模组限定键。缺失时返回 `null`。
+- 查询原版物品用 `data.GetItem(1001)`，模组物品可传本地稳定键或跨模组限定键。必需引用缺失时，`Get*` 抛出 `InvalidOperationException`。允许缺失时使用 `TryGet*`。
 
 ## 示例
 

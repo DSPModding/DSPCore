@@ -63,7 +63,7 @@ public static partial class GameExtensions
     /// <param name="row">行编号。Row number.</param>
     /// <param name="index">格子编号。Cell index.</param>
     /// <returns>同一个配方原型，便于继续链式调用。The same recipe proto for chaining.</returns>
-    public static RecipeProto SetGridIndex(this RecipeProto recipe, int tab, int row, int index)
+    internal static RecipeProto SetGridIndex(this RecipeProto recipe, int tab, int row, int index)
     {
         if (recipe == null)
         {

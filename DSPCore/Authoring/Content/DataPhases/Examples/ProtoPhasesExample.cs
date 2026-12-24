@@ -28,7 +28,7 @@ public static class ProtoPhasesExample
         {
             data.RegisterItem(
                 "example-item",
-                itemProto.SetGridIndex(tab: 1, row: 1, index: 5),
+                itemProto.SetGridIndex(tab: TabSlot.Vanilla(1), row: 1, index: 5),
                 "Declare the base item");
             mod.RegisterBuildBarItem(3, itemProto);
         });
@@ -39,7 +39,7 @@ public static class ProtoPhasesExample
         {
             data.RegisterRecipe(
                 "example-recipe",
-                recipeProto.SetGridIndex(tab: 1, row: 1, index: 6),
+                recipeProto.SetGridIndex(tab: TabSlot.Vanilla(1), row: 1, index: 6),
                 "Attach recipe after item declarations");
         });
 

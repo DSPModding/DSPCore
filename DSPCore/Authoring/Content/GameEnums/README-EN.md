@@ -2,7 +2,7 @@
 
 GameEnums owns the author-facing capability of extending vanilla game enum-like domains, such as new recipe types or item types. The current implementation covers custom recipe type guards, custom item type declarations, and runtime mapping through DSPCore-reserved enum slots.
 
-On a recipe builder, `RecipeType("forge")` adds the recipe to an existing type at deferred resolution, including types supplied by other mods. Use the exact registered ID. The owner, name, enum value and machine restrictions stay intact. `RecipeType("forge", "Forge", "kiln", "other.mod:machine")` declares your own type and resolves machine item keys, including forward references. A missing type or machine produces a warning and skips the entire binding.
+On a recipe builder, `RecipeType("forge")` adds the recipe to an existing type at deferred resolution, including types supplied by other mods. Use `RecipeType("other.mod:forge")` to reference another mod. The owner, name, enum value and machine restrictions stay intact. `RecipeType("forge", "Forge", "kiln", "other.mod:machine")` declares your own type and resolves machine item keys, including forward references. A missing type or machine produces a warning and skips the entire binding.
 
 ## What This Block Gives You
 
@@ -27,7 +27,7 @@ mod.RegisterRecipeType("example-smelting", "ExampleSmelting", type =>
 
 `RecipeIds` selects existing recipes. The default value 20 retains the existing union of allowed assembler IDs. With an empty list and a distinct value the machine type must match. A registered matcher can also admit a machine.
 
-Recipe type `Id` is required and cannot be blank. One `Id` can only be declared by one mod; another mod reusing the same `Id` throws `InvalidOperationException` and keeps the original declaration. Distinct non-reserved `CustomEnumValue` values (9 through 14, 16 through 255) cannot be shared by other records, while the reserved default value 20 may be shared across mods.
+Recipe type `Id` is required and cannot be blank. DSPCore qualifies local keys with the bound mod GUID. Distinct non-reserved `CustomEnumValue` values (9 through 14, 16 through 255) cannot be shared by other records, while the reserved default value 20 may be shared across mods.
 
 Register through the `ModContext` returned by `DspCore.Bind(this)`. Queries return read-only descriptions.
 
@@ -51,7 +51,7 @@ mod.RegisterItemType("example-star-ring-items", "Star Ring Items", type =>
 
 Records without a distinct value keep using the reserved value `100`, staying compatible with other mods' default declarations.
 
-Item type `Id` is likewise required and cannot be blank. Another mod cannot reuse the same `Id`, and another record cannot occupy a distinct non-reserved `CustomEnumValue` (12 through 255). Records that omit the value or explicitly use the reserved value 100 may coexist across mods, and lookup by value returns the last registered record.
+Item type `Id` is likewise required and cannot be blank. Mods may reuse local keys. Another record cannot occupy a distinct non-reserved `CustomEnumValue` (12 through 255). Records that omit the value or explicitly use the reserved value 100 may coexist across mods, and lookup by value returns the last registered record.
 
 When you already have an `ItemProto`, you can also mark it directly:
 
@@ -102,7 +102,7 @@ var registration = mod.RegisterRecipeTypeMatcher((ERecipeType)12,
 
 The picker, production calculations, and vanilla blueprint copy/paste/prebuild parameter checks (all 5 `BuildingParameters` recipe-type comparisons) use the same matcher. Multiple matchers for one machine type combine in registration order, and any accepting matcher admits the recipe; when one matcher throws, DSPCore reports it and keeps evaluating the remaining matchers. Machine types must be a valid byte value from 1 through 255; `None`, negative, or out-of-range values throw `ArgumentOutOfRangeException` before registration and never fall into another slot. Keep each handle until unload, then call `Dispose()`. Disposing a handle removes only that registration while other matchers stay active.
 
-Call `mod.GetRecipeTypeRuntimeId(id)` or `mod.GetItemTypeRuntimeId(id)` for a runtime index. The first call assigns the index and later calls return it for the same type.
+Call `mod.GetOrAssignRecipeTypeRuntimeId(id)` or `mod.GetOrAssignItemTypeRuntimeId(id)` for a runtime index. The first call assigns the index and later calls return it for the same type.
 
 ## Examples
 

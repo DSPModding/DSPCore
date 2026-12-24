@@ -80,7 +80,7 @@ internal static class ProtoRegistrationRuntime
 
             var applied = new HashSet<ProtoRegistrationEntry>();
             foreach (var entry in registrations)
-                if (AppliedEarly.Remove(entry)) applied.Add(entry);
+                if (AppliedEarly.Remove(entry) || (entry.Proto is Proto proto && ProtoBuilderResolutionRuntime.IsStaged(proto))) applied.Add(entry);
             var grouped = registrations
                 .Where(item => item.Proto is Proto && !applied.Contains(item))
                 .GroupBy(item => GetConcreteProtoType(item.ProtoType, item.Proto.GetType()));
@@ -233,9 +233,124 @@ internal static class ProtoRegistrationRuntime
         }
     }
 
+    private static void PublishContent()
+    {
+        var entries = DspCore.ProtoRegistration.GetAll()
+            .Where(e => e.Proto is Proto p && ProtoBuilderResolutionRuntime.IsStaged(p)).ToArray();
+        if (entries.Length == 0) return;
+        var rejected = new HashSet<ProtoRegistrationEntry>();
+        var applied = new HashSet<ProtoRegistrationEntry>();
+        var items = IndexById(LDB.items.dataArray);
+        var staged = new Dictionary<(ProtoKind, int), ProtoRegistrationEntry>();
+        var dependents = new Dictionary<ProtoRegistrationEntry, List<ProtoRegistrationEntry>>();
+        var invalid = new Queue<ProtoRegistrationEntry>();
+        var existingRecipes = IndexById(LDB.recipes.dataArray);
+        var existingTechs = IndexById(LDB.techs.dataArray);
+
+        void Reject(ProtoRegistrationEntry entry, string reason)
+        {
+            if (!rejected.Add(entry)) return;
+            invalid.Enqueue(entry);
+            DspCore.Diagnostics.Error(entry.OwnerModGuid, "content.invalid", reason, DescribeEntry(entry));
+            DspCore.Logger?.LogError($"Rejected {DescribeEntry(entry)}: {reason}");
+        }
+
+        string? CheckItems(string field, int[]? ids, int[]? counts)
+        {
+            if (ids == null || ids.Length == 0 || counts == null || ids.Length != counts.Length)
+                return $"Empty or mismatched {field} list.";
+            for (int i = 0; i < ids.Length; i++)
+            {
+                if (!items.ContainsKey(ids[i])) return $"Unknown {field} #{i + 1}: {ids[i]}.";
+                if (counts[i] <= 0) return $"Invalid count for {field} #{i + 1}: {counts[i]}.";
+            }
+            return null;
+        }
+
+        void Require(ProtoRegistrationEntry entry, ProtoKind kind, int id)
+        {
+            if (kind == ProtoKind.Tech ? existingTechs.ContainsKey(id) : existingRecipes.ContainsKey(id)) return;
+            if (!staged.TryGetValue((kind, id), out var target) || target == entry)
+            {
+                Reject(entry, $"Invalid {kind} reference {id}.");
+                return;
+            }
+            if (!dependents.TryGetValue(target, out var list)) dependents[target] = list = new();
+            list.Add(entry);
+        }
+
+        foreach (var entry in entries)
+        {
+            var proto = (Proto)entry.Proto;
+            bool exists = proto is RecipeProto ? existingRecipes.ContainsKey(proto.ID) : existingTechs.ContainsKey(proto.ID);
+            try { StableProtoIdRuntime.Validate(entry, proto.ID, exists, false); }
+            catch (InvalidOperationException ex) { Reject(entry, ex.Message); continue; }
+            staged.Add((entry.Kind, proto.ID), entry);
+        }
+        foreach (var entry in staged.Values)
+        {
+            var proto = (Proto)entry.Proto;
+            if (ProtoBuilderResolutionRuntime.Failure(proto) is { } failure) { Reject(entry, failure); continue; }
+            if (proto is RecipeProto recipe)
+            {
+                var error = CheckItems("input", recipe.Items, recipe.ItemCounts) ?? CheckItems("output", recipe.Results, recipe.ResultCounts);
+                if (error != null) Reject(entry, error);
+                else if (recipe.TimeSpend <= 0 || recipe.Type == ERecipeType.None || !Enum.IsDefined(typeof(ERecipeType), recipe.Type) ||
+                    (recipe.Type == ERecipeType.Fractionate && (recipe.Items.Length != 1 || recipe.Results.Length != 1)))
+                    Reject(entry, "Invalid recipe type, duration or fractionation arity.");
+                continue;
+            }
+            var tech = (TechProto)proto;
+            if (CheckItems("research item", tech.Items, tech.ItemPoints) is { } cost) Reject(entry, cost);
+            if ((tech.AddItems?.Length > 0 || tech.AddItemCounts?.Length > 0) &&
+                CheckItems("reward", tech.AddItems, tech.AddItemCounts) is { } reward) Reject(entry, reward);
+            foreach (int id in tech.PreItem ?? Array.Empty<int>())
+                if (!items.ContainsKey(id)) Reject(entry, $"Missing prerequisite item {id}.");
+            foreach (int id in tech.UnlockRecipes ?? Array.Empty<int>()) Require(entry, ProtoKind.Recipe, id);
+            foreach (int id in (tech.PreTechs ?? Array.Empty<int>()).Concat(tech.PreTechsImplicit ?? Array.Empty<int>()))
+                Require(entry, ProtoKind.Tech, id);
+        }
+        foreach (var link in ProtoBuilderResolutionRuntime.Unlocks)
+            if (staged.TryGetValue((ProtoKind.Recipe, link.Recipe.ID), out var entry) && entry.Proto == link.Recipe)
+                Require(entry, ProtoKind.Tech, link.Tech.ID);
+
+        // Check both directions before modifying any vanilla unlock list.
+        void RejectDependents()
+        {
+            while (invalid.Count > 0)
+            {
+                var target = invalid.Dequeue();
+                if (dependents.TryGetValue(target, out var list))
+                    foreach (var entry in list) Reject(entry, $"Rejected prerequisite {DescribeEntry(target)}.");
+            }
+        }
+        RejectDependents();
+        foreach (var binding in ProtoBuilderResolutionRuntime.TypeBindings)
+        {
+            if (!staged.TryGetValue((ProtoKind.Recipe, binding.Recipe.ID), out var entry) ||
+                entry.Proto != binding.Recipe || rejected.Contains(entry)) continue;
+            try { binding.Apply(); }
+            catch (Exception ex) { Reject(entry, ex.Message); }
+            if (ProtoBuilderResolutionRuntime.Failure(binding.Recipe) is { } reason) Reject(entry, reason);
+            RejectDependents();
+        }
+        var recipes = entries.Where(e => e.Proto is RecipeProto && !rejected.Contains(e)).ToArray();
+        var techs = entries.Where(e => e.Proto is TechProto && !rejected.Contains(e)).ToArray();
+        if (recipes.Length > 0) AddToSet(LDB.recipes, recipes, CoreDataPhase.Data, applied, false);
+        if (techs.Length > 0) AddToSet(LDB.techs, techs, CoreDataPhase.Data, applied, false);
+        foreach (var entry in entries) if (!applied.Contains(entry)) rejected.Add(entry);
+        foreach (var link in ProtoBuilderResolutionRuntime.Unlocks)
+            if (staged.TryGetValue((ProtoKind.Recipe, link.Recipe.ID), out var entry) && entry.Proto == link.Recipe && applied.Contains(entry))
+                RecipeProtoBuilder.AppendUnlock(link.Tech, link.Recipe.ID);
+        DspCore.GameEnums.RemoveRejectedRecipes(new HashSet<int>(rejected.Select(e => e.Proto).OfType<RecipeProto>().Select(r => r.ID)));
+        DspCore.ProtoRegistration.DiscardStaged(rejected);
+        ProtoBuilderResolutionRuntime.Finish();
+    }
+
     public static void RebuildDerivedCaches()
     {
         ProtoBuilderResolutionRuntime.ResolvePendingReferences();
+        PublishContent();
         StableProtoIdRuntime.FlushIfDirty();
         // GameMain.Awake creates both GPU instance sets. Finish model projection here without creating them again.
         RunCacheStep("Model descriptors", ModelRuntime.Apply);

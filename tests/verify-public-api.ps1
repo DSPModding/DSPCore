@@ -189,17 +189,22 @@ ErrorReport PatchDescriptor AchievementPolicyDeclaration InteropServiceInfo Inte
 '@
     $public = @($module.Types | Where-Object IsPublic)
     Write-Output "DSPCore public top-level types: $($public.Count)"
-    if ($public.Count -gt 160) { $errors.Add('Review new exported types against the 160-type baseline') }
+    if ($public.Count -gt 163) { $errors.Add('Review new exported types against the 163-type baseline') }
     foreach ($name in ($hidden -split '\s+')) {
         if ($name -in $public.Name) { $errors.Add("Internal type exported: $name") }
     }
     foreach ($spec in 'Ui CheckBox Slider ComboBox InputField Button Text ProgressBar PagedList CardBrowser',
-        'TabSlot TryGet GridIndex', 'ProtoIds TryGetStableKey TryGetVeinId TryGetId', 'GridDsl Node Grid BuildLayout', 'ModExtensions RegisterBuildBarItem BindBuildBar RegisterInventoryDisplay Save SaveAuto GlobalSave GlobalSaveAuto SaveGlobal OnProtoIdsRemapped RegisterAutoSync RegisterModSync RegisterPacket RegisterHostRelay RegisterPlanetData RegisterHostCommand RegisterStateChange RegisterSyncedValue',
+        'SaveContext Register RegisterAuto Remove OnProtoIdsRemapped ActivateLegacyProtoIds', 'GlobalSaveContext Register RegisterAuto', 'DspCore SaveGlobal', 'TabSlot TryGet Vanilla GridIndex', 'ProtoIds TryGetStableKey TryGetVeinId TryGetId', 'GridDsl Node Grid BuildLayout', 'ModContext get_Save get_GlobalSave', 'ModExtensions TakeLocalItem TakeLocalItems GetOrAssignItemTypeRuntimeId GetOrAssignRecipeTypeRuntimeId RegisterBuildBarItem BindBuildBar RegisterInventoryDisplay RegisterAutoSync RegisterModSync RegisterPacket RegisterHostRelay RegisterPlanetData RegisterHostCommand RegisterStateChange RegisterSyncedValue',
         'ModResources UseResourceAssembly Translate TryTranslate','ModResourcePack MountResourceAssembly MountAssetBundle MountIconDirectory AudioBank',
         'ModLocalization Load SetDefaultLanguage LoadTable SetText SetTexts','Options OpenWindow ExportText ImportText') {
         $class, $required = $spec.Split(' ')
         $methods = @($module.GetType("DSPCore.$class").Methods | Where-Object IsPublic)
         foreach ($name in $required) { if ($name -notin $methods.Name) { $errors.Add("Missing $class.$name") } }
+    }
+    foreach ($method in $module.GetType('DSPCore.ModExtensions').Methods) {
+        if ($method.IsPublic -and $method.Name -in 'Save','SaveAuto','GlobalSave','GlobalSaveAuto','SaveGlobal','RequestTakePlayerItem','RequestTakePlayerItems') {
+            $errors.Add("Retired registration or remote debit: $method")
+        }
     }
     $bar = @($module.GetType('DSPCore.ModExtensions').Methods | Where-Object { $_.IsPublic -and $_.Name -eq 'BindBuildBar' })
     if ($bar.Count -ne 1 -or $bar[0].ReturnType.FullName -ne 'System.Boolean') { $errors.Add('Expected one bool BindBuildBar') }

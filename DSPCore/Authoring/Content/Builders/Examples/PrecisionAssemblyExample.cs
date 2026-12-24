@@ -27,20 +27,20 @@ public sealed class PrecisionAssemblyExample : BaseUnityPlugin
     {
         const int iron = Vanilla.Item.铁块, circuit = Vanilla.Item.电路板, assembler = Vanilla.Item.制造台MkI;
         const int blueMatrix = Vanilla.Item.电磁矩阵, electromagnetism = Vanilla.Tech.电磁学;
-        var source = data.GetItem(assembler)!;
+        var page = TabSlot.Vanilla(1);
         var plate = data.CreateItem("precision.plate", EItemType.Component, 100,
-            data.GetItem(iron)!.IconPath, "pplate", TabSlot.GridIndex(1, 8, 1));
+            data.GetItem(iron).IconPath, "pplate", page.GridIndex(8, 1));
         var core = data.CreateItem("precision.core", EItemType.Component, 100,
-            data.GetItem(circuit)!.IconPath, "pcore", TabSlot.GridIndex(1, 8, 2));
-        var machine = data.CreateBuilding("precision.machine", data.GetModel(source.ModelIndex)!.PrefabPath,
-            50, source.IconPath, "pasm", TabSlot.GridIndex(1, 8, 3)).BuildBar(4);
+            data.GetItem(circuit).IconPath, "pcore", page.GridIndex(8, 2));
+        var machine = data.CloneBuilding("precision.machine", assembler)
+            .StackSize(50).IconTag("pasm").Grid(page, 8, 3).BuildBar(4);
 
-        var a = data.CreateRecipe("plate", [new(iron, 2)], [new(plate)]).Handcraft();
-        var b = data.CreateRecipe("core", [new(plate, 2)], [new(core)]).Handcraft().TimeSeconds(2);
-        var c = data.CreateRecipe("machine", [new(core, 4)], [new(machine)]).Handcraft().TimeSeconds(3);
+        var a = data.CreateRecipe("precision.plate", [new(iron, 2)], [new(plate)]).Handcraft();
+        var b = data.CreateRecipe("precision.core", [new(plate, 2)], [new(core)]).Handcraft().TimeSeconds(2);
+        var c = data.CreateRecipe("precision.machine", [new(core, 4)], [new(machine)]).Handcraft().TimeSeconds(3);
 
         data.CreateTech("precision.tech", ResearchCost.Seconds(300, new ItemAmount(blueMatrix, 200)))
-            .Page(TechPage.Technology).Icon(data.GetTech(electromagnetism)!.IconPath).Position(45, -12).PreTech(electromagnetism)
+            .Page(TechPage.Technology).Icon(data.GetTech(electromagnetism).IconPath).Position(45, -12).PreTech(electromagnetism)
             .UnlockRecipe(a.Id).UnlockRecipe(b.Id).UnlockRecipe(c.Id);
     }
 }

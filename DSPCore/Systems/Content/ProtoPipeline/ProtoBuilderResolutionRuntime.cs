@@ -5,6 +5,42 @@ namespace DSPCore;
 
 internal static class ProtoBuilderResolutionRuntime
 {
+    // Builders remain visible through the phase context while references are still provisional.
+    private static readonly Dictionary<Proto, string?> Staged = new();
+    internal static void Stage(Proto proto) => Staged.Add(proto, null);
+    internal static bool IsStaged(Proto proto) => Staged.ContainsKey(proto);
+    internal static string? Failure(Proto proto) => Staged[proto];
+    internal static void Reject(Proto proto, string reason)
+    {
+        if (Staged.ContainsKey(proto)) Staged[proto] ??= reason;
+        else DspCore.Logger?.LogWarning(reason);
+    }
+    internal static readonly List<(RecipeProto Recipe, TechProto Tech)> Unlocks = new();
+    internal static readonly List<(RecipeProto Recipe, Action Apply)> TypeBindings = new();
+
+    internal static void BindType(RecipeProto recipe, Action apply)
+    {
+        if (IsStaged(recipe)) TypeBindings.Add((recipe, apply));
+        else apply();
+    }
+
+    internal static void Finish()
+    {
+        Staged.Clear();
+        Unlocks.Clear();
+        TypeBindings.Clear();
+    }
+
+    internal static void Defer(Proto proto, Action resolve) => Defer(() =>
+    {
+        try { resolve(); }
+        catch (Exception ex)
+        {
+            Reject(proto, ex.Message);
+            throw;
+        }
+    });
+
     private static readonly List<Action> PendingFinalizers = new();
     private static readonly List<Action> PendingUnlocks = new();
 
@@ -70,6 +106,7 @@ internal static class ProtoBuilderResolutionRuntime
 
     internal static void ResetForTests()
     {
+        Finish();
         PendingFinalizers.Clear();
         PendingUnlocks.Clear();
     }

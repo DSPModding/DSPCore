@@ -7,20 +7,20 @@ public sealed partial class ProtoPhaseContext
     /// <summary>按本模组或限定的物品键克隆物品。Clones an item from a local or qualified item key.</summary>
     public ItemProtoBuilder CloneItem(ProtoStableId stableId, string sourceItemKey)
     {
-        var source = GetItem(sourceItemKey) ?? throw new InvalidOperationException($"Unknown item {sourceItemKey}.");
+        var source = GetItem(sourceItemKey);
         return CloneFrom(stableId, source, null);
     }
 
     /// <summary>按本模组或限定的物品键克隆建筑。Clones a building from a local or qualified item key.</summary>
     public ItemProtoBuilder CloneBuilding(ProtoStableId stableId, string sourceItemKey, int modelIndex = 0)
     {
-        var source = GetItem(sourceItemKey) ?? throw new InvalidOperationException($"Unknown building {sourceItemKey}.");
+        var source = GetItem(sourceItemKey);
         return CloneFrom(stableId, source, modelIndex);
     }
 
     private ModelProto[] CloneModels(ItemProto source, string key, int preferred)
     {
-        if (source.ModelIndex <= 0) return Array.Empty<ModelProto>();
+        if (source.ModelIndex <= 0) throw new InvalidOperationException($"Item {source.ID} has no building model to clone.");
         int count = Math.Max(1, source.ModelCount);
         if (source.ModelIndex >= ModelProto.MAX_ARRAY_SIZE || count > ModelProto.MAX_ARRAY_SIZE - source.ModelIndex)
             throw new InvalidOperationException($"Invalid source model range for item {source.ID}.");
@@ -115,13 +115,45 @@ public sealed partial class ProtoPhaseContext
     }
 
     /// <summary>按编号查找可见模型。Gets a visible model by ID.</summary>
-    public ModelProto? GetModel(int id) => Access.FindModel(id);
+    public ModelProto GetModel(int id) =>
+        TryGetModel(id, out var proto) ? proto : throw new InvalidOperationException($"{OwnerModGuid}: unknown Model '{id}' during {Phase}.");
+
+    /// <summary>尝试查找当前阶段可见的 ModelProto。Tries to find a visible ModelProto in this phase.</summary>
+    public bool TryGetModel(int id, out ModelProto proto)
+    {
+        proto = (Access.FindModel(id))!;
+        return proto != null;
+    }
     /// <summary>按编号查找可见信号。Gets a visible signal by ID.</summary>
-    public SignalProto? GetSignal(int id) => Access.FindSignal(id);
+    public SignalProto GetSignal(int id) =>
+        TryGetSignal(id, out var proto) ? proto : throw new InvalidOperationException($"{OwnerModGuid}: unknown Signal '{id}' during {Phase}.");
+
+    /// <summary>尝试查找当前阶段可见的 SignalProto。Tries to find a visible SignalProto in this phase.</summary>
+    public bool TryGetSignal(int id, out SignalProto proto)
+    {
+        proto = (Access.FindSignal(id))!;
+        return proto != null;
+    }
     /// <summary>按稳定键查找模型。Finds a model by stable key.</summary>
-    public ModelProto? GetModel(string key) => TryGetModelId(key, out int id) ? Access.FindModel(id) : null;
+    public ModelProto GetModel(string key) =>
+        TryGetModel(key, out var proto) ? proto : throw new InvalidOperationException($"{OwnerModGuid}: unknown Model '{key}' during {Phase}.");
+
+    /// <summary>尝试查找当前阶段可见的 ModelProto。Tries to find a visible ModelProto in this phase.</summary>
+    public bool TryGetModel(string key, out ModelProto proto)
+    {
+        proto = (TryGetModelId(key, out int id) ? Access.FindModel(id) : null)!;
+        return proto != null;
+    }
     /// <summary>按稳定键查找信号。Finds a signal by stable key.</summary>
-    public SignalProto? GetSignal(string key) => TryGetSignalId(key, out int id) ? Access.FindSignal(id) : null;
+    public SignalProto GetSignal(string key) =>
+        TryGetSignal(key, out var proto) ? proto : throw new InvalidOperationException($"{OwnerModGuid}: unknown Signal '{key}' during {Phase}.");
+
+    /// <summary>尝试查找当前阶段可见的 SignalProto。Tries to find a visible SignalProto in this phase.</summary>
+    public bool TryGetSignal(string key, out SignalProto proto)
+    {
+        proto = (TryGetSignalId(key, out int id) ? Access.FindSignal(id) : null)!;
+        return proto != null;
+    }
     /// <summary>解析本地或跨模组模型键。Resolves a local or qualified model key.</summary>
     public bool TryGetModelId(string key, out int id) => ProtoBuilderResolutionRuntime.TryResolveSymbolicId(ProtoKind.Model, OwnerModGuid, key, out id);
     /// <summary>解析本地或跨模组信号键。Resolves a local or qualified signal key.</summary>

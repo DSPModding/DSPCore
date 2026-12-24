@@ -2,11 +2,11 @@
 
 `Builders` 在 `ProtoPhaseContext` 上提供类似异星工厂（Factorio）的**字符串 ID 优先**流式构建体验，大幅减少创建物品、克隆建筑（联动模型与预制体）、配方和科技时的模板代码与隐式空字段坑。
 
-`data.CreateItem("chip", EItemType.Component, 100, "Assets/quantum/chip", "chip", TabSlot.GridIndex(1, 8, 1)).CargoColors(face, side)` 可为稳定 ID 物品设置传送带货物配色；`.CargoIconDesc(material)` 可传入完整 `IconToolNew.IconDesc` 材质参数。两个方法都返回同一构建器，并分别和 `ItemProto.SetCargoColors`、`ItemProto.SetCargoIconDesc` 共用设置。
+`data.CreateItem("chip", EItemType.Component, 100, "Assets/quantum/chip", "chip", TabSlot.Vanilla(1).GridIndex(8, 1)).CargoColors(face, side)` 可为稳定 ID 物品设置传送带货物配色；`.CargoIconDesc(material)` 可传入完整 `IconToolNew.IconDesc` 材质参数。两个方法都返回同一构建器，并分别和 `ItemProto.SetCargoColors`、`ItemProto.SetCargoIconDesc` 共用设置。
 
 `ResearchCost.Seconds(300, new ItemAmount(6001, 200))` 表示每秒 60 哈希的基准下五分钟消耗 200 个蓝矩阵，等同于 `ResearchCost.Hash(18000, new ItemAmount(6001, 40))`。点数不能整除时拒绝。实际时间受电力、研究站和升级影响。
 
-配方默认沿用可查到的首产物名称、描述、标签和格位。图标留空由原版继承。文本图标标签为 1 至 6 位英文字母或数字，不区分大小写。
+物品、配方和科技的名称键默认为各自的稳定键。配方沿用首产物的描述、标签和格位。图标留空由原版继承。文本图标标签为 1 至 6 位英文字母或数字，不区分大小写。
 
 `ItemProto token = data.CreateHiddenItem("token", EItemType.Material, 100)` 创建不占格位的内部物品。必须指定有效类型和正数堆叠。默认图标路径和标签为空，不登记图标。可分别追加 `.Icon("token.png")` 和 `.IconTag("token")`。`CreateItem` 和 `CreateBuilding` 即使传入格位 0 也要求提供图标和标签。
 
@@ -29,14 +29,14 @@
 
 在 `mod.Data(data => ...)`、`mod.DataUpdates(data => ...)` 或 `mod.DataFinalFixes(data => ...)` 回调内使用：
 
-- `data.CreateItem("chip", EItemType.Component, 100, "Assets/quantum/chip", "chip", TabSlot.GridIndex(1, 8, 1)).Name("chip.name")`
-- `data.CreateBuilding("mill", prefabPath, 50, "Assets/quantum/mill", "mill", TabSlot.GridIndex(2, 8, 1)).Configure(item => item.DescFields = new[] { 1, 40 })`
+- `data.CreateItem("chip", EItemType.Component, 100, "Assets/quantum/chip", "chip", TabSlot.Vanilla(1).GridIndex(8, 1)).Name("chip.name")`
+- `data.CreateBuilding("mill", prefabPath, 50, "Assets/quantum/mill", "mill", TabSlot.Vanilla(2).GridIndex(8, 1)).Configure(item => item.DescFields = new[] { 1, 40 })`
 - `data.CloneItem("new-chip", "chip")`
 - `data.CloneBuilding("fast-mill", "mill", modelIndex: 1100)`
 - `data.CreateRecipe("make-chip", [new(1101)], [new("chip")]).TimeSeconds(2)`
 - `data.CreateTech(new ProtoStableId("research", preferredId: 1201), ResearchCost.Hash(7200, new ItemAmount(6001, 10)))`
 
-调用时立即登记。第一个参数可传本地键，指定优先编号或旧键时用 `new ProtoStableId(key, preferredId, aliases)`。新原型默认以稳定键为名，克隆默认沿用源名称，`.Name(...)` 只更改翻译键 `Name`，原版翻译刷新时再写入 `name`。克隆接受可见编号、本地键或限定键，找不到来源会抛错。只有 `CloneBuilding` 复制模型。配方默认使用 Assemble，耗时 60 帧，输入输出数量默认各为 1。
+调用后可在阶段上下文中查询。配方和科技通过最终校验后才写入游戏数据库。第一个参数可传本地键，指定优先编号或旧键时用 `new ProtoStableId(key, preferredId, aliases)`。新原型和克隆均默认以新稳定键为名，`.Name(...)` 只更改翻译键 `Name`，原版翻译刷新时再写入 `name`。克隆接受可见编号、本地键或限定键，找不到来源会抛错。只有 `CloneBuilding` 复制模型。配方默认使用 Assemble，耗时 60 帧，输入输出数量默认各为 1。
 
 ## 物品字段和排布
 
@@ -58,13 +58,13 @@
 | `.GrantItems(ids, counts)`、`.PropertyOverrideItems(ids, counts)` | 分别替换奖励和元数据消耗，两者都复制等长数组。 |
 | `.VisibleWhen(predicate)` | 按当前存档控制节点显隐，详见[动态显隐](../Techs/README.md#动态显隐)。 |
 
-表中的物品和科技引用接受整数 ID、本模组键和 `modGuid:key`。暂时找不到的键在数据阶段结束后重试，仍缺失时会跳过并记录警告。跳过消耗物品时会一起跳过对应的点数。
+表中的物品和科技引用接受整数 ID、本模组键和 `modGuid:key`。暂时找不到的键在数据阶段结束后重试，仍缺失时拒绝整条声明并报告来源。
 
 ## 默认值、冲突与边界
 
 - **本地 vs 跨模组字符串键**：不带冒号的字符串键（如 `"quantum-chip"`）自动解析为当前模组；带冒号的字符串键（如 `"com.other.mod:super-alloy"`）按 `modGuid:key` 跨模组解析。
 - `CreateBuilding(key, prefabPath, stackSize, iconPath, iconTag, gridIndex)` 创建新建筑，`CloneBuilding(key, sourceItemKey)` 从当前阶段可见的来源克隆全部模型变体。`CreateSignal(stableId, iconPath, gridIndex)` 和 `CreateTutorial(stableId, layoutFileName, determinatorName)` 接受本地键或带优先编号、旧键的 `ProtoStableId`，直接返回原型。编号范围见[稳定身份](../ProtoRegistration/README.md)。
-- **缺失跨模组目标**：当引用的可选联动模组未安装时，无法解析的符号项会记录警告日志而不抛出未处理异常。
+- **可选联动**：先用 `data.TryGetItem` 确认目标存在，再声明依赖它的配方。
 - **声明校验**：`.StackSize(...)` 必须为正数；`.Input(...)`、`.Output(...)` 和 `ItemAmount` 的整数 ID、数量与点数必须为正，字符串键不能为空白；`.UnlockLike(sourceItemId)` 要求正数来源物品 ID。非法参数立即抛出 `ArgumentException` 或 `ArgumentOutOfRangeException`，不会进入延迟解析。
 - **虚拟图标顺序**：`.Icon(...)` 传入尚未挂载的虚拟路径时先记录待写 `IconPath`，对应虚拟图标挂载完成后自动回写到 `Proto.IconPath`；挂载顺序不影响最终路径。
 - 物品、配方和科技构建器可单向隐式转换为对应的原生原型。与 `.Proto` 取得的是同一对象，空构建器转换为空值。链内可用 `.Configure(...)` 修改字段。
@@ -73,3 +73,5 @@
 
 - [FluentBuilders.md](Examples/FluentBuilders.md)
 - [FluentBuildersExample.cs](Examples/FluentBuildersExample.cs)
+
+框架在 `DataFinalFixes` 后统一解析前向引用。任一原料或产物缺失时，整条配方不登记。科技缺研究材料、前置或解锁目标时，框架拒绝该科技及依赖它的声明。复用建筑用 `data.CloneBuilding`，自带预制体用 `data.CreateBuilding`。

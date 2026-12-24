@@ -39,7 +39,7 @@ internal static partial class Program
             options.RecipeIds = [99];
             options.CustomEnumValue = 11;
         });
-        Equal<int?>(11, GameEnums.GetRecipeTypes().Single(type => type.Id == "example.type-11").CustomEnumValue, "bound entry forwards custom enum value");
+        Equal<int?>(11, GameEnums.GetRecipeTypes().Single(type => type.Id == "mod.example:example.type-11").CustomEnumValue, "bound entry forwards custom enum value");
 
         RejectRange(() => mod.RegisterRecipeType("bad.a", "Bad", options => options.CustomEnumValue = 8));
         RejectRange(() => mod.RegisterRecipeType("bad.b", "Bad", options => options.CustomEnumValue = 15));
@@ -81,10 +81,10 @@ internal static partial class Program
             RecipeTypeRuntime.ClearCurrentAssembler();
 
             var processes = Production.GetProcesses();
-            var type9 = processes.Single(process => process.Category == "example.type-9");
+            var type9 = processes.Single(process => process.Category == "mod.example:example.type-9");
             SequenceEqual(new[] { 112 }, type9.MachineItemIds, "matcher adds type 12 machine to restricted custom process");
             True(Production.EvaluateSafe(type9, 112, default).IsAvailable, "matcher-added custom machine evaluates");
-            SequenceEqual(new[] { 112 }, processes.Single(p => p.Category == "example.type-10").MachineItemIds, "distinct recipe type does not leak to vanilla assembler");
+            SequenceEqual(new[] { 112 }, processes.Single(p => p.Category == "mod.example:example.type-10").MachineItemIds, "distinct recipe type does not leak to vanilla assembler");
             var vanilla = processes.Single(process => process.Category == ERecipeType.Assemble.ToString());
             SequenceEqual(new[] { 101, 112 }, vanilla.MachineItemIds, "matcher adds machine to vanilla Assemble process");
             True(Production.EvaluateSafe(vanilla, 112, default).IsAvailable, "matcher-added vanilla machine evaluates");

@@ -119,7 +119,7 @@ public sealed partial class ItemProtoBuilder
     /// 设置物品在原版分类编号中的 GridIndex。
     /// Sets the item's GridIndex using a vanilla category number.
     /// </summary>
-    public ItemProtoBuilder Grid(int tab, int row, int index)
+    internal ItemProtoBuilder Grid(int tab, int row, int index)
     {
         Proto.GridIndex = TabSlot.GridIndex(tab, row, index);
         return this;
@@ -169,14 +169,11 @@ public sealed partial class ItemProtoBuilder
         return this;
     }
 
-    /// <summary>
-    /// 通过模组资源根或资源路径为物品绑定图标。
-    /// Binds an icon to the item using the mod's resource root or asset path.
-    /// </summary>
-    public ItemProtoBuilder Icon(string assetPath, string? fallbackIconId = null)
+    /// <summary>按路径绑定物品图标，主路径加载失败时尝试备用路径。Binds the item icon by path and tries the fallback path if loading fails.</summary>
+    public ItemProtoBuilder Icon(string assetPath, string? fallbackPath = null)
     {
         if (string.IsNullOrWhiteSpace(assetPath)) throw new ArgumentException("An icon path is required.", nameof(assetPath));
-        return BindIcon(DspCore.Resources.ResolvePath(ownerModGuid, assetPath), fallbackIconId, assetPath);
+        return BindIcon(DspCore.Resources.ResolvePath(ownerModGuid, assetPath), virtualPath: assetPath, fallbackPath: fallbackPath);
     }
 
     /// <summary>将 AB 包中的图标绑定到物品。 Binds an AssetBundle icon to the item.</summary>
@@ -187,14 +184,13 @@ public sealed partial class ItemProtoBuilder
     internal ItemProtoBuilder IconFromEmbedded(string resourceName, string? fallbackIconId = null, Assembly? assembly = null) =>
         BindIcon(IconAssetPaths.Embedded(assembly ?? DspCore.Diagnostics.GetBoundAssembly(ownerModGuid), resourceName), fallbackIconId);
 
-    private ItemProtoBuilder BindIcon(string path, string? fallbackIconId, string? virtualPath = null)
+    private ItemProtoBuilder BindIcon(string path, string? fallbackIconId = null, string? virtualPath = null, string? fallbackPath = null)
     {
-        VirtualIcons.AssignIconPath(Proto, virtualPath);
-        DspCore.Icons.Register(new IconDescriptor(ownerModGuid + ".icon.item." + stableKey, ownerModGuid, path, fallbackIconId, ProtoKind.Item, Proto.ID)
+        VirtualIcons.AssignIconPath(Proto, new IconDescriptor(ownerModGuid + ".icon.item." + stableKey, ownerModGuid, path, fallbackIconId, ProtoKind.Item, Proto.ID)
         {
             TargetProtoIdResolver = () => Proto.ID,
             VirtualPath = virtualPath
-        });
+        }, fallbackPath);
         return this;
     }
 

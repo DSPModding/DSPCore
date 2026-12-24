@@ -21,7 +21,8 @@ internal static partial class Program
         SequenceEqual(new[] { chip.Id }, recipe.Proto.Results, "local product");
         SequenceEqual(new[] { recipe.Id }, tech.Proto.UnlockRecipes, "the technology unlocks the recipe");
         Equal(60, recipe.Proto.TimeSpend, "one second at 60 Hz");
-        Equal(1, recipe.TimeSpend(0).Proto.TimeSpend, "vanilla minimum is one tick");
+        Reject<ArgumentOutOfRangeException>(() => recipe.TimeSpend(0));
+        Equal(1, recipe.TimeSeconds(0.001).Proto.TimeSpend, "positive duration has a one tick minimum");
         Equal(3600L, tech.Proto.HashNeeded, "declared research cost");
         Equal(1L, tech.HashNeeded(0).Proto.HashNeeded, "a research cost must be positive");
         SequenceEqual(new[] { 1 }, recipe.Proto.ItemCounts, "default input unit");

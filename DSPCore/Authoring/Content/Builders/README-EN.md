@@ -2,11 +2,11 @@
 
 `Builders` adds a Factorio-inspired, **string-ID-first** fluent authoring layer on `ProtoPhaseContext` so mods can create items, clone buildings (together with independent `ModelProto` and `PrefabDesc`), define recipes, and wire techs with minimal boilerplate.
 
-`data.CreateItem("chip", EItemType.Component, 100, "Assets/quantum/chip", "chip", TabSlot.GridIndex(1, 8, 1)).CargoColors(face, side)` configures cargo colors for a stable-ID item; `.CargoIconDesc(material)` accepts full `IconToolNew.IconDesc` material parameters. Both return the same builder and share their settings with `ItemProto.SetCargoColors` and `ItemProto.SetCargoIconDesc` respectively.
+`data.CreateItem("chip", EItemType.Component, 100, "Assets/quantum/chip", "chip", TabSlot.Vanilla(1).GridIndex(8, 1)).CargoColors(face, side)` configures cargo colors for a stable-ID item; `.CargoIconDesc(material)` accepts full `IconToolNew.IconDesc` material parameters. Both return the same builder and share their settings with `ItemProto.SetCargoColors` and `ItemProto.SetCargoIconDesc` respectively.
 
 Use `ResearchCost.Seconds(300, new ItemAmount(6001, 200))` for 200 blue matrices over five minutes at 60 hashes/s. The raw equivalent is `ResearchCost.Hash(18000, new ItemAmount(6001, 40))`. Non-integral points per hash are rejected. Actual speed varies with power, labs and upgrades.
 
-The first available product supplies the recipe name, description, tag and cell. Leave the recipe icon empty to use vanilla fallback. Inline icon tags use 1–6 ASCII letters or digits and ignore case.
+Items, recipes and technologies use their stable keys as default name keys. The first product supplies the recipe description, tag and cell. Leave the recipe icon empty to use vanilla fallback. Inline icon tags use 1–6 ASCII letters or digits and ignore case.
 
 `ItemProto token = data.CreateHiddenItem("token", EItemType.Material, 100)` creates an internal item without a grid cell. Supply a valid type and a positive stack size. By default the icon path and tag are empty and no icon is registered. Add `.Icon("token.png")` and `.IconTag("token")` independently as needed. `CreateItem` and `CreateBuilding` require both even at grid index zero.
 
@@ -29,14 +29,14 @@ Fixed `BuildBar(category, row, index)` slots report `builder.buildbar.failed` wi
 
 Inside `mod.Data(data => ...)`, `mod.DataUpdates(data => ...)`, or `mod.DataFinalFixes(data => ...)`:
 
-- `data.CreateItem("chip", EItemType.Component, 100, "Assets/quantum/chip", "chip", TabSlot.GridIndex(1, 8, 1)).Name("chip.name")`
-- `data.CreateBuilding("mill", prefabPath, 50, "Assets/quantum/mill", "mill", TabSlot.GridIndex(2, 8, 1)).Configure(item => item.DescFields = new[] { 1, 40 })`
+- `data.CreateItem("chip", EItemType.Component, 100, "Assets/quantum/chip", "chip", TabSlot.Vanilla(1).GridIndex(8, 1)).Name("chip.name")`
+- `data.CreateBuilding("mill", prefabPath, 50, "Assets/quantum/mill", "mill", TabSlot.Vanilla(2).GridIndex(8, 1)).Configure(item => item.DescFields = new[] { 1, 40 })`
 - `data.CloneItem("new-chip", "chip")`
 - `data.CloneBuilding("fast-mill", "mill", modelIndex: 1100)`
 - `data.CreateRecipe("make-chip", [new(1101)], [new("chip")]).TimeSeconds(2)`
 - `data.CreateTech(new ProtoStableId("research", preferredId: 1201), ResearchCost.Hash(7200, new ItemAmount(6001, 10)))`
 
-Each call registers immediately. A string supplies the local key. Use `new ProtoStableId(key, preferredId, aliases)` to request an ID or migrate renamed keys. Names default to the key for new protos and the source name for clones. `.Name(...)` sets only `Name`. The game fills `name` during translation. Cloning accepts a visible ID or local or qualified key and rejects missing sources. Only `CloneBuilding` copies models. Recipes default to Assemble and 60 ticks. Input and output counts default to one.
+Phase queries see declarations immediately. Recipes and technologies enter the game database after validation. A string supplies the local key. Use `new ProtoStableId(key, preferredId, aliases)` to request an ID or migrate renamed keys. New protos and clones use the new stable key for their name. `.Name(...)` sets only `Name`. The game fills `name` during translation. Cloning accepts a visible ID or local or qualified key and rejects missing sources. Only `CloneBuilding` copies models. Recipes default to Assemble and 60 ticks. Input and output counts default to one.
 
 ## Item fields and placement
 
@@ -58,13 +58,13 @@ Use `.BuildBar(category)` during loading for grouped placement in categories 1�
 | `.GrantItems(ids, counts)`, `.PropertyOverrideItems(ids, counts)` | Replace rewards or metadata costs. Both methods copy equal-length arrays. |
 | `.VisibleWhen(predicate)` | Controls visibility using the current save. See [dynamic visibility](../Techs/README-EN.md#dynamic-visibility). |
 
-Item and tech references accept integer IDs, local keys and `modGuid:key`. DSPCore retries unresolved keys after the data phases and logs a warning for missing targets. Skipping a missing cost item also skips its points.
+Item and tech references accept integer IDs, local keys and `modGuid:key`. DSPCore retries unresolved keys after the data phases and rejects the complete declaration if a required target remains missing.
 
 ## Defaults, Conflicts, and Boundaries
 
 - **Local vs cross-mod keys**: Keys without `:` resolve under the current mod GUID; keys with `:` resolve as `modGuid:key`.
 - `CreateBuilding(key, prefabPath, stackSize, iconPath, iconTag, gridIndex)` creates a building. `CloneBuilding(key, sourceItemKey)` clones every model variant from a visible source. `CreateSignal(stableId, iconPath, gridIndex)` and `CreateTutorial(stableId, layoutFileName, determinatorName)` accept a local key or `ProtoStableId` with a preferred ID and aliases. Both return native protos. See [stable identities](../ProtoRegistration/README-EN.md) for allocation ranges.
-- **Missing optional targets**: Unresolved symbolic references log a warning rather than crashing startup.
+- **Optional integrations**: Check `data.TryGetItem` before declaring a recipe that requires another mod’s item.
 - **Declaration validation**: `.StackSize(...)` must be positive; integer IDs, counts, and points passed to `.Input(...)`, `.Output(...)`, and `ItemAmount` must be positive, and string keys cannot be blank; `.UnlockLike(sourceItemId)` requires a positive source item ID. Invalid arguments throw `ArgumentException` or `ArgumentOutOfRangeException` immediately instead of entering deferred resolution.
 - **Virtual icon order**: Calling `.Icon(...)` with a virtual path before that virtual icon is mounted queues the pending `IconPath`; mounting the matching virtual icon writes the path back to `Proto.IconPath`, so mount order does not lose the final path.
 - Item, recipe and tech builders implicitly convert to their corresponding native proto in one direction. The result is the same instance as `.Proto`. A null builder converts to null. Edit fields inline with `.Configure(...)`.
@@ -73,3 +73,5 @@ Item and tech references accept integer IDs, local keys and `modGuid:key`. DSPCo
 
 - [FluentBuilders.md](Examples/FluentBuilders.md)
 - [FluentBuildersExample.cs](Examples/FluentBuildersExample.cs)
+
+Forward references are resolved after `DataFinalFixes`. A missing ingredient or product rejects the whole recipe. A missing required research item, prerequisite or unlock rejects the technology and its dependents. Use `data.CloneBuilding` for an existing building and `data.CreateBuilding` for a new prefab.

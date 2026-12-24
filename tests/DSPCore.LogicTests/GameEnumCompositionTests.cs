@@ -35,9 +35,9 @@ internal static partial class Program
             options.CustomEnumValue = 14;
         });
         DspCore.GameEnums.Register(legacy);
-        Equal<int?>(12, GameEnums.GetItemTypes().Single(type => type.Id == "composition.item-12").CustomEnumValue,
+        Equal<int?>(12, GameEnums.GetItemTypes().Single(type => type.Id == "mod.composition:composition.item-12").CustomEnumValue,
             "item custom enum value 12 is kept");
-        Equal<int?>(14, GameEnums.GetItemTypes().Single(type => type.Id == "composition.item-14").CustomEnumValue,
+        Equal<int?>(14, GameEnums.GetItemTypes().Single(type => type.Id == "mod.composition:composition.item-14").CustomEnumValue,
             "item custom enum value 14 is kept");
 
         RejectItemValue(() => mod.RegisterItemType("composition.bad-low", "Bad", options => options.CustomEnumValue = 11));
@@ -45,22 +45,22 @@ internal static partial class Program
         RejectItemValue(() => mod.RegisterItemType("composition.bad-high", "Bad", options => options.CustomEnumValue = 256));
         RejectItemValue(() => new ItemTypeDescriptor("composition.bad-descriptor", "mod.composition", "Bad", new[] { 7301 }, 11));
 
-        True(GameEnums.TryGetItemType("composition.item-12", out var byId), "item type record lookup by id succeeds");
+        True(GameEnums.TryGetItemType("mod.composition:composition.item-12", out var byId), "item type record lookup by id succeeds");
         Equal(12, byId.CustomEnumValue, "item type record lookup returns custom enum value");
         True(GameEnums.TryGetItemTypeByValue(14, out var byValue), "item type record lookup by value succeeds");
-        Equal("composition.item-14", byValue.Id, "item type record lookup by value returns last record");
+        Equal("mod.composition:composition.item-14", byValue.Id, "item type record lookup by value returns last record");
         False(GameEnums.TryGetItemTypeByValue(13, out _), "unregistered item type value lookup fails");
         False(GameEnums.TryGetItemType("composition.missing", out _), "unregistered item type id lookup fails");
         True(GameEnums.TryGetItemTypeByValue(GameEnums.CustomItemTypeValue, out var defaultRecord),
             "omitted item value falls back to reserved 100");
         Equal("composition.legacy", defaultRecord.Id, "default item value record matches the latest 100 registration");
 
-        True(GameEnums.TryGetItemType("composition.item-12", out _), "item type lookup warmup");
+        True(GameEnums.TryGetItemType("mod.composition:composition.item-12", out _), "item type lookup warmup");
         True(GameEnums.TryGetItemTypeByValue(14, out _), "item type value lookup warmup");
         var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
         for (var i = 0; i < 256; i++)
         {
-            GameEnums.TryGetItemType("composition.item-12", out _);
+            GameEnums.TryGetItemType("mod.composition:composition.item-12", out _);
             GameEnums.TryGetItemTypeByValue(14, out _);
             GameEnums.TryGetItemTypeByValue(13, out _);
         }

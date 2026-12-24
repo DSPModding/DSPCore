@@ -2,6 +2,12 @@
 
 Mount embedded PNGs, a local PNG directory or an AssetBundle as Unity resource paths. DSPCore loads and caches sprites and applies the final paths to protos before atlas creation. Mods can use the paths directly without allocating individual icon IDs.
 
+## Choosing a builder icon
+
+Item, recipe and tech builders accept `.Icon("Assets/example/icons/iron", fallbackPath: "Icons/Tech/1134")`. Both arguments accept a mounted path, a vanilla Resources key or a PNG file relative to the mod's resource root. DSPCore tries the fallback only if the primary source fails. Calling `Icon` again replaces both choices, even if the old path mounts later.
+
+A resolved vanilla or mounted key is available in `Proto.IconPath` for reuse. A loose PNG binds its sprite and leaves the path empty. Mount its directory first if you need a reusable key. Omit `Icon` to let a recipe inherit its first product's icon.
+
 ## Changing existing icons
 
 ```csharp

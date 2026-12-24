@@ -224,7 +224,7 @@ internal sealed class ContentFile
             var recipe = data.CreateRecipe(row.key, row.inputs, row.outputs, (ERecipeType)row.type);
             if (row.name != null) recipe.Name(row.name);
             if (row.timeSpend is int ticks) recipe.TimeSpend(ticks);
-            if (row.gridIndex is int grid) recipe.Proto.GridIndex = Grid(grid);
+            if (row.gridIndex is int grid) { recipe.ExplicitGrid = true; recipe.Proto.GridIndex = Grid(grid); }
             if (!string.IsNullOrWhiteSpace(row.iconPath)) recipe.Icon(row.iconPath!);
         }
         foreach (var row in techs!)

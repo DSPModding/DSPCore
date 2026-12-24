@@ -9,7 +9,7 @@ namespace DSPCore;
 
 internal static class IconRuntime
 {
-    private static readonly Dictionary<string, (IconDescriptor Descriptor, Sprite Sprite)> SpriteCache = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, (IconDescriptor Descriptor, Sprite Sprite, string Path)> SpriteCache = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, AssetBundle> AssetBundleCache = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, Assembly?> AssemblyCache = new(StringComparer.Ordinal);
     private static readonly Dictionary<Type, FieldInfo?> IconSpriteFields = new();
@@ -33,13 +33,6 @@ internal static class IconRuntime
                 continue;
             }
 
-            var sprite = ResolveSprite(icon);
-            if (sprite == null)
-            {
-                DspCore.Logger?.LogWarning($"Icon {icon.Id} from {icon.OwnerModGuid} could not be loaded from {icon.AssetPath}.");
-                continue;
-            }
-
             var proto = ResolveTargetProto(icon.TargetKind, targetProtoId);
             if (proto == null)
             {
@@ -47,7 +40,21 @@ internal static class IconRuntime
                 continue;
             }
 
-            Bind(proto, sprite);
+            if (VirtualIcons.GetOverridePath(proto) is { } currentPath)
+            {
+                if (currentPath.Length > 0 && !VirtualIcons.TryGet(currentPath, out _) && Resources.Load<Sprite>(currentPath) is { } current)
+                    Bind(proto, current);
+                continue;
+            }
+
+            var sprite = ResolveSprite(icon, out var resolvedPath);
+            if (sprite == null)
+            {
+                DspCore.Logger?.LogWarning($"Icon {icon.Id} from {icon.OwnerModGuid} could not be loaded from {icon.AssetPath}.");
+                continue;
+            }
+
+            if (VirtualIcons.ApplyResolvedPath(proto, icon, resolvedPath)) Bind(proto, sprite);
         }
 
         // An existing proto can keep its preloaded sprite after a data phase changes only IconPath.
@@ -89,14 +96,7 @@ internal static class IconRuntime
             if (protos == null) return;
             foreach (var proto in protos)
             {
-                var path = proto switch
-                {
-                    ItemProto item => item.IconPath,
-                    RecipeProto recipe => recipe.IconPath,
-                    TechProto tech => tech.IconPath,
-                    SignalProto signal => signal.IconPath,
-                    _ => null
-                };
+                var path = VirtualIcons.GetIconPath(proto);
                 if (path != null && VirtualIcons.TryGet(path, out var sprite)) Bind(proto, sprite);
             }
         }
@@ -113,20 +113,24 @@ internal static class IconRuntime
         }
     }
 
-    public static Sprite? ResolveSprite(IconDescriptor icon)
+    public static Sprite? ResolveSprite(IconDescriptor icon) => ResolveSprite(icon, out _);
+
+    private static Sprite? ResolveSprite(IconDescriptor icon, out string resolvedPath)
     {
         HashSet<string>? visited = null;
         while (true)
         {
             // A mount can be replaced without changing the descriptor or the fallback chain.
-            if (VirtualIcons.TryGet(icon.VirtualPath ?? icon.AssetPath, out var mounted)) return mounted;
+            resolvedPath = icon.VirtualPath ?? icon.AssetPath;
+            if (VirtualIcons.TryGet(resolvedPath, out var mounted)) return mounted;
             if (SpriteCache.TryGetValue(icon.Id, out var cached) && ReferenceEquals(cached.Descriptor, icon) && cached.Sprite != null)
             {
+                resolvedPath = cached.Path;
                 return cached.Sprite;
             }
 
             Sprite? sprite;
-            try { sprite = LoadSprite(icon); }
+            try { sprite = LoadSprite(icon, out resolvedPath); }
             catch (Exception ex)
             {
                 DspCore.Logger?.LogWarning($"Icon {icon.Id} from {icon.OwnerModGuid} failed to load: {ex}");
@@ -134,8 +138,14 @@ internal static class IconRuntime
             }
             if (sprite != null)
             {
-                SpriteCache[icon.Id] = (icon, sprite);
+                SpriteCache[icon.Id] = (icon, sprite, resolvedPath);
                 return sprite;
+            }
+
+            if (icon.Fallback != null)
+            {
+                icon = icon.Fallback;
+                continue;
             }
 
             if (icon.FallbackIconId == null || !DspCore.Icons.TryGet(icon.FallbackIconId, out var fallback)) return null;
@@ -151,8 +161,9 @@ internal static class IconRuntime
         }
     }
 
-    private static Sprite? LoadSprite(IconDescriptor icon)
+    private static Sprite? LoadSprite(IconDescriptor icon, out string resolvedPath)
     {
+        resolvedPath = string.Empty;
         var assetPath = icon.AssetPath;
         if (string.IsNullOrWhiteSpace(assetPath))
         {
@@ -188,12 +199,14 @@ internal static class IconRuntime
         var sprite = Resources.Load<Sprite>(resourcePath);
         if (sprite != null)
         {
+            resolvedPath = resourcePath;
             return sprite;
         }
 
         var texture = Resources.Load<Texture2D>(resourcePath);
         if (texture != null)
         {
+            resolvedPath = resourcePath;
             return CreateSprite(texture);
         }
 

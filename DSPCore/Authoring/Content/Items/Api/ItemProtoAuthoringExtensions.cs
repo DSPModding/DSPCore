@@ -171,7 +171,7 @@ public static partial class GameExtensions
     /// <param name="row">行编号，须为 1..9，避免进位到相邻分类。Row number in 1..9 so it cannot carry into another category.</param>
     /// <param name="index">格子编号，须为 1..99，避免进位到相邻行。Cell index in 1..99 so it cannot carry into another row.</param>
     /// <returns>同一个物品原型，便于继续链式调用。The same item proto for chaining.</returns>
-    public static ItemProto SetGridIndex(this ItemProto item, int tab, int row, int index)
+    internal static ItemProto SetGridIndex(this ItemProto item, int tab, int row, int index)
     {
         if (item == null)
         {

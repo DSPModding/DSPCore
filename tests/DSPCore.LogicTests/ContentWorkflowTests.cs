@@ -8,7 +8,7 @@ internal static partial class Program
     private static void ContentWorkflow()
     {
         var iron = new ItemProto { ID = 1101, Name = "Iron", GridIndex = 1101, prefabDesc = PrefabDesc.none };
-        LDB.items.dataArray = [iron];
+        LDB.items.dataArray = [iron, new ItemProto { ID = 6001 }, new ItemProto { ID = 6002 }];
         var mod = DspCore.Bind("precision", ModKind.Standard);
         mod.Data(data =>
         {
@@ -33,7 +33,7 @@ internal static partial class Program
         Equal(18000L, tech.HashNeeded, "five minutes at base speed");
         SequenceEqual(new[] { 6001, 6002 }, tech.Items, "both matrix types survive projection");
         SequenceEqual(new[] { 40, 20 }, tech.ItemPoints, "points per hash, not total cubes");
-        Equal(5, LDB.items.dataArray.Length, "both buildings are already items");
+        Equal(7, LDB.items.dataArray.Length, "both buildings are already items");
         Equal(3, LDB.recipes.dataArray.Length, "only explicitly crafted products have recipes");
         var tower = LDB.items.dataArray.Single(i => i.Name == "grown-tower");
         False(LDB.recipes.dataArray.Any(r => r.Results.Contains(tower.ID)), "cultivation does not invent a crafting recipe");

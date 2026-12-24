@@ -41,7 +41,7 @@ internal static class BuilderPhaseAuthoringTests
         var later = other.GetData(CoreDataPhase.DataFinalFixes);
         Check(later.Items.Count(x => x == local.Proto) == 1 && later.Items.Count(x => x == remote.Proto) == 1,
             "same local key from two owners remains distinct in final fixes");
-        var foreign = data.CreateRecipe("foreign").RecipeType("phase.external");
+        var foreign = data.CreateRecipe("foreign").RecipeType("builder.other:phase.external");
         other.RegisterRecipeType("phase.external", "External", options =>
         {
             options.RecipeIds = [11];
@@ -52,12 +52,12 @@ internal static class BuilderPhaseAuthoringTests
         data.CreateRecipe("unknown").RecipeType("phase.unknown");
         ProtoBuilderResolutionRuntime.ResolvePendingReferences();
         var types = GameEnums.GetRecipeTypes().ToDictionary(type => type.Id);
-        var external = types["phase.external"];
+        var external = types["builder.other:phase.external"];
         Check(external.OwnerModGuid == other.Guid && external.DisplayName == "External" && external.CustomEnumValue == 41 &&
             external.AssemblerItemIds!.Single() == 2305 && external.RecipeIds!.Contains(11) && external.RecipeIds!.Contains(foreign.Id), "existing type preserved");
-        var machines = types["phase.machines"].AssemblerItemIds!;
+        var machines = types["builder.phase:phase.machines"].AssemblerItemIds!;
         Check(machines.Count == 2 && machines.Contains(local.Id) && machines.Contains(remote.Id), "forward machine keys");
-        Check(!types.ContainsKey("phase.broken") && !types.ContainsKey("phase.unknown"), "missing references never register partial types");
+        Check(!types.ContainsKey("builder.phase:phase.broken") && !types.ContainsKey("builder.phase:phase.unknown"), "missing references never register partial types");
 
         var issues = DspCore.Diagnostics.GetIssues();
         Check(issues.Count(issue => issue.Code == "builder.recipe.machine.missing" && issue.Subject == owner + ":broken") == 1 &&

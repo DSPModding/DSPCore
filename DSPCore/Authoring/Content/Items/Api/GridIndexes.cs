@@ -12,7 +12,7 @@ public readonly partial record struct TabSlot
     /// <param name="row">行编号，须为 1..9。Row number, in 1..9.</param>
     /// <param name="index">格子编号，须为 1..99。Cell index, in 1..99.</param>
     /// <returns>DSP 原生 GridIndex。DSP native GridIndex.</returns>
-    public static int GridIndex(TabSlot tab, int row, int index)
+    internal static int GridIndex(TabSlot tab, int row, int index)
     {
         return GridIndex(tab.Value, row, index);
     }
@@ -26,7 +26,7 @@ public readonly partial record struct TabSlot
     /// <param name="index">格子编号，须为 1..99，避免进位到相邻行。Cell index in 1..99 so it cannot carry into another row.</param>
     /// <returns>DSP 原生 GridIndex。DSP native GridIndex.</returns>
     /// <exception cref="ArgumentOutOfRangeException">分类、行或格子编号超出可编码范围。Thrown when the category, row, or cell index is outside the encodable range.</exception>
-    public static int GridIndex(int tab, int row, int index)
+    internal static int GridIndex(int tab, int row, int index)
     {
         if (tab <= 0)
         {

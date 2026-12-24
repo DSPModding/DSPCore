@@ -68,6 +68,8 @@ internal sealed record IconDescriptor
 
     internal string? VirtualPath { get; init; }
 
+    internal IconDescriptor? Fallback { get; init; }
+
     internal int ResolveTargetProtoId()
     {
         return TargetProtoIdResolver?.Invoke() ?? TargetProtoId;
