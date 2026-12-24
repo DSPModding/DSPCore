@@ -103,13 +103,15 @@ internal sealed class NebulaMultiplayerTransport : IMultiplayerSessionTransport,
         if (localData != null && localData.PlayerId == playerId)
         {
             var main = GameMain.mainPlayer;
+            if (main == null) return false;
             snapshot = new PlayerInventorySnapshot(
                 localData.PlayerId,
                 localData.Username ?? string.Empty,
                 true,
-                main?.package ?? localData.Mecha?.Inventory,
-                main?.deliveryPackage ?? localData.Mecha?.DeliveryPackage,
-                main?.sandCount ?? localData.Mecha?.SandCount ?? 0L);
+                main.package,
+                main.deliveryPackage,
+                main.sandCount,
+                IsLocal: true);
             return true;
         }
 
@@ -351,6 +353,11 @@ internal sealed class NebulaMultiplayerTransport : IMultiplayerSessionTransport,
         if (context == null || context.IsLocalEcho || context.SenderIsHost || context.SenderPlayerId == 0) return;
         if (!TryReadBroadcast(payload, false, out _, out var packetId, out var data)) return;
         if (packetId == ClientBroadcastRelayId || packetId == ClientBroadcastForwardId) return;
+        if (packetId.IndexOf(':') < 0)
+        {
+            if (!Multiplayer.TryGetPacket(packetId, out var route)) return;
+            packetId = route.PacketId;
+        }
         Multiplayer.DispatchPacket(packetId, data, new MultiplayerPacketContext(context.SenderPlayerId, SenderIsHost: false));
         byte[] forwarded = EncodeForwardedBroadcast(context.SenderPlayerId, packetId, data);
         Multiplayer.SendPacketToOthers(context.SenderPlayerId, ClientBroadcastForwardId, forwarded);

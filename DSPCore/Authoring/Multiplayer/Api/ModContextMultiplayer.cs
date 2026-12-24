@@ -36,78 +36,92 @@ public static partial class ModExtensions
     internal static PacketSender CreatePacketSender(this ModContext mod, string packetId)
     {
         _ = Owner(mod);
-        return new PacketSender(packetId);
+        return new PacketSender(mod.LocalKey(packetId));
     }
 
     /// <summary>注册数据包处理器并返回对应的发送器。Registers a packet handler and returns its sender.</summary>
     public static PacketSender RegisterPacket(this ModContext mod, string packetId, Action<byte[]> handler)
     {
-        Multiplayer.RegisterPacket(packetId, Owner(mod), handler);
-        return new PacketSender(packetId);
+        var owner = Owner(mod);
+        var key = mod.LocalKey(packetId);
+        Multiplayer.RegisterPacket(key, owner, handler);
+        return new PacketSender(key);
     }
 
     /// <summary>注册带发送方信息的数据包处理器并返回对应的发送器。Registers a sender-aware packet handler and returns its sender.</summary>
     public static PacketSender RegisterPacket(this ModContext mod, string packetId, Action<byte[], MultiplayerPacketContext> handler)
     {
-        Multiplayer.RegisterPacket(packetId, Owner(mod), handler);
-        return new PacketSender(packetId);
+        var owner = Owner(mod);
+        var key = mod.LocalKey(packetId);
+        Multiplayer.RegisterPacket(key, owner, handler);
+        return new PacketSender(key);
     }
 
     /// <summary>绑定只发送的主机转发编号，不注册主机处理器。Binds a send-only host relay ID without registering a host handler.</summary>
     internal static MultiplayerMessageSender CreateHostRelaySender(this ModContext mod, string packetId)
     {
         _ = Owner(mod);
-        return new MultiplayerMessageSender(packetId, Multiplayer.SendHostRelay, Multiplayer.SendHostRelay);
+        return new MultiplayerMessageSender(mod.LocalKey(packetId), Multiplayer.SendHostRelay, Multiplayer.SendHostRelay);
     }
 
     /// <summary>注册主机转发处理器并返回对应的发送器。Registers a host relay handler and returns its sender.</summary>
     public static MultiplayerMessageSender RegisterHostRelay(this ModContext mod, string packetId, Action<byte[]> handleOnHost)
     {
-        Multiplayer.RegisterHostRelay(packetId, Owner(mod), handleOnHost);
-        return mod.CreateHostRelaySender(packetId);
+        var owner = Owner(mod);
+        var key = mod.LocalKey(packetId);
+        Multiplayer.RegisterHostRelay(key, owner, handleOnHost);
+        return new MultiplayerMessageSender(key, Multiplayer.SendHostRelay, Multiplayer.SendHostRelay);
     }
 
     /// <summary>注册带发送方信息的主机转发处理器并返回对应的发送器。Registers a sender-aware host relay handler and returns its sender.</summary>
     public static MultiplayerMessageSender RegisterHostRelay(this ModContext mod, string packetId, Action<byte[], MultiplayerPacketContext> handleOnHost)
     {
-        Multiplayer.RegisterHostRelay(packetId, Owner(mod), handleOnHost);
-        return mod.CreateHostRelaySender(packetId);
+        var owner = Owner(mod);
+        var key = mod.LocalKey(packetId);
+        Multiplayer.RegisterHostRelay(key, owner, handleOnHost);
+        return new MultiplayerMessageSender(key, Multiplayer.SendHostRelay, Multiplayer.SendHostRelay);
     }
 
     /// <summary>绑定只发送的状态变更编号，不注册应用回调。Binds a send-only state-change ID without registering an apply callback.</summary>
     internal static MultiplayerMessageSender CreateStateChangeSender(this ModContext mod, string packetId)
     {
         _ = Owner(mod);
-        return new MultiplayerMessageSender(packetId, Multiplayer.SendStateChange, Multiplayer.SendStateChange);
+        return new MultiplayerMessageSender(mod.LocalKey(packetId), Multiplayer.SendStateChange, Multiplayer.SendStateChange);
     }
 
     /// <summary>注册双向状态变更，主机接受后自动转发。Registers a state change relayed to other clients when accepted by the host.</summary>
     public static MultiplayerMessageSender RegisterStateChange(this ModContext mod, string packetId, Func<BinaryReader, bool> apply)
     {
-        Multiplayer.RegisterStateChange(packetId, Owner(mod), apply);
-        return mod.CreateStateChangeSender(packetId);
+        var owner = Owner(mod);
+        var key = mod.LocalKey(packetId);
+        Multiplayer.RegisterStateChange(key, owner, apply);
+        return new MultiplayerMessageSender(key, Multiplayer.SendStateChange, Multiplayer.SendStateChange);
     }
 
     /// <summary>注册由主机应用后无条件转发的双向状态变更。Registers a state change always relayed after the host applies it.</summary>
     public static MultiplayerMessageSender RegisterStateChange(this ModContext mod, string packetId, Action<BinaryReader> apply)
     {
-        Multiplayer.RegisterStateChange(packetId, Owner(mod), apply);
-        return mod.CreateStateChangeSender(packetId);
+        var owner = Owner(mod);
+        var key = mod.LocalKey(packetId);
+        Multiplayer.RegisterStateChange(key, owner, apply);
+        return new MultiplayerMessageSender(key, Multiplayer.SendStateChange, Multiplayer.SendStateChange);
     }
 
     /// <summary>绑定星球请求编号，不注册本地导入或导出回调。Binds a planet request ID without registering local import or export callbacks.</summary>
     internal static PlanetDataRequest CreatePlanetDataRequest(this ModContext mod, string requestId)
     {
         _ = Owner(mod);
-        return new PlanetDataRequest(requestId);
+        return new PlanetDataRequest(mod.LocalKey(requestId));
     }
 
     /// <summary>注册星球数据交换，默认仅手动请求。Registers planet data exchange with manual requests by default.</summary>
     public static PlanetDataRequest RegisterPlanetData(this ModContext mod, string requestId, Func<int, byte[]> exportPlanetData,
         Action<int, byte[]> importPlanetData, bool autoSyncOnPlanetLoad = false)
     {
-        Multiplayer.RegisterPlanetData(requestId, Owner(mod), exportPlanetData, importPlanetData, autoSyncOnPlanetLoad);
-        return new PlanetDataRequest(requestId);
+        var owner = Owner(mod);
+        var key = mod.LocalKey(requestId);
+        Multiplayer.RegisterPlanetData(key, owner, exportPlanetData, importPlanetData, autoSyncOnPlanetLoad);
+        return new PlanetDataRequest(key);
     }
 
     /// <summary>注册主机权威快照通道，默认每秒最多广播一次并同步入房快照。Registers host snapshots with a one-second minimum interval and join sync by default.</summary>
@@ -200,20 +214,19 @@ public static partial class ModExtensions
         Multiplayer.RequestGivePlayerItem(playerId, itemId, count, options.Inc, options.OnResult, options.ReconnectDeliveryKey, options.TimeoutSeconds);
     }
 
-    /// <summary>请求扣物，回执包含实扣数量和增产点数。Requests an item take and reports the actual count and proliferator points.</summary>
-    public static void RequestTakePlayerItem(this ModContext mod, ushort playerId, int itemId, int count,
-        Action<PlayerInventoryResult>? onResult = null, float timeoutSeconds = 10f)
+    /// <summary>从本机主背包扣物并返回实扣数量和增产点数。Takes items from the local inventory and returns the actual count and proliferator points.</summary>
+    public static PlayerInventoryResult TakeLocalItem(this ModContext mod, int itemId, int count)
     {
         _ = Owner(mod);
-        Multiplayer.RequestTakePlayerItem(playerId, itemId, count, onResult, timeoutSeconds);
+        return MultiplayerInventoryRuntime.TakeLocalItem(Multiplayer.LocalPlayerId, itemId, count);
     }
 
-    /// <summary>批量扣物，收齐回执后按请求顺序回调一次。Requests a batch take and completes once with receipts in request order.</summary>
-    public static void RequestTakePlayerItems(this ModContext mod, ushort playerId, IReadOnlyList<KeyValuePair<int, int>> costs,
-        Action<bool, IReadOnlyList<PlayerInventoryResult>> complete, float timeoutSeconds = 10f)
+    /// <summary>从本机主背包依次扣物并同步回调一次，部分扣除由调用方决定是否退款。Takes local items in order and reports once synchronously so the caller can refund partial payments.</summary>
+    public static void TakeLocalItems(this ModContext mod, IReadOnlyList<KeyValuePair<int, int>> costs,
+        Action<bool, IReadOnlyList<PlayerInventoryResult>> complete)
     {
         _ = Owner(mod);
-        Multiplayer.RequestTakePlayerItems(playerId, costs, complete, timeoutSeconds);
+        Multiplayer.RequestTakePlayerItems(Multiplayer.LocalPlayerId, costs, complete);
     }
 
     /// <summary>向指定玩家补发主机队列中匹配该键的物品。Delivers pending items matching the key to the specified player.</summary>

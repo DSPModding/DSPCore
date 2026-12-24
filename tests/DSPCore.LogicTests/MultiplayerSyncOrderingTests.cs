@@ -52,7 +52,7 @@ internal static partial class Program
             }
 
             var remote = new MultiplayerPacketContext(2, false);
-            Multiplayer.NotifySessionChanged(host with { Players = Array.Empty<ushort>() });
+            Multiplayer.NotifySessionChanged(host with { PlayerIds = Array.Empty<ushort>() });
             RelayCommands(new MultiplayerPacketContext(0, false));
             RelayCommands(new MultiplayerPacketContext(1, false));
             RelayCommands(new MultiplayerPacketContext(2, true));
@@ -61,7 +61,7 @@ internal static partial class Program
             RelayCommands(remote);
             Equal((0, 0, false), (typedTotal, pingActor, channel.IsDirty), "empty roster rejects unverified command identity");
 
-            Multiplayer.NotifySessionChanged(host with { Players = new ushort[] { 1, 2 } });
+            Multiplayer.NotifySessionChanged(host with { PlayerIds = new ushort[] { 1, 2 } });
             RelayCommands(new MultiplayerPacketContext(1, false));
             RelayCommands(new MultiplayerPacketContext(2, true));
             RelayCommands(new MultiplayerPacketContext(2, false, true));
@@ -74,7 +74,7 @@ internal static partial class Program
             Equal((18, 4), (typedTotal, pingActor), "populated roster accepts member commands");
             True(channel.IsDirty, "member command keeps channel dirty");
 
-            Multiplayer.NotifySessionChanged(host with { Players = null! });
+            Multiplayer.NotifySessionChanged(host with { PlayerIds = null! });
             RelayCommands(remote);
             Equal((2, 18, 4), (decodes, typedTotal, pingActor), "only two verified requests reached the decoder and handlers");
             True(channel.IsDirty, "unavailable roster refresh preserves pending dirty state");
@@ -122,7 +122,7 @@ internal static partial class Program
             ExportAcross("identity-loss", () => Multiplayer.NotifySessionChanged(host with { LocalPlayerId = 0 }), false);
             ExportAcross("role", () => Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, false, true, 2, [1, 2])), false);
             ExportAcross("transport", () => Multiplayer.RegisterTransport(replacement), false);
-            ExportAcross("roster", () => Multiplayer.NotifySessionChanged(host with { Players = [1, 2, 3] }), true);
+            ExportAcross("roster", () => Multiplayer.NotifySessionChanged(host with { PlayerIds = [1, 2, 3] }), true);
             ExportAcross("identity-switch", () => Multiplayer.NotifySessionChanged(host with { LocalPlayerId = 2 }), false);
 
             // Host snapshots that arrive before the adapter publishes the client session are buffered and applied once.
@@ -269,6 +269,7 @@ internal static partial class Program
 
     private sealed class OrderingTransport : IMultiplayerSessionTransport
     {
+        public readonly List<(string Id, int PlanetId)> PlanetRequests = new();
         public readonly List<(string Id, byte[] Payload)> PacketSends = new();
         public readonly List<(string Id, byte[] Payload)> HostRelays = new();
         public readonly List<(ushort PlayerId, string Id, byte[] Payload)> TargetedSends = new();
@@ -290,7 +291,11 @@ internal static partial class Program
             return true;
         }
 
-        public bool RequestPlanetData(string requestId, int planetId) => true;
+        public bool RequestPlanetData(string requestId, int planetId)
+        {
+            PlanetRequests.Add((requestId, planetId));
+            return true;
+        }
 
         public bool SendPacketToPlayer(string packetId, byte[] payload, ushort playerId)
         {

@@ -41,7 +41,7 @@ if (Multiplayer.HasTransport)
 
 `packet.Send(payload)` 默认广播。限定目标时先传 `PacketTarget.Host`、`LocalPlanet`、`LocalStar`、`Planet(planetId)` 或 `Star(starId)`，再传字节或写入回调。`packet.SendToPlayer(playerId, payload)` 和 `packet.SendToOthers(excludedPlayerId, payload)` 用于主机定向发送。
 
-保留 `mod.RegisterPacket`、`mod.RegisterHostRelay`、`mod.RegisterStateChange` 或 `mod.RegisterPlanetData` 的返回值，后续发送或请求都复用它。协议编号是双方约定的全局目标，按原文传输。注册从绑定中获取归属，无需传入本模组 GUID。
+保留 `mod.RegisterPacket`、`mod.RegisterHostRelay`、`mod.RegisterStateChange` 或 `mod.RegisterPlanetData` 的返回值，后续发送或请求都复用它。作者只传稳定的本地编号，不能含冒号。DSPCore 自动把绑定的 GUID 和本地编号组成 `modGuid:localId`，注册、发送和星球请求都使用这个完整编号。两端应一起更新。
 
 ## 运行时查询与事件订阅
 
@@ -53,7 +53,7 @@ finished.Dispose();
 
 联机适配器的声明快照、dispatch 和 transport 注册属于 DSPCore 内部集成，不是模组作者公开 API。模组通过 `Multiplayer.Write` / `Read` 编解码负载，使用 `Multiplayer.IsNebulaAvailable`、`HasTransport`、`IsHost`、`IsClient` 和 `Session` 判断运行环境。事件返回值释放后再次释放是安全的；回调内可以安全退订或注册其他处理器。
 
-声明校验与并发：同一 ID 或请求 ID 已属于其他模组时抛出 `InvalidOperationException` 并保留原声明，同一模组重复注册则替换自己的声明。`dspcore.mp.` 前缀为 DSPCore 内置通道保留，其他模组不能注册或覆盖。注册与派发在锁外调用处理器，回调内可安全重入注册、查询、发送、退订及框架内部的自动同步声明清理。
+两个模组可以使用相同的本地编号。同一模组再次注册同一类同名处理器会替换原声明。旧版裸编号只在对应类别中归属唯一时派发，歧义包会被忽略。内置通道仍使用原始编号，`dspcore.mp.` 由框架保留。回调在锁外运行，可以重入注册、查询、发送或退订。
 
 ## 边界
 
@@ -73,7 +73,7 @@ finished.Dispose();
 
 双方安装 DSPCore 与 Nebula 后（DSPCore 内置的 `DSPCore.NebulaAdapter.bridge` 会自动按需懒加载），Nebula 先核对 DSPCore 版本、快照协议和 SHA-256 映射摘要。任何一项不一致都会拒绝连接。此时双方只交换过版本字符串，请先核对模组、配置和 `StableProtoIds.tsv`。核心版本较长时版本串使用带 `+ids` 的紧凑身份摘要，仍绑定协议、核心版本与原型摘要；`CheckVersion` 策略只延后模组声明差异。
 
-版本通过后，适配器在设置流中写入 32 位字节长度和 原型编号快照 的完整内容，最大 16 MiB。客户端用 `ProtoIds.Compare(remote)` 复核，失败时记录差异总数和前 32 项身份、编号、连续段或绑定差异并抛出异常。客户端保留本地分配。其他联机实现可直接使用 `ProtoIdSnapshot.Write`、`Read` 和 `Compare`，主框架只依赖自己的快照类型。
+版本通过后，适配器在设置流中写入 32 位字节长度和完整的原型编号快照，最大 16 MiB。客户端桥接层自动复核，失败时记录差异总数和前 32 项身份、编号、连续段或绑定差异并中止加入。本地分配保持不变。作者只需通过 `mod.RegisterModSync` 配置本模组的版本和设置交换。
 
 ## 入房设置与星球加载
 
@@ -104,14 +104,15 @@ mod.RegisterModSync("1", options =>
 - **双向状态变更原语**：使用 `var change = mod.RegisterStateChange(packetId, apply)` 与 `change.Send(write)`。客户端自动经主机中继，主机校验远端客户端身份并应用，回调返回 `true` 时自动转发给其余客户端，并内置防回环保护（处理远端请求期间 `change.Send` 会在调用写入回调前返回 `false`）。客户端会话尚未发布时收到的状态变更会按到达顺序暂存，客户端会话激活后依次应用；暂存上限为 1024 条或 4 MiB，超出时丢弃新项并记录一次警告；单个回调抛异常只报告该模组并继续后续项；切换为主机或退出会话会丢弃暂存，应用过程中即使仍为客户端但切换了会话或更换了 transport，也会中止旧队列的剩余项，避免旧状态覆盖新会话。
 - **入房同步与 `IntoOtherSave` 保护**：默认情况下，若客户端在握手阶段已通过 `ImportJoinState` 导入数据，随后客户端触发 `GameData.NewGame` 时会自动跳过该模组本次的 `IntoOtherSave`，避免刚导入的联机数据被清空。若需要等星系创建完成后再应用主机数据，改用 `options.ImportWhenWorldReady = import`：DSPCore 会在客户端先执行 `IntoOtherSave` 清理旧状态，再在星系就绪后立即触发延迟导入，无需手写 `Update()` 轮询。
 - **只读玩家位置与状态查询**：使用 `Multiplayer.TryGetPlayerState(playerId, out MultiplayerPlayerState state)` 或 `Multiplayer.TryGetPlayerLocation(playerId, out planetId, out uPosition)` 查询活动适配器提供的已连接玩家星球 ID、星系 ID、宇宙坐标与名称，模组无需反射 Nebula 内部类。
-- **主机侧远程玩家背包读写与离线待领队列**：
-  - `Multiplayer.TryGetPlayerInventory(playerId, out PlayerInventorySnapshot snapshot)` 读取本地或远程玩家的背包、配送栏与连接存活态；
-  - `mod.RequestGivePlayerItem(playerId, itemId, count)` 默认增产点为零，不持久化补发。配置回调可设置 `Inc`、`OnResult`、`ReconnectDeliveryKey` 和 `TimeoutSeconds`。发物和扣物默认等待远端回执 10 秒。本地回执可同步触发。
-  - 用 `Multiplayer.TryGetPlayerState` 取得玩家信息后，调用 `mod.RequestGivePlayerItem(playerId, itemId, count, o => o.ReconnectDeliveryKey = state.Username)`。主机会把待发和在途物品一起存档，在玩家重连或读档后已在线时按玩家名自动补发。自定义键不会自动匹配玩家。编号为 0 或本机编号时保留队列。超时、掉线、背包未就绪或已满时保留未到账数量和增产点，重试沿用投递令牌。部分到账后仅给余量分配新令牌。
+- 在 `Multiplayer.Session.Players` 中枚举会话发布时已知的在线玩家。每个对象提供 `Id`、`Username`、`IsLocal`、`IsHost`、`IsConnected`、`PlanetId`、`StarId` 和宇宙坐标 `Position`。本机分配编号后也在名单内。客户端可能只知道自己。需要最新位置时重新查询。
+- **奖励、退款与重连补发**
+  - `Multiplayer.TryGetPlayerInventory(playerId, out var snapshot)` 返回背包、配送栏和连接状态。`snapshot.IsLocal` 为真时引用本机真实对象，远端则是适配器保存的副本，可能过期，修改它不会同步。单机只接受编号 0，沿用旧联机编号会查询失败，发物返回 `Unavailable`。
+  - `mod.RequestGivePlayerItem(playerId, itemId, count)` 默认增产点为零，不持久化补发。配置回调可设置 `Inc`、`OnResult`、`ReconnectDeliveryKey` 和 `TimeoutSeconds`。发放奖励或退款只增加目标库存，不会从来源玩家扣物。只有主机可以向远端发物，默认等待回执 10 秒。本地回执可同步触发。
+  - 用 `Multiplayer.TryGetPlayerState` 取得玩家信息后，调用 `mod.RequestGivePlayerItem(playerId, itemId, count, o => o.ReconnectDeliveryKey = state.Username)`。主机会把待发和在途物品一起存档，在玩家重连或读档后已在线时按玩家名自动补发。首次发送和每次重试都要核对远端玩家名。名称缺失、改名、重名或编号已由他人使用时保留待领记录。不要填写自定义订单号。用户名无法区分先后使用同一名字的不同账号。编号为 0 或本机编号时保留队列。超时、掉线、背包未就绪或已满时保留未到账数量和增产点，重试沿用投递令牌。部分到账后仅给余量分配新令牌。
   - 使用 Nebula 时，客机每次确认带键物品到账前会额外同步一次机甲快照。主机核对快照里的回执后才扣减待发数量。每个背包最多保留 16384 条未确认回执，达到上限时暂停接收新投递，重试仍可查询已有回执。已确认和无键回执共用最近 256 条内存缓存。无键发物和扣物请求不写入补发队列。
   - **主客机需一起更新 DSPCore**，握手版本包含 `-inv1` 协议标记。恢复时使用同一次保存的游戏存档、Nebula `.server` 和 DSPCore `.dspcore` 文件（如有）。旧版机甲快照缺少历史回执，升级无法追溯旧版已到账但未确认的物品。
   - 切档时仍未确认的背包请求会以 `Disconnected` 收尾，旧回执和超时不再向新世界补发。读档时先检查全部待领记录的数量、物品、增产点和令牌，重复令牌或截断数据会使整个待领块导入失败。
-  - `mod.RequestTakePlayerItem(playerId, itemId, count, onResult)` 发起带回执的远程扣物事务。
+  - `mod.TakeLocalItem(itemId, count)` 只从本机主背包扣物，同步返回实扣数量、增产点和余量。客户端拒绝旧版远端扣物包。
 - **低代码务实联机同步层（允许适度误差、极少样板代码）**：
   - `var sync = mod.RegisterAutoSync(id, write, read, o => o.MinIntervalSeconds = 0.5f)` 注册快照。主机调用 `sync.MarkDirty()` 后按最小间隔推送，新玩家入房时自动同步。
   - `mod.RegisterSyncedValue<T>(id, defaultValue)`：主机权威托管同步值，赋值自动节流广播并在客户端触发 `value.OnChanged(handler)`；
@@ -131,7 +132,7 @@ mod.RegisterModSync("1", options =>
 
 ## 批量扣物
 
-`mod.RequestTakePlayerItems(player, costs, complete)` 接受物品编号和数量的键值对列表。全部回执到达后，回调收到是否付清以及按请求顺序排列的实际扣款。部分扣款也会保留，模组须复核报价并按需退款。本地请求可以同步回调。
+`mod.TakeLocalItems(costs, complete)` 接受物品编号和数量的键值对列表。框架检查整批参数后依次从本机主背包扣物，同步回调一次，报告是否付清和按请求顺序排列的回执。部分扣款会保留，模组须复核报价并按需退款。
 
 ## 入房中止
 

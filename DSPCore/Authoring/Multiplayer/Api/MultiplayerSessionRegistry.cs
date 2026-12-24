@@ -46,7 +46,7 @@ internal static class MultiplayerSessionRegistry
 
     internal static void NotifySessionChanged(MultiplayerSessionState state)
     {
-        state ??= MultiplayerSessionState.Inactive;
+        state = state?.CapturePlayers() ?? MultiplayerSessionState.Inactive;
         session = state;
         if (!state.IsActive || !state.IsClient) MultiplayerRuntime.ClearPlanetLoads();
         if (!state.IsActive) MultiplayerRuntime.ClearJoinStates();

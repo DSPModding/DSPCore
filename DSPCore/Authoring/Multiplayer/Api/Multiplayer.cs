@@ -451,8 +451,8 @@ public static partial class Multiplayer
     }
 
     /// <summary>
-    /// 尝试查询单机或联机指定玩家的只读背包、配送栏与连接存活快照。
-    /// Tries to query a read-only snapshot of a local or remote player's inventory, delivery package, and connection status.
+    /// 查询本机实时背包或远端副本，单机只接受编号零。
+    /// Queries live local storage or a remote replica, accepting only ID zero offline.
     /// </summary>
     public static bool TryGetPlayerInventory(ushort playerId, out PlayerInventorySnapshot snapshot)
     {
@@ -476,17 +476,16 @@ public static partial class Multiplayer
     }
 
     /// <summary>
-    /// 请求从本地或远程玩家背包扣除物品并异步回调实际扣除数量与增产点数。
-    /// Requests removing items from a local or remote player's inventory and reports actual removed count and proliferator points via callback.
+    /// 从本机背包扣物，远端请求直接返回不可用。
+    /// Takes local items or reports remote targets as unavailable.
     /// </summary>
     internal static void RequestTakePlayerItem(
         ushort playerId,
         int itemId,
         int count,
-        Action<PlayerInventoryResult>? onResult = null,
-        float timeoutSeconds = 10f)
+        Action<PlayerInventoryResult>? onResult = null)
     {
-        MultiplayerInventoryRuntime.RequestTakePlayerItem(playerId, itemId, count, onResult, timeoutSeconds);
+        MultiplayerInventoryRuntime.RequestTakePlayerItem(playerId, itemId, count, onResult);
     }
 
     /// <summary>

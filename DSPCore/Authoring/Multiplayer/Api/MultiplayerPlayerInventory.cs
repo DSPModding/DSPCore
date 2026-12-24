@@ -7,17 +7,18 @@ using System.Linq;
 namespace DSPCore;
 
 /// <summary>
-/// 联机或单机玩家的只读背包与配送栏快照。
-/// Read-only snapshot of a local or remote player's inventory and delivery package.
+/// 本机实时背包或联机适配器持有的远端副本，远端修改不会同步。
+/// Exposes live local storage or an adapter-held remote replica whose edits do not synchronize.
 /// </summary>
 public readonly record struct PlayerInventorySnapshot
 {
     internal PlayerInventorySnapshot(ushort PlayerId, string Username, bool IsConnected, StorageComponent? Inventory,
-        DeliveryPackage? DeliveryPackage, long SandCount)
+        DeliveryPackage? DeliveryPackage, long SandCount, bool IsLocal = false)
     {
         this.PlayerId = PlayerId;
         this.Username = Username;
         this.IsConnected = IsConnected;
+        this.IsLocal = IsLocal;
         this.Inventory = Inventory;
         this.DeliveryPackage = DeliveryPackage;
         this.SandCount = SandCount;
@@ -31,6 +32,9 @@ public readonly record struct PlayerInventorySnapshot
 
     /// <summary>连接是否存活。Indicates whether the player connection is alive.</summary>
     public bool IsConnected { get; }
+
+    /// <summary>为真时背包和配送栏指向本机游戏对象，为假时指向可能过期的远端副本。Indicates live local inventory and delivery references, with false denoting a potentially stale remote replica.</summary>
+    public bool IsLocal { get; }
 
     /// <summary>玩家主背包，可能为空。Gets the main inventory if available.</summary>
     public StorageComponent? Inventory { get; }
@@ -98,7 +102,7 @@ public readonly record struct PlayerInventorySnapshot
 }
 
 /// <summary>
-/// 远程玩家背包读写事务的结果状态。
+/// 玩家发物或本机扣物的结果状态。
 /// Outcome status of a remote or local player inventory transaction.
 /// </summary>
 public enum PlayerInventoryResultStatus
@@ -182,31 +186,25 @@ internal interface IMultiplayerPlayerInventoryProvider
 public static partial class Multiplayer
 {
     /// <summary>
-    /// 批量扣物，收齐回执后回调一次，返回是否全部付清以及每项实扣数量和增产点数。调用方负责复核订单及退款。
-    /// Requests a batch of inventory takes and calls back once with full-payment status and individual receipts. The caller revalidates the order and handles refunds.
+    /// 本机逐项扣物，远端请求逐项返回不可用。
+    /// Applies local costs in order and returns unavailable receipts for remote targets.
     /// </summary>
     internal static void RequestTakePlayerItems(ushort playerId, IReadOnlyList<KeyValuePair<int, int>> costs,
-        Action<bool, IReadOnlyList<PlayerInventoryResult>> complete, float timeoutSeconds = 10f)
+        Action<bool, IReadOnlyList<PlayerInventoryResult>> complete)
     {
         if (costs == null) throw new ArgumentNullException(nameof(costs));
         if (complete == null) throw new ArgumentNullException(nameof(complete));
         if (costs.Count == 0) { complete(true, Array.Empty<PlayerInventoryResult>()); return; }
         for (int i = 0; i < costs.Count; i++)
-            if (costs[i].Key <= 0 || costs[i].Value <= 0) throw new ArgumentOutOfRangeException(nameof(costs));
+            if (costs[i].Key is <= 0 or >= 12000 || costs[i].Value <= 0) throw new ArgumentOutOfRangeException(nameof(costs));
         var results = new PlayerInventoryResult[costs.Count];
-        int pending = results.Length;
+        bool paid = true;
         for (int i = 0; i < results.Length; i++)
         {
-            int index = i;
-            RequestTakePlayerItem(playerId, costs[i].Key, costs[i].Value, receipt =>
-            {
-                results[index] = receipt;
-                if (System.Threading.Interlocked.Decrement(ref pending) != 0) return;
-                bool paid = Array.TrueForAll(results, r => r.Status == PlayerInventoryResultStatus.Succeeded &&
-                    r.ActualCount == r.RequestedCount && r.RemainingCount == 0);
-                complete(paid, results);
-            }, timeoutSeconds);
+            results[i] = MultiplayerInventoryRuntime.TakeLocalItem(playerId, costs[i].Key, costs[i].Value);
+            paid &= results[i].Status == PlayerInventoryResultStatus.Succeeded;
         }
+        complete(paid, results);
     }
 }
 
@@ -226,7 +224,6 @@ internal static class MultiplayerInventoryRuntime
     {
         public long DeliveryToken;
         public long RequestId;
-        public bool IsGive;
         public ushort TargetPlayerId;
         public int ItemId;
         public int RequestedCount;
@@ -275,7 +272,6 @@ internal static class MultiplayerInventoryRuntime
         Multiplayer.RegisterHostRelay(GiveAckPacketId, DSPCorePlugin.PluginGuid, HandleGiveAckOnHost);
         Multiplayer.RegisterPacket(GiveConfirmedPacketId, DSPCorePlugin.PluginGuid, HandleGiveConfirmed);
         Multiplayer.RegisterPacket(TakeRequestPacketId, DSPCorePlugin.PluginGuid, HandleTakeRequestOnClient);
-        Multiplayer.RegisterHostRelay(TakeAckPacketId, DSPCorePlugin.PluginGuid, HandleTakeAckOnHost);
 
         Multiplayer.OnPlayerLeft(HandlePlayerLeft);
         Multiplayer.OnPlayerJoined(HandlePlayerJoined);
@@ -287,21 +283,15 @@ internal static class MultiplayerInventoryRuntime
     internal static bool TryGetPlayerInventory(ushort playerId, out PlayerInventorySnapshot snapshot)
     {
         snapshot = default;
-        if (!Multiplayer.IsMultiplayerActive)
-        {
-            var main = GameMain.mainPlayer;
-            if (main == null) return false;
-            snapshot = new PlayerInventorySnapshot(0, string.Empty, true, main.package, main.deliveryPackage, main.sandCount);
-            return true;
-        }
-
-        var localId = Multiplayer.Session.LocalPlayerId;
+        var session = Multiplayer.Session;
+        if (!session.IsActive && playerId != 0) return false;
+        var localId = session.LocalPlayerId;
         if (playerId == 0 || playerId == localId)
         {
             var main = GameMain.mainPlayer;
             if (main == null) return false;
             string username = Multiplayer.TryGetPlayerState(localId, out var localState) ? localState.Username : string.Empty;
-            snapshot = new PlayerInventorySnapshot(localId, username, true, main.package, main.deliveryPackage, main.sandCount);
+            snapshot = new PlayerInventorySnapshot(localId, username, true, main.package, main.deliveryPackage, main.sandCount, IsLocal: true);
             return true;
         }
 
@@ -330,7 +320,8 @@ internal static class MultiplayerInventoryRuntime
         }
 
         inc = Math.Max(0, inc);
-        if (!Multiplayer.IsMultiplayerActive || playerId == 0 || playerId == Multiplayer.Session.LocalPlayerId)
+        var session = Multiplayer.Session;
+        if (playerId == 0 || (session.IsActive && playerId == session.LocalPlayerId))
         {
             InvokeSafe(onResult, GiveLocal(playerId, itemId, count, inc));
             return;
@@ -350,11 +341,11 @@ internal static class MultiplayerInventoryRuntime
             delivery = new QueuedDelivery { DeliveryKey = resolvedKey!, ItemId = itemId, Count = count, Inc = inc, DeliveryToken = NewDeliveryToken() };
             lock (Sync) Deliveries.Add(delivery.DeliveryToken, delivery);
         }
-        if (!IsPlayerOnline(playerId))
+        if (!IsPlayerOnline(playerId) || (delivery != null && !MatchesRecipient(playerId, delivery.DeliveryKey)))
         {
-            if (!string.IsNullOrEmpty(resolvedKey))
+            if (delivery != null)
             {
-                InvokeSafe(onResult, new PlayerInventoryResult(PlayerInventoryResultStatus.QueuedForReconnect, playerId, itemId, count, 0, 0, count, "Target player is offline; queued for reconnect delivery."));
+                InvokeSafe(onResult, new PlayerInventoryResult(PlayerInventoryResultStatus.QueuedForReconnect, playerId, itemId, count, 0, 0, count, "Waiting for a unique connected recipient with the requested username."));
             }
             else
             {
@@ -386,7 +377,6 @@ internal static class MultiplayerInventoryRuntime
         {
             DeliveryToken = token,
             RequestId = reqId,
-            IsGive = true,
             TargetPlayerId = playerId,
             ItemId = itemId,
             RequestedCount = count,
@@ -426,90 +416,27 @@ internal static class MultiplayerInventoryRuntime
         }
     }
 
-    internal static void RequestTakePlayerItem(
-        ushort playerId,
-        int itemId,
-        int count,
-        Action<PlayerInventoryResult>? onResult,
-        float timeoutSeconds)
+    internal static void RequestTakePlayerItem(ushort playerId, int itemId, int count, Action<PlayerInventoryResult>? onResult) =>
+        InvokeSafe(onResult, TakeLocalItem(playerId, itemId, count));
+
+    internal static PlayerInventoryResult TakeLocalItem(ushort playerId, int itemId, int count)
     {
         if (itemId is <= 0 or >= 12000 || count <= 0)
-        {
-            InvokeSafe(onResult, new PlayerInventoryResult(PlayerInventoryResultStatus.Rejected, playerId, itemId, count, 0, 0, Math.Max(0, count), "Invalid item or count."));
-            return;
-        }
+            return new(PlayerInventoryResultStatus.Rejected, playerId, itemId, count, 0, 0, Math.Max(0, count), "Invalid item or count.");
+        var session = Multiplayer.Session;
+        if (playerId != 0 && (!session.IsActive || playerId != session.LocalPlayerId))
+            return new(PlayerInventoryResultStatus.Unavailable, playerId, itemId, count, 0, 0, count, "Only local inventory takes are supported.");
 
-        if (!Multiplayer.IsMultiplayerActive || playerId == 0 || playerId == Multiplayer.Session.LocalPlayerId)
-        {
-            var package = GameMain.mainPlayer?.package;
-            if (package == null)
-            {
-                InvokeSafe(onResult, new PlayerInventoryResult(PlayerInventoryResultStatus.Unavailable, playerId, itemId, count, 0, 0, count, "Main player inventory is not ready."));
-                return;
-            }
+        var package = GameMain.mainPlayer?.package;
+        if (package == null)
+            return new(PlayerInventoryResultStatus.Unavailable, playerId, itemId, count, 0, 0, count, "Main player inventory is not ready.");
 
-            int takeId = itemId;
-            int takeCount = count;
-            package.TakeTailItems(ref takeId, ref takeCount, out int outInc);
-            int remaining = Math.Max(0, count - takeCount);
-            var status = takeCount >= count
-                ? PlayerInventoryResultStatus.Succeeded
-                : takeCount > 0
-                    ? PlayerInventoryResultStatus.Partial
-                    : PlayerInventoryResultStatus.Rejected;
-            InvokeSafe(onResult, new PlayerInventoryResult(status, playerId, itemId, count, takeCount, outInc, remaining));
-            return;
-        }
-
-        if (!Multiplayer.IsHost)
-        {
-            InvokeSafe(onResult, new PlayerInventoryResult(PlayerInventoryResultStatus.Unavailable, playerId, itemId, count, 0, 0, count, "Only the host may request remote player inventory takes."));
-            return;
-        }
-
-        if (!IsPlayerOnline(playerId))
-        {
-            InvokeSafe(onResult, new PlayerInventoryResult(PlayerInventoryResultStatus.Disconnected, playerId, itemId, count, 0, 0, count, "Target player is offline."));
-            return;
-        }
-
-        long reqId = System.Threading.Interlocked.Increment(ref nextRequestId);
-        long sequence = System.Threading.Interlocked.Increment(ref nextPendingSequence);
-        var pending = new PendingRequest
-        {
-            RequestId = reqId,
-            IsGive = false,
-            TargetPlayerId = playerId,
-            ItemId = itemId,
-            RequestedCount = count,
-            RequestedInc = 0,
-            Sequence = sequence,
-            DeadlineTicks = ComputeDeadline(timeoutSeconds),
-            OnResult = onResult
-        };
-
-        lock (Sync)
-        {
-            PendingRequests[reqId] = pending;
-            pendingRequestCount = PendingRequests.Count;
-        }
-
-        byte[] payload = Multiplayer.Write(w =>
-        {
-            w.Write(reqId);
-            w.Write(itemId);
-            w.Write(count);
-        });
-
-        if (!Multiplayer.SendPacketToPlayer(playerId, TakeRequestPacketId, payload))
-        {
-            lock (Sync)
-            {
-                if (!PendingRequests.Remove(reqId)) return;
-                pendingRequestCount = PendingRequests.Count;
-            }
-            InvokeSafe(onResult, new PlayerInventoryResult(PlayerInventoryResultStatus.Disconnected, playerId, itemId, count, 0, 0, count, "Failed to send take request."));
-        }
+        int takeId = itemId;
+        int takeCount = count;
+        package.TakeTailItems(ref takeId, ref takeCount, out int outInc);
+        var status = takeCount >= count ? PlayerInventoryResultStatus.Succeeded
+            : takeCount > 0 ? PlayerInventoryResultStatus.Partial : PlayerInventoryResultStatus.Rejected;
+        return new(status, playerId, itemId, count, takeCount, outInc, Math.Max(0, count - takeCount));
     }
 
     internal static void Update() => UpdateAt(Stopwatch.GetTimestamp());
@@ -666,14 +593,14 @@ internal static class MultiplayerInventoryRuntime
         long key = token != 0 ? token : reqId;
         if (key < 0 && MultiplayerRuntime.Transport is IDeliverySnapshotTransport { Ready: false })
         {
-            Multiplayer.SendHostRelay(GiveAckPacketId, EncodeGiveAck(reqId, PlayerInventoryResultStatus.Unavailable, 0, 0, count));
+            Multiplayer.SendHostRelay(GiveAckPacketId, EncodeInventoryAck(reqId, PlayerInventoryResultStatus.Unavailable, 0, 0, count));
             return;
         }
         var result = DeliveryReceipts.Apply(GameMain.mainPlayer?.package, key, itemId, count,
             () => GiveLocal(Multiplayer.LocalPlayerId, itemId, count, inc));
         if (result.ActualCount > 0 && key < 0 && MultiplayerRuntime.Transport is IDeliverySnapshotTransport adapter)
             adapter.SendInventorySnapshot();
-        Multiplayer.SendHostRelay(GiveAckPacketId, EncodeGiveAck(reqId, result.Status, result.ActualCount, result.ActualInc, result.RemainingCount));
+        Multiplayer.SendHostRelay(GiveAckPacketId, EncodeInventoryAck(reqId, result.Status, result.ActualCount, result.ActualInc, result.RemainingCount));
     }
 
     private static void HandleGiveConfirmed(byte[] payload, MultiplayerPacketContext context)
@@ -682,7 +609,7 @@ internal static class MultiplayerInventoryRuntime
             DeliveryReceipts.Confirm(GameMain.mainPlayer?.package, BitConverter.ToInt64(payload, 0));
     }
 
-    private static byte[] EncodeGiveAck(long reqId, PlayerInventoryResultStatus status, int actual, int inc, int remaining) =>
+    private static byte[] EncodeInventoryAck(long reqId, PlayerInventoryResultStatus status, int actual, int inc, int remaining) =>
         Multiplayer.Write(w =>
         {
             w.Write(reqId);
@@ -691,8 +618,6 @@ internal static class MultiplayerInventoryRuntime
             w.Write(inc);
             w.Write(remaining);
         });
-
-    private static void HandleGiveAckOnHost(byte[] payload, MultiplayerPacketContext context) => HandleAck(payload, context, true);
 
     private static void HandleTakeRequestOnClient(byte[] payload, MultiplayerPacketContext context)
     {
@@ -707,42 +632,11 @@ internal static class MultiplayerInventoryRuntime
         });
         if (reqId <= 0 || itemId is <= 0 or >= 12000 || count <= 0) return;
 
-        int taken = 0;
-        int takenInc = 0;
-        PlayerInventoryResultStatus status;
-        var package = GameMain.mainPlayer?.package;
-        if (package == null)
-        {
-            status = PlayerInventoryResultStatus.Unavailable;
-        }
-        else
-        {
-            int takeId = itemId;
-            int takeCount = count;
-            package.TakeTailItems(ref takeId, ref takeCount, out takenInc);
-            taken = takeCount;
-            status = taken >= count
-                ? PlayerInventoryResultStatus.Succeeded
-                : taken > 0
-                    ? PlayerInventoryResultStatus.Partial
-                    : PlayerInventoryResultStatus.Rejected;
-        }
-
-        int remaining = Math.Max(0, count - taken);
-        byte[] ack = Multiplayer.Write(w =>
-        {
-            w.Write(reqId);
-            w.Write((byte)status);
-            w.Write(taken);
-            w.Write(takenInc);
-            w.Write(remaining);
-        });
-        Multiplayer.SendHostRelay(TakeAckPacketId, ack);
+        // Older hosts expect a receipt. Never let the legacy packet mutate local storage.
+        Multiplayer.SendHostRelay(TakeAckPacketId, EncodeInventoryAck(reqId, PlayerInventoryResultStatus.Rejected, 0, 0, count));
     }
 
-    private static void HandleTakeAckOnHost(byte[] payload, MultiplayerPacketContext context) => HandleAck(payload, context, false);
-
-    private static void HandleAck(byte[] payload, MultiplayerPacketContext context, bool give)
+    private static void HandleGiveAckOnHost(byte[] payload, MultiplayerPacketContext context)
     {
         if (!Multiplayer.IsHost || context.IsLocalEcho || context.SenderIsHost || payload.Length != 21) return;
         using var reader = new BinaryReader(new MemoryStream(payload, false));
@@ -752,10 +646,10 @@ internal static class MultiplayerInventoryRuntime
         PendingRequest? request;
         lock (Sync)
         {
-            if (!PendingRequests.TryGetValue(id, out request) || request.IsGive != give ||
+            if (!PendingRequests.TryGetValue(id, out request) ||
                 context.SenderPlayerId != request.TargetPlayerId) return;
             if ((uint)actual > (uint)request.RequestedCount || remaining != request.RequestedCount - actual ||
-                inc < 0 || (actual == 0 && inc != 0) || (give && inc > request.RequestedInc)) return;
+                inc < 0 || (actual == 0 && inc != 0) || inc > request.RequestedInc) return;
             bool valid = status switch
             {
                 PlayerInventoryResultStatus.Succeeded => remaining == 0,
@@ -854,16 +748,17 @@ internal static class MultiplayerInventoryRuntime
         }
         foreach (var entry in toDeliver)
         {
-            if (!Multiplayer.IsHost || playerId == Multiplayer.LocalPlayerId || !IsPlayerOnline(playerId)) return;
+            if (!Multiplayer.IsHost || !IsPlayerOnline(playerId) || !MatchesRecipient(playerId, deliveryKey)) return;
             SendGive(playerId, entry.ItemId, entry.Count, entry.Inc, ComputeDeadline(15f), entry, null);
         }
     }
 
     private static void RetryConnectedPlayers()
     {
-        if (!Multiplayer.IsHost || GetPendingOfflineDeliveryCount() == 0) return;
-        foreach (var id in Multiplayer.Session.Players)
-            if (id != 0 && id != Multiplayer.LocalPlayerId) ScheduleRetry(id, string.Empty);
+        var session = Multiplayer.Session;
+        if (!session.IsActive || !session.IsHost || session.PlayerIds == null || GetPendingOfflineDeliveryCount() == 0) return;
+        foreach (var id in session.PlayerIds)
+            if (id != 0 && id != session.LocalPlayerId) ScheduleRetry(id, string.Empty);
     }
 
     private static void HandleSessionChanged(MultiplayerSessionState state)
@@ -959,6 +854,22 @@ internal static class MultiplayerInventoryRuntime
         }
     }
 
+    private static bool MatchesRecipient(ushort playerId, string username)
+    {
+        var session = Multiplayer.Session;
+        if (playerId == 0 || playerId == session.LocalPlayerId || session.PlayerIds == null) return false;
+        bool matched = false;
+        foreach (var id in session.PlayerIds)
+        {
+            if (id == 0 || id == session.LocalPlayerId) continue;
+            if (!Multiplayer.TryGetPlayerState(id, out var state) || state.PlayerId != id || string.IsNullOrWhiteSpace(state.Username)) return false;
+            if (!string.Equals(state.Username.Trim(), username, StringComparison.Ordinal)) continue;
+            if (id != playerId) return false;
+            matched = true;
+        }
+        return matched && ReferenceEquals(session, Multiplayer.Session);
+    }
+
     private static bool IsPlayerOnline(ushort playerId)
     {
         if (TryGetPlayerInventory(playerId, out var snapshot))
@@ -966,7 +877,8 @@ internal static class MultiplayerInventoryRuntime
             return snapshot.IsConnected;
         }
 
-        var players = Multiplayer.Session.Players;
+        var players = Multiplayer.Session.PlayerIds;
+        if (players == null) return false;
         for (int i = 0; i < players.Count; i++)
         {
             if (players[i] == playerId) return true;

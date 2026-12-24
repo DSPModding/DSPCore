@@ -291,7 +291,7 @@ internal static class MultiplayerRuntime
                 if (Loading.TryGetValue(planetId, out var pending))
                 {
                     // Nebula allocates the factory before deserializing its pools.
-                    pending[requestId] = payload;
+                    pending[descriptor.RequestId] = payload;
                     return true;
                 }
             }

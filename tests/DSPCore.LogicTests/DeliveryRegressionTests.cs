@@ -9,6 +9,85 @@ namespace DSPCore.LogicTests;
 
 internal static partial class Program
 {
+    private static void InventoryLocalAccessAndReconnectIdentity()
+    {
+        MultiplayerInventoryRuntime.ResetForTests();
+        MultiplayerInventoryRuntime.Initialize();
+        var mod = DspCore.Bind("inventory.local", ModKind.Standard);
+        var bag = new StorageComponent { size = 2, isPlayerInventory = true, grids = new StorageComponent.GRID[2] };
+        StorageComponent.itemStackCount = new int[2000];
+        StorageComponent.itemStackCount[1101] = 100;
+        GameMain.data = new GameData { mainPlayer = new Player { package = bag } };
+        var transport = new StateChangeTransport { DeliveryUser = "Alice" };
+        Multiplayer.RegisterTransport(transport);
+        try
+        {
+            var host = new MultiplayerSessionState(true, true, false, 1, [1, 12]);
+            Multiplayer.NotifySessionChanged(host);
+            var grants = new List<PlayerInventoryResultStatus>();
+            mod.RequestGivePlayerItem(12, 1101, 5, o => { o.ReconnectDeliveryKey = "Bob"; o.OnResult = r => grants.Add(r.Status); });
+            Multiplayer.DeliverPendingPlayerItems(12, "Bob");
+            Equal(0, transport.TargetedSends.Count, "reused ID cannot claim Bob's refund");
+            transport.DeliveryUser = "Bob";
+            Multiplayer.NotifySessionChanged(host with { PlayerIds = [1, 12, 13] });
+            Multiplayer.NotifyPlayerJoined(13);
+            MultiplayerInventoryRuntime.UpdateAt(Stopwatch.GetTimestamp() + Stopwatch.Frequency * 60);
+            Equal(0, transport.TargetedSends.Count, "duplicate usernames block automatic and timed delivery");
+            Multiplayer.NotifySessionChanged(host with { PlayerIds = [1, 13] });
+            Multiplayer.NotifyPlayerJoined(13);
+            Equal((ushort)13, transport.TargetedSends[0].PlayerId, "unique returning username receives the grant at its new ID");
+            transport.DeliveryUser = "Renamed";
+            long future = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 60;
+            MultiplayerInventoryRuntime.UpdateAt(future);
+            MultiplayerInventoryRuntime.UpdateAt(future);
+            Equal(1, transport.TargetedSends.Count, "timeout retry cannot follow a renamed player by stale ID");
+            Equal(1, MultiplayerInventoryRuntime.GetPendingOfflineDeliveryCount("Bob"), "unconfirmed refund stays with Bob");
+
+            mod.RequestGivePlayerItem(0, 1101, 10);
+            var denied = new List<PlayerInventoryResultStatus>();
+            Multiplayer.RequestTakePlayerItem(13, 1101, 2, r => denied.Add(r.Status));
+            Multiplayer.RequestTakePlayerItems(13, [new(1101, 3), new(1101, 4)], (paid, receipts) =>
+            {
+                False(paid, "remote batch cannot be paid");
+                foreach (var receipt in receipts) denied.Add(receipt.Status);
+            });
+            Equal(1, transport.TargetedSends.Count, "remote takes never send an inventory request");
+            Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, false, true, 13, [1, 13]));
+            var request = Multiplayer.Write(w => { w.Write(23L); w.Write(1101); w.Write(2); });
+            True(Multiplayer.DispatchPacket("dspcore.mp.inv.take.req", request, new(1, true)), "legacy host request reaches the client");
+            Equal(1, transport.HostRelays.Count, "legacy host receives exactly one refusal");
+            var ack = transport.HostRelays[0];
+            Equal("dspcore.mp.inv.take.ack", ack.Id, "reply uses legacy receipt route");
+            Equal((23L, (byte)PlayerInventoryResultStatus.Rejected, 0, 0, 2), (BitConverter.ToInt64(ack.Payload, 0), ack.Payload[8],
+                BitConverter.ToInt32(ack.Payload, 9), BitConverter.ToInt32(ack.Payload, 13), BitConverter.ToInt32(ack.Payload, 17)), "zero credited with full balance");
+
+            Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
+            False(Multiplayer.TryGetPlayerInventory(13, out _), "old player ID cannot read the offline inventory");
+            mod.RequestGivePlayerItem(13, 1101, 7, o => { o.ReconnectDeliveryKey = "Bob"; o.OnResult = r => grants.Add(r.Status); });
+            Multiplayer.RequestTakePlayerItem(13, 1101, 2, r => denied.Add(r.Status));
+            Multiplayer.RequestTakePlayerItems(13, [new(1101, 3)], (_, receipts) => denied.Add(receipts[0].Status));
+            SequenceEqual(new[] { PlayerInventoryResultStatus.QueuedForReconnect, PlayerInventoryResultStatus.Unavailable }, grants, "each grant completes once");
+            Equal(5, denied.Count, "one refusal per item on both sides of session exit");
+            True(denied.TrueForAll(status => status == PlayerInventoryResultStatus.Unavailable), "all remote takes refused");
+            Equal(10, bag.GetItemCount(1101), "remote operations leave the real local inventory intact");
+            True(Multiplayer.TryGetPlayerInventory(0, out var local) && local.IsLocal && ReferenceEquals(bag, local.Inventory), "offline zero exposes the live bag");
+            Equal(3, mod.TakeLocalItem(1101, 3).ActualCount, "local take returns immediately");
+            int batches = 0;
+            mod.TakeLocalItems([new(1101, 2), new(1101, 6)], (paid, receipts) =>
+            {
+                batches++;
+                Equal((false, 2, 5, 1), (paid, receipts[0].ActualCount, receipts[1].ActualCount, receipts[1].RemainingCount), "ordered partial payment");
+            });
+            Equal((1, 0), (batches, local.GetItemCount(1101)), "batch completes once and live view follows local debits");
+        }
+        finally
+        {
+            Multiplayer.UnregisterTransport(transport);
+            MultiplayerInventoryRuntime.ResetForTests();
+            GameMain.data = null;
+        }
+    }
+
     private static void DeliveryWorldBoundary(int scenario)
     {
         MultiplayerInventoryRuntime.ResetForTests();
@@ -104,7 +183,7 @@ internal static partial class Program
     {
         MultiplayerInventoryRuntime.ResetForTests();
         MultiplayerInventoryRuntime.Initialize();
-        var transport = new StateChangeTransport();
+        var transport = new StateChangeTransport { DeliveryUser = "Bob" };
         Multiplayer.RegisterTransport(transport);
         try
         {
@@ -149,13 +228,21 @@ internal static partial class Program
         NebulaModAPI.MultiplayerSession = session;
         var mecha = new NebulaAPI.DataStructures.MechaDataStub();
         var roster = new NebulaPlayerRoster.Roster();
-        roster.Connected[7] = new NebulaAPI.Player { Data = new PlayerData { PlayerId = 7, Username = "Bob", Mecha = mecha } };
+        roster.Connected[7] = new NebulaAPI.Player { Data = new PlayerData { PlayerId = 7, Username = "Bob", Mecha = mecha,
+            LocalPlanetId = 201, LocalStarId = 2, UPosition = new NebulaAPI.DataStructures.Double3(4, 5, 6) } };
         NebulaPlayerRoster.Players = roster;
         var adapter = new NebulaMultiplayerTransport(new ManualLogSource());
         Multiplayer.RegisterTransport(adapter);
         try
         {
             Multiplayer.NotifySessionChanged(adapter.Session);
+            var players = Multiplayer.Session.Players;
+            Equal(2, players.Count, "host appears alongside the connected remote roster");
+            True(players[0].IsHost && players[0].IsLocal && players[0].Id == 1, "local host identity");
+            var bob = players[1];
+            True(bob.IsConnected && !bob.IsHost && !bob.IsLocal, "remote connection flags");
+            Equal(((ushort)7, "Bob", 201, 2, new VectorLF3(4, 5, 6)), (bob.Id, bob.Username, bob.PlanetId, bob.StarId, bob.Position), "adapter identity and position");
+            True(Multiplayer.TryGetPlayerInventory(bob.Id, out var remote) && !remote.IsLocal, "remote storage is marked as a replica");
             var save = new MultiplayerInventoryRuntime.PendingDeliverySaveHandler();
             int calls = 0;
             Multiplayer.RequestGivePlayerItem(7, 1101, 10, 4, _ => calls++, "Bob");
@@ -219,7 +306,7 @@ internal static partial class Program
     {
         MultiplayerInventoryRuntime.ResetForTests();
         MultiplayerInventoryRuntime.Initialize();
-        var transport = new StateChangeTransport();
+        var transport = new StateChangeTransport { DeliveryUser = "ClientBob" };
         Multiplayer.RegisterTransport(transport);
         try
         {
@@ -227,7 +314,6 @@ internal static partial class Program
             foreach (float invalid in new[] { float.NaN, float.NegativeInfinity, float.PositiveInfinity, 1e15f })
             {
                 Reject<ArgumentOutOfRangeException>(() => MultiplayerInventoryRuntime.RequestGivePlayerItem(12, 1101, 1, 0, null, "ClientBob", invalid));
-                Reject<ArgumentOutOfRangeException>(() => MultiplayerInventoryRuntime.RequestTakePlayerItem(12, 1101, 1, null, invalid));
             }
             Equal(0, transport.TargetedSends.Count, "invalid inventory timeouts send nothing");
             PlayerInventoryResult result = default;
@@ -283,6 +369,7 @@ internal static partial class Program
 
             Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, true, false, 1, new ushort[] { 1, 12 }));
             var cancelled = new List<PlayerInventoryResultStatus>();
+            transport.DeliveryUser = "previous";
             Multiplayer.RequestGivePlayerItem(12, 1101, 1, 0, r => cancelled.Add(r.Status), "previous");
             var oldRequest = transport.TargetedSends[^1];
             var save = new MultiplayerInventoryRuntime.PendingDeliverySaveHandler();
@@ -324,7 +411,7 @@ internal static partial class Program
     {
         MultiplayerInventoryRuntime.ResetForTests();
         MultiplayerInventoryRuntime.Initialize();
-        var transport = new StateChangeTransport();
+        var transport = new StateChangeTransport { DeliveryUser = "ClientBob" };
         Multiplayer.RegisterTransport(transport);
         try
         {

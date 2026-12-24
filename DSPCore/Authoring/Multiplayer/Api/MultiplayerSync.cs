@@ -256,7 +256,7 @@ public static partial class Multiplayer
             return false;
         }
 
-        var players = session.Players;
+        var players = session.PlayerIds;
         if (players == null) return false;
 
         for (var i = 0; i < players.Count; i++)

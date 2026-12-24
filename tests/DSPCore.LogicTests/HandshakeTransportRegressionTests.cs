@@ -63,7 +63,7 @@ internal static partial class Program
             for (int i = 0; i < limit + 3; i++) DispatchBufferedState("test.s34.capacity", i);
             var client = new MultiplayerSessionState(true, false, true, 2, [1, 2]);
             Multiplayer.NotifySessionChanged(client);
-            Multiplayer.NotifySessionChanged(client with { Players = [1, 2, 4] });
+            Multiplayer.NotifySessionChanged(client with { PlayerIds = [1, 2, 4] });
             SequenceEqual(Enumerable.Range(0, limit), capped, "first 1024 deltas retained in order and consumed once");
 
             const int budget = 4 * 1024 * 1024;

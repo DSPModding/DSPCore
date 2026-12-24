@@ -148,7 +148,7 @@ internal static partial class Program
             Equal(4, session.Network.Broadcasts, "only auto registrations requested");
             Multiplayer.ImportPlanetData("a", 11, [1]);
             Multiplayer.ImportPlanetData("a", 12, [2]);
-            Multiplayer.ImportPlanetData("a", 11, [3]);
+            Multiplayer.ImportPlanetData("planet.a:a", 11, [3]);
             Multiplayer.ImportPlanetData("b", 11, [4]);
             Multiplayer.ImportPlanetData("legacy", 11, []);
             SequenceEqual(new[] { "request11", "request12", "legacy" }, events, "manual route applies immediately while both automatic imports wait");

@@ -556,27 +556,30 @@ internal static partial class Program
             // When ClientBob reconnects as player 12, DeliverPendingPlayerItems sends give packet to player 12
             Multiplayer.NotifySessionChanged(new MultiplayerSessionState(true, true, false, 1, new ushort[] { 1, 12 }));
             int callbacks = 0;
-            Multiplayer.RequestTakePlayerItem(12, 1101, 2, _ => callbacks++);
-            long request = BitConverter.ToInt64(transport.TargetedSends.Last().Payload, 0);
-            byte[] Ack(int taken) => Multiplayer.Write(w => { w.Write(request); w.Write((byte)0); w.Write(taken); w.Write(0); w.Write(0); });
-            Multiplayer.DispatchHostRelay("dspcore.mp.inv.take.ack", Ack(2), new(0, false));
-            Multiplayer.DispatchHostRelay("dspcore.mp.inv.take.ack", Ack(3), new(12, false));
-            Equal(0, callbacks, "wrong sender and impossible quantity do not consume pending receipt");
-            Multiplayer.DispatchHostRelay("dspcore.mp.inv.take.ack", Ack(2), new(12, false));
-            Multiplayer.DispatchHostRelay("dspcore.mp.inv.take.ack", Ack(2), new(12, false));
-            Equal(1, callbacks, "valid receipt is consumed once");
+            int sends = transport.TargetedSends.Count;
+            PlayerInventoryResult refused = default;
+            Multiplayer.RequestTakePlayerItem(12, 1101, 2, r => { refused = r; callbacks++; });
+            Equal(PlayerInventoryResultStatus.Unavailable, refused.Status, "remote debit is refused");
+            Equal(1, callbacks, "one rejection receipt");
+            Equal(sends, transport.TargetedSends.Count, "no remote debit request");
+            transport.DeliveryUser = "ClientBob";
             Multiplayer.DeliverPendingPlayerItems(12, "ClientBob");
             Equal(0, MultiplayerInventoryRuntime.GetPendingOfflineDeliveryCount("ClientBob"), "pending delivery dispatched on reconnect");
             True(transport.TargetedSends.Any(s => s.PlayerId == 12 && s.Id == "dspcore.mp.inv.give.req"),
                 "host dispatched give request packet to reconnected player 12");
             var give = transport.TargetedSends.Last().Payload;
             Equal(1102, BitConverter.ToInt32(give, 8), "pending item uses current stable ID");
+            long request = BitConverter.ToInt64(give, 0);
+            byte[] Ack(int taken) => Multiplayer.Write(w => { w.Write(request); w.Write((byte)PlayerInventoryResultStatus.Succeeded); w.Write(taken); w.Write(12); w.Write(0); });
+            Multiplayer.DispatchHostRelay("dspcore.mp.inv.give.ack", Ack(30), new(0, false));
+            Multiplayer.DispatchHostRelay("dspcore.mp.inv.give.ack", Ack(31), new(12, false));
             var partial = Multiplayer.Write(w =>
             {
                 w.Write(BitConverter.ToInt64(give, 0));
                 w.Write((byte)PlayerInventoryResultStatus.Partial);
                 w.Write(1); w.Write(0); w.Write(29);
             });
+            Multiplayer.DispatchHostRelay("dspcore.mp.inv.give.ack", partial, new(12, false));
             Multiplayer.DispatchHostRelay("dspcore.mp.inv.give.ack", partial, new(12, false));
             Multiplayer.DeliverPendingPlayerItems(12, "ClientBob");
             var retry = transport.TargetedSends.Last().Payload;
@@ -737,14 +740,14 @@ internal static partial class Program
             }
 
             var host = new MultiplayerSessionState(true, true, false, 1, [1, 2]);
-            Multiplayer.NotifySessionChanged(host with { Players = null! });
+            Multiplayer.NotifySessionChanged(host with { PlayerIds = null! });
             RelayBoth(remote);
             Multiplayer.NotifySessionChanged(host);
             RelayBoth(new(3, false));
             RelayBoth(new(1, false));
             RelayBoth(new(2, true));
             RelayBoth(new(2, false, true));
-            Multiplayer.NotifySessionChanged(host with { Players = [] });
+            Multiplayer.NotifySessionChanged(host with { PlayerIds = [] });
             RelayBoth(new(0, false));
             RelayBoth(new(1, false));
             RelayBoth(new(2, true));
@@ -756,7 +759,7 @@ internal static partial class Program
             int beforeUnverified = result;
             False(stream.Dispatch(request, remote, 42, Receive), "empty roster rejects stream writes");
             Equal(beforeUnverified, result, "unverified stream body was not applied");
-            Multiplayer.NotifySessionChanged(host with { Players = null! });
+            Multiplayer.NotifySessionChanged(host with { PlayerIds = null! });
             False(stream.Dispatch(request, remote, 43, Receive), "unavailable roster rejects stream writes");
             Multiplayer.NotifySessionChanged(host);
             stream.Clear();
@@ -836,7 +839,7 @@ internal static partial class Program
         Multiplayer.NotifySessionChanged(host with { LocalPlayerId = 0 });
         broken.MarkDirty();
         Multiplayer.NotifySessionChanged(host);
-        Multiplayer.NotifySessionChanged(host with { Players = [1, 2, 3] });
+        Multiplayer.NotifySessionChanged(host with { PlayerIds = [1, 2, 3] });
         True(broken.IsDirty, "assigning initial identity and roster refresh preserve pending work");
         Multiplayer.NotifySessionChanged(host with { LocalPlayerId = 3 });
         bool staleIdentity = broken.IsDirty;

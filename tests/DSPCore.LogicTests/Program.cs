@@ -207,6 +207,7 @@ internal static partial class Program
         Run("Blueprint parameter miner reused buffer", BlueprintParameterMinerReusedBuffer);
         Run("Blueprint parameter descriptor failure isolation", BlueprintParameterDescriptorFailureIsolation);
         Run("Blueprint parameter prebuild copy merge", BlueprintParameterPrebuildCopyMerge);
+        Run("Local inventory and reconnect identity", InventoryLocalAccessAndReconnectIdentity);
         Run("Save contexts and replacement", SaveContextRegistrations);
         Run("Independent remap subscriptions", SaveRemapSubscriptions);
         Run("Mod-local registration isolation", LocalRegistrationIsolation);

@@ -16,6 +16,9 @@ internal sealed class MultiplayerRegistry
     private readonly Dictionary<string, MultiplayerPacketDescriptor> packets = new(StringComparer.Ordinal);
     private readonly Dictionary<string, MultiplayerRelayDescriptor> relays = new(StringComparer.Ordinal);
     private readonly Dictionary<string, MultiplayerPlanetDataDescriptor> planetData = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string?> legacyPackets = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string?> legacyRelays = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string?> legacyPlanetData = new(StringComparer.Ordinal);
     private readonly Dictionary<string, MultiplayerClientSaveDescriptor> clientSaves = new(StringComparer.Ordinal);
 
     internal void RegisterModSync(ModSyncDescriptor descriptor)
@@ -72,6 +75,7 @@ internal sealed class MultiplayerRegistry
             }
 
             packets[descriptor.PacketId] = descriptor;
+            IndexLegacyId(legacyPackets, descriptor.PacketId, descriptor.OwnerModGuid);
         }
     }
 
@@ -101,6 +105,7 @@ internal sealed class MultiplayerRegistry
             }
 
             relays[descriptor.PacketId] = descriptor;
+            IndexLegacyId(legacyRelays, descriptor.PacketId, descriptor.OwnerModGuid);
         }
     }
 
@@ -132,6 +137,7 @@ internal sealed class MultiplayerRegistry
             }
 
             planetData[descriptor.RequestId] = descriptor;
+            IndexLegacyId(legacyPlanetData, descriptor.RequestId, descriptor.OwnerModGuid);
         }
     }
 
@@ -222,7 +228,8 @@ internal sealed class MultiplayerRegistry
 
         lock (syncRoot)
         {
-            return packets.TryGetValue(packetId, out descriptor!);
+            return packets.TryGetValue(packetId, out descriptor!) ||
+                (legacyPackets.TryGetValue(packetId, out var key) && key != null && packets.TryGetValue(key, out descriptor!));
         }
     }
 
@@ -294,7 +301,8 @@ internal sealed class MultiplayerRegistry
 
         lock (syncRoot)
         {
-            return relays.TryGetValue(packetId, out descriptor!);
+            return relays.TryGetValue(packetId, out descriptor!) ||
+                (legacyRelays.TryGetValue(packetId, out var key) && key != null && relays.TryGetValue(key, out descriptor!));
         }
     }
 
@@ -328,7 +336,8 @@ internal sealed class MultiplayerRegistry
 
         lock (syncRoot)
         {
-            return planetData.TryGetValue(requestId, out descriptor!);
+            return planetData.TryGetValue(requestId, out descriptor!) ||
+                (legacyPlanetData.TryGetValue(requestId, out var key) && key != null && planetData.TryGetValue(key, out descriptor!));
         }
     }
 
@@ -364,6 +373,15 @@ internal sealed class MultiplayerRegistry
         {
             return clientSaves.TryGetValue(ownerModGuid, out descriptor!);
         }
+    }
+
+    // A second owner permanently makes the old unqualified wire ID ambiguous for this registry.
+    private static void IndexLegacyId(Dictionary<string, string?> aliases, string id, string owner)
+    {
+        if (!id.StartsWith(owner + ":", StringComparison.Ordinal)) return;
+        string local = id.Substring(owner.Length + 1);
+        if (local.IndexOf(':') >= 0 || local.StartsWith(BuiltInPacketPrefix, StringComparison.Ordinal)) return;
+        aliases[local] = aliases.TryGetValue(local, out var existing) && existing != id ? null : id;
     }
 
     private static void EnsureBuiltInOwnership(string id, string ownerModGuid)

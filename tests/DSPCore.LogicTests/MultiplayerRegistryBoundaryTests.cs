@@ -125,28 +125,42 @@ internal static partial class Program
             }, (planet, bytes) => calls.Add($"{generation} import {planet}/{bytes[0]}"));
             a.RegisterClientIntoOtherSave(() => calls.Add(generation + " reset"));
         }
-        void Exercise(int planet)
+        void Exercise(string key, int planet)
         {
-            True(Multiplayer.DispatchPacket(protocol, [3]), "packet resolved");
-            True(Multiplayer.DispatchHostRelay(protocol, [4], new MultiplayerPacketContext(2, false)), "relay resolved");
-            True(Multiplayer.TryExportPlanetData(protocol, planet, out var data), "planet exporter resolved");
-            True(Multiplayer.ImportPlanetData(protocol, planet, data), "planet importer resolved");
+            True(Multiplayer.DispatchPacket(key, [3]), "packet resolved");
+            True(Multiplayer.DispatchHostRelay(key, [4], new MultiplayerPacketContext(2, false)), "relay resolved");
+            True(Multiplayer.TryExportPlanetData(key, planet, out var data), "planet exporter resolved");
+            True(Multiplayer.ImportPlanetData(key, planet, data), "planet importer resolved");
             True(Multiplayer.TryGetClientSaveInitializer("mod.owner.a", out var save), "save initializer resolved");
             save.IntoOtherSave();
         }
         Install("old");
-        Reject<InvalidOperationException>(() => b.RegisterPacket(protocol, _ => calls.Add("foreign")));
-        Reject<InvalidOperationException>(() => b.RegisterHostRelay(protocol, _ => calls.Add("foreign")));
-        Reject<InvalidOperationException>(() => b.RegisterPlanetData(protocol, _ => [0], (_, _) => calls.Add("foreign")));
-        Exercise(11);
+        Exercise(protocol, 11);
+        const string first = "mod.owner.a:factory.level", second = "mod.owner.b:factory.level";
+        Reject<ArgumentException>(() => b.RegisterPacket(first, _ => calls.Add("spoof")));
+        Reject<ArgumentException>(() => b.RegisterHostRelay(first, _ => calls.Add("spoof")));
+        Reject<ArgumentException>(() => b.RegisterPlanetData(first, _ => [], (_, _) => calls.Add("spoof")));
+        Reject<ArgumentException>(() => b.RegisterStateChange(first, _ => true));
+        b.RegisterPacket(protocol, bytes => calls.Add($"B packet {bytes[0]}"));
+        b.RegisterHostRelay(protocol, bytes => calls.Add($"B relay {bytes[0]}"));
+        b.RegisterPlanetData(protocol, planet => [(byte)(planet + 2)], (planet, bytes) => calls.Add($"B import {planet}/{bytes[0]}"));
         Install("new");
-        Exercise(12);
+        False(Multiplayer.DispatchPacket(protocol, [5]), "ambiguous old packet is ignored");
+        False(Multiplayer.DispatchHostRelay(protocol, [6]), "ambiguous old relay is ignored");
+        False(Multiplayer.TryExportPlanetData(protocol, 13, out _), "ambiguous old request is ignored");
+        False(Multiplayer.ImportPlanetData(protocol, 13, [0]), "ambiguous old reply is ignored");
+        Exercise(first, 12);
+        True(Multiplayer.DispatchPacket(second, [5]), "B owns its packet");
+        True(Multiplayer.DispatchHostRelay(second, [6]), "B owns its relay");
+        True(Multiplayer.TryExportPlanetData(second, 13, out var response), "B owns its exporter");
+        True(Multiplayer.ImportPlanetData(second, 13, response), "B owns its importer");
         False(Multiplayer.TryGetClientSaveInitializer("mod.owner.b", out _), "no save initializer leaks to B");
         SequenceEqual(new[]
         {
             "old packet 3", "old relay 4", "old export 11", "old import 11/12", "old reset",
-            "new packet 3", "new relay 4", "new export 12", "new import 12/13", "new reset"
-        }, calls, "foreign conflicts preserve all routes and owner replacement updates both halves of planet exchange");
+            "new packet 3", "new relay 4", "new export 12", "new import 12/13", "new reset",
+            "B packet 5", "B relay 6", "B import 13/15"
+        }, calls, "replacement updates only A and never selects an owner for ambiguous legacy traffic");
 
         Reject<InvalidOperationException>(() =>
             Multiplayer.RegisterPacket("dspcore.mp.inv.give.req", "mod.owner.b", _ => { }));
