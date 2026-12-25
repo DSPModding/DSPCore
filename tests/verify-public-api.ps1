@@ -1,5 +1,6 @@
 # Inspect the shipped surface, including constructors and nested types, without loading Unity.
-param([ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug')
+param([ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug', [switch]$UpdateReview)
+if ($UpdateReview -and $Configuration -ne 'Release') { throw 'Regenerate review sections from Release only' }
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $paths = ([xml](Get-Content -Raw (Join-Path $root 'DefaultPath.props'))).Project.PropertyGroup
@@ -252,5 +253,6 @@ ErrorReport PatchDescriptor AchievementPolicyDeclaration InteropServiceInfo Inte
     foreach ($errorText in $errors) { Write-Output $errorText }
     if ($errors.Count) { throw "$($errors.Count) public API issues" }
     Test-Examples
+    & "$PSScriptRoot/verify-review-docs.ps1" -Module $module -Update:$UpdateReview
     Write-Output "[PASS] DSPCore $Configuration public API and documentation"
 } finally { $module.Dispose() }

@@ -27,19 +27,13 @@ DSPCore 是戴森球计划模组的新通用底层标准。它不是个人命名
 
 ## Design Principles / 设计原则
 
-Read [docs/DESIGN.md](docs/DESIGN.md) before designing public APIs, adding capabilities or reviewing architecture direction. Always enforce:
-设计公开接口、新增能力或复盘架构方向前，先读 [docs/DESIGN.md](docs/DESIGN.md)。日常开发始终遵守以下红线：
+Read [DESIGN](docs/DESIGN.md) before API design, new capabilities or architecture reviews. Enforce vanilla ownership, automatic scoping, composability, gameplay boundaries and idle-cost checks. Before changing public APIs, show the user the half-page contract in [DESIGN](docs/DESIGN.md). Reuse an approved contract. Review [runtime boundaries](docs/RUNTIME.md) and [counterexamples](docs/ACCEPTANCE.md) with the implementation. Record independent blind trials and in-game evidence separately.
+设计接口、新增能力或复盘架构前先读设计原则，沿用原版机制，核对自动归属、四类组合、玩法边界与空闲开销。公开 API 变更先按 [设计与调用](docs/DESIGN.md) 给用户看半页契约，已有明确批准的同一契约沿用。实现时同步核对 [运行与兼容](docs/RUNTIME.md) 和 [正反例与证据](docs/ACCEPTANCE.md)，交付时单列外部盲测、混装、双端和性能的实际证据或缺口。
 
-- **Express game design, not game internals.** Authors supply what they already know (design intent, seconds, `Vanilla.*`, page/row/col); DSPCore derives internal IDs, ticks, `GridIndex`, cache invalidation and vanilla plumbing.
-- **作者只写游戏设计，不写原版内部杂活。** 作者输入本来就知道的设计信息（秒数、`Vanilla.*`、页/行/列）；底层负责推导编号、Tick、`GridIndex`、缓存失效与原版接线。
-- **Expose and extend vanilla mechanisms first.** Do not invent parallel systems when vanilla already owns a pipeline (`Name` → `name`, empty recipe icon fallback, `maincraft`/cache derivation, 1/40 proliferator step).
-- **先吃透并开放原版机制，再按需扩展。** 原版已有的流程交由原版完成（`Name` 到 `name` 翻译、空配方图标回退、`maincraft` 派生、1/40 增产步长），不另造平行机制。
-- **Compose mods across four distinct cases.** Auto-assign IDs for independent additions; auto-scope private keys with owner GUID; merge/pack shared mechanisms automatically (e.g. BuildBar grouping); detect and block incompatible mutations and total conversions.
-- **按四类多模组场景自然组合。** 各自新增自动配号；同名私有自动带 GUID 隔离；公共机制按规则自动合并排布；不可兼容修改与整体重制自动报冲突并阻断进档。
-- **Own shared mechanisms, not mod gameplay state.** Keep domain relationships faithful to DSP (recipe belongs to one category, building accepts 1..N categories); avoid leaking internal framework concepts (`Registry`/`Descriptor`/`Module`) or absorbing mod-owned business state into core.
-- **只管公共机制与数据安全，不管模组业务状态。** 严格按戴森球真实领域关系设计接口，不向作者泄露内部框架概念，也不把模组自有状态和玩法收进核心。
-- **Zero unjustified idle cost, full real-world acceptance.** Guard idle patch/barrier overhead when unsubscribed without breaking uninstall-time data protection (save remap, stack-reduction guards); treat offline stubs/IL checks as prerequisites, not substitutes for in-game, performance, mixed-mod and blind-AI verification (see [docs/DESIGN.md](docs/DESIGN.md#四验收标准什么叫足够好)).
-- **不给未启用场景加无谓代价，以实机与盲测为最终准绳。** 控制未订阅能力的启动补丁与热路径同步开销，同时保住卸载后的数据保护；假桩与 IL 核对只是前提，不能替代真机、性能、混装与外部 AI 盲测验收（详见 [docs/DESIGN.md](docs/DESIGN.md#四验收标准什么叫足够好)）。
+- Keep these three files as the review entry points. After a Release build, regenerate only marked sections with `powershell -NoProfile -File tests/verify-public-api.ps1 -Configuration Release -UpdateReview`. Review the diff and run the ordinary API checks in both configurations. Never refresh on a normal check.
+- 固定维护这三份审查文件。Release 构建后用 `powershell -NoProfile -File tests/verify-public-api.ps1 -Configuration Release -UpdateReview` 仅更新标记区，逐行审查差异，再跑双配置常规公开接口检查。核对新增参数的必要性、停用后的行为和失败反例。机审范围见验收页。
+- Keep local discussion and progress in one personal task draft under `.codex/drafts/`. Archive finished drafts and temporary output under `.codex/trash/<timestamp>/`. Keep recoverable evidence and migration plans. Never use drafts as authoritative API lists or build inputs.
+- 每人每个任务在 `.codex/drafts/` 续记讨论、决定、进度和证据。临时产物放 `.codex/tmp/`，收尾把已完成草稿和临时文件移至 `.codex/trash/<timestamp>/`，标明证据位置和待办。保留有效迁移计划。长期规则回到所属正式文件，禁止在草稿维护接口快照、复制手册或让构建依赖本机草稿。永久删除需明确授权。
 
 ## Mandatory self-review and audits / 强制自审与审计
 

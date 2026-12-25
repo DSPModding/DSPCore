@@ -1,12 +1,77 @@
-# DSPCore 核心设计原则与验收标准
+# 1 · 作者要写什么，哪些工作交给 DSPCore？
 
-本文档固化 DSPCore 的根本目标、领域边界、历史反模式与验收标准。修改公开 API、新增模块或评估架构方向前，先核对本文档。
+**快速复审**　先读下面的作者代码，检查是否出现重复身份、硬编码空闲编号或原版初始化细节。再看 [运行顺序与兼容](RUNTIME.md) 中谁负责数据、谁负责清理，最后用 [验收反例](ACCEPTANCE.md) 判断测试能否发现错误。复审一组提交时用 `git diff <基线>..HEAD -- 'docs/*.md'`。
 
----
+## 一座建筑、两个组件、三条配方、同一项科技
+
+[精密装配示例](../DSPCore/Authoring/Content/Builders/Examples/PrecisionAssemblyExample.cs) 在 `Awake` 中绑定一次，登记翻译，然后调用 `mod.Data(Register)`。下面的函数直接取自可编译示例。读完应当能说出建筑放在哪、怎么造、什么时候解锁。
+
+<!-- example -->
+```csharp
+private static void Register(ProtoPhaseContext data)
+{
+    const int iron = Vanilla.Item.铁块, circuit = Vanilla.Item.电路板, assembler = Vanilla.Item.制造台MkI;
+    const int blueMatrix = Vanilla.Item.电磁矩阵, electromagnetism = Vanilla.Tech.电磁学;
+    var page = TabSlot.Vanilla(1);
+    var plate = data.CreateItem("precision.plate", EItemType.Component, 100,
+        data.GetItem(iron).IconPath, "pplate", page.GridIndex(8, 1));
+    var core = data.CreateItem("precision.core", EItemType.Component, 100,
+        data.GetItem(circuit).IconPath, "pcore", page.GridIndex(8, 2));
+    var machine = data.CloneBuilding("precision.machine", assembler)
+        .StackSize(50).IconTag("pasm").Grid(page, 8, 3).BuildBar(4);
+
+    var a = data.CreateRecipe("precision.plate", ERecipeType.Assemble, 1, [new(iron, 2)], [new(plate)]);
+    var b = data.CreateRecipe("precision.core", ERecipeType.Assemble, 2, [new(plate, 2)], [new(core)]);
+    var c = data.CreateRecipe("precision.machine", ERecipeType.Assemble, 3, [new(core, 4)], [new(machine)]);
+
+    data.CreateTech("precision.tech", ResearchCost.Seconds(300, new ItemAmount(blueMatrix, 200)))
+        .Page(TechPage.Technology).Icon(data.GetTech(electromagnetism).IconPath).Position(45, -12).PreTech(electromagnetism)
+        .UnlockRecipe(a.Id).UnlockRecipe(b.Id).UnlockRecipe(c.Id);
+}
+```
+<!-- /example -->
+
+| 设计选择 | 作者决定 | 底层和原版可以推导的内容 |
+| --- | --- | --- |
+| 复用制造台 | 来源、外观差异、格位与建造分类 | 克隆关联模型，分配独立编号。新预制体用 `CreateBuilding`。巨构等用途可单独建模型。 |
+| 制造和解锁 | 每条配方选一种类别、秒数和两组数量，科技一次声明解锁 | 新配方默认可手搓和增产。首产物提供默认格位，空图标由原版回退。机器可接受多类，机器与配方同为标记 20 时须查实际类别。 |
+| 研究与显示 | 300 秒用 200 个蓝矩阵，物品名沿用稳定键 | 每秒 60 哈希，每件 3600 点，折合每哈希 40 点。除不尽时拒绝。分页身份与标题可分别命名，改标题不改引用。 |
+| 游戏与跨档 | 模组提供读写方法，决定跨档读写时机 | `mod.Save.Register` 随游戏调度。新游戏或确认缺块才用空读取器初始化。`mod.GlobalData` 按模组独立读写。玩家选项走配置。 |
+
+<details>
+<summary>展开核对常用入口的参数、返回值与默认值</summary>
+
+以下签名取自 DLL 元数据，扩展方法按接收对象显示。`Load` 的 `BinaryReader` 可以为空。按任务查其余入口见 [作者指南](../DSPCore/Authoring/AI.md)。
+
+<!-- signatures -->
+```text
+ModContext DspCore.Bind(BaseUnityPlugin plugin)
+void mod.Data(Action<ProtoPhaseContext> configure, Action<DataPhaseOptions>? options = null)
+void mod.DataUpdates(Action<ProtoPhaseContext> configure, Action<DataPhaseOptions>? options = null)
+void mod.DataFinalFixes(Action<ProtoPhaseContext> configure, Action<DataPhaseOptions>? options = null)
+void mod.DataPostLoad(Action<ProtoPhaseContext> configure, Action<DataPhaseOptions>? options = null)
+TabSlot mod.RegisterTab(string id, string titleKey, string iconPath = "")
+RecipeType mod.RegisterRecipeType(string id)
+void mod.RegisterBlueprint(string blockId, Func<PlanetFactory, int, int[]?> copy, Action<PlanetFactory, int, int[]> paste, Action<BlueprintOptions>? configure = null)
+ItemProtoBuilder ProtoPhaseContext.CreateItem(ProtoStableId stableId, EItemType type, int stackSize, string iconPath, string iconTag, int gridIndex)
+ItemProtoBuilder ProtoPhaseContext.CreateHiddenItem(ProtoStableId stableId, EItemType type, int stackSize)
+ItemProtoBuilder ProtoPhaseContext.CloneBuilding(ProtoStableId stableId, int sourceItemId, int modelIndex = 0)
+ItemProtoBuilder ProtoPhaseContext.CloneBuilding(ProtoStableId stableId, string sourceItemKey, int modelIndex = 0)
+ItemProtoBuilder ProtoPhaseContext.CreateBuilding(ProtoStableId stableId, string prefabPath, int stackSize, string iconPath, string iconTag, int gridIndex)
+RecipeProtoBuilder ProtoPhaseContext.CreateRecipe(ProtoStableId stableId, RecipeType type, double seconds, ItemAmount[] inputs, ItemAmount[] outputs)
+TechProtoBuilder ProtoPhaseContext.CreateTech(ProtoStableId stableId, ResearchCost cost)
+ItemProtoBuilder ItemProtoBuilder.AssemblerRecipeType(RecipeType first, params RecipeType[] others)
+void SaveContext.Register(Action<BinaryReader?> load, Action<BinaryWriter> save, Action<SaveOptions>? configure = null)
+void GlobalDataContext.Load(Action<BinaryReader?> load)
+void GlobalDataContext.Save(Action<BinaryWriter> save)
+```
+<!-- /signatures -->
+
+</details>
 
 ## 一、DSPCore 要解决的根本问题
 
-DSPCore 的目标不是替代单个旧工具库，也不是做轻量快捷封装，而是让《戴森球计划》的模组作者（包括人类作者与 AI）**只表达自己的游戏设计**，把需要理解原版内部实现、容易跨模组冲突、且会在每个模组重复出现的基础机制统一交给底层。
+DSPCore 让《戴森球计划》的模组作者（包括人类作者与 AI）**只表达自己的游戏设计**，把需要理解原版内部实现、容易跨模组冲突、且会在每个模组重复出现的基础机制统一交给底层。
 
 1. **作者只写玩法设计，不写原版内部杂活**
    - 作者关心的是物品/建筑叫什么、用什么模型、原料产物、解锁科技、特殊逻辑、界面交互和需要保存的业务状态。
@@ -30,7 +95,7 @@ DSPCore 的目标不是替代单个旧工具库，也不是做轻量快捷封装
    - 面向作者的代码必须“没学过 DSPCore 也能看懂意图”。
 5. **稳定字符串身份贯通全链路，支撑“AI 生成 + 人类可视化参与”闭环**
    - 同一套稳定字符串身份同时贯穿模组源码、AI 理解、可视化布局编辑器导入导出、跨模组引用、跨配置存档迁移与联机一致性。
-   - 可视化布局编辑器与内容 JSON 导入是降低门槛的正式组成部分，使 AI 生成内容后人类可直接调整排布并无损回流，两种模式（C# 代码与内容 JSON）应对同一声明产生一致结果与一致诊断。
+   - 作者可在布局编辑器确认分页、科技坐标和连线，再导出代码或内容文件。对两种模式都支持的字段，比较 C# 与内容 JSON 的最终游戏结果和诊断。布局快照、内容文件和 UI 面板各有格式。导出不支持的字段时应明确报告，不能承诺任意代码无损往返。
 6. **清晰划清“公共机制”与“模组业务”的边界**
    - DSPCore 负责共享机制、运行时安全、数据一致性和生命周期回调（如巨构分配/生命周期/接收器/多弹药/标签/同步、可复用原版风格控件与窗口输入隔离、安全工厂更新时机）。
    - 具体玩法公式、业务状态管理与专属数据结构留在模组自身（如存档收敛为 `mod.Save.Register(Load, Save)` 与 `mod.GlobalData.Load/Save`，模组自行用 Manager 管状态；不替每个巨构强塞固定业务面板）。
@@ -53,14 +118,16 @@ DSPCore 的目标不是替代单个旧工具库，也不是做轻量快捷封装
 
 ---
 
-## 三、公开接口变更前的最小自检（方向防偏门禁）
+## 三、改接口前给用户看的半页契约
 
-新增或调整公开 API 前，先明确以下四项再写实现：
+新增、删除或调整公开 API 前，先把以下四项写成半页契约给用户看。写明现有调用卡在哪一步、改动会让哪些旧调用失效。用户已批准同一份契约时直接沿用，新增的高影响分歧单列。
 
 1. **原版机制核对**：确认游戏自身如何处理该机制，哪些直接交由原版、哪些缓存需失效、哪些确实需要扩展。
 2. **最短作者写法**：写出 10–20 行真实作者调用代码，逐项检查是否存在作者原本不必知道的游戏内部细节、重复声明、自身 GUID 或多余适配类。
 3. **四类多模组场景与卸载边界**：逐一核对独立新增、同名私有隔离、共用合并、不可兼容冲突，以及模组卸载后旧存档的数据保护。
-4. **空闲开销与补丁分级**：区分 Preloader 必需项、启动前必挂项、按需首次注册挂点、以及热路径零订阅零同步开销。
+4. **空闲开销与补丁分级**：区分 Preloader 必需项、启动前必挂项、按需首次注册挂点、以及热路径每帧工作。列清零订阅时保留的工作、必要性与测量方案，单独标注未测成本。
+
+实现时对照 [运行边界](RUNTIME.md) 和 [正反例](ACCEPTANCE.md)，把新增场景的关键签名加入机审，示例用真实 DLL 编译。交付时逐项对照契约，标明漏测、已知限制和旧版本证据。
 
 ---
 
