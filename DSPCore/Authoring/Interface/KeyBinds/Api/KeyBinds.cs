@@ -49,6 +49,8 @@ public static partial class ModExtensions
         if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("Key binding id cannot be empty.", nameof(id));
         var options = new KeyBindOptions();
         configure?.Invoke(options);
+        if (!KeyBindRuntime.TryParseCombineKey(defaultKey, options.Action, out _))
+            throw new ArgumentException($"Invalid default key '{defaultKey}'.", nameof(defaultKey));
         var descriptor = new KeyBindDescriptor(id.Trim(), mod.Guid, displayName, defaultKey,
             options.Action, options.ConflictGroup, options.CanOverride, callback);
         DspCore.KeyBinds.Register(descriptor);

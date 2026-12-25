@@ -16,23 +16,8 @@ internal static class PatchConditions
     /// <param name="pluginGuid">插件 GUID。Plugin GUID.</param>
     /// <param name="minimumVersion">可选最低版本。Optional minimum version.</param>
     /// <returns>满足条件时返回 true。Returns true when the condition is satisfied.</returns>
-    public static bool PluginLoaded(string pluginGuid, string? minimumVersion = null)
-    {
-        if (!Chainloader.PluginInfos.TryGetValue(pluginGuid, out var plugin))
-        {
-            return false;
-        }
-
-        var requiredText = minimumVersion;
-        if (string.IsNullOrWhiteSpace(requiredText))
-        {
-            return true;
-        }
-
-        return TryParseVersion(plugin.Metadata.Version.ToString(), out var actual) &&
-            TryParseVersion(requiredText!, out var required) &&
-            actual.CompareTo(required) >= 0;
-    }
+    public static bool PluginLoaded(string pluginGuid, string? minimumVersion = null) =>
+        GetPluginRequirementReason(pluginGuid, minimumVersion).Length == 0;
 
     /// <summary>
     /// 获取插件缺失或版本不足的说明。
@@ -43,7 +28,7 @@ internal static class PatchConditions
     /// <returns>禁用原因。Disabled reason.</returns>
     internal static string GetPluginRequirementReason(string pluginGuid, string? minimumVersion = null)
     {
-        if (!Chainloader.PluginInfos.TryGetValue(pluginGuid, out var plugin))
+        if (!Chainloader.PluginInfos.TryGetValue(pluginGuid, out var plugin) || plugin.Instance == null)
         {
             return $"required plugin {pluginGuid} is not loaded";
         }

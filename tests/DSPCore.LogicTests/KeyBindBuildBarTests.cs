@@ -448,7 +448,7 @@ internal static partial class Program
         True(ReferenceEquals(sandboxItem, UIBuildMenu.protos[9, 3]), "reassign interaction preserves non-sandbox slot");
 
         Input.Reset();
-        Input.Hold(KeyCode.LeftAlt);
+        Input.Press(KeyCode.LeftAlt);
         BuildBarRuntime.RefreshExtendedRows(menu);
         Equal(0, DspCore.BuildBar.GetPlayerOverrides()[new BuildBarSlot(9, 1, 4)], "category 9 clear hover writes zero override");
         BuildBarRuntime.Apply();

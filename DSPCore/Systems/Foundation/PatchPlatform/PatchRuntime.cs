@@ -73,20 +73,7 @@ internal static class PatchRuntime
         string? disabledReason;
         try
         {
-            var requiredPluginGuid = descriptor.RequiredPluginGuid;
-            if (!string.IsNullOrWhiteSpace(requiredPluginGuid) &&
-                !PatchConditions.PluginLoaded(requiredPluginGuid!, descriptor.MinimumPluginVersion))
-            {
-                disabledReason = PatchConditions.GetPluginRequirementReason(requiredPluginGuid!, descriptor.MinimumPluginVersion);
-            }
-            else if (descriptor.IsEnabled != null && !descriptor.IsEnabled())
-            {
-                disabledReason = descriptor.GetDisabledReason?.Invoke() ?? "condition returned false";
-            }
-            else
-            {
-                disabledReason = null;
-            }
+            disabledReason = descriptor.GetDisabledReason();
         }
         catch (Exception ex)
         {

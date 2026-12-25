@@ -20,6 +20,7 @@ internal static class BuildBarRuntime
     private static readonly Dictionary<BuildBarSlot, (ItemProto? Original, ItemProto? Applied)> ProjectedOverrides = new();
     private static readonly HashSet<int> IndexedItems = new();
     private static int appliedVersion = -1;
+    private static int clearPressFrame = -1;
     private static readonly FieldInfo? ButtonPointerEnterField = AccessTools.Field(typeof(UIButton), "isPointerEnter");
     private static readonly Func<UIBuildMenu, int> CurrentCategoryGetter = BuildIntFieldGetter<UIBuildMenu>(CurrentCategoryField);
     private static readonly Func<UIButton, bool> ButtonPointerEnterGetter = BuildBoolFieldGetter<UIButton>(ButtonPointerEnterField);
@@ -62,6 +63,7 @@ internal static class BuildBarRuntime
     {
         ProjectedOverrides.Clear();
         appliedVersion = -1;
+        clearPressFrame = -1;
         ExtendedButtons.Clear();
         ExtendedEntries.Clear();
         currentMenu = null;
@@ -98,8 +100,13 @@ internal static class BuildBarRuntime
     public static void UseDefault(BuildBarSlot slot)
     {
         DspCore.BuildBar.ClearPlayerOverride(slot);
+        if (IsCategory9MigrationSlot(slot))
+            DspCore.BuildBar.ClearPlayerOverride(OtherMigrationSlot(slot));
         RefreshBindings();
     }
+
+    private static BuildBarSlot OtherMigrationSlot(BuildBarSlot slot) =>
+        new(Category9MigrationCategory, 1, slot.Index == Category9MigrationIndexA ? Category9MigrationIndexB : Category9MigrationIndexA);
 
     private static void SetPlayerOverrideAndRefresh(BuildBarSlot slot, int itemId)
     {
@@ -107,6 +114,7 @@ internal static class BuildBarRuntime
         {
             return;
         }
+        if (IsCategory9MigrationSlot(slot)) DspCore.BuildBar.ClearPlayerOverride(OtherMigrationSlot(slot));
 
         RefreshBindings();
     }
@@ -352,10 +360,10 @@ internal static class BuildBarRuntime
         public bool IsCleared => HasOverride && ItemId == 0;
     }
 
-    public static void EnsureExtendedRows(UIBuildMenu menu)
+    public static void EnsureExtendedRows(UIBuildMenu menu, bool includeCleared = false)
     {
         currentMenu = menu;
-        var maxRow = DspCore.BuildBar.GetMaxRow();
+        var maxRow = DspCore.BuildBar.GetMaxRow(includeCleared);
         if (ReferenceEquals(ensuredMenu, menu) && ensuredMaxRow >= maxRow)
         {
             return;
@@ -430,15 +438,19 @@ internal static class BuildBarRuntime
     public static void RefreshExtendedRows(UIBuildMenu menu)
     {
         if (appliedVersion != DspCore.BuildBar.Version) ApplyProjection(retryFailed: false);
-        EnsureExtendedRows(menu);
-
-        var entryCount = ExtendedEntries.Count;
         var category = GetCurrentCategory(menu);
-        if (category >= 1 && category <= BuildBarRegistry.MaxExtendedCategory && menu.childGroup.activeSelf)
-            UpdateVanillaSlots(menu, category);
+        bool canEdit = category >= 1 && category <= BuildBarRegistry.MaxVanillaCategory && menu.childGroup.activeInHierarchy;
+        bool restoring = canEdit && IsRestoreHeld();
+        bool editing = restoring || (canEdit && IsReassignHeld());
+        EnsureExtendedRows(menu, includeCleared: restoring);
+        var entryCount = ExtendedEntries.Count;
+        bool clear = canEdit && !editing && clearPressFrame != Time.frameCount &&
+            KeyBindRuntime.Poll(DSPCorePlugin.PluginGuid, "ClearBuildBar", CoreKeyAction.Press);
+        if (clear) clearPressFrame = Time.frameCount;
+        if ((editing || clear) && UpdateVanillaSlots(menu, category, editing)) clear = false;
         if (entryCount == 0) return;
         var bindings = DspCore.BuildBar.GetEffectiveBindingsReadOnly();
-        var forceShowAllButtons = IsReassignHeld();
+        var forceShowAllButtons = editing && category <= BuildBarRegistry.MaxExtendedCategory;
         var sandboxInstant = IsSandboxInstantItem();
         var history = GameMain.history;
         int lastRow = 1;
@@ -454,6 +466,8 @@ internal static class BuildBarRuntime
                 entry.Slot = slot = new BuildBarSlot(category, key.Row, key.Index);
             var hasBinding = bindings.TryGetValue(slot, out var itemId);
             var item = hasBinding ? LDB.items.Select(itemId) : null;
+            if (restoring && item != null && !sandboxInstant && history?.ItemUnlocked(item.ID) != true && !InventoryDisplay.HasItem(item.ID))
+                item = null;
             var visible = (hasBinding && item != null) || forceShowAllButtons;
             if (visible)
             {
@@ -544,7 +558,7 @@ internal static class BuildBarRuntime
             SelectRow(menu, 1);
         }
         ResizePanel(lastRow);
-        HandleClearHover(category);
+        if (clear && category <= BuildBarRegistry.MaxExtendedCategory) ClearHoveredExtendedSlot(category);
     }
 
     private static void ResizePanel(int rows)
@@ -587,6 +601,8 @@ internal static class BuildBarRuntime
 
     internal static bool ExtraUnlocked(int category)
     {
+        // Clearing a category's last visible slot must leave a way to restore it.
+        if (DspCore.BuildBar.HasOverridesInCategory(category) && IsRestoreHeld()) return true;
         if ((uint)category >= ExtraItems.Length || ExtraItems[category] is not { Count: > 0 } items) return false;
         var history = GameMain.history;
         foreach (int id in items)
@@ -594,40 +610,50 @@ internal static class BuildBarRuntime
         return false;
     }
 
-    private static void UpdateVanillaSlots(UIBuildMenu menu, int category)
+    private static bool UpdateVanillaSlots(UIBuildMenu menu, int category, bool editing)
     {
-        bool assign = IsReassignHeld();
-        if (!assign && !IsClearHeld()) return;
-        if (ProtosField?.GetValue(null) is not ItemProto[,] protos) return;
+        if (ProtosField?.GetValue(null) is not ItemProto[,] protos || category >= protos.GetLength(0)) return false;
         for (int i = 1; i < menu.childButtons.Length && i < protos.GetLength(1); i++)
         {
             var button = menu.childButtons[i];
             if (button == null) continue;
-            if (assign)
+            if (editing)
             {
                 if (button.gameObject.activeSelf || button.button == null) continue;
+                button.button.interactable = true;
+                button.tips.itemId = 0;
                 menu.childIcons[i].sprite = null;
                 menu.childNumTexts[i].text = string.Empty;
-                button.button.interactable = true;
                 button.gameObject.SetActive(true);
             }
             else if (protos[category, i] != null && button.gameObject.activeInHierarchy && IsPointerEnter(button))
             {
-                DspCore.BuildBar.SetPlayerOverride(category, 1, i, 0);
+                var slot = new BuildBarSlot(category, 1, i);
+                if (!DspCore.BuildBar.SetPlayerOverride(slot, 0)) return false;
+                if (IsCategory9MigrationSlot(slot)) DspCore.BuildBar.ClearPlayerOverride(OtherMigrationSlot(slot));
                 VFAudio.Create("ui-click-0", null, Vector3.zero, true);
-                break;
+                return true;
             }
         }
+        return false;
     }
 
     internal static bool BeforeClick(UIBuildMenu menu, int index, ref int doubleClickIndex)
     {
         int category = GetCurrentCategory(menu);
-        if (dispatchRow == 1 && category >= 1 && category <= BuildBarRegistry.MaxExtendedCategory &&
-            index >= 1 && index <= BuildBarRegistry.MaxButtonIndex && IsReassignHeld())
+        if (dispatchRow == 1 && category >= 1 && category <= BuildBarRegistry.MaxVanillaCategory &&
+            index >= 1 && index <= BuildBarRegistry.MaxButtonIndex)
         {
-            OpenSlotEditor(new BuildBarSlot(category, 1, index));
-            return false;
+            if (IsRestoreHeld())
+            {
+                UseDefault(new BuildBarSlot(category, 1, index));
+                return false;
+            }
+            if (IsReassignHeld())
+            {
+                OpenSlotEditor(new BuildBarSlot(category, 1, index));
+                return false;
+            }
         }
         if (previousCategory != category || previousRow != dispatchRow) doubleClickIndex = 0;
         previousCategory = category;
@@ -654,6 +680,11 @@ internal static class BuildBarRuntime
         var category = GetCurrentCategory(currentMenu);
         var slot = new BuildBarSlot(category, row, index);
         if (!BuildBarRegistry.IsSupportedSlot(slot)) return;
+        if (IsRestoreHeld())
+        {
+            UseDefault(slot);
+            return;
+        }
         if (IsReassignHeld())
         {
             OpenSlotEditor(slot);
@@ -697,17 +728,12 @@ internal static class BuildBarRuntime
         }
     }
 
-    private static void HandleClearHover(int category)
+    private static void ClearHoveredExtendedSlot(int category)
     {
-        if (!IsClearHeld())
-        {
-            return;
-        }
-
         for (var i = 0; i < ExtendedEntries.Count; i++)
         {
             var entry = ExtendedEntries[i];
-            if (!entry.LastVisible || entry.LastItemId == 0 || !IsPointerEnter(entry.Button))
+            if (!entry.LastVisible || entry.LastItemId == 0 || !entry.Button.gameObject.activeInHierarchy || !IsPointerEnter(entry.Button))
             {
                 continue;
             }
@@ -718,6 +744,9 @@ internal static class BuildBarRuntime
             break;
         }
     }
+
+    private static bool IsRestoreHeld() =>
+        KeyBindRuntime.AreBothHeld(DSPCorePlugin.PluginGuid, "ReassignBuildBar", "ClearBuildBar");
 
     private static bool IsReassignHeld()
     {
@@ -968,8 +997,8 @@ internal static class BuildBarRuntimePatches
     private static void OnUpdate(UIBuildMenu __instance)
     {
         BuildBarRuntime.RefreshExtendedRows(__instance);
-        if (__instance.childGroup.activeSelf && VFInput.inScreen && VFInput.readyToBuild && !VFInput.inputing &&
-            !UIGridSplit.opened && Input.GetKeyDown(KeyCode.Tab))
+        if (__instance.childGroup.activeSelf && VFInput.inScreen && VFInput.readyToBuild && !UIGridSplit.opened &&
+            Input.GetKeyDown(KeyCode.Tab) && KeyBindRuntime.IsGameplayInputAllowed())
             BuildBarRuntime.NextRow(__instance);
     }
 }

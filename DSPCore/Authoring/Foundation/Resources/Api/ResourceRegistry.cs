@@ -14,14 +14,14 @@ internal sealed class ResourceRegistry
 {
     private readonly Dictionary<string, ResourceDescriptor> resources = new(StringComparer.Ordinal);
     private readonly List<LocalizationEntry> localizations = new();
-    private readonly Dictionary<string, LocalizationEntry> localizationIndex = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Key, int Lcid, string? UnknownLanguage), LocalizationEntry> localizationIndex = new();
+    // Merge player overrides on registration so lookups never have to copy a language map.
     private readonly Dictionary<string, Dictionary<int, string>> localizationByKey = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> localizationKeyOwners = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> modDefaultLanguages = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Dictionary<int, int>> modLanguageCounts = new(StringComparer.Ordinal);
     private readonly List<LocalizationEntry> localizationOverrides = new();
-    private readonly Dictionary<string, LocalizationEntry> localizationOverrideIndex = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Dictionary<int, string>> localizationOverrideByKey = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Key, int Lcid, string? UnknownLanguage), LocalizationEntry> localizationOverrideIndex = new();
     private readonly object syncRoot = new();
     private int localizationRevision;
 
@@ -289,7 +289,7 @@ internal sealed class ResourceRegistry
         }
 
         var lcid = LocalizationLanguages.ResolveId(entry.Language);
-        var indexKey = GetLocalizationIndexKey(entry.Key, entry.Language);
+        var indexKey = GetLocalizationIndexKey(entry.Key, entry.Language, lcid);
         var owner = string.IsNullOrWhiteSpace(entry.OwnerModGuid) ? string.Empty : entry.OwnerModGuid.Trim();
 
         lock (syncRoot)
@@ -314,7 +314,7 @@ internal sealed class ResourceRegistry
                     localizationByKey[entry.Key] = byLang;
                 }
 
-                byLang[lcid] = entry.Value;
+                if (!localizationOverrideIndex.ContainsKey(indexKey)) byLang[lcid] = entry.Value;
 
                 if (owner.Length > 0)
                 {
@@ -407,7 +407,7 @@ internal sealed class ResourceRegistry
         }
 
         var lcid = LocalizationLanguages.ResolveId(entry.Language);
-        var indexKey = GetLocalizationIndexKey(entry.Key, entry.Language);
+        var indexKey = GetLocalizationIndexKey(entry.Key, entry.Language, lcid);
 
         lock (syncRoot)
         {
@@ -425,10 +425,10 @@ internal sealed class ResourceRegistry
 
             if (lcid > 0)
             {
-                if (!localizationOverrideByKey.TryGetValue(entry.Key, out var byLang))
+                if (!localizationByKey.TryGetValue(entry.Key, out var byLang))
                 {
                     byLang = new Dictionary<int, string>();
-                    localizationOverrideByKey[entry.Key] = byLang;
+                    localizationByKey[entry.Key] = byLang;
                 }
 
                 byLang[lcid] = entry.Value;
@@ -532,7 +532,9 @@ internal sealed class ResourceRegistry
     private bool TryTranslateCore(string key, string? language, out string value)
     {
         if (string.IsNullOrWhiteSpace(language)) return TryTranslateWithFallback(key, ResolveCurrentLanguageId(), out value);
-        var index = GetLocalizationIndexKey(key, language!);
+        var lcid = LocalizationLanguages.ResolveId(language);
+        if (lcid > 0) return TryTranslateDirect(key, lcid, out value);
+        var index = GetLocalizationIndexKey(key, language, lcid);
         lock (syncRoot)
         {
             if (localizationOverrideIndex.TryGetValue(index, out var entry) || localizationIndex.TryGetValue(index, out entry))
@@ -540,6 +542,16 @@ internal sealed class ResourceRegistry
                 value = entry.Value;
                 return true;
             }
+        }
+        value = string.Empty;
+        return false;
+    }
+
+    internal bool TryTranslateDirect(string key, int lcid, out string value)
+    {
+        lock (syncRoot)
+        {
+            if (localizationByKey.TryGetValue(key, out var translations) && translations.TryGetValue(lcid, out value!)) return true;
         }
         value = string.Empty;
         return false;
@@ -553,38 +565,18 @@ internal sealed class ResourceRegistry
             return false;
         }
 
-        IReadOnlyDictionary<int, string> merged;
-        string owner;
         lock (syncRoot)
         {
-            var hasRegular = localizationByKey.TryGetValue(key, out var regularMap);
-            var hasOverride = localizationOverrideByKey.TryGetValue(key, out var overrideMap);
-            if (!hasRegular && !hasOverride)
+            if (!localizationByKey.TryGetValue(key, out var translations))
             {
                 value = string.Empty;
                 return false;
             }
 
-            if (hasOverride && hasRegular)
-            {
-                var combined = new Dictionary<int, string>(regularMap!.Count + overrideMap!.Count);
-                foreach (var pair in regularMap) combined[pair.Key] = pair.Value;
-                foreach (var pair in overrideMap) combined[pair.Key] = pair.Value;
-                merged = combined;
-            }
-            else
-            {
-                merged = new Dictionary<int, string>(hasOverride ? overrideMap! : regularMap!);
-            }
-
-            owner = localizationKeyOwners.TryGetValue(key, out var ownerGuid) ? ownerGuid : string.Empty;
-        }
-
-        var modDefaultLcid = ResolveModDefaultLanguageId(owner);
-        if (LocalizationFallbackPolicy.TryResolve(key, targetLanguageId, merged, modDefaultLcid, fallbackOrder, out var resolved, out _))
-        {
-            value = resolved;
-            return true;
+            if (targetLanguageId > 0 && translations.TryGetValue(targetLanguageId, out value!)) return true;
+            localizationKeyOwners.TryGetValue(key, out var owner);
+            if (LocalizationFallbackPolicy.TryResolve(key, targetLanguageId, translations, ResolveModDefaultLanguageId(owner),
+                    fallbackOrder, out value, out _)) return true;
         }
 
         value = string.Empty;
@@ -601,15 +593,8 @@ internal sealed class ResourceRegistry
         return Localization.CurrentLanguageLCID > 0 ? Localization.CurrentLanguageLCID : 0;
     }
 
-    private static string GetLocalizationIndexKey(string key, string language)
-    {
-        return key + "\u001f" + NormalizeLanguage(language);
-    }
-
-    private static string NormalizeLanguage(string language)
-    {
-        return LocalizationLanguages.Normalize(language);
-    }
+    private static (string Key, int Lcid, string? UnknownLanguage) GetLocalizationIndexKey(string key, string? language, int lcid) =>
+        (key, lcid, lcid > 0 ? null : (language ?? string.Empty).Trim());
 
     private ResourceDescriptor? FindResource(string ownerModGuid, string? keyword)
     {

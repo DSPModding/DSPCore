@@ -15,7 +15,7 @@ var mod = DspCore.Bind(this)
 
 每一步立即生效并返回同一个 `ModContext`。后续调用失败时保留已生效的设置。对同一个插件实例重复绑定会返回原上下文。请在注册资源前设置 `Assets`，重复设置时相对路径始终从插件目录计算。旧版绑定参数和回调改为链式调用后需重新编译。
 
-直接依赖或引用 DSPCore 的插件未绑定、同一 GUID 对应多个程序集或存在独占冲突时，主菜单会说明原因并阻止进入游戏。见[冲突检查](../Diagnostics/README.md#模组冲突)。
+硬依赖 DSPCore 的插件未绑定、同一 GUID 对应多个程序集、实际资源独占冲突或多个整体重制模组并存时，DSPCore 会在主菜单说明原因并拦截新游戏、继续游戏和读档。仅声明软依赖或引用程序集而未绑定只会收到日志提示。主菜单演示仍可运行。见[冲突检查](../Diagnostics/README.md#模组冲突)。
 
 DSPCore 在启动时初始化注册表并安装运行时补丁。引入 `using DSPCore;` 即可通过绑定后的上下文调用扩展方法。`DspCore.Version` 提供框架版本号。
 
@@ -42,7 +42,9 @@ mod.Patch("integration", ApplyTargetPluginIntegration, p => p
     .When(IsFeatureEnabled, GetDisabledReason));
 ```
 
-`mod.Patch(...)` 是普通作者入口；`p.RequirePlugin(...)` 适合依赖目标插件的集成补丁。DSPCore 会在 `DSPCorePlugin.Awake()` 装配内置运行时补丁后应用已注册声明；如果其他模组在 DSPCore 启动后才注册补丁，DSPCore 会立即用已经创建的 Harmony 实例尝试应用。补丁身份由所属模组 GUID 和 patch ID 共同确定，不同模组可以使用相同 ID 而互不吞并。目标插件缺失、版本不足、`When` 返回 false，或 `When` / `disabledReason` 抛错（会记录到 Errors）时会记录原因并跳过 `apply`，且不占用补丁身份，后续同 ID 注册仍可再次尝试。同一个模组同一 ID 成功应用或 `apply` 回调失败后不会再次执行，避免重复 patch 和重复副作用。
+每次调用 `RequirePlugin` 或 `When` 都会追加条件。DSPCore 先检查所有目标插件实例和最低版本，再按声明顺序调用 `When`。第一个返回 `false` 的条件决定跳过原因。条件或原因回调抛错时，DSPCore 会记录错误并跳过本次安装。
+
+DSPCore 在 `Awake` 内置补丁就绪时检查已登记补丁，之后登记的补丁会立即尝试安装。`Start` 再检查尚未满足条件的声明，覆盖依赖插件较晚加载的情况。之后可用相同 ID 重新登记以重试。不同模组可使用同名 ID。每个模组的同一 ID 只会进入一次 `apply`，即使 `apply` 抛错也不会自动重复执行。
 
 在 `mod.Patch` 的 `apply` 回调中安装补丁。
 

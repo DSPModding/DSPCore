@@ -13,8 +13,7 @@ public static partial class ModExtensions
         id = ModContext.RequireText(id, nameof(id));
         var options = new PatchOptions();
         configure?.Invoke(options);
-        DspCore.Patches.Register(new PatchDescriptor(id, mod.Guid, apply, options.Description?.Trim() ?? string.Empty, options.IsEnabled,
-            options.GetDisabledReason, options.PluginGuid, options.MinimumVersion));
+        DspCore.Patches.Register(new PatchDescriptor(id, mod.Guid, apply, options));
     }
 }
 
@@ -35,27 +34,23 @@ internal static class Patches
 public sealed class PatchOptions
 {
     internal PatchOptions() { }
-    internal Func<bool>? IsEnabled { get; private set; }
-    internal Func<string?>? GetDisabledReason { get; private set; }
-    internal string? PluginGuid { get; private set; }
-    internal string? MinimumVersion { get; private set; }
+    internal readonly List<(string Guid, string? MinimumVersion)> Plugins = new();
+    internal readonly List<(Func<bool> Test, Func<string?>? Reason)> Conditions = new();
 
     /// <summary>补丁的诊断说明。Describes the patch in diagnostics.</summary>
     public string Description { get; set; } = string.Empty;
 
-    /// <summary>要求已加载目标插件，可指定最低版本。Requires a loaded plugin and optionally a minimum version.</summary>
+    /// <summary>追加插件依赖及可选最低版本，所有依赖都须满足。Adds a plugin and optional minimum version to the list of required dependencies.</summary>
     public PatchOptions RequirePlugin(string pluginGuid, string? minimumVersion = null)
     {
-        PluginGuid = ModContext.RequireText(pluginGuid, nameof(pluginGuid));
-        MinimumVersion = minimumVersion;
+        Plugins.Add((ModContext.RequireText(pluginGuid, nameof(pluginGuid)), minimumVersion));
         return this;
     }
 
-    /// <summary>设置应用条件及跳过原因。Sets the activation condition and optional reason for skipping.</summary>
+    /// <summary>追加启用条件，按声明顺序检查到首个不满足的条件。Adds a condition checked in declaration order up to the first failure.</summary>
     public PatchOptions When(Func<bool> condition, Func<string?>? disabledReason = null)
     {
-        IsEnabled = condition ?? throw new ArgumentNullException(nameof(condition));
-        GetDisabledReason = disabledReason;
+        Conditions.Add((condition ?? throw new ArgumentNullException(nameof(condition)), disabledReason));
         return this;
     }
 }

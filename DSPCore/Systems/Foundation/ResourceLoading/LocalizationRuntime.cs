@@ -19,6 +19,7 @@ internal static class LocalizationRuntime
     private static readonly System.Reflection.FieldInfo? CurrentStringsField = AccessTools.Field(typeof(Localization), "currentStrings");
     private static readonly System.Reflection.FieldInfo? CurrentFloatsField = AccessTools.Field(typeof(Localization), "currentFloats");
     private static bool localeOverridesLoaded;
+    private static int appliedRevision;
     private static readonly HashSet<string> dspCoreAddedKeys = new(StringComparer.Ordinal);
     private static Dictionary<string, int>? ownedIndex;
     private static readonly object Sync = new();
@@ -41,6 +42,7 @@ internal static class LocalizationRuntime
             dspCoreAddedKeys.Clear();
             ownedIndex = null;
             localeOverridesLoaded = false;
+            appliedRevision = 0;
         }
     }
 
@@ -70,16 +72,23 @@ internal static class LocalizationRuntime
         };
     }
 
+    // Batch late registrations on the game thread, including edits to existing keys and default languages.
+    internal static void ApplyPendingChanges()
+    {
+        if (appliedRevision != DspCore.Resources.LocalizationRevision) ReapplyAllLoadedLanguages();
+    }
+
     internal static void ReapplyAllLoadedLanguages()
     {
+        var revision = DspCore.Resources.LocalizationRevision;
         var strings = GetStringsArray();
         var names = GetNamesIndexer();
         var languages = Localization.Languages;
         if (languages == null || languages.Length == 0 || strings == null || names == null) return;
 
-        AddKeys();
-        var floats = GetFloatsArray();
         var entries = GetAllLocalizationEntries();
+        AddKeys(names, entries);
+        var floats = GetFloatsArray();
         for (var i = 0; i < strings.Length && i < languages.Length; i++)
         {
             if (strings[i] == null) continue;
@@ -91,17 +100,17 @@ internal static class LocalizationRuntime
 
             FillSlots(strings[i], names, languages[i].lcId, entries);
         }
+        appliedRevision = revision;
     }
 
     public static void AddKeys()
     {
         var namesIndexer = GetNamesIndexer();
-        if (namesIndexer == null)
-        {
-            return;
-        }
+        if (namesIndexer != null) AddKeys(namesIndexer, GetAllLocalizationEntries());
+    }
 
-        var entries = GetAllLocalizationEntries();
+    private static void AddKeys(Dictionary<string, int> namesIndexer, LocalizationEntry[] entries)
+    {
         lock (Sync)
         {
             // A failed LoadSettings can leave the previous dictionary and its mod-owned slots intact.
@@ -146,17 +155,9 @@ internal static class LocalizationRuntime
     }
 
     private static void FillSlots(string[] table, Dictionary<string, int> names, int language,
-        IEnumerable<LocalizationEntry> entries)
+        LocalizationEntry[] entries)
     {
-        var grouped = new Dictionary<string, Dictionary<int, string>>(StringComparer.Ordinal);
-        var owners = new Dictionary<string, string>(StringComparer.Ordinal);
-
-        foreach (var entry in DspCore.Resources.GetLocalizations())
-        {
-            if (entry == null || string.IsNullOrWhiteSpace(entry.Key) || string.IsNullOrWhiteSpace(entry.OwnerModGuid)) continue;
-            owners[entry.Key] = entry.OwnerModGuid.Trim();
-        }
-
+        var visited = new HashSet<string>(StringComparer.Ordinal);
         HashSet<string> ownedKeys;
         lock (Sync)
         {
@@ -165,44 +166,24 @@ internal static class LocalizationRuntime
 
         foreach (var entry in entries)
         {
-            if (entry == null || string.IsNullOrWhiteSpace(entry.Key) || string.IsNullOrWhiteSpace(entry.Value)) continue;
-            var lcid = LocalizationLanguages.ResolveId(entry.Language);
-            if (lcid <= 0) continue;
-
-            if (!grouped.TryGetValue(entry.Key, out var byLang))
+            var key = entry.Key;
+            if (!visited.Add(key) || !names.TryGetValue(key, out var slot) || (uint)slot >= (uint)table.Length) continue;
+            // A missing language may fall back only in a slot allocated by DSPCore.
+            if (ownedKeys.Contains(key))
             {
-                byLang = new Dictionary<int, string>();
-                grouped[entry.Key] = byLang;
+                table[slot] = DspCore.Resources.TryTranslateWithFallback(key, language, out var resolved) ? resolved : key;
             }
-
-            byLang[lcid] = entry.Value;
-        }
-
-        var fallbackOrder = LocalizationFallbackPolicy.GetActiveOrder();
-        foreach (var pair in grouped)
-        {
-            if (!names.TryGetValue(pair.Key, out var slot) || (uint)slot >= (uint)table.Length) continue;
-            var byLang = pair.Value;
-            if (byLang.TryGetValue(language, out var direct) && !string.IsNullOrWhiteSpace(direct))
+            else if (DspCore.Resources.TryTranslateDirect(key, language, out var direct))
             {
                 table[slot] = direct;
-                continue;
             }
-
-            // 原版键在没有本语言显式译文时保留原版文本，不能被单语覆写的回退值覆盖。
-            // Vanilla keys without an explicit entry for this language keep their own translation.
-            if (!ownedKeys.Contains(pair.Key)) continue;
-
-            var ownerGuid = owners.TryGetValue(pair.Key, out var owner) ? owner : string.Empty;
-            var modDefaultLcid = DspCore.Resources.ResolveModDefaultLanguageId(ownerGuid);
-            table[slot] = LocalizationFallbackPolicy.ResolveForSlot(pair.Key, language, byLang, modDefaultLcid, fallbackOrder);
         }
 
         // Copy the resolved slot after vanilla text, mod fallbacks and direct player overrides have settled.
         foreach (var (target, source) in KeyBindRuntime.GetLabelAliases())
         {
             if (!ownedKeys.Contains(target) || !names.TryGetValue(target, out var slot) || (uint)slot >= (uint)table.Length) continue;
-            if (grouped.TryGetValue(target, out var labels) && labels.ContainsKey(language)) continue;
+            if (DspCore.Resources.TryTranslateDirect(target, language, out _)) continue;
             table[slot] = names.TryGetValue(source, out var sourceSlot) && (uint)sourceSlot < (uint)table.Length &&
                           !string.IsNullOrWhiteSpace(table[sourceSlot])
                 ? table[sourceSlot] : source;

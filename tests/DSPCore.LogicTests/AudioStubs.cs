@@ -23,6 +23,7 @@ namespace UnityEngine
         public bool playOnAwake;
         public GameObject gameObject = new();
         public bool IsPlaying { get; private set; }
+        public bool isPlaying => IsPlaying;
         public int PlayCalls { get; private set; }
         public int StopCalls { get; private set; }
         public List<(AudioClip Clip, float Volume)> OneShots { get; } = new();
@@ -47,6 +48,7 @@ namespace UnityEngine
 
     public static class Time
     {
+        public static int frameCount;
         public static float time;
         public static float unscaledTime;
         public static float unscaledDeltaTime;

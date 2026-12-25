@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection.Emit;
+using System.Text;
 using BepInEx;
 using HarmonyLib;
 using UnityEngine;
@@ -33,6 +34,8 @@ internal static class KeyBindRuntime
     private static bool vanillaKeysExpanded;
     private static bool runtimeArraysReady;
     private static bool customKeysLoaded;
+    private static bool customKeysReadFailed;
+    private static int keyCaptureFrame = -1;
     private static readonly Dictionary<string, (int Id, CombineKey Key)> PendingKeys = new(StringComparer.Ordinal);
 
     internal static bool TryAdopt(KeyBindDescriptor descriptor, BuiltinKey key)
@@ -106,8 +109,8 @@ internal static class KeyBindRuntime
                 continue;
             }
 
-            // An earlier callback may have focused a text field in this frame.
-            if (UiInputField.HasInputFocus()) return;
+            // An earlier callback may have started text input or a key capture in this frame.
+            if (!IsGameplayInputAllowed()) return;
 
             try
             {
@@ -227,17 +230,24 @@ internal static class KeyBindRuntime
 
     public static void SaveCustomKeys()
     {
-        EnsureRegisteredToVanilla();
         EnsureRuntimeArrays();
-        if (DSPGame.globalOption.overrideKeys == null)
+        if (customKeysReadFailed || DSPGame.globalOption.overrideKeys == null) return;
+        try
         {
-            return;
+            var directory = Path.Combine(Paths.ConfigPath, SaveDirectoryName);
+            Directory.CreateDirectory(directory);
+            SaveRuntime.WriteAtomically(Path.Combine(directory, SaveFileName), WriteCustomKeys);
         }
+        catch (Exception ex)
+        {
+            DspCore.Errors.ReportException("DSPCore.KeyBinds", ex);
+            DspCore.Logger?.LogError($"Failed to save DSPCore key binds: {ex}");
+        }
+    }
 
-        var directory = Path.Combine(Paths.ConfigPath, SaveDirectoryName);
-        Directory.CreateDirectory(directory);
-        using var stream = File.Create(Path.Combine(directory, SaveFileName));
-        using var writer = new BinaryWriter(stream);
+    private static void WriteCustomKeys(FileStream stream)
+    {
+        using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);
         writer.Write(1);
         var keys = RegisteredKeys.Values.OrderBy(item => item.id).ToArray();
         writer.Write(keys.Length + PendingKeys.Count);
@@ -311,6 +321,19 @@ internal static class KeyBindRuntime
         return IsTriggered(in key, action);
     }
 
+    internal static bool AreBothHeld(string owner, string firstId, string secondId)
+    {
+        if (!IsGameplayInputAllowed()) return false;
+        var first = GetCurrentKey(owner, firstId);
+        var second = GetCurrentKey(owner, secondId);
+        if (first.keyCode == second.keyCode && first.modifier == second.modifier) return false;
+        // Match the combined gesture without weakening either individual binding.
+        int allowed = first.modifier | second.modifier | ModifierBit((KeyCode)first.keyCode) | ModifierBit((KeyCode)second.keyCode);
+        if ((first.modifierExact || second.modifierExact) && (CurrentModifiers() & ~allowed) != 0) return false;
+        first.modifierExact = second.modifierExact = false;
+        return IsTriggered(in first, CoreKeyAction.Hold) && IsTriggered(in second, CoreKeyAction.Hold);
+    }
+
     internal static bool IsHeld(string id, KeyCode fallback)
     {
         if (!IsGameplayInputAllowed())
@@ -348,17 +371,33 @@ internal static class KeyBindRuntime
         vanillaKeysExpanded = false;
         runtimeArraysReady = false;
         customKeysLoaded = false;
+        customKeysReadFailed = false;
+        keyCaptureFrame = -1;
         KeyBindCapacity.Current = OverrideKeyCapacity;
     }
 
-    private static bool IsGameplayInputAllowed()
+    // Vanilla can consume the new shortcut and switch its toggle off before gameplay Update runs.
+    internal static void MarkKeyCapture() => keyCaptureFrame = Time.frameCount;
+
+    internal static bool IsGameplayInputAllowed()
     {
         if (UiInputField.HasInputFocus() || DSPGame.IsMenuDemo || DSPGame.IsCombatCutscene || DSPGame.LoadDemoIndex != 0)
         {
             return false;
         }
 
-        return GameMain.isRunning && GameMain.data != null;
+        if (!GameMain.isRunning || GameMain.data == null || keyCaptureFrame == Time.frameCount) return false;
+        var window = UIRoot.instance?.optionWindow;
+        if (window != null && window.active && KeyEntriesField?.GetValue(window) is UIKeyEntry[] rows)
+        {
+            foreach (var row in rows)
+                if (row?.setTheKeyToggle != null && row.setTheKeyToggle.isOn)
+                {
+                    MarkKeyCapture();
+                    return false;
+                }
+        }
+        return true;
     }
 
     private static bool IsTriggered(in CombineKey key, CoreKeyAction action)
@@ -429,7 +468,7 @@ internal static class KeyBindRuntime
     {
         // 精确匹配时额外修饰键必须为 0；主键本身是修饰键时允许其自身位。
         // Exact matching rejects extra modifiers; a primary modifier key is allowed its own bit.
-        if (key.modifierExact && (currentModifiers & ~(key.modifier | ownBit)) != 0)
+        if (key.modifierExact && ((currentModifiers | ReleasedModifiers()) & ~(key.modifier | ownBit)) != 0)
         {
             return false;
         }
@@ -458,9 +497,14 @@ internal static class KeyBindRuntime
         }
 
         parts++;
-        if (IsModifierReleased(modifier)) released++;
         if (IsModifierHeld(modifier)) held++;
+        else if (IsModifierReleased(modifier)) released++;
     }
+
+    private static int ReleasedModifiers() =>
+        (IsModifierReleased(ShiftModifier) ? ShiftModifier : 0) |
+        (IsModifierReleased(ControlModifier) ? ControlModifier : 0) |
+        (IsModifierReleased(AltModifier) ? AltModifier : 0);
 
     private static bool ModifierMatches(bool exact, int currentModifiers, int requiredModifiers, int declaredModifiers)
     {
@@ -580,7 +624,6 @@ internal static class KeyBindRuntime
             if (overrides != null && entry.BuiltinKeyId < overrides.Length && !overrides[entry.BuiltinKeyId].IsNull())
             {
                 key = overrides[entry.BuiltinKeyId];
-                key.modifierExact = entry.DefaultKey.modifierExact;
                 return true;
             }
 
@@ -645,33 +688,35 @@ internal static class KeyBindRuntime
         }
 
         customKeysLoaded = true;
-        var path = Path.Combine(Paths.ConfigPath, SaveDirectoryName, SaveFileName);
-        if (!File.Exists(path))
-        {
-            return;
-        }
-
         try
         {
+            var path = Path.Combine(Paths.ConfigPath, SaveDirectoryName, SaveFileName);
             using var stream = File.OpenRead(path);
             using var reader = new BinaryReader(stream);
-            var version = reader.ReadInt32();
-            if (version > 1)
-            {
-                DspCore.Logger?.LogWarning($"DSPCore key bind save version {version} is newer than runtime version 1.");
-            }
+            if (reader.ReadInt32() != 1) throw new InvalidDataException("Unsupported key bind save version.");
 
             var count = reader.ReadInt32();
+            // Each record has at least a one-byte name length, a 4-byte ID and an 11-byte CombineKey.
+            if (count < 0 || count > (stream.Length - stream.Position) / 16)
+                throw new InvalidDataException("Invalid key bind count.");
             for (var i = 0; i < count; i++)
             {
                 var keyName = reader.ReadString();
                 var savedId = reader.ReadInt32();
                 var key = ReadCombineKey(reader);
-                PendingKeys[keyName] = (savedId, key);
+                if (string.IsNullOrWhiteSpace(keyName) || PendingKeys.ContainsKey(keyName))
+                    throw new InvalidDataException("Invalid or duplicate key bind name.");
+                PendingKeys.Add(keyName, (savedId, key));
             }
+            if (stream.Position != stream.Length) throw new InvalidDataException("Unexpected trailing key bind data.");
         }
+        catch (FileNotFoundException) { }
+        catch (DirectoryNotFoundException) { }
         catch (Exception ex)
         {
+            PendingKeys.Clear();
+            customKeysReadFailed = true;
+            DspCore.Errors.ReportException("DSPCore.KeyBinds", ex);
             DspCore.Logger?.LogWarning($"Failed to load DSPCore key binds: {ex.Message}");
         }
     }
@@ -708,47 +753,31 @@ internal static class KeyBindRuntime
         return descriptor.OwnerModGuid + "\u001f" + descriptor.Id;
     }
 
-    private static bool TryParseCombineKey(string keyText, CoreKeyAction action, out CombineKey key)
+    internal static bool TryParseCombineKey(string keyText, CoreKeyAction action, out CombineKey key)
     {
-        if (string.IsNullOrWhiteSpace(keyText))
-        {
-            key = default;
-            return false;
-        }
-
-        var primaryKeyText = keyText;
+        key = default;
+        if (string.IsNullOrWhiteSpace(keyText)) return false;
+        var primary = KeyCode.None;
         byte modifiers = 0;
-        foreach (var part in keyText.Split(new[] { '+' }, StringSplitOptions.RemoveEmptyEntries))
+        foreach (var part in keyText.Split('+'))
         {
             var token = part.Trim();
+            if (token.Length == 0) return false;
             if (token.Equals("Ctrl", StringComparison.OrdinalIgnoreCase) || token.Equals("Control", StringComparison.OrdinalIgnoreCase))
+                modifiers |= ControlModifier;
+            else if (token.Equals("Alt", StringComparison.OrdinalIgnoreCase)) modifiers |= AltModifier;
+            else if (token.Equals("Shift", StringComparison.OrdinalIgnoreCase)) modifiers |= ShiftModifier;
+            else
             {
-                modifiers |= 2;
-                continue;
+                if (primary != KeyCode.None) return false;
+                if (token.Length == 1 && token[0] is >= '0' and <= '9') token = "Alpha" + token;
+                if (!char.IsLetter(token[0]) || token.IndexOf(',') >= 0 ||
+                    !Enum.TryParse(token, true, out primary) || primary == KeyCode.None || !Enum.IsDefined(typeof(KeyCode), primary))
+                    return false;
             }
-
-            if (token.Equals("Alt", StringComparison.OrdinalIgnoreCase))
-            {
-                modifiers |= 4;
-                continue;
-            }
-
-            if (token.Equals("Shift", StringComparison.OrdinalIgnoreCase))
-            {
-                modifiers |= 1;
-                continue;
-            }
-
-            keyText = token;
         }
 
-        if (primaryKeyText.Trim().Length == 0 || !Enum.TryParse(keyText, true, out KeyCode keyCode))
-        {
-            key = default;
-            return false;
-        }
-
-        key = new CombineKey((int)keyCode, modifiers, ToCombineAction(action), false);
+        key = new CombineKey((int)primary, modifiers, ToCombineAction(action), false) { modifierExact = true };
         return true;
     }
 
@@ -764,8 +793,17 @@ internal static class KeyBindRuntime
         return keys;
     }
 
+    private static void ValidateSavedKey(int keyCode, byte modifier, ECombineKeyAction action)
+    {
+        if (keyCode == 0 && modifier == 0) return; // Vanilla reset and explicitly unbound slots.
+        if (modifier > 7 || keyCode < 0 || (keyCode < 1000 && !Enum.IsDefined(typeof(KeyCode), keyCode)) ||
+            !Enum.IsDefined(typeof(ECombineKeyAction), action))
+            throw new InvalidDataException("Invalid saved key combination.");
+    }
+
     private static void WriteCombineKey(BinaryWriter writer, CombineKey key)
     {
+        ValidateSavedKey(key.keyCode, key.modifier, key.action);
         writer.Write(key.keyCode);
         writer.Write(key.modifier);
         writer.Write(key.modifierExact);
@@ -780,6 +818,7 @@ internal static class KeyBindRuntime
         var modifierExact = reader.ReadBoolean();
         var action = (ECombineKeyAction)reader.ReadInt32();
         var noneKey = reader.ReadBoolean();
+        ValidateSavedKey(keyCode, modifier, action);
         var key = new CombineKey(keyCode, modifier, action, noneKey)
         {
             modifierExact = modifierExact
@@ -802,6 +841,12 @@ internal static class KeyBindRuntime
 [HarmonyAfter(LegacyPluginGuids.CommonApi)]
 internal static class KeyBindRuntimePatches
 {
+    [HarmonyPrefix, HarmonyPatch(typeof(UIKeyEntry), "Update")]
+    internal static void BeforeKeyEntryUpdate(UIKeyEntry __instance)
+    {
+        if (__instance.setTheKeyToggle != null && __instance.setTheKeyToggle.isOn) KeyBindRuntime.MarkKeyCapture();
+    }
+
     [HarmonyPrefix]
     [HarmonyPatch(typeof(UIOptionWindow), "_OnOpen")]
     private static void BeforeOptionWindowOpen(UIOptionWindow __instance)

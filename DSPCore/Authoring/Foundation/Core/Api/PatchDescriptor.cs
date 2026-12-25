@@ -2,52 +2,47 @@ using System;
 
 namespace DSPCore;
 
-/// <summary>
-/// 描述一个可由 DSPCore 管理的补丁。
-/// Describes a patch managed by DSPCore.
-/// </summary>
 internal sealed record PatchDescriptor
 {
-    internal PatchDescriptor(string Id,
-        string OwnerModGuid,
-        Action Apply,
-        string Description,
-        Func<bool>? IsEnabled = null,
-        Func<string?>? GetDisabledReason = null,
-        string? RequiredPluginGuid = null,
-        string? MinimumPluginVersion = null)
+    private readonly (string Guid, string? MinimumVersion)[] plugins;
+    private readonly (Func<bool> Test, Func<string?>? Reason)[] conditions;
+
+    internal PatchDescriptor(string id, string ownerModGuid, Action apply, PatchOptions options)
+    {
+        Id = id;
+        OwnerModGuid = ownerModGuid;
+        Apply = apply;
+        Description = options.Description?.Trim() ?? string.Empty;
+        plugins = options.Plugins.ToArray();
+        conditions = options.Conditions.ToArray();
+    }
+
+    internal PatchDescriptor(string Id, string OwnerModGuid, Action Apply, string Description,
+        Func<bool>? IsEnabled = null, Func<string?>? GetDisabledReason = null)
     {
         this.Id = Id;
         this.OwnerModGuid = OwnerModGuid;
         this.Apply = Apply;
         this.Description = Description;
-        this.IsEnabled = IsEnabled;
-        this.GetDisabledReason = GetDisabledReason;
-        this.RequiredPluginGuid = RequiredPluginGuid;
-        this.MinimumPluginVersion = MinimumPluginVersion;
+        plugins = [];
+        conditions = IsEnabled == null ? [] : [(IsEnabled, GetDisabledReason)];
     }
 
-    /// <summary>补丁 ID。Patch id.</summary>
     public string Id { get; }
-
-    /// <summary>声明该补丁的模组 GUID。GUID of the mod that declares the patch.</summary>
     public string OwnerModGuid { get; }
-
-    /// <summary>应用补丁的回调。Callback that applies the patch.</summary>
     public Action Apply { get; }
-
-    /// <summary>补丁说明。Patch description.</summary>
     public string Description { get; }
 
-    /// <summary>可选启用条件。Optional enable condition.</summary>
-    public Func<bool>? IsEnabled { get; }
-
-    /// <summary>可选禁用原因。Optional disabled reason.</summary>
-    public Func<string?>? GetDisabledReason { get; }
-
-    /// <summary>可选必需插件 GUID。Optional required plugin GUID.</summary>
-    public string? RequiredPluginGuid { get; }
-
-    /// <summary>可选最低插件版本。Optional minimum plugin version.</summary>
-    public string? MinimumPluginVersion { get; }
+    internal string? GetDisabledReason()
+    {
+        // A predicate can use a dependency's API, so check every plugin before invoking author code.
+        foreach (var plugin in plugins)
+        {
+            var reason = PatchConditions.GetPluginRequirementReason(plugin.Guid, plugin.MinimumVersion);
+            if (reason.Length != 0) return reason;
+        }
+        foreach (var condition in conditions)
+            if (!condition.Test()) return condition.Reason?.Invoke() ?? "condition returned false";
+        return null;
+    }
 }

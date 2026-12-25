@@ -19,6 +19,8 @@ internal sealed class EmbeddedAudioRuntime
     private bool loaded;
     private bool overriding;
     private bool restorePending;
+    private int lastUpdateFrame;
+    private int? automaticFadeFrame;
     private int currentIndex = -1;
     private int previousIndex = -1;
     private float fadeInTime, elapsed, previousVolume, restoreVolume;
@@ -182,6 +184,8 @@ internal sealed class EmbeddedAudioRuntime
         previousIndex = index == currentIndex ? -1 : currentIndex;
         previousVolume = TryGetSource(previousIndex, out var previous) ? previous.volume : 0f;
         elapsed = 0f;
+        lastUpdateFrame = Time.frameCount;
+        automaticFadeFrame = null;
         fadeOutTime = fadeInTime = fade;
         source.Stop();
         restorePending = false;
@@ -227,9 +231,30 @@ internal sealed class EmbeddedAudioRuntime
         return source.clip.length;
     }
 
+    // The plugin may run before the author in a given Unity frame. Only a complete missed frame counts.
+    internal void RecoverIfUnattended()
+    {
+        var frame = Time.frameCount;
+        if (!overriding || unchecked((uint)(frame - lastUpdateFrame)) <= 1 || automaticFadeFrame == frame) return;
+        if (!restorePending)
+        {
+            FinishRestore();
+            return;
+        }
+
+        automaticFadeFrame = frame;
+        AdvancePlayback();
+    }
+
     internal void Update()
     {
         if (!overriding) return;
+        lastUpdateFrame = Time.frameCount;
+        if (automaticFadeFrame != lastUpdateFrame) AdvancePlayback();
+    }
+
+    private void AdvancePlayback()
+    {
         elapsed += Time.unscaledDeltaTime;
         if (TryGetSource(previousIndex, out var previous))
         {
@@ -240,7 +265,7 @@ internal sealed class EmbeddedAudioRuntime
             }
             else previous.volume = previousVolume * (1f - elapsed / fadeOutTime);
         }
-        if (!TryGetSource(currentIndex, out var current))
+        if (!TryGetSource(currentIndex, out var current) || current.clip == null || !current.isPlaying)
         {
             FinishRestore();
             return;

@@ -45,7 +45,9 @@ var mount = mod.Resources.MountAssetBundle("models.bundle", "Assets/example/mode
 var prefab = Resources.Load<GameObject>("Assets/example/models/machine");
 ```
 
-使用期间保持包已加载。可从 `mount.Bundle` 复用句柄，也可用 `mod.Resources.TryGetAssetBundle` 或 `ModResources.TryGetAssetBundle` 按文件名、路径、包名或虚拟前缀查询。若文件名或包名重复，先挂载的包保留别名，建议用完整路径区分。
+用 `mount.Bundle` 复用句柄，或用 `mod.Resources.TryGetAssetBundle` 按文件名、路径、包名或虚拟前缀查询本模组的挂载。全局查询用 `ModResources.TryGetAssetBundle`。同名时先挂载且仍有效的包优先。路径未命中时不会改查其他目录的同名文件。
+
+成功替换前缀后，框架移除旧别名和材质覆盖生成的预制体副本。由框架从文件加载的包在最后一个前缀被替换时卸载，已加载的原始资产仍可使用。自行传入的外部包由调用方保持加载并负责卸载。
 
 ## 翻译来源
 
@@ -77,7 +79,7 @@ var hasFrench = ModResources.TryTranslate("example.count", out var french, "fr-F
 
 登记后可以立即查询。带参数的字符串 `Translate` 先查 DSPCore，再查原版，格式错误时返回模板。指定语言的 `TryTranslate` 只检查该语言。指定语言的 `Translate` 缺译时优先返回显式 `fallback`，否则按玩家设置回退，最终返回键名。空白键返回显式备用文本或空字符串。
 
-省略语言时先查当前语言，再按玩家顺序回退。`SetDefaultLanguage` 配置回退顺序中的模组原生语言，未指定时按该模组有效译文最多的语言推断。缺译不会在加载时填入其他语言的文本。DSPCore 同步游戏的键索引和已加载语言数组，仅覆盖某种语言时保留原版的其他译文。
+省略语言时先查当前语言，再按玩家顺序回退。`SetDefaultLanguage` 配置回退顺序中的模组原生语言，未指定时按该模组有效译文最多的语言推断。迟注册的译文和默认语言改动可立即查询，DSPCore 在下一次主线程更新时批量刷新游戏键索引和所有已加载语言表。仅覆盖某种语言时保留原版的其他译文。
 
 玩家可在 BepInEx 配置目录放置 `DSPCore/Locales/locale-zh-CN.tsv` 等文件，每行写键、制表符和译文。用 `\n` 表示换行。重启后生效，空白译文会跳过。玩家覆盖优先于作者译文，同时影响即时查询和游戏语言表。
 
@@ -86,3 +88,5 @@ var hasFrench = ModResources.TryTranslate("example.count", out var french, "fr-F
 `mod.Resources.AudioBank("ExampleMod.battlebgm", "intro", "loop")` 使用创建时选定的程序集。第一个参数是嵌入 AssetBundle 的完整清单名，后续名称按顺序确定曲目索引。等游戏创建 `Audios/BGM/universe-1` 后调用 `Load()`。它复用已加载的音源，模板或包缺失时返回 `false` 并记录日志。缺少某首曲目时保留索引，播放该曲目返回 `false`。
 
 调用 `Play("loop", fade: 0.5f, loop: true)` 开始覆盖，每帧调用 `Update()` 推进淡入淡出。`VolumeScale` 接受有限非负值，叠加到游戏音乐音量。`PlayEffect` 通过指定音源播放一次音效。框架在首次覆盖时安装原版 BGM 补丁，后播放的音频包接管音乐。用 `RestoreVanilla` 恢复原版，读档时用 `Reset` 停止播放，退出时用 `Unload` 释放音源、包和流。参见[音频示例](Examples/EmbeddedAudio.md)和[资源登记示例](Examples/ResourceRegistration.md)。
+
+曲目停止播放，或模组漏掉完整一帧的 `Update()` 后，DSPCore 自动恢复原版音乐。如果已请求淡出，框架会继续推进淡出。新音频包接管后，旧包的恢复请求随之取消。

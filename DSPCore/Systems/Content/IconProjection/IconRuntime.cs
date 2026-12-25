@@ -10,7 +10,6 @@ namespace DSPCore;
 internal static class IconRuntime
 {
     private static readonly Dictionary<string, (IconDescriptor Descriptor, Sprite Sprite, string Path)> SpriteCache = new(StringComparer.Ordinal);
-    private static readonly Dictionary<string, AssetBundle> AssetBundleCache = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, Assembly?> AssemblyCache = new(StringComparer.Ordinal);
     private static readonly Dictionary<Type, FieldInfo?> IconSpriteFields = new();
 
@@ -310,54 +309,7 @@ internal static class IconRuntime
         return null;
     }
 
-    internal static AssetBundle? LoadBundleFromFile(string path)
-    {
-        path = Path.GetFullPath(path);
-        if (!AssetBundleCache.TryGetValue(path, out var bundle) || bundle == null)
-        {
-            if (!File.Exists(path)) return null;
-            bundle = AssetBundle.LoadFromFile(path);
-            if (bundle != null) AssetBundleCache[path] = bundle;
-        }
-
-        return bundle;
-    }
-
-    internal static bool TryGetCachedBundle(string nameOrPath, out AssetBundle? bundle)
-    {
-        bundle = null;
-        if (string.IsNullOrWhiteSpace(nameOrPath)) return false;
-
-        try
-        {
-            var fullPath = Path.GetFullPath(nameOrPath);
-            if (AssetBundleCache.TryGetValue(fullPath, out bundle) && bundle != null)
-            {
-                return true;
-            }
-        }
-        catch
-        {
-            // Ignore malformed path strings and fall back to name lookup.
-        }
-
-        var targetName = MountedBundleRuntime.TryGetFileName(nameOrPath.Trim()) ?? string.Empty;
-        foreach (var entry in AssetBundleCache)
-        {
-            if (entry.Value == null) continue;
-            if (string.Equals(entry.Key, nameOrPath, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(MountedBundleRuntime.TryGetFileName(entry.Key), targetName, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(MountedBundleRuntime.TryGetFileNameWithoutExtension(entry.Key), targetName, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(entry.Value.name, nameOrPath, StringComparison.OrdinalIgnoreCase))
-            {
-                bundle = entry.Value;
-                return true;
-            }
-        }
-
-        bundle = null;
-        return false;
-    }
+    internal static AssetBundle? LoadBundleFromFile(string path) => MountedBundleRuntime.LoadBundleFromFile(path);
 
     internal static Sprite CreateSprite(Texture2D texture) =>
         Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), new Vector2(0.5f, 0.5f), 100f);

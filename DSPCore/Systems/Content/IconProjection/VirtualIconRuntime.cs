@@ -129,7 +129,9 @@ internal static class VirtualIconRegistry
         }
     }
 
-    internal static void ResetForTests()
+    internal static void ResetForTests() => ReleaseAll();
+
+    internal static void ReleaseAll()
     {
         List<VirtualIconLoadResult> resources;
         lock (Gate)
@@ -142,7 +144,7 @@ internal static class VirtualIconRegistry
 
         foreach (var resource in resources) Release(resource);
         VirtualIcons.ClearPendingIconPaths();
-        MountedBundleRuntime.ResetForTests();
+        MountedBundleRuntime.ReleaseAll();
     }
 
     private static void RebuildRootLocked()

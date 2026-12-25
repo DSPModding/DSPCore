@@ -124,7 +124,7 @@ public sealed partial class ModResourcePack
     {
         if (resourcePrefix == null) throw new ArgumentNullException(nameof(resourcePrefix));
         var path = VirtualIconSourcePath.Resolve(dllPathOrFileName, OwnerModGuid, ownerAssembly, RootPath);
-        return VirtualIconRegistry.Add(virtualPathPrefix, OwnerModGuid, path, resourcePrefix,
+        return MountIcons(virtualPathPrefix, path, resourcePrefix,
             () => VirtualIconLoader.LoadAssembly(IconRuntime.LoadResourceAssembly(path), resourcePrefix, virtualPathPrefix));
     }
 
@@ -133,7 +133,7 @@ public sealed partial class ModResourcePack
     {
         if (assembly == null) throw new ArgumentNullException(nameof(assembly));
         if (resourcePrefix == null) throw new ArgumentNullException(nameof(resourcePrefix));
-        return VirtualIconRegistry.Add(virtualPathPrefix, OwnerModGuid, assembly.FullName ?? assembly.GetName().Name ?? string.Empty, resourcePrefix,
+        return MountIcons(virtualPathPrefix, assembly.FullName ?? assembly.GetName().Name ?? string.Empty, resourcePrefix,
             () => VirtualIconLoader.LoadAssembly(assembly, resourcePrefix, virtualPathPrefix));
     }
 
@@ -142,25 +142,21 @@ public sealed partial class ModResourcePack
         UnityEngine.Material[]? materialOverrides = null)
     {
         var path = VirtualIconSourcePath.Resolve(bundlePath, OwnerModGuid, ownerAssembly, RootPath);
-        var bundle = IconRuntime.LoadBundleFromFile(path) ?? throw new System.IO.InvalidDataException($"Cannot load AssetBundle '{path}'.");
-        return MountBundle(bundle, path, virtualPathPrefix, assetNamePrefix, materialOverrides);
+        var mount = MountedBundleRuntime.MountFile(OwnerModGuid, path, virtualPathPrefix, assetNamePrefix, materialOverrides);
+        return (mount.Bundle!, mount.IconPaths);
     }
 
     /// <summary>挂载已加载的资源包，可覆盖预制体渲染器的共享材质。Mounts a loaded bundle with optional prefab renderer materials.</summary>
     public (UnityEngine.AssetBundle Bundle, IReadOnlyList<string> IconPaths) MountAssetBundle(UnityEngine.AssetBundle bundle, string virtualPathPrefix,
-        string? assetNamePrefix = null, UnityEngine.Material[]? materialOverrides = null) =>
-        MountBundle(bundle, bundle?.name ?? string.Empty, virtualPathPrefix, assetNamePrefix, materialOverrides);
-
-    private (UnityEngine.AssetBundle Bundle, IReadOnlyList<string> IconPaths) MountBundle(UnityEngine.AssetBundle bundle,
-        string path, string prefix, string? assetPrefix, UnityEngine.Material[]? materials)
+        string? assetNamePrefix = null, UnityEngine.Material[]? materialOverrides = null)
     {
-        var mount = MountedBundleRuntime.Mount(OwnerModGuid, bundle, path, prefix, assetPrefix, materials);
+        var mount = MountedBundleRuntime.Mount(OwnerModGuid, bundle, bundle?.name ?? string.Empty, virtualPathPrefix, assetNamePrefix, materialOverrides);
         return (mount.Bundle!, mount.IconPaths);
     }
 
     /// <summary>
-    /// 查找当前资源包或 DSPCore 已挂载的 AssetBundle 实例，避免重复调用 LoadFromFile。
-    /// Looks up a mounted AssetBundle for this pack or DSPCore to avoid calling LoadFromFile twice.
+    /// 按本模组的路径、虚拟前缀或包名查找已挂载的 AssetBundle。
+    /// Looks up an AssetBundle mounted by this mod by path, virtual prefix or name.
     /// </summary>
     public bool TryGetAssetBundle(string nameOrPath, out UnityEngine.AssetBundle? bundle)
     {
@@ -168,21 +164,28 @@ public sealed partial class ModResourcePack
         {
             var resolved = ResolvePath(nameOrPath);
             if (!string.Equals(resolved, nameOrPath, StringComparison.Ordinal) &&
-                MountedBundleRuntime.TryGetAssetBundle(resolved, out bundle))
+                MountedBundleRuntime.TryGetAssetBundle(resolved, out bundle, OwnerModGuid))
             {
                 return true;
             }
         }
 
-        return MountedBundleRuntime.TryGetAssetBundle(nameOrPath, out bundle);
+        return MountedBundleRuntime.TryGetAssetBundle(nameOrPath, out bundle, OwnerModGuid);
     }
 
     /// <summary>将本地目录及子目录中的 PNG 挂载到虚拟前缀。 Mounts PNGs from a local directory and its subdirectories under a virtual prefix.</summary>
     public IReadOnlyList<string> MountIconDirectory(string directoryPath, string virtualPathPrefix)
     {
         var path = VirtualIconSourcePath.Resolve(directoryPath, OwnerModGuid, ownerAssembly, RootPath, directory: true);
-        return VirtualIconRegistry.Add(virtualPathPrefix, OwnerModGuid, path, string.Empty,
+        return MountIcons(virtualPathPrefix, path, string.Empty,
             () => VirtualIconLoader.LoadDirectory(path, virtualPathPrefix)).IconPaths;
+    }
+
+    private VirtualIconMount MountIcons(string prefix, string source, string sourcePrefix, Func<VirtualIconLoadResult> load)
+    {
+        var mount = VirtualIconRegistry.Add(prefix, OwnerModGuid, source, sourcePrefix, load);
+        MountedBundleRuntime.Replace(mount);
+        return mount;
     }
 
     /// <summary>

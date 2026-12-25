@@ -12,6 +12,7 @@ internal sealed class BuildBarRegistry
 {
     private readonly Dictionary<BuildBarSlot, int> bindings = new();
     private readonly Dictionary<BuildBarSlot, int> playerOverrides = new();
+    private readonly int[] overrideCounts = new int[MaxVanillaCategory + 1];
     private readonly List<DeferredBuildBarBinding> deferredBindings = new();
     private int pendingDeferredBindingCount;
     private Dictionary<BuildBarSlot, int>? cachedEffectiveBindings;
@@ -22,6 +23,7 @@ internal sealed class BuildBarRegistry
     internal const int MaxButtonIndex = 12;
     internal const int MaxProjectedRow = 64;
     private int cachedMaxRow = 1;
+    private int cachedMaxClearedRow = 1;
     private int version;
     private bool materializingDeferredBindings;
 
@@ -113,6 +115,9 @@ internal sealed class BuildBarRegistry
     }
 
     internal bool HasPlayerOverrides => playerOverrides.Count != 0;
+
+    internal bool HasOverridesInCategory(int category) =>
+        (uint)category < overrideCounts.Length && overrideCounts[category] > 0;
 
     internal int Version
     {
@@ -282,6 +287,7 @@ internal sealed class BuildBarRegistry
             return false;
         }
 
+        if (!playerOverrides.ContainsKey(slot)) overrideCounts[slot.Category]++;
         playerOverrides[slot] = itemId;
         InvalidateCache();
         return true;
@@ -313,6 +319,7 @@ internal sealed class BuildBarRegistry
         {
             return false;
         }
+        overrideCounts[slot.Category]--;
 
         InvalidateCache();
         return true;
@@ -330,6 +337,7 @@ internal sealed class BuildBarRegistry
         }
 
         playerOverrides.Clear();
+        Array.Clear(overrideCounts, 0, overrideCounts.Length);
         InvalidateCache();
     }
 
@@ -358,10 +366,10 @@ internal sealed class BuildBarRegistry
         return GetEffectiveBindingsCached();
     }
 
-    internal int GetMaxRow()
+    internal int GetMaxRow(bool includeCleared = false)
     {
         GetEffectiveBindingsCached();
-        return cachedMaxRow;
+        return includeCleared ? Math.Max(cachedMaxRow, cachedMaxClearedRow) : cachedMaxRow;
     }
 
     private Dictionary<BuildBarSlot, int> GetEffectiveBindingsCached()
@@ -373,11 +381,13 @@ internal sealed class BuildBarRegistry
         }
 
         var effective = new Dictionary<BuildBarSlot, int>(bindings);
+        cachedMaxClearedRow = 1;
         foreach (var pair in playerOverrides)
         {
             if (pair.Value == 0)
             {
                 effective.Remove(pair.Key);
+                cachedMaxClearedRow = Math.Max(cachedMaxClearedRow, pair.Key.Row);
             }
             else
             {

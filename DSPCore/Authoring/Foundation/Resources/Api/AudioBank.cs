@@ -180,8 +180,8 @@ public sealed class AudioBank
     public void RestoreVanilla(float fade = 0f) => runtime.RestoreVanilla(fade);
 
     /// <summary>
-    /// 每帧推进淡入淡出和待完成的原版 BGM 恢复，需要在播放期间每帧调用。
-    /// Advances fades and pending vanilla BGM restore each frame; call it every frame while playing.
+    /// 播放期间每帧调用以推进淡入淡出，曲目结束或漏调完整一帧后框架自动恢复原版音乐。
+    /// Call every frame to advance fades while playing. DSPCore restores vanilla music when the track ends or an entire frame is missed.
     /// </summary>
     public void Update() => runtime.Update();
 }

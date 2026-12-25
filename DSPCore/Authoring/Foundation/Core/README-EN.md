@@ -15,7 +15,7 @@ var mod = DspCore.Bind(this)
 
 Each call applies immediately and returns the same `ModContext`. Later failures leave earlier settings in effect. Binding the same plugin instance again returns that context. Set `Assets` before registering resources. Relative paths always start at the plugin directory. Migrate old binding arguments and callbacks to chained calls and recompile.
 
-Missing bindings for plugins referencing or depending on DSPCore, different assemblies sharing one GUID, and unresolved exclusive conflicts block game entry. See [conflict governance](../Diagnostics/README-EN.md#conflict-governance).
+DSPCore blocks new games, continuation and loading when a plugin with a hard dependency fails to bind, different assemblies share one GUID, exclusive resources conflict, or multiple total conversions are active. An unbound optional dependency or assembly reference alone generates a log warning. The menu demo can still run. See [conflict governance](../Diagnostics/README-EN.md#conflict-governance).
 
 DSPCore initializes the registries and installs its runtime patches during startup. Import `DSPCore` to use the bound extensions. Use `DspCore.Version` for the framework version.
 
@@ -42,7 +42,9 @@ mod.Patch("integration", ApplyTargetPluginIntegration, p => p
     .When(IsFeatureEnabled, GetDisabledReason));
 ```
 
-`mod.Patch(...)` is the normal author entry. `p.RequirePlugin(...)` is for integration patches that depend on another plugin. DSPCore applies registered declarations after `DSPCorePlugin.Awake()` assembles built-in runtime patches. If another mod registers a patch after DSPCore has started, DSPCore immediately tries to apply it with the existing Harmony instance. Patch identity combines the declaring mod GUID and the patch ID, so different mods can use the same ID without suppressing each other. If the target plugin is missing, the version is too old, `When` returns false, or `When` / `disabledReason` throws (reported to Errors), DSPCore logs the reason and skips `apply` without reserving the patch identity, so a later registration with the same ID can retry. For the same mod and ID, a patch that has applied or whose `apply` callback failed will not run again, avoiding duplicate patches and repeated side effects.
+Each `RequirePlugin` or `When` adds a requirement. DSPCore checks all plugin instances and minimum versions before evaluating `When` predicates in declaration order. The first false predicate supplies the skip reason. If a predicate or reason callback throws, DSPCore reports the error and skips that attempt.
+
+DSPCore tries registered patches after its built-in patches are ready in `Awake`. Later registrations get an immediate attempt. `Start` checks pending conditions again so dependencies that loaded later can qualify. After that, registering the same ID again can retry unmet conditions. Different mods may use the same ID. Each mod's `apply` callback runs at most once per ID, including when it throws.
 
 Install patches in the `apply` callback passed to `mod.Patch`.
 

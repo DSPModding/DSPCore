@@ -45,7 +45,9 @@ var mount = mod.Resources.MountAssetBundle("models.bundle", "Assets/example/mode
 var prefab = Resources.Load<GameObject>("Assets/example/models/machine");
 ```
 
-Keep the bundle loaded while in use. Reuse `mount.Bundle` or call `mod.Resources.TryGetAssetBundle` or `ModResources.TryGetAssetBundle` with a file name, path, bundle name or virtual prefix. The first bundle retains a shared file or bundle name. Use full paths to disambiguate.
+Reuse `mount.Bundle` or call `mod.Resources.TryGetAssetBundle` with a file name, path, bundle name or virtual prefix to search this mod's mounts. Use `ModResources.TryGetAssetBundle` for global lookup. The earliest active mount wins a shared name. A path miss never selects a file of the same name from another directory.
+
+A successful replacement removes the old aliases and prefab copies created for material overrides. When the final prefix is replaced, DSPCore unloads bundles it loaded from files while preserving the original assets already in use. Keep externally supplied bundles loaded while mounted and unload them yourself afterward.
 
 ## Translation sources
 
@@ -77,7 +79,7 @@ var hasFrench = ModResources.TryTranslate("example.count", out var french, "fr-F
 
 Lookups work immediately. The string `Translate` overloads with arguments check DSPCore, then vanilla, and return the template on formatting errors. With a language specified, `TryTranslate` checks only that language. On a miss, `Translate` prefers an explicit `fallback`, otherwise follows the player's fallback order and eventually returns the key. A blank key returns the provided fallback or an empty string.
 
-Without a language, lookup starts with the game language and follows the player's fallback order. `SetDefaultLanguage` sets the mod's native language for that order. By default DSPCore infers it from the language with the most registered translations for the mod. Missing translations are resolved at lookup time. DSPCore updates the game's key index and loaded language arrays, preserving other vanilla translations when only one language changes.
+Without a language, lookup starts with the game language and follows the player's fallback order. `SetDefaultLanguage` sets the mod's native language for that order. By default DSPCore infers it from the language with the most registered translations for the mod. Late translations and default language changes affect lookups immediately. DSPCore refreshes the game's key index and all loaded language tables together on the next main thread update, preserving other vanilla translations when only one language changes.
 
 Players can put files such as `DSPCore/Locales/locale-zh-CN.tsv` under the BepInEx config directory. Each line contains a key, a tab and the text. Use `\n` for line breaks. Restart to apply changes. Blank text is skipped. Player overrides take priority in both immediate lookups and the game tables.
 
@@ -86,3 +88,5 @@ Players can put files such as `DSPCore/Locales/locale-zh-CN.tsv` under the BepIn
 `mod.Resources.AudioBank("ExampleMod.battlebgm", "intro", "loop")` captures the selected assembly at creation. The first argument is the full manifest name of an embedded AssetBundle. Track names determine the index order. Call `Load()` after the game creates `Audios/BGM/universe-1`. It reuses loaded sources and logs and returns `false` when the template or bundle is missing. Missing tracks keep their index and return `false` on playback.
 
 Start an override with `Play("loop", fade: 0.5f, loop: true)` and call `Update()` each frame to advance fades. `VolumeScale` accepts a finite nonnegative multiplier for game music volume. `PlayEffect` plays a one-shot effect through a supplied source. DSPCore installs BGM patches on the first override. The most recent bank takes over. Use `RestoreVanilla` to restore vanilla playback, `Reset` to stop during save loading and `Unload` to release sources, the bundle and its stream at shutdown. See the [audio example](Examples/EmbeddedAudio.md) and [registration example](Examples/ResourceRegistration.md).
+
+DSPCore restores vanilla music when the track stops or the mod misses a full frame of `Update()` calls. If a fade-out was already requested, DSPCore finishes it first. A new bank taking over cancels the previous bank's pending restore.

@@ -12,7 +12,12 @@ namespace BepInEx
         public System.Version Version { get; set; } = new(1, 0, 0, 0);
     }
 
-    public sealed record PluginDependency(string DependencyGUID);
+    public sealed class BepInDependency
+    {
+        public enum DependencyFlags { HardDependency = 1, SoftDependency = 2 }
+    }
+
+    public sealed record PluginDependency(string DependencyGUID, BepInDependency.DependencyFlags Flags = BepInDependency.DependencyFlags.HardDependency);
 
     public sealed class PluginInfo
     {

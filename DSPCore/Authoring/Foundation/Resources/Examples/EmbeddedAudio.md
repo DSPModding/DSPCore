@@ -27,6 +27,7 @@ Call `mod.UseResourceAssembly("Example.Resource.dll")` before creating the bank 
 - 游戏已经创建 `Audios/BGM` 与模板节点 `Audios/BGM/universe-1`；调用 `Load()` 时这些节点必须存在。
 - `trackNames` 中每个名称在 AssetBundle 内都有同名 `AudioClip`；缺失的曲目保留索引但 `Play` 返回 `false` 并记录日志。
 - 播放期间每帧调用 `Update()`。原版 BGM 抑制补丁会在首次进入覆盖时通过 DSPCore 补丁平台自动装配，无需修改启动文件。
+- 曲目停止或漏掉完整一帧的 `Update()` 时，框架恢复原版音乐。已经请求的淡出会继续完成。新的音频包接管后，旧包不会触发恢复。
 - 模组只负责玩法选曲：何时播放、播放哪一首、是否循环、何时结束覆盖。
 
 ## 常见误用

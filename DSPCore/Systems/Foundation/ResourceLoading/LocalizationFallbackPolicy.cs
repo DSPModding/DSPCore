@@ -25,7 +25,8 @@ internal static class LocalizationFallbackPolicy
     internal static readonly string DefaultOrderString = string.Join(",", DefaultOrder);
 
     private static readonly object Sync = new();
-    private static string[] activeOrder = (string[])DefaultOrder.Clone();
+    // Published orders are immutable. Only callers requesting their own array need a copy.
+    private static volatile string[] activeOrder = (string[])DefaultOrder.Clone();
 
     internal static string[] GetActiveOrder()
     {
@@ -147,7 +148,7 @@ internal static class LocalizationFallbackPolicy
             return true;
         }
 
-        var chain = fallbackOrder ?? GetActiveOrder();
+        var chain = fallbackOrder ?? activeOrder;
         for (var i = 0; i < chain.Count; i++)
         {
             var token = chain[i];

@@ -37,7 +37,7 @@ The BuildBar block also lets a mod place an existing item on a quick build bar s
 - Legacy BuildBarTool / LDBTool style `SetBuildBar` calls bridge to the same binding model, reducing the risk of multiple build bar patches overwriting each other.
 - Extended row buttons reuse vanilla click behavior, icons, item counts, and unlock checks instead of forcing each mod to rebuild that UI behavior.
 - DSPCore-owned player overrides can replace author defaults and are saved in the `.dspcore` sidecar.
-- Players can hold the build-bar reassign key and click a slot to bind an item through the vanilla item picker, or hold the clear key over a slot to explicitly empty it.
+- Players can reassign, clear or restore individual slots directly on the build bar.
 
 ## Capability: Bind Existing Items To Build Bar Slots
 
@@ -74,7 +74,11 @@ Convert vanilla positions with `new BuildBarSlot(buildIndex / 100, row, buildInd
 
 ## Capability: Player Slot Overrides
 
-DSPCore reuses the build bar itself as the player rebinding entry. Holding the `DSPCore Build Bar Reassign` key and clicking a slot opens the vanilla item picker. Holding the `DSPCore Build Bar Clear` key over a slot explicitly clears that slot. Both keys are injected into the vanilla key-binding page.
+The vanilla controls page lists `DSPCore Build Bar Reassign` (left Ctrl by default) and `DSPCore Build Bar Clear` (left Alt by default). All three gestures follow player rebindings.
+
+- Hold Reassign and click a slot to open the vanilla item picker. Cancel to keep the current item.
+- Hover over a slot and press Clear. Moving over other slots while holding Clear leaves them intact.
+- Hold both keys and click a slot to remove its override and restore the vanilla or author default. This temporarily shows categories with overrides and cleared slots without unlocking buildings. Choose distinct bindings for the two actions.
 
 Category 9 (`category = 9`) supports the same row-1 reassign and clear interactions. Vanilla uses slot 2 in sandbox mode and slot 3 outside sandbox mode, and migrates the item between them when sandbox mode changes; when DSPCore projects category 9 slots 2/3 it records the original vanilla foundation/planting item and restores it to the active slot when the player override is cleared or removed. Explicitly clearing a category 9 slot clears both migration slots.
 
@@ -94,6 +98,7 @@ The player override layer and binding queries stay internal to DSPCore and are n
 - Deferred item resolvers are isolated per binding: a throwing resolver logs at most one warning and other deferred bindings still materialize. Throwing entries are quarantined instead of being retried on every read or per-frame build bar refresh. Quarantined entries are re-armed once at explicit refresh points: build bar projection after save load or `UIBuildMenu.StaticLoad` (`BuildBarRuntime.Apply`), and the next build menu open (`UIBuildMenu._OnOpen`). A repeated failure stays quarantined without another warning; success applies the conflict policy and invalidates the cached snapshot. Deferred resolvers that return a non-positive value without throwing keep the existing pending-resolution behavior. A resolver that re-enters the registry does not recursively expand the same deferred pass; final state still follows the conflict policy.
 - After a player changes a slot through build-bar hotkeys, DSPCore immediately refreshes the current build bar projection.
 - If the current save has no DSPCore BuildBar data yet, DSPCore reads RebindBuildBar's `RebindBuildBar/CustomBarBind.cfg` and imports `[BuildBarBinds]` row-1 entries for categories 1-8 as player overrides, skipping category 9 special slots so foundation/planting and sandbox migration stay intact.
+- Legacy item IDs follow the current save's mapping once. Explicit clears remain `0`. Missing managed items are skipped with a warning. A read failure reports an error and restores defaults without carrying over the previous world's bindings or a partial import.
 - DSPCore normally omits the BuildBar block when there are no player overrides. If the legacy config still contains valid bindings, DSPCore writes an empty block so restoring defaults does not bring those bindings back on reload. An explicit `0` clears a slot and is always saved as an override.
 - BuildBar save blocks validate the entry count against the remaining bytes (16 bytes per entry) and reject out-of-range or duplicate slots, so malformed data cannot drive later allocation or overrides.
 

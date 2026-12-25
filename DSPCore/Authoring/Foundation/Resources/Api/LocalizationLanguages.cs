@@ -51,6 +51,16 @@ internal static class LocalizationLanguages
         [Localization.LCID_RURU] = "ru-RU"
     };
 
+    static LocalizationLanguages()
+    {
+        foreach (var code in new List<string>(LanguageIds.Keys))
+        {
+            if (code.Length != 4) continue;
+            LanguageIds.Add(code.Insert(2, "-"), LanguageIds[code]);
+            LanguageIds.Add(code.Insert(2, "_"), LanguageIds[code]);
+        }
+    }
+
     public static int ResolveId(string? language)
     {
         if (string.IsNullOrWhiteSpace(language))
@@ -58,14 +68,8 @@ internal static class LocalizationLanguages
             return 0;
         }
 
-        if (int.TryParse(language, out var id))
-        {
-            return id;
-        }
-
-        var code = language!.Trim();
-        if (code.Length == 5 && code[2] is '-' or '_') code = code.Remove(2, 1);
-        return LanguageIds.TryGetValue(code, out id) ? id : 0;
+        if (LanguageIds.TryGetValue(language!.Trim(), out var id)) return id;
+        return int.TryParse(language, out id) ? id : 0;
     }
 
     public static bool TryGetCanonicalCode(string? language, out string canonicalCode)

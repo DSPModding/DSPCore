@@ -21,7 +21,7 @@ public static class Lifecycle
     private static readonly Callbacks<Action<string>> SaveDeletedHandlers = new();
     private static bool started;
 
-    private sealed class Callbacks<T> where T : Delegate
+    internal sealed class Callbacks<T> where T : Delegate
     {
         private readonly List<Entry> entries = new();
         internal volatile T[] Snapshot = Array.Empty<T>();
@@ -152,6 +152,7 @@ public static class Lifecycle
         {
             started = true;
             snapshot = StartedHandlers.Snapshot;
+            SimulationEvents.Clear();
             StartedHandlers.Clear();
         }
         foreach (var handler in snapshot) InvokeSafely(handler);

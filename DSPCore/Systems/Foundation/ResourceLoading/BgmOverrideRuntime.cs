@@ -16,6 +16,10 @@ internal static class BgmOverrideRuntime
 
     internal static bool AnyOverriding => owner != null;
 
+    internal static void Update() => owner?.RecoverIfUnattended();
+
+    internal static void RestoreActive() => owner?.RestoreVanilla(0f);
+
     internal static void SetOverriding(EmbeddedAudioRuntime runtime, bool active)
     {
         if (active)
@@ -99,13 +103,14 @@ internal static class BgmOverrideRuntime
 
     internal static void StopVanillaPlayback(int bgmIndex)
     {
+        var controller = BGMController.instance;
+        if (controller == null || controller.musics == null) return;
         if (!BGMController.HasBGM(bgmIndex))
         {
             bgmIndex = 0;
         }
 
-        var controller = BGMController.instance;
-        if (controller == null || controller.musics == null || bgmIndex < 0 || bgmIndex >= controller.musics.Length)
+        if (bgmIndex < 0 || bgmIndex >= controller.musics.Length)
         {
             return;
         }
@@ -119,13 +124,13 @@ internal static class BgmOverrideRuntime
 
     internal static void RestoreVanilla()
     {
-        if (BGMController.instance != null)
-        {
-            int index = originalController == BGMController.instance && originalIndex >= 0 && BGMController.HasBGM(originalIndex)
-                ? originalIndex : 0;
-            originalController = null;
-            BGMController.Playback(index, 1, 1);
-        }
+        var controller = BGMController.instance;
+        var index = controller == originalController ? originalIndex : -1;
+        originalController = null;
+        originalIndex = -1;
+        if (controller == null || controller.musics == null || controller.musics.Length == 0) return;
+        if (index < 0 || index >= controller.musics.Length || !BGMController.HasBGM(index)) index = 0;
+        BGMController.Playback(index, 1, 1);
     }
 }
 
