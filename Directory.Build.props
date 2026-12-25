@@ -2,6 +2,7 @@
   <PropertyGroup>
     <!-- DSP / Unity mod compatibility target. -->
     <TargetFramework>net472</TargetFramework>
+    <DSPCoreVersion>0.3.0</DSPCoreVersion>
     <RestoreAdditionalProjectSources>https://nuget.bepinex.dev/v3/index.json</RestoreAdditionalProjectSources>
 
     <!-- Keep local output paths short and stable, same style as MLJ_DSPmods. -->

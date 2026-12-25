@@ -4,10 +4,14 @@
     <OutputType>Library</OutputType>
     <AssemblyName>DSPCore</AssemblyName>
     <RootNamespace>DSPCore</RootNamespace>
-    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <!-- Properties/AssemblyInfo.cs owns these four attributes and the friend assemblies. -->
+    <GenerateAssemblyTitleAttribute>false</GenerateAssemblyTitleAttribute>
+    <GenerateAssemblyDescriptionAttribute>false</GenerateAssemblyDescriptionAttribute>
+    <GenerateAssemblyCompanyAttribute>false</GenerateAssemblyCompanyAttribute>
+    <GenerateAssemblyProductAttribute>false</GenerateAssemblyProductAttribute>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn.Replace(';1591', ''))</NoWarn>
-    <Version>0.3.0</Version>
+    <Version>$(DSPCoreVersion)</Version>
     <PackageId>DSPCore</PackageId>
     <Description>Common framework and compatibility standard for Dyson Sphere Program mods.</Description>
     <BepInExPluginGuid>org.dspmodding.dspcore</BepInExPluginGuid>

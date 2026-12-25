@@ -27,14 +27,15 @@ internal static class Program
     {
         try
         {
-            var configuration = args.Length == 0 ? "Debug" : args[0];
+            var configuration = args.Length == 0 ? "Release" : args[0];
             if (args.Length > 1 || (configuration != "Debug" && configuration != "Release"))
             {
                 throw new ArgumentException("Usage: DSPCore.Packaging [Debug|Release]");
             }
 
             var root = FindRepositoryRoot(AppDomain.CurrentDomain.BaseDirectory);
-            var version = ReadManifestVersion(Path.Combine(root, "manifest.json"));
+            var version = PackageVersion.Validate(root, configuration);
+            Console.WriteLine($"Packaging {PackageName} {version} ({configuration})");
             var artifactsRoot = Path.Combine(root, "artifacts", "thunderstore");
             var coreStagingRoot = Path.Combine(artifactsRoot, PackageName);
             var coreZipPath = Path.Combine(artifactsRoot, PackageOwner + "-" + PackageName + "-" + version + ".zip");
@@ -104,6 +105,7 @@ internal static class Program
         }
 
         EnsureIcon(root, stagingRoot);
+        CopyDeveloperFiles(root, stagingRoot);
 
         const string editor = "tools/DSPCore.LayoutEditor";
         var assets = new List<string> { "index.html", "styles.css", "README.md", "README-EN.md" };
@@ -168,16 +170,34 @@ internal static class Program
         throw new InvalidOperationException("Cannot find DSPCore repository root from " + startDirectory);
     }
 
-    private static string ReadManifestVersion(string manifestPath)
+    private static void CopyDeveloperFiles(string root, string stagingRoot)
     {
-        var text = File.ReadAllText(manifestPath, Encoding.UTF8);
-        var match = Regex.Match(text, "\"version_number\"\\s*:\\s*\"(?<version>[^\"]+)\"");
-        if (!match.Success)
+        void Copy(string path) => CopyPackageFile(root, stagingRoot,
+            new PackageFile(path, "plugins/DSPCore/Developer/" + path, required: true));
+
+        Copy("README.md");
+        Copy("README-EN.md");
+        Copy("tools/DSPCore.LayoutEditor/README.md");
+        Copy("tools/DSPCore.LayoutEditor/README-EN.md");
+        foreach (var file in new[] { "Starter.csproj", "Plugin.cs", "README.md", "README-EN.md" })
+            Copy("Templates/Starter/" + file);
+        foreach (var file in new[] { "Resource.csproj", "Locale/zh-CN.json", "Locale/en-US.json" })
+            Copy("Templates/Resource/" + file);
+        foreach (var language in new[] { "zh-CN", "en-US", "de-DE", "fr-FR", "es-ES", "ja-JA", "ko-KO", "ru-RU" })
+            Copy($"Templates/Vanilla/{language}/Vanilla.cs");
+
+        // Preserve relative links and exclude implementation sources, machine settings and build output.
+        foreach (var source in Directory.EnumerateFiles(Path.Combine(root, "DSPCore/Authoring"), "*", SearchOption.AllDirectories))
         {
-            throw new InvalidOperationException("manifest.json does not contain version_number.");
+            var path = Path.GetRelativePath(root, source).Replace('\\', '/');
+            if (path.Contains("/bin/") || path.Contains("/obj/")) continue;
+            if (path.EndsWith(".md", StringComparison.Ordinal) ||
+                (path.Contains("/Examples/") && Path.GetExtension(path) is ".cs" or ".json"))
+                Copy(path);
         }
 
-        return match.Groups["version"].Value;
+        Copy("docs/DSPCore开发教程.pdf");
+        Copy("docs/DSPCore模块接口参考手册.pdf");
     }
 
     private static void ResetDirectory(string path)

@@ -16,6 +16,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DSPCore.LogicTests", "tests
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DSPCore.SmokeMod", "tests\DSPCore.SmokeMod\DSPCore.SmokeMod.csproj", "{9D22B386-2985-4142-8B43-C9EB1133C024}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DSPCore.UiLayoutTests", "tests\DSPCore.UiLayoutTests\DSPCore.UiLayoutTests.csproj", "{542550CB-7B8B-4DF9-B350-75D72681E0D7}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -46,6 +48,10 @@ Global
 		{9D22B386-2985-4142-8B43-C9EB1133C024}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{9D22B386-2985-4142-8B43-C9EB1133C024}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{9D22B386-2985-4142-8B43-C9EB1133C024}.Release|Any CPU.Build.0 = Release|Any CPU
+		{542550CB-7B8B-4DF9-B350-75D72681E0D7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{542550CB-7B8B-4DF9-B350-75D72681E0D7}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{542550CB-7B8B-4DF9-B350-75D72681E0D7}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{542550CB-7B8B-4DF9-B350-75D72681E0D7}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -53,5 +59,6 @@ Global
 	GlobalSection(NestedProjects) = preSolution
 		{357CD684-B02F-4C67-9C19-C6AA9C857DCC} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{9D22B386-2985-4142-8B43-C9EB1133C024} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{542550CB-7B8B-4DF9-B350-75D72681E0D7} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal

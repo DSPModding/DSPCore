@@ -4,7 +4,7 @@
     <OutputType>Library</OutputType>
     <AssemblyName>DSPCore.NebulaAdapter</AssemblyName>
     <RootNamespace>DSPCore.NebulaAdapter</RootNamespace>
-    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <Version>$(DSPCoreVersion)</Version>
     <Description>Nebula multiplayer adapter for DSPCore.</Description>
     <ProfileDir Condition="'$(ProfileDir)' == '' and '$(OS)' == 'Windows_NT' and '$(USERPROFILE)' != ''">$(USERPROFILE)\AppData\Roaming\r2modmanPlus-local\DysonSphereProgram\profiles\Default</ProfileDir>
     <ProfileDir Condition="'$(ProfileDir)' == '' and Exists('/mnt/c/Users/MLJ/AppData/Roaming/r2modmanPlus-local/DysonSphereProgram/profiles/Default')">/mnt/c/Users/MLJ/AppData/Roaming/r2modmanPlus-local/DysonSphereProgram/profiles/Default</ProfileDir>
