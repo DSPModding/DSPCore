@@ -25,6 +25,22 @@ DSPCore 是戴森球计划模组的新通用底层标准。它不是个人命名
 - Code projects: `DSPCore`, `DSPCore.Preloader`, `DSPCore.NebulaAdapter`, and `DSPCore.Packaging`.
 - 代码项目：`DSPCore`、`DSPCore.Preloader`、`DSPCore.NebulaAdapter` 和 `DSPCore.Packaging`。
 
+## Design Principles / 设计原则
+
+Read [docs/DESIGN.md](docs/DESIGN.md) before designing public APIs, adding capabilities or reviewing architecture direction. Always enforce:
+设计公开接口、新增能力或复盘架构方向前，先读 [docs/DESIGN.md](docs/DESIGN.md)。日常开发始终遵守以下红线：
+
+- **Express game design, not game internals.** Authors supply what they already know (design intent, seconds, `Vanilla.*`, page/row/col); DSPCore derives internal IDs, ticks, `GridIndex`, cache invalidation and vanilla plumbing.
+- **作者只写游戏设计，不写原版内部杂活。** 作者输入本来就知道的设计信息（秒数、`Vanilla.*`、页/行/列）；底层负责推导编号、Tick、`GridIndex`、缓存失效与原版接线。
+- **Expose and extend vanilla mechanisms first.** Do not invent parallel systems when vanilla already owns a pipeline (`Name` → `name`, empty recipe icon fallback, `maincraft`/cache derivation, 1/40 proliferator step).
+- **先吃透并开放原版机制，再按需扩展。** 原版已有的流程交由原版完成（`Name` 到 `name` 翻译、空配方图标回退、`maincraft` 派生、1/40 增产步长），不另造平行机制。
+- **Compose mods across four distinct cases.** Auto-assign IDs for independent additions; auto-scope private keys with owner GUID; merge/pack shared mechanisms automatically (e.g. BuildBar grouping); detect and block incompatible mutations and total conversions.
+- **按四类多模组场景自然组合。** 各自新增自动配号；同名私有自动带 GUID 隔离；公共机制按规则自动合并排布；不可兼容修改与整体重制自动报冲突并阻断进档。
+- **Own shared mechanisms, not mod gameplay state.** Keep domain relationships faithful to DSP (recipe belongs to one category, building accepts 1..N categories); avoid leaking internal framework concepts (`Registry`/`Descriptor`/`Module`) or absorbing mod-owned business state into core.
+- **只管公共机制与数据安全，不管模组业务状态。** 严格按戴森球真实领域关系设计接口，不向作者泄露内部框架概念，也不把模组自有状态和玩法收进核心。
+- **Zero unjustified idle cost, full real-world acceptance.** Guard idle patch/barrier overhead when unsubscribed without breaking uninstall-time data protection (save remap, stack-reduction guards); treat offline stubs/IL checks as prerequisites, not substitutes for in-game, performance, mixed-mod and blind-AI verification (see [docs/DESIGN.md](docs/DESIGN.md#四验收标准什么叫足够好)).
+- **不给未启用场景加无谓代价，以实机与盲测为最终准绳。** 控制未订阅能力的启动补丁与热路径同步开销，同时保住卸载后的数据保护；假桩与 IL 核对只是前提，不能替代真机、性能、混装与外部 AI 盲测验收（详见 [docs/DESIGN.md](docs/DESIGN.md#四验收标准什么叫足够好)）。
+
 ## Mandatory self-review and audits / 强制自审与审计
 
 Apply these checks to every feature, fix and refactor before committing. A later audit is no substitute for self-review.
