@@ -8,7 +8,7 @@ Sorters can retrieve ammunition for the seventh and later recipe ingredients fro
 
 - Configure the grid and icon on an existing `RecipeProto` before calling `data.RegisterRecipe`.
 - Common recipe fields have chainable entries: `SetIconTag(...)` and `SetProductive(...)`.
-- If the recipe depends on item ids, use `CoreDataPhase.DataUpdates` to express "declare items first, attach recipes later".
+- In `mod.Data`, declare the required items first and then register the recipe.
 
 ## Capability: Object-Centric Registration
 
@@ -21,7 +21,7 @@ recipeProto
     .SetIconTag("exrcp")
     .SetProductive(false)
     .SetGridIndex(tab, row: 1, index: 6);
-mod.DataUpdates(data => data.RegisterRecipe("recipe", recipeProto));
+mod.Data(data => data.RegisterRecipe("recipe", recipeProto));
 ```
 
 `SetIconTag(...)` writes the newer DSP `RecipeProto.IconTag` field, and `SetProductive()` enables productivity. Passing `false` sets `RecipeProto.NonProductive` to `true`. `SetGridIndex(...)` writes the native `RecipeProto.GridIndex`. `RegisterRecipe(...)` sends the current recipe to DSPCore's ProtoPipeline.

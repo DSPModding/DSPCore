@@ -8,7 +8,7 @@
 
 - 已有 `RecipeProto` 时，先配置格位和图标，再调用 `data.RegisterRecipe` 登记配方。
 - 常见配方字段有链式入口：`SetIconTag(...)` 和 `SetProductive(...)`。
-- 配方依赖物品 ID 时，仍可通过 `CoreDataPhase.DataUpdates` 表达“物品先声明，配方后挂接”的时机。
+- 在 `mod.Data` 中先声明所需物品，再登记配方。
 
 ## 功能：对象链式注册
 
@@ -21,7 +21,7 @@ recipeProto
     .SetIconTag("exrcp")
     .SetProductive(false)
     .SetGridIndex(tab, row: 1, index: 6);
-mod.DataUpdates(data => data.RegisterRecipe("recipe", recipeProto));
+mod.Data(data => data.RegisterRecipe("recipe", recipeProto));
 ```
 
 `SetIconTag(...)` 写入新版 DSP 常用的 `RecipeProto.IconTag`，`SetProductive()` 允许增产，传入 `false` 时把 `RecipeProto.NonProductive` 设为 `true`。`SetGridIndex(...)` 写入原版 `RecipeProto.GridIndex`。`RegisterRecipe(...)` 会把当前配方登记到 DSPCore 的 ProtoPipeline。

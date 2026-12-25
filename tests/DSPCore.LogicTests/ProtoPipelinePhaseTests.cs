@@ -7,6 +7,35 @@ namespace DSPCore.LogicTests;
 
 internal static partial class Program
 {
+    private static void RecipeExampleRegistration()
+    {
+        LDB.items.dataArray = [new ItemProto { ID = 1101 }, new ItemProto { ID = 1102 }];
+        var recipe = new RecipeProto { ID = 9514, Type = ERecipeType.Assemble, TimeSpend = 60,
+            Items = [1101], ItemCounts = [2], Results = [1102], ResultCounts = [1] };
+        var root = System.IO.Path.Combine(AppContext.BaseDirectory, Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(System.IO.Path.Combine(root, "icons"));
+        try
+        {
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(root, "icons", "example-recipe.png"),
+                Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="));
+            var mod = DspCore.Bind("example.recipe", ModKind.Standard).Assets(root);
+            ExampleMod.RecipeAuthoringChainExample.Register(mod, recipe, TabSlot.Vanilla(1));
+            ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
+        }
+        finally { System.IO.Directory.Delete(root, true); }
+        True(ReferenceEquals(recipe, LDB.recipes.Select(9514)), "prepared recipe visible before updates");
+        Equal(1106, recipe.GridIndex, "first tab, first row, sixth cell");
+        True(recipe.NonProductive && recipe.IconTag == "exrcp", "example settings survive publication");
+    }
+
+    private static void TutorialExampleRegistration()
+    {
+        var tutorial = new TutorialProto { ID = 9515 };
+        ExampleMod.TutorialAuthoringExample.Register(DspCore.Bind("example.tutorial", ModKind.Standard), tutorial);
+        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
+        True(ReferenceEquals(tutorial, LDB.tutorial.Select(9515)), "guide visible before updates");
+    }
+
     private static void TechExampleRegistration()
     {
         LDB.techs.dataArray = [new TechProto { ID = 1001 }];

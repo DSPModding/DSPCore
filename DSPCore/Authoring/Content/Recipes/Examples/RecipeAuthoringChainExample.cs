@@ -7,7 +7,7 @@ namespace ExampleMod;
 //
 // 用途：
 // - 已经拿到 RecipeProto 时，用对象扩展方法完成 GridIndex、图标绑定，再在对应阶段注册。
-// - 配方通常依赖已声明物品，因此常放在 DataUpdates。
+// - 在 Data 中先声明依赖的物品，再登记配方。
 //
 // Usage:
 // - Prepare the RecipeProto fields before calling this chain.
@@ -23,6 +23,6 @@ public static class RecipeAuthoringChainExample
             .SetIconTag("exrcp")
             .SetProductive(false)
             .SetGridIndex(tab, row: 1, index: 6);
-        mod.DataUpdates(data => data.RegisterRecipe("recipe", recipeProto));
+        mod.Data(data => data.RegisterRecipe("recipe", recipeProto));
     }
 }

@@ -35,6 +35,8 @@ internal static partial class Program
         Run("KeyBindValidationAndPersistenceTests", KeyBindValidationAndPersistenceTests);
         Run("BuildBarPlayerInteractionRegressionTests", BuildBarPlayerInteractionRegressionTests);
         Run("Technology example publishes valid rewards and text icon", TechExampleRegistration);
+        Run("Prepared recipe registers in Data", RecipeExampleRegistration);
+        Run("Prepared tutorial registers in Data", TutorialExampleRegistration);
         Run("ProtoPipelinePhaseTests", ProtoPipelinePhaseTests);
         Run("ProtoPipelineRejectedRangeTests", ProtoPipelineRejectedRangeTests);
         Run("ProtoPipelineInvalidUnlockTests", ProtoPipelineInvalidUnlockTests);

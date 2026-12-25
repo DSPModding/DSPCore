@@ -6,14 +6,14 @@
 
 - 配方字段已经由模组按 DSP 语义准备好。
 - 需要给配方设置分页位置、绑定图标并注册到 ProtoPipeline。
-- 配方依赖的物品先在 `Data` 阶段声明，配方本身适合放在 `DataUpdates`。
+- 在 `mod.Data(...)` 回调内先声明物品，再调用 `data.RegisterRecipe`。
 
 ## 关键参数
 
 - `RecipeProto`：要注册的配方原型。
 - `TabSlot` / `tab`、`row`、`index`：用于生成原版 `GridIndex`。
 - `ModResourcePack`：复用 owner、资源根和默认 assembly 的资源包短入口。
-- `CoreDataPhase.DataUpdates`：常用于依赖已声明物品的配方。
+- 新配方必须在 `Data` 结束前登记。
 
 ## 运行时前提
 

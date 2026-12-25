@@ -197,6 +197,7 @@ ErrorReport PatchDescriptor AchievementPolicyDeclaration InteropServiceInfo Inte
 '@
     $public = @($module.Types | Where-Object IsPublic)
     Write-Output "DSPCore public top-level types: $($public.Count)"
+    if ($public.Name -contains 'GlobalAutoSaveOptions`1') { $errors.Add('Retired global save options must not be exported') }
     if ($public.Count -gt 163) { $errors.Add('Review new exported types against the 163-type baseline') }
     foreach ($name in ($hidden -split '\s+')) {
         if ($name -in $public.Name) { $errors.Add("Internal type exported: $name") }

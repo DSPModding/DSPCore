@@ -113,15 +113,3 @@ internal sealed class AutoSaveOptions<TState> where TState : class
     /// <summary>缺块时在恢复默认值后运行。Runs after restoring defaults for a missing block.</summary>
     public Action<TState>? IntoOtherSave { get; set; }
 }
-
-/// <summary>配置跨存档状态的版本、迁移和初始化。Configures global state versioning, migration and initialization.</summary>
-public sealed class GlobalAutoSaveOptions<TState> where TState : class
-{
-    internal GlobalAutoSaveOptions() { }
-    /// <summary>写出的非负版本号，默认为 1。Nonnegative version written to global saves, defaulting to 1.</summary>
-    public int Version { get; set; } = 1;
-    /// <summary>完整读取后按存档版本迁移状态。Migrates state using the saved version after a complete read.</summary>
-    public Action<int, TState>? Migrate { get; set; }
-    /// <summary>没有全局数据时在恢复默认值后运行。Runs after restoring defaults when global data is missing.</summary>
-    public Action<TState>? Initialize { get; set; }
-}

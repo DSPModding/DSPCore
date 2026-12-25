@@ -198,6 +198,8 @@
     <Compile Include="..\..\DSPCore\Authoring\Content\Builders\Api\RecipeProtoBuilder.cs" Link="Linked\RecipeProtoBuilder.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Techs\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="../../DSPCore/Authoring/Content/Techs/Examples/TechAuthoringExample.cs" Link="Linked/TechAuthoringExample.cs" />
+    <Compile Include="../../DSPCore/Authoring/Content/Recipes/Examples/RecipeAuthoringChainExample.cs" Link="Linked/RecipeAuthoringChainExample.cs" />
+    <Compile Include="../../DSPCore/Authoring/Content/Tutorials/Examples/TutorialAuthoringExample.cs" Link="Linked/TutorialAuthoringExample.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\ProtoPipeline\TechPage*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Content\ProtoPipeline\ContentPresentationRuntime.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Builders\Api\TechProtoBuilder.cs" Link="Linked\TechProtoBuilder.cs" />

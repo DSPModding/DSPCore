@@ -4,10 +4,10 @@ Tutorials is the guide/tutorial proto registration entry point. It only represen
 
 ## Registering a guide
 
-Use `data.RegisterTutorial("machine-guide", tutorialProto)` to assign a stable ID. `data.RegisterTutorial(tutorialProto)` keeps the supplied numeric ID. Both return the same object. Register dependent guides after their content is available.
+Use `data.RegisterTutorial("machine-guide", tutorialProto)` to assign a stable ID. `data.RegisterTutorial(tutorialProto)` keeps the supplied numeric ID. Both return the same object. Declare the referenced content and register the guide in `Data`.
 
 ```csharp
-mod.DataFinalFixes(data => data.RegisterTutorial("machine-guide", tutorialProto));
+mod.Data(data => data.RegisterTutorial("machine-guide", tutorialProto));
 ```
 
 Supply the content, trigger, relationships and localization. For a new guide `data.CreateTutorial(stableId, layoutFileName, determinatorName, ...)` creates and registers the object directly. Pass a local key or a `ProtoStableId` with a preferred ID and aliases.
