@@ -65,9 +65,10 @@ public class UiSlider : MonoBehaviour {
         }
 
         sl.Slider = go.GetComponent<Slider>();
+        sl.Slider.onValueChanged.RemoveAllListeners();
+        sl.Slider.wholeNumbers = false;
         sl.Slider.minValue = 0f;
         sl.Slider.maxValue = 100f;
-        sl.Slider.onValueChanged.RemoveAllListeners();
         sl.Slider.onValueChanged.AddListener(sl.SliderChanged);
         sl.Value = 0f;
         sl.LabelText = sl.Slider.handleRect.Find("Text")?.GetComponent<Text>();

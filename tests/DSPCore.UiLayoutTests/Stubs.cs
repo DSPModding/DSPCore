@@ -469,6 +469,7 @@ namespace UnityEngine.UI
 
     public class Slider : Selectable
     {
+        public bool wholeNumbers;
     }
 
     public class Dropdown : Selectable
@@ -525,6 +526,7 @@ namespace DSPCore
 {
     public class UiWindow : UnityEngine.MonoBehaviour
     {
+        public UnityEngine.RectTransform Content => (UnityEngine.RectTransform)transform;
         public string Title { get; private set; } = string.Empty;
         internal ModContext? Owner { get; set; }
         internal string LayoutTitle => Title;

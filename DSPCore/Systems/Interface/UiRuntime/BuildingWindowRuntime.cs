@@ -17,6 +17,7 @@ internal static class BuildingWindowRuntime
         internal readonly int Proto = proto;
         internal readonly ManualBehaviour? Inspector = inspector;
         internal readonly List<Attachment> Attachments = new();
+        internal readonly List<Binding> ClosedWindows = new();
 
         internal void Report(Binding binding, string stage, Exception ex) =>
             UiWindowManager.ReportFailure(binding.Owner, binding.Name, stage, ex,
@@ -52,6 +53,7 @@ internal static class BuildingWindowRuntime
             Bindings.Remove(this);
             var selection = current;
             if (selection == null) return;
+            selection.ClosedWindows.Remove(this);
             for (int i = 0; i < selection.Attachments.Count; i++)
             {
                 var item = selection.Attachments[i];
@@ -139,7 +141,17 @@ internal static class BuildingWindowRuntime
             return;
         }
         if (current != null && current.Factory == factory && current.Id == id && current.Proto == proto &&
-            ReferenceEquals(current.Inspector, inspector)) return;
+            ReferenceEquals(current.Inspector, inspector))
+        {
+            var existing = current;
+            ReleaseClosed(existing);
+            if (current != existing || existing.ClosedWindows.Count == 0) return;
+            // A fresh inspection reopens closed windows without remounting the surviving inspectors.
+            var closed = existing.ClosedWindows.ToArray();
+            existing.ClosedWindows.Clear();
+            foreach (var binding in closed) binding.Attach(existing);
+            return;
+        }
         var selection = new Selection(factory, id, proto, inspector);
         var bindings = Bindings.ToArray();
         Replace(selection);
@@ -166,6 +178,11 @@ internal static class BuildingWindowRuntime
             Clear();
             return;
         }
+        ReleaseClosed(selection);
+    }
+
+    private static void ReleaseClosed(Selection selection)
+    {
         for (int i = 0; current == selection && i < selection.Attachments.Count;)
         {
             var item = selection.Attachments[i];
@@ -175,6 +192,7 @@ internal static class BuildingWindowRuntime
                 continue;
             }
             selection.Attachments.RemoveAt(i);
+            if (item.Window is not null) selection.ClosedWindows.Add(item.Binding);
             item.Release(selection);
         }
     }

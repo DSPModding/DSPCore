@@ -297,7 +297,12 @@ internal sealed class UiComboBinding(UIComboBox combo, Action<int> setIndex, Act
             onChanged?.Invoke(value);
         }
         void PresentationChanged(string owner, string section, string key) {
-            if (revision != _revision || owner != option.OwnerModGuid || section != option.Section || key != option.Key) return;
+            if (revision != _revision) return;
+            if (!OptionBindingCleanup.MatchesOption(option, owner, section, key)) {
+                if (OptionBindingCleanup.HasConditions(descriptor))
+                    OptionBindingCleanup.ApplyOptionState(descriptor, combo.gameObject, SetEditable);
+                return;
+            }
             var updated = Resolve();
             if (useChoices && (updated == null || !OptionRuntime.HasChoices(updated))) {
                 setItems(Array.Empty<string>());

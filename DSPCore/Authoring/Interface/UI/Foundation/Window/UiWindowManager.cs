@@ -111,11 +111,6 @@ internal static class UiWindowManager
 
     internal static void UpdateAllWindows()
     {
-        if (!GameMain.isRunning)
-        {
-            return;
-        }
-
         var windows = snapshot;
         for (int i = 0; i < windows.Length; i++)
         {
@@ -149,9 +144,11 @@ internal static class UiWindowManager
     internal static bool TryCloseForInventory(bool gameRunning, bool inputting, bool vanillaActive) =>
         gameRunning && !inputting && !vanillaActive && TryCloseTopWindow();
 
+    internal static bool TryCloseTopDialogForEscape() => TryCloseTopWindow(dialogOnly: true);
+
     internal static bool TryCloseTopWindowForEscape() => TryCloseTopWindow();
 
-    private static bool TryCloseTopWindow()
+    private static bool TryCloseTopWindow(bool dialogOnly = false)
     {
         UiWindow top = null;
         int topOrder = int.MinValue;
@@ -179,7 +176,7 @@ internal static class UiWindowManager
             }
         }
 
-        if (top == null)
+        if (top == null || (dialogOnly && top is not UiDialogWindow))
         {
             return false;
         }

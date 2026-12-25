@@ -79,9 +79,8 @@ public sealed class UiInputField
         }
         Field.SetTextWithoutNotify(committed);
         Field.onEndEdit.AddListener(Commit);
-        if (Number.HasValue) return;
         var window = FindWindow(parent);
-        if (window != null) window.TrackControlBounds(left, top, Root.sizeDelta);
+        if (window != null) window.TrackControlBounds(left, top + Height / 2f, Root.sizeDelta);
         if (option != null) BindOption(window, option, onChanged);
     }
 
@@ -106,7 +105,7 @@ public sealed class UiInputField
         }
         void PresentationChanged(string owner, string section, string key)
         {
-            if (Field != null && MatchesOption(option, owner, section, key)) Refresh();
+            if (Field != null && (MatchesOption(option, owner, section, key) || HasConditions(ResolveOptionDescriptor(option)))) Refresh();
         }
         Refresh();
         AttachCleanup(Root.gameObject, window, () =>
@@ -149,7 +148,11 @@ public sealed class UiInputField
 
     private void Commit(string value)
     {
-        if (Field.wasCanceled)
+        bool canceled = Field.wasCanceled;
+        if (canceled && VFInput.escape && EventSystem.current?.currentSelectedGameObject == Field.gameObject)
+            VFInput.UseEscape();
+        ReleaseFocus(Root);
+        if (canceled)
         {
             Field.SetTextWithoutNotify(committed);
             return;
@@ -166,6 +169,21 @@ public sealed class UiInputField
         }
         else SetText(value);
         OnEndEdit?.Invoke(committed);
+    }
+
+    internal static void ReleaseFocus(Transform owner)
+    {
+        var system = EventSystem.current;
+        if (system == null || system.alreadySelecting || owner == null) return;
+        var selected = system.currentSelectedGameObject;
+        if (selected == null || selected.GetComponent<InputField>() == null) return;
+        for (Transform? node = selected.transform; node != null; node = node.parent)
+        {
+            if (node != owner) continue;
+            // OnDeselect ends an active edit. Never clear a new selection made by the submit handler.
+            system.SetSelectedGameObject(null);
+            return;
+        }
     }
 
     internal static bool HasInputFocus()

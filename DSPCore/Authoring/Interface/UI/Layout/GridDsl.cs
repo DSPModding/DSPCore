@@ -202,6 +202,7 @@ public static partial class GridDsl {
             float w = root.sizeDelta.x;
             float h = root.sizeDelta.y;
             UIButton btn = wnd.AddButton(root, 0f, h / 2f, text, onClick, w, fontSize, objectName);
+            if (btn.transform is RectTransform rect) rect.sizeDelta = new Vector2(w, h);
             return btn;
         });
     }
@@ -210,7 +211,7 @@ public static partial class GridDsl {
     /// 标签和值组成的一行，适合表单和详情属性。
     /// A label/value row for forms and detail properties.
     /// </summary>
-    internal static LayoutLeaf<Text> LabeledValueNode(string label, string value, int labelWidth = 180,
+    public static LayoutLeaf<Text> LabeledValueNode(string label, string value, int labelWidth = 180,
         int fontSize = UiPageLayout.BodyFontSize) {
         return new("labeled-value-node", (_, root, objectName) => {
             float h = root.sizeDelta.y;
@@ -219,7 +220,7 @@ public static partial class GridDsl {
             UiPageLayout.AddCenteredText(root, 0f, 0f, effectiveLabelWidth, h,
                 label, fontSize, MutedWhite, TextAnchor.MiddleLeft, $"{objectName}-label");
             Text valueText = UiPageLayout.AddCenteredText(root, effectiveLabelWidth + 10f, 0f,
-                Math.Max(80f, cellW - effectiveLabelWidth - 10f), h, value, fontSize, White,
+                SafeExtent(cellW - effectiveLabelWidth - 10f), h, value, fontSize, White,
                 TextAnchor.MiddleLeft, $"{objectName}-value", true);
             return valueText;
         });
@@ -347,17 +348,17 @@ public static partial class GridDsl {
     }
 
     /// <summary>创建填满单元格宽度的下拉框。Creates a dropdown spanning the cell width.</summary>
-    internal static LayoutLeaf<UiComboBox> ComboBoxNode(int fontSize = UiPageLayout.BodyFontSize) {
+    public static LayoutLeaf<UiComboBox> ComboBoxNode(int fontSize = UiPageLayout.BodyFontSize) {
         return new("combo-node", (wnd, root, objectName) => {
             float cellW = root.sizeDelta.x;
             float cellH = root.sizeDelta.y;
-            var combo = wnd.AddComboBox(root, 0f, cellH / 2f, fontSize).WithSize(cellW, 0f);
+            var combo = wnd.AddComboBox(root, 0f, cellH / 2f, fontSize).WithSize(cellW, cellH);
             return combo;
         });
     }
 
     /// <summary>创建带标签的勾选框。Creates a labeled checkbox.</summary>
-    internal static LayoutLeaf<UiCheckBox> CheckBoxNode(bool initialValue, string label,
+    public static LayoutLeaf<UiCheckBox> CheckBoxNode(bool initialValue, string label,
         int fontSize = UiPageLayout.BodyFontSize) {
         return new("checkbox-node", (wnd, root, objectName) => {
             float cellH = root.sizeDelta.y;
@@ -392,6 +393,7 @@ public static partial class GridDsl {
 
     /// <summary>在父容器中构建网格及其子节点。Builds a grid and its children in the parent container.</summary>
     public static void BuildLayout(UiWindow wnd, RectTransform parent, LayoutGrid root) {
+        if (wnd != null && parent == wnd.transform) parent = wnd.Content;
         GridLayoutRuntime.BuildRoot(wnd, parent, root);
     }
 }

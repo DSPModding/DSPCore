@@ -431,6 +431,8 @@ namespace UnityEngine.EventSystems
     {
         public static EventSystem? current;
         public GameObject? currentSelectedGameObject;
+        public bool alreadySelecting { get; set; }
+        public void SetSelectedGameObject(GameObject? selected) => currentSelectedGameObject = selected;
     }
 
     public class PointerEventData

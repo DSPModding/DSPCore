@@ -15,9 +15,9 @@ internal sealed record OptionDescriptor
         OptionValueKind Kind = OptionValueKind.String,
         string? DisplayName = null,
         OptionChoice[]? Choices = null,
-        float? Minimum = null,
-        float? Maximum = null,
-        float? Step = null)
+        double? Minimum = null,
+        double? Maximum = null,
+        double? Step = null)
     {
         this.Section = Section;
         this.Key = Key;
@@ -42,9 +42,9 @@ internal sealed record OptionDescriptor
         out OptionValueKind Kind,
         out string? DisplayName,
         out OptionChoice[]? Choices,
-        out float? Minimum,
-        out float? Maximum,
-        out float? Step)
+        out double? Minimum,
+        out double? Maximum,
+        out double? Step)
     {
         Section = this.Section;
         Key = this.Key;
@@ -84,13 +84,13 @@ internal sealed record OptionDescriptor
     public OptionChoice[]? Choices { get; init; }
 
     /// <summary>可选最小值。Optional minimum value.</summary>
-    public float? Minimum { get; init; }
+    public double? Minimum { get; init; }
 
     /// <summary>可选最大值。Optional maximum value.</summary>
-    public float? Maximum { get; init; }
+    public double? Maximum { get; init; }
 
     /// <summary>可选步进值。Optional step value.</summary>
-    public float? Step { get; init; }
+    public double? Step { get; init; }
 
     /// <summary>
     /// 同页内排序值，数值越小越靠前。

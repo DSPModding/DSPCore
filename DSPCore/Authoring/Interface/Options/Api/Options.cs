@@ -125,14 +125,14 @@ public static class Options
     {
         metadata ??= OptionUi.Empty;
         var owner = OptionRegistry.NormalizeOwner(metadata.OwnerModGuid);
-        RegisterDescriptor(NewDescriptor(metadata, section, key, defaultValue.ToString(CultureInfo.InvariantCulture), description, OptionValueKind.Float));
+        RegisterDescriptor(NewDescriptor(metadata, section, key, defaultValue.ToString("R", CultureInfo.InvariantCulture), description, OptionValueKind.Float));
         return new OptionEntry<float>(
             owner,
             section,
             key,
             defaultValue,
-            raw => float.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) ? parsed : defaultValue,
-            value => value.ToString(CultureInfo.InvariantCulture));
+            raw => ParseFloat(raw, defaultValue),
+            value => value.ToString("R", CultureInfo.InvariantCulture));
     }
 
     internal static OptionEntry<double> BindDoubleCore(string section, string key, double defaultValue, string description, OptionUi metadata)
@@ -207,6 +207,7 @@ public static class Options
         OptionUi metadata)
     {
         metadata ??= OptionUi.Empty;
+        if (!OptionRuntime.IsFinite(step)) throw new ArgumentOutOfRangeException(nameof(step));
         var clampedStep = step > 0f ? step : 0.05f;
         var format = string.IsNullOrEmpty(metadata.Format) ? "P0" : metadata.Format!;
         var metadataWithFormat = metadata with { Format = format };
@@ -215,7 +216,7 @@ public static class Options
             metadataWithFormat,
             section,
             key,
-            defaultValue.ToString(CultureInfo.InvariantCulture),
+            defaultValue.ToString("R", CultureInfo.InvariantCulture),
             description,
             OptionValueKind.FloatRange,
             minimum: 0f,
@@ -228,10 +229,10 @@ public static class Options
             Math.Min(1f, Math.Max(0f, defaultValue)),
             raw =>
             {
-                var parsed = float.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : defaultValue;
+                var parsed = ParseFloat(raw, defaultValue);
                 return Math.Min(1f, Math.Max(0f, parsed));
             },
-            value => Math.Min(1f, Math.Max(0f, value)).ToString(CultureInfo.InvariantCulture));
+            value => Math.Min(1f, Math.Max(0f, value)).ToString("R", CultureInfo.InvariantCulture));
     }
 
     internal static OptionEntry<int> BindIntRangeCore(
@@ -285,7 +286,7 @@ public static class Options
             metadata,
             section,
             key,
-            defaultValue.ToString(CultureInfo.InvariantCulture),
+            defaultValue.ToString("R", CultureInfo.InvariantCulture),
             description,
             OptionValueKind.FloatRange,
             minimum: minimum,
@@ -298,10 +299,10 @@ public static class Options
             defaultValue,
             raw =>
             {
-                var parsed = float.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : defaultValue;
+                var parsed = ParseFloat(raw, defaultValue);
                 return Math.Min(maximum, Math.Max(minimum, parsed));
             },
-            value => Math.Min(maximum, Math.Max(minimum, value)).ToString(CultureInfo.InvariantCulture));
+            value => Math.Min(maximum, Math.Max(minimum, value)).ToString("R", CultureInfo.InvariantCulture));
     }
 
     internal static OptionEntry<double> BindDoubleRangeCore(
@@ -323,9 +324,9 @@ public static class Options
             defaultValue.ToString("R", CultureInfo.InvariantCulture),
             description,
             OptionValueKind.DoubleRange,
-            minimum: (float)minimum,
-            maximum: (float)maximum,
-            step: (float)step));
+            minimum: minimum,
+            maximum: maximum,
+            step: step));
         return new OptionEntry<double>(
             owner,
             section,
@@ -443,9 +444,9 @@ public static class Options
             defaultTyped.ToString("R", CultureInfo.InvariantCulture),
             description,
             OptionValueKind.DoubleRange,
-            minimum: (float)minimum,
-            maximum: (float)maximum,
-            step: (float)step));
+            minimum: minimum,
+            maximum: maximum,
+            step: step));
         return new OptionEntry<double>(
             owner,
             section,
@@ -607,11 +608,15 @@ public static class Options
         string description,
         OptionValueKind kind,
         OptionChoice[]? choices = null,
-        float? minimum = null,
-        float? maximum = null,
-        float? step = null)
+        double? minimum = null,
+        double? maximum = null,
+        double? step = null)
     {
         var owner = OptionRegistry.NormalizeOwner(metadata.OwnerModGuid);
+        if (!OptionRuntime.IsValidValue(kind, defaultValue)) throw new ArgumentOutOfRangeException(nameof(defaultValue));
+        if (minimum.HasValue && !OptionRuntime.IsFinite(minimum.Value)) throw new ArgumentOutOfRangeException(nameof(minimum));
+        if (maximum.HasValue && (!OptionRuntime.IsFinite(maximum.Value) || maximum < minimum)) throw new ArgumentOutOfRangeException(nameof(maximum));
+        if (step.HasValue && (!OptionRuntime.IsFinite(step.Value) || step < 0d)) throw new ArgumentOutOfRangeException(nameof(step));
         var descriptor = new OptionDescriptor(
             section,
             key,
@@ -690,24 +695,18 @@ public static class Options
         }
     }
 
-    private static float ParseFloat(string text, float fallback)
+    internal static float ParseFloat(string text, float fallback)
     {
-        if (float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var invariantValue))
-        {
-            return invariantValue;
-        }
-
-        return float.TryParse(text, out var value) ? value : fallback;
+        if (!float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) &&
+            !float.TryParse(text, out value)) return fallback;
+        return OptionRuntime.IsFinite(value) ? value : fallback;
     }
 
-    private static double ParseDouble(string text, double fallback)
+    internal static double ParseDouble(string text, double fallback)
     {
-        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var invariantValue))
-        {
-            return invariantValue;
-        }
-
-        return double.TryParse(text, out var value) ? value : fallback;
+        if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) &&
+            !double.TryParse(text, out value)) return fallback;
+        return OptionRuntime.IsFinite(value) ? value : fallback;
     }
 
     private static (OptionValueKind Kind, OptionChoice[]? Choices) InferKind(Type type)

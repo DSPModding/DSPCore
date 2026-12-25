@@ -45,6 +45,9 @@ internal sealed class OptionBindingCleanup : MonoBehaviour
         return DspCore.Options.TryGetDescriptor(option.OwnerModGuid, option.Section, option.Key, out var descriptor) ? descriptor : null;
     }
 
+    internal static bool HasConditions(OptionDescriptor option) =>
+        option != null && (option.EnabledWhen != null || option.VisibleWhen != null || option.ReadOnlyWhen != null);
+
     internal static bool MatchesOption<T>(OptionEntry<T> option, string owner, string section, string key)
     {
         return string.Equals(owner, option.OwnerModGuid, StringComparison.Ordinal) &&

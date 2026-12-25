@@ -97,7 +97,18 @@ internal static partial class OptionRuntime
             EntryKeys.TryGetValue(previous, out var previousList))
         {
             previousList.Remove(optionKey);
-            if (previousList.Count == 0) EntryKeys.Remove(previous);
+            if (previousList.Count == 0)
+            {
+                EntryKeys.Remove(previous);
+                var previousFile = previous.ConfigFile;
+                if (previousFile != null && !ReferenceEquals(previousFile, entry.ConfigFile))
+                {
+                    bool used = false;
+                    foreach (var bound in EntryKeys.Keys)
+                        if (ReferenceEquals(bound.ConfigFile, previousFile)) { used = true; break; }
+                    if (!used && SubscribedFiles.Remove(previousFile)) previousFile.SettingChanged -= OnFileSettingChanged;
+                }
+            }
         }
 
         Entries[optionKey] = entry;
@@ -128,7 +139,8 @@ internal static partial class OptionRuntime
             var key = snapshot[i];
             if (Entries.TryGetValue(key, out var current) && ReferenceEquals(current, changed))
             {
-                DspCore.Options.NotifyChanged(key.Owner, key.Section, key.Key, serialized);
+                if (IsValidSerializedValue(key.Owner, key.Section, key.Key, serialized))
+                    DspCore.Options.NotifyChanged(key.Owner, key.Section, key.Key, serialized);
             }
         }
     }
@@ -145,6 +157,8 @@ internal static partial class OptionRuntime
         if (Entries.TryGetValue((owner, section, key), out var entry))
         {
             value = ReadSerializedValue(entry);
+            if (Options.TryGetOption(owner, section, key, out var option) && !IsValidValue(option.Kind, value))
+                value = DspCore.Options.LastValidValue(option);
             return true;
         }
         value = string.Empty;
@@ -175,7 +189,12 @@ internal static partial class OptionRuntime
     private static bool IsValidSerializedValue(string owner, string section, string key, string value)
     {
         if (!Options.TryGetOption(owner, section, key, out var descriptor)) return true;
-        return descriptor.Kind switch
+        return IsValidValue(descriptor.Kind, value);
+    }
+
+    internal static bool IsValidValue(OptionValueKind kind, string value)
+    {
+        return kind switch
         {
             OptionValueKind.Bool => bool.TryParse(value, out _),
             OptionValueKind.Int or OptionValueKind.IntRange => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out _),
@@ -193,6 +212,55 @@ internal static partial class OptionRuntime
     private static bool TryParseFiniteDouble(string? value, out double parsed)
     {
         return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out parsed) && !double.IsNaN(parsed) && !double.IsInfinity(parsed);
+    }
+
+    internal static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
+
+    // Unity has a float thumb position. Do the interpolation, snapping and serialization in the option's domain.
+    internal static double SnapRange(OptionDescriptor option, double value)
+    {
+        double min = option.Minimum!.Value, max = option.Maximum!.Value;
+        if (value <= min) return min;
+        if (value >= max) return max;
+        double step = option.Step.GetValueOrDefault();
+        if (step > 0d)
+        {
+            double snapped = min + Math.Round((value - min) / step) * step;
+            if (IsFinite(snapped)) value = Math.Max(min, Math.Min(max, snapped));
+        }
+        return option.Kind == OptionValueKind.IntRange ? Math.Round(value) : value;
+    }
+
+    internal static double RangeValue(OptionDescriptor option, float position)
+    {
+        double min = option.Minimum!.Value, max = option.Maximum!.Value;
+        if (!IsFinite(position)) return min;
+        double span = max - min;
+        double value = IsFinite(span) ? min + span * position : min * (1d - position) + max * position;
+        return position <= 0f ? min : position >= 1f ? max : SnapRange(option, value);
+    }
+
+    internal static float RangePosition(OptionDescriptor option, double value)
+    {
+        double min = option.Minimum!.Value, max = option.Maximum!.Value;
+        if (!IsFinite(value) || value <= min || max == min) return 0f;
+        if (value >= max) return 1f;
+        return (float)(IsFinite(max - min) ? (value - min) / (max - min) :
+            (value / 2d - min / 2d) / (max / 2d - min / 2d));
+    }
+
+    [ThreadStatic] private static IReadOnlyDictionary<(string, string, string), string>? preview;
+
+    internal static string? PreviewValue(string owner, string section, string key) =>
+        preview != null && preview.TryGetValue((owner, section, key), out var raw) ? raw : null;
+
+    internal static (bool Visible, bool Editable) PreviewState(OptionDescriptor option,
+        IReadOnlyDictionary<(string, string, string), string> pending)
+    {
+        var previous = preview;
+        preview = pending;
+        try { return IsVisible(option) ? (true, IsEditable(option)) : (false, false); }
+        finally { preview = previous; }
     }
 
     // Shared option metadata evaluation. Both the vanilla mod settings page and author custom controls read the

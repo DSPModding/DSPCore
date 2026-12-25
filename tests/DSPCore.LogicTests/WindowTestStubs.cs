@@ -64,6 +64,7 @@ namespace DSPCore
 
     public class UiWindow : ManualBehaviour
     {
+        public RectTransform Content => (RectTransform)transform;
         public event Action OnFree;
 
         internal static void InitBaseObject() { }

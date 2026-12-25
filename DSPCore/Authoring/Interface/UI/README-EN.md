@@ -14,6 +14,8 @@ Use `mod.CreateWindow<T>(name, title)` to create a window after the game UI is r
 
 Bind a vanilla building with `mod.BindBuildingWindow<T>(itemId, bind)` or pass a local key or `"other.mod:key"` for mod buildings. The caller owns the window. Dispose the handle to detach it. See [building windows](Examples/BuildingWindow.md).
 
+After the player closes a building window, the next tick releases the instance. Inspecting the same entity again reopens only closed bindings, even within the same frame. Other mods keep their open windows and mounted inspector panels.
+
 ## Shared mod HUD button
 
 At plugin startup, keep the handle returned by `var entry = mod.AddHudEntry("settings", "FactoryTools.OpenSettings", Options.OpenWindow);`. DSPCore lists actions from every mod by ascending `Order`, mod GUID and local ID under one **MOD** button. Each mod can use it without reserving screen space or patching game input. The button appears when the game UI is ready. Players can drag it, click to expand or collapse the list, and toggle **Show mod HUD button** on the DSPCore settings page. Visibility defaults to on. With no registrations, the button and its hit area are absent.
@@ -46,8 +48,8 @@ Window titles are resolved as DSPCore localization keys and refresh when the lan
 `mod.CreateWindow<T>(name, title)` creates and registers a window. At runtime, DSPCore wires `UiWindowRuntimePatches` into `UIRoot`:
 
 - After `UIRoot._OnOpen`, registered windows are initialized.
-- After `UIRoot._OnUpdate`, window updates are forwarded; windows still update while the game is paused.
-- Vanilla dialogs and windows handle Esc first. After `UIGame._OnUpdate`, an unconsumed current-frame Esc collapses the open HUD list or, if the list is closed, closes the topmost active functional DSPCore window. This requires a running game with no active vanilla function window, pause menu or fullscreen UI.
+- Open windows receive updates after `UIRoot._OnUpdate`, including while paused and in the main menu.
+- Esc closes a topmost dialog before the underlying game window. Text input, the pause menu and fullscreen UI keep priority. Dialogs also close in the main menu. During play, if no vanilla function window, pause menu or fullscreen UI has priority, Esc next tries to collapse the HUD list and then to close the top functional window.
 - After `UIGame.ShutAllFunctionWindow`, functional windows are closed.
 - After `UIRoot._OnDestroy`, windows are freed and destroyed.
 
@@ -121,6 +123,7 @@ After game UI initialization, use `Ui.ItemSlot(parent, left, top, item, count, i
 ## Input, scrolling and confirmation
 
 - `Ui.InputField` and `Ui.NumberField` return `UiInputField`. `Field.text` holds live edits and `Number` holds the last committed number. Numeric input accepts a decimal point and scientific notation within inclusive bounds. Cancellation, invalid syntax, nonfinite values and out-of-range edits restore the committed value. `OnEndEdit` fires on valid submissions. Calling `SetText` or `SetNumber` leaves the callback silent.
+- Enter submits the edit and Esc cancels it. Both release that field’s selection. Closing the window releases only its own input field. Switching to another mod’s field or a vanilla field keeps the new selection during cleanup.
 - Use `Ui.InputField(parent, left, top, width, nameOption, onChanged)` with an `OptionEntry<string>` from `mod.OptionsSection("Preview").BindString("name", "")`. The field is 30 px tall. To preserve the previous default window field width, pass `width: 210`. For a row centered at `y`, pass `top: y - 15`. A window tracks the field for automatic sizing. Set `input.Root.gameObject.name` and `input.Field.textComponent.fontSize` to customize it. Use `input.Field.onValueChanged` for live edits, `input.OnEndEdit` for accepted submissions and `onChanged` for option changes, including external writes. Cancellation leaves the option untouched.
 - `Ui.ScrollView` returns a clipped `UiScrollView` with an auto-hiding scrollbar. Add children to `Content` and pass the measured total height to `SetContentHeight` after layout. Heights must be finite and nonnegative. Short content fills the viewport. Shrinking the content keeps the current offset within the new range. `ScrollToTop()` stops inertia and returns to the top.
 - `UiDialogs.Confirm(title, message, onConfirm, onCancel)` uses the shared dialog. Closing or replacing a request cancels it once. Confirming skips cancellation. `UiTips.Popup(message)` displays a vanilla notification in the current language. Use localization keys to refresh signal tips, placeholders, open dialogs and paged content when the language changes. Edits and callbacks survive the refresh.
@@ -143,7 +146,9 @@ var root = GridDsl.Grid(
     ]);
 ```
 
-`GridDsl.BuildLayout(window, parent, root)` builds the layout nodes into a `RectTransform` hierarchy.
+Use `window.Content` for controls and grids in a regular window. It reserves 48 pixels for the title and 24 pixels on the left, right and bottom. `GridDsl.BuildLayout(window, parent, root)` uses that area when given the window itself. A nested parent keeps its own dimensions. `Ui.ColumnButton` divides the actual parent width.
+
+For forms use `GridDsl.CheckBoxNode(option, label)`, `SliderNode(option, values)`, `LabeledSliderNode(option, label, mapper)` or `LabeledComboBoxNode(option, label, items)`. `InputFieldNode(option)` writes back a string on submission. Use `OnBuilt` to subscribe to `OnEndEdit` on `NumberFieldNode(value, min, max)`. Allow at least 30 pixels for the fixed-height input fields. Buttons and dropdowns use the assigned cell height.
 
 Use `GridDsl.Px` and `GridDsl.Fr` to size tracks. Track values and insets must be finite and nonnegative. Invalid gaps become zero. Missing positions, out-of-bounds cells and nonpositive or overflowing spans are rejected before indexing. Use `TextNode` or `ButtonNode` for single cells. For other controls, pass a builder such as `GridDsl.Node((_, row) => Ui.CheckBox(row, 0, 20, enabled)).At(0, 0)`. See the [window example](Examples/WindowScaffoldExample.cs).
 

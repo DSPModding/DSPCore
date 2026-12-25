@@ -34,13 +34,16 @@ internal sealed class UiSideSlider : UiSlider {
         sl.RectTrans = rect;
 
         sl.Slider = go.transform.Find("slider").GetComponent<Slider>();
+        sl.Slider.onValueChanged.RemoveAllListeners();
+        sl.Slider.wholeNumbers = false;
         sl.Slider.minValue = 0f;
         sl.Slider.maxValue = 100f;
-        sl.Slider.onValueChanged.RemoveAllListeners();
         sl.Slider.onValueChanged.AddListener(sl.SliderChanged);
         if (width == 0f) width = 160f;
+        float labelWidth = textWidth == 0f ? 72f : Math.Abs(textWidth);
+        rect.sizeDelta = new(width + 10f + labelWidth, rect.sizeDelta.y);
         if (sl.Slider.transform is RectTransform controlRect) {
-            controlRect.localPosition = new(width, controlRect.localPosition.y, controlRect.localPosition.z);
+            NormalizeRectWithMidLeft(controlRect, 0f, rect.sizeDelta.y / 2f);
             controlRect.sizeDelta = new(width, controlRect.sizeDelta.y);
         }
         sl.Value = 0f;
@@ -48,14 +51,8 @@ internal sealed class UiSideSlider : UiSlider {
         sl.LabelText = go.transform.Find("value").GetComponent<Text>();
         sl.LabelText.alignment = textWidth <= 0f ? TextAnchor.MiddleLeft : TextAnchor.MiddleRight;
         if (sl.LabelText.transform is RectTransform rectTrans2) {
-            if (textWidth > 0f) {
-                rectTrans2.sizeDelta = new(textWidth, rectTrans2.sizeDelta.y);
-            } else {
-                rectTrans2.sizeDelta = new(-textWidth, rectTrans2.sizeDelta.y);
-            }
-            rectTrans2.pivot = new(0f, 1f);
-            rectTrans2.localPosition = new(textWidth <= 0f ? width + 10f : width, rectTrans2.localPosition.y,
-                rectTrans2.localPosition.z);
+            rectTrans2.sizeDelta = new(labelWidth, rectTrans2.sizeDelta.y);
+            NormalizeRectWithMidLeft(rectTrans2, width + 10f, rect.sizeDelta.y / 2f);
         }
         sl.HandleSlideArea = sl.Slider.transform.Find("Handle Slide Area")?.GetComponent<RectTransform>();
         sl.LabelFormat = "G";

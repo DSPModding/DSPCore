@@ -103,7 +103,7 @@ internal static partial class Program
         Equal((4, 0f, 1d), (orderedIntRange.Value, orderedFloatRange.Value, orderedDoubleRange.Value), "typed edits clamp to the displayed bounds");
         orderedIntRange.Reset();
         Equal((2, 0f, 1d), (orderedIntRange.Value, orderedFloatRange.Value, orderedDoubleRange.Value), "one reset leaves neighboring sliders unchanged");
-        Equal(0.1f, Current("OrderedDoubleRange").Step ?? 0f, "double range step order");
+        Equal(0.1d, Current("OrderedDoubleRange").Step ?? 0d, "double range step order");
         Equal("Double tip", Current("OrderedDoubleRange").Tooltip, "double range tooltip");
         var pageRange = page.Section(sectionName).BindIntRange("PageRange", 1, (0, 3), "Page int range.", 1).Tooltip("Page tip");
         Equal(1, pageRange.Value, "page section range option value");

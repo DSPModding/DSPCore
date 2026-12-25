@@ -26,10 +26,10 @@ public partial class UiWindow
         ApplyOptionTooltip(descriptor, cb.UiButton);
         Action<string, string, string> onPresentation = (owner, section, key) =>
         {
-            if (cb == null || !MatchesOption(option, owner, section, key)) return;
-            var current = ResolveOptionDescriptor(option);
-            ApplyOptionState(current, cb.gameObject, cb.SetEnable);
-            ApplyOptionTooltip(current, cb.UiButton);
+            if (cb == null || (!MatchesOption(option, owner, section, key) && !HasConditions(descriptor))) return;
+            descriptor = ResolveOptionDescriptor(option);
+            ApplyOptionState(descriptor, cb.gameObject, cb.SetEnable);
+            ApplyOptionTooltip(descriptor, cb.UiButton);
         };
         AttachCleanup(cb.gameObject, window, cb.Unbind);
         cb.UnbindPresentation = () => OptionRuntime.PresentationChanged -= onPresentation;
@@ -76,7 +76,12 @@ public partial class UiWindow
         };
         Action<string, string, string> onPresentation = (owner, section, key) =>
         {
-            if (slider == null || !MatchesOption(option, owner, section, key)) return;
+            if (slider == null) return;
+            if (!MatchesOption(option, owner, section, key))
+            {
+                if (HasConditions(descriptor)) ApplyOptionState(descriptor, slider.gameObject, slider.SetEnable);
+                return;
+            }
             descriptor = ResolveOptionDescriptor(option);
             format = OptionRuntime.ResolveFormat(descriptor, baseFormat);
             var current = option.Value;
@@ -86,16 +91,19 @@ public partial class UiWindow
         };
         Action<float> onValueChanged = value =>
         {
-            if (updating || slider == null) return;
+            if (updating || slider == null || !slider.Slider.interactable) return;
             updating = true;
             try
             {
                 var index = Mathf.RoundToInt(value);
                 var next = SnapOptionStep(descriptor, valueMapper, valueMapper.IndexToValue(index));
+                var previous = option.Value;
                 option.Value = next;
+                if (slider == null) return;
                 slider.Slider.SetValueWithoutNotify(SliderIndex(valueMapper, option.Value));
                 slider.SetLabelText(FormatOptionLabel(descriptor, valueMapper, format, option.Value));
-                onChanged?.Invoke(option.Value);
+                if (!System.Collections.Generic.EqualityComparer<T>.Default.Equals(previous, option.Value))
+                    onChanged?.Invoke(option.Value);
             }
             finally
             {
@@ -165,31 +173,10 @@ public partial class UiWindow
 
     private static T SnapOptionStep<T>(OptionDescriptor descriptor, ValueMapper<T> mapper, T value)
     {
-        float step = descriptor?.Step ?? 0f;
-        if (step <= 0f || mapper is ArrayMapper<T>) return value;
-        float minimum = descriptor.Minimum ?? 0f;
-        float maximum = descriptor.Maximum ?? 1f;
-        if (value is float single)
-        {
-            float snapped = minimum + Mathf.Round((single - minimum) / step) * step;
-            return (T)(object)Mathf.Clamp(snapped, minimum, maximum);
-        }
-
-        if (value is double wide)
-        {
-            double snapped = minimum + Math.Round((wide - minimum) / step) * step;
-            return (T)(object)Math.Min(maximum, Math.Max(minimum, snapped));
-        }
-
-        if (value is int integer)
-        {
-            int intStep = Math.Max(1, Mathf.RoundToInt(step));
-            int minimumInt = Mathf.RoundToInt(minimum);
-            int maximumInt = Mathf.RoundToInt(maximum);
-            int snapped = minimumInt + Mathf.RoundToInt((integer - minimumInt) / (float)intStep) * intStep;
-            return (T)(object)Math.Min(maximumInt, Math.Max(minimumInt, snapped));
-        }
-
+        if (!(descriptor?.Step > 0d) || mapper is ArrayMapper<T>) return value;
+        if (value is float single) return (T)(object)(float)OptionRuntime.SnapRange(descriptor, single);
+        if (value is double wide) return (T)(object)OptionRuntime.SnapRange(descriptor, wide);
+        if (value is int integer) return (T)(object)(int)OptionRuntime.SnapRange(descriptor, integer);
         return value;
     }
 

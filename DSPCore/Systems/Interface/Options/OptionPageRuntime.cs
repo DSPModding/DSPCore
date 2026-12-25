@@ -25,9 +25,7 @@ internal static class OptionPageRuntime
     private const float PaneGap = 16f;
     private const float ModItemHeight = 36f;
     private const float RowHeight = 42f;
-    private const float TooltipLineHeight = 20f;
     private const float GroupHeight = 34f;
-    private const float LabelWidth = 340f;
     private const float ControlWidth = 260f;
     private const float ResetWidth = 76f;
     private static readonly Color InactiveTabTextColor = new Color(1f, 1f, 1f, 0.55f);
@@ -86,11 +84,12 @@ internal static class OptionPageRuntime
     public static void SaveOptions(UIOptionWindow window)
     {
         if (!ReferenceEquals(window, activeWindow)) return;
+        if (activeHost) UiInputField.ReleaseFocus(activeHost.transform);
         foreach (var option in DspCore.Options.GetAll())
         {
             if (!ReferenceEquals(window, activeWindow)) return;
             if (!UiOptionPageHost.IsRenderableOption(option) || !PendingValues.TryGetValue(OptionRegistry.KeyOf(option.OwnerModGuid, option.Section, option.Key), out var value)
-                || !OptionRuntime.IsEditable(option))
+                || !OptionRuntime.PreviewState(option, PendingValues).Editable)
             {
                 continue;
             }
@@ -104,7 +103,10 @@ internal static class OptionPageRuntime
     public static void DiscardOptions(UIOptionWindow window)
     {
         if (!ReferenceEquals(window, activeWindow)) return;
+        if (activeHost) UiInputField.ReleaseFocus(activeHost.transform);
+        if (!ReferenceEquals(window, activeWindow)) return;
         PendingValues.Clear();
+        activeHost?.RequestRefresh();
     }
 
     internal static string GetPendingValue(OptionDescriptor option)
@@ -116,7 +118,8 @@ internal static class OptionPageRuntime
 
     internal static void SetPendingValue(OptionDescriptor option, string value)
     {
-        if (!OptionRuntime.IsEditable(option)) return;
+        if (!OptionRuntime.IsValidValue(option.Kind, value) || !OptionRuntime.PreviewState(option, PendingValues).Editable) return;
+        activeHost?.RequestRefresh();
         if (option.ApplyImmediately)
         {
             OptionRuntime.SetString(option.OwnerModGuid, option.Section, option.Key, value);
@@ -307,6 +310,7 @@ internal static class OptionPageRuntime
         }
         else if (!active)
         {
+            UiInputField.ReleaseFocus(page);
             page.gameObject.SetActive(false);
         }
 
@@ -364,6 +368,11 @@ internal static class OptionPageRuntime
     internal sealed class UiOptionPageHost : MonoBehaviour
     {
         private bool rebuildPending;
+        private int layoutRevision;
+        private OptionRows rows;
+        private ModOptionGroup selectedGroup;
+        private List<ModOptionGroup> groups;
+        internal void RequestRefresh() => rebuildPending = true;
         private int language;
         private int revision;
 
@@ -375,6 +384,7 @@ internal static class OptionPageRuntime
 
         private void OnDisable()
         {
+            UiInputField.ReleaseFocus(transform);
             Detach();
         }
 
@@ -397,18 +407,42 @@ internal static class OptionPageRuntime
         private void Update()
         {
             if (!ReferenceEquals(activeHost, this)) return;
-            if (!rebuildPending && language == ResourceRegistry.ResolveCurrentLanguageId() &&
-                revision == DspCore.Resources.LocalizationRevision) return;
+            if (language != ResourceRegistry.ResolveCurrentLanguageId() || revision != DspCore.Resources.LocalizationRevision ||
+                (layoutRevision != DspCore.Options.LayoutRevision && !RefreshGroups()))
+            {
+                Rebuild((RectTransform)transform);
+                return;
+            }
+            if (!rebuildPending) return;
             rebuildPending = false;
-            if (transform is RectTransform root) Rebuild(root);
+            RefreshRows();
+        }
+
+        private bool RefreshGroups()
+        {
+            var updated = BuildModGroups();
+            if (groups == null || groups.Count != updated.Count) return false;
+            for (int i = 0; i < groups.Count; i++)
+                if (groups[i].ModKey != updated[i].ModKey || groups[i].Title != updated[i].Title ||
+                    groups[i].OptionCount != updated[i].OptionCount) return false;
+            groups = updated;
+            selectedGroup = groups.FirstOrDefault(group => group.ModKey == selectedModKey);
+            layoutRevision = DspCore.Options.LayoutRevision;
+            rebuildPending = true;
+            return selectedGroup != null;
         }
 
         public void Rebuild(RectTransform root)
         {
+            rows = null;
+            selectedGroup = null;
+            rebuildPending = false;
+            layoutRevision = DspCore.Options.LayoutRevision;
             language = ResourceRegistry.ResolveCurrentLanguageId();
             revision = DspCore.Resources.LocalizationRevision;
             for (int i = root.childCount - 1; i >= 0; i--)
             {
+                root.GetChild(i).gameObject.SetActive(false);
                 UnityEngine.Object.Destroy(root.GetChild(i).gameObject);
             }
 
@@ -420,11 +454,11 @@ internal static class OptionPageRuntime
             return option.Kind != OptionValueKind.KeyBinding && option.ShowInSettings;
         }
 
-        private static void BuildRoot(RectTransform root)
+        private void BuildRoot(RectTransform root)
         {
             float pageWidth = root.rect.width > 100f ? root.rect.width : activePageWidth;
             float pageHeight = root.rect.height > 100f ? root.rect.height : activePageHeight;
-            var groups = BuildModGroups();
+            groups = BuildModGroups();
             float bodyTop = HeaderHeight + BodyGap;
             float bodyHeight = pageHeight - bodyTop;
 
@@ -476,7 +510,7 @@ internal static class OptionPageRuntime
                     {
                         if (selectedModKey == modKey) return;
                         selectedModKey = modKey;
-                        RebuildAll(root);
+                        Rebuild(root);
                     },
                     "dspcore-option-mod-button",
                     group.OptionCount.ToString(CultureInfo.InvariantCulture));
@@ -490,24 +524,13 @@ internal static class OptionPageRuntime
             // 右侧配置项无框滚动详情面板
             float rightLeft = SidebarWidth + PaneGap;
             float rightWidth = pageWidth - rightLeft;
-            float rowWidth = rightWidth - 18f;
-            var rows = BuildRowsForGroup(activeGroup, rowWidth);
-            float rightContentHeight = Math.Max(bodyHeight, rows.Sum(row => row.Height) + Math.Max(0, rows.Count - 1) * 4f + 20f);
-            var detailContent = UiPageLayout.CreateScrollableArea(root, rightLeft, bodyTop, rightWidth, bodyHeight,
-                rightContentHeight, "dspcore-option-page-content");
-
-            float y = 4f;
-            for (int i = 0; i < rows.Count; i++)
+            var scroll = Ui.ScrollView(root, rightLeft, bodyTop, rightWidth, bodyHeight, objectName: "dspcore-option-page-content");
+            selectedGroup = activeGroup;
+            rows = new OptionRows(scroll, rightWidth - 18f, ControlWidth, 4f, GetPendingValue, (option, value) =>
             {
-                var row = rows[i];
-                row.Build(detailContent, y, rowWidth);
-                if (row is OptionRow && i + 1 < rows.Count && rows[i + 1] is OptionRow)
-                {
-                    UiPageLayout.AddHorizontalDivider(detailContent, 12f, y + row.Height + 1f, rowWidth - 16f,
-                        UiPageLayout.RowDividerColor, 1f, "dspcore-option-row-line-" + i);
-                }
-                y += row.Height + 4f;
-            }
+                if (ReferenceEquals(this, activeHost)) SetPendingValue(option, value);
+            });
+            RefreshRows();
         }
 
         private static List<ModOptionGroup> BuildModGroups()
@@ -564,35 +587,26 @@ internal static class OptionPageRuntime
                 .ToList();
         }
 
-        private static List<PageRow> BuildRowsForGroup(ModOptionGroup group, float rowWidth)
+        private void RefreshRows()
         {
-            var rows = new List<PageRow>();
-            if (group.ModKey == DSPCorePlugin.PluginGuid) rows.Add(new LayoutExportRow());
-            foreach (var (pageTitle, pageOptions) in group.Pages)
+            if (rows == null) return;
+            void Add(PageRow row) => rows.Decoration(row, row.Height, row.Build);
+            rows.Begin();
+            if (selectedGroup.ModKey == DSPCorePlugin.PluginGuid) Add(new LayoutExportRow());
+            int index = 0;
+            foreach (var (pageTitle, pageOptions) in selectedGroup.Pages)
             {
-                rows.Add(new GroupRow(pageTitle));
+                Add(new GroupRow(pageTitle, index++));
                 foreach (var option in pageOptions)
                 {
-                    if (!OptionRuntime.IsVisible(option)) continue;
-                    if (option.OnClick != null)
-                    {
-                        rows.Add(new ButtonRow(option));
-                        continue;
-                    }
-
-                    if (IsFallbackOrderOption(option))
-                    {
-                        rows.Add(new FallbackOrderRow(option));
-                        continue;
-                    }
-
-                    float labelWidth = Math.Max(140f, Math.Min(LabelWidth, rowWidth - ControlWidth - (option.CanReset ? ResetWidth + 24f : 16f)));
-                    float tooltipHeight = OptionRuntime.ResolveTooltipHeight(option, labelWidth, UiPageLayout.HintFontSize, TooltipLineHeight);
-                    float rowHeight = RowHeight + tooltipHeight;
-                    rows.Add(new OptionRow(option, rowHeight));
+                    var state = OptionRuntime.PreviewState(option, PendingValues);
+                    if (!state.Visible) continue;
+                    if (option.OnClick != null) Add(new ButtonRow(option));
+                    else if (IsFallbackOrderOption(option)) Add(new FallbackOrderRow(option, GetPendingValue(option), state.Editable));
+                    else rows.Option(option, state.Editable);
                 }
             }
-            return rows;
+            rows.End();
         }
     }
 
@@ -608,7 +622,7 @@ internal static class OptionPageRuntime
                string.Equals(option.Key, LocalizationRuntime.FallbackOptionKey, StringComparison.Ordinal);
     }
 
-    private sealed record FallbackOrderRow(OptionDescriptor Option) : PageRow(FallbackHeaderHeight + LocalizationFallbackPolicy.DefaultOrder.Length * FallbackItemHeight + 16f)
+    private sealed record FallbackOrderRow(OptionDescriptor Option, string CurrentOrder, bool Editable) : PageRow(FallbackHeaderHeight + LocalizationFallbackPolicy.DefaultOrder.Length * FallbackItemHeight + 16f)
     {
         private const float FallbackHeaderHeight = 56f;
         private const float FallbackItemHeight = 32f;
@@ -630,18 +644,16 @@ internal static class OptionPageRuntime
                     wrap: true);
             }
 
-            if (Option.CanReset && OptionRuntime.IsEditable(Option))
+            if (Option.CanReset && Editable)
             {
                 AddButton(parent, width - ResetWidth, y + 18f, ResetWidth, OptionText.Reset.Translate(), () =>
                 {
                     SetPendingValue(Option, LocalizationFallbackPolicy.DefaultOrderString);
-                    RebuildAll(parent);
                 });
             }
 
-            var currentOrder = GetPendingValue(Option);
-            var tokens = LocalizationFallbackPolicy.NormalizeOrder(currentOrder);
-            var editable = OptionRuntime.IsEditable(Option);
+            var tokens = LocalizationFallbackPolicy.NormalizeOrder(CurrentOrder);
+            var editable = Editable;
             var listTop = y + FallbackHeaderHeight;
             var listPanel = UiPageLayout.CreateFlatPanel(parent, 12f, listTop, width - 24f,
                 tokens.Length * FallbackItemHeight + 8f,
@@ -670,7 +682,6 @@ internal static class OptionPageRuntime
                     {
                         var next = LocalizationFallbackPolicy.Move(GetPendingValue(Option), itemIndex, -1);
                         SetPendingValue(Option, next);
-                        RebuildAll(parent);
                     });
                 }
 
@@ -680,14 +691,13 @@ internal static class OptionPageRuntime
                     {
                         var next = LocalizationFallbackPolicy.Move(GetPendingValue(Option), itemIndex, 1);
                         SetPendingValue(Option, next);
-                        RebuildAll(parent);
                     });
                 }
             }
         }
     }
 
-    private sealed record GroupRow(string Title) : PageRow(GroupHeight)
+    private sealed record GroupRow(string Title, int Index) : PageRow(GroupHeight)
     {
         public override void Build(RectTransform parent, float y, float width)
         {
@@ -732,213 +742,6 @@ internal static class OptionPageRuntime
         }
     }
 
-    private sealed record OptionRow(OptionDescriptor Option, float RowHeightValue) : PageRow(RowHeightValue)
-    {
-        public override void Build(RectTransform parent, float y, float width)
-        {
-            var displayName = Option.DisplayName ?? Option.Key;
-            displayName = OptionRuntime.ResolveLabel(displayName);
-            float labelW = Math.Min(LabelWidth, width - ControlWidth - (Option.CanReset ? ResetWidth + 24f : 16f));
-            UiPageLayout.AddCenteredText(parent, 12f, y, Math.Max(140f, labelW), RowHeight,
-                displayName, UiPageLayout.BodyFontSize, UiTextTone.Body, TextAnchor.MiddleLeft, "dspcore-option-label",
-                wrap: true);
-            var tooltip = OptionRuntime.ResolveTooltip(Option);
-            if (tooltip != null)
-            {
-                tooltip = OptionRuntime.ResolveLabel(tooltip);
-                float tooltipHeight = Math.Max(TooltipLineHeight, RowHeightValue - RowHeight);
-                UiPageLayout.AddCenteredText(parent, 12f, y + RowHeight - 4f, Math.Max(140f, labelW), tooltipHeight,
-                    tooltip, UiPageLayout.HintFontSize, UiTextTone.Muted, TextAnchor.MiddleLeft,
-                    "dspcore-option-tooltip", wrap: true);
-            }
-
-            BuildControl(parent, y + RowHeight * 0.5f, width);
-            if (Option.CanReset && OptionRuntime.IsEditable(Option))
-            {
-                AddButton(parent, width - ResetWidth, y + RowHeight * 0.5f, ResetWidth, OptionText.Reset.Translate(), () =>
-                {
-                    SetPendingValue(Option, Option.DefaultValue);
-                    RebuildAll(parent);
-                });
-            }
-        }
-
-        private void BuildControl(RectTransform parent, float middleY, float width)
-        {
-            float rightReserve = Option.CanReset ? ResetWidth + 16f : 8f;
-            float controlX = Math.Max(160f, Math.Min(LabelWidth + 20f, width - ControlWidth - rightReserve));
-            bool editable = OptionRuntime.IsEditable(Option);
-            if (Option.Kind == OptionValueKind.Bool)
-            {
-                bool current = bool.TryParse(GetPendingValue(Option), out var value)
-                    ? value
-                    : bool.TryParse(Option.DefaultValue, out value) && value;
-                var checkBox = UiCheckBox.CreateCheckBox(parent, controlX, middleY, current, string.Empty, UiPageLayout.BodyFontSize);
-                checkBox.SetEnable(editable);
-                if (editable)
-                {
-                    checkBox.OnChecked += value => SetPendingValue(Option, value.ToString());
-                }
-
-                return;
-            }
-
-            if (Option.Kind == OptionValueKind.Enum && OptionRuntime.HasChoices(Option))
-            {
-                var current = GetPendingValue(Option);
-                var selected = OptionRuntime.FindChoiceIndex(Option, current);
-                if (selected < 0)
-                {
-                    selected = Math.Max(0, OptionRuntime.FindChoiceIndex(Option, Option.DefaultValue));
-                }
-
-                var choiceCount = OptionRuntime.ResolveChoiceCount(Option);
-                var combo = UiComboBox.CreateComboBox(parent, controlX, middleY)
-                    .WithItems(OptionRuntime.ResolveChoiceLabels(Option))
-                    .WithIndex(selected)
-                    .WithSize(ControlWidth, 0f)
-                    .WithFontSize(UiPageLayout.BodyFontSize);
-                combo.SetEditable(editable);
-                if (editable)
-                {
-                    combo.WithOnSelChanged(index =>
-                    {
-                        if ((uint)index < (uint)choiceCount)
-                        {
-                            SetPendingValue(Option, OptionRuntime.ResolveChoiceValue(Option, index));
-                        }
-                    });
-                }
-
-                return;
-            }
-
-            if ((Option.Kind == OptionValueKind.IntRange || Option.Kind == OptionValueKind.FloatRange || Option.Kind == OptionValueKind.DoubleRange) &&
-                Option.Minimum.HasValue &&
-                Option.Maximum.HasValue)
-            {
-                BuildRange(parent, controlX, middleY, editable);
-                return;
-            }
-
-            var input = CreateInput(parent, controlX, middleY, ControlWidth, GetPendingValue(Option));
-            input.interactable = editable;
-            if (editable)
-            {
-                var window = activeWindow;
-                input.onEndEdit.AddListener(value =>
-                {
-                    if (!ReferenceEquals(window, activeWindow)) return;
-                    if (!IsValid(Option.Kind, value))
-                    {
-                        input.text = GetPendingValue(Option);
-                        return;
-                    }
-
-                    SetPendingValue(Option, value);
-                });
-            }
-        }
-
-        private void BuildRange(RectTransform parent, float controlX, float middleY, bool editable)
-        {
-            NormalizeRangeBounds(Option.Minimum.GetValueOrDefault(), Option.Maximum.GetValueOrDefault(), out var minimum, out var maximum);
-            var value = ReadRangeValue(Option, minimum, maximum);
-            var fallbackFormat = Option.Kind == OptionValueKind.IntRange ? "F0" : "0.###";
-            var labelFormat = OptionRuntime.ResolveFormat(Option, fallbackFormat);
-            var slider = UiSlider.CreateSlider(parent, controlX, middleY, value, minimum, maximum, labelFormat, ControlWidth);
-            slider.SetLabelText(OptionRuntime.FormatNumber(Option, value, fallbackFormat));
-            slider.SetEnable(editable);
-            if (!editable)
-            {
-                return;
-            }
-
-            bool updatingRange = false;
-            slider.OnValueChanged += current =>
-            {
-                if (updatingRange) return;
-                updatingRange = true;
-                try
-                {
-                    var stepped = ApplyStep(current, Option.Step.GetValueOrDefault(), minimum, maximum);
-                    if (!Mathf.Approximately(stepped, slider.Value))
-                    {
-                        slider.Value = stepped;
-                    }
-
-                    if (Option.Kind == OptionValueKind.IntRange)
-                    {
-                        var text = Mathf.RoundToInt(stepped).ToString(CultureInfo.InvariantCulture);
-                        SetPendingValue(Option, text);
-                        slider.SetLabelText(OptionRuntime.FormatNumber(Option, Mathf.RoundToInt(stepped), fallbackFormat));
-                        return;
-                    }
-
-                    SetPendingValue(Option, stepped.ToString(CultureInfo.InvariantCulture));
-                    slider.SetLabelText(OptionRuntime.FormatNumber(Option, stepped, fallbackFormat));
-                }
-                finally
-                {
-                    updatingRange = false;
-                }
-            };
-        }
-    }
-
-    private static void RebuildAll(RectTransform node)
-    {
-        var root = node;
-        while (root != null && root.name != PageObjectName)
-        {
-            root = root.parent as RectTransform;
-        }
-
-        if (root == null)
-        {
-            return;
-        }
-
-        var host = root.GetComponent<UiOptionPageHost>();
-        host?.Rebuild(root);
-    }
-
-    private static InputField CreateInput(RectTransform parent, float x, float y, float width, string text)
-    {
-        var input = UnityEngine.Object.Instantiate(UIRoot.instance.uiGame.stationWindow.nameInput, parent, false);
-        input.gameObject.name = "dspcore-option-input";
-        var button = input.GetComponent<UIButton>();
-        if (button != null)
-        {
-            UnityEngine.Object.DestroyImmediate(button);
-        }
-
-        foreach (var trigger in input.GetComponentsInChildren<UnityEngine.UI.Youthcat.TextEventTrigger>(true))
-        {
-            if (trigger != null)
-            {
-                UnityEngine.Object.DestroyImmediate(trigger);
-            }
-        }
-
-        var image = input.GetComponent<Image>();
-        if (image != null)
-        {
-            image.color = new Color(1f, 1f, 1f, 0.05f);
-        }
-
-        var rect = input.transform as RectTransform;
-        rect.anchorMin = new Vector2(0f, 1f);
-        rect.anchorMax = new Vector2(0f, 1f);
-        rect.pivot = new Vector2(0f, 0.5f);
-        rect.anchoredPosition = new Vector2(x, -y);
-        rect.sizeDelta = new Vector2(width, rect.sizeDelta.y);
-        input.text = text;
-        input.textComponent.fontSize = UiPageLayout.BodyFontSize;
-        input.onValueChanged.RemoveAllListeners();
-        input.onEndEdit.RemoveAllListeners();
-        return input;
-    }
 
     private static void AddButton(RectTransform parent, float x, float y, float width, string text, UnityAction onClick)
     {
@@ -958,67 +761,6 @@ internal static class OptionPageRuntime
         button.button.onClick.AddListener(onClick);
     }
 
-    private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
-    private static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
-
-    private static bool TryParseFiniteFloat(string value)
-    {
-        return float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) && IsFinite(parsed);
-    }
-
-    private static bool TryParseFiniteDouble(string value)
-    {
-        return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) && IsFinite(parsed);
-    }
-
-    private static void NormalizeRangeBounds(float minimum, float maximum, out float safeMinimum, out float safeMaximum)
-    {
-        safeMinimum = IsFinite(minimum) ? minimum : 0f;
-        safeMaximum = IsFinite(maximum) && maximum >= safeMinimum ? maximum : safeMinimum;
-    }
-
-    private static float ReadRangeValue(OptionDescriptor option, float inputMinimum, float inputMaximum)
-    {
-        NormalizeRangeBounds(inputMinimum, inputMaximum, out var minimum, out var maximum);
-        var text = GetPendingValue(option);
-        if (!TryParseFiniteFloat(text))
-        {
-            if (!TryParseFiniteFloat(option.DefaultValue))
-            {
-                return minimum;
-            }
-        }
-
-        float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value);
-        if (!IsFinite(value))
-        {
-            float.TryParse(option.DefaultValue, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
-        }
-        return Math.Min(maximum, Math.Max(minimum, IsFinite(value) ? value : minimum));
-    }
-
-    private static float ApplyStep(float value, float step, float inputMinimum, float inputMaximum)
-    {
-        NormalizeRangeBounds(inputMinimum, inputMaximum, out var minimum, out var maximum);
-        if (!IsFinite(value)) value = minimum;
-        if (IsFinite(step) && step > 0f)
-        {
-            value = minimum + Mathf.Round((value - minimum) / step) * step;
-        }
-
-        return Math.Min(maximum, Math.Max(minimum, value));
-    }
-
-    private static bool IsValid(OptionValueKind kind, string value)
-    {
-        return kind switch
-        {
-            OptionValueKind.Int or OptionValueKind.IntRange => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out _),
-            OptionValueKind.Float or OptionValueKind.FloatRange => TryParseFiniteFloat(value),
-            OptionValueKind.Double or OptionValueKind.DoubleRange => TryParseFiniteDouble(value),
-            _ => true
-        };
-    }
 }
 
 internal static class OptionPageRuntimePatches

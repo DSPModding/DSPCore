@@ -14,6 +14,8 @@
 
 用 `mod.BindBuildingWindow<T>(itemId, bind)` 绑定原版建筑，或传本地键、`"other.mod:key"` 绑定模组建筑。窗口归调用方管理，释放句柄即解除绑定。详见[建筑窗口](Examples/BuildingWindow.md)。
 
+手动关闭专属窗口后，下一帧会回收旧实例。再次检查同一实体时只补开已关闭的绑定，包括关闭后同帧重新检查。其他模组仍在使用的窗口和检查器面板保持原样。
+
 ## 共享模组悬浮球
 
 在插件初始化时保存 `var entry = mod.AddHudEntry("settings", "FactoryTools.OpenSettings", Options.OpenWindow);` 返回的句柄。DSPCore 把各模组的操作按 `Order`、模组 GUID、本地 ID 升序放到同一个 **MOD** 球里，作者无需各自占用屏幕位置或接管输入。游戏 UI 就绪后才创建悬浮球。玩家可拖动它、单击展开或收起列表，在 DSPCore 设置页关闭或恢复「显示模组悬浮球」。默认显示，没人登记时没有悬浮球或点击区域。
@@ -46,8 +48,8 @@
 `mod.CreateWindow<T>(name, title)` 会创建并登记窗口。DSPCore 在运行时通过 `UiWindowRuntimePatches` 接入 `UIRoot`：
 
 - `UIRoot._OnOpen` 后初始化已登记窗口。
-- `UIRoot._OnUpdate` 后转发窗口更新；游戏暂停时仍刷新窗口。
-- 原版消息框和游戏窗口优先处理 Esc。`UIGame._OnUpdate` 结束时，若游戏正在运行且没有原版功能窗口、暂停菜单或全屏界面，未消耗的当帧 Esc 会收起展开的悬浮球列表。列表未展开时才尝试关闭最上层已激活的 DSPCore 功能窗口。
+- `UIRoot._OnUpdate` 后转发窗口更新，暂停和主菜单中也能刷新已打开的窗口。
+- 在游戏界面处理 Esc 之前，DSPCore 优先关闭最上层弹窗。输入框、暂停菜单和全屏界面保留优先权。主菜单中也可以关闭顶层弹窗。游戏中若无原版功能窗口、暂停菜单或全屏界面占用 Esc，再依次尝试收起悬浮球列表和关闭顶层功能窗口。
 - `UIGame.ShutAllFunctionWindow` 后关闭功能窗口。
 - `UIRoot._OnDestroy` 后释放并销毁窗口。
 
@@ -121,6 +123,7 @@ DSPCore 提供五套可直接继承或开箱呼出的窗口风格：
 ## 输入、滚动和确认
 
 - `Ui.InputField` 和 `Ui.NumberField` 都返回 `UiInputField`。`Field.text` 是正在编辑的文本，`Number` 是最近提交的数值。数值接受小数点和科学计数法，范围包含上下界。取消编辑、无法解析、非有限或越界时恢复上次值。只有有效提交才触发 `OnEndEdit`，程序调用 `SetText` 或 `SetNumber` 不触发提交。
+- 回车提交，Esc 取消当前编辑。两者都会释放该输入框的选择，关窗也只释放本窗口中的输入框。切换到另一个窗口或原版输入框后，旧窗口的清理不会取消新选择。
 - 用 `mod.OptionsSection("Preview").BindString("name", "")` 取得 `OptionEntry<string>`，传给 `Ui.InputField(parent, left, top, width, nameOption, onChanged)`。输入框高 30 像素。迁移原先默认宽度的窗口输入框时，传入 `width: 210`，行中线为 `y` 时传 `top: y - 15`。所属窗口自动记录输入框范围。可用 `input.Root.gameObject.name` 和 `input.Field.textComponent.fontSize` 调整节点名与字号。逐字编辑监听 `input.Field.onValueChanged`，有效提交监听 `input.OnEndEdit`。选项值变化时调用 `onChanged`，包括外部写入。取消编辑不会改动选项。
 - `Ui.ScrollView` 返回带裁剪和自动隐藏滚动条的 `UiScrollView`。把子控件放在 `Content`，排版后调用 `SetContentHeight` 传入实际总高度。高度必须有限且非负，短内容铺满可视区，缩短时保留能显示的原滚动位置。`ScrollToTop()` 停止惯性并回顶。
 - `UiDialogs.Confirm(title, message, onConfirm, onCancel)` 复用共享弹窗。关闭或替换只取消一次，确认后关闭不再取消。`UiTips.Popup(message)` 按调用时语言显示一次原版提示。传入本地化键后，切换语言会刷新信号提示、输入占位符、打开的弹窗和分页内容，保留当前输入与回调。
@@ -143,7 +146,9 @@ var root = GridDsl.Grid(
     ]);
 ```
 
-`GridDsl.BuildLayout(window, parent, root)` 会把布局节点构造成 `RectTransform` 层级。
+用 `window.Content` 放置普通窗口的控件和网格。内容区留出顶部 48 像素标题栏及左右和底部各 24 像素。`GridDsl.BuildLayout(window, parent, root)` 收到窗口本体时自动使用这个内容区，传入嵌套面板时按面板实际尺寸排布。`Ui.ColumnButton` 使用父容器宽度。
+
+表单可直接用 `GridDsl.CheckBoxNode(option, label)`、`SliderNode(option, values)`、`LabeledSliderNode(option, label, mapper)` 和 `LabeledComboBoxNode(option, label, items)`。`InputFieldNode(option)` 在提交时写回字符串，`NumberFieldNode(value, min, max)` 可在 `OnBuilt` 里订阅输入框的 `OnEndEdit`。输入框高 30 像素，建议为表单预留至少 30 像素行高。按钮和下拉框使用分配的格高。
 
 用 `GridDsl.Px` 和 `GridDsl.Fr` 定义轨道。轨道数值和边距必须为非负有限值，无效行列间隙按零处理。缺少位置、越界单元格、非正或越界跨度会在索引前被拒绝。单个文字和按钮用 `TextNode`、`ButtonNode`。其他控件可用 `GridDsl.Node((_, row) => Ui.CheckBox(row, 0, 20, enabled)).At(0, 0)` 放入网格。详见[窗口示例](Examples/WindowScaffoldExample.cs)。
 

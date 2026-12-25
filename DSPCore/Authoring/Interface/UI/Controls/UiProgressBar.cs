@@ -100,7 +100,7 @@ public static partial class Ui
     {
         var window = OptionBindingCleanup.FindWindow(parent);
         var bar = UiProgressBar.CreateProgressBar(parent, objectName, left, top, width, height, fillColor, trackColor);
-        if (window != null) window.TrackControlBounds(left, top, bar.RectTrans.sizeDelta);
+        if (window != null) window.TrackControlBounds(left, top + height / 2f, bar.RectTrans.sizeDelta);
         return bar;
     }
 }

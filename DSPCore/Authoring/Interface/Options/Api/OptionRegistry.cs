@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 
 namespace DSPCore;
@@ -19,7 +18,7 @@ internal sealed class OptionRegistry
     private readonly Dictionary<(string Owner, string Page), OptionPageDescriptor> pages = new();
     private readonly Dictionary<(string Section, string Key), string> legacyOwners = new();
     private readonly Dictionary<(string Owner, string Section, string Key), string> fallbackValues = new();
-    private readonly Dictionary<(string Owner, string Section, string Key), List<Action<string>>> changeListeners = new();
+    private readonly Dictionary<(string Owner, string Section, string Key), ValueSource> sources = new();
     private readonly object listenerSync = new();
 
     public OptionRegistry()
@@ -33,6 +32,7 @@ internal sealed class OptionRegistry
     }
 
     public string OwnerModGuid => root == null ? string.Empty : ownerModGuid;
+    internal int LayoutRevision { get; private set; }
 
     private OptionRegistry Storage => root ?? this;
 
@@ -78,6 +78,7 @@ internal sealed class OptionRegistry
             ? descriptor
             : descriptor with { OwnerModGuid = owner };
         storage.descriptors[KeyOf(owner, stored.Section, stored.Key)] = stored;
+        storage.LayoutRevision++;
         var legacy = (stored.Section, stored.Key);
         if (owner.Length == 0 || !storage.legacyOwners.ContainsKey(legacy)) storage.legacyOwners[legacy] = owner;
         OptionRuntime.BindIfReady(stored);
@@ -111,6 +112,7 @@ internal sealed class OptionRegistry
             ? descriptor
             : descriptor with { OwnerModGuid = owner };
         storage.pages[(owner, stored.PageId)] = stored;
+        storage.LayoutRevision++;
     }
 
     public string GetString(string section, string key)
@@ -160,25 +162,37 @@ internal sealed class OptionRegistry
         NotifyChanged(owner, section, key, value);
     }
 
-    internal void SubscribeChanged(string section, string key, Action<string> listener)
+    // Handles without listeners read the shared value lazily and are not rooted by the registry.
+    internal sealed class ValueSource(string value)
     {
-        SubscribeChanged(string.Empty, section, key, listener);
+        internal string Raw { get; private set; } = value;
+        internal event Action<string>? Changed;
+
+        internal void Publish(string next)
+        {
+            Raw = next;
+            Changed?.Invoke(next);
+        }
     }
 
-    internal void SubscribeChanged(string? ownerModGuid, string section, string key, Action<string> listener)
+    internal string LastValidValue(OptionDescriptor option)
     {
         var storage = Storage;
-        var owner = root != null ? this.ownerModGuid : NormalizeOwner(ownerModGuid);
+        var key = KeyOf(option.OwnerModGuid, option.Section, option.Key);
+        lock (storage.listenerSync)
+            return storage.sources.TryGetValue(key, out var source) && OptionRuntime.IsValidValue(option.Kind, source.Raw)
+                ? source.Raw : option.DefaultValue;
+    }
+
+    internal ValueSource SourceFor(string owner, string section, string key)
+    {
+        var storage = Storage;
         var optionKey = KeyOf(owner, section, key);
         lock (storage.listenerSync)
         {
-            if (!storage.changeListeners.TryGetValue(optionKey, out var listeners))
-            {
-                listeners = new List<Action<string>>();
-                storage.changeListeners[optionKey] = listeners;
-            }
-
-            listeners.Add(listener);
+            if (!storage.sources.TryGetValue(optionKey, out var source))
+                storage.sources[optionKey] = source = new ValueSource(GetStringForOwner(owner, section, key));
+            return source;
         }
     }
 
@@ -195,21 +209,10 @@ internal sealed class OptionRegistry
     private void NotifyChangedCore((string Owner, string Section, string Key) optionKey, string newValue)
     {
         var storage = Storage;
-        Action<string>[] snapshot;
-        lock (storage.listenerSync)
-        {
-            if (!storage.changeListeners.TryGetValue(optionKey, out var listeners) || listeners.Count == 0)
-            {
-                return;
-            }
-
-            snapshot = listeners.ToArray();
-        }
-
-        for (var i = 0; i < snapshot.Length; i++)
-        {
-            snapshot[i](newValue);
-        }
+        ValueSource? source;
+        lock (storage.listenerSync) storage.sources.TryGetValue(optionKey, out source);
+        source?.Publish(newValue);
+        OptionRuntime.NotifyPresentationChanged(optionKey.Owner, optionKey.Section, optionKey.Key);
     }
 
     public bool GetBool(string section, string key, bool fallback = false)
@@ -224,29 +227,18 @@ internal sealed class OptionRegistry
 
     public float GetFloat(string section, string key, float fallback = 0f)
     {
-        var text = GetString(section, key);
-        if (float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var invariantValue))
-        {
-            return invariantValue;
-        }
-
-        return float.TryParse(text, out var value) ? value : fallback;
+        return Options.ParseFloat(GetString(section, key), fallback);
     }
 
     public double GetDouble(string section, string key, double fallback = 0d)
     {
-        var text = GetString(section, key);
-        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var invariantValue))
-        {
-            return invariantValue;
-        }
-
-        return double.TryParse(text, out var value) ? value : fallback;
+        return Options.ParseDouble(GetString(section, key), fallback);
     }
 
     internal void RegisterButton(OptionPage page, string section, string key, string labelKey, Action onClick)
     {
         var owner = page.OwnerModGuid;
+        Storage.LayoutRevision++;
         Storage.buttons[KeyOf(owner, section, key)] = new OptionDescriptor(section, key, string.Empty, string.Empty,
             page.PageId, DisplayName: labelKey)
         {
@@ -349,6 +341,7 @@ internal sealed class OptionRegistry
         }
 
         storage.descriptors[optionKey] = updated with { OwnerModGuid = owner, Section = existing.Section, Key = existing.Key };
+        storage.LayoutRevision++;
         return true;
     }
 

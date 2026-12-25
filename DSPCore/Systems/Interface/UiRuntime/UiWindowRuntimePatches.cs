@@ -31,9 +31,12 @@ internal static class UiWindowRuntimePatches
     [HarmonyPatch(typeof(UIRoot), "_OnUpdate")]
     private static void UIRoot_OnUpdate_Postfix(UIRoot __instance)
     {
+        if (!ReferenceEquals(__instance, UIRoot.instance)) return;
         if (BuildingWindowRuntime.HasBindings)
             BuildingWindowRuntime.Tick(GameMain.isRunning ? GameMain.mainPlayer?.factory : null);
         UiWindowManager.UpdateAllWindows();
+        if (!GameMain.isRunning && VFInput.escape && !VFInput.delayedEscape && !UiInputField.HasInputFocus() &&
+            UiWindowManager.TryCloseTopDialogForEscape()) VFInput.UseEscape();
         UiResearchResultDialogRuntime.Tick();
         if (HudRuntime.HasEntries && ReferenceEquals(__instance, UIRoot.instance))
         {
@@ -139,7 +142,16 @@ internal static class UiWindowRuntimePatches
         return !UiWindowManager.TryCloseForInventory(GameMain.isRunning, UiInputField.HasInputFocus(), vanillaActive);
     }
 
-    // 原版消息框与游戏窗口先处理本帧输入，未消费的 Esc 才交给模组窗口。
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(UIGame), "_OnUpdate")]
+    private static void BeforeGameInput(UIGame __instance)
+    {
+        if (__instance.active && GameMain.isRunning && VFInput.escape && !VFInput.delayedEscape &&
+            !UiInputField.HasInputFocus() && !VFInput.inFullscreenGUI && !__instance.escMenu.active &&
+            UiWindowManager.TryCloseTopDialogForEscape()) VFInput.UseEscape();
+    }
+
+    // 普通窗口只接收原版未消费的 Esc。
     [HarmonyPostfix]
     [HarmonyPatch(typeof(UIGame), "_OnUpdate")]
     private static void AfterGameInput(UIGame __instance)

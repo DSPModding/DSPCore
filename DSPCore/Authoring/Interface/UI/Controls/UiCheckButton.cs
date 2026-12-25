@@ -53,7 +53,7 @@ public class UiCheckButton : MonoBehaviour {
                 txt.rectTransform.anchorMax = new(0f, 1f);
                 txt.rectTransform.anchorMin = new(0f, 1f);
                 txt.rectTransform.pivot = new(0f, 1f);
-                txt.rectTransform.localPosition = new(0f, 0f, 0f);
+                txt.rectTransform.anchoredPosition = Vector2.zero;
             }
             var localizer = comp.GetComponent<Localizer>();
             if (localizer) DestroyImmediate(localizer);
@@ -183,12 +183,12 @@ public class UiCheckButton : MonoBehaviour {
         var width = RectTrans.sizeDelta.x;
         var height = RectTrans.sizeDelta.y;
         if (LabelText != null) {
-            LabelText.rectTransform.localPosition = new(Icon != null ? _iconWidth : 0f, 0f, 0f);
+            LabelText.rectTransform.anchoredPosition = new(Icon != null ? _iconWidth : 0f, 0f);
             LabelText.rectTransform.sizeDelta = new(Icon != null ? width - _iconWidth : width, height);
         }
         if (Icon != null) {
             Icon.rectTransform.sizeDelta = new(_iconWidth, _iconWidth);
-            Icon.rectTransform.localPosition = new(0f, -height * 0.5f, 0f);
+            Icon.rectTransform.anchoredPosition = new(0f, -height * 0.5f);
         }
     }
 
@@ -226,7 +226,7 @@ public class UiCheckButton : MonoBehaviour {
             rect.anchorMin = new(0f, 1f);
             rect.pivot = new(0f, 0.5f);
             var height = RectTrans.sizeDelta.y;
-            rect.localPosition = new(0f, -height * 0.5f, 0f);
+            rect.anchoredPosition = new(0f, -height * 0.5f);
             iconGo.SetActive(sprite != null);
             UpdateSize();
         } else {

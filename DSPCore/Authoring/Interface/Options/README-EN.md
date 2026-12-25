@@ -142,17 +142,21 @@ var ratio = section.BindDouble("Ratio", 0.25d, "Double precision ratio").Display
 Options.OpenWindow();
 ```
 
-The "Mod Settings" tab inside the vanilla option window uses a two-pane left-mod / right-options layout: `BindBool` uses a checkbox, `BindEnum` and `BindChoice` use a dropdown, `BindIntRange` / `BindFloatRange` / `BindDoubleRange` use sliders, and `BindString` / `BindInt` / `BindFloat` / `BindDouble` use input fields. The page must be opened after `UIRoot` is initialized; author code can call `Options.OpenWindow()` from a custom button, key bind, or UI callback. GlobalSaves has no player-facing window and there is no GlobalSaves settings-window entry.
+The "Mod Settings" tab inside the vanilla option window uses a two-pane left-mod / right-options layout: `BindBool` uses a checkbox, `BindEnum` and `BindChoice` use a dropdown, `BindIntRange` / `BindFloatRange` / `BindDoubleRange` use sliders, and `BindString` / `BindInt` / `BindFloat` / `BindDouble` use input fields. The page must be opened after `UIRoot` is initialized; author code can call `Options.OpenWindow()` from a custom button, key bind, or UI callback. GlobalData has no player-facing window and there is no GlobalData settings-window entry.
 
 ## Option Metadata And Condition Behavior
 
 `UiOptionPanelWindow` and the vanilla settings tab read the same descriptor. A custom dropdown can bind the handle returned by `BindChoice` and releases its subscription when the control is destroyed.
 
+Both settings surfaces keep the scroll view and unaffected controls when a slider moves, an option resets or a value changes. Changing a condition only adds, removes or replaces the affected rows. In Mod Settings, `VisibleWhen`, `EnabledWhen` and `ReadOnlyWhen` can read pending edits through `entry.Value`. Preview is scoped by owner, section and key. It leaves configuration files and `OnChanged` subscribers untouched. Apply skips hidden, disabled and read-only rows. Closing discards remaining edits. The standalone panel writes immediately and reads committed values.
+
 Fluent `OptionEntry<T>` metadata updates the same descriptor read by the vanilla Mod Settings tab and author custom `UiWindow` controls. `Format` drives slider labels, and `Choices` drives dropdowns and discrete sliders. Conditions are evaluated on open, tab switch, and rebuild. Changing an option value or `OptionEntry` metadata at runtime refreshes visibility, availability, and tooltips in the vanilla Mod Settings tab, `UiOptionPanelWindow`, and bound controls; controls that depend on external non-option state still need an author-triggered rebuild.
 
 A translated option description key is resolved in the current language when bound to `.cfg`, falling back to the raw key when no translation exists. Settings pages measure wrapped tooltip lines so long hints do not overlap the following row. `Float` / `Double` writes reject `NaN`, `Infinity`, and `-Infinity`; invalid input fields revert to the current value, and slider step correction does not commit twice on synchronous reentry. `OptionEntry<T>.OnChanged(...)` isolates each subscriber exception so one failing handler does not block other subscribers or cache updates.
 
-`entry.Choices(...)` is the single choice list, typed `OptionChoice[]`, carrying each raw value and optional display name; `BindEnum` builds choices from enum names, while `BindChoice` and `.Choices(...)` can replace display names. `entry.ShowInSettings()` controls vanilla settings-tab visibility. An invalid numeric `entry.Format(...)` falls back to the default format instead of interrupting tab switches for every mod's settings page; range sliders normalize non-finite bounds to a finite range, and invalid input or steps never write `NaN` or `Infinity`.
+`entry.Choices(...)` takes an `OptionChoice[]` of raw values and optional display names. `BindEnum` generates choices from enum names. Use `BindChoice` or `.Choices(...)` to replace display names. `entry.ShowInSettings()` controls visibility in Mod Settings. Invalid `Format` strings use the default numeric format.
+
+Nonfinite defaults, limits or steps and reversed bounds raise `ArgumentOutOfRangeException` before registration. `BindDoubleRange` and the double overload of `BindExisting` retain both limits and the step as `double`. Unity supplies a normalized thumb position. DSPCore snaps in the actual range and writes a round-trip number. Track pixels and thumb precision still limit what a drag can select. Use `BindDouble` for precise text entry. Disposing the handle from `OnChanged` removes only that subscription. An existing option handle continues to read new values.
 
 ## Boundaries
 

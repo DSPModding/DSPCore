@@ -1,7 +1,6 @@
 #nullable disable
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using UnityEngine;
 
@@ -15,15 +14,16 @@ public class UiOptionPanelWindow : UiWindow
 {
     private const float PanelWidth = 720f;
     private const float PanelHeight = 560f;
-    private const float RowHeight = 42f;
-    private const float TooltipLineHeight = 18f;
     private const float ControlWidth = 220f;
-    private const float ResetWidth = 76f;
 
     private Func<IReadOnlyList<OptionDescriptor>> optionSource;
     private RectTransform contentHost;
     private string subtitle = string.Empty;
     private bool rebuildPending;
+    private OptionRows rows;
+    private GameObject emptyText;
+    private IReadOnlyList<OptionDescriptor> options;
+    private int layoutRevision;
 
     /// <summary>
     /// 绑定要在此窗口中展示的配置分区（包含未加入原版设置页的配置项）。
@@ -121,9 +121,9 @@ public class UiOptionPanelWindow : UiWindow
     protected override void _OnUpdate()
     {
         base._OnUpdate();
-        if (!rebuildPending) return;
+        if (!rebuildPending && layoutRevision == DspCore.Options.LayoutRevision) return;
         rebuildPending = false;
-        RebuildOptions();
+        RefreshRows();
     }
 
     /// <summary>释放窗口订阅并通知清理回调。Releases window subscriptions and notifies cleanup handlers.</summary>
@@ -148,10 +148,10 @@ public class UiOptionPanelWindow : UiWindow
         if (contentHost == null) return;
         for (int i = contentHost.childCount - 1; i >= 0; i--)
         {
+            contentHost.GetChild(i).gameObject.SetActive(false);
             Destroy(contentHost.GetChild(i).gameObject);
         }
 
-        var options = (optionSource?.Invoke() ?? Array.Empty<OptionDescriptor>()).Where(OptionRuntime.IsVisible).ToList();
         float bodyWidth = contentHost.sizeDelta.x;
         float topOffset = 0f;
         if (!string.IsNullOrWhiteSpace(subtitle))
@@ -163,190 +163,50 @@ public class UiOptionPanelWindow : UiWindow
         }
 
         float scrollHeight = Math.Max(120f, contentHost.sizeDelta.y - topOffset);
-        if (options.Count == 0)
-        {
-            UiPageLayout.AddCenteredText(contentHost, 0f, topOffset, bodyWidth, scrollHeight,
-                OptionText.NoOptions, UiPageLayout.BodyFontSize, UiTextTone.Muted, TextAnchor.MiddleCenter,
-                "option-panel-empty-text", wrap: true);
-            return;
-        }
+        emptyText = UiPageLayout.AddCenteredText(contentHost, 0f, topOffset, bodyWidth, scrollHeight,
+            OptionText.NoOptions, UiPageLayout.BodyFontSize, UiTextTone.Muted, TextAnchor.MiddleCenter,
+            "option-panel-empty-text", wrap: true).gameObject;
 
         if (topOffset > 0f)
         {
             UiPageLayout.AddHorizontalDivider(contentHost, 0f, topOffset - 3f, bodyWidth, UiPageLayout.DividerColor, 1f, "option-panel-subtitle-line");
         }
 
-        float rowWidth = bodyWidth - 16f;
-        var rowHeights = options.Select(option => MeasureRowHeight(option, rowWidth)).ToArray();
-        float contentHeight = Math.Max(scrollHeight, rowHeights.Sum() + options.Count * 6f + 12f);
-        var scrollContent = UiPageLayout.CreateScrollableArea(contentHost, 0f, topOffset, bodyWidth, scrollHeight,
-            contentHeight, "option-panel-scroll");
-        float y = 6f;
-        for (int i = 0; i < options.Count; i++)
-        {
-            float rowHeight = rowHeights[i];
-            BuildRow(scrollContent, options[i], y, rowWidth, rowHeight);
-            if (i + 1 < options.Count)
-            {
-                UiPageLayout.AddHorizontalDivider(scrollContent, 12f, y + rowHeight + 2f, rowWidth - 16f, UiPageLayout.RowDividerColor, 1f, "option-row-line-" + i);
-            }
-            y += rowHeight + 6f;
-        }
+        var scroll = Ui.ScrollView(contentHost, 0f, topOffset, bodyWidth, scrollHeight, objectName: "option-panel-scroll");
+        rows = new OptionRows(scroll, bodyWidth - 16f, ControlWidth, 6f, Read, Commit);
+        options = null;
+        RefreshRows();
     }
 
-    private static float ResolveLabelWidth(OptionDescriptor option, float width)
+    private void RefreshRows()
     {
-        float rightReserve = option.CanReset ? ResetWidth + 16f : 8f;
-        float controlX = Math.Max(180f, width - ControlWidth - rightReserve);
-        return Math.Max(140f, controlX - 24f);
+        if (rows == null) return;
+        if (options == null || layoutRevision != DspCore.Options.LayoutRevision)
+        {
+            layoutRevision = DspCore.Options.LayoutRevision;
+            options = optionSource?.Invoke() ?? Array.Empty<OptionDescriptor>();
+        }
+        rows.Begin();
+        bool any = false;
+        foreach (var option in options)
+        {
+            if (!OptionRuntime.IsVisible(option)) continue;
+            rows.Option(option, OptionRuntime.IsEditable(option));
+            any = true;
+        }
+        rows.End();
+        emptyText.SetActive(!any);
     }
 
-    private static float MeasureRowHeight(OptionDescriptor option, float width)
+    private static string Read(OptionDescriptor option) =>
+        DspCore.Options.GetStringForOwner(option.OwnerModGuid, option.Section, option.Key);
+
+    private void Commit(OptionDescriptor option, string value)
     {
-        var tooltip = OptionRuntime.ResolveTooltip(option);
-        if (tooltip == null) return RowHeight;
-        float labelWidth = ResolveLabelWidth(option, width);
-        float tooltipHeight = OptionRuntime.ResolveTooltipHeight(option, labelWidth, UiPageLayout.HintFontSize, TooltipLineHeight);
-        return RowHeight + tooltipHeight;
-    }
-
-    private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
-    private static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
-
-    private static float ApplyPanelStep(float value, float step, float minimum, float maximum)
-    {
-        if (!IsFinite(value)) value = minimum;
-        if (IsFinite(step) && step > 0f)
-        {
-            value = minimum + Mathf.Round((value - minimum) / step) * step;
-        }
-        return Math.Min(maximum, Math.Max(minimum, value));
-    }
-
-    private void BuildRow(RectTransform parent, OptionDescriptor option, float y, float width, float rowHeight)
-    {
-        string displayName = option.DisplayName ?? option.Key;
-        displayName = ModResources.Translate(displayName, fallback: displayName);
-        float controlX = Math.Max(180f, width - ControlWidth - (option.CanReset ? ResetWidth + 16f : 8f));
-        float labelWidth = ResolveLabelWidth(option, width);
-        float middleY = y + RowHeight * 0.5f;
-
-        UiPageLayout.AddCenteredText(parent, 12f, y, labelWidth, RowHeight,
-            displayName, UiPageLayout.BodyFontSize, UiTextTone.Body, TextAnchor.MiddleLeft, "option-row-label",
-            wrap: true);
-
-        bool editable = OptionRuntime.IsEditable(option);
-        var tooltip = OptionRuntime.ResolveTooltip(option);
-        if (!string.IsNullOrEmpty(tooltip))
-        {
-            float tooltipHeight = Math.Max(TooltipLineHeight, rowHeight - RowHeight);
-            UiPageLayout.AddCenteredText(parent, 12f, y + RowHeight - 4f, labelWidth, tooltipHeight,
-                ModResources.Translate(tooltip, fallback: tooltip), UiPageLayout.HintFontSize, UiTextTone.Muted,
-                TextAnchor.MiddleLeft, "option-row-tooltip", wrap: true);
-        }
-        string currentRaw = DspCore.Options.GetStringForOwner(option.OwnerModGuid, option.Section, option.Key);
-        void Commit(string next)
-        {
-            if (!OptionRuntime.IsEditable(option)) return;
-            if (!OptionRuntime.SetString(option.OwnerModGuid, option.Section, option.Key, next))
-            {
-                DspCore.Options.SetFallbackValue(option.OwnerModGuid, option.Section, option.Key, next);
-            }
-        }
-
-        if (option.Kind == OptionValueKind.Bool)
-        {
-            bool current = bool.TryParse(currentRaw, out var parsed) ? parsed : bool.TryParse(option.DefaultValue, out parsed) && parsed;
-            var cb = UiCheckBox.CreateCheckBox(parent, controlX, middleY, current, string.Empty, UiPageLayout.BodyFontSize);
-            cb.SetEnable(editable);
-            cb.OnChecked += value => Commit(value.ToString());
-        }
-        else if (option.Kind == OptionValueKind.Enum && OptionRuntime.HasChoices(option))
-        {
-            int selected = OptionRuntime.FindChoiceIndex(option, currentRaw);
-            if (selected < 0) selected = Math.Max(0, OptionRuntime.FindChoiceIndex(option, option.DefaultValue));
-            UiComboBox.CreateComboBox(parent, controlX, middleY)
-                .WithItems(OptionRuntime.ResolveChoiceLabels(option))
-                .WithIndex(selected)
-                .WithSize(ControlWidth, 0f)
-                .WithFontSize(UiPageLayout.BodyFontSize)
-                .WithOnSelChanged(idx =>
-                {
-                    if ((uint)idx < (uint)OptionRuntime.ResolveChoiceCount(option)) Commit(OptionRuntime.ResolveChoiceValue(option, idx));
-                }).SetEditable(editable);
-        }
-        else if ((option.Kind == OptionValueKind.IntRange || option.Kind == OptionValueKind.FloatRange || option.Kind == OptionValueKind.DoubleRange)
-                 && option.Minimum.HasValue && option.Maximum.HasValue)
-        {
-            float min = option.Minimum.Value;
-            float max = option.Maximum.Value;
-            if (!IsFinite(min)) min = 0f;
-            if (!IsFinite(max) || max < min) max = min;
-            if (!float.TryParse(currentRaw, NumberStyles.Float, CultureInfo.InvariantCulture, out float val) || !IsFinite(val))
-            {
-                if (!float.TryParse(option.DefaultValue, NumberStyles.Float, CultureInfo.InvariantCulture, out val) || !IsFinite(val))
-                {
-                    val = min;
-                }
-            }
-            val = Math.Min(max, Math.Max(min, val));
-            var slider = UiSlider.CreateSlider(parent, controlX, middleY, val, min, max,
-                option.Kind == OptionValueKind.IntRange ? "F0" : "0.###", ControlWidth);
-            var format = option.Kind == OptionValueKind.IntRange ? "F0" : "0.###";
-            slider.SetLabelText(OptionRuntime.FormatNumber(option, val, format));
-            slider.SetEnable(editable);
-            bool syncingSlider = false;
-            slider.OnValueChanged += value =>
-            {
-                if (syncingSlider) return;
-                syncingSlider = true;
-                try
-                {
-                    float step = option.Step.GetValueOrDefault();
-                    float stepped = ApplyPanelStep(value, step, min, max);
-                    if (!Mathf.Approximately(stepped, slider.Value)) slider.Value = stepped;
-                    string formatted = option.Kind == OptionValueKind.IntRange
-                        ? Mathf.RoundToInt(stepped).ToString(CultureInfo.InvariantCulture)
-                        : stepped.ToString(CultureInfo.InvariantCulture);
-                    Commit(formatted);
-                    slider.SetLabelText(OptionRuntime.FormatNumber(option, stepped, format));
-                }
-                finally
-                {
-                    syncingSlider = false;
-                }
-            };
-        }
-        else
-        {
-            var input = Ui.InputField(parent, controlX, middleY - UiInputField.Height / 2f, ControlWidth, currentRaw);
-            input.Root.gameObject.name = "option-row-input";
-            input.Field.interactable = editable;
-            input.OnEndEdit += value =>
-            {
-                bool valid = option.Kind switch
-                {
-                    OptionValueKind.Int or OptionValueKind.IntRange => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out _),
-                    OptionValueKind.Float or OptionValueKind.FloatRange => float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var f) && IsFinite(f),
-                    OptionValueKind.Double or OptionValueKind.DoubleRange => double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && IsFinite(d),
-                    _ => true
-                };
-                if (!valid)
-                {
-                    RebuildOptions();
-                    return;
-                }
-                Commit(value);
-            };
-        }
-
-        if (editable && option.CanReset)
-        {
-            AddButton(parent, width - ResetWidth, middleY, OptionText.Reset, () =>
-            {
-                Commit(option.DefaultValue);
-                RebuildOptions();
-            }, ResetWidth, UiPageLayout.BodyFontSize, "option-row-reset");
-        }
+        if (!active || !OptionRuntime.IsVisible(option) || !OptionRuntime.IsEditable(option)) return;
+        if (!OptionRuntime.TryGetString(option.OwnerModGuid, option.Section, option.Key, out _))
+            DspCore.Options.SetFallbackValue(option.OwnerModGuid, option.Section, option.Key, value);
+        else OptionRuntime.SetString(option.OwnerModGuid, option.Section, option.Key, value);
+        rebuildPending = true;
     }
 }

@@ -69,6 +69,7 @@ namespace UnityEngine.UI
 
     public class Slider : Selectable
     {
+        public bool wholeNumbers;
         private float min = 0f;
         private float max = 1f;
         private float current;

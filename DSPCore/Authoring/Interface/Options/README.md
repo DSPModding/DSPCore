@@ -142,17 +142,21 @@ var ratio = section.BindDouble("Ratio", 0.25d, "双精度倍率").DisplayName("�
 Options.OpenWindow();
 ```
 
-原版设置窗口末页的「模组设置」分页采用左侧模组列表 + 右侧滚动配置区的双栏布局：`BindBool` 使用复选框，`BindEnum` / `BindChoice` 使用下拉框，`BindIntRange` / `BindFloatRange` / `BindDoubleRange` 使用滑条，`BindString` / `BindInt` / `BindFloat` / `BindDouble` 使用输入框。窗口必须在 `UIRoot` 初始化后打开；作者代码可从自己的按钮、快捷键或 UI 回调调用 `Options.OpenWindow()`。GlobalSaves 不提供玩家窗口，也没有全局存档设置窗口入口。
+原版设置窗口末页的「模组设置」分页采用左侧模组列表 + 右侧滚动配置区的双栏布局：`BindBool` 使用复选框，`BindEnum` / `BindChoice` 使用下拉框，`BindIntRange` / `BindFloatRange` / `BindDoubleRange` 使用滑条，`BindString` / `BindInt` / `BindFloat` / `BindDouble` 使用输入框。窗口必须在 `UIRoot` 初始化后打开；作者代码可从自己的按钮、快捷键或 UI 回调调用 `Options.OpenWindow()`。GlobalData 不提供玩家窗口，也没有全局存档设置窗口入口。
 
 ## 配置项展示与条件行为
 
 `UiOptionPanelWindow` 和原版设置页读取同一份描述。自建下拉框可绑定 `BindChoice` 返回的句柄，窗口销毁时自动退订。
 
+拖动滑条、重置或修改值时，两种设置页都保留滚动容器和未受影响的控件。条件改变时只增减或替换受影响的行。原版分页的 `VisibleWhen`、`EnabledWhen`、`ReadOnlyWhen` 在判断时能通过 `entry.Value` 预览尚未应用的编辑。预览按模组、分区和键隔离，不写配置，也不触发 `OnChanged`。点击应用时跳过已隐藏、禁用或只读的项，关闭时丢弃余下编辑。独立面板直接写回，读取已生效的值。
+
 `OptionEntry<T>` 的流式元数据写入后落到同一份配置描述，原版「模组设置」分页与作者自定义 `UiWindow` 控件读取同一来源。`Format` 同时作用于滑条标签，`Choices` 用于下拉框与离散滑条；条件会在分页或面板打开、切换与重建时求值。运行中修改配置值或 `OptionEntry` 元数据时，原版「模组设置」分页、`UiOptionPanelWindow` 与绑定控件会刷新可见性、可用性和提示；依赖非配置外部状态的控件仍由作者在状态变化后重建。
 
 配置项的描述若为本地化键，绑定 `.cfg` 时会按当前语言翻译，缺失翻译则保留原键文本。设置页会按换行后的实际行数计算长提示行高，避免多行提示与下一行控件重叠。`Float` / `Double` 写入会拒绝 `NaN`、`Infinity` 和 `-Infinity`；非法输入框值会回滚为当前值，滑条步进纠正不会因同步重入重复提交。`OptionEntry<T>.OnChanged(...)` 逐个隔离订阅者异常，单个订阅者抛错不会阻断其他订阅者或缓存更新。
 
-`entry.Choices(...)` 是唯一的候选列表，类型为 `OptionChoice[]`，每项同时提供原始值与可选显示名称；`BindEnum` 会以枚举名称生成候选项，`BindChoice` 与 `.Choices(...)` 可替换显示名称。`entry.ShowInSettings()` 控制原版设置页可见性；`entry.Format(...)` 的非法数字格式会回退到默认格式，不会因单个模组的声明错误在切换分页时中断其他模组的设置页；范围滑条遇到非有限上下界会归一化为有限范围，非法输入和步进不会写入 `NaN` 或 `Infinity`。
+`entry.Choices(...)` 接受同时记录原始值与显示名称的 `OptionChoice[]`。`BindEnum` 从枚举名称生成候选项，`BindChoice` 与 `.Choices(...)` 可替换显示名称。`entry.ShowInSettings()` 控制原版设置页可见性。非法 `Format` 回退到默认格式。
+
+声明非有限默认值、边界或步长，以及反向区间会抛出 `ArgumentOutOfRangeException`，该声明不会登记。`BindDoubleRange` 与 `BindExisting` 的双精度上下界和步长均按 `double` 保留。Unity 滑块只传递归一化位置，步进按实际范围计算，写回使用可往返的数值格式。滑块分辨率仍受轨道像素和位置精度限制。需要精确录入时可用 `BindDouble`。释放 `OnChanged` 的返回句柄只移除本次订阅，保留的选项句柄仍可读取新值。
 
 ## 边界
 

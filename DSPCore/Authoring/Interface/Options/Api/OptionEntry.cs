@@ -13,6 +13,9 @@ public sealed class OptionEntry<T>
     private readonly Func<string, T> parser;
     private readonly Func<T, string> formatter;
     private readonly string ownerModGuid;
+    private readonly OptionRegistry.ValueSource source;
+    private string cachedRaw;
+    private Action<T>? changed;
     private T cachedValue;
 
     internal OptionEntry(
@@ -29,8 +32,9 @@ public sealed class OptionEntry<T>
         DefaultValue = defaultValue;
         this.parser = parser;
         this.formatter = formatter;
-        cachedValue = parser(DspCore.Options.GetStringForOwner(this.ownerModGuid, section, key));
-        DspCore.Options.SubscribeChanged(this.ownerModGuid, section, key, OnRawValueChanged);
+        source = DspCore.Options.SourceFor(this.ownerModGuid, section, key);
+        cachedRaw = source.Raw;
+        cachedValue = parser(cachedRaw);
     }
 
     /// <summary>
@@ -59,7 +63,12 @@ public sealed class OptionEntry<T>
     /// </summary>
     public T Value
     {
-        get => cachedValue;
+        get
+        {
+            if (OptionRuntime.PreviewValue(ownerModGuid, Section, Key) is { } raw) return parser(raw);
+            if (changed == null && !ReferenceEquals(cachedRaw, source.Raw)) OnRawValueChanged(source.Raw);
+            return cachedValue;
+        }
         set
         {
             if (!IsFiniteValue(value))
@@ -69,7 +78,8 @@ public sealed class OptionEntry<T>
             }
 
             var formatted = formatter(value);
-            if (!OptionRuntime.SetString(ownerModGuid, Section, Key, formatted))
+            if (!OptionRuntime.SetString(ownerModGuid, Section, Key, formatted) &&
+                !OptionRuntime.TryGetString(ownerModGuid, Section, Key, out _))
             {
                 DspCore.Options.SetFallbackValue(ownerModGuid, Section, Key, formatted);
             }
@@ -80,7 +90,24 @@ public sealed class OptionEntry<T>
     /// 当配置值在游戏内设置页应用、重置、导入或代码修改后触发。
     /// Raised when the option value changes via the in-game settings page, reset, import, or code.
     /// </summary>
-    internal event Action<T>? Changed;
+    internal event Action<T>? Changed
+    {
+        add
+        {
+            if (value == null) return;
+            if (changed == null)
+            {
+                if (!ReferenceEquals(cachedRaw, source.Raw)) OnRawValueChanged(source.Raw);
+                source.Changed += OnRawValueChanged;
+            }
+            changed += value;
+        }
+        remove
+        {
+            changed -= value;
+            if (changed == null) source.Changed -= OnRawValueChanged;
+        }
+    }
 
     /// <summary>
     /// 流式设置显示名称或本地化键；为空时两个设置界面回退到配置键。
@@ -268,6 +295,8 @@ public sealed class OptionEntry<T>
 
     private void OnRawValueChanged(string rawValue)
     {
+        if (!ReferenceEquals(source.Raw, rawValue)) return;
+        cachedRaw = rawValue;
         T next;
         try
         {
@@ -292,8 +321,7 @@ public sealed class OptionEntry<T>
         }
 
         cachedValue = next;
-        OptionRuntime.NotifyPresentationChanged(ownerModGuid, Section, Key);
-        var handlers = Changed;
+        var handlers = changed;
         if (handlers == null)
         {
             return;

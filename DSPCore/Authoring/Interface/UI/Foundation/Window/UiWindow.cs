@@ -105,9 +105,35 @@ public partial class UiWindow : ManualBehaviour {
         }
     }
 
+    private RectTransform content;
+
+    /// <summary>窗口标题栏下方的内容区，随固定窗口尺寸调整。The content area below the title bar follows the window's fixed dimensions.</summary>
+    public RectTransform Content {
+        get {
+            if (!content) {
+                var body = new GameObject("dspcore-window-content", typeof(RectTransform));
+                content = NormalizeRectWithMargin(body.transform, TitleHeight, OuterMargin, OuterMargin, OuterMargin, transform);
+            }
+            return content;
+        }
+    }
+
+    /// <summary>关闭时释放本窗口的输入焦点。Releases input focus owned by this window on close.</summary>
+    protected override void _OnClose() {
+        UiInputField.ReleaseFocus(transform);
+        base._OnClose();
+    }
+
     /// <summary>释放窗口订阅并通知清理回调。Releases window subscriptions and notifies cleanup handlers.</summary>
     protected override void _OnFree() {
-        OnFree?.Invoke();
+        UiInputField.ReleaseFocus(transform);
+        var handlers = OnFree;
+        OnFree = null;
+        if (handlers == null) return;
+        foreach (Action handler in handlers.GetInvocationList()) {
+            try { handler(); }
+            catch (Exception ex) { UiWindowManager.ReportFailure(Owner, name, "free callback", ex); }
+        }
     }
 
     /// <summary>尝试关闭当前窗口。Attempts to close this window.</summary>
@@ -188,15 +214,16 @@ public partial class UiWindow : ManualBehaviour {
         }
     }
 
-    internal void TrackControlBounds(float left, float top, Vector2 size) {
+    internal void TrackControlBounds(float left, float middle, Vector2 size) {
         _maxX = Math.Max(_maxX, left + size.x);
-        MaxY = Math.Max(MaxY, top + size.y);
+        MaxY = Math.Max(MaxY, middle + size.y / 2f);
     }
 
     /// <summary>根据已添加控件的范围调整窗口尺寸。Sizes the window to the controls added so far.</summary>
     public void AutoFitWindowSize() {
         var trans = GetComponent<RectTransform>();
-        trans.sizeDelta = new(_maxX + Margin + TabWidth + Spacing + Margin, MaxY + TitleHeight + Margin);
+        trans.sizeDelta = content ? new Vector2(_maxX + 2f * OuterMargin, MaxY + TitleHeight + OuterMargin)
+            : new Vector2(_maxX + Margin + TabWidth + Spacing + Margin, MaxY + TitleHeight + Margin);
     }
 
     internal static Text CreateLabel(float x, float y, RectTransform parent, string label, int fontSize = 15,
@@ -205,7 +232,8 @@ public partial class UiWindow : ManualBehaviour {
         var txt = Instantiate(src, parent, false);
         txt.gameObject.name = objName;
         UiControlLocalization.SetLabel(txt, label);
-        txt.color = new(1f, 1f, 1f, 0.4f);
+        UiPageLayout.Apply(txt, UiTextTone.Body);
+        txt.raycastTarget = false;
         txt.alignment = TextAnchor.MiddleLeft;
         txt.fontSize = Math.Max(MinFontSize, fontSize);
         txt.supportRichText = true;
@@ -242,8 +270,7 @@ public partial class UiWindow : ManualBehaviour {
         var tipsButton = CreateTipsButton(x, y, parent, tipTitle, tipContent, objName);
         var rect = tipsButton.transform as RectTransform;
         if (rect != null) {
-            _maxX = Math.Max(_maxX, x + rect.sizeDelta.x);
-            MaxY = Math.Max(MaxY, y + rect.sizeDelta.y);
+            TrackControlBounds(x, y, rect.sizeDelta);
         }
 
         return tipsButton;
@@ -252,7 +279,7 @@ public partial class UiWindow : ManualBehaviour {
     /// <summary>在等宽分栏中创建按钮，栏位从零开始。Adds a button in a zero-based, equally spaced column.</summary>
     internal UIButton AddColumnButton(RectTransform parent, int xIdx, int xCount, float y, string text = "",
         Action onClick = null, int fontSize = 16, string objName = "button") {
-        var (left, width) = GetPosition(xIdx, xCount);
+        var (left, width) = GetPosition(xIdx, xCount, parent.rect.width);
         return AddButton(parent, left, y, text, onClick, width, fontSize, objName);
     }
 
@@ -269,14 +296,17 @@ public partial class UiWindow : ManualBehaviour {
         var panel = UIRoot.instance.uiGame.statWindow.performancePanelUI;
         var btn = Instantiate(panel.cpuActiveButton, parent, false);
         btn.gameObject.name = objName;
+        UiButtonCloneCleanup.Sanitize(btn.gameObject);
         var rect = NormalizeRectWithMidLeft(btn, x, y, parent);
         rect.sizeDelta = new(width, rect.sizeDelta.y);
-        btn.SetText(text);
         var label = btn.transform.Find("button-text")?.GetComponent<Text>();
-        if (label != null) label.fontSize = Math.Max(MinFontSize, fontSize);
+        if (label != null) {
+            UiControlLocalization.SetLabel(label, text);
+            UiPageLayout.Apply(label, UiTextTone.Body);
+            label.fontSize = Math.Max(MinFontSize, fontSize);
+        }
         btn.CloseTip();
         btn.tips = new();
-        btn.button.onClick.RemoveAllListeners();
         if (onClick != null) btn.button.onClick.AddListener(onClick.Invoke);
 
         return btn;
@@ -288,8 +318,7 @@ public partial class UiWindow : ManualBehaviour {
         var btn = UiImageButton.CreateImageButton(parent, x, y, proto);
         btn.gameObject.name = objName;
 
-        _maxX = Math.Max(_maxX, x + btn.Width);
-        MaxY = Math.Max(MaxY, y + btn.Height);
+        TrackControlBounds(x, y, new Vector2(btn.Width, btn.Height));
         return btn;
     }
 
@@ -299,16 +328,14 @@ public partial class UiWindow : ManualBehaviour {
         var btn = UiFlatButton.CreateFlatButton(parent, x, y, text, onClick, Math.Max(MinFontSize, fontSize));
         btn.gameObject.name = objName;
 
-        _maxX = Math.Max(_maxX, x + btn.Width);
-        MaxY = Math.Max(MaxY, y + btn.Height);
+        TrackControlBounds(x, y, new Vector2(btn.Width, btn.Height));
         return btn;
     }
 
     /// <summary>添加标准下拉框。Adds a standard dropdown.</summary>
     internal UiComboBox AddComboBox(RectTransform parent, float x, float y, int fontSize = 15) {
         var comboBox = UiComboBox.CreateComboBox(parent, x, y).WithFontSize(Math.Max(MinFontSize, fontSize));
-        _maxX = Math.Max(_maxX, x + comboBox.Width);
-        MaxY = Math.Max(MaxY, y + comboBox.Height);
+        TrackControlBounds(x, y, new Vector2(comboBox.Width, comboBox.Height));
         return comboBox;
     }
 
@@ -316,8 +343,7 @@ public partial class UiWindow : ManualBehaviour {
     internal UiCornerComboBox AddCornerComboBox(RectTransform parent, float x, float y, int fontSize = 15) {
         var comboBox = UiCornerComboBox.CreateComboBox(parent, x, y);
         comboBox.WithFontSize(Math.Max(MinFontSize, fontSize));
-        _maxX = Math.Max(_maxX, x + comboBox.Width);
-        MaxY = Math.Max(MaxY, y + comboBox.Height);
+        TrackControlBounds(x, y, new Vector2(comboBox.Width, comboBox.Height));
         return comboBox;
     }
 
@@ -387,8 +413,7 @@ public partial class UiWindow : ManualBehaviour {
         var slider = UiSlider.CreateSlider(parent, x, y, value, minValue, maxValue, format, width);
         var rect = slider.RectTrans;
         if (rect != null) {
-            _maxX = Math.Max(_maxX, x + rect.sizeDelta.x);
-            MaxY = Math.Max(MaxY, y + rect.sizeDelta.y);
+            TrackControlBounds(x, y, rect.sizeDelta);
         }
 
         return slider;
@@ -400,8 +425,7 @@ public partial class UiWindow : ManualBehaviour {
         var slider = UiSideSlider.CreateSlider(parent, x, y, value, minValue, maxValue, format, width, textWidth);
         var rect = slider.RectTrans;
         if (rect != null) {
-            _maxX = Math.Max(_maxX, x + rect.sizeDelta.x);
-            MaxY = Math.Max(MaxY, y + rect.sizeDelta.y);
+            TrackControlBounds(x, y, rect.sizeDelta);
         }
 
         return slider;
@@ -448,7 +472,7 @@ public static partial class Ui {
         Action onClick = null, int fontSize = 16, string objectName = "button") {
         if (columns <= 0) throw new ArgumentOutOfRangeException(nameof(columns));
         if ((uint)column >= (uint)columns) throw new ArgumentOutOfRangeException(nameof(column));
-        var (left, width) = GetPosition(column, columns);
+        var (left, width) = GetPosition(column, columns, parent.rect.width);
         if (width <= 0f) throw new ArgumentOutOfRangeException(nameof(columns));
         return Button(parent, left, y, text, onClick, width, fontSize, objectName);
     }

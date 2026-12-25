@@ -43,12 +43,13 @@ internal static class UiRectTransformUtils {
     /// <param name="left">距父节点左上角向右偏移</param>
     /// <param name="top">距父节点左上角向下偏移</param>
     /// <param name="parent">可选父节点，非空时会重新挂载</param>
-    /// <param name="height">用于计算中点的高度，留空时使用组件当前高度</param>
+    /// <param name="height">可选的控件高度。Optional control height.</param>
     public static RectTransform NormalizeRectWithMidLeft(Component cmp, float left, float top,
         Transform parent = null, float? height = null) {
         RectTransform rect = NormalizeRectWithTopLeft(cmp, left, top, parent);
-        float actualHeight = height ?? rect.sizeDelta.y;
-        rect.anchoredPosition3D = new(left, -top + actualHeight / 2, 0f);
+        rect.pivot = new(0f, 0.5f);
+        if (height.HasValue) rect.sizeDelta = new(rect.sizeDelta.x, height.Value);
+        rect.anchoredPosition3D = new(left, -top, 0f);
         return rect;
     }
 
