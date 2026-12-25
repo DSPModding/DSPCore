@@ -295,48 +295,64 @@ internal static class VeinRuntime
         }
     }
 
+    private const int SandboxColumns = 8;
+    private static VeinProto[,]? sandboxTable;
+    private static VeinProto?[] sandboxPages = Array.Empty<VeinProto?>();
+    private static int sandboxOffset;
+
     public static void PopulateSandboxVeins()
     {
-        if (!customVeinsApplied) return;
-        var veinProtos = SandboxVeinProtosField?.GetValue(null) as VeinProto[,];
-        if (veinProtos == null) return;
-        var allocated = DspCore.Veins.GetAllocated();
-        int rows = veinProtos.GetLength(0);
-        int cols = veinProtos.GetLength(1);
-        foreach (var (veinId, desc) in allocated)
+        RestoreSandboxPage();
+        sandboxPages = Array.Empty<VeinProto?>();
+        sandboxTable = null;
+        if (!customVeinsApplied || SandboxVeinProtosField?.GetValue(null) is not VeinProto[,] table ||
+            table.GetLength(0) < 3 || table.GetLength(1) <= SandboxColumns) return;
+
+        var visible = new List<VeinProto>();
+        foreach (var (id, descriptor) in DspCore.Veins.GetAllocated())
         {
-            if (!desc.ShowInSandbox) continue;
-            var proto = LDB.veins.Select(veinId);
-            if (proto == null) continue;
-
-            bool alreadyPlaced = false;
-            for (int r = 0; r < rows && !alreadyPlaced; r++)
-            {
-                for (int c = 0; c < cols; c++)
-                {
-                    if (ReferenceEquals(veinProtos[r, c], proto))
-                    {
-                        alreadyPlaced = true;
-                        break;
-                    }
-                }
-            }
-            if (alreadyPlaced) continue;
-
-            bool placed = false;
-            for (int r = Math.Min(1, rows - 1); r < rows && !placed; r++)
-            {
-                for (int c = 1; c < cols; c++)
-                {
-                    if (veinProtos[r, c] == null)
-                    {
-                        veinProtos[r, c] = proto;
-                        placed = true;
-                        break;
-                    }
-                }
-            }
+            if (!descriptor.ShowInSandbox) continue;
+            var proto = LDB.veins.Select(id);
+            if (proto != null) visible.Add(proto);
         }
+        int next = 0;
+        for (int row = 1; row <= 2; row++)
+        for (int column = 1; column <= SandboxColumns; column++)
+        {
+            var previous = table[row, column];
+            if (previous != null && !DspCore.Veins.TryGetDescriptor(previous.ID, out _)) continue;
+            table[row, column] = next < visible.Count ? visible[next++] : null!;
+        }
+        if (next == visible.Count) return;
+
+        // GetVeinProto, the hotkeys and the highlight loop all address columns 1..8.
+        sandboxTable = table;
+        sandboxPages = new VeinProto?[SandboxColumns + visible.Count - next];
+        for (int i = 0; i < SandboxColumns; i++) sandboxPages[i] = table[1, i + 1];
+        for (int i = next; i < visible.Count; i++) sandboxPages[SandboxColumns + i - next] = visible[i];
+    }
+
+    internal static bool NextSandboxPage()
+    {
+        if (sandboxOffset + SandboxColumns >= sandboxPages.Length)
+        {
+            RestoreSandboxPage();
+            return false;
+        }
+        ShowSandboxPage(sandboxOffset + SandboxColumns);
+        return true;
+    }
+
+    internal static void RestoreSandboxPage()
+    {
+        if (sandboxOffset != 0) ShowSandboxPage(0);
+    }
+
+    private static void ShowSandboxPage(int offset)
+    {
+        sandboxOffset = offset;
+        for (int i = 0; i < SandboxColumns; i++)
+            sandboxTable![1, i + 1] = offset + i < sandboxPages.Length ? sandboxPages[offset + i]! : null!;
     }
 
     internal static Color32? ShaderColor(int id)
@@ -354,6 +370,9 @@ internal static class VeinRuntime
         activeVeinColors = (Color32[])VanillaColors.Clone();
         activeCategories = Array.Empty<VeinCategory>();
         generatedColorTexture = null;
+        RestoreSandboxPage();
+        sandboxTable = null;
+        sandboxPages = Array.Empty<VeinProto?>();
     }
 
     private static void ApplyToModel(int modelId, int propId, Action<Material> apply)

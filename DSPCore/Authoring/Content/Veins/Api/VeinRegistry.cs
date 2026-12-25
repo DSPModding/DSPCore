@@ -24,6 +24,7 @@ internal sealed class VeinRegistry
     {
         int id = (int)type;
         if (id <= 0 || id >= VanillaVeinTypeCount) throw new ArgumentOutOfRangeException(nameof(type));
+        ProtoRegistrationRuntime.CheckDeferredMutation();
         if (!DspCore.Diagnostics.ClaimResource(ownerModGuid, "vein:" + id, type.ToString())) return;
         lock (sync) colorOverrides[id] = color;
     }
@@ -48,6 +49,7 @@ internal sealed class VeinRegistry
 
     internal int Register(VeinDescriptor descriptor)
     {
+        ProtoRegistrationRuntime.CheckDeferredMutation();
         string key = descriptor.OwnerModGuid + ":" + descriptor.Id;
         lock (sync)
         {

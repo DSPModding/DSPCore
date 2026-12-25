@@ -38,6 +38,7 @@ internal sealed class PlanetThemeRegistry
         if (string.IsNullOrWhiteSpace(descriptor.OwnerModGuid)) throw new ArgumentException("Owner mod GUID cannot be empty.", nameof(descriptor));
         if (descriptor.Modifier == null) throw new ArgumentNullException(nameof(descriptor.Modifier));
 
+        ProtoRegistrationRuntime.CheckDeferredMutation();
         lock (sync)
         {
             modifiers.Add((nextOrder++, descriptor));

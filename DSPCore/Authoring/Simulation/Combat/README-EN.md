@@ -1,5 +1,7 @@
 # Combat hooks
 
+Combat callbacks can run on simulation workers. Synchronize shared state and defer UI work to the main thread.
+
 Use `var hooks = mod.RegisterCombatHooks(h => h.BeforeZeroHp = Record)` to observe vanilla combat. DSPCore installs shared patches on the first nonempty registration. The bound `mod` supplies the callback owner. An empty group removes that mod’s previous callbacks without installing patches. See the [counter example](Examples/CombatEvents.md).
 
 | Callback | Vanilla entry |

@@ -22,6 +22,10 @@ mod.ModifyPlanetTheme(1, theme => theme.SetVeinDistribution(veinId, spotCount: 2
 - The last call for each setting wins. `Configure(v => ...)` runs on each projection before proto preload. If the callback throws, changes the ID or supplies an invalid product, duration or model range, DSPCore logs an error and restores the ID and these mining and model fields. Cache rebuilds refresh production masks after vein and theme changes.
 - On Direct3D 11, stone and metal shaders look up colors by vein ID, preserving animation state and highlights. Other backends or unsupported shader variants retain vanilla shading and log a warning. The Advanced Mining Machine and miner circle use the generated `_VeinColorTex`. The preloader also supplies missing `PlanetData.birthResourcePoint2..4` fields.
 
+## Sandbox brushes
+
+The first two visible additions occupy the free slots on the first page. Click category 1 again or press `1` to advance through groups of eight. Repeating on the last page closes the category. Switching categories restores the first page. Late registrations, replacements and color changes after the writable phases throw `InvalidOperationException`.
+
 ## Planet and star details
 
 `VeinCategory.Normal` places a vein after coal. `VeinCategory.Rare` places it after the vanilla rare veins. Each section lists custom veins by ascending ID, skipping gaps. Planet details keep the ocean, terrain, wind and solar rows between the two sections. Oil retains its highlight and per-second rate.

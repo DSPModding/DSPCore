@@ -10,6 +10,9 @@ namespace DSPCore;
 [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
 [BepInDependency(NebulaBridgeLoader.NebulaApiGuid, BepInDependency.DependencyFlags.SoftDependency)]
 [BepInDependency(LegacyPluginGuids.CommonApi, BepInDependency.DependencyFlags.SoftDependency)]
+[BepInDependency(LegacyPluginGuids.LdbTool, BepInDependency.DependencyFlags.SoftDependency)]
+[BepInDependency(LegacyPluginGuids.DspModSave, BepInDependency.DependencyFlags.SoftDependency)]
+[BepInDependency(LegacyPluginGuids.BuildBarTool, BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class DSPCorePlugin : BaseUnityPlugin
 {
     /// <summary>
@@ -45,6 +48,7 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
         PlanetLifecycleRuntime.Initialize();
         GalaxyLifecycleRuntime.Initialize();
         VirtualStatsRuntime.Initialize();
+        BirthResourcePointSave.Initialize();
         GlobalSaveRuntime.BindGameThread();
         StableProtoIdRuntime.Initialize();
         LocalizationRuntime.Initialize();
@@ -109,7 +113,11 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
 
     private void Start()
     {
-        if (harmony != null) LegacyTakeoverPatches.Install(harmony);
+        if (harmony != null)
+        {
+            LegacyTakeoverPatches.Install(harmony);
+            PatchRuntime.ApplyRegisteredPatches(harmony);
+        }
         NebulaBridgeLoader.TryActivate(Logger);
     }
 
@@ -120,6 +128,8 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
         MultiplayerRuntime.ClearPlanetLoads();
         MultiplayerRuntime.ClearJoinStates();
         Lifecycle.RaiseDestroyed();
+        BgmOverrideRuntime.RestoreActive();
+        VirtualIconRegistry.ReleaseAll();
         LegacyTakeoverPatches.Dispose();
         harmony?.UnpatchSelf();
         ErrorRuntime.Dispose();
@@ -127,6 +137,8 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
 
     private void Update()
     {
+        BgmOverrideRuntime.Update();
+        LocalizationRuntime.ApplyPendingChanges();
         KeyBindRuntime.Update();
         TabRuntime.Update();
         PickerRuntime.Update();

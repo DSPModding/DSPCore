@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using BepInEx;
 using BepInEx.Bootstrap;
 using HarmonyLib;
 using UnityEngine;
@@ -12,7 +14,13 @@ internal static class ConflictAlertRuntime
 {
     private static bool shown;
 
-    internal static void ResetForTests() => shown = false;
+    private static readonly HashSet<string> WarnedOptionalBindings = new(StringComparer.Ordinal);
+
+    internal static void ResetForTests()
+    {
+        shown = false;
+        WarnedOptionalBindings.Clear();
+    }
 
     [HarmonyPostfix, HarmonyPatch(typeof(UIMainMenu), "_OnOpen")]
     internal static void Postfix()
@@ -23,11 +31,24 @@ internal static class ConflictAlertRuntime
 
     // Stop the UI before it locks its buttons. Direct callers also go through the game entry points.
     [HarmonyPrefix, HarmonyPatch(typeof(UIMainMenu), "OnNewGameButtonClick")]
-    [HarmonyPatch(typeof(UIMainMenu), "OnContinueButtonClick")]
-    [HarmonyPatch(typeof(UILoadGameWindow), "DoLoadSelectedGame")]
-    [HarmonyPatch(typeof(DSPGame), nameof(DSPGame.StartGame), new[] { typeof(GameDesc) })]
-    [HarmonyPatch(typeof(DSPGame), nameof(DSPGame.StartGame), new[] { typeof(string) })]
-    [HarmonyPatch(typeof(DSPGame), nameof(DSPGame.StartGameSkipPrologue))]
+    private static bool BeforeNewGame() => CheckEntry();
+
+    [HarmonyPrefix, HarmonyPatch(typeof(UIMainMenu), "OnContinueButtonClick")]
+    private static bool BeforeContinue() => CheckEntry();
+
+    [HarmonyPrefix, HarmonyPatch(typeof(UILoadGameWindow), "DoLoadSelectedGame")]
+    private static bool BeforeLoadSelected() => CheckEntry();
+
+    // IsMenuDemo can still describe the previous world at the start of a real game.
+    [HarmonyPrefix, HarmonyPatch(typeof(DSPGame), nameof(DSPGame.StartGame), new[] { typeof(GameDesc) })]
+    private static bool BeforeStart() => CheckEntry();
+
+    [HarmonyPrefix, HarmonyPatch(typeof(DSPGame), nameof(DSPGame.StartGame), new[] { typeof(string) })]
+    private static bool BeforeLoad() => CheckEntry();
+
+    [HarmonyPrefix, HarmonyPatch(typeof(DSPGame), nameof(DSPGame.StartGameSkipPrologue))]
+    private static bool BeforeSkipPrologue() => CheckEntry();
+
     internal static bool CheckEntry()
     {
         bool zh = !Application.isBatchMode && Localization.isZHCN;
@@ -39,10 +60,14 @@ internal static class ConflictAlertRuntime
             if (guid == DSPCorePlugin.PluginGuid) continue;
             var assembly = plugin.Instance?.GetType().Assembly;
             if (registry.HasBinding(guid, assembly)) continue;
-            if (plugin.Dependencies.Any(d => d.DependencyGUID == DSPCorePlugin.PluginGuid) ||
-                assembly?.GetReferencedAssemblies().Any(a => a.Name == "DSPCore") == true)
+            if (plugin.Dependencies.Any(d => d.DependencyGUID == DSPCorePlugin.PluginGuid &&
+                (d.Flags & BepInDependency.DependencyFlags.HardDependency) != 0))
                 details.AppendLine().Append(plugin.Metadata.Name).Append(" (").Append(guid).Append(zh
                     ? ") 未绑定 DSPCore，请更新该模组。" : ") has not bound to DSPCore. Update this mod.");
+            else if ((plugin.Dependencies.Any(d => d.DependencyGUID == DSPCorePlugin.PluginGuid) ||
+                      assembly?.GetReferencedAssemblies().Any(a => a.Name == "DSPCore") == true) &&
+                     WarnedOptionalBindings.Add(guid))
+                DspCore.Logger?.LogWarning($"{guid} references DSPCore without binding. Optional integrations may be inactive.");
         }
         foreach (var owner in registry.InconsistentBindings())
             details.AppendLine().Append(owner).Append(zh ? " 同一模组标识绑定到了不同程序集。" : " bound the same mod ID to different assemblies.");

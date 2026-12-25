@@ -9,7 +9,7 @@ namespace DSPCore;
 internal sealed class ProductionRegistry
 {
     private readonly Dictionary<(string Owner, string Id, bool Single), Registration> registrations = new();
-    private readonly Dictionary<(string Owner, int MachineItemId, ERecipeType? RecipeType), MachineExclusion> exclusions = new();
+    private readonly Dictionary<(string Owner, int MachineItemId, RecipeType? RecipeType), MachineExclusion> exclusions = new();
     private long version;
 
     /// <summary>读取当前变更版本。 Reads the current change version.</summary>
@@ -34,10 +34,11 @@ internal sealed class ProductionRegistry
     }
 
     /// <summary>将指定建筑物品从原版 LDB 生产适配器排除（可选限定配方类型），释放返回值可恢复。 Excludes a machine item from the vanilla LDB adapter (optionally scoped to one recipe type) and returns a removal handle.</summary>
-    public IDisposable ExcludeVanillaMachine(string ownerModGuid, int machineItemId, ERecipeType? recipeType = null)
+    public IDisposable ExcludeVanillaMachine(string ownerModGuid, int machineItemId, RecipeType? recipeType = null)
     {
         if (string.IsNullOrWhiteSpace(ownerModGuid)) throw new ArgumentException("Mod GUID is required.", nameof(ownerModGuid));
-        if (machineItemId <= 0) throw new ArgumentOutOfRangeException(nameof(machineItemId), "Machine item ID must be positive.");
+        recipeType?.Validate();
+        if (machineItemId is <= 0 or >= 12000) throw new ArgumentOutOfRangeException(nameof(machineItemId), "Machine item ID must be between 1 and 11999.");
         var exclusion = new MachineExclusion(this, (ownerModGuid.Trim(), machineItemId, recipeType));
         lock (registrations)
         {
@@ -47,17 +48,17 @@ internal sealed class ProductionRegistry
         return exclusion;
     }
 
-    internal HashSet<(int MachineItemId, ERecipeType? RecipeType)> SnapshotVanillaMachineExclusions()
+    internal HashSet<(int MachineItemId, RecipeType? RecipeType)> SnapshotVanillaMachineExclusions()
     {
         lock (registrations)
         {
-            var set = new HashSet<(int, ERecipeType?)>();
+            var set = new HashSet<(int, RecipeType?)>();
             foreach (var key in exclusions.Keys) set.Add((key.MachineItemId, key.RecipeType));
             return set;
         }
     }
 
-    internal bool IsVanillaMachineExcluded(int machineItemId, ERecipeType recipeType)
+    internal bool IsVanillaMachineExcluded(int machineItemId, RecipeType recipeType)
     {
         lock (registrations)
         {
@@ -133,9 +134,9 @@ internal sealed class ProductionRegistry
         }
     }
 
-    private sealed class MachineExclusion(ProductionRegistry registry, (string Owner, int MachineItemId, ERecipeType? RecipeType) key) : IDisposable
+    private sealed class MachineExclusion(ProductionRegistry registry, (string Owner, int MachineItemId, RecipeType? RecipeType) key) : IDisposable
     {
-        internal readonly (string Owner, int MachineItemId, ERecipeType? RecipeType) Key = key;
+        internal readonly (string Owner, int MachineItemId, RecipeType? RecipeType) Key = key;
 
         public void Dispose()
         {

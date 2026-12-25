@@ -22,20 +22,21 @@ public sealed class QuantumPlugin : BaseUnityPlugin
         var tab = mod.RegisterTab("quantum-tab", Name("quantum.tab", "量子机械", "Quantum Machines"), "Assets/quantum/tab");
         var chip = Name("quantum-chip", "量子芯片", "Quantum Chip");
 
+        var forging = mod.RegisterRecipeType("quantum-forging");
         mod.Data(data =>
         {
             ItemProto part = data.CreateItem(chip, EItemType.Component, 200,
                 "Assets/quantum/chip", "chip", tab.GridIndex(1, 1));
 
             data.CloneBuilding(Name("quantum-assembler", "量子制造台", "Quantum Assembler"), 2305)
+                .AssemblerRecipeType(forging)
                 .Grid(tab, row: 1, index: 2)
                 .BuildBar(category: 3)
                 .Icon("Assets/quantum/assembler")
                 .ConfigurePrefab(prefab => prefab.assemblerSpeed = 40000);
 
-            data.CreateRecipe(chip, [new(1305)], [new(part)])
-                .TimeSeconds(2)
-                .RecipeType("quantum-forging", "Quantum Forging", "quantum-assembler")
+            data.CreateRecipe(chip, forging, 2, [new(1305)], [new(part)])
+                .Handcraft(false)
                 .UnlockByTech("quantum-tech");
 
             data.CreateTech(Name("quantum-tech", "量子工程", "Quantum Engineering"), ResearchCost.Hash(7200, new ItemAmount(6005, 10)))

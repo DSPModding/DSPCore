@@ -11,6 +11,8 @@ PlanetThemes 模块让模组作者以确定顺序修改原版或自定义星球�
 
 ## 快速上手
 
+在启动期或可写数据回调中登记修改器，最晚在 `DataFinalFixes` 结束前完成。修改器内使用传入的主题。封闭后追加修改器或用扩展方法改写保留的主题会抛出 `InvalidOperationException`。见[珍奇矿示例](Examples/RareVein.md)。
+
 ```csharp
 var mod = DspCore.Bind(this);
 
@@ -18,7 +20,11 @@ var mod = DspCore.Bind(this);
 mod.ModifyPlanetTheme(1, theme =>
 {
     theme.SetVeinDistribution(aluminumVeinId, spotCount: 2, veinCount: 1.0f, opacity: 1.0f);
-    theme.SetRareVein(radioactiveVeinId, spawnChance: 0.25f, minSpots: 0.5f, maxSpots: 0.2f, countMultiplier: 1.0f);
+    theme.SetRareVein(radioactiveVeinId,
+        spawnChance: 0.25f,    // 出生星系的基础概率
+        minSpots: 0.5f,        // 其他星系的基础概率
+        maxSpots: 0.2f,        // 每次追加一组的概率
+        countMultiplier: 1f);  // 矿点数量和丰度
 });
 
 // 统一调整所有气态巨星资源
@@ -50,6 +56,7 @@ if (PlanetBirthResourcePoints.SupportsSlot(2))
 }
 ```
 
+复制星球扫描数据时同步复制可用的槽位 2 至 4。非零坐标按星球编号和槽位写入同名 `.dspcore` 侧车，请随存档一起迁移。读档缺块时扩展槽位归零。槽位 0 和 1 保留原版行为。
 
 ## 边界
 

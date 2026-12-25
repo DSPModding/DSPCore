@@ -32,6 +32,30 @@ public static class GameEnums
         return RecipeTypeRuntime.CanMachineTypeUseRecipeType(machineType, recipeType);
     }
 
+    /// <summary>按建筑物品编号和配方编号检查加工能力。Checks compatibility by building item ID and recipe ID.</summary>
+    public static bool CanMachineUseRecipe(int machineItemId, int recipeId) =>
+        RecipeTypeRuntime.CanMachineUseRecipe(machineItemId, recipeId);
+
+    /// <summary>按配方编号读取真实加工类别。Looks up the actual category of a recipe by ID.</summary>
+    public static bool TryGetRecipeType(int recipeId, out RecipeType type) =>
+        RecipeTypeRuntime.TryResolveRecipeType(recipeId, out type);
+
+    /// <summary>按建筑物品编号读取制造台声明的类别快照。Gets a snapshot of the categories declared by an assembler item.</summary>
+    public static bool TryGetAssemblerRecipeTypes(int machineItemId, out IReadOnlyList<RecipeType> types) =>
+        RecipeTypeRuntime.TryGetAssemblerRecipeTypes(machineItemId, out types);
+
+    /// <summary>按物品编号查询其自定义物品类别的限定稳定键。Looks up the qualified custom item type key by item ID.</summary>
+    public static bool TryGetItemTypeId(int itemId, out string id)
+    {
+        if (ItemTypeRuntime.TryGetItemType(itemId, out var type))
+        {
+            id = type.Id;
+            return true;
+        }
+        id = string.Empty;
+        return false;
+    }
+
     /// <summary>
     /// 获取所有自定义配方类型。
     /// Gets all custom recipe types.
@@ -143,8 +167,28 @@ public static partial class ModExtensions
         return DspCore.GameEnums.GetOrAssignItemTypeRuntimeId(mod.LocalKey(id));
     }
 
-    /// <summary>登记本模组的配方类型及适用机器。Registers a recipe type and its allowed machines for this mod.</summary>
-    public static void RegisterRecipeType(this ModContext mod, string id, string displayName, System.Action<RecipeTypeOptions>? configure = null)
+    /// <summary>登记本模组的加工类别，同键重复登记返回同一类别。Registers a recipe category and reuses the same category for a repeated key.</summary>
+    public static RecipeType RegisterRecipeType(this ModContext mod, string id)
+    {
+        if (mod == null) throw new System.ArgumentNullException(nameof(mod));
+        ProtoRegistrationRuntime.CheckRegistrationPhase(CoreDataPhase.Data, false, mod.Guid, id);
+        var key = mod.LocalKey(id);
+        if (!DspCore.GameEnums.HasRecipeType(key))
+            DspCore.GameEnums.Register(new RecipeTypeDescriptor(key, mod.Guid, id));
+        return new RecipeType(key);
+    }
+
+    /// <summary>按本地键或跨模组限定键读取已登记的配方类别。Gets a registered recipe category by local or qualified key.</summary>
+    public static RecipeType GetRecipeType(this ModContext mod, string id)
+    {
+        if (mod == null) throw new System.ArgumentNullException(nameof(mod));
+        if (string.IsNullOrWhiteSpace(id)) throw new System.ArgumentException("A recipe type key is required.", nameof(id));
+        var key = id.Contains(":") ? id.Trim() : mod.LocalKey(id);
+        if (!DspCore.GameEnums.HasRecipeType(key)) throw new System.InvalidOperationException($"Unknown recipe type '{key}'.");
+        return new RecipeType(key);
+    }
+
+    internal static void RegisterRecipeType(this ModContext mod, string id, string displayName, System.Action<RecipeTypeOptions>? configure = null)
     {
         if (mod == null) throw new System.ArgumentNullException(nameof(mod));
         var options = new RecipeTypeOptions();
@@ -156,6 +200,7 @@ public static partial class ModExtensions
     public static void RegisterItemType(this ModContext mod, string id, string displayName, System.Action<ItemTypeOptions>? configure = null)
     {
         if (mod == null) throw new System.ArgumentNullException(nameof(mod));
+        ProtoRegistrationRuntime.CheckRegistrationPhase(CoreDataPhase.Data, false, mod.Guid, id);
         var options = new ItemTypeOptions();
         configure?.Invoke(options);
         DspCore.GameEnums.Register(new ItemTypeDescriptor(mod.LocalKey(id), mod.Guid, displayName, options.ItemIds, options.CustomEnumValue));
@@ -163,7 +208,7 @@ public static partial class ModExtensions
 }
 
 /// <summary>设置配方类型的成员、机器和枚举值。Configures recipe membership, machines and the enum value.</summary>
-public sealed class RecipeTypeOptions
+internal sealed class RecipeTypeOptions
 {
     internal RecipeTypeOptions() { }
 

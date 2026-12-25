@@ -10,24 +10,27 @@ Items 提供物品注册、货物颜色和动态提示属性。
 
 - 已有 `ItemProto` 时，先配置格位和图标，再调用 `data.RegisterItem` 登记物品。
 - 常见原版字段有语义化入口：`SetIconTag(...)`、`UnlockAlways()`、`UnlockByEnemyDrop()`、`UnlockLike(...)`、`UnlockByRecipe()`、`SetPreTechOverride(...)` 和 `SetProductive(...)`。
-- 图标绑定可以直接接 `ModResourcePack`，复用 owner 和资源根；普通路径、嵌入 PNG 和 AssetBundle 图标都有对象入口。
+- 在 `mod.Resources` 挂载 PNG 目录、嵌入资源或 AssetBundle，给 `IconPath` 填挂载路径。见[资源](../../Foundation/Resources/README.md)。
 
 ## 功能：对象链式注册
 
+沿用已绑定的 `mod` 和已取得的 `tab`。传入已准备名称键、类型、正堆叠和有效模型的新建筑物品，在资源根放好 `icons/example-machine.png`。从头创建请用[物品或建筑构建器](../Builders/README.md)。
+
 ```csharp
-var mod = DspCore.Bind(this).Assets("assets/icons");
-mod.Resources.MountIconDirectory(".", "Assets/ExampleItems/");
-itemProto.IconPath = "Assets/ExampleItems/example-machine";
-
-itemProto
-    .SetIconTag("exmach")
-    .UnlockAlways()
-    .SetProductive()
-    .SetGridIndex(tab, row: 1, index: 5);
-mod.Data(data => data.RegisterItem("machine", itemProto));
-
-mod.RegisterBuildBarItem(3, itemProto);
+mod.Resources.MountIconDirectory("icons", "Assets/ExampleItems/");
+mod.Data(data =>
+{
+    itemProto.IconPath = "Assets/ExampleItems/example-machine";
+    itemProto.SetIconTag("exmach")
+        .UnlockAlways()
+        .SetProductive()
+        .SetGridIndex(tab, row: 1, index: 5);
+    data.RegisterItem("machine", itemProto);
+    mod.RegisterBuildBarItem(4, itemProto);
+});
 ```
+
+`SetIconTag` 限 1–6 位 ASCII 字母或数字，匹配时忽略大小写。格位与建造栏槽位彼此独立。新物品在 `mod.Data` 登记。修改已有物品请在 `DataUpdates` 或 `DataFinalFixes` 中查找并原地调整。
 
 `SetIconTag(...)` 写入新版 DSP 常用的 `ItemProto.IconTag`。`UnlockAlways()` 等解锁入口写入原版 `UnlockKey`，其中 `-1` 表示直接解锁、`-2` 表示黑雾掉落、正数表示跟随另一个物品解锁；也可以用 `SetUnlockKey(...)` 直接写原始值。`SetGridIndex(...)` 写入原版 `ItemProto.GridIndex`，行号须为 1..9、格子编号须为 1..99，越界会抛出 `ArgumentOutOfRangeException`，不会进位覆盖相邻行或相邻分类；`tab.GridIndex(row, index)` 使用同一范围校验。`RegisterItem(...)` 会把当前物品登记到 DSPCore 的 ProtoPipeline。
 

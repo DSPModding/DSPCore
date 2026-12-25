@@ -133,7 +133,9 @@ public sealed partial class ProtoPhaseContext
 
     internal static void ValidateItem(EItemType type, int stackSize, string? iconPath, string? iconTag, int gridIndex, bool hidden = false)
     {
-        if (type == EItemType.Unknown || !Enum.IsDefined(typeof(EItemType), type)) throw new ArgumentOutOfRangeException(nameof(type));
+        if ((int)type is <= 0 or GameEnums.CustomItemTypeValue ||
+            !Enum.IsDefined(typeof(EItemType), type) && !DspCore.GameEnums.TryGetItemTypeByValue((int)type, out _))
+            throw new ArgumentOutOfRangeException(nameof(type));
         if (stackSize <= 0) throw new ArgumentOutOfRangeException(nameof(stackSize));
         if ((!hidden || !string.IsNullOrEmpty(iconPath)) && string.IsNullOrWhiteSpace(iconPath))
             throw new ArgumentException("An icon path is required.", nameof(iconPath));
@@ -143,14 +145,19 @@ public sealed partial class ProtoPhaseContext
     }
 
     /// <summary>按原料和产物数组创建配方，以稳定键命名并默认继承首产物格位。Creates a recipe named by its stable key and defaults to its first product’s grid cell.</summary>
-    public RecipeProtoBuilder CreateRecipe(ProtoStableId stableId, ItemAmount[] inputs, ItemAmount[] outputs, ERecipeType type = ERecipeType.Assemble)
+    public RecipeProtoBuilder CreateRecipe(ProtoStableId stableId, RecipeType type, double seconds, ItemAmount[] inputs, ItemAmount[] outputs)
     {
+        ProtoRegistrationRuntime.CheckContext(this);
+        type.Validate();
+        int ticks = RecipeProtoBuilder.ToTicks(seconds);
         ItemAmount.Validate(inputs, nameof(inputs));
         ItemAmount.Validate(outputs, nameof(outputs));
-        if (type == ERecipeType.None || !Enum.IsDefined(typeof(ERecipeType), type)) throw new ArgumentOutOfRangeException(nameof(type));
-        if (type == ERecipeType.Fractionate && (inputs.Length != 1 || outputs.Length != 1))
+        if (type.Native == ERecipeType.Fractionate && (inputs.Length != 1 || outputs.Length != 1))
             throw new ArgumentException("Fractionation requires exactly one input and one output.");
-        var recipe = CreateRecipe(stableId, type);
+        // The vanilla execution tables need a native basis until the validated category is projected.
+        var recipe = CreateRecipe(stableId, type.Id == null ? type.Native : ERecipeType.Assemble, ticks);
+        ProtoBuilderResolutionRuntime.Stage(recipe.Proto);
+        if (type.Id != null) recipe.RecipeType(type.Id);
         foreach (var input in inputs)
             if (input.Key == null) recipe.Input(input.Id, input.Count);
             else recipe.Input(input.Key, input.Count);
@@ -160,20 +167,20 @@ public sealed partial class ProtoPhaseContext
         var first = outputs[0];
         var product = first.Product ?? (first.Key == null ? Access.FindItem(first.Id) : TryGetItem(first.Key, out var item) ? item : null);
         if (product != null) recipe.InheritPresentation(product);
-        else ProtoBuilderResolutionRuntime.Defer(() =>
+        else ProtoBuilderResolutionRuntime.Defer(recipe.Proto, () =>
         {
             if (recipe.Proto.Results.Length == 0 || LDB.items.Select(recipe.Proto.Results[0]) is not { } resolved) return;
             if (recipe.Proto.GridIndex == 0 && !recipe.ExplicitGrid) recipe.Proto.GridIndex = resolved.GridIndex;
             if (string.IsNullOrEmpty(recipe.Proto.Description)) recipe.Proto.Description = resolved.Description;
             if (string.IsNullOrEmpty(recipe.Proto.IconTag)) recipe.Proto.IconTag = resolved.IconTag;
         });
-        ProtoBuilderResolutionRuntime.Stage(recipe.Proto);
         return recipe;
     }
 
     /// <summary>创建有明确研究消耗的科技，名称键默认为稳定键。Creates a technology with an explicit research cost and its stable key as the default name key.</summary>
     public TechProtoBuilder CreateTech(ProtoStableId stableId, ResearchCost cost)
     {
+        ProtoRegistrationRuntime.CheckContext(this);
         if (cost == null) throw new ArgumentNullException(nameof(cost));
         var tech = CreateTech(stableId);
         ProtoBuilderResolutionRuntime.Stage(tech.Proto);

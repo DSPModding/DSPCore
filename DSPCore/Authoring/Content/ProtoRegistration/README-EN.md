@@ -13,38 +13,30 @@ The ProtoRegistration block lets a mod register DSP protos such as `ItemProto`, 
 
 ## Capability: Register Data Phase Callbacks
 
-The recommended pattern is to register data phase callbacks during startup. DSPCore passes a `ProtoPhaseContext` when the phase runs, and you register items, recipes, techs, or final fixes inside that callback.
+Declare content in `Data`. The first pass resolves forward references, inserts accepted declarations and refreshes item, recipe and technology relationships. During `DataUpdates` and `DataFinalFixes`, edit objects already in LDB. The second pass refreshes dependencies and derived tables before calculators and other readers run in `DataPostLoad`.
 
 ```csharp
 mod.Data(data =>
 {
-    data.RegisterItem(itemProto, "Declare base item");
+    data.RegisterItem("machine", itemProto);
+    data.RegisterRecipe("make-machine", recipeProto);
 });
-
-mod.DataUpdates(data =>
-{
-    data.RegisterRecipe(recipeProto, "Attach recipe after item declarations");
-});
-
-mod.DataFinalFixes(data =>
-{
-    data.RegisterTutorial(tutorialProto, "Final tutorial chain fix");
-});
+mod.DataUpdates(data => data.GetItem("machine").StackSize = 50);
+mod.DataFinalFixes(data => data.GetRecipe("make-machine").GridIndex = data.GetItem("machine").GridIndex);
+mod.DataPostLoad(data => { _ = data.Recipes; });
 ```
 
-Use `o => o.Priority = 10` to adjust order inside the same phase. Lower values run earlier; equal priorities keep registration order.
+Register callbacks before the requested phase starts. Dependencies take precedence, followed by lower priority values and then registration order. Each writable context expires when its callback returns. A rejected registration throws before allocating an ID or adding work. An unhandled exception ends that callback and the dispatcher continues with the next one. Direct writes to native fields remain the author's responsibility.
 
-Register callbacks before their phase starts. During a callback you can still declare protos for the current phase and register callbacks or protos for a phase that has not started. Adding a callback once its phase starts, or a proto once that phase's callbacks finish, throws `InvalidOperationException` without changing the object's ID or the mapping file.
+## Register during startup
 
-## Capability: Directly Register New Proto Objects
-
-If you need the ID before a phase runs, `mod.GetData()` gives immediate access to registration for `Data`. A specified phase must still accept declarations. This does not trigger callbacks or insert the proto into LDB. Inside a callback use the supplied `data` directly.
+Before dispatch, `mod.GetData()` lets you obtain a Data ID immediately. Use the supplied context once callbacks start.
 
 ```csharp
 var data = mod.GetData();
 data.RegisterItem("machine", itemProto);
 data.RegisterTech("automation", techProto);
-mod.GetData(CoreDataPhase.DataUpdates).RegisterRecipe("make-machine", recipeProto);
+data.RegisterRecipe("make-machine", recipeProto);
 ```
 
 In a phase, `data.TryGetItemId("part", out var id)` uses the bound owner. Outside phases use `ProtoIds.TryGetItemId("other.mod:part", out var id)` for another mod. `ProtoIds.TryGetRecipeId`, `TryGetTechId` and `TryGetId` follow the same convention. `ProtoIds.TryGetStableKey` returns the qualified key for a runtime ID.
@@ -55,7 +47,7 @@ Keys are scoped to the mod and proto kind. Registration returns an ID immediatel
 
 The owner GUID must be nonempty and contain no control characters. GUIDs, stable keys and model `PrefabPath` values are each limited to 1024 UTF-8 bytes. An immediate mapping write failure throws without claiming IDs or publishing aliases. Phase batches have already returned IDs to callers, so a failed batch write throws but keeps the assignments for the next flush to retry. Shrinking a model range releases the old tail. Unchanged mappings do not trigger a rewrite.
 
-Items, techs and tutorials use `9000..11999`. Recipes prefer `9000..9999` because vanilla crafting counters above this range can overlap collection counters. The fallback is `10000..11999`. Standalone signals use free, unreserved slots in `1..999`. Encoded icons reach `59999` and use `ProtoIdRemapTable.MapEncodedSignal`. Models prefer `1000..1499` and can extend through `2047`.
+New item IDs below 1000 are reserved for signals. Old snapshots can still identify such items by stable key for remapping. Automatic IDs for items, techs and tutorials use `9000..11999`. Recipes prefer `9000..9999` because vanilla crafting counters above this range can overlap collection counters. The fallback is `10000..11999`. Standalone signals use free, unreserved slots in `1..999`. Encoded icons reach `59999` and use `ProtoIdRemapTable.MapEncodedSignal`. Models prefer `1000..1499` and can extend through `2047`.
 
 DSPCore compares snapshots during connection and loading. Use the table supplied to `mod.Save.OnProtoIdsRemapped` for private data. `TryMap` returns false for missing identities. `data.RegisterLegacyId(kind, key, savedId, migration)` and `RegisterLegacyBuildingModel(itemKey, modelKey, savedModelIndex, migration)` declare rules for identified legacy formats. After identifying the format, call [`mod.ActivateLegacyProtoIds`](../../Simulation/Saves/README-EN.md#translating-ids-in-private-data) for this load. If an old model number now belongs to a vehicle, use a building-specific rule. Pass both original IDs to `TryMapBuildingModel`. Only the matching item and model pair uses that rule.
 `savedId` must be within the valid ID range for its proto kind; declaring a different `savedId` for the same mod, migration and identity, or mapping one source ID to another stable key, throws without adding a rule.
@@ -82,9 +74,9 @@ Direct entries also support stable identity:
 mod.GetData().RegisterRecipe(new ProtoStableId("example-machine-recipe", 9502), recipeProto);
 ```
 
-Registrations without a stable identity still use the supplied `Proto.ID`. If they duplicate existing LDB data or another registration in the `Data` phase, DSPCore treats that as a registration error instead of silently replacing existing content. Cross-mod mutation or explicit replacement belongs in `DataUpdates` / `DataFinalFixes`.
+Registrations without a stable identity still use the supplied `Proto.ID`. If they duplicate existing LDB data or another registration in the `Data` phase, DSPCore treats that as a registration error instead of silently replacing existing content. Edit the existing object in `DataUpdates` / `DataFinalFixes`.
 
-For each type and ID in a phase, the first valid declaration wins. An entry that fails validation before insertion is excluded from LDB, later phase lookups and registered-proto preload without blocking valid neighbors. Do not change assigned IDs after registration: DSPCore rejects the altered object but retains the original assignment. Validation cannot undo in-place edits to objects already in LDB.
+For each type and ID in a phase, the first valid declaration wins. An entry that fails validation before insertion is excluded from LDB, later phase lookups and registered-proto preload without blocking valid neighbors. Changing an assigned ID invalidates the registration. DSPCore drops the key, aliases and all reserved variants from live lookup and restores any historical mapping. Validation cannot undo in-place edits to objects already in LDB.
 
 Multi-variant models are validated as a contiguous range. An invalid ID or path on any variant rejects the whole range without affecting neighboring ranges. This does not roll back the associated item; authors must still ensure items reference valid models.
 
@@ -117,6 +109,7 @@ itemProto.GridIndex = TabSlot.Vanilla(1).GridIndex(row: 2, index: 3);
 - `CoreDataPhase.Data` / `mod.Data(...)`: initial declarations, suitable for new protos and base fields.
 - `CoreDataPhase.DataUpdates` / `mod.DataUpdates(...)`: cross-mod data updates, suitable for changes that depend on other declarations.
 - `CoreDataPhase.DataFinalFixes` / `mod.DataFinalFixes(...)`: final fixes before derived caches are rebuilt.
+- `CoreDataPhase.PostLoad` / `mod.DataPostLoad(...)` provides read-only access. Managed registration stays closed afterwards.
 
 Do not put everything into `DataFinalFixes`. Use it only for work that truly depends on earlier declarations being complete.
 
@@ -124,7 +117,7 @@ Do not put everything into `DataFinalFixes`. Use it only for work that truly dep
 
 - Startup only records data phase callbacks and direct registrations; it does not write LDB immediately.
 - When runtime enters a phase, it first runs callbacks in dependency order, breaking ties by priority and then registration order.
-- Protos registered through `ProtoPhaseContext` are assigned to the currently executing phase.
+- Author declarations are committed in `Data`.
 - Registrations with `ProtoStableId` resolve the final runtime int ID before insertion: existing mapping first, then aliases, then preferred int, then custom ID allocation.
 - Runtime then reads registrations by phase and groups them by concrete Proto type before writing them to the matching LDB `ProtoSet`.
 - The `Data` phase no longer allows duplicate int IDs without a stable identity to silently replace existing content; those conflicts are recorded as structured exceptions in Errors and logs.
@@ -148,6 +141,6 @@ Use `data.GetItem`, `data.GetRecipe` or `data.GetTech` to inspect visible protos
 
 - `Examples/StableProtoIdentity.md`
 - `Examples/StableProtoIdentityExample.cs`
-- For the full three-phase data callback pattern, see `../DataPhases/Examples/ProtoPhases.md` and `../DataPhases/Examples/ProtoPhasesExample.cs`.
+- For the full four-phase data callback pattern, see `../DataPhases/Examples/ProtoPhases.md` and `../DataPhases/Examples/ProtoPhasesExample.cs`.
 
 When loading an optional slot, `remap.MapOrDefault(kind, id, fallback)` substitutes the fallback (default zero) for missing managed identities. Empty slots and unmanaged IDs stay intact. Use `Map` for required references.

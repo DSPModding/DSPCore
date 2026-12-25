@@ -251,13 +251,19 @@ internal static class TabRuntime
 
                 ApplyTabLocalizerAndLabel(buttonObject, tab.Title);
 
-                if (!string.IsNullOrWhiteSpace(tab.IconId) && DspCore.Icons.TryGet(tab.IconId, out var icon))
+                if (!string.IsNullOrWhiteSpace(tab.IconId))
                 {
                     var iconImage = FindTabIconImage(buttonObject, uiButton);
-                    var sprite = IconRuntime.ResolveSprite(icon);
+                    var sprite = DspCore.Icons.TryGet(tab.IconId, out var icon) ? IconRuntime.ResolveSprite(icon) : null;
                     if (iconImage != null && sprite != null)
                     {
                         iconImage.sprite = sprite;
+                    }
+                    else if (tab.OwnerModGuid == LegacyPluginGuids.CommonApi)
+                    {
+                        buttonObject.SetActive(false);
+                        UnityEngine.Object.Destroy(buttonObject);
+                        continue;
                     }
                 }
 

@@ -105,9 +105,13 @@ require "[HarmonyPatch(typeof(UIOptionWindow), \"OnTabButtonClick\")]" "$options
 require "OptionPageRuntime.SaveOptions(__instance);" "$options_page" "DSPCore option page must apply pending values with the vanilla apply button."
 require "OptionPageRuntime.DiscardOptions(__instance);" "$options_page" "DSPCore option page must discard pending values with the vanilla cancel button."
 require "option.Kind != OptionValueKind.KeyBinding" "$options_page" "Key binds must be excluded from DSPCore option controls and handled by the vanilla key page."
-require "UiComboBox.CreateComboBox" "$options_page" "Option page must render enum controls."
-require "UiSlider.CreateSlider" "$options_page" "Option page must render range controls."
-require "UiCheckBox.CreateCheckBox" "$options_page" "Option page must render bool controls."
+options_rows="DSPCore/Systems/Interface/Options/OptionRows.cs"
+require 'new OptionRows(' "$options_page" 'Settings must retain a row renderer across value changes.'
+require 'new OptionRows(' 'DSPCore/Authoring/Interface/UI/Foundation/Window/UiOptionPanelWindow.cs' 'Independent panels must share the row renderer.'
+require 'Ui.InputField(' "$options_rows" 'Text options must release input focus on commit.'
+require "UiComboBox.CreateComboBox" "$options_rows" "Option page must render enum controls."
+require "UiSlider.CreateSlider" "$options_rows" "Option page must render range controls."
+require "UiCheckBox.CreateCheckBox" "$options_rows" "Option page must render bool controls."
 
 require 'OptionPageRuntime.ReleaseRoot(__instance);' "$options_page" 'Destroying the options host must release pending changes.'
 require 'nameof(PlanetFactory.UpgradeEntityWithComponents)' 'DSPCore/Systems/Simulation/EntityLifecycle/EntityLifecycleRuntime.cs' 'In-place upgrades must reconcile entity components.'

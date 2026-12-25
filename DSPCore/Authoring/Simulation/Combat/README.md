@@ -1,5 +1,7 @@
 # 战斗回调
 
+战斗回调可能在模拟工作线程并发执行。共享状态需要同步，界面操作请留到主线程。
+
 用 `var hooks = mod.RegisterCombatHooks(h => h.BeforeZeroHp = Record)` 监听原版战斗流程。DSPCore 在第一次登记有效回调时安装共用补丁。回调归属由绑定的 `mod` 确定。登记全空回调组会移除该模组的旧回调，不触发补丁安装。[计数示例](Examples/CombatEvents.md)
 
 | 回调 | 进入的原版方法 |

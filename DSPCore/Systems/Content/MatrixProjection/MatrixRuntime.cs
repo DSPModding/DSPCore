@@ -11,8 +11,8 @@ internal static class MatrixRuntime
 {
     internal const int VanillaBaseItemId = 6001;
 
-    private static bool initialized;
-    private static int appliedVersion = -1;
+    private static readonly object ProjectionSync = new();
+    private static volatile int appliedVersion = -1;
     private static int count = MatrixRegistry.VanillaCount;
     private static bool hasCustom;
 
@@ -59,14 +59,19 @@ internal static class MatrixRuntime
     /// </summary>
     internal static void EnsureInitialized()
     {
-        if (initialized && appliedVersion == Matrices.Version) return;
-        Apply();
+        if (appliedVersion == Matrices.Version) return;
+        lock (ProjectionSync)
+        {
+            int version = Matrices.Version;
+            if (appliedVersion == version) return;
+            Apply();
+            // Other simulation workers must see the new IDs, points and shader slots together.
+            appliedVersion = version;
+        }
     }
 
     private static void Apply()
     {
-        initialized = true;
-        appliedVersion = Matrices.Version;
         MatrixRegistry registry = Matrices.Registry;
         count = registry.Count;
         hasCustom = registry.HasCustom;
@@ -187,7 +192,7 @@ internal static class MatrixRuntime
         if (!hasCustom || lab.matrixServed == null) return;
         lab.needs = EnsureLength(lab.needs, count);
         lab.matrixServed = EnsureLength(lab.matrixServed, count);
-        lab.matrixIncServed = EnsureLength(lab.matrixIncServed ?? new int[count], count);
+        lab.matrixIncServed = EnsureLength(lab.matrixIncServed, count);
     }
 
     /// <summary>
@@ -200,12 +205,12 @@ internal static class MatrixRuntime
         return lab.matrixServed;
     }
 
-    private static int[]? EnsureLength(int[]? source, int length)
+    private static int[] EnsureLength(int[]? source, int length)
     {
-        if (source == null) return null;
-        if (source.Length == length) return source;
+        if (source == null) return new int[length];
+        if (source.Length >= length) return source;
         var resized = new int[length];
-        Array.Copy(source, resized, Math.Min(source.Length, length));
+        Array.Copy(source, resized, source.Length);
         return resized;
     }
 
@@ -402,7 +407,6 @@ internal static class MatrixRuntime
             capturedVanilla = false;
         }
 
-        initialized = false;
         appliedVersion = -1;
         count = MatrixRegistry.VanillaCount;
         hasCustom = false;

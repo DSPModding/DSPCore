@@ -127,7 +127,7 @@ internal static partial class Program
         Equal((1001 + 10000) * 60.0, all[0].Evaluate(92, default).WorkEnergyWatts, "recipe power surcharge");
         SequenceEqual(new[] { 91, 92 }, all[1].MachineItemIds, "union across declarations");
         owner.RegisterRecipeType("c", "C", o => o.RecipeIds = [9]);
-        SequenceEqual(new[] { 91, 92 }, Production.GetProcesses()[0].MachineItemIds, "unrestricted declaration");
+        SequenceEqual(new[] { 92 }, Production.GetProcesses()[0].MachineItemIds, "an empty declaration cannot grant unrelated machines access");
         LDB.items.dataArray = [ProductionMachine(101, ERecipeType.Assemble), ProductionMachine(102, ERecipeType.Smelt)];
         LDB.recipes.dataArray = [ProductionRecipe(11, ERecipeType.Assemble)];
         owner.RegisterRecipeType("d.restricted", "D1", o =>
@@ -203,13 +203,13 @@ internal static partial class Program
         foreach (var mode in Enum.GetValues<ProliferatorMode>())
         {
             var rate = process.Evaluate(2314, new ProductionEvalContext(4, mode) { BeltItemsPerMinute = 7200 });
-            Equal(7200.0 * (double).01f * 2, rate.Outputs.Single().PerMinute, "points raise conversion probability");
+            Equal(7200.0 * (double).01f * (mode == ProliferatorMode.None ? 1 : 2), rate.Outputs.Single().PerMinute, "points raise conversion probability");
             Equal(rate.Outputs.Single().PerMinute, rate.Inputs.Single().PerMinute, "unsuccessful items recirculate on the stacked belt");
-            Equal(13763 * 60.0, rate.WorkEnergyWatts, "stack and spray power per tick");
+            Equal((mode == ProliferatorMode.None ? 5505 : 13763) * 60.0, rate.WorkEnergyWatts, "stack and spray power per tick");
             Equal(600.0, rate.IdleEnergyWatts, "idle power");
         }
         Equal(0, process.Evaluate(2314, new ProductionEvalContext { BeltItemsPerMinute = 0 }).Inputs.Count, "empty belt");
-        var slow = new ProductionEvalContext(1, ProliferatorMode.None) { BeltItemsPerMinute = 360 };
+        var slow = new ProductionEvalContext(1, ProliferatorMode.Accelerate) { BeltItemsPerMinute = 360 };
         Equal(360.0 * (double).01f * 1.25, process.Evaluate(2314, slow).Outputs.Single().PerMinute, "slow belt");
         var owner = DspCore.Bind("owner", ModKind.Standard);
         owner.RegisterProliferatorModifier("tower", (ProliferatorMetric.SpeedUp, 1), (ProliferatorModifierKind.SetLevelBase, .75));
@@ -217,7 +217,7 @@ internal static partial class Program
         Equal(360.0 * (double).01f * 1.75, process.Evaluate(2314, slow).Outputs.Single().PerMinute, "tower reads refreshed speed table");
         recipe.ItemCounts = [4];
         recipe.ResultCounts = [3];
-        var saturated = Production.GetProcesses().Single().Evaluate(2314, new ProductionEvalContext(4, ProliferatorMode.None) { BeltItemsPerMinute = 9000 });
+        var saturated = Production.GetProcesses().Single().Evaluate(2314, new ProductionEvalContext(4, ProliferatorMode.Accelerate) { BeltItemsPerMinute = 9000 });
         Equal(7200.0, saturated.Outputs.Single().PerMinute, "probability and vanilla belt cap");
 
         LDB.items.dataArray = [ProductionMachine(2314, ERecipeType.Fractionate), ProductionMachine(8123, ERecipeType.Fractionate)];

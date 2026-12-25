@@ -139,8 +139,8 @@ internal sealed class RecipeProcess : IProductionProcess
         if (inputId <= 0 || fractionProbability <= 0 || double.IsNaN(context.BeltItemsPerMinute) || context.BeltItemsPerMinute < 0)
             return ProductionRateResult.Unavailable;
 
-        // A fractionator always uses the input points, independent of the assembler's mode selector.
-        var spray = Production.ApplyStandardProliferator(context with { ProliferatorMode = ProliferatorMode.Accelerate });
+        // None models an unsprayed input. Both sprayed modes use the fractionator's speed table.
+        var spray = Production.ApplyStandardProliferator(context, productive: false);
         var perSecond = Math.Min(30 * 4, context.BeltItemsPerMinute / 60);
         var probability = Math.Min(1, fractionProbability * spray.SpeedMultiplier);
         var converted = perSecond * 60 * probability;

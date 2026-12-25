@@ -1,35 +1,9 @@
-# RecipeTypeRegistration
+# 复合制造台 / Mixed assembler
 
-本场景用于声明自定义配方类型及其允许使用的机器。
-同一能力也提供 `mod.RegisterItemType(...)` 和 `ItemProto.SetCustomItemType()`，用于把已有物品映射到 DSPCore 预留的自定义物品类型。
+在 `Awake` 中向 `Register` 传入已绑定的 `ModContext`。示例克隆制造台 Mk.III，保留组装并增加熔炼和铸造。铸造配方用两块铁在两秒内生产一个齿轮，只能用机器加工。使用时为 `press` 和 `cast-gear` 提供翻译，并按需安排格位和解锁。
 
-## 适用时机
+Pass the bound `ModContext` to `Register` in `Awake`. The Mk.III clone keeps assembly and adds smelting and casting. Its machine-only casting recipe turns two iron ingots into one gear in two seconds. Provide translations for `press` and `cast-gear`, then choose cells and unlocks as needed.
 
-- 配方 Proto 已存在，但需要把一组配方归入自定义类型。
-- 需要限制哪些机器或制作器可以使用这些配方。
-- 物品 Proto 已存在，但需要给一组物品声明稳定的 DSPCore 自定义物品类型。
+首次调用 `AssemblerRecipeType` 会替换继承类别，因此要明确写出希望保留的原版类别。用 `GameEnums.CanMachineUseRecipe` 检查机器物品和配方编号。
 
-## 关键参数
-
-- `Id`：配方类型稳定 ID。
-- `DisplayName`：显示名。
-- `RecipeIds`：属于该类型的配方 ID。
-- `AssemblerItemIds`：允许使用这些配方的机器物品 ID。
-- `ItemIds`：属于某个自定义物品类型的物品 ID。
-- `mod.RegisterRecipeType(...)` 从绑定上下文取得归属。
-- `mod.RegisterItemType(...)`：声明 item id -> item type descriptor 的稳定映射。
-- `ItemProto.SetCustomItemType()`：已有物品原型时的短入口；只改 `ItemProto.Type`，不创建物品、descriptor 或 UI 分类。
-
-## 运行时前提
-
-配方 ID 和机器物品 ID 应先稳定存在。GameEnums 不创建配方；配方创建属于 ProtoRegistration。
-物品 Proto 应先存在，再在 `DataUpdates` 或 `DataFinalFixes` 中声明或标记自定义物品类型。
-
-## 常见误用
-
-- 不要把 RecipeProto 创建逻辑放到 GameEnums。
-- 不要把 ItemProto 创建逻辑放到 GameEnums。
-- 不要在版本更新中随意改变已有 recipe id，除非同时处理存档迁移。
-- 不要把 `RegisterItemType(...)` 理解为运行时新增 CLR enum literal；它是 DSPCore stable type id 到预留 `EItemType.Custom` 槽位的映射。
-
-代码示例见 `RecipeTypeRegistrationExample.cs`。
+The first `AssemblerRecipeType` call replaces inherited categories. Include every native category you want to keep. Use `GameEnums.CanMachineUseRecipe` with the machine item and recipe IDs to check the result.

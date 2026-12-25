@@ -2,22 +2,8 @@ using DSPCore;
 
 namespace ExampleMod;
 
-// 本文件是文档示例，不参与 DSPCore 编译。
-// This file is a documentation example and is excluded from DSPCore compilation.
-//
-// 用途：
-// - 用已绑定的模组注册三段数据回调：Data、DataUpdates、DataFinalFixes。
-// - DSPCore 执行阶段时会传入 ProtoPhaseContext。
-// - 作者在回调里注册 ItemProto、RecipeProto、TechProto、TutorialProto 等，让它们进入当前阶段。
-//
-// 阶段建议：
-// - Data：声明基础 Proto，例如新物品和基础模型。
-// - DataUpdates：依赖基础 Proto 的更新，例如配方引用刚注册的物品。
-// - DataFinalFixes：最终修正，例如 tutorial 链路、跨模组补丁或最终缓存前的调整。
-//
-// Usage:
-// - Register callbacks during startup before DSPCore applies proto phases.
-// - The bound context supplies ownership for conflicts and reports.
+// 在 Data 中一起提交准备好的原型。后续阶段可以按稳定键查找已初始化的配方。
+// Submit prepared protos together in Data. Later phases can look up the initialized recipe by key.
 public static class ProtoPhasesExample
 {
     public static void Register(ModContext mod, ItemProto itemProto, RecipeProto recipeProto, TutorialProto tutorialProto)
@@ -31,23 +17,18 @@ public static class ProtoPhasesExample
                 itemProto.SetGridIndex(tab: TabSlot.Vanilla(1), row: 1, index: 5),
                 "Declare the base item");
             mod.RegisterBuildBarItem(3, itemProto);
-        });
-
-        // 配方依赖物品 ID，因此放在 DataUpdates 更直观。
-        // Recipe proto objects depend on item ids, so DataUpdates is clearer.
-        mod.DataUpdates(data =>
-        {
             data.RegisterRecipe(
                 "example-recipe",
                 recipeProto.SetGridIndex(tab: TabSlot.Vanilla(1), row: 1, index: 6),
                 "Attach recipe after item declarations");
+            data.RegisterTutorial(tutorialProto, "Declare the tutorial");
         });
 
-        // Tutorial 或跨模组最终链路修正适合 DataFinalFixes。
-        // Tutorial and final cross-mod chain fixes fit DataFinalFixes.
-        mod.DataFinalFixes(data =>
+        mod.DataUpdates(data => data.GetRecipe("example-recipe").SetGridIndex(TabSlot.Vanilla(1), 1, 7));
+        mod.DataPostLoad(data =>
         {
-            data.RegisterTutorial(tutorialProto, "Final tutorial chain fix");
+            var recipe = data.GetRecipe("example-recipe");
+            GameEnums.TryGetRecipeType(recipe.ID, out _);
         });
     }
 }

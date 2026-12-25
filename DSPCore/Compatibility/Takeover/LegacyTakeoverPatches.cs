@@ -15,7 +15,7 @@ internal static class LegacyTakeoverPatches
 
     internal static void Install(Harmony harmony)
     {
-        TryInstall(LegacyPluginGuids.CommonApi, "1.6.7", assembly =>
+        TryInstall(LegacyPluginGuids.CommonApi, "1.6.7", (assembly, rollback) =>
         {
             RequireProjection(typeof(Localization), nameof(Localization.LoadLanguage), typeof(LocalizationRuntimePatches));
             var module = assembly.GetType("CommonAPI.Systems.ModLocalization.LocalizationModule", true)!;
@@ -23,10 +23,10 @@ internal static class LegacyTakeoverPatches
             LegacyTranslations.Attach(module, data);
             var english = Method(module, "RegisterTranslation", typeof(string), typeof(string));
             var translated = Method(module, "RegisterTranslation", typeof(string), typeof(string), typeof(string), typeof(string));
-            Patch(harmony, english, typeof(LegacyTranslations), prefix: nameof(LegacyTranslations.RegisterEnglish));
-            Patch(harmony, translated, typeof(LegacyTranslations), prefix: nameof(LegacyTranslations.Register));
-        });
-        TryInstall(LegacyPluginGuids.CommonApi, "1.6.7", assembly =>
+            Patch(harmony, rollback, english, typeof(LegacyTranslations), prefix: nameof(LegacyTranslations.RegisterEnglish));
+            Patch(harmony, rollback, translated, typeof(LegacyTranslations), prefix: nameof(LegacyTranslations.Register));
+        }, "translations", LegacyTranslations.Detach);
+        TryInstall(LegacyPluginGuids.CommonApi, "1.6.7", (assembly, rollback) =>
         {
             var module = assembly.GetType("CommonAPI.Systems.TabSystem", true)!;
             var data = assembly.GetType("CommonAPI.Systems.TabData", true)!;
@@ -41,15 +41,15 @@ internal static class LegacyTakeoverPatches
                 var create = patch.GetMethod("Create", Static) ?? throw new MissingMethodException(patch.FullName, "Create");
                 var surface = create.GetParameters().Single().ParameterType;
                 RequireProjection(surface, "_OnCreate", typeof(TabRuntimePatches));
-                Patch(harmony, create, typeof(LegacyTabs), prefix: nameof(LegacyTabs.BeforeCreate), finalizer: nameof(LegacyTabs.AfterCreate));
+                Patch(harmony, rollback, create, typeof(LegacyTabs), prefix: nameof(LegacyTabs.BeforeCreate), finalizer: nameof(LegacyTabs.AfterCreate));
             }
-            Patch(harmony, all, typeof(LegacyTabs), postfix: nameof(LegacyTabs.Filter));
-            Patch(harmony, lookup, typeof(LegacyTabs), prefix: nameof(LegacyTabs.Lookup));
-            Patch(harmony, register, typeof(LegacyTabs), postfix: nameof(LegacyTabs.Registered));
+            Patch(harmony, rollback, all, typeof(LegacyTabs), postfix: nameof(LegacyTabs.Filter));
+            Patch(harmony, rollback, lookup, typeof(LegacyTabs), prefix: nameof(LegacyTabs.Lookup));
+            Patch(harmony, rollback, register, typeof(LegacyTabs), postfix: nameof(LegacyTabs.Registered));
             LegacyTabs.Attach(data);
             LegacyTabs.Import(registry);
-        }, "tabs");
-        TryInstall(LegacyPluginGuids.CommonApi, "1.6.7", assembly =>
+        }, "tabs", LegacyTabs.Detach);
+        TryInstall(LegacyPluginGuids.CommonApi, "1.6.7", (assembly, rollback) =>
         {
             RequireProjection(typeof(GameOption), nameof(GameOption.Apply), typeof(KeyBindRuntimePatches));
             var module = assembly.GetType("CommonAPI.Systems.CustomKeyBindSystem", true)!;
@@ -57,25 +57,33 @@ internal static class LegacyTakeoverPatches
             var init = press.GetMethod("Init", new[] { typeof(BuiltinKey) });
             if (init == null || init.IsStatic || init.ReturnType != typeof(void)) throw new MissingMethodException(press.FullName, "Init");
             var patch = assembly.GetType("CommonAPI.Patches.KeyBindPatches", true)!;
-            Patch(harmony, Method(patch, "AddKeyBind", typeof(UIOptionWindow)), typeof(LegacyKeys),
+            Patch(harmony, rollback, Method(patch, "AddKeyBind", typeof(UIOptionWindow)), typeof(LegacyKeys),
                 prefix: nameof(LegacyKeys.BeforeCreate), finalizer: nameof(LegacyKeys.AfterCreate));
-            Patch(harmony, init, typeof(LegacyKeys), postfix: nameof(LegacyKeys.Initialized));
+            Patch(harmony, rollback, init, typeof(LegacyKeys), postfix: nameof(LegacyKeys.Initialized));
             LegacyKeys.Attach(module, press);
-        }, "keys");
-        TryInstall(LegacyPluginGuids.LdbTool, "3.0.3", assembly =>
+        }, "keys", LegacyKeys.Detach);
+        TryInstall(LegacyPluginGuids.LdbTool, "3.0.3", (assembly, rollback) =>
         {
             RequireProjection(typeof(VFPreload), "InvokeOnLoadWorkEnded", typeof(ProtoRegistrationRuntimePatches), requirePrefix: true);
             var type = assembly.GetType("xiaoye97.LDBTool", true)!;
             var post = assembly.GetType("xiaoye97.Patches.VFPreload_Patch", true)!;
-            Field(type, "PreToAdd", typeof(List<List<Proto>>));
-            Field(type, "PostToAdd", typeof(List<List<Proto>>));
-            var edit = Field(type, "EditDataAction", typeof(Action<Proto>));
+            var pre = Method(post, "VFPreloadPrePatch");
+            var after = Method(post, "VFPreloadPostPatch");
+            var load = Harmony.GetPatchInfo(AccessTools.Method(typeof(VFPreload), "InvokeOnLoadWorkEnded")!);
+            if (load == null || !load.Prefixes.Any(p => p.owner == LegacyPluginGuids.LdbTool && p.PatchMethod == pre) ||
+                !load.Postfixes.Any(p => p.owner == LegacyPluginGuids.LdbTool && p.PatchMethod == after))
+                throw new InvalidOperationException("Missing LDBTool VFPreload hooks");
             var flush = Method(type, "AddProtos", typeof(List<List<Proto>>));
-            Patch(harmony, Method(post, "VFPreloadPostPatch"), typeof(LegacyProtos), finalizer: nameof(LegacyProtos.AfterPost));
-            Patch(harmony, flush, typeof(LegacyProtos), prefix: nameof(LegacyProtos.BeforeAdd), postfix: nameof(LegacyProtos.AfterAdd));
-            LegacyProtos.Attach(edit);
-        }, "protos");
-        TryInstall(LegacyPluginGuids.LdbTool, "3.0.3", assembly =>
+            var hooks = new LegacyProtos.Hooks(Field(type, "Finshed", typeof(bool)),
+                Field(type, "PreAddDataAction", typeof(Action)), Field(type, "PostAddDataAction", typeof(Action)),
+                Field(type, "PreToAdd", typeof(List<List<Proto>>)), Field(type, "PostToAdd", typeof(List<List<Proto>>)),
+                Field(type, "EditDataAction", typeof(Action<Proto>)), flush, Method(type, "SetBuildBar"));
+            LegacyProtos.AttachLifecycle(hooks);
+            Patch(harmony, rollback, flush, typeof(LegacyProtos), prefix: nameof(LegacyProtos.BeforeAdd), postfix: nameof(LegacyProtos.AfterAdd));
+            Patch(harmony, rollback, pre, typeof(LegacyProtos), prefix: nameof(LegacyProtos.BeforePre));
+            Patch(harmony, rollback, after, typeof(LegacyProtos), prefix: nameof(LegacyProtos.BeforePost), finalizer: nameof(LegacyProtos.AfterPost));
+        }, "protos", LegacyProtos.Detach);
+        TryInstall(LegacyPluginGuids.LdbTool, "3.0.3", (assembly, rollback) =>
         {
             RequireProjection(typeof(UIBuildMenu), nameof(UIBuildMenu.StaticLoad), typeof(BuildBarRuntimePatches));
             var type = assembly.GetType("xiaoye97.LDBTool", true)!;
@@ -83,10 +91,10 @@ internal static class LegacyTakeoverPatches
             Field(type, "BuildBarDict", typeof(Dictionary<int, Dictionary<int, int>>));
             var direct = Method(type, "SetBuildBar", typeof(int), typeof(int), typeof(int));
             var flush = Method(type, "SetBuildBar");
-            Patch(harmony, flush, typeof(LegacyBuildBar), prefix: nameof(LegacyBuildBar.Flush));
-            Patch(harmony, direct, typeof(LegacyBuildBar), prefix: nameof(LegacyBuildBar.SetBuildBar));
-        });
-        TryInstall(LegacyPluginGuids.BuildBarTool, "1.0.4", assembly =>
+            Patch(harmony, rollback, flush, typeof(LegacyBuildBar), prefix: nameof(LegacyBuildBar.Flush));
+            Patch(harmony, rollback, direct, typeof(LegacyBuildBar), prefix: nameof(LegacyBuildBar.SetBuildBar));
+        }, "buildBar");
+        TryInstall(LegacyPluginGuids.BuildBarTool, "1.0.4", (assembly, rollback) =>
         {
             RequireProjection(typeof(UIBuildMenu), "_OnOpen", typeof(BuildBarRuntimePatches));
             RequireProjection(typeof(UIBuildMenu), "_OnUpdate", typeof(BuildBarRuntimePatches));
@@ -96,10 +104,10 @@ internal static class LegacyTakeoverPatches
             Field(type, "extendedCategories", typeof(bool[]));
             Field(type, "forceShowAllButtons", typeof(bool));
             Field(type, "RebindBuildBarCompatibility", typeof(bool));
-            Patch(harmony, Method(type, "PostLoadData"), typeof(LegacyBuildBar),
+            Patch(harmony, rollback, Method(type, "PostLoadData"), typeof(LegacyBuildBar),
                 prefix: nameof(LegacyBuildBar.BeforePostLoad), finalizer: nameof(LegacyBuildBar.AfterPostLoad));
-        });
-        TryInstall(LegacyPluginGuids.DspModSave, "1.2.2", assembly =>
+        }, "buildBar");
+        TryInstall(LegacyPluginGuids.DspModSave, "1.2.2", (assembly, rollback) =>
         {
             RequireProjection(typeof(GameData), nameof(GameData.NewGame), typeof(SaveRuntimePatches));
             RequireProjection(typeof(GameSave), nameof(GameSave.SaveCurrentGame), typeof(SaveRuntimePatches));
@@ -110,10 +118,10 @@ internal static class LegacyTakeoverPatches
             var field = Field(type, "allModData", typeof(Dictionary<,>).MakeGenericType(typeof(string), settings));
             var register = Method(type, "RegisterModSaveHandler", typeof(BaseUnityPlugin));
             var remove = Method(type, "RemoveModSaveManually", typeof(BaseUnityPlugin));
-            Patch(harmony, remove, typeof(LegacySaveHandlers), postfix: nameof(LegacySaveHandlers.Removed));
-            Patch(harmony, register, typeof(LegacySaveHandlers), postfix: nameof(LegacySaveHandlers.Registered));
+            Patch(harmony, rollback, remove, typeof(LegacySaveHandlers), postfix: nameof(LegacySaveHandlers.Removed));
+            Patch(harmony, rollback, register, typeof(LegacySaveHandlers), postfix: nameof(LegacySaveHandlers.Registered));
             LegacySaveHandlers.Attach((IDictionary)field.GetValue(null)!, settings, contract);
-        });
+        }, "saves", LegacySaveHandlers.Detach);
     }
 
     internal static void Dispose()
@@ -127,21 +135,30 @@ internal static class LegacyTakeoverPatches
         TakeoverRegistry.Default.Reset();
     }
 
-    private static void TryInstall(string guid, string version, Action<Assembly> install, string capability = "")
+    private static void TryInstall(string guid, string version, Action<Assembly, Stack<Action>> install, string capability, Action? detach = null)
     {
         var key = guid + "/" + capability;
         if (installed.Contains(key)) return;
+        var rollback = new Stack<Action>();
         try
         {
             var assembly = LegacyCoexistenceRuntime.FindPluginAssembly(guid, version);
             if (assembly == null) return;
-            install(assembly);
+            if (detach != null) rollback.Push(detach);
+            install(assembly, rollback);
             installed.Add(key);
+            TakeoverRegistry.Default.Installed(guid, capability);
         }
         catch (Exception ex)
         {
-            TakeoverRegistry.Default.Fallback(guid, ex.Message);
-            DspCore.Logger?.LogWarning($"DSPCore legacy routing for {guid}: {ex.Message}");
+            var failure = ex.Message;
+            while (rollback.Count != 0)
+            {
+                try { rollback.Pop()(); }
+                catch (Exception undo) { failure += $". Rollback failed: {undo.Message}"; }
+            }
+            TakeoverRegistry.Default.Fallback(guid, failure, capability);
+            DspCore.Logger?.LogWarning($"DSPCore legacy routing for {key}: {failure}");
         }
     }
 
@@ -171,7 +188,7 @@ internal static class LegacyTakeoverPatches
             throw new InvalidOperationException($"Missing DSPCore bridge for {type.Name}.{name}");
     }
 
-    private static void Patch(Harmony harmony, MethodInfo target, Type bridge, string? prefix = null,
+    private static void Patch(Harmony harmony, Stack<Action> rollback, MethodInfo target, Type bridge, string? prefix = null,
         string? postfix = null, string? finalizer = null)
     {
         bool Matches(IEnumerable<HarmonyLib.Patch> patches, string? name) => name == null || patches.Any(p =>
@@ -182,9 +199,16 @@ internal static class LegacyTakeoverPatches
             return info != null && Matches(info.Prefixes, prefix) && Matches(info.Postfixes, postfix) && Matches(info.Finalizers, finalizer);
         }
         if (Installed()) return;
-        harmony.Patch(target, prefix: prefix == null ? null : new HarmonyMethod(bridge, prefix),
-            postfix: postfix == null ? null : new HarmonyMethod(bridge, postfix),
-            finalizer: finalizer == null ? null : new HarmonyMethod(bridge, finalizer));
+        var previous = Harmony.GetPatchInfo(target);
+        HarmonyMethod? Prepare(string? name, IEnumerable<HarmonyLib.Patch>? existing)
+        {
+            if (name == null || existing != null && Matches(existing, name)) return null;
+            var method = AccessTools.Method(bridge, name) ?? throw new MissingMethodException(bridge.FullName, name);
+            rollback.Push(() => harmony.Unpatch(target, method));
+            return new HarmonyMethod(bridge, name);
+        }
+        harmony.Patch(target, prefix: Prepare(prefix, previous?.Prefixes),
+            postfix: Prepare(postfix, previous?.Postfixes), finalizer: Prepare(finalizer, previous?.Finalizers));
         if (!Installed()) throw new InvalidOperationException($"Patch verification failed for {target}");
     }
 }

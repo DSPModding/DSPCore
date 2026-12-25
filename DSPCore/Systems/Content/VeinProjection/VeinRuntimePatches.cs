@@ -7,6 +7,11 @@ namespace DSPCore;
 
 internal static class VeinRuntimePatches
 {
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(PlanetData), nameof(PlanetData.CopyScannedDataFrom))]
+    private static void CopyBirthResourcePoints(PlanetData __instance, PlanetData __0) =>
+        BirthResourcePointFields.CopyInjected(BirthResourcePointFields.PlanetSlots, __0, __instance);
+
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(PlanetAlgorithm), nameof(PlanetAlgorithm.GenerateVeins))]
     [HarmonyPatch(typeof(PlanetAlgorithm7), nameof(PlanetAlgorithm7.GenerateVeins))]
@@ -60,6 +65,22 @@ internal static class VeinRuntimePatches
         }
         return code;
     }
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(UISandboxMenu), nameof(UISandboxMenu.OnCategoryButtonClick))]
+    private static void PageSandboxVeins(int __0, ref int ___currentCategory)
+    {
+        if (__0 == 1 && ___currentCategory == 1)
+        {
+            // Make the vanilla click handler refresh the buttons instead of closing the category.
+            if (VeinRuntime.NextSandboxPage()) ___currentCategory = 0;
+        }
+        else VeinRuntime.RestoreSandboxPage();
+    }
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(UISandboxMenu), "_OnClose")]
+    private static void CloseSandboxVeins() => VeinRuntime.RestoreSandboxPage();
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(PlanetModelingManager), "PrepareWorks")]

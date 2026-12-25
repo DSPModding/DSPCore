@@ -97,7 +97,7 @@ internal static class BuilderDeclarationBoundaryTests
     {
         var data = DspCore.Bind("builder.conversion", ModKind.Standard).GetData();
         var part = data.CreateHiddenItem("part", EItemType.Material, 20);
-        var make = data.CreateRecipe("make", [new(1101)], [new(part)]);
+        var make = data.CreateRecipe("make", ERecipeType.Assemble, 1, [new(1101)], [new(part)]);
         var research = data.CreateTech("research", ResearchCost.Hash(7200, new ItemAmount(6001, 10)));
         var count = DspCore.ProtoRegistration.GetAll().Count;
         ItemProto item = part;
@@ -167,7 +167,7 @@ internal static class BuilderDeclarationBoundaryTests
         var mod = DspCore.Bind("builder.embedded", ModKind.Standard);
         var data = mod.GetData();
         var item = data.CreateHiddenItem("part", EItemType.Material, 20);
-        var recipe = data.CreateRecipe("make", [new(1101)], [new(item)]);
+        var recipe = data.CreateRecipe("make", ERecipeType.Assemble, 1, [new(1101)], [new(item)]);
         var tech = data.CreateTech("research", ResearchCost.Hash(3600, new ItemAmount(6001)));
         var other = typeof(string).Assembly;
         item.IconFromEmbedded("item.png", null);

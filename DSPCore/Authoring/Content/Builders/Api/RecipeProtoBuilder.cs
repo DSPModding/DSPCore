@@ -10,6 +10,7 @@ namespace DSPCore;
 /// </summary>
 public sealed class RecipeProtoBuilder
 {
+    private readonly ProtoPhaseContext? origin = ProtoRegistrationRuntime.Current;
     private readonly string ownerModGuid;
     private readonly string stableKey;
     internal bool ExplicitGrid { get; set; }
@@ -46,6 +47,7 @@ public sealed class RecipeProtoBuilder
     /// <summary>覆盖显示名本地化键，空白值保留现名。Overrides the name localization key and keeps the current name for blank input.</summary>
     public RecipeProtoBuilder Name(string nameKey)
     {
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
         if (!string.IsNullOrWhiteSpace(nameKey)) Proto.Name = nameKey;
         return this;
     }
@@ -56,6 +58,7 @@ public sealed class RecipeProtoBuilder
     /// </summary>
     public RecipeProtoBuilder Input(int itemId, int count = 1)
     {
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
         ValidatePositive(itemId, nameof(itemId));
         ValidatePositive(count, nameof(count));
         Insert(true, int.MaxValue, itemId, count);
@@ -68,6 +71,7 @@ public sealed class RecipeProtoBuilder
     /// </summary>
     public RecipeProtoBuilder Input(string itemKeyOrQualifiedKey, int count = 1)
     {
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
         ValidateKey(itemKeyOrQualifiedKey, nameof(itemKeyOrQualifiedKey));
         ValidatePositive(count, nameof(count));
         AddSymbol(true, itemKeyOrQualifiedKey, count);
@@ -80,6 +84,7 @@ public sealed class RecipeProtoBuilder
     /// </summary>
     public RecipeProtoBuilder Output(int itemId, int count = 1)
     {
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
         ValidatePositive(itemId, nameof(itemId));
         ValidatePositive(count, nameof(count));
         Insert(false, int.MaxValue, itemId, count);
@@ -92,6 +97,7 @@ public sealed class RecipeProtoBuilder
     /// </summary>
     public RecipeProtoBuilder Output(string itemKeyOrQualifiedKey, int count = 1)
     {
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
         ValidateKey(itemKeyOrQualifiedKey, nameof(itemKeyOrQualifiedKey));
         ValidatePositive(count, nameof(count));
         AddSymbol(false, itemKeyOrQualifiedKey, count);
@@ -104,6 +110,7 @@ public sealed class RecipeProtoBuilder
     /// </summary>
     public RecipeProtoBuilder Grid(TabSlot tab, int row, int index)
     {
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
         ExplicitGrid = true;
         Proto.GridIndex = TabSlot.GridIndex(tab, row, index);
         return this;
@@ -126,6 +133,7 @@ public sealed class RecipeProtoBuilder
     /// </summary>
     public RecipeProtoBuilder Handcraft(bool enabled = true)
     {
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
         Proto.Handcraft = enabled;
         return this;
     }
@@ -136,6 +144,7 @@ public sealed class RecipeProtoBuilder
     /// </summary>
     public RecipeProtoBuilder Productive(bool productive = true)
     {
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
         Proto.SetProductive(productive);
         return this;
     }
@@ -143,16 +152,22 @@ public sealed class RecipeProtoBuilder
     /// <summary>设置原版配方的显式标志。Sets the vanilla recipe's Explicit flag.</summary>
     public RecipeProtoBuilder ShowAsExplicit(bool enabled = true)
     {
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
         Proto.Explicit = enabled;
         return this;
     }
 
     /// <summary>按秒设置耗时，四舍五入到最近的帧且至少一帧。Sets duration in seconds, rounded to the nearest tick with a one-tick minimum.</summary>
-    public RecipeProtoBuilder TimeSeconds(double seconds)
+    public RecipeProtoBuilder TimeSeconds(double seconds) => TimeSpend(ToTicks(seconds));
+
+    // RecipeExecuteData stores the accelerated duration in units of 1/100000 tick.
+    internal const int MaxTimeSpend = int.MaxValue / 100000;
+
+    internal static int ToTicks(double seconds)
     {
         double ticks = Math.Round(seconds * 60, MidpointRounding.AwayFromZero);
-        if (!(seconds > 0) || ticks > int.MaxValue) throw new ArgumentOutOfRangeException(nameof(seconds));
-        return TimeSpend(Math.Max(1, (int)ticks));
+        if (!(seconds > 0) || ticks > MaxTimeSpend) throw new ArgumentOutOfRangeException(nameof(seconds));
+        return Math.Max(1, (int)ticks);
     }
 
     /// <summary>
@@ -161,7 +176,8 @@ public sealed class RecipeProtoBuilder
     /// </summary>
     public RecipeProtoBuilder TimeSpend(int ticks)
     {
-        if (ticks <= 0) throw new ArgumentOutOfRangeException(nameof(ticks));
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
+        if (ticks is <= 0 or > MaxTimeSpend) throw new ArgumentOutOfRangeException(nameof(ticks));
         Proto.TimeSpend = ticks;
         return this;
     }
@@ -169,6 +185,7 @@ public sealed class RecipeProtoBuilder
     /// <summary>按路径绑定配方图标，主路径加载失败时尝试备用路径。Binds the recipe icon by path and tries the fallback path if loading fails.</summary>
     public RecipeProtoBuilder Icon(string assetPath, string? fallbackPath = null)
     {
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
         if (string.IsNullOrWhiteSpace(assetPath)) throw new ArgumentException("An icon path is required.", nameof(assetPath));
         return BindIcon(DspCore.Resources.ResolvePath(ownerModGuid, assetPath), virtualPath: assetPath, fallbackPath: fallbackPath);
     }
@@ -197,6 +214,7 @@ public sealed class RecipeProtoBuilder
     /// </summary>
     public RecipeProtoBuilder UnlockByTech(int techId)
     {
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
         ProtoBuilderResolutionRuntime.DeferUnlock(() => AttachToTech(techId));
         return this;
     }
@@ -207,6 +225,7 @@ public sealed class RecipeProtoBuilder
     /// </summary>
     public RecipeProtoBuilder UnlockByTech(string techKeyOrQualifiedKey)
     {
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
         ProtoBuilderResolutionRuntime.DeferUnlock(() =>
         {
             if (ProtoBuilderResolutionRuntime.TryResolveSymbolicId(ProtoKind.Tech, ownerModGuid, techKeyOrQualifiedKey, out var techId))
@@ -222,7 +241,7 @@ public sealed class RecipeProtoBuilder
     }
 
     /// <summary>将配方加入已登记的类型，保留原有定义。Adds the recipe to a registered type while preserving its definition.</summary>
-    public RecipeProtoBuilder RecipeType(string recipeTypeId)
+    internal RecipeProtoBuilder RecipeType(string recipeTypeId)
     {
         if (string.IsNullOrWhiteSpace(recipeTypeId)) throw new ArgumentException("A recipe type ID is required.", nameof(recipeTypeId));
         ProtoBuilderResolutionRuntime.Defer(Proto, () => ProtoBuilderResolutionRuntime.BindType(Proto, () =>
@@ -238,7 +257,7 @@ public sealed class RecipeProtoBuilder
     }
 
     /// <summary>用本地或跨模组建筑物品稳定键声明配方类型。Declares a recipe type with local or qualified machine item keys.</summary>
-    public RecipeProtoBuilder RecipeType(string recipeTypeId, string displayName, string assemblerItemKey, params string[] additionalAssemblerItemKeys)
+    internal RecipeProtoBuilder RecipeType(string recipeTypeId, string displayName, string assemblerItemKey, params string[] additionalAssemblerItemKeys)
     {
         if (additionalAssemblerItemKeys == null) throw new ArgumentNullException(nameof(additionalAssemblerItemKeys));
         ValidateKey(assemblerItemKey, nameof(assemblerItemKey));
@@ -266,7 +285,7 @@ public sealed class RecipeProtoBuilder
     /// 将配方绑定到自定义配方类型并指定允许使用的制造机器物品 ID。
     /// Binds this recipe to a custom recipe type and specifies allowed machine item IDs.
     /// </summary>
-    public RecipeProtoBuilder RecipeType(string recipeTypeId, string displayName, params int[] assemblerItemIds)
+    internal RecipeProtoBuilder RecipeType(string recipeTypeId, string displayName, params int[] assemblerItemIds)
     {
         ProtoBuilderResolutionRuntime.Defer(Proto, () =>
         {
@@ -284,6 +303,7 @@ public sealed class RecipeProtoBuilder
     /// </summary>
     public RecipeProtoBuilder Configure(Action<RecipeProto> configure)
     {
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
         configure?.Invoke(Proto);
         return this;
     }

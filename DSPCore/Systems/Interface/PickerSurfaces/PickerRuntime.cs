@@ -153,11 +153,6 @@ internal static class PickerRuntime
                 continue;
             }
 
-            if (!RecipeTypeRuntime.CanCurrentAssemblerUseRecipe(recipe.ID))
-            {
-                continue;
-            }
-
             if (!seenRecipes.Add(recipe.ID))
             {
                 continue;
@@ -215,6 +210,7 @@ internal static class PickerRuntime
             }
 
             var signalId = SignalProtoSet.SignalId(ESignalType.Item, item.ID);
+            if (!PickerTabRouting.ValidSignalIndex(signalId, GameMain.iconSet.signalIconIndex?.Length ?? 0)) continue;
             if (PickerSessionRuntime.Tracker.Signal.Filter?.Invoke(signalId) == false)
             {
                 continue;
@@ -225,7 +221,7 @@ internal static class PickerRuntime
                 continue;
             }
 
-            entries.Add(new PickerLayoutEntry<int>(item.GridIndex, GameMain.iconSet.signalIconIndex[signalId], signalId));
+            entries.Add(new PickerLayoutEntry<int>(item.GridIndex, GameMain.iconSet.signalIconIndex![signalId], signalId));
         }
 
         var baseline = MeasureSignalGridMetrics(GetOrCaptureBaselineMetrics(picker, picker.iconImage, DefaultSignalPickerColumns, DefaultSignalPickerRows, LargePickerGridSize));
@@ -278,12 +274,13 @@ internal static class PickerRuntime
             }
 
             var signalId = SignalProtoSet.SignalId(ESignalType.Item, item.ID);
+            if (!PickerTabRouting.ValidSignalIndex(signalId, GameMain.iconSet.signalIconIndex?.Length ?? 0)) continue;
             if (!seenSignals.Add(signalId))
             {
                 continue;
             }
 
-            entries.Add(new PickerLayoutEntry<int>(item.GridIndex, GameMain.iconSet.signalIconIndex[signalId], signalId));
+            entries.Add(new PickerLayoutEntry<int>(item.GridIndex, GameMain.iconSet.signalIconIndex![signalId], signalId));
         }
 
         var baseline = MeasureSignalGridMetrics(GetOrCaptureBaselineMetrics(picker, picker.iconImage, DefaultSignalPickerColumns, DefaultSignalPickerRows, TagPickerGridSize));
@@ -298,12 +295,12 @@ internal static class PickerRuntime
     {
         var metrics = MeasureSignalGridMetrics(GetOrCaptureBaselineMetrics(picker, image, DefaultSignalPickerColumns, DefaultSignalPickerRows, cellSize));
         var entries = new List<PickerLayoutEntry<int>>();
-        foreach (var signal in LDB.signals.dataArray)
+        foreach (var signal in LDB.signals?.dataArray ?? Array.Empty<SignalProto>())
         {
-            if (signal == null || !PickerLayoutPlanner.IsOnPage(signal.GridIndex, 3)) continue;
+            if (signal == null || signal.ID is <= 0 or >= 1000 || !PickerLayoutPlanner.IsOnPage(signal.GridIndex, 3)) continue;
             int id = SignalProtoSet.SignalId(ESignalType.None, signal.ID);
-            if (filter?.Invoke(id) != false)
-                entries.Add(new PickerLayoutEntry<int>(signal.GridIndex, GameMain.iconSet.signalIconIndex[id], id));
+            if (PickerTabRouting.ValidSignalIndex(id, GameMain.iconSet.signalIconIndex?.Length ?? 0) && filter?.Invoke(id) != false)
+                entries.Add(new PickerLayoutEntry<int>(signal.GridIndex, GameMain.iconSet.signalIconIndex![id], id));
         }
         return PickerLayoutPlanner.Plan(entries, metrics.Columns, metrics.Rows);
     }
@@ -354,7 +351,7 @@ internal static class PickerRuntime
             return false;
         }
 
-        if (filter != ERecipeType.None && !RecipeTypeRuntime.CanMachineTypeUseRecipeType(filter, recipe.Type))
+        if (!RecipeTypeRuntime.MatchesPicker(recipe, filter))
         {
             return false;
         }
@@ -369,12 +366,12 @@ internal static class PickerRuntime
 
     private static bool ShouldShowSignalItem(ItemProto? item, int currentPage)
     {
-        return item != null && PickerLayoutPlanner.IsOnPage(item.GridIndex, currentPage);
+        return item != null && item.ID is > 0 and < 12000 && PickerLayoutPlanner.IsOnPage(item.GridIndex, currentPage);
     }
 
     private static bool ShouldShowSignalTagItem(ItemProto? item, int currentPage, bool showUnlock)
     {
-        if (item == null || !PickerLayoutPlanner.IsOnPage(item.GridIndex, currentPage))
+        if (!ShouldShowSignalItem(item, currentPage) || item == null)
         {
             return false;
         }

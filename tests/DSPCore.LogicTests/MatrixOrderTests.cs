@@ -82,26 +82,23 @@ internal static partial class Program
                 data.RegisterItem(new ItemProto { ID = 8801, Name = "matrix-one" });
                 firstTech = data.CreateTech(new ProtoStableId("first", 9300)).Matrix(8801, 3600).Proto;
             });
-            ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
-            True(firstTech != null, "first tech registered");
-            True(firstTech!.IsLabTech, "matrix tech uses a lab before matrix registration");
-
-            // Mod B 在 DataUpdates 阶段先登记科技、再登记矩阵，制造同阶段错序。
+            // 第二个模组在自己的 Data 回调中先声明科技，再登记矩阵。
             var beta = DspCore.Bind("mod.beta", ModKind.Standard);
-            beta.DataUpdates(data =>
+            beta.Data(data =>
             {
                 secondTech = data.CreateTech(new ProtoStableId("second", 9301)).Matrix(8802, 3600).Proto;
                 beta.RegisterMatrix(8801, new UnityEngine.Color32(0x11, 0x22, 0x33, 0xFF)).SetMetadataEquivalent(6001, 2);
                 beta.RegisterMatrix(8802, new UnityEngine.Color32(0x44, 0x55, 0x66, 0xFF));
             });
             ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
+            True(firstTech != null && firstTech.IsLabTech, "first declaration resolves across callbacks");
             True(secondTech != null, "second tech registered");
             True(secondTech!.IsLabTech, "same-phase matrix registration order does not affect lab selection");
 
             ProtoRegistrationRuntime.RebuildDerivedCaches();
 
-            True(firstTech.IsLabTech, "Data tech reconciles after later matrix registration");
-            True(secondTech.IsLabTech, "DataUpdates tech reconciles after same-phase matrix registration");
+            True(firstTech!.IsLabTech, "Data tech reconciles after later matrix registration");
+            True(secondTech.IsLabTech, "Second tech reconciles after same-phase matrix registration");
             Equal(8, LabComponent.matrixIds.Length, "lab static table includes both custom matrices");
             Equal(8, TechProto.matrixIds.Length, "tech static table includes both custom matrices");
             int[] initialIds = [6001, 6002, 6003, 6004, 6005, 6006, 8801, 8802];

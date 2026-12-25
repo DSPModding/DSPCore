@@ -30,7 +30,7 @@ public sealed partial class ProtoPhaseContext
             int id = source.ModelIndex + i;
             var model = Access.FindModel(id) ?? throw new InvalidOperationException($"Missing source model {id}.");
             ProtoIdSnapshot.CheckBinding(model.PrefabPath ?? string.Empty);
-            models[i] = ModelRuntime.CloneModel(model, 0);
+            models[i] = ModelRuntime.CloneForRegistration(model);
         }
         // Keep the primary and its variants adjacent so validation never relies on mutable model IDs to group them.
         lock (StableProtoIdRuntime.SyncRoot)
@@ -86,6 +86,7 @@ public sealed partial class ProtoPhaseContext
     public ModelProto RegisterModel(ProtoStableId stableId, ModelProto model)
     {
         if (stableId == null) throw new ArgumentNullException(nameof(stableId));
+        ProtoRegistrationRuntime.CheckContext(this);
         registryFacade.Register(typeof(ModelProto), model, OwnerModGuid, Phase, ProtoKind.Model, null, stableId);
         return model;
     }
@@ -94,6 +95,7 @@ public sealed partial class ProtoPhaseContext
     public SignalProto RegisterSignal(ProtoStableId stableId, SignalProto signal)
     {
         if (stableId == null) throw new ArgumentNullException(nameof(stableId));
+        ProtoRegistrationRuntime.CheckContext(this);
         registryFacade.Register(typeof(SignalProto), signal, OwnerModGuid, Phase, ProtoKind.Signal, null, stableId);
         return signal;
     }

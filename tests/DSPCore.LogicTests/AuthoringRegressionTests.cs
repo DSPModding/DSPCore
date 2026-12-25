@@ -66,12 +66,12 @@ internal static partial class Program
         var count = DspCore.ProtoRegistration.GetAll().Count;
         var target = new ItemProto();
         Reject<ArgumentException>(() => data.CreateItem(" ", EItemType.Material, 10, "chip.png", "chip", 1101));
-        Reject<ArgumentException>(() => data.CreateRecipe(" ", [new(1101)], [new(1102)]));
+        Reject<ArgumentException>(() => data.CreateRecipe(" ", ERecipeType.Assemble, 1, [new(1101)], [new(1102)]));
         Reject<ArgumentException>(() => data.CreateTech(" ", ResearchCost.Hash(3600, new ItemAmount(6001))));
         Reject<ArgumentException>(() => data.AddBuildingModel("invalid", target, " "));
         Equal(count, DspCore.ProtoRegistration.GetAll().Count, "failed declarations leave registry unchanged");
         Equal(EItemType.Unknown, target.Type, "failed binding leaves target unchanged");
-        Equal(11999, data.CreateRecipe(new ProtoStableId("last", 11999), [new(1101)], [new(1102)]).Proto.ID, "maximum recipe");
+        Equal(11999, data.CreateRecipe(new ProtoStableId("last", 11999), ERecipeType.Assemble, 1, [new(1101)], [new(1102)]).Proto.ID, "maximum recipe");
         True(data.CreateTech("matrix", ResearchCost.Hash(3600, new ItemAmount(6001))).Proto.IsLabTech, "matrix cost selects lab");
         True(data.CreateTech("custom", ResearchCost.Hash(3600, new ItemAmount(8801))).Proto.IsLabTech, "matrix before lab projection");
     }

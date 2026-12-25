@@ -4,8 +4,8 @@ Register callbacks on the bound mod before their phases start. DSPCore supplies 
 
 - `mod.Data(...)` declares initial content with [fluent builders](../Builders/README-EN.md).
 - `mod.DataUpdates(...)` can inspect and edit earlier declarations through `data.GetItem(...)`, `data.GetRecipe(...)` or `data.GetTech(...)`.
-- `mod.DataFinalFixes(...)` handles final adjustments. After in-place vanilla edits, `data.RefreshVanillaProtos()` reruns preload for vanilla protos outside DSPCore registration.
-- `mod.DataPostLoad(...)` runs after model loading and derived LDB cache rebuilds. Read final prefab data here. Finish model registration by the end of final fixes.
+- `mod.DataFinalFixes(...)` handles final adjustments. Call `data.RefreshVanillaProtos()` only if subsequent callbacks need refreshed relationships across vanilla and mod content immediately. The normal refresh runs at the end of this phase.
+- `mod.DataPostLoad(...)` runs after model loading and derived LDB cache rebuilds. Read final prefab data here. Register new content during Data and configure builders within their original callback. Leave native fields untouched during read-only phases.
 
 For existing objects use `data.RegisterItem`, `data.RegisterRecipe`, `data.RegisterTech` or `data.RegisterTutorial`. Each accepts its specific proto and returns it. Late callbacks or declarations for closed phases throw `InvalidOperationException`.
 
@@ -31,5 +31,8 @@ All three validate up to 16 × 1024 × 1024 characters before registering tabs a
 
 - Use `format: "dspcore-content"` and `schemaVersion: 1`. IDs from 1 to 11999 must be unique within each table. A local `key` creates a prototype in Data. References use the file ID and resolve through the stable key. Use `target` for existing stable keys. With neither field the ID addresses an existing prototype directly, typically a vanilla one.
 - Give each custom tab a file slot of at least 3. Supply a title to register a local ID, or only the slot and qualified ID to use another mod's page. Grid indices encode file slot, row and column. Zero hides the entry. Pages 1 and 2 are vanilla.
-- Supply item type, stack size, icon, tag and cell. Buildings use `prefabPath` instead of type. An explicit `gridIndex` of 0 on a non-building item selects `CreateHiddenItem`. You may omit or leave empty either `iconPath` or `iconTag`. Nonempty values follow the regular item rules. Recipes pair input and output arrays with quantity arrays and use ticks for `timeSpend`. Technologies use points per hash in `itemPoints` and total hashes in `hashNeeded`.
+- Supply item type, stack size, icon, tag and grid cell. Buildings use `prefabPath` and default to Production if `type` is omitted. An explicit `gridIndex` of 0 permits hidden items to omit the icon and tag. Buildings still require both. Import rejects unknown field names. Use `assemblerRecipeTypes` with native names such as `Assemble` and registered category keys to configure an assembler.
+- A legacy numeric slot requires a unique registered type before import. Shared markers 20 (recipe) and 100 (item) cannot identify a category. Use a registered recipe key for new content.
+- New recipes require native numeric `type` or a registered `recipeType` key, and either positive finite `seconds` or an integer `timeSpend` of 1–21474 ticks. Pair inputs and outputs with counts. `handcraft` and `productive` default to true. The first product supplies the cell and tag unless overridden. An explicit `iconTag` uses 1–6 ASCII letters or digits. Research costs use points per hash in `itemPoints` and total hashes in `hashNeeded`.
+- A tab reference without a title resolves within this mod unless qualified. If creation fails or a declaration is rejected, this file skips its updates.
 - DataUpdates edits existing item cells and build indices, recipe cells and technology names, positions, pages, visibility, prerequisites, unlocks and hash totals. Invalid declarations fail before registration. Check logs for missing phase targets. Supply translations and assets separately.

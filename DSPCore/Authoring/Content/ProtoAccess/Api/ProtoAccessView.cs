@@ -28,7 +28,7 @@ internal sealed class ProtoAccessView
     /// 当前阶段是否适合修改跨模组数据。
     /// Gets whether the current phase is suitable for cross-mod mutation.
     /// </summary>
-    public bool CanMutate => Phase != CoreDataPhase.Data;
+    public bool CanMutate => ProtoRegistrationRuntime.CanMutate(this);
 
     /// <summary>
     /// 按整数 ID 查找可见物品原型。

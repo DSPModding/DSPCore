@@ -4,20 +4,22 @@
 
 ## 这个模块带来什么便利
 
-- 使用 `data.RegisterTech("key", proto)` 分配稳定编号，或在当前阶段调用 `data.RegisterTech(proto)`。两者都返回原对象。
+- 使用 `data.RegisterTech("key", proto)` 分配稳定编号，或用 `data.RegisterTech(proto)` 保留预设编号。两者都返回原对象。
 - 常见科技字段有链式入口：`SetIconTag(...)`、`SetHidden(...)`、`SetPreTechsImplicit(...)`、`AddPreTechsImplicit(...)`、`GrantItems(...)` 和 `SetPropertyOverrideItems(...)`。
 
 ## 功能：对象链式注册
 
+准备好新科技的名称键、图标、位置和研究消耗，在 `mod.Data` 登记。稳定键与文本图标标签分开填写，标签限 1–6 位 ASCII 字母或数字，匹配时忽略大小写。示例奖励一个铁块（1101）。每个物品编号都要配一个数量。
+
 ```csharp
-mod.DataUpdates(data =>
+mod.Data(data =>
 {
     techProto.PreTechs = new[] { 1001 };
-    data.RegisterTech(techProto
-        .SetIconTag("example-tech")
+    data.RegisterTech("example.tech", techProto
+        .SetIconTag("extech")
         .SetPage(TechPage.Technology)
         .VisibleWhen(history => history.TechUnlocked(1001))
-        .GrantItems(new[] { 9554 }, new[] { 1 })
+        .GrantItems(new[] { 1101 }, new[] { 1 })
         .SetPropertyOverrideItems(new[] { 6001 }, new[] { 200 }));
 });
 ```

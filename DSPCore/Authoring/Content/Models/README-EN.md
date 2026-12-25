@@ -12,7 +12,7 @@ mod.Data(data =>
 });
 ```
 
-Register the callback before `Data` starts. The callback reads the source during `Data`. Pass `source.ID` if you have the object. The source must have a valid loaded `PrefabDesc`. Recoloring targets `_Color` on the copy’s base and regular LOD materials at the specified slot, defaulting to `slot = 0`. Unsupported layers are skipped. Registration fails if no layer matches. Other slots, blueprint materials and the original model keep their colors even when they share a material.
+Register the callback before `Data` starts. Pass `source.ID` if you have the object. The source needs a usable prefab, a loadable path or a pending copy from another model. Recoloring targets `_Color` on the copy’s base and regular LOD materials at the specified slot, defaulting to `slot = 0`. Unsupported layers are skipped. If no layer matches, a ready model fails registration. A deferred copy reports the error during configuration and retains its ID. Other slots, blueprint materials and the original model keep their colors even when they share a material.
 
 Cloning copies model paths, public prefab arrays and the materials in those arrays. Explicit replacements, scalar materials, textures and prefab objects retain their references. Clones borrow LOD meshes, vertex buffers and the starmap vertex buffer. DSPCore detaches these resources before freeing a clone. Keep the source alive while its clones are in use.
 
@@ -35,7 +35,9 @@ mod.Data(data => {
 });
 ```
 
-In `Data`, `DataUpdates` or `DataFinalFixes`, use `data.CloneModel`, `data.RecolorModel` and `data.ImportModel` to get a `ModelProto` with its ID immediately. Prefab configuration runs once during the final cache rebuild. An imported model awaiting preload cannot serve as a clone source. Look up keys with `data.GetModel("press")` or `data.TryGetModelId`. Use `other.mod:press` across mods. Declare each model key once per mod. Duplicate declarations, closed phases and `PostLoad` registrations fail.
+In a `Data` callback, `data.CloneModel`, `data.RecolorModel` and `data.ImportModel` return a `ModelProto` with its ID immediately. You can clone an import or call `CloneBuilding` on a new building in the same callback. When the source still needs loading or configuration, DSPCore runs its `ConfigurePrefab` once, copies the resulting prefab independently for each clone, then applies each clone’s tint and configuration. Read the finished prefabs in `DataUpdates`.
+
+Look up keys with `data.GetModel("press")` or `data.TryGetModelId`. Use `other.mod:press` across mods. Declare each model key once per mod. Duplicate declarations and registrations after `Data` fail.
 
 `data.AddBuildingModel("tower", item, prefabPath)` binds a building to a game-loadable prefab. It preserves explicit item types and defaults only `Unknown` to `Production`. `data.RegisterModel` and `data.RegisterSignal` take the local identity first, followed by the proto.
 

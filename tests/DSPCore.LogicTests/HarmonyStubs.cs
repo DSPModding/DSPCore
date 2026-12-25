@@ -221,6 +221,13 @@ public sealed class Harmony(string owner)
             previous?.Transpilers.ToArray(), Append(previous?.Finalizers, finalizer));
     }
 
+    public void Unpatch(MethodBase method, MethodInfo patch)
+    {
+        if (!Registered.TryGetValue(method, out var p)) return;
+        Patch[] Keep(IEnumerable<Patch> entries) => entries.Where(e => e.PatchMethod != patch).ToArray();
+        Registered[method] = new Patches(Keep(p.Prefixes), Keep(p.Postfixes), Keep(p.Transpilers), Keep(p.Finalizers));
+    }
+
     public static IEnumerable<MethodBase> GetAllPatchedMethods()
     {
         return Registered.Keys.ToArray();

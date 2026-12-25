@@ -72,12 +72,12 @@ internal static partial class Program
             False(data.TryGetItem("not-a-building", out _), "invalid building leaves no item");
             Reject<InvalidOperationException>(() => data.GetTech("typo"));
             False(data.TryGetTech("typo", out _), "optional reference may be absent");
-            data.CreateRecipe("bad-input", [new(1101), new("typo")], [new("gear")]).UnlockByTech(1001).RecipeType("bad", "Bad");
-            data.CreateRecipe("bad-output", [new(1101)], [new("gear"), new(11999)]);
-            data.CreateRecipe("rolling", [new(1101)], [new("gear")]);
+            data.CreateRecipe("bad-input", ERecipeType.Assemble, 1, [new(1101), new("typo")], [new("gear")]).UnlockByTech(1001).RecipeType("bad", "Bad");
+            data.CreateRecipe("bad-output", ERecipeType.Assemble, 1, [new(1101)], [new("gear"), new(11999)]);
+            data.CreateRecipe("rolling", ERecipeType.Assemble, 1, [new(1101)], [new("gear")]);
             var gear = data.CreateItem("gear", EItemType.Material, 50, "gear.png", "gear", 1801);
-            data.CreateRecipe("casting", [new(1101)], [new(gear)]);
-            data.CreateRecipe("blocked", [new(1101)], [new(gear)]).UnlockByTech("dependent");
+            data.CreateRecipe("casting", ERecipeType.Assemble, 1, [new(1101)], [new(gear)]);
+            data.CreateRecipe("blocked", ERecipeType.Assemble, 1, [new(1101)], [new(gear)]).UnlockByTech("dependent");
             data.CreateTech("dependent", ResearchCost.Hash(60, new ItemAmount(1101))).PreTech("bad-tech");
             data.CreateTech("bad-tech", ResearchCost.Hash(60, new ItemAmount(1101), new ItemAmount("missing")));
         });

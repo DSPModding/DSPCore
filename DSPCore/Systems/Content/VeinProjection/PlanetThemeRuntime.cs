@@ -5,6 +5,13 @@ namespace DSPCore;
 
 internal static class PlanetThemeRuntime
 {
+    [ThreadStatic] private static ThemeProto? currentTheme;
+
+    internal static void CheckMutation(ThemeProto theme)
+    {
+        if (!ReferenceEquals(currentTheme, theme)) ProtoRegistrationRuntime.CheckDeferredMutation();
+    }
+
     public static void Apply()
     {
         var modifiers = DspCore.PlanetThemes.GetOrdered();
@@ -26,7 +33,10 @@ internal static class PlanetThemeRuntime
                 modified[i] = true;
                 try
                 {
-                    entry.Modifier(theme);
+                    var previous = currentTheme;
+                    currentTheme = theme;
+                    try { entry.Modifier(theme); }
+                    finally { currentTheme = previous; }
                 }
                 catch (Exception ex)
                 {

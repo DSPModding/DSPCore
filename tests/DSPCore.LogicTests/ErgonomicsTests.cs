@@ -38,8 +38,9 @@ internal static partial class Program
         });
         reader.DataPostLoad(ctx =>
         {
-            True(ctx.CanMutate, "PostLoad allows inspection/post-mutation");
-            True(ReferenceEquals(ctx.GetItem("mod.a:machine"), registeredItem) && registeredItem.PreloadCalls == 1, "foreign reader sees the initialized object");
+            False(ctx.CanMutate, "PostLoad is read-only");
+            Reject<InvalidOperationException>(ctx.RefreshVanillaProtos);
+            True(ReferenceEquals(ctx.GetItem("mod.a:machine"), registeredItem) && registeredItem.PreloadCalls == 3, "foreign reader sees the initialized object");
             order.Add("post.b");
         }, o => o.After("mod.a"));
         writer.DataPostLoad(_ => order.Add("post.a"));
@@ -47,16 +48,14 @@ internal static partial class Program
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataFinalFixes);
-        Equal(1, vanillaItem.PreloadCalls, "vanilla item preloaded once by RefreshVanillaProtos");
+        // Initial publication, one explicit refresh, then finalization must all refresh the same graph.
+        Equal(3, vanillaItem.PreloadCalls, "vanilla relationships updated at all three boundaries");
         Equal(0, DspCore.Errors.Reports.Count, "Data inserted the custom item without a duplicate-ID error");
-        True(ReferenceEquals(registeredItem, LDB.items.Select(9500)), "registered item in LDB before cache rebuild");
-        Equal(0, registeredItem.PreloadCalls, "registered item skipped by RefreshVanillaProtos");
-        Equal(1, vanillaRecipe.PreloadCalls, "vanilla recipe preloaded once");
-        Equal(1, vanillaTech.PreloadCalls, "vanilla tech Preload called once");
-        Equal(1, vanillaTech.Preload2Calls, "vanilla tech Preload2 called once");
-
-        ProtoRegistrationRuntime.RebuildDerivedCaches();
-        Equal(1, registeredItem.PreloadCalls, "registered item preloaded during derived cache rebuild");
+        True(ReferenceEquals(registeredItem, LDB.items.Select(9500)), "registered item in LDB before post-load");
+        Equal(3, registeredItem.PreloadCalls, "registered item refreshed alongside vanilla");
+        Equal(3, vanillaRecipe.PreloadCalls, "recipe references refreshed");
+        Equal(3, vanillaTech.PreloadCalls, "tech preload follows relationship changes");
+        Equal(3, vanillaTech.Preload2Calls, "tech second pass paired with preload");
 
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.PostLoad);
         SequenceEqual(new[] { "data", "updates", "final", "post.a", "post.b" }, order, "PostLoad runs after FinalFixes and respects after ordering");
@@ -123,13 +122,13 @@ internal static partial class Program
         var rewritten = RecipeTypeRuntime.PatchBuildingParameterRecipeChecks(input).ToList();
         Equal(input.Count + 2, rewritten.Count, "inserted two matcher calls");
         Equal(OpCodes.Call, rewritten[4].opcode, "recipe-first call inserted before branch");
-        Equal(nameof(RecipeTypeRuntime.CanRecipeBeUsedByMachineType), ((System.Reflection.MethodInfo)rewritten[4].operand!).Name, "recipe-first helper");
+        Equal("PasteRecipeFirst", ((System.Reflection.MethodInfo)rewritten[4].operand!).Name, "recipe-first helper");
         Equal(1, rewritten[4].labels.Count, "branch label moved to inserted call");
         Equal(OpCodes.Brtrue, rewritten[5].opcode, "beq rewritten to brtrue");
         Equal(0, rewritten[5].labels.Count, "branch label cleared from brtrue");
 
         Equal(OpCodes.Call, rewritten[10].opcode, "machine-first call inserted before branch");
-        Equal(nameof(RecipeTypeRuntime.CanMachineTypeUseRecipeType), ((System.Reflection.MethodInfo)rewritten[10].operand!).Name, "machine-first helper");
+        Equal("PasteMachineFirst", ((System.Reflection.MethodInfo)rewritten[10].operand!).Name, "machine-first helper");
         Equal(OpCodes.Brfalse, rewritten[11].opcode, "bne.un.s rewritten to brfalse");
 
         var secondPass = RecipeTypeRuntime.PatchBuildingParameterRecipeChecks(rewritten).ToList();

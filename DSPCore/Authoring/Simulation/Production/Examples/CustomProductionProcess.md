@@ -17,3 +17,9 @@
 用现有 UI 实现 `IProductionView`，让 `Select` 返回选项的 `Value`。用 `ProductionCalculatorExample.Refresh(view, new ProductionEvalContext { History = GameMain.history })` 刷新页面。离线导出可以省略 `History`，也可以直接跳过控件，使用过程的默认设置。
 
 示例每次刷新都重新取快照。若页面要保留手动选择，可按模组 GUID、过程 ID 和参数键保存用户改过的值。切换存档或 `Production.Version` 变化时要重新求值。详见[生产过程契约](../README.md)。
+
+## Recirculating tower and calculator
+
+Call `CustomProductionProcessExample.Register(mod, towerId, inputId, outputId, upgradeRecipeId)` once the IDs resolve. This C# 12 example publishes a single custom process for distinct input and output items. Keep the registration handle until unload. If the tower completely replaces vanilla fractionation, also keep and dispose the handle from `mod.ExcludeVanillaProductionMachine(towerId, ERecipeType.Fractionate)`.
+
+Implement `IProductionView` and call `ProductionCalculatorExample.Refresh(view, new ProductionEvalContext { History = GameMain.history })`. Return the selected enum value from `Select`. With 1800 items per minute, two stages, boost enabled and no spray, 4% convert. The tower consumes and produces 72 net items per minute while 1728 circulate. Refresh when the scenario, save or `Production.Version` changes.

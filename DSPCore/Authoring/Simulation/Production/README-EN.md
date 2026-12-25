@@ -4,6 +4,8 @@ Implement `IProductionProcess` to expose steady-state net flows and power for on
 
 ## Querying processes
 
+In `mod.DataPostLoad` or later, index only positive `Outputs` from available results. Preserve the machine item ID with each entry. A process may produce different rates on different machines. An unavailable result or an empty machine list contributes no source.
+
 Request a snapshot on the game thread after prototypes load. This example evaluates each machine at 1800 items per minute with four points of acceleration. Omit `History` for offline planning.
 
 ```csharp
@@ -14,7 +16,8 @@ foreach (var machine in process.MachineItemIds)
     var rate = process.EvaluateSafe(machine, context);
     if (!rate.IsAvailable) continue;
     foreach (var item in rate.Outputs)
-        Console.WriteLine($"{process.ProcessId} / {machine} / {item.ItemId} = {item.PerMinute}/min");
+        if (item.PerMinute > 0)
+            System.Console.WriteLine($"{process.OwnerModGuid} / {process.ProcessId} / {machine} / {item.ItemId} = {item.PerMinute}/min");
 }
 ```
 
@@ -53,7 +56,7 @@ Keep `Evaluate` read-only and return expected rates for one machine. Return `Arr
 | `IntRange` | Integer slider clamped to inclusive bounds. `Max` must be at least `Min`. |
 | `Enum` | Dropdown with at least one choice, unique integer values and nonempty label keys. Unknown values select the default. |
 
-The [tower walkthrough](Examples/CustomProductionProcess.md) and [C# example](Examples/CustomProductionProcessExample.cs) show a provider with two controls, calculator rendering and safe evaluation.
+The [tower walkthrough](Examples/CustomProductionProcess.md) and [C# example](Examples/CustomProductionProcessExample.cs) show a single registered process with two controls, calculator rendering and safe evaluation.
 
 ## LDB adapter and proliferators
 
@@ -61,11 +64,11 @@ The [tower walkthrough](Examples/CustomProductionProcess.md) and [C# example](Ex
 
 - Assemblers match `assemblerRecipeType`. Research recipes use `labAssembleSpeed`. Both speeds use 10000 for normal speed and 3600 ticks per minute. Normal cycles require `TimeSpend × 10000` progress and extra cycles require `TimeSpend × 100000`. Only normal cycles consume inputs. For assembler recipes with `SetPowerFactor` of 2 or higher, the calculation first adds the extra energy cost at the current speed. Working energy uses integer division with the per-mille `powerTable` before conversion to watts at 60 ticks per second. Spray leaves idle power unchanged.
 - `ExtraProducts` on a productive recipe advances extra progress by `speed × incTableMilli[level] × 10`. If `recipe.productive` is false, requesting extra products accelerates both inputs and outputs using `speed × (1 + accTableMilli[level])`. Both branches add 0.1 before truncating to an integer and clamp extreme speed multipliers to avoid overflow that reverses inputs and outputs.
-- [Custom recipe types](../../Content/GameEnums/README-EN.md) combine allowed assemblers across declarations for the same recipe ID. Assembler IDs listed by restricted declarations always survive; an unrestricted declaration admits other assemblers only when the projected type is the default custom value or equals the machine's `assemblerRecipeType`, and registered matchers can still add assemblers.
-- Fractionation assumes up to 30 cargo stacks per second and four items per stack in vanilla. Include stacks and recirculation in `BeltItemsPerMinute`. Each success consumes one item and produces one item. Its probability is `min(1, ResultCounts[0] / (float)ItemCounts[0] × (1 + accTableMilli[level]))`. Fractionators use input points regardless of the assembler mode. At `q` items per second, round `(1000 + 50 × max(0, q - 30)) × powerTableRatio[level]` to the nearest per-mille unit before calculating integer energy per tick.
+- [Recipe categories](../../Content/GameEnums/README-EN.md) use the same machine item and recipe IDs as the picker. A mixed machine can serve several categories. Each process uses one category key. Pass a `RecipeType` to `mod.ExcludeVanillaProductionMachine` to exclude just that category.
+- Fractionation assumes up to 30 cargo stacks per second and four items per stack in vanilla. Include stacks and recirculation in `BeltItemsPerMinute`. Each success consumes one item and produces one item. Its probability is `min(1, ResultCounts[0] / (float)ItemCounts[0] × (1 + accTableMilli[level]))`. `None` models unsprayed input. Both sprayed modes use the speed table for the supplied points. At `q` items per second, round `(1000 + 50 × max(0, q - 30)) × powerTableRatio[level]` to the nearest per-mille unit before calculating integer energy per tick.
 - When a custom building reuses a vanilla prefab flag (such as `isFractionator`) while running mod-owned production logic, call `mod.ExcludeVanillaProductionMachine(machineItemId, ERecipeType.Fractionate)` to omit it from the vanilla LDB adapter's machine candidates.
 - Energy exchange assumes full load in either direction and reports only power drawn. Photon production assumes a fully warmed receiver at full reception without a lens. Steady-state rates assume full power and unobstructed flow. Startup, congestion and individual random draws are outside the model.
 
 ### Composite assemblers
 
-`GameEnums.RegisterRecipeTypeMatcher` extends the candidate list for both vanilla and custom recipes. Registering, replacing or removing a matcher advances `Production.Version`. Refresh cached process lists when the version changes. See [GameEnums](../../Content/GameEnums/README-EN.md).
+In `Data`, declare `.AssemblerRecipeType(ERecipeType.Assemble, ERecipeType.Smelt, kind)` on the building, using `kind` from `mod.RegisterRecipeType("casting")`. The first call replaces inherited categories. Subsequent calls append unique entries. Query `GameEnums.CanMachineUseRecipe(itemId, recipeId)` after loading. Use `mod.RegisterRecipeTypeMatcher` for compatibility with native or dedicated enum values. Registering, replacing or removing a matcher advances `Production.Version`. Refresh cached process lists when the version changes. See [GameEnums](../../Content/GameEnums/README-EN.md).

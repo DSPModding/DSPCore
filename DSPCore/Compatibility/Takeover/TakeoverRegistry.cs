@@ -29,18 +29,23 @@ internal sealed class TakeoverRegistry
     });
 
     private readonly Dictionary<string, TakeoverPolicy> policies = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, (string? Route, string? Failure)> results = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Guid, string Capability), (string? Route, string? Failure)> results = new();
 
-    internal void Routed(string guid, string route)
+    internal void Installed(string guid, string capability)
     {
-        results.TryGetValue(guid, out var previous);
-        results[guid] = (route, previous.Failure);
+        if (!results.ContainsKey((guid, capability))) results.Add((guid, capability), (null, null));
     }
 
-    internal void Fallback(string guid, string reason)
+    internal void Routed(string guid, string route, string capability = "general")
     {
-        results.TryGetValue(guid, out var previous);
-        results[guid] = (previous.Route, reason);
+        results.TryGetValue((guid, capability), out var previous);
+        results[(guid, capability)] = (route, previous.Failure);
+    }
+
+    internal void Fallback(string guid, string reason, string capability = "general")
+    {
+        results.TryGetValue((guid, capability), out var previous);
+        results[(guid, capability)] = (previous.Route, reason);
     }
 
     internal void Reset() => results.Clear();
@@ -72,11 +77,16 @@ internal sealed class TakeoverRegistry
             }
 
             string? detail = null;
-            if (status == TakeoverStatus.Pending && results.TryGetValue(policy.PluginGuid, out var result))
+            if (status == TakeoverStatus.Pending)
             {
-                status = result.Route == null ? TakeoverStatus.Fallback :
-                    result.Failure == null ? TakeoverStatus.Routed : TakeoverStatus.Partial;
-                detail = $"route: {result.Route ?? "none"} | fallback: {result.Failure ?? "none"}";
+                var entries = results.Where(p => p.Key.Guid == policy.PluginGuid).OrderBy(p => p.Key.Capability, StringComparer.Ordinal).ToArray();
+                bool routed = entries.Any(p => p.Value.Route != null);
+                bool failed = entries.Any(p => p.Value.Failure != null);
+                if (routed) status = failed ? TakeoverStatus.Partial : TakeoverStatus.Routed;
+                else if (failed) status = TakeoverStatus.Fallback;
+                if (entries.Length > 0) detail = string.Join(" | ", entries.Select(p =>
+                    p.Value.Route == null && p.Value.Failure == null ? $"{p.Key.Capability} pending" :
+                    $"{p.Key.Capability} route: {p.Value.Route ?? "none"}, fallback: {p.Value.Failure ?? "none"}"));
             }
             diagnostics.Add(new TakeoverDiagnostic(policy.PluginGuid, isPresent, status, detail));
         }

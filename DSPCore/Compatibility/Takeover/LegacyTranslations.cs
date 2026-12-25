@@ -44,7 +44,7 @@ internal static class LegacyTranslations
             {
                 if (english == __1 && Matches(key, "zh-CN", __2) && Matches(key, "fr-FR", __3))
                 {
-                    TakeoverRegistry.Default.Routed(Guid, "RegisterTranslation -> existing identical resources");
+                    TakeoverRegistry.Default.Routed(Guid, "RegisterTranslation -> existing identical resources", "translations");
                     return false;
                 }
                 return Fallback("existing DSPCore translation");
@@ -58,7 +58,7 @@ internal static class LegacyTranslations
             if (!string.IsNullOrWhiteSpace(__3)) DspCore.Resources.RegisterLocalization(new LocalizationEntry(key, "fr-FR", __3!, Guid));
             if (!Matches(key, "en-US", __1) || !Matches(key, "zh-CN", __2) || !Matches(key, "fr-FR", __3))
                 return Fallback("registered translation unavailable");
-            TakeoverRegistry.Default.Routed(Guid, "RegisterTranslation -> Resources");
+            TakeoverRegistry.Default.Routed(Guid, "RegisterTranslation -> Resources", "translations");
             return false;
         }
         catch (Exception ex) { return Fallback(ex.Message); }
@@ -69,7 +69,7 @@ internal static class LegacyTranslations
 
     private static bool Fallback(string reason)
     {
-        TakeoverRegistry.Default.Fallback(Guid, "RegisterTranslation: " + reason);
+        TakeoverRegistry.Default.Fallback(Guid, "RegisterTranslation: " + reason, "translations");
         return true;
     }
 }

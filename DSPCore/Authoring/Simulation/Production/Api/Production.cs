@@ -30,7 +30,7 @@ public static class Production
     }
 
     /// <summary>从原版 LDB 适配器排除指定建筑物品（可选限定配方类型），释放返回值可恢复。 Excludes a machine item from the vanilla LDB adapter (optionally scoped to one recipe type) and returns a removal handle.</summary>
-    public static IDisposable ExcludeVanillaProductionMachine(this ModContext mod, int machineItemId, ERecipeType? recipeType = null) =>
+    public static IDisposable ExcludeVanillaProductionMachine(this ModContext mod, int machineItemId, RecipeType? recipeType = null) =>
         DspCore.Production.ExcludeVanillaMachine(mod?.Guid ?? throw new ArgumentNullException(nameof(mod)), machineItemId, recipeType);
 
     /// <summary>获取全部过程快照，可排除 LDB 适配器。 Gets a snapshot of all processes, optionally excluding the LDB adapter.</summary>

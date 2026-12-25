@@ -35,9 +35,9 @@ public sealed class PrecisionAssemblyExample : BaseUnityPlugin
         var machine = data.CloneBuilding("precision.machine", assembler)
             .StackSize(50).IconTag("pasm").Grid(page, 8, 3).BuildBar(4);
 
-        var a = data.CreateRecipe("precision.plate", [new(iron, 2)], [new(plate)]).Handcraft();
-        var b = data.CreateRecipe("precision.core", [new(plate, 2)], [new(core)]).Handcraft().TimeSeconds(2);
-        var c = data.CreateRecipe("precision.machine", [new(core, 4)], [new(machine)]).Handcraft().TimeSeconds(3);
+        var a = data.CreateRecipe("precision.plate", ERecipeType.Assemble, 1, [new(iron, 2)], [new(plate)]);
+        var b = data.CreateRecipe("precision.core", ERecipeType.Assemble, 2, [new(plate, 2)], [new(core)]);
+        var c = data.CreateRecipe("precision.machine", ERecipeType.Assemble, 3, [new(core, 4)], [new(machine)]);
 
         data.CreateTech("precision.tech", ResearchCost.Seconds(300, new ItemAmount(blueMatrix, 200)))
             .Page(TechPage.Technology).Icon(data.GetTech(electromagnetism).IconPath).Position(45, -12).PreTech(electromagnetism)

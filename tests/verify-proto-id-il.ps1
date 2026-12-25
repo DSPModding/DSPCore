@@ -21,6 +21,9 @@ try {
     Write-Output "Assembly-CSharp MVID $($game.Mvid)"
     # Harmony binds the named arguments below. Check the installed assembly, including private UI/audio fields.
     foreach ($entry in @(
+        'GameLogic.FactorySystemFacilityGameTick_Parallel threadOrdinal,threadCount',
+        'GameLogic.FactorySystemLabOutputToNext_Parallel threadOrdinal,threadCount',
+        'GameLogic.OnGameLogicFrame iTask,threadOrdinal,threadCount', 'GameLogic.FactoryConstructionSystemGameTick ', 'PlanetFactory.Free ',
         'PowerSystem.line_arragement_for_add_node node', 'AssemblerComponent.SetPCState pcPool',
         'AssemblerComponent.InternalUpdate power,productRegister,consumeRegister',
         'UIAssemblerWindow._OnUpdate ', 'UIAssemblerWindow._OnDestroy ',
@@ -87,10 +90,19 @@ try {
         if ($insert.Count -ne 1 -or ($insert[0].Parameters.ParameterType.FullName -join ',') -ne "$first,System.Int32,System.Int32,System.Byte,System.Byte,System.Byte&") { throw "Changed InsertInto($first)" }
         Assert-IL "InsertInto($first) matrix index" (($insert[0].Body.Instructions | ForEach-Object ToString) -join "`n") 'matrixServed.*ldc.i4 6001\n[^\n]*sub.*ldc.i4.6\n[^\n]*bge.*3600'
     }
+    Assert-IL 'Brief reads matrix stock after checking research mode' (Get-MethodIL EntityBriefInfo SetBriefInfo) 'LabComponent::researchMode.*LabComponent::matrixServed'
+    $stats = Get-MethodIL ProductionExtraInfoCalculator CalculateFactory
+    Assert-IL 'Stats lab storage read follows research mode' $stats 'ldloc[^\n]*\n[^\n]*LabComponent::researchMode.*LabComponent::matrixServed'
+    if ([regex]::Matches($stats, 'LabComponent::researchMode').Count -ne 1) { throw 'Ambiguous statistics lab guard' }
+    Assert-IL 'Sandbox mineral table' (Get-MethodIL UISandboxMenu StaticLoad) 'UISandboxMenu::veinProtos.*UISandboxMenu::veinProtos'
     Assert-IL 'Lab import slot arrays' (Get-MethodIL LabComponent Import) 'matrixServed.*needs.*matrixIncServed'
     Assert-IL 'Lab speed blocks' (Get-MethodIL LabComponent InternalUpdateResearch) 'matrixPoints\n[^\n]*ldc.i4.0.*matrixPoints\n[^\n]*ldc.i4.5\n[^\n]*ldelem.i4\n[^\n]*ldc.i4.0\n[^\n]*ble.*matrixIds'
     Assert-IL 'Lab transfer lock boundaries' (Get-MethodIL LabComponent UpdateOutputToNext) 'Monitor::Enter.*Monitor::Enter.*needs.*6001.*6006.*leave.*Monitor::Exit'
     Assert-IL 'Lab shader result' (Get-MethodIL LabComponent InternalUpdateAssemble) 'matrixIds.*ldelem.i4.*sub.*ldc.i4.1.*add.*ret'
+    Assert-IL 'Main ordinal -1 and parallel threshold 2' (Get-MethodIL GameLogic OnGameLogicFrame) 'ldarg.2.*ldc.i4.m1.*ceq.*ldarg.3.*ldc.i4.2.*clt.*ldc.i4 1400.*ldc.i4 1601.*ldc.i4 1700.*ldc.i4 1751.*ldc.i4 1800.*ldc.i4 2000'
+    Assert-IL 'Main dispatcher waits after barrier tasks' (Get-MethodIL ThreadManager ProcessFrame) 'get_enabledWorkerThreadCount.*get_phaseBarrierMask.*ldc.i4.s 10.*rem.*ldc.i4.m1.*Invoke.*get_phaseBarrier.*SignalAndWait'
+    Assert-IL 'Factory worker phases' (Get-MethodIL GameLogic OnGameLogicFrame) 'FactoryConstructionSystemGameTick.*FactorySystemFacilityGameTick_Parallel.*FactorySystemLabOutputToNext_Parallel'
+    Assert-IL 'Worker dispatch and barrier' (Get-MethodIL WorkerThread Run) 'enabledWorkerThreadCount.*TaskFunc::Invoke.*get_phaseBarrier.*SignalAndWait'
     Assert-IL 'Factory shader and matrix points' (Get-MethodIL FactorySystem GameTickLabResearchMode) 'matrixIds.*sub.*matrixPoints.*matrixIds.*sub'
     Assert-IL 'History matrix lookup' (Get-MethodIL GameHistoryData Import) 'matrixIds.*stloc.*sub'
     Assert-IL 'Lab effect matrix index' (Get-MethodIL LabMatrixEffect Update) 'matrixIds.*sub.*techMatUse.*techCubes'
@@ -557,7 +569,7 @@ foreach ($spec in @(
     if ($patch -eq 'Grid') { $patch = $class + $name }
     $out = @($runtime.GetType("DSPCore.$patchType", $true).GetMethod($patch,$flags).Invoke($null, (,$il)))
     $after = ($out | ForEach-Object { $_.labels.Count } | Measure-Object -Sum).Sum
-    $sites = @($out | Where-Object { $_.operand.Name -in 'columns','lootColumns','AppendRows' -or ($_.opcode.Name -eq 'ldc.i4' -and $_.operand -in 136,153) }).Count
+    $sites = @($out | Where-Object { $_.operand.Name -in 'columns','lootColumns','AppendRows' -or ($_.opcode.Name -eq 'ldc.i4' -and $_.operand -in 891) }).Count
     $pagesChanged = @($out | Where-Object { $_.operand.Name -eq 'LootPage' }).Count
     if ($before -ne $after -or $sites -ne [int]$expectedSites -or $pagesChanged -ne [int]$expectedPages) {
         throw "Unexpected transform $class.$name ($sites sites, $pagesChanged page mappings, $before -> $after labels)"

@@ -106,17 +106,26 @@ public static class Preloader
             return false;
         }
 
-        var template = planetData.Fields.FirstOrDefault(f => f.Name == "birthResourcePoint0");
-        if (template == null)
+        var template = planetData.Fields.FirstOrDefault(f => f.Name == "birthResourcePoint0" && IsPoint(f));
+        if (template == null || !planetData.Fields.Any(f => f.Name == "birthResourcePoint1" && IsPoint(f)))
         {
             return false;
         }
 
         var changed = false;
-        changed |= AddField(planetData, "birthResourcePoint2", template.FieldType);
-        changed |= AddField(planetData, "birthResourcePoint3", template.FieldType);
-        changed |= AddField(planetData, "birthResourcePoint4", template.FieldType);
+        for (int slot = 2; slot <= 4; slot++)
+        {
+            string name = "birthResourcePoint" + slot;
+            if (planetData.Fields.Any(field => field.Name == name && !IsPoint(field)))
+            {
+                logger?.LogWarning($"PlanetData.{name} is not a writable Vector3. Stopping birth resource slot injection.");
+                break;
+            }
+            changed |= AddField(planetData, name, template.FieldType);
+        }
         return changed;
+
+        static bool IsPoint(FieldDefinition field) => !field.IsStatic && !field.IsInitOnly && field.FieldType.FullName == "UnityEngine.Vector3";
     }
 
     private static bool AddEnumLiteral(AssemblyDefinition assembly, string enumTypeName, string fieldName, int value)

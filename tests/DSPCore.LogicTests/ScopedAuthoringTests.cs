@@ -18,11 +18,11 @@ internal static partial class Program
             var recipe = new RecipeProto { ID = 9502 };
             True(ReferenceEquals(item, a.GetData().RegisterItem("machine", item)), "same item returned");
             Equal(9501, item.ID, "stable item inherits its prepared ID");
-            True(ReferenceEquals(recipe, b.GetData(CoreDataPhase.DataUpdates).RegisterRecipe(recipe)), "same recipe returned");
+            True(ReferenceEquals(recipe, b.GetData().RegisterRecipe(recipe)), "same recipe returned");
             var entries = DspCore.ProtoRegistration.GetAll();
             Equal("scope.a", entries.Single(x => x.Proto == item).OwnerModGuid, "item owner");
             Equal("scope.b", entries.Single(x => x.Proto == recipe).OwnerModGuid, "recipe owner");
-            Equal(CoreDataPhase.DataUpdates, entries.Single(x => x.Proto == recipe).Phase, "recipe phase");
+            Equal(CoreDataPhase.Data, entries.Single(x => x.Proto == recipe).Phase, "recipe phase");
 
             a.RegisterItemType("machines", "Machines", options => options.ItemIds = [item.ID]);
             b.RegisterRecipeType("casting", "Casting", options =>

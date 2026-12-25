@@ -9,7 +9,7 @@ public static partial class GameExtensions
     /// Sets normal vein distribution parameters for a vein type ID (1..63, including custom veins), automatically resizing ThemeProto arrays.
     /// </summary>
     /// <param name="theme">星球主题原型。Planet theme proto.</param>
-    /// <param name="veinTypeId">矿脉类型 ID（如 (int)EVeinType.Iron 或 Veins.AddVein 返回值）。Vein type ID.</param>
+    /// <param name="veinTypeId">矿脉类型 ID（如 (int)EVeinType.Iron 或矿脉 Register 返回值）。Vein type ID.</param>
     /// <param name="spotCount">矿脉群数量权重。Vein spot count weight.</param>
     /// <param name="veinCount">每群矿脉数量系数。Vein count factor.</param>
     /// <param name="opacity">矿脉生成不透明度/丰富度系数。Vein opacity/richness factor.</param>
@@ -17,6 +17,7 @@ public static partial class GameExtensions
     public static ThemeProto SetVeinDistribution(this ThemeProto theme, int veinTypeId, int spotCount, float veinCount, float opacity)
     {
         if (theme == null) throw new ArgumentNullException(nameof(theme));
+        PlanetThemeRuntime.CheckMutation(theme);
         if (veinTypeId <= 0 || veinTypeId > VeinRegistry.MaxVeinId)
         {
             throw new ArgumentOutOfRangeException(nameof(veinTypeId), veinTypeId,
@@ -41,6 +42,12 @@ public static partial class GameExtensions
     /// 向该星球主题添加或更新一条珍奇矿脉分布规则（同步维护 RareVeins 与 4 元组 RareSettings）。
     /// Adds or updates a rare vein entry on this planet theme, keeping RareVeins and 4-float RareSettings synchronized.
     /// </summary>
+    /// <param name="theme">星球主题原型。Planet theme proto.</param>
+    /// <param name="veinTypeId">矿脉类型编号。Vein type ID.</param>
+    /// <param name="spawnChance">出生星系的基础生成概率。Base spawn probability in the starting system.</param>
+    /// <param name="minSpots">其他星系的基础生成概率。Base spawn probability in other systems.</param>
+    /// <param name="maxSpots">生成后每次追加一组矿的概率。Probability of adding another group after a successful spawn.</param>
+    /// <param name="countMultiplier">同时影响每组矿点数量与丰度的系数。Factor affecting both deposit count per group and richness.</param>
     public static ThemeProto SetRareVein(
         this ThemeProto theme,
         int veinTypeId,
@@ -50,6 +57,7 @@ public static partial class GameExtensions
         float countMultiplier)
     {
         if (theme == null) throw new ArgumentNullException(nameof(theme));
+        PlanetThemeRuntime.CheckMutation(theme);
         if (veinTypeId <= 0 || veinTypeId > VeinRegistry.MaxVeinId)
         {
             throw new ArgumentOutOfRangeException(nameof(veinTypeId), veinTypeId,
@@ -100,6 +108,7 @@ public static partial class GameExtensions
     public static ThemeProto RemoveRareVein(this ThemeProto theme, int veinTypeId)
     {
         if (theme == null) throw new ArgumentNullException(nameof(theme));
+        PlanetThemeRuntime.CheckMutation(theme);
         var veins = theme.RareVeins;
         if (veins == null || veins.Length == 0) return theme;
         int index = Array.IndexOf(veins, veinTypeId);
@@ -136,6 +145,7 @@ public static partial class GameExtensions
     public static ThemeProto SetGasGiantResources(this ThemeProto theme, int[] itemIds, float[] speeds)
     {
         if (theme == null) throw new ArgumentNullException(nameof(theme));
+        PlanetThemeRuntime.CheckMutation(theme);
         if (itemIds == null) throw new ArgumentNullException(nameof(itemIds));
         if (speeds == null) throw new ArgumentNullException(nameof(speeds));
         if (itemIds.Length != speeds.Length)

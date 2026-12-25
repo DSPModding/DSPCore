@@ -4,10 +4,12 @@ using System.Collections.Generic;
 
 namespace UnityEngine
 {
+    public static class Debug { public static void Log(object message) { } }
     public enum KeyCode
     {
         None = 0,
         Tab = 9,
+        Alpha0 = 48, Alpha1 = 49, Alpha9 = 57,
         J = 106,
         K = 107,
         L = 108,
@@ -262,6 +264,8 @@ namespace DSPCore
         public static bool inScreen;
         public static bool readyToBuild;
         public static bool inputing;
+        public static bool escape;
+        public static void UseEscape() => escape = false;
     }
 
     public sealed class UIFunctionPanel
@@ -318,10 +322,13 @@ namespace DSPCore
 
     public sealed class UIKeyEntry
     {
+        public sealed class Toggle { public bool isOn; }
+        public Toggle setTheKeyToggle = new();
     }
 
     public sealed partial class UIOptionWindow : UnityEngine.Object
     {
+        public bool active;
         private UIKeyEntry[] keyEntries = Array.Empty<UIKeyEntry>();
         public UnityEngine.GameObject? entryPrefab;
         public UnityEngine.RectTransform? keyScrollContentRect;

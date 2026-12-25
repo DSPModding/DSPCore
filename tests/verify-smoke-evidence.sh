@@ -64,7 +64,7 @@ for check in "$@"; do
         content)
             require "DSPCore smoke content state: iconApplied=True" "Smoke icon binding must apply a sprite to the target item."
             require "recipeMapped=True" "Smoke recipe type must map the target vanilla recipe."
-            require "recipeType=org.dspmodding.dspcore.smoke.recipe-type" "Smoke recipe type id must be visible in the runtime mapping."
+            require "recipeType=org.dspmodding.dspcore.smoke:recipe-type" "Smoke recipe type id must be visible in the runtime mapping."
             require "recipeTypeValue=20" "Smoke recipe must be marked as the DSPCore custom recipe type."
             ;;
         error)

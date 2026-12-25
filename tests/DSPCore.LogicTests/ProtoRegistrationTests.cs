@@ -17,14 +17,15 @@ internal static partial class Program
         {
             callbacks++;
             data.RegisterItem(new ProtoStableId("ore", 9520), new ItemProto());
+            var captured = data.Items;
+            data.RegisterItem(new ItemProto { ID = 9521 });
             registry.DataUpdates("b", later =>
             {
-                var beforeAddition = later.Items;
                 var ore = later.GetItem("a:ore")!;
                 ore.StackSize = 73;
-                later.RegisterItem(new ItemProto { ID = 9521 });
-                SequenceEqual(new[] { 9520 }, beforeAddition.Select(p => p.ID), "captured membership remains fixed");
-                Equal(73, beforeAddition.Single().StackSize, "captured objects still reflect edits");
+                Reject<InvalidOperationException>(() => later.RegisterItem(new ItemProto { ID = 9523 }));
+                SequenceEqual(new[] { 9520 }, captured.Select(p => p.ID), "captured membership remains fixed");
+                Equal(73, captured.Single().StackSize, "captured objects still reflect edits");
                 SequenceEqual(new[] { 9520, 9521 }, later.Items.Select(p => p.ID), "fresh view merges LDB and registrations only once");
             });
             ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
@@ -42,13 +43,13 @@ internal static partial class Program
         Reject<ArgumentNullException>(() => registry.RegisterItem(late, "a", (ProtoStableId)null!, CoreDataPhase.DataUpdates));
         Equal(1, late.ID, "late proto unchanged");
         Equal(before, File.ReadAllText(MappingPath), "no late mappings");
-        Equal(1, registry.GetAll().Count, "no late registrations");
+        Equal(2, registry.GetAll().Count, "no late registrations");
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         Equal(73, LDB.items.Select(9520)!.StackSize, "cross-mod change survives repeated phase dispatch");
         Equal(1, callbacks, "once despite reentry");
-        SequenceEqual(new[] { 9520, 9521 }, LDB.items.dataArray.Select(p => p.ID), "current and later declarations");
+        SequenceEqual(new[] { 9520, 9521 }, LDB.items.dataArray.Select(p => p.ID), "only Data declarations");
         Equal(0, DspCore.Errors.Reports.Count, "no callback errors");
     }
 
@@ -187,7 +188,7 @@ internal static partial class Program
         Equal((1102, 2), (active.RuntimeId, active.Count), "no partial range in snapshot");
         var later = new ProtoPhaseContext("valid", CoreDataPhase.DataUpdates, DspCore.ProtoRegistration);
         True(!later.TryGetModel("secondary:tower", out _) && !later.TryGetModel(1101, out _), "invalid ranges invisible");
-        True(later.TryGetModelId("moved:tower", out int id) && id == 1106, "already returned ID kept");
+        False(later.TryGetModelId("moved:tower", out _), "rejected range releases its stable key");
         ProtoRegistrationRuntime.RebuildDerivedCaches();
         ModelRuntime.ConfigurePrefab(rejected!);
         Equal(2, configured, "only valid range configured");
@@ -206,21 +207,24 @@ internal static partial class Program
         bad.ID = 9401;
         registry.RegisterItem(good, "a", new ProtoStableId("good", 9401));
         registry.RegisterItem(new ItemProto { ID = 1001 }, "bad");
-        registry.RegisterItem(duplicate, "b");
+        try { registry.RegisterItem(duplicate, "b"); throw new Exception("duplicate accepted"); }
+        catch (InvalidOperationException ex)
+        {
+            True(ex.Message.Contains("9401") && ex.Message.Contains("a/Item") && ex.Message.Contains("b/Item"), "conflict identifies both owners");
+        }
         registry.RegisterItem(last, "c");
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
         SequenceEqual(new[] { vanilla, good, last }, LDB.items.dataArray, "illegal entries do not suppress neighbors");
         Equal(2, ProtoIds.GetSnapshot().Entries.Count, "only valid entries active");
-        True(registry.TryResolveId(ProtoKind.Item, "bad:bad", out var prior) && prior == 9400, "returned assignment retained");
+        False(registry.TryResolveId(ProtoKind.Item, "bad:bad", out _), "rejected identity no longer resolves");
         var later = new ProtoPhaseContext("c", CoreDataPhase.DataUpdates, registry);
         True(!later.TryGetItem("bad:bad", out _) && ReferenceEquals(good, later.GetItem(9401)), "rejected entries invisible");
-        Equal(3, DspCore.Errors.Reports.Count, "one report per rejected entry");
-        True(DspCore.Errors.Reports.Any(e => e.Message.Contains("9401") && e.Message.Contains("a/Item") && e.Message.Contains("b/Item")), "conflict identifies both mods");
-        var replacement = later.RegisterItem(new ItemProto { ID = 1001 });
+        Equal(2, DspCore.Errors.Reports.Count, "each deferred failure is diagnosed once");
+        Reject<InvalidOperationException>(() => later.RegisterItem(new ItemProto { ID = 1001 }));
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
-        True(ReferenceEquals(replacement, LDB.items.Select(1001)), "explicit replacement survives");
+        True(ReferenceEquals(vanilla, LDB.items.Select(1001)), "late replacement cannot override vanilla");
         ProtoRegistrationRuntime.RebuildDerivedCaches();
         Equal(0, bad.PreloadCalls + duplicate.PreloadCalls, "no rejected preloads");
-        Equal(1, good.PreloadCalls, "valid neighbor preloaded");
+        Equal(2, good.PreloadCalls, "valid neighbor initialized and refreshed");
     }
 }

@@ -65,13 +65,13 @@ internal static partial class Program
             };
             var mk1Factory = CreateRecipeTestFactory(planetId: 71, entityId: 1, protoId: mk1.ID);
             var mk2Factory = CreateRecipeTestFactory(planetId: 71, entityId: 1, protoId: mk2.ID);
-            False(RecipeTypeRuntimePatches.BeforePasteToFactoryObjectRecipe(ref restrictedParameters, 1, mk1Factory),
+            False(RecipeTypeRuntime.CanPasteRecipe(restrictedParameters, 1, mk1Factory),
                 "direct paste without prior preview must reject an incompatible machine");
             foreach (var (factory, eligible) in new[] { (mk1Factory, false), (mk2Factory, true), (mk1Factory, false) })
             {
-                Equal(eligible, RecipeTypeRuntimePatches.BeforeCanPasteToFactoryObjectRecipe(ref restrictedParameters, 1, factory),
+                Equal(eligible, RecipeTypeRuntime.CanPasteRecipe(restrictedParameters, 1, factory),
                     "preview checks machine on current factory despite reused planet and entity IDs");
-                Equal(eligible, RecipeTypeRuntimePatches.BeforePasteToFactoryObjectRecipe(ref restrictedParameters, 1, factory),
+                Equal(eligible, RecipeTypeRuntime.CanPasteRecipe(restrictedParameters, 1, factory),
                     "paste checks same eligibility before inventory can be cleared");
                 Equal(restricted.ID, restrictedParameters.recipeId, "preview and paste preserve clipboard recipe");
                 Equal(restricted.Type, restrictedParameters.recipeType, "clipboard retains custom type");
@@ -81,12 +81,12 @@ internal static partial class Program
             var clearParameters = restrictedParameters;
             clearParameters.recipeId = 0;
             True(
-                RecipeTypeRuntimePatches.BeforePasteToFactoryObjectRecipe(ref clearParameters, 1, mk1Factory),
+                RecipeTypeRuntime.CanPasteRecipe(clearParameters, 1, mk1Factory),
                 "clearing an assembler recipe remains pasteable on any machine");
             restrictedParameters.recipeId = assemble.ID;
             restrictedParameters.recipeType = assemble.Type;
             True(
-                RecipeTypeRuntimePatches.BeforePasteToFactoryObjectRecipe(ref restrictedParameters, 1, mk1Factory),
+                RecipeTypeRuntime.CanPasteRecipe(restrictedParameters, 1, mk1Factory),
                 "unrestricted recipe paste remains allowed");
 
             var extraProducts = new[] { 200, 201 };

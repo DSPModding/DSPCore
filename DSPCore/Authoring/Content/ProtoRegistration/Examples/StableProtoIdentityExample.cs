@@ -39,10 +39,6 @@ public static class StableProtoIdentityExample
                 itemProto.SetGridIndex(tab, row: 1, index: 5),
                 purpose: "Declare stable example machine");
             mod.RegisterBuildBarItem(3, itemProto);
-        });
-
-        mod.DataUpdates(data =>
-        {
             data.RegisterRecipe(
                 new ProtoStableId("example-machine-recipe", preferredId: 9502),
                 recipeProto.SetGridIndex(tab, row: 1, index: 6),

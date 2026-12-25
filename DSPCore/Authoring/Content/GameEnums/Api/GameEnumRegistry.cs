@@ -12,6 +12,7 @@ internal sealed class GameEnumRegistry
 {
     private readonly Dictionary<string, RecipeTypeDescriptor> recipeTypes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<int>> builderRecipeIds = new(StringComparer.Ordinal);
+    private readonly Dictionary<ItemProto, RecipeType[]> assemblerTypes = new();
     private readonly Dictionary<string, ItemTypeDescriptor> itemTypes = new(StringComparer.Ordinal);
     private readonly Dictionary<int, ItemTypeDescriptor> itemTypesByValue = new();
     private readonly List<ItemTypeDescriptor> itemTypeOrder = new();
@@ -51,6 +52,31 @@ internal sealed class GameEnumRegistry
         };
     }
 
+    // Only a dedicated slot is unambiguous without a recipe ID. This runs at declaration time.
+    internal bool TryResolveCategory(int value, out RecipeType category)
+    {
+        if (value is >= 1 and <= 8 or 15)
+        {
+            category = new RecipeType((ERecipeType)value);
+            return true;
+        }
+        if (value is >= 9 and <= byte.MaxValue && value != GameEnums.CustomRecipeTypeValue)
+            foreach (var descriptor in recipeTypes.Values)
+                if (descriptor.CustomEnumValue == value)
+                {
+                    category = new RecipeType(descriptor.Id);
+                    return true;
+                }
+        category = default;
+        return false;
+    }
+
+    internal bool HasRecipeType(string id) => recipeTypes.ContainsKey(id);
+
+    internal void SetAssemblerTypes(ItemProto item, RecipeType[] types) => assemblerTypes[item] = types;
+
+    internal RecipeType[]? GetAssemblerTypes(ItemProto item) => assemblerTypes.TryGetValue(item, out var types) ? types : null;
+
     internal void RemoveRejectedRecipes(HashSet<int> rejected)
     {
         if (rejected.Count == 0) return;
@@ -60,7 +86,7 @@ internal sealed class GameEnumRegistry
     internal bool TryBindExistingRecipeType(string id, int recipeId)
     {
         if (!recipeTypes.TryGetValue(id, out var type)) return false;
-        recipeTypes[id] = type with { RecipeIds = AddBuilderRecipe(id, type, recipeId) };
+        AddBuilderRecipe(id, type, recipeId);
         return true;
     }
 
@@ -93,13 +119,14 @@ internal sealed class GameEnumRegistry
         ValidateRecipeEnumValueUnique(id, owner, customEnumValue ?? previous?.CustomEnumValue);
 
         var mergedAssemblerItemIds = MergeAssemblerItemIds(previous?.AssemblerItemIds, assemblerItemIds);
-        recipeTypes[id] = new RecipeTypeDescriptor(id, owner, displayName, AddBuilderRecipe(id, previous, recipeId), mergedAssemblerItemIds)
+        AddBuilderRecipe(id, previous, recipeId);
+        recipeTypes[id] = new RecipeTypeDescriptor(id, owner, displayName, null, mergedAssemblerItemIds)
         {
             CustomEnumValue = customEnumValue ?? previous?.CustomEnumValue
         };
     }
 
-    private IReadOnlyCollection<int> AddBuilderRecipe(string id, RecipeTypeDescriptor? previous, int recipeId)
+    private void AddBuilderRecipe(string id, RecipeTypeDescriptor? previous, int recipeId)
     {
         if (!builderRecipeIds.TryGetValue(id, out var ids) || previous == null)
         {
@@ -110,7 +137,6 @@ internal sealed class GameEnumRegistry
         }
 
         ids.Add(recipeId);
-        return SnapshotIds(ids)!;
     }
 
     /// <summary>
@@ -123,12 +149,10 @@ internal sealed class GameEnumRegistry
     public IDisposable RegisterRecipeTypeMatcher(ERecipeType machineType, Func<ERecipeType, bool> accepts)
     {
         int machineValue = (int)machineType;
-        if (machineValue <= 0 || machineValue > byte.MaxValue)
+        if (machineValue <= 0 || machineValue > byte.MaxValue || machineValue == GameEnums.CustomRecipeTypeValue)
         {
             throw new ArgumentOutOfRangeException(nameof(machineType), machineType,
-                machineValue == 0
-                    ? "Machine recipe type must not be None."
-                    : "Machine recipe type must fit in a single byte (1..255).");
+                "Machine recipe type requires an unambiguous value in 1..255 excluding marker 20.");
         }
         if (accepts == null)
         {

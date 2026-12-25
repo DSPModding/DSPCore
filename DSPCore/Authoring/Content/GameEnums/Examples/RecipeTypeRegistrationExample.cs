@@ -2,45 +2,18 @@ using DSPCore;
 
 namespace ExampleMod;
 
-// 本文件是文档示例，不参与 DSPCore 编译。
-// This file is a documentation example and is excluded from DSPCore compilation.
-//
-// 用途：
-// - GameEnums 当前用于声明一组配方属于自定义配方类型。
-// - 它不创建 RecipeProto；配方创建应先由 ProtoRegistration 完成。
-// - 它负责把已有配方和允许使用这些配方的机器关联起来。
-// - 已有 ItemProto 或 item id 时，可以声明或标记 DSPCore 预留物品类型。
-//
-// Usage:
-// - Register after recipe ids and machine item ids are known.
-// - Keep RecipeIds and AssemblerItemIds stable across versions when possible.
-// - Use mod.RegisterItemType(...) when you need a stable item type descriptor.
-// - Use ItemProto.SetCustomItemType() when you only need a direct marker.
 public static class RecipeTypeRegistrationExample
 {
-    public static System.IDisposable RegisterComposite(ModContext mod)
-    {
-        mod.RegisterRecipeType("casting", "Casting", type =>
-        {
-            type.RecipeIds = new[] { 9554 };
-            type.CustomEnumValue = 9;
-        });
-        return mod.RegisterRecipeTypeMatcher((ERecipeType)12,
-            type => type == ERecipeType.Assemble || (int)type == 9 || (int)type == 10);
-    }
-
     public static void Register(ModContext mod)
     {
-        mod.RegisterRecipeType("example.special-smelting", "Special Smelting", type =>
+        var casting = mod.RegisterRecipeType("casting");
+        mod.Data(data =>
         {
-            type.RecipeIds = new[] { 9555, 9556 };
-            type.AssemblerItemIds = new[] { 9554 };
+            data.CloneBuilding("press", 2305)
+                .AssemblerRecipeType(ERecipeType.Assemble, ERecipeType.Smelt, casting)
+                .BuildBar(4);
+            data.CreateRecipe("cast-gear", casting, 2.0, [new(1101, 2)], [new(1201)])
+                .Handcraft(false);
         });
-        mod.RegisterItemType("example.special-items", "Special Items", type => type.ItemIds = new[] { 9555, 9556 });
-    }
-
-    public static void MarkExistingItem(ItemProto itemProto)
-    {
-        itemProto.SetCustomItemType();
     }
 }

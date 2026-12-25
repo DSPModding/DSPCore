@@ -4,6 +4,8 @@
 
 ## 计算器查询
 
+在 `mod.DataPostLoad` 或之后，只将可用结果中正净产量的 `Outputs` 纳入产物索引。每条记录保留建筑物品编号，同一过程在不同机器上的速率可能不同。机器列表为空或求值不可用时跳过。
+
 等原型加载完成后，在游戏主线程获取快照。下面按每分钟 1800 件、4 点加速试算所有机器，省略 `History` 即可离线查询。
 
 ```csharp
@@ -14,7 +16,8 @@ foreach (var machine in process.MachineItemIds)
     var rate = process.EvaluateSafe(machine, context);
     if (!rate.IsAvailable) continue;
     foreach (var item in rate.Outputs)
-        Console.WriteLine($"{process.ProcessId} / {machine} / {item.ItemId} = {item.PerMinute}/min");
+        if (item.PerMinute > 0)
+            System.Console.WriteLine($"{process.OwnerModGuid} / {process.ProcessId} / {machine} / {item.ItemId} = {item.PerMinute}/min");
 }
 ```
 
@@ -53,7 +56,7 @@ foreach (var machine in process.MachineItemIds)
 | `IntRange` | 整数滑条，越界时取最近的端点，`Max` 须大于或等于 `Min`。 |
 | `Enum` | 下拉菜单，至少一个选项，每项有唯一整数值和非空名称键。未知值回退到默认选项。 |
 
-[循环分馏塔示例](Examples/CustomProductionProcess.md) 和 [C# 代码](Examples/CustomProductionProcessExample.cs) 展示了带两个参数的提供器、控件渲染和安全求值。
+[循环分馏塔示例](Examples/CustomProductionProcess.md) 和 [C# 代码](Examples/CustomProductionProcessExample.cs) 展示了带两个参数的单个过程、控件渲染和安全求值。
 
 ## 原版适配器与喷涂
 
@@ -61,11 +64,11 @@ foreach (var machine in process.MachineItemIds)
 
 - 制造类建筑按 `assemblerRecipeType` 匹配。研究配方使用研究站的 `labAssembleSpeed`。两种速度都以 10000 为一倍速，每分钟有 3600 个 Tick。正常周期需要 `TimeSpend × 10000` 进度，额外周期需要 `TimeSpend × 100000` 进度。只有正常周期消耗原料。制造台使用 `SetPowerFactor` 倍率至少为 2 的配方时，先按当前速度计入配方额外耗电。工作能耗按 `powerTable` 的千分比做整数除法，再乘 60 换成瓦，待机能耗不随喷涂改变。
 - 可增产配方选择 `ExtraProducts` 时，额外进度按 `速度 × incTableMilli[点数] × 10` 计算。若 `recipe.productive` 为假，选择增产也会走加速分支，按 `速度 × (1 + accTableMilli[点数])` 同时提高消耗和产出。两条分支都按游戏规则加 0.1 后截断为整数，并在极大速度倍率下封顶，避免溢出反转投入产出。
-- [自定义配方类型](../../Content/GameEnums/README.md) 按配方 ID 合并各项声明允许的制作器。受限声明的机器列表始终保留；未限制声明只对默认自定义类型或机器自身 `assemblerRecipeType` 等于投影类型的制作器放开其余机器，注册的匹配器仍可追加制作器。
-- 分馏按每秒最多 30 个货物、原版每个货物最多 4 件计算。`BeltItemsPerMinute` 包含堆叠和回流。每次成功只消耗一件并产出一件。成功率为 `min(1, ResultCounts[0] / (float)ItemCounts[0] × (1 + accTableMilli[点数]))`。分馏直接使用原料点数，切换制造台模式不会改变成功率。每秒处理 `q` 件时，工作功率的千分比为 `(1000 + 50 × max(0, q - 30)) × powerTableRatio[点数]`，先四舍五入再计算整 Tick 能耗。
+- [配方类别](../../Content/GameEnums/README.md) 按与选择器相同的建筑物品编号和配方编号匹配。复合机器可加工多个类别，每个生产过程归入一个类别。向 `mod.ExcludeVanillaProductionMachine` 传入 `RecipeType` 只排除指定类别。
+- 分馏按每秒最多 30 个货物、原版每个货物最多 4 件计算。`BeltItemsPerMinute` 包含堆叠和回流。每次成功只消耗一件并产出一件。成功率为 `min(1, ResultCounts[0] / (float)ItemCounts[0] × (1 + accTableMilli[点数]))`。`None` 按未喷涂计算。两种喷涂模式都按原料点数查加速表。每秒处理 `q` 件时，工作功率的千分比为 `(1000 + 50 × max(0, q - 30)) × powerTableRatio[点数]`，先四舍五入再计算整 Tick 能耗。
 - 若自定义建筑复用了原版预制体标记（如 `isFractionator`）但走模组自有生产逻辑，可调用 `mod.ExcludeVanillaProductionMachine(machineItemId, ERecipeType.Fractionate)`将其从原版 LDB 适配器候选建筑中排除，避免计算器把原版配方错配到自定义建筑。
 - 能量交换按满负载计算充放电速率，功率栏只列消耗。光子生成按射线接收站预热完成、满额接收且无透镜计算。稳态速率假设供电充足、进出料畅通，不模拟启动、堵塞或随机序列。
 
 ### 复合制造台
 
-`GameEnums.RegisterRecipeTypeMatcher` 会为原版和自定义配方增加候选制造台。注册、替换或移除匹配器都会递增 `Production.Version`。计算器应在版本变化后重新获取生产过程列表。见[配方类型](../../Content/GameEnums/README.md)。
+新建筑在 `Data` 中用 `.AssemblerRecipeType(ERecipeType.Assemble, ERecipeType.Smelt, kind)` 声明类别，`kind` 来自 `mod.RegisterRecipeType("casting")`。首次调用替换继承值，再次调用追加去重。加载后用 `GameEnums.CanMachineUseRecipe(itemId, recipeId)` 查询。`mod.RegisterRecipeTypeMatcher` 用于兼容原版或已有独立枚举值。注册、替换或移除匹配器都会递增 `Production.Version`。计算器应在版本变化后重新获取生产过程列表。见[配方类型](../../Content/GameEnums/README.md)。

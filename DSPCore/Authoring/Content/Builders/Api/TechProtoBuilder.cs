@@ -11,6 +11,7 @@ namespace DSPCore;
 /// </summary>
 public sealed class TechProtoBuilder
 {
+    private readonly ProtoPhaseContext? origin = ProtoRegistrationRuntime.Current;
     private readonly string ownerModGuid;
     private readonly string stableKey;
     private readonly References preTechs = new(ProtoKind.Tech, tech => tech.PreTechs, (tech, ids) => tech.PreTechs = ids);
@@ -50,6 +51,7 @@ public sealed class TechProtoBuilder
     /// <summary>覆盖显示名本地化键，空白值保留现名。Overrides the name localization key and keeps the current name for blank input.</summary>
     public TechProtoBuilder Name(string nameKey)
     {
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
         if (!string.IsNullOrWhiteSpace(nameKey)) Proto.Name = nameKey;
         return this;
     }
@@ -60,6 +62,7 @@ public sealed class TechProtoBuilder
     /// </summary>
     public TechProtoBuilder Description(string descriptionKey, string? conclusionKey = null)
     {
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
         Proto.Desc = descriptionKey ?? string.Empty;
         if (conclusionKey != null)
         {
@@ -72,6 +75,7 @@ public sealed class TechProtoBuilder
     /// <summary>指定科技树页面。Selects the tech tree page.</summary>
     public TechProtoBuilder Page(TechPage page)
     {
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
         Proto.SetPage(page);
         return this;
     }
@@ -79,6 +83,7 @@ public sealed class TechProtoBuilder
     /// <summary>用当前游戏历史决定节点显隐。Controls node visibility using the current game history.</summary>
     public TechProtoBuilder VisibleWhen(Func<GameHistoryData, bool> predicate)
     {
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
         Proto.VisibleWhen(predicate);
         return this;
     }
@@ -86,6 +91,7 @@ public sealed class TechProtoBuilder
     /// <summary>用当前游戏历史替换节点的前置判定。Overrides the node prerequisite check using current game history.</summary>
     public TechProtoBuilder PrerequisiteWhen(Func<GameHistoryData, bool> predicate)
     {
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
         Proto.PrerequisiteWhen(predicate);
         return this;
     }
@@ -93,6 +99,7 @@ public sealed class TechProtoBuilder
     /// <summary>关闭额外判定并保留科技树前置关系。Disables the extra check while preserving prerequisite links.</summary>
     public TechProtoBuilder WithoutPrerequisite()
     {
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
         Proto.WithoutPrerequisite();
         return this;
     }
@@ -100,6 +107,7 @@ public sealed class TechProtoBuilder
     /// <summary>设置科技完成后发放的物品及数量。Sets the item rewards and counts granted on completion.</summary>
     public TechProtoBuilder GrantItems(int[] itemIds, int[] counts)
     {
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
         Proto.GrantItems(itemIds, counts);
         return this;
     }
@@ -107,6 +115,7 @@ public sealed class TechProtoBuilder
     /// <summary>设置科技元数据计算使用的替代物品和数量。Sets the substitute item costs for tech metadata.</summary>
     public TechProtoBuilder PropertyOverrideItems(int[] itemIds, int[] counts)
     {
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
         Proto.SetPropertyOverrideItems(itemIds, counts);
         return this;
     }
@@ -114,6 +123,7 @@ public sealed class TechProtoBuilder
     /// <summary>设置 IsLabTech，启用时可在研究站研究，关闭时用物品解锁。Sets IsLabTech for lab research when enabled or item unlocks when disabled.</summary>
     public TechProtoBuilder LabTech(bool enabled = true)
     {
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
         Proto.IsLabTech = enabled;
         return this;
     }
@@ -121,6 +131,7 @@ public sealed class TechProtoBuilder
     /// <summary>要求前置科技达到最高等级。Requires prerequisites to reach maximum level.</summary>
     public TechProtoBuilder RequirePreTechsMax(bool required = true)
     {
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
         Proto.PreTechsMax = required;
         return this;
     }
@@ -128,6 +139,7 @@ public sealed class TechProtoBuilder
     /// <summary>设置原版发布标记，默认已发布。Sets the vanilla publication flag, which defaults to true.</summary>
     public TechProtoBuilder Published(bool published = true)
     {
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
         Proto.Published = published;
         return this;
     }
@@ -178,6 +190,7 @@ public sealed class TechProtoBuilder
     /// </summary>
     public TechProtoBuilder Position(float x, float y)
     {
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
         Proto.Position = new Vector2(x, y);
         return this;
     }
@@ -198,6 +211,7 @@ public sealed class TechProtoBuilder
     /// </summary>
     public TechProtoBuilder Hidden(bool hidden = true)
     {
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
         Proto.SetHidden(hidden);
         return this;
     }
@@ -205,6 +219,7 @@ public sealed class TechProtoBuilder
     /// <summary>按路径绑定科技图标，主路径加载失败时尝试备用路径。Binds the tech icon by path and tries the fallback path if loading fails.</summary>
     public TechProtoBuilder Icon(string assetPath, string? fallbackPath = null)
     {
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
         if (string.IsNullOrWhiteSpace(assetPath)) throw new ArgumentException("An icon path is required.", nameof(assetPath));
         return BindIcon(DspCore.Resources.ResolvePath(ownerModGuid, assetPath), virtualPath: assetPath, fallbackPath: fallbackPath);
     }
@@ -233,6 +248,7 @@ public sealed class TechProtoBuilder
     /// </summary>
     public TechProtoBuilder Configure(Action<TechProto> configure)
     {
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
         configure?.Invoke(Proto);
         return this;
     }
@@ -256,6 +272,7 @@ public sealed class TechProtoBuilder
 
     private TechProtoBuilder Add(References field, int id, string? key, int points = 0)
     {
+        ProtoRegistrationRuntime.CheckBuilder(origin, ownerModGuid);
         if (!string.IsNullOrWhiteSpace(key) && !ProtoBuilderResolutionRuntime.TryResolveSymbolicId(field.Kind, ownerModGuid, key!, out id))
         {
             field.Defer(this, key!, points);

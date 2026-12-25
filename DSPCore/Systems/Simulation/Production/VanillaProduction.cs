@@ -12,7 +12,7 @@ internal static class VanillaProduction
         if (recipes == null || recipes.Length == 0) yield break;
 
         var exclusions = DspCore.Production.SnapshotVanillaMachineExclusions();
-        var machines = new Dictionary<ERecipeType, List<ItemProto>>();
+        var machines = new Dictionary<RecipeType, List<ItemProto>>();
         var assemblers = new List<ItemProto>();
         foreach (var item in LDB.items?.dataArray ?? Array.Empty<ItemProto>())
         {
@@ -20,7 +20,6 @@ internal static class VanillaProduction
             if (desc.isAssembler && desc.assemblerSpeed > 0)
             {
                 if (!exclusions.Contains((item.ID, null))) assemblers.Add(item);
-                Add(desc.assemblerRecipeType, item);
             }
             if (desc.isLab && desc.labAssembleSpeed > 0) Add(ERecipeType.Research, item);
             if (desc.isFractionator) Add(ERecipeType.Fractionate, item);
@@ -28,49 +27,29 @@ internal static class VanillaProduction
             if (desc.gammaRayReceiver && desc.powerProductHeat > 0) Add(ERecipeType.PhotonStore, item);
         }
 
-        // Expand each machine type once per production snapshot, before grouping recipes.
-        foreach (var type in recipes.Where(r => r != null).Select(r => r.Type).Distinct())
-        {
-            foreach (var item in assemblers)
-            {
-                var machine = item.prefabDesc!.assemblerRecipeType;
-                if (machine != type && RecipeTypeRuntime.AcceptsByRegisteredMatcher(machine, type)) Add(type, item);
-            }
-        }
-        var custom = GameEnums.GetRecipeTypes().SelectMany(type => (type.RecipeIds ?? Array.Empty<int>())
-            .Select(id => (Id: id, Type: type))).ToLookup(pair => pair.Id, pair => pair.Type);
+        var byCategory = new Dictionary<RecipeType, List<ItemProto>>();
         foreach (var recipe in recipes)
         {
-            if (recipe == null || recipe.ID <= 0) continue;
-            if (custom.Contains(recipe.ID))
+            if (recipe == null || !RecipeTypeRuntime.TryResolveRecipeType(recipe.ID, out var type)) continue;
+            bool overrides = RecipeTypeRuntime.HasLegacyMachineOverrides(recipe.ID);
+            if (overrides || !byCategory.TryGetValue(type, out var group))
             {
-                var types = custom[recipe.ID];
-                var allowed = new HashSet<int>();
-                var unrestricted = false;
-                foreach (var declaration in types)
-                {
-                    if (declaration.AssemblerItemIds == null || declaration.AssemblerItemIds.Count == 0)
-                        unrestricted = true;
-                    else
-                        allowed.UnionWith(declaration.AssemblerItemIds!);
-                }
-                var type = (ERecipeType)(types.Last().CustomEnumValue ?? GameEnums.CustomRecipeTypeValue);
-                yield return new RecipeProcess(recipe, type, types.Last().Id, assemblers.Where(item =>
-                    !exclusions.Contains((item.ID, type)) && (allowed.Contains(item.ID) ||
-                        (unrestricted && (type == (ERecipeType)GameEnums.CustomRecipeTypeValue || item.prefabDesc!.assemblerRecipeType == type)) ||
-                        RecipeTypeRuntime.AcceptsByRegisteredMatcher(item.prefabDesc!.assemblerRecipeType, type))));
-                continue;
+                group = machines.TryGetValue(type, out var special) ? new List<ItemProto>(special) : new List<ItemProto>();
+                foreach (var item in assemblers)
+                    if (!exclusions.Contains((item.ID, type)) && RecipeTypeRuntime.CanMachineUseRecipe(item.ID, recipe.ID) && special?.Contains(item) != true)
+                        group.Add(item);
+                // Legacy machine lists can differ even for two recipes with the same final category.
+                if (!overrides) byCategory.Add(type, group);
             }
-
-            IEnumerable<ItemProto> candidates = machines.TryGetValue(recipe.Type, out var group) ? group : Array.Empty<ItemProto>();
-            if (recipe.Type == ERecipeType.PhotonStore)
+            IEnumerable<ItemProto> candidates = group;
+            if (type.Native == ERecipeType.PhotonStore)
                 candidates = candidates.Where(item => item.prefabDesc!.powerProductId == recipe.Results?.FirstOrDefault());
-            if (recipe.Type == ERecipeType.Exchange)
+            if (type.Native == ERecipeType.Exchange)
                 candidates = candidates.Where(item => MatchesExchange(item.prefabDesc!, recipe));
-            yield return new RecipeProcess(recipe, recipe.Type, recipe.Type.ToString(), candidates);
+            yield return new RecipeProcess(recipe, recipe.Type, type.Id ?? recipe.Type.ToString(), candidates);
         }
 
-        void Add(ERecipeType type, ItemProto item)
+        void Add(RecipeType type, ItemProto item)
         {
             if (exclusions.Contains((item.ID, null)) || exclusions.Contains((item.ID, type))) return;
             if (!machines.TryGetValue(type, out var list)) machines[type] = list = new List<ItemProto>();

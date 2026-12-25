@@ -7,14 +7,14 @@ public static class TechAuthoringExample
 {
     public static System.IDisposable Register(ModContext mod, TechProto techProto)
     {
-        mod.DataUpdates(data =>
+        mod.Data(data =>
         {
             techProto.PreTechs = new[] { 1001 };
-            data.RegisterTech(techProto
-                .SetIconTag("example-tech")
+            data.RegisterTech("example.tech", techProto
+                .SetIconTag("extech")
                 .SetPage(TechPage.Technology)
                 .VisibleWhen(history => history.TechUnlocked(1001))
-                .GrantItems(new[] { 9554 }, new[] { 1 })
+                .GrantItems(new[] { 1101 }, new[] { 1 })
                 .SetPropertyOverrideItems(new[] { 6001 }, new[] { 200 }));
         });
 

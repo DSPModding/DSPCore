@@ -23,6 +23,7 @@ internal sealed class ProtoIdAllocationPolicy : IProtoIdAssignmentPolicy
 
     // 原版使用 500 + signType 生成警报，其他内置信号由 LDB 占用表排除。
     internal static bool Reserved(ProtoKind kind, int id) =>
+        kind == ProtoKind.Item && id < 1000 ||
         kind == ProtoKind.Vein && id < VeinRegistry.VanillaVeinTypeCount ||
         kind == ProtoKind.Signal &&
         (id is >= 500 and <= 519 or 402 or >= 701 and <= 704 or 801 or 802);

@@ -136,7 +136,7 @@ internal static class RegistryBoundaryTests
         DspCore.Errors.Clear();
         LDB.items.dataArray = new[]
         {
-            new ItemProto { ID = 2001, Name = "assembler" },
+            new ItemProto { ID = 2001, Name = "assembler", prefabDesc = new() { isAssembler = true, assemblerRecipeType = ERecipeType.Assemble } },
             new ItemProto { ID = 2002, Name = "item" },
             new ItemProto { ID = 2003, Name = "excluded" }
         };

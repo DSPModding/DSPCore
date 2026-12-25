@@ -65,7 +65,7 @@ internal static class LegacyTabs
             if (icon.Length > 0) DspCore.Icons.Register(new IconDescriptor(icon, Guid, asset) { VirtualPath = asset });
             adopted.Add(slot, (__0, __1));
         }
-        catch (Exception ex) { TakeoverRegistry.Default.Fallback(Guid, $"RegisterTab {__0}: {ex.Message}"); }
+        catch (Exception ex) { TakeoverRegistry.Default.Fallback(Guid, $"RegisterTab {__0}: {ex.Message}", "tabs"); }
     }
 
     internal static void BeforeCreate(object __0, out object? __state)
@@ -90,12 +90,12 @@ internal static class LegacyTabs
                 if (TabRuntime.EnsureProjected(owner, slot))
                 {
                     __result.SetValue(null, i);
-                    TakeoverRegistry.Default.Routed(Guid, "TabSystem -> TabRuntime " + slot);
+                    TakeoverRegistry.Default.Routed(Guid, "TabSystem -> TabRuntime " + slot, "tabs");
                     continue;
                 }
-                TakeoverRegistry.Default.Fallback(Guid, "Missing tab button " + slot);
+                TakeoverRegistry.Default.Fallback(Guid, "Missing tab button " + slot, "tabs");
             }
-            catch (Exception ex) { TakeoverRegistry.Default.Fallback(Guid, "TabSystem: " + ex.Message); }
+            catch (Exception ex) { TakeoverRegistry.Default.Fallback(Guid, "TabSystem: " + ex.Message, "tabs"); }
             originals.GetOrCreateValue(owner).Add(slot);
         }
     }

@@ -12,12 +12,13 @@
 
 - `ItemProto`：要注册的物品原型。
 - `TabSlot` / `tab`、`row`、`index`：用于生成原版 `GridIndex`。
-- `ModResourcePack`：复用 owner、资源根和默认 assembly 的资源包短入口。
-- `CoreDataPhase`：物品声明通常放在 `Data`。
+- `mod` 来自 `DspCore.Bind(this)`。用 `mod.Resources` 复用资源根，在 `mod.Data` 回调里登记新物品。
 
 ## 运行时前提
 
-先用 `mod.Resources.MountIconDirectory` 挂载目录，再把 `Assets/...` 路径写入 `IconPath`。
+准备好新建筑物品的 `Name`、`Type`、`StackSize` 和有效模型。在资源根放置 `icons/example-machine.png`，挂载目录后写入 `IconPath`。`exmach` 是文本图标标签，限 1–6 位 ASCII 字母或数字。示例让建筑直接解锁，并在建造栏第 4 类自动排位。
+
+Supply a new building item with a name key, type, positive stack size and valid model. Place `icons/example-machine.png` under the resource root. The example mounts it, sets a six-character text icon tag, unlocks the building and places it in build category 4.
 
 ## 常见误用
 

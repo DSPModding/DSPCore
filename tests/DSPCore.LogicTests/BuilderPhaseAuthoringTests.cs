@@ -33,10 +33,10 @@ internal static class BuilderPhaseAuthoringTests
         var before = updates.Items;
         recipe.RecipeType("phase.machines", "Machines", "machine", "builder.other:machine");
         var local = data.CreateItem("machine");
-        var remote = updates.CreateItem("machine").IconFromEmbedded("part.png");
+        var remote = other.GetData().CreateItem("machine").IconFromEmbedded("part.png");
         Check(DspCore.Icons.TryGet("builder.other.icon.item.machine", out var otherIcon) &&
             otherIcon.AssetPath == IconAssetPaths.Embedded(other.Assembly, "part.png"), "second assembly is independent");
-        Check(!before.Contains(local.Proto) && !data.Items.Contains(remote.Proto) && updates.Items.Contains(remote.Proto) &&
+        Check(!before.Contains(local.Proto) && data.Items.Contains(remote.Proto) && updates.Items.Contains(remote.Proto) &&
             updates.Items.Contains(item.Proto) && updates.Recipes.Contains(recipe.Proto) && updates.Techs.Contains(tech.Proto), "phase snapshots");
         var later = other.GetData(CoreDataPhase.DataFinalFixes);
         Check(later.Items.Count(x => x == local.Proto) == 1 && later.Items.Count(x => x == remote.Proto) == 1,

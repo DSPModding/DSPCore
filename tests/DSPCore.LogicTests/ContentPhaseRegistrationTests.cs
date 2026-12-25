@@ -13,7 +13,7 @@ internal static partial class Program
         first.GetData().RegisterItem("chip", item);
         var data = second.GetData();
         var chip = data.CreateItem(new ProtoStableId("chip", 9511, new[] { "old-chip" }), EItemType.Material, 100, "chip.png", "chip", 1801);
-        var recipe = data.CreateRecipe("chip", [new("content.first:chip")], [new(chip)]);
+        var recipe = data.CreateRecipe("chip", ERecipeType.Assemble, 1, [new("content.first:chip")], [new(chip)]);
         var tech = data.CreateTech("chip", ResearchCost.Hash(3600, new ItemAmount(6001, 10))).UnlockRecipe(recipe.Id);
         Equal(9511, item.ID, "registering a second owner must not move the first");
         True(chip.Id > 0 && chip.Id != 9511, "the product needs a distinct runtime ID");

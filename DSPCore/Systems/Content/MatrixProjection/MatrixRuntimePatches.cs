@@ -36,6 +36,35 @@ internal static class MatrixRuntimePatches
         MatrixRuntime.EnsureEntityLabResearchArrays(__instance, entityId);
     }
 
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(EntityBriefInfo), nameof(EntityBriefInfo.SetBriefInfo))]
+    private static void PrepareBriefInfo(PlanetFactory __0, int __1) => MatrixRuntime.EnsureEntityLabResearchArrays(__0, __1);
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(ProductionExtraInfoCalculator), "CalculateFactory")]
+    private static void PrepareStatistics() => MatrixRuntime.EnsureInitialized();
+
+    // CalculateFactory keeps a by-ref lab local. Expand once before its matrixPoints loop.
+    [HarmonyTranspiler]
+    [HarmonyPatch(typeof(ProductionExtraInfoCalculator), "CalculateFactory")]
+    private static IEnumerable<CodeInstruction> PrepareStatisticsLabs(IEnumerable<CodeInstruction> instructions)
+    {
+        var code = new List<CodeInstruction>(instructions);
+        var mode = AccessTools.Field(typeof(LabComponent), nameof(LabComponent.researchMode));
+        int index = code.FindIndex(i => i.LoadsField(mode));
+        if (index < 0 || code.FindLastIndex(i => i.LoadsField(mode)) != index)
+            throw new InvalidOperationException("Expected one lab research branch in factory statistics.");
+        code[index].opcode = OpCodes.Call;
+        code[index].operand = AccessTools.Method(typeof(MatrixRuntimePatches), nameof(PrepareStatisticsLab));
+        return code;
+    }
+
+    private static bool PrepareStatisticsLab(ref LabComponent lab)
+    {
+        if (lab.researchMode && MatrixRuntime.HasCustom) MatrixRuntime.EnsureResearchArrays(ref lab);
+        return lab.researchMode;
+    }
+
     [HarmonyPostfix]
     [HarmonyPatch(typeof(LabComponent), nameof(LabComponent.Import))]
     private static void RestoreResearchSlots(ref LabComponent __instance)

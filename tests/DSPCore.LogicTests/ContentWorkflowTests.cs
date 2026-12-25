@@ -16,9 +16,9 @@ internal static partial class Program
             var core = data.CreateItem("core", EItemType.Material, 100, "core.png", "core", 1802);
             var machine = data.CreateBuilding("machine", "Entities/Prefabs/assembler-mk-1", 50, "machine.png", "asm", 2801);
             data.CreateBuilding("grown-tower", "Entities/Prefabs/fractionator", 30, "tower.png", "pyt", 2802);
-            var a = data.CreateRecipe("plate", [new(1101, 2)], [new(plate)]);
-            var b = data.CreateRecipe("core", [new(plate, 2)], [new(core)]).TimeSeconds(2);
-            var c = data.CreateRecipe("machine", [new(core, 2)], [new(machine, 5)]).Productive(false);
+            var a = data.CreateRecipe("plate", ERecipeType.Assemble, 1, [new(1101, 2)], [new(plate)]);
+            var b = data.CreateRecipe("core", ERecipeType.Assemble, 2, [new(plate, 2)], [new(core)]);
+            var c = data.CreateRecipe("machine", ERecipeType.Assemble, 1, [new(core, 2)], [new(machine, 5)]).Productive(false);
             var costs = new[] { new ItemAmount(6001, 200), new ItemAmount(6002, 100) };
             var cost = ResearchCost.Seconds(300, costs);
             costs[0] = default;
@@ -68,8 +68,8 @@ internal static partial class Program
             Reject<ArgumentException>(() => recipe.SetIconTag(tag));
             Equal("keep", recipe.IconTag, "rejected rename preserves existing tag");
         }
-        Reject<ArgumentException>(() => data.CreateRecipe("chip", [], [new(1101)]));
-        Reject<ArgumentException>(() => data.CreateRecipe("chip", [new(1101)], [default]));
+        Reject<ArgumentException>(() => data.CreateRecipe("chip", ERecipeType.Assemble, 1, [], [new(1101)]));
+        Reject<ArgumentException>(() => data.CreateRecipe("chip", ERecipeType.Assemble, 1, [new(1101)], [default]));
         Reject<ArgumentException>(() => data.CreateTech("chip", ResearchCost.Seconds(7, new ItemAmount(6001, 1))));
         Reject<ArgumentOutOfRangeException>(() => ResearchCost.Hash(long.MaxValue, new ItemAmount(6001, 2)));
         Reject<ArgumentOutOfRangeException>(() => data.CreateBuilding("chip", "machine", 0, "icon", "aB0123", 2801));

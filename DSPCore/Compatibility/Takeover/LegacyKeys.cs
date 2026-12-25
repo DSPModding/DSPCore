@@ -19,9 +19,12 @@ internal static class LegacyKeys
         if (field == null || !field.IsStatic || field.IsInitOnly ||
             field.FieldType != typeof(Dictionary<,>).MakeGenericType(typeof(string), press) || key?.FieldType != typeof(BuiltinKey))
             throw new MissingFieldException(module.FullName, "customKeys/defaultBind");
+        var map = AccessTools.Field(module, "keyRegistry");
+        if (map == null || !map.IsStatic || AccessTools.Field(map.FieldType, "idMap")?.FieldType != typeof(Dictionary<string, int>))
+            throw new MissingFieldException(module.FullName, "keyRegistry/idMap");
         keys = field;
         bind = key;
-        registry = AccessTools.Field(module, "keyRegistry");
+        registry = map;
         if (keys.GetValue(null) is IDictionary entries)
             foreach (DictionaryEntry entry in entries) TryProject((string)entry.Key, entry.Value!);
     }
@@ -38,7 +41,7 @@ internal static class LegacyKeys
                 ids.TryGetValue(id, out int slot) && slot == __0.id && keys?.GetValue(null) is IDictionary entries &&
                 !entries.Contains(id)) TryProject(id, __instance);
         }
-        catch (Exception ex) { TakeoverRegistry.Default.Fallback(Guid, "PressKeyBind.Init: " + ex.Message); }
+        catch (Exception ex) { TakeoverRegistry.Default.Fallback(Guid, "PressKeyBind.Init: " + ex.Message, "keys"); }
     }
 
     private static bool TryProject(string id, object value)
@@ -56,10 +59,10 @@ internal static class LegacyKeys
             var descriptor = new KeyBindDescriptor(key.name, Guid, id, key.key.ToTokenString(0), action,
                 key.conflictGroup, key.canOverride);
             if (!KeyBindRuntime.TryAdopt(descriptor, key)) throw new InvalidOperationException("key unavailable or occupied");
-            TakeoverRegistry.Default.Routed(Guid, "CustomKeyBindSystem -> BuiltinKey " + id);
+            TakeoverRegistry.Default.Routed(Guid, "CustomKeyBindSystem -> BuiltinKey " + id, "keys");
             return true;
         }
-        catch (Exception ex) { TakeoverRegistry.Default.Fallback(Guid, $"CustomKeyBindSystem {id}: {ex.Message}"); return false; }
+        catch (Exception ex) { TakeoverRegistry.Default.Fallback(Guid, $"CustomKeyBindSystem {id}: {ex.Message}", "keys"); return false; }
     }
 
     // Only the CommonAPI append hook sees this filtered view. Old key objects, override import,
@@ -77,7 +80,7 @@ internal static class LegacyKeys
             __state = (source, filtered);
             keys.SetValue(null, filtered);
         }
-        catch (Exception ex) { TakeoverRegistry.Default.Fallback(Guid, "AddKeyBind: " + ex.Message); }
+        catch (Exception ex) { TakeoverRegistry.Default.Fallback(Guid, "AddKeyBind: " + ex.Message, "keys"); }
     }
 
     internal static void AfterCreate((IDictionary Original, IDictionary Filtered)? __state)

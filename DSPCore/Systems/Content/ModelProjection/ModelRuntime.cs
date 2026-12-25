@@ -13,7 +13,15 @@ internal static class ModelRuntime
     private static readonly object SharedMaterialGate = new();
     private static System.Runtime.CompilerServices.ConditionalWeakTable<UnityEngine.Material, object> sharedMaterials = new();
     private static readonly object SharedMaterialMarker = new();
-    private static readonly Dictionary<ModelProto, Action<PrefabDesc>> Configurations = new();
+    // A clone can still fail registration after its source has been selected.
+    private static System.Runtime.CompilerServices.ConditionalWeakTable<ModelProto, PrefabConfiguration> configurations = new();
+
+    private sealed class PrefabConfiguration
+    {
+        internal ModelProto? Source;
+        internal Action<PrefabDesc>? Configure;
+        internal bool Failed;
+    }
 
     internal static bool IsApplied
     {
@@ -34,21 +42,52 @@ internal static class ModelRuntime
     {
         lock (SharedMaterialGate) return sharedMaterials.TryGetValue(material, out _);
     }
+
     internal static void OnPrefab(ModelProto model, Action<PrefabDesc> configure)
     {
-        Configurations.TryGetValue(model, out var previous);
-        Configurations[model] = previous + configure;
+        var configuration = configurations.GetOrCreateValue(model);
+        if (configuration.Failed) throw new InvalidOperationException($"Prefab configuration failed for model {model.ID}.");
+        configuration.Configure += configure;
     }
 
-    internal static void DiscardPrefabConfiguration(ModelProto model) => Configurations.Remove(model);
+    internal static void DiscardPrefabConfiguration(ModelProto model) => configurations.Remove(model);
+
+    internal static bool NeedsPreload(ModelProto model) => model.prefabDesc == null &&
+        (!configurations.TryGetValue(model, out var pending) || pending.Source == null && !pending.Failed);
+
+    private static bool ConfigurationFailed(ModelProto model) =>
+        configurations.TryGetValue(model, out var state) && state.Failed;
 
     internal static void ConfigurePrefab(ModelProto model)
     {
-        if (!Configurations.TryGetValue(model, out var configure)) return;
-        Configurations.Remove(model);
-        if (model.prefabDesc == null || ReferenceEquals(model.prefabDesc, PrefabDesc.none))
-            throw new InvalidOperationException($"Missing prefab for model {model.ID} ({model.PrefabPath}).");
-        configure(model.prefabDesc);
+        if (!configurations.TryGetValue(model, out var pending) || pending.Failed) return;
+        configurations.Remove(model);
+        try
+        {
+            if (pending.Source is { } source)
+            {
+                if (!ReferenceEquals(LDB.models.Select(source.ID), source))
+                    throw new InvalidOperationException($"Source model {source.ID} was not registered for clone {model.ID}.");
+                // Registered sources precede their clones. Existing LDB models may still await configuration.
+                if (NeedsPreload(source) && !DspCore.ProtoRegistration.HasModel(source.ID)) source.Preload();
+                ConfigurePrefab(source);
+                if (source.prefabDesc == null || ReferenceEquals(source.prefabDesc, PrefabDesc.none) || ConfigurationFailed(source))
+                    throw new InvalidOperationException($"Cannot clone unavailable prefab {source.ID} for model {model.ID}.");
+                CopyPrivateModelPaths(source, model);
+                model.prefabDesc = ClonePrefab(source.prefabDesc)!;
+                model.prefabDesc.modelIndex = model.ID;
+            }
+            if (model.prefabDesc == null || ReferenceEquals(model.prefabDesc, PrefabDesc.none))
+                throw new InvalidOperationException($"Missing prefab for model {model.ID} ({model.PrefabPath}).");
+            pending.Configure?.Invoke(model.prefabDesc);
+        }
+        catch
+        {
+            // A later cache rebuild must not silently reload the raw prefab for a failed clone.
+            configurations.Remove(model);
+            configurations.Add(model, new PrefabConfiguration { Failed = true });
+            throw;
+        }
     }
 
     public static void Apply()
@@ -59,7 +98,7 @@ internal static class ModelRuntime
             applied = true;
         }
         // Existing LDB models never pass through registered-proto preload.
-        if (Configurations.Count != 0 && LDB.models.dataArray is { } existing)
+        if (LDB.models.dataArray is { } existing)
         {
             foreach (var model in existing)
             {
@@ -121,9 +160,10 @@ internal static class ModelRuntime
                 return false;
             }
             var source = list[sourceIndex];
-            if (source.prefabDesc == null && !string.IsNullOrEmpty(source.PrefabPath)) source.Preload();
+            if (NeedsPreload(source) && !string.IsNullOrEmpty(source.PrefabPath)) source.Preload();
             ConfigurePrefab(source);
-            if (ReferenceEquals(source.prefabDesc, PrefabDesc.none) || source.prefabDesc == null && !string.IsNullOrEmpty(source.PrefabPath))
+            if (ConfigurationFailed(source) || ReferenceEquals(source.prefabDesc, PrefabDesc.none) ||
+                source.prefabDesc == null && !string.IsNullOrEmpty(source.PrefabPath))
                 throw new InvalidOperationException($"Missing source prefab for model {source.ID} ({source.PrefabPath}).");
             clone = CloneModel(source, descriptor.ModelIndex);
             descriptor.ConfigureModel?.Invoke(clone);
@@ -200,7 +240,20 @@ internal static class ModelRuntime
         if (tinted.Count == 0) throw new InvalidOperationException($"No _Color material at slot {slot}.");
     }
 
-    internal static ModelProto CloneModel(ModelProto source, int id)
+    internal static ModelProto CloneForRegistration(ModelProto source)
+    {
+        bool pending = configurations.TryGetValue(source, out var configuration);
+        if (ReferenceEquals(source.prefabDesc, PrefabDesc.none) || configuration?.Failed == true ||
+            source.prefabDesc == null && string.IsNullOrWhiteSpace(source.PrefabPath) && configuration?.Source == null)
+            throw new InvalidOperationException($"Model {source.ID} has no usable prefab to clone.");
+        if (source.prefabDesc != null && !pending) return CloneModel(source, 0);
+
+        var clone = CopyModelFields(source, 0);
+        configurations.Add(clone, new PrefabConfiguration { Source = source });
+        return clone;
+    }
+
+    private static ModelProto CopyModelFields(ModelProto source, int id)
     {
         var clone = new ModelProto();
         CopyPublicFields(source, clone);
@@ -208,6 +261,13 @@ internal static class ModelRuntime
         clone.ID = id;
         clone.name = clone.Name;
         clone.sid = clone.SID;
+        clone.prefabDesc = null;
+        return clone;
+    }
+
+    internal static ModelProto CloneModel(ModelProto source, int id)
+    {
+        var clone = CopyModelFields(source, id);
         clone.prefabDesc = ClonePrefab(source.prefabDesc);
         if (clone.prefabDesc != null)
         {
@@ -391,6 +451,6 @@ internal static class ModelRuntime
     {
         lock (StableProtoIdRuntime.SyncRoot) applied = false;
         lock (SharedMaterialGate) sharedMaterials = new();
-        Configurations.Clear();
+        configurations = new();
     }
 }

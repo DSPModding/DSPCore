@@ -54,12 +54,17 @@ internal static class ProtoBuilderResolutionRuntime
         return values;
     }
 
-    internal static void DeferUnlock(Action attach) => PendingUnlocks.Add(attach);
+    internal static void DeferUnlock(Action attach)
+    {
+        ProtoRegistrationRuntime.CheckDeferredMutation();
+        PendingUnlocks.Add(attach);
+    }
 
     public static void Defer(Action resolver)
     {
         if (resolver != null)
         {
+            ProtoRegistrationRuntime.CheckDeferredMutation();
             PendingFinalizers.Add(resolver);
         }
     }

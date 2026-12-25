@@ -13,38 +13,30 @@ ProtoRegistration 模块让模组把 `ItemProto`、`RecipeProto`、`TechProto`�
 
 ## 功能：注册数据阶段回调
 
-推荐写法是在启动阶段注册三个数据阶段回调。DSPCore 到对应阶段时会传入 `ProtoPhaseContext`，你在回调里注册物品、配方、科技或最终修正。
+在 `Data` 中声明新内容。第一轮会解析前向引用、提交通过校验的声明，再刷新物品、配方和科技关系。`DataUpdates` 和 `DataFinalFixes` 用于修改已有对象。第二轮重建依赖和派生表后，计算器和百科可在 `DataPostLoad` 中读取结果。
 
 ```csharp
 mod.Data(data =>
 {
-    data.RegisterItem(itemProto, "Declare base item");
+    data.RegisterItem("machine", itemProto);
+    data.RegisterRecipe("make-machine", recipeProto);
 });
-
-mod.DataUpdates(data =>
-{
-    data.RegisterRecipe(recipeProto, "Attach recipe after item declarations");
-});
-
-mod.DataFinalFixes(data =>
-{
-    data.RegisterTutorial(tutorialProto, "Final tutorial chain fix");
-});
+mod.DataUpdates(data => data.GetItem("machine").StackSize = 50);
+mod.DataFinalFixes(data => data.GetRecipe("make-machine").GridIndex = data.GetItem("machine").GridIndex);
+mod.DataPostLoad(data => { _ = data.Recipes; });
 ```
 
-同一阶段内可以用 `o => o.Priority = 10` 调整执行顺序，数值越小越早；相同 priority 保持注册顺序。
+回调须在所属阶段开始前登记。先按依赖排序，再按优先级从小到大、同值按登记顺序执行。可写上下文在回调返回时失效。阶段不符时会在分配编号或排队前抛出异常。未处理的异常结束当前回调，后续回调继续执行。原生字段的直接写入仍由作者负责。
 
-在阶段开始前登记回调。回调执行期间仍可向当前阶段声明原型，也能为尚未开始的阶段登记回调和原型。当前阶段开始后再加同阶段回调，或回调全部结束后再向该阶段声明原型，会抛出 `InvalidOperationException`，不会改动对象编号或映射文件。
+## 启动时直接登记
 
-## 功能：直接注册新 Proto
-
-阶段执行前就需要编号时，`mod.GetData()` 可为 `Data` 即时登记，也可指定仍接受声明的阶段。取得上下文不会执行回调或写入 LDB。回调内直接用传入的 `data`。
+阶段调度开始前，可用 `mod.GetData()` 提前取得 Data 编号。进入回调后使用本次传入的上下文。
 
 ```csharp
 var data = mod.GetData();
 data.RegisterItem("machine", itemProto);
 data.RegisterTech("automation", techProto);
-mod.GetData(CoreDataPhase.DataUpdates).RegisterRecipe("make-machine", recipeProto);
+data.RegisterRecipe("make-machine", recipeProto);
 ```
 
 阶段内用 `data.TryGetItemId("part", out var id)` 解析本地键。阶段外用 `ProtoIds.TryGetItemId("other.mod:part", out var id)` 引用其他模组。`ProtoIds.TryGetRecipeId`、`TryGetTechId` 和 `TryGetId` 也接受限定键。`ProtoIds.TryGetStableKey` 可由编号反查限定键。
@@ -55,7 +47,7 @@ mod.GetData(CoreDataPhase.DataUpdates).RegisterRecipe("make-machine", recipeProt
 
 模组 GUID 不得为空或含控制字符。GUID、稳定键和模型 `PrefabPath` 各限 1024 个 UTF-8 字节。直接注册时若映射写入失败，会抛出异常，不占号、不发布别名。阶段内批量登记的编号已返回给其他代码，批末写入失败会抛出异常并保留这些编号，后续刷新会重试写入。模型变体减少时释放旧段尾部；映射未变时不重写文件。
 
-物品、科技和教程自动使用 `9000..11999`。配方先用 `9000..9999`，耗尽后使用 `10000..11999`，后一区间的原版手搓历史计数可能与采集计数重叠。独立信号只用 `1..999` 中未保留的空位。通用图标编码最高为 `59999`，用 `ProtoIdRemapTable.MapEncodedSignal` 处理。模型优先用 `1000..1499`，必要时扩展到 `2047`。
+新物品不能使用独立信号区间 `1..999`。历史快照仍可按物品稳定键重映射旧编号。物品、科技和教程自动使用 `9000..11999`。配方先用 `9000..9999`，耗尽后使用 `10000..11999`，后一区间的原版手搓历史计数可能与采集计数重叠。独立信号只用 `1..999` 中未保留的空位。通用图标编码最高为 `59999`，用 `ProtoIdRemapTable.MapEncodedSignal` 处理。模型优先用 `1000..1499`，必要时扩展到 `2047`。
 
 DSPCore 在入房和读档时检查编号快照。私有数据通过 `mod.Save.OnProtoIdsRemapped` 收到本次转换表。`TryMap` 对缺失身份返回 false。`data.RegisterLegacyId(kind, key, savedId, migration)` 和 `RegisterLegacyBuildingModel(itemKey, modelKey, savedModelIndex, migration)` 声明旧格式规则，供识别来源后使用。确认来源格式后，调用 [`mod.ActivateLegacyProtoIds`](../../Simulation/Saves/README.md#转换私有数据中的编号) 启用本次读档的规则。旧模型可能与新载具同号时使用建筑专属规则，向 `TryMapBuildingModel` 传入存档里的物品和模型原值。只有组合匹配时才应用该规则。
 `savedId` 必须落在对应原型的有效编号范围内；同一模组、迁移和身份重复声明不同 `savedId`，或同一来源编号指向不同稳定键，会抛出异常且不写入规则。
@@ -82,9 +74,9 @@ var identity = new ProtoStableId("example-machine-v2", 9501, new[] { "example-ma
 mod.GetData().RegisterRecipe(new ProtoStableId("example-machine-recipe", 9502), recipeProto);
 ```
 
-没有稳定身份的注册仍按传入的 `Proto.ID` 工作；如果在 `Data` 阶段与已有 LDB ID 或同阶段注册重复，DSPCore 会把它当成注册错误，而不是静默覆盖已有内容。跨模组修改或显式替换应放在 `DataUpdates` / `DataFinalFixes`。
+没有稳定身份的注册仍按传入的 `Proto.ID` 工作；如果在 `Data` 阶段与已有 LDB ID 或同阶段注册重复，DSPCore 会把它当成注册错误，而不是静默覆盖已有内容。跨模组修改已有对象应放在 `DataUpdates` / `DataFinalFixes`。
 
-同阶段同类型同编号以第一条合法声明为准。写入前校验失败的对象不会进入 LDB、后续阶段查询或注册原型预载，也不会阻止其他合法对象生效。不要在注册后修改已分配的编号：对象会被拒绝，原分配仍保留。此检查不能撤销已对 LDB 对象做出的原位修改。
+同阶段同类型同编号以第一条合法声明为准。写入前校验失败的对象不会进入 LDB、后续阶段查询或注册原型预载，也不会阻止其他合法对象生效。修改已分配的编号会导致声明被拒绝。DSPCore 清除本次声明的键、别名和全部变体反查，并恢复历史映射。此检查不能撤销已对 LDB 对象做出的原位修改。
 
 多变体模型按连续编号段一并校验。任一变体编号或路径非法，整段都不写入；相邻合法段不受影响。这不包括关联物品，作者仍需保证物品指向有效模型。
 
@@ -117,6 +109,7 @@ itemProto.GridIndex = TabSlot.Vanilla(1).GridIndex(row: 2, index: 3);
 - `CoreDataPhase.Data` / `mod.Data(...)`：初始数据声明，适合新增 Proto 和基础字段。
 - `CoreDataPhase.DataUpdates` / `mod.DataUpdates(...)`：跨模组数据调整，适合依赖其他模组声明后的修改。
 - `CoreDataPhase.DataFinalFixes` / `mod.DataFinalFixes(...)`：最终修正，适合在派生缓存重建前收口。
+- `CoreDataPhase.PostLoad` / `mod.DataPostLoad(...)` 只读。回调结束后受管注册保持关闭。
 
 不要把所有逻辑都塞进 `DataFinalFixes`。只有确实依赖其他声明完成后的收口逻辑才放到最终修正阶段。
 
@@ -124,7 +117,7 @@ itemProto.GridIndex = TabSlot.Vanilla(1).GridIndex(row: 2, index: 3);
 
 - 启动阶段只记录数据阶段回调和直接注册项，不立即写 LDB。
 - 运行时进入某个数据阶段后，先按依赖顺序执行该阶段回调，就绪的回调按优先级和登记顺序执行。
-- 回调通过 `ProtoPhaseContext` 注册的 Proto 会归入当前阶段。
+- 作者通过 `ProtoPhaseContext` 登记的新原型统一在 `Data` 提交。
 - 带 `ProtoStableId` 的注册会先解析最终运行时 int ID；已有映射优先，其次尝试 alias，其次尝试 preferred int，最后从自定义 ID 区间分配。
 - 运行时按阶段取出注册项，并按具体 Proto 类型分组写入对应 LDB `ProtoSet`。
 - `Data` 阶段不再允许无稳定身份的重复 int ID 静默覆盖已有内容；这类冲突会作为结构化异常记录到 Errors 和日志。
@@ -148,6 +141,6 @@ itemProto.GridIndex = TabSlot.Vanilla(1).GridIndex(row: 2, index: 3);
 
 - `Examples/StableProtoIdentity.md`
 - `Examples/StableProtoIdentityExample.cs`
-- 三段数据阶段完整写法见 `../DataPhases/Examples/ProtoPhases.md` 和 `../DataPhases/Examples/ProtoPhasesExample.cs`。
+- 四段数据阶段完整写法见 `../DataPhases/Examples/ProtoPhases.md` 和 `../DataPhases/Examples/ProtoPhasesExample.cs`。
 
 读取可选槽位时用 `remap.MapOrDefault(kind, id, fallback)`。受管原型缺失时返回指定值，默认归零。空槽、负数标记和未受管编号保持原样。必需引用使用 `Map`。

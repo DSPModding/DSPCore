@@ -211,7 +211,7 @@ internal static partial class Program
     private static void TechRequirements()
     {
         var data = DspCore.Bind("mod", ModKind.Standard).GetData();
-        var other = DspCore.Bind("other", ModKind.Standard).GetData(CoreDataPhase.DataUpdates);
+        var other = DspCore.Bind("other", ModKind.Standard).GetData();
         var builder = data.CreateTech("target").HashNeeded(7200);
         True(builder.Proto.Published && builder.Proto.IsLabTech, "builder defaults");
         Equal(7200L, builder.Proto.HashNeeded, "explicit research cost");
@@ -256,24 +256,23 @@ internal static partial class Program
         var icon = UnityEngine.Sprite.Create(new(1, 1, UnityEngine.TextureFormat.ARGB32, true), default, default, 100);
         AccessTools.Field(typeof(TechProto), "_iconSprite")!.SetValue(parent, icon);
         var mod = DspCore.Bind("mod", ModKind.Standard);
+        var added = mod.GetData().CreateTech("new").PreTech(1303).Proto;
         mod.DataUpdates(d => d.GetTech(2501)!.PreTechs = [2500, 11000]);
         DspCore.Bind("mod.balance", ModKind.Standard).DataFinalFixes(d => d.GetTech(2501)!.SetPreTechsImplicit(1303));
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataFinalFixes);
         ProtoRegistrationRuntime.RebuildDerivedCaches();
-        Equal(0, parent.postTechArray.Length, "remove stale line without new registrations");
+        SequenceEqual(new[] { added }, parent.postTechArray, "replace stale dependency with declared child");
         SequenceEqual(new[] { other }, child.preTechArray, "skip missing parent");
         SequenceEqual(new[] { child }, other.postTechArray, "other mod parent refreshed");
         SequenceEqual(new[] { 1 }, descendant.unlockNeedItemArray, "implicit costs reach descendants");
         var unchanged = other.postTechArray;
-        var data = mod.GetData();
-        var added = data.CreateTech("new").PreTech(1303).Proto;
-        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
+        Reject<InvalidOperationException>(() => mod.GetData().CreateTech("late"));
         ProtoRegistrationRuntime.RebuildDerivedCaches();
         SequenceEqual(new[] { added }, parent.postTechArray, "vanilla parent gains registered child");
         SequenceEqual(new[] { parent }, added.preTechArray, "child gains vanilla parent");
         True(ReferenceEquals(unchanged, other.postTechArray), "unchanged connection arrays preserved");
-        Equal(0, parent.Preload2Calls, "no vanilla preload replay");
+        True(parent.Preload2Calls > 0, "vanilla dependencies refreshed");
         True(ReferenceEquals(icon, parent.IconSprite) && parent.IconPath == "custom", "custom icon preserved");
         ProtoRegistrationRuntime.RebuildDerivedCaches();
         SequenceEqual(new[] { child }, other.postTechArray, "rebuild never duplicates peer's explicit branch");

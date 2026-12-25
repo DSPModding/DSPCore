@@ -5,7 +5,7 @@ namespace DSPCore;
 
 public static partial class GameExtensions
 {
-    /// <summary>克隆已加载模型并返回分配了稳定编号的副本。Clones a loaded model and returns the copy with its stable ID assigned.</summary>
+    /// <summary>克隆模型并立即返回带稳定编号的副本，待加载的预制体在源配置完成后复制。Clones a model with its stable ID immediately and copies a pending prefab after source configuration.</summary>
     public static ModelProto CloneModel(this ProtoPhaseContext data, string key, int sourceModelIndex) =>
         RegisterClone(data, key, sourceModelIndex, null);
 
@@ -22,12 +22,11 @@ public static partial class GameExtensions
         var stableId = ModelKey(data, key);
         if (sourceModelIndex <= 0 || sourceModelIndex >= ModelProto.MAX_ARRAY_SIZE) throw new ArgumentOutOfRangeException(nameof(sourceModelIndex));
         var source = data.GetModel(sourceModelIndex);
-        if (source?.prefabDesc == null || ReferenceEquals(source.prefabDesc, PrefabDesc.none))
-            throw new InvalidOperationException($"Model {sourceModelIndex} has no loaded prefab to clone.");
-        var clone = ModelRuntime.CloneModel(source, 0);
-        recolor?.Invoke(clone.prefabDesc!);
+        var clone = ModelRuntime.CloneForRegistration(source);
+        if (clone.prefabDesc != null) recolor?.Invoke(clone.prefabDesc);
         data.RegisterModel(stableId, clone);
-        clone.prefabDesc!.modelIndex = clone.ID;
+        if (clone.prefabDesc != null) clone.prefabDesc.modelIndex = clone.ID;
+        else if (recolor != null) ModelRuntime.OnPrefab(clone, recolor);
         return clone;
     }
 
@@ -48,9 +47,9 @@ public static partial class GameExtensions
     private static ProtoStableId ModelKey(ProtoPhaseContext data, string key)
     {
         if (data == null) throw new ArgumentNullException(nameof(data));
-        if (data.Phase == CoreDataPhase.PostLoad || ModelRuntime.IsApplied)
-            throw new InvalidOperationException("Models must be registered by DataFinalFixes.");
-        lock (StableProtoIdRuntime.SyncRoot) ProtoRegistrationRuntime.CheckRegistrationPhase(data.Phase, callback: false);
+        ProtoRegistrationRuntime.CheckContext(data);
+        if (ModelRuntime.IsApplied) throw new InvalidOperationException("Model projection has already been applied.");
+        lock (StableProtoIdRuntime.SyncRoot) ProtoRegistrationRuntime.CheckRegistrationPhase(data.Phase, callback: false, data.OwnerModGuid);
         var stableId = new ProtoStableId(key);
         if (stableId.Key.IndexOf(':') >= 0) throw new ArgumentException("Use a local model key.", nameof(key));
         ProtoIdSnapshot.CheckName(stableId.Key);

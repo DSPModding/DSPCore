@@ -11,13 +11,19 @@ The PlanetThemes module lets mods modify vanilla or custom planet themes (`Theme
 
 ## Quick Start
 
+Register modifiers at startup or in a writable data callback by the end of `DataFinalFixes`. Within a modifier, use the supplied theme. Late registrations and helper writes on retained themes throw `InvalidOperationException`. See the [rare vein example](Examples/RareVein.md).
+
 ```csharp
 var mod = DspCore.Bind(this);
 
 mod.ModifyPlanetTheme(1, theme =>
 {
     theme.SetVeinDistribution(aluminumVeinId, spotCount: 2, veinCount: 1.0f, opacity: 1.0f);
-    theme.SetRareVein(radioactiveVeinId, spawnChance: 0.25f, minSpots: 0.5f, maxSpots: 0.2f, countMultiplier: 1.0f);
+    theme.SetRareVein(radioactiveVeinId,
+        spawnChance: 0.25f,    // Starting system
+        minSpots: 0.5f,        // Other systems
+        maxSpots: 0.2f,        // Chance per extra group
+        countMultiplier: 1f);  // Count and richness
 });
 ```
 
@@ -40,6 +46,7 @@ if (PlanetBirthResourcePoints.SupportsSlot(2))
 }
 ```
 
+DSPCore copies available slots 2–4 with scanned planet data. Nonzero coordinates are stored by planet ID and slot in the matching `.dspcore` sidecar. Keep it with the save. With no block, those slots start at zero on load. Vanilla slots 0 and 1 keep their original behavior.
 
 ## Boundaries
 

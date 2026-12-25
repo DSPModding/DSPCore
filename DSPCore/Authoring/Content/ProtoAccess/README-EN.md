@@ -2,7 +2,7 @@
 
 ProtoAccess owns the author-facing capability of inspecting and modifying data registered by other mods during the second and third data phases.
 
-`data.Items`, `data.Recipes`, `data.Techs` and `data.Tutorials` return snapshots. Each read merges LDB with registrations through the current phase, sorted by ID. The last visible registration wins for duplicate IDs. Membership is fixed in each snapshot and proto references remain shared.
+`data.Items`, `data.Recipes`, `data.Techs` and `data.Tutorials` return snapshots. Each read merges LDB with registrations through the current phase, sorted by ID. Each ID appears once. Membership is fixed in each snapshot and proto references remain shared.
 
 ## What This Module Provides
 
@@ -28,8 +28,8 @@ mod.DataUpdates(data =>
 ## Boundaries
 
 - `Data` is still mainly for declaring new protos. Cross-mod mutation belongs in `DataUpdates` or `DataFinalFixes`.
-- `CanMutate` expresses phase semantics only; it does not freeze returned objects. Authors still need to follow phase rules.
-- `Items` / `Recipes` / `Techs` / `Tutorials` merge current LDB objects and visible registrations by ID; later registered objects with the same ID win.
+- `CanMutate` is true only on the live `DataUpdates` or `DataFinalFixes` context. It is false for `Data`, `DataPostLoad` and retained contexts. The framework cannot intercept direct writes to native fields.
+- `Items` / `Recipes` / `Techs` / `Tutorials` merge current LDB objects and visible registrations by ID; a new registration cannot replace an existing ID.
 - Pass the vanilla ID to `data.GetItem(1001)` or use a local or qualified stable key for mod content. `Get*` throws `InvalidOperationException` for missing targets. Use `TryGet*` for optional references.
 
 ## Examples

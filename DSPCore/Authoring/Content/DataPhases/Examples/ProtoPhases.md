@@ -1,6 +1,6 @@
 # ProtoPhases
 
-本场景用于注册 DSPCore 的三段 Proto 数据回调，并在回调内添加或调整 Proto。
+本场景用于注册 DSPCore 的四个原型数据阶段的回调，并在回调内添加或调整 Proto。
 
 ## 适用时机
 
@@ -18,7 +18,9 @@
 
 ## 运行时前提
 
-在 DSPCore 应用数据阶段前注册 `Data`、`DataUpdates` 和 `DataFinalFixes` 回调。回调会在对应阶段执行；回调内通过 `ProtoPhaseContext` 注册的 Proto 会归入当前阶段并在同一阶段写入 LDB。
+启动时登记所需的回调。在 `Data` 中一起声明物品、配方和指引，在 `DataUpdates` 或 `DataFinalFixes` 中调整已初始化的配方，在 `DataPostLoad` 中只读查询最终类别。
+
+Declare prepared items, recipes and tutorials together in `Data`. Edit initialized recipes in `DataUpdates` or `DataFinalFixes` and read final categories in `DataPostLoad`.
 
 建造栏、图标、本地化和游戏枚举扩展属于独立作者能力，应由 Proto 工作流在合适位置调用。
 

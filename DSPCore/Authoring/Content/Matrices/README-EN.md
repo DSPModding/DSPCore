@@ -51,6 +51,8 @@ Declare the multiplier when creating an item or cloning a building during the da
 - In matrix mode the lab window shows extra slots according to icon enablement; outside matrix mode custom matrix slots become visible again while recipe-only expanded slots beyond the current matrix count keep their original visibility instead of being forced visible.
 - By default, the seventh and later matrices reuse the vanilla fully-lit shader state for matrix animation, and `LabMatrixEffect` clones extra cubes from the equivalent base matrix or the first cube.
 
+Building briefs and production statistics also expand old lab arrays before reading them, including when the first update tick has yet to run. Existing stock and spray points stay in their original slots.
+
 ## Boundaries
 
 - The total matrix count is capped at `12` (six vanilla plus up to six custom matrices); registering beyond it throws `InvalidOperationException`.

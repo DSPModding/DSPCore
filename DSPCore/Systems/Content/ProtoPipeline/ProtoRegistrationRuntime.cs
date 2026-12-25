@@ -9,15 +9,56 @@ namespace DSPCore;
 
 internal static class ProtoRegistrationRuntime
 {
-    private static readonly HashSet<CoreDataPhase> StartedPhases = new();
-    private static readonly HashSet<CoreDataPhase> ClosedPhases = new();
     private static readonly HashSet<ProtoRegistrationEntry> AppliedEarly = new();
+    private static volatile CoreDataPhase started;
+    private static bool dispatching;
+    private static Action? afterRebuild;
+    internal static bool Started => started != 0;
+    [ThreadStatic] private static ProtoPhaseContext? current;
 
-    internal static void CheckRegistrationPhase(CoreDataPhase phase, bool callback)
+    internal static ProtoPhaseContext? Current => current;
+
+    internal static void CheckBuilder(ProtoPhaseContext? origin, string owner)
+    {
+        if (origin == null ? started == 0 : ReferenceEquals(origin, current) && origin.Phase == CoreDataPhase.Data) return;
+        throw InvalidPhase(owner, "configure", "builder", "the original Data callback");
+    }
+
+    internal static bool CanMutate(ProtoAccessView view) => ReferenceEquals(current?.Access, view) &&
+        view.Phase is CoreDataPhase.DataUpdates or CoreDataPhase.DataFinalFixes;
+
+    internal static void CheckContext(ProtoPhaseContext context)
+    {
+        if ((started == 0 && context.Phase == CoreDataPhase.Data) ||
+            (ReferenceEquals(context, current) && context.Phase != CoreDataPhase.PostLoad)) return;
+        throw InvalidPhase(context.OwnerModGuid, "use retained context", context.Phase.ToString(), "current writable callback");
+    }
+
+    internal static void CheckDeferredMutation() => CheckMutation(current?.Phase ?? CoreDataPhase.Data);
+
+    internal static void CheckMutation(CoreDataPhase phase)
+    {
+        if ((started == 0 && phase == CoreDataPhase.Data) ||
+            (phase != CoreDataPhase.PostLoad && current?.Phase == phase)) return;
+        throw InvalidPhase(current?.OwnerModGuid, "mutate", phase.ToString(), "Data, DataUpdates or DataFinalFixes in the current callback");
+    }
+
+    private static InvalidOperationException InvalidPhase(string? owner, string operation, string target, string allowed)
+    {
+        string actual = current?.Phase.ToString() ?? (started == 0 ? "startup" : $"outside callback ({started})");
+        return new InvalidOperationException($"{owner ?? DSPCorePlugin.PluginGuid}: cannot {operation} {target} during {actual}. Allowed: {allowed}.");
+    }
+
+    internal static void CheckRegistrationPhase(CoreDataPhase phase, bool callback, string? owner = null, string target = "proto")
     {
         if (phase is < CoreDataPhase.Data or > CoreDataPhase.PostLoad) throw new ArgumentOutOfRangeException(nameof(phase));
-        if ((callback ? StartedPhases : ClosedPhases).Contains(phase))
-            throw new InvalidOperationException($"{phase} no longer accepts {(callback ? "callbacks" : "protos")}.");
+        if (callback)
+        {
+            if (phase <= started) throw InvalidPhase(owner, "schedule", phase.ToString(), "before the phase starts");
+            return;
+        }
+        if (phase != CoreDataPhase.Data || started != 0 && (current?.Phase != phase || owner != null && current.OwnerModGuid != owner))
+            throw InvalidPhase(owner ?? current?.OwnerModGuid, "register", target, "startup or the owner's Data callback");
     }
 
     // Some loaders require Select(id) to succeed before the normal phase callbacks begin.
@@ -28,13 +69,14 @@ internal static class ProtoRegistrationRuntime
         lock (StableProtoIdRuntime.SyncRoot)
         {
             var first = entries[0];
-            CheckRegistrationPhase(first.Phase, callback: true);
+            if (started >= first.Phase && (current?.Phase != first.Phase || current.OwnerModGuid != first.OwnerModGuid)) return false;
             var original = set.dataArray;
             var occupied = new HashSet<int>(original.Where(p => p != null).Select(p => p.ID));
             foreach (var entry in entries)
             {
                 if (entry.Proto is not T proto || entry.ProtoType != typeof(T) || entry.Phase != first.Phase ||
-                    entry.Kind != first.Kind || entry.StableId != null || !occupied.Add(proto.ID)) return false;
+                    entry.Kind != first.Kind || entry.StableId != null || !occupied.Add(proto.ID) ||
+                    DspCore.ProtoRegistration.HasRegisteredId(entry.Kind, proto.ID)) return false;
                 StableProtoIdRuntime.ValidateOwner(entry.OwnerModGuid);
                 StableProtoIdRuntime.Validate(entry, proto.ID, exists: false, variant: false);
             }
@@ -50,7 +92,7 @@ internal static class ProtoRegistrationRuntime
                 throw;
             }
             foreach (var entry in entries)
-                DspCore.ProtoRegistration.Register(entry.ProtoType, entry.Proto, entry.OwnerModGuid, entry.Phase, entry.Kind, entry.Purpose);
+                DspCore.ProtoRegistration.RecordExternal(entry);
             AppliedEarly.UnionWith(applied);
             return true;
         }
@@ -58,51 +100,63 @@ internal static class ProtoRegistrationRuntime
 
     public static void ApplyPhase(CoreDataPhase phase)
     {
+        if (phase is < CoreDataPhase.Data or > CoreDataPhase.PostLoad) throw new ArgumentOutOfRangeException(nameof(phase));
         lock (StableProtoIdRuntime.SyncRoot)
         {
-            if (!StartedPhases.Add(phase)) return;
+            if (dispatching || started >= phase) return;
+            dispatching = true;
         }
-
-        StableProtoIdRuntime.BeginBatch();
         try
         {
-            try { ExecutePhaseActions(phase); }
-            finally
+            while (started < phase)
             {
-                lock (StableProtoIdRuntime.SyncRoot) ClosedPhases.Add(phase);
-            }
-
-            var registrations = DspCore.ProtoRegistration.GetByPhase(phase);
-            if (registrations.Count == 0)
-            {
-                return;
-            }
-
-            var applied = new HashSet<ProtoRegistrationEntry>();
-            foreach (var entry in registrations)
-                if (AppliedEarly.Remove(entry) || (entry.Proto is Proto proto && ProtoBuilderResolutionRuntime.IsStaged(proto))) applied.Add(entry);
-            var grouped = registrations
-                .Where(item => item.Proto is Proto && !applied.Contains(item))
-                .GroupBy(item => GetConcreteProtoType(item.ProtoType, item.Proto.GetType()));
-
-            foreach (var group in grouped)
-            {
+                CoreDataPhase next;
+                lock (StableProtoIdRuntime.SyncRoot) next = ++started;
+                StableProtoIdRuntime.BeginBatch();
                 try
                 {
-                    AddProtoGroup(group.Key, group.ToList(), phase, applied);
+                    ExecutePhaseActions(next);
+                    if (next == CoreDataPhase.PostLoad) continue;
+                    CommitRegistrations(next);
+                    if (next == CoreDataPhase.Data) InitializeContent();
+                    if (next == CoreDataPhase.DataFinalFixes)
+                    {
+                        RebuildDerivedCaches();
+                        var complete = afterRebuild;
+                        afterRebuild = null;
+                        complete?.Invoke();
+                    }
                 }
-                catch (Exception ex)
-                {
-                    DspCore.Errors.ReportException("DSPCore.ProtoRegistrationRuntime", ex);
-                    DspCore.Logger?.LogError($"Failed to apply {phase} proto group {group.Key.FullName}: {ex}");
-                }
+                finally { StableProtoIdRuntime.EndBatch(); }
             }
-            DspCore.ProtoRegistration.RetainApplied(phase, applied);
         }
-        finally
+        finally { lock (StableProtoIdRuntime.SyncRoot) dispatching = false; }
+    }
+
+    private static void CommitRegistrations(CoreDataPhase phase)
+    {
+        var registrations = DspCore.ProtoRegistration.GetByPhase(phase);
+        if (registrations.Count == 0) return;
+        var applied = new HashSet<ProtoRegistrationEntry>();
+        foreach (var entry in registrations)
         {
-            StableProtoIdRuntime.EndBatch();
+            if (AppliedEarly.Remove(entry)) { applied.Add(entry); continue; }
+            if (entry.Proto is not Proto proto) continue;
+            // Prepared technologies can refer to recipe builders whose inputs are still pending.
+            if (ProtoBuilderResolutionRuntime.IsStaged(proto) || proto is TechProto { UnlockRecipes.Length: > 0 }) applied.Add(entry);
         }
+        var grouped = registrations.Where(item => item.Proto is Proto && !applied.Contains(item))
+            .GroupBy(item => GetConcreteProtoType(item.ProtoType, item.Proto.GetType()));
+        foreach (var group in grouped)
+        {
+            try { AddProtoGroup(group.Key, group.ToList(), phase, applied); }
+            catch (Exception ex)
+            {
+                DspCore.Errors.ReportException("DSPCore.ProtoRegistrationRuntime", ex);
+                DspCore.Logger?.LogError($"Failed to apply {phase} proto group {group.Key.FullName}: {ex}");
+            }
+        }
+        DspCore.ProtoRegistration.RetainApplied(phase, applied);
     }
 
     private static VanillaMutationAuditor? auditor;
@@ -128,12 +182,13 @@ internal static class ProtoRegistrationRuntime
         }
     }
 
-    internal static void ExecuteExternalEdit(string owner, Action<ProtoPhaseContext> configure)
+    internal static void ExecuteExternalEdit(string owner, Action<ProtoPhaseContext> configure, Action? complete = null)
     {
-        CheckRegistrationPhase(CoreDataPhase.DataFinalFixes, callback: true);
-        auditor?.BeginPhase();
-        ExecuteAction(new ProtoRegistryFacade.ProtoPhaseAction(owner, CoreDataPhase.DataFinalFixes, configure,
-            0, null, 0, Array.Empty<string>(), Array.Empty<string>()), auditor);
+        lock (StableProtoIdRuntime.SyncRoot)
+        {
+            DspCore.ProtoRegistration.DataFinalFixes(owner, configure, priority: int.MinValue, purpose: "Legacy proto edits");
+            afterRebuild += complete;
+        }
     }
 
     private static void ExecuteAction(ProtoRegistryFacade.ProtoPhaseAction action, VanillaMutationAuditor? audit)
@@ -141,8 +196,9 @@ internal static class ProtoRegistrationRuntime
         var phase = action.Phase;
         try
         {
-            var context = new ProtoPhaseContext(action.OwnerModGuid, phase, DspCore.ProtoRegistration);
-            action.Configure(context);
+            current = new ProtoPhaseContext(action.OwnerModGuid, phase, DspCore.ProtoRegistration);
+            try { action.Configure(current); }
+            finally { current = null; }
         }
         catch (Exception ex)
         {
@@ -154,67 +210,45 @@ internal static class ProtoRegistrationRuntime
 
     internal static void RefreshVanillaProtos()
     {
+        if (current?.Phase is not (CoreDataPhase.DataUpdates or CoreDataPhase.DataFinalFixes))
+            throw InvalidPhase(current?.OwnerModGuid, "refresh", "LDB", "DataUpdates or DataFinalFixes");
         MatrixRuntime.EnsureInitialized();
-        var registered = new HashSet<object>();
-        foreach (var entry in DspCore.ProtoRegistration.GetAll())
-        {
-            if (entry.Proto == null || !registered.Add(entry.Proto)) continue;
-            if (entry.Proto is RecipeProto recipe) NormalizeRecipeForPreload(recipe);
-            if (entry.Proto is TechProto tech) NormalizeTechForPreload(tech);
-        }
-
+        var registered = new HashSet<object>(DspCore.ProtoRegistration.GetAll().Select(e => e.Proto));
         PreloadOptionalLdbSet("milestones", registered);
         PreloadOptionalLdbSet("journalPatterns", registered);
         PreloadOptionalLdbSet("veins", registered);
+        PreloadRelationships();
+        RecipeProto.InitRecipeItems();
+        PostPreloadRegisteredProtos();
+        RebuildTechDependencies();
+    }
 
-        var techs = LDB.techs?.dataArray;
-        if (techs != null)
+    // FindRecipes stops at a populated list. Invalidate the whole graph before the first
+    // recursive lookup, then let the game rebuild both registered and original items.
+    private static void PreloadRelationships()
+    {
+        var items = LDB.items?.dataArray ?? Array.Empty<ItemProto>();
+        var recipes = LDB.recipes?.dataArray ?? Array.Empty<RecipeProto>();
+        var techs = LDB.techs?.dataArray ?? Array.Empty<TechProto>();
+        foreach (var recipe in recipes)
+            if (recipe != null) NormalizeRecipeForPreload(recipe);
+        foreach (var tech in techs)
+            if (tech != null) NormalizeTechForPreload(tech);
+        var recipesField = AccessTools.Field(typeof(ItemProto), "recipes");
+        var rawMatsField = AccessTools.Field(typeof(ItemProto), "rawMats");
+        foreach (var item in items)
         {
-            for (var i = 0; i < techs.Length; i++)
-            {
-                var tech = techs[i];
-                if (tech != null && !registered.Contains(tech)) SafePreload(tech, "Preload");
-            }
+            if (item == null) continue;
+            NormalizeItemForPreload(item);
+            recipesField?.SetValue(item, null);
+            rawMatsField?.SetValue(item, null);
         }
-
-        var items = LDB.items?.dataArray;
-        if (items != null)
-        {
-            var recipesField = AccessTools.Field(typeof(ItemProto), "recipes");
-            var rawMatsField = AccessTools.Field(typeof(ItemProto), "rawMats");
-            for (var i = 0; i < items.Length; i++)
-            {
-                var item = items[i];
-                if (item == null) continue;
-                recipesField?.SetValue(item, null);
-                rawMatsField?.SetValue(item, null);
-            }
-
-            for (var i = 0; i < items.Length; i++)
-            {
-                var item = items[i];
-                if (item != null && !registered.Contains(item)) SafePreloadWithIndex(item, i);
-            }
-        }
-
-        var recipes = LDB.recipes?.dataArray;
-        if (recipes != null)
-        {
-            for (var i = 0; i < recipes.Length; i++)
-            {
-                var recipe = recipes[i];
-                if (recipe != null && !registered.Contains(recipe)) SafePreloadWithIndex(recipe, i);
-            }
-        }
-
-        if (techs != null)
-        {
-            for (var i = 0; i < techs.Length; i++)
-            {
-                var tech = techs[i];
-                if (tech != null && !registered.Contains(tech)) SafePreload(tech, "Preload2");
-            }
-        }
+        foreach (var tech in techs)
+            if (tech != null) SafePreload(tech, "Preload");
+        for (int i = 0; i < items.Length; i++)
+            if (items[i] != null) SafePreloadWithIndex(items[i], i);
+        for (int i = 0; i < recipes.Length; i++)
+            if (recipes[i] != null) SafePreloadWithIndex(recipes[i], i);
     }
 
     private static void PreloadOptionalLdbSet(string memberName, HashSet<object> registered)
@@ -233,11 +267,12 @@ internal static class ProtoRegistrationRuntime
         }
     }
 
-    private static void PublishContent()
+    private static void PublishContent(bool includePrepared)
     {
         var entries = DspCore.ProtoRegistration.GetAll()
-            .Where(e => e.Proto is Proto p && ProtoBuilderResolutionRuntime.IsStaged(p)).ToArray();
-        if (entries.Length == 0) return;
+            .Where(e => e.Proto is Proto p && (ProtoBuilderResolutionRuntime.IsStaged(p) ||
+                includePrepared && p is TechProto { UnlockRecipes.Length: > 0 } && !ReferenceEquals(p, LDB.techs.Select(p.ID)))).ToArray();
+        if (entries.Length == 0) { ProtoBuilderResolutionRuntime.Finish(); return; }
         var rejected = new HashSet<ProtoRegistrationEntry>();
         var applied = new HashSet<ProtoRegistrationEntry>();
         var items = IndexById(LDB.items.dataArray);
@@ -269,6 +304,11 @@ internal static class ProtoRegistrationRuntime
 
         void Require(ProtoRegistrationEntry entry, ProtoKind kind, int id)
         {
+            if (id <= 0 || id > StableProtoIdRuntime.GetMaxSafeId(kind))
+            {
+                Reject(entry, $"Invalid {kind} reference {id}.");
+                return;
+            }
             if (kind == ProtoKind.Tech ? existingTechs.ContainsKey(id) : existingRecipes.ContainsKey(id)) return;
             if (!staged.TryGetValue((kind, id), out var target) || target == entry)
             {
@@ -283,36 +323,53 @@ internal static class ProtoRegistrationRuntime
         {
             var proto = (Proto)entry.Proto;
             bool exists = proto is RecipeProto ? existingRecipes.ContainsKey(proto.ID) : existingTechs.ContainsKey(proto.ID);
+            if (exists) { Reject(entry, $"Duplicate {entry.Kind} ID {proto.ID} already present in LDB."); continue; }
             try { StableProtoIdRuntime.Validate(entry, proto.ID, exists, false); }
             catch (InvalidOperationException ex) { Reject(entry, ex.Message); continue; }
+            if (staged.TryGetValue((entry.Kind, proto.ID), out var previous))
+            {
+                Reject(entry, $"Duplicate {entry.Kind} ID {proto.ID} already declared by {previous.OwnerModGuid}.");
+                continue;
+            }
             staged.Add((entry.Kind, proto.ID), entry);
         }
         foreach (var entry in staged.Values)
         {
             var proto = (Proto)entry.Proto;
-            if (ProtoBuilderResolutionRuntime.Failure(proto) is { } failure) { Reject(entry, failure); continue; }
+            if (ProtoBuilderResolutionRuntime.IsStaged(proto) && ProtoBuilderResolutionRuntime.Failure(proto) is { } failure) { Reject(entry, failure); continue; }
             if (proto is RecipeProto recipe)
             {
                 var error = CheckItems("input", recipe.Items, recipe.ItemCounts) ?? CheckItems("output", recipe.Results, recipe.ResultCounts);
                 if (error != null) Reject(entry, error);
-                else if (recipe.TimeSpend <= 0 || recipe.Type == ERecipeType.None || !Enum.IsDefined(typeof(ERecipeType), recipe.Type) ||
+                else if (recipe.TimeSpend <= 0 || recipe.TimeSpend > int.MaxValue / 100000 || recipe.Type == ERecipeType.None ||
                     (recipe.Type == ERecipeType.Fractionate && (recipe.Items.Length != 1 || recipe.Results.Length != 1)))
                     Reject(entry, "Invalid recipe type, duration or fractionation arity.");
                 continue;
             }
             var tech = (TechProto)proto;
-            if (CheckItems("research item", tech.Items, tech.ItemPoints) is { } cost) Reject(entry, cost);
+            if ((ProtoBuilderResolutionRuntime.IsStaged(tech) || tech.Items?.Length > 0 || tech.ItemPoints?.Length > 0) &&
+                CheckItems("research item", tech.Items, tech.ItemPoints) is { } cost) Reject(entry, cost);
             if ((tech.AddItems?.Length > 0 || tech.AddItemCounts?.Length > 0) &&
                 CheckItems("reward", tech.AddItems, tech.AddItemCounts) is { } reward) Reject(entry, reward);
             foreach (int id in tech.PreItem ?? Array.Empty<int>())
                 if (!items.ContainsKey(id)) Reject(entry, $"Missing prerequisite item {id}.");
-            foreach (int id in tech.UnlockRecipes ?? Array.Empty<int>()) Require(entry, ProtoKind.Recipe, id);
+            var unlocked = new HashSet<int>();
+            foreach (int id in tech.UnlockRecipes ?? Array.Empty<int>())
+            {
+                if (!unlocked.Add(id)) Reject(entry, $"Duplicate recipe unlock {id}.");
+                Require(entry, ProtoKind.Recipe, id);
+            }
             foreach (int id in (tech.PreTechs ?? Array.Empty<int>()).Concat(tech.PreTechsImplicit ?? Array.Empty<int>()))
                 Require(entry, ProtoKind.Tech, id);
         }
         foreach (var link in ProtoBuilderResolutionRuntime.Unlocks)
             if (staged.TryGetValue((ProtoKind.Recipe, link.Recipe.ID), out var entry) && entry.Proto == link.Recipe)
+            {
                 Require(entry, ProtoKind.Tech, link.Tech.ID);
+                if (!ReferenceEquals(link.Tech, LDB.techs.Select(link.Tech.ID)) &&
+                    (!staged.TryGetValue((ProtoKind.Tech, link.Tech.ID), out var tech) || !ReferenceEquals(link.Tech, tech.Proto)))
+                    Reject(entry, $"Unlock technology {link.Tech.ID} no longer identifies the declared target.");
+            }
 
         // Check both directions before modifying any vanilla unlock list.
         void RejectDependents()
@@ -334,23 +391,53 @@ internal static class ProtoRegistrationRuntime
             if (ProtoBuilderResolutionRuntime.Failure(binding.Recipe) is { } reason) Reject(entry, reason);
             RejectDependents();
         }
+        var boundRecipes = new HashSet<int>(DspCore.GameEnums.GetRecipeTypes().SelectMany(t => t.RecipeIds ?? Array.Empty<int>()));
+        foreach (var entry in staged.Values)
+        {
+            if (entry.Proto is not RecipeProto recipe || rejected.Contains(entry)) continue;
+            if (((int)recipe.Type == GameEnums.CustomRecipeTypeValue || !Enum.IsDefined(typeof(ERecipeType), recipe.Type)) &&
+                !boundRecipes.Contains(recipe.ID)) Reject(entry, $"Unbound recipe type {(int)recipe.Type}.");
+        }
+        RejectDependents();
         var recipes = entries.Where(e => e.Proto is RecipeProto && !rejected.Contains(e)).ToArray();
         var techs = entries.Where(e => e.Proto is TechProto && !rejected.Contains(e)).ToArray();
         if (recipes.Length > 0) AddToSet(LDB.recipes, recipes, CoreDataPhase.Data, applied, false);
         if (techs.Length > 0) AddToSet(LDB.techs, techs, CoreDataPhase.Data, applied, false);
         foreach (var entry in entries) if (!applied.Contains(entry)) rejected.Add(entry);
         foreach (var link in ProtoBuilderResolutionRuntime.Unlocks)
-            if (staged.TryGetValue((ProtoKind.Recipe, link.Recipe.ID), out var entry) && entry.Proto == link.Recipe && applied.Contains(entry))
+            if (staged.TryGetValue((ProtoKind.Recipe, link.Recipe.ID), out var entry) && entry.Proto == link.Recipe && applied.Contains(entry)
+                && ReferenceEquals(LDB.techs.Select(link.Tech.ID), link.Tech))
                 RecipeProtoBuilder.AppendUnlock(link.Tech, link.Recipe.ID);
-        DspCore.GameEnums.RemoveRejectedRecipes(new HashSet<int>(rejected.Select(e => e.Proto).OfType<RecipeProto>().Select(r => r.ID)));
+        DspCore.GameEnums.RemoveRejectedRecipes(new HashSet<int>(rejected.Select(e => e.Proto).OfType<RecipeProto>()
+            .Where(r => LDB.recipes.Select(r.ID) == null).Select(r => r.ID)));
         DspCore.ProtoRegistration.DiscardStaged(rejected);
         ProtoBuilderResolutionRuntime.Finish();
     }
 
-    public static void RebuildDerivedCaches()
+    private static void ResolveContent(bool includePrepared = false)
     {
         ProtoBuilderResolutionRuntime.ResolvePendingReferences();
-        PublishContent();
+        PublishContent(includePrepared);
+    }
+
+    private static void InitializeContent()
+    {
+        ResolveContent(includePrepared: true);
+        if (DspCore.ProtoRegistration.GetAll().Count == 0) return;
+        RunCacheStep("Research matrices", MatrixRuntime.EnsureInitialized);
+        RunCacheStep("LDB data indices", RebuildAllDataIndices);
+        RunCacheStep("Registered models", PreloadRegisteredModels);
+        RunCacheStep("Initial proto relationships", PreloadRelationships);
+        RunCacheStep("Recipe items", RecipeProto.InitRecipeItems);
+        RunCacheStep("Recipe extensions", RecipeProjectionRuntime.Rebuild);
+        RunCacheStep("Custom recipe types", RecipeTypeRuntime.Apply);
+        RunCacheStep("Initial proto post-preload", PostPreloadRegisteredProtos);
+        RunCacheStep("Tech dependencies", RebuildTechDependencies);
+    }
+
+    public static void RebuildDerivedCaches()
+    {
+        ResolveContent();
         StableProtoIdRuntime.FlushIfDirty();
         // GameMain.Awake creates both GPU instance sets. Finish model projection here without creating them again.
         RunCacheStep("Model descriptors", ModelRuntime.Apply);
@@ -360,7 +447,8 @@ internal static class ProtoRegistrationRuntime
         RunCacheStep("Max model index", ModelProto.InitMaxModelIndex);
         RunCacheStep("Model indices", ModelProto.InitModelIndices);
         RunCacheStep("Model orders", ModelProto.InitModelOrders);
-        RunCacheStep("Registered proto preload", PreloadRegisteredProtos);
+        RunCacheStep("Registered models", PreloadRegisteredModels);
+        RunCacheStep("Final proto relationships", PreloadRelationships);
         RunCacheStep("PrefabDesc array", ModelRuntime.RebuildPrefabDescArray);
         RunCacheStep("Model colliders", RaycastLogic.LoadStatic);
         RunCacheStep("Item fuel needs", ItemProto.InitFuelNeeds);
@@ -395,50 +483,12 @@ internal static class ProtoRegistrationRuntime
         Production.NotifyChanged();
     }
 
-    private static void PreloadRegisteredProtos()
+    private static void PreloadRegisteredModels()
     {
-        var entries = DspCore.ProtoRegistration.GetAll();
-        if (entries.Count == 0)
+        foreach (var entry in DspCore.ProtoRegistration.GetAll())
         {
-            return;
-        }
-
-        var seen = new HashSet<Proto>();
-        var items = new List<ItemProto>();
-        var recipes = new List<RecipeProto>();
-        var techs = new List<TechProto>();
-        var models = new List<ModelProto>();
-
-        foreach (var entry in entries)
-        {
-            if (entry.Proto is not Proto proto || !seen.Add(proto))
-            {
-                continue;
-            }
-
-            switch (proto)
-            {
-                case ModelProto model:
-                    models.Add(model);
-                    break;
-                case ItemProto item:
-                    items.Add(item);
-                    break;
-                case RecipeProto recipe:
-                    recipes.Add(recipe);
-                    break;
-                case TechProto tech:
-                    techs.Add(tech);
-                    break;
-            }
-        }
-
-        foreach (var model in models)
-        {
-            if (model.prefabDesc == null)
-            {
-                SafePreload(model, "Preload");
-            }
+            if (entry.Proto is not ModelProto model) continue;
+            if (ModelRuntime.NeedsPreload(model)) SafePreload(model, "Preload");
             try { ModelRuntime.ConfigurePrefab(model); }
             catch (Exception ex)
             {
@@ -446,116 +496,12 @@ internal static class ProtoRegistrationRuntime
                 DspCore.Logger?.LogError($"Failed to configure model {model.ID}: {ex}");
             }
         }
-
-        // ItemProto.FindRecipes and FindPreTech scan other protos before their own Preload runs.
-        foreach (var recipe in recipes) NormalizeRecipeForPreload(recipe);
-        foreach (var tech in techs) NormalizeTechForPreload(tech);
-
-        var itemIndices = IndexById(LDB.items?.dataArray);
-        var registeredItemIds = new HashSet<int>();
-        foreach (var item in items)
-        {
-            NormalizeItemForPreload(item);
-            registeredItemIds.Add(item.ID);
-            itemIndices.TryGetValue(item.ID, out var index);
-            SafePreloadWithIndex(item, index);
-        }
-
-        // 确保被原位修改过 IconPath 但未重新注册的原版物品在配方预载前已有图标。
-        var allItems = LDB.items?.dataArray;
-        if (allItems != null)
-        {
-            for (var i = 0; i < allItems.Length; i++)
-            {
-                var item = allItems[i];
-                if (item != null && !seen.Contains(item) && GetProtoIconSprite(item) == null && !string.IsNullOrEmpty(item.IconPath))
-                {
-                    SafePreloadWithIndex(item, i);
-                }
-            }
-        }
-
-        var recipeIndices = IndexById(LDB.recipes?.dataArray);
-        foreach (var recipe in recipes)
-        {
-            recipeIndices.TryGetValue(recipe.ID, out var index);
-            SafePreloadWithIndex(recipe, index);
-        }
-
-        // 原版配方若在 DataFinalFixes 阶段先于注册物品完成 Preload，
-        // 当其 IconPath 为空且产物指向新注册物品（或图标仍为空）时，此时补一次 Preload 同步产物图标。
-        var allRecipes = LDB.recipes?.dataArray;
-        if (allRecipes != null)
-        {
-            for (var i = 0; i < allRecipes.Length; i++)
-            {
-                var recipe = allRecipes[i];
-                if (recipe == null || seen.Contains(recipe)) continue;
-                var recipeSprite = GetProtoIconSprite(recipe);
-                bool missingIcon = recipeSprite == null;
-                bool staleResultIcon = false;
-                if (string.IsNullOrEmpty(recipe.IconPath) && recipe.Results is { Length: > 0 })
-                {
-                    var resultId = recipe.Results[0];
-                    if (registeredItemIds.Contains(resultId))
-                    {
-                        staleResultIcon = true;
-                    }
-                    else if (!missingIcon)
-                    {
-                        var resultItem = LDB.items?.Select(resultId);
-                        var resultSprite = resultItem != null ? GetProtoIconSprite(resultItem) : null;
-                        if (resultSprite != null && !ReferenceEquals(recipeSprite, resultSprite))
-                        {
-                            staleResultIcon = true;
-                        }
-                    }
-                }
-
-                if (missingIcon || staleResultIcon)
-                {
-                    SafePreloadWithIndex(recipe, i);
-                }
-            }
-        }
-
-        foreach (var tech in techs)
-        {
-            SafePreload(tech, "Preload");
-        }
-
-        var allTechs = LDB.techs?.dataArray;
-        if (allTechs != null)
-        {
-            for (var i = 0; i < allTechs.Length; i++)
-            {
-                var tech = allTechs[i];
-                if (tech != null && !seen.Contains(tech) && GetProtoIconSprite(tech) == null && !string.IsNullOrEmpty(tech.IconPath))
-                {
-                    SafePreload(tech, "Preload");
-                }
-            }
-        }
-    }
-
-    private static readonly PropertyInfo? ItemIconSpriteProp = AccessTools.Property(typeof(ItemProto), "iconSprite");
-    private static readonly PropertyInfo? RecipeIconSpriteProp = AccessTools.Property(typeof(RecipeProto), "iconSprite");
-    private static readonly PropertyInfo? TechIconSpriteProp = AccessTools.Property(typeof(TechProto), "iconSprite");
-
-    private static object? GetProtoIconSprite(Proto proto)
-    {
-        var prop = proto switch
-        {
-            ItemProto => ItemIconSpriteProp,
-            RecipeProto => RecipeIconSpriteProp,
-            TechProto => TechIconSpriteProp,
-            _ => null
-        };
-        return prop?.GetValue(proto);
     }
 
     private static void PostPreloadRegisteredProtos()
     {
+        foreach (var tech in LDB.techs?.dataArray ?? Array.Empty<TechProto>())
+            if (tech != null) SafePreload(tech, "Preload2");
         var entries = DspCore.ProtoRegistration.GetAll();
         if (entries.Count == 0)
         {
@@ -572,9 +518,6 @@ internal static class ProtoRegistrationRuntime
 
             switch (proto)
             {
-                case TechProto tech:
-                    SafePreload(tech, "Preload2");
-                    break;
                 case SignalProto signal:
                     NormalizeBasicStrings(signal, "IconPath", "IconTag");
                     SafePreload(signal, "Preload");
@@ -599,7 +542,6 @@ internal static class ProtoRegistrationRuntime
         foreach (var tech in techs)
         {
             if (tech == null) continue;
-            // Vanilla techs do not run Preload2 again after mods attach recipes.
             unlocks.Clear();
             foreach (int id in tech.UnlockRecipes ?? Array.Empty<int>())
             {
@@ -859,7 +801,7 @@ internal static class ProtoRegistrationRuntime
         {
             foreach (var recipe in LDB.recipes.dataArray)
             {
-                if (recipe == null || (int)recipe.Type != GameEnums.CustomRecipeTypeValue) continue;
+                if (recipe == null || (int)recipe.Type != GameEnums.CustomRecipeTypeValue && !RecipeTypeRuntime.IsCustomRecipe(recipe.ID)) continue;
                 var basis = RecipeProjectionRuntime.GetEffectiveRecipeType(recipe.ID, recipe.Type);
                 if (basis == recipe.Type) continue;
                 (projected ??= new()).Add((recipe, recipe.Type));
@@ -1052,7 +994,6 @@ internal static class ProtoRegistrationRuntime
                 continue;
             }
 
-            proto.name ??= proto.Name;
             proto.sid ??= proto.SID;
             indices[proto.ID] = i;
         }
@@ -1084,9 +1025,12 @@ internal static class ProtoRegistrationRuntime
 
     internal static void ResetForTests()
     {
-        StartedPhases.Clear();
+        started = 0;
+        dispatching = false;
+        current = null;
+        ModifiedBy = null;
+        afterRebuild = null;
         AppliedEarly.Clear();
-        ClosedPhases.Clear();
         auditor = null;
     }
 }
@@ -1095,21 +1039,23 @@ internal static class ProtoRegistrationRuntime
 [HarmonyAfter(LegacyPluginGuids.LdbTool, LegacyPluginGuids.CommonApi)]
 internal static class ProtoRegistrationRuntimePatches
 {
-    private static void Prefix()
+    private static void Prefix(out bool __state)
     {
+        __state = !ProtoRegistrationRuntime.Started;
+        if (!__state) return;
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
     }
 
-    private static void Postfix()
+    private static void Postfix(bool __state)
     {
+        if (!__state) return;
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataFinalFixes);
-        ProtoRegistrationRuntime.RebuildDerivedCaches();
         BuildBarRuntime.Apply();
         Stacks.Refresh();
         Proliferators.Refresh();
-        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.PostLoad);
         BuildBarRuntime.CompleteLoading();
         DiagnosticRuntime.RunPostLoadChecks();
+        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.PostLoad);
     }
 }

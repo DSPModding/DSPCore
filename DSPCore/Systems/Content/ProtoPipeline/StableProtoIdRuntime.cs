@@ -18,6 +18,7 @@ internal static class StableProtoIdRuntime
     private static Dictionary<string, int> Persisted = new(StringComparer.Ordinal);
     private static Dictionary<(ProtoKind, int), string> Reserved = new();
     private static Dictionary<string, List<string>> LoadedVariants = new(StringComparer.Ordinal);
+    private static readonly Dictionary<ProtoIdEntry, KeyValuePair<string, int>[]> PreviousMappings = new();
     private static readonly Dictionary<string, ProtoIdEntry> Assigned = new(StringComparer.Ordinal);
     private static readonly Dictionary<(ProtoKind, int), ProtoIdEntry> Reverse = new();
     private static readonly Dictionary<(ProtoKind, int), ProtoIdEntry> Active = new();
@@ -55,6 +56,7 @@ internal static class StableProtoIdRuntime
         if (max == 0 || entry.SavedId <= 0 || entry.SavedId > max) throw new ArgumentOutOfRangeException(nameof(entry));
         lock (SyncRoot)
         {
+            ProtoRegistrationRuntime.CheckRegistrationPhase(CoreDataPhase.Data, callback: false, entry.OwnerModGuid, entry.StableKey);
             if (Legacy.Contains(entry)) return;
             if (Legacy.Any(e => e.Kind == entry.Kind && e.Migration == entry.Migration && e.SavedId == entry.SavedId && e.ItemKey == entry.ItemKey && e.OwnerModGuid == entry.OwnerModGuid))
                 throw new InvalidOperationException($"Ambiguous legacy mapping for {entry}.");
@@ -218,6 +220,7 @@ internal static class StableProtoIdRuntime
                 WriteMappings(Persisted.Where(p => !oldSlots.Contains(p.Key)).Concat(slots));
             else if (changed) dirty = true;
 
+            if (changed) PreviousMappings[entry] = oldSlots.Select(name => new KeyValuePair<string, int>(name, Persisted[name])).ToArray();
             foreach (string name in oldSlots)
             {
                 int old = Persisted[name];
@@ -258,7 +261,8 @@ internal static class StableProtoIdRuntime
         }
     }
 
-    // Keep the persisted reservation for a later corrected declaration, but never expose a rejected ID.
+    // Restore historical reservations on failure. New keys and every newly allocated model
+    // variant must disappear from both runtime lookup and the next mapping file.
     internal static void Discard(ProtoRegistrationEntry entry)
     {
         if (entry.StableId is not { } stable) return;
@@ -268,7 +272,32 @@ internal static class StableProtoIdRuntime
                 assigned.OwnerModGuid != entry.OwnerModGuid || assigned.StableKey != stable.Key) return;
             Assigned.Remove(Key(entry.Kind, entry.OwnerModGuid, stable.Key));
             foreach (var alias in stable.Aliases) Assigned.Remove(Key(entry.Kind, entry.OwnerModGuid, alias));
-            Reverse.Remove((entry.Kind, assigned.RuntimeId));
+            for (int offset = 0; offset < assigned.Count; offset++)
+                Reverse.Remove((entry.Kind, assigned.RuntimeId + offset));
+            if (PreviousMappings.TryGetValue(assigned, out var previous))
+            {
+                PreviousMappings.Remove(assigned);
+                for (int i = 0; i < assigned.Count; i++)
+                {
+                    var slot = (assigned.Kind, assigned.RuntimeId + i);
+                    if (!Reserved.TryGetValue(slot, out var name)) continue;
+                    Reserved.Remove(slot);
+                    Persisted.Remove(name);
+                }
+                foreach (var row in previous)
+                {
+                    Persisted[row.Key] = row.Value;
+                    var slot = (assigned.Kind, row.Value);
+                    if (IsValidRuntimeId(assigned.Kind, row.Value) && !Reserved.ContainsKey(slot)) Reserved.Add(slot, row.Key);
+                    if (assigned.Kind == ProtoKind.Model) IndexVariant(LoadedVariants, assigned.OwnerModGuid, row.Key);
+                }
+                dirty = true;
+            }
+            else if (assigned.Count > 1)
+            {
+                for (int i = 1; i < assigned.Count; i++)
+                    IndexVariant(LoadedVariants, assigned.OwnerModGuid, Reserved[(assigned.Kind, assigned.RuntimeId + i)]);
+            }
         }
     }
 
@@ -283,6 +312,7 @@ internal static class StableProtoIdRuntime
             var entry = useAssignment && Reverse.TryGetValue((kind, id), out var assigned) ? assigned :
                 new ProtoIdEntry(kind, owner, "#fixed/" + id.ToString(CultureInfo.InvariantCulture), id);
             if (id != entry.RuntimeId) return;
+            PreviousMappings.Remove(entry);
             Active[(kind, id)] = entry with { Binding = binding };
             snapshot = null;
         }
@@ -308,6 +338,18 @@ internal static class StableProtoIdRuntime
         return used;
     }
 
+    private static void IndexVariant(Dictionary<string, List<string>> variants, string owner, string key)
+    {
+        const string prefix = "#variant/";
+        string name = key.Substring(key.LastIndexOf('\t') + 1);
+        if (!name.StartsWith(prefix, StringComparison.Ordinal)) return;
+        int separator = name.IndexOf('/', prefix.Length);
+        if (separator <= prefix.Length || separator >= name.Length - 1) return;
+        string primary = Key(ProtoKind.Model, owner, name.Substring(separator + 1));
+        if (!variants.TryGetValue(primary, out var rows)) variants.Add(primary, rows = new List<string>());
+        rows.Add(key);
+    }
+
     private static void EnsureLoaded()
     {
         if (loaded) return;
@@ -331,18 +373,7 @@ internal static class StableProtoIdRuntime
                 if (persisted.ContainsKey(key)) throw new InvalidDataException($"Duplicate stable key {key} in {path}.");
                 persisted.Add(key, id);
                 // Older renames could leave a sparse tail with no primary row. Index it once by its full key.
-                const string prefix = "#variant/";
-                string name = parts[2].Trim();
-                if (kind == ProtoKind.Model && name.StartsWith(prefix, StringComparison.Ordinal))
-                {
-                    int separator = name.IndexOf('/', prefix.Length);
-                    if (separator > prefix.Length && separator < name.Length - 1)
-                    {
-                        string primary = Key(kind, parts[1], name.Substring(separator + 1));
-                        if (!variants.TryGetValue(primary, out var rows)) variants.Add(primary, rows = new List<string>());
-                        rows.Add(key);
-                    }
-                }
+                if (kind == ProtoKind.Model) IndexVariant(variants, parts[1], key);
                 if (!IsValidRuntimeId(kind, id)) continue;
                 if (reserved.ContainsKey((kind, id))) DspCore.Logger?.LogWarning($"Multiple historical keys reserve {kind} {id}.");
                 else reserved.Add((kind, id), key);
@@ -360,6 +391,7 @@ internal static class StableProtoIdRuntime
         {
             Persisted.Clear(); Reserved.Clear(); Assigned.Clear(); Reverse.Clear(); Active.Clear(); LdbIds.Clear(); Legacy.Clear();
             LoadedVariants.Clear();
+            PreviousMappings.Clear();
             snapshot = null;
             loaded = dirty = false;
             batchDepth = 0;

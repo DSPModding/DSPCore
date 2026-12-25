@@ -141,7 +141,7 @@ internal static class LayoutSnapshotExporter
         {
             var reg = customTabs[i];
             sb.Append(",\n    {\"slot\": ").Append(reg.Slot.Value)
-              .Append(", \"id\": "); AppendJsonString(sb, reg.Descriptor.Id);
+              .Append(", \"id\": "); AppendJsonString(sb, reg.Descriptor.OwnerModGuid + ":" + reg.Descriptor.Id);
             sb.Append(", \"title\": "); AppendJsonString(sb, reg.Descriptor.Title.Translate());
             sb.Append(", \"ownerModGuid\": "); AppendJsonString(sb, reg.Descriptor.OwnerModGuid);
             sb.Append('}');
@@ -266,16 +266,47 @@ internal static class LayoutSnapshotExporter
         return hasAtlas;
     }
 
+    // Templates/Vanilla (0.10.35.29659). Unregistered legacy additions outside the template stay unknown.
+    private static bool IsVanillaId(ProtoKind kind, int id) => kind switch
+    {
+        ProtoKind.Item => id is >= 1000 and <= 1007 or >= 1011 and <= 1016 or 1030 or 1031 or 1099 or
+            >= 1101 and <= 1131 or >= 1141 and <= 1143 or >= 1201 and <= 1206 or >= 1208 and <= 1211 or
+            >= 1301 and <= 1305 or >= 1401 and <= 1407 or >= 1501 and <= 1503 or >= 1601 and <= 1613 or
+            >= 1801 and <= 1804 or >= 2001 and <= 2003 or >= 2011 and <= 2014 or 2020 or
+            2030 or 2040 or >= 2101 and <= 2107 or >= 2201 and <= 2213 or
+            >= 2301 and <= 2319 or 2401 or 2901 or 2902 or >= 3001 and <= 3010 or
+            >= 5001 and <= 5003 or >= 5101 and <= 5103 or 5111 or 5112 or >= 5201 and <= 5206 or
+            >= 6001 and <= 6006,
+        ProtoKind.Recipe => id is >= 1 and <= 162,
+        ProtoKind.Tech => id is 1 or 1001 or 1002 or >= 1101 and <= 1105 or >= 1111 and <= 1114 or
+            >= 1120 and <= 1126 or >= 1131 and <= 1134 or >= 1141 and <= 1145 or >= 1151 and <= 1153 or
+            >= 1201 and <= 1203 or >= 1302 and <= 1305 or 1311 or 1312 or >= 1401 and <= 1403 or
+            >= 1411 and <= 1417 or >= 1501 and <= 1509 or >= 1511 and <= 1513 or >= 1521 and <= 1523 or
+            >= 1601 and <= 1608 or >= 1701 and <= 1705 or 1711 or 1712 or >= 1801 and <= 1824 or
+            1826 or >= 1901 and <= 1904 or >= 2101 and <= 2106 or >= 2201 and <= 2208 or
+            >= 2301 and <= 2307 or >= 2401 and <= 2407 or >= 2501 and <= 2506 or >= 2601 and <= 2606 or
+            >= 2701 and <= 2706 or >= 2801 and <= 2807 or >= 2901 and <= 2906 or >= 2951 and <= 2956 or
+            >= 3101 and <= 3106 or >= 3201 and <= 3208 or >= 3301 and <= 3306 or >= 3311 and <= 3316 or
+            >= 3401 and <= 3407 or >= 3501 and <= 3510 or >= 3601 and <= 3606 or >= 3701 and <= 3706 or
+            >= 3801 and <= 3803 or >= 3901 and <= 3904 or >= 4001 and <= 4005 or >= 4101 and <= 4104 or
+            >= 4201 and <= 4206 or >= 5001 and <= 5006 or >= 5101 and <= 5106 or >= 5201 and <= 5206 or
+            >= 5301 and <= 5305 or >= 5401 and <= 5405 or >= 5601 and <= 5605 or >= 5701 and <= 5705 or
+            >= 5801 and <= 5807 or >= 5901 and <= 5907 or >= 6001 and <= 6006 or >= 6101 and <= 6106,
+        _ => false
+    };
+
     private static void AppendSource(StringBuilder sb, Dictionary<int, string> owners, ProtoKind kind, int id)
     {
         sb.Append(", \"sourceModGuid\": ");
-        AppendJsonString(sb, owners.TryGetValue(id, out var owner) ? owner : "unknown");
-        if (ProtoIds.TryGetStableKey(kind, id, out var target))
+        bool hasTarget = ProtoIds.TryGetStableKey(kind, id, out var target);
+        bool vanilla = !owners.TryGetValue(id, out var owner) && !hasTarget && IsVanillaId(kind, id);
+        AppendJsonString(sb, owner ?? (vanilla ? "vanilla" : "unknown"));
+        if (hasTarget)
         {
             sb.Append(", \"target\": ");
             AppendJsonString(sb, target);
         }
-        sb.Append(", \"isVanilla\": false, \"modifiedBy\": [");
+        sb.Append(", \"isVanilla\": ").Append(vanilla ? "true" : "false").Append(", \"modifiedBy\": [");
         if (ProtoRegistrationRuntime.ModifiedBy?.TryGetValue((kind, id), out var writers) == true)
         {
             bool first = true;

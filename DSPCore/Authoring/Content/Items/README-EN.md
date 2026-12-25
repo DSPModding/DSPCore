@@ -10,24 +10,27 @@ Call `item.AsStorageFighter()` during a data phase to allow the item in fighter 
 
 - Configure the grid and icon on an existing `ItemProto` before calling `data.RegisterItem`.
 - Common vanilla fields have semantic entries: `SetIconTag(...)`, `UnlockAlways()`, `UnlockByEnemyDrop()`, `UnlockLike(...)`, `UnlockByRecipe()`, `SetPreTechOverride(...)`, and `SetProductive(...)`.
-- Icon binding can use `ModResourcePack`, reusing owner and resource root metadata; normal paths, embedded PNGs, and AssetBundle icons all have object-centric entries.
+- Mount PNGs, embedded assets or AssetBundles through `mod.Resources` and assign the mounted path to `IconPath`. See [Resources](../../Foundation/Resources/README-EN.md).
 
 ## Capability: Object-Centric Registration
 
+Use the bound `mod` and a registered or vanilla `tab`. Supply a new building item with a name key, type, positive stack size and valid model. Place `icons/example-machine.png` under the resource root. For new content without a prepared object use [CreateItem or CloneBuilding](../Builders/README-EN.md).
+
 ```csharp
-var mod = DspCore.Bind(this).Assets("assets/icons");
-mod.Resources.MountIconDirectory(".", "Assets/ExampleItems/");
-itemProto.IconPath = "Assets/ExampleItems/example-machine";
-
-itemProto
-    .SetIconTag("exmach")
-    .UnlockAlways()
-    .SetProductive()
-    .SetGridIndex(tab, row: 1, index: 5);
-mod.Data(data => data.RegisterItem("machine", itemProto));
-
-mod.RegisterBuildBarItem(3, itemProto);
+mod.Resources.MountIconDirectory("icons", "Assets/ExampleItems/");
+mod.Data(data =>
+{
+    itemProto.IconPath = "Assets/ExampleItems/example-machine";
+    itemProto.SetIconTag("exmach")
+        .UnlockAlways()
+        .SetProductive()
+        .SetGridIndex(tab, row: 1, index: 5);
+    data.RegisterItem("machine", itemProto);
+    mod.RegisterBuildBarItem(4, itemProto);
+});
 ```
+
+Use 1–6 ASCII letters or digits for `SetIconTag`. Tags match case-insensitively. The grid cell and the build bar slot are independent. Register new items in `mod.Data`. In `DataUpdates` or `DataFinalFixes`, look up existing items and edit them in place.
 
 `SetIconTag(...)` writes the newer DSP `ItemProto.IconTag` field. `UnlockAlways()` and related unlock helpers write the vanilla `UnlockKey`: `-1` means always unlocked, `-2` means enemy-drop unlock, and a positive value follows another item; `SetUnlockKey(...)` remains available when the raw value is needed. `SetGridIndex(...)` writes the native `ItemProto.GridIndex`; rows must be in 1..9 and cell indexes in 1..99, and out-of-range values throw `ArgumentOutOfRangeException` instead of carrying into an adjacent row or category. `tab.GridIndex(row, index)` uses the same validation. `RegisterItem(...)` sends the current item to DSPCore's ProtoPipeline.
 

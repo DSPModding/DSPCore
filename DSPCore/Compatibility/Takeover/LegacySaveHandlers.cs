@@ -54,16 +54,16 @@ internal static class LegacySaveHandlers
             {
                 suspended[key] = settings;
                 entries.Remove(key);
-                TakeoverRegistry.Default.Routed(Guid, "IModCanSave -> matching SaveRegistration " + key);
+                TakeoverRegistry.Default.Routed(Guid, "IModCanSave -> matching SaveRegistration " + key, "saves");
                 return;
             }
             Restore(key);
-            TakeoverRegistry.Default.Fallback(Guid, key + ": no identical opted-in registration");
+            TakeoverRegistry.Default.Fallback(Guid, key + ": no identical opted-in registration", "saves");
         }
         catch (Exception ex)
         {
             Restore(key);
-            TakeoverRegistry.Default.Fallback(Guid, ex.Message);
+            TakeoverRegistry.Default.Fallback(Guid, ex.Message, "saves");
         }
     }
 

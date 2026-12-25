@@ -10,19 +10,22 @@ namespace ExampleMod;
 // - BuildBar 仍是独立能力，使用 mod.RegisterBuildBarItem(...)。
 //
 // Usage:
-// - Prepare the ItemProto fields before calling this chain.
+// - Supply a new building item with a valid model, name, type and stack size.
 // - Register before DSPCore applies proto phases.
 public static class ItemAuthoringChainExample
 {
     public static void Register(ModContext mod, ItemProto itemProto, TabSlot tab)
     {
         mod.Resources.MountIconDirectory("icons", "Assets/ExampleItems/");
-        itemProto.IconPath = "Assets/ExampleItems/example-machine";
-
-        itemProto
-            .SetGridIndex(tab, row: 1, index: 5);
-        mod.Data(data => data.RegisterItem("machine", itemProto));
-
-        mod.RegisterBuildBarItem(3, itemProto);
+        mod.Data(data =>
+        {
+            itemProto.IconPath = "Assets/ExampleItems/example-machine";
+            itemProto.SetIconTag("exmach")
+                .UnlockAlways()
+                .SetProductive()
+                .SetGridIndex(tab, row: 1, index: 5);
+            data.RegisterItem("machine", itemProto);
+            mod.RegisterBuildBarItem(4, itemProto);
+        });
     }
 }

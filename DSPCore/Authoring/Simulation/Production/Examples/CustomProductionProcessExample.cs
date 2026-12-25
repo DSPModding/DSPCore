@@ -1,7 +1,8 @@
 using System;
 using System.Collections.Generic;
+using DSPCore;
 
-namespace DSPCore;
+namespace ExampleMod;
 
 // Producer mod. Keep the returned handle until the mod unloads.
 internal static class CustomProductionProcessExample
@@ -14,6 +15,7 @@ internal static class CustomProductionProcessExample
         mod.Localization.SetText("demo.stages", "en-US", "Separation stages");
         mod.Localization.SetText("demo.boost", "zh-CN", "强化分离");
         mod.Localization.SetText("demo.boost", "en-US", "Enhanced separation");
+        if (inputId == outputId) throw new ArgumentException("This process requires distinct input and output items.", nameof(outputId));
         var tower = new Tower(mod, towerId, inputId, outputId, upgradeRecipeId);
         return mod.RegisterProductionProcess(tower);
     }
@@ -79,7 +81,8 @@ internal static class ProductionCalculatorExample
             foreach (var machine in process.MachineItemIds)
             {
                 var rate = process.EvaluateSafe(machine, context);
-                if (rate.IsAvailable) view.ShowRate(process, machine, rate);
+                if (!rate.IsAvailable) continue;
+                view.ShowRate(process, machine, rate);
             }
         }
     }

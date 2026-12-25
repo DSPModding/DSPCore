@@ -49,11 +49,11 @@ public sealed partial class ProtoPhaseContext
     public IReadOnlyList<TechProto> Techs => Access.Techs();
 
     /// <summary>
-    /// 重新预加载未被 DSPCore 注册的原版原型，便于原地修改原版数据后统一刷新派生字段。
-    /// Re-preloads vanilla protos not registered through DSPCore so in-place vanilla mutations refresh derived fields cleanly.
+    /// 立即刷新原版与模组间的物品、配方和科技关系。Refreshes item, recipe and tech relationships across vanilla and registered content immediately.
     /// </summary>
     public void RefreshVanillaProtos()
     {
+        ProtoRegistrationRuntime.CheckContext(this);
         ProtoRegistrationRuntime.RefreshVanillaProtos();
     }
 
@@ -270,6 +270,7 @@ public sealed partial class ProtoPhaseContext
     /// <summary>沿用现有编号在当前阶段注册物品。Registers an item with its existing ID in this phase.</summary>
     public ItemProto RegisterItem(ItemProto proto, string? purpose = null)
     {
+        ProtoRegistrationRuntime.CheckContext(this);
         registryFacade.RegisterItem(proto, OwnerModGuid, Phase, purpose);
         return proto;
     }
@@ -277,6 +278,7 @@ public sealed partial class ProtoPhaseContext
     /// <summary>以本地稳定身份注册物品并立即分配编号。Registers an item with a local stable identity and assigns its ID immediately.</summary>
     public ItemProto RegisterItem(ProtoStableId stableId, ItemProto proto, string? purpose = null)
     {
+        ProtoRegistrationRuntime.CheckContext(this);
         registryFacade.RegisterItem(proto, OwnerModGuid, stableId, Phase, purpose);
         return proto;
     }
@@ -284,6 +286,7 @@ public sealed partial class ProtoPhaseContext
     /// <summary>沿用现有编号在当前阶段注册配方。Registers a recipe with its existing ID in this phase.</summary>
     public RecipeProto RegisterRecipe(RecipeProto proto, string? purpose = null)
     {
+        ProtoRegistrationRuntime.CheckContext(this);
         registryFacade.RegisterRecipe(proto, OwnerModGuid, Phase, purpose);
         return proto;
     }
@@ -291,6 +294,7 @@ public sealed partial class ProtoPhaseContext
     /// <summary>以本地稳定身份注册配方并立即分配编号。Registers a recipe with a local stable identity and assigns its ID immediately.</summary>
     public RecipeProto RegisterRecipe(ProtoStableId stableId, RecipeProto proto, string? purpose = null)
     {
+        ProtoRegistrationRuntime.CheckContext(this);
         registryFacade.RegisterRecipe(proto, OwnerModGuid, stableId, Phase, purpose);
         return proto;
     }
@@ -298,6 +302,7 @@ public sealed partial class ProtoPhaseContext
     /// <summary>沿用现有编号在当前阶段注册科技。Registers a tech with its existing ID in this phase.</summary>
     public TechProto RegisterTech(TechProto proto, string? purpose = null)
     {
+        ProtoRegistrationRuntime.CheckContext(this);
         registryFacade.RegisterTech(proto, OwnerModGuid, Phase, purpose);
         return proto;
     }
@@ -305,6 +310,7 @@ public sealed partial class ProtoPhaseContext
     /// <summary>以本地稳定身份注册科技并立即分配编号。Registers a tech with a local stable identity and assigns its ID immediately.</summary>
     public TechProto RegisterTech(ProtoStableId stableId, TechProto proto, string? purpose = null)
     {
+        ProtoRegistrationRuntime.CheckContext(this);
         registryFacade.RegisterTech(proto, OwnerModGuid, stableId, Phase, purpose);
         return proto;
     }
@@ -313,6 +319,7 @@ public sealed partial class ProtoPhaseContext
     internal ItemProtoBuilder CreateItem(ProtoStableId stableId)
     {
         if (stableId == null) throw new ArgumentNullException(nameof(stableId));
+        ProtoRegistrationRuntime.CheckContext(this);
         var item = new ItemProto
         {
             Name = stableId.Key,
@@ -341,6 +348,7 @@ public sealed partial class ProtoPhaseContext
     private ItemProtoBuilder CloneFrom(ProtoStableId stableId, ItemProto source, int? modelIndex)
     {
         if (stableId == null) throw new ArgumentNullException(nameof(stableId));
+        ProtoRegistrationRuntime.CheckContext(this);
         var clone = ItemProtoBuilder.CloneItemFields(source);
         clone.ID = 0;
         clone.Name = stableId.Key;
@@ -351,18 +359,23 @@ public sealed partial class ProtoPhaseContext
             clone.ModelCount = models.Length;
         }
         RegisterItem(stableId, clone);
-        return new ItemProtoBuilder(OwnerModGuid, stableId.Key, clone, models);
+        var builder = new ItemProtoBuilder(OwnerModGuid, stableId.Key, clone, models);
+        if (models.Length > 0 && DspCore.GameEnums.GetAssemblerTypes(source) is { } inherited)
+            builder.InheritAssemblerTypes(inherited);
+        return builder;
     }
 
-    /// <summary>创建默认耗时 60 帧的配方。Creates a recipe with a default duration of 60 ticks.</summary>
-    internal RecipeProtoBuilder CreateRecipe(ProtoStableId stableId, ERecipeType type = ERecipeType.Assemble)
+    internal RecipeProtoBuilder CreateRecipe(ProtoStableId stableId, ERecipeType type = ERecipeType.Assemble, int ticks = 60)
     {
         if (stableId == null) throw new ArgumentNullException(nameof(stableId));
+        ProtoRegistrationRuntime.CheckContext(this);
         var recipe = new RecipeProto
         {
             Name = stableId.Key,
             Type = type,
-            TimeSpend = 60,
+            TimeSpend = ticks,
+            Handcraft = true,
+            NonProductive = false,
             Explicit = true,
             Items = Array.Empty<int>(),
             ItemCounts = Array.Empty<int>(),
@@ -380,6 +393,7 @@ public sealed partial class ProtoPhaseContext
     internal TechProtoBuilder CreateTech(ProtoStableId stableId)
     {
         if (stableId == null) throw new ArgumentNullException(nameof(stableId));
+        ProtoRegistrationRuntime.CheckContext(this);
         var tech = new TechProto
         {
             Name = stableId.Key,

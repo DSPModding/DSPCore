@@ -2,7 +2,7 @@
 
 ProtoAccess 承接“在第二层/第三层获取和修改他人注册数据”的作者能力。
 
-`data.Items`、`data.Recipes`、`data.Techs` 和 `data.Tutorials` 返回快照。每次读取都合并 LDB 和当前及此前阶段已登记的对象，按 ID 升序排列，同 ID 以最后可见的登记为准。集合成员固定，原型对象仍可共享修改。
+`data.Items`、`data.Recipes`、`data.Techs` 和 `data.Tutorials` 返回快照。每次读取都合并 LDB 和当前及此前阶段已登记的对象，按 ID 升序排列，同一编号只出现一次。集合成员固定，原型对象仍可共享修改。
 
 ## 这个模块带来什么便利
 
@@ -28,8 +28,8 @@ mod.DataUpdates(data =>
 ## 边界
 
 - `Data` 阶段仍以声明新 Proto 为主；跨模组修改应放在 `DataUpdates` 或 `DataFinalFixes`。
-- `CanMutate` 只表达阶段语义，不会冻结返回对象；作者仍需要按阶段约定使用。
-- `Items` / `Recipes` / `Techs` / `Tutorials` 会把当前 LDB 和可见注册项按 ID 合并；同 ID 的后注册对象覆盖前者。
+- 只有当前 `DataUpdates` 或 `DataFinalFixes` 回调传入的上下文才返回 `CanMutate == true`。`Data`、`DataPostLoad` 和已过期上下文均返回 false。框架无法拦截直接写入原生字段。
+- `Items` / `Recipes` / `Techs` / `Tutorials` 会把当前 LDB 和可见注册项按 ID 合并；重复注册不能替换已有编号。
 - 查询原版物品用 `data.GetItem(1001)`，模组物品可传本地稳定键或跨模组限定键。必需引用缺失时，`Get*` 抛出 `InvalidOperationException`。允许缺失时使用 `TryGet*`。
 
 ## 示例

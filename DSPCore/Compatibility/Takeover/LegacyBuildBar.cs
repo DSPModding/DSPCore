@@ -18,10 +18,10 @@ internal static class LegacyBuildBar
             var pending = new List<(BuildBarSlot Slot, int Id)>();
             if (!CollectLower(pending, __0, __1, __2)) return true;
             Project(pending);
-            TakeoverRegistry.Default.Routed(Lower, "SetBuildBar -> row 1");
+            TakeoverRegistry.Default.Routed(Lower, "SetBuildBar -> row 1", "buildBar");
             return false;
         }
-        catch (Exception ex) { TakeoverRegistry.Default.Fallback(Lower, ex.Message); return true; }
+        catch (Exception ex) { TakeoverRegistry.Default.Fallback(Lower, ex.Message, "buildBar"); return true; }
     }
 
     internal static void Flush(Dictionary<int, Dictionary<int, int>> ___BuildBarDict)
@@ -37,9 +37,9 @@ internal static class LegacyBuildBar
             foreach (var (slot, item) in accepted)
                 if (___BuildBarDict.TryGetValue(slot.Category, out var row) && row.TryGetValue(slot.Index, out var id) && id == item)
                     row.Remove(slot.Index);
-            TakeoverRegistry.Default.Routed(Lower, "SetBuildBar queue -> row 1");
+            TakeoverRegistry.Default.Routed(Lower, "SetBuildBar queue -> row 1", "buildBar");
         }
-        catch (Exception ex) { TakeoverRegistry.Default.Fallback(Lower, ex.Message); }
+        catch (Exception ex) { TakeoverRegistry.Default.Fallback(Lower, ex.Message, "buildBar"); }
     }
 
     private static bool CollectLower(List<(BuildBarSlot Slot, int Id)> pending, int category, int index, int item)
@@ -51,7 +51,7 @@ internal static class LegacyBuildBar
             pending.Add((slot, item));
             return true;
         }
-        TakeoverRegistry.Default.Fallback(Lower, $"SetBuildBar {category}/{index}: unsupported, missing or occupied");
+        TakeoverRegistry.Default.Fallback(Lower, $"SetBuildBar {category}/{index}: unsupported, missing or occupied", "buildBar");
         return false;
     }
 
@@ -93,7 +93,7 @@ internal static class LegacyBuildBar
                 ___protoIds.GetLength(1) != 13 || ___protos.GetLength(0) != 16 || ___protos.GetLength(1) != 13 ||
                 ___extendedCategories.Length != 16)
             {
-                TakeoverRegistry.Default.Fallback(Upper, "PostLoadData: custom UI or unexpected table");
+                TakeoverRegistry.Default.Fallback(Upper, "PostLoadData: custom UI or unexpected table", "buildBar");
                 return;
             }
             var blocked = (bool[])___extendedCategories.Clone();
@@ -123,7 +123,7 @@ internal static class LegacyBuildBar
                 if (pending.Count == 0) continue;
                 if (!supported)
                 {
-                    TakeoverRegistry.Default.Fallback(Upper, $"PostLoadData: unsupported or occupied category {category}");
+                    TakeoverRegistry.Default.Fallback(Upper, $"PostLoadData: unsupported or occupied category {category}", "buildBar");
                     continue;
                 }
                 filtered ??= (int[,])___protoIds.Clone();
@@ -137,9 +137,9 @@ internal static class LegacyBuildBar
             Project(accepted);
             __state = (___protoIds, filtered);
             ___protoIds = filtered;
-            TakeoverRegistry.Default.Routed(Upper, "PostLoadData -> row 2");
+            TakeoverRegistry.Default.Routed(Upper, "PostLoadData -> row 2", "buildBar");
         }
-        catch (Exception ex) { TakeoverRegistry.Default.Fallback(Upper, ex.Message); }
+        catch (Exception ex) { TakeoverRegistry.Default.Fallback(Upper, ex.Message, "buildBar"); }
     }
 
     internal static void AfterPostLoad(ref int[,] ___protoIds, (int[,] Original, int[,] Filtered)? __state)

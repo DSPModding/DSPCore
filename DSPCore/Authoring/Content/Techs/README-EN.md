@@ -4,20 +4,22 @@ Configure an existing `TechProto` with object extensions, then call `data.Regist
 
 ## What This Module Provides
 
-- Use `data.RegisterTech("key", proto)` for stable allocation or `data.RegisterTech(proto)` in the current phase. Both return the same object.
+- Use `data.RegisterTech("key", proto)` for stable allocation or `data.RegisterTech(proto)` to keep a prepared ID. Both return the same object.
 - Common tech fields have chainable entries: `SetIconTag(...)`, `SetHidden(...)`, `SetPreTechsImplicit(...)`, `AddPreTechsImplicit(...)`, `GrantItems(...)`, and `SetPropertyOverrideItems(...)`.
 
 ## Capability: Object-Centric Registration
 
+Supply a new tech with a name key, icon, position and research cost. Register it in `mod.Data`. The stable key and the text icon tag serve different purposes. Tags accept 1–6 ASCII letters or digits and match case-insensitively. The example grants one iron ingot (1101). Pair each item ID with one count.
+
 ```csharp
-mod.DataUpdates(data =>
+mod.Data(data =>
 {
     techProto.PreTechs = new[] { 1001 };
-    data.RegisterTech(techProto
-        .SetIconTag("example-tech")
+    data.RegisterTech("example.tech", techProto
+        .SetIconTag("extech")
         .SetPage(TechPage.Technology)
         .VisibleWhen(history => history.TechUnlocked(1001))
-        .GrantItems(new[] { 9554 }, new[] { 1 })
+        .GrantItems(new[] { 1101 }, new[] { 1 })
         .SetPropertyOverrideItems(new[] { 6001 }, new[] { 200 }));
 });
 ```

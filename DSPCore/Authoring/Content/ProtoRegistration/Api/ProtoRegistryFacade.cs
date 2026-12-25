@@ -17,7 +17,17 @@ internal sealed class ProtoRegistryFacade
     private readonly Dictionary<(string OwnerModGuid, string Key), int> registeredStableIdAnyKindIndex = new();
     private int nextPhaseActionOrder;
 
-    internal bool HasModel(int id) => registeredIdsByKind.TryGetValue(ProtoKind.Model, out var ids) && ids.Contains(id);
+    internal bool HasModel(int id) => HasRegisteredId(ProtoKind.Model, id);
+
+    internal bool HasRegisteredId(ProtoKind kind, int id) => registeredIdsByKind.TryGetValue(kind, out var ids) && ids.Contains(id);
+
+    // Called under SyncRoot only after the complete legacy group passed Select verification.
+    internal void RecordExternal(ProtoRegistrationEntry entry)
+    {
+        if (!registeredIdsByKind.TryGetValue(entry.Kind, out var ids)) registeredIdsByKind[entry.Kind] = ids = new();
+        ids.Add(((Proto)entry.Proto).ID);
+        registrations.Add(entry);
+    }
 
     /// <summary>
     /// 注册一个 Data 阶段回调。
@@ -204,7 +214,7 @@ internal sealed class ProtoRegistryFacade
         var normalizedBefore = NormalizeModGuids(before);
         lock (StableProtoIdRuntime.SyncRoot)
         {
-            ProtoRegistrationRuntime.CheckRegistrationPhase(phase, callback: true);
+            ProtoRegistrationRuntime.CheckRegistrationPhase(phase, callback: true, ownerModGuid);
             phaseActions.Add(new ProtoPhaseAction(ownerModGuid, phase, configure, priority, purpose,
                 nextPhaseActionOrder++, normalizedAfter, normalizedBefore));
         }
@@ -328,7 +338,8 @@ internal sealed class ProtoRegistryFacade
 
         lock (StableProtoIdRuntime.SyncRoot)
         {
-            ProtoRegistrationRuntime.CheckRegistrationPhase(phase, callback: false);
+            ProtoRegistrationRuntime.CheckRegistrationPhase(phase, callback: false, ownerModGuid,
+                $"{kind} {stableId?.Key ?? typedProto.ID.ToString()}");
             if (!registeredIdsByKind.TryGetValue(kind, out var kindIds)) kindIds = new HashSet<int>();
             if (stableId != null)
             {
@@ -336,6 +347,11 @@ internal sealed class ProtoRegistryFacade
                 typedProto.ID = StableProtoIdRuntime.ResolveForRegistration(kind, ownerModGuid, stableId,
                     typedProto.ID, kindIds, stableId.RangeLength);
                 IndexRegisteredStableId(kind, ownerModGuid, stableId, typedProto.ID);
+            }
+            else if (kind != ProtoKind.Unknown && kindIds.Contains(typedProto.ID))
+            {
+                var previous = registrations.LastOrDefault(entry => entry.Kind == kind && ((Proto)entry.Proto).ID == typedProto.ID);
+                throw new InvalidOperationException($"Duplicate {kind} ID {typedProto.ID} during {phase}: {previous?.OwnerModGuid}/{kind} and {ownerModGuid}/{kind}.");
             }
             else if (kind == ProtoKind.Model && DspCore.Models.Contains(typedProto.ID))
                 throw new InvalidOperationException($"Model {typedProto.ID} is already claimed by a clone descriptor.");
@@ -542,11 +558,10 @@ internal sealed class ProtoRegistryFacade
     {
         lock (StableProtoIdRuntime.SyncRoot)
         {
-            // Consume each accepted record once, including identical duplicate requests.
-            if (registrations.RemoveAll(e => e.Phase == phase && !applied.Remove(e)) == 0) return;
-            foreach (var ids in registeredIdsByKind.Values) ids.Clear();
+            var rejected = new HashSet<ProtoRegistrationEntry>();
             foreach (var entry in registrations)
-                if (entry.Proto is Proto proto && proto.ID > 0) registeredIdsByKind[entry.Kind].Add(proto.ID);
+                if (entry.Phase == phase && !applied.Contains(entry)) rejected.Add(entry);
+            DiscardStaged(rejected);
         }
     }
 

@@ -22,6 +22,10 @@ mod.ModifyPlanetTheme(1, theme => theme.SetVeinDistribution(veinId, spotCount: 2
 - 同一选项以最后一次设置为准。`Configure(v => ...)` 在每次投射时、原型预加载前运行。若回调抛错、改写编号或写入无效产物、耗时、模型范围，框架记录错误并恢复编号和上述采矿与模型字段。缓存重建会在矿脉与主题修改后刷新物品生产掩码。
 - 地表石质和金属矿石在 Direct3D 11 下按编号查颜色表，保留原版动画状态和高亮。其他图形后端或不匹配的 Shader 保留原版显示并记录警告。大型采矿机和采集圈使用框架生成的 `_VeinColorTex`。预加载器还会补齐 `PlanetData.birthResourcePoint2..4` 字段。
 
+## 沙盒笔刷
+
+前两种可见新增矿脉使用首页空位。再次点击第一类或按 `1` 翻页，每页八种，末页再按关闭。切换分类后恢复首页。可写阶段结束后新增、替换矿脉或修改原版矿脉颜色均抛出 `InvalidOperationException`。
+
 ## 星球和恒星详情
 
 `VeinCategory.Normal` 把矿脉列在煤矿之后，`VeinCategory.Rare` 把矿脉列在原版珍奇矿之后。各区内新增矿脉按编号升序排列，跳过空号。星球详情中的海洋、地表、风能和光能信息仍在两个分区之间。原油保留高亮和每秒速率显示。

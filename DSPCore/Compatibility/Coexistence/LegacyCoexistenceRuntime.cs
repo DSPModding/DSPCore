@@ -18,7 +18,9 @@ internal static class LegacyCoexistenceRuntime
     {
         if (Chainloader.PluginInfos == null || !Chainloader.PluginInfos.TryGetValue(guid, out var info) ||
             info.Instance == null) return null;
-        if (info.Metadata.GUID != guid || info.Metadata.Version.ToString(3) != supportedVersion || info.Metadata.Version.Revision > 0)
+        var version = info.Metadata.Version;
+        if (info.Metadata.GUID != guid || version == null || version.Build < 0 || version.Revision > 0 ||
+            !string.Equals(version.ToString(3), supportedVersion, StringComparison.Ordinal))
             throw new NotSupportedException($"Unsupported plugin metadata {info.Metadata.GUID} {info.Metadata.Version}");
         return info.Instance.GetType().Assembly;
     }
@@ -176,14 +178,8 @@ internal static class LegacyCoexistenceRuntime
 
         try
         {
-            var instance = AccessTools.Property(keySystemType, "Instance")?.GetValue(null, null);
-            if (instance == null)
-            {
-                return 0;
-            }
-
             var maxId = 0;
-            var keyRegistry = AccessTools.Field(keySystemType, "keyRegistry")?.GetValue(instance);
+            var keyRegistry = ReadRegistry(keySystemType, "keyRegistry");
             if (keyRegistry != null)
             {
                 var lastId = AccessTools.Field(keyRegistry.GetType(), "lastId")?.GetValue(keyRegistry);
@@ -266,13 +262,7 @@ internal static class LegacyCoexistenceRuntime
 
         try
         {
-            var instance = AccessTools.Property(tabSystemType, "Instance")?.GetValue(null, null);
-            if (instance == null)
-            {
-                return false;
-            }
-
-            var value = AccessTools.Field(tabSystemType, "tabsRegistry")?.GetValue(instance);
+            var value = ReadRegistry(tabSystemType, "tabsRegistry");
             if (value == null)
             {
                 return false;
@@ -287,8 +277,19 @@ internal static class LegacyCoexistenceRuntime
         }
     }
 
+    private static object? ReadRegistry(Type type, string fieldName)
+    {
+        var field = AccessTools.Field(type, fieldName);
+        if (field == null) return null;
+        if (field.IsStatic) return field.GetValue(null);
+        var instance = AccessTools.Property(type, "Instance")?.GetValue(null, null);
+        return instance == null ? null : field.GetValue(instance);
+    }
+
     private static Type? FindCommonApiType(string fullTypeName)
     {
+        if (Chainloader.PluginInfos != null && Chainloader.PluginInfos.TryGetValue(LegacyPluginGuids.CommonApi, out var plugin) &&
+            plugin.Instance != null) return plugin.Instance.GetType().Assembly.GetType(fullTypeName, throwOnError: false);
         var selfAssembly = typeof(LegacyCoexistenceRuntime).Assembly;
         foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
         {

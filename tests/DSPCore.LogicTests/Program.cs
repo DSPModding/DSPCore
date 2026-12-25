@@ -30,6 +30,38 @@ internal static partial class Program
         Run("Building, components, recipes and research through LDB projection", ContentWorkflow);
         Run("Invalid declarations cannot consume IDs or alter existing content", InvalidContent);
         Run("Entity upgrade reconciliation", EntityUpgrades);
+        Run("Factory worker completion and serial isolation", ParallelFactoryTicks);
+        Run("KeysConflictAndPatchRegressionTests", KeysConflictAndPatchRegressionTests);
+        Run("KeyBindValidationAndPersistenceTests", KeyBindValidationAndPersistenceTests);
+        Run("BuildBarPlayerInteractionRegressionTests", BuildBarPlayerInteractionRegressionTests);
+        Run("Technology example publishes valid rewards and text icon", TechExampleRegistration);
+        Run("ProtoPipelinePhaseTests", ProtoPipelinePhaseTests);
+        Run("ProtoPipelineRejectedRangeTests", ProtoPipelineRejectedRangeTests);
+        Run("ProtoPipelineInvalidUnlockTests", ProtoPipelineInvalidUnlockTests);
+        Run("ProtoPipelineLegacyTimingTests", ProtoPipelineLegacyTimingTests);
+        Run("ProtoPipelineLegacyLifecycleTests", ProtoPipelineLegacyLifecycleTests);
+        Run("World projection boundaries", WorldProjectionBoundaries);
+        Run("Resource lifecycle regression", ResourceLifecycleRegression);
+        Run("RecipeCategoryTests", RecipeCategoryTests);
+        Run("RecipeContentFileTests", RecipeContentFileTests);
+        Run("RecipeTypeAuthoringTests", RecipeTypeAuthoringTests);
+        Run("RecipePickerBoundaryTests", RecipePickerBoundaryTests);
+        Run("MultiplayerDeliveryOwnership", MultiplayerDeliveryOwnership);
+        Run("NebulaCloseReasonBudget", NebulaCloseReasonBudget);
+        Run("NebulaScopedClientDelivery", NebulaScopedClientDelivery);
+        Run("NebulaBridgeFallbackAndEarlyPackets", NebulaBridgeFallbackAndEarlyPackets);
+        Run("MenuWindowUpdateAndDialogEscape", MenuWindowUpdateAndDialogEscape);
+        Run("OptionPreviewAndSliderPositions", OptionPreviewAndSliderPositions);
+        Run("GridFormFieldGeometry", GridFormFieldGeometry);
+        Run("ReleaseOnlyOwnedInputFocus", ReleaseOnlyOwnedInputFocus);
+        Run("ReinspectClosedBuildingWindow", ReinspectClosedBuildingWindow);
+        Run("OptionRangePrecisionAndValidation", OptionRangePrecisionAndValidation);
+        Run("VirtualStatsPendingRoundTrip", VirtualStatsPendingRoundTrip);
+        Run("VirtualStatsMutationBoundary", VirtualStatsMutationBoundary);
+        Run("MegaReceiverAuthority", MegaReceiverAuthority);
+        Run("MegaTickIsolation", MegaTickIsolation);
+        Run("BlueprintVetoAndCount", BlueprintVetoAndCount);
+        Run("BlueprintStrictMap", BlueprintStrictMap);
         Run("Entity upgrade notifications", EntityUpgradeLifecycle);
         Run("Scoped building windows and inspector ownership", BuildingWindowTests);
         Run("Input isolation and settings actions", KeyBindAndOptionActionTests);
@@ -435,13 +467,16 @@ internal static partial class Program
     private static void StableProtoIdMapping()
     {
         ResetStableProtoIds();
+        var collision = StableProtoIdRuntime.ResolveForRegistration(ProtoKind.Item, "mod.alpha",
+            new ProtoStableId("signal-collision", 42), 0, Array.Empty<int>());
+        True(collision >= 1000, "standalone signals reserve 1..999");
         var preferred = StableProtoIdRuntime.ResolveForRegistration(
             ProtoKind.Item,
             "mod.alpha",
-            new ProtoStableId("item-a", preferredId: 42),
+            new ProtoStableId("item-a", preferredId: 9042),
             currentId: 0,
             registeredIds: Array.Empty<int>());
-        Equal(42, preferred, "preferred id is accepted");
+        Equal(9042, preferred, "preferred id is accepted");
 
         var reused = StableProtoIdRuntime.ResolveForRegistration(
             ProtoKind.Item,
@@ -449,14 +484,14 @@ internal static partial class Program
             new ProtoStableId("item-a", preferredId: 77),
             currentId: 0,
             registeredIds: Array.Empty<int>());
-        Equal(42, reused, "existing mapping wins over new preferred id");
+        Equal(9042, reused, "existing mapping wins over new preferred id");
 
         var allocated = StableProtoIdRuntime.ResolveForRegistration(
             ProtoKind.Item,
             "mod.alpha",
-            new ProtoStableId("item-b", preferredId: 42),
+            new ProtoStableId("item-b", preferredId: 9042),
             currentId: 0,
-            registeredIds: new[] { 42 });
+            registeredIds: new[] { 9042 });
         True(allocated >= StableProtoIdRuntime.SafeCustomIdStart, "occupied preferred id allocates in safe <12000 range");
         True(allocated < 12000, "item id must remain strictly below vanilla 12000 limit");
         True(StableProtoIdRuntime.TryResolveId(ProtoKind.Item, "mod.alpha", "item-b", out var resolvedForward), "forward stable id lookup succeeds");
@@ -726,8 +761,8 @@ internal static partial class Program
     {
         LDB.items.dataArray = new[]
         {
-            new ItemProto { ID = 1001, Name = "item-a" },
-            new ItemProto { ID = 1002, Name = "item-b" }
+            new ItemProto { ID = 1001, Name = "item-a", prefabDesc = new() { isAssembler = true, assemblerRecipeType = ERecipeType.Assemble } },
+            new ItemProto { ID = 1002, Name = "item-b", prefabDesc = new() { isAssembler = true, assemblerRecipeType = ERecipeType.Assemble } }
         };
 
         var example = DspCore.Bind("mod.example", ModKind.Standard);
@@ -757,11 +792,11 @@ internal static partial class Program
         LDB.recipes.dataArray = new[]
         {
             new RecipeProto { ID = 3001, Name = "recipe-a" },
-            new RecipeProto { ID = 3002, Name = "recipe-b" }
+            new RecipeProto { ID = 3002, Type = ERecipeType.Assemble, Name = "recipe-b" }
         };
         RecipeTypeRuntime.Apply();
         Equal(GameEnums.CustomRecipeTypeValue, (int)LDB.recipes.Select(3001)!.Type, "declared recipe gets custom type");
-        Equal(0, (int)LDB.recipes.Select(3002)!.Type, "undeclared recipe keeps type");
+        Equal(ERecipeType.Assemble, LDB.recipes.Select(3002)!.Type, "undeclared recipe keeps type");
         True(GameEnums.TryGetRecipeTypeForRecipe(3001, out var recipeType), "recipe type query succeeds after runtime apply");
         Equal("mod.example:example.custom-recipes", recipeType.Id, "recipe type query id");
         False(GameEnums.TryGetRecipeTypeForRecipe(3999, out _), "missing recipe is skipped");
@@ -773,7 +808,7 @@ internal static partial class Program
         False(GameEnums.CanAssemblerUseRecipe(3, 3001), "wrong assembler item cannot use recipe");
         True(GameEnums.CanAssemblerUseRecipe(3, 3002), "undeclared recipe remains usable");
         GameMain.localPlanet = null;
-        True(GameEnums.CanAssemblerUseRecipe(3, 3001), "missing local factory does not block recipe");
+        False(GameEnums.CanAssemblerUseRecipe(3, 3001), "an unidentified factory cannot authorize a custom recipe");
 
         var factorySystem = new FactorySystem
         {
@@ -959,7 +994,7 @@ internal static partial class Program
         BuildingParameterRuntime.AddCopiedBlocks(ref belt, 42, factory);
         SequenceEqual(new[] { 0, 0 }, belt.parameters.Take(2).ToArray(), "tagged belt has no signal or number");
         var original = belt.parameters;
-        BuildingParameterRuntimePatches.BeforePaste(ref belt, 77, out var pasteState);
+        BuildingParameterRuntimePatches.BeforePaste(ref belt, 77, factory, out var pasteState);
         Equal(2, belt.parameters.Length, "entity paste excludes block header");
         var accepted = true;
         BuildingParameterRuntimePatches.PasteToFactoryObject(ref belt, ref accepted, 77, factory, pasteState);
@@ -972,13 +1007,13 @@ internal static partial class Program
         {
             foreach (bool vanilla in new[] { false, true })
             {
-                BuildingParameterRuntimePatches.BeforePaste(ref belt, id, out var ghostState);
+                False(BuildingParameterRuntimePatches.BeforePaste(ref belt, id, factory, out var ghostState), "missing prebuild vetoed before any write");
                 True(ghostState == null && ReferenceEquals(original, belt.parameters), "ghost keeps clipboard blocks");
                 bool result = vanilla;
                 BuildingParameterRuntimePatches.CanPasteToFactoryObject(belt, ref result, id, factory);
-                Equal(vanilla, result, "ghost validation keeps vanilla decision");
+                False(result, "missing prebuild cannot authorize a tagged paste");
                 BuildingParameterRuntimePatches.PasteToFactoryObject(ref belt, ref result, id, factory, ghostState);
-                Equal(vanilla, result, "nonentity keeps vanilla decision");
+                False(result, "postfix cannot override an invalid target");
                 Equal(1, pastedPayloads.Count, "ghost never invokes entity paste");
                 Equal(3, canPasteCalls, "ghost never invokes entity validation");
             }
@@ -1299,15 +1334,14 @@ internal static partial class Program
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataFinalFixes);
-        ProtoRegistrationRuntime.RebuildDerivedCaches();
 
-        Equal(1, item.PreloadCalls, "registered item Preload invoked");
+        Equal(2, item.PreloadCalls, "registered item Preload invoked");
         Equal(0, item.PreloadIndex, "registered item Preload receives array index");
-        Equal(1, recipe.PreloadCalls, "registered recipe Preload invoked");
-        Equal(1, tech.PreloadCalls, "registered tech Preload invoked");
-        Equal(1, tech.Preload2Calls, "registered tech Preload2 invoked");
-        Equal(1, tutorial.PreloadCalls, "registered tutorial Preload invoked");
-        Equal(1, signal.PreloadCalls, "registered signal Preload invoked");
+        Equal(2, recipe.PreloadCalls, "registered recipe Preload invoked");
+        Equal(2, tech.PreloadCalls, "registered tech Preload invoked");
+        Equal(2, tech.Preload2Calls, "registered tech Preload2 invoked");
+        Equal(2, tutorial.PreloadCalls, "registered tutorial Preload invoked");
+        Equal(2, signal.PreloadCalls, "registered signal Preload invoked");
 
         DspCore.Tabs.AddTab(new CoreTabDescriptor("missing-icon-tab", "mod.preload", "Missing Icon Tab", "unregistered-icon"));
         DiagnosticRuntime.RunPostLoadChecks();
@@ -1405,6 +1439,7 @@ internal static partial class Program
 
     private static void RecipeTypeCrossPlanetResolutionViaSignPool()
     {
+        LDB.items.dataArray = [ProductionMachine(2303, ERecipeType.Assemble), ProductionMachine(2305, ERecipeType.Assemble)];
         var recipe = new RecipeProto { ID = 505, Name = "QuantumForgeRecipe", Type = ERecipeType.Assemble };
         LDB.recipes.dataArray = new[] { recipe };
         DspCore.Bind("mod.logic", ModKind.Standard).RegisterRecipeType("mod.quantum-forge", "Quantum Forge", o => { o.RecipeIds = [505]; o.AssemblerItemIds = [2305]; });
@@ -1710,9 +1745,9 @@ internal static partial class Program
         // Mod B declares a recipe referencing Mod A's item BEFORE Mod A registers it!
         DspCore.ProtoRegistration.Data("mod.beta", data =>
         {
-            makeChip = data.CreateRecipe("make-quantum-chip",
+            makeChip = data.CreateRecipe("make-quantum-chip", ERecipeType.Assemble, 2,
                 [new("mod.alpha:quantum-core", 2), new(2305)], [new("quantum-chip")])
-                .TimeSeconds(2).Name("quantum.recipe.make-chip").UnlockByTech("quantum-tech");
+                .Name("quantum.recipe.make-chip").UnlockByTech("quantum-tech");
 
             quantumChip = data.CreateItem("quantum-chip", EItemType.Material, 200, "chip.png", "qchip", 3102)
                 .Name("quantum.item.chip");
@@ -1723,7 +1758,12 @@ internal static partial class Program
                 .Position(12f, -4f);
         });
 
-        DspCore.ProtoRegistration.DataUpdates("mod.balance", _ => makeChip!.Proto.ItemCounts[0] = 3);
+        DspCore.ProtoRegistration.DataUpdates("mod.balance", data =>
+        {
+            var recipe = data.GetRecipe("mod.beta:make-quantum-chip");
+            SequenceEqual(new[] { 2, 1 }, recipe.ItemCounts, "Data resolved both counts before balancing");
+            recipe.ItemCounts[Array.IndexOf(recipe.Items, 2305)] = 3;
+        });
 
         // Mod A registers the core item and clones a building + its model & prefab
         DspCore.ProtoRegistration.Data("mod.alpha", data =>
@@ -1741,8 +1781,6 @@ internal static partial class Program
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataFinalFixes);
-        ProtoRegistrationRuntime.RebuildDerivedCaches();
-
         True(DspCore.ProtoRegistration.TryResolveId(ProtoKind.Item, "mod.alpha:quantum-core", out var coreId), "Mod A quantum-core resolved");
         SequenceEqual(new[] { coreId, 2305 }, makeChip!.Proto.Items, "forward input retains declaration order");
         SequenceEqual(new[] { 2, 3 }, makeChip.Proto.ItemCounts, "forward reference preserves balance edits");
@@ -1922,7 +1960,7 @@ internal static partial class Program
     private static void ResetIconRuntime()
     {
         ((System.Collections.IDictionary)typeof(IconRuntime).GetField("SpriteCache", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!).Clear();
-        ((System.Collections.IDictionary)typeof(IconRuntime).GetField("AssetBundleCache", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!).Clear();
+        MountedBundleRuntime.ResetForTests();
     }
 
     private sealed class TestState

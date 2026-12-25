@@ -6,9 +6,12 @@ namespace DSPCore;
 public readonly partial record struct TabSlot
 {
     /// <summary>
-    /// 尝试获取已注册分页的槽位；短 ID 仅在唯一匹配时成功，跨模组重名时使用 <c>ownerModGuid:id</c> 唯一标识。
-    /// Tries to get the slot assigned to a registered tab; a short id succeeds only when unique, and duplicated ids use the <c>ownerModGuid:id</c> unique identifier.
+    /// 按限定键查询已登记的分页，短键只在全局唯一时匹配。
+    /// Looks up a registered tab by qualified key and accepts a short key only when globally unique.
     /// </summary>
+    /// <param name="id">其他模组的 <c>ownerModGuid:id</c> 或唯一短键。Another mod's <c>ownerModGuid:id</c> or a unique short key.</param>
+    /// <param name="slot">本次运行的槽位，查找失败时为默认值。The current slot or the default value on failure.</param>
+    /// <returns>找到唯一匹配时返回真。Returns true for a unique match.</returns>
     public static bool TryGet(string id, out TabSlot slot)
     {
         return DspCore.Tabs.TryGetSlot(id, out slot);
@@ -30,9 +33,14 @@ internal static class Tabs
 public static partial class ModExtensions
 {
     /// <summary>
-    /// 注册一个自定义分页并返回 TabSlot；<paramref name="titleKey"/> 走翻译表，<paramref name="iconPath"/> 可为已注册图标 ID、原版 Unity 资源路径（如 <c>TechProto.IconPath</c>）、虚拟资源路径（如 <c>Assets/...</c>）或图片文件路径。
-    /// Registers a custom tab and returns its TabSlot using a localization key and either a registered icon ID, a vanilla Unity resource path such as <c>TechProto.IconPath</c>, a virtual asset path such as <c>Assets/...</c>, or an image file path.
+    /// 注册自定义分页，同一模组重复使用本地键时更新标题和图标并保留槽位与顺序。
+    /// Registers a tab or updates its title and icon in place when the same mod reuses a local key.
     /// </summary>
+    /// <param name="mod">已绑定的模组。The bound mod.</param>
+    /// <param name="id">非空且不含冒号的稳定本地键。A nonblank stable local key without a colon.</param>
+    /// <param name="titleKey">分页标题翻译键。The title localization key.</param>
+    /// <param name="iconPath">可省略，可传 <c>TechProto.IconPath</c>、挂载路径或资源根下的 PNG。Optional vanilla <c>TechProto.IconPath</c>, mounted path or PNG relative to the resource root.</param>
+    /// <returns>本次运行中供 <c>tab.GridIndex(row, index)</c> 使用的槽位。The current slot for <c>tab.GridIndex(row, index)</c>.</returns>
     public static TabSlot RegisterTab(this ModContext mod, string id, string titleKey, string iconPath = "")
     {
         if (mod == null) throw new ArgumentNullException(nameof(mod));

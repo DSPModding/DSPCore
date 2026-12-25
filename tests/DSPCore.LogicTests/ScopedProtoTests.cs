@@ -15,11 +15,11 @@ internal static partial class Program
             var b = DspCore.Bind("proto.b", ModKind.Standard);
             var guide = new TutorialProto { ID = 9501 };
             var stable = new TutorialProto();
-            True(ReferenceEquals(guide, a.GetData(CoreDataPhase.DataFinalFixes).RegisterTutorial(guide, "guide")), "same tutorial returned");
+            True(ReferenceEquals(guide, a.GetData().RegisterTutorial(guide, "guide")), "same tutorial returned");
             b.GetData().RegisterTutorial(new ProtoStableId("guide", 9502), stable);
             Equal(9502, stable.ID, "stable tutorial receives its preferred ID immediately");
             var item = new ItemProto { ID = 9503 };
-            b.GetData(CoreDataPhase.DataUpdates).RegisterItem(item, "part");
+            b.GetData().RegisterItem(item, "part");
             var tech = new TechProto();
             True(ReferenceEquals(tech, a.GetData().RegisterTech("guide", tech)), "same tech returned");
             var second = b.GetData().RegisterTech("guide", new TechProto());
@@ -35,7 +35,7 @@ internal static partial class Program
             var entries = DspCore.ProtoRegistration.GetAll();
             var first = entries.Single(x => x.Proto == guide);
             Equal("proto.a", first.OwnerModGuid, "tutorial owner");
-            Equal(CoreDataPhase.DataFinalFixes, first.Phase, "tutorial phase");
+            Equal(CoreDataPhase.Data, first.Phase, "tutorial phase");
             Equal("proto.b", entries.Single(x => x.Proto == stable).OwnerModGuid, "stable tutorial owner");
             var part = entries.Single(x => x.Proto == item);
             Equal("proto.b", part.OwnerModGuid, "typed item owner");

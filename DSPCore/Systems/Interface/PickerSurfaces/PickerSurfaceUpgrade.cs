@@ -9,11 +9,18 @@ namespace DSPCore;
 // These windows are singletons. Only the recipe area grows; the queue remains 14 slots.
 internal static class PickerSurfaceUpgrade
 {
+    private const int MaxCells = PickerTabRouting.MaxColumns * PickerTabRouting.MaxRows;
     private static int columns = 14;
+    private static int rows = 8;
+    private static int lootRows = 8;
+    private static readonly FieldInfo Rows = AccessTools.Field(typeof(PickerSurfaceUpgrade), nameof(rows));
+    private static readonly FieldInfo LootRows = AccessTools.Field(typeof(PickerSurfaceUpgrade), nameof(lootRows));
     private static int lootColumns = 14;
     private static readonly FieldInfo LootColumns = AccessTools.Field(typeof(PickerSurfaceUpgrade), nameof(lootColumns));
     private static UIReplicatorWindow? measuredWindow;
-    private static float windowWidth;
+    private static float windowWidth, windowHeight;
+    private static RectTransform? lastLootRect;
+    private static Vector2 lootExpansion;
     private static readonly FieldInfo Columns = AccessTools.Field(typeof(PickerSurfaceUpgrade), nameof(columns));
     private static readonly FieldInfo LootType = AccessTools.Field(typeof(UILootFilter), "currentType");
     private static readonly MethodInfo SelectIndex = AccessTools.Method(typeof(UIReplicatorWindow), "SetSelectedRecipeIndex");
@@ -23,27 +30,59 @@ internal static class PickerSurfaceUpgrade
     {
         columns = 14;
         lootColumns = 14;
+        rows = lootRows = 8;
         measuredWindow = null;
-        windowWidth = 0f;
+        windowWidth = windowHeight = 0f;
+        lastLootRect = null;
+        lootExpansion = default;
     }
 
     [HarmonyPrefix]
     [HarmonyPatch(typeof(UIReplicatorWindow), "_OnOpen")]
     private static void MeasureRecipes(UIReplicatorWindow __instance)
     {
-        columns = PickerTabRouting.Columns();
+        MeasureGrid();
         if (measuredWindow != __instance)
         {
             measuredWindow = __instance;
             windowWidth = __instance.windowRect.rect.width;
+            windowHeight = __instance.windowRect.rect.height;
         }
         __instance.windowRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, windowWidth + (columns - 14) * 46);
+        __instance.windowRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, windowHeight + (rows - 8) * 46);
         __instance.recipeGroup.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, columns * 46);
+        __instance.recipeGroup.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, rows * 46);
     }
 
     [HarmonyPrefix]
     [HarmonyPatch(typeof(UILootFilter), "_OnOpen")]
-    private static void MeasureLoot() => columns = PickerTabRouting.Columns();
+    private static void MeasureLoot(int ___currentType)
+    {
+        MeasureGrid();
+        SetLootGrid(___currentType);
+    }
+
+    private static void MeasureGrid()
+    {
+        var grid = PickerTabRouting.MeasureGrid();
+        columns = grid.Columns;
+        rows = grid.Rows;
+    }
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(UILootFilter), "RefreshWindow")]
+    private static void BeforeLootRefresh(UILootFilter __instance, int ___currentType)
+    {
+        if (lastLootRect == __instance.filterTrans) __instance.filterTrans.sizeDelta -= lootExpansion;
+        lastLootRect = null;
+        SetLootGrid(___currentType);
+    }
+
+    private static void SetLootGrid(int ___currentType)
+    {
+        lootColumns = ___currentType == 2 ? 14 : columns;
+        lootRows = ___currentType == 2 ? 9 : rows;
+    }
 
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(UIReplicatorWindow), "_OnCreate")]
@@ -53,7 +92,7 @@ internal static class PickerSurfaceUpgrade
         int seen = 0;
         foreach (var op in instructions)
         {
-            if (op.LoadsConstant(120) && ++seen > 2) { op.opcode = OpCodes.Ldc_I4; op.operand = 17 * 8; }
+            if (op.LoadsConstant(120) && ++seen > 2) { op.opcode = OpCodes.Ldc_I4; op.operand = MaxCells; }
             yield return op;
         }
     }
@@ -64,7 +103,7 @@ internal static class PickerSurfaceUpgrade
     {
         foreach (var op in instructions)
         {
-            if (op.LoadsConstant(130)) { op.opcode = OpCodes.Ldc_I4; op.operand = 17 * 9; }
+            if (op.LoadsConstant(130)) { op.opcode = OpCodes.Ldc_I4; op.operand = MaxCells; }
             yield return op;
         }
     }
@@ -116,6 +155,7 @@ internal static class PickerSurfaceUpgrade
         {
             var op = code[i];
             if (op.LoadsConstant(14)) { op.opcode = OpCodes.Ldsfld; op.operand = loot ? LootColumns : Columns; }
+            if (op.LoadsConstant(8) && IsRowBound(code, i)) { op.opcode = OpCodes.Ldsfld; op.operand = loot ? LootRows : Rows; }
             // Only translate currentType + 1, preserving the drop-only and pick-mode branches.
             if (loot && i >= 2 && op.opcode == OpCodes.Add && code[i - 1].LoadsConstant(1) && code[i - 2].LoadsField(LootType))
             {
@@ -128,14 +168,25 @@ internal static class PickerSurfaceUpgrade
         return code;
     }
 
+    private static bool IsRowBound(List<CodeInstruction> code, int index)
+    {
+        if (index + 1 >= code.Count || code[index + 1].opcode.FlowControl != FlowControl.Cond_Branch) return false;
+        // Only widen row checks in the vicinity of the corresponding column check.
+        for (int i = System.Math.Max(0, index - 12); i < index; i++)
+            if (Equals(code[i].operand, Columns) || Equals(code[i].operand, LootColumns)) return true;
+        return false;
+    }
+
     [HarmonyPostfix]
     [HarmonyPatch(typeof(UIReplicatorWindow), "SetMaterialProps")]
     private static void RecipeLayout(UIReplicatorWindow __instance, Material ___recipeBgMat, Material ___recipeIconMat)
     {
         var inv = IconSetAtlasRuntime.InvGridCount;
-        var grid = new Vector4(columns, 8, inv, inv);
+        var grid = new Vector4(columns, rows, inv, inv);
         ___recipeBgMat.SetVector("_Grid", grid);
         ___recipeIconMat.SetVector("_Grid", grid);
+        __instance.recipeIcons.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, rows * 46);
+        __instance.recipeBg.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, rows * 46);
         __instance.recipeIcons.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, columns * 46);
         __instance.recipeBg.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, columns * 46);
     }
@@ -145,7 +196,9 @@ internal static class PickerSurfaceUpgrade
     private static void LootLayout(UILootFilter __instance, Material ___iconMat, int ___currentType)
     {
         var inv = IconSetAtlasRuntime.InvGridCount;
-        ___iconMat.SetVector("_Grid", new Vector4(lootColumns, ___currentType < 2 ? 8 : 9, inv, inv));
+        SetLootGrid(___currentType);
+        ___iconMat.SetVector("_Grid", new Vector4(lootColumns, lootRows, inv, inv));
+        __instance.iconImage.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, lootRows * 46);
         __instance.iconImage.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, lootColumns * 46);
     }
 
@@ -154,13 +207,15 @@ internal static class PickerSurfaceUpgrade
     private static void LootWidth(UILootFilter __instance, int ___currentType, UnityEngine.UI.Text[] ___autoPickTexts)
     {
         // The drop page is arranged by enemy level, independent of item GridIndex values.
-        lootColumns = ___currentType == 2 ? 14 : columns;
+        __instance.contentTrans.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, lootRows * 46);
         __instance.contentTrans.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, lootColumns * 46);
         if (___currentType < 2)
             for (int i = 0; i < ___autoPickTexts.Length; i++)
-                ___autoPickTexts[i].rectTransform.anchoredPosition = new Vector2(i % lootColumns * 46, i / lootColumns * -46);
+                if (___autoPickTexts[i] != null) ___autoPickTexts[i].rectTransform.anchoredPosition = new Vector2(i % lootColumns * 46, i / lootColumns * -46);
         var rect = __instance.filterTrans;
-        rect.sizeDelta = new Vector2(rect.sizeDelta.x + (lootColumns - 14) * 46, rect.sizeDelta.y);
+        lastLootRect = rect;
+        lootExpansion = new Vector2((lootColumns - 14) * 46, ___currentType == 2 ? 0 : (lootRows - 8) * 46);
+        rect.sizeDelta += lootExpansion;
     }
 
     [HarmonyPrefix]
@@ -169,11 +224,11 @@ internal static class PickerSurfaceUpgrade
     {
         if (recipe == null || SelectIndex == null || SelectTab == null) return true;
         // Select can run before the window's first _OnOpen, so read the current GridIndex width instead of assuming 14.
-        if (measuredWindow != __instance) columns = PickerTabRouting.Columns();
-        if (columns == 14 && recipe.GridIndex < 3000) return true;
+        if (measuredWindow != __instance) MeasureGrid();
+        if (columns == 14 && rows == 8 && recipe.GridIndex < 3000) return true;
         if (!__instance.isInstantItem && !GameMain.history.RecipeUnlocked(recipe.ID)) return false;
         int index = -1;
-        if (PickerTabRouting.TryResolveRecipeSelection(recipe.GridIndex, columns, out var page, out var slot))
+        if (PickerTabRouting.TryResolveRecipeSelection(recipe.GridIndex, columns, rows, out var page, out var slot))
         {
             SelectTab.Invoke(__instance, new object[] { page });
             index = slot;

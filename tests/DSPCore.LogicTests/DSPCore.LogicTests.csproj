@@ -197,6 +197,7 @@
     <Compile Include="..\..\DSPCore\Authoring\Content\Builders\Api\ItemProtoBuilder.cs" Link="Linked\ItemProtoBuilder.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Builders\Api\RecipeProtoBuilder.cs" Link="Linked\RecipeProtoBuilder.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Techs\Api\*.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="../../DSPCore/Authoring/Content/Techs/Examples/TechAuthoringExample.cs" Link="Linked/TechAuthoringExample.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\ProtoPipeline\TechPage*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Content\ProtoPipeline\ContentPresentationRuntime.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Content\Builders\Api\TechProtoBuilder.cs" Link="Linked\TechProtoBuilder.cs" />
@@ -281,6 +282,7 @@
     <Compile Include="..\..\DSPCore\Systems\Content\VeinProjection\VeinRuntime.cs" Link="Linked\VeinRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\VeinProjection\VeinShaderPrograms.cs" Link="Linked\VeinShaderPrograms.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\VeinProjection\PlanetThemeRuntime.cs" Link="Linked\PlanetThemeRuntime.cs" />
+    <Compile Include="..\..\DSPCore\Systems\Content\VeinProjection\BirthResourcePointSave.cs" Link="Linked\BirthResourcePointSave.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\GameEnumProjection\RecipeTypeRuntime.cs" Link="Linked\RecipeTypeRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Foundation\Diagnostics\DiagnosticRuntime.cs" Link="Linked\DiagnosticRuntime.cs" />
     <Compile Include="..\..\DSPCore\Systems\Content\ProtoPipeline\ProtoBuilderResolutionRuntime.cs" Link="Linked\ProtoBuilderResolutionRuntime.cs" />

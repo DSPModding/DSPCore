@@ -34,11 +34,11 @@ public sealed class DataPhaseOptions
 /// <summary>绑定模组的注册与配置入口。Registers and configures features for a bound mod.</summary>
 public static partial class ModExtensions
 {
-    /// <summary>获取指定阶段的即时登记上下文，不执行阶段回调。Gets a context for immediate registration without executing phase callbacks.</summary>
+    /// <summary>获取原型视图。只有调度前的 Data 视图允许即时登记。Gets a proto view. Only a startup Data view permits immediate registration.</summary>
     public static ProtoPhaseContext GetData(this ModContext mod, CoreDataPhase phase = CoreDataPhase.Data)
     {
         if (mod == null) throw new ArgumentNullException(nameof(mod));
-        lock (StableProtoIdRuntime.SyncRoot) ProtoRegistrationRuntime.CheckRegistrationPhase(phase, callback: false);
+        if (phase is < CoreDataPhase.Data or > CoreDataPhase.PostLoad) throw new ArgumentOutOfRangeException(nameof(phase));
         return new ProtoPhaseContext(mod.Guid, phase, DspCore.ProtoRegistration);
     }
 

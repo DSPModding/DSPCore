@@ -144,7 +144,7 @@ internal static class BirthResourcePointFields
         for (var slot = 0; slot < fields.Length; slot++)
         {
             var field = targetType.GetField("birthResourcePoint" + slot, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-            if (field != null && field.FieldType == typeof(Vector3))
+            if (field != null && !field.IsInitOnly && field.FieldType == typeof(Vector3))
             {
                 var target = Expression.Parameter(typeof(object));
                 var point = Expression.Parameter(typeof(Vector3));
@@ -156,6 +156,15 @@ internal static class BirthResourcePointFields
         }
 
         return fields;
+    }
+
+    internal static void CopyInjected(Slot?[] fields, object source, object destination)
+    {
+        for (int i = PlanetBirthResourcePoints.VanillaSlotCount; i < CountSupported(fields); i++)
+        {
+            var field = fields[i]!;
+            field.Write(destination, field.Read(source));
+        }
     }
 
     internal static int CountSupported(Slot?[] fields)

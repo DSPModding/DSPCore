@@ -175,29 +175,15 @@ public sealed class SmokePlugin : BaseUnityPlugin
         {
             var iron = data.GetItem(IronIngotItemId) ?? throw new InvalidOperationException("Missing iron ingot");
             iron.IconPath = "Assets/DSPCoreSmoke/smoke-icon";
-            var recipe = new RecipeProto
-            {
-                ID = SmokeRecipePreferredId,
-                Name = "DSPCoreSmokeRecipe",
-                Type = ERecipeType.Assemble,
-                Items = new[] { IronIngotItemId },
-                ItemCounts = new[] { 1 },
-                Results = new[] { CopperIngotItemId },
-                ResultCounts = new[] { 1 },
-                TimeSpend = 60,
-                GridIndex = TabSlot.Vanilla(1).GridIndex(8, 17),
-                IconTag = "smkrcp",
-                NonProductive = true
-            };
-            data.RegisterRecipe(
-                new ProtoStableId(SmokeRecipeStableKey, SmokeRecipePreferredId),
-                recipe,
-                "Declare DSPCore smoke recipe type projection target");
+        });
+        var category = mod.RegisterRecipeType(SmokeRecipeTypeId);
+        mod.Data(data =>
+        {
+            RecipeProto recipe = data.CreateRecipe(new ProtoStableId(SmokeRecipeStableKey, SmokeRecipePreferredId),
+                    category, 1, [new(IronIngotItemId)], [new(CopperIngotItemId)])
+                .Grid(TabSlot.Vanilla(1), 8, 17).Productive(false);
+            recipe.IconTag = "smkrcp";
             GlobalState.SmokeRecipeId = recipe.ID;
-            mod.RegisterRecipeType(
-                SmokeRecipeTypeId,
-                "DSPCore Smoke Recipe Type",
-                o => { o.RecipeIds = new[] { recipe.ID }; o.AssemblerItemIds = new[] { CopperIngotItemId }; });
         });
     }
 
@@ -611,16 +597,16 @@ public sealed class SmokePlugin : BaseUnityPlugin
         var recipeId = recipe == null ? 0 : recipe.ID;
         var recipeTypeId = string.Empty;
         var recipeMapped = false;
-        if (recipeId > 0 && GameEnums.TryGetRecipeTypeForRecipe(recipeId, out var recipeType))
+        if (recipeId > 0 && GameEnums.TryGetRecipeType(recipeId, out var recipeType))
         {
             recipeMapped = true;
-            recipeTypeId = recipeType.Id;
+            recipeTypeId = recipeType.Id ?? string.Empty;
         }
 
         var recipeTypeValue = recipe == null ? 0 : (int)recipe.Type;
         var succeeded = iconApplied &&
             recipeMapped &&
-            recipeTypeId == SmokeRecipeTypeId &&
+            recipeTypeId == PluginGuid + ":" + SmokeRecipeTypeId &&
             recipeTypeValue == GameEnums.CustomRecipeTypeValue;
         if (!succeeded && !forceLog)
         {
