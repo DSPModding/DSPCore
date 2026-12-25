@@ -25,17 +25,22 @@ internal static partial class Program
         PlanetFactory[] factories = [factory, other];
         void Task(int phase, int ordinal, int count = 2) =>
             PlanetLifecycleRuntimePatches.MainThreadPhase(phase, ordinal, count, factories, 2, other, 11);
-        foreach (var phase in new[] { 1400, 1601, 1651, 1700, 1751, 1800, 2000 })
+        var tasks = (int[])PlanetLifecycleRuntimePatches.TaskValues(typeof(EGameLogicTask));
+        SequenceEqual(new[] { 1400, 1601, 1651, 1700, 1710, 1751, 1800, 1810, 2000 }, tasks, "native phases surround two dedicated barriers");
+        True(PlanetLifecycleRuntimePatches.TaskValues(typeof(DayOfWeek)) is DayOfWeek[], "unrelated task enums unchanged");
+        foreach (var phase in tasks)
         {
             Task(phase, 0);
             Task(phase, 1);
-            if (phase == 1751) Equal(0, component.Updates, "workers cannot publish production");
-            if (phase == 2000) Equal(4, sequence.Count, "lab output waits for the main dispatcher");
+            if (phase == 1710) Equal(0, component.Updates, "workers cannot publish production");
+            if (phase == 1810) Equal(4, sequence.Count, "lab output waits for the main dispatcher");
             Task(phase, -1);
+            if (phase == 1710) Equal(1, component.Updates, "production published before transport starts");
+            if (phase == 1810) Equal(6, sequence.Count, "lab output published before inserters start");
         }
         Equal(1, component.Updates, "one main-thread update per component");
         Equal("pre:31:False,pre:32:True,after:31:11,after:32:11,output:31,output:32", string.Join(",", sequence), "published order");
-        foreach (int phase in new[] { 1601, 1751, 2000 }) { Task(phase, -1, 1); Task(phase, -1, 0); }
+        foreach (int phase in new[] { 1400, 1710, 1810 }) { Task(phase, -1, 1); Task(phase, -1, 0); }
         Equal(6, sequence.Count, "serial factory hooks own serial frames");
         after.Dispose();
         PlanetLifecycleRuntime.Update(factory, 12, true);

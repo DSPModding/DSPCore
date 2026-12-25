@@ -1,5 +1,7 @@
 # Entity Components
 
+`PowerUpdate` runs on worker threads in multithreaded games. Factories may run concurrently. Synchronize shared state and keep Unity UI work on the main thread. `Update` and `PostUpdate` run on the main thread between worker barriers.
+
 Register a local key such as `storage`. DSPCore adds the bound GUID when saving, so two mods may use the same key. Legacy records without an owner are applied only when the key has one owner. Use `mod.TryGetComponent<T>(factory, entityId, key, out var component)` to query your instance.
 
 The Components module lets mods attach custom logic to concrete entities inside a planet factory. Authors can use `mod.RegisterComponent<TComponent>(...)` for components with parameterless constructors, and pass a factory when construction needs full context. DSPCore creates components when matching entities are built, then forwards removal, factory ticks, and save import/export lifecycle calls.

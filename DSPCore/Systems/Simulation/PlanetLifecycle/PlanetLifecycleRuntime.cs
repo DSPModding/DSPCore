@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Threading;
 using HarmonyLib;
 
@@ -743,6 +744,47 @@ internal static class PlanetLifecycleRuntime
 
 internal static class PlanetLifecycleRuntimePatches
 {
+    private const int AfterFacilities = 1710;
+    private const int AfterLabOutput = 1810;
+
+    // Extend the task list before the game sizes its arrays and builds its index.
+    // Both dispatchers then use the same native barriers, including on exception paths.
+    [HarmonyTranspiler]
+    [HarmonyPatch(typeof(ThreadManager), "SetTaskEnumType")]
+    private static IEnumerable<CodeInstruction> AddFactoryPhases(IEnumerable<CodeInstruction> instructions)
+    {
+        var code = new List<CodeInstruction>(instructions);
+        var getValues = AccessTools.Method(typeof(Enum), nameof(Enum.GetValues), new[] { typeof(Type) });
+        var getName = AccessTools.Method(typeof(Enum), nameof(Enum.GetName), new[] { typeof(Type), typeof(object) });
+        var values = code.Single(op => op.Calls(getValues));
+        var name = code.Single(op => op.Calls(getName));
+        values.operand = AccessTools.Method(typeof(PlanetLifecycleRuntimePatches), nameof(TaskValues));
+        name.operand = AccessTools.Method(typeof(PlanetLifecycleRuntimePatches), nameof(TaskName));
+        return code;
+    }
+
+    internal static Array TaskValues(Type type)
+    {
+        var values = Enum.GetValues(type);
+        if (type != typeof(EGameLogicTask)) return values;
+        int[] tasks = (int[])values;
+        if (Array.IndexOf(tasks, AfterFacilities) >= 0 || Array.IndexOf(tasks, AfterLabOutput) >= 0)
+            throw new InvalidOperationException("Factory phase numbers overlap native game tasks.");
+        var result = new int[tasks.Length + 2];
+        tasks.CopyTo(result, 0);
+        result[tasks.Length] = AfterFacilities;
+        result[tasks.Length + 1] = AfterLabOutput;
+        Array.Sort(result);
+        return result;
+    }
+
+    private static string? TaskName(Type type, object value) => type == typeof(EGameLogicTask) ? value switch
+    {
+        AfterFacilities => "DSPCoreFactoryUpdate",
+        AfterLabOutput => "DSPCoreAfterLabOutput",
+        _ => Enum.GetName(type, value)
+    } : Enum.GetName(type, value);
+
     // ProcessFrame invokes each task once with ordinal -1 on the main thread. Its
     // barrier is after each task ending in zero, not after the last worker callback.
     [HarmonyPostfix]
@@ -759,8 +801,8 @@ internal static class PlanetLifecycleRuntimePatches
                 for (int i = 0; i < ___factoryCount; i++)
                     PlanetLifecycleRuntime.PreUpdate(___factories[i], ___timei, ___factories[i] == ___localLoadedFactory);
                 break;
-            case 1751 when PlanetLifecycleRuntime.HasUpdate || EntityLifecycleRuntime.HasUpdate:
-                // The 1700 barrier covers facility production (1601).
+            case AfterFacilities when PlanetLifecycleRuntime.HasUpdate || EntityLifecycleRuntime.HasUpdate:
+                // 1700 joins production. Workers wait at 1710 before transport.
                 for (int i = 0; i < ___factoryCount; i++)
                 {
                     var factory = ___factories[i];
@@ -769,8 +811,8 @@ internal static class PlanetLifecycleRuntimePatches
                     PlanetLifecycleRuntime.Update(factory, ___timei, active);
                 }
                 break;
-            case 2000 when PlanetLifecycleRuntime.HasPost || EntityLifecycleRuntime.HasPost:
-                // The 1800 barrier covers lab output.
+            case AfterLabOutput when PlanetLifecycleRuntime.HasPost || EntityLifecycleRuntime.HasPost:
+                // 1800 joins lab output. Workers wait at 1810 before inserters.
                 for (int i = 0; i < ___factoryCount; i++)
                 {
                     EntityLifecycleRuntime.PostUpdate(___factories[i], ___timei);

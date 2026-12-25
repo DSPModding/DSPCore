@@ -110,11 +110,11 @@ internal static class PickerSurfaceUpgrade
 
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(UIReplicatorWindow), "RefreshRecipeIcons")]
-    private static IEnumerable<CodeInstruction> UIReplicatorWindowRefreshRecipeIcons(IEnumerable<CodeInstruction> instructions) => Grid(instructions, false);
+    private static IEnumerable<CodeInstruction> UIReplicatorWindowRefreshRecipeIcons(IEnumerable<CodeInstruction> instructions) => Grid(instructions, false, resizeRows: true);
 
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(UIReplicatorWindow), "TestMouseRecipeIndex")]
-    private static IEnumerable<CodeInstruction> UIReplicatorWindowTestMouseRecipeIndex(IEnumerable<CodeInstruction> instructions) => Grid(instructions, false);
+    private static IEnumerable<CodeInstruction> UIReplicatorWindowTestMouseRecipeIndex(IEnumerable<CodeInstruction> instructions) => Grid(instructions, false, resizeRows: true);
 
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(UIReplicatorWindow), "SetSelectedRecipeIndex")]
@@ -126,7 +126,7 @@ internal static class PickerSurfaceUpgrade
 
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(UILootFilter), "RefreshIcons")]
-    private static IEnumerable<CodeInstruction> UILootFilterRefreshIcons(IEnumerable<CodeInstruction> instructions) => Grid(instructions, true);
+    private static IEnumerable<CodeInstruction> UILootFilterRefreshIcons(IEnumerable<CodeInstruction> instructions) => Grid(instructions, true, resizeRows: true);
 
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(UILootFilter), "OnPickAllButtonClick")]
@@ -138,7 +138,7 @@ internal static class PickerSurfaceUpgrade
 
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(UILootFilter), "TestMouseIndex")]
-    private static IEnumerable<CodeInstruction> UILootFilterTestMouseIndex(IEnumerable<CodeInstruction> instructions) => Grid(instructions, true);
+    private static IEnumerable<CodeInstruction> UILootFilterTestMouseIndex(IEnumerable<CodeInstruction> instructions) => Grid(instructions, true, resizeRows: true);
 
     [HarmonyTranspiler]
     [HarmonyPatch(typeof(UILootFilter), "RepositionGridText")]
@@ -148,14 +148,14 @@ internal static class PickerSurfaceUpgrade
     [HarmonyPatch(typeof(UILootFilter), "_OnUpdate")]
     private static IEnumerable<CodeInstruction> UILootFilter_OnUpdate(IEnumerable<CodeInstruction> instructions) => Grid(instructions, true);
 
-    private static IEnumerable<CodeInstruction> Grid(IEnumerable<CodeInstruction> instructions, bool loot)
+    private static IEnumerable<CodeInstruction> Grid(IEnumerable<CodeInstruction> instructions, bool loot, bool resizeRows = false)
     {
         var code = new List<CodeInstruction>(instructions);
         for (var i = 0; i < code.Count; i++)
         {
             var op = code[i];
             if (op.LoadsConstant(14)) { op.opcode = OpCodes.Ldsfld; op.operand = loot ? LootColumns : Columns; }
-            if (op.LoadsConstant(8) && IsRowBound(code, i)) { op.opcode = OpCodes.Ldsfld; op.operand = loot ? LootRows : Rows; }
+            if (resizeRows && op.LoadsConstant(8) && IsRowBound(code, i, loot)) { op.opcode = OpCodes.Ldsfld; op.operand = loot ? LootRows : Rows; }
             // Only translate currentType + 1, preserving the drop-only and pick-mode branches.
             if (loot && i >= 2 && op.opcode == OpCodes.Add && code[i - 1].LoadsConstant(1) && code[i - 2].LoadsField(LootType))
             {
@@ -168,13 +168,22 @@ internal static class PickerSurfaceUpgrade
         return code;
     }
 
-    private static bool IsRowBound(List<CodeInstruction> code, int index)
+    private static bool IsRowBound(List<CodeInstruction> code, int index, bool loot)
     {
-        if (index + 1 >= code.Count || code[index + 1].opcode.FlowControl != FlowControl.Cond_Branch) return false;
-        // Only widen row checks in the vicinity of the corresponding column check.
-        for (int i = System.Math.Max(0, index - 12); i < index; i++)
-            if (Equals(code[i].operand, Columns) || Equals(code[i].operand, LootColumns)) return true;
-        return false;
+        if (index + 1 >= code.Count) return false;
+        if (loot)
+        {
+            // currentType < 2 ? 8 : 9. Keep the special drop page at nine rows.
+            return index >= 5 && code[index - 5].LoadsField(LootType) && code[index - 4].LoadsConstant(2) &&
+                code[index - 3].opcode.FlowControl == FlowControl.Cond_Branch && code[index - 2].LoadsConstant(9) &&
+                code[index - 1].opcode.FlowControl == FlowControl.Branch &&
+                (code[index + 1].opcode == OpCodes.Stloc_0 || code[index + 1].opcode == OpCodes.Stloc_1);
+        }
+        // Rendering tests rows first, hit testing checks columns first. Both bounds branch to the same exit.
+        bool UpperBound(int i) => code[i].opcode == OpCodes.Bge || code[i].opcode == OpCodes.Bge_S;
+        if (!UpperBound(index + 1)) return false;
+        return index >= 3 && Equals(code[index - 3].operand, Columns) && UpperBound(index - 2) ||
+            index + 4 < code.Count && code[index + 3].LoadsConstant(14) && UpperBound(index + 4);
     }
 
     [HarmonyPostfix]

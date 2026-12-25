@@ -515,6 +515,8 @@ public sealed class GalaxyData
 
 public delegate int PlanetFactoryInsertIntoHandler(PlanetFactory factory, int entityId, int offset, int itemId, byte itemCount, byte itemInc, out byte remainInc);
 
+public sealed class ThreadManager { }
+public enum EGameLogicTask { Construction = 1400, Facility = 1601, Enemy = 1651, Research = 1700, Transport = 1751, Output = 1800, Inserter = 2000 }
 public sealed class GameLogic
 {
     public GameLogic threadController => this;

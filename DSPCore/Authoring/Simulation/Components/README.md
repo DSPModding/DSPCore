@@ -1,5 +1,7 @@
 # 实体组件
 
+启用多线程时，工作线程调用 `PowerUpdate`，多个工厂可能并发执行。访问共享状态要同步，Unity UI 操作留给主线程。多线程下 `Update` 和 `PostUpdate` 在两次同步屏障之间由主线程调用。
+
 登记时只写本地键，例如 `storage`。框架保存时自动带上模组 GUID，两个模组可用同名键。旧数据只有短键时，仅在归属唯一时读取。用 `mod.TryGetComponent<T>(factory, entityId, key, out var component)` 查询本模组实例。
 
 Components 模块让模组把自定义逻辑挂到星球工厂里的具体实体上。作者可用 `mod.RegisterComponent<TComponent>(...)` 注册带无参构造函数的组件；构造时需要上下文可传入自定义工厂。DSPCore 会在实体创建时按 item id、model index 或 `PrefabDesc` 条件创建组件，并在实体移除、工厂 tick 和存档导入导出时转发生命周期。

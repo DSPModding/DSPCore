@@ -71,8 +71,8 @@ public abstract class CoreFactoryComponent
     }
 
     /// <summary>
-    /// 电力阶段更新。
-    /// Updates during the power phase.
+    /// 多线程模式下由工作线程调用，不同工厂可能并发执行，禁止在这里操作 Unity UI。
+    /// Runs on worker threads across factories in parallel mode, so synchronize shared state and avoid Unity UI calls.
     /// </summary>
     /// <param name="time">游戏 tick。Game tick.</param>
     /// <param name="isActive">工厂是否活跃。Whether the factory is active.</param>
