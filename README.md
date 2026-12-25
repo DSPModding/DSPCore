@@ -12,9 +12,9 @@
 
 在游戏「设置 → 模组设置 → DSPCore」点击「导出布局快照」，将打开的文件夹中的 `dspcore-layout-snapshot.json` 和 `layout-iconset.png` 拖进编辑器，即可查看配方网格、物品网格、科技树和信号。无需修改 CFG 或重启游戏。
 
-要查原型来自哪个模组，在「工程管理」里添加本地工程或公开 GitHub 仓库。要调整窗口，先在游戏里打开目标页面，再导出并载入 `dspcore-ui-snapshot.json`。具体接入方式见 [UI 框架](DSPCore/Authoring/Interface/UI/README.md)。
+编辑器界面使用简体中文。要查原型来自哪个模组，在「工程管理」里添加本地工程或公开 GitHub 仓库。要调整窗口，先在游戏里打开目标页面，再导出并载入 `dspcore-ui-snapshot.json`。具体接入方式见 [UI 框架](DSPCore/Authoring/Interface/UI/README.md)。
 
-离线使用时，双击 `BepInEx/plugins/DSPCore/LayoutEditor/index.html`。需要每次启动自动导出时，参阅[编辑器使用说明](tools/DSPCore.LayoutEditor/README.md)。
+手动安装后双击 `BepInEx/plugins/DSPCore/LayoutEditor/index.html` 即可离线使用。管理器安装时，在当前配置的 `BepInEx/plugins` 下找到 `DSPCore.dll`，打开同目录下的 `LayoutEditor/index.html`。见[编辑器说明](tools/DSPCore.LayoutEditor/README.md)。
 
 ## 玩家指南
 
@@ -22,13 +22,15 @@
 
 用 r2modman 或 Thunderstore 安装 `DSPModding-DSPCore` 及其依赖，然后重启游戏。手动安装时，把压缩包里的 `patchers` 和 `plugins` 合并到当前配置的 `BepInEx` 目录，保留子目录结构。
 
+手动安装后检查 `BepInEx/patchers/DSPCore.Preloader.dll` 和 `BepInEx/plugins/DSPCore/DSPCore.dll`。保留主库同目录的 `DSPCore.xml`、`LayoutEditor/` 和 `bridges/DSPCore.NebulaAdapter.bridge`。
+
 - 其他模组依赖的 CommonAPI、LDBTool、DSPModSave 和 BuildBarTool 可以继续启用。
 - 多人游戏请另装 Nebula。DSPCore 检测到 Nebula 后会自动加载包内的联机适配器。
 
 ### 常见问题
 
 - **在哪里改设置？** 打开游戏设置里的「模组设置」，选择模组名称。这里只有作者公开的选项。快捷键在「控制」页修改。
-- **怎么换建造栏里的物品？** 默认按住左 Ctrl 点击槽位即可选择物品。按住左 Alt 并将鼠标移到槽位上即可清空。
+- **怎么换建造栏里的物品？** 默认按住左 Ctrl 点击槽位选择物品。清空时先指向目标槽，再按左 Alt。按住两键点击槽位可恢复默认绑定。
 - **换电脑要复制哪些存档？** 请一起复制同名的 `.dsv` 和 `.dspcore` 文件，后者保存模组数据。
 - **游戏报错怎么办？** 在报错窗口点击 **Copy**，向模组作者反馈时附上诊断报告、模组版本和触发错误的操作。
 
@@ -47,7 +49,7 @@
 
 | 路径 | 作用 |
 | --- | --- |
-| `<存档目录>/<存档名>.dspcore` | 每个存档独立的模组状态（实体组件、星球/星系系统、建造栏覆盖、稳定 ID 快照与模组自定义存档） |
+| `<存档目录>/<存档名>.dspcore` | 对应世界的模组数据，包括实体组件和模组登记的进度 |
 | `BepInEx/config/DSPCore/StableProtoIds.tsv` | 字符串稳定 ID 到运行时整数 ID 的持久化映射表 |
 | `BepInEx/config/DSPCore/GlobalData/<guid>.dspcore` | 跨存档全局数据（不随单个存档删除或自动存档轮换） |
 | `BepInEx/config/DSPCore/keybinds.dat` | 扩展快捷键的玩家自定义按键覆盖 |
@@ -59,7 +61,9 @@
 
 ## 模组作者快速上手
 
-在面向 .NET Framework 4.7.2 的 BepInEx 项目中引用 `plugins/DSPCore/DSPCore.dll`，再用 `using DSPCore;` 引入框架。下面的示例从插件加载开始，演示如何注册模组内容。
+新建 BepInEx 类库，目标框架设为 `net472`。示例使用 C# 12 集合表达式，请使用支持该版本的编译器并设置 `<LangVersion>12.0</LangVersion>`。引用当前配置的 `BepInEx/core/BepInEx.dll`、游戏的 `Assembly-CSharp.dll`、所需 Unity 程序集和实际安装的 `DSPCore.dll`，设置 `<Private>false</Private>`。保留同版本的 `DSPCore.xml` 供 IDE 查询签名。
+
+玩家包提供运行库、XML 和离线编辑器。`plugins/DSPCore/Developer/` 内含起步工程、PDF 手册、[Vanilla 模板](Templates/Vanilla/)、[模块示例](DSPCore/Authoring/) 和 [AI 接入指南](DSPCore/Authoring/AI.md)。构建后把自己的 DLL 和资源放进当前配置的 `BepInEx/plugins/<模组名>/`，重启游戏，查看 `BepInEx/LogOutput.log`。
 
 ### 添加一组由同一科技解锁的内容
 
@@ -73,12 +77,12 @@
 | 添加内部物品 | `data.CreateHiddenItem(key, type, stackSize)` | 隐藏格位，可按需添加图标和标签。 |
 | 复用已有建筑 | `data.CloneBuilding(key, sourceItemId)` | 一次克隆物品和模型，按需修改格位和文本标签。 |
 | 添加建筑 | `data.CreateBuilding(key, prefabPath, stackSize, iconPath, iconTag, gridIndex)` | 自动关联模型。用 `.BuildBar(4)` 让框架在第 4 类排位。 |
-| 添加配方 | `data.CreateRecipe("core", [new(plate, 2)], [new(core)])` | 两个数组依次是原料和产物。名称键默认为配方稳定键，首产物提供标签和格位，图标交给游戏处理。 |
+| 添加配方 | `data.CreateRecipe("core", ERecipeType.Assemble, 2, [new(plate, 2)], [new(core)])` | 两个数组依次是原料和产物。名称键默认为配方稳定键，首产物提供标签和格位，图标交给游戏处理。 |
 | 解锁配方 | `data.CreateTech(key, cost).UnlockRecipe(recipe.Id)` | 一项科技可连续解锁多条配方。按时长和总量用 `ResearchCost.Seconds`，按哈希总量和每哈希点数用 `ResearchCost.Hash`。 |
 
-通过 `TabSlot.Vanilla(1)`、`TabSlot.Vanilla(2)` 或 `mod.RegisterTab(id, titleKey, iconPath)` 取得分页。格位由 `tab.GridIndex(row, index)` 生成，明确隐藏才传 0。科技位置可用布局编辑器确认后导出 C#。跨模组引用和更多示例见[构建器文档](DSPCore/Authoring/Content/Builders/README.md)。使用 AI 辅助开发时可提供[模组开发指南](DSPCore/Authoring/AI.md)。
+用 `TabSlot.Vanilla(1)`、`TabSlot.Vanilla(2)` 或 `mod.RegisterTab(id, titleKey, iconPath)` 取得分页。`tab.GridIndex(row, index)` 接受行 1–9、列 1–99。格位 0 表示隐藏。用 `CreateHiddenItem` 省略图标和标签。文本标签不区分大小写。见[构建器](DSPCore/Authoring/Content/Builders/README.md)。
 
-**起步层**用 `DspCore.Bind(this)` 取得 `mod`，绑定资源并在 `mod.Data` 中创建内容。**进阶层**用 `mod` 登记窗口、设置、实体组件、建造栏和存档。**生态层**按需接入 `Interop`、`Multiplayer`、`Production` 和旧档迁移。遇到冲突时从 `Errors.BuildDiagnosticText()` 查看双方及目标。
+配方时间按每秒 60 帧换算，传入正有限秒数，结果限 1–21474 帧。原料和产物数组均不能为空，数量须为正。默认允许手搓和增产，分别用 `.Handcraft(false)` 和 `.Productive(false)` 关闭。研究消耗按每秒 60 哈希、每件 3600 点换算。`ResearchCost.Seconds(300, new ItemAmount(6001, 200))` 与 `ResearchCost.Hash(18000, new ItemAmount(6001, 40))` 等价，无法整除为每哈希整数点数的总量会被拒绝。
 
 ### 1. 新模组基础模板（必选 / 推荐 / 可选）
 
@@ -90,8 +94,8 @@
 | **必选** | `var mod = DspCore.Bind(this);` | 在 `Awake()` 中绑定模组上下文（复用 GUID、资源根、程序集与独立 `.cfg`），后续所有 DSPCore 注册都挂在 `mod` 上；**不需要**再像 CommonAPI 那样用 `using (StartModLoad(...))` 包裹作用域 |
 | **推荐** | `mod.SetDisplayName(key)` + `xxx.Resource.dll` | 玩家可见文案优先传本地化键，支持明文的参数以各接口说明为准；翻译（8 国语言 `Locale/zh-CN.json` … `ru-RU.json`）与图片统一嵌入附属资源 DLL（`MyMod.Resource.dll`），保持主 DLL 仅含代码、体积最小，方便其他模组直接引用写兼容；`SetDisplayName` 不填时自动回退到插件名/GUID |
 | **推荐（JSON 依赖）** | 复用游戏自带 `Newtonsoft.Json.dll` | 戴森球本体已在 `DSPGAME_Data\Managed\Newtonsoft.Json.dll` 内置 `13.0.2`（`AssemblyVersion=13.0.0.0`）。模组如需使用 `Newtonsoft.Json`，请直接引用游戏目录该 DLL（`<Private>false</Private>`）或 NuGet 加 `ExcludeAssets="runtime"`，**切勿打包进 Thunderstore ZIP**（避免审核拦截）；翻译 JSON 加载则由 DSPCore 零依赖内置解析器完成 |
-| **推荐（按性质）** | `DspCore.Bind(this).SetCompetitiveUploadBlocked()` | 涉及数值改动或新内容的模组建议调用：仅阻断银河系/排行榜竞争上传，同时**保留本地与 Steam 成就正常解锁**；纯 UI/信息类模组可不调用 |
-| **按需** | `DspCore.Bind(this).Exclusive(ExclusiveDomain.TechTreeOverhaul)` | 绑定时声明额外的独占范围。原版整体重制调用 `mod.AsVanillaOverhaul()` |
+| **推荐（按性质）** | `mod.SetCompetitiveUploadBlocked()` | 涉及数值改动或新内容的模组建议调用：仅阻断银河系/排行榜竞争上传，同时**保留本地与 Steam 成就正常解锁**；纯 UI/信息类模组可不调用 |
+| **按需** | `mod.Exclusive(ExclusiveDomain.TechTreeOverhaul)` | 绑定时声明额外的独占范围。原版整体重制调用 `mod.AsVanillaOverhaul()` |
 | **可选（按需）** | `mod.OptionsSection(...)` | 在分区或单个配置项上调用 `.ShowInSettings()`，即可在模组设置页显示。其余配置项只写入配置文件。 |
 
 下面的插件会在模组设置页显示一个数值选项，无需额外的资源 DLL。把示例 GUID 换成自己的模组标识。
@@ -126,7 +130,7 @@ mod.SetDisplayName("mod.quantum.title");
 
 ### 2. 用流式构建器添加物品、建筑、配方与科技
 
-在上面的 `Awake()` 中继续使用 `mod.Data(...)` 即可（所有文本参数只传翻译 Key；DSPCore 自动按 `Data` → `DataUpdates` → `DataFinalFixes` → `DataPostLoad` 分阶段并批量提交）：
+在上面的 `Awake()` 中登记回调。`Data` 声明新内容，首轮初始化后在 `DataUpdates` 修改已有原型，`DataFinalFixes` 做最后修正，第二轮刷新后在 `DataPostLoad` 只读查询。每个阶段先满足 `After` / `Before` 依赖，再从可执行回调中按 `Priority` 从小到大、同值按登记顺序执行。请在当前回调内完成写入。
 
 ```csharp
 // 自定义分页（标题传 Key，图标支持虚拟路径或资源文件）
@@ -139,48 +143,37 @@ mod.Data(data =>
         "Assets/quantum/chip", "qchip", tab.GridIndex(1, 1))
         .Description("item.quantum_chip.desc");
 
-    data.CloneBuilding("quantum-assembler", sourceItemId: 2305)
+    var assembler = data.CloneBuilding("quantum-assembler", sourceItemId: 2305)
         .Grid(tab, row: 1, index: 2)
-        .BuildBar(category: 3)
+        .IconTag("qasm").BuildBar(4)
         .Icon("Assets/quantum/assembler")
         .ConfigurePrefab(prefab => prefab.assemblerSpeed = 10000 * speedMul.Value);
 
-    data.CreateRecipe("quantum-chip", [new(1305)], [new(chip)])
-        .TimeSeconds(2);
+    var chipRecipe = data.CreateRecipe("quantum-chip", ERecipeType.Assemble, 2, [new(1305)], [new(chip)]);
+    var machineRecipe = data.CreateRecipe("quantum-assembler", ERecipeType.Assemble, 3,
+        [new(2305), new(chip, 2)], [new(assembler)]);
 
     data.CreateTech("quantum-tech", ResearchCost.Seconds(60, new ItemAmount(6004, 10)))
         .Description("tech.quantum_crafting.desc", "tech.quantum_crafting.conclusion")
+        .Page(TechPage.Technology).Icon(data.GetTech(1312).IconPath).Position(45, -12)
         .PreTech(1312)
-        .UnlockRecipe("quantum-chip");
+        .UnlockRecipe(chipRecipe.Id).UnlockRecipe(machineRecipe.Id);
 });
 ```
 
 ### 3. 跨模组联动（无硬引用 DLL）
 
-两个大型模组可以通过 `DataUpdates` + `"modGuid:key"` 引用彼此的物品/配方，并通过 `Interop` 调用命令或订阅事件：
+可选兼容在 `DataUpdates` 查询对方物品。插件已加载，也可能没有登记目标原型。强依赖用 `GetItem`，缺失时会抛出异常。
 
 ```csharp
-// 模组 A：提供命令并发布事件
-mod.RegisterCommand<int, int>("get-bonus", planetId => CalcBonus(planetId), "查询星球量子加成");
-mod.Publish("reactor-overloaded", planetId);
-
-// 模组 B：无需引用模组 A 的 DLL，直接按字符串键联动
 mod.DataUpdates(data =>
 {
-    if (data.TryGetItemId("com.example.quantum:quantum-chip", out var chipId) &&
-        data.TryGetItemId("super-core-item", out var coreId))
-    {
-        data.CreateRecipe("super-core", [new(chipId, 2)], [new(coreId)]).TimeSeconds(3);
-    }
+    if (data.TryGetItem("com.example.quantum:quantum-chip", out var chip))
+        chip.StackSize = 300;
 }, o => o.After("com.example.quantum"));
-
-mod.Subscribe<int>("com.example.quantum:reactor-overloaded", planetId => OnOverload(planetId));
-
-if (Interop.TryInvoke<int, int>("com.example.quantum:get-bonus", planetId, out var bonus))
-{
-    // 使用模组 A 的加成值
-}
 ```
+
+强依赖原料可在自己的 `Data` 配方里写 `new ItemAmount("com.example.quantum:quantum-chip", 2)`。双方约定的命令与事件见 [Interop](DSPCore/Authoring/Foundation/Interop/README.md)。保留订阅句柄，卸载时释放。
 
 ### 4. 游戏存档、模拟组件与蓝图参数
 
@@ -192,14 +185,28 @@ mod.Save.Register(reader => charges = reader?.ReadInt32() ?? 0,
 // 按字符串键把自定义实体组件挂到自定义建筑（无 EntityData 结构体膨胀，运行时无锁 O(1) 查询）
 mod.RegisterComponentForItem<QuantumAssemblerComponent>("assembler", "quantum-assembler");
 
-// 蓝图复制粘贴参数块（追加到 BuildingParameters.parameters 尾部，不与其他模组抢固定槽位）
-mod.RegisterBlueprint(
-    "mode",
-    copy: (factory, entityId) => new[] { ReadMode(factory, entityId) },
-    paste: (factory, entityId, data) => WriteMode(factory, entityId, data[0]));
+// QuantumAssemblerComponent 继承 CoreFactoryComponent，提供 int 类型的 Mode。
+mod.RegisterBlueprint("mode",
+    (factory, id) => mod.TryGetComponent<QuantumAssemblerComponent>(factory, id, "assembler", out var part)
+        ? new[] { part.Mode } : null,
+    Apply, options =>
+    {
+        options.CanPaste = (factory, id, values) => values.Length == 1 && values[0] is 0 or 1
+            && mod.TryGetComponent<QuantumAssemblerComponent>(factory, id, "assembler", out _);
+        options.ApplyPrebuild = Apply;
+    });
+
+void Apply(PlanetFactory factory, int id, int[] values)
+{
+    if (values.Length == 1 && values[0] is 0 or 1 &&
+        mod.TryGetComponent<QuantumAssemblerComponent>(factory, id, "assembler", out var part))
+        part.Mode = values[0];
+}
 ```
 
-> **大型工业模组性能提示**：若你的模组会在单星区生成数万台同类型自定义机器，推荐注册一个 `CorePlanetSystem` 自行维护 `struct[]` 紧凑数据池，而不是为每台机器分配一个独立的托管 `CoreFactoryComponent` 对象。
+新游戏或确认缺块时读取器为 `null`，每次加载都要重建本档默认值。只在开局执行的操作用 `mod.OnNewGame`。玩家设置用 Config，跨档筛选等状态由模组主动调用 `mod.GlobalData.Load` 和 `mod.GlobalData.Save`。
+
+上例只允许向已有对应组件的实体粘贴。直接粘贴到负编号预建筑需要单独的目标校验。蓝图建成后由 `ApplyPrebuild` 接收新实体编号。批量机器可用 `mod.OnFactoryTick`，由模组维护每座工厂的数据。
 
 ---
 
@@ -228,10 +235,13 @@ mod.RegisterBlueprint(
 | 能力 | 推荐入口 | 说明 | 文档 |
 | --- | --- | --- | --- |
 | 流式构建器 | `data.CreateItem` / `CloneItem` / `CloneBuilding` / `CreateRecipe` / `CreateTech` | 字符串稳定 ID、延迟符号解析、一键克隆建筑与自动派生缓存重建 | [Builders](DSPCore/Authoring/Content/Builders/README.md) |
-| 三阶段数据管线 | `mod.Data` / `mod.DataUpdates` / `mod.DataFinalFixes` | Factorio 风格三阶段回调，支持 `After` / `Before` 模组依赖拓扑排序 | [DataPhases](DSPCore/Authoring/Content/DataPhases/README.md) |
+| 四个数据阶段 | `mod.Data` / `mod.DataUpdates` / `mod.DataFinalFixes` / `mod.DataPostLoad` | 声明、修改、最终修正、只读查询 | [DataPhases](DSPCore/Authoring/Content/DataPhases/README.md) |
+| 内容文件 | `mod.ImportContentFile` / `mod.ImportEmbeddedContent` | 从模组目录或程序集导入编辑器 JSON | [数据阶段](DSPCore/Authoring/Content/DataPhases/README.md) |
+| 自定义矿脉与星球主题 | `mod.CreateVein` / `mod.ModifyPlanetTheme` / `theme.SetVeinDistribution` | 稳定分配 15..63 中的编号，必选普通或珍奇分区，自动着色，生成分布单独设置 | [Veins](DSPCore/Authoring/Content/Veins/README.md) / [PlanetThemes](DSPCore/Authoring/Content/PlanetThemes/README.md) |
 | 原型查询与修改 | `data.GetItem` / `GetRecipe` / `GetTech` / `TryGetItemId` | 阶段感知查询（支持整数 ID 与 `"modGuid:key"` 跨模组字符串键） | [ProtoAccess](DSPCore/Authoring/Content/ProtoAccess/README.md) |
 | 底层原型注册 | `data.RegisterItem` / `ProtoStableId` / `ProtoIds` | 聚合注册、稳定 ID 分配与别名迁移（`< 12000` 安全区间） | [ProtoRegistration](DSPCore/Authoring/Content/ProtoRegistration/README.md) |
 | 物品 / 配方 / 科技 / 指引 | `ItemProto` / `RecipeProto` / `TechProto` 扩展方法，`data.RegisterTutorial` / `data.CreateTutorial` | 链式配置原型，用已有对象注册指引或按稳定键创建指引 | [Items](DSPCore/Authoring/Content/Items/README.md) · [Recipes](DSPCore/Authoring/Content/Recipes/README.md) · [Techs](DSPCore/Authoring/Content/Techs/README.md) · [Tutorials](DSPCore/Authoring/Content/Tutorials/README.md) |
+| 研究矩阵 | `mod.RegisterMatrix(itemId, color)` / `Matrices.TryGetIndex` | 将已有物品登记为研究矩阵，保持登记顺序以兼容存档库存 | [Matrices](DSPCore/Authoring/Content/Matrices/README.md) |
 | 游戏枚举扩展 | `mod.RegisterRecipeType` / `mod.RegisterItemType`、`SetCustomItemType` | 自定义配方类型过滤（跨星球安全）与预留自定义物品类型槽位 | [GameEnums](DSPCore/Authoring/Content/GameEnums/README.md) |
 | 模型与预制体 | `data.CloneModel(...)`、`data.RecolorModel(...)`、`data.ImportModel(...)` | 深拷贝数组字段的 `ModelProto`/`PrefabDesc` 克隆并自动重建 `modelArray` 与 `PrefabDescByModelIndex` | [Models](DSPCore/Authoring/Content/Models/README.md) |
 | 图标加载与绑定 | `mod.Resources.MountResourceAssembly` / `mod.Resources.MountAssetBundle` / `mod.Resources.MountIconDirectory` | 资源 DLL、AB 包和 PNG 目录共用虚拟路径，构建器可直接绑定图标 | [Icons](DSPCore/Authoring/Content/Icons/README.md) |
@@ -241,8 +251,8 @@ mod.RegisterBlueprint(
 | 能力 | 推荐入口 | 说明 | 文档 |
 | --- | --- | --- | --- |
 | 实体组件 | `mod.RegisterComponent<T>` / `mod.RegisterComponentForItem<T>` / `factory.TryGetComponent<T>` | 实体生命周期钩子、无锁 `O(1)` 稀疏查询、零 `EntityData` 膨胀与 `.dspcore` 持久化 | [Components](DSPCore/Authoring/Simulation/Components/README.md) |
-| 星球系统 | `mod.RegisterPlanetSystem<T>` / `factory.TryGetPlanetSystem<T>` | 按 `PlanetFactory` 管理的绘制/电力/工厂 Tick 与延迟恢复 | [Planets](DSPCore/Authoring/Simulation/Planets/README.md) |
-| 恒星与银河系统 | `mod.RegisterStarSystem<T>` / `mod.RegisterGalaxySystem<T>` / `star.TryGetStarSystem<T>` / `galaxy.TryGetGalaxySystem<T>` | 恒星与银河级模拟生命周期与持久化 | [Galaxy](DSPCore/Authoring/Simulation/Galaxy/README.md) |
+| 星球系统 | `mod.OnFactoryTick` / `mod.OnPowerTick` | 工厂生产、电力与绘制 | [Planets](DSPCore/Authoring/Simulation/Planets/README.md) |
+| 恒星与银河系统 | `mod.OnStarTick` / `mod.OnGalaxyTick` | 模拟阶段订阅 | [Galaxy](DSPCore/Authoring/Simulation/Galaxy/README.md) |
 | 蓝图参数块 | `mod.RegisterBlueprint` | 追加式 tagged block，在复制/蓝图/粘贴/预建筑落地全链路保真 | [Blueprints](DSPCore/Authoring/Simulation/Blueprints/README.md) |
 | 堆叠修饰器 | `mod.RegisterStackModifier` / `mod.RefreshStacks` | 分别调整背包、储物箱和物流配送栏的单格容量 | [Stacks](DSPCore/Authoring/Simulation/Stacks/README.md) |
 | 增产修饰器 | `mod.RegisterProliferatorModifier` | 按喷涂点数调整额外产出、加速和耗电 | [Proliferators](DSPCore/Authoring/Simulation/Proliferators/README.md) |
@@ -252,16 +262,14 @@ mod.RegisterBlueprint(
 | 巨构渲染 | `StellarVirtualMapping`、`VirtualMappedMesh.Draw(...)` | 按相机距离逐顶点映射，让远处巨构与戴森壳保持正确遮挡 | [逐顶点映射](DSPCore/Authoring/Simulation/MegaStructures/README.md#逐顶点映射) |
 | 虚拟工厂统计 | `mod.RegisterVirtualStatSource(key, starIndex, titleKey)` / `mod.TryGetVirtualFactoryStat` / `mod.TryGetVirtualTrafficStat` | 将轨道生产和研究来源纳入原版统计、图表与提示 | [Statistics](DSPCore/Authoring/Simulation/Statistics/README.md) |
 | 物流运输船 | `mod.RegisterLogisticsShipModifier` / `mod.RegisterLogisticsTripEnergyModifier` | 逐船组合巡航和曲速速度，按航程调整耗电 | [Logistics](DSPCore/Authoring/Simulation/Logistics/README.md) |
-| 内容文件 | `mod.ImportContentFile` / `mod.ImportEmbeddedContent` | 从模组目录或程序集导入编辑器 JSON | [数据阶段](DSPCore/Authoring/Content/DataPhases/README.md) |
-| 模组悬浮球 | `mod.AddHudEntry(id, titleKey, onClick)` | 可拖动、可折叠的共享入口 | [界面](DSPCore/Authoring/Interface/UI/README.md) |
-| 自定义矿脉与星球主题 | `mod.CreateVein` / `mod.ModifyPlanetTheme` / `theme.SetVeinDistribution` | 稳定分配 15..63 中的编号，必选普通或珍奇分区，自动着色，生成分布单独设置 | [Veins](DSPCore/Authoring/Content/Veins/README.md) / [PlanetThemes](DSPCore/Authoring/Content/PlanetThemes/README.md) |
-| 存档与跨档数据 | `mod.Save.Register(Load, Save)` / `mod.GlobalData.Load` / `mod.GlobalData.Save` / `SaveBlockFormat` | 随游戏保存本局进度，按需读写本模组跨档数据 |
+| 存档与跨档数据 | `mod.Save.Register(Load, Save)` / `mod.GlobalData.Load` / `mod.GlobalData.Save` / `SaveBlockFormat` | 随游戏保存本局进度，按需读写本模组跨档数据 | [Saves](DSPCore/Authoring/Simulation/Saves/README.md) |
 
 ### Interface（界面与交互）
 
 | 能力 | 推荐入口 | 说明 | 文档 |
 | --- | --- | --- | --- |
 | 分页投射 | `mod.RegisterTab` / `TabSlot.TryGet` | 分配 `TabSlot` 并投射到物品/配方/制造器/信号/标签图标五大原版界面 | [Tabs](DSPCore/Authoring/Interface/Tabs/README.md) |
+| 模组悬浮球 | `mod.AddHudEntry(id, titleKey, onClick)` | 可拖动、可折叠的共享入口 | [界面](DSPCore/Authoring/Interface/UI/README.md) |
 | 选择器弹窗 | `mod.PickItem()` / `mod.PickRecipe()` / `mod.PickSignal()` | 实时过滤、重复 `GridIndex` 兜底与动态行列扩容 | [Pickers](DSPCore/Authoring/Interface/Pickers/README.md) |
 | 多行建造栏 | `mod.RegisterBuildBarItem` / `ItemProtoBuilder.BuildBar` | 冲突显式策略、第 2 行+ 扩展按钮、玩家热键覆盖与 `RebindBuildBar` 导入 | [BuildBar](DSPCore/Authoring/Interface/BuildBar/README.md) |
 | 快捷键 | `mod.BindKey` | 组合键轮询、原版按键页 `BuiltinKey` 注入与独立 `keybinds.dat` 存储 | [KeyBinds](DSPCore/Authoring/Interface/KeyBinds/README.md) |
@@ -283,7 +291,7 @@ mod.RegisterBlueprint(
 
 | 旧库 | 运行时共存策略 | 推荐 DSPCore 替代 |
 | --- | --- | --- |
-| `CommonAPI` | [接管可投射的分页、按键和翻译](DSPCore/Compatibility/Takeover/README.md)，保留原编号和旧调用对象 | `ModContext`、`Builders`、`Tabs`、`KeyBinds`、`GameEnums`、`Components`、`PlanetSystems` |
+| `CommonAPI` | [接管可投射的分页、按键和翻译](DSPCore/Compatibility/Takeover/README.md)，保留原编号和旧调用对象 | `ModContext`、`Builders`、`Tabs`、`KeyBinds`、`GameEnums`、`Components`、`mod.OnFactoryTick` |
 | `LDBTool` | 按原型类型接管可用队列与编辑回调，冲突组保留旧处理 | `mod.Data` / `mod.DataUpdates` / `mod.DataFinalFixes` 与流式构建器 |
 | `DSPModSave` | 独立 `.dspcore` 存档互不干扰，兼容桥接旧 `.moddsv` 迁移导入 | `mod.Save.Register(Load, Save)` |
 | `BuildBarTool` | `UIBuildMenu.StaticLoad` 补丁排在其后，保护作者默认与玩家覆盖层 | `mod.RegisterBuildBarItem` / `ItemProtoBuilder.BuildBar` |
@@ -346,10 +354,11 @@ powershell -NoProfile -File tests/verify-public-api.ps1
 
 ### 3. Thunderstore 打包与包边界校验
 
-先运行 `dotnet build DSPCore.sln`（打包工具直接打包已有输出，不重新编译）：
+先构建 Release。打包器读取已有的同配置产物，省略程序参数时默认读取 Debug。
 
 ```bash
-dotnet run --project DSPCore.Packaging/DSPCore.Packaging.csproj
+dotnet build DSPCore.sln -c Release
+dotnet run --project DSPCore.Packaging/DSPCore.Packaging.csproj -c Release -- Release
 tests/verify-thunderstore-packages.sh
 tests/verify-multiplayer-adapter-boundaries.sh
 ```

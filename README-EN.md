@@ -12,9 +12,9 @@
 
 In **Settings → Mod Settings → DSPCore**, click **Export layout snapshot**. Drag `dspcore-layout-snapshot.json` and `layout-iconset.png` from the folder that opens into the editor to view recipe and item grids, the tech tree and signals. No configuration change or restart is needed.
 
-Add a local project or public GitHub repository in 工程管理 to trace proto ownership. To edit a window, open its page in the game before exporting, then load `dspcore-ui-snapshot.json`. See the [UI framework](DSPCore/Authoring/Interface/UI/README-EN.md) for integration.
+The editor interface is in Simplified Chinese. Add a local project or public GitHub repository in **工程管理** (Project management) to trace proto ownership. To edit a window, open its page in the game before exporting, then load `dspcore-ui-snapshot.json`. See the [UI framework](DSPCore/Authoring/Interface/UI/README-EN.md) for integration.
 
-For offline use, double-click `BepInEx/plugins/DSPCore/LayoutEditor/index.html`. See the [editor guide](tools/DSPCore.LayoutEditor/README-EN.md) to enable automatic export on startup.
+After manual installation, open `BepInEx/plugins/DSPCore/LayoutEditor/index.html` offline. With a mod manager, find `DSPCore.dll` under your profile’s `BepInEx/plugins` and open the adjacent `LayoutEditor/index.html`. See the [editor guide](tools/DSPCore.LayoutEditor/README-EN.md).
 
 ## For Players
 
@@ -22,13 +22,15 @@ For offline use, double-click `BepInEx/plugins/DSPCore/LayoutEditor/index.html`.
 
 Install `DSPModding-DSPCore` and its dependencies through r2modman or Thunderstore, then restart the game. For a manual install, merge the `patchers` and `plugins` folders into your profile’s `BepInEx` directory, keeping the subfolders intact.
 
+After a manual install, check for `BepInEx/patchers/DSPCore.Preloader.dll` and `BepInEx/plugins/DSPCore/DSPCore.dll`. Keep `DSPCore.xml`, `LayoutEditor/` and `bridges/DSPCore.NebulaAdapter.bridge` next to the main DLL.
+
 - Keep CommonAPI, LDBTool, DSPModSave and BuildBarTool enabled if other mods require them.
 - For multiplayer, install Nebula separately. DSPCore loads its bundled adapter when it detects Nebula.
 
 ### Common questions
 
 - **Where are the settings?** Open **Options → Mod Settings** and select a mod to see the options its author has made available. Change shortcuts under **Controls**.
-- **How do I customize the build bar?** By default, hold Left Ctrl and click a slot to choose an item. Hold Left Alt and hover over a slot to clear it.
+- **How do I customize the build bar?** By default, hold Left Ctrl and click to choose an item. To clear a slot, point to it first and press Left Alt. Hold both keys and click to restore the default binding.
 - **Which save files should I transfer?** Copy the `.dsv` file and the matching `.dspcore` file together. The latter contains mod data.
 - **How do I report an error?** Click **Copy** in the error window. Send the report to the mod author along with your mod versions and steps to reproduce the error.
 
@@ -47,7 +49,7 @@ Install `DSPModding-DSPCore` and its dependencies through r2modman or Thundersto
 
 | Path | Purpose |
 | --- | --- |
-| `<SaveFolder>/<SaveName>.dspcore` | Per-save sidecar storing entity components, planet/galaxy systems, build-bar overrides, stable ID snapshot, and mod save data |
+| `<SaveFolder>/<SaveName>.dspcore` | Per-world mod data, including entity components and registered progress |
 | `BepInEx/config/DSPCore/StableProtoIds.tsv` | Persistent mapping from string stable keys to runtime integer IDs |
 | `BepInEx/config/DSPCore/GlobalData/<guid>.dspcore` | Cross-save global storage (not rotated or deleted with individual game saves) |
 | `BepInEx/config/DSPCore/keybinds.dat` | Player overrides for extended mod key bindings |
@@ -59,7 +61,9 @@ Install `DSPModding-DSPCore` and its dependencies through r2modman or Thundersto
 
 ## Quick Start for Mod Authors
 
-In a BepInEx project targeting .NET Framework 4.7.2, reference `plugins/DSPCore/DSPCore.dll` and add `using DSPCore;`. The examples below walk through plugin startup and content registration.
+Create a BepInEx class library targeting `net472`. The examples use C# 12 collection expressions. Use a compatible compiler and set `<LangVersion>12.0</LangVersion>`. Reference your profile’s `BepInEx/core/BepInEx.dll`, the game’s `Assembly-CSharp.dll`, the Unity assemblies you use and the installed `DSPCore.dll` with `<Private>false</Private>`. Keep the matching `DSPCore.xml` beside the DLL for IDE help.
+
+The player ZIP includes the runtime, XML and offline editor. The `plugins/DSPCore/Developer/` folder includes the starter project, manuals, [Vanilla templates](Templates/Vanilla/), [module examples](DSPCore/Authoring/) and [AI integration guide](DSPCore/Authoring/AI.md). Copy your built DLL and assets into the active profile’s `BepInEx/plugins/<mod-name>/`, restart the game and check `BepInEx/LogOutput.log`.
 
 ### Unlock a set of items with one technology
 
@@ -73,12 +77,12 @@ To build this example, copy [zh-CN/Vanilla.cs](Templates/Vanilla/zh-CN/Vanilla.c
 | Add an internal item | `data.CreateHiddenItem(key, type, stackSize)` | Hidden from the grid. The icon and text tag are optional. |
 | Reuse a building | `data.CloneBuilding(key, sourceItemId)` | Clones its item and model. Override the cell and tag on the returned builder. |
 | Add a building | `data.CreateBuilding(key, prefabPath, stackSize, iconPath, iconTag, gridIndex)` | Links one model. Use `.BuildBar(4)` for automatic placement in category 4. |
-| Add a recipe | `data.CreateRecipe("core", [new(plate, 2)], [new(core)])` | Inputs precede outputs. The recipe key supplies its name. The first product supplies the tag and grid cell. The game handles the icon. |
+| Add a recipe | `data.CreateRecipe("core", ERecipeType.Assemble, 2, [new(plate, 2)], [new(core)])` | Inputs precede outputs. The recipe key supplies its name. The first product supplies the tag and grid cell. The game handles the icon. |
 | Unlock a recipe | `data.CreateTech(key, cost).UnlockRecipe(recipe.Id)` | Chain more unlocks as needed. Use `ResearchCost.Seconds` for base duration and total quantities or `ResearchCost.Hash` for total hashes and points per hash. |
 
-Get a page from `TabSlot.Vanilla(1)`, `TabSlot.Vanilla(2)` or `mod.RegisterTab(id, titleKey, iconPath)`. Use `tab.GridIndex(row, index)` for visible cells and 0 to hide an item. Preview technology positions in the layout editor and export C#. See [Builders](DSPCore/Authoring/Content/Builders/README-EN.md) and the [AI development guide](DSPCore/Authoring/AI.md).
+Get a page with `TabSlot.Vanilla(1)`, `TabSlot.Vanilla(2)` or `mod.RegisterTab(id, titleKey, iconPath)`. `tab.GridIndex(row, index)` accepts rows 1–9 and columns 1–99. Cell 0 hides the item. Use `CreateHiddenItem` to omit the icon and tag. Text tags match case-insensitively. See [Builders](DSPCore/Authoring/Content/Builders/README-EN.md).
 
-**Getting started** covers `DspCore.Bind(this)`, resources and content in `mod.Data`. **Advanced features** include windows, settings, components, the build bar and saves. **Ecosystem integration** covers `Interop`, `Multiplayer`, `Production` and legacy saves. Use `Errors.BuildDiagnosticText()` to identify conflicting mods and targets.
+Supply positive finite seconds at 60 ticks per second, with a result of 1–21474 ticks. Both arrays require at least one item and all counts must be positive. Handcrafting and proliferation default to enabled. Disable them with `.Handcraft(false)` and `.Productive(false)`. Research uses 60 hashes per second and 3600 points per item. `ResearchCost.Seconds(300, new ItemAmount(6001, 200))` equals `ResearchCost.Hash(18000, new ItemAmount(6001, 40))`. Totals must convert to whole points per hash.
 
 ### 1. New Mod Starter Template (Required vs. Recommended vs. Optional)
 
@@ -90,8 +94,8 @@ DSPCore separates **required conventions** from **opt-in capabilities** so new m
 | **Required** | `var mod = DspCore.Bind(this);` | Binds your scoped `ModContext` (GUID, asset root, assembly, `.cfg`) in `Awake()`. All DSPCore registrations attach to `mod`—no `using (StartModLoad(...))` scope block is needed |
 | **Recommended** | `mod.SetDisplayName(key)` + `xxx.Resource.dll` | Prefer localization keys for player-facing text. Individual APIs document when literal text is accepted. Pack per-language JSON files (`Locale/zh-CN.json` … `ru-RU.json`) and PNG icons into a companion resource DLL (`MyMod.Resource.dll`) so your main DLL stays code-only and lightweight for other mods to reference. Falls back to plugin name / GUID if omitted |
 | **Recommended (JSON)** | Reuse game-bundled `Newtonsoft.Json.dll` | DSP already ships `Newtonsoft.Json.dll` `13.0.2` (`AssemblyVersion=13.0.0.0`) under `DSPGAME_Data\Managed\`. Reference it with `<Private>false</Private>` or `ExcludeAssets="runtime"` and **never ship `Newtonsoft.Json.dll` in your Thunderstore ZIP**. Translation JSON loading uses DSPCore's built-in zero-dependency parser |
-| **Recommended (by mod type)** | `DspCore.Bind(this).SetCompetitiveUploadBlocked()` | Recommended for gameplay/balance/content mods: blocks Milky Way / leaderboard uploads while **keeping local and Steam achievements enabled**. Pure UI / utility mods can omit it |
-| **Optional** | `DspCore.Bind(this).Exclusive(ExclusiveDomain.TechTreeOverhaul)` | Declare additional exclusive domains at binding. Total conversions call `mod.AsVanillaOverhaul()`. Unresolved conflicts block new games, continuation and loading. |
+| **Recommended (by mod type)** | `mod.SetCompetitiveUploadBlocked()` | Recommended for gameplay/balance/content mods: blocks Milky Way / leaderboard uploads while **keeping local and Steam achievements enabled**. Pure UI / utility mods can omit it |
+| **Optional** | `mod.Exclusive(ExclusiveDomain.TechTreeOverhaul)` | Declare additional exclusive domains at binding. Total conversions call `mod.AsVanillaOverhaul()`. Unresolved conflicts block new games, continuation and loading. |
 | **Optional** | `mod.OptionsSection(...)` | Call `.ShowInSettings()` on a section or entry to make it visible in Mod Settings. Other entries stay in the configuration file. |
 
 This plugin adds a numeric option to Mod Settings without a companion resource DLL. Replace the sample GUID with your own.
@@ -126,7 +130,7 @@ mod.SetDisplayName("mod.quantum.title");
 
 ### 2. Adding Items, Buildings, Recipes & Techs with Fluent Builders
 
-Continue inside `Awake()` with `mod.Data(...)` (all text arguments accept pure localization keys; DSPCore runs `Data` → `DataUpdates` → `DataFinalFixes` → `DataPostLoad` in topological order and batches LDB rebuilds automatically):
+Register these callbacks in `Awake()`. Declare new content in `Data`. After initialization, edit existing protos in `DataUpdates` and finish corrections in `DataFinalFixes`. Read the rebuilt results in `DataPostLoad`. Within each phase, `After` and `Before` determine eligibility. Ready callbacks run in ascending `Priority` order, with ties in registration order. Finish writes inside the active callback.
 
 ```csharp
 // Custom tab (title key + virtual icon path or file)
@@ -139,48 +143,37 @@ mod.Data(data =>
         "Assets/quantum/chip", "qchip", tab.GridIndex(1, 1))
         .Description("item.quantum_chip.desc");
 
-    data.CloneBuilding("quantum-assembler", sourceItemId: 2305)
+    var assembler = data.CloneBuilding("quantum-assembler", sourceItemId: 2305)
         .Grid(tab, row: 1, index: 2)
-        .BuildBar(category: 3)
+        .IconTag("qasm").BuildBar(4)
         .Icon("Assets/quantum/assembler")
         .ConfigurePrefab(prefab => prefab.assemblerSpeed = 10000 * speedMul.Value);
 
-    data.CreateRecipe("quantum-chip", [new(1305)], [new(chip)])
-        .TimeSeconds(2);
+    var chipRecipe = data.CreateRecipe("quantum-chip", ERecipeType.Assemble, 2, [new(1305)], [new(chip)]);
+    var machineRecipe = data.CreateRecipe("quantum-assembler", ERecipeType.Assemble, 3,
+        [new(2305), new(chip, 2)], [new(assembler)]);
 
     data.CreateTech("quantum-tech", ResearchCost.Seconds(60, new ItemAmount(6004, 10)))
         .Description("tech.quantum_crafting.desc", "tech.quantum_crafting.conclusion")
+        .Page(TechPage.Technology).Icon(data.GetTech(1312).IconPath).Position(45, -12)
         .PreTech(1312)
-        .UnlockRecipe("quantum-chip");
+        .UnlockRecipe(chipRecipe.Id).UnlockRecipe(machineRecipe.Id);
 });
 ```
 
 ### 3. Zero-Reference Cross-Mod Integration
 
-Large mods can reference each other's protos via `"modGuid:key"` in `DataUpdates` and communicate via `Interop` without hard DLL references:
+For optional integration, look up the other mod’s item in `DataUpdates`. A loaded plugin does not guarantee the item exists. Required lookups use `GetItem`, which throws on a missing reference.
 
 ```csharp
-// Mod A: expose a command and publish an event
-mod.RegisterCommand<int, int>("get-bonus", planetId => CalcBonus(planetId), "Query planet bonus");
-mod.Publish("reactor-overloaded", planetId);
-
-// Mod B: integrate with Mod A without referencing Mod A's DLL
 mod.DataUpdates(data =>
 {
-    if (data.TryGetItemId("com.example.quantum:quantum-chip", out var chipId) &&
-        data.TryGetItemId("super-core-item", out var coreId))
-    {
-        data.CreateRecipe("super-core", [new(chipId, 2)], [new(coreId)]).TimeSeconds(3);
-    }
+    if (data.TryGetItem("com.example.quantum:quantum-chip", out var chip))
+        chip.StackSize = 300;
 }, o => o.After("com.example.quantum"));
-
-mod.Subscribe<int>("com.example.quantum:reactor-overloaded", planetId => OnOverload(planetId));
-
-if (Interop.TryInvoke<int, int>("com.example.quantum:get-bonus", planetId, out var bonus))
-{
-    // Apply bonus returned by Mod A
-}
 ```
+
+For a required ingredient, use `new ItemAmount("com.example.quantum:quantum-chip", 2)` in your own `Data` recipe. For shared commands and events, see [Interop](DSPCore/Authoring/Foundation/Interop/README-EN.md). Keep subscription handles and dispose them on unload.
 
 ### 4. Game Saves, Entity Components & Blueprint Blocks
 
@@ -192,14 +185,28 @@ mod.Save.Register(reader => charges = reader?.ReadInt32() ?? 0,
 // Attach a managed component by item string key (zero EntityData bloat, lock-free O(1) lookup)
 mod.RegisterComponentForItem<QuantumAssemblerComponent>("assembler", "quantum-assembler");
 
-// Blueprint copy/paste tagged block appended safely to BuildingParameters.parameters
-mod.RegisterBlueprint(
-    "mode",
-    copy: (factory, entityId) => new[] { ReadMode(factory, entityId) },
-    paste: (factory, entityId, data) => WriteMode(factory, entityId, data[0]));
+// QuantumAssemblerComponent derives from CoreFactoryComponent and exposes an int Mode.
+mod.RegisterBlueprint("mode",
+    (factory, id) => mod.TryGetComponent<QuantumAssemblerComponent>(factory, id, "assembler", out var part)
+        ? new[] { part.Mode } : null,
+    Apply, options =>
+    {
+        options.CanPaste = (factory, id, values) => values.Length == 1 && values[0] is 0 or 1
+            && mod.TryGetComponent<QuantumAssemblerComponent>(factory, id, "assembler", out _);
+        options.ApplyPrebuild = Apply;
+    });
+
+void Apply(PlanetFactory factory, int id, int[] values)
+{
+    if (values.Length == 1 && values[0] is 0 or 1 &&
+        mod.TryGetComponent<QuantumAssemblerComponent>(factory, id, "assembler", out var part))
+        part.Mode = values[0];
+}
 ```
 
-> **Performance tip for large industrial mods**: If your mod spawns tens of thousands of custom machines in one galaxy, prefer registering a single `CorePlanetSystem` backed by your own compact `struct[]` pool rather than instantiating tens of thousands of individual managed `CoreFactoryComponent` objects.
+A new game or confirmed missing block passes a null reader. Reset world defaults on every load. Use `mod.OnNewGame` for new-game actions, Config for player settings and explicit `mod.GlobalData.Load` and `mod.GlobalData.Save` calls for cross-save preferences.
+
+This example accepts a paste only on an entity with the component. Direct paste to a negative prebuild ID needs separate target validation. `ApplyPrebuild` receives the new entity ID after blueprint construction. For large machine groups, use `mod.OnFactoryTick` and keep per-factory data in your mod.
 
 ---
 
@@ -228,10 +235,13 @@ All author-facing APIs live in `namespace DSPCore;`. Every capability directory 
 | Capability | Recommended Entry Points | Overview | Docs |
 | --- | --- | --- | --- |
 | Fluent Builders | `data.CreateItem` / `CloneItem` / `CloneBuilding` / `CreateRecipe` / `CreateTech` | String stable IDs, deferred symbolic resolution, building+model cloning, automatic derived cache rebuilds | [Builders](DSPCore/Authoring/Content/Builders/README-EN.md) |
-| Data Phases | `mod.Data` / `mod.DataUpdates` / `mod.DataFinalFixes` | Factorio-style 3-phase callbacks with `after`/`before` topological ordering | [DataPhases](DSPCore/Authoring/Content/DataPhases/README-EN.md) |
+| Data phases | `mod.Data` / `mod.DataUpdates` / `mod.DataFinalFixes` / `mod.DataPostLoad` | Declare, edit, finalize and read | [DataPhases](DSPCore/Authoring/Content/DataPhases/README-EN.md) |
+| Content files | `mod.ImportContentFile` / `mod.ImportEmbeddedContent` | Load editor JSON from the mod directory or assembly | [Content](DSPCore/Authoring/Content/DataPhases/README-EN.md) |
+| Custom Veins & Planet Themes | `mod.CreateVein` / `mod.ModifyPlanetTheme` / `theme.SetVeinDistribution` | Stable IDs in 15..63, required normal or rare category, automatic tinting and independent distributions | [Veins](DSPCore/Authoring/Content/Veins/README-EN.md) / [PlanetThemes](DSPCore/Authoring/Content/PlanetThemes/README-EN.md) |
 | Proto Access | `data.GetItem` / `GetRecipe` / `GetTech` / `TryGetItemId` | Phase-aware lookup and mutation by integer ID or cross-mod `"modGuid:key"` | [ProtoAccess](DSPCore/Authoring/Content/ProtoAccess/README-EN.md) |
 | Proto Registration | `data.RegisterItem` / `ProtoStableId` / `ProtoIds` | Low-level registration, `< 12000` safe ID allocation, and alias migration | [ProtoRegistration](DSPCore/Authoring/Content/ProtoRegistration/README-EN.md) |
 | Items / Recipes / Techs / Tutorials | `ItemProto` / `RecipeProto` / `TechProto` extensions, `data.RegisterTutorial` / `data.CreateTutorial` | Configure protos fluently, register an existing tutorial or create one by stable key | [Items](DSPCore/Authoring/Content/Items/README-EN.md) · [Recipes](DSPCore/Authoring/Content/Recipes/README-EN.md) · [Techs](DSPCore/Authoring/Content/Techs/README-EN.md) · [Tutorials](DSPCore/Authoring/Content/Tutorials/README-EN.md) |
+| Research matrices | `mod.RegisterMatrix(itemId, color)` / `Matrices.TryGetIndex` | Register an existing item as a lab matrix. Keep registration order stable for saved inventories. | [Matrices](DSPCore/Authoring/Content/Matrices/README-EN.md) |
 | Game Enums | `mod.RegisterRecipeType` / `mod.RegisterItemType`, `SetCustomItemType` | Cross-planet-safe custom recipe type filtering and reserved custom item type slot | [GameEnums](DSPCore/Authoring/Content/GameEnums/README-EN.md) |
 | Models & Prefabs | `data.CloneModel(...)`, `data.RecolorModel(...)`, `data.ImportModel(...)` | Deep-cloned `ModelProto`/`PrefabDesc` array fields with `modelArray` and `PrefabDescByModelIndex` rebuild | [Models](DSPCore/Authoring/Content/Models/README-EN.md) |
 | Icons | `mod.Resources.MountResourceAssembly` / `mod.Resources.MountAssetBundle` / `mod.Resources.MountIconDirectory` | Virtual paths for resource DLLs, AssetBundles, and PNG directories, plus direct icon binding from builders | [Icons](DSPCore/Authoring/Content/Icons/README-EN.md) |
@@ -241,8 +251,8 @@ All author-facing APIs live in `namespace DSPCore;`. Every capability directory 
 | Capability | Recommended Entry Points | Overview | Docs |
 | --- | --- | --- | --- |
 | Entity Components | `mod.RegisterComponent<T>` / `mod.RegisterComponentForItem<T>` / `factory.TryGetComponent<T>` | Entity lifecycle hooks, lock-free `O(1)` sparse lookup, zero `EntityData` bloat, and `.dspcore` saves | [Components](DSPCore/Authoring/Simulation/Components/README-EN.md) |
-| Planet Systems | `mod.RegisterPlanetSystem<T>` / `factory.TryGetPlanetSystem<T>` | Per-`PlanetFactory` draw/power/factory ticks and deferred state restoration | [Planets](DSPCore/Authoring/Simulation/Planets/README-EN.md) |
-| Star & Galaxy Systems | `mod.RegisterStarSystem<T>` / `mod.RegisterGalaxySystem<T>` / `star.TryGetStarSystem<T>` / `galaxy.TryGetGalaxySystem<T>` | Star-level and galaxy-level simulation lifecycles and persistence | [Galaxy](DSPCore/Authoring/Simulation/Galaxy/README-EN.md) |
+| Planet Systems | `mod.OnFactoryTick` / `mod.OnPowerTick` | Factory production, power and drawing | [Planets](DSPCore/Authoring/Simulation/Planets/README-EN.md) |
+| Star & Galaxy Systems | `mod.OnStarTick` / `mod.OnGalaxyTick` | Simulation callbacks | [Galaxy](DSPCore/Authoring/Simulation/Galaxy/README-EN.md) |
 | Blueprint Parameters | `mod.RegisterBlueprint` | Appended tagged parameter blocks preserved across copy, blueprints, paste, and prebuild apply | [Blueprints](DSPCore/Authoring/Simulation/Blueprints/README-EN.md) |
 | Stack Modifiers | `mod.RegisterStackModifier` / `mod.RefreshStacks` | Separate slot capacity for player inventory, storage boxes, and delivery package | [Stacks](DSPCore/Authoring/Simulation/Stacks/README-EN.md) |
 | Proliferator Modifiers | `mod.RegisterProliferatorModifier` | Extra product, speed, and power modifiers by spray level | [Proliferators](DSPCore/Authoring/Simulation/Proliferators/README-EN.md) |
@@ -252,16 +262,14 @@ All author-facing APIs live in `namespace DSPCore;`. Every capability directory 
 | Stellar rendering | `StellarVirtualMapping`, `VirtualMappedMesh.Draw(...)` | Map vertices relative to the camera to preserve depth ordering with Dyson shells | [Per-vertex mapping](DSPCore/Authoring/Simulation/MegaStructures/README-EN.md#per-vertex-mapping) |
 | Virtual factory statistics | `mod.RegisterVirtualStatSource(key, starIndex, titleKey)` / `mod.TryGetVirtualFactoryStat` / `mod.TryGetVirtualTrafficStat` | Include orbital production and research in vanilla statistics, charts and tips | [Statistics](DSPCore/Authoring/Simulation/Statistics/README-EN.md) |
 | Logistics ships | `mod.RegisterLogisticsShipModifier` / `mod.RegisterLogisticsTripEnergyModifier` | Compose per-ship sail and warp speeds and adjust trip energy costs | [Logistics](DSPCore/Authoring/Simulation/Logistics/README-EN.md) |
-| Content files | `mod.ImportContentFile` / `mod.ImportEmbeddedContent` | Load editor JSON from the mod directory or assembly | [Content](DSPCore/Authoring/Content/DataPhases/README-EN.md) |
-| HUD | `mod.AddHudEntry(id, titleKey, onClick)` | Shared draggable launcher | [HUD](DSPCore/Authoring/Interface/UI/README-EN.md) |
-| Custom Veins & Planet Themes | `mod.CreateVein` / `mod.ModifyPlanetTheme` / `theme.SetVeinDistribution` | Stable IDs in 15..63, required normal or rare category, automatic tinting and independent distributions | [Veins](DSPCore/Authoring/Content/Veins/README-EN.md) / [PlanetThemes](DSPCore/Authoring/Content/PlanetThemes/README-EN.md) |
-| Saves | `mod.Save.Register(Load, Save)` / `mod.GlobalData.Load` / `mod.GlobalData.Save` / `SaveBlockFormat` | Per-world progress and explicit cross-save storage |
+| Saves | `mod.Save.Register(Load, Save)` / `mod.GlobalData.Load` / `mod.GlobalData.Save` / `SaveBlockFormat` | Per-world progress and explicit cross-save storage | [Saves](DSPCore/Authoring/Simulation/Saves/README-EN.md) |
 
 ### Interface
 
 | Capability | Recommended Entry Points | Overview | Docs |
 | --- | --- | --- | --- |
 | Custom Tabs | `mod.RegisterTab` / `TabSlot.TryGet` | Allocates `TabSlot` and projects tabs to item, recipe, replicator, signal, and tag-icon pickers | [Tabs](DSPCore/Authoring/Interface/Tabs/README-EN.md) |
+| HUD | `mod.AddHudEntry(id, titleKey, onClick)` | Shared draggable launcher | [HUD](DSPCore/Authoring/Interface/UI/README-EN.md) |
 | Picker Surfaces | `mod.PickItem()` / `mod.PickRecipe()` / `mod.PickSignal()` | Live filtering, duplicate `GridIndex` fallback, and dynamic row/column expansion | [Pickers](DSPCore/Authoring/Interface/Pickers/README-EN.md) |
 | Multi-Row Build Bar | `mod.RegisterBuildBarItem` / `ItemProtoBuilder.BuildBar` | Explicit conflict policies, row 2+ buttons, player hotkey overrides, and `RebindBuildBar` import | [BuildBar](DSPCore/Authoring/Interface/BuildBar/README-EN.md) |
 | Key Binds | `mod.BindKey` | Modifier key polling, vanilla `BuiltinKey` Controls-page injection, and `keybinds.dat` persistence | [KeyBinds](DSPCore/Authoring/Interface/KeyBinds/README-EN.md) |
@@ -283,7 +291,7 @@ During the transition period, players can keep legacy libraries enabled alongsid
 
 | Legacy Library | Runtime Coexistence | Recommended DSPCore API |
 | --- | --- | --- |
-| `CommonAPI` | [Routes supported tabs, keys and translations](DSPCore/Compatibility/Takeover/README-EN.md) while keeping original IDs and objects | `ModContext`, `Builders`, `Tabs`, `KeyBinds`, `GameEnums`, `Components`, `PlanetSystems` |
+| `CommonAPI` | [Routes supported tabs, keys and translations](DSPCore/Compatibility/Takeover/README-EN.md) while keeping original IDs and objects | `ModContext`, `Builders`, `Tabs`, `KeyBinds`, `GameEnums`, `Components`, `mod.OnFactoryTick` |
 | `LDBTool` | Routes eligible prototype groups and edits, leaving conflicting groups to LDBTool | `mod.Data` / `mod.DataUpdates` / `mod.DataFinalFixes` & fluent builders |
 | `DSPModSave` | Separate `.dspcore` sidecar plus bridging for legacy `.moddsv` migration imports | `mod.Save.Register(Load, Save)` |
 | `BuildBarTool` | `UIBuildMenu.StaticLoad` patch runs after `BuildBarTool` while preserving author defaults and player overrides | `mod.RegisterBuildBarItem` / `ItemProtoBuilder.BuildBar` |
@@ -346,10 +354,11 @@ powershell -NoProfile -File tests/verify-public-api.ps1
 
 ### 3. Thunderstore Packaging & Boundary Checks
 
-Run `dotnet build DSPCore.sln` first because the packager packages existing DLL outputs:
+Build Release first. The packager reads existing outputs and defaults to Debug when the application argument is omitted.
 
 ```bash
-dotnet run --project DSPCore.Packaging/DSPCore.Packaging.csproj
+dotnet build DSPCore.sln -c Release
+dotnet run --project DSPCore.Packaging/DSPCore.Packaging.csproj -c Release -- Release
 tests/verify-thunderstore-packages.sh
 tests/verify-multiplayer-adapter-boundaries.sh
 ```
