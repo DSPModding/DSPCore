@@ -1,4 +1,4 @@
-using BepInEx.Logging;
+using NebulaAPI;
 using NebulaAPI.Networking;
 using NebulaAPI.Packets;
 
@@ -11,55 +11,56 @@ namespace DSPCore.NebulaAdapter;
 [RegisterPacketProcessor]
 public sealed class DSPCoreEnvelopePacketProcessor : BasePacketProcessor<DSPCoreEnvelopePacket>
 {
-    private static readonly ManualLogSource Log = Logger.CreateLogSource("DSPCore.NebulaAdapter.Packet");
-
     /// <summary>
-    /// 将收到的信封 packet 派发回 DSPCore，并带上发送方信息。
-    /// Dispatches the received envelope packet back into DSPCore with sender information.
+    /// 校验当前连接、角色和通道后分派信封。
+    /// Dispatches an envelope after checking the active connection, role and channel.
     /// </summary>
     public override void ProcessPacket(DSPCoreEnvelopePacket packet, INebulaConnection conn)
     {
-        var senderId = NebulaPlayerRoster.GetPlayerId(conn);
-        // 客户端只会收到主机发来的包；主机收到的一律视为客户端请求。
-        var isHost = IsHost;
-        var context = new MultiplayerPacketContext(senderId, !isHost);
+        var session = NebulaModAPI.MultiplayerSession;
+        if (packet?.Payload == null || string.IsNullOrWhiteSpace(packet.Id) || !NebulaModAPI.IsMultiplayerActive ||
+            session?.LocalPlayer == null || session.IsServer != IsHost || session.LocalPlayer.IsHost != IsHost ||
+            MultiplayerRuntime.Transport is not NebulaMultiplayerTransport transport ||
+            !NebulaPlayerRoster.TryGetSender(conn, IsHost, out ushort senderId)) return;
 
+        if (!IsHost)
+        {
+            if (Multiplayer.IsHost) return;
+            if (packet.Kind == DSPCoreEnvelopeKind.Packet && packet.PlanetId == 0 && Multiplayer.TryGetPacket(packet.Id, out _) ||
+                packet.Kind == DSPCoreEnvelopeKind.PlanetDataResponse && packet.PlanetId > 0 && Multiplayer.TryGetPlanetDataRequest(packet.Id, out _))
+                transport.ReceiveFromHost(packet, conn, senderId);
+            return;
+        }
+
+        var context = new MultiplayerPacketContext(senderId, SenderIsHost: false);
+        if (!Multiplayer.IsConnectedRemoteClient(context) || Multiplayer.LocalPlayerId != session.LocalPlayer.Data?.PlayerId) return;
         switch (packet.Kind)
         {
-            case DSPCoreEnvelopeKind.Packet:
-                Multiplayer.DispatchPacket(packet.Id, packet.Payload, context);
+            case DSPCoreEnvelopeKind.Packet when packet.PlanetId == 0:
+                if (Multiplayer.TryGetPacket(packet.Id, out var route) && route.AllowsClientPackets)
+                    Multiplayer.DispatchPacket(packet.Id, packet.Payload, context);
                 break;
-            case DSPCoreEnvelopeKind.HostRelay:
-                // 主机接收客户端请求；主机自身提交的请求已由 transport 本地派发。
-                if (isHost)
-                {
-                    Multiplayer.DispatchHostRelay(packet.Id, packet.Payload, context);
-                }
-
+            case DSPCoreEnvelopeKind.HostRelay when packet.PlanetId == 0:
+                Multiplayer.DispatchHostRelay(packet.Id, packet.Payload, context);
                 break;
-            case DSPCoreEnvelopeKind.PlanetDataRequest:
-                if (isHost)
-                {
-                    HandlePlanetDataRequest(packet, conn);
-                }
-
-                break;
-            case DSPCoreEnvelopeKind.PlanetDataResponse:
-                if (!isHost) Multiplayer.ImportPlanetData(packet.Id, packet.PlanetId, packet.Payload);
-                break;
-            default:
-                Log.LogWarning($"Unknown DSPCore multiplayer envelope kind: {packet.Kind}");
+            case DSPCoreEnvelopeKind.PlanetDataRequest when packet.Payload.Length == 0:
+                if (!NebulaMultiplayerTransport.ValidPlanet(packet.PlanetId) ||
+                    !Multiplayer.TryExportPlanetData(packet.Id, packet.PlanetId, out var payload) ||
+                    !ReferenceEquals(session, NebulaModAPI.MultiplayerSession) || !ReferenceEquals(transport, MultiplayerRuntime.Transport) ||
+                    !NebulaPlayerRoster.TryGetSender(conn, true, out var currentId) || currentId != senderId) return;
+                conn.SendPacket(new DSPCoreEnvelopePacket(DSPCoreEnvelopeKind.PlanetDataResponse, packet.Id, payload, packet.PlanetId));
                 break;
         }
     }
 
-    private static void HandlePlanetDataRequest(DSPCoreEnvelopePacket packet, INebulaConnection conn)
+    internal static void DispatchFromHost(DSPCoreEnvelopePacket packet, ushort senderId)
     {
-        if (!Multiplayer.TryExportPlanetData(packet.Id, packet.PlanetId, out var payload))
+        if (packet.Kind == DSPCoreEnvelopeKind.Packet)
         {
-            return;
+            var context = new MultiplayerPacketContext(senderId, SenderIsHost: true);
+            Multiplayer.DispatchPacket(packet.Id, packet.Payload, context);
         }
-
-        conn.SendPacket(new DSPCoreEnvelopePacket(DSPCoreEnvelopeKind.PlanetDataResponse, packet.Id, payload, packet.PlanetId));
+        else if (packet.Kind == DSPCoreEnvelopeKind.PlanetDataResponse && NebulaMultiplayerTransport.ValidPlanet(packet.PlanetId))
+            Multiplayer.ImportPlanetData(packet.Id, packet.PlanetId, packet.Payload);
     }
 }

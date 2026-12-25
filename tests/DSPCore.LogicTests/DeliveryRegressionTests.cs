@@ -435,7 +435,7 @@ internal static partial class Program
                 Multiplayer.DispatchHostRelay("dspcore.mp.inv.give.ack", partialAck, unauthorized);
             SequenceEqual(outstanding, Multiplayer.Write(save.Export), "wrong sender, host flag and echo cannot settle the in-flight grant");
             Multiplayer.DispatchHostRelay("dspcore.mp.inv.give.ack", partialAck, new MultiplayerPacketContext(12, false));
-            Equal(PlayerInventoryResultStatus.Partial, partial.Status, "partial delivery reported");
+            Equal(PlayerInventoryResultStatus.QueuedForReconnect, partial.Status, "queue owns partial remainder");
             Equal(6, partial.RemainingCount, "partial remainder preserved in receipt");
             Equal(1, MultiplayerInventoryRuntime.GetPendingOfflineDeliveryCount("ClientBob"), "partial remainder queued");
 

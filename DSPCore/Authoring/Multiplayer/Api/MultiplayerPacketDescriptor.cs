@@ -14,4 +14,9 @@ internal sealed record MultiplayerPacketDescriptor(
     string PacketId,
     string OwnerModGuid,
     Action<byte[]> Handler,
-    Action<byte[], MultiplayerPacketContext>? ContextHandler = null);
+    Action<byte[], MultiplayerPacketContext>? ContextHandler = null)
+{
+    // Only the ordinary packet API accepts peer traffic. Authoritative channels use a separate request path.
+    internal bool AllowsClientPackets { get; init; }
+    internal bool IsSnapshot { get; init; }
+}

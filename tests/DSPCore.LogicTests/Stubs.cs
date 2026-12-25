@@ -515,8 +515,17 @@ public sealed class GalaxyData
 
 public delegate int PlanetFactoryInsertIntoHandler(PlanetFactory factory, int entityId, int offset, int itemId, byte itemCount, byte itemInc, out byte remainInc);
 
+public sealed class GameLogic
+{
+    public GameLogic threadController => this;
+    public GameLogic threadManager => this;
+    public int enabledWorkerThreadCount = 2;
+    public void LogicFrame() { }
+}
+
 public sealed class PlanetFactory
 {
+    public void Free() { }
     public PowerSystem powerSystem = null!;
     public FactorySystem? factorySystem;
     public static PrefabDesc[]? PrefabDescByModelIndex;
@@ -1019,6 +1028,7 @@ public sealed class UIGameSaveEntry
 
 public sealed class GameData
 {
+    public StarData? localStar;
     public GameDesc gameDesc = new();
     public DysonSphere[] dysonSpheres = [];
     public DysonSphere CreateDysonSphere(int index) => dysonSpheres[index] ??= new DysonSphere { starData = galaxy!.stars![index] };
@@ -1047,6 +1057,7 @@ public sealed class GameHistoryData
     public HashSet<int> recipeUnlocked = new();
     public HashSet<int> unlockedItems = new();
     public HashSet<int> featureKeys = new();
+    public bool TechUnlocked(int techId) => false;
     public bool RecipeUnlocked(int id) => recipeUnlocked.Contains(id);
     public bool ItemUnlocked(int id) => unlockedItems.Contains(id) || recipeUnlocked.Contains(id);
     public bool HasFeatureKey(int id) => featureKeys.Contains(id);

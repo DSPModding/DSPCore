@@ -115,7 +115,7 @@ public enum PlayerInventoryResultStatus
     Rejected = 2,
     /// <summary>目标玩家在事务完成前断线或已离线。Target player disconnected or was offline before completion.</summary>
     Disconnected = 3,
-    /// <summary>目标玩家离线或断线，物品已写入主机持久化待领队列，待其重连自动补发。Target player was unavailable; items were persisted in the host pending-delivery queue for automatic delivery on reconnect.</summary>
+    /// <summary>主机队列负责全部未确认余量，调用方不得重复退款。The host queue owns the unconfirmed balance and callers must not refund it again.</summary>
     QueuedForReconnect = 4,
     /// <summary>事务等待客户端回执超时。Transaction timed out waiting for client acknowledgment.</summary>
     TimedOut = 5,
@@ -160,7 +160,7 @@ public readonly record struct PlayerInventoryResult
     /// <summary>实际转移的增产点数。Gets the actual proliferator points transferred.</summary>
     public int ActualInc { get; }
 
-    /// <summary>未完成数量。Gets the remaining count.</summary>
+    /// <summary>未确认数量，入队、超时或在途断线时不得据此重复发物。Gets the unconfirmed quantity, which must not be reissued on queueing, timeout or in-flight disconnect.</summary>
     public int RemainingCount { get; }
 
     /// <summary>可选诊断说明。Gets the optional diagnostic message.</summary>
@@ -321,7 +321,11 @@ internal static class MultiplayerInventoryRuntime
 
         inc = Math.Max(0, inc);
         var session = Multiplayer.Session;
-        if (playerId == 0 || (session.IsActive && playerId == session.LocalPlayerId))
+        string? resolvedKey = reconnectDeliveryKey?.Trim();
+        bool local = playerId == 0 || (session.IsActive && playerId == session.LocalPlayerId);
+        if (local && (string.IsNullOrEmpty(resolvedKey) ||
+            (Multiplayer.TryGetPlayerState(session.LocalPlayerId, out var owner) && owner.PlayerId == session.LocalPlayerId &&
+             string.Equals(owner.Username?.Trim(), resolvedKey, StringComparison.Ordinal) && ReferenceEquals(session, Multiplayer.Session))))
         {
             InvokeSafe(onResult, GiveLocal(playerId, itemId, count, inc));
             return;
@@ -334,14 +338,13 @@ internal static class MultiplayerInventoryRuntime
         }
 
         long deadline = ComputeDeadline(timeoutSeconds);
-        string? resolvedKey = reconnectDeliveryKey?.Trim();
         QueuedDelivery? delivery = null;
         if (!string.IsNullOrEmpty(resolvedKey))
         {
             delivery = new QueuedDelivery { DeliveryKey = resolvedKey!, ItemId = itemId, Count = count, Inc = inc, DeliveryToken = NewDeliveryToken() };
             lock (Sync) Deliveries.Add(delivery.DeliveryToken, delivery);
         }
-        if (!IsPlayerOnline(playerId) || (delivery != null && !MatchesRecipient(playerId, delivery.DeliveryKey)))
+        if (local || !IsPlayerOnline(playerId) || (delivery != null && !MatchesRecipient(playerId, delivery.DeliveryKey)))
         {
             if (delivery != null)
             {
@@ -561,11 +564,20 @@ internal static class MultiplayerInventoryRuntime
 
         // TryAddItemToPackage reports only the main bag and drops overflow that the host would retry.
         int added = main.package.AddItemStacked(itemId, count, inc, out int remainingInc);
-        if (added > 0) main.NotifyPackageAddItem(itemId, added, inc - remainingInc);
+        if (added > 0)
+        {
+            // Notification failures cannot roll back the inventory write or invalidate its receipt.
+            try { main.NotifyPackageAddItem(itemId, added, inc - remainingInc); }
+            catch (Exception ex) { DspCore.Errors.ReportException("DSPCore.Multiplayer.Inventory", ex); }
+        }
         if (added < count && main.deliveryPackage?.unlocked == true)
         {
             int extra = main.deliveryPackage.AddItem(itemId, count - added, remainingInc, out int tailInc);
-            if (extra > 0) main.NotifyDeliveryPackageAddItem(itemId, extra, remainingInc - tailInc);
+            if (extra > 0)
+            {
+                try { main.NotifyDeliveryPackageAddItem(itemId, extra, remainingInc - tailInc); }
+                catch (Exception ex) { DspCore.Errors.ReportException("DSPCore.Multiplayer.Inventory", ex); }
+            }
             added += extra;
             remainingInc = tailInc;
         }
@@ -596,8 +608,11 @@ internal static class MultiplayerInventoryRuntime
             Multiplayer.SendHostRelay(GiveAckPacketId, EncodeInventoryAck(reqId, PlayerInventoryResultStatus.Unavailable, 0, 0, count));
             return;
         }
-        var result = DeliveryReceipts.Apply(GameMain.mainPlayer?.package, key, itemId, count,
-            () => GiveLocal(Multiplayer.LocalPlayerId, itemId, count, inc));
+        var session = Multiplayer.Session;
+        var bag = GameMain.mainPlayer?.package;
+        var result = DeliveryReceipts.Apply(bag, key, itemId, count,
+            () => GiveLocal(session.LocalPlayerId, itemId, count, inc));
+        if (!ReferenceEquals(session, Multiplayer.Session) || !ReferenceEquals(bag, GameMain.mainPlayer?.package)) return;
         if (result.ActualCount > 0 && key < 0 && MultiplayerRuntime.Transport is IDeliverySnapshotTransport adapter)
             adapter.SendInventorySnapshot();
         Multiplayer.SendHostRelay(GiveAckPacketId, EncodeInventoryAck(reqId, result.Status, result.ActualCount, result.ActualInc, result.RemainingCount));
@@ -638,7 +653,7 @@ internal static class MultiplayerInventoryRuntime
 
     private static void HandleGiveAckOnHost(byte[] payload, MultiplayerPacketContext context)
     {
-        if (!Multiplayer.IsHost || context.IsLocalEcho || context.SenderIsHost || payload.Length != 21) return;
+        if (!Multiplayer.IsConnectedRemoteClient(context) || payload.Length != 21) return;
         using var reader = new BinaryReader(new MemoryStream(payload, false));
         long id = reader.ReadInt64();
         var status = (PlayerInventoryResultStatus)reader.ReadByte();
@@ -652,13 +667,14 @@ internal static class MultiplayerInventoryRuntime
                 inc < 0 || (actual == 0 && inc != 0) || inc > request.RequestedInc) return;
             bool valid = status switch
             {
-                PlayerInventoryResultStatus.Succeeded => remaining == 0,
+                PlayerInventoryResultStatus.Succeeded => remaining == 0 && inc == (request.ItemId == 1099 ? 0 : request.RequestedInc),
                 PlayerInventoryResultStatus.Partial => actual > 0 && remaining > 0,
                 PlayerInventoryResultStatus.Unavailable or PlayerInventoryResultStatus.Rejected => actual == 0,
                 _ => false
             };
             if (!valid) return;
         }
+        if (request.Delivery != null && !MatchesRecipient(request.TargetPlayerId, request.Delivery.DeliveryKey)) return;
         if (request.Delivery != null && actual > 0 && MultiplayerRuntime.Transport is IDeliverySnapshotTransport adapter &&
             !adapter.HasInventoryReceipt(request.TargetPlayerId, request.DeliveryToken, actual, inc, remaining)) return;
         lock (Sync)
@@ -675,14 +691,15 @@ internal static class MultiplayerInventoryRuntime
                     Deliveries.Add(token, new QueuedDelivery { DeliveryKey = delivery.DeliveryKey, ItemId = request.ItemId,
                         Count = remaining, Inc = request.RequestedInc - inc, DeliveryToken = token });
                     ScheduleRetry(request.TargetPlayerId, delivery.DeliveryKey);
-                    if (status == PlayerInventoryResultStatus.Unavailable) status = PlayerInventoryResultStatus.QueuedForReconnect;
+                    status = PlayerInventoryResultStatus.QueuedForReconnect;
                 }
             }
         }
         if (request.Delivery != null && actual > 0)
             TrySend(request.TargetPlayerId, GiveConfirmedPacketId, BitConverter.GetBytes(request.DeliveryToken));
         InvokeSafe(request.OnResult, new PlayerInventoryResult(status, request.TargetPlayerId, request.ItemId,
-            request.RequestedCount, actual, inc, remaining));
+            request.RequestedCount, actual, inc, remaining, status == PlayerInventoryResultStatus.QueuedForReconnect
+                ? "Host queue retains the uncredited balance. Do not refund it again." : null));
     }
 
     private static void HandlePlayerLeft(ushort playerId)
@@ -874,7 +891,7 @@ internal static class MultiplayerInventoryRuntime
     {
         if (TryGetPlayerInventory(playerId, out var snapshot))
         {
-            return snapshot.IsConnected;
+            return snapshot.PlayerId == playerId && !snapshot.IsLocal && snapshot.IsConnected;
         }
 
         var players = Multiplayer.Session.PlayerIds;

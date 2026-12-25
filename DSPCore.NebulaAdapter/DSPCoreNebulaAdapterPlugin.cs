@@ -32,8 +32,13 @@ public sealed class DSPCoreNebulaAdapterPlugin
     public const string PluginVersion = DspCore.Version;
 
     private static bool transitioning;
+    // Nebula keeps TargetAssemblies for the lifetime of the process and has no packet unregister API.
+    private static bool packetsRegistered;
+    private static readonly System.Collections.Generic.Dictionary<ushort, NebulaAPI.GameState.IPlayerData> Joined = new();
     private static NebulaMultiplayerTransport? activeTransport;
     private static IMultiplayerModWithSettings? registeredHandshake;
+    // MultiplayerSession captures the mod registry once. A registration made mid-room only affects future rooms.
+    private static WeakReference? handshakeSession;
 
     /// <summary>
     /// 由 DSPCore 在检测到 NebulaAPI 后按需懒加载并激活传输层与握手校验。
@@ -48,14 +53,29 @@ public sealed class DSPCoreNebulaAdapterPlugin
         {
             if (!ReleaseHandshake()) return false;
             TryRegisterHandshake(logger);
-            NebulaModAPI.RegisterPackets(typeof(DSPCoreNebulaAdapterPlugin).Assembly);
+            if (!packetsRegistered)
+            {
+                NebulaModAPI.RegisterPackets(typeof(DSPCoreNebulaAdapterPlugin).Assembly);
+                packetsRegistered = true;
+            }
             if (MultiplayerRuntime.HasTransport)
             {
                 ReleaseHandshake();
                 return false;
             }
+            NebulaPlayerRoster.Install();
             DeliverySnapshotBridge.Install();
+            if (MultiplayerRuntime.HasTransport)
+            {
+                ReleaseBridge();
+                return false;
+            }
             ActivateTransport(logger);
+            if (!ReferenceEquals(activeTransport, MultiplayerRuntime.Transport))
+            {
+                ReleaseBridge();
+                return false;
+            }
             logger.LogInfo("DSPCore Nebula bridge is initialized.");
             return true;
         }
@@ -100,7 +120,11 @@ public sealed class DSPCoreNebulaAdapterPlugin
     private static void ReleaseBridge()
     {
         ReleaseHandshake();
-        DeliverySnapshotBridge.Uninstall();
+        Joined.Clear();
+        try { DeliverySnapshotBridge.Uninstall(); }
+        catch (Exception ex) { DspCore.Logger?.LogWarning($"Nebula inventory cleanup failed: {ex.Message}"); }
+        try { NebulaPlayerRoster.Uninstall(); }
+        catch (Exception ex) { DspCore.Logger?.LogWarning($"Nebula routing cleanup failed: {ex.Message}"); }
         var transport = activeTransport;
         activeTransport = null;
         if (transport == null) return;
@@ -154,7 +178,9 @@ public sealed class DSPCoreNebulaAdapterPlugin
 
     private static void ActivateTransport(ManualLogSource logger)
     {
-        var transport = new NebulaMultiplayerTransport(logger);
+        var transport = new NebulaMultiplayerTransport(logger, NebulaModAPI.IsMultiplayerActive
+            ? ReferenceEquals(handshakeSession?.Target, NebulaModAPI.MultiplayerSession)
+            : registeredHandshake != null);
         activeTransport = transport;
         Multiplayer.RegisterTransport(transport);
         NebulaModAPI.OnMultiplayerGameStarted += OnMultiplayerGameStarted;
@@ -163,6 +189,10 @@ public sealed class DSPCoreNebulaAdapterPlugin
         NebulaModAPI.OnPlanetLoadFinished += Multiplayer.NotifyPlanetLoadFinished;
         NebulaModAPI.OnPlayerJoinedGame += OnPlayerJoinedGame;
         NebulaModAPI.OnPlayerLeftGame += OnPlayerLeftGame;
+        // A late activation may have missed the native join notification.
+        if (Multiplayer.IsHost && NebulaPlayerRoster.Players is { } roster)
+            foreach (var pair in roster.Connected)
+                if (pair.Value?.Data is { } data) OnPlayerJoinedGame(data);
     }
 
     private static void DetachEvents()
@@ -194,35 +224,55 @@ public sealed class DSPCoreNebulaAdapterPlugin
 
     private static void OnMultiplayerGameStarted()
     {
-        Multiplayer.NotifySessionChanged(activeTransport?.Session ?? MultiplayerSessionState.Inactive);
+        if (activeTransport == null || !ReferenceEquals(activeTransport, MultiplayerRuntime.Transport)) return;
+        activeTransport.SupportsJoinSync = registeredHandshake != null;
+        handshakeSession = registeredHandshake == null ? null : new WeakReference(NebulaModAPI.MultiplayerSession);
+        Multiplayer.NotifySessionChanged(activeTransport.Session);
     }
 
     private static void OnMultiplayerGameEnded()
     {
+        handshakeSession = null;
+        Joined.Clear();
+        activeTransport?.ClearEarlyPackets();
+        if (activeTransport == null || !ReferenceEquals(activeTransport, MultiplayerRuntime.Transport)) return;
         Multiplayer.NotifySessionChanged(MultiplayerSessionState.Inactive);
     }
 
     private static void OnPlayerLeftGame(NebulaAPI.GameState.IPlayerData data)
     {
-        if (data == null || data.PlayerId == 0) return;
-        Multiplayer.NotifySessionChanged(activeTransport?.Session ?? MultiplayerSessionState.Inactive);
-        Multiplayer.NotifyPlayerLeft(data.PlayerId);
+        var transport = activeTransport;
+        if (transport == null || !ReferenceEquals(transport, MultiplayerRuntime.Transport) || data == null ||
+            !Joined.TryGetValue(data.PlayerId, out var previous) || !ReferenceEquals(previous, data)) return;
+        Joined.Remove(data.PlayerId);
+        Multiplayer.NotifySessionChanged(transport.Session);
+        if (ReferenceEquals(transport, MultiplayerRuntime.Transport) && !Joined.ContainsKey(data.PlayerId))
+            Multiplayer.NotifyPlayerLeft(data.PlayerId);
     }
 
     private static void OnPlayerJoinedGame(NebulaAPI.GameState.IPlayerData data)
     {
-        if (data == null || data.PlayerId == 0)
+        var transport = activeTransport;
+        if (transport == null || !ReferenceEquals(transport, MultiplayerRuntime.Transport) || data == null ||
+            data.PlayerId == 0 || !Multiplayer.IsHost || data.PlayerId == Multiplayer.LocalPlayerId ||
+            Joined.TryGetValue(data.PlayerId, out var previous) && ReferenceEquals(previous, data)) return;
+        var players = NebulaPlayerRoster.Players;
+        if (players == null) return;
+        foreach (var pair in players.Connected)
         {
+            if (pair.Key?.IsAlive != true || !ReferenceEquals(pair.Value?.Data, data)) continue;
+            Joined[data.PlayerId] = data;
+            Multiplayer.NotifySessionChanged(transport.Session);
+            if (ReferenceEquals(transport, MultiplayerRuntime.Transport) && Multiplayer.IsHost &&
+                Joined.TryGetValue(data.PlayerId, out var current) && ReferenceEquals(current, data))
+                Multiplayer.NotifyPlayerJoined(data.PlayerId);
             return;
         }
-
-        Multiplayer.NotifySessionChanged(activeTransport?.Session ?? MultiplayerSessionState.Inactive);
-        Multiplayer.NotifyPlayerJoined(data.PlayerId);
     }
 
     private sealed class BridgeHandshakeMod(ManualLogSource logger) : IMultiplayerModWithSettings
     {
-        public string Version => NebulaProtoIdHandshake.Version(DspCore.Version + "-inv1", ProtoIds.GetSnapshot());
+        public string Version => NebulaProtoIdHandshake.Version(DspCore.Version + "-inv1-r2", ProtoIds.GetSnapshot());
         public bool CheckVersion(string hostVersion, string clientVersion) =>
             CheckVersionCore(logger, Version, hostVersion, clientVersion);
         public void Export(BinaryWriter w) => NebulaProtoIdHandshake.Export(w, ProtoIds.GetSnapshot());

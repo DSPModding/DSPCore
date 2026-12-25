@@ -23,7 +23,8 @@ namespace DSPCore.NebulaAdapter
     {
         internal static bool Ready => true;
         internal static void Send() { }
-        internal static void Install() { }
+        internal static Action? InstallHandler;
+        internal static void Install() => InstallHandler?.Invoke();
         internal static void Uninstall() { }
     }
 }
@@ -153,7 +154,7 @@ namespace NebulaAPI.GameState
             MatchingCalls++;
             LastMatchingPacket = packet;
             if (!NebulaModAPI.MultiplayerSession.IsServer) throw new NotImplementedException();
-            Recipient = Array.FindAll(new Player[] { new() { Id = 3 }, new() { Id = 7 } }, condition) is [var player]
+            Recipient = Array.FindAll(System.Linq.Enumerable.ToArray(DSPCore.NebulaAdapter.NebulaPlayerRoster.Players!.Connected.Values), condition) is [var player]
                 ? player.Id : throw new InvalidOperationException("Expected a single recipient");
         }
         public void SendPacket(object packet) { Broadcasts++; LastPacket = packet; }
@@ -168,7 +169,14 @@ namespace DSPCore.NebulaAdapter
 {
     internal static class NebulaPlayerRoster
     {
-        public static ushort GetPlayerId(NebulaAPI.Networking.INebulaConnection connection) => connection?.PlayerId ?? 0;
+        internal static bool ClientWorldReady = true;
+        internal static void Install() { }
+        internal static void Uninstall() { }
+        internal static bool TryGetSender(NebulaAPI.Networking.INebulaConnection connection, bool host, out ushort id)
+        {
+            id = host ? connection.PlayerId : (ushort)0;
+            return host ? Players?.Connected.ContainsKey(id) == true : connection.PlayerId == 1;
+        }
         public static Roster? Players { get; set; }
         internal sealed record ConnectionKey(int Id, bool IsAlive = true)
         {

@@ -21,7 +21,9 @@ internal static class NebulaProtoIdHandshake
         var basis = FormattableString.Invariant($"{coreVersion}+ids{ProtoIdSnapshot.ProtocolVersion}.{digest}");
         var syncs = DspCore.Multiplayer.GetModSyncs();
         string prefix;
-        if (Encoding.UTF8.GetByteCount(basis) <= (syncs.Length == 0 ? 43 : 29))
+        int versionBytes = (123 - Encoding.UTF8.GetByteCount(DSPCoreNebulaAdapterPlugin.PluginGuid) - 2) / 2;
+        int suffixBytes = syncs.Length == 0 ? 0 : 14;
+        if (Encoding.UTF8.GetByteCount(basis) <= versionBytes - suffixBytes)
         {
             prefix = basis;
         }
@@ -39,7 +41,6 @@ internal static class NebulaProtoIdHandshake
             w.Write(basis);
             foreach (var mod in syncs) { w.Write(mod.ModGuid); w.Write(mod.Version); }
         }));
-        // 版本最多 43 字节，两个版本和适配器 GUID 一起放入关闭原因。
         return prefix + ".m" + BitConverter.ToString(hash, 0, 6).Replace("-", "");
     }
 

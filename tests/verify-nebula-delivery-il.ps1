@@ -29,3 +29,19 @@ foreach ($pair in 'Serialize Write Export','Deserialize Read Import') {
         $result[$i-3].opcode -ne $result[$i-5].opcode -or $result[$i-3].operand -ne $result[$i-5].operand) { throw "Wrong $method stream" }
     Write-Output "[PASS] $method uses the same mecha stream and inventory for $helper"
 }
+
+$network = [Mono.Cecil.ModuleDefinition]::ReadModule("$NebulaDir/NebulaNetwork.dll")
+try {
+    if ($network.GetType('NebulaNetwork.Client').Fields.Name -notcontains 'serverConnection' -or
+        $network.GetType('NebulaNetwork.Server').Properties.Name -notcontains 'Players') { throw 'Nebula roster contract changed' }
+    foreach ($scope in 'Planet','Star') {
+        $type = $network.GetType("NebulaNetwork.PacketProcessors.Routers.${scope}BroadcastProcessor")
+        $handlers = @($type.Methods | Where-Object Name -eq 'ProcessPacket')
+        $calls = $handlers.Body.Instructions.Operand.FullName -join "`n"
+        if ($handlers.Count -ne 1 -or $handlers[0].Parameters.Count -ne 2 -or
+            $calls -notmatch "(?s)${scope}BroadcastPacket::get_PacketObject\(\).*::EnqueuePacketForProcessing\(System.Byte\[\],System.Object\)") {
+            throw "Nebula $scope forwarding contract changed"
+        }
+        Write-Output "[PASS] Nebula $scope native forwarding and roster dependencies"
+    }
+} finally { $network.Dispose() }

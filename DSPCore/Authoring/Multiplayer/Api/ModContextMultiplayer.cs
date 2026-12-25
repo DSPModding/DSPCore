@@ -44,7 +44,7 @@ public static partial class ModExtensions
     {
         var owner = Owner(mod);
         var key = mod.LocalKey(packetId);
-        Multiplayer.RegisterPacket(key, owner, handler);
+        Multiplayer.RegisterPacket(new MultiplayerPacketDescriptor(key, owner, handler) { AllowsClientPackets = true });
         return new PacketSender(key);
     }
 
@@ -53,7 +53,9 @@ public static partial class ModExtensions
     {
         var owner = Owner(mod);
         var key = mod.LocalKey(packetId);
-        Multiplayer.RegisterPacket(key, owner, handler);
+        if (handler == null) throw new ArgumentNullException(nameof(handler));
+        Multiplayer.RegisterPacket(new MultiplayerPacketDescriptor(key, owner, bytes => handler(bytes, MultiplayerPacketContext.Local), handler)
+            { AllowsClientPackets = true });
         return new PacketSender(key);
     }
 

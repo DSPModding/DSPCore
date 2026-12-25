@@ -31,8 +31,9 @@ internal sealed class DeliveryReceipts
         lock (ledger)
         {
             if (ledger.pending.TryGetValue(token, out var cached) || ledger.recent.TryGetValue(token, out cached))
-                return cached;
-            if ((token < 0 && ledger.pending.Count >= Limit) || !ledger.applying.Add(token))
+                return cached.RequestedCount == count && (cached.ItemId == 0 || cached.ItemId == item)
+                    ? cached : new(PlayerInventoryResultStatus.Unavailable, 0, item, count, 0, 0, count);
+            if ((token < 0 && ledger.pending.Count + ledger.applying.Count >= Limit) || !ledger.applying.Add(token))
                 return new(PlayerInventoryResultStatus.Unavailable, 0, item, count, 0, 0, count);
         }
         try

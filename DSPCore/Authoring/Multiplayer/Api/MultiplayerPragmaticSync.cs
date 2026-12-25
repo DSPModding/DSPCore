@@ -56,7 +56,8 @@ public sealed class AutoSyncChannel
 
     internal void RegisterPackets()
     {
-        Multiplayer.RegisterPacket(packetId, ownerModGuid, ReceiveHostSnapshot);
+        Multiplayer.RegisterPacket(new MultiplayerPacketDescriptor(packetId, ownerModGuid,
+            bytes => ReceiveHostSnapshot(bytes, MultiplayerPacketContext.Local), ReceiveHostSnapshot) { IsSnapshot = true });
     }
 
     private void ReceiveHostSnapshot(byte[] payload, MultiplayerPacketContext context)
@@ -145,6 +146,7 @@ public sealed class AutoSyncChannel
         if (sending || retired || !Multiplayer.IsHost) return false;
         var transport = MultiplayerRuntime.Transport;
         int generation = MultiplayerPragmaticRuntime.HostGeneration;
+        int visit = playerId.HasValue ? MultiplayerSessionRegistry.PlayerVisit(playerId.Value) : 0;
         sending = true;
         if (!playerId.HasValue)
         {
@@ -157,7 +159,8 @@ public sealed class AutoSyncChannel
             var payload = Multiplayer.Write(writeSnapshot);
             if (retired || generation != MultiplayerPragmaticRuntime.HostGeneration || !Multiplayer.IsHost ||
                 !ReferenceEquals(transport, MultiplayerRuntime.Transport)) return false;
-            if (playerId.HasValue) return Multiplayer.SendPacketToPlayer(playerId.Value, packetId, payload);
+            if (playerId.HasValue) return visit == MultiplayerSessionRegistry.PlayerVisit(playerId.Value) &&
+                Multiplayer.SendPacketToPlayer(playerId.Value, packetId, payload);
             if (Multiplayer.SendPacket(packetId, payload)) return true;
             if (generation == MultiplayerPragmaticRuntime.HostGeneration) MarkDirty();
             return false;
@@ -549,10 +552,12 @@ internal static class MultiplayerPragmaticRuntime
     {
         if (!Multiplayer.IsHost || playerId == 0 || playerId == Multiplayer.Session.LocalPlayerId) return;
         int generation = HostGeneration;
+        int visit = MultiplayerSessionRegistry.PlayerVisit(playerId);
+        bool needsSnapshot = MultiplayerRuntime.Transport is MultiplayerRuntime.IJoinTransport { SupportsJoinSync: false };
         foreach (var channel in snapshot)
         {
-            if (generation != HostGeneration) return;
-            if (!channel.UsesJoinState) channel.SyncToPlayer(playerId);
+            if (generation != HostGeneration || visit != MultiplayerSessionRegistry.PlayerVisit(playerId)) return;
+            if (!channel.UsesJoinState || needsSnapshot) channel.SyncToPlayer(playerId);
         }
     }
 

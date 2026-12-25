@@ -11,6 +11,12 @@ internal interface IClientIdentityProvider
 
 internal static class MultiplayerRuntime
 {
+    internal interface IJoinTransport
+    {
+        bool SupportsJoinSync { get; }
+        void FlushReadyPackets();
+    }
+
     // 普通发送和定向发送共用同一引用，替换适配器时避免分别保存两份状态。
     private static volatile IMultiplayerTransport? transport;
 
@@ -45,6 +51,7 @@ internal static class MultiplayerRuntime
             if (id != 0 && ReferenceEquals(state, Multiplayer.Session) && ReferenceEquals(provider, transport))
                 Multiplayer.NotifySessionChanged(state with { LocalPlayerId = id });
         }
+        if (transport is IJoinTransport bridge) bridge.FlushReadyPackets();
         MultiplayerInventoryRuntime.Update();
         MultiplayerPragmaticRuntime.Update();
     }

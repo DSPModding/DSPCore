@@ -58,9 +58,11 @@ finished.Dispose();
 ## 边界
 
 - `DSPCore` 主项目不直接引用 Nebula；真实 Nebula packet 发送和接收由 `DSPCore.NebulaAdapter` 完成。
-- 未安装或未启用 transport 时，发送方法返回 `false`，调用方应按单机逻辑降级。
+- 发送返回 `false` 表示传输层没有接受请求。远端玩家离线时，切勿把奖励或退款改发到本机。
 - 适配器内部入口不对外公开，不把 Nebula 类型带入 DSPCore 主项目。
-- 发送方法和星球数据导入导出只负责调用作者处理器，不负责网络权限、主客机判断或可靠性策略。
+- 主机只接受当前 `Connected` 名册中的存活连接。客户端核对当前上游连接，主机编号未知时 `SenderPlayerId` 为零。请用 `SenderIsHost` 判断主机身份，业务权限和参数仍由模组校验。
+- 客户端发送 `All`、本地或指定星球、恒星时，主机按已登记的普通数据包通道转发，排除原发送者并保留其玩家编号与 `SenderIsHost = false`。本地范围按主机记录的发送者位置确定，指定目标必须存在，主机仅在范围内执行回调。内置状态写入走专属请求通道。Nebula 原生范围广播中的嵌套 DSPCore 信封会被丢弃。
+- Nebula 客户端可能在建档前已激活。此时框架暂存来自上游的已登记消息，最多 1024 条、负载合计 4 MiB。每个自动快照通道只保留最新一份，增量按顺序处理。世界与初始玩家数据就绪后再次核对连接，断开或切换会话时清空。
 - 使用 Nebula 时，`PacketTarget.Host` 只发给主机。主机自己发送时会在本地同步调用普通 packet 处理器，`SenderIsHost` 和 `IsLocalEcho` 均为 `true`。
 - packet ID 必须稳定，避免联机协议不兼容。
 
@@ -97,6 +99,8 @@ mod.RegisterModSync("1", options =>
 
 `RegisterPlanetData` 默认手动请求。传入 `autoSyncOnPlanetLoad: true` 后，客户端开始加载星球时会自动请求该项数据。工厂就绪前，同一星球和请求 ID 只保留最后一次响应。加载完成时，DSPCore 先应用暂存数据，再通知 `mod.OnPlanetLoadFinished` 订阅者。加载期间即使工厂对象已创建，也要等到加载完成通知才导入。当前没有加载请求时立即导入。退出游戏或会话会清空暂存数据。
 
+Nebula 加载出生星工厂时，主机可能还未把客机列入已连接名册。此时星球请求与建档前收到的消息共用上述缓冲区。客机完成世界和玩家初始化后再请求数据。若工厂已完成加载，响应会在 `OnPlanetLoadFinished` 之后到达，请在导入回调中处理依赖这份数据的更新。
+
 用 `mod.OnPlanetLoadRequest` 和 `mod.OnPlanetLoadFinished` 订阅加载事件，保存返回的 `IDisposable` 并在卸载或不再需要时释放。
 
 ## 双向状态变更、延迟入房导入与玩家状态查询
@@ -109,8 +113,10 @@ mod.RegisterModSync("1", options =>
   - `Multiplayer.TryGetPlayerInventory(playerId, out var snapshot)` 返回背包、配送栏和连接状态。`snapshot.IsLocal` 为真时引用本机真实对象，远端则是适配器保存的副本，可能过期，修改它不会同步。单机只接受编号 0，沿用旧联机编号会查询失败，发物返回 `Unavailable`。
   - `mod.RequestGivePlayerItem(playerId, itemId, count)` 默认增产点为零，不持久化补发。配置回调可设置 `Inc`、`OnResult`、`ReconnectDeliveryKey` 和 `TimeoutSeconds`。发放奖励或退款只增加目标库存，不会从来源玩家扣物。只有主机可以向远端发物，默认等待回执 10 秒。本地回执可同步触发。
   - 用 `Multiplayer.TryGetPlayerState` 取得玩家信息后，调用 `mod.RequestGivePlayerItem(playerId, itemId, count, o => o.ReconnectDeliveryKey = state.Username)`。主机会把待发和在途物品一起存档，在玩家重连或读档后已在线时按玩家名自动补发。首次发送和每次重试都要核对远端玩家名。名称缺失、改名、重名或编号已由他人使用时保留待领记录。不要填写自定义订单号。用户名无法区分先后使用同一名字的不同账号。编号为 0 或本机编号时保留队列。超时、掉线、背包未就绪或已满时保留未到账数量和增产点，重试沿用投递令牌。部分到账后仅给余量分配新令牌。
+  - 带玩家名发物时，即使传入零或本机编号，也必须核对本机名称。名称不符或暂时未知时，主机为指定名称保留待领记录，客户端返回 `Unavailable`，不会写入本机背包。
+  - `OnResult` 只回调一次。带键投递被拒绝、部分到账、目标离线或丢回执时，若余量已入队，状态统一为 `QueuedForReconnect`。`ActualCount` 和 `ActualInc` 表示已确认到账部分，`RemainingCount` 由主机队列负责，调用方不得再退款。无键投递收到 `Rejected` 或 `Partial` 时，调用方才可处理对应未到账余量。在途断线或超时无法证明未到账，切勿盲目重发。
   - 使用 Nebula 时，客机每次确认带键物品到账前会额外同步一次机甲快照。主机核对快照里的回执后才扣减待发数量。每个背包最多保留 16384 条未确认回执，达到上限时暂停接收新投递，重试仍可查询已有回执。已确认和无键回执共用最近 256 条内存缓存。无键发物和扣物请求不写入补发队列。
-  - **主客机需一起更新 DSPCore**，握手版本包含 `-inv1` 协议标记。恢复时使用同一次保存的游戏存档、Nebula `.server` 和 DSPCore `.dspcore` 文件（如有）。旧版机甲快照缺少历史回执，升级无法追溯旧版已到账但未确认的物品。
+  - **主客机需一起更新 DSPCore**，握手版本包含 `-inv1-r2` 协议标记。版本串按适配器 GUID、分隔符和两个版本字段的 UTF-8 总长度控制在 WebSocket 关闭原因的 123 字节内。恢复时使用同一次保存的游戏存档、Nebula `.server` 和 DSPCore `.dspcore` 文件（如有）。旧版机甲快照缺少历史回执，升级无法追溯旧版已到账但未确认的物品。
   - 切档时仍未确认的背包请求会以 `Disconnected` 收尾，旧回执和超时不再向新世界补发。读档时先检查全部待领记录的数量、物品、增产点和令牌，重复令牌或截断数据会使整个待领块导入失败。
   - `mod.TakeLocalItem(itemId, count)` 只从本机主背包扣物，同步返回实扣数量、增产点和余量。客户端拒绝旧版远端扣物包。
 - **低代码务实联机同步层（允许适度误差、极少样板代码）**：
@@ -120,11 +126,15 @@ mod.RegisterModSync("1", options =>
 
 自动快照默认间隔一秒，`RegisterJoinSync` 默认开启。沿用旧存档同步通道时，显式传入原编号和读写方法，如 `mod.RegisterAutoSync("save", state.Export, state.Import)`。同步值默认间隔 0.25 秒。需要自定义二进制格式时，创建 `var codec = new MultiplayerCodec<T>(write, read)`，用 `mod.RegisterSyncedValue(id, defaultValue, codec)` 或 `mod.RegisterHostCommand(id, codec, executeOnHost)`，主机执行回调依次接收参数值和发送玩家编号。释放 `value.OnChanged(handler)` 的返回值即可退订。
 
+Nebula 在创建房间时固定握手模组名单。若本房间未登记 DSPCore 握手，主机会在玩家加入时通过已注册的数据包通道定向补发一次初始快照。桥接在房间内恢复登记后，这个房间仍使用补发，下一房间才改用握手。首次安装时请在开房或加入前加载桥接，确保 Nebula 注册数据包处理器。
+
 `RegisterAutoSync` 和 `RegisterSyncedValue` 的最短广播间隔为 50 毫秒。`minIntervalSeconds` 为 NaN、无穷大或换算成计时器刻度后超出 `Int64` 范围时，注册抛出 `ArgumentOutOfRangeException`，不会替换已有通道。
 
 同一模组重复注册同类、同 ID 的通道会停用旧通道，请改用新返回的通道。同步值 ID 去除首尾空白后必须非空。不同模组拼出相同包名，或普通通道与 `RegisterSyncedValue` 的 `val.` 前缀冲突时，注册抛出 `InvalidOperationException` 并保留原通道。内置字符串编解码器区分 `null` 和空串，旧版接收方仍将 `null` 读为空串。启用入房同步时，每个通道以自己的包 ID 交换快照，与模组版本声明独立，主客机应同时更新。关闭 `RegisterJoinSync` 时，主机仍会在玩家加入时定向补发。
 
-`FlushNow()` 忽略节流；`SyncToPlayer()` 只发送给指定玩家，不消耗待广播标记。同一通道发送期间重入这两个方法会返回 `false`，期间新调用的 `MarkDirty()` 仍然有效。传输层返回 `false` 拒绝广播时按原间隔重试；导出或发送抛异常时记录错误并返回 `false`，不自动重试，修复后可重新标脏或立即发送。退出主机角色、更换传输实例或已知主机编号改变（包括归零）会清空待发标记；首次取得编号和成员列表刷新不会清空。`FlushNow()` 导出或发送期间若角色、传输或主机编号变化，本次旧会话发送会中止并返回 `false`。客户端会话尚未发布时（例如握手阶段）收到的 `AutoSync`/`SyncedValue` 主机快照会保留最新一份，并在客户端会话激活后应用一次；切换为其他角色或更换传输会丢弃暂存。
+Nebula 未提供或未接受入房同步注册时，主机会在远端玩家完成连接后为每个自动快照通道定向发送一份初始状态。重复的加入通知不会再次发送。此时无法执行 `RegisterModSync` 的版本检查和设置交换。
+
+`FlushNow()` 忽略节流，`SyncToPlayer()` 只发送给指定玩家，不消耗待广播标记。同一通道发送期间重入这两个方法会返回 `false`，期间新调用的 `MarkDirty()` 仍然有效。传输层返回 `false` 拒绝广播时按原间隔重试。导出或发送抛异常时记录错误，不自动重试，修复后可重新标脏或立即发送。退出主机角色、更换传输实例或已知主机编号改变（包括归零）会清空待发标记。首次取得编号和成员列表刷新不会清空。导出期间若角色、传输或主机编号变化，本次旧会话发送会中止并返回 `false`。
 
 `value.OnChanged(handler)` 在本地改值或客户端收到主机新值时触发。单个监听器抛异常不会阻止后续监听器；监听器再次改值时，剩余监听器只收到新值。主机在通知前标脏，监听器内立即发送不会让同一次赋值重复排队。
 

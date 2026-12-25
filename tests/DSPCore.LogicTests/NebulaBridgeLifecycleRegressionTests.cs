@@ -32,10 +32,15 @@ internal static partial class Program
             NebulaModAPI.OnMultiplayerGameStarted?.Invoke();
             True(Multiplayer.IsHost && Multiplayer.LocalPlayerId == hostId, "room start publishes current host");
             NebulaModAPI.OnPlayerJoinedGame?.Invoke(new PlayerData { PlayerId = 0 });
-            NebulaModAPI.OnPlayerJoinedGame?.Invoke(new PlayerData { PlayerId = 7 });
+            var guest = new PlayerData { PlayerId = 7 };
+            NebulaPlayerRoster.Players = new NebulaPlayerRoster.Roster();
+            NebulaPlayerRoster.Players.Connected[7] = new NebulaAPI.Player { Data = guest };
+            NebulaModAPI.OnPlayerJoinedGame?.Invoke(guest);
             NebulaModAPI.OnPlanetLoadRequest?.Invoke(101);
             NebulaModAPI.OnPlanetLoadFinished?.Invoke(101);
-            NebulaModAPI.OnPlayerLeftGame?.Invoke(new PlayerData { PlayerId = 7 });
+            NebulaPlayerRoster.Players.Connected.Remove(7);
+            NebulaModAPI.OnPlayerLeftGame?.Invoke(guest);
+            NebulaPlayerRoster.Players = null;
             NebulaModAPI.OnMultiplayerGameEnded?.Invoke();
             NebulaModAPI.MultiplayerSession = null!;
             False(Multiplayer.IsMultiplayerActive, "game end releases session before bridge deactivation");
@@ -46,14 +51,20 @@ internal static partial class Program
         if (previous != null) Multiplayer.UnregisterTransport(previous);
         try
         {
+            NebulaModAPI.RegisterPacketsHandler = _ => throw new InvalidOperationException("packets failed");
+            Reject<InvalidOperationException>(() => DSPCoreNebulaAdapterPlugin.TryActivateBridge(logger));
+            False(NebulaModAPI.RegisteredMods.ContainsKey(DSPCoreNebulaAdapterPlugin.PluginGuid), "failed packet registration releases the handshake");
+            False(MultiplayerRuntime.HasTransport, "failed packet registration leaves no transport");
+            True(NebulaBridgePluginEventsDetached(), "failed packet registration leaves no callbacks");
+            NebulaModAPI.RegisterPacketsHandler = null;
             True(DSPCoreNebulaAdapterPlugin.TryActivateBridge(logger), "bridge activates");
             True(MultiplayerRuntime.Transport is NebulaMultiplayerTransport, "bridge transport is registered");
             True(NebulaModAPI.RegisteredMods.ContainsKey(DSPCoreNebulaAdapterPlugin.PluginGuid), "handshake is registered");
             True(NebulaBridgePluginEventsAttached(), "bridge events are attached");
 
             False(DSPCoreNebulaAdapterPlugin.TryActivateBridge(logger), "duplicate activation is rejected");
-            Equal(1, NebulaModAPI.RegisterModCalls, "duplicate activation does not re-register the handshake");
-            Equal(1, NebulaModAPI.RegisterPacketsCalls, "duplicate activation does not re-register packets");
+            Equal(2, NebulaModAPI.RegisterModCalls, "duplicate activation does not re-register the handshake");
+            Equal(2, NebulaModAPI.RegisterPacketsCalls, "duplicate activation does not re-register packets");
 
             PlayRoom(1);
             True(DSPCoreNebulaAdapterPlugin.TryDeactivateBridge(), "bridge deactivates");
@@ -62,13 +73,13 @@ internal static partial class Program
             True(NebulaBridgePluginEventsDetached(), "deactivation detaches bridge events");
             False(DSPCoreNebulaAdapterPlugin.TryDeactivateBridge(), "repeated deactivation is a no-op");
 
-            // Transport activation failure rolls back the handshake registered before activation.
-            NebulaModAPI.RegisterPacketsHandler = _ => throw new InvalidOperationException("packets failed");
+            // Nebula retains the packet assembly across deactivation. Fail the next installation step.
+            DeliverySnapshotBridge.InstallHandler = () => throw new InvalidOperationException("snapshot installation failed");
             Reject<InvalidOperationException>(() => DSPCoreNebulaAdapterPlugin.TryActivateBridge(logger));
             False(NebulaModAPI.RegisteredMods.ContainsKey(DSPCoreNebulaAdapterPlugin.PluginGuid), "failed activation rolls back the handshake");
             False(MultiplayerRuntime.HasTransport, "failed activation leaves no transport");
             True(NebulaBridgePluginEventsDetached(), "failed activation leaves no event handlers");
-            NebulaModAPI.RegisterPacketsHandler = null;
+            DeliverySnapshotBridge.InstallHandler = null;
             True(DSPCoreNebulaAdapterPlugin.TryActivateBridge(logger), "bridge retries after activation failure");
             True(MultiplayerRuntime.HasTransport && NebulaModAPI.RegisteredMods.ContainsKey(DSPCoreNebulaAdapterPlugin.PluginGuid),
                 "retry registers transport and handshake");
@@ -88,22 +99,22 @@ internal static partial class Program
 
             // Rollback cleanup also tolerates a failing handshake unregister and preserves the original exception.
             NebulaModAPI.ThrowOnUnregister = true;
-            var failure = new InvalidOperationException("packets failed again");
+            var failure = new InvalidOperationException("snapshot installation failed again");
             bool originalFailure = false;
-            NebulaModAPI.RegisterPacketsHandler = _ => throw failure;
+            DeliverySnapshotBridge.InstallHandler = () => throw failure;
             try { DSPCoreNebulaAdapterPlugin.TryActivateBridge(logger); }
             catch (InvalidOperationException ex) when (ReferenceEquals(ex, failure)) { originalFailure = true; }
             True(originalFailure, "unregister failure preserves the original activation exception");
             False(MultiplayerRuntime.HasTransport, "rollback after unregister failure leaves no transport");
             True(NebulaBridgePluginEventsDetached(), "rollback after unregister failure leaves no events");
             NebulaModAPI.ThrowOnUnregister = false;
-            NebulaModAPI.RegisterPacketsHandler = null;
+            DeliverySnapshotBridge.InstallHandler = null;
             True(DSPCoreNebulaAdapterPlugin.TryActivateBridge(logger), "retry succeeds once the unregister failure clears");
             True(DSPCoreNebulaAdapterPlugin.TryDeactivateBridge(), "cleanup after retry");
             Equal(0, NebulaModAPI.RegisteredMods.Count, "failed rollback does not leak a handshake after retry");
 
             var replacement = new NebulaBridgeProbeTransport();
-            NebulaModAPI.RegisterPacketsHandler = _ =>
+            DeliverySnapshotBridge.InstallHandler = () =>
             {
                 False(DSPCoreNebulaAdapterPlugin.TryActivateBridge(logger), "nested activation is ignored");
                 Multiplayer.RegisterTransport(replacement);
@@ -112,11 +123,13 @@ internal static partial class Program
             True(ReferenceEquals(MultiplayerRuntime.Transport, replacement), "bridge preserves the replacement");
             Equal(0, NebulaModAPI.RegisteredMods.Count, "declined bridge releases its own handshake");
             True(NebulaBridgePluginEventsDetached(), "declined bridge leaves no callbacks");
+            Equal(2, NebulaModAPI.RegisterPacketsCalls, "one failed attempt and exactly one successful process-wide packet registration");
         }
         finally
         {
             NebulaModAPI.ThrowOnUnregister = false;
             NebulaModAPI.RegisterPacketsHandler = null;
+            DeliverySnapshotBridge.InstallHandler = null;
             try { DSPCoreNebulaAdapterPlugin.TryDeactivateBridge(); } catch { }
             var current = MultiplayerRuntime.Transport;
             if (current != null) Multiplayer.UnregisterTransport(current);
@@ -226,11 +239,13 @@ internal static partial class Program
 
     private static void ResetNebulaModApiStub()
     {
+        DeliverySnapshotBridge.InstallHandler = null;
         NebulaModAPI.RegisteredMods.Clear();
         NebulaModAPI.RegisterPacketsHandler = null;
         NebulaModAPI.ThrowOnUnregister = false;
         NebulaModAPI.RegisterModCalls = 0;
         NebulaModAPI.UnregisterModCalls = 0;
+        typeof(DSPCoreNebulaAdapterPlugin).GetField("packetsRegistered", NebulaBridgePluginFields)!.SetValue(null, false);
         NebulaModAPI.RegisterPacketsCalls = 0;
         NebulaModAPI.OnMultiplayerGameStarted = null;
         NebulaModAPI.OnMultiplayerGameEnded = null;
