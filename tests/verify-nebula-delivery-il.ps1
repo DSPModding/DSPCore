@@ -1,16 +1,18 @@
 # Exercise the adapter against a local Nebula master build without launching either game peer.
-param([string]$NebulaDir = "$PSScriptRoot/../../nebula/dist/release/nebula-NebulaMultiplayerMod")
+param([string]$NebulaDir = "$PSScriptRoot/../../nebula/dist/release/nebula-NebulaMultiplayerMod",
+      [ValidateSet("Release", "Debug")][string]$Configuration = "Release")
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
+Write-Output "Checking $Configuration DSPCore and Nebula adapter"
 $paths = ([xml](Get-Content -Raw (Join-Path $root 'DefaultPath.props'))).Project.PropertyGroup
 $core = Join-Path $paths.ProfileDir 'BepInEx/core'
 $managed = Join-Path $paths.DSPGameDir 'DSPGAME_Data/Managed'
 foreach ($lib in 'Mono.Cecil','MonoMod.Utils','MonoMod.RuntimeDetour','0Harmony','BepInEx') { [void][Reflection.Assembly]::LoadFrom("$core/$lib.dll") }
 foreach ($lib in 'UnityEngine.CoreModule','UnityEngine','Assembly-CSharp') { [void][Reflection.Assembly]::LoadFrom("$managed/$lib.dll") }
-[void][Reflection.Assembly]::LoadFrom("$root/DSPCore/bin/Debug/DSPCore.dll")
+[void][Reflection.Assembly]::LoadFrom("$root/DSPCore/bin/$Configuration/DSPCore.dll")
 [void][Reflection.Assembly]::LoadFrom("$NebulaDir/NebulaAPI.dll")
 $model = [Reflection.Assembly]::LoadFrom("$NebulaDir/NebulaModel.dll")
-$adapter = [Reflection.Assembly]::LoadFrom("$root/DSPCore.NebulaAdapter/bin/Debug/DSPCore.NebulaAdapter.dll")
+$adapter = [Reflection.Assembly]::LoadFrom("$root/DSPCore.NebulaAdapter/bin/$Configuration/DSPCore.NebulaAdapter.dll")
 $bridge = $adapter.GetType('DSPCore.NebulaAdapter.DeliverySnapshotBridge', $true)
 $rewrite = $bridge.GetMethod('AppendReceipts', [Reflection.BindingFlags]'Static,NonPublic')
 $read = [HarmonyLib.PatchProcessor].GetMethod('GetOriginalInstructions', [type[]]@([Reflection.MethodBase],[Reflection.Emit.ILGenerator]))

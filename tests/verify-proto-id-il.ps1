@@ -1,11 +1,13 @@
 # Exercise managed translation and text icons, then inspect installed IL without starting the game.
+param([ValidateSet('Release','Debug')][string]$Configuration = 'Release')
 $ErrorActionPreference = 'Stop'
+Write-Output "Checking $Configuration runtime against installed game"
 $root = Split-Path $PSScriptRoot
 $paths = ([xml](Get-Content -Raw (Join-Path $root 'DefaultPath.props'))).Project.PropertyGroup
 [void][Reflection.Assembly]::LoadFrom((Join-Path $paths.ProfileDir 'BepInEx/core/Mono.Cecil.dll'))
 $logic = Join-Path $root 'tests/DSPCore.LogicTests/DSPCore.LogicTests.csproj'
 $managedGame = Join-Path $paths.DSPGameDir 'DSPGAME_Data/Managed'
-dotnet run --project $logic -- --installed-content $managedGame
+dotnet run --project $logic -c $Configuration -- --installed-content $managedGame
 if ($LASTEXITCODE) { throw 'Managed game contract checks failed' }
 $game = [Mono.Cecil.ModuleDefinition]::ReadModule((Join-Path $paths.DSPGameDir 'DSPGAME_Data/Managed/Assembly-CSharp.dll'))
 function Get-MethodIL([string]$type, [string]$name) {
@@ -69,6 +71,10 @@ try {
         if (!$field -or $field.IsStatic -or $field.FieldType.FullName -cne $fieldType) { throw "Changed instance field $member" }
         Write-Output "[PASS] $member field"
     }
+    Assert-IL 'Escape runs before game, load, options and galaxy windows' (Get-MethodIL UIRoot _OnUpdate) '::UpdateInput.*::uiGame.*::loadGameWindow.*::optionWindow.*::galaxySelect'
+    Assert-IL 'Root input routes escape' (Get-MethodIL UIRoot UpdateInput) 'UIRoot::EscapeInputLogic'
+    Assert-IL 'Message boxes have first priority' (Get-MethodIL UIRoot EscapeInputLogic) 'CloseTopMessage.*VFInput::UseEscape'
+    Assert-IL 'Only negative demo indices enter the menu demo' (Get-MethodIL DSPGame StartDemoGame) '::LoadDemoIndex.*ldarg.0\n[^\n]*ldc.i4.0\n[^\n]*clt\n[^\n]*::IsMenuDemo'
     Assert-IL 'Root handles modal input before updating game UI' (Get-MethodIL UIRoot _OnUpdate) 'UIRoot::UpdateInput.*UIRoot::uiGame.*ManualBehaviour::_Update'
     Assert-IL 'Vanilla game consumes function-window Escape' (Get-MethodIL UIGame _OnUpdate) 'get_isAnyFunctionWindowActive.*VFInput::escape.*VFInput::UseEscape.*ShutAllFunctionWindow'
     Assert-IL 'Escape consumption clears both frames' (Get-MethodIL VFInput UseEscape) 'stsfld .*VFInput::escape.*stsfld .*VFInput::delayedEscape'
@@ -100,7 +106,12 @@ try {
     Assert-IL 'Lab transfer lock boundaries' (Get-MethodIL LabComponent UpdateOutputToNext) 'Monitor::Enter.*Monitor::Enter.*needs.*6001.*6006.*leave.*Monitor::Exit'
     Assert-IL 'Lab shader result' (Get-MethodIL LabComponent InternalUpdateAssemble) 'matrixIds.*ldelem.i4.*sub.*ldc.i4.1.*add.*ret'
     Assert-IL 'Main ordinal -1 and parallel threshold 2' (Get-MethodIL GameLogic OnGameLogicFrame) 'ldarg.2.*ldc.i4.m1.*ceq.*ldarg.3.*ldc.i4.2.*clt.*ldc.i4 1400.*ldc.i4 1601.*ldc.i4 1700.*ldc.i4 1751.*ldc.i4 1800.*ldc.i4 2000'
+    Assert-IL 'Game controller always enables remainder-zero barrier' (Get-MethodIL GameThreadController LogicFrame) 'ldc.i4.1\n[^\n]*::set_phaseBarrierMask.*::get_phaseBarrierMask.*ldc.i4 512.*or\n.*::set_phaseBarrierMask.*::ProcessFrame'
+    Assert-IL 'Game logic selects the game task enum' (Get-MethodIL GameThreadController Init) 'ldtoken EGameLogicTask.*ThreadManager::Init'
+    Assert-IL 'Scheduler sizes task arrays from enum values' (Get-MethodIL ThreadManager SetTaskEnumType) 'Enum::GetValues.*castclass System.Int32\[\].*ldlen.*::taskEnumValues.*ldlen.*::taskEnumNames.*::performanceCountersOnWorkersTaskEnd.*Enum::GetName'
+    Assert-IL 'Workers use shared task order and remainder mask' (Get-MethodIL WorkerThread Run) '::GetTaskEnumValue.*::get_phaseBarrierMask.*ldc.i4.s 10\n[^\n]*rem.*TaskFunc::Invoke.*get_phaseBarrier.*SignalAndWait'
     Assert-IL 'Main dispatcher waits after barrier tasks' (Get-MethodIL ThreadManager ProcessFrame) 'get_enabledWorkerThreadCount.*get_phaseBarrierMask.*ldc.i4.s 10.*rem.*ldc.i4.m1.*Invoke.*get_phaseBarrier.*SignalAndWait'
+    Assert-IL 'New tasks fall through both native worker dispatch ranges' (Get-MethodIL GameLogic OnGameLogicFrame) 'ldc.i4 1700\n[^\n]*beq[^\n]*\n[^\n]*ldloc.0\n[^\n]*ldc.i4 1751\n[^\n]*beq[^\n]*\n[^\n]*br (IL_\w+).*ldc.i4 1800\n[^\n]*beq[^\n]*\n[^\n]*ldloc.0\n[^\n]*ldc.i4 2000\n[^\n]*beq[^\n]*\n[^\n]*br \1.*\1: ldloc.s V_8'
     Assert-IL 'Factory worker phases' (Get-MethodIL GameLogic OnGameLogicFrame) 'FactoryConstructionSystemGameTick.*FactorySystemFacilityGameTick_Parallel.*FactorySystemLabOutputToNext_Parallel'
     Assert-IL 'Worker dispatch and barrier' (Get-MethodIL WorkerThread Run) 'enabledWorkerThreadCount.*TaskFunc::Invoke.*get_phaseBarrier.*SignalAndWait'
     Assert-IL 'Factory shader and matrix points' (Get-MethodIL FactorySystem GameTickLabResearchMode) 'matrixIds.*sub.*matrixPoints.*matrixIds.*sub'
@@ -256,7 +267,7 @@ finally { $game.Dispose() }
 
 $core = Join-Path $paths.ProfileDir 'BepInEx/core'
 $managed = Join-Path $paths.DSPGameDir 'DSPGAME_Data/Managed'
-$dll = Join-Path $root 'DSPCore/bin/Debug/DSPCore.dll'
+$dll = Join-Path $root "DSPCore/bin/$Configuration/DSPCore.dll"
 $game = [Mono.Cecil.ModuleDefinition]::ReadModule((Join-Path $managed 'Assembly-CSharp.dll'))
 $plugin = [Mono.Cecil.ModuleDefinition]::ReadModule($dll)
 try {
@@ -394,6 +405,24 @@ $itemFields = @{
 }
 foreach ($name in $itemFields.Keys) { $expected[$name] = $itemFields[$name].Count }
 $read = [HarmonyLib.PatchProcessor].GetMethod('GetOriginalInstructions', [type[]]@([Reflection.MethodBase],[Reflection.Emit.ILGenerator]))
+# Check actual task-table hooks, including worker quiescence on both sides of each callback.
+$factoryHooks = $runtime.GetType('DSPCore.PlanetLifecycleRuntimePatches', $true)
+$setup = [ThreadManager].GetMethod('SetTaskEnumType', [Reflection.BindingFlags]'NonPublic,Instance')
+$ops = $read.Invoke($null, @($setup,$null))
+$patched = @($factoryHooks.GetMethod('AddFactoryPhases',$flags).Invoke($null, (,$ops)))
+$values = @($patched | Where-Object { $_.operand.Name -eq 'TaskValues' })
+$names = @($patched | Where-Object { $_.operand.Name -eq 'TaskName' })
+if ($values.Count -ne 1 -or $names.Count -ne 1 -or $patched.Count -ne $ops.Count) { throw 'Unexpected scheduler rewrite' }
+$tasks = $values[0].operand.Invoke($null, (,[EGameLogicTask]))
+$native = [Enum]::GetValues([EGameLogicTask]) | ForEach-Object { [int]$_ }
+if ((($tasks | Where-Object { $_ -notin 1710,1810 }) -join ',') -ne ($native -join ',')) { throw 'Native tick order changed' }
+foreach ($slot in 1710,1810) {
+    $i = [Array]::IndexOf($tasks, $slot)
+    $next = if ($slot -eq 1710) { 1751 } else { 2000 }
+    if ($i -lt 1 -or $tasks[$i-1] -ne ($slot - 10) -or $tasks[$i+1] -ne $next -or
+        $names[0].operand.Invoke($null,@([EGameLogicTask],$slot)) -notlike 'DSPCore*') { throw "Unsafe task position $slot" }
+    Write-Output "[PASS] Main-only phase $slot between native barrier $($slot - 10) and worker task $next"
+}
 # Run the real simulation transforms and verify call counts and branch targets without patching Unity.
 $simulation = @(
     'AssemblerComponent InternalUpdate RecipeProjectionPatches InternalUpdateTranspiler ProduceProducts 1',
@@ -570,11 +599,15 @@ foreach ($spec in @(
     $out = @($runtime.GetType("DSPCore.$patchType", $true).GetMethod($patch,$flags).Invoke($null, (,$il)))
     $after = ($out | ForEach-Object { $_.labels.Count } | Measure-Object -Sum).Sum
     $sites = @($out | Where-Object { $_.operand.Name -in 'columns','lootColumns','AppendRows' -or ($_.opcode.Name -eq 'ldc.i4' -and $_.operand -in 891) }).Count
+    $rowField = if ($class -eq 'UILootFilter') { 'lootRows' } else { 'rows' }
+    $expectedRows = [int]("$class.$name" -in 'UIReplicatorWindow.RefreshRecipeIcons','UIReplicatorWindow.TestMouseRecipeIndex','UILootFilter.RefreshIcons','UILootFilter.TestMouseIndex')
+    $rowSites = @($out | Where-Object { $_.opcode.Name -eq 'ldsfld' -and $_.operand.Name -ceq $rowField }).Count
+    if ($rowSites -ne $expectedRows) { throw "Unexpected $rowField sites in $class.$name ($rowSites vs $expectedRows)" }
     $pagesChanged = @($out | Where-Object { $_.operand.Name -eq 'LootPage' }).Count
     if ($before -ne $after -or $sites -ne [int]$expectedSites -or $pagesChanged -ne [int]$expectedPages) {
         throw "Unexpected transform $class.$name ($sites sites, $pagesChanged page mappings, $before -> $after labels)"
     }
-    Write-Output "[PASS] $class.$name $sites sites, $pagesChanged page mappings, $after labels preserved"
+    Write-Output "[PASS] $class.$name $sites sites, $rowSites row bounds, $pagesChanged page mappings, $after labels preserved"
 }
 $pickerRuntime = $runtime.GetType('DSPCore.PickerRuntime', $true)
 foreach ($class in 'UIItemPicker','UIRecipePicker','UISignalPicker','UISignalTagPicker') {
