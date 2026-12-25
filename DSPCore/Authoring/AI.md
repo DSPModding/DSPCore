@@ -27,13 +27,20 @@
 | [生产计算](Simulation/Production/README.md) | `Production.GetProcesses()` → `process.MachineItemIds` → `process.EvaluateSafe(machine, context)` | 只索引可用结果的正净产量。`Production.Version` 或条件变化后更新。自定义公式用 `mod.RegisterProductionProcess`，只在完全接管时排除对应的原版机器或类别。 |
 | [联机](Multiplayer/README.md) | 普通消息用 `mod.RegisterPacket`，主机处理用 `mod.RegisterHostRelay`，按星球取数用 `mod.RegisterPlanetData` | 主机命令用 `mod.RegisterHostCommand`，状态快照用 `mod.RegisterAutoSync`。核实角色和 `SenderIsHost`。从 `Multiplayer.Session.Players` 取玩家，远端库存仅作快照。只用 `mod.TakeLocalItem` / `mod.TakeLocalItems` 扣本机物品，远端失效时停止。 |
 
+更多场景见[完整能力导航](../../README.md#能力全景与文档导航)。
+
+- 基础 · [绑定](Foundation/Core/README.md) · [诊断](Foundation/Diagnostics/README.md) · [错误](Foundation/Errors/README.md) · [成就](Foundation/Achievements/README.md) · [互操作](Foundation/Interop/README.md)
+- 内容 · [物品](Content/Items/README.md) · [配方](Content/Recipes/README.md) · [科技](Content/Techs/README.md) · [指引](Content/Tutorials/README.md) · [图标](Content/Icons/README.md) · [模型](Content/Models/README.md) · [矿脉](Content/Veins/README.md) · [星球主题](Content/PlanetThemes/README.md) · [稳定编号](Content/ProtoRegistration/README.md)
+- 交互 · [建造栏](Interface/BuildBar/README.md) · [选择器](Interface/Pickers/README.md) · [新游戏](Interface/NewGame/README.md)
+- 模拟 · [工厂阶段](Simulation/Planets/README.md) · [星系](Simulation/Galaxy/README.md) · [堆叠](Simulation/Stacks/README.md) · [增产](Simulation/Proliferators/README.md) · [物流](Simulation/Logistics/README.md) · [统计](Simulation/Statistics/README.md) · [巨构](Simulation/MegaStructures/README.md) · [战斗](Simulation/Combat/README.md)
+
 ## 编辑器、文件与验收
 
-[布局编辑器](../../tools/DSPCore.LayoutEditor/README.md)界面为简体中文。保留快照，和作者核对格位、科技位置、前置和解锁。导出 C# 时只合并一次，已有科技只应用改动。文件模式选择“模组内容 JSON”，按[格式和示例](Content/DataPhases/README.md)生成 `content.json`。绑定后在 `Awake` 选择 `mod.ImportContentFile("content.json")`、`mod.ImportEmbeddedContent(name, assembly)` 或 `mod.ImportContent(json)` 之一。布局快照、补丁 JSON 和 UI 设计文件另有用途。
+[布局编辑器](../../tools/DSPCore.LayoutEditor/README.md)默认显示简体中文。点击 English 或加上 `?lang=en`，即可使用英文导航、工具栏和导出面板。保留快照，和作者核对格位、科技位置、前置和解锁。导出 C# 时只合并一次，已有科技只应用改动。文件模式选择“模组内容 JSON”，按[格式和示例](Content/DataPhases/README.md)生成 `content.json`。绑定后在 `Awake` 选择 `mod.ImportContentFile("content.json")`、`mod.ImportEmbeddedContent(name, assembly)` 或 `mod.ImportContent(json)` 之一。布局快照、补丁 JSON 和 UI 设计文件另有用途。
 
 - 根对象用 `format: "dspcore-content"` 和 `schemaVersion: 1`。各表内 `id` 唯一且为 1–11999。`key` 新建，`target` 指向稳定键，两者都省略时按已有编号修改。跨模组分页用无 `title` 的限定 `id`，`slot` 从 3 开始。隐藏物品或建筑显式设 `gridIndex: 0`，`buildIndex` 限 0–1599。
 - 物品 `type` 用游戏定义的正整数 `EItemType`，建筑提供 `prefabPath` 时默认 `Production`。配方 `type` 用 `ERecipeType` 数字 1–8 或 15（4 为 `Assemble`），或只填已登记的 `recipeType` 键。`assemblerRecipeTypes` 使用名称字符串或已登记的键。`seconds` 和 `timeSpend` 只填一个。`items` 对齐 `itemCounts`，`results` 对齐 `resultCounts`。科技 `page` 为 0 或 1，坐标成对，`hashNeeded` 是总哈希，`itemPoints` 是每哈希点数。
-- 按示例逐字核对字段名、大小写和枚举。错拼的可选字段可能被忽略。导入异常先查格式、表、行号标识 `id` 和字段组合，阶段日志再查缺失的分页、原型和类别。不要在失败后重复登记同一批内容。
+- 按示例逐字核对字段名、大小写和枚举。`ContentFile.ValidateFields` 会拒绝未知字段，包括拼错的可选字段，并抛出 `InvalidDataException`。导入异常先查格式、表、行号标识 `id` 和字段组合，阶段日志再查缺失的分页、原型和类别。不要在失败后重复登记同一批内容。
 - 编译目标模组，核对翻译、产量、解锁、跨档和双模组共存。保存订阅句柄，卸载时释放。冲突用 `Errors.BuildDiagnosticText()` 查看归属和目标。分开报告静态检查、编译和实机结果。
 
 # Using DSPCore in a mod project
@@ -65,11 +72,18 @@ Start with the [author reference](../../README-EN.md#unlock-a-set-of-items-with-
 | [Production](Simulation/Production/README-EN.md) | `Production.GetProcesses()` → `process.MachineItemIds` → `process.EvaluateSafe(machine, context)` | Index positive net outputs from available rates. Refresh on `Production.Version` or scenario changes. Publish custom formulas via `mod.RegisterProductionProcess`. Exclude only machines or categories you fully replace. |
 | [Multiplayer](Multiplayer/README-EN.md) | `mod.RegisterPacket` for messages, `mod.RegisterHostRelay` for host handling, `mod.RegisterPlanetData` for planet requests | Use `mod.RegisterHostCommand` for commands and `mod.RegisterAutoSync` for snapshots. Check role and `SenderIsHost`. Read `Multiplayer.Session.Players`. Remote inventories are snapshots. Debit only local items through `mod.TakeLocalItem` or `mod.TakeLocalItems`. Stop when a remote player disappears. |
 
+See the [full capability map](../../README-EN.md#capability-map--documentation) for additional workflows.
+
+- Foundation · [Core](Foundation/Core/README-EN.md) · [Diagnostics](Foundation/Diagnostics/README-EN.md) · [Errors](Foundation/Errors/README-EN.md) · [Achievements](Foundation/Achievements/README-EN.md) · [Interop](Foundation/Interop/README-EN.md)
+- Content · [Items](Content/Items/README-EN.md) · [Recipes](Content/Recipes/README-EN.md) · [Techs](Content/Techs/README-EN.md) · [Tutorials](Content/Tutorials/README-EN.md) · [Icons](Content/Icons/README-EN.md) · [Models](Content/Models/README-EN.md) · [Veins](Content/Veins/README-EN.md) · [PlanetThemes](Content/PlanetThemes/README-EN.md) · [ProtoRegistration](Content/ProtoRegistration/README-EN.md)
+- Interface · [BuildBar](Interface/BuildBar/README-EN.md) · [Pickers](Interface/Pickers/README-EN.md) · [NewGame](Interface/NewGame/README-EN.md)
+- Simulation · [Planets](Simulation/Planets/README-EN.md) · [Galaxy](Simulation/Galaxy/README-EN.md) · [Stacks](Simulation/Stacks/README-EN.md) · [Proliferators](Simulation/Proliferators/README-EN.md) · [Logistics](Simulation/Logistics/README-EN.md) · [Statistics](Simulation/Statistics/README-EN.md) · [MegaStructures](Simulation/MegaStructures/README-EN.md) · [Combat](Simulation/Combat/README-EN.md)
+
 ## Editor, files and verification
 
-The [layout editor](../../tools/DSPCore.LayoutEditor/README-EN.md) uses Simplified Chinese. Keep the snapshot and review positions, prerequisites and unlocks with the author. Merge exported C# once, applying only changes to existing techs. For file input choose **模组内容 JSON** (mod content JSON) and follow the [schema and sample](Content/DataPhases/README-EN.md). In `Awake`, after binding, choose one of `mod.ImportContentFile("content.json")`, `mod.ImportEmbeddedContent(name, assembly)` or `mod.ImportContent(json)`. Layout snapshots, patch JSON and UI designs have separate uses.
+The [layout editor](../../tools/DSPCore.LayoutEditor/README-EN.md) opens in Simplified Chinese. Select **English** or append `?lang=en` for English navigation, toolbars and export controls. Keep the snapshot and review positions, prerequisites and unlocks with the author. Merge exported C# once, applying only changes to existing techs. For file input choose **Mod content JSON** and follow the [schema and sample](Content/DataPhases/README-EN.md). In `Awake`, after binding, choose one of `mod.ImportContentFile("content.json")`, `mod.ImportEmbeddedContent(name, assembly)` or `mod.ImportContent(json)`. Layout snapshots, patch JSON and UI designs have separate uses.
 
 - Set `format: "dspcore-content"` and `schemaVersion: 1`. Each table needs unique `id` values in 1–11999. Use `key` to create, `target` for stable references or neither to edit by existing ID. External tabs use qualified `id` without `title` and file `slot` values starting at 3. Set `gridIndex: 0` for hidden items or buildings. `buildIndex` spans 0–1599.
 - Item `type` uses a defined positive `EItemType` number. Buildings with `prefabPath` default to `Production`. Supply either numeric recipe `type` (1–8 or 15, with 4 for `Assemble`) or a registered `recipeType` key. `assemblerRecipeTypes` accepts names or registered keys. Choose exactly one of `seconds` and `timeSpend`. Pair `items` with `itemCounts` and `results` with `resultCounts`. Tech `page` is 0 or 1. Supply both coordinates together. `hashNeeded` is total hashes and `itemPoints` gives points per hash.
-- Check spelling, case and enums against the sample. A misspelled optional field may be ignored. For import exceptions check the format, table, row `id` and field combinations. Inspect phase logs for missing tabs, prototypes or categories. Avoid registering the same batch again after a failure.
+- Check spelling, case and enums against the sample. `ContentFile.ValidateFields` throws `InvalidDataException` on unknown fields, including misspelled optional fields. For import exceptions check the format, table, row `id` and field combinations. Inspect phase logs for missing tabs, prototypes or categories. Avoid registering the same batch again after a failure.
 - Compile the target mod. Check translations, throughput, unlocks, save switching and coexistence with a second mod. Keep subscription handles and dispose them on unload. Use `Errors.BuildDiagnosticText()` to identify owners and conflict targets. Report static checks, builds and in-game evidence separately.

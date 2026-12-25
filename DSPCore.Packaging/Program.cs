@@ -177,6 +177,12 @@ internal static class Program
 
         Copy("README.md");
         Copy("README-EN.md");
+        Copy("tests/DSPCore.SmokeMod/README.md");
+        foreach (var name in new[] { "README.md", "README-EN.md" })
+        {
+            Copy("DSPCore/Compatibility/Takeover/" + name);
+            Copy("DSPCore/Systems/Interface/RecipeSurfaces/" + name);
+        }
         Copy("tools/DSPCore.LayoutEditor/README.md");
         Copy("tools/DSPCore.LayoutEditor/README-EN.md");
         foreach (var file in new[] { "Starter.csproj", "Plugin.cs", "README.md", "README-EN.md" })

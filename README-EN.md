@@ -12,7 +12,7 @@
 
 In **Settings → Mod Settings → DSPCore**, click **Export layout snapshot**. Drag `dspcore-layout-snapshot.json` and `layout-iconset.png` from the folder that opens into the editor to view recipe and item grids, the tech tree and signals. No configuration change or restart is needed.
 
-The editor interface is in Simplified Chinese. Add a local project or public GitHub repository in **工程管理** (Project management) to trace proto ownership. To edit a window, open its page in the game before exporting, then load `dspcore-ui-snapshot.json`. See the [UI framework](DSPCore/Authoring/Interface/UI/README-EN.md) for integration.
+Select **English** or append `?lang=en` to the editor URL for English navigation, toolbars and export controls. Add a local project or public GitHub repository in **Projects** to trace proto ownership. To edit a window, open its page in the game before exporting, then load `dspcore-ui-snapshot.json`. See the [UI framework](DSPCore/Authoring/Interface/UI/README-EN.md) for integration.
 
 After manual installation, open `BepInEx/plugins/DSPCore/LayoutEditor/index.html` offline. With a mod manager, find `DSPCore.dll` under your profile’s `BepInEx/plugins` and open the adjacent `LayoutEditor/index.html`. See the [editor guide](tools/DSPCore.LayoutEditor/README-EN.md).
 
@@ -354,7 +354,7 @@ powershell -NoProfile -File tests/verify-public-api.ps1
 
 ### 3. Thunderstore Packaging & Boundary Checks
 
-Build Release first. The packager reads existing outputs and defaults to Debug when the application argument is omitted.
+Build Release first. The packager reads existing outputs and defaults to Release when the application argument is omitted.
 
 ```bash
 dotnet build DSPCore.sln -c Release

@@ -87,7 +87,8 @@ require "DSPCore smoke imported planet data" "$evidence_script" "Evidence checke
 require "auto-nebula-host" "$evidence_script" "Evidence checker must validate auto Nebula host logs."
 require "auto-nebula-client" "$evidence_script" "Evidence checker must validate auto Nebula client logs."
 
-if grep -qF -- "DSPCore.SmokeMod" "$repo_root/$packaging"; then
+# Only the linked manual belongs in Developer. No plugin, project or source files.
+if grep -F 'DSPCore.SmokeMod' "$repo_root/$packaging" | grep -Ev '^[[:space:]]*Copy\("tests/DSPCore\.SmokeMod/README\.md"\);[[:space:]]*$'; then
     echo "Smoke mod must not be included in Thunderstore packaging." >&2
     exit 1
 fi

@@ -42,7 +42,7 @@ Errors.CopyDiagnosticText("current error text");
 
 诊断文本会包含当前错误文本、当前游戏状态、最近错误报告、命中文本的候选插件、已注册 模块及补丁声明，以及 Harmony 已 patch 方法和 owner 概览。候选插件只是基于 GUID / 名称文本命中，不能等同于根因判断。
 
-`Legacy Plugin Takeover` 段会列出每个目标 GUID、BepInEx 是否识别到该插件，以及接管策略的状态。`Disabled` 表示策略关闭，`PluginMissing` 表示策略已启用且目标缺失，`Pending` 表示策略已启用且目标已被识别，等待接管实现。
+`Legacy Plugin Takeover` 段会列出每个目标 GUID、BepInEx 是否识别到该插件，以及接管策略的状态。`Disabled` 表示策略关闭，`PluginMissing` 表示策略已启用且目标缺失，`Pending` 表示策略已启用且目标已被识别，等待接管实现。`Routed` 表示接管已生效，`Fallback` 表示接管失败后沿用旧库，`Partial` 表示部分能力接管成功、部分失败。请按能力查看具体原因。
 
 如果只想在复制诊断文本时附加当前上下文，也可以把上下文传给诊断文本入口：
 

@@ -42,7 +42,7 @@ Errors.CopyDiagnosticText("current error text");
 
 The diagnostic text includes the current error text, current game state, recent error reports, text-hit candidate plugins, registered module and patch declarations, and a Harmony patched-method owner overview. Candidate plugins are based only on GUID / name text hits and are not a root-cause verdict.
 
-The `Legacy Plugin Takeover` section lists each target GUID, whether BepInEx detects the plugin, and its policy status. `Disabled` means the policy is off. `PluginMissing` means the policy is enabled and the target is absent. `Pending` means the policy is enabled and the detected target is awaiting a takeover implementation.
+The `Legacy Plugin Takeover` section lists each target GUID, whether BepInEx detects the plugin, and its policy status. `Disabled` means the policy is off. `PluginMissing` means the policy is enabled and the target is absent. `Pending` means the policy is enabled and the detected target is awaiting a takeover implementation. `Routed` indicates active routing. `Fallback` means the legacy path remains in use after a failure. `Partial` indicates a mix of routed and failed capabilities. Check each capability for details.
 
 If you only want to attach context to the copied diagnostics, pass that context to the diagnostic text entry:
 

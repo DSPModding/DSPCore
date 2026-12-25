@@ -40,8 +40,9 @@ require_copy plugins/DSPCore/DSPCore.dll "DSPCore/bin/$configuration/DSPCore.dll
 require_copy plugins/DSPCore/DSPCore.xml "DSPCore/bin/$configuration/DSPCore.xml"
 require_copy plugins/DSPCore/bridges/DSPCore.NebulaAdapter.bridge "DSPCore.NebulaAdapter/bin/$configuration/DSPCore.NebulaAdapter.dll"
 require_copy patchers/DSPCore.Preloader.dll "DSPCore.Preloader/bin/$configuration/DSPCore.Preloader.dll"
+non_manual_entries="$(grep -Fxv 'plugins/DSPCore/Developer/tests/DSPCore.SmokeMod/README.md' <<<"$core_listing")"
 if [[ $(grep -Eic '\.(dll|bridge)$' <<<"$core_listing") -ne 3 ]] ||
-    grep -Eiq '(^|/)(bin|obj|tests)/|DefaultPath\.props$|\.pdb$|DSPCore\.SmokeMod' <<<"$core_listing"; then
+    grep -Eiq '(^|/)(bin|obj|tests)/|DefaultPath\.props$|\.pdb$|DSPCore\.SmokeMod' <<<"$non_manual_entries"; then
     echo 'Unexpected runtime binary, local file or test artifact in package' >&2
     exit 1
 fi
@@ -61,7 +62,9 @@ for asset in $(grep -oE '(js/[a-z-]+\.js|styles\.css)' "$repo_root/tools/DSPCore
 done
 
 dev=plugins/DSPCore/Developer
-for file in README.md README-EN.md DSPCore/Authoring/AI.md DSPCore/Authoring/Content/Builders/Examples/PrecisionAssemblyExample.cs \
+for file in README.md README-EN.md tests/DSPCore.SmokeMod/README.md \
+    DSPCore/{Compatibility/Takeover,Systems/Interface/RecipeSurfaces}/{README.md,README-EN.md} \
+    DSPCore/Authoring/AI.md DSPCore/Authoring/Content/Builders/Examples/PrecisionAssemblyExample.cs \
     tools/DSPCore.LayoutEditor/{README.md,README-EN.md} \
     DSPCore/Authoring/Content/DataPhases/Examples/content.json Templates/Starter/{Starter.csproj,Plugin.cs,README.md,README-EN.md} \
     Templates/Resource/{Resource.csproj,Locale/zh-CN.json,Locale/en-US.json} \

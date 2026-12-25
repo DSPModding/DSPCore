@@ -12,7 +12,7 @@
 
 在游戏「设置 → 模组设置 → DSPCore」点击「导出布局快照」，将打开的文件夹中的 `dspcore-layout-snapshot.json` 和 `layout-iconset.png` 拖进编辑器，即可查看配方网格、物品网格、科技树和信号。无需修改 CFG 或重启游戏。
 
-编辑器界面使用简体中文。要查原型来自哪个模组，在「工程管理」里添加本地工程或公开 GitHub 仓库。要调整窗口，先在游戏里打开目标页面，再导出并载入 `dspcore-ui-snapshot.json`。具体接入方式见 [UI 框架](DSPCore/Authoring/Interface/UI/README.md)。
+编辑器默认使用简体中文。点击顶部 English 或在地址后加 `?lang=en` 可切换英文导航、工具栏和导出面板。要查原型来自哪个模组，在「工程管理」里添加本地工程或公开 GitHub 仓库。要调整窗口，先在游戏里打开目标页面，再导出并载入 `dspcore-ui-snapshot.json`。具体接入方式见 [UI 框架](DSPCore/Authoring/Interface/UI/README.md)。
 
 手动安装后双击 `BepInEx/plugins/DSPCore/LayoutEditor/index.html` 即可离线使用。管理器安装时，在当前配置的 `BepInEx/plugins` 下找到 `DSPCore.dll`，打开同目录下的 `LayoutEditor/index.html`。见[编辑器说明](tools/DSPCore.LayoutEditor/README.md)。
 
@@ -354,7 +354,7 @@ powershell -NoProfile -File tests/verify-public-api.ps1
 
 ### 3. Thunderstore 打包与包边界校验
 
-先构建 Release。打包器读取已有的同配置产物，省略程序参数时默认读取 Debug。
+先构建 Release。打包器读取已有的同配置产物，省略程序参数时默认读取 Release。
 
 ```bash
 dotnet build DSPCore.sln -c Release
