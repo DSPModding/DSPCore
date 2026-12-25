@@ -87,6 +87,11 @@
         elTabErr.classList.remove('hidden');
         return;
       }
+      if (owner.includes(':') || !fullId.startsWith(owner + ':') || !fullId.slice(owner.length + 1).trim() || fullId.slice(owner.length + 1).includes(':')) {
+        elTabErr.textContent = '新分页使用本地 ID，已限定的 ID 必须与所属模组一致';
+        elTabErr.classList.remove('hidden');
+        return;
+      }
       if (store.state.tabs.some(function (t) { return t.slot === slot; })) {
         elTabErr.textContent = '槽位 #' + slot + ' 已被占用，请选择其他槽位编号';
         elTabErr.classList.remove('hidden');
@@ -172,6 +177,8 @@
       atlas: atlas
     });
 
+    NS.localizeShell(document);
+
     // Sync topbar telemetry & active workspace on any store change
     function refreshUI() {
       var st = store.state;
@@ -192,7 +199,7 @@
       var dirtyEl = document.getElementById('dirtyCounter');
       dirtyEl.textContent = String(diffs.totalCount);
       dirtyEl.classList.toggle('has-dirty', diffs.totalCount > 0);
-      document.getElementById('statusDirty').textContent = '已修改 ' + diffs.totalCount + ' 项';
+      document.getElementById('statusDirty').textContent = document.documentElement.lang === 'en' ? 'Changes ' + diffs.totalCount : '已修改 ' + diffs.totalCount + ' 项';
 
       if (workspaces[activeWorkspace] && workspaces[activeWorkspace].render) {
         workspaces[activeWorkspace].render();
@@ -206,14 +213,14 @@
       if (atlas.isLoaded()) {
         dot.className = 'status-dot on';
         flipBtn.style.display = 'inline-flex';
-        flipBtn.textContent = 'Y翻转: ' + (atlas.originBottomLeft ? '开' : '关');
+        flipBtn.textContent = NS.uiText('Y翻转: ' + (atlas.originBottomLeft ? '开' : '关'));
         statusEl.textContent =
           'ATLAS: ' + atlas.fileName + ' (' + atlas.image.width + '×' + atlas.image.height +
           ' · ' + atlas.gridCount + '×' + atlas.gridCount + ' · ' + atlas.iconSize + 'px)';
       } else {
         dot.className = 'status-dot off';
         flipBtn.style.display = 'none';
-        statusEl.textContent = 'ATLAS: 未载入 (使用 ID/名称徽章)';
+        statusEl.textContent = NS.uiText('ATLAS: 未载入 (使用 ID/名称徽章)');
       }
       if (workspaces[activeWorkspace] && workspaces[activeWorkspace].render) {
         workspaces[activeWorkspace].render();
@@ -325,7 +332,7 @@
     // Demo Conflict Toggle & Reset
     var btnDemoConflict = document.getElementById('btnDemoConflict');
     function updateDemoConflictBtn() {
-      btnDemoConflict.textContent = '演示冲突: ' + (demoConflictsOn ? '开' : '关');
+      btnDemoConflict.textContent = NS.uiText('演示冲突: ' + (demoConflictsOn ? '开' : '关'));
       btnDemoConflict.classList.toggle('is-active', demoConflictsOn);
     }
 

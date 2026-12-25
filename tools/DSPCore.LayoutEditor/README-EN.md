@@ -8,6 +8,20 @@
 
 ---
 
+## Editor language and content errors
+
+Select **English** to open English navigation, toolbars and export controls in a new tab. Your original edits stay in the previous tab. Some dynamic messages remain in Chinese. **载入快照 JSON** opens a snapshot or content file, **导出代码 / JSON** opens Export, and **模组内容 JSON** selects importable content. The UI designer's **翻译预览** changes the panel preview using translations from the snapshot. It leaves the editor controls and JSON keys unchanged.
+
+When export fails, the preview shows the offending field and disables copying and downloading. Close the dialog, correct the value and reopen it. For a field the inspector cannot edit, repair the source JSON and reload it. An invalid declaration raises `InvalidDataException` during import. Check the reported row ID, key and field. Missing referenced tabs or rejected declarations during Data prevent this file's layout updates.
+
+| Field | What to check |
+| --- | --- |
+| `tabs`, `gridIndex` | Slots 1 and 2 are vanilla. Declare other slots locally with a title, or reference another mod with e.g. `{"slot":7,"id":"other:line"}` without a title. `7103` means row 1, column 3 on file slot 7. |
+| Item `type`, `buildIndex` | Use an integer from the game's `EItemType`, e.g. 5 for Logistics. A building with `prefabPath` defaults to Production. Build indices range from 0 to 1599. |
+| `iconPath`, `iconTag` | Only a hidden ordinary item (`gridIndex = 0`) may omit both. A hidden building still needs both. Tags use 1–6 ASCII letters or digits. Omit a recipe tag to inherit the first product's tag. |
+| Recipe `type` | Use native `ERecipeType` integers 1–8 or 15 (4 for Assemble, 8 for Fractionate), or a registered `recipeType` key alone. `assemblerRecipeTypes` accepts names such as `Assemble` and registered keys. Supply either positive seconds or 1–21474 ticks in `timeSpend`. |
+| Tech `page`, `hashNeeded`, `itemPoints` | Page 0 means technology and 1 means upgrade. New techs need positive total hashes and one positive integer per research item in points per hash. 3600 hashes at 10 points per hash cost 10 items. The editor requires safe JavaScript integers and a signed 64-bit total per item. |
+
 ## Features
 
 1. **Recipe Grid Editor (`RecipeProto.GridIndex`)**:
@@ -84,7 +98,7 @@ Exported files:
 
 Open 工程管理 to select one or more local project folders or public GitHub repositories (optional branch). Confirm each plugin GUID, then rescan or remove projects as needed. Local files stay in the browser. GitHub requires a connection. Reselect folders to rescan where directory handles are unavailable.
 
-DSPCore registrations take priority. Unregistered entries export as `unknown`. Load a snapshot from the same game version with only DSPCore installed as the vanilla reference. The editor compares IDs within each proto type, including legacy snapshots marked vanilla. Simple C# registrations, literal constants and `items_mod.json` provide creation hints. `items_vanilla.json` records edits; mixed tables like `recipes.json` and `techs.json` require a vanilla reference. Check source locations for dynamic IDs or conflicts. Runtime writers cover audited fields and phases only. Click an owner to correct it, or clear the value to restore inference. Projects last for this page session; loading a snapshot clears manual corrections. Export all revised tables to retain resolved owners separately from layout undo.
+DSPCore registrations take priority. Unregistered items, recipes and technologies with known vanilla template IDs export as `vanilla`. Other unconfirmed entries export as `unknown`. Load a snapshot from the same game version with only DSPCore installed as the vanilla reference. The editor compares IDs within each proto type, including legacy snapshots marked vanilla. Simple C# registrations, literal constants and `items_mod.json` provide creation hints. `items_vanilla.json` records edits; mixed tables like `recipes.json` and `techs.json` require a vanilla reference. Check source locations for dynamic IDs or conflicts. Runtime writers cover audited fields and phases only. Click an owner to correct it, or clear the value to restore inference. Projects last for this page session; loading a snapshot clears manual corrections. Export all revised tables to retain resolved owners separately from layout undo.
 
 Filter techs by owner. Selection highlights direct neighbors by default. Choose 聚焦完整依赖链 to follow visible upstream and downstream links separately, click the background to clear selection or choose 全部显示 to disable fading. Jumping to a filtered tech clears the owner filter.
 

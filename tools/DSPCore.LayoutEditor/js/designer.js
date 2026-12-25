@@ -154,13 +154,22 @@
         if (!this.selection.delete(id)) this.selection.add(id);
       } else this.selection = new Set([id]);
     }
+    static generateCSharp(json) {
+      const literal = json.replace(/"/g,'""');
+      return `// Call UiLayoutOverrides.ApplyUiLayout(window) after creating the window.
+internal static class UiLayoutOverrides
+{
+    internal static System.Collections.Generic.IReadOnlyDictionary<string, UnityEngine.RectTransform> ApplyUiLayout(DSPCore.UiWindow window)
+        => DSPCore.Ui.ApplyLayout(window, @"${literal}");
+}
+`;
+    }
     export(cs) {
       validate(this.panel);
       const json = JSON.stringify({format,panels:[this.panel]});
       if (new Blob([json]).size > 8388608) return this.toast('面板 JSON 超过 8 MiB，请拆分','error');
       if (!cs) return download('ui-layout.json',json);
-      const literal = json.replace(/"/g,'""');
-      download('ApplyUiLayout.cs',`// Call UiLayoutOverrides.ApplyUiLayout(window) after creating the window.\ninternal static class UiLayoutOverrides\n{\n    internal static System.Collections.Generic.IReadOnlyDictionary<string, UnityEngine.RectTransform> ApplyUiLayout(DSPCore.UiWindow window)\n        => DSPCore.UiLayouts.ApplyLayout(window, @"${literal}");\n}\n`);
+      download('ApplyUiLayout.cs', Designer.generateCSharp(json));
     }
     action(action) {
       if (action === 'load') return document.getElementById('btnLoadSnapshot').click();

@@ -628,7 +628,7 @@
         (hasCol ? '<span class="tab-collision-dot" title="此分页存在 GridIndex 冲突"></span>' : '') +
       '</button>';
     }
-    html += '<button class="grid-tab-btn btn-add-tab" data-action="add-tab">+ 新建自定义页签</button>';
+    html += '<button class="grid-tab-btn btn-add-tab" data-action="add-tab">' + NS.uiText('+ 新建自定义页签') + '</button>';
     this.el.tabStrip.innerHTML = html;
   };
 
@@ -926,7 +926,7 @@
           '</div>' +
           '<div>' +
             '<label class="field-label">BuildIndex (建造栏索引，0 表示不可直接建造)</label>' +
-            '<input type="number" class="input mono" data-field="buildIndex" value="' + entry.buildIndex + '" min="0" max="9999">' +
+            '<input type="number" class="input mono" data-field="buildIndex" value="' + entry.buildIndex + '" min="0" max="1599">' +
           '</div>' +
         '</div>';
 

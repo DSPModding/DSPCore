@@ -43,6 +43,14 @@ function Test-Examples {
     }
     Write-Output "[PASS] $($languages.Count) independent vanilla templates"
     $argsFile = @('"' + $root + '/Templates/Vanilla/zh-CN/Vanilla.cs"') + @($refs | ForEach-Object { '-r:"' + $_ + '"' }) + @($examples | ForEach-Object { '"' + $_.FullName + '"' })
+    $oldEncoding = [Console]::OutputEncoding
+    try {
+        [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+        $generated = & node "$root/tests/verify-layout-editor.js" --emit
+        if ($LASTEXITCODE -or !$generated) { throw 'Layout editor export failed' }
+        Set-Content "$out/Generated.cs" $generated -Encoding UTF8
+        $argsFile += '"' + $out + '/Generated.cs"'
+    } finally { [Console]::OutputEncoding = $oldEncoding }
     Set-Content "$out.rsp" $argsFile -Encoding UTF8
     & dotnet $compiler -nologo -langversion:latest -nullable:enable -target:library "-out:$out.dll" "@$out.rsp"
     if ($LASTEXITCODE) { throw 'Author examples failed to compile' }
@@ -75,7 +83,7 @@ function Check-Shape($type, $method) {
         if ($variadic -and $previous.IsOptional) { $errors.Add("Optional argument before params: $method") }
     }
     if ($type.Name -eq 'ProtoPhaseContext') {
-        $minimum = @{ CreateItem=6; CreateBuilding=6; CreateRecipe=3; CreateTech=2 }
+        $minimum = @{ CreateItem=6; CreateBuilding=6; CreateRecipe=5; CreateTech=2 }
         if ($minimum.ContainsKey($method.Name) -and $required -ne $minimum[$method.Name]) {
             $errors.Add("Incomplete or redundant creation arguments: $method")
         }
@@ -104,7 +112,7 @@ $order = @{}
 $groupedInputs = @{
     'ModExtensions.CreateVein'=4
     # Identity, item profile, icon/tag and location must be valid together before registration.
-    'ProtoPhaseContext.CreateItem'=6; 'ProtoPhaseContext.CreateBuilding'=6
+    'ProtoPhaseContext.CreateItem'=6; 'ProtoPhaseContext.CreateBuilding'=6; 'ProtoPhaseContext.CreateRecipe'=5
     # A rectangle, its parent and the value or rendering callback displayed inside it.
     'GridDsl.Margin'=4; 'GridDsl.Padding'=4
     'Ui.InputField'=5; 'Ui.NumberField'=4; 'Ui.ScrollView'=5; 'Ui.PagedList'=7; 'Ui.CardBrowser'=8

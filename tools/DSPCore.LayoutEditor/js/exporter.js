@@ -30,6 +30,59 @@
     return true;
   }
 
+  function qualifiedTab(tab) {
+    const prefix = tab.ownerModGuid && tab.ownerModGuid + ':';
+    if (!tab.id || !tab.id.trim()) throw new Error('分页 #' + tab.slot + ' 缺少 id');
+    return prefix && !tab.id.startsWith(prefix) ? prefix + tab.id : tab.id;
+  }
+
+  function checkGrid(grid, tabs) {
+    if (grid === 0) return;
+    const cell = NS.GridUtil.decode(grid);
+    if (!Number.isInteger(grid) || grid < 1101 || grid > 2147483647 || !cell.row || !cell.col || !tabs.has(cell.tab))
+      throw new Error('gridIndex 无效或缺少分页 ' + grid);
+  }
+
+  function checkItem(item) {
+    const id = item.key || '#' + item.id;
+    if (item.buildIndex != null && (!Number.isInteger(item.buildIndex) || item.buildIndex < 0 || item.buildIndex > 1599))
+      throw new Error(id + ' 的 buildIndex 须为 0–1599 的整数');
+    if (!item.key) return;
+    if ((item.type != null || item.prefabPath == null) && (!Number.isInteger(item.type) || item.type < 1 || item.type > 255 || item.type === 100))
+      throw new Error(id + ' 的 type 无效');
+    if (!Number.isInteger(item.stackSize) || item.stackSize <= 0 || item.stackSize > 2147483647) throw new Error(id + ' 的 stackSize 无效');
+    const required = item.gridIndex !== 0 || item.prefabPath != null;
+    if (item.gridIndex == null) throw new Error(id + ' 缺少 gridIndex');
+    if ((required || item.iconPath) && (typeof item.iconPath !== 'string' || !item.iconPath.trim())) throw new Error(id + ' 缺少 iconPath');
+    if ((required || item.iconTag) && !/^[a-zA-Z0-9]{1,6}$/.test(item.iconTag || '')) throw new Error(id + ' 的 iconTag 无效');
+  }
+
+  function checkRecipe(recipe) {
+    if (!recipe.key) return;
+    const numeric = Number.isInteger(recipe.type) && recipe.type > 0 && recipe.type <= 255 && recipe.type !== 20;
+    if (recipe.recipeType == null ? !numeric : recipe.type != null || typeof recipe.recipeType !== 'string' || !recipe.recipeType.trim())
+      throw new Error(recipe.key + ' 的 type / recipeType 无效');
+    const ticks = recipe.seconds == null ? recipe.timeSpend : Math.max(1, Math.round(recipe.seconds * 60));
+    if ((recipe.seconds == null) === (recipe.timeSpend == null) || !Number.isInteger(ticks) || ticks < 1 || ticks > 21474 ||
+        (recipe.seconds != null && (!Number.isFinite(recipe.seconds) || recipe.seconds <= 0)))
+      throw new Error(recipe.key + ' 的 seconds / timeSpend 无效');
+    if (recipe.iconTag != null && !/^[a-zA-Z0-9]{1,6}$/.test(recipe.iconTag)) throw new Error(recipe.key + ' 的 iconTag 无效');
+  }
+
+  function checkResearch(tech, create) {
+    const key = tech.key || 'tech-' + tech.id;
+    if (!Number.isSafeInteger(tech.hashNeeded) || tech.hashNeeded < 1) throw new Error(key + ' 的 hashNeeded 须为正安全整数');
+    if (create && (!tech.items?.length || tech.items.length !== tech.itemPoints?.length))
+      throw new Error(key + ' 的 items 和 itemPoints 应非空且长度相同');
+    for (let i = 0; i < (tech.itemPoints || []).length; i++) {
+      const points = tech.itemPoints[i];
+      if (create && (!Number.isInteger(tech.items[i]) || tech.items[i] < 1 || tech.items[i] >= 12000))
+        throw new Error(key + ' 的 items[' + i + '] 无效');
+      if (!Number.isInteger(points) || (create && points < 1) || points > 2147483647 || BigInt(tech.hashNeeded) * BigInt(points) > 9223372036854775807n)
+        throw new Error(key + ' 的 itemPoints[' + i + '] 无效或研究总点数溢出');
+    }
+  }
+
   function Exporter(store, onToast) {
     this.store = store;
     this.onToast = onToast || function () {};
@@ -78,7 +131,7 @@
     });
 
     this.el.btnCopy.addEventListener('click', function () {
-      var text = self._getCurrentText();
+      var text = self.activeTab === 'diff' ? self.el.diffList.innerText : self.el.codeOutput.textContent;
       if (!text) return;
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(text).then(function () {
@@ -92,7 +145,7 @@
     });
 
     this.el.btnDownload.addEventListener('click', function () {
-      var text = self._getCurrentText();
+      var text = self.activeTab === 'diff' ? self.el.diffList.innerText : self.el.codeOutput.textContent;
       if (!text) return;
       var filename = self._getFilename();
       var blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
@@ -202,7 +255,7 @@
         var tabKey = t.id || ('tab-' + t.slot);
         var ownerPrefix = t.ownerModGuid && t.ownerModGuid + ':';
         if (ownerPrefix && tabKey.startsWith(ownerPrefix)) tabKey = tabKey.slice(ownerPrefix.length);
-        var iconArg = t.iconPath ? csString(t.iconPath) : '"Icons/ItemRecipe/iron-ingot" /* TODO: 替换为分页图标路径 */';
+        var iconArg = csString(t.iconPath);
         lines.push('    TabSlot ' + varName + ' = mod.RegisterTab(' + csString(tabKey) + ', ' + csString(t.title || tabKey) + ', ' + iconArg + '); // 期望槽位: ' + t.slot);
       }
       lines.push('');
@@ -211,15 +264,24 @@
     var newTechs = diffs.techs.filter(function (x) { return x.isNew; });
     var editedTechs = diffs.techs.filter(function (x) { return !x.isNew; });
 
-    var newKeys = new Map();
+    const state = this.store.state;
+    function keys(rows) {
+      const result = new Map();
+      for (const row of rows) {
+        const key = row.target || row.contentRow?.key;
+        if (key) result.set(row.id, key);
+      }
+      return result;
+    }
+    const itemKeys = keys(state.items), recipeKeys = keys(state.recipes), techKeys = keys(state.techs);
     rawDiffs.techs.forEach(function (entry) {
       if (!entry.isNew) return;
       var tech = entry.current;
       var prefix = newTechs.indexOf(entry) < 0 ? tech.sourceModGuid + ':' : '';
-      newKeys.set(tech.id, prefix + 'tech-' + tech.id);
+      techKeys.set(tech.id, prefix + 'tech-' + tech.id);
     });
-    function builderRef(id) {
-      return newKeys.has(id) ? csString(newKeys.get(id)) : id;
+    function builderRef(id, refs = techKeys) {
+      return refs.has(id) ? csString(refs.get(id)) : id;
     }
 
     var hasPhaseBody = diffs.items.length > 0 || diffs.recipes.length > 0 || editedTechs.length > 0;
@@ -229,9 +291,10 @@
       return finish();
     }
 
-    var tabs = new Map(this.store.state.tabs.map(function (tab) { return [tab.slot, tab.id]; }));
+    var tabs = new Map(this.store.state.tabs.map(function (tab) { return [tab.slot, tab]; }));
     function writeGrid(target, gi) {
-      if (!gi || gi <= 0) {
+      checkGrid(gi, tabs);
+      if (gi === 0) {
         lines.push('            ' + target + '.GridIndex = 0;');
         return;
       }
@@ -240,7 +303,7 @@
       var indent = '            ';
       if (!slot && d.tab > 2 && tabs.get(d.tab)) {
         slot = target + 'Tab';
-        lines.push(indent + 'if (TabSlot.TryGet(' + csString(tabs.get(d.tab)) + ', out var ' + slot + '))');
+        lines.push(indent + 'if (TabSlot.TryGet(' + csString(qualifiedTab(tabs.get(d.tab))) + ', out var ' + slot + '))');
         indent += '    ';
       }
       lines.push(indent + target + '.GridIndex = ' + (slot || 'TabSlot.Vanilla(' + d.tab + ')') + '.GridIndex(row: ' + d.row + ', index: ' + d.col + ');');
@@ -255,7 +318,8 @@
         for (var i = 0; i < diffs.items.length; i++) {
           var it = diffs.items[i].current;
           var baseIt = diffs.items[i].baseline;
-          lines.push('        if (data.TryGetItem(' + it.id + ', out var item' + it.id + ')) // ' + commentText(it.name));
+          if (!baseIt || it.buildIndex !== baseIt.buildIndex) checkItem(it);
+          lines.push('        if (data.TryGetItem(' + builderRef(it.id, itemKeys) + ', out var item' + it.id + ')) // ' + commentText(it.name));
           lines.push('        {');
           if (!baseIt || it.gridIndex !== baseIt.gridIndex) {
             writeGrid('item' + it.id, it.gridIndex);
@@ -272,7 +336,7 @@
         lines.push('        // --- 配方排布调整 (Recipes) ---');
         for (var r = 0; r < diffs.recipes.length; r++) {
           var rec = diffs.recipes[r].current;
-          lines.push('        if (data.TryGetRecipe(' + rec.id + ', out var recipe' + rec.id + ')) // ' + commentText(rec.name));
+          lines.push('        if (data.TryGetRecipe(' + builderRef(rec.id, recipeKeys) + ', out var recipe' + rec.id + ')) // ' + commentText(rec.name));
           lines.push('        {');
           writeGrid('recipe' + rec.id, rec.gridIndex);
           lines.push('        }');
@@ -285,21 +349,24 @@
         for (var k = 0; k < editedTechs.length; k++) {
           var cur = editedTechs[k].current;
           var base = editedTechs[k].baseline;
-          var condition = 'data.TryGetTech(' + cur.id + ', out var tech' + cur.id + ')';
-          var refs = new Map();
-          function runtimeRef(id) {
-            if (!newKeys.has(id)) return id;
-            if (!refs.has(id)) {
-              var variable = 'pre' + cur.id + '_' + id;
-              condition += ' && data.TryGetTechId(' + csString(newKeys.get(id)) + ', out int ' + variable + ')';
-              refs.set(id, variable);
+          var condition = 'data.TryGetTech(' + builderRef(cur.id) + ', out var tech' + cur.id + ')';
+          var refs = new Set();
+          function runtimeRef(id, recipe) {
+            const keys = recipe ? recipeKeys : techKeys;
+            if (!keys.has(id)) return id;
+            const variable = (recipe ? 'unlock' : 'pre') + cur.id + '_' + id;
+            if (!refs.has(variable)) {
+              condition += ' && data.TryGet' + (recipe ? 'Recipe' : 'Tech') + 'Id(' + csString(keys.get(id)) + ', out int ' + variable + ')';
+              refs.add(variable);
             }
-            return refs.get(id);
+            return variable;
           }
           var preChanged = !arraysEqual(cur.preTechs, base.preTechs);
           var implicitChanged = !arraysEqual(cur.preTechsImplicit, base.preTechsImplicit);
-          var preArgs = preChanged ? cur.preTechs.map(runtimeRef).join(', ') : '';
-          var impArgs = implicitChanged ? cur.preTechsImplicit.map(runtimeRef).join(', ') : '';
+          var preArgs = preChanged ? cur.preTechs.map(id => runtimeRef(id, false)).join(', ') : '';
+          var impArgs = implicitChanged ? cur.preTechsImplicit.map(id => runtimeRef(id, false)).join(', ') : '';
+          const unlockChanged = !arraysEqual(cur.unlockRecipes, base.unlockRecipes);
+          const unlockArgs = unlockChanged ? cur.unlockRecipes.map(id => runtimeRef(id, true)).join(', ') : '';
           lines.push('        if (' + condition + ') // ' + commentText(cur.name));
           lines.push('        {');
           if (cur.name !== base.name) {
@@ -322,11 +389,12 @@
           if (implicitChanged) {
             lines.push('            tech' + cur.id + '.SetPreTechsImplicit(' + impArgs + ');');
           }
-          if (!arraysEqual(cur.unlockRecipes, base.unlockRecipes)) {
-            var unlockArr = cur.unlockRecipes.length ? ('new[] { ' + cur.unlockRecipes.join(', ') + ' }') : 'System.Array.Empty<int>()';
+          if (unlockChanged) {
+            var unlockArr = unlockArgs ? ('new[] { ' + unlockArgs + ' }') : 'System.Array.Empty<int>()';
             lines.push('            tech' + cur.id + '.UnlockRecipes = ' + unlockArr + ';');
           }
           if (cur.hashNeeded !== base.hashNeeded) {
+            checkResearch(cur, false);
             lines.push('            tech' + cur.id + '.HashNeeded = ' + cur.hashNeeded + ';');
           }
           lines.push('        }');
@@ -344,12 +412,9 @@
       for (var nt = 0; nt < newTechs.length; nt++) {
         var c = newTechs[nt].current;
         var key = 'tech-' + c.id;
-        if (!c.items.length || c.items.length !== c.itemPoints.length || !Number.isSafeInteger(c.hashNeeded) || c.hashNeeded < 1)
-          throw new Error('Invalid research cost for ' + key);
+        checkResearch(c, true);
         var costs = c.items.map(function (id, i) {
-          if (!Number.isInteger(id) || id < 1 || id >= 12000 || !Number.isInteger(c.itemPoints[i]) || c.itemPoints[i] < 1 || c.itemPoints[i] > 2147483647)
-            throw new Error('Invalid research item for ' + key);
-          return 'new ItemAmount(' + id + ', ' + c.itemPoints[i] + ')';
+          return 'new ItemAmount(' + builderRef(id, itemKeys) + ', ' + c.itemPoints[i] + ')';
         });
         lines.push('        data.CreateTech(' + csString(key) + ', ResearchCost.Hash(' + c.hashNeeded + ', ' + costs.join(', ') + ')).Name(' + csString(c.name) + ')');
         lines.push('            .Position(' + formatFloatCs(c.x) + ', ' + formatFloatCs(c.y) + ')');
@@ -362,7 +427,7 @@
           lines.push('            .PreTechImplicit(' + builderRef(c.preTechsImplicit[ip]) + ')');
         }
         for (var ur = 0; ur < c.unlockRecipes.length; ur++) {
-          lines.push('            .UnlockRecipe(' + c.unlockRecipes[ur] + ')');
+          lines.push('            .UnlockRecipe(' + builderRef(c.unlockRecipes[ur], recipeKeys) + ')');
         }
         lines[lines.length - 1] += ';';
       }
@@ -439,6 +504,7 @@
     const diffs = this.store.computeDiffs();
     const out = { format: 'dspcore-content', schemaVersion: 1, tabs: [], items: [], recipes: [], techs: [] };
     const usedSlots = new Set();
+    const slots = new Set(st.tabs.map(tab => tab.slot));
     const refs = {items: new Set(), recipes: new Set(), techs: new Set()};
     const file = st.format === out.format;
     for (const type of ['items', 'recipes', 'techs']) {
@@ -459,6 +525,11 @@
           }
           if (value.x != null || value.y != null) { value.x = row.x; value.y = row.y; }
         }
+        if (value.gridIndex != null) checkGrid(value.gridIndex, slots);
+        if (type === 'items') checkItem(value);
+        if (type === 'recipes') checkRecipe(value);
+        if (type === 'techs' && (value.key || value.hashNeeded != null))
+          checkResearch(value.key ? value : { ...value, itemPoints: row.itemPoints }, !!value.key);
         if (value.gridIndex >= 3000) usedSlots.add(Math.floor(value.gridIndex / 1000));
         for (const id of [...(value.items || []), ...(value.results || [])]) refs.items.add(id);
         for (const id of value.unlockRecipes || []) refs.recipes.add(id);
@@ -479,7 +550,7 @@
       if (this.store.isTabAdded(tab.slot)) {
         out.tabs.push({slot:tab.slot, id:local, title:tab.title || local, iconPath:tab.iconPath});
       } else if (file) out.tabs.push(tab);
-      else if (usedSlots.has(tab.slot)) out.tabs.push({slot:tab.slot, id:prefix ? prefix + local : tab.id});
+      else if (usedSlots.has(tab.slot)) out.tabs.push({slot:tab.slot, id:qualifiedTab(tab)});
     }
     return JSON.stringify(out, null, 2);
   };
@@ -535,7 +606,9 @@
   };
 
   Exporter.prototype.render = function () {
-    var diffs = this._filterDiffsByMod(this.store.computeDiffs());
+    const all = this.store.computeDiffs();
+    const diffs = this.activeTab === 'content' ? all : this._filterDiffsByMod(all);
+    this.el.btnCopy.disabled = this.el.btnDownload.disabled = false;
     this.el.summaryBadges.textContent =
       '新增分页 ' + diffs.addedTabs.length +
       ' · 物品 ' + diffs.items.length +
@@ -553,7 +626,12 @@
     } else {
       this.el.diffWrap.classList.add('hidden');
       this.el.codeWrap.classList.remove('hidden');
-      this.el.codeOutput.textContent = this._getCurrentText();
+      try {
+        this.el.codeOutput.textContent = this._getCurrentText();
+      } catch (error) {
+        this.el.codeOutput.textContent = NS.uiText('导出失败，请修正后重试。') + error.message;
+        this.el.btnCopy.disabled = this.el.btnDownload.disabled = true;
+      }
     }
   };
 

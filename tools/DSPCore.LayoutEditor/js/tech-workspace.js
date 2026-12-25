@@ -642,7 +642,7 @@
       var field = el.getAttribute('data-field');
       if (!field) return;
       if (el.type === 'number' && (!Number.isFinite(el.valueAsNumber) || (field === 'hashNeeded'
-          ? !Number.isSafeInteger(el.valueAsNumber) || el.valueAsNumber < (tech.isNew ? 1 : 0)
+          ? !Number.isSafeInteger(el.valueAsNumber) || el.valueAsNumber < 1
           : !Number.isFinite(Math.fround(el.valueAsNumber))))) {
         self.callbacks.onToast?.('数值超出范围，请检查科技坐标或 Hash 需求', 'error');
         self._renderInspector();
@@ -1345,7 +1345,7 @@
               '<option value="1"' + (tech.page === 1 ? ' selected' : '') + '>1 · 升级页 (Upgrade)</option>' +
             '</select>' +
           '</div>' +
-          '<div><label class="field-label">Hash 需求</label><input type="number" step="600" min="0" class="input mono" data-field="hashNeeded" value="' + tech.hashNeeded + '"></div>' +
+          '<div><label class="field-label">Hash 需求</label><input type="number" step="1" min="1" max="9007199254740991" class="input mono" data-field="hashNeeded" value="' + tech.hashNeeded + '"></div>' +
         '</div>' +
         '<label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;">' +
           '<input type="checkbox" data-field="isHidden"' + (tech.isHidden ? ' checked' : '') + '>' +
