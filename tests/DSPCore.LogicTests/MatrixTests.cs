@@ -95,6 +95,8 @@ internal static partial class Program
         mod.SetResearchSpeedMultiplier(1001, 1.5f);
         Reject<InvalidOperationException>(() => mod.SetResearchSpeedMultiplier(1001, 2f));
         Equal(6f, Matrices.ResearchSpeed(4f, factory, ref lab), "model scales research before stock limit");
+        Equal(100000f, Matrices.ResearchSpeed(80000f, factory, ref lab), "scale saturates instead of dropping to 1x");
+        Equal(120000f, Matrices.ResearchSpeed(120000f, factory, ref lab), "existing boosts above the cap survive");
         lab.id = 3;
         Equal(4f, Matrices.ResearchSpeed(4f, factory, ref lab), "stale lab id leaves speed unchanged");
 

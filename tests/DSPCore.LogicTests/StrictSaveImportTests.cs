@@ -107,11 +107,13 @@ internal static partial class Program
                 {
                     events.Clear();
                     failure = mode;
+                    UIRealtimeTip.Message = string.Empty;
                     bool result = true;
                     if (SaveRuntimePatches.PreLoadCurrentGame(slot, ref result, out var attempt)) events.Add("vanilla");
                     SaveRuntimePatches.FinalizeLoadCurrentGame(attempt, ref result, null);
                     SaveRuntimePatches.FinalizeLoadCurrentGame(attempt, ref result, null);
                     events.Add("result:" + result);
+                    if (mode == "import") True(UIRealtimeTip.Message.Contains(slot) && UIRealtimeTip.Message.Contains("wrong schema"), "blocked import identifies slot and reason");
                     Equal(expected, string.Join(",", events), $"{slot} {phase} {mode}");
                     True(ProtoIdSaveRuntime.Pending == null && ProtoIds.CurrentRemap == null, "no mapping leak");
                     using (File.Open(Path.Combine(GameConfig.gameSaveFolder, slot == "native" ? "native.dspcore" : "legacy.moddsv"), FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }

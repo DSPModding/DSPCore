@@ -412,7 +412,7 @@ internal static class RecipeTypeRuntimePatches
     {
         state = default;
         if (!runOriginal || !RecipeTypeRuntime.CanPasteRecipe(source, objectId, factory)) return false;
-        state = RecipeTypeRuntime.BeginPaste(factory, source.type == BuildingType.Assembler);
+        state = RecipeTypeRuntime.BeginPaste(factory, source.type == BuildingType.Assembler && source.recipeId != 0);
         return true;
     }
 
@@ -426,7 +426,7 @@ internal static class RecipeTypeRuntimePatches
 
     [HarmonyPrefix, HarmonyPriority(BeforeNormal)]
     [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.ApplyPrebuildParametersToEntity))]
-    private static bool BeforeApplyPrebuild(PlanetFactory factory, int entityId, int recipeId, bool __runOriginal, out RecipeTypeRuntime.PasteScope __state)
+    internal static bool BeforeApplyPrebuild(PlanetFactory factory, int entityId, int recipeId, bool __runOriginal, out RecipeTypeRuntime.PasteScope __state)
     {
         __state = default;
         if (!__runOriginal || factory?.entityPool is not { } entities || entityId <= 0 || entityId >= entities.Length ||
@@ -434,7 +434,7 @@ internal static class RecipeTypeRuntimePatches
         var itemId = entities[entityId].protoId;
         bool assembler = itemId is > 0 and < 12000 && LDB.items?.Select(itemId)?.prefabDesc?.isAssembler == true;
         if (assembler && !RecipeTypeRuntime.CanAssemblerUseRecipe(entityId, recipeId, factory)) return false;
-        __state = RecipeTypeRuntime.BeginPaste(factory!, assembler);
+        __state = RecipeTypeRuntime.BeginPaste(factory!, assembler && recipeId != 0);
         return true;
     }
 

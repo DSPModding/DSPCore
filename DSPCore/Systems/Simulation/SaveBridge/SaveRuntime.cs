@@ -27,7 +27,12 @@ internal static class SaveRuntime
     internal const int MaxModGuidBytes = 1024;
     private static readonly Encoding Utf8 = new UTF8Encoding();
     private static FileStream? currentLoadStream;
-    private static object? activeLoad;
+    private sealed class LoadAttempt(string slot)
+    {
+        internal readonly string Slot = slot;
+    }
+
+    private static LoadAttempt? activeLoad;
     private static readonly Dictionary<string, SaveEntry> SaveEntries = new(StringComparer.Ordinal);
     private static long headerEnd;
     private static readonly Dictionary<string, byte[]> PendingLegacyBlocks = new(StringComparer.Ordinal);
@@ -283,7 +288,7 @@ internal static class SaveRuntime
             var saved = ProtoIdSaveRuntime.ReadFooter(GameSave.SavePath(saveName));
             ProtoIdSaveRuntime.Validate(saved ?? ReadIdentityBlock());
             ProtoIdRemapPlanner.Start();
-            activeLoad = attempt = new object();
+            attempt = activeLoad = new LoadAttempt(saveName);
             Lifecycle.RaiseBeforeLoad(saveName);
             if (activeLoad != attempt) return false;
             try { PrepareLegacyBlocks(saveName); }
@@ -345,6 +350,7 @@ internal static class SaveRuntime
             if (SaveImportRejectedException.Find(ex) is { } rejection)
             {
                 result = false;
+                NotifyFailure(((LoadAttempt)attempt).Slot, rejection, loading: true);
                 DspCore.Diagnostics.Error("DSPCore", "save.importRejected", $"已阻止载入存档。{rejection.Message}");
             }
             else ReportFileError("postload", ex);

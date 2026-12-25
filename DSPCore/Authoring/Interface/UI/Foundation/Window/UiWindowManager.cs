@@ -144,6 +144,12 @@ internal static class UiWindowManager
     internal static bool TryCloseForInventory(bool gameRunning, bool inputting, bool vanillaActive) =>
         gameRunning && !inputting && !vanillaActive && TryCloseTopWindow();
 
+    internal static void ConsumeDialogEscape()
+    {
+        if (VFInput.escape && !VFInput.delayedEscape && !UiInputField.HasInputFocus() && TryCloseTopDialogForEscape())
+            VFInput.UseEscape();
+    }
+
     internal static bool TryCloseTopDialogForEscape() => TryCloseTopWindow(dialogOnly: true);
 
     internal static bool TryCloseTopWindowForEscape() => TryCloseTopWindow();

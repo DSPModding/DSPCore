@@ -42,6 +42,8 @@ require 'RunNewGameCallbacks(game, demo, !string.IsNullOrEmpty(DSPGame.LoadFile)
 require 'TryAddItemToPackage(itemId, count, 0, false' 'DSPCore/Systems/Interface/RecipeSurfaces/MultiProductRuntime.cs' 'Transfer the whole stack using vanilla overflow handling.'
 require 'harmony.PatchAll(typeof(CombatPatches))' "$plugin" 'Register the host combat bridge.'
 require 'ContentPresentationRuntime.OnFirstRegistration(() => harmony.PatchAll(typeof(ContentPresentationPatches)))' "$plugin" 'Install custom tech and item callbacks on demand.'
+require 'typeof(UIRoot), "EscapeInputLogic"' 'DSPCore/Systems/Interface/UiRuntime/UiWindowRuntimePatches.cs' 'Handle modal Escape before child window updates.'
+require 'nameof(DSPGame.StartDemoGame)' 'DSPCore/Systems/Foundation/Diagnostics/ConflictAlertRuntime.cs' 'Check playable demos before leaving the menu.'
 require 'UiResearchResultDialogRuntime.Tick();' 'DSPCore/Systems/Interface/UiRuntime/UiWindowRuntimePatches.cs' 'Restore vanilla research titles.'
 require "OptionRuntime.Initialize(Config);" "$plugin" "DSPCorePlugin must bind options during Awake."
 require "MultiplayerRuntime.Initialize();" "$plugin" "DSPCorePlugin must initialize multiplayer soft detection."

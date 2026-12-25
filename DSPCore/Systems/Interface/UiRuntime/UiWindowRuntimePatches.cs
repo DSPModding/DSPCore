@@ -35,8 +35,6 @@ internal static class UiWindowRuntimePatches
         if (BuildingWindowRuntime.HasBindings)
             BuildingWindowRuntime.Tick(GameMain.isRunning ? GameMain.mainPlayer?.factory : null);
         UiWindowManager.UpdateAllWindows();
-        if (!GameMain.isRunning && VFInput.escape && !VFInput.delayedEscape && !UiInputField.HasInputFocus() &&
-            UiWindowManager.TryCloseTopDialogForEscape()) VFInput.UseEscape();
         UiResearchResultDialogRuntime.Tick();
         if (HudRuntime.HasEntries && ReferenceEquals(__instance, UIRoot.instance))
         {
@@ -142,13 +140,12 @@ internal static class UiWindowRuntimePatches
         return !UiWindowManager.TryCloseForInventory(GameMain.isRunning, UiInputField.HasInputFocus(), vanillaActive);
     }
 
-    [HarmonyPrefix]
-    [HarmonyPatch(typeof(UIGame), "_OnUpdate")]
-    private static void BeforeGameInput(UIGame __instance)
+    // Vanilla message boxes consume Esc here, before the menu and game windows update.
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(UIRoot), "EscapeInputLogic")]
+    private static void AfterEscapeInput(UIRoot __instance)
     {
-        if (__instance.active && GameMain.isRunning && VFInput.escape && !VFInput.delayedEscape &&
-            !UiInputField.HasInputFocus() && !VFInput.inFullscreenGUI && !__instance.escMenu.active &&
-            UiWindowManager.TryCloseTopDialogForEscape()) VFInput.UseEscape();
+        if (ReferenceEquals(__instance, UIRoot.instance)) UiWindowManager.ConsumeDialogEscape();
     }
 
     // 普通窗口只接收原版未消费的 Esc。

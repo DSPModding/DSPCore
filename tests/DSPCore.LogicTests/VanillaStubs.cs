@@ -265,6 +265,7 @@ namespace DSPCore
         public static bool readyToBuild;
         public static bool inputing;
         public static bool escape;
+        public static bool delayedEscape;
         public static void UseEscape() => escape = false;
     }
 

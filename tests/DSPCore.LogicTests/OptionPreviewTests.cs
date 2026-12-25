@@ -9,6 +9,7 @@ internal static partial class Program
     private static void MenuWindowUpdateAndDialogEscape()
     {
         bool running = GameMain.isRunning;
+        bool escape = VFInput.escape, delayed = VFInput.delayedEscape;
         UiWindowManager.FreeAllWindows();
         try
         {
@@ -19,16 +20,30 @@ internal static partial class Program
             UiWindowManager.UpdateAllWindows();
             Equal(1, panel.Updates, "an open panel receives updates before a game starts");
             int cancels = 0;
-            var dialog = UiDialogWindow.ShowConfirm("confirm", "message", () => { }, () => cancels++);
-            True(UiWindowManager.TryCloseTopDialogForEscape(), "the top dialog consumes escape");
-            Equal(1, cancels, "dialog canceled once");
-            True(panel.active && !dialog.active, "only the dialog closes");
+            foreach (bool inGame in new[] { false, true })
+            {
+                GameMain.isRunning = inGame;
+                var dialog = UiDialogWindow.ShowConfirm("confirm", "message", () => { }, () => cancels++);
+                VFInput.escape = false;
+                UiWindowManager.ConsumeDialogEscape();
+                True(dialog.active, "native modal already consumed this key");
+                VFInput.escape = VFInput.delayedEscape = true;
+                UiWindowManager.ConsumeDialogEscape();
+                True(dialog.active, "deferred key must not dismiss the dialog");
+                VFInput.delayedEscape = false;
+                UiWindowManager.ConsumeDialogEscape();
+                False(VFInput.escape, "background settings must not receive the key");
+                True(panel.active && !dialog.active, "only the dialog closes");
+            }
+            Equal(2, cancels, "one cancel per dialog");
             False(UiWindowManager.TryCloseTopDialogForEscape(), "menu escape does not close a regular mod panel");
         }
         finally
         {
             UiWindowManager.FreeAllWindows();
             GameMain.isRunning = running;
+            VFInput.escape = escape;
+            VFInput.delayedEscape = delayed;
         }
     }
 

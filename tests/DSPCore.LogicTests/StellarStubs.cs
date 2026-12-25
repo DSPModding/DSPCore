@@ -7,6 +7,7 @@ public enum EStarType { MainSeqStar, GiantStar }
 public static class DSPGame
 {
     public static void StartGame(GameDesc game) { }
+    public static void StartDemoGame(int index) { }
     public static void StartGame(string save) { }
     public static void StartGameSkipPrologue(GameDesc game) { }
     public static void EndGame() { }

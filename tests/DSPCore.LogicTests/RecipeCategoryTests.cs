@@ -27,6 +27,21 @@ internal static partial class Program
         False(RecipeTypeRuntime.CanAssemblerUseRecipe(1, 9999, factory), "unknown recipe is not clear");
         source.recipeId = 0;
         True(RecipeTypeRuntime.CanPasteRecipe(source, -1, factory), "clear the recipe without an identity");
+        var match = (Func<ERecipeType, ERecipeType, bool>)Delegate.CreateDelegate(typeof(Func<ERecipeType, ERecipeType, bool>),
+            typeof(RecipeTypeRuntime).GetMethod("PasteMachineFirst", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!);
+        foreach (int target in new[] { 1, -1 })
+        {
+            True(RecipeTypeRuntimePatches.GuardPaste(source, target, factory, true, out var scope), "vanilla decides empty recipe compatibility");
+            try
+            {
+                False(match(ERecipeType.Assemble, ERecipeType.Smelt), "empty furnace cannot overwrite assembler settings");
+                True(match(ERecipeType.Smelt, ERecipeType.Smelt), "matching empty furnace remains valid");
+            }
+            finally { RecipeTypeRuntime.EndPaste(scope); }
+        }
+        True(RecipeTypeRuntimePatches.BeforeApplyPrebuild(factory, 1, 0, true, out var empty), "empty prebuild keeps vanilla checks");
+        try { False(match(ERecipeType.Assemble, ERecipeType.Smelt), "empty prebuild cannot bypass the target type"); }
+        finally { RecipeTypeRuntime.EndPaste(empty); }
         SequenceEqual(new[] { 8, 9 }, source.parameters, "veto leaves the clipboard reusable");
         factory.entityPool[1].protoId = 703;
         True(RecipeTypeRuntime.CanAssemblerUseRecipe(1, 903, factory), "unmodified vanilla assembly remains available");

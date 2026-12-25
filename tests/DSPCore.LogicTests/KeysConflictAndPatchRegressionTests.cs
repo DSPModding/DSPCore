@@ -29,6 +29,9 @@ internal static partial class Program
             second.SetVeinColor(EVeinType.Copper, default);
             DSPGame.IsMenuDemo = true;
             True(SaveRuntimePatches.AllowNewGame(), "the menu demo can initialize");
+            True(ConflictAlertRuntime.BeforeDemo(-1), "background demo remains available");
+            False(ConflictAlertRuntime.BeforeDemo(1), "resource demo respects actual conflicts");
+            False(ConflictAlertRuntime.BeforeDemo(0), "only negative demo indices are exempt");
             False(ConflictAlertRuntime.CheckEntry(), "a real start from that menu still checks resource conflicts");
 
             PatchRuntime.ApplyRegisteredPatches(new object());

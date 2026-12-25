@@ -49,6 +49,9 @@ internal static class ConflictAlertRuntime
     [HarmonyPrefix, HarmonyPatch(typeof(DSPGame), nameof(DSPGame.StartGameSkipPrologue))]
     private static bool BeforeSkipPrologue() => CheckEntry();
 
+    [HarmonyPrefix, HarmonyPatch(typeof(DSPGame), nameof(DSPGame.StartDemoGame), new[] { typeof(int) })]
+    internal static bool BeforeDemo(int __0) => __0 < 0 || CheckEntry();
+
     internal static bool CheckEntry()
     {
         bool zh = !Application.isBatchMode && Localization.isZHCN;

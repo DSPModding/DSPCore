@@ -22,7 +22,7 @@ At plugin startup, keep the handle returned by `var entry = mod.AddHudEntry("set
 
 - Supply a nonblank `localId` and `titleKey`. The default is text only with order 0. After the click handler you can pass `o => { o.IconPath = "icons/settings.png"; o.Order = 10; o.VisibleWhen = () => enabled; }`. Avoid allocations in the per-frame predicate. An exception hides that entry. When no entries are visible the button disappears. Different mods may use the same local ID. Reusing a live ID within one mod throws `InvalidOperationException`. Call `entry.Dispose()` to release the ID. Repeated disposal is safe. Adding or removing entries collapses the list.
 - Titles follow language changes. Icons accept virtual paths, vanilla resource paths and PNG paths relative to the mod's asset root. Missing icons leave the title clickable. The list scrolls beyond eight entries.
-- Dragging suppresses clicks. The button ignores actions during text entry. An unclaimed Esc collapses the list when no vanilla window has priority. Selecting an entry collapses the list before calling `onClick`. Callbacks can remove and register entries. `Errors.GetReports()` attributes exceptions to the owning mod.
+- Dragging suppresses clicks. The button ignores actions during text entry. An unclaimed Esc collapses the list when no vanilla window has priority. Selecting an entry collapses the list before calling `onClick`. Callbacks can remove and register entries. `Errors.BuildDiagnosticText()` attributes exceptions to the owning mod.
 - Registrations survive UI teardown. DSPCore recreates the controls in the next game. Hiding the button or disposing an entry leaves `mod.BindKey` intact. See [Open mod settings from the HUD or a shortcut](Examples/HudEntry.md).
 
 ## Visual layouts and bindings
@@ -49,7 +49,7 @@ Window titles are resolved as DSPCore localization keys and refresh when the lan
 
 - After `UIRoot._OnOpen`, registered windows are initialized.
 - Open windows receive updates after `UIRoot._OnUpdate`, including while paused and in the main menu.
-- Esc closes a topmost dialog before the underlying game window. Text input, the pause menu and fullscreen UI keep priority. Dialogs also close in the main menu. During play, if no vanilla function window, pause menu or fullscreen UI has priority, Esc next tries to collapse the HUD list and then to close the top functional window.
+- Vanilla message boxes and text input have first priority. An unhandled Esc closes the top mod dialog before the main menu, settings or load window can consume it. During play, if no vanilla function window, pause menu or fullscreen UI has priority, Esc next tries to collapse the HUD list and then to close the top functional window.
 - After `UIGame.ShutAllFunctionWindow`, functional windows are closed.
 - After `UIRoot._OnDestroy`, windows are freed and destroyed.
 

@@ -52,7 +52,7 @@ public static class Matrices
         }
         // The game scales by 10000 and adds the result to an Int32 hash accumulator.
         float scaled = speed * multiplier;
-        return scaled <= 100000f ? scaled : speed;
+        return scaled > 100000f ? Math.Max(speed, 100000f) : scaled;
     }
 
     internal static int Version => Registry.Version;
