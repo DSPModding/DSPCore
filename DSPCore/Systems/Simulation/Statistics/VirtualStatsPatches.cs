@@ -8,12 +8,26 @@ namespace DSPCore;
 
 internal static class VirtualStatsPatches
 {
+    [HarmonyPrefix, HarmonyPatch(typeof(GameLogic), nameof(GameLogic.LogicFrame))]
+    private static void BeginFrame(out bool __state)
+    {
+        VirtualStatsRuntime.BeginTick();
+        __state = true;
+    }
+
+    [HarmonyFinalizer, HarmonyPatch(typeof(GameLogic), nameof(GameLogic.LogicFrame))]
+    private static void EndFrame(bool __state)
+    {
+        if (__state) VirtualStatsRuntime.EndTick();
+    }
+
     [HarmonyPostfix, HarmonyPatch(typeof(GameStatData), nameof(GameStatData.Init))]
     private static void Init(GameStatData __instance) => VirtualStatsRuntime.Attach(__instance);
 
     [HarmonyPrefix, HarmonyPatch(typeof(GameStatData), nameof(GameStatData.Free))]
     private static void Free(GameStatData __instance)
     {
+        if (!ReferenceEquals(__instance, VirtualStatsRuntime.Owner)) return;
         VirtualStatsRuntime.Detach(__instance);
         VirtualStatsView.Clear();
     }
@@ -53,7 +67,8 @@ internal static class VirtualStatsPatches
         }
     }
 
-    internal static int Count(GameData data) => data.factoryCount + VirtualStatsRuntime.Active.Count;
+    internal static int Count(GameData data) => ReferenceEquals(data, VirtualStatsRuntime.Owner?.gameData)
+        ? data.factoryCount + VirtualStatsRuntime.Active.Count : data.factoryCount;
 
     // Traffic simulation already traverses the full pool. Only the vanilla export needs its original length.
     [HarmonyTranspiler, HarmonyPatch(typeof(TrafficStatistics), nameof(TrafficStatistics.Export))]

@@ -10,6 +10,48 @@ namespace DSPCore.LogicTests;
 
 internal static partial class Program
 {
+    private static void ParallelFactoryTicks()
+    {
+        var factory = CreateFactory(31, 2, 101, 501);
+        var other = CreateFactory(32, 2, 101, 501);
+        var owner = DspCore.Bind("owner", ModKind.Standard);
+        owner.RegisterComponent<CleanupProbe>("first", m => m.ItemId = 101);
+        EntityLifecycleRuntime.AttachComponents(factory, 2, new PrefabDesc { modelIndex = 501 }, 0);
+        True(factory.TryGetComponent<CleanupProbe>(2, out var component), "production participant attached");
+        var sequence = new System.Collections.Generic.List<string>();
+        using var before = owner.OnBeforeFactoryTick((f, t, active) => sequence.Add($"pre:{f.planet!.id}:{active}"));
+        using var after = owner.OnFactoryTick((f, t, active) => sequence.Add($"after:{f.planet!.id}:{t}"));
+        using var output = owner.OnAfterLabOutput((f, t) => sequence.Add($"output:{f.planet!.id}"));
+        PlanetFactory[] factories = [factory, other];
+        void Task(int phase, int ordinal, int count = 2) =>
+            PlanetLifecycleRuntimePatches.MainThreadPhase(phase, ordinal, count, factories, 2, other, 11);
+        foreach (var phase in new[] { 1400, 1601, 1651, 1700, 1751, 1800, 2000 })
+        {
+            Task(phase, 0);
+            Task(phase, 1);
+            if (phase == 1751) Equal(0, component.Updates, "workers cannot publish production");
+            if (phase == 2000) Equal(4, sequence.Count, "lab output waits for the main dispatcher");
+            Task(phase, -1);
+        }
+        Equal(1, component.Updates, "one main-thread update per component");
+        Equal("pre:31:False,pre:32:True,after:31:11,after:32:11,output:31,output:32", string.Join(",", sequence), "published order");
+        foreach (int phase in new[] { 1601, 1751, 2000 }) { Task(phase, -1, 1); Task(phase, -1, 0); }
+        Equal(6, sequence.Count, "serial factory hooks own serial frames");
+        after.Dispose();
+        PlanetLifecycleRuntime.Update(factory, 12, true);
+        Equal(6, sequence.Count, "disposed callback stays silent");
+        owner.RegisterPlanetSystem<ReleasableSystem>("replacement");
+        PlanetLifecycleRuntime.EnsureFactory(factory);
+        var replacement = CreateFactory(31, 2, 101, 501);
+        PlanetLifecycleRuntime.EnsureFactory(replacement);
+        EntityLifecycleRuntime.AttachComponents(replacement, 2, new PrefabDesc { modelIndex = 501 }, 0);
+        EntityLifecycleRuntimePatches.FreeFactory(factory);
+        True(replacement.TryGetComponent<CleanupProbe>(2, out var current) && current != component, "late release preserves replacement entity");
+        True(replacement.TryGetPlanetSystem<ReleasableSystem>("replacement", out var system) && system.Factory == replacement,
+            "late release preserves replacement planet");
+        EntityLifecycleRuntimePatches.FreeFactory(replacement);
+    }
+
     private static void SessionCleanup()
     {
         var factory = CreateFactory(31, 2, 101, 501);
@@ -88,6 +130,10 @@ internal static partial class Program
         Equal(1, second.Removed, "other mod released exactly once despite exception");
         False(first.Visible, "all stale lookup slots detached before callbacks");
         Equal(1, system.FreeCount, "planet system released exactly once");
+        EntityLifecycleRuntime.AttachComponents(factory, 2, desc, 0);
+        True(factory.TryGetComponent<CounterComponent>(2, out _), "fresh component before factory release");
+        EntityLifecycleRuntimePatches.FreeFactory(factory);
+        False(factory.TryGetComponent<CounterComponent>(2, out _), "factory released independently");
         Equal(12, ExportGalaxyLifecycleSave().Length, "galaxy and star records cleared");
 
         EntityLifecycleRuntime.AttachComponents(other, 2, desc, 0);

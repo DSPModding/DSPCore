@@ -7,10 +7,10 @@ public sealed class BlueprintOptions
 {
     internal BlueprintOptions() { }
 
-    /// <summary>判断目标能否接收参数，原版不支持粘贴的 Other 建筑必须显式通过此校验。Explicit approval is required for Other buildings without vanilla paste support.</summary>
+    /// <summary>写入前检查目标，正编号为实体、负编号为预建筑，原版不支持的 Other 建筑须显式同意。Checks positive entity IDs and negative prebuild IDs before writing and must approve unsupported Other buildings.</summary>
     public Func<PlanetFactory, int, int[], bool>? CanPaste { get; set; }
 
-    /// <summary>预建筑建成后将参数应用到新实体。Applies parameters to the new entity after construction.</summary>
+    /// <summary>预建筑建成后将参数应用到新实体，省略时跳过该块的落地回调。Applies parameters after construction and skips the block when omitted.</summary>
     public Action<PlanetFactory, int, int[]>? ApplyPrebuild { get; set; }
 
     /// <summary>在蓝图分享副本上转换原型编号。Maps prototype IDs on a copy for blueprint sharing.</summary>

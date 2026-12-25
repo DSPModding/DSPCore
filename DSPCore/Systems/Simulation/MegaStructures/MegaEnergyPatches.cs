@@ -19,7 +19,9 @@ internal static class MegaEnergyPatches
     private static void Before(DysonSphere __instance)
     {
         if (DSPGame.IsMenuDemo) return;
-        MegaStructureRuntime.At(__instance.starData.index).OnBeforeGameTick?.Invoke(__instance);
+        var type = MegaStructureRuntime.ForSphere(__instance);
+        try { type.OnBeforeGameTick?.Invoke(__instance); }
+        catch (Exception ex) { DspCore.Errors.ReportException(type.OwnerModGuid, ex); }
         MegaStructures.BeforeGameTick(__instance);
     }
 
@@ -27,7 +29,9 @@ internal static class MegaEnergyPatches
     private static void Tick(DysonSphere __instance, long gameTick)
     {
         if (DSPGame.IsMenuDemo) return;
-        MegaStructureRuntime.At(__instance.starData.index).OnGameTick?.Invoke(__instance, gameTick);
+        var type = MegaStructureRuntime.ForSphere(__instance);
+        try { type.OnGameTick?.Invoke(__instance, gameTick); }
+        catch (Exception ex) { DspCore.Errors.ReportException(type.OwnerModGuid, ex); }
         MegaStructures.GameTick(__instance, gameTick);
     }
 
@@ -36,7 +40,11 @@ internal static class MegaEnergyPatches
     {
         if (DSPGame.IsMenuDemo) return;
         MegaStructureSync.ApplyPending();
-        foreach (var type in MegaStructures.Ordered) type.OnGalaxyTick?.Invoke(time);
+        foreach (var type in MegaStructures.Ordered)
+        {
+            try { type.OnGalaxyTick?.Invoke(time); }
+            catch (Exception ex) { DspCore.Errors.ReportException(type.OwnerModGuid, ex); }
+        }
         MegaStructures.GalaxyTick(time);
     }
 

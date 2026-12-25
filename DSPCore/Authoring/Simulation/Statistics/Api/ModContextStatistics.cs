@@ -26,7 +26,7 @@ public static partial class ModExtensions
         });
     }
 
-    /// <summary>按局部键注销本模组的来源并释放统计对象。Unregisters this mod's source by local key and releases its statistics.</summary>
+    /// <summary>按局部键注销本模组的来源，逻辑帧内请求在帧结束时释放统计对象。Unregisters this mod's source by local key and defers release until frame end during simulation.</summary>
     public static bool UnregisterVirtualStatSource(this ModContext mod, string key) =>
         VirtualStatsRuntime.Unregister(SourceKey(mod, key));
 

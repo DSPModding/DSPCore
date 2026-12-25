@@ -6,7 +6,7 @@ namespace DSPCore;
 /// DSPCore 托管的银河级系统基类。
 /// Base class for DSPCore-managed galaxy-level systems.
 /// </summary>
-public abstract class CoreGalaxySystem
+internal abstract class CoreGalaxySystem
 {
     /// <summary>
     /// 初始化银河系统上下文。

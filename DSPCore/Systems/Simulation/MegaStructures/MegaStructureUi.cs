@@ -50,6 +50,15 @@ internal static class MegaStructureUi
         internal Text Label = null!;
     }
 
+    [HarmonyPrefix, HarmonyPatch(typeof(GameData), nameof(GameData.Destroy))]
+    private static void Destroy(GameData __instance)
+    {
+        if (!ReferenceEquals(__instance, GameMain.data)) return;
+        CloseEditor();
+        CloseReceiver();
+        CloseMap();
+    }
+
     [HarmonyPostfix, HarmonyPatch(typeof(UIDysonEditor), "_OnUpdate")]
     private static void Editor(UIDysonEditor __instance)
     {

@@ -6,7 +6,7 @@ namespace DSPCore;
 /// DSPCore 托管的星球级系统基类。
 /// Base class for DSPCore-managed planet-level systems.
 /// </summary>
-public abstract class CorePlanetSystem
+internal abstract class CorePlanetSystem
 {
     /// <summary>
     /// 初始化系统所属星球上下文。

@@ -80,7 +80,7 @@ internal sealed class MegaStructureSync : IOptionalSaveHandler
         });
         DspCore.Blueprints.Register(new BuildingParameterDescriptor(Id, Id, Copy,
             (f, e, b) => Paste(f, e, b.Data),
-            (f, e, b) => e < 0 || b.Data.Length == 3 && MegaStructureRuntime.ValidDestination(f, e, b.Data[0]),
+            (f, e, b) => b.Data.Length == 3 && MegaStructureRuntime.ValidDestination(f, e, b.Data[0]),
             (f, e, b) => Paste(f, e, b.Data))
         {
             RemapIds = (data, map) => { if (data.Length == 3 && data[0] > 0) data[0] = map(ProtoKind.Item, data[0]); }
@@ -102,11 +102,34 @@ internal sealed class MegaStructureSync : IOptionalSaveHandler
     internal static bool Receiver(int planet, int generator, int item)
     {
         if (Multiplayer.IsClient) return Multiplayer.SendHostRelay(Relay, w => WriteReceiver(w, planet, generator, item));
+        return ChangeReceiver(planet, generator, item, generator > 0 && !Multiplayer.IsHandlingRemoteRequest ? GameMain.mainPlayer : null);
+    }
+
+    private static bool ChangeReceiver(int planet, int generator, int item, Player? recipient)
+    {
         var factory = GameMain.data?.galaxy?.PlanetById(planet)?.factory;
-        // A remote request must never deposit its stock into the host's inventory.
-        var recipient = generator > 0 && !Multiplayer.IsHost ? GameMain.mainPlayer : null;
         if (factory == null || !MegaStructureRuntime.Apply(factory, generator, item, recipient)) return false;
-        if (Multiplayer.IsHost) Multiplayer.SendPacket(State, w => WriteReceiver(w, planet, generator, item));
+        if (!Multiplayer.IsHost) return true;
+        if (generator == 0)
+        {
+            // A partial bulk change must not erase a skipped receiver's stock on peers.
+            var system = factory.powerSystem;
+            int end = Math.Min(system.genCursor, system.genPool.Length);
+            for (int i = 1; i < end; i++)
+            {
+                ref var gen = ref system.genPool[i];
+                if (gen.id != i || !gen.gamma || gen.productId == item) continue;
+                for (int j = 1; j < end; j++)
+                {
+                    ref var applied = ref system.genPool[j];
+                    if (applied.id != j || !applied.gamma || applied.productId != item) continue;
+                    int id = j;
+                    Multiplayer.SendPacket(State, w => WriteReceiver(w, planet, id, item));
+                }
+                return true;
+            }
+        }
+        Multiplayer.SendPacket(State, w => WriteReceiver(w, planet, generator, item));
         return true;
     }
 
@@ -140,7 +163,7 @@ internal sealed class MegaStructureSync : IOptionalSaveHandler
             while (reader.BaseStream.Position < bytes.Length)
             {
                 int id = reader.ReadInt32(), item = reader.ReadInt32();
-                if (id > 0) MegaStructureRuntime.Apply(factory, id, item);
+                if (id > 0) MegaStructureRuntime.Apply(factory, id, item, authoritative: true);
             }
         });
     }
@@ -206,7 +229,7 @@ internal sealed class MegaStructureSync : IOptionalSaveHandler
                     SendRejection(requester, kind, index, generator, item, "Invalid receiver request");
                     return;
                 }
-                if (!Receiver(index, generator, item))
+                if (!ChangeReceiver(index, generator, item, null))
                     SendRejection(requester, kind, index, generator, item, "Receiver product rejected");
             }
         });
@@ -228,7 +251,7 @@ internal sealed class MegaStructureSync : IOptionalSaveHandler
                 int index = r.ReadInt32(), generator = r.ReadInt32(), item = r.ReadInt32();
                 if (index <= 0 || generator < 0 || item < 0) return;
                 if (GameMain.data?.galaxy?.PlanetById(index)?.factory is { } factory)
-                    MegaStructureRuntime.Apply(factory, generator, item);
+                    MegaStructureRuntime.Apply(factory, generator, item, authoritative: Multiplayer.IsClient);
             }
             else if (kind == 2)
             {
@@ -283,7 +306,8 @@ internal sealed class MegaStructureSync : IOptionalSaveHandler
         int id = factory.entityPool[entity].powerGenId;
         if (id <= 0) return;
         // Registered heat remains authoritative even for edited blueprint payloads.
-        if (Multiplayer.IsMultiplayerActive) Receiver(factory.planet!.id, id, payload[0]);
+        if (Multiplayer.IsClient) Receiver(factory.planet!.id, id, payload[0]);
+        else if (Multiplayer.IsHost) ChangeReceiver(factory.planet!.id, id, payload[0], null);
         else MegaStructureRuntime.Apply(factory, id, payload[0]);
     }
 
@@ -303,16 +327,21 @@ internal sealed class MegaStructureSync : IOptionalSaveHandler
 
     internal static void WriteTable(BinaryWriter writer)
     {
-        int count = 0;
-        for (int i = 0; i < MegaStructureRuntime.Count; i++)
-            if (MegaStructureRuntime.Key(i) != MegaStructures.VanillaDysonSphereKey) count++;
-        writer.Write(count);
-        for (int i = 0; i < MegaStructureRuntime.Count; i++)
+        var assignments = new List<(int Index, string Key)>();
+        lock (MegaStructureRuntime.SnapshotGate)
         {
-            var key = MegaStructureRuntime.Key(i);
-            if (key == MegaStructures.VanillaDysonSphereKey) continue;
-            writer.Write(i);
-            writer.Write(key);
+            int count = MegaStructureRuntime.Count;
+            for (int i = 0; i < count; i++)
+            {
+                var key = MegaStructureRuntime.Key(i);
+                if (key != MegaStructures.VanillaDysonSphereKey) assignments.Add((i, key));
+            }
+        }
+        writer.Write(assignments.Count);
+        foreach (var pair in assignments)
+        {
+            writer.Write(pair.Index);
+            writer.Write(pair.Key);
         }
     }
 

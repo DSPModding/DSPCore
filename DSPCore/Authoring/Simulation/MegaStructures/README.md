@@ -16,7 +16,7 @@ var hub = mod.CreateMegaStructure("hub", "hub.name")
     .Register();
 ```
 
-`CreateMegaStructure` 只建立草稿。传入非空的本地键和名称翻译键，框架自动补齐所属模组。`Register()` 发布并返回只读的 `MegaStructureDescriptor` 快照，稍后可把 `hub.Key` 传给 `mod.RequestMegaStructureAssignment(star.index, hub.Key)`。修改草稿不会改变已登记快照。同一选项或回调以最后一次设置为准，`AddReceiverProduct` 则按调用顺序追加产品。名称与 `.Description(key)` 走本地化，可同时设置 `.Icon(path)` 和 `.Icon(itemId)`，路径优先，物品图标备用。选择器按 `.Order(value)` 和稳定键排序。
+`mod.CreateMegaStructure` 只建立草稿。传入非空的本地键和名称翻译键，框架自动补齐所属模组。`Register()` 发布并返回只读的 `MegaStructureDescriptor` 快照，稍后可把 `hub.Key` 传给 `mod.RequestMegaStructureAssignment(star.index, hub.Key)`。修改草稿不会改变已登记快照。同一选项或回调以最后一次设置为准，`AddReceiverProduct` 则按调用顺序追加产品。名称与 `.Description(key)` 走本地化，可同时设置 `.Icon(path)` 和 `.Icon(itemId)`，路径优先，物品图标备用。选择器按 `.Order(value)` 从小到大排列，同值按稳定键排序。
 
 原版戴森球的键是 `dsp:dyson_sphere`，旧编号为 0。`.LegacyTypeId(id)` 仅用于迁移，编号必须为正。重复登记同键或重复使用旧编号会抛出参数异常。迁移旧存档时，在星系载入完成后把已从旧模块读取的数组交给 `mod.ImportLegacyMegaStructureTypes`。数组下标对应 `star.index`，未知编号跳过，数组超出当前星系的部分忽略。单机和主机按读档语义迁移，不逐星广播；客机以主机快照为准。
 
@@ -26,7 +26,7 @@ var hub = mod.CreateMegaStructure("hub", "hub.name")
 
 `mod.RequestMegaStructureAssignment` 在单机直接切换，在客户端向主机发送请求。客户端的 `Allowed` 表示请求已发出，实际结果以主机广播为准。`mod.AssignMegaStructure` 仅供单机或主机调用。重复选择当前类型不会重复触发事件。默认要求球壳没有节点，沙盒跳过此项。`.AllowedStars(...)`、`.MaxPerGalaxy(limit)` 和 `.CanAssign(star => ...)` 分别限制恒星类型、数量和额外条件。省略恒星限制时允许所有类型，传空数组则没有类型符合。数量为 0 表示不限。`force` 可用于恢复已验证的数据。
 
-`GetAssigned` 缺省返回原版类型。`TryGetAssigned` 可分辨越界或缺失的类型，`GetAssignedKey` 会保留缺失模组的键。`GetAll` 返回全部类型的只读快照。`GetStarsWith` 返回使用指定键的恒星下标只读快照，只有分配、读档导入、重置或联机同步改变结果后才重建，结果未变时重复调用返回同一实例。逐帧或定期逻辑里判断某键是否存在用 `HasStarsWith`，它不分配内存，缓存有效时直接读取快照。遍历快照用下标 `for` 循环，通过 `IReadOnlyList<int>` 做 `foreach` 会为枚举器装箱。首次分配会按当前星系大小建立索引表。移除旧类型后再通知新类型，清理存档时通过 `OnReset` 释放每颗星的状态。`.OnRemoved`、`.OnAssigned` 依次接收移除与分配通知，`.OnBeforeGameTick` 在发电计算前执行，`.OnGameTick` 在球体更新后执行。`OnGalaxyTick` 每种登记类型每步调用一次。逐帧回调应避免分配和访问 Unity 界面。
+用 `MegaStructures.GetAssigned(star.index)` 读取分配，缺省返回原版类型。`MegaStructures.TryGetAssigned` 可分辨越界或缺失的类型，`MegaStructures.GetAssignedKey` 会保留缺失模组的键。`MegaStructures.GetAll` 返回全部类型的只读快照。`MegaStructures.GetStarsWith` 返回使用指定键的恒星下标只读快照，分配、读档、重置或联机同步后请重新查询。逐帧或定期逻辑里判断某键是否存在用 `MegaStructures.HasStarsWith`，它不分配内存，缓存有效时直接读取快照。遍历快照用下标 `for` 循环，通过 `IReadOnlyList<int>` 做 `foreach` 会为枚举器装箱。首次分配会按当前星系大小建立索引表。移除旧类型后再通知新类型，清理存档时通过 `OnReset` 释放每颗星的状态。`.OnRemoved`、`.OnAssigned` 依次接收移除与分配通知，`.OnBeforeGameTick` 在发电计算前执行，`.OnGameTick` 在球体更新后执行。`OnGalaxyTick` 每种登记类型每步调用一次。逐帧回调应避免分配和访问 Unity 界面。单个类型或订阅者抛错时，框架按归属报告，其他回调继续。读取恒星列表取得只读快照，变更后重新查询。销毁当前游戏时清理编辑器、接收器和星图面板引用。
 
 ## 预设建造、渲染与可选入口
 
@@ -54,13 +54,13 @@ var hub = mod.CreateMegaStructure("hub", "hub.name")
 
 ### 接收器
 
-`AllowPowerMode` 默认开启。用 `.AddReceiverProduct(itemId, productHeat, allowAutoPile)` 追加产品，热值必须为正。静态物品编号范围为 1 到 11999。动态编号用 `.AddReceiverProduct(resolveItemId, productHeat)`，两种写法默认关闭自动堆叠。产品不匹配时停止申请功率。`AllowAutoPile` 只影响传送带，按库存、物流站集装等级和四层上限出料。接收器面板和 `mod.RequestReceiverProduct(planetId, generatorId, itemId)` 共用同一路径，生成器编号 0 表示全星球，物品编号 0 表示发电。单机切换单台接收器时，整件产物先退回背包，放不下的留在原机，腾出空间后可重试。批量切换、联机和蓝图粘贴会跳过仍有整件库存的接收器。复制粘贴与蓝图使用带标签的参数块，恢复时按当前注册的产品热值校验。
+`AllowPowerMode` 默认开启。用 `.AddReceiverProduct(itemId, productHeat, allowAutoPile)` 追加产品，热值必须为正。静态物品编号范围为 1 到 11999。动态编号用 `.AddReceiverProduct(resolveItemId, productHeat)`，两种写法默认关闭自动堆叠。产品不匹配时停止申请功率。`AllowAutoPile` 只影响传送带，按库存、物流站集装等级和四层上限出料。接收器面板和 `mod.RequestReceiverProduct(planetId, generatorId, itemId)` 共用同一路径，生成器编号 0 表示全星球，物品编号 0 表示发电。单机玩家或主机本人切换单台接收器时，整件产物先退回背包，放不下的留在原机，腾出空间后可重试。批量切换、远端请求和蓝图粘贴会跳过仍有整件库存的接收器，远端请求不会把产物退给主机。客户端按主机确认的模式切换，清除旧模式的本地库存副本，不再退款。重复同步相同模式会保留新产物。复制粘贴与蓝图使用带标签的参数块，恢复时按当前注册的产品热值校验。
 
 ## 编辑器、星图与保存
 
-`FormatOverview`、`FormatSphereInfo` 和 `FormatPowerDesc` 在选择器建立时提供文字。遥测变化后调用 `RefreshEditor` 请求刷新。`OnEditorStarChanged` 提供目标和侧栏可见性。`mod.RegisterStarmapToggle` 与 `mod.RegisterStarmapCursorInfo` 分别添加独立开关和恒星悬停信息，请使用唯一 ID。
+`FormatOverview`、`FormatSphereInfo` 和 `FormatPowerDesc` 在选择器建立时提供文字。遥测变化后调用 `mod.RefreshMegaStructureEditor()` 请求刷新。`.OnEditorStarChanged` 提供目标和侧栏可见性。`mod.RegisterStarmapToggle` 与 `mod.RegisterStarmapCursorInfo` 分别添加独立开关和恒星悬停信息，请使用唯一 ID。
 
-首次注册自动接入 DSPCore 存档和联机。只有非原版分配写入侧车，加入房间时交换完整分配表，加载星球时同步接收器模式。客户端会话激活后，入房快照会先应用，快照前与暂存期间收到的实时状态按到达顺序重放，快照完成后的实时状态立即生效；主机拒绝分配或接收器请求时，会向请求玩家定向发送 `DSPCore.MegaStructures.state` 拒绝回告并附带原因，客户端记录日志并保留最近一次拒绝原因。联机需要双方安装相同的玩法模组、Nebula 和 DSPCore.NebulaAdapter。单机无需安装适配器。
+首次注册自动接入 DSPCore 存档和联机。只有非原版分配写入侧车，加入房间时交换完整分配表，加载星球时同步接收器模式。客户端会话激活后，入房快照会先应用，快照前与暂存期间收到的实时状态按到达顺序重放，快照完成后的实时状态立即生效；主机拒绝分配或接收器请求时，会向请求玩家定向发送 `DSPCore.MegaStructures.state` 拒绝回告并附带原因，客户端记录日志并保留最近一次拒绝原因。联机双方安装相同的玩法模组、DSPCore 和 Nebula。DSPCore 检测到 Nebula 后自动加载包内的 `bridges/DSPCore.NebulaAdapter.bridge`。
 
 入房期间最多暂存 1024 条实时状态。超限后丢弃新包并警告一次；此时若收到新快照，客户端会丢弃不完整的队列，改用新快照。未收到新快照时仍会处理已接收的包，丢失的变化需重新同步。切换世界会中止旧快照的重放。
 

@@ -1,24 +1,8 @@
+using System;
 using DSPCore;
-
-internal sealed class ExamplePlanetSystem : CorePlanetSystem
-{
-    public override void PostUpdate(long time)
-    {
-        PlanetFactory? factory = Factory;
-        if (factory == null)
-        {
-            return;
-        }
-
-        // Keep planet-wide cached state here.
-    }
-}
 
 internal static class PlanetSystemExample
 {
-    public static void Register(ModContext mod)
-    {
-        mod.RegisterPlanetSystem<ExamplePlanetSystem>(
-            systemId: "sample-planet-cache");
-    }
+    public static IDisposable Register(ModContext mod, Action<int, long> sample) =>
+        mod.OnFactoryTick((factory, time, active) => sample(factory.planet.id, time));
 }

@@ -67,12 +67,20 @@ internal readonly record struct BuildingParameterIdRemapper(ParameterKind Kind, 
             if (DspCore.Blueprints.TryGet(block.BlockId, out var descriptor) && descriptor.RemapIds != null)
             {
                 var data = block.Data == null ? Array.Empty<int>() : (int[])block.Data.Clone();
+                // A provider error is isolated, but a missing identity must abort the enclosing import.
+                Exception? mappingFailure = null;
+                int MapRequired(ProtoKind kind, int id)
+                {
+                    try { return map(kind, id); }
+                    catch (Exception ex) { mappingFailure = ex; throw; }
+                }
                 try
                 {
-                    descriptor.RemapIds(data, map);
+                    descriptor.RemapIds(data, MapRequired);
+                    if (mappingFailure != null) throw new InvalidDataException("Blueprint ID mapping failed.", mappingFailure);
                     result = block with { Data = data };
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (mappingFailure == null)
                 {
                     // Keep the original block data so one failing mod does not corrupt sharing or import.
                     DspCore.Errors.ReportException(descriptor.OwnerModGuid, ex);

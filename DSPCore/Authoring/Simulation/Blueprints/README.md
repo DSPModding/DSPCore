@@ -35,7 +35,7 @@ static void Apply(PlanetFactory factory, int id, int[] data)
 }
 ```
 
-短入口会把 `copy` 返回的 `int[]` 自动包装成带 `blockId` 的 `BuildingParameterBlock`，粘贴和预建筑落地回调只接收负载数组。`CanPaste` 和 `paste` 只针对正实体 ID。向预建筑粘贴时保留参数块，建成后用 `ApplyPrebuild` 接收新实体 ID。在最后的配置回调中设置 `CanPaste`、`ApplyPrebuild` 或 `RemapIds`。
+短入口会把 `copy` 返回的 `int[]` 自动包装成带 `blockId` 的 `BuildingParameterBlock`，粘贴和预建筑落地回调只接收负载数组。`CanPaste` 在原版移动物品或写参数之前执行，正编号表示实体，负编号表示预建筑，校验函数应只读。任一块否决或抛错时整次粘贴失败，其他补丁取消的操作也不会触发 `paste` 或补发成功提示。`paste` 只接收已建成实体。向预建筑粘贴时保留参数块，复制和建造只读取 `paramCount` 范围。建成后用 `ApplyPrebuild` 接收新实体 ID。省略该选项时跳过该块的建成回调，不会自动调用可能只适用于已建成建筑的 `paste`。在最后的配置回调中设置 `CanPaste`、`ApplyPrebuild` 或 `RemapIds`。
 
 预建筑落地前，DSPCore 会先从 `prebuildPool` 参数中分离扩展块，再交给原版 `CreateEntityLogicComponents`，避免大型矿机、分拣器和地热建筑把块整数当成原版参数读取。原版应用参数时恢复原数组，保留分拣器已经转换的时长。建造成功后先挂载模组组件，再执行一次 `ApplyPrebuild`。此时可用 `factory.TryGetComponent<T>` 查询组件。组件未匹配或创建失败时仍需处理查询失败。建造抛错时丢弃本次待用参数。直接调用原版参数方法时，回调仍在方法返回时执行。
 
@@ -56,4 +56,4 @@ static void Apply(PlanetFactory factory, int id, int[] data)
 
 两个分享字符串入口都会生成临时副本。只含原版内容时沿用原版格式。引用受管原型或带有私有块时，原版主体省略模组建筑、断开相关连接，并清空受影响的图标、配方和过滤项。GZip 内的扩展记录只带用到的身份、被省略建筑、发生变化的参数和连接。完整分享字符串交给装有对应模组的 DSPCore 后会按本机编号恢复。身份缺失、校验失败或回调抛错时保留原版主体并记日志。用原版重新导出会丢失扩展。
 
-私有块里含有原型编号时，可在配置回调中设置 `options => options.RemapIds = (data, map) => data[0] = map(ProtoKind.Item, data[0])`（假设首项始终是物品编号）。请只转换已知编号字段。导出时回调在副本上收集引用，导入时写回转换结果。回调应保持数组长度和字段布局，不操作外部状态。没有回调的私有块按原值保留。单个模组的 `RemapIds` 抛错时，DSPCore 会报告错误并保留该块原始数据，其他模组的块和自定义建筑仍会继续导出或导入。
+私有块里含有原型编号时，可在配置回调中设置 `options => options.RemapIds = (data, map) => data[0] = map(ProtoKind.Item, data[0])`（假设首项始终是物品编号）。请只转换已知编号字段。导出时回调在副本上收集引用，导入时写回转换结果。回调应保持数组长度和字段布局，不操作外部状态。没有回调的私有块按原值保留。严格编号映射器报告缺失身份时会中止当前导入，分享蓝图保留原版主体。若只是模组自身的 `RemapIds` 回调抛错，DSPCore 会报告错误并保留该块原始数据，其他模组的块和自定义建筑仍会继续导出或导入。

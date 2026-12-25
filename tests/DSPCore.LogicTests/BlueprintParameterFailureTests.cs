@@ -236,7 +236,7 @@ internal static partial class Program
         bool Paste(BuildingParameters source, int target = 2)
         {
             var original = source.parameters;
-            BuildingParameterRuntimePatches.BeforePaste(ref source, target, out var saved);
+            BuildingParameterRuntimePatches.BeforePaste(ref source, target, factory, out var saved);
             bool result = false;
             BuildingParameterRuntimePatches.PasteToFactoryObject(ref source, ref result, target, factory, saved);
             True(ReferenceEquals(original, source.parameters), "clipboard restored for retry");
@@ -261,6 +261,7 @@ internal static partial class Program
         Equal(3, checks, "one validation per operation");
         foreach (var target in new[] { -1, 0, 3, 4 })
             False(Preview(copy, target) || Paste(copy, target), "invalid or different item rejected");
+        Equal(3, checks, "invalid targets skip validation");
         copy.type = BuildingType.Assembler;
         False(Preview(copy) || Paste(copy), "cannot override vanilla assembler refusal");
         copy.type = BuildingType.Other;
@@ -273,7 +274,7 @@ internal static partial class Program
         var peer = new BuildingParameterBlock("peer", [1]);
         copy.parameters = BuildingParameterRuntime.AppendBlocks(null, [peer]);
         False(Preview(copy) || Paste(copy), "unknown tag alone");
-        Equal(3, checks, "ineligible targets never reach the mod");
+        Equal(4, checks, "a direct assembler attempt checks once before vanilla can reject it");
         other.RegisterBlueprint("peer", (_, _) => null, (_, _, _) => writes++);
         False(Preview(copy) || Paste(copy), "a missing validator cannot authorize a paste");
         copy.parameters = BuildingParameterRuntime.AppendBlocks(null, [new("tower", [42]), peer]);
@@ -326,22 +327,22 @@ internal static partial class Program
         var tagged = BuildingParameterRuntime.AppendBlocks(new[] { 9 }, [new BuildingParameterBlock("mod.guard", [1])]);
 
         var clipboard = new BuildingParameters { parameters = (int[])tagged.Clone() };
-        BuildingParameterRuntimePatches.BeforePaste(ref clipboard, 3, out var refused);
+        BuildingParameterRuntimePatches.BeforePaste(ref clipboard, 3, factory, out var refused);
         var vanilla = false;
         BuildingParameterRuntimePatches.PasteToFactoryObject(ref clipboard, ref vanilla, 3, factory, refused);
+        Equal(1, canPasteCalls, "validation precedes a vanilla refusal");
+        canPasteCalls = 0;
         False(vanilla, "a valid target cannot override vanilla rejection");
         Equal(0, pasteCalls, "failed vanilla action must not apply private settings");
         SequenceEqual(tagged, clipboard.parameters, "failed vanilla action restores clipboard for retry");
-        BuildingParameterRuntimePatches.BeforePaste(ref clipboard, 7, out var pasteState);
-        var result = true;
+        var result = BuildingParameterRuntimePatches.BeforePaste(ref clipboard, 7, factory, out var pasteState);
         BuildingParameterRuntimePatches.PasteToFactoryObject(ref clipboard, ref result, 7, factory, pasteState);
         False(result, "direct paste enforces descriptor CanPaste");
         Equal(0, pasteCalls, "rejected direct paste does not invoke paste");
         Equal(1, canPasteCalls, "rejected direct paste checked descriptor");
         True(clipboard.parameters.SequenceEqual(tagged), "rejected direct paste restores clipboard");
 
-        BuildingParameterRuntimePatches.BeforePaste(ref clipboard, 3, out pasteState);
-        result = true;
+        result = BuildingParameterRuntimePatches.BeforePaste(ref clipboard, 3, factory, out pasteState);
         BuildingParameterRuntimePatches.PasteToFactoryObject(ref clipboard, ref result, 3, factory, pasteState);
         True(result, "valid paste accepted");
         Equal(1, pasteCalls, "valid paste invokes paste once");
@@ -349,8 +350,7 @@ internal static partial class Program
 
         foreach (var id in new[] { 9, 5, factory.entityPool.Length, int.MaxValue })
         {
-            BuildingParameterRuntimePatches.BeforePaste(ref clipboard, id, out pasteState);
-            result = true;
+            result = BuildingParameterRuntimePatches.BeforePaste(ref clipboard, id, factory, out pasteState);
             BuildingParameterRuntimePatches.PasteToFactoryObject(ref clipboard, ref result, id, factory, pasteState);
             False(result, $"invalid entity {id} cannot paste");
             Equal(1, pasteCalls, $"invalid entity {id} does not invoke paste");

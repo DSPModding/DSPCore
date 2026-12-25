@@ -213,6 +213,11 @@ internal static class GalaxyLifecycleRuntime
 
     public static void Update(GalaxyData galaxy, long time)
     {
+        SimulationEvents.Raise(SimulationEvents.GalaxyTick, galaxy, time);
+        if (SimulationEvents.StarTick.Snapshot.Length != 0 && galaxy.stars != null)
+            foreach (var star in galaxy.stars)
+                if (star != null) SimulationEvents.Raise(SimulationEvents.StarTick, star, time);
+        if (DspCore.GalaxySystems.GetAll().Count == 0 && DspCore.StarSystems.GetAll().Count == 0) return;
         EnsureGalaxy(galaxy);
 
         var galaxies = galaxyUpdateSnapshot;

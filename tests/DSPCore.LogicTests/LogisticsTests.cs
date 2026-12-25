@@ -7,6 +7,19 @@ internal static partial class Program
 {
     internal static void LogisticsTests()
     {
+        var changing = new LogisticsRegistry();
+        bool requested = false;
+        using var handle = changing.RegisterShipModifier("late", "ship", (ref LogisticsShipSpeedContext c) => c.WarpSpeed++, isEnabled: () =>
+        {
+            bool snapshot = requested;
+            if (!requested)
+            {
+                requested = true;
+                changing.Refresh();
+            }
+            return snapshot;
+        });
+        True(changing.HasShipSpeedModifiers, "refresh requested during evaluation must see the new setting");
         var registry = new LogisticsRegistry();
         var previous = LogisticsRuntime.Registry;
         try

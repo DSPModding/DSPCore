@@ -51,7 +51,13 @@ internal static class VirtualStatsView
         var owner = VirtualStatsRuntime.Owner;
         if (owner == null || VirtualStatsRuntime.Active.Count == 0)
         {
-            if (dense.Length != 0) Clear();
+            if (dense.Length != 0)
+            {
+                dense = Array.Empty<FactoryProductionStat>();
+                planets.Clear();
+                byStar.Clear();
+                revision = -1;
+            }
             return;
         }
         var data = owner.gameData;
@@ -151,7 +157,7 @@ internal static class VirtualStatsView
     [HarmonyPrefix, HarmonyPatch(typeof(UIStatisticsWindow), nameof(UIStatisticsWindow.ValueToAstroBox))]
     private static void Options(UIStatisticsWindow __instance, UIComboBox ___astroBox)
     {
-        if (!Supports(__instance) || VirtualStatsRuntime.Active.Count == 0) return;
+        if (!Supports(__instance) || (VirtualStatsRuntime.Active.Count == 0 && projectedIds.Count == 0)) return;
         Ensure();
         var items = ___astroBox.Items;
         var itemsData = ___astroBox.ItemsData;
@@ -192,18 +198,9 @@ internal static class VirtualStatsView
         optionStatsRevision = statsRevision;
     }
 
-    [HarmonyPostfix, HarmonyPatch(typeof(AstroItemProductionStatPlan), nameof(AstroItemProductionStatPlan.Import))]
-    private static void LoadProduction(AstroItemProductionStatPlan __instance) => ValidateFilter(ref __instance.astroFilter);
-    [HarmonyPostfix, HarmonyPatch(typeof(AstroStorageStatPlan), nameof(AstroStorageStatPlan.Import))]
-    private static void LoadStorage(AstroStorageStatPlan __instance) => ValidateFilter(ref __instance.astroFilter);
-
-    private static void ValidateFilter(ref int id)
-    {
-        id = AvailableFilter(id);
-    }
-
-    // An open window or chart can still hold a removed source until its next filter refresh.
-    private static int AvailableFilter(int id) => id >= 1000000000 && !VirtualStatsRuntime.ById.ContainsKey(id) ? -1 : id;
+    // The game's chart import runs before mod histories and dynamic declarations. Keep the saved ID
+    // intact and validate each use, so a late source can reactivate the selection.
+    internal static int AvailableFilter(int id) => id >= 1000000000 && !VirtualStatsRuntime.ById.ContainsKey(id) ? -1 : id;
 
     // A tracking warning must point at an actual astro, even when its chart selects a virtual factory.
     private static int TrackingId(int filter) => VirtualStatsRuntime.ById.TryGetValue(filter, out var entry)

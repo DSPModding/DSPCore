@@ -26,6 +26,10 @@ internal static class PlanetLifecycleRuntime
     private static int activePostCount;
     private static int totalSystemCount;
 
+    internal static bool HasPre => Volatile.Read(ref activePreCount) != 0 || SimulationEvents.BeforeFactoryTick.Snapshot.Length != 0;
+    internal static bool HasUpdate => Volatile.Read(ref activeUpdateCount) != 0 || SimulationEvents.FactoryTick.Snapshot.Length != 0;
+    internal static bool HasPost => Volatile.Read(ref activePostCount) != 0 || SimulationEvents.AfterLabOutput.Snapshot.Length != 0;
+
     public static void Initialize()
     {
         DspCore.Saves.Register(SaveKey, new SaveHandler(), CoreLoadOrder.Postload);
@@ -85,6 +89,11 @@ internal static class PlanetLifecycleRuntime
 
     public static void DrawUpdate(PlanetFactory factory)
     {
+        foreach (var callback in SimulationEvents.FactoryDraw.Snapshot)
+        {
+            try { callback(factory); }
+            catch (Exception ex) { DspCore.Errors.ReportException("DSPCore.Simulation", ex); }
+        }
         if (Volatile.Read(ref activeDrawCount) == 0)
         {
             return;
@@ -113,6 +122,7 @@ internal static class PlanetLifecycleRuntime
 
     public static void PowerUpdate(PlanetFactory factory, long time, bool isActive)
     {
+        SimulationEvents.Raise(SimulationEvents.PowerTick, factory, time, isActive);
         if (Volatile.Read(ref activePowerCount) == 0)
         {
             return;
@@ -141,6 +151,7 @@ internal static class PlanetLifecycleRuntime
 
     public static void PreUpdate(PlanetFactory factory, long time, bool isActive)
     {
+        SimulationEvents.Raise(SimulationEvents.BeforeFactoryTick, factory, time, isActive);
         if (Volatile.Read(ref activePreCount) == 0)
         {
             return;
@@ -169,6 +180,7 @@ internal static class PlanetLifecycleRuntime
 
     public static void Update(PlanetFactory factory, long time, bool isActive)
     {
+        SimulationEvents.Raise(SimulationEvents.FactoryTick, factory, time, isActive);
         if (Volatile.Read(ref activeUpdateCount) == 0)
         {
             return;
@@ -197,6 +209,7 @@ internal static class PlanetLifecycleRuntime
 
     public static void PostUpdate(PlanetFactory factory, long time)
     {
+        SimulationEvents.Raise(SimulationEvents.AfterLabOutput, factory, time);
         if (Volatile.Read(ref activePostCount) == 0)
         {
             return;
@@ -237,13 +250,13 @@ internal static class PlanetLifecycleRuntime
         if ((uint)index < (uint)fast.Length)
         {
             var candidate = fast[index];
-            if (candidate != null && candidate.PlanetId == planetId)
+            if (candidate != null && candidate.Factory == factory && candidate.PlanetId == planetId)
             {
                 return candidate;
             }
         }
 
-        if (BucketsByPlanet.TryGetValue(planetId, out var bucket))
+        if (BucketsByPlanet.TryGetValue(planetId, out var bucket) && bucket.Factory == factory)
         {
             CacheBucketByIndex(index, bucket);
             return bucket;
@@ -254,7 +267,15 @@ internal static class PlanetLifecycleRuntime
 
     private static PlanetSystemBucket GetOrCreateBucket(PlanetFactory factory, int planetId)
     {
-        var bucket = BucketsByPlanet.GetOrAdd(planetId, static id => new PlanetSystemBucket(id));
+        if (!BucketsByPlanet.TryGetValue(planetId, out var bucket))
+            bucket = BucketsByPlanet.GetOrAdd(planetId, new PlanetSystemBucket(planetId, factory));
+        if (bucket.Factory != factory)
+        {
+            // A replacement factory can arrive before the old factory's Free hook.
+            FreeFactory(bucket.Factory);
+            bucket = BucketsByPlanet.GetOrAdd(planetId, new PlanetSystemBucket(planetId, factory));
+            if (bucket.Factory != factory) throw new InvalidOperationException("Factory changed during cleanup.");
+        }
         CacheBucketByIndex(factory.index, bucket);
         return bucket;
     }
@@ -290,23 +311,44 @@ internal static class PlanetLifecycleRuntime
 
     private static void UpdateHookCounters(CorePlanetSystem? replaced, PlanetHookFlags addedFlags)
     {
-        if (replaced != null)
-        {
-            var old = GetHookFlags(replaced.GetType());
-            Interlocked.Decrement(ref totalSystemCount);
-            if (old.HasDraw) Interlocked.Decrement(ref activeDrawCount);
-            if (old.HasPower) Interlocked.Decrement(ref activePowerCount);
-            if (old.HasPre) Interlocked.Decrement(ref activePreCount);
-            if (old.HasUpdate) Interlocked.Decrement(ref activeUpdateCount);
-            if (old.HasPost) Interlocked.Decrement(ref activePostCount);
-        }
-
+        if (replaced != null) RemoveHookCounters(replaced);
         Interlocked.Increment(ref totalSystemCount);
         if (addedFlags.HasDraw) Interlocked.Increment(ref activeDrawCount);
         if (addedFlags.HasPower) Interlocked.Increment(ref activePowerCount);
         if (addedFlags.HasPre) Interlocked.Increment(ref activePreCount);
         if (addedFlags.HasUpdate) Interlocked.Increment(ref activeUpdateCount);
         if (addedFlags.HasPost) Interlocked.Increment(ref activePostCount);
+    }
+
+    private static void RemoveHookCounters(CorePlanetSystem system)
+    {
+        var old = GetHookFlags(system.GetType());
+        Interlocked.Decrement(ref totalSystemCount);
+        if (old.HasDraw) Interlocked.Decrement(ref activeDrawCount);
+        if (old.HasPower) Interlocked.Decrement(ref activePowerCount);
+        if (old.HasPre) Interlocked.Decrement(ref activePreCount);
+        if (old.HasUpdate) Interlocked.Decrement(ref activeUpdateCount);
+        if (old.HasPost) Interlocked.Decrement(ref activePostCount);
+    }
+
+    internal static void FreeFactory(PlanetFactory factory)
+    {
+        var bucket = TryGetBucketFast(factory);
+        if (bucket == null) return;
+        if (!((ICollection<KeyValuePair<int, PlanetSystemBucket>>)BucketsByPlanet)
+            .Remove(new KeyValuePair<int, PlanetSystemBucket>(bucket.PlanetId, bucket))) return;
+        lock (IndexSyncRoot)
+        {
+            var index = factory.index;
+            if ((uint)index < (uint)bucketsByIndex.Length && bucketsByIndex[index] == bucket) bucketsByIndex[index] = null;
+        }
+        var systems = bucket.GetAllForExport();
+        foreach (var system in systems) RemoveHookCounters(system);
+        foreach (var system in systems)
+        {
+            try { system.Free(); }
+            catch (Exception ex) { ReportSystemFailure(system.RuntimeKey, ex); }
+        }
     }
 
     internal static void ClearAllState() => ClearExcept(null);
@@ -504,11 +546,14 @@ internal static class PlanetLifecycleRuntime
             }
 
             var count = reader.ReadInt32();
+            var stream = reader.BaseStream;
+            if (count < 0 || count > SaveBlockFormat.DefaultMaximumListCount || count > (stream.Length - stream.Position) / 9)
+                throw new InvalidDataException("Invalid planet system count.");
             lock (PendingSyncRoot)
             {
                 for (var i = 0; i < count; i++)
                 {
-                    var state = new PendingSystemState(reader.ReadInt32(), reader.ReadString(), SaveBlockFormat.ReadPayload(reader));
+                    var state = new PendingSystemState(reader.ReadInt32(), LegacyModSaveReader.ReadBoundedString(reader, stream, stream.Length, 4096), SaveBlockFormat.ReadPayload(reader));
                     if (!PendingByPlanet.TryGetValue(state.PlanetId, out var pending))
                     {
                         pending = new List<PendingSystemState>();
@@ -592,11 +637,13 @@ internal static class PlanetLifecycleRuntime
         private volatile CorePlanetSystem[] updateSnapshot = Array.Empty<CorePlanetSystem>();
         private volatile CorePlanetSystem[] postSnapshot = Array.Empty<CorePlanetSystem>();
 
-        public PlanetSystemBucket(int planetId)
+        public PlanetSystemBucket(int planetId, PlanetFactory factory)
         {
+            Factory = factory;
             PlanetId = planetId;
         }
 
+        public PlanetFactory Factory { get; }
         public int PlanetId { get; }
 
         public bool Contains(string systemId)
@@ -696,6 +743,43 @@ internal static class PlanetLifecycleRuntime
 
 internal static class PlanetLifecycleRuntimePatches
 {
+    // ProcessFrame invokes each task once with ordinal -1 on the main thread. Its
+    // barrier is after each task ending in zero, not after the last worker callback.
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(GameLogic), "OnGameLogicFrame")]
+    internal static void MainThreadPhase(int iTask, int threadOrdinal, int threadCount, PlanetFactory[] ___factories,
+        int ___factoryCount, PlanetFactory ___localLoadedFactory, long ___timei)
+    {
+        if (threadOrdinal != -1 || threadCount < 2) return;
+        switch (iTask)
+        {
+            // Pre-production is dispatched before the construction barrier, so no
+            // worker can enter facility production until all subscriptions return.
+            case 1400 when PlanetLifecycleRuntime.HasPre:
+                for (int i = 0; i < ___factoryCount; i++)
+                    PlanetLifecycleRuntime.PreUpdate(___factories[i], ___timei, ___factories[i] == ___localLoadedFactory);
+                break;
+            case 1751 when PlanetLifecycleRuntime.HasUpdate || EntityLifecycleRuntime.HasUpdate:
+                // The 1700 barrier covers facility production (1601).
+                for (int i = 0; i < ___factoryCount; i++)
+                {
+                    var factory = ___factories[i];
+                    bool active = factory == ___localLoadedFactory;
+                    EntityLifecycleRuntime.Update(factory, ___timei, active);
+                    PlanetLifecycleRuntime.Update(factory, ___timei, active);
+                }
+                break;
+            case 2000 when PlanetLifecycleRuntime.HasPost || EntityLifecycleRuntime.HasPost:
+                // The 1800 barrier covers lab output.
+                for (int i = 0; i < ___factoryCount; i++)
+                {
+                    EntityLifecycleRuntime.PostUpdate(___factories[i], ___timei);
+                    PlanetLifecycleRuntime.PostUpdate(___factories[i], ___timei);
+                }
+                break;
+        }
+    }
+
     [HarmonyPostfix]
     [HarmonyPatch(typeof(GameData), nameof(GameData.GetOrCreateFactory))]
     private static void GetOrCreateFactory(PlanetFactory __result)

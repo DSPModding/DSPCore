@@ -1,12 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 
 namespace DSPCore;
 
 internal static class MegaStructureRuntime
 {
-    private static GameData? current;
+    // Guard assignment metadata and the star-list cache together. Never hold this gate across mod callbacks.
+    internal static readonly object SnapshotGate = new();
+    private static volatile GameData? current;
     private static readonly HashSet<int> assigning = new();
     private static bool clearing;
     private static bool buildingPreset;
@@ -15,16 +18,24 @@ internal static class MegaStructureRuntime
     internal static readonly AmmoRoute Silos = new();
     internal static readonly AmmoRoute Ejectors = new();
     internal static int Count => GameMain.data?.galaxy?.starCount ?? 0;
-    private static int stateVersion;
+    private static volatile int stateVersion;
     internal static int Version { get; private set; }
     internal static int StateVersion => stateVersion;
     internal static bool IsCurrent => ReferenceEquals(current, GameMain.data);
     internal static void RefreshEditor() => Version++;
 
-    internal static MegaStructureDescriptor At(int index) =>
-        (uint)index < slots.Length && IsCurrent ? slots[index] ?? MegaStructures.Vanilla : MegaStructures.Vanilla;
+    internal static MegaStructureDescriptor At(int index)
+    {
+        var owner = current;
+        var snapshot = Volatile.Read(ref slots);
+        return owner != null && ReferenceEquals(owner, GameMain.data) && (uint)index < snapshot.Length
+            ? Volatile.Read(ref snapshot[index]) ?? MegaStructures.Vanilla : MegaStructures.Vanilla;
+    }
 
-    internal static string Key(int index) => IsCurrent && unknown.TryGetValue(index, out var key) ? key : At(index).Key;
+    internal static string Key(int index)
+    {
+        lock (SnapshotGate) return IsCurrent && unknown.TryGetValue(index, out var key) ? key : At(index).Key;
+    }
 
     internal static int[] StarsWith(string key)
     {
@@ -69,19 +80,23 @@ internal static class MegaStructureRuntime
         {
             Silos.Clear();
             Ejectors.Clear();
-            unknown.Clear();
-            slots = Array.Empty<MegaStructureDescriptor?>();
-            current = null;
-            Version++;
-            stateVersion++;
+            lock (SnapshotGate)
+            {
+                current = null;
+                unknown.Clear();
+                Volatile.Write(ref slots, Array.Empty<MegaStructureDescriptor?>());
+                Version++;
+                stateVersion++;
+            }
             clearing = false;
         }
     }
 
     internal static void ReplaceDescriptor(MegaStructureDescriptor previous, MegaStructureDescriptor updated)
     {
-        for (int i = 0; i < slots.Length; i++)
-            if (ReferenceEquals(slots[i], previous)) slots[i] = updated;
+        lock (SnapshotGate)
+            for (int i = 0; i < slots.Length; i++)
+                if (ReferenceEquals(slots[i], previous)) Volatile.Write(ref slots[i], updated);
         RefreshEditor();
     }
 
@@ -138,7 +153,12 @@ internal static class MegaStructureRuntime
             if (!ReferenceEquals(data, GameMain.data)) return Interrupted;
             current = data;
         }
-        if (slots.Length != Count) Array.Resize(ref slots, Count);
+        if (slots.Length != Count)
+        {
+            var resized = slots;
+            Array.Resize(ref resized, Count);
+            Volatile.Write(ref slots, resized);
+        }
         var originalSlots = slots;
         bool StillCurrent() => IsCurrent && ReferenceEquals(current, data) && ReferenceEquals(slots, originalSlots);
         if (!MegaStructures.Types.TryGetValue(key, out var next))
@@ -151,12 +171,15 @@ internal static class MegaStructureRuntime
                     var existing = data.CreateDysonSphere(index);
                     NotifyRemoved(old, existing);
                     if (!StillCurrent()) return Interrupted;
-                    slots[index] = null;
                     existing.needRecalculatePower = true;
                 }
-                unknown[index] = key;
-                Version++;
-                stateVersion++;
+                lock (SnapshotGate)
+                {
+                    Volatile.Write(ref slots[index], null);
+                    unknown[index] = key;
+                    Version++;
+                    stateVersion++;
+                }
             }
             return new(false, "未知巨构 / Unknown structure " + key);
         }
@@ -203,11 +226,14 @@ internal static class MegaStructureRuntime
         NotifyRemoved(previous, sphere);
         if (!StillCurrent() || !ReferenceEquals(data.dysonSpheres[index], sphere)) return Interrupted;
         next = MegaStructures.Types[key];
-        unknown.Remove(index);
-        slots[index] = next == MegaStructures.Vanilla ? null : next;
+        lock (SnapshotGate)
+        {
+            unknown.Remove(index);
+            Volatile.Write(ref slots[index], next == MegaStructures.Vanilla ? null : next);
+            Version++;
+            stateVersion++;
+        }
         sphere.needRecalculatePower = true;
-        Version++;
-        stateVersion++;
         if (build != null) buildingPreset = false;
         try { next.OnAssigned?.Invoke(sphere); }
         catch (Exception ex) { DspCore.Errors.ReportException(next.OwnerModGuid, ex); }
@@ -268,7 +294,15 @@ internal static class MegaStructureRuntime
 
     internal static bool ValidDestination(PlanetFactory factory, int entity, int item)
     {
-        if (factory == null || factory.entityPool == null || factory.planet?.star == null) return false;
+        if (factory == null || factory.planet?.star == null) return false;
+        if (entity < 0)
+        {
+            if (!BuildingParameterRuntime.TryGetTarget(factory, entity, out var proto) ||
+                LDB.items.Select(proto)?.prefabDesc?.gammaRayReceiver != true) return false;
+            var destination = At(factory.planet!.star.index);
+            return destination != MegaStructures.Vanilla && (item == 0 ? destination.AllowPowerMode : Product(destination, item) != null);
+        }
+        if (factory.entityPool == null) return false;
         var system = factory.powerSystem;
         if (system == null || system.genPool == null) return false;
         var entities = factory.entityPool;
@@ -314,8 +348,11 @@ internal static class MegaStructureRuntime
         return 1;
     }
 
-    internal static bool Apply(PlanetFactory factory, int generator, int item, Player? recipient = null)
+    private static bool refunding;
+
+    internal static bool Apply(PlanetFactory factory, int generator, int item, Player? recipient = null, bool authoritative = false)
     {
+        if (refunding) return false;
         var system = factory?.powerSystem;
         if (system == null || system.genPool == null || factory!.planet?.star == null || generator < 0 || generator >= system.genCursor || generator >= system.genPool.Length || item < 0) return false;
         var type = At(factory!.planet!.star.index);
@@ -328,14 +365,19 @@ internal static class MegaStructureRuntime
         {
             ref var gen = ref system.genPool[i];
             if (gen.id != i || !gen.gamma) continue;
-            if (gen.productId != item && gen.productCount >= 1)
+            if (!authoritative && gen.productId != item && gen.productCount >= 1)
             {
                 if (recipient?.package == null || gen.productId is <= 0 or >= 12000 || gen.productCount >= int.MaxValue) continue;
                 int oldItem = gen.productId;
-                int added = recipient.package.AddItemStacked(oldItem, (int)gen.productCount, 0, out _);
-                if (added <= 0) continue;
-                gen.productCount -= added;
-                recipient.NotifyPackageAddItem(oldItem, added, 0);
+                refunding = true;
+                try
+                {
+                    int added = recipient.package.AddItemStacked(oldItem, (int)gen.productCount, 0, out _);
+                    if (added <= 0) continue;
+                    gen.productCount -= added;
+                    recipient.NotifyPackageAddItem(oldItem, added, 0);
+                }
+                finally { refunding = false; }
                 if (gen.id != i || gen.productId != oldItem || gen.productCount >= 1) continue;
             }
             if (gen.productId != item) gen.productCount = 0;
@@ -348,7 +390,7 @@ internal static class MegaStructureRuntime
 
     internal sealed class AmmoRoute
     {
-        private (string Id, int Priority, Func<DysonSphere, int, int, int> Resolve)[] rules = Array.Empty<(string, int, Func<DysonSphere, int, int, int>)>();
+        private volatile (string Id, int Priority, Func<DysonSphere, int, int, int> Resolve)[] rules = Array.Empty<(string, int, Func<DysonSphere, int, int, int>)>();
         private readonly System.Collections.Concurrent.ConcurrentDictionary<(int Planet, int Entity), Launcher> overrides = new();
         private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> reported = new(StringComparer.Ordinal);
         internal bool Active => rules.Length != 0 || MegaStructures.Ordered.Length > 1;

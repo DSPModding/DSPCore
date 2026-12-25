@@ -25,6 +25,9 @@ internal static class EntityLifecycleRuntime
     private static int totalComponentCount;
     private static volatile bool hasPending;
 
+    internal static bool HasUpdate => Volatile.Read(ref activeUpdateCount) != 0;
+    internal static bool HasPost => Volatile.Read(ref activePostCount) != 0;
+
     public static void Initialize()
     {
         DspCore.Saves.Register(SaveKey, new SaveHandler(), CoreLoadOrder.Postload);
@@ -151,7 +154,7 @@ internal static class EntityLifecycleRuntime
         internal static void Cancel(PlanetFactory? factory = null, int entityId = 0, EntityChange? except = null)
         {
             for (var change = current; change != null; change = change.previous)
-                if (change != except && (factory == null || (change.Factory == factory && change.EntityId == entityId))) change.cancelled = true;
+                if (change != except && (factory == null || (change.Factory == factory && (entityId == 0 || change.EntityId == entityId)))) change.cancelled = true;
         }
 
         public void Dispose()
@@ -379,13 +382,13 @@ internal static class EntityLifecycleRuntime
         if ((uint)index < (uint)fast.Length)
         {
             var candidate = fast[index];
-            if (candidate != null && candidate.PlanetId == planetId)
+            if (candidate != null && candidate.Factory == factory && candidate.PlanetId == planetId)
             {
                 return candidate;
             }
         }
 
-        if (BucketsByPlanet.TryGetValue(planetId, out var bucket))
+        if (BucketsByPlanet.TryGetValue(planetId, out var bucket) && bucket.Factory == factory)
         {
             CacheBucketByIndex(index, bucket);
             return bucket;
@@ -396,7 +399,15 @@ internal static class EntityLifecycleRuntime
 
     private static PlanetEntityBucket GetOrCreateBucket(PlanetFactory factory, int planetId)
     {
-        var bucket = BucketsByPlanet.GetOrAdd(planetId, static id => new PlanetEntityBucket(id));
+        if (!BucketsByPlanet.TryGetValue(planetId, out var bucket))
+            bucket = BucketsByPlanet.GetOrAdd(planetId, new PlanetEntityBucket(planetId, factory));
+        if (bucket.Factory != factory)
+        {
+            // A replacement factory can arrive before the old factory's Free hook.
+            FreeFactory(bucket.Factory);
+            bucket = BucketsByPlanet.GetOrAdd(planetId, new PlanetEntityBucket(planetId, factory));
+            if (bucket.Factory != factory) throw new InvalidOperationException("Factory changed during cleanup.");
+        }
         CacheBucketByIndex(factory.index, bucket);
         return bucket;
     }
@@ -471,6 +482,21 @@ internal static class EntityLifecycleRuntime
         {
             Interlocked.Decrement(ref activePostCount);
         }
+    }
+
+    internal static void FreeFactory(PlanetFactory factory)
+    {
+        EntityChange.Cancel(factory);
+        var bucket = TryGetBucketFast(factory);
+        if (bucket == null || !((ICollection<KeyValuePair<int, PlanetEntityBucket>>)BucketsByPlanet)
+            .Remove(new KeyValuePair<int, PlanetEntityBucket>(bucket.PlanetId, bucket))) return;
+        lock (IndexSyncRoot)
+        {
+            var index = factory.index;
+            if ((uint)index < (uint)bucketsByIndex.Length && bucketsByIndex[index] == bucket) bucketsByIndex[index] = null;
+        }
+        bucket.InvalidateSnapshots();
+        Release(bucket.DetachedComponents().ToArray());
     }
 
     internal static void ClearAllState()
@@ -794,8 +820,11 @@ internal static class EntityLifecycleRuntime
         private volatile CoreFactoryComponent[] updateSnapshot = Array.Empty<CoreFactoryComponent>();
         private volatile CoreFactoryComponent[] postSnapshot = Array.Empty<CoreFactoryComponent>();
 
-        public PlanetEntityBucket(int planetId)
+        public PlanetFactory Factory { get; }
+
+        public PlanetEntityBucket(int planetId, PlanetFactory factory)
         {
+            Factory = factory;
             PlanetId = planetId;
         }
 
@@ -1060,6 +1089,14 @@ internal static class EntityLifecycleRuntime
 
 internal static class EntityLifecycleRuntimePatches
 {
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(PlanetFactory), nameof(PlanetFactory.Free))]
+    internal static void FreeFactory(PlanetFactory __instance)
+    {
+        EntityLifecycleRuntime.FreeFactory(__instance);
+        PlanetLifecycleRuntime.FreeFactory(__instance);
+    }
+
     [HarmonyPostfix]
     [HarmonyPatch(typeof(PlanetFactory), nameof(PlanetFactory.CreateEntityLogicComponents))]
     internal static void CreateEntityLogicComponents(PlanetFactory __instance, int entityId, PrefabDesc desc, int prebuildId)

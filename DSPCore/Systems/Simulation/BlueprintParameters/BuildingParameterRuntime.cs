@@ -79,7 +79,9 @@ internal static class BuildingParameterRuntime
     public static bool CanPaste(BuildingParameters parameters, int objectId, PlanetFactory factory, bool requireApproval = false)
     {
         bool approved = !requireApproval;
-        foreach (var block in ReadBlocks(parameters.parameters))
+        var blocks = ReadBlocks(parameters.parameters);
+        if (blocks.Count == 0 && HasBlocks(parameters.parameters)) return false;
+        foreach (var block in blocks)
         {
             if (!DspCore.Blueprints.TryGet(block.BlockId, out var descriptor))
             {
@@ -107,13 +109,28 @@ internal static class BuildingParameterRuntime
         return approved;
     }
 
-    internal static bool ApprovalStillValid(BuildingParameterDescriptor[] registrations, PlanetFactory factory, int objectId, int itemId)
+    internal static bool TryGetTarget(PlanetFactory? factory, int objectId, out int itemId)
     {
-        return ReferenceEquals(registrations, DspCore.Blueprints.GetSnapshot()) &&
-            IsValidEntity(factory, objectId, requirePrefab: false) && factory.entityPool[objectId].protoId == itemId;
+        itemId = 0;
+        if (objectId < 0)
+        {
+            if (objectId == int.MinValue) return false;
+            var pool = factory?.prebuildPool;
+            int index = -objectId;
+            if (pool == null || (uint)index >= (uint)pool.Length || pool[index].id != index) return false;
+            itemId = pool[index].protoId;
+            return true;
+        }
+        if (!IsValidEntity(factory, objectId, requirePrefab: false)) return false;
+        itemId = factory!.entityPool[objectId].protoId;
+        return true;
     }
 
-    public static void Paste(BuildingParameters parameters, int objectId, PlanetFactory factory, BuildingParameterDescriptor[]? validated = null)
+    internal static bool ApprovalStillValid(BuildingParameterDescriptor[] registrations, PlanetFactory factory, int objectId, int itemId) =>
+        ReferenceEquals(registrations, DspCore.Blueprints.GetSnapshot()) &&
+        TryGetTarget(factory, objectId, out var currentItem) && currentItem == itemId;
+
+    public static void Paste(BuildingParameters parameters, int objectId, PlanetFactory factory, BuildingParameterDescriptor[]? validated = null, int targetItem = 0)
     {
         if (objectId <= 0) return;
         foreach (var block in ReadBlocks(parameters.parameters))
@@ -126,7 +143,7 @@ internal static class BuildingParameterRuntime
             try
             {
                 // A preceding callback may replace a handler or remove the target.
-                if (validated != null && !ApprovalStillValid(validated, factory, objectId, parameters.itemId)) return;
+                if (validated != null && !ApprovalStillValid(validated, factory, objectId, targetItem)) return;
                 descriptor.Paste(factory, objectId, block);
             }
             catch (Exception ex)
@@ -213,6 +230,11 @@ internal static class BuildingParameterRuntime
         var start = length - 2 - size;
         return source[start] == MagicStart ? start : length;
     }
+
+    internal static bool HasBlocks(int[]? source) => source != null && PayloadStart(source, source.Length) != source.Length;
+
+    internal static bool NeedsSlice(int[] buffer, int count) => (uint)count < (uint)buffer.Length &&
+        (PayloadStart(buffer, count) != count || HasBlocks(buffer));
 
     internal static IReadOnlyList<BuildingParameterBlock> ReadBlocks(int[]? source)
     {
@@ -310,7 +332,7 @@ internal static class BuildingParameterRuntime
 
 internal static class BuildingParameterRuntimePatches
 {
-    internal sealed record PrebuildParameterState(PlanetFactory Factory, int EntityId, int PrebuildId, int[] OriginalParameters, int OriginalParamCount, int[]? DetachedParameters, PrebuildParameterState? Previous)
+    internal sealed record PrebuildParameterState(PlanetFactory Factory, int EntityId, int PrebuildId, int[] OriginalParameters, int OriginalParamCount, int[] TaggedParameters, int[]? DetachedParameters, PrebuildParameterState? Previous)
     {
         public bool ApplyPending { get; set; } = true;
         public bool ReadyForComponents { get; set; }
@@ -319,11 +341,44 @@ internal static class BuildingParameterRuntimePatches
     [ThreadStatic]
     private static PrebuildParameterState? activePrebuildState;
 
+    // FromParamsArray has no count argument. Restrict the prebuild buffer at its caller.
+    internal sealed record CopyState(int Index, int[] Buffer, int[] Slice);
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.CopyFromFactoryObject))]
+    internal static bool BeforeCopy(int objectId, PlanetFactory factory, out CopyState? __state, bool __runOriginal = true)
+    {
+        __state = null;
+        if (!__runOriginal) return false;
+        if (objectId >= 0) return true;
+        if (!BuildingParameterRuntime.TryGetTarget(factory, objectId, out _)) return false;
+        ref var prebuild = ref factory.prebuildPool[-objectId];
+        if (prebuild.parameters == null) return prebuild.paramCount == 0;
+        if ((uint)prebuild.paramCount > (uint)prebuild.parameters.Length) return false;
+        if (!BuildingParameterRuntime.NeedsSlice(prebuild.parameters, prebuild.paramCount)) return true;
+        var slice = prebuild.parameters;
+        Array.Resize(ref slice, prebuild.paramCount);
+        __state = new CopyState(-objectId, prebuild.parameters, slice);
+        prebuild.parameters = slice;
+        return true;
+    }
+
+    [HarmonyFinalizer]
+    [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.CopyFromFactoryObject))]
+    internal static void RestoreCopy(PlanetFactory factory, CopyState? __state)
+    {
+        if (__state == null || factory.prebuildPool == null || __state.Index >= factory.prebuildPool.Length) return;
+        ref var prebuild = ref factory.prebuildPool[__state.Index];
+        if (prebuild.id == __state.Index && ReferenceEquals(prebuild.parameters, __state.Slice))
+            prebuild.parameters = __state.Buffer;
+    }
+
     [HarmonyPostfix]
     [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.CopyFromFactoryObject))]
-    private static void CopyFromFactoryObject(ref BuildingParameters __instance, bool __result, int objectId, PlanetFactory factory)
+    private static void CopyFromFactoryObject(ref BuildingParameters __instance, bool __result, int objectId, PlanetFactory factory, CopyState? __state, bool __runOriginal)
     {
-        if (__result)
+        RestoreCopy(factory, __state);
+        if (__runOriginal && __result)
         {
             BuildingParameterRuntime.AddCopiedBlocks(ref __instance, objectId, factory);
         }
@@ -369,26 +424,26 @@ internal static class BuildingParameterRuntimePatches
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.CanPasteToFactoryObject))]
-    internal static void CanPasteToFactoryObject(BuildingParameters __instance, ref bool __result, int objectId, PlanetFactory factory)
+    internal static void CanPasteToFactoryObject(BuildingParameters __instance, ref bool __result, int objectId, PlanetFactory factory,
+        bool __runOriginal = true)
     {
-        __result = CheckPaste(__instance, objectId, factory, __result, apply: false);
+        if (!__runOriginal || !BuildingParameterRuntime.HasBlocks(__instance.parameters)) return;
+        __result = Approve(__instance, objectId, factory, __result, out _);
     }
 
-    private static bool CheckPaste(BuildingParameters source, int objectId, PlanetFactory factory, bool accepted, bool apply)
+    internal sealed record PasteState(int[] Original, BuildingParameterDescriptor[] Registrations, int TargetItem, bool AllowFallback);
+
+    private static bool Approve(BuildingParameters source, int objectId, PlanetFactory factory, bool vanillaAccepted, out PasteState? state)
     {
-        if (objectId <= 0) return accepted;
-        if (!BuildingParameterRuntime.IsValidEntity(factory, objectId, requirePrefab: false)) return false;
-
-        // Vanilla and tagged receivers already establish compatibility. Other has no vanilla paste branch.
-        bool requireApproval = !accepted && !MegaStructureSync.CanPasteTagged(source.parameters, factory, objectId);
-        if (requireApproval && (source.type != BuildingType.Other || source.itemId <= 0 ||
-            factory.entityPool[objectId].protoId != source.itemId)) return false;
-
-        // Blueprint overlays can call Paste directly without a preview.
-        var validated = requireApproval ? DspCore.Blueprints.GetSnapshot() : null;
-        if (!BuildingParameterRuntime.CanPaste(source, objectId, factory, requireApproval)) return false;
-        if (validated != null && !BuildingParameterRuntime.ApprovalStillValid(validated, factory, objectId, source.itemId)) return false;
-        if (apply) BuildingParameterRuntime.Paste(source, objectId, factory, validated);
+        state = null;
+        if (!BuildingParameterRuntime.TryGetTarget(factory, objectId, out var item)) return false;
+        bool receiver = MegaStructureSync.CanPasteTagged(source.parameters, factory, objectId);
+        bool other = objectId > 0 && source.type == BuildingType.Other && source.itemId > 0 && item == source.itemId;
+        if (!receiver && !other && (!vanillaAccepted || objectId > 0 && source.type == BuildingType.Other)) return false;
+        var registrations = DspCore.Blueprints.GetSnapshot();
+        if (!BuildingParameterRuntime.CanPaste(source, objectId, factory, other && !receiver) ||
+            !BuildingParameterRuntime.ApprovalStillValid(registrations, factory, objectId, item)) return false;
+        state = new PasteState(source.parameters, registrations, item, receiver || other);
         return true;
     }
 
@@ -416,25 +471,35 @@ internal static class BuildingParameterRuntimePatches
 
     [HarmonyPrefix]
     [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.PasteToFactoryObject))]
-    internal static void BeforePaste(ref BuildingParameters __instance, int objectId, out int[]? __state)
+    internal static bool BeforePaste(ref BuildingParameters __instance, int objectId, PlanetFactory factory, out PasteState? __state,
+        bool __runOriginal = true)
     {
-        // Negative IDs serialize through ToParamsArray, which needs the original blocks.
-        __state = objectId > 0 ? BuildingParameterRuntime.DetachBlocks(ref __instance.parameters) : null;
+        __state = null;
+        if (!__runOriginal) return false;
+        if (!BuildingParameterRuntime.HasBlocks(__instance.parameters)) return true;
+        // Validate before vanilla can transfer items or write into a prebuild. Negative IDs serialize the complete array.
+        if (!Approve(__instance, objectId, factory, true, out __state)) return false;
+        if (objectId > 0) BuildingParameterRuntime.DetachBlocks(ref __instance.parameters);
+        return true;
     }
 
     [HarmonyFinalizer]
     [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.PasteToFactoryObject))]
-    private static void RestoreAfterPasteFailure(ref BuildingParameters __instance, int[]? __state, Exception? __exception)
+    private static void RestoreAfterPasteFailure(ref BuildingParameters __instance, PasteState? __state, Exception? __exception)
     {
-        RestoreAfterFailure(ref __instance, __state, __exception);
+        RestoreAfterFailure(ref __instance, __state?.Original, __exception);
     }
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.PasteToFactoryObject))]
-    internal static void PasteToFactoryObject(ref BuildingParameters __instance, ref bool __result, int objectId, PlanetFactory factory, int[]? __state)
+    internal static void PasteToFactoryObject(ref BuildingParameters __instance, ref bool __result, int objectId, PlanetFactory factory,
+        PasteState? __state, bool __runOriginal = true)
     {
-        if (__state != null) __instance.parameters = __state;
-        __result = CheckPaste(__instance, objectId, factory, __result, apply: true);
+        if (__state == null) return;
+        __instance.parameters = __state.Original;
+        if (!__runOriginal || objectId <= 0 || (!__result && !__state.AllowFallback)) return;
+        __result = BuildingParameterRuntime.ApprovalStillValid(__state.Registrations, factory, objectId, __state.TargetItem);
+        if (__result) BuildingParameterRuntime.Paste(__instance, objectId, factory, __state.Registrations, __state.TargetItem);
     }
 
     [HarmonyPrefix]
@@ -446,15 +511,16 @@ internal static class BuildingParameterRuntimePatches
 
     [HarmonyPrefix]
     [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.ApplyPrebuildParametersToEntity))]
-    internal static void BeforeApplyPrebuild(PlanetFactory factory, int entityId, ref int[] parameters, out int[]? __state)
+    internal static void BeforeApplyPrebuild(PlanetFactory factory, int entityId, ref int[] parameters, out int[]? __state, bool __runOriginal = true)
     {
+        if (!__runOriginal) { __state = null; return; }
         var active = activePrebuildState;
         // 原版会把多槽分拣器参数改写为一个时长值。保留改写结果，扩展块只交给后置回调。
         if (active != null && active.ApplyPending && ReferenceEquals(factory, active.Factory) && entityId == active.EntityId &&
             ReferenceEquals(parameters, factory.prebuildPool[active.PrebuildId].parameters))
         {
             active.ApplyPending = false;
-            __state = active.OriginalParameters;
+            __state = active.TaggedParameters;
             return;
         }
         __state = BuildingParameterRuntime.DetachBlocks(ref parameters);
@@ -462,11 +528,11 @@ internal static class BuildingParameterRuntimePatches
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(BuildingParameters), nameof(BuildingParameters.ApplyPrebuildParametersToEntity))]
-    internal static void ApplyPrebuildParametersToEntity(int entityId, int[]? __state, PlanetFactory factory)
+    internal static void ApplyPrebuildParametersToEntity(int entityId, int[]? __state, PlanetFactory factory, bool __runOriginal = true)
     {
-        if (entityId <= 0 || __state == null) return;
+        if (!__runOriginal || entityId <= 0 || __state == null) return;
         var active = activePrebuildState;
-        if (active != null && entityId == active.EntityId && ReferenceEquals(factory, active.Factory) && ReferenceEquals(__state, active.OriginalParameters))
+        if (active != null && entityId == active.EntityId && ReferenceEquals(factory, active.Factory) && ReferenceEquals(__state, active.TaggedParameters))
         {
             RestorePrebuild(factory, active);
             // 原版在创建逻辑组件的中途应用参数，模组组件要等外层建造完成才可用。
@@ -482,22 +548,29 @@ internal static class BuildingParameterRuntimePatches
         if (active == null || !active.ReadyForComponents || active.EntityId != entityId ||
             active.PrebuildId != prebuildId || !ReferenceEquals(active.Factory, factory)) return null;
         active.ReadyForComponents = false;
-        return active.OriginalParameters;
+        return active.TaggedParameters;
     }
 
     [HarmonyPrefix]
     [HarmonyPatch(typeof(PlanetFactory), nameof(PlanetFactory.CreateEntityLogicComponents))]
-    internal static void BeforeCreateEntityLogicComponents(PlanetFactory __instance, int entityId, int prebuildId, out PrebuildParameterState? __state)
+    internal static void BeforeCreateEntityLogicComponents(PlanetFactory __instance, int entityId, int prebuildId, out PrebuildParameterState? __state, bool __runOriginal = true)
     {
         __state = null;
-        if (prebuildId <= 0 || __instance?.prebuildPool == null || prebuildId >= __instance.prebuildPool.Length) return;
+        if (!__runOriginal || prebuildId <= 0 || __instance?.prebuildPool == null || prebuildId >= __instance.prebuildPool.Length) return;
         ref var prebuild = ref __instance.prebuildPool[prebuildId];
         if (prebuild.id != prebuildId || prebuild.parameters == null) return;
         var original = prebuild.parameters;
         var originalParamCount = prebuild.paramCount;
-        var detached = original;
-        if (BuildingParameterRuntime.DetachBlocks(ref detached) == null) return;
-        __state = new PrebuildParameterState(__instance, entityId, prebuildId, original, originalParamCount, detached, activePrebuildState);
+        if ((uint)originalParamCount > (uint)original.Length) return;
+        var tagged = original;
+        if (originalParamCount < original.Length)
+        {
+            if (!BuildingParameterRuntime.NeedsSlice(original, originalParamCount)) return;
+            Array.Resize(ref tagged, originalParamCount);
+        }
+        var detached = tagged;
+        if (BuildingParameterRuntime.DetachBlocks(ref detached) == null && ReferenceEquals(original, tagged)) return;
+        __state = new PrebuildParameterState(__instance, entityId, prebuildId, original, originalParamCount, tagged, detached, activePrebuildState);
         activePrebuildState = __state;
         prebuild.parameters = detached;
         prebuild.paramCount = Math.Min(Math.Max(0, originalParamCount), detached?.Length ?? 0);

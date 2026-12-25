@@ -6,7 +6,7 @@ namespace DSPCore;
 /// DSPCore 托管的恒星级系统基类。
 /// Base class for DSPCore-managed star-level systems.
 /// </summary>
-public abstract class CoreStarSystem
+internal abstract class CoreStarSystem
 {
     /// <summary>
     /// 初始化恒星系统上下文。

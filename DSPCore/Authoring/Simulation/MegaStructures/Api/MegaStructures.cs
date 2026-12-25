@@ -11,7 +11,7 @@ public static class MegaStructures
     public const string VanillaDysonSphereKey = "dsp:dyson_sphere";
     internal static readonly MegaStructureDescriptor Vanilla = new();
     internal static readonly Dictionary<string, MegaStructureDescriptor> Types = new(StringComparer.Ordinal) { [VanillaDysonSphereKey] = Vanilla };
-    internal static MegaStructureDescriptor[] Ordered = { Vanilla };
+    internal static volatile MegaStructureDescriptor[] Ordered = { Vanilla };
     internal static readonly Dictionary<string, (string Label, Action<bool> Change)> Toggles = new();
     internal static readonly Dictionary<string, Func<StarData, string>> Cursor = new();
     internal static int Revision;
@@ -85,38 +85,47 @@ public static class MegaStructures
     /// <summary>尝试读取有效恒星上已注册的类型。Looks up a registered type on a valid star.</summary>
     public static bool TryGetAssigned(int starIndex, out MegaStructureDescriptor descriptor)
     {
-        descriptor = GetAssigned(starIndex);
-        return (uint)starIndex < MegaStructureRuntime.Count && descriptor.Key == GetAssignedKey(starIndex);
+        lock (MegaStructureRuntime.SnapshotGate)
+        {
+            descriptor = GetAssigned(starIndex);
+            return (uint)starIndex < MegaStructureRuntime.Count && descriptor.Key == GetAssignedKey(starIndex);
+        }
     }
 
     /// <summary>返回使用指定键的恒星下标只读快照，分配、读档、重置或联机同步改变结果后才重建。Returns a read-only snapshot of star indices assigned to a key, rebuilt only after assignments, loads, resets or network updates change the result.</summary>
     public static IReadOnlyList<int> GetStarsWith(string key)
     {
-        if (string.IsNullOrEmpty(key)) return Array.Empty<int>();
-        int version = MegaStructureRuntime.StateVersion, count = MegaStructureRuntime.Count;
-        if (snapshotCurrent != MegaStructureRuntime.IsCurrent || StarSnapshotVersion != version || StarSnapshotCount != count)
+        lock (MegaStructureRuntime.SnapshotGate)
         {
-            snapshotCurrent = MegaStructureRuntime.IsCurrent;
-            StarSnapshots.Clear();
-            StarSnapshotVersion = version;
-            StarSnapshotCount = count;
+            if (string.IsNullOrEmpty(key)) return Array.Empty<int>();
+            int version = MegaStructureRuntime.StateVersion, count = MegaStructureRuntime.Count;
+            if (snapshotCurrent != MegaStructureRuntime.IsCurrent || StarSnapshotVersion != version || StarSnapshotCount != count)
+            {
+                snapshotCurrent = MegaStructureRuntime.IsCurrent;
+                StarSnapshots.Clear();
+                StarSnapshotVersion = version;
+                StarSnapshotCount = count;
+            }
+            if (StarSnapshots.TryGetValue(key, out var snapshot)) return snapshot;
+            var stars = MegaStructureRuntime.StarsWith(key);
+            if (stars.Length == 0) return Array.Empty<int>();
+            snapshot = Array.AsReadOnly(stars);
+            StarSnapshots.Add(key, snapshot);
+            return snapshot;
         }
-        if (StarSnapshots.TryGetValue(key, out var snapshot)) return snapshot;
-        var stars = MegaStructureRuntime.StarsWith(key);
-        if (stars.Length == 0 && !Types.ContainsKey(key)) return Array.Empty<int>();
-        snapshot = Array.AsReadOnly(stars);
-        StarSnapshots.Add(key, snapshot);
-        return snapshot;
     }
 
     /// <summary>检查是否有恒星使用指定键，不分配内存。Tests whether any star uses a key without allocating.</summary>
     public static bool HasStarsWith(string key)
     {
-        if (string.IsNullOrEmpty(key)) return false;
-        if (snapshotCurrent == MegaStructureRuntime.IsCurrent && StarSnapshotVersion == MegaStructureRuntime.StateVersion && StarSnapshotCount == MegaStructureRuntime.Count
-            && StarSnapshots.TryGetValue(key, out var snapshot))
-            return snapshot.Count > 0;
-        return MegaStructureRuntime.HasStarsWith(key);
+        lock (MegaStructureRuntime.SnapshotGate)
+        {
+            if (string.IsNullOrEmpty(key)) return false;
+            if (snapshotCurrent == MegaStructureRuntime.IsCurrent && StarSnapshotVersion == MegaStructureRuntime.StateVersion && StarSnapshotCount == MegaStructureRuntime.Count
+                && StarSnapshots.TryGetValue(key, out var snapshot))
+                return snapshot.Count > 0;
+            return MegaStructureRuntime.HasStarsWith(key);
+        }
     }
 
     /// <summary>在单机或主机分配，强制模式跳过建造条件。Assigns locally or on the host, optionally bypassing construction constraints.</summary>
@@ -208,7 +217,11 @@ public static class MegaStructures
     {
         if (mod == null) throw new ArgumentNullException(nameof(mod));
         if (callback == null) throw new ArgumentNullException(nameof(callback));
-        Action<DysonSphere> entry = value => callback(value);
+        Action<DysonSphere> entry = value =>
+        {
+            try { callback(value); }
+            catch (Exception ex) { DspCore.Errors.ReportException(mod.Guid, ex); }
+        };
         OnBeforeGameTick += entry;
         return new SimulationSubscription(() => OnBeforeGameTick -= entry);
     }
@@ -221,7 +234,11 @@ public static class MegaStructures
     {
         if (mod == null) throw new ArgumentNullException(nameof(mod));
         if (callback == null) throw new ArgumentNullException(nameof(callback));
-        Action<DysonSphere, long> entry = (first, second) => callback(first, second);
+        Action<DysonSphere, long> entry = (first, second) =>
+        {
+            try { callback(first, second); }
+            catch (Exception ex) { DspCore.Errors.ReportException(mod.Guid, ex); }
+        };
         OnGameTick += entry;
         return new SimulationSubscription(() => OnGameTick -= entry);
     }
@@ -234,7 +251,11 @@ public static class MegaStructures
     {
         if (mod == null) throw new ArgumentNullException(nameof(mod));
         if (callback == null) throw new ArgumentNullException(nameof(callback));
-        Action<long> entry = value => callback(value);
+        Action<long> entry = value =>
+        {
+            try { callback(value); }
+            catch (Exception ex) { DspCore.Errors.ReportException(mod.Guid, ex); }
+        };
         OnGalaxyTick += entry;
         return new SimulationSubscription(() => OnGalaxyTick -= entry);
     }

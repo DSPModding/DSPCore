@@ -193,7 +193,7 @@ internal static partial class Program
         var receiver = new BuildingParameters { type = BuildingType.Receiver, parameters = tagged };
         bool preview = false, pasted = false;
         BuildingParameterRuntimePatches.CanPasteToFactoryObject(receiver, ref preview, 1, factory);
-        BuildingParameterRuntimePatches.BeforePaste(ref receiver, 1, out var saved);
+        BuildingParameterRuntimePatches.BeforePaste(ref receiver, 1, factory, out var saved);
         BuildingParameterRuntimePatches.PasteToFactoryObject(ref receiver, ref pasted, 1, factory, saved);
         True(preview && pasted, "receiver override survives vanilla rejection");
         Equal(6006, gen.productId, "receiver product applied by direct paste");

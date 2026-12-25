@@ -85,7 +85,12 @@ internal sealed class VirtualStatsRuntime : IOptionalSaveHandler
     // Keep local lookups allocation-free and separate owners even when their GUIDs share a colon-delimited prefix.
     private static readonly Dictionary<(string Owner, string LocalKey), string> scopedKeys = new();
     private static readonly Dictionary<string, byte[]> pendingImport = new(StringComparer.Ordinal);
-    private static ProtoIdRemapTable? pendingRemap;
+    private const int MaxKeyBytes = 4096;
+    private const int MaxHistoryBytes = 64 * 1024 * 1024;
+    private const int MaxSources = 65536;
+    private static readonly object sourceGate = new();
+    private static readonly Queue<(string Key, VirtualStatSourceDescriptor? Source)> changes = new();
+    private static int tickDepth;
     internal static readonly Dictionary<string, Entry> ByKey = new(StringComparer.Ordinal);
     internal static readonly Dictionary<int, Entry> ById = new();
     internal static readonly List<Entry> Active = new();
@@ -94,12 +99,40 @@ internal sealed class VirtualStatsRuntime : IOptionalSaveHandler
     internal static GameStatData? Owner { get; private set; }
     internal static int Start { get; private set; }
     internal static int Revision { get; private set; }
-    public bool HasData => Active.Count != 0;
+    public bool HasData => Active.Count != 0 || pendingImport.Count != 0;
+
+    // Enclose the entire parallel partition, including traffic. Individual worker exits are not a barrier.
+    internal static void BeginTick()
+    {
+        lock (sourceGate) tickDepth++;
+    }
+
+    internal static void EndTick()
+    {
+        lock (sourceGate)
+        {
+            if (tickDepth == 0 || --tickDepth != 0) return;
+            while (changes.Count != 0)
+            {
+                var change = changes.Dequeue();
+                if (change.Source == null) RemoveActive(change.Key);
+                else if (Owner != null) Append(Owner, change.Source);
+            }
+        }
+    }
+
+    internal static VirtualStatSourceDescriptor[] Snapshot()
+    {
+        lock (sourceGate) return Sources.ToArray();
+    }
 
     // Dynamic sources can first appear after the postload handler list has already been captured.
     internal static void Initialize() => DspCore.Saves.Register("DSPCore.VirtualStats", new VirtualStatsRuntime());
 
-    internal static bool IsRegistered(string key) => !string.IsNullOrEmpty(key) && keys.Contains(key);
+    internal static bool IsRegistered(string key)
+    {
+        lock (sourceGate) return !string.IsNullOrEmpty(key) && keys.Contains(key);
+    }
 
     private static (string Owner, string LocalKey) Scope(VirtualStatSourceDescriptor source) =>
         (source.OwnerModGuid, source.SourceKey.Substring(source.OwnerModGuid.Length + 1));
@@ -110,16 +143,26 @@ internal sealed class VirtualStatsRuntime : IOptionalSaveHandler
         key = key.Trim();
         if (key.Length > owner.Length && key[owner.Length] == ':' && key.StartsWith(owner, StringComparison.Ordinal))
             key = key.Substring(owner.Length + 1);
-        return scopedKeys.TryGetValue((owner, key), out var qualified) ? qualified : string.Empty;
+        lock (sourceGate) return scopedKeys.TryGetValue((owner, key), out var qualified) ? qualified : string.Empty;
     }
 
     internal static bool Unregister(string key)
     {
-        if (string.IsNullOrEmpty(key) || !keys.Remove(key)) return false;
-        int index = Sources.FindIndex(source => source.SourceKey == key);
-        scopedKeys.Remove(Scope(Sources[index]));
-        Sources.RemoveAt(index);
-        ForgetPending(key);
+        lock (sourceGate)
+        {
+            if (string.IsNullOrEmpty(key) || !keys.Remove(key)) return false;
+            int index = Sources.FindIndex(source => source.SourceKey == key);
+            scopedKeys.Remove(Scope(Sources[index]));
+            Sources.RemoveAt(index);
+            if (tickDepth != 0) changes.Enqueue((key, null));
+            else RemoveActive(key);
+            return true;
+        }
+    }
+
+    private static void RemoveActive(string key)
+    {
+        pendingImport.Remove(key);
         if (ByKey.TryGetValue(key, out var entry))
         {
             var stats = Owner!;
@@ -134,20 +177,26 @@ internal sealed class VirtualStatsRuntime : IOptionalSaveHandler
             entry.Free();
         }
         Revision++;
-        return true;
     }
 
     internal static void Register(VirtualStatSourceDescriptor source)
     {
+        lock (sourceGate) RegisterCore(source);
+    }
+
+    private static void RegisterCore(VirtualStatSourceDescriptor source)
+    {
         if (source == null) throw new ArgumentNullException(nameof(source));
         if (source.StarIndex < 0 || string.IsNullOrWhiteSpace(source.OwnerModGuid) || string.IsNullOrWhiteSpace(source.SourceKey)
             || !source.SourceKey.StartsWith(source.OwnerModGuid + ":", StringComparison.Ordinal) || source.SourceKey.EndsWith(":", StringComparison.Ordinal)
+            || System.Text.Encoding.UTF8.GetByteCount(source.SourceKey) > MaxKeyBytes || Sources.Count >= MaxSources
             || !keys.Add(source.SourceKey)) throw new ArgumentException("Invalid or duplicate virtual source key or star index.", nameof(source));
         var scope = Scope(source);
         try
         {
             scopedKeys.Add(scope, source.SourceKey);
-            if (Owner != null) Append(Owner, source);
+            if (Owner != null && tickDepth != 0) changes.Enqueue((source.SourceKey, source));
+            else if (Owner != null) Append(Owner, source);
             Sources.Add(source);
         }
         catch
@@ -179,35 +228,17 @@ internal sealed class VirtualStatsRuntime : IOptionalSaveHandler
         var entry = new Entry(source, id, Start + Active.Count);
         if (pendingImport.TryGetValue(source.SourceKey, out var bytes))
         {
-            // A late registration may run after the normal import remapping scope has closed.
-            var previous = ProtoIdLoadContext.Current;
-            try
-            {
-                ProtoIdLoadContext.Current = pendingRemap;
-                Restore(entry, bytes);
-            }
-            catch (Exception ex)
-            {
-                // One provider's corrupt history must not block its peers or keep poisoning retries.
-                DspCore.Errors.ReportException(source.OwnerModGuid, ex);
-            }
-            finally
-            {
-                ProtoIdLoadContext.Current = previous;
-                ForgetPending(source.SourceKey);
-            }
+            pendingImport.Remove(source.SourceKey);
+            TryRestore(entry, bytes, remap: null);
         }
         ByKey.Add(source.SourceKey, entry);
         ById.Add(id, entry);
         int slot = Start + Active.Count;
         Active.Add(entry);
         callbackEntries = null;
-        if (stats.production.factoryStatPool.Length <= slot)
-        {
-            int length = Start + Math.Max(Active.Count, (slot - Start) * 2);
-            Array.Resize(ref stats.production.factoryStatPool, length);
-            Array.Resize(ref stats.traffic.factoryTrafficPool, length);
-        }
+        int length = Start + Math.Max(Active.Count, (slot - Start) * 2);
+        if (stats.production.factoryStatPool.Length <= slot) Array.Resize(ref stats.production.factoryStatPool, length);
+        if (stats.traffic.factoryTrafficPool.Length <= slot) Array.Resize(ref stats.traffic.factoryTrafficPool, length);
         entry.Bind(stats, slot);
         Revision++;
     }
@@ -223,7 +254,8 @@ internal sealed class VirtualStatsRuntime : IOptionalSaveHandler
     internal static void Detach(GameStatData stats)
     {
         if (!ReferenceEquals(Owner, stats)) return;
-        ClearPending();
+        pendingImport.Clear();
+        changes.Clear();
         for (int i = 0; i < Active.Count; i++)
         {
             Active[i].Free();
@@ -258,84 +290,126 @@ internal sealed class VirtualStatsRuntime : IOptionalSaveHandler
     public void Export(BinaryWriter writer)
     {
         if (!HasData) return;
+        int count = Active.Count + pendingImport.Count;
+        if (count > MaxSources) throw new InvalidDataException("Too many virtual statistics sources.");
         writer.Write(1);
-        writer.Write(Active.Count);
+        writer.Write(count);
         foreach (var entry in Active)
         {
             writer.Write(entry.Source.SourceKey);
-            using var stream = new MemoryStream();
-            using var block = new BinaryWriter(stream);
-            entry.Production.Export(stream, block);
-            block.Write(entry.Traffic != null);
-            entry.Traffic?.Export(stream, block);
-            writer.Write((int)stream.Length);
-            writer.Write(stream.GetBuffer(), 0, (int)stream.Length);
+            var bytes = Serialize(entry.Production, entry.Traffic);
+            writer.Write(bytes.Length);
+            writer.Write(bytes);
         }
+        foreach (var pair in pendingImport)
+        {
+            writer.Write(pair.Key);
+            writer.Write(pair.Value.Length);
+            writer.Write(pair.Value);
+        }
+    }
+
+    private static byte[] Serialize(FactoryProductionStat production, AstroTrafficStat? traffic)
+    {
+        using var stream = new MemoryStream();
+        using var block = new BinaryWriter(stream);
+        production.Export(stream, block);
+        block.Write(traffic != null);
+        traffic?.Export(stream, block);
+        if (stream.Length > MaxHistoryBytes) throw new InvalidDataException("Virtual statistics history exceeds the size limit.");
+        return stream.ToArray();
     }
 
     public void Import(BinaryReader reader)
     {
-        ClearPending();
+        var stream = reader.BaseStream;
         if (reader.ReadInt32() != 1) throw new InvalidDataException("Virtual stats version");
         int count = reader.ReadInt32();
-        if (count < 0) throw new InvalidDataException();
+        if ((uint)count > MaxSources || count > (stream.Length - stream.Position) / 8) throw new InvalidDataException();
+        var incoming = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         for (int i = 0; i < count; i++)
         {
-            var key = reader.ReadString();
+            string key = LegacyModSaveReader.ReadBoundedString(reader, stream, stream.Length, MaxKeyBytes);
+            if (key.IndexOf(':') <= 0 || key.EndsWith(":", StringComparison.Ordinal) || incoming.ContainsKey(key))
+                throw new InvalidDataException("Invalid or duplicate virtual statistics key.");
             int length = reader.ReadInt32();
-            if (length < 0 || length > reader.BaseStream.Length - reader.BaseStream.Position) throw new InvalidDataException();
+            if (length <= 0 || length > MaxHistoryBytes || length > stream.Length - stream.Position) throw new InvalidDataException();
             var bytes = reader.ReadBytes(length);
-            if (!ByKey.TryGetValue(key, out var entry))
+            if (bytes.Length != length) throw new InvalidDataException();
+            incoming.Add(key, bytes);
+        }
+        if (stream.Position != stream.Length) throw new InvalidDataException("Unexpected virtual statistics data.");
+
+        // Do not replace a live slot or a previous pending history until the entire envelope is valid.
+        pendingImport.Clear();
+        foreach (var pair in incoming)
+        {
+            if (ByKey.TryGetValue(pair.Key, out var entry))
             {
-                pendingImport[key] = bytes;
-                pendingRemap = ProtoIdLoadContext.Current;
-                continue;
+                TryRestore(entry, pair.Value, ProtoIdLoadContext.Current);
+                entry.Bind(Owner!, entry.Slot);
             }
-            try
+            else if (ProtoIdLoadContext.Current == null) pendingImport.Add(pair.Key, pair.Value);
+            else
             {
-                Restore(entry, bytes);
+                // Re-export may precede registration. Normalize the IDs while this save's map is active.
+                try
+                {
+                    var (production, traffic) = ReadHistory(pair.Value, true);
+                    try { pendingImport.Add(pair.Key, Serialize(production, traffic)); }
+                    finally { production.Free(); traffic?.Free(); }
+                }
+                catch (Exception ex) { DspCore.Errors.ReportException(pair.Key, ex); }
             }
-            catch (Exception ex)
-            {
-                // One provider's corrupt history must not discard or block its peers.
-                DspCore.Errors.ReportException(entry.Source.OwnerModGuid, ex);
-            }
-            entry.Bind(Owner!, entry.Slot);
         }
         Revision++;
     }
 
-    private static void Restore(Entry entry, byte[] bytes)
+    private static void TryRestore(Entry entry, byte[] bytes, ProtoIdRemapTable? remap)
+    {
+        var previous = ProtoIdLoadContext.Current;
+        try
+        {
+            ProtoIdLoadContext.Current = remap;
+            var (production, traffic) = ReadHistory(bytes, entry.Source.IncludeTraffic);
+            entry.Production.Free();
+            entry.Production = production;
+            if (traffic == null) return;
+            entry.Traffic?.Free();
+            entry.Traffic = traffic;
+        }
+        catch (Exception ex) { DspCore.Errors.ReportException(entry.Source.OwnerModGuid, ex); }
+        finally { ProtoIdLoadContext.Current = previous; }
+    }
+
+    private static (FactoryProductionStat, AstroTrafficStat?) ReadHistory(byte[] bytes, bool includeTraffic)
     {
         using var stream = new MemoryStream(bytes, false);
         using var block = new BinaryReader(stream);
         var production = new FactoryProductionStat();
-        production.InitRegister();
-        production.Import(stream, block);
         AstroTrafficStat? traffic = null;
-        if (block.ReadBoolean() && entry.Source.IncludeTraffic)
+        try
         {
-            traffic = new AstroTrafficStat();
-            traffic.InitRegister();
-            traffic.Import(stream, block);
+            production.InitRegister();
+            production.Import(stream, block);
+            byte flag = block.ReadByte();
+            if (flag > 1) throw new InvalidDataException("Invalid virtual traffic flag.");
+            if (flag == 1 && includeTraffic)
+            {
+                traffic = new AstroTrafficStat();
+                traffic.InitRegister();
+                traffic.Import(stream, block);
+            }
+            if ((flag == 0 || includeTraffic) && stream.Position != stream.Length) throw new InvalidDataException();
+            return (production, traffic);
         }
-        entry.Production.Free();
-        entry.Production = production;
-        if (traffic == null) return;
-        entry.Traffic?.Free();
-        entry.Traffic = traffic;
+        catch
+        {
+            production.Free();
+            traffic?.Free();
+            throw;
+        }
     }
 
-    private static void ForgetPending(string key)
-    {
-        if (pendingImport.Remove(key) && pendingImport.Count == 0) pendingRemap = null;
-    }
-
-    private static void ClearPending()
-    {
-        pendingImport.Clear();
-        pendingRemap = null;
-    }
-
-    public void IntoOtherSave() => ClearPending();
+    public void IntoOtherSave() => pendingImport.Clear();
 }

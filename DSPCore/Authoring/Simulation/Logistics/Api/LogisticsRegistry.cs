@@ -8,7 +8,7 @@ namespace DSPCore;
 internal sealed class LogisticsRegistry
 {
     private readonly object gate = new();
-    private bool rebuildingShips, rebuildingEnergy;
+    private bool rebuildingShips, rebuildingEnergy, refreshShips, refreshEnergy;
     private readonly Dictionary<(string Owner, string Id), ShipEntry> shipEntries = new();
     private readonly Dictionary<(string Owner, string Id), EnergyEntry> energyEntries = new();
     private volatile ShipEntry[] shipModifiers = Array.Empty<ShipEntry>();
@@ -97,8 +97,8 @@ internal sealed class LogisticsRegistry
     /// <summary>重新求值启用条件并刷新生效顺序。 Re-evaluates enabled conditions and refreshes effective order.</summary>
     public void Refresh()
     {
-        RebuildShips();
-        RebuildEnergy();
+        RebuildShips(refresh: true);
+        RebuildEnergy(refresh: true);
     }
 
     /// <summary>返回按生效顺序排列的修饰器描述行。 Returns modifier description lines in effective order.</summary>
@@ -182,20 +182,25 @@ internal sealed class LogisticsRegistry
         else RebuildEnergy();
     }
 
-    private void RebuildShips() => Rebuild(shipEntries, ref rebuildingShips,
+    private void RebuildShips(bool refresh = false) => Rebuild(shipEntries, ref rebuildingShips, ref refreshShips, refresh,
         entry => IsActive(entry.IsEnabled, "ship", entry.Owner, entry.Id),
         entry => entry.Priority, result => shipModifiers = result);
 
-    private void RebuildEnergy() => Rebuild(energyEntries, ref rebuildingEnergy,
+    private void RebuildEnergy(bool refresh = false) => Rebuild(energyEntries, ref rebuildingEnergy, ref refreshEnergy, refresh,
         entry => IsActive(entry.IsEnabled, "trip energy", entry.Owner, entry.Id),
         entry => entry.Priority, result => energyModifiers = result);
 
-    private void Rebuild<T>(Dictionary<(string Owner, string Id), T> entries, ref bool rebuilding,
+    private void Rebuild<T>(Dictionary<(string Owner, string Id), T> entries, ref bool rebuilding, ref bool requested, bool refresh,
         Func<T, bool> evaluate, Func<T, int> priority, Action<T[]> publish) where T : class
     {
         lock (gate)
         {
-            if (rebuilding) return;
+            if (rebuilding)
+            {
+                requested |= refresh;
+                return;
+            }
+            requested = false;
             rebuilding = true;
         }
 
@@ -210,6 +215,11 @@ internal sealed class LogisticsRegistry
                 T[] pending;
                 lock (gate)
                 {
+                    if (requested && pass < maxPasses)
+                    {
+                        requested = false;
+                        evaluated.Clear();
+                    }
                     var ordered = entries.OrderByDescending(pair => priority(pair.Value))
                         .ThenBy(pair => pair.Key.Owner, StringComparer.Ordinal)
                         .ThenBy(pair => pair.Key.Id, StringComparer.Ordinal).Select(pair => pair.Value).ToArray();
