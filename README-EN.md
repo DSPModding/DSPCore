@@ -49,7 +49,7 @@ Install `DSPModding-DSPCore` and its dependencies through r2modman or Thundersto
 | --- | --- |
 | `<SaveFolder>/<SaveName>.dspcore` | Per-save sidecar storing entity components, planet/galaxy systems, build-bar overrides, stable ID snapshot, and mod save data |
 | `BepInEx/config/DSPCore/StableProtoIds.tsv` | Persistent mapping from string stable keys to runtime integer IDs |
-| `BepInEx/config/DSPCore/GlobalSaves.dspcore` | Cross-save global storage (not rotated or deleted with individual game saves) |
+| `BepInEx/config/DSPCore/GlobalData/<guid>.dspcore` | Cross-save global storage (not rotated or deleted with individual game saves) |
 | `BepInEx/config/DSPCore/keybinds.dat` | Player overrides for extended mod key bindings |
 | `BepInEx/config/DSPCore/Locales/locale-*.tsv` | Optional player localization override files |
 
@@ -182,20 +182,12 @@ if (Interop.TryInvoke<int, int>("com.example.quantum:get-bonus", planetId, out v
 }
 ```
 
-### 4. Auto-Save Collections, Entity Components & Blueprint Blocks
+### 4. Game Saves, Entity Components & Blueprint Blocks
 
 ```csharp
-private sealed class ModSaveState
-{
-    [CoreSaveField("charges")]
-    public Dictionary<int, int> PlanetCharges { get; set; } = new();
-
-    [CoreSaveField("unlocked_tags")]
-    public HashSet<string> UnlockedTags { get; set; } = new();
-}
-
-// Automatically serializes primitives, arrays, List<T>, HashSet<T>, Dictionary<K,V>, and nested [CoreSaveField] types
-var state = mod.Save.RegisterAuto<ModSaveState>();
+int charges = 0;
+mod.Save.Register(reader => charges = reader?.ReadInt32() ?? 0,
+    writer => writer.Write(charges));
 
 // Attach a managed component by item string key (zero EntityData bloat, lock-free O(1) lookup)
 mod.RegisterComponentForItem<QuantumAssemblerComponent>("assembler", "quantum-assembler");
@@ -263,7 +255,7 @@ All author-facing APIs live in `namespace DSPCore;`. Every capability directory 
 | Content files | `mod.ImportContentFile` / `mod.ImportEmbeddedContent` | Load editor JSON from the mod directory or assembly | [Content](DSPCore/Authoring/Content/DataPhases/README-EN.md) |
 | HUD | `mod.AddHudEntry(id, titleKey, onClick)` | Shared draggable launcher | [HUD](DSPCore/Authoring/Interface/UI/README-EN.md) |
 | Custom Veins & Planet Themes | `mod.CreateVein` / `mod.ModifyPlanetTheme` / `theme.SetVeinDistribution` | Stable IDs in 15..63, required normal or rare category, automatic tinting and independent distributions | [Veins](DSPCore/Authoring/Content/Veins/README-EN.md) / [PlanetThemes](DSPCore/Authoring/Content/PlanetThemes/README-EN.md) |
-| Saves & Global Saves | `mod.Save.RegisterAuto<T>` / `mod.GlobalSave.RegisterAuto<T>` / `mod.Save.Register` / `DspCore.SaveGlobal()` / `SaveBlockFormat` | `.dspcore` sidecars, collection/nested auto-serialization, and cross-save `GlobalSaves.dspcore` | [Saves](DSPCore/Authoring/Simulation/Saves/README-EN.md) |
+| Saves | `mod.Save.Register(Load, Save)` / `mod.GlobalData.Load` / `mod.GlobalData.Save` / `SaveBlockFormat` | Per-world progress and explicit cross-save storage |
 
 ### Interface
 
@@ -293,7 +285,7 @@ During the transition period, players can keep legacy libraries enabled alongsid
 | --- | --- | --- |
 | `CommonAPI` | [Routes supported tabs, keys and translations](DSPCore/Compatibility/Takeover/README-EN.md) while keeping original IDs and objects | `ModContext`, `Builders`, `Tabs`, `KeyBinds`, `GameEnums`, `Components`, `PlanetSystems` |
 | `LDBTool` | Routes eligible prototype groups and edits, leaving conflicting groups to LDBTool | `mod.Data` / `mod.DataUpdates` / `mod.DataFinalFixes` & fluent builders |
-| `DSPModSave` | Separate `.dspcore` sidecar plus bridging for legacy `.moddsv` migration imports | `mod.Save.RegisterAuto<TState>` / `mod.GlobalSave.RegisterAuto<TState>` / `mod.Save.Register` |
+| `DSPModSave` | Separate `.dspcore` sidecar plus bridging for legacy `.moddsv` migration imports | `mod.Save.Register(Load, Save)` |
 | `BuildBarTool` | `UIBuildMenu.StaticLoad` patch runs after `BuildBarTool` while preserving author defaults and player overrides | `mod.RegisterBuildBarItem` / `ItemProtoBuilder.BuildBar` |
 | `RebindBuildBar` | Imports row-1 `BuildBarBinds` from `CustomBarBind.cfg` when no DSPCore BuildBar save exists; does not take over its UI | Players can use DSPCore's built-in build-bar hotkeys directly |
 

@@ -184,7 +184,7 @@ try {
 ModKind VirtualIconMount VirtualIcons LayoutInsets UiGridTooltip ResourceDescriptor LocalizationEntry TranslationTableReport TranslationTableIssue TranslationIssueKind TranslationIssueSeverity
 ItemProtoQuickBarExtensions BuildBarBindResult BuildBarBindStatus UiPageLayout UiRectTransformUtils UiPager UiImageButtonGroup
 UiCornerComboBox UiSideSlider UiDetailDescriptor UiFormRowDescriptor UiListItemDescriptor UiTextMaterialMode UiTextTone UiScrollbarMode CardVisualState UiPagingChange UiClickModifiers UiTooltipExtensions
-ICoreSaveHandler SaveCallbackOptions SaveRegistration SaveBlock HostRequestStream SnapshotPublisher DiagnosticIssue DiagnosticSeverity ExclusiveDomainClaim ExclusiveDomainConflict HarmonyPatchCollision VanillaMutationConflict
+GlobalSaveContext ICoreSaveHandler SaveCallbackOptions SaveRegistration SaveBlock HostRequestStream SnapshotPublisher DiagnosticIssue DiagnosticSeverity ExclusiveDomainClaim ExclusiveDomainConflict HarmonyPatchCollision VanillaMutationConflict
 ErrorReport PatchDescriptor AchievementPolicyDeclaration InteropServiceInfo InteropCommandInfo OptionDescriptor OptionValueKind OptionValueSnapshot OptionImportReport KeyBindDescriptor CoreTabDescriptor ItemTypeDescriptor RecipeTypeDescriptor VeinDescriptor VirtualStatSourceDescriptor ProtoIdSnapshot ProtoIdEntry ProtoIdComparison LegacyProtoId
 '@
     $public = @($module.Types | Where-Object IsPublic)
@@ -194,7 +194,7 @@ ErrorReport PatchDescriptor AchievementPolicyDeclaration InteropServiceInfo Inte
         if ($name -in $public.Name) { $errors.Add("Internal type exported: $name") }
     }
     foreach ($spec in 'Ui CheckBox Slider ComboBox InputField Button Text ProgressBar PagedList CardBrowser',
-        'SaveContext Register RegisterAuto Remove OnProtoIdsRemapped ActivateLegacyProtoIds', 'GlobalSaveContext Register RegisterAuto', 'DspCore SaveGlobal', 'TabSlot TryGet Vanilla GridIndex', 'ProtoIds TryGetStableKey TryGetVeinId TryGetId', 'GridDsl Node Grid BuildLayout', 'ModContext get_Save get_GlobalSave', 'ModExtensions TakeLocalItem TakeLocalItems GetOrAssignItemTypeRuntimeId GetOrAssignRecipeTypeRuntimeId RegisterBuildBarItem BindBuildBar RegisterInventoryDisplay RegisterAutoSync RegisterModSync RegisterPacket RegisterHostRelay RegisterPlanetData RegisterHostCommand RegisterStateChange RegisterSyncedValue',
+        'SaveContext Register Remove OnProtoIdsRemapped ActivateLegacyProtoIds', 'GlobalDataContext Load Save', 'TabSlot TryGet Vanilla GridIndex', 'ProtoIds TryGetStableKey TryGetVeinId TryGetId', 'GridDsl Node Grid BuildLayout', 'ModContext get_Save get_GlobalData', 'ModExtensions TakeLocalItem TakeLocalItems GetOrAssignItemTypeRuntimeId GetOrAssignRecipeTypeRuntimeId RegisterBuildBarItem BindBuildBar RegisterInventoryDisplay RegisterAutoSync RegisterModSync RegisterPacket RegisterHostRelay RegisterPlanetData RegisterHostCommand RegisterStateChange RegisterSyncedValue',
         'ModResources UseResourceAssembly Translate TryTranslate','ModResourcePack MountResourceAssembly MountAssetBundle MountIconDirectory AudioBank',
         'ModLocalization Load SetDefaultLanguage LoadTable SetText SetTexts','Options OpenWindow ExportText ImportText') {
         $class, $required = $spec.Split(' ')
@@ -204,6 +204,11 @@ ErrorReport PatchDescriptor AchievementPolicyDeclaration InteropServiceInfo Inte
     foreach ($method in $module.GetType('DSPCore.ModExtensions').Methods) {
         if ($method.IsPublic -and $method.Name -in 'Save','SaveAuto','GlobalSave','GlobalSaveAuto','SaveGlobal','RequestTakePlayerItem','RequestTakePlayerItems') {
             $errors.Add("Retired registration or remote debit: $method")
+        }
+    }
+    foreach ($type in 'SaveContext','DspCore','ModContext') {
+        foreach ($method in $module.GetType("DSPCore.$type").Methods) {
+            if ($method.IsPublic -and $method.Name -in 'SaveGlobal','RegisterAuto','get_GlobalSave') { $errors.Add("Retired save API: $method") }
         }
     }
     $bar = @($module.GetType('DSPCore.ModExtensions').Methods | Where-Object { $_.IsPublic -and $_.Name -eq 'BindBuildBar' })

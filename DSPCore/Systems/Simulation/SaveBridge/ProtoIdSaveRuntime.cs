@@ -98,7 +98,13 @@ internal static class ProtoIdSaveRuntime
     {
         Pending = null;
         if (saved == null) return;
-        var map = ProtoIds.Resolve(saved);
+        ValidateMap(ProtoIds.Resolve(saved));
+    }
+
+    internal static void ValidateMap(ProtoIdRemapTable? map)
+    {
+        if (map == null) return;
+        var saved = map.Saved;
         // Vanilla vein types cannot be converted safely by the item and model import patches.
         var veinIssues = new List<string>();
         foreach (var entry in saved.Entries)

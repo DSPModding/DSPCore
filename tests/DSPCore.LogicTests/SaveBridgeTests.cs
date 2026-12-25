@@ -187,7 +187,7 @@ internal static partial class Program
         var exports = 0;
         long imported = -1;
         var resets = 0;
-        DspCore.Bind("mod.a", ModKind.Standard).Save.Register(_ => exports++, r => imported = r.BaseStream.Length, o => o.IntoOtherSave = () => resets++);
+        DspCore.Bind("mod.a", ModKind.Standard).Save.Register(r => { if (r == null) resets++; else imported = r.BaseStream.Length; }, _ => exports++);
         var neighbor = new CounterHandler { Value = 31 };
         DspCore.Bind("mod.b", ModKind.Standard).Save.Register(neighbor);
         SaveRuntime.OnSave("slot");
@@ -279,75 +279,59 @@ internal static partial class Program
 
     private static void GlobalSaveRetention()
     {
-        GlobalSaveRuntime.Initialize();
+        var first = DspCore.Bind("first", ModKind.Standard).GlobalData;
+        var second = DspCore.Bind("second", ModKind.Standard).GlobalData;
+        var a = new CounterHandler { Value = 9 };
+        var b = new CounterHandler { Value = 22 };
+        first.Load(a.Load);
+        Equal(0, a.Value, "missing file initializes once");
+        a.Value = 9;
+        first.Save(a.Export);
+        second.Save(b.Export);
+        var path = Path.Combine(BepInEx.Paths.ConfigPath, "DSPCore", "GlobalData", "first.dspcore");
+        var valid = File.ReadAllBytes(path);
         var rejected = System.Threading.Tasks.Task.Run(() =>
         {
-            try { DspCore.GlobalSaves.Register("wrong-thread", new CounterHandler()); }
+            try { first.Save(a.Export); }
             catch (InvalidOperationException) { return true; }
             return false;
         }).GetAwaiter().GetResult();
-        True(rejected && !Saves.GetGlobalAll().Any(r => r.ModGuid == "wrong-thread"), "background registration fails before changing global state");
-        var first = new CounterHandler();
-        var second = new CounterHandler();
-        DspCore.GlobalSaves.Register("first", first);
-        DspCore.GlobalSaves.Register("second", second);
-        first.Value = 9;
-        second.Value = 22;
-        GlobalSaveRuntime.Save();
-        second.Value = 0;
-        var firstMod = DspCore.Bind("first", ModKind.Standard);
-        first.AfterImport = () => { first.Value = 14; DspCore.SaveGlobal(); DspCore.SaveGlobal(); };
-        GlobalSaveRuntime.Initialize();
-        Equal(22, second.Value, "saving during first import cannot overwrite second block");
-        first.AfterImport = null;
-        second.Value = -1;
-        GlobalSaveRuntime.Initialize();
-        Equal(22, second.Value, "second block survives disk reload");
-        Equal((2, 2), (first.Imports, second.Imports), "deferred saves do not recursively reimport either owner");
-        Equal(14, first.Value, "deferred save actually persisted changes made during import");
-        first.Value = 9;
-        GlobalSaveRuntime.Save();
-        DspCore.GlobalSaves.Remove("first");
-        second.FailExport = true;
-        first.Value = second.Value = 0;
-        GlobalSaveRuntime.Save();
-        int imports = first.Imports;
-        DspCore.GlobalSaves.Register(" first ", first);
-        Equal(9, first.Value, "direct late registration restores stored data immediately");
-        Equal(imports + 1, first.Imports, "direct registration binds once");
-        firstMod.GlobalSave.Register(first);
-        Equal(imports + 2, first.Imports, "short registration also binds once");
-        False(DspCore.GlobalSaves.Remove(null!), "null removal is a miss");
-        GlobalSaveRuntime.Initialize();
-        Equal(9, first.Value, "temporarily missing mod retains last good block");
-        Equal(22, second.Value, "failed exporter retains last good block");
-        first.FailImport = true;
-        GlobalSaveRuntime.Initialize();
-        second.FailExport = false;
-        second.Value = 45;
-        GlobalSaveRuntime.Save();
-        first.FailImport = false;
-        GlobalSaveRuntime.Initialize();
-        Equal(9, first.Value, "failed importer cannot overwrite its own block with defaults");
-        Equal(45, second.Value, "other blocks remain writable");
-
-        var path = GlobalSaveRuntime.CreateOverview().Path;
-        var valid = File.ReadAllBytes(path);
+        True(rejected, "background write rejected");
+        a.AfterImport = () => NamedSaveExpect<InvalidOperationException>(() => first.Save(a.Export), "recursive write denied");
+        first.Load(a.Load);
+        a.AfterImport = null;
+        Equal(1, a.Imports, "no recursive imports");
+        a.FailExport = true;
+        NamedSaveExpect<InvalidOperationException>(() => first.Save(a.Export), "export failure reaches caller");
+        a.FailExport = false;
+        SequenceEqual(valid, File.ReadAllBytes(path), "export failure preserves prior bytes");
+        a.FailImport = true;
+        NamedSaveExpect<InvalidOperationException>(() => first.Load(a.Load), "import failure reaches caller");
+        a.FailImport = false;
+        NamedSaveExpect<InvalidOperationException>(() => first.Save(a.Export), "failed import cannot overwrite its block");
+        b.Value = 45;
+        second.Save(b.Export);
+        b.Value = 0;
+        second.Load(b.Load);
+        Equal(45, b.Value, "other owners remain writable");
         var newer = (byte[])valid.Clone();
         newer[4]++;
         foreach (var invalid in new[] { valid[..^1], newer, valid[..8].Concat(BitConverter.GetBytes(-1)).ToArray() })
         {
             File.WriteAllBytes(path, invalid);
-            GlobalSaveRuntime.Initialize();
-            GlobalSaveRuntime.Save();
-            True(File.ReadAllBytes(path).SequenceEqual(invalid), "failed global load preserves original file");
+            int calls = 0;
+            NamedSaveExpect<InvalidDataException>(() => first.Load(_ => calls++), "damaged file is not a missing block");
+            Equal(0, calls, "damage never invokes Load(null)");
+            NamedSaveExpect<InvalidOperationException>(() => first.Save(a.Export), "write blocked until successful read");
+            SequenceEqual(invalid, File.ReadAllBytes(path), "failed global load preserves original file");
         }
         File.WriteAllBytes(path, valid);
-        GlobalSaveRuntime.Initialize();
-        first.Value = 33;
-        GlobalSaveRuntime.Save();
-        GlobalSaveRuntime.Initialize();
-        Equal(33, first.Value, "successful reload re-enables saving");
+        first.Load(a.Load);
+        Equal(9, a.Value, "last good state retained");
+        a.Value = 33;
+        first.Save(a.Export);
+        first.Load(a.Load);
+        Equal(33, a.Value, "successful reload re-enables saving");
     }
 
     private static void SaveSchemaValidation()
@@ -498,6 +482,12 @@ internal static partial class Program
             Value = reader.ReadInt32();
             if (FailImport) throw new InvalidOperationException("Import interrupted");
             AfterImport?.Invoke();
+        }
+
+        public void Load(BinaryReader? reader)
+        {
+            if (reader == null) IntoOtherSave();
+            else Import(reader);
         }
 
         public void IntoOtherSave() => Value = 0;

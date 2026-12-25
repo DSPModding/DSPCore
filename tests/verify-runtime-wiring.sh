@@ -55,7 +55,7 @@ require "BuildBarRuntime.Initialize();" "$plugin" "DSPCorePlugin must initialize
 require "EntityLifecycleRuntime.Initialize();" "$plugin" "DSPCorePlugin must initialize entity lifecycle saves."
 require "PlanetLifecycleRuntime.Initialize();" "$plugin" "DSPCorePlugin must initialize planet lifecycle saves."
 require "GalaxyLifecycleRuntime.Initialize();" "$plugin" "DSPCorePlugin must initialize galaxy lifecycle saves."
-require "GlobalSaveRuntime.Initialize();" "$plugin" "DSPCorePlugin must initialize global saves."
+require "GlobalSaveRuntime.BindGameThread();" "$plugin" "DSPCorePlugin must bind the global data thread."
 require "LocalizationRuntime.Initialize();" "$plugin" "DSPCorePlugin must load locale overrides."
 require "harmony.PatchAll(typeof(ProtoRegistrationRuntimePatches));" "$plugin" "Proto registration patches must be wired."
 require "harmony.PatchAll(typeof(TechPagePatches));" "$plugin" "Tech tree page patches must be installed."
@@ -134,9 +134,9 @@ if [[ -e "$repo_root/DSPCore/Systems/Interface/Options/GlobalSavesWindow.cs" ]];
 fi
 
 global_save="DSPCore/Systems/Simulation/SaveBridge/GlobalSaveRuntime.cs"
-require "public static GlobalSaveOverview CreateOverview()" "$global_save" "GlobalSaveRuntime must expose a read-only overview for author APIs and diagnostics."
-require "GlobalSaveBlockSnapshot" "$global_save" "GlobalSaveRuntime overview must use block metadata snapshots."
-require "Blocks.Clear();" "$global_save" "GlobalSaveRuntime must keep in-memory block metadata synchronized after save/load."
+require '"GlobalData", owner + ".dspcore"' "$global_save" "Keep global data per owner."
+require 'SaveRuntime.WriteAtomically' "$global_save" "Global data writes must be atomic."
+require '"GlobalSaves.dspcore"' "$global_save" "Keep legacy global data readable."
 
 buildbar="DSPCore/Systems/Interface/QuickBarProjection/BuildBarRuntime.cs"
 require "DspCore.Saves.Register(\"DSPCore.BuildBar\", new BuildBarSaveHandler(), CoreLoadOrder.Postload);" "$buildbar" "BuildBar player overrides must be saved through DSPCore saves."

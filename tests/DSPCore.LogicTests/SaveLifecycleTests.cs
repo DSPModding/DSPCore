@@ -10,21 +10,18 @@ internal static partial class Program
     private static void SaveContextRegistrations()
     {
         Directory.CreateDirectory(GameConfig.gameSaveFolder);
-        GlobalSaveRuntime.Initialize();
         var first = DspCore.Bind("mod.a", ModKind.Standard);
         var second = DspCore.Bind("mod.b", ModKind.Standard);
         int staleExports = 0;
-        first.Save.Register(_ => staleExports++, _ => { });
-        first.GlobalSave.Register(_ => staleExports++, _ => { });
+        first.Save.Register(_ => { }, _ => staleExports++);
         int local = 11;
-        first.Save.Register(w => w.Write(local), r => local = r.ReadInt32(), () => local = -1);
-        var global = first.GlobalSave.RegisterAuto<TestState>();
+        first.Save.Register(r => local = r?.ReadInt32() ?? -1, w => w.Write(local));
+        var global = new TestState();
         var neighbor = new TestState { Count = 22 };
         True(ReferenceEquals(neighbor, second.Save.RegisterAuto(neighbor)), "prepared state keeps its identity");
         var shared = new CounterHandler();
-        second.GlobalSave.Register(shared.Export, shared.Import, shared.IntoOtherSave);
         var replacements = DspCore.Diagnostics.GetIssues().Where(i => i.Code == "Save.HandlerReplaced");
-        SequenceEqual(new[] { "mod.a/Save", "mod.a/GlobalSave" }, replacements.Select(i => i.OwnerModGuid + "/" + i.Subject),
+        SequenceEqual(new[] { "mod.a/Save" }, replacements.Select(i => i.OwnerModGuid + "/" + i.Subject),
             "only replacements warn and identify their owner and scope");
 
         neighbor.Count = 23;
@@ -36,10 +33,13 @@ internal static partial class Program
         LoadSlot("both");
         Equal((11, 23), (local, neighbor.Count), "each owner imports its own saved data");
         True(first.Save.Remove() && !first.Save.Remove(), "only the first removal succeeds");
-        DspCore.SaveGlobal();
+        first.GlobalData.Save(w => w.Write(global.Count));
+        second.GlobalData.Save(shared.Export);
         global.Count = shared.Value = 0;
-        GlobalSaveRuntime.Initialize();
-        Equal((33, 44), (global.Count, shared.Value), "one write persists both owners even after per-save removal");
+        first.GlobalData.Load(r => global.Count = r!.ReadInt32());
+        Equal(0, shared.Value, "loading A does not invoke B");
+        second.GlobalData.Load(r => shared.Import(r!));
+        Equal((33, 44), (global.Count, shared.Value), "independent writes persist both owners even after per-save removal");
         Equal(0, staleExports, "replaced handlers never export");
     }
 
@@ -98,12 +98,8 @@ internal static partial class Program
         post.AfterImport = () => events.Add("import:" + post.Value);
         var pre = new CounterHandler { Value = 19 };
         var save = DspCore.Bind("mod.a", ModKind.Standard).Save;
-        DspCore.Bind("mod.b", ModKind.Standard).Save.Register(pre.Export, pre.Import, options =>
-        {
-            options.LoadOrder = CoreLoadOrder.Preload;
-            options.IntoOtherSave = pre.IntoOtherSave;
-        });
-        save.Register(post.Export, post.Import, post.IntoOtherSave);
+        DspCore.Bind("mod.b", ModKind.Standard).Save.Register(pre.Load, pre.Export, options => options.LoadOrder = CoreLoadOrder.Preload);
+        save.Register(post.Load, post.Export);
         Directory.CreateDirectory(GameConfig.gameSaveFolder);
         SaveRuntime.OnSave("slot");
         pre.Value = 27;
@@ -176,12 +172,8 @@ internal static partial class Program
         var old = GameMain.data = new GameData();
         var handler = new CounterHandler { Value = 99 };
         var neighbor = new CounterHandler { Value = 81 };
-        DspCore.Bind("mod.b", ModKind.Standard).Save.Register(neighbor.Export, neighbor.Import, options =>
-        {
-            options.LoadOrder = CoreLoadOrder.Preload;
-            options.IntoOtherSave = neighbor.IntoOtherSave;
-        });
-        DspCore.Bind("mod.a", ModKind.Standard).Save.Register(handler.Export, handler.Import, handler.IntoOtherSave);
+        DspCore.Bind("mod.b", ModKind.Standard).Save.Register(neighbor.Load, neighbor.Export, options => options.LoadOrder = CoreLoadOrder.Preload);
+        DspCore.Bind("mod.a", ModKind.Standard).Save.Register(handler.Load, handler.Export);
         SaveRuntimePatches.GameDataDestroy(old);
         var game = new GameData { galaxy = new GalaxyData(), factories = [CreateFactory(31, 2, 101, 501)], factoryCount = 1 };
         var events = new List<string>();

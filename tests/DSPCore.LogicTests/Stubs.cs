@@ -849,7 +849,6 @@ public static partial class DspCore
 
     internal static MultiplayerRegistry Multiplayer { get; } = new();
 
-    internal static SaveRegistry GlobalSaves { get; } = new();
 
     internal static TabRegistry Tabs { get; } = new();
 
@@ -883,7 +882,6 @@ public static partial class DspCore
         Reset(StarSystems, new StarSystemRegistry());
         Reset(GalaxySystems, new GalaxySystemRegistry());
         Reset(Saves, new SaveRegistry());
-        Reset(GlobalSaves, new SaveRegistry());
         Reset(Tabs, new TabRegistry());
         Pickers.ConsumeAll();
         Reset(Achievements, new AchievementPolicyRegistry());

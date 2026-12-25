@@ -50,7 +50,8 @@ public sealed class SmokePlugin : BaseUnityPlugin
     private void Awake()
     {
         mod = DspCore.Bind(this);
-        GlobalState = mod.GlobalSave.RegisterAuto<SmokeGlobalState>();
+        GlobalState = new SmokeGlobalState();
+        mod.GlobalData.Load(GlobalState.Load);
         RegisterLocalization(mod);
         RegisterOptions(mod);
         RegisterBuildBarSmoke();
@@ -207,14 +208,14 @@ public sealed class SmokePlugin : BaseUnityPlugin
             GlobalState.PacketReceiveCount++;
             GlobalState.LastMultiplayerUtc = DateTime.UtcNow.ToString("O");
             Logger.LogInfo("DSPCore smoke received packet: " + DecodePayload(payload));
-            DspCore.SaveGlobal();
+            mod.GlobalData.Save(GlobalState.Save);
         });
         relay = mod.RegisterHostRelay(HostRelayId, payload =>
         {
             GlobalState.HostRelayReceiveCount++;
             GlobalState.LastMultiplayerUtc = DateTime.UtcNow.ToString("O");
             Logger.LogInfo("DSPCore smoke host handled relay: " + DecodePayload(payload));
-            DspCore.SaveGlobal();
+            mod.GlobalData.Save(GlobalState.Save);
         });
         planetData = mod.RegisterPlanetData(
             PlanetDataId,
@@ -223,7 +224,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
                 GlobalState.PlanetDataExportCount++;
                 GlobalState.LastMultiplayerUtc = DateTime.UtcNow.ToString("O");
                 Logger.LogInfo("DSPCore smoke exported planet data for planet " + planetId);
-                DspCore.SaveGlobal();
+                mod.GlobalData.Save(GlobalState.Save);
                 return EncodePayload("planet=" + planetId + "; exported=" + GlobalState.PlanetDataExportCount);
             },
             (planetId, payload) =>
@@ -231,14 +232,14 @@ public sealed class SmokePlugin : BaseUnityPlugin
                 GlobalState.PlanetDataImportCount++;
                 GlobalState.LastMultiplayerUtc = DateTime.UtcNow.ToString("O");
                 Logger.LogInfo("DSPCore smoke imported planet data for planet " + planetId + ": " + DecodePayload(payload));
-                DspCore.SaveGlobal();
+                mod.GlobalData.Save(GlobalState.Save);
             });
         mod.RegisterClientIntoOtherSave(() =>
         {
             GlobalState.ClientIntoOtherSaveCount++;
             GlobalState.LastMultiplayerUtc = DateTime.UtcNow.ToString("O");
             Logger.LogInfo("DSPCore smoke observed multiplayer client missing-save initializer.");
-            DspCore.SaveGlobal();
+            mod.GlobalData.Save(GlobalState.Save);
         });
     }
 
@@ -316,7 +317,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
         Lifecycle.OnDestroyed(() =>
         {
             GlobalState.LastDestroyedUtc = DateTime.UtcNow.ToString("O");
-            DspCore.SaveGlobal();
+            mod.GlobalData.Save(GlobalState.Save);
         });
     }
 
@@ -335,7 +336,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
     {
         GlobalState.OpenGlobalSavesCount++;
         GlobalState.LastOpenUtc = DateTime.UtcNow.ToString("O");
-        DspCore.SaveGlobal();
+        mod.GlobalData.Save(GlobalState.Save);
         Logger.LogInfo("DSPCore smoke flushed global saves from key bind. Count=" + GlobalState.OpenGlobalSavesCount);
     }
 
@@ -343,7 +344,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
     {
         GlobalState.OpenBuildBarEditorCount++;
         GlobalState.LastOpenUtc = DateTime.UtcNow.ToString("O");
-        DspCore.SaveGlobal();
+        mod.GlobalData.Save(GlobalState.Save);
         Logger.LogInfo("DSPCore smoke build bar binding uses vanilla build bar hotkeys. Count=" + GlobalState.OpenBuildBarEditorCount);
     }
 
@@ -353,7 +354,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
         GlobalState.OpenWindowCount++;
         GlobalState.LastOpenUtc = DateTime.UtcNow.ToString("O");
         Options.OpenWindow();
-        DspCore.SaveGlobal();
+        mod.GlobalData.Save(GlobalState.Save);
         Logger.LogInfo("DSPCore smoke opened settings from key bind. Count=" + GlobalState.OpenWindowCount);
         LogWindowState("settings", "dspcore-option-page");
     }
@@ -390,7 +391,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
             "Manual DSPCore smoke report.",
             Environment.StackTrace,
             context);
-        DspCore.SaveGlobal();
+        mod.GlobalData.Save(GlobalState.Save);
         Logger.LogWarning("DSPCore smoke reported a manual diagnostic entry. Count=" + GlobalState.ErrorReportCount);
     }
 
@@ -399,7 +400,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
         GlobalState.PacketSendCount++;
         GlobalState.LastMultiplayerUtc = DateTime.UtcNow.ToString("O");
         var accepted = packet.Send(EncodePayload("packet-send=" + GlobalState.PacketSendCount));
-        DspCore.SaveGlobal();
+        mod.GlobalData.Save(GlobalState.Save);
         Logger.LogInfo("DSPCore smoke packet send accepted=" + accepted + ", hasTransport=" + Multiplayer.HasTransport + ", count=" + GlobalState.PacketSendCount);
     }
 
@@ -408,7 +409,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
         GlobalState.HostRelaySendCount++;
         GlobalState.LastMultiplayerUtc = DateTime.UtcNow.ToString("O");
         var accepted = relay.Send(EncodePayload("host-relay-send=" + GlobalState.HostRelaySendCount));
-        DspCore.SaveGlobal();
+        mod.GlobalData.Save(GlobalState.Save);
         Logger.LogInfo("DSPCore smoke host relay send accepted=" + accepted + ", hasTransport=" + Multiplayer.HasTransport + ", count=" + GlobalState.HostRelaySendCount);
     }
 
@@ -418,7 +419,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
         GlobalState.PlanetDataRequestCount++;
         GlobalState.LastMultiplayerUtc = DateTime.UtcNow.ToString("O");
         var accepted = planetData.Request(planetId);
-        DspCore.SaveGlobal();
+        mod.GlobalData.Save(GlobalState.Save);
         Logger.LogInfo("DSPCore smoke planet data request accepted=" + accepted + ", hasTransport=" + Multiplayer.HasTransport + ", planet=" + planetId + ", count=" + GlobalState.PlanetDataRequestCount);
     }
 
@@ -687,55 +688,86 @@ public sealed class SmokePlugin : BaseUnityPlugin
 
     private sealed class SmokeGlobalState
     {
-        [CoreSaveField("open_window_count")]
+        public void Load(BinaryReader? reader)
+        {
+            if (reader == null) return;
+            if (reader.ReadInt32() != 1) throw new InvalidDataException("Unsupported smoke data version.");
+            var status = reader.ReadBlocks(
+                SaveField.Read("open_window_count", r => OpenWindowCount = r.ReadInt32()),
+                SaveField.Read("open_global_saves_count", r => OpenGlobalSavesCount = r.ReadInt32()),
+                SaveField.Read("open_buildbar_editor_count", r => OpenBuildBarEditorCount = r.ReadInt32()),
+                SaveField.Read("error_report_count", r => ErrorReportCount = r.ReadInt32()),
+                SaveField.Read("last_open_utc", r => LastOpenUtc = r.ReadString()),
+                SaveField.Read("last_error_utc", r => LastErrorUtc = r.ReadString()),
+                SaveField.Read("last_destroyed_utc", r => LastDestroyedUtc = r.ReadString()),
+                SaveField.Read("packet_send_count", r => PacketSendCount = r.ReadInt32()),
+                SaveField.Read("packet_receive_count", r => PacketReceiveCount = r.ReadInt32()),
+                SaveField.Read("host_relay_send_count", r => HostRelaySendCount = r.ReadInt32()),
+                SaveField.Read("host_relay_receive_count", r => HostRelayReceiveCount = r.ReadInt32()),
+                SaveField.Read("planet_data_request_count", r => PlanetDataRequestCount = r.ReadInt32()),
+                SaveField.Read("planet_data_export_count", r => PlanetDataExportCount = r.ReadInt32()),
+                SaveField.Read("planet_data_import_count", r => PlanetDataImportCount = r.ReadInt32()),
+                SaveField.Read("client_into_other_save_count", r => ClientIntoOtherSaveCount = r.ReadInt32()),
+                SaveField.Read("last_multiplayer_utc", r => LastMultiplayerUtc = r.ReadString()),
+                SaveField.Read("smoke_recipe_id", r => SmokeRecipeId = r.ReadInt32()));
+            if (status == SaveRecoveryStatus.Failed) throw new InvalidDataException("Invalid smoke data.");
+        }
+
+        public void Save(BinaryWriter writer)
+        {
+            writer.Write(1);
+            writer.WriteBlocks(
+                ("open_window_count", w => w.Write(OpenWindowCount)),
+                ("open_global_saves_count", w => w.Write(OpenGlobalSavesCount)),
+                ("open_buildbar_editor_count", w => w.Write(OpenBuildBarEditorCount)),
+                ("error_report_count", w => w.Write(ErrorReportCount)),
+                ("last_open_utc", w => w.Write(LastOpenUtc)),
+                ("last_error_utc", w => w.Write(LastErrorUtc)),
+                ("last_destroyed_utc", w => w.Write(LastDestroyedUtc)),
+                ("packet_send_count", w => w.Write(PacketSendCount)),
+                ("packet_receive_count", w => w.Write(PacketReceiveCount)),
+                ("host_relay_send_count", w => w.Write(HostRelaySendCount)),
+                ("host_relay_receive_count", w => w.Write(HostRelayReceiveCount)),
+                ("planet_data_request_count", w => w.Write(PlanetDataRequestCount)),
+                ("planet_data_export_count", w => w.Write(PlanetDataExportCount)),
+                ("planet_data_import_count", w => w.Write(PlanetDataImportCount)),
+                ("client_into_other_save_count", w => w.Write(ClientIntoOtherSaveCount)),
+                ("last_multiplayer_utc", w => w.Write(LastMultiplayerUtc)),
+                ("smoke_recipe_id", w => w.Write(SmokeRecipeId)));
+        }
+
         public int OpenWindowCount { get; set; }
 
-        [CoreSaveField("open_global_saves_count")]
         public int OpenGlobalSavesCount { get; set; }
 
-        [CoreSaveField("open_buildbar_editor_count")]
         public int OpenBuildBarEditorCount { get; set; }
 
-        [CoreSaveField("error_report_count")]
         public int ErrorReportCount { get; set; }
 
-        [CoreSaveField("last_open_utc")]
         public string LastOpenUtc { get; set; } = string.Empty;
 
-        [CoreSaveField("last_error_utc")]
         public string LastErrorUtc { get; set; } = string.Empty;
 
-        [CoreSaveField("last_destroyed_utc")]
         public string LastDestroyedUtc { get; set; } = string.Empty;
 
-        [CoreSaveField("packet_send_count")]
         public int PacketSendCount { get; set; }
 
-        [CoreSaveField("packet_receive_count")]
         public int PacketReceiveCount { get; set; }
 
-        [CoreSaveField("host_relay_send_count")]
         public int HostRelaySendCount { get; set; }
 
-        [CoreSaveField("host_relay_receive_count")]
         public int HostRelayReceiveCount { get; set; }
 
-        [CoreSaveField("planet_data_request_count")]
         public int PlanetDataRequestCount { get; set; }
 
-        [CoreSaveField("planet_data_export_count")]
         public int PlanetDataExportCount { get; set; }
 
-        [CoreSaveField("planet_data_import_count")]
         public int PlanetDataImportCount { get; set; }
 
-        [CoreSaveField("client_into_other_save_count")]
         public int ClientIntoOtherSaveCount { get; set; }
 
-        [CoreSaveField("last_multiplayer_utc")]
         public string LastMultiplayerUtc { get; set; } = string.Empty;
 
-        [CoreSaveField("smoke_recipe_id")]
         public int SmokeRecipeId { get; set; }
     }
 }

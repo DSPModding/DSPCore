@@ -1,279 +1,112 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text;
+using System.Threading;
 using BepInEx;
 
 namespace DSPCore;
 
 internal static class GlobalSaveRuntime
 {
-    private const int SaveFileVersion = 1;
-    private const string RelativePath = "DSPCore/GlobalSaves.dspcore";
-    private static readonly Encoding Utf8 = new UTF8Encoding();
-    private static readonly Dictionary<string, byte[]> Blocks = new(StringComparer.Ordinal);
-    private static bool loaded;
-    private static bool loadFailed;
-    private static readonly HashSet<string> FailedImports = new(StringComparer.Ordinal);
-
-    private static int importDepth;
-    private static bool saveRequested;
-    private static bool saving;
+    // Keep the DSPG directory layout so old blocks can be copied without decoding their payloads.
+    private const int Magic = 0x47505344;
+    private const int Version = 1;
+    private static readonly HashSet<string> Active = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> FailedReads = new(StringComparer.OrdinalIgnoreCase);
     private static int ownerThread;
 
-    internal static void CheckThread()
+    internal static void BindGameThread() => Interlocked.CompareExchange(ref ownerThread, Environment.CurrentManagedThreadId, 0);
+
+    private static string Enter(string owner)
     {
-        int thread = System.Threading.Volatile.Read(ref ownerThread);
-        if (thread != 0 && thread != Environment.CurrentManagedThreadId)
-            throw new InvalidOperationException("Global save operations must run on the game thread.");
+        if (Volatile.Read(ref ownerThread) != Environment.CurrentManagedThreadId)
+            throw new InvalidOperationException("Global data operations must run on the game thread.");
+        if (string.IsNullOrWhiteSpace(owner) || owner.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+            owner == "." || owner == ".." || Encoding.UTF8.GetByteCount(owner) > SaveRuntime.MaxModGuidBytes)
+            throw new ArgumentException("Invalid global data file name.", nameof(owner));
+        var path = Path.Combine(Paths.ConfigPath, "DSPCore", "GlobalData", owner + ".dspcore");
+        if (!Active.Add(path)) throw new InvalidOperationException($"Recursive global data operation for {owner}.");
+        return path;
     }
 
-    public static void Initialize()
+    internal static void Load(string owner, Action<BinaryReader?> load)
     {
-        System.Threading.Interlocked.CompareExchange(ref ownerThread, Environment.CurrentManagedThreadId, 0);
-        CheckThread();
-        if (importDepth != 0 || saving) return;
-        importDepth++;
+        if (load == null) throw new ArgumentNullException(nameof(load));
+        var path = Enter(owner);
         try
         {
-            Load();
-            foreach (var registration in OrderedRegistrations())
-            {
-                if (DspCore.GlobalSaves.IsCurrent(registration)) ImportOrInitialize(registration);
-            }
+            var data = Read(path, owner, single: true);
+            if (data == null) data = Read(Path.Combine(Paths.ConfigPath, "DSPCore", "GlobalSaves.dspcore"), owner, single: false);
+            using var reader = data == null ? null : new BinaryReader(new MemoryStream(data, false));
+            load(reader);
+            FailedReads.Remove(path);
         }
-        finally { FinishImport(); }
-    }
-
-    internal static void BindIfReady(SaveRegistration registration)
-    {
-        if (!loaded) return;
-        importDepth++;
-        try { ImportOrInitialize(registration); }
-        finally { FinishImport(); }
-    }
-
-    private static void FinishImport()
-    {
-        if (--importDepth != 0 || !saveRequested) return;
-        saveRequested = false;
-        Save();
-    }
-
-    public static void Save()
-    {
-        CheckThread();
-        if (!loaded || loadFailed || saving) return;
-        if (importDepth != 0)
+        catch
         {
-            saveRequested = true;
-            return;
+            FailedReads.Add(path);
+            throw;
         }
-        saving = true;
-        try { SaveLoadedBlocks(); }
-        finally { saving = false; }
+        finally { Active.Remove(path); }
     }
 
-    private static void SaveLoadedBlocks()
+    internal static void Save(string owner, Action<BinaryWriter> save)
     {
-        var registrations = OrderedRegistrations().ToArray();
-        var path = GetPath();
+        if (save == null) throw new ArgumentNullException(nameof(save));
+        var path = Enter(owner);
         try
         {
-            // Keep file-only blocks and the last good value when a handler fails to export.
-            var writtenBlocks = new Dictionary<string, byte[]>(Blocks, StringComparer.Ordinal);
-            foreach (var registration in registrations)
-            {
-                if (!DspCore.GlobalSaves.IsCurrent(registration) || FailedImports.Contains(registration.ModGuid)) continue;
-                try
-                {
-                    using var buffer = new MemoryStream();
-                    using (var blockWriter = new BinaryWriter(buffer, Utf8, true))
-                    {
-                        registration.Handler.Export(blockWriter);
-                    }
-
-                    if (DspCore.GlobalSaves.IsCurrent(registration)) writtenBlocks[registration.ModGuid] = buffer.ToArray();
-                }
-                catch (Exception ex)
-                {
-                    DspCore.Errors.ReportException(registration.ModGuid, ex);
-                    DspCore.Logger?.LogError($"{registration.ModGuid} global save export failed: {ex}");
-                }
-            }
-
+            if (FailedReads.Contains(path)) throw new InvalidOperationException($"Reload global data for {owner} before saving.");
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            // Avoid overwriting a different owner on case-insensitive filesystems.
+            Read(path, owner, single: true, validateOnly: true);
+            using var buffer = new MemoryStream();
+            using (var writer = new BinaryWriter(buffer, Encoding.UTF8, true)) save(writer);
             SaveRuntime.WriteAtomically(path, stream =>
             {
-                using var writer = new BinaryWriter(stream, Utf8, true);
-                writer.Write('D');
-                writer.Write('S');
-                writer.Write('P');
-                writer.Write('G');
-                writer.Write(SaveFileVersion);
-                writer.Write(writtenBlocks.Count);
-                foreach (var block in writtenBlocks.OrderBy(item => item.Key, StringComparer.Ordinal))
-                {
-                    writer.Write(block.Key);
-                    writer.Write(block.Value.Length);
-                    writer.Write(block.Value);
-                }
+                using var writer = new BinaryWriter(stream, Encoding.UTF8, true);
+                writer.Write(Magic);
+                writer.Write(Version);
+                writer.Write(1);
+                writer.Write(owner);
+                writer.Write(checked((int)buffer.Length));
+                writer.Write(buffer.GetBuffer(), 0, (int)buffer.Length);
             });
+        }
+        finally { Active.Remove(path); }
+    }
 
-            Blocks.Clear();
-            foreach (var block in writtenBlocks)
+    private static byte[]? Read(string path, string owner, bool single, bool validateOnly = false)
+    {
+        FileStream stream;
+        try { stream = File.OpenRead(path); }
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
+        using (stream)
+        using (var reader = new BinaryReader(stream))
+        {
+            if (stream.Length < 12 || reader.ReadInt32() != Magic || reader.ReadInt32() != Version)
+                throw new InvalidDataException($"Invalid global data file: {path}");
+            int count = reader.ReadInt32();
+            if (count < 0 || count > SaveBlockFormat.MaximumSaveBlockCount || (single && count != 1))
+                throw new InvalidDataException($"Invalid global data block count: {count}.");
+            byte[]? payload = null;
+            var seen = single ? null : new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < count; i++)
             {
-                Blocks[block.Key] = block.Value;
+                string id = LegacyModSaveReader.ReadBoundedString(reader, stream, stream.Length, SaveRuntime.MaxModGuidBytes);
+                if ((single && id != owner) || seen?.Add(id) == false)
+                    throw new InvalidDataException($"Unexpected global data owner: {id}.");
+                if (!validateOnly && id == owner) payload = SaveBlockFormat.ReadPayload(reader);
+                else
+                {
+                    int length = reader.ReadInt32();
+                    if (length < 0 || length > stream.Length - stream.Position) throw new InvalidDataException("Invalid global data length.");
+                    stream.Position += length;
+                }
             }
+            if (stream.Position != stream.Length) throw new InvalidDataException("Unexpected trailing global data.");
+            return payload;
         }
-        catch (Exception ex)
-        {
-            DspCore.Errors.ReportException("DSPCore.GlobalSaveRuntime", ex);
-            DspCore.Logger?.LogError($"DSPCore global save failed: {ex}");
-        }
-    }
-
-    public static GlobalSaveOverview CreateOverview()
-    {
-        CheckThread();
-        var registered = OrderedRegistrations()
-            .Select(registration =>
-            {
-                Blocks.TryGetValue(registration.ModGuid, out var data);
-                return new GlobalSaveBlockSnapshot(
-                    registration.ModGuid,
-                    IsRegistered: true,
-                    IsLoadedFromFile: data != null,
-                    ByteCount: data?.Length ?? 0);
-            })
-            .ToList();
-
-        var registeredIds = new HashSet<string>(registered.Select(item => item.ModGuid), StringComparer.Ordinal);
-        foreach (var block in Blocks.OrderBy(item => item.Key, StringComparer.Ordinal))
-        {
-            if (registeredIds.Contains(block.Key))
-            {
-                continue;
-            }
-
-            registered.Add(new GlobalSaveBlockSnapshot(
-                block.Key,
-                IsRegistered: false,
-                IsLoadedFromFile: true,
-                ByteCount: block.Value.Length));
-        }
-
-        return new GlobalSaveOverview(
-            GetPath(),
-            loaded,
-            registered.Count(item => item.IsRegistered),
-            Blocks.Count,
-            registered);
-    }
-
-    private static void Load()
-    {
-        loaded = true;
-        loadFailed = false;
-        FailedImports.Clear();
-        Blocks.Clear();
-        var path = GetPath();
-        if (!File.Exists(path))
-        {
-            return;
-        }
-
-        try
-        {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            using var reader = new BinaryReader(stream, Utf8, true);
-            if (reader.ReadChar() != 'D' || reader.ReadChar() != 'S' || reader.ReadChar() != 'P' || reader.ReadChar() != 'G')
-            {
-                throw new InvalidDataException("DSPCore global save header is invalid.");
-            }
-
-            var version = reader.ReadInt32();
-            if (version != SaveFileVersion)
-            {
-                throw new InvalidDataException($"Unsupported DSPCore global save version {version}.");
-            }
-
-            var count = reader.ReadInt32();
-            if (count < 0) throw new InvalidDataException("Negative global save block count.");
-            for (var i = 0; i < count; i++)
-            {
-                var modGuid = reader.ReadString();
-                Blocks.Add(modGuid, SaveBlockFormat.ReadPayload(reader));
-            }
-            if (stream.Position != stream.Length) throw new InvalidDataException("Unexpected trailing global save data.");
-        }
-        catch (Exception ex)
-        {
-            loadFailed = true;
-            DspCore.Errors.ReportException("DSPCore.GlobalSaveRuntime", ex);
-            DspCore.Logger?.LogError($"DSPCore global save load failed. Keeping the original file. {ex}");
-            Blocks.Clear();
-        }
-    }
-
-    private static void ImportOrInitialize(SaveRegistration registration)
-    {
-        if (!Blocks.TryGetValue(registration.ModGuid, out var data))
-        {
-            SafeInitialize(registration);
-            return;
-        }
-
-        try
-        {
-            using var stream = new MemoryStream(data);
-            using var reader = new BinaryReader(stream, Utf8);
-            registration.Handler.Import(reader);
-            if (DspCore.GlobalSaves.IsCurrent(registration)) FailedImports.Remove(registration.ModGuid);
-        }
-        catch (Exception ex)
-        {
-            if (DspCore.GlobalSaves.IsCurrent(registration)) FailedImports.Add(registration.ModGuid);
-            DspCore.Errors.ReportException(registration.ModGuid, ex);
-            DspCore.Logger?.LogError($"{registration.ModGuid} global save import failed: {ex}");
-            SafeInitialize(registration);
-        }
-    }
-
-    private static void SafeInitialize(SaveRegistration registration)
-    {
-        try
-        {
-            registration.Handler.IntoOtherSave();
-        }
-        catch (Exception ex)
-        {
-            DspCore.Errors.ReportException(registration.ModGuid, ex);
-            DspCore.Logger?.LogError($"{registration.ModGuid} global save initialize failed: {ex}");
-        }
-    }
-
-    private static IEnumerable<SaveRegistration> OrderedRegistrations()
-    {
-        return DspCore.GlobalSaves.GetAll().OrderBy(item => item.ModGuid, StringComparer.Ordinal);
-    }
-
-    private static string GetPath()
-    {
-        return Path.Combine(Paths.ConfigPath, RelativePath);
     }
 }
-
-internal sealed record GlobalSaveOverview(
-    string Path,
-    bool IsLoaded,
-    int RegisteredCount,
-    int FileBlockCount,
-    IReadOnlyList<GlobalSaveBlockSnapshot> Blocks);
-
-internal sealed record GlobalSaveBlockSnapshot(
-    string ModGuid,
-    bool IsRegistered,
-    bool IsLoadedFromFile,
-    int ByteCount);

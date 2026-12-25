@@ -72,7 +72,7 @@ internal static partial class Program
             True(ReferenceEquals(state, a.Save.RegisterAuto(state, o => o.LoadOrder = CoreLoadOrder.Preload)), "prepared state retained");
             Equal(CoreLoadOrder.Preload, Saves.GetAll().Single(x => x.ModGuid == "sim.a").LoadOrder, "save order retained");
             var global = new ScopedSimulationState(7);
-            True(ReferenceEquals(global, a.GlobalSave.RegisterAuto(global)), "prepared global state retained");
+            a.GlobalData.Save(w => w.Write(global.Value));
             var localSave = Saves.GetAll().Single(x => x.ModGuid == "sim.a").Handler;
             state.Value = 51;
             var payload = Multiplayer.Write(localSave.Export);
@@ -81,9 +81,9 @@ internal static partial class Program
             Multiplayer.Read(payload, localSave.Import);
             Equal(51, state.Value, "deserialization updates the caller's original instance");
             Equal(8, global.Value, "local import cannot overwrite global state of the same type");
-            b.GlobalSave.Register(writer => writer.Write(1), reader => reader.ReadInt32());
-            True(Saves.GetGlobalAll().Any(x => x.ModGuid == "sim.a"), "global state preserved");
-            True(Saves.GetGlobalAll().Any(x => x.ModGuid == "sim.b"), "global delegates use second owner");
+            b.GlobalData.Save(writer => writer.Write(1));
+            a.GlobalData.Load(reader => global.Value = reader!.ReadInt32());
+            Equal(7, global.Value, "second owner cannot overwrite first owner's global state");
         }
         finally
         {

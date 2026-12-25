@@ -108,7 +108,8 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
     private static List<MemberBinding> DiscoverMembers(Type stateType)
     {
         var bindings = new List<MemberBinding>();
-        foreach (var field in stateType.GetFields(MemberFlags))
+        for (Type? type = stateType; type != null; type = type.BaseType)
+        foreach (var field in type.GetFields(MemberFlags | BindingFlags.DeclaredOnly))
         {
             var attribute = field.GetCustomAttribute<CoreSaveFieldAttribute>();
             var proto = ProtoFields.Discover(field, field.FieldType, attribute);
@@ -687,7 +688,7 @@ internal sealed class AutoSaveHandler<TState> : ICoreSaveHandler where TState : 
                 return null;
             }
 
-            var instance = Activator.CreateInstance(valueType, nonPublic: true)!;
+            var instance = CloneValue(valueType, template) ?? Activator.CreateInstance(valueType, nonPublic: true)!;
             var nestedMembers = DiscoverMembers(valueType);
             SaveBlockFormat.ReadBlocks(reader, nestedMembers.Select(member =>
                 new SaveBlock(

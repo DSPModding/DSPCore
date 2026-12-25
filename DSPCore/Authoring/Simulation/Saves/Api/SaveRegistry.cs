@@ -86,18 +86,15 @@ internal sealed class SaveRegistry
             }
         }
 
-        bool global = ReferenceEquals(this, DspCore.GlobalSaves);
-        if (global) GlobalSaveRuntime.CheckThread();
         var registration = new SaveRegistration(modGuid, handler, loadOrder, legacyDspModSaveImport);
         if (handlers.ContainsKey(modGuid))
         {
-            string scope = global ? "GlobalSave" : "Save";
+            const string scope = "Save";
             DspCore.Diagnostics.Warn(modGuid, "Save.HandlerReplaced",
                 $"A new {scope} registration replaced the previous handler for {modGuid}.", scope);
         }
         handlers[modGuid] = registration;
         RegistrationChanged?.Invoke(modGuid);
-        if (global && IsCurrent(registration)) GlobalSaveRuntime.BindIfReady(registration);
     }
 
     /// <summary>
@@ -108,7 +105,6 @@ internal sealed class SaveRegistry
     /// <returns>存在并移除时返回 true。Returns true when an existing registration was removed.</returns>
     public bool Remove(string modGuid)
     {
-        if (ReferenceEquals(this, DspCore.GlobalSaves)) GlobalSaveRuntime.CheckThread();
         if (string.IsNullOrWhiteSpace(modGuid) || !handlers.Remove(modGuid.Trim())) return false;
         RegistrationChanged?.Invoke(modGuid.Trim());
         return true;
@@ -121,7 +117,6 @@ internal sealed class SaveRegistry
     /// <returns>注册快照。Snapshot of registrations.</returns>
     public IReadOnlyCollection<SaveRegistration> GetAll()
     {
-        if (ReferenceEquals(this, DspCore.GlobalSaves)) GlobalSaveRuntime.CheckThread();
         return new List<SaveRegistration>(handlers.Values);
     }
 }

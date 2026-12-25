@@ -7,7 +7,7 @@ namespace DSPCore;
 /// Marks a field or property for DSPCore automatic schema save I/O.
 /// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
-public sealed class CoreSaveFieldAttribute : Attribute
+internal sealed class CoreSaveFieldAttribute : Attribute
 {
     /// <summary>
     /// 创建一个自动存档字段标记。
@@ -41,7 +41,7 @@ public sealed class CoreSaveFieldAttribute : Attribute
 
 /// <summary>标记自动存档中的原型编号或编号集合。Marks a proto ID or collection of IDs in an automatic save.</summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
-public sealed class CoreSaveProtoIdAttribute : Attribute
+internal sealed class CoreSaveProtoIdAttribute : Attribute
 {
     /// <summary>指定标量或集合元素的原型类别。Specifies the proto kind of the scalar or collection elements.</summary>
     public CoreSaveProtoIdAttribute(ProtoKind kind) => Kind = kind;
@@ -52,7 +52,7 @@ public sealed class CoreSaveProtoIdAttribute : Attribute
 
 /// <summary>标记自动存档字典键中的原型编号。Marks proto IDs in automatic save dictionary keys.</summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
-public sealed class CoreSaveProtoKeyAttribute : Attribute
+internal sealed class CoreSaveProtoKeyAttribute : Attribute
 {
     /// <summary>指定字典键的原型类别。Specifies the proto kind of dictionary keys.</summary>
     public CoreSaveProtoKeyAttribute(ProtoKind kind) => Kind = kind;
@@ -63,7 +63,7 @@ public sealed class CoreSaveProtoKeyAttribute : Attribute
 
 /// <summary>标记自动存档字典值中的原型编号。Marks proto IDs in automatic save dictionary values.</summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
-public sealed class CoreSaveProtoValueAttribute : Attribute
+internal sealed class CoreSaveProtoValueAttribute : Attribute
 {
     /// <summary>指定字典值的原型类别。Specifies the proto kind of dictionary values.</summary>
     public CoreSaveProtoValueAttribute(ProtoKind kind) => Kind = kind;

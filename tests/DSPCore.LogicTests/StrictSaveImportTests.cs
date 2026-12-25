@@ -91,14 +91,13 @@ internal static partial class Program
         {
             foreach (var phase in new[] { CoreLoadOrder.Preload, CoreLoadOrder.Postload })
             {
-                first.Save.Register(w => w.Write(12), Import, (SaveOptions options) =>
+                first.Save.Register(r => { if (r == null) events.Add("reset"); else Import(r); }, w => w.Write(12), (SaveOptions options) =>
                 {
-                    options.IntoOtherSave = () => events.Add("reset");
                     options.LoadOrder = phase;
                     options.LegacyDspModSaveImport = legacy;
                 });
                 void Neighbor(BinaryReader reader) => events.Add("neighbor:" + reader.ReadInt32());
-                second.Save.Register(w => w.Write(34), Neighbor, options =>
+                second.Save.Register(r => Neighbor(r!), w => w.Write(34), options =>
                 {
                     options.LoadOrder = phase;
                     options.LegacyDspModSaveImport = new(Neighbor);
@@ -121,17 +120,17 @@ internal static partial class Program
                 Load("legacy", "before", "before,finished:False,result:False");
                 Load("legacy", "inspect", "before,inspect,finished:False,result:False");
                 Load("legacy", "import", early
-                    ? "before,inspect,import:12,reset,finished:False,result:False"
-                    : "before,inspect,vanilla,import:12,reset,finished:False,result:False");
+                    ? "before,inspect,import:12,finished:False,result:False"
+                    : "before,inspect,vanilla,import:12,finished:False,result:False");
                 Load("native", "import", early
-                    ? "before,import:12,reset,finished:False,result:False"
-                    : "before,vanilla,import:12,reset,finished:False,result:False");
+                    ? "before,import:12,finished:False,result:False"
+                    : "before,vanilla,import:12,finished:False,result:False");
                 Load("legacy", "damage", early
-                    ? "before,inspect,import:12,reset,neighbor:34,vanilla,mapped:9100,after,finished:True,result:True"
-                    : "before,inspect,vanilla,import:12,reset,neighbor:34,mapped:9100,after,finished:True,result:True");
+                    ? "before,inspect,import:12,finished:False,result:False"
+                    : "before,inspect,vanilla,import:12,finished:False,result:False");
                 Load("native", "damage", early
-                    ? "before,import:12,reset,neighbor:34,vanilla,mapped:9100,after,finished:True,result:True"
-                    : "before,vanilla,import:12,reset,neighbor:34,mapped:9100,after,finished:True,result:True");
+                    ? "before,import:12,finished:False,result:False"
+                    : "before,vanilla,import:12,finished:False,result:False");
                 Load("native", "", early
                     ? "before,import:12,neighbor:34,vanilla,mapped:9100,after,finished:True,result:True"
                     : "before,vanilla,import:12,neighbor:34,mapped:9100,after,finished:True,result:True");
@@ -141,13 +140,15 @@ internal static partial class Program
             object? next = null;
             bool retry = true, original = true;
             failure = "import";
-            first.Save.Register(_ => { }, Import, options => options.IntoOtherSave = () =>
+            first.Save.Register(r =>
             {
+                if (failure == "") { Import(r!); return; }
+                events.Add("import:" + r!.ReadInt32());
                 SaveRuntime.CloseLoadStream();
                 failure = "";
                 SaveRuntimePatches.PreLoadCurrentGame("native", ref retry, out next);
-                throw new IOException("old cleanup failed");
-            });
+                throw new SaveImportRejectedException("old callback rejected");
+            }, _ => { });
             True(SaveRuntimePatches.PreLoadCurrentGame("native", ref original, out var old), "old attempt starts");
             SaveRuntimePatches.FinalizeLoadCurrentGame(old, ref original, null);
             False(original, "cleanup exception cannot hide rejection");

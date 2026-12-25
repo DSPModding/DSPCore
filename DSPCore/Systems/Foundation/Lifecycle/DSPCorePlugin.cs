@@ -45,7 +45,7 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
         PlanetLifecycleRuntime.Initialize();
         GalaxyLifecycleRuntime.Initialize();
         VirtualStatsRuntime.Initialize();
-        GlobalSaveRuntime.Initialize();
+        GlobalSaveRuntime.BindGameThread();
         StableProtoIdRuntime.Initialize();
         LocalizationRuntime.Initialize();
         harmony = new Harmony(PluginGuid);
@@ -120,7 +120,6 @@ public sealed class DSPCorePlugin : BaseUnityPlugin
         MultiplayerRuntime.ClearPlanetLoads();
         MultiplayerRuntime.ClearJoinStates();
         Lifecycle.RaiseDestroyed();
-        GlobalSaveRuntime.Save();
         LegacyTakeoverPatches.Dispose();
         harmony?.UnpatchSelf();
         ErrorRuntime.Dispose();

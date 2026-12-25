@@ -43,9 +43,9 @@ internal static partial class Program
             options.Version = 2;
             options.Migrate = (v, s) => observed.Add((v, s.Item, s.Children.FirstOrDefault()?.Item ?? 0));
         });
-        var global = mod.GlobalSave.RegisterAuto<AutoProtoState>();
+        var global = new AutoProtoState();
         var localHandler = Saves.GetAll().Single(r => r.ModGuid == "mod.auto").Handler;
-        var globalHandler = Saves.GetGlobalAll().Single(r => r.ModGuid == "mod.auto").Handler;
+        var globalHandler = new AutoSaveHandler<AutoProtoState>(mod.Guid, global, 1, null, null, remapProtoIds: false);
         var comparer = state.Seen.Comparer;
         state.Item = 9100;
         state.Count = 9100;

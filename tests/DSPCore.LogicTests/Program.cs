@@ -181,7 +181,7 @@ internal static partial class Program
         Run("Snapshot and one-step remap", SnapshotAndRemap);
         Run("Options import and export", OptionsImportAndExport);
         Run("SaveBlock and AutoSave", SaveBlockAndAutoSave);
-        Run("Global save overview", GlobalSaveOverview);
+        Run("Global data legacy migration", GlobalSaveOverview);
         Run("Localization fallback and overrides", LocalizationFallbackAndOverrides);
         Run("Resource roots resolve and read files", ResourceRootsResolveAndReadFiles);
         Run("Icon runtime loading and binding", IconRuntimeLoadingAndBinding);
@@ -338,6 +338,7 @@ internal static partial class Program
     {
         var directory = Path.Combine(AppContext.BaseDirectory, "logic-" + Guid.NewGuid().ToString("N"));
         BepInEx.Paths.ConfigPath = directory;
+        GlobalSaveRuntime.BindGameThread();
         try
         {
             DspCore.ResetForTests();
@@ -566,24 +567,8 @@ internal static partial class Program
 
     private static void GlobalSaveOverview()
     {
-        var savedState = new TestState { Count = 11, Name = "global", Mode = TestMode.Second };
-        DspCore.GlobalSaves.Register("mod.saved", new AutoSaveHandler<TestState>("mod.saved", savedState, version: 1, migrate: null, intoOtherSave: null),
-            CoreLoadOrder.Postload);
-
-        GlobalSaveRuntime.Initialize();
-        GlobalSaveRuntime.Save();
-
-        var overview = GlobalSaveRuntime.CreateOverview();
-        True(overview.IsLoaded, "global save runtime loaded");
-        Equal(1, overview.RegisteredCount, "registered global save count");
-        Equal(1, overview.FileBlockCount, "file global save block count");
-        Contains(overview.Path, "GlobalSaves.dspcore", "global save path");
-        var savedBlock = overview.Blocks.Single(item => item.ModGuid == "mod.saved");
-        True(savedBlock.IsRegistered, "saved block registered");
-        True(savedBlock.IsLoadedFromFile, "saved block loaded");
-        True(savedBlock.ByteCount > 0, "saved block has bytes");
-
         var path = Path.Combine(BepInEx.Paths.ConfigPath, "DSPCore", "GlobalSaves.dspcore");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         using (var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None))
         using (var writer = new BinaryWriter(stream, Encoding.UTF8, true))
         {
@@ -598,21 +583,18 @@ internal static partial class Program
             writer.Write(new byte[] { 1, 2, 3 });
         }
 
-        DspCore.GlobalSaves.Register("mod.initialized", new AutoSaveHandler<TestState>("mod.initialized", new TestState(), version: 1, migrate: null, intoOtherSave: null),
-            CoreLoadOrder.Postload);
-
-        GlobalSaveRuntime.Initialize();
-        overview = GlobalSaveRuntime.CreateOverview();
-        Equal(2, overview.RegisteredCount, "registered plus initialized count");
-        Equal(1, overview.FileBlockCount, "file only count");
-        var fileOnlyBlock = overview.Blocks.Single(item => item.ModGuid == "mod.fileonly");
-        False(fileOnlyBlock.IsRegistered, "file-only block is not registered");
-        True(fileOnlyBlock.IsLoadedFromFile, "file-only block loaded");
-        Equal(3, fileOnlyBlock.ByteCount, "file-only byte count");
-        var initializedBlock = overview.Blocks.Single(item => item.ModGuid == "mod.initialized");
-        True(initializedBlock.IsRegistered, "initialized block registered");
-        False(initializedBlock.IsLoadedFromFile, "initialized block not loaded from file");
-        Equal(0, initializedBlock.ByteCount, "initialized byte count");
+        var old = File.ReadAllBytes(path);
+        var mod = DspCore.Bind("mod.fileonly", ModKind.Standard);
+        var absent = DspCore.Bind("mod.absent", ModKind.Standard);
+        int value = -1;
+        absent.GlobalData.Load(reader => value = reader == null ? 0 : 1);
+        Equal(0, value, "missing owner never sees another mod's bytes");
+        mod.GlobalData.Load(reader => value = reader!.ReadByte());
+        Equal(1, value, "legacy GUID block decoded");
+        mod.GlobalData.Save(writer => writer.Write((byte)7));
+        mod.GlobalData.Load(reader => value = reader!.ReadByte());
+        Equal(7, value, "new file takes precedence");
+        SequenceEqual(old, File.ReadAllBytes(path), "shared file unchanged");
     }
 
     private static void LocalizationFallbackAndOverrides()

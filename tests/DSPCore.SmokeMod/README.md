@@ -36,7 +36,7 @@ tests/install-smoke-mod.sh /mnt/c/Users/MLJ/AppData/Roaming/r2modmanPlus-local/D
 1. 启动游戏后日志应出现 `DSPCore smoke declarations registered.`。
 2. 原版设置窗口应出现 DSPCore 分页，并能看到 `DSPCore Smoke 验证` 页面。
 3. Smoke 页面应显示 bool、enum、int range 和内容投射开关；七个可重绑定按键应出现在原版按键页。
-4. 按 `Ctrl+F6` 应刷新 GlobalSaves 并写入日志，不打开玩家窗口。
+4. 按 `Ctrl+F6` 应刷新 本模组的跨档数据 并写入日志，不打开玩家窗口。
 5. 按 `Ctrl+F7` 应记录建造栏绑定改为使用原版建造栏热键交互，不打开编辑器窗口。
 6. 按 `Ctrl+F8` 应打开原版设置窗口并切到 DSPCore 分页。
 7. 按 `Ctrl+F9` 应写入一条 `SmokeManualReport`，再触发 fatal/error copy 时诊断文本应包含该报告。
@@ -80,7 +80,7 @@ tests/start-dsp-profile.sh /mnt/c/Users/MLJ/AppData/Roaming/r2modmanPlus-local/D
 ```
 
 1. 启动后日志应出现 `DSPCore Nebula bridge is initialized.`，并且 smoke 设置页仍能打开。
-2. 客户端按 `Ctrl+F10`，另一端日志应出现 `DSPCore smoke received packet`；`Ctrl+F6` 应只刷新 GlobalSaves 并写入日志，不打开玩家窗口。
+2. 客户端按 `Ctrl+F10`，另一端日志应出现 `DSPCore smoke received packet`；`Ctrl+F6` 应只刷新 本模组的跨档数据 并写入日志，不打开玩家窗口。
 3. 客户端按 `Ctrl+F11`，主机日志应出现 `DSPCore smoke host handled relay`。
 4. 客户端进入一个星球后按 `Ctrl+F12`，主机日志应出现 `DSPCore smoke exported planet data`，客户端日志应出现 `DSPCore smoke imported planet data`。
 5. 没装 Nebula 或当前不在联机房间时，这三个按键应只记录 `accepted=False`，不会抛异常。

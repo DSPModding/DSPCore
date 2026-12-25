@@ -49,7 +49,7 @@
 | --- | --- |
 | `<存档目录>/<存档名>.dspcore` | 每个存档独立的模组状态（实体组件、星球/星系系统、建造栏覆盖、稳定 ID 快照与模组自定义存档） |
 | `BepInEx/config/DSPCore/StableProtoIds.tsv` | 字符串稳定 ID 到运行时整数 ID 的持久化映射表 |
-| `BepInEx/config/DSPCore/GlobalSaves.dspcore` | 跨存档全局数据（不随单个存档删除或自动存档轮换） |
+| `BepInEx/config/DSPCore/GlobalData/<guid>.dspcore` | 跨存档全局数据（不随单个存档删除或自动存档轮换） |
 | `BepInEx/config/DSPCore/keybinds.dat` | 扩展快捷键的玩家自定义按键覆盖 |
 | `BepInEx/config/DSPCore/Locales/locale-*.tsv` | 玩家自建翻译覆盖文件 |
 
@@ -182,20 +182,12 @@ if (Interop.TryInvoke<int, int>("com.example.quantum:get-bonus", planetId, out v
 }
 ```
 
-### 4. 自动存档、模拟组件与蓝图参数
+### 4. 游戏存档、模拟组件与蓝图参数
 
 ```csharp
-private sealed class ModSaveState
-{
-    [CoreSaveField("charges")]
-    public Dictionary<int, int> PlanetCharges { get; set; } = new();
-
-    [CoreSaveField("unlocked_tags")]
-    public HashSet<string> UnlockedTags { get; set; } = new();
-}
-
-// 自动序列化基本类型、数组、List<T>、HashSet<T>、Dictionary<K,V> 与嵌套 [CoreSaveField] 对象
-var state = mod.Save.RegisterAuto<ModSaveState>();
+int charges = 0;
+mod.Save.Register(reader => charges = reader?.ReadInt32() ?? 0,
+    writer => writer.Write(charges));
 
 // 按字符串键把自定义实体组件挂到自定义建筑（无 EntityData 结构体膨胀，运行时无锁 O(1) 查询）
 mod.RegisterComponentForItem<QuantumAssemblerComponent>("assembler", "quantum-assembler");
@@ -263,7 +255,7 @@ mod.RegisterBlueprint(
 | 内容文件 | `mod.ImportContentFile` / `mod.ImportEmbeddedContent` | 从模组目录或程序集导入编辑器 JSON | [数据阶段](DSPCore/Authoring/Content/DataPhases/README.md) |
 | 模组悬浮球 | `mod.AddHudEntry(id, titleKey, onClick)` | 可拖动、可折叠的共享入口 | [界面](DSPCore/Authoring/Interface/UI/README.md) |
 | 自定义矿脉与星球主题 | `mod.CreateVein` / `mod.ModifyPlanetTheme` / `theme.SetVeinDistribution` | 稳定分配 15..63 中的编号，必选普通或珍奇分区，自动着色，生成分布单独设置 | [Veins](DSPCore/Authoring/Content/Veins/README.md) / [PlanetThemes](DSPCore/Authoring/Content/PlanetThemes/README.md) |
-| 存档与全局存档 | `mod.Save.RegisterAuto<T>` / `mod.GlobalSave.RegisterAuto<T>` / `mod.Save.Register` / `DspCore.SaveGlobal()` / `SaveBlockFormat` | `.dspcore` 独立存档、集合/嵌套对象自动序列化与跨存档 `GlobalSaves.dspcore` | [Saves](DSPCore/Authoring/Simulation/Saves/README.md) |
+| 存档与跨档数据 | `mod.Save.Register(Load, Save)` / `mod.GlobalData.Load` / `mod.GlobalData.Save` / `SaveBlockFormat` | 随游戏保存本局进度，按需读写本模组跨档数据 |
 
 ### Interface（界面与交互）
 
@@ -293,7 +285,7 @@ mod.RegisterBlueprint(
 | --- | --- | --- |
 | `CommonAPI` | [接管可投射的分页、按键和翻译](DSPCore/Compatibility/Takeover/README.md)，保留原编号和旧调用对象 | `ModContext`、`Builders`、`Tabs`、`KeyBinds`、`GameEnums`、`Components`、`PlanetSystems` |
 | `LDBTool` | 按原型类型接管可用队列与编辑回调，冲突组保留旧处理 | `mod.Data` / `mod.DataUpdates` / `mod.DataFinalFixes` 与流式构建器 |
-| `DSPModSave` | 独立 `.dspcore` 存档互不干扰，兼容桥接旧 `.moddsv` 迁移导入 | `mod.Save.RegisterAuto<TState>` / `mod.GlobalSave.RegisterAuto<TState>` / `mod.Save.Register` |
+| `DSPModSave` | 独立 `.dspcore` 存档互不干扰，兼容桥接旧 `.moddsv` 迁移导入 | `mod.Save.Register(Load, Save)` |
 | `BuildBarTool` | `UIBuildMenu.StaticLoad` 补丁排在其后，保护作者默认与玩家覆盖层 | `mod.RegisterBuildBarItem` / `ItemProtoBuilder.BuildBar` |
 | `RebindBuildBar` | 首次无 DSPCore 建造栏存档时导入 `CustomBarBind.cfg` 第 1 行配置；不接管其自有 UI | 玩家可直接使用 DSPCore 原版建造栏热键重绑/清空 |
 

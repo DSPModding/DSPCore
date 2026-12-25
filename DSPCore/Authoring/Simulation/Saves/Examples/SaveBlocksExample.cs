@@ -20,11 +20,11 @@ public static class SaveBlocksExample
     private static readonly List<Entry> entries = new();
 
     public static void Register(ModContext mod) =>
-        mod.Save.Register(Export, reader => Import(reader), options =>
+        mod.Save.Register(reader =>
         {
-            options.LoadOrder = CoreLoadOrder.Preload;
-            options.IntoOtherSave = Reset;
-        });
+            if (reader == null) Reset();
+            else if (Import(reader) == SaveRecoveryStatus.Failed) throw new SaveImportRejectedException("Invalid blocks.");
+        }, Export, options => options.LoadOrder = CoreLoadOrder.Preload);
 
     private static void Reset()
     {

@@ -33,12 +33,6 @@ public static partial class DspCore
     internal static SaveRegistry Saves { get; } = new();
 
     /// <summary>
-    /// 全局跨存档注册表。
-    /// Global cross-save state registry.
-    /// </summary>
-    internal static SaveRegistry GlobalSaves { get; } = new();
-
-    /// <summary>
     /// 全局原型注册门面。
     /// Global proto registration facade.
     /// </summary>

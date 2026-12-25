@@ -289,8 +289,8 @@ internal static class SaveRuntime
             try { PrepareLegacyBlocks(saveName); }
             catch (Exception ex) when (SaveImportRejectedException.Find(ex) == null) { ReportFileError($"legacy preload {saveName}", ex); }
             if (activeLoad != attempt) return false;
-            ProtoIdSaveRuntime.Pending = ProtoIdRemapPlanner.Finish(ProtoIdSaveRuntime.Pending);
-            ProtoIdLoadContext.Begin(ProtoIdSaveRuntime.Pending);
+            var finalMap = ProtoIdRemapPlanner.Finish(ProtoIdSaveRuntime.Pending);
+            if (!ReferenceEquals(finalMap, ProtoIdSaveRuntime.Pending)) ProtoIdSaveRuntime.ValidateMap(finalMap);
             CallImports(CoreLoadOrder.Preload);
             return activeLoad == attempt;
         }
@@ -446,6 +446,8 @@ internal static class SaveRuntime
                 // 原生导出失败时保留目录占位，阻止更早的旧档覆盖本次状态。
                 if (entry.Begin == 0 && entry.End == 0)
                 {
+                    if (registration.Handler is DelegateSaveHandler)
+                        throw new InvalidDataException($"Incomplete save block for {registration.ModGuid}.");
                     SafeIntoOtherSave(registration);
                     continue;
                 }
@@ -467,6 +469,8 @@ internal static class SaveRuntime
             {
                 DspCore.Errors.ReportException(registration.ModGuid, ex);
                 DspCore.Logger?.LogError($"{registration.ModGuid} save import failed: {ex}");
+                if (registration.Handler is DelegateSaveHandler)
+                    throw SaveImportRejectedException.Find(ex) ?? new SaveImportRejectedException($"Failed to load {registration.ModGuid}.", ex);
                 if (activeLoad == attempt) SafeIntoOtherSave(registration);
                 if (SaveImportRejectedException.Find(ex) != null) throw;
             }
