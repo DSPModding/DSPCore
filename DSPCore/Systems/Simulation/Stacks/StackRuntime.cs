@@ -189,9 +189,10 @@ internal static class StackRuntime
 
     internal static bool TryRestoreOverflow(StorageComponent storage, int itemId, int count, int index, int inc)
     {
-        if (tables == null || !storage.isPlayerInventory && !IsBox(storage)) return false;
+        if (!storage.isPlayerInventory && !IsBox(storage)) return false;
+        if (storage.grids == null || (uint)index >= (uint)storage.grids.Length) return false;
         var counts = GetStackCountsForStorage(storage);
-        if (itemId <= 0 || itemId >= counts.Length || count <= 0) return false;
+        if (counts == null || itemId <= 0 || itemId >= counts.Length || count <= 0) return false;
         ref var grid = ref storage.grids[index];
         var capacity = counts[itemId];
         if ((long)grid.count + count <= capacity || grid.itemId != 0 && grid.itemId != itemId) return false;
@@ -208,8 +209,9 @@ internal static class StackRuntime
 
     internal static bool CanSort(StorageComponent storage)
     {
-        if (tables == null || storage.grids == null || !storage.isPlayerInventory && !IsBox(storage)) return true;
+        if (storage.grids == null || !storage.isPlayerInventory && !IsBox(storage)) return true;
         var capacities = GetStackCountsForStorage(storage);
+        if (capacities == null) return false;
         var totals = new Dictionary<int, (long Count, long Inc)>();
         foreach (var grid in storage.grids)
         {

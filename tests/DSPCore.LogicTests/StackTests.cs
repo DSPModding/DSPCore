@@ -40,6 +40,18 @@ internal static class StackTests
             factoryCount = 1
         };
 
+        // A save made with larger stacks is loaded after the last stack modifier was removed.
+        Stacks.Refresh();
+        Equal(100, box.grids[0].stackSize);
+        CheckContents();
+        Equal(false, StackRuntime.CanSort(box));
+        box.grids[0].count = 80;
+        box.grids[0].inc = 140;
+        Equal(true, StackRuntime.CanSort(box));
+        Equal(true, StackRuntime.TryRestoreOverflow(box, itemId, 320, 0, 560));
+        CheckContents();
+        var priorNotifications = box.Notifications;
+
         OptionRuntime.BindForTests();
         StackRuntime.Initialize();
         var enabled = true;
@@ -65,7 +77,7 @@ internal static class StackTests
         Equal(100, StackRuntime.GetStackCountsForStorage(new StorageComponent { type = EStorageType.Fuel })[itemId]);
         Equal(50, StackRuntime.GetPlayerStackCounts()[1002]);
         CheckContents();
-        Equal(1, box.Notifications);
+        Equal(priorNotifications + 1, box.Notifications);
         Equal(false, StackRuntime.CanSort(box));
         Equal(0, StackRuntime.FreeSpace(box.grids[0].stackSize, box.grids[0].count));
         StackRuntime.GetStackCountsForStorage(inventory);
