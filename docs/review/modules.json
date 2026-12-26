@@ -5,7 +5,7 @@
       "step": "01",
       "title": "加载游戏前",
       "when": "Preloader",
-      "summary": "只注入 PrefabDesc.customData 与两个预留枚举值（ERecipeType=20、EItemType=100）；绝不往 EntityData 加字段。检测到启用的 CommonAPIPreloader 时自动避让。"
+      "summary": "注入 PrefabDesc.customData 及两个预留枚举值（ERecipeType=20、EItemType=100）；检测到启用的 CommonAPIPreloader 时避让其已有注入。"
     },
     {
       "id": "startup",
@@ -33,7 +33,7 @@
       "step": "05",
       "title": "建造与蓝图",
       "when": "PlanetFactory",
-      "summary": "自定义组件按星球稀疏表挂载；升级自动重匹配；拆除即清，复用实体 ID 不继承旧实例。蓝图分享副本仅对含模组内容的蓝图追加压缩尾块，纯原版蓝图零额外字节。"
+      "summary": "自定义组件按星球稀疏表挂载；升级重匹配；拆除即清，复用实体 ID 不继承旧实例。仅含模组内容的分享蓝图追加压缩尾块，纯原版蓝图保持原样。"
     },
     {
       "id": "save",
@@ -124,7 +124,7 @@
         "BGM 覆盖后可正常恢复原版；迟注册翻译键触发刷新。"
       ],
       "negativeTests": [
-        "超 6 位、缺分号、含中文或下划线的文本图标标签被拒且不误吞正文；杜绝 Name == name 假测试。",
+        "超 6 位、缺分号、含中文或下划线的文本图标标签被拒且不误吞正文；缺翻键保持原键返回。",
         "缺失语言码的嵌入翻译文件跳过不崩；不可读纹理与解析失败不炸整张图集。"
       ],
       "evidence": "真实游戏托管方法 + 逻辑桩 + IL",
@@ -248,7 +248,7 @@
         { "step": "3", "title": "空建筑保留原版判断", "desc": "粘贴空配方(recipeId == 0)时不走自定义放行，交回原版校验防止空熔炉覆盖制造台。" },
         { "step": "4", "title": "超 6 原料与多产物", "desc": "同步扩容分拣器/传送带/仓储/发射井第 7+ 项供料需求与制造台/研究站多槽位显示。" }
       ],
-      "multiMod": "两模组各自注册同名 \"casting\" 时虽都映射到 20，但按完整限定键严格隔离，绝不互相粘贴或错选配方。",
+      "multiMod": "两模组各自注册同名 \"casting\" 时虽都映射到 20，但按完整限定键隔离，互不跨模组粘贴或错选配方。",
       "legacyNote": "内部保留兼容旧版白名单（o.RecipeIds / o.AssemblerItemIds）声明，多个旧声明挂到同配方时取并集。",
       "limits": [],
       "positiveTests": [
@@ -337,7 +337,7 @@
         "本机 IL 实测 UIReplicatorWindow 与 UILootFilter 4 处第 9 行边界改写精准命中。"
       ],
       "negativeTests": [
-        "模组默认绑定绝不覆盖玩家重绑与主动清空；跨模组按限定键查分页失败不退回对方同名分页。"
+        "模组默认绑定不覆盖玩家重绑与主动清空；跨模组按限定键查分页失败时不回落对方同名分页。"
       ],
       "evidence": "逻辑桩 + 真实 IL",
       "inGameGap": "未真机核对第 9 行实际可见与点击命中、建造栏多行热键重绑与背景拉伸。",
@@ -424,7 +424,7 @@
       "id": "components-blueprints",
       "domain": "模拟与联机",
       "name": "实体组件与蓝图参数块",
-      "summary": "按星球稀疏表给自定义建筑挂实例数据（零 EntityData 膨胀），以及给蓝图追加带标记参数尾块。",
+      "summary": "按星球稀疏表保存自定义建筑实例数据，并为蓝图追加带标记的参数尾块。",
       "patchMode": "常驻",
       "transpilerTypes": [],
       "vanillaTargets": ["PlanetFactory", "FactorySystem", "PowerSystem", "GameData", "BlueprintData", "BuildingParameters"],
@@ -439,7 +439,7 @@
       "runtimeFlow": [
         { "step": "1", "title": "按需稀疏挂载", "desc": "实体建造时在所属星球稀疏表建组件，升级按新原型重匹配，拆除立即销毁并停派旧帧快照。" },
         { "step": "2", "title": "蓝图参数透传", "desc": "复制时追加带 GUID+blockId 标记的尾块；预建筑落盘先挂组件再调 ApplyPrebuild 应用参数。" },
-        { "step": "3", "title": "分享副本兼容原版", "desc": "纯原版蓝图零额外字节；含模组内容蓝图在分享副本保留原版主体 + 压缩增量尾块。" }
+        { "step": "3", "title": "分享副本兼容原版", "desc": "纯原版蓝图保持原样；含模组内容的蓝图在分享副本中保留原版主体并追加压缩增量尾块。" }
       ],
       "multiMod": "组件键与蓝图块键自动带本模组 GUID；两模组同名 blockId 互不覆盖，粘贴按目标建筑逐块校验。",
       "legacyNote": "不占用原版 BuildingParameters 固定槽位，避免和其它模组撞槽。",
@@ -513,7 +513,7 @@
       ],
       "runtimeFlow": [
         { "step": "1", "title": "堆叠按容器查表", "desc": "按玩家背包/箱子/物流塔等独立范围聚合，卸载模组容量回落后仍保留已有超量数量与增产点数。" },
-        { "step": "2", "title": "增产表边界刷新", "desc": "7 张 Cargo 数值表只在生命周期或设置切换时同步刷新，沿用原版 1/40 步长，模拟 Tick 零新增开销。" },
+        { "step": "2", "title": "增产表边界刷新", "desc": "7 张 Cargo 数值表只在生命周期或设置切换时同步刷新，沿用原版 1/40 步长，模拟 Tick 不增加额外计算。" },
         { "step": "3", "title": "战斗按需挂载", "desc": "无人调用 RegisterCombatHooks 时完全不打战斗补丁。" }
       ],
       "multiMod": "多个堆叠/增产修饰器由玩家在设置页选聚合策略（叠加/取最大等），切换即刻生效。",
@@ -619,9 +619,9 @@
         { "class": "GlobalDataContext", "methods": ["Load", "Save"] }
       ],
       "runtimeFlow": [
-        { "step": "1", "title": "无映射零侵入", "desc": "无受管原型时 .dsv 保留原版字节；有映射时嵌入身份快照尾块，同名 .dspcore 存模组数据。" },
+        { "step": "1", "title": "原版字节保留", "desc": "无受管原型时 .dsv 保持原版格式；有映射时嵌入身份快照尾块，模组数据存同名 .dspcore。" },
         { "step": "2", "title": "读档先重映射", "desc": "读档在原版反序列化前一次性转换所有原型引用，存档列表预览不污染上下文。" },
-        { "step": "3", "title": "直觉回调与跨档隔离", "desc": "新游戏或确认缺块时 Load 收到 null，损坏抛异常绝不当缺块；跨档存 GlobalData/<guid>.dspcore 由作者显式读写。" }
+        { "step": "3", "title": "本局与跨档回调", "desc": "新游戏或确认缺块时 Load 收到 null，损坏抛异常不按缺块处理；跨档数据存 GlobalData/<guid>.dspcore 由作者显式读写。" }
       ],
       "multiMod": "交换模组加载顺序、插新模组改变运行时 ID 后，旧档物品、建筑、配方、统计均按稳定身份无损映射。",
       "legacyNote": "支持通过 LegacyDspModSaveImport 按需导入旧 .moddsv 缺失块，兼容旧 GlobalSaves.dspcore 回退读取。",
@@ -630,7 +630,7 @@
         "本局读写按模组隔离；交换加载顺序按稳定身份重映射；旧全局块与旧 .moddsv 按需迁移。"
       ],
       "negativeTests": [
-        "SaveImportRejectedException 显式拒绝绝不当缺块继续；损坏侧车不静默当新档；存档预览不污染上下文。"
+        "SaveImportRejectedException 显式拒绝时不按缺块继续；损坏侧车不静默当新档；存档预览不污染读档上下文。"
       ],
       "evidence": "逻辑桩 + 400 项导入 IL 守卫",
       "inGameGap": "未用真实长档实测跨配置换序读档后的全星区库存、统计与历史守恒。",
@@ -655,7 +655,7 @@
         "同时暴露 8 个联机注册入口，面对“点按钮同步建筑模式”这类高频需求时作者容易犹豫该选哪个，是否收敛推荐主路。"
       ],
       "runtimeFlow": [
-        { "step": "1", "title": "零硬依赖单包懒加载", "desc": "不装 Nebula 时离线发包安全返回 false；检测到 Nebula 后自动加载 bridges/DSPCore.NebulaAdapter.bridge。" },
+        { "step": "1", "title": "可选单包懒加载", "desc": "主库不引用 NebulaAPI；离线发包返回 false；检测到 Nebula 时加载 bridges/DSPCore.NebulaAdapter.bridge。" },
         { "step": "2", "title": "握手摘要与防伪造", "desc": "握手摘要压在 123 字节断连限内；转发处理器严校来源与已确认成员，防客机伪造主机广播。" },
         { "step": "3", "title": "物权守恒与重连补发", "desc": "扣物只走本机；主机发物满包自动转入重连余量队列，切档清空挂起请求。" }
       ],
@@ -666,7 +666,7 @@
         "入账 + 退款 + 重连排队合计 40 件、16 点增产守恒；入房握手、星球同步与离线降级通过。"
       ],
       "negativeTests": [
-        "重复回执与玩家 ID 复用绝不重复退款；伪造主机来源、未确认成员写请求被拒；切局丢弃旧发送。"
+        "重复回执与玩家 ID 复用不重复退款；伪造主机来源与未确认成员写请求被拒；切局丢弃旧发送。"
       ],
       "evidence": "逻辑桩 + Nebula IL",
       "inGameGap": "未用当前版本跑通真实 Nebula 主客机入房、满包退款与断线重连。",
