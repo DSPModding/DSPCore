@@ -1,0 +1,22 @@
+[
+  {
+    "id": "rev-resource-assembly-api",
+    "moduleId": "startup",
+    "moduleName": "绑定、资源、翻译、图标与音频",
+    "kind": "code",
+    "file": "DSPCore/Authoring/Foundation/Resources/Examples/ResourceRegistrationExample.cs",
+    "exampleIdx": 0,
+    "startLine": 9,
+    "endLine": 11,
+    "location": "",
+    "lang": "csharp",
+    "snippet": "mod.UseResourceAssembly(\"Example.Resource.dll\");\nmod.Resources.MountResourceAssembly(\"Example.Icons\", \"Assets/example/icons/\");\nmod.Localization.SetDefaultLanguage(\"zh-CN\").Load(\"Example.Locale\");",
+    "score": 2,
+    "note": "这个不对。",
+    "status": "proposed",
+    "proposalSummary": "问题：1) 第 1 行已用 UseResourceAssembly 选定程序集，第 2 行却仍叫 MountResourceAssembly，但它既不传程序集、也只挂嵌入 PNG 图标（参数 Example.Icons 是清单前缀而非程序集名），和 MountIconDirectory 不对称；2) 最短示例里 SetDefaultLanguage 属可选回退覆盖，常规 8 国翻译可省。拟改：将 MountResourceAssembly 更名为 MountEmbeddedIcons（从当前选定程序集挂嵌入 PNG，嵌入主 DLL 时也名副其实），保持 UseResourceAssembly 挂在 mod 上供 Resources / Localization / AudioBank / ImportEmbeddedContent 共用。",
+    "proposalCode": "mod.UseResourceAssembly(\"Example.Resource.dll\");\nmod.Resources.MountEmbeddedIcons(\"Example.Icons\", \"Assets/example/icons/\");\nmod.Localization.Load(\"Example.Locale\");",
+    "createdAt": 1766722037000,
+    "updatedAt": 1766722300000
+  }
+]
