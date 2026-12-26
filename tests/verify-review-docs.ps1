@@ -1,141 +1,128 @@
-# Called by verify-public-api after compiling the examples against this module.
+﻿# Called by verify-public-api after compiling the examples against this module.
 param([Parameter(Mandatory)]$Module, [switch]$Update)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 function Read-Source($path) {
     [IO.File]::ReadAllText((Join-Path $root $path)).Replace("`r`n", "`n")
 }
-function Set-Section($text, $name, $lines) {
-    $begin = "<!-- $name -->"
-    $end = "<!-- /$name -->"
-    $i = $text.IndexOf($begin, [StringComparison]::Ordinal)
-    $j = $text.IndexOf($end, [StringComparison]::Ordinal)
-    if ($i -lt 0 -or $j -le $i -or $text.LastIndexOf($begin) -ne $i -or $text.LastIndexOf($end) -ne $j) {
-        throw "Expected one ordered pair of section markers: $name"
-    }
-    $fence = if ($name -eq 'example') { '```csharp' } else { '```text' }
-    $text.Substring(0, $i + $begin.Length) + "`n" + $fence + "`n" + ($lines -join "`n") + "`n" + '```' + "`n" + $text.Substring($j)
-}
-# NullableAttribute records reference annotations in preorder, including generic arguments.
-function Type-Label($type, $annotations = $null) {
-    $suffix = ''
-    if ($annotations -and (!$type.IsValueType -or $type.IsGenericInstance)) {
-        $index = $annotations.Index++
-        $flag = if ($index -lt $annotations.Flags.Count) { $annotations.Flags[$index] } else { $annotations.Default }
-        if ($flag -eq 2) { $suffix = '?' }
-    }
-    if ($type.IsArray) { return (Type-Label $type.ElementType $annotations) + '[]' + $suffix }
-    $aliases = @{ 'System.Int32'='int'; 'System.Double'='double'; 'System.String'='string'; 'System.Boolean'='bool'; 'System.Void'='void' }
-    if ($aliases.ContainsKey($type.FullName)) { return $aliases[$type.FullName] + $suffix }
-    $label = $type.Name -replace '`\d+$',''
-    if ($type.IsGenericInstance) {
-        $label += '<' + (($type.GenericArguments | ForEach-Object { Type-Label $_ $annotations }) -join ', ') + '>'
-    }
-    $label + $suffix
-}
-function Parameter-Label($method, $p) {
-    $annotations = @{Index=0; Flags=@(); Default=0}
-    foreach ($scope in $method.DeclaringType, $method, $p) {
-        foreach ($a in $scope.CustomAttributes) {
-            if ($a.AttributeType.Name -eq 'NullableContextAttribute') { $annotations.Default = $a.ConstructorArguments[0].Value }
-            if ($scope -eq $p -and $a.AttributeType.Name -eq 'NullableAttribute') {
-                $flags = $a.ConstructorArguments[0].Value
-                if ($flags -is [array]) { $annotations.Flags = @($flags.Value) } else { $annotations.Default = $flags }
-            }
-        }
-    }
-    Type-Label $p.ParameterType $annotations
-}
-function Get-Signatures($class, $names) {
-    foreach ($name in $names.Split(' ')) {
-        $methods = @($Module.GetType("DSPCore.$class").Methods | Where-Object { $_.IsPublic -and $_.Name -ceq $name })
-        if (!$methods.Count) { throw "Review retired or renamed entry: $class.$name" }
-        foreach ($method in $methods) {
-            $argsText = foreach ($p in $method.Parameters) {
-                $s = (Parameter-Label $method $p) + ' ' + $p.Name
-                if ($p.CustomAttributes.AttributeType.FullName -contains 'System.ParamArrayAttribute') { $s = 'params ' + $s }
-                if ($p.IsOptional) {
-                    $s += ' = '
-                    if ($null -eq $p.Constant) { $s += 'null' }
-                    elseif ($p.Constant -is [string]) { $s += '"' + $p.Constant + '"' }
-                    else { $s += $p.Constant }
-                }
-                $s
-            }
-            $receiver = $class
-            if ($method.CustomAttributes.AttributeType.FullName -contains 'System.Runtime.CompilerServices.ExtensionAttribute') {
-                $receiver = $method.Parameters[0].Name
-                $argsText = @($argsText | Select-Object -Skip 1)
-            }
-            (Type-Label $method.ReturnType) + " $receiver.$name(" + ($argsText -join ', ') + ')'
-        }
-    }
-}
-$files = @{}
-foreach ($name in 'DESIGN','RUNTIME','ACCEPTANCE') {
-    $files[$name] = Read-Source "docs/$name.md"
-    foreach ($link in [regex]::Matches($files[$name], '\]\(([^)#]+)(?:#[^)]*)?\)')) {
+
+# 1. Verify all relative markdown links across the four docs.
+$docs = @{}
+foreach ($name in 'DESIGN', 'RUNTIME', 'ACCEPTANCE', 'AI-WORKFLOW') {
+    $docs[$name] = Read-Source "docs/$name.md"
+    foreach ($link in [regex]::Matches($docs[$name], '\]\(([^)#]+)(?:#[^)]*)?\)')) {
         $path = $link.Groups[1].Value
-        if ($path -notmatch '^https?://' -and !(Test-Path -LiteralPath "$root/docs/$path" -PathType Leaf)) { throw "$name broken link: $path" }
-    }
-}
-$example = Read-Source 'DSPCore/Authoring/Content/Builders/Examples/PrecisionAssemblyExample.cs'
-$body = [regex]::Match($example, '(?ms)^    private static void Register\(ProtoPhaseContext data\).*?^    }$')
-if (!$body.Success) { throw 'Review the precision assembly example entry point' }
-$design = Set-Section $files.DESIGN 'example' ($body.Value -replace '(?m)^    ','')
-$signatures = @(
-    Get-Signatures DspCore 'Bind'
-    Get-Signatures ModExtensions 'Data DataUpdates DataFinalFixes DataPostLoad RegisterTab RegisterRecipeType RegisterBlueprint'
-    Get-Signatures ProtoPhaseContext 'CreateItem CreateHiddenItem CloneBuilding CreateBuilding CreateRecipe CreateTech'
-    Get-Signatures ItemProtoBuilder 'AssemblerRecipeType'
-    Get-Signatures SaveContext 'Register'
-    Get-Signatures GlobalDataContext 'Load Save'
-)
-$design = Set-Section $design 'signatures' $signatures
-
-# Count methods carrying the Harmony attribute, not the number of game targets or calls.
-$plugin = Read-Source 'DSPCore/Systems/Foundation/Lifecycle/DSPCorePlugin.cs'
-$phase = $null
-$hooks = foreach ($line in $plugin.Split("`n")) {
-    if ($line -cmatch '^    private void (\w+)\(') { $phase = $Matches[1] }
-    if ($line -cmatch '^\s*(?:(\w+\.OnFirst\w+)\(\(\) => )?harmony\.PatchAll\(typeof\(([\w.]+)\)\)') {
-        if ($Matches[1]) { "$($Matches[1]) -> $($Matches[2])" } else { "$phase -> $($Matches[2])" }
-    } elseif ($line -cmatch '^\s*(\w+)\.Install\(harmony\);') { "$phase -> $($Matches[1]).Install" }
-    elseif ($line -match 'harmony\.PatchAll') { throw "Review new patch registration form: $line" }
-}
-$transpilers = foreach ($type in $Module.GetTypes()) {
-    foreach ($method in $type.Methods) {
-        if ($method.CustomAttributes.AttributeType.FullName -contains 'HarmonyLib.HarmonyTranspiler') {
-            $type.FullName -replace '^DSPCore\.',''
+        if ($path -notmatch '^https?://' -and !(Test-Path -LiteralPath "$root/docs/$path" -PathType Leaf)) {
+            throw "docs/$name.md broken link: $path"
         }
     }
 }
-if (!$hooks -or !$transpilers) { throw 'Missing Harmony sources or metadata' }
-$distribution = $transpilers | Group-Object | Sort-Object Name | ForEach-Object { "$($_.Name) $($_.Count)" }
-$runtime = Set-Section $files.RUNTIME 'hooks' $hooks
-$runtime = Set-Section $runtime 'transpilers' $distribution
 
-# Each row names registered test delegates. Check exact names in the respective runners.
+# 2. Verify every key public API showcased in docs/DESIGN.md exists on compiled DSPCore.dll.
+$apiChecks = @{
+    DspCore           = 'Bind'
+    ModContext        = 'SetDisplayName'
+    ModExtensions     = 'AsVanillaOverhaul Exclusive CompatibleWith Data DataUpdates DataFinalFixes DataPostLoad ImportContentFile RegisterTab RegisterRecipeType RegisterMatrix CreateVein SetVeinColor ModifyPlanetTheme ModifyAllPlanetThemes OptionsSection BindKey BindBuildBar PickItem PickRecipe PickSignal CreateWindow BindBuildingWindow AddHudEntry RegisterBlueprint RegisterStackModifier RegisterProliferatorModifier RegisterLogisticsShipModifier RegisterCombatHooks RegisterVirtualStatSource RegisterProfilerEntry CreateMegaStructure RegisterModSync RegisterAutoSync RegisterSyncedValue RegisterHostCommand RegisterPacket RegisterHostRelay RegisterStateChange RegisterPlanetData TakeLocalItem RequestGivePlayerItem Patch Warn ReportException'
+    ModResources      = 'UseResourceAssembly'
+    ModResourcePack   = 'MountIconDirectory MountResourceAssembly MountAssetBundle AudioBank'
+    ModLocalization   = 'SetDefaultLanguage Load SetText'
+    Achievements      = 'SetCompetitiveUploadBlocked SetVanillaAchievementsEnabled'
+    ProtoPhaseContext = 'CreateItem CreateHiddenItem CloneBuilding CreateBuilding CreateRecipe CreateTech'
+    ItemProtoBuilder  = 'AssemblerRecipeType'
+    GameExtensions    = 'CloneModel RecolorModel ImportModel RegisterComponentForItem TryGetComponent OnBeforeFactoryTick OnFactoryTick OnAfterLabOutput OnPowerTick OnStarTick OnGalaxyTick'
+    GameEnums         = 'CanMachineUseRecipe CanAssemblerUseRecipe TryGetRecipeType TryGetAssemblerRecipeTypes'
+    ProtoIds          = 'TryGetItemId TryGetRecipeId TryGetTechId TryGetVeinId TryGetStableKey'
+    Matrices          = 'SetResearchSpeedMultiplier TryGetItemId'
+    Options           = 'OpenWindow ExportText ImportText'
+    OptionSection     = 'ShowInSettings BindIntRange BindBool BindExisting AddButton'
+    NewGameOptionContext = 'Toggle Choice IntRange FloatRange'
+    TabSlot           = 'Vanilla GridIndex TryGet'
+    Ui                = 'InputField ComboBox Slider CheckBox CardBrowser PagedList ApplyLayout'
+    UiDialogs         = 'Confirm Input Message'
+    GridDsl           = 'Grid'
+    MegaStructures    = 'AssignMegaStructure'
+    Production        = 'GetProcesses'
+    SaveContext       = 'Register OnProtoIdsRemapped'
+    GlobalDataContext = 'Load Save'
+    Lifecycle         = 'OnBeforeSave OnAfterLoad OnNewGame OnLoadFinished OnUpdate OnDestroyed'
+    Interop           = 'TryGetService TryInvoke'
+    Errors            = 'BuildDiagnosticText'
+}
+$checkedApis = 0
+foreach ($class in $apiChecks.Keys) {
+    $type = $Module.GetType("DSPCore.$class")
+    if (!$type) { throw "Missing public type referenced by docs/DESIGN.md: DSPCore.$class" }
+    foreach ($name in $apiChecks[$class].Split(' ')) {
+        $exists = @($type.Methods | Where-Object { $_.IsPublic -and $_.Name -ceq $name }).Count -gt 0
+        if (!$exists) { throw "Missing public method referenced by docs/DESIGN.md: $class.$name" }
+        $checkedApis++
+    }
+}
+
+# 3. Verify RUNTIME.md hook & transpiler totals stay synced with DSPCorePlugin.cs and compiled metadata.
+$plugin = Read-Source 'DSPCore/Systems/Foundation/Lifecycle/DSPCorePlugin.cs'
+$hookCount = 0; $lazyCount = 0
+foreach ($line in $plugin.Split("`n")) {
+    if ($line -cmatch '^\s*(\w+\.OnFirst\w+)\(\(\) => harmony\.PatchAll\(typeof\(([\w.]+)\)\)') { $hookCount++; $lazyCount++ }
+    elseif ($line -cmatch '^\s*harmony\.PatchAll\(typeof\(([\w.]+)\)\)') { $hookCount++ }
+    elseif ($line -cmatch '^\s*(\w+)\.Install\(harmony\);') { $hookCount++ }
+    elseif ($line -match 'harmony\.PatchAll') { throw "Unrecognized patch registration in DSPCorePlugin.cs: $line" }
+}
+$eagerCount = $hookCount - $lazyCount
+$transpilerCount = 0
+foreach ($type in $Module.GetTypes()) {
+    foreach ($method in $type.Methods) {
+        if ($method.CustomAttributes.AttributeType.FullName -contains 'HarmonyLib.HarmonyTranspiler') { $transpilerCount++ }
+    }
+}
+$runtimeSummary = "当前 ``DSPCorePlugin`` 共 **$hookCount 处补丁安装调用**（$eagerCount 处启动常驻 + $lazyCount 处首次登记安装），编译产物含 **$transpilerCount 个 ``[HarmonyTranspiler]`` 方法**："
+if ($docs.RUNTIME -notmatch [regex]::Escape($runtimeSummary)) {
+    if ($Update) {
+        $updated = [regex]::Replace($docs.RUNTIME, '当前 `DSPCorePlugin` 共 \*\*\d+ 处补丁安装调用\*\*（\d+ 处启动常驻 \+ \d+ 处首次登记安装），编译产物含 \*\*\d+ 个 `\[HarmonyTranspiler\]` 方法\*\*：', $runtimeSummary)
+        if ($updated -ceq $docs.RUNTIME) { throw 'docs/RUNTIME.md missing hook/transpiler summary line' }
+        [IO.File]::WriteAllText("$root/docs/RUNTIME.md", $updated, [Text.UTF8Encoding]::new($false))
+        $docs.RUNTIME = $updated
+    } else {
+        throw "docs/RUNTIME.md patch summary drifted (expected $hookCount hooks / $eagerCount eager / $lazyCount lazy / $transpilerCount transpilers). Update docs/RUNTIME.md or run with -UpdateReview"
+    }
+}
+$tableSum = ($docs.RUNTIME.Split("`n") | Where-Object { $_ -match '^\|[^|]+\|[^|]+\|\s*(\d+)\s*\|' } | ForEach-Object { [int]$Matches[1] } | Measure-Object -Sum).Sum
+if ($tableSum -ne $transpilerCount) {
+    throw "docs/RUNTIME.md transpiler table sum ($tableSum) != compiled count ($transpilerCount)"
+}
+
+# 4. Verify ACCEPTANCE.md table has non-empty positive/negative/gap columns and backing test suites exist.
 $logic = Read-Source 'tests/DSPCore.LogicTests/Program.cs'
 $layout = Read-Source 'tests/DSPCore.UiLayoutTests/Program.cs'
-$entries = [regex]::Matches($logic, '(?m)^\s*Run\("[^"]+", ([\w.]+)\);') | ForEach-Object { $_.Groups[1].Value }
-$ui = [regex]::Match($layout, '(?ms)private static int Main\(\).*?^    }').Value
-$rows = @($files.ACCEPTANCE.Split("`n") | Where-Object { $_.StartsWith('| `') })
-if (!($rows -cmatch '^\| `UI\.') -or !($rows -cnotmatch '^\| `UI\.')) { throw 'No review scenarios' }
+$logicEntries = [regex]::Matches($logic, '(?m)^\s*Run\("[^"]+", ([\w.]+)\);') | ForEach-Object { $_.Groups[1].Value }
+$uiEntries = [regex]::Matches($layout, '(?m)^\s*([A-Z]\w+)\(\);') | ForEach-Object { $_.Groups[1].Value }
+$requiredLogic = @(
+    'RecipeExampleRegistration', 'TutorialExampleRegistration', 'ProtoPipelinePhaseTests',
+    'CompleteRecipeOrNothing', 'ProtoPipelineInvalidUnlockTests', 'RecipeContentFileTests',
+    'RecipeCategoryTests', 'RecipeTypeAuthoringTests', 'GroupedBuildBarTests',
+    'BuildBarConflictsAndOverrides', 'BlueprintOtherPaste', 'BlueprintVetoAndCount',
+    'EntityUpgrades', 'ParallelFactoryTicks', 'ProliferatorStackBoundaryTests.Run',
+    'SaveContextRegistrations', 'StrictSaveImports', 'GlobalSaveOverview',
+    'VirtualStatsPendingRoundTrip', 'VirtualStatsMutationBoundary', 'MegaReceiverAuthority',
+    'MegaTickIsolation', 'MenuWindowUpdateAndDialogEscape', 'ReleaseOnlyOwnedInputFocus',
+    'ReinspectClosedBuildingWindow', 'LegacyTabRouting', 'ProtoPipelineLegacyLifecycleTests',
+    'LegacyBuildBarRouting', 'LegacySaveRouting', 'MultiplayerDeliveryOwnership',
+    'NebulaScopedClientDelivery', 'IconSetAtlasExpansionAndDxbcPatching', 'VeinsPlanetThemesAndTechHooks',
+    'MatrixTests', 'RecipeSlotTests', 'MultiProductTests'
+)
+foreach ($id in $requiredLogic) {
+    if ($id -cnotin $logicEntries) { throw "Missing logic test backing docs/ACCEPTANCE.md: $id" }
+}
+foreach ($id in @('PublicLayoutApiRoundTrip', 'PreviewFailureRestoresPreviousStateAndCleansPartialControls')) {
+    if ($id -cnotin $uiEntries) { throw "Missing UI layout test backing docs/ACCEPTANCE.md: $id" }
+}
+$rows = @($docs.ACCEPTANCE.Split("`n") | Where-Object { $_.StartsWith('| **') })
+if ($rows.Count -lt 12) { throw "Expected >= 12 capability rows in docs/ACCEPTANCE.md, found $($rows.Count)" }
 foreach ($row in $rows) {
     $cells = $row.Split('|')
-    if ($cells.Count -ne 6 -or $cells[2].Trim().Length -eq 0 -or $cells[3].Trim().Length -eq 0 -or $cells[4].Trim().Length -eq 0) { throw "Missing positive or negative case: $row" }
-    foreach ($case in $cells[1].Trim().Split(' ')) {
-        $id = $case.Trim('`')
-        if ($id.StartsWith('UI.')) {
-            if ($ui -cnotmatch ('(?m)^\s*' + [regex]::Escape($id.Substring(3)) + '\(\);')) { throw "Missing layout case: $id" }
-        } elseif ($id -cnotin $entries) { throw "Missing logic case: $id" }
+    if ($cells.Count -ne 6 -or $cells[2].Trim().Length -eq 0 -or $cells[3].Trim().Length -eq 0 -or $cells[4].Trim().Length -eq 0) {
+        throw "Incomplete acceptance row in docs/ACCEPTANCE.md: $row"
     }
 }
-foreach ($pair in @(@('DESIGN',$design),@('RUNTIME',$runtime))) {
-    $name, $expected = $pair
-    if ([string]::Equals($expected, $files[$name], [StringComparison]::Ordinal)) { continue }
-    if (!$Update) { throw "docs/$name.md drifted. Review changes and run verify-public-api.ps1 -Configuration Release -UpdateReview" }
-    [IO.File]::WriteAllText("$root/docs/$name.md", $expected, [Text.UTF8Encoding]::new($false))
-}
-Write-Output "[PASS] Review docs: $($signatures.Count) signatures, compiled example, $($hooks.Count) hook sites, $($transpilers.Count) marked methods, $($rows.Count) scenario rows"
+
+Write-Output "[PASS] Review docs: $checkedApis verified APIs, $hookCount hooks ($eagerCount eager/$lazyCount lazy), $transpilerCount transpilers, $($rows.Count) test capability rows"

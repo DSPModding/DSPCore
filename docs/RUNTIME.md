@@ -1,132 +1,62 @@
-# 2 · 运行顺序与模组兼容
+# DSPCore 生命周期、挂点与兼容
 
-[作者调用](DESIGN.md) · **复审时沿一个对象从登记追到释放，尤其检查未启用和卸载之后** · [正反例与证据](ACCEPTANCE.md)
+快速核对底层究竟改了游戏什么、按什么顺序跑、与旧库/多模组如何配合。相关文档：[公开接口总览](DESIGN.md) · [正反测试与缺口](ACCEPTANCE.md)
 
-## 以一条新配方为例
+## 1. 全生命周期时序
 
-| 时机 | 谁处理什么 | 复审时追问 |
+```text
+游戏启动
+ ├─ Preloader   ── 注入 PrefabDesc.customData、ERecipeType.Custom(20)、EItemType.Custom(100)
+ │                 ※ 绝不改 EntityData（保百万实体零膨胀、零 GC 扫描）；有启用中的 CommonAPIPreloader 时自动避让
+ ├─ Awake       ── 安装公共补丁；仅 5 项回调（战斗、内容展示、科技 3 项）等首次登记再挂
+ ├─ Start       ── 重查旧库接管、条件补丁、条件懒加载 bridges/DSPCore.NebulaAdapter.bridge
+ └─ VFPreload.InvokeOnLoadWorkEnded
+      ├─ Pre:   Data(新建) → 依赖解析 + 首轮 Preload → DataUpdates(改已有)
+      └─ Post:  DataFinalFixes(终修) → 二轮刷新/缓存失效/建造栏/堆叠/增产/冲突审计 → DataPostLoad(只读)
+
+运行期 60Hz（多线程任务表，ThreadManager.SetTaskEnumType）
+ 1400(PreUpdate) → 1700 生产汇合 → [1710 Update/工厂回调] → 1751 运输
+                 → 1800 研究站输出汇合 → [1810 PostUpdate/研究站后] → 2000 分拣
+ ※ 1710/1810 复用原版主线程屏障（工作线程静止）；单线程走原工厂循环；PowerUpdate 并发不可碰 Unity UI
+
+建筑、蓝图与存档
+ 建造/升级/拆除 ── 组件按星球稀疏表挂载；升级重匹配；拆除即清，复用实体编号绝不继承旧实例
+ 蓝图           ── 分享副本保留原版安全主体 + 压缩增量尾块；纯原版蓝图零额外字节；预建筑落地需显式 ApplyPrebuild
+ 读档           ── 先验 .dsv 内嵌身份快照（缺尾块才回退 .dspcore 侧车）→ 原版反序列化前一次性跨编号重映射 → mod.Save.Load
+ 切档/卸载/销毁 ── 切档清旧会话与挂起发物；卸载堆叠模组后仍保留超量物品与增产点；OnDestroy 撤补丁、释图标、复原 BGM
+```
+
+## 2. 改了原版哪些系统（常驻 vs 按需）
+
+当前 `DSPCorePlugin` 共 **51 处补丁安装调用**（46 处启动常驻 + 5 处首次登记安装），编译产物含 **85 个 `[HarmonyTranspiler]` 方法**：
+
+| 模块 | 启动方式 | Transpiler | 实际改动的原版游戏点 |
+| --- | --- | ---: | --- |
+| 原型管线 / 科技树 | 常驻（科技 3 回调按需） | 10 | `VFPreload` 注入、科技页扩容/连线/前置/显隐、历史与解锁同步 |
+| 图标图集 / 虚拟资源 / 本地化 | 常驻 | 2 | `Resources.Load` 零分配前缀索引、`IconSet` 扩至 64×64 + DXBC 热补丁、多语回退链 |
+| 加工类别 / 多产物 / 超 6 原料 | 常驻 | 14 | 制造台/研究站/分拣器/传送带/仓储供料、配方弹窗过滤、粘贴与预建筑校验 |
+| 矿脉 / 模型 / 矩阵 | 常驻 | 19 | 行星矿脉生成与着色、模型容量段（上限 2047）、研究站矩阵槽位与动画 |
+| 建造栏 / 分页 / 选择器 / 热键 / 设置 | 常驻 | 24 | 建造栏多行与热键重绑、第 9 行网格绘制与命中、动态行列扩容、原版设置与按键页 |
+| 窗口 / 悬浮球 / 新游戏 / 错误 / 成就 | 常驻 | 0 | `UIRoot.EscapeInputLogic` 弹窗优先、输入框焦点隔离、开局子页、报错复制、成就与上传分离 |
+| 实体 / 工厂 / 星系 / 蓝图 / 物流 / 统计 | 常驻 | 7 | `ThreadManager` `1710`/`1810` 屏障、组件稀疏生命周期、蓝图尾块、虚拟统计、物流与性能面板 |
+| 巨构 / 战斗 / 内容展示 | 巨构常驻；战斗与展示按需 | 7 | `DysonSphere`/弹射器/发射井/接收器/星图/编辑器 UI；战斗与物品属性展示首次登记才挂 |
+| 存档 / 堆叠 / 增产 / 冲突 / 音频 | 常驻 | 2 | 全量反序列化原型 ID 转换、分容器堆叠保护、7 张 `Cargo` 增产表刷新、冲突拦进档、BGM 恢复 |
+
+## 3. 旧库接管与多模组兼容
+
+| 对象 | 实际做法 | 失败回退 / 拦截边界 |
 | --- | --- | --- |
-| 游戏程序集载入前 | [Preloader](../DSPCore.Preloader/Preloader.cs) 检查字段与枚举冲突，避让已启用的 CommonAPI 注入 | 是否把每座建筑都要付出的开销塞进了 `EntityData`？组件应按星球按需分配。 |
-| 插件启动 | [Awake](../DSPCore/Systems/Foundation/Lifecycle/DSPCorePlugin.cs) 安装公共挂点，作者绑定后登记资源和回调。`Start` 重查旧库、条件补丁和 Nebula | 未装 Nebula 时主库能否独立启动？重复激活会不会多装一次？ |
-| `VFPreload.InvokeOnLoadWorkEnded` 前置 | [Data](../DSPCore/Systems/Content/ProtoPipeline/ProtoRegistrationRuntime.cs) 新增内容，统一解析引用并做首轮初始化，接着 `DataUpdates` 修改已有对象 | 一个原料键写错时，整条配方应被拒绝，邻近合法内容仍可用。启动期即时登记与本阶段新增都要查。 |
-| 同一方法后置 | `DataFinalFixes` 调整已有内容。完成最终缓存刷新、建造栏、堆叠、增产与声明检查后进入只读 `DataPostLoad` | 计算器能否查到新配方和原版首产物的对应关系？保留的构建器不能再写。直接拿到的游戏对象依旧可变，框架守卫只覆盖自己的入口。 |
-| 建造、升级、拆除 | [组件](../DSPCore/Authoring/Simulation/Components/README.md) 按实例挂载，升级时重新匹配。蓝图新建需显式提供 `ApplyPrebuild` | 拆除后复用实体编号，新建筑不得继承旧实例。物品稳定键只能标识建筑种类。 |
-| 切档、卸载、退出 | [读档](../DSPCore/Authoring/Simulation/Saves/README.md) 校验内嵌编号快照，缺尾块才回退侧车。模组重置本档状态，按需读历史块。插件销毁时撤销自身补丁、释放图标、恢复音乐 | 即便卸掉堆叠模组，原物品数量和增产点仍须保留。健康尾块也不能掩盖损坏的模组数据。 |
+| **CommonAPI** | 接管分页、按键、本地化到同一注册表；确认新按钮生成后再隐旧按钮；Preloader 避让其字段/枚举 | 任一路由未确认时原样放行旧库，状态记 `Partial` 不报整库接管成功 |
+| **LDBTool** | `PreAdd`/`PostAdd` 路由进 Data 阶段；插库查回同一对象后抑制旧重复写入 | 失败自动回退旧逻辑 |
+| **BuildBarTool** | 按分类路由上排绑定 | 分类存在冲突时整类回落给旧库 |
+| **DSPModSave** | 仅在同实例 + 同方法 + 同键 + 阶段全匹配时去重；支持按需从 `.moddsv` 导入旧块 | 普通旧模组照常读写 `.moddsv` |
+| **RebindBuildBar** | 无 DSPCore 建造栏存档时导入 `CustomBarBind.cfg` 第 1 行玩家覆盖 | 不接管其后续重绑 UI 与写回 |
+| **Nebula** | 主库零硬引用；检测到 Nebula 后懒加载 `DSPCore.NebulaAdapter.bridge`，校验转发来源与成员身份 | 离线发包安全返回 `false`；单机零额外依赖 |
+| **多模组组合** | ① 各自新增自动配号；② 私有键自动带 GUID；③ 建造栏按 10 槽分组、堆叠/增产聚合 | ④ 互斥修改原版或双 `AsVanillaOverhaul()` 阻断新档/继续/读档/可玩 Demo（留主菜单背景演示） |
 
-## 哪些代价在没有订阅时仍然存在？
+## 4. 当前已知硬限制（未隐瞒）
 
-- [工厂更新](../DSPCore/Systems/Simulation/PlanetLifecycle/PlanetLifecycleRuntime.cs) 在多线程任务表中加入 `1710`、`1810`。主线程在 `1400` 分派生产前回调，在 `1700` 生产汇合后、`1751` 运输前分派更新，在 `1800` 研究站输出汇合后、`2000` 分拣前分派后置。工作线程在新增阶段末尾等待。零订阅可跳过遍历，两个同步点仍在，等待耗时待实测。单线程沿用原工厂路径，电力回调可并发，不能操作 Unity 界面。
-- 插件每帧调用音乐、本地化、按键、分页、选择器、联机和更新事件入口。检查提前返回之前的分配、扫描与锁等待。首次登记才安装的补丁也要检查最后一个订阅释放后的行为。
-- [巨构预设](../DSPCore/Authoring/Simulation/MegaStructures/README.md) 在主机或单机分配时执行。抛错会拒绝切换，已写入的几何由作者清理。入房不重建球壳，分配键同步后仍须核对 Nebula 的实际几何和施工进度。
-- [联机选型](../DSPCore/Authoring/Multiplayer/README.md) 中，玩家请求由主机命令校验，获准的变化再同步。迟加入要有快照，按星球加载的数据另走星球请求。远端库存是快照，扣物只操作本机。请求拒绝、断线或回执丢失时须核对谁持有余量，禁止把已排队的余量再退一次。
-
-## 两个模组同时工作
-
-| 场景 | 交换加载顺序后检查 |
-| --- | --- |
-| 各自新增 | 实际编号可变，存档、蓝图和编辑器引用仍指向同一个稳定身份。 |
-| 私有同名 | 两个 `casting` 可共存。按限定键查找失败，不能退回另一方同名对象。 |
-| 共享机制 | 同类建造栏 5+2 可共行，8+8 各占一行，12 拆成 10+2。解锁时不挪位，玩家覆盖优先。 |
-| 排他冲突 | 核实同一原版目标的互斥修改，或双方都声明整体重制。报告双方及对象，阻止新建、继续、读档和可玩演示。主菜单背景演示保留。 |
-
-[旧库路由表](../DSPCore/Compatibility/Takeover/README.md) 按能力给出回落条件。CommonAPI 分页保留既有编号，确认新按钮后才隐藏旧按钮。LDBTool 的前后队列分阶段执行，插入后查回同一对象才抑制重复工作。BuildBarTool 按分类处理上排，冲突时整类回落。DSPModSave 仅在同实例、同处理方法、同键和阶段等条件成立时去重，普通旧模组继续写 `.moddsv`。诊断 `Partial` 意味着已有成功和回落两种调用，不能据此宣布整库接管成功。
-
-<details>
-<summary>展开核对启动安装、首次登记与独立安装调用</summary>
-
-插件启动时直接安装配方槽、矩阵、巨构等补丁。战斗、内容展示及三类科技回调等待首次登记。以下取自插件源码，按调用位置排列。`Install` 表示进入专用安装逻辑，旧库在 Awake 和 Start 各检查一次。实际安装结果需看游戏日志。
-
-<!-- hooks -->
-```text
-Awake -> ProtoRegistrationRuntimePatches
-Awake -> PowerNodeCapacityPatches
-Awake -> RecipeProjectionPatches
-Awake -> MatrixRuntimePatches
-Awake -> UILabWindowMatrixPatches
-Awake -> NewGamePatches
-Awake -> MultiProductRuntimePatches
-Awake -> RecipeSlotRuntimePatches
-Awake -> TechPagePatches
-CombatHooks.OnFirstRegistration -> CombatPatches
-ContentPresentationRuntime.OnFirstRegistration -> ContentPresentationPatches
-TechPageRuntime.OnFirstPredicate -> TechVisibilityPatch
-TechPageRuntime.OnFirstPrerequisiteOverride -> TechPrerequisitePatch
-TechPageRuntime.OnFirstNodeRefresh -> TechNodeRefreshPatch
-Awake -> VeinRuntimePatches
-Awake -> VirtualIconRuntimePatches
-Awake -> IconSetAtlasPatches
-Awake -> CargoIconColors
-Awake -> ModelCapacityPatches
-Awake -> StackRuntimePatches.Install
-Awake -> LogisticsRuntimePatches
-Awake -> MegaAmmoPatches
-Awake -> MegaEnergyPatches
-Awake -> MegaStructureUi
-Awake -> ReceiverPatches
-Awake -> VirtualStatsPatches
-Awake -> VirtualStatsPatches.Production
-Awake -> VirtualStatsView
-Awake -> VirtualStatsView.Projection
-Awake -> BuildBarRuntimePatches
-Awake -> SaveRuntimePatches
-Awake -> ImportIdTranspiler.Install
-Awake -> AchievementRuntimePatches
-Awake -> ErrorRuntimePatches
-Awake -> ConflictAlertRuntime
-Awake -> LocalizationRuntimePatches
-Awake -> ProfilerRuntimePatches
-Awake -> TabRuntimePatches
-Awake -> PickerRuntimePatches
-Awake -> PickerSurfaceUpgrade
-Awake -> RecipeTypeRuntimePatches
-Awake -> UiWindowRuntimePatches
-Awake -> OptionPageRuntimePatches
-Awake -> KeyBindRuntimePatches
-Awake -> EntityLifecycleRuntimePatches
-Awake -> PlanetLifecycleRuntimePatches
-Awake -> BuildingParameterRuntimePatches
-Awake -> BlueprintIdentityPatches
-Awake -> GalaxyLifecycleRuntimePatches
-Awake -> LegacyTakeoverPatches.Install
-Start -> LegacyTakeoverPatches.Install
-```
-<!-- /hooks -->
-
-</details>
-
-<details>
-<summary>展开核对各类型中带 HarmonyTranspiler 特性的编译方法数</summary>
-
-按主 DLL 中声明特性的方法计数。手工传给 Harmony 的无特性方法不在表内。一个方法可以改写多个目标或站点，实际命中位置见 IL 检查。
-
-<!-- transpilers -->
-```text
-BuildBarRuntimePatches 1
-IconSetAtlasPatches 1
-KeyBindRuntimePatches 7
-LocalizationRuntimePatches 1
-LogisticsRuntimePatches 1
-MatrixRuntimePatches 9
-MegaAmmoPatches 2
-MegaEnergyPatches 3
-ModelCapacityPatches 4
-PickerRuntimePatches 4
-PickerSurfaceUpgrade 12
-PlanetLifecycleRuntimePatches 1
-ProfilerRuntimePatches 1
-ReceiverPatches 2
-RecipeProjectionPatches 2
-RecipeSlotRuntimePatches 7
-RecipeTypeRuntimePatches 5
-SaveRuntimePatches 2
-TechPagePatches 7
-TechPrerequisitePatch 2
-TechVisibilityPatch 1
-UILabWindowMatrixPatches 1
-VeinRuntimePatches 5
-VirtualStatsPatches 1
-VirtualStatsView 3
-```
-<!-- /transpilers -->
-
-</details>
+- **`1710`/`1810` 线程屏障**：零订阅时跳过回调遍历，但任务表里的两个主线程同步点仍常驻，后期大厂档耗时**尚未实机测量**。
+- **启动常驻面偏宽**：除 5 个小钩子外，巨构、矩阵、超 6 原料、矿脉、图集等均在 `Awake` 默认安装（存档重映射与堆叠降容保护因卸载后仍需生效不能简单按注册数为 0 关闭，但其余重型扩展后续应评估按需挂点）。
+- **巨构预设与联机边界**：`.BuildPreset(...)` 回调抛错会拒绝分配，但已写入原版的半成品球壳几何不会自动回滚；入房同步分配键后，球壳几何与施工进度仍依赖 Nebula 具体路径。
+- **`DataPostLoad` 只读边界**：框架拦截自身写入入口，但直接取出的原版 `ItemProto`/`RecipeProto` 字段在 C# 层仍可变。

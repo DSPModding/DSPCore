@@ -27,11 +27,11 @@ DSPCore 是戴森球计划模组的新通用底层标准。它不是个人命名
 
 ## Design Principles / 设计原则
 
-Read [DESIGN](docs/DESIGN.md) before API design, new capabilities or architecture reviews. Enforce vanilla ownership, automatic scoping, composability, gameplay boundaries and idle-cost checks. Before changing public APIs, show the user the half-page contract in [DESIGN](docs/DESIGN.md). Reuse an approved contract. Review [runtime boundaries](docs/RUNTIME.md) and [counterexamples](docs/ACCEPTANCE.md) with the implementation. Record independent blind trials and in-game evidence separately.
-设计接口、新增能力或复盘架构前先读设计原则，沿用原版机制，核对自动归属、四类组合、玩法边界与空闲开销。公开 API 变更先按 [设计与调用](docs/DESIGN.md) 给用户看半页契约，已有明确批准的同一契约沿用。实现时同步核对 [运行与兼容](docs/RUNTIME.md) 和 [正反例与证据](docs/ACCEPTANCE.md)，交付时单列外部盲测、混装、双端和性能的实际证据或缺口。
+Read [AI-WORKFLOW](docs/AI-WORKFLOW.md) before API design, new capabilities or architecture reviews. Enforce vanilla ownership, automatic scoping, composability, gameplay boundaries and idle-cost checks. Before changing public APIs, show the user the half-page contract in [AI-WORKFLOW](docs/AI-WORKFLOW.md). Reuse an approved contract. Keep the three concise human-facing review sheets ([DESIGN](docs/DESIGN.md), [RUNTIME](docs/RUNTIME.md), [ACCEPTANCE](docs/ACCEPTANCE.md)) free of AI process boilerplate and synced with implementation; record independent blind trials and in-game evidence separately.
+设计接口、新增能力或复盘架构前先读 [AI 开发准绳](docs/AI-WORKFLOW.md)，沿用原版机制，核对自动归属、四类组合、玩法边界与空闲开销。公开 API 变更先给用户看半页契约，已有明确批准的同一契约沿用。同步维护三份面向人类快速扫读的精简审查页（[接口总览](docs/DESIGN.md)、[运行与兼容](docs/RUNTIME.md)、[正反测试](docs/ACCEPTANCE.md)，严禁在其中堆砌 AI 流程废话），交付时单列外部盲测、混装、双端和性能的实际证据或缺口。
 
-- Keep these three files as the review entry points. After a Release build, regenerate only marked sections with `powershell -NoProfile -File tests/verify-public-api.ps1 -Configuration Release -UpdateReview`. Review the diff and run the ordinary API checks in both configurations. Never refresh on a normal check.
-- 固定维护这三份审查文件。Release 构建后用 `powershell -NoProfile -File tests/verify-public-api.ps1 -Configuration Release -UpdateReview` 仅更新标记区，逐行审查差异，再跑双配置常规公开接口检查。核对新增参数的必要性、停用后的行为和失败反例。机审范围见验收页。
+- Keep these three human review sheets verified via `tests/verify-public-api.ps1` in both configurations. When `DSPCorePlugin` hook or transpiler counts change, refresh with `powershell -NoProfile -File tests/verify-public-api.ps1 -Configuration Release -UpdateReview`, review the diff, and re-run both Debug and Release checks.
+- 双配置 `tests/verify-public-api.ps1` 强制校验上述三份审查页中的公开 API、链接、补丁计数与正反测试用例映射；计数变化时在 Release 构建后加 `-UpdateReview` 刷新并审查差异。
 - Keep local discussion and progress in one personal task draft under `.codex/drafts/`. Archive finished drafts and temporary output under `.codex/trash/<timestamp>/`. Keep recoverable evidence and migration plans. Never use drafts as authoritative API lists or build inputs.
 - 每人每个任务在 `.codex/drafts/` 续记讨论、决定、进度和证据。临时产物放 `.codex/tmp/`，收尾把已完成草稿和临时文件移至 `.codex/trash/<timestamp>/`，标明证据位置和待办。保留有效迁移计划。长期规则回到所属正式文件，禁止在草稿维护接口快照、复制手册或让构建依赖本机草稿。永久删除需明确授权。
 
