@@ -39,4 +39,4 @@
    - ④ 计算器只读模组（`DataPostLoad`、全量配方/机器/特殊过程/增产加速/耗电与 `Production.Version` 刷新）；
    - ⑤ C# 代码 vs 编辑器 JSON 一致性与错误字段诊断；
    - ⑥ 联机守恒（扣本机 10 铁块改建筑模式，同步全员与迟加入，拒绝不丢物、断线重连、未加载星球）。
-5. **版本兼容**：分别守护源码兼容、已编译 DLL 二进制兼容、存档、私有数据、联机协议与编辑器文件格式；改动公开接口、挂点或测试覆盖后同步更新 [docs/review/modules.json](review/modules.json) 并运行 `verify-public-api.ps1 -Configuration Release -UpdateReview` 刷新 [review-data.js](review/review-data.js)，再通过双配置校验。
+5. **版本兼容**：分别守护源码兼容、已编译 DLL 二进制兼容、存档、私有数据、联机协议与编辑器文件格式；改动公开接口、挂点或测试覆盖后同步更新 [docs/review/modules.json](review/modules.json) 并运行 `verify-public-api.ps1 -Configuration Release -UpdateReview` 刷新单文件 [index.html](review/index.html)，再通过双配置校验。
