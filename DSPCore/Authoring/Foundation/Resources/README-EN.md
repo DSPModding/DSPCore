@@ -3,14 +3,14 @@
 Bind the mod once in `Awake` to share a resource directory and assembly across icons, translations and audio. DSPCore resolves paths, caches assets and updates the game's text when the player changes languages.
 
 ```csharp
-var mod = DspCore.Bind(this).Assets("assets").UseResourceAssembly("Example.Resource.dll");
+var mod = DspCore.Bind(this).UseResourceAssembly("Example.Resource.dll");
 mod.Resources.MountResourceAssembly("Example.Icons", "Assets/example/icons/");
 mod.Localization.SetDefaultLanguage("zh-CN").Load("Example.Locale");
 ```
 
 ## Files and assemblies
 
-`Assets("assets")` sets the resource root relative to the plugin directory. Repeating the call still resolves from the plugin directory. Use `mod.Resources.ResolvePath("tables/items.json")` to build a path. Check the result of `TryResolveExistingFile`, `TryReadBytes` or `TryOpenRead` when reading files. Close any stream you open.
+The disk resource root defaults to the plugin directory. When a mod keeps many loose files under one subfolder, optionally call `mod.Resources.SetRootDirectory("assets")` (repeated calls always resolve from the plugin directory). Use `mod.Resources.ResolvePath("tables/items.json")` to build a path. Check the result of `TryResolveExistingFile`, `TryReadBytes` or `TryOpenRead` when reading files. Close any stream you open.
 
 Embedded resources default to the plugin assembly. `UseResourceAssembly` accepts a file name, path or loaded `Assembly`. Place the companion DLL under the resource root or next to the plugin. A failed load throws and preserves the previous selection. Each context keeps its own selection. `mod.Assembly` still identifies the plugin. Switching affects subsequent loads and leaves existing banks, mounts and registered text intact. Use `mod.UseResourceAssembly(mod.Assembly)` to switch back.
 

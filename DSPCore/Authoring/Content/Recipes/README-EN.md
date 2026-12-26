@@ -13,8 +13,8 @@ Sorters can retrieve ammunition for the seventh and later recipe ingredients fro
 ## Capability: Object-Centric Registration
 
 ```csharp
-var mod = DspCore.Bind(this).Assets("assets/icons");
-mod.Resources.MountIconDirectory(".", "Assets/ExampleRecipes/");
+var mod = DspCore.Bind(this);
+mod.Resources.MountIconDirectory("assets/icons", "Assets/ExampleRecipes/");
 recipeProto.IconPath = "Assets/ExampleRecipes/example-recipe";
 
 recipeProto

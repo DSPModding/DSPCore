@@ -8,12 +8,11 @@ Total conversions use `DspCore.Bind(this).AsVanillaOverhaul()`. Two total conver
 
 ```csharp
 var mod = DspCore.Bind(this)
-    .Assets("assets")
     .Exclusive(ExclusiveDomain.TechTreeOverhaul)
     .SetCompetitiveUploadBlocked();
 ```
 
-Each call applies immediately and returns the same `ModContext`. Later failures leave earlier settings in effect. Binding the same plugin instance again returns that context. Set `Assets` before registering resources. Relative paths always start at the plugin directory. Migrate old binding arguments and callbacks to chained calls and recompile.
+Each call applies immediately and returns the same `ModContext`. Later failures leave earlier settings in effect. Binding the same plugin instance again returns that context. When a mod keeps many loose files in a subfolder, call `mod.Resources.SetRootDirectory("assets")` before registering resources; relative paths always start at the plugin directory. Migrate old binding arguments and callbacks to chained calls and recompile.
 
 DSPCore blocks new games, continuation and loading when a plugin with a hard dependency fails to bind, different assemblies share one GUID, exclusive resources conflict, or multiple total conversions are active. An unbound optional dependency or assembly reference alone generates a log warning. The menu demo can still run. See [conflict governance](../Diagnostics/README-EN.md#conflict-governance).
 

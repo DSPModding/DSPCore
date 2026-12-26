@@ -95,8 +95,8 @@
       "apis": [
         { "class": "DspCore", "methods": ["Bind"] },
         { "class": "ModContext", "methods": ["SetDisplayName"] },
-        { "class": "ModResources", "methods": ["UseResourceAssembly", "Assets"] },
-        { "class": "ModResourcePack", "methods": ["MountIconDirectory", "MountResourceAssembly", "MountAssetBundle", "AudioBank"] },
+        { "class": "ModResources", "methods": ["UseResourceAssembly"] },
+        { "class": "ModResourcePack", "methods": ["SetRootDirectory", "MountIconDirectory", "MountResourceAssembly", "MountAssetBundle", "AudioBank"] },
         { "class": "ModLocalization", "methods": ["SetDefaultLanguage", "Load", "LoadTable", "SetText", "SetTexts"] }
       ],
       "runtimeFlow": [

@@ -18,7 +18,8 @@ internal static partial class Program
         {
             System.IO.File.WriteAllBytes(System.IO.Path.Combine(root, "icons", "example-recipe.png"),
                 Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="));
-            var mod = DspCore.Bind("example.recipe", ModKind.Standard).Assets(root);
+            var mod = DspCore.Bind("example.recipe", ModKind.Standard);
+            mod.Resources.SetRootDirectory(root);
             ExampleMod.RecipeAuthoringChainExample.Register(mod, recipe, TabSlot.Vanilla(1));
             ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
         }

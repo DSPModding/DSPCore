@@ -8,12 +8,11 @@
 
 ```csharp
 var mod = DspCore.Bind(this)
-    .Assets("assets")
     .Exclusive(ExclusiveDomain.TechTreeOverhaul)
     .SetCompetitiveUploadBlocked();
 ```
 
-每一步立即生效并返回同一个 `ModContext`。后续调用失败时保留已生效的设置。对同一个插件实例重复绑定会返回原上下文。请在注册资源前设置 `Assets`，重复设置时相对路径始终从插件目录计算。旧版绑定参数和回调改为链式调用后需重新编译。
+每一步立即生效并返回同一个 `ModContext`。后续调用失败时保留已生效的设置。对同一个插件实例重复绑定会返回原上下文。若大量外部散文件放在子目录，可在注册资源前调用 `mod.Resources.SetRootDirectory("assets")`，重复设置时相对路径始终从插件目录计算。旧版绑定参数和回调改为链式调用后需重新编译。
 
 硬依赖 DSPCore 的插件未绑定、同一 GUID 对应多个程序集、实际资源独占冲突或多个整体重制模组并存时，DSPCore 会在主菜单说明原因并拦截新游戏、继续游戏和读档。仅声明软依赖或引用程序集而未绑定只会收到日志提示。主菜单演示仍可运行。见[冲突检查](../Diagnostics/README.md#模组冲突)。
 

@@ -319,7 +319,8 @@ internal static class IconMountIntegrityTests
     private static void CheckResourcePaths(string root, Sprite vanilla, Sprite other)
     {
         const string path = "Icons/Tech/1134";
-        var mod = DspCore.Bind("mod.fe", ModKind.Standard, root).Assets(".");
+        var mod = DspCore.Bind("mod.fe", ModKind.Standard, root);
+        mod.Resources.SetRootDirectory(".");
         mod.RegisterTab("FE.Tab", "分馏页面", path);
         var tab = DspCore.Tabs.GetAll().Single(t => t.Id == "FE.Tab");
         True(Icons.TryGet(tab.IconId, out var icon));

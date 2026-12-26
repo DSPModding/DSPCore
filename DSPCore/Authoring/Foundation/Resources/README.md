@@ -3,14 +3,14 @@
 在插件 `Awake` 中绑定一次模组，图标、翻译和音频就能共用资源目录和程序集。DSPCore 负责解析路径、缓存资源、登记翻译并在游戏切换语言时更新文本。
 
 ```csharp
-var mod = DspCore.Bind(this).Assets("assets").UseResourceAssembly("Example.Resource.dll");
+var mod = DspCore.Bind(this).UseResourceAssembly("Example.Resource.dll");
 mod.Resources.MountResourceAssembly("Example.Icons", "Assets/example/icons/");
 mod.Localization.SetDefaultLanguage("zh-CN").Load("Example.Locale");
 ```
 
 ## 文件与程序集
 
-`Assets("assets")` 相对插件目录设置资源根。重复调用仍从插件目录解析。用 `mod.Resources.ResolvePath("tables/items.json")` 拼接路径，用 `TryResolveExistingFile`、`TryReadBytes` 或 `TryOpenRead` 查找和读取文件。读取失败时检查返回值，打开的流由调用方关闭。
+资源根目录默认为插件所在目录。若大量外部文件集中在子目录，可按需调用 `mod.Resources.SetRootDirectory("assets")`（重复调用始终从插件目录解析）。用 `mod.Resources.ResolvePath("tables/items.json")` 拼接路径，用 `TryResolveExistingFile`、`TryReadBytes` 或 `TryOpenRead` 查找和读取文件。读取失败时检查返回值，打开的流由调用方关闭。
 
 默认读取插件程序集内的嵌入资源。`UseResourceAssembly` 接受文件名、路径或已加载的 `Assembly`。可把附属 DLL 放在资源根或插件旁。加载失败会抛出异常，之前的选择继续生效。每个上下文分别保存选择，`mod.Assembly` 仍代表插件。再次选择只影响后续加载，已创建的音频包、已挂载的图标和已登记的译文都保留。切回插件时用 `mod.UseResourceAssembly(mod.Assembly)`。
 

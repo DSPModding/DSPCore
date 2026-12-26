@@ -13,11 +13,13 @@ namespace DSPCore;
 public sealed partial class ModResourcePack
 {
     private readonly Assembly ownerAssembly;
+    private readonly string baseDirectory;
 
     internal ModResourcePack(string ownerModGuid, string rootPath, Assembly assembly)
     {
         OwnerModGuid = ownerModGuid;
-        RootPath = Normalize(rootPath);
+        baseDirectory = Normalize(rootPath);
+        RootPath = baseDirectory;
         ownerAssembly = assembly;
         Assembly = assembly;
     }
@@ -39,6 +41,15 @@ public sealed partial class ModResourcePack
     /// Default assembly for embedded resources.
     /// </summary>
     public Assembly Assembly { get; internal set; }
+
+    /// <summary>设置磁盘资源根目录，相对路径始终从插件目录解析。Sets the disk resource root directory, always resolving relative paths from the plugin directory.</summary>
+    public ModResourcePack SetRootDirectory(string path)
+    {
+        var root = ResourcePaths.Combine(baseDirectory, ModContext.RequireText(path, nameof(path)));
+        DspCore.Resources.RegisterResource(new ResourceDescriptor(OwnerModGuid + ".root", OwnerModGuid, OwnerModGuid, root));
+        RootPath = root;
+        return this;
+    }
 
     /// <summary>
     /// 登记这个资源包的根路径。

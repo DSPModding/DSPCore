@@ -53,7 +53,7 @@ internal static partial class Program
         Directory.CreateDirectory(root);
         try
         {
-            mod.Assets(root);
+            mod.Resources.SetRootDirectory(root);
             Reject<FileNotFoundException>(() => mod.ImportContentFile("content.json"));
             var path = Path.Combine(root, "content.json");
             File.WriteAllText(path, hidden.Replace("gridIndex\":0", "gridIndex\":1101").Replace("fp1", ""));

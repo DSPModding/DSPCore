@@ -1,8 +1,8 @@
 # 本地 JSON / Local JSON
 
-在 Awake 中调用 `JsonLocalizationExample.Register(DspCore.Bind(this).Assets("assets"))`。在 assets 下放置这两个 UTF-8 文件，DSPCore 会自动解析。
+在 Awake 中先调用 `mod.Resources.SetRootDirectory("assets")`，再调用 `JsonLocalizationExample.Register(mod)`。在 assets 下放置这两个 UTF-8 文件，DSPCore 会自动解析。
 
-Call `JsonLocalizationExample.Register(DspCore.Bind(this).Assets("assets"))` in Awake. DSPCore reads these two UTF-8 files under assets with its built-in parser.
+Call `mod.Resources.SetRootDirectory("assets")` and then `JsonLocalizationExample.Register(mod)` in Awake. DSPCore reads these two UTF-8 files under assets with its built-in parser.
 
 | 文件 / File | 内容 / Contents |
 | --- | --- |

@@ -19,16 +19,6 @@ public static partial class ModResources
     /// <summary>按虚拟路径查找已挂载的精灵。Finds a mounted sprite by virtual path.</summary>
     public static bool TryGetIcon(string path, out UnityEngine.Sprite sprite) => VirtualIcons.TryGet(path, out sprite);
 
-    /// <summary>设置资源根目录，相对路径始终从插件目录解析。Sets the asset root, resolving relative paths from the plugin directory.</summary>
-    public static ModContext Assets(this ModContext mod, string path)
-    {
-        if (mod == null) throw new ArgumentNullException(nameof(mod));
-        var root = ResourcePaths.Combine(mod.PluginDirectory, ModContext.RequireText(path, nameof(path)));
-        DspCore.Resources.RegisterResource(new ResourceDescriptor(mod.Guid + ".root", mod.Guid, mod.Guid, root));
-        mod.Resources.RootPath = root;
-        return mod;
-    }
-
     /// <summary>从文件选择本模组的附属资源程序集，返回当前上下文。Selects this mod's companion resource assembly from a file and returns the current context.</summary>
     public static ModContext UseResourceAssembly(this ModContext mod, string dllPathOrFileName)
     {

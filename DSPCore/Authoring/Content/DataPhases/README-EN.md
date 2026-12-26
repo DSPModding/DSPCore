@@ -23,7 +23,7 @@ Copy one [localized Vanilla.cs template](../../../../Templates/Vanilla/) into yo
 
 After binding in `Awake`, choose one [import source](Examples/ContentImportExample.cs) and import each declaration once.
 
-- `mod.ImportContentFile("content.json")` reads from the mod resource root and respects `.Assets(...)`.
+- `mod.ImportContentFile("content.json")` reads from the mod resource root and respects `mod.Resources.SetRootDirectory(...)`.
 - `mod.ImportEmbeddedContent("Example.Assets.content.json")` uses the assembly selected by `mod.UseResourceAssembly`, defaulting to the plugin assembly. Pass `assembly:` to override it for a single import.
 - `mod.ImportContent(json)` accepts JSON text directly.
 

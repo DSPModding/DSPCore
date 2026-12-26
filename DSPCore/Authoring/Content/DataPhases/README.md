@@ -23,7 +23,7 @@
 
 在 `Awake` 绑定后，为每份内容选择一种[导入方式](Examples/ContentImportExample.cs)，调用一次。
 
-- `mod.ImportContentFile("content.json")` 从模组资源根读取文件，沿用 `.Assets(...)` 设置。
+- `mod.ImportContentFile("content.json")` 从模组资源根读取文件，沿用 `mod.Resources.SetRootDirectory(...)` 设置。
 - `mod.ImportEmbeddedContent("Example.Assets.content.json")` 按完整清单资源名读取 `mod.UseResourceAssembly` 选定的程序集，默认使用插件程序集。`assembly:` 只覆盖本次导入。
 - `mod.ImportContent(json)` 直接接收 JSON 文本。
 

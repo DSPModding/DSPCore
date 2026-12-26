@@ -9,8 +9,8 @@ public sealed class QuantumPlugin : BaseUnityPlugin
 {
     private void Awake()
     {
-        var mod = DspCore.Bind(this).Assets("assets");
-        mod.Resources.MountIconDirectory("icons", "Assets/quantum/");
+        var mod = DspCore.Bind(this);
+        mod.Resources.MountIconDirectory("assets/icons", "Assets/quantum/");
 
         string Name(string key, string zh, string en)
         {

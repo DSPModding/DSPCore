@@ -83,10 +83,11 @@ internal static partial class Program
         Equal(ModKind.Standard, standard.Kind, "ordinary plugin only needs its instance");
         Equal("demo", standard.RootPath, "default assets beside the plugin");
         var pack = standard.Resources;
-        True(ReferenceEquals(standard, standard.Assets("art").Assets("assets")), "configuration keeps the same context");
+        True(ReferenceEquals(pack, pack.SetRootDirectory("art").SetRootDirectory("assets")), "root directory configuration keeps the same resource pack");
         Equal("demo/assets", pack.RootPath, "repeated paths are relative to the plugin, including earlier pack references");
-        Reject<ArgumentException>(() => standard.Assets(" "));
+        Reject<ArgumentException>(() => pack.SetRootDirectory(" "));
         Equal("demo/assets", standard.RootPath, "invalid directory preserves the last root");
+        False(typeof(ModResources).GetMethods().Any(m => m.Name == "Assets"), "ambiguous ModContext.Assets helper stays removed");
         Equal(0, Diagnostics.GetExclusiveDomainClaims().Count, "ordinary binding claims no overhaul domain");
         False(typeof(Veins).GetMethods().Any(m => m.Name == "SetColor" && m.GetParameters()[0].ParameterType == typeof(string)), "vein color must take its owner from mod");
         var plugins = BepInEx.Bootstrap.Chainloader.PluginInfos;
@@ -102,9 +103,10 @@ internal static partial class Program
         Reject<ArgumentException>(() => ExclusiveDomain.Custom(" VANILLA:OVERHAUL "));
         Reject<ArgumentException>(() => ExclusiveDomain.Custom(" Resource:vein:1 "));
         False(Achievements.ShouldBlockCompetitiveUpload() || DspCore.Achievements.ShouldBlockAchievementAccess(), "invalid configuration leaves policies untouched");
-        var bound = DspCore.Bind(plugin).AsVanillaOverhaul().Assets("art")
+        var bound = DspCore.Bind(plugin).AsVanillaOverhaul()
             .CompatibleWith(ExclusiveDomain.GalaxyGeneration, "ally").Exclusive(ExclusiveDomain.GalaxyGeneration)
             .SetCompetitiveUploadBlocked(true).SetVanillaAchievementsEnabled(false, "sandbox");
+        bound.Resources.SetRootDirectory("art");
         True(bound.RootPath.EndsWith("art") && Achievements.ShouldBlockCompetitiveUpload() && DspCore.Achievements.ShouldBlockAchievementAccess(), "binding commits assets and both policies");
         True(Diagnostics.GetExclusiveDomainClaims().Single(c => c.DomainId == ExclusiveDomain.GalaxyGeneration.Id).CompatibleModGuids.Contains("ally"), "compatibility can precede a claim");
         Equal("a", bound.Guid, "plugin identity comes from metadata");
