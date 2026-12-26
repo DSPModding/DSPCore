@@ -5,14 +5,14 @@
       "step": "01",
       "title": "加载游戏前",
       "when": "Preloader",
-      "summary": "注入 PrefabDesc.customData 及两个预留枚举值（ERecipeType=20、EItemType=100）；检测到启用的 CommonAPIPreloader 时避让其已有注入。"
+      "summary": "向原版类型补齐扩展槽位与预留枚举值（ERecipeType=20、EItemType=100），早于游戏与插件加载。"
     },
     {
       "id": "startup",
       "step": "02",
       "title": "插件启动",
       "when": "Awake / Start",
-      "summary": "作者调用 DspCore.Bind(this) 一次，后续全部调用自动带本模组 GUID。Start 阶段完成旧库接管检测、条件补丁与 Nebula 适配器的按需懒加载。"
+      "summary": "插件调用 DspCore.Bind(this) 一次，注册资源、翻译、设置、事件与各阶段回调。"
     },
     {
       "id": "datapipeline",
@@ -26,21 +26,21 @@
       "step": "04",
       "title": "运行期 60Hz",
       "when": "工厂与星系 Tick",
-      "summary": "多线程下在生产汇合后(1710)与研究站输出后(1810)提供主线程独占安全回调，工作线程此时静止；电力回调随原版多线程并发，不可操作 UI。"
+      "summary": "多线程下在生产汇合后(1710)与研究站输出后(1810)提供主线程独占回调；电力回调随原版多线程并发，不可操作 UI。"
     },
     {
       "id": "building",
       "step": "05",
       "title": "建造与蓝图",
       "when": "PlanetFactory",
-      "summary": "自定义组件按星球稀疏表挂载；升级重匹配；拆除即清，复用实体 ID 不继承旧实例。仅含模组内容的分享蓝图追加压缩尾块，纯原版蓝图保持原样。"
+      "summary": "实体建造、升级、拆除触发自定义组件回调（复用实体 ID 不继承旧实例）；蓝图复制与预建筑落盘触发蓝图块回调。"
     },
     {
       "id": "save",
       "step": "06",
       "title": "存档与卸载",
       "when": "GameSave / OnDestroy",
-      "summary": "读档先验内嵌身份快照（缺尾块才回退 .dspcore 侧车），在原版反序列化前一次性完成跨编号重映射，再调各模组 Load(reader)。卸载堆叠模组后仍保留超量库存与增产点。"
+      "summary": "读档在原版反序列化前一次性完成跨编号重映射，再调各模组 Load(reader)。卸载堆叠模组后仍保留超量库存与增产点。"
     }
   ],
   "decisions": [
@@ -76,14 +76,6 @@
     "长档数据守恒：真实存档交换模组加载顺序重映射、卸载堆叠模组前后箱子/背包/增产点数核对、跨配置蓝图导入。",
     "混装与联机实机：CommonAPI + LDBTool + BuildBarTool + DSPModSave + 老模组集群混装；当前版本 Nebula 主客机满包退款与断线重连。",
     "外部 AI 盲测：仅给 Release ZIP（不给源码），跑 6 组独立开发任务检验陌生作者真实上手卡点。"
-  ],
-  "legacyCompat": [
-    { "name": "CommonAPI", "route": "分页、按键、本地化路由到同一注册表；确认新按钮生效后再隐旧按钮；Preloader 自动避让字段/枚举。", "fallback": "任一能力未确认时放行旧库，诊断标 Partial。" },
-    { "name": "LDBTool", "route": "PreAdd / PostAdd 路由进 Data 阶段；插入后查回同一对象才抑制旧库重复写入。", "fallback": "失败自动回落原逻辑。" },
-    { "name": "BuildBarTool", "route": "按分类路由上排建造栏绑定。", "fallback": "分类冲突时整类回落旧库。" },
-    { "name": "DSPModSave", "route": "仅同实例 + 同方法 + 同键 + 同阶段全匹配时去重；支持按需从 .moddsv 导入旧块。", "fallback": "普通旧模组照常读写 .moddsv。" },
-    { "name": "RebindBuildBar", "route": "无 DSPCore 建造栏存档时导入 CustomBarBind.cfg 第 1 行覆盖。", "fallback": "不接管后续改绑界面与写回。" },
-    { "name": "Nebula", "route": "主库零硬引用；检测到后懒加载 bridges/DSPCore.NebulaAdapter.bridge。", "fallback": "离线调用发包安全返回 false。" }
   ],
   "modules": [
     {
@@ -156,7 +148,7 @@
         { "step": "1", "title": "成就与上传分离", "desc": "只禁排行榜上传时，本地与 Steam/Rail/XGP 原版成就仍正常解锁。" },
         { "step": "2", "title": "冲突自动拦进档", "desc": "两模组同改同一原版目标或双声明 AsVanillaOverhaul() 时，阻止新建、继续、读档与可玩 Demo，保留主菜单背景演示。" },
         { "step": "3", "title": "条件补丁", "desc": "RequirePlugin 满足才打补丁；DSPCore 已启动时晚注册立即尝试应用。" },
-        { "step": "4", "title": "无锁互操作与报错复制", "desc": "Interop 写时复制订阅数组零分配；报错窗带 Copy 按钮输出完整模组、冲突与实体上下文。" }
+        { "step": "4", "title": "跨模组互操作与报错复制", "desc": "服务、命令、事件按统一键分发；报错窗附带 Copy 按钮输出完整模组、冲突与实体上下文。" }
       ],
       "multiMod": "冲突检测与注册先后顺序无关；已适配的伙伴可通过 CompatibleWith(domain, partnerGuid) 声明放行。",
       "legacyNote": "与旧库共存时，诊断报告展示每个旧库能力的实际路由状态（Routed / Partial / Fallback）。",
@@ -204,7 +196,7 @@
         { "step": "4", "title": "DataPostLoad 只读与 JSON 导入", "desc": "计算器等在 DataPostLoad 读最终结果；ContentFile 导入与 C# 共用同一套严格字段校验。" }
       ],
       "multiMod": "各模组新建原型自动分配不冲突编号；跨模组查找用 other.mod:key；同阶段支持显式 After/Before 排序。",
-      "legacyNote": "LDBTool 的 PreAdd / PostAdd 队列路由进同一套 Data 管线，查回同对象后抑制重复插库。",
+      "legacyNote": "LDBTool 的 PreAdd / PostAdd 原型并入同一套 Data 管线，不重复插库。",
       "limits": [
         "DataPostLoad 直接拿到的原版 ItemProto / RecipeProto 对象在 C# 层仍可变。"
       ],
@@ -328,7 +320,7 @@
         { "step": "3", "title": "玩家覆盖优先", "desc": "左 Ctrl+点选重绑、Alt 清空、双键还原默认；首次无 DSPCore 建造栏存档时导入 RebindBuildBar 第 1 行。" }
       ],
       "multiMod": "双模组同装时建造栏 5+2 可共行、8+8 分行、12 拆 10+2，换序结果稳定；同名分页按 GUID 隔离。",
-      "legacyNote": "CommonAPI 分页与 BuildBarTool 绑定路由进同一注册表，确认新界面后再隐藏旧按钮，冲突时回落旧库。",
+      "legacyNote": "CommonAPI 分页与 BuildBarTool 绑定并入同一套分页与建造栏，不出现重复按钮。",
       "limits": [
         "完全不复用原版 UI*Picker 的第三方自建界面仍需单独 adapter。"
       ],
@@ -514,7 +506,7 @@
       "runtimeFlow": [
         { "step": "1", "title": "堆叠按容器查表", "desc": "按玩家背包/箱子/物流塔等独立范围聚合，卸载模组容量回落后仍保留已有超量数量与增产点数。" },
         { "step": "2", "title": "增产表边界刷新", "desc": "7 张 Cargo 数值表只在生命周期或设置切换时同步刷新，沿用原版 1/40 步长，模拟 Tick 不增加额外计算。" },
-        { "step": "3", "title": "战斗按需挂载", "desc": "无人调用 RegisterCombatHooks 时完全不打战斗补丁。" }
+        { "step": "3", "title": "战斗按需挂载", "desc": "未调用 RegisterCombatHooks 时不挂载战斗补丁。" }
       ],
       "multiMod": "多个堆叠/增产修饰器由玩家在设置页选聚合策略（叠加/取最大等），切换即刻生效。",
       "legacyNote": "替代各模组各自覆盖 Cargo 表或硬改 StorageComponent 导致的互相覆盖与卸载丢物。",
@@ -640,7 +632,7 @@
       "id": "multiplayer",
       "domain": "模拟与联机",
       "name": "多人联机（可选 Nebula 软桥接）",
-      "summary": "主库零 Nebula 引用，提供低代码状态同步、主机命令、星球数据、本机扣物与重连待领队列。",
+      "summary": "主库不强依赖 Nebula，提供状态同步、主机命令、星球数据、本机扣物与重连待领队列。",
       "patchMode": "条件懒加载 NebulaAdapter",
       "transpilerTypes": [],
       "vanillaTargets": ["NebulaModel / NebulaWorld (仅安装 Nebula 时加载)"],
@@ -655,7 +647,7 @@
         "同时暴露 8 个联机注册入口，面对“点按钮同步建筑模式”这类高频需求时作者容易犹豫该选哪个，是否收敛推荐主路。"
       ],
       "runtimeFlow": [
-        { "step": "1", "title": "可选单包懒加载", "desc": "主库不引用 NebulaAPI；离线发包返回 false；检测到 Nebula 时加载 bridges/DSPCore.NebulaAdapter.bridge。" },
+        { "step": "1", "title": "可选联机桥接", "desc": "未装 Nebula 时单机正常运行（发包返回 false）；检测到 Nebula 时自动启用联机桥接。" },
         { "step": "2", "title": "握手摘要与防伪造", "desc": "握手摘要压在 123 字节断连限内；转发处理器严校来源与已确认成员，防客机伪造主机广播。" },
         { "step": "3", "title": "物权守恒与重连补发", "desc": "扣物只走本机；主机发物满包自动转入重连余量队列，切档清空挂起请求。" }
       ],
@@ -683,9 +675,9 @@
       "examples": [],
       "apis": [],
       "runtimeFlow": [
-        { "step": "1", "title": "能力级探测", "desc": "逐个核验旧库实际程序集与方法签名，仅检测到插件不按已接管处理。" },
-        { "step": "2", "title": "路由进同一实现", "desc": "把旧入口注册的分页、按键、翻译、原型、建造栏与指定存档路由进 DSPCore 注册表。" },
-        { "step": "3", "title": "确认生效再抑重", "desc": "确认新侧结果成立后才隐藏旧按钮或跳过旧重复处理，失败整项回落旧库并记录 Partial。" }
+        { "step": "1", "title": "界面与按键合并", "desc": "CommonAPI 的分页、按键、本地化与 BuildBarTool 建造栏并入 DSPCore，不出现重复按钮或冲突热键。" },
+        { "step": "2", "title": "原型统一入库", "desc": "LDBTool 注册的原型并入 DSPCore Data 阶段，与新模组共享编号表且不重复插入。" },
+        { "step": "3", "title": "存档保留兼容", "desc": "未迁移的 DSPModSave 老模组照常读写 .moddsv；迁移后的新模组可按需导入旧 .moddsv 块。" }
       ],
       "multiMod": "旧模组与新 DSPCore 模组共享同一套分页/建造栏/原型编号表，不产生双重按钮或重复插库。",
       "legacyNote": "只管重叠底层能力，不维护单个老模组，也不复刻已废弃旧命名空间转发层。",

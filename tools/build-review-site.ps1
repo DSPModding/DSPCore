@@ -275,7 +275,6 @@ try {
         lifecycleStages = (As-List $config.lifecycleStages)
         decisions       = (As-List $config.decisions)
         inGameBacklog   = (As-List $config.inGameBacklog)
-        legacyCompat    = (As-List $config.legacyCompat)
         modules         = (As-List $builtModules)
     }
 
