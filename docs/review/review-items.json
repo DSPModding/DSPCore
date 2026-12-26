@@ -12,11 +12,12 @@
     "lang": "csharp",
     "snippet": "mod.UseResourceAssembly(\"Example.Resource.dll\");\nmod.Resources.MountResourceAssembly(\"Example.Icons\", \"Assets/example/icons/\");\nmod.Localization.SetDefaultLanguage(\"zh-CN\").Load(\"Example.Locale\");",
     "score": 2,
-    "note": "这个不对。",
+    "note": "路径取资源是解耦的，使用任何资源都通过相对路径字符串；不管从 DLL、AssetBundle 还是目录读取，打开来源就应该返回同一个资源对象。",
     "status": "proposed",
-    "proposalSummary": "问题：1) 第 1 行已用 UseResourceAssembly 选定程序集，第 2 行却仍叫 MountResourceAssembly，但它既不传程序集、也只挂嵌入 PNG 图标（参数 Example.Icons 是清单前缀而非程序集名），和 MountIconDirectory 不对称；2) 最短示例里 SetDefaultLanguage 属可选回退覆盖，常规 8 国翻译可省。拟改：将 MountResourceAssembly 更名为 MountEmbeddedIcons（从当前选定程序集挂嵌入 PNG，嵌入主 DLL 时也名副其实），保持 UseResourceAssembly 挂在 mod 上供 Resources / Localization / AudioBank / ImportEmbeddedContent 共用。",
-    "proposalCode": "mod.UseResourceAssembly(\"Example.Resource.dll\");\nmod.Resources.MountEmbeddedIcons(\"Example.Icons\", \"Assets/example/icons/\");\nmod.Localization.Load(\"Example.Locale\");",
-    "createdAt": 1766722037000,
-    "updatedAt": 1766722300000
+    "proposalVersion": 2,
+    "proposalSummary": "根因确认：原设计把当前程序集藏在 mod 的隐式全局状态里，且把 DLL / AssetBundle / 目录拆成 MountResourceAssembly / MountAssetBundle / MountIconDirectory 三套不同入口，导致用法与底层载体强耦合。\n\n拟改方案：按“打开来源 → 返回统一资源对象 → 相对路径取/挂资源”彻底解耦：\n1. 打开任意来源都返回同一个统一资源对象：FromAssembly(\"Example.Resource.dll\") / FromAssetBundle(\"example.bundle\") / FromDirectory(\"assets\")，主插件内嵌资源默认即 mod.Resources。\n2. 拿到资源对象后，不再区分底层是 DLL、AB 还是文件夹，全部统一按相对路径使用：res.Mount(\"icons\", \"Assets/example/icons/\")、mod.Localization.SetDefaultLanguage(\"zh-CN\").Load(res, \"locale\")、res.AudioBank(\"audio/battlebgm\", TrackNames)、res.Load<Sprite>(\"icons/chip\")、res.TryReadBytes(\"content.json\", out var bytes)。\n3. 开发期放文件夹、发布期打包成 Resource.dll 或 AssetBundle，只需换第 1 行来源，后面全部相对路径代码零改动。",
+    "proposalCode": "// 1. 打开任意来源都返回同一个资源对象（换 DLL / AB / 目录只改这一行）\nvar res = mod.Resources.FromAssembly(\"Example.Resource.dll\");\n// var res = mod.Resources.FromAssetBundle(\"example.bundle\");\n// var res = mod.Resources.FromDirectory(\"assets\");\n\n// 2. 后续全部按相对路径解耦使用，不关心底层载体\nres.Mount(\"icons\", \"Assets/example/icons/\");\nmod.Localization.SetDefaultLanguage(\"zh-CN\").Load(res, \"locale\");\nvar bgm = res.AudioBank(\"audio/battlebgm\", TrackNames);\nmod.ImportContent(res, \"content.json\");",
+    "createdAt": 1798258000000,
+    "updatedAt": 1798259000000
   }
 ]
