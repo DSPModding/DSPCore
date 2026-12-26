@@ -74,8 +74,8 @@ done
 while IFS= read -r -d '' source; do
     require_entry "$dev/${source#"$repo_root/"}"
 done < <(find "$repo_root/DSPCore/Authoring" \( -name bin -o -name obj \) -prune -o -type f \( -name '*.md' -o -path '*/Examples/*.cs' -o -path '*/Examples/*.json' \) -print0)
-if [[ $(grep -Ec "^$dev/docs/[^/]+\.pdf$" <<<"$core_listing") -ne 2 ]]; then
-    echo 'Expected both developer PDF guides' >&2
+if grep -Eiq '\.pdf$' <<<"$core_listing"; then
+    echo 'Unexpected PDF file in package' >&2
     exit 1
 fi
 

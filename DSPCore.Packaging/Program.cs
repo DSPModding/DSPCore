@@ -201,9 +201,6 @@ internal static class Program
                 (path.Contains("/Examples/") && Path.GetExtension(path) is ".cs" or ".json"))
                 Copy(path);
         }
-
-        Copy("docs/DSPCore开发教程.pdf");
-        Copy("docs/DSPCore模块接口参考手册.pdf");
     }
 
     private static void ResetDirectory(string path)

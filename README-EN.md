@@ -63,7 +63,7 @@ After a manual install, check for `BepInEx/patchers/DSPCore.Preloader.dll` and `
 
 Create a BepInEx class library targeting `net472`. The examples use C# 12 collection expressions. Use a compatible compiler and set `<LangVersion>12.0</LangVersion>`. Reference your profile’s `BepInEx/core/BepInEx.dll`, the game’s `Assembly-CSharp.dll`, the Unity assemblies you use and the installed `DSPCore.dll` with `<Private>false</Private>`. Keep the matching `DSPCore.xml` beside the DLL for IDE help.
 
-The player ZIP includes the runtime, XML and offline editor. The `plugins/DSPCore/Developer/` folder includes the starter project, manuals, [Vanilla templates](Templates/Vanilla/), [module examples](DSPCore/Authoring/) and [AI integration guide](DSPCore/Authoring/AI.md). Copy your built DLL and assets into the active profile’s `BepInEx/plugins/<mod-name>/`, restart the game and check `BepInEx/LogOutput.log`.
+The player ZIP includes the runtime, XML and offline editor. The `plugins/DSPCore/Developer/` folder includes the starter project, [Vanilla templates](Templates/Vanilla/), [module examples](DSPCore/Authoring/) and [AI integration guide](DSPCore/Authoring/AI.md). Copy your built DLL and assets into the active profile’s `BepInEx/plugins/<mod-name>/`, restart the game and check `BepInEx/LogOutput.log`.
 
 ### Unlock a set of items with one technology
 

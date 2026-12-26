@@ -1,6 +1,6 @@
 # 用 DSPCore 编写模组
 
-面向在模组项目中工作的 AI。先看[作者速查表](../../README.md#添加一组由同一科技解锁的内容)和[精密装配示例](Content/Builders/Examples/PrecisionAssemblyExample.cs)。以目标项目引用的 `DSPCore.dll`、同版 `DSPCore.xml` 和已有存档格式为准。玩家包内有运行库、XML 和离线编辑器。模板、示例、手册和本指南位于包内 `plugins/DSPCore/Developer/`。
+面向在模组项目中工作的 AI。先看[作者速查表](../../README.md#添加一组由同一科技解锁的内容)和[精密装配示例](Content/Builders/Examples/PrecisionAssemblyExample.cs)。以目标项目引用的 `DSPCore.dll`、同版 `DSPCore.xml` 和已有存档格式为准。玩家包内有运行库、XML 和离线编辑器。模板、示例、模块文档和本指南位于包内 `plugins/DSPCore/Developer/`。
 
 ## 工程起步与加载顺序
 
@@ -45,7 +45,7 @@
 
 # Using DSPCore in a mod project
 
-Start with the [author reference](../../README-EN.md#unlock-a-set-of-items-with-one-technology) and [Precision Assembly](Content/Builders/Examples/PrecisionAssemblyExample.cs). Verify signatures against the target project's `DSPCore.dll` and matching `DSPCore.xml`. Preserve existing save formats. The player ZIP includes the runtime, XML and offline editor. Find the templates, examples, manuals and this guide under `plugins/DSPCore/Developer/`.
+Start with the [author reference](../../README-EN.md#unlock-a-set-of-items-with-one-technology) and [Precision Assembly](Content/Builders/Examples/PrecisionAssemblyExample.cs). Verify signatures against the target project's `DSPCore.dll` and matching `DSPCore.xml`. Preserve existing save formats. The player ZIP includes the runtime, XML and offline editor. Find the templates, examples, module docs and this guide under `plugins/DSPCore/Developer/`.
 
 ## Project setup and loading order
 

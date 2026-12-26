@@ -63,7 +63,7 @@
 
 新建 BepInEx 类库，目标框架设为 `net472`。示例使用 C# 12 集合表达式，请使用支持该版本的编译器并设置 `<LangVersion>12.0</LangVersion>`。引用当前配置的 `BepInEx/core/BepInEx.dll`、游戏的 `Assembly-CSharp.dll`、所需 Unity 程序集和实际安装的 `DSPCore.dll`，设置 `<Private>false</Private>`。保留同版本的 `DSPCore.xml` 供 IDE 查询签名。
 
-玩家包提供运行库、XML 和离线编辑器。`plugins/DSPCore/Developer/` 内含起步工程、PDF 手册、[Vanilla 模板](Templates/Vanilla/)、[模块示例](DSPCore/Authoring/) 和 [AI 接入指南](DSPCore/Authoring/AI.md)。构建后把自己的 DLL 和资源放进当前配置的 `BepInEx/plugins/<模组名>/`，重启游戏，查看 `BepInEx/LogOutput.log`。
+玩家包提供运行库、XML 和离线编辑器。`plugins/DSPCore/Developer/` 内含起步工程、[Vanilla 模板](Templates/Vanilla/)、[模块示例](DSPCore/Authoring/) 和 [AI 接入指南](DSPCore/Authoring/AI.md)。构建后把自己的 DLL 和资源放进当前配置的 `BepInEx/plugins/<模组名>/`，重启游戏，查看 `BepInEx/LogOutput.log`。
 
 ### 添加一组由同一科技解锁的内容
 
