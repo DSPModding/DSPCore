@@ -1,0 +1,706 @@
+{
+  "lifecycleStages": [
+    {
+      "id": "preloader",
+      "step": "01",
+      "title": "加载游戏前",
+      "when": "Preloader",
+      "summary": "只注入 PrefabDesc.customData 与两个预留枚举值（ERecipeType=20、EItemType=100）；绝不往 EntityData 加字段。检测到启用的 CommonAPIPreloader 时自动避让。"
+    },
+    {
+      "id": "startup",
+      "step": "02",
+      "title": "插件启动",
+      "when": "Awake / Start",
+      "summary": "作者调用 DspCore.Bind(this) 一次，后续全部调用自动带本模组 GUID。Start 阶段完成旧库接管检测、条件补丁与 Nebula 适配器的按需懒加载。"
+    },
+    {
+      "id": "datapipeline",
+      "step": "03",
+      "title": "原型四阶段",
+      "when": "VFPreload 前后",
+      "summary": "Data 建新内容 → 首轮 Preload → DataUpdates 改已有 → DataFinalFixes 终修 → 二轮刷新派生缓存(maincraft/preTech)、建造栏、堆叠、增产与冲突检查 → DataPostLoad 只读查询。"
+    },
+    {
+      "id": "simulation",
+      "step": "04",
+      "title": "运行期 60Hz",
+      "when": "工厂与星系 Tick",
+      "summary": "多线程下在生产汇合后(1710)与研究站输出后(1810)提供主线程独占安全回调，工作线程此时静止；电力回调随原版多线程并发，不可操作 UI。"
+    },
+    {
+      "id": "building",
+      "step": "05",
+      "title": "建造与蓝图",
+      "when": "PlanetFactory",
+      "summary": "自定义组件按星球稀疏表挂载；升级自动重匹配；拆除即清，复用实体 ID 不继承旧实例。蓝图分享副本仅对含模组内容的蓝图追加压缩尾块，纯原版蓝图零额外字节。"
+    },
+    {
+      "id": "save",
+      "step": "06",
+      "title": "存档与卸载",
+      "when": "GameSave / OnDestroy",
+      "summary": "读档先验内嵌身份快照（缺尾块才回退 .dspcore 侧车），在原版反序列化前一次性完成跨编号重映射，再调各模组 Load(reader)。卸载堆叠模组后仍保留超量库存与增产点。"
+    }
+  ],
+  "decisions": [
+    {
+      "moduleId": "items-recipes-techs",
+      "title": "四阶段共用 ProtoPhaseContext，编译期不拦错阶段",
+      "detail": "目前靠运行时抛错阻止在 DataUpdates 里调 CreateRecipe；是否拆出更新/只读阶段类型，让不该调的方法在代码补全里直接消失。"
+    },
+    {
+      "moduleId": "multiplayer",
+      "title": "联机公开了 8 个不同粒度的注册入口",
+      "detail": "同时有 ModSync / AutoSync / SyncedValue / HostCommand / StateChange / HostRelay / Packet / PlanetData，高频场景选型偏分散，是否收敛主路。"
+    },
+    {
+      "moduleId": "recipe-types",
+      "title": "GameEnums.CanAssemblerUseRecipe 缺 PlanetFactory 参数",
+      "detail": "内部依赖当前上下文工厂，与按建筑物品 ID 查询的 CanMachineUseRecipe 并存易混。"
+    },
+    {
+      "moduleId": "ticks",
+      "title": "1710 / 1810 在零订阅时仍留在任务表里",
+      "detail": "零订阅已跳过遍历，但两个主线程同步点仍在，尚未在后期大厂档实测帧耗时影响。"
+    },
+    {
+      "moduleId": "megastructures",
+      "title": "巨构 .BuildPreset(...) 抛错不自动清半成品几何",
+      "detail": "回调抛错会拒绝分配，但已写入原版的球壳节点目前需要作者回调自行清理。"
+    }
+  ],
+  "inGameBacklog": [
+    "后期大厂档 60Hz 性能基线：对比纯原版 / BepInEx / +DSPCore 的 P95/P99 帧耗时与 1710/1810 同步等待。",
+    "渲染与交互实机：DXBC 64×64 动态图集真机画面、第 9 行选择器可见与点击、超 6 原料与多产物界面、原版界面叠层下 Esc 与输入法焦点。",
+    "长档数据守恒：真实存档交换模组加载顺序重映射、卸载堆叠模组前后箱子/背包/增产点数核对、跨配置蓝图导入。",
+    "混装与联机实机：CommonAPI + LDBTool + BuildBarTool + DSPModSave + 老模组集群混装；当前版本 Nebula 主客机满包退款与断线重连。",
+    "外部 AI 盲测：仅给 Release ZIP（不给源码），跑 6 组独立开发任务检验陌生作者真实上手卡点。"
+  ],
+  "legacyCompat": [
+    { "name": "CommonAPI", "route": "分页、按键、本地化路由到同一注册表；确认新按钮生效后再隐旧按钮；Preloader 自动避让字段/枚举。", "fallback": "任一能力未确认时放行旧库，诊断标 Partial。" },
+    { "name": "LDBTool", "route": "PreAdd / PostAdd 路由进 Data 阶段；插入后查回同一对象才抑制旧库重复写入。", "fallback": "失败自动回落原逻辑。" },
+    { "name": "BuildBarTool", "route": "按分类路由上排建造栏绑定。", "fallback": "分类冲突时整类回落旧库。" },
+    { "name": "DSPModSave", "route": "仅同实例 + 同方法 + 同键 + 同阶段全匹配时去重；支持按需从 .moddsv 导入旧块。", "fallback": "普通旧模组照常读写 .moddsv。" },
+    { "name": "RebindBuildBar", "route": "无 DSPCore 建造栏存档时导入 CustomBarBind.cfg 第 1 行覆盖。", "fallback": "不接管后续改绑界面与写回。" },
+    { "name": "Nebula", "route": "主库零硬引用；检测到后懒加载 bridges/DSPCore.NebulaAdapter.bridge。", "fallback": "离线调用发包安全返回 false。" }
+  ],
+  "modules": [
+    {
+      "id": "startup",
+      "domain": "起步与基础",
+      "name": "绑定、资源、翻译、图标与音频",
+      "summary": "一次绑定带走 GUID，统一挂载附属资源 DLL、8 国 JSON 翻译、虚拟图标路径、动态图集扩容与嵌入音频。",
+      "patchMode": "常驻",
+      "transpilerTypes": ["IconSetAtlasPatches", "LocalizationRuntimePatches"],
+      "vanillaTargets": ["Resources", "IconSet", "Localization", "BGMController", "GameMain"],
+      "examples": [
+        "DSPCore/Authoring/Foundation/Resources/Examples/ResourceRegistrationExample.cs",
+        "DSPCore/Authoring/Foundation/Resources/Examples/EmbeddedTranslationExample.cs",
+        "DSPCore/Authoring/Content/Icons/Examples/VirtualIconMountsExample.cs",
+        "DSPCore/Authoring/Foundation/Resources/Examples/EmbeddedAudioExample.cs"
+      ],
+      "apis": [
+        { "class": "DspCore", "methods": ["Bind"] },
+        { "class": "ModContext", "methods": ["SetDisplayName"] },
+        { "class": "ModResources", "methods": ["UseResourceAssembly", "Assets"] },
+        { "class": "ModResourcePack", "methods": ["MountIconDirectory", "MountResourceAssembly", "MountAssetBundle", "AudioBank"] },
+        { "class": "ModLocalization", "methods": ["SetDefaultLanguage", "Load", "LoadTable", "SetText", "SetTexts"] }
+      ],
+      "runtimeFlow": [
+        { "step": "1", "title": "一次绑定", "desc": "Awake 调 DspCore.Bind(this) 读取插件元数据，后续 mod.* 自动带本模组 GUID。" },
+        { "step": "2", "title": "统一虚拟路径", "desc": "目录、附属资源 DLL 或 AB 包挂载到 Assets/<前缀>/，建造/原型/UI 共用同一路径。" },
+        { "step": "3", "title": "图集自动扩容", "desc": "图标超 625 槽时自动扩至 32²/40²/50²/64²，同步热补丁 3D 传送带/分拣器着色器。" },
+        { "step": "4", "title": "翻译回退与音频恢复", "desc": "按玩家可排序语言链回退，支持本地 tsv 覆盖；插件销毁时释放图标并恢复原版 BGM。" }
+      ],
+      "multiMod": "各模组各自挂载独立路径前缀，同名翻译键不串台；图集超 625 槽时跨所有模组统一扩容。",
+      "legacyNote": "检测到 CommonAPI 本地化注册时路由进同一翻译表，避免重复加载。",
+      "limits": [
+        "64×64 动态图集与 DXBC 着色器热补丁尚未在真机多显卡/缩放下验证画面。"
+      ],
+      "positiveTests": [
+        "运行本机真实 RefreshTranslation：machine.key 依次切中文/英文/中文均正确变名，原始键保持不变。",
+        "文本图标 \\abcd01;、\\ABCD01-; 及大小写等效解析通过；LZ4、DXBC 补丁与 UnityFS 打包往返通过。",
+        "BGM 覆盖后可正常恢复原版；迟注册翻译键触发刷新。"
+      ],
+      "negativeTests": [
+        "超 6 位、缺分号、含中文或下划线的文本图标标签被拒且不误吞正文；杜绝 Name == name 假测试。",
+        "缺失语言码的嵌入翻译文件跳过不崩；不可读纹理与解析失败不炸整张图集。"
+      ],
+      "evidence": "真实游戏托管方法 + 逻辑桩 + IL",
+      "inGameGap": "未真机核对 64×64 动态图集 3D 渲染与切语言刷新已打开窗口。",
+      "backingTests": ["IconSetAtlasExpansionAndDxbcPatching", "IconMountIntegrityTests.Run", "AudioBankTests.Run", "LateLocalizationKeys", "LocalizationTables", "ResourceLifecycleRegression"]
+    },
+    {
+      "id": "interop-errors",
+      "domain": "起步与基础",
+      "name": "成就策略、冲突门禁、补丁与互操作",
+      "summary": "成就与排行榜分离控制、排他与整体重制冲突拦截、条件补丁、跨模组服务/命令/事件与报错复制。",
+      "patchMode": "常驻",
+      "transpilerTypes": [],
+      "vanillaTargets": ["AbnormalityLogic", "AchievementSystem", "MilkyWayWebClient", "DSPGame", "UIMainMenu", "UILoadGameWindow", "UIFatalErrorTip"],
+      "examples": [
+        "DSPCore/Authoring/Foundation/Achievements/Examples/AchievementPolicyExample.cs",
+        "DSPCore/Authoring/Foundation/Diagnostics/Examples/ConflictGovernanceExample.cs",
+        "DSPCore/Authoring/Foundation/Core/Examples/PatchPlatformExample.cs",
+        "DSPCore/Authoring/Foundation/Interop/Examples/CrossModInteropExample.cs",
+        "DSPCore/Authoring/Foundation/Errors/Examples/ErrorDiagnosticsExample.cs"
+      ],
+      "apis": [
+        { "class": "ModExtensions", "methods": ["AsVanillaOverhaul", "Exclusive", "CompatibleWith", "Patch", "Warn", "Error", "ReportError", "ReportException"] },
+        { "class": "Achievements", "methods": ["SetCompetitiveUploadBlocked", "SetVanillaAchievementsEnabled", "ShouldBlockCompetitiveUpload"] },
+        { "class": "Interop", "methods": ["PublishService", "TryGetService", "RegisterCommand", "TryInvoke", "Publish", "Subscribe", "PluginLoaded"] },
+        { "class": "Errors", "methods": ["BuildDiagnosticText", "CopyDiagnosticText"] }
+      ],
+      "runtimeFlow": [
+        { "step": "1", "title": "成就与上传分离", "desc": "只禁排行榜上传时，本地与 Steam/Rail/XGP 原版成就仍正常解锁。" },
+        { "step": "2", "title": "冲突自动拦进档", "desc": "两模组同改同一原版目标或双声明 AsVanillaOverhaul() 时，阻止新建、继续、读档与可玩 Demo，保留主菜单背景演示。" },
+        { "step": "3", "title": "条件补丁", "desc": "RequirePlugin 满足才打补丁；DSPCore 已启动时晚注册立即尝试应用。" },
+        { "step": "4", "title": "无锁互操作与报错复制", "desc": "Interop 写时复制订阅数组零分配；报错窗带 Copy 按钮输出完整模组、冲突与实体上下文。" }
+      ],
+      "multiMod": "冲突检测与注册先后顺序无关；已适配的伙伴可通过 CompatibleWith(domain, partnerGuid) 声明放行。",
+      "legacyNote": "与旧库共存时，诊断报告展示每个旧库能力的实际路由状态（Routed / Partial / Fallback）。",
+      "limits": [],
+      "positiveTests": [
+        "只禁排行榜上传时原版成就继续解锁；声明 CompatibleWith 的双模组正常进档。",
+        "跨模组服务、命令、事件与型变委托分发通过；晚注册条件补丁立即生效。"
+      ],
+      "negativeTests": [
+        "双整体重制即使改不同目标也拦截新档/继续/读档/可玩 Demo；主菜单背景演示(index < 0)不被误拦。",
+        "跨模组命令返回值不兼容在执行前被拒；补丁条件重入不递归触发同编号。"
+      ],
+      "evidence": "逻辑桩",
+      "inGameGap": "未真机核对 Steam/Rail/XGP 成就弹窗与报错窗 Copy 剪贴板。",
+      "backingTests": ["AchievementPolicyTests", "DefaultModKindAndConflictGate", "CrossModInteropServicesCommandsAndEvents", "PatchBoundaryTests", "ButtonCloneAndErrorWindowTests", "KeysConflictAndPatchRegressionTests"]
+    },
+    {
+      "id": "items-recipes-techs",
+      "domain": "游戏内容",
+      "name": "物品、建筑、配方、科技与内容文件",
+      "summary": "四阶段原型管线、必填收齐的构建器、8 国 Vanilla 具名编号模板与编辑器 JSON 内容导入。",
+      "patchMode": "常驻（科技 3 项回调按需）",
+      "transpilerTypes": ["TechPagePatches", "TechPrerequisitePatch", "TechVisibilityPatch"],
+      "vanillaTargets": ["VFPreload", "ItemProto", "TechProto", "UITechTree", "UITechNode", "GameHistoryData"],
+      "examples": [
+        "DSPCore/Authoring/Content/Builders/Examples/PrecisionAssemblyExample.cs",
+        "DSPCore/Authoring/Content/Builders/Examples/FluentBuildersExample.cs",
+        "DSPCore/Authoring/Content/DataPhases/Examples/ContentImportExample.cs",
+        "DSPCore/Authoring/Content/DataPhases/Examples/content.json",
+        "DSPCore/Authoring/Content/Techs/Examples/TechAuthoringExample.cs",
+        "DSPCore/Authoring/Content/ProtoAccess/Examples/ProtoAccessExample.cs"
+      ],
+      "apis": [
+        { "class": "ModExtensions", "methods": ["Data", "DataUpdates", "DataFinalFixes", "DataPostLoad", "ImportContentFile", "ImportEmbeddedContent", "ImportContent"] },
+        { "class": "ProtoPhaseContext", "methods": ["CreateItem", "CreateHiddenItem", "CloneBuilding", "CreateBuilding", "CreateRecipe", "CreateTech", "CreateSignal", "CreateTutorial", "GetItem", "TryGetItem", "RegisterLegacyId"] },
+        { "class": "ProtoIds", "methods": ["TryGetItemId", "TryGetRecipeId", "TryGetTechId", "TryGetStableKey"] }
+      ],
+      "decisions": [
+        "Data / DataUpdates / DataFinalFixes / DataPostLoad 目前共用同一个 ProtoPhaseContext，靠运行期抛错禁止在 DataUpdates 调 CreateRecipe；是否拆开类型让编译期直接拦住。"
+      ],
+      "runtimeFlow": [
+        { "step": "1", "title": "Data 新建原型", "desc": "Create* 一次收齐必填数据并自动分配 <12000 稳定编号；CloneBuilding 一次克隆物品与模型。" },
+        { "step": "2", "title": "首轮初始化与跨模组修改", "desc": "首轮 Preload 后进 DataUpdates，按 After/Before 与 Priority 顺序修改已有原型。" },
+        { "step": "3", "title": "终修与缓存失效重算", "desc": "DataFinalFixes 后执行二轮刷新，交由原版重算 maincraft、preTech 与空图标配方回退。" },
+        { "step": "4", "title": "DataPostLoad 只读与 JSON 导入", "desc": "计算器等在 DataPostLoad 读最终结果；ContentFile 导入与 C# 共用同一套严格字段校验。" }
+      ],
+      "multiMod": "各模组新建原型自动分配不冲突编号；跨模组查找用 other.mod:key；同阶段支持显式 After/Before 排序。",
+      "legacyNote": "LDBTool 的 PreAdd / PostAdd 队列路由进同一套 Data 管线，查回同对象后抑制重复插库。",
+      "limits": [
+        "DataPostLoad 直接拿到的原版 ItemProto / RecipeProto 对象在 C# 层仍可变。"
+      ],
+      "positiveTests": [
+        "1 建筑 + 2 组件 + 3 配方 + 1 科技完整走通 LDB 投射；ResearchCost.Seconds 与 Hash 换算一致。",
+        "内容 JSON 的本地分页与跨模组限定分页分别准确落位；跨模组稳定键 O(1) 互查通过。"
+      ],
+      "negativeTests": [
+        "在 DataUpdates / DataFinalFixes 注册新原型直接抛错且不占编号；过期构建器不能再改堆叠。",
+        "坏原料或坏解锁整条拒绝且不破坏相邻科技；JSON 拼错任意字段名（含可选字段）整文件拒绝且不改原版格位。"
+      ],
+      "evidence": "逻辑桩 + IL + 62 示例双配置编译",
+      "inGameGap": "未真机核对科技树隐式连线隐藏与布局编辑器导出代码/JSON 的完整实机闭环。",
+      "backingTests": ["ContentWorkflow", "InvalidContent", "ProtoPipelinePhaseTests", "CompleteRecipeOrNothing", "ProtoPipelineInvalidUnlockTests", "ContentFileTests", "RecipeContentFileTests", "CrossModStableIdLookupAndSaveSnapshot", "ResearchChainTests"]
+    },
+    {
+      "id": "recipe-types",
+      "domain": "游戏内容",
+      "name": "自定义加工类别、超 6 原料与多产物",
+      "summary": "配方 1 对 1 归属类别、机器 1 对多声明支持类别；原生扩容 >6 种原料供料与多产物制造台/研究站界面。",
+      "patchMode": "常驻",
+      "transpilerTypes": ["RecipeTypeRuntimePatches", "RecipeProjectionPatches", "RecipeSlotRuntimePatches"],
+      "vanillaTargets": ["AssemblerComponent", "BuildingParameters", "UIAssemblerWindow", "UILabWindow", "UIReplicatorWindow", "InserterComponent", "CargoPath", "StationComponent", "StorageComponent", "UITechNode", "UITechTip"],
+      "examples": [
+        "DSPCore/Authoring/Content/GameEnums/Examples/RecipeTypeRegistrationExample.cs",
+        "DSPCore/Authoring/Content/Recipes/Examples/RecipeAuthoringChainExample.cs",
+        "DSPCore/Authoring/Content/Recipes/Examples/RecipeProjectionExample.cs"
+      ],
+      "apis": [
+        { "class": "ModExtensions", "methods": ["RegisterRecipeType", "GetRecipeType", "RegisterItemType"] },
+        { "class": "ItemProtoBuilder", "methods": ["AssemblerRecipeType"] },
+        { "class": "GameEnums", "methods": ["CanMachineUseRecipe", "CanAssemblerUseRecipe", "TryGetRecipeType", "TryGetAssemblerRecipeTypes", "CanMachineTypeUseRecipeType", "TryGetItemTypeId"] },
+        { "class": "GameExtensions", "methods": ["SetPowerFactor", "SetOverflowMask", "SetRecipeHints"] }
+      ],
+      "decisions": [
+        "GameEnums.CanAssemblerUseRecipe(entityId, recipeId) 缺 PlanetFactory 参数（依赖当前上下文），与 CanMachineUseRecipe(machineItemId, recipeId) 容易混用。"
+      ],
+      "runtimeFlow": [
+        { "step": "1", "title": "类别与机器归属", "desc": "mod.RegisterRecipeType 创建带本模组 GUID 的类别；建筑调 AssemblerRecipeType 首次替换继承集、后续追加去重。" },
+        { "step": "2", "title": "统一映射与精准过滤", "desc": "自定义类别配方统一投射到预留值 20，选配方弹窗、SetRecipe、复制粘贴与预建筑落地均按完整限定键核对。" },
+        { "step": "3", "title": "空建筑保留原版判断", "desc": "粘贴空配方(recipeId == 0)时不走自定义放行，交回原版校验防止空熔炉覆盖制造台。" },
+        { "step": "4", "title": "超 6 原料与多产物", "desc": "同步扩容分拣器/传送带/仓储/发射井第 7+ 项供料需求与制造台/研究站多槽位显示。" }
+      ],
+      "multiMod": "两模组各自注册同名 \"casting\" 时虽都映射到 20，但按完整限定键严格隔离，绝不互相粘贴或错选配方。",
+      "legacyNote": "内部保留兼容旧版白名单（o.RecipeIds / o.AssemblerItemIds）声明，多个旧声明挂到同配方时取并集。",
+      "limits": [],
+      "positiveTests": [
+        "模组 A 建筑粘贴 A 配方、原版制造台造原版配方、空熔炉贴空熔炉均通过。",
+        "超过 6 种原料的分拣器/发射井取料、研究站供料与多产物布局计算正确。"
+      ],
+      "negativeTests": [
+        "模组 A 配方粘贴到同槽号预建筑(-1，属模组 B 同为标记 20)被拒；int.MinValue 不越界。",
+        "空熔炉不能覆盖制造台或预建筑，被拒粘贴不破坏剪贴板数组；分拣器取走部分产物后溢出配方不凭空补货。"
+      ],
+      "evidence": "逻辑桩 + IL",
+      "inGameGap": "未真机核对制造台选配方弹窗、超 6 原料槽/多产物窗口排版及蓝图批铺。",
+      "backingTests": ["RecipeCategoryTests", "RecipeTypeAuthoringTests", "RecipeSlotTests", "MultiProductTests", "RecipeProjectionTests", "EnumBoundaryTests.Run"]
+    },
+    {
+      "id": "world-content",
+      "domain": "游戏内容",
+      "name": "模型、研究矩阵、矿脉与星球主题",
+      "summary": "独立模型克隆与材质覆写、研究矩阵槽位扩容与倍率、自动配号矿脉着色、星球主题矿脉与气态巨星分布。",
+      "patchMode": "常驻",
+      "transpilerTypes": ["ModelCapacityPatches", "MatrixRuntimePatches", "UILabWindowMatrixPatches", "VeinRuntimePatches"],
+      "vanillaTargets": ["ModelProto", "ModelProtoSet", "PrefabDesc", "SpaceSector", "LabComponent", "LabMatrixEffect", "UILabWindow", "PlanetAlgorithm", "PlanetData", "UIPlanetDetail", "UIStarDetail", "UISandboxMenu"],
+      "examples": [
+        "DSPCore/Authoring/Content/Models/Examples/CloneModelExample.cs",
+        "DSPCore/Authoring/Content/Matrices/Examples/MatrixAuthoringExample.cs",
+        "DSPCore/Authoring/Content/Veins/Examples/AluminumVeinExample.cs",
+        "DSPCore/Authoring/Content/PlanetThemes/Examples/RareVeinExample.cs"
+      ],
+      "apis": [
+        { "class": "GameExtensions", "methods": ["CloneModel", "RecolorModel", "ImportModel", "OverridePrefabMaterials", "SetRareVein", "SetVeinDistribution", "SetGasGiantResources"] },
+        { "class": "ModExtensions", "methods": ["RegisterMatrix", "CreateVein", "SetVeinColor", "ModifyPlanetTheme", "ModifyAllPlanetThemes"] },
+        { "class": "Matrices", "methods": ["SetResearchSpeedMultiplier", "TryGetIndex", "TryGetItemId", "TryGetMetadataEquivalents"] }
+      ],
+      "runtimeFlow": [
+        { "step": "1", "title": "模型克隆与容量段", "desc": "优先分配 1000..1499（上限 2047，避免 AstroKillStat 遍历过大）；释放克隆保留源模型网格与顶点缓冲。" },
+        { "step": "2", "title": "矿脉自动配号与着色", "desc": "作者声明普通/珍奇分区与颜色，矿脉编号由底层自动分配并同步星球生成算法与星图详情。" },
+        { "step": "3", "title": "研究矩阵扩容", "desc": "按注册序稳定保留槽位，研究站自动居中第 4 行；研究倍率钳制在安全上限避免溢出。" }
+      ],
+      "multiMod": "两模组各自添加矿脉自动分配独立编号；同时修改同一原版矿脉由冲突审计识别。",
+      "legacyNote": "支持数据阶段前预留旧固定矿脉编号以兼容旧存档。",
+      "limits": [
+        "Matrices/README.md 仍有一句旧文案写“超过 100000 沿用原速”，实际代码已钳制。"
+      ],
+      "positiveTests": [
+        "模型克隆保留源网格并正确应用材质；矿脉稳定编号、珍奇分布与出生点保存通过。",
+        "矩阵槽位排序、TryGetItemId 区分有效与无效下标、研究倍率边界校验通过。"
+      ],
+      "negativeTests": [
+        "拒绝跨模组冒用矿脉键、重复矩阵冲突与非法主题资源；大批量矩阵配方为上层研究站留余量。",
+        "星球与恒星详情自动跳过空矿脉槽，不越界。"
+      ],
+      "evidence": "逻辑桩 + IL",
+      "inGameGap": "未真机核对自定义矿脉 3D 着色、模型 GPU 实例化与多矩阵研究站动画。",
+      "backingTests": ["ModelPipelineTests", "MatrixTests", "MatrixRegistryConflictTests", "MatrixOrderAndRuntimeCacheTests", "VeinIdentityTests", "VeinsPlanetThemesAndTechHooks"]
+    },
+    {
+      "id": "tabs-pickers-buildbar",
+      "domain": "玩家界面",
+      "name": "分页、选择器与多行建造栏",
+      "summary": "扩展自定义分页、动态扩行列与第 9 行绘制命中、建造栏按模组 10 槽分组排布与玩家热键重绑。",
+      "patchMode": "常驻",
+      "transpilerTypes": ["PickerRuntimePatches", "PickerSurfaceUpgrade", "BuildBarRuntimePatches"],
+      "vanillaTargets": ["UIItemPicker", "UIRecipePicker", "UIReplicatorWindow", "UISignalPicker", "UISignalTagPicker", "UILootFilter", "UIBuildMenu"],
+      "examples": [
+        "DSPCore/Authoring/Interface/Tabs/Examples/TabRegistrationExample.cs",
+        "DSPCore/Authoring/Interface/Pickers/Examples/PickerSelectionExample.cs",
+        "DSPCore/Authoring/Interface/BuildBar/Examples/QuickBarBindingExample.cs"
+      ],
+      "apis": [
+        { "class": "ModExtensions", "methods": ["RegisterTab", "PickItem", "PickRecipe", "PickSignal", "RegisterBuildBarItem", "BindBuildBar"] },
+        { "class": "TabSlot", "methods": ["Vanilla", "GridIndex", "TryGet"] },
+        { "class": "ItemProtoBuilder", "methods": ["BuildBar"] }
+      ],
+      "runtimeFlow": [
+        { "step": "1", "title": "动态扩行列与第 9 行", "desc": "扫描所有已注册 GridIndex 得出最大行列，同步扩后备数组、ComputeBuffer、材质与命中；补齐合成器与掉落筛选 4 处第 9 行边界。" },
+        { "step": "2", "title": "建造栏分组排布", "desc": "加载时按模组分组排位（10 槽一组，不随科技解锁漂移）；Tab 切换 F1–F10 多行。" },
+        { "step": "3", "title": "玩家覆盖优先", "desc": "左 Ctrl+点选重绑、Alt 清空、双键还原默认；首次无 DSPCore 建造栏存档时导入 RebindBuildBar 第 1 行。" }
+      ],
+      "multiMod": "双模组同装时建造栏 5+2 可共行、8+8 分行、12 拆 10+2，换序结果稳定；同名分页按 GUID 隔离。",
+      "legacyNote": "CommonAPI 分页与 BuildBarTool 绑定路由进同一注册表，确认新界面后再隐藏旧按钮，冲突时回落旧库。",
+      "limits": [
+        "完全不复用原版 UI*Picker 的第三方自建界面仍需单独 adapter。"
+      ],
+      "positiveTests": [
+        "双模组正反序建造栏排布（5+2、8+8、12+8）稳定一致；RebindBuildBar 第 1 行正常导入。",
+        "本机 IL 实测 UIReplicatorWindow 与 UILootFilter 4 处第 9 行边界改写精准命中。"
+      ],
+      "negativeTests": [
+        "模组默认绑定绝不覆盖玩家重绑与主动清空；跨模组按限定键查分页失败不退回对方同名分页。"
+      ],
+      "evidence": "逻辑桩 + 真实 IL",
+      "inGameGap": "未真机核对第 9 行实际可见与点击命中、建造栏多行热键重绑与背景拉伸。",
+      "backingTests": ["GroupedBuildBarTests", "BuildBarConflictsAndOverrides", "BuildBarPlayerInteractionRegressionTests", "TabContextBoundaryTests.Run", "RecipePickerBoundaryTests", "DisplayBoundaryTests"]
+    },
+    {
+      "id": "options-keys-newgame",
+      "domain": "玩家界面",
+      "name": "设置页、快捷键与开局设定",
+      "summary": "原生设置窗 DSPCore 双栏分页、原版控制页 BuiltinKey 快捷键注入、星系创建独立模组开局子页。",
+      "patchMode": "常驻",
+      "transpilerTypes": ["KeyBindRuntimePatches"],
+      "vanillaTargets": ["UIOptionWindow", "UIRoot", "GameOption", "UIKeyEntry", "UIGalaxySelect"],
+      "examples": [
+        "DSPCore/Authoring/Interface/Options/Examples/OptionRegistrationExample.cs",
+        "DSPCore/Authoring/Interface/KeyBinds/Examples/KeyBindRegistrationExample.cs",
+        "DSPCore/Authoring/Interface/NewGame/Examples/NewGameOptionsExample.cs"
+      ],
+      "apis": [
+        { "class": "ModExtensions", "methods": ["OptionsSection", "OptionsPage", "BindKey", "OnNewGame"] },
+        { "class": "OptionSection", "methods": ["ShowInSettings", "BindBool", "BindIntRange", "BindFloatRange", "BindEnum", "BindChoice", "BindString", "BindExisting", "AddButton"] },
+        { "class": "Options", "methods": ["OpenWindow", "ExportText", "ImportText"] },
+        { "class": "NewGameOptionContext", "methods": ["Toggle", "Choice", "IntRange", "FloatRange", "IsEnabled"] }
+      ],
+      "runtimeFlow": [
+        { "step": "1", "title": "显式玩家设置", "desc": "只把调用 .ShowInSettings() 的项展示在设置页，内部项静默写 .cfg；刷新时原地更新控件保滚动位。" },
+        { "step": "2", "title": "原版控制页按键", "desc": "通过 BuiltinKey / overrideKeys 注入控制页，玩家自定义按键存 keybinds.dat。" },
+        { "step": "3", "title": "独立开局子页", "desc": "仅在有模组登记开局项时于沙盒下方显示入口，按模组分组，Esc 返回，单局开关不污染全局 .cfg。" }
+      ],
+      "multiMod": "各模组在设置页与开局子页独立分组展示；快捷键提供冲突检测与独立冲突组。",
+      "legacyNote": "CommonAPI 自定义按键路由至同一套按键系统。",
+      "limits": [],
+      "positiveTests": [
+        "范围滑条（含负数）、下拉框、配置导入导出、原地刷新保滚动位、快捷键冲突与持久化通过。",
+        "开局选项在主菜单演示下跳过且不污染全局 .cfg。"
+      ],
+      "negativeTests": [
+        "关闭设置窗丢弃未应用改动；晚注册快捷键与非法按键编号不越界；开局页重入显隐不叠层。"
+      ],
+      "evidence": "逻辑桩 + IL",
+      "inGameGap": "未真机核对双栏设置页长列表滚动、按键捕获与开局子页动画。",
+      "backingTests": ["OptionPreviewAndSliderPositions", "OptionRangePrecisionAndValidation", "OptionChoiceRegressionTests.Run", "KeyBindValidationAndPersistenceTests", "NewGameTests", "NewGameBoundaryTests.Run"]
+    },
+    {
+      "id": "windows-ui",
+      "domain": "玩家界面",
+      "name": "通用窗口、建筑检查窗、悬浮球与控件",
+      "summary": "原生风格窗口壳与输入隔离、选中建筑自动挂独立窗/扩原版检查器、共享悬浮球入口、复用控件与声明式布局。",
+      "patchMode": "常驻",
+      "transpilerTypes": [],
+      "vanillaTargets": ["UIGame", "UIRoot", "PlanetFactory", "UIButtonTip"],
+      "examples": [
+        "DSPCore/Authoring/Interface/UI/Examples/BuildingWindowExample.cs",
+        "DSPCore/Authoring/Interface/UI/Examples/WindowScaffoldExample.cs",
+        "DSPCore/Authoring/Interface/UI/Examples/StandardControlsExample.cs",
+        "DSPCore/Authoring/Interface/UI/Examples/HudEntryExample.cs",
+        "DSPCore/Authoring/Interface/UI/Examples/PanelDesignExample.cs"
+      ],
+      "apis": [
+        { "class": "ModExtensions", "methods": ["CreateWindow", "BindBuildingWindow", "BindBuildingInspector", "AddHudEntry"] },
+        { "class": "Ui", "methods": ["InputField", "NumberField", "ComboBox", "Slider", "CheckBox", "Button", "CardBrowser", "PagedList", "RegisterPanel", "ApplyLayout", "ApplyPanel"] },
+        { "class": "UiDialogs", "methods": ["Confirm", "Input", "Message"] },
+        { "class": "GridDsl", "methods": ["Grid", "ContentCard", "ScrollableContentCard", "BuildLayout"] }
+      ],
+      "runtimeFlow": [
+        { "step": "1", "title": "统一输入隔离", "desc": "UIRoot.EscapeInputLogic 让顶层模态弹窗优先消费 Esc；输入框焦点自动挡游戏热键，滚轮不缩放镜头。" },
+        { "step": "2", "title": "建筑检查窗重开", "desc": "关闭自定义建筑窗后再次点击同一建筑可正常重开，切建筑自动切换数据。" },
+        { "step": "3", "title": "面板布局热重载", "desc": "支持导出窗口快照进布局编辑器调整，再通过 ApplyLayout / ApplyPanel 应用，失败自动回滚。" }
+      ],
+      "multiMod": "各模组悬浮球入口汇总在同一模组悬浮球菜单，按 Order 排序；输入焦点释放只清自身控件，不抢别家选中项。",
+      "legacyNote": "只提供通用框架壳与控件，不替业务模组定死玩法面板。",
+      "limits": [],
+      "positiveTests": [
+        "建筑窗关闭后重选同建筑正常重开；顶层弹窗在主菜单/设置页优先消费 Esc；公开布局 API 往返通过。"
+      ],
+      "negativeTests": [
+        "ReleaseFocus 不清别家 EventSystem 选中项；布局预览中途抛错自动恢复旧状态并清掉半成品控件。"
+      ],
+      "evidence": "逻辑桩 + UI 布局测试",
+      "inGameGap": "未真机核对星图/蓝图/戴森球界面叠层下按 Esc 及中文输入法焦点。",
+      "backingTests": ["MenuWindowUpdateAndDialogEscape", "ReleaseOnlyOwnedInputFocus", "ReinspectClosedBuildingWindow", "BuildingWindowTests", "HudTests", "WindowLifecycleTests", "UI.PublicLayoutApiRoundTrip", "UI.PreviewFailureRestoresPreviousStateAndCleansPartialControls"]
+    },
+    {
+      "id": "components-blueprints",
+      "domain": "模拟与联机",
+      "name": "实体组件与蓝图参数块",
+      "summary": "按星球稀疏表给自定义建筑挂实例数据（零 EntityData 膨胀），以及给蓝图追加带标记参数尾块。",
+      "patchMode": "常驻",
+      "transpilerTypes": [],
+      "vanillaTargets": ["PlanetFactory", "FactorySystem", "PowerSystem", "GameData", "BlueprintData", "BuildingParameters"],
+      "examples": [
+        "DSPCore/Authoring/Simulation/Components/Examples/EntityComponentExample.cs",
+        "DSPCore/Authoring/Simulation/Blueprints/Examples/BuildingParametersExample.cs"
+      ],
+      "apis": [
+        { "class": "GameExtensions", "methods": ["RegisterComponentForItem", "RegisterComponent", "TryGetComponent"] },
+        { "class": "ModExtensions", "methods": ["RegisterBlueprint"] }
+      ],
+      "runtimeFlow": [
+        { "step": "1", "title": "按需稀疏挂载", "desc": "实体建造时在所属星球稀疏表建组件，升级按新原型重匹配，拆除立即销毁并停派旧帧快照。" },
+        { "step": "2", "title": "蓝图参数透传", "desc": "复制时追加带 GUID+blockId 标记的尾块；预建筑落盘先挂组件再调 ApplyPrebuild 应用参数。" },
+        { "step": "3", "title": "分享副本兼容原版", "desc": "纯原版蓝图零额外字节；含模组内容蓝图在分享副本保留原版主体 + 压缩增量尾块。" }
+      ],
+      "multiMod": "组件键与蓝图块键自动带本模组 GUID；两模组同名 blockId 互不覆盖，粘贴按目标建筑逐块校验。",
+      "legacyNote": "不占用原版 BuildingParameters 固定槽位，避免和其它模组撞槽。",
+      "limits": [],
+      "positiveTests": [
+        "建筑升级按新原型重匹配组件；同物品 Other 建筑显式批准后应用蓝图块；预建筑按有效长度读取。"
+      ],
+      "negativeTests": [
+        "同帧拆除后停止派发旧快照；类型不符或取消不写入；缓冲区尾部旧数据不复活；无标记传送带不误设信号。"
+      ],
+      "evidence": "逻辑桩 + IL",
+      "inGameGap": "未真机核对大蓝图跨配置导入与连续升降级拆建。",
+      "backingTests": ["EntityUpgrades", "EntityUpgradeLifecycle", "BlueprintOtherPaste", "BlueprintVetoAndCount", "BlueprintStrictMap", "BlueprintParameterPrebuildComponentOrdering", "BlueprintParameterMinerReusedBuffer"]
+    },
+    {
+      "id": "ticks",
+      "domain": "模拟与联机",
+      "name": "工厂、电力与星系更新周期",
+      "summary": "开放主线程独占工厂阶段（1400 / 1710 / 1810）、并发电力阶段及恒星/星系级 Tick 订阅，业务状态留给模组 Manager。",
+      "patchMode": "常驻",
+      "transpilerTypes": ["PlanetLifecycleRuntimePatches"],
+      "vanillaTargets": ["ThreadManager", "FactorySystem", "PowerSystem", "SpaceSector", "GameLogic", "FactoryModel"],
+      "examples": [
+        "DSPCore/Authoring/Simulation/Planets/Examples/PlanetSystemExample.cs",
+        "DSPCore/Authoring/Simulation/Galaxy/Examples/GalaxyLifecycleExample.cs"
+      ],
+      "apis": [
+        { "class": "GameExtensions", "methods": ["OnBeforeFactoryTick", "OnFactoryTick", "OnAfterLabOutput", "OnPowerTick", "OnFactoryDraw", "OnStarTick", "OnGalaxyTick"] }
+      ],
+      "decisions": [
+        "1710 / 1810 同步点在零订阅时仍驻留任务表，尚未实测后期大厂档耗时；确认是否按订阅动态插入。"
+      ],
+      "runtimeFlow": [
+        { "step": "1", "title": "1400 生产前", "desc": "主线程分派 OnBeforeFactoryTick。" },
+        { "step": "2", "title": "1710 生产汇合后", "desc": "在 1700 生产结束与 1751 运输之间插入原版屏障阶段，主线程独占且工作线程静止，分派 OnFactoryTick。" },
+        { "step": "3", "title": "1810 研究站输出后", "desc": "在 1800 研究站输出后与 2000 分拣前插入原版屏障阶段，分派 OnAfterLabOutput。" },
+        { "step": "4", "title": "单线程与电力", "desc": "单线程走原工厂循环不重复调用；OnPowerTick 随原版多线程并发。" }
+      ],
+      "multiMod": "各模组独立订阅与 Dispose，单回调异常隔离，切档自动停发旧会话回调。",
+      "legacyNote": "替代各模组手写 FactorySystem.GameTick 补丁避免多线程竞态。",
+      "limits": [
+        "零订阅时跳过回调遍历，但任务表中的 1710/1810 同步点仍在，等待耗时待实机测量。",
+        "OnPowerTick 并发执行，禁止触碰 Unity UI。"
+      ],
+      "positiveTests": [
+        "本机游戏 IL 实测 1710/1810 插入位置与屏障顺序；多线程主线程独占且单线程不重复分派。"
+      ],
+      "negativeTests": [
+        "工作线程不重入工厂回调；切档清理旧会话回调；银河空星体与重入安全隔离。"
+      ],
+      "evidence": "逻辑桩 + 任务表真实 IL",
+      "inGameGap": "未在后期大厂档实测 60Hz P95/P99 帧耗时与主线程同步等待。",
+      "backingTests": ["ParallelFactoryTicks", "GalaxyAndStarLifecycleCallbacks", "GalaxyLifecycleBoundaryTests"]
+    },
+    {
+      "id": "tuning-combat",
+      "domain": "模拟与联机",
+      "name": "堆叠、增产、物流与战斗",
+      "summary": "分容器堆叠倍率（卸载不丢超量物）、7 张 Cargo 增产表聚合（保 1/40 步长）、物流船修饰与按需挂载战斗回调。",
+      "patchMode": "堆叠/增产/物流常驻；战斗首次登记按需",
+      "transpilerTypes": ["LogisticsRuntimePatches"],
+      "vanillaTargets": ["StorageComponent", "DeliveryPackage", "StationComponent", "CombatStat", "SkillSystem", "TurretComponent"],
+      "examples": [
+        "DSPCore/Authoring/Simulation/Stacks/Examples/StackCapacityScenarioExample.cs",
+        "DSPCore/Authoring/Simulation/Proliferators/Examples/ProliferatorTuningExample.cs",
+        "DSPCore/Authoring/Simulation/Logistics/Examples/LogisticsTuningExample.cs",
+        "DSPCore/Authoring/Simulation/Combat/Examples/CombatEventsExample.cs"
+      ],
+      "apis": [
+        { "class": "ModExtensions", "methods": ["RegisterStackModifier", "RefreshStacks", "RegisterProliferatorModifier", "RefreshProliferators", "RegisterLogisticsShipModifier", "RegisterLogisticsTripEnergyModifier", "RefreshLogistics", "RegisterCombatHooks"] }
+      ],
+      "runtimeFlow": [
+        { "step": "1", "title": "堆叠按容器查表", "desc": "按玩家背包/箱子/物流塔等独立范围聚合，卸载模组容量回落后仍保留已有超量数量与增产点数。" },
+        { "step": "2", "title": "增产表边界刷新", "desc": "7 张 Cargo 数值表只在生命周期或设置切换时同步刷新，沿用原版 1/40 步长，模拟 Tick 零新增开销。" },
+        { "step": "3", "title": "战斗按需挂载", "desc": "无人调用 RegisterCombatHooks 时完全不打战斗补丁。" }
+      ],
+      "multiMod": "多个堆叠/增产修饰器由玩家在设置页选聚合策略（叠加/取最大等），切换即刻生效。",
+      "legacyNote": "替代各模组各自覆盖 Cargo 表或硬改 StorageComponent 导致的互相覆盖与卸载丢物。",
+      "limits": [],
+      "positiveTests": [
+        "卸载堆叠模组后背包容量回 100，原有 150 件与 333 点增产完整保留；7 张 Cargo 表同步刷新。"
+      ],
+      "negativeTests": [
+        "降容不截断超量物品，不改写第三方特殊燃料容器；物流重入注册被隔离。"
+      ],
+      "evidence": "逻辑桩 + IL",
+      "inGameGap": "未在后期大档实机测试卸载堆叠模组前后全星区箱子与背包守恒。",
+      "backingTests": ["ProliferatorStackBoundaryTests.Run", "IncompleteCargoTables", "LogisticsTests", "LogisticsReentry", "CombatCallbacks"]
+    },
+    {
+      "id": "megastructures",
+      "domain": "模拟与联机",
+      "name": "恒星巨构",
+      "summary": "公共巨构类型注册与恒星分配、预设建造、多候选太阳帆/火箭弹药路由、射线接收器产物扩展与逐顶点渲染辅助。",
+      "patchMode": "常驻",
+      "transpilerTypes": ["MegaAmmoPatches", "MegaEnergyPatches", "ReceiverPatches"],
+      "vanillaTargets": ["DysonSphere", "EjectorComponent", "SiloComponent", "PowerGeneratorComponent", "UIDysonEditor", "UIStarmap", "UIDEPowerDesc", "UIPowerGeneratorWindow"],
+      "examples": [
+        "DSPCore/Authoring/Simulation/MegaStructures/Examples/ResearchHubExample.cs",
+        "DSPCore/Authoring/Simulation/MegaStructures/Examples/FramePresetExample.cs",
+        "DSPCore/Authoring/Simulation/MegaStructures/Examples/StellarVirtualMappingExample.cs"
+      ],
+      "apis": [
+        { "class": "ModExtensions", "methods": ["CreateMegaStructure", "RegisterSiloAmmoOverride", "RegisterEjectorAmmoOverride", "RegisterStarmapToggle", "RegisterStarmapCursorInfo"] },
+        { "class": "MegaStructures", "methods": ["AssignMegaStructure", "RequestMegaStructureAssignment", "TryGetAssigned", "RequestReceiverProduct", "UpdateReceiverProducts", "OnMegaStructureGalaxyTick"] }
+      ],
+      "decisions": [
+        "BuildPreset 回调中途抛错会拒绝分配，但已写入原版的半成品球壳几何需作者自清；是否需要框架提供回滚兜底。"
+      ],
+      "runtimeFlow": [
+        { "step": "1", "title": "类型与恒星分配", "desc": "每颗恒星持有一份持久化巨构分配键，主菜单 Demo 自动跳过巨构 Tick。" },
+        { "step": "2", "title": "多弹药与接收器", "desc": "发射井/弹射器按优先级解析多弹药，保留普通戴森球与第三方发射物；切换接收器产物按主机权威退回余料。" },
+        { "step": "3", "title": "星图与渲染", "desc": "统一扩展星图/戴森球编辑器功率标签，提供 StellarVirtualMapping 逐顶点渲染辅助。" }
+      ],
+      "multiMod": "不同模组可向同一套戴森球体系注册各自巨构类型与发射井弹药规则，不互相覆写恒星占用状态。",
+      "legacyNote": "支持 ImportLegacyMegaStructureTypes 迁移旧巨构整数类型数组。",
+      "limits": [
+        "BuildPreset 回调中途抛错不自动清理半成品球壳；球体几何与施工进度联机同步仍依赖 Nebula 具体路径。"
+      ],
+      "positiveTests": [
+        "主机切换接收器只退一次 3 件余料，客户端重放不重复支付；多弹药与虚拟映射校验通过。"
+      ],
+      "negativeTests": [
+        "重复同步保留新产出；回调抛错不中断其他订阅；切档与重入快照不跨局写入；拒绝非可读网格。"
+      ],
+      "evidence": "逻辑桩 + IL",
+      "inGameGap": "未真机核对巨构星图/编辑器 UI、射线接收器退料与联机球壳同步。",
+      "backingTests": ["MegaReceiverAuthority", "MegaTickIsolation", "MegaPresetTests", "MultiAmmoTests", "StellarMappingValidationTests", "MegaStructureSyncCrossModuleRecovery"]
+    },
+    {
+      "id": "stats-production",
+      "domain": "模拟与联机",
+      "name": "虚拟统计、性能面板与量化生产计算",
+      "summary": "虚拟工厂/物流统计面板源、性能监视器采样项、面向计算器的统一生产过程消费与扩展契约。",
+      "patchMode": "常驻",
+      "transpilerTypes": ["VirtualStatsPatches", "VirtualStatsView", "ProfilerRuntimePatches"],
+      "vanillaTargets": ["UIStatisticsWindow", "UIReferenceSpeedTip", "TrafficStatistics", "PerformanceMonitor", "UIPerformancePanel"],
+      "examples": [
+        "DSPCore/Authoring/Simulation/Statistics/Examples/OrbitalFactoryExample.cs",
+        "DSPCore/Authoring/Simulation/Production/Examples/CustomProductionProcessExample.cs"
+      ],
+      "apis": [
+        { "class": "ModExtensions", "methods": ["RegisterVirtualStatSource", "UnregisterVirtualStatSource", "TryGetVirtualFactoryStat", "RegisterProfilerEntry"] },
+        { "class": "Production", "methods": ["GetProcesses", "RegisterProductionProcess", "RegisterProductionProvider", "ExcludeVanillaProductionMachine", "NotifyProductionChanged"] }
+      ],
+      "runtimeFlow": [
+        { "step": "1", "title": "虚拟统计与历史恢复", "desc": "将非星球工厂产量与物流并入原版统计面板；提供者暂时卸载时保留历史，重新登记自动恢复。" },
+        { "step": "2", "title": "统一生产计算契约", "desc": "计算器遍历 Production.GetProcesses() 统一消费原版与自定义过程，按 Production.Version 刷新缓存。" }
+      ],
+      "multiMod": "生产内容提供方只需登记自定义过程，计算器类只读模组无需硬编码兼容具体业务模组。",
+      "legacyNote": "虚拟统计补丁已调整顺序兼容 Nebula 统计转译器。",
+      "limits": [],
+      "positiveTests": [
+        "统计提供者卸载后重登恢复历史；生产计算正确计入制造台额外耗电、增产加速与净产量。"
+      ],
+      "negativeTests": [
+        "帧中注销不移走邻居统计；损坏历史不抹掉待恢复数据；异常回调被隔离。"
+      ],
+      "evidence": "逻辑桩 + IL",
+      "inGameGap": "未真机核对统计面板高负载与 DSPCalculator 真实消费联动。",
+      "backingTests": ["VirtualStatsPendingRoundTrip", "VirtualStatsMutationBoundary", "VirtualCorruptHistoryIsolation", "VirtualReferenceSpeedFiltering"]
+    },
+    {
+      "id": "saves",
+      "domain": "模拟与联机",
+      "name": "本局存档、跨编号重映射与跨档数据",
+      "summary": "统一的 Load(BinaryReader?) / Save(BinaryWriter) 读写、跨配置换序读档重映射与单模组跨档 GlobalData。",
+      "patchMode": "常驻",
+      "transpilerTypes": ["SaveRuntimePatches"],
+      "vanillaTargets": ["GameSave", "GameData", "PlanetFactory", "Player", "Mecha", "ProductionStatistics", "UIGameSaveEntry"],
+      "examples": [
+        "DSPCore/Authoring/Simulation/Saves/Examples/SaveHandlerExample.cs",
+        "DSPCore/Authoring/Simulation/Saves/Examples/SaveBlocksExample.cs"
+      ],
+      "apis": [
+        { "class": "SaveContext", "methods": ["Register", "Remove", "OnProtoIdsRemapped", "ActivateLegacyProtoIds"] },
+        { "class": "GlobalDataContext", "methods": ["Load", "Save"] }
+      ],
+      "runtimeFlow": [
+        { "step": "1", "title": "无映射零侵入", "desc": "无受管原型时 .dsv 保留原版字节；有映射时嵌入身份快照尾块，同名 .dspcore 存模组数据。" },
+        { "step": "2", "title": "读档先重映射", "desc": "读档在原版反序列化前一次性转换所有原型引用，存档列表预览不污染上下文。" },
+        { "step": "3", "title": "直觉回调与跨档隔离", "desc": "新游戏或确认缺块时 Load 收到 null，损坏抛异常绝不当缺块；跨档存 GlobalData/<guid>.dspcore 由作者显式读写。" }
+      ],
+      "multiMod": "交换模组加载顺序、插新模组改变运行时 ID 后，旧档物品、建筑、配方、统计均按稳定身份无损映射。",
+      "legacyNote": "支持通过 LegacyDspModSaveImport 按需导入旧 .moddsv 缺失块，兼容旧 GlobalSaves.dspcore 回退读取。",
+      "limits": [],
+      "positiveTests": [
+        "本局读写按模组隔离；交换加载顺序按稳定身份重映射；旧全局块与旧 .moddsv 按需迁移。"
+      ],
+      "negativeTests": [
+        "SaveImportRejectedException 显式拒绝绝不当缺块继续；损坏侧车不静默当新档；存档预览不污染上下文。"
+      ],
+      "evidence": "逻辑桩 + 400 项导入 IL 守卫",
+      "inGameGap": "未用真实长档实测跨配置换序读档后的全星区库存、统计与历史守恒。",
+      "backingTests": ["SaveContextRegistrations", "StrictSaveImports", "GlobalSaveOverview", "GlobalSaveRetention", "AutoProtoRemapTests", "LegacyImportLoading"]
+    },
+    {
+      "id": "multiplayer",
+      "domain": "模拟与联机",
+      "name": "多人联机（可选 Nebula 软桥接）",
+      "summary": "主库零 Nebula 引用，提供低代码状态同步、主机命令、星球数据、本机扣物与重连待领队列。",
+      "patchMode": "条件懒加载 NebulaAdapter",
+      "transpilerTypes": [],
+      "vanillaTargets": ["NebulaModel / NebulaWorld (仅安装 Nebula 时加载)"],
+      "examples": [
+        "DSPCore/Authoring/Multiplayer/Examples/SoftPacketExample.cs"
+      ],
+      "apis": [
+        { "class": "ModExtensions", "methods": ["RegisterModSync", "RegisterAutoSync", "RegisterSyncedValue", "RegisterHostCommand", "RegisterStateChange", "RegisterHostRelay", "RegisterPacket", "RegisterPlanetData", "TakeLocalItem", "TakeLocalItems", "RequestGivePlayerItem"] },
+        { "class": "Multiplayer", "methods": ["Write", "Read", "TryGetPlayerState", "TryGetPlayerInventory", "TryGetPlayerLocation"] }
+      ],
+      "decisions": [
+        "同时暴露 8 个联机注册入口，面对“点按钮同步建筑模式”这类高频需求时作者容易犹豫该选哪个，是否收敛推荐主路。"
+      ],
+      "runtimeFlow": [
+        { "step": "1", "title": "零硬依赖单包懒加载", "desc": "不装 Nebula 时离线发包安全返回 false；检测到 Nebula 后自动加载 bridges/DSPCore.NebulaAdapter.bridge。" },
+        { "step": "2", "title": "握手摘要与防伪造", "desc": "握手摘要压在 123 字节断连限内；转发处理器严校来源与已确认成员，防客机伪造主机广播。" },
+        { "step": "3", "title": "物权守恒与重连补发", "desc": "扣物只走本机；主机发物满包自动转入重连余量队列，切档清空挂起请求。" }
+      ],
+      "multiMod": "各模组联机通道按 GUID 路由隔离；不同模组不会互抢传输层。",
+      "legacyNote": "模组无需硬引用 NebulaAPI 或拆发单独 Nebula 桥接包。",
+      "limits": [],
+      "positiveTests": [
+        "入账 + 退款 + 重连排队合计 40 件、16 点增产守恒；入房握手、星球同步与离线降级通过。"
+      ],
+      "negativeTests": [
+        "重复回执与玩家 ID 复用绝不重复退款；伪造主机来源、未确认成员写请求被拒；切局丢弃旧发送。"
+      ],
+      "evidence": "逻辑桩 + Nebula IL",
+      "inGameGap": "未用当前版本跑通真实 Nebula 主客机入房、满包退款与断线重连。",
+      "backingTests": ["MultiplayerDeliveryOwnership", "NebulaScopedClientDelivery", "MultiplayerPragmaticLowCodeSync", "MultiplayerSyncOrderingAndFailures", "NebulaCloseReasonBudget", "InventoryLocalAccessAndReconnectIdentity"]
+    },
+    {
+      "id": "legacy-compat",
+      "domain": "模拟与联机",
+      "name": "旧库接管与共存",
+      "summary": "允许 CommonAPI / LDBTool / BuildBarTool / DSPModSave 正常加载满足旧模组硬依赖，逐项核实路由后仅抑重复工作。",
+      "patchMode": "Awake / Start 动态探测",
+      "transpilerTypes": [],
+      "vanillaTargets": ["CommonAPI", "LDBTool", "BuildBarTool", "DSPModSave", "RebindBuildBar"],
+      "examples": [],
+      "apis": [],
+      "runtimeFlow": [
+        { "step": "1", "title": "能力级探测", "desc": "逐个核验旧库实际程序集与方法签名，仅检测到插件不按已接管处理。" },
+        { "step": "2", "title": "路由进同一实现", "desc": "把旧入口注册的分页、按键、翻译、原型、建造栏与指定存档路由进 DSPCore 注册表。" },
+        { "step": "3", "title": "确认生效再抑重", "desc": "确认新侧结果成立后才隐藏旧按钮或跳过旧重复处理，失败整项回落旧库并记录 Partial。" }
+      ],
+      "multiMod": "旧模组与新 DSPCore 模组共享同一套分页/建造栏/原型编号表，不产生双重按钮或重复插库。",
+      "legacyNote": "只管重叠底层能力，不维护单个老模组，也不复刻已废弃旧命名空间转发层。",
+      "limits": [
+        "尚未与真实 CommonAPI + LDBTool + DSPModSave + BuildBarTool + 未迁移老模组集群同框实机运行。"
+      ],
+      "positiveTests": [
+        "本机真实旧库 DLL（CommonAPI 1.6.7 等）签名契约全过；分页/按键/翻译/原型/建造栏/存档路由各只执行一次。"
+      ],
+      "negativeTests": [
+        "接管失败自动回退旧库不留半批状态；普通 DSPModSave 老模组继续独立写 .moddsv 不被误吞。"
+      ],
+      "evidence": "逻辑桩 + 本机真实旧库 DLL 契约",
+      "inGameGap": "未装真实老模组整合包进游戏实测混装。",
+      "backingTests": ["LegacyTabRouting", "LegacyKeyRouting", "LegacyProtoRouting", "LegacyBuildBarRouting", "LegacySaveRouting", "ProtoPipelineLegacyLifecycleTests", "LegacyPluginTakeoverDiagnostics"]
+    }
+  ]
+}

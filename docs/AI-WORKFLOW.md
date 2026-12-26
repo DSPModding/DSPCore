@@ -1,6 +1,6 @@
 # DSPCore AI 开发准绳与验收纪律
 
-本文件面向参与 DSPCore 开发的 AI 代理；面向人类审阅的精简文档见 [公开接口总览](DESIGN.md)、[生命周期与兼容](RUNTIME.md)、[正反测试与缺口](ACCEPTANCE.md)。
+本文件面向参与 DSPCore 开发的 AI 代理；面向人类作者的交互式审阅台位于 [docs/review/index.html](review/index.html)（数据源：[docs/review/modules.json](review/modules.json)）。
 
 ## 一、核心原则
 
@@ -39,4 +39,4 @@
    - ④ 计算器只读模组（`DataPostLoad`、全量配方/机器/特殊过程/增产加速/耗电与 `Production.Version` 刷新）；
    - ⑤ C# 代码 vs 编辑器 JSON 一致性与错误字段诊断；
    - ⑥ 联机守恒（扣本机 10 铁块改建筑模式，同步全员与迟加入，拒绝不丢物、断线重连、未加载星球）。
-5. **版本兼容**：分别守护源码兼容、已编译 DLL 二进制兼容、存档、私有数据、联机协议与编辑器文件格式；同步更新 [DESIGN.md](DESIGN.md)、[RUNTIME.md](RUNTIME.md)、[ACCEPTANCE.md](ACCEPTANCE.md) 并通过双配置 `verify-public-api.ps1`。
+5. **版本兼容**：分别守护源码兼容、已编译 DLL 二进制兼容、存档、私有数据、联机协议与编辑器文件格式；改动公开接口、挂点或测试覆盖后同步更新 [docs/review/modules.json](review/modules.json) 并运行 `verify-public-api.ps1 -Configuration Release -UpdateReview` 刷新 [review-data.js](review/review-data.js)，再通过双配置校验。
