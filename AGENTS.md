@@ -149,6 +149,8 @@ Apply these checks to every feature, fix and refactor before committing. A later
 - Verify stack-routing and Cargo-table changes against the installed `Assembly-CSharp.dll` IL. Keep stack routing on per-scope array lookups and preserve counts and spray points when capacity drops. Refresh all seven Cargo numeric arrays at lifecycle or settings boundaries and keep simulation ticks free of new work.
 - 修改堆叠路由或增产表时，用已安装的 `Assembly-CSharp.dll` 核对 IL。堆叠按容器查数组，降容量时保留数量和增产点数。七张 Cargo 数值表在生命周期或设置变化时同步刷新，模拟 Tick 保持原有查表路径。
 
+- Use Unity `Resources.Load<T>(path)` for all registered game resources regardless of source. Read JSON and binary data through `TextAsset.text` and `TextAsset.bytes`. Do not introduce parallel mod-specific readers. Domain APIs may interpret the data.
+- 已注册的游戏资源统一用原版 `Resources.Load<T>(path)` 读取，与资源来源无关。JSON 取 `TextAsset.text`，二进制取 `TextAsset.bytes`。禁止另设模组专用读取入口。翻译等领域接口负责解释和使用数据。
 - Index virtual icon prefixes without allocations in `Resources.Load(string, Type)` and normalize decoded PNGs to mipmapped ARGB32 before exposing them to proto icon atlases. See [Resources](DSPCore/Authoring/Foundation/Resources/README-EN.md#virtual-icon-paths).
 - `Resources.Load(string, Type)` 查询虚拟图标前缀时保持零分配。PNG 解码后先统一为带 mipmap 的 ARGB32，再交给原型图标图集。见[资源文档](DSPCore/Authoring/Foundation/Resources/README.md#虚拟图标路径)。
 
