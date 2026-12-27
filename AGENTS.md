@@ -27,6 +27,9 @@ DSPCore 是戴森球计划模组的新通用底层标准。它不是个人命名
 
 ## Design Principles / 设计原则
 
+- **Choose the best design regardless of its source.** Compare vanilla, existing mods and DSPCore on the same real author task. Check the actual calls, compatibility, runtime cost and maintenance burden. Adopt the better design even when it replaces DSPCore’s approach. Remove redundant layers and entry points. Prior code, tests and time spent never justify keeping an inferior design or adding workarounds to preserve it.
+- **谁的设计更好就用谁的。** 用同一个真实作者场景对照原版、现有模组和 DSPCore，核对实际写法、兼容性、运行开销和维护成本。其他方案更好就直接采用，替换原设计并删去多余的封装和入口。严禁因已经写了代码、做了测试或投入了时间，就保留劣势设计或继续给它打补丁。
+
 Read [AI-WORKFLOW](docs/AI-WORKFLOW.md) before API design, new capabilities or architecture reviews. Enforce vanilla ownership, automatic scoping, composability, gameplay boundaries and idle-cost checks. Before changing public APIs, show the user the half-page contract in [AI-WORKFLOW](docs/AI-WORKFLOW.md). Reuse an approved contract. Keep the interactive human review workbench ([docs/review/index.html](docs/review/index.html), sourced from [docs/review/modules.json](docs/review/modules.json) + real compiled examples + `DSPCore.dll`/`DSPCore.xml`) free of AI process boilerplate and synced with implementation; record independent blind trials and in-game evidence separately.
 设计接口、新增能力或复盘架构前先读 [AI 开发准绳](docs/AI-WORKFLOW.md)，沿用原版机制，核对自动归属、四类组合、玩法边界与空闲开销。公开 API 变更先给用户看半页契约，已有明确批准的同一契约沿用。同步维护面向人类作者的交互式审阅台（[docs/review/index.html](docs/review/index.html)，由真实已编译示例与 `DSPCore.dll` 自动生成数据，严禁塞入 AI 流程废话），交付时单列外部盲测、混装、双端和性能的实际证据或缺口。
 
